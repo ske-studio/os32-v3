@@ -14,12 +14,14 @@
 #define SPLASH_COLOR_MAX      15
 #define SPLASH_GRAD_LINE_STEP 4
 #include "gfx.h"
+#include "kbd_contract.h"
 #include "../../include/platform_splash.h"
 #include "palette.h"
 #include "text_screen.h"
 #include "types.h"
 #include "os32_kapi_shared.h"
 #include "config.h"
+#include "sys/kern/gfx/osri/gfx_osri_key.h"
 #include "splash_raster.h"
 
 #ifndef SPLASH_RASTER_OBS
@@ -259,6 +261,7 @@ void boot_splash(void)
 
     /* アニメーションループ (3秒間) */
     while ((i32)(tick_count - end_tick) < 0) {
+        if (gfx_osri_key(0, 1) == 0) break;
         if (static_logo || state->last_result == SPLASH_RASTER_NO_SYNC) {
             static_logo = 1;
             if (platform_splash_wait_frame(end_tick)) break;
@@ -275,6 +278,12 @@ cleanup:
     gfx_shutdown();
     palette_init();
     tvram_clear();
+    /* Keep typeahead after any Esc presses from the last frame. */
+    for (i = 0; i < KBD_BUF_SIZE; ++i) {
+        int key = input_peekkey();
+        if (key < 0 || (key & 0xff) != OSRI_ESC_ASCII) break;
+        input_trygetkey();
+    }
 }
 #else
 void boot_splash(void)

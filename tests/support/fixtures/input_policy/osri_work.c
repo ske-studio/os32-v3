@@ -4,6 +4,9 @@ static u16 attributes[TVRAM_COLS * TVRAM_ROWS];
 #define P2V_IO(address) ((void)(address), attributes)
 #include "sys/platform/pc98/video/backend_pc98_osri.c"
 #include "io_clock.h"
+#include "boot_splash.h"
+#include "platform_splash.h"
+#include "vfs.h"
 
 unsigned input_test_irq;
 volatile u32 kctx_irq_depth, tick_count;
@@ -18,14 +21,76 @@ static int legacy;
 static unsigned drops, phase, red, timeout_phase;
 static u8 palette[OSRI_COLORS];
 
-void *kmalloc(u32 bytes) { return bytes == sizeof plan ? (void *)&plan : saved_text; }
-void kfree(void *p) { (void)p; }
+static int key = -1;
+/* Boot uses a 50 Hz display and a 100 Hz clock. */
+static enum { VIEWER, FIXED, DYNAMIC, LOGO, STILL } mode;
+static int injected_key;
+static unsigned inject_tick, shutdowns, releases;
+int platform_splash_begin(void) { return 0; }
+void platform_splash_clear(u8 color) {}
+void platform_splash_fill_rect(int x, int y, int w, int h, u8 color) {}
+void platform_splash_clear_pages(void) { ++cleared; }
+void gfx_shutdown(void) { ++shutdowns; }
+void tvram_clear(void) {}
+void palette_init(void) {}
+void kprintf(u8 attr, const char *fmt, ...) {}
+int gfx_kernel_framebuffer(struct gfx_kernel_fb *fb) { return 0; }
+int vfs_stat(const char *path, OS32_Stat *st) { return mode >= LOGO; }
+int osri_load(const char *path, struct gfx_kernel_fb *fb, struct OsriImage *dst)
+{
+    dst->count = mode == DYNAMIC;
+    return 0;
+}
+static void boot_frame(void)
+{
+    tick_count += 2;
+    if (tick_count == inject_tick) key = injected_key;
+}
+void gfx_present_raster(GFX_RasterPalTable *table) { boot_frame(); }
+int platform_splash_wait_frame(u32 end) { boot_frame(); return 0; }
+int __real_pl_v2_frame(struct SplashRaster *, const struct OsriImage *, const struct PlV2Plan *);
+int __wrap_pl_v2_frame(struct SplashRaster *s, const struct OsriImage *im, const struct PlV2Plan *p)
+{
+    if (mode == VIEWER) return __real_pl_v2_frame(s, im, p);
+    boot_frame();
+    return PL_FRAME_OK;
+}
+
+static int boot_probe(void)
+{
+    raster.total_lines = 500;
+    raster.line_num_us = 40;
+    raster.line_den = 1;
+    for (mode = FIXED; mode <= STILL; ++mode) {
+        raster.dynamic_ok = mode != STILL;
+        for (unsigned test = 0; test < (mode == DYNAMIC ? 6u : 5u); ++test) {
+            tick_count = sample = cleared = shutdowns = releases = 0;
+            key = test == 1 ? 'a' : -1;
+            unsigned deadline = mode >= LOGO ? 300 : 800;
+            inject_tick = test == 2 ? 40 : test == 5 ? 240 : test >= 3 ? deadline : 0;
+            injected_key = test == 4 ? 'a' : 0x100 | OSRI_ESC_ASCII;
+            boot_splash();
+            unsigned expected = inject_tick ? inject_tick : deadline;
+            if (tick_count != expected || key != (test == 4 ? 'a' : -1) ||
+                cleared != 1 || shutdowns != 1 ||
+                releases != (mode >= LOGO ? 0u : mode == DYNAMIC ? 2u : 1u))
+                return 10 * mode + test;
+        }
+    }
+    return 0;
+}
+
+void *kmalloc(u32 bytes)
+{
+    if (bytes == sizeof image) return &image;
+    return bytes == sizeof plan ? (void *)&plan : saved_text;
+}
+void kfree(void *p) { (void)p; ++releases; }
 struct SplashRaster *__wrap_pc98_splash_raster_state(void) { return &raster; }
 int __wrap_pl_run_timing(const struct SplashRaster *s) { return s != &raster; }
 int sys_time_now(u32 *lo, u32 *hi) { *lo = sample; *hi = 0; return 0; }
 enum boundary_input { EMPTY, ESCAPE, ABORT, EXTEND };
 static enum boundary_input boundary;
-static int key = -1;
 int gfx_osri_poll_abort(int caller)
 {
     (void)caller;
@@ -55,6 +120,11 @@ static void service(void)
  * The planner and raster player perform the actual port writes. */
 unsigned osri_status(unsigned port)
 {
+    if (mode != VIEWER) {
+        if (!(sample++ & 1)) return 0;
+        if (mode == DYNAMIC && sample > 2) boot_frame();
+        return GDC_STAT_VSYNC;
+    }
     if (port != GDC_GFX_STAT) __builtin_trap();
     if (legacy) {
         if (phase == timeout_phase) sample += SPLASH_RASTER_SYNC_TIMEOUT_US + 1;
@@ -160,5 +230,5 @@ int probe(void)
         if (pc98_raster_play(&row, 1, rgb) != OS32_ERR_IO ||
             frames != 1 || red || bad) return 9;
     }
-    return 0;
+    return boot_probe();
 }

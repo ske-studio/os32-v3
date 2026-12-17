@@ -1,4 +1,5 @@
 /* Default-palette preview retained for boot and observation owners. */
+#include "sys/kern/gfx/osri/gfx_osri_key.h"
 #include "splash_raster_image.h"
 #include "palette.h"
 #include "pc98.h"
@@ -23,7 +24,7 @@ static int preview_vsync(int high)
     return -1;
 }
 
-static int preview(struct SplashRaster *s)
+int pl_preview(struct SplashRaster *s)
 {
     if (!s || !s->checked || !s->dynamic_ok || !_irq_enabled() ||
         !s->line_num_us || !s->line_den ||
@@ -33,12 +34,11 @@ static int preview(struct SplashRaster *s)
      * VBLANK must not shorten the requested preview. */
     if (preview_vsync(0) || preview_vsync(1)) return -1;
     u32 rounds = preview_rounds(s);
-    for (u32 round = 0; round < rounds; round++)
+    for (u32 round = 0; round < rounds; round++) {
+#ifndef SPLASH_RASTER_OBS
+        if (gfx_osri_key(0, 1) == 0) return 1;
+#endif
         if (preview_vsync(0) || preview_vsync(1)) return -1;
+    }
     return 0;
-}
-
-int pl_preview(struct SplashRaster *s)
-{
-    return preview(s);
 }

@@ -16,7 +16,7 @@ $(LAN_OUT)/sfs_block.o: sys/fs/serialfs/sfs_block.c $(LAN_GEN) build/config.mk b
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_LAN_MODULE $(LAN_INC) -c $< -o $@
 $(LAN_OUT)/netcd.o: sys/dev/block/netcd.c $(LAN_GEN) build/config.mk build/lan-module.mk
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_LAN_MODULE $(LAN_INC) -c $< -o $@
-LAN_INC := $(INC_KERNEL) -I. -I$(LAN_OUT)
+LAN_INC := $(INC_KERNEL) -I. $(call module_inc,$(LAN_OUT))
 $(LAN_OUT)/lan_body.o: sys/dev/net/e82557/lan_body.c $(LAN_GEN) build/config.mk build/lan-module.mk
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_LAN_MODULE $(LAN_INC) -c $< -o $@
 $(LAN_OUT)/e82557.o $(LAN_OUT)/e82557_eeprom.o $(LAN_OUT)/e82557_desc.o: $(LAN_OUT)/%.o: sys/dev/net/e82557/%.c $(LAN_GEN) build/config.mk build/lan-module.mk

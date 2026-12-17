@@ -6,7 +6,7 @@ $(CD_GEN) &: tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/proto
 	python3 tools/gen_sqlite_imports.py --module cd --out-dir $(CD_OUT)
 
 CD_OBJS := $(addprefix $(CD_OUT)/,cd_body.o atapi.o iso9660.o iso9660_media.o cd_import_slots.o cd_import_stubs.o)
-CD_INC := $(INC_KERNEL) -I. -I$(CD_OUT)
+CD_INC := $(INC_KERNEL) -I. $(call module_inc,$(CD_OUT))
 $(CD_OUT)/cd_body.o: sys/dev/ata/cd_body.c $(CD_GEN) build/config.mk build/cd-module.mk
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_CD_MODULE $(CD_INC) -c $< -o $@
 $(CD_OUT)/atapi.o: sys/dev/ata/atapi.c $(CD_GEN) build/config.mk build/cd-module.mk
@@ -27,7 +27,7 @@ C_KERNEL_OBJ += $(CD_OUT)/cd_kexports.o
 R1_OBJECTS += $(CD_OUT)/cd_kexports.o
 $(BUILD_OUT)/kernel.elf $(R1_OUT)/kernel.elf: $(CD_OUT)/cd_kexports.o
 $(KERNEL_OBJ_PREFIX)sys/dev/ata/cd_module.o $(R1_OBJ)/sys/dev/ata/cd_module.o: $(CD_GEN)
-$(KERNEL_OBJ_PREFIX)sys/dev/ata/cd_module.o $(R1_OBJ)/sys/dev/ata/cd_module.o: private CFLAGS_BASE += -I$(CD_OUT)
+$(KERNEL_OBJ_PREFIX)sys/dev/ata/cd_module.o $(R1_OBJ)/sys/dev/ata/cd_module.o: private CFLAGS_BASE += $(call module_inc,$(CD_OUT))
 
 define pack_cd
 	python3 tools/mkmod.py --target $(ARCH)-$(PLATFORM) --module-id 4 --elf $(CD_OUT)/cd.elf --metadata $(CD_OUT)/cd_imports.json --vmkernel $(1) --kapi-abi-gen $(KDEBUG_KAPI_GEN) --layout-gen $(KDEBUG_LAYOUT_GEN) -o $@

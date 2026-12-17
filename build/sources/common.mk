@@ -28,4 +28,4 @@ C_COMMON_LOOP += sys/dev/block/ext2_medium_loop.c
 C_ORDER_TAIL += sys/dev/block/ext2_medium_loop.c
 endif
 C_COMMON = $(C_COMMON_CORE) $(foreach f,$(IMAGE_FEATURES),$(if $(filter 1,$(FEATURE_$(f))),$(C_COMMON_$(f))))
-INCLUDE_COMMON += sys/hal/input sys/kern sys/arch/x86 sys/hal/gfx sys/hal/sound sys/hal/time sys/include sys/platform/pc98 sys/kern/init sys/kern/console sys/kern/irq sys/kern/module sys/kern/time sys/platform/pc98/time sys/kern/mm sys/dev/ide sys/dev/kcg sys/dev/loop sys/dev/pci sys/hal/block sys/kern/dev sys/dev/block sys/fs/ext2 sys/platform/pc98/storage sys/fs/fat sys/fs/isofs sys/fs/serialfs
+INCLUDE_COMMON += sys/hal/input sys/kern sys/hal/gfx sys/hal/sound sys/hal/time sys/include sys/kern/init sys/kern/console sys/kern/irq sys/kern/module sys/kern/time sys/kern/mm sys/dev/ide sys/dev/kcg sys/dev/loop sys/dev/pci sys/hal/block sys/kern/dev sys/dev/block sys/fs/ext2 sys/fs/fat sys/fs/isofs sys/fs/serialfs

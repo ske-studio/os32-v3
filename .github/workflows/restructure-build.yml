@@ -240,6 +240,8 @@ jobs:
         if: needs.plan.outputs.ci_image == ''
       - uses: ./.github/actions/ppc-setup
         if: needs.plan.outputs.ci_image == ''
+        with:
+          install-iso-tools: 'true'
       - name: Set product build identity
         run: |
           echo "OS32_BUILD_COMMIT=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"

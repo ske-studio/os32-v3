@@ -58,11 +58,25 @@ PROFILE_MAKEFILES = $(filter build/%.mk,$(MAKEFILE_LIST))
 # -Isdk/include/os32 は既存の "os32_kapi_shared.h" 形式の両方を通すため。
 SDK_INC    = -Isdk/include -Isdk/include/os32
 
+# 製品では環境 (-e を含む) によらず選択済みの CPU・機種を使う。
+# 共通 C の照会だけが読み込み前に --eval で override する。
+ifneq ($(findstring command line,$(origin INC_CPU) $(origin INC_MACHINE)),)
+$(error INC_CPU and INC_MACHINE are reserved for include queries)
+endif
+ifneq ($(origin INC_CPU),override)
+override INC_CPU = $(ARCH)
+endif
+ifneq ($(origin INC_MACHINE),override)
+override INC_MACHINE = $(PLATFORM)
+endif
+inc_base = -I. -Iinclude -Isys/arch/$(1) -Isys/hal/gfx -Isys/hal/input -Isys/hal/sound -Isys/hal/time -Isys/include -Isys/platform/$(2)
+module_inc = $(if $(filter $(PLATFORM),$(INC_MACHINE)),-I$(1))
+
 # SDK の契約ヘッダ。KernelAPI 構造体の唯一の定義元 (sdk/kapi.json から生成)。
 SDK_KAPI_HDR = sdk/include/os32/os32_kapi_shared.h
-# -Isys/arch/$(ARCH) -Isys/platform/$(PLATFORM): sys/include/io.h が末尾で引く固定名
+# -Isys/arch/$(INC_CPU) -Isys/platform/$(INC_MACHINE): sys/include/io.h が末尾で引く固定名
 # "arch_io.h" / "platform_io.h" をここで解決する。
-INC_COMMON = -I. -Iinclude -Isys/arch/x86 -Isys/hal/gfx -Isys/hal/input -Isys/hal/sound -Isys/hal/time -Isys/include -Isys/platform/pc98 -Isys/arch/$(ARCH) -Isys/platform/$(PLATFORM) $(SDK_INC)
+INC_COMMON = $(call inc_base,$(INC_CPU),$(INC_MACHINE)) -Isys/arch/$(INC_CPU) -Isys/platform/$(INC_MACHINE) $(SDK_INC)
 
 include build/softfloat.mk
 include build/select.mk
@@ -204,12 +218,12 @@ LDFLAGS = -m $(ELF_EMULATION) -T $(BUILD_OUT)/os32.ld -Map=$(BUILD_OUT)/kernel.m
 # ライブラリ固有の -I はここには置かない。build/libs.mk の INC_<lib> を
 # 必要なターゲットだけに渡すこと (一括で並べると層の逆流が隠れる)。
 #
-# -Isys/arch/$(ARCH) -Isys/platform/$(PLATFORM) は **足さない**。外部プログラムは
+# -Isys/arch/$(INC_CPU) -Isys/platform/$(INC_MACHINE) は **足さない**。外部プログラムは
 # CPL=3 で走り、in/out も cli/sti も #GP になるので sys/include/io.h を引く
 # ソースが 1 本も無い (2026-09-15 に確認)。将来ユーザーランドが io.h を引くように
 # なったら、それは特権命令を呼ぼうとしている印なので、-I を足す前に
 # 「なぜ CPL=3 のコードが原始命令を要るのか」を先に疑うこと。
-PROGRAM_FLAGS = $(USER_CFLAGS) -I. -Iinclude -Isys/arch/x86 -Isys/hal/gfx -Isys/hal/input -Isys/hal/sound -Isys/hal/time -Isys/include -Isys/platform/pc98 $(SDK_INC) -Iuserland/lib -I$(CROSS_DIR)/i386-elf/include
+PROGRAM_FLAGS = $(USER_CFLAGS) $(call inc_base,$(INC_CPU),$(INC_MACHINE)) $(SDK_INC) -Iuserland/lib -I$(CROSS_DIR)/i386-elf/include
 PROGRAM_LDFLAGS = -m $(ELF_EMULATION) -T $(SDK_TARGET_APP_LINK) -nostdlib --nmagic --gc-sections \
 	-L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib -L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0
 

@@ -51,7 +51,7 @@ def build(prefix, output, adapter=None, reuse=None, crt=None, receipt=None):
     objects.append(obj)
     archive = output / ('libos32nano.a' if crt else 'libos32nano_fixture.a')
     archive.unlink(missing_ok=True)
-    inputs.command(prefix, 'ar', 'rcs', archive, *objects)
+    inputs.command(prefix, 'ar', 'rcsD', archive, *objects)
     digest = lambda data: hashlib.sha256(data).hexdigest()
     receipt = {'target': inputs.TARGET, 'abi': inputs.ABI,
                'inputs': inputs.inventory(prefix, ledger), 'adapter': digest(obj.read_bytes()),

@@ -67,6 +67,8 @@ def inputs():
 
 def product(image, *args):
     arch, platform = ("x86", "pc98") if image == "pc98" else ("ppc", "powermac")
+    if image == "pc98":
+        args = ("--eval", "override INC_CPU = x86", "--eval", "override INC_MACHINE = pcat", *args)
     return subprocess.check_output(["make", "-j1", "CCACHE=", "ARCH="+arch, "PLATFORM="+platform,
                                     "IMAGE="+image, *args], cwd=OUT/image, env=ENV, text=True)
 
@@ -144,20 +146,13 @@ def convert(src, args, features, kernel):
             removed[a+" "+next(it)] = "output"
         elif a in ("-MMD", "-MP", "-c", src):
             removed[a] = "probe output"
-        elif a == "-Isys/platform/pc98":
-            flags.append("-Isys/platform/pcat")
-            removed[a] = "pcat"
-        elif a == "-Ibuild/out/fep" and src == FEP:
-            flags.append(a)
-        elif a.startswith(("-Isys/platform/pc98/", "-Ibuild/out/", "-DCONFIG_LGY98", "-DPC98_", "-DGF_PRODUCTION",
+        elif a.startswith(("-DCONFIG_LGY98", "-DPC98_", "-DGF_PRODUCTION",
                            "-DHWDEV_MODULE", "-DOS32_LAN_MODULE", "-DOS32_X87_EMU_LINKED")):
             removed[a] = "product"
         elif a.startswith(("-DOS32_HOOK_", "-DOS32_FEATURE_", "-DINPUT_COOKED_MODS")):
             removed[a] = "branch"
         else:
             flags.append(a)
-    if src == FEP and "-Ibuild/out/fep" not in flags:
-        flags.append("-Ibuild/out/fep")
     flags.extend(f"-D{k}={v}" for k, v in branches(src, features, kernel).items())
     return flags, removed
 
@@ -274,6 +269,9 @@ def plan():
                     check(key not in jobs, "duplicate "+key)
                     jobs[key] = dict(image=image, purpose=purpose, src=src, recipe=obj, owner=owner,
                                      features=f, kernel=kernel, original=args, flags=flags, removed=removed)
+    for job in jobs.values():
+        original = searches(job, job["original"])
+        check(original == searches(job, job["flags"]), "changed search "+job["src"])
     covered = {j["src"] for j in jobs.values()}
     if CRT in covered:
         covered.add(CRT_CHILD)
@@ -349,8 +347,25 @@ def read(path):
     return json.loads(path.read_text())
 
 
+def searches(job, args, cwd=None):
+    result = []
+    it = iter(args)
+    for arg in it:
+        check(not arg.startswith(("-iprefix", "-iwithprefix")), "unsupported search prefix "+arg)
+        for option in ("-I", "-isystem", "-iquote", "-include", "-imacros", "-idirafter"):
+            if arg.startswith(option):
+                name = arg[len(option):] or next(it, "")
+                check(name, "missing path "+option)
+                allowed(cwd or OUT/"compile", name, job["src"] == FEP, option)
+                result.append((option, name))
+                break
+    if job["src"] == FEP:
+        check(job["recipe"] != "substitute" and ("-I", "build/out/fep") in result, "resident FEP recipe")
+    return result
+
+
 @cache
-def allowed(cwd, name):
+def allowed(cwd, name, resident, option=""):
     p = (cwd/name).resolve()
     if p.is_relative_to(CROSS):
         return str(p)
@@ -360,6 +375,9 @@ def allowed(cwd, name):
     check(not rel.startswith("sys/platform/") or rel in ("sys/platform/pcat", HW), "forbidden path "+name)
     check(not rel.startswith("sys/arch/") or rel.startswith("sys/arch/x86/") or rel == "sys/arch/x86",
           "foreign CPU "+name)
+    if rel == "build/out" or rel.startswith("build/out/"):
+        check(resident and ((option == "-I" and name == "build/out/fep") or
+                           (not option and rel == RESIDENT)), "product output "+name)
     return rel
 
 
@@ -388,11 +406,7 @@ def observe(job, name, retry=False):
     cwd = OUT/("retry" if retry else "compile")
     result = read(base.with_suffix(".json"))
     args = result["argv"]
-    for i, a in enumerate(args):
-        if a.startswith("-I"):
-            allowed(cwd, a[2:])
-        if a == "-include":
-            allowed(cwd, args[i+1])
+    check(searches(job, args, cwd) == searches(job, job["original"]), "changed search "+name)
     if job["src"].endswith("/shell_service.c") and job["recipe"] != "substitute":
         check("-fno-optimize-sibling-calls" in args, "shell service flags")
     if job["recipe"].endswith("/kdebug/kdebug_module.o") and "build/out/obj/" in job["recipe"]:
@@ -402,7 +416,7 @@ def observe(job, name, retry=False):
     expected = branches(job["src"], job["features"], job["kernel"])
     check(sorted(actual) == sorted(f"-D{k}={v}" for k, v in expected.items()), "branch mismatch "+name)
     log = base.with_suffix(".log").read_text(errors="replace")
-    seen = {allowed(cwd, n) for n in re.findall(r"^\.+ (.+)$", log, re.M)}
+    seen = {allowed(cwd, n, job["src"] == FEP) for n in re.findall(r"^\.+ (.+)$", log, re.M)}
     status = result["status"]
     check(status in (0, 1) and "internal compiler error" not in log, "compiler crashed "+name)
     if status == 0:
@@ -411,7 +425,7 @@ def observe(job, name, retry=False):
         hdr = obj.read_bytes()[:20]
         check(hdr[:6] == b"\x7fELF\x01\x01" and hdr[16:] == b"\x01\x00\x03\x00", "invalid ELF "+name)
         deps = base.with_suffix(".d").read_text().replace("\\\n", " ").split(":", 1)[1].split()
-        deps = {allowed(cwd, n) for n in deps}
+        deps = {allowed(cwd, n, job["src"] == FEP) for n in deps}
         check(seen <= deps and job["src"] in deps, "incomplete dependencies "+name)
         cause = ["成功", "", "", ""]
     else:
@@ -469,7 +483,6 @@ def report(rows, excluded):
     lines += ["", "初回と再試行で止まった件数。0 は欠落の診断なし。", "",
               f"platform_hwb_addr.h 提供者待ち {sum(r.get('waiting', False) for r in rows)} 件。",
               "失敗の先は未到達。定数・割り込み配線・起動順は別途監査。",
-              "探索先の固定は build/config.mk と build/sources/common.mk に残る。検査時だけ置換・除去（1 手目）。",
               "対象別の機能、定義、代用と初回到達の有無は分割 JSON に記録。"]
     (PROOF/"LIST.md").write_text("\n".join(lines)+"\n")
     save(PROOF/"excluded.json", excluded)

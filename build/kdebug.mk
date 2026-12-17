@@ -36,7 +36,7 @@ $(KDEBUG_GENERATED) &: sys/kern/module/kdebug_imports.def tools/gen_kdebug_impor
 
 $(KERNEL_OBJ_PREFIX)sys/kern/kdebug/kdebug_module.o: sys/kern/kdebug/kdebug_module.c build/config.mk build/kdebug.mk $(KDEBUG_GEN)/kdebug_imports.h $(MODULE_SCHEMA)
 	@mkdir -p $(@D)
-	$(CC) $(KERNEL_CFLAGS) $(INC_KERNEL) -I$(KDEBUG_GEN) -c sys/kern/kdebug/kdebug_module.c -o $@
+	$(CC) $(KERNEL_CFLAGS) $(INC_KERNEL) $(call module_inc,$(KDEBUG_GEN)) -c sys/kern/kdebug/kdebug_module.c -o $@
 
 $(KDEBUG_OUT)/recover_profile.o: KERNEL_CFLAGS += -DRECOVER_MODULE
 
@@ -91,7 +91,7 @@ $(R1_OUT)/kdebug.bin: $(KDEBUG_OUT)/kdebug.elf $(KDEBUG_GEN)/kdebug_imports.json
 
 $(R1_OBJ)/sys/kern/kdebug/kdebug_module.o: sys/kern/kdebug/kdebug_module.c build/config.mk build/kdebug.mk $(KDEBUG_GEN)/kdebug_imports.h
 	mkdir -p $(@D)
-	$(CC) $(KERNEL_CFLAGS) -DOS32_R1_FIXTURE $(INC_KERNEL) -I$(KDEBUG_GEN) -c sys/kern/kdebug/kdebug_module.c -o $@
+	$(CC) $(KERNEL_CFLAGS) -DOS32_R1_FIXTURE $(INC_KERNEL) $(call module_inc,$(KDEBUG_GEN)) -c sys/kern/kdebug/kdebug_module.c -o $@
 $(R1_OUT)/kernel.elf: $(KDEBUG_KEXPORT_OBJ)
 R1_OBJECTS += $(KDEBUG_KEXPORT_OBJ)
 

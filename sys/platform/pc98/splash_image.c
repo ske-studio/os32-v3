@@ -2,6 +2,7 @@
 #include "platform_splash.h"
 #include "config.h"
 #include "gfx_osri.h"
+#include "sys/kern/gfx/osri/gfx_osri_key.h"
 #include "splash_raster_image.h"
 #include "splash_raster_play.h"
 #include "splash_raster_run.h"
@@ -78,7 +79,9 @@ int platform_splash_try_image(const char *path, u32 *end_tick)
     reason = "no sync";
     rc = PLATFORM_SPLASH_NO_SYNC;
     if (plan) {
-        if (pl_preview(s)) goto done;
+        int preview = pl_preview(s);
+        if (preview > 0) rc = PLATFORM_SPLASH_DONE;
+        if (preview) goto done;
         /* Charge transfer and preview alignment using actual elapsed ticks. */
         u32 play_start = tick_count;
         u32 prefix = play_start - start;
@@ -90,6 +93,10 @@ int platform_splash_try_image(const char *path, u32 *end_tick)
         pl_run_init(&run, s, play_start, remaining_us);
         divisor = run.divisor;
         while (pl_run_more(&run, tick_count)) {
+            if (gfx_osri_key(0, 1) == 0) {
+                rc = PLATFORM_SPLASH_DONE;
+                goto play_done;
+            }
             int frame = pl_v2_frame(s, image, plan);
             if (frame == PL_FRAME_NO_SYNC) goto play_done;
             pl_run_charge(&run, frame);
@@ -101,13 +108,14 @@ play_done:
         /* Fixed images keep the existing IRQ-open, clock-paced path. */
         if (pc98_splash_raster_frame(s, image)) goto done;
         while ((i32)(tick_count - *end_tick) < 0)
-            if (platform_splash_wait_frame(*end_tick)) break;
+            if (gfx_osri_key(0, 1) == 0 || platform_splash_wait_frame(*end_tick)) break;
         rc = PLATFORM_SPLASH_DONE;
     }
 done:
     if (transferred) image_black();
     if (plan) kfree(plan);
     if (image) kfree(image);
+    if (rc == PLATFORM_SPLASH_DONE) return rc;
     /* Round down by bounded multiplication comparison. Never restart the
      * image window, double-charge model+tick, or compensate PIT. */
     u32 now = tick_count;
@@ -119,7 +127,6 @@ done:
     residual.consumed = model;
     u32 rest = pl_run_remaining(&residual, now, SPLASH_IMAGE_TICK_US, budget);
     *end_tick = now + rest;
-    if (rc != PLATFORM_SPLASH_DONE)
-        kprintf(0x07, "[splash] %s: builtin logo\n", reason);
+    kprintf(0x07, "[splash] %s: builtin logo\n", reason);
     return rc;
 }

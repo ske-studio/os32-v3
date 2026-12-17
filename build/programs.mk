@@ -197,7 +197,7 @@ $(addprefix $(SH_OBJDIR)/,$(SHELL_INSTALL_OBJ)): $(SH_OBJDIR)/%.o: sys/platform/
 	@mkdir -p $(@D)
 	$(CC) $(PROGRAM_FLAGS) -DSHELL_AS_APP -c $< -o $@
 
-userland/shell/cmd_hw.o $(SH_OBJDIR)/cmd_hw.o userland/shell/hwb_exec.o $(SH_OBJDIR)/hwb_exec.o: private PROGRAM_FLAGS += -Isys/platform/$(PLATFORM)
+userland/shell/cmd_hw.o $(SH_OBJDIR)/cmd_hw.o userland/shell/hwb_exec.o $(SH_OBJDIR)/hwb_exec.o: private PROGRAM_FLAGS += -Isys/platform/$(INC_MACHINE)
 $(SH_OBJDIR)/%.o: userland/shell/%.c $(SHELL_DEPS) | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(SH_OBJDIR)
 	$(CC) $(PROGRAM_FLAGS) -DSHELL_AS_APP -Iuserland/shell $(INC_libos32filer) -c $< -o $@
@@ -338,7 +338,7 @@ userland/system/install_target.o userland/shell/install_hdprep.o $(SH_OBJDIR)/in
 userland/system/cdinst.o: $(INST_HDRS)
 $(INST_OBJ) userland/system/install.elf userland/system/cdinst.o \
 userland/shell/cmd_hdprep.o userland/shell/hdprep_plan.o userland/shell/install_hdprep.o \
-$(addprefix $(SH_OBJDIR)/,cmd_hdprep.o hdprep_plan.o $(SHELL_INSTALL_OBJ)): private PROGRAM_FLAGS += -Isys/platform/$(PLATFORM)
+$(addprefix $(SH_OBJDIR)/,cmd_hdprep.o hdprep_plan.o $(SHELL_INSTALL_OBJ)): private PROGRAM_FLAGS += -Isys/platform/$(INC_MACHINE)
 userland/shell/cmd_hdprep.o userland/shell/hdprep_plan.o \
 $(addprefix $(SH_OBJDIR)/,cmd_hdprep.o hdprep_plan.o): $(INST_HDRS)
 userland/system/cdinst.elf: sdk/link/app.ld $(CRT0_OBJ) userland/system/cdinst.o userland/lib/rt/pkg.o $(DBG_OBJ) $(INST_OBJ)

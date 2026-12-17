@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import os
+import struct
 import sysconfig
 from pathlib import Path
 import shutil
@@ -32,12 +33,11 @@ def package(elf, iso, *assets):
         for asset in assets:
             shutil.copyfile(asset, cd / asset.name)
         image = Path(tmp) / 'boot.iso'
-        subprocess.run(['genisoimage', '-quiet', '-hfs', '-r', '-part', '-no-desktop',
-                        '-o', image, cd], check=True)
+        make_hybrid(image, cd, '-r')
         image.replace(iso)
 
 
-def normalize_access_times(disk):
+def normalize_rock_ridge_times(disk):
     # ISO 9660 PVD root directory record. Walk the generated directories so
     # Rock Ridge timestamps stay independent of directory order and extent.
     sector = 2048
@@ -70,20 +70,80 @@ def normalize_access_times(disk):
                     # genisoimage -r emits short modify/access/attribute times.
                     if data[field + 2:field + 5] != b'\x1a\x01\x0e':
                         raise ValueError('unexpected Rock Ridge timestamp format')
-                    data[field + 12:field + 19] = data[field + 5:field + 12]
+                    data[field + 12:field + 26] = data[field + 5:field + 12] * 2
                 field += field_len
             pos = end
         disk.seek(start)
         disk.write(data)
 
 
-def unified(iso, pc98, ppc):
-    epoch = int(os.environ['SOURCE_DATE_EPOCH'])
+def hfs_partition(disk):
+    disk.seek(0)
+    if disk.read(4) != b'ER\x02\x00':
+        raise ValueError("expected 512-byte Apple disk")
+    disk.seek(516)
+    count, = struct.unpack('>I', disk.read(4))
+    disk.seek(512)
+    matches = []
+    for _ in range(count):
+        entry = disk.read(512)
+        if entry[:2] != b'PM':
+            raise ValueError("invalid partition map")
+        if entry[48:80].rstrip(b'\0') == b'Apple_HFS':
+            start, sectors = struct.unpack_from('>II', entry, 8)
+            matches.append((start * 512, sectors * 512))
+    if len(matches) != 1:
+        raise ValueError("expected one HFS partition")
+    return matches[0]
+
+
+def normalize_hfs_times(disk, cd, epoch):
+    # stat64 can expose real ctime despite libfaketime. Use the staged mtime.
+    start, _ = hfs_partition(disk)
+    disk.seek(start + 1024)
+    mdb = disk.read(512)
+    block_size, first = struct.unpack_from('>I4xH', mdb, 20)
+    size, block, count = struct.unpack_from('>IHH', mdb, 146)
+    if size > count * block_size:
+        raise ValueError('expected contiguous HFS catalog')
+    catalog = start + first * 512 + block * block_size
+    disk.seek(catalog)
+    data = disk.read(size)
+    # Leaf splits leave old copies of the same date pairs in unused space.
+    # Restrict replacements to the catalog, which contains no file data.
+    hfs_epoch = 2082844800  # seconds from 1904 to 1970
+    modified = struct.pack('>I', epoch + hfs_epoch)
+    for path in cd.rglob('*'):
+        created = struct.pack('>I', int(path.stat().st_ctime) + hfs_epoch)
+        data = data.replace(created + modified, modified * 2)
+    disk.seek(catalog)
+    disk.write(data)
+
+
+def make_hybrid(image, cd, *options):
+    epoch = int(os.environ.get('SOURCE_DATE_EPOCH', 946684800))
+    for path in [*cd.rglob('*'), cd]:
+        os.utime(path, (epoch, epoch))
     timestamp = datetime.fromtimestamp(epoch, timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
     library = Path(os.environ.get('LIBFAKETIME', Path('/usr/lib') /
                                   sysconfig.get_config_var('MULTIARCH') / 'faketime/libfaketime.so.1'))
     if not library.is_file():
         raise FileNotFoundError(library)
+    env = dict(os.environ, TZ='UTC', LC_ALL='C', LD_PRELOAD=str(library), FAKETIME=timestamp)
+    subprocess.run(['genisoimage', '-quiet', '-hfs', '-part', '-no-desktop',
+                    *options, '-o', image, cd], env=env, check=True)
+    # genisoimage -part leaves uninitialized bytes in the unused driver
+    # descriptors. This CD has no Apple drivers. Keep its geometry and
+    # device identifiers, clear sbData, sbDrvrCount and the empty table.
+    with image.open('r+b') as disk:
+        disk.seek(12)
+        disk.write(bytes(512 - 12))
+        normalize_hfs_times(disk, cd, epoch)
+        if '-r' in options:
+            normalize_rock_ridge_times(disk)
+
+
+def unified(iso, pc98, ppc):
     sources = {'PC98': sorted(pc98.glob('*.PKG')),
                'PPC': [ppc / name for name in ('BOOT.PKG', 'LOADER.ELF', 'MINIMAL.PKG', 'PPCKERN.ELF')]}
     if not sources['PC98']:
@@ -100,23 +160,9 @@ def unified(iso, pc98, ppc):
             for source in inputs:
                 target = directory / source.name
                 shutil.copyfile(source, target)
-                os.utime(target, (epoch, epoch))
                 members.add(f'/{machine}/{source.name};1')
-            os.utime(directory, (epoch, epoch))
-        os.utime(cd, (epoch, epoch))
         image = work / 'install.iso'
-        env = dict(os.environ, TZ='UTC', LC_ALL='C', LD_PRELOAD=str(library), FAKETIME=timestamp)
-        subprocess.run(['genisoimage', '-quiet', '-hfs', '-r', '-part', '-no-desktop',
-                        '-V', 'OS32_INSTALL', '-o', image, cd], env=env, check=True)
-        # genisoimage -part leaves uninitialized bytes in the unused driver
-        # descriptors. This CD has no Apple drivers. Keep its geometry and
-        # device identifiers, clear sbData, sbDrvrCount and the empty table.
-        with image.open('r+b') as disk:
-            if disk.read(4) != b'ER\x02\x00':
-                raise ValueError('expected a 512-byte Apple driver descriptor block')
-            disk.seek(12)
-            disk.write(bytes(512 - 12))
-            normalize_access_times(disk)
+        make_hybrid(image, cd, '-r', '-V', 'OS32_INSTALL')
         listing = subprocess.check_output(['isoinfo', '-i', image, '-f'], text=True)
         if set(listing.splitlines()) != members:
             raise ValueError('incorrect unified ISO inventory')

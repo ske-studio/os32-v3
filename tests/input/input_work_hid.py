@@ -21,10 +21,11 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
     sources = ["sys/kern/kstring_c.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c"]
     defines = []
     if viewer:
-        sources.append(fixture / "osri_work.c")
+        sources.extend([fixture / "osri_work.c", "sys/platform/pc98/boot_splash.c",
+                        "sys/platform/pc98/splash_image.c", "sys/platform/pc98/video/splash_raster_image.c"])
         sources.extend("sys/platform/pc98/video/splash_raster" + suffix + ".c"
                        for suffix in ("", "_play", "_plan", "_run"))
-        defines.append("-Wl,--wrap=pc98_splash_raster_state,--wrap=pl_run_timing")
+        defines.append("-Wl,--wrap=pc98_splash_raster_state,--wrap=pl_run_timing,--wrap=pl_v2_frame")
     else:
         sources.append(fixture / ("work_boot.c" if boot else "work.c"))
         sources.append("sys/platform/" + ("powermac/usb_key_report.c" if ppc else "pc98/usb_module.c"))

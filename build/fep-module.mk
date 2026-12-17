@@ -3,7 +3,7 @@ FEP_OUT := $(BUILD_OUT)/fep
 include build/fep-common.mk
 
 FEP_OBJS := $(addprefix $(FEP_OUT)/,$(FEP_BODY_NAMES:=.o) $(FEP_DISPLAY_NAMES:=.o) fep_import_slots.o fep_import_stubs.o)
-FEP_INC := $(INC_KERNEL) -I. -I$(FEP_OUT)
+FEP_INC := $(INC_KERNEL) -I. $(call module_inc,$(FEP_OUT))
 $(addprefix $(FEP_OUT)/,$(FEP_BODY_NAMES:=.o)): $(FEP_OUT)/%.o: sys/kern/ime/%.c $(FEP_GEN) build/config.mk build/fep-module.mk
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_FEP_MODULE $(FEP_INC) -c $< -o $@
 # Display implementation remains private to the FEP module, with its basename.

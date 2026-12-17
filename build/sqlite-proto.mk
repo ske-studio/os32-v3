@@ -8,7 +8,7 @@ $(SQLITE_PROTO_GEN) &: tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py t
 SQLITE_PROTO_OBJS := $(addprefix $(SQLITE_PROTO_OUT)/,sqlite3.o os32_sqlite_vfs.o sqlite_module.o sqlite_import_slots.o sqlite_import_stubs.o kstring.o kstring_c.o kmath.o divdi3.o)
 SQLITE_SOFTFLOAT_OBJS := $(addprefix $(SQLITE_PROTO_OUT)/softfloat/,$(notdir $(SOFTFLOAT_SQLITE_SOURCES:.c=.o))) $(SQLITE_PROTO_OUT)/softfloat_abi.o
 SQLITE_PROTO_OBJS += $(SQLITE_SOFTFLOAT_OBJS)
-SQLITE_PROTO_INC := $(INC_SQLITE) -I. -I$(SQLITE_PROTO_OUT)
+SQLITE_PROTO_INC := $(INC_SQLITE) -I. $(call module_inc,$(SQLITE_PROTO_OUT))
 $(SQLITE_PROTO_OUT)/sqlite3.o: lib/sqlite3/sqlite3.c lib/sqlite3/os32_sqlite_config.h build/config.mk build/sqlite-proto.mk
 	mkdir -p $(@D)
 	$(SQLITE_CC) $(CFLAGS_SQLITE) -w -include lib/sqlite3/os32_sqlite_config.h $(SQLITE_PROTO_INC) -c $< -o $@

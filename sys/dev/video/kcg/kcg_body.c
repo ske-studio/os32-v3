@@ -6,13 +6,11 @@
 #include "io.h"
 #include "pc98.h"
 #include "kstring.h"
-#include "kprintf.h"
 
 /* 64KiB accounting budget includes the tags. The final partial slot is unused. */
 typedef struct { u16 tag; u8 glyph[KCG_KANJI_H * KCG_KANJI_BPL]; } KcgCacheEntry;
 #define KCG_CACHE_SLOTS (KCG_ROM_CACHE_BYTES / sizeof(KcgCacheEntry))
 #define KCG_ANK_TAG 0x8000u
-#define KCG_STATS_SAMPLE 1024u
 static KcgCacheEntry cache[KCG_CACHE_SLOTS];
 static KcgCacheStats counters;
 static int initialized;
@@ -78,10 +76,6 @@ static void read_glyph(u16 tag, u8 *buf, u32 bytes)
         kmemcpy(slot->glyph, buf, bytes);
         slot->tag = tag;
     }
-    /* One observed sample, no acceptance threshold and no per-glyph logging. */
-    if (counters.hits + counters.misses == KCG_STATS_SAMPLE)
-        kprintf(KLOG_ATTR, "[KCG] cache hits=%u misses=%u (sample=%u)\n",
-                counters.hits, counters.misses, KCG_STATS_SAMPLE);
 }
 static void read_ank(u8 ch, u8 *buf) { read_glyph(KCG_ANK_TAG | ch, buf, KCG_ANK_H); }
 static void read_kanji(u16 jis, u8 *buf)

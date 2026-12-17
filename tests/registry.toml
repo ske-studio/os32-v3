@@ -3761,14 +3761,16 @@ x86_seconds = { pc98 = 7 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.1 現行入口と分担" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/kern/gfx/osri/gfx_osri_key.h", "sys/platform/pc98/video/splash_raster_run.c", "sys/platform/pc98/video/splash_raster.c", "sys/platform/pc98/video/splash_raster_plan.c", "sys/platform/pc98/video/splash_raster_play.c", "tests/input/input_work_hid.py", "tests/support/fixtures/input_policy/osri_work.c", "sys/platform/pc98/video/backend_pc98_osri.c", "sys/kern/idle_work.c", "sys/kern/io_work.c"]
+sources = ["sys/platform/pc98/boot_splash.c", "sys/platform/pc98/splash_image.c", "sys/platform/pc98/video/splash_raster_image.c", "sys/platform/pc98/video/splash_raster_image.h", "sys/kern/gfx/osri/gfx_osri_key.h", "sys/platform/pc98/video/splash_raster_run.c", "sys/platform/pc98/video/splash_raster.c", "sys/platform/pc98/video/splash_raster_plan.c", "sys/platform/pc98/video/splash_raster_play.c", "tests/input/input_work_hid.py", "tests/support/fixtures/input_policy/osri_work.c", "sys/platform/pc98/video/backend_pc98_osri.c", "sys/kern/idle_work.c", "sys/kern/io_work.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "固定・動的画像とも各フレームの開始前に他サービスが1回進み、動的画像は協調後の取消・延長と残時間を反映し、描画完了・取消後のパレットとテキストが復元される。PC98Row は色を戻して最大3回再試行し、同期期限切れは即IO"
+expect = "起動画像とロゴは Esc で片付け、無入力・通常キーで各 8 秒・3 秒の予算を使う。最後の待ちの Esc は消え、通常キーは残る。固定・動的画像とも各フレームの開始前に他サービスが1回進み、動的画像は協調後の取消・延長と残時間を反映し、描画完了・取消後のパレットとテキストが復元される。PC98Row は色を戻して最大3回再試行し、同期期限切れは即IO"
 limits = "GDC の VSYNC・HBLANK と時刻は fixture。実 player の全パレット OUT と行1の色変更を照合。実機の走査線タイミングは対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "leave_last_esc", config = "pc98", when = "after_build", replace = "sys/platform/pc98/boot_splash.c", old = "i < KBD_BUF_SIZE", new = "i < 0", fail = "OSRI frame probe 13" },
+    { id = "ignore_logo_esc", config = "pc98", when = "after_build", replace = "sys/platform/pc98/boot_splash.c", old = "if (gfx_osri_key(0, 1) == 0) break;", new = "(void)gfx_osri_key(0, 1);", fail = "OSRI frame probe 32" },
     { id = "no_raster_retry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "#define RASTER_RETRIES 3u", new = "#define RASTER_RETRIES 0u", fail = "OSRI frame probe 8" },
     { id = "wrong_row_color", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster_plan.c", old = "r->value[r->count++] = (rgb >> 4) & GFX_PALETTE_COMPONENT_MASK;", new = "r->value[r->count++] = 0;", fail = "OSRI frame probe 2" },
     { id = "skip_fixed", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pc98_osri.c", old = "idle_work_run();\n            if (pc98_splash_raster_frame", new = "if (pc98_splash_raster_frame", fail = "OSRI frame probe" },
@@ -5951,6 +5953,7 @@ limits = "移植の診断は一覧に残し、件数とリンク・起動は判�
 gates = ["push", "main"]
 mutations = [
     { id = "pcat_include", config = "pcat", when = "after_build", replace = "build/out/x86-pcat/records/success.json", old = '"i386-elf-gcc"', new = '"i386-elf-gcc", "-Isys/platform/pc98"', fail = "forbidden path" },
+    { id = "pcat_prefix", config = "pcat", when = "after_build", replace = "build/out/x86-pcat/pc98/build/config.mk", old = "inc_base = -I.", new = "inc_base = -I. -iprefix sys/platform/ -iwithprefixbefore pc98", fail = "unsupported search prefix" },
     { id = "pcat_object", config = "pcat", when = "after_build", remove = "build/out/x86-pcat/records/success.o", fail = "missing success.o" },
     { id = "pcat_failure", config = "pcat", when = "after_build", remove = "build/out/x86-pcat/records/missing.json", fail = "missing missing.json" },
 ]

@@ -75,15 +75,15 @@ jobs:
           key: kapi-layout-v1-${{ runner.os }}${{ inputs.ci_image != '' && '-image' || '' }}-${{ inputs.bundle }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', 'sdk/rust/*-os32-none.json') }}
       - id: media
         run: |
-          count=$(jq --arg bundle "$BUNDLE" '[.entries[] | select(.bundle == $bundle and (.inputs | has("make:iso")))] | length' "$RUNNER_TEMP/planned/plan.json")
-          echo "public=$count" >> "$GITHUB_OUTPUT"
+          count=$(jq --arg bundle "$BUNDLE" '[.entries[] | select(.bundle == $bundle and (.inputs | has("make:iso") or has("make:private-iso")))] | length' "$RUNNER_TEMP/planned/plan.json")
+          echo "iso=$count" >> "$GITHUB_OUTPUT"
           if [[ "${{ inputs.pc98_artifact != '' || inputs.ppc_media }}" == true ]]; then
             echo "OS32_PRODUCT_DIR=$RUNNER_TEMP/products" >> "$GITHUB_ENV"
           fi
       - uses: ./.github/actions/ppc-setup
-        if: (startsWith(inputs.bundle, 'ppc-') || steps.media.outputs.public != '0') && inputs.ci_image == ''
+        if: (startsWith(inputs.bundle, 'ppc-') || steps.media.outputs.iso != '0') && inputs.ci_image == ''
         with:
-          install-iso-tools: ${{ steps.media.outputs.public != '0' }}
+          install-iso-tools: ${{ steps.media.outputs.iso != '0' }}
       - if: startsWith(inputs.bundle, 'ppc-') && inputs.ci_image == ''
         # 推奨パッケージ (GUI・音声の pipewire ほか) は入れない — runner の索引の古さで security の 404 を 2 回踏んだ (2026-11-26)
         run: |

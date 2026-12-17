@@ -18,7 +18,7 @@ void platform_splash_clear_pages(void);
 /* Internal boot foreground result; no public KAPI change. */
 enum { PLATFORM_SPLASH_DONE = 0, PLATFORM_SPLASH_FALLBACK = 1,
        PLATFORM_SPLASH_NO_SYNC = 2 };
-/* Input: boot-entry deadline. Output: current tick plus unconsumed ticks.
+/* Input: boot-entry deadline. Output (non-DONE only): current tick plus unconsumed ticks.
  * Dynamic model time does not advance the global PIT clock. */
 int platform_splash_try_image(const char *path, u32 *end_tick);
 /* Clock-paced static/fixed display; failure means no usable clock. */

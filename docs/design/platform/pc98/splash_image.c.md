@@ -35,7 +35,7 @@
 ## 時間の予算
 
 - 枠は「入口の期限までの残り」と `PLATFORM_SPLASH_IMAGE_TICKS` (8 秒) の小さい方。読み込み・準備・転送・前置きの実際の経過を引いた残りを再生に使い、再生は 6 秒までにする。
-- 動的な区間は [splash_raster_run.c](../../drivers/video/pc98/splash_raster_run.c.md) のモデルの時間と実 tick の大きい方で数える。出口では、使った時間を引いた残りを tick で切り下げて `*end_tick` に返す (期限を起算し直さない、二重に引かない、PIT を補正しない)。
+- 動的な区間は [splash_raster_run.c](../../drivers/video/pc98/splash_raster_run.c.md) のモデルの時間と実 tick の大きい方で数える。内蔵ロゴへ進む場合だけ、使った時間を引いた残りを tick で切り下げて `*end_tick` に返す (期限を起算し直さない、二重に引かない、PIT を補正しない)。
 - 固定画像は IF を開けたまま、入口の期限 (`*end_tick`) まで時計の歩調で待つ。
 - 準備 (`pl_v2_prepare`) の実時間は実機で測っていない [未]。
 

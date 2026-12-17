@@ -49,8 +49,11 @@ def prerequisites(environment, cpu, config, sources):
     if not ppc or public:
         tools += ["gcc", "cargo", "rustc", "xorriso", "nasm"]
         modules = ["lz4", "yaml", "PIL", "fontTools"]
+    files = []
     if public or ppc and "make:private-iso" in sources:
         tools += ["genisoimage", "isoinfo"]
+        files.append(Path(os.environ.get("LIBFAKETIME", Path("/usr/lib") /
+                          sysconfig.get_config_var("MULTIARCH") / "faketime/libfaketime.so.1")))
         modules.append("lz4")
         if config in ("sh", "link-sh", "powermac"):
             modules.extend(["PIL", "fontTools"])
@@ -58,11 +61,8 @@ def prerequisites(environment, cpu, config, sources):
         if importlib.util.find_spec(module) is None:
             missing.add(f"missing Python module {module}")
     chains = [(directory, prefix)]
-    files = []
     if public:
         tools.extend(["hmount", "hls", "hcopy", "humount"])
-        files.append(Path(os.environ.get("LIBFAKETIME", Path("/usr/lib") /
-                          sysconfig.get_config_var("MULTIARCH") / "faketime/libfaketime.so.1")))
         other = ("CROSS_DIR", "cross", "i386-elf") if ppc else ("PPC_CROSS_DIR", "cross-ppc", "powerpc-elf")
         chains.append((Path(os.environ.get(other[0], Path.home() / "opt" / other[1])), other[2]))
     for directory, prefix in chains:

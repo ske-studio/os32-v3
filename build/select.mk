@@ -262,7 +262,6 @@ C_ORDER = $(C_ORDER_LEGACY) $(C_ARCH_NEW)
 C_KERNEL = $(filter $(C_SELECTED),$(C_ORDER)) $(C_DIAGNOSTICS) $(filter $(C_SELECTED),$(C_ORDER_TAIL))
 endif
 ASM_KERNEL = $(filter $(ASM_ARCH) $(ASM_FEATURES),$(ASM_ORDER_LEGACY))
-KERNEL_SRC_DIRS = $(filter $(INCLUDE_COMMON) $(INCLUDE_ARCH) $(INCLUDE_PLATFORM) $(INCLUDE_FEATURES),$(INCLUDE_ORDER_LEGACY))
 ifneq ($(words $(C_SELECTED)),$(words $(sort $(C_SELECTED))))
 $(error duplicate source owner)
 endif

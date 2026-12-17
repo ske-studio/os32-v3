@@ -2,10 +2,10 @@
 from pathlib import Path
 import shutil
 import struct
-import subprocess
 import sys
 import tempfile
 
+from boot_media import hfs_partition, make_hybrid
 from root_lz4_layout import segments
 
 
@@ -15,28 +15,17 @@ def product_load(data):
         raise ValueError("product must have one kernel LOAD")
 
 
-def partition(image):
-    if image[:4] != b'ER\x02\x00':
-        raise ValueError("expected 512-byte Apple disk")
-    count, = struct.unpack_from('>I', image, 516)
-    matches = []
-    for index in range(1, count + 1):
-        entry = image[512*index:512*(index+1)]
-        if entry[:2] != b'PM':
-            raise ValueError("invalid partition map")
-        if entry[48:80].rstrip(b'\0') == b'Apple_HFS':
-            start, sectors = struct.unpack_from('>II', entry, 8)
-            volume = image[start*512:(start+sectors)*512]
-            if len(volume) != sectors*512 or volume[1024:1026] != b'BD':
-                raise ValueError("invalid classic HFS partition")
-            blocks, block_size = struct.unpack_from('>HI', volume, 1042)
-            first, = struct.unpack_from('>H', volume, 1052)
-            if block_size < 512 or block_size % 512 or first*512 + blocks*block_size != len(volume):
-                raise ValueError("HFS allocation geometry differs from partition length")
-            matches.append(volume)
-    if len(matches) != 1:
-        raise ValueError("expected one HFS partition")
-    return matches[0]
+def partition(disk):
+    start, size = hfs_partition(disk)
+    disk.seek(start)
+    volume = disk.read(size)
+    if len(volume) != size or volume[1024:1026] != b'BD':
+        raise ValueError("invalid classic HFS partition")
+    blocks, block_size = struct.unpack_from('>HI', volume, 1042)
+    first, = struct.unpack_from('>H', volume, 1052)
+    if block_size < 512 or block_size % 512 or first*512 + blocks*block_size != len(volume):
+        raise ValueError("HFS allocation geometry differs from partition length")
+    return volume
 
 
 def hdd_volume(hybrid):
@@ -75,10 +64,10 @@ def build_volume(output, loader, product):
         for source in (loader, product):
             shutil.copyfile(source, cd / source.name)
         disk = Path(tmp) / 'disk'
-        subprocess.run(['genisoimage', '-quiet', '-hfs', '-part', '-no-desktop',
-                        '-V', 'OS32BOOT', '-o', disk, cd], check=True)
+        make_hybrid(disk, cd, '-V', 'OS32BOOT')
         volume = Path(tmp) / 'volume'
-        volume.write_bytes(hdd_volume(partition(disk.read_bytes())))
+        with disk.open('rb') as stream:
+            volume.write_bytes(hdd_volume(partition(stream)))
         volume.replace(output)
 
 
