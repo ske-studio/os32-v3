@@ -40,9 +40,9 @@
 境界の疑似コード（s は生存する USB 枠から得た HAL の組、usage は未変換）。
 
 ~~~c
-/* usbp_input_usage と usbp_input_usage_repeat の共通出口 */
+/* usb_input_usage (repeat=0/1) の出口。hid_kbd.c が直接呼ぶ */
 KmKey k = { .src = s.src, .generation = s.gen, .keycode = usage,
-            .down = repeat ? 1 : down, .repeat = repeat };
+            .down = down, .repeat = repeat };
 input_capture_key(&k);
 /* この capture と同じ排他内で、新規 Pause make かつ物理 CTRL 押下中、
  * かつ !(gui_active && stop_suppressed) なら ring3_abort_request()。
@@ -62,7 +62,7 @@ input_src_release(s.src, s.gen);
 clear_usb_slot(kind, handle);
 ~~~
 
-- HAL は usage ごとの held と互換 sc ごとの参照数を管理。別鍵盤の同じキーや左右 Shift は最後の解放だけ legacy raw break。bind した源へ sc 版 input_repeat や input_capture(KEY) を混ぜない。
+- HAL は usage ごとの held と互換 sc ごとの参照数を管理。別鍵盤の同じキーや左右 Shift は最後の解放だけ legacy raw break。bind した源へ input_capture(KEY) を混ぜない。
 - 切断では km_release_keys が binding の生存中に解放、input_state_release が源別ボタンを解放。押下のない源に偽 break を作らない。最終マウス切断時には既存どおり未読 legacy 変位を捨てる。他源の押下・in2 の未読イベントを消さない。
 
 ## 3. 旧 API の読み口と規模

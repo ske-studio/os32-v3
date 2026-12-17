@@ -81,7 +81,6 @@ void input_src_release(u8 src, u16 generation);
 enum { INPUT_ORIGIN_NATIVE = 1, INPUT_ORIGIN_USB = 2 };
 enum { INPUT_KIND_KBD = 1, INPUT_KIND_MOUSE = 2, INPUT_KIND_PAD = 3 };
 int input_capture(const InputEvent *event);
-void input_repeat(u8 src, u16 generation, u8 sc);
 int input_key_pressed(u8 sc);
 u8 input_key_mods(void);
 u8 input_buttons(void);

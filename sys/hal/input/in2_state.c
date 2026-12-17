@@ -47,18 +47,6 @@ out:
     return rc;
 }
 
-void input_repeat(u8 src, u16 generation, u8 sc)
-{
-    unsigned int flags = irq_save();
-    u8 kind, origin;
-    if (sc < 128 && input_src_info(src, generation, &kind, &origin) &&
-        kind == INPUT_KIND_KBD && input_held_key(src, sc)) {
-        InputEvent e = { .src = src, .generation = generation, .sc = sc, .down = 1 };
-        input_merge_key(&e, 1, origin);
-    }
-    irq_restore(flags);
-}
-
 void input_state_release(u8 src, u16 generation)
 {
     /* Called before the validated source slot is returned, with IRQs masked.

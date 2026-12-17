@@ -22,23 +22,15 @@ static void key_trace(const char *prefix, u8 src, u8 sc, u8 usage, const char *s
     port_putchar_kapi(hex[usage & 15]);
     port_putchar_kapi('\n');
 }
-#endif
 
-void usbp_input_usage(u8 src, u8 usage, int down)
+void usbp_input_key_trace(u8 src, u8 usage, int down, int repeat)
 {
-    usb_input_usage(src, usage, down, 0);
-#ifdef KBOOT_USB_KEY_TRACE
-    key_trace("USB KEY src=", src, hid_kbd_sc(usage), usage, down ? " down=1" : " down=0");
-#endif
+    if (repeat)
+        key_trace("USB REPEAT src=", src, hid_kbd_sc(usage), usage, "");
+    else
+        key_trace("USB KEY src=", src, hid_kbd_sc(usage), usage, down ? " down=1" : " down=0");
 }
-
-void usbp_input_usage_repeat(u8 src, u8 usage)
-{
-    usb_input_usage(src, usage, 1, 1);
-#ifdef KBOOT_USB_KEY_TRACE
-    key_trace("USB REPEAT src=", src, hid_kbd_sc(usage), usage, "");
 #endif
-}
 
 void usbp_input_mouse(u8 handle, i16 dx, i16 dy, u8 buttons)
 {

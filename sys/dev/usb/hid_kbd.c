@@ -1,4 +1,5 @@
 #include "sys/dev/usb/hid_boot.h"
+#include "sys/hal/input/usb_input.h"
 struct hid_kbd {
     struct hid_boot boot;
     u8 prev[32], held[HID_IDS][32];
@@ -31,7 +32,7 @@ static void kbd_done(struct usb_xfer *x)
                 if (!((s->prev[i >> 3] ^ now[i >> 3]) & bit) ||
                     hid_kbd_order(i) != order) continue;
                 int down = !!(now[i >> 3] & bit);
-                usbp_input_usage(s->boot.iface->src, i, down);
+                usb_input_usage(s->boot.iface->src, i, down, 0);
                 if (down && hid_kbd_repeatable(i)) {
                     s->repeat = i;
                     s->deadline = usbp_ms() + 500;
@@ -73,7 +74,7 @@ static void kbd_tick(struct usb_dev *d, struct usb_iface *f, u32 now)
     (void)d;
     if (s && !s->boot.stopped && s->repeat != 0xffff &&
         hid_kbd_repeatable(s->repeat) && (i32)(now - s->deadline) >= 0) {
-        usbp_input_usage_repeat(f->src, s->repeat);
+        usb_input_usage(f->src, s->repeat, 1, 1);
         s->deadline = now + 30;
     }
 }

@@ -81,7 +81,6 @@ typedef struct InputEvent {
 int input_src_register(u8 kind, u8 origin, u16 *generation); /* dev=1..IN2_MAX_DEV/FULL */
 int input_capture(const InputEvent *e); /* 有効性検査→状態更新→各出口 */
 void input_src_release(u8 src, u16 generation);
-void input_repeat(u8 src, u16 generation, u8 sc); /* 旧出口だけ */
 int input_step(struct io_slice *slice); /* Tier2/FG1 */
 enum { IL_CHAR = 0, IL_KEY = 1, IL_LOCAL_CHAR = 2 }; /* byte / cooked key / local byte */
 int input_legacy_peek(int mode); /* 完成keyを消費せず、選択順を進めない */

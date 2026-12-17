@@ -39,6 +39,12 @@ static int check_edges(void)
     tick(i, first);
     idle_work_run();
     if (take() != 'a') return 46;
+    /* Hold to 1500 ms. Pump each millisecond to observe every deadline. */
+    for (unsigned ms = 1; ms <= 1000; ++ms) {
+        tick(i, first + ms);
+        idle_work_run();
+        if (take() != (ms % 30 == 0 ? 'a' : -1)) return 95;
+    }
     report(i, 4, 5);
     if (take() != 'b') return 47;
     tick(i, milliseconds + 30);

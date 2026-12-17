@@ -563,10 +563,10 @@ int  usb_free_device_step(struct usb_dev *d);    /* usb_service から。1 = 返
 | 解析 | `hid_report.c` が protocol に合う最上位 Application を一つ選ぶ。定数・対象外も ID ごとの位置を進め、選んだ Data Input の Usage のみ保持 | HID 1.11 §6.2。ID 16、深さ 8、Push 4、Input 64、用途 512、幅 1〜32 bit、ID 込み 64 B まで |
 | 読出し | OK/SHORT の実長で読み、未知 ID・長さ不足・無効な値は前回を保持。Variable は最後の用途を反復、Array は値から論理最小を引いて用途に変換。Null と割当てのない配列の 0 は空 | MPS で打ち切らず、余分な詰めは無視 |
 | mouse | 相対 X/Y の少なくとも一方が必要。欠けた軸は 0、i16 に飽和。ボタン 1〜3 は ID 間で OR。移動かボタン差を `usbp_input_mouse` に渡す | Wheel 単独は無作用 |
-| kbd | page 07 の押下を ID ごとに 256 bit で保持。Usage 0 は空、1〜3 は修飾を含む報告全体を捨てる。全 ID の OR の差分を修飾・ロック・他の順で `usbp_input_usage` に渡す | 各組は Usage 昇順 |
+| kbd | page 07 の押下を ID ごとに 256 bit で保持。Usage 0 は空、1〜3 は修飾を含む報告全体を捨てる。全 ID の OR の差分を修飾・ロック・他の順で共通の `usb_input_usage(handle, usage, down, 0)` に渡す | 各組は Usage 昇順 |
 | 合成 (`kbd_merge.c`) | src ごとの押下 bit `down[src][128]` と全体の数 `cnt[128]`。`kbd_merge_event(src, sc, 1)`: bit が 0 なら立てて cnt++ し、make を `kbd_deliver_internal` へ (bit が既に 1 = 本体の鍵盤の繰り返し → make だけ流す)。`(src, sc, 0)`: bit が 1 なら消して cnt--、**cnt が 0 になったら** break を流す | `kbd.c` の修飾は 1 bit なので、合成を前に置いて別の入力元の離しで解除しない |
 | 本体の鍵盤 | `kbd.c` を `kbd_merge_event(0, sc & 0x7F, !(sc & SCANCODE_BREAK))` に替える | — |
-| 繰り返し | USB の src ごとに最後に押した対象 Usage を覚え、500ms 後 30ms 間隔で `usbp_input_usage_repeat` (tick) → `kbd_merge_repeat` | FB:input/ukbd.c:423 |
+| 繰り返し | USB の src ごとに最後に押した対象 Usage を覚え、500ms 後 30ms 間隔で `usb_input_usage(handle, usage, 1, 1)` (tick) → `input_capture_key` | FB:input/ukbd.c:423 |
 | 閉じる・抜去 | gone で配送と繰り返しを停止し入力元を一度だけ返す。detach または attach 失敗で制御取消と転送解体を開始し、完了後に release で表と残る DMA を返す | — |
 | マウスの合成 | `mouse_ext.c` は src ごとの buttons と全体の dx/dy (i16 で飽和) を持つ。`mouse_poll` (`mouse.c:83`) が読み出して 0 に戻し、buttons = バスマウス OR 全 src の OR。seamless (NP21/W) とは合成しない | — |
 

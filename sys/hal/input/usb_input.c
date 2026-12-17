@@ -42,6 +42,9 @@ void usb_input_usage(u8 handle, u8 usage, int down, int repeat)
     int held = input_held_key(s->src, usage);
     if (!input_capture_key(&key))
         input_stop_check(INPUT_ORIGIN_USB, usage, down, repeat || held, 0);
+#ifdef KBOOT_USB_KEY_TRACE
+    usbp_input_key_trace(handle, usage, down, repeat);
+#endif
 }
 
 int usb_input_mouse_available(void)

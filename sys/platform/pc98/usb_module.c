@@ -34,16 +34,6 @@ int usbp_input_src_alloc(int kind)
     return usb_input_alloc(kind);
 }
 
-void usbp_input_usage(u8 src, u8 usage, int down)
-{
-    usb_input_usage(src, usage, down, 0);
-}
-
-void usbp_input_usage_repeat(u8 src, u8 usage)
-{
-    usb_input_usage(src, usage, 1, 1);
-}
-
 void usbp_input_mouse(u8 handle, i16 dx, i16 dy, u8 buttons)
 {
     usb_input_mouse(handle, dx, dy, buttons);
