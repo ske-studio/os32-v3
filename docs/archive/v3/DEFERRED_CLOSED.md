@@ -656,3 +656,24 @@ PowerMac 製品構成の include・link・弱シンボル違反は各 0 件。�
 | GFX2-W0-DIRECT-REVOKE | ホスト模型で、CUI 同期子からの DIRECT alias 再結線で親の写像と staging を解放。DIRECT 構成のゲスト確認は GFX2-W0-DIRECT-GUEST に持越し | 2026-12-05 | `gfx2_rebind` |
 | GFX2-K0B-ORIGIN-FOLLOWUP | 実機で原点が 0 でない 400 行の親の SAD を照合する | 2026-12-17 | 対象消滅 — R1-4 (int-1217a、003a0dcbb、req331 ACCEPTED) で raw 親の退避・復帰を撤去し、非ゼロ原点の raw 親を復元する経路が無くなった。実機の SAD は観測していない |
 | GFX2-K0B-SCAN-PROVIDER | packed 系の製品の session_read_scan で DRAW と確定画素を別々に退避・復元する | 2026-12-17 | 対象消滅 — R1-4 で session_read_scan の provider 欄と pc98_session_read_scan を撤去し、親の復帰は binding のある DRAW に限った (gfx2_r1_retired が再混入を検出) |
+| GF-DRIVER-P0 | GeForce 本番ドライバの P0 (fake 契約) の後の製品 runner・P3 PLL・実機の正常 stop/途中失敗 | 2026-12-18 | 99832a32c (TASK_GF_DRIVER の状態行: P0〜P6 受入完了、実機 Ra266 で目視 5 場面)・f7c97ab76 (P6c 後のシリアル合格)、実機ノート 2026-10-30 — 合格で閉鎖 |
+| GF-L2-Ra266 | GeForce 層 2 (コマンドの投入) の実機受入 | 2026-12-18 | 台帳の 2026-11-07 合格の記録 (main 1f68ba92、ノートの `~/os32-tmp/evidence/2026-11-07/gf-l24/`、行の最終更新 e61477c75) — 合格で閉鎖。bad-handle・bad-method の障害→recover の出力と 82557 との同時負荷は対象外のまま (診断の owner の別の回) |
+| SLIM-S2-GUEST | S2 (gfinit_decode を -Os) の ROM の decode を i386 -Os の機械語で通す | 2026-12-18 | TASK_HWDEV の S8 の行 (3a9805c7a の時点 docs/tasks/realhw/TASK_HWDEV.md:46): 実機 2026-10-26 に inspect 合格 (chip=44 match=1、-Os の decode が実機で通る)・A1 合格、ノートの `~/os32-tmp/evidence/2026-10-26/realhw_s8/` — 合格で閉鎖 |
+| LGY98-L12 | LGY-98 の L1・L2 の FAIL (台本の urllib 経路) | 2026-12-18 | e2d60c12a (2026-11-08、ユーザー「物理的にない」) — 保守外で閉鎖 (2026-10-24 ユーザー決定)。L1/L2 は FAIL のままで合格ではない |
+| GF4A-S1-FIXTURE | GeForce の init script の fixture と実物 ROM の照合 | 2026-12-18 | 605ae6a (2026-10-21、ノートの実物 ROM で 9 本の開始・長さ・データ・CRC32 が一致、rc=0、`~/os32-tmp/evidence/2026-10-21/gf6200_romcheck/`)、行の最終更新 072b01df6 — 合格で閉鎖。fixture や照合処理を変えた時は `python3 tools/gfinit_rom_check.py --list` で期待値を見てノートで再照合 (docs/tasks/realhw/GEFORCE6200_VBIOS.md §8-2) |
+| GF-L4-Ra266-mode | GeForce 層 4 の実機: 各 depth の色帯・格子・EDID 上限・PLL/CRC | 2026-12-18 | f47b6a84d (2026-11-07 は main 1f68ba92 で 8・565・32bit 合格、11-08 に EDID の候補 54 段)、ノートの `~/os32-tmp/evidence/2026-11-07/gf-l24/` — 合格で閉鎖 |
+| GF-L4-Ra266-ddc | GeForce 層 4 の実機: DDC/EDID | 2026-12-18 | f47b6a84d (2026-11-08、KH245V を GeForce に直結して EDID base_valid=1・preferred 1920x1080。11-07 の -405 は本体のアナログ入力を経た配線のせい) — 合格で閉鎖 |
+| GF-L4-Ra266-dpms | GeForce 層 4 の実機: DPMS 4 状態 | 2026-12-18 | 1279e9451 (2026-11-07、main 1f68ba92、ノートの `~/os32-tmp/evidence/2026-11-07/gf-l24/`) — 合格で閉鎖 |
+| GF-L4-Ra266-cursor | GeForce 層 4 の実機: HW カーソル | 2026-12-18 | f47b6a84d (11-07 シリアル step 0〜9、11-08 に別のモニターで四隅・mode 替え、ノートの `~/os32-tmp/evidence/2026-11-08/`) — 合格で閉鎖。32px の段 0 は見えず (記録のみ) |
+| GF-L4-Ra266-flip | GeForce 層 4 の実機: 二面 flip | 2026-12-18 | 1279e9451 (2026-11-07、sync=1・0 各 16 frame rc=0、edge→write 11〜12µs) — 合格で閉鎖。tear は 5fps のカメラで証明できず記録のみ |
+| GF-L4-Ra266-gamma | GeForce 層 4 の実機: gamma | 2026-12-18 | 1279e9451 (2026-11-07、LUT checksum が計算値と一致) — 合格で閉鎖 |
+| GF-L4-Ra266-outputs | GeForce 層 4 の実機: TMDS/TV/2 head | 2026-12-18 | 1279e9451 (2026-11-07、nroutes=4 の単独 READY と 2 head の組が rc=0) — 合格で閉鎖。配線の無い出力は写らない |
+| GF-L4-Ra266-lifecycle | GeForce 層 4 の実機: PC-98→GF→PC-98・停止順 | 2026-12-18 | 1279e9451 (2026-11-07、enter を 11 回繰り返して -411 なし) — 合格で閉鎖 |
+| GF-STOPREF-R3 | GF の停止の手本寄せ R3: GUI 中の suspend/restart と診断の STOP→START | 2026-12-18 | 6d27b69b3 (実機ノート 2026-11-12、調べの版 19d6c583、ノートの `~/os32-tmp/evidence/2026-11-12/gf-acc/`) — 合格で閉鎖 |
+| GF-STOPREF-R5D | GF の停止の手本寄せ R5': 診断の保存を持った本番の停止で fonts skipped | 2026-12-18 | 57104f078 の時点の台帳の行 (ユーザー決定 2026-11-12「host 試験で閉じる」、gf4_a3_host.c・gf4_c2svc) — host 試験で閉鎖決定。実機合格扱いはしない (実機では普段の操作で起こせない) |
+| GF-STOPREF-R6 | GF の停止の手本寄せ R6: 表示の失敗の道で CUI・右は無信号 | 2026-12-18 | 6d27b69b3 (実機ノート 2026-11-12、調べの版 19d6c583、ノートの `~/os32-tmp/evidence/2026-11-12/gf-acc/`) — LOST 後の 98 復帰を含め合格で閉鎖 |
+| GF-L5-Ra266 | GeForce 層 5 の実機受入 | 2026-12-18 | 3f4612f66 (実機ノート 2026-11-08、実機 002b9bd0、ノートの `~/os32-tmp/evidence/2026-11-08/gf-l5/`、否 0・記 4 件 — volt-get -509・W2 の mux・shader 0・右モニターの画の判定不可。W4 は未実施) — 合格で閉鎖 |
+| GF-L5-ENOTSUP | GeForce 層 5 の未実装 stub の ENOTSUP の受入保留 | 2026-12-18 | 3f4612f66 (2026-11-08、実機の層 5 で SKIP rc=-502 が 0 件、-510 は根拠つきの機能の不在) — 解除で閉鎖 |
+| KPEEK-SYM | `rshell_serial.py peek <記号名>` の記号名の照合を実機で通す | 2026-12-18 | 2026-12-18 実機 Ra266 d952d33 で `rshell_serial.py peek --elf <kernel.elf> os32_build_commit` が "d952d33" を返し ver の Commit と一致 (番地 001C896C)。実機ノートの `~/os32-tmp/evidence/2026-12-18/realhw-ledger-cam/` — 合格で閉鎖 |
+| CI-APT-404 | runner の apt 索引と配布物のずれで QEMU の導入が 404 | 2026-12-18 | apt の一覧の 1 本化 (b573297d5) の後の req345・req346 の CI が導入込みで success。pc98emu の `~/art/req347/RESULT.md` — 再発なしで閉鎖 |
+| PPC-CDINST-BOOTPKG-IO | PowerPC の HDD 導入の CI で cdinst が BOOT.PKG を読む段の OS32_ERR_IO (1 回) | 2026-12-18 | d952d33 の週次 r1・r2 と日次 d87fdca で PASS、再発なし。pc98emu の `~/art/req347/RESULT.md` — 再発なしで閉鎖 |

@@ -329,7 +329,7 @@ S1 では 193 命令の書込み候補を分類した。実行時に許す対象
 - 写し: `~/os32-tmp/run/gf6200_4a/nvbios/init_scripts.txt` (WSL 側、211 行) — nvbios の出力の init script の部分。一部の行は圧縮表記なので fixture のバイト列は写しから復元した値。VBIOS 由来なので公開リポジトリには置かない (PM 判断 2026-10-21)。
 - fixture: `tools/gfinit_fixture.h` — 9 本の開始・長さ・CRC32 (`gf_scripts`)、193 命令 (`gf_instructions`)。ROM のバイトは init script のデータの範囲だけで、x86 コードは含まない。
 - 照合: [`tools/gfinit_rom_check.py`](../../../tools/gfinit_rom_check.py) をノートで ROM の実物に当て、**9 本の範囲の CRC32 がすべて一致** (rc=0、605ae6a、2026-10-21)。ROM を出力・保存せず、9 つの範囲だけを比べる。`--list` で期待値 (開始・長さ・CRC) を ROM 無しで表示できる。
-- 再照合の条件と証拠の所在は [持越し台帳の GF4A-S1-FIXTURE](../DEFERRED_TESTS.md)。
+- 再照合の条件: fixture や照合処理を変えた時に `--list` で期待値を見て、ノートで非公開 ROM を渡して 9 本を再照合する。行は 2026-12-18 に閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) の GF4A-S1-FIXTURE へ閉じた。
 
 ### 8-3. 使った資料
 

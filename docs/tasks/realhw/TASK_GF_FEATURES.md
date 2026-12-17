@@ -56,7 +56,7 @@
 | 1 | 土台 | main に取り込み済み。仕様・受入は [GF_FEAT1_DESIGN](../../decisions/realhw/GF_FEAT1_DESIGN.md)。実機受入は wt/gf-prodtime の後 (初回は 2026-11-04 に `gf1 status` rc=-107 で止まった) |
 | 2 | コマンドの投入 | main に取り込み済み。仕様・受入は [GF_FEAT2_DESIGN](../../decisions/realhw/GF_FEAT2_DESIGN.md)。実機受入は wt/gf-prodtime の後 (初回は 2026-11-04 に `gf2 status` rc=-201 で止まった) |
 | 3 | 2D と M2MF | main に取り込み済み (c3e018a6)。層 2 に依存。実機受入は層 1・2 の後。仕様・受入は [GF_FEAT3_DESIGN](../../decisions/realhw/GF_FEAT3_DESIGN.md) |
-| 4 | 表示 | main に取り込み済み (5a29f69c)。層 3 に依存。実機受入は [持越し台帳](../DEFERRED_TESTS.md) の GF-L4-Ra266-*。仕様・受入は [GF_FEAT4_DESIGN](../../decisions/realhw/GF_FEAT4_DESIGN.md) |
+| 4 | 表示 | main に取り込み済み (5a29f69c)。層 3 に依存。実機受入は GF-L4-Ra266-* で 2026-11-07〜08 に合格 (2026-12-18 に閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`)へ)。仕様・受入は [GF_FEAT4_DESIGN](../../decisions/realhw/GF_FEAT4_DESIGN.md) |
 | 5 | その他 | 機能 PM の試行で wt/gf-l5 に進行中 (ユーザー「試してみて」)。層 4 に依存。仕様・受入は [GF_FEAT5_DESIGN](../../decisions/realhw/GF_FEAT5_DESIGN.md) |
 
 ### 実機の記録 (2026-11-04)

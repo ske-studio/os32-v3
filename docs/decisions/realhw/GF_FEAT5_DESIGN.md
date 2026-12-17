@@ -247,6 +247,8 @@ void gf5_state_free(struct gf5 *, struct gf5_image *); /* 復旧/破棄後 */
 | GF-L5-Ra266 / 未実施 | 0:13.0/0221、ROM perf間＋boot復帰、RAM CRC、温度/fan/VID、tile、save/restore3回。担当/日付/serialログを実施時記入 |
 | GF-L5-ENOTSUP / 暫定 | 未実装stubのENOTSUPは受入保留。B3/B4/B5の実列host GREENと実機結果で解除。ROM/GPIO不在は根拠付き機能不在へ分類し、stub完了に流用しない |
 
+証拠の所在 (2026-12-18 に台帳から閉鎖): GF-L5-Ra266 は実機 2026-11-08 で合格 (記 4 件、3f4612f66、ノートの `~/os32-tmp/evidence/2026-11-08/gf-l5/`)、GF-L5-ENOTSUP は同じ回で SKIP -502 が 0 件で解除。行は閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`)。
+
 ## 11. 未決（ユーザー0件／PM1件）
 - PM決定（7）: F5前景fanの具体的呼出し箇所はPMがF5 A0宣言レビューで選定し、凍結後にC2を発注する。
 - PM決定: 実機のクロック/電圧試験はROM perf状態間の切替と起動値復帰まで。ROM外は範囲外。

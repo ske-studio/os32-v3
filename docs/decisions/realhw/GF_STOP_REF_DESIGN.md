@@ -391,11 +391,11 @@ Ra266・31kHz・main d93f0279。証拠はノートの ~/os32-tmp/evidence/2026-1
 |---|---|
 | R1 | 合。3 回の出入りで毎回 98 に戻り、右は CUI で黒、モニターに省電力の表示 |
 | R2 | 合。gfx2_rh ×2・gfx2_i2・gfx2_i1 が PASS |
-| R3 | 未実施 (起こすコマンドが分からない)。延期の台帳 GF-STOPREF-R3 |
+| R3 | 合 (2026-11-12、調べの版 19d6c583、ノートの ~/os32-tmp/evidence/2026-11-12/gf-acc/)。閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) の GF-STOPREF-R3 (2026-12-18) |
 | R4 | 記録のみ |
-| R5' | 未実施 (同上)。延期の台帳 GF-STOPREF-R5D |
+| R5' | host 試験で閉鎖 (ユーザー決定 2026-11-12、gf4_a3_host.c・gf4_c2svc)。実機の合格としない。閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) の GF-STOPREF-R5D (2026-12-18) |
 | R5 | 合。2 画面で、CUI では右が無信号 (LED 橙)、GUI では点く。3 回とも同じ |
-| R6 | 未実施 (同上)。延期の台帳 GF-STOPREF-R6 |
+| R6 | 合 (2026-11-12、LOST 後の 98 復帰を含む、ノートの ~/os32-tmp/evidence/2026-11-12/gf-acc/)。閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) の GF-STOPREF-R6 (2026-12-18) |
 | R8 | 合。CONSOLE_DUAL の 98 の記録と、端末の sh の ver が左に出る |
 
 R1 の `[gf4] detect state` の比べ:
