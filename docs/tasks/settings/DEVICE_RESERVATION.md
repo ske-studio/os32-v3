@@ -2,7 +2,7 @@
 
 > 上位: [v3 の計画](../v3/V3_PLAN.md)
 
-> 状態: **実装中 (2026-12-13)** — 埋め直しを確定。A1 から順に実装し、B3 と C 以降は gfx-lib2 の R1 の後に設計し直す。ユーザー決定と契約は [DEVICE_RESERVATION_DESIGN](../../decisions/settings/DEVICE_RESERVATION_DESIGN.md) が正典。
+> 状態: **実装中 (2026-12-18)** — A1・A2〜A4 (395c89d74)・B1/B2 は main で、旧発注表は再実施しない。次は確定設計 §7 の既存部分の整理 (旧定数 DEVRES_E_CTX・DEVRES_E_CHANGED が残る) と B3 の上限計算。B3 の残りと C 以降は、R1 が main に入った (003a0dcbb) ので設計し直してから出す。ユーザー決定と契約は [DEVICE_RESERVATION_DESIGN](../../decisions/settings/DEVICE_RESERVATION_DESIGN.md) が正典。
 
 > 完了の基準: 各段の契約試験・変異、像の予算と部品の組の照合、§8 のゲスト・実機受入にすべて合格する。
 
@@ -12,6 +12,6 @@
 
 | 段 | 状態 |
 |---|---|
-| 宣言・予約の核 (A・B) | A1 → A2+A3+A4 → B1+B2 の順に取り込む。B3 は R1 後に再設計 |
+| 宣言・予約の核 (A・B) | A1・A2+A3+A4・B1+B2 は main。B3 は R1 後に再設計 |
 | broker・描画・GF・起動の結線 (C〜E) | R1 後に再設計 |
 | 試験・受入 (F・G・P1) | 未実施。対応する実装の取り込み条件と実機受入は確定設計 §8 を参照する |

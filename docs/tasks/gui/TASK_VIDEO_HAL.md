@@ -1,6 +1,6 @@
 # TASK_VIDEO_HAL — 表示の HAL の設計 (GeForce と Trident のドライバの後)
 
-> 状態: **計画 (2026-11-06)** — GeForce と Trident のドライバが出来上がってから設計に入る。v3 の柱 P9「Video HAL の共通化」(V3_PLAN §3) の票。
+> 状態: **計画 (2026-12-18)** — GeForce と Trident のドライバが出来上がってから設計に入る。共通の描画は gfx-lib2 (R1 まで main、003a0dcbb) が先に進んだ。本票の設計は未着手で、gfx2 で済んだ範囲との対応は整理していない。v3 の柱 P9「Video HAL の共通化」(V3_PLAN §3) の票。
 
 ## 0. ユーザー決定 (2026-11-06、原文)
 

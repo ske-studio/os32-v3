@@ -9,7 +9,7 @@
 
 「分離が終わっている」の定義 (3 つとも): (a) HAL に登録の口があり装置がその実装として登録している、(b) HAL のファイルが装置・機種の固有の物を知らない、(c) 上の層 (kern・KAPI・FS・シェル・GUI) が装置の関数を直に呼ばない。
 
-## 1. 分離の現状 (2026-12-17、main 003a0dcbb)
+## 1. 分離の現状 (2026-12-18、main d952d336b)
 
 | 領域 | 登録・移行した経路 | 残っている直結と受入 |
 |---|---|---|
@@ -17,8 +17,8 @@
 | 入力 A | IME の入力取得と機種別 keymap 登録を移行 | 対象経路は分離済み。E-p/L は main (50f643e、req176)。G/R・S4/G4 の受入は未確認。 |
 | 音 B | PC-98 の CS4231・FM・仮想 OPNA が登録され、段 4 の MUCOM は chip 経由 | 旧 FM/SSG の 6 口は [AV_HAL 設計](../../decisions/sound/AV_HAL_DESIGN.md) の決めで残し、所有は snd2_chip_implicit で HAL を通る (済)。ブザーは機種の口 platform_buzzer_on/off (済)。v1 の PCM は snd2 の上の shim 1 本 (snd2_v1.c、5e28946) で、pcm_cs4231.c の別経路は無い (済)。欠音の観測は閉鎖 ([持越し台帳](../DEFERRED_TESTS.md))。PowerMac PCM は別票。 |
 | シリアル C | SerialFS と IME 辞書は PortOps 経由 | 対象経路は分離済み。 |
-| 網 C | SerialFS は net_rx_state を使い、GEM は独立枠。NIC の ID は名前の登録 | PC-98 の SerialFS の LAN 後端 (sfs_session_fg.c) が lan.mod の口を契約ヘッダ経由で呼ぶのは §4 の扱い。LAN 表示の受入が残る。 |
-| 表示 D/E1〜E3 | 登録と選択は機種側、kern の前景処理は HAL 経由 | 旧文字 ROM の KAPI kcg_read_ank/kanji は sys/dev/video/kcg/kcg.c の包みから、登録された KCG 部品 (kcg_read_provider.inc の public_api) を通る。残るのは包みの置き場が sys/dev にあることだけ。Cirrus の CUI↔GUI は受入済み (req181、GFX-HAL-CIRRUS を閉鎖)。S1 は閉鎖 ([PLANAR4 設計の結論](../../decisions/gui/GFX_S1_PLANAR_DESIGN.md#結論-2026-12-04))。GFX-VER-TARGET は閉鎖 (12-04)。GeForce の熱停止の GUI への引き渡しは HAL の gfx_display_failed 経由に寄せる (2026-12-17)。 |
+| 網 C | SerialFS は net_rx_state を使い、GEM は独立枠。NIC の ID は名前の登録 | PC-98 の SerialFS の LAN 後端 (sfs_session_fg.c) が lan.mod の口を契約ヘッダ経由で呼ぶのは §4 の扱い。LAN の表示は Ra266 で受入済み (33533f4、台帳の SFS-LAN-NIC-LABEL を 2026-12-17 に閉鎖)。 |
+| 表示 D/E1〜E3 | 登録と選択は機種側、kern の前景処理は HAL 経由 | 旧文字 ROM の KAPI kcg_read_ank/kanji は sys/dev/video/kcg/kcg.c の包みから、登録された KCG 部品 (kcg_read_provider.inc の public_api) を通る。残るのは包みの置き場が sys/dev にあることだけ。Cirrus の CUI↔GUI は受入済み (req181、GFX-HAL-CIRRUS を閉鎖)。S1 は閉鎖 ([PLANAR4 設計の結論](../../decisions/gui/GFX_S1_PLANAR_DESIGN.md#結論-2026-12-04))。GFX-VER-TARGET は閉鎖 (12-04)。GeForce の熱停止の GUI への引き渡しは HAL の gfx_display_failed 経由に移した (50b5ac1da、gf4_service_failed から呼ぶ)。熱停止の実機の確認はしていない。 |
 | 第2世代描画 | [TASK_GFX_LIB2](../gui/TASK_GFX_LIB2.md) の段0・境目・詳細1〜8、R1-0〜R1-4 は main (KAPI v103・kapi_abi 5、旧描画 23 口と raw 親の退避・復帰を撤去) | 受入と実機の行は持越し台帳。 |
 | 記憶装置 1〜3 | FDC/IDE 登録、FAT・ISO の媒体世代、loop、旧 IDE と PowerMac 導入は Device 経由 | CD 交換直後の初回 mount (edeee60、req172・173) と HDPREP 4b の明示番号 (9450feb、req186・187) は main。 |
 
