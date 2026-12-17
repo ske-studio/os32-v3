@@ -21,6 +21,7 @@ on:
       - tools/ci/image/Dockerfile
       - tools/ci/image/allow.txt
       - tools/ci/image/apt.txt
+      - tools/ci/image/builder.txt
       - tools/ci/image/audit.py
       - tools/ci/image/build-audit.sh
       - tools/ci/image/build.sh

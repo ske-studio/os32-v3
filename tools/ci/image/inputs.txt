@@ -12,6 +12,7 @@ tools/ci/image/apt.txt
 tools/ci/image/audit.py
 tools/ci/image/build-audit.sh
 tools/ci/image/build.sh
+tools/ci/image/builder.txt
 tools/ci/image/inputs.txt
 tools/ci/image/install-packages.sh
 tools/ci/image/key.sh

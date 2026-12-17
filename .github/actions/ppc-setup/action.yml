@@ -1,9 +1,5 @@
 name: OS32 PPC compile setup
 description: PowerPC stage 1 toolchain, without QEMU guest dependencies
-inputs:
-  install-iso-tools:
-    description: Install the unified distribution image tools
-    default: 'false'
 runs:
   using: composite
   steps:
@@ -32,7 +28,9 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends build-essential libgmp-dev libmpfr-dev libmpc-dev texinfo bison flex
+        # warm-ppc can run without build-setup.
+        { grep -E '^build-essential(=|$)' tools/ci/image/apt.txt; cat tools/ci/image/builder.txt; } |
+          xargs sudo apt-get install -y --no-install-recommends
     - name: Build powerpc-elf toolchain (cache miss only)
       if: steps.cache.outputs.cache-hit != 'true'
       shell: timeout 3600 bash --noprofile --norc -e -o pipefail {0}
@@ -43,9 +41,3 @@ runs:
         test -x "$PPC_CROSS_DIR/bin/powerpc-elf-gcc"
         test -f "$PPC_CROSS_DIR/powerpc-elf/lib/libc.a"
         test -f "$PPC_CROSS_DIR/powerpc-elf/include/stdio.h"
-    - name: Install hybrid ISO tools
-      if: inputs.install-iso-tools == 'true'
-      shell: bash
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends genisoimage=9:1.1.11-3.5 libfaketime=0.9.10-2.1 hfsutils

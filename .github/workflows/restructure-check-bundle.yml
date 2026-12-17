@@ -44,10 +44,12 @@ jobs:
           name: plan-${{ github.run_attempt }}
           path: ${{ runner.temp }}/planned
       - name: Install hybrid CD inspection tools
-        if: inputs.bundle == 'host'
+        if: inputs.bundle == 'host' && inputs.ci_image == ''
         run: |
           if jq -e 'any(.entries[]; .id == "install_iso_content")' "$RUNNER_TEMP/planned/plan.json" >/dev/null; then
-            sudo apt-get update && sudo apt-get install -y --no-install-recommends genisoimage hfsutils
+            sudo apt-get update
+            grep -E '^(genisoimage|hfsutils)(=|$)' tools/ci/image/apt.txt |
+              xargs sudo apt-get install -y --no-install-recommends
           fi
       - uses: actions/download-artifact@v4
         if: inputs.pc98_artifact != ''
@@ -87,13 +89,6 @@ jobs:
           fi
       - uses: ./.github/actions/ppc-setup
         if: (startsWith(inputs.bundle, 'ppc-') || steps.media.outputs.iso != '0') && inputs.ci_image == ''
-        with:
-          install-iso-tools: ${{ steps.media.outputs.iso != '0' }}
-      - if: startsWith(inputs.bundle, 'ppc-') && inputs.ci_image == ''
-        # 推奨パッケージ (GUI・音声の pipewire ほか) は入れない — runner の索引の古さで security の 404 を 2 回踏んだ (2026-11-26)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-ppc seabios || { sudo apt-get update && sudo apt-get install -y --no-install-recommends --fix-missing qemu-system-ppc seabios; }
       - uses: ./.github/actions/ccache
         if: inputs.bundle != 'host' && steps.media.outputs.compile == 'true'
         with:

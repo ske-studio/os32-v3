@@ -1,0 +1,6 @@
+bison
+flex
+libgmp-dev
+libmpc-dev
+libmpfr-dev
+texinfo

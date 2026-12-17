@@ -241,7 +241,7 @@ DOC_CHECKS = {(name, "local") for name in ("docs_links", "docs_navigation", "doc
 STRUCTURAL_CHECKS = {name for name, _ in SOURCE_CHECKS | REGISTRY_CHECKS | DOC_CHECKS} | {
     "c_dialect", "build_identity", "x86_media_build", "ppc_media_build", "ppc_install_media"}
 IMAGE_RECIPES = {"tools/ci/image/" + name for name in (
-    "Dockerfile", "allow.txt", "apt.txt", "audit.py", "build-audit.sh", "build.sh",
+    "Dockerfile", "allow.txt", "apt.txt", "audit.py", "build-audit.sh", "build.sh", "builder.txt",
     "install-packages.sh", "notice.py", "smoke.sh")}
 KAPI_FILES = set("""sdk/kapi.json sdk/gen_kapi.py sdk/kapi_rust_gen.py sdk/rust/os32api/src/kapi_generated.rs
 sys/include/kapi_call_generated.h
