@@ -29,10 +29,10 @@
 
 | 柱 | 中身 | 正典 (決定・票) | 状態 |
 |---|---|---|---|
-| **P0 規約と道具** | C11 (gnu11) への移行、型は固定長のまま、fork 先の検査・CI・文書 | `docs/archive/v3/TASK_C11_MIGRATION.md` (T0) | **受入完了** (2026-09-30、`f5bcb35`) |
+| **P0 規約と道具** | C11 (gnu11) への移行、型は固定長のまま、fork 先の検査・CI・文書 | `docs/archive/v3/TASK_C11_MIGRATION.md` (T0)。続きの道具の整理は [TASK_POLICY_LIGHT](TASK_POLICY_LIGHT.md) | **受入完了** (2026-09-30、`f5bcb35`) |
 | **P1 メモリマップの再構築** | システムは恒等写像のまま、アプリだけ 0x80000000〜 の私有写像、物理地図 + 所有権台帳、固定帯はカーネル 3MB + シェル 1MB、SQLite・FEP 等をモジュールに、低位 640KB を V86 へ、OpenType | [現行決定](../../decisions/MEMMAP_V3.md)・[配置の契約](../../design/include/memmap.md) (元の票分割・受入条件は記録はアーカイブ) | **T1 受入完了** (2026-10-01、TASK_T1_LEDGER (アーカイブ: `docs/archive/v3/TASK_T1_LEDGER.md`))、T2 は受入完了 (詳細 (アーカイブ: `docs/archive/v3/TASK_T2D_T2H.md`))、T3・T4 は受入完了 (2026-10-18)、T5 は完了 (2026-10-19、[詳細](TASK_T4_T6_MODULES.md))、T7 は受入完了・実機確認待ち ([詳細](TASK_T7_AND_FOLLOWUPS.md)) |
 | **P2 ドライバの置き場** | 専用のモジュールローダ (ロード時検証、信頼する配布物だけ、IRQ 登録と初期化状態の結び付け、停止を証明できない失敗は隔離) | [モジュールの契約](../../design/kernel/module/module_runtime.md)、票 T4〜T5c・T6b | P1 の中で受入完了 (T4・T5 は NP21/W、節目 def391c)。T6b-M は不要、T6b-1/2 は凍結 (523af62、圧縮像が 406.4KiB に近づいたら起票)。実機は台帳 T4T7-RH |
-| **P3 HAL の結線** | HAL_WIRING の残 (W7)、NIC 境界 (L-C)、音源バックエンド、1kHz tick ([TASK_TICK_1KHZ](TASK_TICK_1KHZ.md)) | [TASK_HAL_WIRING.md](TASK_HAL_WIRING.md)、[realhw/TASK_LAN_82557.md](../realhw/TASK_LAN_82557.md) | HAL の分離は完了 (2026-12-17、003a0dcbb、[HAL_PLAN](HAL_PLAN.md))。1kHz tick は基盤・T1〜T3・段 A・段 B の S1 が main で実機 Ra266 待ち。残りは W7 の実機と装置ごとの作業 (各票・持越し台帳) |
+| **P3 HAL の結線** | HAL_WIRING の残 (W7)、NIC 境界 (L-C)、音源バックエンド、1kHz tick ([TASK_TICK_1KHZ](TASK_TICK_1KHZ.md)) | [TASK_HAL_WIRING.md](TASK_HAL_WIRING.md)、[realhw/TASK_LAN_82557.md](../realhw/TASK_LAN_82557.md)、I/O の Tier は [TASK_IO_TIER](TASK_IO_TIER.md)、性能の段は [PERF_PROFILE_PLAN](PERF_PROFILE_PLAN.md) | HAL の分離は完了 (2026-12-17、003a0dcbb、[HAL_PLAN](HAL_PLAN.md))。1kHz tick は基盤・T1〜T3・段 A・段 B の S1 が main で実機 Ra266 待ち。残りは W7 の実機と装置ごとの作業 (各票・持越し台帳) |
 | **P4 デバイス窓の資源割当** | 予約の核は T1 の台帳の MMIO 登録、P4 には順序契約 (識別 → 予約 → 写像 → probe / enable → 面公開) と検証済み資源レコード (実測 BAR) | [資源予約の契約](../../design/mm/pgalloc.md)・[識別と enable の境界](../../design/include/gfx_hal.md)、[settings/DEVICE_RESERVATION.md](../settings/DEVICE_RESERVATION.md) (改訂は P4 着手時) | 実装中 (2026-12-18)。A1・A2〜A4 (395c89d74)・B1/B2 は main。次は既存部分の整理 (旧定数 DEVRES_E_CTX・DEVRES_E_CHANGED が残る) と B3 の上限計算。B3 の残りと C 以降は R1 後の再設計 (R1 は 003a0dcbb で main) |
 | **P5 実機ドライバ** | 82557 L-B〜L-E (最初、静的で入る)、PCM E5・E6 → 合成器、Trident、FD144、KBD_NAV K3、実機の画面取得 (PLAN §5-4) | [TASK_LAN_82557.md](../realhw/TASK_LAN_82557.md)、[pcm_cs4231 の設計書](../../design/drivers/sound/cs4231/pcm_cs4231.md)、[TASK_TRIDENT_DRIVER.md](../realhw/TASK_TRIDENT_DRIVER.md)、[realhw/PLAN.md](../realhw/PLAN.md) | 装置ごとに進行 (2026-12-18)。82557 は LAN 版 hsync で常用、PCM は受入完了 (a3b1650f6)、合成器は実装中。残りは Trident の段 E・GE、FD144・KBD_NAV K3 の実機。画面取得はカメラで観測する運用 (58eb643cc) — 各票と持越し台帳 |
 | **P5 (追加) ディスクの速さ** | IDE の DMA 転送と ext2 の読み書きの経路 (ブロックキャッシュ・先読み)。**実測 (2026-10-16、Ra266、86ba40c)**: 実機の中だけで 10 MiB を `cp /data → /data` が 53.6 秒 (0.20 MB/s)、LAN で読んでディスクへ書く `cp /host → /data` は 56.6 秒で、ほとんどがディスク側 (`~/os32-tmp/evidence/2026-10-16/lan_10m/split/`)。台帳 DISKPERF-1 | ユーザー決定 2026-09-30 (草案 §3 の行)。**起票の指示 (ユーザー 2026-10-16)**: v3 のドライバ関係で起票する。現状の使用には足りている | **受入完了** (2026-11-04、票 TASK_BLOCKDEV_PERF (アーカイブ: `docs/archive/v3/TASK_BLOCKDEV_PERF.md`)、実機 Ra266 で `cp` 約 5 倍・CD 約 4 倍) |
@@ -101,9 +101,14 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 
 | 柱 | 票 | 残り |
 |---|---|---|
+| P0 | ★ [POLICY_LIGHT](TASK_POLICY_LIGHT.md) | P1 の所要の判定 (ランナーへの切替の後の取り込みで測り直す)。P3(b) は触る時に直す、P4 は見送り |
+| P0 | [CI_REWORK](TASK_CI_REWORK.md) | S0〜S2 は完了。S3〜S7 は `restructure/P6.md` に移した (この票では進めない) |
+| P1 | [FONTPERF](TASK_FONTPERF.md) | 画面確認の項目 (台帳 T7B-REALHW、Ra266) |
 | P1・P2 | [T4〜T6b](TASK_T4_T6_MODULES.md)・[T7](TASK_T7_AND_FOLLOWUPS.md) | 実機の回 (T4T7-RH・KSTK-DF・T7B-REALHW)、ゲストの未照合 (T4C1-GUEST・T4B-EXT2・T5A2-GUEST・T5B5-GUEST)、構成別の H-4。T6b-1/2 は圧縮像が 406.4KiB に近づいた時だけ |
 | P3 | [HAL_WIRING](TASK_HAL_WIRING.md) | W7 (キャッシュ整合) の実機 |
 | P3 | [TICK_1KHZ](TASK_TICK_1KHZ.md) | 実機 Ra266 での残りの測り (票 §2・§3 と持越し台帳) |
+| P3 | [PERF_PROFILE_PLAN](PERF_PROFILE_PLAN.md) | P1 は main (151911107)。P2〜P5 と計画 §5 の決めていただく事が残る。P0 の計測の記録は無い |
+| P3 | [IO_TIER](TASK_IO_TIER.md) | LAN 一括転送に依る受入 (台帳 IO-TIER-LOAD)。[TASK_LAN_BULK](../network/TASK_LAN_BULK.md) の着手待ち |
 | P3 | ★ [INPUT_HAL](TASK_INPUT_HAL.md) | G/R の受入の照合、S4 取消・G4 の実機、dead key の仕様 (INPUT-KM-DEAD)。パッドは P3 以降 |
 | P3 | [AV_HAL](TASK_AV_HAL.md) | PowerMac の PCM の出口 (段 5、別票)、内蔵 PCM の Ra266 の受入 |
 | P4 | ★ [DEVICE_RESERVATION](../settings/DEVICE_RESERVATION.md) | 既存部分の整理と B3 の上限計算。B3 の残りと C 以降は R1 後の再設計 |
@@ -122,4 +127,6 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | P8・P9 | [OSRI_VIEWER](../gui/TASK_OSRI_VIEWER.md)・GUI アプリ群 | アプリは未着手 |
 | P9 | [VIDEO_HAL](../gui/TASK_VIDEO_HAL.md)・[PORT_CANDIDATES](PORT_CANDIDATES.md) | Video HAL の設計、VESA2 的互換層、SDL 1.2 の受け皿、移植。外部 apps/game は H-7 |
 | P10 | ★ [kernel/ime の設計](../../design/kernel/ime/README.md) | F3b (同一 DB の排他 open)、学習 DB の受入 |
+| P9 | ★ [T2H_EXTERNAL_GATE](T2H_EXTERNAL_GATE.md) | 外部 apps 10 本・game 16 本 (S1〜S5) の配備と通し受入、8 項目の未確認の分 (台帳 H-7) |
+| 横断 | [MACHCFG](TASK_MACHCFG.md) | PowerPC の実機の全条件の受入 (os32powerpc の担当) |
 | 宿題 | §6 | D7 の表記の規約、D12 の外出しの横断表 |
