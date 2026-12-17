@@ -46,7 +46,7 @@ description: NP21/W の受入 (エミュレータの試験) を、別の機械�
 - 製品像の配備前に製品の木から `hostdrv/boot/kdebug.bin` を除き、起動後の `ver` を設定に合わせて確認する。KDEBUG=1 でファイルが無ければ `kdebug: rejected 2 NOT_FOUND`、KDEBUG=0 なら `kdebug: off`。
 - 受入の項目は、段の票・持越し台帳 (docs/tasks/DEFERRED_TESTS.md) の行から写す。PM の推測で増やさない。
 - **手で試す項目は候補が触った所だけ** (ユーザー 2026-12-17「とりあえず１、２、で」): STOP の 10 回の試しなどは STOP の経路を変えた候補だけに頼み、それ以外は acc.sh の毎回の受入に任せる。前の依頼の項目を引き継いで増やさない。
-- **PowerMac のキーの長押し (繰り返し) は QEMU を `-icount` 無しで起動して数える** (ユーザー 2026-12-17「はい」): `-icount shift=auto` は 7455 の NAP やホストの負荷の間に仮想時間を伸ばし、30ms ごとの繰り返しが前景の配りの前にまとまる (OS の不具合ではない、os32powerpc の調べ・候補 int-1217j)。押し方は QMP input-send-event で down → 1.5 秒 → up、合格の目安は 30 文字以上。pc98emu の台本は `~/art/lp-hold.sh ISO CPU OUTDIR [TRIAL]` (既定は -icount 無し、比べの時だけ MODE=a)。
+- **PowerMac のキーの長押し (繰り返し) は QEMU を `-icount` 無しで起動して数える** (ユーザー 2026-12-17「はい」): `-icount shift=auto` は 7455 の NAP やホストの負荷の間に仮想時間を伸ばし、30ms ごとの繰り返しが前景の配りの前にまとまる (OS の不具合ではない、os32powerpc の調べ・候補 int-1217j)。押し方は QMP input-send-event で down → 1.5 秒 → up、合格の目安は 30 文字以上。pc98emu の台本は `~/art/lp-hold.sh ISO CPU OUTDIR [TRIAL]` (既定は -icount 無し、比べの時だけ MODE=a)。回すのは 7450・7455 を 1 回ずつ (ユーザー 2026-12-18「はい」、-icount auto の比べや 2 回目は回さない)。
 - **QEMU は週次の PowerMac の行を先に回し切り、手で試す PowerMac の項目はその後** (同じ決定): 同時 2 本の枠を手の項目が塞いで週次が待たされたため。
 - 候補 SHA を `wt/int-*` に push し、`restructure-build` の同じ run の最新 attempt が選択計画の集計まで成功したことを確かめる。選択計画の対象機種の起動記録を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` を回す。 依頼の run 番号と成果物名を指定して gh run download で取得し、同じ run の verified-<SHA>-a<n> の札の有無と、配布物の artifact_id・媒体名・sha256・到達点とログを報告する。
 - 文書だけで媒体の無い main の受入では、依頼元で `tools/ci_fetch.sh --sha <SHA> --media-ancestor --dry-run` を使い、表示された媒体 SHA・run・attempt を渡す。PowerMac 像を使う場合は指定 run に対象の像があることも確かめる。
