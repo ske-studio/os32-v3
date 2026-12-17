@@ -61,8 +61,8 @@ typedef struct {
     u8  visible;      /* 表示ON/OFF */
 } BGPlane;
 
-/* g とその画面または本人の面 dst は終了まで呼び手が保持する。 */
-void tilemap_init(KernelAPI *api, GX *g, GXSurface *dst);
+/* g とその画面または本人の面 dst は終了まで呼び手が保持する。成功は 0、引数・確保の失敗は -1。 */
+int tilemap_init(KernelAPI *api, GX *g, GXSurface *dst);
 void tilemap_shutdown(void);
 
 /* ===== タイル定義 ===== */

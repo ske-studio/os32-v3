@@ -490,6 +490,8 @@ HostDrv 経由 (NP21/W を止めない) で v63 以降の稼働機を v64 以降
 3. 再起動 (`NOTE: /boot を更新した -> 再起動が必要`)
 4. **`ver` の `API: v64` で版を確かめる** — 上がっていなければここで止まる
    (次の `hsync` は `kapi_newer_than_kernel` で断るので、壊れはしない)
+
+名札の上限は 2026-12-17 に 320 件から 640 件に広げた。外部込み (`make external`) の一式は 320 件を超えるので、旧版 (320) の hsync が入った NHD・実機は、`/boot` だけの同期でも名札の不正として断る。先に外部抜きの一式 (`clean-external` の後の `make deploy`、320 件以下) で `hsync boot` → 再起動 → `hsync` で新しい hsync を入れてから、外部込みの配備に移る。
 5. `hsync` (ユーザーランド)、続けて `hsync sys` (常駐シェル・`libos32gui.shlib`)
    → shlib を替えたらもう一度再起動
 

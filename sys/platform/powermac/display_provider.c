@@ -193,7 +193,8 @@ int display_provider_public_init_ok(int owner)
 int display_provider_present_ok(void)
 {
     struct gfx2_adapter *a = gfx2_active();
-    return present_owner && present_owner == appslot_present_owner() &&
+    /* Palette and scroll share this present gate. */
+    return appslot_gui_present_ok() && present_owner && present_owner == appslot_present_owner() &&
            a && a->kind == GFX2_KIND_OF_FB && a->state == GFX2_AD_OK &&
            of_fb_ready() && present_generation == a->gen;
 }

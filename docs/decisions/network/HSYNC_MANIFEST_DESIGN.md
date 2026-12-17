@@ -106,7 +106,7 @@
 - 名札ロード/man_gate/man_kapi_gate の順序は維持。一覧の取得・完全検証は最初の mkdir/clean_temps/コピーより前。
 - 開始点が単一ファイルなら一覧を作らず旧経路を使う。全体/部分木は1ジョブだけ取得。既定sys除外の内容もホスト一覧の枠には含むが、上限ERR_FULLなら書込み前に一度だけ旧経路へ戻る。
 - sync_directory の列挙部分を供給元切替にする。新経路は一覧の直下項目を FileList へ供給し、os32_ls を呼ばない。
-- MAX_FILES=128/dir、MAX_DEPTH=8 の既存エラーを維持。8192 件の総上限でこれらを置き換えない。
+- MAX_FILES=512/dir、MAX_DEPTH=8 の既存エラーを維持。8192 件の総上限でこれらを置き換えない。
 - 子 mount・sys 除外・settings.db・FEP・保護実体を既存と同順で判定し、その後だけ CRC/コピーへ進む。
 - sync_file に「一覧項目あり/なし」を渡す。ありなら ss の型・size・mtime を項目から構築し、冒頭の source STAT を省く。
 - 宛先 stat はローカルなので維持。型不明・型衝突・stat IO は従来どおり失敗。

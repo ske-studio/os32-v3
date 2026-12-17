@@ -1,4 +1,4 @@
-# 期待の出所: POLICY_DEV §1 HAL 中心期
+# 期待の出所: POLICY_DEV §1 装置は HAL の口の実装として作る (ユーザー決定 2026-11-14、HAL 中心期は 2026-12-17 に終了)
 from pathlib import Path
 import re
 import sys

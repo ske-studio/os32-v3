@@ -1,6 +1,8 @@
 /* KAPI kdebug_call の受け口 (TASK_KPEEK §2-3)。本体は起動時に読む部品
  * (kdebug.bin の ops slot 19)。部品が無ければ OS32_ERR_NOSYS。 */
 #include "module.h"
+#include "perf_contract.h"
+#include "sys/net/nic.h"
 #include "platform_usb_stat.h"
 #include "io.h"
 #ifdef INPUT_MEASURE_DIAG
@@ -23,10 +25,23 @@ struct kdebug kdebug;
 #endif
 
 /* 並びは kdebug 部品・shell と共有 (os32_kapi_shared.h)。 */
+STATIC_ASSERT(sizeof(struct perf_info) == 10 * sizeof(u32), perf_info_layout);
 STATIC_ASSERT(sizeof(KdebugPeek) == 40 + KDEBUG_PEEK_CHUNK, kdebug_peek_layout);
 
 i32 kdebug_call(u32 op, void *buf, u32 size)
 {
+    if (op == PERF_QUERY) {
+#if !defined(PM_KDEBUG) || (PM_LOAD_KDEBUG && KBOOT_LINK)
+        if (!kdebug.ops.dbg_call) return OS32_ERR_NOSYS;
+        struct perf_info *out = buf;
+        if (!out || size != sizeof(*out) || out->version != PERF_VERSION ||
+            out->size != sizeof(*out)) return OS32_ERR_INVAL;
+        struct perf_view view = { .out = out, .info = net_perf() };
+        return kdebug.ops.dbg_call(op, &view, sizeof(view));
+#else
+        return OS32_ERR_NOSYS;
+#endif
+    }
 #ifdef KDEBUG_MEASURE
     if (op == GFX_STATS_QUERY) return size == sizeof(GFX_Stats) ? gfx_stats(buf) : OS32_ERR_INVAL;
 #endif

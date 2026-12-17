@@ -1,7 +1,7 @@
 # PERF_PROFILE_PLAN — 性能の段 (互換モードと Ra266 基準モード) のリファクタリング計画 (LAN・I/O・タイマー・時刻)
 
 > 状態: **計画 (2026-11-16)** — 未着手。ユーザーの依頼 (2026-11-16)「設計的に遅いデバイス基準で動いていますよね？ そこは互換モードとして機能させて ra266 程度の能力を基準として動くモードなどを用意するリファクタリング計画をドキュメント化しておいて」「LAN周りだけでなくタイマーや時刻系もです」。設計の往復はまだで、着手のときに確定設計を `docs/decisions/` に起こす。
-> 関係: 票 TASK_TICK_1KHZ (物理 1kHz・論理 100Hz)、[IO_TIER_DESIGN](../../decisions/IO_TIER_DESIGN.md) (予算)、HSYNC_MANIFEST_DESIGN (往復の数、`docs/decisions/network/`、main 入りの待ち)、[LAN_BULK_DESIGN](../../decisions/network/LAN_BULK_DESIGN.md) (pipelining、HAL 中心期は着手しない)、[RA266](../../decisions/realhw/RA266.md) (機体の構成)。
+> 関係: 票 TASK_TICK_1KHZ (物理 1kHz・論理 100Hz)、[IO_TIER_DESIGN](../../decisions/IO_TIER_DESIGN.md) (予算)、HSYNC_MANIFEST_DESIGN (往復の数、`docs/decisions/network/`、main 入りの待ち)、[LAN_BULK_DESIGN](../../decisions/network/LAN_BULK_DESIGN.md) (pipelining、下の P6)、[RA266](../../decisions/realhw/RA266.md) (機体の構成)。
 
 ## 1. 背景: 今の上限は遅い装置に合わせてある
 ### 1-1. LAN と I/O
@@ -81,14 +81,14 @@ LAN と I/O の上限の多くは、いちばん遅い経路に合わせた 1 �
 | P4 | hsync・install の単位をモードで変える | P1 |
 | P4-2 | 時間の単位: link の再送・期限を ms の時計で数え、値を表から読む。IRQ0 の枠の予算を 2 面に | P1、TASK_TICK_1KHZ の残り (A2・B) |
 | P5 | Ra266 の値を入れて実機で計測し、P0 と比べる | P2〜P4 |
-| (P6) | 返事を待たずに何本も出す (LAN_BULK の pipelining) を Ra266 基準モードだけで使う | ユーザーの判断 (HAL 中心期は着手しない) |
+| (P6) | 返事を待たずに何本も出す (LAN_BULK の pipelining) を Ra266 基準モードだけで使う | 採否はユーザーの判断。HAL 中心期による保留は 2026-12-17 に解除。着手の順は PM が決める。 |
 
 ## 5. 決めていただくこと (着手の前に)
 1. Ra266 基準モードを作ることと、互換モードを残すことの確認。
    - これまでの目標は「P100/32MB で超快適」で、それ以上の性能は提案しない方針でした。互換モードがその目標を受け持ち、Ra266 基準モードは上に足す形でよいか。
 2. 選び方を自動 + 設定の上書きにするか。
 3. 時間の単位: link の再送の間隔を Ra266 基準モードで短くする (例 200ms → 20〜50ms) か。論理 tick 100Hz と公開の ABI は両方のモードで変えない形でよいか。
-4. P6 (pipelining) を、Ra266 基準モードに限って HAL 中心期の後に回すか。
+4. P6 (pipelining) を Ra266 基準モードに限って使うか。
 5. 着手の時期 (I/O の Tier と hsync の後、など)。
 
 ## 6. 機種の固有の設定の改修項目 (ユーザー指示 2026-11-17「既に作ってあるものはリファクタリング計画での改修項目として記録」)
@@ -99,7 +99,7 @@ LAN と I/O の上限の多くは、いちばん遅い経路に合わせた 1 �
 |---|---|---|
 | PowerPC 7450 の NAP | `sys/arch/ppc/kernel_cpu.c` の PVR の分岐 (7450 と 7455 に同じ HID0 の操作) | 機種の既定の表へ移す (TASK_MACHCFG の段 F・G)。実機の HID0 と /host の完走は票 TASK_PPC_REALHW §2 に戻す |
 | system.cfg の GFX・GUI・CONSOLE_DUAL・GFXDIAG | `sys/platform/pc98/kernel_gfx_config.inc`・`sys/platform/pc98/kernel.c` | バックエンドの指定 (機種による既定) と、表示・診断の利用者の設定を分ける。旧キーの互換と優先の順を別の段で決める |
-| system.cfg の BOOTSERIAL・E82557・E82557_PHYVENDOR・KDEBUG | `sys/platform/pc98/boot_serial.inc`・`sys/dev/net/e82557/e82557.c`・`sys/kern/kdebug/kdebug_module.c` | 機種による既定か、利用者の指定かを分け、機種による物だけを移す候補にする |
+| system.cfg の BOOTSERIAL・E82557・E82557_PHYVENDOR・KDEBUG | `sys/platform/pc98/boot_serial.inc`・`sys/platform/pc98/lan_match.c`・`sys/kern/kdebug/kdebug_module.c` | 機種による既定か、利用者の指定かを分け、機種による物だけを移す候補にする |
 | SFS_LAN・SFS_LAN_PEER の二重 | `/etc/system.cfg` (`sys/fs/serialfs/serialfs_session.c`) と `netcd.cfg` (`sys/platform/pc98/kernel_boot_memory.inc`) の両方 | 置き場を 1 つにする |
 | netcd.cfg、PowerMac の SFS の既定 | `assets/netcd.cfg`、`sys/platform/powermac/hostfs_boot.c` | 接続先 (利用者) と機種の差を切り分け、機種による既定だけを移す候補にする |
 | sync.cfg の PCI 別の待ち時間 | `assets/gfx/sync.cfg` (票 TASK_HAL_V2 の 2026-11-09 の行) | 装置の持ち物として残す。機種の値との持ち主の境だけ確かめる |

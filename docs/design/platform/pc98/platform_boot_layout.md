@@ -14,7 +14,7 @@ OS の配置 (帯・鎖・池・アプリ帯) は `sys/include/memmap.h` が持�
 | `MEM_BOOT_STACK_TOP`・`MEM_BOOT_RM_STACK_TOP` | ローダのスタック (1MB 未満。ディスク BIOS を呼ぶためにリアルモードへ戻る) | `boot/` |
 | `MEM_BOOT_FAT_BUF`・`MEM_BOOT_COMPRESSED_BASE`・`MEM_BOOT_BIOS_PARAM_BASE`・`MEM_HDD_IPL_BASE` | ローダの作業域・圧縮カーネルの読み込み先・HDD の IPL | `boot/` |
 | `MEM_BOOT_PROBE_END` | ローダの RAM probe の上限 (排他) | `boot/` |
-| `MEM_AUTOPLAY_MAILBOX_BASE`・`MEM_AUTOPLAY_MAILBOX_SIZE` | 自動プレイの mailbox (低位メモリ、game 側の道具と対) | `sys/platform/pc98/legacy/v86_mem.c`、地図 |
+| `MEM_AUTOPLAY_MAILBOX_BASE`・`MEM_AUTOPLAY_MAILBOX_SIZE` | V86 セッション前後に退避・復元する低位メモリ (0x90000、868 B) | `sys/platform/pc98/legacy/v86_mem.c`、地図 |
 
 置く基準: (1) PC-98 の機械か起動の手順で決まる番地で、(2) 共通のソースと別の機種の像が使わない。
 共通のソースが 1 か所でも使う名前 (`MEM_BIOS_ROM_END`・`MEM_BOOTINFO_BASE` など) と、OS が決める配置
@@ -32,5 +32,4 @@ OS の配置 (帯・鎖・池・アプリ帯) は `sys/include/memmap.h` が持�
 ## 番地を変える時
 
 `sys/include/memmap.h` と同じ ([02 §2-1](../../../02_memory.md))。`make kernel` → `python3 tools/gen_memmap.py --write`
-→ `--check`。ローダの番地は NASM の写しも同じ変更で直す。自動プレイの mailbox は game 側の道具と対なので、
-配置や大きさを変える時は game 側も同じ変更で直す。
+→ `--check`。ローダの番地は NASM の写しも同じ変更で直す。

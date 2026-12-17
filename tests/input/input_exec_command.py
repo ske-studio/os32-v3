@@ -69,7 +69,7 @@ def verify(config):
                   if source == "sys/kern/exec/exec.c")
     with tempfile.TemporaryDirectory() as tmp:
         objects = []
-        for source in (fixture / "pc98_stop.c", fixture / "list_scan.c",
+        for source in (fixture / "pc98_stop.c", Path("sys/hal/input/legacy_mode.c"), fixture / "list_scan.c",
                        Path("sys/kapi/kapi_generated.c"), Path("sys/kern/kstring.c")):
             obj = Path(tmp) / (source.stem + ".o")
             subprocess.run([recipe[0], "-I" + str(fixture), "-I.", "-Os", "-std=gnu11",

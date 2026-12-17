@@ -38,6 +38,7 @@ u32 tick_clock_ms(void) { return ticks * 10; }
 u32 tick_budget_cnt(u32 us) { return us; }
 int tick_budget_take(u32 share, u32 tail) { return 1; }
 int host_mailbox_put(u32 gen, u16 svc, u16 kind, const void *p, u16 n, int alive) { return 0; }
+struct perf_info net_perf(void) { return (struct perf_info){ .deadline = { PERF_TICKS, LINK_RTO_TICKS } }; }
 int net_mac(u8 out[6]) { kmemcpy(out, mac, 6); return 0; }
 u32 net_rx_credit_bytes(void) { return 16384; }
 u32 net_rx_queued(u16 protocol) { return !!rxlen; }

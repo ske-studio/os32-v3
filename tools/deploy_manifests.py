@@ -11,6 +11,10 @@ files: だけを持つ。
 """
 
 import glob
+import hashlib
+import json
+from pathlib import Path
+import subprocess
 import os
 import sys
 
@@ -27,11 +31,54 @@ MANIFEST_RELPATHS = [
     os.path.join('game', 'deploy.yaml'),
 ]
 
-DEPLOY_MANIFESTS = [os.path.join(PROJ_DIR, p) for p in MANIFEST_RELPATHS]
-
 # 本体リポジトリが持つ層 (submodule を除く)。`make all` だけで成果物が揃うのは
 # ここまでで、CD のパッケージ (tools/mkpkg.py --plan) はこの 2 つから作る。
 CORE_MANIFEST_RELPATHS = MANIFEST_RELPATHS[:2]
+
+
+READY = 'build/out/external.ready'
+
+
+def external_inputs(root):
+    sdk = root / 'build/sdk'
+    digest = hashlib.sha256()
+    for path in sorted(sdk.rglob('*')):
+        if path.is_file() and '__pycache__' not in path.parts:
+            digest.update(os.fsencode(path.relative_to(sdk)) + b'\0')
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    inputs = {'sdk': digest.hexdigest()}
+    for name in ('apps', 'game'):
+        git = ['git', '-C', str(root / name)]
+        head = subprocess.check_output(git + ['rev-parse', 'HEAD']).decode().strip()
+        dirty = bool(subprocess.check_output(git + ['status', '--porcelain']))
+        inputs[name] = [head, dirty]
+    return inputs
+
+
+def external_files(root):
+    for rel in MANIFEST_RELPATHS[2:]:
+        path = root / rel
+        if path.is_file():
+            for entry in yaml.safe_load(path.read_text())['filesystem']['files']:
+                yield from resolve_entry(entry, root)
+
+
+def deploy_paths(root, warn=False):
+    root = Path(root)
+    layers = CORE_MANIFEST_RELPATHS
+    marker = root / READY
+    if marker.is_file():
+        try:
+            valid = (all((root / rel).is_file() for rel in MANIFEST_RELPATHS[2:])
+                     and json.loads(marker.read_text()) == external_inputs(root)
+                     and all((root / host).is_file() for host, _ in external_files(root)))
+        except (OSError, ValueError, subprocess.CalledProcessError):
+            valid = False
+        if valid:
+            layers = MANIFEST_RELPATHS
+        elif warn:
+            print('外部の入力変更または成果物不足のため本体だけを配備します', file=sys.stderr)
+    return [os.path.join(root, p) for p in layers]
 
 
 def load_merged(relpaths=None, include_host_only=False):
@@ -106,3 +153,10 @@ def resolve_entry(entry, proj_dir=PROJ_DIR):
         base = os.path.basename(host)
         out.append((host, guest + base if guest.endswith('/') else guest))
     return out
+
+
+if __name__ == '__main__':
+    root = Path(PROJ_DIR)
+    (root / READY).write_text(json.dumps(external_inputs(root)) + '\n')
+else:
+    DEPLOY_MANIFESTS = deploy_paths(PROJ_DIR)

@@ -23,6 +23,17 @@ static u8 kbd_stop_mouse_buttons;
  * rshell のシリアル入力は kbd_count を経由しないので影響を受けない。 */
 volatile int kbd_gui_mode = 0;
 
+void ring3_abort_request(void);
+
+void input_stop_check(int origin, u8 code, int down, int repeat, int (*consume)(void))
+{
+    if (!down || repeat || code != (origin == INPUT_ORIGIN_USB ? 0x48 : KEY_STOP))
+        return;
+    if (!input_key_pressed(KEY_CTRL) || (kbd_gui_mode && kbd_stop_suppressed))
+        return;
+    if (!consume || !consume()) ring3_abort_request();
+}
+
 /* ======================================================================== */
 /*  kbd_set_gui_mode — GUI (WM 常駐) モードの切替 (K2-B、W1 申し送り ①)     */
 /*                                                                          */

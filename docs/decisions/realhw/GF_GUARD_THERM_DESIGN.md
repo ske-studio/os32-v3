@@ -76,7 +76,7 @@ i32 gf5_fan_check_cstate(struct gf5 *, u8 percent);  /* MMIO書込なし */
 - backend stop は入口の routed を保持して active/routed を解消し、既存 display stop を通す。98 route（画面の復元）は入口で routed だった場合か、強制停止へ進んだ場合だけ行う。通常 leave 後の停止では98の画面を再初期化しない。下位が OFF かつ display stop 完了を確認済みなら、ハード停止を繰り返さず受付閉鎖・帰還・後処理を続ける。
 - stop 失敗では98への帰還より先に既存の `gf_foundation_stop` による下位停止を試す。それも失敗するか帰還先が安全でなければ、REQUESTED のまま vfs_sync、理由・温度・stop/sync rc の polled serial 出力、割込み禁止 halt。成功していない停止を STOPPED としない。
 - 停止と帰還を確認してから STOPPED とする。今のアプリが GeForce を使用中なら描画状態を閉じ、今のアプリに abort_req を立てる。使用していなければ GPU だけを止め、98 の表示を保つ。GUI が動いていれば、表示所有者によらず既存の GUI_SESSION_SWITCH_CUI で CUI へ切り替える。アプリ終了を待たず、GUI=0 は永続化しない。CUI の復帰後に理由・温度を1行で表示する。
-- 再起動用 `gf_production_return` の経路は維持し、熱の halt 分岐を混ぜない。
+- 再起動前に登録した `geforce_return` の経路は維持し、熱の halt 分岐を混ぜない。
 - 保証は期限後最初の協調点での実行。非協調の長い計算中の測定/停止までの上限時間や toggle の精密波形は保証しない。
 
 ## 6. 熱の4段と復帰

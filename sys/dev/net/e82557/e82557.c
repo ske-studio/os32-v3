@@ -1,6 +1,7 @@
 /* LB-3: probe loopback, bounded IRQ/tick service and foreground packet API. */
 #include "kernel_tick.h"   /* tick_count */
 #include "e82557.h"
+#include "lan_module.h"
 #include "sys/net/nic.h"
 #include "../../pci/pci_bind.h"
 #include "e82557_eeprom.h"
@@ -10,17 +11,13 @@
 #ifndef E82557_HOST_TEST
 #include "io.h"
 #include "sys/hal/time/cpu_calibrate.h"
-#include "sys/kern/init/sysconfig.h"
 #include "sys/kern/module/module.h"
-#include "sys/fs/vfs.h"
-#include "bootinfo.h"
 #include "config.h"
 #include "kprintf.h"
 #include "kstring.h"
 #endif
 
 #ifdef OS32_LAN_MODULE
-#include "lan_module.h"
 #include "ktime_contract.h"
 #define tick_count (ktime_ticks())
 #define irq_register lan_module_irq_register
@@ -29,12 +26,6 @@
 #define dma_free lan_module_dma_free
 #endif
 
-#define E82557_VAR_DIR "/var"
-#define E82557_LOG_DIR "/var/log"
-#define E82557_CRC_DIGITS 8
-#define E82557_SEQ_MAX 0xFFFFFFFFu
-
-enum try_result { TRY_NONE, TRY_SAME_CRC, TRY_OTHER_CRC, TRY_READ_FAIL };
 enum issue_result { ISSUE_OK, ISSUE_TIMEOUT };
 enum tx_state { TX_IDLE, TX_RESERVED, TX_ISSUED };
 #ifndef E82557_HOST_YIELD
@@ -53,95 +44,6 @@ static struct {
     int state, tx, recover_step, recover_pending, rnr_pending;
     int swi_wait;
 } nic;
-
-/* Exact, bounded decimal parse; no wrap, signs, trailing data or empty record. */
-static int seq_parse(const char *buf, int len, u32 *seq)
-{
-    u32 n = 0;
-    int i;
-    if (len < 2 || buf[len - 1] != '\n') return 0;
-    for (i = 0; i < len - 1; i++) {
-        unsigned int d = (unsigned char)buf[i] - '0';
-        if (d > 9 || n > (E82557_SEQ_MAX - d) / 10) return 0;
-        n = n * 10 + d;
-    }
-    if (!n) return 0;
-    *seq = n;
-    return 1;
-}
-
-/* NOTFOUND alone means absent. A malformed readable mark also fails closed. */
-static int try_decide(int rc, const char *buf, u32 crc, u32 *seq)
-{
-    u32 old = 0;
-    int i;
-    if (rc == VFS_ERR_NOTFOUND) return TRY_NONE;
-    if (rc < E82557_CRC_DIGITS + 3 || rc >= E82557_TRY_CAP ||
-        buf[E82557_CRC_DIGITS] != ' ') return TRY_READ_FAIL;
-    for (i = 0; i < E82557_CRC_DIGITS; i++) {
-        unsigned int d = (unsigned char)buf[i] - '0';
-        if (d > 9) d = (unsigned char)buf[i] - 'a' + 10;
-        if (d > 15) return TRY_READ_FAIL;
-        old = (old << 4) | d;
-    }
-    if (!seq_parse(buf + E82557_CRC_DIGITS + 1,
-                   rc - E82557_CRC_DIGITS - 1, seq)) return TRY_READ_FAIL;
-    return old == crc ? TRY_SAME_CRC : TRY_OTHER_CRC;
-}
-
-static int persist(const char *path, const char *buf, int len)
-{
-    char back[E82557_TRY_CAP];
-    int rc = vfs_write(path, buf, (u32)len);
-    /* ext2 returns 0; FAT returns bytes written. Reject positive short writes. */
-    if ((rc != 0 && rc != len) || vfs_sync() < 0) return 0;
-    rc = vfs_read(path, back, sizeof(back));
-    return rc == len && kstrncmp(buf, back, (u32)len) == 0;
-}
-
-/* Returns a skip reason; only success permits any NIC I/O. */
-static const char *try_begin(void)
-{
-    BootImageInfo image;
-    char buf[E82557_TRY_CAP];
-    u32 seq = 0, oldseq = 0;
-    int rc, decision, len, i;
-    if (sysconfig_get_int(SYS_SYSTEM_CFG, "E82557", 1) == 0) return "cfg";
-    rc = vfs_mkdir(E82557_VAR_DIR);
-    if (rc < 0 && rc != OS32_ERR_EXIST) return "try-dir";
-    rc = vfs_mkdir(E82557_LOG_DIR);
-    if (rc < 0 && rc != OS32_ERR_EXIST) return "try-dir";
-    if (boot_image_info(&image) < 0 || !image.crc_valid) return "try-crc";
-    rc = vfs_read(E82557_TRY_PATH, buf, sizeof(buf));
-    decision = try_decide(rc, buf, image.image_crc, &oldseq);
-    if (decision == TRY_READ_FAIL) return "try-io";
-    if (decision == TRY_SAME_CRC) {
-        kprintf(E82557_LOG_ATTR, "[e82557] skipped (previous boot stopped, rm /var/log/lan.try to retry)\n");
-        return "previous";
-    }
-    rc = vfs_read(E82557_SEQ_PATH, buf, sizeof(buf));
-    if (rc != VFS_ERR_NOTFOUND &&
-        (rc < 0 || rc >= (int)sizeof(buf) || !seq_parse(buf, rc, &seq)))
-        return "seq-io";
-    /* Preserve monotonicity even when recovering an older mark without seq. */
-    if (seq < oldseq) seq = oldseq;
-    if (seq == E82557_SEQ_MAX) return "seq-overflow";
-    seq++;
-    len = kutoa_dec(seq, buf, sizeof(buf));
-    buf[len++] = '\n';
-    if (!persist(E82557_SEQ_PATH, buf, len)) return "seq-write";
-    for (i = 0; i < E82557_CRC_DIGITS; i++) {
-        unsigned int d = (image.image_crc >> ((E82557_CRC_DIGITS - i - 1) * 4)) & 15;
-        buf[i] = (char)(d < 10 ? '0' + d : 'a' + d - 10);
-    }
-    buf[E82557_CRC_DIGITS] = ' ';
-    len = E82557_CRC_DIGITS + 1;
-    len += kutoa_dec(seq, buf + len, sizeof(buf) - len);
-    buf[len++] = '\n';
-    if (!persist(E82557_TRY_PATH, buf, len)) return "try-write";
-    kprintf(E82557_LOG_ATTR, "[e82557] try seq=%u crc=%08x\n", seq, image.image_crc);
-    return NULL;
-}
 
 static void nic_trace(u32 stage)
 {
@@ -372,7 +274,7 @@ static void phy_vendor(u16 base, struct phy_observation *p)
     if (p->error || !p->nsc) return;
     if (!mdi_read(base, p, E82557_NSC_PCR, &p->old)) return;
     p->value = rb = p->old;
-    p->pcr_off = !sysconfig_get_int(SYS_SYSTEM_CFG, "E82557_PHYVENDOR", 1);
+    p->pcr_off = !platform_lan_phy_vendor();
     if (!p->pcr_off) {
         p->value = p->old | E82557_NSC_PCR_SET;
         if (p->value != p->old) {
@@ -692,7 +594,7 @@ static int probe_ru(void)
 
 static int e82557_probe(const struct pci_dev *dev)
 {
-    const char *why, *stage = "win";
+    const char *why = NULL, *stage = "win";
     u16 base, status = 0, compat = 0, lb_len = 0;
     u8 cfg[E82557_CFG_LEN];
     struct phy_observation phy = { 0 };
@@ -700,14 +602,6 @@ static int e82557_probe(const struct pci_dev *dev)
     int reason, result = PCI_PROBE_DECLINE;
     unsigned int flags;
     nic.state = E82557_STARTING;
-    why = try_begin();
-    if (why) {
-        if (kstrncmp(why, "seq-", 4) == 0) kprintf(E82557_LOG_ATTR, "[e82557] trace=off\n");
-        kprintf(E82557_LOG_ATTR, "[e82557] skip(%s)\n[e82557] LB3=FAIL(try:%s)\n", why, why);
-        nic.state = E82557_OFF;
-        return result;
-    }
-    nic_trace(E82557_TRACE_TRY);
     nic_trace(E82557_TRACE_WIN);
     if (!e82557_io_window(dev, &base, &reason)) { why = e82557_window_name(reason); goto done; }
     nic.base = base; nic.dev = *dev;
@@ -807,7 +701,7 @@ static int e82557_probe(const struct pci_dev *dev)
         nic.state = result == PCI_PROBE_QUARANTINE ? E82557_QUARANTINED : E82557_OFF;
         kprintf(E82557_LOG_ATTR, "[e82557] %s=%s\n", stage, why ? why : "ng");
     }
-    if (vfs_rm(E82557_TRY_PATH) < 0 || vfs_sync() < 0) kprintf(E82557_LOG_ATTR, "[e82557] try-rm=fail\n");
+
     nic_trace(E82557_TRACE_DONE);
     if (why) kprintf(E82557_LOG_ATTR, "[e82557] LB3=FAIL(%s:%s)\n", stage, why);
     else kprintf(E82557_LOG_ATTR, "[e82557] LB3=PASS\n");

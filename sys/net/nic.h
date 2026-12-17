@@ -3,6 +3,7 @@
 #define OS32_NET_NIC_H
 
 #include "types.h"
+#include "perf_contract.h"
 
 /* 0/negative; empty rx returns AGAIN. Adapters own IRQ registration/lifetime.
  * rx preserves IF and only scans/copies/recycles a bounded number of frames:
@@ -51,6 +52,9 @@ struct NetAdapter { int (*acquire)(const struct NetNicOps **out); void (*release
 int net_adapter_register(enum NetNicId id, const struct NetAdapter *adapter);
 int net_adapter_register_named(const char *name, unsigned priority, const struct NetAdapter *adapter,
                             enum NetRxState (*rx_state)(void));
+int net_adapter_register_caps(const char *name, unsigned priority, const struct NetAdapter *adapter,
+                              enum NetRxState (*rx_state)(void), u32 caps);
+struct perf_info net_perf(void);
 int net_start(const char *name, const u8 peer[6]); void net_unbind(void);
 int net_tx(const void *frame, u32 len); int net_mac(u8 out[6]); u32 net_rx_credit_bytes(void);
 

@@ -45,7 +45,7 @@ bin/cat.bin 16428 3b7f2a10 1789520013
 - **全件を先に検査し、1 件でも壊れていたら名札ごと捨てる** (半端な表を残さない、`g_man_valid = 0`・`g_man_count = 0`)。
   捨てる条件: 形式版違い・`---` が無い・鍵の欠け / 重複 / 未知・`count` と行数の不一致 (多くても少なくても)・
   重複パス・不正なパス・`NAME_CAP` (64) 以上の長さのパス・サイズ / CRC / mtime の桁の不正 (u32 の桁あふれを丸めない、CRC の大文字を通さない)・
-  `HS_MAN_MAX` (320) を超える件数 (切り詰めて使わない)・本文が上限を超える・読み取りの失敗。
+  `HS_MAN_MAX` (640、`hsync_manifest.h`) を超える件数 (切り詰めて使わない)・本文が上限を超える・読み取りの失敗。
   捨てたら `DEPLOY manifest invalid: <理由>` (理由は固定文字列)。
 - 名札の open が HostDrv の不通 (`HOSTDOWN`・`TIMEOUT`・`STALE`) で失敗したら `DEPLOY reason=hostdown|timeout|stale` で断る。
 

@@ -218,10 +218,7 @@ PFN ごとの owner と pin 数 (各 1B/PFN、pin 上限 255) は、2 面の bit
 > 確かめる (生成される wrapper の先頭。票
 > `docs/archive/kernel_v21/TASK_KAPI_OUTPUT_GUARD.md`)。
 
-> **0x90000 の自動プレイ観測メールボックス**: ゲーム側が毎フレーム状態ブロックを書き、
-> ホストが `GET /api/mem?addr=0x90000&space=phys` で読む。**レイアウトを変えたら
-> `game/tools/autoplay/driver.py` の `read_mailbox()` と `EXPORT_VERSION` を同じコミットで直す**
-> — 片方だけ変えるとホスト側が黙って古い解釈で読み続ける。
+> 0x90000 の 868B は V86 が低位メモリを初期化する前に退避し、終了時に復元する。
 
 ### §2-2 DMA 64KB境界制約
 

@@ -90,13 +90,19 @@ define ext_check
 	@[ -f $(1)/Makefile ] || { echo "ERROR: $(1)/ is empty — run: git submodule update --init $(1)"; exit 1; }
 endef
 apps: sdk
+	@rm -f build/out/external.ready
 	$(call ext_check,apps)
 	$(MAKE) -C apps $(EXT_MAKEFLAGS) all
 game: sdk
+	@rm -f build/out/external.ready
 	$(call ext_check,game)
 	$(MAKE) -C game $(EXT_MAKEFLAGS) all
 external: apps game
+	$(MAKE) -C game $(EXT_MAKEFLAGS) data
+	@mkdir -p build/out
+	@python3 tools/deploy_manifests.py
 clean-external:
+	rm -f build/out/external.ready
 	-[ -f apps/Makefile ] && $(MAKE) -C apps $(EXT_MAKEFLAGS) clean
 	-[ -f game/Makefile ] && $(MAKE) -C game $(EXT_MAKEFLAGS) clean
 .PHONY: apps game external clean-external

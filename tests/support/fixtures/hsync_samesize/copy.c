@@ -115,15 +115,22 @@ static int rename_file(const char *from, const char *to) {
     return 0;
 }
 static u8 buffer[FILE_BUF_SIZE];
+static FileList lists[MAX_DEPTH + 1];
+static int list_count;
+
 static void *alloc_buf(u32 n)
 {
     static u32 offsets[HSI_MAX_ENTRIES];
     static u8 tree[sizeof(empty_tree)];
+    if (n == sizeof(FileList) && list_count <= MAX_DEPTH) return &lists[list_count++];
     if (n == sizeof(offsets)) return offsets;
     if (n == sizeof(tree)) return tree;
     return n == sizeof(buffer) ? buffer : NULL;
 }
-static void free_buf(void *ptr) { (void)ptr; }
+static void free_buf(void *ptr)
+{
+    if (list_count && ptr == &lists[list_count - 1]) list_count--;
+}
 static const char *devname(const char *p) { return !str_cmp(p, "/hd0") ? "hd0" : ""; }
 static int mounted(const char *p) { return !str_cmp(p, "/host"); }
 int os32_ls(const char *p, DirCallback cb, void *ctx) { return OS32_ERR_NOTFOUND; }

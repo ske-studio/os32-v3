@@ -22,6 +22,14 @@ static u32 sid, fault, calls;
 static const u32 *parent_palette;
 static unsigned restore_palette_calls, palette_calls;
 
+static int raster_reset;
+void __real_display_provider_raster_reset(void);
+void __wrap_display_provider_raster_reset(void)
+{
+    raster_reset = 1;
+    __real_display_provider_raster_reset();
+}
+
 static int io_set(void *ctx,u32 h,u32 cm,const GFX2_ModeInfo *m,const struct gfx2_surf *s) {
     ++calls;
     return fault ? OS32_ERR_IO : of_fb_v2.mode_set(ctx,h,cm,m,s);
@@ -450,6 +458,14 @@ void drive(int which)
     direct = which == 'd';
     fixture_firmware(&d);
     setup(S*H);
+    if (which == 'y') {
+        check(DISPLAY_V1_PRESENT_OK(), "present before stop");
+        raster_reset = 0;
+        check(!stop_display() && raster_reset, "raster reset on stop");
+        check(!DISPLAY_V1_PRESENT_OK() && !DISPLAY_V1_PALETTE_OK() && !DISPLAY_SCROLL_OK(),
+              "display gates after stop");
+        passed();
+    }
     u32 scanid;
     check(!gfx2_surface_create(0,W,H,1,GFX2_POOL_SYSMEM,GFX2_USE_SCANOUT,&scanid),"create scan");
     struct gfx2_surf *s=&gfx2_surfs[scanid & (GFX2_MAX_SURFACES-1)];

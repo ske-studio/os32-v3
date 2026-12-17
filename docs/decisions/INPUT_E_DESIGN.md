@@ -28,7 +28,7 @@ TASK_INPUT_HAL の冒頭・状態表は古い。依頼時点の進捗は A0z・6
 |E-p1 PowerPC 接続|E-p1 まで PPC では採取せず、今の経路のまま。ここで USB の物理 Pause と通常 Cmd+. を別々に接続し、協調 poll/yield・明示待機で配送。組込は E-x2 と同じ共通口・呼出箇所を使い、hw run は両印を消費しどちらでも rc=ABORT。非協調の外部子に中断期限を設けない。|協調口または組込の各確認点を外す、hw run の HW 印・通常印の消費を個別に外す、USB 救済を ISIG に従属、Cmd+. を byte にも渡す|
 |E-p2 両像の対照|PC-98 本体/HID と Mac HID で prompt・組込・同期子・親復帰を照合。両機種で hw run 中に e → Ctrl+C → rc=ABORT → 次の prompt で cho と引数を入力し、echo の出力で先行 e の保持と中断文字の消費を確認。|先行 BYTE を消す、中断文字を親へ渡す、GUI で裏 slot を選ぶ|
 
-新規 sys/arch/x86/input_interrupt.c と sys/arch/ppc/input_interrupt.c は CPU 所属。HAL 中心期の入力判定は共通に保ち、CPU 固有の復帰・協調安全点への接続を arch に置く。ownership.mk で所有・コンパイル対象を宣言し、src_owner・build_sources・include_layers・link_layers で検査する。
+新規 sys/arch/x86/input_interrupt.c と sys/arch/ppc/input_interrupt.c は CPU 所属。入力判定は共通に保ち、CPU 固有の復帰・協調安全点への接続を arch に置く。ownership.mk で所有・コンパイル対象を宣言し、src_owner・build_sources・include_layers・link_layers で検査する。
 E-x2/3 は同一候補で揃える。x86 の IRQ1 は EOI・V86 反射後のユーザー復帰点、syscall は wrap の外で処理する。IRQ は要求・表示世代の記録だけを行い、資源回収や handler の強制脱出は行わない。
 常駐 ls の表示 callback は要求を採取せず、VFS の列挙ループが組込の中断印を非消費で照会する。列挙側がディレクトリを閉じてからシェルが exec_cmd_interrupted() で採取し、後続パスを開始せずに戻る。ext2 はサイズ取得の後、表示 callback を呼ぶ直前にも同じ中断印を照会する。
 

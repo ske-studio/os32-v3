@@ -6,14 +6,14 @@
 
 unsigned input_test_irq;
 volatile u32 tick_count;
-volatile int kbd_gui_mode, kbd_stop_suppressed;
 volatile u32 kctx_irq_depth, kctx_exc_depth;
 static int ctrl, graphics;
 static inline int _irq_enabled(void) { return !input_test_irq; }
 
-void kbd_hal_capture(u8 sc)
+int kbd_hal_capture(u8 sc)
 {
     if ((sc & SCANCODE_KEY) == KEY_CTRL) ctrl = !(sc & SCANCODE_BREAK);
+    return 0;
 }
 int input_key_pressed(u8 sc) { return sc == KEY_CTRL && ctrl; }
 int legacy_active(void) { return 0; }

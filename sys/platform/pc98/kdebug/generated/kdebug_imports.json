@@ -1,7 +1,7 @@
 {
-  "module_abi_gen": 993741537,
+  "module_abi_gen": 74917312,
   "stage": "S6",
-  "count": 336,
+  "count": 337,
   "imports": [
     {
       "stage": "S1",
@@ -5090,6 +5090,21 @@
       "type_ver": 1,
       "signature": "int gfx_surface_source(u32 role, struct surface_query_source *out);",
       "source_declaration": "int gfx_surface_source(u32 role, struct surface_query_source *out);",
+      "dtype": null,
+      "array": false
+    },
+    {
+      "index": 336,
+      "symbol": "vfs_mkdir",
+      "source": "sys/fs/vfs.h",
+      "kind": 1,
+      "stage": "S6",
+      "context_safe": false,
+      "name": "vfs_mkdir",
+      "kind_name": "FUNC",
+      "type_ver": 1,
+      "signature": "int vfs_mkdir(const char *path);",
+      "source_declaration": "int vfs_mkdir(const char *path);",
       "dtype": null,
       "array": false
     }

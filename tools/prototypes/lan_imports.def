@@ -81,56 +81,8 @@
       "irq": false
     },
     {
-      "symbol": "sysconfig_get_int",
-      "source": "sys/kern/init/sysconfig.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "vfs_mkdir",
-      "source": "sys/fs/vfs.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "vfs_read",
-      "source": "sys/fs/vfs.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "vfs_write",
-      "source": "sys/fs/vfs.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "vfs_sync",
-      "source": "sys/fs/vfs.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "vfs_rm",
-      "source": "sys/fs/vfs.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "boot_image_info",
-      "source": "sys/include/bootinfo.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "kstrncmp",
-      "source": "sys/kern/kstring.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "kutoa_dec",
-      "source": "sys/include/kprintf.h",
+      "symbol": "platform_lan_phy_vendor",
+      "source": "sys/dev/net/e82557/lan_module.h",
       "context": "normal",
       "irq": false
     },

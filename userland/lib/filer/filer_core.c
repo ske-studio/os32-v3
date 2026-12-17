@@ -375,7 +375,7 @@ int filer_open(const char *dir, const char *filter)
         }
     }
     filer.active = 0;
-    return 0;
+    return -1;
 }
 
 const char *filer_get_selected_path(void)

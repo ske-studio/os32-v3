@@ -47,11 +47,6 @@ extern void irq_enable(unsigned int irq);
 /* rshellモード判定用 (shell.cで定義) */
 extern int rshell_active;
 
-/* 外部: CPL=3 アプリの強制脱出要求 (sys/kern/exec/exec.c、K2 / 契約 T6)。
- * CTRL+STOP を見つけたら要求を立てるだけで、実際に畳むのは IRQ1 スタブ
- * (割り込まれた文脈が CPL=3 のとき) か次の syscall 入口。drivers/ は
- * -Iexec を持たないので irq_enable と同じ流儀で extern 宣言する。 */
-extern void ring3_abort_request(void);
 extern void ring3_abort_check(void);
 /* 外部: PIT の tick (sys/arch/x86/kernel/idt.c、100Hz)。D8 の間引き「10ms に 1 回まで」を
  * 数え、rshell のキー待ちの経過時間にも使う。drivers/ は -Ikernel を持たないので irq_enable と
@@ -212,13 +207,13 @@ int kbd_irq_handler(void)
  * 配らない場合で、反射の判定 (上の戻り値) には効かない。 */
 static void kbd_deliver(u8 scancode)
 {
-    kbd_hal_capture(scancode);
+    int held = kbd_hal_capture(scancode);
     if (legacy_active()) {
         if (legacy_kbd_push(scancode)) legacy_request_exit();
         return;
     }
-    if (scancode == KEY_STOP && input_key_pressed(KEY_CTRL) &&
-        !(kbd_gui_mode && kbd_stop_suppressed) && !legacy_consume_stop()) ring3_abort_request();
+    input_stop_check(INPUT_ORIGIN_NATIVE, scancode & SCANCODE_KEY,
+                     !(scancode & SCANCODE_BREAK), held, legacy_consume_stop);
 }
 
 /* ======================================================================== */

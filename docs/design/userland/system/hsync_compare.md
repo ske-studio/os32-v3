@@ -89,7 +89,7 @@ settings.db などの保護は `hsync_protect.md` にある。HostDrv が返す 
 - `/sys` の既定除外は**全体同期のルート直下だけ** (`default_sys_exclusion`、-v で表示)。`hsync usr` の `usr/sys` は除外しない。`-f` でも解除しない。
 - 保護の判定で正規化できないもの (判定できないもの) は `path_rejected` の errors にし、`PROTECTED` と呼ばない。
 - 列挙 (`ls_cb`) は名前と種別だけを私有の `FileList` へ写し、コールバックの中で FS に触らない。
-  `MAX_FILES` (128) を超えた分・`NAME_CAP` (64) に入らない名前は切り詰めずに数え、errors にする。
+  `MAX_FILES` (512) を超えた分・`NAME_CAP` (64) に入らない名前は切り詰めずに数え、errors にする。
   `sys_ls` が負値なら `FAIL: ls` で errors (途中で切れた列挙を成功と呼ばない。dry-run でも同じ)。深さ `MAX_DEPTH` (8) を超えたら errors。
 
 ## ディレクトリの型 (`dst_dir_type_ok`・`start_point_ok`)

@@ -207,6 +207,7 @@ i32 link_host_open(const char *req, u32 len, int owner)
         e->state = LINK_H_SENT;
         e->owner = owner;
         e->rid = link_next_rid++;
+        e->deadline = net_perf().deadline;
         e->epoch = link_epoch;
         e->req_len = (u16)len;
         e->req_acked = 0;

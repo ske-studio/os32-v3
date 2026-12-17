@@ -2,6 +2,8 @@
 
 > 上位: [ROADMAP](../../ROADMAP.md)・[実機の計画](PLAN.md)
 
+> 2026-12-17 の起動手順変更。82557 の probe は前回の起動の印や連番を読み書きしない。旧版の印が残っていても削除は不要。PC-98 側が `/etc/system.cfg` の `E82557=0` で probe を見送り、省略時は有効にする。`E82557_PHYVENDOR=0` の指定も引き続き有効。kdebug の段階ログは win から始まり、連番と像の CRC は付けない。
+
 > 状態: **実装中 (2026-11-04)** — ゴール (LAN 経由の `hsync`) は達成済みで、実機の更新は LAN 版 hsync で日常的に行っている。L-A・L-D・L-B の LB-1〜LB-3・LAN 版 /host の L-F1・L-F2 は main。実機 Ra266 の合格: R5 (EEPROM から MAC 00:00:4c:07:21:0e、`~/os32-tmp/evidence/2026-10-15/lb_r5_realhw/RESULT.md`)、LB-1 (`lb1_realhw`)、LB-2c (DP83840A の PCR 0x17 を FreeBSD と同じ `old | 0x0562` に初期化、ノートの tcpdump で HELLO 0x88B5 を受信、`lb2_realhw`)、LB-3 (`lb=ok cmp=ok irq=ok(swi) bound irq=3`、main 149ecb7、`~/os32-tmp/evidence/2026-10-16/lb3_realhw/RESULT.md`)、LAN 経由の hsync (外部受信・/host の読み・サーバ停止時の有限の失敗・`hsync boot`、シリアルの約 4 倍で boot 74→20.7 秒、`~/os32-tmp/evidence/2026-10-16/lanfs_realhw/RESULT.md`)。使い方: OS32 で `sfs lan peer <ホストの MAC>`・`sfs lan on`、ノートで `~/os32-r7/py-raw tools/lanfs_host.py --iface enp1s0 --root <hostdrv> --peer <OS32 の MAC>`、操作は `tools/rshell_serial.py --sfs-lan ... cmd "sfs run hsync boot"`。残り: LB-4 (F3 = S3 の import 17 本・約 500 B の死荷重をどうするかを決める)、印刷 (`lpr`)・ダウンロード (`wget`) は後回し。設計 `~/os32-tmp/run/lan/LB_MAIN_DESIGN.r3.md`・`LB_R5_DESIGN.r3.md`・`~/os32-tmp/run/lanfs/LANFS_DESIGN.r1.md`。
 > 2026-10-14: 代わりに IEEE 1284 双方向パラレル (Ra266 はハーフピッチ 36 ピン) + マイコン (Pico 2) の USB ドングルでホスト転送する案を検討した (OS32 側のドライバは 1〜2KB、部品 2〜3 千円)。ドングルの製作に時間がかかるため**ユーザー判断で取りやめ**、LAN の計画のまま。調べた資料と部品は undocumented io_prn.md (0140h〜014Eh、0000:05B3h) と、3M MDR 36 極はんだ付けプラグ + シェル 10336-52F0-008。 実機 Ra266 の確認 (2026-10-14 d14f、6e07268): `[prn] bios05b3=80 bios0458=02` — **IEEE 1284 対応** (05B3h bit7=1)、起動時は互換モード (bit6,5=00b、0458h bit2=0)。再開するときはこの値から。
 >

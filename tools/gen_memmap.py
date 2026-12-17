@@ -281,7 +281,7 @@ def bands(m, sym):
     add(CONV, "ブート情報域 (ローダ → kernel_main)", v("MEM_BOOTINFO_BASE"),
         v("MEM_BOOTINFO_END"), "RW",
         "起動時にcoreへ保存済み、以後V86が使用", parent="V86_LOW")
-    add(CONV, "自動プレイ mailbox", v("MEM_AUTOPLAY_MAILBOX_BASE"),
+    add(CONV, "V86 退避・復元領域", v("MEM_AUTOPLAY_MAILBOX_BASE"),
         plus("MEM_AUTOPLAY_MAILBOX_BASE", "MEM_AUTOPLAY_MAILBOX_SIZE", -1), "RW",
         "session前後で退避/復元。host側はsession中アクセスしない", parent="V86_LOW")
     add(CONV, "VRAM (テキスト + グラフィック)", v("MEM_CONV_END"),

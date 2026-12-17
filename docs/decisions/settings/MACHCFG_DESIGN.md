@@ -27,7 +27,7 @@
 |sys/arch/ppc/kernel_cpu.c|CPU 初期化で PVR 上位を調べ、7450 と 7455 に同じ HID0 操作|この設計に移す。7450 の休止選択は運用で替える必要がある。|
 |sys/platform/pc98/kernel_gfx_config.inc|起動時の VRAM 予約前に system.cfg の GFX・GUI・CONSOLE_DUAL・GFXDIAG を消費|改修項目。バックエンド指定と表示・診断の利用者設定を分ける。旧キーを今回消さない。|
 |sys/kern/init/sysconfig.h、sys/kern/init/sysconfig.c|system.cfg の KEY=VALUE を整数・文字列として取得|既存の読取・解析を共用する。|
-|sys/platform/pc98/kernel.c、boot_serial.inc、sys/dev/net/e82557/e82557.c、sys/kern/kdebug/kdebug_module.c|GUI、BOOTSERIAL、E82557/E82557_PHYVENDOR、KDEBUG を各利用者が読む|表示・診断・装置設定として維持。|
+|sys/platform/pc98/kernel.c、boot_serial.inc、sys/platform/pc98/lan_match.c、sys/kern/kdebug/kdebug_module.c|GUI、BOOTSERIAL、E82557/E82557_PHYVENDOR、KDEBUG を各利用者が読む|表示・診断・装置設定として維持。|
 |sys/fs/serialfs/serialfs_session.c、kernel_boot_memory.inc|SFS_LAN/SFS_LAN_PEER は system.cfg と netcd.cfg の双方で使用|接続設定の既存経路を保持。|
 |sys/include/config.h、tools/gen_deploy_set.py、sys/kern/io_policy.c|設定パス、配布セット、I/O 方針（AC-IO-2）|パスと配布は既存経路を拡張し、I/O 方針は既存所有者に残す。|
 |assets/gfx/sync.cfg|同期層の設定選択時に PCI ID・機種で照合し、転送単位、待ち ns などを選ぶ|改修項目。装置単位の表はすでに独立。機種値との所有境界だけ点検する（TASK_HAL_V2.md）。|
@@ -91,7 +91,27 @@ const struct machcfg *machcfg_get(void);
 
 - 7450 は早期から NAP を明示クリア（Firmware が立てていた場合も含む）。確定後に 1 の場合だけセットする。7455 は現行どおり、他の PVR は書込みなし。既存の SLEEP 解除・DPM・同期列と HIGH_BAT_EN を保存し、idle (`arch_cpu_idle`・`ppc_cpu_nap` の MSR[POW]) は変えない。7450 で NAP=0 の時は POW を立てても休止に入らない想定 (追記 P-R1)。早期からファイル読取まで DEC 割込みが進むことを確認する。
 - NetBSD は 7450 で NAP と DPM の両方を立てない。見分けの像 4c0f7ef4 は NAP だけを外した形で、**実機では未確認** (票 TASK_PPC_REALHW §2。追記 P-R4)。DPM を残すのはその像と同じ形にするため。
-- 両 arch に perf_request を提供。PERF_PROFILE_PLAN §5-2 の回答までは既定 0（互換）。PERF_PROFILE_PLAN の実装者は bind 時に 0/1 を直接選択し、2 は DMA NIC、CPU の段、RAM 64 MiB 以上の全条件で 1、不明・未達は 0 とする。決定は bind 中固定。今回は PC-98 でも要求値の取得まで。枠、予算、タイマー、通信路は同票の P0–P5。
+- 両機の性能要求と実効値は次節のとおり。
+
+### LAN の性能要求と実効値（P1）
+
+起動 root の /etc/machine.cfg から perf.profile を一度だけ読む。両機とも未指定・読取失敗・範囲外の既定は 0。MACHCFG の perf は要求値と出所を示す。
+
+|要求|次の前景走査・link 要求の選択|
+|---|---|
+|0 互換|常に互換|
+|1 標準|接続中の DMA 受信だけ標準。未接続・PIO・能力不明は互換|
+|2 自動|機種の確認は P4 まで保留し、互換|
+
+resident は 82557 に DMA (bit 0) と RFD 再投入 (bit 1)、GEM に DMA だけを登録する。従来の登録・直接 bind は能力 0。取得と bind の成功時に能力を保存し、失敗では変えない。遅延解除中は維持し、実解除で消す。
+machcfg_begin の既定から最初の machcfg_finish で確定した要求に切り替わる。PowerMac の root 前に接続した GEM も再接続は不要。
+
+両行とも 8 枚・20 tick。単独の前景走査・通常 batch・idle は開始時に選び、標準行の枚数を使うのは RFD 再投入ありの場合だけ。GEM・共有 slice の NE2K・割込み救済は最大 8 枚。時間枠は維持する。
+link_host_open は rid ごとに期限の単位と値を保存する。REQUEST と WDATA は送信受理から保存 tick 数で再送予定とし、設定確定をまたぐ本文・再送も同じ期限を使う。接続・解放・probe は従来どおり。
+
+両機のシェルで perfstat を実行すると、kdebug の PERF_QUERY が版、バイト長、要求、接続、能力、次回モード、枚数、期限単位と値、理由を返す。理由は互換指定、未接続、PIO・不明、自動未確認、標準の順で判定する。部品なし・非対応は NOSYS、NULL・版・長さ違いは INVAL。
+perf_select は標準行だけ 6 枚・7 tick に置換し、実走査の件数と送信受理後の 6/7、19/20 tick の境界も検査する。
+
 
 ## 5. 像の予算（未計測の差分見積もり）
 
@@ -155,7 +175,7 @@ A–B の契約確認を半日、C–G/J/M を並列で半日〜1 日、H/I/K/L 
 
 |票・挿入位置|追記する 1 行|
 |---|---|
-|PERF_PROFILE_PLAN.md の置換|「段の要求は /etc/machine.cfg の perf.profile から受け、P1 で bind 時の判定と接続する。」|
+|PERF_PROFILE_PLAN.md の置換|「段の要求は /etc/machine.cfg の perf.profile から受け、P1 で bind 時に保存した能力と組み合わせる。」|
 |同票 P0 の前、機種設定の改修項目|「7450 NAP の暫定分岐を機種既定表へ移し、実機の HID0 と /host 完走を TASK_PPC_REALHW §2 に戻す。」|
 |同じ改修項目の次行|「netcd.cfg、PowerMac の SFS 既定は接続先と機種差を切り分け、機種依存の既定のみ移行候補にする。」|
 |TASK_HAL_V2.md の直後|「sync.cfg の PCI 別待ち時間は装置所有。system.cfg の GFX 等を棚卸しし、機種による既定と利用者指定の優先順・旧キー互換を別段で決める。」|

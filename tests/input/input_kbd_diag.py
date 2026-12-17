@@ -32,6 +32,7 @@ def verify(config):
                 if "kbd_dlog_push" in disassembly:
                     raise Failure("product IRQ records diagnostic ring")
             subprocess.run([*compile_flags, "-nostdlib", "-static", "-Wl,--gc-sections",
+                            "sys/hal/input/input_service.c", "sys/hal/input/legacy_mode.c", "-Wl,--wrap=input_stop_check",
                             fixture / "kbd_diag.c", fixture / "entry.S", "sys/kern/kstring_c.c",
                             "-lgcc", "-o", exe], check=True)
             rc = subprocess.run(["qemu-i386" if pc98 else "qemu-ppc", exe], timeout=10).returncode

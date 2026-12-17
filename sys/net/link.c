@@ -97,6 +97,7 @@ struct link_handle {
     u32 decl_len;
     u32 wsent_total;
     u32 last_tx_tick;
+    struct perf_deadline deadline;
     u32 retries;
     u32 last_rx_tick;
     u32 probes;
@@ -360,13 +361,13 @@ static void link_timers(void)
         }
         if (e->state == LINK_H_FREE || e->state == LINK_H_STALE) continue;
 
-        if (!e->req_acked && !e->req_due && since(e->last_tx_tick) >= LINK_RTO_TICKS) {
+        if (!e->req_acked && !e->req_due && since(e->last_tx_tick) >= e->deadline.value) {
             if (e->retries >= LINK_TRIES) { link_resync(); return; }
             e->req_due = 1;
             e->retries++;
             link_retransmits++;
         }
-        if (e->wlen && !e->w_due && since(e->last_tx_tick) >= LINK_RTO_TICKS) {
+        if (e->wlen && !e->w_due && since(e->last_tx_tick) >= e->deadline.value) {
             if (e->retries >= LINK_TRIES) { link_resync(); return; }
             e->w_due = 1;
             e->retries++;

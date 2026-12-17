@@ -2,12 +2,12 @@
 #include "nic.h"
 
 u32 net_rx_clock_failures;
-void rx_work_begin(struct rx_work_budget *b)
+void rx_work_begin(struct rx_work_budget *b, u32 units)
 {
     b->used = 0;
     b->max_units = ~0u;
     b->slice = 0;
-    if (io_slice_begin(&b->local, NET_RX_WORK_LIMIT_US, NET_RX_SCAN_MAX) < 0)
+    if (io_slice_begin(&b->local, NET_RX_WORK_LIMIT_US, units) < 0)
         net_rx_clock_failures++;
     else b->slice = &b->local;
 }

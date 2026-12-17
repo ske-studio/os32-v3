@@ -79,7 +79,7 @@ NHD_LOCAL = os.environ.get("OS32_NHD_LOCAL") or os.path.join(PROJ_DIR, "build", 
 # 配備定義は所有する層ごとに分かれている。リストとマージ処理の実体は
 # tools/deploy_manifests.py。二重に持つと食い違うので参照だけにすること。
 # 各マニフェストは自層の成果物しか参照しない (make check-manifests で検査)。
-from deploy_manifests import DEPLOY_MANIFESTS, CORE_MANIFEST_RELPATHS, load_merged as _load_merged, host_only_paths
+from deploy_manifests import DEPLOY_MANIFESTS, load_merged as _load_merged, host_only_paths
 
 # === ext2パーティション オフセット ===
 # NHDヘッダ(512B) + ブート領域(LBA 0-1631) = 1633セクタ
@@ -1272,7 +1272,7 @@ def do_init():
 
 def load_deploy_yaml():
     """層ごとの配備定義をマージして返す (tools/deploy_manifests.py に委譲)"""
-    return _load_merged(CORE_MANIFEST_RELPATHS) if PROFILE else _load_merged()
+    return _load_merged()
 
 
 def resolve_files_from_entry(entry):

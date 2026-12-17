@@ -2,7 +2,7 @@
 /*  PLATFORM_BOOT_LAYOUT.H — PC-98 の起動と低位メモリの番地                  */
 /*                                                                          */
 /*  リアルモードのローダの置き場・起動時のスタック・BIOS の作業域の保護範囲・ */
-/*  自動プレイの mailbox。PC-98 の機械と起動の手順で決まる番地で、共通の       */
+/*  V86 退避用の mailbox。PC-98 の機械と起動の手順で決まる番地で、共通の       */
 /*  ソースと別の機種の像は使わない。OS の配置 (帯・鎖・池) は sys/include/memmap.h。 */
 /*                                                                          */
 /*  ここも番地の正典 ([C4])。地図 (build/out/MEMMAP.md) と重なりの検査、       */
@@ -57,8 +57,7 @@
 /*  低位メモリの受け渡し                                                    */
 /* ====================================================================== */
 
-/* 自動プレイ mailbox: game/app の実装と game/tools/autoplay/driver.py の対。
- * 配置や大きさを変えるときは game 側も同じコミットで直す (CLAUDE.md)。 */
+/* V86 の開始・終了時に退避・復元する低位領域。 */
 #define MEM_AUTOPLAY_MAILBOX_BASE 0x90000UL
 #define MEM_AUTOPLAY_MAILBOX_SIZE 868UL
 

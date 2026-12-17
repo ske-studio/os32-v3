@@ -7,7 +7,7 @@
 /*  使い方:                                                                 */
 /*    filer_init(api, display);                                                      */
 /*    result = filer_open("/", filter);  <- モーダルUI開始                   */
-/*    if (result) path = filer_get_selected_path();                         */
+/*    if (result == 1) path = filer_get_selected_path();                    */
 /* ======================================================================== */
 
 #ifndef LIBFILER_H
@@ -57,7 +57,7 @@ void filer_init(KernelAPI *api, GX *display);
  * dir:    初期ディレクトリ
  * filter: 拡張子フィルタ (例: ".md" or ".1", NULLなら全表示)
  *
- * 戻り値: 1=ファイル選択済み, 0=キャンセル
+ * 戻り値: 1=ファイル選択済み, 0=キャンセル, -1=画面取得・表示失敗
  *
  * 選択後は filer_get_selected_path() でフルパスを取得
  */

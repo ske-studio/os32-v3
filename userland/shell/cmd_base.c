@@ -1,6 +1,7 @@
 #include "shell.h"
 #include "cmd_output.h"
 #include "../../sys/include/usb_stat_contract.h"
+#include "../../sys/include/perf_contract.h"
 #include "config.h"
 #include "../lib/snd/sndreset.h"
 #include "os32/help.h"
@@ -64,6 +65,33 @@ static int cmd_clear(int argc, char **argv)
 {
     (void)argc; (void)argv;
     g_api->tvram_clear();
+    return 0;
+}
+
+static int cmd_perfstat(int argc, char **argv)
+{
+    static const char *const reasons[] = {
+        [PERF_COMPAT] = "compat", [PERF_OFFLINE] = "offline",
+        [PERF_NO_DMA] = "pio-or-unknown", [PERF_AUTO_UNKNOWN] = "auto-unconfirmed",
+        [PERF_STANDARD] = "standard"
+    };
+    struct perf_info s = { .version = PERF_VERSION, .size = sizeof(s) };
+    (void)argv;
+    if (argc != 1) {
+        g_api->kprintf(ATTR_RED, "%s", "Usage: perfstat\n");
+        return SH_STATUS_USAGE;
+    }
+    int rc = g_api->kdebug_call ? g_api->kdebug_call(PERF_QUERY, &s, sizeof(s)) : OS32_ERR_NOSYS;
+    if (rc) {
+        g_api->kprintf(ATTR_RED, "perfstat: %s (rc=%d)\n",
+                       rc == OS32_ERR_NOSYS ? "kdebug unavailable" : "failed", rc);
+        return SH_STATUS_ERROR;
+    }
+    g_api->kprintf(ATTR_WHITE, "perf v%u size=%u request=%u bound=%u caps=%x\n",
+                   s.version, s.size, s.request, s.bound, s.caps);
+    g_api->kprintf(ATTR_WHITE, "next=%s scan=%u rto=%u %s reason=%s\n",
+                   s.standard ? "standard" : "compat", s.scan, s.deadline.value,
+                   s.deadline.unit == PERF_TICKS ? "tick" : "?", reasons[s.reason]);
     return 0;
 }
 
@@ -281,6 +309,7 @@ static const ShellCmd base_cmds[] = {
     { "?",      cmd_help,   "[cmd]", "Alias for help" },
     { "clear",  cmd_clear,  "",      "Clear the screen" },
     { "cls",    cmd_clear,  "",      "Alias for clear" },
+    { "perfstat", cmd_perfstat, "", "Show next LAN profile (kdebug)" },
     { "usbstat", cmd_usbstat, "", "Show OHCI status (kdebug)" },
     { "tick",   cmd_tick,   "",      "Show system uptime ticks" },
 #ifndef SH_BASE_MINIMAL

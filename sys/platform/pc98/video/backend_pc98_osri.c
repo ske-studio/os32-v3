@@ -8,9 +8,8 @@
 #include "splash_raster_run.h"
 #include "config.h"
 #include "kmalloc.h"
-#include "input_service.h"
+#include "sys/kern/gfx/osri/gfx_osri_key.h"
 #include "con_sink.h"
-#include "kbd.h"
 #include "idle_work.h"
 
 int pc98_osri_show(const struct OsriImage *image, struct OsriViewRun *ctl);
@@ -18,7 +17,6 @@ int pc98_osri_show(const struct OsriImage *image, struct OsriViewRun *ctl);
 /* OSRI owns all 16 colors and temporarily suppresses text attributes. */
 #define OSRI_TEXT_CELLS (TVRAM_COLS * TVRAM_ROWS)
 #define OSRI_POLL_KEYS 32u /* Bound work at one IRQ-open frame boundary. */
-#define OSRI_ESC_ASCII 0x1b
 extern volatile u32 tick_count;
 struct Pc98OsriPoll { struct PlRun *run; int caller; };
 
@@ -28,18 +26,10 @@ static int pc98_osri_poll(void *ctx)
     if (gfx_osri_poll_abort(p->caller)) return 1;
     int gui = con_sink_is_enabled();
     for (u32 i = 0; i < OSRI_POLL_KEYS; i++) {
-        if (gui) {
-            /* WM cannot forward keys while this synchronous call owns display. */
-            int raw = input_trygetrawkey();
-            if (raw < 0) break;
-            if (!(raw & KBD_RAW_MAKE)) continue;
-            if ((raw & KBD_RAW_KEY_MAKE_MASK) == (KEY_ESC | KBD_RAW_MAKE)) return 1;
-        } else {
-            if (input_peekkey() < 0) break;
-            int key = input_trygetkey();
-            if (key < 0) break;
-            if ((key & 0xff) == OSRI_ESC_ASCII) return 1;
-        }
+        int key = gfx_osri_key(gui, 1);
+        if (key < 0) break;
+        if (!key) return 1;
+        if (key == 2) continue;
         if (p->run) pl_run_extend(p->run, tick_count,
                                   GFX_OSRI_SHOW_EXTEND_MS * SPLASH_RASTER_US_PER_MS);
     }

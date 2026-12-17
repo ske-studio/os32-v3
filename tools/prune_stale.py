@@ -7,7 +7,7 @@
 配備のたびに掃除する。
 
 対象は **システム側ディレクトリ (/, /bin, /sbin, /usr/bin, /sys, /debug) 直下の
-*.bin** と /sys/font/*.kcgfont・default.kcg。旧 font は build/out からも消す。
+*.bin** と外部定義の /db 直下のファイル、 /sys/font/*.kcgfont・default.kcg。旧 font は build/out からも消す。
 /home /data /etc /tmp などのユーザデータには触れない。
 
 使い方:
@@ -20,6 +20,7 @@
 """
 
 import argparse
+from pathlib import Path
 import errno
 import os
 import stat
@@ -95,6 +96,10 @@ def find_stale(root, want, retired_only=False):
             if gp not in want:
                 stale.append((gp, p))
     retired = set(RETIRED_PATHS)
+    # 外部の .bin は上の走査対象。DB は配備定義にある名前だけを消す。
+    if not retired_only:
+        retired.update(guest for _, guest in deploy_manifests.external_files(Path(PROJ_DIR))
+                       if os.path.dirname(guest) == '/db')
     font_dir = os.path.join(root, 'sys/font')
     try:
         retired.update('/sys/font/' + f for f in os.listdir(font_dir)

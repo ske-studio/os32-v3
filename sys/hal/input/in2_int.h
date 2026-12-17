@@ -116,7 +116,8 @@ void input_emit_in2(const InputEvent *event);
  * src must be a registered native keyboard; no synthetic key is published. */
 void input_native_locks(u8 src, u8 mods);
 void kbd_hal_init(u8 locks);
-void kbd_hal_capture(u8 scancode);
+int kbd_hal_capture(u8 scancode); /* held before capture */
+void input_stop_check(int origin, u8 code, int down, int repeat, int (*consume)(void));
 extern volatile u8 kbd_shift_state;
 void input_emit_legacy_event(const InputEvent *event, u8 old, u8 raw_due);
 

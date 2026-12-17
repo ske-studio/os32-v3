@@ -105,6 +105,14 @@ MANIFEST_HEAD_FMT = 'format=%s\nbuild=%s\ngenerated=%s\nkapi=%d\nkapi_version=%d
 MANIFEST_BUILD_CAP = 63
 
 
+def manifest_limits():
+    path = os.path.join(PROJ_DIR, 'userland', 'system', 'hsync_manifest.h')
+    with open(path, encoding='utf-8') as f:
+        limits = dict(re.findall(r'^#define[ \t]+(HS_MAN_MAX|HS_MAN_TEXT_CAP)[ \t]+([0-9]+)$',
+                                 f.read(), re.MULTILINE))
+    return int(limits['HS_MAN_MAX']), int(limits['HS_MAN_TEXT_CAP'])
+
+
 def manifest_path():
     return os.path.join(HOSTDRV_DIR, MANIFEST_DIR, MANIFEST_NAME)
 
@@ -295,6 +303,17 @@ def write_manifest_file(deployed):
     head = MANIFEST_HEAD_FMT % (MANIFEST_FORMAT, build, generated,
                                 kapi_off, kapi_ver, len(lines))
     text = head + ''.join(line + '\n' for line in lines)
+
+    try:
+        max_entries, max_bytes = manifest_limits()
+    except (OSError, KeyError, ValueError) as exc:
+        print(f"Error: hsync の名札上限を読めない: {exc}", file=sys.stderr)
+        return False
+    size = len(text.encode('utf-8'))
+    if len(lines) > max_entries or size > max_bytes:
+        print(f"Error: hsync 名札上限超過: {len(lines)}/{max_entries} 件, "
+              f"{size}/{max_bytes} B", file=sys.stderr)
+        return False
 
     tmp = manifest_tmp_path()
     try:

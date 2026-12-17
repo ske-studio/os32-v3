@@ -1,4 +1,5 @@
 #include "ls.h"
+#include "hsync_manifest.h"
 #ifndef __cdecl
 #define __cdecl __attribute__((cdecl))
 #endif
@@ -81,9 +82,9 @@
 
 /* コピーは 64KB 単位。比較はその 64KB を 32KB x 2 に割って使う
  * (設計書 §4.3: ファイル全体を確保しない)。 */
-#define FILE_BUF_SIZE  (64 * 1024)
+#define FILE_BUF_SIZE  (HS_MAN_TEXT_CAP + 1)
 #define CMP_BUF_SIZE   (32 * 1024)
-#define MAX_FILES      128
+#define MAX_FILES      512
 #define MAX_DEPTH      8
 
 /* sys_read / sys_write は int を返すので、2GiB 以上は 1 回の長さで表せない。
@@ -307,7 +308,7 @@ static const char *hs_rel(const char *dst)
 
 /* ======== ファイルリスト ======== */
 
-/* 名前の保持幅。FileList はスタックに載る (MAX_FILES x NAME_CAP x 深さ) ので
+/* 名前の保持幅。FileList は再帰の各段で確保する (MAX_FILES x NAME_CAP x 深さ) ので
  * 無闇に広げられない。収まらない名前は**切り詰めずにエラー**にする (下記)。 */
 #define NAME_CAP 64
 
@@ -499,28 +500,11 @@ static int inventory_prepare(const char *src, const char *dst)
 #define HS_MAN_FORMAT    "2"
 #define HS_MAN_SEP       "---"
 
-/* 名札の表のメモリ上限。**越えたら名札ごと捨てる** (§2-3、受入 M9b)。
- *
- * 実測 (2026-09-16): 配備定義 (`build/core.yaml` + `userland/deploy.yaml` +
- * `apps` / `game` の `deploy.yaml`) が展開するファイルは**約 200 件**。
- * 320 はそこに 6 割の余裕を置いた値で、表は
- * `320 x (64 + 4 + 4 + 4) = 24,320 バイト` の BSS に収まる — 既に確保して
- * いるコピー用バッファ (FILE_BUF_SIZE = 64KB) より小さい。
- *
- * 越えたときに**同期そのものを止めない**のは、名札が事故防止の補助であって
- * 本体の同期は名札なしでも正しく動くから。名札のためにメモリを食って本来の
- * 列挙 (FileList) を妨げるほうが害が大きい (設計レビュー往復 3)。
- *
- * パスの上限は `NAME_CAP` に揃える (§2-3 が「長すぎるパス (NAME_CAP 超)」を
- * 捨てる条件に挙げている)。実測の最長は `usr/bin/sqlite_standalone.bin` の
- * 29 文字なので倍以上の余裕がある。 */
-#define HS_MAN_MAX      320
 #define HS_MAN_PATH_CAP NAME_CAP
 
 /* 名札の本文はコピー用バッファ (file_buf) を借りて読む。名札を読むのは同期を
  * 始める**前の 1 回だけ**で、そのときコピー用バッファはまだ使っていない。
  * 数十 KB を別取りしないための作法。入りきらなければ名札ごと捨てる。 */
-#define HS_MAN_TEXT_CAP (FILE_BUF_SIZE - 1)
 
 typedef struct {
     char path[HS_MAN_PATH_CAP];   /* ルートからの相対 (先頭に '/' を付けない) */
@@ -1361,8 +1345,8 @@ static char g_prot_name[HS_MAX_PROT][OS32_MAX_PATH];
 static int g_prot_name_count;
 /* 一覧が HS_MAX_PROT を越えた。守れないので同期を拒否する (往復 2 の 3) */
 static int g_prot_overflow;
-/* 判定できない stat 失敗を踏んだ。同期を中止する印 */
-static int g_abort;
+/* 同期を中止する理由 */
+static const char *g_abort;
 
 static void prot_scan_cb(const DirEntry_Ext *entry, void *ctx)
 {
@@ -1460,7 +1444,7 @@ static int is_same_as_protected(const char *dst_path)
         if (rc != OS32_ERR_NOTFOUND) {
             api->kprintf(ATTR_RED, "Error: stat %s 失敗 (%d)。中止する\n",
                          dst_path, rc);
-            g_abort = 1;
+            g_abort = "保護判定に必要な stat が失敗した";
         }
         return 0;
     }
@@ -2368,7 +2352,7 @@ static int start_point_ok(const char *src_path, const char *dst_path)
 
 static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
 {
-    FileList fl;
+    FileList *fl;
     int i;
     int rc;
 
@@ -2379,47 +2363,53 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
         return;
     }
 
-    fl.src_dir = src_dir;
-    fl.count = 0;
-    fl.dropped = 0;
-    fl.truncated = 0;
-    fl.bad_name = 0;
-    rc = g_inventory_active ? inventory_list(src_dir, &fl) : os32_ls(src_dir, ls_cb, &fl);
+    fl = (FileList *)api->mem_alloc(sizeof(*fl));
+    if (!fl) {
+        g_abort = "out of memory";
+        g_errors++;
+        return;
+    }
+    fl->src_dir = src_dir;
+    fl->count = 0;
+    fl->dropped = 0;
+    fl->truncated = 0;
+    fl->bad_name = 0;
+    rc = g_inventory_active ? inventory_list(src_dir, fl) : os32_ls(src_dir, ls_cb, fl);
     if (rc != 0) {
         api->kprintf(ATTR_RED, "  FAIL: ls %s (err=%d%s)\n", src_dir, rc,
                      err_tag(rc));
         g_errors++;
-        return;
+        goto out;
     }
     /* man_load opened the manifest even when the inventory omitted it.
      * Fill in its path through the normal child protection and type checks. */
     if (g_inventory_active && g_man_present) {
         if (str_cmp(src_dir, "/host") == 0 && !inventory_entry("/host/" HS_DEPLOY_DIR)) {
             DirEntry_Ext dir = {.name = HS_DEPLOY_DIR, .type = OS32_FILE_TYPE_DIR};
-            ls_cb(&dir, &fl);
+            ls_cb(&dir, fl);
         } else if (str_cmp(src_dir, "/host/" HS_DEPLOY_DIR) == 0 &&
                    !inventory_entry(HS_MANIFEST_PATH)) {
             DirEntry_Ext manifest = {.name = HS_MANIFEST_NAME, .type = OS32_FILE_TYPE_FILE};
-            ls_cb(&manifest, &fl);
+            ls_cb(&manifest, fl);
         }
     }
-    if (fl.dropped) {
+    if (fl->dropped) {
         api->kprintf(ATTR_RED, "  FAIL: %s のエントリが %d 件を越えた (+%d)\n",
-                     src_dir, MAX_FILES, fl.dropped);
+                     src_dir, MAX_FILES, fl->dropped);
         g_errors++;
     }
-    if (fl.truncated) {
+    if (fl->truncated) {
         api->kprintf(ATTR_RED,
                      "  FAIL: %s に %d 文字を越える名前が %d 件 (コピーしない)\n",
-                     src_dir, NAME_CAP - 1, fl.truncated);
+                     src_dir, NAME_CAP - 1, fl->truncated);
         g_errors++;
     }
-    if (fl.bad_name) {
+    if (fl->bad_name) {
         /* '\' を含む名前。OS32 側の '..' 検査を素通りしてホスト側で
          * 同期元の外を指し得る (B1)。組み立てずに数えてエラーにする。 */
         api->kprintf(ATTR_RED,
                      "  FAIL: %s に '\\' を含む名前が %d 件 reason=%s\n",
-                     src_dir, fl.bad_name, HR_BAD_NAME);
+                     src_dir, fl->bad_name, HR_BAD_NAME);
         g_errors++;
     }
 
@@ -2427,19 +2417,19 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
      * (票 H2 §2-4)。前の実行が電源断などで残したものを片づけてから同期に
      * 入るので、手順 2 の EXIST 経路に落ちる回数が減る。 */
     if (!g_direct) clean_temps(dst_dir);
-    if (g_abort) return;
+    if (g_abort) goto out;
 
-    for (i = 0; i < fl.count; i++) {
+    for (i = 0; i < fl->count; i++) {
         char src_path[OS32_MAX_PATH];
         char dst_path[OS32_MAX_PATH];
 
         /* 判定できない stat 失敗を踏んだら、それ以上は書かない */
-        if (g_abort) return;
+        if (g_abort) goto out;
 
         /* "." と ".." をスキップ */
-        if (fl.names[i][0] == '.') {
-            if (fl.names[i][1] == '\0') continue;
-            if (fl.names[i][1] == '.' && fl.names[i][2] == '\0') continue;
+        if (fl->names[i][0] == '.') {
+            if (fl->names[i][1] == '\0') continue;
+            if (fl->names[i][1] == '.' && fl->names[i][2] == '\0') continue;
         }
 
         /* パス構築。dst_dir は全体同期のとき "" なので、空文字列で
@@ -2450,9 +2440,9 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
             ((str_len(src_path) == 0 ||
               src_path[str_len(src_path) - 1] != '/') &&
              !str_ncat(src_path, "/", (int)sizeof(src_path))) ||
-            !str_ncat(src_path, fl.names[i], (int)sizeof(src_path))) {
+            !str_ncat(src_path, fl->names[i], (int)sizeof(src_path))) {
             api->kprintf(ATTR_RED, "  FAIL: path too long: %s/%s\n",
-                         src_dir, fl.names[i]);
+                         src_dir, fl->names[i]);
             g_errors++;
             continue;
         }
@@ -2461,9 +2451,9 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
             ((str_len(dst_path) == 0 ||
               dst_path[str_len(dst_path) - 1] != '/') &&
              !str_ncat(dst_path, "/", (int)sizeof(dst_path))) ||
-            !str_ncat(dst_path, fl.names[i], (int)sizeof(dst_path))) {
+            !str_ncat(dst_path, fl->names[i], (int)sizeof(dst_path))) {
             api->kprintf(ATTR_RED, "  FAIL: path too long: %s/%s\n",
-                         dst_dir, fl.names[i]);
+                         dst_dir, fl->names[i]);
             g_errors++;
             continue;
         }
@@ -2507,7 +2497,7 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
          * ルート直下の sys は既定で飛ばす (稼働中のシェル・共有ライブラリ)。
          * **全体同期のときだけ**。`hsync usr` の usr/sys は対象に含める。
          * 入れ替えたいときは `hsync sys` と明示する。-f でも解除しない。 */
-        if (depth == 0 && g_root_sync && !g_recovery && str_cmp(fl.names[i], "sys") == 0) {
+        if (depth == 0 && g_root_sync && !g_recovery && str_cmp(fl->names[i], "sys") == 0) {
             g_excluded++;
             if (g_verbose)
                 api->kprintf(ATTR_YELLOW, "  EXCLUDE %s reason=%s\n",
@@ -2535,9 +2525,9 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
                 continue;
             }
         }
-        if (g_abort) return;
+        if (g_abort) goto out;
 
-        if (fl.types[i] == OS32_FILE_TYPE_DIR) {
+        if (fl->types[i] == OS32_FILE_TYPE_DIR) {
             /* ディレクトリ: 作成して再帰。mkdir の失敗を無視すると
              * 中身のコピーが全部落ちて「完了」と出る (往復 2 の 4)。
              * dry-run では mkdir しない — 無い宛先の下は「全部新規」として
@@ -2563,6 +2553,9 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
             sync_file(src_path, dst_path, inventory_entry(src_path));
         }
     }
+
+out:
+    api->mem_free(fl);
 }
 
 /* ======== 同期先がフロッピーか (Codex 2026-09-25 P2) ========
@@ -2799,7 +2792,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
     g_touched_sys = 0;
     g_touched_boot = 0;
     g_no_backup = 0;
-    g_abort = 0;
+    g_abort = NULL;
     file_buf = 0;
     /* 票 H4 */
     g_expect_build = 0;
@@ -3167,7 +3160,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
         hsync_fep_end();
         hsi_release(&g_inventory);
         api->kprintf(ATTR_RED,
-                     "\nAborted: 保護判定に必要な stat が失敗した\n");
+                     "\nAborted: %s\n", g_abort);
         api->mem_free(file_buf);
         return 1;
     }

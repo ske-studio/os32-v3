@@ -6,8 +6,7 @@
 #include "kmalloc.h"
 
 #include "kernel_tick.h"
-#include "input_service.h"
-#include "kbd.h"
+#include "sys/kern/gfx/osri/gfx_osri_key.h"
 static const struct gfx_kernel_fb *published;
 static unsigned long long generation;
 
@@ -51,15 +50,7 @@ int gfx_osri_view(const char *path, u32 duration_ms, int caller)
 }
 
 
-/* -1 empty, 0 Esc, 1 key press, 2 release (consume without extending). */
 int pm_osri_key(void)
 {
-    if (con_sink_is_enabled()) {
-        int raw = input_trygetrawkey();
-        if (raw < 0) return -1;
-        if (!(raw & KBD_RAW_MAKE)) return 2;
-        return (raw & KBD_RAW_KEY_MAKE_MASK) != (KEY_ESC | KBD_RAW_MAKE);
-    }
-    int key = input_trygetkey();
-    return key < 0 ? -1 : (key & 255) != 27;
+    return gfx_osri_key(con_sink_is_enabled(), 0);
 }

@@ -14,7 +14,7 @@ FIXTURE = ROOT / "tests/support/fixtures/sfs_stale_peer"
 SOURCES = [
     "sys/dev/net/e82557/lan_body.c", "sys/dev/net/e82557/e82557_desc.c",
     "sys/fs/serialfs/sfs_proto.c", "sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/sfs_lan.c",
-    "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c",
+    "sys/net/nic.c", "sys/kern/machcfg.c", "sys/net/nic_rx.c", "sys/net/rx_work.c",
     "sys/kern/kstring_c.c", "sys/kern/io_work.c", "sys/kern/io_policy.c",
     "sys/kern/idle_work.c", "sys/kern/irq/tick.c", "sys/kern/irq/tick_budget.c",
     "sys/hal/time/tick.c", "lib/crc32.c",

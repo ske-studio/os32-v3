@@ -250,15 +250,19 @@ v3 の新しい設計へ進む前に、現行系で判明した実機依存の�
 
 ## 2. 長期ロードマップ (次期カーネル v3 以降)
 
-### HAL 中心期 (2026-11-14 から、ユーザー決定)
+### HAL 中心期の終了 (2026-11-14〜2026-12-17)
 
-アーキテクチャの拡張と HAL と関係の薄い新しい装置の対応はいったん収め、ドライバ → シェル・GUI の直結を HAL へ向ける。HAL に乗せるべき装置 (GeForce の 3D・動画の支援、USB 入力の arch 依存の解消) は HAL の口の実装として続ける。方針の正典は [POLICY_DEV](POLICY_DEV.md) §1「HAL 中心期」。
+gfx-lib2 の R1 が main に入った 003a0dcbb で [HAL の分離](tasks/v3/HAL_PLAN.md)は完了した (ユーザー 2026-12-17「推奨Aで」)。装置は引き続き HAL の口の実装として作る ([POLICY_DEV](POLICY_DEV.md) §1)。受入・実機の確認は[持越し台帳](tasks/DEFERRED_TESTS.md)で追う。
 
-12-03 の main には入力 A、網・シリアル C、音の PC-98 段 4、[表示分離](decisions/gui/GFX_HAL_SEPARATION_DESIGN.md) D/E1〜E3、[記憶装置分離](decisions/fs/BLOCK_HAL_SEPARATION_DESIGN.md) 1〜3 が入った。残る直結は [HAL 作業プラン](tasks/v3/HAL_PLAN.md) §1。
+arch (CPU)・機種の拡張と HAL と関係の薄い新装置の対応を再開できる。次の項目も HAL 中心期を理由にした保留が解けた。着手の順は PM が決める。
 
-CD 交換直後の初回 mount、入力 E-p/L、Cirrus の往復、HDPREP の両機種結線は 12-04 までに main。表示 S1 と KAPI の束は閉鎖。HAL の残件は [作業プラン](tasks/v3/HAL_PLAN.md)、次の受入は [引き継ぎ](tasks/agents/HANDOVER_2026-10-25.md) §2。
+- [LAN の一括転送](tasks/network/TASK_LAN_BULK.md)と[性能の段の計画](tasks/v3/PERF_PROFILE_PLAN.md)の P6 (Ra266 基準モードでの採否は未決)。
+- [USB](tasks/realhw/TASK_USB.md) の段 2 (両機種の EHCI)・段 3 (大容量)。
+- [PowerMac の共有ライブラリ](tasks/gui/TASK_GFX_LIB2.md)の立ち上げ。
+- [持越し試験](tasks/DEFERRED_TESTS.md)の IO-TIER-LOAD と TRI-320x240-RA266。負荷の掛け方や実機の利用など、各試験の条件は残る。
+- [移植の候補](tasks/v3/PORT_CANDIDATES.md)。
 
-**2026-12-17: 分離は完了** (gfx-lib2 の R1 が main に入った 003a0dcbb、ユーザー「推奨Aで」)。受入・実機の確認は持越し台帳で並行し、HAL に乗せる装置は HAL の口の実装として続ける。後に回していた [性能の段の計画](tasks/v3/PERF_PROFILE_PLAN.md)・[移植の候補](tasks/v3/PORT_CANDIDATES.md)・[CI の手直し](tasks/v3/TASK_CI_REWORK.md) は再開する (HAL の続きと重なる所は順を決めてから)。外部の apps/game は H-7 の 8 項目を揃えて再開する。
+外部の apps/game の再開には引き続き H-7 の 8 項目と再開の承認が要る。
 
 ### 協調型マルチタスク
 

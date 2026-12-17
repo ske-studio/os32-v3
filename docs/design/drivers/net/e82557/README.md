@@ -4,6 +4,8 @@
 
 ### lan_module
 
+- PC-98 の kdebug は win の時だけ /var、/var/log を順に用意し、既存ならそのまま使う。/var/log/lan.log は win から各段階を記録・同期し、次の win で記録を始め直す。
+
 ```c
 /* lan_start_module: candidate検査完了後、現位置で実行 */
 const struct pci_driver *const drivers[] = { platform_lan_driver() };

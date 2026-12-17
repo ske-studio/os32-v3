@@ -62,7 +62,7 @@ DB を閉じてから同期するよう案内を添える。
 - 保護対象の実体 (settings.db 系への hardlink) は予約より保護を優先し、消さずに `PROTECTED <path> reason=protected`。
 - 掃除の列挙は同期の列挙と枠を分ける (`MAX_TEMPS` 32)。枠を超えた・`NAME_CAP` に入らない予約名があれば「全部は見ていない」と表示し、掃除の完了を主張しない。
 - 手順 2 で一時名が既に在ったとき (`remove_stale_temp`) も同じ条件: 通常ファイルで保護対象でなければ消して作り直す。ディレクトリ等は `temp_exists`。
-- コピー元の列挙で `.hs~` で始まる名前は同期しない。同期の 128 件の枠に入れる前に弾き、`excluded` に数える (-v で `EXCLUDE <コピー元のパス> reason=reserved_name`)。
+- コピー元の列挙で `.hs~` で始まる名前は同期しない。同期の 512 件の枠に入れる前に弾き、`excluded` に数える (-v で `EXCLUDE <コピー元のパス> reason=reserved_name`)。
 
 ## 古いカーネルの門
 

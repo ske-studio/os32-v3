@@ -13,7 +13,7 @@
 #include "../../../kern/mm/pgalloc.h"
 #include "kstring.h"
 #include "kprintf.h"
-#include "gf_production.h"
+#include "reboot.h"
 #include "pc98_route.h"
 #include "../../../fs/vfs.h"
 #include "serial_diag.h"
@@ -317,7 +317,12 @@ static int geforce_start(struct module_record *r, u32 entry, u32 *exports)
         goto failed;
     }
     registered=1;
-    if (context.platform) gf_production_set_return(geforce_return, context.platform);
+    if (context.platform) {
+        /* The module and platform stay pinned until reboot. */
+        static struct reboot_hook hook = { .run = geforce_return };
+        hook.context = context.platform;
+        sys_register_reboot(&hook);
+    }
     if (context.platform && context.platform->wc_start) (void)context.platform->wc_start();
     return 0;
 failed:

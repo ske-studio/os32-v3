@@ -1,5 +1,5 @@
 /* Exercise the actual provider's slots through the KAPI-facing input service. */
-#include "sys/hal/input/input_service.c"
+#include "input_service.h"
 #ifdef KDEBUG_MEASURE
 #include "kdebug_resident_contract.h"
 struct kdebug kdebug;
@@ -17,7 +17,6 @@ static unsigned reads, status_reads, writes, captures, irq_enabled, guest, guest
 unsigned input_test_irq;
 u8 kbd_host_bios_shift;
 volatile u8 kbd_shift_state;
-volatile int kbd_gui_mode, kbd_stop_suppressed;
 
 static inline unsigned inp(unsigned port)
 {
@@ -37,7 +36,25 @@ static inline void outp(unsigned port, unsigned value)
     writes++;
 }
 
-void kbd_hal_capture(u8 code) { captured = code; captures++; kbd_shift_state = SHIFT_KANA; }
+#include "sys/hal/input/usb_input.c"
+
+static unsigned checked[3];
+void __real_input_stop_check(int, u8, int, int, int (*)(void));
+void __wrap_input_stop_check(int origin, u8 code, int down, int repeat, int (*consume)(void))
+{
+    checked[origin]++;
+    __real_input_stop_check(origin, code, down, repeat, consume);
+}
+static int native_held, usb_held;
+int kbd_hal_capture(u8 code)
+{
+    captured = code;
+    captures++;
+    kbd_shift_state = SHIFT_KANA;
+    return native_held;
+}
+u8 input_held_key(u8 src, u16 code) { return usb_held; }
+int input_capture_key(const KmKey *key) { return 0; }
 int legacy_active(void) { return guest; }
 int legacy_kbd_push(u8 code) { if (code != data) __builtin_trap(); guest_bytes++; return 1; }
 static unsigned ctrl, registered_stop, stops, aborts;
@@ -82,12 +99,12 @@ int probe(void)
     __builtin_memset(&snap, 0xa5, sizeof(snap));
     __builtin_memset(log, 0x5a, sizeof(log));
 #ifdef __PPC__
-    const InputOps slots = { .diag = ops.diag, .diag_log = ops.diag_log };
-    input_register(&slots);
+    const InputOps diag_ops = { .diag = ops.diag, .diag_log = ops.diag_log };
+    input_register(&diag_ops);
     if (input_diag(NULL) != OS32_ERR_NOSYS || input_diag_log(0, NULL, 0) != OS32_ERR_NOSYS) return 1;
 #else
-    const InputOps slots = { .diag = pc98_input.diag, .diag_log = pc98_input.diag_log };
-    input_register(&slots);
+    const InputOps diag_ops = { .diag = pc98_input.diag, .diag_log = pc98_input.diag_log };
+    input_register(&diag_ops);
     if (input_diag(NULL) != OS32_ERR_INVAL || input_diag_log(0, NULL, 1) != OS32_ERR_INVAL ||
         input_diag_log(0, log, 0) != OS32_ERR_INVAL) return 1;
     status = KBD_STAT_RXRDY;
@@ -145,6 +162,7 @@ int probe(void)
         log[0].seq != 65539 - KBD_DLOG_CAP || log[KBD_DLOG_CAP - 1].seq != 65538 ||
         input_test_irq) return 12;
 #endif
+    checked[INPUT_ORIGIN_NATIVE] = 0;
     ctrl = registered_stop = 1;
     kbd_deliver(KEY_STOP);
     kbd_deliver(KEY_STOP | SCANCODE_BREAK);
@@ -152,6 +170,24 @@ int probe(void)
     registered_stop = 0;
     kbd_deliver(KEY_STOP);
     if (stops != 1 || aborts != 1) return 17;
+    if (!checked[INPUT_ORIGIN_NATIVE]) return 18;
+    slots[USBP_INPUT_KBD][0] = (struct usb_source){1, 1};
+    usb_input_usage(1, 0x48, 1, 0);
+    if (!checked[INPUT_ORIGIN_USB] || aborts != 2) return 19;
+    usb_input_usage(1, 0x48, 0, 0);
+    usb_input_usage(1, 0x48, 1, 1);
+    usb_input_usage(1, KEY_STOP, 1, 0);
+    native_held = usb_held = 1;
+    usb_input_usage(1, 0x48, 1, 0);
+    kbd_deliver(KEY_STOP);
+    native_held = usb_held = 0;
+    kbd_gui_mode = kbd_stop_suppressed = 1;
+    kbd_deliver(KEY_STOP);
+    usb_input_usage(1, 0x48, 1, 0);
+    ctrl = kbd_gui_mode = 0;
+    kbd_deliver(KEY_STOP);
+    usb_input_usage(1, 0x48, 1, 0);
+    if (aborts != 2) return 20;
 #endif
     return 0;
 }

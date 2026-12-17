@@ -4,10 +4,10 @@
 
 TilemapState _tilemap;
 
-void tilemap_init(KernelAPI *api, GX *g, GXSurface *dst)
+int tilemap_init(KernelAPI *api, GX *g, GXSurface *dst)
 {
     int i;
-    if (!api || !g || !dst) return;
+    if (!api || !g || !dst) return -1;
 
     memset(&_tilemap, 0, sizeof(_tilemap));
     _tilemap.kapi = api;
@@ -21,7 +21,7 @@ void tilemap_init(KernelAPI *api, GX *g, GXSurface *dst)
     if (!_tilemap.tiles || !_tilemap.bg_planes) {
         tilemap_shutdown();
         api->kprintf(ATTR_RED, "tilemap_init: Out of memory\r\n");
-        return;
+        return -1;
     }
 
     memset(_tilemap.tiles, 0, sizeof(TileDef) * MAX_TILES);
@@ -35,6 +35,7 @@ void tilemap_init(KernelAPI *api, GX *g, GXSurface *dst)
 
     _tilemap.origin_x = 0;
     _tilemap.origin_y = 0;
+    return 0;
 }
 
 void tilemap_shutdown(void)

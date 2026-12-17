@@ -2,9 +2,6 @@
 #include "usb_platform.h"
 #include "in2_int.h"
 #include "keymap.h"
-#include "kbd.h"
-
-void ring3_abort_request(void);
 
 /* USB callbacks serialize allocation, delivery and release. */
 struct usb_source { u8 src; u16 generation; };
@@ -42,9 +39,9 @@ void usb_input_usage(u8 handle, u8 usage, int down, int repeat)
     if (!s) return;
     KmKey key = { .src = s->src, .generation = s->generation, .keycode = usage,
                   .down = down, .repeat = repeat };
-    int pause = usage == 0x48 && down && !repeat && !input_held_key(s->src, usage);
-    if (!input_capture_key(&key) && pause && input_key_pressed(KEY_CTRL) &&
-        !(kbd_gui_mode && kbd_stop_suppressed)) ring3_abort_request();
+    int held = input_held_key(s->src, usage);
+    if (!input_capture_key(&key))
+        input_stop_check(INPUT_ORIGIN_USB, usage, down, repeat || held, 0);
 }
 
 int usb_input_mouse_available(void)

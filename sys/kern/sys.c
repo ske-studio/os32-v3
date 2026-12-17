@@ -4,7 +4,7 @@
 /* ======================================================================== */
 
 #include "sys.h"
-#include "gf_production.h"
+#include "reboot.h"
 #include "gfx_lifecycle.h"
 #include "sys/kern/mm/pgalloc.h"
 #include "memmap.h"
@@ -16,21 +16,18 @@
 /* 管理する物理 RAM の末尾 (バイト)。legacy アリーナの上端そのもの。 */
 static u32 sys_phys_end(void);
 
-static int (*gf_return_callback)(void *);
-static void *gf_return_opaque;
-void gf_production_set_return(int (*callback)(void *), void *opaque)
+static struct reboot_hook *reboot_hooks;
+
+void sys_register_reboot(struct reboot_hook *hook)
 {
-    gf_return_callback = callback;
-    gf_return_opaque = opaque;
-}
-int gf_production_return(void)
-{
-    return gf_return_callback ? gf_return_callback(gf_return_opaque) : 0;
+    hook->next = reboot_hooks;
+    reboot_hooks = hook;
 }
 
 void sys_reboot(void)
 {
-    (void)gf_production_return();
+    for (struct reboot_hook *hook = reboot_hooks; hook; hook = hook->next)
+        (void)hook->run(hook->context);
     platform_reset();
     /* ここには来ない */
     for (;;) { _halt(); }

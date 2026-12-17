@@ -7,8 +7,8 @@
 deploy deploy-u3: $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODULES) programs unicode_bin
 	python3 tools/gen_deploy_set.py
 	@echo "=== HostDrv Deploy ==="
+	@if test -d '$(HOSTDRV_DIR)'; then $(PRUNE_STALE) hostdrv $(PRUNE_FLAG); fi
 	$(HOSTDRV_DEPLOY) sync
-	$(PRUNE_STALE) hostdrv $(PRUNE_FLAG)
 
 # deploy-kernel: vmkernel.lz4 と全ビルド成果物をNHDのext2に配置
 #   (NP21/W再起動が必要)。HostDrv を先に同期するので、HostDrv 側が古いまま
@@ -17,9 +17,10 @@ deploy deploy-u3: $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODULES) programs un
 deploy-kernel: $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODULES) unicode_bin
 	python3 tools/gen_deploy_set.py
 	@echo "=== Sync to HostDrv before NHD deploy ==="
+	@if test -d '$(HOSTDRV_DIR)'; then $(PRUNE_STALE) hostdrv $(PRUNE_FLAG); fi
 	$(HOSTDRV_DEPLOY) sync
 	$(NHD_DEPLOY) sync-from-hostdrv
-	$(PRUNE_STALE) both $(PRUNE_FLAG)
+	$(PRUNE_STALE) nhd $(PRUNE_FLAG)
 	$(NHD_DEPLOY) deploy
 
 # deploy-boot: ブートローダーのみNHDブート領域 (LBA 2-17) に書き込み
@@ -49,7 +50,7 @@ deploy-nhd: $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODULES) programs unicode_
 #   配備は書くだけで消さないので、KAPI 変更後の stale バイナリ (別関数へ飛んで
 #   rshell ごと沈黙する) が溜まる。deploy / deploy-nhd / deploy-kernel は既定で
 #   削除まで行う (NO_PRUNE=1 で一覧だけ)。対象はシステム側ディレクトリ直下の
-#   *.bin と撤去済み旧 font の 2 パス (build/out も掃除)。/home /data /etc には触れない。
+#   *.bin、外部定義の /db 直下のファイルと撤去済み旧 font の 2 パス (build/out も掃除)。/home /data /etc には触れない。
 #   例: make prune-stale            一覧だけ (dry-run)
 #       make prune-stale-delete     削除 (NHD 側は次の deploy で Windows へ反映)
 PRUNE_STALE = python3 tools/prune_stale.py

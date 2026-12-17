@@ -1681,4 +1681,9 @@ gfx_screen_info:
 gfx_surface_source:
     jmp *kdebug_import_slots+1340
 .size gfx_surface_source, .-gfx_surface_source
+.globl vfs_mkdir
+.type vfs_mkdir, @function
+vfs_mkdir:
+    jmp *kdebug_import_slots+1344
+.size vfs_mkdir, .-vfs_mkdir
 .section .note.GNU-stack,"",@progbits

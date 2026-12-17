@@ -32,6 +32,7 @@ typedef struct {
 } LanModuleApi;
 #define LAN_MODULE_API_SLOTS 25u
 int lan_module_probe(const struct pci_dev *dev);
+int platform_lan_phy_vendor(void);
 const struct pci_driver *platform_lan_driver(void);
 int lan_module_load(void);
 int lan_module_netcd_register(const char *alias);

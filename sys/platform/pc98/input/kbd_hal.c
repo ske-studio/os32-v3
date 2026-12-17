@@ -25,16 +25,18 @@ void kbd_hal_init(u8 locks)
     irq_restore(flags);
 }
 
-void kbd_hal_capture(u8 scancode)
+int kbd_hal_capture(u8 scancode)
 {
+    int held = kbd_native_src && input_held_key(kbd_native_src, scancode & SCANCODE_KEY);
     if (kbd_native_keymap) {
         KmKey key = { .src = kbd_native_src, .generation = kbd_native_generation,
             .keycode = scancode & SCANCODE_KEY, .down = !(scancode & SCANCODE_BREAK) };
         (void)input_capture_key(&key);
-        return;
+        return held;
     }
     InputEvent event = { .time_ms = in2_time_ms(), .src = kbd_native_src,
         .generation = kbd_native_generation, .type = INPUT_EVENT_KEY,
         .sc = scancode & SCANCODE_KEY, .down = !(scancode & SCANCODE_BREAK) };
     (void)input_capture(&event);
+    return held;
 }

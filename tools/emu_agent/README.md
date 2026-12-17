@@ -72,10 +72,7 @@ SUMMARY 表と全体の `RESULT:` を出す。
 ## MCP
 
 `tools/emu_agent/mcp_server.py` を `.mcp.json` に登録済み
-(`emu_agent_run` / `emu_agent_suite` / `emu_agent_tail`)。ゲームの自動プレイは
-os32-game 側の `tools/autoplay` (同じ flm/gemma 構成) で、`.mcp.json` の
-`autoplay` エントリは `../os32-game/tools/autoplay/mcp_server.py` を指す
-(隣に clone してある前提)。Claude Code から「ローカルモデルに
+(`emu_agent_run` / `emu_agent_suite` / `emu_agent_tail`)。Claude Code から「ローカルモデルに
 このタスクをやらせて結果を見る」ために使う。
 
 ## 厳格な GUI playbook コマンド

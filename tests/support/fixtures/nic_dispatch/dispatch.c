@@ -27,7 +27,7 @@ int io_slice_limit(struct io_slice *s, u32 us, u32 units) { return 0; }
 u32 tick_clock_ms(void) { return now * 10; }
 u32 tick_budget_cnt(u32 us) { return us; }
 int tick_budget_peek(u32 share, u32 tail) { peeks++; return allow_rescue; }
-void rx_work_begin(struct rx_work_budget *b) {}
+void rx_work_begin(struct rx_work_budget *b, u32 units) {}
 void rx_work_from_slice(struct rx_work_budget *b, struct io_slice *s) {}
 void net_rx_reset(u16 protocol) {}
 void console_printf(u8 attr, const char *fmt, ...) {}

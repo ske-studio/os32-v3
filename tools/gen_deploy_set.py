@@ -7,7 +7,7 @@ from itertools import chain
 from pathlib import Path, PurePosixPath
 import sys
 
-from deploy_manifests import CORE_MANIFEST_RELPATHS, load_merged, resolve_entry
+from deploy_manifests import deploy_paths, load_merged, resolve_entry
 
 ROOT = Path(__file__).resolve().parents[1]
 ALLOW_LIST = [
@@ -60,7 +60,8 @@ def generate(root, merged, generation, machine_cfg=None):
             "kapi_version": generation["kapi_version"],
             "generations": generation["generations"],
             "files": files, "allow_list": ALLOW_LIST,
-            "external": {"apps": "H-7: excluded", "game": "H-7: excluded"}}
+            "external": {layer: sum(f["host"].startswith(layer + "/") for f in files)
+                         for layer in ("apps", "game")}}
 
 
 def main():
@@ -72,10 +73,11 @@ def main():
     root = args.root.resolve()
     output = args.output or root / "build/out/deploy-set.json"
     try:
-        for rel in CORE_MANIFEST_RELPATHS:
-            if not (root / rel).is_file():
-                raise ValueError("配備定義なし: " + rel)
-        merged = load_merged([str(root / rel) for rel in CORE_MANIFEST_RELPATHS])
+        paths = deploy_paths(root, warn=True)
+        for path in paths:
+            if not Path(path).is_file():
+                raise ValueError("配備定義なし: " + path)
+        merged = load_merged(paths)
         generation = json.loads((root / "build/out/generations-manifest.json").read_text())
         result = generate(root, merged, generation, args.machine_cfg)
         output.parent.mkdir(parents=True, exist_ok=True)

@@ -415,6 +415,8 @@ def execute(candidate, row, cpu, config, mutations, env, log, outcomes, destinat
                         tail = (stream.read(size) + tail).rstrip()
                 lines = tail.decode(errors="replace").splitlines()
                 return state(proc.returncode), lines[-1] if lines else f"{phase} exited {proc.returncode}"
+        if row["id"] == "x86_pcat_common_compile":
+            save_evidence(tree, destination / "normal")
         if not mutations:
             return "PASS", "build and verify passed"
         began = time.monotonic()
