@@ -459,6 +459,8 @@ static int present(u32 a,u32 h,i16 x,i16 y,u16 w,u16 height)
     ++presented;
     return 0;
 }
+static u32 diag_tick(void) { return 0; }
+
 static int key(void) { if (closed || !presented) bad=1; return ++keys; }
 static int leave(u32 a) { ++closed; return 0; }
 
@@ -527,13 +529,14 @@ static int diagnostic(void)
     api.gfx2_lock=diag_lock;
     api.gfx2_extended=extended;
     api.gfx2_present_draw=present;
-    api.kbd_getkey=key;
+    api.get_tick=diag_tick;
+    api.kbd_trygetkey=key;
     for (fault=0; fault<=4; ++fault) {
         item=readback=blit=presented=keys=closed=lines=calls=allocs=0;
         top=1;
         submits=0;
         int early=fault==1 || fault==2;
-        if (mpegdiag()!=!!fault || bad || depth || top!=1 || keys!=!fault ||
+        if (mpegdiag(60)!=!!fault || bad || depth || top!=1 || keys!=!fault ||
             closed!=!early || lines!=(early ? 1 : 14) || item!=(early ? 0 : 13) ||
             presented!=!early || submits!=!early) return 17+fault;
     }

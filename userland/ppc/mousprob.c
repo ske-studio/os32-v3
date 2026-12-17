@@ -1,5 +1,8 @@
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 #include <string.h>
+
+static int seconds;
 
 static int check(KernelAPI *api, const char *command)
 {
@@ -36,15 +39,17 @@ static int check(KernelAPI *api, const char *command)
     }
     if (!strcmp(command, "cursor")) {
         int key;
-        api->mouse_cursor_set_mode(MOUSE_CURSOR_TEXT);
+
         /* Hold each frame until the host has sampled it, before RSH output. */
         /* A doubled or repeated key from the previous step is skipped. */
-        if ((api->kbd_getkey() & 0xff) != 's') return 6;
+        if ((diag_wait_key(api, seconds) & 0xff) != 's') return 6;
+        api->mouse_cursor_set_mode(MOUSE_CURSOR_TEXT);
         api->mouse_cursor_show();
-        while (((key = api->kbd_getkey()) & 0xff) == 's') {}
-        if ((key & 0xff) != 'h') return 6;
+        while (((key = diag_wait_key(api, seconds)) & 0xff) == 's') {}
         api->mouse_cursor_hide();
-        while (((key = api->kbd_getkey()) & 0xff) == 'h') {}
+        api->mouse_cursor_set_mode(MOUSE_CURSOR_NONE);
+        if ((key & 0xff) != 'h') return 6;
+        while (((key = diag_wait_key(api, seconds)) & 0xff) == 'h') {}
         return (key & 0xff) == 'a' ? 0 : 6;
     }
     return 7;
@@ -52,6 +57,8 @@ static int check(KernelAPI *api, const char *command)
 
 int main(int argc, char **argv, KernelAPI *api)
 {
+    seconds = diag_option(api, &argc, argv, DIAG_PROBE_SECONDS, DIAG_MODES);
+    if (seconds <= 0) return 1;
     int rc = argc == 2 ? check(api, argv[1]) : 7;
     api->shell_putchar('0' + rc, 7);
     api->shell_putchar('\n', 7);

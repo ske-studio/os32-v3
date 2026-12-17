@@ -1,4 +1,5 @@
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 #include "libos32tilemap.h"
 
 /* サンプルタイルデータ (4bpp packed, 16x16 = 128 bytes) */
@@ -86,6 +87,8 @@ static const u8 tile_water[128] = {
 
 void main(int argc, char **argv, KernelAPI *api)
 {
+    int seconds = diag_option(api, &argc, argv, DIAG_SECONDS, DIAG_NONE);
+    if (seconds <= 0) return;
     int row, col;
     u32 start_tick, end_tick;
     int char_x = 10, char_y = 10;
@@ -143,9 +146,10 @@ void main(int argc, char **argv, KernelAPI *api)
     api->kprintf(ATTR_WHITE, "Initial draw: %d ms\r\n", (end_tick - start_tick) * 10);
 
     /* メインループ */
+    u32 last = api->get_tick();
     while (1) {
         int c = api->kbd_trygetchar();
-        if (c == 0x1B) break; /* ESC */
+        if (c == 0x1B || diag_idle(api, &last, api->get_tick(), seconds, c >= 0)) break; /* ESC */
 
         if (c == 'w' || c == 'a' || c == 's' || c == 'd') {
             /* 古い位置を消す */

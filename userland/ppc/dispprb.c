@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+static int seconds;
+
 static int report(KernelAPI *api, const char *text, int status)
 {
     while (*text)
@@ -91,17 +93,6 @@ static int lifecycle(KernelAPI *api, const char *mode)
     return report(api, "tile drawn\n", 0);
 }
 
-/* The CLIENT lease maps the INDEX8 RAM shadow. The host reads the first
- * word as a rendezvous in the reserved band, and samples pixels by QMP. */
-static void checkpoint(KernelAPI *api, volatile u8 *shadow, int key)
-{
-    volatile u32 *word = (volatile u32 *)shadow;
-    u32 saved = *word;
-    *word = 0x50524200u + key;
-    while ((api->kbd_getkey() & 0xff) != key) {}
-    *word = saved;
-}
-
 static int screen_owner(KernelAPI *api)
 {
     GFX2_SessionInfo info;
@@ -161,17 +152,17 @@ static int present_probe(KernelAPI *api, const char *mode, u8 white)
             memset(shadow + y * pitch + 704, y % 7 == 1 || y % 7 == 4 ? white : white ^ 255, 4);
         if (gfx2_draw_put(screen, (GXRect){704, 0, 4, 600}, shadow + 704, pitch) ||
             gfx2_draw_present(g, NULL)) return 54;
-        checkpoint(api, shadow, 'b');
+        if (checkpoint(api, seconds, shadow, 'b')) goto timeout;
         if (scroll(g, screen, 1)) return 54;
-        checkpoint(api, shadow, 'u');
+        if (checkpoint(api, seconds, shadow, 'u')) goto timeout;
         if (paint(g, screen, (GXRect){705, 299, 1, 1}, white)) return 54;
-        checkpoint(api, shadow, 'p');
+        if (checkpoint(api, seconds, shadow, 'p')) goto timeout;
         if (scroll(g, screen, 0)) return 54;
-        checkpoint(api, shadow, 'd');
+        if (checkpoint(api, seconds, shadow, 'd')) goto timeout;
         api->exec_run("/bin/dispprb.bin v1-scroll-child");
         int kind, code;
         if (api->exec_last_result(&kind, &code) || kind != EXEC_KIND_EXITED || code) return 54;
-        checkpoint(api, shadow, 'c');
+        if (checkpoint(api, seconds, shadow, 'c')) goto timeout;
         if (!strcmp(mode, "v1-scroll")) return api->surface_unlease(view.token) || gfx2_draw_close(g) ? 48 : 0;
 #ifdef KDEBUG_MEASURE
         DisplayProbeStats stats;
@@ -195,7 +186,10 @@ static int present_probe(KernelAPI *api, const char *mode, u8 white)
         if (api->surface_query(OS32_SURFACE_CLIENT, &q) || q.count != 1 ||
             api->surface_lease(OS32_SURFACE_CLIENT, &q.desc[0].ref, OS32_SURFACE_RW, &view))
             return 46;
-        checkpoint(api, (u8 *)view.planes[0], 't');
+        if (checkpoint(api, seconds, (u8 *)view.planes[0], 't')) {
+            api->surface_unlease(view.token);
+            return 1;
+        }
         if (api->surface_unlease(view.token)) return 48;
         if (gfx2_draw_enter(0, &g) || gfx2_draw_screen(g, &screen)) return 46;
         if (api->surface_query(OS32_SURFACE_CLIENT, &q) || q.count != 1 ||
@@ -207,7 +201,7 @@ static int present_probe(KernelAPI *api, const char *mode, u8 white)
         if (gfx2_draw_put(screen, (GXRect){704, 65, 4, 2},
                           shadow + 65 * q.desc[0].pitch + 704, q.desc[0].pitch) ||
             gfx2_draw_present(g, NULL)) return 46;
-        checkpoint(api, shadow, 'r');
+        if (checkpoint(api, seconds, shadow, 'r')) goto timeout;
 #ifdef KDEBUG_MEASURE
         if (!stats_rc) {
             char timing[96];
@@ -278,7 +272,7 @@ static int present_probe(KernelAPI *api, const char *mode, u8 white)
             return 46;
         shadow = (u8 *)view.planes[0];
     }
-    checkpoint(api, shadow, 'b');
+    if (checkpoint(api, seconds, shadow, 'b')) goto timeout;
     if (shutdown) {
         if (api->gfx2_present_draw(0, 0, 704, 560, 8, 16) != OS32_ERR_BUSY) return 47;
     } else if (gfx2_draw_fill(screen, block, (GXColor){GX_COLOR_INDEX, white}) ||
@@ -294,13 +288,20 @@ static int present_probe(KernelAPI *api, const char *mode, u8 white)
         GXRect r = {edge ? 799 : 704, 560, edge ? 1 : small ? 8 : 64, 16};
         if (gfx2_draw_present(g, !strcmp(mode, "v1-full") ? NULL : &r)) return 47;
     }
-    checkpoint(api, shadow, 'e');
+    if (checkpoint(api, seconds, shadow, 'e')) goto timeout;
     if (api->surface_unlease(view.token)) return 48;
     return shutdown ? 0 : gfx2_draw_close(g);
+
+timeout:
+    api->surface_unlease(view.token);
+    if (!shutdown) gfx2_draw_close(g);
+    return 1;
 }
 
 int main(int argc, char **argv, KernelAPI *api)
 {
+    seconds = diag_option(api, &argc, argv, DIAG_PROBE_SECONDS, DIAG_MODES);
+    if (seconds <= 0) return 1;
     const u32 marker = 0xa5a5a5a5u;
     u32 seen = marker;
     const u32 rgb = 0x00ffffff;
@@ -331,7 +332,7 @@ int main(int argc, char **argv, KernelAPI *api)
             api->osri_show(path, GFX_OSRI_SHOW_MAX_MS + 1) != OS32_ERR_INVAL)
             return report(api, "OSRI failed\n", 53);
         /* Hold the terminal still until the host samples the restored scanout. */
-        while ((api->kbd_getkey() & 0xff) != 'r') {}
+        if (diag_wait(api, seconds, api->kbd_trygetkey, 'r') < 0) return 1;
         return report(api, "OSRI DONE", 0);
     }
     if ((argc == 2 || argc == 3) && !strncmp(argv[1], "v1-", 3))

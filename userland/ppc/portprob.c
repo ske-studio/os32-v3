@@ -1,4 +1,4 @@
-#include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 
 static int report(KernelAPI *api, const char *text, int status)
 {
@@ -9,7 +9,8 @@ static int report(KernelAPI *api, const char *text, int status)
 
 int main(int argc, char **argv, KernelAPI *api)
 {
-    (void)argv;
+    int seconds = diag_option(api, &argc, argv, DIAG_PROBE_SECONDS, DIAG_MODES);
+    if (seconds <= 0) return 1;
 
     api->serial_init(9600);
     if (!api->serial_is_initialized())
@@ -36,7 +37,7 @@ int main(int argc, char **argv, KernelAPI *api)
         return report(api, "PORT ready TX failed\n", 6);
     const unsigned char expected[] = { 0xa5, 0x5a };
     for (unsigned i = 0; i < sizeof(expected); ++i) {
-        int byte = api->serial_getchar();
+        int byte = diag_wait(api, seconds, api->serial_trygetchar, -1);
         if (byte != expected[i])
             return report(api, "PORT receive failed\n", 7);
         if (api->serial_putchar((u8)byte))

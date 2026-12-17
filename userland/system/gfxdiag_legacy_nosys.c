@@ -16,9 +16,10 @@ static int check_unsupported(KernelAPI *api)
     return rc;
 }
 
-int gfxdiag_legacy(KernelAPI *api, int step, const char **where, int *height)
+int gfxdiag_legacy(KernelAPI *api, int step, int seconds, const char **where, int *height)
 {
     (void)step;
+    (void)seconds;
     *where = "enter";
     *height = 0;
     GX *g;

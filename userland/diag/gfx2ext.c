@@ -1,5 +1,6 @@
 /* GFX2 D3 §5. Compare DRAW before presenting the small image. */
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 #include "os32_gfx2_draw.h"
 #include "os32_gfx2_ext2d.h"
 #include <string.h>
@@ -30,7 +31,7 @@ static int raw_rop4(KernelAPI *api, u32 a, u32 gen)
     return rc;
 }
 
-static int image(KernelAPI *api, GX *g)
+static int image(KernelAPI *api, GX *g, int seconds)
 {
     GFX2_AdapterInfo info;
     GFX2_SessionInfo session;
@@ -83,17 +84,19 @@ static int image(KernelAPI *api, GX *g)
     if (gfx2_draw_get(draw, area, got, 32) ||
         memcmp(got, pixels, sizeof(got))) return 4;
     if (gfx2_draw_present(g, &area)) return 5;
-    api->kbd_getkey();
+    diag_wait_key(api, seconds);
     return 0;
 }
 
 int main(int argc, char **argv, KernelAPI *api)
 {
+    int seconds = diag_option(api, &argc, argv, DIAG_SECONDS, DIAG_NONE);
+    if (seconds <= 0) return 1;
     GX *g;
     int rc = gfx2_draw_enter(0, &g);
     if (!rc) {
         api->kprintf(ATTR_WHITE, "gfx2ext cursor_show rc=%d\n", gfx2_draw_cursor_show(g, 0, 0));
-        rc = image(api, g);
+        rc = image(api, g, seconds);
         if (gfx2_draw_close(g) && !rc) rc = 6;
     }
     const char *message = rc ? "gfx2ext FAIL\n" : "gfx2ext OK\n";

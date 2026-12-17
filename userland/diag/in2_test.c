@@ -1,5 +1,6 @@
 /* Poll even while a command is being typed. */
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 #include "utf8.h"
 
 static void gamepad(KernelAPI *api, const IN2_Gamepad *g)
@@ -77,19 +78,6 @@ static char *word(char **line)
     return start;
 }
 
-static int decimal(char *s, int max)
-{
-    int value = 0;
-    if (!*s) return -1;
-    while (*s) {
-        if (*s < '0' || *s > '9') return -1;
-        int digit = *s++ - '0';
-        if (value > max / 10 || (value == max / 10 && digit > max % 10)) return -1;
-        value = value * 10 + digit;
-    }
-    return value;
-}
-
 static int command(KernelAPI *api, char *line)
 {
     char *op = word(&line);
@@ -101,9 +89,9 @@ static int command(KernelAPI *api, char *line)
         return 0;
     }
     if (*op == 'v') {
-        int slot = decimal(word(&line), 3);
-        int left = decimal(word(&line), 65535);
-        int right = decimal(word(&line), 65535);
+        int slot = diag_decimal(word(&line), 3);
+        int left = diag_decimal(word(&line), 65535);
+        int right = diag_decimal(word(&line), 65535);
         if (slot < 0 || left < 0 || right < 0 || *word(&line)) return -1;
         IN2_Vibration v = {left, right};
         api->kprintf(ATTR_WHITE, "v rc=%d\n", api->in2_pad_vibrate(slot, &v));
@@ -114,11 +102,8 @@ static int command(KernelAPI *api, char *line)
 
 int main(int argc, char **argv, KernelAPI *api)
 {
-    int seconds = argc > 1 ? decimal(argv[1], 42949672) : 60;
-    if (argc > 2 || seconds <= 0) {
-        api->kprintf(ATTR_WHITE, "Usage: in2_test [1..42949672]\n");
-        return 1;
-    }
+    int seconds = diag_option(api, &argc, argv, DIAG_SECONDS, DIAG_POSITIONAL);
+    if (seconds <= 0) return 1;
     struct snapshot prev[4];
     char line[128] = "";
     unsigned used = 0, excess = 0;
@@ -162,8 +147,7 @@ int main(int argc, char **argv, KernelAPI *api)
         }
         line[used] = 0;
         u32 start = api->get_tick();
-        if (ch >= 0 || active) last = start;
-        if (start - last >= seconds * 100u) return 0;
+        if (diag_idle(api, &last, start, seconds, ch >= 0 || active)) return 0;
         while (api->get_tick() - start < 5) api->sys_yield();
     }
 }

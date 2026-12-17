@@ -1,9 +1,9 @@
 /* Hold each stable picture for the requested time, or press 'n' to advance. */
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 
 enum { MAX_MODES = 4, COLORS = 16, SAMPLES = 6 };
-enum { HOLD_SECONDS = 5, HOLD_DIGITS = 4 };
-static u32 hold_ticks;
+static int seconds;
 static KernelAPI *api;
 static u32 adapter, gen, fmt, home, draw;
 static int count, points, switches;
@@ -51,17 +51,9 @@ int main(int argc, char **argv, KernelAPI *kernel)
 
 static int read_hold(int argc, char **argv)
 {
-    u32 seconds = HOLD_SECONDS;
-    if (argc > 2) return 1;
-    if (argc == 2) {
-        const char *p = argv[1];
-        seconds = 0;
-        for (int n = 0; n < HOLD_DIGITS && *p >= '0' && *p <= '9'; ++n, ++p)
-            seconds = seconds * 10 + (u32)(*p - '0');
-        if (*p || !seconds) return 1;
-    }
-    hold_ticks = seconds * OS32_TICK_HZ;
-    return 0;
+    if (argc == 2 && __builtin_strlen(argv[1]) > 4) return 1;
+    seconds = diag_option(api, &argc, argv, 5, DIAG_POSITIONAL);
+    return seconds <= 0;
 }
 
 static void report(int rc)
@@ -92,11 +84,7 @@ static void capture(u32 mode, char show, int rc)
     point[points].rc = rc;
     point[points].show = show;
     ++points;
-    u32 start = api->get_tick();
-    while ((u32)(api->get_tick() - start) < hold_ticks) {
-        if (api->kbd_trygetchar() == 'n') break;
-        api->sys_halt();
-    }
+    diag_wait(api, seconds, api->kbd_trygetchar, 'n');
 }
 
 static int submit(GFX2_Op *ops, u32 n, int *submitted)

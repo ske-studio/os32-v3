@@ -8,20 +8,13 @@ enum {
     SYNC_SHADOW = 1,
 };
 
+static int seconds;
+
 static int report(KernelAPI *api, const char *text, int status)
 {
     while (*text)
         api->shell_putchar(*text++, ATTR_WHITE);
     return status;
-}
-
-static void checkpoint(KernelAPI *api, u8 *shadow, int key)
-{
-    volatile u32 *word = (volatile u32 *)shadow;
-    u32 saved = *word;
-    *word = 0x50524200u + key;
-    while ((api->kbd_getkey() & 255) != key) {}
-    *word = saved;
 }
 
 /* CLIENT carries the host rendezvous only. DRAW has separate storage. */
@@ -45,7 +38,7 @@ static int drawing(KernelAPI *api, GX *g, u8 white)
     u8 *shadow = (u8 *)view.planes[0];
     if (gfx2_draw_fill(screen, area, bg) || gfx2_draw_present(g, NULL)) return 21;
     if (gfx2_draw_fill(screen, fill, fg) || gfx2_draw_flush(g)) return 22;
-    checkpoint(api, shadow, 'b');
+    if (checkpoint(api, seconds, shadow, 'b')) goto timeout;
 #ifdef KDEBUG_MEASURE
     probe_stats_begin(api, &stats);
 #endif
@@ -54,7 +47,7 @@ static int drawing(KernelAPI *api, GX *g, u8 white)
     if (!probe_stats_match(api, &stats, 16, 1))
         return report(api, "GFX2 present counters failed\n", 24);
 #endif
-    checkpoint(api, shadow, 'p');
+    if (checkpoint(api, seconds, shadow, 'p')) goto timeout;
     if (gfx2_draw_present(g, &fill)) return 25;
     u8 row[48];
     if (gfx2_draw_get(screen, area, row, 24)) return 26;
@@ -69,7 +62,7 @@ static int drawing(KernelAPI *api, GX *g, u8 white)
 #ifdef KDEBUG_MEASURE
     if (!probe_stats_match(api, &stats, 0, 0)) return 27;
 #endif
-    checkpoint(api, shadow, 'e');
+    if (checkpoint(api, seconds, shadow, 'e')) goto timeout;
     fill.y = 0;
     if (gfx2_draw_fill(screen, fill, fg)) return 35;
 #ifdef KDEBUG_MEASURE
@@ -89,14 +82,20 @@ static int drawing(KernelAPI *api, GX *g, u8 white)
     if (gfx2_draw_mode(g, 1) || gfx2_draw_screen(g, &screen) || client(api, &view) ||
         gfx2_draw_fill(screen, area, fg) || gfx2_draw_present(g, &area)) return 30;
     shadow = (u8 *)view.planes[0];
-    checkpoint(api, shadow, 'm');
+    if (checkpoint(api, seconds, shadow, 'm')) goto timeout;
     if (gfx2_draw_fill(screen, area, bg) || gfx2_draw_present(g, &area)) return 31;
-    checkpoint(api, shadow, 'f');
+    if (checkpoint(api, seconds, shadow, 'f')) goto timeout;
     return api->surface_unlease(view.token) ? 31 : 0;
+
+timeout:
+    api->surface_unlease(view.token);
+    return 1;
 }
 
 int main(int argc, char **argv, KernelAPI *api)
 {
+    seconds = diag_option(api, &argc, argv, DIAG_PROBE_SECONDS, DIAG_MODES);
+    if (seconds <= 0) return 1;
     GFX2_AdapterInfo adapter;
     GFX2_HeadInfo head;
     GFX2_ConnectorInfo connector;
@@ -138,7 +137,7 @@ int main(int argc, char **argv, KernelAPI *api)
             api->gfx2_present_draw(0, 0, 704, 560, 8, 2) != OS32_ERR_BUSY) return 34;
         if (!strcmp(argv[1], "shutdown-off")) return 0;
         report(api, "GFX2 display restored\n", 0);
-        while ((api->kbd_getkey() & 255) != 'r') {}
+        if (diag_wait(api, seconds, api->kbd_trygetkey, 'r') < 0) return 1;
         return 0;
     }
     if (argc == 2 && !strcmp(argv[1], "owner"))

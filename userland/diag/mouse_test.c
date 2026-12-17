@@ -6,6 +6,7 @@
 /* ======================================================================== */
 
 #include "os32_kapi_shared.h"
+#include "../lib/rt/diag_wait.h"
 
 static KernelAPI *api;
 
@@ -50,6 +51,8 @@ static void btn_str(u8 btn, char *buf)
 
 int main(int argc, char **argv, KernelAPI *k)
 {
+    int seconds = diag_option(k, &argc, argv, DIAG_SECONDS, DIAG_NONE);
+    if (seconds <= 0) return 1;
     MouseInfo mi;
     char buf[16];
     u32 frame = 0;
@@ -72,20 +75,25 @@ int main(int argc, char **argv, KernelAPI *k)
 
     if (!api->mouse_available()) {
         tv_print(6, 2, "NOT AVAILABLE", ATTR_RED);
-        api->kbd_getchar();
+        diag_wait_key(api, seconds);
         return 1;
     }
 
     /* テキストモードカーソルを有効化 */
     api->mouse_cursor_set_mode(MOUSE_CURSOR_TEXT);
 
+    u32 last = api->get_tick();
+    int buttons = 0;
     for (;;) {
         int key;
 
         key = api->kbd_trygetkey();
-        if (key == 0x1B) break;
+        if ((key & 255) == 0x1B) break;
 
         api->mouse_poll(&mi);
+        if (diag_idle(api, &last, api->get_tick(), seconds,
+                      key >= 0 || mi.dx || mi.dy || mi.buttons != buttons)) break;
+        buttons = mi.buttons;
 
         /* 画面更新前にカーソル消去 */
         api->mouse_cursor_hide();

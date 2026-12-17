@@ -1,11 +1,12 @@
 /* GFX2 D5. Hold P1..P7 for capture, then report after leaving graphics. */
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 #include "os32_gfx2_ext2d.h"
 #include "os32_gfx2_video.h"
 #include <stddef.h>
 
 static KernelAPI *api;
-static u32 ticks;
+static int seconds;
 static struct {
     const char *name;
     int rc;
@@ -28,26 +29,14 @@ static int record(const char *name, int rc, int expected)
 
 static int args(int argc, char **argv)
 {
-    u32 seconds = 5;
-    if (argc > 2) return 1;
-    if (argc == 2) {
-        const char *p = argv[1];
-        seconds = 0;
-        for (int i = 0; i < 4 && *p >= '0' && *p <= '9'; ++i, ++p)
-            seconds = seconds * 10 + (*p - '0');
-        if (*p || !seconds) return 1;
-    }
-    ticks = seconds * OS32_TICK_HZ;
-    return 0;
+    if (argc == 2 && __builtin_strlen(argv[1]) > 4) return 1;
+    seconds = diag_option(api, &argc, argv, 5, DIAG_POSITIONAL);
+    return seconds <= 0;
 }
 
 static void hold(void)
 {
-    u32 start = api->get_tick();
-    while ((u32)(api->get_tick() - start) < ticks) {
-        if (api->kbd_trygetchar() == 'n') break;
-        api->sys_halt();
-    }
+    diag_wait(api, seconds, api->kbd_trygetchar, 'n');
 }
 
 static void exercise(GX *g)

@@ -86,9 +86,13 @@ static int exclusive_trial(const char *role)
             snprintf(line, sizeof(line), "D-GUI seamless %u %u\n",
                      (unsigned)screen.w, (unsigned)screen.h);
             api->serial_puts(line);
+            u32 last = api->get_tick();
             do {
+                int x = pos.x, y = pos.y;
                 api->gui_call(GUI_OP_WAIT, 1);
                 api->mouse_poll(&pos);
+                if (diag_idle(api, &last, api->get_tick(), seconds,
+                              pos.x != x || pos.y != y)) return 22;
             } while (pos.x != screen.w / 2 || pos.y != screen.h / 2);
         }
     } else if (!focus_q && !exit_p) {
@@ -114,7 +118,7 @@ static int exclusive_trial(const char *role)
     }
     report_state(role, "FRONT", &before);
     if (exit_q) {
-        if (api->exec_run("/bin/guiprob.bin exit-P")) return 25;
+        if (run_trial("exit-P")) return 25;
         if (!wm_sample(&s) || s.front != id || s.foreground != owner) return 26;
     } else if (!focus_q) {
         int button = exit_p ? 2 : 1;
@@ -142,8 +146,8 @@ static int exclusive_trial(const char *role)
             report_state(role, "EXIT", &s);
             return 0;
         }
-        if (focus) return api->exec_run("/bin/guiprob.bin focus-Q");
-        if (api->exec_run("/bin/guiprob.bin busy-Q") || !wm_sample(&s) ||
+        if (focus) return run_trial("focus-Q");
+        if (run_trial("busy-Q") || !wm_sample(&s) ||
             s.front != id || s.owner != owner || s.flags != 3 ||
             s.generation != before.generation + 1) return 31;
         report_state(role, "RESUMED", &s);

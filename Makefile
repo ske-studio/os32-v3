@@ -41,7 +41,7 @@ endif
 # Product configuration comes exclusively from the arguments at the call site.
 MEDIA_ENV = PATH HOME TMPDIR USER LANG LC_ALL TZ CROSS_DIR PPC_CROSS_DIR \
             SOURCE_DATE_EPOCH OS32_BUILD_COMMIT OS32_ACCEPT_IPA_LICENSE \
-            CCACHE_DIR CCACHE_TEMPDIR CARGO_HOME RUSTUP_HOME LIBFAKETIME
+            CCACHE_DIR CCACHE_MAXSIZE CCACHE_TEMPDIR CARGO_HOME RUSTUP_HOME LIBFAKETIME
 MEDIA_MAKE = env -i $(foreach v,$(MEDIA_ENV),$(if $(filter-out undefined,$(origin $(v))),$(v)="$($(v))")) MAKEFLAGS='$(filter -j% --jobserver%,$(MAKEFLAGS))' $(MAKE)
 
 # === サブ Makefile のインクルード ===

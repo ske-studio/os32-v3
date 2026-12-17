@@ -5,6 +5,20 @@
 #include "../../sys/include/gfx_measure_wire.h"
 #include "os32_gfx2_draw.h"
 
+#include "../lib/rt/diag_wait.h"
+
+/* The CLIENT lease maps the INDEX8 RAM shadow. The host reads the first
+ * word as a rendezvous in the reserved band, and samples pixels by QMP. */
+static inline int checkpoint(KernelAPI *api, int seconds, volatile u8 *shadow, int key)
+{
+    volatile u32 *word = (volatile u32 *)shadow;
+    u32 saved = *word;
+    *word = 0x50524200u + key;
+    int rc = diag_wait(api, seconds, api->kbd_trygetkey, key);
+    *word = saved;
+    return rc < 0;
+}
+
 #ifdef KDEBUG_MEASURE
 typedef struct {
     GFX_Stats before;

@@ -165,7 +165,7 @@ FIXED_MUTATIONS = {
         "unknown_status"
     ).split(),
     ("collection_contract", "local"): (
-        "omit_r1_userland allow_linked_root ignore_local_selection drop_empty_bundle x86_pack_target light_first "
+        "always_install never_install drop_cc_digest omit_r1_userland allow_linked_root ignore_local_selection drop_empty_bundle x86_pack_target light_first "
         "share_unmeasured repack_filtered allow_linked_row omit_evidence_upload build_docs_media "
         "ignore_deleted_ownership ignore_deleted_media_inputs omit_net_image forward_red "
         "first_missing_only drop_userland_check drop_declared_configs drop_spec_input drop_shared_program "
@@ -252,7 +252,9 @@ def verify_fixed_plans(rows, inventory):
     H, P, T = "distribution", list(PPC), ["sh", "link-sh", "powermac"]
     all_keys = {(r["id"], cfg) for r in rows for configs in r["arch"].values() for cfg in configs}
     weekly = weekly_configurations(rows)
-    all_main = all_keys - weekly
+    install = {("ppc_hdd_install_7450", "powermac")}
+    exhaustive = all_keys - weekly
+    all_main = exhaustive - install
     gdt = "sys/arch/x86/kernel/gdt.c"
     iso = "tools/ci/compare_install_iso.py"
     cases = [
@@ -269,17 +271,17 @@ def verify_fixed_plans(rows, inventory):
         ("sys/arch/x86/kernel/unwired.c", M | I | B, H, P, True, True),
         ("sys/dev/net/ne2000/ne2000_io.asm", M | I | L | K, H, P, False, False),
         ("sys/platform/powermac/system.c", M | I, H, P, False, False),
-        ("sys/platform/powermac/apm.c", M | I, H, P, False, False),
+        ("sys/platform/powermac/apm.c", M | I | install, H, P, False, False),
         ("sys/platform/powermac/display_provider.c", M | I | display, H, P, False, False),
         ("sys/hal/gfx/gfx_scroll.c", M | I | L | C | K | gfx | session | bind | packed | video | layer, H, P, False, False),
-        ("userland/diag/faulttest.c", M | I | Q | C, H, [], True, False),
+        ("userland/diag/faulttest.c", {("diag_wait", "local")} | M | I | Q | C, H, [], True, False),
         ("lib/lz4.c", M | I | Q | L | C | K, H, P, True, False),
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
         ("sys/include/ide_contract.h", M | I | Q | L | C | {(n, "pc98") for n in
          ("pc98_loop_mount", "input_exec_command", "install_replace", "stage2", "gfx2_layer_park")}, H, P, True, True),
         ("build/sources/ownership.mk", M | I | S, H, P, True, True),
         ("docs/manpages/ver.1", M | I, H, P, True, True),
-        ("docs/manpages/format.1", M | I, H, P, True, True),
+        ("docs/manpages/format.1", install | M | I, H, P, True, True),
         ("docs/INDEX.md", D, "none", [], False, False),
         ("docs/design/tools/ci/ci_v2.md", D | {("test_registration", "local")}, "none", [], False, False),
         ("tools/ci/land_gate.py", G | trial, "none", [], False, False),
@@ -292,9 +294,11 @@ def verify_fixed_plans(rows, inventory):
     ]
     for path in ("tests/registry.toml", GENERATED):
         cases.append((path, R, H, P, True, True))
-    for path in ("tests/registry.toml tests/support/product.py", "sdk/include/os32/os32_kapi_generated.h", "build/image.mk", "unknown/path",
+    for path in ("tests/registry.toml tests/support/product.py", "sdk/include/os32/os32_kapi_generated.h", "unknown/path",
                  "tools/ci/image/key.sh", "tools/ci/image/registry.py", "tools/ci/image/inputs.txt"):
         cases.append((path, all_main, H, P, True, True))
+    cases.append(("build/image.mk", exhaustive, H, P, True, True))
+    cases.append(("tools/ppc/boot_media.py", install, H, P, True, True))
     unwired = "sys/arch/x86/kernel/unwired.c"
     cases.append((unwired + " build/sources/ownership.mk", M | I | S, H, P, True, True))
     from tests.support.impact import comparison, direct_checks, read_inventory
@@ -335,6 +339,8 @@ def verify_fixed_plans(rows, inventory):
             fixture_files.update(inventory.tables[table])
         # The ownership validator needs indexed names. Only the manifests and
         # registration participate by content in these comparison fixtures.
+        install_inputs = ("assets/ppc-fd-netcd.cfg", "tools/host_agent.py")
+        fixture_files.update(install_inputs)
         for path in fixture_files:
             write(path, "")
         for path in (registry_path, GENERATED, "build/sources/ownership.mk", "build/sdk.mk", declaration,
@@ -398,6 +404,11 @@ def verify_fixed_plans(rows, inventory):
 
         full_products = (H, P, True, True)
         with patch("tools.ownership_images.image_dependencies", return_value=inventory.declared_images):
+            for path in install_inputs:
+                reset()
+                write(path, "changed")
+                result = comparison(root, rows, base, commit(), False)
+                check(install <= set(map(tuple, result["entries"])), f"main rows: 7450 input lost: {path}")
             for paths, expected, pc98, powerpc, userland, sdk in cases:
                 reset()
                 for path in paths.split():
@@ -411,7 +422,7 @@ def verify_fixed_plans(rows, inventory):
                 if paths.startswith(("userland/", "sys/", "lib/", "build/sources/")) and not paths.startswith("sys/platform/powermac/"):
                     expected = expected | pcat
                 result = plan(base, head, expected, products)
-                plan(base, head, expected - I if expected != all_main else expected, products, "push")
+                plan(base, head, expected - I if expected not in (all_main, exhaustive) else expected, products, "push")
                 if paths == "sys/platform/powermac/display_provider.c":
                     with patch("tests.support.product.recipes", side_effect=AssertionError("unexpected recipes")), \
                          patch("tools.ownership_images.image_dependencies", side_effect=AssertionError("unexpected media graph")):
@@ -423,7 +434,7 @@ def verify_fixed_plans(rows, inventory):
                                                result, "main")
                     check(not related[iso] and related[gdt] == retired | pcat, "unexpected functional check for ISO or GDT")
                 if paths == gdt:
-                    plan(base, head, all_main, full_products, force=True)
+                    plan(base, head, exhaustive, full_products, force=True)
                     plan(base, head, all_keys, full_products, "weekly")
                 if paths == "sys/platform/powermac/system.c":
                     selected = {c for n, c in result["entries"] if n == "hal_contracts"}
@@ -607,7 +618,7 @@ def verify_fixed_plans(rows, inventory):
                 write("docs/INDEX.md", "# changed\n")
                 head = commit()
                 for gate in ("main", "push"):
-                    plan(before, head, all_main, (H, [], False, False), gate)
+                    plan(before, head, exhaustive, (H, [], False, False), gate)
                 plan(before, head, all_keys, full_products, "weekly")
                 identity_row = next(r for r in rows if r["id"] == "build_identity")
                 args = SimpleNamespace(output=root / ".git", bundle="fixture", gate="push", mutate=True)
@@ -622,7 +633,7 @@ def verify_fixed_plans(rows, inventory):
             (root / doc).unlink()
             write(declaration, Path(declaration).read_text())
             try:
-                plan(broken, commit(), all_main, full_products)
+                plan(broken, commit(), exhaustive, full_products)
             except ValueError as exc:
                 raise Failure(f"old declaration unexpectedly required: {exc}") from exc
             for invalid in (None, "filesystem: {files: {}}"):
@@ -643,13 +654,19 @@ def verify_fixed_plans(rows, inventory):
             (root / registry_path).unlink()
             missing = commit()
             write(registry_path, registry_text)
-            plan(missing, commit(), all_main, full_products)
+            plan(missing, commit(), exhaustive, full_products)
             reset()
             write(registry_path, registry_text + '\nconfig_sources = { invalid = [] }\n')
             invalid = commit()
             write(registry_path, registry_text)
-            plan(invalid, commit(), all_main, full_products)
+            plan(invalid, commit(), exhaustive, full_products)
 
+    header_path = "sys/platform/powermac/install_apm.h"
+    prior = next(r for r in rows if r["id"] == "ppc_hdd_install_7450")
+    updated = dict(prior, sources=[s for s in prior["sources"] if s != header_path])
+    for path, status in ((header_path, "D"), ("tests/registry.toml", "M"), ("userland/system/cdinst.c", "M")):
+        result, _ = select_checks([updated], [prior], {path: status}, inventory, {}, dict(pc98=H), "main")
+        check(set(map(tuple, result["entries"])) == install, f"7450 input lost: {path}")
 
 
 def verify_candidate_registry():
@@ -960,6 +977,9 @@ def verify_weight_warnings(out):
 def verify_x86_workflow(workflow):
     import yaml
     jobs = yaml.safe_load(Path(".github/workflows/restructure-build.yml").read_text())["jobs"]
+    cache = yaml.safe_load(Path(".github/actions/ccache/action.yml").read_text())["runs"]["steps"]
+    check('$(digest "$tools-' in cache[0]["run"] and "steps.keys.outputs.branch" in cache[1]["with"]["key"],
+          "compiler cache toolchain missing from key")
     plan = jobs["plan"]
     script = next(step["run"] for step in plan["steps"] if step.get("id") == "plan")
     check('--github-output "$GITHUB_OUTPUT"' in script, "missing plan outputs")

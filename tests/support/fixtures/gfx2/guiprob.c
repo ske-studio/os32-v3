@@ -55,9 +55,11 @@ int os32gui_commit(u32 window)
     return 0;
 }
 
+static u32 diag_tick(void) { return 0; }
+
 int probe(void)
 {
-    static KernelAPI model = {.in2_read = input};
+    static KernelAPI model = {.get_tick = diag_tick, .in2_read = input};
     api = &model;
     if (!next_input(2, IN2_EV_KEY, 1, 0x1d, 1)) return 128;
     if (!polled) return 1;

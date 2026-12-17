@@ -6,7 +6,7 @@
 #include "pc98_display_abi.h"
 #include "userland/lib/gfx/v2/gx_internal.h"
 
-int gfxdiag_legacy(KernelAPI *api, int step, const char **where, int *height);
+int gfxdiag_legacy(KernelAPI *api, int step, int seconds, const char **where, int *height);
 static unsigned captures, rasters, first_page;
 static u8 arena[512*1024] __attribute__((aligned(16)));
 static unsigned used;
@@ -36,8 +36,16 @@ enum { STOPS = LEGACY_STEP ? 9 : 6 };
 
 static void discard_char(char ch, u8 attr) {}
 
+static u32 now;
+static u32 diag_tick(void) { return now; }
+static i32 advance(void) { now += 100; return 0; }
+static void notice(u8 attr, const char *fmt, ...) {}
+
 static int capture(void)
 {
+#ifdef LEGACY_TIMEOUT
+    if (captures == 2) return -1;
+#endif
     unsigned step = captures % STOPS;
     unsigned h = captures < STOPS ? 200 : 400;
     /* Step adds raster (same as flip2), end and full. */
@@ -67,8 +75,8 @@ static int enter_builtin(u32 mode, u32 *a, u32 *gen)
 }
 
 static KernelAPI api = {
-    .shell_putchar=discard_char,
-    .caller_identity=identity, .kbd_getkey=capture, .pc98_display=pc98_display,
+    .shell_putchar=discard_char, .sys_yield=advance, .kprintf=notice,
+    .caller_identity=identity, .get_tick=diag_tick, .kbd_trygetkey=capture, .pc98_display=pc98_display,
     .gfx2_caps=gfx2_caps, .gfx2_palette_get=gfx2_palette_get,
     .gfx2_adapter_count=gfx2_adapter_count, .gfx2_adapter_info=gfx2_adapter_info,
     .gfx2_adapter_gen=gfx2_adapter_gen, .gfx2_display_enter=enter_builtin,
@@ -213,9 +221,9 @@ void _start(void)
     int height;
     if (CHILD_MODE == 3) {
         static KernelAPI stub = {.pc98_display=unsupported};
-        if (gfxdiag_legacy(&stub, 0, &where, &height) != OS32_ERR_NOSYS ||
-            gfxdiag_legacy(&stub, 0, &where, &height) != 1 ||
-            gfxdiag_legacy(&stub, 0, &where, &height) != 1 || calls != 3) pc98_host_exit(16);
+        if (gfxdiag_legacy(&stub, 0, 60, &where, &height) != OS32_ERR_NOSYS ||
+            gfxdiag_legacy(&stub, 0, 60, &where, &height) != 1 ||
+            gfxdiag_legacy(&stub, 0, 60, &where, &height) != 1 || calls != 3) pc98_host_exit(16);
         pc98_host_exit(0);
     }
     u32 a, gen, draw;
@@ -242,9 +250,13 @@ void _start(void)
     appslot_gfx_commit(APP_ID_MIN);
     appslot_switch_to(APP_ID_MIN);
     if (!mode) {
-        int rc = gfxdiag_legacy(kapi, LEGACY_STEP, &where, &height);
+        int rc = gfxdiag_legacy(kapi, LEGACY_STEP, 60, &where, &height);
+#ifdef LEGACY_TIMEOUT
+        if (!rc || captures != 2 || now != 6000) pc98_host_exit(17);
+#else
         if (rc) pc98_host_exit(50-rc);
         if (captures != 2*STOPS || rasters != 2) pc98_host_exit(15);
+#endif
     } else {
         if (gfx_enter_for(APP_ID_MIN, GFX2_ENTER_BUILTIN | mode, &a, &gen) ||
             gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(1);

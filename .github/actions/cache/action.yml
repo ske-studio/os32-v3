@@ -7,6 +7,9 @@ inputs:
   key:
     description: Cache key
     required: true
+  restore-keys:
+    description: Ordered fallback prefixes
+    default: ""
 outputs:
   cache-hit:
     description: Exact key match from the active restore step
@@ -21,9 +24,11 @@ runs:
       with:
         path: ${{ inputs.path }}
         key: ${{ inputs.key }}
+        restore-keys: ${{ inputs.restore-keys }}
     - id: readonly
       if: github.ref != 'refs/heads/main' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
       uses: actions/cache/restore@v4
       with:
         path: ${{ inputs.path }}
         key: ${{ inputs.key }}
+        restore-keys: ${{ inputs.restore-keys }}

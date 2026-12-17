@@ -1,5 +1,6 @@
 #include <stdarg.h>
 #include "os32api.h"
+#include "../../../../userland/lib/rt/diag_wait.h"
 
 KernelAPI *kapi;
 extern int main(int, char **, KernelAPI *);
@@ -15,6 +16,7 @@ static int pos, polls, caps_calls, states, invalid, children, vibrations, bad;
 static int packet, capability, released, disconnected, child_rc, vib_rc, errors;
 static int idle, yielded, overflow, wrong_dev;
 static u32 now;
+static int timeouts;
 static int echo, redraw, erase, slots, usage;
 static char screen[128];
 static int column, display_error;
@@ -102,7 +104,8 @@ static void output(u8 attr, const char *fmt, ...)
         column = 0;
     }
     if (IS("%s") && !__builtin_strcmp(va_arg(args, char *), "v")) ++redraw;
-    if (IS("Usage: in2_test [1..42949672]\n")) ++usage;
+    if (IS("Input timeout.\n")) ++timeouts;
+    if (IS("Usage: %s%s [-t seconds]\n")) ++usage;
     if (IS("slot=%d caps=%d state=%d\n")) ++slots;
     if (IS("invalid command\n")) ++invalid;
     if (IS("v rc=%d\n") && ARG == OS32_ERR_NOTFOUND) ++vib_rc;
@@ -176,7 +179,26 @@ int probe(void)
         if (main(2, args, &api) || now != end || reads != end / 5 + 1 ||
             slots != 4 + (stimulus >= 10 && stimulus <= 13)) return 5;
     }
+    char *options[] = {"gfxdiag", "legacy", "step", "-t", "2"};
+    int argc = 5;
+    if (diag_option(&api, &argc, options, 60, DIAG_MODES) != 2 || argc != 3 ||
+        diag_option(&api, &argc, options, 60, DIAG_MODES) != 60 || argc != 3) return 12;
+    argc = 4;
+    if (diag_option(&api, &argc, options, 60, DIAG_MODES) >= 0) return 12;
+    usage = 0;
+    argc = 3;
+    char *timed[] = {"in2_test", "-t", "1"};
+    if (diag_option(&api, &argc, timed, 60, DIAG_POSITIONAL) != 1 || argc != 1) return 16;
+    argc = 2;
+    if (diag_option(&api, &argc, args, 60, DIAG_NONE) >= 0) return 17;
+    usage = 0;
+    now = timeouts = 0;
+    stimulus = 30;
+    api.kbd_trygetkey = timed_key;
+    if (diag_wait(&api, 1, timed_key, 27) != -1 || now != 195 || timeouts != 1) return 13;
+    if (diag_wait_key(&api, 1) != -1 || now != 295 || timeouts != 2) return 14;
     stimulus = 27;
+    if (diag_wait_key(&api, 1) != 27 || now != 295 || timeouts != 2) return 15;
     reads = 0;
     if (!main(3, args, &api)) return 6;
     char *invalid_args[] = {"", "0", "-1", "+1", "1s", "42949673", "42949672961"};

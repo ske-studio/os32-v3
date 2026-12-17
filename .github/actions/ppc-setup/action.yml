@@ -16,7 +16,9 @@ runs:
         gcc="$(sed -n 's/^GCC_VER=//p' tools/ci/build_cross_ppc.sh)"
         newlib="$(sed -n 's/^NEWLIB_VER=//p' tools/ci/build_cross_ppc.sh)"
         builder="$(sha256sum tools/ci/build_cross_ppc.sh | cut -d ' ' -f 1)"
-        echo "key=cross-powerpc-elf-${{ runner.os }}-binutils2.41-gcc${gcc}-newlib${newlib}-${builder}" >> "$GITHUB_OUTPUT"
+        key="cross-powerpc-elf-${{ runner.os }}-binutils2.41-gcc${gcc}-newlib${newlib}-${builder}"
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+        echo "PPC_CACHE_KEY=$key" >> "$GITHUB_ENV"
     - name: Cache powerpc-elf toolchain
       id: cache
       uses: ./.github/actions/cache

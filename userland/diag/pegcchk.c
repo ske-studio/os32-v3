@@ -1,7 +1,7 @@
 /* ======================================================================== */
 /*  PEGCCHK.C — PEGC 640x480 の出入りを画面を見ずに確かめる (実機・NP21/W)   */
 /*                                                                          */
-/*  Usage: pegcchk [秒数]                                                    */
+/*  Usage: pegcchk [秒数] (-t 秒数 も可)                                     */
 /*    秒数  480 ラインに留まる時間 (既定 3、1〜30)                           */
 /*                                                                          */
 /*  票 docs/tasks/realhw/TASK_PEGC480_REALHW.md §5 (C)。シリアル (rshell) から */
@@ -20,7 +20,7 @@
 /*       このプログラムの `gfx` と両立しない — check_manifests.py (旧版 7862924cb7de))。     */
 /*    5. 最後に "pegcchk done" — ここまで出れば応答は続いている。             */
 /* ======================================================================== */
-#include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 #include <stdio.h>
 #include <string.h>
 #include "os32_gfx2_draw.h"
@@ -40,21 +40,12 @@ int main(int argc, char **argv, KernelAPI *api)
     GFX2_AdapterInfo info;
     GFX2_HeadInfo head;
     static u8 pixels[PEGCCHK_W * PEGCCHK_H];
-    int secs = 3, i, drawn = 0;
+    int drawn = 0;
     int in_w, in_h;
     u32 t0;
 
-    for (i = 1; i < argc; i++) {
-        if (argv[i][0] >= '0' && argv[i][0] <= '9') {
-            const char *p = argv[i];
-            secs = 0;
-            while (*p >= '0' && *p <= '9') secs = secs * 10 + (*p++ - '0');
-        } else {
-            printf("Usage: pegcchk [seconds] (alias and sync logs require a diagnostic image)\n");
-            return 1;
-        }
-    }
-    if (secs < 1) secs = 1;
+    int secs = diag_option(api, &argc, argv, 3, DIAG_POSITIONAL);
+    if (secs <= 0) return 1;
     if (secs > 30) secs = 30;
 
     int a, n;

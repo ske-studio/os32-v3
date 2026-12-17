@@ -9,6 +9,7 @@
  */
 
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 #include "libos32gfx2.h"
 
 static GX *g;
@@ -191,6 +192,8 @@ static int draw_fps(int fps)
 /* ---- メイン ---- */
 int main(int argc, char **argv, KernelAPI *api)
 {
+    int seconds = diag_option(api, &argc, argv, DIAG_SECONDS, DIAG_NONE);
+    if (seconds <= 0) return 1;
     u32 last_tick, fps_tick;
     int fps, fps_frames;
     int i;
@@ -291,8 +294,9 @@ int main(int argc, char **argv, KernelAPI *api)
     fps_frames = 0;
 
     /* ---- メインループ ---- */
+    u32 last = api->get_tick();
     while (1) {
-        if (api->kbd_trygetchar() != -1) break;
+        if (api->kbd_trygetchar() >= 0 || diag_expired(api, last, seconds)) break;
 
         /* Phase 1: 旧位置の背景を書き戻す (逆順) */
         for (i = NUM_TILES - 1; i >= 0; i--) {

@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 #include "libos32asset.h"
 
 static KernelAPI *api;
@@ -76,11 +77,11 @@ static void draw_bar(int row, const char *label, int pct)
 /* ---- メイン ---- */
 void main(int argc, char **argv, KernelAPI *sys_api)
 {
+    int seconds = diag_option(sys_api, &argc, argv, DIAG_SECONDS, DIAG_NONE);
+    if (seconds <= 0) return;
     int i, all_done;
     int frame;
 
-    (void)argc;
-    (void)argv;
     api = sys_api;
 
     api->tvram_clear();
@@ -107,6 +108,7 @@ void main(int argc, char **argv, KernelAPI *sys_api)
     /* ローディングループ */
     frame = 0;
     all_done = 0;
+    u32 last = api->get_tick();
     while (!all_done) {
         int ch;
 
@@ -151,6 +153,7 @@ void main(int argc, char **argv, KernelAPI *sys_api)
         /* ESCで中断 */
         ch = api->kbd_trygetchar();
         if (ch == 0x1B) break;
+        if (diag_idle(api, &last, api->get_tick(), seconds, ch >= 0)) goto done;
 
         /* フレーム待ち */
         api->sys_halt();
@@ -212,10 +215,9 @@ void main(int argc, char **argv, KernelAPI *sys_api)
             api->tvram_putchar_at(2 + i, 21, wait[i], 0xE8);
         }
     }
-    while (api->kbd_trygetchar() < 0) {
-        api->sys_halt();
-    }
+    diag_wait_key(api, seconds);
 
+done:
     /* 解放 */
     asset_release_all();
     asset_shutdown();

@@ -11,8 +11,7 @@ static void print(const char *s)
 
 int main(int argc, char **argv, KernelAPI *kernel)
 {
-    (void)argc;
-    (void)argv;
-    (void)kernel;
-    return mpegdiag();
+    int seconds = diag_option(kernel, &argc, argv, DIAG_SECONDS, DIAG_NONE);
+    if (seconds <= 0) return 1;
+    return mpegdiag(seconds);
 }

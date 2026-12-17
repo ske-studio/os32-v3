@@ -1,5 +1,6 @@
 /* D6 §4. Shared by the command and the standalone C diagnostic. */
 #include "os32_gfx2_mpeg.h"
+#include "../lib/rt/diag_wait.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -141,7 +142,7 @@ done:
     while (n) gfx2_video_free(a, ag, &frames[--n]);
 }
 
-static int mpegdiag_run(GX *g, GXSurface *screen)
+static int mpegdiag_run(GX *g, GXSurface *screen, int seconds)
 {
     struct mpeg_result results[MPEG_COUNT] = {0};
     int count = kapi->gfx2_adapter_count(), passed = 0;
@@ -157,7 +158,7 @@ static int mpegdiag_run(GX *g, GXSurface *screen)
         }
         break;
     }
-    if (passed == MPEG_COUNT) kapi->kbd_getkey();
+    if (passed == MPEG_COUNT) diag_wait_key(kapi, seconds);
     gfx2_draw_close(g);
     char line[80];
     for (int i = 0; i < MPEG_COUNT; ++i) {
@@ -172,7 +173,7 @@ static int mpegdiag_run(GX *g, GXSurface *screen)
     return passed != MPEG_COUNT;
 }
 
-static int mpegdiag(void)
+static int mpegdiag(int seconds)
 {
     GX *g;
     GXSurface *screen;
@@ -184,5 +185,5 @@ static int mpegdiag(void)
         return 1;
     }
     gfx2_draw_screen(g, &screen);
-    return mpegdiag_run(g, screen);
+    return mpegdiag_run(g, screen, seconds);
 }

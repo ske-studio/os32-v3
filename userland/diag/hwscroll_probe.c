@@ -3,8 +3,11 @@
  * TVRAM labels do not present or alter the graphics buffer being observed.
  */
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 #include "libos32gfx2.h"
 #include <stdio.h>
+
+static int seconds;
 
 static GX *g;
 static GXSurface *screen;
@@ -26,9 +29,9 @@ static int pause_at(int height, int step, int lines, int offset,
     }
     for (; x < 80; x++) api->tvram_putchar_at(x, 0, ' ', ATTR_WHITE);
     for (;;) {
-        int key = api->kbd_getchar();
-        if (key == 27) return 0;
-        if (key == ' ') return 1;
+        int key = diag_wait_key(api, seconds);
+        if (key < 0 || (key & 255) == 27) return 0;
+        if ((key & 255) == ' ') return 1;
     }
 }
 
@@ -120,8 +123,8 @@ done:
 
 int __cdecl main(int argc, char **argv, KernelAPI *kapi)
 {
-    (void)argc;
-    (void)argv;
+    seconds = diag_option(kapi, &argc, argv, DIAG_SECONDS, DIAG_NONE);
+    if (seconds <= 0) return 1;
     api = kapi;
     api->kcg_init();
     int next = probe_mode(200);

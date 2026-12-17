@@ -22,8 +22,11 @@ def verify_probe_build(measure):
         query = r"->\s*kdebug_call\s*\(\s*0x47585354U"
         if bool(re.search(query, probe)) != measure:
             raise Failure(f"{source} stats observation")
-        if source == "ppc/dispprb" and len(re.findall(r"->\s*get_tick\s*\(", probe)) != (2 if measure else 0):
-            raise Failure("scroll probe clock reads")
+        if source == "ppc/dispprb":
+            # Only the scroll measurement is gated. Input deadlines also use the clock.
+            scroll = probe.partition("static int present_probe(")[2]
+            if not scroll or len(re.findall(r"->\s*get_tick\s*\(", scroll)) != (2 if measure else 0):
+                raise Failure("scroll probe clock reads")
     geforce = Path("sys/dev/video/geforce")
     flags.extend(include_flags(Path.cwd()))
     for source in ("feature5_service", "therm", "tile"):

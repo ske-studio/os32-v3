@@ -1,12 +1,14 @@
 /* GFX_LIB2_D8 §5. Both machines use INDEX8 transfers and head zero. */
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 #include "os32_gfx2_video.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 static KernelAPI *api;
-int gfxdiag_legacy(KernelAPI *api, int step, const char **where, int *height);
+static int seconds;
+int gfxdiag_legacy(KernelAPI *api, int step, int seconds, const char **where, int *height);
 
 static void print(const char *s)
 {
@@ -48,9 +50,9 @@ static int display(GX *g, u32 a, GFX2_HeadInfo *head, int owner)
     if (!rc) rc = api->exec_last_result(&kind, &code);
     if (rc) return rc;
     if (kind != EXEC_KIND_EXITED || code) return 1;
-    api->kbd_getkey(); /* Capture A, including the neighbour. */
+    if (diag_wait_key(api, seconds) < 0) return 1; /* Capture A, including the neighbour. */
     rc = gfx2_draw_present(g, &r); /* GX waits for queued work before present_draw. */
-    if (!rc) api->kbd_getkey(); /* Capture B inside R only. */
+    if (!rc) diag_wait_key(api, seconds); /* Capture B inside R only. */
     return rc;
 }
 
@@ -89,7 +91,7 @@ static int surface(GX *g, int rotate)
             if (!rc && memcmp(cases[i].expected, got, area.w * area.h)) rc = 1;
             if (!rc) rc = gfx2_draw_present(g, &box);
         }
-        if (!rc) api->kbd_getkey(); /* Capture all five crops before close. */
+        if (!rc) diag_wait_key(api, seconds); /* Capture all five crops before close. */
     }
     int release = gfx2_draw_free(src);
     return rc ? rc : release;
@@ -237,7 +239,7 @@ static int video(GX *g, u32 a, u32 colors)
         stage = "present";
         rc = gfx2_draw_present(g, &(GXRect){16, 48, 144, 96});
         if (!rc) rc = gfx2_draw_present(g, &(GXRect){160, 64, 80, 80});
-        if (!rc) api->kbd_getkey();
+        if (!rc) diag_wait_key(api, seconds);
     }
     while (n) {
         int release = gfx2_video_free(a, ag, &frames[--n]);
@@ -326,13 +328,15 @@ static int run(GX *g, const char *item)
 int main(int argc, char **argv, KernelAPI *kernel)
 {
     api = kernel;
+    seconds = diag_option(kernel, &argc, argv, DIAG_SECONDS, DIAG_MODES);
+    if (seconds <= 0) return 2;
     const char *item = argc > 1 ? argv[1] : "display";
     if (argc == 8 && !strcmp(item, "child")) return child(argv + 2);
-    if (argc == 2 && !strcmp(item, "mpeg")) return mpegdiag();
+    if (argc == 2 && !strcmp(item, "mpeg")) return mpegdiag(seconds);
     if (!strcmp(item, "legacy") && (argc == 2 || (argc == 3 && !strcmp(argv[2], "step")))) {
         const char *where;
         int height;
-        int rc = gfxdiag_legacy(api, argc == 3, &where, &height);
+        int rc = gfxdiag_legacy(api, argc == 3, seconds, &where, &height);
         if (rc == OS32_ERR_NOSYS) print("gfxdiag legacy NOSYS\n");
         else if (rc && where) {
             char line[64];
@@ -344,7 +348,7 @@ int main(int argc, char **argv, KernelAPI *kernel)
     int is_video = !strcmp(item, "video");
     if (argc > 2 || (!is_video && strcmp(item, "3d") && strcmp(item, "display") && strcmp(item, "owner") &&
                      strcmp(item, "surface") && strcmp(item, "mode") && strcmp(item, "rotate"))) {
-        print("usage: gfxdiag [display|owner|surface|mode|rotate|video|mpeg|3d|legacy [step]]\n");
+        print("Usage: gfxdiag [display|owner|surface|mode|rotate|video|mpeg|3d|legacy [step]] [-t seconds]\n");
         return 2;
     }
     GX *g;

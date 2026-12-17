@@ -1,5 +1,6 @@
 /* GX keyed copy against an independent INDEX8 reference, including subrects. */
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 #include "os32_gfx2_draw.h"
 #include "rt/testresult.h"
 
@@ -12,9 +13,9 @@ static int run_benchmark(int size, int pattern);
 /* ---- メイン ---- */
 int main(int argc, char **argv, KernelAPI *api)
 {
+    int seconds = diag_option(api, &argc, argv, DIAG_SECONDS, DIAG_NONE);
+    if (seconds <= 0) return 1;
     int total_fail = 0;
-
-    (void)argc; (void)argv;
 
     kapi = api;
     api->kprintf(ATTR_WHITE, "=== GX keyed copy Test ===\r\n\r\n");
@@ -77,7 +78,7 @@ int main(int argc, char **argv, KernelAPI *api)
     if (gfx2_draw_close(g)) total_fail++;
 
     api->kprintf(ATTR_WHITE, "\r\nDone. Press any key.\r\n");
-    api->kbd_getchar();
+    diag_wait_key(api, seconds);
     return os32_test_summary(api, "blit_test", total_fail ? 0 : 1, 1);
 }
 

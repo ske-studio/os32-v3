@@ -75,8 +75,13 @@ jobs:
           key: kapi-layout-v1-${{ runner.os }}${{ inputs.ci_image != '' && '-image' || '' }}-${{ inputs.bundle }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', 'sdk/rust/*-os32-none.json') }}
       - id: media
         run: |
-          count=$(jq --arg bundle "$BUNDLE" '[.entries[] | select(.bundle == $bundle and (.inputs | has("make:iso") or has("make:private-iso")))] | length' "$RUNNER_TEMP/planned/plan.json")
-          echo "iso=$count" >> "$GITHUB_OUTPUT"
+          iso=$(jq --arg bundle "$BUNDLE" '[.entries[] | select(.bundle == $bundle and (.inputs | has("make:iso") or has("make:private-iso")))] | length' "$RUNNER_TEMP/planned/plan.json")
+          echo "iso=$iso" >> "$GITHUB_OUTPUT"
+          count=$(jq --arg bundle "$BUNDLE" '[.entries[] | select(.bundle == $bundle and (.inputs | has("make:iso")))] | length' "$RUNNER_TEMP/planned/plan.json")
+          compile=$(jq --arg bundle "$BUNDLE" 'any(.entries[]; .bundle == $bundle and
+            (.inputs | has("tests/support/host_compile.py") or any(keys[]; startswith("make:"))))' "$RUNNER_TEMP/planned/plan.json")
+          echo "compile=$compile" >> "$GITHUB_OUTPUT"
+          echo "public=$count" >> "$GITHUB_OUTPUT"
           if [[ "${{ inputs.pc98_artifact != '' || inputs.ppc_media }}" == true ]]; then
             echo "OS32_PRODUCT_DIR=$RUNNER_TEMP/products" >> "$GITHUB_ENV"
           fi
@@ -89,6 +94,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-ppc seabios || { sudo apt-get update && sudo apt-get install -y --no-install-recommends --fix-missing qemu-system-ppc seabios; }
+      - uses: ./.github/actions/ccache
+        if: inputs.bundle != 'host' && steps.media.outputs.compile == 'true'
+        with:
+          partition: ${{ inputs.bundle }}
+          public: ${{ steps.media.outputs.public != '0' }}
+          image: ${{ inputs.ci_image }}
       - id: run_checks
         env:
           OS32_CI_BUNDLE: "1"

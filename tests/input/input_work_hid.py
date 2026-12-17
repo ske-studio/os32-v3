@@ -3,9 +3,10 @@ from pathlib import Path
 import os
 import subprocess
 import sys
-import tempfile
+import shutil
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.host_compile import build_probe
 from tests.support.media import Failure, main
 from tests.support.product import flags
 
@@ -46,8 +47,10 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
             defines.extend(["-DFULL", "-Wl,--wrap=io_register"])
         if registration:
             defines.append("-DCHECK_REGISTRATION")
-    with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder)
+    # Keep include and source names stable across independent runner copies.
+    path = Path(".input-work-hid")
+    path.mkdir()
+    try:
         (path / "arch_io.h").write_text((fixture / "arch_io.h").read_text() +
             "\nstatic inline int _irq_enabled(void){return !input_test_irq;}\n"
             "static inline void _idle(void){}\n"
@@ -71,25 +74,27 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
         if not (viewer or boot or ppc):
             usb = Path("sys/dev/usb")
             exe = path / "hid"
-            subprocess.run([cc, "-Os", "-ffunction-sections", "-ffreestanding", "-nostdlib",
-                "-static", "-Wl,--gc-sections", "-D__cdecl=", "-I" + folder, "-I" + str(fixture),
-                *includes, "-I.", fixture / "entry.S", fixture / "hid_enum.c",
+            build_probe(cc, ["-Os", "-ffunction-sections", "-ffreestanding", "-nostdlib",
+                "-static", "-Wl,--gc-sections", "-D__cdecl=", "-I" + str(path), "-I" + str(fixture),
+                *includes, "-I."], [fixture / "entry.S", fixture / "hid_enum.c",
                 *(usb / (name + ".c") for name in ("usb_enum", "usb_detach", "usb_cfgparse", "usb_classes",
                     "usb_xfer", "ohci_done", "hid_report", "hid_kbd", "hid_mouse", "hid_kbd_map")),
                 "sys/kern/kstring_c.c", "sys/input/keymaps/hid_jp.c", "sys/hal/input/usb_input.c", "sys/hal/input/legacy_mode.c",
-                "sys/platform/pc98/usb_module.c", "-lgcc", "-o", exe], check=True)
+                "sys/platform/pc98/usb_module.c"], exe, link_flags=["-lgcc"])
             result = subprocess.run(["qemu-i386", exe], timeout=10)
             if result.returncode:
                 raise Failure(f"HID enumeration probe {result.returncode}")
         exe = path / "repeat"
-        subprocess.run([cc, "-Os", "-ffunction-sections", "-fdata-sections", "-ffreestanding",
+        build_probe(cc, ["-Os", "-ffunction-sections", "-fdata-sections", "-ffreestanding",
             "-fno-builtin", "-nostdlib", "-static", "-Wl,--gc-sections", "-D__cdecl=",
-            *(["-msdata=none", "-msoft-float"] if ppc else []), "-I" + folder, "-I" + str(fixture),
-            *includes, "-I.", *defines, fixture / "entry.S", *sources, "-lgcc", "-o", exe], check=True)
+            *(["-msdata=none", "-msoft-float"] if ppc else []), "-I" + str(path), "-I" + str(fixture),
+            *includes, "-I.", *defines], [fixture / "entry.S", *sources], exe, link_flags=["-lgcc"])
         result = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", exe])
         if result.returncode:
             name = "OSRI frame" if viewer else "USB repeat delivery"
             raise Failure(f"{name} probe {result.returncode}")
+    finally:
+        shutil.rmtree(path)
 
 
 if __name__ == "__main__":

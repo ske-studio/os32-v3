@@ -1,5 +1,6 @@
 #include "os32api.h"
 #include <os32/pc98.h>
+#include "../lib/rt/diag_wait.h"
 
 enum { HEIGHT = 400 };
 
@@ -8,7 +9,9 @@ static void output(KernelAPI *api, const char *s)
     while (*s) api->shell_putchar(*s++, ATTR_WHITE);
 }
 
-static void stop_at(KernelAPI *api, int step, u32 h, const char *name, int flipped, int wrap)
+static int hold_seconds;
+
+static int stop_at(KernelAPI *api, int step, u32 h, const char *name, int flipped, int wrap)
 {
     if (step) {
         output(api, h == HEIGHT ? "400 " : "200 ");
@@ -17,7 +20,7 @@ static void stop_at(KernelAPI *api, int step, u32 h, const char *name, int flipp
         if (!wrap) output(api, " SAD/SL=0/400,0/0\n");
         else output(api, h == HEIGHT ? " SAD/SL=15960/1,0/399\n" : " SAD/SL=7960/2,0/398\n");
     }
-    api->kbd_getkey();
+    return diag_wait_key(api, hold_seconds) < 0;
 }
 
 static int paint_bands(GXSurface *screen, u32 h)
@@ -44,23 +47,23 @@ static int probe(KernelAPI *api, GX *g, u32 h, int step, const char **where)
     if (rc) return rc;
     if (!v.pixels || v.width != PC98_DISPLAY_WIDTH || v.height != h) rc = 1;
     PC98Rect dot = {0,0,1,1};
+    if (!rc) rc = stop_at(api, step, h, *where, 0, 0);
     if (!rc) {
-        stop_at(api, step, h, *where, 0, 0);
         *where = "dot";
         v.pixels[0] ^= 0x80;
         rc = pc98_present(g, &dot, 1);
     }
-    if (!rc) stop_at(api, step, h, *where, 1, 0);
+    if (!rc) rc = stop_at(api, step, h, *where, 1, 0);
     if (!rc) {
         *where = "wrap";
         rc = pc98_scroll(g, -1);
     }
-    if (!rc) stop_at(api, step, h, *where, 1, 1);
+    if (!rc) rc = stop_at(api, step, h, *where, 1, 1);
     /* Keep the dot and flip twice at the wrapped origin. */
     for (int i = 0; !rc && i < 2; i++) {
         *where = i ? "flip2" : "flip1";
         rc = pc98_present(g, &dot, 1);
-        if (!rc) stop_at(api, step, h, *where, i, 1);
+        if (!rc) rc = stop_at(api, step, h, *where, i, 1);
     }
     PC98Row rows[] = {{0,15,15,0,0}, {399,15,0,15,0}};
     if (!rc) {
@@ -70,25 +73,25 @@ static int probe(KernelAPI *api, GX *g, u32 h, int step, const char **where)
             output(api, h == HEIGHT ? "400 raster NOSYS\n" : "200 raster NOSYS\n");
             rc = 0;
         } else if (!rc && step) {
-            stop_at(api, step, h, *where, 1, 1);
+            rc = stop_at(api, step, h, *where, 1, 1);
         }
     }
     if (!rc) *where = "end";
     int end = pc98_end(g);
     if (rc || end) return rc ? rc : end;
-    if (step) stop_at(api, step, h, *where, 0, 0);
+    if (step && stop_at(api, step, h, *where, 0, 0)) return 1;
     *where = "partial";
     GXRect mark = {560,32,16,16};
     rc = gfx2_draw_fill(screen, mark, (GXColor){GX_COLOR_INDEX, 15});
     if (!rc) rc = gfx2_draw_present(g, &mark);
-    if (!rc) stop_at(api, step, h, *where, 0, 0);
+    if (!rc) rc = stop_at(api, step, h, *where, 0, 0);
     if (!rc && step) {
         *where = "full";
         /* The partial present consumed the dirty region. */
         rc = paint_bands(screen, h);
         if (!rc) rc = gfx2_draw_fill(screen, mark, (GXColor){GX_COLOR_INDEX, 15});
         if (!rc) rc = gfx2_draw_present(g, NULL);
-        if (!rc) stop_at(api, step, h, *where, 1, 0);
+        if (!rc) rc = stop_at(api, step, h, *where, 1, 0);
     }
     return rc;
 }
@@ -136,8 +139,9 @@ static int modes(KernelAPI *api, GX *g, int step, const char **where,
     return OS32_ERR_NOSYS;
 }
 
-int gfxdiag_legacy(KernelAPI *api, int step, const char **where, int *height)
+int gfxdiag_legacy(KernelAPI *api, int step, int seconds, const char **where, int *height)
 {
+    hold_seconds = seconds;
     *where = "enter";
     *height = 0;
     GX *g;

@@ -1,10 +1,12 @@
 /* C-GUI acceptance client. Advance only on actual foreground and WM events. */
 #include <stdio.h>
+#include "../lib/rt/diag_wait.h"
 #ifdef C_GUI_ACCEPT
 #include <string.h>
 #endif
 #include "os32/os32_gui_client.h"
 
+static int seconds = DIAG_PROBE_SECONDS;
 static KernelAPI *api;
 #ifdef C_GUI_ACCEPT
 static volatile GuiRespRect *response;
@@ -86,7 +88,9 @@ static int next_input(int step, int kind, int dev, int a, int b)
 #ifdef C_GUI_ACCEPT
     u32 last_empty = api->get_tick();
 #endif
+    u32 last = api->get_tick();
     for (;;) {
+        if (diag_expired(api, last, seconds)) return 0;
         IN2_Event e;
         int n = api->in2_read(&e, 1);
         if (n < 0) return 0;
@@ -119,7 +123,9 @@ static int next_input(int step, int kind, int dev, int a, int b)
 
 static int wm_event(int kind, int down, u32 id)
 {
+    u32 last = api->get_tick();
     for (;;) {
+        if (diag_expired(api, last, seconds)) return 0;
         for (int i = 0; i < pending_count; i++) {
             GuiEvent e = pending[i];
             if (e.kind != kind || e.sub != down) continue;
@@ -143,6 +149,13 @@ static int window(const char *name, int x, int y)
 }
 
 #ifdef C_GUI_ACCEPT
+static int run_trial(const char *role)
+{
+    char command[80];
+    snprintf(command, sizeof(command), "/bin/guiprob.bin %s -t %d", role, seconds);
+    return api->exec_run(command);
+}
+
 #include "guiprob_exclusive.h"
 
 #ifdef __PPC__
@@ -159,7 +172,9 @@ static int paint(u32 id, GuiRect16 area, GuiRect16 clip, GuiRect16 fill,
 {
     GuiEvent events[GUI_RING_CAPACITY];
     int configured = !resize;
+    u32 last = api->get_tick();
     for (;;) {
+        if (diag_expired(api, last, seconds)) return 0;
         if (os32gui_wait(1) < 0) return 0;
         int n = os32gui_poll(events, GUI_RING_CAPACITY, NULL, NULL);
         if (n < 0) return 0;
@@ -183,6 +198,14 @@ static int paint(u32 id, GuiRect16 area, GuiRect16 clip, GuiRect16 fill,
     }
 }
 
+static int wait_key_state(int down)
+{
+    u32 last = api->get_tick();
+    while (!!api->kbd_is_pressed(0x1d) != down)
+        if (diag_expired(api, last, seconds) || os32gui_wait(1) < 0) return 0;
+    return 1;
+}
+
 static int window_trial(void)
 {
     int kb, mouse;
@@ -197,23 +220,20 @@ static int window_trial(void)
     GuiRect16 part = {32, 32, 32, 32};
     if (!paint(id, all, all, all, GUI_COLOR_WINDOW, NULL)) return 42;
     api->serial_puts("M2 PAINT\n");
-    while (!api->kbd_is_pressed(0x1d))
-        if (os32gui_wait(1) < 0) return 43;
+    if (!wait_key_state(1)) return 43;
 
     /* Issue the whole client so COMMIT cannot hide a leaking clip. */
     if (os32gui_invalidate(id, all) ||
         !paint(id, all, part, all, GUI_COLOR_TITLE_ACTIVE, NULL)) return 44;
     api->serial_puts("M2 CLIP\n");
-    while (api->kbd_is_pressed(0x1d))
-        if (os32gui_wait(1) < 0) return 45;
+    if (!wait_key_state(0)) return 45;
 
     /* Deliberately blacken even the unissued area on the private surface.
      * Only the blue square may turn black on screen. */
     if (os32gui_invalidate(id, part) ||
         !paint(id, part, all, all, GUI_COLOR_TEXT, NULL)) return 44;
     api->serial_puts("M2 PARTIAL COMMIT\n");
-    while (!api->kbd_is_pressed(0x1d))
-        if (os32gui_wait(1) < 0) return 45;
+    if (!wait_key_state(1)) return 45;
 
     all = (GuiRect16){0, 0, 240, 120};
     int rc = os32gui_win_resize(id, all.w, all.h);
@@ -222,12 +242,16 @@ static int window_trial(void)
     snprintf(line, sizeof(line), "M2 RESIZE %d %d %d %d\n", r.x, r.y, r.w, r.h);
     api->serial_puts(line);
     IN2_MouseState state;
+    u32 last = api->get_tick();
     do {
+        if (diag_expired(api, last, seconds)) return 47;
         if (os32gui_wait(1) < 0 || api->in2_mouse_state(&state)) return 47;
     } while (state.buttons != 1);
     api->serial_puts("M2 HELD\n");
     int redrawn = 0;
+    last = api->get_tick();
     while (api->mouse_available()) {
+        if (diag_expired(api, last, seconds)) return 49;
         if (!redrawn) {
             if (os32gui_invalidate(id, part) || !paint(id, part, part, part, GUI_COLOR_TEXT, NULL))
                 return 48;
@@ -240,7 +264,9 @@ static int window_trial(void)
     if (!redrawn || api->in2_dev_count() != 1 || api->in2_dev_info(0, &dev) ||
         dev.dev != kb || api->in2_mouse_state(&state) || state.buttons) return 50;
     api->serial_puts("M2 GONE\n");
+    last = api->get_tick();
     for (;;) {
+        if (diag_expired(api, last, seconds)) return 51;
         if (!poll_wm() || os32gui_wait(10) < 0) return 51;
     }
 }
@@ -248,18 +274,15 @@ static int window_trial(void)
 static int stop_trial(void)
 {
     int kind, code;
-    int rc = api->exec_run("/bin/guiprob.bin window");
+    int rc = run_trial("window");
     if (api->exec_last_result(&kind, &code) || kind != EXEC_KIND_ABORTED)
         return failed("window exit", rc, 52);
     api->serial_puts("M2 STOP ABORTED\n");
     /* Let the WM present the vacated desktop before gshell switches to CUI. */
     if (os32gui_shlib_init(api) < 0 || os32gui_client_init() < 0) return 55;
-    do {
-        if (os32gui_wait(1) < 0) return 55;
-    } while (!api->kbd_is_pressed(0x1d));
+    if (!wait_key_state(1)) return 55;
     api->serial_puts("M2 DESKTOP ACK\n");
-    while (api->kbd_is_pressed(0x1d))
-        if (os32gui_wait(1) < 0) return 55;
+    if (!wait_key_state(0)) return 55;
     return 0;
 }
 
@@ -277,13 +300,13 @@ static int fullscreen_trial(void)
     if (!rc) rc = gfx2_draw_present(g, NULL);
     if (!rc) {
         api->serial_puts("M2 FULLSCREEN\n");
-        while (api->kbd_getchar() != 'x') {}
+        if (diag_wait(api, seconds, api->kbd_trygetchar, 'x') < 0) rc = 1;
     }
     int close_rc = gfx2_draw_close(g);
     if (rc || close_rc) return failed("fullscreen", rc ? rc : close_rc, 54);
     api->serial_puts("M2 CLOSED\n");
     /* Keep exec teardown out of the close observation. */
-    while (api->kbd_getchar() != 'z') {}
+    if (diag_wait(api, seconds, api->kbd_trygetchar, 'z') < 0) return 54;
     api->serial_puts("M2 LEAVING\n");
     return 0;
 }
@@ -292,11 +315,11 @@ static int fullscreen_trial(void)
 
 int main(int argc, char **argv, KernelAPI *kernel)
 {
+    seconds = diag_option(kernel, &argc, argv, DIAG_PROBE_SECONDS, DIAG_MODES);
+    if (seconds <= 0) return 1;
 #ifdef C_GUI_ACCEPT
     if (argc != 2) return 1;
     trial_name = strcmp(argv[1], "d-input") ? argv[1] : "normal";
-#else
-    (void)argc; (void)argv;
 #endif
     api = kernel;
 #if defined(C_GUI_ACCEPT) && defined(__PPC__)
@@ -395,7 +418,9 @@ int main(int argc, char **argv, KernelAPI *kernel)
 #ifdef C_GUI_ACCEPT
     /* Give the foreground reader its turn before a WAIT can process the focus click. */
     IN2_MouseState state;
+    u32 last = api->get_tick();
     do {
+        if (diag_expired(api, last, seconds)) return 8;
         if (api->in2_mouse_state(&state)) return 8;
         if (!state.buttons) api->sys_halt();
     } while (!state.buttons);
@@ -447,7 +472,9 @@ int main(int argc, char **argv, KernelAPI *kernel)
     if (!next_input(13, IN2_EV_BUTTON, mouse, 1, 1)) return 16;
     os32gui_wait(1);
     api->serial_puts("C-GUI HELD\n");
+    last = api->get_tick();
     while (api->mouse_available()) {
+        if (diag_expired(api, last, seconds)) return 17;
         if (!poll_wm() || os32gui_wait(1) < 0) return 17;
     }
     IN2_DevInfo remaining;
@@ -457,7 +484,9 @@ int main(int argc, char **argv, KernelAPI *kernel)
     if (state.buttons) {
         os32gui_wait(1);
         failed("detach buttons", state.buttons, 17);
+        last = api->get_tick();
         do {
+            if (diag_expired(api, last, seconds)) return 17;
             if (!poll_wm() || os32gui_wait(1) < 0) return 17;
             if (api->in2_mouse_state(&state)) return 17;
         } while (state.buttons);

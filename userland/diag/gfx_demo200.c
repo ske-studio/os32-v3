@@ -6,6 +6,7 @@
 /* ======================================================================== */
 
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 #include "libos32gfx2.h"
 
 static GX *g;
@@ -96,11 +97,12 @@ static int setup_scene(void)
 /* ======== メインループ ======== */
 int main(int argc, char **argv, KernelAPI *api)
 {
+    int seconds = diag_option(api, &argc, argv, DIAG_SECONDS, DIAG_NONE);
+    if (seconds <= 0) return 1;
     int fps, fps_frames;
     u32 last_tick, fps_tick;
     char fps_buf[SPRINTF_MAX];
 
-    (void)argc; (void)argv;
 
     /* 200ラインモードで初期化 */
     int status = 1;
@@ -114,14 +116,18 @@ int main(int argc, char **argv, KernelAPI *api)
     last_tick = api->get_tick();
     fps_tick = last_tick;
 
+    u32 last = api->get_tick();
     for (;;) {
         int i;
         int ch;
 
         /* ESCキーで終了 */
         while ((ch = api->kbd_trygetchar()) >= 0) {
+            last = api->get_tick();
             if (ch == 0x1B) { status = 0; goto done; }
         }
+
+        if (diag_expired(api, last, seconds)) { status = 0; goto done; }
 
         /* 背景復旧 */
         for (i = 0; i < N_ENTITIES; i++) {

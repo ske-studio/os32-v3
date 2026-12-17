@@ -488,7 +488,11 @@ $(eval $(call DEFINE_TEST,gfxdiag,userland/system/gfxdiag_legacy.o $$(LIBDIR)/li
 userland/system/gfxdiag_legacy.o: userland/system/gfxdiag_legacy.c sdk/include/os32/pc98.h sdk/include/os32/pc98_display_abi.h | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
 
-userland/system/gfxdiag.o: sdk/include/os32/os32_gfx2_video.h
+userland/system/gfxdiag.o: sdk/include/os32/os32_gfx2_video.h userland/system/gfxdiag_mpeg.h
+userland/system/gfxdiag.o userland/system/gfxdiag_legacy.o \
+$(addprefix userland/diag/,asset_demo.o blit_test.o blit_test2.o demo_tile.o gfx200_test.o \
+    gfx2draw.o gfx2ext.o gfx_demo200.o gxcur.o gxfull.o gxlayer.o hwscroll_probe.o \
+    in2_test.o kbd_echo.o mouse_test.o mpegcs.o pegcchk.o rotate_test.o tile_bench.o): userland/lib/rt/diag_wait.h
 $(eval $(call DEFINE_TEST,gxcur,$$(BUILD_OUT)/gui_stub.o $$(GFX2_OBJ),,userland/diag))
 $(eval $(call DEFINE_TEST,gxfull,$$(GFX2_OBJ),,userland/diag))
 $(eval $(call DEFINE_TEST,gfx2ext,$$(GFX2_OBJ),,userland/diag))

@@ -78,6 +78,10 @@ jobs:
         if: needs.plan.outputs.pc98 == 'distribution' && needs.plan.outputs.ci_image == ''
         with:
           install-iso-tools: 'true'
+      - uses: ./.github/actions/ccache
+        with:
+          partition: pc98-${{ needs.plan.outputs.pc98 }}
+          image: ${{ needs.plan.outputs.ci_image }}
       - name: Set product build identity
         run: |
           echo "OS32_BUILD_COMMIT=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"

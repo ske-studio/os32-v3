@@ -6,7 +6,10 @@
 /* ======================================================================== */
 
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 #include "libos32gfx2.h"
+
+static int seconds;
 
 static GX *g;
 static GXSurface *screen;
@@ -94,6 +97,7 @@ static int test_fps_benchmark(void)
     /* 背景をクリア */
     if (gfx2_draw_fill(screen, (GXRect){0, 0, 640, 200}, INDEX(0))) return 1;
 
+    u32 last = api->get_tick();
     while (running) {
         int key;
 
@@ -146,7 +150,8 @@ static int test_fps_benchmark(void)
 
         /* キー入力チェック */
         key = api->kbd_trygetchar();
-        if (key > 0) running = 0;
+        if (key >= 0) running = 0;
+        else if (diag_expired(api, last, seconds)) return 1;
     }
     return 0;
 }
@@ -156,10 +161,11 @@ static int test_fps_benchmark(void)
 /* ======================================================================== */
 int __cdecl main(int argc, char **argv, KernelAPI *kapi)
 {
+    seconds = diag_option(kapi, &argc, argv, DIAG_SECONDS, DIAG_NONE);
+    if (seconds <= 0) return 1;
     int i;
 
     api = kapi;
-    (void)argc; (void)argv;
 
     /* === フェーズ1: 200ラインモード基本表示テスト === */
     api->kprintf(ATTR_WHITE, "=== GFX 200-line mode test ===\r\n");
@@ -185,7 +191,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *kapi)
     if ((rc = gfx2_draw_present_200(g, screen))) goto done;
 
     /* キー待ち */
-    api->kbd_getchar();
+    if (diag_wait_key(api, seconds) < 0) { rc = 1; goto done; }
 
     /* === フェーズ2: FPSベンチマーク === */
     rc = test_fps_benchmark();
@@ -195,7 +201,7 @@ done:
     if (gfx2_draw_close(g) && !rc) rc = 1;
     api->tvram_clear();
 
-    if (rc) { api->kprintf(ATTR_RED, "GX error %d\r\n", rc); return 1; }
+    if (rc) { api->kprintf(ATTR_RED, "GFX 200-line mode test incomplete (%d)\r\n", rc); return 1; }
     api->kprintf(ATTR_GREEN, "GFX 200-line mode test completed.\r\n");
     return 0;
 }

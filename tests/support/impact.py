@@ -20,7 +20,7 @@ def weekly_configurations(rows):
     return {(row["id"], config) for row in rows for config in row.get("weekly_only", ())}
 
 
-def revision_media_inputs(root, revision):
+def revision_media_inputs(root, revision, fd_inputs=None):
     from tools.deploy_manifests import CORE_MANIFEST_RELPATHS
 
     inputs = ["docs/design/hwdev/hwdev_imports.md", "assets/ppc-fd-system.cfg",
@@ -39,6 +39,8 @@ def revision_media_inputs(root, revision):
             entries = json.loads(read(path))
             if not isinstance(entries, dict) or not all(isinstance(v, str) and v for v in entries.values()):
                 raise ValueError("invalid root entries")
+            if path == "build/ppc-fd-root.json" and fd_inputs is not None:
+                fd_inputs.update(entries.values())
             inputs.extend(entries.values())
             inputs.append(path)
     except (OSError, CalledProcessError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:
@@ -310,7 +312,7 @@ def check_scope(path, owner, direct, deployed):
     return "checks" if direct else "full"
 
 
-def select_checks(rows, old_rows, changes, inventory, removed, products, gate, force=False, media_paths=None):
+def select_checks(rows, old_rows, changes, inventory, removed, products, gate, force=False, media_paths=None, fd_inputs=()):
     ordered = registered_keys(rows)
     available = set(ordered)
     old = {r["id"]: r for r in old_rows}
@@ -354,6 +356,12 @@ def select_checks(rows, old_rows, changes, inventory, removed, products, gate, f
         keys.update(selected)
         related[path] = {(n, c) for n, c in direct if n not in STRUCTURAL_CHECKS
                          and kind != "registry" and not exemption(registry[n], c, gate)}
+    # An unrelated broad scope alone does not require a 7450 installation.
+    install = ("ppc_hdd_install_7450", "powermac")
+    if changes.keys() & fd_inputs:
+        keys.add(install)
+    if changes and not force and gate != "weekly" and install not in keys:
+        available.discard(install)
     if full:
         keys = available
     # Check scope can expand beyond product scope, including to all checks.
@@ -369,14 +377,15 @@ def select_checks(rows, old_rows, changes, inventory, removed, products, gate, f
 
 def comparison(root, rows, base, sha, force, gate="main"):
     changes, inventory, removed = comparison_inputs(root, base, sha)
-    current = revision_media_inputs(root, sha)
+    fd_inputs = set()
+    current = revision_media_inputs(root, sha, fd_inputs)
     if inventory is not None:
         inventory.media_inputs = current
     old_patterns = []
     unknown_media = False
     if any(s != "A" for s in changes.values()):
         try:
-            old_patterns = revision_media_inputs(root, base)
+            old_patterns = revision_media_inputs(root, base, fd_inputs)
         except ValueError:
             unknown_media = True
         for owner in removed.values():
@@ -394,4 +403,5 @@ def comparison(root, rows, base, sha, force, gate="main"):
         unknown_registry = True
     force |= gate == "weekly" or unknown_media
     products = impact(rows, {} if unknown_media else changes, inventory, force, removed=removed, media_paths=media_paths)
-    return select_checks(rows, old_rows, changes, inventory, removed, products, gate, force or unknown_registry, media_paths)[0]
+    return select_checks(rows, old_rows, changes, inventory, removed, products, gate, force or unknown_registry,
+                         media_paths, fd_inputs)[0]

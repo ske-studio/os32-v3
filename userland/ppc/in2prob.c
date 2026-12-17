@@ -1,5 +1,7 @@
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 
+static int seconds;
 static KernelAPI *api;
 static int keyboard, mouse;
 
@@ -21,7 +23,9 @@ static int enumerate(int attached)
 static int event(int type, int dev, int a, int b)
 {
     IN2_Event e;
+    u32 last = api->get_tick();
     for (;;) {
+        if (diag_expired(api, last, seconds)) return 0;
         int n = api->in2_read(&e, 1);
         if (n < 0) return 0;
         if (!n) {
@@ -32,6 +36,7 @@ static int event(int type, int dev, int a, int b)
         if (e.type == IN2_EV_KEY && e.u.key.sc == 0x1c && !e.u.key.down) continue;
         if (e.type == IN2_EV_MOVE && e.dev == mouse && e.u.move.dx == 5 &&
             e.u.move.dy == 0 && (type == IN2_EV_KEY || type == IN2_EV_BUTTON)) {
+            last = api->get_tick();
             api->serial_puts(type == IN2_EV_KEY ? "IN2 STILL KEY\n" : "IN2 STILL BUTTON\n");
             continue;
         }
@@ -52,11 +57,11 @@ static int probe(void)
     if (n < 0) return 0;
     api->serial_puts("IN2 READY\n");
     if (!event(IN2_EV_KEY, keyboard, 0x1d, 1) || !api->kbd_is_pressed(0x1d) ||
-        api->kbd_getkey() != 0x1d61) return 0;
+        diag_wait_key(api, seconds) != 0x1d61) return 0;
     api->serial_puts("IN2 MAKE\n");
     /* The host releases A after the driver traces its first repeat.
      * The next physical event must be the break, even if already queued. */
-    if (api->kbd_getkey() != 0x1d61) return 0;
+    if (diag_wait_key(api, seconds) != 0x1d61) return 0;
     if (!event(IN2_EV_KEY, keyboard, 0x1d, 0) || api->kbd_is_pressed(0x1d)) return 0;
     api->serial_puts("IN2 HOLD\n");
     while (api->kbd_trygetkey() >= 0) {}
@@ -69,34 +74,42 @@ static int probe(void)
         api->serial_puts(ack[i]);
     }
     int detached = mouse;
-    while (api->mouse_available()) api->sys_halt();
+    u32 last = api->get_tick();
+    while (api->mouse_available()) {
+        if (diag_expired(api, last, seconds)) return 0;
+        api->sys_halt();
+    }
     if (!enumerate(0) || api->in2_mouse_state(&state)) return 0;
     if (state.buttons == 1) api->serial_puts("IN2 STALE BUTTON 1\n");
     if (state.buttons || !event(IN2_EV_BUTTON, detached, 0, 1)) return 0;
     api->serial_puts("IN2 GONE\n");
-    while (!api->mouse_available()) api->sys_halt();
+    last = api->get_tick();
+    while (!api->mouse_available()) {
+        if (diag_expired(api, last, seconds)) return 0;
+        api->sys_halt();
+    }
     if (!enumerate(1)) return 0;
     api->serial_puts("IN2 REATTACHED\n");
     if (!event(IN2_EV_MOVE, mouse, 12, -7)) return 0;
     if (api->kbd_policy_context_set(KBD_POLICY_CONTEXT_BYTE_INPUT, 0)) return 0;
     api->serial_puts("IN2 CTRL-C\n");
-    int etx = api->kbd_getkey();
+    int etx = diag_wait_key(api, seconds);
     if (api->kbd_policy_context_set(KBD_POLICY_CONTEXT_RUNNING, KBD_POLICY_ISIG) ||
         etx != 0x2b03) return 0;
     api->serial_puts("IN2 WAIT\n");
-    /* The kernel traces the wait result before syscall exit handles abort. */
+    /* STOP aborts the probe. A missed host signal is a failed trial. */
     int result = api->kbd_getkey();
     if (result == 0x1d61) {
         api->serial_puts("IN2 STILL READING\n");
         return 1;
     }
-    return result == -1 && api->kbd_trygetkey() == -1;
+    return 0;
 }
 
 int main(int argc, char **argv, KernelAPI *kernel)
 {
-    (void)argc;
-    (void)argv;
+    seconds = diag_option(kernel, &argc, argv, DIAG_PROBE_SECONDS, DIAG_NONE);
+    if (seconds <= 0) return 1;
     api = kernel;
     int ok = probe();
     api->serial_puts(ok ? "IN2 DONE\n" : "IN2 FAIL\n");

@@ -13,6 +13,7 @@
  */
 
 #include "os32api.h"
+#include "../lib/rt/diag_wait.h"
 #include "libos32tilemap.h"
 #include <string.h>
 #include <stdio.h>
@@ -419,6 +420,8 @@ static void bench_scroll(int iterations)
 
 void main(int argc, char **argv, KernelAPI *api)
 {
+    int seconds = diag_option(api, &argc, argv, DIAG_SECONDS, DIAG_MODES);
+    if (seconds <= 0) return;
     int run_full = 1;
     int run_flip = 0;
     int run_scroll = 0;
@@ -489,6 +492,6 @@ void main(int argc, char **argv, KernelAPI *api)
     gfx2_draw_close(g);
 
     printf("\nDone. Press any key.\n");
-    api->kbd_getchar();
+    diag_wait_key(api, seconds);
 }
 

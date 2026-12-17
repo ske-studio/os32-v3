@@ -1,0 +1,45 @@
+name: OS32 compiler cache
+description: Restore objects for this toolchain and build partition
+inputs:
+  partition:
+    description: Product or check bundle
+    required: true
+  public:
+    description: Bundle builds the shared ISO
+    default: 'false'
+  image:
+    description: Digest-pinned CI image, empty on VM
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: keys
+      shell: bash
+      env:
+        PUBLIC: ${{ inputs.public }}
+        IMAGE: ${{ inputs.image }}
+        PARTITION: ${{ inputs.partition }}
+      run: |
+        dir="$HOME/.cache/ccache"
+        echo "CCACHE_DIR=$dir" >> "$GITHUB_ENV"
+        echo "CCACHE_MAXSIZE=64M" >> "$GITHUB_ENV"
+        digest() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
+        tools=$IMAGE
+        if [[ -z "$tools" ]]; then
+          case "$PARTITION:$PUBLIC" in
+            ppc-*:false) tools=${PPC_CACHE_KEY:?} ;;
+            *) tools=${CROSS_CACHE_KEY:?}${PPC_CACHE_KEY:+-$PPC_CACHE_KEY} ;;
+          esac
+        fi
+        prefix="cc-v1-$RUNNER_OS-$RUNNER_ARCH-$(digest "$tools-$(ccache --version | head -1)")-$PARTITION-"
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+        echo "branch=$prefix$(digest "$GITHUB_REF")-" >> "$GITHUB_OUTPUT"
+        echo "main=$prefix$(digest refs/heads/main)-" >> "$GITHUB_OUTPUT"
+    - uses: ./.github/actions/cache
+      continue-on-error: true
+      with:
+        path: ${{ steps.keys.outputs.dir }}
+        key: ${{ steps.keys.outputs.branch }}${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ steps.keys.outputs.branch }}
+          ${{ steps.keys.outputs.main }}

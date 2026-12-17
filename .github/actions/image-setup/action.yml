@@ -20,8 +20,6 @@ runs:
         echo 'PPC_CROSS_DIR=/opt/cross-ppc' >> "$GITHUB_ENV"
         echo 'OS32_REQUIRE_PPC=1' >> "$GITHUB_ENV"
         echo '/opt/cross/bin' >> "$GITHUB_PATH"
-        mkdir -p "$RUNNER_TEMP/ccache"
-        echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
         rustc -Vv
         cargo -V
     - id: ipaex
