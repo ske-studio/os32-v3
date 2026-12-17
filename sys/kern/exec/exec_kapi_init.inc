@@ -344,7 +344,7 @@ extern int __cdecl wrap_v86s_end(u32 sid);
 extern int __cdecl wrap_v86s_run_batch(u32 sid, const void *in, void *batch);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 103;
+kapi->version = 104;
 
     kapi->get_tick = wrap_get_tick;
     kapi->kprintf = (void *)console_printf;

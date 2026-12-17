@@ -785,7 +785,12 @@ u32 snd2_fmq_drain(SND2_FmQ *q, SND2_FmEv *out, u32 max);
 
 #### IP の受入条件
 
-P2 担当が PC-98 用 userland/diag/in2_test.c を新設し、build/programs.mk の C_TESTS → programs_base で組む。build/app.conf、PC-98 の対象一覧と所有登録に加え、実機試験用 NORMAL に収録する。後続の接続段で対象機を追加し IP 担当が実機で実施する。シェルから起動し、各枠の in2_pad_caps・in2_pad_state、in2_read の戻りと値を反復表示し、左右強度を指定して in2_pad_vibrate の戻りを表示する。
+P2 担当が PC-98 用 userland/diag/in2_test.c を新設し、build/programs.mk の C_TESTS → programs_base で組む。build/app.conf、PC-98 の対象一覧と所有登録に加え、実機試験用 NORMAL に収録する。後続の接続段で対象機を追加し IP 担当が実機で実施する。シェルから起動し、各枠の in2_pad_caps・in2_pad_state は初回と変化時、in2_read はイベントが届いた時だけ表示し、左右強度を指定して in2_pad_vibrate の戻りを表示する。
+
+in2_test [秒] は無入力で終了する（既定 60 秒、1〜42949672）。打鍵・抜差し・packet の変化・MOVE/BUTTON/WHEEL/PADBTN と c の復帰から数え直す。編集中の表示後も入力行が残り、空行で q または ESC を 1 打すると終了する。
+CUI の STOP 1 回は mem の fault +1・reclaim +1 を対で読む。
+
+PC-98 の Ra266 では通常対の usbstat で「この版には USB 統計の診断機能がありません」、kernel-usb-stat-diag の対で HID 数を確認する。抜いた F310 を X にして挿し、HID 数が増えず Xbox XUSB（046D:C21D）として下記の操作が届くことを確認する。FF/5D/01 の interrupt IN の実長 20 B・先頭 00 14 は列挙の host 試験で照合する。
 
 1. 未接続 4 枠を照会後、GIP・XUSB・照合済み HID を順に接続する。未照合 HID は登録されない。
 2. 各パッドでボタンの押下・保持・離し、軸・トリガを操作し、状態・packet と PADBTN の buttons/changed、変化のない時の重複通知なしを確認する。

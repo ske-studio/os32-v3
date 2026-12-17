@@ -72,7 +72,7 @@ r5 は、失敗・取り外し・番地・再試行の扱いを**独自の状態
 |---|---|---|---|
 | D1 | IN の全 TD に R=1 (FB:ohci.c:1261-1266) | 段の途中の TD は R=0、段の最後の TD だけ R=1 | 途中の TD の short で R=1 だと HC が同じ段の次の TD に進み、次の IN (umass の CSW) を data の緩衝に取り込む (OHCI 1.0a §4.3.1.3.5)。R=0 なら DATAUNDERRUN で ED が止まる |
 | D2 | DMA 遅延は 1125µs の固定の待ち (FB:ohci.c:2542-2548、usb_transfer.c:2991-3020) | `HcFmNumber` が 2 進むのを見る、20ms の期限 | tick が 10ms 刻みで 1.125ms を測れない。frame の数なら HC の進みで直接測れる |
-| D3 | マウスは SET_PROTOCOL(1=report) で HID 記述子を解く (FB:input/ums.c:592-603) | boot (0) の固定 3B | 段 1 は報告の解析器を持たない |
+| D3 | マウスは SET_PROTOCOL(1=report) で HID 記述子を解く (FB:input/ums.c:592-603) | P4 で report (1) に移行 | §4-8 |
 | D4 | 構成 0 に端点が無ければ次の構成を試す (FB:usb_device.c:2040-2046)、auto-install の構成選び (:2048-2081) | 構成 index 0 だけ (設定の失敗の扱いは FB と同じ: 再列挙 1 回の後は無視、:2013-2039) | HID・umass は構成 1 つで足りる |
 | D5 | 文字列記述子を読む | 読まない (表示は VID:PID) | 段 1 の範囲外 |
 | D6 | D0 でなければ D0 に移し BAR を書き戻す (FB:ohci_pci.c:98-114) | D0 でなければ断る | BAR に書かない規約 (`sys/dev/pci/pci.h`) |
@@ -445,7 +445,7 @@ void usb_explore_step(struct usb_hc *hc);   /* usb_service から。needs_explor
 | HUB (0x29) | 7 | bNbrPorts 1〜8 (超えたら 8 まで) |
 
 - 走査: 各記述子で `bLength < 2` または `bLength > 残長` → **構成全体を拒否** (境界を失ったので再開しない)。型が上の表にあって最短に満たない → 全体を拒否。知らない型は bLength で飛ばす。
-- interface の端点を選ぶとき: 番号 1〜15、方向 (HID は IN)、型 (HID・ハブ = 割込み、umass = bulk)、MPS (LS 割込み ≤ 8、FS 割込み ≤ 64、FS bulk ∈ {8,16,32,64}、HS bulk = 512)、interval (FS/LS 1〜255、HS 1〜16、0 は不可)。外れはその interface だけ捨てる (構成の境界は保たれているため)。上限超過 (5 個目の interface など) は記録して無視。
+- interface の端点を選ぶとき: 番号 1〜15、方向 (ハブは IN、HID は OUT も許し IN を選択)、型 (HID・ハブ = 割込み、umass = bulk)、MPS (LS 割込み ≤ 8、FS 割込み ≤ 64、FS bulk ∈ {8,16,32,64}、HS bulk = 512)、interval (FS/LS 1〜255、HS 1〜16、0 は不可)。外れはその interface だけ捨てる (構成の境界は保たれているため)。上限超過 (5 個目の interface など) は記録して無視。
 
 ### 4-5. ハブ (`usb_hub.c`)
 
@@ -559,15 +559,15 @@ int  usb_free_device_step(struct usb_dev *d);    /* usb_service から。1 = 返
 | 項目 | OS32 | 手本 / 外れる理由 |
 |---|---|---|
 | 照合 | class 3 / subclass 1 / protocol 1=kbd・2=mouse | FB:input/ukbd.c:1102-1103、FB:input/ums.c:440 |
-| kbd の attach | `usbp_input_src_alloc(KBD)` → SET_PROTOCOL(0=boot) → SET_IDLE(0) (失敗は無視) → 割込み IN (8B) | FB:input/ukbd.c:1344-1360 |
-| mouse の attach | `usbp_input_src_alloc(MOUSE)` → SET_PROTOCOL(**0=boot**)、失敗は無視 → 割込み IN | FB:input/ums.c:592-603 は 1=report で HID 記述子を解く。段 1 は解析器を持たないので boot の固定 3B。報告 ID 付きの装置は崩れる — 制限として記録 |
-| mouse の報告 | 3B 未満は捨てる。byte0 bit0-2 = ボタン、byte1/2 を i8 で符号拡張 → `usbp_input_mouse` | FB:input/ums.c:218 |
-| kbd の写し (R2-01) | 報告 8B を**スキャンコードの押下数** `u8 now[128]` に写す: 修飾 8 bit (usage 0xE0〜0xE7) と 6 個の usage をそれぞれ表で sc にし `now[sc]++` (左右 Shift は同じ sc に 2)。ErrorRollOver の報告は丸ごと捨てる | FB:input/ukbd.c:558 は usage で差分 — OS32 は PC-98 の sc が多対一なので sc で差分する |
-| kbd の差分 | 前回の `prev[128]` と比べ、`prev==0 && now>0` → `usbp_input_key(src, sc, 1)`、`prev>0 && now==0` → `usbp_input_key(src, sc, 0)`。それ以外は流さない。`prev = now` | — |
+| attach | 入力元を確保し、同じ iface の HID 記述子から報告記述子の長さ (1〜512 B) を得る。GET_DESCRIPTOR (81h/06h/2200h) → SET_PROTOCOL(1) → 鍵盤だけ SET_IDLE(0) → 全 ID の最大入力長で割込み IN。IDLE 拒否は許容 | HID 1.11 §§7–8。記述子・Report 設定失敗時は当該 iface を断る |
+| 解析 | `hid_report.c` が protocol に合う最上位 Application を一つ選ぶ。定数・対象外も ID ごとの位置を進め、選んだ Data Input の Usage のみ保持 | HID 1.11 §6.2。ID 16、深さ 8、Push 4、Input 64、用途 512、幅 1〜32 bit、ID 込み 64 B まで |
+| 読出し | OK/SHORT の実長で読み、未知 ID・長さ不足・無効な値は前回を保持。Variable は最後の用途を反復、Array は値から論理最小を引いて用途に変換。Null と割当てのない配列の 0 は空 | MPS で打ち切らず、余分な詰めは無視 |
+| mouse | 相対 X/Y の少なくとも一方が必要。欠けた軸は 0、i16 に飽和。ボタン 1〜3 は ID 間で OR。移動かボタン差を `usbp_input_mouse` に渡す | Wheel 単独は無作用 |
+| kbd | page 07 の押下を ID ごとに 256 bit で保持。Usage 0 は空、1〜3 は修飾を含む報告全体を捨てる。全 ID の OR の差分を修飾・ロック・他の順で `usbp_input_usage` に渡す | 各組は Usage 昇順 |
 | 合成 (`kbd_merge.c`) | src ごとの押下 bit `down[src][128]` と全体の数 `cnt[128]`。`kbd_merge_event(src, sc, 1)`: bit が 0 なら立てて cnt++ し、make を `kbd_deliver_internal` へ (bit が既に 1 = 本体の鍵盤の繰り返し → make だけ流す)。`(src, sc, 0)`: bit が 1 なら消して cnt--、**cnt が 0 になったら** break を流す | `kbd.c` の修飾は 1 bit なので、合成を前に置いて別の入力元の離しで解除しない |
 | 本体の鍵盤 | `kbd.c` を `kbd_merge_event(0, sc & 0x7F, !(sc & SCANCODE_BREAK))` に替える | — |
-| 繰り返し | USB の src ごとに最後に 0→1 になった非修飾の sc を覚え、500ms 後 30ms 間隔で `usbp_input_key_repeat` (tick) → `kbd_merge_repeat` | FB:input/ukbd.c:423 |
-| 閉じる・抜去 | `cls->detach` で `usbp_input_release(src)` → `kbd_merge_release_src` (その src の bit を全部消し、cnt が 0 になった sc を break) / `mouse_ext_release` | — |
+| 繰り返し | USB の src ごとに最後に押した対象 Usage を覚え、500ms 後 30ms 間隔で `usbp_input_usage_repeat` (tick) → `kbd_merge_repeat` | FB:input/ukbd.c:423 |
+| 閉じる・抜去 | gone で配送と繰り返しを停止し入力元を一度だけ返す。detach または attach 失敗で制御取消と転送解体を開始し、完了後に release で表と残る DMA を返す | — |
 | マウスの合成 | `mouse_ext.c` は src ごとの buttons と全体の dx/dy (i16 で飽和) を持つ。`mouse_poll` (`mouse.c:83`) が読み出して 0 に戻し、buttons = バスマウス OR 全 src の OR。seamless (NP21/W) とは合成しない | — |
 
 - U3 の割り当て (PM 決定): Pause→STOP、PrintScreen→COPY、End→HELP、F11/F12→vf・1/vf・2 (vf・3〜5 は無し)、カタカナひらがな→かな、左右 Alt→GRPH、変換→XFER、無変換→NFER、左右 Shift→SHIFT、左右 Ctrl→CTRL、JIS (109) 配列。GUI キーは割り当てない。
@@ -826,7 +826,7 @@ void usb_service(void)
 - usb_early_quiesce.c は usbp_* を使わない殻 (番人の SHELLS)、kernel の pci_cfg_*・pci_mmio を直に呼び、include は ohci_regs.h (段 2 で ehci_regs.h) だけ。pc98 だけの殻のヘッダ (usb_resident.h など) は platform/pc98/ に置く。
 - PowerPC の道 (§813 の対): G4 の Open Firmware は USB キーボードのために OHCI を動かしたまま (InterruptRouting・ownership を持ったまま) 渡し得る。1P の殻は FreeBSD の ohci の takeover (OwnershipChangeRequest → IR が落ちるまで待つ) に当たる静止を、start の前に行う。
 - 1C・1D の着手で見つかった欠け (PM 決定、2026-11-13): (1) `usb_xfer_sync` の `-USB_E_CTX` は `usb_busy != 0` (usb_service・USB の tick・done の内側) のときだけ。シングルタスクでほかの tick からは呼ばれないので、platform に文脈の照会の口は足さない。(2) `struct usb_class` に `release(dev, iface)` を足す。中核が `usb_class_unsetup_done` の後 (ハブは子が全部返った後) に 1 回呼び、class が sc と自分の資源を返す。gone の後は呼ばない (R7-02)。
-- (3) class の attach は呼び直せる形 (PM 決定、2026-11-13、1C・1D が同じ欠けで停止): 戻り値 `-USB_E_BUSY` = 進行中 (中核は次の探索の段で同じ attach を呼び直す、進み具合は class の sc が持つ — HID の SET_PROTOCOL → SET_IDLE → 割込み IN、ハブの記述子 → 給電 → 給電待ち → 割込み pipe)、`0` = 完了、ほかの負 = 失敗 (class が自分の xfer・ep0 の要求の unsetup を始めた状態で返す。中核は `usb_class_unsetup_done` → `release` → その iface を空に、R2-10)。A6 の「走査は attach が終わるまで待つ」は BUSY の間は次のポートへ進まないこと。FB の usb_probe_and_attach (usb_device.c:1450-1456) の同期の結果を、シングルタスクの段に分けた形。
+- (3) class の attach は呼び直せる形 (PM 決定、2026-11-13、1C・1D が同じ欠けで停止): 戻り値 `-USB_E_BUSY` = 進行中 (中核は次の探索の段で同じ attach を呼び直す、進み具合は class の sc が持つ — HID の報告記述子 → SET_PROTOCOL → 鍵盤のみ SET_IDLE → 割込み IN、ハブの記述子 → 給電 → 給電待ち → 割込み pipe)、`0` = 完了、ほかの負 = 失敗 (class が自分の xfer・ep0 の要求の unsetup を始めた状態で返す。中核は `usb_class_unsetup_done` → `release` → その iface を空に、R2-10)。A6 の「走査は attach が終わるまで待つ」は BUSY の間は次のポートへ進まないこと。FB の usb_probe_and_attach (usb_device.c:1450-1456) の同期の結果を、シングルタスクの段に分けた形。
 
 ### 1P の PowerMac の実装
 

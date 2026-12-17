@@ -11,6 +11,9 @@
 /* -Iplatform/$(PLATFORM) で選ぶ。DISPLAY_FALLBACK_BACKEND = probe なしで必ず
  * 使える backend の番地 (リンク時定数。g_backend の静的な初期値にも使う)。 */
 #include <platform_display_fallback.h>
+#ifndef DISPLAY_BUILTIN_PREF
+#define DISPLAY_BUILTIN_PREF (-1)
+#endif
 
 struct gfx_provider {
     GfxBackend *v1;

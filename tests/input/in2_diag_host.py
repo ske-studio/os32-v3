@@ -20,7 +20,8 @@ def verify(config):
         exe = Path(tmp) / "diag"
         subprocess.run([cc, "-ffreestanding", "-nostdlib", "-static", "-D__cdecl=",
                         "-Isdk/include", "-Isdk/include/os32", fixture / "entry.S",
-                        fixture / "in2_diag.c", "userland/diag/in2_test.c", "-lc", "-o", exe],
+                        fixture / "in2_diag.c", "-Ilib", "-Isys/include", "lib/utf8.c",
+                        "userland/diag/in2_test.c", "-lc", "-o", exe],
                        check=True)
         rc = subprocess.run(["qemu-i386", exe], timeout=10).returncode
         if rc == 10:

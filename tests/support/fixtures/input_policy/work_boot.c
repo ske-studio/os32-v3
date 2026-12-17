@@ -8,6 +8,7 @@
 #include "in2_int.h"
 #include "usb_platform.h"
 #include "sys/dev/usb/hid_kbd.c"
+#include "work_report.h"
 #ifdef __PPC__
 #include "sys/platform/powermac/input_keymap_backend.c"
 void pm_usb_platform_init(u32 hz) { (void)hz; }
@@ -30,6 +31,7 @@ static void first_device(void)
     struct usb_iface iface = {.src = handle};
     struct hid_kbd keyboard = {.boot.iface = &iface, .repeat = 0xffff};
     iface.sc = &keyboard;
+    if (!hid_parse(&keyboard.boot.report, work_descriptor, sizeof work_descriptor, HID_KEYBOARD)) { early = -2; return; }
     u8 bytes[8] = {0, 0, 4};
     struct usb_xfer x = {.actual = sizeof bytes, .ctx = &keyboard};
     x.buf.va = bytes;

@@ -7,6 +7,7 @@
 #include "userland/shell/kbd_watch.c"
 
 static char contents[128] = "GUI=0\n";
+static int no_usb;
 static int reads, state, showed_state, unavailable;
 static int open_config(const char *name, int mode)
 {
@@ -45,6 +46,7 @@ static void print(u8 attr, const char *fmt, ...)
     __builtin_va_start(args, fmt);
     if (!strcmp(fmt, "%s")) {
         const char *s = __builtin_va_arg(args, const char *);
+        no_usb += !strcmp(s, "usbstat: この版には USB 統計の診断機能がありません\n");
         unavailable += !strcmp(s,
             "kbdstat: unavailable (requires diagnostic image and supported keyboard)\n");
         if (!strcmp(s, "kdebug: off\n")) showed_state = 1;
@@ -72,6 +74,8 @@ int probe(void)
     char *cmd[] = {"kbdstat", "-w"};
     if (cmd_kbdstat(1, cmd) != SH_STATUS_ERROR || cmd_kbdstat(2, cmd) != SH_STATUS_ERROR ||
         reads != 2 || unavailable != 2) return 1;
+    cmd[0] = "usbstat";
+    if (cmd_usbstat(1, cmd) != SH_STATUS_ERROR || no_usb != 1) return 7;
     cmd[0] = "kdebug";
     cmd[1] = "on";
     if (cmd_kdebug(1, cmd) || showed_state != 1 || cmd_kdebug(2, cmd) ||

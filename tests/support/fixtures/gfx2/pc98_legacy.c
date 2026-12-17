@@ -60,12 +60,18 @@ static int capture(void)
     return 0;
 }
 
+static int enter_builtin(u32 mode, u32 *a, u32 *gen)
+{
+    if (mode != (GFX2_ENTER_BUILTIN | 2)) pc98_host_exit(1);
+    return gfx2_display_enter(mode, a, gen);
+}
+
 static KernelAPI api = {
     .shell_putchar=discard_char,
     .caller_identity=identity, .kbd_getkey=capture, .pc98_display=pc98_display,
     .gfx2_caps=gfx2_caps, .gfx2_palette_get=gfx2_palette_get,
     .gfx2_adapter_count=gfx2_adapter_count, .gfx2_adapter_info=gfx2_adapter_info,
-    .gfx2_adapter_gen=gfx2_adapter_gen, .gfx2_display_enter=gfx2_display_enter,
+    .gfx2_adapter_gen=gfx2_adapter_gen, .gfx2_display_enter=enter_builtin,
     .gfx2_display_leave=gfx2_display_leave, .gfx2_screen_surface=gfx2_screen_surface,
     .gfx2_surface_desc=gfx2_surface_desc, .gfx2_session_info=gfx2_session_info,
     .gfx2_head_info=gfx2_head_info, .gfx2_mode_count=gfx2_mode_count,
@@ -177,7 +183,17 @@ static void exercise(u32 draw, u32 h, unsigned page)
         banks[0][0][79] || banks[1][0][79]) pc98_host_exit(8);
 }
 
-/* Run the PowerMac command provider with no GX callbacks. */
+/* Model the PowerMac GX session around the unsupported planar operation. */
+#if CHILD_MODE == 3
+static GX of_session;
+int gfx2_draw_enter(u32 mode, GX **out)
+{
+    if (mode != (GFX2_ENTER_BUILTIN | 2)) pc98_host_exit(16);
+    *out = &of_session;
+    return 0;
+}
+int gfx2_draw_close(GX *g) { return g == &of_session ? 0 : OS32_ERR_IO; }
+#endif
 static int calls;
 static int unsupported(u32 op, u32 sid, u32 addr, u32 bytes)
 {
@@ -206,6 +222,8 @@ void _start(void)
     pc98_base_init();
     gui = 1;
     appslot_gui_registration(1);
+    if (gfx_enter_for(owner, GFX2_ENTER_BUILTIN | 3, &a, &gen) != OS32_ERR_INVAL ||
+        gfx_enter_for(owner, 4, &a, &gen) != OS32_ERR_INVAL) pc98_host_exit(1);
     if (gfx_enter_for(owner, 1, &a, &gen)) pc98_host_exit(1);
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(1);
     u32 done, fence;
@@ -228,7 +246,7 @@ void _start(void)
         if (rc) pc98_host_exit(50-rc);
         if (captures != 2*STOPS || rasters != 2) pc98_host_exit(15);
     } else {
-        if (gfx_enter_for(APP_ID_MIN, mode, &a, &gen) ||
+        if (gfx_enter_for(APP_ID_MIN, GFX2_ENTER_BUILTIN | mode, &a, &gen) ||
             gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(1);
         if (gfx2_present_draw(a, 0, 0, 0, 640, 400 / mode)) pc98_host_exit(11);
         for (unsigned page = 0; page < 2; page++)

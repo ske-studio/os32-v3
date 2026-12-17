@@ -40,7 +40,7 @@ int usb_cfg_parse(struct usb_dev *d)
             u8 type = p[3] & USB_EP_TYPE_MASK;
             int valid = (p[2] & USB_EP_NUM_MASK) && mps;
             if (kind == USB_CLASS_HID || kind == USB_CLASS_HUB) {
-                valid = valid && (p[2] & USB_DIR_IN) && type == USB_EP_INTERRUPT && p[6] &&
+                valid = valid && (kind == USB_CLASS_HID || (p[2] & USB_DIR_IN)) && type == USB_EP_INTERRUPT && p[6] &&
                     mps <= (d->speed == USB_SPEED_LOW ? 8 : d->speed == USB_SPEED_FULL ? 64 : 1024) &&
                     (d->speed != USB_SPEED_HIGH || p[6] <= 16);
             } else {

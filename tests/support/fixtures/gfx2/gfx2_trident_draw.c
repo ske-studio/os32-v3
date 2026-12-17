@@ -41,6 +41,14 @@ int __wrap_gfxsync_write_rows(GfxSyncCtx *ctx, u32 x, u32 y, u32 w, u32 h, const
     return __real_gfxsync_write_rows(ctx, x, y, w, h, src, pitch);
 }
 
+static int track_port(void *ctx, u16 port, u8 value)
+{
+    if (port == PC98_ROUTE_PORT) route_value = value;
+    return trident_fake_io.port8(ctx, port, value);
+}
+
+int pc98_route_safe(void) { return !(route_value & PC98_ROUTE_MASK); }
+
 static int count_command(void *ctx, enum trident_space space, u32 off, u8 value)
 {
     if (space == TRI_SPACE_REGS && off == TRI_DAC_DATA) ++dac_data_writes;
@@ -53,6 +61,7 @@ int __wrap_trident_regs_bind(struct trident_device *d)
     io = trident_fake_io;
     io.read8 = read_status;
     io.write8 = count_command;
+    io.port8 = track_port;
     d->io = &io;
     d->io_opaque = &chip;
     return 0;
@@ -450,7 +459,20 @@ static void visit_child(u32 a, u32 gen)
     if (appslot_gfx_arm(1)) pc98_host_exit(19);
     appslot_gfx_commit(APP_ID_MIN);
     appslot_switch_to(APP_ID_MIN);
-    if (gfx_enter_for(APP_ID_MIN, 1, &a, &gen)) pc98_host_exit(19);
+    if (TRI_PARENT_CASE == 4 && route_value != 2) pc98_host_exit(19);
+    u32 request = TRI_PARENT_CASE == 4 ? GFX2_ENTER_BUILTIN | 1 : 1;
+    if (gfx_enter_for(APP_ID_MIN, request, &a, &gen))
+        pc98_host_exit(TRI_PARENT_CASE == 2 ? 23 : 19);
+    if (TRI_PARENT_CASE == 4) {
+        if (route_value) pc98_host_exit(19);
+        u32 done, fence;
+        GFX2_Op fill = {.op=GFX2_OP_FILL, .dw=1, .dh=1, .fg.v=5, .rop=GFX2_ROP_PATCOPY};
+        GFX2_SessionInfo session;
+        if (gfx2_session_info(a, &session) || session.display_fmt != GFX2_FMT_PLANAR4 ||
+            gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &fill.dst) ||
+            gfx2_submit(a, &fill, 1, gen, &done, &fence) || done != 1 ||
+            gfx2_present_draw(a, 0, 0, 0, 1, 1)) pc98_host_exit(19);
+    }
     if (TRI_PARENT_CASE == 2) {
         u32 display;
         GFX2_SurfaceDesc desc;
@@ -464,7 +486,7 @@ static void visit_child(u32 a, u32 gen)
             resources.client_surface.format != TRI_FMT_INDEX8 ||
             last_mode_id != TRI_MODE_DEFAULT_ID) pc98_host_exit(23);
     }
-    if (gfx2_palette(a, 20, 3, (u32[]){0,0,0})) pc98_host_exit(19);
+    if (TRI_PARENT_CASE != 4 && gfx2_palette(a, 20, 3, (u32[]){0,0,0})) pc98_host_exit(19);
     if (TRI_PARENT_CASE == 3) {
         u32 display;
         GFX2_ModeInfo mode;
@@ -620,6 +642,7 @@ void _start(void)
         }
         u32 parent_pitch = resources.client_surface.pitch;
         visit_child(a, gen);
+        if (route_value != 2 || gfx_get_backend_pref() != GFX_PREF_TRIDENT) pc98_host_exit(19);
         if (gfx2_active()->v1 != &gfx_backend_trident ||
             gfx2_palette_get(a, 0, 0, NULL) != (TRI_PARENT_CASE == 2 ? 0 : 256))
             pc98_host_exit(23);

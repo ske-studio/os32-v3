@@ -1,4 +1,4 @@
-"""Deliver real boot reports and clocked repeats through each machine adapter."""
+"""Deliver descriptor-based reports and clocked repeats through each machine adapter."""
 from pathlib import Path
 import os
 import subprocess
@@ -34,7 +34,7 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
         if Path("sys/hal/input/input_work.c").exists():
             hal.append("input_work")
         sources.extend("sys/hal/input/" + name + ".c" for name in hal)
-        sources.extend(["sys/dev/usb/hid_kbd_map.c", "sys/input/keymaps/hid_jp.c",
+        sources.extend(["sys/dev/usb/hid_report.c", "sys/dev/usb/hid_kbd_map.c", "sys/input/keymaps/hid_jp.c",
                         "sys/input/input_policy.c", "sys/input/input_delivery.c", "sys/input/input_context.c", "sys/input/input_interrupt.c",
                         "sys/kern/io_kapi.c"])
         if not boot:
@@ -67,6 +67,19 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
                 "unsigned osri_status(unsigned); void osri_out(unsigned,unsigned);\n"
                 "static inline unsigned inp(unsigned port){return osri_status(port); }\n"
                 "static inline void outp(unsigned port,unsigned value){osri_out(port,value); }\n")
+        if not (viewer or boot or ppc):
+            usb = Path("sys/dev/usb")
+            exe = path / "hid"
+            subprocess.run([cc, "-Os", "-ffunction-sections", "-ffreestanding", "-nostdlib",
+                "-static", "-Wl,--gc-sections", "-D__cdecl=", "-I" + folder, "-I" + str(fixture),
+                *includes, "-I.", fixture / "entry.S", fixture / "hid_enum.c",
+                *(usb / (name + ".c") for name in ("usb_enum", "usb_detach", "usb_cfgparse", "usb_classes",
+                    "usb_xfer", "ohci_done", "hid_report", "hid_kbd", "hid_mouse", "hid_kbd_map")),
+                "sys/kern/kstring_c.c", "sys/input/keymaps/hid_jp.c", "sys/hal/input/usb_input.c", "sys/hal/input/legacy_mode.c",
+                "sys/platform/pc98/usb_module.c", "-lgcc", "-o", exe], check=True)
+            result = subprocess.run(["qemu-i386", exe], timeout=10)
+            if result.returncode:
+                raise Failure(f"HID enumeration probe {result.returncode}")
         exe = path / "repeat"
         subprocess.run([cc, "-Os", "-ffunction-sections", "-fdata-sections", "-ffreestanding",
             "-fno-builtin", "-nostdlib", "-static", "-Wl,--gc-sections", "-D__cdecl=",

@@ -12,6 +12,8 @@ CASES = {
     2: "parent scan, draw and grant restoration",
     3: "CUI scanout survives shell exit",
     4: "child grant closed at leave",
+    5: "builtin rollback",
+    6: "CUI builtin restoration",
     7: "failed session releases detached snapshot",
     22: "OF parent grant on current adapter generation",
     23: "restore bind failure",

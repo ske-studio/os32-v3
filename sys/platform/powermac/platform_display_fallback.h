@@ -1,5 +1,7 @@
 #ifndef OS32_DISPLAY_FALLBACK_H
 #define OS32_DISPLAY_FALLBACK_H
+int display_provider_builtin_pref(void);
+#define DISPLAY_BUILTIN_PREF display_provider_builtin_pref()
 extern GfxBackend gfx_backend_of_fb;
 #define DISPLAY_FALLBACK_BACKEND (&gfx_backend_of_fb)
 int display_provider_set_palette(GfxBackend *be, int first, int count, const u8 *rgb);

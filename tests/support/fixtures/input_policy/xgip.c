@@ -172,7 +172,6 @@ static void receive(int n)
 {
     bad |= !armed;
     armed = 0;
-    storage.in.len = storage.in.short_ok = 0;
     storage.in.actual = n;
     storage.in.error = n == 18 ? USB_X_SHORT : USB_X_OK;
     storage.in.done(&storage.in);
@@ -334,9 +333,8 @@ static int lifecycle(void)
         f.class_code = cfg[5] = classes[i][0];
         f.subclass = cfg[6] = classes[i][1];
         f.protocol = cfg[7] = classes[i][2];
-        if (i < 2 && c->match(&d, &f)) return 49;
+        if (c->match(&d, &f) != (i != 1)) return 49;
     }
-    if (!c->match(&d, &f)) return 36;
     u8 *fields[] = {d.ddesc+8, d.ddesc+10, &d.speed, &f.alt, &f.num, &f.protocol,
                     &f.class_code, &f.subclass, cfg+12, cfg+13, cfg+19, cfg+20, cfg+18};
     for (unsigned i = 0; i < sizeof(fields)/sizeof(*fields); ++i) {

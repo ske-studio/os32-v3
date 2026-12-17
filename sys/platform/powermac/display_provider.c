@@ -80,6 +80,10 @@ static void init(void)
     if (!sync_ctx && gfxsync_bind("of_fb", &t, &sync_ctx)) { of_fb_unbind(); return; }
     (void)gfx2_sync_publish(GFX2_KIND_OF_FB, 0, sync_ctx);
 }
+int display_provider_builtin_pref(void)
+{
+    return saved.display ? 0 : -1;
+}
 int display_provider_preference(void) { return 0; }
 GfxBackend *display_provider_select(int pref, int legacy200, display_select_mode_fn fn)
 {

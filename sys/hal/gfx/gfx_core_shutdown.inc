@@ -59,8 +59,17 @@ rebind:
         for (u32 h = 0; h < a0->heads; h++) gfx2_binding_release(a0, &a0->head[h].binding);
     /* Stop may have retired the last DRAW after HAL last sampled its fence. */
     if (stopped) gfx2_fence_drain_stopped(a0);
+    /* Restore the idle adapter before CLIENT aliases are rebuilt.
+     * Keep the console in text mode, without starting the saved backend. */
+    int restore_rc = 0;
+    if (cui_saved_backend) {
+        g_backend = cui_saved_backend;
+        cui_saved_backend = NULL;
+        restore_rc = gfx2_register_selected();
+    }
     gfx_reinit_surfaces(1);
     display_provider_console_return();
+    if (restore_rc) return restore_rc;
     return bound && a0->state == GFX2_AD_LOST_HELD ? OS32_ERR_IO : 0;
 }
 

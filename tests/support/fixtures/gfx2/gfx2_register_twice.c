@@ -104,6 +104,7 @@ const struct gfx_provider *display_provider_by_kind(u32 kind)
 }
 
 GfxBackend *g_backend;
+static GfxBackend *cui_saved_backend;
 #undef DISPLAY_FALLBACK_BACKEND
 #define DISPLAY_FALLBACK_BACKEND (&pc98)
 #define GFX_HEIGHT 400

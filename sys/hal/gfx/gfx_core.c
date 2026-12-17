@@ -67,6 +67,7 @@ GfxBackend *g_backend = DISPLAY_FALLBACK_BACKEND;
 
 static int gfx2_register_selected(void);
 
+static GfxBackend *cui_saved_backend;
 static int gfx_started;
 int gfx_is_started(void) { return gfx_started; }
 /* Boot binds PC98 before DISPLAY registration; selection validates thereafter. */
@@ -154,9 +155,9 @@ static int gfx_select_mode(GfxBackend *be, int legacy200)
 
 /* 候補・希望・probe・受け皿は platform の provider が持つ (第 5 段 B4)。
  * mode の確定 (gfx_select_mode) だけ共通側で、provider から呼び返される。 */
-static void gfx_select_backend(int legacy200)
+static void gfx_select_backend(int pref, int legacy200)
 {
-    g_backend = display_provider_select(display_provider_preference(), legacy200, gfx_select_mode);
+    g_backend = display_provider_select(pref, legacy200, gfx_select_mode);
 }
 
 #include "gfx_core_framebuffer.inc"
@@ -198,10 +199,10 @@ void gfx_set_flip_enabled(int enabled)
 /*          0 = init が NULL = 9801。呼び出し側が従来の GDC 初期化を行う。   */
 /*  9801 では従来とまったく同じ経路を通る (回帰ゼロ)。                       */
 /* ======================================================================== */
-static int gfx_select_and_init_backend(int legacy200)
+static int gfx_select_and_init_backend(int pref, int legacy200)
 {
     gfx_reinit_surfaces(0);
-    gfx_select_backend(legacy200);
+    gfx_select_backend(pref, legacy200);
     gfx_reinit_surfaces(0);
     if (display_provider_client_before_init(g_backend)) gfx_bind_client();
     if (g_backend && g_backend->init) {
@@ -237,7 +238,7 @@ void gfx_prepare_backend(void)
 {
     gfx_started = 0;
     gfx_reinit_surfaces(0);
-    gfx_select_backend(0);
+    gfx_select_backend(display_provider_preference(), 0);
     gfx_reinit_surfaces(0);
     gfx_bind_client();
     if (!g_backend) goto done;
@@ -272,7 +273,7 @@ done:
 
 #include "gfx_core_init.inc"
 
-static __attribute__((noinline)) int start_display(u32 legacy200)
+static __attribute__((noinline)) int start_display(u32 request)
 {
     struct gfx2_adapter *a = gfx2_active();
     for (u32 h = 0; a && h < a->heads; h++) {
@@ -282,7 +283,7 @@ static __attribute__((noinline)) int start_display(u32 legacy200)
     }
     (void)v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_W);
     (void)v1_bridge_begin(GFX2_ROLE_CLIENT, GFX2_CPU_W);
-    gfx_init_mode(legacy200);
+    gfx_init_mode(request);
     v1_bridge_end(GFX2_ROLE_CLIENT, GFX2_CPU_W, 0);
     v1_bridge_end(GFX2_ROLE_DISPLAY, GFX2_CPU_W, 0);
     if (gfx_started) gfx2_planar_head_mode(gfx2_active(), 1);
@@ -601,7 +602,19 @@ static const struct gfx2_session_ops session_ops = {
     capture_parent, stop_display, start_child, restore_parent, drop_parent, gfx_display_failed
 };
 
-static int enter_display(u32 legacy200)
+static int shutdown_display(void);
+
+static int start_cui(u32 request, int owner)
+{
+    if ((request & GFX2_ENTER_BUILTIN) && !cui_saved_backend)
+        cui_saved_backend = g_backend;
+    int rc = start_display(request);
+    if (!rc) rc = publish_display(owner);
+    if (rc && cui_saved_backend) shutdown_display();
+    return rc;
+}
+
+static int enter_display(u32 request)
 {
     if (display_busy(0)) return OS32_ERR_BUSY;
     int id = res_owner_get();
@@ -609,11 +622,10 @@ static int enter_display(u32 legacy200)
     if (rc) return rc;
     if (id >= APP_ID_MIN && con_sink_is_enabled()) {
         rc = gfx2_session_start(&session_ops, APP_ID_SHELL, id,
-                                appslot_get(id)->exec_gen, legacy200);
+                                appslot_get(id)->exec_gen, request);
         if (rc) appslot_gfx_owner_exit(id);
     } else {
-        rc = start_display(legacy200);
-        if (!rc) rc = publish_display(appslot_cur());
+        rc = start_cui(request, appslot_cur());
     }
     return rc;
 }
@@ -626,12 +638,14 @@ void gfx_kapi_init(void)
 int gfx_enter_for(int id, u32 mode, u32 *adapter, u32 *gen)
 {
     if (display_busy(0)) return OS32_ERR_BUSY;
-    if (!adapter || !gen || mode > 2 ||
+    if (!adapter || !gen || (mode & ~GFX2_ENTER_BUILTIN) > 2 ||
         (uptr)adapter - (uptr)gen < sizeof(*gen) ||
         (uptr)gen - (uptr)adapter < sizeof(*adapter)) return OS32_ERR_INVAL;
     if (id == APP_ID_SHELL && appslot_gfx_owner() != id) return OS32_ERR_BUSY;
-    int rc = id == APP_ID_SHELL ? start_display(mode == 2) : enter_display(mode == 2);
-    if (!rc && id == APP_ID_SHELL) rc = publish_display(id);
+    u32 builtin = mode & GFX2_ENTER_BUILTIN;
+    if (builtin && DISPLAY_BUILTIN_PREF < 0) return OS32_ERR_NOSYS;
+    u32 request = builtin | ((mode & ~GFX2_ENTER_BUILTIN) == 2);
+    int rc = id == APP_ID_SHELL ? start_cui(request, id) : enter_display(request);
     if (rc) return rc;
     struct gfx2_adapter *active = gfx2_active();
     if (!active) return OS32_ERR_IO;
@@ -646,8 +660,6 @@ int gfx2_display_enter(u32 mode, u32 *adapter, u32 *gen)
     if (!caller_access_get_user(&caller)) return OS32_ERR_INVAL;
     return gfx_enter_for(caller.app_id, mode, adapter, gen);
 }
-
-static int shutdown_display(void);
 
 int gfx_leave_for(int id, u32 adapter)
 {

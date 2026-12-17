@@ -18,7 +18,7 @@ OPTIONS = [*FLAGS, "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DTRIDENT_HOST_D
 
 def verify(config):
     cases = [(UNITS, OPTIONS, [f"-DTRI_DIRECT={direct}", f"-DTRI_PARENT_CASE={parent}"])
-             for direct, parent in ((0, 0), (1, 0), (0, 1), (0, 2), (0, 3))]
+             for direct, parent in ((0, 0), (1, 0), (0, 1), (0, 2), (0, 3), (0, 4))]
     for result in run_cases("gfx2_trident_draw", cases, gc_sections=True):
         settle(result, {
             1: "Trident module setup", 2: "Trident enter", 3: "unexpected hardware access",

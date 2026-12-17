@@ -57,15 +57,20 @@ def verify(config):
     cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
     fixture = Path("tests/support/fixtures/input_policy")
     with tempfile.TemporaryDirectory() as tmp:
-        exe = Path(tmp) / "xgip"
-        subprocess.run([cc, "-ffreestanding", "-fno-builtin", "-nostdlib", "-static",
-                        "-D__cdecl=", "-ffunction-sections", "-Wl,--gc-sections",
-                        "-I.", "-Isys/include", "-Isys/kern", "-Isdk/include/os32",
-                        "sys/kern/kstring_c.c", fixture / "entry.S", fixture / "xgip.c", TABLE,
-                        "-o", exe], check=True)
-        run = subprocess.run(["qemu-i386", exe])
-        if run.returncode:
-            raise Failure(f"xgip assertion {run.returncode} failed")
+        common = [cc, "-ffreestanding", "-fno-builtin", "-nostdlib", "-static",
+                  "-D__cdecl=", "-ffunction-sections", "-Wl,--gc-sections",
+                  "-I.", "-Isys/include", "-Isys/kern", "-Isdk/include/os32",
+                  "sys/kern/kstring_c.c", fixture / "entry.S", TABLE]
+        usb = Path("sys/dev/usb")
+        enumeration = ["-I" + str(fixture), "-Isys/arch/x86", "sys/hal/input/pad2_core.c",
+                       usb / "usb_enum.c", usb / "usb_cfgparse.c", usb / "usb_xfer.c",
+                       usb / "usb_detach.c", usb / "ohci_done.c", usb / "xgip_pad.c"]
+        for name, extra in [("xgip", []), ("xusb", enumeration)]:
+            exe = Path(tmp) / name
+            subprocess.run([*common, fixture / (name + ".c"), *extra, "-o", exe], check=True)
+            run = subprocess.run(["qemu-i386", exe], timeout=10)
+            if run.returncode:
+                raise Failure(f"{name} assertion {run.returncode} failed")
 
     build(config)
     pairs(meta)

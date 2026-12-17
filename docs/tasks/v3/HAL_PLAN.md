@@ -66,3 +66,19 @@ A は IME と keymap、C は SerialFS・辞書と GEM の分離を完了。B は
 ## 6. 照合の範囲
 
 現状表はソースと取り込み履歴の照合による。PowerMac 像の最終リンクは未確認。層の検査は契約ヘッダ経由の装置呼出しを許すため、共通 HAL の装置依存と上位からの直呼びはソースでも確認する。
+
+## 組み込みの表示装置で開始する
+
+KAPI v104 から `gfx2_display_enter` と `gfx2_draw_enter` の mode に
+`GFX2_ENTER_BUILTIN` を OR すると、その開始時だけ起動時の表示装置を選ぶ。
+0・1 は標準 400 行、2 は 200 行で、packed は native 解像度を使う。
+ほかの値は INVAL。GFX= の希望は変更せず、GUI の親の復帰や次の通常開始には元の希望を使う。
+
+機種は `platform_display_fallback.h` で `DISPLAY_BUILTIN_PREF` に
+既存の選択関数へ渡す希望値を定義する。PC-98 はスプラッシュと同じ標準 4 面、
+PowerMac は起動時に描画用 OF framebuffer を確保できた場合だけ 0 を返す。
+機種は所有取得前に利用可否を判定し、開始時の `display_provider_select` が
+同じ希望値を受け取って組み込み装置を選ぶようにする。
+装置がない場合は未定義または負値とし、所有取得前に NOSYS を返す。
+`gfxdiag legacy` は 200 行で一度入り、同じセッションで 400 行へ切り替える。
+PowerMac では標準 4 面の操作が使えないため NOSYS を表示する。

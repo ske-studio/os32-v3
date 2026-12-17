@@ -106,7 +106,7 @@ static int cmd_usbstat(int argc, char **argv)
     int rc = g_api->kdebug_call ? g_api->kdebug_call(USB_STAT_OP, &s, sizeof(s)) : OS32_ERR_NOSYS;
     if (rc) {
         if (rc == OS32_ERR_NOSYS)
-            g_api->kprintf(ATTR_RED, "%s", "usbstat: kdebug unavailable\n");
+            g_api->kprintf(ATTR_RED, "%s", "usbstat: この版には USB 統計の診断機能がありません\n");
         else
             g_api->kprintf(ATTR_RED, "usbstat: failed (rc=%d)\n", rc);
         return SH_STATUS_ERROR;

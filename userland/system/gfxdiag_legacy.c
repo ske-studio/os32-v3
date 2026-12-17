@@ -141,7 +141,7 @@ int gfxdiag_legacy(KernelAPI *api, int step, const char **where, int *height)
     *where = "enter";
     *height = 0;
     GX *g;
-    int rc = gfx2_draw_enter(0, &g);
+    int rc = gfx2_draw_enter(GFX2_ENTER_BUILTIN | 2, &g);
     if (rc) return rc;
     int last_height = 0;
     rc = modes(api, g, step, where, height, &last_height);

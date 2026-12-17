@@ -1,24 +1,30 @@
 #include "sys/dev/usb/hid_boot.h"
 struct hid_kbd {
     struct hid_boot boot;
-    u8 prev[32];
+    u8 prev[32], held[HID_IDS][32];
     u16 repeat;
     u32 deadline;
 };
+static int key(void *out, u32 usage, long long value, u32 flags)
+{
+    u8 *now = out;
+    (void)flags;
+    if (!value || usage <= 0x70000 || usage > 0x700ff) return 1;
+    usage &= 255;
+    if (usage <= 3) return 0;
+    now[usage >> 3] |= 1u << (usage & 7);
+    return 1;
+}
 static void kbd_done(struct usb_xfer *x)
 {
     struct hid_kbd *s = x->ctx;
-    const u8 *r = x->buf.va;
     u8 now[32] = {0};
-    if (s->boot.stopped) return;
-    if (x->error == USB_X_OK && x->actual >= 8) {
-        now[0xe0 >> 3] = r[0];
-        for (unsigned i = 2; i < 8; ++i) {
-            u8 usage = r[i];
-            if (usage >= 1 && usage <= 3) goto restart;
-            if (usage && !(usage >= 0xe0 && usage <= 0xe7))
-                now[usage >> 3] |= 1u << (usage & 7);
-        }
+    if (s->boot.stopped || (x->error != USB_X_OK && x->error != USB_X_SHORT)) return;
+    int id = hid_read(&s->boot.report, x->buf.va, x->actual, key, now);
+    if (id >= 0) {
+        kmemcpy(s->held[id], now, sizeof(now));
+        for (unsigned j = 0; j < s->boot.report.ids; ++j)
+            for (unsigned i = 0; i < sizeof(now); ++i) now[i] |= s->held[j][i];
         for (unsigned order = 0; order < 3; ++order) {
             for (unsigned i = 0; i < 256; ++i) {
                 unsigned bit = 1u << (i & 7);
@@ -36,12 +42,11 @@ static void kbd_done(struct usb_xfer *x)
         }
         for (unsigned i = 0; i < sizeof(now); ++i) s->prev[i] = now[i];
     }
-restart:
-    if (x->error == USB_X_OK || x->error == USB_X_SHORT) (void)usb_xfer_start(x);
+    (void)usb_xfer_start(x);
 }
 static int kbd_match(struct usb_dev *d, struct usb_iface *f)
 {
-    return hid_endpoint(d, f, USB_HID_PROTOCOL_KBD) != 0;
+    return hid_endpoint(d, f, USB_HID_PROTOCOL_KBD, 0) != 0;
 }
 static int kbd_attach(struct usb_dev *d, struct usb_iface *f)
 {
@@ -50,9 +55,9 @@ static int kbd_attach(struct usb_dev *d, struct usb_iface *f)
         int src;
         s = usbp_mem_alloc(sizeof(*s));
         if (!s) return -USB_E_NOMEM;
-        *s = (struct hid_kbd){0};
+        kmemset(s, 0, sizeof(*s));
         src = usbp_input_src_alloc(USBP_INPUT_KBD);
-        if (src < 0) { usbp_mem_free(s); return src; }
+        if (src < 0) { usbp_mem_free(s); return -USB_E_NOMEM; }
         f->src = src;
         f->sc = s;
         s->boot.dev = d;

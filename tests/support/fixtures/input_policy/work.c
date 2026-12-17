@@ -1,4 +1,5 @@
 #include "sys/dev/usb/hid_kbd.c"
+#include "work_report.h"
 #include "usb_input.h"
 #include "input_work.h"
 #include "in2_int.h"
@@ -195,6 +196,7 @@ int probe(void)
         if (interfaces[i].src != i + 1) return 2;
         interfaces[i].sc = &keyboards[i];
         keyboards[i].boot.iface = &interfaces[i];
+        if (!hid_parse(&keyboards[i].boot.report, work_descriptor, sizeof work_descriptor, HID_KEYBOARD)) return 94;
         keyboards[i].repeat = 0xffff;
     }
     milliseconds = 0xffffff00u;

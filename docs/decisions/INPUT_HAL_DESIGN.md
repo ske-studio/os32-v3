@@ -427,7 +427,7 @@ PC-98 と PowerMac の各初期化入口で ikm_policy_init の失敗を注入�
 |PC-98 IRQ13、mouse_bus.c と mouse_hal.c|1ラッチ・4 nibble、MOVE 最大1と BUTTON 1。seamless は mouse.c の snapshot から従来どおり1回だけ採取（§7 の段表 5d）|なし。旧差分・in2 差分は各読者が独立に消費|
 |PC-98 USB の OHCI 割込み、usb_resident.c の usb_tick / usb_idle|割込みは要因の採取。tick と idle の scan_pending 調停、モジュール呼出し、ログ排出を既存の所有者に残す|鍵盤 tick の期限到来通知だけを共通 HAL へ渡す|
 |PowerMac の pm_usb_boot / pm_usb_poll、usb_boot.c の service|OHCI の MIE は無効。100 Hz の常駐サービスと10 ms 間隔の補助 poll が同じ HC を進める。USB の排他中は EE=0|同じ期限到来通知。DEC 出口で dispatch しない|
-|両機種の usb_service.c、hid_kbd.c、hid_mouse.c|HC 当たり scan(32)、完了・制御・探索・再 submit は USB 所有。鍵盤 boot report は8 byte、修飾8 bit＋6 usage の差分を既存の3順×256候補で採取。マウスは1報告の相対移動とボタン。切断は callback 停止後、源別解放は HID map の256 usage を走査し、押下済み usage ごとに break を処理。互換 sc の集計は128欄|kbd_tick は従来の初回500 ms、以後30 ms の整数期限を維持。1 iface 当たり1回の通知まで。協調が遅れた回数を後で連射しない|
+|両機種の usb_service.c、hid_kbd.c、hid_mouse.c|HC 当たり scan(32)、完了・制御・探索・再 submit は USB 所有。鍵盤は報告記述子に従い ID ごとの押下を OR し、その差分を既存の3順×256候補で採取。マウスは1報告の相対移動とボタン。切断は callback 停止後、源別解放は HID map の256 usage を走査し、押下済み usage ごとに break を処理。互換 sc の集計は128欄|kbd_tick は従来の初回500 ms、以後30 ms の整数期限を維持。1 iface 当たり1回の通知まで。協調が遅れた回数を後で連射しない|
 |gshell/src/pump.rs の gshell_gui_pump、input::capture、X3 の待ち|X4 が上限付きの raw・pointer 取込みと窓用リング追記、X3 が焦点・ドラッグ・閉じる操作を担当。カーソル描画は既存 backend。通常の syscall / wait の FG1 巡で repeat を進める|HAL へ WM callback を登録しない。HAL 側は旧出口までとし、同一打鍵を別の GUI キューへ複製しない|
 |kern/input_legacy.c と機種別 InputLegacyProvider|PC-98 の serial 優先・GUI 注入・IME、PowerMac の LAN decoder/lookahead と USB の優先順、peek と try の消費差を保つ。wait は既存 idle_wait_step を使う|端末を先読みして消費する仕事は追加しない。将来の振動出力は USB サービス所有。現行 in2_pad_vibrate は接続 pad 不在を返す|
 

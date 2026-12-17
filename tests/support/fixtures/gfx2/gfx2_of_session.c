@@ -456,6 +456,10 @@ void drive(int which)
     for (unsigned i=0;i<256;i++) clut[i][0]=i;
     kmemset(physical,0xab,sizeof(physical));
     direct = which == 'd';
+    u32 absent_index, absent_gen;
+    int initial_owner = appslot_gfx_owner();
+    check(gfx_enter_for(APP_ID_MIN, GFX2_ENTER_BUILTIN, &absent_index, &absent_gen) == OS32_ERR_NOSYS &&
+          appslot_gfx_owner() == initial_owner, "missing OF framebuffer");
     fixture_firmware(&d);
     setup(S*H);
     if (which == 'y') {
@@ -677,7 +681,7 @@ void drive(int which)
         gui=0;
         check(!gfx2_display_leave(0) && gfx2_surface_desc(sid,&desc)==OS32_ERR_STALE,"CUI leave");
         u32 index, gen;
-        check(!gfx2_display_enter(0,&index,&gen) && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid),"CUI re-enter");
+        check(!gfx2_display_enter(GFX2_ENTER_BUILTIN | 2,&index,&gen) && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid),"CUI re-enter");
     } else if(which=='p'){
         copy_commands();
     } else if(which=='q'){

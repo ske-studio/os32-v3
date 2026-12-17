@@ -1,29 +1,50 @@
 #include "sys/dev/usb/hid_boot.h"
-/* D3: boot protocol only, no report IDs or wheel; USB HID 1.11 Appendix B.2.
- * FreeBSD input/ums.c:218 (signed motion), :592-603 (protocol selection). */
+struct hid_mouse {
+    struct hid_boot boot;
+    u8 held[HID_IDS], prev;
+};
+struct motion { i16 x, y; u8 buttons; };
+static int motion(void *out, u32 usage, long long value, u32 flags)
+{
+    struct motion *m = out;
+    if (value && usage >= 0x90001 && usage <= 0x90003)
+        m->buttons |= 1u << (usage - 0x90001);
+    if (flags & HID_RELATIVE) {
+        i16 delta = value < -32768 ? -32768 : value > 32767 ? 32767 : value;
+        if (usage == 0x10030) m->x = delta;
+        if (usage == 0x10031) m->y = delta;
+    }
+    return 1;
+}
 static void mouse_done(struct usb_xfer *x)
 {
-    struct hid_boot *b = x->ctx;
-    const u8 *r = x->buf.va;
-    if (b->stopped) return;
-    if ((x->error == USB_X_OK || x->error == USB_X_SHORT) && x->actual >= 3)
-        usbp_input_mouse(b->iface->src, (i8)r[1], (i8)r[2], r[0] & 7);
-    if (x->error == USB_X_OK || x->error == USB_X_SHORT) (void)usb_xfer_start(x);
+    struct hid_mouse *s = x->ctx;
+    struct motion m = {0};
+    if (s->boot.stopped || (x->error != USB_X_OK && x->error != USB_X_SHORT)) return;
+    int id = hid_read(&s->boot.report, x->buf.va, x->actual, motion, &m);
+    if (id >= 0) {
+        s->held[id] = m.buttons;
+        for (unsigned i = 0; i < s->boot.report.ids; ++i) m.buttons |= s->held[i];
+        if (m.x || m.y || m.buttons != s->prev)
+            usbp_input_mouse(s->boot.iface->src, m.x, m.y, m.buttons);
+        s->prev = m.buttons;
+    }
+    (void)usb_xfer_start(x);
 }
 static int mouse_match(struct usb_dev *d, struct usb_iface *f)
 {
-    return hid_endpoint(d, f, USB_HID_PROTOCOL_MOUSE) != 0;
+    return hid_endpoint(d, f, USB_HID_PROTOCOL_MOUSE, 0) != 0;
 }
 static int mouse_attach(struct usb_dev *d, struct usb_iface *f)
 {
     struct hid_boot *b = f->sc;
     if (!b) {
         int src;
-        b = usbp_mem_alloc(sizeof(*b));
+        b = usbp_mem_alloc(sizeof(struct hid_mouse));
         if (!b) return -USB_E_NOMEM;
-        *b = (struct hid_boot){0};
+        kmemset(b, 0, sizeof(struct hid_mouse));
         src = usbp_input_src_alloc(USBP_INPUT_MOUSE);
-        if (src < 0) { usbp_mem_free(b); return src; }
+        if (src < 0) { usbp_mem_free(b); return -USB_E_NOMEM; }
         f->src = src;
         f->sc = b;
         b->dev = d;

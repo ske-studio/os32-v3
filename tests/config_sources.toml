@@ -311,6 +311,7 @@ pc98 = [
   "sys/kern/mm/paging.h",
   "sys/kern/mm/pgalloc.h",
   "sys/kern/mm/physmem.h",
+  "sys/platform/pc98/gfx_config.h",
   "sys/platform/pc98/gfx_init.c",
   "sys/platform/pc98/gfx_scroll.c",
   "sys/platform/pc98/pc98.h",

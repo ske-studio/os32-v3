@@ -1,6 +1,6 @@
 /* PC-98 display provider: backend candidates, the GFX= preference, probing and
  * the 9801 fallback. (第 5 段 B4: sys/hal/gfx/gfx_core.c から移した。順と条件は不変。)
- * ここではハードウェアを設定しない — probe と、共通側の mode の確定だけ。 */
+ * 標準 4 面へ移る時は、選択前に Trident の出力を戻す。 */
 #include "sys/platform/pc98/video/pc98_kind.h"
 #include "sys/platform/pc98/video/pegc_kind.h"
 #include "sys/dev/video/cirrus/cirrus_kind.h"
@@ -158,6 +158,8 @@ GfxBackend *display_provider_select(int pref, int legacy200,
      * pegc は probe だけは通す — 実機に PEGC が無ければ描けないので、
      * 失敗したら従来どおり 9801 へ落とす。 */
     if (pref == GFX_PREF_PC98) {
+        if (g_backend && g_backend == &gfx_backend_trident && g_backend->leave)
+            g_backend->leave();
         select_mode(&gfx_backend_pc98, legacy200);
         return &gfx_backend_pc98;
     }

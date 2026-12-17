@@ -192,9 +192,19 @@ static const GfxBackendV2 v2 = {.stop=stop, .enum_head=enum_head, .enum_mode=enu
 };
 
 const struct gfx_provider *display_provider_for(const GfxBackend *be) { return &provider; }
-int display_provider_preference(void) { return 0; }
+#if OF_FIXTURE
+int display_provider_builtin_pref(void) { return 0; }
+#endif
+static GfxBackend alternate;
+static int selected_pref;
+int display_provider_preference(void) { return CASE == 2 || CASE == 5 || CASE == 6 ? 5 : 0; }
 GfxBackend *display_provider_select(int pref, int legacy, display_select_mode_fn select)
 {
+    selected_pref = pref;
+    if ((CASE == 5 || CASE == 6) && pref == 5) {
+        select(&alternate, legacy);
+        return &alternate;
+    }
     select(DISPLAY_FALLBACK_BACKEND, legacy);
     return DISPLAY_FALLBACK_BACKEND;
 }
@@ -212,6 +222,13 @@ int display_provider_restore_fallback(GfxBackend *be) { return 0; }
 int display_provider_font_ready(void) { return 1; }
 int display_provider_register_selected(const struct gfx_provider *p)
 {
+    if (CASE == 5 || CASE == 6) {
+        int child = g_backend == DISPLAY_FALLBACK_BACKEND;
+        int second = CASE == 6 ? !child : child;
+        gfx2_adapters[0].flags = second ? 0 : GFX2_AF_ACTIVE;
+        gfx2_adapters[1].flags = second ? GFX2_AF_ACTIVE : 0;
+        if (bind_fail) check(child, "failed bind on builtin adapter");
+    }
     if (bind_fail) { bind_fail--; return OS32_ERR_IO; }
     gfx2_adapters[0].gen++;
     return v1_bridge_rebind();
@@ -384,12 +401,12 @@ int pgalloc_free_n_owner(u32 who, u32 pfn, int n)
     page_used = 0;
     return 1;
 }
-#ifdef GFX2_PACKED_CORE
+#if defined(GFX2_PACKED_CORE) || CASE == 5 || CASE == 6
 struct gfx2_adapter *gfx2_active(void) { return gfx2_adapters[0].flags & GFX2_AF_ACTIVE ? gfx2_adapters : &gfx2_adapters[1]; }
 #else
 struct gfx2_adapter *gfx2_active(void) { return gfx2_adapters; }
 #endif
-struct gfx2_adapter *gfx2_adapter_get(u32 i) { return i ? NULL : gfx2_adapters; }
+struct gfx2_adapter *gfx2_adapter_get(u32 i) { return i < (CASE == 6 ? 2 : 1) ? &gfx2_adapters[i] : NULL; }
 #ifndef GF_DISPLAY_FENCE
 #ifdef GFX2_PACKED_CORE
 void gfx2_adapter_lost(struct gfx2_adapter *a, int held)
@@ -688,6 +705,16 @@ static void setup(unsigned bytes)
     provider.v1->native_release = parent_release;
     provider.apply_palette = parent_colors_apply;
 #endif
+    if (CASE == 5 || CASE == 6) {
+        alternate = *provider.v1;
+        if (CASE == 6) {
+            gfx2_adapters[1] = gfx2_adapters[0];
+            gfx2_adapters[1].flags = 0;
+            gfx2_adapters[1].index = 1;
+        }
+        gfx2_adapters[CASE == 5].v1 = provider.v1;
+        gfx2_adapters[CASE == 6].v1 = &alternate;
+    }
     check(!gfx_enter_for(APP_ID_SHELL, parent_mode, &a, &gen), "parent start");
     AppSlot *child = appslot_at(APP_ID_MIN);
     child->state = APP_STATE_RUNNING;
@@ -704,6 +731,8 @@ static int enter_child(void)
     owner = APP_ID_MIN;
     appslot_switch_to(owner);
     u32 a, gen;
+    if (CASE == 2 || CASE == 22 || CASE == 5)
+        return gfx2_display_enter(GFX2_ENTER_BUILTIN | 2, &a, &gen);
     return gfx2_display_enter(0, &a, &gen);
 }
 
@@ -779,7 +808,7 @@ void _start(void)
     check_bound_modeset();
 #elif !defined(GFX2_PACKED_CORE)
     u32 parent_draw_sid;
-    check(!gfx2_screen_surface(0, 0, GFX2_ROLE_DRAW, &parent_draw_sid), "WM parent DRAW");
+    check(!gfx2_screen_surface(gfx2_active()->index, 0, GFX2_ROLE_DRAW, &parent_draw_sid), "WM parent DRAW");
     parent_draw[0] = parent_draw[1] = 7;
 #endif
     draw[0] = draw[1] = 7;
@@ -789,6 +818,32 @@ void _start(void)
     gfx_add_dirty_rect(0, 0, 2, 1);
     gfx_set_palette_hal(0, 11, 0, 0);
 
+    if (CASE == 6) {
+        gui = 0;
+        u32 a, gen;
+        check(gfx2_active()->index == 1 && !gfx_leave_for(APP_ID_SHELL, 1), "return to CUI");
+        for (int step = 0; step < 3; ++step) {
+            bind_fail = step == 0;
+            int rc = gfx_enter_for(APP_ID_SHELL, GFX2_ENTER_BUILTIN, &a, &gen);
+            check(rc == (step ? 0 : OS32_ERR_IO) && selected_pref == 1, "CUI builtin enter");
+            if (step) check(a == 0 && gfx2_active()->index == 0, "CUI builtin adapter");
+            if (step == 1) check(!gfx_leave_for(APP_ID_SHELL, a), "CUI leave");
+            if (step == 2) check(!gfx_exit_stop(APP_ID_SHELL, 1), "CUI exit");
+            check(!bound && g_backend == &alternate, "CUI selection restored");
+            check(gfx2_active()->index == 1 && gfx2_active()->v1 == g_backend,
+                  "CUI active adapter restored");
+            unsigned clients = 0;
+            for (unsigned i = 0; i < GFX2_MAX_SURFACES; ++i)
+                if (gfx2_surfs[i].role == GFX2_ROLE_CLIENT) {
+                    check(gfx2_surfs[i].adapter == 1, "CUI CLIENT adapter");
+                    ++clients;
+                }
+            check(clients == 1 && bb[0] == draw, "CUI CLIENT restored");
+            check(!gfx_enter_for(APP_ID_SHELL, 0, &a, &gen) && selected_pref == 5 &&
+                  g_backend == &alternate && !gfx_leave_for(APP_ID_SHELL, a), "next default enter");
+        }
+        passed();
+    }
     if (CASE == 1) {
         unsigned parent_heap = heap_used;
         check(!enter_child(), "300 KiB fullscreen acquisition");
@@ -814,12 +869,14 @@ void _start(void)
         u32 parent_sid, child_sid, restored_sid;
         check(!gfx2_screen_surface(0, 0, GFX2_ROLE_CLIENT, &parent_sid), "parent CLIENT");
         check(!enter_child(), "small fullscreen acquisition");
+        check(selected_pref == (OF_FIXTURE ? 0 : 1), "boot display preference");
         check(!gfx2_screen_surface(0, 0, GFX2_ROLE_CLIENT, &child_sid) &&
               child_sid != parent_sid, "child CLIENT sid generation");
         draw[0] = draw[1] = 9;
         gfx_present();
         unsigned count = presents;
         check(gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) == 1, "parent restored");
+        check(selected_pref == display_provider_preference(), "parent preference");
         check(presents == count + 1 && present_owner_at_transfer == APP_ID_MIN,
               "physical restore before ownership return");
         check(scan[0] == 7 && scan[1] == 7 && draw[0] == 4 && draw[1] == 5 &&
@@ -932,12 +989,17 @@ void _start(void)
                   "old init cannot consume new enter's reservation");
         }
         check(gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) == 1, "handoff exited");
-    } else if (CASE == 27 || CASE == 28) {
-        bind_fail = CASE == 27 ? 1 : 2;
+    } else if (CASE == 5 || CASE == 27 || CASE == 28) {
+        bind_fail = CASE == 28 ? 2 : 1;
         check(enter_child() == OS32_ERR_IO && !page_used, "failed child start releases snapshot");
         check(appslot_gfx_owner() == APP_ID_SHELL, "failed child start returns ownership");
         appslot_switch_to(APP_ID_SHELL);
-        if (CASE == 27) {
+        if (CASE == 5) {
+            u32 sid;
+            check(gfx2_active() == &gfx2_adapters[0] && gfx2_active()->v1 == &alternate &&
+                  g_backend == &alternate && palette[0].r == 11 && DISPLAY_V1_PRESENT_OK() &&
+                  !gfx2_screen_surface(0, 0, GFX2_ROLE_DRAW, &sid), "builtin rollback grant");
+        } else if (CASE == 27) {
 #ifdef OBSERVE_PARENT
             check(unparks == 1, "cancelled start restores layers once");
 #endif

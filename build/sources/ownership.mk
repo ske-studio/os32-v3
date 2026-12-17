@@ -862,6 +862,7 @@ OWN_COMPILE += sys/dev/sound/fm/opn_probe.c|pc98
 OWN_COMPILE += sys/dev/usb/hid_kbd.c|pc98
 OWN_COMPILE += sys/dev/usb/hid_kbd_map.c|pc98
 OWN_COMPILE += sys/dev/usb/hid_mouse.c|pc98
+OWN_COMPILE += sys/dev/usb/hid_report.c|pc98
 OWN_COMPILE += sys/dev/usb/ohci_done.c|pc98
 OWN_COMPILE += sys/dev/usb/ohci_init.c|pc98
 OWN_COMPILE += sys/dev/usb/ohci_roothub.c|pc98

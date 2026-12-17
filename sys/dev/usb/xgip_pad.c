@@ -92,22 +92,33 @@ struct xgip_pad {
 static int xgip_endpoints(struct usb_dev *d, struct usb_iface *f,
                           const u8 **in, const u8 **out)
 {
-    if (d->speed != USB_SPEED_FULL || xgip_le16(d->ddesc + 8) != 0x045e ||
-        xgip_le16(d->ddesc + 10) != 0x02d1 || f->class_code != 0xff ||
-        f->subclass != 0x47 || f->protocol != 0xd0) return 0;
+    if (d->speed != USB_SPEED_FULL || f->class_code != 0xff) return 0;
+    int xusb = f->subclass == 0x5d && f->protocol == 1 && !f->alt;
+    if (!xusb && (xgip_le16(d->ddesc + 8) != 0x045e ||
+        xgip_le16(d->ddesc + 10) != 0x02d1 ||
+        f->subclass != 0x47 || f->protocol != 0xd0)) return 0;
     int selected = 0;
     for (u32 off = 0; off + 2 <= d->cfg_len; ) {
         const u8 *p = d->cfg + off;
         if (p[0] < 2 || off + p[0] > d->cfg_len) return 0;
         if (p[1] == USB_DESC_INTERFACE) {
             selected = p[0] >= 9 && p[2] == f->num && p[3] == f->alt &&
-                       p[5] == 0xff && p[6] == 0x47 && p[7] == 0xd0;
+                       p[5] == 0xff && p[6] == f->subclass && p[7] == f->protocol;
             *in = *out = 0;
         } else if (selected && p[1] == USB_DESC_ENDPOINT && p[0] >= 7 &&
-                   (p[3] & 3) == USB_EP_INTERRUPT && xgip_le16(p + 4) == 64) {
-            if (p[2] & USB_DIR_IN) *in = p;
-            else *out = p;
-            if (*in && *out) return 1;
+                   (p[3] & 3) == USB_EP_INTERRUPT) {
+            if (xusb) {
+                u16 mps = xgip_le16(p + 4);
+                if ((p[2] & USB_DIR_IN) && (p[2] & USB_EP_NUM_MASK) && p[6] &&
+                    mps >= 20 && mps <= 64) {
+                    *in = p;
+                    return 1;
+                }
+            } else if (xgip_le16(p + 4) == 64) {
+                if (p[2] & USB_DIR_IN) *in = p;
+                else *out = p;
+                if (*in && *out) return 1;
+            }
         }
         off += p[0];
     }
@@ -164,7 +175,18 @@ static void xgip_release(struct usb_dev *d, struct usb_iface *f)
 static void xgip_scan(struct xgip_pad *p)
 {
     struct usb_xfer *in = &p->in;
-    while (in->actual - p->cursor >= 4) {
+    if (!p->out_setup) {
+        /* SDL hidapi/SDL_hidapi_xbox360.c, XINPUT_GAMEPAD (little endian). */
+        const u8 *b = in->buf.va;
+        if (in->actual == 20 && b[0] == 0 && b[1] == 0x14) {
+            IN2_Gamepad g = {
+                xgip_le16(b + 2) & 0xf3ff, b[4], b[5],
+                (i16)xgip_le16(b + 6), (i16)xgip_le16(b + 8),
+                (i16)xgip_le16(b + 10), (i16)xgip_le16(b + 12)
+            };
+            in2_pad_report_native(p->slot, &g);
+        }
+    } else while (in->actual - p->cursor >= 4) {
         const u8 *h = (const u8 *)in->buf.va + p->cursor;
         unsigned remaining = in->actual - p->cursor;
         if ((h[1] & 0xc0) || (h[3] & 0x80) || h[3] > remaining - 4) break;
@@ -180,8 +202,6 @@ static void xgip_scan(struct xgip_pad *p)
         }
         if (p->ack || p->power) return;
     }
-    in->len = 64;
-    in->short_ok = 1;
     (void)usb_xfer_start(in);
 }
 
@@ -201,7 +221,7 @@ static void xgip_tick(struct usb_dev *d, struct usb_iface *f, u32 now_ms)
     struct xgip_pad *p = f->sc;
     (void)d;
     (void)now_ms;
-    if (p->stopped || p->sending) return;
+    if (!p->out_setup || p->stopped || p->sending) return;
     struct usb_xfer *out = &p->out;
     u8 *seq = &p->seq;
     u8 *request;
@@ -237,12 +257,15 @@ static int xgip_attach(struct usb_dev *d, struct usb_iface *f)
     if (!p) return -USB_E_NOMEM;
     f->sc = p;
     *p = (struct xgip_pad){ .slot = -1, .led = 1, .seq = 1, .vib_seq = 1 };
-    int rc = usb_xfer_setup(d, f, in, 64, &p->in);
+    u16 size = xgip_le16(in + 4);
+    int rc = usb_xfer_setup(d, f, in, size, &p->in);
     if (rc < 0) goto fail;
     p->in_setup = 1;
-    rc = usb_xfer_setup(d, f, out, 13, &p->out);
-    if (rc < 0) goto fail;
-    p->out_setup = 1;
+    if (out) {
+        rc = usb_xfer_setup(d, f, out, 13, &p->out);
+        if (rc < 0) goto fail;
+        p->out_setup = 1;
+    }
     p->in.done = p->out.done = xgip_done;
     p->in.ctx = p->out.ctx = p;
 
@@ -250,20 +273,22 @@ static int xgip_attach(struct usb_dev *d, struct usb_iface *f)
         .size = sizeof(caps), .name = "Xbox GIP",
         .vid = xgip_le16(d->ddesc + 8), .pid = xgip_le16(d->ddesc + 10),
         .caps = {0xf3ff, 255, 255, 32767, 32767, 32767, 32767},
-        .vib = {65535, 65535}
     };
+    if (out) caps.vib = (IN2_Vibration){65535, 65535};
+    else kmemcpy(caps.name, "Xbox XUSB", sizeof("Xbox XUSB"));
     int dev = input_src_register(INPUT_KIND_PAD, INPUT_ORIGIN_USB, &p->generation);
     if (dev <= 0) { rc = -USB_E_NOMEM; goto fail; }
     p->dev = dev;
-    p->slot = in2_pad_attach(dev, &caps, xgip_rumble, p);
+    p->slot = in2_pad_attach(dev, &caps, out ? xgip_rumble : 0, p);
     if (p->slot < 0) {
         rc = p->slot == OS32_ERR_INVAL ? -USB_E_INVAL : -USB_E_NOMEM;
         goto fail;
     }
-    p->in.len = 64;
+    p->in.len = size;
     p->in.short_ok = 1;
     rc = usb_xfer_start(&p->in);
     if (rc < 0) goto fail;
+    if (!out) return 0;
     p->out.len = xgip_power(p->out.buf.va, p->seq);
     rc = usb_xfer_start(&p->out);
     if (rc < 0) goto fail;

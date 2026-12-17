@@ -1,6 +1,8 @@
 /* HAL v2 A0 declarations; HAL_V2_DESIGN §11. */
 #ifndef SDK_INCLUDE_OS32_OS32_GFX2_H
 #define SDK_INCLUDE_OS32_OS32_GFX2_H
+/* OR into display_enter / draw_enter mode to use the boot display. */
+#define GFX2_ENTER_BUILTIN 0x80000000UL
 #define GFX2_MAX_CMDS 64
 #define GFX2_OP_FILL 1
 #define GFX2_OP_COPY 2
