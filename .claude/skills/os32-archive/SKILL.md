@@ -7,6 +7,10 @@ description: 受入完了した票・役目を終えた設計を、今も効い�
 
 決まりの正典は [POLICY_ARCHIVE](../../../docs/POLICY_ARCHIVE.md) と規則 [D4] ([CONSTRAINTS](../../../docs/CONSTRAINTS.md))。ここは手順。
 
+## 0. 移してよいか
+
+先に [POLICY_ARCHIVE](../../../docs/POLICY_ARCHIVE.md) の A1 (状態が受入完了・完了記録・撤回の票と、役目を終えた確定設計) と A3 (未実施・未確認の受入が票の中にしか無い物は残す) に当てる。当たる票が無ければ 0 本で終わり、要約を頼まない。
+
 ## 1. 引いている所を挙げる
 
 ```bash
@@ -71,10 +75,10 @@ python3 -B -m tests.infra.ci lint
 
 | 落ちた検査 | よくある理由 | 直し方 |
 |---|---|---|
-| `docs-orphans` | 新しい設計書が索引に無い | §2 の索引の行 |
-| `docs-tree` の相互リンク・決定 → 票 | 設計書どうしが互いにリンクした | 片方を文字の参照 (バッククォートのパス) に。基準値は増やさない |
-| `docs-tree` の現行 → アーカイブ | 移した票へのリンクが残った | `doc_delink_archive.py` |
+| `docs_navigation` (辿れない文書) | 新しい設計書が索引に無い | §2 の索引の行 |
+| `docs_navigation` の相互リンク・決定 → 票 | 設計書どうしが互いにリンクした | 片方を文字の参照 (バッククォートのパス) に。基準値は増やさない |
+| `docs_navigation` の現行 → アーカイブ (forbidden reference) | 移した票へのリンクが残った | `doc_delink_archive.py` |
 | 登録の spec | spec が移した票の名前のまま | 設計書のパスに替える |
-| `docs-status` | 完了した票が現行の棚に残った・進行中の票に完了の基準が無い | 移すか、`tools/docs_status_exceptions.json` に理由 |
+| `docs_status` | 完了した票が現行の棚に残った・進行中の票に完了の基準が無い | 移すか、`tools/docs_status_exceptions.json` に理由 |
 
-取り込みはスキル os32-land (文書だけの変更でも、`tools/` の基準を触ったら build が要る)。
+取り込みはスキル os32-land-docs (文書だけ)。`tools/` の基準 (`archive_refs_baseline.json`・`docs_status_exceptions.json`) を触ると文書だけでなくなるので os32-land。

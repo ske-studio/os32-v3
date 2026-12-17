@@ -12,13 +12,16 @@ memory は PM だけが読む。実装者・レビュアー・別の PM は読�
 | 決定の種類 | 書く所 |
 |---|---|
 | 設計・レビュー・依頼の前提 (何を想定しない、上限、手本の扱い、対象の機種) | [POLICY_DEV](../../../docs/POLICY_DEV.md) §10 の表に 1 行 (前提・中身・設計とレビューでの使い方・決定の日付) |
+| U 番号を振る決定 (ユーザーの言葉と効き方) | [DECISIONS](../../../docs/tasks/restructure/DECISIONS.md) の表の末尾に `U<次の番号>` の行。スキルと ROLES は「DECISIONS U74」の形で引く (`.claude/hooks/after_compact.sh` も変更を見る)。中身の規則は下の書く所にも書き、U 行と指し合う |
 | 承認の要る操作・要らない操作 | [ROLES](../../../docs/tasks/agents/ROLES.md) §6 の表に 1 行 (操作・承認・条件とやり方・日付) |
 | 運用の決まり (並行・待ち方・取り込みの順) | ROLES §6 の「運用の決まり」に 1 項目 |
 | 役とモデルの割り当て、検査の分担 | ROLES §0 |
 | 絶対の制約 | [CONSTRAINTS](../../../docs/CONSTRAINTS.md) (変える時はユーザーに確かめる) |
 | ある票・ある設計だけの決定 | その票の「ユーザー決定」の節 (量は、何の量かを含めて原文で) |
-| 現在地・止まっている/動いている | 最新の `docs/tasks/agents/HANDOVER_<日付>.md` |
-| 延ばした試験 | `docs/tasks/DEFERRED_TESTS.md` |
+| 現在地 | 書かない。`.claude/hooks/after_compact.sh` が git から出す (ROLES §0「取り込みの順」) |
+| 次の一手・判断待ち | [HANDOVER](../../../docs/tasks/agents/HANDOVER_2026-10-25.md) を 15 行以内で上書き |
+| main に入るまでの決め事 | `~/os32-tmp/run/PM_PENDING.md` に 1 行 (PM_BRIEF §7)。main に入ったら消す |
+| 延ばした試験 | `docs/tasks/DEFERRED_TESTS.md` (スキル os32-ledger) |
 
 書き方:
 
@@ -34,7 +37,7 @@ for id in docs_links docs_navigation docs_source_refs docs_status; do
 done
 ```
 
-文書だけの変更は、この検査を手元で回して main へ (スキル os32-land の「文書だけ」の行)。依頼文・レビューの依頼には、関係する行を前提として書く (スキル os32-delegate)。
+文書だけの変更も、この検査の後に候補に載せて CI の VERIFIED で main へ (スキル os32-land-docs、DECISIONS U74)。依頼文・レビューの依頼には、関係する行を前提として書く (スキル os32-delegate)。
 
 ## 3. memory に置いてよい物・置かない物
 

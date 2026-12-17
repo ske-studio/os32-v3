@@ -6,7 +6,7 @@ description: レビューを通った段 (作業木のブランチ) を push し
 # os32-land — 段の取り込み・CI・push
 
 規則の正典は [ROLES §0](../../../docs/tasks/agents/ROLES.md) (検査の段、全体検査は節目、検査中も main を編集してよい)。
-ここはその手順を 1 本にしたもの。
+ここはその手順を 1 本にしたもの。文書だけの候補はスキル [os32-land-docs](../os32-land-docs/SKILL.md) の 1 枚で足りる。
 
 > 候補を push する前に [ビルド §8-6](../../../docs/08_build.md#候補の-push-前の照合) に従い、確定 SHA の構成別入力を全件照合する。文書だけ・載せ直しも対象。失敗時は push しない。
 
@@ -91,8 +91,17 @@ U65: 毎回は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の�
 移行後は PM が最新の origin/main の完全 SHA を基点に、清潔な detached HEAD の候補作業木を用意する。両クロス環境を設定し、候補ルート、基点の完全 SHA、適用順の `段名=完全SHA`（親が一つのコミットごとに一つ）を渡す。
 
 ```bash
-~/os32-tmp/bin/build_candidate.py "$candidate" "$base" "A=$sha_a" "B=$sha_b"
+cd /home/hight/os32-v3 && git fetch origin main && base=$(git rev-parse origin/main)
+candidate=/home/hight/wt/os32-v3/int-<日付><記号>
+git worktree add --detach "$candidate" "$base" && cd "$candidate"
+CANDIDATE_MSG=<コミット文のファイル> TMPDIR=/home/hight/os32-tmp/run/<名>/tmp \
+  ~/os32-tmp/bin/build_candidate.py "$candidate" "$base" "A=$sha_a" "B=$sha_b"
 ```
+
+- `CANDIDATE_MSG` はコミット文の**ファイルのパス** (道具が `git commit -F` に渡す。無いとエディタが開いて止まる)。
+- `TMPDIR` は候補作業木の外 (中だと道具が断る)。
+- 差分の確認は 2 回。各回 `yes` を返す。
+- commit で落ちた時も、下の「停止したら」と同じく戻して最初から。手で commit して続けない (lint と plan が抜ける)。
 
 道具は各親との差分から `tests/registry.config_sources.toml` だけを除き、順に `git apply --3way --index` する。
 
@@ -100,7 +109,7 @@ U65: 毎回は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の�
 - 衝突などで停止したら、候補専用の detached HEAD の作業木で破棄する変更と未追跡ファイルを確認し、`git reset --hard <基点>`、`git clean -fd` の順で戻す。
 - 衝突した段の枝を前の段の先端（最初の段なら基点）に載せ直して衝突を解く。生成表は後で再生成するのでどちらを採ってもよい。解決後の完全 SHA で段の列を更新し、同じ基点から全段をやり直す。
 
-全段の登録・補足・製品の追加削除を索引で確認し、全生成 1 回の差分を確認する（各回 `yes`）。PM は段・内容・実装者・レビュー結果と Co-Authored-By、Claude-Session を記してコミットする。文書だけでも全件照合・lint・plan が成功した末尾の `<SHA> OK` の SHA だけを §3 で使う。
+全段の登録・補足・製品の追加削除を索引で確認し、全生成 1 回の差分を確認する (各回 `yes`)。PM は段・内容・実装者・レビュー結果と Co-Authored-By、Claude-Session を記してコミットする。文書だけでも全件照合・lint・plan が成功した末尾の `<SHA> OK` の SHA だけを §3 で使う。
 
 ## 3. 検査
 
@@ -108,17 +117,18 @@ GitHub の CI (ユーザー決定 2026-11-05、メインストリームを含む
 
 | 何を入れたか | 検査 |
 |---|---|
-| 文書だけ | push 前に対象の登録検査を ID で回す。取り込みには候補の VERIFIED と空の boots を使う。 |
+| 文書だけ | push 前に docs_* 4 本を回す。両機種の make all は回さない (U75)。取り込みには候補の VERIFIED と空の boots を使う。手順は os32-land-docs。 |
+| コードを含む | push 前に両機種の make all (`omake -j10 all`・`omake -j10 ARCH=ppc PLATFORM=powermac all`)。 |
 | すべての取り込み | 候補 SHA を `wt/int-*` に push し、計画で媒体を作る各機種の今回の起動記録を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` の成功を確かめる。 |
 
 - 待ちには上限を付ける。取り込み直しは PARALLEL_BRANCHES §3 の G と M の手順に従う。
 - 並列の枝が先に main に入ったら、新しい基点から §2 の全段を組み直して同じ枝に push し、CI を通し直す。
-- PM は候補作業木で `git push -f origin <SHA>:refs/heads/wt/int-<日付><記号>` を実行する。
+- PM は候補作業木で `git push -f origin <SHA>:refs/heads/wt/int-<日付><記号>` を実行する。その直前に `git fetch origin main && test "$(git rev-parse origin/main)" = "$base"` で基点を確かめる。違えば §2 から組み直す。
 - **候補の枝は候補ごとに `wt/int-<日付><記号>`** (DECISIONS U74、2026-11-28 の「記号を増やさない」を撤回): 受入を通った候補は main に入れて枝を消し、次の候補は新しい記号で作る。同じ候補の載せ直し・回し直しだけ同じ枝に force-push する。揃った候補は続けて入れ、基点のずれによる回し直しを減らす。
 
 ## 3-1. ゲストの受入と実機は CI の成果物から
 
-push と同時に pc98emu で対象の週次専用行を開始し、配布物が取れ次第、起動とゲスト項目を始める。CI 完了後に同じ run の最新 attempt の VERIFIED (計画のジョブと collect の成功) を確認し、受入の記録を揃えて land_gate を回す。CI 失敗時は受入結果を破棄して候補を組み直す。
+push と同時に受入を始める流れは ROLES §0「取り込みの順」(正典)。
 
 PC-98 と計画の PowerMac 像 (`ppc-<image>-<SHA>-a<attempt>`) はそれぞれ `gh run download <run> -n <配布物名>` で取得する。別の attempt の記録は使わない。対象機種ごとに媒体・sha256・artifact_id・到達点・ログを記録する。
 
@@ -131,7 +141,7 @@ PC-98 と計画の PowerMac 像 (`ppc-<image>-<SHA>-a<attempt>`) はそれぞれ
 
 今までに踏んだもの:
 - 状態行が語彙の外 (`docs/POLICY_DEV.md` §8 の表: 計画 / 設計中 / 実装中 / 受入待ち / 受入完了・実機確認待ち / 受入完了 / 撤回 / 完了記録 / 草案 / 現行。「計画中」「実装完了」は語彙の外)。
-- gshell を rustc で直に組む fixture が、build.rs の作る OUT_DIR のファイルを知らない (`test_gui_desc.py` の build_fixture に足す)。
+- gshell を rustc で直に組む fixture (`tests/input/gshell_excl.py` など) が、build.rs の作る OUT_DIR のファイルを知らない (fixture の組み立てに足す)。
 - `tests/registry.toml` の `sources`に入力が無く、変更しても試験が選ばれない。
 - 作業木の `assets/fonts` に IPAex が無い (同意済みの main から写す、gitignore)。
 - CI だけ落ちる: CI は 32bit の試験を native で走らせる (手元は qemu)。`HOST32_RUNNERS="native qemu"` で再現する。
@@ -140,7 +150,7 @@ PC-98 と計画の PowerMac 像 (`ppc-<image>-<SHA>-a<attempt>`) はそれぞれ
 - main への push では、同じ SHA・基点の `wt/int-*` の最新 attempt で計画と集計の成功を確認できれば、plan に候補の run ID を記録して残りを省く。`tools/ci_fetch.sh --sha <SHA>` はその候補から VERIFIED の媒体を取る。確認できなければ通常どおり実行する。
 - 省いた main の run はキャッシュを保存しない。キャッシュのキーの入力 (apt の一覧・クロスの版・フォント) を変えた候補を取り込んだ後は `cache-warm --ref main` を回す。
 
-- CI の待ち: `gh run watch` を何本も裏で回さない (3 秒ごとに問い合わせて、API の上限 1 時間 5,000 回を使い切る)。`gh run list` を数分おきに 1 回。
+- CI の待ちはスキル os32-ci-read の「候補の run を待つ」の 1 本だけ。`gh run watch` を何本も裏で回さない (API の上限 1 時間 5,000 回を使い切る)。
 - 揺れる試験: 全部のジョブを回し直して (`gh run rerun <id>`) 通したら、検査の名前・落ち方・日付を `docs/tasks/DEFERRED_TESTS.md` に行で残す。同じ検査の 2 回目が出たら、直すまで行を閉じない (回し直しで通す運用を常態にしない)。
 
 ## 5. main への取り込みと CI
@@ -166,8 +176,7 @@ git -C "$main_tree" push origin main
 ## 6. 記録
 
 - 票の状態行に段の着地と受入の証拠の所在。延ばした試験は `docs/tasks/DEFERRED_TESTS.md` に 1 行。
-- 台帳の行を閉じるとき: 証拠 (RESULT.md) を確かめ、閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) の末尾へ
-  `| ID | 中身 | 日付 | 証拠の所在 — 何で閉じたか |` を足し、現行の台帳から行を消して状態行を更新。
+- 台帳の行を立てる・閉じる・消すときはスキル [os32-ledger](../os32-ledger/SKILL.md)。
 - 節目では HANDOVER の次の一手と判断待ちだけを 15 行以内で上書きする。現在地は `.claude/hooks/after_compact.sh` が git から表示する。
 
 取り込み前に最新 attempt の plan.json で main の基点、対象の媒体・検査、対象外の理由を確認する。plan が欠けた run は取り込めない。

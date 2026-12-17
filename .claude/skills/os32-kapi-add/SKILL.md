@@ -28,7 +28,7 @@ description: OS32 の KernelAPI (KAPI) を追加・変更するときに使う�
   生成物を手で触ったか、kapi.json の既存部分を動かしている。
 - **前の口は変えない。** 検査 `kapi_abi` (KAPI_SPEC §3-4) が CI の明示した基点の口の並びと比べる。定義のハッシュを固定する試験は無い (足すだけなら直す値は無い)。壊すのが正しい時 (ユーザーが決めた破断だけ — CONSTRAINTS [ABI]) は、KAPI の版上げ・ABI の世代・コミットの本文の `KAPI-Break: <対象の口・理由>` の行の 3 つを同じ差分に揃える (§3-4)。
 - **レビュー済みの指紋を追従させる。** KAPI を変えると、試験が固定で持つ指紋 (HWDEV・FEP) が変わる。一覧は [ROLES §4-3](../../../docs/tasks/agents/ROLES.md) の表。
-- **差分ビルドは無言で壊れる** ([ABI])。構造体が変わるので `make clean` → `make all`。
+- **差分ビルドは無言で壊れる** ([ABI])。構造体が変わるので `make clean` → `make all`。PowerMac は `make ARCH=ppc PLATFORM=powermac all` (`PLATFORM=powermac` だけでは組めない)。PowerMac の側には clean の規則が無いので、出力木 `build/out/ppc-powermac` を消してから組む。
   古い `syscalls.o` が残ると `malloc` が全部 ENOMEM になる類の症状が出る ([CONSTRAINTS](../../../docs/CONSTRAINTS.md#abi-kernelapi))。
 - **外部 apps/game は H-7 で持越し中**。[再開条件](../../../docs/tasks/v3/T2H_EXTERNAL_GATE.md#再開前に揃える-8-項目) を満たし、
   再開を決定した後だけ `make external` で再構築する。

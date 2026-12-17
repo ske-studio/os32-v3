@@ -18,7 +18,7 @@ git worktree add -q -b wt/<名> ~/wt/os32-v3/<名> <基点の SHA>
 - **枝は流れごとに 1 本** ([PARALLEL_BRANCHES](../../../docs/tasks/agents/PARALLEL_BRANCHES.md) §1 の 0、ユーザー指示 2026-11-28): 同じ流れの次の段・レビューの直し・設計の後の実装は、今ある作業木と枝で続ける (新しい `wt/<名>` を作らない)。新しく作るのは、並列に別の流れを始める時だけ。
 - **実装も、デバッグと修正も astra、直しのレビューは Opus の reviewer** (U57・U69、ROLES §0)。レビューや受入で出た指摘の直し・落ちた所の原因調べと直しは、`codex_run.sh <名> gpt-6.3-astra <作業木> <PACK>` で astra に頼む (書き込みあり、同じ作業木)。直しの差分は `Agent(subagent_type: "reviewer")` に読ませる。astra の新しい段の実装と設計票のレビューは sol。
 - 触るファイルが重ならない段は並列で出す。重なるなら順に (先の段を取り込んでから次を作る)。
-- **依頼の大きさ**: 1 回の依頼は ROLES §0「段の大きさ」の 1 段 (半日〜1 日) まで。Tx でまとめるときも codex の timeout (7100 秒 ≈ 2 時間) に収まる量にする。
+- **依頼の大きさ**: 1 回の依頼は ROLES §0「段の大きさ」の 1 段 (半日〜1 日) まで。Tx でまとめるときも codex の timeout (codex_run.sh の 7000 秒 ≈ 2 時間) に収まる量にする。
 - 依頼より前に、設計の「送り項目」(前の段のレビューで後へ回した指摘) を確定設計の末尾に書いておく。確定設計の所在はリポジトリの写し `docs/decisions/<領域>/` (os32-design-rally §1)。~/os32-tmp/run/ の final だけに書かない。
 
 - **手本がある移植** (コンパイルを全部の実装の後に) は [PORT_FLOW.md](../../../docs/tasks/agents/PORT_FLOW.md) の §3 (設計の段の点検) と §4 (依頼に必ず書くこと) を依頼に入れる。
@@ -32,9 +32,9 @@ git worktree add -q -b wt/<名> ~/wt/os32-v3/<名> <基点の SHA>
 仕事: 確定設計 <所在> の §6 の段 **<段> だけ** (<中身>)。読む所: <節の番号と末尾の送り項目>。<他の段・他の実装者が触るファイル> には触らない。**設計に書いていない実装が要ったら、その部分は作らずに止めて、報告の「設計の欠け」に何が足りないかを書く** 止まる前に、その点を前提 (前景 1 本・協調切替、攻撃者はいない、現実に届かない番号の一周、装置の故障への手当ては要らない、POLICY_DEV §10) に当てる。前提の下で起きない場合 (同時の呼び手、呼出しの途中で他者が状態を変える、わざと壊した入力、届かない一周、装置の故障) の扱いが設計に無いのは欠けではない。その場合の分岐・試験・変異は作らず、報告の「前提で扱わない場合」に 1 行ずつ挙げて進む。前提の下でも起きる場合 (確保の失敗・アプリの誤った引数・終了・mode の切替) で、設計が戻り値・順・寸法を決めていない物だけを「設計の欠け」として止まる (U71。欠けを埋める権限は渡さない、PM とレビュアーが「前提で扱わない場合」を見る)。 (PM が設計者に設計を埋めさせてから続きを頼む)。小さな判断 (名前・置き場・試験の形) は「未決」に書いて進めてよい。
 新しい [[check]] は tests/registry.toml の末尾にまとめず、同じ subsystem の最後の登録の直後に足す。
 新しいソースを足す時は build/sources/ownership.mk に所属を宣言し、OWN_COMPILE_SET の対象集合またはファイル単位の OWN_COMPILE でコンパイルする構成を登録し、src_owner と build_sources で確かめる。
-完了条件: ROLES §0「検査」に従う。基点 <SHA>、触った像 <対象>、対象の登録検査 <ID と構成> を指定する。手本がある移植は PORT_FLOW の例外に従う。CROSS_DIR=/home/hight/opt/cross を明示 (作業木に .env は無い)、`make` は `/home/hight/os32-tmp/bin/omake` で回す (鍵を取ってから make を呼び、ビルドを重ねない。検査の中の make も PATH の make-lock で 1 回ずつ鍵を取るので、検査をまとめて回す命令は omake で包まない。鍵が塞がっていてもあきらめずに待つ。PM_ENV「ビルドを重ねない」)、ccache は共有の `CCACHE_DIR=/home/hight/os32-tmp/ccache-shared` (上限 10 GB。作業木の外でも相対パスで組むので main の分が当たる。run の置き場に ccache を作らせない。ユーザー決定 2026-12-12)、ログは ~/os32-tmp/run/<名>/、合格に数えるのは最後の変更より後のログだけ。並列の試験が Inconsolata の .part を取り合って落ちたら単独で再実行し報告に書く。 週次専用 (`--gate weekly`) の検査は実装者に回させない。回せない・ERROR の物は報告に挙げさせ、PM が pc98emu に頼む (U62)。
+完了条件: ROLES §0「検査」に従う。基点 <SHA>、触った像 <対象: PC-98 は `omake -j10 all`、PowerMac は `omake -j10 ARCH=ppc PLATFORM=powermac all` (`PLATFORM=powermac` だけでは組めない)>、対象の登録検査 <ID と構成> を指定する。手本がある移植は PORT_FLOW の例外に従う。CROSS_DIR=/home/hight/opt/cross を明示 (作業木に .env は無い)、`make` は `/home/hight/os32-tmp/bin/omake` で回す (鍵を取ってから make を呼び、ビルドを重ねない。検査の中の make も PATH の make-lock で 1 回ずつ鍵を取るので、検査をまとめて回す命令は omake で包まない。鍵が塞がっていてもあきらめずに待つ。PM_ENV「ビルドを重ねない」)、ccache は共有の `CCACHE_DIR=/home/hight/os32-tmp/ccache-shared` (上限 10 GB。作業木の外でも相対パスで組むので main の分が当たる。run の置き場に ccache を作らせない。ユーザー決定 2026-12-12)、ログは ~/os32-tmp/run/<名>/、合格に数えるのは最後の変更より後のログだけ。並列の試験が Inconsolata の .part を取り合って落ちたら単独で再実行し報告に書く。 週次専用 (`--gate weekly`) の検査は実装者に回させない。回せない・ERROR の物は報告に挙げさせ、PM が pc98emu に頼む (U62)。
 媒体の照合は U61 に従い、統合 ISO・PowerMac 媒体は木のパス・各ファイルの sha256・起動に効く欄を比べる。全バイトの比較を頼むのは vmkernel・D88 等の像の本体だけ。
-返答本文に報告 (25〜35 行以内: 変更ファイル、試験と変異の結果ログの所在、設計からの逸脱、未決)。 あわせて `~/os32-tmp/run/<名>/` に決まった名前のファイルを書かせる (2026-12-16 承認、flow-audit 案 7): `RESULT.md` (検査と変異の件数・未実施の物・像の大きさの前後・触った週次専用の行 `touched_checks.py --weekly-rows`)、`COMMIT_MSG.txt` (コミット文の下書き、1 段落)。PM はこの 2 つを読む。
+返答本文に報告 (25〜35 行以内: 変更ファイル、試験と変異の結果ログの所在、設計からの逸脱、未決)。 あわせて `~/os32-tmp/run/<名>/` に決まった名前のファイルを書かせる (2026-12-16 承認、flow-audit 案 7): `RESULT.md` (検査と変異の件数・未実施の物・像の大きさの前後・触った週次専用の行 `python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <基点> --weekly-rows`)、`COMMIT_MSG.txt` (コミット文の下書き、1 段落)。PM はこの 2 つを読む。
 ```
 
 - **実装者に設計を埋めさせない** (ユーザー 2026-12-06「astraの設計の埋めを勝手にさせないでください」「内部の欠けは推奨案で決めて続ける。これは絶対だめです。明示的に言ってはなりません」): 依頼に「欠けは推奨案で決めて続ける」「設計者の判断で決めてよい」など、実装者に設計の欠けを埋める権限を与える言葉を書かない。実装者は欠けに当たったら止まって報告し、PM は設計の往復 (起草とレビューは別のモデル) で埋めてから続きを頼む。
@@ -63,10 +63,10 @@ git worktree add -q -b wt/<名> ~/wt/os32-v3/<名> <基点の SHA>
 ```bash
 ~/os32-tmp/bin/codex_run.sh <段> <モデル> <作業木> ~/os32-tmp/run/<段>/PACK.md   # すぐ戻る。ログは run/<段>/impl.log、最後の行が rc=N
 # <モデル> は正式なモデル ID (呼び名との対応は ROLES §2 の表: gpt-6.1-terra・gpt-6.2-sol・gpt-6.3-astra)。起動の直後に impl.log の `model:` 行を確かめる
-~/os32-tmp/bin/watch_new.sh <段>/impl.log [<別の段>/impl.log ...]                  # 別の Bash 呼び出しで run_in_background
+~/os32-tmp/bin/watch_any.sh                                                         # 別の Bash 呼び出しで run_in_background (名前の一覧なし、PM_BRIEF §8)
 ```
 
-- `watch_new.sh` は、段が終わった (最後の行が `rc=`)・10 分ログが伸びない・混雑・15 分の見回り のどれかで知らせる。知らせが来たら中身を見て (途中は `~/os32-tmp/bin/progress.sh`)、まだ走る段があれば張り直す。
+- `watch_any.sh` は、直近 12 時間の段のどれかが終わった (impl.log の最後の行が `rc=`) ら `done <段>` を出して終わる。知らせが来たら中身を見て、まだ走る段があれば張り直す。途中の伸びは定期の確認 (os32-pm-tick) と `~/os32-tmp/bin/progress.sh <段>` で見る。
 - 自前の待ちを書かない。理由 (2026-11-04〜05): nohup で切り離した codex は終わっても知らせが来ず 2 時間半気づかなかった、ログの `rc=` を grep して試験の出力の `rc=0` と取り違えた、`grep '[c]odex exec'` が起動した Bash の `bash -c` の行に一致してすぐ終わる番号を待った (2 回)、`pgrep -f` が自分に一致した。
 - 依頼は `<<'EOT'` (引用符つき) の heredoc でファイルに書いてから渡す (バッククォートがシェルに解釈されて依頼が欠けた)。`--add-dir` は書き込みも許すので、codex_run.sh が渡す run の置き場のほかは足さない。
 - 機能 PM (サブエージェント) の依頼にも、この 2 行の使い方をそのまま書く。
@@ -80,7 +80,7 @@ git worktree add -q -b wt/<名> ~/wt/os32-v3/<名> <基点の SHA>
 
 ## 4. レビューの依頼の型
 
-astra の実装・設計票のレビュアーは **sol** (`gpt-6.2-sol` を codex の read-only で、`~/os32-tmp/bin/codex_run.sh <名>-rv gpt-6.2-sol /home/hight/os32-v3 <PACK>`)。astra の直しは Opus reviewer が読む (U69)。sol は作業木を読めるので、依頼に作業木のパスと基点を書く。codex の sandbox は GitHub に出られないので、CI の実物の照合が要る時は PM が取って置く。
+astra の実装・設計票のレビュアーは **sol** (`gpt-6.2-sol` を codex の read-only で、`~/os32-tmp/bin/codex_run.sh <名>-rv gpt-6.2-sol /home/hight/os32-v3 <PACK>`)。astra の直しは Opus reviewer が読む (U69)。sol は作業木を読めるので、依頼に作業木のパスと基点を書く。C の差分は、レビューに出す前に `Agent(subagent_type: "constraints-scan")` (Haiku、読むだけ) で機械的に読める制約を先に見て、結果をレビュー依頼に添えてよい (判定の権限は無い)。codex の sandbox は GitHub に出られないので、CI の実物の照合が要る時は PM が取って置く。
 
 ```
 OS32 (/home/hight/os32-v3) の <書き手> 実装 <段> を読み取りだけでレビューしてください。対象 `git -C /home/hight/wt/os32-v3/<名> diff <基点>..HEAD` (<生成物・試験は流し見>)。設計は <所在> (<節>)、報告 ~/os32-tmp/run/<名>/report.md (逸脱 N 件・未決 M 件)。トークン節約: <中心に読むファイル>。試験は回さない。
@@ -90,7 +90,7 @@ OS32 (/home/hight/os32-v3) の <書き手> 実装 <段> を読み取りだけで
 ```
 
 - **直しの依頼** (U72、ユーザー 2026-12-15): 「指摘をすべて直して」と書かない。PM が指摘ごとにきっかけ (通常の操作・確保の失敗・誤った引数・終了・mode の切替) を確かめ、前提 (U71) の下で起きる物の番号だけを選んで渡す。前提外の指摘は直しにも持越しにも送り項目にも写さない。直しに付ける試験は、きっかけを通常の入口から起こせる物だけ (失敗の道を通らせる故障の注入を足させない)。
-- **Opus の reviewer の結果は PM がファイルに残す** (U72): 返ってきた報告の全文を `~/os32-tmp/run/<名>-opus/REVIEW.md` に保存してから、直し・持越しを決める。
+- **Opus の reviewer の結果は PM がファイルに残す** (U72): 返ってきた報告の全文を `~/os32-tmp/run/<名>-fix-opus/REVIEW.md` に保存してから、直し・持越しを決める。
 - 「要修正」でも直しが数行なら PM が作業木で直して試験を回し、その直しを書き手と別のモデルに見せる (小さい差分のまとめレビュー)。
 - 軽い指摘で次の段に回すものは、確定設計 (`docs/decisions/<領域>/` の写し) の末尾に「<段> の取り込みで <次の段> へ送る項目」として書き、同じ取り込みでコミットする。票の送り項目の表 (例 [TASK_REALHW_RECOVER](../../../docs/tasks/realhw/TASK_REALHW_RECOVER.md) §4) にも 1 行足す。
 - 取り込みは os32-land。

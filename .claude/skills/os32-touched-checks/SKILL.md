@@ -16,9 +16,9 @@ python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <REV> --w
 
 ## 出力の読み方
 - **■ 直接**: 検査の `sources`・`config_sources`・本体 (`tests/<subsystem>/<id>.py`)・変異の `replace` がそのパスを名指しする物 (`direct_checks`)。**実装者が回すのはこれ**。足した・触った検査は `--mutate` も付ける (os32-delegate)。
-- **■ CI の影響選択**: push の `restructure-build` が選ぶ全件 (`impact`)。カーネルや `.gitignore`・`.claude/` に触ると `full`・`kernel` で数百件になる。手元で全部は回さず、CI と PM の節目の全体検査に任せる。全件の行は `--all`。
+- **■ CI の影響選択**: push の `restructure-build` が選ぶ全件 (`impact`)。カーネルや `.gitignore`、`.claude/` の文書でない物 (この `.py` など) に触ると `full`・`kernel` で数百件になる。`.claude/` の文書 (`.md`) は文書の扱い (`tests/support/impact.py` の `claude_doc`)。手元で全部は回さず、CI と PM の節目の全体検査に任せる。全件の行は `--all`。
 - 直接が 0 件でカーネル・装置のコードに触っているなら、検査の登録漏れを疑い PM に上げる (os32-test-basis)。
 
 ## 注意
 - 選択の正典は `tests/support/impact.py` と CI。このスクリプトはその関数を呼ぶだけで、規則を持たない。結果が CI と違ったら CI を採り、スクリプトを直す。
-- 作業木で回すときは作業木の中で実行する (`git rev-parse --show-toplevel` を根にする)。
+- 作業木で回すときは作業木の中で実行する (`git rev-parse --show-toplevel` を根にする): `cd /home/hight/wt/os32-v3/<名> && python3 -B .claude/skills/os32-touched-checks/touched_checks.py`。

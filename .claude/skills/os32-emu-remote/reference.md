@@ -1,0 +1,46 @@
+# os32-emu-remote の参考 — pc98emu の構成・台本・負荷
+
+PM の手順と依頼の型は [SKILL.md](SKILL.md)。ここは pc98emu の側の構成・台本・実測で、依頼のたびには読まなくてよい。
+
+## 1. 構成 (2026-11-19 に作り、2026-12-03 に枠 2〜5 を rev108 で作り直した)
+
+| 物 | 所在 |
+|---|---|
+| セッション | Remote Control の `pc98emu` (名前は変わり得るので毎回 `ListAgents`)。役は受付・受入・ログの照合 |
+| 機械 | Windows 11 + WSL2 (mirrored)、16 コア。Smart App Control は Off (自前ビルドの無署名の NP21/W を動かすため、ユーザーが 2026-11-19 に切った) |
+| リポジトリ | 向こうの `~/os32-v3` (読むだけ、push しない)。GitHub は**読み取りだけの権限** (Contents・Actions を Read-only の fine-grained token。push・PR・CI の起動はしない) |
+| 像 | **restructure-build の配布物** (`os32-<枝>-<SHA7>-a<attempt>`) を `gh run download` で取る。向こうではビルドしない (クロスコンパイラは入れない) |
+| NP21/W | `C:\np21w-rev108` (rev108β1、本線の機械から写した ai-debug 版の exe・ROM・ini。2026-11-19 の初めの置き場は `C:\np21w`)。ROM と NHD は著作権物・作業物なので**外へ出さない** (GitHub にも上げない) |
+| 枠 | 受入に使うのは枠 2〜5 (下の §2 の「PC-98 の枠 2〜5」)。枠 N の デバッグの API は `aidbport=8025+100(N-1)`、LAN の口は `NP2NETSOCK=127.0.0.1:8026+100(N-1)` (host agent の待ち受けも同じ番号)。**8025〜8028 の連番にしない** — mirrored の WSL は loopback を共有するので、枠 2 の API が 8026 で待つと枠 1 の LAN の口がそこへつながる (2026-11-19 の試しで判明)。 |
+| 元の NHD | `C:\np21w-rev108\base\os32.nhd` (読むだけ)。枠の NHD はここから戻す |
+| 本線からの ssh | `ssh pc98emu` (LAN、`hight@192.168.1.23:2222` の WSL の sshd、鍵だけ) と `ssh pc98emu-ts` (tailscale、同じポート)。どちらも `~/.ssh/config`。LAN が時間切れの時は `pc98emu-ts` を使う (`pm_status.sh` は `pc98emu-ts`) |
+
+## 2. 台本と枠
+
+- **定型の受入は pc98emu の台本 `[SLOT=N] ~/art/tools/acc.sh <reqNN> <run> <前の reqNN> [d88 の sha256] [core の sha256] [powermac の sha256]`** (SLOT は 2〜5、既定 2、bootrec108b.sh・fullinstall108b.sh も同じ SLOT に従う) (2026-12-03 に pc98emu が作成): 取得 → FD の ver → PowerMac 2 像 × 2 CPU → HDD の起動記録 → CI 完了後に VERIFIED の確認、の順で頼む。台本が先に VERIFIED を待つ場合は取得と起動を分けて先に行う。core・powermac の sha256 にはそれぞれの boot.iso の値を渡す (req186)。push 時は req 番号・候補 SHA・対象行を渡し、run・attempt・配布物名・sha256 は判明次第同じ依頼に追記する。ほかの道具: `~/art/tools/d88tonfd.py`・`nfdcheck.sh` (NFD の像と全セクタ照合)、`~/art/tools/v86mouse/` (V86 のバスマウスの試験の IPL、D88 と NFD、`v86mouse.py` で /api/mouse から照合、HDD 起動で v86 -b)。
+- **QEMU は同時に 2 本まで** (ユーザー 2026-12-03「qemuの枠を減らしましょうか。2にします」— 並列にした時間帯に PowerMac の時間に敏感な検査が 7 本、QEMU の観測の期限切れや USB の待ち時間切れで落ち、HDD のインストールの 1 本が約 1,850〜2,030 秒と 1 本ずつの時の約 3 倍): acc.sh の PowerMac の段は core の 2 本 (7450+7455) → powermac の 2 本の順。週次の自動も既定の並列は 2。負荷の目安はユーザー「QEMUでの並列に比べて余裕がある、並列数をもっととっても良い、QEMU1枠に付きPC98は6枠ぐらい割り当てても良い」。PM の解釈では QEMU を使わない時は NP21/W の枠 2〜8 を使える。時間に敏感な検査 (QEMU の観測の期限・USB の待ち) は、並列の負荷で落ちたら 1 本ずつで回し直して環境かコードかを決める。
+- 時間を比べる走行は操作ごとに同じ並列本数に揃え、開始から終了まで本数が一定の試行だけ採用する。req189 の char・方式 0 の outer p50 は 2 本で +0.084%、単独同士の差は 0.015%。4 本で差が 0.5% を超えたら採時は 2 本にし、方式の選定では 0.5% 未満を差なしとする。
+- **日曜の深夜の自動の週次** (U63、2026-12-03 に pc98emu が作成): 台本 `~/art/weekly/weekly.sh` (origin/main の先端を `~/ppc-wt/weekly` に detach → plan `--gate weekly --mutate` → bundle ごとに run (並列 2、ppc の bundle は `~/art/tools/.qemu.lock` の flock で 1 つずつ) → collect)。Windows タスクスケジューラ「pc98emu weekly」はユーザーが登録済み (12-04)。毎週月曜 01:00 JST (初回 12-07)、ログオン中だけ実行し、スリープは解除しない。`wsl.exe -d Ubuntu-26.04 -u hight -- ~/art/weekly/weekly_task.sh` が weekly.sh を呼ぶ。結果は `~/art/weekly/<日付>/` (STATUS・summary.md・failures.txt・bundles.tsv・logs/)。止め方: 次の回は `touch ~/art/weekly/DISABLED`、走っている回は `~/art/weekly/stop.sh`、二重の起動は flock で断る。知らせ: 月曜に pc98emu のセッションが STATUS を見て PM に送る (FAIL は回し直しでの切り分け付き、外向きの issue は使わない)。
+- **PC-98 の枠 2〜5** (2026-12-03 に pc98emu が用意、U62): どれも rev108β1・clk_mult=100・標準の構成。枠 N の aidbport は 8025+100(N-1)、NP2NETSOCK は 8026+100(N-1)、ini は `C:\np21w-rev108\np21x64w-iN.ini`、NHD・起動 FD は `C:\np21w-rev108\iN\` (base は `C:\np21w-rev108\base\os32.nhd`)、HostDrv は `C:\os32-N`。ソフト 86 の c41 の ini は枠 2 だけ。pc98emu の道具: `~/art/tools/s108.sh N` (枠 N の URL・HOSTDRV_DIR)、`~/art/tools/fdslot.sh N <d88> <out>` (枠 N で FD 起動の ver → 停止 → NHD を base に戻す)。
+
+週次の PC-98 段は `pc98min.sh`・`acc_min.py` で 16 項目を実行 (項目約 85 秒、段全体約 330 秒)。STATUS の 2 行目は `pc98-min`、`NOPC98=1` で省略。S1 は鍵盤で打ち、シリアルの owner-exit で判定する。週次診断は `tools/ops/kselftest_weekly.sh` で導入済み HDD の複製に印を置き 1 回起動する (約 37 秒、[設計](../../../docs/decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md))。
+
+hsync の終了は印のファイルを待って判定する (12-03 修正、HDD 段の実測 23 分から 3.5 分)。
+
+## 3. pc98emu の中の流れ (向こうの型。依頼に毎回は書かない)
+
+1. 依頼は並べて受けてよい (SKILL.md §2 の並列の範囲)。依頼ごとに使い捨ての枠 (2〜5) を割り当て、NP21/W を使う項目どうしだけ順に回す。
+2. 使う枠の NP21W_AIDEBUG_URL と HOSTDRV_DIR を設定し、候補媒体を起動して依頼の項目を確かめる。
+3. pc98emu が各項目をログの実物と照合し、ログのパスと結果を本線に返す。
+4. 使った枠を止め、NHD を base の写しに戻してから次の依頼を受ける。
+
+## 4. 今わかっている落とし穴
+
+- 1 回目の `hsync` は出力が途中で切れることがある (`[aidebug: timeout waiting for EOT]`)。2 回目の `copied=0 errors=0` で揃ったと見る (本線の機械でも同じ)。
+- 自前ビルドの NP21/W は署名が無い。Windows の Smart App Control が On だと起動できない (CodeIntegrity 3077)。
+- NP21/W の ai-debug 版を更新したら、本線の `~/np21w-src` で組んだ exe を ssh で pc98emu の NP21/W の置き場 (§1) に置き、pc98emu に枠の立て直しを頼む。
+  - **ssh (pc98emu、192.168.1.23:2222) がつながらない時** (2026-11-24 は時間切れ): 本線で組んだ exe を非公開のリポジトリ `ske-studio/np21w` の pre-release に添付し、pc98emu が `gh release download <tag> -R ske-studio/np21w` で取って sha256 を照らし、**別名** (例 `C:\np21w\np21x64w-keyedge.exe`) で置いて使い捨ての枠にだけ `--exe` で使う (ユーザー承認 2026-11-24「非公開 release に置く」)。pc98emu の機械には NP21/W を組む道具 (VS Build Tools・yasm・nasm) が無い。受入の台本は `np21w_ctl.py start/stop` に同じ `--exe` を渡す。一時の ini は書いて閉じてから渡す (開いたままの一時の ini は drvfs 越しに NP21/W が読めず aidebug 無しで上がる、依頼 48)。
+- 新しく写した HostDrv の置き場は mtime がゲストと合わないので、最初の `hsync` は内容の比べで長くなる (1 回で揃う)。base の NHD の中身は古い版のことがあるので、使う前に `hsync --no-backup` が要る。
+- 負荷 (2026-11-19 の実測、Ryzen 7 7730U・16 論理): 待機中は 1 本で 1 コアの 11〜21%、`hsync -n` 中は 40〜78% を数秒。2 本同時で全体の CPU は最大 16.8%。重い試験と NHD の同時書き込みは未測定。
+- 枠を切り替える時は NP21W_AIDEBUG_TOKEN_FILE を外すか、その枠の token に書き換える。
+- 起動中の 1 本の写しを取ると壊れた写しになる。NHD を写す時はその枠を止める。
