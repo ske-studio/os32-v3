@@ -104,7 +104,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | P0 | ★ [POLICY_LIGHT](TASK_POLICY_LIGHT.md) | P1 の所要の判定 (ランナーへの切替の後の取り込みで測り直す)。P3(b) は触る時に直す、P4 は見送り |
 | P0 | [CI_REWORK](TASK_CI_REWORK.md) | S0〜S2 は完了。S3〜S7 は `restructure/P6.md` に移した (この票では進めない) |
 | P1 | [FONTPERF](TASK_FONTPERF.md) | 画面確認の項目 (台帳 T7B-REALHW、Ra266) |
-| P1・P2 | [T4〜T6b](TASK_T4_T6_MODULES.md)・[T7](TASK_T7_AND_FOLLOWUPS.md) | 実機の回 (T4T7-RH・KSTK-DF・T7B-REALHW)、ゲストの未照合 (T4C1-GUEST・T4B-EXT2・T5A2-GUEST・T5B5-GUEST)、構成別の H-4。T6b-1/2 は圧縮像が 406.4KiB に近づいた時だけ |
+| P1・P2 | [T4〜T6b](TASK_T4_T6_MODULES.md)・[T7](TASK_T7_AND_FOLLOWUPS.md) | 実機の回 (T4T7-RH・KSTK-DF・T7B-REALHW)、ゲストの未照合 (T4C1-GUEST・T4B-EXT2・T5A2-GUEST)、構成別の H-4。T6b-1/2 は圧縮像が 406.4KiB に近づいた時だけ |
 | P3 | [HAL_WIRING](TASK_HAL_WIRING.md) | W7 (キャッシュ整合) の実機 |
 | P3 | [TICK_1KHZ](TASK_TICK_1KHZ.md) | 実機 Ra266 での残りの測り (票 §2・§3 と持越し台帳) |
 | P3 | [PERF_PROFILE_PLAN](PERF_PROFILE_PLAN.md) | P1 は main (151911107)。P2〜P5 と計画 §5 の決めていただく事が残る。P0 の計測の記録は無い |
