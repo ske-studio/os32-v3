@@ -99,7 +99,9 @@ runs:
           # Keep the runner's default mirrors and let apt handle fallback.
           # Stage debs before install: apt cleanup hooks may remove the originals.
           if [ "$APT_CACHE_HIT" != 'true' ]; then
-            sudo apt-get -o Acquire::Retries=8 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y --no-install-recommends --download-only "${packages[@]}"
+            apt_dl() { sudo apt-get -o Acquire::Retries=8 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y --no-install-recommends --download-only "${packages[@]}"; }
+            # The runner image's index can name security debs that the mirror already replaced (404).
+            apt_dl || { sudo apt-get update; apt_dl; }
             find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t "$RUNNER_TEMP/apt-archives" {} +
           fi
           if [[ "$WARM_CACHE" = 'apt-only' || ( "$WARM_CACHE" = 'true' && "$CROSS_CACHE_HIT" = 'true' ) ]]; then
