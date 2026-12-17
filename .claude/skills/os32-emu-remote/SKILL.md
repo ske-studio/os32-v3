@@ -70,7 +70,7 @@ description: NP21/W の受入 (エミュレータの試験) を、別の機械�
 | V86 | `v86 -t` は OK。`v86 -g -t` は kdebug on で OK、off で `could not start`。 |
 | kdebug | on・off の各設定が再起動後も保たれ、on で pair の CRC が像と一致し、mem・peek が応答する。 |
 | exec | `math_test` 110/110 の後にシェルへ戻り `ver` が応答。t5a_display から kbd_echo・kbd_echo.bin を起動し、打鍵が表示され、q で戻る。 |
-| FAT | ファイルを作成・更新し、各時刻と操作時刻の差が 2 秒以内。 |
+| FAT | ファイルを作成・更新し、各時刻と操作時刻の差が 2 秒以内 (FAT のディレクトリ項目の時刻は 2 秒刻みで記録されるため)。 |
 | GUI / 端末 | 打鍵、GUI の出入り、端末 2 つの起動・切替・終了を確認し、終了後の leftover・audit_fail がともに 0。 |
 
 週次の PC-98 段は `pc98min.sh`・`acc_min.py` で 16 項目を実行 (項目約 85 秒、段全体約 330 秒)。STATUS の 2 行目は `pc98-min`、`NOPC98=1` で省略。S1 は鍵盤で打ち、シリアルの owner-exit で判定する。週次診断は `tools/ops/kselftest_weekly.sh` で導入済み HDD の複製に印を置き 1 回起動する (約 37 秒、[設計](../../../docs/decisions/kdebug/KSELFTEST_SPLIT_DESIGN.md))。
