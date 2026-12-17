@@ -935,18 +935,24 @@ mutations = [
 [[check]]
 id = "sfs_stale_peer"
 x86_seconds = { pc98 = 5 }
+ppc_seconds = { powermac = 5 }
 spec = { path = "docs/design/fs/serialfs/sfs_client.md", section = "LAN の絶対期限と peer の確定" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "build/lan-module.mk", "tests/support/fixtures/sfs_stale_peer"]
-environment = "linux-x86-cross"
-arch = { x86 = ["pc98"] }
-weekly_only = ["pc98"]
+sources = ["sys/platform/pc98/kernel_boot_memory.inc", "sys/dev/net/ne2000/lgy98.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/hostfs_link_peer.c", "sys/platform/powermac/hostfs.h", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "build/lan-module.mk", "tests/support/fixtures/sfs_stale_peer"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "HELLO の期限後は peer 未確定、CALL の期限後は未読分なし。次の交換は自分の応答を採用する"
-limits = "82557 の記述子・時計の模型。モジュールはロード済みとして接続し、PCI 探索・実機の進行は対象外"
+expect = "HELLO の期限後は peer 未確定、CALL の期限後は未読分なし。次の交換は自分の応答を採用し、両機の常駐 SerialFS の NIC 名を照合する"
+limits = "登録名と優先度は製品から取得。NIC 操作・82557 の記述子・時計の模型。モジュールはロード済みとして接続し、PCI 探索・実機の進行は対象外"
 gates = ["push", "main"]
-mutations = [{ id = "keep_expired_rx", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_client.c", old = "    if (sent && c->io->cancel)", new = "    if (0 && sent && c->io->cancel)", fail = "FAIL expired CALL kept unread reply" }, { id = "drop_accepted_peer", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_lan.c", old = "        lan->peer[i] = lan->rx[SFS_LAN_MAC_LEN + i];", new = "        lan->peer[i] = 0;", fail = "FAIL new HELLO" }]
+mutations = [
+    { id = "fixed_sfs_nic", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel_boot_memory.inc", old = "out->nic = net_nic_name();", new = 'out->nic = "82557";', fail = "FAIL SerialFS NIC" },
+    { id = "fixed_pm_sfs_nic", config = "powermac", when = "after_build", replace = "sys/platform/powermac/hostfs_link_peer.c", old = ".nic = net_nic_name()", new = '.nic = "link"', fail = "FAIL SerialFS NIC single" },
+    { id = "lgy_priority", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/lgy98.c", old = 'net_adapter_register_named("lgy98", 2,', new = 'net_adapter_register_named("lgy98", 1,', fail = "FAIL SerialFS NIC coexistence" },
+    { id = "keep_expired_rx", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_client.c", old = "    if (sent && c->io->cancel)", new = "    if (0 && sent && c->io->cancel)", fail = "FAIL expired CALL kept unread reply" },
+    { id = "drop_accepted_peer", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_lan.c", old = "        lan->peer[i] = lan->rx[SFS_LAN_MAC_LEN + i];", new = "        lan->peer[i] = 0;", fail = "FAIL new HELLO" },
+]
 
 [[check]]
 id = "sfs_deadline_cancel"
@@ -5395,12 +5401,13 @@ mutations = [
 [[check]]
 id = "perf_select"
 x86_seconds = { pc98 = 3 }
+ppc_seconds = { powermac = 5 }
 spec = { path = "docs/decisions/settings/MACHCFG_DESIGN.md", section = "LAN の性能要求と実効値（P1）" }
 subsystem = "system"
 level = "L2"
 sources = ["sys/net/nic.c", "sys/net/nic.h", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/link.c", "sys/net/link.h", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/kern/machcfg.c", "sys/kern/machcfg_root.c", "sys/include/machcfg_contract.h", "sys/include/perf_contract.h", "sys/kern/kdebug/perf.h", "sys/kern/module/kdebug_call.c", "sys/kern/kstring_c.c", "sys/dev/net/e82557/lan_module.c", "sys/dev/net/e82557/nic_e82557.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/platform/powermac/module_diag.c", "tests/support/fixtures/perf_select", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
-environment = "linux-x86-cross"
-arch = { x86 = ["pc98"] }
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
 expect = "両機の登録と設定確定の両順で能力・診断・解除を照合し、実 demux の 8/6 枚と要求・本文の 20/7 tick を検査"
 limits = "登録と診断の対象部分を切り出す。装置・時計・設定読取・接続確立・ACK は模型。実機起動とシェル表示は受入で確認"
@@ -5417,10 +5424,10 @@ mutations = [
     { id = "retain_caps", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "bound_caps = 0;", new = "/* retained */", fail = "perf selection mismatch" },
     { id = "early_freeze", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "return perf_select(machcfg_get()->perf_request, bound != 0, bound_caps);", new = "static unsigned saved, frozen; if (!bound || !frozen) saved = machcfg_get()->perf_request; frozen = bound != 0; return perf_select(saved, bound != 0, bound_caps);", fail = "perf selection mismatch" },
     { id = "pc_missing", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/kdebug_main.c", old = "if (op == PERF_QUERY) return perf_read(buf, size);", new = "if (op == PERF_QUERY) return OS32_ERR_NOSYS;", fail = "perf selection mismatch" },
-    { id = "pm_query_missing", config = "pc98", when = "after_build", replace = "sys/kern/module/kdebug_call.c", old = "#if !defined(PM_KDEBUG) || (PM_LOAD_KDEBUG && KBOOT_LINK)", new = "#if !defined(PM_KDEBUG)", fail = "perf selection mismatch" },
-    { id = "pm_missing", config = "pc98", when = "after_build", replace = "sys/platform/powermac/module_diag.c", old = "if (op == PERF_QUERY) return perf_read(buf, size);", new = "if (op == PERF_QUERY) return OS32_ERR_NOSYS;", fail = "perf selection mismatch" },
+    { id = "pm_query_missing", config = "powermac", when = "after_build", replace = "sys/kern/module/kdebug_call.c", old = "#if !defined(PM_KDEBUG) || (PM_LOAD_KDEBUG && KBOOT_LINK)", new = "#if !defined(PM_KDEBUG)", fail = "perf selection mismatch" },
+    { id = "pm_missing", config = "powermac", when = "after_build", replace = "sys/platform/powermac/module_diag.c", old = "if (op == PERF_QUERY) return perf_read(buf, size);", new = "if (op == PERF_QUERY) return OS32_ERR_NOSYS;", fail = "perf selection mismatch" },
     { id = "pc_dma", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/lan_module.c", old = "PERF_DMA | PERF_RFD_RECYCLE", new = "PERF_DMA", fail = "perf selection mismatch" },
-    { id = "gem_dma", config = "pc98", when = "after_build", replace = "sys/platform/powermac/lan_service.c", old = "&net_gem_adapter, 0, PERF_DMA", new = "&net_gem_adapter, 0, 0", fail = "perf selection mismatch" }]
+    { id = "gem_dma", config = "powermac", when = "after_build", replace = "sys/platform/powermac/lan_service.c", old = "&net_gem_adapter, 0, PERF_DMA", new = "&net_gem_adapter, 0, 0", fail = "perf selection mismatch" }]
 
 [[check]]
 id = "work_time_diag"

@@ -162,9 +162,48 @@ static int check(const char *name, int ok, int rc)
     write_text("\n");
     return !ok;
 }
-int exercise(int module)
+#include "sys/platform/powermac/hostfs.h"
+#include "sys/platform/powermac/nic_gem.h"
+
+u32 link_hello_ok;
+u8 link_peer_mac[6];
+
+static int model_acquire(const struct NetNicOps **ops)
 {
-    write_text(module ? "module\n" : "resident\n");
+    *ops = &nic_ops;
+    return 0;
+}
+static void model_release(void) {}
+static const struct NetAdapter model_adapter = {model_acquire, model_release};
+#include "nic_fixture.inc"
+
+static int name_matches(int gem, const char *expected)
+{
+    struct SfsTransportInfo info;
+    int rc = gem ? pm_hfs_describe(0, &info) : boot_sfs_describe(&lan, &info);
+    return !rc && !kstrcmp(net_nic_name(), expected) && !kstrcmp(info.nic, expected);
+}
+
+static int check_names(const char *expected)
+{
+    int gem = !kstrcmp(expected, "gem");
+    int lgy = !kstrcmp(expected, "lgy98");
+    int rc = gem ? register_gem() : lgy ? register_lgy() : register_intel();
+    if (check("SerialFS NIC single", !rc && !net_start(NET_NIC_AUTO, 0) &&
+              name_matches(gem, expected), rc)) return 1;
+    net_unbind();
+    if (check("SerialFS NIC unbound", name_matches(gem, "?"), 0)) return 1;
+    if (!lgy) return 0;
+    rc = register_intel();
+    return check("SerialFS NIC coexistence", !rc && !net_start(NET_NIC_AUTO, 0) &&
+                 name_matches(0, "82557"), rc);
+}
+
+int exercise(const char *mode)
+{
+    int module = mode && !kstrcmp(mode, "module");
+    write_text(mode ? mode : "resident");
+    write_text("\n");
     static const struct io_clock_ops clock = {clock_read, convert, 0};
     io_clock_set_ops(&clock);
     nic.dma.va = dma;
@@ -173,6 +212,7 @@ int exercise(int module)
     e82557_rx_init(rx_ring(), E82557_RFD_OFF, &nic.rx);
     tick_budget_config();
 
+    if (mode && !module) return check_names(mode);
     if (module) model_load();
     if (tick_register(PC98_TICK_E82557, module ? facade_e82557_tick : e82557_tick) ||
         net_bind(&nic_ops)) abort();
@@ -247,4 +287,4 @@ u32 pci_cfg_read32(u32 b,u32 d,u32 f,u32 r) { abort(); }
 int pci_cfg_write16(u32 b,u32 d,u32 f,u32 r,u16 v) { abort(); }
 int dma_mark_leaked(const struct dma_buf *b) { abort(); }
 
-__asm__(".global _start\n_start:\n mov (%esp),%eax\n dec %eax\n push %eax\n call exercise\n mov %eax,%ebx\n mov $1,%eax\n int $0x80");
+__asm__(".global _start\n_start:\n push 8(%esp)\n call exercise\n mov %eax,%ebx\n mov $1,%eax\n int $0x80");

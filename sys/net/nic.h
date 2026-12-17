@@ -56,6 +56,7 @@ int net_adapter_register_caps(const char *name, unsigned priority, const struct 
                               enum NetRxState (*rx_state)(void), u32 caps);
 struct perf_info net_perf(void);
 int net_start(const char *name, const u8 peer[6]); void net_unbind(void);
+const char *net_nic_name(void); /* Registered owner name, or "?" if unavailable. */
 int net_tx(const void *frame, u32 len); int net_mac(u8 out[6]); u32 net_rx_credit_bytes(void);
 
 #define NET_RX_SCAN_MAX 8u

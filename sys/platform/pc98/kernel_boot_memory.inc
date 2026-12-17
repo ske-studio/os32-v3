@@ -6,7 +6,7 @@ static SfsLan boot_sfs_lan;
 static int boot_sfs_describe(void *ctx, struct SfsTransportInfo *out)
 {
     const SfsLan *lan = ctx;
-    out->nic = "82557";
+    out->nic = net_nic_name();
     out->peer_valid = lan->linked || lan->peer_fixed;
     for (unsigned i = 0; i < sizeof(out->peer); i++)
         out->peer[i] = out->peer_valid ? lan->peer[i] : 0;

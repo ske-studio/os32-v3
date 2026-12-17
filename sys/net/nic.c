@@ -205,6 +205,11 @@ int net_start(const char *name, const u8 peer[6])
     return rc;
 }
 
+const char *net_nic_name(void)
+{
+    return owner && owner->name ? owner->name : "?";
+}
+
 void net_unbind(void)
 {
     unsigned int flags = link_platform_lock();

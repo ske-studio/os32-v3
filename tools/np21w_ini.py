@@ -52,9 +52,10 @@ ALLOWED = {'USEGD5430': ('true', 'false'), 'GD5430TYPE': ('91',),
 
 # Additional fields are required only when selected, keeping old receipts and
 # the original four-field backend contract valid. SNDboard is saved as hex.
-EXTRA = {'SNDBOARD', 'NP2NETSOCK', 'E_RESUME', 'CRT31K',
+EXTRA = {'SNDBOARD', 'NP2NETSOCK', 'E_RESUME', 'CRT31K', 'USELGY98',
          'CPU_FAMI', 'CPU_MODE', 'CPU_STEP', 'CPU_FEAT'}
 DERIVE_OPERATIONS = {
+    'lgy98-on': {'USELGY98': 'true'},
     'cirrus-on': {'USEGD5430': 'true', 'GD5430TYPE': '91'},
     'cirrus-off': {'USEGD5430': 'false', 'GD5430TYPE': '91'},
     'pegc-on': {'USEPEGCP': 'true'}, 'pegc-off': {'USEPEGCP': 'false'},
@@ -206,7 +207,7 @@ def _extra_value(key, value):
         base = 16 if key == 'CPU_FEAT' else 10
         pattern = r'[0-9A-Fa-f]{1,8}' if base == 16 else r'[0-9]{1,10}'
         valid = re.fullmatch(pattern, value) and int(value, base) <= 0xffffffff
-    elif key in ('E_RESUME', 'CRT31K'):
+    elif key in ('E_RESUME', 'CRT31K', 'USELGY98'):
         valid = value in ('true', 'false')
     else:
         # A socket spec is an opaque literal. Do not interpret addresses or
@@ -296,7 +297,7 @@ def transform(raw, changes):
         if old == new:
             continue
         parts[i] = parts[i][:start] + new + parts[i][end:]
-        if key in ALLOWED or key in ('SNDBOARD', 'E_RESUME', 'CRT31K',
+        if key in ALLOWED or key in ('SNDBOARD', 'E_RESUME', 'CRT31K', 'USELGY98',
                                       'CPU_FAMI', 'CPU_MODE', 'CPU_STEP', 'CPU_FEAT'):
             diff.append(f"{key}: {old.decode('ascii')} -> {resolved[key]}")
         else:

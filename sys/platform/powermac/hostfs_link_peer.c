@@ -4,6 +4,7 @@
 #include "sys/fs/serialfs/serialfs.h"
 #include "kstring.h"
 #include "sys/net/link.h"
+#include "sys/net/nic.h"
 #include "sys/net/host_mailbox.h"
 
 static u8 allowed[6];
@@ -28,7 +29,7 @@ int pm_hfs_describe(void *ctx, struct SfsTransportInfo *out)
 {
     const u8 *peer = pm_hfs_peer();
     (void)ctx;
-    *out = (struct SfsTransportInfo){ .nic = "link", .peer_valid = peer != 0 };
+    *out = (struct SfsTransportInfo){ .nic = net_nic_name(), .peer_valid = peer != 0 };
     if (peer) kmemcpy(out->peer, peer, sizeof(out->peer));
     return 0;
 }

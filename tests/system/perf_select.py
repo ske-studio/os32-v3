@@ -53,9 +53,10 @@ def verify(config):
             (out / "nic.c").write_text(source)
             subprocess.run([*build, "-c", out / "nic.c", "-o", out / "nic.o"], check=True)
             exe = out / "perf"
-            for flags in ([], ["-DPM_KDEBUG", "-DPM_LOAD_KDEBUG=1", "-DKBOOT_LINK=1"],
-                          ["-DPM_KDEBUG", "-DPM_LOAD_KDEBUG=0", "-DKBOOT_LINK=1"],
-                          ["-DPM_KDEBUG", "-DPM_LOAD_KDEBUG=1", "-DKBOOT_LINK=0"]):
+            pm_flags = (["-DPM_KDEBUG", "-DPM_LOAD_KDEBUG=1", "-DKBOOT_LINK=1"],
+                        ["-DPM_KDEBUG", "-DPM_LOAD_KDEBUG=0", "-DKBOOT_LINK=1"],
+                        ["-DPM_KDEBUG", "-DPM_LOAD_KDEBUG=1", "-DKBOOT_LINK=0"])
+            for flags in pm_flags if config == "powermac" else ([],):
                 subprocess.run([*build, *flags, f"-DALTERNATE={alternate}", "-Wl,--gc-sections",
                                 "tests/support/fixtures/perf_select/model.c", "sys/kern/module/kdebug_call.c",
                                 out / "nic.o", *objects, "-lgcc", "-o", exe], check=True)
