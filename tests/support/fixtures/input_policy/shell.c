@@ -2,10 +2,49 @@
 static unsigned long long trace;
 static int begin_rc, end_rc, error, context_rc;
 
+#ifdef SHELL_AS_APP
+static int at_context, at_run, profile_status, notice, reads, requests, sync_calls, yields;
+static char request[LAUNCH_CMDLINE_MAX];
+int setvbuf(FILE *stream, char *buffer, int mode, size_t size) { return 0; }
+void env_init(void) {}
+void shell_cmd_base_init(void) {}
+void shell_cmd_file_init(void) {}
+void shell_cmd_dir_init(void) {}
+void shell_cmd_mnt_init(void) {}
+void shell_cmd_sys_init(void) {}
+void shell_cmd_pci_init(void) {}
+void shell_cmd_hdprep_init(void) {}
+void shell_cmd_env_init(void) {}
+void shell_cmd_script_init(void) {}
+void shell_cmd_filer_init(void) {}
+
+void shell_run(const char *msg)
+{
+    char *args[] = {"help"};
+    at_run = sh_terminal_input;
+    notice = msg != 0;
+    profile_status = run_cmd_internal(1, args);
+}
+static int read_action(KbdPolicyAction *event, u32 max) { ++reads; return 0; }
+static i32 submit(const char *line)
+{
+    ++requests;
+    memcpy(request, line, strlen(line) + 1);
+    return 1;
+}
+static i32 yield_cpu(void) { ++yields; return 0; }
+static i32 poll(i32 token, i32 *status) { *status = LAUNCH_ST_DONE; return 0; }
+static int sync_run(const char *line) { ++sync_calls; return EXEC_SUCCESS; }
+static int result(int *kind, int *code) { *kind = EXEC_KIND_EXITED; *code = 7; return 0; }
+#endif
+
 static int context_set(u32 context, u32 flags)
 {
     if (context != KBD_POLICY_CONTEXT_LINE_EDIT ||
         flags != (KBD_POLICY_ISIG | KBD_POLICY_ICANON)) return OS32_ERR_INVAL;
+#ifdef SHELL_AS_APP
+    at_context = sh_terminal_input;
+#endif
     return context_rc;
 }
 
@@ -15,6 +54,7 @@ static void diagnostic(u8 attr, const char *format, ...)
 {
     va_list ap;
     (void)attr;
+    if (format[0] == '%') return;
     va_start(ap, format);
     error = va_arg(ap, int);
     va_end(ap);
@@ -45,6 +85,11 @@ static int remote(int argc, char **argv)
 static int builtin(int argc, char **argv)
 {
     trace = trace * 10 + 2;
+    if (exec_cmd_interrupted()) __builtin_trap();
+    if (str_eq(argv[0], "exit")) {
+        sh_exit_flag = 1;
+        return sh_exit_code = 7;
+    }
     if (argc == 2) return run_cmd_internal(1, argv + 1);
     return 17;
 }
@@ -54,7 +99,7 @@ int probe(void)
     char *args[] = {"time", "help"};
     static const ShellCmd commands[] = {
         {"time", builtin, "", ""}, {"rshell", remote, "", ""}, {"help", builtin, "", ""},
-        {"source", source, "", ""}, {0}
+        {"exit", builtin, "", ""}, {"source", source, "", ""}, {0}
     };
     g_api = &api;
     shell_register_cmds(commands);
@@ -62,6 +107,53 @@ int probe(void)
     api.kbd_policy_command_end = end;
     api.kprintf = diagnostic;
     api.kbd_policy_context_set = context_set;
+#ifdef SHELL_AS_APP
+    char *gui[] = {"sh", "--gui-terminal", "--kcg-unavailable"};
+    char *plain[] = {"sh"};
+    char *child[] = {"sh", "a b"};
+    char *quit[] = {"exit"};
+    api.kbd_policy_action_read = read_action;
+    api.launch_req = submit;
+    api.launch_poll = poll;
+    api.sys_yield = yield_cpu;
+    api.exec_run = sync_run;
+    api.exec_last_result = result;
+    begin_rc = OS32_ERR_BUSY;
+    sh_terminal_input = 0;
+    if (main(3, gui, &api) || !at_context || !at_run || !notice ||
+        profile_status != 17 || trace != 2) return 15;
+    if (run_cmd_internal(2, args) != 17 || trace != 222 || reads) return 16;
+    if (run_cmd_internal(1, quit) != 7 || !sh_exit_flag || sh_exit_code != 7 ||
+        trace != 2222 || reads) return 17;
+    sh_exit_flag = sh_exit_code = 0;
+    int kind, code;
+    if (try_exec("/bin/Sh.BIN", 2, child, &kind, &code) != EXEC_SUCCESS ||
+        !str_eq(request, "/bin/Sh.BIN --gui-terminal \"a b\"") ||
+        kind != EXEC_KIND_EXITED || code) return 18;
+    if (try_exec("ash.bin", 1, child, 0, 0) != EXEC_SUCCESS ||
+        !str_eq(request, "ash.bin")) return 19;
+    char arg[LAUNCH_CMDLINE_MAX];
+    int n = LAUNCH_CMDLINE_MAX - sizeof("sh.bin --gui-terminal ");
+    memset(arg, 'a', n);
+    arg[n] = 0;
+    child[1] = arg;
+    if (try_exec("sh.bin", 2, child, 0, 0) != EXEC_SUCCESS ||
+        strlen(request) != LAUNCH_CMDLINE_MAX - 1) return 20;
+    arg[n] = 'a';
+    arg[n+1] = 0;
+    if (try_exec("sh.bin", 2, child, 0, 0) != EXEC_ERR_GENERAL ||
+        !sh_refused_take() || requests != 3 || yields != 3 || sync_calls) return 21;
+    begin_rc = 0;
+    trace = 0;
+    sh_terminal_input = 1;
+    if (main(1, plain, &api) || at_context || at_run || notice ||
+        profile_status != 17 || trace != 123) return 22;
+#ifdef SH_LAUNCH_SYNC
+    if (try_exec("sh.bin", 1, child, &kind, &code) != EXEC_SUCCESS ||
+        sync_calls != 1 || code != 7 || requests != 3) return 23;
+#endif
+    trace = 0;
+#endif
     if (sh_enter_prompt()) return 6;
     context_rc = OS32_ERR_NOSYS;
     if (sh_enter_prompt()) return 7;

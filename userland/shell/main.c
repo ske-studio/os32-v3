@@ -23,6 +23,9 @@ KernelAPI *g_api;
 /*    sh.bin : shell_run の外側ループが見て端末を閉じる (D2(d))              */
 /*    常駐   : 終わらない。いちばん外側の execute_command が 1 行で下ろす    */
 /* ------------------------------------------------------------------------ */
+#ifdef SHELL_AS_APP
+int sh_terminal_input;
+#endif
 int sh_exit_flag = 0;
 int sh_exit_code = 0;
 int sh_in_sfs = 0;
@@ -138,6 +141,13 @@ int main(int argc, char **argv, KernelAPI *api)
 
 
     /* メインループ開始 (ui.c) */
+#ifdef SHELL_AS_APP
+    sh_terminal_input = argc > 1 && str_eq(argv[1], SH_TERMINAL_ARG);
+    if (sh_terminal_input) {
+        ++argv;
+        --argc;
+    }
+#endif
     if (sh_enter_prompt() != 0) return SH_STATUS_ERROR;
     shell_run(argc > 1 && str_eq(argv[1], "--kcg-unavailable")
               ? "[boot] KCG unavailable -> CUI shell\n" : 0);

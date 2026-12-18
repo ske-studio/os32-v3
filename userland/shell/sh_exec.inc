@@ -135,6 +135,24 @@ static int try_exec(const char *bin_path, int argc, char **argv,
     int i;
     const char *s;
 
+#ifdef SHELL_AS_APP
+    const char *name = bin_path;
+    const char *terminal_arg = "";
+    if (sh_terminal_input) {
+        for (s = bin_path; *s; ++s)
+            if (*s == '/') name = s + 1;
+        const char *expected = "sh.bin";
+        while (*name && *expected) {
+            char ch = *name;
+            if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+            if (ch != *expected) break;
+            ++name;
+            ++expected;
+        }
+        if (!*name && !*expected) terminal_arg = " " SH_TERMINAL_ARG;
+    }
+#endif
+
     /* T3: 溢れる行は **組み立てる前に** 断る。切り詰めたまま起動すると
      * 意図と違う引数でプログラムが走る (票 §1 T3)。上限は下のループが実際に
      * 見る値そのもの — パスは limit_path (TRY_EXEC_BUF_SIZE - TRY_EXEC_MARGIN)、
@@ -152,7 +170,11 @@ static int try_exec(const char *bin_path, int argc, char **argv,
             if (code) *code = c;
             return EXEC_ERR_GENERAL;
         }
-        if (try_exec_len(bin_path, argc, argv) > TRY_EXEC_BUF_SIZE - 2) {
+        int len = try_exec_len(bin_path, argc, argv);
+#ifdef SHELL_AS_APP
+        len += strlen(terminal_arg);
+#endif
+        if (len > TRY_EXEC_BUF_SIZE - 2) {
             sh_refuse("sh: argument list", TRY_EXEC_BUF_SIZE - 2);
             if (kind) *kind = k;
             if (code) *code = c;
@@ -163,6 +185,9 @@ static int try_exec(const char *bin_path, int argc, char **argv,
     /* バイナリパスをコピー */
     s = bin_path;
     while (*s && p < limit_path) *p++ = *s++;
+#ifdef SHELL_AS_APP
+    for (s = terminal_arg; *s; ++s) *p++ = *s;
+#endif
 
     /* 引数を追加。
      * parse_args_and_glob が剥がしたクォートをここで復元する。

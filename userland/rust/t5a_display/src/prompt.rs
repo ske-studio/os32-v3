@@ -446,6 +446,12 @@ pub fn candidates(name: &[u8]) -> Candidates {
 /// 255B に収まらなければ `None` — 黙って切ると別のコマンドを起動しかねない。
 pub fn command_line(path: &Path, args: &[u8]) -> Option<Path> {
     let mut out = *path;
+    if path.as_bytes().rsplit(|&c| c == b'/').next()
+        .is_some_and(|s| s.eq_ignore_ascii_case(b"sh.bin"))
+        && !out.push(b" --gui-terminal")
+    {
+        return None;
+    }
     if args.is_empty() {
         return Some(out);
     }
@@ -876,6 +882,20 @@ mod tests {
         let c = candidates(&name);
         assert_eq!(c.len(), 2);
         assert_eq!(c.as_slice()[0].len(), PATH_MAX);
+    }
+
+    #[test]
+    fn terminal_marks_only_the_resolved_shell() {
+        let path = candidates(b"sh.bin").as_slice()[0];
+        assert_eq!(command_line(&path, b"").unwrap().as_bytes(),
+                   b"/usr/bin/sh.bin --gui-terminal");
+        let path = candidates(b"/bin/Sh.BIN").as_slice()[0];
+        assert_eq!(command_line(&path, b"a b").unwrap().as_bytes(),
+                   b"/bin/Sh.BIN --gui-terminal a b");
+        assert_eq!(path.as_bytes(), b"/bin/Sh.BIN");
+        assert_eq!(command_line(&path, &[b'x'; PATH_MAX - 12]), None);
+        let alias = candidates(b"/bin/ash.bin").as_slice()[0];
+        assert_eq!(command_line(&alias, b"x").unwrap().as_bytes(), b"/bin/ash.bin x");
     }
 
     #[test]

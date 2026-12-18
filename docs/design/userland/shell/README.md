@@ -46,5 +46,6 @@ shellはstatus/now（op 3/4）のみ
 - [cmd_fs_shared](cmd_fs_shared.md)
 - [exit_status](exit_status.md)
 - [sh_launch](sh_launch.md)
+- [sh_gui_terminal](sh_gui_terminal.md)
 - [sh_redraw](sh_redraw.md)
 - [truncation](truncation.md)

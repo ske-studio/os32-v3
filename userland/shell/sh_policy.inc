@@ -28,6 +28,9 @@ int exec_cmd_interrupted(void)
 static int sh_run_builtin(int (*handler)(int, char **), int argc, char **argv)
 {
     int rc, status;
+#ifdef SHELL_AS_APP
+    if (sh_terminal_input) return handler(argc, argv);
+#endif
     if (sh_command_active && exec_cmd_interrupted()) return SH_STATUS_ABORTED;
 #ifndef SHELL_AS_APP
     /* The resident remote prompt dispatches each received command itself. */

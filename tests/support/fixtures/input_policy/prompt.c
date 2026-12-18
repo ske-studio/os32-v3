@@ -14,9 +14,22 @@ static KernelAPI api;
 KernelAPI *g_api = &api;
 const char *cmd_names[] = {0};
 int sh_exit_flag, sh_exit_code;
+static int deliveries, busy, profile_exit;
+#ifdef SHELL_AS_APP
+int sh_terminal_input;
+static int injected, prompts;
+static int terminal_key(void)
+{
+    const char *keys = "tick\rexit\r";
+    if (!keys[injected]) __builtin_trap();
+    return keys[injected++];
+}
+#endif
 
 static int delivery(u32 next)
 {
+    ++deliveries;
+    if (busy) return OS32_ERR_BUSY;
     if (byte_failure && !next) return OS32_ERR_BUSY;
     return input_context_delivery_set(1, 1, next);
 }
@@ -123,6 +136,13 @@ static void halt(void)
 int execute_command(const char *line)
 {
     if (input_context_action_mode(1, 1)) __builtin_trap();
+#ifdef SHELL_AS_APP
+    if (sh_terminal_input) {
+        if (!str_eq(line, commands ? "exit" : "tick")) __builtin_trap();
+        sh_exit_flag = ++commands == 2;
+        return 0;
+    }
+#endif
     if (!line[0]) {
         ++empty_commands;
         return 0;
@@ -138,6 +158,14 @@ int execute_command(const char *line)
 static void print(u8 color, const char *fmt, ...)
 {
     if (waits == 1 && !queued && *input == IDLE) cleared = 1;
+#ifdef SHELL_AS_APP
+    if (color == ATTR_WHITE && str_eq(fmt, "%s")) {
+        va_list ap;
+        va_start(ap, fmt);
+        if (str_eq(va_arg(ap, const char *), "sh> ")) ++prompts;
+        va_end(ap);
+    }
+#endif
     if (color == ATTR_RED) {
         va_list ap;
         va_start(ap, fmt);
@@ -150,11 +178,15 @@ static void utf8(const char *s, u8 color) {}
 static int cursor(void) { return 0; }
 static void move(int x, int y) {}
 static const char *cwd(void) { return "/"; }
-static int open_file(const char *s, int mode) { return -1; }
+static int open_file(const char *s, int mode)
+{
+    return profile_exit && str_eq(s, "/etc/profile") ? 1 : -1;
+}
+static void close_file(int fd) {}
 static int serial(u32 *a, u32 *b, u32 *c) { return OS32_ERR_NOSYS; }
 const char *env_get(const char *name) { return "/"; }
 const char *shell_get_path(void) { __builtin_trap(); }
-void script_source_profile(const char *path) { __builtin_trap(); }
+void script_source_profile(const char *path) { sh_exit_flag = 1; }
 void sh_refuse(const char *what, int limit) { __builtin_trap(); }
 int sh_refused_take(void) { __builtin_trap(); }
 void sh_status_set(int status) { __builtin_trap(); }
@@ -247,5 +279,23 @@ int probe(void)
     input = (const int[]){'z', 13};
     byte_failure = 1;
     shell_run(0);
-    return error != OS32_ERR_BUSY || commands != 1;
+    if (error != OS32_ERR_BUSY || commands != 1) return 8;
+#ifdef SHELL_AS_APP
+    byte_failure = 0;
+    if (delivery(KBD_POLICY_DELIVERY_BYTE)) return 12;
+    api.sys_close = close_file;
+    api.kbd_getkey = terminal_key;
+    busy = 1;
+    prompts = error = sh_exit_code = deliveries = polls = commands = 0;
+    shell_run(0);
+    if (prompts || deliveries != 1 || error != OS32_ERR_BUSY || sh_exit_code != 1 || polls) return 9;
+    sh_terminal_input = profile_exit = 1;
+    deliveries = sh_exit_code = 0;
+    shell_run(0);
+    if (!sh_exit_flag || prompts || injected || deliveries || polls) return 10;
+    profile_exit = sh_exit_flag = 0;
+    shell_run(0);
+    if (!sh_exit_flag || commands != 2 || prompts != 2 || injected != 10 || deliveries || polls) return 11;
+#endif
+    return 0;
 }

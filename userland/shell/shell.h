@@ -132,6 +132,10 @@ int  sh_status_from_kind(int kind, int code);
 /*  sh.bin では shell_run の外側ループも見て端末を閉じる (D2(d))。            */
 /*  常駐は終わらないので、いちばん外側の execute_command が 1 行ぶんで下ろす。*/
 /* ------------------------------------------------------------------------ */
+#ifdef SHELL_AS_APP
+extern int sh_terminal_input;
+#define SH_TERMINAL_ARG "--gui-terminal"
+#endif
 extern int sh_exit_flag;   /* 終了要求が立ったか */
 extern int sh_exit_code;   /* そのときの終了値 */
 extern int sh_in_sfs;      /* SerialFS の子実行中 (GUI 切替を断る) */

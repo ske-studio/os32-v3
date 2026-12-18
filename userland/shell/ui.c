@@ -672,7 +672,12 @@ void shell_run(const char *startup_notice) {
          * (前の行の実行が立てた印もここで拾うので、ループ末尾では見ない)。 */
         if (sh_exit_flag) break;
 #endif
-        rc = input_policy_delivery_set(g_api, KBD_POLICY_DELIVERY_ACTION);
+#ifdef SHELL_AS_APP
+        /* 端末窓が前景を持ち、sh は注入されたバイトを読む。 */
+        if (sh_terminal_input) rc = OS32_ERR_NOSYS;
+        else
+#endif
+            rc = input_policy_delivery_set(g_api, KBD_POLICY_DELIVERY_ACTION);
         if (rc && rc != OS32_ERR_NOSYS) goto policy_error;
         int actions = rc == 0;
         int eof = 0;

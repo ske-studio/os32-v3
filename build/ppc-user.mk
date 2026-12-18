@@ -453,6 +453,26 @@ $(PPC_USER_OUT)/sh.raw: $(PPC_USER_OUT)/sh.elf
 $(PPC_USER_OUT)/sh.bin: $(PPC_USER_OUT)/sh.raw $(PPC_USER_OUT)/sh.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/sh.elf --stack 65536 --heap 131072
 
+# C-GUI 受入用。通常の sh.bin には起動権限を付けない。
+PPC_TERM_DIR := $(PPC_USER_OUT)/c-gui
+PPC_TERM_LIB := $(PPC_TERM_DIR)/cargo/powerpc-os32-none/release/libt5a_display.a
+.PHONY: ppc-term-cargo
+$(PPC_TERM_LIB): ppc-term-cargo
+	cd userland/rust && PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p t5a_display --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_TERM_DIR)/cargo)
+
+$(PPC_TERM_DIR)/term.elf: $(PPC_USER_CRT) $(PPC_TERM_LIB) $(PPC_GFX2) $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
+	$(PPC_USER_LINK) -o $@ $(PPC_USER_CRT) $(PPC_TERM_LIB) $(PPC_GFX2) $(PPC_USER_LIBS)
+
+$(PPC_TERM_DIR)/term.raw: $(PPC_TERM_DIR)/term.elf
+	$(OBJCOPY) -O binary $< $@
+
+$(PPC_TERM_DIR)/term.bin: $(PPC_TERM_DIR)/term.raw $(PPC_TERM_DIR)/term.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_TERM_DIR)/term.elf --launcher
+
+$(PPC_TERM_DIR)/sh.bin: $(PPC_USER_OUT)/sh.raw $(PPC_USER_OUT)/sh.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+	@mkdir -p $(@D)
+	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/sh.elf --stack 65536 --heap 131072 --launcher
+
 -include $(PPC_SH_OBJ:.o=.d) $(PPC_SH_RT:.o=.d)
 -include $(PPC_USER_OUT)/fp_probe.d $(PPC_USER_OUT)/fp_probe_asm.d
 -include $(PPC_USER_CRT:.o=.d) $(addsuffix .d,$(PPC_USER_APPS))

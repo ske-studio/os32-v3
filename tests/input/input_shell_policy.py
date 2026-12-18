@@ -9,21 +9,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main
 
 
-def run_shell_probe(config, sources, mismatch):
+def run_shell_probe(config, sources, mismatch, *, sync=False):
     ppc = config == "link-sh"
     arch = "powerpc" if ppc else "i386"
     cross = Path(os.environ["PPC_CROSS_DIR" if ppc else "CROSS_DIR"])
     cc = cross / "bin" / (arch + "-elf-gcc")
     fixture = Path("tests/support/fixtures/input_policy")
     with tempfile.TemporaryDirectory() as tmp:
-        for role in ("resident", "sh"):
+        roles = ("resident", "sh", "sync") if sync else ("resident", "sh")
+        for role in roles:
             exe = Path(tmp) / role
             subprocess.run([cc, "-std=gnu11", "-Os", "-Werror", "-ffreestanding",
                             "-fno-builtin", "-fno-pie", "-nostdlib", "-static",
                             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                             "-I" + str(fixture / "include"), "-Isys/include", "-Isdk/include",
                             "-Isdk/include/os32", "-Iuserland/shell",
-                            *(["-DSHELL_AS_APP"] if role == "sh" else []),
+                            *(["-DSHELL_AS_APP"] if role != "resident" else []),
+                            *(["-DSH_LAUNCH_SYNC"] if role == "sync" else []),
                             *(["-msdata=none", "-msoft-float", "-D__cdecl="] if ppc else []),
                             *sources, fixture / "entry.S", "sys/kern/kstring_c.c",
                             "-lgcc", "-o", exe], check=True)
@@ -34,7 +36,7 @@ def run_shell_probe(config, sources, mismatch):
 
 def verify(config):
     run_shell_probe(config, ["tests/support/fixtures/input_policy/shell.c"],
-                    "shell policy dispatch mismatch")
+                    "shell policy dispatch mismatch", sync=True)
 
 
 if __name__ == "__main__":
