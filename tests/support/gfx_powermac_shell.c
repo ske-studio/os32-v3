@@ -16,7 +16,12 @@ const struct pm_rh_colors *pm_rh_full_colors(void)
 
 int kcg_file_ready(void) { return 1; }
 int of_fb_ready(void) { return ready; }
-void gfx_prepare_backend(void) {}
+static u32 held;
+u32 devres_current(void) { return held; }
+u32 display_provider_key(const GfxBackend *be) { return 1; }
+int gfx_is_started(void) { return 0; }
+int shutdown_display(bool started) { if (!started) held = 0; return 0; }
+void gfx_prepare_backend(void) { held = ready; }
 void gfx_client_to_gshell(void) {}
 void console_text_gdc_stop(void) { sink = 1; }
 void console_text_gdc_start(void) { sink = 0; }
@@ -29,6 +34,9 @@ int main(void)
 {
     const struct shell_loop_ops *ops = &pm_shell_loop_ops;
     if (ops->prepare(1) || !sink) return 1;
+    if (!held) return 5;
+    ops->result("gshell", -1, 1, 0);
+    if (held) return 6;
     if (ops->prepare(0) || sink) return 2;
     if (ops->prepare(1) || !sink) return 3;
     ready = 0;

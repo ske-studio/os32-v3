@@ -1,6 +1,16 @@
 #include "recover.h"
 #include "../../../pci/pci_locate.h"
 
+#ifdef GF_PRODUCTION_MODULE
+#include "../production.h"
+#include "../geforce_module.h"
+
+/* The pinned module has its own BSS. Use the device selected by boot. */
+u32 recover_gf_dev(void)
+{
+    return geforce_context->platform->resources->identity.bdf >> 3;
+}
+#else
 static struct pci_locate gf_loc;
 u32 recover_gf_dev(void)
 {
@@ -12,3 +22,4 @@ u32 recover_gf_second(void)
     (void)recover_gf_dev();
     return gf_loc.second_found ? gf_loc.second : U32_MAX;
 }
+#endif

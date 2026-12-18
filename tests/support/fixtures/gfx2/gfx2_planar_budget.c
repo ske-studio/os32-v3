@@ -58,6 +58,7 @@ static int scroll_trial(void)
 int planar_apply_palette(void *provider, u32 first, u32 count, const u32 *rgb) { return 0; }
 GfxBackend gfx_backend_pc98, gfx_backend_pegc, gfx_backend_cirrus;
 GfxBackend gfx_backend_geforce, gfx_backend_trident;
+void kprintf(u8 attr, const char *fmt, ...) { __builtin_trap(); }
 int pc98_start_selected_mode(int mode, u8 *const planes[], u32 bytes) { return 0; }
 
 void gfx2_quarantine_drain(struct gfx2_adapter *a) {}

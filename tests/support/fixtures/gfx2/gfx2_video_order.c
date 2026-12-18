@@ -387,6 +387,8 @@ static int boot_case(int pref, int fail)
     if (geforce_resource_lookup(0xefffffff, 1, &who, &rid) || who == LEDGER_OWNER_GFX ||
         rid != 5 || !geforce_resource_lookup(0xefffffff, 2, &who, &rid)) return 32;
     struct geforce_platform *p = geforce_platform_get();
+    if (p->diag_held() || p->diag_use(true) || !p->diag_held() || devres_current() != who ||
+        p->diag_use(true) != OS32_ERR_BUSY || p->diag_use(false) || devres_current()) return 32;
     p->identify = identified;
     struct ledger_region *region = 0;
     for (u32 i = 0; i < ledger_region_count; i++)

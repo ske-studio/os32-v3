@@ -33,8 +33,8 @@
 #include "../../../hal/gfx/palette.h"
 #include "../../../platform/pc98/video/pc98_route.h"
 #include "sys/dev/video/geforce/foundation.h"
-#ifdef OS32_GEFORCE_MODULE
 #include "geforce_module.h"
+#ifdef OS32_GEFORCE_MODULE
 #include "gf_v2.h"
 #include "sys/dev/video/geforce/display/api.h"
 #include "sys/dev/video/geforce/feature5.h"
@@ -451,10 +451,11 @@ static void geforce_fail(void);
 
 static int geforce_probe(void)
 {
-    int ok = !failed && device && identify_resources && identify_resources();
+    int ok = !failed && device && identify_resources;
 #ifdef OS32_GEFORCE_MODULE
     if (geforce_context->heat && geforce_context->heat->stop_state.state!=GF5_STOP_NORMAL) ok=0;
 #endif
+    if (ok) ok = identify_resources();
     /* Reinit may drop this backend immediately after a failed probe. */
     if (!ok && active) geforce_fail();
     return ok;
@@ -462,7 +463,6 @@ static int geforce_probe(void)
 
 static void geforce_prepare(void)
 {
-    (void)geforce_probe();
 }
 
 static void geforce_palette_init(void)
@@ -548,7 +548,7 @@ static int geforce_heat_clear(void)
     struct gf_production *owner=p ? p->opaque : 0;
     if (failed || !feature5 || !owner || !feature5->ch ||
         !feature5->ch->f || feature5->ch->f->revoked ||
-        gf_production_identity(owner) || gf_production_mapped(owner))
+        gf_production_mapped(owner))
         return GF5_ESTATE;
     /* Permanent BAR windows are checked before sensor setup/read. No start,
      * admission, mode programming or routing to GF is allowed here. */
@@ -656,7 +656,6 @@ static void geforce_v2_start(void)
 static void geforce_init(void)
 {
     struct video_mode mode;
-    if (!geforce_probe()) return;
     if (active) {
 #ifdef OS32_GEFORCE_MODULE
         geforce_v2_start();
@@ -693,13 +692,32 @@ static void geforce_init(void)
 
 int geforce_foundation_display(bool start)
 {
-    if (!start) return geforce_stop() ? GF1_ESTOP : GF1_OK;
-    geforce_init();
-    return active && !failed ? GF1_OK : GF1_EIO;
+#ifdef OS32_GEFORCE_MODULE
+    int (*diag_use)(bool) = geforce_context->platform->diag_use;
+    int (*diag_held)(void) = geforce_context->platform->diag_held;
+#else
+    int (*diag_use)(bool) = geforce_diag_use;
+    int (*diag_held)(void) = geforce_diag_held;
+#endif
+    if (!start) {
+        if (!diag_held()) return GF1_OK;
+        if (geforce_stop()) return GF1_ESTOP;
+        diag_use(false);
+        return GF1_OK;
+    }
+    if (diag_use(true)) return GF1_EIO;
+    if (geforce_probe()) {
+        geforce_init();
+        if (active && !failed) return GF1_OK;
+    }
+    if (active && geforce_stop()) return GF1_ESTOP;
+    diag_use(false);
+    return GF1_EIO;
 }
 
 static int geforce_query(GFX_ScreenInfo *info)
 {
+    if (!info) return active && !failed;
     const GfxMode *mode = gfx_backend_mode(&gfx_backend_geforce);
     if (!info || !mode) return OS32_ERR_INVAL;
     info->width = mode->width; info->height = mode->height;

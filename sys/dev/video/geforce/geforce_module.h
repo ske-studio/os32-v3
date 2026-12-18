@@ -45,7 +45,7 @@ int geforce_heat_latch_clear(void);
 struct geforce_platform {
     struct video_device *device;
     /* reserve reports permanent BAR mapping readiness (1 ready, 0 unavailable);
-     * identify and pc98_safe return 1/0 and perform read-only checks.
+     * identify performs first access once after acquisition.
      * Install before gfx_boot_reserve; retain context for the whole boot. */
     int (*reserve)(void);
     int (*identify)(void);
@@ -60,7 +60,11 @@ struct geforce_platform {
     int (*wc_stop)(void);
     /* Acceptance records only, after timing; no sample storage in production. */
     void (*report)(const char *record);
+    int (*diag_use)(bool take);
+    int (*diag_held)(void);
 };
+int geforce_diag_use(bool take);
+int geforce_diag_held(void);
 struct geforce_platform *geforce_platform_get(void);
 int geforce_collect(void) __attribute__((weak));
 int geforce_map(void) __attribute__((weak));

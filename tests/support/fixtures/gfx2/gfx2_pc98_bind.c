@@ -193,7 +193,11 @@ static void parent_case(void)
     if (gfx_enter_for(APP_ID_MIN, PARENT_CASE == 8 ? 2 : 1, &a, &gen) ||
         output_count == start) pc98_host_exit(11);
     /* Record the first OUT now. Check the recovered image before reporting it. */
-    int capture_io_ok = outputs[start].port == MODE_FF2_PORT;
+    int capture_io_ok = output_count >= start + 4 &&
+        outputs[start].port == GDC_DISP_PAGE && outputs[start].value == GDC_PAGE_0 &&
+        outputs[start+1].port == GDC_ACCESS_PAGE && outputs[start+1].value == GDC_PAGE_0 &&
+        outputs[start+2].port == GDC_GFX_CMD && outputs[start+2].value == GDC_CMD_STOP &&
+        outputs[start+3].port == MODE_FF2_PORT;
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display)) pc98_host_exit(11);
     value = 0x220000;

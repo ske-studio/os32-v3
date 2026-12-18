@@ -47,10 +47,13 @@ const struct trident_resources *trident_resources_get(void)
     return resources.ready ? &resources : 0;
 }
 
-int trident_resources_rollback(bool armed)
+u32 trident_display_key(void)
 {
-    if (armed) return TRI_E_BUSY;
-    if (!boot_context()) return TRI_E_STATE;
+    return resources.ready ? resources.owner : 0;
+}
+
+int trident_cancel_surfaces(void)
+{
     /* No lease may outlive backing or mapping. */
     u32 sids[TRI_BAR_COUNT] = {live_sids[0], live_sids[1]};
     unsigned int flags = irq_save();
@@ -64,7 +67,6 @@ int trident_resources_rollback(bool armed)
     }
     irq_restore(flags);
     if (revoked) return TRI_E_BUSY;
-    resources.ready = false;
     for (u32 i = TRI_BAR_COUNT; i-- > 0;) {
         if (!surface_created[i]) continue;
         if (!ledger_surface_release(sids[i])) return TRI_E_SURFACE;
@@ -78,6 +80,16 @@ int trident_resources_rollback(bool armed)
     resources.client_surface = (struct tri_surface){0};
     resources.client = 0;
     resources.client_bytes = 0;
+    return 0;
+}
+
+int trident_resources_rollback(bool armed)
+{
+    if (armed) return TRI_E_BUSY;
+    if (!boot_context()) return TRI_E_STATE;
+    int rc = trident_cancel_surfaces();
+    if (rc) return rc;
+    resources.ready = false;
     for (u32 i = TRI_BAR_COUNT; i-- > 0;) {
         if (!mapped[i]) continue;
         if (paging_set_not_present(vas[i], vas[i] + maps[i] - 1)) return TRI_E_MAP;
@@ -152,6 +164,8 @@ static int configure(const struct tri_mode *mode, u32 display_bytes, bool final)
         if (revoked) { rc = TRI_E_BUSY; goto done; }
     }
     bool recreate = display_capacity && display_bytes != display_capacity;
+    u32 client_owner = recreate ? ledger_surfaces[sids[1]].owner :
+                       (resources.ram_fallback ? LEDGER_OWNER_BOOT : resources.owner);
     if (recreate) {
         /* A2: release both aliases before creating either new extent. */
         for (u32 i = 0; i < TRI_BAR_COUNT; ++i) {
@@ -169,7 +183,7 @@ static int configure(const struct tri_mode *mode, u32 display_bytes, bool final)
         if (sids_fixed && created[0] != fixed_sids[0]) goto cleanup;
         sf.role = LEDGER_ROLE_CLIENT;
         if (resources.ram_fallback) {
-            sf.owner = LEDGER_OWNER_BOOT;
+            sf.owner = client_owner;
             sf.backing = LEDGER_SB_RAM;
             sf.cache = LEDGER_CACHE_WB;
             if (!pgalloc_alloc_n_owner(sf.owner, sf.npages, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
@@ -186,6 +200,8 @@ static int configure(const struct tri_mode *mode, u32 display_bytes, bool final)
         surface_created[1] = true;
         gfx_surface_unready |= 1u << live_sids[1];
         if (sids_fixed && created[1] != fixed_sids[1]) goto cleanup;
+        if (!resources.ram_fallback && client_owner != resources.owner &&
+            !ledger_surface_transfer(created[1], client_owner)) goto cleanup;
     } else {
         if (!ledger_surface_regen(resources.display_sid, &sf)) goto done;
         if (resources.ram_fallback) {

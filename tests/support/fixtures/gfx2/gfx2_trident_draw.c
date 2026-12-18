@@ -10,6 +10,13 @@
 #include "sys/hal/gfx/sync/sync_int.h"
 
 static struct trident_fake chip;
+
+int __real_ledger_surface_regen(u32 sid, const struct ledger_surface *geom);
+int __wrap_ledger_surface_regen(u32 sid, const struct ledger_surface *geom)
+{
+    if (!ledger_surfaces[sid].npages) pc98_host_exit(32);
+    return __real_ledger_surface_regen(sid, geom);
+}
 #ifdef MODE_LAYERS
 static int trident_power(unsigned step)
 {
@@ -79,12 +86,19 @@ int lease_revoke_surface(u32 sid) { return 0; }
 static u32 limit_pfn = PHYSMEM_MAX_PFN;
 struct ledger_region ledger_regions[LEDGER_MAX_REGIONS];
 u32 ledger_region_count;
-static int owner_ok(u32 who) { return who == resources.owner || who == LEDGER_OWNER_BOOT; }
-static int owner_ram(u32 who) { return who == LEDGER_OWNER_BOOT; }
+static u32 ram_owner = LEDGER_OWNER_BOOT;
+static int owner_ram(u32 who) { return who == ram_owner || who == LEDGER_OWNER_GSHELL; }
+static int owner_ok(u32 who) { return who == resources.owner || owner_ram(who) || who == LEDGER_OWNER_BOOT; }
 static int page_owned(u32 p, u32 who)
 {
-    return who == LEDGER_OWNER_BOOT && p >= (u32)pages / PAGE_SIZE &&
+    return (who == ram_owner || who == LEDGER_OWNER_BOOT) && p >= (u32)pages / PAGE_SIZE &&
            p - (u32)pages / PAGE_SIZE < next_page;
+}
+int ledger_transfer(u32 p, int n, u32 from, u32 to)
+{
+    if (from != ram_owner || !owner_ram(to)) return 0;
+    ram_owner = to;
+    return 1;
 }
 int ledger_resource_page_mapped(u32 rid, u32 p)
 {
@@ -622,8 +636,29 @@ void _start(void)
     if (trident_module_init(&gfx_backend_trident, &context)) pc98_host_exit(1);
     gfx_set_backend_pref(GFX_PREF_TRIDENT);
     u32 a, gen, draw, display;
+#ifdef TRI_DECLINE
+    gfx_prepare_backend();
+    if (!resources.client || devres_current() != resources.owner) pc98_host_exit(31);
+    gfx_shutdown();
+    if (resources.client || devres_current() || !resources.ready) pc98_host_exit(31);
+    gfx_backend_trident.mode_count = 0;
+    gfx_prepare_backend();
+    pc98_host_exit(resources.client || devres_current() != LEDGER_MAX_OWNERS ||
+                   g_backend != &gfx_backend_pc98 ? 31 : 0);
+#endif
+    gfx_prepare_backend();
+    gfx_client_to_gshell();
+#ifdef TRI_REALLOC_FAIL
+    fail_page_alloc = page_allocs + 1;
+    gfx_enter_for(owner, 1, &a, &gen);
+    pc98_host_exit(devres_current() || gfx_is_started() || gfx_backend_trident.bb_base ||
+                   bb[0] != (u8 *)P2V(ledger_surfaces[0].first * PAGE_SIZE) ? 30 : 0);
+#endif
     if (gfx_enter_for(owner, 1, &a, &gen) || gfx2_active()->v1 != &gfx_backend_trident)
         pc98_host_exit(2);
+    if (ledger_surfaces[resources.client_sid].owner != LEDGER_OWNER_GSHELL ||
+        ledger_surfaces[resources.display_sid].owner != resources.owner || !gfx_is_started())
+        pc98_host_exit(29);
     GFX2_SurfaceDesc desc;
     GFX2_ModeInfo m;
     u32 raw, old_draw;

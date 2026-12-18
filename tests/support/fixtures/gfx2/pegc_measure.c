@@ -125,7 +125,8 @@ int ledger_surface_create(const struct ledger_surface *sf, u32 *sid)
 int ledger_surface_release(u32 sid) { return sid == 0; }
 int pgalloc_range_has_ram(u32 first, u32 end) { return 0; }
 const u8 *v86_bios_real_lowmem(void) { return bios; }
-int np2_detect(void) { return 1; }
+static int emulator = 1;
+int np2_detect(void) { return emulator; }
 int con_sink_is_enabled(void) { return 0; }
 void console_hw_cursor_enable(void) { ++cursors; }
 void cpu_delay_us(u32 us) { ++tick_count; }
@@ -196,6 +197,13 @@ static int exercise(unsigned alt)
     gfx_counters = (GfxCounters){0};
     palette_writes = cursors = sync_writes = state_selects = status_reads = 0;
     alias_logs = enter_log = exit_log = restored = bank_accesses = 0;
+#ifdef TEST_BOOT_SYNC
+    if (!emulator) {
+        if (pegc_probe() || !s_hw_ok || !s_boot_recorded ||
+            s_boot_hsync != PEGC_HSYNC_24KHZ || sync_writes || s_active) return 5;
+        return 0;
+    }
+#endif
     if (!pegc_probe() || bank || bank_accesses != 1 + alt ||
         s_window_base != (alt ? PEGC_LINEAR_ALT_BASE : PEGC_LINEAR_BASE)) return 1;
     bank_accesses = 0;
@@ -255,7 +263,14 @@ static int check_diagnostic_modes(void)
 
 void _start(void)
 {
+#ifdef TEST_BOOT_SYNC
+    emulator = 0;
     int rc = exercise(0);
+    emulator = 1;
+    if (!rc) rc = exercise(0);
+#else
+    int rc = exercise(0);
+#endif
     if (!rc) rc = exercise(1);
     if (!rc) {
         u32 size = port_count * sizeof(port_events[0]);

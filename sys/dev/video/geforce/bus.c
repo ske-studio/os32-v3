@@ -3,26 +3,6 @@
 #include "production.h"
 #include "../../pci/pci.h"
 #include "../../../include/io.h"
-int gf_production_identity(struct gf_production *p)
-{
-    const struct recover_identity *id=&p->display.identity;
-    if (p->revoked ||
-        pci_cfg_read32(RECOVER_GF_BUS,RECOVER_GF_DEV,RECOVER_GF_FN,PCI_CFG_VENDOR_ID)!=id->device ||
-        pci_cfg_read32(RECOVER_GF_BUS,RECOVER_GF_DEV,RECOVER_GF_FN,PCI_CFG_SUBSYS_VENDOR)!=id->subsys ||
-        (pci_cfg_read32(RECOVER_GF_BUS,RECOVER_GF_DEV,RECOVER_GF_FN,PCI_CFG_REVISION_ID)&PCI_REVISION_MASK)!=id->revision)
-        goto bad;
-    for (u32 i=0;i<RECOVER_BAR_COUNT;i++)
-        if (pci_cfg_read32(RECOVER_GF_BUS,RECOVER_GF_DEV,RECOVER_GF_FN,PCI_CFG_BAR0+i*PCI_CFG_BAR_STRIDE)!=p->display.bars[i].raw)
-            goto bad;
-    return 0;
-bad:
-    unsigned flags=irq_save();
-    p->revoked=true;
-    gf_foundation_revoke(&p->foundation);
-    irq_restore(flags);
-    p->display.reusable=false;
-    return -1;
-}
 static int raw(struct gf_production *p, u32 bar, u32 off, u32 width, bool write, u32 *value)
 {
     if (!p->prepared || !value || bar>=RECOVER_BAR_COUNT ||
@@ -30,7 +10,6 @@ static int raw(struct gf_production *p, u32 bar, u32 off, u32 width, bool write,
         off>p->display.bars[bar].length || width>p->display.bars[bar].length-off ||
         (bar!=GF_MODE_REGISTER_BAR && (bar!=GF_MODE_VRAM_BAR ||
          off>GF_MODE_VRAM_BYTES || width>GF_MODE_VRAM_BYTES-off)) ||
-        gf_production_identity(p) ||
         pci_cfg_read16(RECOVER_GF_BUS,RECOVER_GF_DEV,RECOVER_GF_FN,PCI_CFG_COMMAND)!=p->foundation.expected_command)
         return -1;
     return gf_production_mmio(p,bar,off,width,write,value);
@@ -100,7 +79,6 @@ int gf_production_point(void *v)
 {
     struct gf_production *p=v;
     u32 now;
-    if (gf_production_identity(p)) return -1;
     if (!p->acquiring) return 0;
     struct gf_init_context *ctx=p->display.init;
     if (!ctx || gf_production_clock(p,&now)) return -1;
@@ -110,7 +88,7 @@ int gf_production_point(void *v)
 int gf_production_decode_safe(struct gf_production *p)
 {
     u32 value;
-    if (!p || !p->prepared || gf_production_identity(p) ||
+    if (!p || !p->prepared ||
         pci_cfg_read16(RECOVER_GF_BUS,RECOVER_GF_DEV,RECOVER_GF_FN,PCI_CFG_COMMAND)!=p->foundation.expected_command ||
         pci_cfg_read32(RECOVER_GF_BUS,RECOVER_GF_DEV,RECOVER_GF_FN,RECOVER_CFG50) ||
         pci_cfg_read32(RECOVER_GF_BUS,RECOVER_GF_DEV,RECOVER_GF_FN,RECOVER_CFG54)) return -1;

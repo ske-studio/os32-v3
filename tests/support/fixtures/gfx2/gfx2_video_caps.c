@@ -9,17 +9,47 @@
 
 int geforce_module_init(GfxBackend *, const GeforceModuleContext *);
 struct gf1_test_ops gf1_module_ops;
-int gf_production_prepare(struct gf_production *p, const struct gf_production_resources *r,
-                          int (*route)(void *), void *opaque)
+#include "sys/dev/pci/pci.h"
+#define GF_PRODUCTION_MODULE
+#include "sys/dev/video/geforce/diag/recover_gf_locate.c"
+#include "first_access.inc"
+
+const struct gf_display_owner gf_production_owner;
+const struct gf_instmem_map_ops gf_production_instmem_map_ops;
+const struct video_ops gf_video_ops;
+static int step;
+static void event(int expected)
 {
-    p->prepared = true;
-    return 0;
+    if (!step) pc98_host_exit(11);
+    if (step++ != expected) pc98_host_exit(12);
 }
-int gf_production_identity(struct gf_production *p) { return 0; }
+int gf_production_mapped(struct gf_production *p) { event(1); return 0; }
+u16 pci_cfg_read16(u32 b,u32 d,u32 f,u32 reg)
+{
+    event(2);
+    if (d != 9 || reg != PCI_CFG_COMMAND) pc98_host_exit(12);
+    return RECOVER_COMMAND_STOP | PCI_CMD_BUS_MASTER;
+}
+int pci_cfg_write16(u32 b,u32 d,u32 f,u32 reg,u16 value)
+{
+    event(3);
+    return d != 9 || reg != PCI_CFG_COMMAND || value != RECOVER_COMMAND_STOP;
+}
+int gf_production_mmio(struct gf_production *p,u32 bar,u32 off,u32 width,bool write,u32 *v)
+{
+    event(4);
+    *v = 123;
+    return bar || off != RECOVER_PMC_ENABLE || write || width != 4;
+}
+int gf_production_quiesce(struct gf_production *p) { event(5); return 0; }
+static int stop_wc(void) { event(6); return 0; }
 int gf_production_decode_safe(struct gf_production *p) { return 0; }
-int gf_production_quiesce(struct gf_production *p) { return 0; }
 int gf_production_point(void *p) { return 0; }
-int gf_production_mapped(struct gf_production *p) { pc98_host_exit(3); }
+int gf_production_read(void *p,u32 b,u32 o,u32 w,u32 *v) { pc98_host_exit(3); }
+int gf_production_write(void *p,u32 b,u32 o,u32 w,u32 v) { pc98_host_exit(3); }
+int gf_production_restore(void *p, struct gf_init_context *c) { pc98_host_exit(3); }
+int gf_production_clock(void *p,u32 *v) { pc98_host_exit(3); }
+int gf_production_wait(void *p,u32 us) { pc98_host_exit(3); }
 i32 gf5_therm_read(struct gf5 *f, struct gf5_thermal *t) { pc98_host_exit(3); }
 i32 gf5_therm_monitor_restart(struct gf5 *f) { pc98_host_exit(3); }
 void gf2_test_bind_production(struct gf_foundation *f, struct gf2_chan *ch) {}
@@ -65,6 +95,10 @@ void _start(void)
     bool supported = PCI_ID == 0x022110de;
     if (gf) {
         resources.identity.device = PCI_ID;
+        resources.identity.bdf = 9 << 3;
+        resources.bars[0].base = (u32)gf_bar0;
+        resources.bars[1].base = (u32)gf_bar1;
+        platform.wc_stop = stop_wc;
         if (geforce_module_init(&gfx_backend_geforce, &init)) pc98_host_exit(1);
     }
     struct gfx_provider provider = {.v1=&gfx_backend_geforce, .kind=gf ? GFX2_KIND_GEFORCE : 1, .software_ops=&gfx2_v1_shim};
@@ -74,6 +108,14 @@ void _start(void)
     if (gf && a->v1->video_hw != &gf_video_hw_ops) pc98_host_exit(4);
     if (a->v1->video_pci_id != PCI_ID) pc98_host_exit(5);
 
+    if (gf) {
+        struct gf_production *p = platform.opaque;
+        if (step || p->prepared != 1) pc98_host_exit(11);
+        step = 1;
+        if (!gfx_backend_geforce.probe() || !gfx_backend_geforce.probe() ||
+            p->prepared != 2 || p->foundation.expected_pmc != 123 ||
+            platform.stop() || step != 7) pc98_host_exit(12);
+    }
     /* S-R-2, independent wire numbers. Only uncorrected overlay combinations are valid. */
     static const u32 hw_codes[] = {0x10210,0x10220,0x10250,0x10311,0x10312,
                                    0x10321,0x10322,0x10352,0x10353};

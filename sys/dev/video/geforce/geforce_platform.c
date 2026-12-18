@@ -1,6 +1,7 @@
 /* Boot-only reservation, before ledger freeze. No display/device writes. */
 #include "geforce_module.h"
 #include "gf_production.h"
+#include "gfx_hal.h"
 #include "kprintf.h"
 #include "device_reservation.h"
 #include "production.h"
@@ -96,13 +97,36 @@ int geforce_map(void)
     boot_resources_valid = true;
     return 0;
 }
+int geforce_diag_held(void)
+{
+    return boot_owner && devres_current() == boot_owner;
+}
+
+int geforce_diag_use(bool take)
+{
+    if (take) {
+        if (!boot_resources_valid) return OS32_ERR_IO;
+        if (devres_current()) return OS32_ERR_BUSY;
+        return devres_acquire(boot_owner);
+    }
+    devres_release(boot_owner);
+    return 0;
+}
+
 struct geforce_platform *geforce_platform_get(void)
 {
+    platform.diag_use = geforce_diag_use;
+    platform.diag_held = geforce_diag_held;
     platform.reserve = reserve;
     platform.wc_start = geforce_wc_start;
     platform.wc_stop = geforce_wc_stop;
     platform.report = geforce_wc_report;
     return gf_production_selected() ? &platform : 0;
+}
+
+u32 geforce_display_key(void)
+{
+    return boot_owner;
 }
 
 int geforce_resource_lookup(u32 base, u32 bytes, u32 *owner, u32 *rid)

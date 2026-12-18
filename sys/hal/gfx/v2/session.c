@@ -52,6 +52,11 @@ static int session_matches(int child, u32 generation)
            suspended.generation == generation;
 }
 
+int gfx2_session_child(int child, u32 generation)
+{
+    return session_matches(child, generation) && !suspended.stopped;
+}
+
 static __attribute__((noinline)) int stop_child(void)
 {
     if (!suspended.stopped)

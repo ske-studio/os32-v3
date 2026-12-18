@@ -1,5 +1,6 @@
 /* Real exec exit dispatch, session transaction and internal WM notification.
  * Model the page directory, hardware stop, registration and other services. */
+#include <stdbool.h>
 #include "appslot.h"
 #include "session.h"
 #include "gfx2_int.h"
@@ -15,7 +16,10 @@ static AppSlot slots[APP_SLOT_COUNT], *g_cur_app;
 static struct addrspace child_as;
 static unsigned pd, generation, notifications, kind_seen, failures, closes, frees;
 static unsigned stops, restores, cui, shell_retires, pages_owned, adapter_refs, snapshots;
-static int stop_io;
+static int stop_io, defer_as;
+static u32 held;
+#define display_provider_key(be) 1u
+u32 devres_current(void) { return held; }
 static KernelAPI api, *kapi = &api;
 static uptr ring3_tramp_page;
 struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];
@@ -61,16 +65,27 @@ static int stop_display(void)
         gfx2_adapters[0].state = GFX2_AD_LOST_HELD;
         return OS32_ERR_IO;
     }
+    held = 0;
     return rc;
 }
-static int start(u32 mode) { if (mode) return OS32_ERR_IO; gfx_started = 1; return 0; }
-static int restore(void *image) { restores++; return restore_error; }
+static int start(u32 mode) { if (mode) return OS32_ERR_IO; held = gfx_started = 1; return 0; }
+static int restore(void *image)
+{
+    check(!held, "child released before parent restore");
+    held = !restore_error;
+    restores++;
+    return restore_error;
+}
 static void drop(void *image) { snapshots--; }
-void gfx_shutdown(void) { cui++; gfx_started = 0; }
-static int display_provider_console_owns_scanout(void) { return 0; }
+void gfx_shutdown(void) { cui++; gfx_started = 0; held = 0; }
+int shutdown_display(bool started) { if (started) gfx_shutdown(); return 0; }
 static i32 record(u32 op, u32 arg, int id)
 {
-    if (op == GUI_OP_OWNER_EXIT) { notifications++; kind_seen = arg; }
+    if (op == GUI_OP_OWNER_EXIT) {
+        if (arg & (1u << 31)) check(held, "parent acquired before WM notification");
+        notifications++;
+        kind_seen = arg;
+    }
     else {
         check(op == GUI_OP_SESSION_REQUEST && arg == GUI_SESSION_SWITCH_CUI &&
               id == APP_ID_SHELL, "display fault callback");
@@ -87,7 +102,7 @@ void appslot_gui_registration(int active) {}
 static void gfx_display_failed(void) { gui_display_failed(); }
 static const struct gfx2_session_ops ops = {capture,stop_display,start,restore,drop,gfx_display_failed};
 static void exec_reclaim_resources(int id) { closes++; }
-static int exec_gfx_owner_release(struct addrspace *as) { return gfx2_owner_release(as); }
+static int exec_gfx_owner_release(struct addrspace *as) { return defer_as || gfx2_owner_release(as); }
 static void exec_shlib_addrspace_detach(struct addrspace *as) {}
 static void exec_owner_diag(AppSlot *a, int exit, u32 pages, u32 left) {}
 static void exec_serial_puts_polled(const char *s) {}
@@ -203,6 +218,13 @@ static void child(int kind, int full, int explicit_close, int parked, int broken
     } else exec_finish(id, 0, kind);
     check(unmaps == 1 && !display.lease_count && !child_as.leases[0].token &&
           !transfers && !lease_restores, "display lease cancelled once without writeback");
+    if (defer_as) {
+        check(!frees && held_exits == &child_as && held && stops == 1 && restores == 1,
+              "parent runs while child AS is held");
+        defer_as = 0;
+        exec_restore_context(APP_ID_SHELL);
+        check(!held_exits && held && stops == 1, "drain preserves parent");
+    }
     check(frees == !fail_stop && closes == 1 && notifications == 1, "exit reclaim count");
     check(stops == (unsigned)(full == 1) && restores == (unsigned)(full == 1 && !fail_stop) &&
           failures == (unsigned)(broken || fail_stop) && !snapshots, "exit display count");
@@ -228,6 +250,7 @@ void _start(void)
 {
     child(EXEC_KIND_EXITED, 2, 0, 0, 0, 0);
     child(EXEC_KIND_EXITED, 1, 1, 0, 0, 0);
+    defer_as = 1;
     child(EXEC_KIND_ABORTED, 1, 0, 0, 0, 0);
     child(EXEC_KIND_FAULT, 1, 0, 0, 1, 0);
     child(EXEC_KIND_EXITED, 0, 0, 0, 0, 0);
@@ -239,7 +262,7 @@ void _start(void)
     for (int kind=EXEC_KIND_EXITED; kind<=EXEC_KIND_ABORTED; kind++) {
         cui = shell_retires = 0;
         owner = APP_ID_SHELL;
-        gfx_started = 1;
+        held = gfx_started = 1;
         g_gui_handler = record;
         if (kind == EXEC_KIND_EXITED) gfx_shutdown();
         exec_finish(APP_ID_SHELL, 0, kind);

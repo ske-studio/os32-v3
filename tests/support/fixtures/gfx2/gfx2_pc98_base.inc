@@ -462,7 +462,11 @@ int pc98_splash_raster_table(struct SplashRaster *s, const GFX_RasterPalTable *t
 
 void shell_print(const char *s, u8 attr) { pc98_host_exit(3); }
 void kapi_sys_exit(int status) { pc98_host_exit(3); }
+#ifdef TRI_REALLOC_FAIL
+int gfx_return_emergency(u32 who, int reason) { return 0; }
+#else
 int gfx_return_emergency(u32 who, int reason) { pc98_host_exit(3); }
+#endif
 #if !defined(PEGC_HOST_DRAW) && !defined(TRIDENT_HOST_DRAW)
 int gfxsync_flush(GfxSyncCtx *ctx) { pc98_host_exit(3); }
 int gfxsync_mode(const GfxSyncCtx *ctx) { pc98_host_exit(3); }

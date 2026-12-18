@@ -488,6 +488,21 @@ static void mode_layers(struct gfx2_adapter *a, u32 raw, u32 candidate)
 }
 #endif
 
+static unsigned shutdown_step;
+static int (*saved_stop)(void *);
+static void observe_shutdown(void)
+{
+    check(!shutdown_step && devres_current(), "GF shutdown while held");
+    shutdown_step = 1;
+    shutdown();
+}
+static int observe_stop(void *ctx)
+{
+    check(shutdown_step == 1 && devres_current(), "GF stop after shutdown");
+    shutdown_step = 2;
+    return saved_stop(ctx);
+}
+
 void _start(void)
 {
     setup_gf_display();
@@ -730,8 +745,13 @@ void _start(void)
     check(!state.head[0].front.off && gfx2_surface_desc(d,&(GFX2_SurfaceDesc){0})==OS32_ERR_STALE,
           "GF home restore");
     gui=0;
+    saved_stop = v2.stop;
+    v2.stop = observe_stop;
+    g_backend->shutdown = observe_shutdown;
     check(!gfx2_display_leave(0) && !draw_pages &&
           gfx2_surface_desc(d,&(GFX2_SurfaceDesc){0})==OS32_ERR_STALE,"GF release");
+    check(shutdown_step == 2 && !devres_current() && !adapter->head[0].scan_sid &&
+          !adapter->head[1].scan_sid, "GF detach and release");
     check(!display.cursor_layer[0] && !display.cursor_layer[1], "GF cursor unbind");
     passed();
 }

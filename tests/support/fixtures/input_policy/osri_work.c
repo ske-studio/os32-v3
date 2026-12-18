@@ -101,7 +101,8 @@ int platform_splash_begin(void) { return 0; }
 void platform_splash_clear(u8 color) {}
 void platform_splash_fill_rect(int x, int y, int w, int h, u8 color) {}
 void platform_splash_clear_pages(void) { ++cleared; }
-void gfx_shutdown(void) { ++shutdowns; }
+int gfx_is_started(void) { return 1; }
+int shutdown_display(bool started) { if (started) ++shutdowns; return 0; }
 void tvram_clear(void) {}
 void palette_init(void) {}
 void kprintf(u8 attr, const char *fmt, ...) {}

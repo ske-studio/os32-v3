@@ -2732,12 +2732,16 @@ offset	struct geforce_heat_bridge.stop	20
 member_size	struct geforce_heat_bridge.stop	4
 offset	struct geforce_heat_bridge.stop_state	0
 member_size	struct geforce_heat_bridge.stop_state	16
-size	struct geforce_platform	52
+size	struct geforce_platform	60
 align	struct geforce_platform	4
 offset	struct geforce_platform.bar0_phys	24
 member_size	struct geforce_platform.bar0_phys	4
 offset	struct geforce_platform.device	0
 member_size	struct geforce_platform.device	4
+offset	struct geforce_platform.diag_held	56
+member_size	struct geforce_platform.diag_held	4
+offset	struct geforce_platform.diag_use	52
+member_size	struct geforce_platform.diag_use	4
 offset	struct geforce_platform.display_phys	28
 member_size	struct geforce_platform.display_phys	4
 offset	struct geforce_platform.identify	8
@@ -4356,7 +4360,7 @@ size	struct gf_production	12716
 align	struct gf_production	4
 offset	struct gf_production.accel	3420
 member_size	struct gf_production.accel	7520
-offset	struct gf_production.acquiring	1919
+offset	struct gf_production.acquiring	1918
 member_size	struct gf_production.acquiring	1
 offset	struct gf_production.attempted	1917
 member_size	struct gf_production.attempted	1
@@ -4380,8 +4384,6 @@ offset	struct gf_production.prepared	1916
 member_size	struct gf_production.prepared	1
 offset	struct gf_production.reject	1920
 member_size	struct gf_production.reject	20
-offset	struct gf_production.revoked	1918
-member_size	struct gf_production.revoked	1
 offset	struct gf_production.route98	1908
 member_size	struct gf_production.route98	4
 offset	struct gf_production.route_opaque	1912

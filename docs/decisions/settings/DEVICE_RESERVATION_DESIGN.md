@@ -174,6 +174,50 @@ D5 (PC の kdebug の `gfx_dev_covers`) は固定専用の呼び手のまま保�
 
 kernel と GF・kdebug・HWDEV は同じ候補で再ビルドし、一組で配布する。契約が変わる時だけ生成元と build/kdebug.mk から再生成し、ABI 不一致と pair 単独の不一致を登録前に別々に判定する。HWDEV は通常・R1 それぞれで vmkernel.lz4 と kdebug.bin から生成した hwdev_pair.h を manifest と照合する。
 
+### 候補 ②-a の追記: Trident の初回 init での CLIENT の持ち主の継承 (2026-12-18)
+
+実装者が ②-a で止まった欠けを、astra 起草・sol レビュー・astra の r2・Opus のレビュー (DECISIONS U82) で埋めた。往復の置き場 ~/os32-tmp/run/devres2-gap2/ (ADDENDUM.final.md)。
+
+- 欠け: 起動の準備で作る Trident の仮の CLIENT (RAM 既定で 640×480×1) は、`sys/hal/gfx/gfx_core_surface.inc` の `gfx_client_to_gshell` で GSHELL に移譲される。初回 init が大きい容量 (640×480×32 bpp で 1,228,800 B) を要ると、`sys/dev/video/trident/resources.c` の `configure` が両面を解放して BOOT 名義で作り直し、移譲が失われる (今の main にもある経路)。
+- 決定 (案 A): `configure` の作り直しの判定の直後に、作り直す前の CLIENT の持ち主を局所の変数 1 個に控える (初回は BOOT)。RAM の分岐ではその持ち主で確保・CLIENT 登録・登録失敗時の解放を行う。VRAM の分岐では両面を装置名義で作り、控えた持ち主が装置名義と違う時だけ、未公開の CLIENT を `ledger_surface_transfer` で戻す。DISPLAY と利用権は装置名義のまま。大きさが同じ時の道は変えない。
+- 作り直しの確保の失敗は前提の内 (空きの RAM が足りない機械で毎回起きる、構成で決まる失敗)。専用の手当ては作らず、§4 の init 失敗の共通の出口に乗せる: `configure` の既存の cleanup が新しい面を回収し、旧い面は戻さない。出口に入るのは「利用権を取った後の init の失敗」と「登録の失敗」だけで、`sys/hal/gfx/gfx_core.c` の既存の失敗の戻りと `gfx_core_init.inc` の登録失敗の出口に利用権の返却 1 行を足す。取得前の辞退と BUSY はこの出口に入れず上位へ返す。
+- 案 B (init の後に確定面を渡し直す) は bridge と TVRAM も処理し直すので採らない。最初から最大の容量で確保する案は識別の前倒しが要り、固定の上限では小さい機械を落とすので採らない。
+- 試験 (既存の gfx2_trident_draw に足す): 仮面の移譲の後に容量を増やし、作り直した後の CLIENT が GSHELL、DISPLAY が装置名義、登録と公開が成功することの 3 つを見る (模型には RAM の名義の変数 1 個を置く)。init 失敗の試験に、作り直しの確保へ既存の fail_page_alloc を当てて利用権が空き・未開始の 2 つを見る 1 本を足す。変異は 2 件 (RAM の持ち主を BOOT に戻す、VRAM の移譲を抜く)。
+- 前提外: `ledger_surface_transfer` の失敗 (cleanup のまま)。
+
+### 候補 ②-a の追記: 表示の停止と利用権の返却の順 (2026-12-19)
+
+実装者が ②-a で止まった 2 つ目の欠けを、astra 起草・sol レビュー・astra の r2・Opus のレビュー (DECISIONS U82) で埋めた。Opus の構造の指摘 1 件はユーザーが選んだ。往復の置き場 ~/os32-tmp/run/devres2-gap3/ (ADDENDUM.final.md)。
+
+- 欠け: 利用権を返すのは、表示の装置を最後に止めた後でなければならない。PC-98 の v2 の stop は PEGC・Trident・Cirrus で空なので、v2 の stop の後に返すと装置がまだ動いている。
+- 決定: 今ある終了の 4 本の道 (直接 exit、明示の `shutdown_display`、親子の切替、標準への強制) は順・エラーの出口・policy・lease の取消を今のまま残し、各道で装置を最後に止めた後に返却を 1 行足す。返却は各道で 1 か所。
+- 親子の切替: `sys/hal/gfx/gfx_core.c` の session の停止口を新設の `stop_for_switch` にし、`stop_display` が成功した時だけ新設の `finish_switch` が旧い装置を止めて返す。止め方は装置の設定の新しい bool `leave_on_switch` で選ぶ: 真なら leave だけ、偽なら shutdown。`leave_on_switch` は全部の装置の初期化子に明示で書く (Trident・OF は真、GF・Cirrus・PEGC・標準は偽。ユーザー 2026-12-19「フラグを2つだけにせずすべての機械に足すのはだめか？」)。
+- `shutdown_on_switch` は今どおり GF だけ。`sys/hal/gfx/v2/backend_reg.c` の `gfx2_adapter_activate` も同じ旗で旧い装置の shutdown を呼ぶので、これを Cirrus・PEGC・標準に広げると、標準の親から PEGC の子へ切り替えた時に子が動かした GDC を止めてしまう (Opus の P1)。
+- 明示終了: `shutdown_display` は開始済みかを引数 (bool) で受け、呼び手 4 か所 (gfx_shutdown・gfx_leave_for・start_cui・直接 exit) を全部直す。v2 の stop は返却の前の `gfx2_detach_stopped_heads` で行い、返却の後の `gfx2_adapter_activate` は利用権を持たないので再び止めない。準備だけで開始していない別の装置は、`start_display` で `stop_for_switch` を呼ぶ直後の else で `display_provider_cancel` と返却を行う。
+- 試験 (2 件、各 1 変異): gfx2_session_switch で親 → 標準の子 → 親の停止 → 装置の停止 → 返却 → 次の取得の順を見る (変異は返却を装置の停止の前へ)。gfx2_gf_display で明示終了の実停止 1 回 → v2 stop → detach → 返却、gfx2_of_session で子の停止と明示終了の unbind 各 1 回と内部 console の lease の取消を見る (変異は GF の detach 前の stop を抜く)。
+- 前提外: 停止の失敗で返却が漏れる件 (装置の故障)。
+
+### 候補 ②-b の追記: GUI の子の本人の再入 (2026-12-19)
+
+実装者が ②-b で止まった欠けを、astra 起草・sol レビュー・astra の r2・Opus のレビュー (DECISIONS U82) で埋めた。往復の置き場 ~/os32-tmp/run/devres2-gap4/ (ADDENDUM.final.md)。
+
+- 欠け: §4.1 は今の claim の拒否を残したまま GUI の子の本人の再入を通す設計だが、`sys/kern/exec/appslot.c` の claim は初回で予約を使い切る。表示中の GUI の子が `gfx2_display_enter` をもう一度呼ぶと (同じ mode の再指定でも mode の変更でも、通常の操作)、`sys/hal/gfx/gfx_core.c` の claim が BUSY を返し、子の判定に届かない。
+- 決定 (案 A): HAL の `enter_display` で `reuse = child && appslot_gfx_owner() == id && gfx2_session_child(id, gen)` を 1 回だけ求め、`gfx_kapi_claim(int reuse)` は reuse の時だけ claim を省く。font と入力の lock、初回の拒否条件、appslot の claim の約束と自己検査 (CUI で取った本人が GUI で直に claim しても BUSY) は今のまま。本人でない子と世代違いは session の照合で、停止した子と通知待ちは stopped で落ち、通常の claim に回って BUSY になる。再入では grant と資源の世代は進まず、返却は終了の 1 回だけ。案 B (appslot の claim に session の本人の情報を渡す) は appslot に表示の事情を持ち込むので採らない。
+- 試験: gfx2_session_switch の CASE 29・30 を、旧い init と新しい enter の相互の再入が成功し、grant の世代と停止の回数が変わらないことの確かめに改める。CASE 4 に、明示の leave の後の再入が BUSY になることと、子の ID だけが違う再入が断られることを足す。
+- 確定設計の R6 の「公開失敗時の返却」の変異と、§8 の C4 の行の公開失敗の受入は外す (U72: PC-98 の公開の口は失敗せず、OF は native mode に固定)。C4 の変異は親復元の 1 本。
+- 前提外: GUI から起動した CPL0 の子の再入 (ローダが CPL3 に限る)。装置の喪失で公開・再取得が失敗する場合。
+
+### 候補 ②-c の追記: GF の診断と初回操作の順 (2026-12-19)
+
+実装者が ②-c で止まった欠けを、astra 起草・sol レビュー (再設計は要らない)・Opus のレビュー (DECISIONS U82) で埋めた。往復の置き場 ~/os32-tmp/run/devres2-gap5/ (ADDENDUM.final.md)。
+
+- 欠け: GFX=geforce の構成では、CUI から GF 専用の診断 (`gf1 status`・`gf1 instmem`、`gf2` の装置に届く試験) を初回操作 (`gf_first_access`) の前に打てる (通常の操作)。§3.4 の診断の取得は DISPLAY_START/STOP だけで、これらは通らず、製品の装置のレジスタや VRAM を読む。
+- 決定 (案 A): 製品の GF では、初回操作が終わる (`prepared == 2`) まで GF 専用の診断の装置に届く試験を、今ある unavailable の出口で断る。GF1 と GF2 は同じ形で、`sys/dev/video/geforce/diag/gf_foundation_test.c` と `gf_command_test.c` の available の初期化の直後に `if (o.production) available = available && p->prepared == 2;` を 1 行ずつ置く (test で分けない)。`gf_production` は foundation から offsetof で引く (既存の actual と同じ形)。GF1 の actual の `!owner->prepared` の確かめは前段で賄えるので消す。
+- prepared の比較は §3.4 の prepared の u8 (0/1/2) 化と同じ変更で入れる (bool のままでは常に偽)。
+- 初回操作の後は、停止の後も prepared は 2 のままで、診断は今どおり動く。cycle 中の停止の計測、GF3〜6 の既存の条件、非 production の経路は変えない。汎用の診断 (`peek -m`・`hw`) は今の契約のままで、この制限の対象外。
+- 試験: 初回操作の前の status・instmem・GF2 が unavailable になること、初回操作の後 (prepared が 2) の status は読み出しの回数に加えて戻り値と request.rc がともに成功であることを確かめる。変異は各 1 本。
+- 前提外: 初回の map の確かめの失敗の後に診断から再試行できないこと、revoked の時の GF1 status をソフトの値で返す既存の扱い (どちらも装置の故障)。
+
 ## 8. 受入と試験
 
 H は host、G はゲスト。既存変異は再利用する。
@@ -187,7 +231,7 @@ H は host、G はゲスト。既存変異は再利用する。
 |① D1/G4|GF 両構成、部分 map・部品終了 → 実 owner、予約維持。G は既存の固定 selftest|owner を 7 に戻す|
 |① D3/G2|WC で隣接のみ許可、重なり・短い decode は不可|mask 全体一致に戻す|
 |② C3/F2|TR 辞退 → 試行面解除 → 返却 → 標準、PEGC 停止 → 返却 → Xe10、GUI 中止・未開始終了、別占有 BUSY|返却を抜く|
-|② C4|初回拒否・本人再入、子の同 mode・変更・公開失敗・abort、held AS → 新規だけ取消、保存先を親通知の前に再取得|公開失敗時の返却を削る、希望値で復元する|
+|② C4|初回拒否・本人再入、子の同 mode・変更・abort、held AS → 新規だけ取消、保存先を親通知の前に再取得|希望値で復元する|
 |② D2|ロード → 初回表示 → 停止、Command/BM と MMIO の順、再走査なし|PMC 読出しをロードへ戻す|
 |② E1|GUI=0、24 kHz、直接描画、GUI → 同期保存・復帰、面公開後に AS|起動時 prepare を戻す|
 |② OF|面不足と console 往復 → RAM 回収、世代・palette 復帰|DISPLAY の前に bind|

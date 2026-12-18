@@ -9,6 +9,7 @@
 
 enum { W=640, H=480, BASE_PAGES=(W*H+PAGE_SIZE-1)/PAGE_SIZE };
 GfxBackend gfx_backend_geforce;
+u32 geforce_display_key(void) { return LEDGER_OWNER_FIXED_LAST + 1; }
 static struct gf_foundation foundation;
 static struct gf2_chan channel = {.f=&foundation};
 static struct gf3_ctx accel = {.ch=&channel};

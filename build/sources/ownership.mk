@@ -1380,6 +1380,8 @@ OWN_OPTIONAL += pegc_restore_text_sync|pc98
 OWN_OPTIONAL += trident_collect|pc98
 OWN_OPTIONAL += trident_map|pc98
 OWN_OPTIONAL += trident_resources_get|pc98
+OWN_OPTIONAL += trident_display_key|pc98
+OWN_OPTIONAL += trident_cancel_surfaces|pc98
 OWN_OPTIONAL += geforce_collect|pc98
 OWN_OPTIONAL += geforce_map|pc98
 # No-device fallback objects selected by the AV and GFX feature definitions.

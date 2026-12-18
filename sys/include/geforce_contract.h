@@ -13,6 +13,7 @@ extern struct GfxBackend gfx_backend_geforce __attribute__((weak));
 void geforce_foreground_poll(void);
 /* Resident tick/pending query only; no module callback or MMIO. */
 bool geforce_fg_due(u32 now_tick);
+u32 geforce_display_key(void);
 void gf_display_owner_exit(int id);
 
 #endif

@@ -14,6 +14,7 @@
 #define SPLASH_COLOR_MAX      15
 #define SPLASH_GRAD_LINE_STEP 4
 #include "gfx.h"
+#include "gfx_hal.h"
 #include "kbd_contract.h"
 #include "../../include/platform_splash.h"
 #include "palette.h"
@@ -275,7 +276,7 @@ void boot_splash(void)
     /* クリーンアップ: VRAM全クリア → テキストモード復帰 */
 cleanup:
     platform_splash_clear_pages();
-    gfx_shutdown();
+    (void)shutdown_display(gfx_is_started());
     palette_init();
     tvram_clear();
     /* Keep typeahead after any Esc presses from the last frame. */
@@ -294,7 +295,7 @@ void boot_splash(void)
     }
     platform_splash_observe();
     platform_splash_clear_pages();
-    gfx_shutdown();
+    (void)shutdown_display(gfx_is_started());
     palette_init();
     tvram_clear();
 }

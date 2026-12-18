@@ -29,7 +29,8 @@ int ledger_surface_regen(u32 sid, const struct ledger_surface *s)
 {
     return 1;
 }
-int lease_cancel_surface(u32 sid) { return 0; }
+static unsigned lease_cancels;
+int lease_cancel_surface(u32 sid) { ++lease_cancels; return 0; }
 u32 paging_current_cr3(void) { return 0; }
 u32 paging_kernel_pd_phys(void) { return 0; }
 void paging_load_cr3(u32 p) {}
@@ -116,7 +117,7 @@ void kcg_file_unload(void) {}
 void kprintf(u8 attr, const char *format, ...) {}
 const struct pm_rh_colors *pm_rh_full_colors(void)
 {
-    static const struct pm_rh_colors colors = {0};
+    static const struct pm_rh_colors colors = {.rc=PM_RH_COLOR_OK};
     return &colors;
 }
 

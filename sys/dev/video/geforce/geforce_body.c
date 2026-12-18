@@ -9,14 +9,21 @@
 #include "pc98_route.h"
 const GeforceModuleContext *geforce_context;
 static struct gf_production production;
-static int identify(void) { return production.prepared && !gf_production_identity(&production); }
+static int identify(void)
+{
+    struct gf_production *p = &production;
+    if (p->prepared == 1) {
+        if (gf_production_mapped(p) || gf_first_access(p)) return 0;
+        p->prepared = 2;
+    }
+    return p->prepared == 2;
+}
 static int safe(void) { return !production.attempted || !gf_production_decode_safe(&production); }
 static int stop(void)
 {
     const struct geforce_platform *p = geforce_context->platform;
-    /* The pinned device retains WC across ordinary display stops. */
-    int rc = !identify() && p && p->wc_stop ? p->wc_stop() : 0;
-    if (gf_production_quiesce(&production)) rc = -1;
+    int rc = gf_production_quiesce(&production);
+    if (p && p->wc_stop && p->wc_stop() < 0) rc = -1;
     return rc;
 }
 static int route98(void *opaque) { (void)opaque; return pc98_route_select_98(); }

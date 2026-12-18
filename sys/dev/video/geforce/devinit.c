@@ -9,26 +9,6 @@
 #include "../../../include/kprintf.h"
 #include "../../../../lib/crc32_core.inc"
 #include "rom.inc"
-static int same_resources(struct gf_production *p)
-{
-    struct gf_production_resources current;
-    if (gf_production_identity(p)) return -1;
-    if (gf_production_identify(&current)) {
-        /* Recorded only: the 98 decode is not proven safe here (§4-3). */
-        if (current.reject.reason) {
-            p->reject=current.reject;
-            p->display.target=GF_PRODUCTION_REJECT_TARGET(&current.reject);
-            p->display.last_rc=-1;
-        }
-        return -1;
-    }
-    for (u32 i=0;i<RECOVER_BAR_COUNT;i++) {
-        const struct recover_bar_extent *b=&p->display.bars[i];
-        if (current.bars[i].raw!=b->raw || current.bars[i].base!=b->base ||
-            current.bars[i].length!=b->length || !b->valid) return -1;
-    }
-    return gf_production_mapped(p);
-}
 /* IRQ/tick use the permanent BAR0 map: no PCI scan, waits or VGA windows.
  * nouveau nvkm/subdev/mc/nv04.c:94 nv04_mc_intr_pending uses direct MMIO. */
 static int foundation_read(void *opaque, u32 bar, u32 off, u32 width, u32 *value)
@@ -74,7 +54,7 @@ static int foundation_result(struct gf_display_context *c, int rc)
 static int foundation_start(struct gf_display_context *c)
 {
     struct gf_production *p=c->io.opaque;
-    if (p->foundation.revoked || same_resources(p))
+    if (p->foundation.revoked)
         return foundation_result(c,GF1_EPCI);
     p->chan.map_ops=p->map_ops;
     p->chan.map_owner=p->map_owner;
@@ -88,9 +68,6 @@ static int foundation_start(struct gf_display_context *c)
 static int foundation_stop(struct gf_display_context *c)
 {
     struct gf_production *p=c->io.opaque;
-    /* Stop must still unbind tick/unmap after an identity or BAR revoke.
-     * nouveau_drm.c:933-941 tears down before disabling PCI. */
-    (void)gf_production_identity(p);
     int rc=gf_foundation_stop(&p->foundation);
     /* Revoked display cannot be retried; quiesce still attempts every rejected
      * cleanup row (design P2-b). Ordinary stop failures keep engaged. */
@@ -121,25 +98,24 @@ int gf_production_prepare(struct gf_production *p,
     p->foundation.expected_command=RECOVER_COMMAND_STOP;
     p->map_ops=&gf_production_instmem_map_ops;p->map_owner=p;
     p->video=(struct video_device){&p->display,&gf_video_ops};
-    if (same_resources(p)) return -1;
-    /* nouveau nouveau_drm.c:881 enables master at probe; OS32 splits prepare
-     * from start, keeping BM off until N1 to preserve the STOP transport. */
+    p->display.bar0_map=(void *)P2V_IO(p->display.bars[0].base);
+    p->foundation.bar0=p->display.bar0_map;
+    p->display.bar1_map=(void *)P2V_IO(p->display.bars[GF_MODE_VRAM_BAR].base);
+    p->prepared=1;p->display.reusable=true;
+    return 0;
+}
+int gf_first_access(struct gf_production *p)
+{
     u16 command=pci_cfg_read16(RECOVER_GF_BUS,RECOVER_GF_DEV,RECOVER_GF_FN,PCI_CFG_COMMAND);
     if (command&PCI_CMD_BUS_MASTER) {
         u16 stopped=command&~PCI_CMD_BUS_MASTER;
         if (pci_cfg_write16(RECOVER_GF_BUS,RECOVER_GF_DEV,RECOVER_GF_FN,PCI_CFG_COMMAND,stopped)) return -1;
         kprintf(KLOG_ATTR,"[gf1] command %04x->%04x before start\n",command,stopped);
     }
-    p->display.bar0_map=(void *)P2V_IO(p->display.bars[0].base);
-    p->foundation.bar0=p->display.bar0_map;
-    /* As in gf_foundation_stop (foundation.c), nouveau has no expected_pmc;
-     * publish only the successful readback, here before the first start. */
     u32 prepared_pmc;
     if (gf_production_mmio(p,GF_MODE_REGISTER_BAR,RECOVER_PMC_ENABLE,
                            sizeof(prepared_pmc),false,&prepared_pmc)) return -1;
     p->foundation.expected_pmc=prepared_pmc;
-    p->display.bar1_map=(void *)P2V_IO(p->display.bars[GF_MODE_VRAM_BAR].base);
-    p->prepared=true;p->display.reusable=true;
     return 0;
 }
 static int read_rom(struct gf_production *p)
@@ -174,7 +150,7 @@ static int acquire(struct gf_display_context *c)
     } else {
         if (p->attempted || !p->prepared) return -1;
         p->attempted=true;
-        if (p->route98(p->route_opaque) || same_resources(p)) return -1;
+        if (p->route98(p->route_opaque)) return -1;
         /* nouveau_drm.c:858,881 nouveau_drm_probe: master before devinit. */
         if (foundation_result(c,gf_master_enable(&p->foundation))) return -1;
     }

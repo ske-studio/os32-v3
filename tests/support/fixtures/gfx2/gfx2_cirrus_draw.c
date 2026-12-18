@@ -520,9 +520,10 @@ void _start(void)
     before = starts;
     if (CIRRUS_CASE == 1) busy_after = starts + 2;
     if (CIRRUS_CASE == 2) busy_after = 0;
-    if (gfx_leave_for(owner, a) || gfx_enter_for(owner, 1, &a, &gen)) pc98_host_exit(8);
+    if (gfx_leave_for(owner, a)) pc98_host_exit(8);
+    int restart = gfx_enter_for(owner, 1, &a, &gen);
     if (CIRRUS_CASE < 2) {
-        if (gfx2_active()->v1 != &gfx_backend_pc98 || gfx_backend_cirrus.probe() || relay_on ||
+        if (restart != OS32_ERR_IO || devres_current() || gfx_is_started() || gfx_backend_cirrus.probe() || relay_on ||
             starts != before + 2 * CIRRUS_CASE ||
             memcmp(vram + CIRRUS_CLIENT_OFF, saved + CIRRUS_CLIENT_OFF, CIRRUS_SURFACE_SIZE) ||
             memcmp(vram + CIRRUS_DRAW_OFF, saved + CIRRUS_DRAW_OFF, CIRRUS_SURFACE_SIZE))
@@ -531,7 +532,7 @@ void _start(void)
         if (CIRRUS_CASE) check_zero(vram, 20);
     } else {
         GFX2_SurfaceDesc desc;
-        if (gfx2_active()->v1 != &gfx_backend_cirrus || starts != before + 2 ||
+        if (restart || gfx2_active()->v1 != &gfx_backend_cirrus || starts != before + 2 ||
             gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) || gfx2_surface_desc(draw, &desc) ||
             desc.pool != GFX2_POOL_VRAM || desc.gpu_off != CIRRUS_DRAW_OFF) pc98_host_exit(8);
         check_zero(vram, 8);

@@ -25,7 +25,7 @@ struct gfx_provider {
     const char *driver;
     u32 connector_type, shim_scanout_formats;
     u8 scan_pool;
-    bool shutdown_on_switch, stop_before_detach, fixed_scan;
+    bool shutdown_on_switch, stop_before_detach, fixed_scan, leave_on_switch;
     u8 ext2d_hw, ext2d_now; /* Bits indexed by GFX2_EXT_* code. */
     u8 overlay_hw; /* bit 0: YUY2 nearest, bit 1: stop */
     int (*apply_palette)(void *provider, u32 first, u32 count, const u32 *effective_rgb);
@@ -37,18 +37,14 @@ const struct gfx_provider *display_provider_for(const GfxBackend *backend);
 const struct gfx_provider *display_provider_by_kind(u32 kind);
 int display_provider_register_selected(const struct gfx_provider *device);
 int display_provider_font_ready(void);
+void display_provider_post_init(void) __attribute__((weak));
 
-/* 共通側の「登録済みの mode が台帳の予約に収まるか」の判定。1 = 選べた。 */
-typedef int (*display_select_mode_fn)(GfxBackend *backend, int legacy200);
-
-/* Current platform preference, passed unchanged to selection and reservation. */
 int display_provider_preference(void);
-
-/* 希望 (GFX_PREF_*) と probe から backend を 1 つ選び、select_mode で mode を
- * 確かめて返す。ハードウェアの設定はしない。選べなければ受け皿を返す
- * (受け皿の mode も select_mode に通してから返す)。NULL は返さない。 */
-GfxBackend *display_provider_select(int pref, int legacy200,
-                                    display_select_mode_fn select_mode);
+typedef int (*display_try_fn)(GfxBackend *, int);
+int display_provider_select(int pref, int legacy200, GfxBackend *only, display_try_fn try_one);
+int display_provider_probe(GfxBackend *be);
+void display_provider_cancel(GfxBackend *be);
+int display_provider_initialized(GfxBackend *be);
 
 /* backend の台帳上の種別 (LEDGER_SF_*)。知らない backend は 0。 */
 u32 display_provider_ledger(const GfxBackend *backend);

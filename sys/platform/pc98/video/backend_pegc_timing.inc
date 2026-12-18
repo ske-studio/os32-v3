@@ -280,11 +280,6 @@ static void pegc_tvram_clear(int row0, int row1)
 /*      資料で直接「PEGC 機 ⇒ 09A8h あり」と書いた箇所は無い** (推論)。       */
 /*    - PC-H98 は対象に入るが、H98 の 256 色は PEGC ではなく probe の段 5 を */
 /*      通らない想定 (未確認)。                                               */
-/*  この前提が崩れた機種では hsync= の値が当てにならない。行の MISMATCH と、 */
-/*  480 ラインから戻った後の表示で気づける。                                 */
-/*    054Ch bit5    BIOS の記録する水平走査周波数 ([US] memsys.md PRXCRT)。  */
-/*                  9821 初代は 31kHz でも 0 なので補助にだけ使う。          */
-/*    0459h bit0    BIOS の 480 ラインフラグ ([US] memsys.md CRT_EXT_STS)。   */
 /*  テキスト GDC の SYNC は読めない (uPD7220 の SYNC は書き込み専用。I/O     */
 /*  0062h の READ 系は READ/LPEN/CSRR だけ — [U] io_disp.md)。BIOS ワーク    */
 /*  エリアにも写しは無い。だから「480 ラインへ入らない限り触らない」が本線。  */
@@ -307,40 +302,24 @@ static void pegc_boot_sync_record(void)
     raw    = (u8)_in(PEGC_HSYNC_PORT);
     KDEBUG_ACCOUNT(gfx_counters.io_accesses++);
 
-    /* ここへ来るのは probe が通った後だけ (pegc_prepare / pegc_init)。
+    /* ここへ来るのは 自己検査が通った後だけ。
      * ポートはある前提 (上の注記) で、定義のある D0 だけを採る。 */
     s_boot_hsync = (raw & PEGC_HSYNC_READ_HF) ? PEGC_HSYNC_31KHZ
                                               : PEGC_HSYNC_24KHZ;
 #ifdef KDEBUG_MEASURE
-    u8 prxcrt = bios_flag(PEGC_BIOS_PRXCRT);
-    u8 crtext = bios_flag(PEGC_BIOS_CRT_EXT_STS);
-    int hs_bios = (prxcrt & PEGC_BIOS_PRXCRT_31KHZ) ? 1 : 0;
-
-    /* 09A8h と 054Ch bit5 の食い違いは行に出す (採るのは 09A8h)。
-     * 054Ch bit5=0 は 9821 初代では 31kHz でも起きる ([US] memsys.md)。
-     * 09a8= は生の読み値 (D7〜D1 は不定なので値そのものに意味は無い)。 */
-    kprintf(KLOG_ATTR, "[pegc] hsync=%s 09a8=%02x bios054c.b5=%d bios0459.b0=%d%s\n",
-            s_boot_hsync == PEGC_HSYNC_31KHZ ? "31k" : "24k",
-            (unsigned int)raw, hs_bios,
-            (crtext & PEGC_BIOS_CRT_480LINE) ? 1 : 0,
-            ((s_boot_hsync == PEGC_HSYNC_31KHZ) != hs_bios)
-                ? " MISMATCH(09a8 vs 054c)" : "");
+    kprintf(KLOG_ATTR, "[pegc] hsync=%s 09a8=%02x\n",
+            s_boot_hsync == PEGC_HSYNC_31KHZ ? "31k" : "24k", (unsigned int)raw);
 #endif
 
-    /* GDC クロック (pegc.h §2)。09A0h は probe が通った機種にある (段 4 で
-     * 読めている)。054Dh bit2 は BIOS の記録する現在の GDC クロック
-     * ([US] memsys.md PRXDUPD) — 比べるだけで採るのは 09A0h。 */
     _out(PEGC_STAT_PORT, PEGC_STAT_SEL_GDCCLK1);
     clk = (u8)_in(PEGC_STAT_PORT);
     KDEBUG_ACCOUNT(gfx_counters.io_accesses += 2);
     s_boot_clk1 = (clk & PEGC_STAT_BIT) ? 1 : 0;
     s_boot_clk2 = (clk & PEGC_STAT_RD_GDCCLK2) ? 1 : 0;
 #ifdef KDEBUG_MEASURE
-    u8 dupd = bios_flag(PEGC_BIOS_PRXDUPD);
-    kprintf(KLOG_ATTR, "[pegc] gdcclk=%s clk1=%d clk2=%d bios054d.b2=%d pitch400=%d\n",
+    kprintf(KLOG_ATTR, "[pegc] gdcclk=%s clk1=%d clk2=%d pitch400=%d\n",
             (s_boot_clk1 && s_boot_clk2) ? "5M" : "2.5M",
             s_boot_clk1, s_boot_clk2,
-            (dupd & PEGC_BIOS_PRX_GDC5M) ? 1 : 0,
             (int)pegc_restore_pitch());
 #endif
 }

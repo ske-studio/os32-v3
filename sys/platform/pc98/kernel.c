@@ -273,6 +273,16 @@ void platform_boot_machine(void)
 }
 
 /* 局面 2 (割り込み有効): サービス・スプラッシュ・表示の準備・共有ライブラリ・起動のログ。 */
+static bool observe_first_display;
+
+void display_provider_post_init(void)
+{
+    if (!observe_first_display) return;
+    observe_first_display = false;
+    kaudit_post_probe();
+    if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_post_probe();
+}
+
 void platform_boot_services(void)
 {
     services_boot();
@@ -291,19 +301,11 @@ void platform_boot_services(void)
     tick_probe_splash(0);
 #endif
 
-    /* splash は PC98 を強制する。ここでは Cirrus 登録前に PEGC の選択・
-     * probe と同期状態の記録を master PD で済ませる (BIOS ワークはアプリ PD
-     * に写像されない)。窓・BB は ⑥ (gfx_boot_reserve) が確保済み。
-     * Cirrus は温めず、最初の GUI 境界、または CUI 描画アプリの gfx_init で
-     * probe/enable する。GUI=0 の起動では識別・予約だけで enable しない。 */
     if (kdebug.ops.crt_diag_bootlog) kdebug.ops.crt_diag_bootlog();
     if (gfx_get_backend_pref() == GFX_PREF_TRIDENT) trident_module_load();
-    gfx_prepare_backend();
-    /* Register after boot preparation: GUI=0 must never probe/enable Cirrus. */
     cirrus_module_load();
     if (gfx_get_backend_pref() == GFX_PREF_GEFORCE) geforce_module_load();
-    kaudit_post_probe();
-    if (kdebug.state == KDEBUG_RUNNING) kdebug.ops.selftest_post_probe();
+    observe_first_display = true;
 
     /* 共有ライブラリ (0x80000000 帯、常駐シェルの 0x400000 帯とは別) を常駐させる — シェルを載せる **前** に
      * 1 回だけ (票 K3)。ここより後だと pgalloc が帯域のページを配ってしまう。
@@ -382,7 +384,7 @@ static void pc98_shell_loading(const char *cur_shell, int is_gui)
     /* GUI は全画面 GFX を握るのでテキストカーソルを消す。CUI は出す。 */
     if (is_gui) {
         /* Graphics boundary, master PD; all windows were mapped by ⑥. */
-        if (!gfx_cirrus_probed()) gfx_prepare_backend();
+        gfx_prepare_backend();
         /* ⑨ 選択中 backend の CLIENT を boot → gshell へ (2 回目以降は
          * 無操作) → ledger_selfcheck("gui")。TASK_T1_LEDGER §3-3 ⑨。 */
         gfx_client_to_gshell();
@@ -429,6 +431,8 @@ static void pc98_shell_loading(const char *cur_shell, int is_gui)
 static void pc98_shell_result(const char *path, int rc, int gui, int streak)
 {
     (void)path;
+    if (gui && devres_current() && devres_current() == display_provider_key(g_backend))
+        (void)shutdown_display(gfx_is_started());
     boot_diag_exec(0, rc, gui, streak);
 }
 

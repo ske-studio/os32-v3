@@ -40,10 +40,10 @@ def verify(config):
         units = [measured if unit == backend else unit for unit in SOURCES]
         units.extend(["sys/kern/exec/shell_service.c", "sys/hal/gfx/v2/cursor_layer.c"])
         wrap = "-Wl,--wrap=layer_reeval,--wrap=layer_repaint_change,--wrap=display_provider_public_init_ok"
-        wrap += ",--wrap=display_provider_raster_reset"
+        wrap += ",--wrap=display_provider_raster_reset,--wrap=of_fb_unbind"
         subprocess.run(["gcc", *FLAGS, "-DMODE_LAYERS", wrap, *units, "-o", exe], cwd=ROOT, check=True)
         failed = []
-        for case in "abcdefghijklmnopqrstuvwxy":
+        for case in "ABCabcdefghijklmnopqrstuvwxy":
             result = subprocess.run(["qemu-i386", exe, case], timeout=30)
             print(f"case {case}: exit {result.returncode}", flush=True)
             if result.returncode:

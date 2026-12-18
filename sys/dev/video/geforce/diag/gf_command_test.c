@@ -6,6 +6,8 @@
 #include "gf_display_test.h"
 #include "gf5_test.h"
 #include "../command.h"
+#include "../production.h"
+#include <stddef.h>
 #include "../gf1_test.h"
 #include "../geforce_module.h"
 #include "../../../pci/pci.h"
@@ -39,6 +41,13 @@ struct gf2_observer {
     struct gf_irq_stats delta;
     int rc, call_rc;
 };
+
+static u32 device_bdf(const struct gf2_observer *o)
+{
+    if (!o->production) return RECOVER_GF_BDF;
+    const struct gf_production *p = (void *)((u8 *)o->f - offsetof(struct gf_production, foundation));
+    return p->display.identity.bdf;
+}
 
 static int clock_now(struct gf2_observer *o, u32 *now)
 {
@@ -217,7 +226,7 @@ static void emit(struct gf2_observer *o, const char *phase, u32 session, bool av
     serial_puts_polled("GF2 phase="); serial_puts_polled(phase);
     serial_puts_polled(o->production ? " owner=production" : " owner=diagnostic");
     number(" session=", session, false);
-    number(" bdf=", RECOVER_GF_BDF, true); number(" device=", o->device, true);
+    number(" bdf=", device_bdf(o), true); number(" device=", o->device, true);
     serial_puts_polled(" rc="); serial_diag_i32(o->rc);
     serial_puts_polled(" call_rc="); serial_diag_i32(o->call_rc);
     serial_puts_polled(" result=");
@@ -304,12 +313,16 @@ int gf_command_test(struct gf2_request *request, struct gf_foundation *f,
         .irq_enabled=_irq_enabled() != 0,
         .read_row=read_row, .row_owner=row_owner};
     bool available = f && o.ops && o.ops->call;
+    if (o.production) {
+        struct gf_production *p = (void *)((u8 *)f - offsetof(struct gf_production, foundation));
+        available = available && p->prepared == 2;
+    }
     u32 session = !o.production && o.r ? o.r->token.session : 0;
     int rc = GF2_EINVAL;
     if (q.size != sizeof(q) || q.test > GF2_VBLANK || q.session || q.rc ||
         !available || !f->io.timing.clock_us || !f->io.timing.wait_us) goto rejected;
     if (!f->revoked) {
-        o.device = pci_cfg_read32(RECOVER_GF_BUS, RECOVER_GF_DEV, RECOVER_GF_FN,
+        o.device = pci_cfg_read32(RECOVER_GF_BUS, device_bdf(&o) >> 3, RECOVER_GF_FN,
                                  PCI_CFG_VENDOR_ID);
         if (o.device != RECOVER_GF_DEVICE) { rc = GF1_EPCI; goto rejected; }
     }

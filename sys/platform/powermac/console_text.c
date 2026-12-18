@@ -1,4 +1,6 @@
 #include "pm_console.h"
+#include "gfx_hal.h"
+#include "display_provider.h"
 #include "console_backend.h"
 #include "unicode_file.h"
 #include "display_text.h"
@@ -53,8 +55,8 @@ int pm_console_text_start(void)
     if (!rc) {
         step = "target";
         gfx_boot_reserve();
-        gfx_init();
-        rc = open_target();
+        rc = gfx_console_init();
+        if (!rc) rc = open_target();
     }
     if (!rc) {
         step = "attach";
@@ -79,30 +81,23 @@ int pm_console_text_start(void)
     return rc;
 }
 
-int display_provider_console_owns_scanout(void)
-{
-    struct gfx2_adapter *a = gfx2_active();
-    return pm_console_text_ready() && a && target.sid && target.head < a->heads &&
-           a->head[target.head].scan_sid == target.sid;
-}
-
 void display_provider_console_return(void)
 {
     if (!pm_text_was_up || pm_console_text_ready()) return;
-    /* gfx_init may ask for console fallback when registration fails. */
-    pm_text_was_up = 0;
-    gfx_init();
-    if (!gfx_is_started()) { text_off("target", OS32_ERR_IO); return; }
     int rc = gfx_console_close(&target);
     if (rc) kprintf(KBOOT_ATTR, "FB close rc=%d\r\n", rc);
     target = (struct gfx_console_target){0};
-    rc = open_target();
+    rc = gfx_console_init();
+    const struct pm_rh_colors *colors = pm_rh_full_colors();
+    /* The two text indices are the black and white ends of the boot CLUT. */
+    for (int i = 0; !rc && colors->clut && i < 256; i += 255)
+        rc = display_provider_restore_palette(g_backend, i, 1, colors->clut[i]);
+    if (!rc) rc = open_target();
     if (rc) { text_off("target", rc); return; }
     rc = pm_console_retarget(&target);
     if (rc) { text_off("retarget", rc); return; }
     pm_console_text_state(1, 1, 1, target.generation);
     pm_text_was_up = 1;
-    const struct pm_rh_colors *colors = pm_rh_full_colors();
     kprintf(KBOOT_ATTR, "FB text ready generation=%u fg=%u bg=%u\r\n",
             target.generation, colors->foreground, colors->background);
 }

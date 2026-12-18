@@ -3,19 +3,8 @@ static int gfx2_register_selected(void)
     return display_provider_register_selected(display_provider_for(g_backend));
 }
 
-static int shutdown_display(void)
+int shutdown_display(bool started)
 {
-    /* Internal cleanup/WM remains trusted. In GUI, USER may stop only its own
-     * fullscreen display, never acquire it merely by calling shutdown. */
-    extern int ring3_call_from_user(void);
-    if (ring3_call_from_user() && con_sink_is_enabled()) {
-        struct caller_access caller;
-        if (!caller_access_get_user(&caller) ||
-            caller.app_id != appslot_gfx_owner()) return 0;
-        if (caller.app_id >= APP_ID_MIN) {
-            return gfx2_session_stop(caller.app_id, appslot_get(caller.app_id)->exec_gen);
-        }
-    }
     if (pc98_display_stop) pc98_display_stop();
     struct gfx2_adapter *a0 = gfx2_active();
     bool bound = false, stopped = false;
@@ -29,13 +18,22 @@ static int shutdown_display(void)
     gfx_policy_reeval();
     gfx_reinit_surfaces(0);
     /* Revoke v1 leases even when the console already owns the live scanout. */
-    if (display_provider_console_owns_scanout()) goto rebind;
+    u32 key = display_provider_key(g_backend);
+    if (!key || devres_current() != key) goto rebind;
+    if (!started) {
+        display_provider_cancel(g_backend);
+        devres_release(key);
+        goto rebind;
+    }
     /* 表示出力を戻し (leave)、バックエンドのハードウェア終了処理へ。
      * 9801 では leave は空、shutdown がフリップ解除 + GDC 表示停止を行う
      * (旧 gfx_shutdown の本体は backend_pc98.c の pc98_shutdown に移設)。 */
     if (g_backend && g_backend->leave) g_backend->leave();
     if (g_backend && g_backend->shutdown) g_backend->shutdown();
-    if (display_provider_restore_fallback(g_backend)) {
+    bool fallback = display_provider_restore_fallback(g_backend);
+    if (a0) gfx2_detach_stopped_heads(a0);
+    devres_release(key);
+    if (fallback) {
         gfx_current_height = GFX_HEIGHT;
         gfx_flip_enabled = gfx_display_page = 0;
         /* The selected output is now 98 even while GeForce remains usable. */
@@ -48,8 +46,6 @@ static int shutdown_display(void)
             display_provider_console_return();
             return bound ? OS32_ERR_IO : 0;
         }
-    } else {
-        if (a0) gfx2_detach_stopped_heads(a0);
     }
     stopped = a0 && a0->provider && a0->provider->stop_before_detach &&
               a0->state != GFX2_AD_LOST_HELD;
@@ -76,5 +72,17 @@ rebind:
 void gfx_shutdown(void)
 {
     if (display_busy(0)) return;
-    (void)shutdown_display();
+    /* Internal cleanup/WM remains trusted. In GUI, USER may stop only its own
+     * fullscreen display, never acquire it merely by calling shutdown. */
+    extern int ring3_call_from_user(void);
+    if (ring3_call_from_user() && con_sink_is_enabled()) {
+        struct caller_access caller;
+        if (!caller_access_get_user(&caller) ||
+            caller.app_id != appslot_gfx_owner()) return;
+        if (caller.app_id >= APP_ID_MIN) {
+            (void)gfx2_session_stop(caller.app_id, appslot_get(caller.app_id)->exec_gen);
+            return;
+        }
+    }
+    (void)shutdown_display(gfx_started);
 }

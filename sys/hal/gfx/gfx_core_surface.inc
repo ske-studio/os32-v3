@@ -71,7 +71,7 @@ int gfx_surface_source(u32 role, struct surface_query_source *out)
 {
     int rc = gfx_selected_source(role, out);
     if (rc) return rc;
-    if (gfx_started) {
+    if (gfx_started && devres_current()) {
         for (u32 i = 0; i < out->count; i++)
             if (ledger_surfaces[out->refs[i].sid].perm_max == LEDGER_PERM_NONE)
                 goto unready;
@@ -127,7 +127,8 @@ int gfx_reinit_surface_roles(int finish, int display_only)
         } else if (gfx_reinit_pending & bit) {
             /* 200 lines use each 400-line plane's first half. SDK checked
              * attach/geometry migration is deferred to e6/e7 (PM Q5 correction). */
-            if (ledger_surface_regen(i, 0)) gfx_surface_unready &= ~bit;
+            /* Cancellation can release a pending surface before this pass. */
+            if (!sf->npages || ledger_surface_regen(i, 0)) gfx_surface_unready &= ~bit;
             else {
                 failed = 1;
                 KDEBUG_ACCOUNT(gfx_reinit_fail_count++);

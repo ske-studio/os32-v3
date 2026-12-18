@@ -8,6 +8,7 @@ void gfx2_binding_invalidate(struct gfx2_binding *b)
 { __builtin_trap(); }
 void gfx2_binding_release(struct gfx2_adapter *a, struct gfx2_binding *b)
 { __builtin_trap(); }
+#include "gfx_hal.h"
 #include "display_provider.h"
 #include "redir_access.h"
 #include "appslot.h"
@@ -104,6 +105,19 @@ const struct gfx_provider *display_provider_by_kind(u32 kind)
 }
 
 GfxBackend *g_backend;
+static u32 display_key;
+u32 display_provider_key(const GfxBackend *be)
+{ return be == &gf ? 2 : be == &pc98 ? 1 : 0; }
+u32 devres_current(void) { return display_key; }
+void devres_release(u32 key) { if (key == display_key) display_key = 0; }
+void display_provider_cancel(GfxBackend *be) {}
+
+static void hold_display(GfxBackend *be)
+{
+    g_backend = be;
+    display_key = display_provider_key(be);
+}
+
 static GfxBackend *cui_saved_backend;
 #undef DISPLAY_FALLBACK_BACKEND
 #define DISPLAY_FALLBACK_BACKEND (&pc98)
@@ -120,8 +134,6 @@ int appslot_gfx_owner(void) { return 1; }
 AppSlot *appslot_get(int id) { return NULL; }
 int gfx2_session_stop(int child, u32 generation) { return OS32_ERR_NOSYS; }
 void display_provider_raster_reset(void) {}
-#define display_provider_console_owns_scanout fixture_display_provider_console_owns_scanout
-static int display_provider_console_owns_scanout(void) { return 0; }
 int display_provider_restore_fallback(GfxBackend *be) { return be == &gf; }
 #define display_provider_console_return fixture_display_provider_console_return
 static void display_provider_console_return(void) { returns++; }
@@ -140,6 +152,7 @@ static int run(void)
         gfx2_head_info(0, 0, &head) || head.scanout_sid) return 13;
     for (int attempt = 0; attempt < 2; attempt++) {
         if (gfx2_adapter_register(display_provider_for(&gf), GFX2_AF_ACTIVE)) return 1;
+        hold_display(&gf);
         struct gfx2_adapter *a = gfx2_active();
         if (!attempt && (gfx2_screen_surface(a->index, 0, GFX2_ROLE_DISPLAY, &sid) ||
             !sid || gfx2_head_info(a->index, 0, &head) || head.scanout_sid)) return 13;
@@ -165,10 +178,9 @@ static int run(void)
                 gfx2_surfs[i].state = GFX2_ST_IDLE;
             if (gfx2_adapter_register(display_provider_for(&pc98), GFX2_AF_ACTIVE) != OS32_ERR_NOSPC ||
                 warnings != 1) return 7;
-            g_backend = &gf;
             gfx_started = 1;
             gfx_shutdown();
-            if (finishes || returns != 1 || gfx_started || g_backend != &pc98) return 11;
+            if (devres_current() || finishes || returns != 1 || gfx_started || g_backend != &pc98) return 11;
             if (warnings != 2 || gfx2_active() != a || alias->scan_ref != 1 || alias->sid != old_sid ||
                 alias->gpu_off != old_off) return 7;
             if (before != revokes || alias->map_as != &mapped ||
@@ -177,6 +189,7 @@ static int run(void)
         }
         if (gfx2_adapter_register(display_provider_for(&pc98), GFX2_AF_ACTIVE) ||
             gfx2_active()->v1 != &pc98 || (a->flags & GFX2_AF_ACTIVE)) return 2;
+        hold_display(&pc98);
         struct gfx2_adapter *active = gfx2_active();
         if (gfx2_screen_surface(active->index, 0, GFX2_ROLE_DISPLAY, &sid) || !sid ||
             gfx2_head_info(active->index, 0, &head) || head.scanout_sid != sid ||
@@ -188,7 +201,8 @@ static int run(void)
             if (stops != 1 || a->gen != gen + 1 || scan->scan_ref || pend->scan_ref ||
                 a->head[1].scan_sid || a->head[1].pend_sid ||
                 gfx2_surf_destroy(scan) || gfx2_surf_destroy(pend) || released != 2) return 3;
-        } else if (stops != 5 || a->gen != gen + 3 || a->head[1].scan_sid != scan->sid ||
+        /* shutdown releases GF before fallback registration and retry. */
+        } else if (stops != 3 || a->gen != gen + 3 || a->head[1].scan_sid != scan->sid ||
                    a->head[1].pend_sid != pend->sid || scan->scan_ref != 1 ||
                    pend->scan_ref != 1 || a->state != GFX2_AD_LOST_HELD ||
                    gfx2_surf_destroy(scan) != OS32_ERR_BUSY ||

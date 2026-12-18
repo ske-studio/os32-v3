@@ -154,9 +154,9 @@ int gfx2_adapter_register(const struct gfx_provider *device, u32 flags)
     return 0;
 }
 
-static int detach_stopped_heads(struct gfx2_adapter *a)
+static int detach_stopped_heads(struct gfx2_adapter *a, bool stop)
 {
-    int rc = a->provider && a->provider->stop_before_detach ? a->be->stop(a->ctx) : 0;
+    int rc = stop && a->provider && a->provider->stop_before_detach ? a->be->stop(a->ctx) : 0;
     if (rc) {
         gfx2_adapter_lost(a, 1);
         return rc;
@@ -168,7 +168,7 @@ static int detach_stopped_heads(struct gfx2_adapter *a)
 
 void gfx2_detach_stopped_heads(struct gfx2_adapter *a)
 {
-    int rc = detach_stopped_heads(a);
+    int rc = detach_stopped_heads(a, true);
     if (rc)
         kprintf(KLOG_ATTR, "[gfx2] adapter %u stop rc=%d, retaining surfaces\n", a->index, rc);
 }
@@ -180,8 +180,10 @@ int gfx2_adapter_activate(struct gfx2_adapter *a)
     if (old && old != a) {
         u32 gen = old->gen;
         old->flags &= ~GFX2_AF_ACTIVE;
-        if (old->provider && old->provider->shutdown_on_switch && old->v1->shutdown) old->v1->shutdown();
-        stop_rc = detach_stopped_heads(old);
+        bool held = old->v1 == g_backend && devres_current() &&
+                    devres_current() == display_provider_key(old->v1);
+        if (held && old->provider && old->provider->shutdown_on_switch && old->v1->shutdown) old->v1->shutdown();
+        stop_rc = detach_stopped_heads(old, held);
         old->gen = gen + 1;
         if (!old->gen) old->gen = 1;
     }

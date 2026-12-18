@@ -61,6 +61,7 @@ void gfx2_pal_reset16(void) {}
 int con_sink_is_enabled(void) {return 1;}
 int res_owner_get(void) {return 0;}
 int input_display_restore_lock(unsigned int *p) {return -1;}
+void appslot_gfx_access(int enable) {}
 void appslot_gfx_resource_acquire(int owner) {}
 static int run(void)
 {
@@ -68,11 +69,11 @@ static int run(void)
     ledger_surfaces[0].role=LEDGER_ROLE_DISPLAY;
     ledger_surfaces[0].backend=LEDGER_SF_OF_FB;
     gfx_prepare_backend();
-    gfx_init_mode(0);
-    if (regs || enters || gfx_is_started() || g_backend==&gfx_backend_of_fb ||
+    gfx_init_mode(0, NULL, false);
+    if (regs || enters || gfx_is_started() || g_backend!=DISPLAY_FALLBACK_BACKEND ||
         display_provider_for(g_backend)->start_selected_mode) return 1;
     ready=1;
-    gfx_init_mode(1);
+    gfx_init_mode(1, NULL, false);
     if (bad || regs!=1 || enters!=1 || inits!=1 || !binds || g_backend!=&gfx_backend_of_fb ||
         display_provider_for(g_backend)->start_selected_mode ||
         display_provider_for(g_backend)->scan_pool != GFX2_POOL_SYSMEM) return 2;

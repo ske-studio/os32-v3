@@ -526,6 +526,12 @@ void _start(void)
             stop_results[stop_calls]=OS32_ERR_IO;
         }
         u32 id,gen;
+        if (TEST>=16) {
+            check(!gfx2_display_enter(0,&id,&gen) && stop_calls==stops && !release_count &&
+                  packed_frees==frees && a->head[head].binding.alias->sid==d,
+                  "same mode keeps DRAW");
+            appslot_gfx_access(0);
+        }
         int rc=TEST==15 ? stop_display() : TEST>=16 ? gfx2_display_enter(0,&id,&gen) : gfx2_display_leave(0);
         check((!fail || stop_calls == stops + 1) && rc==(fail?OS32_ERR_IO:0) && release_count==!fail && packed_frees==frees+1,
               "CUI release counts");
@@ -578,7 +584,7 @@ void _start(void)
         check(gfx2_mode_set(0,0,1,2,s->sid)==OS32_ERR_IO && !set_count,"raw keep scan");
     } else if (TEST==4) {
         gui=0;
-        check(!shutdown_display() && release_count==1 && !a->head[1].binding.alias,"head 1 shutdown");
+        check(!shutdown_display(gfx_started) && release_count==1 && !a->head[1].binding.alias,"head 1 shutdown");
     } else if (TEST==6 || TEST==7 || TEST==36 || TEST==37) {
         unsigned n=bind_count;
         unsigned gen=a->gen;
@@ -678,7 +684,8 @@ void _start(void)
         int rc=gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5);
         tracking=0;
         if (TEST>=21 && TEST<=23) {
-            check(rc==OS32_ERR_IO && faults && !a->head[0].binding.alias,"failed restore enters console");
+            check(rc==OS32_ERR_IO && faults && !devres_current() && !a->head[0].binding.alias,
+                  "failed restore enters console");
             check(release_count==releases+(TEST==23) && (TEST!=21 || (binds==bind_count && !gfx2_pal[239])),
                   "failed restore releases");
         } else {

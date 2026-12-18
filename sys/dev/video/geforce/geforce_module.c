@@ -181,10 +181,10 @@ release_display:
 static int geforce_return(void *opaque)
 {
     struct geforce_platform *p = opaque;
+    if (!p->diag_held()) return 0;
     struct gf_display_context *video = p->device ? p->device->context : 0;
     struct gf_io *leave_io = video ? &video->io : 0;
-    int rc = p->wc_stop && p->wc_stop() < 0 ? -1 : 0;
-    if (p->stop && p->stop()) rc = -1;
+    int rc = p->stop ? p->stop() : 0;
     /* Match backend stop: sample after quiesce, before 98 restore/redraw. */
     geforce_leave_log(leave_io, rc);
     if (pc98_route_to_98()) rc = -1;
@@ -326,7 +326,6 @@ static int geforce_start(struct module_record *r, u32 entry, u32 *exports)
         hook.context = context.platform;
         sys_register_reboot(&hook);
     }
-    if (context.platform && context.platform->wc_start) (void)context.platform->wc_start();
     return 0;
 failed:
     accel_slot=0;
@@ -392,8 +391,6 @@ int geforce_module_load(void)
     if (!rc) gfx_backend_geforce=candidate;
     else {
         /* module_start can fail after registration, as can module_exports. */
-        if (registered && context.platform && context.platform->wc_stop)
-            (void)context.platform->wc_stop();
         foundation_slot=0;accel_slot=0;
         display_slot=0;display_restore_slot=0;feature5_slot=0;
     }

@@ -103,7 +103,7 @@ static const u16 s_crtc_port[PEGC_CRTC_COUNT] = {
 static u32 s_bb_phys   = 0;   /* バックバッファ先頭 (物理 = 仮想, 4KB 境界) */
 static int s_probed    = 0;   /* probe を 1 回でも走らせたか */
 static int s_probe_ok  = 0;   /* 480 ラインモードの利用可否 (キャッシュ) */
-static int s_hw_ok     = 0;   /* PEGC 検出結果。prepare の利用取り下げ後も保持 */
+static int s_hw_ok     = 0;   /* PEGC 検出結果。24kHz の辞退後も保持 */
 static int s_active    = 0;   /* init 済み = 拡張グラフィックモード中か */
 #ifdef KDEBUG_MEASURE
 int gfx_diag_stripes;
@@ -233,8 +233,7 @@ STATIC_ASSERT(PEGC_LINEAR_BASE + PEGC_LINEAR_SIZE <= PAGING_MAP_SIZE,
 
 /* 副作用のない識別 (TASK_T1_LEDGER §3-8)。BIOS ワークエリアの 2 バイトと
  * 物理地図を読むだけで、ポートも VRAM も触らない。起動時の ⑥
- * (gfx_core.c gfx_boot_reserve) が予約・写像・BB の前に呼び、probe も
- * 最初に呼ぶ。1 = PEGC の候補。
+ * (gfx_core.c gfx_boot_reserve) が予約・写像・BB の前に呼ぶ。1 = PEGC の候補。
  *   - 機種判別 (BIOS ワークエリア, [US] memsys.md)。
  *   - 15-16MB のシステム空間に OS32 が RAM を登録しているなら、そこは通常
  *     RAM (043Bh bit2=1 の構成)。PEGC VRAM は F00000h には出ないし、張ったら
@@ -263,7 +262,7 @@ static int pegc_probe(void)
 
     /* --- 1〜2. 副作用のない識別 (pegc_identify) と、⑥ が窓を予約・写像して
      * BB を確保済みであること (SURFACE)。probe は自分で予約も写像もしない。 */
-    if (!pegc_identify() || !pegc_reserve_backbuffer()) return 0;
+    if (!pegc_reserve_backbuffer()) return 0;
 
     /* --- 3. 16MB 空間の設定 (診断用。判定は 5 の実測で行う) --- */
     s_sys16m_ram = (_in(PEGC_SYS16M_PORT) & PEGC_SYS16M_NORMAL_RAM) ? 1 : 0;
@@ -279,6 +278,17 @@ static int pegc_probe(void)
 
     /* --- 5. リニア窓の書き込み読み戻し --- */
     s_hw_ok = s_probe_ok = pegc_linear_selftest();
+    if (!s_hw_ok) return 0;
+    pegc_boot_sync_record();
+    if (s_boot_hsync == PEGC_HSYNC_24KHZ) {
+        int np2 = np2_detect();
+        if (!np2) s_probe_ok = 0;
+#ifdef KDEBUG_MEASURE
+        if (!serial_gate_active())
+            serial_puts_polled(np2 ? "[pegc] np2=1 fallback=none\r\n" :
+                                    "[pegc] np2=0 fallback=pc98\r\n");
+#endif
+    }
     return s_probe_ok;
 }
 
@@ -422,47 +432,6 @@ static int pegc_reserve_backbuffer(void)
 }
 
 /* ------------------------------------------------------------------------ */
-/*  prepare — 起動時と Cirrus 未 probe の GUI 境界での下ごしらえ       */
-/*                                                                          */
-/*  **表示のモードも同期も変えない**。やるのは                               */
-/*    1. 起動時の同期状態の記録 (と診断の 1 行)                              */
-/*    2. 24kHz の実機では probe を取り下げ、480 ラインへ進ませない           */
-/*  だけ (窓の予約・写像と BB は起動時の ⑥ が probe より前に済ませている)。 */
-/*  かつては init → shutdown で済ませていたため、CUI しか使わない      */
-/*  起動でも 31kHz/480 ラインへ入って 24kHz/400 ラインの標準 SYNC で戻して   */
-/*  いた。実機 (PC-9821Ra266 + 液晶 LCD172VXM) ではテキストが 1 行ごとに     */
-/*  1 文字ずつ右へずれ、GFX=pc98 (PEGC を選ばない) で消えた                  */
-/*  (TASK_FDC_REALHW §9-1)。NP21/W は同期を模擬しないので再現しない。         */
-/*                                                                          */
-/*  ⚠ **原因は仮説のまま** (この変更での実機確認はまだ):                     */
-/*   - 見立て: 起動時の送り直し (09A8h + GDC SYNC) が BIOS の作った同期と    */
-/*     合わず、液晶の自動調整が合わなくなった。                              */
-/*   - ただし **24kHz で起動していた場合、旧経路でも最終状態は同じ**         */
-/*     (24kHz + 資料の標準 SYNC = BIOS の値)。違いは途中で 31kHz/480 を      */
-/*     一瞬通ることと、同じ値の SYNC を入れ直すことだけ。起動行の          */
-/*     `[pegc] hsync=` が 24k なら、最終値の食い違いでは説明できない。       */
-/*   - それでも直らなければ次に疑う候補 (GFX=pc98 では両方とも走らない):     */
-/*       a. PEGC probe (pegc_linear_selftest) の 6Ah 21h → 20h の出入り      */
-/*          (拡張グラフィックモードへ入って戻る)。prepare でも走る。          */
-/*       b. gdc_send が GDC の FIFO (ステータスの FIFO FULL/EMPTY) を待たずに  */
-/*          コマンドとパラメータを流すこと。実機の GDC で SYNC の 8 バイトが   */
-/*          取りこぼされうる (今回は注記のみ、直していない)。              */
-/* ------------------------------------------------------------------------ */
-static void pegc_prepare(void)
-{
-    if (!pegc_probe()) return;
-    pegc_boot_sync_record();
-    if (s_boot_hsync == PEGC_HSYNC_24KHZ) {
-        int np2 = np2_detect();
-        if (!np2) s_probe_ok = 0;
-#ifdef KDEBUG_MEASURE
-        if (!serial_gate_active())
-            serial_puts_polled(np2 ? "[pegc] np2=1 fallback=none\r\n" :
-                                    "[pegc] np2=0 fallback=pc98\r\n");
-#endif
-    }
-}
-
 /* 480 ラインへ入るポート操作の全部 (MMIO の前まで)。ホスト試験
  * (test_pegc_mode.py (旧版 ac277b2ce769)) はここを実物のまま回して OUT 列を見る。 */
 /* 実機の ROM が止めたまま返す両 GDC を、OS32 が呼び手 (AH=40h / 0Ch の役) と
@@ -512,17 +481,13 @@ static void pegc_init(void)
 {
     const GfxMode *mode = gfx_backend_mode(&gfx_backend_pegc);
     pegc_sync_drop();
-    if (!pegc_probe()) return;
+    if (!s_probe_ok) return;
     if (pegc_sync_bind()) {
         /* init is void: withdrawing probe selects the existing pc98 fallback. */
         gfx_backend_pegc.shutdown();
         s_probe_ok = 0;
         return;
     }
-
-    /* prepare を経ずに来た場合 (今の経路には無いが) も起動時の状態を先に
-     * 記録しておく — 31kHz を書いた後では読み戻しが意味を失う。 */
-    pegc_boot_sync_record();
 
     /* --- 表示モード ---
      * 実機 Ra266 の ROM (INT 18h AH=30h) と同じ列 (pegc_apply_timing、票
@@ -607,7 +572,7 @@ GfxBackend gfx_backend_pegc = {
     (u32)PEGC_PITCH,          /* bb_pitch: 640 バイト/ライン */
     GFX_BB_PACKED8,
     0,                        /* bb_size:  init() が埋める */
-    pegc_prepare,             /* 起動時: 予約・写像・同期の記録だけ */
+    NULL,                     /* 同期は初回 probe で保存 */
     pegc_modes,
     sizeof(pegc_modes) / sizeof(pegc_modes[0]),
     0,                        /* default_mode */

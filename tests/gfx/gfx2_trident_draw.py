@@ -12,13 +12,15 @@ PARTS = ("trident_body backend_trident trident_draw probe regs default_dac state
 UNITS = [*SOURCES, *(f"sys/dev/video/trident/{name}.c" for name in PARTS),
          "sys/platform/pc98/video/route_ra266.c", "tests/support/fixtures/gfx2/trident_device_fake.c",
          *(f"sys/hal/gfx/sync/sync_{name}.c" for name in ("bind", "gap", "storage", "write"))]
-OPTIONS = [*FLAGS, "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DTRIDENT_HOST_DRAW", "-Wl,--wrap=trident_regs_bind,--wrap=paging_lease_unmap",
+OPTIONS = [*FLAGS, "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DTRIDENT_HOST_DRAW", "-Wl,--wrap=ledger_surface_regen,--wrap=trident_regs_bind,--wrap=paging_lease_unmap",
            "-Wl,--wrap=ring3_user_range_ok,--wrap=ring3_user_range_writable",
            "-Wl,--wrap=tri_video_stop,--wrap=tri_mode_set,--wrap=gfxsync_write_rows"]
 
 def verify(config):
     cases = [([*UNITS, "sys/dev/pci/pci_decode.c"], [*OPTIONS, "-DTRI_BOOT_TEST"], [f"-DTRI_DIRECT={direct}", f"-DTRI_PARENT_CASE={parent}"])
              for direct, parent in ((0, 0), (1, 0), (0, 1), (0, 2), (0, 3), (0, 4))]
+    cases.append((cases[0][0], cases[0][1], [*cases[0][2], "-DTRI_REALLOC_FAIL"]))
+    cases.append((cases[0][0], cases[0][1], [*cases[0][2], "-DTRI_DECLINE"]))
     for result in run_cases("gfx2_trident_draw", cases, gc_sections=True):
         settle(result, {
             1: "Trident module setup", 2: "Trident enter", 3: "unexpected hardware access",
@@ -30,6 +32,8 @@ def verify(config):
             23: "Trident RGB565 parent restore", 24: "packed DRAW pixels and guards",
             25: "packed DRAW last row permissions", 26: "DIRECT fill and lock",
             27: "DIRECT masked fill and lock", 28: "Trident BAR reservation",
+            29: "Trident CLIENT owner", 30: "Trident init release", 31: "Trident decline",
+            32: "Trident released surface regen",
         })
 
 

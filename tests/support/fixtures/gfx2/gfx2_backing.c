@@ -336,3 +336,10 @@ void _start(void)
 }
 
 #endif
+
+GfxBackend *g_backend;
+static u32 held_key;
+u32 devres_current(void) { return held_key; }
+int devres_acquire(u32 key) { held_key = key; return 0; }
+void devres_release(u32 key) { if (key == held_key) held_key = 0; }
+u32 display_provider_key(const GfxBackend *be) { return 0; }

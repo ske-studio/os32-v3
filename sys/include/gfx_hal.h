@@ -206,6 +206,13 @@ int gfx_ver_state(GFX_ScreenInfo *out, u32 *kind, u32 *active);
  * Cirrus 未 probe の最初の GUI 境界でも呼ぶ。CUI 描画アプリは gfx_init が境界。
  * 窓・BB は gfx_boot_reserve が確保済み。表示はテキストへ戻す。 */
 void gfx_prepare_backend(void);
+#include <stdbool.h>
+int gfx_console_init(void);
+int shutdown_display(bool started);
+int devres_acquire(u32 key);
+void devres_release(u32 key);
+u32 devres_current(void);
+u32 display_provider_key(const GfxBackend *be);
 
 /* 現在のバックエンドのバックバッファの物理範囲を返す (base は 4KB 境界)。
  * exec が CPL=3 アプリへ USER マップする範囲。= 台帳の **選択中 backend の

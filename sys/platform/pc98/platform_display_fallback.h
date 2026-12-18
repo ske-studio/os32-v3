@@ -20,7 +20,6 @@ int appslot_gui_present_ok(void);
 #define display_provider_restore_palette(be, first, count, rgb) \
     display_provider_set_palette(be, first, count, rgb)
 /* PC-98 のテキスト面は別なので、表示を戻す操作は要らない。 */
-static inline int display_provider_console_owns_scanout(void) { return 0; }
 static inline void display_provider_console_return(void) { }
 
 /* exec の終了通知の通常文脈専用。割り込み・例外からは呼ばない。

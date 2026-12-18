@@ -54,25 +54,23 @@ static int cirrus_session_palette(void *provider, u32 first, u32 count, const u3
     return gfx_backend_cirrus.native_ops->palette(provider, first, count, rgb);
 }
 
-/* probe 順のバックエンド一覧。速い/高機能な順に前から並べ、最初に probe() が
- * 1 を返したものを使う (Cirrus → PEGC → 9801)。
- * 9801 の probe は常に 1 なので、末尾が必ず受け皿になる。 */
+/* AUTO は Cirrus、PEGC、標準の順。PCI は明示指定のみ。 */
 static const struct gfx_provider g_backend_list[] = {
-    { .v1 = &gfx_backend_trident, .kind = GFX2_KIND_TRIDENT, .sync = trident_sync, .fixed_scan = true,
+    { .leave_on_switch = true, .v1 = &gfx_backend_trident, .kind = GFX2_KIND_TRIDENT, .sync = trident_sync, .fixed_scan = true,
       .software_ops = &gfx2_v1_shim, .apply_palette = trident_session_palette,
       .driver = "trident", .connector_type = GFX2_CONN_VGA,
       .overlay_hw = 3,
       .shim_scanout_formats = (1UL << GFX2_FMT_INDEX8) | (1UL << GFX2_FMT_RGB565) | (1UL << GFX2_FMT_XRGB8888) }, /* Explicit selection only. */
-    { .v1 = &gfx_backend_geforce, .kind = GFX2_KIND_GEFORCE, .sync = geforce_sync, .scan_pool = GFX2_POOL_VRAM,
+    { .leave_on_switch = false, .v1 = &gfx_backend_geforce, .kind = GFX2_KIND_GEFORCE, .sync = geforce_sync, .scan_pool = GFX2_POOL_VRAM,
       .ext2d_hw = (1u << GFX2_EXT_MASKED_ROP) | (1u << GFX2_EXT_COMPOSITE),
       .tiled_surface_hw = 1u, .reserved_3d_hw = 0x7ffu,
       .software_ops = &gfx2_v1_shim, .apply_palette = geforce_session_palette, .driver = "geforce", .connector_type = GFX2_CONN_VGA,
       .shutdown_on_switch = true, .stop_before_detach = true }, /* Explicit selection only. */
-    { .v1 = &gfx_backend_cirrus, .kind = GFX2_KIND_CIRRUS, .sync = cirrus_sync, .fixed_scan = true,
+    { .leave_on_switch = false, .v1 = &gfx_backend_cirrus, .kind = GFX2_KIND_CIRRUS, .sync = cirrus_sync, .fixed_scan = true,
       .software_ops = &gfx2_v1_shim, .apply_palette = cirrus_session_palette, .driver = "cirrus", .connector_type = GFX2_CONN_VGA }, /* Cirrus GD54xx アクセラレータ (H3)。ID 5Bh のみ */
-    { .v1 = &gfx_backend_pegc, .kind = GFX2_KIND_PEGC, .sync = pegc_sync, .fixed_scan = true,
+    { .leave_on_switch = false, .v1 = &gfx_backend_pegc, .kind = GFX2_KIND_PEGC, .sync = pegc_sync, .fixed_scan = true,
       .apply_palette = pegc_session_palette, .driver = "pegc", .connector_type = GFX2_CONN_PC98_ANALOG },   /* 9821 PEGC 256 色 (H2)。9801 では probe が 0 */
-    { .v1 = &gfx_backend_pc98, .kind = GFX2_KIND_PC98, .sync = pc98_sync, .fixed_scan = true,
+    { .leave_on_switch = false, .v1 = &gfx_backend_pc98, .kind = GFX2_KIND_PC98, .sync = pc98_sync, .fixed_scan = true,
       .software_ops = &gfx2_v1_shim,  .driver = "pc98", .connector_type = GFX2_CONN_PC98_ANALOG,
       .apply_palette = planar_apply_palette, .display_per_plane = true, .start_selected_mode = pc98_start_selected_mode }    /* 9801 標準グラフィック (H1)。最後の受け皿 */
 };
@@ -131,8 +129,32 @@ static int candidate_ready(u32 kind)
            ledger_surface_find(kind, LEDGER_ROLE_CLIENT);
 }
 
-static int gfx_probe_backend(const GfxBackend *backend)
+#pragma weak geforce_display_key
+u32 display_provider_key(const GfxBackend *be)
 {
+    if (!be) return 0;
+    if (be == &gfx_backend_pc98) return LEDGER_MAX_OWNERS;
+    if (!candidate_ready(display_provider_ledger(be))) return 0;
+    if (be == &gfx_backend_trident) return trident_display_key ? trident_display_key() : 0;
+    if (be == &gfx_backend_geforce) return geforce_display_key ? geforce_display_key() : 0;
+    return LEDGER_OWNER_GFX;
+}
+
+void display_provider_cancel(GfxBackend *be)
+{
+    if (be == &gfx_backend_trident && trident_cancel_surfaces)
+        trident_cancel_surfaces();
+}
+
+int display_provider_initialized(GfxBackend *be)
+{
+    if (be == &gfx_backend_geforce) return be->query && be->query(NULL);
+    return !be->probe || be->probe();
+}
+
+int display_provider_probe(GfxBackend *backend)
+{
+    if (backend == &gfx_backend_trident && backend->prepare) backend->prepare();
     if (!backend->modes || !backend->probe) return 0;
     if (backend == &gfx_backend_cirrus && backend->init) cirrus_probed = 1;
     return backend->probe();
@@ -150,69 +172,33 @@ int display_provider_register_selected(const struct gfx_provider *device)
             GfxBackend *be = other->v1;
             if (!be || other == device || be == &gfx_backend_trident || be == &gfx_backend_geforce)
                 continue;
-            if (candidate_ready(other->kind) && be->modes && be->probe && be->probe()) (void)gfx2_adapter_register(other, 0);
+            if (candidate_ready(other->kind) && be->modes && be->probe) (void)gfx2_adapter_register(other, 0);
         }
     }
     return rc == OS32_ERR_NOSYS ? 0 : rc;
 }
 
-GfxBackend *display_provider_select(int pref, int legacy200,
-                                    display_select_mode_fn select_mode)
+int display_provider_select(int pref, int legacy200, GfxBackend *only, display_try_fn try_one)
 {
-    int i;
-    int n = (int)(sizeof(g_backend_list) / sizeof(g_backend_list[0]));
-
-    /* 強制指定 (GFX=) は probe より先に効く。
-     * pc98 は probe をまったく行わない (9801 は最後の受け皿なので常に成功)。
-     * pegc は probe だけは通す — 実機に PEGC が無ければ描けないので、
-     * 失敗したら従来どおり 9801 へ落とす。 */
-    if (pref == GFX_PREF_PC98) {
-        if (g_backend && g_backend == &gfx_backend_trident && g_backend->leave)
-            g_backend->leave();
-        select_mode(&gfx_backend_pc98, legacy200);
-        return &gfx_backend_pc98;
-    }
-    if (pref == GFX_PREF_PEGC ||
-        pref == GFX_PREF_CIRRUS || pref == GFX_PREF_GEFORCE ||
-        pref == GFX_PREF_TRIDENT) {
-        const GfxBackend *want = pref == GFX_PREF_TRIDENT ? &gfx_backend_trident :
-                                pref == GFX_PREF_GEFORCE ? &gfx_backend_geforce : (pref == GFX_PREF_CIRRUS)
-                                     ? &gfx_backend_cirrus
-                                     : &gfx_backend_pegc;
-        for (i = 0; i < n; i++) {
-            /* weak 宣言なので未リンクなら要素が 0 (→ 9801 へ落ちる) */
-            if (!g_backend_list[i].v1) continue;
-            if (g_backend_list[i].v1 != want) continue;
-            if (!candidate_ready(g_backend_list[i].kind)) break;
-            if (pref == GFX_PREF_TRIDENT && want->prepare) want->prepare();
-            if (gfx_probe_backend(g_backend_list[i].v1) &&
-                select_mode(g_backend_list[i].v1, legacy200))
-                return g_backend_list[i].v1;
-            break;
+    if (only) return try_one(only, legacy200);
+    GfxBackend *want = pref == GFX_PREF_TRIDENT ? &gfx_backend_trident :
+                       pref == GFX_PREF_GEFORCE ? &gfx_backend_geforce :
+                       pref == GFX_PREF_CIRRUS ? &gfx_backend_cirrus :
+                       pref == GFX_PREF_PEGC ? &gfx_backend_pegc : NULL;
+    if (pref == GFX_PREF_AUTO) {
+        GfxBackend *auto_list[] = {&gfx_backend_cirrus, &gfx_backend_pegc};
+        for (u32 i = 0; i < 2; i++) {
+            if (!auto_list[i]) continue;
+            int rc = try_one(auto_list[i], legacy200);
+            if (!rc || rc == OS32_ERR_BUSY) return rc;
         }
-        if (pref == GFX_PREF_TRIDENT) {
-            GFX_ScreenInfo info;
-            int rc = want && want->query ? want->query(&info) : OS32_ERR_NOSYS;
-            if (!rc) rc = OS32_ERR_INVAL; /* probe/layout rejection */
+    } else if (want) {
+        int rc = try_one(want, legacy200);
+        if (!rc || rc == OS32_ERR_BUSY) return rc;
+        if (pref == GFX_PREF_TRIDENT)
             kprintf(KLOG_ATTR, "[gfx] trident stage=select rc=%d -> pc98\n", rc);
-        }
-        select_mode(&gfx_backend_pc98, legacy200);
-        return &gfx_backend_pc98;
     }
-
-    for (i = 0; i < n; i++) {
-        /* weak 宣言のバックエンド (未リンクなら 0) を飛ばす。
-         * → sys/include/gfx_hal.h の gfx_backend_pegc の注記 */
-        if (!g_backend_list[i].v1 || g_backend_list[i].v1 == &gfx_backend_geforce ||
-            g_backend_list[i].v1 == &gfx_backend_trident) continue;
-        if (!candidate_ready(g_backend_list[i].kind)) continue;
-        if (gfx_probe_backend(g_backend_list[i].v1)) {
-            if (!select_mode(g_backend_list[i].v1, legacy200)) break;
-            return g_backend_list[i].v1;
-        }
-    }
-    select_mode(&gfx_backend_pc98, legacy200);
-    return &gfx_backend_pc98;   /* フォールバック */
+    return try_one(&gfx_backend_pc98, legacy200);
 }
 
 int display_provider_font_ready(void)

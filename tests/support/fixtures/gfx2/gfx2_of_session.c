@@ -22,6 +22,14 @@ static u32 sid, fault, calls;
 static const u32 *parent_palette;
 static unsigned restore_palette_calls, palette_calls;
 
+static unsigned unbinds;
+void __real_of_fb_unbind(void);
+void __wrap_of_fb_unbind(void)
+{
+    ++unbinds;
+    __real_of_fb_unbind();
+}
+
 static int raster_reset;
 void __real_display_provider_raster_reset(void);
 void __wrap_display_provider_raster_reset(void)
@@ -416,7 +424,10 @@ static void parent_layers(int which)
     h = a->head[0].binding.layers;
     check(!h->overlay && !h->current[0].video && !h->current[1].cursor.n &&
           !h->cursor_owner, "empty child layers");
-    if (which == 'v') check(!gfx_exit_stop(APP_ID_MIN,5), "child STOP");
+    if (which == 'v') {
+        unsigned before = unbinds;
+        check(!gfx_exit_stop(APP_ID_MIN,5) && unbinds == before + 1 && !devres_current(), "child STOP");
+    }
     restoring = 1;
     refuse_pages = which == 'w';
     int rc = gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5);
@@ -427,7 +438,7 @@ static void parent_layers(int which)
     if (which == 'w') {
         check(rc == OS32_ERR_IO && !grants && !repaints &&
               !image_live(video.pfn) && !image_live(cursor.pfn), "drop parked images");
-        check(!start_display(0) && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&child) && !enter_child() &&
+        check(!start_display(0, NULL) && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&child) && !enter_child() &&
               gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1, "next empty handoff");
     } else {
         h = a->head[0].binding.layers;
@@ -443,8 +454,59 @@ static void parent_layers(int which)
 }
 #endif
 
+/* OF boot uses an existing mapping. Refuse each surface in turn. */
+#include "sys/arch/ppc/kernel_boot.h"
+#include "device_reservation.h"
+static int refuse_role, bound_client, committed, mapped, released_client;
+const struct pm_rh_fb *pm_rh_full_framebuffer(void)
+{
+    static const struct pm_rh_fb fb = {.pa=0x40000004,.bytes=P*H,.stride=P,.width=W,.height=H,.depth=8};
+    return &fb;
+}
+const struct ppc_boot_devices *ppc_boot_devices(void)
+{
+    static const struct ppc_boot_devices dev = {.fb_full_rc=PM_RH_FULL_OK,.fb_va=0x50000004};
+    return &dev;
+}
+int ledger_device_commit(u32 group,const struct ledger_resource *r,u32 n,u32 *who,u32 *rid)
+{
+    check(group == DEVRES_GROUP_FIXED && n == 1 && r->decode_first == 0x40000, "OF reservation");
+    committed++;
+    *who = LEDGER_OWNER_GFX;
+    *rid = 3;
+    return 0;
+}
+int ledger_resource_set_map(u32 rid,u32 first,u32 end)
+{
+    check(committed && rid == 3 && first == 0x40000 && end-first == (P*H+4+4095)/4096, "OF mapping");
+    mapped++;
+    return 1;
+}
+int ledger_surface_create(const struct ledger_surface *sf,u32 *sid)
+{
+    check(mapped && !bound_client, "OF early bind");
+    if (sf->role == refuse_role) return 0;
+    ledger_surfaces[0] = *sf;
+    *sid = 1;
+    return 1;
+}
+int ledger_surface_release(u32 sid)
+{
+    check(sid == 1 && ledger_surfaces[0].role == LEDGER_ROLE_CLIENT, "OF release");
+    released_client++;
+    return pgalloc_free_n_owner(LEDGER_OWNER_BOOT,ledger_surfaces[0].first,ledger_surfaces[0].npages);
+}
+static void bind_boot(void) { bound_client++; }
+
 void drive(int which)
 {
+    if (which == 'A' || which == 'B') {
+        refuse_role = which == 'A' ? LEDGER_ROLE_CLIENT : LEDGER_ROLE_DISPLAY;
+        display_provider_boot_reserve(0, bind_boot);
+        check(committed == 1 && mapped == 1 && !used[0] && !bound_client && !of_fb_ready() &&
+              released_client == (which == 'B') && !display_provider_key(&gfx_backend_of_fb), "OF boot cleanup");
+        passed();
+    }
     static GfxBackendV2 ops;
     ops=of_fb_v2;
     ops.mode_set=io_set;
@@ -461,6 +523,22 @@ void drive(int which)
     check(gfx_enter_for(APP_ID_MIN, GFX2_ENTER_BUILTIN, &absent_index, &absent_gen) == OS32_ERR_NOSYS &&
           appslot_gfx_owner() == initial_owner, "missing OF framebuffer");
     fixture_firmware(&d);
+    if (which == 'C') {
+        struct surface_query_source source;
+        ledger_surfaces[0] = (struct ledger_surface){
+            .first=V2P(draw)/PAGE_SIZE, .npages=(S*H+PAGE_SIZE-1)/PAGE_SIZE, .planes=1,
+            .format=GFX_FMT_PACKED8, .backing=LEDGER_SB_RAM, .backend=GFX2_KIND_OF_FB,
+            .role=LEDGER_ROLE_CLIENT, .pitch=S, .perm_max=LEDGER_PERM_RW,
+        };
+        ledger_surfaces[1] = ledger_surfaces[0];
+        ledger_surfaces[1].role = LEDGER_ROLE_DISPLAY;
+        ledger_surfaces[1].first = 1;
+        ledger_surfaces[1].backing = LEDGER_SB_VRAM;
+        check(!gfx_console_init() && !devres_current(), "OF console start");
+        check(gfx_surface_source(LEDGER_ROLE_CLIENT, &source) == OS32_ERR_INVAL &&
+              !source.ready, "OF console CLIENT");
+        passed();
+    }
     setup(S*H);
     if (which == 'y') {
         check(DISPLAY_V1_PRESENT_OK(), "present before stop");
@@ -692,7 +770,13 @@ void drive(int which)
         check(palette_get_all()[3].r==7,"legacy red");
         ops=of_fb_v2;
         gui=0;
-        check(!gfx2_display_leave(0),"unbind");
+        unsigned before = unbinds;
+        check(!gfx2_display_leave(0) && unbinds == before + 1 && !devres_current(),"unbind");
+        target.sid = a->head[0].scan_sid = 1;
+        cui = 1;
+        lease_cancels = 0;
+        gfx_shutdown();
+        check(lease_cancels && unbinds == before + 1, "console lease cancellation");
     } else if(which=='o'){
         check(gfx2_gamma(0,0,(u16[768]){0})==OS32_ERR_NOSYS && gfx2_dpms(0,0,0)==OS32_ERR_NOSYS,"gamma DPMS");
         u32 seen;

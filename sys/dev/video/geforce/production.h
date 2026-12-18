@@ -38,7 +38,8 @@ struct gf_production {
     /* route98 only selects/verifies 00: no VRAM, console or redraw here. */
     int (*route98)(void *);
     void *route_opaque;
-    bool prepared, attempted, revoked, acquiring;
+    u8 prepared; /* 0: empty, 1: described, 2: first access complete */
+    bool attempted, acquiring;
     /* Last resource-gate reject (no console output on this path). */
     struct gfinit_resource_reject reject;
     struct gf_production_local indexes[GF_PRODUCTION_INDEXES];
@@ -75,7 +76,7 @@ int gf_production_prepare(struct gf_production *p,
 int gf_production_quiesce(struct gf_production *p);
 int gf_production_decode_safe(struct gf_production *p);
 /* Adapter internals, also exercised by the fake PCI/MMIO tests. */
-int gf_production_identity(struct gf_production *p);
+int gf_first_access(struct gf_production *p);
 int gf_production_mapped(struct gf_production *p);
 int gf_production_read(void *, u32, u32, u32, u32 *);
 int gf_production_write(void *, u32, u32, u32, u32);

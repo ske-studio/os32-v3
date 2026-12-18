@@ -1,4 +1,6 @@
 #include "shell_loop_ops.h"
+#include "gfx_hal.h"
+#include "display_provider.h"
 #include "console.h"
 #include "exec.h"
 #include "sys/kern/idle_work.h"
@@ -46,7 +48,8 @@ static void loading(const char *path, int gui)
 
 static void result(const char *path, int rc, int gui, int streak)
 {
-    (void)gui;
+    if (gui && devres_current() && devres_current() == display_provider_key(g_backend))
+        (void)shutdown_display(gfx_is_started());
     (void)streak;
     rshell_active = 0;
     kprintf(0x07, "%s returned %d\n", path, rc);

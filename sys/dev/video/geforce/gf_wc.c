@@ -9,7 +9,7 @@
 
 static int eligible(const struct geforce_platform *p)
 {
-    if (!p || !p->resources || !p->identify || !p->identify()) return 0;
+    if (!p || !p->resources) return 0;
     const struct recover_bar_extent *bar = &p->resources->bars[GF_MODE_VRAM_BAR];
     const struct recover_bar_extent *reg = &p->resources->bars[GF_MODE_REGISTER_BAR];
     u32 base = bar->base, first = base / PAGE_SIZE, end = first + GEFORCE_WC_BYTES / PAGE_SIZE;
@@ -49,7 +49,7 @@ int geforce_wc_start(void)
 
 int geforce_wc_stop(void)
 {
-    return arch_video_wc_stop(); /* Also drains borrowed WC after identity loss. */
+    return arch_video_wc_stop();
 }
 
 void geforce_wc_report(const char *record)

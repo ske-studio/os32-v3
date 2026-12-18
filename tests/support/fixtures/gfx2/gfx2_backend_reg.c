@@ -241,3 +241,7 @@ void _start(void)
     __asm__ volatile("int $0x80" : : "a"(1), "b"(run()));
     __builtin_unreachable();
 }
+
+GfxBackend *g_backend = &v1[0];
+u32 devres_current(void) { return 1; }
+u32 display_provider_key(const GfxBackend *be) { return 1; }

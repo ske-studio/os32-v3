@@ -103,7 +103,11 @@ static void enter(void) { if (!gfx_is_started() || !binds || diagnostics) bad++;
 static void packed_init(void) {}
 static int probe(void) { return !fallback || !probes++; }
 
-static int select_ready(GfxBackend *be, int legacy) { return 1; }
+static int select_ready(GfxBackend *be, int legacy)
+{
+    if (!display_provider_key(be) || !display_provider_probe(be)) return OS32_ERR_IO;
+    return be == &gfx_backend_pegc ? 0 : OS32_ERR_IO;
+}
 
 static int registry_cases(void)
 {
@@ -118,9 +122,8 @@ static int registry_cases(void)
     ledger_surfaces[1].npages = 0;
     fallback = 1;
     probes = 0;
-    if (display_provider_select(GFX_PREF_AUTO, 0, select_ready) != &gfx_backend_pegc ||
+    if (display_provider_select(GFX_PREF_AUTO, 0, NULL, select_ready) ||
         probes != 1) return 9;
-    fallback = 0;
     ledger_surfaces[1].npages = 1;
     registry_case = 1;
     const u32 order[] = {LEDGER_SF_TRIDENT, LEDGER_SF_CIRRUS, LEDGER_SF_PEGC, LEDGER_SF_PC98};
@@ -142,6 +145,8 @@ static int registry_cases(void)
         if (seen[i] != order[i]) return 9;
     if (display_provider_register_selected(selected) || seen_count != 5 || seen[4] != order[0])
         return 9;
+    if (probes != 1) return 9;
+    fallback = 0;
     registry_case = 0;
     return bad ? 9 : 0;
 }
@@ -161,7 +166,12 @@ static int start_cases(void)
     ledger_surfaces[0].role=LEDGER_ROLE_DISPLAY;
     gfx_set_backend_pref(GFX_PREF_PC98);
     gfx_prepare_backend();
-    if (starts || registrations || enters) return 7;
+    if (starts || registrations || enters || devres_current() != LEDGER_MAX_OWNERS) return 7;
+    gfx_shutdown();
+    if (devres_current() || devres_acquire(LEDGER_OWNER_GFX) ||
+        display_provider_select(GFX_PREF_PC98, 0, NULL, try_backend) != OS32_ERR_BUSY ||
+        devres_current() != LEDGER_OWNER_GFX) return 7;
+    devres_release(LEDGER_OWNER_GFX);
     for (unsigned i=0; i<6; i++) {
         int packed_ok = i==5;
         missing = i==2;
@@ -172,7 +182,12 @@ static int start_cases(void)
         probes=0;
         prev_dirty.count=7;
         gfx_set_backend_pref(fallback || packed_ok ? GFX_PREF_PEGC : GFX_PREF_PC98);
-        gfx_init_mode(i==1);
+        gfx_init_mode(i==1, NULL, false);
+        if (fallback) {
+            if (gfx_is_started() || devres_current() || registrations) return 8;
+            continue;
+        }
+        gfx_shutdown();
         if (bad || starts != (!packed_ok && !missing) || registrations != 1 ||
             enters != (!missing && !fail_start) || diagnostics != 1) return 8;
     }
@@ -199,6 +214,12 @@ static int query_planar(GFX_ScreenInfo *info)
 }
 
 static int cirrus_present, fail_cirrus_init;
+static int pegc_stops;
+static void pegc_shutdown(void)
+{
+    if (devres_current() != LEDGER_OWNER_GFX) bad++;
+    pegc_stops++;
+}
 static int cirrus_probe(void) { return cirrus_present; }
 static void cirrus_init(void) { if (fail_cirrus_init) cirrus_present = 0; }
 
@@ -244,13 +265,15 @@ static int ver_target_cases(void)
     if (!has_gfx_line("GFX: unknown; GUI target")) return 11;
     gfx_prepare_backend();
     if (!has_gfx_line("GFX: PEGC 640x480x8 bpp; GUI target")) return 14;
-    gfx_init_mode(0);
+    gfx_init_mode(0, NULL, false);
     if (!has_gfx_line("GFX: PEGC 640x480x8 bpp; active")) return 14;
+    gfx_backend_pegc.shutdown = pegc_shutdown;
     gfx_shutdown();
+    if (pegc_stops != 1 || devres_current() || bad) return 14;
     if (!has_gfx_line("GFX: PEGC 640x480x8 bpp; GUI target")) return 14;
 
     gfx_set_backend_pref(GFX_PREF_CIRRUS);
-    gfx_init_mode(0);
+    gfx_init_mode(0, NULL, false);
     if (!has_gfx_line("GFX: 98 640x400x4 bpp; active")) return 15;
     gfx_shutdown();
     if (!has_gfx_line("GFX: 98 640x400x4 bpp; GUI target")) return 15;
@@ -258,14 +281,14 @@ static int ver_target_cases(void)
     gfx_set_backend_pref(GFX_PREF_AUTO);
     cirrus_present = 1;
     fail_cirrus_init = 1;
-    gfx_init_mode(0);
-    if (!has_gfx_line("GFX: 98 640x400x4 bpp; active")) return 16;
+    gfx_init_mode(0, NULL, false);
+    if (gfx_is_started() || devres_current()) return 16;
     gfx_shutdown();
     if (!has_gfx_line("GFX: 98 640x400x4 bpp; GUI target")) return 16;
 
     cirrus_present = 1;
     fail_cirrus_init = 0;
-    gfx_init_mode(0);
+    gfx_init_mode(0, NULL, false);
     if (!has_gfx_line("GFX: Cirrus 640x480x8 bpp; active")) return 12;
     gfx_shutdown();
     if (!has_gfx_line("GFX: Cirrus 640x480x8 bpp; GUI target")) return 13;
@@ -313,7 +336,7 @@ static int verify(void)
     if (polls != 1 || !exec_gfx_poll_due(7)) return 4;
     appslot_gfx_owner_exit(3);
     if (exits != 1) return 5;
-    if (gfx_kapi_claim() >= 0 || claims || locks || errors != 1 || messages != 1) return 6;
+    if (gfx_kapi_claim(0) >= 0 || claims || locks || errors != 1 || messages != 1) return 6;
     return 0;
 }
 

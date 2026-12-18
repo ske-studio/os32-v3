@@ -38,7 +38,7 @@ def settle_case(case, result):
         9: "PC-98 route restoration", 10: f"PC-98 shutdown pages: {shutdown}",
         13: "PC-98 parent lease", 11: "PC-98 parent restoration",
         14: "PC-98 parent restoration: display or grant active after leave",
-        15: "PC-98 parent restoration: first OUT during capture was not MODE_FF2",
+        15: "PC-98 parent restoration: expected page reset and STOP before MODE_FF2",
         16: "PC-98 parent restoration: undrawn pixel after resume",
         17: "PC-98 DRAW binding: NOSYS with zero allocations and unchanged display",
         18: "PC-98 DRAW binding: same-mode bind OUT sequence",

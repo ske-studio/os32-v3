@@ -1485,6 +1485,8 @@
     "struct geforce_platform": [
       "bar0_phys",
       "device",
+      "diag_held",
+      "diag_use",
       "display_phys",
       "identify",
       "opaque",
@@ -2385,7 +2387,6 @@
       "map_owner",
       "prepared",
       "reject",
-      "revoked",
       "route98",
       "route_opaque",
       "scratch",

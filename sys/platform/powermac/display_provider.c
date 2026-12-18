@@ -1,5 +1,6 @@
 #include "sys/dev/video/of_fb/of_fb_kind.h"
 #include "display_provider.h"
+#include "device_reservation.h"
 #include "gfx_lifecycle.h"
 #include "kcg_contract.h"
 #include "sys/kern/gfx/osri/gfx_osri_view.h"
@@ -27,7 +28,7 @@ static int of_fb_session_palette(void *provider, u32 first, u32 count, const u32
 
 const struct gfx_provider *display_provider_for(const GfxBackend *be)
 {
-    static const struct gfx_provider of = { .v1 = &gfx_backend_of_fb, .kind = GFX2_KIND_OF_FB, .sync = of_fb_sync,
+    static const struct gfx_provider of = { .leave_on_switch = true, .v1 = &gfx_backend_of_fb, .kind = GFX2_KIND_OF_FB, .sync = of_fb_sync,
        .scan_pool = GFX2_POOL_SYSMEM, .driver = "of_fb", .connector_type = GFX2_CONN_VGA, .apply_palette = of_fb_session_palette };
     static const struct gfx_provider unsupported = { .v1 = &gfx_backend_unsupported };
     if (be == of.v1) return &of;
@@ -85,13 +86,17 @@ int display_provider_builtin_pref(void)
     return saved.display ? 0 : -1;
 }
 int display_provider_preference(void) { return 0; }
-GfxBackend *display_provider_select(int pref, int legacy200, display_select_mode_fn fn)
+u32 display_provider_key(const GfxBackend *be)
+{
+    return be == &gfx_backend_of_fb && (saved.display || of_fb_ready()) ? LEDGER_OWNER_GFX : 0;
+}
+int display_provider_probe(GfxBackend *be) { (void)be; prepare(); return of_fb_ready(); }
+int display_provider_initialized(GfxBackend *be) { (void)be; return of_fb_ready(); }
+void display_provider_cancel(GfxBackend *be) { (void)be; }
+int display_provider_select(int pref, int legacy200, GfxBackend *only, display_try_fn try_one)
 {
     (void)pref;
-    prepare();
-    if (of_fb_ready() && fn(&gfx_backend_of_fb, legacy200)) return &gfx_backend_of_fb;
-    fn(&gfx_backend_unsupported, legacy200);
-    return &gfx_backend_unsupported;
+    return try_one(only ? only : &gfx_backend_of_fb, legacy200);
 }
 u32 display_provider_ledger(const GfxBackend *be)
 {
@@ -126,12 +131,9 @@ void display_provider_boot_reserve(int pref, void (*bind_client)(void))
     struct ledger_resource r = {.decode_first = fb->pa / PAGE_SIZE,
         .decode_end = fb->pa / PAGE_SIZE + pages, .bus = LEDGER_BUS_FIXED,
         .width_basis = LEDGER_WB_GLUE_CONST};
-    struct ledger_span sp = {.first = r.decode_first, .end = r.decode_end,
-                             .kind = LEDGER_SPAN_MMIO};
-    if (!ledger_resource_add(&r, &rid)) return;
-    sp.res = rid;
-    if (!ledger_reserve_set(LEDGER_OWNER_GFX, &sp, 1) ||
-        !ledger_resource_set_map(rid, sp.first, sp.end)) return;
+    u32 owner, sid;
+    if (ledger_device_commit(DEVRES_GROUP_FIXED, &r, 1, &owner, &rid) ||
+        !ledger_resource_set_map(rid, r.decode_first, r.decode_end)) return;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, (int)pages,
             MEM_POOL_BASE / PAGE_SIZE, pgalloc_arena_end(), LEDGER_TOP_DOWN, &pfn)) return;
     kmemset(P2V(pfn * PAGE_SIZE), 0, pages * PAGE_SIZE);
@@ -141,16 +143,19 @@ void display_provider_boot_reserve(int pref, void (*bind_client)(void))
         .backend = LEDGER_SF_OF_FB, .role = LEDGER_ROLE_CLIENT,
         .format = GFX_BB_PACKED8, .planes = 1, .cache = LEDGER_CACHE_WB,
         .perm_max = LEDGER_PERM_RW};
-    if (!ledger_surface_create(&sf, 0)) {
+    if (!ledger_surface_create(&sf, &sid)) {
         (void)pgalloc_free_n_owner(LEDGER_OWNER_BOOT, pfn, (int)pages);
         return;
     }
-    bind_client();
-    sf.first = sp.first; sf.owner = LEDGER_OWNER_GFX;
+    sf.first = r.decode_first; sf.owner = LEDGER_OWNER_GFX;
     sf.plane_offset[0] = offset;
     sf.backing = LEDGER_SB_MMIO; sf.role = LEDGER_ROLE_DISPLAY;
     sf.cache = LEDGER_CACHE_UC; sf.perm_max = LEDGER_PERM_NONE;
-    if (!ledger_surface_create(&sf, 0)) return;
+    if (!ledger_surface_create(&sf, 0)) {
+        (void)ledger_surface_release(sid);
+        return;
+    }
+    bind_client();
     const u32 top = PM_RH_TOP;
     saved = (struct of_fb_desc){.display = (volatile u8 *)dev->fb_va,
         .clut = pm_rh_full_colors()->clut, .palette_allowed = display_provider_present_ok,

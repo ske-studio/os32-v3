@@ -62,8 +62,8 @@ static int actual(struct gf1_observer *o, struct gf1_phase *p)
     if (o->production) {
         struct gf_production *owner = (void *)((u8 *)o->f -
                                       offsetof(struct gf_production, foundation));
-        if (!owner->prepared || !owner->display.io.read) return GF1_EINVAL;
-        p->command = pci_cfg_read16(RECOVER_GF_BUS, RECOVER_GF_DEV,
+        if (!owner->display.io.read) return GF1_EINVAL;
+        p->command = pci_cfg_read16(RECOVER_GF_BUS, owner->display.identity.bdf >> 3,
                                     RECOVER_GF_FN, RECOVER_COMMAND);
         p->command_valid = true;
         if (owner->display.io.read(owner->display.io.opaque, GF_MODE_REGISTER_BAR,
@@ -256,6 +256,10 @@ int gf_foundation_test(struct gf1_request *request, struct gf_foundation *f,
     struct gf1_phase phases[GF1_PHASES] = {{.name="precheck", .rc=GF1_EINVAL}};
     u32 count = 1, heads = f ? f->wanted_heads : 0;
     bool available = f && ops && ops->call;
+    if (o.production) {
+        struct gf_production *p = (void *)((u8 *)f - offsetof(struct gf_production, foundation));
+        available = available && p->prepared == 2;
+    }
     int rc = GF1_EINVAL;
     if (q.size != sizeof(q) || q.test > GF1_CYCLE || q.session || q.rc) goto end;
     if (!available) goto end;

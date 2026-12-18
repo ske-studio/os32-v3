@@ -21,6 +21,7 @@ int platform_splash_begin(void)
 {
     int saved_pref = gfx_get_backend_pref();
     gfx_set_backend_pref(GFX_PREF_PC98);
+    gfx_prepare_backend();
 #ifdef SPLASH_RASTER_DIAG
     platform_splash_probe_before();
 #endif
@@ -30,7 +31,7 @@ int platform_splash_begin(void)
     if (gfx_kernel_framebuffer(&splash_fb) || splash_fb.format != GFX_BB_PLANAR4 ||
         !splash_fb.planes[0] || !splash_fb.planes[1] ||
         !splash_fb.planes[2] || !splash_fb.planes[3]) {
-        gfx_shutdown();
+        (void)shutdown_display(gfx_is_started());
         return -1;
     }
     (void)pc98_splash_raster_state();

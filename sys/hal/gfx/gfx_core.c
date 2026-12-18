@@ -153,11 +153,38 @@ static int gfx_select_mode(GfxBackend *be, int legacy200)
     return 1;
 }
 
-/* 候補・希望・probe・受け皿は platform の provider が持つ (第 5 段 B4)。
- * mode の確定 (gfx_select_mode) だけ共通側で、provider から呼び返される。 */
-static void gfx_select_backend(int pref, int legacy200)
+static u32 display_key;
+
+int devres_acquire(u32 key)
 {
-    g_backend = display_provider_select(pref, legacy200, gfx_select_mode);
+    if (display_key && display_key != key) return OS32_ERR_BUSY;
+    display_key = key;
+    return 0;
+}
+
+void devres_release(u32 key)
+{
+    if (key == display_key) display_key = 0;
+}
+
+u32 devres_current(void) { return display_key; }
+
+static int try_backend(GfxBackend *be, int legacy200)
+{
+    u32 key = display_provider_key(be);
+    if (!key) return OS32_ERR_IO;
+    int rc = devres_acquire(key);
+    if (rc) return rc;
+    if (key == LEDGER_MAX_OWNERS) {
+        gfx_select_mode(be, legacy200);
+    } else if (!display_provider_probe(be) || !gfx_select_mode(be, legacy200)) {
+        display_provider_cancel(be);
+        devres_release(key);
+        return OS32_ERR_IO;
+    }
+    appslot_gfx_access(0);
+    g_backend = be;
+    return 0;
 }
 
 #include "gfx_core_framebuffer.inc"
@@ -199,82 +226,69 @@ void gfx_set_flip_enabled(int enabled)
 /*          0 = init が NULL = 9801。呼び出し側が従来の GDC 初期化を行う。   */
 /*  9801 では従来とまったく同じ経路を通る (回帰ゼロ)。                       */
 /* ======================================================================== */
-static int gfx_select_and_init_backend(int pref, int legacy200)
+static int gfx_select_and_init_backend(int pref, int legacy200, GfxBackend *only, int *selected, bool internal)
 {
-    gfx_reinit_surfaces(0);
-    gfx_select_backend(pref, legacy200);
+    int rc = 0;
+    if (internal || (!gfx_started && !only && devres_current() &&
+                     devres_current() == display_provider_key(g_backend))) {
+        if (internal) {
+            g_backend = only;
+            if (!display_provider_probe(only)) rc = OS32_ERR_IO;
+        }
+        if (!rc && (internal || legacy200) && !gfx_select_mode(g_backend, legacy200) &&
+            display_provider_key(g_backend) != LEDGER_MAX_OWNERS) rc = OS32_ERR_IO;
+    } else {
+        rc = display_provider_select(pref, legacy200, only, try_backend);
+    }
+    *selected = !rc;
+    if (rc) return rc;
     gfx_reinit_surfaces(0);
     if (display_provider_client_before_init(g_backend)) gfx_bind_client();
-    if (g_backend && g_backend->init) {
-        g_backend->init();
-        /* init が失敗して probe が取り下げられた場合は 9801 へ落とす
-         * (バックバッファが取れない等)。 */
-        if (g_backend->probe && !g_backend->probe()) {
-            if (display_provider_init_failed(g_backend)) return -1;
-            gfx_select_mode(DISPLAY_FALLBACK_BACKEND, legacy200);
-            g_backend = DISPLAY_FALLBACK_BACKEND;
-            gfx_reinit_surfaces(0);
-            gfx_bind_client(); /* bind init failure fallback */
-            return 0;
-        }
-        return 1;
-    }
-    return display_provider_idle_safe(display_provider_preference()) ? 0 : -1;
+    if (!g_backend->init)
+        return display_provider_idle_safe(display_provider_preference()) ? 0 : -1;
+    g_backend->init();
+    if (display_provider_initialized(g_backend)) return 1;
+    display_provider_init_failed(g_backend);
+    return -1;
 }
 
-/* ======================================================================== */
-/*  gfx_prepare_backend — 起動時の PEGC 準備と、初回 GUI 境界の準備          */
-/*                                                                          */
-/*  splash は PC98 を強制する。起動時は Cirrus 登録前にここを呼び、PEGC の   */
-/*  BIOS ワークを master PD で probe する。窓・BB は起動時の ⑥ が確保済み。 */
-/*  PEGC の prepare は表示のモードも同期も変えず、同期状態だけ記録する。     */
-/*  Cirrus は起動時には温めず、最初の GUI 境界で probe / init → shutdown。  */
-/*  CUI の描画アプリの gfx_init も graphics 境界で、直接 probe / init する。 */
-/*  probe 済みなら GUI 境界からは再度呼ばず、描画側の gfx_init に任せる。    */
-/*  予約と窓は shutdown をまたいで保持される (TASK_T1_LEDGER §3-8)。         */
-/*  9801 (init == NULL) は何もしない。                                      */
-/* ======================================================================== */
+/* GUI の準備は候補を取得して CLIENT を結ぶまで。表示開始は移譲後。 */
 void gfx_prepare_backend(void)
 {
+    if (display_provider_select(display_provider_preference(), 0, NULL, try_backend)) return;
     gfx_started = 0;
     gfx_reinit_surfaces(0);
-    gfx_select_backend(display_provider_preference(), 0);
-    gfx_reinit_surfaces(0);
     gfx_bind_client();
-    if (!g_backend) goto done;
-    /* 下ごしらえを別に持つバックエンド (PEGC) は表示に触らずに済ませる。
-     * init → shutdown で済ませると CUI しか使わない起動でも同期を送り直す
-     * (実機 Ra266 + 液晶の桁ズレの原因という仮説、TASK_FDC_REALHW §9-1)。 */
-    if (g_backend->prepare) {
-        g_backend->prepare();
-        if (g_backend->probe && !g_backend->probe()) {
-            display_provider_prepare_failed(g_backend);
-            gfx_select_mode(DISPLAY_FALLBACK_BACKEND, 0);
-            g_backend = DISPLAY_FALLBACK_BACKEND;
-            gfx_reinit_surfaces(0);
-            gfx_bind_client();
-        }
-        goto done;
-    }
-    if (!g_backend->init) goto done;
-    g_backend->init();
-    /* init が失敗して probe が取り下げられたら 9801 へ落とす (gfx_init と同じ)。 */
-    if (g_backend->probe && !g_backend->probe()) {
-        gfx_select_mode(DISPLAY_FALLBACK_BACKEND, 0);
-        g_backend = DISPLAY_FALLBACK_BACKEND;
-        gfx_reinit_surfaces(0);
-        gfx_bind_client();
-        goto done;
-    }
-    if (g_backend->shutdown) g_backend->shutdown();
-done:
     gfx_reinit_surfaces(1);
 }
 
 #include "gfx_core_init.inc"
 
-static __attribute__((noinline)) int start_display(u32 request)
+static int stop_for_switch(void);
+
+static __attribute__((noinline)) int begin_display(u32 request, GfxBackend *only, bool internal)
 {
+    static int active_pref;
+    int pref = request & GFX2_ENTER_BUILTIN ? DISPLAY_BUILTIN_PREF : display_provider_preference();
+    u32 key = display_provider_key(g_backend);
+    if (!only && key && devres_current() == key) {
+        bool change = (request & GFX2_ENTER_BUILTIN) && g_backend != DISPLAY_FALLBACK_BACKEND;
+        if (gfx_started && appslot_cur() == appslot_gfx_owner() && appslot_gui_present_ok()) {
+            GfxBackend *want = request & GFX2_ENTER_BUILTIN ? DISPLAY_FALLBACK_BACKEND : g_backend;
+            const GfxMode *mode = gfx_mode_pick(want, request & 1);
+            if (!mode || !gfx_mode_fits(want, mode)) return OS32_ERR_INVAL;
+            if (want == g_backend && pref == active_pref && mode == gfx_backend_mode(want))
+                return 1;
+            change = true;
+        }
+        if (change && gfx_started) {
+            int rc = stop_for_switch();
+            if (rc) return rc;
+        } else if (change) {
+            display_provider_cancel(g_backend);
+            devres_release(key);
+        }
+    }
     struct gfx2_adapter *a = gfx2_active();
     for (u32 h = 0; a && h < a->heads; h++) {
         if (!a->head[h].binding.alias) continue;
@@ -283,16 +297,29 @@ static __attribute__((noinline)) int start_display(u32 request)
     }
     (void)v1_bridge_begin(GFX2_ROLE_DISPLAY, GFX2_CPU_W);
     (void)v1_bridge_begin(GFX2_ROLE_CLIENT, GFX2_CPU_W);
-    gfx_init_mode(request);
+    int rc = gfx_init_mode(request, only, internal);
     v1_bridge_end(GFX2_ROLE_CLIENT, GFX2_CPU_W, 0);
     v1_bridge_end(GFX2_ROLE_DISPLAY, GFX2_CPU_W, 0);
+    if (rc) return rc;
+    if (gfx_started && display_provider_post_init) display_provider_post_init();
+    active_pref = pref;
     if (gfx_started) gfx2_planar_head_mode(gfx2_active(), 1);
     return gfx_started ? 0 : OS32_ERR_IO;
 }
 
+static int start_display(u32 request, GfxBackend *only)
+{
+    return begin_display(request, only, false);
+}
+
+int gfx_console_init(void)
+{
+    return begin_display(0, DISPLAY_FALLBACK_BACKEND, true);
+}
+
 void gfx_init(void)
 {
-    if (!start_display(0)) appslot_gfx_access(1);
+    if (!start_display(0, NULL)) appslot_gfx_access(1);
 }
 
 /* ======================================================================== */
@@ -306,7 +333,7 @@ void gfx_init(void)
 /*  描画 KAPI と VRAM 直書きで描き続けて GUI を壊す。数は                     */
 /*  gfx_init_reject_count (カーネルシンボル) で見る。CUI 中は従来どおり素通し。*/
 /* ======================================================================== */
-static int gfx_kapi_claim(void)
+static int gfx_kapi_claim(int reuse)
 {
     if (!display_provider_font_ready()) {
         shell_print("Error: KCG unavailable -> CUI\n", ATTR_RED);
@@ -315,7 +342,7 @@ static int gfx_kapi_claim(void)
     }
     unsigned int flags;
     if (input_display_restore_lock(&flags) < 0) return -1;
-    int rc = appslot_gfx_claim(con_sink_is_enabled());
+    int rc = reuse ? 0 : appslot_gfx_claim(con_sink_is_enabled());
     irq_restore(flags);
     if (rc >= 0) {
         gfx_policy_reeval();
@@ -455,8 +482,18 @@ static int capture_parent(void **out)
     return 0;
 }
 
+static void finish_switch(struct gfx2_adapter *a, u32 key)
+{
+    GfxBackend *be = g_backend;
+    if (a->provider && a->provider->leave_on_switch) {
+        if (be->leave) be->leave();
+    } else if (be->shutdown) be->shutdown();
+    devres_release(key);
+}
+
 static int stop_display(void)
 {
+    u32 key = display_provider_key(g_backend);
     if (pc98_display_stop) pc98_display_stop();
     struct gfx2_adapter *a = gfx2_active();
     if (!a) return OS32_ERR_IO;
@@ -478,6 +515,16 @@ static int stop_display(void)
         for (u32 h = 0; h < a->heads; h++) gfx2_binding_release(a, &a->head[h].binding);
     for (u32 head = 0; head < a->heads; head++) gfx2_head_detach(a, head);
     gfx2_planar_head_mode(a, 0);
+    if (rc) finish_switch(a, key);
+    return rc;
+}
+
+static int stop_for_switch(void)
+{
+    u32 key = display_provider_key(g_backend);
+    if (!key || devres_current() != key) return 0;
+    int rc = stop_display();
+    if (!rc) finish_switch(gfx2_active(), key);
     return rc;
 }
 
@@ -486,17 +533,19 @@ int gfx_exit_stop(int id, u32 gen)
     if (id != appslot_gfx_owner()) return 0;
     if (con_sink_is_enabled() && id != APP_ID_SHELL)
         return gfx2_session_stop(id, gen);
-    if (!gfx_started || display_provider_console_owns_scanout()) return 0;
+    u32 key = display_provider_key(g_backend);
+    if (!key || devres_current() != key) return 0;
+    if (!gfx_started) return shutdown_display(false);
     int rc = stop_display();
     if (rc) gfx_display_failed();
-    else gfx_shutdown();
+    else if (!display_busy(0)) (void)shutdown_display(true);
     return rc;
 }
 
 static int publish_display(int owner)
 {
     struct gfx2_adapter *a = gfx2_active();
-    if (a && a->state != GFX2_AD_OK) return OS32_ERR_IO;
+    if (!a || a->state != GFX2_AD_OK) return OS32_ERR_IO;
     int rc = DISPLAY_V1_PUBLIC_INIT_OK(owner);
     if (!rc) appslot_gfx_access(1);
     return rc;
@@ -504,8 +553,11 @@ static int publish_display(int owner)
 
 static int start_child(u32 mode)
 {
-    int rc = start_display(mode);
-    return rc ? rc : publish_display(appslot_gfx_owner());
+    int rc = start_display(mode, NULL);
+    if (rc) return rc == 1 ? 0 : rc;
+    rc = publish_display(appslot_gfx_owner());
+    if (rc) stop_for_switch();
+    return rc;
 }
 
 static int publish_parent(struct gfx2_adapter *a)
@@ -560,10 +612,6 @@ static int restore_packed_parent(struct parent_display *image, struct gfx2_adapt
     dirty_queue = image->dirty;
     return publish_parent(a);
 failed:
-    for (u32 h = 0; h < a->heads; h++) {
-        gfx2_binding_invalidate(&a->head[h].binding);
-        gfx2_binding_release(a, &a->head[h].binding);
-    }
     return wait_rc ? wait_rc : OS32_ERR_IO;
 }
 
@@ -571,16 +619,20 @@ static int restore_parent(void *saved)
 {
     int wait_rc = 0;
     struct parent_display *image = saved;
-    if (start_display(image->legacy200) || g_backend != image->backend ||
-        (!image->packed && g_backend->bb_size != image->bytes)) return OS32_ERR_IO;
+    int rc = start_display(image->legacy200, image->backend);
+    if (rc) return rc;
     struct gfx2_adapter *a = gfx2_active();
-    if (!a || a->state != GFX2_AD_OK) return OS32_ERR_IO;
-    if (image->packed) return restore_packed_parent(image, a);
+    if (g_backend != image->backend || (!image->packed && g_backend->bb_size != image->bytes) ||
+        !a || a->state != GFX2_AD_OK) goto failed;
+    if (image->packed) {
+        if (restore_packed_parent(image, a)) goto failed;
+        return 0;
+    }
     const u8 *rgb = (const u8 *)image->palette;
     GFX2_ModeInfo mode;
     if (gfx2_restore_palette16(a, rgb) ||
         gfx2_mode_find(a, 0, a->head[0].mode_id, &mode) ||
-        gfx2_bind_draw(a, 0, &mode)) return OS32_ERR_IO;
+        gfx2_bind_draw(a, 0, &mode)) goto failed;
     struct gfx2_binding *b = &a->head[0].binding;
     struct gfx2_rect all = {0, 0, mode.w, mode.h};
     wait_rc = gfx2_draw_wait(b);
@@ -591,26 +643,33 @@ static int restore_parent(void *saved)
     if (gfx2_commit_bound(b, (GXRect){0, 0, all.w, all.h})) goto failed_binding;
     kmemcpy(bb[0], image->pixels, image->bytes);
     dirty_queue = image->dirty;
-    return publish_parent(a);
+    if (!publish_parent(a)) return 0;
+    goto failed;
 failed_binding:
     gfx2_binding_invalidate(&a->head[0].binding);
     gfx2_binding_release(a, &a->head[0].binding);
-    return wait_rc ? wait_rc : OS32_ERR_IO;
+failed:
+    stop_for_switch();
+    return OS32_ERR_IO;
 }
 
 static const struct gfx2_session_ops session_ops = {
-    capture_parent, stop_display, start_child, restore_parent, drop_parent, gfx_display_failed
+    capture_parent, stop_for_switch, start_child, restore_parent, drop_parent, gfx_display_failed
 };
-
-static int shutdown_display(void);
 
 static int start_cui(u32 request, int owner)
 {
+    GfxBackend *saved = g_backend;
+    int rc = start_display(request, NULL);
+    if (rc == 1) return 0;
+    if (rc == OS32_ERR_INVAL) return rc;
     if ((request & GFX2_ENTER_BUILTIN) && !cui_saved_backend)
-        cui_saved_backend = g_backend;
-    int rc = start_display(request);
-    if (!rc) rc = publish_display(owner);
-    if (rc && cui_saved_backend) shutdown_display();
+        cui_saved_backend = saved;
+    if (!rc) {
+        rc = publish_display(owner);
+        if (rc) stop_for_switch();
+    }
+    if (rc && cui_saved_backend) shutdown_display(false);
     return rc;
 }
 
@@ -618,15 +677,18 @@ static int enter_display(u32 request)
 {
     if (display_busy(0)) return OS32_ERR_BUSY;
     int id = res_owner_get();
-    int rc = gfx_kapi_claim();
+    int child = con_sink_is_enabled() && id >= APP_ID_MIN && id <= APP_ID_MAX;
+    u32 gen = child ? appslot_get(id)->exec_gen : 0;
+    int before = appslot_gfx_owner();
+    int reuse = child && before == id && gfx2_session_child(id, gen);
+    int rc = gfx_kapi_claim(reuse);
     if (rc) return rc;
-    if (id >= APP_ID_MIN && con_sink_is_enabled()) {
-        rc = gfx2_session_start(&session_ops, APP_ID_SHELL, id,
-                                appslot_get(id)->exec_gen, request);
-        if (rc) appslot_gfx_owner_exit(id);
-    } else {
-        rc = start_cui(request, appslot_cur());
-    }
+    int fresh = before != id && appslot_gfx_owner() == id;
+    if (reuse) rc = start_child(request);
+    else if (child)
+        rc = gfx2_session_start(&session_ops, APP_ID_SHELL, id, gen, request);
+    else rc = start_cui(request, appslot_cur());
+    if (rc && fresh) appslot_gfx_owner_exit(id);
     return rc;
 }
 
@@ -668,7 +730,7 @@ int gfx_leave_for(int id, u32 adapter)
         return OS32_ERR_INVAL;
     if (id >= APP_ID_MIN && con_sink_is_enabled())
         return gfx2_session_stop(id, appslot_get(id)->exec_gen);
-    return shutdown_display();
+    return shutdown_display(gfx_started);
 }
 
 int gfx2_display_leave(u32 adapter)
