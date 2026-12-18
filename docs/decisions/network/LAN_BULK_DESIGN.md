@@ -281,3 +281,152 @@ int lan_bulk_step(void *t, struct io_slice *s) { /* 擬似コード、所有者�
 - N4: 待ち内はキーの入力queue格納だけ、表示せず、遅延試験のread/writeは1回≤32KiB。
 - Tier側N4: JはAC-CTX適合入口から共通FG1待ちを使い、終端/負値まで有限のroundを反復する。
 - N5: rid=0・本文長0のPROBEはclosed_rid通知だけ、転送ID付きの4B PROBEとは区別。
+
+## 追記 (2026-12-19) — main 1a1f7ee97 との照合と M0 の前の確定
+
+> 出所: 照合 24 件 (astra) → sol のレビュー 19 件 → astra の r2 → Opus の条件付き確定を PM が反映 (U82 の 1 巡)。以下の追記が本文と食い違う所は追記を正とする。
+
+
+### r1→r2 の変更
+
+- 予算　共有 slice は1単位目から take 成功を要する。
+- 割込　FG の link 実行中は IF/EE を有効にする。
+- 保留　IRQ は最古の救済対象を選択して抜く。
+- 登録　常駐 descriptor の全項目と登録失敗の戻りを固定。
+- 枯渇　最後に実行した段の次から再開。
+- GEM　poll 内の TX/RX 回収にも同じ slice を渡す。
+- 予約　旧 DATA と bulk の広告から保存までの枠移動を定義。
+- 診断　FIFO 件数を5 bit に広げ、ホストの読出しを同期。
+- CD　L で PC-98 の netcd を専用 CALL に結線。
+- META　追加 kind の要求・結果を byte 単位で固定。
+- 起動　共通 CLI の入力、保存先、回数、測定区間を指定。
+- 観測　kdebug_call に開始・終了・読出しを割当。
+- 配置　集計を sys/kern/kdebug に移す。
+- 表示　連番をアプリの応答・present 完了まで渡す。
+- 欠測　件数を残し、該当試行を判定不能とする。
+- 冷温　両機種で同じ予熱・追い出し手順を使う。
+- 割当　計測・受信・回収の所有ファイルと段順を追記。
+- 依存　I と G1 の完了、実行文脈と時計を J の関門とする。
+- 契約　G/W2 で共通契約を更新。
+
+### §7 を最初に実装する（段 M0）
+
+bulk 未実装の像とホストで M0 を完了できる。計測構成の観測点、guest の操作、host の収集を先に固定し、同じ道具で後続段を比較する。
+
+|入口案・置き場|操作|出力・試験|
+|---|---|---|
+|両機種の userland/diag/lanbench.c、lanbench micro|1KiB/4MiB の memcpy・CRC32。整列と1Bずれ、予熱直後と測定前に作業領域を追い出した条件を分け、同じ反復数の空ループを差し引く|経過、バイト数、反復、空ループ費用、照合値。偽時計と既知 CRC、コピー後の全バイトを検査|
+|lanbench sink / baseline / read / write|保存先単体、非転送、現行 /host の順。read/write は1呼出し最大32KiBで計4MiB、呼出し間に制御をアプリへ返す|呼出結果、実バイト、先頭から close 完了まで、内容 hash。短い read、部分書込、末尾不一致を検出|
+|sys/kern/kdebug/bulk_probe.c（測定構成のみ）、kdebug の開始・終了・読出し|旧 RX 入口、dispatch、引渡し、各コピー、yield の境界に採番。開始時にカウンタを初期化し、測定中はメモリに集計、終了後に回収|1枚の費用、コピー別 cycle、RX/TX IRQ 数、最長非 yield、idle/IRQ/FG の排他時間。割込みを挟む偽時系列で総和と busy 比を検査。時計能力不足は欠測を明示|
+|tools/lan_bulk_bench.py --mode baseline/legacy/bulk --csv FILE（案）|まず baseline で rshell 入力と gshell 更新を20回/秒。legacy と bulk の各方向でも同じ刺激を与える。送出と応答／表示確認を同じ時計で対にし、入力 queue 到達時刻と区別|試行ごとに機種・NIC・SHA・方向・保存先・cache・budget・N/C・実バイト・経過µs・payload B/s・CPU busy・drop/再送・p95/max を CSV。未着応答や表示未確認を成功標本にしない|
+|tests/system/lan_bulk_bench.py、tests/support/fixtures/lan_bulk_bench/、tests/registry.toml|既知の遅延列、欠測、close 遅延、欠落注入0/1、偽時計と guest 出力で集計を固定|中央値・nearest-rank p95・最大・非転送との差、ms/µs 換算を検査。max 欠落、close 前終了、転送なしを0ms扱いする変異を RED にする|
+
+- 共通書式 `lanbench micro|sink|baseline|read|write [--path P] [--dest D] [--repeat N] [--bytes B] [--seconds S]`。既定 P=/host/lanbench.bin、D=lanbench.out（書込可能な guest ディスクの作業ディレクトリ）、N=5、B=4194304、S=10。micro は固定2サイズ。baseline は S 秒無転送、sink は生成パターンを D に保存、read は P を読み検算、write は同パターンを P に保存。ディスク保存比較は read に明示した --dest へ順次保存。例 `lanbench read --path /host/read.bin --dest read.out --repeat 5`。host が read 用既知内容を事前配置し write は専用試験ファイルを使用。
+- 1反復につき準備後・最初の操作直前に開始、最後の close（保存比較は D も含む）直後に停止。micro は各サイズ・配置で直前に同じ領域を1回走査した温条件、別の8MiBを64B刻みで先頭から全走査した冷条件をこの順で測る。配列確保失敗は試行エラー。
+- 測定像だけが既存 kdebug_call に LANBENCH_START / LANBENCH_STOP / LANBENCH_READ を登録。開始は集計をゼロにして稼働、停止は凍結、両者の戻りは0または負の OS32 エラー。READ は凍結後に版1の列（u64、native、順に elapsed_us, frames, dispatch_cycles, handoff_cycles, copy_cycles[経路ごと], rx_irq, tx_irq, max_no_yield_us, idle_us, irq_us, fg_us）を返す。copy の順は NIC→共通、共通→link、link→保存。lanbench が名前付き十進値を出力。IRQ は中断された区間を一時停止し、復帰時に再開。
+- host は rshell と gshell を別試行で各20Hz駆動。host_rshell の通知要求IDを刺激連番にし、rshell_lan のコマンド入力で echo した連番を rsh_lan_flush の出力で照合。gshell は gserial_link の通知で連番を受け、作業中の gshell 画面に連番を描画、wm の該当領域の flush_present 成功後に同じ ID の完了を gserial_link で返す。各対象で同一の転送操作を分割してアプリのイベント処理に戻す。host の未応答・未表示件数を記録し、1件でも欠測した試行は判定不能。
+- ホストが通知ごとの連番と送信時刻を保存し、同じ連番の応答・表示完了報告を回収。guest cycle と host 時刻の差は取らない。表示完了はアプリが該当更新を反映した地点で報告する。
+- legacy では N/C を適用外と記す。bulk 結線後は N=1/2/4/8/16/32、実 C と欠落条件ごとに各方向5回。中央値・最悪値・個々の試行を保存。Ra266 は 8,750,000 B/s と CPU 内訳、共通遅延は p95≤50ms かつ max≤100ms。ゲストディスク一括保存は時間・順序・内容を別集計。NP21/W と実機の測定は PM が手配する。
+
+### §2・§5　既存の所有とつなぐ口
+
+- LIST は現行4列を保つ。新しい os32.fs 行の数値版1を bulk-v1 の能力と定義し、現行 os32.file と os32.iso9660 の行は個別に扱う。両端で同じ一覧を試験する。ファイル操作は bulk/META へ移し、不対応なら明示エラー。netcd のブロック操作は os32.iso9660 の既存 SFS CALL が引き受けられることを両機種で確認してから raw を外す。
+- FS_META は現行 VFS の unlink_target と same_file を独立 kind とし、通常 unlink と分ける。resource_check/refresh は常駐 owner の世代照合に接続。0B write_stream と write_file の作成、列挙、エラー、部分長を現 VFS と突合。ホストの worker が open/pwrite_all/close、イベントループが台帳と完了通知を所有する。
+- A の META v1 は stat/list/mkdir/rmdir/unlink/rename/sync=1..7（順番通り）。8以降の count/cursor/reserved は要求・応答とも未使用欄0。P は u16LE 長＋その長さの path bytes。成功 status=0、失敗は負の OS32 値でレコード0。成功の単一レコードは u16LE 長を前置し件数1。
+
+|kind|要求本文|成功 RESULT と VFS 戻り|
+|---|---|---|
+|8 unlink_target|P|レコード0、戻り0。旧 unlink_target の意味で実行|
+|9 same_file|P(a),P(b)|長1＋u8（0=別、1=同一）、その値を返す|
+|10 resource_check|空|長4＋u32LE 資源世代。常駐 owner はセッションと値を照合しローカル世代を generation に渡す。VFS が FD 世代を比較|
+|11 resource_refresh|空|長4＋同じ資源世代。owner が現行セッションと照合・更新し0を返す。旧 FD の世代は書き換えない|
+
+- 以下は新設口の案。bulk_transfer は VFS 呼出し1回分の通番・再送/保存 slot・busy・結果を所有。link が peer/sess/epoch と既存 handle、NIC が poll/demux と待機中の再開位置を所有する。
+
+```c
+int lan_bulk_step(void *transfer, struct io_slice *slice);
+int net_rx_service_slice(struct io_slice *slice); /* 既存 rx_service へ */
+int link_dispatch_fg(struct io_slice *slice);
+struct bulk_transfer; /* 同時に一つ。tx/rx の slot 領域を共用 */
+int host_wait_round(struct bulk_transfer *t); /* 新周回でだけ begin(440,4) */
+/* NetNicOps の追加メンバ案 */
+int (*fg_service)(struct io_slice *slice);
+```
+
+- I の io_desc 初期値は id=IO_SVC_LAN_BULK、default_tier=2、default_budget_us=440、budget_min_us=1、budget_max_us=500、max_unit_us=110、reserved={0,0,0}、step=lan_bulk_step、state=&常駐 bulk_transfer。io_register の負値は初期化元へ返し bulk を開始しない。成功後に要求ごと io_request。再入なら slice 未変更で IO_MORE。dispatcher の slice は limit(440,4)、時計失敗は失敗結果、全復帰で所有を返す。
+- J は開始前に FG1、IRQ/例外深さ、共有所有・再入を確認。周回で NIC 下半分→共通 RX→link→bulk、入力はキューまで。装置・フレーム単位で take し、各段で begin し直さない。下半分が全単位を使ったら次周回へ進行位置を渡し、常時 RX でも保存・通知を枯渇させない。IO_WAIT は NIC と期限を再確認し、HLT・idle_wait_step・アプリ描画を呼ばない。入力 repeat は既存 input_step、通常キーは既存入力源が所有する。
+- E0 は rx_finish 内の link_due と net_jiffy の両方を変更。FG の最後の link 処理時刻を別に持ち、10 jiffy 未満は IRQ で進めず、以上かつ共有 busy が空いた場合だけ旧 link を1回救済する。新 op を IRQ が取り出して破棄しないよう FG までキューに保持し、旧制御の救済を塞がない。NIC の2 jiffy 回収、pending/reset/unbind、通知 ACK、旧 handle の perf deadline はそれぞれの所有者に残す。
+- G1 は ne2k_bh の running/nic.busy と既存予算付き処理を共有。adapter は slice を下半分に渡し、先取り take と内部 take を同じ作業に重ねない。RX 走査と link の dequeue も共通予算を使う。
+
+|部品の境目|E0/H/G1/I/J の実行規則|
+|---|---|
+|FG 所有|FG1・IF/EE=1 で irq_save、bound と ticking を確認して ticking=1、期限を取り出し irq_restore。link_dispatch_fg は IF/EE=1 のまま実行。末尾で irq_save、pending/reset/unbind を既存順に引渡し ticking=0、irq_restore。IRQ は所有中に due を記すだけ。rx_finish の割込禁止区間で FG link を呼ばない|
+|IRQ 選択|10 jiffy 救済時だけ最大23枠の op を先頭から調べ、旧制御（op 1..11 から DATA/WDATA を除く）の最古1枚を抜いて残りの相対順を保つ。該当なしなら終了。新 op と DATA は FG が先頭から取得。救済は旧制御専用の処理を1回、新 op の送受信は FG のみ|
+|周回|段番号0=NIC、1=共通RX、2=link、3=bulk、初回0。各段は1単位まで。空段を飛ばし、成功単位の直後に next=(段+1)%4 を保存。take 不可なら当該段で次周開始、全段空なら WAIT。時間が1単位分ある周回が続けば常時 ready の各段は高々4成功単位で1機会。link 内の8選択規則は別に維持|
+|共有予算|すべての実作業で最内の所有者が先に take(slice)。失敗なら1単位目も進めず再開位置を保存。rx_work.c の先頭例外は共有経路には使わない。単位は descriptor 1件、queue 間引渡し1枚、または状態機械の1遷移。IRQ の既存2 jiffy 回収と FG の走査所有を重ねない|
+|poll の入口|共有 FG は従来の無引数 poll を呼ばず NetNicOps.fg_service(slice) へ。GEM は reset/PHY の1ステップ、TX 完了1件、gem_rx_some の descriptor 1件を巡回し、回収前 take、RX scan 上限も1。82557 は poll が NULL でも recv 内の RFD 回収・RU 再開と TX 完了確認を1件ずつ同じ slice で有界化。FG の共通 RX は回収済み1枚を引き取る。通常 poll/recv から共有経路への無予算の再進入を禁止|
+
+### §6　PC-98 の受信容量
+
+|段|変更先・計算|受入|
+|---|---|---|
+|H1|sys/net/nic_rx.c の配列・満杯判定・head/tail 剰余を queue 別にする。link は23枠、SFS は4枠。link 増分28,842B、bulk 本文保持 C3→22 は概算19,760B|各 queue の満杯→1枚解放→wrap、最終制御枠を DATA が消費しないこと、既存 DATA と bulk の同時広告|
+|H2|e82557 RFD 8→23。1616+23×1552=37,312B。DMA 確保と検査・descriptor 初期化を一緒に更新、64KiB 境界内に置く|割付失敗・全 RFD 使用・RNR から再開・先頭周回。旧8件を超える16/22の実 credit を確認|
+|H2n|ne2000.c の RXQ 8枠も制御込み17/23枠を収容する場合に広げる。利用可能 RX ページは実際の rx_start/stop、TX、管理ページから算出。5C+6 は86/116ページ|16KiB 機を16/22扱いしない。32KiB 機も ring と RXQ の小さい方を採用し、不足時の実 C を記録|
+
+- C=min(32, NIC の未予約容量, 共通 link queue の未予約容量, 保存待ち slot)。各段で制御予約・他窓・広告済み未着を控除してから最小値を取る。旧 page margin と二重控除しない。1枠しかない段は bulk 停止。
+
+|受入種別|予約と解放（各段が空きと未着分を一度だけ数える）|
+|---|---|
+|旧 DATA/WDATA|旧 credit 広告前に既存窓の枚数分を共有 allocator に確保（NE2K は1枚6ページ）。受信時に該当未着枠を占有へ振替。次段への引渡しで元段を解放。ACK だけでは未着予約を解放しない|
+|BULK_DATA|OPENED/ACK の credit 拡大を送る前に各段と保存 slot を確保（NE2K は1枚5ページ）。初着だけ振替、重複は保持せず既存 ACK。保存完了で保存 slot を解放、終端・世代失効で残予約回収。旧窓も終了・失効で残予約回収|
+|制御|上記以外は空き制御枠を使用し dispatch 後解放。最終1枠（NE2K は6ページ）は DATA の両窓に広告しない。予約なしの DATA は制御枠へ enqueue しない。SFS は別 queue|
+|H3 診断|gem_rx_diag の bit 0..15=serial、16..20=packet_count、21..27=head、28..34=done、35..41=kick、42..63=0。u64 にしてからシフトし tools/ppc/link_sh_run.py も同じ位置と幅で読む|
+
+### §1・§6　PowerMac の統合判断（POLICY_DEV §1 の3点）
+
+1. 同じ機能は common link、Host Services、VFS にある。PowerMac の SFS CALL と GEM FIFO は既設。両機種が同じ op、同じ /host、同じ計測 CLI を使う。
+2. wire・状態機械・待ち・予約と UX は共通。PIO/DMA と FIFO 容量は NetNicOps の adapter、µs 時計は既存 provider。GEM は RX128/124公開と FIFO 4×1514B を区別する。まず C≤3、H3 で FIFO 23・共通 queue 23 を確認して C22 を測る。descriptor の変更は不要。
+3. AC-NET-1〜3 の現行 page 窓・旧 RTO を維持し、新 op の予約と µs RTO を追記。AC-CTX-4/5 と AC-TIME-4 を入口・時計の関門にする。PC-98/PowerMac 共通 vector、満杯/解放、待ち内通知、世代変更、VFS と CD を確認。GEM は一回の総 descriptor 走査上限と DMA 同期も確認する。能力差は実 C・実測値として報告する。
+
+### §8 差替え段表（同じファイルを触る段は直列）
+
+|段・依存|割当ファイル|完了点|
+|---|---|---|
+|M0（旧 N/O/P の先行部分）|sys/kern/kdebug/bulk_probe.c、userland/diag/lanbench.c、tools/lan_bulk_bench.py、上記測定試験|bulk なしで baseline/legacy を採取。後続はイベントと bulk モードを同じファイルに直列追加|
+|A → B1/B2|sys/net/bulk_wire.h → sys/net/bulk_tx.c、sys/net/bulk_rx.c|共通 byte vector、別々の TX/RX 実体|
+|A → C/Cw/K|tools/host_bulk.py、tools/host_bulk_io.py、tools/host_fs_meta.py|台帳、fd worker と完了 queue、META の再提示|
+|G → G1|sys/net/nic.h、sys/dev/net/ne2000/nic_lgy98.c、sys/dev/net/ne2000/ne2000.c|容量・slice 口、実 BH。82557/GEM の共有 poll も G1 で結線|
+|E0a → E0b → E0k → E0c|sys/net/link.h、sys/net/link.c、sys/net/link_host_api.inc、sys/net/nic.c|FG/KAPI/IRQ 所有と旧 op 救済。nic_dispatch の実体と b04_boot_lifetime の起動試験を更新|
+|G → H1/H2/H2n/H3|sys/net/nic_rx.c、sys/dev/net/e82557/{e82557_regs.h,e82557_desc.c,e82557.c,nic_e82557.c}、上記 NE2K、sys/platform/powermac/nic_gem.c|各段の実容量、GEM は tests/support/fixtures/nic_dispatch/dispatch.c に満杯・wrap 追加|
+|B・E0 → D/E|sys/net/link_rx.inc、sys/net/link.c|新 op 検証、失効、制御優先と bulk の最低機会|
+|C/K → F|tools/host_agent.py、tools/host_services.py|LIST、受信 dispatch、worker 完了、通知優先|
+|B/H/E → I、I と G1 → J|sys/net/bulk_work.c、sys/fs/hostsvc/hostsvc.c|AC-CTX-4/5 の FG1・IRQ/例外深さ・IF/EE 復元、AC-TIME-4 の両機種 µs 時計を確認して J に進む。既存 Tier と FG1 直接待ち、VFS 1呼出し1転送|
+|J → L・起動結線|sys/fs/serialfs/{serialfs.c,serialfs_persistent.c,sfs_session_fg.c}、sys/platform/pc98/kernel_boot_memory.inc、sys/platform/powermac/{hostfs_boot.c,hostfs_link_io.c}|sys/dev/block/netcd.c の open・読取・再接続を PC-98 の os32.iso9660 専用 SFS CALL client に結線。常駐 mount の世代、両機種の CD、UART、sys/dev/hostdrv/hostdrvfs.c と userland/system/hsync.c の公開動作を確認|
+|F/K/L → M|tools/lanfs_host.py、tools/host_agent_service.py、tools/host_sfs_link.py|旧起動を整理。tools/host_agent.py の旧 MARK import も解消し、CD 専用 CALL と serial を試験|
+|A → Q0、B/C → Q、G/H → R、J → S|tests/support/fixtures/lan_bulk_host.c、tests/system/{lan_bulk.py,lan_bulk_capacity.py}、userland/diag/lan_bulk_test.c|§9 の実 C と Python peer の vector、偽時計/保存先の失敗、guest で通知・再起動|
+|各段の登録|build/sources/ownership.mk、対応 source set、build/programs.mk、build/ppc-user.mk、tests/registry.toml|両構成への結線、実体入力と変異を登録。nic_dispatch、perf_select、e82557_irq、ppc_netcd、work_time_diag の関係入力を更新|
+
+同一ファイルの追記順と上表の追加所有先を次に示す。
+
+|段順|実ファイルと分担|
+|---|---|
+|M0 → E0/G1 → H → I/J|sys/net/nic.c（計測・FG 所有・共有 poll・予約・周回）、sys/net/rx_work.c（計測・先頭 take）、sys/net/link_rx.inc（計測・E0b の選択・H1 admission・D dispatch）。同一ファイルでは H1 後に D|
+|M0 → E0 → D/E|sys/net/link.c（dispatch/コピー観測点と所有）、sys/net/nic_rx.c は M0 のコピー観測 → H1 の queue。sys/kern/idle_work.c と sys/kern/io_work.c は M0 の idle/yield 計測 → I の登録試験|
+|M0|sys/include/kdebug_measure.h、sys/kern/kdebug/kdebug_module.c、sys/kern/module/kdebug_call.c が測定構成の入口。tools/host_rshell.py、userland/shell/rshell_lan.c、userland/gshell/src/gserial_link.rs、userland/gshell/src/wm.rs に連番経路。IRQ 入口・出口は既存 tick probe と区間端を共有|
+|G/W2 → G1 → H|docs/decisions/ARCH_COMPAT_CONTRACT.md は G/W2。sys/net/nic.h は G→G1。sys/platform/powermac/nic_gem.c は G1→H3、sys/dev/net/gem/{gem_reset.c,gem_rx.c} は G1、tools/ppc/link_sh_run.py は H3。sys/dev/net/e82557/{nic_e82557.c,e82557.c,e82557_desc.c} は G1→H2。ne2000.c は G1→H2n|
+|L → M|L で netcd の両機種 BREAD を CALL 経由で試験してから M で raw 起動を外す。tools/host_agent.py は F→L の CD 試験→M|
+
+未決のユーザー判断は0件。実機の速度と遅延、DMA 容量と IF/EE 復元の実証は実装段の受入事項。
+
+反論なし。
+
+### 確定 (2026-12-19、Opus の第 1 回は条件付きで確定、PM が反映)
+
+- N1 予算: `rx_work_budget` に strict の旗を足し、共有 slice の口 (`rx_work_from_shared`) だけで立てる。strict の時だけ 1 単位目から take の成功を要する。既存の 3 入口 (nic.c の rx_finish・net_jiffy の 2 か所、nic_rx.c の rx_service) は今の振る舞い (先頭 1 単位は take 失敗でも行う) のままとし、それを固定する試験を足す。
+- N2 抜く: link の queue は、フレームの本体は動かさず、u8 の順序の表 (23 項) で並べる。IRQ が最古の救済対象を抜く時は添字だけを動かす (H1 の変更に入れる)。
+- N3 救済: IRQ の救済は既存の `link_tick` を 1 回回し、pump だけを「旧制御の 1 枚」に替える。deadlines・timers (HELLO の再送を含む)・notify は今のまま回る。その救済の中の tx_round は新しい op と bulk を送らない。
+- N4 表示: rshell (userland/shell/rshell_lan.c の内部コマンド `lanbench`) と gshell (動作 1 つ) の中から、lanbench と同じ core を 32KiB ずつ呼ぶ入口を置く。core は userland/diag/lanbench の関数を両方から呼べる形に分ける。M0 の段表にこの 1 行を足す。
+- N5 観測: kdebug_call の op は LANBENCH_START / LANBENCH_STOP / LANBENCH_READ を kdebug の op の表の末尾に足す (番号は表の次の空き、header は kdebug の op の定義と同じ所)。READ は 13×u64 = 104B の本体と、別欄の版 (u32)。渡された大きさが 104 と違えば OS32_ERR_INVAL。
+- 細かい点: nic_gem.c の bit 配置の注釈も H3 の変更先に入れる。
+- PM 決定 (段の大きさ): M0 は 1 段に収まらないので 3 つに分け、順に出す。M0a = lanbench の CLI (micro・sink・baseline・read・write) と tools/lan_bulk_bench.py の集計・CSV と試験 (kdebug と刺激なし、時間は lanbench の経過だけ)。M0b = kdebug の LANBENCH_START/STOP/READ と観測点 (bulk_probe)。M0c = rshell・gshell の刺激と表示完了の連番の経路 (N4) と遅延の集計。
