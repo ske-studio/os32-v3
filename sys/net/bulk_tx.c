@@ -1,4 +1,9 @@
 #include "bulk_tx.h"
+#ifndef OS32_KAPI_SHARED_H  /* the host test supplies the two codes itself */
+#include "os32_kapi_shared.h"
+#endif
+
+static bool abort_transfer(struct bulk_tx *tx, u32 now, i32 code);
 
 enum { RTO = 200000, NIC_TIMEOUT = 1000000, SAVE_TIMEOUT = 5000000 };
 
@@ -52,15 +57,11 @@ bool bulk_tx_ack(struct bulk_tx *tx, u32 id, const struct bulk_ack *msg, u32 now
     if (tx->state != BULK_ACTIVE || id != tx->id) return false;
     u32 base = le32_rd(msg->base), grant = le32_rd(msg->grant);
     u32 received = le32_rd(msg->received), written = le32_rd(msg->written);
-    if (base > tx->next || base > grant || grant > tx->total ||
-        grant - base > tx->count || (written & ~received)) return false;
+    u32 expected = base + tx->count;
+    if (expected > tx->total) expected = tx->total;
+    if (base > tx->next || grant != expected || (written & ~received)) return false;
     u32 sent = tx->next - base;
     if (sent < 32 && (received >> sent)) return false;
-    if ((i32)le32_rd(msg->status) < 0) {
-        tx->state = BULK_FAILED;
-        return true;
-    }
-
     u32 recv = tx->recv_bits, done = tx->done_bits;
     for (u32 f = tx->base; f < tx->next; f++) {
         u32 bit = bulk_frame_bit(f - tx->base);
@@ -75,7 +76,6 @@ bool bulk_tx_ack(struct bulk_tx *tx, u32 id, const struct bulk_ack *msg, u32 now
     }
     bool progress = done != tx->done_bits;
     if (progress || recv != tx->recv_bits) {
-        tx->retries = 0;
         for (u32 f = tx->base; f < tx->next; f++) slot(tx, f)->retries = 0;
     }
     while (done & 1) {
@@ -86,6 +86,21 @@ bool bulk_tx_ack(struct bulk_tx *tx, u32 id, const struct bulk_ack *msg, u32 now
     tx->recv_bits = recv;
     tx->done_bits = done;
     if (grant > tx->grant) tx->grant = grant;
+    if ((i32)le32_rd(msg->status) < 0) {
+        tx->status = (i32)le32_rd(msg->status);
+        tx->failed_offset = le32_rd(msg->failed_offset);
+        tx->written_bytes = tx->base == tx->total ? tx->size : tx->base * BULK_DATA_SIZE;
+        for (u32 f = tx->base; f < tx->next; f++) {
+            if (done & bulk_frame_bit(f - tx->base)) {
+                u32 remaining = tx->size - f * BULK_DATA_SIZE;
+                tx->written_bytes += remaining < BULK_DATA_SIZE ? remaining : BULK_DATA_SIZE;
+            }
+        }
+        /* The peer failed: still send CLOSE(abort=1) so it closes its side and
+         * returns the partial length (LAN_BULK_DESIGN §2). */
+        abort_transfer(tx, now, tx->status);
+        return true;
+    }
     save_wait(tx, now, progress);
     if (tx->base == tx->total) {
         tx->state = BULK_CLOSE_WAIT;
@@ -121,16 +136,29 @@ static bool prepare(struct bulk_tx *tx, u32 f, struct bulk_data *data)
     return tx->read(tx->ctx, tx->offset + relative, data->bytes, len);
 }
 
+static bool abort_transfer(struct bulk_tx *tx, u32 now, i32 code)
+{
+    if (!tx->status) tx->status = code;
+    tx->aborting = true;
+    tx->waiting_save = false;
+    tx->busy = false;
+    tx->state = BULK_CLOSE_WAIT;
+    tx->due_us = now;
+    return false;
+}
+
 bool bulk_tx_step(struct bulk_tx *tx, u32 now)
 {
     if (tx->state != BULK_ACTIVE && tx->state != BULK_CLOSE_WAIT) return false;
-    if ((tx->busy && expired(now, tx->busy_due)) ||
-        (tx->waiting_save && expired(now, tx->save_due))) {
+    if (tx->waiting_save && expired(now, tx->save_due)) return abort_transfer(tx, now, OS32_ERR_TIMEOUT);
+    if (tx->busy && expired(now, tx->busy_due)) {
+        if (!tx->status) tx->status = OS32_ERR_TIMEOUT;
         tx->state = BULK_FAILED;
         return false;
     }
     if (tx->state == BULK_CLOSE_WAIT) {
-        struct bulk_close close = {0};
+        struct bulk_close close;
+        le32_wr(close.abort, tx->aborting);
         if (!expired(now, tx->due_us) ||
             !emit(tx, LINK_OP_CLOSE, &close, sizeof(close), now)) return false;
         tx->close_sent = true;
@@ -155,15 +183,9 @@ bool bulk_tx_step(struct bulk_tx *tx, u32 now)
         return false;
     }
     struct bulk_tx_slot *s = slot(tx, f);
-    if (!fresh && s->retries == 5) {
-        tx->state = BULK_FAILED;
-        return false;
-    }
+    if (!fresh && s->retries == 5) return abort_transfer(tx, now, OS32_ERR_TIMEOUT);
     if (fresh && !tx->prepared) {
-        if (!prepare(tx, f, &s->data)) {
-            tx->state = BULK_FAILED;
-            return false;
-        }
+        if (!prepare(tx, f, &s->data)) return abort_transfer(tx, now, OS32_ERR_IO);
         tx->prepared = true;
     }
     if (!emit(tx, LINK_OP_BULK_DATA, &s->data, sizeof(s->data), now)) return false;
@@ -174,7 +196,6 @@ bool bulk_tx_step(struct bulk_tx *tx, u32 now)
         s->retries = 0;
     } else {
         s->retries++;
-        if (s->retries > tx->retries) tx->retries = s->retries;
     }
     return true;
 }
@@ -182,7 +203,10 @@ bool bulk_tx_step(struct bulk_tx *tx, u32 now)
 bool bulk_tx_closed(struct bulk_tx *tx, u32 id, const struct bulk_closed *msg)
 {
     if (tx->state != BULK_CLOSE_WAIT || !tx->close_sent || id != tx->id) return false;
-    tx->state = !le32_rd(msg->status) && le32_rd(msg->written_bytes) == tx->size ?
+    tx->written_bytes = le32_rd(msg->written_bytes);
+    /* Keep the first failure (ours or the peer's ACK) over the CLOSED status. */
+    if (!tx->status) tx->status = (i32)le32_rd(msg->status);
+    tx->state = !tx->aborting && !tx->status && tx->written_bytes == tx->size ?
                 BULK_DONE : BULK_FAILED;
     return true;
 }

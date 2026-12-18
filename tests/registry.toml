@@ -17298,6 +17298,11 @@ mutations = [
     { id = "grant_add", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "tx->grant = grant;", new = "tx->grant += grant;", fail = "bulk sender trace mismatch" },
     { id = "ack_origin", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "bulk_frame_bit(f - base)", new = "bulk_frame_bit(f - tx->base)", fail = "bulk sender trace mismatch" },
     { id = "early_timeout", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "NIC_TIMEOUT = 1000000", new = "NIC_TIMEOUT = 200000", fail = "bulk sender trace mismatch" },
+    { id = "normal_abort", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "le32_wr(close.abort, tx->aborting);", new = "le32_wr(close.abort, 0);", fail = "bulk sender trace mismatch" },
+    { id = "lost_failure", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "tx->failed_offset = le32_rd(msg->failed_offset);", new = "tx->failed_offset = 0;", fail = "bulk sender trace mismatch" },
+    { id = "short_grant", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "grant != expected", new = "grant > expected", fail = "bulk sender trace mismatch" },
+    { id = "peer_failure_no_close", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "abort_transfer(tx, now, tx->status);", new = "tx->state = BULK_FAILED;", fail = "bulk sender trace mismatch" },
+    { id = "closed_overwrites_status", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "if (!tx->status) tx->status = (i32)le32_rd(msg->status);", new = "tx->status = (i32)le32_rd(msg->status);", fail = "bulk sender trace mismatch" },
 ]
 
 [[check]]

@@ -23,7 +23,11 @@ struct bulk_tx {
     void *ctx;
     u32 offset, size, id, total, base, next, grant, recv_bits, done_bits;
     u32 due_us, save_due, busy_due;
-    u8 capacity, count, nmax, state, retries;
+    /* Failed ACK result. Abort CLOSED also reports the peer's partial byte count. */
+    i32 status;
+    u32 failed_offset, written_bytes;
+    u8 capacity, count, nmax, state;
+    bool aborting;
     bool prepared, waiting_save, busy, close_sent;
 };
 
