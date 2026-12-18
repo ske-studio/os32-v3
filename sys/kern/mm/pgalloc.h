@@ -277,7 +277,7 @@ int ledger_resource_add(const struct ledger_resource *rec, u32 *rid);
  * 取り込む (採取値。予約権限にならない、B4)。載せた本数を返す。
  * 実体は sys/platform/pc98/pci_resources.c (PCI の解釈は platform 側)。 */
 u32 ledger_resource_import_pci(void);
-/* Kernel-resolved group, verified decodes only. Returns enum devres_result. */
+/* 起動時の前景、ONLINE の後で呼ぶ。群は解決済み、decode は検証済み。戻り値は enum devres_result。 */
 int ledger_device_commit(u32 group_key, const struct ledger_resource *records,
                          u32 n, u32 *owner_out, u32 *rids_out);
 /* MMIO / 永久 RAM の一括予約 (旧 DEVICE_RESERVATION の broker の核を載せ直した

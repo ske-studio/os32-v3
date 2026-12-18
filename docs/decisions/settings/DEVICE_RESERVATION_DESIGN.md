@@ -133,7 +133,7 @@ A1（内部定数）、②（A2〜A4、台帳・配置・部品契約）、③�
 |A1・A3・F1|MM pgalloc_resource.inc の ledger_device_commit の入口と出口を §3 に合わせる。sys/include/device_reservation.h と devres_contract から DEVRES_E_CTX（-2）だけを削り、同時に devres_ledger_commit の文脈拒否試験を外す。旧 reserve の診断、他の台帳利用者は維持|切り分け可能|
 |③の整理|sys/dev/pci/pci_resource_match.c、sys/include/pci_contract.h の専用宣言、sys/conf/features/pc98-devices.mk、build/config.mk・sources/order.mk、tests/registry.toml の関連入力と専用検査、同名の tests/system の Python と tests/support/fixtures/kselftest の C を一括で外す。照合試験と同時に A1 と devres_contract から DEVRES_E_CHANGED（-4）だけを削る。共有 pci_decode は残す|切り分け可能|
 
-B3 は §3.1 の上限計算の共有化だけ先行できる。GF 製品・診断の計算元を揃え、予約経路は変えない。
+この 2 単位は 2026-12-18 に main に入った。B3 の §3.1 の上限計算は、GF の製品と診断が既に同じ実装 (sys/dev/video/geforce/diag/gfinit_resources.c) を使うので変更しない。
 
 ### gfx-lib2 R1 後に具体化する段
 

@@ -160,7 +160,7 @@ done:
     return ok;
 }
 
-/* pending[i] backs spans[i] before publication. Caller holds IRQs saved. */
+/* pending[i] backs spans[i] before publication. Called from the foreground. */
 static int reserve_spans(u32 owner, const struct ledger_span *spans, u32 n,
                          const struct ledger_resource *pending)
 {
@@ -318,16 +318,8 @@ int ledger_device_commit(u32 group, const struct ledger_resource *records,
     struct ledger_resource pending[DEVRES_MAX_DEVICE_RES];
     struct ledger_span spans[DEVRES_MAX_DEVICE_RES];
     u32 owner = 0;
-    unsigned int flags = irq_save();
-    int rc = DEVRES_E_CTX;
-    if (!initialized || !online || !paging_boot_context() ||
-        kctx_irq_depth || kctx_exc_depth) goto done;
-    rc = DEVRES_E_INVAL;
-    if (!records || !owner_out || !rids_out || !n) goto done;
-    if (n > DEVRES_MAX_DEVICE_RES) {
-        rc = DEVRES_E_CAPACITY;
-        goto done;
-    }
+    if (!records || !owner_out || !rids_out || !n) return DEVRES_E_INVAL;
+    if (n > DEVRES_MAX_DEVICE_RES) return DEVRES_E_CAPACITY;
     for (u32 i = 0; i < n; i++) {
         struct ledger_resource *r = &pending[i];
         *r = records[i];
@@ -335,47 +327,38 @@ int ledger_device_commit(u32 group, const struct ledger_resource *records,
         if (!r->bus || r->bus > LEDGER_BUS_FIXED || r->map_first || r->map_end ||
             r->decode_first >= r->decode_end || r->decode_end > PHYSMEM_MAX_PFN ||
             (group != DEVRES_GROUP_FIXED &&
-             (r->bus != LEDGER_BUS_PCI || group != DEVRES_GROUP_PCI(r->bdf)))) goto done;
+             (r->bus != LEDGER_BUS_PCI || group != DEVRES_GROUP_PCI(r->bdf)))) return DEVRES_E_INVAL;
         r->boot_gen = 1;
         r->pad = 1;
-        if (!verified_width(r, 1)) {
-            rc = DEVRES_E_UNVERIFIED;
-            goto done;
-        }
+        if (!verified_width(r, 1)) return DEVRES_E_UNVERIFIED;
         for (u32 j = 0; j < i; j++) {
             const struct ledger_resource *p = &pending[j];
             if (r->bus == LEDGER_BUS_PCI ?
                 p->bus == r->bus && p->bdf == r->bdf && p->bar == r->bar :
-                same_window(p, r)) {
-                rc = DEVRES_E_STATE;
-                goto done;
-            }
+                same_window(p, r)) return DEVRES_E_STATE;
         }
         spans[i] = (struct ledger_span){r->decode_first, r->decode_end,
                                         LEDGER_SPAN_MMIO, LEDGER_MAX_RESOURCES};
     }
-    rc = existing_group(group, pending, n, &owner, spans);
-    if (rc != DEVRES_OK) goto done;
+    int rc = existing_group(group, pending, n, &owner, spans);
+    if (rc != DEVRES_OK) return rc;
     if (!owner) {
-        rc = DEVRES_E_CAPACITY;
         owner = LEDGER_OWNER_GFX;
         if (group != DEVRES_GROUP_FIXED) {
             for (owner++; owner < LEDGER_MAX_OWNERS; owner++)
                 if (!ledger_owners[owner].kind) break;
-            if (owner == LEDGER_MAX_OWNERS) goto done;
+            if (owner == LEDGER_MAX_OWNERS) return DEVRES_E_CAPACITY;
         }
         u32 rid = 0;
         for (u32 i = 0; i < n; i++) {
             while (rid < LEDGER_MAX_RESOURCES && ledger_resources[rid].bus) rid++;
-            if (rid == LEDGER_MAX_RESOURCES) goto done;
+            if (rid == LEDGER_MAX_RESOURCES) return DEVRES_E_CAPACITY;
             spans[i].res = rid++;
         }
         rc = reserve_spans(owner, spans, n, pending);
-        if (rc != DEVRES_OK) goto done;
+        if (rc != DEVRES_OK) return rc;
     }
     *owner_out = owner;
     for (u32 i = 0; i < n; i++) rids_out[i] = spans[i].res;
-done:
-    irq_restore(flags);
-    return rc;
+    return DEVRES_OK;
 }

@@ -159,9 +159,6 @@ CFLAGS_COMMON = $(C_STD) $(C_DIALECT_ERRORS) $(CFLAGS_MACHINE)
 # カーネル空間。__KERNEL_BUILD__ は include/os32_kapi_shared.h が
 # memmap.h と KAPI_ADDR を出すかどうかの判定に使う。
 KERNEL_CFLAGS = -include sdk/include/os32/os32_unit_stamp.h $(CFLAGS_COMMON) -O2 -Wall -D__KERNEL_BUILD__
-ifneq ($(filter sys/dev/pci/pci_resource_match.c,$(C_FEATURES)),)
-KERNEL_CFLAGS += -DHAVE_PCI_RESOURCE_MATCH
-endif
 # 計測やデバッグ用の一時フラグをコマンドラインから足す口。
 #   例: make kernel KERNEL_CFLAGS_EXTRA=-DKAPI_PROFILE
 KERNEL_CFLAGS += -DOS32_FEATURE_USERSHELL=$(FEATURE_USERSHELL) $(KERNEL_CFLAGS_EXTRA) $(X87_KERNEL_FLAGS)

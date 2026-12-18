@@ -2,7 +2,7 @@
 
 > 上位: [v3 の計画](../v3/V3_PLAN.md)
 
-> 状態: **実装中 (2026-12-18)** — A1・A2〜A4 (395c89d74)・B1/B2 は main で、旧発注表は再実施しない。次は確定設計 §7 の既存部分の整理 (旧定数 DEVRES_E_CTX・DEVRES_E_CHANGED が残る) と B3 の上限計算。B3 の残りと C 以降は、R1 が main に入った (003a0dcbb) ので設計し直してから出す。ユーザー決定と契約は [DEVICE_RESERVATION_DESIGN](../../decisions/settings/DEVICE_RESERVATION_DESIGN.md) が正典。
+> 状態: **実装中 (2026-12-18)** — A1・A2〜A4 (395c89d74)・B1/B2 と確定設計 §7 の既存部分の整理 (旧定数 DEVRES_E_CTX・DEVRES_E_CHANGED と PCI の専用照合の削除、2026-12-18) は main で、旧発注表は再実施しない。B3 の上限計算は GF の製品と診断で既に同じ実装を使うので変更しない。次は B3 の残りと C 以降で、R1 が main に入った (003a0dcbb) ので設計し直してから出す。ユーザー決定と契約は [DEVICE_RESERVATION_DESIGN](../../decisions/settings/DEVICE_RESERVATION_DESIGN.md) が正典。
 
 > 完了の基準: 各段の契約試験・変異、像の予算と部品の組の照合、§8 のゲスト・実機受入にすべて合格する。
 

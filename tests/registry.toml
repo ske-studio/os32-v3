@@ -6108,7 +6108,7 @@ sources = ["sys/include/device_reservation.h", "sys/include/types.h", "sys/inclu
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "予約ヘッダを単独で二重に読み、上限 6、成功と負の 7 値、BDF 0 と 0xffff の装置キー・通常群、固定群の値と区別を確認する"
+expect = "予約ヘッダを単独で二重に読み、上限 6、成功と負の 5 値、BDF 0 と 0xffff の装置キー・通常群、固定群の値と区別を確認する"
 limits = "内部定数だけを照合する。台帳への予約、PCI の読出し、固定群への合流判定は扱わない"
 gates = ["push", "main"]
 mutations = [
@@ -6164,66 +6164,6 @@ mutations = [
   { id = "devres_rid_limit", config = "pc98", when = "after_build", replace = "sys/kern/mm/pgalloc_resource.inc", old = "t.res >= LEDGER_MAX_RESOURCES", new = "t.res >= LEDGER_MAX_RESOURCES - 1", fail = "endpoints" },
   { id = "devres_rid32", config = "pc98", when = "after_build", replace = "sys/kern/mm/pgalloc_resource.inc", old = "t.res >= LEDGER_MAX_RESOURCES", new = "t.res > LEDGER_MAX_RESOURCES", fail = "rid32 shift" },
   { id = "devres_early_publish", config = "pc98", when = "after_build", replace = "sys/kern/mm/pgalloc_resource.inc", old = "rc = reserve_spans(owner, spans, n, pending);", new = "ledger_resources[spans[0].res] = pending[0]; rc = reserve_spans(owner, spans, n, pending);", fail = "atomic ledger" },
-]
-
-[[check]]
-id = "pci_resource_match"
-x86_seconds = { pc98 = 8 }
-spec = { path = "docs/decisions/settings/DEVICE_RESERVATION_DESIGN.md", section = "既存部分の整理" }
-subsystem = "system"
-level = "L2"
-sources = [
-  "build/config.mk",
-  "sdk/include/os32/os32_generations.h",
-  "sdk/include/os32/os32_gfx2.h",
-  "sdk/include/os32/os32_host_notice.h",
-  "sdk/include/os32/os32_in2.h",
-  "sdk/include/os32/os32_kapi_generated.h",
-  "sdk/include/os32/os32_kapi_shared.h",
-  "sdk/include/os32/os32_kbd_policy.h",
-  "sdk/include/os32/os32_ls.h",
-  "sdk/include/os32/os32_opna_snapshot.h",
-  "sdk/include/os32/os32_snd2.h",
-  "sdk/include/os32/os32_surface.h",
-  "sdk/include/os32/os32_v86s.h",
-  "sdk/include/os32/os32_ver_info.h",
-  "sys/dev/pci/pci.h",
-  "sys/dev/pci/pci_decode.c",
-  "sys/dev/pci/pci_decode.h",
-  "sys/dev/pci/pci_resource_match.c",
-  "sys/include/appmem_types.h",
-  "sys/include/callconv.h",
-  "sys/include/device_reservation.h",
-  "sys/include/memmap.h",
-  "sys/include/pci_contract.h",
-  "sys/include/pci_decode_contract.h",
-  "sys/include/pci_dev_contract.h",
-  "sys/include/sys.h",
-  "sys/include/types.h",
-  "sys/kern/exec/surface_limits.h",
-  "sys/kern/mm/paging.h",
-  "sys/kern/mm/pgalloc.h",
-  "sys/kern/mm/physmem.h",
-  "tests/support/fixtures/fm_control/check.h",
-  "tests/support/fixtures/install_replace/start.S",
-  "tests/support/fixtures/kselftest/pci_resource_match.c",
-  "tests/support/kselftest_host.py",
-  "tests/support/media.py",
-  "tools/ops/kernel_includes.py",
-]
-environment = "linux-x86-cross"
-arch = { x86 = ["pc98"] }
-needs = []
-expect = "保存入力の拒否順、同一 BDF の現在の装置・BAR 全ビット、読出し範囲、書込み 0 と入力不変を照合する。"
-limits = "i386 host の偽 config。実機の PCI アクセス、長さの根拠と予約経路は対象外。"
-gates = ["push", "main"]
-mutations = [
-  { id = "pci_saved_bar", config = "pc98", when = "after_build", replace = "sys/dev/pci/pci_resource_match.c", old = "if (raw != saved->raw_bar)", new = "raw = saved->raw_bar; if (raw != saved->raw_bar)", fail = "base changed" },
-  { id = "pci_skip_rev", config = "pc98", when = "after_build", replace = "sys/dev/pci/pci_resource_match.c", old = "if ((u8)rev", new = "if (0 && (u8)rev", fail = "revision" },
-  { id = "pci_attr_mask", config = "pc98", when = "after_build", replace = "sys/dev/pci/pci_resource_match.c", old = "raw != saved->raw_bar", new = "(raw ^ saved->raw_bar) & PCI_BAR_MEM_ADDR_MASK", fail = "attributes changed" },
-  { id = "pci_skip_high", config = "pc98", when = "after_build", replace = "sys/dev/pci/pci_resource_match.c", old = "reg + PCI_CFG_BAR_STRIDE) != 0", new = "reg + PCI_CFG_BAR_STRIDE) && 0", fail = "nonzero high" },
-  { id = "pci_wrong_fn", config = "pc98", when = "after_build", replace = "sys/dev/pci/pci_resource_match.c", old = "fn = saved->bdf & 7", new = "fn = 0", fail = "wrong BDF" },
-  { id = "pci_accept_raw", config = "pc98", when = "after_build", replace = "sys/dev/pci/pci_resource_match.c", old = "<= LEDGER_WB_GLUE_CONST", new = "<= LEDGER_WB_RAW", fail = "width_basis LEDGER_WB_RAW" },
 ]
 
 [[check]]

@@ -8,8 +8,8 @@
 #define DEVRES_GROUP_FIXED 1U
 #define DEVRES_GROUP_PCI(bdf) (0x20000U | (u32)(u16)(bdf))
 enum devres_result {
-    DEVRES_OK = 0, DEVRES_E_INVAL = -1, DEVRES_E_CTX = -2,
-    DEVRES_E_UNVERIFIED = -3, DEVRES_E_CHANGED = -4,
+    DEVRES_OK = 0, DEVRES_E_INVAL = -1,
+    DEVRES_E_UNVERIFIED = -3,
     DEVRES_E_CAPACITY = -5, DEVRES_E_CONFLICT = -6,
     DEVRES_E_STATE = -8
 };

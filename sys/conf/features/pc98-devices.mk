@@ -1,5 +1,4 @@
 # feature/pc98-devices owns this selection.
-C_FEATURES += sys/dev/pci/pci_resource_match.c
 # 装置の側の接着: PC-98 の planar/PEGC の VRAM への提示、FatFs の装置層 (FDC・dev)。
 C_FEATURES += sys/platform/pc98/video/gfx_vram.c sys/dev/block/fat_diskio.c
 # NP21/W の HostDrv (エミュレータの I/O ポートの口) の FS。

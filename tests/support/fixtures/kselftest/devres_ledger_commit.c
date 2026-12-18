@@ -16,8 +16,7 @@ void __ubsan_handle_shift_out_of_bounds(void *data, void *value, void *count)
     check(0, (u32)count == 32 ? "rid32 shift" : "invalid shift");
 }
 
-static int boot = 1;
-int paging_boot_context(void) { return boot; }
+int paging_boot_context(void) { return 1; }
 void kprintf(unsigned char a, const char *f, ...) { (void)a; (void)f; }
 
 static void snapshot(int compare)
@@ -48,15 +47,12 @@ static void snapshot(int compare)
 static void reject(u32 group, const struct ledger_resource *r, u32 n, int expected,
                    const char *message)
 {
-    for (unsigned f = 0; f < 2; f++) {
-        u32 owner = 99, ids[6] = {91,92,93,94,95,96};
-        enabled = f;
-        snapshot(0);
-        check(ledger_device_commit(group, r, n, &owner, ids) == expected, message);
-        check(enabled == f && owner == 99, "IF or owner");
-        for (u32 i = 0; i < 6; i++) check(ids[i] == 91 + i, "output rid");
-        snapshot(1);
-    }
+    u32 owner = 99, ids[6] = {91,92,93,94,95,96};
+    snapshot(0);
+    check(ledger_device_commit(group, r, n, &owner, ids) == expected, message);
+    check(owner == 99, "output owner");
+    for (u32 i = 0; i < 6; i++) check(ids[i] == 91 + i, "output rid");
+    snapshot(1);
 }
 
 static struct ledger_resource window(u16 bdf, u8 bar, u32 first)
@@ -113,26 +109,13 @@ int main(void)
     u32 owner, ids[6], slot;
     const u32 group = DEVRES_GROUP_PCI(0x123);
     struct ledger_resource r[2] = {window(0x123, 0, 8000), window(0x123, 1, 8002)};
-    reject(group, r, 2, DEVRES_E_CTX, "uninitialized");
     host_pool_boot(16384);
-    online = 0;
-    reject(group, r, 2, DEVRES_E_CTX, "offline");
-    online = 1;
-    boot = 0;
-    reject(group, r, 2, DEVRES_E_CTX, "boot");
-    boot = 1;
-    kctx_irq_depth = 1;
-    reject(group, r, 2, DEVRES_E_CTX, "irq");
-    kctx_irq_depth = 0;
-    kctx_exc_depth = 1;
-    reject(group, r, 2, DEVRES_E_CTX, "exception");
-    kctx_exc_depth = 0;
     reject(group, 0, 2, DEVRES_E_INVAL, "null");
     owner = ids[0] = 99;
     snapshot(0);
     check(ledger_device_commit(group, r, 2, 0, ids) == DEVRES_E_INVAL &&
           ledger_device_commit(group, r, 2, &owner, 0) == DEVRES_E_INVAL &&
-          owner == 99 && ids[0] == 99 && enabled, "null outputs");
+          owner == 99 && ids[0] == 99, "null outputs");
     snapshot(1);
     reject(group, r, 0, DEVRES_E_INVAL, "empty");
     reject(group, r, 7, DEVRES_E_CAPACITY, "count");
@@ -195,15 +178,14 @@ int main(void)
     ledger_region_count = regions;
     /* Model holes in the resource table, leaving only the two endpoints. */
     for (u32 i = 1; i < 31; i++) ledger_resources[i].bus = LEDGER_BUS_FIXED;
-    enabled = 0;
-    check(!ledger_device_commit(group, r, 2, &owner, ids) && !enabled &&
+    check(!ledger_device_commit(group, r, 2, &owner, ids) &&
           ids[0] == 0 && ids[1] == 31, "endpoints");
     check(ledger_region_count == regions + 1 &&
           ledger_regions[regions].res_mask == 0x80000001UL, "mask31");
     struct ledger_resource reverse[] = {r[1], r[0]};
     snapshot(0);
     check(!ledger_device_commit(group, reverse, 2, &prior, ids) && prior == owner &&
-          ids[0] == 31 && ids[1] == 0 && !enabled, "full retry");
+          ids[0] == 31 && ids[1] == 0, "full retry");
     snapshot(1);
     slot = 99;
     check(ledger_device_map_prepare(owner, 32, 8002, 8004, 0, &slot) && slot == 99 &&
