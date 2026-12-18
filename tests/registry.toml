@@ -17260,6 +17260,22 @@ mutations = [
  { id = "read_size", config = "local", when = "after_build", replace = "sys/kern/kdebug/bulk_probe.c", old = "size == sizeof(probe.value)", new = "size <= sizeof(probe.value)", fail = "IRQ timeline or frozen READ mismatch" }]
 
 [[check]]
+id = "lan_bulk_wire"
+x86_seconds = { pc98 = 1 }
+ppc_seconds = { powermac = 1 }
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "2. 線上形式と操作の寿命" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/net/bulk_wire.h", "sys/include/endian_le.h", "tests/support/fixtures/lan_bulk_host.c", "tests/support/fixtures/lan_bulk_vectors.txt", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "全 op と META 各 kind の要求・応答を両 endian で既知 byte 列と双方向照合"
+limits = "線上形式のみ。送受信の状態遷移は段 B"
+gates = ["push", "main"]
+mutations = [{ id = "bitmap_reverse", config = "pc98", when = "after_build", replace = "sys/net/bulk_wire.h", old = "1UL << relative_frame", new = "1UL << (31 - relative_frame)", fail = "bulk wire vector mismatch" }]
+
+[[check]]
 id = "in2_diag_host"
 x86_seconds = { pc98 = 40 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }

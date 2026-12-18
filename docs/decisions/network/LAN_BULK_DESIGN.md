@@ -434,3 +434,4 @@ int (*fg_service)(struct io_slice *slice);
 - M0b で決めたこと (PM): READ の版は戻り値。成功は版番号 1 (u32)、失敗は負の OS32 エラー。buf には 104B の本体だけを書く。
 - M0b で決めたこと (PM): cycle の列は機種の細かい計数器の刻み (TSC / Time Base)、tick_hz を lanbench が出す。
 - M0c で決めたこと (PM): rshell の刺激の内部コマンドは lanstim (/bin の lanbench と重ならない)。gshell の連番はタスクバー右端の 64×16 に描き、時計と重なるが次の描き直しで戻る (計測中の見た目として受け入れる)。PowerMac の C-GUI 受入の root には lanbench を入れない (staging 1004/1024 KiB)。
+- 段 A で決めたこと (PM): op の番号は既存の link の表の次の 12〜20 (OPEN・OPENED・BULK_DATA・BULK_ACK・CLOSE・CLOSED・PROBE・FS_META・FS_RESULT)、線上の定義は sys/net/bulk_wire.h、既知の byte 列は tests/support/fixtures/lan_bulk_vectors.txt (ホストの peer も同じ表を読む)。META の成功レコードは既存の SerialFS に合わせ、stat は kind・size・mtime、list は 1 件ごとに kind・size・name_len・name とする。
