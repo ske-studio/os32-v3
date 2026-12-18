@@ -13,7 +13,7 @@ class Host:
         self.calls = []
         self.sent = []
         self.now = 0
-        self.accept = True
+        self.rejected = set()
         self.fail_at = None
         self.close_status = 0
         self.open_error = 0
@@ -25,7 +25,7 @@ class Host:
         self.renewals += 1
 
     def send(self, op, rid, body):
-        if self.accept or op != b.DATA:
+        if op not in self.rejected:
             self.sent.append((op, rid, body))
             return True
         return False
@@ -150,8 +150,12 @@ def read_path():
     assert offsets()[-1] == 3082
     h.now += 1
     h.ledger.poll()
+    assert h.sent[-1][0] == b.PROBE, "missing mixed-window probe"
+    h.ledger.poll()
     assert offsets()[-1] == 2058, "wrong selective retransmit"
     ack(1, 7, 0, 4)
+    h.ledger.poll()
+    h.now += 200000
     h.ledger.poll()
     assert h.sent[-1][0] == b.PROBE
     h.now = 4999999
@@ -161,7 +165,7 @@ def read_path():
     h.ledger.poll()
     assert h.ledger.active.status == b.TIMEOUT
     h = Host()
-    h.accept = False
+    h.rejected.add(b.DATA)
     h.start(1025)
     h.now = 999999
     h.ledger.poll()
@@ -186,6 +190,46 @@ def read_path():
     ack(2, 0, 0, 2)
     h.rx(b.CLOSE, 1, b.WORD.pack(0))
     assert h.sent[-1] == (b.CLOSED, 1, b.CLOSED_BODY.pack(0, 1025))
+
+
+def read_failures():
+    h = Host()
+    h.rejected.add(b.OPENED)
+    h.start(2049)
+    h.now = 6_000_000
+    h.ledger.poll()
+    assert not h.sent and len(h.calls) == 1, "DATA before OPENED admission"
+    h.rejected.clear()
+    h.ledger.poll()
+    assert [op for op, _, _ in h.sent] == [b.OPENED, b.DATA]
+    h.ledger.poll()
+    h.ledger.poll()
+    h.rx(b.ACK, 1, b.ACK_BODY.pack(0, 1, 0, 3, 0, 0))
+    h.rejected.add(b.PROBE)
+    h.now += b.RTO
+    sent = list(h.sent)
+    h.ledger.poll()
+    assert h.sent == sent
+    h.rejected.clear()
+    h.ledger.poll()
+    assert h.sent[-1] == (b.PROBE, 1, b.WORD.pack(0))
+    h.rx(b.ACK, 1, b.ACK_BODY.pack(1, 2, 2, 3, -7, 1034))
+    close = Future()
+    h.ledger.io.submit = lambda op, handle: close
+    abort = b.WORD.pack(1)
+    h.rx(b.CLOSE, 1, abort)
+    late = b.ACK_BODY.pack(3, 0, 0, 3, 0, 0)
+    for done in (False, True):
+        if done:
+            close.set_result(0)
+            h.ledger.poll()
+        sent = list(h.sent)
+        assert h.rx(b.ACK, 1, late) == h.rx(b.DATA, 1, bytes(b.DATA_BODY.size)) == 0
+        assert h.sent == sent
+        h.rx(b.CLOSE, 1, abort)
+        if done:
+            expected = (b.CLOSED, 1, b.CLOSED_BODY.pack(-7, 1025))
+            assert h.sent[-2:] == [expected, expected], "failure ACK lost written"
 
 
 def deferred_io():
@@ -223,6 +267,7 @@ def verify(config):
     replay()
     write_path()
     read_path()
+    read_failures()
     deferred_io()
 
 

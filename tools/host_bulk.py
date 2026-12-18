@@ -27,6 +27,16 @@ def opened(status, ident=0, size=0, n=0, mode=0, slots=0, data=b""):
 
 
 @dataclass
+class Done:
+    rid: int
+    request: bytes
+    ident: int
+    reply: bytes
+    closed: bytes
+    state = "DONE"
+
+
+@dataclass
 class Entry:
     rid: int
     request: bytes
@@ -110,12 +120,16 @@ class BulkLedger:
         e = self.active
         if not e or rid != e.ident:
             for old in self.entries.values():
+                if old.ident == rid and op in (ACK, DATA) and old.closed is not None:
+                    return 0
                 if op == CLOSE and old.ident == rid and old.closed is not None and body in (
                         WORD.pack(0), WORD.pack(1)):
                     self.send(CLOSED, rid, old.closed)
                     return 0
             return STALE
-        if e.reply is None:
+        if e.closing and op in (ACK, DATA):
+            return 0
+        if e.state == "OPEN_WAIT":
             return INVALID
         if op == CLOSE and body in (WORD.pack(1), WORD.pack(0)):
             if body == WORD.pack(0) and e.base != e.total:
@@ -138,7 +152,9 @@ class BulkLedger:
             if e.request != body:
                 self.send(OPENED, rid, opened(INVALID))
                 return INVALID
-            if e.reply is not None:
+            if e.state == "OPEN_WAIT" and e.reply is not None:
+                self.poll()
+            elif e.reply is not None:
                 self.send(OPENED, rid, e.reply)
             return 0
         if rid <= self.watermark or rid != self.high + 1 or self.active:
@@ -169,6 +185,10 @@ class BulkLedger:
         self._end_open(e, INVALID)
         return INVALID
 
+    def _done(self, e):
+        self.entries[e.rid] = Done(e.rid, e.request, e.ident, e.reply, e.closed)
+        self.active = None
+
     def _end_open(self, e, status, data=b""):
         if e.inline is None:
             e.reply = opened(status)
@@ -176,8 +196,7 @@ class BulkLedger:
             e.reply = opened(status, e.ident, 0 if status else e.size, e.n, 1,
                              e.slots, b"" if status else data)
             e.inline = None
-        e.state = "DONE"
-        self.active = None
+        self._done(e)
         if not self.retired:
             self.send(OPENED, e.rid, e.reply)
 
@@ -193,15 +212,12 @@ class BulkLedger:
         e.size = actual
         e.total = (actual + BLOCK - 1) // BLOCK
         e.grant = min(e.total, e.slots)
-        e.last_write = e.last_probe = self.clock()
         if e.closing:
             return
         if not e.direction and actual <= BLOCK:
             self._submit(e, "pread", e.handle, e.offset, actual, done=self._inline)
             return
-        e.state = "ACTIVE" if actual else "CLOSE_WAIT"
         e.reply = opened(0, e.ident, actual, e.n, 0, e.slots)
-        self.send(OPENED, e.rid, e.reply)
 
     def _inline(self, e, result):
         if isinstance(result, bytes) and len(result) == e.size:
@@ -218,9 +234,7 @@ class BulkLedger:
             self._end_open(e, status, e.inline)
         else:
             e.closed = CLOSED_BODY.pack(status, e.count)
-            e.state = "DONE"
-            e.frames.clear()
-            self.active = None
+            self._done(e)
             if not self.retired:
                 self.send(CLOSED, e.ident, e.closed)
 
@@ -281,11 +295,6 @@ class BulkLedger:
         if e.status:
             self._ack(e)
             return 0
-        if e.closing:
-            return 0
-        if status:
-            self._fail(e, status, failed)
-            return 0
         before = len(e.written)
         previous_received = len(e.received)
         e.written.update(range(e.base, base))
@@ -309,7 +318,9 @@ class BulkLedger:
             e.base += 1
         e.count = min(e.size, e.base * BLOCK) + sum(e.length(f) for f in e.written)
         e.grant = max(e.grant, grant)
-        if e.base == e.total:
+        if status:
+            self._fail(e, status, failed)
+        elif e.base == e.total:
             e.state = "CLOSE_WAIT"
         return 0
 
@@ -326,6 +337,14 @@ class BulkLedger:
         now = self.clock()
         missing = [f for f in e.sent_at if f not in e.received]
         due = [f for f in missing if now - e.sent_at[f] >= RTO]
+        if e.received - e.written or (not missing and e.next_frame == e.grant):
+            if now - e.last_write >= 5_000_000:
+                self._fail(e, TIMEOUT, e.offset + e.base * BLOCK)
+                return
+            if now - e.last_probe >= RTO:
+                if self._admit(e, PROBE, WORD.pack(e.base)):
+                    e.last_probe = now
+                return
         if due:
             f = due[0]
             if e.retries.get(f, 0) >= 5:
@@ -338,12 +357,6 @@ class BulkLedger:
                              done=self._read)
                 return
         else:
-            if not missing:
-                if now - e.last_write >= 5_000_000:
-                    self._fail(e, TIMEOUT, e.offset + e.base * BLOCK)
-                elif now - e.last_probe >= RTO:
-                    self._admit(e, PROBE, WORD.pack(e.base))
-                    e.last_probe = now
             return
         if self._admit(e, DATA, e.frames[f]):
             if f == e.next_frame:
@@ -381,6 +394,11 @@ class BulkLedger:
                 self._submit(e, "close", e.handle, done=self._closed)
             elif e.future is not None:
                 continue
+            elif e.state == "OPEN_WAIT":
+                if not self.send(OPENED, e.rid, e.reply):
+                    return
+                e.last_write = e.last_probe = self.clock()
+                e.state = "ACTIVE" if e.size else "CLOSE_WAIT"
             elif e.state != "ACTIVE":
                 return
             elif not e.direction:
