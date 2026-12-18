@@ -44,7 +44,7 @@ void geforce_heat_stop_request(i32 reason, i32 milli_c, i32 source_rc);
 int geforce_heat_latch_clear(void);
 struct geforce_platform {
     struct video_device *device;
-    /* reserve owns permanent BAR reservations/maps (1 ready, 0 unavailable);
+    /* reserve reports permanent BAR mapping readiness (1 ready, 0 unavailable);
      * identify and pc98_safe return 1/0 and perform read-only checks.
      * Install before gfx_boot_reserve; retain context for the whole boot. */
     int (*reserve)(void);
@@ -62,6 +62,8 @@ struct geforce_platform {
     void (*report)(const char *record);
 };
 struct geforce_platform *geforce_platform_get(void);
+int geforce_collect(void) __attribute__((weak));
+int geforce_map(void) __attribute__((weak));
 int geforce_boot_reserve(void) __attribute__((weak));
 int geforce_pc98_safe(void);
 int geforce_range_reserved(u32 base, u32 length);

@@ -3728,6 +3728,7 @@ pc98 = [
   "sys/include/copy_units.h",
   "sys/include/cpu.h",
   "sys/include/debug_probe.h",
+  "sys/include/device_reservation.h",
   "sys/include/display_provider.h",
   "sys/include/dma_contract.h",
   "sys/include/exec_arch.h",

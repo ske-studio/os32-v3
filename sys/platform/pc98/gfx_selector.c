@@ -122,6 +122,15 @@ int gfx_cirrus_probed(void)
     return cirrus_probed;
 }
 
+static int candidate_ready(u32 kind)
+{
+    if (kind == LEDGER_SF_PC98) return 1;
+    if (kind == LEDGER_SF_TRIDENT)
+        return trident_resources_get && trident_resources_get();
+    return ledger_surface_find(kind, LEDGER_ROLE_DISPLAY) &&
+           ledger_surface_find(kind, LEDGER_ROLE_CLIENT);
+}
+
 static int gfx_probe_backend(const GfxBackend *backend)
 {
     if (!backend->modes || !backend->probe) return 0;
@@ -141,7 +150,7 @@ int display_provider_register_selected(const struct gfx_provider *device)
             GfxBackend *be = other->v1;
             if (!be || other == device || be == &gfx_backend_trident || be == &gfx_backend_geforce)
                 continue;
-            if (be->modes && be->probe && be->probe()) (void)gfx2_adapter_register(other, 0);
+            if (candidate_ready(other->kind) && be->modes && be->probe && be->probe()) (void)gfx2_adapter_register(other, 0);
         }
     }
     return rc == OS32_ERR_NOSYS ? 0 : rc;
@@ -170,13 +179,12 @@ GfxBackend *display_provider_select(int pref, int legacy200,
                                 pref == GFX_PREF_GEFORCE ? &gfx_backend_geforce : (pref == GFX_PREF_CIRRUS)
                                      ? &gfx_backend_cirrus
                                      : &gfx_backend_pegc;
-        /* Refresh Trident's descriptor/error state before the selection probe,
-         * so a failed ScreenInit can be retried. prepare performs no device I/O. */
-        if (want == &gfx_backend_trident && want && want->prepare) want->prepare();
         for (i = 0; i < n; i++) {
             /* weak 宣言なので未リンクなら要素が 0 (→ 9801 へ落ちる) */
             if (!g_backend_list[i].v1) continue;
             if (g_backend_list[i].v1 != want) continue;
+            if (!candidate_ready(g_backend_list[i].kind)) break;
+            if (pref == GFX_PREF_TRIDENT && want->prepare) want->prepare();
             if (gfx_probe_backend(g_backend_list[i].v1) &&
                 select_mode(g_backend_list[i].v1, legacy200))
                 return g_backend_list[i].v1;
@@ -197,6 +205,7 @@ GfxBackend *display_provider_select(int pref, int legacy200,
          * → sys/include/gfx_hal.h の gfx_backend_pegc の注記 */
         if (!g_backend_list[i].v1 || g_backend_list[i].v1 == &gfx_backend_geforce ||
             g_backend_list[i].v1 == &gfx_backend_trident) continue;
+        if (!candidate_ready(g_backend_list[i].kind)) continue;
         if (gfx_probe_backend(g_backend_list[i].v1)) {
             if (!select_mode(g_backend_list[i].v1, legacy200)) break;
             return g_backend_list[i].v1;

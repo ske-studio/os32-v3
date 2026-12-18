@@ -5,12 +5,9 @@
 /*  起動時 (exec_init より前、live AS 0) に 1 回だけ。**probe を呼ばない** — */
 /*  予約・写像・BB は副作用のない識別だけで決め (D33)、probe / enable は     */
 /*  今の位置 (gfx_prepare_backend) のまま、ここで用意したものを使う。        */
-/*    1. 識別: GFX= と、9821 系 (BIOS ワーク 045Ch bit6) かつ各 backend の    */
-/*       identify (BIOS ワークと物理地図を読むだけ)。                        */
-/*    2. 予約: 候補の窓を owner = DEVICE gfx の **1 回の** ledger_reserve_set */
-/*       に入れる (PEGC と Xe10 の銀行窓は重なるので候補ごとの owner に      */
-/*       しない、B3)。PEGC / Xe10-bank / Xe10-linear / PEGC-alt の 4 本で、   */
-/*       各 span が自分の資源レコードを指す (B10)。                         */
+/*    1. 表示希望値と独立に固定窓・PCI 装置を識別。                         */
+/*    2. ledger_device_commit で固定窓は一群、PCI は BDF ごとに予約。         */
+/*       PEGC と Xe10 の銀行窓は重なるので固定群の owner を共有する。        */
 /*    3. 写像: レコードの写像範囲だけを supervisor + PCD (PEGC は窓全体     */
 /*       512KB、Xe10 のリニア窓は decode 4MB のうち 2MB)。戻り値を全部見て、 */
 /*       落ちた候補を外す。予約と写像は probe が落ちても永久に保持する。     */

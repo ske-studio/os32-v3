@@ -302,8 +302,132 @@ static int cases(void)
     return snapshots(&req);
 }
 
+#include "gfx_config.h"
+#include "pegc.h"
+#include "wab_xe10.h"
+#include "display_provider.h"
+#include "geforce_module.h"
+#include "sys/dev/video/geforce/production.h"
+#include "sys/dev/pci/pci.h"
+
+static u32 maps, collected;
+static int preference, fault;
+u32 paging_kernel_pd_phys(void) { return cr3; }
+const u8 *v86_bios_real_lowmem(void)
+{
+    static const u8 bios[4096] = {[PEGC_BIOS_ARCH_FLAG] = PEGC_BIOS_ARCH_EXTGFX};
+    return bios;
+}
+int pegc_identify(void) { return 1; }
+int cirrus_identify(void) { return 1; }
+int trident_collect(void) { collected++; return 0; }
+int trident_map(void) { __builtin_trap(); }
+int gf_production_selected(void) { return preference == GFX_PREF_GEFORCE; }
+u32 recover_gf_dev(void) { return 9; }
+u32 recover_gf_second(void) { return U32_MAX; }
+int gf_production_identify(struct gf_production_resources *out)
+{
+    *out = (struct gf_production_resources){
+        .identity = {.device=RECOVER_GF_DEVICE},
+        .bars = {{0x60000000,0x60000000,GF_PRODUCTION_BAR0_BYTES,1},
+                 {0xe0000008,0xe0000000,GF_PRODUCTION_BAR1_BYTES,1},
+                 {0xdf000000,0xdf000000,GF_PRODUCTION_BAR2_BYTES,1}}
+    };
+    return 0;
+}
+int paging_map_phys(u32 va, u32 pa, u32 n, u32 flags)
+{
+    if (va != pa || flags != (PAGE_RW | PTE_PCD)) __builtin_trap();
+    maps++;
+    return (fault == 1 && va == PEGC_LINEAR_ALT_BASE) || (fault == 2 && va == 0xe0000000);
+}
+int paging_set_not_present(u32 start, u32 end) { return 0; }
+int arch_video_wc_active(void) { return 0; }
+int arch_video_wc_eligible(u32 fb, u32 mapped, u32 extent, u32 regs, u32 reg_bytes) { return 1; }
+int arch_video_wc_start(u32 base, u32 bytes) { return 1; }
+int arch_video_wc_stop(void) { return 0; }
+void serial_puts(const char *s) {}
+static int identified(void) { return 1; }
+static void bound(void) {}
+
+static int boot_case(int pref, int fail)
+{
+    preference = pref;
+    fault = fail;
+    maps = collected = 0;
+    initialized = 0;
+    arena_top = 0;
+    kmemset(ledger_resources, 0, sizeof(ledger_resources));
+    kmemset(ledger_surfaces, 0, sizeof(ledger_surfaces));
+    host_pool_boot(fail == 3 ? MEM_PHYS_EXEC_FLOOR / 1024 + 160 : 8192);
+    ledger_regions[ledger_region_count++] = (struct ledger_region){.first=0xa0, .end=0xf0,
+        .type=LEDGER_R_FIXED, .owner=LEDGER_OWNER_KERNEL, .cache=LEDGER_CACHE_UC};
+    display_provider_boot_reserve(pref, bound);
+    if (ledger_regions[1].owner != LEDGER_OWNER_GFX ||
+        ledger_regions[1].res_mask != 3 || maps < 3 || collected != 1 || ledger_resources[0].decode_first != PEGC_LINEAR_BASE/PAGE_SIZE ||
+        ledger_resources[1].decode_first != WAB_XE10_WIN_BASE/PAGE_SIZE ||
+        ledger_resources[1].map_end || ledger_resources[2].map_end - ledger_resources[2].map_first != 512 ||
+        ledger_resources[3].decode_first != PEGC_LINEAR_ALT_BASE/PAGE_SIZE ||
+        !!ledger_resources[3].map_end != (fail != 1) || !ledger_resources[0].map_end ||
+        ledger_resources[6].bdf != RECOVER_GF_BDF) return 30;
+    for (u32 role = 0; role < 2; ++role) {
+        u32 r = role ? LEDGER_ROLE_CLIENT : LEDGER_ROLE_DISPLAY;
+        if (!!ledger_surface_find(LEDGER_SF_PEGC, r) != (pref == GFX_PREF_AUTO && !fail) ||
+            !!ledger_surface_find(LEDGER_SF_CIRRUS, r) != (pref == GFX_PREF_AUTO) ||
+            !ledger_surface_find(LEDGER_SF_PC98, r)) return 31;
+    }
+    if (pref != GFX_PREF_GEFORCE) return maps == 3 && !ledger_resources[4].map_end ? 0 : 30;
+    u32 who, rid;
+    if (fail == 2)
+        return ledger_resources[4].map_end && !ledger_resources[5].map_end &&
+               geforce_resource_lookup(0x60000000, 1, &who, &rid) ? 0 : 32;
+    if (fail == 3)
+        return ledger_surface_find(LEDGER_SF_GEFORCE, LEDGER_ROLE_DISPLAY) ||
+               ledger_surface_find(LEDGER_SF_GEFORCE, LEDGER_ROLE_CLIENT) ? 31 : 0;
+    if (geforce_resource_lookup(0xefffffff, 1, &who, &rid) || who == LEDGER_OWNER_GFX ||
+        rid != 5 || !geforce_resource_lookup(0xefffffff, 2, &who, &rid)) return 32;
+    struct geforce_platform *p = geforce_platform_get();
+    p->identify = identified;
+    struct ledger_region *region = 0;
+    for (u32 i = 0; i < ledger_region_count; i++)
+        if (ledger_regions[i].res_mask & (1U << rid)) region = &ledger_regions[i];
+    if (!region || region->owner != who) return 32;
+    if (!(region->res_mask & (1U << 6))) return 33;
+    static struct gf_production prod;
+    for (u32 i = 0; i < RECOVER_BAR_COUNT; ++i) prod.display.bars[i] = p->resources->bars[i];
+    if (gf_production_mapped(&prod)) return 33;
+    struct ledger_resource *other = &ledger_resources[7];
+    struct ledger_resource raw = {.bus=LEDGER_BUS_PCI, .width_basis=LEDGER_WB_RAW,
+        .decode_first=0xe0001, .decode_end=0xe0001};
+    u32 raw_id;
+    if (!ledger_resource_add(&raw, &raw_id) || raw_id != 7) return 33;
+    if (!geforce_wc_start()) return 33;
+    other->decode_end++;
+    if (geforce_wc_start()) return 33;
+    other->decode_first = other->decode_end;
+    ledger_resources[rid].decode_end = region->first + 1;
+    if (geforce_wc_start()) return 33;
+    return 0;
+}
+
+static int test_all(void)
+{
+    int rc = cases();
+    if (rc) return rc;
+    if (host_call(93, fd, 3*1024*1024) || map_pages(MEM_PHYS_EXEC_FLOOR, 3*1024*1024, 0)) return 30;
+#ifdef GF_BOOT_TEST
+    if ((rc = boot_case(GFX_PREF_GEFORCE, 2))) return rc;
+    if ((rc = boot_case(GFX_PREF_GEFORCE, 3))) return rc;
+    return boot_case(GFX_PREF_GEFORCE, 0);
+#else
+    if ((rc = boot_case(GFX_PREF_PC98, 0)) || (rc = boot_case(GFX_PREF_AUTO, 1)) ||
+        (rc = boot_case(GFX_PREF_AUTO, 3))) return rc;
+    return boot_case(GFX_PREF_AUTO, 0);
+#endif
+}
+
 void _start(void)
 {
-    __asm__ volatile("int $0x80" :: "a"(1), "b"(cases()));
+    __asm__ volatile("int $0x80" :: "a"(1), "b"(test_all()));
     __builtin_unreachable();
 }

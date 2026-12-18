@@ -17,7 +17,7 @@ OPTIONS = [*FLAGS, "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DTRIDENT_HOST_D
            "-Wl,--wrap=tri_video_stop,--wrap=tri_mode_set,--wrap=gfxsync_write_rows"]
 
 def verify(config):
-    cases = [(UNITS, OPTIONS, [f"-DTRI_DIRECT={direct}", f"-DTRI_PARENT_CASE={parent}"])
+    cases = [([*UNITS, "sys/dev/pci/pci_decode.c"], [*OPTIONS, "-DTRI_BOOT_TEST"], [f"-DTRI_DIRECT={direct}", f"-DTRI_PARENT_CASE={parent}"])
              for direct, parent in ((0, 0), (1, 0), (0, 1), (0, 2), (0, 3), (0, 4))]
     for result in run_cases("gfx2_trident_draw", cases, gc_sections=True):
         settle(result, {
@@ -29,7 +29,7 @@ def verify(config):
             20: "Trident copy", 21: "Trident initial DAC", 22: "Trident palette",
             23: "Trident RGB565 parent restore", 24: "packed DRAW pixels and guards",
             25: "packed DRAW last row permissions", 26: "DIRECT fill and lock",
-            27: "DIRECT masked fill and lock",
+            27: "DIRECT masked fill and lock", 28: "Trident BAR reservation",
         })
 
 

@@ -5911,10 +5911,11 @@ sources = ["sys/platform/pc98/video/planar_native.h", "sys/hal/gfx/gfx_dirty.c",
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "表示 HAL の製品オブジェクトに静的 planar fallback の関数と各機種の予備表示データ1件を除き表示装置の関数・データへの未定義参照がない。OF パレットのエラーを保ち、成功時は装置操作の後に共通パレットを更新する。非 ACTIVE 時も前景を処理し、終了通知は1回、フォント不可時の所有権取得は0回。planar と packed の面予約条件、両機種の登録と開始順、unsupported の未登録、PC-98 の初回列挙順、200/400 行の面間隔・消去範囲・ページ設定を保つ。Cirrus が候補のとき ver の GFX 行は起動直後は unknown、GUI 往復後は保存した Cirrus を示す。Cirrus の probe 失敗時は auto で PEGC、明示指定で 98、選択後の初期化失敗時は 98 が稼働し、CUI 復帰後もその選択結果を示す"
+expect = "AUTO は面不足の機器を probe 前に外す。表示 HAL の製品オブジェクトに静的 planar fallback の関数と各機種の予備表示データ1件を除き表示装置の関数・データへの未定義参照がない。OF パレットのエラーを保ち、成功時は装置操作の後に共通パレットを更新する。非 ACTIVE 時も前景を処理し、終了通知は1回、フォント不可時の所有権取得は0回。planar と packed の面予約条件、両機種の登録と開始順、unsupported の未登録、PC-98 の初回列挙順、200/400 行の面間隔・消去範囲・ページ設定を保つ。Cirrus が候補のとき ver の GFX 行は起動直後は unknown、GUI 往復後は保存した Cirrus を示す。Cirrus の probe 失敗時は auto で PEGC、明示指定で 98、選択後の初期化失敗時は 98 が稼働し、CUI 復帰後もその選択結果を示す"
 limits = "機種の probe と scanout はホスト試験の範囲外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_probe_unready", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_selector.c", old = "if (!candidate_ready(g_backend_list[i].kind)) continue;", new = "/* probe even when unavailable */", fail = "FAIL provider enumeration" },
   { id = "gfx2_of_scan_pool", config = "powermac", when = "after_build", replace = "sys/platform/powermac/display_provider.c", old = ".scan_pool = GFX2_POOL_SYSMEM, .driver", new = ".driver", fail = "FAIL OF packed start" },
   { id = "gfx2_cirrus_scan_pool", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_selector.c", old = ".sync = cirrus_sync, .fixed_scan = true,", new = ".sync = cirrus_sync, .fixed_scan = true, .scan_pool = GFX2_POOL_VRAM,", fail = "FAIL provider enumeration" },
   { id = "gfx2_geforce_scan_pool", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_selector.c", old = ".sync = geforce_sync, .scan_pool = GFX2_POOL_VRAM,", new = ".sync = geforce_sync,", fail = "FAIL provider enumeration" },
@@ -7191,16 +7192,25 @@ x86_seconds = { pc98 = 50 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "5　順序 + host の fixture の試験" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_sample.c",
+sources = [
+  "sys/platform/pc98/gfx_surfaces.c",
+  "sys/dev/video/geforce/geforce_platform.c",
+  "sys/dev/video/geforce/geforce_module.c",
+  "sys/dev/video/geforce/gf_wc.c",
+  "sys/dev/video/geforce/native.c",
+  "tools/prototypes/geforce_imports.def",
+  "sys/kern/mm/pgalloc_surface.inc","sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_sample.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_direct.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c",
   "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/gfx2_exec.h", "sys/hal/gfx/v2/gfx2_fmt.h","sys/hal/gfx/v2/video_snapshot.c", "sys/kern/mm/pgalloc.c", "sys/platform/pc98/platform_ledger.h", "sys/kern/mm/pgalloc_resource.inc", "sys/include/device_reservation.h", "sys/kern/mm/pgalloc_owner.inc", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.c", "tests/support/fixtures/gfx2/pgalloc_host_fixture.h", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video.h", "lib/gfx2_video.h", "sdk/include/os32/os32_gfx2_video.h", "sys/include/redir_access.h", "sys/hal/gfx/v2/session_palette.c", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/v2/session.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/backend_reg.c", "sys/hal/gfx/v2/surface.c", "sys/hal/gfx/v2/sysmem.c", "sys/hal/gfx/v2/gart.c", "sys/hal/gfx/v2/lock.c", "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c", "sys/hal/gfx/v2/check_op.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/fence.c", "sys/hal/gfx/v2/vram_heap.c", "sys/hal/gfx/v2/sw_alpha.c", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/sw_copy.c", "sys/hal/gfx/v2/sw_fill.c", "sys/hal/gfx/v2/sw_hostdata.c", "sys/hal/gfx/v2/sw_line.c", "sys/hal/gfx/v2/sw_mono.c", "sys/hal/gfx/v2/sw_readback.c", "sys/hal/gfx/v2/sw_rop.c", "sys/hal/gfx/v2/sw_rop4.c", "sys/hal/gfx/v2/sw_stretch.c", "sys/hal/gfx/v2/sw_table.c", "lib/divdi3.c", "sys/hal/gfx/v2/display.c", "sys/hal/gfx/v2/v1_shim.c", "tests/support/fixtures/gfx2/gfx2_backing.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_video_order.c", "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実 Frame の世代・本人・lock・重複・alias、pending と scan の拒否、UPLOAD の map 重複、入力範囲と行ごとの probe、経路と照会の副作用を照合。snapshot の待ち後の全行、再解決・再待ちなしの fill、失敗時の出力保持、元の面の解放後の画素とページの一回返却を照合。"
+expect = "固定窓の全群予約・部分写像・希望外と BB 不足時の面を確認。実 Frame の世代・本人・lock・重複・alias、pending と scan の拒否、UPLOAD の map 重複、入力範囲と行ごとの probe、経路と照会の副作用を照合。snapshot の待ち後の全行、再解決・再待ちなしの fill、失敗時の出力保持、元の面の解放後の画素とページの一回返却を照合。"
 limits = "実 planner と snapshot を直呼びし実 pgalloc を使用。読める番地と fence は模型。gfx2_extended からの発行、実 UPLOAD と layer 表示は対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_fixed_premap", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_surfaces.c", old = "rec[n].map_first = rec[n].map_end = 0;", new = "/* retain map */", fail = "FAIL fixed reservation" },
+  { id = "gfx2_skip_unselected", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_surfaces.c", old = "int tri = trident_collect &&", new = "int tri = pref == GFX_PREF_TRIDENT && trident_collect &&", fail = "FAIL fixed reservation" },
   { id = "gfx2_video_first_gen", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "s->gen != f->p[i].gen", new = "!i && s->gen != f->p[i].gen", fail = "FAIL plane generation" },
   { id = "gfx2_video_owner_stale", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "rc == OS32_ERR_INVAL ? OS32_ERR_BUSY", new = "rc == OS32_ERR_INVAL ? OS32_ERR_STALE", fail = "FAIL plane owner" },
   { id = "gfx2_video_skip_scan", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "if (out->plane[i].s->scan_ref)", new = "if (out->plane[i].s->flags & GFX2_SF_ALIAS)", fail = "FAIL scan reference" },
@@ -13466,7 +13476,9 @@ x86_seconds = { pc98 = 84 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
 subsystem = "gfx"
 level = "L2"
-sources = ["tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
+sources = [
+  "sys/dev/pci/pci_decode.c",
+  "sys/include/device_reservation.h","tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/layer_direct.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h",
@@ -13722,10 +13734,11 @@ sources = ["tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "Trident から組み込み 400 行で描画・確定し、希望と親を復元。D5 §5。部分確定した背景、動画とカーソルの移動、無効 mode 前後の層と B、色交換と非表示後の画素を照合。再評価時の DPMS レジスタも照合。DRAW で OFF→ON の各再評価と確保不足、縮小で隠れた動画の再表示を確認。DIRECT の DISPLAY への FILL と R・RW lock の画素も確認。詳細5 §2.1 の front_row の出力区間と隣接画素を確認。Trident の公開 DRAW・異寸法切替・部分確定・親復帰・解除失敗と回復を、実際のモジュール表と台帳の configure を通して検査する。gfx2_extended の MASKED_ROP 後も R・RW lock で画素を保持。"
+expect = "3 BAR の予約と近接時の縮小、表示時の 2 窓を確認。Trident から組み込み 400 行で描画・確定し、希望と親を復元。D5 §5。部分確定した背景、動画とカーソルの移動、無効 mode 前後の層と B、色交換と非表示後の画素を照合。再評価時の DPMS レジスタも照合。DRAW で OFF→ON の各再評価と確保不足、縮小で隠れた動画の再表示を確認。DIRECT の DISPLAY への FILL と R・RW lock の画素も確認。詳細5 §2.1 の front_row の出力区間と隣接画素を確認。Trident の公開 DRAW・異寸法切替・部分確定・親復帰・解除失敗と回復を、実際のモジュール表と台帳の configure を通して検査する。gfx2_extended の MASKED_ROP 後も R・RW lock で画素を保持。"
 limits = "ポート、VRAM、ページ台帳の下位操作、解除と故障の注入は host 模型。SDK・WM の操作列と実機の発色は対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_tri_skip_bar2", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/resources.c", old = "records, TRI_RES_COUNT, &owner", new = "records, TRI_BAR_COUNT, &owner", fail = "FAIL Trident BAR reservation" },
   { id = "gfx2_direct_masked", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/extended_2d.c", old = "if (direct.nheads)\n        rc = layer_direct_finish", new = "if (0)\n        rc = layer_direct_finish", fail = "FAIL DIRECT masked fill and lock" },
   { id = "trident_draw_front_shift", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "r = {x, y, n, 1}", new = "r = {x - 1, y, n, 1}", fail = "FAIL Trident bind" },
   { id = "gfx2_draw_short_row", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "o->sw) * fmt.cpp", new = "o->sw) * (binding ? 1 : fmt.cpp)", fail = "FAIL packed DRAW last row permissions" },
@@ -14187,6 +14200,19 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D3_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "sys/platform/pc98/gfx_surfaces.c",
+  "sys/dev/video/geforce/geforce_platform.c",
+  "sys/dev/video/geforce/geforce_module.c",
+  "sys/dev/video/geforce/gf_wc.c",
+  "sys/dev/video/geforce/native.c",
+  "tools/prototypes/geforce_imports.def",
+  "sys/kern/mm/pgalloc_resource.inc",
+  "sys/kern/mm/pgalloc_surface.inc",
+  "sys/include/device_reservation.h",
+  "tests/gfx/gfx2_video_order.py",
+  "tests/support/fixtures/gfx2/gfx2_video_order.c",
+  "sys/kern/mm/pgalloc.c",
+  "sys/kern/mm/physmem.c",
   "sys/dev/video/geforce/layer_cursor.c",
   "sys/dev/video/geforce/display/cursor.c",
   "sys/dev/video/geforce/display/calc.h","sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
@@ -14467,10 +14493,12 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "製品の v1 enter の初期色、raw と DRAW の画素、停止 hook と 98 復帰の順、DIRECT の両 head の V と HW 描画、発行直後の leave での V と予約の回収、部分確定と再試行、RAM 設定と staging 無しの S を照合"
+expect = "GF の部分写像・実 owner・WC の隣接と重複を確認。製品の v1 enter の初期色、raw と DRAW の画素、停止 hook と 98 復帰の順、DIRECT の両 head の V と HW 描画、発行直後の leave での V と予約の回収、部分確定と再試行、RAM 設定と staging 無しの S を照合"
 limits = "video サービス、表示・FIFO・窓と PC-98 ポートは host の模型。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_gf_fixed_owner", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/geforce_platform.c", old = "*owner = boot_owner;", new = "*owner = LEDGER_OWNER_GFX;", fail = "FAIL GF reservation" },
+  { id = "gfx2_gf_single_mask", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/geforce_platform.c", old = "(r->res_mask & (1U << rid))", new = "(r->res_mask == (1U << rid))", fail = "FAIL GF WC" },
   { id = "gfx2_gf_route_rejected_read", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_present.c", old = "return rc ? OS32_ERR_IO : 0;", new = "return rc;", fail = "FAIL GF DIRECT hardware" },
   { id = "gf_route_wrong_backing", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "hw.dst = a->head[hw.dst->head].binding.backing;", new = "hw.dst = a->head[0].binding.backing;", fail = "FAIL GF DIRECT fronts" },
   { id = "gf_route_force_ram", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_draw_bind.c", old = "struct gfx2_surf *s = out->backing;", new = "struct gfx2_surf *s = NULL;", fail = "FAIL GF DIRECT" },

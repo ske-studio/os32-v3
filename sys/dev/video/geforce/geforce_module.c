@@ -150,7 +150,7 @@ int geforce_pc98_safe(void)
     const struct geforce_platform *p = geforce_platform_get();
     return !p || !p->pc98_safe || p->pc98_safe();
 }
-/* The P4 hook reserves/maps all BAR decode ranges before these two records.
+/* The boot hook checks that all required BAR mappings are ready.
  * RAM CLIENT is never confused with BAR1 DISPLAY, nor allocated for PEGC. */
 int geforce_boot_reserve(void)
 {
@@ -165,14 +165,17 @@ int geforce_boot_reserve(void)
     };
     if (!p || !p->reserve || !p->reserve()) return 0;
     sf.first = p->display_phys / PAGE_SIZE;
-    if (!ledger_surface_create(&sf, 0)) return 0;
+    u32 sid;
+    if (!ledger_surface_create(&sf, &sid)) return 0;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, sf.npages, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
-                              pgalloc_arena_end(), LEDGER_TOP_DOWN, &first)) return 0;
+                              pgalloc_arena_end(), LEDGER_TOP_DOWN, &first)) goto release_display;
     sf.first=first; sf.owner=LEDGER_OWNER_BOOT; sf.backing=LEDGER_SB_RAM;
     sf.role=LEDGER_ROLE_CLIENT; sf.cache=LEDGER_CACHE_WB;
     kmemset(P2V(first * PAGE_SIZE), 0, MEM_GFX_BB8_SIZE);
     if (ledger_surface_create(&sf, 0)) return 1;
     (void)pgalloc_free_n_owner(sf.owner, first, sf.npages);
+release_display:
+    (void)ledger_surface_release(sid);
     return 0;
 }
 static int geforce_return(void *opaque)

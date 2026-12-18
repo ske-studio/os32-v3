@@ -519,7 +519,8 @@ int trident_identify(struct trident_device *d);
 /* resources.c (core): master CR3/live AS=0; no indexed access/BAR writes.
  * Decode reservations survive rollback. Before arm roll back surfaces/client
  * and successful maps; after arm rollback returns BUSY. ready only on commit. */
-int trident_boot_reserve(void);
+int trident_collect(void);
+int trident_map(void);
 const struct trident_resources *trident_resources_get(void);
 int trident_resources_rollback(bool armed);
 /* regs.c: bind is write-free; these wrappers keep exact width and propagate rc.

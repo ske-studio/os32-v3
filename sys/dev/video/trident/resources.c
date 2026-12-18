@@ -5,6 +5,7 @@
  */
 #include "sys/dev/video/trident/trident_display.h"
 #include "trident.h"
+#include "device_reservation.h"
 #include "sys/dev/pci/pci.h"
 #include "sys/kern/mm/pgalloc.h"
 #include "gfx_hal.h"
@@ -30,7 +31,9 @@ static bool capacity_final, sids_fixed;
 static u32 fixed_sids[TRI_BAR_COUNT], live_sids[TRI_BAR_COUNT];
 static u32 bases[TRI_BAR_COUNT];
 static const u32 vas[TRI_BAR_COUNT] = {MEM_TRIDENT_LFB_VA, MEM_TRIDENT_REGS_VA};
-static const u32 decodes[TRI_BAR_COUNT] = {TRI_BAR0_DECODE_BYTES, TRI_BAR1_DECODE_BYTES};
+#define TRI_RES_COUNT 3u
+#define TRI_BAR2_UPPER 0x00800000u
+static u32 widths[TRI_RES_COUNT];
 static const u32 maps[TRI_BAR_COUNT] = {TRI_BAR0_DECODE_BYTES, TRI_REG_MAPPED_BYTES};
 
 static bool boot_context(void)
@@ -230,72 +233,101 @@ done:
     return rc;
 }
 
-static int fail(const char *stage, int rc)
+static u32 tri_bound(u32 base, u32 cap, unsigned long long next)
 {
-    int cleanup = trident_resources_rollback(false);
-    kprintf(KLOG_ATTR, "[trident] resources stage=%s rc=%d rollback=%d\n", stage, rc, cleanup);
-    boot_rc = rc;
-    return rc;
+    u32 d = base & (0U - base);
+    if (cap < d) d = cap;
+    if (next - base < d) d = next - base;
+    return d < 16 ? 0 : 1U << (31 - __builtin_clz(d));
 }
 
-int __attribute__((cold)) trident_boot_reserve(void)
+int __attribute__((cold)) trident_collect(void)
+{
+    if (!boot_context()) return TRI_E_STATE;
+    struct pci_dev dev;
+    for (u32 i = 0;; ++i) {
+        if (pci_get(i, &dev)) return TRI_E_DEVICE;
+        if (dev.bus == TRI_PCI_BUS && dev.dev == TRI_PCI_SLOT && dev.fn == TRI_PCI_FUNCTION)
+            break;
+    }
+    if (pci_header_layout(dev.header) != PCI_HDR_LAYOUT_DEVICE ||
+        dev.vendor != TRI_PCI_VENDOR || dev.device != TRI_PCI_DEVICE) return TRI_E_DEVICE;
+    u8 rev = pci_cfg_read8(dev.bus, dev.dev, dev.fn, PCI_CFG_REVISION_ID);
+    if (rev != 0xd3) return TRI_E_DEVICE;
+    unsigned long long next[TRI_RES_COUNT];
+    for (u32 i = 0; i < TRI_RES_COUNT; ++i) {
+        if (!dev.bar[i] || (dev.bar[i] & PCI_BAR_MEM_ATTR_MASK)) return TRI_E_RESOURCE;
+        next[i] = 1ULL << 32;
+    }
+    /* Include other BARs on this endpoint and sized USB BARs, independent of RAW slots. */
+    static const u8 counts[] = {PCI_CFG_BAR_COUNT, 2, 1};
+    struct pci_dev d;
+    for (u32 i = 0; !pci_get(i, &d); ++i) {
+        u32 layout = pci_header_layout(d.header);
+        if (layout > PCI_HDR_LAYOUT_CARDBUS) continue;
+        for (u32 b = 0; b < counts[layout]; ++b) {
+            u32 raw = d.bar[b], addr = raw & PCI_BAR_MEM_ADDR_MASK;
+            int kind = pci_bar_kind(raw);
+            if (kind == PCI_BAR_MEM64 && (b + 1 >= counts[layout] || d.bar[++b])) continue;
+            if (kind < PCI_BAR_MEM32 || kind > PCI_BAR_MEM64) continue;
+            for (u32 j = 0; j < TRI_RES_COUNT; ++j)
+                if (addr > dev.bar[j] && addr < next[j]) next[j] = addr;
+        }
+    }
+    static const u32 caps[] = {TRI_BAR0_DECODE_BYTES, TRI_BAR1_DECODE_BYTES, TRI_BAR2_UPPER};
+    struct ledger_resource records[TRI_RES_COUNT];
+    u32 ids[TRI_RES_COUNT], owner;
+    for (u32 i = 0; i < TRI_RES_COUNT; ++i) {
+        u32 base = dev.bar[i];
+        widths[i] = tri_bound(base, caps[i], next[i]);
+        u32 first = base / PAGE_SIZE;
+        u32 end = ((unsigned long long)base + widths[i] + PAGE_SIZE - 1) / PAGE_SIZE;
+        if (!widths[i] || pgalloc_range_has_ram(first, end)) return TRI_E_RESOURCE;
+        records[i] = (struct ledger_resource){
+            .raw_bar = base, .decode_first = first, .decode_end = end,
+            .bdf = TRI_BDF, .vendor = dev.vendor, .device = dev.device,
+            .bus = LEDGER_BUS_PCI, .revision = rev, .bar = i,
+            .width_basis = LEDGER_WB_BARLEN_UPPER
+        };
+    }
+    if (ledger_device_commit(DEVRES_GROUP_PCI(TRI_BDF), records, TRI_RES_COUNT, &owner, ids))
+        return TRI_E_RESOURCE;
+    resources.owner = owner;
+    resources.pci = (struct trident_pci_info){
+        .vendor = dev.vendor, .device = dev.device, .command = dev.command, .revision = rev,
+        .bus = dev.bus, .slot = dev.dev, .function = dev.fn,
+        .bar0 = dev.bar[0], .bar1 = dev.bar[1]
+    };
+    for (u32 i = 0; i < TRI_BAR_COUNT; ++i) {
+        bases[i] = dev.bar[i];
+        rids[i] = ids[i];
+    }
+    resources.bar0_rid = ids[0];
+    resources.bar1_rid = ids[1];
+    return 0;
+}
+
+int __attribute__((cold)) trident_map(void)
 {
     if (!boot_context()) return TRI_E_STATE;
     if (attempted) return boot_rc;
+    if (!resources.owner || !(resources.pci.command & PCI_CMD_MEM_ENABLE) ||
+        bases[0] != TRI_BAR0_PHYS || bases[1] != TRI_BAR1_PHYS ||
+        widths[0] < maps[0] || widths[1] < maps[1]) return TRI_E_RESOURCE;
     attempted = true;
-    resources.pci = (struct trident_pci_info){
-        .vendor = pci_cfg_read16(TRI_PCI_BUS, TRI_PCI_SLOT, TRI_PCI_FUNCTION, PCI_CFG_VENDOR_ID),
-        .device = pci_cfg_read16(TRI_PCI_BUS, TRI_PCI_SLOT, TRI_PCI_FUNCTION, PCI_CFG_DEVICE_ID),
-        .command = pci_cfg_read16(TRI_PCI_BUS, TRI_PCI_SLOT, TRI_PCI_FUNCTION, PCI_CFG_COMMAND),
-        .revision = pci_cfg_read8(TRI_PCI_BUS, TRI_PCI_SLOT, TRI_PCI_FUNCTION, PCI_CFG_REVISION_ID),
-        .bus = TRI_PCI_BUS, .slot = TRI_PCI_SLOT, .function = TRI_PCI_FUNCTION,
-        .bar0 = pci_cfg_read32(TRI_PCI_BUS, TRI_PCI_SLOT, TRI_PCI_FUNCTION, PCI_CFG_BAR0),
-        .bar1 = pci_cfg_read32(TRI_PCI_BUS, TRI_PCI_SLOT, TRI_PCI_FUNCTION,
-                               PCI_CFG_BAR0 + PCI_CFG_BAR_STRIDE)
-    };
-    const struct trident_pci_info *p = &resources.pci;
-    if (p->vendor != TRI_PCI_VENDOR || p->device != TRI_PCI_DEVICE ||
-        !(p->command & PCI_CMD_MEM_ENABLE)) return fail("pci", TRI_E_DEVICE);
-    if ((p->bar0 & 0x07u) || (p->bar1 & 0x07u) || !p->bar0 || !p->bar1)
-        return fail("bar", TRI_E_RESOURCE);
-    bases[0] = p->bar0 & ~0x0Fu;
-    bases[1] = p->bar1 & ~0x0Fu;
-    /* Boot maps fixed VAs; reject hardware outside that mapping contract. */
-    if (bases[0] != TRI_BAR0_PHYS || bases[1] != TRI_BAR1_PHYS)
-        return fail("bar", TRI_E_RESOURCE);
-    for (u32 i = 0; i < TRI_BAR_COUNT; ++i)
-        if (pgalloc_range_has_ram(bases[i] / PAGE_SIZE, (bases[i] + decodes[i]) / PAGE_SIZE))
-            return fail("ram-overlap", TRI_E_RESOURCE);
-    if (!ledger_owner_new(LEDGER_KIND_DEVICE, TRI_BDF, "trident", &resources.owner))
-        return fail("owner", TRI_E_RESOURCE);
-    struct ledger_span spans[TRI_BAR_COUNT];
-    for (u32 i = 0; i < TRI_BAR_COUNT; ++i) {
-        struct ledger_resource r = {
-            .raw_bar = i ? p->bar1 : p->bar0, .decode_first = bases[i] / PAGE_SIZE,
-            .decode_end = (bases[i] + decodes[i]) / PAGE_SIZE,
-            .bdf = TRI_BDF, .vendor = p->vendor, .device = p->device,
-            .bus = LEDGER_BUS_PCI, .revision = p->revision, .bar = i,
-            .width_basis = LEDGER_WB_GLUE_CONST
-        };
-        if (!ledger_resource_add(&r, &rids[i])) return fail("record", TRI_E_RESOURCE);
-        spans[i] = (struct ledger_span){r.decode_first, r.decode_end, LEDGER_SPAN_MMIO, rids[i]};
-    }
-    resources.bar0_rid = rids[0]; resources.bar1_rid = rids[1];
-    if (!ledger_reserve_set(resources.owner, spans, TRI_BAR_COUNT))
-        return fail("reserve", TRI_E_RESOURCE);
     for (u32 i = 0; i < TRI_BAR_COUNT; ++i) {
         if (paging_map_phys(vas[i], bases[i], maps[i] / PAGE_SIZE, PAGE_RW | PTE_PCD))
-            return fail("map", TRI_E_MAP);
+            return boot_rc = TRI_E_MAP;
         mapped[i] = true;
         if (!ledger_resource_set_map(rids[i], bases[i] / PAGE_SIZE,
                                     (bases[i] + maps[i]) / PAGE_SIZE))
-            return fail("map-record", TRI_E_RESOURCE);
+            return boot_rc = TRI_E_RESOURCE;
     }
     /* These are mapped VAs; the ledger and surfaces retain physical PFNs. */
     resources.lfb = (volatile u8 *)(uptr)vas[0];
     resources.regs = (volatile u8 *)(uptr)vas[1];
     resources.bar0_phys = bases[0]; resources.bar1_phys = bases[1];
-    resources.decode_bytes = TRI_BAR0_DECODE_BYTES;
+    resources.decode_bytes = widths[0];
     resources.mapped_bytes = TRI_BAR0_DECODE_BYTES;
     resources.regs_bytes = TRI_REG_MAPPED_BYTES;
     /* prepare creates the provisional aliases; boot only reserves/maps. */

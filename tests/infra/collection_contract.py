@@ -125,7 +125,7 @@ FIXED_MUTATIONS = {
         "sqlite_language weaken_vla"
     ).split(),
     ("gfx_provider_boundary", "pc98"): (
-        "gfx_ver_premature_target gfx_ver_lost_saved_target gfx_pc98_direct_data gfx_repeat_enumeration "
+        "gfx2_probe_unready gfx_ver_premature_target gfx_ver_lost_saved_target gfx_pc98_direct_data gfx_repeat_enumeration "
         "gfx_start_during_prepare gfx_start_short_stride gfx_provider_poll_selected gfx_provider_skip_exit "
         "gfx_provider_single_display gfx_provider_total_plane gfx2_geforce_scan_pool gfx2_cirrus_scan_pool"
     ).split(),

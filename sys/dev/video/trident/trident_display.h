@@ -3,5 +3,8 @@
 #include "gfx_hal.h"
 
 extern GfxBackend gfx_backend_trident __attribute__((weak));
-int trident_boot_reserve(void) __attribute__((weak));
+int trident_collect(void) __attribute__((weak));
+int trident_map(void) __attribute__((weak));
+struct trident_resources;
+const struct trident_resources *trident_resources_get(void) __attribute__((weak));
 #endif

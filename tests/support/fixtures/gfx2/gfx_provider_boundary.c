@@ -103,11 +103,25 @@ static void enter(void) { if (!gfx_is_started() || !binds || diagnostics) bad++;
 static void packed_init(void) {}
 static int probe(void) { return !fallback || !probes++; }
 
+static int select_ready(GfxBackend *be, int legacy) { return 1; }
+
 static int registry_cases(void)
 {
     const struct gfx_provider *selected = display_provider_for(&gfx_backend_trident);
     GfxBackend visible = {.modes = &packed_mode, .probe = probe};
     gfx_backend_pc98 = gfx_backend_pegc = gfx_backend_cirrus = visible;
+    for (u32 i = 0; i < 4; ++i)
+        ledger_surfaces[i] = (struct ledger_surface){.npages=1,
+            .backend=i < 2 ? LEDGER_SF_CIRRUS : LEDGER_SF_PEGC,
+            .role=i & 1 ? LEDGER_ROLE_DISPLAY : LEDGER_ROLE_CLIENT};
+    /* AUTO skips a candidate without DISPLAY before touching the device. */
+    ledger_surfaces[1].npages = 0;
+    fallback = 1;
+    probes = 0;
+    if (display_provider_select(GFX_PREF_AUTO, 0, select_ready) != &gfx_backend_pegc ||
+        probes != 1) return 9;
+    fallback = 0;
+    ledger_surfaces[1].npages = 1;
     registry_case = 1;
     const u32 order[] = {LEDGER_SF_TRIDENT, LEDGER_SF_CIRRUS, LEDGER_SF_PEGC, LEDGER_SF_PC98};
     if (!selected || display_provider_by_kind(0) || display_provider_by_kind(99)) return 9;

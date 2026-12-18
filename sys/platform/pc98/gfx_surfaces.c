@@ -2,6 +2,7 @@
  * (第 5 段 B5: sys/hal/gfx/gfx_core_surface.inc から移した。表の値・予約の順・BB の確保・
  * 識別と probe の区別は不変。世代・lease・公開の判定は gfx/ に残る。) */
 #include "gfx_config.h"
+#include "device_reservation.h"
 #include "sys/dev/video/trident/trident_display.h"
 #include "sys/dev/video/cirrus/cirrus_display.h"
 #include "sys/platform/pc98/video/pc98_video.h"
@@ -123,22 +124,20 @@ static const struct ledger_surface system_tvram = {
     .plane_offset = {0, TVRAM_ATTR_BASE - TVRAM_CHAR_BASE}
 };
 
-/* 資源レコード i がどの候補のものか。先頭3本は SURFACE 型板 i + 1 に対応。 */
+/* 資源レコード i がどの候補のものか。 */
 static u32 gfx_cand_of(u32 i)
 {
     return i == GFX_RES_XE10_BANK || i == GFX_RES_XE10_LINEAR ? GFX_CAND_CIRRUS : GFX_CAND_PEGC;
 }
 
-/* 副作用のない識別。GFX= と機種 (9821 系) と各 backend の identify だけ。 */
-static u32 gfx_identify_candidates(int pref)
+/* 固定窓の識別は表示希望値に依存しない。 */
+static u32 gfx_identify_candidates(void)
 {
     u32 m = 0;
-    if (pref == GFX_PREF_PC98 || pref == GFX_PREF_GEFORCE ||
-        pref == GFX_PREF_TRIDENT ||
-        !(v86_bios_real_lowmem()[PEGC_BIOS_ARCH_FLAG] & PEGC_BIOS_ARCH_EXTGFX)) return 0;
-    if (pref != GFX_PREF_CIRRUS && pegc_identify && pegc_identify())
+    if (!(v86_bios_real_lowmem()[PEGC_BIOS_ARCH_FLAG] & PEGC_BIOS_ARCH_EXTGFX)) return 0;
+    if (pegc_identify && pegc_identify())
         m |= GFX_CAND_PEGC;
-    if (pref != GFX_PREF_PEGC && cirrus_identify && cirrus_identify())
+    if (cirrus_identify && cirrus_identify())
         m |= GFX_CAND_CIRRUS;
     return m;
 }
@@ -147,29 +146,30 @@ static u32 gfx_identify_candidates(int pref)
  * TASK_T1_LEDGER §4-5-R)。判定は変わらない。 */
 void __attribute__((cold)) display_provider_boot_reserve(int pref, void (*bind_client)(void))
 {
-    struct ledger_span sp[GFX_RES_COUNT];
+    struct ledger_resource rec[GFX_RES_COUNT];
     struct ledger_surface sf;
     const struct ledger_resource *r;
-    u32 i, n, m, rid, pfn, cand, display_fail = 0;
-    u32 resource_ids[GFX_RES_COUNT] = {LEDGER_MAX_RESOURCES, LEDGER_MAX_RESOURCES,
-                           LEDGER_MAX_RESOURCES, LEDGER_MAX_RESOURCES};
-    rid = 0;
-
-    cand = m = pref == GFX_PREF_GEFORCE ? 0 : gfx_identify_candidates(pref);
-    pfn = 0;
-    /* 2. 登録できた窓をまとめて予約。登録に失敗した候補から先は登録しない
-     *    (先に登録した窓は保持する。PEGC は F00 だけ登録済みでも alt が無ければ落ちる)。 */
-    for (i = n = 0; m && i < GFX_RES_COUNT; i++) {
+    u32 src[GFX_RES_COUNT], ids[GFX_RES_COUNT], owner, n = 0;
+    u32 i, pfn = 0, display_fail = 0;
+    u32 cand = gfx_identify_candidates(), m = cand;
+    u32 resource_ids[GFX_RES_COUNT];
+    for (i = 0; i < GFX_RES_COUNT; ++i) {
+        resource_ids[i] = LEDGER_MAX_RESOURCES;
         if (!(m & gfx_cand_of(i))) continue;
-        if (!ledger_resource_add(&gfx_res[i], &rid)) break;
-        resource_ids[i] = rid;
-        (void)ledger_resource_set_map(rid, 0, 0);
-        sp[n].first = gfx_res[i].decode_first;
-        sp[n].end = gfx_res[i].decode_end;
-        sp[n].kind = LEDGER_SPAN_MMIO;
-        sp[n++].res = rid;
+        src[n] = i;
+        rec[n] = gfx_res[i];
+        rec[n].map_first = rec[n].map_end = 0;
+        ++n;
     }
-    if (m && !ledger_reserve_set(LEDGER_OWNER_GFX, sp, n)) m = 0;
+    if (n && ledger_device_commit(DEVRES_GROUP_FIXED, rec, n, &owner, ids)) m = 0;
+    if (m) for (i = 0; i < n; ++i) resource_ids[src[i]] = ids[i];
+    int gf = geforce_collect && !geforce_collect();
+    if (pref == GFX_PREF_GEFORCE && geforce_collect && !gf)
+        kprintf(KLOG_ATTR, "[gfx] geforce boot_reserve failed\n");
+    int rc = 0;
+    int tri = trident_collect && !(rc = trident_collect());
+    if (pref == GFX_PREF_TRIDENT && rc)
+        kprintf(KLOG_ATTR, "[gfx] trident stage=collect rc=%d\n", rc);
     /* 3. 写像範囲だけを supervisor + PCD。落ちた候補は外す (予約は残る)。 */
     for (i = 0; i < GFX_RES_COUNT; i++) {
         r = &gfx_res[i];
@@ -184,32 +184,47 @@ void __attribute__((cold)) display_provider_boot_reserve(int pref, void (*bind_c
                 m &= ~gfx_cand_of(i);
         }
     }
-    /* DISPLAY depends on reservation + mapping, not CLIENT allocation. */
-    if ((m & GFX_CAND_PEGC) && !ledger_surface_create(&gfx_pegc_display, 0))
-        display_fail++;
-    /* 4. BB は候補の最大 (PEGC が残れば 300KB)。アリーナ内の上端から。 */
-    if ((m & GFX_CAND_PEGC) &&
-        pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, (int)GFX_PFN(MEM_GFX_BB8_SIZE),
-                              GFX_PFN(MEM_PHYS_EXEC_FLOOR), pgalloc_arena_end(),
-                              LEDGER_TOP_DOWN, &pfn))
-        kmemset(P2V(pfn * PAGE_SIZE), 0, (u32)MEM_GFX_BB8_SIZE);
-    else
-        m &= ~GFX_CAND_PEGC;
-    /* 5. planar は fallback 用にも連続 pool を保持する。登録失敗は返却。 */
-    for (i = 0; i < GFX_SF_COUNT; i++) {
-        if (i && !(m & gfx_cand_of(i - 1))) continue;
-        sf = gfx_sf[i];
-        if (!i) {
-            if (!pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, (int)sf.npages,
-                    GFX_PFN(MEM_POOL_BASE), pgalloc_arena_end(),
-                    LEDGER_TOP_DOWN, &sf.first)) continue;
-            kmemset(P2V(sf.first * PAGE_SIZE), 0, MEM_GFX_BB_SIZE);
+    gf = gf && pref == GFX_PREF_GEFORCE && geforce_map && !geforce_map();
+    if (tri && pref == GFX_PREF_TRIDENT && trident_map) {
+        rc = trident_map();
+        if (rc) kprintf(KLOG_ATTR, "[gfx] trident stage=map rc=%d\n", rc);
+    }
+    if (pref != GFX_PREF_AUTO)
+        m &= pref == GFX_PREF_PEGC ? GFX_CAND_PEGC :
+             pref == GFX_PREF_CIRRUS ? GFX_CAND_CIRRUS : 0;
+
+    u32 sid;
+    if (m & GFX_CAND_PEGC) {
+        sf = gfx_sf[GFX_SF_PEGC];
+        if (!ledger_surface_create(&gfx_pegc_display, &sid)) {
+            display_fail++;
+            m &= ~GFX_CAND_PEGC;
+        } else {
+            if (pgalloc_alloc_n_owner(sf.owner, sf.npages, GFX_PFN(MEM_PHYS_EXEC_FLOOR),
+                                      pgalloc_arena_end(), LEDGER_TOP_DOWN, &sf.first)) {
+                kmemset(P2V(sf.first * PAGE_SIZE), 0, MEM_GFX_BB8_SIZE);
+                if (ledger_surface_create(&sf, 0)) pfn = sf.first;
+                else (void)pgalloc_free_n_owner(sf.owner, sf.first, sf.npages);
+            }
+            if (!pfn) {
+                (void)ledger_surface_release(sid);
+                m &= ~GFX_CAND_PEGC;
+            }
         }
-        if (i == GFX_SF_PEGC) sf.first = pfn;
-        if (!ledger_surface_create(&sf, 0)) {
-            if (sf.backing == LEDGER_SB_RAM)
-                (void)pgalloc_free_n_owner(sf.owner, sf.first, (int)sf.npages);
-            if (i) m &= ~gfx_cand_of(i - 1);
+    }
+    sf = gfx_sf[GFX_SF_PC98];
+    if (pgalloc_alloc_n_owner(sf.owner, sf.npages, GFX_PFN(MEM_POOL_BASE),
+                              pgalloc_arena_end(), LEDGER_TOP_DOWN, &sf.first)) {
+        kmemset(P2V(sf.first * PAGE_SIZE), 0, MEM_GFX_BB_SIZE);
+        if (!ledger_surface_create(&sf, 0))
+            (void)pgalloc_free_n_owner(sf.owner, sf.first, sf.npages);
+    }
+    if (m & GFX_CAND_CIRRUS) {
+        if (!ledger_surface_create(&gfx_sf[GFX_SF_CIRRUS_CLIENT], &sid))
+            m &= ~GFX_CAND_CIRRUS;
+        else if (!ledger_surface_create(&gfx_sf[GFX_SF_CIRRUS_DISPLAY], 0)) {
+            (void)ledger_surface_release(sid);
+            m &= ~GFX_CAND_CIRRUS;
         }
     }
     bind_client();
@@ -220,13 +235,9 @@ void __attribute__((cold)) display_provider_boot_reserve(int pref, void (*bind_c
     }
     (void)ledger_surface_create(&system_tvram, 0);
     /* GF and PEGC are mutually exclusive boot candidates. */
-    if (pref == GFX_PREF_GEFORCE && geforce_boot_reserve) {
+    if (gf && geforce_boot_reserve) {
         if (!geforce_boot_reserve())
             kprintf(KLOG_ATTR, "[gfx] geforce boot_reserve failed\n");
-    }
-    if (pref == GFX_PREF_TRIDENT && trident_boot_reserve) {
-        int rc = trident_boot_reserve(); /* Trident uses 0-success, unlike GF. */
-        if (rc) kprintf(KLOG_ATTR, "[gfx] trident stage=boot_reserve rc=%d\n", rc);
     }
     /* 6. */
     ledger_arena_freeze();

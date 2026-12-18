@@ -544,9 +544,66 @@ static void parent_roundtrip(u32 a, u32 gen, u32 draw)
 static void test_layer(u32 a, u32 display);
 #endif
 
+#ifdef TRI_BOOT_TEST
+static struct pci_dev endpoint = {
+    .bus=TRI_PCI_BUS, .dev=TRI_PCI_SLOT, .fn=TRI_PCI_FUNCTION,
+    .vendor=TRI_PCI_VENDOR, .device=TRI_PCI_DEVICE, .command=PCI_CMD_MEM_ENABLE,
+    .bar={TRI_BAR0_PHYS, TRI_BAR1_PHYS, 0xff800000}
+};
+static u32 near_bar, map_count;
+static struct ledger_resource reserved[3];
+int pci_get(u32 i, void *out)
+{
+    if (i > 1) return -1;
+    *(struct pci_dev *)out = i ? (struct pci_dev){.bar={near_bar}} : endpoint;
+    return 0;
+}
+u8 pci_cfg_read8(u32 bus, u32 dev, u32 fn, u32 reg) { return 0xd3; }
+int pgalloc_range_has_ram(u32 first, u32 end) { return 0; }
+u32 paging_live_addrspaces(void) { return 0; }
+int ledger_device_commit(u32 group, const struct ledger_resource *r, u32 n, u32 *who, u32 *ids)
+{
+    if (group != DEVRES_GROUP_PCI(TRI_BDF) || n != 3) pc98_host_exit(28);
+    for (u32 i = 0; i < n; ++i) {
+        if (r[i].raw_bar != endpoint.bar[i] || r[i].bar != i || r[i].map_end ||
+            r[i].width_basis != LEDGER_WB_BARLEN_UPPER) pc98_host_exit(28);
+        reserved[i] = r[i];
+        ids[i] = i;
+    }
+    *who = LEDGER_OWNER_FIXED_LAST + 1;
+    return 0;
+}
+int paging_map_phys(u32 va, u32 pa, u32 n, u32 flags)
+{
+    if (++map_count > 2 || va != pa || flags != (PAGE_RW | PTE_PCD)) pc98_host_exit(28);
+    return 0;
+}
+int ledger_resource_set_map(u32 rid, u32 first, u32 end)
+{
+    return rid < 2 && reserved[rid].decode_first == first && reserved[rid].decode_end == end;
+}
+static void boot_test(void)
+{
+    near_bar = TRI_BAR0_PHYS + 0x180000;
+    if (trident_collect() || reserved[0].decode_end - reserved[0].decode_first != 256 ||
+        reserved[2].decode_end != 0x100000 || !trident_map() || map_count) pc98_host_exit(28);
+    near_bar = 0;
+    endpoint.bar[0] += 0x1000000;
+    if (trident_collect() || !trident_map() || map_count) pc98_host_exit(28);
+    endpoint.bar[0] = TRI_BAR0_PHYS;
+    if (trident_collect() || trident_map() || !resources.ready || map_count != 2 ||
+        resources.decode_bytes != TRI_BAR0_DECODE_BYTES ||
+        resources.mapped_bytes != TRI_BAR0_DECODE_BYTES ||
+        resources.regs_bytes != TRI_REG_MAPPED_BYTES) pc98_host_exit(28);
+}
+#endif
+
 void _start(void)
 {
     pc98_base_init();
+#ifdef TRI_BOOT_TEST
+    boot_test();
+#endif
     if (trident_fake_reset(&chip, trident_aperture, sizeof(trident_aperture), NULL, 0))
         pc98_host_exit(1);
     resources = chip.resources;
