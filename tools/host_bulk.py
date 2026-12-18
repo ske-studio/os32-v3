@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from struct import Struct
 
 OPEN, OPENED, DATA, ACK, CLOSE, CLOSED, PROBE = range(12, 19)
+FS_META, FS_RESULT = 19, 20
+RESULT_BODY = Struct("<iIHH")
 OPEN_BODY = Struct("<4BIIHH")
 OPENED_BODY = Struct("<iIIBBHHH")
 DATA_BODY = Struct("<IIHBB1024s")
@@ -80,11 +82,12 @@ class Entry:
 
 
 class BulkLedger:
-    def __init__(self, sess, epoch, peer, io, clock_us, send, renew, slots=32):
+    def __init__(self, sess, epoch, peer, io, clock_us, send, renew, slots=32, meta=None):
         if not 1 <= slots <= 32:
             raise ValueError("slots")
         self.session = (sess, epoch, peer)
         self.io, self.clock, self.send, self.renew = io, clock_us, send, renew
+        self.meta = meta
         self.slots = slots
         self.entries = {}
         self.high = self.watermark = 0
@@ -113,6 +116,8 @@ class BulkLedger:
         if ack > self.watermark:
             self.entries = {r: e for r, e in self.entries.items() if r > ack}
             self.watermark = ack
+        if op == FS_META and self.meta is not None:
+            return self._meta(rid, bytes(body))
         if op == OPEN:
             return self._open(rid, bytes(body))
         if op == PROBE and rid == 0:
@@ -146,10 +151,31 @@ class BulkLedger:
             return INVALID
         return 0
 
+    def _meta(self, rid, body):
+        entry = self.entries.get(rid)
+        if entry is not None:
+            if entry.ident is None and entry.request == body:
+                self.send(FS_RESULT, rid, entry.reply)
+                return 0
+            status = INVALID
+        elif rid <= self.watermark:
+            status = STALE
+        elif rid != self.high + 1 or self.active:
+            status = BUSY
+        else:
+            reply = self.meta(body)
+            # META has a request id but no transfer id or CLOSE exchange.
+            self.entries[rid] = Done(rid, body, None, reply, None)
+            self.high = rid
+            self.send(FS_RESULT, rid, reply)
+            return 0
+        self.send(FS_RESULT, rid, RESULT_BODY.pack(status, 0, 0, 0))
+        return status
+
     def _open(self, rid, body):
         if rid in self.entries:
             e = self.entries[rid]
-            if e.request != body:
+            if e.ident is None or e.request != body:
                 self.send(OPENED, rid, opened(INVALID))
                 return INVALID
             if e.state == "OPEN_WAIT" and e.reply is not None:
