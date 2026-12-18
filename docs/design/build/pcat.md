@@ -6,6 +6,14 @@
 `make -f build/targets/x86-pcat.mk ARCH=x86 PLATFORM=pcat common-compile` で観測し、
 登録検査の verify で入力と結果を照合する。製品の選択器に pcat は渡さない。
 
+- `tests/infra/x86_pcat_common_compile.py` の `plan` では pc98 の写しで
+  `build/sources/order.mk`、`build/sources/common.mk`、`build/arch/x86-sources.mk` だけを
+  x86・pcat として読み、機種と機能の入力、PC-98 の本体・末尾・ASM・モジュールの順表が空であることを確かめる。
+  C は `C_COMMON_CORE` に `C_ARCH` を続けた順、ASM は `ASM_ARCH` の順で、両 CPU 群は空にしない。
+  追加オブジェクトを含む入力に platform 配下、探索先に pc98 を含めない。
+  `sys/platform/pc98/time/cpu_calibrate.c` と `sys/platform/pc98/sysclk.c` は
+  PC-98 の `C_PLATFORM` と `C_KERNEL` に各 1 回、`C_ARCH` と空機種には 0 回とする。
+  `sysclk.c` を CPU 群へ戻す変異で確かめる。この照会ではコンパイルもリンクもしない。
 - pc98、powermac、kboot-core、kboot-link、kboot-link-sh 別の清浄な写しで
   共通群と所有・構成の登録を展開する。powermac の追加検査用途も区別する。
   x86 の個別目標と直接コンパイルする親目標の展開結果を使い、代用は明記する。

@@ -78,11 +78,45 @@ def query(image):
             "C_COMMON_PC98_PENDING", "C_COMMON_EXEC_HOOKS", "HOOK_DEFS", "EXEC_HOOKS",
             *["FEATURE_"+f for f in FEATURES]]
     if image == "pc98":
-        keys += ["KERNEL_CFLAGS", "INC_KERNEL", "PROGRAM_FLAGS", "USER_CFLAGS"]
-    rule = "probe-list: ; @" + " ".join(f"echo {key} $({key});" for key in keys)
-    result = {k: v for k, *v in map(str.split, product(image, "-s", "--eval", rule, "probe-list").splitlines())}
-    check(result.keys() == set(keys) and set(result["EXEC_HOOKS"]) == set(HOOKS), "unknown product selection")
+        keys += ["KERNEL_CFLAGS", "INC_KERNEL", "PROGRAM_FLAGS", "USER_CFLAGS",
+                 "C_ARCH", "C_PLATFORM", "C_KERNEL"]
+    result = query_lists(image, keys)
+    check(set(result["EXEC_HOOKS"]) == set(HOOKS), "unknown product selection")
     return result
+
+
+def query_lists(image, keys):
+    rule = "probe-list: ; @" + " ".join(f"echo {key} $({key});" for key in keys)
+    args = ["-s", "--eval", rule, "probe-list"]
+    if image == "pcat":
+        text = subprocess.check_output(
+            ["make", "-f", "build/sources/order.mk", "-f", "build/sources/common.mk",
+             "-f", "build/arch/x86-sources.mk", "ARCH=x86", "PLATFORM=pcat",
+             "INC_CPU=x86", "INC_MACHINE=pcat", *args], cwd=OUT/"pc98", env=ENV, text=True)
+    else:
+        text = product(image, *args)
+    result = {k: v for k, *v in map(str.split, text.splitlines())}
+    check(result.keys() == set(keys), f"{image} selection keys: {result.keys() ^ set(keys)}")
+    return result
+
+
+def check_order(clocks):
+    empty = ["C_PLATFORM", "C_FEATURES", "ASM_FEATURES", "C_ORDER_LEGACY",
+             "ASM_ORDER_LEGACY", "MODULE_ORDER_LEGACY", "C_ORDER_TAIL"]
+    q = query_lists("pcat", ["C_COMMON_CORE", "C_ARCH", "ASM_ARCH", "C_KERNEL", "ASM_KERNEL",
+                             "ASM_EXTRA_OBJ", "KERNEL_SRC_DIRS", *empty])
+    for key in ("C_ARCH", "ASM_ARCH"):
+        check(q[key], f"empty {key}")
+    for key in empty:
+        check(not q[key], f"unexpected {key}: {q[key]}")
+    for key, expected in (("C_KERNEL", q["C_COMMON_CORE"] + q["C_ARCH"]), ("ASM_KERNEL", q["ASM_ARCH"])):
+        check(q[key] == expected, f"{key}: {q[key]} != {expected}")
+    for key in ("C_KERNEL", "ASM_KERNEL", "ASM_EXTRA_OBJ"):
+        for src in q[key]:
+            check(src not in clocks, f"時刻 2 語 in {key}: {src}")
+            check("platform" not in Path(src).parts, f"platform input in {key}: {src}")
+    for path in q["KERNEL_SRC_DIRS"]:
+        check("pc98" not in Path(path).parts, f"pc98 in KERNEL_SRC_DIRS: {path}")
 
 
 def recipes(text):
@@ -215,8 +249,13 @@ def plan():
     hw = inventory.lookup(HW)
     check(hw["target"] == "pcat" and hw["header_role"] == "fixed_contract"
           and hw["kind"] == "機種固有実装", "incorrect pcat ownership")
+    clocks = ("sys/platform/pc98/time/cpu_calibrate.c", "sys/platform/pc98/sysclk.c")
+    check_order(clocks)
     configs = {i: query(i) for i in IMAGES}
     pc = configs["pc98"]
+    for key, count in (("C_ARCH", 0), ("C_PLATFORM", 1), ("C_KERNEL", 1)):
+        for src in clocks:
+            check(pc[key].count(src) == count, f"時刻 2 語 {key}: {src} count {pc[key].count(src)} != {count}")
     recipes_by_src = expand()
     jobs = {}
     excluded = {}

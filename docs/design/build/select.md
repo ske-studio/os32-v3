@@ -74,22 +74,23 @@ x86-pc98 の既定の `C_KERNEL` 376 本は並びごと変えない (`build_prof
 
 ## 4. 順の式
 
+`build/sources/order.mk` は実機種の `PLATFORM` で順を決める。探索先の `INC_MACHINE` を変えても順は変わらない。
+PC-98 の C は本体、診断、末尾の順で、本体と末尾は選択した語だけを表の順で通す。
+ASM とモジュールも PC-98 だけが順表を持つ。他機種は選択した集合の順を使う。
+
 ```make
-# build/sources/order.mk に足す
-C_ORDER_TAIL = sys/platform/pc98/tsc_math.c sys/platform/pc98/tsc_clock.c sys/net/rx_work.c
-# build/select.mk
-ifeq ($(IMAGE_ORDER),kboot)
-# PowerPC の像: 並びは所有者集合の順。sys/arch/ppc/kernel.ld が入口を .text.entry で先頭に置くので、
-# 並びに意味は無い。順の一覧は持たない。
-C_KERNEL = $(C_SELECTED)
-GAS_KERNEL = $(GAS_SELECTED)
+C_SELECTED = $(C_COMMON) $(C_COMMON_EXEC_HOOKS) $(C_ARCH) $(C_PLATFORM) $(C_FEATURES)
+ifeq ($(PLATFORM),pc98)
+C_KERNEL = $(filter $(C_SELECTED),$(C_ORDER_LEGACY)) $(C_DIAGNOSTICS) $(filter $(C_SELECTED),$(C_ORDER_TAIL))
+ASM_KERNEL = $(filter $(ASM_ARCH) $(ASM_FEATURES),$(ASM_ORDER_LEGACY))
 else
-C_ORDER = $(C_ORDER_LEGACY) $(C_ARCH_NEW) $(C_PLATFORM_NEW)
-C_KERNEL = $(filter $(C_SELECTED),$(C_ORDER)) $(C_PLATFORM_NEW) $(C_DIAGNOSTICS) $(filter $(C_SELECTED),$(C_ORDER_TAIL))
+C_KERNEL = $(C_SELECTED)
+ASM_KERNEL = $(ASM_ARCH) $(ASM_FEATURES)
 endif
 ```
 
-legacy の式は今の `select.mk` に末尾の一覧を足しただけ (x86 の並びは `… C_PLATFORM_NEW C_DIAGNOSTICS tsc_math tsc_clock rx_work` で今と同じ)。「順に無いソースで止める」検査は kboot の像だけに入れる (x86 は `sys/kern/kstring_c.c` が今も黙って落ちる)。
+`build/select.mk` は `IMAGE_ORDER` が `kboot` の時に `image_owned` で CPU・機種の入力を選び、
+`GAS_KERNEL = $(GAS_SELECTED)` とする。PowerMac の ASM 列は空。
 
 ## 5. 段
 

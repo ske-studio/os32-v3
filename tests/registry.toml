@@ -326,7 +326,7 @@ needs = []
 expect = "構成が指定した翻訳単位を製品のコンパイルが採用する"
 limits = "カーネルと部品"
 gates = ["push", "main"]
-mutations = [{ id = "missing_translation", config = "core", when = "after_build", replace = "build/select.mk", old = "C_KERNEL = $(C_SELECTED)", new = "C_KERNEL = $(filter-out sys/kern/machcfg.c,$(C_SELECTED))", fail = "sys/kern/machcfg.c missing from compilation" },
+mutations = [{ id = "missing_translation", config = "core", when = "after_build", replace = "build/sources/order.mk", old = "C_KERNEL = $(C_SELECTED)", new = "C_KERNEL = $(filter-out sys/kern/machcfg.c,$(C_SELECTED))", fail = "sys/kern/machcfg.c missing from compilation" },
     { id = "nonexistent_translation", config = "core", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_COMPILE_SET += C_SELECTED|pc98|core|link|sh|link-sh|powermac|neg1", new = "OWN_COMPILE_SET += C_SELECTED|pc98|core|link|sh|link-sh|powermac|neg1\nOWN_COMPILE += sys/kern/missing_input.c|core", fail = "sys/kern/missing_input.c missing input" }]
 
 [[check]]
@@ -5985,6 +5985,7 @@ expect = "空の機種で共通 C の実引数、依存と診断を全件照合�
 limits = "移植の診断は一覧に残し、件数とリンク・起動は判定しない"
 gates = ["push", "main"]
 mutations = [
+    { id = "pcat_sysclk", config = "pcat", when = "after_build", replace = "build/out/x86-pcat/pc98/build/arch/x86-sources.mk", old = "C_ARCH += sys/arch/x86/input_interrupt.c", new = "C_ARCH += sys/arch/x86/input_interrupt.c sys/platform/pc98/sysclk.c", fail = "時刻 2 語" },
     { id = "pcat_include", config = "pcat", when = "after_build", replace = "build/out/x86-pcat/records/success.json", old = '"i386-elf-gcc"', new = '"i386-elf-gcc", "-Isys/platform/pc98"', fail = "forbidden path" },
     { id = "pcat_prefix", config = "pcat", when = "after_build", replace = "build/out/x86-pcat/pc98/build/config.mk", old = "inc_base = -I.", new = "inc_base = -I. -iprefix sys/platform/ -iwithprefixbefore pc98", fail = "unsupported search prefix" },
     { id = "pcat_object", config = "pcat", when = "after_build", remove = "build/out/x86-pcat/records/success.o", fail = "missing success.o" },

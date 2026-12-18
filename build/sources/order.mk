@@ -1,4 +1,10 @@
 # Preserve the original link and include order; never sort these lists.
+include_order = sys/hal/input sys/kern sys/arch/$(1)/kernel sys/arch/$(1) sys/hal/gfx sys/hal/sound sys/hal/time sys/include sys/platform/$(2) sys/kern/init sys/kern/console sys/kern/ime sys/kern/irq sys/kern/module sys/kern/time $(if $(filter pc98,$(2)),sys/platform/$(2)/time) $(if $(filter pc98,$(2)),sys/platform/$(2)/legacy) sys/kern/mm sys/dev/ata sys/dev/ide sys/dev/kcg sys/dev/loop sys/dev/pci sys/hal/block sys/kern/dev sys/dev/block sys/dev/char sys/dev/dma sys/dev/input $(if $(filter pc98,$(2)),sys/platform/$(2)/input) sys/dev/net/e82557 sys/dev/net/ne2000 sys/dev/sound/cs4231 sys/dev/sound/fm sys/dev/video/cirrus $(if $(filter pc98,$(2)),sys/platform/$(2)/video/cirrus) sys/dev/video/geforce $(if $(filter pc98,$(2)),sys/platform/$(2)/video/geforce) sys/dev/video/kcg $(if $(filter pc98,$(2)),sys/platform/$(2)/video) sys/fs/ext2 $(if $(filter pc98,$(2)),sys/platform/$(2)/storage) sys/fs/fat sys/dev/hostdrv sys/fs/isofs sys/fs/serialfs
+include_roots = sys/arch/$(1) sys/platform/$(2) $(if $(filter pc98,$(2)),sys/platform/$(2)/time sys/platform/$(2)/storage)
+KERNEL_SRC_DIRS = $(filter $(INCLUDE_COMMON) $(INCLUDE_ARCH) $(INCLUDE_PLATFORM) $(INCLUDE_FEATURES) $(call include_roots,$(INC_CPU),$(INC_MACHINE)),$(call include_order,$(INC_CPU),$(INC_MACHINE)))
+
+C_SELECTED = $(C_COMMON) $(C_COMMON_EXEC_HOOKS) $(C_ARCH) $(C_PLATFORM) $(C_FEATURES)
+ifeq ($(PLATFORM),pc98)
 C_ORDER_LEGACY = sys/kern/boot_token.c sys/platform/pc98/boot_token_pc98.c sys/arch/x86/kernel/boot_cpu.c sys/arch/x86/kernel/boot_after_paging.c sys/arch/x86/kernel/fault_fixture.c sys/platform/pc98/boot_irq.c sys/dev/video/geforce/gf_display_data.c \
     sys/arch/x86/kernel/mtrr_wc.c sys/arch/x86/kernel/video_wc.c sys/arch/x86/kernel/x87.c \
     sys/platform/pc98/boot_platform.c sys/platform/pc98/boot_display.c sys/platform/pc98/emergency.c sys/kern/dev/dev.c sys/platform/pc98/boot.c sys/kern/console/font_guard.c sys/kern/init/kernel_start.c sys/kern/init/shell_loop.c sys/platform/pc98/kernel.c sys/kern/kstack_hw.c sys/arch/x86/kernel/gdt.c sys/arch/x86/kernel/double_fault.c sys/arch/x86/kernel/tss.c sys/platform/pc98/legacy/v86.c sys/platform/pc98/legacy/v86_mem.c sys/platform/pc98/bios_snapshot.c sys/platform/pc98/legacy/v86_module.c sys/platform/pc98/legacy/v86_gcap.c sys/kern/module/kdebug_call.c sys/platform/pc98/boot_splash.c sys/platform/pc98/splash.c sys/platform/pc98/splash_image.c sys/arch/x86/kernel/idt.c sys/arch/x86/kernel/isr_handlers.c sys/platform/pc98/time/cpu_calibrate.c sys/kern/time/cpu_calibrate_math.c sys/platform/pc98/sysclk.c sys/platform/pc98/clock.c sys/platform/pc98/pit.c sys/platform/pc98/tick_budget.c sys/platform/pc98/timer.c sys/platform/pc98/pit_math.c sys/kern/init/bootinfo.c sys/platform/pc98/module_pair.c sys/platform/pc98/bootinfo_capture.c sys/platform/pc98/bootinfo_geom.c sys/platform/pc98/bootinfo_report.c sys/platform/pc98/bootinfo_check.c sys/platform/pc98/boot_capture.c \
@@ -27,9 +33,6 @@ C_ORDER_LEGACY = sys/kern/boot_token.c sys/platform/pc98/boot_token_pc98.c sys/a
     sys/platform/pc98/video/splash_raster_play.c sys/platform/pc98/video/splash_raster_run.c
 
 ASM_ORDER_LEGACY = sys/arch/x86/kernel/kentry.asm sys/arch/x86/kernel/isr_stub.asm sys/platform/pc98/legacy/v86_entry.asm sys/arch/x86/kernel/ring3_entry.asm sys/arch/x86/kernel/setjmp.asm sys/kern/kstring_asm.asm lib/sqlite3/sqlite_stack.asm sys/dev/net/ne2000/ne2000_io.asm
-include_order = sys/hal/input sys/kern sys/arch/$(1)/kernel sys/arch/$(1) sys/hal/gfx sys/hal/sound sys/hal/time sys/include sys/platform/$(2) sys/kern/init sys/kern/console sys/kern/ime sys/kern/irq sys/kern/module sys/kern/time $(if $(filter pc98,$(2)),sys/platform/$(2)/time) $(if $(filter pc98,$(2)),sys/platform/$(2)/legacy) sys/kern/mm sys/dev/ata sys/dev/ide sys/dev/kcg sys/dev/loop sys/dev/pci sys/hal/block sys/kern/dev sys/dev/block sys/dev/char sys/dev/dma sys/dev/input $(if $(filter pc98,$(2)),sys/platform/$(2)/input) sys/dev/net/e82557 sys/dev/net/ne2000 sys/dev/sound/cs4231 sys/dev/sound/fm sys/dev/video/cirrus $(if $(filter pc98,$(2)),sys/platform/$(2)/video/cirrus) sys/dev/video/geforce $(if $(filter pc98,$(2)),sys/platform/$(2)/video/geforce) sys/dev/video/kcg $(if $(filter pc98,$(2)),sys/platform/$(2)/video) sys/fs/ext2 $(if $(filter pc98,$(2)),sys/platform/$(2)/storage) sys/fs/fat sys/dev/hostdrv sys/fs/isofs sys/fs/serialfs
-include_roots = sys/arch/$(1) sys/platform/$(2) $(if $(filter pc98,$(2)),sys/platform/$(2)/time sys/platform/$(2)/storage)
-KERNEL_SRC_DIRS = $(filter $(INCLUDE_COMMON) $(INCLUDE_ARCH) $(INCLUDE_PLATFORM) $(INCLUDE_FEATURES) $(call include_roots,$(INC_CPU),$(INC_MACHINE)),$(call include_order,$(INC_CPU),$(INC_MACHINE)))
 MODULE_ORDER_LEGACY = kdebug hwdev sqlite fep cd kcg fm pcm v86 lan cirrus geforce trident
 
 C_ORDER_LEGACY += sys/arch/x86/kernel/syscall_code.c
@@ -39,7 +42,17 @@ C_ORDER_LEGACY += lib/softfloat_bits.c $(SOFTFLOAT_RESIDENT_SOURCES)
 
 # x87 owns the emulator; SoftFloat already owned by the bit API stays first.
 C_ORDER_LEGACY += $(X87_EMU_SOURCES) $(filter-out $(SOFTFLOAT_RESIDENT_SOURCES),$(SOFTFLOAT_X87_SOURCES))
+C_ORDER_LEGACY += sys/arch/x86/kernel/exec_entry.c
+C_ORDER_LEGACY += sys/arch/x86/kernel/exec_context.c
+C_ORDER_LEGACY += sys/arch/x86/kernel/kapi_call.c sys/arch/x86/kernel/syscall_entry.c
+C_ORDER_LEGACY += sys/arch/x86/input_interrupt.c
 
-# x86 の末尾 (C_DIAGNOSTICS の後ろ) に並ぶ物。
-C_ORDER_TAIL = sys/platform/pc98/tsc_math.c sys/platform/pc98/tsc_clock.c sys/net/rx_work.c
+# PC-98 の末尾 (C_DIAGNOSTICS の後ろ) に並ぶ物。
+C_ORDER_TAIL = sys/platform/pc98/tsc_math.c sys/platform/pc98/tsc_clock.c sys/net/rx_work.c sys/kern/machcfg.c sys/kern/machcfg_root.c sys/dev/block/ext2_medium_loop.c sys/platform/pc98/machcfg.c sys/platform/pc98/storage/ext2_medium_ide.c sys/platform/pc98/usb_config.c sys/platform/pc98/usb_platform.c sys/dev/usb/ehci_quiesce.c sys/dev/usb/ehci_handoff.c sys/platform/pc98/usb_resident.c sys/platform/pc98/usb_load.c sys/hal/input/usb_input.c
 
+C_KERNEL = $(filter $(C_SELECTED),$(C_ORDER_LEGACY)) $(C_DIAGNOSTICS) $(filter $(C_SELECTED),$(C_ORDER_TAIL))
+ASM_KERNEL = $(filter $(ASM_ARCH) $(ASM_FEATURES),$(ASM_ORDER_LEGACY))
+else
+C_KERNEL = $(C_SELECTED)
+ASM_KERNEL = $(ASM_ARCH) $(ASM_FEATURES)
+endif
