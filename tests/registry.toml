@@ -17242,6 +17242,21 @@ mutations = [
  { id = "crc_seed", config = "local", when = "after_build", replace = "userland/diag/lanbench_core.h", old = "return CRC32_INIT;", new = "return 0;", fail = "guest CRC or result code mismatch" }]
 
 [[check]]
+id = "lan_bulk_probe"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "§7 を最初に実装する（段 M0）" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/kern/kdebug/bulk_probe.c", "sys/include/kdebug_measure.h", "sdk/include/os32/os32_kapi_shared.h", "tests/support/fixtures/lan_bulk_bench/probe.inc"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "偽時系列の IRQ 前後でコピーと dispatch の中断・再開、busy 比と時間の総和、凍結前と大きさの違う READ を照合"
+limits = "実機の時計精度と速度は測らない"
+gates = ["push", "main"]
+mutations = [
+ { id = "read_size", config = "local", when = "after_build", replace = "sys/kern/kdebug/bulk_probe.c", old = "size == sizeof(probe.value)", new = "size <= sizeof(probe.value)", fail = "IRQ timeline or frozen READ mismatch" }]
+
+[[check]]
 id = "in2_diag_host"
 x86_seconds = { pc98 = 40 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }

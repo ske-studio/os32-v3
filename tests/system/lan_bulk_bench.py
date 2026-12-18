@@ -10,7 +10,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.support.media import Failure, main
-from tools.lan_bulk_bench import FIELDS, rows, write_group
+from tools.lan_bulk_bench import FIELDS, PROBE, rows, write_group
 
 FIX = Path("tests/support/fixtures/lan_bulk_bench")
 
@@ -23,7 +23,7 @@ def verify(config):
         guest = subprocess.run([exe], text=True, capture_output=True)
     if guest.returncode:
         raise Failure("guest CRC or result code mismatch")
-    micro = [dict(pair.split("=") for pair in line.split()) for line in guest.stdout.splitlines()]
+    micro = [dict(pair.split("=") for pair in line.split()) for line in guest.stdout.splitlines() if line.startswith("trial=")]
     if len(micro) != 16:
         raise Failure("missing micro trial")
     for index, row in enumerate(micro):
@@ -33,7 +33,12 @@ def verify(config):
                 or row["empty_us"] != "100" or int(row["elapsed_us"]) != (250 if index % 2 else 0)):
             raise Failure("micro timing or contents mismatch")
     text = (FIX / "read.txt").read_text()
+    read_line = "READ=1 " + " ".join(f"{name}={i}" for i, name in enumerate(PROBE, 21))
+    text = "tick_hz=100000000\n" + text.replace("\n", "\n" + read_line + "\n", 1)
     trials = rows(text, 4, "read", 100)
+    if (trials[0]["tick_hz"] != 100000000 or trials[0]["probe_elapsed_us"] != 21 or
+            trials[0]["fg_us"] != 33 or "fg_us" in trials[1]):
+        raise Failure("READ sample mapping mismatch")
     output = io.StringIO()
     writer = csv.DictWriter(output, FIELDS)
     writer.writeheader()

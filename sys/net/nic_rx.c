@@ -1,3 +1,4 @@
+#include "kdebug_measure.h"
 /* Shared bounded receive owner; NET_HOSTSVC_DESIGN §2 and addendum #2. */
 #include "nic_rx.h"
 #include "rx_work.h"
@@ -52,7 +53,9 @@ u32 net_rx_demux_budget(const struct NetNicOps *ops, const u8 local[6],
             net_rx_schedule(); break;
         }
         u32 len = 0;
+        BULK_OBSERVE(unsigned long long start = bulk_stamp();)
         if (ops->rx(rx_frame, sizeof(rx_frame), &len)) break;
+        BULK_OBSERVE(bulk_end(BP_NIC_COPY, start);)
         count++;
         if (len < ETH_HLEN || len > sizeof(rx_frame)) continue;
         if (rx_frame[ETH_TYPE_OFF] != (OS32_ETHERTYPE >> 8) ||
@@ -75,7 +78,9 @@ u32 net_rx_demux_budget(const struct NetNicOps *ops, const u8 local[6],
         }
         u32 tail = (q->head + q->count) % RX_SLOTS;
         irq_restore(flags);
+        BULK_OBSERVE(unsigned long long copy_start = bulk_stamp();)
         kmemcpy(q->frames[tail], rx_frame, len);
+        BULK_OBSERVE(bulk_end(BP_HANDOFF, copy_start);)
         flags = irq_save();
         q->lengths[tail] = len;
         q->count++;
@@ -108,7 +113,9 @@ int net_rx_take(u16 protocol, void *out, u32 cap, u32 *len)
         *len = q->lengths[q->head];
         rc = OS32_ERR_NOSPC;
         if (cap >= *len) {
+            BULK_OBSERVE(unsigned long long copy_start = bulk_stamp();)
             kmemcpy(out, q->frames[q->head], *len);
+            BULK_OBSERVE(if (protocol == NET_RX_LINK) bulk_end(BP_LINK_COPY, copy_start);)
             q->head = (q->head + 1) % RX_SLOTS;
             q->count--;
             rc = 0;

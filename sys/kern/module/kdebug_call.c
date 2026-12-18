@@ -1,6 +1,7 @@
 /* KAPI kdebug_call の受け口 (TASK_KPEEK §2-3)。本体は起動時に読む部品
  * (kdebug.bin の ops slot 19)。部品が無ければ OS32_ERR_NOSYS。 */
 #include "module.h"
+#include "kdebug_measure.h"
 #include "perf_contract.h"
 #include "sys/net/nic.h"
 #include "platform_usb_stat.h"
@@ -30,6 +31,10 @@ STATIC_ASSERT(sizeof(KdebugPeek) == 40 + KDEBUG_PEEK_CHUNK, kdebug_peek_layout);
 
 i32 kdebug_call(u32 op, void *buf, u32 size)
 {
+#ifdef LANBENCH_MEASURE
+    if (op >= LANBENCH_START && op <= LANBENCH_READ)
+        return kdebug_measure_running() ? bulk_call(op, buf, size) : OS32_ERR_NOSYS;
+#endif
     if (op == PERF_QUERY) {
 #if !defined(PM_KDEBUG) || (PM_LOAD_KDEBUG && KBOOT_LINK)
         if (!kdebug.ops.dbg_call) return OS32_ERR_NOSYS;

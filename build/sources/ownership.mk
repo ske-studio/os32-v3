@@ -1465,3 +1465,5 @@ OWN_COMPILE += userland/lib/pc98/display.c|pc98
 OWN_CONTRACT += sys/hal/gfx/pc98_display.h|common
 OWN_OPTIONAL += pc98_display_provider|powermac
 OWN_OPTIONAL += gfx_display_exclusive|pc98|powermac
+OWN_BUILD_ROLE += sys/kern/kdebug/bulk_probe.c|diagnostic build or standalone test fixture
+OWN_CONTRACT += sys/include/kdebug_measure.h|common

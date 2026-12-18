@@ -1,3 +1,4 @@
+#include "kdebug_measure.h"
 #include "platform_trap_sink.h"
 /* MPC7450UM 4.6.3 table 4-10, 4.6.4; OpenBSD powerpc/trap.c:266-299
  * (spill precedes ordinary fault; consume onfault before returning).
@@ -146,7 +147,9 @@ void ppc_trap_dispatch(struct ppc_frame *f)
             f->vector == 0x500 ? external_handler : dec_handler;
         if (handler) {
             ++kctx_irq_depth;
+            BULK_OBSERVE(bulk_irq(1);)
             handler(f);
+            BULK_OBSERVE(bulk_irq(0);)
             --kctx_irq_depth;
             return;
         }

@@ -8,8 +8,11 @@ import subprocess
 import sys
 import zlib
 
+PROBE = ("elapsed_us", "frames", "dispatch_cycles", "handoff_cycles", "copy_nic_cycles",
+         "copy_link_cycles", "copy_save_cycles", "rx_irq", "tx_irq", "max_no_yield_us",
+         "idle_us", "irq_us", "fg_us")
 FIELDS = ("kind", "machine", "nic", "sha", "direction", "dest", "N", "C", "trial",
-          "bytes", "elapsed_us", "payload_Bps", "crc32", "result")
+          "bytes", "elapsed_us", "payload_Bps", "crc32", "result", "tick_hz", "probe_elapsed_us", *PROBE[1:])
 OPS = {"baseline": 3, "read": 4, "write": 5}
 LINE = re.compile(r"trial=(\d+) op=(\d+) offset=0 cold=0 elapsed_us=(\d+) "
                   r"empty_us=0 bytes=(\d+) crc32=(\d+) result=(-?\d+)")
@@ -17,7 +20,19 @@ LINE = re.compile(r"trial=(\d+) op=(\d+) offset=0 cold=0 elapsed_us=(\d+) "
 
 def rows(output, count, direction, size):
     samples = {}
+    hz = ""
+    trial = None
     for line in output.splitlines():
+        line = line.strip()
+        if line.startswith("tick_hz="):
+            value = line[8:]
+            hz = int(value) if value.isdecimal() else ""
+        if trial is not None and line.startswith("READ=1 "):
+            fields = dict(pair.split("=") for pair in line.split()[1:])
+            for name in PROBE:
+                samples[trial]["probe_elapsed_us" if name == "elapsed_us" else name] = int(fields[name])
+            trial = None
+            continue
         match = LINE.fullmatch(line.strip())
         if not match:
             continue
@@ -27,7 +42,7 @@ def rows(output, count, direction, size):
         expected = 0 if direction == "baseline" else size
         if not result and (not elapsed or actual != expected):
             result = -2
-        samples[trial] = dict(trial=trial, bytes=actual, elapsed_us=elapsed,
+        samples[trial] = dict(trial=trial, tick_hz=hz, bytes=actual, elapsed_us=elapsed,
                               payload_Bps=actual*1000000//elapsed if elapsed else "",
                               crc32=crc, result=result)
     return [samples.get(i, dict(trial=i, result=-1)) for i in range(1, count+1)]

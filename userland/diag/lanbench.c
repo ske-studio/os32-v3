@@ -16,7 +16,8 @@ struct options {
 struct sample {
     unsigned trial, bytes, crc, op, offset, cold;
     uint64_t elapsed, overhead;
-    int result;
+    uint64_t probe[13];
+    int result, started, version;
 };
 
 static KernelAPI *bench_api;
@@ -42,12 +43,56 @@ static char *decimal64(char buf[21], uint64_t value)
     return p;
 }
 
-static void report(struct sample s)
+static void report_trial(const struct sample *s)
 {
     char elapsed[21], overhead[21];
     printf("trial=%u op=%u offset=%u cold=%u elapsed_us=%s empty_us=%s bytes=%u crc32=%u result=%d\n",
-           s.trial, s.op, s.offset, s.cold, decimal64(elapsed, s.elapsed),
-           decimal64(overhead, s.overhead), s.bytes, s.crc, s.result);
+           s->trial, s->op, s->offset, s->cold, decimal64(elapsed, s->elapsed),
+           decimal64(overhead, s->overhead), s->bytes, s->crc, s->result);
+}
+
+static int bench_op(unsigned op, void *buf, unsigned size)
+{
+    return bench_api->kdebug_call ? bench_api->kdebug_call(op, buf, size) : -1;
+}
+
+static void probe_frequency(void)
+{
+    u32 hz;
+    if (!bench_op(LANBENCH_START, &hz, sizeof(hz))) {
+        bench_op(LANBENCH_STOP, 0, 0);
+        printf("tick_hz=%u\n", (unsigned)hz);
+    } else puts("tick_hz=missing");
+}
+
+static void probe_begin(struct sample *s)
+{
+    s->started = bench_op(LANBENCH_START, 0, 0);
+}
+
+static void probe_finish(struct sample *s)
+{
+    int stopped = bench_op(LANBENCH_STOP, 0, 0);
+    int version = bench_op(LANBENCH_READ, s->probe, sizeof(s->probe));
+    if (!s->started && !stopped) s->version = version;
+}
+
+static void report(const struct sample *s)
+{
+    static const char *const names[] = {"elapsed_us", "frames", "dispatch_cycles",
+        "handoff_cycles", "copy_nic_cycles", "copy_link_cycles", "copy_save_cycles",
+        "rx_irq", "tx_irq", "max_no_yield_us", "idle_us", "irq_us", "fg_us"};
+    report_trial(s);
+    if (s->version != 1) {
+        puts("READ=missing");
+        return;
+    }
+    printf("READ=1");
+    for (unsigned i = 0; i < 13; ++i) {
+        char buf[21];
+        printf(" %s=%s", names[i], decimal64(buf, s->probe[i]));
+    }
+    puts("");
 }
 
 static void pattern(u8 *buf, unsigned size)
@@ -82,6 +127,7 @@ static void file_trial(const struct options *o, struct sample *s)
     if (!buf) { s->result = LB_ALLOC; return; }
     pattern(buf, CHUNK);
     u32 crc = initial_crc();
+    probe_begin(s);
     uint64_t start = now(s);
     int flags = KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC;
     int fd = bench_api->sys_open(o->mode == SINK ? o->dest : o->path, reading ? KAPI_O_RDONLY : flags);
@@ -99,6 +145,7 @@ static void file_trial(const struct options *o, struct sample *s)
     if (out >= 0) bench_api->sys_close(out);
     if (fd >= 0) bench_api->sys_close(fd);
     uint64_t end = now(s);
+    probe_finish(s);
     if (end >= start) s->elapsed = end - start;
     s->crc = crc32_core_final(crc);
     free(buf);
@@ -131,6 +178,7 @@ static void micro_trial(u8 *a, unsigned size, struct sample *s)
         scan(a, size);
         if (!s->op) scan(b, size);
     }
+    probe_begin(s);
     start = now(s);
     for (volatile unsigned i = 0; i < passes; ++i) {
         if (!s->op) memcpy(b, a, size);
@@ -138,6 +186,7 @@ static void micro_trial(u8 *a, unsigned size, struct sample *s)
         __asm__ volatile("" ::: "memory");
     }
     uint64_t elapsed = now(s) - start;
+    probe_finish(s);
     if (!s->result) s->elapsed = elapsed > s->overhead ? elapsed - s->overhead : 0;
     s->bytes = size;
     if (!s->op) {
@@ -162,7 +211,7 @@ static int micro(unsigned repeat)
         struct sample s = {.trial=t+1, .op=op, .offset=offset, .cold=cold};
         if (base) micro_trial(aligned_buffer(base) + offset, sizes[index], &s);
         else s.result = LB_ALLOC;
-        report(s);
+        report(&s);
         failed |= s.result;
     }
     free(base);
@@ -202,19 +251,22 @@ int main(int argc, char **argv, KernelAPI *api)
         else if (!strcmp(key, "--repeat")) { if (!positive(v, &o.repeat)) return 2; }
         else return 2;
     }
+    probe_frequency();
     if (o.mode == MICRO) return micro(o.repeat);
     int failed = 0;
     for (unsigned i = 0; i < o.repeat; ++i) {
         struct sample s = {.trial=i+1, .op=o.mode+1};
         if (o.mode == BASELINE) {
+            probe_begin(&s);
             uint64_t start = now(&s);
             while (!s.result && s.elapsed < (uint64_t)o.seconds*1000000) {
                 bench_api->sys_yield();
                 uint64_t end = now(&s);
                 if (!s.result) s.elapsed = end - start;
             }
+            probe_finish(&s);
         } else file_trial(&o, &s);
-        report(s);
+        report(&s);
         failed |= s.result;
     }
     return !!failed;
