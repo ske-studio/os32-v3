@@ -17300,6 +17300,27 @@ mutations = [
 ]
 
 [[check]]
+id = "lan_bulk_host_ledger"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "2. 線上形式と操作の寿命" }
+subsystem = "system"
+level = "L1"
+sources = ["tools/host_bulk.py", "tests/support/fixtures/lan_bulk_vectors.txt"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "OPEN と CLOSE の再提示、部分保存、選択再送と期限を偽 I/O と時計で照合"
+limits = "実ファイルと link の結線は後続段"
+gates = ["push", "main"]
+mutations = [
+    { id = "close_error", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "e.closed = CLOSED_BODY.pack(status,", new = "e.closed = CLOSED_BODY.pack(0,", fail = "close error lost" },
+    { id = "short_write", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "data = e.frames[e.base][e.count % BLOCK:]", new = "data = e.frames[e.base]", fail = "short write lost" },
+    { id = "retry_received", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "if f not in e.received]", new = "]", fail = "wrong selective retransmit" },
+    { id = "failure_written", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "before = len(e.written)", new = "if status:\n            self._fail(e, status, failed)\n            return 0\n        before = len(e.written)", fail = "failure ACK lost written" },
+    { id = "probe_missing", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "if e.received - e.written or", new = "if (not missing and e.received - e.written) or", fail = "missing mixed-window probe" },
+    { id = "opened_rejected", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "if not self.send(OPENED, e.rid, e.reply):", new = "if not self.send(OPENED, e.rid, e.reply) and False:", fail = "DATA before OPENED admission" },
+]
+
+[[check]]
 id = "in2_diag_host"
 x86_seconds = { pc98 = 40 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }
