@@ -49,7 +49,7 @@ void lanbench_step(void)
     lb_finish();
 }
 
-/* The line after "lanbench " is private to the foreground benchmark driver. */
+/* The arguments after "lanstim begin " is private to the foreground benchmark driver. */
 int lanbench_start(KernelAPI *api, const char *args)
 {
     if (lb.active) return -1;
@@ -117,5 +117,8 @@ int lanbench_active(void)
 
 void lanbench_cancel(void)
 {
-    if (lb.active) lb_finish();
+    if (lb.active) {
+        lb.result = LB_CANCELLED;
+        lb_finish();
+    }
 }

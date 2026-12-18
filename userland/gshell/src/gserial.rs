@@ -293,7 +293,7 @@ pub(crate) fn px_available(st: &GuiState) -> bool {
 
 fn execute(st: &mut GuiState, id: &[u8], body: &[u8]) {
     if st.gserial.lan {
-        if let Some(args) = body.strip_prefix(b"lanbench begin ") {
+        if let Some(args) = body.strip_prefix(b"lanstim begin ") {
             let mut line = [0; LINE_MAX + 1];
             line[..args.len()].copy_from_slice(args);
             let rc = unsafe { lanbench_start((os32api::api() as *const os32api::KernelAPI).cast(), line.as_ptr()) };
@@ -302,7 +302,7 @@ fn execute(st: &mut GuiState, id: &[u8], body: &[u8]) {
             end(id, 0);
             return;
         }
-        if body == b"lanbench result" {
+        if body == b"lanstim result" {
             let mut buf = [0; 768];
             let n = unsafe { lanbench_report(buf.as_mut_ptr(), buf.len() as u32) };
             for line in core::str::from_utf8(&buf[..n as usize]).unwrap().lines() {
@@ -311,7 +311,7 @@ fn execute(st: &mut GuiState, id: &[u8], body: &[u8]) {
             end(id, 0);
             return;
         }
-        if body == b"lanbench present" {
+        if body == b"lanstim present" {
             if !crate::wm::present_lanbench(st, id) { error(id, "present", 3); return; }
             unsafe {
                 if let Some(link) = (*core::ptr::addr_of_mut!(LINK)).as_mut() {

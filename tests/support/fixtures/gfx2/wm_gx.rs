@@ -18,6 +18,7 @@ struct Trace {
     pos: (i32, i32),
     shown: bool,
     // Track the base pixel at Run on DRAW and after present.
+    pixels: Vec<u8>,
     draw_tip: u8,
     front_tip: u8,
 }
@@ -120,6 +121,14 @@ extern "C" fn gfx2_draw_fill(s: *mut GXSurface, r: GXRect, c: GXColor) -> i32 {
     if Rect::new(r.x, r.y, r.w, r.h).contains(RUN.0, RUN.1) {
         trace(|t| t.draw_tip = c.value as u8);
     }
+    trace(|t| {
+        if !t.pixels.is_empty() {
+            for y in r.y..r.y + r.h {
+                let i = (y * 640 + r.x) as usize;
+                t.pixels[i..i + r.w as usize].fill(c.value as u8);
+            }
+        }
+    });
     record(s, "fill", r, c.value)
 }
 #[no_mangle]
@@ -188,6 +197,18 @@ unsafe extern "C" fn gfx2_draw_mono(s: *mut GXSurface, r: GXRect, px: *const c_v
     if (r.x, r.y) == RUN && *px.cast::<u8>() & 0x80 != 0 {
         trace(|t| t.draw_tip = c.value as u8);
     }
+    trace(|t| {
+        if !t.pixels.is_empty() {
+            for y in 0..r.h {
+                for x in 0..r.w {
+                    let byte = *px.cast::<u8>().add(y as usize * pitch as usize + x as usize / 8);
+                    if byte & (0x80 >> (x % 8)) != 0 {
+                        t.pixels[((r.y + y) * 640 + r.x + x) as usize] = c.value as u8;
+                    }
+                }
+            }
+        }
+    });
     record(s, "mono", r, pitch)
 }
 #[no_mangle]
@@ -360,10 +381,29 @@ fn draw_and_present() {
     run_cursor(&mut st);
 
     // LAN_BULK_DESIGN §7 M0/N4: completion follows this ID's successful present.
+    st.z_count = 1;
+    let w = &mut st.windows[0];
+    (w.used, w.visible, w.x, w.y, w.w, w.h) = (true, true, -4, -24, 100, 100);
+    let client = w.client_rect_screen().intersect(&Rect::new(0, 0, 640, 480));
+    wm::flush_screen_dirty(&mut st);
+    trace(|t| t.pixels = vec![0; 640 * 480]);
+    wm::composite_rect(&st, crate::taskbar::rect(&st));
+    let before = trace(|t| {
+        for y in client.y..client.y + client.h {
+            for x in client.x..client.x + client.w {
+                t.pixels[(640 * y + x) as usize] = 71;
+            }
+        }
+        t.pixels.clone()
+    });
     trace(|t| { t.presents.clear(); t.fail = 1; });
     assert!(!wm::present_lanbench(&mut st, b"0000002a"));
-    trace(|t| { assert_eq!(t.presents, [[0,0,64,16]]); t.fail = 0; });
+    trace(|t| { assert_eq!(t.presents, [[576,460,64,16]]); t.fail = 0; });
     assert!(wm::present_lanbench(&mut st, b"0000002b"));
+
+    trace(|t| assert_ne!(before, t.pixels));
+    assert_eq!(wm::flush_screen_dirty(&mut st), 0);
+    trace(|t| { assert!(before == t.pixels, "client or taskbar pixels changed"); t.pixels.clear(); });
 
     // A visible window makes normal desktop fills smaller than the whole DRAW.
     st.z_count = 1;

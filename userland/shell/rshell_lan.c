@@ -425,12 +425,12 @@ int rsh_lan_poll(void)
         g_api->kprintf(ATTR_WHITE, "%s", line);
         g_api->kprintf(ATTR_WHITE, "%s", "\n");
         trace_add("execute_start");
-        if (str_startswith(line, "lanbench begin ")) {
-            int status = lanbench_start(g_api, line + sizeof("lanbench begin ") - 1);
+        if (str_startswith(line, "lanstim begin ")) {
+            int status = lanbench_start(g_api, line + sizeof("lanstim begin ") - 1);
             g_api->kprintf(ATTR_WHITE, "%s\n", status ? "failed" : "started");
-        } else if (str_eq(line, "lanbench echo")) {
+        } else if (str_eq(line, "lanstim echo")) {
             g_api->kprintf(ATTR_WHITE, "%08x %s\n", (unsigned)id, lanbench_active() ? "active" : "finished");
-        } else if (str_eq(line, "lanbench result")) {
+        } else if (str_eq(line, "lanstim result")) {
             char report[768];
             lanbench_report(report, sizeof(report));
             char *line_start = report;

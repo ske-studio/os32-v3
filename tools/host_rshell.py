@@ -114,9 +114,9 @@ class Operator:
         self.next_id += 1
         wire = ident.encode('ascii')
         if mode == 'cui':
-            service, data = RSHELL, wire + b' lanbench echo\n'
+            service, data = RSHELL, wire + b' lanstim echo\n'
         else:
-            service, data = GSERIAL, b'\x01' + wire + b' lanbench present\n'
+            service, data = GSERIAL, b'\x01' + wire + b' lanstim present\n'
         sent = time.monotonic_ns()
         self.stimuli[ident] = dict(sent=sent, received=None, finished=False,
                                    boot=self.ready['boot'], mode=mode)
@@ -196,6 +196,7 @@ class Operator:
             return False
         stimulus = self.stimuli.get(ident)
         if stimulus and stimulus['mode'] == mode and stimulus['boot'] == boot.lower():
+            body = body.lstrip(b'\r\n')
             received = time.monotonic_ns()
             wire = ident.encode('ascii')
             for finished in (False, True):
@@ -204,7 +205,7 @@ class Operator:
                     expected = [b'gs:' + wire + b' presented' + state, b'gs:' + wire + b' end 0']
                     lines = body.splitlines()
                 else:
-                    expected = [b'> lanbench echo', wire + state]
+                    expected = [b'> lanstim echo', wire + state]
                     lines = body[:-1].splitlines() if body.endswith(b'\x04') else []
                 if not dropped and lines == expected and stimulus['received'] is None:
                     stimulus.update(received=received, finished=finished)

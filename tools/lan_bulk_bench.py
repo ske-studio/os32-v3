@@ -78,12 +78,29 @@ def latency(sent, received, missed_slots=0):
     return result
 
 
+def drive_stimuli(seconds, stimulate, clock=time):
+    period = 50_000_000
+    start = clock.monotonic_ns()
+    stop = start + seconds * 10**9
+    due = start
+    while due < stop:
+        clock.sleep(max(0, due - clock.monotonic_ns()) / 10**9)
+        now = clock.monotonic_ns()
+        if now >= stop:
+            break
+        due = start + ((now - start) // period + 1) * period
+        if stimulate():
+            stop = min(stop, clock.monotonic_ns())
+            break
+    return max(1, (stop - start + period - 1) // period)
+
+
 def foreground_trial(a, direction, dest):
     from remote_transport import CommandTransport
     transport = CommandTransport(endpoint=a.endpoint)
     mode = "cui" if a.stim == "rshell" else "gui"
     sent, received = {}, {}
-    missed_slots = 0
+    planned = 0
 
     def command(line):
         result = transport.request(mode, line, a.timeout)
@@ -105,31 +122,18 @@ def foreground_trial(a, direction, dest):
     try:
         collect(True)
         count = a.seconds if direction == "baseline" else a.bytes
-        args = f"lanbench begin {direction} {count}"
+        args = f"lanstim begin {direction} {count}"
         if direction == "read" and dest:
             args += " " + dest
         if "started" not in command(args).splitlines():
             raise ValueError("foreground trial did not start")
-        period = 50_000_000
-        due = time.monotonic_ns()
-        stop = due + (a.seconds if direction == "baseline" else a.timeout) * 10**9
-        while due < stop:
-            time.sleep(max(0, due - time.monotonic_ns()) / 10**9)
-            late = min(time.monotonic_ns(), stop) - due
-            skipped = max(0, late // period)
-            missed_slots += skipped
-            due += skipped * period
-            if due >= stop:
-                break
+        def stimulate():
             event = transport.call("stim", a.timeout, mode=mode)
             if event.get("ok"):
                 sent[event["id"]] = event["sent"]
-            else:
-                missed_slots += 1
-            due += period
-            finished = collect(False)
-            if finished and direction != "baseline":
-                break
+            return collect(False) and direction != "baseline"
+
+        planned = drive_stimuli(a.seconds if direction == "baseline" else a.timeout, stimulate)
         deadline = time.monotonic() + a.timeout
         while time.monotonic() < deadline:
             collect(False)
@@ -138,7 +142,7 @@ def foreground_trial(a, direction, dest):
             time.sleep(0.01)
         collect(True)
         while True:
-            output = command("lanbench result")
+            output = command("lanstim result")
             if "pending" not in output.splitlines() or time.monotonic() >= deadline:
                 probe = dict(re.findall(r"^probe(\d+)=(\d+)\s*$", output, re.MULTILINE))
                 if len(probe) == len(PROBE):
@@ -154,7 +158,7 @@ def foreground_trial(a, direction, dest):
         print(f"{a.stim} {direction}: {exc}", file=sys.stderr)
     finally:
         transport.close()
-    sample.update(latency(sent, received, missed_slots), stim=a.stim)
+    sample.update(latency(sent, received, max(0, planned - len(sent))), stim=a.stim)
     if sample["result"]:
         sample["latency_verdict"] = "indeterminate"
     return sample
@@ -230,8 +234,10 @@ def main(argv=None):
                         sample["result"] = -3
                     if length != a.bytes or crc != sample["crc32"]:
                         sample["result"] = -3
-                if a.stim and sample["result"]:
-                    sample["latency_verdict"] = "indeterminate"
+                if a.stim:
+                    if sample["result"]:
+                        sample["latency_verdict"] = "indeterminate"
+                    success &= sample["latency_verdict"] == "pass"
                 trials.append(dict(sample, trial=trial))
             meta = dict(machine=a.machine, nic=a.nic, sha=a.sha, direction=direction,
                         dest=dest, N="", C="")

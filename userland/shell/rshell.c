@@ -966,7 +966,7 @@ static int cmd_tvdump(int argc, char **argv)
 static const ShellCmd rshell_cmds[] = {
     { "serial",   cmd_serial,   "[baud]",        "Show RS-232C status / init at baud (115200 = V-FAST)" },
     { "terminal", cmd_terminal, "",              "Enter serial terminal mode" },
-    { "rshell",   cmd_rshell,   "[lantrace]",              "Start remote shell host" },
+    { "rshell",   cmd_rshell,   "[lantrace]",              "Start remote shell host (LAN stimulus: lanstim begin/echo/result)" },
     { "send",     cmd_send,     "TEXT...",       "Send text via serial" },
     { "hotdeploy", cmd_hotdeploy, "[PATH LEN CRC32]",
       "Write staging buffer to file (no args: report buffer address)" },

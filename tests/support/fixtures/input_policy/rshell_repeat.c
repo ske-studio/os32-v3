@@ -31,7 +31,7 @@ int link_notify_control(u8 op, u32 seq, u16 window)
 
 static void receive_request(void)
 {
-    static const char command[] = "0000002a ping\n";
+    static const char command[] = "0000002a lanbench baseline --seconds 1\n";
     u8 packet[LINK_NOTIFY_DATA_OFF + sizeof(command) - 1] = {0};
     le_write32(packet + LINK_NOTIFY_HOST_GEN_OFF, 1);
     le_write16(packet + LINK_NOTIFY_SERVICE_OFF, REMOTE_SVC_RSHELL);
@@ -126,7 +126,7 @@ static i32 host_read(i32 h, void *data, u32 len)
 int execute_command(const char *line)
 {
     if (!strcmp(line, "saabaa")) ++mixed_lines;
-    else if (!strcmp(line, "ping")) ++lan_commands;
+    else if (!strcmp(line, "lanbench baseline --seconds 1")) ++lan_commands;
     return 0;
 }
 

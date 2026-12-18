@@ -30,9 +30,11 @@ static int fake_write(int fd, const void *data, unsigned n)
 }
 static void fake_close(int fd) { clock_us += 500; }
 
+static int yield(void) { clock_us += 1000000; return 0; }
+
 int main(void)
 {
-    KernelAPI api = {.sys_time_now=clock_read, .sys_open=fake_open, .sys_close=fake_close,
+    KernelAPI api = {.sys_time_now=clock_read, .sys_yield=yield, .sys_open=fake_open, .sys_close=fake_close,
                      .sys_read=fake_read, .sys_write=fake_write};
     bench_api = &api;
     struct sample s = {0};
@@ -62,6 +64,14 @@ int main(void)
     lanbench_step();
     lanbench_step();
     if (lb.active || lb.result || lb.bytes != 65537) return 10;
+    if (lanbench_start(&api, "baseline 1")) return 11;
+    lanbench_cancel();
+    if (lb.active || lb.result != LB_CANCELLED) return 12;
+    char *modes[] = {"baseline", "read", "write"};
+    for (unsigned i = 0; i < 3; ++i) {
+        char *argv[] = {"lanbench", modes[i], "--repeat", "1", "--bytes", "256", "--seconds", "1"};
+        if (guest_main(8, argv, &api)) return 13;
+    }
     measuring = 1;
     return micro(1);
 }

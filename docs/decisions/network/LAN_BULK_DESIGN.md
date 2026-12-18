@@ -433,3 +433,4 @@ int (*fg_service)(struct io_slice *slice);
 - M0a の直しで決めたこと (PM): PowerMac 7450 の単一確保上限は実測 5,787,616 B。両機種で前後 2MiB の領域を反復間で再利用する。冷条件の走査は P-II・G4 の L2 を追い出すが、7455 の 2MiB L3 の完全な追い出しは保証しない。
 - M0b で決めたこと (PM): READ の版は戻り値。成功は版番号 1 (u32)、失敗は負の OS32 エラー。buf には 104B の本体だけを書く。
 - M0b で決めたこと (PM): cycle の列は機種の細かい計数器の刻み (TSC / Time Base)、tick_hz を lanbench が出す。
+- M0c で決めたこと (PM): rshell の刺激の内部コマンドは lanstim (/bin の lanbench と重ならない)。gshell の連番はタスクバー右端の 64×16 に描き、時計と重なるが次の描き直しで戻る (計測中の見た目として受け入れる)。PowerMac の C-GUI 受入の root には lanbench を入れない (staging 1004/1024 KiB)。

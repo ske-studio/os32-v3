@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "../../lib/crc32_core.inc"
 
-enum { LB_OK, LB_ALLOC, LB_CLOCK, LB_OPEN, LB_READ, LB_WRITE, LB_CONTENT, LB_TAIL };
+enum { LB_OK, LB_ALLOC, LB_CLOCK, LB_OPEN, LB_READ, LB_WRITE, LB_CONTENT, LB_TAIL, LB_CANCELLED };
 
 static int transfer_result(int actual, unsigned wanted, int reading)
 {

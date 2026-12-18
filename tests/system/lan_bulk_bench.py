@@ -2,6 +2,7 @@
 import csv
 import io
 from pathlib import Path
+from unittest.mock import patch
 import subprocess
 import sys
 import tempfile
@@ -10,14 +11,34 @@ import zlib
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.support.media import Failure, main
-from tools.lan_bulk_bench import FIELDS, PROBE, latency, rows, write_group
+from tools.lan_bulk_bench import FIELDS, PROBE, drive_stimuli, latency, rows, write_group
 
+from tools import lan_bulk_bench as bench
 from tools.host_rshell import Operator
 
 FIX = Path("tests/support/fixtures/lan_bulk_bench")
 
 
 def verify(config):
+    class Clock:
+        now = 0
+
+        def monotonic_ns(self):
+            return self.now
+
+        def sleep(self, seconds):
+            self.now += round(seconds * 10**9)
+
+    clock = Clock()
+    times = []
+    def stimulate():
+        times.append(clock.now)
+        clock.now += 126_000_000
+        return len(times) == 2
+
+    planned = drive_stimuli(1, stimulate, clock)
+    if times != [0, 126_000_000] or planned - len(times) != 4:
+        raise Failure("unsent periods omitted")
     sent = {i: i*50_000_000 for i in range(1, 21)}
     received = {i: sent[i] + (i+31)*1_000_000 for i in reversed(sent)}
     received[20] = sent[20] + 100_000_000
@@ -46,13 +67,14 @@ def verify(config):
         ident, _ = op.stimulate(mode)
         i = ident.encode()
         if mode == "cui":
-            wire = i + b" lanbench echo\n"
-            body = b"> lanbench echo\n" + i + b" active\n\x04"
+            wire = i + b" lanstim echo\n"
+            body = b"> lanstim echo\n" + i + b" active\n\x04"
         else:
-            wire = b"\x01" + i + b" lanbench present\n"
+            wire = b"\x01" + i + b" lanstim present\n"
             body = b"gs:" + i + b" presented active\r\ngs:" + i + b" end 0\r\n"
         if transport.wire != wire:
             raise Failure("stimulus framing mismatch")
+        body = b"\r\n" + body
         for bad in (body.replace(i, b"deadbeef"), body[:-3]):
             op.accept_output(7, 10, boot, ident, 0, bad, len(bad), mode)
             if op.stimulus_results(False):
@@ -62,13 +84,21 @@ def verify(config):
         if len(records) != 1 or records[0]["id"] != ident or records[0]["received"] is None:
             raise Failure("stimulus confirmation missing")
     with tempfile.TemporaryDirectory() as tmp:
+        for verdict in ("pass", "fail", "indeterminate"):
+            sample = dict(result=0, elapsed_us=1, payload_Bps=0, bytes=0, latency_verdict=verdict)
+            with patch.object(bench, "foreground_trial", return_value=sample):
+                rc = bench.main(["--mode", "baseline", "--stim", "rshell", "--machine", "pc98",
+                                 "--nic", "nic", "--sha", "abc", "--repeat", "1",
+                                 "--csv", str(Path(tmp) / "trial.csv")])
+            if rc != int(verdict != "pass"):
+                raise Failure("stimulus verdict exit code mismatch")
         exe = Path(tmp) / "guest"
         subprocess.run(["cc", "-O2", "-I.", "-I" + str(FIX), "-x", "c",
                         FIX / "guest.inc", "-o", exe], check=True)
         guest = subprocess.run([exe], text=True, capture_output=True)
     if guest.returncode:
         raise Failure("guest CRC or result code mismatch")
-    micro = [dict(pair.split("=") for pair in line.split()) for line in guest.stdout.splitlines() if line.startswith("trial=")]
+    micro = [dict(pair.split("=") for pair in line.split()) for line in guest.stdout.splitlines() if line.startswith("trial=") and (" op=0 " in line or " op=1 " in line)]
     if len(micro) != 16:
         raise Failure("missing micro trial")
     for index, row in enumerate(micro):
