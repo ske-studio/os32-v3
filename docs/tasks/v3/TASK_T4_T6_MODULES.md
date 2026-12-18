@@ -162,7 +162,7 @@ file-backed SQLiteはext2に限定する。T4b-4cの不変CD向けRO SQLite (`vf
 
 **HostDrvはguest側ROでも外部writerがいるのでSQLiteに対応しない。** FAT/HostDrvの直接MAIN_DB openはFS能力判定でファイル作成前に非対応を返す。`:memory:` は維持する。通常rootのDB配置は§3-5に定める。影響を受ける `db_*`、libos32cfgの任意path、db_test、installerはこの可否をエラーとして扱う。unsupported backendへpath比較の弱い代替を設けない。LAN版/hostも同じ外部更新可能なFSとして扱い、パス名やtransportだけでext2の能力を与えない。
 
-これは排他openの汎用サービスの前倒しではなく、T4のSQLite入口で危険な重複を断る暫定制約。必要なVFS identityが現行で不足する場合はT4bで内部APIとして足す。既存ユーザーの同一DB複数open依存を調査し、必要なら接続共有へ移す。F2 T01は親/子/同ownerに**別のDBファイル**を使って所有回収を試験し、同じファイルのケースは2本目拒否の別試験へ。T12はFEP初回openをbootで済ませ、子実行中に初めて学習journalを開くケースへ読み替える。意味変更を隠してpath比較だけで合格にしない。
+T4のSQLite入口で同じDBファイルの2本目の接続を断る決まり。F2 T01は親/子/同ownerに**別のDBファイル**を使って所有回収を試験し、同じファイルのケースは2本目拒否の別試験へ。T12はFEP初回openをbootで済ませ、子実行中に初めて学習journalを開くケースへ読み替える。意味変更を隠してpath比較だけで合格にしない。
 
 製品の内部接続は `VfsOps.sqlite` の明示的能力で判定する。`vfs_sqlite_allow_immutable(prefix)` は2026-10-24 に削除 (票 TASK_TEST_TIDY の TT5)。通常のRO指定だけではSQLite能力を与えない。ext2のresizeは現状0/同一サイズだけを扱い、それ以外は内容を変えずNOSYS→`SQLITE_IOERR_TRUNCATE`。未実装の縮小を成功にしない。接続のidentityはxClose後もgroup finish成功まで保持し、既定VFSの旧接続もFDのMAIN_DB印で重複対象に含める。T4b-3の既定VFS閉鎖とは独立に適用する。
 
