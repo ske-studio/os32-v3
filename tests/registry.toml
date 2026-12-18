@@ -4549,7 +4549,7 @@ gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
     { id = "product_counts_failures", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_xfer.c", old = "#ifdef USB_STAT_DIAG", new = "#if 1", fail = "USB product completion path" },
-    { id = "drop_usb_shell_dep", config = "pc98", when = "after_build", replace = "build/programs.mk", old = "SHELL_DEPS = sys/include/usb_stat_contract.h ", new = "SHELL_DEPS = ", fail = "USB shell contract dependency" },
+    { id = "drop_usb_shell_dep", config = "pc98", when = "after_build", replace = "build/programs.mk", old = "SHELL_DEPS = \\\n\tsys/include/usb_stat_contract.h \\\n", new = "SHELL_DEPS = \\\n", fail = "USB shell contract dependency" },
     { id = "restore_usb_kapi_plan", config = "pc98", when = "after_build", replace = "docs/decisions/INPUT_HAL_DESIGN.md", old = "U36 の kdebug コマンド `usbstat`", new = "usb_stat_get ABI", fail = "USB status acceptance plan" },
     { id = "count_detached_hid", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_stat.h", old = "d->ifs[f].attached && ", new = "1 && ", fail = "USB status snapshot" },
     { id = "count_cancelled_transfer", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_xfer.c", old = "&& x->error != USB_X_CANCELLED)", new = ")", fail = "USB status snapshot" }
