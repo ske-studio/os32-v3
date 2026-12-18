@@ -135,7 +135,7 @@ void __cdecl kernel_main(u32 mem_kb, u32 boot_drive)
     kernel_start();
 }
 
-/* 局面 1 (割り込み禁止): 機器・CPU・メモリ・root のマウント・部品・exec。 */
+/* 局面 1 (割り込み禁止で入り、CPU 校正前に初めて許可): 機器・CPU・メモリ・root のマウント・部品・exec。 */
 void platform_boot_machine(void)
 {
     static struct boot_context boot;

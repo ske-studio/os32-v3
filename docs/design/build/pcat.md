@@ -42,3 +42,7 @@
 監査対象には画面寸法、キー値、後端、区画、CPU 側の IRQ 配線・TVRAM・PIC、
 起動順と生成器の二択がある。固定値を通過できても互換性は未確認。
 提供者の実装、リンク、起動、媒体はこの検査の対象外。
+起動順の契約は `sys/kern/init/kernel_start.h` の `kernel_start` にある。三局面の最初の入口 `platform_boot_machine` は
+PC-98 では `sys/platform/pc98/kernel.c`、PowerMac では `sys/platform/powermac/ppc_kernel.c` が実装する。
+PC-98 の IRQ 番号とスタブの対応は `sys/platform/pc98/platform_irq_gates.h` の `PLATFORM_IRQ_GATES` が定める。
+例外画面の寸法と属性は `sys/platform/pc98/platform_fault_screen.h` の `FAULT_COLS`・`FAULT_ROWS`・`FAULT_LEGACY_ATTR` と色定数が定める。

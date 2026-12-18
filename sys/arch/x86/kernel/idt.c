@@ -1,13 +1,13 @@
 /* ======================================================================== */
 /*  IDT.C — IDT構築                                  */
 /*                                                                          */
-/*  PC-98固有のポートアドレスを使用                                         */
 /*  出典: FreeBSD sys/x86/isa/atpic.c, PC9800Bible                         */
 /* ======================================================================== */
 
 #include "idt.h"
 #include "gdt.h"
 #include "io.h"
+#include "platform_irq_gates.h"
 
 /* ======================================================================== */
 /*  IDT テーブル (256エントリ, 各8バイト = 2048バイト)                      */
@@ -54,28 +54,9 @@ extern void isr_stub_29(void);
 extern void isr_stub_30(void);
 extern void isr_stub_31(void);
 
-/* IRQハンドラ */
-extern void irq_stub_0(void);     /* IRQ0: タイマ (INT 0x20) */
-extern void irq_stub_1(void);     /* IRQ1: キーボード (INT 0x21) */
-extern void irq_stub_4(void);     /* IRQ4: RS-232C (INT 0x24) */
-extern void irq_stub_7(void);     /* IRQ7: スプリアス (INT 0x27) */
-extern void irq_stub_2(void);     /* IRQ2:  VSYNC (INT 0x22) — V86 ゲスト専用 */
-extern void irq_stub_12(void);    /* IRQ12: サウンドボード (INT 0x2C) */
-extern void irq_stub_13(void);    /* IRQ13: マウス (INT 0x2D) */
-
-/* 動的 IRQ の共通スタブ (票 TASK_HAL_WIRING §1-1)。
- * C 側 irq_dispatch() が sys/kern/irq/irq.c の表を引いて登録者を呼び、
- * EOI は irq_finish() の 1 経路だけが送る。登録が 0 件でも EOI は出る
- * (送らないと PIC の ISR ビットが立ったままになり同順位以下が止まる)。 */
-extern void irq_stub_common_3(void);
-extern void irq_stub_common_5(void);
-extern void irq_stub_common_6(void);
-extern void irq_stub_common_8(void);
-extern void irq_stub_common_9(void);
-extern void irq_stub_common_10(void);
-extern void irq_stub_common_11(void);
-extern void irq_stub_common_14(void);
-extern void irq_stub_common_15(void);
+#define DECLARE_GATE(n, stub) extern void stub(void);
+PLATFORM_IRQ_GATES(DECLARE_GATE)
+#undef DECLARE_GATE
 
 /* デフォルトハンドラ (ベクタ 0x30 以降のみ) */
 extern void isr_stub_default(void);
@@ -133,27 +114,9 @@ void idt_init(void)
     idt[EXC_DOUBLE_FAULT].type_attr = IDT_ATTR_TASK_GATE;
 
     /* IRQハンドラ (PIC再マッピング後) */
-    idt_set_gate(IRQ_TO_INT(0), irq_stub_0, IDT_ATTR_INT_GATE32);  /* IRQ0: タイマ */
-    idt_set_gate(IRQ_TO_INT(1), irq_stub_1, IDT_ATTR_INT_GATE32);  /* IRQ1: キーボード */
-    idt_set_gate(IRQ_TO_INT(4), irq_stub_4, IDT_ATTR_INT_GATE32);  /* IRQ4: RS-232C */
-    idt_set_gate(IRQ_TO_INT(7), irq_stub_7, IDT_ATTR_INT_GATE32);  /* IRQ7: スプリアス対策 */
-    idt_set_gate(IRQ_TO_INT(2), irq_stub_2,  IDT_ATTR_INT_GATE32); /* IRQ2:  VSYNC (V86ゲスト用) */
-    idt_set_gate(IRQ_TO_INT(12), irq_stub_12, IDT_ATTR_INT_GATE32); /* IRQ12: サウンド (V86ゲスト用) */
-    idt_set_gate(IRQ_TO_INT(13), irq_stub_13, IDT_ATTR_INT_GATE32); /* IRQ13: マウス */
-
-    /* 動的登録を受ける IRQ (3/5/6/8/9/10/11/14/15) は共通スタブで受ける。
-     * 登録が 0 件のあいだの挙動は従来の irq_stub_unexp_* と同じ
-     * (EOI + 初回だけ診断) で、違うのは irq_register した driver が
-     * 居れば呼ばれること。固定スタブの線はここに入れない。 */
-    idt_set_gate(IRQ_TO_INT(3), irq_stub_common_3,  IDT_ATTR_INT_GATE32);
-    idt_set_gate(IRQ_TO_INT(5), irq_stub_common_5,  IDT_ATTR_INT_GATE32);
-    idt_set_gate(IRQ_TO_INT(6), irq_stub_common_6,  IDT_ATTR_INT_GATE32);
-    idt_set_gate(IRQ_TO_INT(8), irq_stub_common_8,  IDT_ATTR_INT_GATE32);
-    idt_set_gate(IRQ_TO_INT(9), irq_stub_common_9,  IDT_ATTR_INT_GATE32);
-    idt_set_gate(IRQ_TO_INT(10), irq_stub_common_10, IDT_ATTR_INT_GATE32);
-    idt_set_gate(IRQ_TO_INT(11), irq_stub_common_11, IDT_ATTR_INT_GATE32); /* FDC */
-    idt_set_gate(IRQ_TO_INT(14), irq_stub_common_14, IDT_ATTR_INT_GATE32);
-    idt_set_gate(IRQ_TO_INT(15), irq_stub_common_15, IDT_ATTR_INT_GATE32);
+#define SET_GATE(n, stub) idt_set_gate(IRQ_TO_INT(n), stub, IDT_ATTR_INT_GATE32);
+    PLATFORM_IRQ_GATES(SET_GATE)
+#undef SET_GATE
 
     /* リング3 システムコール (int 0x80): ゲート DPL=3 で CPL=3 から呼べる。
      * 他の例外/IRQ ゲートは DPL=0 のまま (ユーザから直接呼べない, C4)。 */
@@ -167,8 +130,7 @@ void idt_init(void)
 
 /* ======================================================================== */
 /*  idt_register_irq — ハード IRQ のスタブを差し替える (ドライバの起動時登録)  */
-/*  LAN (IRQ3/5/6) のように使う IRQ が設定で決まるものに使う。呼び出し側は     */
-/*  デバイス初期化後に irq_enable() すること。                               */
+/*  呼び出し側はデバイス初期化後に irq_enable() すること。                     */
 /* ======================================================================== */
 void idt_register_irq(unsigned int irq, void (*stub)(void))
 {

@@ -8,8 +8,6 @@
 %define USER_DS 0x2B
 %define X86_SEL_RPL_MASK 3
 %define APP_FRAME_WORDS 13
-%define TVRAM_CHAR_BASE 0xA0000
-%define TVRAM_ATTR_BASE 0xA2000
 %define PIC1_CMD 0x00
 %define PIC2_CMD 0x08
 %define OCW2_EOI 0x20

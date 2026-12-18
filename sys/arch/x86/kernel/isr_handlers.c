@@ -10,7 +10,7 @@
 /* ======================================================================== */
 /*  ISR_HANDLERS.C — C言語割り込みハンドラ                                  */
 /*                                                                          */
-/*  例外: テキストVRAMにエラー情報を表示して停止                            */
+/*  例外: 例外画面にエラー情報を表示して停止                            */
 /*  タイマ: フレームカウンタの管理                                          */
 /* ======================================================================== */
 
@@ -25,11 +25,9 @@
 #define EXC_STACK_WORDS        8
 #define EXC_SCREEN_CLEAR_ROWS 15
 #define EXC_SCREEN_TRACE_END  20
-#define EXC_SCREEN_STATUS_ROW (TVRAM_ROWS - 1)
+#define EXC_SCREEN_STATUS_ROW (FAULT_ROWS - 1)
 #define EXC_SCREEN_PF_DUMP_ROW 15
 #define EXC_SCREEN_PF_DUMP_END 21
-/* Direct TVRAM legacy visible/blink/reverse attribute; preserve the byte. */
-#define EXC_ATTR_LEGACY        0x07
 #define EXC_HEX_PREFIX_COLS    2
 
 /* Runtime records remain resident even when a failed module is quarantined. */
@@ -61,7 +59,7 @@ extern volatile int ring3_in_syscall;
 extern volatile int ring3_wm_depth;
 
 #include "serial_diag.h"
-#include "text_screen.h"
+#include "platform_fault_screen.h"
 #include "../../../include/platform_emergency.h"
 
 /* シリアルポートにもログを出力するためのヘルパー */
@@ -72,7 +70,7 @@ static void sputs(const char *str)
 
 /* 注: この下の 16 進変換 (sput_hex32/tvram_put_hex32) は kutoa_hex に
  * 統一しない。例外ハンドラはコンソール状態が壊れていても動く必要があり、
- * 固定 8 桁で TVRAM/シリアルへ直接書く自己完結実装を意図的に残している。 */
+ * 固定 8 桁で 画面セルとシリアルへ出力する自己完結実装を意図的に残している。 */
 static void sput_hex32(u32 val)
 {
     static const char hex[] = "0123456789ABCDEF";
@@ -89,11 +87,11 @@ static void sput_hex32(u32 val)
 }
 
 /* ------------------------------------------------------------------------ */
-/*  tvram_puts_at — テキストVRAMに文字列を直接書き込み                     */
+/*  tvram_puts_at — 例外画面に文字列をセル単位で出力                     */
 /* ------------------------------------------------------------------------ */
 static void tvram_puts_at(int row, int col, const char *str, u8 attr)
 {
-    int pos = row * TVRAM_COLS + col;
+    int pos = row * PLATFORM_FAULT_COLS + col;
     while (*str) {
         platform_fault_cell(pos, (u16)(u8)*str, attr);
         str++;
@@ -125,10 +123,10 @@ void sqlite_engine_fault(u32 vector, u32 eip, u32 cr2)
     sputs("\n[SQLite] fault vector="); sput_hex32(vector);
     sputs(" EIP="); sput_hex32(eip);
     sputs(" CR2="); sput_hex32(cr2); sputs("\n");
-    tvram_puts_at(0, 0, "SQLite fault vector=         EIP=         CR2=", TATTR_RED);
-    tvram_put_hex32(0, SQLITE_FAULT_COL_VECTOR, vector, TATTR_RED);
-    tvram_put_hex32(0, SQLITE_FAULT_COL_EIP, eip, TATTR_RED);
-    tvram_put_hex32(0, SQLITE_FAULT_COL_CR2, cr2, TATTR_RED);
+    tvram_puts_at(0, 0, "SQLite fault vector=         EIP=         CR2=", FAULT_RED);
+    tvram_put_hex32(0, SQLITE_FAULT_COL_VECTOR, vector, FAULT_RED);
+    tvram_put_hex32(0, SQLITE_FAULT_COL_EIP, eip, FAULT_RED);
+    tvram_put_hex32(0, SQLITE_FAULT_COL_CR2, cr2, FAULT_RED);
     for (;;) _stop();
 }
 
@@ -139,7 +137,7 @@ void font_guard_fault(u32 vector, u32 eip, u32 address)
     sputs("\n[font] fault vector="); sput_hex32(vector);
     sputs(" EIP="); sput_hex32(eip);
     sputs(" addr="); sput_hex32(address); sputs("\n");
-    tvram_puts_at(0, 0, "Font fault - system halted", TATTR_RED);
+    tvram_puts_at(0, 0, "Font fault - system halted", FAULT_RED);
     for (;;) _stop();
 }
 
@@ -150,24 +148,24 @@ void font_guard_fault(u32 vector, u32 eip, u32 address)
 /* レジスタダンプ (PUSHAD保存順序: EDI,ESI,EBP,ESP,EBX,EDX,ECX,EAX) */
 static void exc_dump_regs(int row, u32 *regs)
 {
-    tvram_puts_at(row, 0, " EAX=", TATTR_YELLOW);
-    tvram_put_hex32(row, 5, regs[ISR_REG_EAX], TATTR_YELLOW);
-    tvram_puts_at(row, 14, " EBX=", TATTR_YELLOW);
-    tvram_put_hex32(row, 19, regs[ISR_REG_EBX], TATTR_YELLOW);
-    tvram_puts_at(row, 28, " ECX=", TATTR_YELLOW);
-    tvram_put_hex32(row, 33, regs[ISR_REG_ECX], TATTR_YELLOW);
+    tvram_puts_at(row, 0, " EAX=", FAULT_YELLOW);
+    tvram_put_hex32(row, 5, regs[ISR_REG_EAX], FAULT_YELLOW);
+    tvram_puts_at(row, 14, " EBX=", FAULT_YELLOW);
+    tvram_put_hex32(row, 19, regs[ISR_REG_EBX], FAULT_YELLOW);
+    tvram_puts_at(row, 28, " ECX=", FAULT_YELLOW);
+    tvram_put_hex32(row, 33, regs[ISR_REG_ECX], FAULT_YELLOW);
 
-    tvram_puts_at(row+1, 0, " EDX=", TATTR_YELLOW);
-    tvram_put_hex32(row+1, 5, regs[ISR_REG_EDX], TATTR_YELLOW);
-    tvram_puts_at(row+1, 14, " ESI=", TATTR_YELLOW);
-    tvram_put_hex32(row+1, 19, regs[ISR_REG_ESI], TATTR_YELLOW);
-    tvram_puts_at(row+1, 28, " EDI=", TATTR_YELLOW);
-    tvram_put_hex32(row+1, 33, regs[ISR_REG_EDI], TATTR_YELLOW);
+    tvram_puts_at(row+1, 0, " EDX=", FAULT_YELLOW);
+    tvram_put_hex32(row+1, 5, regs[ISR_REG_EDX], FAULT_YELLOW);
+    tvram_puts_at(row+1, 14, " ESI=", FAULT_YELLOW);
+    tvram_put_hex32(row+1, 19, regs[ISR_REG_ESI], FAULT_YELLOW);
+    tvram_puts_at(row+1, 28, " EDI=", FAULT_YELLOW);
+    tvram_put_hex32(row+1, 33, regs[ISR_REG_EDI], FAULT_YELLOW);
 
-    tvram_puts_at(row+2, 0, " EBP=", TATTR_YELLOW);
-    tvram_put_hex32(row+2, 5, regs[ISR_REG_EBP], TATTR_YELLOW);
-    tvram_puts_at(row+2, 14, " ESP=", TATTR_YELLOW);
-    tvram_put_hex32(row+2, 19, regs[ISR_REG_ESP], TATTR_YELLOW);
+    tvram_puts_at(row+2, 0, " EBP=", FAULT_YELLOW);
+    tvram_put_hex32(row+2, 5, regs[ISR_REG_EBP], FAULT_YELLOW);
+    tvram_puts_at(row+2, 14, " ESP=", FAULT_YELLOW);
+    tvram_put_hex32(row+2, 19, regs[ISR_REG_ESP], FAULT_YELLOW);
 }
 
 /* レジスタダンプ (シリアル出力付き) */
@@ -191,7 +189,7 @@ static void exc_dump_stack_trace(int row, u32 *regs, int max_row, int serial)
     int frame;
     int tr = row + 1;
 
-    tvram_puts_at(row, 0, "---- Stack Trace ----", TATTR_WHITE);
+    tvram_puts_at(row, 0, "---- Stack Trace ----", FAULT_WHITE);
     if (serial) sputs("---- Stack Trace ----\n");
 
     for (frame = 0; frame < EXC_TRACE_MAX && tr < max_row; frame++) {
@@ -209,12 +207,12 @@ static void exc_dump_stack_trace(int row, u32 *regs, int max_row, int serial)
             !paging_is_present(ebp + sizeof(u32))) break;
         prev_ebp = *(u32 *)ebp;
         ret_addr = *(u32 *)(ebp + sizeof(u32));
-        tvram_puts_at(tr, 0, " #", TATTR_CYAN);
-        tvram_put_hex32(tr, 2, (u32)frame, TATTR_CYAN);
-        tvram_puts_at(tr, 10, " ret=", TATTR_CYAN);
-        tvram_put_hex32(tr, 15, ret_addr, TATTR_CYAN);
-        tvram_puts_at(tr, 26, " ebp=", TATTR_CYAN);
-        tvram_put_hex32(tr, 31, prev_ebp, TATTR_CYAN);
+        tvram_puts_at(tr, 0, " #", FAULT_CYAN);
+        tvram_put_hex32(tr, 2, (u32)frame, FAULT_CYAN);
+        tvram_puts_at(tr, 10, " ret=", FAULT_CYAN);
+        tvram_put_hex32(tr, 15, ret_addr, FAULT_CYAN);
+        tvram_puts_at(tr, 26, " ebp=", FAULT_CYAN);
+        tvram_put_hex32(tr, 31, prev_ebp, FAULT_CYAN);
         if (serial) {
             sputs("#"); sput_hex32((u32)frame);
             sputs(" ret="); sput_hex32(ret_addr);
@@ -232,7 +230,7 @@ static void exc_dump_stack(int row, u32 *regs, int max_row, int serial)
     int wi;
     int dr = row;
 
-    tvram_puts_at(dr, 0, "---- Stack Dump (ESP) ----", TATTR_WHITE);
+    tvram_puts_at(dr, 0, "---- Stack Dump (ESP) ----", FAULT_WHITE);
     if (serial) sputs("---- Stack Dump (ESP) ----\n");
     dr++;
 
@@ -240,16 +238,16 @@ static void exc_dump_stack(int row, u32 *regs, int max_row, int serial)
         u32 addr0 = esp + (u32)wi * sizeof(u32);
         u32 addr1 = esp + (u32)(wi + 1) * sizeof(u32);
         if (paging_is_present(addr0)) {
-            tvram_put_hex32(dr, 0, addr0, EXC_ATTR_LEGACY);
-            tvram_puts_at(dr, 9, ":", EXC_ATTR_LEGACY);
-            tvram_put_hex32(dr, 10, *(u32 *)addr0, TATTR_WHITE);
+            tvram_put_hex32(dr, 0, addr0, FAULT_LEGACY_ATTR);
+            tvram_puts_at(dr, 9, ":", FAULT_LEGACY_ATTR);
+            tvram_put_hex32(dr, 10, *(u32 *)addr0, FAULT_WHITE);
             if (serial) { sput_hex32(addr0); sputs(":"); sput_hex32(*(u32 *)addr0); }
         }
         if (paging_is_present(addr1)) {
-            tvram_puts_at(dr, 19, " ", EXC_ATTR_LEGACY);
-            tvram_put_hex32(dr, 20, addr1, EXC_ATTR_LEGACY);
-            tvram_puts_at(dr, 29, ":", EXC_ATTR_LEGACY);
-            tvram_put_hex32(dr, 30, *(u32 *)addr1, TATTR_WHITE);
+            tvram_puts_at(dr, 19, " ", FAULT_LEGACY_ATTR);
+            tvram_put_hex32(dr, 20, addr1, FAULT_LEGACY_ATTR);
+            tvram_puts_at(dr, 29, ":", FAULT_LEGACY_ATTR);
+            tvram_put_hex32(dr, 30, *(u32 *)addr1, FAULT_WHITE);
             if (serial) { sputs("  "); sput_hex32(addr1); sputs(":"); sput_hex32(*(u32 *)addr1); }
         }
         if (serial) sputs("\n");
@@ -259,7 +257,7 @@ static void exc_dump_stack(int row, u32 *regs, int max_row, int serial)
 
 /* ======================================================================== */
 /*  exception_handler — CPU例外ハンドラ                                    */
-/*  テキストVRAMにエラー情報を表示して停止する                              */
+/*  例外画面にエラー情報を表示して停止する                              */
 /* ======================================================================== */
 
 /* 例外名テーブル */
@@ -330,13 +328,13 @@ void exception_handler(u32 error_code, u32 vector, u32 fault_eip,
         sputs("[gfx] emergency exception restore rc=");
         sput_hex32((u32)restore_rc); sputs("\n");
     }
-    /* Exception recovery failure must not suppress TVRAM fault output. */
+    /* Exception recovery failure must not suppress fault cell output. */
     {
         int r;
         for (r = 0; r < EXC_SCREEN_CLEAR_ROWS; r++) {
             tvram_puts_at(r, 0,
                 "                                        "
-                "                                        ", EXC_ATTR_LEGACY);
+                "                                        ", FAULT_LEGACY_ATTR);
         }
     }
 
@@ -346,25 +344,25 @@ void exception_handler(u32 error_code, u32 vector, u32 fault_eip,
         name = "Unknown Exception";
 
     /* 例外情報 */
-    tvram_puts_at(row,   0, "==== EXCEPTION ====", TATTR_RED);
-    tvram_puts_at(row+1, 0, " Type: ", TATTR_RED);
-    tvram_puts_at(row+1, 7, name, TATTR_RED);
-    tvram_puts_at(row+2, 0, " Vec: 0x", TATTR_WHITE);
-    tvram_put_hex32(row+2, 8, vector, TATTR_WHITE);
-    tvram_puts_at(row+2, 17, " ErrC: 0x", TATTR_WHITE);
-    tvram_put_hex32(row+2, 26, error_code, TATTR_WHITE);
-    tvram_puts_at(row+3, 0, " EIP: 0x", TATTR_WHITE);
-    tvram_put_hex32(row+3, 8, fault_eip, TATTR_WHITE);
+    tvram_puts_at(row,   0, "==== EXCEPTION ====", FAULT_RED);
+    tvram_puts_at(row+1, 0, " Type: ", FAULT_RED);
+    tvram_puts_at(row+1, 7, name, FAULT_RED);
+    tvram_puts_at(row+2, 0, " Vec: 0x", FAULT_WHITE);
+    tvram_put_hex32(row+2, 8, vector, FAULT_WHITE);
+    tvram_puts_at(row+2, 17, " ErrC: 0x", FAULT_WHITE);
+    tvram_put_hex32(row+2, 26, error_code, FAULT_WHITE);
+    tvram_puts_at(row+3, 0, " EIP: 0x", FAULT_WHITE);
+    tvram_put_hex32(row+3, 8, fault_eip, FAULT_WHITE);
 
     /* EIPの領域判定 */
     {
         if (sqlite_fault_address(fault_eip)) {
-            tvram_puts_at(row+3, 17, "[sqlite]", TATTR_CYAN);
+            tvram_puts_at(row+3, 17, "[sqlite]", FAULT_CYAN);
         } else if (fault_eip >= KERNEL_LOAD_ADDR &&
             fault_eip < (u32)&__kernel_resident_end) {
-            tvram_puts_at(row+3, 17, "[.text]", TATTR_CYAN);
+            tvram_puts_at(row+3, 17, "[.text]", FAULT_CYAN);
         } else {
-            tvram_puts_at(row+3, 17, "[OUT OF CODE!]", TATTR_YELLOW);
+            tvram_puts_at(row+3, 17, "[OUT OF CODE!]", FAULT_YELLOW);
         }
     }
 
@@ -375,18 +373,18 @@ void exception_handler(u32 error_code, u32 vector, u32 fault_eip,
     exc_dump_stack_trace(row+7, regs, EXC_SCREEN_TRACE_END, 0);
 
     /* スタックダンプ */
-    exc_dump_stack(EXC_SCREEN_TRACE_END, regs, TVRAM_ROWS, 0);
+    exc_dump_stack(EXC_SCREEN_TRACE_END, regs, FAULT_ROWS, 0);
 
     /* exec実行中なら復帰、それ以外はシステム停止 */
     if (exec_nest_level > 0) {
-        tvram_puts_at(EXC_SCREEN_STATUS_ROW, 0, " >> Returning to shell...               ", TATTR_CYAN);
+        tvram_puts_at(EXC_SCREEN_STATUS_ROW, 0, " >> Returning to shell...               ", FAULT_CYAN);
         /* ここで _enable() してはいけない。IRQ ハンドラ内のフォルトだと
          * EOI 前に割り込みを開けて longjmp することになり、その IRQ が
          * 恒久ブロックされる。IF は exec_run の setjmp 復帰側で戻す。 */
         exec_fault_recover();
     }
 
-    tvram_puts_at(EXC_SCREEN_STATUS_ROW, 0, " System halted.                         ", TATTR_RED);
+    tvram_puts_at(EXC_SCREEN_STATUS_ROW, 0, " System halted.                         ", FAULT_RED);
     for (;;) { /* hlt */ }
 }
 
@@ -436,61 +434,61 @@ void page_fault_handler(u32 error_code, u32 fault_addr, u32 fault_eip, u32 *regs
         sputs("[gfx] emergency #PF restore rc=");
         sput_hex32((u32)restore_rc); sputs("\n");
     }
-    /* #PF recovery failure must not suppress TVRAM fault output. */
+    /* #PF recovery failure must not suppress fault cell output. */
     {
         int r;
         for (r = 0; r < EXC_SCREEN_CLEAR_ROWS; r++) {
             tvram_puts_at(r, 0,
                 "                                        "
-                "                                        ", EXC_ATTR_LEGACY);
+                "                                        ", FAULT_LEGACY_ATTR);
         }
     }
 
-    tvram_puts_at(row,   0, "==== PAGE FAULT (#PF) ====", TATTR_RED);
+    tvram_puts_at(row,   0, "==== PAGE FAULT (#PF) ====", FAULT_RED);
     sputs("\n\n==== PAGE FAULT (#PF) ====\n");
     
-    tvram_puts_at(row+1, 0, " Addr: 0x", TATTR_WHITE);
-    tvram_put_hex32(row+1, 9, fault_addr, TATTR_WHITE);
+    tvram_puts_at(row+1, 0, " Addr: 0x", FAULT_WHITE);
+    tvram_put_hex32(row+1, 9, fault_addr, FAULT_WHITE);
     sputs("Addr: "); sput_hex32(fault_addr);
     
-    tvram_puts_at(row+1, 18, " ErrC: 0x", TATTR_WHITE);
-    tvram_put_hex32(row+1, 27, error_code, TATTR_WHITE);
+    tvram_puts_at(row+1, 18, " ErrC: 0x", FAULT_WHITE);
+    tvram_put_hex32(row+1, 27, error_code, FAULT_WHITE);
     sputs(" ErrC: "); sput_hex32(error_code); sputs("\n");
     
-    tvram_puts_at(row+2, 0, " EIP:  0x", TATTR_WHITE);
-    tvram_put_hex32(row+2, 9, fault_eip, TATTR_WHITE);
+    tvram_puts_at(row+2, 0, " EIP:  0x", FAULT_WHITE);
+    tvram_put_hex32(row+2, 9, fault_eip, FAULT_WHITE);
     sputs("EIP:  "); sput_hex32(fault_eip);
 
     /* EIPがコードセクション内かチェック */
     {
         if (sqlite_fault_address(fault_eip)) {
-            tvram_puts_at(row+2, 18, "[sqlite]", TATTR_CYAN);
+            tvram_puts_at(row+2, 18, "[sqlite]", FAULT_CYAN);
             sputs(" [sqlite]\n");
         } else if (fault_eip >= KERNEL_LOAD_ADDR &&
             fault_eip < (u32)&__kernel_resident_end) {
-            tvram_puts_at(row+2, 18, "[.text]", TATTR_CYAN);
+            tvram_puts_at(row+2, 18, "[.text]", FAULT_CYAN);
             sputs(" [.text]\n");
         } else {
-            tvram_puts_at(row+2, 18, "[OUT OF CODE!]", TATTR_YELLOW);
+            tvram_puts_at(row+2, 18, "[OUT OF CODE!]", FAULT_YELLOW);
             sputs(" [OUT OF CODE!]\n");
         }
     }
 
     /* 原因 */
-    tvram_puts_at(row+3, 0, " Cause: ", TATTR_WHITE);
+    tvram_puts_at(row+3, 0, " Cause: ", FAULT_WHITE);
     sputs("Cause: ");
     if (error_code & PF_ERR_WRITE) {
-        tvram_puts_at(row+3, 8, "WRITE ", TATTR_YELLOW);
+        tvram_puts_at(row+3, 8, "WRITE ", FAULT_YELLOW);
         sputs("WRITE ");
     } else {
-        tvram_puts_at(row+3, 8, "READ  ", TATTR_YELLOW);
+        tvram_puts_at(row+3, 8, "READ  ", FAULT_YELLOW);
         sputs("READ  ");
     }
     if (error_code & 0x01) {
-        tvram_puts_at(row+3, 14, "R/O page", TATTR_YELLOW);
+        tvram_puts_at(row+3, 14, "R/O page", FAULT_YELLOW);
         sputs("R/O page\n");
     } else {
-        tvram_puts_at(row+3, 14, "Not-Present", TATTR_YELLOW);
+        tvram_puts_at(row+3, 14, "Not-Present", FAULT_YELLOW);
         sputs("Not-Present\n");
     }
 
@@ -505,14 +503,14 @@ void page_fault_handler(u32 error_code, u32 fault_addr, u32 fault_eip, u32 *regs
 
     /* exec実行中なら復帰、それ以外はシステム停止 */
     if (exec_nest_level > 0) {
-        tvram_puts_at(EXC_SCREEN_STATUS_ROW, 0, " >> Returning to shell...               ", TATTR_CYAN);
+        tvram_puts_at(EXC_SCREEN_STATUS_ROW, 0, " >> Returning to shell...               ", FAULT_CYAN);
         /* ここで _enable() してはいけない。IRQ ハンドラ内のフォルトだと
          * EOI 前に割り込みを開けて longjmp することになり、その IRQ が
          * 恒久ブロックされる。IF は exec_run の setjmp 復帰側で戻す。 */
         exec_fault_recover();
     }
 
-    tvram_puts_at(EXC_SCREEN_STATUS_ROW, 0, " System halted.                         ", TATTR_RED);
+    tvram_puts_at(EXC_SCREEN_STATUS_ROW, 0, " System halted.                         ", FAULT_RED);
     for (;;) { /* hlt */ }
 }
 

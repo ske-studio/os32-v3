@@ -311,6 +311,7 @@ OWN_HEADER += sys/platform/pc98/platform_install_layout.h|fixed_contract
 OWN_HEADER += sys/platform/pc98/platform_install_management.h|fixed_contract
 OWN_HEADER += sys/platform/pc98/platform_io.h|fixed_contract
 OWN_HEADER += sys/platform/pc98/platform_ledger.h|fixed_contract
+OWN_HEADER += sys/platform/pc98/platform_irq_gates.h|fixed_contract
 OWN_HEADER += sys/platform/pc98/platform_irq_limits.h|fixed_contract
 OWN_HEADER += sys/platform/pc98/platform_kprintf.h|fixed_contract
 OWN_HEADER += sys/platform/pc98/platform_link_inline.h|fixed_contract
