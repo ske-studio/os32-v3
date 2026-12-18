@@ -6,8 +6,9 @@ import re
 from statistics import median
 import subprocess
 import sys
+import zlib
 
-FIELDS = ("kind", "machine", "nic", "sha", "direction", "dest", "N", "trial",
+FIELDS = ("kind", "machine", "nic", "sha", "direction", "dest", "N", "C", "trial",
           "bytes", "elapsed_us", "payload_Bps", "crc32", "result")
 OPS = {"baseline": 3, "read": 4, "write": 5}
 LINE = re.compile(r"trial=(\d+) op=(\d+) offset=0 cold=0 elapsed_us=(\d+) "
@@ -42,6 +43,7 @@ def write_group(writer, meta, trials):
         writer.writerow(dict(meta, kind=kind, result=0, **{
             name: statistic([t[name] for t in trials])
             for name in ("elapsed_us", "payload_Bps", "bytes")}))
+    writer.writerow(dict(meta, kind="min", result=0, payload_Bps=min(t["payload_Bps"] for t in trials)))
     return True
 
 
@@ -82,23 +84,39 @@ def main(argv=None):
                    "--transport", "lan", "--timeout", str(a.timeout)]
             if a.endpoint:
                 cmd += ["--endpoint", a.endpoint]
-            cmd += ["cmd", "lanbench", direction, "--repeat", str(a.repeat)]
+            trials = []
             dest = ""
-            if direction == "baseline":
-                cmd += ["--seconds", str(a.seconds)]
-            else:
-                cmd += ["--bytes", str(a.bytes)]
-                if direction == "write":
-                    dest = "/host/lanwrite.bin"
-                    cmd += ["--path", dest]
-                elif a.dest:
-                    dest = a.dest
-                    cmd += ["--dest", dest]
-            run = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
-            trials = rows(run.stdout, a.repeat, direction, a.bytes)
+            for trial in range(1, a.repeat + 1):
+                args = ["cmd", "lanbench", direction, "--repeat", "1"]
+                if direction == "baseline":
+                    args += ["--seconds", str(a.seconds)]
+                else:
+                    args += ["--bytes", str(a.bytes)]
+                    if direction == "write":
+                        dest = "/host/lanwrite.bin"
+                        args += ["--path", dest]
+                        output = a.host_root / "lanwrite.bin"
+                        output.unlink(missing_ok=True)
+                    elif a.dest:
+                        dest = a.dest
+                        args += ["--dest", dest]
+                run = subprocess.run(cmd + args, stdout=subprocess.PIPE, text=True)
+                sample = rows(run.stdout if not run.returncode else "", 1, direction, a.bytes)[0]
+                if direction == "write" and not sample["result"]:
+                    length = crc = 0
+                    try:
+                        with output.open("rb") as stream:
+                            while chunk := stream.read(32768):
+                                length += len(chunk)
+                                crc = zlib.crc32(chunk, crc)
+                    except OSError:
+                        sample["result"] = -3
+                    if length != a.bytes or crc != sample["crc32"]:
+                        sample["result"] = -3
+                trials.append(dict(sample, trial=trial))
             meta = dict(machine=a.machine, nic=a.nic, sha=a.sha, direction=direction,
-                        dest=dest, N=a.repeat)
-            success &= write_group(writer, meta, trials) and run.returncode == 0
+                        dest=dest, N="", C="")
+            success &= write_group(writer, meta, trials)
     return int(not success)
 
 

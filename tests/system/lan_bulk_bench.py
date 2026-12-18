@@ -26,31 +26,33 @@ def verify(config):
     micro = [dict(pair.split("=") for pair in line.split()) for line in guest.stdout.splitlines()]
     if len(micro) != 16:
         raise Failure("missing micro trial")
-    for row in micro:
+    for index, row in enumerate(micro):
         n = int(row["bytes"])
         pattern = bytes(range(256)) * (n//256)
         if (int(row["crc32"]) != zlib.crc32(pattern) or row["result"] != "0"
-                or row["empty_us"] != "100" or row["elapsed_us"] != "0"):
+                or row["empty_us"] != "100" or int(row["elapsed_us"]) != (250 if index % 2 else 0)):
             raise Failure("micro timing or contents mismatch")
     text = (FIX / "read.txt").read_text()
     trials = rows(text, 4, "read", 100)
     output = io.StringIO()
     writer = csv.DictWriter(output, FIELDS)
     writer.writeheader()
-    meta = dict(machine="powermac", nic="gem", sha="abc", direction="read", dest="", N=4)
+    meta = dict(machine="powermac", nic="gem", sha="abc", direction="read", dest="", N="", C="")
     write_group(writer, meta, trials)
     records = list(csv.DictReader(io.StringIO(output.getvalue())))
-    if [r["elapsed_us"] for r in records] != ["20", "50", "10", "30", "25.0", "50", "50"]:
+    if [r["elapsed_us"] for r in records] != ["20", "50", "10", "30", "25.0", "50", "50", ""]:
         raise Failure("percentile mismatch")
     if [r["payload_Bps"] for r in records[:2]] != ["5000000", "2000000"]:
         raise Failure("throughput mismatch")
+    if records[-1]["kind"] != "min" or records[-1]["payload_Bps"] != "2000000":
+        raise Failure("minimum throughput mismatch")
     # With twenty observations the 95th percentile is the second largest.
     twenty = [dict(trials[0], elapsed_us=i) for i in range(20, 0, -1)]
     separate = io.StringIO()
     twenty_writer = csv.DictWriter(separate, FIELDS)
     twenty_writer.writeheader()
-    write_group(twenty_writer, dict(meta, N=20), twenty)
-    summary = list(csv.DictReader(io.StringIO(separate.getvalue())))[-3:]
+    write_group(twenty_writer, meta, twenty)
+    summary = list(csv.DictReader(io.StringIO(separate.getvalue())))[-4:-1]
     if [r["elapsed_us"] for r in summary] != ["10.5", "19", "20"]:
         raise Failure("percentile mismatch")
     if rows(text, 5, "read", 100)[-1]["result"] != -1:

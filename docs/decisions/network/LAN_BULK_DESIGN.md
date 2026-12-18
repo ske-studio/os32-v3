@@ -315,14 +315,14 @@ bulk 未実装の像とホストで M0 を完了できる。計測構成の観�
 
 |入口案・置き場|操作|出力・試験|
 |---|---|---|
-|両機種の userland/diag/lanbench.c、lanbench micro|1KiB/4MiB の memcpy・CRC32。整列と1Bずれ、予熱直後と測定前に作業領域を追い出した条件を分け、同じ反復数の空ループを差し引く|経過、バイト数、反復、空ループ費用、照合値。偽時計と既知 CRC、コピー後の全バイトを検査|
+|両機種の userland/diag/lanbench.c、lanbench micro|1KiB/2MiB の memcpy・CRC32。整列と1Bずれ、予熱直後と測定前に作業領域を追い出した条件を分け、同じ反復数の空ループを差し引く|経過、バイト数、反復、空ループ費用、照合値。偽時計と既知 CRC、コピー後の全バイトを検査|
 |lanbench sink / baseline / read / write|保存先単体、非転送、現行 /host の順。read/write は1呼出し最大32KiBで計4MiB、呼出し間に制御をアプリへ返す|呼出結果、実バイト、先頭から close 完了まで、内容 hash。短い read、部分書込、末尾不一致を検出|
 |sys/kern/kdebug/bulk_probe.c（測定構成のみ）、kdebug の開始・終了・読出し|旧 RX 入口、dispatch、引渡し、各コピー、yield の境界に採番。開始時にカウンタを初期化し、測定中はメモリに集計、終了後に回収|1枚の費用、コピー別 cycle、RX/TX IRQ 数、最長非 yield、idle/IRQ/FG の排他時間。割込みを挟む偽時系列で総和と busy 比を検査。時計能力不足は欠測を明示|
 |tools/lan_bulk_bench.py --mode baseline/legacy/bulk --csv FILE（案）|まず baseline で rshell 入力と gshell 更新を20回/秒。legacy と bulk の各方向でも同じ刺激を与える。送出と応答／表示確認を同じ時計で対にし、入力 queue 到達時刻と区別|試行ごとに機種・NIC・SHA・方向・保存先・cache・budget・N/C・実バイト・経過µs・payload B/s・CPU busy・drop/再送・p95/max を CSV。未着応答や表示未確認を成功標本にしない|
 |tests/system/lan_bulk_bench.py、tests/support/fixtures/lan_bulk_bench/、tests/registry.toml|既知の遅延列、欠測、close 遅延、欠落注入0/1、偽時計と guest 出力で集計を固定|中央値・nearest-rank p95・最大・非転送との差、ms/µs 換算を検査。max 欠落、close 前終了、転送なしを0ms扱いする変異を RED にする|
 
 - 共通書式 `lanbench micro|sink|baseline|read|write [--path P] [--dest D] [--repeat N] [--bytes B] [--seconds S]`。既定 P=/host/lanbench.bin、D=lanbench.out（書込可能な guest ディスクの作業ディレクトリ）、N=5、B=4194304、S=10。micro は固定2サイズ。baseline は S 秒無転送、sink は生成パターンを D に保存、read は P を読み検算、write は同パターンを P に保存。ディスク保存比較は read に明示した --dest へ順次保存。例 `lanbench read --path /host/read.bin --dest read.out --repeat 5`。host が read 用既知内容を事前配置し write は専用試験ファイルを使用。
-- 1反復につき準備後・最初の操作直前に開始、最後の close（保存比較は D も含む）直後に停止。micro は各サイズ・配置で直前に同じ領域を1回走査した温条件、別の8MiBを64B刻みで先頭から全走査した冷条件をこの順で測る。配列確保失敗は試行エラー。
+- 1反復につき準備後・最初の操作直前に開始、最後の close（保存比較は D も含む）直後に停止。micro は各サイズ・配置で直前に同じ領域を1回走査した温条件、後半2MiB（memcpy の dst）を64B刻みで全走査した冷条件をこの順で測る。配列確保失敗は試行エラー。
 - 測定像だけが既存 kdebug_call に LANBENCH_START / LANBENCH_STOP / LANBENCH_READ を登録。開始は集計をゼロにして稼働、停止は凍結、両者の戻りは0または負の OS32 エラー。READ は凍結後に版1の列（u64、native、順に elapsed_us, frames, dispatch_cycles, handoff_cycles, copy_cycles[経路ごと], rx_irq, tx_irq, max_no_yield_us, idle_us, irq_us, fg_us）を返す。copy の順は NIC→共通、共通→link、link→保存。lanbench が名前付き十進値を出力。IRQ は中断された区間を一時停止し、復帰時に再開。
 - host は rshell と gshell を別試行で各20Hz駆動。host_rshell の通知要求IDを刺激連番にし、rshell_lan のコマンド入力で echo した連番を rsh_lan_flush の出力で照合。gshell は gserial_link の通知で連番を受け、作業中の gshell 画面に連番を描画、wm の該当領域の flush_present 成功後に同じ ID の完了を gserial_link で返す。各対象で同一の転送操作を分割してアプリのイベント処理に戻す。host の未応答・未表示件数を記録し、1件でも欠測した試行は判定不能。
 - ホストが通知ごとの連番と送信時刻を保存し、同じ連番の応答・表示完了報告を回収。guest cycle と host 時刻の差は取らない。表示完了はアプリが該当更新を反映した地点で報告する。
@@ -430,3 +430,4 @@ int (*fg_service)(struct io_slice *slice);
 - N5 観測: kdebug_call の op は LANBENCH_START / LANBENCH_STOP / LANBENCH_READ を kdebug の op の表の末尾に足す (番号は表の次の空き、header は kdebug の op の定義と同じ所)。READ は 13×u64 = 104B の本体と、別欄の版 (u32)。渡された大きさが 104 と違えば OS32_ERR_INVAL。
 - 細かい点: nic_gem.c の bit 配置の注釈も H3 の変更先に入れる。
 - PM 決定 (段の大きさ): M0 は 1 段に収まらないので 3 つに分け、順に出す。M0a = lanbench の CLI (micro・sink・baseline・read・write) と tools/lan_bulk_bench.py の集計・CSV と試験 (kdebug と刺激なし、時間は lanbench の経過だけ)。M0b = kdebug の LANBENCH_START/STOP/READ と観測点 (bulk_probe)。M0c = rshell・gshell の刺激と表示完了の連番の経路 (N4) と遅延の集計。
+- M0a の直しで決めたこと (PM): PowerMac 7450 の単一確保上限は実測 5,787,616 B。両機種で前後 2MiB の領域を反復間で再利用する。冷条件の走査は P-II・G4 の L2 を追い出すが、7455 の 2MiB L3 の完全な追い出しは保証しない。

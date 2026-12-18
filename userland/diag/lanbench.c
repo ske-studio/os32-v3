@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <limits.h>
 
-enum { MICRO, SINK, BASELINE, READ, WRITE, CHUNK = 32768, LARGE = 4194304 };
+enum { MICRO, SINK, BASELINE, READ, WRITE, CHUNK = 32768, LARGE = 2097152 };
 static const char *const modes[] = {"micro", "sink", "baseline", "read", "write"};
 struct options {
     const char *path, *dest;
@@ -115,47 +115,43 @@ static u8 *aligned_buffer(void *base)
     return (u8 *)(((uintptr_t)base + 63) & ~(uintptr_t)63);
 }
 
-static void micro_trial(unsigned size, struct sample *s)
+static void micro_trial(u8 *a, unsigned size, struct sample *s)
 {
-    void *src = malloc(size + 64);
-    void *dst = s->op ? NULL : malloc(size + 64);
-    u8 *evict = s->cold ? malloc(2 * LARGE) : NULL;
-    if (!src || (!s->op && !dst) || (s->cold && !evict)) {
-        s->result = LB_ALLOC;
-        goto done;
-    }
-    u8 *a = aligned_buffer(src) + s->offset;
-    u8 *b = dst ? aligned_buffer(dst) + s->offset : NULL;
+    u8 *b = a + LARGE;
     pattern(a, size);
-    if (b) memset(b, 0, size);
-    if (evict) memset(evict, 1, 2 * LARGE);
+    memset(b, 0, LARGE);
+    /* Each trial times one pass over size bytes. */
+    unsigned passes = 1;
     uint64_t start = now(s);
-    __asm__ volatile("" ::: "memory");
+    for (volatile unsigned i = 0; i < passes; ++i)
+        __asm__ volatile("" ::: "memory");
     s->overhead = now(s) - start;
-    if (evict) scan(evict, 2 * LARGE);
+    if (s->cold) scan(b, LARGE);
     else {
         scan(a, size);
-        if (b) scan(b, size);
+        if (!s->op) scan(b, size);
     }
     start = now(s);
-    if (b) memcpy(b, a, size);
-    else s->crc = crc32_core_final(crc32_core_update(initial_crc(), a, size));
-    __asm__ volatile("" ::: "memory");
+    for (volatile unsigned i = 0; i < passes; ++i) {
+        if (!s->op) memcpy(b, a, size);
+        else s->crc = crc32_core_final(crc32_core_update(initial_crc(), a, size));
+        __asm__ volatile("" ::: "memory");
+    }
     uint64_t elapsed = now(s) - start;
     if (!s->result) s->elapsed = elapsed > s->overhead ? elapsed - s->overhead : 0;
     s->bytes = size;
-    if (b) {
+    if (!s->op) {
         if (memcmp(a, b, size)) s->result = LB_CONTENT;
         s->crc = crc32_core_final(crc32_core_update(initial_crc(), b, size));
     }
-done:
-    free(src);
-    free(dst);
-    free(evict);
+    if (s->crc != (size == LARGE ? 0xf2a904a4u : 0xb70b4c26u))
+        s->result = LB_CONTENT;
 }
 
 static int micro(unsigned repeat)
 {
+    /* Alignment and the one-byte offset apply to the whole pair. */
+    void *base = malloc(2 * LARGE + 64);
     const unsigned sizes[] = {1024, LARGE};
     int failed = 0;
     for (unsigned index = 0; index < 2; ++index)
@@ -164,10 +160,12 @@ static int micro(unsigned repeat)
     for (unsigned cold = 0; cold < 2; ++cold)
     for (unsigned t = 0; t < repeat; ++t) {
         struct sample s = {.trial=t+1, .op=op, .offset=offset, .cold=cold};
-        micro_trial(sizes[index], &s);
+        if (base) micro_trial(aligned_buffer(base) + offset, sizes[index], &s);
+        else s.result = LB_ALLOC;
         report(s);
         failed |= s.result;
     }
+    free(base);
     return !!failed;
 }
 
@@ -185,7 +183,7 @@ static int positive(const char *word, unsigned *value)
 
 int main(int argc, char **argv, KernelAPI *api)
 {
-    struct options o = {"/host/lanbench.bin", "lanbench.out", 5, LARGE, 10, MICRO, 0};
+    struct options o = {"/host/lanbench.bin", "lanbench.out", 5, 4194304, 10, MICRO, 0};
     bench_api = api;
     if (argc < 2 || !strcmp(argv[1], "--help")) {
         puts("lanbench micro|sink|baseline|read|write [--path P] [--dest D] [--repeat N] [--bytes B] [--seconds S]");
