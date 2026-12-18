@@ -17282,6 +17282,24 @@ mutations = [
 ]
 
 [[check]]
+id = "lan_bulk_rx"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "3. 選択再送・credit・優先順位" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/net/bulk_rx.c", "sys/net/bulk_rx.h", "sys/net/bulk_wire.h", "sys/include/endian_le.h", "tests/support/fixtures/lan_bulk_rx_host.c", "tests/support/fixtures/lan_bulk_vectors.txt", "tests/system/lan_bulk_wire.py"]
+environment = "linux-cross"
+arch = { host = ["local"] }
+needs = []
+expect = "順次保存・重複・窓端・保存失敗・PROBE・期限での ACK と引渡した全バイトを照合"
+limits = "ホストの偽保存先と時計。実リンク・保存装置は統合段"
+gates = ["push", "main"]
+mutations = [
+ { id = "advance_bitmap", config = "local", when = "after_build", replace = "sys/net/bulk_rx.c", old = "rx->recv_bits >>= 1", new = "rx->recv_bits = 0", fail = "bulk receiver mismatch" },
+ { id = "late_pair", config = "local", when = "after_build", replace = "sys/net/bulk_rx.c", old = "rx->saved >= 2", new = "rx->saved >= 3", fail = "bulk receiver mismatch" },
+ { id = "late_timer", config = "local", when = "after_build", replace = "sys/net/bulk_rx.c", old = "now + 1000", new = "now + 1001", fail = "bulk receiver mismatch" },
+]
+
+[[check]]
 id = "in2_diag_host"
 x86_seconds = { pc98 = 40 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }
