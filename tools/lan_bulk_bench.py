@@ -1,5 +1,7 @@
-"""Run M0a guest measurements through the existing LAN rshell."""
+"""Measure LAN throughput and optional 20 Hz foreground input or display latency."""
 import argparse
+import base64
+import time
 import csv
 from pathlib import Path
 import re
@@ -12,7 +14,8 @@ PROBE = ("elapsed_us", "frames", "dispatch_cycles", "handoff_cycles", "copy_nic_
          "copy_link_cycles", "copy_save_cycles", "rx_irq", "tx_irq", "max_no_yield_us",
          "idle_us", "irq_us", "fg_us")
 FIELDS = ("kind", "machine", "nic", "sha", "direction", "dest", "N", "C", "trial",
-          "bytes", "elapsed_us", "payload_Bps", "crc32", "result", "tick_hz", "probe_elapsed_us", *PROBE[1:])
+          "bytes", "elapsed_us", "payload_Bps", "crc32", "result", "tick_hz", "probe_elapsed_us", *PROBE[1:],
+          "stim", "stim_count", "stim_missing", "median_ms", "p95_ms", "max_ms", "latency_verdict")
 OPS = {"baseline": 3, "read": 4, "write": 5}
 LINE = re.compile(r"trial=(\d+) op=(\d+) offset=0 cold=0 elapsed_us=(\d+) "
                   r"empty_us=0 bytes=(\d+) crc32=(\d+) result=(-?\d+)")
@@ -62,9 +65,105 @@ def write_group(writer, meta, trials):
     return True
 
 
+def latency(sent, received, missed_slots=0):
+    delays = sorted((received[k] - t) / 1_000_000 for k, t in sent.items() if k in received)
+    count = len(sent) + missed_slots
+    missing = count - len(delays)
+    result = dict(stim_count=count, stim_missing=missing, latency_verdict="indeterminate")
+    if delays:
+        p95 = delays[(95 * len(delays) - 1) // 100]
+        result.update(median_ms=median(delays), p95_ms=p95, max_ms=delays[-1])
+        if not missing:
+            result["latency_verdict"] = "pass" if p95 <= 50 and delays[-1] <= 100 else "fail"
+    return result
+
+
+def foreground_trial(a, direction, dest):
+    from remote_transport import CommandTransport
+    transport = CommandTransport(endpoint=a.endpoint)
+    mode = "cui" if a.stim == "rshell" else "gui"
+    sent, received = {}, {}
+    missed_slots = 0
+
+    def command(line):
+        result = transport.request(mode, line, a.timeout)
+        if not result.get("complete"):
+            raise ValueError(f"{line}: {result.get('error', result.get('state'))}")
+        body = base64.b64decode(result["body_b64"]).removesuffix(b"\x04").decode("ascii")
+        return re.sub(r"^gs:[0-9a-f]{8} ", "", body, flags=re.MULTILINE)
+
+    def collect(finish):
+        result = transport.call("stim_results", a.timeout, finish=finish)
+        finished = False
+        for row in result["records"]:
+            if row["id"] in sent and row["received"] is not None:
+                received[row["id"]] = row["received"]
+                finished |= row["finished"]
+        return finished
+
+    sample = dict(trial=1, result=-1)
+    try:
+        collect(True)
+        count = a.seconds if direction == "baseline" else a.bytes
+        args = f"lanbench begin {direction} {count}"
+        if direction == "read" and dest:
+            args += " " + dest
+        if "started" not in command(args).splitlines():
+            raise ValueError("foreground trial did not start")
+        period = 50_000_000
+        due = time.monotonic_ns()
+        stop = due + (a.seconds if direction == "baseline" else a.timeout) * 10**9
+        while due < stop:
+            time.sleep(max(0, due - time.monotonic_ns()) / 10**9)
+            late = min(time.monotonic_ns(), stop) - due
+            skipped = max(0, late // period)
+            missed_slots += skipped
+            due += skipped * period
+            if due >= stop:
+                break
+            event = transport.call("stim", a.timeout, mode=mode)
+            if event.get("ok"):
+                sent[event["id"]] = event["sent"]
+            else:
+                missed_slots += 1
+            due += period
+            finished = collect(False)
+            if finished and direction != "baseline":
+                break
+        deadline = time.monotonic() + a.timeout
+        while time.monotonic() < deadline:
+            collect(False)
+            if len(received) == len(sent):
+                break
+            time.sleep(0.01)
+        collect(True)
+        while True:
+            output = command("lanbench result")
+            if "pending" not in output.splitlines() or time.monotonic() >= deadline:
+                probe = dict(re.findall(r"^probe(\d+)=(\d+)\s*$", output, re.MULTILINE))
+                if len(probe) == len(PROBE):
+                    output += "\nREAD=1 " + " ".join(f"{name}={probe[str(i)]}" for i, name in enumerate(PROBE))
+                # The foreground prints clock metadata after its trial line.
+                hz = re.search(r"^tick_hz=(\d+)", output, re.MULTILINE)
+                if hz:
+                    output = hz[0] + "\n" + output
+                sample = rows(output, 1, direction, a.bytes)[0]
+                break
+            time.sleep(0.05)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"{a.stim} {direction}: {exc}", file=sys.stderr)
+    finally:
+        transport.close()
+    sample.update(latency(sent, received, missed_slots), stim=a.stim)
+    if sample["result"]:
+        sample["latency_verdict"] = "indeterminate"
+    return sample
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mode", required=True, choices=("baseline", "legacy", "bulk"))
+    p.add_argument("--stim", choices=("rshell", "gshell"))
     p.add_argument("--csv", required=True, type=Path)
     p.add_argument("--machine")
     p.add_argument("--nic")
@@ -115,8 +214,11 @@ def main(argv=None):
                     elif a.dest:
                         dest = a.dest
                         args += ["--dest", dest]
-                run = subprocess.run(cmd + args, stdout=subprocess.PIPE, text=True)
-                sample = rows(run.stdout if not run.returncode else "", 1, direction, a.bytes)[0]
+                if a.stim:
+                    sample = foreground_trial(a, direction, dest)
+                else:
+                    run = subprocess.run(cmd + args, stdout=subprocess.PIPE, text=True)
+                    sample = rows(run.stdout if not run.returncode else "", 1, direction, a.bytes)[0]
                 if direction == "write" and not sample["result"]:
                     length = crc = 0
                     try:
@@ -128,6 +230,8 @@ def main(argv=None):
                         sample["result"] = -3
                     if length != a.bytes or crc != sample["crc32"]:
                         sample["result"] = -3
+                if a.stim and sample["result"]:
+                    sample["latency_verdict"] = "indeterminate"
                 trials.append(dict(sample, trial=trial))
             meta = dict(machine=a.machine, nic=a.nic, sha=a.sha, direction=direction,
                         dest=dest, N="", C="")

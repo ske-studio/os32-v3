@@ -33,17 +33,6 @@ static uint64_t now(struct sample *s)
     return ((uint64_t)hi << 32) | lo;
 }
 
-static char *decimal64(char buf[21], uint64_t value)
-{
-    char *p = buf + 20;
-    *p = 0;
-    do {
-        *--p = '0' + value % 10;
-        value /= 10;
-    } while (value);
-    return p;
-}
-
 static void report_trial(const struct sample *s)
 {
     char elapsed[21], overhead[21];
@@ -89,31 +78,6 @@ static void report(const struct sample *s)
     puts("");
 }
 
-static void pattern(u8 *buf, unsigned size)
-{
-    for (unsigned i = 0; i < size; ++i) buf[i] = (u8)i;
-}
-
-/* One foreground step for the CLI and the later shell event loops. */
-static void file_chunk(int fd, int out, int reading, unsigned remaining,
-                       u8 *buf, u32 *crc, struct sample *s)
-{
-    unsigned n = remaining;
-    if (n > CHUNK) n = CHUNK;
-    int got = reading ? bench_api->sys_read(fd, buf, n) : bench_api->sys_write(fd, buf, n);
-    s->result = transfer_result(got, n, reading);
-    if (got > 0) {
-        *crc = crc32_core_update(*crc, buf, got);
-        s->bytes += got;
-        if (reading && !s->result) {
-            for (int i = 0; i < got; ++i)
-                if (buf[i] != (u8)i) { s->result = LB_CONTENT; break; }
-        }
-        if (!s->result && out >= 0)
-            s->result = transfer_result(bench_api->sys_write(out, buf, n), n, 0);
-    }
-}
-
 static void file_trial(const struct options *o, struct sample *s)
 {
     int reading = o->mode == READ;
@@ -132,7 +96,7 @@ static void file_trial(const struct options *o, struct sample *s)
         if (out < 0) s->result = LB_OPEN;
     }
     while (!s->result && s->bytes < o->bytes) {
-        file_chunk(fd, out, reading, o->bytes - s->bytes, buf, &crc, s);
+        file_chunk(bench_api, fd, out, reading, o->bytes - s->bytes, buf, &crc, &s->bytes, &s->result);
         if (!s->result && s->bytes < o->bytes) bench_api->sys_yield();
     }
     if (!s->result && reading && bench_api->sys_read(fd, buf, 1) != 0) s->result = LB_TAIL;

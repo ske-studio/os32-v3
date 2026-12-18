@@ -109,7 +109,8 @@ class OperatorSocket:
         op = req.get('op')
         fields = {'probe': {'op'}, 'submit': {'op', 'mode', 'line'},
                   'result': {'op', 'id', 'wait_ms'}, 'resume': {'op'},
-                  'notice': {'op', 'wait_ms'}, 'log': {'op'}}
+                  'notice': {'op', 'wait_ms'}, 'log': {'op'}, 'stim': {'op', 'mode'},
+                  'stim_results': {'op', 'finish'}}
         optional = {'timeout_ms'} if op == 'submit' else set()
         if (not isinstance(op, str) or op not in fields or
                 not fields[op] <= set(req) <= fields[op] | optional):
@@ -123,6 +124,19 @@ class OperatorSocket:
                 hello=self.operator.session is not None, submit_timeout_ms=True,
                 ready={k: ready[k] for k in ('mode', 'last_id', 'state')} if ready else None,
                 pending=dict(id=pending['id'], state=pending['state'].lower()) if pending else None))
+        elif op == 'stim':
+            if req['mode'] not in ('gui', 'cui'):
+                raise ValueError('mode')
+            try:
+                ident, sent = self.operator.stimulate(req['mode'])
+            except RuntimeError as exc:
+                self._error(client, 'NOT_READY', str(exc))
+                return
+            self._send(client, dict(ok=True, id=ident, sent=sent))
+        elif op == 'stim_results':
+            if type(req['finish']) is not bool:
+                raise ValueError('finish')
+            self._send(client, dict(ok=True, records=self.operator.stimulus_results(req['finish'])))
         elif op == 'submit':
             if req['mode'] not in ('cui', 'gui', 'diag') or not isinstance(req['line'], str):
                 raise ValueError('submit')

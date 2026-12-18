@@ -1,6 +1,7 @@
 #ifndef LANBENCH_CORE_H
 #define LANBENCH_CORE_H
 
+#include <stdint.h>
 #include "../../lib/crc32_core.inc"
 
 enum { LB_OK, LB_ALLOC, LB_CLOCK, LB_OPEN, LB_READ, LB_WRITE, LB_CONTENT, LB_TAIL };
@@ -15,4 +16,41 @@ static u32 initial_crc(void)
 {
     return CRC32_INIT;
 }
+static char *decimal64(char buf[21], uint64_t value)
+{
+    char *p = buf + 20;
+    *p = 0;
+    do {
+        *--p = '0' + value % 10;
+        value /= 10;
+    } while (value);
+    return p;
+}
+
+
+static void pattern(u8 *buf, unsigned size)
+{
+    for (unsigned i = 0; i < size; ++i) buf[i] = (u8)i;
+}
+
+/* One foreground step for the CLI and the later shell event loops. */
+static void file_chunk(KernelAPI *api, int fd, int out, int reading, unsigned remaining,
+                       u8 *buf, u32 *crc, unsigned *bytes, int *result)
+{
+    unsigned n = remaining;
+    if (n > 32768) n = 32768;
+    int got = reading ? api->sys_read(fd, buf, n) : api->sys_write(fd, buf, n);
+    *result = transfer_result(got, n, reading);
+    if (got > 0) {
+        *crc = crc32_core_update(*crc, buf, got);
+        *bytes += got;
+        if (reading && !*result) {
+            for (int i = 0; i < got; ++i)
+                if (buf[i] != (u8)i) { *result = LB_CONTENT; break; }
+        }
+        if (!*result && out >= 0)
+            *result = transfer_result(api->sys_write(out, buf, n), n, 0);
+    }
+}
+
 #endif

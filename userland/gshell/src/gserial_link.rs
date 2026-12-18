@@ -64,6 +64,15 @@ impl Link {
         self.drop = self.drop.saturating_add((bytes.len()-n) as u32);
         if has_end(&self.body[..self.len], &self.id) { self.frozen = true; }
     }
+    /// The WM calls this only after the rectangle containing this ID reached VRAM.
+    pub fn presented(&mut self, id: &[u8], active: bool, now: u32) {
+        let mut line = Line { bytes: [0; REMOTE_GSERIAL_LINE_MAX as usize], n: 0 };
+        let ident = core::str::from_utf8(id).unwrap();
+        let state = if active { "active" } else { "finished" };
+        if write!(line, "gs:{} presented {}\r\ngs:{} end 0\r\n", ident, state, ident).is_ok() {
+            self.emit(id, &line.bytes[..line.n], now);
+        }
+    }
     pub fn pending(&self) -> bool { self.frozen || self.notice_len != 0 || self.h >= 0 }
     /// Cooperative GUI-release gate: caller keeps WM polling until false.
     /// Timeouts discard the output so the host retains UNKNOWN.
@@ -214,4 +223,23 @@ fn has_end(bytes: &[u8], id: &[u8]) -> bool {
     if !line.starts_with(b"gs:") || line.get(3..11) != Some(id) { return false; }
     let rc = match line.get(11..).and_then(|s| s.strip_prefix(b" end ")) { Some(rc) => rc, None => return false };
     !rc.is_empty() && rc.iter().all(u8::is_ascii_digit)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn present_freezes_matching_command_output() {
+        // All fields are integers, byte arrays, booleans or Option<u32>.
+        let mut link: Link = unsafe { core::mem::zeroed() };
+        link.h = -1;
+        link.last = Some(42);
+        link.id = *b"0000002a";
+        link.presented(b"00000029", true, 10);
+        assert!(!link.frozen);
+        link.presented(b"0000002a", true, 10);
+        assert!(link.frozen);
+        assert_eq!(&link.body[..link.len], b"gs:0000002a presented active\r\ngs:0000002a end 0\r\n");
+    }
 }

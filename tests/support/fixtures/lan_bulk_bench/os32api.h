@@ -1,3 +1,5 @@
+#ifndef FIXTURE_LANBENCH_OS32API_H
+#define FIXTURE_LANBENCH_OS32API_H
 #include <stdint.h>
 #include <fcntl.h>
 typedef uint32_t u32;
@@ -19,3 +21,4 @@ typedef struct {
 #define LANBENCH_START 22U
 #define LANBENCH_STOP 23U
 #define LANBENCH_READ 24U
+#endif

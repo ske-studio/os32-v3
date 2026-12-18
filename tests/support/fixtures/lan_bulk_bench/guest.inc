@@ -1,6 +1,7 @@
 #define main guest_main
 #include "userland/diag/lanbench.c"
 #undef main
+#include "userland/shell/lanbench_session.c"
 
 static uint64_t clock_us = UINT32_MAX - 100;
 static unsigned calls;
@@ -48,6 +49,19 @@ int main(void)
         file_trial(&o, &file);
         if (file.elapsed != 1100 || file.result != expected[fault]) return 4;
     }
+    fault = NORMAL;
+    if (lanbench_start(&api, "read 65537") || !lb.active) return 5;
+    lanbench_step();
+    if (!lb.active || lb.bytes != 32768) return 6;
+    lanbench_step();
+    if (!lb.active || lb.bytes != 65536) return 7;
+    lanbench_step();
+    if (lb.active || lb.result != LB_READ) return 8; /* Short final read. */
+    if (lanbench_start(&api, "write 65537")) return 9;
+    lanbench_step();
+    lanbench_step();
+    lanbench_step();
+    if (lb.active || lb.result || lb.bytes != 65537) return 10;
     measuring = 1;
     return micro(1);
 }

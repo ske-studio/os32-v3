@@ -1,4 +1,4 @@
-"""期待の出所: LAN_BULK_DESIGN の追記 2026-12-19 §7 M0。"""
+"""期待の出所: LAN_BULK_DESIGN の追記 2026-12-19 §7 M0・N4。"""
 import csv
 import io
 from pathlib import Path
@@ -10,12 +10,57 @@ import zlib
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.support.media import Failure, main
-from tools.lan_bulk_bench import FIELDS, PROBE, rows, write_group
+from tools.lan_bulk_bench import FIELDS, PROBE, latency, rows, write_group
+
+from tools.host_rshell import Operator
 
 FIX = Path("tests/support/fixtures/lan_bulk_bench")
 
 
 def verify(config):
+    sent = {i: i*50_000_000 for i in range(1, 21)}
+    received = {i: sent[i] + (i+31)*1_000_000 for i in reversed(sent)}
+    received[20] = sent[20] + 100_000_000
+    summary = latency(sent, received)
+    if (summary["median_ms"], summary["p95_ms"], summary["max_ms"], summary["latency_verdict"]) != (41.5, 50, 100, "pass"):
+        raise Failure("stimulus distribution mismatch")
+    received[20] += 1
+    if latency(sent, received)["latency_verdict"] != "fail":
+        raise Failure("maximum latency ignored")
+    del received[1]
+    summary = latency(sent, received)
+    if (summary["stim_missing"], summary["latency_verdict"]) != (1, "indeterminate"):
+        raise Failure("missing stimulus accepted")
+
+    class Transport:
+        generation = 7
+        def notify_number(self, svc, kind, data):
+            self.wire = data
+
+    transport = Transport()
+    op = Operator(transport)
+    op.session_start(10)
+    boot = "a"*32
+    for mode in ("cui", "gui"):
+        op.accept_ready(7, 10, boot, mode, "none", "idle")
+        ident, _ = op.stimulate(mode)
+        i = ident.encode()
+        if mode == "cui":
+            wire = i + b" lanbench echo\n"
+            body = b"> lanbench echo\n" + i + b" active\n\x04"
+        else:
+            wire = b"\x01" + i + b" lanbench present\n"
+            body = b"gs:" + i + b" presented active\r\ngs:" + i + b" end 0\r\n"
+        if transport.wire != wire:
+            raise Failure("stimulus framing mismatch")
+        for bad in (body.replace(i, b"deadbeef"), body[:-3]):
+            op.accept_output(7, 10, boot, ident, 0, bad, len(bad), mode)
+            if op.stimulus_results(False):
+                raise Failure("unconfirmed stimulus accepted")
+        op.accept_output(7, 10, boot, ident, 0, body, len(body), mode)
+        records = op.stimulus_results(True)
+        if len(records) != 1 or records[0]["id"] != ident or records[0]["received"] is None:
+            raise Failure("stimulus confirmation missing")
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "guest"
         subprocess.run(["cc", "-O2", "-I.", "-I" + str(FIX), "-x", "c",

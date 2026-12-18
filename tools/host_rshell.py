@@ -51,6 +51,7 @@ class Operator:
         self.results = {}
         self.last_out = None
         self.dup_out = 0
+        self.stimuli = {}
 
     def session_start(self, session):
         self.session = session
@@ -105,6 +106,31 @@ class Operator:
         if (pending is not None and pending.get('accepted') and
                 pending.get('gui_ready') and pending.get('gui_notice')):
             pending['state'] = 'done'
+
+    def stimulate(self, mode):
+        if self.session is None or not self.ready or self.ready['mode'] != mode:
+            raise RuntimeError('not ready')
+        ident = '%08x' % self.next_id
+        self.next_id += 1
+        wire = ident.encode('ascii')
+        if mode == 'cui':
+            service, data = RSHELL, wire + b' lanbench echo\n'
+        else:
+            service, data = GSERIAL, b'\x01' + wire + b' lanbench present\n'
+        sent = time.monotonic_ns()
+        self.stimuli[ident] = dict(sent=sent, received=None, finished=False,
+                                   boot=self.ready['boot'], mode=mode)
+        self.notify.notify_number(service, EXECUTE, data)
+        return ident, sent
+
+    def stimulus_results(self, finish):
+        records = []
+        for ident, row in list(self.stimuli.items()):
+            if row['received'] is not None:
+                records.append(dict(id=ident, received=row['received'], finished=row['finished']))
+            if finish or row['received'] is not None:
+                del self.stimuli[ident]
+        return records
 
     def submit(self, mode, line, client, timeout_ms=RESULT_TIMEOUT_MS):
         deadline = time.monotonic() + timeout_ms / 1000
@@ -168,6 +194,21 @@ class Operator:
     def accept_output(self, generation, session, boot, ident, dropped, body, length, mode):
         if not self._valid_output(generation, session, boot, ident, dropped, body, length, mode):
             return False
+        stimulus = self.stimuli.get(ident)
+        if stimulus and stimulus['mode'] == mode and stimulus['boot'] == boot.lower():
+            received = time.monotonic_ns()
+            wire = ident.encode('ascii')
+            for finished in (False, True):
+                state = b' finished' if finished else b' active'
+                if mode == 'gui':
+                    expected = [b'gs:' + wire + b' presented' + state, b'gs:' + wire + b' end 0']
+                    lines = body.splitlines()
+                else:
+                    expected = [b'> lanbench echo', wire + state]
+                    lines = body[:-1].splitlines() if body.endswith(b'\x04') else []
+                if not dropped and lines == expected and stimulus['received'] is None:
+                    stimulus.update(received=received, finished=finished)
+            return True
         if mode == 'gui' and ident == '!':
             if (not body.startswith(b'gs:! ') or not body.endswith(b'\n') or
                     len(body.splitlines()) != 1):

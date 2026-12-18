@@ -35,7 +35,10 @@ KB_GUI_BINS ?= $(addprefix $(KB_SH_OUT)/,gshell.bin c-gui/term.bin c-gui/sh.bin)
 endif
 ifeq ($(IMAGE),powermac)
 ifneq ($(PPC_FD_PROFILE),1)
+# The C-GUI acceptance root also carries term/sh and has no room for the bench.
+ifneq ($(PPC_C_GUI),1)
 KB_ROOT_BINS += $(KB_SH_OUT)/lanbench.bin
+endif
 KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
 endif
 KB_MUCOM_BIN := $(KB_SH_OUT)/mucom-build/mucom.bin

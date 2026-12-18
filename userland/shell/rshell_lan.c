@@ -1,5 +1,6 @@
 /* LAN_OPERATOR_DESIGN §§2–3, X10. Called by the foreground at a line boundary. */
 #include "shell.h"
+#include "lanbench_session.h"
 #include "cmd_output.h"
 #include "../../sys/include/remote_control.h"
 #include "../../sys/include/con_sink.h"
@@ -283,6 +284,7 @@ static int read_rshell_notice(HostNotice *notice)
  * a changed generation already discards its old mailbox entries in the kernel. */
 void rsh_lan_reset(void)
 {
+    lanbench_cancel();
     HostNotice notice;
     unsigned int discarded = 0;
     if (!notice_unavailable && generation && g_api->host_notice_read) {
@@ -375,6 +377,7 @@ int rsh_lan_poll(void)
     int captured = 0;
     u32 dropped;
     if (notice_unavailable) return OS32_ERR_AGAIN;
+    lanbench_step();
     accepting = 0;
     if (hold.held && (!exchange_limit() || hold.tries >= RSH_HOLD_TRIES)) {
         trace_add("out_drop");
@@ -422,7 +425,23 @@ int rsh_lan_poll(void)
         g_api->kprintf(ATTR_WHITE, "%s", line);
         g_api->kprintf(ATTR_WHITE, "%s", "\n");
         trace_add("execute_start");
-        accepting = rsh_lan_execute(line);
+        if (str_startswith(line, "lanbench begin ")) {
+            int status = lanbench_start(g_api, line + sizeof("lanbench begin ") - 1);
+            g_api->kprintf(ATTR_WHITE, "%s\n", status ? "failed" : "started");
+        } else if (str_eq(line, "lanbench echo")) {
+            g_api->kprintf(ATTR_WHITE, "%08x %s\n", (unsigned)id, lanbench_active() ? "active" : "finished");
+        } else if (str_eq(line, "lanbench result")) {
+            char report[768];
+            lanbench_report(report, sizeof(report));
+            char *line_start = report;
+            for (;;) {
+                char *next = strchr(line_start, '\n');
+                if (next) *next = 0;
+                g_api->kprintf(ATTR_WHITE, "%s\n", line_start);
+                if (!next) break;
+                line_start = next + 1;
+            }
+        } else accepting = rsh_lan_execute(line);
         trace_add("execute_end");
         (void)sh_refused_take();
     }

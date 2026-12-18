@@ -327,6 +327,7 @@ fn draw_and_present() {
     }
     super::reserve(&mut st).unwrap();
     trace(|t| t.presents.clear());
+    assert!(!wm::present_lanbench(&mut st, b"0000002a"));
     wm::queue_present(&st, a);
     assert!(!gx::has_pending());
     gx::queue(a);
@@ -357,6 +358,12 @@ fn draw_and_present() {
     trace(|t| t.format = gx::INDEX8);
     assert_eq!(gx::refresh_info(), 0);
     run_cursor(&mut st);
+
+    // LAN_BULK_DESIGN §7 M0/N4: completion follows this ID's successful present.
+    trace(|t| { t.presents.clear(); t.fail = 1; });
+    assert!(!wm::present_lanbench(&mut st, b"0000002a"));
+    trace(|t| { assert_eq!(t.presents, [[0,0,64,16]]); t.fail = 0; });
+    assert!(wm::present_lanbench(&mut st, b"0000002b"));
 
     // A visible window makes normal desktop fills smaller than the whole DRAW.
     st.z_count = 1;
