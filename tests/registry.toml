@@ -17321,6 +17321,30 @@ mutations = [
 ]
 
 [[check]]
+id = "lan_bulk_tx"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "3. 選択再送・credit・優先順位" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/net/bulk_tx.c", "sys/net/bulk_tx.h", "sys/net/bulk_wire.h", "sys/include/endian_le.h", "tests/system/lan_bulk_wire.py", "tests/support/fixtures/lan_bulk_tx_host.c", "tests/support/fixtures/lan_bulk_vectors.txt"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "偽 NIC・時計・読み出し元で DATA と ACK の窓、再送期限、保存待ちと終端を照合"
+limits = "実機、link と NIC の統合は後段"
+gates = ["push", "main"]
+mutations = [
+    { id = "burst_stop", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "fresh && f >= tx->grant", new = "fresh && (f >= tx->grant || f >= tx->base + tx->nmax)", fail = "bulk sender trace mismatch" },
+    { id = "grant_add", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "tx->grant = grant;", new = "tx->grant += grant;", fail = "bulk sender trace mismatch" },
+    { id = "ack_origin", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "bulk_frame_bit(f - base)", new = "bulk_frame_bit(f - tx->base)", fail = "bulk sender trace mismatch" },
+    { id = "early_timeout", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "NIC_TIMEOUT = 1000000", new = "NIC_TIMEOUT = 200000", fail = "bulk sender trace mismatch" },
+    { id = "normal_abort", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "le32_wr(close.abort, tx->aborting);", new = "le32_wr(close.abort, 0);", fail = "bulk sender trace mismatch" },
+    { id = "lost_failure", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "tx->failed_offset = le32_rd(msg->failed_offset);", new = "tx->failed_offset = 0;", fail = "bulk sender trace mismatch" },
+    { id = "short_grant", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "grant != expected", new = "grant > expected", fail = "bulk sender trace mismatch" },
+    { id = "peer_failure_no_close", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "abort_transfer(tx, now, tx->status);", new = "tx->state = BULK_FAILED;", fail = "bulk sender trace mismatch" },
+    { id = "closed_overwrites_status", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "if (!tx->status) tx->status = (i32)le32_rd(msg->status);", new = "tx->status = (i32)le32_rd(msg->status);", fail = "bulk sender trace mismatch" },
+]
+
+[[check]]
 id = "in2_diag_host"
 x86_seconds = { pc98 = 40 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }
