@@ -92,6 +92,12 @@ endif
 `build/select.mk` は `IMAGE_ORDER` が `kboot` の時に `image_owned` で CPU・機種の入力を選び、
 `GAS_KERNEL = $(GAS_SELECTED)` とする。PowerMac の ASM 列は空。
 
+試験の構成から実機種を引く式は `tests/support/product.py` の
+`cpu, machine = product_target(config)`。pc98 は x86 と pc98、
+`tests/support/media.py` の `PPC` 各構成は ppc と powermac を返す。
+`TARGETS` には検査専用の x86 と pcat もある。製品照会では pcat と未知の構成を拒否する。
+所有の照合は CPU 固有なら左、機種固有なら右を使う。翻訳先は `CLANG_TARGET[cpu]` で引く。
+
 ## 5. 段
 
 以下はビルド統合当時の実装記録。現行の像と出力は §3-1 を参照。

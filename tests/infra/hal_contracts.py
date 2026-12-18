@@ -6,20 +6,24 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main
-from tests.support.product import recipes
+from tests.support.product import product_target, recipes
+
+
+CPU_PROBE = {"x86": ("ret", "ud2", "qemu-i386"), "ppc": ("blr", "trap", "qemu-ppc")}
 
 
 def verify(config):
+    cpu, machine = product_target(config)
+    ret, trap, runner = CPU_PROBE[cpu]
     objects, _ = recipes(config)
-    sources = ["sys/platform/pc98/d2_bind.c", "sys/hal/input/input_service.c",
-               "sys/hal/time/clock_service.c", "tests/support/hal_pc98.c"]
-    pc98 = config == "pc98"
-    if not pc98:
-        sources = ["sys/platform/powermac/system.c", "sys/platform/powermac/input_boot.c",
-                   "sys/platform/powermac/usb_platform.c", "sys/kern/input_legacy.c",
-                   *sources[1:3], "tests/support/hal_powermac.c"]
-    sources.append("sys/hal/input/mouse_pointer.c")
-    if pc98:
+    sources = {
+        "pc98": ["sys/platform/pc98/d2_bind.c"],
+        "powermac": ["sys/platform/powermac/system.c", "sys/platform/powermac/input_boot.c",
+                     "sys/platform/powermac/usb_platform.c", "sys/kern/input_legacy.c"],
+    }[machine]
+    sources.extend(["sys/hal/input/input_service.c", "sys/hal/time/clock_service.c",
+                    f"tests/support/hal_{machine}.c", "sys/hal/input/mouse_pointer.c"])
+    if machine == "pc98":
         sources.append("sys/dev/char/rtc.c")
     commands = {s: cmd for s, cmd in objects.values()}
     folder = Path("build/out/hal-contract-probe")
@@ -55,7 +59,7 @@ def verify(config):
         cmd = commands.get(src, commands[sources[0]])
         flags = [x for x in cmd if x.startswith(("-I", "-D"))]
         flags.extend(["-D__cdecl=", "-DCHECK_INPUT=" + str(int(config != "powermac"))])
-        if not pc98:
+        if cpu == "ppc":
             flags.extend(["-msdata=none", "-msoft-float", "-fno-short-enums"])
         if src == "sys/dev/char/rtc.c":
             (folder / "io.h").write_text("u8 inp(u16); void outp(u16, u8); void io_wait(void);\n")
@@ -75,10 +79,10 @@ def verify(config):
                      "kbd_stop_mouse_sample", "pointer_position"}
     stubs.write_text("\n".join(f".global {name}\n{name}: {instruction}"
                                for line in names for name in [line.split()[-1]] if not name.startswith("__real_")
-                               for instruction in [("ret" if pc98 else "blr") if name in registrations else ("ud2" if pc98 else "trap")]))
+                               for instruction in [ret if name in registrations else trap]))
     exe = folder / "probe"
     subprocess.run([prefix + "gcc", "-nostdlib", "-static", *compiled, stubs, *wrap, "-o", exe], check=True)
-    if subprocess.run(["qemu-i386" if pc98 else "qemu-ppc", exe]).returncode:
+    if subprocess.run([runner, exe]).returncode:
         raise Failure("HAL event did not reach registered service")
 
 

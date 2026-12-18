@@ -7,12 +7,13 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main
-from tests.support.product import build, layer_inventory, private_imports, recipes
+from tests.support.product import TARGETS, product_target, build, layer_inventory, private_imports, recipes
 
 
 def target_wrong(config, owner):
-    targets = ("x86", "pc98") if config == "pc98" else ("ppc", "powermac")
-    return owner["kind"] in ("CPU固有実装", "機種固有実装") and owner["target"] not in targets
+    cpu, machine = TARGETS[config]
+    return ((owner["kind"] == "CPU固有実装" and owner["target"] != cpu)
+            or (owner["kind"] == "機種固有実装" and owner["target"] != machine))
 
 
 def rule(config, reader, header):
@@ -97,7 +98,7 @@ def observe_nasm(source, cpp, intermediate, args):
 def verify(config):
     inventory = layer_inventory(config)
     nasm = {}
-    goals = ("kernel", "userland/shell.elf", "userland/sh.elf") if config == "pc98" else ("kernel",)
+    goals = ("kernel", "userland/shell.elf", "userland/sh.elf") if product_target(config)[1] == "pc98" else ("kernel",)
     objects, links = recipes(config, goals, nasm=nasm)
     edges = set()
     errors = set()

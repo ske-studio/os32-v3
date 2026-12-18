@@ -8,7 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main, make
-from tests.support.product import flags, recipes
+from tests.support.product import CLANG_TARGET, TARGETS, product_target, flags, recipes
 from tests.infra.c_dialect import options
 
 # Parameter positions in paging.h and the machine MMU interface.
@@ -48,7 +48,7 @@ def observe(source, argv, config, errors, observed):
     if cpp.returncode:
         raise OSError(cpp.stderr.decode())
     data = cpp.stdout
-    target = "i386-unknown-linux-gnu" if config == "pc98" else "powerpc-none-elf"
+    target = CLANG_TARGET[TARGETS[config][0]]
     ast = subprocess.run(["clang", "-target", target, "-ffreestanding", "-Wno-everything",
                           "-x", "c", "-", "-fsyntax-only", "-Xclang", "-ast-dump=json"],
                          input=data, capture_output=True)
@@ -118,19 +118,23 @@ def observe(source, argv, config, errors, observed):
     visit(json.loads(ast.stdout))
 
 
+def goals(config):
+    return ("kernel", "build/out/loader_hdd_measure.bin") if product_target(config)[1] == "pc98" else ("kernel",)
+
+
 def verify(config):
-    objects, _ = recipes(config, ("kernel", "build/out/loader_hdd_measure.bin") if config == "pc98" else ("kernel",))
+    objects, _ = recipes(config, goals(config))
     errors, observed = set(), set()
     units = {(s, tuple(a)) for s, a in objects.values() if s.endswith(".c") and s != "lib/sqlite3/sqlite3.c"}
     if not units:
         raise OSError("empty product C selection")
     for source, argv in sorted(units):
         observe(source, argv, config, errors, observed)
-    if config == "pc98" and observed != BOOT:
+    if product_target(config)[1] == "pc98" and observed != BOOT:
         errors.add(f"stale boot exceptions: {sorted(BOOT - observed)}")
     if errors:
         raise Failure("\n".join(sorted(errors)))
 
 
 if __name__ == "__main__":
-    main(lambda config: make(*flags(config), "kernel", *(["build/out/loader_hdd_measure.bin"] if config == "pc98" else [])), verify)
+    main(lambda config: make(*flags(config), *goals(config)), verify)

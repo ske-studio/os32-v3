@@ -1,4 +1,5 @@
 """Compile common C against an empty second x86 machine. See docs/design/build/pcat.md."""
+import ast
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from functools import cache
@@ -11,10 +12,13 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path.cwd()
 sys.path.insert(0, str(ROOT))
+from tests.support.product import TARGETS, product_target
 from tests.support.media import Failure, main, make
+from sdk.target_profile import PROFILES
 from tests.support.tracked import paths
 from tools.ownership import Inventory
 
@@ -66,7 +70,7 @@ def inputs():
 
 
 def product(image, *args):
-    arch, platform = ("x86", "pc98") if image == "pc98" else ("ppc", "powermac")
+    arch, platform = product_target(IMAGES[image])
     if image == "pc98":
         args = ("--eval", "override INC_CPU = x86", "--eval", "override INC_MACHINE = pcat", *args)
     return subprocess.check_output(["make", "-j1", "CCACHE=", "ARCH="+arch, "PLATFORM="+platform,
@@ -478,7 +482,7 @@ def observe(job, name, retry=False):
     return dict(cause=cause, waiting=HW in seen, retry=blocked(log))
 
 
-def report(rows, excluded):
+def report(rows, excluded, targets):
     PROOF.mkdir(parents=True, exist_ok=True)
     lines = ["# x86 pcat 共通 C の観測", "", f"入力 {len(rows)} 件。再試行は初回に加算しない。", ""]
     lines.extend(["|像|用途|入力|初回成功|初回失敗|代用|", "|---|---|---:|---:|---:|---:|"])
@@ -523,6 +527,10 @@ def report(rows, excluded):
               f"platform_hwb_addr.h 提供者待ち {sum(r.get('waiting', False) for r in rows)} 件。",
               "失敗の先は未到達。定数・割り込み配線・起動順は別途監査。",
               "対象別の機能、定義、代用と初回到達の有無は分割 JSON に記録。"]
+    save(PROOF/"targets.json", targets)
+    lines += ["", "## 構成と提供者", "", "|構成|CPU|機種|SDK target|ABI|提供者|製品照会|未提供理由|",
+              "|---|---|---|---|---|---|---|---|"]
+    lines.extend("|" + "|".join([name, *row]) + "|" for name, row in targets.items())
     (PROOF/"LIST.md").write_text("\n".join(lines)+"\n")
     save(PROOF/"excluded.json", excluded)
     parts = {}
@@ -537,7 +545,45 @@ def report(rows, excluded):
     print((PROOF/"index.json").read_text())
 
 
+POWER_MAC = ("ppc", "powermac", "ppc-powermac", "powerpc-sysv", "powermac", "可", "なし")
+EXPECTED_TARGETS = {
+    "pc98": ("x86", "pc98", "x86-pc98", "i386-cdecl", "pc98", "可", "なし"),
+    "pcat": ("x86", "pcat", "x86-pcat", "未登録", "未登録", "否", "SDK 未登録"),
+    "core": POWER_MAC, "link": POWER_MAC, "sh": POWER_MAC, "link-sh": POWER_MAC,
+    "powermac": POWER_MAC, "neg1": POWER_MAC,
+}
+
+
+def verify_targets():
+    generator = ROOT / "sdk/gen_kapi.py"
+    # The generator runs on import. Read only its provider declaration.
+    providers = next(ast.literal_eval(node.value) for node in ast.walk(ast.parse(generator.read_text()))
+                     if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                     and node.targets[0].id == "KAPI_PROVIDERS")
+    targets = {}
+    for name, (cpu, machine) in TARGETS.items():
+        key = f"{cpu}-{machine}"
+        profile = PROFILES.get(key, {})
+        try:
+            product_target(name)
+            product = "可"
+        except Failure:
+            product = "否"
+        targets[name] = (cpu, machine, key, profile.get("call_abi") or "未登録",
+                         providers.get(key, "未登録"), product, "なし" if key in PROFILES else "SDK 未登録")
+    for name, expected in EXPECTED_TARGETS.items():
+        check(targets.get(name) == expected, f"wrong target {name}: {targets.get(name)}")
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "gen"
+        result = subprocess.run([sys.executable, "-B", generator, "--target", "x86-pcat", "--out-dir", out],
+                                capture_output=True, text=True)
+        check(result.returncode == 1 and result.stderr == "ERROR: unknown target x86-pcat\n"
+              and not out.exists(), f"wrong pcat rejection: {result.stderr}")
+    return targets
+
+
 def verify(config):
+    targets = verify_targets()
     queries, jobs, excluded = plan()
     for image, q in queries.items():
         sources = {j["src"] for j in jobs.values() if j["image"] == image and j["purpose"] == "product"}
@@ -595,7 +641,7 @@ def verify(config):
         rows.append(row)
     check(expected_files == {p.stem for p in (OUT/"records").glob("*.json")}, "extra result")
     check(any(r["first"][0] == "成功" and "/lib/crc32.c/" in r["key"] for r in rows), "no common success")
-    report(rows, excluded)
+    report(rows, excluded, targets)
 
 
 if __name__ == "__main__":

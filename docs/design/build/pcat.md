@@ -6,6 +6,28 @@
 `make -f build/targets/x86-pcat.mk ARCH=x86 PLATFORM=pcat common-compile` で観測し、
 登録検査の verify で入力と結果を照合する。製品の選択器に pcat は渡さない。
 
+`tests/infra/x86_pcat_common_compile.py` の `verify` は製品の照会に先立ち、
+`tests/support/product.py` の `TARGETS` と `product_target`、`sdk/target_profile.py` の
+`PROFILES`、`sdk/gen_kapi.py` の `KAPI_PROVIDERS` を照合する。
+`targets.json` は構成名をキーに次の順で記録し、`LIST.md` に同じ表を出す。
+共通 C の `index.json` にこの表は含めない。
+
+|構成|CPU|機種|SDK target|ABI|提供者|製品照会|未提供理由|
+|---|---|---|---|---|---|---|---|
+|pc98|x86|pc98|x86-pc98|i386-cdecl|pc98|可|なし|
+|core, link, sh, link-sh, powermac, neg1|ppc|powermac|ppc-powermac|powerpc-sysv|powermac|可|なし|
+|pcat|x86|pcat|x86-pcat|未登録|未登録|否|SDK 未登録|
+
+生成器は `require` で SDK 利用可否を確認してから提供者を引き、未指定なら書き込み前に拒否する。
+呼出アダプタは ABI、スロットと外部宣言は提供者で選ぶ。
+x86-pcat の実生成は終了値 1、標準エラー `ERROR: unknown target x86-pcat`、
+指定した出力先が未作成の三条件を満たすこと。
+
+既存 8 構成の欠落・列の不一致と拒否条件の変化は失敗とする。追加構成は一覧に載せ、
+SDK 登録がなければ理由を「SDK 未登録」、あれば「なし」とする。
+同じ入力で提供を確認した段で固定期待を更新し、拒否の検査を生成物とリンクの検査に替える。
+全件の成功を求めるのは提供者の整備後とする。
+
 - `tests/infra/x86_pcat_common_compile.py` の `plan` では pc98 の写しで
   `build/sources/order.mk`、`build/sources/common.mk`、`build/arch/x86-sources.mk` だけを
   x86・pcat として読み、機種と機能の入力、PC-98 の本体・末尾・ASM・モジュールの順表が空であることを確かめる。

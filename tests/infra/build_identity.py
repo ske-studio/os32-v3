@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.product import product_target
 from tests.support.media import (Failure, ppc_output, main, ppc_build, ppc_verify,
                                  require, x86_build, x86_verify)
 sys.path.insert(0, str(Path("tools").resolve()))
@@ -17,17 +18,20 @@ from build_compare import artifacts
 
 def inventory(config):
     root = Path.cwd()
-    if config == "pc98":
+    _, machine = product_target(config)
+    if machine == "pc98":
         paths = artifacts(root, True)
         paths.update(p for p in Path("packages").iterdir() if p.is_file())
         paths.update(Path(".").rglob("*.o"))
         presence = set()
-    else:
+    elif machine == "powermac":
         folder = ppc_output(config)
         paths = set(Path(".").rglob("*.o")) | {folder / "PPCKERN.ELF", folder / "boot.iso"}
         presence = {folder / "boot.iso"}
         if folder / "root_image_blob.o" in paths:
             presence.add(folder / "root_image_blob.o")
+    else:
+        raise Failure(f"unsupported machine {machine}")
     result = {}
     for path in sorted(paths | presence):
         if path in presence:
@@ -44,7 +48,8 @@ def inventory(config):
 def build(config):
     os.environ.pop("OS32_CI_BUNDLE", None)
     os.environ.pop("OS32_PRODUCT_DIR", None)  # Two independent clean builds.
-    build_media, verify_media = (x86_build, x86_verify) if config == "pc98" else (ppc_build, ppc_verify)
+    media = {"pc98": (x86_build, x86_verify), "powermac": (ppc_build, ppc_verify)}
+    build_media, verify_media = media[product_target(config)[1]]
     # The caller supplies an isolated candidate with no previous build products.
     with tempfile.TemporaryDirectory() as tmp:
         twin = Path(tmp) / "candidate"

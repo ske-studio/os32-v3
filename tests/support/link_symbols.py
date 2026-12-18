@@ -4,7 +4,7 @@ import re
 import os
 import subprocess
 
-from tests.support.product import commands
+from tests.support.product import CLANG_TARGET, TARGETS, commands
 
 
 def references(config, links, folder):
@@ -85,7 +85,7 @@ def data_declarations(cmd, config):
     for match in re.finditer(rb'^# \d+ "([^"]+)".*$', cpp, re.M):
         positions.append(match.end())
         files.append(os.path.normpath(match[1].decode()))
-    cpu = "i386-unknown-linux-gnu" if config == "pc98" else "powerpc-none-elf"
+    cpu = CLANG_TARGET[TARGETS[config][0]]
     result = subprocess.run(["clang", "-target", cpu, "-x", "cpp-output", "-ffreestanding",
                              "-Wno-everything", "-fsyntax-only", "-Xclang", "-ast-dump=json", "-"],
                             input=cpp, capture_output=True)

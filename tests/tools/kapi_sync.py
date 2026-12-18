@@ -48,6 +48,14 @@ def build(config):
         if config != "pc98":
             gen = next(iter(make_values(config, ["KB_GEN"], tree)["KB_GEN"]))
             subprocess.run(["make", "-B", *flags(config), gen + "/stamp"], cwd=tree, check=True)
+            if config == "link-sh":
+                source = (tree / gen / "sys/kapi/kapi_generated.c").read_text()
+                halt = re.search(r"\bwrap_sys_halt\(void\)\s*\{([^}]*)}", source)
+                if not halt or "arch_kapi_wait_once()" not in halt[1] or "sys_halt()" in halt[1]:
+                    raise Failure("wrong link-sh halt provider")
+                adapter = tree / gen / "sys/include/ppc_kapi_adapter_generated.h"
+                if not adapter.is_file() or not adapter.stat().st_size:
+                    raise Failure("missing link-sh KAPI adapter")
             products = {name: path for name, path in products.items() if name.startswith("sdk/")}
             for path in (tree / gen / "sdk").rglob("*"):
                 if path.is_file():

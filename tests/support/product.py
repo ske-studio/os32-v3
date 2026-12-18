@@ -7,8 +7,24 @@ from tools.ownership import Inventory
 from tests.support.media import Failure, PPC, PPC_MAKE, make
 
 
+TARGETS = {"pc98": ("x86", "pc98"), "pcat": ("x86", "pcat"),
+           **{name: ("ppc", "powermac") for name in PPC}}
+CLANG_TARGET = {"x86": "i386-unknown-linux-gnu", "ppc": "powerpc-none-elf"}
+
+
+def product_target(config):
+    if config == "pcat" or config not in TARGETS:
+        raise Failure(f"unsupported product {config}")
+    return TARGETS[config]
+
+
 def flags(config):
-    return [] if config == "pc98" else [*PPC_MAKE, *PPC[config][0]]
+    _, machine = product_target(config)
+    if machine == "pc98":
+        return []
+    if machine == "powermac":
+        return [*PPC_MAKE, *PPC[config][0]]
+    raise Failure(f"unsupported machine {machine}")
 
 
 def build(config):
@@ -16,7 +32,7 @@ def build(config):
 
 
 def sqlite_directory(config, root, *, make_args=()):
-    if config == "pc98":
+    if product_target(config)[1] != "powermac":
         return None
     values = make_values(config, ["KB_OUT", "KB_BODY_OUT"], root, make_args=make_args)
     if not values["KB_BODY_OUT"] or values["KB_BODY_OUT"] == values["KB_OUT"]:
@@ -106,7 +122,7 @@ def make_values(config, names, root=None, *, make_args=()):
 
 def layer_inventory(config):
     inventory = Inventory(Path.cwd())
-    if config != "pc98":
+    if product_target(config)[1] == "powermac":
         for declaration in make_values(config, ["KB_GENERATED_OWNERS"])["KB_GENERATED_OWNERS"]:
             path, *owner = declaration.split("|")
             existing = inventory.tables["OWN_GENERATED"].setdefault(path, owner)
