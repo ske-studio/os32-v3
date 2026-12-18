@@ -111,7 +111,7 @@ begin 成功時に所有 GX に作業面と専用状態を持たせる。借用�
 - R1-1 まで旧初期化・提示・スクロール・色・直接転送も同じ所有判定で拒否し、void は無操作。旧 shutdown で専用状態を破棄させない。gfx_osri_show・osri_show は gfx_osri_view の gfx2_planar_bound 拒否を維持。
 - gfx_core.c の enter_display 冒頭で旧 init と GX enter を gfx_kapi_claim → appslot_gfx_claim より前に拒否する。gfx_enter_for の APP_ID_SHELL 直通枝にも start_display 前に同じ判定を置く。CUI の同期起動でも owner 更新・表示開始を許さず、画面を取らない子の起動は制限しない。park/yield 中も所有を維持し WM は描画停止を続ける。
 
-end は saved を両ページに強制転送し、通常 GX 用に display_scroll(0,H,0,0) 相当の PRAM（SAD1=SAD2=0、SL1=400、SL2=0）を設定する。原点0、A4h と gfx_display_page は P、A6h は P xor 1 とし、静止16色を DAC に戻す。通常 present は呼ばない。GX の draw・saved・空の dirty は変えず、専用状態・履歴を解除して lib が面を解放。次の通常部分提示は P に直書きする。
+end は saved を両ページに強制転送し、通常 GX 用に display_scroll(0,H,0,0) 相当の PRAM（SAD1=SAD2=0、SL1=400、SL2=0）を設定する。原点0、A4h と gfx_display_page は P、A6h は P xor 1 とし、再生側で復帰済みの静止色は再送しない。通常 present は呼ばない。GX の draw・saved・空の dirty は変えず、専用状態・履歴を解除して lib が面を解放。次の通常部分提示は P に直書きする。
 
 leave、通常退出、異常終了、park 後の STOP では GUI の stop_display と CUI の shutdown_display の両方で、所有確認・経路選択後、最初の invalidate と raster reset の双方より前に共通の解除処理を呼ぶ。専用中だけ履歴と専用状態を破棄し、原点を通常 PRAM・論理0に戻す。子の再転送と開始時 DP/DAC への書戻しは省く。GUI は D1 §2.1 通り gfx_resume_parent → restore_parent で binding 付き親を1回復元。start_display の DP=0/WP=1 から全面確定1回で DP=1/WP=0、親の画素・静止色・原点0を得る。譲渡前の DP を戻す処理は追加しない。CUI は通常 shutdown のページ0・表示停止に進み、色は専用再生が復元済みの静止色を保ち、以降はコンソールに従う。停止後の gfx_exit_stop で再解除しない。
 
@@ -119,12 +119,13 @@ SDK は手動 end 成功時、または gx_close が所有 GX の closed を立�
 
 ### 行色
 
-静止色は begin 時の16色に固定。変更は end 後に GX で行う。pc98_raster は矩形履歴・ページに触れない。旧 with_raster 相当は全面 present 成功後に再生し、失敗時は再生だけ再試行する。
+静止色は begin 時の16色に固定。変更は end 後に GX で行う。pc98_raster は矩形履歴・ページに触れない。旧 with_raster 相当は全面 present 成功後に1回だけ再生する。
 
-splash_raster.c の既存上限200件（GFX_RASTER_MAX_ENTRIES） までの1件以上、物理行0〜399、昇順で 2行（SPLASH_RASTER_MIN_GAP）以上、番号・RGB 各0〜15 を全件検査。専用初回は pc98_splash_raster_begin の測定完了時だけ checked を確定する。既存状態で checked でも dynamic_ok=0 かつ NO_SYNC なら未測定として扱う。測定中の NO_SYNC は IO で未測定に戻し、次回再測定。測定完了で OK かつ dynamic_ok=0 の時だけ走査条件非対応の NOSYS。適用中の失敗は有効な測定値を維持する。pc98_splash_raster_table の内部処理に任意の結果出力を設け、今回の capture_fall 取りこぼし、未適用・破棄の有無だけを知らせる。時刻と late は既存診断に限る。既存 OSRI 呼出しは出力なしで従来の戻り値を維持する。
+splash_raster.c の既存上限200件（GFX_RASTER_MAX_ENTRIES） までの1件以上、物理行0〜399、昇順で 2行（SPLASH_RASTER_MIN_GAP）以上、番号・RGB 各0〜15 を全件検査。専用初回は pc98_splash_raster_begin の測定完了時だけ checked を確定する。既存状態で checked でも dynamic_ok=0 かつ NO_SYNC なら未測定として扱う。測定中の NO_SYNC は IO で未測定に戻し、次回再測定。測定完了で OK かつ dynamic_ok=0 の時だけ走査条件非対応の NOSYS。適用中の失敗は有効な測定値を維持する。
+[行色表の再生設計](../display/RASTER_LEAN_DESIGN.md) に従って番号ごとの変化成分だけを書く。200 行の診断は物理 398、400 行は 399 を使う。下降捕捉漏れ・HBLANK 窓切れ・可視終端では残りを計数し成功を返す。再生は繰り返さない。入口 IF=0、同期不能・時計取得失敗は IO。
 
-専用再生は帰線開始時に静止色をロードしてから行0を適用する。同期失敗、捕捉漏れ、未適用・破棄は IO とし、途中適用でも直ちに静止色を全復元して返す。遅延だけで全件適用できた場合は成功。成功時も次の帰線開始まで待ち静止色を復元して返す。末尾色を翌フレームに残さない。この待ちの失敗も同じ IO 扱い。連続再生のフレーム間隔は未測定。
-復元は既存の wait_bit で VSYNC の high を待ち、既に high なら直ちに行う。割込みなどで帰線全体をまたぐ遅延は前提外とし、その場合は表示に末尾色が1フレーム残り得るが次の提示で戻る。
+適用済みの最終色が静止色と異なる場合だけ、新しい VSYNC 上昇で差分を戻す。書き始めの期限を過ぎたときは次の上昇を待つ。装置故障で上昇が取れない場合だけ同期なしで戻して IO。
+
 
 ## 4　D8 §4〜6 への差込み
 
@@ -174,7 +175,7 @@ POLICY_DEV §1・2・10 に沿って通常の描画・スクロール・行色�
 |予約・窓・他人・表示層ありを拒否。専用中の cursor show/move、overlay、旧口、mode 切替で層・表・DAC 不変|所有照合省略、カーソル拒否省略（隠れた位置の変更も検出）、旧色変更を許可|
 |P=0/1 各200/400行で負差・折返し後に非ゼロ原点で連続2反転。空 dirty で end 直後に通常 PRAM、部分直書き後も P、次の全面で P xor 1。両面・A4h/A6h・SAD/SL・DAC を照合|ページ加算の混入、反転時の SAD 更新省略、SL 倍率削除、強制転送省略、end にページ付き SAD を残す、通常部分も反転|
 |初回同期失敗は IO → 次回再測定成功、測定済み非対応は NOSYS、適用失敗後は測定値再利用|NO_SYNC を非対応で固定、毎回再測定|
-|行0・399、間隔違反、行0後の捕捉漏れ、遅延のみ、終端未適用、翌フレームの DAC と画像・履歴不変、OSRI 従来結果|間隔検査削除、遅延のみで失敗、捕捉漏れを成功扱い、色復元削除、再生時に再反転|
+|行0・399、間隔違反、行0後の捕捉漏れ、遅延のみ、終端未適用、翌フレームの DAC と画像・履歴不変、OSRI 従来結果|間隔検査削除、遅延のみで失敗、捕捉漏れを IO 扱い、色復元削除、再生時に再反転|
 |手動 end 後の退出、CUI leave → 同一プロセスで再取得・begin → 退出、end なし退出・異常終了、park → STOP で各取得につき停止・解除・面回収各1回。GUI 親は譲渡前 DP=0/1 の両方で親の画素・静止色・原点0、復帰後 DP=1/WP=0、復帰1回、CUI は表示・アクセスともページ0・原点0・静止色で停止|譲渡前 DP を再設定、親を二重提示、shutdown 側解除削除、解除を invalidate 後に移動、原点復元削除|
 |close の leave 前失敗で面保持、成立後の回収失敗で面解放済み、再試行しても解放計1回|先行解放、二重解放|
 |両 CPU の予約口・世代・リンク、PowerMac と PC-98 非対象 backend 各々の NOSYS・共通表示|旧位置を1件戻す、非対応を成功扱い|

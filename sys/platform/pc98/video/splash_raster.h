@@ -13,7 +13,7 @@
 #define SPLASH_RASTER_31K_DEN 3147u
 #define SPLASH_RASTER_VISIBLE_LINES 400u
 #define SPLASH_RASTER_MIN_GAP 2u
-#define SPLASH_RASTER_PER_LINE 1u /* stage 0: single-color logo only */
+#define SPLASH_RASTER_PER_LINE 1u /* one index per physical row */
 #define SPLASH_RASTER_SYNC_TIMEOUT_US 100000u
 #define SPLASH_RASTER_MEASURE_PERIODS 8u
 #define SPLASH_RASTER_PERIOD_PERCENT 100u
@@ -81,7 +81,7 @@ struct SplashRaster {
     u32 checked, dropped, unapplied;
 };
 
-/* Owned here; reset at gfx_init/shutdown (connected by L0), lazy on first use.
+/* Owned here; reset at gfx_init/shutdown and SYNC changes, lazy on first use.
  * begin/frame/table return OK or NO_SYNC and also set last_result.
  * A timing mismatch is a completed begin with dynamic_ok=0; fixed color works.
  * Stage 0 frame accepts count=0; OSRI differences are added in stage 2. */

@@ -177,6 +177,8 @@ int gfxsync_mode(const GfxSyncCtx *ctx) { return GFXSYNC_SHADOW; }
 void gfxsync_unbind(GfxSyncCtx *ctx) { }
 int gfx2_sync_publish(u32 kind, u32 head, GfxSyncCtx *ctx) { return 0; }
 
+static unsigned resets;
+void pc98_splash_raster_reset(void) { ++resets; }
 static int exercise(unsigned alt)
 {
     bank = 9;
@@ -197,8 +199,9 @@ static int exercise(unsigned alt)
     if (!pegc_probe() || bank || bank_accesses != 1 + alt ||
         s_window_base != (alt ? PEGC_LINEAR_ALT_BASE : PEGC_LINEAR_BASE)) return 1;
     bank_accesses = 0;
+    resets = 0;
     gfx_backend_pegc.init();
-    if (!s_active || linear != PEGC_LINEAR_ON || packed != PEGC_PIXFMT_PACKED ||
+    if (resets != 1 || !s_active || linear != PEGC_LINEAR_ON || packed != PEGC_PIXFMT_PACKED ||
         palette_writes != 256 || !restored) return 1;
     int x = 3, y = 2, width = 9, height = 3;
     for (u32 i = 0; i < sizeof(shadow); ++i) shadow[i] = 1 + i % 253;
@@ -211,7 +214,7 @@ static int exercise(unsigned alt)
             if (display[alt][off] != expect || display[!alt][off] != 0x47) return 1;
         }
     gfx_backend_pegc.shutdown();
-    if (bad_io || s_active || linear != PEGC_LINEAR_OFF || cursors != 1 ||
+    if (resets != 2 || bad_io || s_active || linear != PEGC_LINEAR_OFF || cursors != 1 ||
         gfx_current_height != GFX_HEIGHT || sync_writes != 2 ||
         hsync_writes[0] != PEGC_HSYNC_31KHZ || hsync_writes[1] != PEGC_HSYNC_24KHZ ||
         gfx_counters.commits != 1) return 1;

@@ -29,7 +29,7 @@ PC-98 標準の 16 色の画面で、行ごとにパレットを書き換える�
 ## 寿命と口の契約
 
 - 状態の実体は `splash_raster.c` の static 1 つ。`pc98_splash_raster_state()` は初回の利用で `begin` を呼び (遅延判定)、以後は同じ状態を貸す。
-- `pc98_splash_raster_reset()` は、gfx の初期化の入口 (`sys/hal/gfx/gfx_core_init.inc`) と `gfx_shutdown` (`sys/hal/gfx/gfx_core.c`) から `display_provider_raster_reset` (`sys/platform/pc98/gfx_selector_lifecycle.inc`) 経由で呼ばれる。判定の結果を次の gfx_init へ持ち越さない。
+- `pc98_splash_raster_reset()` は、gfx の初期化の入口 (`sys/hal/gfx/gfx_core_init.inc`) と `gfx_shutdown` (`sys/hal/gfx/gfx_core.c`) から `display_provider_raster_reset` (`sys/platform/pc98/gfx_selector_lifecycle.inc`) 経由で呼ばれる。PEGC の周波数・SYNC 設定前にも破棄する。200/400 の高さだけの変更や取りこぼしでは再測定しない。専用口は初回測定で同期不能なら checked を戻し次回測り直す。
 - `begin`・`frame`・`table` は `SPLASH_RASTER_OK` (0) か `SPLASH_RASTER_NO_SYNC` (-1) を返し、last_result にも残す。
 - 行ごとの画像の再生 (`pl_v2_*`) は別のファイル ([splash_raster_play.c](splash_raster_play.c.md)) で、この状態を借りるだけ。
 

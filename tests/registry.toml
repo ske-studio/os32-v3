@@ -3771,17 +3771,38 @@ x86_seconds = { pc98 = 7 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.1 現行入口と分担" }
 subsystem = "input"
 level = "L1"
-sources = ["tests/support/host_compile.py", "sys/platform/pc98/boot_splash.c", "sys/platform/pc98/splash_image.c", "sys/platform/pc98/video/splash_raster_image.c", "sys/platform/pc98/video/splash_raster_image.h", "sys/kern/gfx/osri/gfx_osri_key.h", "sys/platform/pc98/video/splash_raster_run.c", "sys/platform/pc98/video/splash_raster.c", "sys/platform/pc98/video/splash_raster_plan.c", "sys/platform/pc98/video/splash_raster_play.c", "tests/input/input_work_hid.py", "tests/support/fixtures/input_policy/osri_work.c", "sys/platform/pc98/video/backend_pc98_osri.c", "sys/kern/idle_work.c", "sys/kern/io_work.c"]
+sources = ["sys/platform/pc98/video/legacy_display.c", "sys/platform/pc98/video/splash_raster.h", "tests/support/host_compile.py", "sys/platform/pc98/boot_splash.c", "sys/platform/pc98/splash_image.c", "sys/platform/pc98/video/splash_raster_image.c", "sys/platform/pc98/video/splash_raster_image.h", "sys/kern/gfx/osri/gfx_osri_key.h", "sys/platform/pc98/video/splash_raster_run.c", "sys/platform/pc98/video/splash_raster.c", "sys/platform/pc98/video/splash_raster_plan.c", "sys/platform/pc98/video/splash_raster_play.c", "tests/input/input_work_hid.py", "tests/support/fixtures/input_policy/osri_work.c", "sys/platform/pc98/video/backend_pc98_osri.c", "sys/kern/idle_work.c", "sys/kern/io_work.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "起動画像とロゴは Esc で片付け、無入力・通常キーで各 8 秒・3 秒の予算を使う。最後の待ちの Esc は消え、通常キーは残る。固定・動的画像とも各フレームの開始前に他サービスが1回進み、動的画像は協調後の取消・延長と残時間を反映し、描画完了・取消後のパレットとテキストが復元される。PC98Row は色を戻して最大3回再試行し、同期期限切れは即IO"
+expect = "起動画像とロゴは Esc で片付け、無入力・通常キーで各 8 秒・3 秒の予算を使う。最後の待ちの Esc は消え、通常キーは残る。固定・動的画像とも各フレームの開始前に他サービスが1回進み、動的画像は協調後の取消・延長と残時間を反映し、描画完了・取消後のパレットとテキストが復元される。RASTER_LEAN_DESIGN の両入口で差分 OUT と復帰、測定の共有、局所失敗は1回で成功 を照合"
 limits = "GDC の VSYNC・HBLANK と時刻は fixture。実 player の全パレット OUT と行1の色変更を照合。実機の走査線タイミングは対象外"
 gates = ["push", "main"]
 mutations = [
     { id = "leave_last_esc", config = "pc98", when = "after_build", replace = "sys/platform/pc98/boot_splash.c", old = "i < KBD_BUF_SIZE", new = "i < 0", fail = "OSRI frame probe 13" },
     { id = "ignore_logo_esc", config = "pc98", when = "after_build", replace = "sys/platform/pc98/boot_splash.c", old = "if (gfx_osri_key(0, 1) == 0) break;", new = "(void)gfx_osri_key(0, 1);", fail = "OSRI frame probe 32" },
-    { id = "no_raster_retry", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "#define RASTER_RETRIES 3u", new = "#define RASTER_RETRIES 0u", fail = "OSRI frame probe 8" },
+    { id = "drop_is_io", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "++s->dropped;", new = "++s->dropped; return SPLASH_RASTER_NO_SYNC;", fail = "OSRI frame probe 52" },
+    { id = "repeat_table", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "int failed = finish(applied, rgb) || rc;", new = "int failed = finish(applied, rgb) || rc; if (s->dropped) play_table(s, n, &applied);", fail = "OSRI frame probe 52" },
+    { id = "extra_index", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "outp(PAL_IDX_PORT, c->index);", new = "outp(PAL_IDX_PORT, 12); outp(PAL_IDX_PORT, c->index);", fail = "OSRI frame probe 51" },
+    { id = "skip_restore", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "if (!n) return 0;\n    u32 budget", new = "if (rgb || !n) return 0;\n    u32 budget", fail = "OSRI frame probe 55" },
+    { id = "keep_same", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "if (!c.mask) continue;", new = "if (!c.mask) c.mask = 7;", fail = "OSRI frame probe 57" },
+    { id = "swap_green", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "outp(PAL_G_PORT, (c->rgb >> 4) & 15);", new = "outp(PAL_R_PORT, (c->rgb >> 4) & 15);", fail = "OSRI frame probe 62" },
+    { id = "omit_blue", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "if (c->mask & BLUE)", new = "if (0)", fail = "OSRI frame probe 57" },
+    { id = "lose_unapplied", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "++s->dropped;\n    s->unapplied += n - *applied;", new = "++s->dropped;", fail = "OSRI frame probe 52" },
+    { id = "restore_unvisited", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "finish(applied, rgb)", new = "finish(n, rgb)", fail = "OSRI frame probe 55" },
+    { id = "restore_earlier", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "if (seen & (1u << idx)) continue;", new = "if (0) continue;", fail = "OSRI frame probe 51" },
+    { id = "empty_wait", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "if (!n) return 0;\n    u32 budget", new = "if (!n) { TimeUs t; return new_vsync(&t, NULL); }\n    u32 budget", fail = "OSRI frame probe 51" },
+    { id = "restore_immediate", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "while (!new_vsync(&rise, &lower))", new = "while (!now_us(&rise) && (lower = rise, 1))", fail = "OSRI frame probe 55" },
+    { id = "discard_profile", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "if (!s->checked && pc98_splash_raster_begin(s))", new = "s->checked = 0; if (!s->checked && pc98_splash_raster_begin(s))", fail = "OSRI frame probe 52" },
+    { id = "legacy_end_colors", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/legacy_display.c", old = "restore_pages(ctx, NULL);", new = "restore_pages(ctx, NULL); planar_apply_palette(NULL, 0, 16, colors);", fail = "OSRI frame probe 65" },
+    { id = "early_zero", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "if (zero && !s->active0_lines)", new = "if (zero)", fail = "OSRI frame probe 51" },
+    { id = "initial_h", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "if (zero && !s->active0_lines) {", new = "if (zero && !s->active0_lines) { wait_bit(GDC_STAT_HBLANK, 1, now + two, &now, NULL);", fail = "OSRI frame probe 59" },
+    { id = "restore_h", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "int rc = blank_write(restore, n, lower + budget);", new = "wait_bit(GDC_STAT_HBLANK, 1, rise + 80, &rise, NULL); int rc = blank_write(restore, n, lower + budget);", fail = "OSRI frame probe 60" },
+    { id = "skip_visible_h", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "if (!rc) rc = wait_bit(GDC_STAT_HBLANK, 1, deadline, &now, NULL);", new = "rc = 0;", fail = "OSRI frame probe 55" },
+    { id = "late_start", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "now >= deadline", new = "now > deadline", fail = "OSRI frame probe 69" },
+    { id = "cli_after_end", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "if (now >= visible_end) break;", new = "if (0) break;", fail = "OSRI frame probe 78" },
+    { id = "poll_after_end", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "int entered = !rc && now < visible_end;", new = "int entered = !rc;", fail = "OSRI frame probe 74" },
+    { id = "forget_logo", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster.c", old = "palette_shadow_set(idx, c->rgb >> 8, (c->rgb >> 4) & 15, c->rgb & 15);", new = "(void)idx;", fail = "OSRI frame probe 76" },
     { id = "wrong_row_color", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/splash_raster_plan.c", old = "r->value[r->count++] = (rgb >> 4) & GFX_PALETTE_COMPONENT_MASK;", new = "r->value[r->count++] = 0;", fail = "OSRI frame probe 2" },
     { id = "skip_fixed", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pc98_osri.c", old = "idle_work_run();\n            if (pc98_splash_raster_frame", new = "if (pc98_splash_raster_frame", fail = "OSRI frame probe" },
     { id = "skip_dynamic", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pc98_osri.c", old = "idle_work_run();\n            if (pc98_osri_poll", new = "if (pc98_osri_poll", fail = "OSRI frame probe" },
@@ -5638,6 +5659,7 @@ expect = "planar の履歴だけの flip、空・部分・全面の画素と com
 limits = "probe から復帰までの実 provider に模擬ポート・MMIO・VRAM を与える。物理配線・実画面・VSYNC の時間は検証しない"
 gates = ["push", "main"]
 mutations = [
+    { id = "stale_raster_sync", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc_timing.inc", old = "pc98_splash_raster_reset();", new = "(void)0;", fail = "PEGC mode, pixels or restoration" },
     { id = "product_enter_bank_write", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "KDEBUG_ACCOUNT(pegc_diag_alias());", new = "mmio_w16(PEGC_MMIO_BANK0, 0);\n    KDEBUG_ACCOUNT(pegc_diag_alias());", fail = "PEGC production counted or sampled" },
     { id = "skip_probe_bank_select", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc.c", old = "mmio_w16(PEGC_MMIO_BANK0, 0);", new = "/* retain the previous bank */", fail = "PEGC mode, pixels or restoration" },
     { id = "production_bytes", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pegc_present.inc", old = "KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes * (u32)h)", new = "gfx_counters.present_bytes += bytes * (u32)h", fail = "PEGC production counted or sampled" },
@@ -17026,7 +17048,7 @@ gates = ["push", "main"]
 mutations = [
   { id = "pc98_legacy_default", config = "pc98", when = "after_build", replace = "userland/system/gfxdiag_legacy.c", old = "gfx2_draw_enter(GFX2_ENTER_BUILTIN | 2,", new = "gfx2_draw_enter(2,", fail = "FAIL owner" },
   { id = "pc98_legacy_dot", config = "pc98", when = "after_build", replace = "userland/system/gfxdiag_legacy.c", old = "pixels[0] ^= 0x80", new = "pixels[0] ^= 0x40", fail = "FAIL pixels" },
-  { id = "pc98_legacy_line", config = "pc98", when = "after_build", replace = "userland/system/gfxdiag_legacy.c", old = "{399,15,0,15,0}", new = "{199,15,0,15,0}", fail = "FAIL rows" },
+  { id = "pc98_legacy_line", config = "pc98", when = "after_build", replace = "userland/system/gfxdiag_legacy.c", old = "{h == HEIGHT ? 399 : 398,15,0,15,0}", new = "{199,15,0,15,0}", fail = "FAIL rows" },
   { id = "pc98_legacy_nosys", config = "pc98", when = "after_build", replace = "userland/system/gfxdiag_legacy_nosys.c", old = "i < sizeof(pixels)", new = "i + 1 < sizeof(pixels)", fail = "FAIL NOSYS" },
   { id = "pc98_legacy_size", config = "pc98", when = "after_build", replace = "sys/hal/gfx/pc98_display.c", old = "bytes != sizes[op]", new = "bytes > sizes[op]", fail = "FAIL reject" },
   { id = "pc98_legacy_last", config = "pc98", when = "after_build", replace = "sys/hal/gfx/pc98_display.c", old = "i < count; ++i", new = "i + 1 < count; ++i", fail = "FAIL reject" },

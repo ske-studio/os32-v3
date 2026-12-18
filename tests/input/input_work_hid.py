@@ -23,7 +23,7 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
     defines = []
     if viewer:
         sources.extend([fixture / "osri_work.c", "sys/platform/pc98/boot_splash.c",
-                        "sys/platform/pc98/splash_image.c", "sys/platform/pc98/video/splash_raster_image.c"])
+                        "sys/platform/pc98/video/legacy_display.c", "sys/platform/pc98/splash_image.c", "sys/platform/pc98/video/splash_raster_image.c"])
         sources.extend("sys/platform/pc98/video/splash_raster" + suffix + ".c"
                        for suffix in ("", "_play", "_plan", "_run"))
         defines.append("-Wl,--wrap=pc98_splash_raster_state,--wrap=pl_run_timing,--wrap=pl_v2_frame")

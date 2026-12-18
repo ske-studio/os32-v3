@@ -65,7 +65,7 @@ static int probe(KernelAPI *api, GX *g, u32 h, int step, const char **where)
         rc = pc98_present(g, &dot, 1);
         if (!rc) rc = stop_at(api, step, h, *where, i, 1);
     }
-    PC98Row rows[] = {{0,15,15,0,0}, {399,15,0,15,0}};
+    PC98Row rows[] = {{0,15,15,0,0}, {h == HEIGHT ? 399 : 398,15,0,15,0}};
     if (!rc) {
         *where = "raster";
         rc = pc98_raster(g, rows, 2);

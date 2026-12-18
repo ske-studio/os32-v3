@@ -88,7 +88,6 @@ int legacy_run(u32 op, const PC98Args *args)
         return pc98_raster_play((const PC98Row *)args->raster.rows, args->raster.count, colors);
     case PC98_END:
         restore_pages(ctx, NULL);
-        planar_apply_palette(NULL, 0, 16, colors);
         break;
     default:
         return OS32_ERR_INVAL;

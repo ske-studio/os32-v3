@@ -1,3 +1,4 @@
+#include "splash_raster.h"
 /* GDC timing control and boot synchronization recording. */
 /* ------------------------------------------------------------------------ */
 /*  GDC の表示制御 (票 H2c)                                                  */
@@ -147,6 +148,7 @@ typedef struct {
 static void pegc_apply_timing(const PegcTiming *t)
 {
     int i;
+    pc98_splash_raster_reset();
 
     if (t->pegc) {
         ff2_locked_write(t->ext);

@@ -2,7 +2,7 @@
 OWN_PLACEMENT += .|ビルドの定義|文書|第三者の物|開発・検査用実装
 OWN_FILE += .env.sample|ビルドの定義|-
 OWN_FILE += .gitattributes|開発・検査用実装|-
-OWN_FILE += .gitignore|開発・検査用実装|-
+OWN_FILE += .gitignore|文書|-
 OWN_FILE += .gitmodules|ビルドの定義|-
 OWN_FILE += .ignore|開発・検査用実装|-
 OWN_FILE += .mcp.json|開発・検査用実装|-
@@ -147,7 +147,7 @@ OWN_FILE += userland/gshell/build.rs|共通実装|-
 OWN_DIRECTORY += userland/lib|共通実装|-
 OWN_PLACEMENT += userland/lib|CPU固有実装|ビルドの定義|共通実装|文書|開発・検査用実装
 OWN_PLACEMENT += userland/libos32term|ビルドの定義|文書|開発・検査用実装
-OWN_FILE += userland/libos32term/.gitignore|開発・検査用実装|-
+OWN_FILE += userland/libos32term/.gitignore|文書|-
 OWN_FILE += userland/libos32term/README.md|文書|-
 OWN_FILE += userland/libos32term/TDD_LOG.md|文書|-
 OWN_DIRECTORY += userland/libos32term_render|開発・検査用実装|-

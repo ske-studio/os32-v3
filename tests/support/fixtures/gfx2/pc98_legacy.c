@@ -93,7 +93,7 @@ int geforce_pc98_safe(void) { return 1; }
 int pc98_raster_play(const PC98Row *rows, u32 count, const u32 *rgb)
 {
     if (CHILD_MODE) return OS32_ERR_IO;
-    if (count != 2 || rows[0].line || rows[1].line != 399 || captures != 5 + STOPS*rasters ||
+    if (count != 2 || rows[0].line || rows[1].line != (rasters ? 399 : 398) || captures != 5 + STOPS*rasters ||
         rows[0].index != 15 || rows[0].r != 15 || rows[0].g || rows[0].b ||
         rows[1].index != 15 || rows[1].g != 15 || rows[1].r || rows[1].b)
         pc98_host_exit(15);
