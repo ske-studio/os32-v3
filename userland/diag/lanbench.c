@@ -17,6 +17,7 @@ struct sample {
     unsigned trial, bytes, crc, op, offset, cold;
     uint64_t elapsed, overhead;
     uint64_t probe[13];
+    u32 tick_hz;
     int result, started, version;
 };
 
@@ -56,18 +57,9 @@ static int bench_op(unsigned op, void *buf, unsigned size)
     return bench_api->kdebug_call ? bench_api->kdebug_call(op, buf, size) : -1;
 }
 
-static void probe_frequency(void)
-{
-    u32 hz;
-    if (!bench_op(LANBENCH_START, &hz, sizeof(hz))) {
-        bench_op(LANBENCH_STOP, 0, 0);
-        printf("tick_hz=%u\n", (unsigned)hz);
-    } else puts("tick_hz=missing");
-}
-
 static void probe_begin(struct sample *s)
 {
-    s->started = bench_op(LANBENCH_START, 0, 0);
+    s->started = bench_op(LANBENCH_START, &s->tick_hz, sizeof(s->tick_hz));
 }
 
 static void probe_finish(struct sample *s)
@@ -82,6 +74,8 @@ static void report(const struct sample *s)
     static const char *const names[] = {"elapsed_us", "frames", "dispatch_cycles",
         "handoff_cycles", "copy_nic_cycles", "copy_link_cycles", "copy_save_cycles",
         "rx_irq", "tx_irq", "max_no_yield_us", "idle_us", "irq_us", "fg_us"};
+    if (!s->started && s->tick_hz) printf("tick_hz=%u\n", (unsigned)s->tick_hz);
+    else puts("tick_hz=missing");
     report_trial(s);
     if (s->version != 1) {
         puts("READ=missing");
@@ -251,7 +245,6 @@ int main(int argc, char **argv, KernelAPI *api)
         else if (!strcmp(key, "--repeat")) { if (!positive(v, &o.repeat)) return 2; }
         else return 2;
     }
-    probe_frequency();
     if (o.mode == MICRO) return micro(o.repeat);
     int failed = 0;
     for (unsigned i = 0; i < o.repeat; ++i) {

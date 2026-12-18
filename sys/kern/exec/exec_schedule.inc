@@ -170,8 +170,8 @@ void exec_wait_park(unsigned int begin)
 /* ======================================================================== */
 i32 exec_sys_yield(void)
 {
-    BULK_OBSERVE(bulk_yield();)
     if (exec_font_guard_active()) return OS32_ERR_BUSY;
+    BULK_OBSERVE(bulk_yield();)
     int id;
     AppSlot *a;
 

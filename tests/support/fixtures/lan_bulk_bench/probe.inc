@@ -23,6 +23,14 @@ int main(void)
     bulk_irq(1);
     bulk_count(BP_RX_IRQ);
     bulk_count(BP_TX_IRQ);
+    clock_ticks = 24;
+    ticks handoff = bulk_stamp();
+    clock_ticks = 30;
+    bulk_irq(1);
+    clock_ticks = 46;
+    bulk_irq(0);
+    clock_ticks = 54;
+    bulk_end(BP_HANDOFF, handoff);
     clock_ticks = 60;
     bulk_irq(0);
     clock_ticks = 64;
@@ -39,7 +47,7 @@ int main(void)
     if (bulk_call(LANBENCH_READ, result, 103) != OS32_ERR_INVAL) return 4;
     clock_ticks = 200;
     if (bulk_call(LANBENCH_READ, result, sizeof(result)) != 1) return 5;
-    const ticks expected[13] = {50,1,20,0,0,0,14,1,1,15,10,20,20};
+    const ticks expected[13] = {50,1,20,14,0,0,14,1,1,15,10,20,20};
     if (memcmp(result, expected, sizeof(result))) return 6;
     return (result[BP_IRQ] + result[BP_FG]) * 100 / result[BP_ELAPSED] != 80;
 }

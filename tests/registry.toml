@@ -17254,6 +17254,7 @@ expect = "偽時系列の IRQ 前後でコピーと dispatch の中断・再開�
 limits = "実機の時計精度と速度は測らない"
 gates = ["push", "main"]
 mutations = [
+ { id = "nested_irq_time", config = "local", when = "after_build", replace = "sys/kern/kdebug/bulk_probe.c", old = "if (!probe.depth) probe.value[BP_IRQ]", new = "if (probe.depth) probe.excluded = 0; if (!probe.depth) probe.value[BP_IRQ]", fail = "IRQ timeline or frozen READ mismatch" },
  { id = "read_size", config = "local", when = "after_build", replace = "sys/kern/kdebug/bulk_probe.c", old = "size == sizeof(probe.value)", new = "size <= sizeof(probe.value)", fail = "IRQ timeline or frozen READ mismatch" }]
 
 [[check]]
