@@ -12,11 +12,14 @@ from tests.support.media import Failure, main
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "probe"
-        subprocess.run(["cc", "-m32", "-O2", "-DLANBENCH_MEASURE",
+        # Same freestanding i386 build as tests/support/gfx2_host.py: no 32-bit libc needed.
+        subprocess.run(["gcc", "-m32", "-march=i386", "-std=gnu11", "-O2", "-ffreestanding",
+                        "-fno-pie", "-no-pie", "-fno-stack-protector", "-nostdlib", "-static",
+                        "-DLANBENCH_MEASURE",
                         "-I.", "-Isys/include", "-Isys/kern", "-Isys/hal/time",
                         "-Isdk/include/os32", "-x", "c",
-                        "tests/support/fixtures/lan_bulk_bench/probe.inc",
-                        "-o", exe], check=True)
+                        "tests/support/fixtures/lan_bulk_bench/probe.inc", "-lgcc",
+                        "-o", exe], cwd=ROOT, check=True)
         if subprocess.run(["qemu-i386", exe]).returncode:
             raise Failure("IRQ timeline or frozen READ mismatch")
 

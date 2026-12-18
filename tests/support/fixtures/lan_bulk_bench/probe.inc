@@ -1,5 +1,12 @@
 /* LAN_BULK_DESIGN 追記 2026-12-19 §7 M0・N5. */
-#include <string.h>
+/* Freestanding like the gfx2 host probes: CI hosts have no 32-bit libc headers. */
+#include <stddef.h>
+void *memcpy(void *d, const void *s, size_t n)
+{ unsigned char *o = d; const unsigned char *i = s; while (n--) *o++ = *i++; return d; }
+void *memset(void *d, int c, size_t n)
+{ unsigned char *o = d; while (n--) *o++ = (unsigned char)c; return d; }
+static int memcmp(const void *a, const void *b, size_t n)
+{ const unsigned char *x = a, *y = b; for (; n; n--, x++, y++) if (*x != *y) return *x - *y; return 0; }
 #define IO_H
 #define __KSTRING_H
 #define kmemcpy memcpy
@@ -11,7 +18,7 @@ static ticks clock_ticks;
 ticks platform_bench_ticks(void) { return clock_ticks; }
 u32 platform_bench_hz(void) { return 2000000; }
 
-int main(void)
+static int probe_main(void)
 {
     ticks result[13];
     if (bulk_call(LANBENCH_START, 0, 0)) return 1;
@@ -50,4 +57,11 @@ int main(void)
     const ticks expected[13] = {50,1,20,14,0,0,14,1,1,15,10,20,20};
     if (memcmp(result, expected, sizeof(result))) return 6;
     return (result[BP_IRQ] + result[BP_FG]) * 100 / result[BP_ELAPSED] != 80;
+}
+
+void _start(void)
+{
+    int rc = probe_main();
+    __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
+    for (;;) {}
 }
