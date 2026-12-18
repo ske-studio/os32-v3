@@ -18,7 +18,6 @@
 
 ## 配布
 
-- 画像と manifest は公開のリポジトリに入れない (ユーザー決定 2026-11-04「リポジトリに入れない」、`.gitignore` の `/assets/splash/splash.osri` と `splash.manifest.json`)。
 - `build/core.yaml` の glob の項目 (tag `data`) が、手元に `assets/splash/splash.osri` があるときだけ `/boot/splash.osri` を配備の集合 (HDD の配備・hsync) に入れ、更新のたびに上書きする。無ければ配らず、起動はロゴになる。
 - `/boot/user.osri` は配備に入れない。起動はこちらを先に使う (`docs/design/platform/pc98/splash_image.c.md`)。
 - 起動 FD・MINIMAL には入れない (FD の空き 64KiB 以上を保つ、8.3 に入らない名前)。
