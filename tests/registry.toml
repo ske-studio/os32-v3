@@ -17273,7 +17273,13 @@ needs = []
 expect = "全 op と META 各 kind の要求・応答を両 endian で既知 byte 列と双方向照合"
 limits = "線上形式のみ。送受信の状態遷移は段 B"
 gates = ["push", "main"]
-mutations = [{ id = "bitmap_reverse", config = "pc98", when = "after_build", replace = "sys/net/bulk_wire.h", old = "1UL << relative_frame", new = "1UL << (31 - relative_frame)", fail = "bulk wire vector mismatch" }]
+mutations = [
+    { id = "bitmap_reverse", config = "pc98", when = "after_build", replace = "sys/net/bulk_wire.h", old = "1UL << relative_frame", new = "1UL << (31 - relative_frame)", fail = "bulk wire vector mismatch" },
+    { id = "short_prefix", config = "pc98", when = "after_build", replace = "sys/net/bulk_wire.h", old = "if (available < 2) return 0;", new = "/* unchecked prefix */", fail = "bulk wire vector mismatch" },
+    { id = "short_body", config = "pc98", when = "after_build", replace = "sys/net/bulk_wire.h", old = "if (size > available - 2) return 0;", new = "/* unchecked body */", fail = "bulk wire vector mismatch" },
+    { id = "base_u16", config = "pc98", when = "after_build", replace = "sys/net/bulk_wire.h", old = "u8 base[4], received", new = "u8 base[2], base_pad[2], received", fail = "bulk wire vector mismatch" },
+    { id = "grant_u16", config = "pc98", when = "after_build", replace = "sys/net/bulk_wire.h", old = "written[4], grant[4], status", new = "written[4], grant[2], grant_pad[2], status", fail = "bulk wire vector mismatch" },
+]
 
 [[check]]
 id = "in2_diag_host"

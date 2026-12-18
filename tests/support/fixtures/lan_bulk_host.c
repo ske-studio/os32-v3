@@ -126,10 +126,10 @@ static void frame(struct sample *s, unsigned op, unsigned kind)
         s->length += sizeof(struct bulk_data);
         break;
     case LINK_OP_BULK_ACK:
-        F(bulk_ack, base, 0x1234);
+        F(bulk_ack, base, kind ? 0x12345678 : 0x1234);
         F(bulk_ack, received, bulk_frame_bit(31) | bulk_frame_bit(2));
         F(bulk_ack, written, bulk_frame_bit(2));
-        F(bulk_ack, grant, 0x1254);
+        F(bulk_ack, grant, kind ? 0x12345698 : 0x1254);
         F(bulk_ack, status, (u32)-2);
         F(bulk_ack, failed_offset, 0x12345678);
         s->length += sizeof(struct bulk_ack);
@@ -156,6 +156,11 @@ static void frame(struct sample *s, unsigned op, unsigned kind)
 
 int probe(void)
 {
+    const u8 field_bytes[] = {2, 0, 'a', 'b'};
+    u16 len;
+    for (unsigned available = 0; available < sizeof(field_bytes); available++)
+        if (bulk_get_field(field_bytes, available, &len) != 0) return 1;
+
     for (unsigned i = 0; i < sizeof(vectors) / sizeof(vectors[0]); i++) {
         struct sample sample;
         sample.wire = vectors[i].bytes;
