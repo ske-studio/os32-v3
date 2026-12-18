@@ -1,0 +1,223 @@
+#include "os32api.h"
+#include "lanbench_core.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <limits.h>
+
+enum { MICRO, SINK, BASELINE, READ, WRITE, CHUNK = 32768, LARGE = 4194304 };
+static const char *const modes[] = {"micro", "sink", "baseline", "read", "write"};
+struct options {
+    const char *path, *dest;
+    unsigned repeat, bytes, seconds;
+    int mode, save;
+};
+struct sample {
+    unsigned trial, bytes, crc, op, offset, cold;
+    uint64_t elapsed, overhead;
+    int result;
+};
+
+static KernelAPI *bench_api;
+
+static uint64_t now(struct sample *s)
+{
+    u32 lo, hi;
+    if (bench_api->sys_time_now(&lo, &hi)) {
+        s->result = LB_CLOCK;
+        return 0;
+    }
+    return ((uint64_t)hi << 32) | lo;
+}
+
+static char *decimal64(char buf[21], uint64_t value)
+{
+    char *p = buf + 20;
+    *p = 0;
+    do {
+        *--p = '0' + value % 10;
+        value /= 10;
+    } while (value);
+    return p;
+}
+
+static void report(struct sample s)
+{
+    char elapsed[21], overhead[21];
+    printf("trial=%u op=%u offset=%u cold=%u elapsed_us=%s empty_us=%s bytes=%u crc32=%u result=%d\n",
+           s.trial, s.op, s.offset, s.cold, decimal64(elapsed, s.elapsed),
+           decimal64(overhead, s.overhead), s.bytes, s.crc, s.result);
+}
+
+static void pattern(u8 *buf, unsigned size)
+{
+    for (unsigned i = 0; i < size; ++i) buf[i] = (u8)i;
+}
+
+/* One foreground step for the CLI and the later shell event loops. */
+static void file_chunk(int fd, int out, int reading, unsigned remaining,
+                       u8 *buf, u32 *crc, struct sample *s)
+{
+    unsigned n = remaining;
+    if (n > CHUNK) n = CHUNK;
+    int got = reading ? bench_api->sys_read(fd, buf, n) : bench_api->sys_write(fd, buf, n);
+    s->result = transfer_result(got, n, reading);
+    if (got > 0) {
+        *crc = crc32_core_update(*crc, buf, got);
+        s->bytes += got;
+        if (reading && !s->result) {
+            for (int i = 0; i < got; ++i)
+                if (buf[i] != (u8)i) { s->result = LB_CONTENT; break; }
+        }
+        if (!s->result && out >= 0)
+            s->result = transfer_result(bench_api->sys_write(out, buf, n), n, 0);
+    }
+}
+
+static void file_trial(const struct options *o, struct sample *s)
+{
+    int reading = o->mode == READ;
+    u8 *buf = malloc(CHUNK);
+    if (!buf) { s->result = LB_ALLOC; return; }
+    pattern(buf, CHUNK);
+    u32 crc = initial_crc();
+    uint64_t start = now(s);
+    int flags = KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC;
+    int fd = bench_api->sys_open(o->mode == SINK ? o->dest : o->path, reading ? KAPI_O_RDONLY : flags);
+    int out = -1;
+    if (fd < 0) s->result = LB_OPEN;
+    if (!s->result && reading && o->save) {
+        out = bench_api->sys_open(o->dest, flags);
+        if (out < 0) s->result = LB_OPEN;
+    }
+    while (!s->result && s->bytes < o->bytes) {
+        file_chunk(fd, out, reading, o->bytes - s->bytes, buf, &crc, s);
+        if (!s->result && s->bytes < o->bytes) bench_api->sys_yield();
+    }
+    if (!s->result && reading && bench_api->sys_read(fd, buf, 1) != 0) s->result = LB_TAIL;
+    if (out >= 0) bench_api->sys_close(out);
+    if (fd >= 0) bench_api->sys_close(fd);
+    uint64_t end = now(s);
+    if (end >= start) s->elapsed = end - start;
+    s->crc = crc32_core_final(crc);
+    free(buf);
+}
+
+static volatile u8 touched;
+static void scan(const u8 *buf, unsigned size)
+{
+    for (unsigned i = 0; i < size; i += 64) touched ^= buf[i];
+}
+
+static u8 *aligned_buffer(void *base)
+{
+    return (u8 *)(((uintptr_t)base + 63) & ~(uintptr_t)63);
+}
+
+static void micro_trial(unsigned size, struct sample *s)
+{
+    void *src = malloc(size + 64);
+    void *dst = s->op ? NULL : malloc(size + 64);
+    u8 *evict = s->cold ? malloc(2 * LARGE) : NULL;
+    if (!src || (!s->op && !dst) || (s->cold && !evict)) {
+        s->result = LB_ALLOC;
+        goto done;
+    }
+    u8 *a = aligned_buffer(src) + s->offset;
+    u8 *b = dst ? aligned_buffer(dst) + s->offset : NULL;
+    pattern(a, size);
+    if (b) memset(b, 0, size);
+    if (evict) memset(evict, 1, 2 * LARGE);
+    uint64_t start = now(s);
+    __asm__ volatile("" ::: "memory");
+    s->overhead = now(s) - start;
+    if (evict) scan(evict, 2 * LARGE);
+    else {
+        scan(a, size);
+        if (b) scan(b, size);
+    }
+    start = now(s);
+    if (b) memcpy(b, a, size);
+    else s->crc = crc32_core_final(crc32_core_update(initial_crc(), a, size));
+    __asm__ volatile("" ::: "memory");
+    uint64_t elapsed = now(s) - start;
+    if (!s->result) s->elapsed = elapsed > s->overhead ? elapsed - s->overhead : 0;
+    s->bytes = size;
+    if (b) {
+        if (memcmp(a, b, size)) s->result = LB_CONTENT;
+        s->crc = crc32_core_final(crc32_core_update(initial_crc(), b, size));
+    }
+done:
+    free(src);
+    free(dst);
+    free(evict);
+}
+
+static int micro(unsigned repeat)
+{
+    const unsigned sizes[] = {1024, LARGE};
+    int failed = 0;
+    for (unsigned index = 0; index < 2; ++index)
+    for (unsigned op = 0; op < 2; ++op)
+    for (unsigned offset = 0; offset < 2; ++offset)
+    for (unsigned cold = 0; cold < 2; ++cold)
+    for (unsigned t = 0; t < repeat; ++t) {
+        struct sample s = {.trial=t+1, .op=op, .offset=offset, .cold=cold};
+        micro_trial(sizes[index], &s);
+        report(s);
+        failed |= s.result;
+    }
+    return !!failed;
+}
+
+static int positive(const char *word, unsigned *value)
+{
+    unsigned n = 0;
+    while (*word) {
+        unsigned digit = (unsigned)(*word++ - '0');
+        if (digit > 9 || n > (UINT_MAX-digit)/10) return 0;
+        n = n*10 + digit;
+    }
+    *value = n;
+    return n != 0;
+}
+
+int main(int argc, char **argv, KernelAPI *api)
+{
+    struct options o = {"/host/lanbench.bin", "lanbench.out", 5, LARGE, 10, MICRO, 0};
+    bench_api = api;
+    if (argc < 2 || !strcmp(argv[1], "--help")) {
+        puts("lanbench micro|sink|baseline|read|write [--path P] [--dest D] [--repeat N] [--bytes B] [--seconds S]");
+        puts("--dest must be a different file from --path");
+        return argc < 2 ? 2 : 0;
+    }
+    while (o.mode <= WRITE && strcmp(argv[1], modes[o.mode])) ++o.mode;
+    if (o.mode > WRITE) return 2;
+    for (int i = 2; i < argc; i += 2) {
+        if (i+1 == argc) return 2;
+        const char *key = argv[i], *v = argv[i+1];
+        if (!strcmp(key, "--dest")) { o.dest = v; o.save = 1; }
+        else if (!strcmp(key, "--path")) o.path = v;
+        else if (!strcmp(key, "--bytes")) { if (!positive(v, &o.bytes)) return 2; }
+        else if (!strcmp(key, "--seconds")) { if (!positive(v, &o.seconds)) return 2; }
+        else if (!strcmp(key, "--repeat")) { if (!positive(v, &o.repeat)) return 2; }
+        else return 2;
+    }
+    if (o.mode == MICRO) return micro(o.repeat);
+    int failed = 0;
+    for (unsigned i = 0; i < o.repeat; ++i) {
+        struct sample s = {.trial=i+1, .op=o.mode+1};
+        if (o.mode == BASELINE) {
+            uint64_t start = now(&s);
+            while (!s.result && s.elapsed < (uint64_t)o.seconds*1000000) {
+                bench_api->sys_yield();
+                uint64_t end = now(&s);
+                if (!s.result) s.elapsed = end - start;
+            }
+        } else file_trial(&o, &s);
+        report(s);
+        failed |= s.result;
+    }
+    return !!failed;
+}

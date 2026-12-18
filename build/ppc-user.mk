@@ -198,6 +198,9 @@ $(PPC_GUIPROB).o: userland/ppc/guiprob.c userland/ppc/guiprob_exclusive.h build/
 $(PPC_USER_OUT)/snd2test.o: userland/diag/snd2_test.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
+$(PPC_USER_OUT)/lanbench.o: userland/diag/lanbench.c userland/diag/lanbench_core.h lib/crc32_core.inc $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
+
 $(PPC_USER_OUT)/memstat.o: userland/diag/mem_stat_test.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
@@ -255,6 +258,7 @@ PPC_USER_APPS += \
 	$(PPC_USER_OUT)/gxfull \
 	$(PPC_USER_OUT)/snd2test \
 	$(PPC_GUIPROB) \
+	$(PPC_USER_OUT)/lanbench \
 	$(PPC_USER_OUT)/memstat \
 	$(PPC_USER_OUT)/atadeny \
 	$(PPC_USER_OUT)/learnprb

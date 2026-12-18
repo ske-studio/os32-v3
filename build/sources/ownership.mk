@@ -1202,6 +1202,7 @@ OWN_COMPILE += userland/diag/host_test.c|pc98
 OWN_COMPILE += userland/diag/hwscroll_probe.c|pc98
 OWN_COMPILE += userland/diag/in2_test.c|pc98
 OWN_COMPILE += userland/diag/input_test.c|pc98
+OWN_COMPILE += userland/diag/lanbench.c|pc98|powermac
 OWN_COMPILE += userland/diag/kapi_cost.c|pc98
 OWN_COMPILE += userland/diag/kbd_echo.c|pc98
 OWN_COMPILE += userland/diag/kcallback_test.c|pc98

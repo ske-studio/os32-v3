@@ -63,6 +63,8 @@ userland/diag/trim_back.elf userland/diag/trim_front.elf: sdk/allocator/nano_ada
 userland/diag/hal_test.o: private PROGRAM_FLAGS += $(KDEBUG_MEASURE_FLAG)
 userland/diag/hal_test.o userland/diag/gdi_test.elf: FORCE
 
+userland/diag/lanbench.elf: userland/diag/lanbench_core.h lib/crc32_core.inc
+
 userland/diag/pcm_play.elf: userland/diag/pcm_wav.h
 
 # nano libc keeps %f optional; the compatibility test exercises it explicitly.

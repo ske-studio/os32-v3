@@ -1,0 +1,64 @@
+"""期待の出所: LAN_BULK_DESIGN の追記 2026-12-19 §7 M0。"""
+import csv
+import io
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import zlib
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests.support.media import Failure, main
+from tools.lan_bulk_bench import FIELDS, rows, write_group
+
+FIX = Path("tests/support/fixtures/lan_bulk_bench")
+
+
+def verify(config):
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = Path(tmp) / "guest"
+        subprocess.run(["cc", "-O2", "-I.", "-I" + str(FIX), "-x", "c",
+                        FIX / "guest.inc", "-o", exe], check=True)
+        guest = subprocess.run([exe], text=True, capture_output=True)
+    if guest.returncode:
+        raise Failure("guest CRC or result code mismatch")
+    micro = [dict(pair.split("=") for pair in line.split()) for line in guest.stdout.splitlines()]
+    if len(micro) != 16:
+        raise Failure("missing micro trial")
+    for row in micro:
+        n = int(row["bytes"])
+        pattern = bytes(range(256)) * (n//256)
+        if (int(row["crc32"]) != zlib.crc32(pattern) or row["result"] != "0"
+                or row["empty_us"] != "100" or row["elapsed_us"] != "0"):
+            raise Failure("micro timing or contents mismatch")
+    text = (FIX / "read.txt").read_text()
+    trials = rows(text, 4, "read", 100)
+    output = io.StringIO()
+    writer = csv.DictWriter(output, FIELDS)
+    writer.writeheader()
+    meta = dict(machine="powermac", nic="gem", sha="abc", direction="read", dest="", N=4)
+    write_group(writer, meta, trials)
+    records = list(csv.DictReader(io.StringIO(output.getvalue())))
+    if [r["elapsed_us"] for r in records] != ["20", "50", "10", "30", "25.0", "50", "50"]:
+        raise Failure("percentile mismatch")
+    if [r["payload_Bps"] for r in records[:2]] != ["5000000", "2000000"]:
+        raise Failure("throughput mismatch")
+    # With twenty observations the 95th percentile is the second largest.
+    twenty = [dict(trials[0], elapsed_us=i) for i in range(20, 0, -1)]
+    separate = io.StringIO()
+    twenty_writer = csv.DictWriter(separate, FIELDS)
+    twenty_writer.writeheader()
+    write_group(twenty_writer, dict(meta, N=20), twenty)
+    summary = list(csv.DictReader(io.StringIO(separate.getvalue())))[-3:]
+    if [r["elapsed_us"] for r in summary] != ["10.5", "19", "20"]:
+        raise Failure("percentile mismatch")
+    if rows(text, 5, "read", 100)[-1]["result"] != -1:
+        raise Failure("missing trial accepted")
+    bad = rows(text.replace("result=0", "result=-7", 1), 4, "read", 100)
+    if bad[0]["result"] != -7 or write_group(writer, meta, bad):
+        raise Failure("failed trial accepted")
+
+
+if __name__ == "__main__":
+    main(lambda config: None, verify)
