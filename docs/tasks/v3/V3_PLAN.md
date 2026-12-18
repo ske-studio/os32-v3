@@ -64,7 +64,7 @@ T3 着手前の文書再整備は済み (経緯: `docs/archive/v3/DOCS_REORG_T3.
 |---|---|---|
 | [gui/TASK_CONTROL_PANEL.md](../gui/TASK_CONTROL_PANEL.md) | コントロールパネル (設定を GUI で変えるアプリ)。設計中 (設計は確定) | T4・T5a と P8 のウィジェットの後 |
 | [gui/TASK_I18N.md](../gui/TASK_I18N.md) | UI メッセージの多言語対応 (SQLite のメッセージ表) | T4 とコントロールパネルの後 (他の文字体系は T7b の後) |
-| [kernel/ime の設計](../../design/kernel/ime/README.md) | FEP 辞書のメタ情報と学習データの別ファイル化、その後に F3b (同一 DB の排他 open) | T4・T5a の後 (成立)。辞書の分は main (36d2c0321)、F3b は未着手 |
+| [kernel/ime の設計](../../design/kernel/ime/README.md) | FEP 辞書のメタ情報と学習データの別ファイル化 | T4・T5a の後 (成立)。main (36d2c0321) |
 | [PORT_CANDIDATES.md](PORT_CANDIDATES.md) | 既存ソフトウェアの移植 (P9、難度の低いものから、ZSNES を含む) | P9 の Video HAL と P5 の 16bit 面。16bit 面は済 (GeForce の 565 は実機で合格)、Video HAL の票は未着手 |
 | GUI アプリ群 (ROADMAP §2) | 設定アプリの拡張・画像ビューア・音楽プレーヤなど | 票は未起票。コントロールパネルと重なる分はそちら |
 | [PCM の合成器](TASK_SYNTH_OPNA.md) (PLAN §5-5 の P2〜P4)。実装中 | ソフト OPNA 合成器 (Rust、IRQ 文脈はまず整数演算)、`snd` の口、V86 への提供。**fmgen を移植する** (cisc、NP21/W の `src/sound/fmgen/`、ユーザー決定 2026-11-04「fmgenは採用です」「fmgenは無理に手本でなく移植で大丈夫です」)。fmgen の条件 (出所と著作権の明記・フリーソフトとして配布・改変の明示・`fmgen_readme.txt` を改変せず添付、商用への組み込みは作者の合意) は OS32 (MIT のフリーソフト) で満たす。fmgen 由来の部分は自分の条件を保ち、添付文書で示す (NP21/W の `src/LICENSES/` と同じ形) | 実装中 (2026-12-18、状態は票の状態行)。両機種の実音源での確認などが残る (持越し台帳 SYNTH-*)。Rust の範囲は [RUST_VS_C11.md](RUST_VS_C11.md)・MEMMAP_V3 D36 |
@@ -126,7 +126,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | P8 | [CONTROL_PANEL](../gui/TASK_CONTROL_PANEL.md)・[I18N](../gui/TASK_I18N.md) | 段は全部未着手。I18N は設定パネルの後 |
 | P8・P9 | [OSRI_VIEWER](../gui/TASK_OSRI_VIEWER.md)・GUI アプリ群 | アプリは未着手 |
 | P9 | [VIDEO_HAL](../gui/TASK_VIDEO_HAL.md)・[PORT_CANDIDATES](PORT_CANDIDATES.md) | Video HAL の設計、VESA2 的互換層、SDL 1.2 の受け皿、移植。外部 apps/game は H-7 |
-| P10 | ★ [kernel/ime の設計](../../design/kernel/ime/README.md) | F3b (同一 DB の排他 open)、学習 DB の受入 |
+| P10 | ★ [kernel/ime の設計](../../design/kernel/ime/README.md) | 学習 DB の受入 |
 | P9 | ★ [T2H_EXTERNAL_GATE](T2H_EXTERNAL_GATE.md) | 外部 apps 10 本・game 16 本 (S1〜S5) の配備と通し受入、8 項目の未確認の分 (台帳 H-7) |
 | 横断 | [MACHCFG](TASK_MACHCFG.md) | PowerPC の実機の全条件の受入 (os32powerpc の担当) |
 | 宿題 | §6 | D7 の表記の規約、D12 の外出しの横断表 |

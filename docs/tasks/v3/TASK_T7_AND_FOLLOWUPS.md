@@ -232,7 +232,7 @@ FD正常起動 (SQLITE_ONLY、FEP stub・予約0) と部品等の実失敗によ
 | P8 GUI音・入力 | DMA ring/lease、T2通常文脈、gshell owner | 新票でproducer/consumer cursor、underrun/overrun、close/fault時停止、event所有/容量/drop、入力focusとWM再入を定める。microUIマウスキーも対象に含め、既存WMマウスキーと二重配送せずfocus/移動/クリック/リピートを試験。8bppを維持 |
 | P9 Video HAL/SDL/移植 | SURFACE記述子とlease VA分離、能力bit、全画面専有 | 新票でformat/pitch/plane/clip/present/flip/mode-change revoke、SW fallback、私有面(c)の費用を定義。(b)を勝手に(c)へ変えない。PEGC直描きは全画面だけ。SDL shimはcapabilityで断り、固定VRAM番地を公開しない。`PORT_CANDIDATES` の低難度移植から着手しZSNESもv3候補として依存API/CPU/メモリ/音性能を個別票で測る。移植完了をこのHAL票だけで認定しない |
 | U21 共有グリフ最適化 | T7b私有版のcold/warm/実peak、gshell所有・RO leaseのT2契約 | 私有80KiB×owner数との実節減を測ってから別票。補充GUI opの再入、cache evictionと借用寿命、世代/revoke、gshell終了・app faultを設計。測定で価値が出る前に共有化しない |
-| P10 辞書meta/F3b | T4の単一heap予約と暫定重複禁止、T5a RESIDENT group | `TASK_DICT_META`でdict_id、S/M/L、学習別file、再実行冪等、途中失敗復旧。F3b導入後に暫定禁止を置換し、parked/親子/別名の競合試験を再利用 |
+| P10 辞書meta | T4の単一heap予約と重複禁止、T5a RESIDENT group | `TASK_DICT_META`でdict_id、S/M/L、学習別file、再実行冪等、途中失敗復旧 |
 | control panel/i18n/GUI apps | 設定保存と実行中state適用を分離、FEP再起動要求、font API | `TASK_CONTROL_PANEL`→`TASK_I18N`。設定保存失敗で表示を成功にしない。画像/音楽アプリ等は個別票と終了owner試験を起こす |
 | network CD/HostDrv | 82557 L-B〜Eに加えL-F、既存Host Service、通常I/O期限 | LANFS/L-FのNIC/session結線・実機hsyncは受入済み (`docs/tasks/realhw/TASK_LAN_82557.md`)。`TASK_LAN_82557.md:8` の決定どおりL-CはL-Fに必要な分、lpr/wgetは後回し。実機で済んだのはL-Fのhsyncだけで、残りの段 (L-C/L-E・cdinstのLAN経由) では接続断・短読・再試行冪等・cdinst契約・実機/NP21分離を測る。LAN /hostも製品font sourceにはしない。host virtual memory/EMSは混入しない |
 
