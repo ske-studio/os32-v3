@@ -17249,15 +17249,15 @@ spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "§7 を�
 subsystem = "system"
 level = "L1"
 sources = ["sys/kern/kdebug/bulk_probe.c", "sys/include/kdebug_measure.h", "sdk/include/os32/os32_kapi_shared.h", "tests/support/fixtures/lan_bulk_bench/probe.inc"]
-environment = "python"
-arch = { host = ["local"] }
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
 needs = []
 expect = "偽時系列の IRQ 前後でコピーと dispatch の中断・再開、busy 比と時間の総和、凍結前と大きさの違う READ を照合"
 limits = "実機の時計精度と速度は測らない"
 gates = ["push", "main"]
 mutations = [
- { id = "nested_irq_time", config = "local", when = "after_build", replace = "sys/kern/kdebug/bulk_probe.c", old = "if (!probe.depth) probe.value[BP_IRQ]", new = "if (probe.depth) probe.excluded = 0; if (!probe.depth) probe.value[BP_IRQ]", fail = "IRQ timeline or frozen READ mismatch" },
- { id = "read_size", config = "local", when = "after_build", replace = "sys/kern/kdebug/bulk_probe.c", old = "size == sizeof(probe.value)", new = "size <= sizeof(probe.value)", fail = "IRQ timeline or frozen READ mismatch" }]
+ { id = "nested_irq_time", config = "pc98", when = "after_build", replace = "sys/kern/kdebug/bulk_probe.c", old = "if (!probe.depth) probe.value[BP_IRQ]", new = "if (probe.depth) probe.excluded = 0; if (!probe.depth) probe.value[BP_IRQ]", fail = "IRQ timeline or frozen READ mismatch" },
+ { id = "read_size", config = "pc98", when = "after_build", replace = "sys/kern/kdebug/bulk_probe.c", old = "size == sizeof(probe.value)", new = "size <= sizeof(probe.value)", fail = "IRQ timeline or frozen READ mismatch" }]
 
 [[check]]
 id = "lan_bulk_wire"
