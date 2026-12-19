@@ -105,11 +105,14 @@ int gem_tx(struct gem *g, const void *p, u32 n)
 int gem_poll(struct gem *g, unsigned long long t, u32 budget)
 {
     polls++;
-
+    if (model_if) {
+        fg_status++;
+        u32 done = budget < g->tx_pending ? budget : g->tx_pending;
+        g->tx_pending -= done;
+        fg_tx += done;
+    }
     return GEM_OK;
 }
-int gem_poll_status(struct gem *g, unsigned long long t) { fg_status++; return gem_poll(g, t, 0); }
-int gem_tx_reclaim(struct gem *g, unsigned long long t, u32 budget) { fg_tx++; return GEM_OK; }
 int gem_rx_some(struct gem *g, void *p, u32 cap, u32 *len, u32 *budget)
 {
     if (model_if) { fg_rx++; fg_rx_budget = *budget; }
@@ -278,6 +281,18 @@ int exercise(int gem)
     }
     if (fg_status + fg_tx + fg_rx != observed + 3 || !fg_rx || fg_rx_budget != 1)
         return 37;
+    /* Eight completed descriptors behind a full TX ring. */
+    device.tx_pending = GEM_TX_RING_COUNT - 1;
+    now++;
+    slice.max_units = 1;
+    slice.units = 0;
+    step();
+    if (device.tx_pending == GEM_TX_RING_COUNT - 1) {
+        now++;
+        slice.units = 0;
+        step();
+    }
+    if (device.tx_pending != GEM_TX_RING_COUNT - 1 - 8) return 42;
     /* With the peer offline, repeated idle entries in one ms must leave
      * room for the retransmit. Then collect its reply on the next poll. */
     for (int i = 0; i < 4; i++) {

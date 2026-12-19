@@ -592,7 +592,7 @@ E0c への送り項目：sys/net/link.h の「所有は KAPI とも共有」「�
 - NE2K の共有入口と登録 BH は running と nic.busy を共有し、共有周回は下半分の内側で 1 単位を取る。単独 BH の batch と先行 demux は従来どおり。
 - 82557 の FG は 既着 RFD の確認・停止 RU の再開確認と、保留 TX の完了確認を交互に行う。共通 RX は確認済みの RFD を渡す。復旧の段進めは tick が所有する。
 - idle の poll 型 NIC は共有 FG でも静止中は 1 ms に 1 回、受信直後は毎周装置を進める。demux と HELLO の期限・送信は毎周機会を持つ。
-- GEM の共有中は状態・watchdog、TX 1 件、RX 走査を巡回する。初期化・切断後の reset/PHY は bind の外にある既存の機種サービスが進める。
+- GEM は旧 poll と同じ順で、状態・watchdog と TX 完了最大 8 件を最初の 1 単位で処理する。残予算で RX を 1 descriptor ずつ調べ、予算切れなら次の機会に残りから続ける。初期化・切断後の reset/PHY は bind の外にある既存の機種サービスが進める。
 - 共有 FG で demux が予算を得られなければ次回は NIC より先に試す。link_more の優先、旧 IRQ poll・2 jiffy 回収は元の所有者に残し、共有 FG 中の IRQ は次回を要求する。
 
 - NIC 下半分・demux・link にまず各 1 単位の機会を渡し、残予算で続ける。82557 は既着 RFD、GEM は FIFO の空きまで最大 8 descriptor を 1 件ずつ take する。

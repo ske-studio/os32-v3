@@ -19,6 +19,7 @@
 static u8 packet[GEM_RX_SLOTS][GEM_FRAME_BYTES];
 static u32 packet_len[GEM_RX_SLOTS], packet_head, packet_count;
 static int acquired;
+static u32 fg_rx_left;
 
 static int result(int rc)
 {
@@ -81,6 +82,7 @@ static void observe_poll(struct gem *g)
 #endif
 static void poll(void)
 {
+    fg_rx_left = 0;
     struct gem *g = acquired ? pm_lan_running_gem(0) : 0;
     if (!g || gem_poll(g, g->io.tb(g->io.ctx), 8u) < 0 ||
         !pm_lan_running_gem(0)) {
@@ -103,38 +105,30 @@ static void poll(void)
     observe_poll(g);
 #endif
 }
-/* The boot service owns reset/PHY while unbound. In READY, rotate
- * status/watchdog, TX completion and a bounded run of RX descriptors. */
-static unsigned int fg_phase;
+/* One status/TX batch, followed by at most eight individual RX units. */
 static int fg_service(struct io_slice *slice)
 {
     struct gem *g = acquired ? pm_lan_running_gem(0) : 0;
-    int rc = GEM_OK;
-    while (g && io_slice_take(slice)) {
-        if (fg_phase == 0) {
-            rc = gem_poll_status(g, g->io.tb(g->io.ctx));
-            fg_phase = 1;
-        } else if (fg_phase == 1) {
-            rc = gem_tx_reclaim(g, g->io.tb(g->io.ctx), 1);
-            fg_phase = 2;
-        } else {
-            if (packet_count == GEM_RX_SLOTS) { fg_phase = 0; break; }
-            u32 tail = (packet_head + packet_count) % GEM_RX_SLOTS;
-            u32 head = g->rx_head;
-            u32 budget = 1;
-            int rx_result = gem_rx_some(g, packet[tail], GEM_FRAME_BYTES, &packet_len[tail], &budget);
-            if (rx_result == GEM_OK) packet_count++;
-            else if (rx_result != GEM_AGAIN || head == g->rx_head) { fg_phase = 0; break; }
-            if (++fg_phase == 2 + GEM_RX_SCAN_BUDGET || packet_count == GEM_RX_SLOTS) {
-                fg_phase = 0;
-                break;
-            }
-        }
-        if (rc < 0 || !pm_lan_running_gem(0)) break;
+    if (g && !fg_rx_left) {
+        if (!io_slice_take(slice)) return IO_MORE;
+        if (gem_poll(g, g->io.tb(g->io.ctx), 8u) < 0 ||
+            !pm_lan_running_gem(0)) g = 0;
+        else fg_rx_left = GEM_RX_SCAN_BUDGET;
     }
-    if (rc < 0 || !pm_lan_running_gem(0)) packet_head = packet_count = 0;
+    while (g && fg_rx_left && packet_count < GEM_RX_SLOTS) {
+        if (!io_slice_take(slice)) return IO_MORE;
+        u32 tail = (packet_head + packet_count) % GEM_RX_SLOTS;
+        u32 head = g->rx_head;
+        u32 budget = 1;
+        int rc = gem_rx_some(g, packet[tail], GEM_FRAME_BYTES, &packet_len[tail], &budget);
+        fg_rx_left--;
+        if (rc == GEM_OK) packet_count++;
+        else if (rc != GEM_AGAIN || head == g->rx_head) break;
+    }
+    fg_rx_left = 0;
+    if (!g) packet_head = packet_count = 0;
 #ifdef KBOOT_GEM_RX_DIAG
-    observe_poll(pm_lan_running_gem(0));
+    observe_poll(g);
 #endif
     return IO_MORE;
 }
@@ -149,7 +143,7 @@ static int acquire(const struct NetNicOps **out)
     if (!out) return OS32_ERR_INVAL;
     if (!pm_lan_running_gem(0)) return OS32_ERR_NOSYS;
     if (acquired) return OS32_ERR_BUSY;
-    acquired = 1; fg_phase = 0; packet_head = packet_count = 0; *out = &ops;
+    acquired = 1; fg_rx_left = 0; packet_head = packet_count = 0; *out = &ops;
     return 0;
 }
 static void release(void) { acquired = 0; packet_head = packet_count = 0; }

@@ -119,7 +119,7 @@ int gem_reset_step(struct gem *g, unsigned long long now)
     }
 }
 
-int gem_poll_status(struct gem *g, unsigned long long now)
+int gem_poll(struct gem *g, unsigned long long now, u32 tx_budget)
 {
     u32 status, v, wr, rd;
     if (g->state == GEM_STATE_QUARANTINED) return GEM_ETIME;
@@ -156,13 +156,5 @@ int gem_poll_status(struct gem *g, unsigned long long now)
             g->rx_watch_wr = wr; g->rx_watch_rd = rd; g->rx_watch_started = now;
         }
     }
-    return GEM_OK;
-}
-
-int gem_poll(struct gem *g, unsigned long long now, u32 tx_budget)
-{
-    int resetting = g->state == GEM_STATE_RESETTING;
-    int rc = gem_poll_status(g, now);
-    if (resetting || rc != GEM_OK) return rc;
     return gem_tx_reclaim(g, now, tx_budget);
 }
