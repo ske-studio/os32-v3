@@ -227,13 +227,13 @@ int lan_bulk_step(void *t, struct io_slice *s) { /* 擬似コード、所有者�
 |E|sys/net/link.c 変更100|失効・送信優先・bulk接続、共有予約と WINDOW・OPENED/ACK の送出、D/E0c後。G1・H2・H3 の容量の口の後 (未着の NIC は従来の rx_credit_bytes)（改め: G1 の実装で設計者が決めたこと を見る）|
 |F|tools/host_agent.py 変更100|bulk dispatch・LIST・送出、C後Eと並列可|
 |G|sys/net/nic.h 変更70|W2容量予約・予算口とNetNicOps.fg_service、Bに先行可|
-|G1|sys/dev/net/ne2000/nic_lgy98.c 変更60|NE2Kのfg_serviceをne2k_bhへ接続、G後（adapter所在を実装時照合）（改め: G1 の実装で設計者が決めたこと を見る）|
+|G1|sys/dev/net/ne2000/nic_lgy98.c 変更60|改め：GEM の共有 FG は H3 へ。NE2Kのfg_serviceをne2k_bhへ接続、G後（adapter所在を実装時照合）（改め: G1 の実装で設計者が決めたこと を見る）|
 |H/H1|sys/net/nic_rx.c、sys/net/nic.h 変更180|既存FG取り込み維持、link23枠・SFS4枠、G後（改め: E0b の欠けの補い・E0c のレビューで決めたこと を見る）|
 |H1 試験|nic.h の公開口から実キューを操作|途中取り出し後の FIFO・空き枠再利用、reset 後の再充填、SFS 指定の拒否を確認。添字復元・protocol 判定の削除で失敗|
 |H2a|sys/dev/net/e82557/e82557_regs.h 変更30|RFD23・DMAサイズ、G後|
 |H2b|sys/dev/net/e82557/e82557_desc.c 変更100|ring初期化/周回/回収、H2a後|
 |H2c|sys/dev/net/e82557/e82557.c 変更60|DMA領域確保・境界検証、H2b後|
-|H3|sys/platform/powermac/nic_gem.c 変更120|4枠経路のadmission拡大、G/W2後|
+|H3|sys/platform/powermac/nic_gem.c 変更120|GEM の fg_service 結線と4枠経路のadmission拡大、G/W2後|
 |H3 試験|gem-adapter-host: `gem_adapter_host.c (旧版 fdfc9d80457b)` の `_start()`|公開 credit から満杯・解放・wrap を検証し、23 枠の受入を別に置く。tick 側 RX 所有を維持|
 |I|net/bulk_work.c 新180|io_slice_begin/idle_work・bulk自身の再入guard、B1/B2/H/E0cとio-tier A1・A3・T1・T2後、LAN専有|
 |J|fs/hostsvc/hostsvc.c 新380|VFS OPEN・fg_service/RXを回す共通FG1待ち、I/G1とio-tier A1・A3・T1・T2およびAC-CTX受入後|
@@ -366,7 +366,7 @@ int (*fg_service)(struct io_slice *slice);
 |IRQ 選択|10 jiffy 救済時だけ最大23枠の op を先頭から調べ、旧制御（op 1..11 から DATA/WDATA を除く）の最古1枚を抜いて残りの相対順を保つ。該当なしなら終了。新 op と DATA は FG が先頭から取得。救済は旧制御専用の処理を1回、新 op の送受信は FG のみ（改め: E0c のレビューで決めたこと を見る）|
 |周回|段番号0=NIC、1=共通RX、2=link、3=bulk、初回0。各段は1単位まで。空段を飛ばし、成功単位の直後に next=(段+1)%4 を保存。take 不可なら当該段で次周開始、全段空なら WAIT。時間が1単位分ある周回が続けば常時 ready の各段は高々4成功単位で1機会。link 内の8選択規則は別に維持|
 |共有予算|すべての実作業で最内の所有者が先に take(slice)。失敗なら1単位目も進めず再開位置を保存。rx_work.c の先頭例外は共有経路には使わない。単位は descriptor 1件、queue 間引渡し1枚、または状態機械の1遷移。IRQ の既存2 jiffy 回収と FG の走査所有を重ねない|
-|poll の入口|共有 FG は従来の無引数 poll を呼ばず NetNicOps.fg_service(slice) へ。GEM は reset/PHY の1ステップ、TX 完了1件、gem_rx_some の descriptor 1件を巡回し、回収前 take、RX scan 上限も1。82557 は poll が NULL でも recv 内の RFD 回収・RU 再開と TX 完了確認を1件ずつ同じ slice で有界化。FG の共通 RX は回収済み1枚を引き取る。通常 poll/recv から共有経路への無予算の再進入を禁止|
+|poll の入口|共有 FG は従来の無引数 poll を呼ばず NetNicOps.fg_service(slice) へ。GEM は H3 の送り項目（末尾参照）。当初案では reset/PHY の1ステップ、TX 完了1件、gem_rx_some の descriptor 1件を巡回し、回収前 take、RX scan 上限も1。82557 は poll が NULL でも recv 内の RFD 回収・RU 再開と TX 完了確認を1件ずつ同じ slice で有界化。FG の共通 RX は回収済み1枚を引き取る。通常 poll/recv から共有経路への無予算の再進入を禁止|
 
 ### §6　PC-98 の受信容量
 
@@ -398,7 +398,7 @@ int (*fg_service)(struct io_slice *slice);
 |M0（旧 N/O/P の先行部分）|sys/kern/kdebug/bulk_probe.c、userland/diag/lanbench.c、tools/lan_bulk_bench.py、上記測定試験|bulk なしで baseline/legacy を採取。後続はイベントと bulk モードを同じファイルに直列追加|
 |A → B1/B2|sys/net/bulk_wire.h → sys/net/bulk_tx.c、sys/net/bulk_rx.c|共通 byte vector、別々の TX/RX 実体|
 |A → C/Cw/K|tools/host_bulk.py、tools/host_bulk_io.py、tools/host_fs_meta.py|台帳、fd worker と完了 queue、META の再提示|
-|G → G1|sys/net/nic.h、sys/dev/net/ne2000/nic_lgy98.c、sys/dev/net/ne2000/ne2000.c|容量・slice 口、実 BH。82557/GEM の共有 poll も G1 で結線（改め: G1 の実装で設計者が決めたこと を見る）|
+|G → G1|sys/net/nic.h、sys/dev/net/ne2000/nic_lgy98.c、sys/dev/net/ne2000/ne2000.c|容量・slice 口、実 BH。82557 の共有 poll は G1、GEM は H3 に改める（改め: G1 の実装で設計者が決めたこと を見る）|
 |E0a・H1 → E0b → E0c|sys/net/link.h、sys/net/link.c、sys/net/nic.c|FG/IRQ 所有と旧 op 救済。nic_dispatch の実体と b04_boot_lifetime の起動試験を更新（改め: E0b の欠けの補い・E0c のレビューで決めたこと を見る）|
 |G → H1/H2/H2n/H3|sys/net/nic_rx.c、sys/dev/net/e82557/{e82557_regs.h,e82557_desc.c,e82557.c,nic_e82557.c}、上記 NE2K、sys/platform/powermac/nic_gem.c|各段の実容量、GEM は tests/support/fixtures/nic_dispatch/dispatch.c に満杯・wrap 追加（改め: E0b の欠けの補い・E0c のレビューで決めたこと を見る）|
 |G1/H2/H3 → E|sys/net/link.c|各 NIC の容量の口を使う。未着の NIC は従来の rx_credit_bytes を使う（改め: G1 の実装で設計者が決めたこと を見る）|
@@ -417,7 +417,7 @@ int (*fg_service)(struct io_slice *slice);
 |M0 → E0/G1 → H → I/J|sys/net/nic.c（計測・FG 所有・共有 poll・予約・周回）、sys/net/rx_work.c（計測・先頭 take）、sys/net/link_rx.inc（計測・E0b の選択・H1 admission・D dispatch）。同一ファイルでは H1 後に D|
 |M0 → E0 → D/E|sys/net/link.c（dispatch/コピー観測点と所有）、sys/net/nic_rx.c は M0 のコピー観測 → H1 の queue。sys/kern/idle_work.c と sys/kern/io_work.c は M0 の idle/yield 計測 → I の登録試験|
 |M0|sys/include/kdebug_measure.h、sys/kern/kdebug/kdebug_module.c、sys/kern/module/kdebug_call.c が測定構成の入口。tools/host_rshell.py、userland/shell/rshell_lan.c、userland/gshell/src/gserial_link.rs、userland/gshell/src/wm.rs に連番経路。IRQ 入口・出口は既存 tick probe と区間端を共有|
-|G/W2 → G1 → H|docs/decisions/ARCH_COMPAT_CONTRACT.md は G/W2。sys/net/nic.h は G→G1。sys/platform/powermac/nic_gem.c は G1→H3、sys/dev/net/gem/{gem_reset.c,gem_rx.c} は G1、tools/ppc/link_sh_run.py は H3。sys/dev/net/e82557/{nic_e82557.c,e82557.c,e82557_desc.c} は G1→H2。ne2000.c は G1→H2n|
+|G/W2 → G1 → H|docs/decisions/ARCH_COMPAT_CONTRACT.md は G/W2。sys/net/nic.h は G→G1。sys/platform/powermac/nic_gem.c と sys/dev/net/gem/ の共有 FG は H3 に改める、tools/ppc/link_sh_run.py は H3。sys/dev/net/e82557/{nic_e82557.c,e82557.c,e82557_desc.c} は G1→H2。ne2000.c は G1→H2n|
 |L → M|L で netcd の両機種 BREAD を CALL 経由で試験してから M で raw 起動を外す。tools/host_agent.py は F→L の CD 試験→M|
 
 未決のユーザー判断は0件。実機の速度と遅延、DMA 容量と IF/EE 復元の実証は実装段の受入事項。
@@ -592,9 +592,18 @@ E0c への送り項目：sys/net/link.h の「所有は KAPI とも共有」「�
 - NE2K の共有入口と登録 BH は running と nic.busy を共有し、共有周回は下半分の内側で 1 単位を取る。単独 BH の batch と先行 demux は従来どおり。
 - 82557 の FG は 既着 RFD の確認・停止 RU の再開確認と、保留 TX の完了確認を交互に行う。共通 RX は確認済みの RFD を渡す。復旧の段進めは tick が所有する。
 - idle の poll 型 NIC は共有 FG でも静止中は 1 ms に 1 回、受信直後は毎周装置を進める。demux と HELLO の期限・送信は毎周機会を持つ。
-- GEM は旧 poll と同じ順で、状態・watchdog と TX 完了最大 8 件を最初の 1 単位で処理する。残予算で RX を 1 descriptor ずつ調べ、予算切れなら次の機会に残りから続ける。初期化・切断後の reset/PHY は bind の外にある既存の機種サービスが進める。
+- GEM の共有 FG は H3 に移し、G1 は旧 poll を使う。PM の link-sh 照合では b16f226a8 は 3 回失敗し、GEM の 3 ファイルだけを f2851126e に戻すと通過した（基点も 3 回通過）。H3 の受入では ppc_link_session の early・late をそれぞれ複数回通す。
 - 共有 FG で demux が予算を得られなければ次回は NIC より先に試す。link_more の優先、旧 IRQ poll・2 jiffy 回収は元の所有者に残し、共有 FG 中の IRQ は次回を要求する。
 
-- NIC 下半分・demux・link にまず各 1 単位の機会を渡し、残予算で続ける。82557 は既着 RFD、GEM は FIFO の空きまで最大 8 descriptor を 1 件ずつ take する。
+- NIC 下半分・demux・link にまず各 1 単位の機会を渡し、残予算で続ける。82557 は既着 RFD を処理する。
 - G1 の link 作業は NIC 由来の 23 枠と有限個の handle の仕事が対象。FG_TX・FG_TIMER・FG_DEADLINE・FG_NOTIFY は KAPI の handle からも立つ。独立した bulk 作業が生じる D・E で段間の巡回位置を設計する。
 - 82557 の credit は従来どおり全 RFD から正確な容量を求める。E 前の容量設計で、予算付き走査と個数の保持のどちらを採るか決める。
+
+#### H3 への送り項目（GEM の共有 FG）
+
+- 静止中の同一 ms で装置の再走査が HELLO 再送の予算を使い切らず、再接続後の応答を回収できることを確認する。
+- 旧 poll は状態・RX watchdog と TX 回収に同じ時刻を使う。RESETTING では reset を一段進め、途中で reset に入った場合も TX を回収しない。bind 外の reset/PHY は機種サービスが進める。
+- TX 完了は最大 8 件。完了ごとに pending と tx_started を更新し、残件が 5 秒経過すれば reset する。送信時には回収せず ring 長−1 で AGAIN になるため、1 件回収に縮めた場合の満杯への影響も照合する。
+- TX の後で FIFO の空き（最大 4 枠）まで、異常分を含め最大 8 descriptor を走査する。共有 FG での descriptor ごとの take、予算切れからの再開、IRQ poll への引渡しを照合する。
+- 装置なし・poll 失敗・READY 喪失では全 packet と途中の走査状態を破棄し、RX 打切りでは既受信分を保持する。週次失敗時の ring 使用量と時間切れの位置は未観測。
+- sol の読み取りの調べ (2026-12-19、仮説・未観測): 最も確からしいのは共有 FG で GEM の装置処理・demux・link が同じ 120µs・8 単位を分け合い、装置処理で時間を使い切ると受信済みフレームが packet キューに滞り、HELLO・ACK・WINDOW が遅れること。sys/net/rx_work.c の最初の demux 1 件の保証が時間切れで外れたこと、ticking 中の IRQ poll の繰越の廃止と 2 jiffy の RX 救済の判定も候補。H3 の設計の前に QEMU で io_slice の時間・単位切れの回数、demux と link の実行数、packet_count・rx_head・RX_COMPLETION・RX_KICK・last_idle_jiffy・last_fg_jiffy・link_hello_ok を時系列で取り、HELLO・ACK の pcap と照合して原因を決める。他の候補は fg_rx_left の IRQ poll による中断、RX_KICK の 4 descriptor 単位の補充の遅れ、TX watchdog による reset。
