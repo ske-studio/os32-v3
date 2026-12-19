@@ -11,10 +11,20 @@
 #include "sys/platform/pc98/video/splash_raster.h"
 #endif
 
+#ifdef GF_HANDOFF
+/* Packed fixture allocations are monotonic across the whole round trip. */
+enum { FRAME_BYTES = 640 * 480, HEAP_BYTES = 320 * 1024 };
+#else
 enum { FRAME_BYTES = 640 * 480, HEAP_BYTES = 192 * 1024 };
+#endif
 static u8 draw[FRAME_BYTES] __attribute__((aligned(PAGE_SIZE)));
+#ifdef GF_HANDOFF
+static u8 scan[FRAME_BYTES * 8];
+static u8 scratch[FRAME_BYTES * 10 + PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+#else
 static u8 scan[FRAME_BYTES];
 static u8 scratch[FRAME_BYTES * 2 + 2 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+#endif
 #if CASE >= 35
 static u8 dirty_storage[2][GFX_BPL * GFX_HEIGHT];
 static unsigned dirty_live, dirty_frees;
@@ -23,7 +33,7 @@ static unsigned heap_used, page_used, capacity = sizeof(scratch) / PAGE_SIZE;
 static unsigned owner = APP_ID_SHELL, stop_calls, faults;
 static int gui = 1, cui, bound, restore_calls, bind_fail, stop_fail, grant_fail, present_fail;
 static int rebind_fail;
-static unsigned enters, switch_hooks;
+static unsigned enters, switch_hooks, selections, probes, restores, inits, key_queries;
 static const char *claim_error;
 static unsigned present_owner_at_transfer, presents;
 static struct addrspace as;
@@ -92,8 +102,16 @@ void display_scroll(int y, int height, int flip, int page) { __builtin_trap(); }
 void display_flip_pages(int display, int access) { __builtin_trap(); }
 #endif
 
+static int fixture_defaults(void)
+{
+    kmemset(scan, 0, mode.pitch * mode.height);
+    kmemset(draw, 0, mode.pitch * mode.height);
+    return 0;
+}
+
 static void initialize(void)
 {
+    ++inits;
     bound = 1;
     kmemset(scan, 0, mode.pitch * mode.height);
     kmemset(draw, 0, mode.pitch * mode.height);
@@ -116,20 +134,24 @@ static void set_palette(int first, int count, const u8 *rgb)
         palette[first + i] = (PaletteEntry){rgb[3*i], rgb[3*i+1], rgb[3*i+2]};
 }
 
-#if CASE == 36
+#if CASE >= 36
 static int apply_legacy_palette(void *ctx, u32 first, u32 count, const u32 *rgb)
 {
     u8 rgb444[16 * 3];
+#if CASE == 36
     check(first == 0 && count == 16 && rgb[2] == 0xbb2277 &&
           palette_defaults == 2 && !palette[2].r && !regen_checks,
           "restore RGB444 after start and before regeneration");
+#endif
     for (u32 i = 0; i < count; ++i) {
         rgb444[3*i] = (rgb[i] >> 16 & 255) / 17;
         rgb444[3*i+1] = (rgb[i] >> 8 & 255) / 17;
         rgb444[3*i+2] = (rgb[i] & 255) / 17;
     }
     set_palette(first, count, rgb444);
+#if CASE == 36
     ++palette_applied;
+#endif
     return 0;
 }
 #endif
@@ -147,8 +169,8 @@ static void shutdown(void)
 #else
 static void shutdown(void)
 {
-    if (CASE == 2) {
-        check(devres_current() && stop_calls == ++switch_hooks, "stop before shutdown before release");
+    if (CASE == 2 || CASE == 34 || CASE >= 37) {
+        check(devres_current() && stop_calls == ++switch_hooks + (CASE == 39 && stop_calls == 3), "stop before shutdown before release");
     }
     bound = 0;
     cui = 0;
@@ -161,7 +183,7 @@ GfxBackend gfx_backend_of_fb =
 GfxBackend gfx_backend_pc98 =
 #endif
     {.name="fixture", .mode_count=1, .modes=&mode,
-    .init=initialize, .shutdown=shutdown, .enter=enter, .present_rect=present, .set_palette=set_palette};
+    .child_defaults=fixture_defaults, .init=initialize, .shutdown=shutdown, .enter=enter, .present_rect=present, .set_palette=set_palette};
 static int stop(void *ctx)
 {
     stop_calls++;
@@ -176,9 +198,9 @@ const GfxBackendV2 gfx2_v1_shim = {0};
 const GfxBackendV2 gfx2_lost_be = {0};
 static int enum_head(void *ctx, u32 head, GFX2_HeadInfo *out)
 {
-    return gfx2_v1_enum_head(provider.v1, head, out);
+    return gfx2_v1_enum_head(provider.v1, CASE == 9 ? 0 : head, out);
 }
-#if CASE == 36
+#if CASE >= 36
 static int enum_conn(void *ctx, u32 conn, GFX2_ConnectorInfo *out)
 {
     return gfx2_v1_enum_conn(provider.v1, conn, out);
@@ -186,14 +208,14 @@ static int enum_conn(void *ctx, u32 conn, GFX2_ConnectorInfo *out)
 #endif
 static int enum_mode(void *ctx, u32 head, u32 fmt, u32 index, GFX2_ModeInfo *out)
 {
-    return gfx2_v1_enum_mode(provider.v1, head, fmt, index, out);
+    return gfx2_v1_enum_mode(provider.v1, CASE == 9 ? 0 : head, fmt, index, out);
 }
 #ifdef GFX2_PACKED_CORE
 static GfxBackendV2 v2 = {.stop=stop, .enum_head=enum_head, .enum_mode=enum_mode,
 #else
 static const GfxBackendV2 v2 = {.stop=stop, .enum_head=enum_head, .enum_mode=enum_mode,
 #endif
-#if CASE == 36
+#if CASE >= 36
     .palette=apply_legacy_palette, .enum_conn=enum_conn,
 #endif
 };
@@ -202,29 +224,47 @@ const struct gfx_provider *display_provider_for(const GfxBackend *be) { return &
 #if OF_FIXTURE
 int display_provider_builtin_pref(void) { return 0; }
 #endif
+/* Packed DRAW fixtures reuse CASE 2 with a single backend. */
+#ifdef GFX2_PACKED_CORE
+enum { switch_devices = 0 };
+#else
+enum { switch_devices = CASE == 2 };
+#endif
 static GfxBackend alternate;
 static int selected_pref, prefer_alternate;
 int display_provider_preference(void) { return prefer_alternate || CASE == 2 || CASE == 5 || CASE == 6 ? 5 : 0; }
 u32 display_provider_key(const GfxBackend *be)
 {
+    ++key_queries;
+    if (switch_devices)
+        return be == DISPLAY_FALLBACK_BACKEND ? LEDGER_MAX_OWNERS : LEDGER_OWNER_GFX;
     return CASE >= 35 || (CASE == 2 && selected_pref == 1) ? LEDGER_MAX_OWNERS : LEDGER_OWNER_GFX;
 }
-int display_provider_probe(GfxBackend *be) { return 1; }
+int display_provider_probe(GfxBackend *be) { ++probes; return 1; }
 int display_provider_initialized(GfxBackend *be) { return !be->probe || be->probe(); }
 void display_provider_cancel(GfxBackend *be) {}
 int display_provider_select(int pref, int legacy, GfxBackend *only, display_try_fn select)
 {
 #ifndef GFX2_PACKED_CORE
-    if (CASE == 2 && stop_calls)
-        check(switch_hooks == stop_calls && !devres_current(), "release before next acquisition");
+    if ((CASE == 2 || CASE == 34 || CASE >= 37) && stop_calls)
+        check(switch_hooks + (CASE == 39 && stop_calls == 3) == stop_calls && !devres_current(), "release before next acquisition");
 #endif
+    ++selections;
+    if (only) ++restores;
     selected_pref = pref;
     if (only) return select(only, legacy);
-    return select((CASE == 5 || CASE == 6 || CASE == 30) && pref == 5 ? &alternate :
-                  DISPLAY_FALLBACK_BACKEND, legacy);
+    return select((switch_devices || CASE == 5 || CASE == 6 || CASE == 30) && pref == 5 ? &alternate :
+                  (CASE == 30 ? DISPLAY_FALLBACK_BACKEND : provider.v1), legacy);
 }
 u32 display_provider_ledger(const GfxBackend *be) { return provider.kind; }
-int display_provider_client_before_init(const GfxBackend *be) { return 0; }
+int display_provider_client_before_init(const GfxBackend *be)
+{
+#ifdef GF_HANDOFF
+    return 1;
+#else
+    return 0;
+#endif
+}
 int display_provider_idle_safe(int pref) { return CASE >= 35; }
 #if !OF_FIXTURE
 void display_provider_raster_reset(void) {}
@@ -271,7 +311,7 @@ int ledger_surface_regen(u32 sid, const struct ledger_surface *s)
                 gfx2_surfs[i].flags |= GFX2_SF_KEEP;
     return 1;
 }
-int lease_cancel_surface(u32 sid) { return 0; }
+int lease_cancel_surface(u32 sid) { ledger_surfaces[sid].lease_count = 0; return 0; }
 u32 paging_current_cr3(void) { return 0; }
 u32 paging_kernel_pd_phys(void) { return 0; }
 void paging_load_cr3(u32 p) {}
@@ -308,12 +348,17 @@ int __wrap_gfx2_layer_unpark(struct gfx2_adapter *a)
 }
 #endif
 static int taking_layer, refuse_base;
+static int fail_layer = -1;
 static u8 layer_heap[8][HEAP_BYTES] __attribute__((aligned(16)));
 static u8 bases[4][FRAME_BYTES * 4] __attribute__((aligned(PAGE_SIZE)));
 static unsigned layer_used[8], base_used[4], layer_live, base_live;
 int __real_layer_head_new(struct gfx2_adapter *, u32, struct gfx2_binding *);
 int __wrap_layer_head_new(struct gfx2_adapter *a, u32 head, struct gfx2_binding *b)
 {
+    if ((int)head == fail_layer) {
+        fail_layer = -1;
+        return OS32_ERR_NOSPC;
+    }
     taking_layer = 1;
     int rc = __real_layer_head_new(a, head, b);
     taking_layer = 0;
@@ -485,6 +530,7 @@ int gfx2_heap_free(struct gfx2_heap *h, u32 off) { __builtin_trap(); }
 int gfx2_gart_free(struct gfx2_adapter *a, struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_sysmem_free(struct gfx2_surf *s) { __builtin_trap(); }
 int gfx2_surf_quarantine(struct gfx2_surf *s) { __builtin_trap(); }
+void gfx2_quarantine_drain(struct gfx2_adapter *a) { __builtin_trap(); }
 int gfx2_check_exec(struct gfx2_adapter *a, const struct gfx2_exec *e, u32 *how) { __builtin_trap(); }
 int gfx2_emit_hw(struct gfx2_adapter *a, const struct gfx2_exec *e, bool batch) { __builtin_trap(); }
 int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl) { __builtin_trap(); }
@@ -520,7 +566,11 @@ int gfx2_caller_get(struct gfx2_caller *c)
 #include "sys/platform/powermac/console_text.c"
 #include "sys/dev/video/of_fb/backend_of_fb.h"
 
-int of_fb_ready(void) { return bound && !grant_fail; }
+int of_fb_ready(void)
+{
+    if (CASE == 8 && grant_fail) { grant_fail = 0; return 0; }
+    return bound && !grant_fail;
+}
 int of_fb_restore_palette(int first, int count, const u8 *rgb)
 {
     set_palette(first, count, rgb);
@@ -562,14 +612,17 @@ const struct pm_rh_colors *pm_rh_full_colors(void)
 #endif
 
 #if CASE < 35 && !defined(GFX2_PACKED_CORE)
-static u8 parent_draw[FRAME_BYTES];
+static u8 parent_draw[FRAME_BYTES], second_draw[FRAME_BYTES];
+static unsigned returned[2];
 
 static int bind_parent(void *ctx, u32 head, const GFX2_ModeInfo *m, struct native_screen *out)
 {
-    *out = (struct native_screen){.display_fmt=m->fmt, .transfer_fmt=m->fmt, .ctx=parent_draw,
+    if (bind_fail) { bind_fail--; return OS32_ERR_IO; }
+    u8 *pixels = head ? second_draw : parent_draw;
+    *out = (struct native_screen){.display_fmt=m->fmt, .transfer_fmt=m->fmt, .ctx=pixels,
         .draw={.w=m->w, .h=m->h, .fmt=m->fmt, .pitch=m->w, .bytes=m->w*m->h,
-               .pool=GFX2_POOL_SYSMEM, .kva=parent_draw}};
-    kmemset(parent_draw, 0, sizeof(parent_draw));
+               .pool=GFX2_POOL_SYSMEM, .kva=pixels}};
+    kmemset(pixels, 0, sizeof(pixels));
     return 0;
 }
 
@@ -592,7 +645,7 @@ static int parent_present(void *ctx, const struct gfx2_rect *r)
 }
 
 static int parent_colors_apply(void *ctx, u32 first, u32 count, const u32 *colors) { return 0; }
-static void parent_release(void *ctx) {}
+static void parent_release(void *ctx) { ++returned[ctx == second_draw]; }
 static const struct native_ops parent_ops = {
     .native_mode=enum_mode, .bind_screen=bind_parent, .rows=parent_rows, .present=parent_present
 };
@@ -634,6 +687,19 @@ static int bind_screen(void *ctx, u32 head, const GFX2_ModeInfo *m, struct nativ
     return 0;
 }
 
+#if CASE >= 37
+static u8 planar_draw[GFX_WIDTH * GFX_HEIGHT];
+static int planar_rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *pixels, u32 pitch)
+{
+    if (write) kmemcpy(planar_draw, pixels, pitch * r->h);
+    else kmemcpy(pixels, planar_draw, pitch * r->h);
+    return 0;
+}
+static int planar_present(void *ctx, const struct gfx2_rect *r) { return 0; }
+static const struct native_ops native = {
+    .native_mode=native_mode, .bind_screen=bind_screen, .rows=planar_rows, .present=planar_present
+};
+#else
 static int failed_read(void *ctx, u32 write, const struct gfx2_rect *r, u8 *pixels, u32 pitch)
 {
     check(!write && !r->x && !r->y && r->w == GFX_WIDTH && r->h == GFX_HEIGHT &&
@@ -645,6 +711,7 @@ static int failed_read(void *ctx, u32 write, const struct gfx2_rect *r, u8 *pixe
 static const struct native_ops native = {
     .native_mode=native_mode, .bind_screen=bind_screen, .rows=failed_read
 };
+#endif
 
 static int start_planar(int legacy, u8 * const *planes, u32 bytes)
 {
@@ -658,6 +725,13 @@ static void setup(unsigned bytes)
     mode.height = bytes / mode.pitch;
     provider = (struct gfx_provider){.v1=DISPLAY_FALLBACK_BACKEND,
         .kind=OF_FIXTURE ? GFX2_KIND_OF_FB : LEDGER_SF_PEGC};
+#ifdef GF_HANDOFF
+    provider.v1 = &alternate;
+#endif
+    if (CASE == 34) {
+        alternate = *provider.v1;
+        provider.v1 = &alternate;
+    }
     ledger_surfaces[0] = (struct ledger_surface){
         .first=V2P(draw)/PAGE_SIZE,.npages=bytes/PAGE_SIZE,.planes=1,
         .format=GFX_FMT_PACKED8,.backing=LEDGER_SB_RAM,.backend=provider.kind,
@@ -692,7 +766,7 @@ static void setup(unsigned bytes)
     for (unsigned i = 0; i < GFX_BB_PLANES; ++i)
         ledger_surfaces[0].plane_offset[i] = i * GFX_PLANE_SZ;
     ledger_surfaces[1] = (struct ledger_surface){0};
-#if CASE == 36
+#if CASE >= 36
     ledger_surfaces[1] = (struct ledger_surface){
         .first=VRAM_PLANE_B / PAGE_SIZE, .npages=(GFX_PLANE_SZ + PAGE_SIZE - 1) / PAGE_SIZE,
         .backend=provider.kind, .role=LEDGER_ROLE_DISPLAY, .backing=LEDGER_SB_VRAM,
@@ -702,7 +776,7 @@ static void setup(unsigned bytes)
 #endif
     gfx2_adapters[0] = (struct gfx2_adapter){.heads=1,.flags=GFX2_AF_ACTIVE,.be=&v2,
         .v1=provider.v1,.kind=provider.kind,.provider=&provider};
-#if CASE == 36
+#if CASE >= 36
     gfx2_adapters[0].caps.connectors = 1;
     provider.fixed_scan = true;
 #endif
@@ -715,9 +789,9 @@ static void setup(unsigned bytes)
 #endif
     appslot_gui_registration(1);
     u32 a, gen;
-    u32 parent_mode = 0;
+    u32 parent_mode = CASE == 22 ? GFX2_ENTER_BUILTIN : 0;
 #if CASE >= 35
-    parent_mode = 1;
+    parent_mode = CASE == 38 ? 2 : 1;
 #elif !defined(GFX2_PACKED_CORE)
     provider.v1->native_ops = &parent_ops;
     provider.v1->native_release = parent_release;
@@ -733,6 +807,7 @@ static void setup(unsigned bytes)
         gfx2_adapters[CASE == 5].v1 = provider.v1;
         gfx2_adapters[CASE == 6].v1 = &alternate;
     }
+    if (switch_devices) alternate = *provider.v1;
     if (CASE == 30) {
         static GfxMode builtin;
         alternate = *provider.v1;
@@ -759,7 +834,7 @@ static int enter_child(void)
     u32 a, gen;
     if (CASE == 2 || CASE == 22 || CASE == 5)
         return gfx2_display_enter(GFX2_ENTER_BUILTIN | 2, &a, &gen);
-    return gfx2_display_enter(0, &a, &gen);
+    return gfx2_display_enter(CASE == 37 || CASE == 39 ? 2 : 0, &a, &gen);
 }
 
 #if CASE == 36
@@ -830,6 +905,33 @@ void _start(void)
     check(!gfx_leave_for(APP_ID_SHELL, 0) && gfx2_surface_desc(sid, &desc) == OS32_ERR_STALE &&
           !dirty_live && dirty_frees == 1 && releases == 1, "CUI leave retires DRAW and returns dirty and context");
     passed();
+#elif CASE >= 37
+    u32 sid, a, gen, height = CASE == 38 ? 200 : 400;
+    check(!gfx2_screen_surface(0, 0, GFX2_ROLE_DRAW, &sid), "planar DRAW");
+    u32 bytes = g_backend->bb_size;
+    check(gfx_current_height == height && bytes == MEM_GFX_BB_SIZE, "parent dimensions");
+    bb[0][bytes-1] = 73;
+    planar_draw[640*height-1] = 9;
+    palette[2] = (PaletteEntry){11, 2, 7};
+    gfx_add_dirty_rect(3, 4, 5, 6);
+    typeof(dirty_queue) saved = dirty_queue;
+    check(!enter_child() && gfx_current_height == 600-height && starts == 2 &&
+          switch_hooks == 1 && stop_calls == 1, "explicit child planar mode");
+    if (CASE == 39)
+        check(!gfx2_display_enter(1, &a, &gen) && gfx_current_height == 400 &&
+              switch_hooks == 1 && stop_calls == 2, "child mode retains output");
+    kmemset(bb[0], 0, bytes);
+    kmemset(planar_draw, 0, sizeof(planar_draw));
+    palette[2] = (PaletteEntry){0};
+    check(gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) == 1, "planar resume");
+    check(gfx_current_height == height && g_backend->bb_size == bytes &&
+          gfx_backend_mode(g_backend)->height == height && gfx_backend_mode(g_backend)->width == 640 &&
+          bb[0][bytes-1] == 73 && planar_draw[640*height-1] == 9 &&
+          palette[2].r == 11 && palette[2].g == 2 && palette[2].b == 7 &&
+          saved.count && !__builtin_memcmp(&dirty_queue, &saved, sizeof(saved)), "planar image");
+    check(starts == 3 + (CASE == 39) && switch_hooks == 2 && stop_calls == starts-1,
+          "planar handoff releases fallback twice");
+    passed();
 #elif CASE == 36
     check_bound_modeset();
 #elif !defined(GFX2_PACKED_CORE)
@@ -884,7 +986,7 @@ void _start(void)
         unsigned parent_heap = heap_used;
         check(!enter_child(), "300 KiB fullscreen acquisition");
         const unsigned allocated = page_used;
-        check(allocated >= FRAME_BYTES / PAGE_SIZE && allocated <= capacity && !heap_used,
+        check(allocated >= FRAME_BYTES / PAGE_SIZE && allocated <= capacity && heap_used == parent_heap,
               "page-backed parent snapshot");
         check(gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) == 1 && !page_used && heap_used == parent_heap,
               "snapshot pages returned after exit");
@@ -901,10 +1003,64 @@ void _start(void)
         check(!enter_child() && page_used == allocated, "page budget can be reused");
         check(gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) == 1 && !page_used,
               "reused pages returned");
+    }
+#if CASE == 9 && defined(OBSERVE_PARENT)
+    else if (CASE == 9) {
+        struct gfx2_adapter *a = gfx2_active();
+        a->heads = 2;
+        a->head[1].mode_id = a->head[0].mode_id;
+        u32 secondary;
+        check(!gfx2_screen_surface(0,1,GFX2_ROLE_DRAW,&secondary), "second parent DRAW");
+        second_draw[0] = 37;
+        fail_layer = 1;
+        check(enter_child() == OS32_ERR_NOSPC && fail_layer == -1 && !page_used &&
+              stop_calls == 1 && returned[0] == 2 && returned[1] == 1 &&
+              parent_draw[0] == 7 && second_draw[0] == 37 && draw[0] == 4 &&
+              a->head[0].binding.alias && a->head[1].binding.alias && unparks == 1,
+              "partial exchange rollback");
+    }
+#endif
+    else if (CASE == 8) {
+        grant_fail = 1;
+        check(enter_child() == OS32_ERR_IO && !page_used && stop_calls == 1 &&
+              !faults && scan[0] == 7 && draw[0] == 4 && palette[0].r == 11,
+              "child publication rollback");
+    } else if (CASE == 34) {
+        u32 parent, child, restored;
+        u32 old_draw_sid = gfx2_active()->head[0].binding.alias->sid;
+        check(!gfx2_screen_surface(0, 0, GFX2_ROLE_CLIENT, &parent) && inits == 1 &&
+              probes == 1 && selections == 1 && !restores, "stable parent");
+        struct gfx2_surf *client = gfx2_find_alias(0,0,GFX2_ROLE_CLIENT);
+        struct gfx2_surf *display = gfx2_find_alias(0,0,GFX2_ROLE_DISPLAY);
+        ledger_surfaces[0].lease_count = ledger_surfaces[1].lease_count = 1;
+        client->state = GFX2_ST_LOCKED_RO;
+        display->state = GFX2_ST_LOCKED_RW;
+        check(!enter_child() && !gfx2_screen_surface(0, 0, GFX2_ROLE_CLIENT, &child) &&
+              child != parent && inits == 1 && !stop_calls && !switch_hooks &&
+              selections == 1 && probes == 1 && !restores, "child reuses provider");
+        check(!ledger_surfaces[0].lease_count && !ledger_surfaces[1].lease_count &&
+              client->state == GFX2_ST_IDLE && display->state == GFX2_ST_IDLE &&
+              !dirty_queue.count && !palette[0].r &&
+              gfx2_active()->head[0].binding.alias && gfx2_active()->head[0].binding.alias->sid != old_draw_sid,
+              "child roles, DRAW and palette");
+        check(!gfx2_display_leave(0) && devres_current() && stop_calls == 1 && !switch_hooks,
+              "child stopped once");
+        unsigned queries = key_queries;
+        check(!gfx_exit_stop(APP_ID_MIN, 5) && stop_calls == 1 && queries == key_queries,
+              "exit uses cached stop");
+        check(gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) == 1 && stop_calls == 1 &&
+              inits == 2 && selections == 1 && probes == 1 && !restores && !switch_hooks && devres_current(),
+              "parent reuses provider");
+        appslot_gfx_owner_exit(APP_ID_MIN);
+        appslot_switch_to(APP_ID_SHELL);
+        check(!gfx2_screen_surface(0, 0, GFX2_ROLE_CLIENT, &restored) &&
+              restored != parent && restored != child, "new parent CLIENT");
     } else if (CASE == 2 || CASE == 22) {
         u32 parent_sid, child_sid, restored_sid;
         check(!gfx2_screen_surface(0, 0, GFX2_ROLE_CLIENT, &parent_sid), "parent CLIENT");
+        if (switch_devices) check(g_backend == &alternate && devres_current() == LEDGER_OWNER_GFX, "external parent");
         check(!enter_child(), "small fullscreen acquisition");
+        if (switch_devices) check(g_backend == DISPLAY_FALLBACK_BACKEND && devres_current() == LEDGER_MAX_OWNERS, "builtin child");
         check(selected_pref == (OF_FIXTURE ? 0 : 1), "boot display preference");
         check(!gfx2_screen_surface(0, 0, GFX2_ROLE_CLIENT, &child_sid) &&
               child_sid != parent_sid, "child CLIENT sid generation");
@@ -912,7 +1068,8 @@ void _start(void)
         gfx_present();
         unsigned count = presents;
         check(gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) == 1, "parent restored");
-        if (CASE == 2) check(switch_hooks == 2 && devres_current(), "parent reacquired");
+        if (switch_devices) check(g_backend == &alternate && switch_hooks == 2 && selections == 3 &&
+                             restores == 1 && devres_current() == LEDGER_OWNER_GFX, "parent reacquired");
         check(selected_pref == display_provider_preference(), "parent preference");
         check(presents == count + 1 && present_owner_at_transfer == APP_ID_MIN,
               "physical restore before ownership return");
@@ -959,7 +1116,7 @@ void _start(void)
         u32 a, gen;
         check(gfx2_display_enter(0, &a, &gen) == OS32_ERR_BUSY, "stopped child cannot reuse");
         check(!gfx2_display_leave(0), "duplicate leave uses stop evidence");
-        check(!gfx_exit_stop(APP_ID_MIN, 5) && stop_calls == 2, "cached stop evidence");
+        check(!gfx_exit_stop(APP_ID_MIN, 5) && stop_calls == 1, "cached stop evidence");
     } else if (CASE == 7) {
         check(!enter_child(), "small fullscreen acquisition");
         stop_fail = 1;
@@ -1033,7 +1190,7 @@ void _start(void)
             gfx_kapi_init();
             check(!claim_error, "legacy init reuses new session");
         }
-        check(appslot_gfx_owner() == APP_ID_MIN && page_used && stop_calls == 1 &&
+        check(appslot_gfx_owner() == APP_ID_MIN && page_used && !stop_calls &&
               gfx2_active()->gen == active_gen &&
               !appslot_gfx_resource_snapshot(APP_ID_MIN, &again) && again == grant,
               "same mode keeps parent and grant");
@@ -1045,12 +1202,12 @@ void _start(void)
         ledger_surfaces[0].closing = 1;
         check(gfx2_display_enter(0, &a, &gen) == OS32_ERR_INVAL &&
               appslot_gfx_owner() == APP_ID_MIN && appslot_gui_present_ok() &&
-              stop_calls == 1 && gfx2_active()->gen == active_gen, "reject without stopping");
+              !stop_calls && gfx2_active()->gen == active_gen, "reject without stopping");
         ledger_surfaces[0].closing = 0;
         if (CASE == 30) {
             check(!gfx2_display_enter(GFX2_ENTER_BUILTIN | 2, &a, &gen) &&
                   g_backend == DISPLAY_FALLBACK_BACKEND && gfx_current_height == mode.height / 2 &&
-                  page_used && stop_calls == 2,
+                  page_used && stop_calls == 1,
                   "child changes display");
             prefer_alternate = 0;
             check(!gfx_exit_stop(APP_ID_MIN, 5) && !devres_current(), "child exit before resume");

@@ -159,9 +159,11 @@ static void palette_case(u32 a, u32 gen)
 static void parent_case(void)
 {
     u32 a, gen, draw, display, done, fence, value;
+    unsigned rows = PARENT_CASE == 11 ? 200 : 400;
+    unsigned bytes = rows * GFX_BPL;
     gui = 1;
     appslot_gui_registration(1);
-    if (gfx_enter_for(owner, 1, &a, &gen)) pc98_host_exit(11);
+    if (gfx_enter_for(owner, rows == 200 ? 2 : 1, &a, &gen)) pc98_host_exit(11);
     /* A partial DRAW must recover zeros outside it, even with a nonzero front. */
     banks[dp][1][1] = 0xff;
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(11);
@@ -189,8 +191,11 @@ static void parent_case(void)
     if (appslot_gfx_arm(1)) pc98_host_exit(11);
     appslot_gfx_commit(APP_ID_MIN);
     appslot_switch_to(APP_ID_MIN);
+    if (rows == 200)
+        for (unsigned p = 0; p < 4; ++p)
+            banks[0][p][bytes] = banks[1][p][bytes] = bb[p][bytes] = 0x63;
     unsigned start = output_count;
-    if (gfx_enter_for(APP_ID_MIN, PARENT_CASE == 8 ? 2 : 1, &a, &gen) ||
+    if (gfx_enter_for(APP_ID_MIN, PARENT_CASE == 8 || rows == 200 ? 2 : 1, &a, &gen) ||
         output_count == start) pc98_host_exit(11);
     /* Record the first OUT now. Check the recovered image before reporting it. */
     int capture_io_ok = output_count >= start + 4 &&
@@ -198,8 +203,30 @@ static void parent_case(void)
         outputs[start+1].port == GDC_ACCESS_PAGE && outputs[start+1].value == GDC_PAGE_0 &&
         outputs[start+2].port == GDC_GFX_CMD && outputs[start+2].value == GDC_CMD_STOP &&
         outputs[start+3].port == MODE_FF2_PORT;
+    if (PARENT_CASE != 8) {
+        capture_io_ok = 1;
+        if (rows == 200)
+            for (unsigned p = 0; p < 4; ++p)
+                if (banks[0][p][bytes] != 0x63 || banks[1][p][bytes] != 0x63 ||
+                    bb[p][bytes] != 0x63) pc98_host_exit(15);
+        for (unsigned i = start; i < output_count; ++i)
+            if (outputs[i].port == GDC_DISP_PAGE || outputs[i].port == MODE_FF2_PORT ||
+                (outputs[i].port == GDC_GFX_CMD && outputs[i].value == GDC_CMD_STOP))
+                capture_io_ok = 0;
+        for (unsigned plane = 0; plane < 4; ++plane)
+            for (unsigned i = 0; i < bytes; ++i)
+                if (bb[plane][i] || banks[0][plane][i] || banks[1][plane][i]) pc98_host_exit(15);
+    }
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display)) pc98_host_exit(11);
+    if (PARENT_CASE == 11) {
+        fill.dst = draw;
+        fill.dx = 3;
+        fill.fg.v = 1;
+        if (gfx2_submit(a, &fill, 1, gen, &done, &fence) ||
+            gfx2_present_draw(a, 0, 3, 0, 1, 1) || banks[dp][0][0] != 0x10 ||
+            banks[dp][1][0] || banks[dp][2][0] || banks[dp][3][0]) pc98_host_exit(15);
+    }
     value = 0x220000;
     if (gfx2_palette(a, 2, 1, &value) || (PARENT_CASE != 8 && gfx2_mode_set(a, 0, 1, 2, display)) ||
         dac[2][0] != 2) pc98_host_exit(11);
@@ -239,11 +266,11 @@ static void parent_case(void)
     static u8 recovered[GFX_WIDTH * GFX_HEIGHT];
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) || draw == parent_draw)
         pc98_host_exit(11);
-    GFX2_Op get = {.op=GFX2_OP_READBACK, .src=draw, .sw=640, .sh=400,
+    GFX2_Op get = {.op=GFX2_OP_READBACK, .src=draw, .sw=640, .sh=rows,
                    .pitch=640, .data=(u32)recovered};
     if (gfx2_submit(a, &get, 1, gen, &done, &fence) || done != 1 || fence) pc98_host_exit(11);
     if (width == 1 && (recovered[8] || banks[dp][1][1])) pc98_host_exit(16);
-    for (unsigned i = 0; i < sizeof(recovered); ++i)
+    for (unsigned i = 0; i < rows * GFX_WIDTH; ++i)
         if (recovered[i] != (width == 640 || !i ? 5 : 0)) pc98_host_exit(11);
     if (gfx2_palette_get(a,0,16,restored_palette) || memcmp(palette,restored_palette,sizeof(palette)) ||
         bb[0][17] != 0xc3 || memcmp(&pending,&dirty_queue,sizeof(pending))) pc98_host_exit(11);
@@ -255,7 +282,7 @@ static void parent_case(void)
     struct pc98_planar_ctx *ctx = pc98_planar_ctx();
     if (!ctx) pc98_host_exit(11);
     for (unsigned p = 0; p < 4; ++p)
-        for (unsigned i = 0; i < GFX_PLANE_SZ; ++i) {
+        for (unsigned i = 0; i < bytes; ++i) {
             u8 expected = p & 1 ? 0 : (width == 640 ? 0xff : (i == 0 ? 0x80 : 0));
             if (ctx->draw[p][i] != expected || banks[dp][p][i] != expected ||
                 gfx2_active()->head[0].binding.dirty[i]) pc98_host_exit(11);
@@ -309,7 +336,7 @@ void _start(void)
         native_draw_case();
         pc98_host_exit(0);
     }
-#if (PARENT_CASE >= 1 && PARENT_CASE <= 3) || PARENT_CASE == 8
+#if (PARENT_CASE >= 1 && PARENT_CASE <= 3) || PARENT_CASE == 8 || PARENT_CASE == 11
     parent_case();
     pc98_host_exit(0);
 #endif

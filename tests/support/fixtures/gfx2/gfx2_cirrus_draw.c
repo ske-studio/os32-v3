@@ -8,7 +8,7 @@
 
 static u8 vram[1024 * 1024] __attribute__((aligned(PAGE_SIZE)));
 static u8 gr[256], gr_index, seq_index, seq_key, colors[256][3], dac_entry, component;
-static unsigned starts, busy_after, relay_on, route_writes, route_changes;
+static unsigned dac_writes, starts, busy_after, relay_on, route_writes, route_changes;
 enum { DIRTY_BYTES = ((CIRRUS_WIDTH + 7) / 8) * CIRRUS_HEIGHT };
 static u8 saved_vis[CIRRUS_SURFACE_SIZE];
 GfxBackend gfx_backend_cirrus;
@@ -30,12 +30,12 @@ void __wrap_pc98_host_out(unsigned port, unsigned value)
     }
     if (port == WAB_XE10_POS102_PORT) {
         /* NP21/W では Cirrus の I/O 有効化で外部出力になる。 */
-        if (CIRRUS_CASE >= 5 && (route_writes || value != WAB_XE10_POS102_ENABLE))
+        if ((CIRRUS_CASE == 5 || CIRRUS_CASE == 6) && (route_writes || value != WAB_XE10_POS102_ENABLE))
             pc98_host_exit(21);
         on = !!(value & WAB_XE10_POS102_ENABLE);
     } else if (port == WAB_XE10_DATA_PORT) {
         if (index != WAB_XE10_REG_RELAY) return;
-        if (CIRRUS_CASE >= 5 && (!route_writes || value !=
+        if ((CIRRUS_CASE == 5 || CIRRUS_CASE == 6) && (!route_writes || value !=
             (CIRRUS_CASE == 5 && route_writes % 2 ? WAB_XE10_RELAY_ACCEL : 0))) pc98_host_exit(21);
         on = !!(value & WAB_XE10_RELAY_ACCEL);
     } else {
@@ -89,7 +89,7 @@ static void chip_out(u16 port, u8 value)
         gr[gr_index] = value;
         break;
     case VGA_DAC_WIDX: dac_entry = value; component = 0; break;
-    case VGA_DAC_DATA: colors[dac_entry][component++] = value; break;
+    case VGA_DAC_DATA: ++dac_writes; colors[dac_entry][component++] = value; break;
     }
 }
 static u8 chip_in(u16 port)
@@ -295,7 +295,26 @@ static void palette_cases(u32 a)
     check_legacy(a);
 }
 
-static void parent_roundtrip(u32 a, u32 parent_gen)
+static int refuse_alias;
+static unsigned releases;
+int __real_gfx2_surf_alias(struct gfx2_adapter *, const struct gfx2_alias_desc *, struct gfx2_surf **);
+int __wrap_gfx2_surf_alias(struct gfx2_adapter *a, const struct gfx2_alias_desc *d, struct gfx2_surf **s)
+{
+    if (refuse_alias && d->role == GFX2_ROLE_DRAW) {
+        if (releases != 1 || a->head[0].binding.ops) pc98_host_exit(19);
+        refuse_alias = 0;
+        return OS32_ERR_FULL;
+    }
+    return __real_gfx2_surf_alias(a, d, s);
+}
+void __real_cirrus_draw_release(void *);
+void __wrap_cirrus_draw_release(void *ctx)
+{
+    ++releases;
+    __real_cirrus_draw_release(ctx);
+}
+
+static void parent_roundtrip(u32 a, u32 parent_gen, const u32 *defaults)
 {
     const int paint = CIRRUS_CASE == 4;
     u8 pixels[RW*RH];
@@ -316,8 +335,38 @@ static void parent_roundtrip(u32 a, u32 parent_gen)
     appslot_gfx_commit(APP_ID_MIN);
     appslot_switch_to(APP_ID_MIN);
     u32 child_a, gen, white = 0xffffff;
+    releases = dac_writes = 0;
+    if (CIRRUS_CASE == 7) {
+        refuse_alias = 1;
+        if (gfx_enter_for(APP_ID_MIN, 1, &child_a, &gen) != OS32_ERR_NOSPC ||
+            refuse_alias || releases != 1 ||
+            gfx2_active()->head[0].binding.screen.ctx != vram + CIRRUS_DRAW_OFF)
+            pc98_host_exit(19);
+        return;
+    }
+    u32 old_draw = draw;
+    GFX2_ModeInfo mode;
+    struct native_screen occupied = {0};
     if (gfx_enter_for(APP_ID_MIN, 1, &child_a, &gen) ||
-        gfx2_palette(child_a, 20, 1, &white)) pc98_host_exit(19);
+        gfx2_screen_surface(child_a, 0, GFX2_ROLE_DRAW, &draw) || draw == old_draw ||
+        gfx2_surface_desc(old_draw, &(GFX2_SurfaceDesc){0}) != OS32_ERR_STALE ||
+        gfx2_active()->head[0].binding.screen.ctx != vram + CIRRUS_DRAW_OFF ||
+        gfx2_mode_get(a, 0, GFX2_FMT_INDEX8, 0, &mode) ||
+        cirrus_native_ops.bind_screen(&cirrus_display, 0, &mode, &occupied) != OS32_ERR_NOSPC)
+        pc98_host_exit(19);
+    u32 child_colors[256];
+    if (dac_writes != 768 || releases != 1 || gfx2_palette_get(a, 0, 256, child_colors) ||
+        memcmp(defaults, child_colors, sizeof(child_colors))) pc98_host_exit(19);
+    for (unsigned i = 0; i < 256; ++i) {
+        u32 effective = 0;
+        for (unsigned c = 0; c < 3; ++c)
+            effective = (effective << 8) | ((colors[i][c]*255u+31)/63);
+        if (effective != defaults[i]) pc98_host_exit(19);
+    }
+    check_zero(vram, 19);
+    check_zero(vram + CIRRUS_CLIENT_OFF, 19);
+    check_zero(vram + CIRRUS_DRAW_OFF, 19);
+    if (gfx2_palette(child_a, 20, 1, &white)) pc98_host_exit(19);
     if (paint) {
         u8 child_pixels[RW*RH];
         kmemset(child_pixels, 0x59, sizeof(child_pixels));
@@ -452,7 +501,7 @@ void _start(void)
     }
     palette_cases(a);
     if (CIRRUS_CASE >= 3) {
-        parent_roundtrip(a, gen);
+        parent_roundtrip(a, gen, pal);
         pc98_host_exit(0);
     }
     GFX2_Caps caps;

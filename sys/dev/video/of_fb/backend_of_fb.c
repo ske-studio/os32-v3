@@ -303,10 +303,17 @@ static void palette(int first, int count, const u8 *rgb)
 }
 #include "of_fb_osri.inc"
 
+static int of_fb_child_defaults(void)
+{
+    of_fb_enter_frame();
+    return 0;
+}
+
 GfxBackend gfx_backend_of_fb = {
     .native_provider = &gfx_backend_of_fb, .native_ops = &of_fb_draw_ops,
     .native_release = of_fb_draw_release,
     .osri_show = of_osri_show,
+    .child_defaults = of_fb_child_defaults,
     .name = "of_fb", .probe = of_fb_ready, .prepare = noop, .init = noop,
     .query = query, .shutdown = of_fb_unbind, .enter = noop, .leave = noop,
     .present_rect = present, .set_palette = palette, .set_mode = set_mode,

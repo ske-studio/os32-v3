@@ -1,0 +1,492 @@
+/* Host only. Count physical route operations apart from logical stops. */
+#ifdef TRI_HANDOFF
+static unsigned saves, restores, closes, enables, disables, binds, published_colors;
+#include "tri.inc"
+
+static unsigned arms, retirements, enabled_mode;
+static int track_arm(int (*restore)(void *), void *ctx, u32 who)
+{
+    ++arms;
+    return arm(restore, ctx, who);
+}
+
+int __real_v1_bridge_retire(struct gfx2_adapter *);
+int __wrap_v1_bridge_retire(struct gfx2_adapter *a)
+{
+    if (TRI_PARENT_CASE != 4 && (route_value != 2 || enables != 1 || disables ||
+        saves != enables || restores != disables)) pc98_host_exit(48);
+    ++retirements;
+    return __real_v1_bridge_retire(a);
+}
+
+int __real_gfx_enter_for(int, u32, u32 *, u32 *);
+int __wrap_gfx_enter_for(int id, u32 request, u32 *a, u32 *gen)
+{
+    if (id == APP_ID_SHELL) {
+        chip.gr[3] = 0x15;
+        chip.sr[2] = 0x09;
+    }
+    int rc = __real_gfx_enter_for(id, request, a, gen);
+    if (rc || id != APP_ID_MIN || !PACKED_CHILD) return rc;
+    u32 display;
+    GFX2_ModeInfo selected;
+    if (gfx2_screen_surface(*a, 0, GFX2_ROLE_DISPLAY, &display) ||
+        gfx2_mode_get(*a, 0, GFX2_FMT_INDEX8, 1, &selected) ||
+        selected.id == TRI_MODE_DEFAULT_ID || gfx2_mode_set(*a, 0, 1, selected.id, display) ||
+        last_mode_id != selected.id) pc98_host_exit(46);
+    rc = __real_gfx_enter_for(id, request, a, gen);
+    if (rc || last_mode_id != selected.id) pc98_host_exit(47);
+    const GfxMode *m = g_backend->selected_mode;
+    if (selected.id != 6 || !m || m->width != 640 || m->height != 400 ||
+        resources.client_bytes != m->pitch * 400) pc98_host_exit(46);
+    return 0;
+}
+
+void _start(void)
+{
+#include "setup.inc"
+    if (arms != 1 || enables != 1 || saves != 1 || route_value != 2) pc98_host_exit(41);
+    chip.pc98_initialized = true;
+    if (TRI_PARENT_CASE == 4) {
+        GFX2_ModeInfo mode;
+        if (gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display) ||
+            gfx2_mode_get(a, 0, GFX2_FMT_INDEX8, 1, &mode) || mode.id != 6 ||
+            gfx2_mode_set(a, 0, 1, mode.id, display) ||
+            gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(50);
+        enabled_mode = 0;
+        visit_child(a, gen);
+        if (enabled_mode != mode.id || last_mode_id != mode.id ||
+            resources.display.width != mode.w || resources.display.height != mode.h)
+            pc98_host_exit(50);
+        pc98_host_exit(0);
+    }
+    unsigned initial_binds = binds, initial_colors = published_colors;
+    if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(4);
+    u32 colors[256], restored[256];
+    if (PACKED_CHILD) {
+        if (gfx2_palette_get(a, 0, 256, colors)) pc98_host_exit(45);
+        struct gfx2_binding *b = &gfx2_active()->head[0].binding;
+        u8 values[] = {31, 32};
+        struct gfx2_rect r = {12, 0, 2, 1};
+        if (b->ops->rows(b->screen.ctx, 1, &r, values, 2)) pc98_host_exit(49);
+        bb[0][12] = 71;
+        bb[0][13] = 72;
+        bb[0][1234] = 73;
+        dirty_queue.count = 1;
+        dirty_queue.rects[0] = (GFX_Rect){3, 4, 5, 6};
+    }
+    DirtyRectQueue dirty = dirty_queue;
+    visit_child(a, gen);
+    if (PACKED_CHILD) {
+        const GfxMode *m = g_backend->selected_mode;
+        if (last_mode_id != 1 || enables != 1 || disables || !m ||
+            m->width != 640 || m->height != 480 || resources.client_bytes != m->pitch * 480) pc98_host_exit(41);
+        if (gfx2_palette_get(a, 0, 256, restored) || memcmp(colors, restored, sizeof(colors))) pc98_host_exit(45);
+        u8 *front = trident_aperture + resources.display.off;
+        struct gfx2_binding *b = &gfx2_active()->head[0].binding;
+        struct gfx2_rect r = {12, 0, 1, 1};
+        u8 value = 93;
+        if (bb[0][12] != 71 || bb[0][13] != 72 || front[12] != (TRI_DIRECT ? 71 : 31) ||
+            front[13] != (TRI_DIRECT ? 72 : 32) || b->ops->rows(b->screen.ctx, 1, &r, &value, 1))
+            pc98_host_exit(49);
+        gfx2_dirty_mark(b, &r);
+        if (gfx2_present_draw(a, 0, 12, 0, 1, 1) || front[12] != 93 ||
+            front[13] != (TRI_DIRECT ? 72 : 32) || bb[0][12] != (TRI_DIRECT ? 93 : 71) ||
+            bb[0][13] != 72) pc98_host_exit(49);
+        if (bb[0][1234] != 73 || memcmp(&dirty, &dirty_queue, sizeof(dirty)))
+            pc98_host_exit(47);
+        pc98_host_exit(0);
+    }
+    if (arms != 1 || retirements != 2 || saves != 1 || restores) pc98_host_exit(42);
+    if (enables != 1 || disables || closes != 0 || route_value != 2) pc98_host_exit(43);
+    if (binds != initial_binds + 2) pc98_host_exit(45);
+    if (published_colors != initial_colors + 512) pc98_host_exit(45);
+    gui = 0;
+    if (gfx_leave_for(owner, a) || route_value || restores != 1 || disables != 1 ||
+        devres_current() || closes != 1 || chip.gr[6] != 0x0c ||
+        chip.gr[3] != 0x15 || chip.sr[2] != 0x09) pc98_host_exit(44);
+    pc98_host_exit(0);
+}
+
+#define TRACE(fn, counter) \
+    int __real_##fn(struct trident_device *); \
+    int __wrap_##fn(struct trident_device *d) { ++counter; return __real_##fn(d); }
+TRACE(trident_state_save, saves)
+TRACE(trident_state_restore, restores)
+TRACE(trident_close, closes)
+int __real_trident_route_enable(struct trident_device *);
+int __wrap_trident_route_enable(struct trident_device *d)
+{
+    ++enables;
+    enabled_mode = last_mode_id;
+    return __real_trident_route_enable(d);
+}
+TRACE(trident_route_disable, disables)
+TRACE(trident_sync_bind, binds)
+
+void __real_gfx2_pal_set(u32, u32, const u32 *);
+void __wrap_gfx2_pal_set(u32 first, u32 count, const u32 *rgb)
+{
+    if (count == 1) ++published_colors;
+    __real_gfx2_pal_set(first, count, rgb);
+}
+
+#elif defined(GF_HANDOFF_BACKEND)
+#include "sys/dev/video/geforce/backend_geforce.c"
+
+int install_home(GfxBackend *be)
+{
+    static const GfxBackend published = {
+#include "home.inc"
+    };
+    if (!published.init || !published.enter || !published.leave || !published.shutdown)
+        return 0;
+    active = routed = 1;
+    be->init = published.init;
+    be->child_defaults = published.child_defaults;
+    be->enter = published.enter;
+    be->leave = published.leave;
+    be->shutdown = published.shutdown;
+    return 1;
+}
+#else
+#include "gf.inc"
+#include "sys/hal/gfx/v2/gfx2_exec.h"
+#include "video_service.h"
+#include "gfx_sync.h"
+void kprintf(u8 attr, const char *fmt, ...) {}
+void pc98_console_set_safe(int safe) {}
+void gf_hook_scan_bind(bool active, const struct gf3_surface *s) {}
+int gf_foundation_stop(struct gf_foundation *f) { __builtin_trap(); }
+int gf2_fifo_pause(struct gf2_chan *ch) { __builtin_trap(); }
+void gf2_fifo_resume(struct gf2_chan *ch) { __builtin_trap(); }
+int gf2_ramht_add(struct gf2_chan *ch, u32 h, u8 e, u32 o, u32 *c) { __builtin_trap(); }
+u32 paging_pte_flags(u32 va) { return 0; }
+int __wrap_paging_gfx2_map(struct addrspace *a, u32 va, u32 pa, u32 n, u32 flags)
+{
+    return 0;
+}
+int gfxsync_flush(GfxSyncCtx *ctx) { __builtin_trap(); }
+int gf_present_rect(const u8 *p, u32 stride, volatile u8 *v, u32 vp, volatile u8 *b,
+                    int x, int y, int w, int h, int (*point)(void *), void *arg)
+{
+    check(stride == width && w == width && h == height, "GF transfer geometry");
+    for (int row = 0; row < h; ++row) kmemcpy(scan + row * pitch, p + row * stride, w);
+    return 0;
+}
+
+int install_home(GfxBackend *);
+static unsigned to_gf, to_98, starts;
+static unsigned v2_stops, applies;
+int __real_gfx2_mode_apply(struct gfx2_adapter *, u32, u32, const GFX2_ModeInfo *, struct gfx2_surf *);
+int __wrap_gfx2_mode_apply(struct gfx2_adapter *a, u32 h, u32 mask,
+                           const GFX2_ModeInfo *mode, struct gfx2_surf *s)
+{
+    ++applies;
+    return __real_gfx2_mode_apply(a,h,mask,mode,s);
+}
+
+enum { raw_scan = HANDOFF_CASE >= 3 && HANDOFF_CASE <= 9 };
+int __real_gf_v2_stop(void *);
+int __wrap_gf_v2_stop(void *ctx)
+{
+    check(to_98 == (v2_stops == 1 + raw_scan) && !to_gf && starts == v2_stops, "GF stop order");
+    ++v2_stops;
+    return __real_gf_v2_stop(ctx);
+}
+int pc98_route_to_gf(void)
+{
+    ++to_gf;
+    return 0;
+}
+int pc98_route_to_98(void)
+{
+    check(!to_gf && !to_98 && v2_stops == 1 + raw_scan, "GF shutdown order");
+    ++to_98;
+    return 0;
+}
+int pc98_route_cell_check(void) { return 0; }
+int video_mode_info(struct video_device *d, u32 index, struct video_mode *out)
+{
+    *out = (struct video_mode){.id=1};
+    return 0;
+}
+int video_framebuffer(struct video_device *d, struct video_fb *out)
+{
+    *out = (struct video_fb){.phys=(uptr)scan, .pitch=pitch};
+    return 0;
+}
+int video_start(struct video_device *d, u32 id, const u8 *rgb)
+{
+    state.head[0] = home_image;
+    gf_hook_scan_changed(0, &home_image.front, 1);
+    state.head[1] = (struct gf4_head_image){0};
+    return 0;
+}
+int video_stop(struct video_device *d) { return 0; }
+int __real_gf_v2_start(struct gf_v2 *, u32);
+int __wrap_gf_v2_start(struct gf_v2 *g, u32 dl)
+{
+    ++starts;
+    int rc = __real_gf_v2_start(g, dl);
+    check(!rc, "GF v2 start");
+    return rc;
+}
+
+/* No vblank between the asynchronous base write and child leave. */
+void gf_irq_snapshot(struct gf_foundation *f, struct gf_irq_stats *s)
+{
+    *s = (struct gf_irq_stats){0};
+}
+static u32 screen_off, sr_index;
+static int write_scan(void *p, u32 bar, u32 reg, u32 bytes, u32 value)
+{
+    if (reg == 0xc23c4) sr_index = value;
+    if (reg == 0xc23c5 && sr_index == 1 && (value & 0x20)) screen_off++;
+    return cursor_write(p, bar, reg, bytes, value);
+}
+static int read_scan(void *p, u32 bar, u32 reg, u32 bytes, u32 *value)
+{
+    if (reg != 0x602800) return cursor_read(p, bar, reg, bytes, value);
+    *value = scan_start[1];
+    return 0;
+}
+static i32 scan_changed(void *p, u8 head, const struct gf3_surface *front)
+{
+    __builtin_trap();
+}
+i32 gf4_surface_check(struct gf4_ctx *c, const struct gf3_surface *s, const struct gf4_mode *m)
+{
+    return s->width == m->t.hd && s->height == m->t.vd && s->fmt == m->fmt ? 0 : GF4_EINVAL;
+}
+
+static void check_home(void)
+{
+    const GfxMode *m = g_backend->selected_mode;
+    struct gf3_surface *s = &state.head[0].front;
+    check(m && m->width == s->width && m->height == s->height && m->pitch == s->pitch &&
+          m->format == GFX_FMT_PACKED8 && s->fmt == GF3_INDEX8 && state.head[0].mode.id == 1 &&
+          gfx2_active()->head[0].mode_id == 1, "GF selected mode and scan");
+}
+
+static u32 new_scan(void)
+{
+    u32 sid;
+    check(!gfx2_surface_create(0,width,height,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,
+                               GFX2_USE_SCANOUT,&sid), "GF scan allocation");
+    return sid;
+}
+
+void _start(void)
+{
+    setup_gf_display();
+    static GeforceModuleContext ctx;
+    ctx = module;
+    ctx.backend = g_backend;
+    ctx.height = &gfx_current_height;
+    ctx.flip = &gfx_flip_enabled;
+    ctx.page = &gfx_display_page;
+    geforce_context = &ctx;
+    check(install_home(g_backend), "GF published lifecycle");
+    gf_hook_scan_changed(0, &home_image.front, 1);
+    provider.leave_on_switch = false;
+    struct gfx2_adapter *a = gfx2_active();
+    static const struct gf4_links links = {.scan_changed=scan_changed};
+    struct gf4_test_ops ops = display_ops;
+    static const struct gf4_test_ops published = {
+#include "flip.inc"
+    };
+    check(published.flip != NULL, "GF published flip");
+    ops.flip = published.flip;
+    ops.stop_secondary = published.stop_secondary;
+    slot = &ops;
+    display.links = &links;
+    display.epoch = channel.epoch;
+    foundation.running = true;
+    channel.heads = foundation.wanted_heads = 3;
+    foundation.io.read = read_scan;
+    foundation.io.write = write_scan;
+    u32 sid, parent = 0;
+    if (HANDOFF_CASE == 13) {
+        u32 saved[2], retired[2];
+        struct gfx2_surf *child[2];
+        for (u32 h = 0; h < PARENT_HEADS; ++h) {
+            saved[h] = new_scan();
+            check(!gfx2_mode_set(0,h,1u<<h,h ? HEAD1_MODE : 1,saved[h]) &&
+                  !gfx2_screen_surface(0,h,GFX2_ROLE_DRAW,&sid), "GF parent ordinary scans");
+        }
+        check(!enter_child(), "GF child enter for exit");
+        for (u32 h = 0; h < PARENT_HEADS; ++h) {
+            sid = new_scan();
+            check(!gfx2_mode_set(0,h,1u<<h,h ? HEAD1_MODE : 1,sid), "GF child ordinary scans");
+            retired[h] = sid;
+            child[h] = &gfx2_surfs[sid % GFX2_MAX_SURFACES];
+        }
+        as.owner = owner;
+        check(!gfx_exit_stop(APP_ID_MIN,5) && !gfx2_owner_release(&as), "GF exit release");
+        for (u32 h = 0; h < PARENT_HEADS; ++h)
+            check(child[h]->scan_ref && child[h]->state == GFX2_ST_QUAR, "GF scan retained");
+        check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1, "GF exit restore");
+        for (u32 h = 0; h < PARENT_HEADS; ++h) {
+            check(a->head[h].scan_sid == saved[h], "GF exit sid");
+            check(state.head[h].front.width == width && state.head[h].front.height == height, "GF exit size");
+            check(!child[h]->scan_ref, "GF exit ref");
+            check(child[h]->state != GFX2_ST_QUAR && child[h]->sid != retired[h], "GF exit drained");
+        }
+        passed();
+    }
+    /* 1–4 cover RO/RW on bound and raw scans. 5–8 vary format and head order. */
+    if (HANDOFF_CASE >= 5 && HANDOFF_CASE <= 8) {
+        unsigned h = HANDOFF_CASE == 7;
+        u32 fmt = HANDOFF_CASE == 8 ? GFX2_FMT_INDEX8 : GFX2_FMT_RGB565;
+        if (h) state.modes[HEAD1_MODE-1].fmt = GF3_RGB565;
+        u32 surface;
+        check(!gfx2_surface_create(0,width,height,fmt,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&surface) &&
+              !gfx2_mode_set(0,h,1u << h,h ? HEAD1_MODE : (fmt == GFX2_FMT_INDEX8 ? 1 : 2),surface),
+              "GF parent scan format");
+        if (HANDOFF_CASE != 8)
+            check(!gfx2_screen_surface(0,h,GFX2_ROLE_DRAW,&sid), "GF direct DRAW");
+        if (HANDOFF_CASE == 6 || HANDOFF_CASE == 8)
+            check(!gfx2_mode_set(0,1,2,HEAD1_MODE,new_scan()), "GF sibling scan");
+        if (HANDOFF_CASE != 5)
+            check(!gfx2_screen_surface(0,1-h,GFX2_ROLE_DRAW,&sid), "GF sibling DRAW");
+        check(!enter_child() && starts == 1 && v2_stops == 1, "GF format fallback");
+        check(!gfx2_display_leave(0) && gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1 &&
+              a->head[h].scan_sid == surface, "GF format restored");
+        passed();
+    }
+    check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid), "GF parent DRAW");
+    if (PARENT_HEADS == 2) {
+        parent = new_scan();
+        check(!gfx2_mode_set(0,1,2,HEAD1_MODE,parent) &&
+              (raw_scan || !gfx2_screen_surface(0,1,GFX2_ROLE_DRAW,&sid)), "GF parent second head");
+    }
+    struct gfx2_surf *locked = &gfx2_surfs[parent & (GFX2_MAX_SURFACES-1)];
+    void *va;
+    u32 stride;
+    if (HANDOFF_CASE == 10 || HANDOFF_CASE == 11) {
+        fail_layer = HANDOFF_CASE - 10;
+        u32 color = 0x197bce, restored;
+        check(!gfx2_palette_apply(0,239,1,&color), "GF saved color");
+        bb[0][7] = 42;
+        check(enter_child() == OS32_ERR_NOSPC && fail_layer == -1 &&
+              starts == 1 && v2_stops == 1 && a->head[1].scan_sid == parent &&
+              locked->scan_ref == 1 && a->head[0].binding.alias && a->head[1].binding.alias &&
+              bb[0][7] == 42 && !gfx2_palette_get(0,239,1,&restored) && restored == color,
+              "GF allocation rollback");
+        passed();
+    }
+    if (raw_scan) scan[state.head[1].front.off + 7] = 0x39;
+    if (HANDOFF_CASE == 9) {
+        u32 pending = new_scan();
+        check(!gfx2_flip(0,1,pending,0,1) && a->head[1].pend_sid == pending, "GF parent flip");
+        check(!enter_child() && starts == 1 && v2_stops == 1, "GF pending fallback");
+        check(!gfx2_display_leave(0) && gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1 &&
+              a->head[1].scan_sid == parent && scan[state.head[1].front.off + 7] == 0x39, "GF pending restored");
+        passed();
+    }
+    if (HANDOFF_CASE == 12) {
+        as.generation = 1;
+        direct = 1;
+        for (u32 role = GFX2_ROLE_DISPLAY; role <= GFX2_ROLE_CLIENT; ++role) {
+            u32 raw;
+            check(!gfx2_screen_surface(0,0,role,&raw) &&
+                  !gfx2_lock(raw,GFX2_LOCK_DISCARD,&va,&stride), "GF alias lock");
+        }
+        check(!enter_child() && !starts && !v2_stops, "GF revoke before exchange");
+        for (u32 role = GFX2_ROLE_DISPLAY; role <= GFX2_ROLE_CLIENT; ++role) {
+            struct gfx2_surf *s = gfx2_find_alias(0,0,role);
+            check(s && !s->map_as && !s->staging && s->state == GFX2_ST_IDLE, "GF alias revoked");
+        }
+        passed();
+    }
+    if (HANDOFF_CASE) {
+        as.generation = 1;
+        check(!gfx2_lock(parent, HANDOFF_CASE & 1 ? GFX2_LOCK_READONLY : 0, &va, &stride) &&
+              locked->map_as && !!locked->staging == !raw_scan, "GF parent scan lock");
+    }
+    /* Isolate the pending test. The public flip path also requires an unbound head. */
+    if (!raw_scan && parent) {
+        a->head[1].pend_sid = parent;
+        check(!inherit_draw(a,0), "GF pending guard");
+        a->head[1].pend_sid = 0;
+    }
+    u32 old_draw = sid, writes = lut_calls;
+    applies = 0;
+    scan[7] = 0x4a;
+    bb[0][9] = 0x52;
+    check(!enter_child(), "GF child start");
+    if (HANDOFF_CASE)
+        check(!locked->map_as && !locked->staging && locked->state == GFX2_ST_IDLE,
+              "GF scan revoked");
+    if (raw_scan) {
+        check(starts == 1 && v2_stops == 1, "GF raw fallback");
+        check(!gfx2_display_leave(0) && gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1 &&
+              a->head[1].scan_sid == parent && scan[state.head[1].front.off + 7] == 0x39, "GF raw restored");
+    } else {
+        check(lut_calls == writes + PARENT_HEADS && scan[7] == 0x4a && bb[0][9] == 0x52, "GF child defaults");
+        check(!gfx2_screen_surface(0,PARENT_HEADS-1,GFX2_ROLE_DRAW,&sid) && sid != old_draw &&
+              a->head[1].scan_sid == parent, "GF child DRAW exchange");
+        check(!to_98, "GF child to 98");
+        check(!to_gf, "GF child to GF");
+        check(!starts && !applies, "GF child init");
+        for (unsigned h = 0; h < PARENT_HEADS; ++h)
+            for (unsigned i = 0; i < 256; ++i) {
+                const u8 *rgb = state.head[h].palette + 3*i;
+                unsigned x = i-16;
+                u32 color = i < 16 ? 0 : i < 232 ?
+                    ((x/36)<<16 | (x/6%6)<<8 | x%6)*51 : (8+(i-232)*10)*0x010101;
+                check(gfx2_pal[i] == color && color == ((u32)rgb[0]<<16 | rgb[1]<<8 | rgb[2]),
+                      "GF child palette");
+            }
+        check(!v2_stops && !gf_v2_inst.lost, "GF child stop and init");
+        check_home();
+        struct gfx2_binding *b = &a->head[0].binding;
+        struct gfx2_rect r = {8,0,1,1};
+        u8 value = 0x62, right = scan[9];
+        check(!b->ops->rows(b->screen.ctx,1,&r,&value,1), "GF child write");
+        gfx2_dirty_mark(b,&r);
+        check(!gfx2_present_draw(0,0,8,0,1,1) && scan[7] == 0x4a &&
+              scan[8] == value && scan[9] == right, "GF child partial");
+        u32 child = new_scan(), pending = new_scan();
+        check(!gfx2_mode_set(0,1,2,HEAD1_MODE,child), "GF child second head");
+        struct gfx2_surf *current = &gfx2_surfs[child & (GFX2_MAX_SURFACES-1)];
+        struct gfx2_surf *next = &gfx2_surfs[pending & (GFX2_MAX_SURFACES-1)];
+        if (!parent)
+            check(!gfx2_flip(0,1,pending,0,1) && display.hold[1].pending &&
+                  a->head[1].scan_sid == child && a->head[1].pend_sid == pending, "GF pending flip");
+        as.generation = 1;
+        check(!gfx2_lock(child, parent ? 0 : GFX2_LOCK_READONLY, &va, &stride) &&
+              current->map_as && !!current->staging == !!parent, "GF child scan lock");
+        if (!parent)
+            check(!gfx2_lock(pending, 0, &va, &stride) && next->map_as, "GF pending lock");
+        check(current->scan_ref && (parent || next->scan_ref) && !gfx2_display_leave(0) &&
+              current->scan_ref && (parent || next->scan_ref) && !a->head[1].scan_sid &&
+              !a->head[1].pend_sid, "GF child detach");
+        check(!current->map_as && !current->staging && !next->map_as &&
+              gfx2_unlock(child) == OS32_ERR_INVAL && gfx2_unlock(pending) == OS32_ERR_INVAL,
+              "GF child locks revoked");
+        check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1 && !to_98 &&
+              !to_gf && starts == 1, "GF parent route");
+        check(!current->scan_ref && !next->scan_ref, "GF child detach");
+        check(v2_stops == 1 && !gf_v2_inst.lost, "GF parent stop and init");
+        check_home();
+        check(screen_off == !parent && (parent || !display.hold[1].pending), "GF secondary stop");
+        if (parent) check(a->head[1].mode_id == HEAD1_MODE && state.head[1].mode.id == HEAD1_MODE &&
+                          state.head[1].front.width == width && state.head[1].front.height == height,
+                          "GF parent second mode");
+        check(a->head[1].scan_sid == parent && state.head[1].enabled == (PARENT_HEADS == 2),
+              "GF parent scan");
+    }
+    appslot_gfx_owner_exit(APP_ID_MIN);
+    owner = APP_ID_SHELL;
+    appslot_switch_to(APP_ID_SHELL);
+    if (HANDOFF_CASE)
+        check(gfx2_unlock(parent) == OS32_ERR_INVAL && !gfx2_lock(parent, 0, &va, &stride) &&
+              !gfx2_unlock(parent), "GF parent scan reacquired");
+    gui = 0;
+    check(!gfx_leave_for(APP_ID_SHELL,0) && to_98 == 1 && !to_gf && v2_stops == 2 + raw_scan &&
+          !devres_current(), "GF CUI");
+    passed();
+}
+#endif

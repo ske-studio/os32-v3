@@ -100,7 +100,8 @@ static void *g_gui_pump;
 #define ime_set_render(table) ((void)0)
 void appslot_gui_registration(int active) {}
 static void gfx_display_failed(void) { gui_display_failed(); }
-static const struct gfx2_session_ops ops = {capture,stop_display,start,restore,drop,gfx_display_failed};
+static int mismatch(u32 mode) { return 1; }
+static const struct gfx2_session_ops ops = {capture,stop_display,start,restore,drop,gfx_display_failed,mismatch};
 static void exec_reclaim_resources(int id) { closes++; }
 static int exec_gfx_owner_release(struct addrspace *as) { return defer_as || gfx2_owner_release(as); }
 static void exec_shlib_addrspace_detach(struct addrspace *as) {}

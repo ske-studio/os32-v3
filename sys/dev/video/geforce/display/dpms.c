@@ -38,6 +38,13 @@ static int dp_screen(struct gf_io *io,u8 head,bool blank)
     if (!rc) rc=dp_write(io,port,DP_RESET,3);
     return rc;
 }
+void gf4_stop_secondary(struct gf4_ctx *c)
+{
+    gf4_cursor_apply(c, 1, false);
+    dp_screen(&c->ch->f->io, 1, true);
+    c->hold[1] = (struct gf4_flip_hold){0};
+    c->state->head[1] = (struct gf4_head_image){0};
+}
 static int dp_crtc(struct gf_io *io,u8 head,enum gf4_dpms mode,bool blank,u32 dl)
 {
     u32 cr=DP_CR+head*DP_STRIDE,sr=DP_SR+head*DP_STRIDE;

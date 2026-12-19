@@ -128,8 +128,10 @@ int gf2_kick(struct gf2_chan *c) { __builtin_trap(); }
 
 static int clock_us(void *ctx,u32 *now) { *now=1; return 0; }
 int gf4_ddc_probe(struct gf4_ctx *c,u8 bus,u32 dl) { return fail_ddc ? GF4_EDDC : 0; }
+#ifndef GF_HANDOFF
 i32 gf4_flip_complete(struct gf4_ctx *c,u8 h,u32 dl) { __builtin_trap(); }
 void gf_irq_snapshot(struct gf_foundation *f,struct gf_irq_stats *s) { __builtin_trap(); }
+#endif
 
 /* Page runs are owned until the matching free, including across a second bind. */
 static unsigned draw_pages;
@@ -325,6 +327,11 @@ int copy_caller_bytes(const struct caller_access *c,const void *src,void *dst,u3
 
 static void setup_gf_display(void)
 {
+    GfxBackend *backend=DISPLAY_FALLBACK_BACKEND;
+#ifdef GF_HANDOFF
+    alternate=*backend;
+    backend=&alternate;
+#endif
     platform.display_phys=(uptr)scan;
     platform.bar0_phys=(uptr)bar;
     foundation.io.timing.clock_us=clock_us;
@@ -363,27 +370,27 @@ static void setup_gf_display(void)
     if (RECOVERY==13) {
         check(published.v2 && published.layers && published.native_ops &&
               scan_ops.set_mode && scan_ops.dpms_set,"GF published slots");
-        *DISPLAY_FALLBACK_BACKEND=published;
-        DISPLAY_FALLBACK_BACKEND->name="fixture";
-        DISPLAY_FALLBACK_BACKEND->mode_count=1;
-        DISPLAY_FALLBACK_BACKEND->modes=&mode;
-        DISPLAY_FALLBACK_BACKEND->init=initialize;
-        DISPLAY_FALLBACK_BACKEND->shutdown=shutdown;
-        DISPLAY_FALLBACK_BACKEND->present_rect=present;
-        DISPLAY_FALLBACK_BACKEND->set_palette=set_palette;
+        *backend=published;
+        backend->name="fixture";
+        backend->mode_count=1;
+        backend->modes=&mode;
+        backend->init=initialize;
+        backend->shutdown=shutdown;
+        backend->present_rect=present;
+        backend->set_palette=set_palette;
         v2=*published.v2;
     } else
 #endif
     {
         v2=gf_backend_v2;
-        DISPLAY_FALLBACK_BACKEND->layers=&gf_cursor_layers;
-        DISPLAY_FALLBACK_BACKEND->native_ops=&gf_draw_ops;
-        DISPLAY_FALLBACK_BACKEND->native_provider=&gf_v2_inst;
-        DISPLAY_FALLBACK_BACKEND->native_release=gf_draw_release;
+        backend->layers=&gf_cursor_layers;
+        backend->native_ops=&gf_draw_ops;
+        backend->native_provider=&gf_v2_inst;
+        backend->native_release=gf_draw_release;
     }
     home_image=state.head[0];
-    DISPLAY_FALLBACK_BACKEND->enter=enter_home;
-    DISPLAY_FALLBACK_BACKEND->query=query_palette;
+    backend->enter=enter_home;
+    backend->query=query_palette;
     setup(width*height);
     provider.apply_palette=gf_draw_ops.palette;
     struct gfx2_adapter *adapter=gfx2_active();

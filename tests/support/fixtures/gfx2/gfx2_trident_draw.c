@@ -460,6 +460,9 @@ static void check_legacy_color(u32 a)
         chip.dac[11] != 13) pc98_host_exit(22);
 }
 
+#ifndef TRI_HANDOFF
+static u32 initial_colors[256];
+#endif
 static void visit_child(u32 a, u32 gen)
 {
     gui = 1;
@@ -475,8 +478,21 @@ static void visit_child(u32 a, u32 gen)
     appslot_switch_to(APP_ID_MIN);
     if (TRI_PARENT_CASE == 4 && route_value != 2) pc98_host_exit(19);
     u32 request = TRI_PARENT_CASE == 4 ? GFX2_ENTER_BUILTIN | 1 : 1;
+#ifndef TRI_HANDOFF
+    unsigned writes = dac_data_writes;
+#endif
     if (gfx_enter_for(APP_ID_MIN, request, &a, &gen))
         pc98_host_exit(TRI_PARENT_CASE == 2 ? 23 : 19);
+#ifndef TRI_HANDOFF
+    if (TRI_PARENT_CASE == 1) {
+        u32 reset[256];
+        if (dac_data_writes != writes + 768 ||
+            gfx2_palette_get(a, 0, 256, reset) || memcmp(reset, initial_colors, sizeof(reset)))
+            pc98_host_exit(19);
+        for (unsigned i = 0; i < resources.client_bytes; ++i)
+            if (resources.client[i] || trident_aperture[resources.display.off + i]) pc98_host_exit(19);
+    }
+#endif
     if (TRI_PARENT_CASE == 4) {
         if (route_value) pc98_host_exit(19);
         u32 done, fence;
@@ -725,6 +741,7 @@ void _start(void)
             color = (color << 8) | ((chip.dac[3*i+c]*255u+31)/63);
         if (palette[i] != color) pc98_host_exit(21);
     }
+    kmemcpy(initial_colors, palette, sizeof(palette));
     set_colors(a);
     check_legacy_color(a);
     if (TRI_PARENT_CASE) {
@@ -732,6 +749,13 @@ void _start(void)
         if (TRI_PARENT_CASE == 2) {
             if (gfx2_mode_get(a, 0, GFX2_FMT_RGB565, 1, &m) ||
                 gfx2_mode_set(a, 0, 1, m.id, display)) pc98_host_exit(6);
+        }
+        if (TRI_PARENT_CASE == 1) {
+            /* The fake normally blocks register-mediated LFB stores until the
+             * separate PC-98 initialization trace has been accepted. Model a live BAR. */
+            chip.pc98_initialized = true;
+            resources.client[3] = 0x32;
+            trident_aperture[resources.display.off + 7] = 0x57;
         }
         u32 parent_pitch = resources.client_surface.pitch;
         visit_child(a, gen);

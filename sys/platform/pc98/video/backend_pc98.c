@@ -17,6 +17,8 @@
 
 #include "kdebug_measure.h"
 #include "pc98.h"
+#include "platform_gfx_init.h"
+#include "kstring.h"
 #include "planar_native.h"
 #include "memmap.h"
 #include "../../../hal/gfx/gfx_internal.h"   /* gfx.h, pc98.h, palette.h, 内部変数, _out 等 */
@@ -136,6 +138,15 @@ int pc98_osri_show(const struct OsriImage *image, struct OsriViewRun *ctl) __att
 /* ------------------------------------------------------------------------ */
 /*  バックエンド表。fill_rect / blit は NULL = CPU 共通実装へフォールバック。 */
 /* ------------------------------------------------------------------------ */
+static int pc98_child_defaults(void)
+{
+    u32 bytes = GFX_BPL * gfx_current_height;
+    for (unsigned i = 0; i < GVRAM_PLANES; i++) kmemset(bb[i], 0, bytes);
+    gfx_clear_planar_pages(bytes);
+    palette_init();
+    return 0;
+}
+
 GfxBackend gfx_backend_pc98 = {
     "pc98-planar",
     pc98_probe,
@@ -157,6 +168,7 @@ GfxBackend gfx_backend_pc98 = {
     sizeof(pc98_modes) / sizeof(pc98_modes[0]),
     PC98_MODE_400,           /* default_mode */
     (const GfxMode *)0       /* selected_mode */,
+    .child_defaults = pc98_child_defaults,
     .set_mode = 0,            /* optional display hooks default to unavailable */
     .osri_show = pc98_osri_show,
     .native_ops = &pc98_native_ops,

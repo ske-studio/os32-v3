@@ -621,6 +621,7 @@ int tri_palette_record(struct trident_device *, int first, int count, const u8 *
  * に i*63/31、16 は 0..63 に G=i・R/B は i<=31 で i*63/31 (ほかは 0)、24/32 は
  * 0..255 に i*63/255。TrueColor の表は d->dac を変えない。
  * 呼ぶ時点は F9 (ScreenInit の palette 段)。 */
+int tri_clear_client(struct trident_device *d);
 int tri_palette_load_default(struct trident_device *);
 /* F9 の Enter・F10 の mode 切替の後。depth8 は d->dac を書き直し、TrueColor は
  * tri_palette_load_default。 */

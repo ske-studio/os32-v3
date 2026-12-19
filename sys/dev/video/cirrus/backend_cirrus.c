@@ -600,6 +600,16 @@ static void cirrus_shutdown(void)
 /*  最初の init() で決まったら shutdown() を挟んでも持ち続ける (exec が      */
 /*  アプリ起動時に見るため)。NULL に戻るのは init 途中の失敗だけ。           */
 /* ------------------------------------------------------------------------ */
+static int cirrus_child_defaults(void)
+{
+    const GfxMode *mode = gfx_backend_mode(&gfx_backend_cirrus);
+    if (wab_cirrus_fill(s_glue, CIRRUS_VIS_OFF, mode->pitch, mode->width, mode->height, 0) ||
+        wab_cirrus_fill(s_glue, CIRRUS_CLIENT_OFF, mode->pitch, mode->width, mode->height, 0))
+        return OS32_ERR_IO;
+    cirrus_palette_init();
+    return 0;
+}
+
 GfxBackend CIRRUS_BACKEND_TABLE = {
     "cirrus-gd54xx",
     cirrus_probe,
@@ -621,5 +631,6 @@ GfxBackend CIRRUS_BACKEND_TABLE = {
     sizeof(cirrus_modes) / sizeof(cirrus_modes[0]),
     0,                        /* default_mode */
     (const GfxMode *)0         /* selected_mode */,
+    .child_defaults = cirrus_child_defaults,
     .set_mode = 0             /* optional display hooks default to unavailable */
 };

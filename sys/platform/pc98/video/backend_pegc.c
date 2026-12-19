@@ -556,6 +556,16 @@ _Static_assert(GFX_PALETTE_COMPONENT_BITS == PEGC_PAL_KAPI_BITS && GFX_PALETTE_C
 /*  const ではない: bb_base / bb_size を init() が実行時に埋める             */
 /*  (バックバッファは物理メモリ末尾からの動的な切り出し)。                   */
 /* ------------------------------------------------------------------------ */
+static int pegc_child_defaults(void)
+{
+    const GfxMode *mode = gfx_backend_mode(&gfx_backend_pegc);
+    kmemset(gfx_backend_pegc.bb_base, 0, mode->pitch * mode->height);
+    kmemset((u8 *)P2V_IO(s_window_base), 0, mode->pitch * mode->height);
+    pegc_tvram_clear(0, PEGC_TEXT_ROWS_480);
+    pegc_palette_init();
+    return 0;
+}
+
 GfxBackend gfx_backend_pegc = {
     "pegc-256",
     pegc_probe,
@@ -577,6 +587,7 @@ GfxBackend gfx_backend_pegc = {
     sizeof(pegc_modes) / sizeof(pegc_modes[0]),
     0,                        /* default_mode */
     (const GfxMode *)0         /* selected_mode */,
+    .child_defaults = pegc_child_defaults,
     .set_mode = 0,            /* optional display hooks default to unavailable */
     .v2 = &pegc_backend_v2,
     .native_ops = &pegc_native_ops, .native_release = pegc_draw_release,

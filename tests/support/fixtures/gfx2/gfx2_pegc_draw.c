@@ -343,6 +343,14 @@ void _start(void)
     sparse(a, gen, draw, 0);
     sparse(a, gen, draw, 1);
     copy_area(a, gen, draw);
+    if (gfx_backend_pegc.child_defaults()) pc98_host_exit(13);
+    for (u32 i = 0; i < sizeof(client); ++i)
+        if (client[i] || front[i]) pc98_host_exit(13);
+    u32 reset[256];
+    if (gfx2_palette_get(a, 0, 256, reset) || memcmp(reset, colors, sizeof(colors)))
+        pc98_host_exit(13);
+    for (u32 i = 0; i < 256; ++i)
+        if (!pegc_host_dac(i, reset[i])) pc98_host_exit(13);
     unsigned frees = page_frees;
     if (gfx_leave_for(owner, a) || page_frees != frees + 3 /* DRAW, B, hidden cursor */) pc98_host_exit(9);
     pc98_host_exit(0);

@@ -72,6 +72,12 @@ static int client_init(struct trident_device *d)
     d->mode.display = d->res->display;
     d->mode.client = d->res->client_surface;
     d->mode.generation = d->res->generation;
+    return tri_clear_client(d);
+}
+
+int tri_clear_client(struct trident_device *d)
+{
+    int rc;
     for (u32 i = 0; i < d->mode.client.bytes; ++i) {
         if (d->res->ram_fallback) d->res->client[i] = 0;
         else {
@@ -114,7 +120,7 @@ int trident_screen_init(struct trident_device *d)
         d->preinit_done = true;
     }
     d->closed = d->leave_done = false;
-    STAGE(TRI_STEP_SAVE, trident_state_save(d));
+    if (!d->active) STAGE(TRI_STEP_SAVE, trident_state_save(d));
     d->init_done = false;
     STAGE(TRI_STEP_PC98_INIT, trident_pc98_init(d));
     d->init_done = true;

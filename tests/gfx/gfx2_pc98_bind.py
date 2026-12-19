@@ -38,7 +38,7 @@ def settle_case(case, result):
         9: "PC-98 route restoration", 10: f"PC-98 shutdown pages: {shutdown}",
         13: "PC-98 parent lease", 11: "PC-98 parent restoration",
         14: "PC-98 parent restoration: display or grant active after leave",
-        15: "PC-98 parent restoration: expected page reset and STOP before MODE_FF2",
+        15: "PC-98 parent restoration: unexpected page, STOP or child pixels",
         16: "PC-98 parent restoration: undrawn pixel after resume",
         17: "PC-98 DRAW binding: NOSYS with zero allocations and unchanged display",
         18: "PC-98 DRAW binding: same-mode bind OUT sequence",
@@ -50,7 +50,7 @@ def settle_case(case, result):
 
 def verify(config):
     # Check DRAW before native mode enumeration can reject a missing native table.
-    remaining = (2, 1, 3, 5, 6, 7, 8, 9)
+    remaining = (2, 1, 3, 5, 6, 7, 8, 9, 11)
     order = (10, 0, 4, *remaining)
     cases = [(UNITS, FLAGS, [f"-DPARENT_CASE={case}"]) for case in order]
     results = dict(zip(order, run_cases("gfx2_pc98_bind", cases, gc_sections=True)))

@@ -166,7 +166,7 @@ int gfx2_lock_revoke(struct gfx2_surf *s)
 {
     int rc = 0;
     struct layer_head *h = locked_head(s);
-    if (!h && !(s->flags & GFX2_SF_ALIAS)) return OS32_ERR_INVAL;
+    if (!h && !(s->flags & GFX2_SF_ALIAS) && !s->scan_ref) return OS32_ERR_INVAL;
     if (h) {
         h->locked_surf = NULL;
         h->locked.nheads = 0;

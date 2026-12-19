@@ -142,15 +142,26 @@ static int gfx_mode_fits(const GfxBackend *be, const GfxMode *mode)
 }
 
 /* Select only registered data after probe, before any hardware setup. */
-static int gfx_select_mode(GfxBackend *be, int legacy200)
+static const GfxMode *reuse_mode(GfxBackend *be, int legacy200)
 {
-    const GfxMode *mode = gfx_mode_pick(be, legacy200);
+    const GfxMode *current = gfx_backend_mode(be);
+    if (current && current->format != GFX_FMT_PLANAR4) return current;
+    return gfx_mode_pick(be, legacy200);
+}
+
+static int select_checked(GfxBackend *be, const GfxMode *mode)
+{
     gfx_mode_ready = 0;
     if (!mode) return 0;
     if (!gfx_mode_fits(be, mode)) return 0;
     gfx_mode_ready = 1;
     be->selected_mode = mode;
     return 1;
+}
+
+static int gfx_select_mode(GfxBackend *be, int legacy200)
+{
+    return select_checked(be, gfx_mode_pick(be, legacy200));
 }
 
 static u32 display_key;
@@ -169,6 +180,18 @@ void devres_release(u32 key)
 
 u32 devres_current(void) { return display_key; }
 
+/* Only set during synchronous INDEX8 parent selection. */
+static const u32 *restore_hw;
+
+static int select_probed(GfxBackend *be, int legacy200)
+{
+    if (!restore_hw) return gfx_select_mode(be, legacy200);
+    for (u32 i = 0; i < be->mode_count; i++)
+        if (be->modes[i].hw_mode == *restore_hw)
+            return select_checked(be, &be->modes[i]);
+    return 0;
+}
+
 static int try_backend(GfxBackend *be, int legacy200)
 {
     u32 key = display_provider_key(be);
@@ -177,7 +200,7 @@ static int try_backend(GfxBackend *be, int legacy200)
     if (rc) return rc;
     if (key == LEDGER_MAX_OWNERS) {
         gfx_select_mode(be, legacy200);
-    } else if (!display_provider_probe(be) || !gfx_select_mode(be, legacy200)) {
+    } else if (!display_provider_probe(be) || !select_probed(be, legacy200)) {
         display_provider_cancel(be);
         devres_release(key);
         return OS32_ERR_IO;
@@ -229,13 +252,14 @@ void gfx_set_flip_enabled(int enabled)
 static int gfx_select_and_init_backend(int pref, int legacy200, GfxBackend *only, int *selected, bool internal)
 {
     int rc = 0;
-    if (internal || (!gfx_started && !only && devres_current() &&
+    if (internal || (!gfx_started && (!only || only == g_backend) && devres_current() &&
                      devres_current() == display_provider_key(g_backend))) {
         if (internal) {
             g_backend = only;
             if (!display_provider_probe(only)) rc = OS32_ERR_IO;
         }
-        if (!rc && (internal || legacy200) && !gfx_select_mode(g_backend, legacy200) &&
+        if (!rc && !(internal ? gfx_select_mode(g_backend, legacy200) :
+                     select_checked(g_backend, reuse_mode(g_backend, legacy200))) &&
             display_provider_key(g_backend) != LEDGER_MAX_OWNERS) rc = OS32_ERR_IO;
     } else {
         rc = display_provider_select(pref, legacy200, only, try_backend);
@@ -264,30 +288,35 @@ void gfx_prepare_backend(void)
 
 #include "gfx_core_init.inc"
 
-static int stop_for_switch(void);
+static void finish_switch(struct gfx2_adapter *a, u32 key);
+static int stop_display(void);
+
+static bool reusable_format(void)
+{
+    GfxFormatDesc desc;
+    return gfx_format_desc(gfx_backend_mode(g_backend)->format, &desc);
+}
 
 static __attribute__((noinline)) int begin_display(u32 request, GfxBackend *only, bool internal)
 {
     static int active_pref;
     int pref = request & GFX2_ENTER_BUILTIN ? DISPLAY_BUILTIN_PREF : display_provider_preference();
     u32 key = display_provider_key(g_backend);
-    if (!only && key && devres_current() == key) {
-        bool change = (request & GFX2_ENTER_BUILTIN) && g_backend != DISPLAY_FALLBACK_BACKEND;
-        if (gfx_started && appslot_cur() == appslot_gfx_owner() && appslot_gui_present_ok()) {
-            GfxBackend *want = request & GFX2_ENTER_BUILTIN ? DISPLAY_FALLBACK_BACKEND : g_backend;
-            const GfxMode *mode = gfx_mode_pick(want, request & 1);
+    if (!internal && key && devres_current() == key) {
+        GfxBackend *want = only ? only :
+            ((request & GFX2_ENTER_BUILTIN) ? DISPLAY_FALLBACK_BACKEND : g_backend);
+        bool change = want != g_backend;
+        if (!only && gfx_started && appslot_cur() == appslot_gfx_owner() && appslot_gui_present_ok()) {
+            const GfxMode *mode = change ? gfx_mode_pick(want, request & 1) : reuse_mode(want, request & 1);
             if (!mode || !gfx_mode_fits(want, mode)) return OS32_ERR_INVAL;
-            if (want == g_backend && pref == active_pref && mode == gfx_backend_mode(want))
-                return 1;
+            if (!change && pref == active_pref && mode == gfx_backend_mode(want)) return 1;
             change = true;
         }
         if (change && gfx_started) {
-            int rc = stop_for_switch();
+            int rc = stop_display();
             if (rc) return rc;
-        } else if (change) {
-            display_provider_cancel(g_backend);
-            devres_release(key);
         }
+        if (want != g_backend || (only && !reusable_format())) finish_switch(gfx2_active(), key);
     }
     struct gfx2_adapter *a = gfx2_active();
     for (u32 h = 0; a && h < a->heads; h++) {
@@ -376,8 +405,8 @@ struct packed_parent {
 
 struct parent_display {
     GfxBackend *backend;
-    u32 bytes, pages, legacy200;
-    bool packed;
+    u32 bytes, pages, legacy200, mode_hw;
+    bool packed, indexed;
     DirtyRectQueue dirty;
     PaletteEntry palette[16];
     u8 pixels[];
@@ -440,6 +469,7 @@ static int capture_parent(void **out)
                                pgalloc_arena_end(), 0, &pfn)) return OS32_ERR_NOSPC;
     struct parent_display *image = P2V(pfn * PAGE_SIZE);
     image->packed = packed;
+    image->indexed = gfx_backend_mode(g_backend)->format == GFX_FMT_PACKED8;
     struct packed_parent *snapshot = (struct packed_parent *)image->pixels;
     u8 *pixels = image->pixels;
     if (packed) {
@@ -452,6 +482,7 @@ static int capture_parent(void **out)
     image->bytes = bytes;
     image->pages = pages;
     image->backend = g_backend;
+    image->mode_hw = gfx_backend_mode(g_backend)->hw_mode;
     image->legacy200 = gfx_current_height == 200;
     kmemcpy(image->palette, palette_get_all(), sizeof(image->palette));
     image->dirty = dirty_queue;
@@ -482,12 +513,24 @@ static int capture_parent(void **out)
     return 0;
 }
 
+/* Logical stop clears the head slots, but scanout continues until modeset. */
+static struct gfx2_surf *child_scans[4];
+static u32 child_scan_count;
+
+static void release_child_scans(struct gfx2_adapter *a)
+{
+    if (!child_scan_count || a->state == GFX2_AD_LOST_HELD) return;
+    while (child_scan_count) gfx2_scan_ref_put(child_scans[--child_scan_count]);
+    gfx2_quarantine_drain(a);
+}
+
 static void finish_switch(struct gfx2_adapter *a, u32 key)
 {
     GfxBackend *be = g_backend;
     if (a->provider && a->provider->leave_on_switch) {
         if (be->leave) be->leave();
     } else if (be->shutdown) be->shutdown();
+    release_child_scans(a);
     devres_release(key);
 }
 
@@ -585,7 +628,11 @@ static int restore_packed_parent(struct parent_display *image, struct gfx2_adapt
             gfx2_mode_apply(a, h, saved->conn_mask, &mode, scan)) return OS32_ERR_IO;
     }
     if (g_backend->bb_size != image->bytes) return OS32_ERR_IO;
-    kmemcpy(bb[0], snapshot->pixels, image->bytes);
+    release_child_scans(a);
+    const struct ledger_surface *client = ledger_surface_find(a->kind, LEDGER_ROLE_CLIENT);
+    const struct ledger_surface *front = ledger_surface_find(a->kind, LEDGER_ROLE_DISPLAY);
+    bool shared = client && front && client->first == front->first;
+    if (!shared) kmemcpy(bb[0], snapshot->pixels, image->bytes);
     GFX2_SessionInfo info;
     if (gfx2_session_info(a->index, &info)) return OS32_ERR_IO;
     if (info.colors && gfx2_palette_update(a, 0, info.colors, snapshot->colors)) return OS32_ERR_IO;
@@ -609,6 +656,7 @@ static int restore_packed_parent(struct parent_display *image, struct gfx2_adapt
         gfx2_dirty_mark(b, &all);
         if (gfx2_commit_bound(b, (GXRect){0, 0, all.w, all.h})) goto failed;
     }
+    if (shared) kmemcpy(bb[0], snapshot->pixels, image->bytes);
     dirty_queue = image->dirty;
     return publish_parent(a);
 failed:
@@ -619,7 +667,27 @@ static int restore_parent(void *saved)
 {
     int wait_rc = 0;
     struct parent_display *image = saved;
+    GfxBackend *be = image->backend;
+    if (be == g_backend) {
+        for (u32 i = 0; i < be->mode_count; i++) {
+            if (be->modes[i].hw_mode != image->mode_hw) continue;
+            be->selected_mode = &be->modes[i];
+            break;
+        }
+        if (image->packed) {
+            struct packed_parent *snapshot = (struct packed_parent *)image->pixels;
+            be->restore_single = !snapshot->head[1].scan && !snapshot->head[1].scan_alias;
+        }
+    }
+    struct gfx2_adapter *child = gfx2_active();
+    if (image->indexed) restore_hw = &image->mode_hw;
     int rc = start_display(image->legacy200, image->backend);
+    restore_hw = NULL;
+    if (rc && child_scan_count) {
+        if (devres_current()) finish_switch(child, devres_current());
+        else release_child_scans(child); /* init failure already shut down */
+    }
+    be->restore_single = false;
     if (rc) return rc;
     struct gfx2_adapter *a = gfx2_active();
     if (g_backend != image->backend || (!image->packed && g_backend->bb_size != image->bytes) ||
@@ -653,8 +721,77 @@ failed:
     return OS32_ERR_IO;
 }
 
+static int stop_session_display(void)
+{
+    if (g_backend == DISPLAY_FALLBACK_BACKEND || !reusable_format())
+        return stop_for_switch();
+    struct gfx2_adapter *a = gfx2_active();
+    int id = appslot_gfx_owner();
+    if (a && a->state != GFX2_AD_LOST_HELD && a->provider && a->provider->stop_before_detach &&
+        id >= APP_ID_MIN && id <= APP_ID_MAX && gfx2_session_child(id, appslot_get(id)->exec_gen)) {
+        for (u32 h = 0; h < a->heads; h++) {
+            u32 ids[] = {a->head[h].scan_sid, a->head[h].pend_sid};
+            for (u32 i = 0; i < 2; i++) {
+                struct gfx2_surf *s = &gfx2_surfs[ids[i] % GFX2_MAX_SURFACES];
+                if (!ids[i] || (s->flags & GFX2_SF_ALIAS)) continue;
+                gfx2_scan_ref_get(s);
+                child_scans[child_scan_count++] = s;
+            }
+        }
+    }
+    int rc = stop_display();
+    /* Failed logical stop leaves the original head references intact. */
+    if (rc) while (child_scan_count) gfx2_scan_ref_put(child_scans[--child_scan_count]);
+    return rc;
+}
+
+static bool inherit_draw(struct gfx2_adapter *a, u32 request)
+{
+    GfxBackend *want = (request & GFX2_ENTER_BUILTIN) ? DISPLAY_FALLBACK_BACKEND : g_backend;
+    if (want != g_backend || !reusable_format() ||
+        reuse_mode(want, request & 1) != gfx_backend_mode(want)) return false;
+    for (u32 h = 0; h < a->heads; h++) {
+        struct gfx2_head *head = &a->head[h];
+        if (!head->mode_id) continue;
+        if (!head->binding.alias || head->pend_sid) return false;
+        if (gfx_backend_mode(want)->format == GFX_FMT_PACKED8) {
+            GFX2_ModeInfo mode;
+            if (gfx2_mode_find(a, h, head->mode_id, &mode) ||
+                mode.fmt != GFX2_FMT_INDEX8) return false;
+        }
+    }
+    return true;
+}
+
+static int rebind_child(u32 request)
+{
+    struct gfx2_adapter *a = gfx2_active();
+    if (!inherit_draw(a, request)) return 1;
+    appslot_gfx_access(0);
+    display_provider_raster_reset();
+    gfx_reset_dirty();
+    if (gfx_reinit_surface_roles(0, 0) || v1_bridge_retire(a)) return OS32_ERR_IO;
+    palette_shadow_reset();
+    gfx2_pal_reset16();
+    if (g_backend->child_defaults()) return OS32_ERR_IO;
+    for (u32 h = 0; h < a->heads; h++) {
+        struct gfx2_binding *b = &a->head[h].binding;
+        if (!b->alias) continue;
+        GFX2_ModeInfo mode;
+        if (gfx2_mode_find(a, h, a->head[h].mode_id, &mode)) return OS32_ERR_IO;
+        /* Return the fixed slot or VRAM backing before acquiring its replacement. */
+        gfx2_binding_invalidate(b);
+        gfx2_binding_release(a, b);
+        int rc = gfx2_bind_draw(a, h, &mode);
+        if (rc) return rc;
+    }
+    if (gfx_reinit_surface_roles(1, 0)) return OS32_ERR_IO;
+    return publish_display(appslot_gfx_owner());
+}
+
 static const struct gfx2_session_ops session_ops = {
-    capture_parent, stop_for_switch, start_child, restore_parent, drop_parent, gfx_display_failed
+    capture_parent, stop_session_display, start_child, restore_parent, drop_parent, gfx_display_failed,
+    rebind_child
 };
 
 static int start_cui(u32 request, int owner)

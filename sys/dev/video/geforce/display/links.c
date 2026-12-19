@@ -191,6 +191,7 @@ static i32 links_admission(void *owner,bool open)
     display_ops=(struct gf4_test_ops){
         .ctx=c,.set_mode=gf4_set_mode,.ddc_read=gf4_ddc_read,.flip=gf4_flip,
         .last_rc=links_last_rc,.modes=gf4_modes,.detect=gf4_detect,
+        .stop_secondary=gf4_stop_secondary,
         .dpms_set=gf4_dpms_set,.cursor_image=gf4_cursor_image,
         .cursor_move=gf4_cursor_move,.cursor_show=gf4_cursor_show,
         .vblank_wait=gf4_vblank_wait,.gamma=gf4_gamma,

@@ -412,6 +412,7 @@ void _start(void)
         check(gfx2_unlock(sid)==OS32_ERR_IO,"unmap fixed");
         check(gfx2_mode_set(0,0,1,2,raw)==(TEST==9?OS32_ERR_IO:OS32_ERR_STALE) && !set_count,"fixed keep");
         if(TEST==10) check(gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&unused)==OS32_ERR_INVAL,"fixed reacquire");
+        check(devres_current() && stop_display()==OS32_ERR_IO && !devres_current(),"failed retirement releases key");
         passed();
     }
     if (TEST==1) {

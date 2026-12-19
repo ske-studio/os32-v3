@@ -173,19 +173,11 @@ void gf_v2_enter_palette(void)
     }
 }
 
-static int palette_write(struct gf_v2 *g, u32 first, u32 count, const u32 *xrgb, bool keep)
+static int palette_rgb(struct gf_v2 *g, const struct gf4_test_ops *ops,
+                       u32 first, u32 count, const u8 *rgb, bool keep)
 {
-    const struct gf4_test_ops *ops = display();
-    u8 rgb[768];
     int result = 0;
     bool applied = false;
-    if (!ops) return OS32_ERR_IO;
-    if (first > 256 || count > 256 - first || (!xrgb && count)) return OS32_ERR_INVAL;
-    if (!count) return 0;
-    for (u32 i = 0; i < count; i++) {
-        u32 v = xrgb[i];
-        rgb[3*i] = v >> 16; rgb[3*i+1] = v >> 8; rgb[3*i+2] = v;
-    }
     for (u32 h = 0; h < GF4_HEADS; h++) {
         const struct gf4_head_image *im = &ops->ctx->state->head[h];
         if (im->enabled && im->front.fmt == GF3_INDEX8) {
@@ -199,6 +191,29 @@ static int palette_write(struct gf_v2 *g, u32 first, u32 count, const u32 *xrgb,
     for (u32 i = 0; i < count*3; ++i) g->pal[first*3+i] = rgb[i];
     g->pal_set = 1;
     return 0;
+}
+
+int gf_v2_child_palette(const u8 *rgb)
+{
+    const struct gf4_test_ops *ops = display();
+    if (!ops) return OS32_ERR_IO;
+    int rc = palette_rgb(&gf_v2_inst, ops, 0, 256, rgb, false);
+    if (!rc) gf_v2_enter_palette();
+    return rc;
+}
+
+static int palette_write(struct gf_v2 *g, u32 first, u32 count, const u32 *xrgb, bool keep)
+{
+    const struct gf4_test_ops *ops = display();
+    u8 rgb[768];
+    if (!ops) return OS32_ERR_IO;
+    if (first > 256 || count > 256 - first || (!xrgb && count)) return OS32_ERR_INVAL;
+    if (!count) return 0;
+    for (u32 i = 0; i < count; i++) {
+        u32 v = xrgb[i];
+        rgb[3*i] = v >> 16; rgb[3*i+1] = v >> 8; rgb[3*i+2] = v;
+    }
+    return palette_rgb(g, ops, first, count, rgb, keep);
 }
 
 int gf_v2_palette(void *ctx, u32 first, u32 count, const u32 *xrgb)

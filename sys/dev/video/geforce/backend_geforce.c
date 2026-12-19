@@ -658,6 +658,11 @@ static void geforce_init(void)
     struct video_mode mode;
     if (active) {
 #ifdef OS32_GEFORCE_MODULE
+        const struct gf4_test_ops *ops = gf_v2_disp();
+        if (gfx_backend_geforce.restore_single && ops && ops->ctx->state->head[1].enabled) {
+            ops->stop_secondary(ops->ctx);
+            gf_v2_inst.head[1] = (struct gf_v2_head){0};
+        }
         geforce_v2_start();
 #endif
         return; /* gfx_init -> gfx_init_200 preserves the current scan. */
@@ -828,11 +833,21 @@ static void geforce_shutdown(void)
 static const GfxMode geforce_modes[] = {
     {GF_WIDTH, GF_HEIGHT, GFX_FMT_PACKED8, VIDEO_RGB_BITS, 0, 0, GF_PITCH}
 };
+static int geforce_child_defaults(void)
+{
+    geforce_palette_init();
+#ifdef OS32_GEFORCE_MODULE
+    if (gf_v2_child_palette(initial_palette)) return OS32_ERR_IO;
+#endif
+    return 0;
+}
+
 #ifdef OS32_GEFORCE_MODULE
 GfxBackend geforce_backend_ops = {
 #else
 GfxBackend gfx_backend_geforce = {
 #endif
+    .child_defaults = geforce_child_defaults,
     .name = "geforce", .probe = geforce_probe, .init = geforce_init,
     .query = geforce_query, .shutdown = geforce_shutdown,
     .present_rect = geforce_present, .set_palette = geforce_set_palette,

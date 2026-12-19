@@ -18,7 +18,7 @@ OPTIONS = [*FLAGS, "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DTRIDENT_HOST_D
 
 def verify(config):
     cases = [([*UNITS, "sys/dev/pci/pci_decode.c"], [*OPTIONS, "-DTRI_BOOT_TEST"], [f"-DTRI_DIRECT={direct}", f"-DTRI_PARENT_CASE={parent}"])
-             for direct, parent in ((0, 0), (1, 0), (0, 1), (0, 2), (0, 3), (0, 4))]
+             for direct, parent in ((0, 0), (1, 0), (0, 1), (1, 1), (0, 2), (0, 3), (0, 4))]
     cases.append((cases[0][0], cases[0][1], [*cases[0][2], "-DTRI_REALLOC_FAIL"]))
     cases.append((cases[0][0], cases[0][1], [*cases[0][2], "-DTRI_DECLINE"]))
     for result in run_cases("gfx2_trident_draw", cases, gc_sections=True):

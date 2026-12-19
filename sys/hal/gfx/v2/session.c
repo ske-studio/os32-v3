@@ -19,13 +19,13 @@ int gfx2_session_start(const struct gfx2_session_ops *ops, int parent, int child
     if (suspended.ops) return OS32_ERR_BUSY;
     int rc = ops->capture(&image);
     if (rc) return rc;
-    rc = ops->stop();
-    if (rc) {
+    rc = ops->rebind(mode);
+    if (rc && ops->stop()) {
         ops->console();
         ops->drop(image);
         return OS32_ERR_IO;
     }
-    rc = ops->start(mode);
+    if (rc == 1) rc = ops->start(mode);
     if (rc) {
         if (ops->restore(image)) {
             ops->console();

@@ -225,14 +225,14 @@ void _start(void)
     CHECK(GFX_ROP_COPY == 0 && GFX_ROP_XOR == 1);
     CHECK(GFX_POLICY_SHADOW == 0 && GFX_POLICY_DIRECT == 1);
     CHECK(sizeof(GFX_ScreenInfo) == 28);
-    CHECK(__builtin_offsetof(GfxBackend, osri_show) == 108);
-    CHECK(__builtin_offsetof(GfxBackend, policy) == 112);
-    CHECK(__builtin_offsetof(GfxBackend, shadow_blit) == 144);
+    CHECK(__builtin_offsetof(GfxBackend, osri_show) == 112);
+    CHECK(__builtin_offsetof(GfxBackend, policy) == 116);
+    CHECK(__builtin_offsetof(GfxBackend, shadow_blit) == 148);
     /* GFX_LIB2_D4_DESIGN 4b-3 appends a pointer and a u32 to the v1 layout. */
-    CHECK(__builtin_offsetof(GfxBackend, video_hw) == 168);
-    CHECK(__builtin_offsetof(GfxBackend, video_pci_id) == 172);
-    CHECK(__builtin_offsetof(GfxBackend, layers) == 176);
-    CHECK(sizeof(GfxBackend) == 180 && sizeof(GfxDirectOps) == 24);
+    CHECK(__builtin_offsetof(GfxBackend, video_hw) == 172);
+    CHECK(__builtin_offsetof(GfxBackend, video_pci_id) == 176);
+    CHECK(__builtin_offsetof(GfxBackend, layers) == 180);
+    CHECK(sizeof(GfxBackend) == 188 && sizeof(GfxDirectOps) == 24);
     CHECK(backend.policy == GFX_POLICY_SHADOW && !backend.direct_ops && !backend.direct_ok);
     CHECK(gfx_hw_submit(&cmd, 1, 0, &done) == OS32_ERR_NOSYS);
     CHECK(done == 0);

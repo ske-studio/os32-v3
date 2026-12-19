@@ -33,7 +33,17 @@ int pgalloc_free_n_owner(u32 owner, u32 pfn, int n)
 struct gfx2_adapter *gfx2_active(void) { __builtin_trap(); }
 static struct gfx2_adapter adapter = {.v1 = &gfx_backend_of_fb, .state = GFX2_AD_OK};
 struct gfx2_adapter *gfx2_adapter_get(u32 index) { return index ? NULL : &adapter; }
-void palette_shadow_set(int index, u8 r, u8 g, u8 b) { __builtin_trap(); }
+static unsigned legacy_writes, color_writes;
+void palette_shadow_set(int index, u8 r, u8 g, u8 b)
+{
+    check(index == legacy_writes++ && index < 16 && r == (index+8)/17 && !g && !b,
+          "OF legacy CLUT");
+}
+void gfx2_pal_set(u32 first, u32 count, const u32 *colors)
+{
+    check(first == color_writes++ && first < 256 && count == 1 &&
+          colors[0] == (u32)clut[first][0]<<16, "OF CLUT publication");
+}
 int v1_bridge_begin(u32 role, u32 access) { __builtin_trap(); }
 void v1_bridge_end(u32 role, u32 access, u32 fence) { __builtin_trap(); }
 const struct gfx_kernel_fb *pm_osri_decoded(unsigned long long *bound) { __builtin_trap(); }
@@ -110,6 +120,15 @@ void _start(void)
     for (unsigned y = 0; y < HEIGHT; ++y)
         for (unsigned x = WIDTH; x < PITCH; ++x)
             check(aperture[y][x] == 0xab, "physical padding");
+    external_scanout = 1;
+    check(!be->child_defaults() && !external_scanout && !origin && !remapped &&
+          shadow[2][0] == 7 && legacy_writes == 16 && color_writes == 256, "OF child state");
+    for (unsigned i = 0; i < 256; ++i) check(scan_index[i] == i, "OF identity CLUT");
+    for (unsigned y = 0; y < HEIGHT; ++y)
+        for (unsigned x = 0; x < PITCH; ++x) {
+            if (x < WIDTH) check(!saved[y*WIDTH+x], "OF child saved");
+            check(aperture[y][x] == (y < 2 || x >= WIDTH ? 0xab : 0), "OF child aperture");
+        }
     be->native_release(out.ctx);
     of_fb_unbind();
     check(!used, "released pages");

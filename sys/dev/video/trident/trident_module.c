@@ -137,6 +137,7 @@ static int start(struct module_record *r, u32 entry, u32 *exports)
     }
     const u32 required[] = {
         (u32)(uptr)candidate.probe, (u32)(uptr)candidate.init,
+        (u32)(uptr)candidate.child_defaults,
         (u32)(uptr)candidate.query, (u32)(uptr)candidate.shutdown,
         (u32)(uptr)candidate.present_rect, (u32)(uptr)candidate.set_palette,
         (u32)(uptr)candidate.enter, (u32)(uptr)candidate.leave,

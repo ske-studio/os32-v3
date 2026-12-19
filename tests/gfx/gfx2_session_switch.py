@@ -15,6 +15,8 @@ CASES = {
     5: "builtin rollback",
     6: "CUI builtin restoration",
     7: "failed session releases detached snapshot",
+    8: "child publication rollback",
+    9: "partial exchange rollback",
     22: "OF parent grant on current adapter generation",
     23: "restore bind failure",
     24: "OF restore grant failure",
@@ -26,6 +28,10 @@ CASES = {
     31: "OF console fallback runs once",
     32: "rebind failure clears active state",
     33: "declared child reports missing reservation",
+    34: "same adapter handoff",
+    37: "400 to 200 and back",
+    38: "200 to 400 and back",
+    39: "child mode change",
     35: "failed DRAW capture preserves parent binding",
     36: "bound DRAW mode_set preserves or retires resources",
 }
@@ -59,7 +65,7 @@ def verify(config):
         for case, observation in CASES.items():
             flags = FLAGS
             marks = [f"-DCASE={case}"]
-            if case in (3, 22, 24, 31):
+            if case in (3, 8, 22, 24, 31):
                 flags = [*FLAGS, "-include", "gfx_hal.h",
                          "-include", "sys/platform/powermac/platform_display_fallback.h"]
                 marks += ["-DOF_FIXTURE=1", f'-DGFX2_PROVIDER_BODY="{body}"']

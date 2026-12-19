@@ -116,6 +116,7 @@ typedef struct GfxBackend {
     const GfxMode *modes;
     u16 mode_count, default_mode;
     const GfxMode *selected_mode;
+    u32 restore_single; /* Parent has no second scan during this init. */
 
     /* Optional display hooks (GF_FEAT4_DESIGN §2); NULL means NOSYS. */
     int (*set_mode)(u32 id);
@@ -152,6 +153,7 @@ typedef struct GfxBackend {
     const struct gfx2_video_hw_ops *video_hw;
     u32 video_pci_id;  /* device:vendor */
     const struct layer_io *layers;
+    int (*child_defaults)(void);
 } GfxBackend;
 
 static inline const GfxMode *gfx_mode_pick(const GfxBackend *be, int legacy200)

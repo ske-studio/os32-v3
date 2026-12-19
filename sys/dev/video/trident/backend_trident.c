@@ -257,13 +257,22 @@ static void finish(u32 stage, int rc, bool recover)
     }
     report(device.failed_step, rc);
 }
+
+static void publish_colors(void)
+{
+    if (device.mode.client.format == TRI_FMT_INDEX8) {
+        for (u32 i = 0; i < TRI_DAC_COLORS; ++i) {
+            u32 color = 0;
+            for (int c = 0; c < 3; ++c)
+                color = (color << 8) | ((device.dac[i][c] * 255u + 31) / 63);
+            gfx2_pal_set(i, 1, &color);
+        }
+    }
+}
+
 static void init(void)
 {
     trident_sync_unbind(&device);
-    if (device.active) {
-        int close_rc = trident_close(&device);
-        if (close_rc) { finish(TRI_STEP_RESTORE, close_rc, false); return; }
-    }
     device.last_rc = device.failed_step = 0;
     device.screen_ready = false;
     int rc = trident_backend_prepare();
@@ -276,6 +285,8 @@ static void init(void)
         device.step = TRI_STEP_ARM;
     }
     ACCEL_BASELINE();
+    const GfxMode *s = trident_context->backend->selected_mode;
+    if (s && (device.active || device.mode.valid)) device.mode.selected = tri_modes[s->hw_mode - 1u];
     rc = trident_screen_init(&device);
     accel_counters(ops, accesses);
     if (rc) { finish(device.failed_step, rc, true); return; }
@@ -283,14 +294,7 @@ static void init(void)
     if (rc) { finish(TRI_STEP_CLIENT, rc, true); return; }
     build_modes();
     publish_mode();
-    if (device.mode.client.format == TRI_FMT_INDEX8) {
-        for (u32 i = 0; i < TRI_DAC_COLORS; ++i) {
-            u32 color = 0;
-            for (int c = 0; c < 3; ++c)
-                color = (color << 8) | ((device.dac[i][c] * 255u + 31) / 63);
-            gfx2_pal_set(i, 1, &color);
-        }
-    }
+    publish_colors();
     /* Optional component errors remain visible without blocking display. */
     report(device.failed_step, device.last_rc);
     *trident_context->flip = *trident_context->page = 0;
@@ -632,9 +636,17 @@ static const struct TridentDiagnosticOps diagnostics = {
     .clear_present = tri_present_clear
 };
 
+static int trident_child_defaults(void)
+{
+    if (tri_clear_client(&device) || tri_palette_load_default(&device)) return OS32_ERR_IO;
+    publish_colors();
+    return 0;
+}
+
 GfxBackend trident_backend_ops = {
     .layers = &tri_layers,
     .native_ops = &trident_draw_ops, .native_provider = &device, .native_release = trident_draw_release,
+    .child_defaults = trident_child_defaults,
     .name = "trident", .probe = probe, .prepare = prepare, .init = init,
     .query = query, .shutdown = shutdown, .present_rect = present,
     .set_palette = set_palette, .enter = enter, .leave = leave,

@@ -51,6 +51,18 @@ static int revoke_alias(struct gfx2_surf *s)
 int v1_bridge_retire(struct gfx2_adapter *a)
 {
     int rc = 0;
+    /* Revoke ordinary scan maps while DIRECT staging still has its head. */
+    for (u32 h = 0; h < a->heads; h++) {
+        struct gfx2_head *head = &a->head[h];
+        u32 ids[] = {head->scan_sid, head->pend_sid};
+        for (unsigned j = 0; j < 2; j++) {
+            if (!ids[j]) continue;
+            struct gfx2_surf *s = &gfx2_surfs[ids[j] & (GFX2_MAX_SURFACES - 1)];
+            if (s->flags & GFX2_SF_ALIAS) continue;
+            if (s->state != GFX2_ST_LOCKED_RO && s->state != GFX2_ST_LOCKED_RW) continue;
+            if (revoke_alias(s)) rc = OS32_ERR_IO;
+        }
+    }
     for (u32 i = 0; i < GFX2_MAX_SURFACES; i++) {
         struct gfx2_surf *s = &gfx2_surfs[i];
         if (!(s->flags & GFX2_SF_ALIAS) || s->adapter != a->index) continue;

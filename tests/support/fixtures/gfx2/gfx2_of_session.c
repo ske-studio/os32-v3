@@ -685,10 +685,21 @@ void drive(int which)
             commit(1,2,16);
             check(!gfx2_palette(0,3,1,&color) && !gfx2_palette(0,16,1,&high_color) &&
                   !gfx2_palette_get(0,0,256,saved_palette),"parent colors");
-            check(!enter_child(),"child enter");
+            of_fb_scroll(1);
+            unsigned before = unbinds;
+            check(!enter_child() && unbinds == before,"child enter");
+            u32 defaults[256];
+            check(!gfx2_palette_get(0,0,256,defaults), "OF child colors");
+            for (unsigned i=0;i<256;i++) check(defaults[i]==i<<16, "OF child CLUT");
+            for (unsigned y=0;y<H;y++)
+                for (unsigned x=0;x<W;x++)
+                    check(physical[y*P+x]==(y<2 ? 0xab : 0), "OF child frame");
+            check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid), "OF child DRAW");
+            commit(1,2,3);
+            check(!physical[2*P] && physical[2*P+1]==3 && !physical[2*P+2],"OF child edge");
             u32 child_color=0x0c0000;
             check(!gfx2_palette(0,3,1,&child_color) && !gfx2_palette(0,16,1,&child_color),"child palette");
-            check(s->scan_ref==1,"saved ref");
+            check(s->scan_ref==2 && a->head[0].scan_sid==s->sid,"saved ref");
             parent_palette=saved_palette;
             check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1,"restore return");
             parent_palette=NULL;

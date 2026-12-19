@@ -13,6 +13,7 @@ struct gfx2_session_ops {
     int (*restore)(void *image);
     void (*drop)(void *image);
     void (*console)(void);
+    int (*rebind)(u32 mode); /* 1 requests stop/start, negative restores the parent. */
 };
 struct gfx2_binding;
 struct gfx2_surf;

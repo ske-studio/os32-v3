@@ -84,9 +84,11 @@ static int restore_parent(void *image)
 static void drop(void *image) { drop_calls++; }
 static void console(void) { __builtin_trap(); }
 
+static int mismatch(u32 mode) { return 1; }
+
 static int trial(void)
 {
-    const struct gfx2_session_ops ops = {capture_parent, stop, start_child, restore_parent, drop, console};
+    const struct gfx2_session_ops ops = {capture_parent, stop, start_child, restore_parent, drop, console, mismatch};
     init_scans();
     live = parent;
     if (gfx2_mode_set(0, 0, 1, 1, OLD_SCAN) ||
