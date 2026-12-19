@@ -563,7 +563,7 @@ U71 の前景 1 本・協調切替の下で、KAPI と FG 周回が入れ子に�
   link_host_write もコピー後に所有者と世代を再確認し、STALE を処理して
   SENT・未送信枠の空き・要求 ACK を確かめてから WDATA を公開する。
 
-host API の実体を直接呼ぶ前景の経路は、アプリの syscall のほかに PowerMac の sys/platform/powermac/link_log.c の pm_link_log_poll、link_diag.c の pm_link_diag_poll、lan_service.c の TIME の open がある。どれも sys/platform/powermac/lan_service.c の pm_lan_poll から呼ばれ、pm_lan_poll の呼び元は前景の周回 (terminal_input.c・ppc_kernel.c・system.c・hostfs_io.c の待ち、link_platform.c の pm_link_service_once) だけで、link_dispatch_fg・link_tick・link_irq_rescue_tick の中からは呼ばれない (sys/net/link.c の LINK_IDLE は link_selftest.inc の起動時の待ちだけ)。J の VFS 待ちの周回 (host_wait_round) も所有中にアプリ callback を呼ばない (§3 の箇条)。よって host API と FG の link 処理は入れ子にならない (PM 追記、sol の第 1 回 P2)。
+host API の実体を直接呼ぶ前景の経路は、アプリの syscall のほかに PowerMac の sys/platform/powermac/link_log.c の pm_link_log_poll、link_diag.c の pm_link_diag_poll、lan_service.c の TIME の open と、link のビルドの sys/platform/powermac/hostfs_link_io.c の pm_hfs_link_poll (sys/platform/powermac/hostfs_boot.c で idle_work に登録、platform_host_* と device_host.c を通る) がある。前の 3 つは sys/platform/powermac/lan_service.c の pm_lan_poll から、pm_hfs_link_poll は前景の idle_work から呼ばれ、pm_lan_poll の呼び元は前景の周回 (terminal_input.c・ppc_kernel.c・system.c・hostfs_io.c の待ち、link_platform.c の pm_link_service_once) だけで、link_dispatch_fg・link_tick・link_irq_rescue_tick の中からは呼ばれない (sys/net/link.c の LINK_IDLE は link_selftest.inc の起動時の待ちだけ)。J の VFS 待ちの周回 (host_wait_round) も所有中にアプリ callback を呼ばない (§3 の箇条)。よって host API と FG の link 処理は入れ子にならない (PM 追記、sol の第 1 回 P2、Opus の P3)。
 
 §5「Tier との口・前景駆動・排他」の擬似コード kapi_link_update と、§5 の今の「handle 世代」の箇条は、
 各 cli 区間で確認した世代の状態を更新し、区間をまたぐときは更新前に読み直す、と読む。
