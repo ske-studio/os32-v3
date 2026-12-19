@@ -8,7 +8,7 @@
 
 static u8 vram[1024 * 1024] __attribute__((aligned(PAGE_SIZE)));
 static u8 gr[256], gr_index, seq_index, seq_key, colors[256][3], dac_entry, component;
-static unsigned starts, busy_after, relay_on;
+static unsigned starts, busy_after, relay_on, route_writes, route_changes;
 enum { DIRTY_BYTES = ((CIRRUS_WIDTH + 7) / 8) * CIRRUS_HEIGHT };
 static u8 saved_vis[CIRRUS_SURFACE_SIZE];
 GfxBackend gfx_backend_cirrus;
@@ -16,7 +16,42 @@ volatile u32 tick_count;
 int cirrus_module_init(GfxBackend *, const CirrusModuleContext *);
 int cirrus_identify(void) { return 1; }
 int np2_detect(void) { return 1; }
-static void relay(int on) { relay_on = on; }
+#include "sys/platform/pc98/video/cirrus/wab_glue_xe10.h"
+#include "sys/platform/pc98/wab_xe10.h"
+
+void __real_pc98_host_out(unsigned port, unsigned value);
+void __wrap_pc98_host_out(unsigned port, unsigned value)
+{
+    static unsigned index;
+    unsigned on;
+    if (port == WAB_XE10_INDEX_PORT) {
+        index = value;
+        return;
+    }
+    if (port == WAB_XE10_POS102_PORT) {
+        /* NP21/W では VGA 有効化でも外部出力になる。 */
+        if (CIRRUS_CASE == 5 && (route_writes || value != WAB_XE10_POS102_ENABLE))
+            pc98_host_exit(21);
+        on = !!(value & WAB_XE10_POS102_ENABLE);
+    } else if (port == WAB_XE10_DATA_PORT) {
+        if (index != WAB_XE10_REG_RELAY) return;
+        if (CIRRUS_CASE == 5 && (!route_writes || value !=
+            (route_writes % 2 ? 0 : WAB_XE10_RELAY_ACCEL))) pc98_host_exit(21);
+        on = !!(value & WAB_XE10_RELAY_ACCEL);
+    } else {
+        __real_pc98_host_out(port, value);
+        return;
+    }
+    route_writes++;
+    route_changes += on != relay_on;
+    relay_on = on;
+}
+
+static void check_route(unsigned writes, unsigned changes, unsigned on)
+{
+    if (route_writes != writes || route_changes != changes || relay_on != on)
+        pc98_host_exit(21);
+}
 void *__real_pc98_host_window(u32 address);
 void *__wrap_pc98_host_window(u32 address)
 {
@@ -64,8 +99,6 @@ static u8 chip_in(u16 port)
     if (port == VGA_GRC_DATA) return gr[gr_index];
     return 0;
 }
-WabGlue wab_glue_xe10 = {.probe=cirrus_identify, .in=chip_in, .out=chip_out,
-                         .relay=relay, .lin_base=(u32)vram, .lin_size=sizeof(vram)};
 static void present_clean(u32 a, int error)
 {
     unsigned before = starts;
@@ -355,6 +388,11 @@ static void check_fixed_mode(u32 a, u32 display, u32 raw, u32 draw)
 void _start(void)
 {
     pc98_base_init();
+    wab_glue_xe10.probe = cirrus_identify;
+    wab_glue_xe10.in = chip_in;
+    wab_glue_xe10.out = chip_out;
+    wab_glue_xe10.lin_base = (u32)vram;
+    wab_glue_xe10.lin_size = sizeof(vram);
     static CirrusModuleContext context = {&gfx_backend_cirrus, &gfx_counters,
         &gfx_current_height, &gfx_flip_enabled, &gfx_display_page};
     if (cirrus_module_init(&gfx_backend_cirrus, &context)) pc98_host_exit(1);
@@ -371,6 +409,22 @@ void _start(void)
     ledger_surfaces[6].role = LEDGER_ROLE_DISPLAY;
     gfx_set_backend_pref(GFX_PREF_CIRRUS);
     u32 a, gen, draw, display, current;
+    if (CIRRUS_CASE == 5) {
+        gfx_init();
+        check_route(3, 3, 1); /* FF82h → 03h=0 → enter */
+        unsigned before = starts;
+        appslot_gfx_access(0); /* 閉じたアクセスから復帰し、同一モードの早期 return を通らない。 */
+        gfx_init();
+        if (starts != before + 2) pc98_host_exit(21);
+        check_route(3, 3, 1);
+        gfx_backend_cirrus.leave();
+        check_route(4, 4, 0);
+        gfx_backend_cirrus.enter();
+        check_route(5, 5, 1);
+        gfx_shutdown();
+        check_route(6, 6, 0);
+        pc98_host_exit(0);
+    }
     gui = 1;
     appslot_gui_registration(1);
     if (gfx_enter_for(owner, 1, &a, &gen) || gfx2_active()->v1 != &gfx_backend_cirrus ||

@@ -60,6 +60,10 @@ int tri_mode_prepare(struct trident_device *d, const struct tri_mode *m, struct 
     *out = *m;
     return 0;
 }
+int trident_dpms_set(struct trident_device *d, enum trident_dpms state)
+{
+    return 0;
+}
 int tri_mode_set(struct trident_device *d, const struct tri_mode *m)
 {
     d->mode.selected = *m;
@@ -70,7 +74,8 @@ static int stop_error;
 int tri_video_stop(struct trident_device *d, bool release) { return stop_error; }
 int tri_vram_free(struct trident_device *d, struct tri_vram_block *b) { return 0; }
 int tri_vram_init(struct trident_device *d, const struct tri_mode *m) { return 0; }
-int trident_route_enable(struct trident_device *d) { return 0; }
+static int route_calls;
+int trident_route_enable(struct trident_device *d) { ++route_calls; return 0; }
 int trident_adjust_frame(struct trident_device *d) { return 0; }
 int tri_accel_init(struct trident_device *d, const struct tri_mode *m) { return 0; }
 int tri_cursor_init(struct trident_device *d) { return 0; }
@@ -160,6 +165,7 @@ static int trial(int fail)
     fault = fail;
     publishes = 0;
     int rc = tri_hal_mode(1);
+    if (route_calls) return 5;
     if (stop_error) {
         int failed = rc != OS32_ERR_BUSY || binds != 1 || unbinds || restores ||
             !published || published->t.va != aperture || !device.screen_ready ||

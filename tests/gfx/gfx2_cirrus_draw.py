@@ -7,9 +7,9 @@ from tests.gfx.gfx2_pc98_bind import FLAGS, SOURCES
 from tests.support.gfx2_host import main, run_cases, settle
 
 DEVICE = "sys/dev/video/cirrus/"
-PRODUCT = [*SOURCES, *(DEVICE + name for name in
+PRODUCT = [*SOURCES, "sys/platform/pc98/video/cirrus/wab_glue_xe10.c", *(DEVICE + name for name in
            ("cirrus_body.c", "backend_cirrus.c", "cirrus_draw.c", "wab_cirrus.c"))]
-OPTIONS = [*FLAGS, "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DOS32_CIRRUS_MODULE", "-Wl,--wrap=pc98_host_window",
+OPTIONS = [*FLAGS, "-Wl,--wrap=pc98_host_out", "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DOS32_CIRRUS_MODULE", "-Wl,--wrap=pc98_host_window",
            "-Wl,--wrap=pc98_host_physical"]
 OBSERVATIONS = {
     1: "Cirrus enter", 2: "Cirrus first bind", 3: "unexpected I/O",
@@ -17,12 +17,13 @@ OBSERVATIONS = {
     8: "Cirrus rebind", 9: "Cirrus idle failure", 10: "Cirrus fixed mode",
     11: "Cirrus palette", 13: "Cirrus window copy", 15: "Cirrus sparse MONO",
     16: "Cirrus keyed COPY", 17: "Cirrus overlapping COPY", 18: "Cirrus DRAW to RAM",
+    21: "Cirrus relay",
     19: "Cirrus parent restoration", 20: "Cirrus init failure",
 }
 
 
 def verify(config):
-    cases = [(PRODUCT, OPTIONS, [f"-DCIRRUS_CASE={case}"]) for case in range(5)]
+    cases = [(PRODUCT, OPTIONS, [f"-DCIRRUS_CASE={case}"]) for case in range(6)]
     failures = []
     for case, result in enumerate(run_cases("gfx2_cirrus_draw", cases, gc_sections=True)):
         try:

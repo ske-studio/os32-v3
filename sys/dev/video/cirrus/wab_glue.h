@@ -76,8 +76,8 @@ typedef struct WabGlue {
      * レジスタを通らず VRAM オフセット 0 から連続して見える窓で、
      * ボードが持っていなければ lin_size = 0。
      * 窓の物理番地はボードが決める (バックエンドは番地を知らない)。
-     * init() が開く。閉じるのは linear_enable(0) — バックエンドの
-     * leave()/shutdown() から呼ぶ。 */
+     * init() が開き、leave()/shutdown() では保つ。初期化失敗時に
+     * linear_enable(0) で無効化を要求する。 */
     u32  lin_base;
     u32  lin_size;
 

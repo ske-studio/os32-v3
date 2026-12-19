@@ -313,17 +313,8 @@ static void cirrus_init(void)
 
     if (!cirrus_probe()) return;
 
-    /* ボードを起こす。glue->init() の中で 0FABh レジスタ 02h が出て
-     * リニア窓が開く (番地はボードの領分。sys/platform/pc98/wab_xe10.h §4)。 */
-    if (s_glue->init) s_glue->init();
-    /* glue->init() の Video Subsystem Enable (FF82h) は NP21/W ではリレーを
-     * 98 側へ倒す。s_relay_on が 1 のまま (= 前回の init から leave() を
-     * 経ずに再 init された: gshell がアプリ終了後に gfx_init を呼び直す経路)
-     * だと直後の enter() が「もう入っている」と判断してリレーを立て直さず、
-     * デスクトップが 98 側の黒画面に隠れたままになる (2026-09-06 実測:
-     * gui_busy を CTRL+STOP で畳んだ後 wab_relay=0)。ハードの実状態に合わせて
-     * ここで 0 に戻し、enter() に必ず書かせる。 */
-    s_relay_on = 0;
+    /* 再設定中も窓は開いている。FF82h とリレーを含む起動は初回だけ。 */
+    if (!s_active && s_glue->init) s_glue->init();
 
     /* リニア窓は起動時の ⑥ (gfx_core.c gfx_boot_reserve) が予約 → master PD
      * への写像 (**supervisor + PCD**、写像範囲 = lin_size の 2MB だけ、decode
@@ -392,6 +383,7 @@ failed:
      * ハードのリニア窓を閉じ、記述子を消す。PTE は保持する。 */
     cirrus_linear_off();
     s_glue->relay(0);
+    s_active = s_relay_on = 0;
     s_probe_ok = 0;
     cirrus_sync_io();
 }
@@ -560,13 +552,10 @@ static void cirrus_enter(void)
     cirrus_sync_io();
 }
 
-/* leave は **状態を見ずに必ず書く**。init() の Video Subsystem Enable
- * (FF82h) も NP21/W ではリレーを倒すので、enter() を一度も通らずに
- * shutdown へ来た場合でも 98 側へ戻す必要がある。同じ値を二度書いても
- * 無害 (リレーは変化があったときだけ動く)。 */
+/* shutdown 単独でも leave の直後でも、一度だけ 98 へ戻す。 */
 static void cirrus_leave(void)
 {
-    if (!s_glue || !s_glue->relay) return;
+    if (!s_relay_on) return;
     s_glue->relay(0);
     s_relay_on = 0;
     cirrus_sync_io();
@@ -583,9 +572,8 @@ static void cirrus_leave(void)
 /*  戻すと、単独アプリ (gdi_test / hello32) の exec 時点で昇格する範囲が無く、 */
 /*  gfx_init 後の最初の描画がクライアント面で #PF する。窓は起動時の ⑥ が    */
 /*  一度だけ張り (supervisor + PCD)、以後は剥がさない (TASK_T1_LEDGER §3-8)。 */
-/*  ハードウェア側 (レジスタ 02h) は wab_cirrus_shutdown が閉じ、次の init の */
-/*  glue->init() が開き直す。窓の番地は実 RAM の外なので、present のまま      */
-/*  残しても誰も踏まない。記述子を空にするのは init 途中の失敗                */
+/*  ハードウェア側の窓 (レジスタ 02h) も shutdown では開いたまま保つ。       */
+/*  窓の無効化を要求し記述子を空にするのは init 途中の失敗                       */
 /*  (cirrus_linear_off) だけ。                                               */
 /* ------------------------------------------------------------------------ */
 static void cirrus_shutdown(void)

@@ -43,8 +43,11 @@ static int mode_enable(struct trident_device *d)
     d->closed = d->leave_done = false;
     const struct tri_mode *mode = d->mode.valid ? &d->mode.selected :
                                   &tri_modes[TRI_MODE_DEFAULT_ID - 1u];
+    /* Packed gfx calls Enter immediately after ScreenInit as well as after Leave.
+     * tri_mode_set itself sets active, so sample it before programming VGA. */
+    bool was_active = d->active;
     STAGE(TRI_STEP_MODE, tri_mode_set(d, mode));
-    STAGE(TRI_STEP_ENABLE, trident_route_enable(d));
+    if (!was_active) STAGE(TRI_STEP_ENABLE, trident_route_enable(d));
     return 0;
 }
 

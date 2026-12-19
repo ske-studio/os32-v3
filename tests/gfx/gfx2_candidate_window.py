@@ -11,5 +11,6 @@ if __name__ == "__main__":
         "gfx2_candidate_window",
         ["sys/dev/video/trident/present.c", "sys/hal/gfx/sync/sync_write.c",
          "sys/kern/exec/lease.c"],
-        {2: "candidate last row", 3: "old window and CLIENT lease"},
+        {2: "candidate last row", 3: "old window and CLIENT lease",
+         5: "route repeated on mode change"},
         gc_sections=True, cflags=("-fdata-sections", "-include", "tests/support/fixtures/gfx2/host_irq.h"))

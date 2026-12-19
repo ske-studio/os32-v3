@@ -61,16 +61,12 @@ static int recovery_cell_write(void *opaque, u32 value)
  * after restoring display START; no shadow console buffer needs repainting. */
 static int recovery_redraw(void *opaque)
 { (void)opaque; console_hw_cursor_enable(); return 0; }
-const volatile u16 *trident_cui_plane(unsigned attr)
+volatile u16 *trident_cui_plane(unsigned attr)
 {
     return P2V_IO(attr ? TVRAM_ATTR_BASE : TVRAM_CHAR_BASE);
 }
 
-void trident_cui_restore(int x, int y)
-{
-    display_restore_98();
-    console_set_cursor(x, y); /* Also enables the text cursor. */
-}
+#include "trident_cui.inc"
 static int recovery_local(void *opaque) { (void)opaque; return 0; }
 static const struct recover_screen_ops recovery_screen = {
     recovery_ready, recovery_ready, recovery_restore,

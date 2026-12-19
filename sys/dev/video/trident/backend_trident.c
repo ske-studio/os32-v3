@@ -588,8 +588,6 @@ int tri_hal_mode(u32 id)
     rc = tri_mode_set(&device, &prepared);
     if (rc) return mode_failure(TRI_STEP_MODE, rc);
     device.mode.features &= ~TRI_CAP_VIDEO | video_feature;
-    rc = trident_route_enable(&device);
-    if (rc) return mode_failure(TRI_STEP_ENABLE, rc);
     rc = trident_adjust_frame(&device);
     if (rc) return mode_failure(TRI_STEP_MODE, rc);
     device.mode.display = device.res->display;
@@ -604,7 +602,7 @@ int tri_hal_mode(u32 id)
         rc = trident_present(&device, 0, 0, device.mode.client.width, device.mode.client.height);
         if (rc) return mode_failure(TRI_STEP_CLIENT, rc);
     }
-    /* No automatic DPMS On, no EnterVT video reset, no present-driven tick. */
+    /* No EnterVT video reset, no present-driven tick. */
     device.screen_ready = true;
     device.step = TRI_STEP_ACTIVE;
     publish_mode();

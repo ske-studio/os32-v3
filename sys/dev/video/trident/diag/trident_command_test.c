@@ -601,7 +601,7 @@ static const struct TridentDiagnosticOps *checked_ops(void)
 }
 
 /* One synchronous CUI loan. P2..P5 may see a different aperture. */
-enum { PROBE_CELLS = 2000, PROBE_MODES = 3 };
+enum { PROBE_MODES = 3 };
 static u16 baseline[2][PROBE_CELLS];
 static struct probe_row {
     u16 phase, mode, chars, even, attrs, first, value;
@@ -754,7 +754,9 @@ static int cui_modes(const struct tri_request *q, struct trident_device *device)
     sample_count = mapping_count = 0;
     probe_mode = TRI_MODE_DEFAULT_ID;
     device->route_probe = probe;
+    /* P0 also saves both planes for the return to the shell. */
     probe(0);
+    trident_cui_stop();
     gfx_init();
     bool started = gfx_is_started();
     bool aborted = exec_hwb_abort_take();
@@ -767,7 +769,7 @@ static int cui_modes(const struct tri_request *q, struct trident_device *device)
     int drain = input_display_restore_drain();
     aborted |= exec_hwb_abort_take();
     device->route_probe = NULL;
-    trident_cui_restore(x, y);
+    trident_cui_restore(x, y, baseline);
     probe(7);
     probe_report();
     int restore = gfx_is_started() || drain < 0 ? OS32_ERR_IO : 0;

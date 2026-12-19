@@ -7501,6 +7501,53 @@ mutations = [
 ]
 
 [[check]]
+id = "gfx2_trident_route"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/decisions/realhw/TRIDENT_FULL_DESIGN.md", section = "2. 接続契約・面・共通手順" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/dev/video/trident/lifecycle.c",
+  "sys/dev/video/trident/probes.h",
+  "sys/dev/video/trident/trident.h",
+  "sys/hal/gfx/palette.h",
+  "sys/include/callconv.h",
+  "sys/include/debug_probe.h",
+  "sys/include/gfx_format.h",
+  "sys/include/memmap.h",
+  "sys/include/types.h",
+  "sys/kern/module/module_image.h",
+  "sys/kern/module/module_runtime.h",
+  "sys/kern/module/module_schema.h",
+  "tests/support/fixtures/gfx2/gfx2_trident_route.c",
+  "tests/support/gfx2_host.py",
+  "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "実 ScreenInit、直後の Enter、Leave、再 Enter で Enable 累計 1・1・1・2 回、Disable は Leave の 1 回を照合"
+limits = "モード設定と経路 I/O は模擬し、実機の表示やポート列は対象外"
+gates = ["push", "main"]
+mutations = [
+  { id = "gfx2_route_always", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/lifecycle.c", old = "if (!was_active) STAGE", new = "STAGE", fail = "FAIL immediate Enter route" },
+  { id = "gfx2_route_inverted", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/lifecycle.c", old = "if (!was_active) STAGE", new = "if (was_active) STAGE", fail = "FAIL ScreenInit route" },
+]
+
+[[check]]
 id = "gfx2_candidate_window"
 x86_seconds = { pc98 = 3 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "順序 + host の fixture の試験（最初の実装段）" }
@@ -7538,10 +7585,11 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実 tri_hal_mode で公開前の候補末行と初期化失敗で復元へ渡る窓・CLIENT・旧 token/gen を照合"
+expect = "実 tri_hal_mode で経路を再切替しないこと、公開前の候補末行と初期化失敗で復元へ渡る窓・CLIENT・旧 token/gen を照合"
 limits = "sync 初期化のエラーを注入。旧 CLIENT token/PTE 退役後に候補の窓で復元が呼ばれる現行動作は期待 RED"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_repeat_trident_route", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/backend_trident.c", old = "    rc = trident_adjust_frame(&device);", new = "    trident_route_enable(&device);\n    rc = trident_adjust_frame(&device);", fail = "FAIL route repeated on mode change" },
   { id = "gfx2_bind_busy_after_configure", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/backend_trident.c", old = "publish_mode();\n    return OS32_ERR_IO;", new = "publish_mode();\n    return hal_rc(rc);", fail = "FAIL old window and CLIENT lease" },
   { id = "gfx2_candidate_old_window", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/present.c", old = "d->mode.display.off + off, v", new = "off, v", fail = "FAIL candidate last row" },
   { id = "gfx2_candidate_restore_skipped", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/backend_trident.c", old = "    rc = trident_sync_bind(&device);\n    if (rc) return mode_failure(TRI_STEP_CLIENT, rc);", new = "    rc = trident_sync_bind(&device);\n    if (rc) return hal_rc(rc);", fail = "FAIL old window and CLIENT lease" },
@@ -12607,6 +12655,8 @@ sources = ["tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.
   "sys/platform/pc98/platform_pic.h",
   "sys/platform/pc98/video/backend_pc98.c",
   "sys/platform/pc98/video/cirrus/wab_glue_xe10.h",
+  "sys/platform/pc98/video/cirrus/wab_glue_xe10.c",
+  "sys/platform/pc98/wab_xe10.h",
   "sys/platform/pc98/video/gfx_vram.c",
   "sys/platform/pc98/video/pc98_kind.h",
   "sys/platform/pc98/video/pc98_route.h",
@@ -12631,10 +12681,13 @@ sources = ["tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "D5 §5。部分確定した背景、動画とカーソルの移動、無効 mode 前後の層と B、色交換と非表示後の画素を照合。固定 mode と無効な mode、未提供の DPMS で再評価なし。詳細5 §2.1 の front_row の出力区間と隣接画素を確認。公開 DRAW の描画・部分確定、固定 mode、RGB888 と親の復帰、BLT の idle 故障と 1 MiB の再 enter の画素と戻りを照合する。"
+expect = "初回は FF82h → 03h=0 → enter で外部。再 init は書込・切替なし、leave・enter・shutdown は各1書込・1切替。D5 §5。部分確定した背景、動画とカーソルの移動、無効 mode 前後の層と B、色交換と非表示後の画素を照合。固定 mode と無効な mode、未提供の DPMS で再評価なし。詳細5 §2.1 の front_row の出力区間と隣接画素を確認。公開 DRAW の描画・部分確定、固定 mode、RGB888 と親の復帰、BLT の idle 故障と 1 MiB の再 enter の画素と戻りを照合する。"
 limits = "WAB レジスタと VRAM は host 模型。実機のポート・DAC・BLT と SDK/WM からの結合は別段で扱う。"
 gates = ["push", "main"]
 mutations = [
+  { id = "cirrus_reinit_roundtrip", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/backend_cirrus.c", old = "if (!s_active && s_glue->init)", new = "if (s_active) { s_glue->relay(0); s_glue->relay(1); } if (!s_active && s_glue->init)", fail = "FAIL Cirrus relay" },
+  { id = "cirrus_repeat_route", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/backend_cirrus.c", old = "!s_active && s_glue->init", new = "s_glue->init", fail = "FAIL Cirrus relay" },
+  { id = "cirrus_double_leave", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/backend_cirrus.c", old = "if (!s_relay_on) return;", new = "if (!s_glue) return;", fail = "FAIL Cirrus relay" },
   { id = "cirrus_draw_front_shift", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/cirrus_draw.c", old = "CIRRUS_PITCH + x, in, n", new = "CIRRUS_PITCH + x - 1, in, n", fail = "FAIL Cirrus first bind" },
   { id = "cirrus_uncleared", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/cirrus_draw.c", old = "kmemset(private_vram, 0, CIRRUS_SURFACE_SIZE);", new = "/* retain old DRAW */", fail = "FAIL Cirrus first bind" },
   { id = "cirrus_wrong_present_pitch", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/cirrus_draw.c", old = "CIRRUS_PITCH, CIRRUS_PITCH, r->w, r->h);\n}", new = "CIRRUS_PITCH, r->w, r->w, r->h);\n}", fail = "FAIL Cirrus partial pixels" },
@@ -17118,6 +17171,7 @@ subsystem = "gfx"
 level = "L2"
 sources = [
   "sys/dev/video/trident/diag/trident_command_test.c",
+  "sys/platform/pc98/kdebug/trident_cui.inc",
   "tests/support/fixtures/gfx2/tri_cui.c",
   "tests/support/gfx2_host.py",
   "tools/ops/kernel_includes.py",
@@ -17272,10 +17326,13 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "CUI だけで ID 1・3・5 を描画し、全画素と余白、連続 5 秒・単独 10 秒、STOP と失敗時の停止・入力排出・復帰順、各 phase の rc と結果件数、復帰後の probe 行の書式・差分・順序を照合"
+expect = "CUI だけで ID 1・3・5 を描画し、全画素と余白、連続 5 秒・単独 10 秒、STOP と失敗時の停止・入力排出・復帰順、各 phase の rc と結果件数、TVRAM 両面の退避・停止・全セル復元・再表示順、復帰後の probe 行の書式・差分・順序を照合"
 limits = "偽の表示・時計・入力で診断コマンドを実行。HAL 内部の順序、実画面、TVRAM と実機の入力は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "tri_cui_repeat_route", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "    probe(3);", new = "    probe(1); probe(2); probe(3);", fail = "FAIL tri_cui contract" },
+  { id = "tri_cui_no_writeback", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/trident_cui.inc", old = "v[i] = saved[plane][i];", new = "(void)v[i];", fail = "FAIL tri_cui contract" },
+  { id = "tri_cui_stop_before_save", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "probe(0);\n    trident_cui_stop();", new = "trident_cui_stop();\n    probe(0);", fail = "FAIL tri_cui contract" },
   { id = "tri_cui_probe_format", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "tri: probe=P%u", new = "tri: probe=%u", fail = "FAIL tri_cui contract" },
   { id = "tri_cui_probe_even", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "if (!(i & 1)) ++r->even;", new = "if (i & 1) ++r->even;", fail = "FAIL tri_cui contract" },
   { id = "tri_cui_unbounded", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "id <= 5; id += 2", new = "id <= TRI_MODE_COUNT; id += 2", fail = "FAIL tri_cui contract" },
