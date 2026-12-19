@@ -17345,6 +17345,24 @@ mutations = [
 ]
 
 [[check]]
+id = "lan_bulk_fs_meta"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "2. 線上形式と操作の寿命" }
+subsystem = "system"
+level = "L1"
+sources = ["tools/host_fs_meta.py", "tools/host_bulk.py", "tools/serialfs_host.py", "tools/host_tree_manifest.py", "tests/support/fixtures/lan_bulk_vectors.txt"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "一時ディレクトリで全 META kind の RESULT、ページ境界、再提示と台帳回収を照合"
+limits = "ホストの処理だけを実行。常駐 owner とリンクの統合は後段"
+gates = ["push", "main"]
+mutations = [
+    { id = "page_limit", config = "local", when = "after_build", replace = "tools/host_fs_meta.py", old = "> 1400:", new = "> 2000:", fail = "page overflow" },
+    { id = "meta_replay", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "rid, entry.reply)", new = "rid, self.meta(body))", fail = "replayed mutation" },
+    { id = "generation", config = "local", when = "after_build", replace = "tools/host_fs_meta.py", old = 'pack("<I", generation)', new = 'pack("<I", 0)', fail = "vector RESOURCE_CHECK" },
+]
+
+[[check]]
 id = "in2_diag_host"
 x86_seconds = { pc98 = 40 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }
