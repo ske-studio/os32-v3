@@ -8101,6 +8101,7 @@ pc98 = [
   "sys/kern/io_kapi.c",
   "sys/kern/io_policy.c",
   "sys/kern/io_work.c",
+  "sys/kern/io_work.h",
   "sys/kern/irq/irq.c",
   "sys/kern/irq/irq.h",
   "sys/kern/irq/irq_math.c",

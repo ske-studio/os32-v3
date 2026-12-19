@@ -1,3 +1,4 @@
+/* LAN_BULK_DESIGN §5 G1: shared FG takes before the first device unit. */
 /* LAN_BULK_DESIGN 追記 (2026-12-19) E0・N1・N3、確定 (E0b・E0k の取り下げ) */
 #include "sys/net/nic.h"
 #include "sys/net/rx_work.h"
@@ -24,6 +25,7 @@ void link_platform_unlock(u32 f) { irq_restore(f); }
 int link_platform_tick_register(void (*fn)(void)) { jiffy = fn; return 0; }
 int io_register(const struct io_desc *d) { provider = d; return 0; }
 void io_request(u32 id) { requests++; }
+void idle_work_run(void) {}
 int io_slice_limit(struct io_slice *s, u32 us, u32 units) { return 0; }
 u32 tick_clock_ms(void) { return now * 10; }
 u32 tick_budget_cnt(u32 us) { return us; }
@@ -67,7 +69,15 @@ static enum NetRxState test_rx_state(void) { return NET_RX_FULL; }
 void e82557_get_mac(u8 *mac) {}
 u32 e82557_rx_free(void) { return 0; }
 int e82557_send(const void *p, u32 n) { return 0; }
-int e82557_recv(void *p, u32 cap, u32 *len) { return -1; }
+int e82557_fg_service(struct io_slice *s) { return IO_WAIT; }
+int e82557_recv_ready(void *p, u32 cap, u32 *len) { return -1; }
+static int ne2k_calls, ne2k_result = IO_WAIT;
+int ne2k_fg_service(struct io_slice *s)
+{
+    if (s != &slice || !model_if) bad_dispatch = 1;
+    ne2k_calls++;
+    return ne2k_result;
+}
 int ne2k_state(void) { return NE2K_STATE_RUNNING; }
 void ne2k_get_mac(u8 mac[6]) {}
 unsigned ne2k_rx_ring_free_pages(void) { return 0; }
@@ -122,6 +132,14 @@ static int step(void) { return provider->step(provider->state, &slice); }
 static int interrupt_adapter(const char *name)
 {
     if (net_start(name, 0)) return 1;
+    if (name[0] == 'l') {
+        ne2k_result = IO_MORE;
+        requests = 0;
+        net_rx_service_slice(&slice);
+        if (!ne2k_calls) return 35;
+        if (!requests) return 38;
+        ne2k_result = IO_WAIT;
+    }
     requests = links = receives = peeks = 0;
     allow_rescue = 1;
     net_rx_schedule();
@@ -142,6 +160,7 @@ static int interrupt_adapter(const char *name)
     link_result = IO_MORE;
     if (step() != IO_MORE) return 27;
     link_result = IO_DONE;
+    slice.units = slice.max_units - 1;
     if (step() != IO_DONE) return 28;
     link_result = IO_WAIT;
     u32 before = rescues;
@@ -172,6 +191,37 @@ static int interrupt_adapter(const char *name)
     return step() == IO_DONE ? 0 : 6;
 }
 
+static unsigned model_work;
+static void model_poll(void) {}
+static int model_fg(struct io_slice *s)
+{
+    while (model_work && io_slice_take(s)) model_work--;
+    return model_work ? IO_MORE : IO_WAIT;
+}
+
+static int shared_poll_adapter(void)
+{
+    static const struct NetNicOps ops = {
+        .tx = e82557_send, .rx = e82557_recv_ready, .mac = e82557_get_mac,
+        .poll = model_poll, .rx_credit_bytes = e82557_rx_free, .fg_service = model_fg,
+    };
+    if (net_bind(&ops)) return 43;
+    now++;
+    slice.units = 0;
+    slice.max_units = model_work = 4;
+    step();
+    if (model_work) return 39;
+    model_work = 1;
+    slice.units = 0;
+    step();
+    if (!model_work) return 40;
+    now++;
+    step();
+    if (model_work) return 40;
+    net_unbind();
+    return 0;
+}
+
 int exercise(int gem)
 {
     struct rx_work_budget b;
@@ -181,6 +231,8 @@ int exercise(int gem)
     if (!rx_work_take(&b) || rx_work_take(&b)) return 24;
     rx_work_from_slice_capped(&b, &slice);
     if (!rx_work_take(&b) || rx_work_take(&b)) return 25;
+    rx_work_from_shared(&b, &slice);
+    if (rx_work_take(&b)) return 34;
     if (gem && (net_adapter_register_named(PM_NET_NIC_GEM, 3, &net_gem_adapter, 0) ||
                 net_start(NET_NIC_AUTO, 0))) return 14;
     if (gem) net_unbind();
@@ -194,7 +246,10 @@ int exercise(int gem)
     if (net_rx_state() != NET_RX_DOWN) return 18;
     int rc = interrupt_adapter("82557");
     if (rc) return rc;
-    if (!gem) return interrupt_adapter("lgy98");
+    if (!gem) {
+        rc = interrupt_adapter("lgy98");
+        return rc ? rc : shared_poll_adapter();
+    }
     if (net_adapter_register_named(PM_NET_NIC_GEM, 3, &net_gem_adapter, 0) ||
         net_start(PM_NET_NIC_GEM, 0)) return 7;
     now++;

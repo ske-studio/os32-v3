@@ -1,3 +1,4 @@
+/* LAN_BULK_DESIGN §5 G1: one shared handoff within the selected scan cap. */
 #include "sys/net/link.c"
 #include "sys/net/nic_rx.h"
 #include "sys/kern/io_work.h"
@@ -22,7 +23,7 @@ struct kdebug kdebug;
 #endif
 unsigned model_if = 1;
 volatile u32 kctx_irq_depth;
-static u32 now, frames, sent;
+static u32 now, frames, sent, begin_units;
 static int request, fail, deferred, link_bound;
 static const struct io_desc *provider;
 
@@ -43,7 +44,7 @@ void io_request(u32 id) {}
 int io_slice_begin(struct io_slice *s, u32 us, u32 n)
 {
     s->units = 0;
-    s->max_units = n;
+    s->max_units = begin_units = n;
     return 0;
 }
 int io_slice_limit(struct io_slice *s, u32 us, u32 n)
@@ -65,7 +66,8 @@ int e82557_state(void) { return E82557_RUNNING; }
 void e82557_get_mac(u8 *mac) {}
 u32 e82557_rx_free(void) { return 8; }
 int e82557_send(const void *p, u32 n) { sent++; return 0; }
-int e82557_recv(void *p, u32 cap, u32 *len)
+int e82557_fg_service(struct io_slice *s) { return IO_WAIT; }
+int e82557_recv_ready(void *p, u32 cap, u32 *len)
 {
     if (deferred) {
         deferred = 0;
@@ -91,6 +93,8 @@ static struct gem device;
 struct gem *pm_lan_running_gem(u8 *mac) { return fail ? 0 : &device; }
 int gem_tx(struct gem *g, const void *p, u32 n) { sent++; return GEM_OK; }
 int gem_poll(struct gem *g, unsigned long long t, u32 n) { return GEM_OK; }
+int gem_poll_status(struct gem *g, unsigned long long t) { return gem_poll(g, t, 0); }
+int gem_tx_reclaim(struct gem *g, unsigned long long t, u32 budget) { return GEM_OK; }
 int gem_rx_some(struct gem *g, void *p, u32 cap, u32 *len, u32 *budget) { return GEM_AGAIN; }
 int host_mailbox_init(void) { return 0; }
 u32 kmalloc_used(void) { return 0; }
@@ -116,7 +120,7 @@ static void scans(unsigned n)
 {
     struct io_slice s;
     frames = 0;
-    CHECK(net_rx_service() == n && frames == n);
+    CHECK(net_rx_service() == (int)n && frames == n && begin_units == n);
     frames = 0;
     net_rx_batch_begin();
     net_rx_service();
@@ -126,7 +130,7 @@ static void scans(unsigned n)
     frames = 0;
     io_slice_begin(&s, 500, 32);
     provider->step(0, &s);
-    CHECK(frames == n);
+    CHECK(frames == n - 1 && s.max_units == n);
     const struct NetNicOps *ops;
     CHECK(!net_e82557_adapter.acquire(&ops));
     frames = 0;

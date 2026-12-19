@@ -1,6 +1,7 @@
 /* LB-3: probe loopback, bounded IRQ/tick service and foreground packet API. */
 #include "kernel_tick.h"   /* tick_count */
 #include "e82557.h"
+#include "sys/kern/io_work.h"
 #include "lan_module.h"
 #include "sys/net/nic.h"
 #include "../../pci/pci_bind.h"
@@ -413,14 +414,16 @@ static void recover_begin(void)
 /* IF=0. Unlike fxp's continuous consume/restart (if_fxp.c:1994-1998),
  * foreground consumption is separate here. IF=0 does not stop DMA: read RUS,
  * then scan again after RU has stopped, before deciding count and pointer. */
-static int ru_restart(void)
+static int ru_restart(int shared)
 {
     u16 st = inpw(nic.base + E82557_SCB_STATUS);
     u32 rus = (st & E82557_RUS_MASK) >> E82557_RUS_SHIFT;
     int after;
     if (rus == E82557_RUS_READY) { nic.rnr_pending = 0; return ISSUE_OK; }
     if ((st >> E82557_STAT_SHIFT) == 0xff || rus > E82557_RUS_NORES) return ISSUE_TIMEOUT;
-    rx_scan(); /* stopped RU: settle DMA completions since the earlier scan */
+    if (shared) {
+        if (e82557_rx_scan_one(rx_ring(), &nic.rx, &nic.rnr_pending)) return ISSUE_OK;
+    } else rx_scan(); /* stopped RU: settle DMA completions since the earlier scan */
     if (nic.rx.ready == E82557_RFD_COUNT) return ISSUE_OK;
     E82557_BARRIER(); /* publish recycled descriptors before RU Start */
     nic.stop.start_seq = nic.stop.reset_seq;
@@ -462,7 +465,7 @@ void e82557_tick(void)
             net_rx_schedule(); /* The foreground must free an RFD before restart. */
             break;
         }
-        if (ru_restart() == ISSUE_OK) {
+        if (ru_restart(0) == ISSUE_OK) {
             /* Leave causes from the restarted RU latched for IRQ delivery. */
             nic.state = E82557_RUNNING;
             scb_mask(nic.base, 0);
@@ -520,7 +523,7 @@ int e82557_send(const void *buf, u32 len)
     irq_restore(flags);
     return rc;
 }
-int e82557_recv(void *buf, u32 cap, u32 *len)
+static int recv_frame(void *buf, u32 cap, u32 *len, int shared)
 {
     unsigned int flags = irq_save();
     int rc;
@@ -529,7 +532,7 @@ int e82557_recv(void *buf, u32 cap, u32 *len)
         rc = packet_unavailable(); goto out;
     }
     if (!buf || !len) { rc = OS32_ERR_INVAL; goto out; }
-    rx_scan();
+    if (!shared) rx_scan();
     if (!nic.rx.ready) { rc = OS32_ERR_AGAIN; goto restart; }
     u8 *rfd = e82557_rfd(rx_ring(), nic.rx.cons);
     irq_restore(flags);
@@ -552,12 +555,50 @@ int e82557_recv(void *buf, u32 cap, u32 *len)
     if (drop && nic.rx.ready) net_rx_schedule();
     rc = drop ? OS32_ERR_AGAIN : 0;
  restart:
-    if (nic.state == E82557_RUNNING && nic.rnr_pending && ru_restart() != ISSUE_OK)
+    if (!shared && nic.state == E82557_RUNNING && nic.rnr_pending && ru_restart(0) != ISSUE_OK)
         recover_begin();
  out:
     irq_restore(flags);
     return rc;
 }
+int e82557_recv(void *buf, u32 cap, u32 *len)
+{
+    return recv_frame(buf, cap, len, 0);
+}
+
+int e82557_recv_ready(void *buf, u32 cap, u32 *len)
+{
+    return recv_frame(buf, cap, len, 1);
+}
+
+int e82557_fg_service(struct io_slice *slice)
+{
+    static int tx_next;
+    unsigned int flags = irq_save();
+    int result = IO_WAIT;
+    if (nic.state != E82557_RUNNING && nic.state != E82557_RX_WAIT) goto out;
+    if (nic.rx.ready && (nic.state == E82557_RX_WAIT ||
+        (!nic.rnr_pending && nic.tx != TX_ISSUED))) goto out;
+    if (!io_slice_take(slice)) { result = IO_MORE; goto out; }
+    if (tx_next && nic.tx == TX_ISSUED) {
+        tx_complete();
+        tx_next = 0;
+    } else {
+        tx_next = 1;
+        if (nic.state == E82557_RUNNING && nic.rnr_pending) {
+            if (ru_restart(1) != ISSUE_OK) recover_begin();
+        } else {
+            while (e82557_rx_scan_one(rx_ring(), &nic.rx, &nic.rnr_pending) &&
+                   !nic.rnr_pending && nic.rx.ready < E82557_RFD_COUNT &&
+                   io_slice_take(slice)) {}
+        }
+    }
+    result = nic.rx.ready || nic.rnr_pending || nic.tx == TX_ISSUED ? IO_MORE : IO_WAIT;
+ out:
+    irq_restore(flags);
+    return result;
+}
+
 void e82557_get_mac(u8 *mac)
 {
     if (mac) for (u32 i = 0; i < E82557_MAC_LEN; i++) mac[i] = nic.mac[i];

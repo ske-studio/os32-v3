@@ -515,22 +515,32 @@ static void diag_dma_test(void)
 #include "ne2000_control.inc"
 
 #include "sys/net/nic.h"
+/* Both entries are serialized by running. The shared round permits one
+ * successful inner take, leaving the rest of the slice to RX and link. */
+static int shared_round, shared_unit_taken;
+static int ne2k_take(struct io_slice *slice)
+{
+    if (shared_unit_taken || !io_slice_take(slice)) return 0;
+    shared_unit_taken = shared_round;
+    return 1;
+}
+
 #include "ne2000_data.inc"
 
 #include "ne2000_irq.inc"
 
-static int ne2k_bh(void *state, struct io_slice *slice)
+static int ne2k_run(struct io_slice *slice, int shared)
 {
     static int running;
     unsigned int round;
-    (void)state;
     if (running || nic.busy) return IO_MORE;
     if (!work_ready()) return IO_DONE;
     if (!wait_allowed()) return IO_MORE;
-    if (io_slice_limit(slice, NET_RX_WORK_LIMIT_US, ~0u) < 0) return IO_MORE;
-    if (!net_rx_batch_begin_slice(slice)) return IO_MORE;
+    if (!shared && io_slice_limit(slice, NET_RX_WORK_LIMIT_US, ~0u) < 0) return IO_MORE;
+    if (!shared && !net_rx_batch_begin_slice(slice)) return IO_MORE;
     running = 1;
-    net_rx_service();
+    if (!shared) net_rx_service();
+    shared_round = shared;
     ne2k_enter();
     if (nic.need_reinit) {
         reinit_budget(slice);
@@ -540,7 +550,7 @@ static int ne2k_bh(void *state, struct io_slice *slice)
             int sent = 0;
             int blocked = service(NE2K_IRQ_BUDGET, slice);
             if (nic.state != NE2K_STATE_RUNNING || nic.need_reinit) break;
-            if (!nic.tx_busy && nic.txq_count && io_slice_take(slice)) {
+            if (!nic.tx_busy && nic.txq_count && ne2k_take(slice)) {
                 tx_dequeue();
                 sent = 1;
             }
@@ -550,9 +560,21 @@ static int ne2k_bh(void *state, struct io_slice *slice)
         }
     }
     ne2k_leave();
-    net_rx_batch_end();
+    shared_round = shared_unit_taken = 0;
+    if (!shared) net_rx_batch_end();
     running = 0;
     return work_ready() ? IO_MORE : IO_DONE;
+}
+
+static int ne2k_bh(void *state, struct io_slice *slice)
+{
+    (void)state;
+    return ne2k_run(slice, 0);
+}
+
+int ne2k_fg_service(struct io_slice *slice)
+{
+    return ne2k_run(slice, 1);
 }
 
 /* ---- リンク層が Credit を作るための空き容量 (LINK_PLAN.md §2-2)。

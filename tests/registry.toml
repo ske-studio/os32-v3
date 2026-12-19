@@ -5378,6 +5378,7 @@ expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。
 limits = "82557 の SCB・DMA・割り込み線は模型。Ra266 のブリッジ越しの再配送と実時間は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "unbounded_fg_scan", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "while (e82557_rx_scan_one(rx_ring(), &nic.rx, &nic.rnr_pending) &&", new = "rx_scan(); while (0 &&", fail = "82557 IRQ contract at step 40" },
     { id = "full_ring_loses_request", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "net_rx_schedule(); /* The foreground must free an RFD before restart. */", new = "(void)0;", fail = "82557 IRQ contract at step 38" },
     { id = "restart_eats_rnr", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "/* Leave causes from the restarted RU latched for IRQ delivery. */", new = "(void)irq_drain(0);", fail = "82557 IRQ contract at step 37" },
     { id = "restart_loses_request", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "if (nic.rx.ready) net_rx_schedule();", new = "(void)nic.rx.ready;", fail = "82557 IRQ contract at step 36" },
@@ -5412,7 +5413,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "2. 起動から定常状態まで" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+sources = ["sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -5433,7 +5434,7 @@ ppc_seconds = { powermac = 5 }
 spec = { path = "docs/decisions/settings/MACHCFG_DESIGN.md", section = "LAN の性能要求と実効値（P1）" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/net/nic.c", "sys/net/nic.h", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/link.c", "sys/net/link.h", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/kern/machcfg.c", "sys/kern/machcfg_root.c", "sys/include/machcfg_contract.h", "sys/include/perf_contract.h", "sys/kern/kdebug/perf.h", "sys/kern/module/kdebug_call.c", "sys/kern/kstring_c.c", "sys/dev/net/e82557/lan_module.c", "sys/dev/net/e82557/nic_e82557.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/platform/powermac/module_diag.c", "tests/support/fixtures/perf_select", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+sources = ["sys/net/nic.c", "sys/net/nic.h", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/link.c", "sys/net/link.h", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/kern/machcfg.c", "sys/kern/machcfg_root.c", "sys/include/machcfg_contract.h", "sys/include/perf_contract.h", "sys/kern/kdebug/perf.h", "sys/kern/module/kdebug_call.c", "sys/kern/kstring_c.c", "sys/dev/net/e82557/lan_module.c", "sys/dev/net/e82557/nic_e82557.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/platform/powermac/module_diag.c", "tests/support/fixtures/perf_select", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
@@ -17714,10 +17715,10 @@ mutations = [
 
 [[check]]
 id = "lan_nic_fg"
-spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "E0c のレビューで決めたこと (2026-12-19、PM 決定、設計者 astra)" }
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "G1 の実装で設計者が決めたこと (2026-12-19、設計者 astra)" }
 subsystem = "system"
 level = "L1"
-sources = ["tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+sources = ["sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -17725,11 +17726,16 @@ expect = "登録した FG が同じ slice で link を駆動し、新しい due�
 limits = "実 NIC dispatch と RX 予算。時刻、link の仕事と装置は模型"
 gates = ["push", "main"]
 mutations = [
+    { id = "poll_each_offline_pass", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "shared && poll_now && b->slice", new = "shared && b->slice", fail = "NIC dispatch mismatch at observation 40" },
+    { id = "shared_fg_loses_request", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "if (device_result == IO_MORE) link_result = IO_MORE;", new = "(void)device_result;", fail = "NIC dispatch mismatch at observation 38" },
+    { id = "ne2k_repeats_shared_unit", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "shared_unit_taken = shared_round;", new = "shared_unit_taken = 0;", fail = "NE2K shared unit mismatch at observation 32" },
+    { id = "unwired_lgy_fg", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/nic_lgy98.c", old = "lgy_credit, ne2k_fg_service", new = "lgy_credit, 0", fail = "NIC dispatch mismatch at observation 35" },
+    { id = "legacy_first_on_shared", config = "local", when = "after_build", replace = "sys/net/rx_work.c", old = "b->strict = 1;", new = "b->strict = 0;", fail = "NIC dispatch mismatch at observation 34" },
     { id = "poll_before_retry", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "int link_first = dispatch && link_more;", new = "int link_first = 0;", fail = "NIC dispatch mismatch at observation 33" },
     { id = "stamp_failed_take", config = "local", when = "after_build", replace = "tests/support/fixtures/nic_dispatch/dispatch.c", old = "if (link_result != IO_WAIT && !io_slice_take(s)) return IO_MORE;", new = "if (link_result != IO_WAIT && !io_slice_take(s)) { last_fg = now; return IO_MORE; }", fail = "NIC dispatch mismatch at observation 31" },
     { id = "lose_new_due", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "pending || link_due ? IO_MORE", new = "pending ? IO_MORE", fail = "NIC dispatch mismatch at observation 4" },
     { id = "ignore_rescue_due", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "if (link_irq_rescue_due(link_platform_now()))", new = "if (1)", fail = "NIC dispatch mismatch at observation 19" },
-    { id = "strict_legacy_take", config = "local", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && b->used", new = "!io_slice_take(b->slice)", fail = "NIC dispatch mismatch at observation 23" },
+    { id = "strict_legacy_take", config = "local", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && (b->strict || b->used)", new = "!io_slice_take(b->slice)", fail = "NIC dispatch mismatch at observation 23" },
     { id = "lose_fg_more", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "link_due ? IO_MORE : result", new = "link_due ? IO_MORE : IO_WAIT", fail = "NIC dispatch mismatch at observation 27" },
 ]
 

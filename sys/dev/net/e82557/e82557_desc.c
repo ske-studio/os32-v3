@@ -145,16 +145,21 @@ void e82557_rx_reown(void *ring, const struct e82557_rx *rx)
         e82557_wr16(rfd + E82557_DESC_CMD, n + 1 == free ? E82557_RFD_EL : 0);
     }
 }
+int e82557_rx_scan_one(void *ring, struct e82557_rx *rx, int *rnr)
+{
+    if (rx->ready == E82557_RFD_COUNT) return 0;
+    u16 st = e82557_rd16(e82557_rfd(ring, rx->dev));
+    if (!(st & E82557_RFD_C)) return 0;
+    E82557_BARRIER(); /* scan completion acquisition */
+    if (st & E82557_RFD_RNR) *rnr = 1;
+    rx->dev = rx_next(rx->dev);
+    rx->ready++;
+    return 1;
+}
+
 void e82557_rx_scan(void *ring, struct e82557_rx *rx, int *rnr)
 {
-    while (rx->ready < E82557_RFD_COUNT) {
-        u16 st = e82557_rd16(e82557_rfd(ring, rx->dev));
-        if (!(st & E82557_RFD_C)) break;
-        E82557_BARRIER(); /* scan completion acquisition */
-        if (st & E82557_RFD_RNR) *rnr = 1; /* if_fxp.c:1924-1925 */
-        rx->dev = rx_next(rx->dev);
-        rx->ready++;
-    }
+    while (e82557_rx_scan_one(ring, rx, rnr)) {}
 }
 void e82557_rfd_recycle(void *ring, struct e82557_rx *rx)
 {

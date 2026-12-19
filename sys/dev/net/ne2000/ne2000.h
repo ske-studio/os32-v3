@@ -116,6 +116,8 @@ unsigned int ne2k_rx_ring_free_pages(void);
 unsigned int ne2k_rx_queue_free(void);
 
 /* foreground 操作中 (タイマ文脈から send/recv を呼ぶ前に確認する) */
+struct io_slice;
+int ne2k_fg_service(struct io_slice *slice);
 int  ne2k_is_busy(void);
 
 void ne2k_get_stats(struct ne2k_stats *stats);
