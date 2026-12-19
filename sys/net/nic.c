@@ -370,11 +370,19 @@ static int rx_service(int idle, struct io_slice *slice)
     if (link_first && b->slice) link_result = link_dispatch_fg(b->slice);
     int device_result = IO_WAIT;
     int shared = bound->fg_service && !batch_depth;
-    if (shared) rx_work_from_shared(b, b->slice);
+    if (shared) {
+        rx_work_from_shared(b, b->slice);
+        b->max_units = 1; /* Give link and device their first turn too. */
+    }
     int demux_first = shared && rx_first;
     if (demux_first)
         count = (int)net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, b);
-    if (shared && b->slice) device_result = bound->fg_service(b->slice);
+    if (shared && b->slice) {
+        u32 limit = b->slice->max_units;
+        if (b->slice->units < limit) b->slice->max_units = b->slice->units + 1;
+        device_result = bound->fg_service(b->slice);
+        b->slice->max_units = limit;
+    }
     flags = link_platform_lock();
     if (idle && !bound->fg_service) {
         u32 ms = tick_clock_ms();
@@ -393,8 +401,21 @@ static int rx_service(int idle, struct io_slice *slice)
     if (dispatch) {
         if (!b->slice) link_result = IO_MORE;
         else if (!link_first) link_result = link_dispatch_fg(b->slice);
-        link_more = link_result == IO_MORE;
     }
+    if (shared && b->slice && b->slice->units < b->slice->max_units) {
+        int retry_device = device_result == IO_MORE;
+        if (retry_device) device_result = bound->fg_service(b->slice);
+        if (count || retry_device || demux_first) {
+            b->max_units = ~0u;
+            count += (int)net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, b);
+        }
+        while (link_result == IO_MORE) {
+            u32 before = b->slice->units;
+            link_result = link_dispatch_fg(b->slice);
+            if (b->slice->units == before) break;
+        }
+    }
+    if (dispatch) link_more = link_result == IO_MORE;
     flags = link_platform_lock();
     if (device_result == IO_MORE) link_result = IO_MORE;
     if (!idle && link_result == IO_MORE) io_request(IO_SVC_NET_RX);

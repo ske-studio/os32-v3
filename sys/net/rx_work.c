@@ -31,7 +31,6 @@ void rx_work_from_shared(struct rx_work_budget *b, struct io_slice *slice)
 {
     rx_work_from_slice(b, slice);
     b->strict = 1;
-    b->max_units = 1;
 }
 
 int rx_work_take(struct rx_work_budget *b)

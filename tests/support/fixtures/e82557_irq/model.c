@@ -241,6 +241,14 @@ int exercise(void)
     require(!io_slice_begin(&slice, IO_PASS_US, 1) &&
             nic_ops.fg_service(&slice) == IO_MORE &&
             !nic_ops.rx(frame, sizeof(frame), &len), 42);
+    complete_frame(nic.rx.dev, 2, 0);
+    complete_frame((nic.rx.dev + 1) % E82557_RFD_COUNT, 3, 1);
+    require(!io_slice_begin(&slice, IO_PASS_US, 2) &&
+            nic_ops.fg_service(&slice) == IO_MORE && nic.rx.ready == 2, 43);
+    before = schedules;
+    require(nic_ops.rx(frame, sizeof(frame), &len) == OS32_ERR_AGAIN &&
+            schedules == before + 1, 34);
+    require(!nic_ops.rx(frame, sizeof(frame), &len), 34);
     require(!net_bind(&nic_ops) && kapi_io_pump(IO_PASS_US) >= 0, 32);
     complete_frame(nic.rx.dev, 1, 1);
     causes = E82557_STAT_FR;

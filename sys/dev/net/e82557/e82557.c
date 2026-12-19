@@ -587,7 +587,11 @@ int e82557_fg_service(struct io_slice *slice)
         tx_next = 1;
         if (nic.state == E82557_RUNNING && nic.rnr_pending) {
             if (ru_restart(1) != ISSUE_OK) recover_begin();
-        } else e82557_rx_scan_one(rx_ring(), &nic.rx, &nic.rnr_pending);
+        } else {
+            while (e82557_rx_scan_one(rx_ring(), &nic.rx, &nic.rnr_pending) &&
+                   !nic.rnr_pending && nic.rx.ready < E82557_RFD_COUNT &&
+                   io_slice_take(slice)) {}
+        }
     }
     result = nic.rx.ready || nic.rnr_pending || nic.tx == TX_ISSUED ? IO_MORE : IO_WAIT;
  out:

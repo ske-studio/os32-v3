@@ -104,24 +104,34 @@ static void poll(void)
 #endif
 }
 /* The boot service owns reset/PHY while unbound. In READY, rotate
- * status/watchdog, TX completion and one RX descriptor across FG calls. */
+ * status/watchdog, TX completion and a bounded run of RX descriptors. */
 static unsigned int fg_phase;
 static int fg_service(struct io_slice *slice)
 {
     struct gem *g = acquired ? pm_lan_running_gem(0) : 0;
-    if (!io_slice_take(slice)) return IO_MORE;
     int rc = GEM_OK;
-    if (g) {
-        if (fg_phase == 0) rc = gem_poll_status(g, g->io.tb(g->io.ctx));
-        else if (fg_phase == 1) rc = gem_tx_reclaim(g, g->io.tb(g->io.ctx), 1);
-        else if (packet_count < GEM_RX_SLOTS) {
+    while (g && io_slice_take(slice)) {
+        if (fg_phase == 0) {
+            rc = gem_poll_status(g, g->io.tb(g->io.ctx));
+            fg_phase = 1;
+        } else if (fg_phase == 1) {
+            rc = gem_tx_reclaim(g, g->io.tb(g->io.ctx), 1);
+            fg_phase = 2;
+        } else {
+            if (packet_count == GEM_RX_SLOTS) { fg_phase = 0; break; }
             u32 tail = (packet_head + packet_count) % GEM_RX_SLOTS;
+            u32 head = g->rx_head;
             u32 budget = 1;
-            if (gem_rx_some(g, packet[tail], GEM_FRAME_BYTES, &packet_len[tail], &budget) == GEM_OK)
-                packet_count++;
+            int rx_result = gem_rx_some(g, packet[tail], GEM_FRAME_BYTES, &packet_len[tail], &budget);
+            if (rx_result == GEM_OK) packet_count++;
+            else if (rx_result != GEM_AGAIN || head == g->rx_head) { fg_phase = 0; break; }
+            if (++fg_phase == 2 + GEM_RX_SCAN_BUDGET || packet_count == GEM_RX_SLOTS) {
+                fg_phase = 0;
+                break;
+            }
         }
+        if (rc < 0 || !pm_lan_running_gem(0)) break;
     }
-    fg_phase = (fg_phase + 1) % 3;
     if (rc < 0 || !pm_lan_running_gem(0)) packet_head = packet_count = 0;
 #ifdef KBOOT_GEM_RX_DIAG
     observe_poll(pm_lan_running_gem(0));

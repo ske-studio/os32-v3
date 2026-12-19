@@ -5378,11 +5378,11 @@ expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。
 limits = "82557 の SCB・DMA・割り込み線は模型。Ra266 のブリッジ越しの再配送と実時間は対象外"
 gates = ["push", "main"]
 mutations = [
-    { id = "unbounded_fg_scan", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "} else e82557_rx_scan_one(rx_ring(), &nic.rx, &nic.rnr_pending);", new = "} else rx_scan();", fail = "82557 IRQ contract at step 40" },
+    { id = "unbounded_fg_scan", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "while (e82557_rx_scan_one(rx_ring(), &nic.rx, &nic.rnr_pending) &&", new = "rx_scan(); while (0 &&", fail = "82557 IRQ contract at step 40" },
     { id = "full_ring_loses_request", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "net_rx_schedule(); /* The foreground must free an RFD before restart. */", new = "(void)0;", fail = "82557 IRQ contract at step 38" },
     { id = "restart_eats_rnr", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "/* Leave causes from the restarted RU latched for IRQ delivery. */", new = "(void)irq_drain(0);", fail = "82557 IRQ contract at step 37" },
     { id = "restart_loses_request", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "if (nic.rx.ready) net_rx_schedule();", new = "(void)nic.rx.ready;", fail = "82557 IRQ contract at step 36" },
-    { id = "drop_loses_request", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "if (device_result == IO_MORE) link_result = IO_MORE;", new = "(void)device_result;", fail = "82557 IRQ contract at step 34" },
+    { id = "drop_loses_request", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "if (drop && nic.rx.ready) net_rx_schedule();", new = "(void)drop;", fail = "82557 IRQ contract at step 34" },
     { id = "two_ack_passes", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "int handled = IRQ_NONE;\n    for (;;)", new = "int handled = IRQ_NONE;\n    for (unsigned i = 0; i < 2; i++)", fail = "82557 IRQ contract at step 10" },
     { id = "tick_proxy_ack", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "void e82557_tick(void)\n{", new = "void e82557_tick(void)\n{\n    if (nic.state == E82557_RUNNING) (void)e82557_irq(0, NULL);", fail = "82557 IRQ contract at step 16" },
     { id = "skip_empty_restart", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "rc = OS32_ERR_AGAIN; goto restart;", new = "rc = OS32_ERR_AGAIN; goto out;", fail = "82557 IRQ contract at step 23" },
@@ -17726,6 +17726,7 @@ expect = "登録した FG が同じ slice で link を駆動し、新しい due�
 limits = "実 NIC dispatch と RX 予算。時刻、link の仕事と装置は模型"
 gates = ["push", "main"]
 mutations = [
+    { id = "shared_fg_loses_request", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "if (device_result == IO_MORE) link_result = IO_MORE;", new = "(void)device_result;", fail = "NIC dispatch mismatch at observation 38" },
     { id = "ne2k_repeats_shared_unit", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "shared_unit_taken = shared_round;", new = "shared_unit_taken = 0;", fail = "NE2K shared unit mismatch at observation 32" },
     { id = "gem_rescans_fg", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "u32 budget = 1;", new = "u32 budget = GEM_RX_SCAN_BUDGET;", fail = "NIC dispatch mismatch at observation 37" },
     { id = "unwired_lgy_fg", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/nic_lgy98.c", old = "lgy_credit, ne2k_fg_service", new = "lgy_credit, 0", fail = "NIC dispatch mismatch at observation 35" },

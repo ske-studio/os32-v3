@@ -71,12 +71,12 @@ u32 e82557_rx_free(void) { return 0; }
 int e82557_send(const void *p, u32 n) { return 0; }
 int e82557_fg_service(struct io_slice *s) { return IO_WAIT; }
 int e82557_recv_ready(void *p, u32 cap, u32 *len) { return -1; }
-static int ne2k_calls;
+static int ne2k_calls, ne2k_result = IO_WAIT;
 int ne2k_fg_service(struct io_slice *s)
 {
     if (s != &slice || !model_if) bad_dispatch = 1;
     ne2k_calls++;
-    return IO_WAIT;
+    return ne2k_result;
 }
 int ne2k_state(void) { return NE2K_STATE_RUNNING; }
 void ne2k_get_mac(u8 mac[6]) {}
@@ -135,6 +135,14 @@ static int step(void) { return provider->step(provider->state, &slice); }
 static int interrupt_adapter(const char *name)
 {
     if (net_start(name, 0)) return 1;
+    if (name[0] == 'l') {
+        ne2k_result = IO_MORE;
+        requests = 0;
+        net_rx_service_slice(&slice);
+        if (!ne2k_calls) return 35;
+        if (!requests) return 38;
+        ne2k_result = IO_WAIT;
+    }
     requests = links = receives = peeks = 0;
     allow_rescue = 1;
     net_rx_schedule();
@@ -155,6 +163,7 @@ static int interrupt_adapter(const char *name)
     link_result = IO_MORE;
     if (step() != IO_MORE) return 27;
     link_result = IO_DONE;
+    slice.units = slice.max_units - 1;
     if (step() != IO_DONE) return 28;
     link_result = IO_WAIT;
     u32 before = rescues;
@@ -250,12 +259,17 @@ int exercise(int gem)
     step();
     if (fg_status + fg_tx + fg_rx != observed) return 36;
     for (int i = 0; i < 3; i++) {
-        slice.max_units = 4;
+        slice.max_units = 1;
         slice.units = 0;
         step();
     }
     if (fg_status + fg_tx + fg_rx != observed + 3 || !fg_rx || fg_rx_budget != 1)
         return 37;
+    packets = 4;
+    slice.units = 0;
+    slice.max_units = 16;
+    step();
+    if (packets) return 39;
     net_unbind();
     return interrupt_adapter("82557");
 }
