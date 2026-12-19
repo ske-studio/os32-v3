@@ -17384,6 +17384,26 @@ mutations = [
 ]
 
 [[check]]
+id = "lan_bulk_capacity"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "6. W2 へ渡す容量契約" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/net/nic.h", "tests/support/fixtures/lan_bulk_capacity_host.c"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "制御枠・未着予約を差し引き、各段の最小容量で追加広告を制限"
+limits = "実機、link と NIC の統合は後段"
+gates = ["push", "main"]
+mutations = [
+    { id = "ignore_rxq", config = "local", when = "after_build", replace = "sys/net/nic.h", old = "ring < rxq ? ring : rxq", new = "ring < rxq ? ring : ring", fail = "bulk capacity mismatch" },
+    { id = "page_round", config = "local", when = "after_build", replace = "sys/net/nic.h", old = " / 5u", new = " / 4u", fail = "bulk capacity mismatch" },
+    { id = "control_slot", config = "local", when = "after_build", replace = "sys/net/nic.h", old = " - 1u", new = " - 0u", fail = "bulk capacity mismatch" },
+    { id = "reservation", config = "local", when = "after_build", replace = "sys/net/nic.h", old = "free_slots - reserved_slots", new = "free_slots", fail = "bulk capacity mismatch" },
+    { id = "window_cap", config = "local", when = "after_build", replace = "sys/net/nic.h", old = "32u", new = "33u", fail = "bulk capacity mismatch" },
+]
+
+[[check]]
 id = "in2_diag_host"
 x86_seconds = { pc98 = 40 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }

@@ -439,3 +439,4 @@ int (*fg_service)(struct io_slice *slice);
 - 段 B1・B2・C の取り込みで次の段へ送る項目: (C) CLOSE の後の ACK・DATA の無視と DONE の後の解放に専用の変異を足す。(M0a から) 最初の空ループの暖機、write の CRC を期待値と比べる。(M0b から) BUSY の移動の試験。
 - E0a の取り込みで設計者が決めたこと: link_dispatch_fg は再入時に状態・slice を変えず IO_MORE。通常は link に今すぐ処理できる作業が残れば IO_MORE（予算切れを含む）、処理し切れば IO_DONE、入口から処理できる作業がなければ IO_WAIT。
 - E0a の取り込みで E0b へ送る項目 (PM、Opus のレビューの P3): link_dispatch_fg の IO_WAIT は「入口が空」の意味で、IO_TIER の credit 待ちとは別 (io_dispatch は DONE と WAIT を同じに扱う)。所有中に IRQ が記した link_due を「今すぐ処理できる作業」に数えて IO_MORE にするかは E0b で決める。
+- G の取り込みで設計者が決めたこと：NE2K の NIC 予約可能枚数は、ring のページ容量と RXQ の枠容量をそれぞれ枚数に換算し、小さい方を採る。
