@@ -11,25 +11,57 @@
  * Credit is in bytes, including for LGY's page-based hardware. */
 enum NetRxState { NET_RX_DOWN, NET_RX_FULL, NET_RX_STARTING, NET_RX_READY };
 enum NetRxState net_rx_state(void);
+struct io_slice;
 struct NetNicOps {
     int (*tx)(const void *, u32);
     int (*rx)(void *, u32, u32 *);
     void (*mac)(u8 *);
     void (*poll)(void);
     u32 (*rx_credit_bytes)(void);
+    /* Optional shared-FG entry. Innermost owner takes slice before each
+     * unit, including the first. Do not reenter via ordinary poll/recv. */
+    int (*fg_service)(struct io_slice *slice);
 };
+
+/* W2 additional grant. Free space excludes occupied entries; reservations
+ * count all granted but unarrived DATA (legacy and bulk) in the same units.
+ * NE2K: control/legacy need 6 pages, fixed bulk DATA needs 5 pages. */
+static inline u32 net_bulk_page_capacity(u32 free_pages, u32 reserved_pages)
+{
+    if (free_pages <= reserved_pages)
+        return 0;
+    u32 pages = free_pages - reserved_pages;
+    return pages > 6u ? (pages - 6u) / 5u : 0;
+}
+
+/* One control slot in the 82557 RFDs, GEM FIFO and link SW queue. */
+static inline u32 net_bulk_slot_capacity(u32 free_slots, u32 reserved_slots)
+{
+    if (free_slots <= reserved_slots)
+        return 0;
+    return free_slots - reserved_slots - 1u;
+}
+
+static inline u32 net_bulk_capacity(u32 nic, u32 sw, u32 save)
+{
+    u32 frames = 32u;
+    if (nic < frames) frames = nic;
+    if (sw < frames) frames = sw;
+    if (save < frames) frames = save;
+    return frames;
+}
 
 /* Bind once at boot. Shared users must not drain the NIC directly. */
 int net_bind(const struct NetNicOps *ops);
 struct rx_work_budget;
 void net_rx_schedule(void);
 int net_rx_service(void);
+int net_rx_service_slice(struct io_slice *slice);
 /* Keep foreground RX active for this long after an accepted OS32 frame. */
 #define NET_RX_ACTIVE_MS 5u
 int net_rx_recent(u32 window_ms);
 void net_rx_batch_begin(void);
 /* Returns zero if another batch already owns the receive budget. */
-struct io_slice;
 int net_rx_batch_begin_slice(struct io_slice *slice);
 void net_rx_batch_end(void);
 /* Queue reset is deferred while demux owns a reserved tail. */

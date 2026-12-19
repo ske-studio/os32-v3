@@ -107,7 +107,7 @@ static u32 credit(void)
     return acquired && pm_lan_running_gem(0) ?
         (GEM_RX_SLOTS - packet_count) * GEM_FRAME_BYTES : 0;
 }
-static const struct NetNicOps ops = { tx, rx, mac, poll, credit };
+static const struct NetNicOps ops = { tx, rx, mac, poll, credit, NULL };
 static int acquire(const struct NetNicOps **out)
 {
     if (!out) return OS32_ERR_INVAL;
