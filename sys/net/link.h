@@ -160,13 +160,17 @@ void link_init(const u8 my_mac[ETH_ALEN]);
  * NIC は FG1・IF/EE=1 から短い irq_save 内で bound と ticking を確認し、
  * ticking を取り due を引き取って irq_restore。FG dispatch は割込許可で行う。
  * rx_finish の割込禁止区間では呼ばない。link 状態の所有は KAPI とも共有し、
- * 再入時は IO_MORE。所有中に待機・アプリ callback を行わない。
+ * 共有所有中は handle 世代を固定する。link 所有と NIC の ticking は相互待ちしない。
+ * 所有中に待機・アプリ callback を行わない。
  * FG 完了時に最後の FG jiffy を記録。短い irq_save で pending/reset/unbind
  * を既存順に引き渡して ticking を解放する。所有中の IRQ は link_due を記すだけ。
  *
  * NIC → 共通 RX → link → bulk の順で各段は最大 1 単位。同じ slice を渡し、
  * 最内の所有者が作業前に io_slice_take する (共有経路だけ strict)。
  * 失敗なら当該段を次周へ残し、成功なら次段へ。空段は飛ばし全段空なら IO_WAIT。
+ * link_dispatch_fg は再入時に状態・slice を変えず IO_MORE を返す。
+ * link に今すぐ処理できる作業が残れば IO_MORE (予算切れで take できない場合を含む)。
+ * その作業を処理し切れば IO_DONE、入口から処理できる作業がなければ IO_WAIT。
  * 共有 NIC は fg_service(slice) から入り、旧 poll や IRQ の 2 jiffy 回収と重ねない。
  */
 struct io_slice;
