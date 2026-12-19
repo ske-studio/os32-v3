@@ -1,6 +1,7 @@
 #include "sndl.h"
 #include "link.h"
 #include "nic.h"
+#include "sys/kern/io_work.h"
 #include "kstring.h"
 
 static u32 ticks, rxlen;
@@ -49,6 +50,18 @@ int net_rx_take(u16 protocol, void *p, u32 cap, u32 *len)
     *len = rxlen;
     rxlen = 0;
     return 0;
+}
+int net_rx_take_match(u16 protocol, int (*match)(const u8 *, u32),
+                      void *p, u32 cap, u32 *len)
+{
+    if (!rxlen || !match(rx, rxlen)) return OS32_ERR_AGAIN;
+    return net_rx_take(protocol, p, cap, len);
+}
+int io_slice_take(struct io_slice *slice)
+{
+    if (slice->units >= slice->max_units) return 0;
+    slice->units++;
+    return 1;
 }
 int net_tx(const void *p, u32 n)
 {

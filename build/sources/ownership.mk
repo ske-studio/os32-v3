@@ -1480,3 +1480,4 @@ OWN_BUILD_ROLE += sys/kern/kdebug/bulk_probe.c|diagnostic build or standalone te
 OWN_CONTRACT += sys/include/kdebug_measure.h|common
 OWN_FILE += tests/support/fixtures/lan_bulk_capacity_host.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_bulk_queue_host.c|開発・検査用実装|-
+OWN_FILE += tests/support/fixtures/lan_link_rescue_host.c|開発・検査用実装|-

@@ -21,6 +21,7 @@
 
 #include "link.h"
 #include "nic.h"
+#include "../kern/io_work.h"
 #include "irq.h"
 #include "link_notify.h"
 
@@ -59,6 +60,8 @@ static int mac_eq(const u8 *a, const u8 *b)
 /* ======================================================================== */
 static u8  link_my_mac[ETH_ALEN];
 static int link_ready = 0;          /* link_init 済み (= link_tick が働く) */
+static int link_busy;
+static u32 last_fg_jiffy;
 static u8  link_txbuf[LINK_ETH_HDR_LEN + LINK_HDR_LEN + LINK_MAX_PAYLOAD];
 static u8  link_rxbuf[LINK_RX_BUFFER_SIZE];
 
@@ -240,12 +243,22 @@ static int link_send(u8 op, u8 flags, u32 seq, u32 ack, u32 rid,
     return link_send_ex(op, flags, link_sess, link_epoch, seq, ack, rid, payload, len);
 }
 
+/* A declined notification stays pending in link_notify. FG probes through
+ * the same callback, and permits at most one actual send in its unit. */
+enum link_step { LINK_ALL, LINK_PROBE, LINK_ONE };
+static enum link_step notify_step;
+static int notify_pending;
 /* Notification control is independent of request handles and byte credit. */
 int link_notify_control(u8 op, u32 ack, u16 window)
 {
     u8 payload[LINK_WINDOW_LEN];
     if (op != LINK_OP_ACK && op != LINK_OP_WINDOW) return OS32_ERR_INVAL;
     if (link_state != LINK_S_UP) return OS32_ERR_HOSTDOWN;
+    if (notify_step != LINK_ALL) {
+        notify_pending = 1;
+        if (notify_step == LINK_PROBE) return OS32_ERR_AGAIN;
+        notify_step = LINK_PROBE;
+    }
     le_write16(payload, window);
     return link_send(op, 0, 0, ack, LINK_NOTIFY_RID,
                      op == LINK_OP_WINDOW ? payload : 0,
@@ -302,6 +315,14 @@ static void link_resync(void)
         link_start_hello(link_sess, (u16)(link_epoch + 1));
 }
 
+static int link_old_control(const u8 *frame, u32 len)
+{
+    if (len < LINK_ETH_HDR_LEN + LINK_HDR_LEN) return 0;
+    u8 op = frame[LINK_ETH_HDR_LEN + LINK_OFF_OP];
+    return op >= LINK_OP_HELLO && op <= LINK_OP_NOTIFY &&
+           op != LINK_OP_DATA && op != LINK_OP_WDATA;
+}
+
 #include "link_rx.inc"
 
 /* ======================================================================== */
@@ -321,7 +342,7 @@ static u16 link_credit_pages(void)
 /* ======================================================================== */
 static u32 since(u32 t) { return link_platform_now() - t; }
 
-static void link_timers(void)
+static int link_timer_step(enum link_step step)
 {
     int i;
 
@@ -330,6 +351,7 @@ static void link_timers(void)
          * RTO は **NIC が送信を受理した tick から** (往復 2 の R9)。 */
         if (!link_hs_due && since(link_hs_tick) >=
             (link_state == LINK_S_SYN && link_hello_idle ? LINK_HELLO_IDLE_TICKS : LINK_RTO_TICKS)) {
+            if (step == LINK_PROBE) return 1;
             if (link_hs_tries >= LINK_TRIES) {
                 /* CONFIRM が通らない → SYN からやり直す */
                 link_start_hello(link_syn_sess, link_syn_epoch);
@@ -346,7 +368,7 @@ static void link_timers(void)
                 link_retransmits++;
             }
         }
-        return;                                     /* 未確立の間は通常 TX 無し */
+        return 0;                                     /* 未確立の間は通常 TX 無し */
     }
 
     for (i = 0; i < LINK_HANDLES; i++) {
@@ -354,44 +376,61 @@ static void link_timers(void)
 
         if (e->rel_pending && !e->rel_due && since(e->rel_tick) >=
             (e->rel_interval ? e->rel_interval : LINK_RTO_TICKS)) {
+            if (step == LINK_PROBE) return 1;
             u32 limit = e->rel_interval == LINK_PROBE_TICKS ? LINK_PROBE_MAX : LINK_TRIES;
-            if (e->rel_tries >= limit) { link_resync(); return; }
+            if (e->rel_tries >= limit) { link_resync(); return 1; }
             e->rel_due = 1;
             e->rel_tries++;
             link_retransmits++;
+            if (step == LINK_ONE) return 1;
         }
         if (e->state == LINK_H_FREE || e->state == LINK_H_STALE) continue;
 
         if (!e->req_acked && !e->req_due && since(e->last_tx_tick) >= e->deadline.value) {
-            if (e->retries >= LINK_TRIES) { link_resync(); return; }
+            if (step == LINK_PROBE) return 1;
+            if (e->retries >= LINK_TRIES) { link_resync(); return 1; }
             e->req_due = 1;
             e->retries++;
             link_retransmits++;
+            if (step == LINK_ONE) return 1;
         }
         if (e->wlen && !e->w_due && since(e->last_tx_tick) >= e->deadline.value) {
-            if (e->retries >= LINK_TRIES) { link_resync(); return; }
+            if (step == LINK_PROBE) return 1;
+            if (e->retries >= LINK_TRIES) { link_resync(); return 1; }
             e->w_due = 1;
             e->retries++;
             link_retransmits++;
+            if (step == LINK_ONE) return 1;
         }
         /* 生存確認 (T_probe)。req_acked なのに RESPONSE が来ない、または
          * 本文が途中で止まった場合に STATUS を出す。k 回無応答で再同期。 */
         if ((e->state == LINK_H_SENT && e->req_acked) ||
             (e->state == LINK_H_RESP && e->recv_bytes < e->length)) {
             if (since(e->last_rx_tick) >= LINK_PROBE_TICKS) {
-                if (e->probes >= LINK_PROBE_MAX) { link_resync(); return; }
+                if (step == LINK_PROBE) return 1;
+                if (e->probes >= LINK_PROBE_MAX) { link_resync(); return 1; }
                 e->want_status = 1;
                 e->probes++;
                 e->last_rx_tick = link_platform_now();
+                if (step == LINK_ONE) return 1;
             }
         }
         /* Repeat waiting WINDOW once per ms; changed credit is immediate.
          * Record only NIC acceptance, so a refused advertisement stays due. */
-        if (e->ring_owner && e->state == LINK_H_RESP && e->recv_bytes < e->length &&
+        if (!e->want_window && e->ring_owner && e->state == LINK_H_RESP && e->recv_bytes < e->length &&
             (!e->window_sent || e->window_ms != tick_clock_ms() ||
-             e->window_credit != link_credit_pages()))
+             e->window_credit != link_credit_pages())) {
+            if (step == LINK_PROBE) return 1;
             e->want_window = 1;
+            if (step == LINK_ONE) return 1;
+        }
     }
+    return 0;
+}
+
+static void link_timers(void)
+{
+    link_timer_step(LINK_ALL);
 }
 
 /* ======================================================================== */
@@ -543,14 +582,14 @@ static void link_tx_kick(void)
 /*  link_tick — RX・期限処理と TX を駆動 (tick と FG1 の待ち、期限は jiffy)。                */
 /*  前景の open・write は TX だけを直ちに試す。                             */
 /* ======================================================================== */
-void link_tick(void)
+static void link_tick_round(int rescue)
 {
     if (!link_ready) return;
     /* net_tick owns the bound-NIC/reentry guards and invokes us with IF=0. */
 #ifdef TICK_PROBE
     tick_probe_net_begin(TP_NET1);
 #endif
-    link_rx_pump();
+    link_rx_pump(rescue);
 #ifdef TICK_PROBE
     tick_probe_net_end(TP_NET1);
 #endif
@@ -584,6 +623,122 @@ void link_tick(void)
 #endif
 }
 
+void link_tick(void)
+{
+    link_tick_round(0);
+}
+
+static int link_fg_enter(void)
+{
+    u32 flags = LINK_IRQ_SAVE();
+    int acquired = !link_busy;
+    if (acquired) link_busy = 1;
+    LINK_IRQ_RESTORE(flags);
+    return acquired;
+}
+
+static void link_fg_leave(void)
+{
+    u32 flags = LINK_IRQ_SAVE();
+    link_busy = 0;
+    LINK_IRQ_RESTORE(flags);
+}
+
+static int link_deadline_step(enum link_step step);
+
+enum link_fg_work { FG_RX, FG_DEADLINE, FG_TIMER, FG_TX, FG_NOTIFY, FG_COUNT };
+static unsigned fg_next;
+
+static int link_fg_pending(unsigned kind)
+{
+    switch (kind) {
+    case FG_RX: return net_rx_queued(NET_RX_LINK);
+    case FG_DEADLINE: return link_deadline_step(LINK_PROBE);
+    case FG_TIMER: return link_timer_step(LINK_PROBE);
+    case FG_TX: return link_tx_pending();
+    default:
+        notify_pending = 0;
+        notify_step = LINK_PROBE;
+        link_notify_tick(link_platform_now());
+        notify_step = LINK_ALL;
+        return notify_pending;
+    }
+}
+
+static unsigned link_fg_find(void)
+{
+    for (unsigned n = 0; n < FG_COUNT; n++) {
+        unsigned kind = (fg_next + n) % FG_COUNT;
+        if (link_fg_pending(kind)) return kind;
+    }
+    return FG_COUNT;
+}
+
+static void link_fg_unit(unsigned kind)
+{
+    u32 len;
+    switch (kind) {
+    case FG_RX:
+        if (!net_rx_take(NET_RX_LINK, link_rxbuf, sizeof(link_rxbuf), &len))
+            link_dispatch(link_rxbuf, len);
+        break;
+    case FG_DEADLINE: link_deadline_step(LINK_ONE); break;
+    case FG_TIMER: link_timer_step(LINK_ONE); break;
+    case FG_TX:
+        for (int n = 0; n < LINK_TX_CLASS_COUNT; n++) {
+            int rc = link_tx_turn ? link_tx_normal() : link_tx_control();
+            if (rc < 0) { link_tx_deferred++; break; }
+            link_tx_turn ^= 1;
+            if (rc) break;
+        }
+        break;
+    case FG_NOTIFY:
+        notify_step = LINK_ONE;
+        link_notify_tick(link_platform_now());
+        notify_step = LINK_ALL;
+        break;
+    }
+}
+
+int link_dispatch_fg(struct io_slice *slice)
+{
+    if (!link_fg_enter()) return IO_MORE;
+    int result = IO_WAIT;
+    if (link_ready) {
+        unsigned kind = link_fg_find();
+        if (kind != FG_COUNT) {
+            result = IO_MORE;
+            if (io_slice_take(slice)) {
+                link_fg_unit(kind);
+                fg_next = (kind + 1) % FG_COUNT;
+                if (link_fg_find() == FG_COUNT) result = IO_DONE;
+            } else {
+                fg_next = kind;
+            }
+        }
+    }
+    last_fg_jiffy = link_platform_now();
+    link_fg_leave();
+    return result;
+}
+
+u32 link_last_fg_jiffy(void)
+{
+    return last_fg_jiffy;
+}
+
+int link_irq_rescue_due(u32 now_jiffy)
+{
+    return !link_busy && now_jiffy - last_fg_jiffy >= 10u;
+}
+
+void link_irq_rescue_tick(void)
+{
+    if (!link_fg_enter()) return;
+    link_tick_round(1);
+    link_fg_leave();
+}
+
 /* ======================================================================== */
 /*  初期化                                                                  */
 /* ======================================================================== */
@@ -603,6 +758,7 @@ void link_init(const u8 my_mac[ETH_ALEN])
     link_next_rid = 1;
     link_ring_owner = -1;
     link_stream_reset();
+    fg_next = FG_RX;
     link_tx_turn = 0;
     link_ctrl_next = link_norm_next = 0;
     /* nonce の初期値は tick を種にする (一意性は要らない — 応答の対応付けだけ)。

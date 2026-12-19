@@ -224,7 +224,7 @@ int lan_bulk_step(void *t, struct io_slice *s) { /* 擬似コード、所有者�
 |E0c 試験|hostsvc-boot: `hostsvc_boot_host.c (旧版 7fe738067b67)`|通常 FG 駆動と 10 jiffy 無活動時の IRQ0 救済を検証する|
 |E0c 試験|hostsvc-nic: `hostsvc_nic_host.c (旧版 fbeb1c91b642)` の `link_tick()`・`test_hostsvc_nic.py (旧版 144988ea1d46)`|通常 FG と IRQ0 救済の駆動・変異を分けて検証する|
 |E0c 試験|net-rx-work-host: `net_rx_work_host.c (旧版 0d7823568fbf)`|FG の LINK 消費と 10 jiffy 救済を検証し旧 wrapper 保証との世代差を解消する|
-|E|sys/net/link.c 変更100|失効・送信優先・bulk接続、共有予約と WINDOW・OPENED/ACK の送出、D/E0c後|
+|E|sys/net/link.c 変更100|失効・送信優先・bulk接続、共有予約と WINDOW・OPENED/ACK の送出、D/E0c後。G1・H2・H3 の容量の口の後 (未着の NIC は従来の rx_credit_bytes)|
 |F|tools/host_agent.py 変更100|bulk dispatch・LIST・送出、C後Eと並列可|
 |G|sys/net/nic.h 変更70|W2容量予約・予算口とNetNicOps.fg_service、Bに先行可|
 |G1|sys/dev/net/ne2000/nic_lgy98.c 変更60|NE2Kのfg_serviceをne2k_bhへ接続、G後（adapter所在を実装時照合）|
@@ -401,6 +401,7 @@ int (*fg_service)(struct io_slice *slice);
 |G → G1|sys/net/nic.h、sys/dev/net/ne2000/nic_lgy98.c、sys/dev/net/ne2000/ne2000.c|容量・slice 口、実 BH。82557/GEM の共有 poll も G1 で結線|
 |E0a・H1 → E0b → E0k → E0c|sys/net/link.h、sys/net/link.c、sys/net/link_host_api.inc、sys/net/nic.c|FG/KAPI/IRQ 所有と旧 op 救済。nic_dispatch の実体と b04_boot_lifetime の起動試験を更新（改め: E0b の欠けの補い を見る）|
 |G → H1/H2/H2n/H3|sys/net/nic_rx.c、sys/dev/net/e82557/{e82557_regs.h,e82557_desc.c,e82557.c,nic_e82557.c}、上記 NE2K、sys/platform/powermac/nic_gem.c|各段の実容量、GEM は tests/support/fixtures/nic_dispatch/dispatch.c に満杯・wrap 追加（改め: E0b の欠けの補い を見る）|
+|G1/H2/H3 → E|sys/net/link.c|各 NIC の容量の口を使う。未着の NIC は従来の rx_credit_bytes を使う|
 |B・E0 → D/E|sys/net/link_rx.inc、sys/net/link.c|新 op 検証、失効、制御優先と bulk の最低機会|
 |C/K → F|tools/host_agent.py、tools/host_services.py|LIST、受信 dispatch、worker 完了、通知優先|
 |B/H/E → I、I と G1 → J|sys/net/bulk_work.c、sys/fs/hostsvc/hostsvc.c|AC-CTX-4/5 の FG1・IRQ/例外深さ・IF/EE 復元、AC-TIME-4 の両機種 µs 時計を確認して J に進む。既存 Tier と FG1 直接待ち、VFS 1呼出し1転送|
@@ -442,6 +443,7 @@ int (*fg_service)(struct io_slice *slice);
 - E0a の取り込みで設計者が決めたこと: link_dispatch_fg は再入時に状態・slice を変えず IO_MORE。通常は link に今すぐ処理できる作業が残れば IO_MORE（予算切れを含む）、処理し切れば IO_DONE、入口から処理できる作業がなければ IO_WAIT。
 - E0a の取り込みで E0b へ送る項目 (PM、Opus のレビューの P3): link_dispatch_fg の IO_WAIT は「入口が空」の意味で、IO_TIER の credit 待ちとは別 (io_dispatch は DONE と WAIT を同じに扱う)。所有中に IRQ が記した link_due を「今すぐ処理できる作業」に数えて IO_MORE にするかは E0b で決める。
 - G の取り込みで設計者が決めたこと：NE2K の NIC 予約可能枚数は、ring のページ容量と RXQ の枠容量をそれぞれ枚数に換算し、小さい方を採る。
+- E の設計で確かめる送り項目：E0c から E の間に 82557 の RFD 23 枠が DATA で埋まると、ACK・HELLO が NIC に残る。E の「最終制御枠」の試験でこの場合を閉じるか、E の設計で確かめる。
 
 #### E0b の欠けの補い (2026-12-19、PM 決定、設計者 astra)
 
@@ -529,3 +531,11 @@ int net_rx_take_match(u16 protocol, int (*match)(const u8 *frame, u32 len),
 - link の順序表は静的初期値で初回の昇順を保証し、reset 時だけ昇順を書き戻す。
 - 取り出した添字は空き列の末尾へ戻す。demux がコピー中に取り出しても、予約済みの空き先頭が次の公開位置に残る。
 - 通常・選択取り出しは、必要長の通知・コピー・成功時の枠解放を共有する。
+
+**E0b で設計者が決めたこと**
+
+- 旧 tick と救済は周回本体を共有し、pump の取り出し方法と上限だけを切り替える。予算切れでも同じ周回で期限を確認する。
+- 救済の頻度は最後に完了した FG から判定し、救済実行で起点を更新しない。1 回は IRQ0 の呼び手 1 周あたりの上限とする。
+- FG は RX、ハンドル期限、再送タイマ、旧 TX、通知を巡回し、共有 slice で 1 枚または 1 遷移を処理する。予算不足なら位置を保持し、成功後に次の種類へ進む。
+- 通知の保留判定は既存の ACK/WINDOW 送信口で AGAIN を返し、保留状態を通知所有者に残す。送信可能な周でも 2 枚目は次に残す。
+- IO_WAIT は入口で link の作業が空の場合。処理後に残れば IO_MORE、空なら IO_DONE。NIC の link_due は E0c に委ねる。
