@@ -17345,6 +17345,27 @@ mutations = [
 ]
 
 [[check]]
+id = "lan_link_contract"
+x86_seconds = { pc98 = 1 }
+ppc_seconds = { powermac = 1 }
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "2. 線上形式と操作の寿命" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/net/link.h", "sys/kern/io_work.h", "tests/support/fixtures/lan_link_contract.c"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "両機種で FG・時計・IRQ 判定と既存 tick の関数型が呼出し契約に一致"
+limits = "宣言のみ。排他と期限の動作は E0b 以降"
+gates = ["push", "main"]
+mutations = [
+    { id = "slice_type", config = "pc98", when = "after_build", replace = "sys/net/link.h", old = "link_dispatch_fg(struct io_slice *slice)", new = "link_dispatch_fg(void *slice)", fail = "link declaration mismatch" },
+    { id = "short_clock", config = "powermac", when = "after_build", replace = "sys/net/link.h", old = "u32 link_last_fg_jiffy", new = "u16 link_last_fg_jiffy", fail = "link declaration mismatch" },
+    { id = "rescue_arg", config = "pc98", when = "after_build", replace = "sys/net/link.h", old = "link_irq_rescue_due(u32 now_jiffy)", new = "link_irq_rescue_due(void)", fail = "link declaration mismatch" },
+    { id = "tick_arg", config = "powermac", when = "after_build", replace = "sys/net/link.h", old = "void link_tick(void)", new = "void link_tick(u32 now_jiffy)", fail = "link declaration mismatch" },
+]
+
+[[check]]
 id = "in2_diag_host"
 x86_seconds = { pc98 = 40 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }
