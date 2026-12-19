@@ -83,7 +83,7 @@ int lanbench_start(KernelAPI *api, const char *args)
     lb.start = lb_now();
     if (op != 3 && !lb.result) {
         int flags = KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC;
-        lb.fd = api->sys_open(lb.reading ? "/host/lanbench.bin" : "/host/lanwrite.bin",
+        lb.fd = api->sys_open(lb.reading ? "/host/lanbench.dat" : "/host/lanwrite.dat",
                               lb.reading ? KAPI_O_RDONLY : flags);
         if (lb.fd < 0) lb.result = LB_OPEN;
         if (!lb.result && dest) {

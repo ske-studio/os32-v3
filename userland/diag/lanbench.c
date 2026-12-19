@@ -190,7 +190,7 @@ static int positive(const char *word, unsigned *value)
 
 int main(int argc, char **argv, KernelAPI *api)
 {
-    struct options o = {"/host/lanbench.bin", "lanbench.out", 5, 4194304, 10, MICRO, 0};
+    struct options o = {"/host/lanbench.dat", "lanbench.out", 5, 4194304, 10, MICRO, 0};
     bench_api = api;
     if (argc < 2 || !strcmp(argv[1], "--help")) {
         puts("lanbench micro|sink|baseline|read|write [--path P] [--dest D] [--repeat N] [--bytes B] [--seconds S]");
