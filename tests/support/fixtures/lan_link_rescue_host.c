@@ -76,6 +76,7 @@ int main(void)
     CHECK(!link_last_fg_jiffy() && link_irq_rescue_due(now));
     slice.max_units = 1;
     CHECK(link_dispatch_fg(&slice) == IO_DONE && slice.units == 1 && sent == 1);
+    CHECK(link_last_fg_jiffy() == now);
     now++;
     CHECK(link_dispatch_fg(&slice) == IO_WAIT && link_last_fg_jiffy() == now);
     u32 fg_time = now;
