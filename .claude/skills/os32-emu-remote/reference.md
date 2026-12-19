@@ -13,7 +13,7 @@ PM の手順と依頼の型は [SKILL.md](SKILL.md)。ここは pc98emu の側�
 | NP21/W | `C:\np21w-rev108` (rev108β1、本線の機械から写した ai-debug 版の exe・ROM・ini。2026-11-19 の初めの置き場は `C:\np21w`)。ROM と NHD は著作権物・作業物なので**外へ出さない** (GitHub にも上げない) |
 | 枠 | 受入に使うのは枠 2〜5 (下の §2 の「PC-98 の枠 2〜5」)。枠 N の デバッグの API は `aidbport=8025+100(N-1)`、LAN の口は `NP2NETSOCK=127.0.0.1:8026+100(N-1)` (host agent の待ち受けも同じ番号)。**8025〜8028 の連番にしない** — mirrored の WSL は loopback を共有するので、枠 2 の API が 8026 で待つと枠 1 の LAN の口がそこへつながる (2026-11-19 の試しで判明)。 |
 | 元の NHD | `C:\np21w-rev108\base\os32.nhd` (読むだけ)。枠の NHD はここから戻す |
-| 本線からの ssh | `ssh pc98emu` (LAN、`hight@192.168.1.23:2222` の WSL の sshd、鍵だけ) と `ssh pc98emu-ts` (tailscale、同じポート)。どちらも `~/.ssh/config`。LAN が時間切れの時は `pc98emu-ts` を使う (`pm_status.sh` は `pc98emu-ts`) |
+| 本線からの ssh | `ssh pc98emu` (LAN、`hight@192.168.1.23:2222` の WSL の sshd、鍵だけ) と `ssh pc98emu-ts` (tailscale、同じポート)。どちらも `~/.ssh/config`。LAN が時間切れの時は `pc98emu-ts` を使う。使ってよいのは git を通せない物を置く時だけ (DECISIONS U83) |
 
 ## 2. 台本と枠
 

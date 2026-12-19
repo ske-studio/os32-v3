@@ -14,7 +14,7 @@ description: レビューを通った段 (作業木のブランチ) を push し
 
 U65: 毎回は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の起動を確認する。PC-98 の最小一式 B1・B2・C1〜C11・S1・G1・M1 は pc98emu の週次で回す。
 
-候補で `--gate weekly` の検査 (PowerMac のインストール・UDP を使う物など) を確かめる時は、CI に出すのと並べて pc98emu に頼む (U62、ROLES §0「週次専用の登録検査は pc98emu の仕事」)。PM の手元では回さない。
+候補で `--gate weekly` の検査 (PowerMac のインストール・UDP を使う物など) を確かめる時は、CI に出すのと並べて pc98emu に頼む (U62、ROLES §0「週次専用の登録検査は pc98emu の仕事」)。PM の手元では回さない。取り込みの条件は通常の回だけで、変異の回は取り込みの後に後追い (U84)。後追いで落ちたら検査を直す候補を出す。
 
 次は P4 の実測例。毎回、候補の実測値と読めるログ・媒体のパスに置き換える。PC-98 配布の HDD 起動の reached には selftest の成功数と失敗数 0 を記録する。land_gate.py は HDD 起動の boots に整数の `selftest_fail` があり、値が 0 であることを確かめる (U27・U30)。
 
@@ -137,7 +137,7 @@ PC-98 と計画の PowerMac 像 (`ppc-<image>-<SHA>-a<attempt>`) はそれぞれ
 1. 失敗したジョブのログと集計結果から検査 ID・構成・失敗理由を読む。
 2. 段の作業木で直し、`python3 -B -m tests.infra.ci run --check <id>` で確かめる。変異の失敗なら `--mutate` を付ける。
 3. 修正コミットを含めて §2 から組み直した候補を push し、§3 の証拠を取り直す。
-4. CI でだけ落ちて手元で再現しないときは、substream (Ubuntu 24.04・gcc 13・qemu 8.2、GitHub の runner と同じ) で再現する (`ssh substream`、2026-11-05 の gcc 13 の件)。
+4. CI でだけ落ちて手元で再現しないときは、substream (Ubuntu 24.04・gcc 13・qemu 8.2、GitHub の runner と同じ) で再現する (2026-11-05 の gcc 13 の件)。substream での実行は os32powerpc のセッションに SendMessage で頼み、PM が ssh で回さない (DECISIONS U83)。
 
 今までに踏んだもの:
 - 状態行が語彙の外 (`docs/POLICY_DEV.md` §8 の表: 計画 / 設計中 / 実装中 / 受入待ち / 受入完了・実機確認待ち / 受入完了 / 撤回 / 完了記録 / 草案 / 現行。「計画中」「実装完了」は語彙の外)。

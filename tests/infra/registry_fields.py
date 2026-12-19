@@ -49,7 +49,7 @@ def verify(config):
     link = next(row for row in rows if row["id"] == "link_layers")
     validate([dict(link, parallel_mutations="powermac")], root)
     invalid = [dict(marked, **changes) for changes in (
-        dict(environment="linux-x86-cross"), dict(arch={"x86": ["local"]}),
+        dict(environment="linux-x86-cross", arch={"host": ["other"]}), dict(arch={"x86": ["local"]}),
         dict(parallel_mutations=False), dict(parallel_mutations=1))]
     invalid.extend(dict(link, parallel_mutations=value) for value in (True, "core", "pc98"))
     invalid.extend(dict(link, **changes) for changes in (

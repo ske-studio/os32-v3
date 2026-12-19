@@ -7,11 +7,11 @@ description: PM の定期の確認 (30 分ごと・待ちに入る前・取り�
 
 正典は [PM_ENV §6](../../../docs/tasks/agents/PM_ENV.md#6-pm-の定期の確認-30-分ごと) と [ROLES §2「待ちに入る前に」・§6](../../../docs/tasks/agents/ROLES.md)。ここは毎回の順。
 
-1. `~/os32-tmp/bin/pm_status.sh` — 依頼・CI・pc98emu の progress・PM_PENDING の行数を集める。
+1. `~/os32-tmp/bin/pm_status.sh` — 依頼・CI・PM_PENDING の行数を集める。
 2. `ListAgents` で別の機械のセッション (pc98emu・実機ノート・os32powerpc) の状態を見る。
    - 向こうで承認待ちなら、その場でユーザーに「どのセッションが何の承認を待っているか」を知らせる。pc98emu の枠の ini の変更は向こうでユーザーの直接の承認が要る (ROLES §6)。
    - 別の機械が 1 つも出ないなら、このセッションが Remote Control につながっていない。ユーザーに `/remote-control` を頼む (os32-realhw-update の冒頭)。
-3. pc98emu の progress.txt の時刻が止まっていないかを 1 の出力で見る。止まっていれば pc98emu に聞く。
+3. pc98emu の最後の知らせ (SendMessage) から時間が空いていないかを見る。空いていれば pc98emu に聞く (ssh で progress.txt を読まない、U83)。
 4. 終わった依頼は `pm_take.sh` で受け取る。終わっていて次の手を出していない物は、すぐ出す (ROLES §2)。
 5. 1 時間に 1 回: main に入っていない `wt/`・`wip/` の枝 (ROLES §6「本線の PM は本線の票を回す」) と、残った待ちのプロセス (PM_ENV §5)。
 6. 運用の決め事が `~/os32-tmp/run/PM_PENDING.md` か正典にあるか (PM_BRIEF §7)。

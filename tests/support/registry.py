@@ -6,7 +6,9 @@ import tomllib
 BUNDLE_SECONDS = 900
 FIELDS = set("id spec subsystem level sources environment arch needs expect limits gates mutations".split())
 OWNERS = set("kern hal arch platform dev gfx sound input fs net kapi boot lib sdk userland tools integration system infra".split())
-ENVIRONMENTS = {"qemu-ppc", "qemu-ppc-net", "python-yaml", "python", "linux-x86-cross", "linux-ppc-cross", "linux-cross"}
+# checks-host (restructure-build.yml → restructure-check-bundle.yml) uses runner Python + pip PyYAML (see ci.prerequisites).
+HOST_ENVIRONMENTS = ("python", "python-yaml")
+ENVIRONMENTS = {"qemu-ppc", "qemu-ppc-net", *HOST_ENVIRONMENTS, "linux-x86-cross", "linux-ppc-cross", "linux-cross"}
 
 
 def demand(condition, message):
@@ -70,6 +72,9 @@ def validate(checks, root=None):
         for values in arch.values():
             demand(strings(values) and all(map(config_component, values)) and configs.isdisjoint(values), "invalid configs")
             configs.update(values)
+        if "local" in arch.get("host", ()):
+            demand(row["environment"] in HOST_ENVIRONMENTS,
+                   f"{name}: host local environment {row['environment']!r} must be one of {', '.join(HOST_ENVIRONMENTS)}")
         if "pc98_distribution" in row:
             consumers = row["pc98_distribution"]
             demand(strings(consumers) and set(consumers) <= set(arch.get("x86", ())),

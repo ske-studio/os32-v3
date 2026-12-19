@@ -9,7 +9,7 @@ PM は実機に直接つながっていない。実機のシリアル (/dev/ttyU
 ノートのセッション名は変わるので (2026-11-03 は「実機ノート」)、毎回 `ListAgents` で Remote Control の行を探して
 `SendMessage` で頼む (返事は来ないことがある。結果はノートの証拠の所在を報告させて読む)。
 **一覧に別の機械のセッションが 1 つも出ないときは、このセッション自身が Remote Control につながっていない** — ユーザーに `/remote-control` を頼む (2026-11-03、3 回探して見つからなかった)。
-**PM が ssh でノートに入り、配備・再起動・シリアルの台本を直接流さない** (2026-10-30 にこれをして、ノートに依頼の記録が残らず、CI の成果物でない手元ビルドを入れた — ユーザー指摘)。ssh で PM がしてよいのは**ファイルを置くこと** (試験を飛ばして手元ビルドの成果物を入れるとき、scp で送って ~/os32-ci/os32-local-<SHA> に展開する) と状態の確認 (ファイルの有無・git の版) まで。**証拠 (写真・ログ) の取得は含めない** — ノートに中身を報告させ、その報告を信じて判定する (DECISIONS U76、ユーザー 2026-12-18「報告させて。信用してください。」)。**置いた後の処理** (lanfs_host の起動・hsync・再起動・シリアルの試験) は依頼文に書いてノートに頼む (ユーザー指示 2026-10-30)。
+**PM が ssh でノートに入り、配備・再起動・シリアルの台本を直接流さない** (2026-10-30 にこれをして、ノートに依頼の記録が残らず、CI の成果物でない手元ビルドを入れた — ユーザー指摘)。ssh・scp で PM がしてよいのは **git を通せない物を置くこと**だけ (DECISIONS U83: 試験を飛ばして手元ビルドの成果物を入れるとき、scp で ~/os32-ci/os32-local-<SHA> に送る。展開・sha256 の照合・ファイルの有無・git の版はノートに頼んで返させる)。**証拠 (写真・ログ) の取得は含めない** — ノートに中身を報告させ、その報告を信じて判定する (DECISIONS U76、ユーザー 2026-12-18「報告させて。信用してください。」)。**置いた後の処理** (lanfs_host の起動・hsync・再起動・シリアルの試験) は依頼文に書いてノートに頼む (ユーザー指示 2026-10-30)。
 
 ## 0. 前提の確かめ (頼む前に PM が行う)
 
@@ -76,7 +76,7 @@ OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユー�
 
 ## 3. 観測と受け渡しの道具 (2026-11-03 に確かめた形)
 
-- **ssh / scp**: `ssh notebook` (`~/.ssh/config` の別名: tailscale の IP 100.76.241.127・ユーザー hight・鍵 `~/.ssh/id_notebook`、2026-11-07 に鍵の名前を brain_pwsh4 から変えた)。ホスト名 `hight-pc-vj24lfwz1srg` で入ると鍵が違い `Permission denied`。scp も同じ鍵と IP。してよいのは §冒頭のとおりファイルを置くことと状態の確認まで (証拠の取得は含めない、U76)。置いたら sha256 を両側で照合する。
+- **ssh / scp**: `ssh notebook` (`~/.ssh/config` の別名: tailscale の IP 100.76.241.127・ユーザー hight・鍵 `~/.ssh/id_notebook`、2026-11-07 に鍵の名前を brain_pwsh4 から変えた)。ホスト名 `hight-pc-vj24lfwz1srg` で入ると鍵が違い `Permission denied`。scp も同じ鍵と IP。してよいのは §冒頭のとおり git を通せない物を置くことだけ (U83、証拠の取得も含めない U76)。置いた物の sha256 はノートに照らして返させる。
 - **カメラ** (画面): `curl -s http://hight-pc-vj24lfwz1srg:8080/api/frames` (JSON、約 5fps・直近約 300 秒分の名前の配列 `YYYYMMDD-HHMMSS-mmm.jpg`、末尾が最新) → `curl -s -o x.jpg http://hight-pc-vj24lfwz1srg:8080/frames/<名前>` を Read で見る。CUI の文字はおおむね読める — 写った・崩れ・真っ黒の判定だけ (正典 [RA266](../../../docs/decisions/realhw/RA266.md) §3-1)。**ノートに reboot の時刻 (秒まで) を先に返させ**、その時刻からの枚を見る。
 - **起動の途中のシリアル** (起動ログ・診断の行): ノートが rshell で `reboot` を打ち、そのまま約 150 秒シリアルを記録して `<名札>/splr-boot.log` と `.raw`、各段の開始・終了・rc を `TIMES.txt` に残す (2026-11-02 の splash-diag-b9c239d4 の形)。依頼文に「前回と同じ採り方」でなく、この 1 行を書く。
 - **Ra266 の tick-s1 診断像**: 対象 ref の restructure-build を `diag_tick_s1=true` で手動起動する。PM と pc98emu は run 番号、完全な SHA、attempt を共有し、各自が空のディレクトリで `gh run download "$run" -n "tick-s1-${sha}-a${attempt}"` → `sha256sum -c SHA256SUMS` → `tar -xzf tick-s1-hostdrv.tar.gz` → `(cd s1-hostdrv && sha256sum -c SHA256SUMS)` の順で照合する。pc98emu は展開した `s1-hostdrv` を HostDrv の根にして NP21/W で `hsync -n boot` → `hsync boot` → `emu_reset` → `ver` を確認する。PM はその同じ tar.gz をノートへ渡し、照合後に同じ根を使うよう依頼する。解析には成果物に同梱した `kernel.map` と `obj/sys/platform/pc98/tsc_clock.o` を使う。
