@@ -29,6 +29,7 @@ extern int tick_probe_call(void *buf, unsigned int size);
 #include "lib/serial_diag.h"
 #include "console.h"
 #include "memmap.h"
+#include "../pc98.h"
 #include "io.h"
 #include "generated/kdebug_import_macros.h"
 
@@ -60,6 +61,11 @@ static int recovery_cell_write(void *opaque, u32 value)
  * after restoring display START; no shadow console buffer needs repainting. */
 static int recovery_redraw(void *opaque)
 { (void)opaque; console_hw_cursor_enable(); return 0; }
+const volatile u16 *trident_cui_plane(unsigned attr)
+{
+    return P2V_IO(attr ? TVRAM_ATTR_BASE : TVRAM_CHAR_BASE);
+}
+
 void trident_cui_restore(int x, int y)
 {
     display_restore_98();

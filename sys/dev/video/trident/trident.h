@@ -392,6 +392,7 @@ struct trident_device {
     u32 write_gap_ns, write_gap_loops, write_gap_lpt;
     struct GfxSyncCtx *sync_ctx;
     u32 sync_generation;
+    void (*route_probe)(u32 phase); /* CUI diagnostic loan only */
 };
 
 /* F3: prepare constructs the register/PLL inputs without programming ModeInit;

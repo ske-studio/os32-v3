@@ -6,6 +6,7 @@
  * cursor leaves HW hidden / requests SW fallback. GUI MODES restores its saved
  * mode ID; MODE selects arg without restoring. POLL is one foreground tick.
  */
+const volatile u16 *trident_cui_plane(unsigned attr);
 void trident_cui_restore(int x, int y);
 i32 trident_command_call(void *buf, u32 size);
 #endif

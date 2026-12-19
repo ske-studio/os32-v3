@@ -17272,10 +17272,12 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "CUI だけで ID 1・3・5 を描画し、全画素と余白、連続 5 秒・単独 10 秒、STOP と失敗時の停止・入力排出・復帰順、各 phase の rc と結果件数を照合"
+expect = "CUI だけで ID 1・3・5 を描画し、全画素と余白、連続 5 秒・単独 10 秒、STOP と失敗時の停止・入力排出・復帰順、各 phase の rc と結果件数、復帰後の probe 行の書式・差分・順序を照合"
 limits = "偽の表示・時計・入力で診断コマンドを実行。HAL 内部の順序、実画面、TVRAM と実機の入力は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "tri_cui_probe_format", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "tri: probe=P%u", new = "tri: probe=%u", fail = "FAIL tri_cui contract" },
+  { id = "tri_cui_probe_even", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "if (!(i & 1)) ++r->even;", new = "if (i & 1) ++r->even;", fail = "FAIL tri_cui contract" },
   { id = "tri_cui_unbounded", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "id <= 5; id += 2", new = "id <= TRI_MODE_COUNT; id += 2", fail = "FAIL tri_cui contract" },
   { id = "tri_cui_early_shutdown", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "rc = cui_show(o, q, &aborted);", new = "{ gfx_shutdown(); started = false; rc = cui_show(o, q, &aborted); }", fail = "FAIL tri_cui contract" },
   { id = "tri_cui_mode4", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "q->arg != 1u + TRI_FMT_XRGB8888", new = "q->arg != 1u + TRI_FMT_PACKED24", fail = "FAIL tri_cui contract" },

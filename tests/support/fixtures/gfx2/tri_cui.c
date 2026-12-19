@@ -25,9 +25,21 @@ int console_get_cursor_x(void) { return 17; }
 int console_get_cursor_y(void) { return 23; }
 int gfx_is_started(void) { return running; }
 
+static u16 planes[2][2000];
+static unsigned rows, maps;
+const volatile u16 *trident_cui_plane(unsigned attr)
+{
+    return planes[attr];
+}
+
 void gfx_init(void)
 {
     starts++;
+    if (!dev.route_probe) { bad = 1; return; }
+    dev.route_probe(1);
+    planes[0][0] = 0xffff;
+    planes[0][1999] = planes[0][2] = planes[1][1999] = 1;
+    dev.route_probe(2);
     running = fault != NO_START;
     dev.active = fault != INACTIVE;
     res.client = running ? (u8 *)buffer : NULL;
@@ -38,6 +50,8 @@ void gfx_shutdown(void)
     if (!running || drains) bad = 1;
     dev.active = false;
     res.client = NULL;
+    dev.route_probe(5);
+    dev.route_probe(6);
     stops++;
     running = fault == STILL_RUNNING;
 }
@@ -80,6 +94,9 @@ static int set_fake(u32 id)
     if (id != (single ? single : 1u + 2u * calls)) bad = 1;
     calls++;
     if (fault == MODE_ERROR && id == 3) return TRI_E_RESOURCE;
+    dev.route_probe(1);
+    planes[0][1] = 0;
+    dev.route_probe(2);
     int cpp = id == 1 ? 1 : id == 3 ? 2 : 4;
     int pitch = 640 * cpp + 16;
     dev.mode.selected = (struct tri_mode){
@@ -100,6 +117,7 @@ static int sync_fake(struct trident_device *v) { return !running || !dev.active 
 static int present_fake(struct trident_device *v, int x, int y, int w, int h)
 {
     if (!running || !dev.active) return TRI_E_STATE;
+    planes[0][1] = 1;
     presents++;
     return v != &dev || x || y || w != 640 || h != 480;
 }
@@ -143,6 +161,44 @@ static int eq(const char *a, const char *b)
 {
     while (*a && *a == *b) { a++; b++; }
     return *a == *b;
+}
+
+void __cdecl kprintf(u8 attr, const char *fmt, ...)
+{
+    if (restores != 1 || dev.route_probe) bad = 1;
+    __builtin_va_list ap;
+    __builtin_va_start(ap, fmt);
+    if (eq(fmt, "tri: mode=%u client=%08X BAR0=%08X pitch=%u cpp=%u\n")) {
+        unsigned id = single ? single : 1 + 2 * maps;
+        unsigned cpp = 1u << (id / 2);
+        if (__builtin_va_arg(ap, unsigned) != id ||
+            __builtin_va_arg(ap, unsigned) != (res.ram_fallback ? V2P(buffer) : res.bar0_phys) ||
+            __builtin_va_arg(ap, unsigned) != res.bar0_phys ||
+            __builtin_va_arg(ap, unsigned) != 640 * cpp + 16 ||
+            __builtin_va_arg(ap, unsigned) != cpp) bad = 1;
+        maps++;
+    } else if (eq(fmt, "tri: probe=P%u mode=%u chars=%u even=%u odd=%u attrs=%u first=")) {
+        unsigned phase = __builtin_va_arg(ap, unsigned);
+        unsigned id = __builtin_va_arg(ap, unsigned);
+        unsigned changed = rows >= 2;
+        if (fault == NORMAL) {
+            unsigned end = single ? 7 : 15;
+            unsigned want = rows < 3 ? rows : rows >= end ? rows - end + 5 : 1 + (rows - 3) % 4;
+            if (phase != want || id != (rows < 3 ? 1 : single ? single :
+                rows >= end ? 5 : 1 + 2 * ((rows - 3) / 4))) bad = 1;
+        }
+        // Present changes one odd cell until the next mode's P2.
+        unsigned extra = res.ram_fallback && (phase >= 4 || (phase == 1 && rows > 3));
+        if (__builtin_va_arg(ap, unsigned) != 3 * changed + extra ||
+            __builtin_va_arg(ap, unsigned) != 2 * changed ||
+            __builtin_va_arg(ap, unsigned) != changed + extra ||
+            __builtin_va_arg(ap, unsigned) != changed) bad = 1;
+        rows++;
+    } else if (rows <= 2) {
+        if (!eq(fmt, "-\n")) bad = 1;
+    } else if (!eq(fmt, "%u:%04X\n") || __builtin_va_arg(ap, unsigned) ||
+               __builtin_va_arg(ap, unsigned) != 0xffff) bad = 1;
+    __builtin_va_end(ap);
 }
 
 static void check_phase(const char *name)
@@ -222,6 +278,9 @@ static int run(int test, int arg, int error, int count, int modes, int shown)
 {
     struct tri_request q = {TRI_COMMAND_VERSION, sizeof(q), test, arg};
     int enter = count >= 2;
+    rows = maps = 0;
+    planes[0][0] = planes[0][1] = planes[0][1999] = planes[0][2] = planes[1][1999] = 0;
+    res.bar0_phys = 0xe0000000;
     expected_count = count;
     expected_error = error;
     rc_count = 0;
@@ -231,6 +290,7 @@ static int run(int test, int arg, int error, int count, int modes, int shown)
     holds = stamps = frames = calls = presents = phases = 0;
     now = 0xffff0000;
     int rc = trident_command_call(&q, sizeof(q));
+    if (enter && fault == NORMAL && (rows != 6 + 4 * shown || maps != shown)) bad = 1;
     return bad || rc != error || q.rc != rc || q.result_count != count ||
            field || rc_count != count || phases != count ||
            calls != modes || frames != shown || stamps != frames ||

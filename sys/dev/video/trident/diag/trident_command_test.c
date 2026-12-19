@@ -600,6 +600,60 @@ static const struct TridentDiagnosticOps *checked_ops(void)
     return o;
 }
 
+/* One synchronous CUI loan. P2..P5 may see a different aperture. */
+enum { PROBE_CELLS = 2000, PROBE_MODES = 3 };
+static u16 baseline[2][PROBE_CELLS];
+static struct probe_row {
+    u16 phase, mode, chars, even, attrs, first, value;
+} samples[16 + 4 * PROBE_MODES];
+static struct probe_mapping {
+    u32 mode, client, bar0, pitch, cpp;
+} mappings[PROBE_MODES];
+static u32 sample_count, mapping_count, probe_mode;
+
+static void probe(u32 phase)
+{
+    if (sample_count >= sizeof(samples) / sizeof(samples[0])) return;
+    struct probe_row *r = &samples[sample_count++];
+    *r = (struct probe_row){.phase = phase, .mode = probe_mode};
+    for (unsigned plane = 0; plane < 2; ++plane) {
+        const volatile u16 *v = trident_cui_plane(plane);
+        for (unsigned i = 0; i < PROBE_CELLS; ++i) {
+            u16 value = v[i];
+            if (!phase) baseline[plane][i] = value;
+            else if (baseline[plane][i] != value) {
+                if (!r->chars && !r->attrs) {
+                    r->first = i;
+                    r->value = value;
+                }
+                if (plane) ++r->attrs;
+                else {
+                    ++r->chars;
+                    if (!(i & 1)) ++r->even;
+                }
+            }
+        }
+    }
+}
+
+static void probe_report(void)
+{
+    for (unsigned i = 0; i < mapping_count; ++i) {
+        const struct probe_mapping *m = &mappings[i];
+        kprintf(ATTR_WHITE, "tri: mode=%u client=%08X BAR0=%08X pitch=%u cpp=%u\n",
+                m->mode, m->client, m->bar0, m->pitch, m->cpp);
+    }
+    for (unsigned i = 0; i < sample_count; ++i) {
+        const struct probe_row *r = &samples[i];
+        kprintf(ATTR_WHITE, "tri: probe=P%u mode=%u chars=%u even=%u odd=%u attrs=%u first=",
+                r->phase, r->mode, r->chars, r->even, r->chars - r->even, r->attrs);
+        if (r->chars || r->attrs)
+            kprintf(ATTR_WHITE, "%u:%04X\n", r->first, r->value);
+        else
+            kprintf(ATTR_WHITE, "-\n");
+    }
+}
+
 static int cui_draw(const struct TridentDiagnosticOps *o, u32 id)
 {
     static const u8 index[] = {15, 14, 13, 12, 11, 10, 9, 0};
@@ -620,6 +674,11 @@ static int cui_draw(const struct TridentDiagnosticOps *o, u32 id)
     rc = o->sync(d);
     if (rc) return rc;
 
+    const struct trident_resources *res = d->res;
+    mappings[mapping_count++] = (struct probe_mapping){
+        id, res->ram_fallback ? V2P(res->client) : res->bar0_phys + s->off,
+        res->bar0_phys, s->pitch, cpp
+    };
     for (u32 y = 0; y < TRI_HEIGHT; ++y) {
         volatile u8 *row = d->res->client + y * s->pitch;
         for (u32 x = 0; x < TRI_WIDTH; ++x) {
@@ -636,9 +695,11 @@ static int cui_draw(const struct TridentDiagnosticOps *o, u32 id)
             else ((volatile u32 *)row)[x] = rgb[color];
         }
     }
+    probe(3);
     if (d->res->ram_fallback)
-        return o->present(d, 0, 0, TRI_WIDTH, TRI_HEIGHT);
-    return 0;
+        rc = o->present(d, 0, 0, TRI_WIDTH, TRI_HEIGHT);
+    probe(4);
+    return rc;
 }
 
 static int cui_show(const struct TridentDiagnosticOps *o,
@@ -647,6 +708,7 @@ static int cui_show(const struct TridentDiagnosticOps *o,
     bool single = q->test == TRI_TEST_MODE;
     for (u32 id = single ? q->arg : 1; id <= 5; id += 2) {
         if (exec_hwb_abort_take()) goto abort;
+        probe_mode = id;
         int rc = mode(o, id);
         if (exec_hwb_abort_take()) {
             *aborted = true;
@@ -680,7 +742,7 @@ abort:
     return OS32_ERR_IO;
 }
 
-static int cui_modes(const struct tri_request *q)
+static int cui_modes(const struct tri_request *q, struct trident_device *device)
 {
     if (q->test == TRI_TEST_MODE &&
         q->arg != 1u + TRI_FMT_INDEX8 && q->arg != 1u + TRI_FMT_RGB565 &&
@@ -689,6 +751,10 @@ static int cui_modes(const struct tri_request *q)
 
     (void)exec_hwb_abort_take(); /* Discard STOP left at the prompt. */
     int x = console_get_cursor_x(), y = console_get_cursor_y();
+    sample_count = mapping_count = 0;
+    probe_mode = TRI_MODE_DEFAULT_ID;
+    device->route_probe = probe;
+    probe(0);
     gfx_init();
     bool started = gfx_is_started();
     bool aborted = exec_hwb_abort_take();
@@ -700,7 +766,10 @@ static int cui_modes(const struct tri_request *q)
     if (started) gfx_shutdown();
     int drain = input_display_restore_drain();
     aborted |= exec_hwb_abort_take();
+    device->route_probe = NULL;
     trident_cui_restore(x, y);
+    probe(7);
+    probe_report();
     int restore = gfx_is_started() || drain < 0 ? OS32_ERR_IO : 0;
     if (aborted) emit(NULL, "abort", OS32_ERR_IO, false);
     emit(NULL, "return98", restore, false);
@@ -741,7 +810,7 @@ i32 trident_command_call(void *buf, u32 size)
     }
     if ((q.test == TRI_TEST_MODE || q.test == TRI_TEST_MODES) &&
         !con_sink_is_enabled()) {
-        rc = cui_modes(&q);
+        rc = cui_modes(&q, o->context);
         goto reply;
     }
     if (!drawable(o->context)) {

@@ -71,7 +71,7 @@ static int route_update(struct trident_device *d, u16 port, u8 index,
     return trident_indexed_write(d, port, index, (value & mask) | bits);
 }
 
-int trident_route_enable(struct trident_device *d)
+static int route_enable(struct trident_device *d)
 {
     if (!d) return TRI_E_INVAL;
     /* D:699-704: switch the PC-98 flip-flops before protecting VGA. */
@@ -93,7 +93,7 @@ int trident_route_enable(struct trident_device *d)
     return trident_port8(d, TRI_PORT_ROUTE, 0x02);
 }
 
-int trident_route_disable(struct trident_device *d)
+static int route_disable(struct trident_device *d)
 {
     if (!d) return TRI_E_INVAL;
     /* D:738-767: route back before touching VGA. */
@@ -115,4 +115,20 @@ int trident_route_disable(struct trident_device *d)
     ROUTE_TRY(trident_port8(d, TRI_PORT_FF, 0x8E));
     ROUTE_TRY(trident_port8(d, TRI_PORT_FF, 0x06));
     return trident_port8(d, TRI_PORT_MODE, 0x0F);
+}
+
+int trident_route_enable(struct trident_device *d)
+{
+    if (d && d->route_probe) d->route_probe(1);
+    int rc = route_enable(d);
+    if (d && d->route_probe) d->route_probe(2);
+    return rc;
+}
+
+int trident_route_disable(struct trident_device *d)
+{
+    if (d && d->route_probe) d->route_probe(5);
+    int rc = route_disable(d);
+    if (d && d->route_probe) d->route_probe(6);
+    return rc;
 }
