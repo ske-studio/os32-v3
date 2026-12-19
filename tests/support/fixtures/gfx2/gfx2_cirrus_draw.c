@@ -29,14 +29,14 @@ void __wrap_pc98_host_out(unsigned port, unsigned value)
         return;
     }
     if (port == WAB_XE10_POS102_PORT) {
-        /* NP21/W では VGA 有効化でも外部出力になる。 */
-        if (CIRRUS_CASE == 5 && (route_writes || value != WAB_XE10_POS102_ENABLE))
+        /* NP21/W では Cirrus の I/O 有効化で外部出力になる。 */
+        if (CIRRUS_CASE >= 5 && (route_writes || value != WAB_XE10_POS102_ENABLE))
             pc98_host_exit(21);
         on = !!(value & WAB_XE10_POS102_ENABLE);
     } else if (port == WAB_XE10_DATA_PORT) {
         if (index != WAB_XE10_REG_RELAY) return;
-        if (CIRRUS_CASE == 5 && (!route_writes || value !=
-            (route_writes % 2 ? 0 : WAB_XE10_RELAY_ACCEL))) pc98_host_exit(21);
+        if (CIRRUS_CASE >= 5 && (!route_writes || value !=
+            (CIRRUS_CASE == 5 && route_writes % 2 ? WAB_XE10_RELAY_ACCEL : 0))) pc98_host_exit(21);
         on = !!(value & WAB_XE10_RELAY_ACCEL);
     } else {
         __real_pc98_host_out(port, value);
@@ -411,18 +411,31 @@ void _start(void)
     u32 a, gen, draw, display, current;
     if (CIRRUS_CASE == 5) {
         gfx_init();
-        check_route(3, 3, 1); /* FF82h → 03h=0 → enter */
+        check_route(2, 1, 1); /* FF82h → enter (03h=2)、切替は一度 */
         unsigned before = starts;
         appslot_gfx_access(0); /* 閉じたアクセスから復帰し、同一モードの早期 return を通らない。 */
         gfx_init();
         if (starts != before + 2) pc98_host_exit(21);
-        check_route(3, 3, 1);
+        check_route(2, 1, 1);
         gfx_backend_cirrus.leave();
-        check_route(4, 4, 0);
+        check_route(3, 2, 0);
         gfx_backend_cirrus.enter();
-        check_route(5, 5, 1);
+        check_route(4, 3, 1);
         gfx_shutdown();
-        check_route(6, 6, 0);
+        check_route(5, 4, 0);
+        pc98_host_exit(0);
+    }
+    if (CIRRUS_CASE == 6) {
+        /* 登録枠を埋め、init 後、enter 前の Cirrus 用の枠確保を失敗させる。 */
+        static struct gfx_provider providers[GFX2_MAX_ADAPTERS];
+        for (unsigned i = 0; i < GFX2_MAX_ADAPTERS; i++) {
+            providers[i] = *display_provider_for(&gfx_backend_pc98);
+            if (gfx2_adapter_register(&providers[i], 0)) pc98_host_exit(1);
+        }
+        gfx_init();
+        if (gfx_is_started() || devres_current())
+            pc98_host_exit(21);
+        check_route(2, 2, 0); /* FF82h → 03h=0 */
         pc98_host_exit(0);
     }
     gui = 1;

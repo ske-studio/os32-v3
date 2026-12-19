@@ -3,14 +3,14 @@
 /*                                                                          */
 /*  「ボードグルー」層の番地はすべてこのファイルに集める ([C4] 三層定数 /     */
 /*  票 H3 の鉄則)。**チップドライバ (sys/dev/video/cirrus/wab_cirrus.c) はこのヘッダを     */
-/*  include しない** — チップ側は VGA の論理レジスタ番号 (3C0h 系) だけを     */
+/*  include しない** — チップ側は Cirrus の論理レジスタ番号 (3C0h 系) だけを     */
 /*  知り、PC-98 のポート番号は一切持たない (DESIGN §6, §7-3)。               */
 /*                                                                          */
 /*  出典 (docs/hw/ = ローカルミラー。著作物なので git 管理外):                */
 /*    [W]  docs/hw/undocumented/io_wab.md                                    */
 /*         「ウィンドウアクセラレータ制御」/ I/O 0FAAh・0FABh (内蔵制御)、    */
 /*         0904h・0CA0h〜0CAFh・0DA4h/0DA5h/0DAAh・FF82h (CL-GD5428,5430 の   */
-/*         VGA レジスタ写像)、内部レジスタ 00h(ID) 01h(VRAM 窓) 02h 03h(リレー)*/
+/*         Cirrus レジスタ写像)、内部レジスタ 00h(ID) 01h(VRAM 窓) 02h 03h(リレー)*/
 /*    [N]  NP21/W ai-debug fork ~/np21w-src/src/                             */
 /*         wab/cirrus_vga.c cirrusvga_ofaa/ifaa/ofab/ifab (2 段 I/O の実装)、 */
 /*         pc98_cirrus_vga_initVRAMWindowAddr() (内蔵型の既定窓 = F60000h)、  */
@@ -66,7 +66,7 @@
 #define WAB_XE10_RELAY_MMIO     0x01  /* bit0: MMIO 窓を有効化 (v1 未使用) */
 
 /* ------------------------------------------------------------------------ */
-/*  2. VGA レジスタの PC-98 への写像                                          */
+/*  2. Cirrus レジスタの PC-98 への写像                                          */
 /*                                                                          */
 /*  出典 [W]「本体内蔵 CL-GD5428,5430 の制御は I/O 0904h, 0CA0〜0CAFh,        */
 /*  0DA4h, 0DA5h, 0DAAh, FF82h が使用されている」および各ポートの項           */
@@ -89,7 +89,7 @@
 #define WAB_XE10_VGA_LOW_MASK   0x000F  /* 下位ニブルはそのまま流す */
 
 #define WAB_XE10_POS94_PORT     0x0904  /* ネイティブ 0094h (102Access Control) */
-#define WAB_XE10_POS102_PORT    0xFF82  /* ネイティブ 0102h (Video Subsystem Enable) */
+#define WAB_XE10_POS102_PORT    0xFF82  /* Cirrus I/O 有効化。NP21/W では外部出力も選ぶ */
 #define WAB_XE10_POS102_ENABLE  0x01    /* bit0: Video Subsystem Enable */
 #define WAB_XE10_POS94_ACCESS   0x20    /* bit5: POS 102 Access */
 

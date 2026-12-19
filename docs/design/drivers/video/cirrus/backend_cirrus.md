@@ -8,7 +8,7 @@ Cirrus のモード、リレー、描画面と表示を HAL に提供する。
 
 - **写像とリレーの寿命**: shutdown でページ写像を剥がすと、次のアプリの初期化前に必要な面を使えず fault しうる。
   起動時の supervisor + PCD 写像を保ち、CPL=3 には CLIENT 面だけを lease する (`sys/dev/video/cirrus/backend_cirrus.c`)。
-  初回起動時は FF82h で VGA を有効にし、03h=0 で 98 側に戻してから enter で外部に切り替える。FF82h でも外部に切り替わるのは NP21/W での挙動。
+  初回は FF82h で Cirrus の I/O を有効にする。NP21/W ではここで外部出力になる。98 側に戻さず、enter で 03h=2 (外部出力、MMIO 無効) を一度書く。
   動作中の再 init は出力を保つ。leave で 98 側に戻し、shutdown でもリニア窓 (02h) は保つ (`sys/dev/video/cirrus/backend_cirrus.c`)。
   `test_gfx_kernel_fb.py (旧版 68b79d89963f)` が面の寿命を検査する。
 - **窓と probe**: RAM の上端だけでは穴にある窓を誤拒否する。窓全体のページを物理地図に問い合わせる (`sys/platform/pc98/video/cirrus/cirrus_identify.c`)。

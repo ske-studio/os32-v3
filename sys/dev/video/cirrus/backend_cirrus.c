@@ -120,7 +120,7 @@ static WabGlue *s_glue     = (WabGlue *)0;
 static int      s_probed   = 0;
 static int      s_probe_ok = 0;
 static int      s_active   = 0;   /* init 済み = 拡張モード中か */
-static int      s_relay_on = 0;
+static enum { RELAY_98, RELAY_EXTERNAL, RELAY_PENDING } s_relay;
 #ifdef KDEBUG_MEASURE
 static u32      s_io_mark  = 0;   /* glue->io_count の前回値 */
 #endif
@@ -313,8 +313,12 @@ static void cirrus_init(void)
 
     if (!cirrus_probe()) return;
 
-    /* 再設定中も窓は開いている。FF82h とリレーを含む起動は初回だけ。 */
-    if (!s_active && s_glue->init) s_glue->init();
+    /* 再設定中も窓は開いている。FF82h と窓の起動は初回だけ。 */
+    if (!s_active && s_glue->init) {
+        s_glue->init();
+        /* FF82h 後の出力は未確定。enter 前に失敗しても leave で 98 に戻す。 */
+        s_relay = RELAY_PENDING;
+    }
 
     /* リニア窓は起動時の ⑥ (gfx_core.c gfx_boot_reserve) が予約 → master PD
      * への写像 (**supervisor + PCD**、写像範囲 = lin_size の 2MB だけ、decode
@@ -383,7 +387,8 @@ failed:
      * ハードのリニア窓を閉じ、記述子を消す。PTE は保持する。 */
     cirrus_linear_off();
     s_glue->relay(0);
-    s_active = s_relay_on = 0;
+    s_active = 0;
+    s_relay = RELAY_98;
     s_probe_ok = 0;
     cirrus_sync_io();
 }
@@ -546,18 +551,18 @@ static int cirrus_blit(int dx, int dy, int sx, int sy, int w, int h)
 /* ------------------------------------------------------------------------ */
 static void cirrus_enter(void)
 {
-    if (!s_active || s_relay_on) return;
+    if (!s_active || s_relay == RELAY_EXTERNAL) return;
     s_glue->relay(1);
-    s_relay_on = 1;
+    s_relay = RELAY_EXTERNAL;
     cirrus_sync_io();
 }
 
 /* shutdown 単独でも leave の直後でも、一度だけ 98 へ戻す。 */
 static void cirrus_leave(void)
 {
-    if (!s_relay_on) return;
+    if (s_relay == RELAY_98) return;
     s_glue->relay(0);
-    s_relay_on = 0;
+    s_relay = RELAY_98;
     cirrus_sync_io();
 }
 

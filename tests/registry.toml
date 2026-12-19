@@ -12681,13 +12681,15 @@ sources = ["tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "初回は FF82h → 03h=0 → enter で外部。再 init は書込・切替なし、leave・enter・shutdown は各1書込・1切替。D5 §5。部分確定した背景、動画とカーソルの移動、無効 mode 前後の層と B、色交換と非表示後の画素を照合。固定 mode と無効な mode、未提供の DPMS で再評価なし。詳細5 §2.1 の front_row の出力区間と隣接画素を確認。公開 DRAW の描画・部分確定、固定 mode、RGB888 と親の復帰、BLT の idle 故障と 1 MiB の再 enter の画素と戻りを照合する。"
+expect = "初回は FF82h → enter (03h=2) で外部へ1切替。enter 前の確保失敗では 03h=0 を1回書いて98へ戻す。再 init は書込・切替なし、leave・enter・shutdown は各1書込・1切替。D5 §5。部分確定した背景、動画とカーソルの移動、無効 mode 前後の層と B、色交換と非表示後の画素を照合。固定 mode と無効な mode、未提供の DPMS で再評価なし。詳細5 §2.1 の front_row の出力区間と隣接画素を確認。公開 DRAW の描画・部分確定、固定 mode、RGB888 と親の復帰、BLT の idle 故障と 1 MiB の再 enter の画素と戻りを照合する。"
 limits = "WAB レジスタと VRAM は host 模型。実機のポート・DAC・BLT と SDK/WM からの結合は別段で扱う。"
 gates = ["push", "main"]
 mutations = [
+  { id = "cirrus_boot_roundtrip", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/cirrus/wab_glue_xe10.c", old = "xe10_linear_enable(1);", new = "xe10_linear_enable(1); ctrl_out(WAB_XE10_REG_RELAY, 0);", fail = "FAIL Cirrus relay" },
   { id = "cirrus_reinit_roundtrip", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/backend_cirrus.c", old = "if (!s_active && s_glue->init)", new = "if (s_active) { s_glue->relay(0); s_glue->relay(1); } if (!s_active && s_glue->init)", fail = "FAIL Cirrus relay" },
   { id = "cirrus_repeat_route", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/backend_cirrus.c", old = "!s_active && s_glue->init", new = "s_glue->init", fail = "FAIL Cirrus relay" },
-  { id = "cirrus_double_leave", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/backend_cirrus.c", old = "if (!s_relay_on) return;", new = "if (!s_glue) return;", fail = "FAIL Cirrus relay" },
+  { id = "cirrus_skip_pending_restore", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/backend_cirrus.c", old = "if (s_relay == RELAY_98) return;", new = "if (s_relay != RELAY_EXTERNAL) return;", fail = "FAIL Cirrus relay" },
+  { id = "cirrus_double_leave", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/backend_cirrus.c", old = "if (s_relay == RELAY_98) return;", new = "if (!s_glue) return;", fail = "FAIL Cirrus relay" },
   { id = "cirrus_draw_front_shift", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/cirrus_draw.c", old = "CIRRUS_PITCH + x, in, n", new = "CIRRUS_PITCH + x - 1, in, n", fail = "FAIL Cirrus first bind" },
   { id = "cirrus_uncleared", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/cirrus_draw.c", old = "kmemset(private_vram, 0, CIRRUS_SURFACE_SIZE);", new = "/* retain old DRAW */", fail = "FAIL Cirrus first bind" },
   { id = "cirrus_wrong_present_pitch", config = "pc98", when = "after_build", replace = "sys/dev/video/cirrus/cirrus_draw.c", old = "CIRRUS_PITCH, CIRRUS_PITCH, r->w, r->h);\n}", new = "CIRRUS_PITCH, r->w, r->w, r->h);\n}", fail = "FAIL Cirrus partial pixels" },

@@ -23,7 +23,7 @@ OBSERVATIONS = {
 
 
 def verify(config):
-    cases = [(PRODUCT, OPTIONS, [f"-DCIRRUS_CASE={case}"]) for case in range(6)]
+    cases = [(PRODUCT, OPTIONS, [f"-DCIRRUS_CASE={case}"]) for case in range(7)]
     failures = []
     for case, result in enumerate(run_cases("gfx2_cirrus_draw", cases, gc_sections=True)):
         try:

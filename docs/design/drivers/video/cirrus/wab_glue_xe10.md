@@ -2,7 +2,7 @@
 > 状態: **現行 (2026-10-31)** — 出所: DESIGN (D1 で移した)
 ソース: `sys/platform/pc98/video/cirrus/wab_glue_xe10.c`
 
-- 内蔵 GD5428/5430 の VGA レジスタは 0904h、0CA0h〜0CAFh、0DA4h/0DA5h/0DAAh、FF82h に
+- 内蔵 GD5428/5430 のレジスタは 0904h、0CA0h〜0CAFh、0DA4h/0DA5h/0DAAh、FF82h に
   写像される。
 - NP21/W の ID 定数 (`CIRRUS_98ID_*`) はこの資料の ID 値と一致する。
 
@@ -16,4 +16,5 @@
   持つ小さな 1 枚。NP21/W の `vga_convert_ioport()` と同じ役割。
 
 - 表示リレーの切替はミリ秒単位 (メカニカルリレーまたはアナログスイッチ) + モニタ再同期。
-  `enter` / `leave` のときだけ行う。
+  起動時の FF82h で NP21/W は外部出力になる。初期化中は 03h に書かず、
+  `enter` で 03h=2、`leave` または初期化失敗時に 03h=0 を書く。
