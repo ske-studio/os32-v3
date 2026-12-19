@@ -100,7 +100,8 @@ def verify_fs(root, fs):
 
     invalid = pack("<iIHH", -9, 0, 0, 0)
     for body in (request(1, b"../outside"), request(3, b"new")[:-1],
-                 request(3, b"new") + b"x", request(7, count=1), request(99)):
+                 request(3, b"new") + b"x", request(7, count=1), request(99),
+                 request(2, b"a")):  # LIST with count=0
         check(run(body) == invalid, "invalid request")
     check(not (root / "new").exists(), "partial decode modified filesystem")
 
