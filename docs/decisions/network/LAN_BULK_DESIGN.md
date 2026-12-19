@@ -608,6 +608,10 @@ E0c への送り項目：sys/net/link.h の「所有は KAPI とも共有」「�
 - 装置なし・poll 失敗・READY 喪失では全 packet と途中の走査状態を破棄し、RX 打切りでは既受信分を保持する。週次失敗時の ring 使用量と時間切れの位置は未観測。
 - sol の読み取りの調べ (2026-12-19、仮説・未観測): 最も確からしいのは共有 FG で GEM の装置処理・demux・link が同じ 120µs・8 単位を分け合い、装置処理で時間を使い切ると受信済みフレームが packet キューに滞り、HELLO・ACK・WINDOW が遅れること。sys/net/rx_work.c の最初の demux 1 件の保証が時間切れで外れたこと、ticking 中の IRQ poll の繰越の廃止と 2 jiffy の RX 救済の判定も候補。H3 の設計の前に QEMU で io_slice の時間・単位切れの回数、demux と link の実行数、packet_count・rx_head・RX_COMPLETION・RX_KICK・last_idle_jiffy・last_fg_jiffy・link_hello_ok を時系列で取り、HELLO・ACK の pcap と照合して原因を決める。他の候補は fg_rx_left の IRQ poll による中断、RX_KICK の 4 descriptor 単位の補充の遅れ、TX watchdog による reset。
 
+#### D・E への送り項目（G1 の実機 Ra266 の観測、2026-12-20、PM）
+
+- 82557 は IRQ で受信を取り込まない（poll なし、E0c から同じ）。開いた要求を残したまま前景が計算に入ると、要求は無進捗 1 秒で STALE になる（sys/net/link_host_api.inc の link_deadline_step）。IRQ0 の救済が RELEASE を送るが RELACK を取り込めず、送り直しの上限で link_resync に入る（sys/net/link.c の link_timer_step）。計算の間は同じ sess・epoch+1 の broadcast HELLO SYN を約 1 秒おきに出し続ける。計算の後は CONFIRM で同じ sess に戻り、落ちるのは開いていた要求 1 回分だけ。G1 の c 項目（rid=121、41 往復）で観測し、E0c の c 項目は開いた要求が無く起きなかった。D・E の失効と制御の優先の設計で、IRQ で受信できない NIC の救済中に再同期を起こすかを決める。
+
 #### H2 の欠けの補い (2026-12-20、設計者 astra、sol・Opus レビュー済み)
 
 ##### r2→r3 の変更
