@@ -3,6 +3,13 @@
 /*  初期化 (DP8390D §11)                                                    */
 /* ====================================================================== */
 
+static void configure_ring_bounds(void)
+{
+    nic.tx_page  = nic.cfg.ram_page_first;
+    nic.rx_start = (u8)(nic.cfg.ram_page_first + NE2K_TX_PAGES);
+    nic.rx_stop  = (u8)(nic.cfg.ram_page_first + nic.ram_pages);
+}
+
 static void program_ring(void)
 {
     int i;
@@ -70,9 +77,7 @@ static int bring_up(void)
     rc = probe_ram();
     if (rc) return rc;
 
-    nic.tx_page  = nic.cfg.ram_page_first;
-    nic.rx_start = (u8)(nic.cfg.ram_page_first + NE2K_TX_PAGES);
-    nic.rx_stop  = (u8)(nic.cfg.ram_page_first + nic.ram_pages);
+    configure_ring_bounds();
 
     if (nic.cfg.flags & NE2K_CFG_DIAG_RAM) diag_ram_test();
     if (nic.cfg.flags & NE2K_CFG_DIAG_DMA) diag_dma_test();

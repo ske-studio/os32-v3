@@ -712,3 +712,8 @@ C は単一領域に 20 件まで入り、DATA 上限は 19（19 件なら 18）
 
 - 寿命ケースは facade.o の dma_alloc/free を objcopy で pool_dma_alloc/free に改名して実 pool に結び、IRQ 専用ケースと参照の検査を分ける。
 - E82557_DMA0_PAGES と E82557_DMA1_PAGES は sys/include/e82557_dma_layout.h に置き、R4 とドライバが共有する。
+
+#### H2n の実装で設計者が決めたこと (2026-12-20、設計者 astra)
+
+- TX 6 ページと BNRY の 1 ページを引くと、空の ring は 16/32 KiB で 57/121 ページ。制御 6 ページを残した BULK_DATA の上限は 10/23 枚。
+- RXQ を制御込み 23 枠とし、他予約のない NIC の上限は C10/C22。現行のページ・枠の観測口を使い、共有 allocator への引渡しは E-cap に送る。
