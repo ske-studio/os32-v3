@@ -113,9 +113,10 @@ void link_irq_rescue_tick(void)
         b04_watch = 0;
     }""")])
             patch(Path("sys/net/nic.c"), [
-                ("    int result = rx_service(1, slice);", """    int result = rx_service(1, slice);
+                ("    int result = rx_service(1, slice);", """    unsigned before_fg = link_last_fg_jiffy();
+    int result = rx_service(1, slice);
     static int observed;
-    if (!observed && bound && _irq_enabled()) {
+    if (!observed && bound && _irq_enabled() && link_last_fg_jiffy() != before_fg) {
         extern volatile unsigned b04_rescue_age;
         extern void b04_watch_rescue(void);
         observed = 1;

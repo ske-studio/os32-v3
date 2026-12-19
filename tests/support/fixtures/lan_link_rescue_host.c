@@ -79,6 +79,20 @@ int main(void)
     CHECK(link_last_fg_jiffy() == now);
     now++;
     CHECK(link_dispatch_fg(&slice) == IO_WAIT && link_last_fg_jiffy() == now);
+    /* No peer answers. FG arms a HELLO retry, then repeatedly has no TX budget. */
+    now += LINK_RTO_TICKS;
+    slice.units = 0;
+    CHECK(link_dispatch_fg(&slice) == IO_MORE && link_last_fg_jiffy() == now);
+    CHECK(link_retransmits == 1 && sent == 1);
+    u32 retry = now;
+    for (unsigned age = 1; age <= 10; age++) {
+        now = retry + age;
+        CHECK(link_dispatch_fg(&slice) == IO_MORE && sent == 1);
+        CHECK(link_last_fg_jiffy() == retry && link_irq_rescue_due(now) == (age == 10));
+    }
+    link_irq_rescue_tick();
+    CHECK(sent == 2 && link_last_fg_jiffy() == retry);
+    CHECK(link_dispatch_fg(&slice) == IO_WAIT && link_last_fg_jiffy() == now);
     u32 fg_time = now;
     CHECK(!link_irq_rescue_due(now + 9) && link_irq_rescue_due(now + 10));
     CHECK(net_rx_demux_budget(&nic, local, 0, &budget) == sizeof(ops));
@@ -91,12 +105,12 @@ int main(void)
     now = LINK_HOST_SILENCE_TICKS;
     rx_budget = 0;
     link_irq_rescue_tick();
-    CHECK(net_rx_queued(NET_RX_LINK) == sizeof(ops) && sent == 2);
+    CHECK(net_rx_queued(NET_RX_LINK) == sizeof(ops) && sent == 3);
     CHECK(link_h[0].state == LINK_H_STALE && link_deadline[0].expired);
     CHECK(link_last_fg_jiffy() == fg_time);
     now += LINK_RTO_TICKS;
     link_irq_rescue_tick();
-    CHECK(sent == 3 && link_retransmits == 2);
+    CHECK(sent == 4 && link_retransmits == 3);
     link_state = LINK_S_UP;
     link_sess = SESSION;
     link_epoch = EPOCH;
