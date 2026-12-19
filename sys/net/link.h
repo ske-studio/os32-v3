@@ -180,9 +180,9 @@ u32 link_last_fg_jiffy(void);
 /* IRQ0 の割込禁止区間で判定。呼び手は bound かつ NIC 所有可能な時に限る。
  * link 所有が空き、最終 FG から 10 jiffy 以上なら真。判定は状態を変えない。
  * 同じ区間で link_irq_rescue_tick() を 1 回。pump は 23 項の u8 順序表から最古の
- * 旧制御 (op 1..11 のうち DATA/WDATA 以外) を最大 1 枚抜く。本文を動かさず
+ * 旧 op (1..11、DATA/WDATA を含む) を最大 1 枚抜く。本文を動かさず
  * 残りの相対順を保つ。該当なしでも deadlines・timers (HELLO 再送)・notify
- * は通常通り。DATA/WDATA と新 op は FG が先頭から取得し、新 op/bulk の送信も FG のみ。
+ * は通常通り。新 op は FG が先頭から取得し、新 op/bulk の送信も FG のみ。
  */
 int link_irq_rescue_due(u32 now_jiffy);
 void link_irq_rescue_tick(void);

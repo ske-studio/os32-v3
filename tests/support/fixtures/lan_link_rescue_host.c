@@ -7,7 +7,7 @@
 unsigned model_if = 1;
 static u32 now, sent, received;
 static int rx_budget = 1;
-static const u8 ops[] = { LINK_OP_DATA, LINK_OP_ACK, 12, LINK_OP_WDATA,
+static const u8 ops[] = { 12, LINK_OP_DATA, LINK_OP_ACK, LINK_OP_WDATA,
                           LINK_OP_STATUS };
 static const u8 local[ETH_ALEN] = {2, 0, 0, 0, 0, 1};
 static const u8 peer[ETH_ALEN] = {2, 0, 0, 0, 0, 2};
@@ -73,6 +73,7 @@ int main(void)
     link_fg_leave();
     slice.max_units = 0;
     CHECK(link_dispatch_fg(&slice) == IO_MORE && !slice.units && !sent);
+    CHECK(!link_last_fg_jiffy() && link_irq_rescue_due(now));
     slice.max_units = 1;
     CHECK(link_dispatch_fg(&slice) == IO_DONE && slice.units == 1 && sent == 1);
     now++;
@@ -104,10 +105,12 @@ int main(void)
     link_h[1].epoch = EPOCH;
     rx_budget = 1;
     link_irq_rescue_tick();
+    CHECK(!link_h[1].req_acked && net_rx_queued(NET_RX_LINK) == sizeof(ops) - 1);
+    link_irq_rescue_tick();
     CHECK(link_h[1].req_acked && link_h[1].last_rx_tick == now);
     CHECK(link_last_fg_jiffy() == fg_time);
     for (unsigned i = 0; i < sizeof(ops); i++) {
-        if (i == 1) continue;
+        if (i == 1 || i == 2) continue;
         CHECK(net_rx_take(NET_RX_LINK, out, sizeof(out), &len) == 0);
         CHECK(out[ETH_HLEN + LINK_OFF_OP] == ops[i]);
     }

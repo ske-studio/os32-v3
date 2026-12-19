@@ -576,3 +576,11 @@ E0c への送り項目：sys/net/link.h の「所有は KAPI とも共有」「�
 - 登録済み NET_RX の FG 周回は毎回、直接の RX 入口は link_due を引き取った時に link を再確認する。直接入口は従来の受信数を返す。
 - demux と link は同じ RX 予算の slice（provider、batch、または既存の局所 slice）を使う。通常は demux の後、link が MORE を返した次の機会は先に link を試し、受信走査による予算の使い切りを続けない。
 - IRQ0 の due は FG 入口で計測して引き取る。処理中の due、pending、継続 poll は provider の MORE に合流し、それ以外は link の返値を渡す。
+
+#### E0c のレビューで決めたこと (2026-12-19、PM 決定、設計者 astra)
+
+- E0a の返値・E0b の最終 FG 時刻を改める。1 単位進めた時か入口が空 (IO_WAIT) の時だけ時刻を更新する。
+- N3 と「部品の境目」の IRQ 選択を改める。IRQ0 は DATA・WDATA を含む旧 op 1..11 の最古 1 枚を救済し、op 12..20 は FG に残す。30 秒 syscall がなくても旧 handle の本文を進める。
+- E0c の FG は link_more の時に link → poll → demux の順で共有予算を使う。
+- nic_dispatch の模型も slice を消費し、予算切れが続くと最後の進捗から 10 jiffy で救済が入ることを検査する。
+- nic_dispatch のクロスコンパイラは CROSS_DIR 未設定時に ~/opt/cross を使う。

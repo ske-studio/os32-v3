@@ -360,6 +360,15 @@ static int rx_service(int idle, struct io_slice *slice)
     }
 #endif
     link_due = 0;
+    link_platform_unlock(flags);
+    b = batch_depth ? &batch_budget : &local;
+    if (!batch_depth) {
+        if (slice) rx_work_from_slice(b, slice);
+        else rx_work_begin(b, net_perf().scan);
+    }
+    int link_first = dispatch && link_more;
+    if (link_first && b->slice) link_result = link_dispatch_fg(b->slice);
+    flags = link_platform_lock();
     /* FG1 only; keep poll and deferred link progress under the NIC guard.
      * This clock gates foreground work only: RTO still uses jiffies. */
     if (idle) {
@@ -373,13 +382,6 @@ static int rx_service(int idle, struct io_slice *slice)
         }
     }
     link_platform_unlock(flags);
-    b = batch_depth ? &batch_budget : &local;
-    if (!batch_depth) {
-        if (slice) rx_work_from_slice(b, slice);
-        else rx_work_begin(b, net_perf().scan);
-    }
-    int link_first = dispatch && link_more;
-    if (link_first && b->slice) link_result = link_dispatch_fg(b->slice);
     count = (int)net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, b);
     if (dispatch) {
         if (!b->slice) link_result = IO_MORE;

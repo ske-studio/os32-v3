@@ -28,8 +28,13 @@ int io_slice_limit(struct io_slice *s, u32 us, u32 units) { return 0; }
 u32 tick_clock_ms(void) { return now * 10; }
 u32 tick_budget_cnt(u32 us) { return us; }
 int tick_budget_peek(u32 share, u32 tail) { peeks++; return allow_rescue; }
-int io_slice_begin(struct io_slice *s, u32 us, u32 units) { return 0; }
-int io_slice_take(struct io_slice *s) { return 0; }
+int io_slice_begin(struct io_slice *s, u32 us, u32 units) { s->units = s->max_units = 0; return 0; }
+int io_slice_take(struct io_slice *s)
+{
+    if (s->units >= s->max_units) return 0;
+    s->units++;
+    return 1;
+}
 static int observe_reset, reset_order, defer_cleanup;
 void net_rx_reset(u16 protocol)
 {
@@ -44,6 +49,7 @@ int link_dispatch_fg(struct io_slice *s)
 {
     if (!model_if || s != &slice) bad_dispatch = 1;
     links++;
+    if (link_result != IO_WAIT && !io_slice_take(s)) return IO_MORE;
     last_fg = now;
     return link_result;
 }
@@ -73,7 +79,13 @@ static unsigned long long tb(void *ctx) { return now; }
 static struct gem device = { .io.tb = tb };
 struct gem *pm_lan_running_gem(u8 *mac) { return &device; }
 int gem_tx(struct gem *g, const void *p, u32 n) { return GEM_OK; }
-int gem_poll(struct gem *g, unsigned long long t, u32 budget) { polls++; return GEM_OK; }
+static int poll_uses_slice;
+int gem_poll(struct gem *g, unsigned long long t, u32 budget)
+{
+    polls++;
+    if (poll_uses_slice) io_slice_take(&slice);
+    return GEM_OK;
+}
 int gem_rx_some(struct gem *g, void *p, u32 cap, u32 *len, u32 *budget)
 {
     if (!packets) return GEM_AGAIN;
@@ -125,6 +137,8 @@ static int interrupt_adapter(const char *name)
     exhaust = 1;
     if (step() != IO_MORE) return 26;
     exhaust = 0;
+    slice.units = 0;
+    slice.max_units = 2;
     link_result = IO_MORE;
     if (step() != IO_MORE) return 27;
     link_result = IO_DONE;
@@ -141,6 +155,16 @@ static int interrupt_adapter(const char *name)
     busy = 0;
     jiffy();
     if (rescues != before + 1 || bad_dispatch) return 21;
+    if (step() != IO_WAIT) return 29;
+    before = rescues;
+    link_result = IO_DONE;
+    for (int i = 1; i <= 10; i++) {
+        now++;
+        if (step() != IO_MORE) return 30;
+        jiffy();
+        if (rescues != before + (i == 10)) return 31;
+    }
+    link_result = IO_WAIT;
     observe_reset = defer_cleanup = 1;
     reset_order = 0;
     if (step() != IO_DONE || reset_order != 1212) return 22;
@@ -189,6 +213,16 @@ int exercise(int gem)
     now++;
     jiffy();
     if (peeks != 2) return 12;
+    poll_uses_slice = 1;
+    link_result = IO_DONE;
+    slice.max_units = 1;
+    slice.units = 0;
+    if (step() != IO_MORE || last_fg == now) return 32;
+    now++;
+    slice.units = 0;
+    if (step() != IO_MORE || last_fg != now) return 33;
+    poll_uses_slice = 0;
+    link_result = IO_WAIT;
     net_unbind();
     return interrupt_adapter("82557");
 }

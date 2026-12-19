@@ -266,7 +266,7 @@ static void link_rx_pump(int rescue)
                               tick_budget_cnt(NET_TAIL_RX_US))) break;
         int rc;
         if (rescue)
-            rc = net_rx_take_match(NET_RX_LINK, link_old_control, link_rxbuf,
+            rc = net_rx_take_match(NET_RX_LINK, link_legacy_op, link_rxbuf,
                                    sizeof(link_rxbuf), &len);
         else
             rc = net_rx_take(NET_RX_LINK, link_rxbuf, sizeof(link_rxbuf), &len);

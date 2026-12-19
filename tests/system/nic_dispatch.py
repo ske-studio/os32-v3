@@ -19,7 +19,7 @@ SOURCES = ["tests/support/fixtures/nic_dispatch/dispatch.c", "sys/net/nic.c", "s
 def verify(config):
     native = config == "local"
     compiler = ("cc" if native else
-                Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc")
+                Path(os.environ.get("CROSS_DIR", Path.home() / "opt/cross")) / "bin/i386-elf-gcc")
     flags = ["-DNATIVE_HOST"] if native else ["-nostdlib", "-static"]
     runner = [] if native else ["qemu-i386"]
     with tempfile.TemporaryDirectory() as tmp:

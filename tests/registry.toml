@@ -17627,30 +17627,31 @@ mutations = [
 
 [[check]]
 id = "lan_link_rescue"
-spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "E0b の欠けの補い (2026-12-19、PM 決定、設計者 astra)" }
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "E0c のレビューで決めたこと (2026-12-19、PM 決定、設計者 astra)" }
 subsystem = "system"
 level = "L1"
 sources = ["sys/net/link.c", "sys/net/link.h", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/nic_rx.c", "sys/kern/kstring_c.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "tests/support/fixtures/lan_link_rescue_host.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "共有所有と 10 jiffy の境界、実キューの旧制御 1 枚の選択、予算切れと HELLO 再送"
+expect = "共有所有と 10 jiffy の境界、実キューの旧 op 1 枚の選択、予算切れと HELLO 再送"
 limits = "NIC の IRQ0 結線は E0c"
 gates = ["push", "main"]
 mutations = [
     { id = "lose_fg_position", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "fg_next = kind;", new = "(void)kind;", fail = "link rescue mismatch" },
     { id = "skip_rescue_dispatch", config = "pc98", when = "after_build", replace = "sys/net/link_rx.inc", old = "link_dispatch(link_rxbuf, len);", new = "if (!rescue) link_dispatch(link_rxbuf, len);", fail = "link rescue mismatch" },
     { id = "rescue_sets_clock", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "link_tick_round(1);", new = "link_tick_round(1); last_fg_jiffy = link_platform_now();", fail = "link rescue mismatch" },
+    { id = "stamp_empty_budget", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "if (progressed || result == IO_WAIT)", new = "if (1 || progressed)", fail = "link rescue mismatch" },
     { id = "skip_fg_clock", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "last_fg_jiffy = link_platform_now();", new = "last_fg_jiffy = 0;", fail = "link rescue mismatch" },
     { id = "late_rescue", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "last_fg_jiffy >= 10u", new = "last_fg_jiffy > 10u", fail = "link rescue mismatch" },
     { id = "ignore_owner", config = "powermac", when = "after_build", replace = "sys/net/link.c", old = "return !link_busy && now_jiffy", new = "return now_jiffy", fail = "link rescue mismatch" },
-    { id = "select_data", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "op != LINK_OP_DATA && op != LINK_OP_WDATA", new = "op != LINK_OP_WDATA", fail = "link rescue mismatch" },
+    { id = "skip_data", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "op <= LINK_OP_NOTIFY;", new = "op <= LINK_OP_NOTIFY && op != LINK_OP_DATA;", fail = "link rescue mismatch" },
     { id = "second_control", config = "powermac", when = "after_build", replace = "sys/net/link_rx.inc", old = "(rescue ? 1 : LINK_RX_BUDGET)", new = "(rescue ? 2 : LINK_RX_BUDGET)", fail = "link rescue mismatch" },
 ]
 
 [[check]]
 id = "lan_nic_fg"
-spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "E0c で設計者が決めたこと" }
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "E0c のレビューで決めたこと (2026-12-19、PM 決定、設計者 astra)" }
 subsystem = "system"
 level = "L1"
 sources = ["tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
@@ -17661,6 +17662,8 @@ expect = "登録した FG が同じ slice で link を駆動し、新しい due�
 limits = "実 NIC dispatch と RX 予算。時刻、link の仕事と装置は模型"
 gates = ["push", "main"]
 mutations = [
+    { id = "poll_before_retry", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "int link_first = dispatch && link_more;", new = "int link_first = 0;", fail = "NIC dispatch mismatch at observation 33" },
+    { id = "stamp_failed_take", config = "local", when = "after_build", replace = "tests/support/fixtures/nic_dispatch/dispatch.c", old = "if (link_result != IO_WAIT && !io_slice_take(s)) return IO_MORE;", new = "if (link_result != IO_WAIT && !io_slice_take(s)) { last_fg = now; return IO_MORE; }", fail = "NIC dispatch mismatch at observation 31" },
     { id = "lose_new_due", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "pending || link_due ? IO_MORE", new = "pending ? IO_MORE", fail = "NIC dispatch mismatch at observation 4" },
     { id = "ignore_rescue_due", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "if (link_irq_rescue_due(link_platform_now()))", new = "if (1)", fail = "NIC dispatch mismatch at observation 19" },
     { id = "strict_legacy_take", config = "local", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && b->used", new = "!io_slice_take(b->slice)", fail = "NIC dispatch mismatch at observation 23" },
