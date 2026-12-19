@@ -227,13 +227,13 @@ int lan_bulk_step(void *t, struct io_slice *s) { /* 擬似コード、所有者�
 |E|sys/net/link.c 変更100|失効・送信優先・bulk接続、共有予約と WINDOW・OPENED/ACK の送出、D/E0c後。G1・H2・H3 の容量の口の後 (未着の NIC は従来の rx_credit_bytes)（改め: G1 の実装で設計者が決めたこと を見る）|
 |F|tools/host_agent.py 変更100|bulk dispatch・LIST・送出、C後Eと並列可|
 |G|sys/net/nic.h 変更70|W2容量予約・予算口とNetNicOps.fg_service、Bに先行可|
-|G1|sys/dev/net/ne2000/nic_lgy98.c 変更60|改め：GEM の共有 FG は H3 へ。NE2Kのfg_serviceをne2k_bhへ接続、G後（adapter所在を実装時照合）（改め: G1 の実装で設計者が決めたこと を見る）|
+|G1|sys/dev/net/ne2000/nic_lgy98.c 変更60|GEM の共有 FG は H3 へ。NE2Kのfg_serviceをne2k_bhへ接続、G後（adapter所在を実装時照合）（改め: G1 の実装で設計者が決めたこと を見る）|
 |H/H1|sys/net/nic_rx.c、sys/net/nic.h 変更180|既存FG取り込み維持、link23枠・SFS4枠、G後（改め: E0b の欠けの補い・E0c のレビューで決めたこと を見る）|
 |H1 試験|nic.h の公開口から実キューを操作|途中取り出し後の FIFO・空き枠再利用、reset 後の再充填、SFS 指定の拒否を確認。添字復元・protocol 判定の削除で失敗|
 |H2a|sys/dev/net/e82557/e82557_regs.h 変更30|RFD23・DMAサイズ、G後|
 |H2b|sys/dev/net/e82557/e82557_desc.c 変更100|ring初期化/周回/回収、H2a後|
 |H2c|sys/dev/net/e82557/e82557.c 変更60|DMA領域確保・境界検証、H2b後|
-|H3|sys/platform/powermac/nic_gem.c 変更120|GEM の fg_service 結線と4枠経路のadmission拡大、G/W2後|
+|H3|sys/platform/powermac/nic_gem.c 変更120|GEM の fg_service 結線と4枠経路のadmission拡大、G/W2後（改め: G1 の実装で設計者が決めたこと を見る）|
 |H3 試験|gem-adapter-host: `gem_adapter_host.c (旧版 fdfc9d80457b)` の `_start()`|公開 credit から満杯・解放・wrap を検証し、23 枠の受入を別に置く。tick 側 RX 所有を維持|
 |I|net/bulk_work.c 新180|io_slice_begin/idle_work・bulk自身の再入guard、B1/B2/H/E0cとio-tier A1・A3・T1・T2後、LAN専有|
 |J|fs/hostsvc/hostsvc.c 新380|VFS OPEN・fg_service/RXを回す共通FG1待ち、I/G1とio-tier A1・A3・T1・T2およびAC-CTX受入後|
@@ -510,7 +510,7 @@ int net_rx_take_match(u16 protocol, int (*match)(const u8 *frame, u32 len),
 - E は sys/net/link.c の bulk 接続時に共有予約の allocator を導入する。旧 WINDOW の 256 B 単位と bulk 予約のフレーム単位の換算、および既存予約を踏まえた絶対値窓の再広告条件をこの段で定め、WINDOW と OPENED/ACK の送出に適用する。
   E の試験で旧窓と bulk 窓が同じ枠を二重に広告しないことを確認する。
 - G1 は NE2K の ring ページと RXQ 枠を個別に、H2 は 82557 の RFD、H3 は GEM の FIFO の空き容量を allocator に渡す口を NetNicOps または各 adapter に加える。（改め: G1 の実装で設計者が決めたこと を見る）
-- 送り項目：容量を渡す口の形は E の前に設計で決める。
+- 送り項目：容量を渡す口の形は E の前の E-cap で決める（改め: G1 の実装で設計者が決めたこと を見る）。
 - 手本は FreeBSD の sys/sys/queue.h の STAILQ_REMOVE（途中の要素を外し、残りの順序を保つ）。
 
 **FG の返値と段順**
@@ -591,13 +591,13 @@ E0c への送り項目：sys/net/link.h の「所有は KAPI とも共有」「�
 - §8 の G1 行の容量は送り項目。ring ページ・RXQ 枠を allocator に渡す口は E の前段「E-cap（NIC 容量設計）」で設計する。
 - NE2K の共有入口と登録 BH は running と nic.busy を共有し、共有周回は下半分の内側で 1 単位を取る。単独 BH の batch と先行 demux は従来どおり。
 - 82557 の FG は 既着 RFD の確認・停止 RU の再開確認と、保留 TX の完了確認を交互に行う。共通 RX は確認済みの RFD を渡す。復旧の段進めは tick が所有する。
-- idle の poll 型 NIC は共有 FG でも静止中は 1 ms に 1 回、受信直後は毎周装置を進める。demux と HELLO の期限・送信は毎周機会を持つ。
+- idle の poll 型 NIC は共有 FG でも静止中は 1 ms に 1 回、受信直後は毎周装置を進める。demux と HELLO の期限・送信は毎周機会を持つ。 最初の製品の利用者は H3 の GEM (G1 では poll と fg_service を両方持つ製品の NIC は無く、模型 shared_poll_adapter で確かめる)。
 - GEM の共有 FG は H3 に移し、G1 は旧 poll を使う。PM の link-sh 照合では b16f226a8 は 3 回失敗し、GEM の 3 ファイルだけを f2851126e に戻すと通過した（基点も 3 回通過）。H3 の受入では ppc_link_session の early・late をそれぞれ複数回通す。
-- 共有 FG で demux が予算を得られなければ次回は NIC より先に試す。link_more の優先、旧 IRQ poll・2 jiffy 回収は元の所有者に残し、共有 FG 中の IRQ は次回を要求する。
+- 共有 FG で demux が予算を得られなければ次回は NIC より先に試す。link_more の優先、旧 IRQ poll・2 jiffy 回収は元の所有者に残し、共有 FG 中の IRQ は次回を要求する。 最初の製品の利用者は H3 の GEM。
 
 - NIC 下半分・demux・link にまず各 1 単位の機会を渡し、残予算で続ける。82557 は既着 RFD を処理する。
 - G1 の link 作業は NIC 由来の 23 枠と有限個の handle の仕事が対象。FG_TX・FG_TIMER・FG_DEADLINE・FG_NOTIFY は KAPI の handle からも立つ。独立した bulk 作業が生じる D・E で段間の巡回位置を設計する。
-- 82557 の credit は従来どおり全 RFD から正確な容量を求める。E 前の容量設計で、予算付き走査と個数の保持のどちらを採るか決める。
+- 82557 の credit は従来どおり全 RFD から正確な容量を求める。E-cap で、予算付き走査と個数の保持のどちらを採るか決める。
 
 #### H3 への送り項目（GEM の共有 FG）
 
