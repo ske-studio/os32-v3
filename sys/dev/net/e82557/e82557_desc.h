@@ -34,11 +34,13 @@ int e82557_phy_id_valid(u16 id1);
 void e82557_phy_decode(u16 bmcr, u16 bmsr, int *link, int *an_done, int *an_en);
 int e82557_link_wait_step(int link, int an_done, int an_en, u32 elapsed, u32 limit);
 /* Caller serializes the indices; DMA can still complete during a scan. */
+struct e82557_ring { u8 *va[2]; u32 pa[2]; };
+u32 e82557_rfd_pa(const struct e82557_ring *ring, u32 i);
 struct e82557_rx { u32 cons, dev, ready; };
-u8 *e82557_rfd(void *ring, u32 i);
-void e82557_rx_init(void *ring, u32 pa, struct e82557_rx *rx);
-int e82557_rx_scan_one(void *ring, struct e82557_rx *rx, int *rnr);
-void e82557_rx_scan(void *ring, struct e82557_rx *rx, int *rnr);
-void e82557_rfd_recycle(void *ring, struct e82557_rx *rx);
-void e82557_rx_reown(void *ring, const struct e82557_rx *rx);
+u8 *e82557_rfd(const struct e82557_ring *ring, u32 i);
+void e82557_rx_init(const struct e82557_ring *ring, struct e82557_rx *rx);
+int e82557_rx_scan_one(const struct e82557_ring *ring, struct e82557_rx *rx, int *rnr);
+void e82557_rx_scan(const struct e82557_ring *ring, struct e82557_rx *rx, int *rnr);
+void e82557_rfd_recycle(const struct e82557_ring *ring, struct e82557_rx *rx);
+void e82557_rx_reown(const struct e82557_ring *ring, const struct e82557_rx *rx);
 #endif

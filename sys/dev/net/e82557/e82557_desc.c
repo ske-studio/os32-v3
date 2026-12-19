@@ -6,11 +6,11 @@ STATIC_ASSERT(E82557_TCB_OFF == 64 && E82557_TCB_HEADER == 16, tcb_layout);
 STATIC_ASSERT(E82557_TCB_HEADER + E82557_FRAME_MAX <= E82557_TCB_SIZE, tx_fits);
 STATIC_ASSERT(E82557_CB_OFF + E82557_CB_SIZE <= E82557_TCB_OFF, cb_no_overlap);
 STATIC_ASSERT(E82557_TCB_OFF + E82557_TCB_SIZE == E82557_RFD_OFF, tx_no_overlap);
-STATIC_ASSERT(E82557_RFD_OFF + E82557_RFD_STRIDE * E82557_RFD_COUNT ==
-              E82557_DMA_END && E82557_DMA_END == 14032, dma_layout);
-STATIC_ASSERT(E82557_DMA_END <= E82557_DMA_SIZE, dma_fits);
+STATIC_ASSERT(E82557_RFD1_COUNT > 0 && E82557_RFD1_COUNT < E82557_RFD_COUNT, split_valid);
+STATIC_ASSERT(E82557_DMA0_END <= E82557_DMA0_CAP, dma0_fits);
+STATIC_ASSERT(E82557_DMA1_END <= E82557_DMA1_CAP, dma1_fits);
 STATIC_ASSERT((E82557_CB_OFF | E82557_TCB_OFF | E82557_RFD_OFF |
-               E82557_RFD_STRIDE) % E82557_DMA_ALIGN == 0, dma_alignment);
+               E82557_RFD1_OFF | E82557_DMA0_END | E82557_DMA1_END | E82557_RFD_STRIDE) % E82557_DMA_ALIGN == 0, dma_alignment);
 
 u8 e82557_scb_cmd(u8 cuc, u8 ruc) { return (u8)((cuc << E82557_SCB_CUC_SHIFT) | ruc); }
 void e82557_scb_decode(u16 st, u8 *cus, u8 *rus, u8 *stat)
@@ -116,17 +116,32 @@ int e82557_link_wait_step(int link, int an_done, int an_en, u32 elapsed, u32 lim
 }
 
 STATIC_ASSERT(E82557_RFD_HEADER + E82557_RFD_SIZE == E82557_RFD_STRIDE, rfd_fits);
-u8 *e82557_rfd(void *ring, u32 i)
+static u32 rfd_offset(u32 i, u32 *part)
 {
-    return (u8 *)ring + i * E82557_RFD_STRIDE;
+    *part = i >= E82557_RFD0_COUNT;
+    return (*part ? i - E82557_RFD0_COUNT : i) * E82557_RFD_STRIDE;
+}
+
+u32 e82557_rfd_pa(const struct e82557_ring *ring, u32 i)
+{
+    u32 part;
+    u32 off = rfd_offset(i, &part);
+    return ring->pa[part] + off;
+}
+
+u8 *e82557_rfd(const struct e82557_ring *ring, u32 i)
+{
+    u32 part;
+    u32 off = rfd_offset(i, &part);
+    return ring->va[part] + off;
 }
 static u32 rx_next(u32 i) { return (i + 1) % E82557_RFD_COUNT; }
-void e82557_rx_init(void *ring, u32 pa, struct e82557_rx *rx)
+void e82557_rx_init(const struct e82557_ring *ring, struct e82557_rx *rx)
 {
     rx->cons = rx->dev = rx->ready = 0;
     for (u32 i = 0; i < E82557_RFD_COUNT; i++) {
         u8 *rfd = e82557_rfd(ring, i);
-        e82557_wr32(rfd + E82557_DESC_LINK, pa + rx_next(i) * E82557_RFD_STRIDE);
+        e82557_wr32(rfd + E82557_DESC_LINK, e82557_rfd_pa(ring, rx_next(i)));
         e82557_wr32(rfd + E82557_RFD_RBD, E82557_TBD_NONE);
         e82557_wr16(rfd + E82557_RFD_SIZE_OFF, E82557_RFD_SIZE);
     }
@@ -134,7 +149,7 @@ void e82557_rx_init(void *ring, u32 pa, struct e82557_rx *rx)
 }
 /* SDM :5592-5603; FreeBSD if_fxp.c:2631-2646,2717-2719.
  * Called only after reset proof (or before the first RU Start). */
-void e82557_rx_reown(void *ring, const struct e82557_rx *rx)
+void e82557_rx_reown(const struct e82557_ring *ring, const struct e82557_rx *rx)
 {
     u32 free = E82557_RFD_COUNT - rx->ready;
     for (u32 n = 0, i = rx->dev; n < free; n++, i = rx_next(i)) {
@@ -145,7 +160,7 @@ void e82557_rx_reown(void *ring, const struct e82557_rx *rx)
         e82557_wr16(rfd + E82557_DESC_CMD, n + 1 == free ? E82557_RFD_EL : 0);
     }
 }
-int e82557_rx_scan_one(void *ring, struct e82557_rx *rx, int *rnr)
+int e82557_rx_scan_one(const struct e82557_ring *ring, struct e82557_rx *rx, int *rnr)
 {
     if (rx->ready == E82557_RFD_COUNT) return 0;
     u16 st = e82557_rd16(e82557_rfd(ring, rx->dev));
@@ -157,11 +172,11 @@ int e82557_rx_scan_one(void *ring, struct e82557_rx *rx, int *rnr)
     return 1;
 }
 
-void e82557_rx_scan(void *ring, struct e82557_rx *rx, int *rnr)
+void e82557_rx_scan(const struct e82557_ring *ring, struct e82557_rx *rx, int *rnr)
 {
     while (e82557_rx_scan_one(ring, rx, rnr)) {}
 }
-void e82557_rfd_recycle(void *ring, struct e82557_rx *rx)
+void e82557_rfd_recycle(const struct e82557_ring *ring, struct e82557_rx *rx)
 {
     u8 *rfd = e82557_rfd(ring, rx->cons);
     u8 *tail = e82557_rfd(ring, (rx->cons + E82557_RFD_COUNT - 1) % E82557_RFD_COUNT);

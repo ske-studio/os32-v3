@@ -1,0 +1,5 @@
+#ifndef E82557_DMA_LAYOUT_H
+#define E82557_DMA_LAYOUT_H
+#define E82557_DMA0_PAGES 8u
+#define E82557_DMA1_PAGES 2u
+#endif

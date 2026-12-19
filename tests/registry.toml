@@ -939,7 +939,7 @@ ppc_seconds = { powermac = 5 }
 spec = { path = "docs/design/fs/serialfs/sfs_client.md", section = "LAN の絶対期限と peer の確定" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/platform/pc98/kernel_boot_memory.inc", "sys/dev/net/ne2000/lgy98.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/hostfs_link_peer.c", "sys/platform/powermac/hostfs.h", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "build/lan-module.mk", "tests/support/fixtures/sfs_stale_peer"]
+sources = ["sys/include/e82557_dma_layout.h", "sys/platform/pc98/kernel_boot_memory.inc", "sys/dev/net/ne2000/lgy98.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/hostfs_link_peer.c", "sys/platform/powermac/hostfs.h", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "build/lan-module.mk", "tests/support/fixtures/sfs_stale_peer"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
@@ -5369,16 +5369,28 @@ x86_seconds = { pc98 = 9 }
 spec = { path = "docs/design/drivers/net/e82557/README.md", section = "lan_module" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
+sources = ["sys/include/e82557_dma_layout.h", "sys/dev/pci/pci_decode.c", "lib/dma_contract.c", "sys/kern/mm/dma_pool_math.c", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。RUNNING の tick は SCB に触れず、RFD 返却・空読みで RNR を解決し、不良 RFD の後続・復旧後の既着を io_pump で届ける"
+expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。RUNNING の tick は SCB に触れず、RFD 返却・空読みで RNR を解決し、不良 RFD の後続・復旧後の既着を io_pump で届ける。H2 の分割境界で link・EL・再開先と C16/C22 を確認し、実 pool と wrapper で両 DMA の巻戻し・解放・隔離を確認する"
 limits = "82557 の SCB・DMA・割り込み線は模型。Ra266 のブリッジ越しの再配送と実時間は対象外"
 gates = ["push", "main"]
 mutations = [
-    { id = "unbounded_fg_scan", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "while (e82557_rx_scan_one(rx_ring(), &nic.rx, &nic.rnr_pending) &&", new = "rx_scan(); while (0 &&", fail = "82557 IRQ contract at step 40" },
+    { id = "linear_va", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557_desc.c", old = "ring->va[part] + off", new = "ring->va[0] + i * E82557_RFD_STRIDE", fail = "82557 IRQ contract at step 50" },
+    { id = "linear_pa", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557_desc.c", old = "ring->pa[part] + off", new = "ring->pa[0] + i * E82557_RFD_STRIDE", fail = "82557 IRQ contract at step 51" },
+    { id = "link_stays_in_part", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557_desc.c", old = "e82557_rfd_pa(ring, rx_next(i))", new = "rx_next(i) == E82557_RFD0_COUNT ? ring->pa[0] : e82557_rfd_pa(ring, rx_next(i))", fail = "82557 IRQ contract at step 51" },
+    { id = "reverse_full_el", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557_desc.c", old = "e82557_wr16(tail + E82557_DESC_CMD, 0);\n        E82557_BARRIER(); /* full old before new */\n        e82557_wr16(rfd + E82557_DESC_CMD, E82557_RFD_EL);", new = "e82557_wr16(rfd + E82557_DESC_CMD, E82557_RFD_EL);\n        E82557_BARRIER(); /* full old before new */\n        e82557_wr16(tail + E82557_DESC_CMD, 0);", fail = "82557 IRQ contract at step 53" },
+    { id = "reverse_nonfull_el", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557_desc.c", old = "e82557_wr16(rfd + E82557_DESC_CMD, E82557_RFD_EL);\n        E82557_BARRIER(); /* nonfull new before old */\n        e82557_wr16(tail + E82557_DESC_CMD, 0);", new = "e82557_wr16(tail + E82557_DESC_CMD, 0);\n        E82557_BARRIER(); /* nonfull new before old */\n        e82557_wr16(rfd + E82557_DESC_CMD, E82557_RFD_EL);", fail = "82557 IRQ contract at step 53" },
+    { id = "wrong_restart_19", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "return e82557_rfd_pa(&nic.ring, nic.rx.dev);", new = "return e82557_rfd_pa(&nic.ring, nic.rx.dev == 19 ? 0 : nic.rx.dev);", fail = "82557 IRQ contract at step 55" },
+    { id = "wrong_restart_0", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "return e82557_rfd_pa(&nic.ring, nic.rx.dev);", new = "return e82557_rfd_pa(&nic.ring, nic.rx.dev == 0 ? 19 : nic.rx.dev);", fail = "82557 IRQ contract at step 56" },
+    { id = "second_alloc_loses_first", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "        (void)dma_free(&nic.dma);\n        why", new = "        why", fail = "82557 IRQ contract at step 60" },
+    { id = "release_omits_second", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "dma_free(&nic.dma1) || dma_free(&nic.dma)", new = "dma_free(&nic.dma)", fail = "82557 IRQ contract at step 63" },
+    { id = "quarantine_omits_first", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "(void)dma_mark_leaked(&nic.dma);", new = "(void)0;", fail = "82557 IRQ contract at step 66" },
+    { id = "quarantine_omits_second", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "(void)dma_mark_leaked(&nic.dma1);", new = "(void)0;", fail = "82557 IRQ contract at step 66" },
+    { id = "rollback_omits_second", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "                (void)dma_free(&nic.dma1);", new = "                (void)0;", fail = "82557 IRQ contract at step 62" },
+    { id = "unbounded_fg_scan", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "while (e82557_rx_scan_one(&nic.ring, &nic.rx, &nic.rnr_pending) &&", new = "rx_scan(); while (0 &&", fail = "82557 IRQ contract at step 40" },
     { id = "full_ring_loses_request", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "net_rx_schedule(); /* The foreground must free an RFD before restart. */", new = "(void)0;", fail = "82557 IRQ contract at step 38" },
     { id = "restart_eats_rnr", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "/* Leave causes from the restarted RU latched for IRQ delivery. */", new = "(void)irq_drain(0);", fail = "82557 IRQ contract at step 37" },
     { id = "restart_loses_request", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "if (nic.rx.ready) net_rx_schedule();", new = "(void)nic.rx.ready;", fail = "82557 IRQ contract at step 36" },
@@ -5413,7 +5425,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "2. 起動から定常状態まで" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
+sources = ["sys/include/e82557_dma_layout.h", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -5434,7 +5446,7 @@ ppc_seconds = { powermac = 5 }
 spec = { path = "docs/decisions/settings/MACHCFG_DESIGN.md", section = "LAN の性能要求と実効値（P1）" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/net/nic.c", "sys/net/nic.h", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/link.c", "sys/net/link.h", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/kern/machcfg.c", "sys/kern/machcfg_root.c", "sys/include/machcfg_contract.h", "sys/include/perf_contract.h", "sys/kern/kdebug/perf.h", "sys/kern/module/kdebug_call.c", "sys/kern/kstring_c.c", "sys/dev/net/e82557/lan_module.c", "sys/dev/net/e82557/nic_e82557.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/platform/powermac/module_diag.c", "tests/support/fixtures/perf_select", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h"]
+sources = ["sys/include/e82557_dma_layout.h", "sys/net/nic.c", "sys/net/nic.h", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/link.c", "sys/net/link.h", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/kern/machcfg.c", "sys/kern/machcfg_root.c", "sys/include/machcfg_contract.h", "sys/include/perf_contract.h", "sys/kern/kdebug/perf.h", "sys/kern/module/kdebug_call.c", "sys/kern/kstring_c.c", "sys/dev/net/e82557/lan_module.c", "sys/dev/net/e82557/nic_e82557.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/platform/powermac/module_diag.c", "tests/support/fixtures/perf_select", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
@@ -17718,7 +17730,7 @@ id = "lan_nic_fg"
 spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "G1 の実装で設計者が決めたこと (2026-12-19、設計者 astra)" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
+sources = ["sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
