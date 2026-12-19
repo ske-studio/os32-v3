@@ -504,7 +504,7 @@ int net_rx_take_match(u16 protocol, int (*match)(const u8 *frame, u32 len),
   空き数は従来どおり容量 − count。成功した取り出しだけが count を 1 減らす。
 - H1 は配列・満杯判定・head/tail の剰余を queue 別にする。link は 23 枠、SFS は従来の FIFO で 4 枠とする。
 - H1 は sys/net/link.c の link_credit_pages() が sys/net/nic.c の net_rx_credit_bytes() を通じて各 NIC の rx_credit_bytes から得る値をそのまま広告する。
-  現行の旧 credit は NIC 容量だけで決まり、sys/net/nic_rx.c の RX_SLOTS（4 枠）は計算に入らない。link を 23 枠に広げても広告値は同じで、受けられる枚数だけが増える。
+  現行の旧 credit (sys/net/link.c の link_credit_pages) は NIC の容量 (net_rx_credit_bytes) と link の stream の空き (link_stream_free) の小さい方から LINK_CREDIT_MARGIN を引いた値で、sys/net/nic_rx.c の RX_SLOTS（4 枠）は計算に入らない。link を 23 枠に広げても広告値は同じで、受けられる枚数だけが増える。
 - E は sys/net/link.c の bulk 接続時に共有予約の allocator を導入する。旧 WINDOW の 256 B 単位と bulk 予約のフレーム単位の換算、および既存予約を踏まえた絶対値窓の再広告条件をこの段で定め、WINDOW と OPENED/ACK の送出に適用する。
   E の試験で旧窓と bulk 窓が同じ枠を二重に広告しないことを確認する。
 - G1 は NE2K の ring ページと RXQ 枠を個別に、H2 は 82557 の RFD、H3 は GEM の FIFO の空き容量を allocator に渡す口を NetNicOps または各 adapter に加える。
@@ -522,3 +522,4 @@ int net_rx_take_match(u16 protocol, int (*match)(const u8 *frame, u32 len),
   次の通常取り出しが同じ DATA を返すことを確認する。E0c は IRQ0 からの結線を検証する。
 
 反論なし。
+- 確定 (2026-12-19、sol の第 3 回で条件付きの承認、PM が反映): 「E0b の欠けの補い」r3 の旧 credit の記述を link_credit_pages の実物 (NIC の容量と stream の空きの小さい方から margin を引く) に合わせた。共通 queue の枠が計算に入らない結論は同じ。
