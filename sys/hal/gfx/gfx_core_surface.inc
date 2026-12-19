@@ -82,7 +82,7 @@ unready:
     return OS32_ERR_INVAL;
 }
 
-/* Probe validates selected backing before drawing starts; USER publication
+/* Post-init validates the selected backing and binding. USER publication
  * additionally requires initialization and the query/lease authorization. */
 int gfx_selected_selfcheck(void)
 {
@@ -93,8 +93,12 @@ int gfx_selected_selfcheck(void)
         if (!ledger_surface_validate(&ledger_surfaces[display.refs[i].sid])) return 0;
     const struct ledger_surface *sf = &ledger_surfaces[client.refs[0].sid];
     if (!ledger_surface_validate(sf) || !g_backend ||
-        g_backend->bb_base != bb[0] || g_backend->bb_size != sf->npages * PAGE_SIZE ||
+        g_backend->bb_base != bb[0] ||
         g_backend->bb_pitch != sf->pitch || g_backend->bb_format != sf->format) return 0;
+    /* A single packed plane may publish the active mode's bytes after enter.
+     * ledger_surface_validate already checked that it fits the allocation. */
+    if (g_backend->bb_size != sf->npages * PAGE_SIZE &&
+        !(sf->planes == 1 && g_backend->bb_size == (u32)sf->pitch * sf->height)) return 0;
     u8 *base = sf->backing >= LEDGER_SB_VRAM ?
                (u8 *)P2V_IO(sf->first * PAGE_SIZE) : (u8 *)P2V(sf->first * PAGE_SIZE);
     for (u32 i = 0; i < SURFACE_QUERY_MAX; i++)

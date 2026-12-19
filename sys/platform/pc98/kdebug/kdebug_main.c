@@ -60,6 +60,11 @@ static int recovery_cell_write(void *opaque, u32 value)
  * after restoring display START; no shadow console buffer needs repainting. */
 static int recovery_redraw(void *opaque)
 { (void)opaque; console_hw_cursor_enable(); return 0; }
+void trident_cui_restore(int x, int y)
+{
+    display_restore_98();
+    console_set_cursor(x, y); /* Also enables the text cursor. */
+}
 static int recovery_local(void *opaque) { (void)opaque; return 0; }
 static const struct recover_screen_ops recovery_screen = {
     recovery_ready, recovery_ready, recovery_restore,

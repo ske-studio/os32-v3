@@ -1,7 +1,7 @@
 {
-  "module_abi_gen": 74917312,
+  "module_abi_gen": 4102171699,
   "stage": "S6",
-  "count": 337,
+  "count": 339,
   "imports": [
     {
       "stage": "S1",
@@ -5105,6 +5105,36 @@
       "type_ver": 1,
       "signature": "int vfs_mkdir(const char *path);",
       "source_declaration": "int vfs_mkdir(const char *path);",
+      "dtype": null,
+      "array": false
+    },
+    {
+      "index": 337,
+      "symbol": "con_sink_is_enabled",
+      "source": "sys/include/con_sink.h",
+      "kind": 1,
+      "stage": "S6",
+      "context_safe": false,
+      "name": "con_sink_is_enabled",
+      "kind_name": "FUNC",
+      "type_ver": 1,
+      "signature": "int con_sink_is_enabled(void);",
+      "source_declaration": "int con_sink_is_enabled(void);",
+      "dtype": null,
+      "array": false
+    },
+    {
+      "index": 338,
+      "symbol": "gfx_is_started",
+      "source": "sys/hal/gfx/gfx.h",
+      "kind": 1,
+      "stage": "S6",
+      "context_safe": false,
+      "name": "gfx_is_started",
+      "kind_name": "FUNC",
+      "type_ver": 1,
+      "signature": "int gfx_is_started(void);",
+      "source_declaration": "int gfx_is_started(void);",
       "dtype": null,
       "array": false
     }

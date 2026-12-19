@@ -190,7 +190,7 @@ def main(argv=None):
         if not a.host_root:
             p.error("legacy requires --host-root")
         block = bytes(range(256))*128
-        with (a.host_root / "lanbench.bin").open("wb") as f:
+        with (a.host_root / "lanbench.dat").open("wb") as f:
             for pos in range(0, a.bytes, len(block)):
                 f.write(block[:a.bytes-pos])
     success = True
@@ -211,9 +211,9 @@ def main(argv=None):
                 else:
                     args += ["--bytes", str(a.bytes)]
                     if direction == "write":
-                        dest = "/host/lanwrite.bin"
+                        dest = "/host/lanwrite.dat"
                         args += ["--path", dest]
-                        output = a.host_root / "lanwrite.bin"
+                        output = a.host_root / "lanwrite.dat"
                         output.unlink(missing_ok=True)
                     elif a.dest:
                         dest = a.dest

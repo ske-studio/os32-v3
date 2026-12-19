@@ -2746,6 +2746,22 @@
       "kind": "FUNC",
       "stage": "S6",
       "context_safe": false
+    },
+    {
+      "index": 337,
+      "symbol": "con_sink_is_enabled",
+      "source": "sys/include/con_sink.h",
+      "kind": "FUNC",
+      "stage": "S6",
+      "context_safe": false
+    },
+    {
+      "index": 338,
+      "symbol": "gfx_is_started",
+      "source": "sys/hal/gfx/gfx.h",
+      "kind": "FUNC",
+      "stage": "S6",
+      "context_safe": false
     }
   ]
 }

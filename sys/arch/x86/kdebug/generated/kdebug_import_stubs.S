@@ -1686,4 +1686,14 @@ gfx_surface_source:
 vfs_mkdir:
     jmp *kdebug_import_slots+1344
 .size vfs_mkdir, .-vfs_mkdir
+.globl con_sink_is_enabled
+.type con_sink_is_enabled, @function
+con_sink_is_enabled:
+    jmp *kdebug_import_slots+1348
+.size con_sink_is_enabled, .-con_sink_is_enabled
+.globl gfx_is_started
+.type gfx_is_started, @function
+gfx_is_started:
+    jmp *kdebug_import_slots+1352
+.size gfx_is_started, .-gfx_is_started
 .section .note.GNU-stack,"",@progbits

@@ -25,7 +25,8 @@ enum tri_command_case {
  * ALL runs MODES (mode/depth + CPU32 + cursor), DPMS and POLL. Optional NOSYS
  * phases remain visible while grouped checks continue; an absent whole case
  * returns NOSYS. DPMS also continues across absent individual power states.
- * MODES restores the initial mode; MODE leaves the selected mode active.
+ * In CUI, MODES and MODE (IDs 1, 3, 5) stop the display before returning.
+ * In GUI, MODES restores the initial mode; MODE leaves the selected mode active.
  * POLL is one tick; caller repeats it from the foreground for video timers.
  * No pointers, module state, or retained session cross this boundary. */
 struct tri_request {

@@ -656,6 +656,7 @@ void _start(void)
 #endif
     if (gfx_enter_for(owner, 1, &a, &gen) || gfx2_active()->v1 != &gfx_backend_trident)
         pc98_host_exit(2);
+    if (!gfx_selected_selfcheck()) pc98_host_exit(33);
     if (ledger_surfaces[resources.client_sid].owner != LEDGER_OWNER_GSHELL ||
         ledger_surfaces[resources.display_sid].owner != resources.owner || !gfx_is_started())
         pc98_host_exit(29);

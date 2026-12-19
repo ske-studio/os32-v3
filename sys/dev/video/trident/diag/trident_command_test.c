@@ -82,24 +82,28 @@ static bool drawable(const struct trident_device *d)
            d->mode.generation == d->res->generation;
 }
 /* Check the actual CPU drawing mapping, never a write_span32 I/O substitute.
- * Bound both rows and every dword before using the borrowed CLIENT pointer. */
-static int client_rows(const struct trident_device *d)
+ * Bound all requested rows and every dword before using the borrowed CLIENT pointer. */
+static int check_rows(const struct trident_device *d, u32 rows, bool allow_ram)
 {
     if (!drawable(d)) return TRI_E_STATE;
     const struct tri_surface *s = &d->mode.client;
     const struct tri_surface *display = &d->mode.display;
-    if (d->res->ram_fallback || s->off != display->off ||
-        s->pitch != display->pitch) return TRI_E_NOSYS;
-    if (!s->width || s->width > TRI_WIDTH || s->height < TRI_TEST_ROWS ||
+    if (d->res->ram_fallback ? !allow_ram :
+        (s->off != display->off || s->pitch != display->pitch)) return TRI_E_NOSYS;
+    if (!s->width || s->width > TRI_WIDTH || s->height < rows ||
         (s->cpp != 1u && s->cpp != 2u && s->cpp != 4u) ||
         s->pitch < (u32)s->width * s->cpp ||
         (s->pitch % sizeof(u32)) || ((uptr)d->res->client % sizeof(u32)))
         return TRI_E_SURFACE;
     u32 row_bytes = (u32)s->width * s->cpp;
-    if (row_bytes % sizeof(u32) || s->bytes < row_bytes ||
-        s->pitch > s->bytes - row_bytes || d->res->client_bytes < row_bytes ||
-        s->pitch > d->res->client_bytes - row_bytes) return TRI_E_SURFACE;
+    u32 bytes = s->bytes < d->res->client_bytes ? s->bytes : d->res->client_bytes;
+    if (row_bytes % sizeof(u32) || bytes < row_bytes ||
+        s->pitch > (bytes - row_bytes) / (rows - 1u)) return TRI_E_SURFACE;
     return 0;
+}
+static int client_rows(const struct trident_device *d)
+{
+    return check_rows(d, TRI_TEST_ROWS, false);
 }
 static int read_row_pci(const struct TridentDiagnosticOps *o, const char *phase,
                         u32 y, u32 count, int pci)
@@ -588,6 +592,125 @@ restore:
     remember(&result, mode(o, saved));
     return result;
 }
+static const struct TridentDiagnosticOps *checked_ops(void)
+{
+    const struct TridentDiagnosticOps *o = trident_diagnostic_ops();
+    if (!o || o->version != TRIDENT_DIAGNOSTIC_OPS_VERSION ||
+        o->size != TRIDENT_DIAGNOSTIC_OPS_SIZE || !o->context) return NULL;
+    return o;
+}
+
+static int cui_draw(const struct TridentDiagnosticOps *o, u32 id)
+{
+    static const u8 index[] = {15, 14, 13, 12, 11, 10, 9, 0};
+    static const u16 rgb565[] = {0xffff, 0xffe0, 0x07ff, 0x07e0,
+                                 0xf81f, 0xf800, 0x001f, 0};
+    static const u32 rgb[] = {0xffffff, 0xffff00, 0x00ffff, 0x00ff00,
+                              0xff00ff, 0xff0000, 0x0000ff, 0};
+    struct trident_device *d = o->context;
+    const struct tri_surface *s = &d->mode.client;
+    const struct tri_mode *m = &d->mode.selected;
+    u32 cpp = 1u << (id / 2u);
+    int rc = check_rows(d, TRI_HEIGHT, true);
+    if (rc) return rc;
+    if (m->id != id || m->hd != TRI_WIDTH || m->vd != TRI_HEIGHT ||
+        m->bpp != cpp * 8u || m->depth != (cpp == 4 ? 24u : cpp * 8u) ||
+        s->width != TRI_WIDTH || s->height != TRI_HEIGHT || s->cpp != cpp ||
+        !o->sync || (d->res->ram_fallback && !o->present)) return TRI_E_STATE;
+    rc = o->sync(d);
+    if (rc) return rc;
+
+    for (u32 y = 0; y < TRI_HEIGHT; ++y) {
+        volatile u8 *row = d->res->client + y * s->pitch;
+        for (u32 x = 0; x < TRI_WIDTH; ++x) {
+            u32 color = x / 80u;
+            if (x < 4 || x >= 636 || y < 4 || y >= 476) color = 0;
+            else if (y >= 432) {
+                /* Center each 32px marker in a 48px cell. */
+                bool marker = y >= 440 && y < 472 && x / 48u <= id / 2u &&
+                              x % 48u >= 8 && x % 48u < 40;
+                color = marker ? 0 : 7;
+            }
+            if (cpp == 1) row[x] = index[color];
+            else if (cpp == 2) ((volatile u16 *)row)[x] = rgb565[color];
+            else ((volatile u32 *)row)[x] = rgb[color];
+        }
+    }
+    if (d->res->ram_fallback)
+        return o->present(d, 0, 0, TRI_WIDTH, TRI_HEIGHT);
+    return 0;
+}
+
+static int cui_show(const struct TridentDiagnosticOps *o,
+                    const struct tri_request *q, bool *aborted)
+{
+    bool single = q->test == TRI_TEST_MODE;
+    for (u32 id = single ? q->arg : 1; id <= 5; id += 2) {
+        if (exec_hwb_abort_take()) goto abort;
+        int rc = mode(o, id);
+        if (exec_hwb_abort_take()) {
+            *aborted = true;
+            return rc ? rc : OS32_ERR_IO;
+        }
+        if (rc) return rc;
+        rc = cui_draw(o, id);
+        optional(o, "draw", rc);
+        if (rc) return rc;
+        if (id == 1) serial_puts_polled("TRI index=15,14,13,12,11,10,9,0\r\n");
+
+        u32 lo, hi, start;
+        rc = sys_time_now(&lo, &hi);
+        emit(o, "visible", rc, false);
+        if (rc) return rc;
+        number("TRI visible_us_hi=", hi);
+        number(" visible_us_lo=", lo);
+        serial_puts_polled("\r\n");
+        rc = sys_time_now(&start, &hi);
+        while (!rc) {
+            if (exec_hwb_abort_take()) goto abort;
+            rc = sys_time_now(&lo, &hi);
+            if (!rc && lo - start >= (single ? 10000000u : 5000000u)) break;
+        }
+        emit(o, "hold_done", rc, false);
+        if (rc || single) return rc;
+    }
+    return 0;
+abort:
+    *aborted = true;
+    return OS32_ERR_IO;
+}
+
+static int cui_modes(const struct tri_request *q)
+{
+    if (q->test == TRI_TEST_MODE &&
+        q->arg != 1u + TRI_FMT_INDEX8 && q->arg != 1u + TRI_FMT_RGB565 &&
+        q->arg != 1u + TRI_FMT_XRGB8888) return TRI_E_INVAL;
+    if (gfx_is_started()) return OS32_ERR_BUSY;
+
+    (void)exec_hwb_abort_take(); /* Discard STOP left at the prompt. */
+    int x = console_get_cursor_x(), y = console_get_cursor_y();
+    gfx_init();
+    bool started = gfx_is_started();
+    bool aborted = exec_hwb_abort_take();
+    const struct TridentDiagnosticOps *o = checked_ops();
+    int rc = aborted ? OS32_ERR_IO : TRI_E_STATE;
+    if (!aborted && started && o && drawable(o->context))
+        rc = cui_show(o, q, &aborted);
+
+    if (started) gfx_shutdown();
+    int drain = input_display_restore_drain();
+    aborted |= exec_hwb_abort_take();
+    trident_cui_restore(x, y);
+    int restore = gfx_is_started() || drain < 0 ? OS32_ERR_IO : 0;
+    if (aborted) emit(NULL, "abort", OS32_ERR_IO, false);
+    emit(NULL, "return98", restore, false);
+    if (!rc) {
+        if (aborted) rc = OS32_ERR_IO;
+        else if (restore) rc = restore;
+    }
+    return optional(NULL, "end", rc);
+}
+
 /* Wire validation precedes borrowing the production device or changing it.
  * Like gfinit.c's gf_command_dispatch, copy a complete fixed-size request and
  * return the same rc in the reply and the call result. */
@@ -611,10 +734,14 @@ i32 trident_command_call(void *buf, u32 size)
         rc = TRI_E_BUSY;
         goto reply;
     }
-    const struct TridentDiagnosticOps *o = trident_diagnostic_ops();
-    if (!o || o->version != TRIDENT_DIAGNOSTIC_OPS_VERSION ||
-        o->size != TRIDENT_DIAGNOSTIC_OPS_SIZE || !o->context) {
+    const struct TridentDiagnosticOps *o = checked_ops();
+    if (!o) {
         rc = emit(NULL, "precheck", TRI_E_MODULE, true);
+        goto reply;
+    }
+    if ((q.test == TRI_TEST_MODE || q.test == TRI_TEST_MODES) &&
+        !con_sink_is_enabled()) {
+        rc = cui_modes(&q);
         goto reply;
     }
     if (!drawable(o->context)) {

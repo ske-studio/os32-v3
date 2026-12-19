@@ -34,6 +34,7 @@ def verify(config):
             27: "DIRECT masked fill and lock", 28: "Trident BAR reservation",
             29: "Trident CLIENT owner", 30: "Trident init release", 31: "Trident decline",
             32: "Trident released surface regen",
+            33: "Trident post-probe selected sources/bind/BB",
         })
 
 

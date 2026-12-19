@@ -13753,6 +13753,7 @@ expect = "3 BAR の予約と近接時の縮小、表示時の 2 窓を確認。T
 limits = "ポート、VRAM、ページ台帳の下位操作、解除と故障の注入は host 模型。SDK・WM の操作列と実機の発色は対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "tri_bb_capacity_only", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_surface.inc", old = "sf->planes == 1 && g_backend->bb_size ==", new = "sf->planes == 0 && g_backend->bb_size ==", fail = "FAIL Trident post-probe selected sources/bind/BB" },
   { id = "tri_cancel_regen", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_surface.inc", old = "!sf->npages || ledger_surface_regen(i, 0)", new = "ledger_surface_regen(i, 0)", fail = "FAIL Trident released surface regen" },
   { id = "tri_ram_owner", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/resources.c", old = "sf.owner = client_owner;", new = "sf.owner = LEDGER_OWNER_BOOT;", fail = "FAIL Trident CLIENT owner" },
   { id = "tri_failed_alias", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_init.inc", old = "    gfx_reinit_surfaces(1);\n    KDEBUG_ACCOUNT(gfx_diag_init());\n    g_backend", new = "    KDEBUG_ACCOUNT(gfx_diag_init());\n    g_backend", fail = "FAIL Trident init release" },
@@ -17110,6 +17111,183 @@ mutations = [
 ]
 
 [[check]]
+id = "tri_cui"
+x86_seconds = { pc98 = 1 }
+spec = { path = "docs/decisions/realhw/TRI_CUI_DESIGN.md", section = "6. 受入と試験・変異" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "sys/dev/video/trident/diag/trident_command_test.c",
+  "tests/support/fixtures/gfx2/tri_cui.c",
+  "tests/support/gfx2_host.py",
+  "tools/ops/kernel_includes.py",
+  "lib/path.h",
+  "lib/serial_diag.h",
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gui_shared.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/arch/x86/arch_abi.h",
+  "sys/arch/x86/arch_cpu.h",
+  "sys/arch/x86/arch_exec_storage.h",
+  "sys/arch/x86/arch_jmp_storage.h",
+  "sys/arch/x86/kernel/gdt.h",
+  "sys/arch/x86/kernel/tss.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/dev/char/serial.h",
+  "sys/dev/char/serial_plan.h",
+  "sys/dev/dma/dma8237.h",
+  "sys/dev/hwdev/hwdev_module.h",
+  "sys/dev/hwdev/hwdev_private.h",
+  "sys/dev/pci/pci.h",
+  "sys/dev/pci/pci_decode.h",
+  "sys/dev/video/geforce/diag/recover.h",
+  "sys/dev/video/geforce/geforce_module.h",
+  "sys/dev/video/geforce/stop_state.h",
+  "sys/dev/video/kcg/kcg_module.h",
+  "sys/dev/video/trident/diag/tri_command_wire.h",
+  "sys/dev/video/trident/diag/trident_command_test.h",
+  "sys/dev/video/trident/trident.h",
+  "sys/dev/video/trident/trident_module.h",
+  "sys/fs/fd_redirect.h",
+  "sys/fs/serialfs/serialfs.h",
+  "sys/fs/serialfs/sfs_client.h",
+  "sys/fs/serialfs/sfs_proto.h",
+  "sys/fs/vfs.h",
+  "sys/fs/vfs_stdin.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/time/cpu_calibrate.h",
+  "sys/include/abi.h",
+  "sys/include/app_ids.h",
+  "sys/include/appmem_types.h",
+  "sys/include/bootlog.h",
+  "sys/include/callconv.h",
+  "sys/include/con_sink.h",
+  "sys/include/config.h",
+  "sys/include/console.h",
+  "sys/include/cpu.h",
+  "sys/include/debug_probe.h",
+  "sys/include/dma_contract.h",
+  "sys/include/exec_arch.h",
+  "sys/include/exec_caller_contract.h",
+  "sys/include/geforce_contract.h",
+  "sys/include/gf_production.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/kapi_call.h",
+  "sys/include/kapi_call_generated.h",
+  "sys/include/kbd.h",
+  "sys/include/kbd_contract.h",
+  "sys/include/kbd_inject.h",
+  "sys/include/kcg_contract.h",
+  "sys/include/kernel_tick.h",
+  "sys/include/kprintf.h",
+  "sys/include/kselftest_probe.h",
+  "sys/include/ksetjmp.h",
+  "sys/include/lan_contract.h",
+  "sys/include/launch.h",
+  "sys/include/legacy_guest.h",
+  "sys/include/memmap.h",
+  "sys/include/pci_contract.h",
+  "sys/include/pci_decode_contract.h",
+  "sys/include/pci_dev_contract.h",
+  "sys/include/pci_hwb_contract.h",
+  "sys/include/pcm_contract.h",
+  "sys/include/platform_irq.h",
+  "sys/include/recover_window_contract.h",
+  "sys/include/redir_access.h",
+  "sys/include/serial_contract.h",
+  "sys/include/sys.h",
+  "sys/include/text_screen.h",
+  "sys/include/time_units.h",
+  "sys/include/tri_command_contract.h",
+  "sys/include/types.h",
+  "sys/include/user_read_contract.h",
+  "sys/include/v86_contract.h",
+  "sys/include/video_service.h",
+  "sys/include/video_wc.h",
+  "sys/input/input_context.h",
+  "sys/kapi/kapi_db.h",
+  "sys/kern/console/display_restore.h",
+  "sys/kern/console/unicode_file.h",
+  "sys/kern/exec/appmem.h",
+  "sys/kern/exec/appslot.h",
+  "sys/kern/exec/exec.h",
+  "sys/kern/exec/exec_heap.h",
+  "sys/kern/exec/exec_hwb.h",
+  "sys/kern/exec/lease.h",
+  "sys/kern/exec/os32x_hdr.h",
+  "sys/kern/exec/ring3_ls.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/gui.h",
+  "sys/kern/irq/irq.h",
+  "sys/kern/irq/irq_math.h",
+  "sys/kern/kstack_hw.h",
+  "sys/kern/kstring.h",
+  "sys/kern/mm/dma_pool.h",
+  "sys/kern/mm/kmalloc.h",
+  "sys/kern/mm/memory_boot.h",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/paging_lowmap.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/physmem.h",
+  "sys/kern/mm/shlib.h",
+  "sys/kern/module/module_image.h",
+  "sys/kern/module/module_runtime.h",
+  "sys/kern/module/module_schema.h",
+  "sys/kern/time/ktime.h",
+  "sys/platform/pc98/bios_snapshot.h",
+  "sys/platform/pc98/bootinfo_native.h",
+  "sys/platform/pc98/bootinfo_wire.h",
+  "sys/platform/pc98/kdebug/generated/kdebug_import_macros.h",
+  "sys/platform/pc98/kdebug/generated/kdebug_imports.h",
+  "sys/platform/pc98/legacy/v86.h",
+  "sys/platform/pc98/legacy/v86_gcap.h",
+  "sys/platform/pc98/legacy/v86_io.h",
+  "sys/platform/pc98/legacy/v86_mem.h",
+  "sys/platform/pc98/legacy/v86_pic.h",
+  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/pit.h",
+  "sys/platform/pc98/pit_math.h",
+  "sys/platform/pc98/pit_time.h",
+  "sys/platform/pc98/platform_boot_layout.h",
+  "sys/platform/pc98/platform_irq_limits.h",
+  "sys/platform/pc98/platform_pic.h",
+  "sys/platform/pc98/platform_v86_isr.h",
+  "sys/platform/pc98/sysclk.h",
+  "sys/platform/pc98/video/pc98_video.h",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "CUI だけで ID 1・3・5 を描画し、全画素と余白、連続 5 秒・単独 10 秒、STOP と失敗時の停止・入力排出・復帰順、各 phase の rc と結果件数を照合"
+limits = "偽の表示・時計・入力で診断コマンドを実行。HAL 内部の順序、実画面、TVRAM と実機の入力は対象外"
+gates = ["push", "main"]
+mutations = [
+  { id = "tri_cui_unbounded", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "id <= 5; id += 2", new = "id <= TRI_MODE_COUNT; id += 2", fail = "FAIL tri_cui contract" },
+  { id = "tri_cui_early_shutdown", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "rc = cui_show(o, q, &aborted);", new = "{ gfx_shutdown(); started = false; rc = cui_show(o, q, &aborted); }", fail = "FAIL tri_cui contract" },
+  { id = "tri_cui_mode4", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "q->arg != 1u + TRI_FMT_XRGB8888", new = "q->arg != 1u + TRI_FMT_PACKED24", fail = "FAIL tri_cui contract" },
+  { id = "tri_cui_swap", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "0xff00ff, 0xff0000, 0x0000ff, 0", new = "0xff00ff, 0x0000ff, 0xff0000, 0", fail = "FAIL tri_cui contract" },
+  { id = "tri_cui_skip_hold", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "while (!rc) {", new = "while (0) {", fail = "FAIL tri_cui contract" },
+  { id = "tri_cui_ignore_stop", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "bool aborted = exec_hwb_abort_take();", new = "bool aborted = (exec_hwb_abort_take(), false);", fail = "FAIL tri_cui contract" },
+  { id = "tri_cui_skip_shutdown", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "if (started) gfx_shutdown();", new = "if (started && !rc) gfx_shutdown();", fail = "FAIL tri_cui contract" },
+  { id = "tri_cui_gui", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "!con_sink_is_enabled()) {", new = "1) {", fail = "FAIL tri_cui contract" },
+  { id = "tri_cui_early_drain", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "if (started) gfx_shutdown();", new = "if (started) { input_display_restore_drain(); gfx_shutdown(); }", fail = "FAIL tri_cui contract" },
+]
+
+[[check]]
 id = "pad2_map_c_host"
 x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/sound/PADMAP_P0_DESIGN.md", section = "段 P0 の詳細 (2026-12-13)" }
@@ -17303,6 +17481,128 @@ mutations = [
     { id = "short_body", config = "pc98", when = "after_build", replace = "sys/net/bulk_wire.h", old = "if (size > available - 2) return 0;", new = "/* unchecked body */", fail = "bulk wire vector mismatch" },
     { id = "base_u16", config = "pc98", when = "after_build", replace = "sys/net/bulk_wire.h", old = "u8 base[4], received", new = "u8 base[2], base_pad[2], received", fail = "bulk wire vector mismatch" },
     { id = "grant_u16", config = "pc98", when = "after_build", replace = "sys/net/bulk_wire.h", old = "written[4], grant[4], status", new = "written[4], grant[2], grant_pad[2], status", fail = "bulk wire vector mismatch" },
+]
+
+[[check]]
+id = "lan_bulk_rx"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "3. 選択再送・credit・優先順位" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/net/bulk_rx.c", "sys/net/bulk_rx.h", "sys/net/bulk_wire.h", "sys/include/endian_le.h", "tests/support/fixtures/lan_bulk_rx_host.c", "tests/support/fixtures/lan_bulk_vectors.txt", "tests/system/lan_bulk_wire.py"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "順次保存・重複・窓端・保存失敗・PROBE・期限での ACK と引渡した全バイトを照合"
+limits = "ホストの偽保存先と時計。実リンク・保存装置は統合段"
+gates = ["push", "main"]
+mutations = [
+ { id = "advance_bitmap", config = "local", when = "after_build", replace = "sys/net/bulk_rx.c", old = "rx->recv_bits >>= 1", new = "rx->recv_bits = 0", fail = "bulk receiver mismatch" },
+ { id = "late_pair", config = "local", when = "after_build", replace = "sys/net/bulk_rx.c", old = "rx->saved >= 2", new = "rx->saved >= 3", fail = "bulk receiver mismatch" },
+ { id = "late_timer", config = "local", when = "after_build", replace = "sys/net/bulk_rx.c", old = "now + 1000", new = "now + 1001", fail = "bulk receiver mismatch" },
+]
+
+[[check]]
+id = "lan_bulk_host_ledger"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "2. 線上形式と操作の寿命" }
+subsystem = "system"
+level = "L1"
+sources = ["tools/host_bulk.py", "tests/support/fixtures/lan_bulk_vectors.txt"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "OPEN と CLOSE の再提示、部分保存、選択再送と期限を偽 I/O と時計で照合"
+limits = "実ファイルと link の結線は後続段"
+gates = ["push", "main"]
+mutations = [
+    { id = "close_error", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "e.closed = CLOSED_BODY.pack(status,", new = "e.closed = CLOSED_BODY.pack(0,", fail = "close error lost" },
+    { id = "short_write", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "data = e.frames[e.base][e.count % BLOCK:]", new = "data = e.frames[e.base]", fail = "short write lost" },
+    { id = "retry_received", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "if f not in e.received]", new = "]", fail = "wrong selective retransmit" },
+    { id = "failure_written", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "before = len(e.written)", new = "if status:\n            self._fail(e, status, failed)\n            return 0\n        before = len(e.written)", fail = "failure ACK lost written" },
+    { id = "probe_missing", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "if e.received - e.written or", new = "if (not missing and e.received - e.written) or", fail = "missing mixed-window probe" },
+    { id = "opened_rejected", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "if not self.send(OPENED, e.rid, e.reply):", new = "if not self.send(OPENED, e.rid, e.reply) and False:", fail = "DATA before OPENED admission" },
+]
+
+[[check]]
+id = "lan_bulk_tx"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "3. 選択再送・credit・優先順位" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/net/bulk_tx.c", "sys/net/bulk_tx.h", "sys/net/bulk_wire.h", "sys/include/endian_le.h", "tests/system/lan_bulk_wire.py", "tests/support/fixtures/lan_bulk_tx_host.c", "tests/support/fixtures/lan_bulk_vectors.txt"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "偽 NIC・時計・読み出し元で DATA と ACK の窓、再送期限、保存待ちと終端を照合"
+limits = "実機、link と NIC の統合は後段"
+gates = ["push", "main"]
+mutations = [
+    { id = "burst_stop", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "fresh && f >= tx->grant", new = "fresh && (f >= tx->grant || f >= tx->base + tx->nmax)", fail = "bulk sender trace mismatch" },
+    { id = "grant_add", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "tx->grant = grant;", new = "tx->grant += grant;", fail = "bulk sender trace mismatch" },
+    { id = "ack_origin", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "bulk_frame_bit(f - base)", new = "bulk_frame_bit(f - tx->base)", fail = "bulk sender trace mismatch" },
+    { id = "early_timeout", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "NIC_TIMEOUT = 1000000", new = "NIC_TIMEOUT = 200000", fail = "bulk sender trace mismatch" },
+    { id = "normal_abort", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "le32_wr(close.abort, tx->aborting);", new = "le32_wr(close.abort, 0);", fail = "bulk sender trace mismatch" },
+    { id = "lost_failure", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "tx->failed_offset = le32_rd(msg->failed_offset);", new = "tx->failed_offset = 0;", fail = "bulk sender trace mismatch" },
+    { id = "short_grant", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "grant != expected", new = "grant > expected", fail = "bulk sender trace mismatch" },
+    { id = "peer_failure_no_close", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "abort_transfer(tx, now, tx->status);", new = "tx->state = BULK_FAILED;", fail = "bulk sender trace mismatch" },
+    { id = "closed_overwrites_status", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "if (!tx->status) tx->status = (i32)le32_rd(msg->status);", new = "tx->status = (i32)le32_rd(msg->status);", fail = "bulk sender trace mismatch" },
+]
+
+[[check]]
+id = "lan_bulk_fs_meta"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "2. 線上形式と操作の寿命" }
+subsystem = "system"
+level = "L1"
+sources = ["tools/host_fs_meta.py", "tools/host_bulk.py", "tools/serialfs_host.py", "tools/host_tree_manifest.py", "tests/support/fixtures/lan_bulk_vectors.txt"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "一時ディレクトリで全 META kind の RESULT、ページ境界、再提示と台帳回収を照合"
+limits = "ホストの処理だけを実行。常駐 owner とリンクの統合は後段"
+gates = ["push", "main"]
+mutations = [
+    { id = "page_limit", config = "local", when = "after_build", replace = "tools/host_fs_meta.py", old = "> 1400:", new = "> 2000:", fail = "page overflow" },
+    { id = "meta_replay", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "rid, entry.reply)", new = "rid, self.meta(body))", fail = "replayed mutation" },
+    { id = "generation", config = "local", when = "after_build", replace = "tools/host_fs_meta.py", old = 'pack("<I", generation)', new = 'pack("<I", 0)', fail = "vector RESOURCE_CHECK" },
+]
+
+[[check]]
+id = "lan_link_contract"
+x86_seconds = { pc98 = 1 }
+ppc_seconds = { powermac = 1 }
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "2. 線上形式と操作の寿命" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/net/link.h", "sys/kern/io_work.h", "tests/support/fixtures/lan_link_contract.c"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "両機種で FG・時計・IRQ 判定と既存 tick の関数型が呼出し契約に一致"
+limits = "宣言のみ。排他と期限の動作は E0b 以降"
+gates = ["push", "main"]
+mutations = [
+    { id = "slice_type", config = "pc98", when = "after_build", replace = "sys/net/link.h", old = "link_dispatch_fg(struct io_slice *slice)", new = "link_dispatch_fg(void *slice)", fail = "link declaration mismatch" },
+    { id = "short_clock", config = "powermac", when = "after_build", replace = "sys/net/link.h", old = "u32 link_last_fg_jiffy", new = "u16 link_last_fg_jiffy", fail = "link declaration mismatch" },
+    { id = "rescue_arg", config = "pc98", when = "after_build", replace = "sys/net/link.h", old = "link_irq_rescue_due(u32 now_jiffy)", new = "link_irq_rescue_due(void)", fail = "link declaration mismatch" },
+    { id = "tick_arg", config = "powermac", when = "after_build", replace = "sys/net/link.h", old = "void link_tick(void)", new = "void link_tick(u32 now_jiffy)", fail = "link declaration mismatch" },
+]
+
+[[check]]
+id = "lan_bulk_capacity"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "6. W2 へ渡す容量契約" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/net/nic.h", "tests/support/fixtures/lan_bulk_capacity_host.c"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "制御枠・未着予約を差し引き、各段の最小容量で追加広告を制限"
+limits = "実機、link と NIC の統合は後段"
+gates = ["push", "main"]
+mutations = [
+    { id = "ignore_rxq", config = "local", when = "after_build", replace = "sys/net/nic.h", old = "ring < rxq ? ring : rxq", new = "ring < rxq ? ring : ring", fail = "bulk capacity mismatch" },
+    { id = "page_round", config = "local", when = "after_build", replace = "sys/net/nic.h", old = " / 5u", new = " / 4u", fail = "bulk capacity mismatch" },
+    { id = "control_slot", config = "local", when = "after_build", replace = "sys/net/nic.h", old = " - 1u", new = " - 0u", fail = "bulk capacity mismatch" },
+    { id = "reservation", config = "local", when = "after_build", replace = "sys/net/nic.h", old = "free_slots - reserved_slots", new = "free_slots", fail = "bulk capacity mismatch" },
+    { id = "window_cap", config = "local", when = "after_build", replace = "sys/net/nic.h", old = "32u", new = "33u", fail = "bulk capacity mismatch" },
 ]
 
 [[check]]
