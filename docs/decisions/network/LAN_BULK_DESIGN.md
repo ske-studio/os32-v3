@@ -224,12 +224,12 @@ int lan_bulk_step(void *t, struct io_slice *s) { /* 擬似コード、所有者�
 |E0c 試験|hostsvc-boot: `hostsvc_boot_host.c (旧版 7fe738067b67)`|通常 FG 駆動と 10 jiffy 無活動時の IRQ0 救済を検証する|
 |E0c 試験|hostsvc-nic: `hostsvc_nic_host.c (旧版 fbeb1c91b642)` の `link_tick()`・`test_hostsvc_nic.py (旧版 144988ea1d46)`|通常 FG と IRQ0 救済の駆動・変異を分けて検証する|
 |E0c 試験|net-rx-work-host: `net_rx_work_host.c (旧版 0d7823568fbf)`|FG の LINK 消費と 10 jiffy 救済を検証し旧 wrapper 保証との世代差を解消する|
-|E|sys/net/link.c 変更100|失効・送信優先・bulk接続、D/E0c後|
+|E|sys/net/link.c 変更100|失効・送信優先・bulk接続、共有予約と WINDOW・OPENED/ACK の送出、D/E0c後|
 |F|tools/host_agent.py 変更100|bulk dispatch・LIST・送出、C後Eと並列可|
 |G|sys/net/nic.h 変更70|W2容量予約・予算口とNetNicOps.fg_service、Bに先行可|
 |G1|sys/dev/net/ne2000/nic_lgy98.c 変更60|NE2Kのfg_serviceをne2k_bhへ接続、G後（adapter所在を実装時照合）|
-|H/H1|sys/net/nic_rx.c、sys/net/nic.h 変更180|既存FG取り込み維持、link23枠/共有予約、G後（改め: E0b の欠けの補い を見る）|
-|H1 試験|nic.h の公開口から実キューを操作|途中取り出し後の FIFO・空き枠再利用、reset 後の再充填、SFS 指定の拒否を確認。添字復元・protocol 判定の削除、予約済み枠の再広告で失敗|
+|H/H1|sys/net/nic_rx.c、sys/net/nic.h 変更180|既存FG取り込み維持、link23枠・SFS4枠、G後（改め: E0b の欠けの補い を見る）|
+|H1 試験|nic.h の公開口から実キューを操作|途中取り出し後の FIFO・空き枠再利用、reset 後の再充填、SFS 指定の拒否を確認。添字復元・protocol 判定の削除で失敗|
 |H2a|sys/dev/net/e82557/e82557_regs.h 変更30|RFD23・DMAサイズ、G後|
 |H2b|sys/dev/net/e82557/e82557_desc.c 変更100|ring初期化/周回/回収、H2a後|
 |H2c|sys/dev/net/e82557/e82557.c 変更60|DMA領域確保・境界検証、H2b後|
@@ -372,7 +372,7 @@ int (*fg_service)(struct io_slice *slice);
 
 |段|変更先・計算|受入|
 |---|---|---|
-|H1|sys/net/nic_rx.c の配列・満杯判定・head/tail 剰余を queue 別にする。link は23枠、SFS は4枠。link 増分28,842B、bulk 本文保持 C3→22 は概算19,760B|各 queue の満杯→1枚解放→wrap、最終制御枠を DATA が消費しないこと、既存 DATA と bulk の同時広告|
+|H1|sys/net/nic_rx.c の配列・満杯判定・head/tail 剰余を queue 別にする。link は23枠、SFS は4枠。link 増分28,842B、bulk 本文保持 C3→22 は概算19,760B|各 queue の満杯→1枚解放→wrap。最終制御枠の予約と既存 DATA・bulk の同時広告は E で確認|
 |H2|e82557 RFD 8→23。1616+23×1552=37,312B。DMA 確保と検査・descriptor 初期化を一緒に更新、64KiB 境界内に置く|割付失敗・全 RFD 使用・RNR から再開・先頭周回。旧8件を超える16/22の実 credit を確認|
 |H2n|ne2000.c の RXQ 8枠も制御込み17/23枠を収容する場合に広げる。利用可能 RX ページは実際の rx_start/stop、TX、管理ページから算出。5C+6 は86/116ページ|16KiB 機を16/22扱いしない。32KiB 機も ring と RXQ の小さい方を採用し、不足時の実 C を記録|
 
@@ -445,10 +445,15 @@ int (*fg_service)(struct io_slice *slice);
 
 #### E0b の欠けの補い (2026-12-19、PM 決定、設計者 astra)
 
+**r2→r3 の変更**
+
+- P1・容量取得：G1・H2・H3 が各 NIC の個別容量を E の allocator に渡す。
+- P1・旧窓：H1 は旧 credit の値を保つ。共有予約、単位換算、絶対値窓の再広告条件は E が担当する。
+- P2・担当ファイル：§8 の WINDOW 送出変更を E の sys/net/link.c に割り当てる。
+
 **r1→r2 の変更**
 
 - P1・FG の返値：E0b は link の作業だけを数え、due は E0c の NIC 所有者が扱う。
-- P1・credit：H1 に共有予約と旧広告への接続、E に bulk 広告への接続を割り当てる。
 - P2・reset：初回と reset 時に全添字と count を初期化する。
 - P2・取り出し対象：選択取り出しは NET_RX_LINK 専用とする。
 - P2・救済予算：tick 予算切れでは取り出しを飛ばして期限処理へ進む。
@@ -497,15 +502,13 @@ int net_rx_take_match(u16 protocol, int (*match)(const u8 *frame, u32 len),
   成功時は後続の使用中添字を一つ詰め、抜いた添字を空き側に戻す。残留フレームは元の枠に保つ。
 - enqueue は空き側の先頭を使い、通常の net_rx_take は使用中の先頭を抜く。
   空き数は従来どおり容量 − count。成功した取り出しだけが count を 1 減らす。
-- §6 追記の H1 と同じ変更で配列・満杯判定を queue 別にし、link 23 枠と SFS 4 枠、
-  最終制御枠の予約を保つ。SFS は従来の FIFO を使う。
-- H1 が §6 の共有 allocator を実装する。net_rx_credit_bytes() は NIC の byte 容量を返す。
-  H1 は旧 DATA/WDATA の広告時に、AC-NET-1 の旧 page credit を上限に、NIC と共通 queue の
-  未予約分で裏付けられる窓までに絞り、拡大分を送出前に予約する。既存窓を維持できる間は旧値を保つ。
-  最終制御枠と未着分を一度だけ控除し、初着・引渡し・失効で §6 のとおり振替・解放する。
-- G の sys/net/nic.h の net_bulk_*_capacity は容量計算を担当する。E の bulk 接続で
-  OPENED/ACK の広告前に同じ allocator を呼び、NIC・共通 queue・保存枠の最小値まで予約する。
-  H1 の実体試験では旧窓と bulk 窓の両方を要求し、同じ空き枠を二重に許可しないことを確認する。
+- H1 は配列・満杯判定・head/tail の剰余を queue 別にする。link は 23 枠、SFS は従来の FIFO で 4 枠とする。
+- H1 は sys/net/link.c の link_credit_pages() が sys/net/nic.c の net_rx_credit_bytes() を通じて各 NIC の rx_credit_bytes から得る値をそのまま広告する。
+  現行の旧 credit は NIC 容量だけで決まり、sys/net/nic_rx.c の RX_SLOTS（4 枠）は計算に入らない。link を 23 枠に広げても広告値は同じで、受けられる枚数だけが増える。
+- E は sys/net/link.c の bulk 接続時に共有予約の allocator を導入する。旧 WINDOW の 256 B 単位と bulk 予約のフレーム単位の換算、および既存予約を踏まえた絶対値窓の再広告条件をこの段で定め、WINDOW と OPENED/ACK の送出に適用する。
+  E の試験で旧窓と bulk 窓が同じ枠を二重に広告しないことを確認する。
+- G1 は NE2K の ring ページと RXQ 枠を個別に、H2 は 82557 の RFD、H3 は GEM の FIFO の空き容量を allocator に渡す口を NetNicOps または各 adapter に加える。
+- 送り項目：容量を渡す口の形は E の前に設計で決める。
 - 手本は FreeBSD の sys/sys/queue.h の STAILQ_REMOVE（途中の要素を外し、残りの順序を保つ）。
 
 **FG の返値と段順**
@@ -517,3 +520,5 @@ int net_rx_take_match(u16 protocol, int (*match)(const u8 *frame, u32 len),
 - H1 のキュー試験で途中の枠を抜いた後の順序・空き数・再利用を確認する。
   E0b のホスト試験は実キューに DATA → ACK と入れ、救済 1 回で ACK だけを処理し、
   次の通常取り出しが同じ DATA を返すことを確認する。E0c は IRQ0 からの結線を検証する。
+
+反論なし。
