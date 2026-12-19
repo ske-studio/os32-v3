@@ -50,7 +50,7 @@
 
 #define NE2K_TXQ_SLOTS       4
 
-#define NE2K_RXQ_SLOTS       8
+#define NE2K_RXQ_SLOTS       23     /* H2n: 22 BULK_DATA + 1 control */
 #define NE2K_RXQ_SLOT_BYTES  (NE2K_ETH_MAX_LEN + NE2K_PIO_PAD_BYTES)     /* 奇数末尾 word の余白 */
 
 /* 待ち時間の上限 (M0 で決めた値。実機余裕は M5 で見直す) */

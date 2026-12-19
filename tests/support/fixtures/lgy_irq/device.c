@@ -100,6 +100,24 @@ void link_l1_bulk(unsigned int n, unsigned int len) {}
 void link_l2_stream(unsigned int n, unsigned int len, unsigned int drop) {}
 void link_l3_service(void) {}
 
+/* LAN_BULK_DESIGN §6 H2n: separate ring pages and host queue slots,
+ * reserve six pages and one slot for control before counting bulk frames. */
+static int capacity_matches(u8 ram_pages, unsigned int empty_pages,
+                            unsigned int queued, unsigned int expected)
+{
+    unsigned int pages, slots, ring_bulk, queue_bulk;
+    nic.cfg.ram_page_first = LGY98_RAM_PAGE_FIRST;
+    nic.ram_pages = ram_pages;
+    configure_ring_bounds();
+    program_ring();
+    nic.rxq_count = queued;
+    pages = ne2k_rx_ring_free_pages();
+    slots = ne2k_rx_queue_free();
+    ring_bulk = (pages - 6) / 5;
+    queue_bulk = slots ? slots - 1 : 0;
+    return pages == empty_pages && (ring_bulk < queue_bulk ? ring_bulk : queue_bulk) == expected;
+}
+
 int exercise(void)
 {
     struct io_slice slice = {.max_units = 100};
@@ -179,6 +197,9 @@ int exercise(void)
     ne2k_irq_shared(5, NULL);
     ne2k_bh(NULL, &slice);
     if (nic.txq_count || !nic.tx_busy) return 8;
+    if (!capacity_matches(64, 57, 0, 10) || !capacity_matches(128, 121, 0, 22) ||
+        !capacity_matches(128, 121, 6, 16) || !capacity_matches(128, 121, 22, 0))
+        return 12;
     return 0;
 }
 #ifdef LGY_SHARED_FG_TEST

@@ -5351,10 +5351,12 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "IRQ 拒否時は未公開、受信は CURR まで回収し、OVW はリング回収後に ACK、送信中だけなら BH は DONE"
+expect = "IRQ 拒否時は未公開、受信は CURR まで回収し、OVW はリング回収後に ACK、送信中だけなら BH は DONE。LAN_BULK_DESIGN §6 H2n の NIC 上限は空の 16/32 KiB で C10/22、32 KiB で RXQ を6枠使うと C16"
 limits = "DP8390D のポート模型。実カードの共有線と割り込みの時間は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "restore_eight_rx_slots", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "NE2K_RXQ_SLOTS       23", new = "NE2K_RXQ_SLOTS       8", fail = "FAIL H2n capacity" },
+    { id = "count_boundary_page", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "return (b + size - c) % size;", new = "return 1 + (b + size - c) % size;", fail = "FAIL H2n capacity" },
     { id = "ignore_ovw_during_drain", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000_data.inc", old = "if (isr & NE2K_ISR_OVW) {\n            ovw_begin", new = "if (0) {\n            ovw_begin", fail = "FAIL OVW during drain" },
     { id = "restore_nic_tick", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000_control.inc", old = "int ne2k_init(const struct ne2k_config *config)\n{\n    int rc;", new = "#include \"tick.h\"\n#include \"tick_order.h\"\nstatic void ne2k_timer_tick(void) { if (nic.state == NE2K_STATE_RUNNING) { ne2k_enter(); ne2k_leave(); } }\nint ne2k_init(const struct ne2k_config *config)\n{\n    int rc;\n    tick_register(PC98_TICK_NE2K, ne2k_timer_tick);", fail = "FAIL periodic NIC registration" },
     { id = "poll_curr_on_leave", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "nic.need_rx |= isr;", new = "nic.need_rx |= isr; if (read_curr() != nic.rx_next) nic.need_rx |= NE2K_ISR_PRX;", fail = "FAIL CURR outside drain" },
