@@ -315,12 +315,11 @@ static void link_resync(void)
         link_start_hello(link_sess, (u16)(link_epoch + 1));
 }
 
-static int link_old_control(const u8 *frame, u32 len)
+static int link_legacy_op(const u8 *frame, u32 len)
 {
     if (len < LINK_ETH_HDR_LEN + LINK_HDR_LEN) return 0;
     u8 op = frame[LINK_ETH_HDR_LEN + LINK_OFF_OP];
-    return op >= LINK_OP_HELLO && op <= LINK_OP_NOTIFY &&
-           op != LINK_OP_DATA && op != LINK_OP_WDATA;
+    return op >= LINK_OP_HELLO && op <= LINK_OP_NOTIFY;
 }
 
 #include "link_rx.inc"
@@ -704,12 +703,14 @@ int link_dispatch_fg(struct io_slice *slice)
 {
     if (!link_fg_enter()) return IO_MORE;
     int result = IO_WAIT;
+    int progressed = 0;
     if (link_ready) {
         unsigned kind = link_fg_find();
         if (kind != FG_COUNT) {
             result = IO_MORE;
             if (io_slice_take(slice)) {
                 link_fg_unit(kind);
+                progressed = 1;
                 fg_next = (kind + 1) % FG_COUNT;
                 if (link_fg_find() == FG_COUNT) result = IO_DONE;
             } else {
@@ -717,7 +718,7 @@ int link_dispatch_fg(struct io_slice *slice)
             }
         }
     }
-    last_fg_jiffy = link_platform_now();
+    if (progressed || result == IO_WAIT) last_fg_jiffy = link_platform_now();
     link_fg_leave();
     return result;
 }
