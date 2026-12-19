@@ -1,0 +1,7 @@
+# 82441FX DBC (PCI 0:0.0 config 0x53) bit1 BWCE back on (pair of dbc_bwce_off.hwb).
+device h = bdf 0:0.0
+pciread8 h 0x53 -> d
+print "dbc before" d
+pciwrite8 h 0x53 d | 0x02
+pciread8 h 0x53 -> d
+print "dbc after" d
