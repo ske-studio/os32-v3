@@ -9,7 +9,9 @@ static u32 now, sent, received;
 static int rx_budget = 1;
 static const u8 ops[] = { LINK_OP_DATA, LINK_OP_ACK, 12, LINK_OP_WDATA,
                           LINK_OP_STATUS };
-static const u8 local[ETH_ALEN];
+static const u8 local[ETH_ALEN] = {2, 0, 0, 0, 0, 1};
+static const u8 peer[ETH_ALEN] = {2, 0, 0, 0, 0, 2};
+enum { SESSION = 3, EPOCH = 4, REQUEST = 5 };
 
 u32 link_platform_lock(void) { return irq_save(); }
 void link_platform_unlock(u32 flags) { irq_restore(flags); }
@@ -42,9 +44,16 @@ static int receive(void *out, u32 cap, u32 *len)
     if (received == sizeof(ops)) return OS32_ERR_AGAIN;
     *len = ETH_HLEN + LINK_HDR_LEN;
     kmemset(frame, 0, *len);
+    kmemcpy(frame, local, ETH_ALEN);
+    kmemcpy(frame + ETH_ALEN, peer, ETH_ALEN);
     frame[ETH_TYPE_OFF] = LINK_ETHERTYPE >> 8;
     frame[ETH_TYPE_OFF + 1] = LINK_ETHERTYPE & 255;
     frame[ETH_HLEN + LINK_OFF_OP] = ops[received++];
+    if (frame[ETH_HLEN + LINK_OFF_OP] == LINK_OP_ACK) {
+        le_write16(frame + ETH_HLEN + LINK_OFF_SESS, SESSION);
+        le_write16(frame + ETH_HLEN + LINK_OFF_EPOCH, EPOCH);
+        le_write32(frame + ETH_HLEN + LINK_OFF_RID, REQUEST);
+    }
     return 0;
 }
 
@@ -68,6 +77,7 @@ int main(void)
     CHECK(link_dispatch_fg(&slice) == IO_DONE && slice.units == 1 && sent == 1);
     now++;
     CHECK(link_dispatch_fg(&slice) == IO_WAIT && link_last_fg_jiffy() == now);
+    u32 fg_time = now;
     CHECK(!link_irq_rescue_due(now + 9) && link_irq_rescue_due(now + 10));
     CHECK(net_rx_demux_budget(&nic, local, 0, &budget) == sizeof(ops));
     CHECK(link_fg_enter());
@@ -81,17 +91,27 @@ int main(void)
     link_irq_rescue_tick();
     CHECK(net_rx_queued(NET_RX_LINK) == sizeof(ops) && sent == 2);
     CHECK(link_h[0].state == LINK_H_STALE && link_deadline[0].expired);
-    rx_budget = 1;
+    CHECK(link_last_fg_jiffy() == fg_time);
     now += LINK_RTO_TICKS;
     link_irq_rescue_tick();
     CHECK(sent == 3 && link_retransmits == 2);
+    link_state = LINK_S_UP;
+    link_sess = SESSION;
+    link_epoch = EPOCH;
+    kmemcpy(link_peer_mac, peer, ETH_ALEN);
+    link_h[1].state = LINK_H_SENT;
+    link_h[1].rid = REQUEST;
+    link_h[1].epoch = EPOCH;
+    rx_budget = 1;
+    link_irq_rescue_tick();
+    CHECK(link_h[1].req_acked && link_h[1].last_rx_tick == now);
+    CHECK(link_last_fg_jiffy() == fg_time);
     for (unsigned i = 0; i < sizeof(ops); i++) {
         if (i == 1) continue;
         CHECK(net_rx_take(NET_RX_LINK, out, sizeof(out), &len) == 0);
         CHECK(out[ETH_HLEN + LINK_OFF_OP] == ops[i]);
     }
     CHECK(!net_rx_queued(NET_RX_LINK));
-    link_state = LINK_S_UP;
     link_h[0].rel_pending = 0;
     link_notify_session(1, 1, 0, 0, 0);
     u8 pl[LINK_NOTIFY_DATA_OFF] = {0};
@@ -104,5 +124,15 @@ int main(void)
     CHECK(link_dispatch_fg(&slice) == IO_MORE && sent == before + 1);
     slice.units = 0;
     CHECK(link_dispatch_fg(&slice) == IO_DONE && sent == before + 2);
+    /* TX was selected with no RX pending. RX arrives before the retry. */
+    link_init(local);
+    slice.units = slice.max_units;
+    CHECK(link_dispatch_fg(&slice) == IO_MORE);
+    received = 0;
+    CHECK(net_rx_demux_budget(&nic, local, 0, &budget) == sizeof(ops));
+    before = sent;
+    slice.units = 0;
+    CHECK(link_dispatch_fg(&slice) == IO_MORE && sent == before + 1);
+    CHECK(net_rx_queued(NET_RX_LINK) == sizeof(ops));
     return 0;
 }

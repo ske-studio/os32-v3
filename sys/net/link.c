@@ -712,6 +712,8 @@ int link_dispatch_fg(struct io_slice *slice)
                 link_fg_unit(kind);
                 fg_next = (kind + 1) % FG_COUNT;
                 if (link_fg_find() == FG_COUNT) result = IO_DONE;
+            } else {
+                fg_next = kind;
             }
         }
     }

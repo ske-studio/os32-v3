@@ -17638,6 +17638,9 @@ expect = "共有所有と 10 jiffy の境界、実キューの旧制御 1 枚の
 limits = "NIC の IRQ0 結線は E0c"
 gates = ["push", "main"]
 mutations = [
+    { id = "lose_fg_position", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "fg_next = kind;", new = "(void)kind;", fail = "link rescue mismatch" },
+    { id = "skip_rescue_dispatch", config = "pc98", when = "after_build", replace = "sys/net/link_rx.inc", old = "link_dispatch(link_rxbuf, len);", new = "if (!rescue) link_dispatch(link_rxbuf, len);", fail = "link rescue mismatch" },
+    { id = "rescue_sets_clock", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "link_tick_round(1);", new = "link_tick_round(1); last_fg_jiffy = link_platform_now();", fail = "link rescue mismatch" },
     { id = "skip_fg_clock", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "last_fg_jiffy = link_platform_now();", new = "last_fg_jiffy = 0;", fail = "link rescue mismatch" },
     { id = "late_rescue", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "last_fg_jiffy >= 10u", new = "last_fg_jiffy > 10u", fail = "link rescue mismatch" },
     { id = "ignore_owner", config = "powermac", when = "after_build", replace = "sys/net/link.c", old = "return !link_busy && now_jiffy", new = "return now_jiffy", fail = "link rescue mismatch" },
