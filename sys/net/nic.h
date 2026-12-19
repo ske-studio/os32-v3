@@ -34,12 +34,21 @@ static inline u32 net_bulk_page_capacity(u32 free_pages, u32 reserved_pages)
     return pages > 6u ? (pages - 6u) / 5u : 0;
 }
 
-/* One control slot in the 82557 RFDs, GEM FIFO and link SW queue. */
+/* One control slot in the NE2K RXQ, 82557 RFDs, GEM FIFO and link SW queue. */
 static inline u32 net_bulk_slot_capacity(u32 free_slots, u32 reserved_slots)
 {
     if (free_slots <= reserved_slots)
         return 0;
     return free_slots - reserved_slots - 1u;
+}
+
+/* NE2K grants the smaller of the ring page capacity and RXQ slot capacity. */
+static inline u32 net_bulk_ne2k_capacity(u32 free_pages, u32 reserved_pages,
+                                         u32 free_slots, u32 reserved_slots)
+{
+    u32 ring = net_bulk_page_capacity(free_pages, reserved_pages);
+    u32 rxq = net_bulk_slot_capacity(free_slots, reserved_slots);
+    return ring < rxq ? ring : rxq;
 }
 
 static inline u32 net_bulk_capacity(u32 nic, u32 sw, u32 save)

@@ -19,5 +19,9 @@ int main(void)
         net_bulk_capacity(22, 22, 8) != 8 || net_bulk_capacity(3, 3, 0) ||
         net_bulk_capacity(40, 40, 40) != 32)
         return 3;
+    /* Ring permits 26 frames, but 23 RXQ slots must leave one for control. */
+    if (net_bulk_ne2k_capacity(138, 0, 23, 0) != 22 ||
+        net_bulk_ne2k_capacity(86, 0, 23, 0) != 16)
+        return 4;
     return 0;
 }

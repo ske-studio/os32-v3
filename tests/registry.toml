@@ -17357,6 +17357,7 @@ expect = "制御枠・未着予約を差し引き、各段の最小容量で追�
 limits = "実機、link と NIC の統合は後段"
 gates = ["push", "main"]
 mutations = [
+    { id = "ignore_rxq", config = "local", when = "after_build", replace = "sys/net/nic.h", old = "ring < rxq ? ring : rxq", new = "ring < rxq ? ring : ring", fail = "bulk capacity mismatch" },
     { id = "page_round", config = "local", when = "after_build", replace = "sys/net/nic.h", old = " / 5u", new = " / 4u", fail = "bulk capacity mismatch" },
     { id = "control_slot", config = "local", when = "after_build", replace = "sys/net/nic.h", old = " - 1u", new = " - 0u", fail = "bulk capacity mismatch" },
     { id = "reservation", config = "local", when = "after_build", replace = "sys/net/nic.h", old = "free_slots - reserved_slots", new = "free_slots", fail = "bulk capacity mismatch" },
