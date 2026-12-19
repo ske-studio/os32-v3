@@ -67,7 +67,7 @@ static int pending, idle_registered, unbind_due, link_due, poll_due;
 static u32 reset_due, last_idle_jiffy, batch_depth;
 static struct rx_work_budget batch_budget;
 static u32 last_rx_ms;
-static int rx_ms_valid;
+static int rx_ms_valid, link_more;
 static u32 last_idle_ms;
 static int idle_ms_valid;
 static int net_rx_idle(void *state, struct io_slice *slice);
@@ -143,6 +143,7 @@ static int bind_caps(const struct NetNicOps *ops, u32 caps)
             fixed_peer = 0;
             link_init(local_mac);
             pending = link_due = poll_due = unbind_due = 0;
+            link_more = 0;
             idle_ms_valid = 0;
             rx_ms_valid = 0;
             last_idle_jiffy = link_platform_now();
@@ -301,29 +302,13 @@ void net_rx_batch_end(void)
     if (batch_depth) batch_depth--;
 }
 
-/* IF=0, still owning the guard. Collapse IRQ requests to one absolute tick. */
+/* IF=0, still owning the NIC guard. */
 static void rx_finish(void)
 {
     if (poll_due && bound && bound->poll) {
         poll_due = 0;
         bound->poll();
         net_rx_schedule();
-    }
-    if (link_due && bound) {
-        link_due = 0;
-#ifdef TICK_PROBE
-        u32 now, hi;
-        if (link_due_clock_valid && !platform_clock_read_us(&now, &hi) &&
-            (u32)(now - link_due_start) > net_link_deferred_max_us)
-            net_link_deferred_max_us = now - link_due_start;
-        tick_probe_net_start();
-        tick_probe_net_begin(TP_NET0);
-        tick_probe_net_end(TP_NET0);
-#endif
-        link_tick();
-#ifdef TICK_PROBE
-        tick_probe_net_finish();
-#endif
     }
     ticking = 0;
     u32 resets = reset_due;
@@ -351,7 +336,7 @@ static int rx_service(int idle, struct io_slice *slice)
 {
     struct rx_work_budget local;
     struct rx_work_budget *b;
-    int count;
+    int count, link_result = IO_WAIT;
     if (!_irq_enabled() || kctx_irq_depth != 0) {
         net_rx_schedule();
         return 0;
@@ -365,6 +350,16 @@ static int rx_service(int idle, struct io_slice *slice)
     ticking = 1;
     if (idle) last_idle_jiffy = link_platform_now();
     pending = 0;
+    int dispatch = idle || link_due;
+#ifdef TICK_PROBE
+    if (link_due && link_due_clock_valid) {
+        u32 now, hi;
+        if (!platform_clock_read_us(&now, &hi) &&
+            now - link_due_start > net_link_deferred_max_us)
+            net_link_deferred_max_us = now - link_due_start;
+    }
+#endif
+    link_due = 0;
     /* FG1 only; keep poll and deferred link progress under the NIC guard.
      * This clock gates foreground work only: RTO still uses jiffies. */
     if (idle) {
@@ -373,7 +368,6 @@ static int rx_service(int idle, struct io_slice *slice)
             last_idle_ms = ms;
             idle_ms_valid = 1;
             if (bound->poll) bound->poll();
-            link_due = 1; /* Foreground progress, consumed by rx_finish. */
         } else if (bound->poll && net_rx_recent(NET_RX_ACTIVE_MS)) {
             bound->poll();
         }
@@ -384,12 +378,20 @@ static int rx_service(int idle, struct io_slice *slice)
         if (slice) rx_work_from_slice(b, slice);
         else rx_work_begin(b, net_perf().scan);
     }
+    int link_first = dispatch && link_more;
+    if (link_first && b->slice) link_result = link_dispatch_fg(b->slice);
     count = (int)net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, b);
+    if (dispatch) {
+        if (!b->slice) link_result = IO_MORE;
+        else if (!link_first) link_result = link_dispatch_fg(b->slice);
+        link_more = link_result == IO_MORE;
+    }
     flags = link_platform_lock();
+    if (!idle && link_result == IO_MORE) io_request(IO_SVC_NET_RX);
     rx_finish();
     link_platform_unlock(flags);
     if (unbind_due) net_unbind();
-    return count;
+    return idle ? link_result : count;
 }
 
 int net_rx_service(void) { return rx_service(0, 0); }
@@ -404,9 +406,10 @@ static int net_rx_idle(void *state, struct io_slice *slice)
     if (!bound) return IO_DONE;
     if (io_slice_limit(slice, NET_RX_WORK_LIMIT_US, net_perf().scan) < 0)
         return IO_MORE;
-    rx_service(1, slice);
-    /* Poll-only NICs need every FG pass; rx_service gates link at 1ms, poll stays active after RX. */
-    return bound && (bound->poll || pending) ? IO_MORE : IO_DONE;
+    int result = rx_service(1, slice);
+    /* Poll-only NICs need every FG pass. IRQ requests during dispatch survive. */
+    if (!bound) return IO_DONE;
+    return bound->poll || pending || link_due ? IO_MORE : result;
 }
 
 void net_tick(void)
@@ -440,17 +443,15 @@ void net_jiffy(void)
 #endif
     net_tick();
     if (bound) {
-        if (ticking) {
 #ifdef TICK_PROBE
-            u32 hi;
-            net_link_deferred++;
-            if (!link_due)
-                link_due_clock_valid = !platform_clock_read_us(&link_due_start, &hi);
+        u32 hi;
+        if (ticking) net_link_deferred++;
+        if (!link_due)
+            link_due_clock_valid = !platform_clock_read_us(&link_due_start, &hi);
 #endif
-            link_due = 1;
-            io_request(IO_SVC_NET_RX);
-        }
-        else {
+        link_due = 1;
+        io_request(IO_SVC_NET_RX);
+        if (!ticking) {
             ticking = 1;
             if (bound->poll && owner &&
                 (u32)(link_platform_now() - last_idle_jiffy) >= LINK_RX_IDLE_RESCUE_JIFFIES &&
@@ -464,7 +465,7 @@ void net_jiffy(void)
 #ifdef TICK_PROBE
             tick_probe_net_end(TP_NET0);
 #endif
-            link_tick();
+            if (link_irq_rescue_due(link_platform_now())) link_irq_rescue_tick();
 #ifdef TICK_PROBE
             tick_probe_net_finish();
 #endif

@@ -1,3 +1,4 @@
+#include "sys/kern/io_work.h"
 #include "sys/dev/net/e82557/e82557.c"
 #include "sys/dev/net/e82557/nic_e82557.c"
 #include "sys/fs/serialfs/sfs_lan.h"
@@ -131,7 +132,9 @@ u32 arch_tick_budget_elapsed(u32 base) { return 0; }
 static int clock_read(u32 *t,u32 *s,u32 *g) { static u32 tsc; *t=++tsc; *s=*g=1; return 0; }
 static int convert(u32 us,u32 s,u32 g,u32 *out) { *out=us; return 0; }
 void link_init(const u8 *mac) {}
-void link_tick(void) {}
+int link_dispatch_fg(struct io_slice *s) { return IO_WAIT; }
+int link_irq_rescue_due(u32 now) { return 0; }
+void link_irq_rescue_tick(void) {}
 void console_printf(u8 a, const char *fmt, ...) {}
 static int observed_get(void *ctx)
 {

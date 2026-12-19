@@ -159,8 +159,8 @@ void link_init(const u8 my_mac[ETH_ALEN]);
 /* LAN_BULK E0 単一所有契約 (PC-98 / PowerMac 共通)。
  * NIC は FG1・IF/EE=1 から短い irq_save 内で bound と ticking を確認し、
  * ticking を取り due を引き取って irq_restore。FG dispatch は割込許可で行う。
- * rx_finish の割込禁止区間では呼ばない。link 状態の所有は KAPI とも共有し、
- * 共有所有中は handle 世代を固定する。link 所有と NIC の ticking は相互待ちしない。
+ * rx_finish の割込禁止区間では呼ばない。共有 busy は FG と IRQ0 救済の間で使い、
+ * KAPI は従来の割込禁止区間で状態を確定する。link 所有と NIC の ticking は相互待ちしない。
  * 所有中に待機・アプリ callback を行わない。
  * FG 完了時に最後の FG jiffy を記録。短い irq_save で pending/reset/unbind
  * を既存順に引き渡して ticking を解放する。所有中の IRQ は link_due を記すだけ。
@@ -187,7 +187,7 @@ u32 link_last_fg_jiffy(void);
 int link_irq_rescue_due(u32 now_jiffy);
 void link_irq_rescue_tick(void);
 
-/* 既存の tick 入口。E0c で IRQ 呼び出しを上の救済条件に接続する。 */
+/* 既存の tick 入口。IRQ0 は上の救済専用入口を使う。 */
 void link_tick(void);
 
 /* A8/A11 contract, IRQ0 with IF=0. After validated RESPONSE (including

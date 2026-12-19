@@ -570,3 +570,9 @@ host API の実体を直接呼ぶ前景の経路は、アプリの syscall の�
 共有 busy は FG と IRQ0 救済の間で使う。§8 は E0k を取り下げ、E0c は E0b の後に結線する。
 E0c への送り項目：sys/net/link.h の「所有は KAPI とも共有」「共有所有中は handle 世代を固定」をこの区別に合わせる。
 - 確定 (2026-12-19、sol の第 1 回で条件付きの承認、PM が反映): 「E0k の取り下げ」に PowerMac の前景の直接の呼び元 (pm_lan_poll の系) と J の callback 禁止を根拠として足し、読み替えの参照を §5 の今の箇条に直した。
+
+#### E0c で設計者が決めたこと
+
+- 登録済み NET_RX の FG 周回は毎回、直接の RX 入口は link_due を引き取った時に link を再確認する。直接入口は従来の受信数を返す。
+- demux と link は同じ RX 予算の slice（provider、batch、または既存の局所 slice）を使う。通常は demux の後、link が MORE を返した次の機会は先に link を試し、受信走査による予算の使い切りを続けない。
+- IRQ0 の due は FG 入口で計測して引き取る。処理中の due、pending、継続 poll は provider の MORE に合流し、それ以外は link の返値を渡す。
