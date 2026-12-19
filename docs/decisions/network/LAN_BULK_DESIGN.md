@@ -217,7 +217,8 @@ int lan_bulk_step(void *t, struct io_slice *s) { /* 擬似コード、所有者�
 |Cw|tools/host_bulk_io.py 新160|pwrite/close workerと完了キュー、Cの口確定後|
 |D|sys/net/link_rx.inc 変更60|新op長さ/世代検証・dispatch、B後|
 |E0a|sys/net/link.h 変更50|通常FG＋IRQ0救済の単一所有口/不変条件、A後|
-|E0b|sys/net/link.c 変更180|通常dispatchをFG化・共有busy/最終FG時刻・救済、E0a・H1後（改め: E0b の欠けの補い を見る）|
+|E0b|sys/net/link.c、sys/net/link_rx.inc 変更180|通常dispatchをFG化・共有busy/最終FG時刻・救済、E0a・H1後（改め: E0b の欠けの補い を見る）|
+|E0b 試験|link の実体と実キュー|DATA → ACK の救済で ACK だけを抜く。予算切れなら両方を残して期限処理を進める。先頭取り出し・予算判定削除の各変異で失敗|
 |E0k|sys/net/link_host_api.inc 変更100|KAPIをFG所有guardへ置換、E0b後|
 |E0c|sys/net/nic.c 変更100|IRQ0の10jiffy/busy条件付きlink救済、既存RX接続、E0k/G後|
 |E0c 試験|hostsvc-boot: `hostsvc_boot_host.c (旧版 7fe738067b67)`|通常 FG 駆動と 10 jiffy 無活動時の IRQ0 救済を検証する|
@@ -227,7 +228,8 @@ int lan_bulk_step(void *t, struct io_slice *s) { /* 擬似コード、所有者�
 |F|tools/host_agent.py 変更100|bulk dispatch・LIST・送出、C後Eと並列可|
 |G|sys/net/nic.h 変更70|W2容量予約・予算口とNetNicOps.fg_service、Bに先行可|
 |G1|sys/dev/net/ne2000/nic_lgy98.c 変更60|NE2Kのfg_serviceをne2k_bhへ接続、G後（adapter所在を実装時照合）|
-|H/H1|sys/net/nic_rx.c 変更180|既存FG取り込み維持、link23枠/共有予約、G後（改め: E0b の欠けの補い を見る）|
+|H/H1|sys/net/nic_rx.c、sys/net/nic.h 変更180|既存FG取り込み維持、link23枠/共有予約、G後（改め: E0b の欠けの補い を見る）|
+|H1 試験|nic.h の公開口から実キューを操作|途中取り出し後の FIFO・空き枠再利用、reset 後の再充填、SFS 指定の拒否を確認。添字復元・protocol 判定の削除、予約済み枠の再広告で失敗|
 |H2a|sys/dev/net/e82557/e82557_regs.h 変更30|RFD23・DMAサイズ、G後|
 |H2b|sys/dev/net/e82557/e82557_desc.c 変更100|ring初期化/周回/回収、H2a後|
 |H2c|sys/dev/net/e82557/e82557.c 変更60|DMA領域確保・境界検証、H2b後|
@@ -443,6 +445,15 @@ int (*fg_service)(struct io_slice *slice);
 
 #### E0b の欠けの補い (2026-12-19、PM 決定、設計者 astra)
 
+**r1→r2 の変更**
+
+- P1・FG の返値：E0b は link の作業だけを数え、due は E0c の NIC 所有者が扱う。
+- P1・credit：H1 に共有予約と旧広告への接続、E に bulk 広告への接続を割り当てる。
+- P2・reset：初回と reset 時に全添字と count を初期化する。
+- P2・取り出し対象：選択取り出しは NET_RX_LINK 専用とする。
+- P2・救済予算：tick 予算切れでは取り出しを飛ばして期限処理へ進む。
+- P2・§8：E0b と H1 の担当ファイル、実体試験と変異を追記する。
+
 **IRQ0 の入口（E0b、N3）**
 
 ```c
@@ -464,7 +475,7 @@ if (link_irq_rescue_due(now_jiffy))
 
 |救済の処理|1 周回の範囲|
 |---|---|
-|RX pump|op 1..11 のうち DATA/WDATA を除いた最古の 1 枚まで。残りは FG に残す|
+|RX pump|op 1..11 のうち DATA/WDATA を除いた最古の 1 枚まで。残りは FG に残す。link_rx_pump の tick 予算判定を維持し、予算取得に失敗したら取り出さず期限処理へ進む|
 |deadlines・timers・notify|一致が 0 枚でも通常どおり進める。HELLO 再送を含む|
 |tx_round|旧 op の送信を進める。新 op と bulk の送信、bulk の保存、Tier dispatch は FG の担当|
 
@@ -476,23 +487,32 @@ int net_rx_take_match(u16 protocol, int (*match)(const u8 *frame, u32 len),
                       void *out, u32 cap, u32 *len);
 ```
 
-- 救済は NET_RX_LINK を指定する。sys/net/link.c の判定関数が長さを確認して旧制御を選ぶ。
+- net_rx_take_match は NET_RX_LINK 専用。SFS の指定も OS32_ERR_INVAL。sys/net/link.c の判定関数が長さを確認して旧制御を選ぶ。
   判定関数は状態を変えず、キュー所有者は op を解釈しない。
 - キュー内だけを受信順に走査する。割込禁止のまま最初の一致を out にコピーし、成功は 0。
   一致なしは OS32_ERR_AGAIN。容量不足は必要長を *len に返して OS32_ERR_NOSPC とし、枠を保持する。
   対象外の protocol、NULL の match・out・len は OS32_ERR_INVAL。
 - link の RxQueue は u8 の添字 23 項を持ち、先頭 count 項を受信順、残りを空き枠とする。
+  初回使用時と net_rx_reset() 時に順序表を添字 0〜22 の昇順に戻し、count を 0 にする。
   成功時は後続の使用中添字を一つ詰め、抜いた添字を空き側に戻す。残留フレームは元の枠に保つ。
 - enqueue は空き側の先頭を使い、通常の net_rx_take は使用中の先頭を抜く。
   空き数は従来どおり容量 − count。成功した取り出しだけが count を 1 減らす。
 - §6 追記の H1 と同じ変更で配列・満杯判定を queue 別にし、link 23 枠と SFS 4 枠、
   最終制御枠の予約を保つ。SFS は従来の FIFO を使う。
+- H1 が §6 の共有 allocator を実装する。net_rx_credit_bytes() は NIC の byte 容量を返す。
+  H1 は旧 DATA/WDATA の広告時に、AC-NET-1 の旧 page credit を上限に、NIC と共通 queue の
+  未予約分で裏付けられる窓までに絞り、拡大分を送出前に予約する。既存窓を維持できる間は旧値を保つ。
+  最終制御枠と未着分を一度だけ控除し、初着・引渡し・失効で §6 のとおり振替・解放する。
+- G の sys/net/nic.h の net_bulk_*_capacity は容量計算を担当する。E の bulk 接続で
+  OPENED/ACK の広告前に同じ allocator を呼び、NIC・共通 queue・保存枠の最小値まで予約する。
+  H1 の実体試験では旧窓と bulk 窓の両方を要求し、同じ空き枠を二重に許可しないことを確認する。
 - 手本は FreeBSD の sys/sys/queue.h の STAILQ_REMOVE（途中の要素を外し、残りの順序を保つ）。
 
 **FG の返値と段順**
 
-- E0b では所有中の IRQ が記した未処理の link_due を IO_MORE に数える。次の FG 周回で
-  due を一度引き取って期限と受信を再確認でき、所有中に届いた仕事を IO_WAIT で終えずに済む。
+- E0b の link_dispatch_fg は共有 busy による再入時の IO_MORE を保ち、通常は link 自身の作業だけで MORE/DONE/WAIT を決める。
+- E0c で sys/net/nic.c が static の link_due を FG 周回の入口で引き取り、期限と受信を再確認する。
+  FG 経路で link_dispatch_fg を呼んだ後、所有中に IRQ が新たに記した due が残れば IO_MORE を返し、それ以外は link の返値を返す。
 - §8 は G（現 main で完了）→ H1 → E0b → E0k → E0c とする。E0a は引き続き E0b の前提。
 - H1 のキュー試験で途中の枠を抜いた後の順序・空き数・再利用を確認する。
   E0b のホスト試験は実キューに DATA → ACK と入れ、救済 1 回で ACK だけを処理し、
