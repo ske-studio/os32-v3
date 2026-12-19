@@ -1,3 +1,4 @@
+/* LAN_BULK_DESIGN §5 G1: shared FG takes before the first device unit. */
 /* LAN_BULK_DESIGN 追記 (2026-12-19) E0・N1・N3、確定 (E0b・E0k の取り下げ) */
 #include "sys/net/nic.h"
 #include "sys/net/rx_work.h"
@@ -13,6 +14,7 @@ volatile u32 kctx_irq_depth;
 u32 link_hello_ok;
 u8 link_peer_mac[6];
 static u32 now, requests, links, peeks, receives, polls, packets;
+static u32 fg_tx, fg_status, fg_rx, fg_rx_budget;
 static int nested_tick, exhaust, allow_rescue = 1;
 static const struct io_desc *provider;
 static struct io_slice slice;
@@ -67,7 +69,15 @@ static enum NetRxState test_rx_state(void) { return NET_RX_FULL; }
 void e82557_get_mac(u8 *mac) {}
 u32 e82557_rx_free(void) { return 0; }
 int e82557_send(const void *p, u32 n) { return 0; }
-int e82557_recv(void *p, u32 cap, u32 *len) { return -1; }
+int e82557_fg_service(struct io_slice *s) { return IO_WAIT; }
+int e82557_recv_ready(void *p, u32 cap, u32 *len) { return -1; }
+static int ne2k_calls;
+int ne2k_fg_service(struct io_slice *s)
+{
+    if (s != &slice || !model_if) bad_dispatch = 1;
+    ne2k_calls++;
+    return IO_WAIT;
+}
 int ne2k_state(void) { return NE2K_STATE_RUNNING; }
 void ne2k_get_mac(u8 mac[6]) {}
 unsigned ne2k_rx_ring_free_pages(void) { return 0; }
@@ -79,15 +89,18 @@ static unsigned long long tb(void *ctx) { return now; }
 static struct gem device = { .io.tb = tb };
 struct gem *pm_lan_running_gem(u8 *mac) { return &device; }
 int gem_tx(struct gem *g, const void *p, u32 n) { return GEM_OK; }
-static int poll_uses_slice;
+
 int gem_poll(struct gem *g, unsigned long long t, u32 budget)
 {
     polls++;
-    if (poll_uses_slice) io_slice_take(&slice);
+
     return GEM_OK;
 }
+int gem_poll_status(struct gem *g, unsigned long long t) { fg_status++; return gem_poll(g, t, 0); }
+int gem_tx_reclaim(struct gem *g, unsigned long long t, u32 budget) { fg_tx++; return GEM_OK; }
 int gem_rx_some(struct gem *g, void *p, u32 cap, u32 *len, u32 *budget)
 {
+    if (model_if) { fg_rx++; fg_rx_budget = *budget; }
     if (!packets) return GEM_AGAIN;
     packets--;
     (*budget)--;
@@ -181,6 +194,8 @@ int exercise(int gem)
     if (!rx_work_take(&b) || rx_work_take(&b)) return 24;
     rx_work_from_slice_capped(&b, &slice);
     if (!rx_work_take(&b) || rx_work_take(&b)) return 25;
+    rx_work_from_shared(&b, &slice);
+    if (rx_work_take(&b)) return 34;
     if (gem && (net_adapter_register_named(PM_NET_NIC_GEM, 3, &net_gem_adapter, 0) ||
                 net_start(NET_NIC_AUTO, 0))) return 14;
     if (gem) net_unbind();
@@ -194,7 +209,10 @@ int exercise(int gem)
     if (net_rx_state() != NET_RX_DOWN) return 18;
     int rc = interrupt_adapter("82557");
     if (rc) return rc;
-    if (!gem) return interrupt_adapter("lgy98");
+    if (!gem) {
+        rc = interrupt_adapter("lgy98");
+        return rc ? rc : ne2k_calls ? 0 : 35;
+    }
     if (net_adapter_register_named(PM_NET_NIC_GEM, 3, &net_gem_adapter, 0) ||
         net_start(PM_NET_NIC_GEM, 0)) return 7;
     now++;
@@ -208,12 +226,15 @@ int exercise(int gem)
     allow_rescue = 1;
     jiffy();
     if (delivered != 1 || peeks != 2) return 10;
+    slice.max_units = 1;
+    slice.units = 0;
     nested_tick = 1;
-    if (step() != IO_MORE || polls != 5) return 11;
+    if (step() != IO_MORE || polls != 4) return 11;
+
     now++;
     jiffy();
     if (peeks != 2) return 12;
-    poll_uses_slice = 1;
+
     link_result = IO_DONE;
     slice.max_units = 1;
     slice.units = 0;
@@ -221,8 +242,20 @@ int exercise(int gem)
     now++;
     slice.units = 0;
     if (step() != IO_MORE || last_fg != now) return 33;
-    poll_uses_slice = 0;
+
     link_result = IO_WAIT;
+    /* G1: an empty slice holds the phase; subsequent device units rotate. */
+    slice.max_units = slice.units = 0;
+    u32 observed = fg_status + fg_tx + fg_rx;
+    step();
+    if (fg_status + fg_tx + fg_rx != observed) return 36;
+    for (int i = 0; i < 3; i++) {
+        slice.max_units = 4;
+        slice.units = 0;
+        step();
+    }
+    if (fg_status + fg_tx + fg_rx != observed + 3 || !fg_rx || fg_rx_budget != 1)
+        return 37;
     net_unbind();
     return interrupt_adapter("82557");
 }

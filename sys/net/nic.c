@@ -67,7 +67,7 @@ static int pending, idle_registered, unbind_due, link_due, poll_due;
 static u32 reset_due, last_idle_jiffy, batch_depth;
 static struct rx_work_budget batch_budget;
 static u32 last_rx_ms;
-static int rx_ms_valid, link_more;
+static int rx_ms_valid, link_more, rx_first;
 static u32 last_idle_ms;
 static int idle_ms_valid;
 static int net_rx_idle(void *state, struct io_slice *slice);
@@ -143,7 +143,7 @@ static int bind_caps(const struct NetNicOps *ops, u32 caps)
             fixed_peer = 0;
             link_init(local_mac);
             pending = link_due = poll_due = unbind_due = 0;
-            link_more = 0;
+            rx_first = link_more = 0;
             idle_ms_valid = 0;
             rx_ms_valid = 0;
             last_idle_jiffy = link_platform_now();
@@ -368,10 +368,15 @@ static int rx_service(int idle, struct io_slice *slice)
     }
     int link_first = dispatch && link_more;
     if (link_first && b->slice) link_result = link_dispatch_fg(b->slice);
+    int device_result = IO_WAIT;
+    int shared = bound->fg_service && !batch_depth;
+    if (shared) rx_work_from_shared(b, b->slice);
+    int demux_first = shared && rx_first;
+    if (demux_first)
+        count = (int)net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, b);
+    if (shared && b->slice) device_result = bound->fg_service(b->slice);
     flags = link_platform_lock();
-    /* FG1 only; keep poll and deferred link progress under the NIC guard.
-     * This clock gates foreground work only: RTO still uses jiffies. */
-    if (idle) {
+    if (idle && !bound->fg_service) {
         u32 ms = tick_clock_ms();
         if (!idle_ms_valid || ms != last_idle_ms) {
             last_idle_ms = ms;
@@ -382,13 +387,16 @@ static int rx_service(int idle, struct io_slice *slice)
         }
     }
     link_platform_unlock(flags);
-    count = (int)net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, b);
+    if (!demux_first)
+        count = (int)net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, b);
+    if (shared) rx_first = !b->used;
     if (dispatch) {
         if (!b->slice) link_result = IO_MORE;
         else if (!link_first) link_result = link_dispatch_fg(b->slice);
         link_more = link_result == IO_MORE;
     }
     flags = link_platform_lock();
+    if (device_result == IO_MORE) link_result = IO_MORE;
     if (!idle && link_result == IO_MORE) io_request(IO_SVC_NET_RX);
     rx_finish();
     link_platform_unlock(flags);
@@ -397,6 +405,7 @@ static int rx_service(int idle, struct io_slice *slice)
 }
 
 int net_rx_service(void) { return rx_service(0, 0); }
+int net_rx_service_slice(struct io_slice *slice) { return rx_service(0, slice); }
 int net_nic_poll_once(void) { return net_rx_service(); }
 
 static int net_rx_idle(void *state, struct io_slice *slice)
@@ -422,7 +431,7 @@ void net_tick(void)
         return;
     }
     if (ticking) {
-        poll_due = 1;
+        if (!bound->fg_service) poll_due = 1;
         io_request(IO_SVC_NET_RX);
     } else {
         ticking = 1;

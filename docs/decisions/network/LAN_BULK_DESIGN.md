@@ -585,3 +585,11 @@ E0c への送り項目：sys/net/link.h の「所有は KAPI とも共有」「�
 - E0c の FG は link_more の時に link → poll → demux の順で共有予算を使う。
 - nic_dispatch の模型も slice を消費し、予算切れが続くと最後の進捗から 10 jiffy で救済が入ることを検査する。
 - nic_dispatch のクロスコンパイラは CROSS_DIR 未設定時に ~/opt/cross を使う。
+
+#### G1 の実装で設計者が決めたこと (2026-12-19、設計者 astra)
+
+- §8 の G1 行の容量は送り項目。ring ページ・RXQ 枠を allocator に渡す口は E の前に設計する。
+- NE2K の共有入口と登録 BH は running と nic.busy を共有し、共有周回は下半分の内側で 1 単位を取る。単独 BH の batch と先行 demux は従来どおり。
+- 82557 の FG は RFD 1 件の確認・停止 RU の再開確認と、保留 TX の完了確認を交互に行う。共通 RX は確認済みの RFD を渡す。復旧の段進めは tick が所有する。
+- GEM の共有中は状態・watchdog、TX 1 件、RX descriptor 1 件を巡回する。初期化・切断後の reset/PHY は bind の外にある既存の機種サービスが進める。
+- 共有 FG で demux が予算を得られなければ次回は NIC より先に試す。link_more の優先、旧 IRQ poll・2 jiffy 回収は元の所有者に残し、共有 FG 中の IRQ は次回を要求する。

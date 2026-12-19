@@ -37,6 +37,7 @@ int e82557_link_wait_step(int link, int an_done, int an_en, u32 elapsed, u32 lim
 struct e82557_rx { u32 cons, dev, ready; };
 u8 *e82557_rfd(void *ring, u32 i);
 void e82557_rx_init(void *ring, u32 pa, struct e82557_rx *rx);
+int e82557_rx_scan_one(void *ring, struct e82557_rx *rx, int *rnr);
 void e82557_rx_scan(void *ring, struct e82557_rx *rx, int *rnr);
 void e82557_rfd_recycle(void *ring, struct e82557_rx *rx);
 void e82557_rx_reown(void *ring, const struct e82557_rx *rx);

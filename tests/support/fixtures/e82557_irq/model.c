@@ -153,7 +153,7 @@ static int deliver(void)
 
 int exercise(void)
 {
-    u8 frame[ETH_HLEN] = {0};
+    u8 frame[ETH_HLEN + 1] = {0};
     u32 len;
     model_if = 1;
     nic.dma.va = dma;
@@ -228,6 +228,19 @@ int exercise(void)
     irq_restore(flags);
     static const struct io_clock_ops clock = {clock_read, clock_convert, clock_us};
     io_clock_set_ops(&clock);
+    /* LAN_BULK_DESIGN §5 G1: a refused first take preserves both RFDs;
+     * one successful device take publishes exactly one for common RX. */
+    struct io_slice slice;
+    complete_frame(nic.rx.dev, 9, 1);
+    complete_frame((nic.rx.dev + 1) % E82557_RFD_COUNT, 10, 1);
+    require(!io_slice_begin(&slice, IO_PASS_US, 0) &&
+            nic_ops.fg_service(&slice) == IO_MORE && !nic.rx.ready, 39);
+    require(!io_slice_begin(&slice, IO_PASS_US, 1) &&
+            nic_ops.fg_service(&slice) == IO_MORE && nic.rx.ready == 1, 40);
+    require(!nic_ops.rx(frame, sizeof(frame), &len) && !nic.rx.ready, 41);
+    require(!io_slice_begin(&slice, IO_PASS_US, 1) &&
+            nic_ops.fg_service(&slice) == IO_MORE &&
+            !nic_ops.rx(frame, sizeof(frame), &len), 42);
     require(!net_bind(&nic_ops) && kapi_io_pump(IO_PASS_US) >= 0, 32);
     complete_frame(nic.rx.dev, 1, 1);
     causes = E82557_STAT_FR;

@@ -235,5 +235,6 @@ int gem_tx_reclaim(struct gem *, unsigned long long now, u32 budget);
 #define GEM_RX_SCAN_BUDGET 8u /* gem_rint:974-989: descriptors inspected per poll */
 int gem_rx_some(struct gem *, void *frame, u32 cap, u32 *bytes, u32 *budget);
 int gem_rx(struct gem *, void *frame, u32 cap, u32 *bytes);
+int gem_poll_status(struct gem *g, unsigned long long now);
 int gem_poll(struct gem *, unsigned long long now, u32 tx_budget);
 #endif

@@ -1,5 +1,6 @@
 /* The shared NIC borrows lan.mod operations while holding a task reference. */
 #include "sys/net/nic.h"
+#include "e82557.h"
 #include "sys/dev/net/e82557/lan_module.h"
 #include "sys/dev/net/e82557/e82557_regs.h"
 #include "os32/os32_kapi_shared.h"
@@ -16,7 +17,7 @@ static int nic_tx(const void *frame, u32 len)
 
 static int nic_rx(void *frame, u32 cap, u32 *len)
 {
-    return nic_result(e82557_recv(frame, cap, len));
+    return nic_result(e82557_recv_ready(frame, cap, len));
 }
 
 
@@ -26,7 +27,7 @@ static u32 nic_credit(void)
 }
 
 static const struct NetNicOps nic_ops = {
-    nic_tx, nic_rx, e82557_get_mac, 0, nic_credit
+    nic_tx, nic_rx, e82557_get_mac, 0, nic_credit, e82557_fg_service
 };
 
 static int nic_acquire(const struct NetNicOps **out)

@@ -133,10 +133,22 @@ int exercise(void)
     inject = NE2K_ISR_CNT;
     if (ne2k_irq_shared(5, NULL) != IRQ_HANDLED || !(status & nic.imr_written)) return 5;
     if (ne2k_irq_shared(5, NULL) != IRQ_HANDLED) return 5;
+#ifdef LGY_SHARED_FG_TEST
+    /* LAN_BULK_DESIGN §5 G1: failed first take preserves the IRQ mark,
+     * then each shared call admits just one device unit from the same slice. */
+    slice.units = slice.max_units = 0;
+    if (ne2k_fg_service(&slice) != IO_MORE || !nic.need_rx || nic.rxq_count) return 31;
+    slice.units = 0;
+    slice.max_units = 100;
+    if (ne2k_fg_service(&slice) != IO_MORE || !nic.rx_backlog || nic.rxq_count) return 32;
+    if (ne2k_fg_service(&slice) != IO_MORE || nic.rxq_count != 1) return 33;
+    if (ne2k_fg_service(&slice) != IO_DONE || nic.rxq_count != 2 || nic.rx_next != curr) return 34;
+#else
     slice.max_units = 1;
     if (ne2k_bh(NULL, &slice) != IO_MORE || !nic.rx_backlog) return 6;
     slice.max_units = 100;
     if (ne2k_bh(NULL, &slice) != IO_DONE || nic.rxq_count != 2 || nic.rx_next != curr) return 6;
+#endif
     curr += 2;
     status = NE2K_ISR_PRX;
     ne2k_irq_shared(5, NULL);
@@ -169,4 +181,8 @@ int exercise(void)
     if (nic.txq_count || !nic.tx_busy) return 8;
     return 0;
 }
+#ifdef LGY_SHARED_FG_TEST
+int main(void) { return exercise(); }
+#else
 __asm__(".global _start\n_start:\n call exercise\n mov %eax,%ebx\n mov $1,%eax\n int $0x80");
+#endif

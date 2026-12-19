@@ -2,7 +2,7 @@ static void reinit_budget(struct io_slice *slice)
 {
     nic.need_reinit = 1;
     io_request(IO_SVC_NE2K_BH); /* recovery */
-    if (!io_slice_take(slice)) return;
+    if (!ne2k_take(slice)) return;
     nic.need_reinit = 0;
     reinit_or_fail();
 }
@@ -75,7 +75,7 @@ static int rx_one(u8 curr)
             irq_restore(f);
         }
         net_rx_schedule();
-        net_rx_service();
+        if (!shared_round) net_rx_service();
         nic.st.rx_frames++;
         nic.st.rx_bytes += dlen;
     }
@@ -113,7 +113,7 @@ static int rx_drain(unsigned int budget, struct io_slice *slice)
     while (budget > 0) {
         u8 curr = read_curr();
         if (curr != nic.rx_next && nic.rxq_count < NE2K_RXQ_SLOTS &&
-            !io_slice_take(slice)) return 3; /* slice exhausted, ring retained */
+            !ne2k_take(slice)) return 3; /* slice exhausted, ring retained */
         u8 isr = rd(NE2K_P0_ISR);
         if (isr & NE2K_ISR_OVW) {
             ovw_begin(isr);
@@ -224,14 +224,14 @@ static int service(unsigned int budget, struct io_slice *slice)
     u8 isr;
 
     if (nic.state == NE2K_STATE_OVW_WAIT) {
-        if (!io_slice_take(slice)) return 1;
+        if (!ne2k_take(slice)) return 1;
         ovw_continue(slice);
         return 0;
     }
     if (nic.state != NE2K_STATE_RUNNING) return 0;
 
     isr = nic.need_rx;
-    if (isr && !io_slice_take(slice)) return 1;
+    if (isr && !ne2k_take(slice)) return 1;
     nic.need_rx = 0;
     if (isr & NE2K_ISR_OVW) {
         nic.need_rx |= isr & ~NE2K_ISR_OVW;
