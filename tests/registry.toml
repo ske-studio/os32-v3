@@ -17726,6 +17726,7 @@ expect = "登録した FG が同じ slice で link を駆動し、新しい due�
 limits = "実 NIC dispatch と RX 予算。時刻、link の仕事と装置は模型"
 gates = ["push", "main"]
 mutations = [
+    { id = "poll_each_offline_pass", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "shared && poll_now && b->slice", new = "shared && b->slice", fail = "NIC dispatch mismatch at observation 40" },
     { id = "shared_fg_loses_request", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "if (device_result == IO_MORE) link_result = IO_MORE;", new = "(void)device_result;", fail = "NIC dispatch mismatch at observation 38" },
     { id = "ne2k_repeats_shared_unit", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "shared_unit_taken = shared_round;", new = "shared_unit_taken = 0;", fail = "NE2K shared unit mismatch at observation 32" },
     { id = "gem_rescans_fg", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "u32 budget = 1;", new = "u32 budget = GEM_RX_SCAN_BUDGET;", fail = "NIC dispatch mismatch at observation 37" },

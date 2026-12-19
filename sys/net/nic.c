@@ -374,26 +374,24 @@ static int rx_service(int idle, struct io_slice *slice)
         rx_work_from_shared(b, b->slice);
         b->max_units = 1; /* Give link and device their first turn too. */
     }
+    int poll_now = 1;
+    if (idle && bound->poll) {
+        u32 ms = tick_clock_ms();
+        poll_now = !idle_ms_valid || ms != last_idle_ms || net_rx_recent(NET_RX_ACTIVE_MS);
+        last_idle_ms = ms;
+        idle_ms_valid = 1;
+    }
     int demux_first = shared && rx_first;
     if (demux_first)
         count = (int)net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, b);
-    if (shared && b->slice) {
+    if (shared && poll_now && b->slice) {
         u32 limit = b->slice->max_units;
         if (b->slice->units < limit) b->slice->max_units = b->slice->units + 1;
         device_result = bound->fg_service(b->slice);
         b->slice->max_units = limit;
     }
     flags = link_platform_lock();
-    if (idle && !bound->fg_service) {
-        u32 ms = tick_clock_ms();
-        if (!idle_ms_valid || ms != last_idle_ms) {
-            last_idle_ms = ms;
-            idle_ms_valid = 1;
-            if (bound->poll) bound->poll();
-        } else if (bound->poll && net_rx_recent(NET_RX_ACTIVE_MS)) {
-            bound->poll();
-        }
-    }
+    if (idle && poll_now && bound->poll && !bound->fg_service) bound->poll();
     link_platform_unlock(flags);
     if (!demux_first)
         count = (int)net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, b);
@@ -426,6 +424,7 @@ static int rx_service(int idle, struct io_slice *slice)
 }
 
 int net_rx_service(void) { return rx_service(0, 0); }
+/* Only the dispatch test model supplies a slice through this entry. */
 int net_rx_service_slice(struct io_slice *slice) { return rx_service(0, slice); }
 int net_nic_poll_once(void) { return net_rx_service(); }
 

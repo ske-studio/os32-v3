@@ -26,6 +26,7 @@ void link_platform_unlock(u32 f) { irq_restore(f); }
 int link_platform_tick_register(void (*fn)(void)) { jiffy = fn; return 0; }
 int io_register(const struct io_desc *d) { provider = d; return 0; }
 void io_request(u32 id) { requests++; }
+void idle_work_run(void) {}
 int io_slice_limit(struct io_slice *s, u32 us, u32 units) { return 0; }
 u32 tick_clock_ms(void) { return now * 10; }
 u32 tick_budget_cnt(u32 us) { return us; }
@@ -46,12 +47,18 @@ void net_rx_reset(u16 protocol)
 void console_printf(u8 attr, const char *fmt, ...) {}
 void link_init(const u8 *mac) {}
 static u32 last_fg, rescues;
+static int hello_due, agent_enabled;
+static u32 hello_sent;
 static int busy, bad_dispatch, link_result = IO_WAIT;
 int link_dispatch_fg(struct io_slice *s)
 {
     if (!model_if || s != &slice) bad_dispatch = 1;
     links++;
     if (link_result != IO_WAIT && !io_slice_take(s)) return IO_MORE;
+    if (hello_due) {
+        u8 hello = 1;
+        if (!net_tx(&hello, sizeof(hello))) hello_due = 0;
+    }
     last_fg = now;
     return link_result;
 }
@@ -88,7 +95,12 @@ int ne2k_recv(void *p, unsigned cap, unsigned *len) { return NE2K_ERR_AGAIN; }
 static unsigned long long tb(void *ctx) { return now; }
 static struct gem device = { .io.tb = tb };
 struct gem *pm_lan_running_gem(u8 *mac) { return &device; }
-int gem_tx(struct gem *g, const void *p, u32 n) { return GEM_OK; }
+int gem_tx(struct gem *g, const void *p, u32 n)
+{
+    hello_sent++;
+    if (agent_enabled) packets++;
+    return GEM_OK;
+}
 
 int gem_poll(struct gem *g, unsigned long long t, u32 budget)
 {
@@ -259,12 +271,39 @@ int exercise(int gem)
     step();
     if (fg_status + fg_tx + fg_rx != observed) return 36;
     for (int i = 0; i < 3; i++) {
+        now++;
         slice.max_units = 1;
         slice.units = 0;
         step();
     }
     if (fg_status + fg_tx + fg_rx != observed + 3 || !fg_rx || fg_rx_budget != 1)
         return 37;
+    /* With the peer offline, repeated idle entries in one ms must leave
+     * room for the retransmit. Then collect its reply on the next poll. */
+    for (int i = 0; i < 4; i++) {
+        now += 100;
+        slice.units = 0;
+        slice.max_units = 8;
+        link_result = IO_WAIT;
+        step();
+        observed = fg_status + fg_tx + fg_rx;
+        agent_enabled = i == 3;
+        link_result = IO_DONE;
+        hello_due = 1;
+        slice.units = 0;
+        slice.max_units = 1;
+        step();
+        if (hello_due || hello_sent != (u32)i + 1 || packets != (u32)agent_enabled ||
+            fg_status + fg_tx + fg_rx != observed) return 40;
+    }
+    link_result = IO_WAIT;
+    u32 previous = delivered;
+    now++;
+    slice.units = 0;
+    slice.max_units = 8;
+    step();
+    if (delivered != previous + 1) return 41;
+    now++;
     packets = 4;
     slice.units = 0;
     slice.max_units = 16;

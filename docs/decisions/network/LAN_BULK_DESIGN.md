@@ -224,10 +224,10 @@ int lan_bulk_step(void *t, struct io_slice *s) { /* 擬似コード、所有者�
 |E0c 試験|hostsvc-boot: `hostsvc_boot_host.c (旧版 7fe738067b67)`|通常 FG 駆動と 10 jiffy 無活動時の IRQ0 救済を検証する|
 |E0c 試験|hostsvc-nic: `hostsvc_nic_host.c (旧版 fbeb1c91b642)` の `link_tick()`・`test_hostsvc_nic.py (旧版 144988ea1d46)`|通常 FG と IRQ0 救済の駆動・変異を分けて検証する|
 |E0c 試験|net-rx-work-host: `net_rx_work_host.c (旧版 0d7823568fbf)`|FG の LINK 消費と 10 jiffy 救済を検証し旧 wrapper 保証との世代差を解消する|
-|E|sys/net/link.c 変更100|失効・送信優先・bulk接続、共有予約と WINDOW・OPENED/ACK の送出、D/E0c後。G1・H2・H3 の容量の口の後 (未着の NIC は従来の rx_credit_bytes)|
+|E|sys/net/link.c 変更100|失効・送信優先・bulk接続、共有予約と WINDOW・OPENED/ACK の送出、D/E0c後。G1・H2・H3 の容量の口の後 (未着の NIC は従来の rx_credit_bytes)（改め: G1 の実装で設計者が決めたこと を見る）|
 |F|tools/host_agent.py 変更100|bulk dispatch・LIST・送出、C後Eと並列可|
 |G|sys/net/nic.h 変更70|W2容量予約・予算口とNetNicOps.fg_service、Bに先行可|
-|G1|sys/dev/net/ne2000/nic_lgy98.c 変更60|NE2Kのfg_serviceをne2k_bhへ接続、G後（adapter所在を実装時照合）|
+|G1|sys/dev/net/ne2000/nic_lgy98.c 変更60|NE2Kのfg_serviceをne2k_bhへ接続、G後（adapter所在を実装時照合）（改め: G1 の実装で設計者が決めたこと を見る）|
 |H/H1|sys/net/nic_rx.c、sys/net/nic.h 変更180|既存FG取り込み維持、link23枠・SFS4枠、G後（改め: E0b の欠けの補い・E0c のレビューで決めたこと を見る）|
 |H1 試験|nic.h の公開口から実キューを操作|途中取り出し後の FIFO・空き枠再利用、reset 後の再充填、SFS 指定の拒否を確認。添字復元・protocol 判定の削除で失敗|
 |H2a|sys/dev/net/e82557/e82557_regs.h 変更30|RFD23・DMAサイズ、G後|
@@ -398,10 +398,10 @@ int (*fg_service)(struct io_slice *slice);
 |M0（旧 N/O/P の先行部分）|sys/kern/kdebug/bulk_probe.c、userland/diag/lanbench.c、tools/lan_bulk_bench.py、上記測定試験|bulk なしで baseline/legacy を採取。後続はイベントと bulk モードを同じファイルに直列追加|
 |A → B1/B2|sys/net/bulk_wire.h → sys/net/bulk_tx.c、sys/net/bulk_rx.c|共通 byte vector、別々の TX/RX 実体|
 |A → C/Cw/K|tools/host_bulk.py、tools/host_bulk_io.py、tools/host_fs_meta.py|台帳、fd worker と完了 queue、META の再提示|
-|G → G1|sys/net/nic.h、sys/dev/net/ne2000/nic_lgy98.c、sys/dev/net/ne2000/ne2000.c|容量・slice 口、実 BH。82557/GEM の共有 poll も G1 で結線|
+|G → G1|sys/net/nic.h、sys/dev/net/ne2000/nic_lgy98.c、sys/dev/net/ne2000/ne2000.c|容量・slice 口、実 BH。82557/GEM の共有 poll も G1 で結線（改め: G1 の実装で設計者が決めたこと を見る）|
 |E0a・H1 → E0b → E0c|sys/net/link.h、sys/net/link.c、sys/net/nic.c|FG/IRQ 所有と旧 op 救済。nic_dispatch の実体と b04_boot_lifetime の起動試験を更新（改め: E0b の欠けの補い・E0c のレビューで決めたこと を見る）|
 |G → H1/H2/H2n/H3|sys/net/nic_rx.c、sys/dev/net/e82557/{e82557_regs.h,e82557_desc.c,e82557.c,nic_e82557.c}、上記 NE2K、sys/platform/powermac/nic_gem.c|各段の実容量、GEM は tests/support/fixtures/nic_dispatch/dispatch.c に満杯・wrap 追加（改め: E0b の欠けの補い・E0c のレビューで決めたこと を見る）|
-|G1/H2/H3 → E|sys/net/link.c|各 NIC の容量の口を使う。未着の NIC は従来の rx_credit_bytes を使う|
+|G1/H2/H3 → E|sys/net/link.c|各 NIC の容量の口を使う。未着の NIC は従来の rx_credit_bytes を使う（改め: G1 の実装で設計者が決めたこと を見る）|
 |B・E0 → D/E|sys/net/link_rx.inc、sys/net/link.c|新 op 検証、失効、制御優先と bulk の最低機会|
 |C/K → F|tools/host_agent.py、tools/host_services.py|LIST、受信 dispatch、worker 完了、通知優先|
 |B/H/E → I、I と G1 → J|sys/net/bulk_work.c、sys/fs/hostsvc/hostsvc.c|AC-CTX-4/5 の FG1・IRQ/例外深さ・IF/EE 復元、AC-TIME-4 の両機種 µs 時計を確認して J に進む。既存 Tier と FG1 直接待ち、VFS 1呼出し1転送|
@@ -449,7 +449,7 @@ int (*fg_service)(struct io_slice *slice);
 
 **r2→r3 の変更**
 
-- P1・容量取得：G1・H2・H3 が各 NIC の個別容量を E の allocator に渡す。
+- P1・容量取得：G1・H2・H3 が各 NIC の個別容量を E の allocator に渡す。（改め: G1 の実装で設計者が決めたこと を見る）
 - P1・旧窓：H1 は旧 credit の値を保つ。共有予約、単位換算、絶対値窓の再広告条件は E が担当する。
 - P2・担当ファイル：§8 の WINDOW 送出変更を E の sys/net/link.c に割り当てる。
 
@@ -509,7 +509,7 @@ int net_rx_take_match(u16 protocol, int (*match)(const u8 *frame, u32 len),
   現行の旧 credit (sys/net/link.c の link_credit_pages) は NIC の容量 (net_rx_credit_bytes) と link の stream の空き (link_stream_free) の小さい方から LINK_CREDIT_MARGIN を引いた値で、sys/net/nic_rx.c の RX_SLOTS（4 枠）は計算に入らない。link を 23 枠に広げても広告値は同じで、受けられる枚数だけが増える。
 - E は sys/net/link.c の bulk 接続時に共有予約の allocator を導入する。旧 WINDOW の 256 B 単位と bulk 予約のフレーム単位の換算、および既存予約を踏まえた絶対値窓の再広告条件をこの段で定め、WINDOW と OPENED/ACK の送出に適用する。
   E の試験で旧窓と bulk 窓が同じ枠を二重に広告しないことを確認する。
-- G1 は NE2K の ring ページと RXQ 枠を個別に、H2 は 82557 の RFD、H3 は GEM の FIFO の空き容量を allocator に渡す口を NetNicOps または各 adapter に加える。
+- G1 は NE2K の ring ページと RXQ 枠を個別に、H2 は 82557 の RFD、H3 は GEM の FIFO の空き容量を allocator に渡す口を NetNicOps または各 adapter に加える。（改め: G1 の実装で設計者が決めたこと を見る）
 - 送り項目：容量を渡す口の形は E の前に設計で決める。
 - 手本は FreeBSD の sys/sys/queue.h の STAILQ_REMOVE（途中の要素を外し、残りの順序を保つ）。
 
@@ -588,12 +588,13 @@ E0c への送り項目：sys/net/link.h の「所有は KAPI とも共有」「�
 
 #### G1 の実装で設計者が決めたこと (2026-12-19、設計者 astra)
 
-- §8 の G1 行の容量は送り項目。ring ページ・RXQ 枠を allocator に渡す口は E の前に設計する。
+- §8 の G1 行の容量は送り項目。ring ページ・RXQ 枠を allocator に渡す口は E の前段「E-cap（NIC 容量設計）」で設計する。
 - NE2K の共有入口と登録 BH は running と nic.busy を共有し、共有周回は下半分の内側で 1 単位を取る。単独 BH の batch と先行 demux は従来どおり。
 - 82557 の FG は 既着 RFD の確認・停止 RU の再開確認と、保留 TX の完了確認を交互に行う。共通 RX は確認済みの RFD を渡す。復旧の段進めは tick が所有する。
+- idle の poll 型 NIC は共有 FG でも静止中は 1 ms に 1 回、受信直後は毎周装置を進める。demux と HELLO の期限・送信は毎周機会を持つ。
 - GEM の共有中は状態・watchdog、TX 1 件、RX 走査を巡回する。初期化・切断後の reset/PHY は bind の外にある既存の機種サービスが進める。
 - 共有 FG で demux が予算を得られなければ次回は NIC より先に試す。link_more の優先、旧 IRQ poll・2 jiffy 回収は元の所有者に残し、共有 FG 中の IRQ は次回を要求する。
 
 - NIC 下半分・demux・link にまず各 1 単位の機会を渡し、残予算で続ける。82557 は既着 RFD、GEM は FIFO の空きまで最大 8 descriptor を 1 件ずつ take する。
-- G1 の link 作業は NIC 由来の有限キュー（23 枠）で尽きる。独立した bulk 作業が生じる D・E で段間の巡回位置を設計する。
+- G1 の link 作業は NIC 由来の 23 枠と有限個の handle の仕事が対象。FG_TX・FG_TIMER・FG_DEADLINE・FG_NOTIFY は KAPI の handle からも立つ。独立した bulk 作業が生じる D・E で段間の巡回位置を設計する。
 - 82557 の credit は従来どおり全 RFD から正確な容量を求める。E 前の容量設計で、予算付き走査と個数の保持のどちらを採るか決める。

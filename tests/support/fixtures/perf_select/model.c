@@ -120,7 +120,7 @@ static void scans(unsigned n)
 {
     struct io_slice s;
     frames = 0;
-    CHECK(net_rx_service() == 1 && frames == 1 && begin_units == n);
+    CHECK(net_rx_service() == (int)n && frames == n && begin_units == n);
     frames = 0;
     net_rx_batch_begin();
     net_rx_service();
@@ -130,7 +130,7 @@ static void scans(unsigned n)
     frames = 0;
     io_slice_begin(&s, 500, 32);
     provider->step(0, &s);
-    CHECK(frames == 1 && s.max_units == n);
+    CHECK(frames == n - 1 && s.max_units == n);
     const struct NetNicOps *ops;
     CHECK(!net_e82557_adapter.acquire(&ops));
     frames = 0;
