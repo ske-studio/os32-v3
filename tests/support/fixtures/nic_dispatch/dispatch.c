@@ -1,3 +1,4 @@
+/* LAN_BULK_DESIGN 追記 (2026-12-19) E0・N1・N3、確定 (E0b・E0k の取り下げ) */
 #include "sys/net/nic.h"
 #include "sys/net/rx_work.h"
 #include "sys/platform/powermac/nic_gem.h"
@@ -27,12 +28,37 @@ int io_slice_limit(struct io_slice *s, u32 us, u32 units) { return 0; }
 u32 tick_clock_ms(void) { return now * 10; }
 u32 tick_budget_cnt(u32 us) { return us; }
 int tick_budget_peek(u32 share, u32 tail) { peeks++; return allow_rescue; }
-void rx_work_begin(struct rx_work_budget *b, u32 units) {}
-void rx_work_from_slice(struct rx_work_budget *b, struct io_slice *s) {}
-void net_rx_reset(u16 protocol) {}
+int io_slice_begin(struct io_slice *s, u32 us, u32 units) { s->units = s->max_units = 0; return 0; }
+int io_slice_take(struct io_slice *s)
+{
+    if (s->units >= s->max_units) return 0;
+    s->units++;
+    return 1;
+}
+static int observe_reset, reset_order, defer_cleanup;
+void net_rx_reset(u16 protocol)
+{
+    if (observe_reset)
+        reset_order = reset_order * 10 + (net_rx_defer_reset(protocol) ? 9 : protocol);
+}
 void console_printf(u8 attr, const char *fmt, ...) {}
 void link_init(const u8 *mac) {}
-void link_tick(void) { links++; }
+static u32 last_fg, rescues;
+static int busy, bad_dispatch, link_result = IO_WAIT;
+int link_dispatch_fg(struct io_slice *s)
+{
+    if (!model_if || s != &slice) bad_dispatch = 1;
+    links++;
+    if (link_result != IO_WAIT && !io_slice_take(s)) return IO_MORE;
+    last_fg = now;
+    return link_result;
+}
+int link_irq_rescue_due(u32 t) { return !busy && t - last_fg >= 10; }
+void link_irq_rescue_tick(void)
+{
+    if (model_if) bad_dispatch = 1;
+    rescues++;
+}
 
 int lan_module_session_acquire(void) { return 1; }
 void lan_module_session_release(void) {}
@@ -53,7 +79,13 @@ static unsigned long long tb(void *ctx) { return now; }
 static struct gem device = { .io.tb = tb };
 struct gem *pm_lan_running_gem(u8 *mac) { return &device; }
 int gem_tx(struct gem *g, const void *p, u32 n) { return GEM_OK; }
-int gem_poll(struct gem *g, unsigned long long t, u32 budget) { polls++; return GEM_OK; }
+static int poll_uses_slice;
+int gem_poll(struct gem *g, unsigned long long t, u32 budget)
+{
+    polls++;
+    if (poll_uses_slice) io_slice_take(&slice);
+    return GEM_OK;
+}
 int gem_rx_some(struct gem *g, void *p, u32 cap, u32 *len, u32 *budget)
 {
     if (!packets) return GEM_AGAIN;
@@ -76,6 +108,12 @@ u32 net_rx_demux_budget(const struct NetNicOps *ops, const u8 *mac,
         nested_tick = 0;
         jiffy();
     }
+    if (defer_cleanup) {
+        net_rx_schedule();
+        net_rx_defer_reset(NET_RX_LINK);
+        net_rx_defer_reset(NET_RX_SFS);
+        net_unbind();
+    }
     if (exhaust) net_rx_schedule();
     return 0;
 }
@@ -88,19 +126,61 @@ static int interrupt_adapter(const char *name)
     allow_rescue = 1;
     net_rx_schedule();
     for (int i = 0; i < 4; i++) { now++; jiffy(); }
-    if (requests != 1 || links != 4 || peeks || receives) return 2;
-    if (step() != IO_DONE || receives != 1) return 3;
+    if (requests != 5 || links || peeks || receives) return 2;
+    if (step() != IO_WAIT || receives != 1 || links != 1) return 3;
     requests = 0;
-    nested_tick = exhaust = 1;
-    if (step() != IO_MORE || links != 6 || requests != 2) return 4;
+    now += 10;
+    u32 rescues_before_fg = rescues;
+    nested_tick = 1;
+    if (step() != IO_MORE || links != 2 || requests != 1 || rescues != rescues_before_fg) return 4;
+    if (step() != IO_WAIT) return 5;
+    exhaust = 1;
+    if (step() != IO_MORE) return 26;
     exhaust = 0;
-    if (step() != IO_DONE) return 5;
-    net_unbind();
+    slice.units = 0;
+    slice.max_units = 2;
+    link_result = IO_MORE;
+    if (step() != IO_MORE) return 27;
+    link_result = IO_DONE;
+    if (step() != IO_DONE) return 28;
+    link_result = IO_WAIT;
+    u32 before = rescues;
+    now += 9;
+    jiffy();
+    if (rescues != before) return 19;
+    now++;
+    busy = 1;
+    jiffy();
+    if (rescues != before) return 20;
+    busy = 0;
+    jiffy();
+    if (rescues != before + 1 || bad_dispatch) return 21;
+    if (step() != IO_WAIT) return 29;
+    before = rescues;
+    link_result = IO_DONE;
+    for (int i = 1; i <= 10; i++) {
+        now++;
+        if (step() != IO_MORE) return 30;
+        jiffy();
+        if (rescues != before + (i == 10)) return 31;
+    }
+    link_result = IO_WAIT;
+    observe_reset = defer_cleanup = 1;
+    reset_order = 0;
+    if (step() != IO_DONE || reset_order != 1212) return 22;
+    observe_reset = defer_cleanup = 0;
     return step() == IO_DONE ? 0 : 6;
 }
 
 int exercise(int gem)
 {
+    struct rx_work_budget b;
+    rx_work_begin(&b, 1);
+    if (!rx_work_take(&b) || rx_work_take(&b)) return 23;
+    rx_work_from_slice(&b, &slice);
+    if (!rx_work_take(&b) || rx_work_take(&b)) return 24;
+    rx_work_from_slice_capped(&b, &slice);
+    if (!rx_work_take(&b) || rx_work_take(&b)) return 25;
     if (gem && (net_adapter_register_named(PM_NET_NIC_GEM, 3, &net_gem_adapter, 0) ||
                 net_start(NET_NIC_AUTO, 0))) return 14;
     if (gem) net_unbind();
@@ -133,8 +213,22 @@ int exercise(int gem)
     now++;
     jiffy();
     if (peeks != 2) return 12;
+    poll_uses_slice = 1;
+    link_result = IO_DONE;
+    slice.max_units = 1;
+    slice.units = 0;
+    if (step() != IO_MORE || last_fg == now) return 32;
+    now++;
+    slice.units = 0;
+    if (step() != IO_MORE || last_fg != now) return 33;
+    poll_uses_slice = 0;
+    link_result = IO_WAIT;
     net_unbind();
     return interrupt_adapter("82557");
 }
 
+#ifdef NATIVE_HOST
+int main(int argc, char **argv) { return exercise(argc > 1); }
+#else
 __asm__(".global _start\n_start:\n mov (%esp),%eax\n dec %eax\n push %eax\n call exercise\n mov %eax,%ebx\n mov $1,%eax\n int $0x80");
+#endif

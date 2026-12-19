@@ -1,4 +1,5 @@
-"""Observe the boot caller and the registered services in private mac99 images."""
+"""LAN_BULK_DESIGN 追記 (2026-12-19) E0・N1・N3、確定 (E0b・E0k の取り下げ)。
+Observe the boot caller and the registered services in private mac99 images."""
 from contextlib import contextmanager
 from pathlib import Path
 import re
@@ -98,6 +99,32 @@ void b04_report(const char *stage)
         patch(PM / "lan_service.c", changes)
         patch(PM / "hostfs_link_io.c", [("void pm_hfs_link_poll(void)\n{",
                                          "void pm_hfs_link_poll(void)\n{\n    meter.order = meter.order * 10 + 2;")])
+        if case == "missing":
+            # After a real FG dispatch releases ticking, keep EE enabled and
+            # let DEC run. Report from FG so IRQ logging cannot affect timing.
+            patch(Path("sys/net/link.c"), [
+                ("void link_irq_rescue_tick(void)\n{", """volatile unsigned b04_rescue_age;
+static volatile int b04_watch;
+void b04_watch_rescue(void) { b04_rescue_age = 0; b04_watch = 1; }
+void link_irq_rescue_tick(void)
+{
+    if (b04_watch) {
+        b04_rescue_age = 1 + link_platform_now() - link_last_fg_jiffy();
+        b04_watch = 0;
+    }""")])
+            patch(Path("sys/net/nic.c"), [
+                ("    int result = rx_service(1, slice);", """    unsigned before_fg = link_last_fg_jiffy();
+    int result = rx_service(1, slice);
+    static int observed;
+    if (!observed && bound && _irq_enabled() && link_last_fg_jiffy() != before_fg) {
+        extern volatile unsigned b04_rescue_age;
+        extern void b04_watch_rescue(void);
+        observed = 1;
+        unsigned start = link_last_fg_jiffy();
+        b04_watch_rescue();
+        while (!b04_rescue_age && link_platform_now() - start < 100) {}
+        kprintf(7, "B04 link %u %u\\r\\n", start, b04_rescue_age);
+    }""")])
         patch(PM / "usb_boot.c", [("void pm_usb_poll(void)\n{", "void pm_usb_poll(void)\n{\n    meter.usb++;"),
                                    ("    usb_service();", "    meter.service++; if (meter.in_tick_usb) meter.dec_service++;\n    usb_service();")])
         patch(Path("sys/kern/irq/tick.c"), [("            slots[slot].fn();",
@@ -175,6 +202,10 @@ def observe(config, case):
                     return "media wait"
                 check(row("waiting", 11), "missing media wait entry")
                 check(stages["media"][1:5] == [2, 0, 2, 2], "media dispatch")
+                if not row("link", 2):
+                    return "foreground link and DEC rescue"
+                fg, age_plus_one = stages["link"]
+                check(fg > 0 and 11 <= age_plus_one <= 101, "link rescue age")
             else:
                 if not row("operating", 11) or "Loading /sys/shell.bin" not in text:
                     return "local shell"

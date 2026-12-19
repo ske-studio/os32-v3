@@ -159,8 +159,8 @@ void link_init(const u8 my_mac[ETH_ALEN]);
 /* LAN_BULK E0 単一所有契約 (PC-98 / PowerMac 共通)。
  * NIC は FG1・IF/EE=1 から短い irq_save 内で bound と ticking を確認し、
  * ticking を取り due を引き取って irq_restore。FG dispatch は割込許可で行う。
- * rx_finish の割込禁止区間では呼ばない。link 状態の所有は KAPI とも共有し、
- * 共有所有中は handle 世代を固定する。link 所有と NIC の ticking は相互待ちしない。
+ * rx_finish の割込禁止区間では呼ばない。共有 busy は FG と IRQ0 救済の間で使い、
+ * KAPI は従来の割込禁止区間で状態を確定する。link 所有と NIC の ticking は相互待ちしない。
  * 所有中に待機・アプリ callback を行わない。
  * FG 完了時に最後の FG jiffy を記録。短い irq_save で pending/reset/unbind
  * を既存順に引き渡して ticking を解放する。所有中の IRQ は link_due を記すだけ。
@@ -180,14 +180,14 @@ u32 link_last_fg_jiffy(void);
 /* IRQ0 の割込禁止区間で判定。呼び手は bound かつ NIC 所有可能な時に限る。
  * link 所有が空き、最終 FG から 10 jiffy 以上なら真。判定は状態を変えない。
  * 同じ区間で link_irq_rescue_tick() を 1 回。pump は 23 項の u8 順序表から最古の
- * 旧制御 (op 1..11 のうち DATA/WDATA 以外) を最大 1 枚抜く。本文を動かさず
+ * 旧 op (1..11、DATA/WDATA を含む) を最大 1 枚抜く。本文を動かさず
  * 残りの相対順を保つ。該当なしでも deadlines・timers (HELLO 再送)・notify
- * は通常通り。DATA/WDATA と新 op は FG が先頭から取得し、新 op/bulk の送信も FG のみ。
+ * は通常通り。新 op は FG が先頭から取得し、新 op/bulk の送信も FG のみ。
  */
 int link_irq_rescue_due(u32 now_jiffy);
 void link_irq_rescue_tick(void);
 
-/* 既存の tick 入口。E0c で IRQ 呼び出しを上の救済条件に接続する。 */
+/* 既存の tick 入口。IRQ0 は上の救済専用入口を使う。 */
 void link_tick(void);
 
 /* A8/A11 contract, IRQ0 with IF=0. After validated RESPONSE (including
