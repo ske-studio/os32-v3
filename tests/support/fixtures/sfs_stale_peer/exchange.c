@@ -40,7 +40,8 @@ static int can_wait(void *ctx) { return _irq_enabled(); }
 static const SfsIo model_clock = {.now = now, .idle = idle, .can_wait = can_wait};
 unsigned model_if = 1;
 volatile u32 kctx_irq_depth;
-static u8 dma[E82557_DMA_SIZE];
+static u8 dma[E82557_DMA0_CAP];
+static u8 dma1[E82557_DMA1_CAP];
 static SfsLan lan;
 
 #include "sys/fs/serialfs/serialfs_persistent.c"
@@ -68,7 +69,10 @@ static int peer_matches(const u8 expected[6])
 
 static void inject(const u8 peer[6], u32 nonce)
 {
-    u8 *rfd = e82557_rfd(rx_ring(), nic.rx.dev);
+    /* LAN_BULK §6 H2: hardware writes into the backing selected by its RFD. */
+    u32 i = nic.rx.dev;
+    u8 *rfd = i < 19 ? dma + E82557_RFD_OFF + i * E82557_RFD_STRIDE :
+                       dma1 + (i - 19) * E82557_RFD_STRIDE;
     u8 *frame = rfd + E82557_RFD_HEADER;
     kmemcpy(frame, nic.mac, 6);
     kmemcpy(frame + 6, peer, 6);
@@ -210,9 +214,12 @@ int exercise(const char *mode)
     static const struct io_clock_ops clock = {clock_read, convert, 0};
     io_clock_set_ops(&clock);
     nic.dma.va = dma;
+    nic.dma1.va = dma1;
+    nic.dma1.pa = 0x40000;
+    bind_rx_ring();
     nic.state = E82557_RUNNING;
     nic.mac[0] = 4;
-    e82557_rx_init(rx_ring(), E82557_RFD_OFF, &nic.rx);
+    e82557_rx_init(&nic.ring, &nic.rx);
     tick_budget_config();
 
     if (mode && !module) return check_names(mode);

@@ -1,4 +1,11 @@
+/* LAN_BULK_DESIGN §6 H2: split-RFD links, EL publication, RU restart and DMA lifetime. */
+static void desc_access(const volatile void *, unsigned, int);
+#define E82557_DESC_ACCESS(p, n, write) desc_access(p, n, write)
+#define irq_register lan_module_irq_register
+#define irq_unregister lan_module_irq_unregister
 #include "sys/dev/net/e82557/e82557.c"
+#undef irq_register
+#undef irq_unregister
 #include "lan_module.h"
 #include "sys/dev/net/e82557/nic_e82557.c"
 #include "sys/kern/io_clock.h"
@@ -6,9 +13,13 @@
 #include "sys/kern/io_work.h"
 #include "sys/net/link.h"
 
+#include "sys/dev/net/e82557/e82557_desc.c"
+
 unsigned model_if;
 volatile u32 tick_count;
-static u8 dma[E82557_DMA_SIZE];
+/* Guard space lets a linear-VA mutation fail at the address observation. */
+static u8 dma[E82557_DMA0_CAP + E82557_DMA1_CAP];
+static u8 dma1[E82557_DMA1_CAP];
 static irq_handler_fn handler;
 static unsigned mask, causes, after_zero, bad_read, ack_count, burst, schedules;
 static unsigned restart_causes;
@@ -19,14 +30,58 @@ static void require(int ok, int code)
     if (!ok) __asm__ volatile("int $0x80" :: "a"(1), "b"(code) : "memory");
 }
 
+static int lifetime, fail_second, fail_irq, busy_stop;
+static unsigned requests, ee_clocks, ee_address;
+static struct dma_pool_state pool;
+static unsigned starts_at;
+static u8 *old_cmd, *new_cmd;
+static unsigned el_writes[2], write_count;
+
+static void desc_access(const volatile void *p, unsigned n, int write)
+{
+    if (write && old_cmd && (p == old_cmd || p == new_cmd)) {
+        require(n == 2 && write_count < 2, 53);
+        el_writes[write_count++] = (p == new_cmd ? 2u : 0u) |
+                                   (*(const volatile u16 *)p == E82557_RFD_EL);
+    }
+}
+
+static u8 *model_rfd(unsigned slot)
+{
+    return slot < 19 ? dma + E82557_RFD_OFF + slot * E82557_RFD_STRIDE :
+                       dma1 + (slot - 19) * E82557_RFD_STRIDE;
+}
+
 int module_ref_acquire(struct module_handle h, u32 owner, enum module_ref_kind k, u32 fn)
 {
+    struct module_record *r = module_record_get(h);
+    if (lifetime && k == MODULE_REF_DMA) {
+        r->dma_refs++;
+        return 1;
+    }
+    if (lifetime && k == MODULE_REF_TICK) {
+        r->tick_refs++;
+        return 1;
+    }
+    r->irq_refs++;
     require(!model_if && k == MODULE_REF_IRQ && fn == (u32)e82557_irq, 1);
     refs++;
     return 1;
 }
 int module_ref_release(struct module_handle h, enum module_ref_kind k)
 {
+    struct module_record *r = module_record_get(h);
+    if (lifetime && k == MODULE_REF_DMA) {
+        require(r->dma_refs, 61);
+        r->dma_refs--;
+        return 1;
+    }
+    if (lifetime && k == MODULE_REF_TICK) {
+        require(r->tick_refs, 61);
+        r->tick_refs--;
+        return 1;
+    }
+    r->irq_refs--;
     require(!model_if && refs == 1, 2);
     refs--;
     return 1;
@@ -34,6 +89,7 @@ int module_ref_release(struct module_handle h, enum module_ref_kind k)
 int irq_register(unsigned irq, irq_handler_fn fn, void *arg, unsigned flags)
 {
     require(!model_if && refs && !handler, 3);
+    if (fail_irq) return IRQ_ERR_BUSY;
     handler = fn;
     return 0;
 }
@@ -81,7 +137,7 @@ static int clock_convert(u32 us, u32 source, u32 gen, u32 *count)
 }
 static void complete_frame(unsigned slot, u8 tag, int good)
 {
-    u8 *rfd = e82557_rfd(rx_ring(), slot);
+    u8 *rfd = model_rfd(slot);
     u8 *frame = rfd + E82557_RFD_HEADER;
     frame[ETH_TYPE_OFF] = OS32_ETHERTYPE >> 8;
     frame[ETH_TYPE_OFF + 1] = OS32_ETHERTYPE & 255;
@@ -101,7 +157,7 @@ static void expect_frame(u8 tag, int code)
 }
 unsigned inpw(unsigned port)
 {
-    require(!model_if && port == nic.base + E82557_SCB_STATUS, 5);
+    require((lifetime || !model_if) && port == nic.base + E82557_SCB_STATUS, 5);
     accesses++;
     unsigned status = causes | (rus << E82557_RUS_SHIFT);
     if (!causes && after_zero) {
@@ -110,21 +166,47 @@ unsigned inpw(unsigned port)
     }
     return status;
 }
-unsigned inp(unsigned port) { accesses++; return cmd_busy; }
+unsigned inp(unsigned port)
+{
+    accesses++;
+    if (lifetime && port == nic.base + E82557_EE_CTRL) {
+        /* Eight address bits: the six-bit fixed read fails its dummy test.
+         * AUTO samples the falling dummy on the eighth address clock. */
+        unsigned command_bits = E82557_EE_PREFIX_BITS + E82557_EE_WIDTH8;
+        if (ee_clocks < command_bits) return E82557_EE_DO;
+        if (ee_clocks == command_bits) return 0;
+        static const u16 words[] = {0x0002, 0x3412, 0x7856, 0};
+        require(ee_address < 4 && ee_clocks <= command_bits + 16, 69);
+        return (words[ee_address] >> (command_bits + 16 - ee_clocks)) & 1 ?
+               E82557_EE_DO : 0;
+    }
+    return cmd_busy;
+}
 void outp(unsigned port, unsigned value)
 {
-    require(!model_if, 6);
+    if (lifetime && port == nic.base + E82557_EE_CTRL) {
+        if (!value) ee_clocks = ee_address = 0;
+        if (value & E82557_EE_SK) {
+            ee_clocks++;
+            if (ee_clocks > E82557_EE_PREFIX_BITS &&
+                ee_clocks <= E82557_EE_PREFIX_BITS + E82557_EE_WIDTH8)
+                ee_address = (ee_address << 1) | !!(value & E82557_EE_DI);
+        }
+        return;
+    }
+    require(lifetime || !model_if, 6);
     accesses++;
     if (port == nic.base + E82557_SCB_INTCTL) {
         mask_writes++;
         mask = value;
     } else if (port == nic.base + E82557_SCB_ACK) {
-        require(mask && causes && value == causes >> E82557_STAT_SHIFT, 7);
+        require((lifetime || (mask && causes)) && value == causes >> E82557_STAT_SHIFT, 7);
         ack_count++;
         causes = burst ? E82557_STAT_FR : bad_read ? 0xff00 : 0;
         if (burst) burst--;
     } else if (port == nic.base + E82557_SCB_COMMAND &&
                value == e82557_scb_cmd(0, E82557_RU_START)) {
+        starts_at = pointer;
         starts++;
         rus = E82557_RUS_READY;
         causes |= restart_causes;
@@ -135,13 +217,34 @@ void outpd(unsigned port, unsigned long value)
     accesses++;
     if (port == nic.base + E82557_SCB_POINTER) pointer = value;
     if (port == nic.base + E82557_PORT && value == E82557_PORT_SELECTIVE) {
-        cmd_busy = rus = mask = 0;
+        cmd_busy = mask = 0;
+        rus = busy_stop && requests >= 2 ? E82557_RUS_READY : 0;
     }
 }
 void cpu_delay_us(u32 us) {}
 u32 pci_cfg_read32(u32 b,u32 d,u32 f,u32 r) { return 0; }
 int pci_cfg_write16(u32 b,u32 d,u32 f,u32 r,u16 v) { return 0; }
-int dma_mark_leaked(const struct dma_buf *b) { return 0; }
+struct kdebug kdebug;
+void kprintf(u8 attr, const char *fmt, ...) {}
+void pci_bind_set_reason(u8 reason) {}
+unsigned long inpd(unsigned port) { return 0; }
+int platform_lan_phy_vendor(void) { return 0; }
+int pool_dma_alloc(u32 size, u32 align, u32 limit, struct dma_buf *out)
+{
+    requests++;
+    if (fail_second && requests == 2) return DMA_POOL_ERR_NOSPC;
+    return dma_pool_state_alloc_buf(&pool, size, align, limit, out);
+}
+int pool_dma_free(const struct dma_buf *b) { return dma_pool_state_free(&pool, b->pa); }
+int dma_alloc(u32 size, u32 align, u32 limit, struct dma_buf *out)
+{
+    return lan_module_dma_alloc(size, align, limit, out);
+}
+int dma_free(const struct dma_buf *b) { return lan_module_dma_free(b); }
+int dma_mark_leaked(const struct dma_buf *b)
+{
+    return lifetime ? dma_pool_state_mark_leaked(&pool, b->pa) : 0;
+}
 
 static int deliver(void)
 {
@@ -151,14 +254,159 @@ static int deliver(void)
     return rc;
 }
 
+static void split_boundaries(void)
+{
+    u8 frame[ETH_HLEN + 1];
+    u32 len;
+    for (unsigned i = 0; i < 23; i++) {
+        require(e82557_rfd(&nic.ring, i) == model_rfd(i), 50);
+    }
+    for (unsigned i = 0; i < 2; i++) {
+        unsigned slot = i ? 0 : 19;
+        unsigned prev = i ? 22 : 18;
+        u32 pa = i ? E82557_RFD_OFF : nic.dma1.pa;
+        for (unsigned full = 0; full <= 1; full++) {
+            e82557_rx_init(&nic.ring, &nic.rx);
+            require(e82557_rd32(model_rfd(prev) + E82557_DESC_LINK) == pa, 51);
+            for (unsigned j = 0; j < 23; j++)
+                e82557_wr16(model_rfd(j) + E82557_DESC_CMD, j == prev ? E82557_RFD_EL : 0);
+            unsigned used = full ? 23 : 1;
+            nic.rx.dev = nic.rx.cons = slot;
+            for (unsigned j = 0; j < used; j++) complete_frame((slot + j) % 23, 93, 1);
+            rx_scan();
+            old_cmd = model_rfd(prev) + E82557_DESC_CMD;
+            new_cmd = model_rfd(slot) + E82557_DESC_CMD;
+            write_count = 0;
+            require(!e82557_recv(frame, sizeof(frame), &len) && frame[ETH_HLEN] == 93 &&
+                    len == sizeof(frame) && !e82557_rd16(model_rfd(slot)) &&
+                    !e82557_rd16(model_rfd(slot) + E82557_DESC_COUNT), 52);
+            old_cmd = new_cmd = 0;
+            require(write_count == 2 && el_writes[0] == (full ? 0 : 3) &&
+                    el_writes[1] == (full ? 3 : 0), 53);
+            for (unsigned j = 0; j < 23; j++)
+                require(e82557_rd16(model_rfd(j) + E82557_DESC_CMD) ==
+                        (j == slot ? E82557_RFD_EL : 0), 54);
+            if (full) {
+                rus = E82557_RUS_NORES;
+                unsigned flags = irq_save();
+                require(ru_restart(0) == ISSUE_OK && starts_at == pa, i ? 56 : 55);
+                irq_restore(flags);
+            }
+        }
+    }
+    e82557_rx_init(&nic.ring, &nic.rx);
+    require(net_bulk_slot_capacity(nic_credit() / E82557_FRAME_MAX, 0) == 22, 57);
+    for (unsigned j = 0; j < 6; j++) complete_frame(j, 93, 1);
+    require(net_bulk_slot_capacity(nic_credit() / E82557_FRAME_MAX, 0) == 16, 57);
+    e82557_rx_init(&nic.ring, &nic.rx);
+    starts = rus = accesses = 0;
+}
+
+extern void model_attach_tick(void);
+extern int model_detach(void);
+static void pool_shapes(void)
+{
+    struct dma_buf pcm, usb[2], prefix, middle;
+    dma_pool_state_init(&pool, 0x10000, 16);
+    require(!dma_alloc(E82557_DMA0_END, 16, E82557_DMA_LIMIT, &nic.dma) &&
+            !dma_alloc(E82557_DMA1_END, 16, E82557_DMA_LIMIT, &nic.dma1) &&
+            !pool_dma_alloc(4 * MEM_PAGE_SIZE, 0, E82557_DMA_LIMIT, &pcm), 67);
+    for (unsigned i = 0; i < 2; i++)
+        require(!pool_dma_alloc(MEM_PAGE_SIZE, 0, E82557_DMA_LIMIT, &usb[i]), 67);
+    for (unsigned i = 0; i < 16; i++) require(pool.used[i], 67);
+    require(!dma_free(&nic.dma) && !dma_free(&nic.dma1) && !pool_dma_free(&pcm) &&
+            !pool_dma_free(&usb[0]) && !pool_dma_free(&usb[1]), 67);
+    /* R4 pre=2: the small allocation must use the two-page prefix. */
+    require(!pool_dma_alloc(2 * MEM_PAGE_SIZE, 0, E82557_DMA_LIMIT, &prefix) &&
+            !pool_dma_alloc(2 * MEM_PAGE_SIZE, 0, E82557_DMA_LIMIT, &middle) &&
+            !pool_dma_free(&prefix) &&
+            !pool_dma_alloc(4 * MEM_PAGE_SIZE, 0, E82557_DMA_LIMIT, &pcm) &&
+            !dma_alloc(E82557_DMA0_END, 16, E82557_DMA_LIMIT, &nic.dma) &&
+            !dma_alloc(E82557_DMA1_END, 16, E82557_DMA_LIMIT, &nic.dma1) &&
+            nic.dma.pa == pool.base + 8 * MEM_PAGE_SIZE && nic.dma1.pa == pool.base, 67);
+    require(!dma_free(&nic.dma1) && !dma_free(&nic.dma) &&
+            !pool_dma_free(&pcm) && !pool_dma_free(&middle), 67);
+    require(!pool_dma_alloc(5 * MEM_PAGE_SIZE, 0, E82557_DMA_LIMIT, &prefix) &&
+            !pool_dma_alloc(6 * MEM_PAGE_SIZE, 0, E82557_DMA_LIMIT, &middle) &&
+            !pool_dma_free(&prefix), 68);
+    struct pci_dev device = {.command = E82557_COMMAND_IO, .irq_line = 3};
+    device.bar[E82557_IO_BAR] = 0x301;
+    requests = 0;
+    require(e82557_probe(&device) == PCI_PROBE_DECLINE && requests == 1 &&
+            !module_record_get((struct module_handle){0})->dma_refs, 68);
+    require(!pool_dma_free(&middle), 68);
+}
+
+static void dma_lifetime(void)
+{
+    struct pci_dev device = {.command = E82557_COMMAND_IO, .irq_line = 3};
+    device.bar[E82557_IO_BAR] = 0x301;
+    struct module_record *record = module_record_get((struct module_handle){0});
+    causes = after_zero = burst = bad_read = 0;
+    lifetime = fail_irq = 1;
+    pool_shapes();
+    requests = 0;
+    fail_second = 1;
+    dma_pool_state_init(&pool, 0x10000, 16);
+    require(e82557_probe(&device) == PCI_PROBE_DECLINE && requests == 2 &&
+            !record->dma_refs && !pool.bad_free, 60);
+    for (unsigned i = 0; i < 16; i++) require(!pool.used[i], 60);
+    fail_second = requests = 0;
+    require(e82557_probe(&device) == PCI_PROBE_DECLINE && requests == 2 &&
+            !record->dma_refs && !pool.bad_free && nic.dma.pa != nic.dma1.pa, 62);
+    for (unsigned i = 0; i < 16; i++) require(!pool.used[i], 62);
+    for (unsigned mode = 0; mode < 4; mode++) {
+        dma_pool_state_init(&pool, (mode + 2) * 0x10000, 16);
+        record->dma_refs = requests = 0;
+        busy_stop = mode != 0;
+        if (mode == 1) {
+            require(e82557_probe(&device) == PCI_PROBE_QUARANTINE, 64);
+            require(nic.ring.pa[0] == pool.base + E82557_RFD_OFF &&
+                    nic.ring.pa[1] == pool.base + 8 * MEM_PAGE_SIZE &&
+                    nic.ring.va[0] == P2V(nic.ring.pa[0]) &&
+                    nic.ring.va[1] == P2V(nic.ring.pa[1]), 64);
+        } else {
+            require(!dma_alloc(E82557_DMA0_END, 16, E82557_DMA_LIMIT, &nic.dma) &&
+                    !dma_alloc(E82557_DMA1_END, 16, E82557_DMA_LIMIT, &nic.dma1), 63);
+            nic.state = E82557_RUNNING;
+            if (!mode) {
+                fail_irq = 0;
+                require(!lan_module_irq_register(3, e82557_irq, 0, 0), 63);
+                model_attach_tick();
+                require(lan_module_quiet() && model_detach() && lan_module_release() &&
+                        !record->dma_refs && !record->irq_refs && !record->tick_refs &&
+                        !pool.bad_free, 63);
+                for (unsigned i = 0; i < 16; i++) require(!pool.used[i], 63);
+                fail_irq = 1;
+                continue;
+            }
+            if (mode == 2) require(!lan_module_quiet(), 65);
+            else {
+                nic.state = E82557_RECOVER;
+                nic.recover_step = E82557_RS_STOP;
+                nic.stop_tries = E82557_STOP_ATTEMPTS - 1;
+                nic.reset_begin = nic.stop.reset_seq;
+                e82557_tick();
+                require(nic.state == E82557_FAILED, 65);
+            }
+        }
+        require(record->dma_refs == 2 && pool.leaked == 2 && !pool.bad_free, 66);
+        for (unsigned i = 0; i < 16; i++) require(pool.used[i] == (i < 10), 66);
+    }
+}
+
 int exercise(void)
 {
     u8 frame[ETH_HLEN + 1] = {0};
     u32 len;
     model_if = 1;
     nic.dma.va = dma;
+    nic.dma1.va = dma1;
+    nic.dma1.pa = 0x40000;
+    bind_rx_ring();
     nic.state = E82557_RUNNING;
-    e82557_rx_init(rx_ring(), E82557_RFD_OFF, &nic.rx);
+    e82557_rx_init(&nic.ring, &nic.rx);
+    split_boundaries();
     require(!lan_module_irq_register(3, e82557_irq, 0, 0), 8);
     require(deliver() == IRQ_NONE && !schedules && !mask && mask_writes == 2, 9);
     causes = E82557_STAT_FR;
@@ -189,7 +437,7 @@ int exercise(void)
     causes = E82557_STAT_CX;
     require(deliver() == IRQ_HANDLED && nic.tx == TX_IDLE, 17);
     for (unsigned i = 0; i < E82557_RFD_COUNT; i++) {
-        u8 *rfd = e82557_rfd(rx_ring(), i);
+        u8 *rfd = model_rfd(i);
         e82557_wr16(rfd, E82557_RFD_C | (i == 1 ? 0 : E82557_RFD_OK));
         e82557_wr16(rfd + E82557_DESC_COUNT, ETH_HLEN);
     }
@@ -306,6 +554,7 @@ int exercise(void)
     before = mask_writes;
     require(deliver() == IRQ_NONE && mask_writes == before, 30);
     require(!lan_module_irq_unregister(3, e82557_irq, 0) && !refs && !handler, 31);
+    dma_lifetime();
     return 0;
 }
 __asm__(".global _start\n_start:\n call exercise\n mov %eax,%ebx\n mov $1,%eax\n int $0x80");

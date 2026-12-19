@@ -16,7 +16,8 @@ static const char *probe_loopback(const char **stage, u16 *lb_len)
     if (why) return why;
     *stage = "ring";
     nic_trace(E82557_TRACE_RING);
-    e82557_rx_init(rx_ring(), nic.dma.pa + E82557_RFD_OFF, &nic.rx);
+    e82557_rx_init(&nic.ring, &nic.rx);
+    u8 *rfd = e82557_rfd(&nic.ring, 0);
     if (probe_ru() != ISSUE_OK) return "timeout";
     *stage = "lb";
     nic_trace(E82557_TRACE_LB);
@@ -28,20 +29,20 @@ static const char *probe_loopback(const char **stage, u16 *lb_len)
         if (kstrcmp(why, "ng") == 0) why = "txng";
         return why;
     }
-    for (u32 ms = 0; !(e82557_rd16(rx_ring()) & E82557_RFD_C); ms++) {
+    for (u32 ms = 0; !(e82557_rd16(rfd) & E82557_RFD_C); ms++) {
         if (ms == E82557_LB_WAIT_MS) return "timeout";
         cpu_delay_us(E82557_CB_POLL_US);
     }
     E82557_BARRIER(); /* loopback completion acquisition */
     *stage = "cmp";
     nic_trace(E82557_TRACE_CMP);
-    *lb_len = e82557_rd16(rx_ring() + E82557_DESC_COUNT) & E82557_RFD_COUNT_MASK;
-    if (!(e82557_rd16(rx_ring()) & E82557_RFD_OK) || *lb_len != E82557_HELLO_LEN) {
+    *lb_len = e82557_rd16(rfd + E82557_DESC_COUNT) & E82557_RFD_COUNT_MASK;
+    if (!(e82557_rd16(rfd) & E82557_RFD_OK) || *lb_len != E82557_HELLO_LEN) {
         return "ng";
     }
     E82557_BARRIER();
-    E82557_DESC_ACCESS(rx_ring() + E82557_RFD_HEADER, *lb_len, 0);
-    for (u32 i = 0; i < *lb_len; i++) if (rx_ring()[E82557_RFD_HEADER + i] != frame[i]) {
+    E82557_DESC_ACCESS(rfd + E82557_RFD_HEADER, *lb_len, 0);
+    for (u32 i = 0; i < *lb_len; i++) if (rfd[E82557_RFD_HEADER + i] != frame[i]) {
         return "ng";
     }
     *stage = "rst2";

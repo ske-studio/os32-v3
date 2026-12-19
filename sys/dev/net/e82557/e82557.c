@@ -34,8 +34,12 @@ enum tx_state { TX_IDLE, TX_RESERVED, TX_ISSUED };
 #endif
 enum { E82557_RS_STOP = 1, E82557_RS_REOWN, E82557_RS_RESTART };
 
+STATIC_ASSERT(E82557_DMA0_CAP <= DMA_POOL_MAX_BYTES, dma0_pool_limit);
+STATIC_ASSERT(E82557_DMA1_CAP <= DMA_POOL_MAX_BYTES, dma1_pool_limit);
+
 static struct {
-    struct dma_buf dma;
+    struct dma_buf dma, dma1;
+    struct e82557_ring ring;
     struct e82557_stop stop;
     struct e82557_rx rx;
     struct pci_dev dev;
@@ -322,9 +326,15 @@ static void phy_report(const struct phy_observation *p, u16 compat)
     kprintf(E82557_LOG_ATTR, " compat=%04x\n", compat);
 }
 
-static u8 *rx_ring(void) { return (u8 *)nic.dma.va + E82557_RFD_OFF; }
-static void rx_scan(void) { e82557_rx_scan(rx_ring(), &nic.rx, &nic.rnr_pending); }
-static u32 rx_pa(void) { return nic.dma.pa + E82557_RFD_OFF + nic.rx.dev * E82557_RFD_STRIDE; }
+static void bind_rx_ring(void)
+{
+    nic.ring.va[0] = (u8 *)nic.dma.va + E82557_RFD_OFF;
+    nic.ring.pa[0] = nic.dma.pa + E82557_RFD_OFF;
+    nic.ring.va[1] = (u8 *)nic.dma1.va + E82557_RFD1_OFF;
+    nic.ring.pa[1] = nic.dma1.pa + E82557_RFD1_OFF;
+}
+static void rx_scan(void) { e82557_rx_scan(&nic.ring, &nic.rx, &nic.rnr_pending); }
+static u32 rx_pa(void) { return e82557_rfd_pa(&nic.ring, nic.rx.dev); }
 
 /* IF=0, RUNNING only. Preserve the completion barrier before reusing DMA. */
 static void tx_complete(void)
@@ -390,13 +400,19 @@ static int e82557_irq(unsigned int irq, void *arg)
     if (running) scb_mask(nic.base, 0);
     return handled;
 }
+static void mark_dma_leaked(void)
+{
+    (void)dma_mark_leaked(&nic.dma);
+    (void)dma_mark_leaked(&nic.dma1);
+}
+
 static void failed_dma(void)
 {
     nic.state = E82557_FAILED;
     scb_mask(nic.base, 1);
     (void)irq_drain(0); /* drain only; no flags in FAILED */
     bm_restore(&nic.dev, 1);
-    (void)dma_mark_leaked(&nic.dma); /* retained until reboot, never reused */
+    mark_dma_leaked(); /* retained until reboot, never reused */
 }
 static void recover_begin(void)
 {
@@ -422,7 +438,7 @@ static int ru_restart(int shared)
     if (rus == E82557_RUS_READY) { nic.rnr_pending = 0; return ISSUE_OK; }
     if ((st >> E82557_STAT_SHIFT) == 0xff || rus > E82557_RUS_NORES) return ISSUE_TIMEOUT;
     if (shared) {
-        if (e82557_rx_scan_one(rx_ring(), &nic.rx, &nic.rnr_pending)) return ISSUE_OK;
+        if (e82557_rx_scan_one(&nic.ring, &nic.rx, &nic.rnr_pending)) return ISSUE_OK;
     } else rx_scan(); /* stopped RU: settle DMA completions since the earlier scan */
     if (nic.rx.ready == E82557_RFD_COUNT) return ISSUE_OK;
     E82557_BARRIER(); /* publish recycled descriptors before RU Start */
@@ -456,7 +472,7 @@ void e82557_tick(void)
         break;
     case E82557_RS_REOWN:
         if (nic.tx == TX_ISSUED) { nic.tx = TX_IDLE; nic.stats[E82557_ST_TX_FAIL]++; }
-        e82557_rx_reown(rx_ring(), &nic.rx); /* only rx_free, preserve C=1 */
+        e82557_rx_reown(&nic.ring, &nic.rx); /* only rx_free, preserve C=1 */
         nic.recover_step = E82557_RS_RESTART;
         break;
     case E82557_RS_RESTART:
@@ -534,7 +550,7 @@ static int recv_frame(void *buf, u32 cap, u32 *len, int shared)
     if (!buf || !len) { rc = OS32_ERR_INVAL; goto out; }
     if (!shared) rx_scan();
     if (!nic.rx.ready) { rc = OS32_ERR_AGAIN; goto restart; }
-    u8 *rfd = e82557_rfd(rx_ring(), nic.rx.cons);
+    u8 *rfd = e82557_rfd(&nic.ring, nic.rx.cons);
     irq_restore(flags);
     u16 st = e82557_rd16(rfd);
     E82557_BARRIER(); /* recv completion acquisition */
@@ -550,7 +566,7 @@ static int recv_frame(void *buf, u32 cap, u32 *len, int shared)
     flags = irq_save();
     /* FAILED DMA is deliberately retained. Do not publish more buffers to it. */
     if (nic.state != E82557_FAILED)
-        e82557_rfd_recycle(rx_ring(), &nic.rx);
+        e82557_rfd_recycle(&nic.ring, &nic.rx);
     nic.stats[drop ? E82557_ST_RX_DROP : E82557_ST_RX_OK]++;
     if (drop && nic.rx.ready) net_rx_schedule();
     rc = drop ? OS32_ERR_AGAIN : 0;
@@ -588,7 +604,7 @@ int e82557_fg_service(struct io_slice *slice)
         if (nic.state == E82557_RUNNING && nic.rnr_pending) {
             if (ru_restart(1) != ISSUE_OK) recover_begin();
         } else {
-            while (e82557_rx_scan_one(rx_ring(), &nic.rx, &nic.rnr_pending) &&
+            while (e82557_rx_scan_one(&nic.ring, &nic.rx, &nic.rnr_pending) &&
                    !nic.rnr_pending && nic.rx.ready < E82557_RFD_COUNT &&
                    io_slice_take(slice)) {}
         }
@@ -676,9 +692,14 @@ static int e82557_probe(const struct pci_dev *dev)
     }
     stage = "dma";
     nic_trace(E82557_TRACE_DMA);
-    if (dma_alloc(E82557_DMA_SIZE, E82557_DMA_ALIGN, E82557_DMA_LIMIT, &nic.dma) < 0) {
+    if (dma_alloc(E82557_DMA0_END, E82557_DMA_ALIGN, E82557_DMA_LIMIT, &nic.dma) < 0) {
         why = "alloc"; goto done;
     }
+    if (dma_alloc(E82557_DMA1_END, E82557_DMA_ALIGN, E82557_DMA_LIMIT, &nic.dma1) < 0) {
+        (void)dma_free(&nic.dma);
+        why = "alloc"; goto done;
+    }
+    bind_rx_ring();
     allocated = 1;
     stage = "irq";
     nic_trace(E82557_TRACE_IRQ);
@@ -714,7 +735,7 @@ static int e82557_probe(const struct pci_dev *dev)
     stage = "ru";
     nic_trace(E82557_TRACE_RU);
     nic.rx.cons = nic.rx.dev = 1; nic.rx.ready = 0;
-    e82557_rx_reown(rx_ring(), &nic.rx);
+    e82557_rx_reown(&nic.ring, &nic.rx);
     if (probe_ru() != ISSUE_OK) { why = "timeout"; goto done; }
     flags = irq_save();
     nic.state = E82557_RUNNING;
@@ -747,10 +768,11 @@ static int e82557_probe(const struct pci_dev *dev)
             if (stopped) {
                 if (registered) (void)irq_unregister(dev->irq_line, e82557_irq, NULL);
                 bm_restore(dev, changed_bm);
+                (void)dma_free(&nic.dma1);
                 (void)dma_free(&nic.dma);
             } else {
                 bm_restore(dev, 1);
-                (void)dma_mark_leaked(&nic.dma);
+                mark_dma_leaked();
                 pci_bind_set_reason(PCI_BIND_RESET_FAILED);
                 result = PCI_PROBE_QUARANTINE;
                 kprintf(E82557_LOG_ATTR, "[e82557] stop=fail leaked QUARANTINE\n");
@@ -786,7 +808,7 @@ int lan_module_quiet(void)
     irq_restore(flags);
     if (!stopped) {
         bm_restore(&nic.dev, 1);
-        (void)dma_mark_leaked(&nic.dma);
+        mark_dma_leaked();
         nic.state = E82557_QUARANTINED;
     }
     return stopped;
@@ -797,7 +819,7 @@ int lan_module_release(void)
     if (nic.state == E82557_OFF) return 1;
     if (nic.state != E82557_STOPPING) return 0;
     bm_restore(&nic.dev, !(nic.dev.command & E82557_COMMAND_BM));
-    if (dma_free(&nic.dma)) return 0;
+    if (dma_free(&nic.dma1) || dma_free(&nic.dma)) return 0;
     nic.state = E82557_OFF;
     return 1;
 }

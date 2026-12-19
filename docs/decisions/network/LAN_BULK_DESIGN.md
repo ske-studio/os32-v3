@@ -373,7 +373,7 @@ int (*fg_service)(struct io_slice *slice);
 |段|変更先・計算|受入|
 |---|---|---|
 |H1|sys/net/nic_rx.c の配列・満杯判定・head/tail 剰余を queue 別にする。link は23枠、SFS は4枠。link 増分28,842B、bulk 本文保持 C3→22 は概算19,760B|各 queue の満杯→1枚解放→wrap。最終制御枠の予約と既存 DATA・bulk の同時広告は E で確認|
-|H2|e82557 RFD 8→23。1616+23×1552=37,312B。DMA 確保と検査・descriptor 初期化を一緒に更新、64KiB 境界内に置く|割付失敗・全 RFD 使用・RNR から再開・先頭周回。旧8件を超える16/22の実 credit を確認|
+|H2|e82557 RFD 8→23。1616+23×1552=37,312B。DMA 確保と検査・descriptor 初期化を一緒に更新、64KiB 境界内に置く（改め: H2 の欠けの補い を見る）|割付失敗・全 RFD 使用・RNR から再開・先頭周回。旧8件を超える16/22の実 credit を確認|
 |H2n|ne2000.c の RXQ 8枠も制御込み17/23枠を収容する場合に広げる。利用可能 RX ページは実際の rx_start/stop、TX、管理ページから算出。5C+6 は86/116ページ|16KiB 機を16/22扱いしない。32KiB 機も ring と RXQ の小さい方を採用し、不足時の実 C を記録|
 
 - C=min(32, NIC の未予約容量, 共通 link queue の未予約容量, 保存待ち slot)。各段で制御予約・他窓・広告済み未着を控除してから最小値を取る。旧 page margin と二重控除しない。1枠しかない段は bulk 停止。
@@ -607,3 +607,108 @@ E0c への送り項目：sys/net/link.h の「所有は KAPI とも共有」「�
 - TX の後で FIFO の空き（最大 4 枠）まで、異常分を含め最大 8 descriptor を走査する。共有 FG での descriptor ごとの take、予算切れからの再開、IRQ poll への引渡しを照合する。
 - 装置なし・poll 失敗・READY 喪失では全 packet と途中の走査状態を破棄し、RX 打切りでは既受信分を保持する。週次失敗時の ring 使用量と時間切れの位置は未観測。
 - sol の読み取りの調べ (2026-12-19、仮説・未観測): 最も確からしいのは共有 FG で GEM の装置処理・demux・link が同じ 120µs・8 単位を分け合い、装置処理で時間を使い切ると受信済みフレームが packet キューに滞り、HELLO・ACK・WINDOW が遅れること。sys/net/rx_work.c の最初の demux 1 件の保証が時間切れで外れたこと、ticking 中の IRQ poll の繰越の廃止と 2 jiffy の RX 救済の判定も候補。H3 の設計の前に QEMU で io_slice の時間・単位切れの回数、demux と link の実行数、packet_count・rx_head・RX_COMPLETION・RX_KICK・last_idle_jiffy・last_fg_jiffy・link_hello_ok を時系列で取り、HELLO・ACK の pcap と照合して原因を決める。他の候補は fg_rx_left の IRQ poll による中断、RX_KICK の 4 descriptor 単位の補充の遅れ、TX watchdog による reset。
+
+#### D・E への送り項目（G1 の実機 Ra266 の観測、2026-12-20、PM）
+
+- 82557 は IRQ で受信を取り込まない（poll なし、E0c から同じ）。開いた要求を残したまま前景が計算に入ると、要求は無進捗 1 秒で STALE になる（sys/net/link_host_api.inc の link_deadline_step）。IRQ0 の救済が RELEASE を送るが RELACK を取り込めず、送り直しの上限で link_resync に入る（sys/net/link.c の link_timer_step）。計算の間は同じ sess・epoch+1 の broadcast HELLO SYN を約 1 秒おきに出し続ける。計算の後は CONFIRM で同じ sess に戻り、落ちるのは開いていた要求 1 回分だけ。G1 の c 項目（rid=121、41 往復）で観測し、E0c の c 項目は開いた要求が無く起きなかった。D・E の失効と制御の優先の設計で、IRQ で受信できない NIC の救済中に再同期を起こすかを決める。
+
+#### H2 の欠けの補い (2026-12-20、設計者 astra、sol・Opus レビュー済み)
+
+##### r2→r3 の変更
+
+- P2 寿命：e82557_irq を拡張し、実 probe・停止・解放と実 DMA wrapper・pool を同じ試験で通す。
+- P3 [C4]：領域容量と R4 の要求を共通のページ数から導き、allocator の上限を静的検査する。
+- P3 根拠：RU_BASE の設定値と link・RU_START に渡す PA の関係を明記する。
+
+##### 案 B の配置と容量
+
+23 RFD の末尾 4 件を独立した DMA 領域に置く。各要求の align=16、limit と 64 KiB 境界条件は現行どおり。第 0 領域は CB/TCB と RFD 0..18 で 31,104 B（8 ページ）、第 1 領域は RFD 19..22 で 6,208 B（2 ページ）。制御用 1 枠を控除した DATA 上限は 22。実 C は §6 の各段の未予約容量の最小とする。
+
+以下は e82557_regs.h と e82557_desc.c の断片。領域上限は選んだページ配分、END は allocator に渡す要求長である。既存の CB/TCB 非重複と RFD_HEADER＋RFD_SIZE＝STRIDE の検査も維持する。
+
+~~~c
+#define E82557_RFD_COUNT       23u
+#define E82557_RFD1_COUNT      4u
+#define E82557_RFD0_COUNT      (E82557_RFD_COUNT - E82557_RFD1_COUNT)
+#define E82557_RFD1_OFF        0u
+/* ページ数の定義は R4 と共有する sys/include/e82557_dma_layout.h に置く。 */
+#define E82557_DMA0_PAGES      8u
+#define E82557_DMA1_PAGES      2u
+#define E82557_DMA0_CAP        (E82557_DMA0_PAGES * MEM_PAGE_SIZE)
+#define E82557_DMA1_CAP        (E82557_DMA1_PAGES * MEM_PAGE_SIZE)
+/* e82557.c で dma_pool.h の要求上限と突き合わせる。 */
+STATIC_ASSERT(E82557_DMA0_CAP <= DMA_POOL_MAX_BYTES, dma0_pool_limit);
+STATIC_ASSERT(E82557_DMA1_CAP <= DMA_POOL_MAX_BYTES, dma1_pool_limit);
+#define E82557_DMA0_END (E82557_RFD_OFF + E82557_RFD0_COUNT * E82557_RFD_STRIDE)
+#define E82557_DMA1_END (E82557_RFD1_OFF + E82557_RFD1_COUNT * E82557_RFD_STRIDE)
+
+STATIC_ASSERT(E82557_RFD1_COUNT > 0 && E82557_RFD1_COUNT < E82557_RFD_COUNT, split_valid);
+STATIC_ASSERT(E82557_DMA0_END <= E82557_DMA0_CAP, dma0_fits);
+STATIC_ASSERT(E82557_DMA1_END <= E82557_DMA1_CAP, dma1_fits);
+STATIC_ASSERT((E82557_CB_OFF | E82557_TCB_OFF | E82557_RFD_OFF |
+               E82557_RFD_STRIDE | E82557_DMA0_END) % E82557_DMA_ALIGN == 0, dma0_aligned);
+STATIC_ASSERT((E82557_RFD1_OFF | E82557_RFD_STRIDE |
+               E82557_DMA1_END) % E82557_DMA_ALIGN == 0, dma1_aligned);
+~~~
+
+両要求成功時に ring.va/pa[0] を第 0 handle の VA/PA＋RFD_OFF、ring.va/pa[1] を第 1 handle の VA/PA＋RFD1_OFF とする。次の計算を VA と PA で共有する。
+
+~~~c
+u32 part = i >= E82557_RFD0_COUNT;
+u32 off = (part ? i - E82557_RFD0_COUNT : i) * E82557_RFD_STRIDE;
+/* RFD の VA = ring->va[part] + off（バイト単位）、PA = ring->pa[part] + off */
+~~~
+
+各 RFD の link は次の論理添字（末尾なら 0）の PA、受信フレームは当該 RFD の直後。e82557_probe_reset_base.inc の probe_reset_base が RU_BASE に 0 を設定するため、RU base 相対の link と RU_START の SCB_POINTER は絶対 PA になる。開始・再開には現在の dev の PA を渡す。
+
+##### 変更表
+
+基点で rg により e82557_rfd、e82557_rx_*、rx_ring、rx_pa、RFD 配置定数、RU_START を照合した。製品ファイルは sys/dev/net/e82557/、fixture は tests/support/fixtures/ 配下。
+
+|ファイル|対象と変更|
+|---|---|
+|e82557_regs.h、e82557_desc.h/.c|配置型を宣言し、rfd、rx_init（link 設定と reown）、rx_reown、rx_scan_one、rx_scan、rfd_recycle（回収枠・旧末尾）の全操作に同じ配置を渡す。|
+|e82557.c|rx_ring・rx_scan・rx_pa、ru_restart と e82557_fg_service の scan_one、ru_restart と probe_ru の RU_START、e82557_tick と e82557_probe の reown、recv_frame の受信・回収を追従。probe・巻戻し・解放・隔離は両 handle を扱う。|
+|e82557_probe_loopback.inc|初期化を新 API にし、完了待ち・OK・長さ・アクセス記録・データ比較の直接参照をすべて RFD 0 の VA にする。CB/TCB は第 0 領域。|
+|e82557_irq/model.c|complete_frame・exercise のフレーム投入・全件完了、exercise の初期化、模擬 SCB ポインタを分割配置に合わせる。寿命ケースでは有効な PCI I/O 窓を与え、reset 後 CU/RU idle、ACK と CU_BASE/RU_BASE の command clear、EEPROM 幅検出・有効な単一宛先 MAC 3 語・compat 読みを返し、実 e82557_probe の DMA 段に到達させる。|
+|e82557_irq/model.c、sfs_stale_peer/facade.c、tests/system/e82557_irq.py|既存 facade.o（実 lan_module.c）を再利用。driver 側の alloc/free を lan_module_dma_alloc/free に結び、wrapper 側の dma_alloc/free と driver の mark_leaked は実 dma_pool_math.c の dma_pool_state_alloc_buf/free/mark_leaked に接続。模擬 module_ref_acquire/release は種別ごとに同じ module_record を更新し、既存 IRQ 検査を維持する。|
+|sfs_stale_peer/exchange.c|exercise の初期化で両 VA/PA を設定し、inject の模擬 peer 応答を dev が指す実領域に投入。既存 exchange の期待値も通す。|
+|tests/system/e82557_irq.py、tests/system/sfs_stale_peer.py、tests/registry.toml|両 fixture を既存入口でビルド・実行し、既存変異の置換元を新しい呼出しに追従させる。下記の境界・寿命変異を登録する。|
+|nic_e82557.c、lan_body.c、lan_module.c|既存 rx_free/ready の経路で実空き数を伝える。DMA の参照は lan_module_dma_alloc/free が所有し、driver で二重計上しない。|
+|R4 dma_pool.inc|DMAP_NIC_BYTES を共有ヘッダの両 PAGES × MEM_PAGE_SIZE に置き換え、各 pre で非重複と返却後の空き 16 ページを検査する。|
+
+##### 確保・停止と受入条件
+
+IRQ 登録・BM 有効化前に DMA0_END、DMA1_END の順に要求する。第 2 要求が失敗したら第 0 handle を返し、alloc 理由で decline。両方確保済みの巻戻しと通常 release は既存の停止確認・解除手順の後に両方を返す。
+lan_module.c の lan_module_dma_alloc/free では要求前に参照を取り、要求失敗または free 成功で 1 本戻す。実 wrapper を通して MODULE_REF_DMA の本数と各 handle の状態を別々に検査する。
+
+|e82557_irq 寿命ケース（初期 pool 16 ページ）|実 wrapper の参照数・実 pool の受入条件|
+|---|---|
+|上記 SCB/EEPROM 応答で probe。wrapper より下で第 2 alloc のみ失敗させる|失敗分を wrapper が戻し、第 0 handle の free 後は参照 0、空きは開始時と一致。注入解除後の再 probe で両要求が成功する。|
+|probe の IRQ 登録失敗＋reset idle で巻戻す。通常解放は同じ実 wrapper で両 handle を確保した RUNNING 状態から実 lan_module_quiet→IRQ/tick 解除→実 lan_module_release を通す（PHY・loopback の模擬を省く）|異なる両 handle を各 1 回返し、参照 0。再 probe で両 VA/PA を再設定する。|
+|IRQ 登録失敗後の reset のみ busy にして probe 巻戻しを隔離。稼働中の停止経路と quiet でも同じ停止失敗を与える|既存の mark_leaked の各経路（e82557.c の failed_dma・e82557_probe・lan_module_quiet）で両 handle を各 1 回マークし、再利用させず参照 2 を保持する。|
+
+##### 試験と変異
+
+- 模擬 VA・PA を各々非隣接に置く。fixture は二つの backing から独立に期待アドレスを計算し、後半の実メモリへ識別できるフレームを投入する。製品経路で payload を受信し、同じ枠の完了・長さが回収時に消えることを検査。VA だけ／PA だけを先頭からの通算に戻す変異を別々に落とす。
+- 18→19 と 22→0 で旧末尾の link がそれぞれ第 1／第 0 領域の先頭 PA を指すことを読む。各境界で満杯時は旧 EL 解除→新 EL 設定、非満杯時は新 EL 設定→旧 EL 解除を実書込で記録し、最後の EL が新末尾だけにあることを検査。移動先を旧領域に固定する変異と順序逆転を落とす。
+- 両境界で dev が 19／0 の状態から RNR 再開させる。RU_START を模擬 SCB が受けた瞬間の SCB_POINTER が第 1／第 0 の RFD 先頭 PA と一致することを確認。開始先を他方にする変異を各境界で落とす。
+- 第 2 要求失敗を注入する。巻戻し漏れ、通常解放で第 1 free を落とす変異、隔離で片側の mark_leaked だけを落とす両向きの変異を上表の条件で検出する。
+- 23 件使用→1 件回収→RNR 再開→周回を通し、制御枠控除後の C16・C22 を確認する。空池では LAN 10＋PCM 4＋USB 1＋1、R4 の pre=2 では空き 2＋8 に大→小の順で収まる。空き 5＋5 は decline。
+
+##### ハードウェア根拠と確認範囲
+
+Intel 8255x Open Source Software Developer Manual は指定の docs/hw ディレクトリが存在せず、/home/hight/os32-tmp/ref 下でも発見できなかった。資料未照合。FreeBSD if_fxp.c:2631–2646、2684–2685 の個別受信バッファ、旧末尾への物理 link 設定と EL 解除に従う。PM は実機 Ra266 で simplified RFD の直後への受信、両境界の EL 移動後の継続、後半および先頭からの RU_START、PCM・USB 同居時の実 C を確かめる。
+本稿は読取り設計。r2 での preflight は vmkernel.lz4・kernel.map 欠落。作業木読取り指定のためビルド・試験は未実施。実装後は対象登録検査・変更検査の --mutate、PC-98 make all、層検査を行い、PM は NP21/W の起動回帰を確認する。前景 1 本・協調切替を前提とし、並行 probe・悪意入力・装置故障の新規回復は扱わない。
+
+##### 比較の結論
+
+B で C22 と空き 2＋8 の両立を確定する。A は連続 10 ページと共通上限変更を要し、採用時のみ dma_pool_math.c の 33 KB 拒否コメントも更新対象となる。
+C は単一領域に 20 件まで入り、DATA 上限は 19（19 件なら 18）で C22 に届かない。
+
+反論なし。
+
+##### H2 の実装で設計者が決めたこと
+
+- 寿命ケースは facade.o の dma_alloc/free を objcopy で pool_dma_alloc/free に改名して実 pool に結び、IRQ 専用ケースと参照の検査を分ける。
+- E82557_DMA0_PAGES と E82557_DMA1_PAGES は sys/include/e82557_dma_layout.h に置き、R4 とドライバが共有する。

@@ -1,4 +1,4 @@
-"""Exercise the 82557 and its resident IRQ registration with a latched SCB."""
+"""LAN_BULK_DESIGN §6 H2 and the resident IRQ contract. Exercise the 82557 and its resident IRQ registration with a latched SCB."""
 import os
 from pathlib import Path
 import subprocess
@@ -21,7 +21,7 @@ def verify(config):
     cross = Path(os.environ["CROSS_DIR"]) / "bin"
     with tempfile.TemporaryDirectory() as tmp:
         binary = Path(tmp) / "irq"
-        flags = ["-nostdlib", "-static", "-std=gnu11", "-ffreestanding", "-fno-pie",
+        flags = ["-DE82557_LIFETIME_TEST", "-nostdlib", "-static", "-std=gnu11", "-ffreestanding", "-fno-pie",
                  "-ffunction-sections", "-fdata-sections", "-O2", "-D__cdecl=",
                  "-I" + str(FIXTURES / "sfs_stale_peer"), "-I.", "-Ibuild/out/lan",
                  *include_flags(ROOT)]
@@ -32,10 +32,13 @@ def verify(config):
                                         text=True).splitlines()
         aliases = [line.split()[-1] for line in names if line.split()[-1].startswith("e82557_")]
         subprocess.run([cross / "i386-elf-objcopy",
+                        "--redefine-sym=dma_alloc=pool_dma_alloc",
+                        "--redefine-sym=dma_free=pool_dma_free",
                         *(f"--redefine-sym={name}=facade_{name}" for name in aliases), facade],
                        check=True)
         subprocess.run([cross / "i386-elf-gcc", *flags, "-Wl,--gc-sections", "-Wl,--wrap=net_rx_schedule", facade,
-                        FIXTURES / "e82557_irq/model.c", "sys/dev/net/e82557/e82557_desc.c",
+                        FIXTURES / "e82557_irq/model.c", "sys/dev/net/e82557/e82557_eeprom.c",
+                        "sys/dev/pci/pci_decode.c", "sys/kern/mm/dma_pool_math.c", "lib/dma_contract.c",
                         "sys/net/nic.c", "sys/kern/machcfg.c", "sys/net/nic_rx.c", "sys/net/rx_work.c",
                         "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c",
                         "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "-lgcc", "-o", binary], check=True)

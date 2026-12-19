@@ -1,6 +1,7 @@
 /* Intel 8255x SDM §4.1, §6.3.4, Tables 21–23. [C4] */
 #ifndef E82557_REGS_H
 #define E82557_REGS_H
+#include "e82557_dma_layout.h"
 #include "net_eth.h"
 #include "memmap.h"
 #include "kprintf.h"
@@ -38,7 +39,6 @@
 #define E82557_RUS_NORES       2u
 /* DMA layout and simplified CB/TCB, SDM Figures 14, 16, 17, 19, 25. */
 #define E82557_COMMAND_BM      PCI_CMD_BUS_MASTER
-#define E82557_DMA_SIZE        16384u
 #define E82557_DMA_ALIGN       16u
 #define E82557_DMA_LIMIT       0xFFFFFFFFu
 #define E82557_CB_OFF          0u
@@ -50,8 +50,14 @@
 #define E82557_TCB_SIZE        1552u
 #define E82557_RFD_OFF         1616u
 #define E82557_RFD_STRIDE      1552u
-#define E82557_RFD_COUNT       8u
-#define E82557_DMA_END         14032u
+#define E82557_RFD_COUNT       23u
+#define E82557_RFD1_COUNT      4u
+#define E82557_RFD0_COUNT      (E82557_RFD_COUNT - E82557_RFD1_COUNT)
+#define E82557_RFD1_OFF        0u
+#define E82557_DMA0_END        (E82557_RFD_OFF + E82557_RFD0_COUNT * E82557_RFD_STRIDE)
+#define E82557_DMA1_END        (E82557_RFD1_OFF + E82557_RFD1_COUNT * E82557_RFD_STRIDE)
+#define E82557_DMA0_CAP        (E82557_DMA0_PAGES * MEM_PAGE_SIZE)
+#define E82557_DMA1_CAP        (E82557_DMA1_PAGES * MEM_PAGE_SIZE)
 #define E82557_FRAME_MAX       ETH_FRAME_MAX
 #define E82557_HELLO_LEN       ETH_ZLEN
 #define E82557_HELLO_MARK_LEN  14u
