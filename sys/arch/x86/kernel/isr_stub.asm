@@ -51,6 +51,7 @@ cpu 386
 ;; ============================================================
 #ifdef TICK_PROBE
 #include "../../../kern/time/tick_probe_ids.h"
+extern bulk_irq
 extern tick_probe_begin
 extern tick_probe_end
 extern tick_probe_soft_if_begin
@@ -95,12 +96,14 @@ extern kctx_exc_depth
 
 %macro IRQ_ENTER 0
 #ifdef TICK_PROBE
+        TP_CALL bulk_irq, 1
         TP_CALL tick_probe_soft_if_begin, EFLAGS_IF
 #endif
         inc     dword [ss:kctx_irq_depth]
 %endmacro
 %macro IRQ_LEAVE 0
 #ifdef TICK_PROBE
+        TP_CALL bulk_irq, 0
         TP_CALL tick_probe_soft_if_end, EFLAGS_IF
 #endif
         dec     dword [ss:kctx_irq_depth]

@@ -198,6 +198,9 @@ $(PPC_GUIPROB).o: userland/ppc/guiprob.c userland/ppc/guiprob_exclusive.h build/
 $(PPC_USER_OUT)/snd2test.o: userland/diag/snd2_test.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
+$(PPC_USER_OUT)/lanbench.o: userland/diag/lanbench.c userland/diag/lanbench_core.h lib/crc32_core.inc $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
+
 $(PPC_USER_OUT)/memstat.o: userland/diag/mem_stat_test.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
@@ -255,6 +258,7 @@ PPC_USER_APPS += \
 	$(PPC_USER_OUT)/gxfull \
 	$(PPC_USER_OUT)/snd2test \
 	$(PPC_GUIPROB) \
+	$(PPC_USER_OUT)/lanbench \
 	$(PPC_USER_OUT)/memstat \
 	$(PPC_USER_OUT)/atadeny \
 	$(PPC_USER_OUT)/learnprb
@@ -381,7 +385,7 @@ $(PPC_GUI_LIB): ppc-gshell-cargo
 	@if ! test -f $(@D)/.c-gui-mode || [ "$$(cat $(@D)/.c-gui-mode)" != "[$(PPC_C_GUI) $(PPC_GUI_TRIAL)]" ]; then \
 		echo "[$(PPC_C_GUI) $(PPC_GUI_TRIAL)]" > $(@D)/.c-gui-mode; touch "$@"; fi
 
-$(PPC_USER_OUT)/gshell.elf: $(filter-out $(PPC_USER_OUT)/syscalls.o,$(PPC_USER_CRT)) $(PPC_RES_DIR)/sdk/crt/syscalls.o $(PPC_RES_DIR)/sdk/allocator/nano_adapter.o $(PPC_GUI_OBJ) $(PPC_GUI_LIB) $(PPC_GFX2) $(PPC_RES_DIR)/app_sys.ld
+$(PPC_USER_OUT)/gshell.elf: $(PPC_RES_DIR)/userland/shell/lanbench_session.o $(filter-out $(PPC_USER_OUT)/syscalls.o,$(PPC_USER_CRT)) $(PPC_RES_DIR)/sdk/crt/syscalls.o $(PPC_RES_DIR)/sdk/allocator/nano_adapter.o $(PPC_GUI_OBJ) $(PPC_GUI_LIB) $(PPC_GFX2) $(PPC_RES_DIR)/app_sys.ld
 	$(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) --no-undefined --gc-sections -z noexecstack -T $(PPC_RES_DIR)/app_sys.ld -Map=$(@:.elf=.map) -o $@ $(filter %.o %.a,$^) -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) -lc -lgcc
 
 $(PPC_USER_OUT)/gshell.raw: $(PPC_USER_OUT)/gshell.elf

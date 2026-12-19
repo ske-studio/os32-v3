@@ -1,3 +1,4 @@
+#include "kdebug_measure.h"
 #include "sys/kern/irq/tick_budget.h"
 #include "sys/hal/time/tick_clock.h"
 #ifdef TICK_PROBE

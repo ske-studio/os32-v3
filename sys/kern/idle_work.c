@@ -1,3 +1,4 @@
+#include "kdebug_measure.h"
 #include "idle_work.h"
 #include "install_access.h"
 #include "io.h"
@@ -45,5 +46,9 @@ void idle_wait_step(void)
 {
     if (!_irq_enabled() || kctx_irq_depth != 0) return;
     idle_work_run();
-    if (!net_rx_recent(NET_RX_ACTIVE_MS)) _idle();
+    if (!net_rx_recent(NET_RX_ACTIVE_MS)) {
+        BULK_OBSERVE(unsigned long long start = bulk_stamp();)
+        _idle();
+        BULK_OBSERVE(bulk_end(BP_IDLE, start);)
+    }
 }

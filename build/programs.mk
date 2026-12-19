@@ -63,6 +63,8 @@ userland/diag/trim_back.elf userland/diag/trim_front.elf: sdk/allocator/nano_ada
 userland/diag/hal_test.o: private PROGRAM_FLAGS += $(KDEBUG_MEASURE_FLAG)
 userland/diag/hal_test.o userland/diag/gdi_test.elf: FORCE
 
+userland/diag/lanbench.elf: userland/diag/lanbench_core.h lib/crc32_core.inc
+
 userland/diag/pcm_play.elf: userland/diag/pcm_wav.h
 
 # nano libc keeps %f optional; the compatibility test exercises it explicitly.
@@ -255,11 +257,11 @@ $(GSHELL_LIB): FORCE $(RUST_KAPI_RS)
 	@if [ "$$(cat $(GSHELL_FEATURE_STAMP) 2>/dev/null)" != "[$(GSHELL_FEATURES)]" ]; then \
 		echo "[$(GSHELL_FEATURES)]" > $(GSHELL_FEATURE_STAMP); touch $@; fi
 
-$(RESIDENT_OUT)/gshell.elf: $(BUILD_OUT)/app_sys.ld $(CRT0_RESIDENT_OBJ) $(GSHELL_LIB) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ)
+$(RESIDENT_OUT)/gshell.elf: userland/shell/lanbench_session.o $(BUILD_OUT)/app_sys.ld $(CRT0_RESIDENT_OBJ) $(GSHELL_LIB) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ)
 	@mkdir -p $(@D)
 	$(LD) -m elf_i386 -T $(BUILD_OUT)/app_sys.ld -nostdlib --nmagic --gc-sections --allow-multiple-definition \
 		-L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib -L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0 \
-		-o $@ $(CRT0_RESIDENT_OBJ) $(LGRP_BEG) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(GSHELL_LIB) $(LGRP_END) -lc -lgcc
+		-o $@ $(CRT0_RESIDENT_OBJ) userland/shell/lanbench_session.o $(LGRP_BEG) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(GSHELL_LIB) $(LGRP_END) -lc -lgcc
 
 gshell: $(CRT0_RESIDENT_OBJ) userland/gshell.bin
 

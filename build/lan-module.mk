@@ -16,6 +16,9 @@ $(LAN_OUT)/sfs_block.o: sys/fs/serialfs/sfs_block.c $(LAN_GEN) build/config.mk b
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_LAN_MODULE $(LAN_INC) -c $< -o $@
 $(LAN_OUT)/netcd.o: sys/dev/block/netcd.c $(LAN_GEN) build/config.mk build/lan-module.mk
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_LAN_MODULE $(LAN_INC) -c $< -o $@
+ifeq ($(TICK_PROBE_BUILD),1)
+$(LAN_OUT)/e82557.o: private CFLAGS_BASE += -DLANBENCH_MEASURE
+endif
 LAN_INC := $(INC_KERNEL) -I. $(call module_inc,$(LAN_OUT))
 $(LAN_OUT)/lan_body.o: sys/dev/net/e82557/lan_body.c $(LAN_GEN) build/config.mk build/lan-module.mk
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_LAN_MODULE $(LAN_INC) -c $< -o $@

@@ -927,6 +927,20 @@ pub fn flush_present() -> i32 {
     rc
 }
 
+/// Render the eight-digit LAN request ID and confirm its transfer to VRAM.
+pub fn present_lanbench(st: &mut GuiState, id: &[u8]) -> bool {
+    if !st.inited || crate::fullscreen::active() || st.screen_w < 64 || st.screen_h < taskbar::TASKBAR_H {
+        return false;
+    }
+    let bar = taskbar::rect(st);
+    let rect = Rect::new(bar.w - 64, bar.y + (bar.h - 16) / 2, 64, 16);
+    if crate::text::draw(rect, rect.x, rect.y, id, 15, 0) != 64 { return false; }
+    queue_present(st, rect);
+    let presented = flush_present() == 0;
+    st.dirty_screen(rect);
+    presented
+}
+
 /// 1 矩形だけを即転送する近道 (積む + 流す)。
 pub fn present_rect(st: &GuiState, r: Rect) {
     queue_present(st, r);

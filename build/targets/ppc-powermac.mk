@@ -35,6 +35,10 @@ KB_GUI_BINS ?= $(addprefix $(KB_SH_OUT)/,gshell.bin c-gui/term.bin c-gui/sh.bin)
 endif
 ifeq ($(IMAGE),powermac)
 ifneq ($(PPC_FD_PROFILE),1)
+# The C-GUI acceptance root also carries term/sh and has no room for the bench.
+ifneq ($(PPC_C_GUI),1)
+KB_ROOT_BINS += $(KB_SH_OUT)/lanbench.bin
+endif
 KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
 endif
 KB_MUCOM_BIN := $(KB_SH_OUT)/mucom-build/mucom.bin
@@ -135,7 +139,7 @@ KB_MACHINE := -mcpu=7450 -m32 -mbig-endian -msoft-float -mno-altivec -msdata=non
 KB_INC := $(if $(KB_EXEC),-I$(KB_GEN)/sys/include -I$(KB_GEN)/sdk/include/os32) -I$(KB_OUT) -I. -Iinclude -Isys/include -Isys/hal/time -Isys/hal/gfx -Isys/hal/input -Isys/hal/sound -Iarch/ppc -Isys/arch/ppc -Iplatform/powermac -Isys/platform/powermac -Isdk/include \
  -Isdk/include/os32 -Ikernel -Isys/kern -Isys/hal/input -Iinit -Isys/kern/init -Ikernel/console -Isys/kern/console -Ikernel/irq -Isys/kern/irq -Ikernel/time -Isys/hal/time -Isys/platform/pc98/time -Isys/kern/time \
  -Imm -Isys/kern/mm -Ilib -Isys/kern $(KB_INC_EXTRA)
-KB_MEASURE := $(if $(filter 1-1,$(INPUT_MEASURE_DIAG_BUILD)-$(FEATURE_KDEBUG)),-DKDEBUG_MEASURE)
+KB_MEASURE := $(if $(filter 1-1,$(INPUT_MEASURE_DIAG_BUILD)-$(FEATURE_KDEBUG)),-DKDEBUG_MEASURE -DLANBENCH_MEASURE)
 KB_FLAGS := $(KB_MEASURE) $(if $(filter 1,$(FEATURE_KDEBUG)),-DUSB_STAT_DIAG) -DPM_KDEBUG -DPM_LOAD_KDEBUG=$(FEATURE_KDEBUG) -DPM_ROOT_FRAME=$(if $(KB_EXEC),1,0) -std=gnu11 $(KB_MACHINE) -fno-builtin -fno-asynchronous-unwind-tables \
  -O2 -Wall -Wextra -Werror -Werror=vla -Werror=implicit-int \
  -Werror=implicit-function-declaration -ffunction-sections -fdata-sections \

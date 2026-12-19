@@ -424,6 +424,9 @@ filesystem:
     - host: userland/diag/time_test.bin
       guest: /usr/bin/
       tags: [test]
+    - host: userland/diag/lanbench.bin
+      guest: /usr/bin/
+      tags: [test]
     - host: userland/diag/kapi_cost.bin
       guest: /usr/bin/
       tags: [test]

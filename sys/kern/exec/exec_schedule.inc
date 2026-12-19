@@ -1,3 +1,4 @@
+#include "kdebug_measure.h"
 #include "sys/net/nic.h"
 
 /* Cooperative park, resume and parked-application termination. Included by exec.c. */
@@ -170,6 +171,7 @@ void exec_wait_park(unsigned int begin)
 i32 exec_sys_yield(void)
 {
     if (exec_font_guard_active()) return OS32_ERR_BUSY;
+    BULK_OBSERVE(bulk_yield();)
     int id;
     AppSlot *a;
 
@@ -183,20 +185,32 @@ i32 exec_sys_yield(void)
     /* R1 (exec_park_kbd / exec_park_poll と同じ): CPL=3 のアプリが syscall の
      * 中に居るときだけ。CPL=0 の呼び手はここで落ちる。 */
     if (!g_cur_app || !g_cur_app->cpl3 || g_cur_frame == 0) {
-        if (_irq_enabled() && !net_rx_recent(NET_RX_ACTIVE_MS)) _halt();
+        if (_irq_enabled() && !net_rx_recent(NET_RX_ACTIVE_MS)) {
+            BULK_OBSERVE(unsigned long long start = bulk_stamp();)
+            _halt();
+            BULK_OBSERVE(bulk_end(BP_IDLE, start);)
+        }
         return 0;
     }
 
     id = appslot_cur();
     if (appslot_park_yield_check() < 0) {
-        if (_irq_enabled() && !net_rx_recent(NET_RX_ACTIVE_MS)) _halt();
+        if (_irq_enabled() && !net_rx_recent(NET_RX_ACTIVE_MS)) {
+            BULK_OBSERVE(unsigned long long start = bulk_stamp();)
+            _halt();
+            BULK_OBSERVE(bulk_end(BP_IDLE, start);)
+        }
         return 0;
     }
 
     a = appslot_get(id);
     if (!a || g_cur_app != a) {
         ring3_park_reject_count++;
-        if (_irq_enabled() && !net_rx_recent(NET_RX_ACTIVE_MS)) _halt();
+        if (_irq_enabled() && !net_rx_recent(NET_RX_ACTIVE_MS)) {
+            BULK_OBSERVE(unsigned long long start = bulk_stamp();)
+            _halt();
+            BULK_OBSERVE(bulk_end(BP_IDLE, start);)
+        }
         return 0;
     }
 

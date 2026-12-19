@@ -98,7 +98,7 @@ def settings(work, mutation=None, *, observe_flow=False, overflow="lines"):
         g_api->kprintf(7, "%s", "p3-cr-tail");'''
     else:
         stimulus = r'''        for (int i=0; i<P3_OVERFLOW_LINES; i++) g_api->kprintf(7, "%s", "01234567890123456789012345678901234567890123456789012345678901234567890123456789\n");'''.replace('P3_OVERFLOW_LINES', str(OVERFLOW_LINES))
-    sources[USER] = replace_once(sources[USER], '        accepting = rsh_lan_execute(line);', r'''
+    sources[USER] = replace_once(sources[USER], '} else accepting = rsh_lan_execute(line);', r'''} else {
     /* Acceptance stimuli live only in this generated USER copy. */
     if (!strcmp(line, "p3-fault")) { __asm__ volatile("trap"); }
     if (!strcmp(line, "p3-buffer")) {
@@ -109,7 +109,8 @@ def settings(work, mutation=None, *, observe_flow=False, overflow="lines"):
         g_api->sys_write(1, text, sizeof(text)-1);
     } else if (!strcmp(line, "p3-overflow")) {
 P3_STIMULUS
-    } else accepting = rsh_lan_execute(line);'''.replace('P3_STIMULUS', stimulus))
+    } else accepting = rsh_lan_execute(line);
+        }'''.replace('P3_STIMULUS', stimulus))
     sources[SINK] = replace_once(sources[SINK], 'int con_sink_capture(unsigned int op)',
         'volatile int p3_freeze_rc;\nvolatile unsigned p3_end_count;\nint con_sink_capture(unsigned int op)')
     # This return belongs to capture, not another sink operation.

@@ -1,4 +1,7 @@
 #include "tsc_clock.h"
+#ifdef LANBENCH_MEASURE
+#include "clock_source.h"
+#endif
 #include "pit.h"
 #include "cpu.h"
 #include "io.h"
@@ -237,3 +240,13 @@ int pc98_tsc_init(void)
     io_request(IO_SVC_TSC_CALIBRATE);
     return 0;
 }
+
+#ifdef LANBENCH_MEASURE
+unsigned long long platform_bench_ticks(void) { return rdtsc(); }
+u32 platform_bench_hz(void)
+{
+    u32 mult, shift, generation;
+    if (pc98_tsc_rate(&mult, &shift, &generation)) return 0;
+    return (1000000ULL << shift) / mult;
+}
+#endif
