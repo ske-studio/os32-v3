@@ -17619,10 +17619,10 @@ expect = "23 枠の順序・選択解放・再利用と SFS の独立した FIFO
 limits = "実機、link と NIC の統合は後段"
 gates = ["push", "main"]
 mutations = [
-    { id = "lose_order", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "link_order[i] = link_order[i + 1]", new = "link_order[i] = link_order[i]", fail = "bulk queue mismatch" },
+    { id = "lose_order", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "q->order[i] = q->order[i + 1]", new = "q->order[i] = q->order[i]", fail = "bulk queue mismatch" },
     { id = "accept_sfs_match", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "protocol != NET_RX_LINK || !match", new = "!match", fail = "bulk queue mismatch" },
-    { id = "lose_free_slot", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "link_order[LINK_SLOTS - 1] = slot", new = "link_order[LINK_SLOTS - 1] = 0", fail = "bulk queue mismatch" },
-    { id = "skip_reset_order", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "i++) link_order[i] = i", new = "i++) link_order[i] = (i + 1) % LINK_SLOTS", fail = "bulk queue mismatch" },
+    { id = "lose_free_slot", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "q->order[slots - 1] = slot", new = "q->order[slots - 1] = 0", fail = "bulk queue mismatch" },
+    { id = "skip_reset_order", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "i++) q->order[i] = i", new = "i++) q->order[i] = (i + 1) % slots", fail = "bulk queue mismatch" },
 ]
 
 [[check]]

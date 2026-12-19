@@ -101,5 +101,13 @@ int main(void)
         if (i == 4) continue;
         CHECK(net_rx_take(NET_RX_SFS, out, sizeof(out), &len) == 0 && out[len - 1] == i);
     }
+    pending = 2;
+    CHECK(pump() == 2);
+    net_rx_reset(NET_RX_SFS);
+    CHECK(!net_rx_queued(NET_RX_SFS) && net_rx_sfs_dropped == 1);
+    pending = 4;
+    CHECK(pump() == 4);
+    for (unsigned i = 8; i < 12; i++)
+        CHECK(net_rx_take(NET_RX_SFS, out, sizeof(out), &len) == 0 && out[len - 1] == i);
     return 0;
 }
