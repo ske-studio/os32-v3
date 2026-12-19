@@ -17606,6 +17606,25 @@ mutations = [
 ]
 
 [[check]]
+id = "lan_bulk_queue"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "E0b の欠けの補い (2026-12-19、PM 決定、設計者 astra)" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/net/nic_rx.c", "sys/net/nic.h", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "tests/support/fixtures/lan_bulk_queue_host.c"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "23 枠の順序・選択解放・再利用と SFS の独立した FIFO を確認"
+limits = "実機、link と NIC の統合は後段"
+gates = ["push", "main"]
+mutations = [
+    { id = "lose_order", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "link_order[i] = link_order[i + 1]", new = "link_order[i] = link_order[i]", fail = "bulk queue mismatch" },
+    { id = "accept_sfs_match", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "protocol != NET_RX_LINK || !match", new = "!match", fail = "bulk queue mismatch" },
+    { id = "lose_free_slot", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "link_order[LINK_SLOTS - 1] = slot", new = "link_order[LINK_SLOTS - 1] = 0", fail = "bulk queue mismatch" },
+    { id = "skip_reset_order", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "i++) link_order[i] = i", new = "i++) link_order[i] = (i + 1) % LINK_SLOTS", fail = "bulk queue mismatch" },
+]
+
+[[check]]
 id = "in2_diag_host"
 x86_seconds = { pc98 = 40 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }

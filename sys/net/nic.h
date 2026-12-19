@@ -79,10 +79,13 @@ u32 net_rx_demux_budget(const struct NetNicOps *ops, const u8 local[6],
                          const u8 peer[6], struct rx_work_budget *budget);
 /* Service in cooperative context; otherwise schedule only. */
 int net_nic_poll_once(void);
-/* Separate fixed SFS/link queues (4 x 1514B each). If empty, request service
+/* Separate fixed SFS/link queues (4 and 23 frames respectively). If empty, request service
  * before locking; then take a frame and restore IF.
  * SFS reset discards only its own queue. */
 int net_rx_take(u16 protocol, void *out, u32 cap, u32 *len);
+/* Link only. Scan queued frames oldest first under IF=0, without polling. */
+int net_rx_take_match(u16 protocol, int (*match)(const u8 *frame, u32 len),
+                      void *out, u32 cap, u32 *len);
 /* Queued frames only; caller holds IF=0. */
 u32 net_rx_queued(u16 protocol);
 
