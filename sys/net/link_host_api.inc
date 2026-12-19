@@ -28,7 +28,7 @@ void link_host_progress(i32 h)
         d->progress_tick = link_platform_now();
 }
 
-void link_host_deadlines(void)
+static int link_deadline_step(enum link_step step)
 {
     for (int i = 0; i < LINK_HANDLES; i++) {
         struct link_handle *e = &link_h[i];
@@ -38,6 +38,7 @@ void link_host_deadlines(void)
         /* All bytes received means only the local reader remains. */
         if (e->state == LINK_H_RESP && e->recv_bytes >= e->length) continue;
         if ((u32)(link_platform_now() - d->progress_tick) < LINK_HOST_SILENCE_TICKS) continue;
+        if (step == LINK_PROBE) return 1;
         d->expired = 1;
         /* Keep the existing session failure detector alive after local expiry
          * (N4). RELEASE replaces request/body retransmission, and RELACK can
@@ -67,7 +68,14 @@ void link_host_deadlines(void)
             e->ring_owner = 0;
             if (link_ring_owner == i) { link_ring_owner = -1; link_stream_reset(); }
         }
+        if (step == LINK_ONE) return 1;
     }
+    return 0;
+}
+
+void link_host_deadlines(void)
+{
+    link_deadline_step(LINK_ALL);
 }
 
 static i32 link_host_terminal(struct link_handle *e)
