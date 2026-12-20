@@ -1,0 +1,118 @@
+# No arguments: level=7 bytes=24576 trial=0. Override all with mode=1.
+# Trial 7 acks above threshold immediately after starting a long buffer.
+# FIFO alone: 0Eh=Cx..Fx predicts IRQ12 (new slave IRR bit4). Cold boot
+# after each trial. A468 bit4 vs remaining (level+1)*128 or level*128.
+# Trial 0 freezes on request; count to full for residue. 1 ack below,
+# 2 refill before ack, 3 restart from empty, 4 sample start without poll.
+# 5 stop to refill as a control. 6 stop immediately (no consumption control).
+# Compare low/high/again and next request. IRR is sticky, not an edge count.
+# NP21/W 86 only, cold boot, no other audio. See pcm86.md (F/O).
+if mode != 0 goto params
+let level = 7
+let bytes = 24576
+let trial = 0
+label params
+if (level & 0x7f) != level goto done
+if bytes == 0 goto done
+if bytes == 32768 goto valid
+if (bytes & 0x7fff) != bytes goto done
+label valid
+if (trial & 7) != trial goto done
+let rate = 2
+let mode = 0x32
+ioread8 port 0xa460 -> old
+if (old & 0xf0) != 0x40 goto done
+iowrite8 port 0xa460 old | 1
+ioread8 port 0xa468 -> ctl
+if ctl == 0xff goto restore
+iowrite8 port 0x188 0x0e
+ioread8 port 0x18a -> pins
+ioread8 port 2 -> mask1
+ioread8 port 0x0a -> mask2
+if (pins & 0xc0) != 0xc0 goto restore
+if (mask2 & 0x10) == 0 goto restore
+ioread8 port 0 -> master0
+ioread8 port 8 -> slave0
+if (slave0 & 0x10) != 0 goto restore
+iowrite8 port 0xa468 rate
+iowrite8 port 0xa468 rate | 8
+iowrite8 port 0xa468 rate
+ioread8 port 0xa466 -> resetstat
+ioread8 port 0xa46a -> fmt
+iowrite8 port 0xa46a (fmt & 0x88) | mode
+ioread8 port 0xa46a -> actual
+iowrite8 port 0xa468 rate
+iowrite8 port 0xa468 rate | 0x10
+iowrite8 port 0xa468 rate | 0x30
+iowrite8 port 0xa46a level
+let n = bytes
+call fill
+ioread8 port 0xa468 -> prior
+ioread8 port 0xa466 -> loaded
+if trial == 6 goto freeze
+iowrite8 port 0xa468 rate | 0xb0
+if trial == 4 goto freeze
+if trial == 7 goto ack
+poll 8 port 0xa468 0x10 0x10 1000000 1 -> request
+if trial == 0 goto freeze
+ioread8 port 0 -> master1
+ioread8 port 8 -> slave1
+if trial == 1 goto ack
+if trial == 3 goto dry
+if trial != 5 goto live
+iowrite8 port 0xa468 rate | 0x30
+ioread8 port 0xa468 -> paused
+label live
+let n = 8192
+call fill
+if trial != 5 goto ack
+iowrite8 port 0xa468 rate | 0xb0
+goto ack
+label dry
+wait us 500000
+ioread8 port 0xa466 -> empty
+let n = 4096
+call fill
+label ack
+ioread8 port 0xa466 -> depth
+ioread8 port 0xa468 -> pending
+iowrite8 port 0xa468 rate | 0xa0
+ioread8 port 0xa468 -> low
+iowrite8 port 0xa468 rate | 0xb0
+ioread8 port 0xa468 -> high
+ioread8 port 0xa468 -> again
+if trial == 1 goto later
+poll 8 port 0xa468 0x10 0x10 1000000 1 -> nextreq
+label later
+wait us 500000
+ioread8 port 0xa468 -> final
+ioread8 port 0xa466 -> drained
+goto stop
+label freeze
+ioread8 port 0xa468 -> edge
+iowrite8 port 0xa468 rate | 0x30
+ioread8 port 0 -> master1
+ioread8 port 8 -> slave1
+let added = 0
+label top
+ioread8 port 0xa466 -> state
+if (state & 0x80) != 0 goto report
+if added == 32768 goto report
+iowrite8 port 0xa46c 0
+let added = added + 1
+goto top
+label report
+print "residue" 32768 - added
+label stop
+iowrite8 port 0xa468 0
+iowrite8 port 0xa468 8
+iowrite8 port 0xa468 0
+label restore
+iowrite8 port 0xa460 old
+label done
+end
+label fill
+iowrite8 port 0xa46c 0
+let n = n - 1
+if n != 0 goto fill
+return

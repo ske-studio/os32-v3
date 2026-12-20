@@ -1,0 +1,46 @@
+# mode=0/1: code 0 long/short; mode=2/3: code 2 long/short.
+# A466: reset=40h, full=80h at byte 32768, bit0 LR may freeze when stopped.
+# Run twice per rate (0/2): 16384 and 32768 bytes. From summed poll delta
+# in us compute 4096000000/delta Hz (44100/22050). Record first full drop.
+# NP21/W 86 only, cold boot, no other audio. See pcm86.md (F/O).
+ioread8 port 0xa460 -> old
+if (old & 0xf0) != 0x40 goto done
+iowrite8 port 0xa460 old | 1
+ioread8 port 0xa468 -> ctl
+if ctl == 0xff goto restore
+let rate = mode & 2
+let bytes = 32768
+if (mode & 1) == 0 goto sized
+let bytes = 16384
+label sized
+let mode = 0x32
+iowrite8 port 0xa468 rate
+iowrite8 port 0xa468 rate | 8
+iowrite8 port 0xa468 rate
+ioread8 port 0xa466 -> resetstat
+ioread8 port 0xa46a -> fmt
+iowrite8 port 0xa46a (fmt & 0x88) | mode
+ioread8 port 0xa46a -> actual
+let n = bytes - 1
+call fill
+ioread8 port 0xa466 -> before
+iowrite8 port 0xa46c 0
+ioread8 port 0xa466 -> loaded
+wait us 1000
+ioread8 port 0xa466 -> stopped
+iowrite8 port 0xa468 rate | 0x80
+poll 8 port 0xa466 0x80 0 100000 1 -> first
+poll 8 port 0xa466 0x40 0x40 1000000 1 -> empty
+ioread8 port 0xa466 -> late
+iowrite8 port 0xa468 0
+iowrite8 port 0xa468 8
+iowrite8 port 0xa468 0
+label restore
+iowrite8 port 0xa460 old
+label done
+end
+label fill
+iowrite8 port 0xa46c 0
+let n = n - 1
+if n != 0 goto fill
+return
