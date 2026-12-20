@@ -106,6 +106,11 @@ void net_rx_demux(const struct NetNicOps *ops, const u8 local[6], const u8 peer[
     net_rx_demux_budget(ops, local, peer, &b);
 }
 
+u32 net_link_free_slots(void)
+{
+    return LINK_SLOTS - link_queue.count;
+}
+
 u32 net_rx_queued(u16 protocol)
 {
     struct RxQueue *q = rx_queue(protocol);

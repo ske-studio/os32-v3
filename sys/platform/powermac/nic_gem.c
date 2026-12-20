@@ -130,12 +130,20 @@ static int fg_service(struct io_slice *slice)
 #endif
     return IO_MORE;
 }
-static u32 credit(void)
+static u32 fifo_free_slots(void)
 {
     return acquired && pm_lan_running_gem(0) ?
-        (GEM_RX_SLOTS - packet_count) * GEM_FRAME_BYTES : 0;
+        GEM_RX_SLOTS - packet_count : 0;
 }
-static const struct NetNicOps ops = { tx, rx, mac, poll, credit, fg_service };
+static u32 credit(void) { return fifo_free_slots() * GEM_FRAME_BYTES; }
+
+static enum NetRxCapacityKind capacity(struct NetRxCapacity *out)
+{
+    out->free_pages = 0;
+    out->free_slots = fifo_free_slots();
+    return NET_CAP_SLOTS;
+}
+static const struct NetNicOps ops = { tx, rx, mac, poll, credit, fg_service, capacity };
 static int acquire(const struct NetNicOps **out)
 {
     if (!out) return OS32_ERR_INVAL;

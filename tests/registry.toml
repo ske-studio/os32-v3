@@ -855,7 +855,7 @@ ppc_seconds = { link-sh = 664 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "段 12 F/5d 常駐シェル切替" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/console/console.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/console/con_sink.c", "userland/shell/rshell.c", "sys/fs/serialfs/serialfs_session.c", "userland/ppc/hello.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
+sources = ["sys/platform/powermac/nic_gem.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/console/console.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/console/con_sink.c", "userland/shell/rshell.c", "sys/fs/serialfs/serialfs_session.c", "userland/ppc/hello.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -4762,7 +4762,7 @@ ppc_seconds = { powermac = 121 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "段 1 製品 rshell の受入" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/remote_transport.py", "tools/rshell.py", "userland/shell/rshell_lan.c"]
+sources = ["sys/platform/powermac/nic_gem.c", "make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/remote_transport.py", "tools/rshell.py", "userland/shell/rshell_lan.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
@@ -5348,7 +5348,7 @@ x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/drivers/net/ne2000/README.md", section = "lgy98" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/net/rx_work.c", "sys/net/rx_work.h", "sys/dev/net/ne2000", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py"]
+sources = ["sys/net/link.h", "sys/net/nic.h", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/dev/net/ne2000", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -5357,6 +5357,9 @@ expect = "IRQ 拒否時は未公開、受信は CURR まで回収し、OVW は�
 limits = "DP8390D のポート模型。実カードの共有線と割り込みの時間は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "empty_rxq", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/nic_lgy98.c", old = "out->free_slots = ne2k_rx_queue_free()", new = "out->free_slots = 23", fail = "FAIL H2n capacity" },
+    { id = "empty_pages", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "return (b + size - c) % size;", new = "return size - 1;", fail = "FAIL H2n capacity" },
+    { id = "merged_pages", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/nic_lgy98.c", old = "out->free_pages = ne2k_rx_ring_free_pages()", new = "out->free_pages = lgy_credit() / NE2K_PAGE_SIZE", fail = "FAIL H2n capacity" },
     { id = "lgy_irq_strict_demux", config = "pc98", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && b->used", new = "!io_slice_take(b->slice)", fail = "FAIL 36" },
     { id = "ne2k_expired_backlog", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "shared_unit_taken || !io_slice_take(slice)", new = "shared_unit_taken || (!io_slice_take(slice) && !nic.rx_backlog)", fail = "FAIL 35" },
     { id = "restore_eight_rx_slots", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "NE2K_RXQ_SLOTS       23", new = "NE2K_RXQ_SLOTS       8", fail = "FAIL H2n capacity" },
@@ -5375,7 +5378,7 @@ x86_seconds = { pc98 = 9 }
 spec = { path = "docs/design/drivers/net/e82557/README.md", section = "lan_module" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/include/e82557_dma_layout.h", "sys/dev/pci/pci_decode.c", "lib/dma_contract.c", "sys/kern/mm/dma_pool_math.c", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
+sources = ["sys/net/nic.h", "sys/include/e82557_dma_layout.h", "sys/dev/pci/pci_decode.c", "lib/dma_contract.c", "sys/kern/mm/dma_pool_math.c", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -5384,6 +5387,8 @@ expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。
 limits = "82557 の SCB・DMA・割り込み線は模型。Ra266 のブリッジ越しの再配送と実時間は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "reserve_twice", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/nic_e82557.c", old = "out->free_slots = e82557_rx_free();", new = "out->free_slots = e82557_rx_free(); if (out->free_slots) out->free_slots--;", fail = "82557 IRQ contract at step 69" },
+    { id = "stale_rfd", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "rx_scan(); free =", new = "free =", fail = "82557 IRQ contract at step 69" },
     { id = "e82557_irq_strict_demux", config = "pc98", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && b->used", new = "!io_slice_take(b->slice)", fail = "82557 IRQ contract at step 65" },
     { id = "ru_without_take", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "if (!io_slice_take(slice)) { result = IO_MORE;", new = "if (!io_slice_take(slice) && !(slice->max_units && nic.rnr_pending)) { result = IO_MORE;", fail = "82557 IRQ contract at step 67" },
     { id = "rfd_without_take", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "if (!io_slice_take(slice)) { result = IO_MORE;", new = "if (!io_slice_take(slice) && !(slice->max_units && !nic.rnr_pending)) { result = IO_MORE;", fail = "82557 IRQ contract at step 66" },
@@ -5443,6 +5448,9 @@ expect = "割込型は jiffy で link の期限を記し、受信走査を前景
 limits = "実 adapter と共通 dispatch。時計、デバイス、demux と slice は模型"
 gates = ["push", "main"]
 mutations = [
+    { id = "offline_slots", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "return acquired && pm_lan_running_gem(0) ?", new = "return acquired ?", fail = "NIC dispatch mismatch at observation 61" },
+    { id = "fifo_empty", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "GEM_RX_SLOTS - packet_count : 0", new = "GEM_RX_SLOTS : 0", fail = "NIC dispatch mismatch at observation 45" },
+    { id = "legacy_slots", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "bound->rx_capacity(out) : NET_CAP_LEGACY", new = "bound->rx_capacity(out) : NET_CAP_SLOTS", fail = "NIC dispatch mismatch at observation 60" },
     { id = "shared_first_strict", config = "pc98", when = "after_build", replace = "sys/net/rx_work.c", old = "&& b->used", new = "&& (b->used || b->max_units == 1)", fail = "NIC dispatch mismatch at observation 34" },
     { id = "forget_used_at_retry", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "b->max_units = ~0u;", new = "b->used = 0; b->max_units = ~0u;", fail = "NIC dispatch mismatch at observation 34" },
     { id = "four_gem_slots", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "GEM_RX_SLOTS 23u", new = "GEM_RX_SLOTS 4u", fail = "NIC dispatch mismatch at observation 44" },
@@ -16889,7 +16897,7 @@ ppc_seconds = { link-sh = 300 }
 spec = { path = "docs/design/include/memmap.md", section = "3-4. P2V / V2P への集約" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py",
+sources = ["sys/platform/powermac/nic_gem.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py",
     "tests/support/fixtures/ppc_dma_pool.inc", "sys/platform/powermac/platform_ppc_memmap.h",
     "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/pci_boot_memory.inc",
     "sys/platform/powermac/gmac_dma.c", "sys/platform/powermac/usb_platform.c",
@@ -18445,6 +18453,7 @@ expect = "23 枠の順序・選択解放・再利用と SFS の独立した FIFO
 limits = "実機、link と NIC の統合は後段"
 gates = ["push", "main"]
 mutations = [
+    { id = "sfs_count", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "return LINK_SLOTS - link_queue.count", new = "return LINK_SLOTS - sfs_queue.count", fail = "bulk queue mismatch" },
     { id = "lose_order", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "q->order[i] = q->order[i + 1]", new = "q->order[i] = q->order[i]", fail = "bulk queue mismatch" },
     { id = "accept_sfs_match", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "protocol != NET_RX_LINK || !match", new = "!match", fail = "bulk queue mismatch" },
     { id = "lose_free_slot", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "q->order[slots - 1] = slot", new = "q->order[slots - 1] = 0", fail = "bulk queue mismatch" },
@@ -18456,7 +18465,7 @@ id = "lan_link_rescue"
 spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "E0c のレビューで決めたこと (2026-12-19、PM 決定、設計者 astra)" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/net/link.c", "sys/net/link.h", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/nic_rx.c", "sys/kern/kstring_c.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "tests/support/fixtures/lan_link_rescue_host.c"]
+sources = ["sys/net/nic.h", "sys/net/link.c", "sys/net/link.h", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/nic_rx.c", "sys/kern/kstring_c.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "tests/support/fixtures/lan_link_rescue_host.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
@@ -18482,7 +18491,7 @@ id = "lan_nic_fg"
 spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "G1 の実装で設計者が決めたこと (2026-12-19、設計者 astra)" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
+sources = ["sys/net/link.h", "sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -18490,6 +18499,12 @@ expect = "登録した FG が同じ slice で link を駆動し、新しい due�
 limits = "実 NIC dispatch と RX 予算。時刻、link の仕事と装置は模型"
 gates = ["push", "main"]
 mutations = [
+    { id = "local_offline_slots", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "return acquired && pm_lan_running_gem(0) ?", new = "return acquired ?", fail = "NIC dispatch mismatch at observation 61" },
+    { id = "local_fifo_empty", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "GEM_RX_SLOTS - packet_count : 0", new = "GEM_RX_SLOTS : 0", fail = "NIC dispatch mismatch at observation 45" },
+    { id = "local_legacy_slots", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "bound->rx_capacity(out) : NET_CAP_LEGACY", new = "bound->rx_capacity(out) : NET_CAP_SLOTS", fail = "NIC dispatch mismatch at observation 60" },
+    { id = "local_empty_rxq", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/nic_lgy98.c", old = "out->free_slots = ne2k_rx_queue_free()", new = "out->free_slots = 23", fail = "NE2K shared unit mismatch at observation 12" },
+    { id = "local_empty_pages", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "return (b + size - c) % size;", new = "return size - 1;", fail = "NE2K shared unit mismatch at observation 12" },
+    { id = "local_merged_pages", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/nic_lgy98.c", old = "out->free_pages = ne2k_rx_ring_free_pages()", new = "out->free_pages = lgy_credit() / NE2K_PAGE_SIZE", fail = "NE2K shared unit mismatch at observation 12" },
     { id = "local_ne2k_expired_backlog", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "shared_unit_taken || !io_slice_take(slice)", new = "shared_unit_taken || (!io_slice_take(slice) && !nic.rx_backlog)", fail = "NE2K shared unit mismatch at observation 35" },
     { id = "local_shared_first_strict", config = "local", when = "after_build", replace = "sys/net/rx_work.c", old = "&& b->used", new = "&& (b->used || b->max_units == 1)", fail = "NIC dispatch mismatch at observation 34" },
     { id = "local_forget_used_at_retry", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "b->max_units = ~0u;", new = "b->used = 0; b->max_units = ~0u;", fail = "NIC dispatch mismatch at observation 34" },

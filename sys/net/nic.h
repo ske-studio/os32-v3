@@ -11,6 +11,14 @@
  * Credit is in bytes, including for LGY's page-based hardware. */
 enum NetRxState { NET_RX_DOWN, NET_RX_FULL, NET_RX_STARTING, NET_RX_READY };
 enum NetRxState net_rx_state(void);
+enum NetRxCapacityKind { NET_CAP_LEGACY, NET_CAP_SLOTS, NET_CAP_PAGES_SLOTS };
+struct NetRxCapacity {
+    u32 free_pages; /* NE2K 256-byte pages */
+    u32 free_slots;
+};
+/* Raw space before control and unarrived DATA reservations. Missing op: LEGACY,
+ * both fields zero. Hold IF=0 across NIC/SW observation and reservation. */
+enum NetRxCapacityKind net_rx_capacity(struct NetRxCapacity *out);
 struct io_slice;
 struct NetNicOps {
     int (*tx)(const void *, u32);
@@ -21,6 +29,7 @@ struct NetNicOps {
     /* Optional shared-FG entry. Innermost owner takes slice before each
      * unit, including the first. Do not reenter via ordinary poll/recv. */
     int (*fg_service)(struct io_slice *slice);
+    enum NetRxCapacityKind (*rx_capacity)(struct NetRxCapacity *out);
 };
 
 /* W2 additional grant. Free space excludes occupied entries; reservations
@@ -87,6 +96,7 @@ int net_rx_take(u16 protocol, void *out, u32 cap, u32 *len);
 int net_rx_take_match(u16 protocol, int (*match)(const u8 *frame, u32 len),
                       void *out, u32 cap, u32 *len);
 /* Queued frames only; caller holds IF=0. */
+u32 net_link_free_slots(void);
 u32 net_rx_queued(u16 protocol);
 
 /* A resident name identifies each adapter. AUTO uses the lowest priority number. */

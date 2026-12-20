@@ -62,12 +62,18 @@ int main(void)
     u32 len = 0;
     pending = 24;
     CHECK(pump() == 23 && pending == 1 && net_rx_queued(NET_RX_LINK) == 23);
+    model_if = 0;
+    CHECK(net_link_free_slots() == 0);
+    model_if = 1;
     CHECK(net_rx_take_match(NET_RX_SFS, middle, out, sizeof(out), &len) == OS32_ERR_INVAL);
     CHECK(net_rx_take_match(NET_RX_LINK, record, out, sizeof(out), &len) == OS32_ERR_AGAIN);
     CHECK(net_rx_take_match(NET_RX_LINK, middle, out, 0, &len) == OS32_ERR_NOSPC);
     CHECK(len == sizeof(out) && net_rx_queued(NET_RX_LINK) == 23);
     CHECK(net_rx_take_match(NET_RX_LINK, middle, out, sizeof(out), &len) == 0);
     CHECK(out[len - 1] == 7 && net_rx_queued(NET_RX_LINK) == 22);
+    model_if = 0;
+    CHECK(net_link_free_slots() == 1);
+    model_if = 1;
     const u8 *original[23];
     for (unsigned i = 0; i < 23; i++) original[i] = seen[i];
     CHECK(pump() == 1 && net_rx_queued(NET_RX_LINK) == 23);
@@ -94,6 +100,9 @@ int main(void)
     send_sfs = 1;
     pending = 5;
     CHECK(pump() == 5 && net_rx_queued(NET_RX_SFS) == 4 && net_rx_sfs_dropped == 1);
+    model_if = 0;
+    CHECK(net_link_free_slots() == 23);
+    model_if = 1;
     CHECK(net_rx_take(NET_RX_SFS, out, sizeof(out), &len) == 0 && out[len - 1] == 0);
     pending = 1;
     CHECK(pump() == 1);

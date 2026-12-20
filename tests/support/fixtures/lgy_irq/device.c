@@ -78,7 +78,7 @@ static int init_model(const struct ne2k_config *cfg)
 #undef ne2k_init
 
 static int registered, published, register_rc, start_rc, timer_registered;
-const struct NetAdapter net_lgy98_adapter;
+#include "sys/dev/net/ne2000/nic_lgy98.c"
 int np2_detect(void) { return 0; }
 int tick_register(unsigned int slot, tick_fn fn)
 {
@@ -109,6 +109,14 @@ void link_l1_bulk(unsigned int n, unsigned int len) {}
 void link_l2_stream(unsigned int n, unsigned int len, unsigned int drop) {}
 void link_l3_service(void) {}
 
+static int raw_capacity(unsigned pages, unsigned slots, unsigned grant)
+{
+    struct NetRxCapacity cap;
+    return lgy_ops.rx_capacity(&cap) == NET_CAP_PAGES_SLOTS &&
+        cap.free_pages == pages && cap.free_slots == slots &&
+        net_bulk_ne2k_capacity(cap.free_pages, 0, cap.free_slots, 0) == grant;
+}
+
 /* LAN_BULK_DESIGN §6 H2n: separate ring pages and host queue slots,
  * reserve six pages and one slot for control before counting bulk frames. */
 static int capacity_matches(u8 ram_pages, unsigned int empty_pages,
@@ -124,6 +132,22 @@ static int capacity_matches(u8 ram_pages, unsigned int empty_pages,
     slots = ne2k_rx_queue_free();
     ring_bulk = (pages - 6) / 5;
     queue_bulk = slots ? slots - 1 : 0;
+    if (!raw_capacity(empty_pages, 23 - queued, expected)) return 0;
+    if (!queued) {
+        struct NetRxCapacity cap;
+        lgy_ops.rx_capacity(&cap);
+        if (ram_pages == 64 && net_bulk_capacity(
+                net_bulk_ne2k_capacity(cap.free_pages, 16, cap.free_slots, 3),
+                net_bulk_slot_capacity(23, 3), 32) != 7) return 0;
+        nic.last_curr = nic.rx_start;
+        nic.rx_next = nic.rx_start + 17;
+        if (!raw_capacity(16, 23, 2)) return 0;
+        nic.rx_next = nic.rx_start + 1;
+        nic.last_curr = nic.rx_stop - 11;
+        if (!raw_capacity(11, 23, 1)) return 0;
+        nic.last_curr = nic.rx_start;
+        if (!raw_capacity(0, 23, 0)) return 0;
+    }
     return pages == empty_pages && (ring_bulk < queue_bulk ? ring_bulk : queue_bulk) == expected;
 }
 
@@ -223,7 +247,8 @@ int exercise(void)
     ne2k_bh(NULL, &slice);
     if (nic.txq_count || !nic.tx_busy) return 8;
     if (!capacity_matches(64, 57, 0, 10) || !capacity_matches(128, 121, 0, 22) ||
-        !capacity_matches(128, 121, 6, 16) || !capacity_matches(128, 121, 22, 0))
+        !capacity_matches(64, 57, 12, 10) || !capacity_matches(64, 57, 13, 9) ||
+        !capacity_matches(128, 121, 20, 2) || !capacity_matches(128, 121, 6, 16) || !capacity_matches(128, 121, 22, 0))
         return 12;
     return 0;
 }
