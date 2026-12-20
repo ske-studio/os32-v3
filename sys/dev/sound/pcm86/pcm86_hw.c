@@ -45,6 +45,9 @@ static int hw_ack(void *ctx)
 
 static int service(int no_timer)
 {
+    /* NP21/W pcm86_cb can deliver the last FIFO request with IRQ disabled.
+     * Leave run alone until empty, without refilling or advancing playback. */
+    if (draining && no_timer) return IRQ_HANDLED;
     int rc = refill(no_timer);
     if (rc == IRQ_HANDLED) snd2_advance(active->dev);
     return rc;
@@ -120,11 +123,11 @@ static int hw_release(void *ctx, int leak)
     (void)leak;
     if (!active) return 0;
     if (draining) {
-        draining = 0;
         pcm86_wait_empty();
         pcm86_reset(rate);
     }
     fm_pcm86_close();
+    draining = 0;
     active = 0;
     free_ring();
     return 0;

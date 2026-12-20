@@ -16962,10 +16962,11 @@ sources = ["sys/dev/sound/pcm86", "sys/dev/sound/fm", "sys/dev/sound/soft_opna/s
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "実 HAL で両 rate の先入れ・bit4=0 を含む IRQ 補充・空から補充後の次の IRQ・位置と折返し・左右音量・underrun・末尾 1 frame と未開始 1 frame の drain・空待ち・誤 underrun なし・v1 と全 soft の出力、86 の ADPCM 補完の出口選択・FM 単独時の共存・再生中の START で stream を保った次区間からの波形切替・回収を A0 の FIFO 模型で確認"
+expect = "実 HAL で両 rate の先入れ・bit4=0 を含む IRQ 補充・空から補充後の次の IRQ・位置と折返し・左右音量・underrun・末尾 1 frame と未開始 1 frame の drain・空待ち中の最後の IRQ の回収・誤 underrun なし・v1 と全 soft の出力、86 の ADPCM 補完の出口選択・FM 単独時の共存・再生中の START で stream を保った次区間からの波形切替・回収を A0 の FIFO 模型で確認"
 limits = "共有口・部品・ポート・時刻・合成は模型。実 IRQ 配送と音質は対象外"
 gates = ["push", "main"]
 mutations = [
+ { id = "ignore_tail_irq", config = "pc98", when = "after_build", replace = "sys/dev/sound/pcm86/pcm86_hw.c", old = "if (draining && no_timer) return IRQ_HANDLED;", new = "if (draining && no_timer) return IRQ_NONE;", fail = "tail FIFO IRQ" },
  { id = "ignore_no_timer", config = "pc98", when = "after_build", replace = "sys/dev/sound/pcm86/pcm86_hw.c", old = "no_timer || pcm86_requested()", new = "pcm86_requested()", fail = "hidden FIFO request" },
  { id = "reopen_on_start", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "(value & 0x80) && !c->streaming", new = "(value & 0x80)", fail = "START keeps stream" },
  { id = "steal_bank", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "w[i].bank && reg <= 0x10", new = "w[i].bank", fail = "FM register stolen" },

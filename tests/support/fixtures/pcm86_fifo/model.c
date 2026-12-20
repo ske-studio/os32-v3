@@ -64,7 +64,16 @@ unsigned inp(unsigned port)
     if (port == 0xa468) return (control & ~16U) | pending;
     if (port == 0xa46a) return 0x80;
     require(port == 0xa466 && model_if && control == (0x80 | code), "wait context");
-    if (++polls == 1) return 0;
+    if (++polls == 1) {
+        /* The last push scheduled pcm86_cb while run was still set. */
+        require(level > threshold, "tail above threshold");
+        level = threshold;
+        unsigned flags = irq_save(), before = bytes;
+        require(service(1) == 1 && bytes == before && control == (0x80 | code),
+                "tail FIFO IRQ");
+        irq_restore(flags);
+        return 0;
+    }
     level = 0;
     return 0x40;
 }
