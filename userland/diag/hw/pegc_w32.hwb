@@ -1,0 +1,191 @@
+# Ra266, standard CUI only. hw run -o /tmp/pegc.log /test/hw/pegc_w32.hwb
+# Do not interrupt: CTRL+STOP and I/O errors bypass restoration.
+# sys/platform/pc98/video/backend_pegc.c:173-187,212-227,268,299-325
+# sys/platform/pc98/pegc.h:36-39,63-73,132-147,153-173
+ device h = bdf 0:0.0
+ let complete = 0
+ pciread8 h 0x53 -> saveddbc
+ print "W32B dbc saved" saveddbc
+ if saveddbc != 0x8F goto skip
+ iowrite8 port 0x9A0 0x0A
+ ioread8 port 0x9A0 -> status
+ if (status & 1) != 0 goto skip
+ ioread8 port 0x43B -> sysram
+ let f = 0xF00000
+ if (sysram & 4) == 0 goto setup
+ let f = 0xFFF00000
+ label setup
+ print "W32B window" f
+ iowrite8 port 0x6A 7
+ iowrite8 port 0x6A 0x21
+ iowrite8 port 0x6A 6
+ iowrite8 port 0x9A0 0x0A
+ ioread8 port 0x9A0 -> status
+ if (status & 1) == 0 goto standard
+ mmiowrite8 phys 0xE0100 0
+ mmiowrite16 phys 0xE0102 1
+ mmiowrite16 phys 0xE0004 0
+ # Check aliasing with bank 0 before the block tests.
+ mmioread8 phys 0xA8010 -> oldbank
+ mmioread8 phys (f + 16) -> oldlin
+ mmiowrite8 phys 0xA8010 0x5A
+ mmioread8 phys (f + 16) -> a
+ mmiowrite8 phys 0xA8010 0xA5
+ mmioread8 phys (f + 16) -> b
+ mmiowrite8 phys (f + 16) 0x5A
+ mmioread8 phys 0xA8010 -> c
+ mmiowrite8 phys (f + 16) 0xA5
+ mmioread8 phys 0xA8010 -> d
+ mmiowrite8 phys 0xA8010 oldbank
+ mmiowrite8 phys (f + 16) oldlin
+ if a != 0x5A goto close
+ if b != 0xA5 goto close
+ if c != 0x5A goto close
+ if d != 0xA5 goto close
+ dim original 64
+ let i = 0
+ label backup_words
+ mmioread32 phys (f + (i << 2)) -> original[i]
+ let i = i + 1
+ if i != 64 goto backup_words
+ let count = 256
+ let group = 2
+ call trial8
+ print "W32B set=pegc_8f width=8 n=2 total=256 lost" lost
+ let group = 16
+ call trial8
+ print "W32B set=pegc_8f width=8 n=16 total=256 lost" lost
+ let group = 64
+ call trial8
+ print "W32B set=pegc_8f width=8 n=64 total=256 lost" lost
+ let count = 128
+ let group = 2
+ call trial16
+ print "W32B set=pegc_8f width=16 n=2 total=128 lost" lost
+ let group = 16
+ call trial16
+ print "W32B set=pegc_8f width=16 n=16 total=128 lost" lost
+ let group = 64
+ call trial16
+ print "W32B set=pegc_8f width=16 n=64 total=128 lost" lost
+ let count = 64
+ let group = 2
+ call trial32
+ print "W32B set=pegc_8f width=32 n=2 total=64 lost" lost
+ let group = 16
+ call trial32
+ print "W32B set=pegc_8f width=32 n=16 total=64 lost" lost
+ let group = 64
+ call trial32
+ print "W32B set=pegc_8f width=32 n=64 total=64 lost" lost
+ pciwrite8 h 0x53 saveddbc & 0xFD
+ pciread8 h 0x53 -> t
+ print "W32B dbc readback" t
+ if t != 0x8D goto reset
+ let count = 256
+ let group = 2
+ call trial8
+ print "W32B set=pegc_8d width=8 n=2 total=256 lost" lost
+ let group = 16
+ call trial8
+ print "W32B set=pegc_8d width=8 n=16 total=256 lost" lost
+ let group = 64
+ call trial8
+ print "W32B set=pegc_8d width=8 n=64 total=256 lost" lost
+ let count = 128
+ let group = 2
+ call trial16
+ print "W32B set=pegc_8d width=16 n=2 total=128 lost" lost
+ let group = 16
+ call trial16
+ print "W32B set=pegc_8d width=16 n=16 total=128 lost" lost
+ let group = 64
+ call trial16
+ print "W32B set=pegc_8d width=16 n=64 total=128 lost" lost
+ let count = 64
+ let group = 2
+ call trial32
+ print "W32B set=pegc_8d width=32 n=2 total=64 lost" lost
+ let group = 16
+ call trial32
+ print "W32B set=pegc_8d width=32 n=16 total=64 lost" lost
+ let group = 64
+ call trial32
+ print "W32B set=pegc_8d width=32 n=64 total=64 lost" lost
+ let complete = 1
+ label reset
+ pciwrite8 h 0x53 saveddbc
+ pciread8 h 0x53 -> t
+ print "W32B dbc reset" t
+ let i = 0
+ label restore_words
+ mmiowrite32 phys (f + (i << 2)) original[i]
+ let i = i + 1
+ if i != 64 goto restore_words
+ label close
+ mmiowrite16 phys 0xE0102 0
+ label standard
+ iowrite8 port 0x6A 7
+ iowrite8 port 0x6A 0x20
+ iowrite8 port 0x6A 6
+ if complete == 0 goto skip
+ if t != saveddbc goto skip
+ log "W32B done"
+ end
+ label skip
+ log "W32B incomplete"
+ end
+ label trial8
+ mmiofill32 phys f 64 0xA5A5A5A5
+ let i = 0
+ label write8
+ mmioblock8 phys (f + (i << 0)) group 0x41
+ let i = i + group
+ if i != count goto write8
+ let lost = 0
+ let i = 0
+ label read8
+ mmioread8 phys (f + (i << 0)) -> got
+ if got != 0xA5 goto next8
+ let lost = lost + 1
+ label next8
+ let i = i + 1
+ if i != count goto read8
+ return
+
+ label trial16
+ mmiofill32 phys f 64 0xA5A5A5A5
+ let i = 0
+ label write16
+ mmioblock16 phys (f + (i << 1)) group 0x4141
+ let i = i + group
+ if i != count goto write16
+ let lost = 0
+ let i = 0
+ label read16
+ mmioread16 phys (f + (i << 1)) -> got
+ if got != 0xA5A5 goto next16
+ let lost = lost + 1
+ label next16
+ let i = i + 1
+ if i != count goto read16
+ return
+
+ label trial32
+ mmiofill32 phys f 64 0xA5A5A5A5
+ let i = 0
+ label write32
+ mmioblock32 phys (f + (i << 2)) group 0x41414141 + i inc
+ let i = i + group
+ if i != count goto write32
+ let lost = 0
+ let i = 0
+ label read32
+ mmioread32 phys (f + (i << 2)) -> got
+ if got != 0xA5A5A5A5 goto next32
+ let lost = lost + 1
+ label next32
+ let i = i + 1
+ if i != count goto read32
+ return
+
