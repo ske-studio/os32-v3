@@ -40,7 +40,7 @@ static const struct gf4_test_ops *slot=&display_ops;
 static int point(void *ctx) { ++points; return 0; }
 static struct geforce_platform platform = {.point=point};
 static const GeforceModuleContext context = {.backend=&gfx_backend_geforce,.platform=&platform,
-    .display_out=&slot,.display_state=&state,.height=&gfx_current_height,.flip=&gfx_flip_enabled,
+    .display_out=&slot,.height=&gfx_current_height,.flip=&gfx_flip_enabled,
     .page=&gfx_display_page,.counters=&gfx_counters};
 #ifndef VIDEO_CAPS_TEST
 const GeforceModuleContext *geforce_context=&context;

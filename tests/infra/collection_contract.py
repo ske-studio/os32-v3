@@ -194,7 +194,7 @@ FIXED_MUTATIONS = {
         "parallel_without_name parallel_without_weekly parallel_without_environment parallel_on_cross extra_generated_id"
     ).split(),
     ("test_registration", "local"): (
-        "unregistered_test registered_body_missing registered_section_missing"
+        "unregistered_test registered_body_missing host_qemu_allowed registered_section_missing"
     ).split(),
     ("input_exec_boundary", "pc98"): (
         "ex_keep_begin ex_keep_end ex_keep_delivery ex_keep_exit ex_clear_display_at_end ex_lose_display "

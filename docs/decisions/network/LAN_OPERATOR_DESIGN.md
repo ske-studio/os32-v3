@@ -57,6 +57,7 @@
 - GSERIAL dataは既存 `SOH id8 SP body LF`（既存bodyを含む行上限128Bを維持）。各通知は236B以内。kindの追加はNOTIFYの用途値であり新wire型ではない。
 - id8はagent世代内で単調増加32bit、周回前に受付停止。ゲストは最後に受理したIDと実行中/完了を保持し、同一ID再実行・古いIDを拒否。link再接続後も同一host_generation中は保持する。
 - 結果要求は `RSH OUT <boot-token> <id8> <drop> <len>` + WDATA。本文はecho/本文/末尾0x04。agentの `_service_rshell` が宣言長と本文を照合してから200、CLIへは全長受信後だけ完了を返す。
+- rshell は実行中の出力を capture に貯め、コマンドの終了後に RSH OUT + WDATA でまとめて返す (userland/shell/rshell_lan.c の rsh_lan_poll: rsh_lan_execute → capture の凍結 → rsh_lan_flush)。実行中のコマンド自身の I/O (/host・hsync の読出し) と結果の送信は時間的に重ならない。
 - GSERIALは `GS OUT <boot-token> <id8|!> <drop> <len>` +既存 `gs:<id> ... end N` 行群。非同期 `gs:!` は別結果で配送し、当該IDのendと混同しない。
 - 結果本文の初期上限は8193B（sink由来の最大8192B以下のテキスト＋EOT、capture増量時は容量＋1へ更新）。drop非zero、長さ不足、EOT/end欠落、世代/ID不一致は取得失敗。部分表示は許すが完了にはしない。
 - echoの一致も検査。exitは既存どおりechoなし、入力付き終了EOTあり。通常のrcは次の `echo $?`、SFSは既存 `sfs: exit=N`。LAN通信成功をコマンドrc=0とはしない。

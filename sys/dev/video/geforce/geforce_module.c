@@ -364,7 +364,6 @@ static int geforce_detach(struct module_record *r)
     }
     foundation_slot=0;accel_slot=0;
     feature5_slot=0;
-    context.display_state=0;
     return 1;
 }
 int geforce_module_load(void)
@@ -374,8 +373,6 @@ int geforce_module_load(void)
     display_slot=0;
     display_restore_slot=0;
     feature5_slot=0;
-    int rc=gf4_state_bind(&context.display_state);
-    if (rc) return rc;
     context.platform=geforce_platform_get();
     u32 pair = 0;
     int pair_valid = platform_module_pair(&pair);
@@ -386,7 +383,7 @@ int geforce_module_load(void)
             GEFORCE_IMPORT_COUNT, geforce_import_contracts, geforce_export_contracts, MODULE_ID_GEFORCE},
         .imports=geforce_kexports, .lifecycle={.start=geforce_start, .detach=geforce_detach}
     };
-    rc=module_load(&request, &geforce_handle);
+    int rc=module_load(&request, &geforce_handle);
     if (!rc) rc=module_start(geforce_handle);
     if (!rc && !module_exports(geforce_handle)) rc=MODULE_INIT_FAILED;
     if (!rc) gfx_backend_geforce=candidate;

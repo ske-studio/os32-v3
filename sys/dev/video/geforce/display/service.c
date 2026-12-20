@@ -54,7 +54,7 @@ i32 gf4_get_probe_decls(const struct probe_decl **table, u32 *count)
     return 0;
 }
 
-/* The module owns the data ops and context. Only the state is borrowed from the kernel. */
+/* The module owns the data ops, context and persistent display state. */
 static const struct gf4_data_ops svc_display_data = {
     .version = GF4_DATA_VERSION,
     .size = sizeof(struct gf4_data_ops),
@@ -63,6 +63,7 @@ static const struct gf4_data_ops svc_display_data = {
     .tv_modes = gf4_tv_modes
 };
 
+struct gf4_state gf4_display_state;
 static struct gf4_ctx svc_production_ctx;
 
 static i32 svc_owner_start(void *,u32);
@@ -170,12 +171,11 @@ i32 gf4_service_bind(struct gf4_ctx *c,struct gf_display_context *legacy,
 
 /* Final C-group declaration / links-exec addendum (2026-11-04).
  * dispnv04/disp.c:247-294 creates the display objects before connecting
- * their dependencies. This resident ctx/module-loan adapter is OS32-only:
+ * their dependencies. This module-owned context is OS32-only:
  * no ROM acquisition, register access, start or slot publication here. */
 i32 gf4_service_init(struct gf_production *p,struct gf_display_context *legacy)
 {
-    if (!p || !legacy || legacy!=&p->display || !geforce_context ||
-        !geforce_context->display_state)
+    if (!p || !legacy || legacy!=&p->display || !geforce_context)
         return GF4_EINVAL;
     struct gf4_links *links=gf4_links_table();
     const struct gf4_exec_ops *exec=gf4_exec_table();
@@ -189,12 +189,14 @@ i32 gf4_service_init(struct gf_production *p,struct gf_display_context *legacy)
         if (svc_production_ctx.legacy!=legacy || svc_production_ctx.ch!=&p->chan ||
             svc_production_ctx.accel!=&p->accel || svc_production_ctx.links!=links || svc_production_ctx.exec!=exec ||
             svc_production_ctx.data!=&svc_display_data ||
-            svc_production_ctx.state!=geforce_context->display_state) return GF4_ESTATE;
+            svc_production_ctx.state!=&gf4_display_state) return GF4_ESTATE;
         return gf4_service_bind(&svc_production_ctx,legacy,links);
     }
+    gf4_display_state.version=GF4_STATE_VERSION;
+    gf4_display_state.size=sizeof gf4_display_state;
     svc_production_ctx=(struct gf4_ctx){
         .ch=&p->chan,.accel=&p->accel,
-        .state=geforce_context->display_state,.data=&svc_display_data,
+        .state=&gf4_display_state,.data=&svc_display_data,
         .links=links,.exec=exec
     };
     links->owner=&svc_production_ctx;

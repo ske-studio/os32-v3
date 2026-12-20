@@ -433,6 +433,7 @@ gates = ["push", "main"]
 mutations = [
     { id = "unregistered_test", config = "local", when = "after_build", replace = "tests/registry.toml", old = "[[check]]\nid = \"ppc_media_build\"\nppc_seconds = { core = 1, link = 1, sh = 82, link-sh = 1, powermac = 8, neg1 = 1 }\nspec = { path = \"docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md\", section = \"製品媒体と互換名\" }\nsubsystem = \"infra\"\nlevel = \"L1\"\nsources = [\"make:all\", \"make:private-iso\", \"tests/support/media.py\", \"sys/conf/images/ppc-flags.mk\", \"build/targets/ppc-powermac.mk\", \"build/ppc-install-boot.mk\", \"tools/ppc/boot_media.py\", \"tools/ppc/root_lz4_inventory.py\", \"tools/ppc/root_lz4_layout.py\"]\nenvironment = \"linux-ppc-cross\"\narch = { ppc = [\"core\", \"link\", \"sh\", \"link-sh\", \"powermac\", \"neg1\"] }\nweekly_only = [\"core\", \"link\", \"sh\", \"link-sh\", \"powermac\", \"neg1\"]\nneeds = []\nexpect = \"ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・旧旗の拒否理由・実像の帯と root を照合\"\nlimits = \"起動到達と再生成時の一致は別の検査\"\ngates = [\"push\", \"main\"]\nmutations = [{ id = \"ppc_core_missing_iso\", config = \"core\", when = \"after_build\", remove = \"build/out/ppc-kboot/boot.iso\", fail = \"missing boot.iso\" },\n    { id = \"legacy_shell_negative\", config = \"powermac\", when = \"after_build\", replace = \"sys/conf/images/ppc-flags.mk\", old = \"$(error KBOOT_SHELL does not support NEGATIVE)\", new = \"# removed legacy guard\", fail = \"legacy shell accepted NEGATIVE\" }]", new = "# Removed the media check registration", fail = "unregistered body tests/infra/ppc_media_build.py" },
     { id = "registered_body_missing", config = "local", when = "after_build", remove = "tests/infra/ppc_media_build.py", fail = "missing body tests/infra/ppc_media_build.py" },
+    { id = "host_qemu_allowed", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "if root is not None and env in HOST_ENVIRONMENTS:", new = "if False:", fail = "python accepted qemu command" },
     { id = "registered_section_missing", config = "local", when = "after_build", replace = "docs/design/tools/checks/tests_v2.md", old = "## 配布物と再生成の合否", new = "## 配布の合否", fail = "missing or duplicate section" },
 ]
 
@@ -3274,15 +3275,16 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1. host (libc 無し、各段のファイルを直に組む)。変異は「製品の行」を 1 つ変えて RED になること" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/kern/kstring.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/dev/video/geforce/backend_geforce.c", "sys/dev/video/geforce/gf_v2_display.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_scan.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/kern/kstring.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/dev/video/geforce/display/api.h", "sys/dev/video/geforce/geforce_module.h", "sys/dev/video/geforce/backend_geforce.c", "sys/dev/video/geforce/gf_v2_display.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_gf_scan.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "v2 scan does not replace the v1 front"
+expect = "v2 scan does not replace the v1 front, v1 publishes modes and default"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_gf_scan_modes", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "gfx_backend_geforce.mode_count = state->nmodes;", new = "gfx_backend_geforce.mode_count = 0;", fail = "FAIL GF scan modes" },
   { id = "gfx2_gf_scan_skip", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "if (gf_v2_owns(front)) return;", new = "(void)front;", fail = "FAIL v2 scan does not replace the v1 front" },
 ]
 
@@ -12370,7 +12372,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "GF detach stops before returning the head binding, drains completed DRAW backings before replacing the provider, clears display_state on success and retains resources on refusal"
+expect = "GF detach stops before returning the head binding, drains completed DRAW backings before replacing the provider, retains resources on refusal"
 limits = "32 ビットのホスト模型で状態と戻り値を観測。実機の動作は対象外"
 gates = ["push", "main"]
 mutations = [
@@ -12380,8 +12382,6 @@ mutations = [
   { id = "gfx2_release_held_context", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "        gfx2_binding_release(a, &a->head[h].binding);", new = "        u32 stopped = a->state;\n        a->state = GFX2_AD_LOST;\n        gfx2_binding_release(a, &a->head[h].binding);\n        a->state = stopped;", fail = "FAIL gf detach" },
   { id = "gfx2_release_before_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "    gfx2_adapter_lost(a, 0);\n    for (u32 h = 0; h < a->heads; h++) {\n        gfx2_binding_invalidate(&a->head[h].binding);\n        gfx2_binding_release(a, &a->head[h].binding);\n    }\n", new = "    for (u32 h = 0; h < a->heads; h++) {\n        gfx2_binding_invalidate(&a->head[h].binding);\n        gfx2_binding_release(a, &a->head[h].binding);\n    }\n    gfx2_adapter_lost(a, 0);\n", fail = "FAIL gf detach" },
 
-  { id = "gf_detach_state_kept", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/geforce_module.c", old = "context.display_state=0;", new = "/* mutated */", fail = "FAIL gf detach" },
-  { id = "gf_detach_state_dropped", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/geforce_module.c", old = "owner->chan.staging_live))) {", new = "owner->chan.staging_live))) { context.display_state=0;", fail = "FAIL gf detach" },
 ]
 [[check]]
 id = "gfx2_packed_sw"
@@ -15916,7 +15916,6 @@ sources = [
   "sys/dev/video/geforce/display/service.c",
   "sys/dev/video/geforce/edid.c",
   "sys/dev/video/geforce/geforce_module.h",
-  "sys/dev/video/geforce/gf_display_data.c",
   "sys/dev/video/geforce/tv_data.c",
   "sys/include/callconv.h",
   "sys/include/types.h",
@@ -15928,7 +15927,7 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "核に state、部品に関数表と計算を置き、state の二重貸し出しを拒む。サービスの初期化と再初期化で同じ表を使い、表を通した EDID は §6.1 の VESA DMT・CTA-861 の timing と状態、TV は §6.1・§11 の移動前の i386 出力記録と一致し、拒否時の戻り値と状態も一致"
+expect = "部品に state・関数表・計算を置き、再初期化で state を保持する。サービスの初期化と再初期化で同じ表を使い、表を通した EDID は §6.1 の VESA DMT・CTA-861 の timing と状態、TV は §6.1・§11 の移動前の i386 出力記録と一致し、拒否時の戻り値と状態も一致"
 limits = "32 bit ホストで計算の出力を照合。部品の命令列の実行と実機の表示は対象外"
 gates = ["push", "main"]
 mutations = [
@@ -15938,7 +15937,7 @@ mutations = [
   { id = "gf_data_table_unbound", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/service.c", old = ".data=&svc_display_data", new = ".data=0", fail = "FAIL service wiring" },
   { id = "gf_data_tv_state_unwired", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/service.c", old = ".tv_state = gf4_tv_state_calc,", new = "/* mutated */", fail = "FAIL service wiring" },
   { id = "gf_data_tv_modes_unwired", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/service.c", old = ".tv_modes = gf4_tv_modes", new = "/* mutated */", fail = "FAIL service wiring" },
-  { id = "gf_data_state_overwrite", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_display_data.c", old = "if (*state) return GF4_EBUSY;", new = "/* mutated */", fail = "FAIL state loan" },
+  { id = "gf_data_state_overwrite", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/service.c", old = "if (svc_production_ctx.legacy) {", new = "if (svc_production_ctx.legacy) { gf4_display_state.nmodes=0;", fail = "FAIL service wiring" },
 ]
 
 [[check]]
@@ -18550,6 +18549,30 @@ mutations = [
     { id = "skip_enter", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "api->gfx2_display_enter(GFX2_ENTER_BUILTIN, &adapter, &gen)", new = "(adapter = 0, 0)", fail = "invalid leave" },
     { id = "skip_error_leave", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "(void)api->gfx2_display_leave(adapter);", new = "if (rc >= 0) (void)api->gfx2_display_leave(adapter);", fail = "rc=-9" },
     { id = "early_output", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = '(void)api->gfx2_display_leave(adapter);', new = 'fprintf(rc < 0 ? stderr : stdout, "osriview: %s\n", result_message(rc)); (void)api->gfx2_display_leave(adapter); return rc < 0;', fail = "rc=0" },
+]
+
+[[check]]
+id = "lan_bulk_host_io"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "Cw の実装で設計者が決めたこと (2026-12-20、設計者 astra)" }
+subsystem = "system"
+level = "L1"
+sources = ["tools/host_bulk_io.py", "tools/host_bulk.py", "tools/serialfs_host.py", "tools/host_tree_manifest.py"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "worker の部分書込み、エラー、順序、close、TRUNC・ROFS・失敗 ACK・仮想目録 READ と台帳経由 4 MiB の内容・CRC を照合"
+limits = "Linux ホストの実ファイルと仮想目録。リンクの結線は段 F"
+gates = ["push", "main"]
+mutations = [
+    { id = "cw_no_virtual", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "if stat is not None:", new = "if False:", fail = "virtual worker" },
+    { id = "cw_no_trunc", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "mode |= os.O_TRUNC", new = "pass", fail = "existing file not truncated" },
+    { id = "cw_no_need_write", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "self.fs._need_write(comps)", new = "pass", fail = "missing ROFS" },
+    { id = "cw_short_write", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "self.fs._pwrite_all(fd, data, offset)", new = "os.pwrite(fd, data, offset)", fail = "short write lost" },
+    { id = "cw_partial_error", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "return sfs._err(exc)", new = "return 0", fail = "partial error lost" },
+    { id = "cw_skip_close", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "os.close(*args)", new = "pass", fail = "fd left open" },
+    { id = "cw_read_range", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "min(size, available)", new = "size", fail = "read range" },
+    { id = "cw_new_offset", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "if offset and self.fs.manifest._route(wire)[1] == b\"new\":", new = "if False:", fail = "virtual new offset started a job" },
+    { id = "cw_short_read", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "return data if len(data) == length else IO", new = "return data", fail = "short read accepted" },
 ]
 
 [[check]]

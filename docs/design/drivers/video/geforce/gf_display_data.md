@@ -1,11 +1,11 @@
 # GeForce の EDID・TV の計算と表を核から geforce.mod へ移す（設計票）
 
-> 状態: **段 2 main (d2108869e、2026-12-12)。ゲストの §6.2 N1〜N3 は req255 で合格 (像 507,181 B)、実機の §6.3 は持越し GF-DATA-RA266** — 起草 fable、sol 照合 3 回 (§12〜§14)。§2 は移設前の記録。現行の配置は §3 と [geforce_module](geforce_module.md) を参照。
+> 状態: **2026-12-20 表示状態の移設設計確定**。段 2 (d2108869e) の後続。今回のゲスト・実機受入は未確認。§2・§12 以降は旧段の記録。
 > 上位: [TASK_GFX_LIB2](../../../../tasks/gui/TASK_GFX_LIB2.md) §0 (2026-12-11 のユーザー決定)
-ソース: `sys/dev/video/geforce/gf_display_data.c`・`sys/dev/video/geforce/edid.c`・`sys/dev/video/geforce/tv_data.c`
+ソース: `sys/dev/video/geforce/display/service.c`・`sys/dev/video/geforce/edid.c`・`sys/dev/video/geforce/tv_data.c`
 
 PC-98 の圧縮像 `vmkernel.lz4` を空けるために、GeForce の EDID の解析・TV の mode と係数の計算・その表を、核から `geforce.mod` へ移す。
-移すのは計算と表だけ。永続の state (`struct gf4_state`) は核に残し、寿命も持ち主も変えない。利用者から見える振る舞いは変えない。
+段 2 で計算と表を移し、今回、永続の表示状態も部品の BSS に移す。利用者から見える振る舞いは変えない。
 
 ## 0. ユーザー決定と範囲
 
@@ -13,25 +13,25 @@ PC-98 の圧縮像 `vmkernel.lz4` を空けるために、GeForce の EDID の�
 |---|---|---|
 | 2026-12-11 | 「GeForce の EDID/TV を部品へ (推奨)」(AskUserQuestion「PC-98 の像の空き」への答え) | この票の全部 |
 
-背景。PC-98 の像の規定は物理の上限 520,192 B だけ (`boot/boot_defs.h` の MAX_IMAGE_SIZE)。gfx-lib2 の詳細3 C-3 の候補 e288e7c の像は 517,152 B。
+背景。PC-98 の像の規定は物理の上限 638 KiB だけ (`boot/boot_defs.h` の MAX_IMAGE_SIZE)。gfx-lib2 の詳細3 C-3 の候補 e288e7c の像は 517,152 B。
 
-範囲の外。state を部品へ移す事、state を BSS に寄せる事、EDID・TV の計算の中身の変更、ほかの空きの候補 (HAL の SW・常時監査・OPNA)。
+範囲の外。EDID・TV の計算の中身の変更、ほかの空きの候補 (HAL の SW・常時監査・OPNA)。
 
 ## 1. 完了の基準
 
-次の値が全部測れた時に終わり。「今」は C-3 の候補 e288e7c の `build/out/` の実物から。
+次の値を同じ構成で前後比較する。今回の基点は dece9f82e。
 
 | # | 測る物 | 今 | 終わりの値 | 測り方 | 満たす段 |
 |---|---|---:|---:|---|---|
-| K1 | PC-98 の `vmkernel.lz4` の大きさ | 517,152 B | 520,192 B 以下 | 段 2 の前後を同じ構成で組み `stat` で測る | 2 |
-| K2 | 核に EDID・TV の計算が無い | `kernel.elf` に gf4_edid_modes・gf4_tv_modes・gf4_tv_state_calc が居る | 3 つとも `kernel.elf` に無く、`geforce.elf` に居る。`display_state` は核に居る | 検査 gf_display_data の置き場の観測 (§6.1 の P) | 2 |
+| K1 | PC-98 の vmkernel.lz4 | 536,191 B | 638 KiB 以下 | 同じ構成で前後を測定 | 今回 |
+| K2 | 計算・状態の配置 | 核に display_state | 核に計算・状態なし、部品に計算と BSS の gf4_display_state | §6.1 P | 今回 |
 | K3 | モードの列挙・TV の計算の出力 | — | 段 1 で足す検査 gf_display_data の計算の観測 (§6.1 の E・T) が、移す前の main と移した後の両方で同じ期待のまま通る | `python3 -B -m tests.infra.ci run --check gf_display_data --mutate` | 1・2 |
-| K4 | 停止と再開 (state の寿命) | state は核の static、貸し出しは 1 回の起動に 1 回 | §3 の寿命の表のとおり。貸したままの 2 回目は GF4_EBUSY (§6.1 の S)。detach が成功した時だけ context の state の番地が 0 になり、拒んだ時は残る (§6.1 の D)。実機は §6.3 の R4 | gf_display_data と gfx2_gf_detach の `--mutate`、実機 | 2 |
-| K5 | 部品の容量 | geforce.mod 218,208 B (上限 262,144)、メモリ 344,064 B (上限 393,216)、再配置 約 1,420 件 (上限 8,192) | `tools/module_schema.py` の GEFORCE の image_max・mem_max・load_span_max・reloc_max を**変えずに** `tools/mkmod.py` が通る。前後の値を報告に残す | `make all` の mkmod の出力行 | 2 |
-| K6 | 起動 FD の空き | 64 KiB 以上 (ビルドが照合) | 64 KiB 以上のまま。前後の free_bytes を報告に残す (核が減る分だけ増える) | `tools/mkfat12.py` の `boot FD reserve` の行 | 2 |
+| K4 | 停止と再開 | 核の static | 同一 ctx・state・表と mode ID を保持 | §6.1 W・S、§6.3 R4 | 今回 |
+| K5 | 通常・受入 3 構成・KDEBUG=1 | §4.3 | 全上限内 | mkmod | 今回 |
+| K6 | 起動 FD の空き | 64 KiB 以上 (ビルドが照合) | 64 KiB 以上のまま。前後の free_bytes を報告に残す | `tools/mkfat12.py` の `boot FD reserve` の行 | 2 |
 | K7 | 利用者の入口 | — | NP21/W で起動・シェル・GUI が今までどおり (§6.2)。実機の GeForce は §6.3 (挿さっていない間は持越し) | §6.2・§6.3 | 2 |
 
-## 2. 今の形
+## 2. 計算と表の移設前の記録
 
 行の番号は文書の検査 (docs_source_refs) が禁じるので、ファイルと関数の名前で指す。基点は main 628b89af3。
 
@@ -79,159 +79,61 @@ state を読む所は、部品の `display/*.c` (`c->state`)、`gf_hook_scan_cha
 
 ## 3. 移した後の形
 
-変えるのは「表と関数 3 本の置き場」と「context の欄 1 つ」だけ。`struct gf4_data_ops`・`struct gf4_ctx`・`struct gf4_state`・GF4_DATA_VERSION・GF4_STATE_VERSION、`display/modes.c`・`display/tv.c`・`diag/gf_display_test.c` は 1 行も変えない。edid.c と tv_data.c は 1 バイトも変えない (組む先だけが変わる)。
+以下は sys/dev/video/geforce/ からの相対パス。核の gf_display_data.c と gf4_state_bind を廃止し、sys/conf/features/geforce.mk と build/sources/order.mk の入力から外す。部品内の display/service.c が計算表 svc_display_data と永続状態を所有する。初期子のない `struct gf4_state gf4_display_state` は BSS に 1 個だけ置き、display/api.h で extern 宣言する。部品の常駐期間と状態の寿命が一致し、初期値付き 25,276 B を核に格納する必要がなくなる。
 
-核 (`gf_display_data.c`)。state だけを貸す。
-
-```c
-static struct gf4_state display_state = {
-    .version = GF4_STATE_VERSION,
-    .size = sizeof(struct gf4_state)
-};
-
-i32 gf4_state_bind(struct gf4_state **state)
-{
-    if (!state) return GF4_EINVAL;
-    if (*state) return GF4_EBUSY;          /* 貸したままの上書きをしない (今と同じ) */
-    if (display_state.version != GF4_STATE_VERSION ||
-        display_state.size != sizeof(struct gf4_state)) return GF4_ESTATE;
-    *state = &display_state;
-    return GF4_OK;
-}
-```
-
-核 (`geforce_module.c`・`geforce_module.h`・`display/api.h`)。
-
-```c
-/* geforce_module_load: ロードの前に state だけを借りる */
-    int rc=gf4_state_bind(&context.display_state);
-/* geforce_detach: 1 を返す直前 (display_data の行は消える) */
-    context.display_state=0;
-
-/* geforce_module.h */
-#define GEFORCE_MODULE_OPS_VERSION 8u          /* 7 → 8 */
-typedef struct {
-    GfxBackend *backend;
-    GfxCounters *counters;
-    int *height, *flip, *page;
-    struct geforce_platform *platform;
-    const struct gf3_test_ops **accel_out;
-    const struct gf1_test_ops **foundation_out;
-    struct gf4_state *display_state;           /* display_data の欄を抜く */
-    const struct gf4_test_ops **display_out;
-    const struct gf5_test_ops **feature5_out;
-    const struct gf4_restore_ops **display_restore_out;
-    struct geforce_heat_bridge *heat;
-} GeforceModuleContext;
-
-/* display/api.h: gf4_data_bind の宣言をこれに替える */
-i32 gf4_state_bind(struct gf4_state **);
-```
-
-部品 (`display/service.c`)。表を部品の .rodata に置き、部品の ctx が指す。
-
-```c
-static const struct gf4_data_ops svc_display_data = {
-    .version = GF4_DATA_VERSION,
-    .size = sizeof(struct gf4_data_ops),
-    .edid_modes = gf4_edid_modes,
-    .tv_state = gf4_tv_state_calc,
-    .tv_modes = gf4_tv_modes
-};
-
-/* gf4_service_init */
-    if (!p || !legacy || legacy!=&p->display || !geforce_context ||
-        !geforce_context->display_state) return GF4_EINVAL;
-    /* ... 初期化のやり直しの照合 ... */
-            svc_production_ctx.data!=&svc_display_data ||
-            svc_production_ctx.state!=geforce_context->display_state) return GF4_ESTATE;
-    /* ... */
-    svc_production_ctx=(struct gf4_ctx){
-        .ch=&p->chan,.accel=&p->accel,
-        .state=geforce_context->display_state,.data=&svc_display_data,
-        .links=links,.exec=exec
-    };
-```
-
-ビルド。
-
-- `sys/conf/features/geforce.mk` の C_FEATURES と `build/sources/order.mk` の C_ORDER_LEGACY から edid.c・tv_data.c を外す (gf_display_data.c・geforce_module.c・geforce_platform.c・gf_wc.c は核に残る)。
-- `build/geforce-module.mk` の GEFORCE_SOURCES に 2 本を足す。今の規則 (`-Os -DGF_PRODUCTION_MODULE …`) で組まれる。受入版 (`make geforce-accept`) と R1 の組の geforce.mod は同じ GEFORCE_OBJS を使うので、同じ物が入る。
-- `build/sources/ownership.mk` の OWN_COMPILE に `sys/dev/video/geforce/edid.c|pc98`・`sys/dev/video/geforce/tv_data.c|pc98` を足す (核の入力は C_SELECTED の組で入り、部品の入力は名指しで宣言する決まり)。
-
-採らなかった形。context の `display_data` の欄を残して核が常に 0 を入れる形は、HWDEV の layout を変えずに済むが、使わない欄が部品との境目に残る。欄を抜く方を採る (生成物の差分が大きくなるだけで、手で書く量は同じ)。
-
-表の寿命。表は部品の .rodata なので、部品が居る間だけ有効。指すのは部品の `svc_production_ctx.data` だけで、核は表の番地を持たない。診断は今も `o` (部品の中の表) を操作ごとに読み直してから `o->ctx->data` に届くので、表の寿命は `o` の寿命と同じになり、新しい決まりは要らない。
-
-state の寿命。state そのものは核の static で、起動の間ずっと在る (今と同じ)。貸し出し (context の `display_state` の番地) に触る道は次の 3 つで、この票はどれも今の動きのまま残す。
-
-| 道 | 何が起きるか | 貸し出し |
-|---|---|---|
-| 表示の停止と再開 (アプリの終了と次の起動、enter と leave、診断の STOP → START) | 常駐の部品の中で閉じる (`gf4_service_suspend`・`gf4_service_restart`、`display/recover.c`)。ロードも detach も通らない | 触らない。番地は貸したまま、mode 表は state に残り、再開はそれを使う |
-| 起動中のもう一度のロード | `geforce_module_load` は最初に `geforce_handle.generation` を見て MODULE_BUSY を返す。`module_load` (`sys/kern/module/module_runtime.c`) は記録の枠を取るとファイルを開く前に handle を書くので、1 回でもロードを試みた後は、成功でも失敗でも拒まれる | bind に届かない。1 回の起動で貸し出しは 1 回だけ。「返した後の借り直し」は起きない |
-| ロードの失敗と取り消し | ヘッダの拒否 (ファイルなし・像の組・ABI・版) は `module_load` の中で `module_abort` に入るが、開始の前なので detach を通らず、番地は context に入ったまま残る (上の行のとおり、使い直されない)。開始の後の失敗 (`geforce_start` の失敗、export の確かめ) は `module_abort` が `geforce_detach` を呼び、成功 (1) なら番地を 0 に、拒否 (0) なら残す | 行のとおり |
-
-`geforce_detach` の成功の時の消去と拒否の時の保持は、既存の検査 gfx2_gf_detach に観測を足して守る (§6.1 の D)。
+| 経路 | 状態と公開範囲 |
+|---|---|
+| geforce_module.c の geforce_module_load | generation による再ロード拒否を維持。未選択・確保失敗・ヘッダ拒否では状態を公開しない |
+| display/service.c の gf4_service_init | 引数・所有者を検査し、初回だけ版とサイズを書いて ctx に番地を保存。再初期化は同じ番地と表を照合して gf4_service_bind へ進む。別所有者は ESTATE。予約・mode・next_mode_id は初期化し直さない |
+| display/links.c の links_admission と display/scan.c の gf4_scan_changed | backend_geforce.c の gf_hook_scan_changed は head 0 で v2 所有外のとき、実体から一覧と既定番号を更新。初回の slot 公開前でも読める。通知の引数は変えない |
+| display/recover.c の停止・再開・回復、diag/gf_display_test.c の診断 | 同じ ctx 経由で参照。head の個別解放と再検出による表の更新は従来どおり。BSS 全体を消さない |
+| geforce_module.c の geforce_detach | probe 解除拒否は早期に戻る。adapter 解除以降は通常 slot を閉じ、資源残り・tick 解除失敗なら restore slot を戻す。成功時は両方閉じる |
+| sys/kern/module/module_runtime.c の開始失敗と回収 | 回収拒否なら部品と状態を保持。成功なら両 slot の閉鎖後に一緒に廃棄。geforce_body.c の platform が指す production の寿命は変えない。同一起動中の再ロードはなく、廃棄後は表示の入口から参照できない |
 
 ## 4. 契約・容量・ほかの機種
 
 ### 4.1 部品のロードの契約
 
-- 像の組。`tools/mkmod.py` は FLAG_PAIR の部品のヘッダに `vmkernel.lz4` の CRC を入れ、核は別の像の部品をロードで拒む。新しい核と古い geforce.mod (表を持たない)、古い核と新しい geforce.mod (context の欄がずれる) は、どちらもロードされない。
+- 像の組。`tools/mkmod.py` は FLAG_PAIR の部品のヘッダに `vmkernel.lz4` の CRC を入れ、核は別の像の部品をロードで拒む。新しい核と古い geforce.mod (核の状態を参照する)、古い核と新しい geforce.mod (context の欄がずれる) は、どちらもロードされない。
 - GEFORCE_MODULE_ABI_GEN は契約のヘッダ (`tools/prototypes/geforce_imports.def` の contracts。geforce_module.h を含む) から生成されるので、手を入れずに変わる。
-- GEFORCE_MODULE_OPS_VERSION を 7 → 8、`tools/module_schema.py` の GEFORCE の ops_version を 7 → 8。context の欄を変える時の今までの扱い (GF_FEAT4 で欄を足した時の 4 → 5) と同じ。核が読むのは生成物の `sys/kern/module/module_schema.h` (`tools/gen_module_schema.py` が作る、追跡中) の GEFORCE の行で、ローダー (`sys/kern/module/module_image.c` の `module_image_header`) は部品のヘッダの版を依頼の版とこの行の両方に照らす。7 のままだと新しい geforce.mod を MODULE_ABI_MISMATCH で拒むので、作り直した物を同じコミットに入れる。
+- GEFORCE_MODULE_OPS_VERSION と tools/module_schema.py の GEFORCE の ops_version を 8 → 9 にそろえ、旧配置との混在を拒む。
 - import 45 本・export 2 本・ops_slots 2 は変わらない。部品に入る edid.o・tv_data.o は核の関数を呼ばないので import は足さない。KAPI・SDK・`sdk/kapi.json` は触らない。
 
 ### 4.2 HWDEV の契約の CRC
 
 - `tools/gen_hwdev_contract.py` は 2 つを作る。HWDEV_CONTRACT_CRC は傘のヘッダ (production.h から geforce_module.h・display/api.h に届く) を前処理した宣言の文の CRC。HWDEV_LAYOUT_CRC は `tools/hwdev_layout.json` の一覧にある型の大きさと欄の位置の CRC。
-- この票で両方が変わる。GeforceModuleContext は 56 → 52 B、display_state は 36 → 32、後ろの 4 欄が 4 ずつ前へ。api.h は gf4_data_bind の宣言が gf4_state_bind に替わる。
-- 手で直すのは `tools/hwdev_layout.json` の GeforceModuleContext の "display_data" の 1 行 (レビュー済みの一覧。コンパイラの DWARF と違うと生成が止まる)。生成物は `make all` が作り直した物をそのままコミットする。
-- 段 2 で作り直してコミットする生成物は次の 4 本 (どれも追跡中)。1 本でも古いと部品がロードで拒まれる。段 2 の終わりに `git status` で、作り直された生成物が全部コミットに入っている事を確かめる。
+- tools/hwdev_layout.json の GeforceModuleContext から display_state を削除。52 → 48 B、後続 4 欄は各 −4 B。gf4_state の配置検査は維持する。
+- 次の 4 本を再生成する。
 
 | 生成物 | 変わる所 | 古いままの時 |
 |---|---|---|
 | `sys/dev/hwdev/generated/hwdev_contract.h` | HWDEV_CONTRACT_CRC・HWDEV_LAYOUT_CRC の 2 行と、STATIC_ASSERT の通し番号が 2 つ詰まる事による約 6,000 行の機械的なずれ | 核・kdebug・hwdev.mod の値が合わない |
 | `sys/dev/hwdev/generated/hwdev_layout.txt` | GeforceModuleContext の行 | 一覧と実物が合わない |
 | `sys/dev/hwdev/generated/hwdev_imports.json` | module_abi_gen (= HWDEV_CONTRACT_CRC)。`tools/mkmod.py` が hwdev.mod のヘッダに入れる値 | 核の依頼の値 (新しい CRC) と部品のヘッダ (古い CRC) が合わず、hwdev.mod が MODULE_ABI_MISMATCH |
-| `sys/kern/module/module_schema.h` | GEFORCE の ops_version 7U → 8U | §4.1 のとおり geforce.mod が MODULE_ABI_MISMATCH |
+| `sys/kern/module/module_schema.h` | GEFORCE の ops_version 8U → 9U | §4.1 のとおり geforce.mod が MODULE_ABI_MISMATCH |
 
 - 照合は今のまま。HWDEV の契約の 2 つの CRC を持つ `hwdev_core_api` は **kdebug.bin の中**に居る (`hwdev_core.o` を kdebug.elf にリンクする、`build/kdebug.mk`)。hwdev.mod のロード (`sys/dev/hwdev/hwdev_module.c` の `hwdev_module_load`) は、kdebug が動いていなければ何もせず、動いていれば kdebug.bin の値と核に組み込んだ HWDEV_CONTRACT_CRC・HWDEV_LAYOUT_CRC を比べ、合わなければ MODULE_ABI_MISMATCH。kdebug.bin 自身も核の像と組になっていて、古い kdebug.bin は像の組の照合で起きない。
-- 配り方も今の規則のまま、**核・kdebug.bin・geforce.mod・hwdev.mod を同じビルドの組で配る** ([詳細2](../../../../decisions/gui/GFX_LIB2_D2_DESIGN.md) の契約の段の 3 つに、HWDEV の診断を使う時の kdebug.bin を足した 4 つ)。古い kdebug.bin を残すと HWDEV の診断が起きない。この票の後は、診断の `data->edid_modes` が hwdev.mod から geforce.mod の text への呼び出しになる (今は hwdev.mod から核)。`o->set_mode` などと同じ道で、同じ組で配る限り呼び出しの規約も型も合う。
+- 核・全 14 部品（kdebug.bin を含む）・世代表・配置表を同一ビルド一式で配備・復元する。
 
 ### 4.3 部品と FD の容量
 
-| 物 | 今 (e288e7c) | 上限 (`tools/module_schema.py`・ビルド) |
-|---|---:|---:|
-| geforce.mod のファイル | 218,208 B |
-| 部品のメモリ (text+data+bss を頁に丸め) | 344,064 B | mem_max 393,216 B |
-| 再配置 | 約 1,420 件 | reloc_max 8,192 件 |
-| 起動 FD の空き | 64 KiB 以上 | 64 KiB 以上 (`tools/mkfat12.py`) |
+通常像の移設前は image 236,448 B、mem 360,448 B、span 368,640 B、再配置 1,332 件。tools/module_schema.py の上限は順に 262,144 B、393,216 B、458,752 B、8,192 件。通常・KDEBUG=1・byte-uc・dword-uc・dword-wc を個別に測り、超過時は停止。受入専用 gf_accept.c の ACCEPT_LINE は 2,048 B。最長の sample 行の語・数値 106 個・改行・NUL が収まることを STATIC_ASSERT で確認する。計時と出力形式は維持。起動 FD は 64 KiB 以上の空きを残す。
 
-- geforce.mod・hwdev.mod・kdebug.bin は起動 FD から除外済み (`build/packages.yaml` の fd.exclude。geforce.mod は 2026-11-03 のユーザー決定)。HDD・CD の `/boot/geforce.mod` に上限は無い。
-- 部品を -Os で組んだ edid.o・tv_data.o に未定義シンボル (世代の印を除く) が出ない事を `nm -u` で確かめる。出た時は mkmod が未解決のシンボルで止まるので、黙って通る事は無い。その時は実装者は止まり、設計者に戻す。
 
 ### 4.4 PowerMac
 
 GeForce も HWDEV も x86-pc98 だけの機能 (`build/select.mk` が FEATURE_GEFORCE・FEATURE_HWDEV をほかの機種で拒む)。PowerMac の像の大きさと部品は変わらない。
-ただし生成物の `sys/kern/module/module_schema.h` は PowerMac の核にも入る共通の表で、GEFORCE の行の版が 7 → 8 に変わる (大きさは同じ、値が 1 つ変わる)。このヘッダを入力に持つ powermac の構成の検査 (gfx2_of_session、gfx2_pixel_ops・gfx_provider_boundary・include_layers・link_layers・build_sources の powermac の構成) は §8 の一覧に入れて回す。検査の期待は変えない。
+ただし生成物の `sys/kern/module/module_schema.h` は PowerMac の核にも入る共通の表で、GEFORCE の行の版が 8 → 9 に変わる (大きさは同じ、値が 1 つ変わる)。このヘッダを入力に持つ powermac の構成の検査 (gfx2_of_session、gfx2_pixel_ops・gfx_provider_boundary・include_layers・link_layers・build_sources の powermac の構成) は §8 の一覧に入れて回す。検査の期待は変えない。
 
 ### 4.5 利用者から見える振る舞い
 
 変わらない。シェルのコマンド・表示とエラーの文言・GUI の操作・`gfxmode`・起動のログの行 (`[geforce] module rc=…`、`[gf4] detect …`) は同じ。モードの列・優先の mode・TV の mode の列と係数は、同じソースを同じ整数演算で組むので同じ値になる。
 呼ぶ回数と道も同じ (表を通す間接呼び出しのまま)。計算は検出と mode の設定の時だけで、画素・毎フレームの道には居ない。
-違いは 2 つで、どちらも操作には現れない。`ver` の像の大きさと CRC が変わる事、geforce.mod が約 15〜17 KB 大きくなる事。
+核の像の大きさと CRC、部品の常駐量は変わる。
 
 ## 5. 段
 
-2 段、合わせて 1 日以内。段 1 を先に main に入れ、段 2 の前後で同じ検査が同じ期待で通る事を「旧の振る舞いの維持」の証拠にする。段 2 を入れる時期は詳細4 の前 (PM 決定 2026-12-11)。
-
-| 段 | 中身 | 触るファイル | 手で書く行 (見積もり) | 所要 |
-|---|---|---|---:|---|
-| 1 検査を先に | 検査 gf_display_data を足す。観測は §6.1 の E・T (計算の出力、TV は §11 の全部の値) と、§7 の段 1 の変異 3 本 (登録は変異が空だと通らない)。製品は触らない。像は変わらない | `tests/support/fixtures/gfx2/gf_display_data.c` (新)、`tests/gfx/gf_display_data.py` (新)、`tests/registry.toml` | 約 300 (うち期待の表 約 150) | 3 時間 |
-| 2 移す | §3 の全部。検査に §6.1 の S・W・P と §7 の変異を足し、gfx2_gf_detach に D と変異 2 本を足す。前後の像・部品・FD を測る。文書の追従 | 製品: `sys/conf/features/geforce.mk`、`build/sources/order.mk`、`build/geforce-module.mk`、`build/sources/ownership.mk`、`sys/dev/video/geforce/gf_display_data.c`、`geforce_module.c`、`geforce_module.h`、`display/api.h`、`display/service.c`、`tools/module_schema.py`、`tools/hwdev_layout.json`。生成物 (§4.2 の 4 本): `sys/dev/hwdev/generated/` の hwdev_contract.h・hwdev_layout.txt・hwdev_imports.json、`sys/kern/module/module_schema.h`。検査: 段 1 の 3 つ、`tests/support/fixtures/gfx2/gfx2_gf_detach.c`。文書: この票の状態、[geforce_module](geforce_module.md)、GF_FEAT4_DESIGN の配置の行に注記 1 行、像の実測 1 行 | 製品 約 40、検査 約 100、文書 約 10 (生成物の約 6,000 行は別) | 半日 |
-
-段 2 の実装者が先に読む所: §3 (境目)、§4.2 (生成物の扱い)、§8 (触る検査)。段 2 は核のソースと契約に触るので、完了条件は `make all` (pc98)、§8 のとおり実際の差分で引き直した検査の全部 (ROLES §0「検査」)。KAPI は変えないので `make clean` は規約の上では要らないが、前後の像を比べる 2 回は同じ手順 (どちらも clean から) で組む。
+配置・契約・生成物・試験を 1 段で更新。PC-98 と PowerMac をビルドし、通常と KDEBUG=1 の各組を保存。受入像は通常核に対して別に作り、通常配備に混ぜない。
 
 ## 6. 受入
 
@@ -280,13 +182,13 @@ E・T の期待は、設計者が移す前の main 628b89af3 のソースを 32 
 
 段 1 では 3 つの関数を名前で呼ぶ。段 2 で、同じ観測を部品の表を通して呼ぶ形に替える (下の W)。E・T の期待の表は段 1 と段 2 で 1 文字も変えない。
 
-**W — 結線** (段 2 から)。製品の `display/service.c` を fixture に `#include` し (gfx2_gf_detach が geforce_module.c を取り込むのと同じ型、使わない関数は gc-sections で落とす)、fixture の `geforce_context` (display_state だけを入れた物) で `gf4_service_init` を通す。
+**W — 結線** (段 2 から)。製品の `display/service.c` を fixture に `#include` し (gfx2_gf_detach が geforce_module.c を取り込むのと同じ型、使わない関数は gc-sections で落とす)、fixture の `geforce_context` で `gf4_service_init` を通す。
 
 リンクの入力と fixture が持つ物。設計者が基点 628b89af3 の service.c で同じ形の試作を組み、下の一覧だけでリンクが通り `gf4_service_init` が 0 を返す事を確かめた (32 bit、`-ffunction-sections -fdata-sections -Wl,--gc-sections`)。
 
-- 製品のソース: fixture に取り込む `display/service.c`、リンクする `edid.c`・`tv_data.c`・`gf_display_data.c`。`display/links.c` はリンクしない。
+- 製品のソース: fixture に取り込む `display/service.c`、リンクする `edid.c`・`tv_data.c`。`display/links.c` はリンクしない。
 - include の道: gfx2_gf_detach と同じ `-Ibuild/out/geforce -Isys/platform/pc98/video/geforce` (service.c が geforce_module.h と生成の import のヘッダに届く)。`tests/gfx/gf_display_data.py` の準備は gfx2_gf_detach と同じ `make("build/out/geforce/geforce_imports.h")`。
-- fixture が定義する変数: `geforce_context` (`display_state` に fixture の `struct gf4_state` を入れた `GeforceModuleContext` を指す)、`struct gf_production` 1 つ (`gf4_service_init(&p, &p.display)` に渡す)。
+- fixture は geforce_context と production を用意する。状態は製品の実体を使う。
 - fixture が定義する `gf4_links_table` — fixture の `struct gf4_links` を返す。`gf4_service_init` は 4 つのコールバック `i2c_port`・`admission`・`failed`・`scan_changed` が全部非 NULL でないと GF4_EINVAL を返すので、4 つとも fixture の関数を入れる (呼ばれない。`i2c_port` は GF4_ENODEV、ほかは 0 を返す形でよい)。`owner` は `gf4_service_init` が書く。
 - fixture が定義する `gf4_exec_table` — 非 NULL の `struct gf4_exec_ops` (中身は 0 でよい) を返す。
 - 呼ばれないが、リンクに要る stub 5 つ (どれも `__builtin_trap()`): `gf3_service_get`・`gf4_service_suspend`・`gf4_service_restart`・`gf4_service_recover`・`gf4_display_restore`。`gf4_service_bind` が触る `svc_owner` の初期化子が `svc_owner_start`・`svc_owner_stop`・`svc_owner_recover` を指し、この 3 つが gc-sections で残るため。
@@ -294,40 +196,23 @@ E・T の期待は、設計者が移す前の main 628b89af3 のソースを 32 
 
 | 観測 | 期待 |
 |---|---|
-| `gf4_service_init` の戻りと ctx | 0、`legacy->display4->state` は fixture の state、`->data` は非 NULL で version 2・size は sizeof、関数 3 本が非 NULL。fixture の links の `owner` が ctx |
+| `gf4_service_init` の戻りと ctx | 0、`legacy->display4->state` は &gf4_display_state、`->data` は非 NULL で version 2・size は sizeof、関数 3 本が非 NULL。fixture の links の `owner` が ctx |
 | E・T の全部を `ctx->data->` 経由で | 上の表と同じ |
-| `display_state` が NULL の context | GF4_EINVAL (-401) |
-| 同じ引数でもう一度 `gf4_service_init` | 0 (同じ ctx・同じ表のまま) |
+| production または legacy が NULL | GF4_EINVAL |
+| 同じ引数でもう一度 gf4_service_init | 同じ ctx と表を保持 |
 
-**S — state の貸し出し** (段 2 から)。製品の gf_display_data.c をリンクする。
-
-| 観測 | 期待 |
-|---|---|
-| `gf4_state_bind(&p)` (p は NULL) | 0、p は非 NULL、p->version 2、p->size は sizeof |
-| 貸したまま、もう一度 | GF4_EBUSY (-411)、p は変わらない |
-| 引数が NULL | GF4_EINVAL (-401) |
-
-製品の道では 2 回目の bind に届かない (§3 の寿命の表)。S は今ある番人を同じ形で残した事の観測。
-
-**D — detach と state の番地** (段 2 から、既存の検査 gfx2_gf_detach に足す)。fixture は `geforce_detach` を呼ぶ前に `context.display_state` に印の番地を入れる。
-
-| 観測 | 期待 |
-|---|---|
-| 停止が成功する場合 (`geforce_detach` が 1) | `context.display_state` が 0 |
-| 停止が失敗する場合 (`geforce_detach` が 0) | `context.display_state` は印の番地のまま |
-
-gfx2_gf_detach の今の観測 (停止の順・解放の数・戻り) は変えない。expect の文にこの 2 行を足す。
+**S — 状態の保持**。初回は版 2、サイズ sizeof、nmodes 0。mode に印を書き、次の ID を 42 として再初期化し、状態の番地、件数、印、ID の保持を照合する。detach は既存の順序・解放数・戻り値を観測する。
 
 **P — 置き場** (段 2 から)。ビルドの後の `build/out/kernel.elf` と `build/out/geforce/geforce.elf` のシンボル表を読む。
 
 | 観測 | 期待 |
 |---|---|
 | gf4_edid_modes・gf4_tv_modes・gf4_tv_state_calc | kernel.elf に無い。geforce.elf に 3 つとも居る |
-| gf4_state_bind | kernel.elf に居る。geforce.elf に無い |
-| `display_state` (ローカルのシンボル) | kernel.elf に 1 つだけ居て、大きさが `struct gf4_state` の 25,276 B。geforce.elf にこの名前のシンボルは無い |
+| gf4_state_bind・display_state | 両像とも無し |
+| gf4_display_state | kernel.elf に無く、geforce.elf に種別 B・25,276 B が 1 件 |
 | 表 (ローカルのシンボル) | kernel.elf に `display_data` が無い。geforce.elf に `svc_display_data` が居て大きさ 20 B |
 
-シンボル表はローカルも読む (`nm -S` の小文字の種別を含む)。今の kernel.elf では `display_state` は種別 d・大きさ 62bch、`display_data` は種別 d・大きさ 14h で、どちらも同じ名前のシンボルはほかに無い (候補 e288e7c の実物)。
+nm -S でローカルも含めて調べる。
 
 限界。ホスト模型は部品の実物の命令列 (-Os の i386) を走らせない。DDC・MMIO・実機の表示は対象の外。
 
@@ -337,7 +222,7 @@ NP21/W は PCI を再現しないので、GeForce の機能は NP21/W では動�
 
 | # | 手順 | 期待 |
 |---|---|---|
-| N1 | 段 2 の配布物で起動し `ver` | 像の大きさが K1 の値、KAPI の版は変わらない |
+| N1 | 今回の配布物で起動し `ver` | 像の大きさが K1 の値、KAPI の版は変わらない |
 | N2 | 今の取り込みの受入と同じ項目 (シェル、GUI の起動と終了、PEGC か Cirrus の表示) | 今までどおり |
 | N3 | 下の手順 (0)〜(4) | (0) `ver` が候補の版。(1) 配布物の `boot/geforce.mod` と同じ大きさ。(3) `[geforce] module rc=10 … registered=0` (rc=10 は MODULE_INIT_FAILED。ヘッダの照合 — 像の組・ABI・版 8 — を通り、装置が無いので部品の初期化が失敗した印)。98 の表示で起動し、シェルが使える。(4) 元の `/etc/system.cfg` に戻り、元の表示で起動 |
 
@@ -382,57 +267,22 @@ HWDEV は kdebug が動いている時だけ起きる (KDEBUG=1 の構成)。古
 | gf_data_tv_clamp_dropped | `tv_data.c` の `gf4_tv_state_calc` | `if (r<TV_FILTER_ONE) r=TV_FILTER_ONE;` の行を `/* mutated */` に替える (登録の new は空にできないので非空の C のコメント) | T (H2・V2 を使う行の係数が変わる) |
 | gf_data_ctv_copy_shifted | 同上 | `next.ctv[i]=n->ctv[i];` を `next.ctv[i]=n->ctv[0];` に | T (norm 10 の ctv の 38 値) |
 
-段 2 で足す 6 本。上の 4 本は検査 gf_display_data、下の 2 本は既存の検査 gfx2_gf_detach。段 1 の 3 本は段 2 でもそのまま残す (部品の表を通して同じ観測が落ちる)。
+表と初期化の変異 4 本を先の 3 本と合わせて検査する。
 
 | id | 置換する所 | 変異 | 落ちる観測 |
 |---|---|---|---|
 | gf_data_table_unbound | `display/service.c` の `svc_production_ctx` の初期化 | `.data=&svc_display_data` を `.data=0` に | W (data が NULL) |
 | gf_data_tv_state_unwired | `display/service.c` の表 | `.tv_state = gf4_tv_state_calc,` の行を `/* mutated */` に替える | W・T (tv_state が NULL。実機では TV の mode の設定が GF4_ESTATE) |
 | gf_data_tv_modes_unwired | 同上 | `.tv_modes = gf4_tv_modes` を `/* mutated */` に替える | W・T (実機では TV の connector の検出が GF4_EINVAL) |
-| gf_data_state_overwrite | `gf_display_data.c` の `gf4_state_bind` | `if (*state) return GF4_EBUSY;` を `/* mutated */` に替える | S (2 回目が 0 を返す) |
-| gf_detach_state_kept | `geforce_module.c` の `geforce_detach` | 1 を返す直前の `context.display_state=0;` を `/* mutated */` に替える | D (成功の後も番地が残る) |
-| gf_detach_state_dropped | 同上 | 資源が残っている時の拒否の枝 (`owner->chan.staging_live))) {` の直後) に `context.display_state=0;` を足す | D (拒否の後に番地が消える) |
+| gf_data_state_overwrite | display/service.c の gf4_service_init | 再初期化の枝で nmodes を 0 にする | S・FAIL service wiring |
 
 P (置き場) には変異を置かない。核へ戻すには 2 つの .mk を同時に直す必要があり、片方だけの置換はビルドが落ちるか何も変えないので、RED を 1 つの置換で作れない。P は正常の観測と K1 の実測で守る。
 
 ## 8. 触る既存の検査と固定
 
-段 2 の差分 (製品・生成物・検査のファイル) から os32-touched-checks で引いた「直接」の検査。括弧は回す構成。段 2 の実装者はこの全部を回し、gf_display_data と gfx2_gf_detach は `--mutate` も付ける。
-段 2 の完了条件は、**実際の差分で引き直した一覧**の全部が通る事 (`python3 -B .claude/skills/os32-touched-checks/touched_checks.py`)。下の表は設計の時点 (基点 628b89af3) の一覧で、引き直した結果と違う時は引き直した方を採る。期待を書き換える既存の検査は gfx2_gf_detach だけ (観測と変異を足す)。
+gf_display_data は旧ソースを入力から外す。gfx2_gf_detach の旧欄の印と変異 2 本、gfx2_gf_route の旧欄を削除。gfx2_gf_scan と gfx2_handoff_devices は部品の実体を模擬する。scan は v2 非上書き・通常更新に加え、非空の一覧と既定番号を照合し、mode_count を 0 にする変異を exit 3 で検出する。gfx2_gf_display の呼び出しは変わらない。
 
-| 触るファイル | 名指しする検査 (構成) |
-|---|---|
-| `sys/conf/features/geforce.mk` | 名指し無し (全件の選択に入る) |
-| `build/sources/order.mk` | c_dialect・gfx2_final_i1・gfx2_final_i2・gfx2_final_i3・gfx_provider_boundary・include_layers・link_layers・ring3_instructions (pc98) |
-| `build/geforce-module.mk` | 上の 8 件と gfx2_gf_detach・gfx2_layer_module_inputs (pc98) |
-| `build/sources/ownership.mk` | build_sources (core・link・link-sh・neg1・pc98・powermac・sh)、include_layers・link_layers (core・pc98・powermac)、src_owner・collection_contract_regress (local) |
-| `gf_display_data.c`・`display/service.c` | c_dialect・gfx_provider_boundary・include_layers・link_layers (pc98) |
-| `geforce_module.c` | 上の 4 件と gfx2_gf_detach (pc98) |
-| `geforce_module.h` | c_dialect・gfx_provider_boundary・include_layers・link_layers・gfx2_gf_detach・gfx2_gf_display・gfx2_gf_flip・gfx2_gf_pll・gfx2_gf_preflight・gfx2_gf_recover・gfx2_gf_route・gfx2_gf_transfer・gfx2_layer_deadline・gfx2_layer_issue・gfx2_layer_module_inputs・gfx2_layer_park・gfx2_pc98_bind (pc98) |
-| `display/api.h` | c_dialect・gfx_provider_boundary・include_layers・gfx2_gf_connector・gfx2_gf_detach・gfx2_gf_display・gfx2_gf_flip・gfx2_gf_home・gfx2_gf_modes・gfx2_gf_palette・gfx2_gf_pll・gfx2_gf_preflight・gfx2_gf_recover・gfx2_gf_route・gfx2_gf_transfer・gfx2_layer_deadline・gfx2_layer_issue・gfx2_lost・gfx2_tmds_budget (pc98) |
-| `tools/module_schema.py` | block_module_pairs・gfx2_gf_detach・gfx2_layer_module_inputs・gfx_provider_boundary・irq12_delivery・pcm_boot_order・pcm_route・v86_mouse_pack (pc98)、c_dialect (link-sh・pc98)、include_layers・link_layers (pc98・powermac) |
-| 生成 `sys/kern/module/module_schema.h` | gfx2_candidate_generation・gfx2_cirrus_draw・gfx2_endpoint_restore・gfx2_gf_detach・gfx2_gf_display・gfx2_gf_flip・gfx2_gf_pll・gfx2_gf_preflight・gfx2_gf_recover・gfx2_gf_route・gfx2_gf_transfer・gfx2_layer_deadline・gfx2_layer_issue・gfx2_layer_park・gfx2_mpeg_prefix・gfx2_overlap_save・gfx2_pc98_bind・gfx2_pc98_pixels・gfx2_pc98_window・gfx2_pegc_draw・gfx2_plan_actual・gfx2_trident_draw・pc98_loop_mount・pc98_loop_mount_regress (pc98)、gfx2_of_session (powermac)、gfx2_pixel_ops・gfx_provider_boundary (pc98・powermac)、c_dialect (link-sh・pc98)、include_layers (core・pc98・powermac) |
-| `tools/hwdev_layout.json` | c_dialect・include_layers (pc98) |
-| 生成 `hwdev_contract.h` | c_dialect・gfx_provider_boundary・include_layers (pc98) |
-| 生成 `hwdev_imports.json` | link_layers (pc98) |
-| 生成 `hwdev_layout.txt` | 名指し無し |
-| `tests/support/fixtures/gfx2/gfx2_gf_detach.c` | gfx2_gf_detach (pc98) |
-| `tests/registry.toml` | collection_contract・collection_contract_regress・registry_fields・test_registration (local)、config_sources_current (pc98・powermac) |
-| 段 1 の新しい 2 本 (`tests/gfx/gf_display_data.py`、`tests/support/fixtures/gfx2/gf_display_data.c`) | gf_display_data (pc98) — 登録の後 |
-
-重なりを除くと 53 件、足す gf_display_data を入れて 54 件。edid.c・tv_data.c は差分に出ない (1 バイトも変えない) が、名指しする検査 (include_layers・link_layers・c_dialect・gfx_provider_boundary) は上に入っている。
-
-個別の注意。
-
-- gfx2_gf_detach の fixture は geforce_module.c を取り込む。`geforce_module_load` は gc-sections で落ちるので `gf4_state_bind` の stub は足さない。
-- geforce_module.h を取り込む fixture の context は欄の名前で初期化していて、`display_data` を書く物は無い (gfx2_gf_route は `.display_state` だけ)。直さずに通る見込みで、落ちた時は fixture を欄に合わせる。
-- gfx2_layer_module_inputs_geforce の変異の目印は GEFORCE_DEF_SOURCES の並び (`sys/dev/video/geforce/production.h sys/include/gfx_hal.h sys/hal/gfx/gfx_hal2.h`)。その行に触らない。
-- build_sources・src_owner は ownership.mk の OWN_COMPILE の 2 行で合う。
-- hdd_staging (`boot/boot_defs.h`・`tools/mkfat12.py`、どちらも触らない) は名指しに入らない。全件の CI で確かめる。
-
-固定。2 本のソースを sources に持って中身のハッシュ・行の並びに固定している検査は無い。`tools/ci/replay/move_map.json` は 2 本のパスを持つが、パスは変えない。
-
-CI の影響選択は、.mk・生成物・核のソースに触るので全件 (full、288 件・343 構成) になる。手元で回すのは上の「直接」まで、全件は取り込みの CI に任せる (os32-land)。
+tools.ci.config_sources で c_dialect・gfx_provider_boundary・include_layers・link_layers の入力を再生成し、最終差分で直接の登録検査を引き直す。週次専用の構成は PM が実施。過去の move_map は変えない。
 
 ## 9. 前提としない事
 
@@ -443,6 +293,7 @@ CI の影響選択は、.mk・生成物・核のソースに触るので全件 (
 
 ## 10. 決まった事と未決
 
+2026-12-20 に部品 BSS 所有と受入行の縮小を確定。版・配置と再初期化の条件は §3〜4 に従う。
 PM 決定 (2026-12-11、照合 r1 の後)。
 
 - 段 2 を入れる時期は詳細4 の前 (sol の調べの推奨どおり)。

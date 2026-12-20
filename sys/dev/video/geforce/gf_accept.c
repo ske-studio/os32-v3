@@ -13,7 +13,12 @@
 #define ACCEPT_COUNT 100U
 #define ACCEPT_RUNS 3U
 #define ACCEPT_FAILED (~0U)
-#define ACCEPT_LINE 4096U
+#define ACCEPT_LINE 2048U
+/* Longest record: sizeof includes each word's space, u32 takes up to
+ * ten digits and a space. Reserve the newline and terminating NUL. */
+STATIC_ASSERT(sizeof("GFA1") + sizeof(GF_ACCEPT_ID) + sizeof("dword-wc") +
+              sizeof("sample") + (6U + ACCEPT_COUNT) * 11U + 2U <= ACCEPT_LINE,
+              gf_accept_sample_fits);
 #define ACCEPT_PAGE_COUNT (GF_MODE_VRAM_BYTES / PAGE_SIZE)
 static const struct { int x, y, w, h; } rectangles[] = {
     {0,0,0,0}, {0,0,GF_MODE_WIDTH,GF_MODE_HEIGHT}, {0,0,320,200},

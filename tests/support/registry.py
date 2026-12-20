@@ -52,7 +52,13 @@ def validate(checks, root=None):
         demand(root is None or (root / "tests" / owner / f"{name}.py").is_file(), f"missing body {name}")
         for field in ("environment", "level", "expect", "limits"):
             demand(string(row[field]), f"invalid {field}")
-        demand(row["environment"] in ENVIRONMENTS, "unknown environment")
+        env = row["environment"]
+        demand(env in ENVIRONMENTS, "unknown environment")
+        if root is not None and env in HOST_ENVIRONMENTS:
+            body = (root / "tests" / owner / f"{name}.py").read_text()
+            # Match command arguments, since fixtures also use qemu-ppc as an environment name.
+            demand(not re.search(r"""(?:\[|\b(?:run|Popen|check_output|check_call|call)\(\s*\(?|(?<!environment)=\s*\(?|\belse)\s*["']qemu-""", body),
+                   f"{name}: environment {env} has no qemu; use a cross environment")
         demand(row["level"] in ("L0", "L1", "L2", "L3", "L4", "L5", "M"), "invalid level")
         for field in ("sources", "needs", "gates"):
             demand(strings(row[field], empty=field == "needs"), f"invalid {field}")

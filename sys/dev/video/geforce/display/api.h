@@ -182,8 +182,7 @@ i32 gf4_diagnostic_abandon(struct gf4_ctx *,const struct gf4_saved *);
 /* Only after release_all success and diagnostic loan termination. Reset
  * head/hold, saved_closed/hold_saved.version, service scan/test and banks. */
 void gf4_service_cleanup_reset(struct gf4_ctx *);
-/* Kernel-only C4 binding; clear only after a complete stop. */
-i32 gf4_state_bind(struct gf4_state **);
+extern struct gf4_state gf4_display_state;
 struct gf4_restore_ops {
     struct gf4_ctx *ctx;
     i32 (*restore)(struct gf4_ctx *,const struct gf4_saved *,u32 dl);

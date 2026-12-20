@@ -288,17 +288,15 @@ void gf_hook_scan_changed(u8 head, const struct gf3_surface *front, u32 mode_id)
         display_format(front->fmt), VIDEO_RGB_BITS, 0, 0, front->pitch};
     framebuffer = (struct video_fb){geforce_context->platform->display_phys + front->off, front->bytes,
         front->pitch, selected_scan_mode.format};
-    struct gf4_state *state = geforce_context->display_state;
-    if (state) {
-        for (u32 i = 0; i < state->nmodes; ++i) {
-            const struct gf4_mode *m = &state->modes[i];
-            if (m->id == mode_id) gfx_backend_geforce.default_mode = i;
-            display_modes[i] = (GfxMode){m->t.hd, m->t.vd,
-                display_format(m->fmt), VIDEO_RGB_BITS, 0, 0, m->pitch};
-        }
-        gfx_backend_geforce.modes = display_modes;
-        gfx_backend_geforce.mode_count = state->nmodes;
+    const struct gf4_state *state = &gf4_display_state;
+    for (u32 i = 0; i < state->nmodes; ++i) {
+        const struct gf4_mode *m = &state->modes[i];
+        if (m->id == mode_id) gfx_backend_geforce.default_mode = i;
+        display_modes[i] = (GfxMode){m->t.hd, m->t.vd,
+            display_format(m->fmt), VIDEO_RGB_BITS, 0, 0, m->pitch};
     }
+    gfx_backend_geforce.modes = display_modes;
+    gfx_backend_geforce.mode_count = state->nmodes;
     gfx_backend_geforce.selected_mode = &selected_scan_mode;
     gfx_current_height = front->height;
     gf_hook_scan_bind(true, front);

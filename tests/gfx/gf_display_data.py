@@ -14,7 +14,7 @@ def symbols(path):
         fields = line.split()
         if len(fields) in (3, 4):
             size = int(fields[1], 16) if len(fields) == 4 else None
-            result.setdefault(fields[-1], []).append(size)
+            result.setdefault(fields[-1], []).append((fields[-2], size))
     return result
 
 
@@ -24,21 +24,21 @@ def verify(config):
     for name in ("gf4_edid_modes", "gf4_tv_modes", "gf4_tv_state_calc"):
         if name in kernel or name not in module:
             raise Failure(f"wrong placement of {name}")
-    if "gf4_state_bind" not in kernel or "gf4_state_bind" in module:
+    if "gf4_state_bind" in kernel or "gf4_state_bind" in module:
         raise Failure("wrong placement of gf4_state_bind")
-    if kernel.get("display_state") != [25276] or "display_state" in module:
+    if ("display_state" in kernel or "display_state" in module or "gf4_display_state" in kernel
+            or module.get("gf4_display_state") != [("B", 25276)]):
         raise Failure("wrong placement or size of display_state")
-    if "display_data" in kernel or "svc_display_data" in kernel or module.get("svc_display_data") != [20]:
+    if "display_data" in kernel or "svc_display_data" in kernel or [size for _, size in module.get("svc_display_data", [])] != [20]:
         raise Failure("wrong placement or size of display data table")
 
     run_host("gf_display_data", [
         "sys/dev/video/geforce/edid.c", "sys/dev/video/geforce/tv_data.c",
-        "sys/dev/video/geforce/gf_display_data.c",
     ], {
         1: "EDID base", 2: "CTA timings", 3: "EDID rejection",
         4: "TV enumeration", 5: "TV timing", 6: "TV state",
         7: "CTV coefficients", 8: "TV filter coefficients", 9: "TV rejection",
-        10: "state loan", 11: "service wiring",
+        11: "service wiring",
     }, gc_sections=True, cflags=[
         "-fdata-sections", "-Ibuild/out/geforce", "-Isys/platform/pc98/video/geforce",
     ])

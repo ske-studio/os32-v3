@@ -54,12 +54,9 @@ static int probe(int fail)
     a->head[1].binding=(struct gfx2_binding){.alias=s,.ops=&binding_ops,.dirty=&dirty,.backing=v};
     stop_rc=fail ? OS32_ERR_IO : 0;
     freed=releases=stops=returned=release_order=0;
-    static struct gf4_state marker;
-    context.display_state=&marker;
     int rc=geforce_detach(0);
     returned=1;
     if (stops!=1 || release_order!=!fail || rc!=!fail || freed!=1 || releases!=!fail || s->sid==5 ||
-        context.display_state!=(fail ? &marker : 0) ||
         gfx2_adapter_unregister(&gfx_backend_geforce)!=stop_rc) return 1;
     if (fail) {
         if (queries || reservations!=2 || a->head[1].binding.backing!=v ||

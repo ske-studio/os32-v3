@@ -2,7 +2,6 @@
 #include "sys/dev/video/geforce/display/service.c"
 
 static struct gf_production production;
-static struct gf4_state state;
 static GeforceModuleContext module_ctx;
 const GeforceModuleContext *geforce_context = &module_ctx;
 
@@ -262,24 +261,18 @@ static int check_tv(const struct gf4_data_ops *data)
     return 0;
 }
 
-static int check_state(void)
-{
-    struct gf4_state *p = 0;
-    if (gf4_state_bind(&p) || !p || p->version != 2 || p->size != sizeof(*p)) return 10;
-    struct gf4_state *saved = p;
-    if (gf4_state_bind(&p) != GF4_EBUSY || p != saved || gf4_state_bind(0) != GF4_EINVAL)
-        return 10;
-    return 0;
-}
-
 static int check_service(void)
 {
     struct gf_display_context *legacy = &production.display;
-    if (gf4_service_init(&production, legacy) != GF4_EINVAL) return 11;
-    module_ctx.display_state = &state;
+    if (gf4_service_init(0, legacy) != GF4_EINVAL ||
+        gf4_service_init(&production, 0) != GF4_EINVAL) return 11;
     if (gf4_service_init(&production, legacy)) return 11;
     struct gf4_ctx *ctx = legacy->display4;
-    if (!ctx || ctx->state != &state || links.owner != ctx) return 11;
+    if (!ctx || ctx->state != &gf4_display_state || links.owner != ctx) return 11;
+    struct gf4_state *state = ctx->state;
+    if (state->version != 2 || state->size != sizeof(*state) || state->nmodes) return 11;
+    state->nmodes = 1;
+    state->modes[0].id = 7;
     const struct gf4_data_ops *data = ctx->data;
     if (!data || data->version != 2 || data->size != sizeof(*data) ||
         !data->edid_modes || !data->tv_state || !data->tv_modes) return 11;
@@ -287,6 +280,7 @@ static int check_service(void)
     const u32 next_mode_id = 42;
     ctx->next_mode_id = next_mode_id;
     if (gf4_service_init(&production, legacy) || legacy->display4 != ctx ||
+        ctx->state != state || state->nmodes != 1 || state->modes[0].id != 7 ||
         ctx->data != data || ctx->next_mode_id != next_mode_id)
         return 11;
     int rc = check_edid(data);
@@ -295,8 +289,7 @@ static int check_service(void)
 
 void _start(void)
 {
-    int rc = check_state();
-    if (!rc) rc = check_service();
+    int rc = check_service();
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();
 }
