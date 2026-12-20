@@ -150,6 +150,10 @@ def manifest_read(io, root):
             ledger.poll()
         rx(b.CLOSE, b.WORD.pack(0))
     assert actual == expected and sent[-1][0] == b.CLOSED
+    sequence = io.fs.manifest.sequence
+    assert io.submit("open", prefix + b"new", 0, 0, 1, 32).result() == b.INVALID, \
+        "virtual new offset started a job"
+    assert io.fs.manifest.sequence == sequence, "virtual new offset started a job"
 
 
 def verify(config):

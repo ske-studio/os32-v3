@@ -21,6 +21,8 @@ class BulkIO:
             try:
                 stat = self.fs.manifest.stat(wire)
                 if stat is not None:
+                    if offset and self.fs.manifest._route(wire)[1] == b"new":
+                        return self._ready(INVALID)  # HostFS.read: new is read from 0 only
                     _, length, _ = struct.unpack("<BII", stat[1])
                     _, data = self.fs.manifest.read(wire, 0, length)
                     return self._ready((data, min(size, max(0, len(data) - offset))))

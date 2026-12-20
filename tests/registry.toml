@@ -18549,6 +18549,7 @@ mutations = [
     { id = "cw_partial_error", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "return sfs._err(exc)", new = "return 0", fail = "partial error lost" },
     { id = "cw_skip_close", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "os.close(*args)", new = "pass", fail = "fd left open" },
     { id = "cw_read_range", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "min(size, available)", new = "size", fail = "read range" },
+    { id = "cw_new_offset", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "if offset and self.fs.manifest._route(wire)[1] == b\"new\":", new = "if False:", fail = "virtual new offset started a job" },
     { id = "cw_short_read", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "return data if len(data) == length else IO", new = "return data", fail = "short read accepted" },
 ]
 
