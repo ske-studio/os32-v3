@@ -12,8 +12,7 @@ from tests.support.media import Failure, main
 from tools.ops.kernel_includes import include_flags
 
 SOURCES = ["tests/support/fixtures/nic_dispatch/dispatch.c", "sys/net/nic.c", "sys/net/rx_work.c", "sys/kern/machcfg.c", "sys/kern/kstring_c.c",
-           "sys/dev/net/ne2000/nic_lgy98.c", "sys/dev/net/e82557/nic_e82557.c",
-           "sys/platform/powermac/nic_gem.c"]
+           "sys/dev/net/gem/gem_tx.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/dev/net/e82557/nic_e82557.c"]
 
 
 def verify(config):
@@ -29,7 +28,7 @@ def verify(config):
                         "-O2", "-D__cdecl=", "-Itests/support/fixtures/sfs_stale_peer",
                         "-Isys/platform/powermac", "-I.", *include_flags(ROOT),
                         *SOURCES, "-o", exe], check=True)
-        for args in ([], ["gem"]):
+        for args in (["gem", "fifo"], [], ["gem"]):
             rc = subprocess.run([*runner, exe, *args]).returncode
             if rc:
                 raise Failure(f"NIC dispatch mismatch at observation {rc}")

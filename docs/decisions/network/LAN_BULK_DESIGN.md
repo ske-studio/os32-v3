@@ -365,8 +365,8 @@ int (*fg_service)(struct io_slice *slice);
 |FG 所有|FG1・IF/EE=1 で irq_save、bound と ticking を確認して ticking=1、期限を取り出し irq_restore。link_dispatch_fg は IF/EE=1 のまま実行。末尾で irq_save、pending/reset/unbind を既存順に引渡し ticking=0、irq_restore。IRQ は所有中に due を記すだけ。rx_finish の割込禁止区間で FG link を呼ばない|
 |IRQ 選択|10 jiffy 救済時だけ最大23枠の op を先頭から調べ、旧制御（op 1..11 から DATA/WDATA を除く）の最古1枚を抜いて残りの相対順を保つ。該当なしなら終了。新 op と DATA は FG が先頭から取得。救済は旧制御専用の処理を1回、新 op の送受信は FG のみ（改め: E0c のレビューで決めたこと を見る）|
 |周回|段番号0=NIC、1=共通RX、2=link、3=bulk、初回0。各段は1単位まで。空段を飛ばし、成功単位の直後に next=(段+1)%4 を保存。take 不可なら当該段で次周開始、全段空なら WAIT。時間が1単位分ある周回が続けば常時 ready の各段は高々4成功単位で1機会。link 内の8選択規則は別に維持|
-|共有予算|すべての実作業で最内の所有者が先に take(slice)。失敗なら1単位目も進めず再開位置を保存。rx_work.c の先頭例外は共有経路には使わない。単位は descriptor 1件、queue 間引渡し1枚、または状態機械の1遷移。IRQ の既存2 jiffy 回収と FG の走査所有を重ねない|
-|poll の入口|共有 FG は従来の無引数 poll を呼ばず NetNicOps.fg_service(slice) へ。GEM は H3 の送り項目（末尾参照）。当初案では reset/PHY の1ステップ、TX 完了1件、gem_rx_some の descriptor 1件を巡回し、回収前 take、RX scan 上限も1。82557 は poll が NULL でも recv 内の RFD 回収・RU 再開と TX 完了確認を1件ずつ同じ slice で有界化。FG の共通 RX は回収済み1枚を引き取る。通常 poll/recv から共有経路への無予算の再進入を禁止|
+|共有予算|共有 FG の demux は回収済み先頭 1 枚の引取りを試せる。他の実作業は最内の所有者が先に take し、失敗なら再開位置を保存する。IRQ の既存 2 jiffy 回収と FG の走査所有を重ねない。（改め: H3 の設計 を見る）|
+|poll の入口|共有 FG は NetNicOps.fg_service(slice) へ。GEM は状態・watchdog・TX 最大 8 完了を 1 take、RX descriptor ごとに 1 take。82557 の RFD 確認と RU 再開にも take を要する。（改め: H3 の設計 を見る）|
 
 ### §6　PC-98 の受信容量
 
@@ -426,7 +426,7 @@ int (*fg_service)(struct io_slice *slice);
 
 ### 確定 (2026-12-19、Opus の第 1 回は条件付きで確定、PM が反映)
 
-- N1 予算: `rx_work_budget` に strict の旗を足し、共有 slice の口 (`rx_work_from_shared`) だけで立てる。strict の時だけ 1 単位目から take の成功を要する。既存の 3 入口 (nic.c の rx_finish・net_jiffy の 2 か所、nic_rx.c の rx_service) は今の振る舞い (先頭 1 単位は take 失敗でも行う) のままとし、それを固定する試験を足す。
+- N1 予算: 全経路で demux の先頭 1 単位に既存の例外を使う。（改め: H3 の設計 を見る）
 - N2 抜く: link の queue は、フレームの本体は動かさず、u8 の順序の表 (23 項) で並べる。IRQ が最古の救済対象を抜く時は添字だけを動かす (H1 の変更に入れる)。
 - N3 救済: IRQ の救済は既存の `link_tick` を 1 回回し、pump だけを「旧制御の 1 枚」に替える。deadlines・timers (HELLO の再送を含む)・notify は今のまま回る。その救済の中の tx_round は新しい op と bulk を送らない。（改め: E0c のレビューで決めたこと を見る）
 - N4 表示: rshell (userland/shell/rshell_lan.c の内部コマンド `lanbench`) と gshell (動作 1 つ) の中から、lanbench と同じ core を 32KiB ずつ呼ぶ入口を置く。core は userland/diag/lanbench の関数を両方から呼べる形に分ける。M0 の段表にこの 1 行を足す。
@@ -717,3 +717,100 @@ C は単一領域に 20 件まで入り、DATA 上限は 19（19 件なら 18）
 
 - TX 6 ページと BNRY の 1 ページを引くと、空の ring は 16/32 KiB で 57/121 ページ。制御 6 ページを残した BULK_DATA の上限は 10/23 枚。
 - RXQ を制御込み 23 枠とし、他予約のない NIC の上限は C10/C22。現行のページ・枠の観測口を使い、共有 allocator への引渡しは E-cap に送る。
+
+#### H3 の設計 (2026-12-20、設計者 astra、sol・Opus レビュー済み)
+
+**r1→r2 の変更**
+
+- 原因判断に実験 D の成績と直接観測の限界を併記し、最終像での判定を明記。
+- NE2K・82557 の回収済み 1 枚の引取りと装置側 take を受入・変異に追加。
+- G1 の observe_poll の呼出条件を共有入口の各出口に明記。
+- 既着分と途中残数を持つ GEM の装置なし・READY 喪失・解放を独立に判定。
+
+基点 9371f0255。GEM を共有 FG に結線し、装置が回収済みの先頭フレームを demux が引き取る機会を戻す。
+
+|PM の観測（CI 像、link-sh）|結果|
+|---|---|
+|G1 の GEM（b16f226a8）|7450 は通過。7455 early・late は計 12/12 失敗。new agent READY、OUT 00000008、初回 cui READY の待ちで停止。|
+|7455 early 最終標本|G1 の units/time/demux は 12697/3375/25906、device は [0,25102,0]（すべて IO_MORE）。E0c は 41/991/12155。累積回数であり、個々の停止時刻ではない。|
+|切り分け|A（RX 無進捗で WAIT）は 3/3 失敗、B（共有入口から旧 poll 1 回）は 2/2 失敗、C（ticking 中の poll_due 復元）は 2/2 失敗。|
+|実験 D|GEM は G1 のまま、共有 demux の strict を 0 にすると 3/3 通過。|
+
+有力な原因 (実験 D で 3/3 通過、停止時の直接観測は無い) は、共有 slice の期限が最初の demux より先に来ると引取りが 0 件になり、GEM の FG 受信が止まり得ること。修正の妥当性は最終像の受入で判定する。旧 IRQ poll と条件付き救済は残っているが、FG の受信全般を代行しない。装置の返り値や IRQ 繰越の変更だけでは復旧しなかった。
+
+**改め（確定本文 2 箇所）**
+
+1. §5「共有予算」行。共有 FG でも demux の最初の 1 単位に既存の例外を使う。実験 D と同じく take の失敗理由を増やさず、単位上限に達した場合も含める。slice が無い時、局所上限が 0、link queue 満杯の時は進めない。IRQ0 の時間枠判定も維持する。保証するのは受取を試す機会で、到着や配送の成功ではない。
+2. §5「poll の入口」行。GEM の状態・watchdog・TX は旧 gem_poll の有界処理（最大 8 完了）を 1 take で行い、RX は descriptor ごとに 1 take。送信時に回収しない ring の満杯時間を延ばさず、D で通った回収粒度を保つ。
+
+- rx_work_from_shared の製品の呼出元は nic.c の rx_service だけで、この budget を消費するのは nic_rx.c の demux。既存の rx_work_from_slice に揃え、strict フィールドと専用初期化を削る。b->max_units=1、同じ周回の再呼出で b->used を保持すること、link_more・rx_first の順序を保つ。失敗した take は slice.units を増やさず、b->used だけ 1 になる。
+- NE2K は回収済み RXQ、82557 は確認済み RFD を同じ条件で最大 1 枚引き取れる。装置 BH・RFD 確認・RU 再開・link の take は必須のまま。CPU 別・NIC 別の分岐は要らない。
+
+**GEM の共有入口（擬似 C、b16f226a8 の処理順）**
+
+```c
+g = acquired ? pm_lan_running_gem(0) : NULL;
+if (!g) goto lost;
+if (!fg_rx_left) {
+    if (!io_slice_take(slice)) return IO_MORE;   // observe_poll を呼ばずに戻る
+    now = g->io.tb(g->io.ctx);
+    if (gem_poll(g, now, 8) < 0 || !pm_lan_running_gem(0)) goto lost;
+    fg_rx_left = GEM_RX_SCAN_BUDGET;             // 8 descriptor
+}
+while (fg_rx_left && packet_count < GEM_RX_SLOTS) {
+    if (!io_slice_take(slice)) return IO_MORE;   // 残数・head・既着分を保存し、observe_poll を呼ばずに戻る
+    tail = (packet_head + packet_count) % GEM_RX_SLOTS;
+    head = g->rx_head;
+    budget = 1;
+    rc = gem_rx_some(g, packet[tail], GEM_FRAME_BYTES, &packet_len[tail], &budget);
+    fg_rx_left--;
+    if (rc == GEM_OK) packet_count++;
+    else if (rc != GEM_AGAIN || g->rx_head == head) break;
+}
+fg_rx_left = 0;
+#ifdef KBOOT_GEM_RX_DIAG
+observe_poll(g);
+#endif
+return IO_MORE;                                 // G1・実験 D の契約
+lost:
+packet_head = packet_count = fg_rx_left = 0;
+#ifdef KBOOT_GEM_RX_DIAG
+observe_poll(NULL);
+#endif
+return IO_MORE;
+```
+
+- IO_MORE は poll 型 NIC の次の確認機会を求める。RX 無進捗を IO_WAIT に変える A は採らない。静止中は既存の poll_now が同一 ms 内の後続周回で装置を飛ばし、demux・HELLO の期限判定と送信に予算を渡す。受信直後は毎周装置を進める。
+- gem_poll は同じ now で状態・RX watchdog・TX を見る。RESETTING で呼ばれれば reset_step を一段だけ行い、途中で reset に入っても TX 回収へ進まない。adapter は READY の装置だけを借り、bind 外の reset/PHY を機種サービスに残す。TX 完了ごとに pending を減らし tx_started を更新、残件が 5 秒経過すれば reset。送信時の pending == ring 長−1 は AGAIN。
+- IRQ poll は 1 回あたり最大 8 枚をコピーする (G1 は 4)。IRQ poll は入口で fg_rx_left を 0 にし、現在の rx_head から旧予算で回収する。FG 中の IRQ は次周を要求し、旧 2 jiffy 救済の所有を維持。acquire/release で FIFO と途中残数を初期化。RX 打切りでは FIFO を保持し、装置なし・poll 失敗・READY 喪失時だけ全破棄（解放時も破棄）。
+- G1 からの容量変更は FIFO 4→23（packet と長さの増分 28,842 B）。公開 credit は空き枠×1514 B。既存 link queue 23 と合わせ制御 1 枠を引いた容量上限は C22。DMA RX128・公開124 は維持。allocator への容量の口は E-cap。診断は既存の observe_poll を残し、§5 指定の serial/count/head/done/kick の shift 0/16/21/28/35、幅 16/5/7/7/7 に読み書きを揃える。
+
+**受入（実装後に実施）**
+
+|入口|判定と変異|
+|---|---|
+|nic_dispatch の dispatch.c、実 GEM adapter|番号付きフレームで空の credit=23×1514、23 枚で 0、24 枚目は装置に残る。1 枚読むと 1514、再充填で 0、残りを順に読み 2..24 と空の credit を確認。変異は 4 枠へ戻す、tail の周回先を 1 枠ずらす。§8 の gem-adapter-host（旧 _start）の観点をこの模型で継承し、23 枠の容量判定と順序・解放の判定を独立にする。|
+|同模型、実 dispatch と rx_work_take|模型 demux も rx の前に take。時計期限だけを切らし、単位に余裕がある slice と既着 2 枚で、同一周の再入を含め配送は 1 枚、装置走査は 0。単位切れでも同じ。厳格な先頭 take に戻す変異で 0 枚、used 判定を外す変異で 2 枚を検出。旧 observation 34 と逆向きの変異を登録し、旧 budget 用変異の置換文字列も更新。|
+|lgy_irq/device.c（31–34）＋ nic_dispatch/dispatch.c の demux|NE2K の RXQ に番号付き 2 枚と装置側 backlog を用意。単位に余裕を残して時計期限を超えた同一周で、先頭だけを引き取り 2 枚目は RXQ に残る。BH の take 拒否で rx_next は進まない。変異は demux の先頭 take を厳格化、BH の take を迂回し、それぞれ配送数・rx_next で検出。|
+|e82557_irq/model.c（39–43）＋同 dispatch|確認済み RFD 2 枚、後続の未確認完了 RFD、RU 再開待ちを用い、期限超過時に同一周で先頭だけを引き取る。後続 RFD の確認位置と RU 再開コマンド数は進まない（再開待ちは独立ケース可）。変異は先頭 take の厳格化、RFD 確認・RU 再開の take の個別迂回。配送数・確認位置・コマンド数で検出。|
+|nic_dispatch、実 GEM adapter の全破棄|各ケースで番号付きフレームを FIFO に残し、RX 途中で take を拒否して残数を作る。①装置なしで FG、②READY を失って FG、③release の各出口直後に packet_head・packet_count・fg_rx_left が全て 0（head は事前に読出しで非 0 にする）。復帰・再取得後に旧フレームが出ず、次 FG は状態・TX から開始。FIFO または残数のクリアを外す変異を各出口で検出。|
+|同模型、所有と予算|RX 走査途中で予算切れ→次 FG 再開、および間に IRQ poll→新しい head から FG を確認。bad descriptor も 1 単位。TX は満杯で AGAIN→最大 8 回収→回収した件数だけ再送可能を実 GEM TX の試験で照合。静止同一 ms の装置呼出数が増えず HELLO 再送・再接続後の応答が進むこと。|
+|PM の ppc_link_session --gate weekly|計測なし・23 枠の製品構成で、最終の同じ link-sh 像で 7450/7455 × early/late 各 3 回（計 12 回）をすべて通す。初回 cui READY、new agent READY、OUT 00000008 まで既存判定を完走し各ログを保存し、IRQ の所要を 1 行記録する。欠落・再試行による置換は不合格。|
+
+**実装差分の見積もり（変更行の概数）**
+
+|ファイル|行数・対象|
+|---|---|
+|sys/net/{nic.c,rx_work.c,rx_work.h}|計 15、共有 demux の初期化統合・strict 削除|
+|sys/platform/powermac/nic_gem.c、tools/ppc/link_sh_run.py|約 65＋4、共有入口・容量・診断の符号化と復号|
+|tests/support/fixtures/nic_dispatch/dispatch.c、tests/registry.toml|約 110＋15、模型時計・FIFO・IRQ・再開の観測と変異。lan_nic_fg の local でも同じ模型と変異を実行し、週次 nic_dispatch は PM が照合|
+|tests/support/fixtures/{lgy_irq/device,e82557_irq/model}.c、対応する模型の変異登録|両装置の期限超過時の引取り・take 判定を追加|
+|docs/decisions/network/LAN_BULK_DESIGN.md|約 75、本節と上記 2 行の参照|
+
+未決 0 件。U71 の前提で同時の FG 呼出、到達しない番号の一周、故障専用の再試行は扱わない。今回は設計のみ。実験 D の成績は PM の観測で、23 枠に拡大した最終像の受入は未実施。
+
+##### H3 の実装で設計者が決めたこと
+
+- 共有 demux は rx_service 入口で初期化した budget をそのまま使い、同一周の再入にも used を引き継ぐ。
+- 全破棄の出口直後の判定には模型の翻訳単位に GEM adapter を取り込み、製品側に観測用の口を足さない。
+- ppc_link_session の 12 回は PM が検査を 3 回回して取る。検査の形・週次の所要・CI の証跡の扱い (tests/infra/ci.py) は変えない (PM 決定、CI を重くしない)。

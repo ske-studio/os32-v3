@@ -1,7 +1,8 @@
 /* Borrow the service's DMA/device. P1g must exclude PLN1 RX and arrange
- * reset/PHY progress in lan_service; poll runs from net_jiffy or from the
- * deferred rx_finish, always inside link_platform_lock (AC-NET-2). */
+ * reset/PHY progress in lan_service; IRQ poll runs under link_platform_lock.
+ * Shared FG holds the NIC guard (AC-NET-2). */
 #include "nic_gem.h"
+#include "sys/kern/io_work.h"
 #include "lan_boot.h"
 #if KBOOT_LINK
 #include "rh_observe.h"
@@ -10,14 +11,13 @@
 #include "sys/dev/net/gem/gem.h"
 #include "os32/os32_kapi_shared.h"
 
-/* link subtracts twelve 256-byte pages before advertising WINDOW. A single
- * frame can never cover that reserve. Four slots match the shared RX queues;
- * credit describes actual free storage, without reading DMA in the query. */
-#define GEM_RX_SLOTS 4u
+/* Advertise the free space in the adapter FIFO. */
+#define GEM_RX_SLOTS 23u
 #define GEM_FRAME_BYTES 1514u
 static u8 packet[GEM_RX_SLOTS][GEM_FRAME_BYTES];
 static u32 packet_len[GEM_RX_SLOTS], packet_head, packet_count;
 static int acquired;
+static u32 fg_rx_left;
 
 static int result(int rc)
 {
@@ -62,10 +62,10 @@ static void mac(u8 *out) { (void)pm_lan_running_gem(out); }
 #ifdef KBOOT_GEM_RX_DIAG
 /* Field           shift   width
  * poll serial         0      16
- * packet_count       16       3
- * rx_head            19       7
- * RX_COMPLETION      26       7
- * last RX_KICK       33       7
+ * packet_count       16       5
+ * rx_head            21       7
+ * RX_COMPLETION      28       7
+ * last RX_KICK       35       7
  */
 extern volatile u32 gem_rx_last_kick;
 volatile unsigned long long gem_rx_diag;
@@ -74,12 +74,13 @@ static void observe_poll(struct gem *g)
     static unsigned short serial;
     u32 done = g ? g->io.read32(g->io.ctx, GEM_RX_COMPLETION) : 0;
     u32 head = g ? g->rx_head : 0;
-    gem_rx_diag = ++serial | (packet_count << 16) | ((head & 127u) << 19) |
-        ((unsigned long long)(done & 127u) << 26) | ((unsigned long long)(gem_rx_last_kick & 127u) << 33);
+    gem_rx_diag = ++serial | (packet_count << 16) | ((head & 127u) << 21) |
+        ((unsigned long long)(done & 127u) << 28) | ((unsigned long long)(gem_rx_last_kick & 127u) << 35);
 }
 #endif
 static void poll(void)
 {
+    fg_rx_left = 0;
     struct gem *g = acquired ? pm_lan_running_gem(0) : 0;
     if (!g || gem_poll(g, g->io.tb(g->io.ctx), 8u) < 0 ||
         !pm_lan_running_gem(0)) {
@@ -102,19 +103,46 @@ static void poll(void)
     observe_poll(g);
 #endif
 }
+/* One status/TX batch, followed by at most eight individual RX units. */
+static int fg_service(struct io_slice *slice)
+{
+    struct gem *g = acquired ? pm_lan_running_gem(0) : 0;
+    if (g && !fg_rx_left) {
+        if (!io_slice_take(slice)) return IO_MORE;
+        if (gem_poll(g, g->io.tb(g->io.ctx), 8u) < 0 ||
+            !pm_lan_running_gem(0)) g = 0;
+        else fg_rx_left = GEM_RX_SCAN_BUDGET;
+    }
+    while (g && fg_rx_left && packet_count < GEM_RX_SLOTS) {
+        if (!io_slice_take(slice)) return IO_MORE;
+        u32 tail = (packet_head + packet_count) % GEM_RX_SLOTS;
+        u32 head = g->rx_head;
+        u32 budget = 1;
+        int rc = gem_rx_some(g, packet[tail], GEM_FRAME_BYTES, &packet_len[tail], &budget);
+        fg_rx_left--;
+        if (rc == GEM_OK) packet_count++;
+        else if (rc != GEM_AGAIN || head == g->rx_head) break;
+    }
+    fg_rx_left = 0;
+    if (!g) packet_head = packet_count = 0;
+#ifdef KBOOT_GEM_RX_DIAG
+    observe_poll(g);
+#endif
+    return IO_MORE;
+}
 static u32 credit(void)
 {
     return acquired && pm_lan_running_gem(0) ?
         (GEM_RX_SLOTS - packet_count) * GEM_FRAME_BYTES : 0;
 }
-static const struct NetNicOps ops = { tx, rx, mac, poll, credit, NULL };
+static const struct NetNicOps ops = { tx, rx, mac, poll, credit, fg_service };
 static int acquire(const struct NetNicOps **out)
 {
     if (!out) return OS32_ERR_INVAL;
     if (!pm_lan_running_gem(0)) return OS32_ERR_NOSYS;
     if (acquired) return OS32_ERR_BUSY;
-    acquired = 1; packet_head = packet_count = 0; *out = &ops;
+    acquired = 1; fg_rx_left = 0; packet_head = packet_count = 0; *out = &ops;
     return 0;
 }
-static void release(void) { acquired = 0; packet_head = packet_count = 0; }
+static void release(void) { acquired = 0; fg_rx_left = 0; packet_head = packet_count = 0; }
 const struct NetAdapter net_gem_adapter = { acquire, release };

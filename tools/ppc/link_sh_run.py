@@ -351,8 +351,8 @@ class Session:
         try:
             try:
                 raw = self.word('gem_rx_diag', unit='g')
-                current = dict(poll=raw & 65535, packet_count=(raw >> 16) & 7,
-                               head=(raw >> 19) & 127, done=(raw >> 26) & 127, kick=(raw >> 33) & 127)
+                current = dict(poll=raw & 65535, packet_count=(raw >> 16) & 31,
+                               head=(raw >> 21) & 127, done=(raw >> 28) & 127, kick=(raw >> 35) & 127)
                 sample['gem_rx_diag'] = current
                 previous = samples[-2].get('gem_rx_diag') if len(samples) > 1 else None
                 sample['assessment'] = gem_assessment(previous, current)

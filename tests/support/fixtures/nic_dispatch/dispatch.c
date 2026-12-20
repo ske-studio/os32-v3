@@ -1,3 +1,4 @@
+/* LAN_BULK_DESIGN §5 H3: FIFO, descriptor ownership and first demux take. */
 /* LAN_BULK_DESIGN §5 G1: shared FG takes before the first device unit. */
 /* LAN_BULK_DESIGN 追記 (2026-12-19) E0・N1・N3、確定 (E0b・E0k の取り下げ) */
 #include "sys/net/nic.h"
@@ -8,12 +9,15 @@
 #include "sys/dev/net/ne2000/lgy98.h"
 #include "sys/dev/net/e82557/lan_module.h"
 #include "io.h"
+#include "sys/platform/powermac/nic_gem.c"
 
 unsigned model_if = 1;
 volatile u32 kctx_irq_depth;
 u32 link_hello_ok;
 u8 link_peer_mac[6];
 static u32 now, requests, links, peeks, receives, polls, packets;
+static int expired, offline, bad_descriptor;
+static unsigned sequence, scans;
 static int nested_tick, exhaust, allow_rescue = 1;
 static const struct io_desc *provider;
 static struct io_slice slice;
@@ -33,7 +37,7 @@ int tick_budget_peek(u32 share, u32 tail) { peeks++; return allow_rescue; }
 int io_slice_begin(struct io_slice *s, u32 us, u32 units) { s->units = s->max_units = 0; return 0; }
 int io_slice_take(struct io_slice *s)
 {
-    if (s->units >= s->max_units) return 0;
+    if (expired || s->units >= s->max_units) return 0;
     s->units++;
     return 1;
 }
@@ -86,22 +90,35 @@ int ne2k_send(const void *p, unsigned n) { return 0; }
 int ne2k_recv(void *p, unsigned cap, unsigned *len) { return NE2K_ERR_AGAIN; }
 
 static unsigned long long tb(void *ctx) { return now; }
-static struct gem device = { .io.tb = tb };
-struct gem *pm_lan_running_gem(u8 *mac) { return &device; }
-int gem_tx(struct gem *g, const void *p, u32 n) { return GEM_OK; }
+static struct gem device = { .state = GEM_STATE_READY, .io.tb = tb };
+struct gem *pm_lan_running_gem(u8 *mac) { return offline || device.state != GEM_STATE_READY ? 0 : &device; }
+static u8 dma_pool[GEM_POOL_SIZE];
+static u32 completion;
+static u32 read_reg(void *ctx, u32 reg) { return completion; }
+static void write_reg(void *ctx, u32 reg, u32 value) {}
+static int sync_dma(void *p, u32 n, enum dma_sync op) { return 0; }
+void gem_enter_reset(struct gem *g) { g->state = GEM_STATE_RESETTING; }
 static int poll_uses_slice;
 int gem_poll(struct gem *g, unsigned long long t, u32 budget)
 {
     polls++;
     if (poll_uses_slice) io_slice_take(&slice);
-    return GEM_OK;
+    return g->dma.cpu ? gem_tx_reclaim(g, t, budget) : GEM_OK;
 }
 int gem_rx_some(struct gem *g, void *p, u32 cap, u32 *len, u32 *budget)
 {
+    scans++;
+    if (bad_descriptor) {
+        bad_descriptor = 0;
+        g->rx_head++;
+        (*budget)--;
+        return GEM_AGAIN;
+    }
     if (!packets) return GEM_AGAIN;
     packets--;
     (*budget)--;
-    *(u8 *)p = 42;
+    g->rx_head++;
+    *(u8 *)p = ++sequence;
     *len = 1;
     return GEM_OK;
 }
@@ -113,7 +130,7 @@ u32 net_rx_demux_budget(const struct NetNicOps *ops, const u8 *mac,
     u8 byte;
     u32 len;
     receives++;
-    if (!ops->rx(&byte, 1, &len) && len == 1 && byte == 42) delivered++;
+    if (rx_work_take(b) && !ops->rx(&byte, 1, &len) && len == 1) delivered++;
     if (nested_tick) {
         nested_tick = 0;
         jiffy();
@@ -208,7 +225,8 @@ static int shared_poll_adapter(void)
     if (net_bind(&ops)) return 43;
     now++;
     slice.units = 0;
-    slice.max_units = model_work = 4;
+    slice.max_units = 5;
+    model_work = 4;
     step();
     if (model_work) return 39;
     model_work = 1;
@@ -222,8 +240,118 @@ static int shared_poll_adapter(void)
     return 0;
 }
 
+static int gem_fifo(void)
+{
+    const struct NetNicOps *nic;
+    u8 byte;
+    u32 len;
+    if (net_gem_adapter.acquire(&nic)) return 44;
+    if (nic->rx_credit_bytes() != 23 * 1514) return 44;
+    device.io.read32 = read_reg;
+    device.io.write32 = write_reg;
+    device.io.sync = sync_dma;
+    device.io.tb_hz = 1000;
+    device.dma.cpu = dma_pool;
+    device.ring_publish_step = 3;
+    u8 frame[14] = {0};
+    for (unsigned i = 0; i < GEM_TX_RING_COUNT - 1; i++)
+        if (nic->tx(frame, sizeof(frame))) return 54;
+    if (nic->tx(frame, sizeof(frame)) != OS32_ERR_AGAIN) return 54;
+    completion = GEM_TX_RING_COUNT - 1;
+    slice.units = 0;
+    slice.max_units = 1;
+    nic->fg_service(&slice);
+    for (unsigned i = 0; i < 8; i++)
+        if (nic->tx(frame, sizeof(frame))) return 55;
+    if (nic->tx(frame, sizeof(frame)) != OS32_ERR_AGAIN) return 55;
+    sequence = 0;
+    /* Resume a partial scan without a second TX/status unit. */
+    unsigned before = polls;
+    packets = 3;
+    slice.max_units = 2;
+    nic->fg_service(&slice);
+    if (polls != before || packets != 2 || fg_rx_left != 7) return 56;
+    nic->poll();
+    if (fg_rx_left || packet_count != 3) return 53;
+    packets = 1;
+    slice.units = 0;
+    slice.max_units = 2;
+    before = polls;
+    nic->fg_service(&slice);
+    if (polls != before + 1 || packets || packet_count != 4 ||
+        packet[3][0] != 4 || fg_rx_left != 7) return 57;
+    net_gem_adapter.release();
+    if (net_gem_adapter.acquire(&nic)) return 44;
+    sequence = 0;
+    packets = 24;
+    if (nic->rx_credit_bytes() != 23 * 1514) return 44;
+    nic->poll();
+    if (packet_count != 8) return 45;
+    nic->poll();
+    nic->poll();
+    if (packets != 1 || nic->rx_credit_bytes()) return 45;
+    for (unsigned i = 1; i <= 24; i++) {
+        if (nic->rx(&byte, 1, &len) || byte != i) return 46;
+        if (i == 1) {
+            if (nic->rx_credit_bytes() != 1514) return 44;
+            nic->poll();
+            if (nic->rx_credit_bytes()) return 44;
+        }
+    }
+    if (nic->rx_credit_bytes() != 23 * 1514) return 44;
+    net_gem_adapter.release();
+    for (unsigned loss = 0; loss < 3; loss++) {
+        if (net_gem_adapter.acquire(&nic)) return 47;
+        packets = 4;
+        slice.units = 0;
+        slice.max_units = 4;
+        bad_descriptor = 1;
+        nic->fg_service(&slice);
+        if (slice.units != 4 || fg_rx_left != 5 || packet_count != 2 ||
+            nic->rx(&byte, 1, &len) || byte != sequence - 1) return 48;
+        if (loss == 0) offline = 1;
+        if (loss == 1) device.state = GEM_STATE_RESETTING;
+        if (loss == 2) net_gem_adapter.release();
+        else nic->fg_service(&slice);
+        if (packet_count || packet_head || fg_rx_left) return 49 + loss;
+        offline = 0;
+        device.state = GEM_STATE_READY;
+        if (loss == 2 && net_gem_adapter.acquire(&nic)) return 52;
+        unsigned before = polls;
+        slice.units = 0;
+        slice.max_units = 1;
+        nic->fg_service(&slice);
+        if (polls != before + 1 || packet_count) return 52;
+        nic->poll();
+        if (fg_rx_left || packets || packet_count != 2) return 53;
+        net_gem_adapter.release();
+    }
+    return 0;
+}
+
+static int expired_demux(void)
+{
+    for (int deadline = 0; deadline <= 1; deadline++) {
+        packets = 2;
+        ops.poll();
+        unsigned before = delivered, seen = scans;
+        slice.units = 0;
+        slice.max_units = deadline ? 8 : 0;
+        expired = deadline;
+        net_rx_service_slice(&slice);
+        expired = 0;
+        if (delivered != before + 1 || packet_count != 1 ||
+            scans != seen || slice.units) return 34;
+        u8 byte;
+        u32 len;
+        if (ops.rx(&byte, 1, &len)) return 34;
+    }
+    return 0;
+}
+
 int exercise(int gem)
 {
+    if (gem == 2) return gem_fifo();
     struct rx_work_budget b;
     rx_work_begin(&b, 1);
     if (!rx_work_take(&b) || rx_work_take(&b)) return 23;
@@ -231,8 +359,6 @@ int exercise(int gem)
     if (!rx_work_take(&b) || rx_work_take(&b)) return 24;
     rx_work_from_slice_capped(&b, &slice);
     if (!rx_work_take(&b) || rx_work_take(&b)) return 25;
-    rx_work_from_shared(&b, &slice);
-    if (rx_work_take(&b)) return 34;
     if (gem && (net_adapter_register_named(PM_NET_NIC_GEM, 3, &net_gem_adapter, 0) ||
                 net_start(NET_NIC_AUTO, 0))) return 14;
     if (gem) net_unbind();
@@ -264,7 +390,9 @@ int exercise(int gem)
     jiffy();
     if (delivered != 1 || peeks != 2) return 10;
     nested_tick = 1;
-    if (step() != IO_MORE || polls != 5) return 11;
+    slice.units = 0;
+    slice.max_units = 4;
+    if (step() != IO_MORE || polls != 4) return 11;
     now++;
     jiffy();
     if (peeks != 2) return 12;
@@ -277,13 +405,15 @@ int exercise(int gem)
     slice.units = 0;
     if (step() != IO_MORE || last_fg != now) return 33;
     poll_uses_slice = 0;
+    rc = expired_demux();
+    if (rc) return rc;
     link_result = IO_WAIT;
     net_unbind();
     return interrupt_adapter("82557");
 }
 
 #ifdef NATIVE_HOST
-int main(int argc, char **argv) { return exercise(argc > 1); }
+int main(int argc, char **argv) { return exercise(argc - 1); }
 #else
 __asm__(".global _start\n_start:\n mov (%esp),%eax\n dec %eax\n push %eax\n call exercise\n mov %eax,%ebx\n mov $1,%eax\n int $0x80");
 #endif

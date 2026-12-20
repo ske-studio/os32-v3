@@ -1,3 +1,5 @@
+/* LAN_BULK_DESIGN H3: staged RX handoff on an expired shared slice. */
+#include "sys/net/rx_work.h"
 /* DP8390D register model for the shared IRQ and cooperative receive pass. */
 #include "sys/dev/net/ne2000/ne2000.c"
 
@@ -52,7 +54,14 @@ void ne2k_pio_read(unsigned int port, void *buf, unsigned int n)
 void ne2k_pio_write(unsigned int port, const void *buf, unsigned int n) { status |= NE2K_ISR_RDC; }
 void io_request(u32 id) { requests++; }
 int io_slice_limit(struct io_slice *s, u32 us, u32 n) { limits++; return 0; }
-int io_slice_take(struct io_slice *s) { return s->units++ < s->max_units; }
+/* LAN_BULK_DESIGN H3: expiration precedes the next BH descriptor. */
+static int expired;
+int io_slice_take(struct io_slice *s)
+{
+    if (expired || s->units >= s->max_units) return 0;
+    s->units++;
+    return 1;
+}
 int net_rx_batch_begin_slice(struct io_slice *s) { return 1; }
 void net_rx_batch_end(void) {}
 void net_rx_schedule(void) {}
@@ -167,6 +176,22 @@ int exercise(void)
     slice.max_units = 100;
     if (ne2k_bh(NULL, &slice) != IO_DONE || nic.rxq_count != 2 || nic.rx_next != curr) return 6;
 #endif
+    /* H3: two staged frames and one uninspected descriptor. */
+    nic.rxq_buf[nic.rxq_head][0] = 17;
+    nic.rxq_buf[(nic.rxq_head + 1) % NE2K_RXQ_SLOTS][0] = 18;
+    curr++;
+    nic.rx_backlog = 1;
+    expired = 1;
+    if (ne2k_fg_service(&slice) != IO_MORE || nic.rx_next != curr - 1) return 35;
+    struct rx_work_budget demux;
+    rx_work_from_slice(&demux, &slice);
+    u8 frame[NE2K_RXQ_SLOT_BYTES];
+    unsigned len;
+    if (!rx_work_take(&demux) || ne2k_recv(frame, sizeof(frame), &len) ||
+        frame[0] != 17 || rx_work_take(&demux) || nic.rxq_count != 1 ||
+        nic.rxq_buf[nic.rxq_head][0] != 18) return 36;
+    expired = 0;
+    ne2k_fg_service(&slice);
     curr += 2;
     status = NE2K_ISR_PRX;
     ne2k_irq_shared(5, NULL);
