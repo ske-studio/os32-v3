@@ -11,10 +11,8 @@ struct tp_stat {
     unsigned long long total, worst, p99_upper;
     unsigned int count, hist[TP_BINS];
 };
-enum { TP_NET0, TP_NET1, TP_NET2, TP_NET3, TP_NET4, TP_NET5, TP_NET_COUNT };
 enum { TP_RX, TP_TX, TP_DMA, TP_DEVICE_COUNT };
 enum { TP_FOREGROUND, TP_IRQ0_CTX, TP_IRQ5_CTX, TP_CONTEXTS };
-struct tp_net_worst { unsigned long long total, part[TP_NET_COUNT]; };
 struct tp_device { struct tp_stat full, pio; unsigned long long bytes; };
 enum { TP_WC, TP_IRQ3, TP_IRQ5, TP_BUDGET, TP_PIT,
        TP_SND_OTHER, TP_SND_START, TP_SND_PAUSE, TP_SND_ADVANCE, TP_SND_RESYNC,
@@ -34,7 +32,6 @@ struct tp_snapshot {
     unsigned long long arrival[2]; /* IRQ1 / IRQ10; external trace correlation */
     unsigned int s1_mode, s1_notifications;
     unsigned int available, running, lost, arrivals[2];
-    struct tp_net_worst net[2];
     struct tp_device device[2][TP_DEVICE_COUNT][TP_CONTEXTS];
     unsigned long if0_caller[2];
     struct tp_stat extra[2][TP_EXTRA_COUNT];
@@ -59,10 +56,6 @@ void tick_probe_extra_begin(unsigned int id);
 void tick_probe_extra_end(unsigned int id);
 void tick_probe_wc_begin(unsigned long caller);
 void tick_probe_wc_end(void);
-void tick_probe_net_start(void);
-void tick_probe_net_begin(unsigned int id);
-void tick_probe_net_end(unsigned int id);
-void tick_probe_net_finish(void);
 struct tp_device_mark tick_probe_device_start(void);
 void tick_probe_device_end(unsigned int id, struct tp_device_mark m, unsigned int bytes);
 void tick_probe_pio_begin(void);

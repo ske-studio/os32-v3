@@ -159,41 +159,27 @@ void link_init(const u8 my_mac[ETH_ALEN]);
 /* LAN_BULK E0 単一所有契約 (PC-98 / PowerMac 共通)。
  * NIC は FG1・IF/EE=1 から短い irq_save 内で bound と ticking を確認し、
  * ticking を取り due を引き取って irq_restore。FG dispatch は割込許可で行う。
- * rx_finish の割込禁止区間では呼ばない。共有 busy は FG と IRQ0 救済の間で使い、
- * KAPI は従来の割込禁止区間で状態を確定する。link 所有と NIC の ticking は相互待ちしない。
+ * rx_finish の割込禁止区間では呼ばない。
+ * KAPI は従来の割込禁止区間で状態を確定する。
  * 所有中に待機・アプリ callback を行わない。
- * FG 完了時に最後の FG jiffy を記録。短い irq_save で pending/reset/unbind
+ * 短い irq_save で pending/reset/unbind
  * を既存順に引き渡して ticking を解放する。所有中の IRQ は link_due を記すだけ。
  *
  * NIC → 共通 RX → link → bulk の順で各段は最大 1 単位。同じ slice を渡し、
  * 最内の所有者が作業前に io_slice_take する (demux の先頭引取りには H3 の例外を適用)。
  * 失敗なら当該段を次周へ残し、成功なら次段へ。空段は飛ばし全段空なら IO_WAIT。
- * link_dispatch_fg は再入時に状態・slice を変えず IO_MORE を返す。
  * link に今すぐ処理できる作業が残れば IO_MORE (予算切れで take できない場合を含む)。
  * その作業を処理し切れば IO_DONE、入口から処理できる作業がなければ IO_WAIT。
- * 共有 NIC は fg_service(slice) から入り、旧 poll や IRQ の 2 jiffy 回収と重ねない。
+ * 共有 NIC は fg_service(slice) から入り、旧 poll と重ねない。
  */
 struct io_slice;
 int link_dispatch_fg(struct io_slice *slice);
-u32 link_last_fg_jiffy(void);
-
-/* IRQ0 の割込禁止区間で判定。呼び手は bound かつ NIC 所有可能な時に限る。
- * link 所有が空き、最終 FG から 10 jiffy 以上なら真。判定は状態を変えない。
- * 同じ区間で link_irq_rescue_tick() を 1 回。pump は 23 項の u8 順序表から最古の
- * 旧 op (1..11、DATA/WDATA を含む) を最大 1 枚抜く。本文を動かさず
- * 残りの相対順を保つ。該当なしでも deadlines・timers (HELLO 再送)・notify
- * は通常通り。新 op は FG が先頭から取得し、新 op/bulk の送信も FG のみ。
- */
-int link_irq_rescue_due(u32 now_jiffy);
-void link_irq_rescue_tick(void);
-
-/* 既存の tick 入口。IRQ0 は上の救済専用入口を使う。 */
 void link_tick(void);
 
-/* A8/A11 contract, IRQ0 with IF=0. After validated RESPONSE (including
+/* A8/A11 foreground contract. After validated RESPONSE (including
  * PROCESSING), advancing DATA or WDATA ACK: progress(slot). Duplicate frames
- * and outbound STATUS must not refresh it. Call deadlines() after RX and before
- * the existing retransmission timers. Expiry affects only this handle; the
+ * without progress and outbound STATUS must not refresh it. The foreground
+ * evaluates deadlines and retransmission timers. Expiry affects only this handle; the
  * existing session RTO/PROBE policy remains owned by link.c. */
 void link_host_progress(i32 h);
 void link_host_deadlines(void);

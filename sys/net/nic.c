@@ -1,9 +1,6 @@
 #include "sys/kern/idle_work.h"
 #include "sys/kern/io_work.h"
 #include "sys/kern/io_policy.h"
-#ifdef TICK_PROBE
-#include "sys/kern/time/tick_probe.h"
-#endif
 /* Shared NIC lifetime and dispatch; NET_HOSTSVC_DESIGN §2, addenda #1/#2. */
 #include "nic.h"
 #include "machcfg_contract.h"
@@ -12,7 +9,6 @@
 #include "platform_link_inline.h"
 #include "clock_source.h"
 #include "sys/hal/time/tick_clock.h"
-#include "sys/kern/irq/tick_budget.h"
 #include "irq.h"
 #include "nic_rx.h"
 #include "link.h"
@@ -62,9 +58,8 @@ struct perf_info net_perf(void)
 
 static u8 local_mac[6], peer_mac[6];
 static int fixed_peer, ticking, tick_registered;
-#define LINK_RX_IDLE_RESCUE_JIFFIES 2u
 static int pending, idle_registered, unbind_due, link_due, poll_due;
-static u32 reset_due, last_idle_jiffy, batch_depth;
+static u32 reset_due, batch_depth;
 static struct rx_work_budget batch_budget;
 static u32 last_rx_ms;
 static int rx_ms_valid, link_more, rx_first;
@@ -146,7 +141,6 @@ static int bind_caps(const struct NetNicOps *ops, u32 caps)
             rx_first = link_more = 0;
             idle_ms_valid = 0;
             rx_ms_valid = 0;
-            last_idle_jiffy = link_platform_now();
             bound_caps = caps;
             bound = ops;
             io_request(IO_SVC_NET_RX); /* bind */
@@ -358,7 +352,6 @@ static int rx_service(int idle, struct io_slice *slice)
         return 0;
     }
     ticking = 1;
-    if (idle) last_idle_jiffy = link_platform_now();
     pending = 0;
     int dispatch = idle || link_due;
 #ifdef TICK_PROBE
@@ -467,7 +460,7 @@ void net_tick(void)
         poll_due = 0;
         bound->poll();
         net_rx_schedule();
-        ticking = 0;
+        rx_finish();
     }
     link_platform_unlock(flags);
 }
@@ -475,12 +468,6 @@ void net_tick(void)
 void net_jiffy(void)
 {
     unsigned int flags = link_platform_lock();
-#ifdef TICK_PROBE
-    if (bound && !ticking) {
-        tick_probe_net_start();
-        tick_probe_net_begin(TP_NET0);
-    }
-#endif
     net_tick();
     if (bound) {
 #ifdef TICK_PROBE
@@ -491,26 +478,6 @@ void net_jiffy(void)
 #endif
         link_due = 1;
         io_request(IO_SVC_NET_RX);
-        if (!ticking) {
-            ticking = 1;
-            if (bound->poll && owner &&
-                (u32)(link_platform_now() - last_idle_jiffy) >= LINK_RX_IDLE_RESCUE_JIFFIES &&
-                tick_budget_peek(tick_budget_cnt(IRQ0_SLOT_BUDGET_US / 2),
-                                 tick_budget_cnt(NET_TAIL_RX_US))) {
-                struct rx_work_budget b;
-                pending = 0;
-                rx_work_begin(&b, NET_RX_SCAN_MAX);
-                net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, &b);
-            }
-#ifdef TICK_PROBE
-            tick_probe_net_end(TP_NET0);
-#endif
-            if (link_irq_rescue_due(link_platform_now())) link_irq_rescue_tick();
-#ifdef TICK_PROBE
-            tick_probe_net_finish();
-#endif
-            rx_finish();
-        }
     }
     link_platform_unlock(flags);
 }

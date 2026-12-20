@@ -25,9 +25,9 @@ static unsigned int splash, epoch;
 static struct tp_mark extra_pending[TP_EXTRA_COUNT];
 static unsigned long wc_caller;
 static unsigned long long window;
-static struct tp_mark net_start, net_part[TP_NET_COUNT], pio_mark;
-static unsigned long long net_values[TP_NET_COUNT], pio_cycles[TP_CONTEXTS];
-static unsigned int net_mask, irq5_active;
+static struct tp_mark pio_mark;
+static unsigned long long pio_cycles[TP_CONTEXTS];
+static unsigned int irq5_active;
 static unsigned long if0_caller;
 _Static_assert(sizeof(data) + sizeof(pending) + sizeof(interval) + sizeof(if0) +
                sizeof(splash) + sizeof(epoch) + sizeof(window) <= 16384,
@@ -308,39 +308,6 @@ static unsigned int context(void)
     if (pending[TP_IRQ0].valid) return TP_IRQ0_CTX;
     return TP_CONTEXTS; /* other interrupts are not foreground */
 }
-void tick_probe_net_start(void)
-{
-    if (!data.running) return;
-    if (net_start.valid) data.lost++;
-    net_start = mark(); net_mask = 0;
-}
-void tick_probe_net_begin(unsigned int id)
-{
-    if (!data.running || !net_start.valid) return;
-    if (net_part[id].valid) data.lost++;
-    net_part[id] = mark();
-}
-void tick_probe_net_end(unsigned int id)
-{
-    if (!data.running || !net_start.valid) return;
-    unsigned long long t = now();
-    if (!net_part[id].valid || t < net_part[id].t) { data.lost++; return; }
-    net_values[id] = t - net_part[id].t;
-    net_part[id].valid = 0; net_mask |= 1U << id;
-}
-void tick_probe_net_finish(void)
-{
-    if (!data.running || !net_start.valid) return;
-    unsigned long long t = now();
-    unsigned int bank = net_start.splash || splash || net_start.epoch != epoch;
-    if (t < net_start.t || net_mask != (1U << TP_NET_COUNT) - 1) data.lost++;
-    else if (t - net_start.t > data.net[bank].total) {
-        data.net[bank].total = t - net_start.t;
-        for (unsigned int i = 0; i < TP_NET_COUNT; i++) data.net[bank].part[i] = net_values[i];
-    }
-    net_start.valid = 0;
-    for (unsigned int i = 0; i < TP_NET_COUNT; i++) net_part[i].valid = 0;
-}
 struct tp_device_mark tick_probe_device_start(void)
 {
     struct tp_device_mark m = {{0, 0, 0, 0}, 0, TP_CONTEXTS};
@@ -438,8 +405,7 @@ int tick_probe_control(struct tp_control *c)
         kmemset(&data, 0, sizeof(data));
         kmemset(pending, 0, sizeof(pending));
         kmemset(extra_pending, 0, sizeof(extra_pending));
-        interval.valid = if0.valid = net_start.valid = pio_mark.valid = 0;
-        kmemset(net_part, 0, sizeof(net_part));
+        interval.valid = if0.valid = pio_mark.valid = 0;
         kmemset(pio_cycles, 0, sizeof(pio_cycles));
         irq5_active = 0;
         data.available = available; data.empty_cost = cost;
@@ -473,7 +439,7 @@ int tick_probe_control(struct tp_control *c)
             for (unsigned int i = 0; i < TP_EXTRA_COUNT; i++)
                 if (extra_pending[i].valid) data.lost++;
             if (if0.valid) data.lost++;
-            if (net_start.valid || pio_mark.valid) data.lost++;
+            if (pio_mark.valid) data.lost++;
         }
         if (data.running && data.s1_mode >= TP_S1_WAIT) {
             snd_wake_arm(0);

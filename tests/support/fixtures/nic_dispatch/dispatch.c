@@ -18,7 +18,7 @@ u8 link_peer_mac[6];
 static u32 now, requests, links, peeks, receives, polls, packets;
 static int expired, offline, bad_descriptor;
 static unsigned sequence, scans;
-static int nested_tick, exhaust, allow_rescue = 1;
+static int nested_tick, exhaust;
 static const struct io_desc *provider;
 static struct io_slice slice;
 static void (*jiffy)(void);
@@ -33,7 +33,7 @@ void idle_work_run(void) {}
 int io_slice_limit(struct io_slice *s, u32 us, u32 units) { return 0; }
 u32 tick_clock_ms(void) { return now * 10; }
 u32 tick_budget_cnt(u32 us) { return us; }
-int tick_budget_peek(u32 share, u32 tail) { peeks++; return allow_rescue; }
+int tick_budget_peek(u32 share, u32 tail) { peeks++; return 1; }
 int io_slice_begin(struct io_slice *s, u32 us, u32 units) { s->units = s->max_units = 0; return 0; }
 int io_slice_take(struct io_slice *s)
 {
@@ -49,8 +49,8 @@ void net_rx_reset(u16 protocol)
 }
 void console_printf(u8 attr, const char *fmt, ...) {}
 void link_init(const u8 *mac) {}
-static u32 last_fg, rescues;
-static int busy, bad_dispatch, link_result = IO_WAIT;
+static u32 last_fg;
+static int bad_dispatch, link_result = IO_WAIT;
 int link_dispatch_fg(struct io_slice *s)
 {
     if (!model_if || s != &slice) bad_dispatch = 1;
@@ -59,13 +59,6 @@ int link_dispatch_fg(struct io_slice *s)
     last_fg = now;
     return link_result;
 }
-int link_irq_rescue_due(u32 t) { return !busy && t - last_fg >= 10; }
-void link_irq_rescue_tick(void)
-{
-    if (model_if) bad_dispatch = 1;
-    rescues++;
-}
-
 int lan_module_session_acquire(void) { return 1; }
 void lan_module_session_release(void) {}
 int e82557_state(void) { return E82557_RUNNING; }
@@ -158,16 +151,14 @@ static int interrupt_adapter(const char *name)
         ne2k_result = IO_WAIT;
     }
     requests = links = receives = peeks = 0;
-    allow_rescue = 1;
     net_rx_schedule();
     for (int i = 0; i < 4; i++) { now++; jiffy(); }
     if (requests != 5 || links || peeks || receives) return 2;
     if (step() != IO_WAIT || receives != 1 || links != 1) return 3;
     requests = 0;
     now += 10;
-    u32 rescues_before_fg = rescues;
     nested_tick = 1;
-    if (step() != IO_MORE || links != 2 || requests != 1 || rescues != rescues_before_fg) return 4;
+    if (step() != IO_MORE || links != 2 || requests != 1 || bad_dispatch) return 4;
     if (step() != IO_WAIT) return 5;
     exhaust = 1;
     if (step() != IO_MORE) return 26;
@@ -179,27 +170,6 @@ static int interrupt_adapter(const char *name)
     link_result = IO_DONE;
     slice.units = slice.max_units - 1;
     if (step() != IO_DONE) return 28;
-    link_result = IO_WAIT;
-    u32 before = rescues;
-    now += 9;
-    jiffy();
-    if (rescues != before) return 19;
-    now++;
-    busy = 1;
-    jiffy();
-    if (rescues != before) return 20;
-    busy = 0;
-    jiffy();
-    if (rescues != before + 1 || bad_dispatch) return 21;
-    if (step() != IO_WAIT) return 29;
-    before = rescues;
-    link_result = IO_DONE;
-    for (int i = 1; i <= 10; i++) {
-        now++;
-        if (step() != IO_MORE) return 30;
-        jiffy();
-        if (rescues != before + (i == 10)) return 31;
-    }
     link_result = IO_WAIT;
     observe_reset = defer_cleanup = 1;
     reset_order = 0;
@@ -403,19 +373,17 @@ int exercise(int gem)
     jiffy();
     if (polls != 1 || delivered || peeks) return 8;
     now++;
-    allow_rescue = 0;
     jiffy();
-    if (peeks != 1 || delivered) return 9;
-    allow_rescue = 1;
+    if (peeks || delivered) return 9;
     jiffy();
-    if (delivered != 1 || peeks != 2) return 10;
+    if (delivered || peeks) return 10;
     nested_tick = 1;
     slice.units = 0;
     slice.max_units = 4;
-    if (step() != IO_MORE || polls != 4) return 11;
+    if (step() != IO_MORE || polls != 4 || delivered != 1) return 11;
     now++;
     jiffy();
-    if (peeks != 2) return 12;
+    if (peeks) return 12;
     poll_uses_slice = 1;
     link_result = IO_DONE;
     slice.max_units = 1;

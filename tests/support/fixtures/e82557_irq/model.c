@@ -111,8 +111,6 @@ u32 link_hello_ok;
 u8 link_peer_mac[6];
 void link_init(const u8 *mac) {}
 int link_dispatch_fg(struct io_slice *s) { return IO_WAIT; }
-int link_irq_rescue_due(u32 now) { return 0; }
-void link_irq_rescue_tick(void) {}
 void console_printf(u8 attr, const char *fmt, ...) {}
 int tick_register(unsigned slot, void (*fn)(void)) { return 0; }
 u32 tick_clock_ms(void) { return tick_count * 10; }
