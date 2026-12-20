@@ -861,7 +861,7 @@ arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
 expect = "出力全体・常駐世代・owner 回復・SFS 子と scope の終了・未マウント時の拒否・枠1で第二像が二度起動"
-limits = "agent 先行と後起動"
+limits = "H3 の製品構成で 7450/7455 と agent 先行・後起動を各 3 回観測"
 gates = ["push", "main"]
 mutations = [{ id = "double_print", config = "link-sh", when = "after_build", replace = "sys/kern/console/console.c", old = "    con_sink_push_print(buf, size, color);", new = "    con_sink_push_print(buf, size, color); con_sink_push_print(buf, size, color);", fail = "duplicate PRINT payload" }, { id = "fault_restart", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/shell_loop_ops.c", old = "    kprintf(0x07, \"%s returned %d\\n\", path, rc);", new = "    kprintf(0x07, \"%s returned %d\\n\", path, rc);\n    if (rc < 0) for (;;) idle_wait_step();", fail = "resident fault without new generation" }, { id = "reader_owner", config = "link-sh", when = "after_build", replace = "sys/kern/console/con_sink.c", old = "    if (g_reader == id) {", new = "    if (0) {", fail = "reader retained after owner exit" }, { id = "sfs_end", config = "link-sh", when = "after_build", replace = "userland/shell/rshell.c", old = "    (void)g_api->sfs_end(status);", new = "    (void)status;", fail = "SFS end missing after exit 7" }]
 
@@ -5348,7 +5348,7 @@ x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/drivers/net/ne2000/README.md", section = "lgy98" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/dev/net/ne2000", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py"]
+sources = ["sys/net/rx_work.c", "sys/net/rx_work.h", "sys/dev/net/ne2000", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -5357,6 +5357,8 @@ expect = "IRQ 拒否時は未公開、受信は CURR まで回収し、OVW は�
 limits = "DP8390D のポート模型。実カードの共有線と割り込みの時間は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "lgy_irq_strict_demux", config = "pc98", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && b->used", new = "!io_slice_take(b->slice)", fail = "FAIL 36" },
+    { id = "ne2k_expired_backlog", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "shared_unit_taken || !io_slice_take(slice)", new = "shared_unit_taken || (!io_slice_take(slice) && !nic.rx_backlog)", fail = "FAIL 35" },
     { id = "restore_eight_rx_slots", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "NE2K_RXQ_SLOTS       23", new = "NE2K_RXQ_SLOTS       8", fail = "FAIL H2n capacity" },
     { id = "count_boundary_page", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "return (b + size - c) % size;", new = "return 1 + (b + size - c) % size;", fail = "FAIL H2n capacity" },
     { id = "ignore_ovw_during_drain", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000_data.inc", old = "if (isr & NE2K_ISR_OVW) {\n            ovw_begin", new = "if (0) {\n            ovw_begin", fail = "FAIL OVW during drain" },
@@ -5382,6 +5384,9 @@ expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。
 limits = "82557 の SCB・DMA・割り込み線は模型。Ra266 のブリッジ越しの再配送と実時間は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "e82557_irq_strict_demux", config = "pc98", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && b->used", new = "!io_slice_take(b->slice)", fail = "82557 IRQ contract at step 65" },
+    { id = "ru_without_take", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "if (!io_slice_take(slice)) { result = IO_MORE;", new = "if (!io_slice_take(slice) && !(slice->max_units && nic.rnr_pending)) { result = IO_MORE;", fail = "82557 IRQ contract at step 67" },
+    { id = "rfd_without_take", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "if (!io_slice_take(slice)) { result = IO_MORE;", new = "if (!io_slice_take(slice) && !(slice->max_units && !nic.rnr_pending)) { result = IO_MORE;", fail = "82557 IRQ contract at step 66" },
     { id = "linear_va", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557_desc.c", old = "ring->va[part] + off", new = "ring->va[0] + i * E82557_RFD_STRIDE", fail = "82557 IRQ contract at step 50" },
     { id = "linear_pa", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557_desc.c", old = "ring->pa[part] + off", new = "ring->pa[0] + i * E82557_RFD_STRIDE", fail = "82557 IRQ contract at step 51" },
     { id = "link_stays_in_part", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557_desc.c", old = "e82557_rfd_pa(ring, rx_next(i))", new = "rx_next(i) == E82557_RFD0_COUNT ? ring->pa[0] : e82557_rfd_pa(ring, rx_next(i))", fail = "82557 IRQ contract at step 51" },
@@ -5394,7 +5399,7 @@ mutations = [
     { id = "quarantine_omits_first", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "(void)dma_mark_leaked(&nic.dma);", new = "(void)0;", fail = "82557 IRQ contract at step 66" },
     { id = "quarantine_omits_second", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "(void)dma_mark_leaked(&nic.dma1);", new = "(void)0;", fail = "82557 IRQ contract at step 66" },
     { id = "rollback_omits_second", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "                (void)dma_free(&nic.dma1);", new = "                (void)0;", fail = "82557 IRQ contract at step 62" },
-    { id = "unbounded_fg_scan", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "while (e82557_rx_scan_one(&nic.ring, &nic.rx, &nic.rnr_pending) &&", new = "rx_scan(); while (0 &&", fail = "82557 IRQ contract at step 40" },
+    { id = "unbounded_fg_scan", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "while (e82557_rx_scan_one(&nic.ring, &nic.rx, &nic.rnr_pending) &&", new = "rx_scan(); while (0 &&", fail = "82557 IRQ contract at step 64" },
     { id = "full_ring_loses_request", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "net_rx_schedule(); /* The foreground must free an RFD before restart. */", new = "(void)0;", fail = "82557 IRQ contract at step 38" },
     { id = "restart_eats_rnr", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "/* Leave causes from the restarted RU latched for IRQ delivery. */", new = "(void)irq_drain(0);", fail = "82557 IRQ contract at step 37" },
     { id = "restart_loses_request", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "if (nic.rx.ready) net_rx_schedule();", new = "(void)nic.rx.ready;", fail = "82557 IRQ contract at step 36" },
@@ -5429,7 +5434,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "2. 起動から定常状態まで" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/include/e82557_dma_layout.h", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
+sources = ["sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -5438,6 +5443,17 @@ expect = "割込型は jiffy で link の期限を記し、受信走査を前景
 limits = "実 adapter と共通 dispatch。時計、デバイス、demux と slice は模型"
 gates = ["push", "main"]
 mutations = [
+    { id = "shared_first_strict", config = "pc98", when = "after_build", replace = "sys/net/rx_work.c", old = "&& b->used", new = "&& (b->used || b->max_units == 1)", fail = "NIC dispatch mismatch at observation 34" },
+    { id = "forget_used_at_retry", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "b->max_units = ~0u;", new = "b->used = 0; b->max_units = ~0u;", fail = "NIC dispatch mismatch at observation 34" },
+    { id = "four_gem_slots", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "GEM_RX_SLOTS 23u", new = "GEM_RX_SLOTS 4u", fail = "NIC dispatch mismatch at observation 44" },
+    { id = "wrong_fg_tail", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "packet_count) % GEM_RX_SLOTS;", new = "packet_count + 1) % GEM_RX_SLOTS;", fail = "NIC dispatch mismatch at observation 57" },
+    { id = "wrong_irq_tail", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "packet_count) % GEM_RX_SLOTS,", new = "packet_count + 1) % GEM_RX_SLOTS,", fail = "NIC dispatch mismatch at observation 46" },
+    { id = "lost_fifo_retained", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "if (!g) packet_head = packet_count = 0;", new = "if (!g) packet_head = 0;", fail = "NIC dispatch mismatch at observation 49" },
+    { id = "lost_scan_retained", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "fg_rx_left = 0;\n    if (!g)", new = "if (g) fg_rx_left = 0;\n    if (!g)", fail = "NIC dispatch mismatch at observation 49" },
+    { id = "released_scan_retained", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "acquired = 0; fg_rx_left = 0;", new = "acquired = 0;", fail = "NIC dispatch mismatch at observation 51" },
+    { id = "released_fifo_retained", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "acquired = 0; fg_rx_left = 0; packet_head = packet_count = 0;", new = "acquired = 0; fg_rx_left = 0;", fail = "NIC dispatch mismatch at observation 51" },
+    { id = "irq_keeps_scan", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "    fg_rx_left = 0;\n    struct gem", new = "    struct gem", fail = "NIC dispatch mismatch at observation 53" },
+    { id = "small_tx_batch", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "if (gem_poll(g, g->io.tb(g->io.ctx), 8u)", new = "if (gem_poll(g, g->io.tb(g->io.ctx), 4u)", fail = "NIC dispatch mismatch at observation 55" },
     { id = "gem_reuses_lgy_slot", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.h", old = '#define PM_NET_NIC_GEM "gem"', new = '#define PM_NET_NIC_GEM "lgy98"', fail = "NIC dispatch mismatch at observation 13" },
     { id = "lost_rx_state", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "owner = choice;", new = "owner = 0;", fail = "NIC dispatch mismatch at observation 17" },
     { id = "restore_irq_rx_rescue", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "if (bound->poll && owner &&", new = "if (owner &&", fail = "NIC dispatch mismatch at observation 2" },
@@ -18456,7 +18472,7 @@ id = "lan_nic_fg"
 spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "G1 の実装で設計者が決めたこと (2026-12-19、設計者 astra)" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
+sources = ["sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -18464,16 +18480,27 @@ expect = "登録した FG が同じ slice で link を駆動し、新しい due�
 limits = "実 NIC dispatch と RX 予算。時刻、link の仕事と装置は模型"
 gates = ["push", "main"]
 mutations = [
+    { id = "local_ne2k_expired_backlog", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "shared_unit_taken || !io_slice_take(slice)", new = "shared_unit_taken || (!io_slice_take(slice) && !nic.rx_backlog)", fail = "NE2K shared unit mismatch at observation 35" },
+    { id = "local_shared_first_strict", config = "local", when = "after_build", replace = "sys/net/rx_work.c", old = "&& b->used", new = "&& (b->used || b->max_units == 1)", fail = "NIC dispatch mismatch at observation 34" },
+    { id = "local_forget_used_at_retry", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "b->max_units = ~0u;", new = "b->used = 0; b->max_units = ~0u;", fail = "NIC dispatch mismatch at observation 34" },
+    { id = "local_four_gem_slots", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "GEM_RX_SLOTS 23u", new = "GEM_RX_SLOTS 4u", fail = "NIC dispatch mismatch at observation 44" },
+    { id = "local_wrong_fg_tail", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "packet_count) % GEM_RX_SLOTS;", new = "packet_count + 1) % GEM_RX_SLOTS;", fail = "NIC dispatch mismatch at observation 57" },
+    { id = "local_wrong_irq_tail", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "packet_count) % GEM_RX_SLOTS,", new = "packet_count + 1) % GEM_RX_SLOTS,", fail = "NIC dispatch mismatch at observation 46" },
+    { id = "local_lost_fifo_retained", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "if (!g) packet_head = packet_count = 0;", new = "if (!g) packet_head = 0;", fail = "NIC dispatch mismatch at observation 49" },
+    { id = "local_lost_scan_retained", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "fg_rx_left = 0;\n    if (!g)", new = "if (g) fg_rx_left = 0;\n    if (!g)", fail = "NIC dispatch mismatch at observation 49" },
+    { id = "local_released_scan_retained", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "acquired = 0; fg_rx_left = 0;", new = "acquired = 0;", fail = "NIC dispatch mismatch at observation 51" },
+    { id = "local_released_fifo_retained", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "acquired = 0; fg_rx_left = 0; packet_head = packet_count = 0;", new = "acquired = 0; fg_rx_left = 0;", fail = "NIC dispatch mismatch at observation 51" },
+    { id = "local_irq_keeps_scan", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "    fg_rx_left = 0;\n    struct gem", new = "    struct gem", fail = "NIC dispatch mismatch at observation 53" },
+    { id = "local_small_tx_batch", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "if (gem_poll(g, g->io.tb(g->io.ctx), 8u)", new = "if (gem_poll(g, g->io.tb(g->io.ctx), 4u)", fail = "NIC dispatch mismatch at observation 55" },
     { id = "poll_each_offline_pass", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "shared && poll_now && b->slice", new = "shared && b->slice", fail = "NIC dispatch mismatch at observation 40" },
     { id = "shared_fg_loses_request", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "if (device_result == IO_MORE) link_result = IO_MORE;", new = "(void)device_result;", fail = "NIC dispatch mismatch at observation 38" },
     { id = "ne2k_repeats_shared_unit", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "shared_unit_taken = shared_round;", new = "shared_unit_taken = 0;", fail = "NE2K shared unit mismatch at observation 32" },
     { id = "unwired_lgy_fg", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/nic_lgy98.c", old = "lgy_credit, ne2k_fg_service", new = "lgy_credit, 0", fail = "NIC dispatch mismatch at observation 35" },
-    { id = "legacy_first_on_shared", config = "local", when = "after_build", replace = "sys/net/rx_work.c", old = "b->strict = 1;", new = "b->strict = 0;", fail = "NIC dispatch mismatch at observation 34" },
-    { id = "poll_before_retry", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "int link_first = dispatch && link_more;", new = "int link_first = 0;", fail = "NIC dispatch mismatch at observation 33" },
+    { id = "poll_before_retry", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "int link_first = dispatch && link_more;", new = "int link_first = 0;", fail = "NIC dispatch mismatch at observation 28" },
     { id = "stamp_failed_take", config = "local", when = "after_build", replace = "tests/support/fixtures/nic_dispatch/dispatch.c", old = "if (link_result != IO_WAIT && !io_slice_take(s)) return IO_MORE;", new = "if (link_result != IO_WAIT && !io_slice_take(s)) { last_fg = now; return IO_MORE; }", fail = "NIC dispatch mismatch at observation 31" },
     { id = "lose_new_due", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "pending || link_due ? IO_MORE", new = "pending ? IO_MORE", fail = "NIC dispatch mismatch at observation 4" },
     { id = "ignore_rescue_due", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "if (link_irq_rescue_due(link_platform_now()))", new = "if (1)", fail = "NIC dispatch mismatch at observation 19" },
-    { id = "strict_legacy_take", config = "local", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && (b->strict || b->used)", new = "!io_slice_take(b->slice)", fail = "NIC dispatch mismatch at observation 23" },
+    { id = "strict_legacy_take", config = "local", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && b->used", new = "!io_slice_take(b->slice)", fail = "NIC dispatch mismatch at observation 23" },
     { id = "lose_fg_more", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "link_due ? IO_MORE : result", new = "link_due ? IO_MORE : IO_WAIT", fail = "NIC dispatch mismatch at observation 27" },
 ]
 

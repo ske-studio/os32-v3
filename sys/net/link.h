@@ -166,7 +166,7 @@ void link_init(const u8 my_mac[ETH_ALEN]);
  * を既存順に引き渡して ticking を解放する。所有中の IRQ は link_due を記すだけ。
  *
  * NIC → 共通 RX → link → bulk の順で各段は最大 1 単位。同じ slice を渡し、
- * 最内の所有者が作業前に io_slice_take する (共有経路だけ strict)。
+ * 最内の所有者が作業前に io_slice_take する (demux の先頭引取りには H3 の例外を適用)。
  * 失敗なら当該段を次周へ残し、成功なら次段へ。空段は飛ばし全段空なら IO_WAIT。
  * link_dispatch_fg は再入時に状態・slice を変えず IO_MORE を返す。
  * link に今すぐ処理できる作業が残れば IO_MORE (予算切れで take できない場合を含む)。

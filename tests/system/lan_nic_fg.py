@@ -19,7 +19,7 @@ def verify(config):
                         "-fdata-sections", "-Wl,--gc-sections", "-O2", "-D__cdecl=",
                         "-DLGY_SHARED_FG_TEST", "-Itests/support/fixtures/pcm_route", "-I.",
                         *include_flags(ROOT), "tests/support/fixtures/lgy_irq/device.c",
-                        "sys/kern/kstring_c.c", "sys/dev/net/ne2000/ne2000_ring.c",
+                        "sys/kern/kstring_c.c", "sys/net/rx_work.c", "sys/dev/net/ne2000/ne2000_ring.c",
                         "-o", exe], check=True)
         rc = subprocess.run([exe]).returncode
         if rc:

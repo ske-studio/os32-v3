@@ -18,7 +18,7 @@ def verify(config):
                         "-fno-pie", "-no-pie", "-O2", "-D__cdecl=", "-Wl,--gc-sections",
                         "-Itests/support/fixtures/pcm_route", "-I.", *include_flags(ROOT),
                         "tests/support/fixtures/lgy_irq/device.c", "sys/kern/kstring_c.c",
-                        "sys/dev/net/ne2000/ne2000_ring.c", "-o", exe], check=True)
+                        "sys/net/rx_work.c", "sys/dev/net/ne2000/ne2000_ring.c", "-o", exe], check=True)
         rc = subprocess.run(["qemu-i386", exe], timeout=30).returncode
         if rc:
             cases = {1: "IRQ refusal", 2: "publication lifetime", 3: "idle TX",

@@ -1,3 +1,4 @@
+/* LAN_BULK_DESIGN H3: staged RFD handoff and expired device work. */
 /* LAN_BULK_DESIGN §6 H2: split-RFD links, EL publication, RU restart and DMA lifetime. */
 static void desc_access(const volatile void *, unsigned, int);
 #define E82557_DESC_ACCESS(p, n, write) desc_access(p, n, write)
@@ -479,6 +480,31 @@ int exercise(void)
     /* LAN_BULK_DESIGN §5 G1: a refused first take preserves both RFDs;
      * one successful device take publishes exactly one for common RX. */
     struct io_slice slice;
+    /* LAN_BULK_DESIGN H3: expired clock with two confirmed frames. */
+    for (unsigned i = 0; i < 3; i++)
+        complete_frame((nic.rx.dev + i) % E82557_RFD_COUNT, 10 + i, 1);
+    require(!io_slice_begin(&slice, IO_PASS_US, 2) &&
+            nic_ops.fg_service(&slice) == IO_MORE && nic.rx.ready == 2, 64);
+    require(!io_slice_begin(&slice, 1, 10), 64);
+    unsigned dev = nic.rx.dev;
+    require(!net_bind(&nic_ops), 65);
+    require(net_rx_service_slice(&slice) == 1 && slice.units == 0 &&
+            nic.rx.ready == 1 && net_rx_queued(NET_RX_LINK) == 1 &&
+            !net_rx_take(NET_RX_LINK, frame, sizeof(frame), &len) &&
+            frame[ETH_HLEN] == 10, 65);
+    require(!nic_ops.rx(frame, sizeof(frame), &len) && frame[ETH_HLEN] == 11, 65);
+    nic_ops.fg_service(&slice);
+    require(!nic.rx.ready && nic.rx.dev == dev, 66);
+    require(!io_slice_begin(&slice, IO_PASS_US, 1) &&
+            nic_ops.fg_service(&slice) == IO_MORE &&
+            !nic_ops.rx(frame, sizeof(frame), &len) && frame[ETH_HLEN] == 12, 66);
+    nic.rnr_pending = 1;
+    rus = E82557_RUS_NORES;
+    before = starts;
+    require(!io_slice_begin(&slice, 1, 10) && nic_ops.fg_service(&slice) == IO_MORE &&
+            starts == before && nic.rnr_pending, 67);
+    nic.rnr_pending = 0;
+    rus = E82557_RUS_READY;
     complete_frame(nic.rx.dev, 9, 1);
     complete_frame((nic.rx.dev + 1) % E82557_RFD_COUNT, 10, 1);
     require(!io_slice_begin(&slice, IO_PASS_US, 0) &&
@@ -497,7 +523,7 @@ int exercise(void)
     require(nic_ops.rx(frame, sizeof(frame), &len) == OS32_ERR_AGAIN &&
             schedules == before + 1, 34);
     require(!nic_ops.rx(frame, sizeof(frame), &len), 34);
-    require(!net_bind(&nic_ops) && kapi_io_pump(IO_PASS_US) >= 0, 32);
+    require(kapi_io_pump(IO_PASS_US) >= 0, 32);
     complete_frame(nic.rx.dev, 1, 1);
     causes = E82557_STAT_FR;
     deliver();

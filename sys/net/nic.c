@@ -371,7 +371,6 @@ static int rx_service(int idle, struct io_slice *slice)
     int device_result = IO_WAIT;
     int shared = bound->fg_service && !batch_depth;
     if (shared) {
-        rx_work_from_shared(b, b->slice);
         b->max_units = 1; /* Give link and device their first turn too. */
     }
     int poll_now = 1;
