@@ -39,7 +39,8 @@ def verify(config):
             if rc:
                 raise Failure(f"keyboard diagnostic contract probe {rc}")
 
-    run_shell_probe(config, ["-I.", "-Iuserland/lib", "-Isys/platform/pc98",
+    run_shell_probe(config, ["-I.", "-Iuserland/lib",
+                             "-Isys/platform/powermac" if not pc98 else "-Isys/platform/pc98",
                              fixture / "kbd_diag_shell.c"], "keyboard shell command mismatch")
 
 

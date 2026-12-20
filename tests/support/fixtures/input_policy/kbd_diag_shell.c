@@ -2,32 +2,30 @@
 #if defined(__PPC__) && defined(SHELL_AS_APP)
 #include "userland/ppc/sh/profile.h"
 #endif
+#include "userland/shell/bootcfg.c"
 #include "userland/shell/cmd_sys.c"
 #include "userland/shell/cmd_base.c"
 #include "userland/shell/kbd_watch.c"
 
-static char contents[128] = "GUI=0\n";
+static char contents[128] = "{\"GUI\":0}";
 static int no_usb;
 static int reads, state, showed_state, unavailable;
-static int open_config(const char *name, int mode)
+static int get_config(const char *key, char *out, u32 cap)
 {
-    return !strcmp(name, SYS_SYSTEM_CFG) ? 3 : OS32_ERR_NOTFOUND;
+    if (strcmp(key, "KDEBUG") || cap < 2) __builtin_trap();
+    if (strlen(contents) < 10) return 0;
+    out[0] = contents[strlen(contents) - 2];
+    out[1] = 0;
+    return 1;
 }
-static int read_config(int fd, void *buf, u32 size)
+static int set_config(const char *key, const char *value, int existing)
 {
-    int n = strlen(contents);
-    if (fd != 3 || size < (u32)n) __builtin_trap();
-    for (int i = 0; i < n; i++) ((char *)buf)[i] = contents[i];
-    return n;
+    if (strcmp(key, "KDEBUG") || existing) __builtin_trap();
+    const char json[] = "{\"GUI\":0,\"KDEBUG\":0}";
+    memcpy(contents, json, sizeof(json));
+    contents[sizeof(json) - 3] = *value;
+    return 0;
 }
-static int write_config(int fd, const void *buf, u32 size)
-{
-    if (fd != 3 || size >= sizeof(contents)) __builtin_trap();
-    for (u32 i = 0; i < size; i++) contents[i] = ((const char *)buf)[i];
-    contents[size] = 0;
-    return size;
-}
-static void close_config(int fd) { if (fd != 3) __builtin_trap(); }
 static i32 memstat(i32 id, void *buf, u32 size)
 {
     if (id || size != sizeof(MemStat)) __builtin_trap();
@@ -65,8 +63,7 @@ void sh_refuse(const char *name, int max) { __builtin_trap(); }
 int exec_cmd_interrupted(void) { return 0; }
 static KernelAPI sh_api = {
     .version = KAPI_VERSION, .kbd_diag = no_keyboard, .kprintf = print,
-    .sys_open = open_config, .sys_read = read_config, .sys_write = write_config,
-    .sys_close = close_config, .mem_stat = memstat,
+    .bootcfg_get = get_config, .bootcfg_update = set_config, .mem_stat = memstat,
 };
 KernelAPI *g_api = &sh_api;
 int probe(void)
@@ -79,7 +76,7 @@ int probe(void)
     cmd[0] = "kdebug";
     cmd[1] = "on";
     if (cmd_kdebug(1, cmd) || showed_state != 1 || cmd_kdebug(2, cmd) ||
-        strcmp(contents, "GUI=0\nKDEBUG=1\n")) return 2;
+        strcmp(contents, "{\"GUI\":0,\"KDEBUG\":1}")) return 2;
     state = 1;
     if (cmd_kdebug(1, cmd) || showed_state != 2) return 3;
     state = 4;
@@ -87,6 +84,6 @@ int probe(void)
     state = 15;
     if (cmd_kdebug(1, cmd) || showed_state != 4) return 6;
     cmd[1] = "off";
-    if (cmd_kdebug(2, cmd) || strcmp(contents, "GUI=0\nKDEBUG=0\n")) return 5;
+    if (cmd_kdebug(2, cmd) || strcmp(contents, "{\"GUI\":0,\"KDEBUG\":0}")) return 5;
     return 0;
 }

@@ -348,8 +348,10 @@
 #define KAPI_SLOT_V86S_RESERVED_329 341
 #define KAPI_SLOT_V86S_END 342
 #define KAPI_SLOT_V86S_RUN_BATCH 343
+#define KAPI_SLOT_BOOTCFG_GET 344
+#define KAPI_SLOT_BOOTCFG_UPDATE 345
 
-#define KAPI_SLOT_COUNT 344
+#define KAPI_SLOT_COUNT 346
 #define KAPI_FUNC_CAPACITY 384
 #define KAPI_DATA_FIELDS_OFF 0x608
 #define OS32_KAPI_LAYOUT_STAMP() __asm__(".pushsection .os32_kapi_layout,\"\",@progbits\n\t.p2align 2\n\t.long 0x608\n\t.popsection")

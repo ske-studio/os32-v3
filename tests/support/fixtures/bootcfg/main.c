@@ -1,0 +1,128 @@
+#include "types.h"
+#include "config.h"
+#include "memmap.h"
+#include "pgalloc.h"
+#include "vfs.h"
+#include "kstring.h"
+#include "sysconfig.h"
+#include "os32_kapi_shared.h"
+
+#define CHECK(x) do { if (!(x)) return __LINE__; } while (0)
+static char pages[2][SYS_CFG_BYTES] __attribute__((aligned(4096)));
+static char file[SYS_CFG_BYTES + 1];
+static int allocated, missing, readonly, writes, opens;
+static unsigned pos;
+
+u32 pgalloc_alloc_phys(u32 owner, int n)
+{
+    if (owner != LEDGER_OWNER_KERNEL || n != SYS_CFG_PAGES || allocated >= 2)
+        return 0;
+    return (u32)(uptr)pages[allocated++];
+}
+
+int pgalloc_free_n_owner(u32 owner, u32 pfn, int n)
+{
+    if (!allocated || pfn != (uptr)pages[--allocated] / MEM_PAGE_SIZE ||
+        owner != LEDGER_OWNER_KERNEL || n != SYS_CFG_PAGES) __builtin_trap();
+    return 0;
+}
+
+int vfs_open(const char *path, int mode)
+{
+
+    pos = 0;
+    if (kstrcmp(path, SYS_SYSTEM_CFG)) __builtin_trap();
+    if (mode == O_RDONLY) {
+        if (missing) return VFS_ERR_NOTFOUND;
+        opens++;
+        return 3;
+    }
+    if (mode != (O_CREAT | O_WRONLY | O_TRUNC)) __builtin_trap();
+    if (readonly) return -1;
+    opens++;
+    missing = 0;
+    file[0] = 0;
+    return 4;
+}
+
+void vfs_close(int fd) { opens--; }
+
+int vfs_read_fd(int fd, void *buf, u32 size)
+{
+    unsigned n = kstrlen(file) - pos;
+    if (n > size) n = size;
+    if (n > 11) n = 11;
+    kmemcpy(buf, file + pos, n);
+    pos += n;
+    return n;
+}
+
+int vfs_write_fd(int fd, const void *buf, u32 size)
+{
+    writes++;
+    kmemcpy(file, buf, size);
+    file[size] = 0;
+    return size;
+}
+
+int vfs_read(const char *path, void *buf, u32 size)
+{
+    kstrncpy(buf, "GUI=7\n", size);
+    return 6;
+}
+
+static void load(const char *s) { kstrncpy(file, s, sizeof(file)); }
+
+int main(int argc, char **argv)
+{
+    char out[32];
+    const char *path = SYS_SYSTEM_CFG;
+    load(argv[1]);
+    CHECK(sysconfig_get_int(path, "KDEBUG", 9) == 0);
+    CHECK(sysconfig_get_int("/etc/netcd.cfg", "GUI", 0) == 7);
+    CHECK(sysconfig_temp_begin("machine.cfg") == 6);
+    CHECK(sysconfig_get_int("machine.cfg", "GUI", 0) == 7);
+    sysconfig_temp_end();
+    missing = 1;
+    CHECK(!bootcfg_get("GUI", out, 4) && !out[0]);
+    CHECK(!bootcfg_update("GUI", "1", 1) && missing && !writes);
+    CHECK(!bootcfg_update("GUI", "1", 0) && !kstrcmp(file, "{\"GUI\":1}"));
+    CHECK(!bootcfg_update("KDEBUG", "1", 1) && writes == 1);
+    const char *keys[] = {"GUI", "GFX", "SFS_LAN_PEER", "GSERIAL_TIMEOUT"};
+    const char *values[] = {"1", "geforce", "a0:00:12:AF:00:01", "30"};
+    load(" \t{ }\r\n");
+    for (unsigned i = 0; i < sizeof(keys)/sizeof(*keys); i++) {
+        CHECK(!bootcfg_update(keys[i], values[i], 0));
+        CHECK(bootcfg_get(keys[i], out, sizeof(out)) == 1 && !kstrcmp(out, values[i]));
+    }
+    load("{\"GUI\":0, \"名\":[1],\"GUI\":0, \"GFX\":\"other\" }\r\n");
+    CHECK(!bootcfg_update("GUI", "1", 1));
+    CHECK(!bootcfg_update("GFX", "pc98", 1));
+    CHECK(!kstrcmp(file, "{\"GUI\":1, \"名\":[1],\"GUI\":0, \"GFX\":\"pc98\" }\r\n"));
+    CHECK(sysconfig_get_int(path, "GUI", 0) == 1);
+    load("{\"GSERIAL_TIMEOUT\":0}");
+    CHECK(!bootcfg_update("GSERIAL_TIMEOUT", "00030", 1));
+    CHECK(sysconfig_get_int(path, "GSERIAL_TIMEOUT", 0) == 30);
+    load("{\"GUI\":true}");
+    CHECK(sysconfig_get_int(path, "GUI", 9) == 9);
+    CHECK(bootcfg_update("GUI", "2", 0) < 0);
+    const char *bad[] = {"GUI=1", "{\"a\":1,}"};
+    for (unsigned i = 0; i < sizeof(bad)/sizeof(*bad); i++) {
+        load(bad[i]);
+        CHECK(bootcfg_get("GUI", out, 4) == -1);
+        CHECK(bootcfg_update("GUI", "1", 0) < 0 && !kstrcmp(file, bad[i]));
+    }
+    load("{\"GUI\":1}");
+    kmemset(file + 9, ' ', SYS_CFG_BYTES - 10);
+    file[SYS_CFG_BYTES - 1] = 0;
+    CHECK(!bootcfg_update("GUI", "0", 0));
+    CHECK(bootcfg_update("KDEBUG", "1", 0) == 1023);
+    file[SYS_CFG_BYTES - 1] = ' ';
+    CHECK(bootcfg_get("GUI", out, 4) == -1);
+    CHECK(bootcfg_update("GUI", "1", 0) == 1023);
+    load("{}");
+    readonly = 1;
+    CHECK(bootcfg_update("GUI", "1", 0) < 0 && !kstrcmp(file, "{}"));
+    CHECK(!allocated && !opens);
+    return 0;
+}

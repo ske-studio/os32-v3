@@ -1,6 +1,6 @@
 {
   "generations": {"os32x_format": 5, "kapi_abi": 5, "memory_layout": 4, "shlib_protocol": 3},
-  "version": 104,
+  "version": 105,
   "func_capacity": 384,
   "crt_kapi_symbol": "os32_kapi_v89",
   "data_fields": [
@@ -51,6 +51,7 @@
     "kapi_db.h",
     "platform_device.h",
     "v86_contract.h",
+    "sysconfig.h",
     "gui.h",
     "con_sink.h",
     "kbd_inject.h",
@@ -1941,6 +1942,8 @@
     {"name": "v86s_run", "target": "v86s_run", "ret": "int", "args": ["u32 sid", "const V86_RunIn *in", "V86_Exit *ex"], "in": [{"arg": "in", "size": "sizeof(V86_RunIn)"}], "out": [{"arg": "ex", "size": "sizeof(V86_Exit)"}]},
     {"name": "v86s_reserved_329", "ret": "int", "args": [], "body": "return OS32_ERR_NOSYS;"},
     {"name": "v86s_end", "target": "v86s_end", "ret": "int", "args": ["u32 sid"]},
-    {"name": "v86s_run_batch", "target": "v86s_run_batch", "ret": "int", "args": ["u32 sid", "const void *in", "void *batch"], "in": [{"arg": "in", "size": "sizeof(V86_BatchIn)"}], "out": [{"arg": "batch", "size": "sizeof(V86_Batch)"}]}
+    {"name": "v86s_run_batch", "target": "v86s_run_batch", "ret": "int", "args": ["u32 sid", "const void *in", "void *batch"], "in": [{"arg": "in", "size": "sizeof(V86_BatchIn)"}], "out": [{"arg": "batch", "size": "sizeof(V86_Batch)"}]},
+    {"name": "bootcfg_get", "target": "bootcfg_get", "ret": "int", "args": ["const char *key", "char *out", "u32 cap"], "out": [{"arg": "out", "size": "cap"}]},
+    {"name": "bootcfg_update", "target": "bootcfg_update", "ret": "int", "args": ["const char *key", "const char *val", "int only_existing"]}
   ]
 }

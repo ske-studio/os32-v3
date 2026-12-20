@@ -1,18 +1,94 @@
-/* ======================================================================== */
-/*  SYSCONFIG.C — 最小の起動設定パーサ (K レーン K4)                         */
-/*                                                                          */
-/*  行指向 KEY=VALUE 設定 (/etc/system.cfg) を VFS から読み、整数値を返す。   */
-/*  カーネルのシェル起動ループ (kernel.c) が GUI=0/1 を分岐するのに使う。     */
-/*  票 H2b で文字列値の取り出し (GFX=pc98|pegc|auto) を追加した。            */
-/*  設定ファイルは小さい前提 (数キー) なので固定バッファに一括で読む。        */
-/*  仕様: docs/archive/gui_v11/TASK_K4_gui_boot.md、契約 T9。                 */
-/* ======================================================================== */
-
+/* system.cfg は JSON。他の設定と一時読み込みは KEY=VALUE。 */
 #include "types.h"
 #include "vfs.h"
 #include "kstring.h"
 #include "sysconfig.h"
 #include "machcfg_contract.h"
+
+#include "bootjson.h"
+#include "config.h"
+#include "memmap.h"
+#include "../mm/pgalloc.h"
+#include "os32_kapi_shared.h"
+
+#define CFG_TOO_LONG 1023
+
+/* Return zero for a loaded document, one only for a missing file. */
+static int cfg_read(char *buf, unsigned *size)
+{
+    int fd = vfs_open(SYS_SYSTEM_CFG, O_RDONLY);
+    if (fd < 0) return fd == VFS_ERR_NOTFOUND ? 1 : -1;
+    unsigned n = 0;
+    int r = 0;
+    while (n < SYS_CFG_BYTES) {
+        r = vfs_read_fd(fd, buf + n, SYS_CFG_BYTES - n);
+        if (r <= 0) break;
+        n += r;
+    }
+    vfs_close(fd);
+    *size = n;
+    if (r < 0) return -1;
+    return n == SYS_CFG_BYTES ? CFG_TOO_LONG : 0;
+}
+
+static void cfg_free(u32 phys)
+{
+    pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, phys / MEM_PAGE_SIZE, SYS_CFG_PAGES);
+}
+
+int bootcfg_get(const char *key, char *out, unsigned cap)
+{
+    unsigned n;
+    if (cap) out[0] = 0;
+    if (kstrlen(key) >= SYS_CFG_ARG_BYTES) return -1;
+    u32 phys = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, SYS_CFG_PAGES);
+    if (!phys) return -1;
+    char *buf = P2V(phys);
+    int rc = cfg_read(buf, &n);
+    rc = rc == 0 ? bootjson_get(buf, n, key, out, cap) : (rc == 1 ? 0 : -1);
+    cfg_free(phys);
+    return rc;
+}
+
+int bootcfg_update(const char *key, const char *val, int only_existing)
+{
+    if (kstrlen(key) >= SYS_CFG_ARG_BYTES || kstrlen(val) >= SYS_CFG_ARG_BYTES)
+        return -1;
+    val = bootjson_value(key, val);
+    if (!val) return -1;
+    u32 phys = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, SYS_CFG_PAGES);
+    if (!phys) return -1;
+    unsigned n;
+    char *src = P2V(phys);
+    int rc = cfg_read(src, &n);
+    if (rc == 1) {
+        if (only_existing) {
+            rc = 0;
+            goto done;
+        }
+        kmemcpy(src, "{}", 2);
+        n = 2;
+    } else if (rc) goto done;
+
+    u32 dest = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, SYS_CFG_PAGES);
+    rc = -1;
+    if (!dest) goto done;
+    char *dst = P2V(dest);
+    int len = bootjson_edit(src, n, key, val, only_existing, dst, SYS_CFG_BYTES);
+    if (len <= 0) {
+        rc = len == -2 ? CFG_TOO_LONG : len;
+    } else {
+        int fd = vfs_open(SYS_SYSTEM_CFG, O_WRONLY | O_CREAT | O_TRUNC);
+        if (fd >= 0) {
+            rc = vfs_write_fd(fd, dst, len) == len ? 0 : -1;
+            vfs_close(fd);
+        }
+    }
+    cfg_free(dest);
+done:
+    cfg_free(phys);
+    return rc;
+}
 
 /* 設定ファイルの読み込み上限 (十分に小さい前提)。 */
 #define SYSCONFIG_MAX  1024
@@ -140,6 +216,13 @@ static int sc_find_value(int n, const char *key)
 
 int sysconfig_get_int(const char *path, const char *key, int def)
 {
+    if (!sc_temp_path && !kstrcmp(path, SYS_SYSTEM_CFG)) {
+        char digits[10];
+        enum boot_kind kind = bootjson_kind(key);
+        if ((kind != FLAG && kind != SECONDS) ||
+            bootcfg_get(key, digits, sizeof(digits)) != 1) return def;
+        return sc_atoi(digits, digits + kstrlen(digits), def);
+    }
     int n = sc_load(path);
     int v;
 
@@ -160,6 +243,11 @@ int sysconfig_get_str(const char *path, const char *key, char *out, int outsz)
     if (!out || outsz <= 0) return -1;
     out[0] = '\0';
 
+    if (!sc_temp_path && !kstrcmp(path, SYS_SYSTEM_CFG)) {
+        if (bootjson_kind(key) < GFX_NAME || bootcfg_get(key, out, outsz) != 1)
+            return -1;
+        return kstrlen(out);
+    }
     n = sc_load(path);
     if (n <= 0) return -1;
 

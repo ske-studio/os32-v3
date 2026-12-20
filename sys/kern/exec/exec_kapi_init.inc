@@ -342,9 +342,11 @@ extern int __cdecl wrap_v86s_run(u32 sid, const V86_RunIn *in, V86_Exit *ex);
 extern int __cdecl wrap_v86s_reserved_329(void);
 extern int __cdecl wrap_v86s_end(u32 sid);
 extern int __cdecl wrap_v86s_run_batch(u32 sid, const void *in, void *batch);
+extern int __cdecl wrap_bootcfg_get(const char *key, char *out, u32 cap);
+extern int __cdecl wrap_bootcfg_update(const char *key, const char *val, int only_existing);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 104;
+kapi->version = 105;
 
     kapi->get_tick = wrap_get_tick;
     kapi->kprintf = (void *)console_printf;
@@ -690,6 +692,8 @@ kapi->version = 104;
     kapi->v86s_reserved_329 = wrap_v86s_reserved_329;
     kapi->v86s_end = wrap_v86s_end;
     kapi->v86s_run_batch = wrap_v86s_run_batch;
+    kapi->bootcfg_get = wrap_bootcfg_get;
+    kapi->bootcfg_update = wrap_bootcfg_update;
     {
         u32 _kr;
         for (_kr = 0; _kr < (u32)KAPI_FUNC_RESERVED; _kr++)

@@ -996,6 +996,10 @@ offset	KernelAPI.boot_image_info	456
 member_size	KernelAPI.boot_image_info	4
 offset	KernelAPI.boot_token_get	56
 member_size	KernelAPI.boot_token_get	4
+offset	KernelAPI.bootcfg_get	1384
+member_size	KernelAPI.bootcfg_get	4
+offset	KernelAPI.bootcfg_update	1388
+member_size	KernelAPI.bootcfg_update	4
 offset	KernelAPI.buz_off	988
 member_size	KernelAPI.buz_off	4
 offset	KernelAPI.buz_on	984
@@ -1288,8 +1292,8 @@ offset	KernelAPI.io_policy_set	60
 member_size	KernelAPI.io_policy_set	4
 offset	KernelAPI.io_pump	72
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1384
-member_size	KernelAPI.kapi_reserved	160
+offset	KernelAPI.kapi_reserved	1392
+member_size	KernelAPI.kapi_reserved	152
 offset	KernelAPI.kbd_diag	876
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	880

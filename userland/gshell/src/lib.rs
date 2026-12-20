@@ -117,10 +117,6 @@ static CUI_SHELL: &[u8] = b"/sys/shell.bin\0";
 /// (= 正常終了) なので、断ったことが要求者に伝わらない (実装レビュー 1)。
 const RUN_REFUSED: i32 = 0;
 
-/// 起動設定 (`GUI=0/1`)。CUI へ戻すときにここを書き換える (契約 S6 の 4)。
-/// 正典は `sys/include/config.h` の `SYS_SYSTEM_CFG`。
-static SYSTEM_CFG: &[u8] = b"/etc/system.cfg\0";
-
 static LANTRACE_GS_PATH: &[u8] = b"/tmp/lantrace_gs.txt\0";
 struct LanTrace { entries: [(&'static str, u32); 16], len: usize }
 impl LanTrace {
@@ -687,7 +683,7 @@ fn switch_cui(st: &mut wm::GuiState) -> bool {
         lease::close(st);
     }
     unsafe { LANTRACE_GS.mark("cfg_save_start"); }
-    if !st.quit && !cfg_set_gui(b"0") {
+    if !st.quit && unsafe { bootcfg_save(os32api::api(), b"GUI\0".as_ptr(), b"0\0".as_ptr(), 0) } != 0 {
         /* 失敗: GFX を戻してデスクトップへ復帰し、action は捨てる。 */
         let rc = gx::enter();
         if rc < 0 {
@@ -768,126 +764,7 @@ fn tvram_print(x: i32, y: i32, s: &[u8]) {
     }
 }
 
-/* ================================================================ */
-/*  /etc/system.cfg の GUI= 書き換え (契約 S6 の 4)                  */
-/*                                                                  */
-/*  userland/shell/cmd_sys.c の `cfg_set_key()` (os32gui on/off) と  */
-/*  同じ規則: 既存の他キー行はそのまま残し、GUI= 行だけ差し替える。   */
-/* ================================================================ */
 
-/// `KEY=VALUE` 1 行分として確保しておく余白 (cmd_sys.c の CFG_LINE_RESERVE)。
-const CFG_LINE_RESERVE: usize = 64;
-const CFG_BUF: usize = 1024;
-const CFG_OUT: usize = 1152;
-
-fn cfg_set_gui(val: &[u8]) -> bool {
-    let a = unsafe { os32api::api() };
-    let mut buf = [0u8; CFG_BUF];
-    let mut out = [0u8; CFG_OUT];
-
-    /* 既存内容を読む。**存在しない**なら空から作ってよいが、**読めなかった**
-     * のと**入り切らなかった**のは別で、そのまま進むと他のキーを道連れに
-     * GUI= だけのファイルで上書きしてしまう (レビュー指摘 P3、2026-09-10)。
-     * どちらも書き込みを中止する。 */
-    let mut n = 0usize;
-    unsafe {
-        let fd = (a.sys_open)(SYSTEM_CFG.as_ptr(), 0 /* KAPI_O_RDONLY */);
-        if fd >= 0 {
-            let r = (a.sys_read)(fd, buf.as_mut_ptr(), (CFG_BUF - 1) as u32);
-            (a.sys_close)(fd);
-            if r < 0 {
-                /* 開けたのに読めない。既存内容が分からないので触らない。 */
-                return false;
-            }
-            n = r as usize;
-            if n >= CFG_BUF - 1 {
-                /* 上限まで読めた = 続きがあるかもしれない。切り捨てて
-                 * 書き戻すと末尾のキーが消えるので中止する。 */
-                return false;
-            }
-        }
-        /* fd < 0 は「まだ無い」とみなして空から作る (既定の初回起動)。 */
-    }
-
-    /* 行ごとにコピー。旧 GUI= 行だけ捨てる。 */
-    let mut o = 0usize;
-    let mut i = 0usize;
-    while i < n {
-        let ls = i;
-        while i < n && buf[i] != b'\n' {
-            i += 1;
-        }
-        let len = i - ls;
-        if i < n {
-            i += 1; /* 改行を飛ばす */
-        }
-        if cfg_line_is_gui(&buf[ls..ls + len]) {
-            continue;
-        }
-        let mut k = 0;
-        while k < len && o < CFG_OUT - CFG_LINE_RESERVE {
-            out[o] = buf[ls + k];
-            o += 1;
-            k += 1;
-        }
-        if o < CFG_OUT - 2 {
-            out[o] = b'\n';
-            o += 1;
-        }
-    }
-
-    /* 新しい GUI=VALUE 行を追記。 */
-    let key = b"GUI";
-    let mut k = 0;
-    while k < key.len() && o < CFG_OUT - 2 {
-        out[o] = key[k];
-        o += 1;
-        k += 1;
-    }
-    if o < CFG_OUT - 2 {
-        out[o] = b'=';
-        o += 1;
-    }
-    let mut v = 0;
-    while v < val.len() && val[v] != 0 && o < CFG_OUT - 2 {
-        out[o] = val[v];
-        o += 1;
-        v += 1;
-    }
-    if o < CFG_OUT - 1 {
-        out[o] = b'\n';
-        o += 1;
-    }
-
-    unsafe {
-        /* KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC (os32_kapi_shared.h)。 */
-        let fd = (a.sys_open)(SYSTEM_CFG.as_ptr(), 0x01 | 0x0100 | 0x0200);
-        if fd < 0 {
-            return false;
-        }
-        let w = (a.sys_write)(fd, out.as_ptr(), o as u32);
-        (a.sys_close)(fd);
-        w == o as i32
-    }
-}
-
-/// 行が `GUI=` の代入行か (前後空白許容。cmd_sys.c の `cfg_line_is_key`)。
-fn cfg_line_is_gui(line: &[u8]) -> bool {
-    let key = b"GUI";
-    let mut i = 0usize;
-    while i < line.len() && (line[i] == b' ' || line[i] == b'\t') {
-        i += 1;
-    }
-    let mut k = 0usize;
-    while k < key.len() {
-        if i >= line.len() || line[i] != key[k] {
-            return false;
-        }
-        i += 1;
-        k += 1;
-    }
-    while i < line.len() && (line[i] == b' ' || line[i] == b'\t') {
-        i += 1;
-    }
-    i < line.len() && line[i] == b'='
+extern "C" {
+    fn bootcfg_save(api: *const KernelAPI, key: *const u8, val: *const u8, only_existing: i32) -> i32;
 }

@@ -347,7 +347,7 @@ def hwb_media():
     template = directory / "template.json"
     template.write_text(json.dumps(manifest))
     cfg = directory / "system.cfg"
-    cfg.write_text("KDEBUG=1\n")
+    cfg.write_text('{"KDEBUG":1}\n')
 
     source = Path("sys/kern/exec/exec.c")
     abort = source.with_name("exec_abort.inc").read_text()

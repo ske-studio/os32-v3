@@ -31,9 +31,9 @@ OS32カーネルは内蔵シェルを持たず、起動時に外部プログラ�
 | `ide` | `ide [0-3]` | IDEドライブのCH/S・LBA情報 |
 | `format` | `format DRIVE [SECTORS]`。DRIVE は内蔵 0〜3、loop lo0〜lo3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。SECTORS は正の 32 ビット符号なし十進数、省略時 2880。不正な引数は使い方を表示して書き込み前に戻る | HD は書込み許可のある端末で、対象の全マウントを解除して実行する。既存の OS32 区画先頭に ext2 を作る (区画が無ければ断る。長さは区画長と群上限で頭打ち)。loop は losetup で装着した像に作る。対象がマウント中なら EXT2_ERR_BUSY (-17) を表示し、シェル終了値は 1。 |
 | `hdprep` | `hdprep [DRIVE] [MB]`。DRIVE は内蔵 0〜3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。MB は 8〜256 MiB、既定 256。1 語の拡張番号 `hdN` もドライブ指定で容量は既定。1 語の `1` は hd1 に 256 MiB、`032` は既定の HDD に 32 MiB を要求する | HDD に ext2 の一時置き場を作る。ドライブを省くと PC-98 は hd0、PowerMac は ATA unit 0〜3 中の HDD 1 台を自動選択。対象と範囲を見て `yes` で進む。詳しくは `help hdprep`。 |
-| `os32gui` | `os32gui [on\|off]` | GUI シェル (/bin/gshell.bin) へ切り替え / 起動時 GUI の既定を `/etc/system.cfg` に書く (GUI v1.1 K4) |
-| `gfxmode` | `gfxmode pc98\|pegc\|cirrus\|auto` | 次回起動のグラフィクスバックエンドを `/etc/system.cfg` の `GFX=` に書く (GUI v1.1 H2b) |
-| `kdebug` | `kdebug [on\|off]` | 設定値と部品の実状態を表示 / 次回起動の `KDEBUG=1`・`0` を `/etc/system.cfg` に書く (KAPI v75) |
+| `os32gui` | `os32gui [on\|off\|-t 秒]` | GUI シェル (/bin/gshell.bin) へ切り替え / 起動時 GUI の既定を `/etc/system.cfg` に書く (GUI v1.1 K4) |
+| `gfxmode` | `gfxmode auto\|pc98\|pegc\|cirrus\|geforce\|trident` | 次回起動のグラフィクスバックエンドを `/etc/system.cfg` の `GFX`（文字列） に書く (GUI v1.1 H2b) |
+| `kdebug` | `kdebug [on\|off]` | 設定値と部品の実状態を表示 / 次回起動の `KDEBUG`（整数 1・0） を `/etc/system.cfg` に書く (KAPI v75) |
 | `peek` | `peek [-k\|-p\|-m] [-w1\|-w2\|-w4] [-l[<mac>]\|--lan] addr [len]` | kdebug 部品でメモリを読んで 16 進で出す (`KDEBUG=1` のときだけ、読むだけ、KAPI v78 `kdebug_call`)。番地空間・拒否は [kpeek.c](../sys/platform/pc98/kdebug/kpeek.c)、ホストの採取・照合は [rshell_peek.py](../tools/rshell_peek.py) 冒頭 |
 | `kbdstat` | `kbdstat [-w]` | キーボード 8251 の診断カウンタ (IRQ1 回数・空 IRQ・エラー・オーバーラン・起動時の 0043h・書いたコマンド語・直近のステータスとスキャンコード・いまの 0043h) を 1 行で。KAPI v62 `kbd_diag`。**`-w`** は受信 1 バイトごとの行 (`seq` / 生の `code` と make・break / 処理後の修飾) を ESC か 30 秒まで出し続ける (KAPI v67 `kbd_diag_log`、seq が飛べば `LOST` 行)。rshell から読める。読み方は [POLICY_DEBUG §4-57](POLICY_DEBUG.md#4-57-キーボード-8251-の信号線) |
 
@@ -207,3 +207,22 @@ UTF-8マルチバイト文字の入力・表示 (`shell_print_utf8`) に対応�
 **ラベル定義**: 行頭に `:LABEL` 形式で記述。`goto LABEL` でジャンプ先を指定。
 
 ---
+
+### §7-6 起動設定の移行と復旧
+
+両機種の `/etc/system.cfg` は UTF-8 の JSON オブジェクト。BOM とコメントは使えない。
+既定は改行込み 4095 バイトまで、入れ子はルート込み 32 段まで。空設定は `{}`。
+同名は先頭が有効。型違いはその項目だけ、文書不正・過長は全項目が既定になり、保存も拒否する。
+
+旧版から更新するときは停止中に原文を退避し、ホストで
+`python3 tools/convert_system_cfg.py system.cfg.old system.cfg.new` を実行する。
+失敗したら該当値を作業用コピーで直して再変換する。コメントは退避に残る。
+変換後の各値を照合し、カーネル・shell・sh・gshell と一緒に入れ替える。元が不在なら作成不要。
+起動後は `cat /etc/system.cfg`、`ver`、`kdebug` で確認する。
+
+`os32gui -t 秒` は 0〜21474836 秒を保存して切り替える。引数なしなら既存の秒を 0 にする。
+`sfs lan peer auto` は空文字列を保存する。PowerMac では GFX は表示装置の選択に使われない。
+両機種で `gfxmode diag stripes|altwin|off` は診断用。PC で GFX が geforce でも GUI が 1 なら自動起動時は pc98。
+
+復旧例は `{"GUI":0,"GFX":"auto","KDEBUG":0}`。容量不足で一部だけ書かれた場合は FD から空きを確保し、
+退避した JSON 全文を復元して再解析・照合後に再起動する。旧形式に戻す場合は像も一式戻す。

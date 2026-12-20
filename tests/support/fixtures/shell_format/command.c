@@ -1,3 +1,4 @@
+#include "userland/shell/bootcfg.c"
 #include "userland/shell/cmd_sys.c"
 
 static unsigned calls, helps;

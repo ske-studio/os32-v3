@@ -557,6 +557,8 @@
       "av_focus_set",
       "boot_image_info",
       "boot_token_get",
+      "bootcfg_get",
+      "bootcfg_update",
       "buz_off",
       "buz_on",
       "caller_identity",

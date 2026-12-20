@@ -35,6 +35,7 @@
 #include "kapi_db.h"
 #include "platform_device.h"
 #include "v86_contract.h"
+#include "sysconfig.h"
 #include "gui.h"
 #include "con_sink.h"
 #include "kbd_inject.h"
@@ -68,7 +69,7 @@ extern int kapi_osri_show(const char *path, u32 duration_ms);
 #include "kapi_profile.h"
 
 #ifdef KAPI_PROFILE
-volatile u32 kapi_hits[344];
+volatile u32 kapi_hits[346];
 #endif
 
 /* 各スロットの cdecl 引数バイト数 (固定分)。int 0x80 ディスパッチャが
@@ -418,6 +419,8 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     0,  /* v86s_reserved_329 */
     4,  /* v86s_end */
     12,  /* v86s_run_batch */
+    12,  /* bootcfg_get */
+    12,  /* bootcfg_update */
 };
 
 /* 各スロットの固定引数のうち早期検査するポインタのビットマスク (bit k = 引数 k)。
@@ -767,6 +770,8 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0000,  /* v86s_reserved_329 */
     0x0000,  /* v86s_end */
     0x0000,  /* v86s_run_batch */
+    0x0001,  /* bootcfg_get: key,out */
+    0x0003,  /* bootcfg_update: key,val */
 };
 
 /* ---- 出力ポインタの書き込み可検査 (票 TASK_KAPI_OUTPUT_GUARD) --------
@@ -3513,5 +3518,22 @@ int __cdecl wrap_v86s_run_batch(u32 sid, const void *in, void *batch)
         ring3_fault_kill();
     }
     return v86s_run_batch(sid, in, batch);
+}
+
+int __cdecl wrap_bootcfg_get(const char *key, char *out, u32 cap)
+{
+    KAPI_HIT(344);
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, cap),
+                                    (u32)0, 0u)) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    return bootcfg_get(key, out, cap);
+}
+
+int __cdecl wrap_bootcfg_update(const char *key, const char *val, int only_existing)
+{
+    KAPI_HIT(345);
+    return bootcfg_update(key, val, only_existing);
 }
 

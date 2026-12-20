@@ -770,7 +770,7 @@ static int install_packages(int choice, const InstTarget *target, const BootImg 
 
     /* 3. GUI → NORMAL (タイプ2以上)。GUI (gshell / libos32gui.shlib) を先に
      * 置く — NORMAL は GUI に依存しないが、GUI の後に展開すれば途中で止まっても
-     * GUI 一式は揃っている。Minimal だけなら GUI は無く、system.cfg が GUI=1
+     * GUI 一式は揃っている。Minimal だけなら GUI は無く、system.cfg の GUI が整数 1
      * でもカーネルが "gshell load failed -> CUI shell" で CUI に落ちる */
     if (choice >= '2') {
         ret = install_series(PKG_BASE_GUI);

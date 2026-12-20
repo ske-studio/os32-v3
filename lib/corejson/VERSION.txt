@@ -1,0 +1,2 @@
+coreJSON v3.3.1 (https://github.com/FreeRTOS/coreJSON, commit cffa492da18c890181d64462f8af63992a69d3b0), MIT.
+core_json.c / core_json.h / LICENSE are copied unchanged from source/ and the repository root.

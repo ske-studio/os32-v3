@@ -72,7 +72,7 @@ def stage_candidate(artifact, sha, mode, root, out, *, installed=False):
         (root / directory).mkdir(parents=True, exist_ok=True)
     if (root / BOOT_LOG.lstrip('/')).exists() or (root / WEEKLY_MARKER.lstrip('/')).exists():
         raise ValueError('unexpected packaged boot evidence or weekly marker')
-    (root / 'etc/system.cfg').write_text('KDEBUG=1\nGUI=0\n')
+    (root / 'etc/system.cfg').write_text('{"KDEBUG":1,"GUI":0}\n')
     if mode == 'weekly':
         (root / WEEKLY_MARKER.lstrip('/')).touch()
     image = (root / 'boot/vmkernel.lz4').read_bytes()
@@ -111,6 +111,14 @@ def debugfs(partition, command, *, write=False, cwd=None):
                           capture_output=True, check=True)
 
 
+def diagnostic_cfg(data):
+    cfg = json.loads(data)
+    if not isinstance(cfg, dict):
+        raise ValueError('invalid system.cfg')
+    cfg.update(KDEBUG=1, GUI=0)
+    return json.dumps(cfg, ensure_ascii=False, separators=(',', ':')).encode() + b'\n'
+
+
 def prepare_installed(image, root, work):
     """Enable weekly diagnostics on a copy of the FD-installed HDD."""
     partition = work / 'installed.ext2'
@@ -118,12 +126,12 @@ def prepare_installed(image, root, work):
     kernel = debugfs(partition, 'cat /boot/vmkernel.lz4').stdout
     if kernel != (root / 'boot/vmkernel.lz4').read_bytes():
         raise ValueError('FD-installed HDD kernel differs from artifact')
+    cfg = debugfs(partition, 'cat /etc/system.cfg')
+    data = b'{}' if b'File not found' in cfg.stderr else cfg.stdout
+    (root / 'etc/system.cfg').write_bytes(diagnostic_cfg(data))
     debugfs(partition, f'rm {BOOT_LOG}', write=True)
     if debugfs(partition, f'stat {BOOT_LOG}').stdout:
         raise ValueError('could not clear the previous boot.log')
-    cfg = debugfs(partition, 'cat /etc/system.cfg').stdout
-    cfg = re.sub(rb'^[ \t]*(?:KDEBUG|GUI)[ \t]*=[^\n]*\n?', b'', cfg, flags=re.M)
-    (root / 'etc/system.cfg').write_bytes(b'KDEBUG=1\nGUI=0\n' + cfg)
     for name in (*(f'boot/{module}' for module in DIAGNOSTIC_MODULES),
                  'etc/system.cfg', WEEKLY_MARKER.lstrip('/')):
         data = (root / name).read_bytes()

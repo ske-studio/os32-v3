@@ -1,0 +1,136 @@
+#include "userland/shell/cmd_sys.c"
+#include "userland/shell/cmd_script.c"
+
+int sh_exit_flag, sh_exit_code, sh_in_sfs;
+static int result, refused, marker, status, writes, switched, notice, options;
+static int (*command)(int, char **);
+static int count;
+static char **args;
+static const char *key, *value;
+static int existing;
+
+int exec_cmd_interrupted(void) { return 0; }
+int shell_print_kdebug(int verbose) { return 0; }
+void shell_print_help(const char *name) {}
+void sh_refuse(const char *name, int limit)
+{
+    if (limit != SYS_CFG_BYTES - 1) __builtin_trap();
+    refused = 1;
+}
+int sh_refused_take(void)
+{
+    int flag = refused;
+    refused = 0;
+    return flag;
+}
+static void print(u8 attr, const char *fmt, ...)
+{
+    __builtin_va_list ap;
+    __builtin_va_start(ap, fmt);
+    if (!strcmp(fmt, "%s%s")) ++options;
+    if (!strcmp(fmt, "%s") || !strcmp(fmt, "%s\n")) {
+        const char *s = __builtin_va_arg(ap, const char *);
+        notice += !strcmp(s, "GFX が geforce でも GUI が 1 なら自動起動時は pc98\n") ||
+                  !strcmp(s, "この環境では GFX は表示装置の選択に使われません");
+    }
+    __builtin_va_end(ap);
+}
+static int get(const char *k, char *out, u32 cap)
+{
+    if (result) return -1;
+    if (cap < 3) __builtin_trap();
+    memcpy(out, "30", 3);
+    return 1;
+}
+static int save(const char *k, const char *v, int only)
+{
+    ++writes;
+    key = k;
+    value = v;
+    existing = only;
+    return result;
+}
+static int peek(void) { return -1; }
+static u32 tick(void) { return 0; }
+static int change(const char *path) { ++switched; return 0; }
+static void leave(int code) { sh_exit_flag = 1; sh_exit_code = code; }
+static KernelAPI api = {
+    .bootcfg_get = get, .bootcfg_update = save, .kprintf = print,
+    .sys_exit = leave, .sys_switch_shell = change, .kbd_peekkey = peek, .get_tick = tick,
+};
+KernelAPI *g_api = &api;
+int execute_command(const char *line)
+{
+    if (*line == 'M') { ++marker; return 0; }
+    return status = command(count, args);
+}
+
+static int run(int (*fn)(int, char **), int n, char **argv, int rc, int want, int stop, int exit)
+{
+    static char lines[2][SCRIPT_MAX_LINE] = {"command", "Marker"};
+    script_lines = lines;
+    script_line_count = 2;
+    command = fn;
+    count = n;
+    args = argv;
+    result = rc;
+    sh_exit_flag = switched = marker = writes = notice = options = 0;
+    int last;
+    return script_exec(&last) == stop && status == want && marker == (!stop && !exit) &&
+           sh_exit_flag == exit && switched == exit && !sh_exit_code && !refused;
+}
+
+#define CHECK(expr) do { if (!(expr)) return __LINE__; } while (0)
+int main(void)
+{
+    char *debug[] = {"kdebug", "on"};
+    CHECK(run(cmd_kdebug, 2, debug, 0, 0, 0, 0));
+    CHECK(run(cmd_kdebug, 1, debug, 1023, 1, 0, 0));
+    CHECK(run(cmd_kdebug, 2, debug, 1023, 1, 1, 0));
+    CHECK(run(cmd_kdebug, 2, debug, -1, 1, 0, 0));
+    int seconds;
+    CHECK(bootcfg_read_timeout(&api, &seconds) < 0 && !seconds);
+    result = 0;
+    CHECK(bootcfg_read_timeout(&api, &seconds) == 1 && seconds == 30);
+    char *lan[] = {"sfs", "lan", "peer", "auto"};
+    char *gui[] = {"os32gui", "on", "extra"};
+    char *timed[] = {"os32gui", "-t", "00030"};
+    char *gfx[] = {"gfxmode", "diag", "off"};
+    CHECK(run(shell_sfs_lan, 4, lan, 0, 0, 0, 0) && !strcmp(key, "SFS_LAN_PEER") && !*value);
+    CHECK(run(cmd_os32gui, 3, gui, 0, 2, 0, 0) && !writes);
+    CHECK(run(cmd_os32gui, 1, gui, 0, 0, 0, 1) && writes == 1 && existing && !strcmp(value, "0"));
+    CHECK(run(cmd_os32gui, 3, timed, 0, 0, 0, 1) && !existing && !strcmp(value, "30"));
+    for (int i = 0; i < 2; ++i) {
+        int rc = i ? 1023 : -1;
+        CHECK(run(shell_sfs_lan, 4, lan, rc, 1, i, 0));
+        CHECK(run(cmd_os32gui, 2, gui, rc, i, i, 0));
+        CHECK(run(cmd_os32gui, 1, gui, rc, i, i, !i) && writes == 1);
+        CHECK(run(cmd_os32gui, 3, timed, rc, 1, i, 0));
+        CHECK(run(cmd_gfxmode, 3, gfx, rc, 1, i, 0));
+    }
+    gfx[1] = "bogus";
+    CHECK(run(cmd_gfxmode, 2, gfx, 0, 2, 0, 0) && !writes);
+    CHECK(run(cmd_gfxmode, 1, gfx, 0, 2, 0, 0) && !writes);
+#ifdef EXPECT_NO_GFX
+    CHECK(notice && !options);
+#else
+    CHECK(options == 6);
+#endif
+    char *names[] = {"auto", "pc98", "pegc", "cirrus", "geforce", "trident"};
+    for (int i = 0; i < 6; ++i) {
+        gfx[1] = names[i];
+#ifdef EXPECT_NO_GFX
+        CHECK(run(cmd_gfxmode, 2, gfx, 0, 2, 0, 0) && notice && !writes);
+#else
+        CHECK(run(cmd_gfxmode, 2, gfx, 0, 0, 0, 0) && writes && !strcmp(value, names[i]));
+        if (i == 4) CHECK(notice);
+#endif
+    }
+    gfx[1] = "geforce";
+    CHECK(run(cmd_gfxmode, 3, gfx, 0, 2, 0, 0) && !writes);
+#ifndef EXPECT_NO_GFX
+    CHECK(run(cmd_gfxmode, 2, gfx, 1023, 1, 1, 0));
+    CHECK(run(cmd_gfxmode, 2, gfx, -1, 1, 0, 0));
+#endif
+    return 0;
+}

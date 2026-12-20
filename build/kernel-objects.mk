@@ -118,6 +118,7 @@ $(addprefix $(KERNEL_OBJ_PREFIX),sys/dev/video/cirrus/backend_cirrus.o sys/platf
 CORE_KERNEL_INCLUDES = sys/dev/video/trident/trident_module.o sys/dev/video/trident/resources.o sys/dev/ata/cd_body.o sys/dev/ata/cd_module.o sys/dev/net/e82557/lan_body.o sys/dev/net/e82557/lan_module.o sys/dev/sound/pcm86/pcm86_module.o sys/dev/sound/cs4231/pcm_body.o sys/dev/sound/cs4231/pcm_module.o sys/dev/sound/fm/fm_body.o sys/dev/sound/fm/fm_module.o sys/dev/video/cirrus/cirrus_body.o sys/dev/video/cirrus/cirrus_module.o sys/dev/video/geforce/geforce_body.o sys/dev/video/geforce/geforce_module.o sys/dev/video/geforce/geforce_platform.o sys/dev/video/kcg/kcg_body.o sys/dev/video/kcg/kcg_module.o sys/platform/pc98/input/mouse.o sys/dev/block/loop_dev.o sys/dev/net/ne2000/ne2000.o sys/dev/net/ne2000/lgy98.o sys/dev/block/fdc.o sys/fs/serialfs/sfs_session_fg.o lib/sqlite3/os32_sqlite_test.o
 $(addprefix $(KERNEL_OBJ_PREFIX),$(CORE_KERNEL_INCLUDES)): private KERNEL_INCLUDES = $(INC_KERNEL)
 
+$(R1_OBJ)/lib/corejson/core_json.o $(KERNEL_OBJ_PREFIX)lib/corejson/core_json.o: private CFLAGS_BASE += -DNDEBUG
 $(KERNEL_OBJ_PREFIX)%.o: %.c | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS_BASE) $(if $(filter $<,$(LAYOUT_SMALL)),-Os) $(KERNEL_INCLUDES) -c $< -o $@

@@ -20,7 +20,7 @@ def create(output):
         root = work / "root"
         for package in ("MINIMAL", "GUI"):
             unpack_root(ROOT / f"packages/{package}.PKG", root)
-        (root / "etc/system.cfg").write_text("GUI=1\n")
+        (root / "etc/system.cfg").write_text('{"GUI":1}\n')
         cross = Path(os.environ["CROSS_DIR"]) / "bin"
         obj, elf, raw, guest = (work / ("gxexit." + ext) for ext in ("o", "elf", "raw", "bin"))
         subprocess.run([cross / "i386-elf-gcc", "-m32", "-march=i386", "-Os", "-ffreestanding",

@@ -371,6 +371,7 @@ endif
 $(KB_OUT)/sys/dev/ata/ide.o: private KB_TU_FLAGS += -Wno-sign-compare
 $(KB_OUT)/lib/lz4.o: KB_TU_FLAGS += -O0
 $(KB_OUT)/sys/kern/console/console.o: KB_TU_FLAGS = -Wno-sign-compare
+$(KB_OUT)/lib/corejson/core_json.o: private KB_TU_FLAGS += -DNDEBUG
 $(KB_OUT)/%.o: %.c $(KB_OUT)/memmap_layout.h build/targets/ppc-powermac.mk build/sources/hooks.mk $(kb_files)
 	@mkdir -p $(dir $@)
 	$(KB_CC) $(KB_QUOTE_FLAGS) $(KB_FLAGS) $(KB_TU_FLAGS) -c $(call kb_src,$<) -o $@

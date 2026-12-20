@@ -1,5 +1,6 @@
 /* Use the product commands and bind their KAPI slots to the fixture kernel. */
 #include "userland/shell/cmd_mnt.c"
+#include "userland/shell/bootcfg.c"
 #include "userland/shell/cmd_sys.c"
 #include "userland/shell/cmd_fs_shared.c"
 

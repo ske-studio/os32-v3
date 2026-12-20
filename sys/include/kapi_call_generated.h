@@ -349,6 +349,8 @@ static const u8 kapi_fixed_count[] = {
     0, /* v86s_reserved_329 */
     1, /* v86s_end */
     3, /* v86s_run_batch */
+    3, /* bootcfg_get */
+    3, /* bootcfg_update */
 };
 static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* get_tick */
@@ -695,5 +697,7 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* v86s_reserved_329 */
     { KAPI_VALUE_INTEGER }, /* v86s_end */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* v86s_run_batch */
+    { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* bootcfg_get */
+    { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* bootcfg_update */
 };
 #endif

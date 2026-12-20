@@ -150,29 +150,14 @@ fn decimal(s: &[u8]) -> Option<u32> {
     }
     (n <= TIMEOUT_MAX).then_some(n)
 }
+extern "C" {
+    fn bootcfg_read_timeout(api: *const crate::KernelAPI, out: *mut i32) -> i32;
+}
+
 pub fn load_timeout() -> u32 {
-    let mut bytes = [0; crate::CFG_BUF];
-    let a = unsafe { os32api::api() };
-    let fd = unsafe { (a.sys_open)(crate::SYSTEM_CFG.as_ptr(), 0) };
-    if fd < 0 { return 0; }
-    let mut n = 0;
-    let mut failed = false;
-    while n < bytes.len() {
-        let r = unsafe { (a.sys_read)(fd, bytes[n..].as_mut_ptr(), (bytes.len()-n) as u32) };
-        if r < 0 { failed = true; break; }
-        if r == 0 { break; }
-        n += r as usize;
-    }
-    unsafe { (a.sys_close)(fd); }
-    if failed || n == bytes.len() { return 0; }
-    for line in bytes[..n].split(|b| *b == b'\n') {
-        if let Some(equal) = line.iter().position(|b| *b == b'=') {
-            if line[..equal].trim_ascii() == b"GSERIAL_TIMEOUT" {
-                return decimal(line[equal+1..].trim_ascii()).unwrap_or(0);
-            }
-        }
-    }
-    0
+    let mut seconds = 0;
+    unsafe { bootcfg_read_timeout(os32api::api(), &mut seconds); }
+    seconds as u32
 }
 
 #[derive(Debug, PartialEq)]

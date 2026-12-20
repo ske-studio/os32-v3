@@ -67,7 +67,7 @@ def main():
         stage = work / 'root'
         for name in ['boot', 'sys/lib', 'bin', 'etc', 'data', 'tmp', 'home/user']:
             (stage / name).mkdir(parents=True, exist_ok=True)
-        (stage / 'etc/system.cfg').write_text('GUI=1\n')
+        (stage / 'etc/system.cfg').write_text('{"GUI":1}\n')
         for path in ['vmkernel.lz4', 'kdebug.bin', 'sqlite.mod', 'fep.mod', 'cd.mod',
                      'kcg.mod', 'fm.mod', 'pcm.mod', 'pcm86.mod', 'v86.mod', 'lan.mod', 'cirrus.mod',
                      'hwdev.mod', 'geforce.mod', 'trident.mod', 'usb.mod']:

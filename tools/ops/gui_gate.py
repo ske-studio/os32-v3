@@ -26,10 +26,10 @@ v1.2 の台本 (Start / taskbar / dialog / filer / session) は W3〜C5 の結�
 
 CUI へ戻る経路について (G5 で ESC の即時切替と上部バーを撤去した。契約 S6 / 票 W3 §4.1):
   どの台本も Start → "CUI mode" → 確認ダイアログ Yes で戻る (`leave_gshell`)。この経路は
-  `/etc/system.cfg` の `GUI=0` を**永続化する**が、台本は必ず CUI (rshell) から始まり、
+  `/etc/system.cfg` の `"GUI":0` を**永続化する**が、台本は必ず CUI (rshell) から始まり、
   GUI へは `os32gui` コマンドで入る (`enter_gshell`) ので支障は無い。`os32gui` は cfg の
   値に関わらず GUI へ入り、次回の自動起動だけが CUI になる。GUI 自動起動へ戻したい
-  ときは、ゲート後に CUI で `os32gui` を使うか cfg の `GUI=1` を書き戻すこと。
+  ときは、ゲート後に CUI で `os32gui` を使うか cfg の `"GUI":1` を書き戻すこと。
 """
 import argparse
 import json
@@ -80,6 +80,11 @@ def key(seq=None, text=None, escapes=True):
 
 def cmd(line, timeout=60):
     return _cmd_raw(line, timeout)
+
+
+def gui_disabled(reply):
+    body = reply.strip().removeprefix("> cat /etc/system.cfg").strip().removesuffix("\x04")
+    return json.loads(body).get("GUI") == 0
 
 
 def _cmd_raw(line, timeout):
@@ -338,7 +343,7 @@ def leave_gshell(mouse, shots=None, shot_name=None):
     (契約 S6 / 票 W3 §4.1〜4.2)。`shots` と `shot_name` を渡すと、Yes を押す前の
     確認ダイアログを撮る。
 
-    この経路は `/etc/system.cfg` の `GUI=0` を永続化する。台本は CUI から始めて
+    この経路は `/etc/system.cfg` の `"GUI":0` を永続化する。台本は CUI から始めて
     `os32gui` で GUI へ入る前提なので、それで構わない (モジュール先頭の注記を参照)。
     """
     mouse.click(30, tb(mouse.h))
@@ -469,6 +474,9 @@ def scenario_v12_g4(h, shots, do_halt=False):
     ok = leave_gshell(m, shots, "g4_4_cui_confirm")
     cfg = _cmd_raw("cat /etc/system.cfg", 20)
     print("  system.cfg: %s" % " | ".join(l for l in cfg.splitlines() if "GUI" in l))
+    if not gui_disabled(cfg):
+        print("  expected integer GUI 0 in system.cfg")
+        return False
     if do_halt:
         print("[g4] Shut Down -> halt (NP21/W must be restarted by os32-cycle deploy)")
         # leave_gshell が rshell を戻しているので、もう一度閉じてから入る。

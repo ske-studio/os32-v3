@@ -1,10 +1,13 @@
 #include "shell.h"
 #include "cmd_output.h"
 #include "config.h"
+#include "bootcfg.h"
+#include "sys/kern/init/sysconfig.h"
+#include "memmap.h"
 #include "kbd_watch.h"
 #ifndef SH_SYS_MINIMAL
 #include "sys/include/platform_hd_drive.h"
-#include "memmap.h"
+#include "platform_bootgfx.h"
 #ifndef SHELL_AS_APP
 extern void os32_resident_sbrk_stats(u32 out[3]); /* private resident CRT */
 #endif
@@ -261,116 +264,15 @@ usage:
 /*  os32gui — CUI ⇄ GUI シェル切替 (契約 T9 / TASK_K4 作業 0・3)             */
 /* ------------------------------------------------------------------------ */
 
-/* system.cfg 書き換え時に KEY=VALUE 1 行分として確保しておく余白 (バイト)。
- * キーも値も 16 バイト未満の短い識別子しか使わない。 */
-#define CFG_LINE_RESERVE 64
-/* /etc/system.cfg の読み書きバッファ幅 ([C4])。読みは実効 CFG_READ_MAX - 1。 */
-#define CFG_READ_MAX     1024
-#define CFG_OUT_MAX      1152
-/* 起動パーサ (sys/kern/init/sysconfig.c) が読める全体の長さ。ホスト試験で照合。 */
-#define CFG_WRITE_MAX    (CFG_READ_MAX - 1)
 /* 秒×100 tick の期限を符号付き差分で比較できる範囲。 */
 #define GSERIAL_TIMEOUT_MAX (0x7FFFFFFFUL / 100UL)
 
-/* 行 [p, p+len) が "KEY=" (前後空白許容) の代入行か判定する。 */
-static int cfg_line_is_key(const char *p, int len, const char *key)
-{
-    int i = 0;
-    int k = 0;
-    while (i < len && (p[i] == ' ' || p[i] == '\t')) i++;
-    while (key[k]) {
-        if (i >= len || p[i] != key[k]) return 0;
-        i++; k++;
-    }
-    while (i < len && (p[i] == ' ' || p[i] == '\t')) i++;
-    return (i < len && p[i] == '=');
-}
-
-/* /etc/system.cfg の KEY= 行を val に差し替える (無ければ追記)。
- * only_existing なら、キーが無いときはファイルを変えない。
- * 既存の他キー行は保存する。成功で 0、失敗で -1。
- * K4 の os32gui on/off と H2b の gfxmode が共用する。 */
 static int cfg_update_key(const char *key, const char *val, int only_existing)
 {
-    char buf[CFG_READ_MAX];
-    char out[CFG_OUT_MAX];
-    int fd, n, i, o, found = 0;
-
-    /* 既存内容を読む (無ければ空から作る)。
-     * T22: **読み切れなければ書き戻さない**。以前は 1023 バイトで切って
-     * そのまま O_TRUNC で書き戻していたので、1KB を超える設定が消えた。 */
-    n = 0;
-    fd = g_api->sys_open(SYS_SYSTEM_CFG, KAPI_O_RDONLY);
-    if (fd >= 0) {
-        int r = g_api->sys_read(fd, buf, (int)sizeof(buf) - 1);
-        int more = 0;
-        if (r == (int)sizeof(buf) - 1) {
-            char probe;
-            int extra = g_api->sys_read(fd, &probe, 1);
-            if (extra < 0) r = extra;
-            else if (extra > 0) more = 1;
-        }
-        g_api->sys_close(fd);
-        if (r < 0) return -1;
-        if (more) {
-            sh_refuse("system.cfg", (int)sizeof(buf) - 1);
-            return -1;
-        }
-        if (r > 0) n = r;
-    } else if (fd != OS32_ERR_NOTFOUND) return -1;
-
-    /* 行ごとにコピー。旧 KEY= 行は捨てる。 */
-    o = 0;
-    i = 0;
-    while (i < n) {
-        int ls = i;
-        int len;
-        while (i < n && buf[i] != '\n') i++;
-        len = i - ls;          /* 改行を含まない行長 */
-        if (i < n) i++;        /* 改行を飛ばす */
-        if (cfg_line_is_key(&buf[ls], len, key)) {
-            found = 1;
-            continue;
-        }
-        {
-            int k;
-            /* T22: 収まらない行を切って書き戻すと、その行の設定が変わる。 */
-            if (o + len >= (int)sizeof(out) - CFG_LINE_RESERVE) {
-                sh_refuse("system.cfg", (int)sizeof(out) - CFG_LINE_RESERVE);
-                return -1;
-            }
-            for (k = 0; k < len; k++) out[o++] = buf[ls + k];
-            out[o++] = '\n';
-        }
-    }
-
-    /* 引数なし os32gui は、既存のタイムアウトだけ解除する。 */
-    if (only_existing && !found) return 0;
-
-    /* 新しい KEY=VALUE 行を追記 */
-    {
-        int k;
-        int need = 2;                    /* '=' と '\n' */
-        for (k = 0; key[k]; k++) need++;
-        for (k = 0; val[k]; k++) need++;
-        if (o + need > CFG_WRITE_MAX) {
-            sh_refuse("system.cfg", CFG_WRITE_MAX);
-            return -1;
-        }
-        for (k = 0; key[k]; k++) out[o++] = key[k];
-        out[o++] = '=';
-        for (k = 0; val[k]; k++) out[o++] = val[k];
-        out[o++] = '\n';
-    }
-
-    fd = g_api->sys_open(SYS_SYSTEM_CFG, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
-    if (fd < 0) return -1;
-    {
-        int w = g_api->sys_write(fd, out, o);
-        g_api->sys_close(fd);
-        if (w != o) return -1;
-    }
-    return 0;
+    int rc = bootcfg_save(g_api, key, val, only_existing);
+    if (rc == BOOTCFG_TOO_LONG)
+        sh_refuse("system.cfg", SYS_CFG_BYTES - 1);
+    return rc;
 }
 
 static int cfg_set_key(const char *key, const char *val)
@@ -417,38 +319,6 @@ int shell_sfs_lan(int argc, char **argv)
 
 #endif /* !SH_SYS_MINIMAL */
 
-/* Match the boot parser: first KDEBUG assignment, default 0. */
-static int cfg_get_kdebug(int *value)
-{
-    char buf[CFG_READ_MAX];
-    int fd, n, i = 0;
-    *value = 0;
-    fd = g_api->sys_open(SYS_SYSTEM_CFG, KAPI_O_RDONLY);
-    if (fd == OS32_ERR_NOTFOUND) return 0;
-    if (fd < 0) return -1;
-    n = g_api->sys_read(fd, buf, sizeof(buf) - 1);
-    g_api->sys_close(fd);
-    if (n < 0) return -1;
-    while (i < n) {
-        int start = i;
-        while (i < n && buf[i] != '\n') i++;
-        if (cfg_line_is_key(buf + start, i - start, "KDEBUG")) {
-            int j = start, neg = 0;
-            u32 number = 0;
-            while (j < i && buf[j] != '=') j++;
-            j++;
-            while (j < i && (buf[j] == ' ' || buf[j] == '\t')) j++;
-            if (j < i && (buf[j] == '-' || buf[j] == '+')) neg = buf[j++] == '-';
-            while (j < i && buf[j] >= '0' && buf[j] <= '9')
-                number = number * 10 + (u32)(buf[j++] - '0');
-            *value = (int)(neg ? 0U - number : number);
-            return 0;
-        }
-        if (i < n) i++;
-    }
-    return 0;
-}
-
 static int cmd_kdebug(int argc, char **argv)
 {
     int rc = 0;
@@ -465,7 +335,7 @@ static int cmd_kdebug(int argc, char **argv)
         g_api->kprintf(ATTR_GREEN, "KDEBUG=%s (system.cfg)\n", value);
     } else {
         int value;
-        if (cfg_get_kdebug(&value) != 0) {
+        if (bootcfg_read_kdebug(g_api, &value) < 0) {
             g_api->kprintf(ATTR_RED, "%s", "kdebug: failed to read /etc/system.cfg\n");
             return SH_STATUS_ERROR;
         }
@@ -479,15 +349,22 @@ static int cmd_kdebug(int argc, char **argv)
 #ifndef SH_SYS_MINIMAL
 static int cmd_os32gui(int argc, char **argv)
 {
+    const char *timeout = "0";
     if (argc >= 2 && !str_eq(argv[1], "-t")) {
-        /* on|off: system.cfg の GUI= を書き換える (次回起動から有効) */
+        int rc;
+        if (argc != 2) {
+            shell_print_help(argv[0]);
+            return SH_STATUS_USAGE;
+        }
         if (str_eq(argv[1], "on")) {
-            if (cfg_set_key("GUI", "1") == 0)
+            rc = cfg_set_key("GUI", "1");
+            if (rc == 0)
                 g_api->kprintf(ATTR_GREEN, "%s", "GUI enabled at next boot (system.cfg GUI=1)\n");
             else
                 g_api->kprintf(ATTR_RED, "%s", "os32gui: failed to write /etc/system.cfg\n");
         } else if (str_eq(argv[1], "off")) {
-            if (cfg_set_key("GUI", "0") == 0)
+            rc = cfg_set_key("GUI", "0");
+            if (rc == 0)
                 g_api->kprintf(ATTR_GREEN, "%s", "GUI disabled at next boot (system.cfg GUI=0)\n");
             else
                 g_api->kprintf(ATTR_RED, "%s", "os32gui: failed to write /etc/system.cfg\n");
@@ -495,7 +372,7 @@ static int cmd_os32gui(int argc, char **argv)
             shell_print_help(argv[0]);
             return SH_STATUS_USAGE;
         }
-        return 0;
+        return rc == BOOTCFG_TOO_LONG ? SH_STATUS_ERROR : SH_STATUS_OK;
     }
 
     if (argc >= 2) {
@@ -513,16 +390,20 @@ static int cmd_os32gui(int argc, char **argv)
             }
             seconds = seconds * 10UL + (unsigned long)(*s - '0');
         }
+        timeout = argv[2];
+        while (*timeout == '0' && timeout[1]) ++timeout;
     }
     if (sh_in_sfs) {
         g_api->kprintf(ATTR_RED, "%s", "os32gui: refused inside 'sfs run'\n");
         return SH_STATUS_ERROR;
     }
-    if (argc >= 2 && cfg_set_key("GSERIAL_TIMEOUT", argv[2]) != 0) {
+    int rc = cfg_update_key("GSERIAL_TIMEOUT", timeout, argc == 1);
+    if (rc == BOOTCFG_TOO_LONG) return SH_STATUS_ERROR;
+    if (argc >= 2 && rc != 0) {
         g_api->kprintf(ATTR_RED, "%s", "os32gui: failed to write /etc/system.cfg\n");
         return SH_STATUS_ERROR;
     }
-    if (argc == 1 && cfg_update_key("GSERIAL_TIMEOUT", "0", 1) != 0)
+    if (argc == 1 && rc != 0)
         g_api->kprintf(ATTR_YELLOW, "%s",
                        "os32gui: warning: failed to clear GSERIAL_TIMEOUT\n");
 
@@ -543,7 +424,7 @@ static int cmd_os32gui(int argc, char **argv)
 /* ------------------------------------------------------------------------ */
 /*  gfxmode — グラフィクスバックエンドの強制指定 (票 H2b、契約 G5)           */
 /*                                                                          */
-/*  /etc/system.cfg の GFX= を書く。カーネルが起動時に読み、最初の           */
+/*  /etc/system.cfg の GFX を書く。カーネルが起動時に読み、最初の           */
 /*  gfx_init より前に HAL へ渡すので **次回起動から** 有効。                  */
 /*    pc98   9801 プレーン 16 色を強制 (NP21/W は常に PEGC 相当なので、       */
 /*           プレーン経路の回帰試験にはこれが要る)                           */
@@ -554,12 +435,19 @@ static int cmd_os32gui(int argc, char **argv)
 /*    geforce GeForce を明示指定 (GUI=1 では次回起動時に pc98 を選ぶ)       */
 /*    auto   既定。probe 順 (Cirrus → PEGC → 9801)                           */
 /* ------------------------------------------------------------------------ */
+static int gfx_usage(const char *name)
+{
+    shell_print_help(name);
+    if (!bootgfx_options[0])
+        g_api->kprintf(ATTR_YELLOW, "%s\n", BOOTGFX_REASON);
+    for (int i = 0; bootgfx_options[i]; ++i)
+        g_api->kprintf(ATTR_YELLOW, "%s%s", bootgfx_options[i], bootgfx_options[i+1] ? " " : "\n");
+    return SH_STATUS_USAGE;
+}
+
 static int cmd_gfxmode(int argc, char **argv)
 {
-    if (argc < 2) {
-        shell_print_help(argv[0]);
-        return SH_STATUS_USAGE;
-    }
+    if (argc < 2) return gfx_usage(argv[0]);
     if (str_eq(argv[1], "diag")) {
         if (argc != 3 || (!str_eq(argv[2], "stripes") &&
                          !str_eq(argv[2], "altwin") && !str_eq(argv[2], "off"))) {
@@ -573,13 +461,10 @@ static int cmd_gfxmode(int argc, char **argv)
         g_api->kprintf(ATTR_GREEN, "Graphics diagnostic = %s at next boot with a diagnostic image\n", argv[2]);
         return 0;
     }
-    if (!str_eq(argv[1], "pc98") && !str_eq(argv[1], "pegc") &&
-        !str_eq(argv[1], "cirrus") && !str_eq(argv[1], "geforce") &&
-        !str_eq(argv[1], "trident") &&
-        !str_eq(argv[1], "auto")) {
-        shell_print_help(argv[0]);
-        return SH_STATUS_USAGE;
-    }
+    if (argc != 2) return gfx_usage(argv[0]);
+    int i = 0;
+    while (bootgfx_options[i] && !str_eq(argv[1], bootgfx_options[i])) ++i;
+    if (!bootgfx_options[i]) return gfx_usage(argv[0]);
     if (cfg_set_key("GFX", argv[1]) == 0)
         g_api->kprintf(ATTR_GREEN,
                        "Graphics backend = %s at next boot (system.cfg GFX=%s)\n",
@@ -589,7 +474,7 @@ static int cmd_gfxmode(int argc, char **argv)
         return SH_STATUS_ERROR;
     }
     if (str_eq(argv[1], "geforce"))
-        g_api->kprintf(ATTR_YELLOW, "%s", "GUI=1 selects pc98 at next boot\n");
+        g_api->kprintf(ATTR_YELLOW, "%s", "GFX が geforce でも GUI が 1 なら自動起動時は pc98\n");
     return 0;
 }
 
@@ -726,7 +611,7 @@ static const ShellCmd sys_cmds[] = {
     { "ide",    cmd_ide,    "[0-3]",         "Show IDE drive geometry" },
     { "format", cmd_format, "<0-3|hdN|lo0-lo3> [SECTORS]", "Format a drive to ext2" },
     { "os32gui",cmd_os32gui,"[on|off|-t seconds]", "Switch to GUI shell now, or set GUI at boot" },
-    { "gfxmode",cmd_gfxmode,"pc98|pegc|cirrus|geforce|trident|auto|diag stripes|altwin|off","Force the graphics backend at next boot" },
+    { "gfxmode",cmd_gfxmode,"<backend>|diag stripes|altwin|off","Force the graphics backend at next boot" },
     { "gfinit", shell_cmd_gfinit, "inspect <sid> | abort <sid> --allow-write", "Inspect GF ROM or release the session" },
     { "gf2", shell_cmd_gf2, "status|start|reference|stop|recover|cycle|bad-handle|bad-method|vblank", "Observe the current GeForce layer-2 owner" },
     { "tri", shell_cmd_tri, "all|modes|mode <n>|dpms|cursor|cpu32|poll", "Run the Trident diagnostics (kdebug)" },

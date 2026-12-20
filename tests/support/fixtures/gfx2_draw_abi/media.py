@@ -58,7 +58,7 @@ def check_partition(image, offset, partition, expected):
 def pc98_media(root, probes, output, work):
     unpack_root(ROOT / "packages/MINIMAL.PKG", root)
     # Use the resident CUI shell so the independent probe is the only GUI client.
-    (root / "etc/system.cfg").write_text("GUI=0\n")
+    (root / "etc/system.cfg").write_text('{"GUI":0}\n')
     add_file(root, STATIC_PROBE, probes / "static.bin")
     add_file(root, SHLIB_CHILD, probes / "child.bin")
     original = probes / "libos32gui.bin"

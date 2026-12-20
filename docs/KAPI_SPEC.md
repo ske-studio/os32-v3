@@ -1,4 +1,4 @@
-# KernelAPI v104 仕様書
+# KernelAPI v105 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **104** |
-| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 344 (うち予約 1)・空き 40) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
+| 現在のバージョン | **105** |
+| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 346 (うち予約 1)・空き 38) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
 
@@ -151,6 +151,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v99 | 実装 | GUI wire 3 への切替で公開型を変更。ABI 世代 4、shlib protocol 3。関数表の変更なし。 | gfx-lib2 詳細8 M2a-2 |
 | v100 | 実装 | PC-98 の第二段保守用に `ide_flush` を slot 364 に追加。ABI 世代 4。 | [第二段の保守](03_disk.md#既設-hdd-の第二段の保守) |
 | v104 | 実装 | gfx2_display_enter の mode に GFX2_ENTER_BUILTIN を追加。スロットと署名は維持。 | [HAL_PLAN](tasks/v3/HAL_PLAN.md) |
+| v105 | 実装 | system.cfg の JSON 取得と更新 (slot 344, 345)。 | §3-5 |
 | v103 | 実装 | 旧描画23口を削除し、残る344口を分野順に再配置。ABI 世代 5。 | [gfx-lib2 R1-2](decisions/gui/GFX_LIB2_D8_DESIGN.md) |
 | v102 | 実装 | 標準4面の専用表示 pc98_display を slot 366 に追加。ABI 世代 4。 | [PC-98 専用表示](decisions/gui/PC98_LEGACY_DESIGN.md) |
 | v101 | 実装 | マウント中の hd0 ルートの開始 LBA を読む `hd0_root_lba` を slot 365 に追加。ABI 世代 4。 | [第二段の保守](03_disk.md#既設-hdd-の第二段の保守) |
@@ -729,8 +730,19 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 | 0x55C | v86s_reserved_329 | `int(void)` |
 | 0x560 | v86s_end | `int(u32 sid)` |
 | 0x564 | v86s_run_batch | `int(u32 sid, const void *in, void *batch)` |
+| 0x568 | bootcfg_get | `int(const char *key, char *out, u32 cap)` |
+| 0x56C | bootcfg_update | `int(const char *key, const char *val, int only_existing)` |
 
 <!-- KAPI functions end -->
+
+### 起動設定の取得と更新 (v105)
+
+両機種で `/etc/system.cfg` は UTF-8 の JSON オブジェクト。BOM なし、ルート込み 32 段まで、空白を含め 1 以上 `SYS_CFG_PAGES * MEM_PAGE_SIZE` 未満のバイト数 (既定上限 4095)。ほかの設定ファイルは行形式のまま。旧設定は原文を退避し、ホストで `python3 tools/convert_system_cfg.py 原文 出力先` を使う。コメントは原文に残る。移せない値はエラーで出力を変更しない。
+
+- `bootcfg_get` は直下の指定名の初出を引用符なしで返す。cap は正、cap−1 バイトまでと NUL。成功 1、ファイルやキーの欠落・個別不正 0、文書不正・過長・読取や確保の失敗 −1。成功以外は空文字列。
+- `bootcfg_update` は検証後に初出の値だけを交換する。未知名・後続の重複・空白は維持する。不在なら追加し、ファイルがなければ作る。only_existing が非ゼロなら不在時は何もしない。成功 0、入力文書または更新結果の過長 +1023、その他の失敗は負。文書不正なら保存しない。切詰め後の短い書込みも失敗で、原状は保証しない。
+- key と val はそれぞれ NUL 込み 256 バイトまで。GUI、KDEBUG、BOOTSERIAL、CONSOLE_DUAL、E82557、E82557_PHYVENDOR、USBDIAG、SFS_LAN は 0 または 1。GSERIAL_TIMEOUT は 0〜21474836 秒。整数は数字だけで、更新時に秒の先頭ゼロを除く。
+- 文字列はエスケープなしの印字 ASCII。GFX と GFXDIAG は未知語も取得可。更新は順に auto/pc98/pegc/cirrus/geforce/trident と stripes/altwin/off に限る。SFS_LAN_PEER は空かコロン区切りの 16 進 2 桁 6 組。
 
 ## §4 KernelAPI 構造体レイアウト
 
@@ -815,6 +827,7 @@ hash・リンク入力を記録する。空の apps/game は除外と明記し�
 
 | 公開入口 (括弧内は複数の NUL 引数) | 担当・接続先 | 扱い |
 |---|---|---|
+| `bootcfg_get` (key), `bootcfg_update` (key/val) | `sys/kapi/kapi_strings.c` → 起動設定 | 各 256 B、全入力を写してから wrapper へ |
 | `kprintf` (fmt / `%s` / `...`) | T4b-8 表示群、`sys/kapi/kapi_print.c` → `kvprintf` | 今回 B1 接続。契約は [下記](#kprintf-の-cpl3-入力境界-t4b-8) |
 | `sys_unlink`, `sys_unlink_target`, `sys_same_file` (first/second), `sys_rename` (oldpath/newpath), `sys_mkdir`, `sys_rmdir`, `sys_chdir`, `sys_open`, `sys_stat`, `sys_redirect_fd` | T4b-8 パス群、生成 wrapper → VFS/redirect | B1 接続済み。保存 USER caller で全入力を写してから wrapper へ |
 | `sys_mount` (prefix/dev/fs), `sys_umount`, `sys_umount_checked`, `sys_is_mounted`, `vfs_devname` | T4b-8 マウント群、生成 wrapper → VFS | B1 接続済み。prefix/dev/fs の全入力を写してから副作用へ |
