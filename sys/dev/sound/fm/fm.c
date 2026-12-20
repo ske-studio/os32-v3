@@ -8,6 +8,7 @@
 /* ======================================================================== */
 
 #include "fm.h"
+#include "opn_chip.h"
 #include "io.h"
 #include "memmap.h"
 
@@ -141,7 +142,7 @@ void opn_init(void)
     }
 
     /* タイマー停止 */
-    opn_write(OPN_REG_TIMER_CTRL, OPN_TIMER_STOP);
+    opn_stop_timers();
 
     /* プリスケーラ標準設定 (FM:1/6, SSG:1/4) */
     opn_write(OPN_REG_PRESCALER, 0);

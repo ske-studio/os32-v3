@@ -1,8 +1,12 @@
 /* AV_HAL_DESIGN, addendum 2 §§2,5. PC9800Bible §2-13 bus waits;
  * Yamaha YM2608 Application Manual §2-8-3 and BSD ymfm (C0 findings). */
 #include "opn_chip.h"
+#include "fm_module.h"
 #include "fm.h"
 #include "io.h"
+#include "os32_opna/opna_kernel.h"
+
+static u8 timer_control, timer_flags;
 
 static unsigned banks(const struct opn_chip *c)
 {
@@ -29,6 +33,10 @@ static int opn_write_checked(unsigned bank, u8 reg, u8 value)
         if (ok) {
             outp(bank ? OPNA_BANK1_DATA : OPN_DATA, value);
             io_wait_n(20);
+            if (!bank && reg == OPN_REG_TIMER_CTRL) {
+                timer_control = value & ~0x30;
+                timer_flags &= ~(value >> 4);
+            }
         }
     }
     irq_restore(flags);
@@ -38,6 +46,7 @@ static int opn_write_checked(unsigned bank, u8 reg, u8 value)
 static int chip_write(void *ctx, const SND2_RegW *w, u32 n)
 {
     struct opn_chip *c = ctx;
+    int start = 0;
     unsigned count = banks(c);
     if (!count || n > 256 || (!w && n))
         return OS32_ERR_INVAL;
@@ -46,6 +55,17 @@ static int chip_write(void *ctx, const SND2_RegW *w, u32 n)
             return OS32_ERR_INVAL;
     for (u32 i = 0; i < n; ++i) {
         u8 reg = w[i].reg, value = w[i].val;
+        if (c->state && w[i].bank && reg <= 0x10) {
+            if (!reg && (value & 0x80) && !c->streaming) {
+                int rc = fm_adpcm_prepare(c);
+                if (rc < 0) return rc;
+                start = 1;
+            }
+            unsigned flags = irq_save();
+            opna_b_write(c->state, 0x100 + reg, value);
+            irq_restore(flags);
+            continue;
+        }
         if (!w[i].bank) {
             if (reg == 0x0e || reg == 0x0f)
                 continue;
@@ -59,7 +79,11 @@ static int chip_write(void *ctx, const SND2_RegW *w, u32 n)
         if (!opn_write_checked(w[i].bank, reg, value))
             return i;
         if (!w[i].bank && reg == 0x29 && count == 2)
-            c->irq_shadow = value;
+            c->shared->irq_shadow = value;
+    }
+    if (start) {
+        int rc = snd2_stream_start(c->stream);
+        if (rc < 0) return rc;
     }
     return n;
 }
@@ -68,14 +92,23 @@ static int chip_read(void *ctx, u32 bank, u32 what, u32 reg)
 {
     if (bank >= banks(ctx) || (what != 1 && what != 2))
         return OS32_ERR_INVAL;
+    struct opn_chip *c = ctx;
     unsigned addr = bank ? OPNA_BANK1_ADDR : OPN_ADDR;
-    if (what == 1)
-        return inp(addr);
+    if (what == 1) {
+        unsigned flags = irq_save();
+        int value = inp(addr) | timer_flags;
+        if (bank && c->state)
+            value = (value & OPN_BUSY) | opna_b_status(c->state, value & 3);
+        irq_restore(flags);
+        return value;
+    }
     if (reg > 255)
         return OS32_ERR_INVAL;
     unsigned flags = irq_save();
     int value = OS32_ERR_IO;
-    if (ready()) {
+    if (bank && c->state && reg <= 0x10)
+        value = opna_b_read(c->state, 0x100 + reg);
+    else if (ready()) {
         outp(addr, reg);
         io_wait_n(6);
         if (ready())
@@ -89,7 +122,8 @@ static int chip_quiet(void *ctx)
 {
     unsigned count = banks(ctx);
     struct opn_chip *chip = ctx;
-    if (chip->fifo_port)
+    if (chip->state) fm_adpcm_quiet(chip);
+    if (chip->fifo_port && !chip->shared->pcm)
         outp(chip->fifo_port, 0); /* Stop playback and disable/ack FIFO IRQ. */
     if (!count)
         return OS32_ERR_IO;
@@ -115,28 +149,44 @@ static int chip_quiet(void *ctx)
     return ready() ? 0 : OS32_ERR_IO;
 }
 
+/* IRQ12 also fires for timer flags on NP21/W even with 29h masked.
+ * The caller holds IF clear. Preserve polling until an explicit clear. */
+int opn_collect_timers(void)
+{
+    u8 bits = inp(OPN_STATUS) & 3;
+    if (!bits) return 0;
+    u8 saved = timer_flags | bits;
+    opn_write_checked(0, OPN_REG_TIMER_CTRL, timer_control | (bits << 4));
+    timer_flags = saved;
+    return 1;
+}
+
+int opn_stop_timers(void)
+{
+    return opn_write_checked(0, OPN_REG_TIMER_CTRL, OPN_TIMER_STOP);
+}
+
+int opn_initialize_board(u8 shadow)
+{
+    return opn_stop_timers() &&
+           opn_write_checked(0, 0x29, shadow & ~3u);
+}
+
 static int chip_close(void *ctx)
 {
     struct opn_chip *c = ctx;
-    if (banks(c) == 2)
-        outp(OPNA_ID_PORT, c->saved_id);
+    if (c->supplement) fm_adpcm_close(c);
+    c->shared->drop();
     return 0;
 }
 
 static int chip_open(void *ctx)
 {
     struct opn_chip *c = ctx;
-    if (banks(c) == 2) {
-        c->saved_id = inp(OPNA_ID_PORT);
-        outp(OPNA_ID_PORT, c->saved_id | 1);
-        u8 masked = c->irq_shadow & ~3u;
-        if (!opn_write_checked(0, 0x29, masked)) {
-            chip_close(c);
-            return OS32_ERR_IO;
-        }
-        c->irq_shadow = masked;
-    }
-    int rc = chip_quiet(c);
+    int rc = c->shared->take();
+    if (rc) return rc;
+    if (c->supplement) rc = fm_adpcm_open(c);
+    if (!rc) rc = chip_quiet(c);
     if (rc < 0)
         chip_close(c);
     return rc;
@@ -149,6 +199,7 @@ static int chip_caps(void *ctx, SND2_ChipCaps *out)
     if (!count || !out)
         return OS32_ERR_INVAL;
     int opna = count == 2;
+    c->supplement = opna && c->is86 && !c->adpcm_256k && fm_adpcm_output() >= 0;
     *out = (SND2_ChipCaps){
         .size = sizeof(*out), .kind = SND2_KIND_FM,
         .chip = opna ? SND2_CHIP_OPNA : SND2_CHIP_OPN,
@@ -159,6 +210,10 @@ static int chip_caps(void *ctx, SND2_ChipCaps *out)
         .flags = SND2_CHF_PROBED | (opna ? SND2_CHF_RHYTHM : 0) |
                  ((opna || !c->shared_irq) ? SND2_CHF_TIMER : 0)
     };
+    if (opna && c->is86 && (c->adpcm_256k || c->supplement)) {
+        out->flags |= SND2_CHF_ADPCM;
+        out->adpcm_bytes = OPNA_ADPCM_BYTES;
+    }
     return 0;
 }
 
@@ -236,6 +291,13 @@ static int ram_point(unsigned point, int writing)
 
 void opn_probe_ram(struct fm_probe_record *record)
 {
+    /* FreeBSD pcm86.c 1876-1894, A0: both sources use IRQ12. */
+    struct opn_chip probe = {.model = OPN_PROBE_OPNA};
+    unsigned flags = irq_save();
+    int setting = chip_read(&probe, 0, 2, SSG_REG_MIXER);
+    if (setting >= 0) setting = chip_read(&probe, 0, 2, 0x0e);
+    record->irq12 = setting >= 0xc0;
+    irq_restore(flags);
     u8 saved = inp(OPNA_ID_PORT);
     outp(OPNA_ID_PORT, saved | 1);
     int ok = opn_write_checked(0, 0x29, 0);

@@ -3,6 +3,11 @@
 #define PLATFORM_FM_PROBE_H
 #include "irq.h"
 
+extern int platform_fm_native, platform_fm_guest;
+int platform_fm_irq12_claim(irq_handler_fn handler);
+void platform_fm_irq12_ready(void);
+void platform_fm_irq12_drop(irq_handler_fn handler);
+int platform_fm_irq12_held(void);
 void platform_fm_block_irq12(void);
 void platform_fm_release_irq12(void);
 int platform_fm_irq12_released(void);

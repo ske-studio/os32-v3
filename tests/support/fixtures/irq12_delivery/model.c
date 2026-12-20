@@ -14,6 +14,8 @@
 #include "v86_call.h"
 #include "module.h"
 #include "sys/dev/sound/fm/fm_module.c"
+#include "opn_chip.h"
+#include "no_pcm.h"
 
 extern void fire_2(void), fire_12(void), fire_13(void);
 volatile u32 kctx_irq_depth, tick_count;
@@ -232,9 +234,25 @@ void __wrap_v86_reflect_irq(u32 *frame, u32 irq)
         __real_v86_reflect_irq(guest, irq);
     }
 }
-unsigned inp(unsigned port) { return port == 10 ? slave_mask : 255; }
+static unsigned board_id, address, flags_ab, ctrl, irq29, fifo86, refills, opn_reads;
+unsigned inp(unsigned port)
+{
+    if (port == OPNA_ID_PORT) return board_id;
+    if (port == 0x188) return flags_ab;
+    if (port == 0x18a) ++opn_reads;
+    if (port == OPNA_BANK1_ADDR) return flags_ab | 8;
+    return port == 10 ? slave_mask : 255;
+}
 void outp(unsigned port, unsigned value)
 {
+    if (port == OPNA_ID_PORT) board_id = value;
+    if (port == 0x188) address = value;
+    if (port == 0x18a && address == 0x27) {
+        ctrl = value;
+        flags_ab &= ~(value >> 4);
+    }
+    if (port == 0x18a && address == 0x29) irq29 = value;
+    if (port == 0xa468) fifo86 = value;
     if (port == 10) {
         ++slave_writes;
         slave_mask = value;
@@ -356,6 +374,11 @@ int pgalloc_free_n_owner(u32 owner, u32 pfn, int pages)
     require(pfn == (u32)fm_ram / 4096 && pages == sizeof fm_ram / 4096, "ADPCM release");
     return 0;
 }
+void *kmemcpy(void *dst, const void *src, u32 n)
+{
+    for (u32 i = 0; i < n; ++i) ((u8 *)dst)[i] = ((const u8 *)src)[i];
+    return dst;
+}
 void *kmemset(void *p, int value, u32 bytes)
 {
     for (u32 i = 0; i < bytes; ++i) ((u8 *)p)[i] = value;
@@ -393,6 +416,7 @@ int kapi_snd2_dev_info(u32 index, SND2_DevInfo *info)
 }
 int __wrap_v86_boot_prepare(const char *path, const char *second, struct v86_context *ctx)
 {
+    require(platform_fm_guest, "guest preparation");
     require(cr3 == 0x4000 && !v86_session.open, "boot address space");
     ++opens;
     v86_pic_reset();
@@ -566,8 +590,112 @@ static void fixed_lines(void)
     irq_dispatch(14);
     require(order == 3, "existing PCI registration");
 }
+static int service86(int no_timer)
+{
+    if (!(fifo86 & 0x20) || !(no_timer || (fifo86 & 0x10))) return IRQ_NONE;
+    ++refills;
+    fifo86 &= ~0x10;
+    flags_ab |= 1; /* Timer A during the refill. */
+    return IRQ_HANDLED;
+}
+
+static unsigned silences;
+static void silence_ssg(void) { ++silences; }
+const u32 *module_exports(struct module_handle handle)
+{
+    static const u32 exports;
+    return &exports;
+}
+int res_owner_get(void) { return 1; }
+
+static void shared86(void)
+{
+    struct opn_chip c = {.model = OPN_PROBE_OPNA, .shared = &board, .fifo_port = 0xa468};
+    const SndChipBackend *be = &opn_chip_backend;
+    SND2_RegW start_timer[] = {{.reg = 0x29, .val = 0x83}, {.reg = 0x27, .val = 0x8a}};
+    SND2_RegW clear = {.reg = 0x27, .val = 0x20};
+    candidate.initialize_board = opn_initialize_board;
+    candidate.collect_timers = opn_collect_timers;
+    candidate_valid = 1;
+    boot_probe.native_model = OPN_PROBE_OPNA;
+    boot_probe.fifo_port = 0xa468;
+    boot_probe.irq12 = 1;
+    board_id = 0x42;
+    platform_fm_guest = 1;
+    require(be->open(&c) == OS32_ERR_BUSY && fm_pcm86_open(service86) == OS32_ERR_BUSY &&
+            !platform_fm_native, "guest busy");
+    platform_fm_guest = 0;
+    for (int first = 0; first < 2; ++first) {
+        if (first) {
+            require(!be->open(&c) && be->write(&c, start_timer, 2) == 2, "FM first");
+#ifdef CLOCK_GUEST
+            require(v86_boot2("busy", 0) == OS32_ERR_BUSY, "FM blocks boot");
+#endif
+            flags_ab = 2;
+        } else {
+            ctrl = irq29 = 255;
+            flags_ab = 3;
+        }
+        require(!fm_pcm86_open(service86) && board_id == 0x43 && (slave_mask & 16) &&
+                !platform_irq_reserved(12) && !flags_ab, "masked registration");
+        require(!platform_fm_irq12_released(), "native reused absent");
+        if (!first) require(ctrl == 0x30 && !irq29 && !opn_reads, "guest timer reset");
+        else require(ctrl == 0xaa && be->read(&c, 0, 1, 0) == 2, "pending B");
+        fifo86 = 0xa0;
+        fm_pcm86_ready();
+        require(!(slave_mask & 16), "IRQ unmasked");
+        V86_Begin b = {.size = sizeof b, .flags = V86S_FM_SOFT};
+        u32 sid;
+        require(v86s_begin(&b, &sid) == OS32_ERR_BUSY, "native busy");
+        if (!first)
+            require(!be->open(&c) && be->write(&c, start_timer, 2) == 2, "PCM first");
+        require(fifo86 == 0xa0, "active FIFO stopped");
+        unsigned before = refills;
+        flags_ab = 2;
+        delivery(0, 0);
+        require(!flags_ab && ctrl == 0xaa && irq29 == 0x80 && refills == before, "FM only");
+        delivery(0, 0);
+        require(!flags_ab && refills == before + 1, "IRQ12 without timer or FIFO flag");
+        fifo86 |= 0x10;
+        flags_ab = 2;
+        delivery(0, 0);
+        require(!flags_ab && refills == before + 2 && be->read(&c, 1, 1, 0) == 11,
+                "simultaneous IRQ");
+        if (first) fm_pcm86_close();
+        require(board_id == 0x43 && be->read(&c, 0, 1, 0) == 3 &&
+                be->write(&c, &clear, 1) == 1 && be->read(&c, 0, 1, 0) == 1, "saved flags");
+        require(!be->quiet(&c) && !be->close(&c), "FM release");
+        if (!first) {
+            require(fifo86 == 0xa0 && board_id == 0x43, "active FIFO stopped");
+            fm_pcm86_close();
+        }
+        require(board_id == 0x42 && !platform_fm_native && platform_irq_reserved(12) &&
+                (slave_mask & 16), "final restore");
+    }
+    SND2_DevInfo info = {.kind = SND2_KIND_FM};
+    int dev = snd2_chip_register(be, &c, &info);
+    require(dev >= 0, "register native FM");
+    snd2_refresh_fm_caps();
+    SND2_ChipCaps caps;
+    require(!snd2_chip_caps(dev, &caps, sizeof caps) && caps.dev == (u32)dev &&
+            caps.chip == SND2_CHIP_OPNA, "refreshed FM identity");
+    candidate.ssg_all_off = silence_ssg;
+    platform_fm_guest = 1;
+    ssg_v86_all_off(); /* guest entry */
+    ssg_v86_all_off(); /* guest exit, before release */
+    require(platform_fm_guest && !platform_fm_native, "V86 ownership");
+    platform_fm_guest = 0;
+    u32 handle;
+    require(!snd2_chip_dev_info(0, &info) && !(info.flags & SND2_DEV_FAULTED) &&
+            !snd2_chip_open(dev, &handle) && silences == 2, "native FM after V86");
+    require(!snd2_chip_close(handle) && !snd2_chip_unregister(dev), "release native FM");
+    boot_probe = (struct fm_probe_record){0};
+    candidate_valid = 0;
+}
+
 void _start(void)
 {
+    shared86();
     vm = 1;
     require(!irq_register(14, handler, (void *)3, IRQ_F_SHARED), "PCI registration");
     delivery(0, 12);
@@ -822,6 +950,7 @@ static void physical_boot_probe(void)
     caller_slot.parent = APP_ID_SHELL;
     caller_slot.as = &caller_as;
     require(kernel_clock_boot() == -1 && physical_attempts == 1, "physical boot uses direct path");
+    require(!platform_fm_guest, "failed boot released sound");
 }
 
 static void interrupted_boots(void)
@@ -869,6 +998,7 @@ void soft_opna_release(struct soft_opna *fm) { __builtin_trap(); }
 #ifdef CLOCK_GUEST
 int v86_bios_attach_disk(const char *path)
 {
+    require(platform_fm_guest, "physical preparation");
     ++physical_attempts;
     return -1;
 }

@@ -50,8 +50,8 @@ CONSTANTS = dict(
 )
 # Consecutive section/table descriptors are (offset, size/count) word pairs.
 PAIR_STRIDE = HEADER_FIELDS.index('RO_OFF') - HEADER_FIELDS.index('TEXT_OFF')
-# Preserve existing IDs; GF_DRIVER P5 appends GEFORCE.
-MODULE_RECORD_CAP = 14
+# Preserve existing IDs; PCM86 follows USB.
+MODULE_RECORD_CAP = 15
 KDEBUG_OPS_NAMES = (
     'selftest_run', 'selftest_post_exec', 'selftest_post_unicode',
     'selftest_post_probe', 'crt_diag_bootlog', 'gcap_capture',
@@ -135,7 +135,7 @@ COMPONENTS = (
         dependencies=(), required=False,
         module_id=6, phase=CONSTANTS['PHASE_POST_ROOT'],
         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
-        stop_allowed=0, positional_imports=0, ops_version=5, ops_slots=1,
+        stop_allowed=0, positional_imports=0, ops_version=6, ops_slots=1,
         image_max=65536, mem_max=65536,
         reloc_max=2048, export_max=1, load_span_max=81920,
         init_symbol='fm_module_init', imports_symbol='fm_import_slots',
@@ -232,6 +232,15 @@ COMPONENTS = (
          reloc_max=2048, export_max=1,
          init_symbol='usb_module_init', imports_symbol='usb_import_slots',
          ops_symbol='usb_module_ops', ops_names=('initialize',)),
+
+    dict(name='PCM86', path='/boot/pcm86.mod', dependencies=(), required=False,
+         module_id=15, phase=CONSTANTS['PHASE_POST_ROOT'],
+         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+         stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+         image_max=65536, mem_max=65536, load_span_max=81920,
+         reloc_max=2048, export_max=1,
+         init_symbol='pcm86_module_init', imports_symbol='pcm86_import_slots',
+         ops_symbol='pcm86_module_ops', ops_names=('initialize',)),
 )
 
 

@@ -25,6 +25,7 @@
 #include "../../../kern/module/module.h"
 #include "platform_device.h"
 #include "platform_irq.h"
+#include "platform_fm_probe.h"
 #include "../../../arch/x86/kernel/idt.h"
 #include "kprintf.h"
 #include "io.h"
@@ -928,6 +929,7 @@ u32 v86_boot_irq     = 0;   /* ゲストへ反射した IRQ 回数 */
 int v86_boot_prepare(const char *path, const char *second, struct v86_context *ctx)
 {
 
+    if (platform_fm_native) return OS32_ERR_BUSY;
     if (v86_gui_refuse()) return -1;    /* 票 T8-2 */
 
     if (v86_bios_attach_disk(path) != 0) {

@@ -102,7 +102,9 @@ int irq_dispatch_line(struct irq_line *ln, unsigned int irq)
     if (ln == 0) return 0;
     if (ln->count >= IRQ_SHARED_MIN_HANDLERS) ln->shared_dispatch++;
 
-    for (pass = 0; pass < IRQ_DISPATCH_PASSES; pass++) {
+    /* 登録が 2 本以上の線だけ再走査する。単独の線の残件は装置側で拾う。 */
+    int passes = ln->count < IRQ_SHARED_MIN_HANDLERS ? 1 : IRQ_DISPATCH_PASSES;
+    for (pass = 0; pass < passes; pass++) {
         int round = 0;
         int i;
         int n = (int)ln->count;

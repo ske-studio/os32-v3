@@ -79,7 +79,10 @@ filesystem:
     - host: build/out/fm.mod
       guest: /boot/fm.mod
       tags: [core]
-    # --- Paired PCM (also on FD) ---
+    # --- Paired PCM (excluded from rescue FD) ---
+    - host: build/out/pcm86.mod
+      guest: /boot/pcm86.mod
+      tags: [core]
     - host: build/out/pcm.mod
       guest: /boot/pcm.mod
       tags: [core]

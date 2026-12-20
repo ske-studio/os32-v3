@@ -71,6 +71,8 @@
 #include "fd_redirect.h"
 #include "pipe_buffer.h"
 #include "../../dev/sound/fm/fm_module.h"
+#include "../../hal/sound/snd2_int.h"
+#include "../../dev/sound/pcm86/pcm86_module.h"
 #include "../../dev/sound/cs4231/pcm_module.h"
 #include "../../dev/net/e82557/lan_module.h"
 #include "../../dev/video/cirrus/cirrus_module.h"
@@ -254,10 +256,13 @@ void platform_boot_machine(void)
     tvram_print(9, 4, "SND..", TATTR_GREEN);
     kprintf(KLOG_ATTR, "[BOOT] fm_module_load...\n");
     int snd_rc = fm_module_load();
-    soft_opna_register();
+    if (!snd_rc && fm_boot_probe()->fifo_port && fm_boot_probe()->irq12)
+        pcm86_module_load();
     if (memory_boot_dma_available()) {
         pcm_module_load();
     }
+    snd2_refresh_fm_caps();
+    soft_opna_register();
     tvram_print(14, 4, snd_rc ? "-- " : "OK ", TATTR_WHITE);
     kprintf(KLOG_ATTR, "[BOOT] snd module rc=%d\n", snd_rc);
 

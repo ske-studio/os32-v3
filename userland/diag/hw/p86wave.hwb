@@ -1,0 +1,72 @@
+# mode=0 selects 32h; mode=1 selects 30h.
+# Record default DAC. Mode 32h: first L (+1201/-1201), then R (+0802/-0802).
+# Byte swap changes amplitudes to 0112/FFED and 0208/FEF7. Compare mode 30h.
+# 22050 Hz, 32/64 frames per cycle. Check LR bit0 during playback and at rest.
+# NP21/W 86 only, cold boot, no other audio. See pcm86.md (F/O).
+ioread8 port 0xa460 -> old
+if (old & 0xf0) != 0x40 goto done
+iowrite8 port 0xa460 old | 1
+ioread8 port 0xa468 -> ctl
+if ctl == 0xff goto restore
+let rate = 2
+if mode == 1 goto alt
+let mode = 0x32
+goto setup
+label alt
+let mode = 0x30
+label setup
+iowrite8 port 0xa468 rate
+iowrite8 port 0xa468 rate | 8
+iowrite8 port 0xa468 rate
+ioread8 port 0xa466 -> resetstat
+ioread8 port 0xa46a -> fmt
+iowrite8 port 0xa46a (fmt & 0x88) | mode
+ioread8 port 0xa46a -> actual
+let frames = 4096
+label left
+let sign = (frames - 1) & 16
+if sign == 0 goto lneg
+iowrite8 port 0xa46c 0x12
+iowrite8 port 0xa46c 1
+goto lpad
+label lneg
+iowrite8 port 0xa46c 0xed
+iowrite8 port 0xa46c 0xff
+label lpad
+iowrite8 port 0xa46c 0
+iowrite8 port 0xa46c 0
+let frames = frames - 1
+if frames != 0 goto left
+let frames = 4096
+label right
+iowrite8 port 0xa46c 0
+iowrite8 port 0xa46c 0
+if ((frames - 1) & 32) == 0 goto rneg
+iowrite8 port 0xa46c 8
+iowrite8 port 0xa46c 2
+goto next
+label rneg
+iowrite8 port 0xa46c 0xf7
+iowrite8 port 0xa46c 0xfe
+label next
+let frames = frames - 1
+if frames != 0 goto right
+ioread8 port 0xa466 -> full
+iowrite8 port 0xa468 0x82
+let n = 32
+label sample
+ioread8 port 0xa466 -> lr
+let n = n - 1
+if n != 0 goto sample
+wait us 500000
+iowrite8 port 0xa468 2
+ioread8 port 0xa466 -> idle
+wait us 101
+ioread8 port 0xa466 -> idle2
+iowrite8 port 0xa468 0
+iowrite8 port 0xa468 8
+iowrite8 port 0xa468 0
+label restore
+iowrite8 port 0xa460 old
+label done
+end

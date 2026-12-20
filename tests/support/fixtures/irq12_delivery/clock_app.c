@@ -174,7 +174,7 @@ int snd2_dev_info(u32 index, SND2_DevInfo *out)
 {
     if (index) return -1;
     out->kind = SND2_KIND_PCM_OUT;
-    out->flags = SND2_DEV_READY;
+    out->flags = SND2_DEV_READY | SND2_DEV_DEFAULT;
     out->dev = 0;
     return 0;
 }

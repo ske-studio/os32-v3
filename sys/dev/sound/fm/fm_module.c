@@ -74,6 +74,95 @@ static FmModuleApi candidate;
 static int candidate_valid;
 extern int res_owner_get(void);
 
+static int take_fm(void);
+static void drop_fm(void);
+static struct fm_shared board = {.take = take_fm, .drop = drop_fm};
+static u8 saved_id;
+static int (*fifo_service)(int no_timer);
+
+static void drop_board(void)
+{
+    if (!--platform_fm_native && boot_probe.native_model == OPN_PROBE_OPNA)
+        outp(OPNA_ID_PORT, saved_id);
+}
+
+static int take_board(void)
+{
+    if (platform_fm_guest) return OS32_ERR_BUSY;
+    ++platform_fm_native;
+    if (platform_fm_native == 1 && boot_probe.native_model == OPN_PROBE_OPNA) {
+        /* FreeBSD pcm86.c 1852-53: enable extensions, preserve bit 1. */
+        saved_id = inp(OPNA_ID_PORT);
+        outp(OPNA_ID_PORT, saved_id | 1);
+        if (!candidate.initialize_board(board.irq_shadow)) {
+            drop_board();
+            return OS32_ERR_IO;
+        }
+    }
+    return 0;
+}
+
+static int take_fm(void)
+{
+    unsigned state = irq_save();
+    int rc = platform_fm_native > board.pcm ? OS32_ERR_BUSY : take_board();
+    irq_restore(state);
+    return rc;
+}
+
+static void drop_fm(void)
+{
+    unsigned state = irq_save();
+    drop_board();
+    irq_restore(state);
+}
+
+/* Without timer flags, IRQ12 identifies the FIFO even when A468 hides bit 4. */
+static int pcm86_irq(unsigned line, void *arg)
+{
+    (void)line;
+    (void)arg;
+    int timers = candidate.collect_timers();
+    int rc = fifo_service(!timers);
+    if (rc != IRQ_NONE) candidate.collect_timers();
+    return rc == IRQ_NONE && timers ? IRQ_HANDLED : rc;
+}
+
+int fm_pcm86_open(int (*service)(int no_timer))
+{
+    unsigned state = irq_save();
+    int rc = OS32_ERR_BUSY;
+    if (!board.pcm && !platform_fm_guest && platform_fm_irq12_claim(pcm86_irq)) {
+        rc = take_board();
+        if (rc) platform_fm_irq12_drop(pcm86_irq);
+        else {
+            board.pcm = 1;
+            fifo_service = service;
+            candidate.collect_timers();
+        }
+    }
+    irq_restore(state);
+    return rc;
+}
+
+void fm_pcm86_ready(void)
+{
+    unsigned state = irq_save();
+    candidate.collect_timers();
+    platform_fm_irq12_ready();
+    irq_restore(state);
+}
+
+void fm_pcm86_close(void)
+{
+    unsigned state = irq_save();
+    platform_fm_irq12_drop(pcm86_irq);
+    fifo_service = 0;
+    board.pcm = 0;
+    drop_board();
+    irq_restore(state);
+}
+
 static int legacy_ready(void)
 {
     return module_exports(fm_handle) && snd2_chip_implicit(res_owner_get()) == 0;
@@ -81,11 +170,11 @@ static int legacy_ready(void)
 
 void opn_write(uchar reg, uchar val)
 {
-    if (module_exports(fm_handle)) candidate.opn_write(reg, val);
+    if (legacy_ready()) candidate.opn_write(reg, val);
 }
 void opn_init(void)
 {
-    if (module_exports(fm_handle)) candidate.opn_init();
+    if (legacy_ready()) candidate.opn_init();
 }
 void fm_set_tone(int ch, const uchar *tone_data)
 {
@@ -127,6 +216,11 @@ void ssg_all_off(void)
 {
     if (legacy_ready()) candidate.ssg_all_off();
 }
+/* V86 owns the board during both transitions. Never acquire a native handle. */
+void ssg_v86_all_off(void)
+{
+    if (module_exports(fm_handle)) candidate.ssg_all_off();
+}
 static int fm_start(struct module_record *r, u32 entry, u32 *exports)
 {
     (void)exports;
@@ -154,7 +248,7 @@ static int fm_start(struct module_record *r, u32 entry, u32 *exports)
         candidate.probe_ram(&boot_probe);
     kprintf(KLOG_ATTR, "[fm] 0188=%u 0288=%u (0=? 1=absent 2=OPN 3=OPNA 4=present)\n",
             boot_probe.bank[0].model, boot_probe.bank[1].model);
-    return candidate.attach(snd2_chip_fault, &boot_probe);
+    return candidate.attach(snd2_chip_fault, &boot_probe, &board);
 }
 
 static int fm_quiesce(struct module_record *r)

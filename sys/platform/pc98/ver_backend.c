@@ -8,7 +8,7 @@
 #include "module/module.h"
 #include "input_service.h"
 #include "bootinfo.h"
-#include "pcm_contract.h"
+#include "av_contract.h"
 
 static void pc98_ver_collect(VerSnapshot *s)
 {
@@ -23,7 +23,12 @@ static void pc98_ver_collect(VerSnapshot *s)
     s->irq_master_vector = diag.irq_master_vector;
     s->irq_slave_vector = diag.irq_slave_vector;
     pc98_usb_tick_counts(&s->usb);
-    s->pcm_present = pcm_present();
+    SND2_DevInfo info;
+    for (u32 i = 0; !snd2_dev_info(i, &info); ++i) {
+        if (i) kstrncat(s->pcm, ", ", sizeof s->pcm);
+        kstrncat(s->pcm, info.name, sizeof s->pcm);
+        if (info.flags & SND2_DEV_DEFAULT) kstrncat(s->pcm, " (default)", sizeof s->pcm);
+    }
     services_ver_state(&s->services);
 }
 
@@ -83,8 +88,8 @@ static void __attribute__((cold)) pc98_ver_devices(const VerSnapshot *s, OS32_Ve
     }
     ver_end(&b);
     b = ver_line(out, VER_DEVICE, "SND");
-    ver_text(&b, "OPN configured; PCM=");
-    ver_text(&b, s->pcm_present ? "CS4231-family" : "none");
+    ver_text(&b, "OPN=configured PCM=");
+    ver_text(&b, s->pcm[0] ? s->pcm : "none");
     ver_end(&b);
     if (s->usb.reach || s->usb.idle) {
         b = ver_line(out, VER_DEVICE, "USB tick");

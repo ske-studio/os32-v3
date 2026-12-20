@@ -4,6 +4,7 @@
 #include "os32_kapi_shared.h"
 
 int snd2_dev_count(void);
+int snd2_pcm_busy(void);
 int snd2_dev_info(u32 dev, SND2_DevInfo *o);
 int snd2_caps(u32 dev, SND2_Caps *o, u32 size);
 int snd2_dsp_unit(u32 dev, u32 unit, SND2_DspUnit *o);

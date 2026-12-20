@@ -672,7 +672,7 @@ sources = ["sys/hal/sound/snd2_chip.c", "sys/hal/sound/snd2_int.h", "sys/dev/sou
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "両ベースの判定、開放バスと A460h の識別 ID の整合、各待ちの 10,000 回境界とネイティブ書込み列、タイマ遷移、既登録時の両ベース不在による IRQ12 公開、FM 登録と IMR 保持、86 の初回登録前の ADPCM RAM 検出完了、9 点の転送順・遅延 BRDY・折返しと選択穴・非公開、診断解放時の基本 index と復元失敗の通知、再 attach の I/O ゼロ、停止失敗の隔離"
+expect = "両ベースの判定、開放バスと A460h の識別 ID の整合、各待ちの 10,000 回境界とネイティブ書込み列、タイマ遷移、既登録時の両ベース不在による IRQ12 公開、FM 登録と IMR 保持、86 の初回登録前の ADPCM RAM 検出完了、9 点の転送順・遅延 BRDY・折返しと選択穴・検出結果に応じた公開、診断解放時の基本 index と復元失敗の通知、再 attach の I/O ゼロ、停止失敗の隔離"
 limits = "ポート模型。実機配線とゲスト演奏は S4"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
@@ -681,7 +681,7 @@ mutations = [
  { id = "ram_one_dummy", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "writing ? 1 : 3", new = "writing ? 1 : 2", fail = "RAM clear" },
  { id = "ram_no_brdy", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "if ((status & (OPN_BUSY | 0x08)) == 0x08)", new = "if (status != 0xff)", fail = "RAM BRDY" },
  { id = "ram_immediate", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "ok = ram_point(i, 1);", new = "ok = ram_point(i, 1) && ram_point(i, 0);", fail = "RAM setup" },
- { id = "ram_after_attach", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "candidate.probe_ram(&boot_probe);", new = "{ int result = candidate.attach(snd2_chip_fault, &boot_probe); candidate.probe_ram(&boot_probe); return result; }", fail = "RAM before attach" },
+ { id = "ram_after_attach", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "candidate.probe_ram(&boot_probe);", new = "{ int result = candidate.attach(snd2_chip_fault, &boot_probe, &board); candidate.probe_ram(&boot_probe); return result; }", fail = "RAM before attach" },
  { id = "ram_repeat", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "if (first && !busy", new = "if ((first || boot_probe.complete) && !busy", fail = "RAM gate" },
  { id = "ram_irq_off", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "irq_restore(flags);", new = "(void)flags;", fail = "RAM IF" },
  { id = "ram_no_mask", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "ok &= opn_write_checked(1, 0x10, 0x1c);", new = "(void)ok;", fail = "RAM IRQ policy" },
@@ -734,14 +734,18 @@ x86_seconds = { pc98 = 80 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "lib/divdi3.c", "sys/arch/x86/kernel/tss.c", "sys/arch/x86/kernel/tss.h", "sys/kern/kstring_asm.asm", "sys/dev/sound/fm", "sys/kern/mm/paging_lowmap.inc", "sys/arch/x86/kernel/isr_stub.asm", "sys/kern/irq", "sys/platform/pc98", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py", "tools/gen_sqlite_imports.py", "tools/prototypes/fm_imports.def", "userland/cmds/v86.c", "userland/lib/snd/sndreset.h", "sdk/include/os32", "tools/module_schema.py", "tools/gen_kdebug_imports.py"]
+sources = ["sys/hal/sound/snd2_chip.c", "sys/include/fm_contract.h", "sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "lib/divdi3.c", "sys/arch/x86/kernel/tss.c", "sys/arch/x86/kernel/tss.h", "sys/kern/kstring_asm.asm", "sys/dev/sound/fm", "sys/kern/mm/paging_lowmap.inc", "sys/arch/x86/kernel/isr_stub.asm", "sys/kern/irq", "sys/platform/pc98", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/no_pcm.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py", "tools/gen_sqlite_imports.py", "tools/prototypes/fm_imports.def", "userland/cmds/v86.c", "userland/lib/snd/sndreset.h", "sdk/include/os32", "tools/module_schema.py", "tools/gen_kdebug_imports.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "IRQ12 の共有配送と従来の IRQ 線、SOFT の文脈・入力・発音列・再実行を確認"
+expect = "86 の両取得順と FIFO 維持、bit4=0 でのタイマ旗別の補充判定、V86 排他と帰還後の native FM 取得、IRQ12 の共有配送と従来の IRQ 線、SOFT の文脈・入力・発音列・再実行を確認"
 limits = "実スタブ本体を実行。特権命令・ゲストフレーム・PIC は模型"
 gates = ["push", "main"]
 mutations = [
+ { id = "repeat_single_irq", config = "pc98", when = "after_build", replace = "sys/kern/irq/irq_math.c", old = "ln->count < IRQ_SHARED_MIN_HANDLERS ? 1 : IRQ_DISPATCH_PASSES", new = "IRQ_DISPATCH_PASSES", fail = "FM only" },
+ { id = "v86_native_acquire", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "if (module_exports(fm_handle)) candidate.ssg_all_off();", new = "ssg_all_off();", fail = "native FM after V86" },
+ { id = "stop_owned_fifo", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "chip->fifo_port && !chip->shared->pcm", new = "chip->fifo_port", fail = "active FIFO stopped" },
+ { id = "native_as_absent", config = "pc98", when = "after_build", replace = "sys/platform/pc98/irq_policy.c", old = "pcm86_line = hold_mask = 1;", new = "pcm86_line = hold_mask = 1; platform_fm_release_irq12();", fail = "native reused absent" },
  { id = "early_mouse_reflection", config = "pc98", when = "after_build", replace = "sys/arch/x86/kernel/isr_stub.asm", old = "        call    mouse_irq_handler\n\n        ;; スレーブPICにEOI送出 (PC-98: ポート 0x08)\n        mov     al, OCW2_EOI\n        out     PIC2_CMD, al\n        ;; マスタPICにもEOI送出 (カスケード)\n        out     PIC1_CMD, al\n\n        V86_REFLECT 13", new = "        call    mouse_irq_handler\n        V86_REFLECT 13\n\n        ;; スレーブPICにEOI送出 (PC-98: ポート 0x08)\n        mov     al, OCW2_EOI\n        out     PIC2_CMD, al\n        ;; マスタPICにもEOI送出 (カスケード)\n        out     PIC1_CMD, al", fail = "mouse EOI before reflection" },
  { id = "ignore_stop_during_suspend", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (v86_session.soft_stop || soft->fm.device.stop) reason = V86_EXIT_HOTKEY;\n    *out =", new = "*out =", fail = "discard stopped batch" },
  { id = "omit_deadline_wake", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (irq == 0 && slice_context && !v86_exit_request)", new = "if (0)", fail = "timer return" },
@@ -809,15 +813,16 @@ x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/platform/pc98/kernel.c", "sys/platform/pc98/kernel_boot_memory.inc", "sys/dev/sound/cs4231", "sys/kern/module/module_image.c", "tests/support/fixtures/pcm_route/boot.c", "tests/support/fixtures/pcm_route/wss_timeout.c", "tests/support/fixtures/pcm_route/io.h", "sys/hal/sound", "sys/kern/irq", "sys/kern/kstring_c.c", "sys/dev/dma", "lib/dma_contract.c", "tests/support/fixtures/fm_probe/io.h", "tools/prototypes/pcm_imports.def", "tools/gen_sqlite_imports.py", "tools/gen_kdebug_imports.py", "tools/module_schema.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/platform/pc98/kernel.c", "sys/platform/pc98/kernel_boot_memory.inc", "sys/dev/sound/cs4231", "sys/kern/module/module_image.c", "tests/support/fixtures/pcm_route/boot.c", "sys/dev/sound/fm/opn_probe.h", "tests/support/fixtures/pcm_route/wss_timeout.c", "tests/support/fixtures/pcm_route/io.h", "sys/hal/sound", "sys/kern/irq", "sys/kern/kstring_c.c", "sys/dev/dma", "lib/dma_contract.c", "tests/support/fixtures/fm_probe/io.h", "tools/prototypes/pcm_imports.def", "tools/gen_sqlite_imports.py", "tools/gen_kdebug_imports.py", "tools/module_schema.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "通常起動で FM の判定後に DMA が使える場合にだけ PCM をロード。旧 PCM 部品を entry 前に拒否。WSS 単独窓で IRQ 側 ack、IMR 復元と失敗時隔離を確認。再同期 STOP の DRS が期限切れになった診断終了時に DMA #1 隔離・リング保持・IRQ12 と部品の IRQ 参照の解除を同時に確認"
+expect = "FM 成功・FIFO・IRQ12 確認時は DMA なし・CS 拒否でも 86 をロード。CS は DMA が使える場合のみロード。旧 PCM 部品を entry 前に拒否。WSS 単独窓で IRQ 側 ack、IMR 復元と失敗時隔離を確認。再同期 STOP の DRS が期限切れになった診断終了時に DMA #1 隔離・リング保持・IRQ12 と部品の IRQ 参照の解除を同時に確認"
 limits = "通常起動の音源呼出部と常駐判定を実行。STOP 失敗の診断は実 HAL・codec・IRQ 表・DMA 所有表を使用。FM 判定・I/O・部品参照カウンタ・DMA プールは模型"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
+ { id = "pcm86_requires_dma", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel.c", old = "if (!snd_rc && fm_boot_probe()->fifo_port", new = "if (memory_boot_dma_available() && !snd_rc && fm_boot_probe()->fifo_port", fail = "PCM boot admission" },
  { id = "start_rejected_pcm", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "if (!rc) rc = module_start(pcm_handle);", new = "rc = module_start(pcm_handle);", fail = "previous PCM facade reached entry" },
  { id = "count_prestart_pi", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "if (playing && rc == IRQ_HANDLED", new = "if (rc == IRQ_HANDLED", fail = "WSS diagnostic window" },
  { id = "wss_stuck_int", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_module.c", old = "rc == IRQ_HANDLED && !(inp(PCM_PORT_R2) & 1)", new = "rc == IRQ_HANDLED", fail = "WSS diagnostic window" },
@@ -16914,6 +16919,61 @@ mutations = [
  { id = "midi_retry_rid", config = "pc98", when = "after_build", replace = "sys/net/link_rx.inc", old = "e->req_due = 1;", new = "e->rid = link_next_rid++; e->req_due = 1;", fail = "MIDI Link exchange" },
  { id = "midi_all_release", config = "pc98", when = "after_build", replace = "tools/host_agent.py", old = "if self.midi.owner and self.midi.owner[2] == rid:", new = "if self.midi.owner:", fail = "MIDI Link exchange" },
  { id = "midi_exit", config = "pc98", when = "after_build", replace = "sys/net/link_host_api.inc", old = "link_free_handle(&link_h[i], i);", new = "continue;", fail = "MIDI Link release" },
+]
+
+[[check]]
+id = "opna_adpcm_ffi"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/decisions/sound/SYNTH_OPNA_DESIGN.md", section = "3. 状態・C ABI・演算" }
+subsystem = "sound"
+level = "L1"
+sources = ["lib/os32_opna/src", "lib/os32_opna/opna_kernel.h", "lib/os32_opna/opna.h", "lib/os32_opna/opna_layout.h"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "ADPCM-B の C ABI で転送と reset 後の読戻し、状態、分周変更時の 22050 Hz PCM の全 soft 版とのバイト一致を確認する"
+limits = "ホストの C と Rust の境界のみ。実機の FM と PCM 出力は対象外"
+gates = ["push", "main"]
+mutations = [
+ { id = "double_delta_n", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/adpcm_ffi.rs", old = "reg as u16, value)", new = "reg as u16, if reg == 0x10a { value * 2 } else { value })", fail = "ADPCM-B ABI stage 4" }]
+
+[[check]]
+id = "pcm_default"
+spec = { path = "docs/decisions/sound/SND_86PCM_DESIGN.md", section = "3 登録、線、共有" }
+subsystem = "sound"
+level = "L2"
+sources = ["sys/platform/pc98/ver_backend.c", "sys/kern/ver_format.c", "sys/hal/sound/snd2_reg.c", "sys/hal/sound/snd2_v1.c", "sys/hal/sound/snd2_caps.c", "sys/dev/sound/soft_opna/soft_opna.c", "sys/kern/kstring_c.c", "sys/kern/kstring.c", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "DMA なしの 86 単独、両登録順と解除後の既定、v1 使用中と全ソフトの既定 22050 Hz stereo 条件、取得先・回数と 2 台の SND 行の上限を確認"
+limits = "登録と選択は実装、装置と stream 取得・解放は模型。DMA 起動と実音は対象外"
+gates = ["push", "main"]
+mutations = [
+ { id = "prefer_fifo", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_reg.c", old = '!kstrcmp(d->info.driver, "cs4231")', new = '!kstrcmp(d->info.driver, "pcm86")', fail = "PCM default selection step 3" },
+]
+
+[[check]]
+id = "pcm86_fifo"
+spec = { path = "docs/design/drivers/sound/pcm86.md", section = "観測点" }
+subsystem = "sound"
+level = "L2"
+sources = ["sys/dev/sound/pcm86", "sys/dev/sound/fm", "sys/dev/sound/soft_opna/soft_opna.c", "sys/hal/sound", "tests/support/fixtures/pcm86_fifo", "tests/support/fixtures/pcm_route/io.h", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "実 HAL で両 rate の先入れ・bit4=0 を含む IRQ 補充・空から補充後の次の IRQ・位置と折返し・左右音量・underrun・末尾 1 frame と未開始 1 frame の drain・空待ち・誤 underrun なし・v1 と全 soft の出力、86 の ADPCM 補完の出口選択・FM 単独時の共存・再生中の START で stream を保った次区間からの波形切替・回収を A0 の FIFO 模型で確認"
+limits = "共有口・部品・ポート・時刻・合成は模型。実 IRQ 配送と音質は対象外"
+gates = ["push", "main"]
+mutations = [
+ { id = "ignore_no_timer", config = "pc98", when = "after_build", replace = "sys/dev/sound/pcm86/pcm86_hw.c", old = "no_timer || pcm86_requested()", new = "pcm86_requested()", fail = "hidden FIFO request" },
+ { id = "reopen_on_start", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "(value & 0x80) && !c->streaming", new = "(value & 0x80)", fail = "START keeps stream" },
+ { id = "steal_bank", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "w[i].bank && reg <= 0x10", new = "w[i].bank", fail = "FM register stolen" },
+ { id = "stale_fm_caps", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_chip.c", old = "c->be->caps(c->ctx, &c->caps);", new = "(void)c;", fail = "stale FM caps" },
+ { id = "lost_position", config = "pc98", when = "after_build", replace = "sys/dev/sound/pcm86/pcm86_hw.c", old = "sent = (sent + PCM86_BLOCK) % PCM86_RING;", new = "sent = 0;", fail = "position" },
+ { id = "threshold_at_refill", config = "pc98", when = "after_build", replace = "sys/dev/sound/pcm86/pcm86_io.c", old = "outp(FORMAT, 0x06);", new = "outp(FORMAT, 0x07);", fail = "refill before ack" },
+ { id = "idle_drain_run", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "draining ? SND2_ST_DRAIN : SND2_ST_RUN", new = "SND2_ST_RUN", fail = "idle drain underrun" },
+ { id = "skip_empty", config = "pc98", when = "after_build", replace = "sys/dev/sound/pcm86/pcm86_hw.c", old = "pcm86_wait_empty();", new = "(void)0;", fail = "empty wait" },
 ]
 
 [[check]]

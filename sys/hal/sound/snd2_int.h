@@ -5,9 +5,12 @@
 #define SND_HAL2_ABI 2
 #define SND2_MAX_RING_FRAMES 4096U
 #define SND2_MAX_SEGMENTS 16U
+typedef void (*Snd2Render)(void *, short *, unsigned);
 typedef struct Snd2Stream {          /* sys/hal/sound/snd2_int.h。書くのは sound/hal だけ */
     u32 gen; u8 state, paused, v1, closing; int owner;   /* 前景の文脈が書く */
     SND2_Fmt fmt; u32 period, nseg, lead, cap, margin;   /* open で決め、閉じるまで不変 */
+    Snd2Render render;
+    void *source;
     u32 written;                     /* 前景が IF=0 の短い区間で publish */
     u32 played, copied, epoch, underruns;                /* advance (IF=0) だけが書く */
     u32 seg_first[SND2_MAX_SEGMENTS]; u16 seg_n[SND2_MAX_SEGMENTS];                    /* advance だけ */
@@ -61,6 +64,8 @@ typedef struct SndBackend {          /* sys/hal/sound/snd2_int.h、SND_HAL2_ABI 
     int  (*dsp_insert)(void *ctx, u32 unit, const i32 *p, u32 n);
     int  (*dsp_process)(void *ctx, u32 unit, const i32 *p, u32 n, const void *in, void *out, u32 frames, u32 fi);
 } SndBackend;
+void snd2_source_abort(u32 id);
+int snd2_source_open(u32 dev, Snd2Render render, void *source, u32 *id);
 int  snd2_register(const SndBackend *be, void *ctx, const SND2_DevInfo *info);  /* 戻り dev */
 int  snd2_unregister(u32 dev);       /* 流れがあれば teardown。FAULTED なら BUSY を返し ctx を解放させない */
 void snd2_advance(u32 dev);          /* IRQ・tick から */
@@ -70,6 +75,7 @@ typedef struct SndChipBackend { u32 abi;                                  /* sys
     int (*quiet)(void *c);   /* 静止の列。0 = 証拠あり */
 } SndChipBackend;
 int snd2_chip_register(const SndChipBackend *be, void *c, const SND2_DevInfo *i);  int snd2_chip_unregister(u32 dev);
+void snd2_refresh_fm_caps(void);
 void snd2_chip_set_run(u32 dev, int (*run)(void *));
 int snd2_chip_dev_info(u32 index, SND2_DevInfo *out);
 void snd2_chip_fault(u32 dev);

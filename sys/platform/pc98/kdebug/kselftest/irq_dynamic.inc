@@ -4,15 +4,14 @@
 #define KSEL_IRQ_LINE 3
 #define KSEL_IRQ_VECTOR "$0x23"
 
-static volatile int ksel_irq_calls;
 static volatile int ksel_irq_seen;
 
 static int ksel_fake_irq(unsigned int irq, void *arg)
 {
-    if (irq == KSEL_IRQ_LINE && arg == (void *)&ksel_irq_calls &&
+    if (irq == KSEL_IRQ_LINE && arg == (void *)&ksel_irq_seen &&
         kctx_irq_depth == 1)
         ksel_irq_seen++;
-    return ++ksel_irq_calls == 1 ? IRQ_HANDLED : IRQ_NONE;
+    return IRQ_HANDLED;
 }
 
 static void test_irq_dynamic(void)
@@ -38,17 +37,17 @@ static void test_irq_dynamic(void)
         return;
     }
 
-    ksel_irq_calls = ksel_irq_seen = 0;
+    ksel_irq_seen = 0;
     rc = irq_register(KSEL_IRQ_LINE, ksel_fake_irq,
-                      (void *)&ksel_irq_calls, 0);
+                      (void *)&ksel_irq_seen, 0);
     check(rc == 0 && !(inp(PIC1_DATA) & (1u << KSEL_IRQ_LINE)),
           "irq:reg1 unmasks");
     if (rc == 0) {
         __asm__ __volatile__("int " KSEL_IRQ_VECTOR : : : "memory");
-        check(ksel_irq_calls == 2 && ksel_irq_seen == 2 && kctx_irq_depth == 0,
+        check(ksel_irq_seen == 1 && kctx_irq_depth == 0,
               "irq:int23 dispatch");
         rc = irq_unregister(KSEL_IRQ_LINE, ksel_fake_irq,
-                            (void *)&ksel_irq_calls);
+                            (void *)&ksel_irq_seen);
     }
     check(rc == 0 && irq_lines[idx].count == 0 &&
           (inp(PIC1_DATA) & (1u << KSEL_IRQ_LINE)), "irq:masked at end");

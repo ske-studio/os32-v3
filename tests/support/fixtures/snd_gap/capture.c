@@ -53,6 +53,9 @@ u32 snd2_frame_bytes(const Snd2Stream *s)
     return s->fmt.bits / 8 * s->fmt.channels;
 }
 
+/* snd2_seg.c の append が内部の render の後に呼ぶ (B2)。この試験は render を付けないので呼ばれない。 */
+void snd2_stg_publish(Snd2Stream *s, u32 frames) { s->written += frames; }
+
 void snd2_stg_read(const Snd2Stream *s, u32 first, void *dst, u32 frames)
 {
     (void)s;

@@ -901,7 +901,7 @@ typedef struct {                 /* 64B */
     u32 clock_hz;                /* 16: 26K 3993600、86 7987200 (C0 で資料を確かめる) */
     u16 base_port, id_port;      /* 20: 0x0188、86 は 0xA460 (無ければ 0) */
     u8  banks, fm_ch, ssg_ch, rhythm_ch;   /* 24: OPN 1/3/3/0、OPNA 2/6/3/6 */
-    u32 flags, adpcm_bytes;      /* 28: CHF_*。adpcm_bytes は初版 0 (RAM の検査をしない) */
+    u32 flags, adpcm_bytes;      /* 28: CHF_*。86 は実 RAM 検出または PCM 補完で 262144、どちらも無ければ 0 */
     u32 reserved[7];             /* 36 → 64 */
 } SND2_ChipCaps;
 int snd2_chip_caps(u32 dev, SND2_ChipCaps *o, u32 size);  /* kind が FM/PSG 以外は INVAL。snd2_caps を FM の dev に呼ぶと INVAL */

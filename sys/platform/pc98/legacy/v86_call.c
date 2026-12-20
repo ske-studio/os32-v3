@@ -115,7 +115,7 @@ void v86_call_cleanup(void)
         soft = 0;
         kfree(finished);
     }
-    call.pinned = 0;
+    platform_fm_guest = call.pinned = 0;
 }
 
 int v86_call_dispatch(u32 slot, void *target, struct kapi_arg_source *src, unsigned count,
@@ -139,6 +139,8 @@ int v86_call_dispatch(u32 slot, void *target, struct kapi_arg_source *src, unsig
         *result = capture ? (u32)OS32_ERR_INVAL : (u32)-1;
         return 1;
     }
+    if ((slot == KAPI_SLOT_V86_SELFTEST || slot == KAPI_SLOT_V86_DISKTEST) &&
+        platform_fm_native) return 1;
     if (!v86_call_admit()) {
         kprintf(ATTR_RED, "v86: busy; run directly from the CUI shell\n");
         return 1;
@@ -146,7 +148,7 @@ int v86_call_dispatch(u32 slot, void *target, struct kapi_arg_source *src, unsig
     if (!mailbox) { *result = OS32_ERR_NOSPC; return 1; }
     if (!caller_access_get_user(&call.caller)) return 1;
     call.cr3 = paging_current_cr3();
-    call.pinned = 1;
+    platform_fm_guest = call.pinned = 1;
     *result = OS32_ERR_INVAL;
     if (count != (unsigned)(capture ? 2 : paths) ||
         !arch_kapi_read_block(src, 0, count, &values)) {
@@ -256,6 +258,7 @@ int v86s_begin(const V86_Begin *input, u32 *sid)
 {
     if (!input || !sid || input->size != sizeof *input || input->flags != V86S_FM_SOFT)
         return OS32_ERR_INVAL;
+    if (platform_fm_native) return OS32_ERR_BUSY;
     if (!v86_sound_candidate()) return OS32_ERR_NOSYS;
     if (call.pinned || !v86_call_admit()) return OS32_ERR_BUSY;
     V86_Begin b = *input;
@@ -266,7 +269,7 @@ int v86s_begin(const V86_Begin *input, u32 *sid)
     soft = kzalloc(sizeof *soft);
     if (!soft) return OS32_ERR_NOSPC;
     call.cr3 = paging_current_cr3();
-    call.pinned = 1;
+    platform_fm_guest = call.pinned = 1;
     paging_load_cr3(paging_kernel_pd_phys());
     int rc = prepare_soft(b.path, b.second[0] ? b.second : 0);
     if (rc) {

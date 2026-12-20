@@ -17,6 +17,7 @@ void idle_wait_step(void) { __builtin_trap(); }
 
 int serial_gate_active(void) { return 0; }
 int serialfs_is_mounted(void) { return 0; }
+int snd2_pcm_busy(void) { return 0; }
 int pcm_state(void) { return PCM_ST_CLOSED; }
 
 int osri_load_checked(const char *path, struct gfx_kernel_fb *dst, struct OsriImage *image)

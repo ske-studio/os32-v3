@@ -29,6 +29,12 @@ static void clear_segment(Snd2Stream *s, u32 seg)
 static void append(Snd2Stream *s, u32 seg)
 {
     u32 used = s->seg_n[seg];
+    /* Generate only the next uncommitted period, under the advance lock. */
+    if (s->render && !used && s->written == s->copied) {
+        u32 off = s->written % s->stg_frames;
+        s->render(s->source, (short *)s->stg + 2 * off, s->period);
+        snd2_stg_publish(s, s->period);
+    }
     u32 n = s->written - s->copied;
 #ifdef SND2_REFILL_DIAG
     if (s->state == SND2_ST_RUN && used < s->period) {
@@ -137,7 +143,7 @@ static void refill(Snd2Stream *s, u32 p, u32 hw, int publishing, int from_pi
         /* Publish cannot reuse a segment before advance retires it. */
         if (publishing && seg == s->last_hw / s->period) break;
         if (s->seg_n[seg] == s->period) continue;
-        if (i == 1 && inside_margin(s, hw) && !(from_pi && s->written != s->copied)) {
+        if (i == 1 && inside_margin(s, hw) && !(from_pi && (s->render || s->written != s->copied))) {
 #ifdef SND2_REFILL_DIAG
             snd2_pi_margin_break(s->lead);
 #endif

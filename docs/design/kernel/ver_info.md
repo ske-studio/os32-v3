@@ -14,7 +14,8 @@
 /* sys/kern/ver_info.h: private snapshot + prototypes */
 typedef struct {
     u32 cpu_measured, pit_valid, pit_hz, pit_input;
-    u32 ser_ready, ser_mode, ser_baud, ser_fifo, pcm_present;
+    u32 ser_ready, ser_mode, ser_baud, ser_fifo;
+    char pcm[72];
     GFX_ScreenInfo gfx; u32 gfx_active, gfx_kind;
     u32 api_version; char build[32];
     int boot_ok, debug_ok; BootImageInfo boot; MemStat debug;

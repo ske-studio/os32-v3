@@ -59,27 +59,38 @@ done:
     close_pack(fm);
 }
 
-int soft_opna_open(struct soft_opna *fm)
+static int soft_output(SND2_StreamDesc *desc)
 {
-    if (owner) return OS32_ERR_BUSY;
-    SND2_Fmt fmt = {0};
     SND2_DevInfo info;
-    u32 mode = 0;
     int devices = snd2_dev_count();
     for (int i = 0; i < devices; ++i) {
         if (snd2_dev_info(i, &info)) continue;
-        info.flags |= machcfg_get()->snd_flags;
-        mode = info.flags & SND2_DEV_FM_MASK;
-        if (info.kind != SND2_KIND_PCM_OUT ||
-            !(info.flags & SND2_DEV_SOFT_CPU)) continue;
+        if (info.kind != SND2_KIND_PCM_OUT || !(info.flags & SND2_DEV_DEFAULT)) continue;
+        u32 flags = info.flags | machcfg_get()->snd_flags;
+        u32 mode = flags & SND2_DEV_FM_MASK;
+        if (!(flags & SND2_DEV_SOFT_CPU) || mode == SND2_DEV_FM_NONE ||
+            mode == SND2_DEV_FM_HW) break;
         SND2_Caps caps;
-        if (snd2_caps(info.dev, &caps, sizeof caps)) continue;
-        for (u32 k = 0; k < caps.fmt_count; ++k)
-            if (caps.fmt[k].rate == 22050) fmt = caps.fmt[k];
+        if (snd2_caps(info.dev, &caps, sizeof caps)) break;
+        for (u32 k = 0; k < caps.fmt_count; ++k) {
+            SND2_Fmt f = caps.fmt[k];
+            if (f.rate == 22050 && f.channels == 2 && f.bits == 16 &&
+                f.enc == SND2_ENC_S16LE && !f.flags) {
+                desc->dev = info.dev;
+                desc->fmt = f;
+                return 0;
+            }
+        }
+        break;
     }
-    if (mode == SND2_DEV_FM_NONE || mode == SND2_DEV_FM_HW) return OS32_ERR_NOSYS;
-    if (fmt.rate != 22050 || fmt.channels != 2 ||
-        fmt.bits != 16 || fmt.enc != SND2_ENC_S16LE || fmt.flags) return OS32_ERR_NOSYS;
+    return OS32_ERR_NOSYS;
+}
+
+int soft_opna_open(struct soft_opna *fm)
+{
+    if (owner) return OS32_ERR_BUSY;
+    SND2_StreamDesc desc = {.size = sizeof desc, .period_frames = FM_FRAMES, .lead_periods = 7};
+    if (soft_output(&desc)) return OS32_ERR_NOSYS;
     fm->state_phys = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, STATE_PAGES);
     if (!fm->state_phys) return OS32_ERR_NOSPC;
     fm->ram_phys = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, RAM_PAGES);
@@ -92,14 +103,8 @@ int soft_opna_open(struct soft_opna *fm)
     if (rc) return rc;
     load_pack(fm);
     if (fm->stop) return 0;
-    rc = OS32_ERR_NOSYS;
-    for (int i = 0; i < devices; ++i) {
-        if (snd2_dev_info(i, &info) || info.kind != SND2_KIND_PCM_OUT) continue;
-        SND2_StreamDesc desc = {.size = sizeof desc, .dev = info.dev, .fmt = fmt,
-                                .period_frames = FM_FRAMES, .lead_periods = 7};
-        rc = snd2_stream_open(&desc, &fm->stream);
-        if (!rc) { owner = fm; fm->opened = 1; break; }
-    }
+    rc = snd2_stream_open(&desc, &fm->stream);
+    if (!rc) { owner = fm; fm->opened = 1; }
     return rc;
 }
 

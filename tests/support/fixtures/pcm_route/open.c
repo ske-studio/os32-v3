@@ -176,6 +176,7 @@ int dma_free(const struct dma_buf *buf) { free(buf->va); return 0; }
 int dma_mark_leaked(const struct dma_buf *buf) { ++retained; return 0; }
 void *kmalloc(u32 n) { return malloc(n); }
 void kfree(void *p) { free(p); }
+int kstrcmp(const char *a, const char *b) { return strcmp(a, b); }
 void *kmemset(void *p, int v, u32 n) { return memset(p, v, n); }
 void *kmemcpy(void *p, const void *s, u32 n) { return memcpy(p, s, n); }
 void kprintf(u8 attr, const char *fmt, ...) {}

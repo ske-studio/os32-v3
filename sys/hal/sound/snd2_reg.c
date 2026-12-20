@@ -1,4 +1,5 @@
 #include "snd2.h"
+#include "kstring.h"
 
 #define SND2_MAX_DEV 16
 static Snd2Device snd2_devs[SND2_MAX_DEV];
@@ -8,6 +9,27 @@ Snd2Device *snd2_device(u32 dev)
     if (dev >= SND2_MAX_DEV || !snd2_devs[dev].be)
         return 0;
     return &snd2_devs[dev];
+}
+
+static void select_default(void)
+{
+    Snd2Device *best = 0;
+    for (u32 i = 0; i < SND2_MAX_DEV; ++i) {
+        Snd2Device *d = snd2_device(i);
+        if (!d) continue;
+        d->info.flags &= ~SND2_DEV_DEFAULT;
+        if (!best || !kstrcmp(d->info.driver, "cs4231")) best = d;
+    }
+    if (best) best->info.flags |= SND2_DEV_DEFAULT;
+}
+
+int snd2_pcm_busy(void)
+{
+    for (u32 i = 0; i < SND2_MAX_DEV; ++i) {
+        Snd2Device *d = snd2_device(i);
+        if (d && d->stream.owner) return 1;
+    }
+    return 0;
 }
 
 int snd2_register(const SndBackend *be, void *ctx, const SND2_DevInfo *info)
@@ -41,7 +63,7 @@ int snd2_register(const SndBackend *be, void *ctx, const SND2_DevInfo *info)
     d->info = *info;
     d->info.size = sizeof(d->info);
     d->info.dev = dev;
-    d->info.flags = (info->flags & SND2_DEV_DEFAULT) | SND2_DEV_PRESENT | SND2_DEV_READY;
+    d->info.flags = SND2_DEV_PRESENT | SND2_DEV_READY;
     caps.dev = dev;
     caps.size = sizeof(caps);
     caps.kind = info->kind;
@@ -52,6 +74,7 @@ int snd2_register(const SndBackend *be, void *ctx, const SND2_DevInfo *info)
     d->caps = caps;
     d->ctx = ctx;
     d->be = be;
+    select_default();
     return dev;
 }
 
@@ -97,5 +120,6 @@ int snd2_unregister(u32 dev)
         return OS32_ERR_BUSY;
     d->be = 0;
     d->ctx = 0;
+    select_default();
     return 0;
 }

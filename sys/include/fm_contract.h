@@ -47,5 +47,6 @@ void ssg_volume(int ch, uchar vol);
 void ssg_noise(uchar period);
 void ssg_mixer(uchar mask);
 void ssg_all_off(void);
+void ssg_v86_all_off(void);
 
 #endif

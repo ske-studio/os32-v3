@@ -25,9 +25,9 @@ struct fm_probe_record {
     struct fm_probe_bank bank[2];
     enum opn_probe_result native_model;
     unsigned short feature_port, fifo_port;
-    unsigned char feature_id, complete, contained, adpcm_256k;
+    unsigned char feature_id, complete, contained, adpcm_256k, irq12;
 };
-STATIC_ASSERT(sizeof(struct fm_probe_record) == 36, fm_probe_size);
+STATIC_ASSERT(sizeof(struct fm_probe_record) == 40, fm_probe_size);
 STATIC_ASSERT(__builtin_offsetof(struct fm_probe_record, bank) == 0, fm_probe_bank);
 STATIC_ASSERT(__builtin_offsetof(struct fm_probe_record, native_model) == 24, fm_probe_native_model);
 STATIC_ASSERT(__builtin_offsetof(struct fm_probe_record, feature_port) == 28, fm_probe_feature_port);

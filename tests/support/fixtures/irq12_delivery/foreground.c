@@ -38,6 +38,7 @@ static void set_page_noflush(u32 a, u32 phys, u32 flags) { pte0[a / PAGE_SIZE] =
 #include "sys/platform/pc98/legacy/lowmap.c"
 #include "sys/platform/pc98/bios_snapshot.c"
 #include "sys/platform/pc98/legacy/v86_call.c"
+int platform_fm_native, platform_fm_guest;
 int v86_sound_io(struct boot_fm *fm, u16 port, int writing, u8 data, u32 *out) { __builtin_trap(); }
 void kfree(void *ptr) {}
 static u8 host_mailbox[MEM_AUTOPLAY_MAILBOX_SIZE];

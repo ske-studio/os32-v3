@@ -1,6 +1,7 @@
 static void model_halt(void);
 #define _halt model_halt
 #include "sys/dev/sound/cs4231/pcm_module.c"
+#include "sys/dev/sound/fm/opn_probe.h"
 
 static int available, reserved, route, id, family, fm_called, pcm_called, accepted;
 static int route_reads, mask, opens, state, fail_stop, handled, r2, early_pi;
@@ -115,8 +116,17 @@ unsigned inp(unsigned port)
 int platform_irq_reserved(unsigned irq) { return irq != 12 || reserved; }
 static int memory_boot_dma_available(void) { return available; }
 static int soft_registered;
+void snd2_refresh_fm_caps(void) {}
 static void soft_opna_register(void) { ++soft_registered; }
-static int fm_module_load(void) { fm_called = 1; return -1; }
+static struct fm_probe_record probe;
+static int fm_result, fifo_calls;
+static int fm_module_load(void) { fm_called = 1; return fm_result; }
+static const struct fm_probe_record *fm_boot_probe(void) { return &probe; }
+static int pcm86_module_load(void)
+{
+    fifo_calls += fm_called && !soft_registered && !pcm_called ? 1 : 2;
+    return 0;
+}
 void kprintf(u8 attr, const char *fmt, ...) {}
 int tick_register(unsigned slot, tick_fn callback) { return 0; }
 int platform_module_pair(u32 *out) { *out = 1; return 1; }
@@ -183,19 +193,30 @@ static int exercise(int dma, int fm, int value, int wss, int board, int expect)
     family = board;
     bios_route = -1;
     route_sampled = fm_called = pcm_called = accepted = route_reads = 0;
-    soft_registered = 0;
+    fifo_calls = soft_registered = 0;
     boot_sound();
-    return fm_called && soft_registered == 1 && pcm_called == dma && accepted == expect &&
+    return fifo_calls == (!fm_result && probe.fifo_port && probe.irq12) &&
+           fm_called && soft_registered == 1 && pcm_called == dma && accepted == expect &&
            (!expect || pcm_module_irq_line() == (fm ? 10u : 12u));
 }
 
 void _start(void)
 {
+    probe.fifo_port = 0xa468;
+    probe.irq12 = 1;
     int ok = exercise(0, 0, 0x20, 4, 0xff, 0) &&
              exercise(1, 0, 0x20, 4, 0x73, 1) &&
              exercise(1, 1, 0x20, 4, 0xff, 1) &&
              exercise(1, 0, 0x20, 0xff, 0xff, 0) &&
              exercise(1, 0, 0x20, 4, 0x60, 0);
+    fm_result = -1;
+    ok &= exercise(1, 0, 0x20, 4, 0xff, 1);
+    fm_result = 0;
+    probe.irq12 = 0;
+    ok &= exercise(1, 1, 0x20, 4, 0xff, 1);
+    probe.irq12 = 1;
+    probe.fifo_port = 0;
+    ok &= exercise(1, 1, 0x20, 4, 0xff, 1);
     for (unsigned v = 0; v <= 255; ++v) {
         int valid = (v & 0x38) == 0x20 && ((v & 7) < 4 || (v & 7) == 7);
         ok &= exercise(1, 1, v, 4, 0xff, v != 0xff && ((v & 7) < 4 || (v & 7) == 7));

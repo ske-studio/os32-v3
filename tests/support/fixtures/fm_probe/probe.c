@@ -3,6 +3,7 @@
 #include "sys/dev/sound/fm/fm_module.c"
 #undef TICK_PROBE
 #include "opn_chip.h"
+#include "no_pcm.h"
 #include "sys/platform/pc98/pic.c" /* Reset boot-only latches between machine scenarios. */
 
 extern int fm_module_init(FmModuleApi *);
@@ -38,7 +39,7 @@ static u8 memory[262144];
 static unsigned capacity, hole, fixed, active, trials, phase, polls, cursor, transfers;
 static unsigned trials_before_attach;
 static unsigned ram_reg, irq_writes, ram_id;
-STATIC_ASSERT(FM_MODULE_OPS_VERSION == 5 && FM_MODULE_API_SLOTS == 17, fm_api);
+STATIC_ASSERT(FM_MODULE_OPS_VERSION == 6 && FM_MODULE_API_SLOTS == 19, fm_api);
 
 static unsigned ram_data(int write, unsigned value)
 {
@@ -185,6 +186,11 @@ unsigned inp(unsigned port)
         if (trace_count && trace[trace_count - 1] == 0x18a0a) ++timer_reads;
         return status;
     }
+    if (port == 0x18a && index_reg == 0x0e && feature == 0x40) {
+        require(!fm_if && trace_count >= 2 && trace[trace_count - 2] == 0x18807,
+                "boot IRQ selection");
+        return 0xc0;
+    }
     if (port == 0x18a) return id;
     if (port == 0x288 || port == 0x28a) {
         ++alt_reads;
@@ -329,12 +335,12 @@ static void check_ram(unsigned bytes, unsigned missing, int constant, unsigned e
     trials_before_attach = expected_trials;
     int full = bytes == sizeof(memory) && missing == 8 && !constant;
     require(!start() && registered == OPN_PROBE_OPNA && !active && feature == 0x40 &&
-            !imr_writes && fifo_reads == 1 && irq_writes == 2, "RAM board");
+            boot_probe.irq12 && !imr_writes && fifo_reads == 1 && irq_writes == 2, "RAM board");
     require(boot_probe.adpcm_256k == full && trials == expected_trials &&
             transfers == 9 + 3 * (trials - 9), "RAM result");
     SND2_ChipCaps caps;
-    require(!opn_chip_backend.caps(attached, &caps) && !(caps.flags & SND2_CHF_ADPCM) &&
-            !caps.adpcm_bytes && (caps.flags & SND2_CHF_RHYTHM), "RAM private");
+    require(!opn_chip_backend.caps(attached, &caps) && !!(caps.flags & SND2_CHF_ADPCM) == full &&
+            caps.adpcm_bytes == full * 262144u && (caps.flags & SND2_CHF_RHYTHM), "RAM caps");
     require(fm_detach(&module), "RAM detach");
     reads = writes = 0;
     require(!start() && !reads && !writes && boot_probe.adpcm_256k == full, "RAM reattach");
@@ -357,6 +363,14 @@ void _start(void)
             boot_probe.bank[1].model == OPN_PROBE_ABSENT, "open bus");
     require(!boot_probe.feature_port && !boot_probe.bank[0].chip_id_port, "open ID");
     reset();
+    for (unsigned board = 2; board <= 3; ++board) {
+        reset();
+        status = 0;
+        id = 1;
+        feature = board << 4;
+        require(!start() && registered == OPN_PROBE_OPNA && !attached->is86 &&
+                !trials && !fifo_reads, "73 excluded");
+    }
     check_board(0x73, OPN_PROBE_ABSENT);
     check_board(0x70, OPN_PROBE_ABSENT);
     check_board(0x41, OPN_PROBE_UNKNOWN);

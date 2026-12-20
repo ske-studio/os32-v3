@@ -24,7 +24,7 @@
       "irq": true
     },
     {
-      "symbol": "ssg_all_off",
+      "symbol": "ssg_v86_all_off",
       "source": "sys/include/fm_contract.h",
       "context": "normal,exception",
       "irq": true

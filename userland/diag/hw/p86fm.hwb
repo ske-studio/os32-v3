@@ -1,0 +1,42 @@
+# FM timer B alone. 0Eh bits7:6=00/01/10/11 predict IRQ3/13/10/12.
+# INT5 setup only: expect status bit1 and slave IRR bit4 newly set.
+# PIC remains masked. Cold boot after test (IRR and write-only registers).
+# NP21/W 86 only, cold boot, no other audio. See pcm86.md (F/O).
+ioread8 port 0xa460 -> old
+if (old & 0xf0) != 0x40 goto done
+iowrite8 port 0xa460 old | 1
+ioread8 port 0xa468 -> ctl
+if ctl == 0xff goto restore
+iowrite8 port 0x188 0x0e
+ioread8 port 0x18a -> pins
+ioread8 port 2 -> mask1
+ioread8 port 0x0a -> mask2
+if (pins & 0xc0) != 0xc0 goto restore
+if (mask2 & 0x10) == 0 goto restore
+ioread8 port 0 -> master0
+ioread8 port 8 -> slave0
+if (slave0 & 0x10) != 0 goto restore
+iowrite8 port 0xa468 0
+iowrite8 port 0x188 0x27
+iowrite8 port 0x18a 0x30
+iowrite8 port 0x188 0x29
+iowrite8 port 0x18a 2
+iowrite8 port 0x188 0x26
+iowrite8 port 0x18a 0xf0
+iowrite8 port 0x188 0x27
+iowrite8 port 0x18a 0x0a
+wait us 30000
+ioread8 port 0x188 -> status
+ioread8 port 0 -> master1
+ioread8 port 8 -> slave1
+iowrite8 port 0x188 0x27
+iowrite8 port 0x18a 0x30
+iowrite8 port 0x188 0x29
+iowrite8 port 0x18a 0
+iowrite8 port 0xa468 0
+iowrite8 port 0xa468 8
+iowrite8 port 0xa468 0
+label restore
+iowrite8 port 0xa460 old
+label done
+end

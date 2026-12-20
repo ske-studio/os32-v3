@@ -63,7 +63,7 @@ struct hwdev_core_api {
     i32 (*kpeek_call)(u32 op, void *buf, u32 size);
     int (*recover_gf_runner_access)(struct recover *r, u32 pc, u32 bar, u32 off, u32 width, bool write, u32 *value);
 };
-#define HWDEV_CONTRACT_CRC 0x9e0a33c0U
+#define HWDEV_CONTRACT_CRC 0x748bc4e8U
 #define HWDEV_LAYOUT_CRC 0xc1d2d94fU
 #define HWDEV_IMPORT_COUNT 51U
 #define HWDEV_CORE_SLOTS 26U

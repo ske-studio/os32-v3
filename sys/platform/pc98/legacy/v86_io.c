@@ -251,13 +251,13 @@ static void gfx_state_for_os32(void)
 static void snd_state_for_guest(void)
 {
     fm_all_off();
-    ssg_all_off();
+    ssg_v86_all_off();
 }
 
 static void snd_state_for_os32(void)
 {
     fm_all_off();
-    ssg_all_off();
+    ssg_v86_all_off();
 }
 
 /* ------------------------------------------------------------------------ */

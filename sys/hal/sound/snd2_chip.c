@@ -54,6 +54,18 @@ int snd2_chip_register(const SndChipBackend *be, void *ctx, const SND2_DevInfo *
     return caps.dev;
 }
 
+/* Boot only, after PCM registration and before software FM registration. */
+void snd2_refresh_fm_caps(void)
+{
+    for (u32 i = 0; i < CHIP_COUNT; ++i) {
+        Chip *c = &snd2_chips[i];
+        if (c->be && c->info.kind == SND2_KIND_FM) {
+            c->be->caps(c->ctx, &c->caps);
+            c->caps.dev = c->info.dev;
+        }
+    }
+}
+
 void snd2_chip_set_run(u32 dev, int (*run)(void *))
 {
     device(dev)->run = run;
@@ -110,7 +122,7 @@ static int acquire(Chip *c, int owner)
     int rc = c->be->open(c->ctx);
     if (rc < 0) {
         c->owner = 0;
-        return c->run ? rc : fault(c);
+        return c->run || rc == OS32_ERR_NOSPC ? rc : fault(c);
     }
     return 0;
 }
@@ -182,7 +194,7 @@ int snd2_chip_write(u32 h, const SND2_RegW *w, u32 n)
     if (!n)
         return 0;
     rc = c->be->write(c->ctx, w, n);
-    if (rc != (int)n)
+    if (rc >= 0 && rc != (int)n)
         fault(c);
     return rc;
 }

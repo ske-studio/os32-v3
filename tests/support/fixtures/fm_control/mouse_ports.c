@@ -31,7 +31,7 @@ static const struct kdebug_ops debug = {.gcap_note_out = note_out, .gcap_active 
 const struct kdebug_ops *v86_debug_ops(void) { return &debug; }
 void v86_kbd_reset(void) {}
 void fm_all_off(void) {}
-void ssg_all_off(void) {}
+void ssg_v86_all_off(void) {}
 volatile u32 tick_count;
 void display_restore_98(void) {}
 void *kmemset(void *dst, int c, u32 n)

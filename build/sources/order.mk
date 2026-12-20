@@ -33,7 +33,7 @@ C_ORDER_LEGACY = sys/kern/boot_token.c sys/platform/pc98/boot_token_pc98.c sys/a
     sys/platform/pc98/video/splash_raster_play.c sys/platform/pc98/video/splash_raster_run.c
 
 ASM_ORDER_LEGACY = sys/arch/x86/kernel/kentry.asm sys/arch/x86/kernel/isr_stub.asm sys/platform/pc98/legacy/v86_entry.asm sys/arch/x86/kernel/ring3_entry.asm sys/arch/x86/kernel/setjmp.asm sys/kern/kstring_asm.asm lib/sqlite3/sqlite_stack.asm sys/dev/net/ne2000/ne2000_io.asm
-MODULE_ORDER_LEGACY = kdebug hwdev sqlite fep cd kcg fm pcm v86 lan cirrus geforce trident
+MODULE_ORDER_LEGACY = kdebug hwdev sqlite fep cd kcg fm pcm86 pcm v86 lan cirrus geforce trident
 
 C_ORDER_LEGACY += sys/arch/x86/kernel/syscall_code.c
 
@@ -46,6 +46,7 @@ C_ORDER_LEGACY += sys/arch/x86/kernel/exec_entry.c
 C_ORDER_LEGACY += sys/arch/x86/kernel/exec_context.c
 C_ORDER_LEGACY += sys/arch/x86/kernel/kapi_call.c sys/arch/x86/kernel/syscall_entry.c
 C_ORDER_LEGACY += sys/arch/x86/input_interrupt.c
+C_ORDER_LEGACY += sys/dev/sound/pcm86/pcm86_module.c
 
 # PC-98 の末尾 (C_DIAGNOSTICS の後ろ) に並ぶ物。
 C_ORDER_TAIL = sys/kern/kdebug/bulk_probe.c sys/platform/pc98/tsc_math.c sys/platform/pc98/tsc_clock.c sys/net/rx_work.c sys/kern/machcfg.c sys/kern/machcfg_root.c sys/dev/block/ext2_medium_loop.c sys/platform/pc98/machcfg.c sys/platform/pc98/storage/ext2_medium_ide.c sys/platform/pc98/usb_config.c sys/platform/pc98/usb_platform.c sys/dev/usb/ehci_quiesce.c sys/dev/usb/ehci_handoff.c sys/platform/pc98/usb_resident.c sys/platform/pc98/usb_load.c sys/hal/input/usb_input.c

@@ -2,6 +2,8 @@
 #![deny(clippy::float_arithmetic)]
 
 pub mod adpcm;
+#[cfg(feature = "kernel")]
+mod adpcm_ffi;
 pub mod channel;
 pub mod operator;
 pub mod psg;

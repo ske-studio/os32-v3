@@ -96,6 +96,8 @@ static int teardown(Snd2Device *d, unsigned flags, int stop_failed, int opened)
     if (opened && d->be->hw_release(d->ctx, leak) < 0) leak = 1;
     if (!d->writing) snd2_stg_free(s);
     flags = stream_lock(TP_SND_TEARDOWN);
+    s->render = 0;
+    s->source = 0;
     s->ring = 0;
     ++s->gen;
     s->owner = 0;
@@ -181,6 +183,29 @@ int snd2_stream_open(const SND2_StreamDesc *desc, u32 *id)
     return snd2_open_mode(desc, id, 0);
 }
 
+/* Chip reclaim may run in the parent. Abort before releasing the IRQ source. */
+void snd2_source_abort(u32 id)
+{
+    Snd2Device *d = snd2_device(id & 15U);
+    if (d && handle(d) == id && d->stream.render)
+        snd2_teardown_device(d);
+}
+
+int snd2_source_open(u32 dev, Snd2Render render, void *source, u32 *id)
+{
+    SND2_StreamDesc desc = {
+        .size = sizeof(desc), .dev = dev, .fmt = {22050, 16, 2, SND2_ENC_S16LE, 0},
+        .period_frames = 256, .lead_periods = 1
+    };
+    int rc = snd2_stream_open(&desc, id);
+    if (rc < 0) return rc;
+    Snd2Device *d = snd2_device(dev);
+    d->stream.render = render;
+    d->stream.source = source;
+    d->be->hw_volume(d->ctx, d->caps.volume_steps, d->caps.volume_steps);
+    return 0;
+}
+
 int snd2_stream_write(u32 id, const void *buf, u32 bytes)
 {
     return snd2_write_checked(id, buf, bytes, 0);
@@ -255,6 +280,10 @@ static int start_hw(Snd2Device *d, unsigned flags, int resync)
     } else if (rc) {
         teardown(d, flags, 0, 1);
         return OS32_ERR_IO;
+    } else {
+        u32 hw;
+        if (d->be->hw_pos(d->ctx, &hw) >= 0)
+            snd2_seg_observe(s, 1, hw, tick_clock_ms(), 0);
     }
     stream_unlock(flags);
     return rc ? OS32_ERR_IO : 0;
@@ -284,7 +313,7 @@ void snd_gap_stream(u32 id)
 }
 #endif
 
-int snd2_stream_start(u32 id)
+static int stream_start(u32 id, int draining)
 {
     Snd2Device *d;
     unsigned flags = stream_lock(TP_SND_START);
@@ -294,7 +323,7 @@ int snd2_stream_start(u32 id)
         if (s->state == SND2_ST_IDLE) {
             snd2_seg_reset(s, tick_clock_ms());
             snd2_seg_prime(s);
-            s->state = SND2_ST_RUN;
+            s->state = draining ? SND2_ST_DRAIN : SND2_ST_RUN;
             return start_hw(d, flags, 0);
         }
         if (s->state == SND2_ST_DRAIN) rc = OS32_ERR_INVAL;
@@ -305,6 +334,11 @@ int snd2_stream_start(u32 id)
     }
     stream_unlock(flags);
     return rc;
+}
+
+int snd2_stream_start(u32 id)
+{
+    return stream_start(id, 0);
 }
 
 #ifdef SND2_REFILL_DIAG
@@ -516,7 +550,7 @@ int snd2_stream_close_interruptible(u32 id, u32 how, const volatile int *stop, i
         return 0;
     }
     if (s->state == SND2_ST_IDLE) {
-        rc = snd2_stream_start(id);
+        rc = stream_start(id, 1);
         if (rc) {
             if (owned && lookup(id, &d)) *owned = 0;
             stream_unlock(flags);

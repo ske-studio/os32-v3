@@ -67,6 +67,7 @@ void irq_enable(unsigned int irq)
     u8 mask;
     unsigned int flags;
 
+    if (irq == 12 && platform_fm_irq12_held()) return;
     if (irq == 12 && fm_irq12_blocked) return;
     if (irq < PIC_IRQS) {
         port = PIC1_DATA;
