@@ -1,6 +1,7 @@
 """File I/O for BulkLedger. The link owner supplies its Linux HostFS."""
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 import os
+import struct
 
 import serialfs_host as sfs
 from host_bulk import INVALID, IO
@@ -14,7 +15,32 @@ class BulkIO:
         self.worker = ThreadPoolExecutor(max_workers=1)
 
     def submit(self, operation, *args):
+        if operation == "open" and args[1] == 0:
+            path, _, _, offset, size = args
+            wire = b"/" + path.lstrip(b"/")
+            try:
+                stat = self.fs.manifest.stat(wire)
+                if stat is not None:
+                    _, length, _ = struct.unpack("<BII", stat[1])
+                    _, data = self.fs.manifest.read(wire, 0, length)
+                    return self._ready((data, min(size, max(0, len(data) - offset))))
+            except sfs.ManifestError as exc:
+                return self._ready(exc.code)
+            except (sfs.SfsError, OSError) as exc:
+                return self._ready(sfs._err(exc))
+        if operation == "pread" and isinstance(args[0], bytes):
+            snapshot, offset, length = args
+            data = snapshot[offset:offset + length]
+            return self._ready(data if len(data) == length else IO)
+        if operation == "close" and isinstance(args[0], bytes):
+            return self._ready(0)
         return self.worker.submit(self._run, operation, args)
+
+    @staticmethod
+    def _ready(result):
+        future = Future()
+        future.set_result(result)
+        return future
 
     def shutdown(self):
         """Called after the ledger has drained, before the owner closes HostFS."""

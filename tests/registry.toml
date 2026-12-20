@@ -18538,15 +18538,18 @@ sources = ["tools/host_bulk_io.py", "tools/host_bulk.py", "tools/serialfs_host.p
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "worker の部分書込み、エラー、順序、close、root 内の解決と台帳経由 4 MiB の内容・CRC を照合"
-limits = "Linux ホストの実ファイル。リンクの結線は段 F"
+expect = "worker の部分書込み、エラー、順序、close、TRUNC・ROFS・失敗 ACK・仮想目録 READ と台帳経由 4 MiB の内容・CRC を照合"
+limits = "Linux ホストの実ファイルと仮想目録。リンクの結線は段 F"
 gates = ["push", "main"]
 mutations = [
+    { id = "cw_no_virtual", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "if stat is not None:", new = "if False:", fail = "virtual worker" },
+    { id = "cw_no_trunc", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "mode |= os.O_TRUNC", new = "pass", fail = "existing file not truncated" },
+    { id = "cw_no_need_write", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "self.fs._need_write(comps)", new = "pass", fail = "missing ROFS" },
     { id = "cw_short_write", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "self.fs._pwrite_all(fd, data, offset)", new = "os.pwrite(fd, data, offset)", fail = "short write lost" },
     { id = "cw_partial_error", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "return sfs._err(exc)", new = "return 0", fail = "partial error lost" },
     { id = "cw_skip_close", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "os.close(*args)", new = "pass", fail = "fd left open" },
     { id = "cw_read_range", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "min(size, available)", new = "size", fail = "read range" },
-    { id = "cw_short_read", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "data if len(data) == length else IO", new = "data", fail = "short read accepted" },
+    { id = "cw_short_read", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "return data if len(data) == length else IO", new = "return data", fail = "short read accepted" },
 ]
 
 [[check]]

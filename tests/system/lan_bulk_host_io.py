@@ -2,6 +2,7 @@
 import errno
 import os
 from pathlib import Path
+import struct
 import sys
 import tempfile
 from threading import Event, get_ident
@@ -13,7 +14,7 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT)]
 from tests.support.media import main
 import host_bulk as b
 from host_bulk_io import BulkIO
-from serialfs_host import HostFS
+from serialfs_host import ERR_ROFS, HostFS
 
 
 def operations(io, root):
@@ -60,13 +61,18 @@ def operations(io, root):
     assert call("pread", fd, 2, size) == b.IO, "short read accepted"
     assert call("close", fd) == 0
     assert call("open", b"missing", 1, 2, 0, 0) < 0
+    target.write_bytes(b"x" * 8192)
+    fd, _ = call("open", b"data", 1, 3, 0, 0)
+    assert target.stat().st_size == 0, "existing file not truncated"
+    assert call("close", fd) == 0
+    assert call("open", b"outside", 1, 1, 0, 1) == ERR_ROFS, "missing ROFS"
     (root / "link").symlink_to(root.parent)
     assert call("open", b"link/out", 1, 1, 0, 1) < 0
     assert call("open", b"../out", 1, 1, 0, 1) < 0
     assert not (root.parent / "out").exists()
 
 
-def transfer(io, root):
+def session(io):
     sent = []
 
     def send(op, rid, body):
@@ -81,6 +87,11 @@ def transfer(io, root):
             ledger.active.future.result(5)
             ledger.poll()
 
+    return ledger, sent, rx
+
+
+def transfer(io, root):
+    ledger, sent, rx = session(io)
     frames = 4096
     expected = bytearray()
     rx(b.OPEN, b.OPEN_BODY.pack(1, 1, 3, 8, 0, frames * b.BLOCK, 4, 8) + b"data")
@@ -95,14 +106,62 @@ def transfer(io, root):
     assert actual == expected and zlib.crc32(actual) == zlib.crc32(expected)
 
 
+def failed_write(io):
+    ledger, sent, rx = session(io)
+    rx(b.OPEN, b.OPEN_BODY.pack(1, 1, 3, 1, 0, 2 * b.BLOCK, 4, 1) + b"data")
+    with patch.object(os, "pwrite", side_effect=[1, OSError(errno.EIO, "write")]):
+        rx(b.DATA, b.DATA_BODY.pack(0, 0, b.BLOCK, 0, 1, bytes(b.BLOCK)))
+    assert sent[-1] == (b.ACK, 1, b.ACK_BODY.pack(0, 1, 0, 1, b.IO, 0))
+    rx(b.CLOSE, b.WORD.pack(1))
+    assert sent[-1] == (b.CLOSED, 1, b.CLOSED_BODY.pack(b.IO, 0))
+
+
+def manifest_read(io, root):
+    for i in range(50):
+        (root / f"manifest-entry-{i}").touch()
+    prefix = b"/.os32-manifest/"
+    descriptor = io.fs.read(prefix + b"new", 0, 32)[1]
+    while True:
+        _, _, state, token, size, error = struct.unpack("<4sHH16sIi", descriptor)
+        assert not error and state in (0, 1)
+        suffix = token.hex().encode()
+        if state == 1:
+            break
+        descriptor = io.fs.read(prefix + b"status/" + suffix, 0, 32)[1]
+    path = prefix + b"data/" + suffix
+    offset = 17
+    expected = b"".join(io.fs.read(path, pos, 256)[1]
+                        for pos in range(offset, size, 256))
+    assert len(expected) == size - offset > b.BLOCK
+    ledger, sent, rx = session(io)
+    with patch.object(io.worker, "submit", side_effect=AssertionError("virtual worker")):
+        rx(b.OPEN, b.OPEN_BODY.pack(1, 0, 0, 1, offset, size, len(path), 1) + path)
+        actual = bytearray()
+        frames = (len(expected) + b.BLOCK - 1) // b.BLOCK
+        for frame in range(frames):
+            op, _, body = sent[-1]
+            assert op == b.DATA
+            _, pos, count, _, _, data = b.DATA_BODY.unpack(body)
+            assert pos == offset + len(actual)
+            actual.extend(data[:count])
+            rx(b.ACK, b.ACK_BODY.pack(frame + 1, 0, 0,
+                                      min(frame + 2, frames), 0, 0))
+            # ACK merges credit. Poll the event loop to send the next frame.
+            ledger.poll()
+        rx(b.CLOSE, b.WORD.pack(0))
+    assert actual == expected and sent[-1][0] == b.CLOSED
+
+
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "root"
         root.mkdir()
-        fs = HostFS(root, allow_write=["/"])
+        fs = HostFS(root, allow_write=["/data", "/link"])
         io = BulkIO(fs)
         try:
+            manifest_read(io, root)
             operations(io, root)
+            failed_write(io)
             transfer(io, root)
         finally:
             io.shutdown()
