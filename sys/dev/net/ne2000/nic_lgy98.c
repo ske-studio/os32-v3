@@ -40,8 +40,15 @@ static u32 lgy_credit(void)
     return (ring < queue ? ring : queue) * NE2K_PAGE_SIZE;
 }
 
+static enum NetRxCapacityKind lgy_capacity(struct NetRxCapacity *out)
+{
+    out->free_pages = ne2k_rx_ring_free_pages();
+    out->free_slots = ne2k_rx_queue_free();
+    return NET_CAP_PAGES_SLOTS;
+}
+
 static const struct NetNicOps lgy_ops = {
-    lgy_tx, lgy_rx, lgy_mac, 0, lgy_credit, ne2k_fg_service
+    lgy_tx, lgy_rx, lgy_mac, 0, lgy_credit, ne2k_fg_service, lgy_capacity
 };
 
 static int lgy_acquire(const struct NetNicOps **out)
