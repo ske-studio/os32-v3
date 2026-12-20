@@ -1,7 +1,8 @@
 # TASK_NET_HOSTSVC — ネットワーク越しの Host Services (実機の /host・ネットワーク越しの CD・知らせのメールボックス・サービスの一覧)
 
-> 状態: **受入完了 (2026-11-08)** — 今の仕様は [docs/design/net/README.md](../../design/net/README.md) (Host Services の LAN の経路) から辿る。段 A・B・C・D・H・I・S は main。実機 Ra266 (82557、main 61bf3518) で host の時刻・クリップボード (表示の環境が無いノートでは 503)・通知・ネットワーク越しの CD・LAN の SerialFS の読み書き・ホストの停止と再開・常駐の /host がある間の `sfs run hsync` まで全項目合格。実機受入で見つかった不具合 (再起動の後の ESTALE・SYN の連打と起動の 2 回・誤りの表示・Un10) は 48f57bb3・22f95279 で直して実機で確かめた。残り (P3): ホストの T_ERR を全部 STALE に扱う所、常駐の scope の開始の失敗の表示、表示の NIC 名が 82557 に固定。往復の版は `~/os32-tmp/run/net-hostsvc/`。
-> 上位: [V3_PLAN](../v3/V3_PLAN.md) §5 の「ネットワーク越しの CD・HostDrv の Host Services 経路」。土台: [HOST_SERVICES_PLAN](HOST_SERVICES_PLAN.md) (リンク層の Host Services、KAPI v51)、[TASK_LAN_82557](../realhw/TASK_LAN_82557.md) (82557・LAN 版 SerialFS、L-C・L-D2・L-E)。
+> 状態: **受入完了 (2026-11-08)** — 今の仕様は [docs/design/net/README.md](../../design/net/README.md) (Host Services の LAN の経路) から辿る。段 A・B・C・D・H・I・S は main。実機 Ra266 (82557、main 61bf3518) で host の時刻・クリップボード (表示の環境が無いノートでは 503)・通知・ネットワーク越しの CD・LAN の SerialFS の読み書き・ホストの停止と再開・常駐の /host がある間の `sfs run hsync` まで全項目合格。実機受入で見つかった不具合 (再起動の後の ESTALE・SYN の連打と起動の 2 回・誤りの表示・Un10) は 48f57bb3・22f95279 で直して実機で確かめた。往復の版は `~/os32-tmp/run/net-hostsvc/`。
+> os32.time の状態: **計画 (2026-12-20)** — 起動時と定期的にホストの時刻に合わせ、RTC に書き込む。切断中は RTC と tick で時刻を進める。両機種で同じ `date` を使い、`date -s` で手動設定する。
+> 上位: [V3_PLAN](../v3/V3_PLAN.md) §8 P5。土台: [HOST_SERVICES_PLAN](HOST_SERVICES_PLAN.md) (リンク層の Host Services、KAPI v51)、[TASK_LAN_82557](../realhw/TASK_LAN_82557.md) (82557・LAN 版 SerialFS、L-C・L-D2・L-E)。
 
 ## 0. ユーザー決定 (2026-11-05、要旨。原文は往復の置き場の USER_DECISIONS)
 
@@ -21,13 +22,12 @@
 | 別の設計へ | `os32.time` (下の §1)、`os32.conv.image` (資源ごとに返す形式を指定できる — 「リソースごとに送り返すデータの形式をリニアに変えれなければホストサービスとしてはあまり価値がない」)、`os32.audio` / `os32.midi` (PCM のストリームとファイルの 2 方式、タイムコードで同期)、`os32.screen` (優先度低め)。順番は time → conv.image → audio/midi → screen |
 | 危険 | 平文・認証なしで OS32 はホストを無条件に信用する。対策はしないが設計の末尾に「把握している危険」を残す。接続の推奨 (普段の LAN と分けた口からクロスケーブルで 1 対 1) は [README](../../../README.md) |
 
-## 1. os32.time の要件 — 設計は確定 ([OS32_TIME_DESIGN](../../decisions/time/OS32_TIME_DESIGN.md)、2026-11-05、実装はまだ)
+## 1. os32.time の要件
 
-- 起動時と、設定の周期で定期に時計合わせ。時計合わせのたびに RTC へ書く (電池の無い機械では残らない前提で運用)。
-- ホストと切れている間は RTC と tick で進める。ホストの復帰 (ALIVE の世代の変化) を受けたら、ほかの張り直しより先に時刻を合わせて RTC へ書く。
-- 標準時はホストに従う (OS32 にタイムゾーンの表を持たない)。
-- ホストが無くても手で合わせられる (年・月・日・時・分、秒は 0)。シェルの `date` に設定の形、後でコントロールパネルから同じ口。
-- いま RTC の時刻を書く口は無い (sys/dev/char/rtc.c は読みとモードの切り替えだけ)。
+[OS32_TIME_DESIGN](../../decisions/time/OS32_TIME_DESIGN.md) の範囲は冒頭の状態行のとおり。縮めた設計の詳細は実装前に U82 の 1 巡で起こす。
+
+- PM 決定: `sys_time` はローカル時刻。RTC の書き込みは実機で受け入れる (NP21/W は書き込みを捨てる)。
+- 宿題: PM が RTC 実装前に [HW3] の BSD の手本 (FreeBSD の `pcrtc.c`) を取得して照合し、Ra266 で `date` の年を確かめる。
 
 ## 2. 段 (確定設計 §10・§11 の要約)
 
@@ -43,8 +43,6 @@
 
 順序: 契約 (A1・B1・D1) → adapter と H 群を並列 → C・D の結線 → I ([ABI] の clean・all) → NP21/W → 82557 実機。試験は `旧ホスト試験 test_hostsvc_<項目>.py` (nic・deadline・persistent・write・image・isocache・mailbox・gui・linux・bootcd・seq・alive・race・handles・list・sdk・abi)。
 
-os32.time の PM 決定 (確定設計の REVIEW から): `sys_time`・`clock_read_date` は今までどおりローカル時刻 (ホストの標準時に従う壁時計) を epoch として返す (C の time()・SQLite・FAT の源)。UTC とずれは os32.time の中だけ。NP21/W は I/O の RTC の書き込みを捨てるので書き込みの受入は実機 — NP21/W のフォークに TIME SET を足す段は別。RTC の読みは今のパラレルのまま、Ra266 で年を確かめてから。
+## 3. os32.conv.image — 計画 ([CONV_IMAGE_DESIGN](../../decisions/network/CONV_IMAGE_DESIGN.md))
 
-## 3. os32.conv.image — 設計は確定 ([CONV_IMAGE_DESIGN](../../decisions/network/CONV_IMAGE_DESIGN.md)、2026-11-05、実装はまだ)
-
-ユーザー決定「リソースごとに送り返すデータの形式をリニアに変えれなければホストサービスとしてはあまり価値がない」— 大きさ・色数・パレット (OS32 の既定・最適化・固定)・使ってよい index (index_mask)・減色 (自作の誤差拡散)・形式 (planar4・packed8・.osri・MGX) を要求で指定し、OS32 は面・VRAM にそのまま写す。初版は静的な .osri から (ラスタの .osri は後)。設計のレビューで見つかった Cirrus の既定のパレットの灰の段の違い (カーネルの不具合) は 4e1c9bfd で直した。
+ユーザー決定「リソースごとに送り返すデータの形式をリニアに変えれなければホストサービスとしてはあまり価値がない」— ホストで変換した画像を gfx2 の面に表示する。静的な OSRI は `osri_show` を使う。

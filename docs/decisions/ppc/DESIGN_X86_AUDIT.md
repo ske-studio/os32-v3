@@ -53,7 +53,6 @@
 | `docs/decisions/usb/USB_DESIGN.md` | 途中 | 寄せている | 入力の段表と USB 段 1 は状態・HID 解釈を共有し、鍵盤・PCI/OHCI/EHCI の接続を物理後端に置く。 | — |
 | `docs/tasks/gui/TASK_GFX_ACCEL_HAL.md` | 途中 | 寄せている | HAL・PCI IRQ の段表。描画・所有とルーティングの共通契約に、装置別の VRAM・レジスタ・配線を接続する。 | — |
 | `docs/tasks/gui/TASK_HAL_V2.md` | 途中 | 寄せている | HAL・PCI IRQ の段表。描画・所有とルーティングの共通契約に、装置別の VRAM・レジスタ・配線を接続する。 | — |
-| `docs/tasks/gui/TASK_VIDEO_HAL.md` | 未着手 | 寄せている | HAL・PCI IRQ の段表。描画・所有とルーティングの共通契約に、装置別の VRAM・レジスタ・配線を接続する。 | — |
 | `docs/tasks/network/TASK_LAN_BULK.md` | 未着手 | 寄せている | Host Services の共通メッセージ・ホスト処理、LE wire と期限は両機種で共有。新規の機種別経路は見当たらない。 | — |
 | `docs/tasks/portability/TASK_ARCH_CTX.md` | 未着手 | 寄せている | 段表。arch 入口と復帰だけを分離し、仕事・待ちは共通。 | — |
 | `docs/tasks/ppc/TASK_PPC_FP_NEWLIB.md` | 途中 | 寄せている | §1 S/T。共通 newlib と別スタック契約、FP 命令・状態の保存は物理差。 | 残る受入を共通製品シェルへ移す。 |
@@ -76,7 +75,6 @@
 | `docs/decisions/gui/DESIGN.md` | — | 対象外 | 現行決定・観測・受入台帳。独立した新規実装段は確認できない。 | — |
 | `docs/decisions/gui/GFX_MODES_DESIGN.md` | — | 対象外 | 現行決定・観測・受入台帳。独立した新規実装段は確認できない。 | — |
 | `docs/decisions/gui/OSRI_VIEWER_DESIGN.md` | 未着手 | 対象外 | GUI/SDK 利用側・予約の機能。PPC 専用の製品シェルやバックエンドを追加する段は見当たらない。 | — |
-| `docs/decisions/gui/P8_GUI_LAYER_DESIGN.md` | 未着手 | 対象外 | GUI/SDK 利用側・予約の機能。PPC 専用の製品シェルやバックエンドを追加する段は見当たらない。 | — |
 | `docs/decisions/network/HSYNC_MANIFEST_DESIGN.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |
 | `docs/decisions/ppc/PPC_BOOT_DESIGN.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |
 | `docs/decisions/ppc/PPC_FBCON_DESIGN.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |
@@ -125,7 +123,6 @@
 | `docs/tasks/gui/TASK_CONTROL_PANEL.md` | 未着手 | 対象外 | GUI/SDK 利用側・予約の機能。PPC 専用の製品シェルやバックエンドを追加する段は見当たらない。 | — |
 | `docs/tasks/gui/TASK_I18N.md` | 未着手 | 対象外 | GUI/SDK 利用側・予約の機能。PPC 専用の製品シェルやバックエンドを追加する段は見当たらない。 | — |
 | `docs/tasks/gui/TASK_OSRI_VIEWER.md` | 未着手 | 対象外 | GUI/SDK 利用側・予約の機能。PPC 専用の製品シェルやバックエンドを追加する段は見当たらない。 | — |
-| `docs/tasks/gui/TASK_P8_GUI_LAYER.md` | 未着手 | 対象外 | GUI/SDK 利用側・予約の機能。PPC 専用の製品シェルやバックエンドを追加する段は見当たらない。 | — |
 | `docs/tasks/network/TASK_HSYNC_MANIFEST.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |
 | `docs/tasks/ppc/TASK_PPC_MMU.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |
 | `docs/tasks/ppc/TASK_PPC_REALHW.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |
@@ -144,12 +141,12 @@
 | `docs/tasks/realhw/TASK_TRIDENT_DRIVER.md` | 途中 | 対象外 | 対象装置・PC-98 の観測、手順または実装の残り。PowerMac に同一サービスの別経路を追加する段は見当たらない。 | — |
 | `docs/tasks/settings/DEVICE_RESERVATION.md` | 未着手 | 対象外 | GUI/SDK 利用側・予約の機能。PPC 専用の製品シェルやバックエンドを追加する段は見当たらない。 | — |
 | `docs/tasks/settings/F2_OWNERSHIP.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |
-| `docs/tasks/v3/PERF_PROFILE_PLAN.md` | 未着手 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
+| 性能計画 (監査時点。残りは LAN_BULK に統合) | 未着手 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/tasks/v3/PORT_CANDIDATES.md` | 未着手 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/tasks/v3/RUST_VS_C11.md` | — | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/tasks/v3/T2H_EXTERNAL_GATE.md` | — | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/tasks/v3/TASK_CI_REWORK.md` | 途中 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
-| `docs/tasks/v3/TASK_POLICY_LIGHT.md` | 途中 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
+| 開発方針の軽量化 (監査時点。現在は完了記録) | 途中 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/archive/v3/TASK_REDUNDANCY.md` | 途中 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/tasks/v3/TASK_T7_AND_FOLLOWUPS.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |
 | `docs/tasks/v3/V3_PLAN.md` | 途中 | 対象外 | §3 は P 段の入口。具体設計の判定は各票。 | — |

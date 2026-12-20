@@ -31,7 +31,7 @@ L7、GM→OPN、音色表・打音、SOFT/FM への振分け、PortMidi、時刻
 ## 1　基点との差
 - docs/tasks/v3/TASK_SYNTH_OPNA.md（状態・段表） は両経路を残件とし旧 FM voice を記載。段4後の chip HAL と今回の L4 を分ける。
 - docs/decisions/sound/AV_HAL_DESIGN.md（以下 AV）§7-4/7-5、L4 とその試験、§12追補3-1/3-3、L6〜V8 の段表、ミキサの層の時刻補間、装置選択、ミキサ入力の指示・図・段表を改訂。以前の承認経緯を残し今回の決定で置換する範囲を明記。V86 の選択案は現在の v86_boot2 の経路と区別する。
-- docs/tasks/DEFERRED_TESTS.md（SYNTH-L4） は下記 D 後に判定。SYNTH-L7 は決定により取り下げと記録し、合格に数えない。既存 sndl_test の voice 2フレームと過去の PPC 試験は MIDI の証拠にならない。
+- docs/tasks/DEFERRED_TESTS.md（SYNTH-L4） は下記 D 後に判定。既存 sndl_test の voice 2フレームと過去の PPC 試験は MIDI の証拠にならない。
 - docs/design/tools/host_services.md（os32.midi） の os32.midi は予定名。tools/host_services.py（Registry.__init__ / register） の登録、tools/host_agent.py（_on_request・_serve） の処理は未設。sys/net/link_host_api.inc（link_decl_len） に本文長規則を増やさず要求行に収める。
 - userland/lib/host/host_call.c（host_exchange・host_call） はアプリの kapi で毎回閉じる。共有像は userland/lib/snd/live.h の sound_api で既設の owner 付き要求を使い、OPEN を保持する。
 - SDK は chip まで。共有表は実装18＋予約14。build/os32snd.mk（SND_OBJ） は4本＋除算。ホストのためにカーネル常駐部、時刻キュー、別スレッドを足さない。

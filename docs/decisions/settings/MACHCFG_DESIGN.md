@@ -47,7 +47,7 @@ POLICY_DEV §1 の統合判断（同）:
 2. 構文・優先順位・確定処理を共用。PVR、HID0 書込みは各所有者が扱う。両機種で同じ欠損・不正値試験を回す。
 3. root の既存経路と bind 時の段決定を維持。内部契約の第一候補 AC-BOOT-3（両 arch で同じ設定解決結果）。実装前に ARCH_COMPAT_CONTRACT と照合し、既出ならその ID を用いる。公開 KAPI と hwdev の ABI は変更不要。
 
-確認した差は 2 件。TASK_PPC_REALHW.md の暫定像と異なり、main の 7450 は NAP 有効。PERF_PROFILE_PLAN.md の旧案は /etc/system.cfg に文字列を置くが、新しい独立ファイルの指示と異なる。
+設計時に確認した差。TASK_PPC_REALHW.md の暫定像と異なり、main の 7450 は NAP 有効。
 
 ## 2. 像とファイルの選択
 
@@ -170,15 +170,6 @@ PC-98 は kernel_boot_cpu（kernel.c）直後に begin。局面 1 の BOOT_AUTO_
 
 延期時の DEFERRED_TESTS 追記案「7450 Quicksilver／物理操作承認待ち／承認後に既定・明示 0・1 の HID0 と RSH 後の /host 連続読取を記録」。
 A–B の契約確認を半日、C–G/J/M を並列で半日〜1 日、H/I/K/L と像検査を半日、エミュレータと実機試験を並列で半日〜1 日。QEMU に対象 PVR が無ければ、その PVR の読戻しは実機を受入証跡にする。
-
-## 8. リファクタリング計画に追記する行案
-
-|票・挿入位置|追記する 1 行|
-|---|---|
-|PERF_PROFILE_PLAN.md の置換|「段の要求は /etc/machine.cfg の perf.profile から受け、P1 で bind 時に保存した能力と組み合わせる。」|
-|同票 P0 の前、機種設定の改修項目|「7450 NAP の暫定分岐を機種既定表へ移し、実機の HID0 と /host 完走を TASK_PPC_REALHW §2 に戻す。」|
-|同じ改修項目の次行|「netcd.cfg、PowerMac の SFS 既定は接続先と機種差を切り分け、機種依存の既定のみ移行候補にする。」|
-|TASK_HAL_V2.md の直後|「sync.cfg の PCI 別待ち時間は装置所有。system.cfg の GFX 等を棚卸しし、機種による既定と利用者指定の優先順・旧キー互換を別段で決める。」|
 
 ## 9. 未決 (決着済み)
 

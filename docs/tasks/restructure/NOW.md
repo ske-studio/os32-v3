@@ -35,4 +35,4 @@
 | `tools/move_docs.py`・`tools/ops/check_docs_links.py`・`check_docs_orphans.py` | 文書の移動とリンクの検査 | 移動では置換だけ。文書の検査は `P4.md` の 3 で載せる |
 
 関係する既存の票 (重なりは P6・P8 で畳む。それまでは各票が正典):
-`v3/TASK_CI_REWORK` の S3〜S7 (入口・一覧・表・SKIP・重み) = 仕様 §8・§11・§14 の一部、`ppc/TASK_PPC_SEP` の残件 = 仕様 Phase 8、`v3/TASK_REDUNDANCY` = 仕様 §15 の重複実装、`v3/TASK_POLICY_LIGHT` の試験の 4 段 = 仕様 §7 の分類、[DEFERRED_TESTS](../DEFERRED_TESTS.md) §2 の `CI-WAIT-PPC20`。
+`v3/TASK_CI_REWORK` の S3〜S7 (入口・一覧・表・SKIP・重み) = 仕様 §8・§11・§14 の一部、`ppc/TASK_PPC_SEP` の残件 = 仕様 Phase 8、`v3/TASK_REDUNDANCY` = 仕様 §15 の重複実装、試験の 4 段 = 仕様 §7 の分類、[DEFERRED_TESTS](../DEFERRED_TESTS.md) §2 の `CI-WAIT-PPC20`。

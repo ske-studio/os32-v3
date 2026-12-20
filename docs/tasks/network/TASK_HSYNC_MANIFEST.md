@@ -1,6 +1,6 @@
 # TASK_HSYNC_MANIFEST — hsync の往復を減らす
 
-> 状態: **受入完了・実機確認待ち (2026-11-16)** — A〜H は main (d6948977)、NP21/W のシリアル SFS で実測した (下の表)。残るのは実機 Ra266 の LAN (82557) での計測 (性能の段の計画 PERF_PROFILE_PLAN の P0)。詳細設計は [HSYNC_MANIFEST_DESIGN](../../decisions/network/HSYNC_MANIFEST_DESIGN.md)。
+> 状態: **受入完了・実機確認待ち (2026-11-16)** — A〜H は main (d6948977)、NP21/W のシリアル SFS で実測した (下の表)。残るのは実機 Ra266 の LAN (82557) での計測 ([LAN_BULK](TASK_LAN_BULK.md) の M0 で用意する測定の道具を使う)。詳細設計は [HSYNC_MANIFEST_DESIGN](../../decisions/network/HSYNC_MANIFEST_DESIGN.md)。
 
 ## 0. ユーザー決定 (2026-11-16)
 | 項目 | 決定 |

@@ -2,7 +2,7 @@
 
 > 上位: [v3 の計画](../v3/V3_PLAN.md)
 
-> 状態: **実装中 (2026-12-18)** — A1・A2〜A4 (395c89d74)・B1/B2 と確定設計 §7 の既存部分の整理 (旧定数 DEVRES_E_CTX・DEVRES_E_CHANGED と PCI の専用照合の削除、2026-12-18) は main で、旧発注表は再実施しない。B3 の上限計算は GF の製品と診断で既に同じ実装を使うので変更しない。B3 の残りと C 以降は R1 後の main に合わせて再設計し (2026-12-18、DECISIONS U82 の 1 巡)、候補 ① (予約と GF の根拠) → ② (利用権と初回操作) の順に出す。管理表と失敗の返しは作らない。ユーザー決定と契約は [DEVICE_RESERVATION_DESIGN](../../decisions/settings/DEVICE_RESERVATION_DESIGN.md) が正典。
+> 状態: **実装中 (2026-12-20)** — A1・A2〜A4 (395c89d74)・B1/B2 と確定設計 §7 の既存部分の整理 (旧定数 DEVRES_E_CTX・DEVRES_E_CHANGED と PCI の専用照合の削除、2026-12-18) は main で、旧発注表は再実施しない。B3 の上限計算は GF の製品と診断で既に同じ実装を使うので変更しない。B3 の残りと C 以降は R1 後の main に合わせて再設計し (2026-12-18、DECISIONS U82 の 1 巡)、候補 ① (予約と GF の根拠) → ② (利用権と初回操作) まで main (1a1f7ee97・77c0090cb)。管理表と失敗の返しは作らない。ユーザー決定と契約は [DEVICE_RESERVATION_DESIGN](../../decisions/settings/DEVICE_RESERVATION_DESIGN.md) が正典。
 
 > 完了の基準: 各段の契約試験・変異、像の予算と部品の組の照合、§8 のゲスト・実機受入にすべて合格する。
 
@@ -13,5 +13,5 @@
 | 段 | 状態 |
 |---|---|
 | 宣言・予約の核 (A・B1・B2)・既存部分の整理 | main |
-| 候補 ① (B3・C2 の収集・D1・D3・D4・G 前半) | 設計確定、未発注 |
-| 候補 ② (C2 の残り・C3・C4・D2・E1・PowerMac・F2・P1) | 設計確定、① の後 |
+| 候補 ① (B3・C2 の収集・D1・D3・D4・G 前半) | main (1a1f7ee97) |
+| 候補 ② (C2 の残り・C3・C4・D2・E1・PowerMac・F2・P1) | main (77c0090cb) |

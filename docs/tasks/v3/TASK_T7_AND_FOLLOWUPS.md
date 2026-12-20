@@ -18,7 +18,7 @@
 | T2 の e5〜e12 の再init/revoke/再attach・200行・Unicode橋は引渡し待ち | 吸収済み | T2e 受入済み (`TASK_T2D_T2H.md:190-227`、閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`))。公開leaseを基盤として引継ぐ |
 | f2〜f13/g の map・allocator・trim は引渡し待ち | 吸収済み | 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) の F/G 各行。通常文脈の安全点を再利用し、font独自の借用guardは追加する |
 | h の V86/STOP 復元が未確定 | 要改訂 | 既存session/正確なPTE復元・通常文脈回収は `sys/platform/pc98/legacy/v86_mem.c`、`sys/kern/mm/paging.c`。未観測は台帳に残し §1 で受ける |
-| T3→T4→T5-0→T5a→T5b→T5c→T7a→T7b | r6で更新 | T5-0はstack計測・KSTK-DF。engine stack 32KiB + NP 1頁で決定済み (深さ100のhost実測24,388Bが収まる、SQLITE_MAX_EXPR_DEPTH=100のまま、ユーザー決定2026-10-18)。T5bはcore FAT回帰とPOST_ROOT CD、登録核T5c-0をCDより前へ。FD容量不足時だけT6b-Mを先行。EARLY/HostDrv分離段は削除。集積拡張T6b-1/2は凍結し、圧縮像が508KiBの8割 (406.4KiB≈416kB) に近づいたら起票。T7はT5c-1のKCG facade/cache・T5c-3の原本/V86復帰口とT5最終一式を受ける (T6b-Mは不要) |
+| T3→T4→T5-0→T5a→T5b→T5c→T7a→T7b | r6で更新 | T5-0はstack計測・KSTK-DF。engine stack 32KiB + NP 1頁で決定済み (深さ100のhost実測24,388Bが収まる、SQLITE_MAX_EXPR_DEPTH=100のまま、ユーザー決定2026-10-18)。T5bはcore FAT回帰とPOST_ROOT CD、登録核T5c-0をCDより前へ。EARLY/HostDrv分離段は削除。T7はT5c-1のKCG facade/cache・T5c-3の原本/V86復帰口とT5最終一式を受ける |
 | planar BB の旧低位 backing をpoolへ移す | 維持 | `sys/include/memmap.h`、`sys/kern/mm/memory_boot.c`。CLIENT/SURFACE契約は維持してbackingを替える |
 | Unicode の暫定RO leaseをT7まで残す可能性 | 要改訂 | 撤去はT3の組表/KAPI化と同時 (経緯: `docs/archive/v3/DOCS_REORG_T3.md`)。T7aは撤去済みを照合する |
 | `.kcgfont` 廃止とKCGのpool cache (64KiBは計上値) | 維持 | 旧低位cache/boot読込は `sys/dev/video/kcg/kcg.c` に存続。T5c module化とT7a caller撤去の境界を照合 |
@@ -229,11 +229,10 @@ FD正常起動 (SQLITE_ONLY、FEP stub・予約0) と部品等の実失敗によ
 | P5 IDE DMA/cache/先読み | 永久device資源、DMA停止証明、VFS I/Oエラーとowner | 新票でPIO実測baseline、DMA mask/境界/descriptor所有、timeout→停止→fallback、dirty/writeback/flush順序を設計。cache所有はkernel、アプリ終了でdirtyを消さない。使い捨てext2で失敗/再起動後e2fsckと内容比較 |
 | P6 実行モデル | T2のSTOP要求/通常回収、trim安全点、T4のengine active | 新票で自動番犬と明示STOPの条件を分離。KAPI中はAS切替なし、長いKAPIの期限/取消点、VFS/SQLite副作用の中断規則、x87をAS毎に保存復元。純loop/長いKAPI/WM再入/SQLite active/PCM/park-resumeを列挙して停止応答を測る。IRQからfreeしない |
 | P7 ABI整理 | T2の形式/KAPI/layout/shlibの4識別とcompile-unit stamp (T2cで基盤吸収済み、現行値は `sdk/kapi.json` の `version` / `generations` を参照) | 未実施の一度限りのスロット整理について、世代正典と整理一覧を1回の変更セットに固定する。未知型のRust生成失敗、旧shell含む混在拒否、旧.oのlink拒否、NHD/HostDrv一組を検査。[ABI] の通常append-onlyとD35の一度限り整理を混同しない |
-| P8 GUI音・入力 | DMA ring/lease、T2通常文脈、gshell owner | 新票でproducer/consumer cursor、underrun/overrun、close/fault時停止、event所有/容量/drop、入力focusとWM再入を定める。microUIマウスキーも対象に含め、既存WMマウスキーと二重配送せずfocus/移動/クリック/リピートを試験。8bppを維持 |
-| P9 Video HAL/SDL/移植 | SURFACE記述子とlease VA分離、能力bit、全画面専有 | 新票でformat/pitch/plane/clip/present/flip/mode-change revoke、SW fallback、私有面(c)の費用を定義。(b)を勝手に(c)へ変えない。PEGC直描きは全画面だけ。SDL shimはcapabilityで断り、固定VRAM番地を公開しない。`PORT_CANDIDATES` の低難度移植から着手しZSNESもv3候補として依存API/CPU/メモリ/音性能を個別票で測る。移植完了をこのHAL票だけで認定しない |
+| P9 移植 | gfx2・SND2・INPUT_HAL | `PORT_CANDIDATES` の難度の低い候補から着手。ZSNES は apps/zsnes の porting-plan に従う |
 | U21 共有グリフ最適化 | T7b私有版のcold/warm/実peak、gshell所有・RO leaseのT2契約 | 私有80KiB×owner数との実節減を測ってから別票。補充GUI opの再入、cache evictionと借用寿命、世代/revoke、gshell終了・app faultを設計。測定で価値が出る前に共有化しない |
 | P10 辞書meta | T4の単一heap予約と重複禁止、T5a RESIDENT group | `TASK_DICT_META`でdict_id、S/M/L、学習別file、再実行冪等、途中失敗復旧 |
-| control panel/i18n/GUI apps | 設定保存と実行中state適用を分離、FEP再起動要求、font API | `TASK_CONTROL_PANEL`→`TASK_I18N`。設定保存失敗で表示を成功にしない。画像/音楽アプリ等は個別票と終了owner試験を起こす |
+| 設定・多言語対応 | T4、起動設定には T5a も必要 | gshell の Settings に「起動」を追加。言語の指定には `cfg set` を使う |
 | network CD/HostDrv | 82557 L-B〜Eに加えL-F、既存Host Service、通常I/O期限 | LANFS/L-FのNIC/session結線・実機hsyncは受入済み (`docs/tasks/realhw/TASK_LAN_82557.md`)。`TASK_LAN_82557.md:8` の決定どおりL-CはL-Fに必要な分、lpr/wgetは後回し。実機で済んだのはL-Fのhsyncだけで、残りの段 (L-C/L-E・cdinstのLAN経由) では接続断・短読・再試行冪等・cdinst契約・実機/NP21分離を測る。LAN /hostも製品font sourceにはしない。host virtual memory/EMSは混入しない |
 
 **T7 の後のリファクタリング (ユーザー決定 2026-10-20: T7 を予定どおり実装した後に切り出す)**: 字形ラスタの整数化。輪郭の受取りを ttf-parser の f32 から自前の i16 点集め (outline.rs) へ、合成字の拡大は F2Dot14 の固定小数点、曲線の分割数は整数平方根、面積・被覆は 26.6 の整数累積 (FreeType ftgrays 型)、`userland/rust/os32_math` (fix16・sqrt・recip) を使う (font crate はユーザーランドの部品なので同じ層の依存。カーネル層からは使わない — POLICY_DEV §2)。終われば x87 guard (a2 の FNSAVE/FRSTOR、service 表 v2 の `font_guard_run`、FPU 無しの NOSYS・`KcgOnly(NoFpu)`) を撤去し、FPU 無しでも新フォントで描ける (台帳 NOFPU-1 の font 部分)。受入は a5 のやり直し (FONTCHK、東雲の EBDT 全字一致、変異)。T7 の実装中は x87 guard のまま進める。

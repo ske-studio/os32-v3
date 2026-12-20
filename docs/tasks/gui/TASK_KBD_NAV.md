@@ -13,7 +13,6 @@
 - マウスは `capture_mouse` がキーボードを読み切った**後に 1 回**、`mouse_poll` の現在値と `prev_buttons` の差分でエッジを作る (input.rs:454-)。X4 では WM の領分のエッジを保留して `prev_buttons` を進めない (input.rs:551)。全画面 GFX 中はマウスを誰にも配らない (input.rs:466)。
 - **カナ**: `sys/platform/pc98/input/kbd.c` は **make でだけ状態を反転**し break を無視する (CAPS も同じ)。OS32 のどこもカナの状態を使っていない。修飾の現在値は KAPI `kbd_get_modifiers` で読める。
 - FEP の確定文字は**確定した時点の**フォーカス窓へ配る (fep.rs (flush_text()))。WM のフォーカス変更 (`wm::set_focus`、wm.rs) は FEP の未確定文字を確定も取消もしない — **マウスで窓を切り替えたときにも同じ穴がある** (既存)。
-- `libos32ui` (microUI、`mui_pump_input_ch`) のアプリは WM のイベントではなく `mouse_poll` を直接読む (`userland/lib/ui/libos32ui_core.c`)。今の利用者は `apps/ui_demo` だけ。
 
 ## 1. 方針
 
@@ -113,8 +112,7 @@ GRPH の break は修飾キーとして捨てる (input.rs:349) **前に**見る
   それ以外はカーソルと `forward_pointer`)。エッジと同じく `move_x3(st, x, y)` に切り出して両方が呼ぶ。実マウスの値が**変わったら**実マウスの値から続ける
   (最後に動いた方が勝つ)。範囲は画面に収める。
 - 表示: マウスモード中はタスクバーに `[M]`。CUI では何もしない。全画面 GFX 中はマウスと同じく誰にも配らない (キーも消費しない — カナがオンでもテンキーはアプリへ)。
-- **v1 の対象は WM のイベントで動くアプリ** (libos32gui)。`libos32ui` (microUI) のアプリは `mouse_poll` を直接読むので合成の
-  ポインタは届かない (今は `apps/ui_demo` だけ)。これらを動かすには `mouse_poll` に合成値を載せる KAPI が要る → v2 の判断。
+- **v1 の対象は WM のイベントで動くアプリ** (libos32gui)。
 
 ### 1-4. X4 (ポンプ) での扱い — Codex 指摘 P1-1
 
@@ -210,7 +208,7 @@ NP21/W のカナ・CAPS は機械式ロックを模擬し、初回 make / 解除
 
 ## 5. しないこと
 
-Alt+TAB の窓一覧の表示 (v2、v1 はタスクバーのボタンで代用)、GRPH 単独でのメニューバー (v2)、タスクバーへのフォーカス (v2)、`libos32ui` アプリへの合成ポインタ (v2、KAPI が要る)、
+Alt+TAB の窓一覧の表示 (v2、v1 はタスクバーのボタンで代用)、GRPH 単独でのメニューバー (v2)、タスクバーへのフォーカス (v2)、
 キー割り当ての設定画面、Win キーの代わりのキー。
 
 ## 6. 実装の記録 (2026-09-26、wt/kbd-nav)

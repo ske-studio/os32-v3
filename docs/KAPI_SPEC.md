@@ -50,6 +50,8 @@ make programs
 
 > この節が手順の正典。CLAUDE.md / DEVELOPMENT.md / POLICY_DEV.md と
 > スキル `.claude/skills/os32-kapi-add` はここを指すだけで、手順本文を持たない。
+>
+> 口の後ろの機能をカーネルに常駐させるか部品にするかは、追加の前に設計で判断する ([POLICY_DEV](POLICY_DEV.md) §1「KAPI の機能を足すときは、カーネルに常駐させるか部品にするかを設計で判断する」)。
 
 1. `sdk/kapi.json` の `api` 配列の**末尾**にエントリを追加する。
    既存スロットの並べ替え・削除は**禁止** (ビルド済みバイナリの ABI が壊れる)。
@@ -827,7 +829,7 @@ hash・リンク入力を記録する。空の apps/game は除外と明記し�
 | `ime_user_delete` (yomi/kanji) | T5a-1 / 同上 | B2 接続。各256Bを全コピー。yomi NULL/空=-1、kanji NULL/正常な空のみ同じ読みの全候補。copy失敗=-1、SQL=-2/-3、成功0 |
 | `ime_user_export` (path) | T5a-1 / 同上 | B2 接続。256B NUL、NULL/空/copy失敗=-1、拒否時create/truncate=0。SQL/I/O=-2〜-5、成功0 |
 | `font_source_open` (path) | T7b-b1 / `sys/kern/console/font_source.c` | B1 コピー済み。門 (CPL=3 の dispatch 中・caller owner 一致) の後に VFS_MAX_PATH の NUL を必須で写し、写せなければ kill + INVAL、拒否時 FD を開かない |
-| `gfx_osri_show` (path) | KAPI v80 / `sys/kapi/kapi_osri.c` → `sys/kern/gfx/osri/gfx_osri_view.c` | B1 コピー済み。VFS_MAX_PATH の NUL を 1 byte ずつ copy_caller_bytes で写し、帯の外・写せない USER は kill + INVAL、非終端・空は INVAL、拒否時はファイルを開かない |
+| `osri_show` (path) | KAPI v80 / `sys/kapi/kapi_osri.c` → `sys/kern/gfx/osri/gfx_osri_view.c` | B1 コピー済み。VFS_MAX_PATH の NUL を 1 byte ずつ copy_caller_bytes で写し、帯の外・写せない USER は kill + INVAL、非終端・空は INVAL、拒否時はファイルを開かない |
 | `db_bind_text`, `host_open` | 長さ付き入力 (NUL 不要)、既存 DB/host facade | X-1 の NUL 群から除外。各 target の B1 range/copy 契約を維持 |
 
 T4b-8 の上記各群は host の境界・副作用前拒否・生ポインタ変異を検査する。ゲスト受入は PM が行う。入力上限と staging 寿命は [下記](#残る公開文字列の-cpl3-入力境界-t4b-8b)。FEP / ページ 0 を含む X-1 全体の閉鎖を意味しない。
@@ -1913,7 +1915,7 @@ ver / About 用に、実行中カーネルの版・装置の保存値・識別�
   RGB 二乗距離が最小の物理索引を選ぶ。同距離は小さい索引を優先する。
   PC-98 は行のラスタ出力予算超過で NOSYS を返す。OF は同じ行を描画できる。
   OF の有効域不足・CLUT 不在は NOSYS、ロード中または表示中の再 bind は IO。常駐 /host と表示は併用できる。
-  正典は [OSRI_VIEWER_DESIGN](decisions/gui/OSRI_VIEWER_DESIGN.md) §3。ビューアーのアプリは GeForce の後。
+  アプリの受入は [OSRI_VIEWER_DESIGN](decisions/gui/OSRI_VIEWER_DESIGN.md) §5。
 
 ### §4-17 Host Services 通知 (v82)
 

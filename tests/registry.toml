@@ -16401,7 +16401,7 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "host 1 構成で実 gshell の所有 GX、PEGC 限定の px、詳細5 §5 のカーソル画像確保不足と返却数、窓複写の失敗、画面宛の色番号、カーソルの端、Run から通常起動して移動した後の旧位置の下地と表示、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
+expect = "host 1 構成で実 gshell の所有 GX、PEGC 限定の px、詳細5 §5 のカーソル画像確保不足と返却数、窓複写の失敗、画面宛の色番号、カーソルの端、Run の判定で実行ファイルだけを開き引数ごと起動すること、通常起動して移動した後の旧位置の下地と表示、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
 limits = "host の rustc --test。SDK 描画と常駐表は代替。ゲストの表示は統合時に確認する。"
 gates = ["push", "main"]
 mutations = [
@@ -16411,6 +16411,8 @@ mutations = [
   { id = "gshell_start_open", config = "pc98", when = "after_build", replace = "userland/gshell/src/startmenu.rs", old = "set_kind(st, kind);", new = "m().kind = kind;", fail = "assertion failed: st.screen_dirty.as_slice().contains(&start)" },
   { id = "gshell_start_close", config = "pc98", when = "after_build", replace = "userland/gshell/src/startmenu.rs", old = "set_kind(st, KIND_NONE);", new = "m().kind = KIND_NONE;", fail = "assertion failed: st.screen_dirty.as_slice().contains(&start)" },
   { id = "wm_px_cirrus", config = "pc98", when = "after_build", replace = "userland/gshell/src/gserial.rs", old = " && gx::is_pegc()", new = " && true", fail = "Cirrus px na" },
+  { id = "wm_skip_bin", config = "pc98", when = "after_build", replace = "userland/gshell/src/os32x.rs", old = 'b"/bin/".as_slice()', new = 'b"/missing/".as_slice()', fail = "bare osriview" },
+  { id = "wm_open_with_args", config = "pc98", when = "after_build", replace = "userland/gshell/src/os32x.rs", old = "let mut fd = unsafe { (a.sys_open)(file.as_ptr(), 0) };", new = "let mut fd = unsafe { (a.sys_open)(path.as_ptr(), 0) };", fail = "Run executable path" },
   { id = "wm_hide_plain_cursor", config = "pc98", when = "after_build", replace = "userland/gshell/src/lib.rs", old = "os32x::Kind::Plain => {}", new = "os32x::Kind::Plain => { cursor::hide(st); }", fail = "Run cursor residue" },
   { id = "wm_cursor_skip_free", config = "pc98", when = "after_build", replace = "userland/gshell/src/cursor.rs", old = "unsafe { gx::cursor_free(s); }", new = "// omitted", fail = "cursor surface returns" },
   { id = "wm_move_ignore_copy", config = "pc98", when = "after_build", replace = "userland/gshell/src/movecopy.rs", old = "!flushed || !copied || !all", new = "!flushed || !all", fail = "failed copy full paint" },
@@ -18527,6 +18529,27 @@ mutations = [
     { id = "ignore_rescue_due", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "if (link_irq_rescue_due(link_platform_now()))", new = "if (1)", fail = "NIC dispatch mismatch at observation 19" },
     { id = "strict_legacy_take", config = "local", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && b->used", new = "!io_slice_take(b->slice)", fail = "NIC dispatch mismatch at observation 23" },
     { id = "lose_fg_more", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "link_due ? IO_MORE : result", new = "link_due ? IO_MORE : IO_WAIT", fail = "NIC dispatch mismatch at observation 27" },
+]
+
+[[check]]
+id = "osriview_result"
+spec = { path = "docs/decisions/gui/OSRI_VIEWER_DESIGN.md", section = "1. アプリ" }
+subsystem = "system"
+level = "L2"
+sources = ["userland/cmds/osriview.c", "sdk/include/os32", "tests/support/fixtures/osriview_result"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "引数不正は usage のみ、取得失敗なら結果のみ。取得成功なら既定 30 秒・1..120 秒を ms で 1 回渡し、解放後に結果別に 1 行を出す"
+limits = "ホストの KAPI stub でコマンドを検査。実画面と入力は A6"
+gates = ["push", "main"]
+mutations = [
+    { id = "long_duration", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "seconds > 120", new = "seconds > 121", fail = "121" },
+    { id = "wrong_default", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "seconds = 30", new = "seconds = 31", fail = "31000" },
+    { id = "busy_message", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "display busy", new = "display unsupported", fail = "rc=-17" },
+    { id = "skip_enter", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "api->gfx2_display_enter(GFX2_ENTER_BUILTIN, &adapter, &gen)", new = "(adapter = 0, 0)", fail = "invalid leave" },
+    { id = "skip_error_leave", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "(void)api->gfx2_display_leave(adapter);", new = "if (rc >= 0) (void)api->gfx2_display_leave(adapter);", fail = "rc=-9" },
+    { id = "early_output", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = '(void)api->gfx2_display_leave(adapter);', new = 'fprintf(rc < 0 ? stderr : stdout, "osriview: %s\n", result_message(rc)); (void)api->gfx2_display_leave(adapter); return rc < 0;', fail = "rc=0" },
 ]
 
 [[check]]

@@ -207,6 +207,9 @@ $(PPC_USER_OUT)/memstat.o: userland/diag/mem_stat_test.c $(SDK_KAPI_HDR) | $(PPC
 $(PPC_USER_OUT)/atadeny.o: userland/diag/ata_deny.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
+$(PPC_USER_OUT)/osriview.o: userland/cmds/osriview.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
+
 $(PPC_USER_OUT)/learnprb.o: userland/diag/learn_probe.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
@@ -256,6 +259,7 @@ PPC_USER_APPS += \
 	$(PPC_USER_OUT)/gxlayer \
 	$(PPC_USER_OUT)/gxcur \
 	$(PPC_USER_OUT)/gxfull \
+	$(PPC_USER_OUT)/osriview \
 	$(PPC_USER_OUT)/snd2test \
 	$(PPC_GUIPROB) \
 	$(PPC_USER_OUT)/lanbench \
@@ -279,7 +283,9 @@ $(addsuffix .bin,$(PPC_MPEG_APPS)): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf --gfx
 
 $(addsuffix .bin,$(filter-out $(PPC_USER_OUT)/gfxdiag $(PPC_MPEG_APPS),$(PPC_USER_APPS))): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
-	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf $(if $(filter gxfull,$*),--gfx)
+	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf $(if $(filter gxfull osriview,$*),--gfx) $(if $(filter osriview,$*),--cui-only)
+
+$(PPC_USER_OUT)/osriview.bin: build/ppc-user.mk
 
 PPC_INST_DIR := $(PPC_USER_OUT)/installer
 PPC_INST_SRC := \

@@ -28,7 +28,7 @@ X13=`/home/hight/os32-tmp/refs/trident/xf86-video-trident-1.3.8/xf86-video-tride
 ## 1. 実物の確認
 | # | 依頼の想定と実物の食い違い | 設計への反映 |
 |---|---|---|
-| 1 | HALのset_mode/DPMS/cursor欄は存在する (`sys/include/gfx_hal.h`) が実機の呼び手は未接続 (`sys/include/video_service.h`) | 登録に加えkdebugへgf2型のTrident診断口を作る。公開口はTASK_VIDEO_HALで決める |
+| 1 | HALのset_mode/DPMS/cursor欄は存在する (`sys/include/gfx_hal.h`) が実機の呼び手は未接続 (`sys/include/video_service.h`) | 登録に加えkdebugへgf2型のTrident診断口を作る。公開口はGFX_LIB2で決める |
 | 2 | mono expandはA:196-216,607-670で `#if 0`（手本自身がbuggyと記載） | 9682で実行される機能ではない。文字は既存CPU経路。勝手に有効化しない |
 | 3 | パターンはmono8×8が有効だが、color8×8はA:183-194,564-605で `#if 0` | monoだけ移す。カラーはCPU処理 |
 | 4 | 任意のHW clip callbackは無い。A:101-111とR:280-287は9682でクリップレジスタを書かず、OPERMODE bit8で無効化する | HALが矩形を切る。別チップのclip手順を9682へ追加しない |
@@ -87,7 +87,7 @@ int tri_line(struct trident_device *,const struct tri_surface *,int x,int y,
              int dmaj,int dmin,int error,int len,u8 octant,u16 dash,u8 phase);
 ```
 - copyは重なり方向をHALアダプタで選ぶ。ROPはXAAGetCopyROP/PatternROPの16論理演算のROP3表と等価な小表（copy GXcopy=CC、pattern GXcopy=F0）。手本の未対応planemaskを独自実装しない。
-- line/pattern/透明copyの新上位口はTASK_VIDEO_HALへ制約表と上記型を渡す。既存fill/blitはGXcopy/全planes/非透過へ固定。追加口が決まるまでドライバ試験から呼べる。
+- line/pattern/透明copyの新上位口はGFX_LIB2へ制約表と上記型を渡す。既存fill/blitはGXcopy/全planes/非透過へ固定。追加口が決まるまでドライバ試験から呼べる。
 - MMIOの幅は既存 `O/trident.h:149-152,214-217` で足りる。CPUアップロードとGEの切替はSyncを使う。命令発行でhw_ops、実MMIOでio_accessesを数える。
 - HALアダプタはclip後w<=0/h<=0を無発行で返す。off/pitchを含む座標と終端が16bit、y<=2047に収まることを保証し、DIMのw-1/h-1の回り込みを防ぐ。これはXAAの暗黙契約の移植で新たな装置制限ではない。
 - `tri_pattern_upload(dev,const u8 rows[8],u32 *off)` は64byte整列の予約領域へSync後に8byteを連続転送する（各行1byte、bit7が左端、上から8行）。A:173-180,509-550/R:419-420のMSB-first/screen-origin/PATLOC=off>>6へ渡す。CPU配置helperはXAA側の役割でA本体に無い。再利用時も先にSyncする。
@@ -133,7 +133,7 @@ int tri_cursor_show(struct trident_device *,bool show);
 - 各timing×INDEX8/RGB555/RGB565/packed24/XRGB8888を候補にし容量で選別。640画素の加速時displayWidth=1024、byte pitch=1024/2048/4096（8/16/32bpp）。NoAccel時displayWidth=640、pitch=640/1280/1920/2560（8/16/24/32bpp）。packed24は常にNoAccel。既定解像度/深度は640×480×8、加速時のpitchは1024へ変わる。
 - 手本のvgaHWInit相当の標準CRTC生成を既存640画像から一般化する。標準CRTCはhorizontalを8画素単位、vertical overflowをCR07/09とC:264-271の拡張へ分配し、sync極性はMISCへ。PC-98 routing列は変更しない。
 - set_modeは面割当/PLL画像作成→ModeInit/Enable→選択モード・query・pitch/CLIENT・能力更新。モード切替後のpalette再loadはD:3705-3719。既存palette callbackのdepth8制限を外す際はdepth15/16のDAC表もC:1259-1282に合わせる。
-- `sys/include/gfx_hal.h`へ静的mode表・selected_mode・set_modeを接続。RGB555/packed24の形式IDやCPU描画はTASK_VIDEO_HAL側で追加、ドライバ固有IDを公開ABIへ流さない。
+- `sys/include/gfx_hal.h`へ静的mode表・selected_mode・set_modeを接続。RGB555/packed24の形式IDやCPU描画はGFX_LIB2側で追加、ドライバ固有IDを公開ABIへ流さない。
 
 ## 6. DPMS（既存dpms.c＋HAL登録）
 | 手本 D:1299-1340 / O/dpms.c:52-73 | OS32 |
@@ -166,7 +166,7 @@ int tri_video_put(struct trident_device *,const struct tri_video_image *,
 int tri_video_stop(struct trident_device *,bool shutdown);
 void tri_video_tick(struct trident_device *,u32 now_ms);
 ```
-- ドライバ内の口の案。**上位の口はHALの設計(TASK_VIDEO_HAL)で決める**。Hが面/clip/colorKeyと協調pollを供給する。直接描画経路は色key塗り→Sync→overlay表示、NoAccel経路はbyte present後に表示。Xのregion/adaptor/atomは持ち込まない。
+- ドライバ内の口の案。**上位の口はHALの設計(GFX_LIB2)で決める**。Hが面/clip/colorKeyと協調pollを供給する。直接描画経路は色key塗り→Sync→overlay表示、NoAccel経路はbyte present後に表示。Xのregion/adaptor/atomは持ち込まない。
 - uploadはCPUアクセス前にSyncし、手本Vのhelperと同じ転送/変換をする（32bit書込み可）。byte制約は残すpresent経路だけ。倍率補正や独自タイムアウトは追加しない。
 - V:1144-1182のtimer callbackに対応し、`tri_video_poll()`が新import `int sys_time_now(u32 *lo,u32 *hi)`（sys/kern/time/ktime.c）で64bit単調usを取り整数helperでmsへ変換してtri_video_tickへ渡す。F17診断の協調ループがPut/Stop後もOFF→FREE→解放までpollする。公開後はHのイベントループが同じpollを担当（IRQから呼ばない）。Leave/Closeはpollを外し手本のshutdown Stopで即時停止/解放、timerのためだけにpresentを要求しない。
 
@@ -178,7 +178,7 @@ void tri_video_tick(struct trident_device *,u32 now_ms);
 | D:1716のProbeDDC / D:3444-3460 | VBE/int10側。PC98では通らず、I2C無効呼出の代用にならない。EDID必須ゲートを追加しない |
 | D:3597-3598 DGA | Xのdirect graphics API登録は対象外。mode/viewport/fill/copy自体は各章へ移す。OS32のleaseが相当し、X DGA ABIは無い |
 | D:3600-3635 banking / tvga_dac.c | ISA/!LINEAR・旧TVGAの枝は今回のPCI LFB 9682では通らない。bank関数の追加なし |
-| D:3525-3542,3721-3739 ShadowFB/Rotate | RAM shadow転送はpresentで移植済み。画面回転・pointer回転はGUI/合成層の機能としてTASK_VIDEO_HALへ渡す。GPU固有レジスタ操作なし |
+| D:3525-3542,3721-3739 ShadowFB/Rotate | RAM shadow転送はpresentで移植済み。GPU固有レジスタ操作なし |
 | D:3664-3693 / X/trident.h:348-365 | image_accel/xp_accel/blade_accelはIs3D等の別チップ枝。9682へ流用しない。非3D TridentAccelInitをX13から移す |
 | C:1245-1282 palette/overscan | paletteは既存維持、overscan callback相当はpalette.cへ追加。8/15/16の既定色管理をHALに返す。X visuals/colormap object登録はOS32の形式・palette表で代替 |
 | D:1182-1190 AdjustFrame、3388-3390 SaveScreen | 既存viewportゼロ/blankを維持し、mode寸法一般化時もCR0C/D→1E bit5→27下位3bitの順。panを上位へ出す場合はHALのscanout口で規定 |
@@ -211,7 +211,7 @@ void tri_video_tick(struct trident_device *,u32 now_ms);
 | F18 | sys/platform/pc98/kdebug/kdebug_main.c | F17後。Trident診断コマンドdispatchを追加。診断のビルド列はF18aで更新 |
 | F18a | build/kdebug.mk | F17後。KDEBUG_OBJS  へ診断object追加 |
 | F18b | sys/kern/module/kdebug_imports.def | F13後。coreが保持する診断ops取得関数をkdebugへimportし、既存生成器で派生物を再生成。module未load時は診断不可として返す |
-| H | TASK_VIDEO_HALの担当ファイルごとに別段 | RGB555/packed24形式、16/32bit primitive、line/pattern/overlay口、SW cursor fallback。F0の型を入力として別設計で確定 |
+| H | GFX_LIB2の担当ファイルごとに別段 | RGB555/packed24形式、16/32bit primitive、line/pattern/overlay口、SW cursor fallback。F0の型を入力として別設計で確定 |
 - dpms.c、state_save/restore.c、pc98_init.c、route_ra266.c、regs.cは既存処理を使う。無関係な再編をしない。試験追加も試験ファイルごとの独立段にし、製品実装者の同時編集を避ける。
 - trident.modは現状18.9KiB、GUIパッケージ（起動FDのMINIMALには無い）。増分見積: accel 4〜7KiB、cursor 2〜4KiB、mode/PLL 3〜6KiB、video 6〜10KiB、module内glue 2〜4KiB、計17〜31KiB。未ビルドの概算、画像領域を含めない。
 - 起動FD増分はcoreのresources/module検査/ledger/接続分のみ（概算2〜5KiB、未ビルド）。統合時にkernelサイズとFD空き容量を実測して上限内を確かめる。trident.mod増分をFDへ加算しない。
@@ -240,7 +240,7 @@ hostはMMIO記録fakeで値/幅/順/分岐を比較し、GPU描画は実機で�
 
 ## 11. 未決（ユーザー判断0件）
 - R3は2026-11-07の案3で決定済み。32bit直接書込みは動く前提で設計し、実機の原因調査はtri-w32へ分離する。加速経路は直接表示でpresent同期のみ、NoAccelもVRAM直接、byte presentは32bit不可と決まったときの退避構成だけ。
-- 640×400/350、8bpp近似カーソル色、kdebug実機診断はPM決定を採用。Hの公開口はTASK_VIDEO_HALの設計事項。mono expand/color pattern/DDC2の無効枝は従来どおり対象外。
+- 640×400/350、8bpp近似カーソル色、kdebug実機診断はPM決定を採用。Hの公開口はGFX_LIB2の設計事項。mono expand/color pattern/DDC2の無効枝は従来どおり対象外。
 
 ## 反論
 なし。

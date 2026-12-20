@@ -45,7 +45,7 @@
 
 **承認済みのEARLY計画はユーザー決定2026-10-18で作らない。** VK32の複数entryの製品利用、bootinfo 212B新形式、U19 (PG/台帳をroot前へ)、同梱域1MiB/所有移譲と対応するローダASM・hsync_bootold新対応を取り消す。VK32の形式上限4 entryは既存のまま。T4後のcore 1本の像を全媒体で共用し、FATとHostDrvはcoreに残す。
 
-1. ローダは現行の圧縮像を集積→CRC検査→coreへ展開する。集積上限は508KiBを維持する。T6b-1/2は凍結。圧縮像が508KiBの8割の406.4KiB (≈416kB) に近づいたら起票する。
+1. ローダは現行の圧縮像を集積→CRC検査→coreへ展開する。集積上限は638KiB (U52、`MAX_IMAGE_SIZE`)。
 
 ## 5. Unicode 表・フォント・FEP・バックバッファ
 

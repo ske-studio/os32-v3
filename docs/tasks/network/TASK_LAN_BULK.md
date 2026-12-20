@@ -1,6 +1,7 @@
 # TASK_LAN_BULK — LAN の一括転送 (link の新しい op、/host の LAN 経路を link へ一本化)
 
-> 状態: **計画 (2026-12-17)** — 設計確定・実装未着手。HAL 中心期による保留は 2026-12-17 に解除。着手の順は PM が決める。詳細設計は [LAN_BULK_DESIGN](../../decisions/network/LAN_BULK_DESIGN.md)。
+> 状態: **実装中 (2026-12-20)** — G1・H2・H2n・H3 は main (8c9d04d04・8ec208f9c・4e4d7b5cb・c54e0c7ce)。次は os32powerpc が E-cap。詳細設計は [LAN_BULK_DESIGN](../../decisions/network/LAN_BULK_DESIGN.md)。
+> 完了の基準: 詳細設計 §9 の受入に合格する。
 > 上位: [TASK_NET_HOSTSVC](TASK_NET_HOSTSVC.md) (§0 の「link と SFS の 2 本を共存し、最後は 1 本を目指す」はこの票の決定で 1 本に寄せる)。Tier との口は [TASK_IO_TIER](../v3/TASK_IO_TIER.md)。
 
 ## 0. ユーザー決定 (2026-11-14)
@@ -27,5 +28,7 @@
 | 段 | 状態 |
 |---|---|
 | 設計と main の照合 | 済 (2026-12-19、24 件を確定設計の末尾の追記に。M0 を M0a・M0b・M0c に分けた) |
-| 測定の道具 (§7) M0a・M0b・M0c | M0a 実装中 (os32powerpc) |
-| その他 (§8) | 未着手 |
+| 測定の道具 (§7) M0a・M0b・M0c | main (3c7a2448a) |
+| 0・A・B1・B2・C・K・E0a・G・H1・E0b・E0c | main (3c7a2448a〜f2851126e) |
+| G1・H2・H2n・H3 | main |
+| E-cap | 次に着手 (os32powerpc) |

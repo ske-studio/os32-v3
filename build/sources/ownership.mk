@@ -1134,6 +1134,7 @@ OWN_COMPILE += userland/cmds/less.c|pc98
 OWN_COMPILE += userland/cmds/lpr.c|pc98
 OWN_COMPILE += userland/cmds/man.c|pc98
 OWN_COMPILE += userland/cmds/more.c|pc98
+OWN_COMPILE += userland/cmds/osriview.c|pc98|powermac
 OWN_COMPILE += userland/cmds/sleep.c|pc98
 OWN_COMPILE += userland/cmds/sort.c|pc98
 OWN_COMPILE += userland/cmds/stat.c|pc98

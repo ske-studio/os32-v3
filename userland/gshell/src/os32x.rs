@@ -81,17 +81,48 @@ pub fn classify(hdr: &[u8]) -> Kind {
     }
 }
 
+/// Run / 端末のコマンド行から実行ファイル名だけを借りる。
+fn first_word(mut path: &[u8]) -> &[u8] {
+    while matches!(path.first(), Some(b' ' | b'\t')) {
+        path = &path[1..];
+    }
+    let end = path.iter().position(|&c| matches!(c, 0 | b' ' | b'\t')).unwrap_or(path.len());
+    &path[..end]
+}
+
 /// パスを開いて先頭 40B を読み、[`classify`] にかける。
 ///
 /// `path` は**呼ぶ側の私有バッファ**で NUL 終端されていること (契約 §7.1 の 3)。
 /// 開けない / 読めないときは [`Kind::Plain`] — 起動を試みて `exec_start` の
 /// エラーを出す従来どおりの流れになる。
 pub fn classify_path(path: &[u8]) -> Kind {
+    let word = first_word(path);
+    let mut file = [0u8; 256];
+    if word.is_empty() || word.len() >= file.len() {
+        return Kind::Plain;
+    }
+    file[..word.len()].copy_from_slice(word);
     let mut hdr = [0u8; HDR_SIZE];
     let a = unsafe { os32api::api() };
     /* KAPI_O_RDONLY = 0 (`os32_kapi_shared.h`)。`vfs_open` はディレクトリを
      * 拒むので、`/usr` のようなパスは「開けない」= Plain になる。 */
-    let fd = unsafe { (a.sys_open)(path.as_ptr(), 0) };
+    let mut fd = unsafe { (a.sys_open)(file.as_ptr(), 0) };
+    // exec_launch と同じく、名前だけなら標準ディレクトリへフォールバックする。
+    if fd < 0 && !word.contains(&b'/') {
+        for dir in [b"/bin/".as_slice(), b"/sbin/", b"/usr/bin/"] {
+            let end = dir.len() + word.len();
+            if end >= file.len() {
+                continue;
+            }
+            file[..dir.len()].copy_from_slice(dir);
+            file[dir.len()..end].copy_from_slice(word);
+            file[end] = 0;
+            fd = unsafe { (a.sys_open)(file.as_ptr(), 0) };
+            if fd >= 0 {
+                break;
+            }
+        }
+    }
     if fd < 0 {
         return Kind::Plain;
     }
@@ -103,21 +134,9 @@ pub fn classify_path(path: &[u8]) -> Kind {
     classify(&hdr)
 }
 
-/// `/usr/bin/v86.bin` → `v86.bin` (`cui only: <名>` の表示用)。NUL / 末尾まで。
+/// `/usr/bin/v86.bin` → `v86.bin` (`cui only: <名>` の表示用)。
 pub fn basename(path: &[u8]) -> &[u8] {
-    let mut end = 0;
-    while end < path.len() && path[end] != 0 {
-        end += 1;
-    }
-    let mut start = 0;
-    let mut i = 0;
-    while i < end {
-        if path[i] == b'/' {
-            start = i + 1;
-        }
-        i += 1;
-    }
-    &path[start..end]
+    first_word(path).rsplit(|&c| c == b'/').next().unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -168,6 +187,16 @@ mod tests {
         let mut short_hdr = hdr(FLAG_FORCE_CPL0);
         short_hdr[4] = 8;
         assert_eq!(classify(&short_hdr), Kind::Plain, "header_size が小さい");
+    }
+
+    #[test]
+    fn executable_before_arguments() {
+        assert_eq!(first_word(b"/bin/osriview.bin /osri/dyn.osri\0"), b"/bin/osriview.bin");
+        assert_eq!(first_word(b" \t/bin/app\targ"), b"/bin/app");
+        assert_eq!(first_word(b"app\0unused"), b"app");
+        assert_eq!(first_word(b"app"), b"app");
+        assert_eq!(first_word(b" \t\0"), b"");
+        assert_eq!(basename(b" /bin/v86.bin /dir/file\0"), b"v86.bin");
     }
 
     #[test]

@@ -725,7 +725,7 @@ userland/system/hsync.elf: lib/crc32_core.inc sys/kern/exec/os32x_hdr.c sys/kern
 # build/app.conf のキーはリポジトリルートからの拡張子なしパス
 # (例: userland/cmds/wc)。キーが実在するターゲットと
 # app.conf との一致を確かめる旧検査は撤去済み。ここを変更する際に tests/ に検査を追加する。
-# 列: 名前 APIバージョン ヒープサイズ [gfx|cui|launcher]
+# 列: 名前 APIバージョン ヒープサイズ [gfx|cui|gfx+cui|launcher]
 #   4 列目 gfx = 全画面 GFX を使う宣言 (OS32X_FLAG_GFX、mkos32x --gfx)。
 #   省略 = 無し。gfx_init / gfx_init_200 を呼ぶプログラムに立てる (票 T8 D1a)。
 #   4 列目 cui = CUI 専用の宣言 (OS32X_FLAG_CUI_ONLY、mkos32x --cui-only)。
@@ -738,7 +738,7 @@ userland/system/hsync.elf: lib/crc32_core.inc sys/kern/exec/os32x_hdr.c sys/kern
 userland/%.raw: userland/%.elf
 	$(OBJCOPY) -O binary $< $@
 
-userland/%.bin: userland/%.raw userland/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+userland/%.bin: userland/%.raw userland/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py build/app.conf
 	@_api=$$(awk '$$1 == "userland/$*" { print $$2 }' build/app.conf); \
 	_heap=$$(awk '$$1 == "userland/$*" { print $$3 }' build/app.conf); \
 	_decl=$$(awk '$$1 == "userland/$*" { print $$4 }' build/app.conf); \
@@ -748,6 +748,7 @@ userland/%.bin: userland/%.raw userland/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sd
 	_opts=""; \
 	if [ "$*" = "diag/mem_stat_compat_test" ]; then _opts="$$_opts --compat-api"; fi; \
 	if [ "$$_heap" != "0" ]; then _opts="$$_opts --heap $$_heap"; fi; \
+	if [ "$$_decl" = "gfx+cui" ]; then _opts="$$_opts --gfx --cui-only"; fi; \
 	if [ "$$_decl" = "gfx" ]; then _opts="$$_opts --gfx"; fi; \
 	if [ "$$_decl" = "cui" ]; then _opts="$$_opts --cui-only"; fi; \
 	if [ "$$_decl" = "launcher" ]; then _opts="$$_opts --launcher"; fi; \

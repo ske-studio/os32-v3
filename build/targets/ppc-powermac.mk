@@ -38,7 +38,7 @@ ifneq ($(PPC_FD_PROFILE),1)
 KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
 # The C-GUI acceptance root also carries term/sh and has no room for the bench.
 ifneq ($(PPC_C_GUI),1)
-KB_ROOT_BINS += $(KB_SH_OUT)/lanbench.bin
+KB_ROOT_BINS += $(KB_SH_OUT)/lanbench.bin $(KB_SH_OUT)/osriview.bin
 endif
 endif
 KB_MUCOM_BIN := $(KB_SH_OUT)/mucom-build/mucom.bin

@@ -5,6 +5,8 @@ use std::{cell::RefCell, ffi::c_void, ptr};
 
 #[derive(Default)]
 struct Trace {
+    opened: Vec<u8>,
+    executed: Vec<u8>,
     presents: Vec<[i32; 4]>,
     fail: usize,
     fail_op: Option<&'static str>,
@@ -233,7 +235,7 @@ fn run_cursor(st: &mut wm::GuiState) {
     startmenu::take_swallow_up();
     assert!(modal::is_input());
     assert_eq!(wm::flush_screen_dirty(st), 0);
-    modal::insert_commit(st, b"/usr/bin/gui_busy.bin");
+    modal::insert_commit(st, b"/usr/bin/gui_busy.bin /dir/file");
     assert!(modal::on_key(st, 0x1c, 0, 0)); // Return
     assert_eq!(wm::flush_screen_dirty(st), 0);
     let mut path = [0; 256];
@@ -242,7 +244,13 @@ fn run_cursor(st: &mut wm::GuiState) {
     let bg = st.cfg.desktop_color;
     trace(|t| assert!(t.shown && t.pos == RUN && t.front_tip == bg));
     assert_eq!(crate::run_program(st, &path, crate::LaunchVia::Wm), 0);
+    trace(|t| {
+        assert_eq!(t.opened, b"/usr/bin/gui_busy.bin", "Run executable path");
+        assert_eq!(t.executed, b"/usr/bin/gui_busy.bin /dir/file");
+    });
     assert!(trace(|t| t.shown), "Run cursor residue");
+    assert_eq!(crate::os32x::classify_path(b"osriview.bin /dir/file\0"),
+               crate::os32x::Kind::CuiOnly, "bare osriview");
     // A pump can move the cursor before the next desktop composition.
     for (x, y) in [(0, 0), (320, 240), (400, 150)] {
         cursor::move_to(st, x, y);
@@ -254,17 +262,30 @@ fn run_cursor(st: &mut wm::GuiState) {
 fn draw_and_present() {
     unsafe extern "C" fn ank(_: u8, p: *mut u8) { p.write_bytes(0, 16); }
     unsafe extern "C" fn ime(_: i32) -> i32 { 0 }
-    unsafe extern "C" fn open(_: *const u8, _: i32) -> i32 { 3 }
+    unsafe extern "C" fn open(path: *const u8, _: i32) -> i32 {
+        trace(|t| t.opened = std::ffi::CStr::from_ptr(path.cast()).to_bytes().to_vec());
+        trace(|t| match t.opened.as_slice() {
+            b"/usr/bin/gui_busy.bin" | b"/bin/osriview.bin" => 3,
+            _ => -1,
+        })
+    }
     unsafe extern "C" fn read(_: i32, buf: *mut u8, _: u32) -> i32 {
         use crate::os32x::{HDR_SIZE, MAGIC};
-        let mut header = [0; HDR_SIZE]; // Plain program, no fullscreen flag
+        let mut header = [0; HDR_SIZE];
         header[..4].copy_from_slice(&MAGIC.to_le_bytes());
         header[4..8].copy_from_slice(&(HDR_SIZE as u32).to_le_bytes());
+        if trace(|t| t.opened == b"/bin/osriview.bin") {
+            let flags = crate::os32x::FLAG_GFX | crate::os32x::FLAG_CUI_ONLY;
+            header[12..16].copy_from_slice(&flags.to_le_bytes());
+        }
         buf.copy_from_nonoverlapping(header.as_ptr(), HDR_SIZE);
         HDR_SIZE as i32
     }
     unsafe extern "C" fn close(_: i32) {}
-    unsafe extern "C" fn exec(_: *const u8) -> i32 { 0 }
+    unsafe extern "C" fn exec(path: *const u8) -> i32 {
+        trace(|t| t.executed = std::ffi::CStr::from_ptr(path.cast()).to_bytes().to_vec());
+        0
+    }
     unsafe {
         let mut api = table::<KernelAPI>();
         api.kcg_read_ank = ank;

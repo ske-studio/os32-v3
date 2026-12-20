@@ -131,7 +131,7 @@ PCI を持つ機種であれば、
 
 ---
 
-## 7. Video HAL と VESA2 的インターフェース
+## 7. Video HAL
 
 特定 GPU の機能をアプリケーションへ直接露出させることを基本形とはしない。
 
@@ -149,14 +149,6 @@ OS32 は、
 
 Cirrus、Matrox 等はその backend とする。
 
-その上に必要であれば、
-
-**VESA 2.0 を利用する既存ソフトウェアが要求する部分だけを提供する互換層**
-
-を構築する。
-
-完全な VBE BIOS を再現することを目的とはしない。
-
 狙いは、ZSNES のような既存ソフトウェアが持つ描画エンジンを大きく書き換えず、OS32 上へ持ち込めることである。
 
 ---
@@ -167,33 +159,7 @@ OS32 は独自 API のみで閉じた環境を目指さない。
 
 PC-98 の高速な 32bit 機、とくに Pentium 世代以降では、既存の DOS/Linux 由来ソフトウェア資産を利用できることに大きな価値がある。
 
-そのため、
-
-- VESA2 的 video interface
-- PCM audio
-- filesystem
-- high-resolution timer
-- keyboard / mouse / game input
-
-などの薄い互換レイヤを整備し、既存ソフトの本体部分をなるべく変更せず移植できる構造を目指す。
-
-特に SDL 1.2 のような薄い 2D マルチメディア層は、この方針と相性が良い。
-
-理想形は、
-
-```text
-Application
-    |
- SDL / VESA-like compatibility
-    |
- OS32 common API
-    |
- HAL
-    |
- PC-9821 hardware / PCI devices
-```
-
-である。
+移植は doomgeneric と同様に、描画を gfx2、音を SND2、入力を INPUT_HAL につなぐ。
 
 アプリケーションごとに PC-98 固有コードを書く構造にはしない。
 
@@ -222,7 +188,7 @@ Application
 
 Cirrus → Matrox → その他の PCI GPU
 
-と backend を追加しても、SDL や ZSNES を変更する必要がない。
+と backend を追加しても、移植アプリを変更する必要がない。
 
 ---
 
@@ -300,7 +266,7 @@ OS32 はマルチタスク性能を競う OS ではない。
 
 グラフィックスについては 640×480×16bit を高機能環境の境界とし、PCI 搭載機では必要に応じて対応グラフィックカードを追加する。
 
-その上に Video HAL、VESA2 的互換層、SDL 等を載せ、既存の 32bit ソフトウェア資産を大きく壊さず利用できる環境を目指す。
+既存の 32bit ソフトウェアの描画・音・入力を gfx2・SND2・INPUT_HAL につなぐ。
 
 **「多くを同時に動かす」のではなく、「いま動かしているものを全力で動かす」。**
 

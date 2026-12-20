@@ -531,7 +531,7 @@ N     : 今回の pump で合成器から引き出す frame 数
 - 最初の pump: `u_p = u_n` として全部を F_r へ。
 
 ### 7-5. MIDI の出力装置 (S9、R2-P2-6)
-2026-12-13 のユーザー決定により、旧案の FM 装置 0 とホスト装置 1、時刻指定を [MIDI_HOST_DESIGN](MIDI_HOST_DESIGN.md) §2〜6 で置き換える。装置は 0 Host MIDI のみ。os32.midi の OPEN を owner に結び、CLOSE・終了・STOP・切断でホストが消音する。L7 は作らない。[音の設計索引](README.md)
+2026-12-13 のユーザー決定により、旧案の FM 装置 0 とホスト装置 1、時刻指定を [MIDI_HOST_DESIGN](MIDI_HOST_DESIGN.md) §2〜6 で置き換える。装置は 0 Host MIDI のみ。os32.midi の OPEN を owner に結び、CLOSE・終了・STOP・切断でホストが消音する。[音の設計索引](README.md)
 
 ### 7-6. MML (snd) の廃止 (U-MML廃止)
 ユーザー決定「MMLを一旦廃止にしても良い」。カーネルの MML の機関と、それを呼ぶ口を外す。KAPI は [ABI] どおり**番号を消さず**、既存の型と引数を保ったまま生成した body で廃止の応答を返し、版を 1 つ上げる (本書の追加と同じ版上げに含める、R4-P2-3)。kapi.json の各口に `"retired": {"since": 85, "ret": "noop"|"zero"|"nosys"}` を足し、sdk/gen_kapi.py が wrap_* の body を `(void)引数; return ...;` で作る (target は呼ばない。gen_kapi.py の出力の検査はそのまま通す)。
@@ -1021,7 +1021,6 @@ int snd2_chip_register(const SndChipBackend *be, void *c, const SND2_DevInfo *i)
 | C3 | sys/kapi/kapi_snd2_chip.c | C2 | — | 120 | IS | C2・AV0 |
 | C4 | fm_body.c・fm_module.c (start の登録・detach の解除・旧 6 口の包みに implicit と即戻り)・fm.c (失敗で即戻る)・fm の imports.def (snd2_chip_register/unregister/implicit)・fm-module.mk・av_wiring.txt (旧版 775dc3ee892c) と a0_weak・av_no_weak.sh IS に snd2_chip_* | C1・C2 | — | 80 | IS | C1〜C3 |
 | L6 | userland/lib/snd/chip.c (sndl_chip_*・合成順・資源・FALLDOWN の濾し・PCM の参照数・read の反映) | snd2_chip_*・L1〜L3 | h の表・参照数 | 260 | IL | C3・L3 |
-| L7 | GM → OPN は取り下げ (2026-12-13) | — | — | — | — | — |
 | V8 | userland/cmds/v86.c の既定の選び + v86_session.c・v86_io.c の HW の begin/end と往復の結線 | C2・V3 | — | 50 | IL | V3・V6 |
 - 入口: IS に C0〜C4 (`snd2_test` で caps・open/write/read/close)、IL に L6・V8 (`sndl_test`)。
 | 確かめる事 | 試験 (host、libc 無し) | 変異 (1 つずつ) |
