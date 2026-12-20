@@ -150,6 +150,8 @@ void __wrap_gfx2_pal_set(u32 first, u32 count, const u32 *rgb)
 #elif defined(GF_HANDOFF_BACKEND)
 #include "sys/dev/video/geforce/backend_geforce.c"
 
+i32 gf5_service_poll(struct gf5 *f) { __builtin_trap(); }
+
 int install_home(GfxBackend *be)
 {
     static const GfxBackend published = {
@@ -159,6 +161,7 @@ int install_home(GfxBackend *be)
         return 0;
     active = routed = 1;
     be->init = published.init;
+    be->present_rect = published.present_rect;
     be->child_defaults = published.child_defaults;
     be->enter = published.enter;
     be->leave = published.leave;
@@ -186,8 +189,11 @@ int gfxsync_flush(GfxSyncCtx *ctx) { __builtin_trap(); }
 int gf_present_rect(const u8 *p, u32 stride, volatile u8 *v, u32 vp, volatile u8 *b,
                     int x, int y, int w, int h, int (*point)(void *), void *arg)
 {
-    check(stride == width && w == width && h == height, "GF transfer geometry");
-    for (int row = 0; row < h; ++row) kmemcpy(scan + row * pitch, p + row * stride, w);
+    check(stride == width && ((!x && !y && w == width && h == height) ||
+          (x == 8 && !y && w == 2 && h == 1)),
+          "GF transfer geometry");
+    for (int row = y; row < y+h; ++row)
+        kmemcpy(scan + row * vp + x, p + row * stride + x, w);
     return 0;
 }
 
@@ -276,6 +282,47 @@ i32 gf4_surface_check(struct gf4_ctx *c, const struct gf3_surface *s, const stru
     return s->width == m->t.hd && s->height == m->t.vd && s->fmt == m->fmt ? 0 : GF4_EINVAL;
 }
 
+static DirtyRectQueue parent_dirty;
+static u8 parent_client[FRAME_BYTES];
+static struct gf3_surface fronts[GF4_HEADS];
+
+static void prepare_parent(struct gfx2_adapter *a)
+{
+    struct gfx2_rect r = {7,0,1,1};
+    for (unsigned h = 0; h < PARENT_HEADS; h++) {
+        struct gfx2_binding *b = &a->head[h].binding;
+        u8 value = 0x4a + h;
+        fronts[h] = state.head[h].front;
+        check(!b->ops->rows(b->screen.ctx,1,&r,&value,1), "GF parent write");
+        gfx2_dirty_mark(b,&r);
+        check(!gfx2_present_draw(0,h,7,0,1,1) && scan[fronts[h].off+7] == value,
+              "GF parent commit");
+    }
+    u32 color = 0x197bce;
+    check(!gfx2_palette_apply(0,239,1,&color), "GF saved color");
+    kmemset(bb[0],0x52,FRAME_BYTES);
+    kmemcpy(parent_client,bb[0],FRAME_BYTES);
+    dirty_queue.count = 1;
+    dirty_queue.rects[0] = (GFX_Rect){3,4,5,6};
+    parent_dirty = dirty_queue;
+}
+
+static void check_parent(struct gfx2_adapter *a)
+{
+    u32 color;
+    check(!gfx2_palette_get(0,239,1,&color) && color == 0x197bce, "GF restored color");
+    check(!memcmp(parent_client,bb[0],FRAME_BYTES) &&
+          !memcmp(&parent_dirty,&dirty_queue,sizeof(parent_dirty)), "GF parent CLIENT and dirty");
+    for (unsigned h = 0; h < PARENT_HEADS; h++) {
+        struct gfx2_binding *b = &a->head[h].binding;
+        struct gfx2_rect r = {7,0,1,1};
+        u8 value = 0;
+        check(!memcmp(state.head[h].palette+3*239,(u8[]){0x19,0x7b,0xce},3), "GF restored LUT");
+        check(b->alias && !b->ops->rows(b->screen.ctx,0,&r,&value,1) &&
+              value == 0x4a+h && scan[state.head[h].front.off+7] == value, "GF restored DRAW");
+    }
+}
+
 static void check_home(void)
 {
     const GfxMode *m = g_backend->selected_mode;
@@ -285,10 +332,12 @@ static void check_home(void)
           gfx2_active()->head[0].mode_id == 1, "GF selected mode and scan");
 }
 
+enum { second_width = HANDOFF_CASE == 0 ? 632 : width };
+
 static u32 new_scan(void)
 {
     u32 sid;
-    check(!gfx2_surface_create(0,width,height,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,
+    check(!gfx2_surface_create(0,second_width,height,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,
                                GFX2_USE_SCANOUT,&sid), "GF scan allocation");
     return sid;
 }
@@ -296,6 +345,7 @@ static u32 new_scan(void)
 void _start(void)
 {
     setup_gf_display();
+    state.modes[HEAD1_MODE-1].t.hd = second_width;
     static GeforceModuleContext ctx;
     ctx = module;
     ctx.backend = g_backend;
@@ -331,6 +381,7 @@ void _start(void)
             check(!gfx2_mode_set(0,h,1u<<h,h ? HEAD1_MODE : 1,saved[h]) &&
                   !gfx2_screen_surface(0,h,GFX2_ROLE_DRAW,&sid), "GF parent ordinary scans");
         }
+        parent_lut_calls = lut_calls;
         check(!enter_child(), "GF child enter for exit");
         for (u32 h = 0; h < PARENT_HEADS; ++h) {
             sid = new_scan();
@@ -380,16 +431,16 @@ void _start(void)
     struct gfx2_surf *locked = &gfx2_surfs[parent & (GFX2_MAX_SURFACES-1)];
     void *va;
     u32 stride;
+    if (!raw_scan) prepare_parent(a);
+    parent_lut_calls = lut_calls;
     if (HANDOFF_CASE == 10 || HANDOFF_CASE == 11) {
         fail_layer = HANDOFF_CASE - 10;
-        u32 color = 0x197bce, restored;
-        check(!gfx2_palette_apply(0,239,1,&color), "GF saved color");
-        bb[0][7] = 42;
         check(enter_child() == OS32_ERR_NOSPC && fail_layer == -1 &&
+              appslot_gfx_owner() == APP_ID_SHELL &&
               starts == 1 && v2_stops == 1 && a->head[1].scan_sid == parent &&
-              locked->scan_ref == 1 && a->head[0].binding.alias && a->head[1].binding.alias &&
-              bb[0][7] == 42 && !gfx2_palette_get(0,239,1,&restored) && restored == color,
+              locked->scan_ref == 1 && a->head[0].binding.alias && a->head[1].binding.alias,
               "GF allocation rollback");
+        check_parent(a);
         passed();
     }
     if (raw_scan) scan[state.head[1].front.off + 7] = 0x39;
@@ -429,8 +480,12 @@ void _start(void)
     }
     u32 old_draw = sid, writes = lut_calls;
     applies = 0;
-    scan[7] = 0x4a;
-    bb[0][9] = 0x52;
+    if (!raw_scan) {
+        kmemset(scan,0x93,sizeof(scan));
+        for (unsigned h = 0; h < PARENT_HEADS; h++)
+            for (u32 y = 0; y < height; y++)
+                kmemset(scan + fronts[h].off + y*fronts[h].pitch,0x4a+h,fronts[h].width);
+    }
     check(!enter_child(), "GF child start");
     if (HANDOFF_CASE)
         check(!locked->map_as && !locked->staging && locked->state == GFX2_ST_IDLE,
@@ -440,7 +495,22 @@ void _start(void)
         check(!gfx2_display_leave(0) && gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1 &&
               a->head[1].scan_sid == parent && scan[state.head[1].front.off + 7] == 0x39, "GF raw restored");
     } else {
-        check(lut_calls == writes + PARENT_HEADS && scan[7] == 0x4a && bb[0][9] == 0x52, "GF child defaults");
+        check(lut_calls == writes + PARENT_HEADS && fills == PARENT_HEADS &&
+              gf_v2_inst.pal_set, "GF child defaults");
+        for (unsigned i = 0; i < FRAME_BYTES; i++) check(!bb[0][i], "GF child CLIENT");
+        if (parent && !HANDOFF_CASE)
+            check(fronts[1].off && fronts[1].pitch > fronts[1].width, "GF padded scan");
+        u32 end = 0;
+        for (unsigned h = 0; h < PARENT_HEADS; h++) {
+            const struct gf3_surface *s = &fronts[h];
+            check(!memcmp(s,&state.head[h].front,sizeof(*s)) && scan_start[h] == s->off &&
+                  state.head[h].mode.id == (h ? HEAD1_MODE : 1), "GF child scan");
+            for (; end < s->off; end++) check(scan[end] == 0x93, "GF before scan");
+            for (u32 y = 0; y < s->height; y++)
+                for (u32 x = 0; x < s->pitch; x++)
+                    check(scan[end++] == (x < s->width ? 0 : 0x93), "GF child pixels");
+        }
+        for (; end < sizeof(scan); end++) check(scan[end] == 0x93, "GF after scan");
         check(!gfx2_screen_surface(0,PARENT_HEADS-1,GFX2_ROLE_DRAW,&sid) && sid != old_draw &&
               a->head[1].scan_sid == parent, "GF child DRAW exchange");
         check(!to_98, "GF child to 98");
@@ -452,18 +522,23 @@ void _start(void)
                 unsigned x = i-16;
                 u32 color = i < 16 ? 0 : i < 232 ?
                     ((x/36)<<16 | (x/6%6)<<8 | x%6)*51 : (8+(i-232)*10)*0x010101;
-                check(gfx2_pal[i] == color && color == ((u32)rgb[0]<<16 | rgb[1]<<8 | rgb[2]),
+                check(!memcmp(rgb,gf_v2_inst.pal+3*i,3) && gfx2_pal[i] == color &&
+                      color == ((u32)rgb[0]<<16 | rgb[1]<<8 | rgb[2]),
                       "GF child palette");
             }
         check(!v2_stops && !gf_v2_inst.lost, "GF child stop and init");
         check_home();
         struct gfx2_binding *b = &a->head[0].binding;
         struct gfx2_rect r = {8,0,1,1};
-        u8 value = 0x62, right = scan[9];
+        u8 value = 0x62;
         check(!b->ops->rows(b->screen.ctx,1,&r,&value,1), "GF child write");
         gfx2_dirty_mark(b,&r);
-        check(!gfx2_present_draw(0,0,8,0,1,1) && scan[7] == 0x4a &&
-              scan[8] == value && scan[9] == right, "GF child partial");
+        check(!gfx2_present_draw(0,0,8,0,1,1) && !scan[7] &&
+              scan[8] == value && !scan[9] && (!parent || !scan[fronts[1].off+8]),
+              "GF child partial");
+        bb[0][8] = 0x64;
+        g_backend->present_rect(8,0,2,1);
+        check(scan[8] == 0x64 && !scan[9], "GF child v1 present");
         u32 child = new_scan(), pending = new_scan();
         check(!gfx2_mode_set(0,1,2,HEAD1_MODE,child), "GF child second head");
         struct gfx2_surf *current = &gfx2_surfs[child & (GFX2_MAX_SURFACES-1)];
@@ -484,12 +559,13 @@ void _start(void)
               "GF child locks revoked");
         check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1 && !to_98 &&
               !to_gf && starts == 1, "GF parent route");
+        check_parent(a);
         check(!current->scan_ref && !next->scan_ref, "GF child detach");
         check(v2_stops == 1 && !gf_v2_inst.lost, "GF parent stop and init");
         check_home();
         check(screen_off == !parent && (parent || !display.hold[1].pending), "GF secondary stop");
         if (parent) check(a->head[1].mode_id == HEAD1_MODE && state.head[1].mode.id == HEAD1_MODE &&
-                          state.head[1].front.width == width && state.head[1].front.height == height,
+                          state.head[1].front.width == second_width && state.head[1].front.height == height,
                           "GF parent second mode");
         check(a->head[1].scan_sid == parent && state.head[1].enabled == (PARENT_HEADS == 2),
               "GF parent scan");

@@ -305,6 +305,7 @@ static void palette(int first, int count, const u8 *rgb)
 
 static int of_fb_child_defaults(void)
 {
+    kmemset(fb.shadow, 0, fb.shadow_pitch * fb.height);
     of_fb_enter_frame();
     return 0;
 }

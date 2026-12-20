@@ -13304,10 +13304,11 @@ sources = ["sys/hal/gfx/v2/cursor_layer.c", "sys/kern/exec/shell_service.c", "sy
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 needs = []
-expect = "DEVICE_RESERVATION_DESIGN の OF 面不足で RAM 回収と公開前の取消を照合。組み込み指定で OF の DRAW を再取得。D5 §5。部分確定した背景、動画とカーソルの移動、無効 mode 前後の層と B、色交換と非表示後の画素を照合。OSRI 中の移動と非整列部分確定、解除時の saved と未確定の隣も照合。未提供の DPMS、scan 交換前の拒否と確保不足、交換後の再評価と flip の BUSY を確認。停止時の raster reset と表示・パレット・スクロールの禁止、通常終了・STOP で grant 前の両層と owner、復帰後の矢印と終了時の回収、bind 確保不足での返却を照合。製品の enter・submit・present・切替・復帰を通し、論理番号・物理画素・色・参照・世代を照合"
+expect = "DEVICE_RESERVATION_DESIGN の OF 面不足で RAM 回収と公開前の取消を照合。組み込み指定で OF の DRAW を再取得。子の CLIENT 消去、部分転送と親の CLIENT 復元を照合。D5 §5。部分確定した背景、動画とカーソルの移動、無効 mode 前後の層と B、色交換と非表示後の画素を照合。OSRI 中の移動と非整列部分確定、解除時の saved と未確定の隣も照合。未提供の DPMS、scan 交換前の拒否と確保不足、交換後の再評価と flip の BUSY を確認。停止時の raster reset と表示・パレット・スクロールの禁止、通常終了・STOP で grant 前の両層と owner、復帰後の矢印と終了時の回収、bind 確保不足での返却を照合。製品の enter・submit・present・切替・復帰を通し、論理番号・物理画素・色・参照・世代を照合"
 limits = "host の RAM 上の引渡しと CPU。鍵 COPY の通常 S の pitch は製品が返す値。WM と SDK・実画面は別段"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_child_of_shadow", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "    kmemset(fb.shadow, 0, fb.shadow_pitch * fb.height);", new = "    (void)0;", fail = "OF child CLIENT" },
   { id = "gfx2_child_of_transfer", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "    transfer(0, 0, 0, 0, fb.width, fb.height);\n}\n\nvoid of_fb_scroll", new = "}\n\nvoid of_fb_scroll", fail = "OF child frame" },
   { id = "gfx2_child_of_saved", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "    kmemset(saved, 0, fb.width * fb.height);\n    transfer", new = "    transfer", fail = "OF child frame" },
   { id = "gfx2_child_of_origin", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "external_scanout = 0;\n    reset_origin();", new = "external_scanout = 0;", fail = "OF child edge" },
@@ -17786,12 +17787,21 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "GUI 引き継ぎ段2。Trident の退避・復元・経路と色、GeForce の初期色、貸出取消、未結合・直接色の分岐、確保失敗時の復帰、両 head の mode と flip 保留中の参照、最終 CUI を照合。98往復と追加退避は0回、子の明示モードを保持し親のモードに復帰。子専用の第2画面だけ停止する。子の通常面を資源回収中も保ち、復元後に隔離を解く。Trident の共有・分離画素と別装置から戻る初回のモードを照合。"
+expect = "GUI 引き継ぎ段2。Trident の退避・復元・経路と色、GeForce の表示面・固定 CLIENT の消去、部分転送、初期色、貸出取消、未結合・直接色の分岐、確保失敗時の復帰、両 head の mode と flip 保留中の参照、最終 CUI を照合。98往復と追加退避は0回、子の明示モードを保持し親のモードに復帰。子専用の第2画面だけ停止する。子の通常面を資源回収中も保ち、復元後に隔離を解く。Trident の共有・分離画素と別装置から戻る初回のモードを照合。"
 limits = "host の I/O 代替。GeForce は初期表示済みから開始し、gfx2_flip 後の vblank 到来前に離脱。面の検証は寸法と形式のみ。実機信号、他の装置は未確認。"
 gates = ["push", "main"]
 mutations = [
   { id = "gfx2_child_apply", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "int rc = gfx2_bind_draw(a, h, &mode);", new = "if (a->head[h].scan_sid) gfx2_mode_apply(a, h, a->head[h].conn_mask, &mode, &gfx2_surfs[a->head[h].scan_sid & (GFX2_MAX_SURFACES-1)]);\n        int rc = gfx2_bind_draw(a, h, &mode);", fail = "FAIL GF handoff" },
-  { id = "gfx2_child_gf_clear", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "    if (gf_v2_child_palette(initial_palette))", new = "    (void)gf_draw_front(0, (struct gf3_rect){7,0,1,1}, (u8[]){0});\n    if (gf_v2_child_palette(initial_palette))", fail = "FAIL GF handoff" },
+  { id = "gfx2_child_gf_clear", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "    if (geforce_clear_fronts()) return OS32_ERR_IO;", new = "    (void)geforce_clear_fronts;", fail = "FAIL GF handoff" },
+  { id = "gfx2_child_gf_head", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "if (!im->enabled) continue;", new = "if (h || !im->enabled) continue;", fail = "FAIL GF handoff" },
+  { id = "gfx2_child_gf_last", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "s->width, s->height},\n                     0, GF_GXCOPY", new = "s->width, s->height-1},\n                     0, GF_GXCOPY", fail = "FAIL GF handoff" },
+  { id = "gfx2_child_gf_color", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "0, GF_GXCOPY, U32_MAX, dl)) return OS32_ERR_IO;", new = "1, GF_GXCOPY, U32_MAX, dl)) return OS32_ERR_IO;", fail = "FAIL GF handoff" },
+  { id = "gfx2_child_gf_order", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "#ifdef OS32_GEFORCE_MODULE\n    if (geforce_clear_fronts()) return OS32_ERR_IO;\n#endif\n    geforce_palette_init();\n#ifdef OS32_GEFORCE_MODULE\n    if (gf_v2_child_palette(initial_palette)) return OS32_ERR_IO;", new = "    geforce_palette_init();\n#ifdef OS32_GEFORCE_MODULE\n    if (gf_v2_child_palette(initial_palette)) return OS32_ERR_IO;\n    if (geforce_clear_fronts()) return OS32_ERR_IO;", fail = "FAIL GF handoff" },
+  { id = "gfx2_child_gf_bb", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "    kmemset(gfx_backend_geforce.bb_base, 0, gfx_backend_geforce.bb_pitch * GF_HEIGHT);", new = "    (void)0;", fail = "FAIL GF handoff" },
+  { id = "gfx2_child_gf_neighbor", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "pixels + y * ram->pitch, span->rowbytes);", new = "pixels + y * ram->pitch, span->rowbytes);\n        if (span->rowbytes == 1) base[span->off + 1] = 1;", fail = "FAIL GF handoff" },
+  { id = "gfx2_child_gf_client_restore", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!shared) kmemcpy(bb[0], snapshot->pixels, image->bytes);", new = "if (!shared && a->heads == 1) kmemcpy(bb[0], snapshot->pixels, image->bytes);", fail = "FAIL GF handoff" },
+  { id = "gfx2_child_gf_commit", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (gfx2_commit_bound(b, (GXRect){0, 0, all.w, all.h})) goto failed;", new = "if (!h && gfx2_commit_bound(b, (GXRect){0, 0, all.w, all.h})) goto failed;", fail = "FAIL GF handoff" },
+  { id = "gfx2_child_gf_draw_restore", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (!saved->draw_pitch) continue;", new = "if (h || !saved->draw_pitch) continue;", fail = "FAIL GF handoff" },
   { id = "gfx2_child_gf_twice", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/backend_geforce.c", old = "if (gf_v2_child_palette(initial_palette))", new = "if (gf_v2_child_palette(initial_palette) || gf_v2_child_palette(initial_palette))", fail = "FAIL GF handoff" },
   { id = "gfx2_child_gf_lut", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/gf_v2_display.c", old = "palette_rgb(&gf_v2_inst, ops, 0, 256, rgb, false)", new = "palette_rgb(&gf_v2_inst, ops, 0, 16, rgb, false)", fail = "FAIL GF handoff" },
   { id = "gfx2_child_raw_map", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/lock.c", old = "if (!h && !(s->flags & GFX2_SF_ALIAS) && !s->scan_ref)", new = "if (!h && !(s->flags & GFX2_SF_ALIAS))", fail = "FAIL GF handoff" },

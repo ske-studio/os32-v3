@@ -122,7 +122,7 @@ void _start(void)
             check(aperture[y][x] == 0xab, "physical padding");
     external_scanout = 1;
     check(!be->child_defaults() && !external_scanout && !origin && !remapped &&
-          shadow[2][0] == 7 && legacy_writes == 16 && color_writes == 256, "OF child state");
+          !shadow[2][0] && legacy_writes == 16 && color_writes == 256, "OF child state");
     for (unsigned i = 0; i < 256; ++i) check(scan_index[i] == i, "OF identity CLUT");
     for (unsigned y = 0; y < HEIGHT; ++y)
         for (unsigned x = 0; x < PITCH; ++x) {

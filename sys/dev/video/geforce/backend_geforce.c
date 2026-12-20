@@ -30,6 +30,7 @@
 #include "video_service.h"
 #include "memmap.h"
 #include "kprintf.h"
+#include "kstring.h"
 #include "../../../hal/gfx/palette.h"
 #include "../../../platform/pc98/video/pc98_route.h"
 #include "sys/dev/video/geforce/foundation.h"
@@ -833,8 +834,32 @@ static void geforce_shutdown(void)
 static const GfxMode geforce_modes[] = {
     {GF_WIDTH, GF_HEIGHT, GFX_FMT_PACKED8, VIDEO_RGB_BITS, 0, 0, GF_PITCH}
 };
+#ifdef OS32_GEFORCE_MODULE
+static int geforce_clear_fronts(void)
+{
+    const struct gf4_test_ops *ops = gf_v2_disp();
+    if (!ops || !ops->ctx || !ops->ctx->state) return OS32_ERR_IO;
+    struct gf4_ctx *c = ops->ctx;
+    /* inherit_draw has matched each active head to an INDEX8 DRAW. */
+    for (u32 h = 0; h < GF4_HEADS; h++) {
+        const struct gf4_head_image *im = &c->state->head[h];
+        if (!im->enabled) continue;
+        const struct gf3_surface *s = &im->front;
+        u32 dl;
+        if (display_deadline(c, &dl) ||
+            gf3_fill(c->accel, s, (struct gf3_rect){0, 0, s->width, s->height},
+                     0, GF_GXCOPY, U32_MAX, dl)) return OS32_ERR_IO;
+    }
+    return 0;
+}
+#endif
+
 static int geforce_child_defaults(void)
 {
+    kmemset(gfx_backend_geforce.bb_base, 0, gfx_backend_geforce.bb_pitch * GF_HEIGHT);
+#ifdef OS32_GEFORCE_MODULE
+    if (geforce_clear_fronts()) return OS32_ERR_IO;
+#endif
     geforce_palette_init();
 #ifdef OS32_GEFORCE_MODULE
     if (gf_v2_child_palette(initial_palette)) return OS32_ERR_IO;

@@ -28,7 +28,7 @@ def devices(tmp):
     source = (FIX / "gfx2_gf_display.c").read_text()
     (tmp / "gf.inc").write_text(source[:source.index("void _start(void)")].replace("height=32", "height=480"))
     slots = gf.table_fields("backend_geforce.c", "GfxBackend geforce_backend_ops = {",
-                            ("init", "child_defaults", "enter", "leave", "shutdown"))
+                            ("init", "child_defaults", "present_rect", "enter", "leave", "shutdown"))
     (tmp / "home.inc").write_text(slots)
     flip = gf.table_fields("display/links.c", "display_ops=(struct gf4_test_ops){", ("flip", "stop_secondary"))
     (tmp / "flip.inc").write_text(flip)

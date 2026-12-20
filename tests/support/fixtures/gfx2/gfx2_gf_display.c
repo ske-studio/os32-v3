@@ -110,9 +110,45 @@ i32 gf4_palette_set(struct gf4_ctx *c,u8 h,u32 first,u32 n,const u8 *v)
     kmemcpy(c->state->head[h].palette+3*first,v,3*n);
     return 0;
 }
+/* SURFACE2D destination and GDI rectangle fields shared with preflight. */
+static inline void decode_destination(const u32 *v, u32 *off, u32 *stride)
+{
+    *off = v[3];
+    *stride = v[1] >> 16;
+}
+
+static inline struct gf3_rect decode_rectangle(const u32 *v)
+{
+    return (struct gf3_rect){v[0] >> 16, v[0] & 65535, v[1] >> 16, v[1] & 65535};
+}
+
+#ifdef GF_HANDOFF
+static unsigned fills, parent_lut_calls;
+static void handoff_fill(u8 sub, u16 method, const u32 *data, u16 n)
+{
+    static u32 off, stride, color;
+    if (sub == GF3_SUBC_SURFACE2D && method == 0x300 && n == 4)
+        decode_destination(data, &off, &stride);
+    if (sub == GF3_SUBC_GDI && method == 0x3fc) color = data[0];
+    if (sub != GF3_SUBC_GDI || method != 0x400) return;
+    check(lut_calls == parent_lut_calls && fills < PARENT_HEADS && n == 2, "GF fill count");
+    const struct gf3_surface *s = &state.head[fills++].front;
+    struct gf3_rect r = decode_rectangle(data);
+    check(off == s->off && stride == s->pitch && !r.x && !r.y &&
+          r.w == s->width && r.h == s->height && !color, "GF fill rectangle");
+    for (u32 y = 0; y < r.h; y++) kmemset(scan + off + y*stride, color, r.w);
+}
+#endif
+
 int gf2_emit(struct gf2_chan *c,u8 sub,u16 method,bool ni,const u32 *data,u16 n,u32 dl)
 {
     ++emits;
+#ifdef GF_HANDOFF
+    if (sub != GF3_SUBC_M2MF) {
+        handoff_fill(sub, method, data, n);
+        return 0;
+    }
+#endif
     check(sub==GF3_SUBC_M2MF,"GF DMA channel");
     if (method==0x184) check(n==2 && data[0]==GF3_HANDLE_PCI_DMA &&
                              data[1]==GF3_HANDLE_VRAM_DMA,"GF DMA direction");

@@ -686,6 +686,7 @@ void drive(int which)
             check(!gfx2_palette(0,3,1,&color) && !gfx2_palette(0,16,1,&high_color) &&
                   !gfx2_palette_get(0,0,256,saved_palette),"parent colors");
             of_fb_scroll(1);
+            kmemset(draw,0x52,sizeof(draw));
             unsigned before = unbinds;
             check(!enter_child() && unbinds == before,"child enter");
             u32 defaults[256];
@@ -697,6 +698,10 @@ void drive(int which)
             check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid), "OF child DRAW");
             commit(1,2,3);
             check(!physical[2*P] && physical[2*P+1]==3 && !physical[2*P+2],"OF child edge");
+            for (unsigned i=0;i<sizeof(draw);i++) check(!draw[i],"OF child CLIENT");
+            draw[3*S+1]=3;
+            check(!of_fb_present(1,3,2,1) && physical[3*P+1]==3 && !physical[3*P+2],
+                  "OF child CLIENT present");
             u32 child_color=0x0c0000;
             check(!gfx2_palette(0,3,1,&child_color) && !gfx2_palette(0,16,1,&child_color),"child palette");
             check(s->scan_ref==2 && a->head[0].scan_sid==s->sid,"saved ref");
@@ -710,6 +715,7 @@ void drive(int which)
                   physical[0]==0xab && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid) && get(0,0)==3,"restored colors");
             check(!gfx2_palette_get(0,16,1,&got) && got==high_color && physical[2*P+1]==163,
                   "restored high palette index");
+            for (unsigned i=0;i<sizeof(draw);i++) check(draw[i]==0x52,"OF parent CLIENT");
             of_fb_scroll(H-2);
             check(physical[2*P]==127,"protected saved index after origin change");
             check(!gfx2_surface_free(s->sid) && s->state==GFX2_ST_CLOSING,"restored scan free");

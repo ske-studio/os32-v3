@@ -41,7 +41,8 @@ int __wrap_gf2_emit(struct gf2_chan *c,u8 sub,u16 m,bool ni,const u32 *v,u16 n,u
     ++emits;
     if (sub==GF3_SUBC_SURFACE2D && m==0x300 && n==4) {
         cpp=v[0]==1 ? 1 : 2;
-        src_pitch=v[1]&65535; dst_pitch=v[1]>>16; src_off=v[2]; dst_off=v[3];
+        src_pitch=v[1]&65535; src_off=v[2];
+        decode_destination(v,&dst_off,&dst_pitch);
     } else if (sub==GF3_SUBC_MISC) {
         if (!m) object=v[0];
         else if (object==accel.obj[GF3_OBJ_PATTERN].handle) {
@@ -63,10 +64,12 @@ int __wrap_gf2_emit(struct gf2_chan *c,u8 sub,u16 m,bool ni,const u32 *v,u16 n,u
     } else if (sub==GF3_SUBC_GDI || sub==GF3_SUBC_BLIT) {
         if (m==0x2fc) operation[sub]=v[0];
         if (sub==GF3_SUBC_GDI && m==0x3fc) solid=v[0];
-        if (sub==GF3_SUBC_GDI && m==0x400)
-            for (u32 y=0;y<(v[1]&65535);++y)
-                for (u32 x=0;x<v[1]>>16;++x)
-                    draw_pixel(dst_off+((v[0]&65535)+y)*dst_pitch+((v[0]>>16)+x)*cpp,solid,sub);
+        if (sub==GF3_SUBC_GDI && m==0x400) {
+            struct gf3_rect r=decode_rectangle(v);
+            for (u32 y=0;y<r.h;++y)
+                for (u32 x=0;x<r.w;++x)
+                    draw_pixel(dst_off+(r.y+y)*dst_pitch+(r.x+x)*cpp,solid,sub);
+        }
         if (sub==GF3_SUBC_BLIT && m==0x300)
             for (u32 y=0;y<v[2]>>16;++y)
                 for (u32 x=0;x<(v[2]&65535);++x)
