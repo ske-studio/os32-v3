@@ -166,3 +166,89 @@ const SndChipBackend opn_chip_backend = {
     .abi = SND_HAL2_ABI, .caps = chip_caps, .open = chip_open, .close = chip_close,
     .write = chip_write, .read = chip_read, .quiet = chip_quiet
 };
+
+enum {
+    RAM_POINT_COUNT = 9,
+    RAM_LAST_POINT = RAM_POINT_COUNT - 1,
+    RAM_START_STEP = 32 * 1024 / 4, /* 32 KiB in four-byte address units */
+    RAM_LAST_START = 0xffff,
+    RAM_BRDY_POLL_LIMIT = 256
+};
+
+/* YM2608 external 1-bit DRAM. See BSD-3 ymfm 7c14828, ymfm_adpcm.cpp
+ * 555-650, 746-817 and ymfm_opn.cpp 1236-1248. NP21/W clears flags
+ * before each data operation and can signal EOS even on ordinary reads. */
+static int ram_byte(int writing, u8 *value)
+{
+    if (!opn_write_checked(1, 0x10, 0x80))
+        return 0;
+    if (writing) {
+        if (!opn_write_checked(1, 0x08, *value))
+            return 0;
+    } else {
+        unsigned flags = irq_save();
+        int ok = ready();
+        if (ok) {
+            outp(OPNA_BANK1_ADDR, 0x08);
+            io_wait_n(6);
+            ok = ready();
+            if (ok) {
+                *value = inp(OPNA_BANK1_DATA);
+                io_wait_n(20);
+            }
+        }
+        irq_restore(flags);
+        if (!ok) return 0;
+    }
+    for (unsigned poll = 0; poll < RAM_BRDY_POLL_LIMIT; ++poll) {
+        unsigned status = inp(OPNA_BANK1_ADDR);
+        if (status == 0xff) return 0;
+        if ((status & (OPN_BUSY | 0x08)) == 0x08) return 1;
+    }
+    return 0;
+}
+
+static int ram_point(unsigned point, int writing)
+{
+    /* Start addresses count groups of four bytes. */
+    unsigned start = point == RAM_LAST_POINT ? RAM_LAST_START : point * RAM_START_STEP;
+    u8 expected = 0x35 + point, value = expected;
+    if (!opn_write_checked(1, 0x00, 0x01) ||
+        !opn_write_checked(1, 0x10, 0x13) ||
+        !opn_write_checked(1, 0x10, 0x80) ||
+        !opn_write_checked(1, 0x00, writing ? 0x60 : 0x20) ||
+        !opn_write_checked(1, 0x01, 0) ||
+        !opn_write_checked(1, 0x02, start) ||
+        !opn_write_checked(1, 0x03, start >> 8) ||
+        !opn_write_checked(1, 0x04, 0xff) ||
+        !opn_write_checked(1, 0x05, 0xff) ||
+        !opn_write_checked(1, 0x0c, 0xff) ||
+        !opn_write_checked(1, 0x0d, 0xff))
+        return 0;
+
+    /* Two dummy reads precede the first byte. */
+    unsigned count = writing ? 1 : 3;
+    for (unsigned i = 0; i < count; ++i)
+        if (!ram_byte(writing, &value)) return 0;
+    return opn_write_checked(1, 0x00, 0) &&
+           opn_write_checked(1, 0x10, 0x80) && value == expected;
+}
+
+void opn_probe_ram(struct fm_probe_record *record)
+{
+    u8 saved = inp(OPNA_ID_PORT);
+    outp(OPNA_ID_PORT, saved | 1);
+    int ok = opn_write_checked(0, 0x29, 0);
+    /* No RAM owner at boot. Write all selects first to expose aliases. */
+    for (unsigned i = 0; ok && i < RAM_POINT_COUNT; ++i)
+        ok = ram_point(i, 1);
+    for (unsigned i = 0; ok && i < RAM_POINT_COUNT; ++i)
+        ok = ram_point(i, 0);
+
+    ok &= opn_write_checked(1, 0x00, 0);
+    ok &= opn_write_checked(1, 0x10, 0x80);
+    ok &= opn_write_checked(1, 0x10, 0x1c);
+    ok &= opn_write_checked(0, 0x29, 0);
+    outp(OPNA_ID_PORT, saved);
+    record->adpcm_256k = ok;
+}

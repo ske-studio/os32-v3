@@ -17,7 +17,7 @@ def verify(config):
         subprocess.run([sys.executable, "-B", "tools/gen_sqlite_imports.py", "--module", "fm",
                         "--out-dir", tmp], check=True)
         subprocess.run(["gcc", "-m32", "-nostdlib", "-static", "-fno-pie", "-no-pie",
-                        "-ffreestanding", "-fno-stack-protector", "-I" + tmp, "-std=gnu11", "-O2", "-ffunction-sections", "-fdata-sections",
+                        "-ffreestanding", "-fno-stack-protector", "-I" + tmp, "-DFM_PROBE_MODEL", "-std=gnu11", "-O2", "-ffunction-sections", "-fdata-sections",
                         "-Wl,--gc-sections", "-D__cdecl=", "-I" + str(fixture), "-I.",
                         *include_flags(ROOT), fixture / "probe.c",
                         "sys/dev/sound/fm/opn_chip.c", "sys/dev/sound/fm/fm_body.c", "sys/dev/sound/fm/opn_probe.c", "sys/kern/irq/irq_math.c",

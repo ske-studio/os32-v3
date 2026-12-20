@@ -37,9 +37,8 @@ PACK との照合で補正する点は 2 件。行を飛ばす関数の所在（
 | usb_platform.c usb_mouse_text_cell | y<64 は cy=-1、それ以外は (y-64)/16 |
 | sys/dev/video/of_fb/backend_of_fb.h of_fb_desc | of_fb_desc.protected_rows が後端への契約 |
 | 同 backend_of_fb.c of_fb_bind | 保護行数が実高を超える記述子を拒否 |
-| backend_of_fb.c transfer | of_fb_copy 等の転送時、原点反映後の dest_row が保護内なら飛ばす。OSRI 表示中の重なりもここで判定 |
-| backend_of_fb.c of_fb_osri_generation | 保護を除いた高さが 400 以上か判定 |
-| 同 of_fb_osri.inc osri_transfer | 物理行を protected_rows+y とする |
+| backend_of_fb.c transfer | of_fb_copy 等の転送時、原点反映後の dest_row が保護内なら飛ばす。OSRI も通常転送に従う |
+| gfx_osri_view.c osri_bake | 左上から等倍転送し、帯に重なる部分は隠れる |
 
 - 直接の skip は of_fb_copy から呼ぶ transfer にある。DRAW の上端を切るのは転送先の条件。
 - PM_RH_FB_ROWS 自体を 0 にすると採取に失敗する。全画面の取得、色、頁の検証と写像を維持する。

@@ -1,6 +1,7 @@
 #ifndef OS32_PLATFORM_OSRI_H
 #define OS32_PLATFORM_OSRI_H
 
+#define PLATFORM_OSRI_PEEK 1
 #include "pcm_contract.h"
 #include "../../fs/serialfs/serialfs.h"
 

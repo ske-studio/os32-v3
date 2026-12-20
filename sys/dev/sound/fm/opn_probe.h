@@ -25,8 +25,18 @@ struct fm_probe_record {
     struct fm_probe_bank bank[2];
     enum opn_probe_result native_model;
     unsigned short feature_port, fifo_port;
-    unsigned char feature_id, complete, contained;
+    unsigned char feature_id, complete, contained, adpcm_256k;
 };
+STATIC_ASSERT(sizeof(struct fm_probe_record) == 36, fm_probe_size);
+STATIC_ASSERT(__builtin_offsetof(struct fm_probe_record, bank) == 0, fm_probe_bank);
+STATIC_ASSERT(__builtin_offsetof(struct fm_probe_record, native_model) == 24, fm_probe_native_model);
+STATIC_ASSERT(__builtin_offsetof(struct fm_probe_record, feature_port) == 28, fm_probe_feature_port);
+STATIC_ASSERT(__builtin_offsetof(struct fm_probe_record, fifo_port) == 30, fm_probe_fifo_port);
+STATIC_ASSERT(__builtin_offsetof(struct fm_probe_record, feature_id) == 32, fm_probe_feature_id);
+STATIC_ASSERT(__builtin_offsetof(struct fm_probe_record, complete) == 33, fm_probe_complete);
+STATIC_ASSERT(__builtin_offsetof(struct fm_probe_record, contained) == 34, fm_probe_contained);
+STATIC_ASSERT(__builtin_offsetof(struct fm_probe_record, adpcm_256k) == 35, fm_probe_adpcm_256k);
+
 void opn_probe_once(struct fm_probe_record *record, int busy, unsigned char irq_shadow,
                     int (*now_us)(u32 *, u32 *));
 #endif

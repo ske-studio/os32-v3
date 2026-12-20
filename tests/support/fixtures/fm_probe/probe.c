@@ -32,6 +32,65 @@ static void require(int ok, const char *why)
     __builtin_unreachable();
 }
 
+/* Stage A bus model. SNDboard=14 and 4 share the same 86 feature ID. */
+unsigned fm_if = 1;
+static u8 memory[262144];
+static unsigned capacity, hole, fixed, active, trials, phase, polls, cursor, transfers;
+static unsigned trials_before_attach;
+static unsigned ram_reg, irq_writes, ram_id;
+STATIC_ASSERT(FM_MODULE_OPS_VERSION == 5 && FM_MODULE_API_SLOTS == 17, fm_api);
+
+static unsigned ram_data(int write, unsigned value)
+{
+    unsigned i = trials % 9;
+    unsigned address = i == 8 ? 0x3fffc : i * 32768;
+    unsigned count = trials < 9 ? 1 : 3;
+    require(!fm_if && !polls, "RAM BRDY");
+    if (active > 1 || (!phase && write && !ram_reg && !value)) {
+        unsigned end[] = {0x0000, 0x1080, 0x101c};
+        require(write && active <= 3 && ((ram_reg << 8) | value) == end[active - 1],
+                "RAM cleanup");
+        ++active;
+        return 0;
+    }
+    if (phase < 11) {
+        unsigned setup[] = {0x0001, 0x1013, 0x1080, trials < 9 ? 0x0060 : 0x0020,
+                            0x0100, 0x0200 | ((address >> 2) & 255), 0x0300 | (address >> 10),
+                            0x04ff, 0x05ff, 0x0cff, 0x0dff};
+        require(write && trials < 18 && ((ram_reg << 8) | value) == setup[phase],
+                "RAM setup");
+        if (phase == 6) cursor = address;
+    } else if (phase < 11 + count * 2) {
+        if (phase & 1) {
+            require(write && ram_reg == 0x10 && value == 0x80, "RAM clear");
+        } else {
+            require(ram_reg == 8 && write == (trials < 9), "RAM direction");
+            polls = 3;
+            ++transfers;
+            int present = capacity && cursor / 32768 != hole;
+            if (write) {
+                require(value == 0x35 + i, "RAM pattern");
+                if (present) memory[cursor % capacity] = value;
+            } else {
+                value = 0xff;
+                if (phase == 16 && present)
+                    value = fixed ? 0x35 : memory[(cursor - 2) % capacity];
+            }
+            ++cursor;
+        }
+    } else {
+        require(write && ((phase & 1) ? (!ram_reg && !value) :
+                (ram_reg == 0x10 && value == 0x80)), "RAM stop");
+        if (!(phase & 1)) {
+            phase = 0;
+            ++trials;
+            return 0;
+        }
+    }
+    ++phase;
+    return value;
+}
+
 void *kmemcpy(void *dst, const void *src, u32 n)
 {
     for (u32 i = 0; i < n; ++i) ((uchar *)dst)[i] = ((const uchar *)src)[i];
@@ -48,6 +107,11 @@ void snd2_chip_fault(u32 dev) { (void)dev; }
 int snd2_chip_register(const SndChipBackend *be, void *chip, const SND2_DevInfo *info)
 {
     (void)be; (void)info;
+    if (trials_before_attach) {
+        require(trials == trials_before_attach && !active && irq_writes == 2 &&
+                feature == ram_id, "RAM before attach");
+        trials_before_attach = 0;
+    }
     attached = chip;
     registered = attached->model;
     return 1;
@@ -99,6 +163,17 @@ unsigned inp(unsigned port)
 {
     if (recording) return 0;
     ++reads;
+    if (port == OPNA_BANK1_ADDR) {
+        require(active && fm_if && polls, "RAM BRDY");
+        /* EOS throughout, then busy with BRDY, finally ready. */
+        --polls;
+        return polls == 2 ? 4 : polls ? 0x8c : 0x0c;
+    }
+    if (port == OPNA_BANK1_DATA) return ram_data(0, 0);
+    if (port == OPNA_ID_PORT && feature_reads < 2)
+        require(!fm_if, "legacy probe IF");
+    if (port == OPNA_ID_PORT && id == 1 && feature_reads == 2)
+        require(fm_if, "RAM IF");
     if (!frozen_clock) elapsed += 5;
     if (port == 0xa460) return feature ^ (feature_reads++ && unstable_feature);
     if (port == 0xa468) { ++fifo_reads; return 0; }
@@ -132,6 +207,29 @@ void outp(unsigned port, unsigned value)
         return;
     }
     ++writes;
+    if (port == OPNA_ID_PORT) {
+        require(fm_if && feature_reads == 3 && (feature >> 4) == 4, "RAM gate");
+        if (!active) {
+            require(value == (feature | 1), "RAM enable");
+            ram_id = feature;
+            active = 1;
+        } else {
+            require(active == 4 && irq_writes == 2 && value == ram_id, "RAM restore");
+            active = 0;
+        }
+        feature = value;
+        return;
+    }
+    if (active) {
+        require(!fm_if && !polls, "RAM BRDY");
+        if (port == OPNA_BANK1_ADDR) ram_reg = value;
+        else if (port == OPNA_BANK1_DATA) ram_data(1, value);
+        else if (port == OPN_ADDR) require(value == 0x29, "RAM IRQ register");
+        else require(port == OPN_DATA && !value && active == (irq_writes++ ? 4 : 1),
+                     "RAM IRQ policy");
+        return;
+    }
+    require(port != OPNA_BANK1_ADDR && port != OPNA_BANK1_DATA, "RAM disabled");
     require(port != 0x288 && port != 0x28a, "alternate write");
     if (port == 0x188 || port == 0x18a) {
         require(trace_count < 16, "excess primary writes");
@@ -158,6 +256,9 @@ static int start(void)
 static void reset(void)
 {
     require(fm_detach(&module), "detach");
+    require(!active && fm_if, "RAM exit");
+    capacity = fixed = trials = transfers = phase = polls = irq_writes = 0;
+    hole = 8;
     boot_probe = (struct fm_probe_record){0};
     trace_count = writes = reads = elapsed = alt_reads = imr_writes = restores = 0;
     index_reg = busy_after_ff = busy_reads = timer_reads = frozen_clock = 0;
@@ -172,7 +273,9 @@ static void check_opna_wait(unsigned delay, int frozen)
     status = 0;
     id = 1;
     struct fm_probe_record record = {0};
+    unsigned flags = irq_save();
     opn_probe_once(&record, 0, 0, sys_time_now);
+    irq_restore(flags);
     /* Native write sequence and sample boundary from main d15296e91. */
     if (delay == 10000) {
         require(record.native_model == OPN_PROBE_UNKNOWN &&
@@ -214,8 +317,38 @@ static void check_registered_bus(unsigned line, unsigned board, int unstable,
     require(!irq_unregister(line, sound_irq, 0), "candidate unregister");
 }
 
+static void check_ram(unsigned bytes, unsigned missing, int constant, unsigned expected_trials)
+{
+    reset();
+    status = 0;
+    id = 1;
+    feature = 0x40;
+    capacity = bytes;
+    hole = missing;
+    fixed = constant;
+    trials_before_attach = expected_trials;
+    int full = bytes == sizeof(memory) && missing == 8 && !constant;
+    require(!start() && registered == OPN_PROBE_OPNA && !active && feature == 0x40 &&
+            !imr_writes && fifo_reads == 1 && irq_writes == 2, "RAM board");
+    require(boot_probe.adpcm_256k == full && trials == expected_trials &&
+            transfers == 9 + 3 * (trials - 9), "RAM result");
+    SND2_ChipCaps caps;
+    require(!opn_chip_backend.caps(attached, &caps) && !(caps.flags & SND2_CHF_ADPCM) &&
+            !caps.adpcm_bytes && (caps.flags & SND2_CHF_RHYTHM), "RAM private");
+    require(fm_detach(&module), "RAM detach");
+    reads = writes = 0;
+    require(!start() && !reads && !writes && boot_probe.adpcm_256k == full, "RAM reattach");
+}
+
 void _start(void)
 {
+    check_ram(262144, 8, 0, 18);
+    check_ram(0, 8, 0, 10);
+    for (unsigned bytes = 32768; bytes < 262144; bytes *= 2)
+        check_ram(bytes, 8, 0, 10);
+    for (unsigned i = 0; i < 8; ++i)
+        check_ram(262144, i, 0, 10 + i);
+    check_ram(262144, 8, 1, 11);
     check_opna_wait(410, 0);
     check_opna_wait(9999, 1);
     check_opna_wait(10000, 1);
@@ -275,6 +408,7 @@ void _start(void)
     status = 0;
     id = 1;
     feature = 0x41;
+    trials_before_attach = 10;
     require(!start() && registered == OPN_PROBE_OPNA && boot_probe.bank[0].chip_id == 1 &&
             boot_probe.bank[0].chip_id_port == 0x18a && boot_probe.feature_id == feature &&
             boot_probe.feature_port == 0xa460 && boot_probe.fifo_port == 0xa468, "verified IDs");

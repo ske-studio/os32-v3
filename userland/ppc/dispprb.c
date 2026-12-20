@@ -323,15 +323,17 @@ int main(int argc, char **argv, KernelAPI *api)
     }
     if (argc == 2 && !strcmp(argv[1], "osri")) {
         const char *path = "/bin/rows.osr";
-        /* The CUI already has a live scanout. Entering GX would clear its marker. */
+        u32 adapter, gen;
+        if (api->gfx2_display_enter(GFX2_ENTER_BUILTIN, &adapter, &gen))
+            return report(api, "OSRI enter failed\n", 53);
         int rc = api->osri_show(path, 2000);
+        int ok = rc == GFX_OSRI_SHOW_DONE &&
+            api->osri_show("", 1) == OS32_ERR_INVAL &&
+            api->osri_show(path, 0) == OS32_ERR_INVAL &&
+            api->osri_show(path, GFX_OSRI_SHOW_MAX_MS + 1) == OS32_ERR_INVAL;
+        (void)api->gfx2_display_leave(adapter);
         if (rc == OS32_ERR_NOSYS) return report(api, "OSRI NOSYS", 0);
-        if (rc != GFX_OSRI_SHOW_DONE ||
-            api->osri_show("", 1) != OS32_ERR_INVAL ||
-            api->osri_show(path, 0) != OS32_ERR_INVAL ||
-            api->osri_show(path, GFX_OSRI_SHOW_MAX_MS + 1) != OS32_ERR_INVAL)
-            return report(api, "OSRI failed\n", 53);
-        /* Hold the terminal still until the host samples the restored scanout. */
+        if (!ok) return report(api, "OSRI failed\n", 53);
         if (diag_wait(api, seconds, api->kbd_trygetkey, 'r') < 0) return 1;
         return report(api, "OSRI DONE", 0);
     }

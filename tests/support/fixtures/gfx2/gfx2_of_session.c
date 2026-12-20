@@ -84,7 +84,6 @@ static u8 get(int x,int y) {
     return v;
 }
 volatile u32 tick_count;
-static int osri_probe;
 #ifdef MODE_LAYERS
 int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst, u32 n)
 {
@@ -93,7 +92,7 @@ int copy_caller_bytes(const struct caller_access *c, const void *src, void *dst,
 }
 
 static GFX2_VideoOverlaySet movie;
-static void osri_layers(void)
+static void palette_layers(void)
 {
     u32 pair, arrow;
     u32 colors[256] = {[3]=0x030000,[4]=0x040000,[6]=0xffffff,[7]=0x800000};
@@ -128,63 +127,117 @@ static void osri_layers(void)
     colors[7]=0xffffff;
     check(!gfx2_palette(0,6,2,colors+6) && physical[2*P+635]==128 &&
           physical[2*P+636]==255 && physical[2*P+637]==4,"OF exchanged indices");
-    struct OsriImage img={0};
-    struct OsriViewRun ctl={0};
-    osri_probe='x';
-    check(gfx_backend_of_fb.osri_show(&img,&ctl)==GFX_OSRI_SHOW_CANCELLED &&
-          physical[2*P+636]==3 && physical[2*P+637]==128 && physical[2*P+638]==255 &&
-          physical[2*P+639]==0 && physical[1]==0xab,"OF reveal saved composition");
+    movie.target.x=637;
+    check(!send_overlay(a,&movie.h) && !gfx2_cursor_move(0,0,637,2),"OF moves");
+    commit(637,2,3);
     GFX2_VideoOverlayOff off={.h={GFX2_EXT_OVERLAY_OFF,sizeof(off)}};
     check(!send_overlay(a,&off.h) && physical[2*P+637]==128 && physical[2*P+638]==0 &&
           !gfx2_cursor_show(0,0,0) && physical[2*P+637]==3 && physical[2*P+636]==3 &&
           !gfx2_surface_free(pair),"OF restore confirmed background");
 }
 #endif
-static struct gfx_kernel_fb decoded;
-static u8 plane[GFX_PLANE_SZ];
-const struct gfx_kernel_fb *pm_osri_decoded(unsigned long long *gen)
+#ifndef GFX2_VIDEO_ALLOC_OF
+#include "kbd.h"
+static int probe, loads, presents, steps, sent;
+static void (*real_present)(int, int, int, int);
+
+int serial_gate_active(void) { return 0; }
+int __real_gfx_kernel_framebuffer(struct gfx_kernel_fb *out);
+int __wrap_gfx_kernel_framebuffer(struct gfx_kernel_fb *out)
 {
-    for(unsigned i=0;i<4;i++) decoded.planes[i]=plane;
-    *gen=of_fb_osri_generation(); return &decoded;
+    int rc = __real_gfx_kernel_framebuffer(out);
+    if (probe == 'h') out->height = 399;
+    if (probe == 'f') out->format = 99;
+    return rc;
 }
-int pm_osri_key(void)
+
+int osri_load_checked(const char *path, struct gfx_kernel_fb *dst, struct OsriImage *img)
 {
-#ifdef MODE_LAYERS
-    if (osri_probe=='x') {
-        movie.target.x=637;
-        check(!send_overlay(a,&movie.h) && !gfx2_cursor_move(0,0,637,2),"OF hidden moves");
-        u8 dirty=4;
-        draw[2*S+639]=4;
-        check(!submit(sid,639,2,&dirty,1),"OF unconfirmed neighbor");
-        commit(637,2,3);
-        for (int x=636;x<640;++x) check(!physical[2*P+x],"OF masked lane");
-        check(physical[1]==0xab,"OF protected row");
-        return 0;
+    ++loads;
+    kmemset(img, 0, sizeof(*img));
+    for (unsigned p=0; p<4; ++p) kmemset(dst->planes[p], 0, GFX_PLANE_SZ);
+    for (unsigned y=2; y<=3; ++y) {
+        dst->planes[0][y*80] = 0x80;
+        dst->planes[3][y*80+79] = 1;
     }
-#endif
-    if (!osri_probe) __builtin_trap();
-    if (osri_probe=='t') {
-        u32 table[256];
-        check(!gfx2_palette_get(0,0,256,table),"read system colors");
-        u32 saved=table[4];
-        table[4]=0x070000;
-        check(!gfx2_palette_apply(0,0,256,table),"lease A");
-        commit(639,3,3); commit(640,3,4);
-        check(physical[2*P+639]==0 && physical[2*P+640]==7,"OSRI lease A edge");
-        table[4]=saved;
-        table[3]=0x050000;
-        check(!gfx2_palette_apply(0,0,256,table),"exchange A to B");
-    } else {
-        commit(639,3,3); commit(640,3,4);
-    }
-    check(physical[2*P+639]==0 && physical[2*P+640]==4,"OSRI edge");
-    if (osri_probe=='t') return 0;
-    u32 rgb=0x050000;
-    check(!gfx2_palette(0,3,1,&rgb),"hidden palette");
+    img->pal[1] = 0x100;
+    img->pal[8] = 0x200;
+    img->count = probe == 's' ? 0 : 2;
+    img->event[0] = (struct OsriEvent){.line=3,.index=1,.rgb444=0x300};
+    img->event[1] = (struct OsriEvent){.line=3,.index=8,.rgb444=0x400};
+    if (probe == 'b') tick_count += 100;
     return 0;
 }
-int gfx_osri_poll_abort(int caller) { return 0; }
-void idle_wait_step(void) { __builtin_trap(); }
+
+static void observe_present(int x, int y, int w, int h)
+{
+    ++presents;
+    real_present(x,y,w,h);
+    if (probe == 't') tick_count += 100;
+}
+
+int input_trygetkey(void)
+{
+    if (probe == 'p') {
+        check(physical[0]==0xab && physical[2*P]==17 && physical[2*P+639]==34 &&
+              physical[3*P]==51 && physical[3*P+639]==68 && draw[3*S-1]==93, "OSRI pixels");
+        return 27;
+    }
+    if (probe == 's' && steps) return 27;
+    return -1;
+}
+
+int input_trygetrawkey(void)
+{
+    if (sent++) return -1;
+    if (probe == 'e' && steps < 2) return KBD_RAW_MAKE | 2;
+    return 2;
+}
+
+void idle_wait_step(void)
+{
+    check(++steps <= 32, "OSRI deadline");
+    sent = 0;
+    tick_count += OS32_TICK_HZ;
+}
+
+static void playback(int mode, int expected, int waits, int transfers)
+{
+    probe = mode;
+    gui = mode == 'e' || mode == 'r';
+    steps = sent = presents = 0;
+    unsigned mark = heap_used;
+    int rc = gfx_osri_view("rows", 1000, owner);
+    heap_used = mark;
+    check(rc == expected && steps == waits && presents == transfers, "OSRI deadline");
+}
+
+static void osri_cases(int which)
+{
+    gui = 0;
+    real_present = g_backend->present_rect;
+    g_backend->present_rect = observe_present;
+    if (which == 'b') {
+        probe = 'f';
+        check(gfx_osri_view("rows",1000,APP_ID_MIN)==OS32_ERR_BUSY, "OSRI owner");
+        check(gfx_osri_view("rows",1000,owner)==OS32_ERR_NOSYS && !loads, "OSRI format");
+        probe = 'h';
+        check(gfx_osri_view("rows",1000,owner)==OS32_ERR_NOSYS && !loads, "OSRI height");
+        draw[3*S-1] = 93;
+        playback('p', GFX_OSRI_SHOW_CANCELLED, 0, 1);
+    } else {
+        playback('b', OS32_ERR_AGAIN, 0, 0);
+        playback('t', OS32_ERR_AGAIN, 0, 1);
+        playback('d', GFX_OSRI_SHOW_DONE, 1, 1);
+        playback('e', GFX_OSRI_SHOW_DONE, 31, 1);
+        playback('r', GFX_OSRI_SHOW_DONE, 1, 1);
+        playback('s', GFX_OSRI_SHOW_CANCELLED, 1, 1);
+        appslot_stop_request();
+        playback('a', GFX_OSRI_SHOW_CANCELLED, 0, 1);
+    }
+    passed();
+}
+#endif
 u32 paging_pte_flags(u32 va) { return 0; }
 int paging_gfx2_map(struct addrspace *space,u32 va,u32 pa,u32 n,u32 flags) {return 0;}
 int gfx2_gart_pfns(const struct gfx2_surf *s,const u32 **p,u32 *n) {__builtin_trap();}
@@ -540,6 +593,9 @@ void drive(int which)
         passed();
     }
     setup(S*H);
+#ifndef GFX2_VIDEO_ALLOC_OF
+    if (which=='b' || which=='t') osri_cases(which);
+#endif
     if (which == 'y') {
         check(DISPLAY_V1_PRESENT_OK(), "present before stop");
         raster_reset = 0;
@@ -586,7 +642,7 @@ void drive(int which)
     clean_present();
     check(!get(0,2) && physical[2*P]==7,"bind leaves front");
 #ifndef GFX2_VIDEO_ALLOC_OF
-    if (which=='x') { osri_layers(); passed(); }
+    if (which=='x') { palette_layers(); passed(); }
     if (which=='u' || which=='v' || which=='w') parent_layers(which);
 #endif
     if (which=='a') {
@@ -608,15 +664,6 @@ void drive(int which)
         draw[2*S+1]=6;
         check(!of_fb_present(1,2,1,1) && get(1,2)==3 && physical[2*P]==8 && physical[2*P+1]==6,"raw independent");
         for(unsigned y=0;y<H;y++) for(unsigned x=W;x<P;x++) check(physical[y*P+x]==0xab,"padding");
-    } else if (which=='b' || which=='t') {
-        of_fb_scroll(1);
-        commit(1,1,9);
-        check(physical[1]==0xab,"protected row after origin");
-        struct OsriImage img={0};
-        struct OsriViewRun ctl={0};
-        osri_probe=which;
-        check(gfx_backend_of_fb.osri_show(&img,&ctl)==GFX_OSRI_SHOW_CANCELLED,"OSRI show");
-        check(get(639,3)==3 && physical[2*P+639]==5 && physical[2*P+640]==4,"OSRI release from saved");
     } else if (which=='c') {
         const u8 values[]={0,1,127,128,254,255};
         commit(1,2,3);

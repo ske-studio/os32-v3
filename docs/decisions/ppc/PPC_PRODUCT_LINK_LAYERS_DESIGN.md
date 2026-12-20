@@ -151,6 +151,8 @@ int link_platform_tick_register(void (*fn)(void));
 ```
 
 PC-98 の inline 置換と PM の1回の tick 登録を保存する。排他区間・callback の時点を変えない。
+> 注 (2026-12-20): この節の osri の記述 (世代照合・osri_view.c・osri_view_contract.h の契約登録) は、OSRI の表示の案 K で両機種の共通の入口 sys/kern/gfx/osri/gfx_osri_view.c に寄せた時に消えた。現行は OSRI_VIEWER_DESIGN §6。
+
 PM は OF framebuffer の世代照合と planar4 から packed8 表示への受渡しが必要。次の宣言だけを sys/include/osri_view_contract.h に移し、私有ヘッダ・kapi・両提供者が読む。
 ```c
 int gfx_osri_view(const char *path, u32 duration_ms, int caller);

@@ -71,6 +71,7 @@ int fm_module_init(FmModuleApi *out)
         .ssg_noise = ssg_noise,
         .ssg_mixer = ssg_mixer,
         .ssg_all_off = ssg_all_off,
+        .probe_ram = opn_probe_ram,
         .probe = opn_probe_once, .attach = attach, .detach = detach, .quiet = quiet
     };
     return 0;

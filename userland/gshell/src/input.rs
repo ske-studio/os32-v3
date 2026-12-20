@@ -378,10 +378,10 @@ pub(crate) fn capture_keyboard_observed(st: &mut GuiState, ctx: Ctx) -> bool {
                 None => true, /* 宛先無し: 取り込んでも捨てるだけなので読む (キューを空ける) */
             }
         };
-        let (scan, down, mods, evaluated) = match raw_keyboard::next(st, ctx, space_ok, &mut captured) {
+        let (scan, down, mods, evaluated, repeat) = match raw_keyboard::next(st, ctx, space_ok, &mut captured) {
             raw_keyboard::Step::End => break,
             raw_keyboard::Step::Consumed => continue,
-            raw_keyboard::Step::Deliver(scan, down, mods, evaluated) => (scan, down, mods, evaluated),
+            raw_keyboard::Step::Deliver(scan, down, mods, evaluated, repeat) => (scan, down, mods, evaluated, repeat),
         };
         if !space_ok {
             if let Some(t) = focus_target(st) {
@@ -417,6 +417,17 @@ pub(crate) fn capture_keyboard_observed(st: &mut GuiState, ctx: Ctx) -> bool {
                 }
             }
             continue;
+        }
+
+        if crate::fullscreen::active() && scan == SC_ESC {
+            if let Some(t) = focus_target(st) {
+                if down && !repeat {
+                    let serial = next_serial(st, t.slot);
+                    let ev = ring::ev_text(t.win_id, [27, 0, 0, 0, 0, 0, 0, 0], 1, serial);
+                    crate::excl::append_delivery(st, t.slot, &ev);
+                }
+                continue;
+            }
         }
 
         /* SHIFT+SPACE = FEP の on/off。**常に WM が消費**し、押下も離しも

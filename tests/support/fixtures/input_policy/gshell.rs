@@ -158,7 +158,9 @@ mod multiapp {
     pub fn redirect_abort(_: &super::wm::GuiState, _: i32) { unreachable!() }
     mod stop_dispatch { include!("../../../../userland/gshell/src/stop_dispatch.rs"); }
     pub(crate) use stop_dispatch::top_level_abort;
-    pub fn chain_tail(owner: i32) -> i32 { owner }
+    pub fn chain_tail(owner: i32) -> i32 {
+        if owner == 2 { super::fullscreen::TAIL.get() } else { owner }
+    }
     pub fn note_injected_key(_: i32) { unreachable!() }
     #[cfg(not(real_focus))]
     static WINDOW: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(10);
@@ -188,8 +190,14 @@ mod multiapp {
 
 }
 mod fullscreen {
-    pub fn owner() -> i32 { unreachable!() }
-    pub fn active() -> bool { false }
+    use std::cell::Cell;
+    thread_local! {
+        pub static ACTIVE: Cell<bool> = Cell::new(false);
+        pub static OWNER: Cell<i32> = Cell::new(0);
+        pub static TAIL: Cell<i32> = Cell::new(2);
+    }
+    pub fn owner() -> i32 { OWNER.get() }
+    pub fn active() -> bool { ACTIVE.get() }
 }
 mod modal {
     pub fn is_input() -> bool { false }
@@ -402,7 +410,7 @@ fn main() {
         match raw_keyboard::next(&mut st, Ctx::Wait, false, &mut captured) {
             raw_keyboard::Step::End => break,
             raw_keyboard::Step::Consumed => (),
-            raw_keyboard::Step::Deliver(scan, down, _, _) => {
+            raw_keyboard::Step::Deliver(scan, down, _, _, _) => {
                 assert!(!excl::append(&mut st, 1, &ring::ev_key(down, 12, scan, 0, 0, 0)));
             }
         }
@@ -419,7 +427,7 @@ fn main() {
         excl::observe(&mut st);
         excl::settle(&mut st);
         RAW.with(|q| q.borrow_mut().push_back(42 | 256));
-        if let raw_keyboard::Step::Deliver(scan, down, _, _) =
+        if let raw_keyboard::Step::Deliver(scan, down, _, _, _) =
             raw_keyboard::next(&mut st, Ctx::Wait, true, &mut captured) {
             excl::deliver_window_key(&mut st, 1, 12, scan, down, b'a', 0);
         }
@@ -450,7 +458,7 @@ fn main() {
             match raw_keyboard::next(&mut st, Ctx::Wait, true, &mut captured) {
                 raw_keyboard::Step::End => break,
                 raw_keyboard::Step::Consumed => continue,
-                raw_keyboard::Step::Deliver(scan, down, _, _) => {
+                raw_keyboard::Step::Deliver(scan, down, _, _, _) => {
                     released |= scan == 0 && !down;
                     excl::deliver_window_key(&mut st, 1, 12, scan, down, 0, 0);
                 }
@@ -487,7 +495,59 @@ fn main() {
 mod pump;
 
 #[cfg(legacy_gui)]
+#[path = "../../../../userland/rust/t5a_display/src/launch.rs"]
+mod launch;
+
+#[cfg(legacy_gui)]
+fn escape_delivery() {
+    use kbd_policy::*;
+    let mut st = window_state();
+    st.space.set(16);
+    POLICY.set(true);
+    excl::observe(&mut st);
+    excl::settle(&mut st);
+    fullscreen::ACTIVE.set(true);
+    fullscreen::OWNER.set(5);
+    fullscreen::TAIL.set(5);
+    let press = KBD_POLICY_SC_DOWN;
+    let repeat = press | KBD_POLICY_SC_REPEAT;
+    let send = |st: &mut GuiState, flags, keysym| {
+        KEY.set(Some(KbdPolicyKey {
+            sc_down_repeat: flags, keysym, kind: KBD_POLICY_KIND_CHAR, ..Default::default()
+        }));
+        input::capture_keyboard_observed(st, Ctx::Pump);
+    };
+    let mut attach = launch::Attach::new(1);
+    let mut cancels = 0;
+    let mut observe = |st: &GuiState| {
+        let mut trace = Vec::new();
+        for e in st.events.take() {
+            assert_eq!(e.window, 10);
+            trace.push((e.kind, e.sub, e.payload[0]));
+            if e.kind == GUI_EV_KEY && e.sub == 1 && e.payload[0] == 0 && attach.escape() {
+                cancels += 1;
+            }
+        }
+        (trace, cancels)
+    };
+    send(&mut st, press | 0x1d, b'a' as u32);
+    for flags in [press, repeat, 0] { send(&mut st, flags, 27); }
+    assert_eq!(observe(&st), (vec![
+        (GUI_EV_KEY, 1, 0x1d), (GUI_EV_TEXT, 1, b'a'), (GUI_EV_TEXT, 1, 27)
+    ], 0));
+
+    fullscreen::ACTIVE.set(false);
+    st.suppress_repeat.fill(true);
+    send(&mut st, repeat, 27);
+    assert_eq!(observe(&st), (vec![], 0));
+    send(&mut st, press, 27);
+    send(&mut st, 0, 27);
+    assert_eq!(observe(&st), (vec![(GUI_EV_KEY, 1, 0), (GUI_EV_KEY, 0, 0)], 1));
+}
+
+#[cfg(legacy_gui)]
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("escape") { return escape_delivery(); }
     if std::env::args().nth(1).as_deref() == Some("focus") {
         focus_batches();
         return;

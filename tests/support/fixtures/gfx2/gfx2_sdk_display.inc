@@ -5,9 +5,6 @@
 static u8 physical[P*H], clut[256][3];
 void fixture_firmware(struct of_fb_desc *);
 void display_text_hide(void) {}
-const struct gfx_kernel_fb *pm_osri_decoded(unsigned long long *gen) { __builtin_trap(); }
-int pm_osri_key(void) { __builtin_trap(); }
-int gfx_osri_poll_abort(int caller) { __builtin_trap(); }
 int pgalloc_page_owned(u32 pfn,u32 who) { __builtin_trap(); }
 int ring3_user_range_ok(u32 p,u32 n) { return !!p; }
 int ring3_user_range_writable(u32 p,u32 n) { return !!p; }

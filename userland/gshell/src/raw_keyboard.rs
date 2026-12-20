@@ -180,7 +180,7 @@ pub(crate) fn purge_boundary(st: &mut GuiState, same_owner: bool) {
 pub(super) enum Step {
     End,
     Consumed,
-    Deliver(u8, bool, u32, Option<u8>),
+    Deliver(u8, bool, u32, Option<u8>, bool),
 }
 
 pub(super) fn next(st: &mut GuiState, ctx: Ctx, space_ok: bool, captured: &mut bool) -> Step {
@@ -307,5 +307,5 @@ pub(super) fn next(st: &mut GuiState, ctx: Ctx, space_ok: bool, captured: &mut b
         return Step::Consumed;
     }
     if (!evaluated && raw & EXCLUSIVE != 0) || !st.excl.open(crate::excl::KBD) { return Step::Consumed; }
-    Step::Deliver(scan, down, mods, evaluated.then_some((raw >> 16) as u8))
+    Step::Deliver(scan, down, mods, evaluated.then_some((raw >> 16) as u8), evaluated && raw & REPEAT != 0)
 }

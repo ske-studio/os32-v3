@@ -142,9 +142,16 @@ static int fm_start(struct module_record *r, u32 entry, u32 *exports)
             return MODULE_INIT_FAILED;
     candidate_valid = 1;
     unsigned flags = irq_save();
-    candidate.probe(&boot_probe, platform_fm_probe_busy(), 0, sys_time_now);
+    int first = !boot_probe.complete;
+    int busy = platform_fm_probe_busy();
+    candidate.probe(&boot_probe, busy, 0, sys_time_now);
     publish_probe_irq_policy();
     irq_restore(flags);
+    if (first && !busy && boot_probe.contained &&
+        boot_probe.bank[0].model == OPN_PROBE_OPNA &&
+        boot_probe.native_model == OPN_PROBE_OPNA &&
+        boot_probe.feature_port == OPNA_ID_PORT && boot_probe.feature_id >> 4 == 4)
+        candidate.probe_ram(&boot_probe);
     kprintf(KLOG_ATTR, "[fm] 0188=%u 0288=%u (0=? 1=absent 2=OPN 3=OPNA 4=present)\n",
             boot_probe.bank[0].model, boot_probe.bank[1].model);
     return candidate.attach(snd2_chip_fault, &boot_probe);

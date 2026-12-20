@@ -9,17 +9,10 @@
 static struct of_fb_desc fb;
 static GfxMode mode;
 static int live;
-static unsigned long long generation;
-static int osri_visible;
 /* Full V2 flips may scan a surface independent of the v1 CLIENT. saved then
  * retains that committed image, including subsequent partial presents. */
 static int external_scanout;
 
-unsigned long long of_fb_osri_generation(void)
-{
-    return live && fb.clut && fb.width >= 640 &&
-        fb.height - fb.protected_rows >= 400 ? generation : 0;
-}
 static u8 scan_index[256];
 static int remapped;
 /* Private logical INDEX8 image. Keep this full frame outside the kernel heap
@@ -54,7 +47,6 @@ int of_fb_ready(void) { return live; }
 void of_fb_unbind(void)
 {
     live = 0;
-    osri_visible = 0;
     if (saved) pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, V2P(saved) / PAGE_SIZE, saved_pages);
     saved = 0;
     fb = (struct of_fb_desc){0};
@@ -90,8 +82,6 @@ int of_fb_bind(const struct of_fb_desc *d)
     gfx_backend_of_fb.bb_size = d->shadow_bytes;
     gfx_backend_of_fb.mode_count = 1;
     of_fb_reset_frame();
-    if (generation != ~(unsigned long long)0) ++generation;
-    else { of_fb_unbind(); return OS32_ERR_NOSPC; }
     live = 1;
     return 0;
 }
@@ -120,11 +110,6 @@ static void transfer(const u8 *src, u32 pitch, int x, int y, int w, int h)
         int dest_row = (int)row - origin;
         if (dest_row < 0) dest_row += fb.height;
         if ((u32)dest_row < fb.protected_rows) continue;
-        if (osri_visible && (u32)dest_row - fb.protected_rows < 400 && first < 640) {
-            if (end <= 640) continue;
-            indices += 640 - first;
-            first = 640;
-        }
         const u8 *source = indices;
         volatile u32 *dest = (volatile u32 *)(fb.display + dest_row * fb.pitch + first);
         u32 words = (end - first) / sizeof(u32);
@@ -301,7 +286,6 @@ static void palette(int first, int count, const u8 *rgb)
 {
     (void)of_fb_palette(first, count, rgb);
 }
-#include "of_fb_osri.inc"
 
 static int of_fb_child_defaults(void)
 {
@@ -313,7 +297,6 @@ static int of_fb_child_defaults(void)
 GfxBackend gfx_backend_of_fb = {
     .native_provider = &gfx_backend_of_fb, .native_ops = &of_fb_draw_ops,
     .native_release = of_fb_draw_release,
-    .osri_show = of_osri_show,
     .child_defaults = of_fb_child_defaults,
     .name = "of_fb", .probe = of_fb_ready, .prepare = noop, .init = noop,
     .query = query, .shutdown = of_fb_unbind, .enter = noop, .leave = noop,

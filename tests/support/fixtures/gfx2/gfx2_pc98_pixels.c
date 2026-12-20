@@ -10,6 +10,10 @@
 
 volatile u32 tick_count;
 static unsigned loads, shows;
+int input_peekkey(void) { __builtin_trap(); }
+int input_trygetkey(void) { __builtin_trap(); }
+int input_trygetrawkey(void) { __builtin_trap(); }
+void idle_wait_step(void) { __builtin_trap(); }
 
 int serial_gate_active(void) { return 0; }
 int serialfs_is_mounted(void) { return 0; }
@@ -18,6 +22,7 @@ int pcm_state(void) { return PCM_ST_CLOSED; }
 int osri_load_checked(const char *path, struct gfx_kernel_fb *dst, struct OsriImage *image)
 {
     ++loads;
+    for (unsigned p=0; p<4; ++p) dst->planes[p][GFX_PLANE_SZ-1] = 1;
     return 0;
 }
 
@@ -482,6 +487,10 @@ void _start(void)
     pc98_base_init();
     if (gfx_enter_for(owner, 1, &a, &gen)) pc98_host_exit(1);
     if (gfx_osri_view("test.osri", 0, owner) || loads != 1 || shows != 1) pc98_host_exit(9);
+    struct gfx_kernel_fb fb;
+    if (gfx_kernel_framebuffer(&fb)) pc98_host_exit(9);
+    for (unsigned p=0; p<4; ++p)
+        if (fb.planes[p][GFX_PLANE_SZ-1]) pc98_host_exit(9);
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(2);
     struct pc98_planar_ctx *ctx = pc98_planar_ctx();
     snapshot(ctx);

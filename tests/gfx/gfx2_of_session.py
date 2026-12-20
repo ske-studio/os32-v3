@@ -38,9 +38,10 @@ def verify(config):
         subprocess.run(["gcc", *FLAGS, "-DKDEBUG_MEASURE", "-c", backend, "-o", measured],
                        cwd=ROOT, check=True)
         units = [measured if unit == backend else unit for unit in SOURCES]
+        units.append("sys/kern/gfx/osri/gfx_osri_view.c")
         units.extend(["sys/kern/exec/shell_service.c", "sys/hal/gfx/v2/cursor_layer.c"])
         wrap = "-Wl,--wrap=layer_reeval,--wrap=layer_repaint_change,--wrap=display_provider_public_init_ok"
-        wrap += ",--wrap=display_provider_raster_reset,--wrap=of_fb_unbind"
+        wrap += ",--wrap=display_provider_raster_reset,--wrap=of_fb_unbind,--wrap=gfx_kernel_framebuffer"
         subprocess.run(["gcc", *FLAGS, "-DMODE_LAYERS", wrap, *units, "-o", exe], cwd=ROOT, check=True)
         failed = []
         for case in "ABCabcdefghijklmnopqrstuvwxy":

@@ -17,7 +17,7 @@ def build_gui(fixture, tmp):
     source = Path("userland/gshell/src/input.rs").read_text()
     items = []
     for kind, name in [
-        ("const", "MOD_SHIFT"), ("const", "MOD_CAPS"), ("const", "SC_SPACE"),
+        ("const", "MOD_SHIFT"), ("const", "MOD_CAPS"), ("const", "SC_SPACE"), ("const", "SC_ESC"),
         ("static", "SC2A"), ("static", "SC2A_SHIFT"), ("fn", "translate"),
         ("struct", "Target"), ("fn", "focus_target"), ("fn", "capture"),
         ("fn", "capture_keyboard"), ("fn", "capture_keyboard_observed"),
@@ -54,6 +54,8 @@ def verify_gui(fixture, tmp, raw, byteorder):
     expected = "A" if byteorder == "big" and len(raw) == 148 else "a"
     if subprocess.run([exe, expected, *words]).returncode:
         raise Failure("legacy GUI window delivery mismatch")
+    if subprocess.run([exe, "escape"]).returncode:
+        raise Failure("GUI Escape delivery mismatch")
 
 
 def build(config):

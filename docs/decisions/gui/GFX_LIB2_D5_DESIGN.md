@@ -30,7 +30,7 @@
 |カーソルの実装|sys/hal/gfx/gfx_hal2.h（GfxBackendV2） と sys/hal/gfx/v2/gfx2_v1_display.h（gfx2_display_cursor_image・gfx2_display_cursor_show） は KVA と v1 hook を要する。sys/dev/video/geforce/gf_v2_display.c（gf_v2_cursor_image・gf_v2_cursor_show） は head と ARGB 面を解決。sys/dev/video/geforce/display/cursor.c（cursor_position・gf4_cursor_apply・gf4_cursor_move・cursor_input・gf4_cursor_image） は位置・PM・32/64正方形・予約領域を検査し、非表示→画像転送→番地・位置設定。中間 alpha の補正あり。|
 |9682 の実装|sys/dev/video/trident/backend_trident.c（publish_mode・tri_hal_cursor_image・tri_hal_cursor_show・diagnostics）、sys/dev/video/trident/cursor.c（cursor_supported・tri_cursor_init・cursor_pixel・tri_cursor_convert・tri_cursor_colors・tri_cursor_show）。予約成功・SW指定なし・8bpp mux 外。最大64×64、透明と不透明2色。色検証→source/mask→色・画像番地、負座標の原点補正。sys/dev/video/trident/trident.h（TRI_CURSOR_WIDTH・TRI_CURSOR_RESERVE_BYTES） は寸法・予約量。|
 |保持型動画|sys/dev/video/trident/video.c（video_disable・tri_video_set_key・video_zoom・video_display・video_fill_key・video_doublescan・tri_video_put・tri_video_query）。sys/dev/video/trident/backend_trident.c（tri_hal_mode・diagnostics） は診断表への露出。旧 put は公開 gfx2 に接続しない。tri_video_query/put/stop の対象は RV16・YUY2・YV12、上限1024、YV12 は CPU で packed 化。色鍵塗りは表示面を指し RAM fallback は client にも書く。既存 put のままでは独立した確定画像を保てない。|
-|物理表示の境界|sys/platform/pc98/gfx_selector.c（g_backend_list）（x86 側5種の登録）、sys/dev/video/of_fb/backend_of_fb.c（saved・of_fb_bind・transfer・palette）、sys/dev/video/of_fb/of_fb_osri.inc（osri_transfer）。of_fb には保護行と OSRI の saved/visible がある。sys/dev/video/of_fb/of_fb_v2.c（of_fb_v2） の cursor 表は v1 に委譲する。|
+|物理表示の境界|sys/platform/pc98/gfx_selector.c（g_backend_list）（x86 側5種の登録）、sys/dev/video/of_fb/backend_of_fb.c（saved・of_fb_bind・transfer・palette）。of_fb には保護行がある。sys/dev/video/of_fb/of_fb_v2.c（of_fb_v2） の cursor 表は v1 に委譲する。|
 
 ### ハードの根拠と採用範囲
 
@@ -151,7 +151,7 @@ move は全 i32 を受ける。show は 0・1 のほか INVAL、画像なしの 
 
 各 binding は一つの論理確定画像 B を所有する。DRAW と B は別の像で、B と可視状態は head 別（置き場は下の「B の持ち主」）。B は最終色変換前の確定番号または packed 画素。物理 front は B の表示先。4面は提供者内で番号を読み出し端ビットを保存する。of_fb は論理番号を持ち、固定 CLUT 変換と保護行の加算を出力時に一度行う。
 詳細2 §2.4 の dirty bitset は binding が所有。DRAW は head ごとに 1 枚で、成功通知（rows、submit の完了を含む）の先はその DRAW の binding の bitset の 1 つ。clean は present 先の bitset のみ。bind/flip は選択 scan の backing 識別子・byte 範囲を全兄弟の現在および保留 scan と比較し、重複なら予約・物理発行前 BUSY。候補は着地または取消確認まで保留として扱う。
-of_fb は全論理画面分の B（HAL が持つ）と合成済み番号 saved（提供者が持つ今の 1 枚）を別に持つ。front_row は変更 lane だけを saved に入れ、端の物理語は隣接 lane を saved から選んで CLUT 写像、保護・遮蔽 lane は現物、padding は保存。origin・保護行は詳細2 §2.4 の規則。OSRI 解除時は saved のみ再提示する（今の sys/dev/video/of_fb/of_fb_osri.inc の osri_transfer の、binding があれば saved から出す枝。新しい口は足さない）。
+of_fb は全論理画面分の B（HAL が持つ）と合成済み番号 saved（提供者が持つ今の 1 枚）を別に持つ。front_row は変更 lane だけを saved に入れ、端の物理語は隣接 lane を saved から選んで CLUT 写像、保護 lane は現物、padding は保存。origin・保護行は詳細2 §2.4 の規則。OSRI は OSRI_VIEWER_DESIGN §6 の通常転送と leave に従う。
 
 共通合成器は HAL の確定の入口が呼び、提供者は行の出力口を渡す（標準4面だけは、組み込みの提供者の present が合成器の行の口を呼ぶ。下の「呼出しの向き」）。packed の登録元は [境目の表 v4](GFX_LIB2_SHARED.md) の S-R-5。描画用 rows(write=0) は DRAW の読取りに使う。
 ~~~c
@@ -213,7 +213,7 @@ binding が layer_head と B を所有し、candidate の画像は遷移中の�
 |present_draw／これを用いる SDK・窓 COMMIT|選択 binding の DRAW/dirty の実交差から候補を採り、その binding の DRAW dirty だけ clean。|
 packed の採用単位は下の「確定の単位」に従う。front_row が失敗した時、下絵の span の扱いは詳細2 §2.4 に従う。本票は層のための復元を足さない。成功済みの行は B と clean に採用したまま、失敗 span と後続を dirty に残し、元の rc を返す。CPU が VRAM に直に書く提供者（4面、PEGC、of_fb など）の front_row は途中で失敗しない。装置の待ちを伴う提供者の IO は装置の故障で、既存の経路（sys/hal/gfx/v2/fence.c の gfx2_adapter_lost と failed_upto）で adapter が LOST になる。raw の旧外接 dirty は表現できる成功帯だけ縮める。4面の部分 store は開始した一区間を途中で打ち切らず、全4面の端 bit 更新→WP 復元→saved 採用まで完走する。全面交差の順は詳細1 §2.3 の手順3 に従う。4面の合成は下の「標準4面」に従う。
 
-下から B → 不透明動画 → cursor。動画の各行は詳細4 の video_sample_row に snapshot の view と src,target,filter を渡す。返った RGB を表示形式へ一度量子化。カーソルの下色はその位置の確定番号または動画の量子化済み画素を展開した RGB。各成分 out=min(255,pm+(under*(255−alpha)+127)/255)、整数除算。alpha=0 は元の番号・packed 値をそのまま保つ。INDEX8 と4面は session 色表で二乗距離最小・同点は小さい番号、他は詳細3の量子化。OSRI は of_fb 提供者の最終遮蔽で、合成済みの変更を saved へ送り、解除時に現内容が現れる。
+下から B → 不透明動画 → cursor。動画の各行は詳細4 の video_sample_row に snapshot の view と src,target,filter を渡す。返った RGB を表示形式へ一度量子化。カーソルの下色はその位置の確定番号または動画の量子化済み画素を展開した RGB。各成分 out=min(255,pm+(under*(255−alpha)+127)/255)、整数除算。alpha=0 は元の番号・packed 値をそのまま保つ。INDEX8 と4面は session 色表で二乗距離最小・同点は小さい番号、他は詳細3の量子化。OSRI は全画面の所有者だけが表示する。
 
 SET の取得には [境目の表 v4](GFX_LIB2_SHARED.md) の S-I-1〜S-I-4 を使い、元 src/target/filter を候補と overlay_state に値で保存する。標本化は §2 の Blit を使う。
 
@@ -239,7 +239,7 @@ finish の待ちと取り込みは下の「DIRECT の submit」の結果表に�
 |PEGC・Cirrus・Trident・GeForce・of_fb|HAL が layer_head の base に持つ。形式は transfer_fmt、pitch は幅×cpp（詰めた行）、bytes は pitch×高さ。ページは pgalloc_alloc_n_owner（V/sysmem.c の gfx2_sysmem_alloc と同じ引数。owner は LEDGER_OWNER_KERNEL）。|0|失効の手（gfx2_binding_invalidate）|
 |標準4面|提供者の今の saved（4 面の形）。base の n は 0。|今のとおり bind の時の front の写し（P/planar_mode.c）|今の planar_release|
 
-of_fb は、B を HAL が持ち、提供者の saved（O/backend_of_fb.c の今の 1 枚）は合成済みの論理番号として残す（端の lane・OSRI の解除・色の再表示が読む。持ち主は今のまま提供者）。行の作業域（候補の行・合成の行・動画の ARGB の行）は、layer_head_new が kmalloc で 1 回取る（幅×(2×cpp+4) B）。B と作業域の確保は bind の確保の並びに入り、失敗は物理を変える前の NOSPC（S-O-4）。
+of_fb は、B を HAL が持ち、提供者の saved（O/backend_of_fb.c の今の 1 枚）は合成済みの論理番号として残す（端の lane・色の再表示が読む。持ち主は今のまま提供者）。行の作業域（候補の行・合成の行・動画の ARGB の行）は、layer_head_new が kmalloc で 1 回取る（幅×(2×cpp+4) B）。B と作業域の確保は bind の確保の並びに入り、失敗は物理を変える前の NOSPC（S-O-4）。
 
 **呼出しの向き。** 部品（Cirrus・Trident・GF）は kernel と別リンクなので、部品から共通合成器を呼ぶ import は足さない。HAL が、今の native_ops と同じ向きで提供者を呼ぶ。足す欄は native_ops（V/draw_bind.h）の末尾の 2 つ。draw_bind.h は 3 部品の contracts に既に入っているので、宣言の変更は module ABI の世代に入る。
 
@@ -256,7 +256,7 @@ gfx2_adapter_register（V/backend_reg.c）の native 表の確かめに front_ro
 |Cirrus|wab_cirrus_wait_idle の後、線形の front（cirrus_display の front）の該当の番地へ CPU で n B。|
 |Trident|T/present.c の tri_transfer の後半（VRAM の範囲の確かめ → tri_packed_sync → trident_sync_bind → gfxsync_write_rows → gfxsync_flush）を tri_front_rows に分け、tri_transfer と front_row の両方が呼ぶ。|
 |GeForce|G/gf_draw_transfer.c の gf_draw_present の S の枝（front の形式の確かめ → 期限 → front の off があれば gf3_upload、home は gf_draw_home）を static の 1 関数に分け、gf_draw_present と front_row が呼ぶ。front は呼ぶたびに今の head の front を読む。|
-|of_fb|O/backend_of_fb.c に of_fb_row を足す。saved の該当の行へ n B を写してから、今の transfer を 1 行で呼ぶ（lane・保護行・OSRI の遮蔽・CLUT の写像は今のまま通る）。|
+|of_fb|O/backend_of_fb.c に of_fb_row を足す。saved の該当の行へ n B を写してから、今の transfer を 1 行で呼ぶ（lane・保護行・CLUT の写像は今のまま通る）。|
 |標準4面|HAL が 8 画素の境界に広げた区間で呼ぶ。番号を 4 面の byte に詰め、表示中の bank の該当の byte へそのまま書く（saved は書かない）。失敗しない。|
 
 標準4面は kernel に組み込みの独立した提供者（票 §0 の Q1）なので、DRAW の確定だけは提供者の present（pc98_native_present）が今の形のまま受け、その中から共通合成器の行の口を呼ぶ（下の「標準4面」）。部品が渡す HW の層の表（GfxBackend の末尾の layers、S-R-5）は 5b-1 で欄だけ足し、Trident・GF の部品は 5e まで NULL のまま（HW の層なし＝SW）。5b の受入で非 NULL の表を渡すのは host fixture の模型の提供者で、製品の表の持ち主は 5e-2（Trident）・5e-3（GF）。
@@ -412,7 +412,7 @@ V の外から呼ぶ新しい記号（gfx2_layer_park・gfx2_layer_unpark・gfx2
 - prepare は検証まで（形式・寸法・PM・位置の範囲と、カーソルの VRAM の予約の照合。hide も VRAM への書込みもしない）。GeForce のカーソルの VRAM の予約は head に 1 つで、今の gf4_cursor_image は旧カーソルを隠して同じ予約へ書くので、prepare からは呼ばない。HW→HW の更新（画像の交換・移動・可視の切替）も、layer_set の手順 2 で同じ prepare を通って検証され、拒否なら旧の表示のまま SW に選び直される。display は候補を受ける。候補のページが前回の display の物と違う時（部品が layer_res の device_res に控える）は、hide → 画像の転送 → 番地の設定 → 位置の確定（ここまで enable=0。今の gf4_cursor_image の順で、末尾の再表示は managed では出ない）→ 可視の要求に従って show を 1 回。同じ画像なら、位置の確定と可視の切替だけ。
 - 期限: prepare・display・stop は、受けた dl_us を gf_v2_deadline で装置時計の期限に 1 回換算し、同じ値を cursor の口まで渡す。「発行と同じ期限」を求めるのは 1 回の呼出しの中だけ。公開の flip が AGAIN で戻った後の poll（次の flip・vblank_wait・fence_query）は別の呼出しで、今のとおりその時点の期限を取る（S-H-3）。公開 gfx2_flip は全 u32 の deadline_ms を受け、V/display.c で min((u64)deadline_ms × 1000, 0x7fffffff) µs を quiesce と装置に渡す。GF は now にこの予算を u32 で加え、(i32)(now − end) >= 0 で満了とする。
 
-**of_fb（5b-2・5f-3）。** 合成済みの saved の持ち主は今のまま提供者（O/backend_of_fb.c の 1 枚）。OSRI の解除の再提示は、今の osri_transfer の「binding があれば saved から出す」枝をそのまま使う（新しい口は足さない）。OSRI の表示中の front_row は、saved を更新して遮蔽の lane の物理の書込みだけを飛ばす（今の transfer）。色の交換は、apply の中の saved の全面の再表示 → HAL の gfx2_layer_recolor（層の箱を新しい番号で出し直し、saved に入る）の順。binding の無い時の解除は今のまま（shadow から）。
+**of_fb（5b-2・5f-3）。** 合成済みの saved の持ち主は今のまま提供者（O/backend_of_fb.c の 1 枚）。色の交換は、apply の中の saved の全面の再表示 → HAL の gfx2_layer_recolor（層の箱を新しい番号で出し直し、saved に入る）の順。binding の無い時の解除は今のまま（shadow から）。
 
 ## 3　大きさの見積もり
 
@@ -456,7 +456,7 @@ head ごとに画像を設定した時だけ cursor 最大16 KiB、動画は詳�
 |5e-2　5e-共通 の後（旧 5e-1 は廃止）|＋T/layer_cursor.c 約 45 行、T/cursor.c の純粋な口の分離 約 15 行。T/backend_trident.c に layers、TRIDENT_PARTS に layer_cursor を追加。§2.2「Trident」に従う。|
 |5e-3　5e-共通 の後（5e-2 と並行可）|＋G/layer_cursor.c 約 55 行。G/display/api.h の gf4_ctx に cursor_layer[2]、G/display/cursor.c・dpms.c・transaction.c・modeset.c の自動 show 抑止と内部適用。V/display.c の flip 予算を同時に入れる。G/backend_geforce.c の GfxBackend に layers。build/geforce-module.mk の 2 か所。|
 |5f-2　5e の後|5e-共通 の mode・DPMS 結線を全提供者で確認し、縮小→拡大と公開 flip の入口を検証する。|
-|5f-3　5f-1・5f-2 の後|製品の変更は無い。色の交換・OSRI・全提供者の通しの受入を、実際のカーソルと動画で走らせる（§5）。|
+|5f-3　5f-1・5f-2 の後|製品の変更は無い。色の交換・全提供者の通しの受入を、実際のカーソルと動画で走らせる（§5）。|
 |5f-ゲスト　5f-3・詳細4 の 4e の後|＋userland/diag/gxlayer.c 約 150 行（両 CPU で同じソース。§5 の「ゲスト gxlayer」）。登録は詳細3 の gfx2ext と同じ形: x86 は build/programs.mk の DEFINE_TEST と除外・依存の並び、PowerPC は build/ppc-user.mk に userland/diag の compile の規則・PPC_USER_APPS・その .elf のリンクへ $(PPC_GFX2)。ownership.mk に OWN_COMPILE（pc98 と powermac）の 1 行、registry.toml の c_dialect と ring3_instructions の診断プログラムの一覧に 1 行ずつ。両起動像への収録は今の gfx2ext と同じ一覧。|
 |各枝番と同時|tests/support/fixtures/gfx2/ に §5 の C、tests/gfx/ に runner、tests/registry.toml に sources・basis・mutations。装置故障の走行・変異は残る段の受入と追従から外す。|
 
@@ -497,7 +497,7 @@ fixture は B/DRAW/front を別配列とし、HW plane 模型は鍵・座標・e
 |5e　実 T/G ドライバの DAC/VRAM/MMIO fake。論理表と6bit DAC 最近番号が異なる近接色、blank/DPMS→色変更→復帰、doublescan。|番号不一致は SW。電源復帰は現要求で一度だけ表示、hide 要求なら残像なし。|DAC 照合を省く／旧 visible で自動 show。|
 |5e　Trident の sw_cursor=1。GF の両 head に HW を出し実入口で片方の mode 変更、DPMS OFF→ON、blank→解除。対象・他方をそれぞれ非表示・SW にした場合も通す。|T は SW・MMIO 0。GF の対象は位置確定まで enable=0、HAL 確定時（blank 解除は内部適用時）だけ可視 HW を一度表示。他方は一時 hide 時だけ可視 HW を一度復元し、操作後も表示を維持。|SW 指定を無視／対象の早期 show／他方の復元省略・公開 show 使用・旧 visible 使用。|
 |5b　layers を渡す部品（Trident・GF）と渡さない部品（Cirrus、NULL）を登録。|前者は bind 成功時に layers が layer_head.io に入り、HW 層の callback が bind_ctx で呼ばれる。後者は登録成功、共通 SW で部分 present の画素一致、HW layer 呼出0。|NULL 表を登録拒否。|
-|5f　色交換の後、of_fb の OSRI 表示中に move・非整列部分 present（隣接 shadow に未確定番兵）→解除→OFF/hide。|色交換の後は全 head の層が新色。of_fb の保護行不変、解除直後は saved の最新合成、隣接 lane に番兵なし、最後に B を復元。|旧色で cursor を量子化／解除で shadow を読む／saved と B を共用。|
+|5f　色交換の後、of_fb で move・部分 present → OFF/hide。|色交換の後は全 head の層が新色。最後に B を復元。|旧色で cursor を量子化／saved と B を共用。|
 |5f　binding を持つ head の公開 flip、部分 present→動画と cursor 移動→親→子 STOP→親。|flip は、scan の参照を持つ head（GF・of_fb）は副作用前の BUSY、scan の参照を持たない head（標準4面など）は今の INVAL が先（S-H-3）。どちらも旧 B/dirty と旧画像のまま。子に親の層なし、親 grant 公開前に再表示済み。|子に旧画像を継承／親の再表示の前に grant を公開。|
 |5f　PC-98 と PowerMac のゲストで共通列 SET→部分 present→move→hide→OFF→leave。|同じ戻り値・論理色、kdebug の可視面採取または画面採取で物理画素と CUI 復帰を確認。|present を全画面に置換（host でも検出）。|
 
@@ -522,7 +522,7 @@ fixture は B/DRAW/front を別配列とし、HW plane 模型は鍵・座標・e
 |5a-1|gfx2_reserved_status（追従）、gfx2_draw_abi（追従）|code 4・5 に、正長（88・16 B）、8 B、正長でない bytes、正長を名乗って残部が読めない物、USER と WM、check=0・1。正長は NOSYS（残部が読めない物も。5a-1 は残部を読まない）、8 B と正長でない bytes は INVAL、資源・queue・fence は不変。C と Rust の SET・OFF の size と offset（check@8、f@12、head@48、src@52、target@68、filter@84、OFF の head@12）が両 CPU で一致。|正長の表の 88 を 8 に戻す（誤長を受理）。|
 |5a-2|gfx2_draw_l0（場合を足す）、gfx2_draw_abi（探針に 3 口と SET の呼出し）|所有 GX と借用 GX で、先に描画を積んでから SET の check=1 と check=0。check=1 は flush 0・wait 0・dispatch 1。check=0 は flush → 保存 f の wait 1 → dispatch 1。面を渡すと INVAL で dispatch 0。カーソルの image は flush → wait → 欄か KAPI を 1 回、move・show は 1 回だけ。|照会で flush する。|
 |5b-1|gfx2_layer_base（新設）、gfx2_layer_module_inputs（追従）、gfx2_pc98_bind（場合を足す）|模型の提供者（packed と、base_row を持つ物）と実物の HAL。bind で B と作業域が 0 で取れ、abort・失効で各 1 回返る。B の確保の失敗は NOSPC で、物理の設定は 0 回。標準4面の実物の bind で層の確保が失敗した時は、bind_screen が 0 回で、旧 mode の表示と色のまま。mode の切替の後に、fixture が current に置いた組が新 head へ移る。layer_private.h と draw_bind.h のどちらを変えても、Trident・GeForce の ABI の生成が再実行される（draw_bind.h は Cirrus も）。|失効の手で B を返さない。*_DEF_SOURCES からヘッダを外す（今の変異を 2 ヘッダに）。|
-|5b-2|提供者ごとの 6 検査（場合を足す）|各提供者の実物の front_row を fixture が直に呼ぶ。奇数の x・端の 1 画素・最終行で、渡した区間だけが front（偽の VRAM・レジスタ）に出て、隣は不変。標準4面は 8 画素の境界の区間で byte が一致し、saved は不変。base_row は saved の番号を返す。of_fb は saved と物理の両方に入り、保護行と OSRI の遮蔽の lane の物理は不変。front_row の無い native 表の登録は INVAL。|提供者ごとに、出力の区間を 1 画素ずらす（6 件）。登録の確かめから front_row を外す。|
+|5b-2|提供者ごとの 6 検査（場合を足す）|各提供者の実物の front_row を fixture が直に呼ぶ。奇数の x・端の 1 画素・最終行で、渡した区間だけが front（偽の VRAM・レジスタ）に出て、隣は不変。標準4面は 8 画素の境界の区間で byte が一致し、saved は不変。base_row は saved の番号を返す。of_fb は saved と物理の両方に入り、保護行 の物理は不変。front_row の無い native 表の登録は INVAL。|提供者ごとに、出力の区間を 1 画素ずらす（6 件）。登録の確かめから front_row を外す。|
 |5b-3|gfx2_layer_base、gfx2_packed_core、提供者ごとの検査（標準4面を除く 5 つ）、gfx2_layer_completion（追従）|結線段の表の「raw shadow/CLIENT と DRAW に別番兵」の行（穴は DRAW の経路だけ。raw は外接の矩形の全部が出て）。交差しない帯は present 1 回、交差行は front_row が行ごと。層なしでも画素一致。窓 COMMIT の両断片と GF の V 宛 COPY 後の読戻しを実 binding で照合し、転送区間だけ clean で B に入る。|raw に DRAW を使う。穴まで転送する。非交差帯の B 更新を省く。|
 |5b-4|gfx2_layer_base、gfx2_packed_core・gfx2_owner_release（追従）|結線段の表の「layers を渡す部品と渡さない部品」の行（模型の表で bind → check → prepare → display、入替えで stop → release の順。NULL の提供者は SW で画素一致・HW の口 0 回）。layer_set: 旧箱と新箱の和だけが出し直され、重なりは 1 回。prepare の NOSPC は SW に選び直す。色: 装置の書込み → 層の再表示 → 色の影、の順。持ち主の終了と shell の交代でカーソルのページが 1 回返る。prepare までの拒否では表示と組は不変。模型の表が動画に HW を返す head で、動画の箱を横切る部分 present の後、箱の中の front は鍵の 0 のまま、B は DRAW の値。|色の影を層の再表示の前に書く。NULL の表を登録で拒む。|
 |5b-5|gfx2_pc98_pixels（場合を足す）|結線段の表の「4面 raw DISPLAY、旧 CLIENT、DRAW の部分 store と全面 DP」の行。部分 store の端 bit は B と層、saved は B だけ。全面 DP の後の表の bank は新 B と層、saved は新 B だけ。旧 present の後、層の箱は出し直され saved は CLIENT の値。|裏の bank に素の DRAW だけを書く。saved に層を書く。旧 present の後の出し直しを省く。|
@@ -536,7 +536,7 @@ fixture は B/DRAW/front を別配列とし、HW plane 模型は鍵・座標・e
 |5e-3|gfx2_gf_cursor_layer（新設）、gfx2_layer_deadline（追従）、gfx2_gf_display|結線段の表の GeForce の行（「32正方形→半透明→64正方形」「blank/DPMS→色変更→復帰、doublescan」「GF の両 head」）と先行表の公開 flip。同じ head の再 bind 後も cursor_layer が新 h、最終 unbind 後は NULL、他方の参照は不変。画像の転送の直後から位置の確定まで enable=0。旧カーソルの表示中に、適合しない候補（半透明）は SW に移る。prepare 中の MMIO と VRAM の書込みは 0。HW→HW の更新: 画像の交換は display に渡した候補の画像と位置が VRAM と位置のレジスタに出る。移動だけの時は、stop が 0 回で、位置の書込みだけ。HW→HW でも prepare が 1 回呼ばれる。|低層の 5 か所の条件を個別に外す。他方を戻さない。旧 unbind を新 bind の後にする。prepare で画像を転送する。同じ予約の更新で prepare を飛ばす。display が前回の画像と位置を使う。ms を u32 で掛ける。符号なしで比べる。|
 |5f-1|gfx2_session_switch・gfx2_of_session（場合を足す）、gfx2_overlay|結線段の同 sid の保管と親→子（通常終了と STOP を別々に）→親。通常終了は 5d-2 と同じ全画面譲渡で、親の非表示要求と画像を保持し、復帰後の move・show で矢印が戻る。両層を一度の遷移で戻し、grant 公開時には各 head の overlay・current 両欄・画像・cursor_owner が元の値（箱は再 clip）、保管欄は全項空。復帰後の shell_service_retire で両像を各 1 回返す。復帰時の bind の確保不足で unpark 前に断念すると、drop_parent で保管した各ページを 1 回返し、次の譲渡は空から始まる。|休止で snapshot を返す。子に旧画像を継ぐ。再表示前に grant を公開する。park_drop を省く。cursor_owner を移さない。|
 |5f-2|本節の実提供者別の分担表、gfx2_gf_flip（追従）、gfx2_layer_base（通常の入口で確保不足・切替前の拒否・成功を確認）|mode の切替の 3 つの結果（確保の拒否・切替の前の拒否・成功）ごとに、層と B が §2.2 のとおり。切替の前の拒否の後は旧 head に層が出ている。flip は、GeForce・of_fb の binding のある head が BUSY、標準4面が INVAL、どちらも出力 0。小さい mode で一部または全部が隠れた層を大きい mode に戻すと元の要求範囲が現れる。DPMS の後に再評価が 1 回。|拒否後に層を出し直さない。旧 clip を再利用する。|
-|5f-3|gfx2_of_session・gfx2_gf_palette・提供者ごとの 6 検査（場合を足す）|公開の口（raw・SDK・WM）から、完了条件の列（部分 present → 重なった動画・カーソルの移動 → 色の交換 → hide → 復帰）を 6 提供者で通し、各時点の物理の出力と独立に計算した画素を比べる。結線段の表の「色交換の後、of_fb の OSRI 表示中に move・非整列部分 present…」の行。|旧色で cursor を量子化する。解除で shadow を読む。saved と B を共用する。|
+|5f-3|gfx2_of_session・gfx2_gf_palette・提供者ごとの 6 検査（場合を足す）|公開の口（raw・SDK・WM）から、完了条件の列（部分 present → 重なった動画・カーソルの移動 → 色の交換 → hide → 復帰）を 6 提供者で通し、各時点の物理の出力と独立に計算した画素を比べる。結線段の表の「色交換の後、of_fb で move・部分 present…」の行。|旧色で cursor を量子化する。saved と B を共用する。|
 |5f-ゲスト|ゲスト gxlayer（下）|結線段の表の「PC-98 と PowerMac のゲストで共通列」の行。|present を全画面に置き換える（host の 5b-3 の「当たらない帯」と部分 present の行で検出）。|
 
 ### ゲスト gxlayer（5f-ゲスト）

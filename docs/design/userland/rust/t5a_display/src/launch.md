@@ -8,7 +8,7 @@
 ## 端末が守ること
 
 - 接続モード (子が走っている間) の進み具合は `launch_poll` の答えだけで決める。con_sink の `EXIT` レコードは表示にとどめ、モードの判定に使わない。
-- 接続モードの ESC は `launch_cancel` を出す。子には打鍵を注がない。
+- 接続中の Esc の Key make は launch_cancel を出す。全画面の子の起動元として端末窓に届く Esc は WM が新しい make だけを Text（1 byte、27）で送り、端末は子へ注入する。
 - 端末自身の終了や `exit` では取消を出さない (要求者の退場はカーネルが孤児回収する)。
 - 完了 (`DONE`・`FAILED`) は `launch_poll` が消費して初めて表が空く。消費しないまま token を捨てると、以後の `launch_req` が `OS32_ERR_FULL` に固着する。
 

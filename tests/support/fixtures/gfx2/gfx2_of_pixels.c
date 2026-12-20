@@ -1,6 +1,5 @@
 /* The aperture has two protected rows and padding on every row. A separate
  * CLIENT permits distinguishing dirty DRAW pixels from committed neighbours. */
-// Observe saved and set the OSRI visibility flag without a full decoder.
 #include "sys/dev/video/of_fb/backend_of_fb.c"
 #include "sys/hal/gfx/v2/gfx2_int.h"
 #include "tests/support/fixtures/fm_control/check.h"
@@ -46,9 +45,6 @@ void gfx2_pal_set(u32 first, u32 count, const u32 *colors)
 }
 int v1_bridge_begin(u32 role, u32 access) { __builtin_trap(); }
 void v1_bridge_end(u32 role, u32 access, u32 fence) { __builtin_trap(); }
-const struct gfx_kernel_fb *pm_osri_decoded(unsigned long long *bound) { __builtin_trap(); }
-int pm_osri_key(void) { __builtin_trap(); }
-int gfx_osri_poll_abort(int caller) { __builtin_trap(); }
 void *kmalloc(u32 bytes) { __builtin_trap(); }
 void kfree(void *p) { __builtin_trap(); }
 void idle_wait_step(void) { __builtin_trap(); }
@@ -108,10 +104,6 @@ void _start(void)
     }
     check(!ops->front_row(out.ctx, 1, 0, 1, span) && saved[1] == 17 &&
           aperture[0][1] == 0xab, "protected row");
-    osri_visible = 1;
-    check(!ops->front_row(out.ctx, 3, 4, 1, span + 1) && saved[4*WIDTH+3] == 23 &&
-          aperture[4][3] == 17, "OSRI hidden lane");
-    osri_visible = 0;
     of_fb_scroll(1);
     check(aperture[1][1] == 0xab, "origin protection");
     u8 read[2];

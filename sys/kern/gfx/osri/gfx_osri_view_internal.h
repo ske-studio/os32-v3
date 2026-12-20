@@ -17,7 +17,7 @@ int gfx_osri_poll_abort(int caller)
 
 /* Shared display and playback checks for PC-98 and PowerMac. */
 #define OSRI_VIEW_BUSY(caller) (!gfx_is_started() || osri_active || \
-    (con_sink_is_enabled() && (caller) != appslot_gfx_owner()) || \
+    (caller) != appslot_gfx_owner() || \
     serial_gate_active() || platform_osri_mount_busy() || platform_osri_pcm_busy())
 
 #endif

@@ -13,5 +13,6 @@ struct opn_chip {
     u16 fifo_port;
 };
 
+void opn_probe_ram(struct fm_probe_record *record);
 extern const SndChipBackend opn_chip_backend;
 #endif

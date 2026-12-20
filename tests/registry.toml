@@ -373,7 +373,6 @@ limits = "書庫・部分リンクの内部は対象外"
 gates = ["push", "main"]
 mutations = [{ id = "fep_wrong_metadata", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "ppc-powermac/fep/fep_import_stubs.S|build/out/ppc-powermac/fep/fep_imports.json", new = "ppc-powermac/fep/fep_import_stubs.S|build/out/sqlite-proto/sqlite_imports.json", fail = "ime.c -> kprintf -> build/out/ppc-powermac/fep/fep_import_stubs.S (R3)" },
  { id = "net_link_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_CONTRACT += sys/hal/net/link_platform.h|common", new = "# removed net_link_contract", fail = "sys/net/link.c -> link_platform_now -> sys/platform/powermac/link_platform.c (R2)" },
- { id = "osri_view_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_CONTRACT += sys/include/osri_view_contract.h|common", new = "# removed osri_view_contract", fail = "sys/kapi/kapi_osri.c -> gfx_osri_view -> sys/platform/powermac/osri_view.c (R2)" },
  { id = "cdinst_platform_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_CONTRACT += sys/include/inst_hdd_contract.h|common", new = "# removed inst_hdd contract", fail = "user/cdinst.elf: userland/system/cdinst.c -> inst_hdd_describe -> sys/platform/powermac/install_target.c (R2)" },
  { id = "install_platform_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_CONTRACT += sys/include/inst_hdd_contract.h|common", new = "# removed inst_hdd contract", fail = "user/install.elf: userland/system/install.c -> inst_hdd_describe -> sys/platform/powermac/install_target.c (R2)" },
  { id = "shell_platform_contract", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_CONTRACT += sys/include/hdprep_plan_contract.h|common", new = "# removed hdprep_plan contract", fail = "user/shell.elf: userland/shell/cmd_hdprep.c -> hdprep_plan -> sys/platform/powermac/install_target.c (R2)" },
@@ -673,11 +672,20 @@ sources = ["sys/hal/sound/snd2_chip.c", "sys/hal/sound/snd2_int.h", "sys/dev/sou
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "両ベースの判定、開放バスと A460h の識別 ID の整合、各待ちの 10,000 回境界とネイティブ書込み列、タイマ遷移、既登録時の両ベース不在による IRQ12 公開、FM 登録と IMR 保持、診断解放時の基本 index と復元失敗の通知、再 attach の I/O ゼロ、停止失敗の隔離"
+expect = "両ベースの判定、開放バスと A460h の識別 ID の整合、各待ちの 10,000 回境界とネイティブ書込み列、タイマ遷移、既登録時の両ベース不在による IRQ12 公開、FM 登録と IMR 保持、86 の初回登録前の ADPCM RAM 検出完了、9 点の転送順・遅延 BRDY・折返しと選択穴・非公開、診断解放時の基本 index と復元失敗の通知、再 attach の I/O ゼロ、停止失敗の隔離"
 limits = "ポート模型。実機配線とゲスト演奏は S4"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
+ { id = "ram_id_only", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "record->adpcm_256k = ok;", new = "record->adpcm_256k = 1;", fail = "RAM result" },
+ { id = "ram_one_dummy", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "writing ? 1 : 3", new = "writing ? 1 : 2", fail = "RAM clear" },
+ { id = "ram_no_brdy", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "if ((status & (OPN_BUSY | 0x08)) == 0x08)", new = "if (status != 0xff)", fail = "RAM BRDY" },
+ { id = "ram_immediate", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "ok = ram_point(i, 1);", new = "ok = ram_point(i, 1) && ram_point(i, 0);", fail = "RAM setup" },
+ { id = "ram_after_attach", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "candidate.probe_ram(&boot_probe);", new = "{ int result = candidate.attach(snd2_chip_fault, &boot_probe); candidate.probe_ram(&boot_probe); return result; }", fail = "RAM before attach" },
+ { id = "ram_repeat", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "if (first && !busy", new = "if ((first || boot_probe.complete) && !busy", fail = "RAM gate" },
+ { id = "ram_irq_off", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "irq_restore(flags);", new = "(void)flags;", fail = "RAM IF" },
+ { id = "ram_no_mask", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "ok &= opn_write_checked(1, 0x10, 0x1c);", new = "(void)ok;", fail = "RAM IRQ policy" },
+ { id = "ram_skip_last_wait", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "for (unsigned poll = 0;", new = "if (!writing && *value != 0xff) return 1; for (unsigned poll = 0;", fail = "RAM BRDY" },
  { id = "keep_pcm86_running", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "outp(chip->fifo_port, 0)", new = "(void)chip->fifo_port", fail = "FM keys or FIFO active" },
  { id = "cache_diag_index", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "rc = snd2_chip_read(handle, 0, 2, SSG_REG_MIXER);", new = "static int known; rc = known ? 0 : snd2_chip_read(handle, 0, 2, SSG_REG_MIXER); if (rc >= 0) known = 1;", fail = "fresh mixer selection" },
  { id = "unknown_index_select", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "if (rc >= 0) {", new = "if (1) {", fail = "unknown basic index" },
@@ -3441,15 +3449,17 @@ x86_seconds = { pc98 = 145 }
 spec = { path = "docs/decisions/INPUT_BIND_DESIGN.md", section = "3. 文脈・出口・中断" }
 subsystem = "input"
 level = "L1"
-sources = ["tests/support/product.py", "sys/hal/input/in2_int.h", "sys/arch/x86/input_interrupt.c", "sys/arch/x86/kernel/isr_stub.asm", "sys/arch/x86/kernel/entry_layout.inc", "sys/arch/x86/kernel/cpu_flags.inc", "sys/platform/pc98/input/kbd.c", "sys/dev/char/serial.c", "sys/dev/char/serial_plan.c", "sys/dev/char/serial.h", "sys/dev/char/serial_irq.h", "sys/dev/char/serial_plan.h", "tests/input/input_policy_abi.py", "tests/support/fixtures/input_policy/uart_irq.asm", "tests/support/fixtures/input_policy/uart_irq.inc", "tests/support/fixtures/input_policy/uart_io.h", "sys/kern/kbd_inject.c", "sys/kern/ime/ime.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/fep_body.c", "sys/kern/ime/fep_module.c", "sys/kern/ime/fep_module.h", "sys/input/input_context.c", "sys/hal/input/legacy_ring.c", "sys/input/input_ime_gate.c", "sys/kern/input_wait.c", "sys/kern/input_legacy.c", "tests/support/fixtures/input_policy/arch_io.h", "sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "userland/gshell/src/kbdnav.rs", "sys/hal/input/kbd_merge.c", "sys/hal/input/keymap_state.c", "sdk/kapi.json", "sdk/include/os32/os32_kbd_policy.h", "sdk/rust/os32api/src/kbd_policy.rs", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/input/input_delivery.h", "sys/input/input_delivery.c", "sys/input/input_policy.c", "sys/kapi/input_policy_provider.c", "sys/platform/pc98/input_keymap.c", "sys/platform/powermac/input_keymap_backend.c", "tests/support/fixtures/input_policy/wire.c", "tests/support/fixtures/input_policy/legacy_shell.c", "userland/shell/ui.c", "sys/hal/input/legacy_keymap.c", "tests/support/fixtures/input_policy/layout.rs", "tests/support/fixtures/input_policy/gshell.rs", "tests/support/fixtures/input_policy/entry.S", "userland/gshell/src/pump.rs", "userland/gshell/src/input.rs", "userland/gshell/src/raw_keyboard.rs", "userland/gshell/src/excl.rs", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/include/string.h"]
+sources = ["userland/rust/t5a_display/src/launch.rs", "tests/support/product.py", "sys/hal/input/in2_int.h", "sys/arch/x86/input_interrupt.c", "sys/arch/x86/kernel/isr_stub.asm", "sys/arch/x86/kernel/entry_layout.inc", "sys/arch/x86/kernel/cpu_flags.inc", "sys/platform/pc98/input/kbd.c", "sys/dev/char/serial.c", "sys/dev/char/serial_plan.c", "sys/dev/char/serial.h", "sys/dev/char/serial_irq.h", "sys/dev/char/serial_plan.h", "tests/input/input_policy_abi.py", "tests/support/fixtures/input_policy/uart_irq.asm", "tests/support/fixtures/input_policy/uart_irq.inc", "tests/support/fixtures/input_policy/uart_io.h", "sys/kern/kbd_inject.c", "sys/kern/ime/ime.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/fep_body.c", "sys/kern/ime/fep_module.c", "sys/kern/ime/fep_module.h", "sys/input/input_context.c", "sys/hal/input/legacy_ring.c", "sys/input/input_ime_gate.c", "sys/kern/input_wait.c", "sys/kern/input_legacy.c", "tests/support/fixtures/input_policy/arch_io.h", "sys/hal/input/input_work.c", "sys/hal/input/input_work.h", "userland/gshell/src/kbdnav.rs", "sys/hal/input/kbd_merge.c", "sys/hal/input/keymap_state.c", "sdk/kapi.json", "sdk/include/os32/os32_kbd_policy.h", "sdk/rust/os32api/src/kbd_policy.rs", "sys/kapi/kapi_generated.c", "sys/kern/exec/exec_kapi_init.inc", "sys/input/input_delivery.h", "sys/input/input_delivery.c", "sys/input/input_policy.c", "sys/kapi/input_policy_provider.c", "sys/platform/pc98/input_keymap.c", "sys/platform/powermac/input_keymap_backend.c", "tests/support/fixtures/input_policy/wire.c", "tests/support/fixtures/input_policy/legacy_shell.c", "userland/shell/ui.c", "sys/hal/input/legacy_keymap.c", "tests/support/fixtures/input_policy/layout.rs", "tests/support/fixtures/input_policy/gshell.rs", "tests/support/fixtures/input_policy/entry.S", "userland/gshell/src/pump.rs", "userland/gshell/src/input.rs", "userland/gshell/src/raw_keyboard.rs", "userland/gshell/src/excl.rs", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/include/string.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "文字端末の peek は非消費、PC-98 の UART は受信時の表で VINTR を一度評価。ETX は FEP の変換取消を優先し、次の ETX で端末を読まない子を IRQ4 の EOI 後に中断する。先行バイトの順と未読状態を保ち、中断で消費した ETX は次の子へ残さない。両機種の GUI 注入は評価済み。PC-98 の reset は ON/OFF/変換取消の全組合せ × 端末 Action 有無 × 未読文字有無で旧保留を破棄し、未確定変換・候補と文字だけの列も破棄。BYTE 中の退避編集列・Action と現用文字はともに破棄。新しい取消・OFF・ON を受け付ける。PC-98 の fkey1・96 は ACTION で元 ID を一度通知し、BYTE では sc を保持。scr16 は操作を通知しない。v92 の 9 スロット、引数形状・ページ権限・provider の判定順を確認。get の needed と wire の検査範囲を照合し、一方だけ書込不可なら fault 後も両出力を保持。Action と Key の全 offset とサイズ、Rust の v2 LE 列と i386・PowerPC の実デコードが一致。初期化失敗後も九口は NOSYS、登録済み WM の X4 と OP_WAIT は shell 世代で Key を読み、その他のアプリは INVAL。満杯時に最古の repeat を除いて make・break を末尾に受け入れ、make・break のみなら未読順を保持。旧 WM pump が通常窓へ Key と Text を各一件配送、CUI は Enter で一行実行"
+expect = "全画面の起動元窓に Esc の新規押下だけを Text 27 で送り、通常時は Key で接続を取り消す。文字端末の peek は非消費、PC-98 の UART は受信時の表で VINTR を一度評価。ETX は FEP の変換取消を優先し、次の ETX で端末を読まない子を IRQ4 の EOI 後に中断する。先行バイトの順と未読状態を保ち、中断で消費した ETX は次の子へ残さない。両機種の GUI 注入は評価済み。PC-98 の reset は ON/OFF/変換取消の全組合せ × 端末 Action 有無 × 未読文字有無で旧保留を破棄し、未確定変換・候補と文字だけの列も破棄。BYTE 中の退避編集列・Action と現用文字はともに破棄。新しい取消・OFF・ON を受け付ける。PC-98 の fkey1・96 は ACTION で元 ID を一度通知し、BYTE では sc を保持。scr16 は操作を通知しない。v92 の 9 スロット、引数形状・ページ権限・provider の判定順を確認。get の needed と wire の検査範囲を照合し、一方だけ書込不可なら fault 後も両出力を保持。Action と Key の全 offset とサイズ、Rust の v2 LE 列と i386・PowerPC の実デコードが一致。初期化失敗後も九口は NOSYS、登録済み WM の X4 と OP_WAIT は shell 世代で Key を読み、その他のアプリは INVAL。満杯時に最古の repeat を除いて make・break を末尾に受け入れ、make・break のみなら未読順を保持。旧 WM pump が通常窓へ Key と Text を各一件配送、CUI は Enter で一行実行"
 limits = "両機種の生成ラッパーと表を使う。ページ権限と fault は fixture。失敗注入後の raw をホストの WM pump に渡す。窓リングとマウスは fixture。PC-98 の IRQ4 本体と受信ドライバは実コードで、UART/PIC I/O、割込みフレーム、子を畳む処理はモデル"
 gates = ["push", "main"]
 mutations = [
+    { id = "omit_fullscreen_escape", config = "pc98", when = "after_build", replace = "userland/gshell/src/input.rs", old = "if crate::fullscreen::active() && scan == SC_ESC {", new = "if false {", fail = "GUI Escape delivery mismatch" },
+    { id = "always_text_escape", config = "pc98", when = "after_build", replace = "userland/gshell/src/input.rs", old = "if crate::fullscreen::active() && scan == SC_ESC {", new = "if scan == SC_ESC {", fail = "GUI Escape delivery mismatch" },
     { id = "uart_skip_abort_return", config = "pc98", when = "after_build", replace = "sys/arch/x86/kernel/isr_stub.asm", old = "        call    ring3_abort_check\n.no_abort:\n        IRQ_LEAVE", new = ".no_abort:\n        IRQ_LEAVE", fail = "mismatch (probe 116)" },
     { id = "uart_reorder_fifo", config = "pc98", when = "after_build", replace = "sys/dev/char/serial.c", old = "if (s_gate || !capture || !capture(data)) {\n            if (ser_count < SER_BUF_SIZE) {\n                ser_buf[ser_tail] = data;\n                ser_tail = (ser_tail + 1) % SER_BUF_SIZE;", new = "if (s_gate || !capture || !capture(data)) {\n            if (ser_count < SER_BUF_SIZE) {\n                ser_head = (ser_head + SER_BUF_SIZE - 1) % SER_BUF_SIZE;\n                ser_buf[ser_head] = data;", fail = "mismatch (probe 118)" },
     { id = "uart_retain_consumed", config = "pc98", when = "after_build", replace = "sys/dev/char/serial.c", old = "s_gate || !capture || !capture(data)", new = "s_gate || !capture || (capture(data), 1)", fail = "mismatch (probe 119)" },
@@ -6699,7 +6709,6 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/dev/video/of_fb/backend_of_fb.h",
   "sys/dev/video/of_fb/of_fb_draw.c",
   "sys/dev/video/of_fb/of_fb_kind.h",
-  "sys/dev/video/of_fb/of_fb_osri.inc",
   "sys/dev/video/of_fb/of_fb_v2.c",
   "sys/fs/fd_redirect.h",
   "sys/fs/vfs_stdin.h",
@@ -7514,7 +7523,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sdk/include/os32/os32_kapi_shared.h",  "sdk/include/os32/os32_kbd_policy.h",  "sdk/include/os32/os32_ls.h",
   "sdk/include/os32/os32_opna_snapshot.h",  "sdk/include/os32/os32_snd2.h",  "sdk/include/os32/os32_surface.h",
   "sdk/include/os32/os32_v86s.h",  "sdk/include/os32/os32_ver_info.h",  "sys/dev/video/of_fb/backend_of_fb.c",
-  "sys/dev/video/of_fb/backend_of_fb.h",  "sys/dev/video/of_fb/of_fb_osri.inc",  "sys/hal/gfx/gfx.h",
+  "sys/dev/video/of_fb/backend_of_fb.h",  "sys/hal/gfx/gfx.h",
   "sys/hal/gfx/gfx_hal2.h",  "sys/hal/gfx/gfx_policy.h",  "sys/hal/gfx/gfx_present_contract.h",
   "sys/hal/gfx/palette.h",  "sys/hal/gfx/v2/backend_reg.c",  "sys/hal/gfx/v2/display.c",
   "sys/hal/gfx/v2/gfx2_int.h",  "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/modeset.c",  "sys/hal/gfx/v2/surface.c",
@@ -9573,7 +9582,7 @@ sources = [
   "sys/arch/x86/x86_flags.h", "sys/dev/video/cirrus/cirrus_display.h", "sys/dev/video/cirrus/cirrus_kind.h",
   "sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/of_fb/backend_of_fb.c",
   "sys/dev/video/of_fb/backend_of_fb.h", "sys/dev/video/of_fb/of_fb_draw.c",
-  "sys/dev/video/of_fb/of_fb_kind.h", "sys/dev/video/of_fb/of_fb_osri.inc", "sys/dev/video/of_fb/of_fb_v2.c",
+  "sys/dev/video/of_fb/of_fb_kind.h", "sys/dev/video/of_fb/of_fb_v2.c",
   "sys/dev/video/trident/trident_display.h", "sys/dev/video/trident/trident_kind.h", "sys/fs/fd_redirect.h",
   "sys/fs/vfs.h", "sys/fs/vfs_stdin.h", "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_core.c",
   "sys/hal/gfx/gfx_core_api.inc", "sys/hal/gfx/gfx_core_bridge.inc", "sys/hal/gfx/gfx_core_framebuffer.inc",
@@ -9701,7 +9710,7 @@ sources = [
   "sys/arch/x86/x86_flags.h", "sys/dev/video/cirrus/cirrus_display.h", "sys/dev/video/cirrus/cirrus_kind.h",
   "sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/of_fb/backend_of_fb.c",
   "sys/dev/video/of_fb/backend_of_fb.h", "sys/dev/video/of_fb/of_fb_draw.c",
-  "sys/dev/video/of_fb/of_fb_kind.h", "sys/dev/video/of_fb/of_fb_osri.inc", "sys/dev/video/of_fb/of_fb_v2.c",
+  "sys/dev/video/of_fb/of_fb_kind.h", "sys/dev/video/of_fb/of_fb_v2.c",
   "sys/dev/video/trident/trident_display.h", "sys/dev/video/trident/trident_kind.h", "sys/fs/fd_redirect.h",
   "sys/fs/vfs.h", "sys/fs/vfs_stdin.h", "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_core.c",
   "sys/hal/gfx/gfx_core_api.inc", "sys/hal/gfx/gfx_core_bridge.inc", "sys/hal/gfx/gfx_core_framebuffer.inc",
@@ -10552,6 +10561,10 @@ sources = [
   "sys/kern/exec/surface_limits.h",
   "sys/kern/exec/surface_query.h",
   "sys/kern/exec/system_surface.h",
+  "sys/kern/gfx/osri/gfx_osri_key.h",
+  "sys/kern/idle_work.h",
+  "sys/include/kernel_tick.h",
+  "sys/hal/input/input_service.h",
   "sys/kern/gfx/osri/gfx_osri.h",
   "sys/kern/gfx/osri/gfx_osri_view.c",
   "sys/kern/gfx/osri/gfx_osri_view.h",
@@ -10605,7 +10618,7 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "D5 §5。部分確定した背景、動画とカーソルの移動、無効 mode 前後の層と B、色交換と非表示後の画素を照合。400→200→400 で動画とカーソルの元の範囲と物理画素を確認。scan なしの flip は INVAL、DPMS は NOSYS で再評価なし。詳細5 §2.1 の標準4面で raw の出力なし、旧 CLIENT の該当行だけの再合成、部分・全面の front と層を含まない saved、front_row の出力区間と隣接画素、saved の番号と登録時の必須欄を確認。submit の結果を画素番号から作った plane と比較し、部分確定・全面 flip・OSRI を照合する。"
+expect = "OSRI_VIEWER_DESIGN §6 の実ラスタ呼出し、借用面消去、拘束時の拒否。D5 §5。部分確定した背景、動画とカーソルの移動、無効 mode 前後の層と B、色交換と非表示後の画素を照合。400→200→400 で動画とカーソルの元の範囲と物理画素を確認。scan なしの flip は INVAL、DPMS は NOSYS で再評価なし。詳細5 §2.1 の標準4面で raw の出力なし、旧 CLIENT の該当行だけの再合成、部分・全面の front と層を含まない saved、front_row の出力区間と隣接画素、saved の番号と登録時の必須欄を確認。submit の結果を画素番号から作った plane と比較し、部分確定・全面 flip・OSRI を照合する。"
 limits = "PC-98 の host I/O 模型で観測する。実機の表示時刻は対象外。"
 gates = ["push", "main"]
 mutations = [
@@ -10621,6 +10634,7 @@ mutations = [
   { id = "gfx2_pc98_mono_transparent", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_draw.c", old = "if (set || !transparent) continue;", new = "continue;", fail = "FAIL PC-98 sparse notification" },
   { id = "gfx2_pc98_batch_index", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_rows.c", old = "u8 index = row[i];", new = "u8 index = row[i]; if (index >= 16) return OS32_ERR_INVAL;", fail = "FAIL PC-98 overlapped batch" },
   { id = "gfx2_pc98_partial_saved", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_present.c", old = "ctx->saved[p][off] & ~mask", new = "front[off] & ~mask", fail = "FAIL PC-98 partial present" },
+  { id = "gfx2_pc98_osri_hook", config = "pc98", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "rc = g_backend->osri_show(image, &run);", new = "rc = 0;", fail = "FAIL PC-98 OSRI" },
   { id = "gfx2_pc98_osri_bound", config = "pc98", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "    if (gfx2_planar_bound()) return OS32_ERR_BUSY;", new = "    /* admit bound owner */", fail = "FAIL PC-98 OSRI" },
   { id = "gfx2_pc98_cross_surface_copy", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_draw.c", old = "ex->src == ex->dst &&", new = "/* accept distinct surfaces */", fail = "FAIL PC-98 native query" },
   { id = "gfx2_pc98_unchecked_data", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/plan_actual.c", old = "return !user || (write ? ring3_user_range_writable(data, bytes) :\n                            ring3_user_range_ok(data, bytes));", new = "return 1;", fail = "FAIL PC-98 USER input" },
@@ -13058,7 +13072,6 @@ sources = [
   "sys/dev/video/of_fb/backend_of_fb.c",
   "sys/dev/video/of_fb/backend_of_fb.h",
   "sys/dev/video/of_fb/of_fb_draw.c",
-  "sys/dev/video/of_fb/of_fb_osri.inc",
   "sys/dev/video/of_fb/of_fb_v2.c",
   "sys/hal/gfx/gfx.h",
   "sys/hal/gfx/gfx_hal2.h",
@@ -13102,7 +13115,7 @@ sources = [
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 needs = []
-expect = "ARGB8888 の走査拒否、詳細5 §2.1 の front_row の出力区間と隣接画素、保護行と OSRI 遮蔽中の saved と物理を確認。of_fb の DRAW と確定番号、語端と保護行、RGB888 の固定 CLUT への写像"
+expect = "ARGB8888 の走査拒否、詳細5 §2.1 の front_row の出力区間と隣接画素、保護行の saved と物理を確認。of_fb の DRAW と確定番号、語端と保護行、RGB888 の固定 CLUT への写像"
 limits = "32 ビット host の提供者検査。セッションと OSRI の往復は別走行"
 gates = ["push", "main"]
 mutations = [
@@ -13160,7 +13173,6 @@ sources = ["sys/hal/gfx/v2/cursor_layer.c", "sys/kern/exec/shell_service.c", "sy
   "sys/dev/video/of_fb/backend_of_fb.h",
   "sys/dev/video/of_fb/of_fb_draw.c",
   "sys/dev/video/of_fb/of_fb_kind.h",
-  "sys/dev/video/of_fb/of_fb_osri.inc",
   "sys/dev/video/of_fb/of_fb_v2.c",
   "sys/fs/fd_redirect.h",
   "sys/fs/vfs_stdin.h",
@@ -13277,6 +13289,11 @@ sources = ["sys/hal/gfx/v2/cursor_layer.c", "sys/kern/exec/shell_service.c", "sy
   "sys/kern/exec/lease.h",
   "sys/kern/exec/surface_limits.h",
   "sys/kern/exec/surface_query.h",
+  "sys/kern/gfx/osri/gfx_osri_view.c",
+  "sys/kern/gfx/osri/gfx_osri_view_internal.h",
+  "sys/platform/powermac/platform_osri.h",
+  "sys/kern/gfx/osri/gfx_osri_key.h",
+  "sys/hal/input/input_service.h",
   "sys/kern/gfx/osri/gfx_osri.h",
   "sys/kern/gfx/osri/gfx_osri_view.h",
   "sys/kern/gfx/osri/osri_profile.h",
@@ -13312,7 +13329,7 @@ sources = ["sys/hal/gfx/v2/cursor_layer.c", "sys/kern/exec/shell_service.c", "sy
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 needs = []
-expect = "DEVICE_RESERVATION_DESIGN の OF 面不足で RAM 回収と公開前の取消を照合。組み込み指定で OF の DRAW を再取得。子の CLIENT 消去、部分転送と親の CLIENT 復元を照合。D5 §5。部分確定した背景、動画とカーソルの移動、無効 mode 前後の層と B、色交換と非表示後の画素を照合。OSRI 中の移動と非整列部分確定、解除時の saved と未確定の隣も照合。未提供の DPMS、scan 交換前の拒否と確保不足、交換後の再評価と flip の BUSY を確認。停止時の raster reset と表示・パレット・スクロールの禁止、通常終了・STOP で grant 前の両層と owner、復帰後の矢印と終了時の回収、bind 確保不足での返却を照合。製品の enter・submit・present・切替・復帰を通し、論理番号・物理画素・色・参照・世代を照合"
+expect = "DEVICE_RESERVATION_DESIGN の OF 面不足で RAM 回収と公開前の取消を照合。組み込み指定で OF の DRAW を再取得。子の CLIENT 消去、部分転送と親の CLIENT 復元を照合。D5 §5。部分確定した背景、動画とカーソルの移動、無効 mode 前後の層と B、色交換と非表示後の画素を照合。OSRI_VIEWER_DESIGN §6 の所有者、形式、行色、左右端、pitch、転送前後の期限、延長・離鍵・固定・Esc・STOP を照合。未提供の DPMS、scan 交換前の拒否と確保不足、交換後の再評価と flip の BUSY を確認。停止時の raster reset と表示・パレット・スクロールの禁止、通常終了・STOP で grant 前の両層と owner、復帰後の矢印と終了時の回収、bind 確保不足での返却を照合。製品の enter・submit・present・切替・復帰を通し、論理番号・物理画素・色・参照・世代を照合"
 limits = "host の RAM 上の引渡しと CPU。鍵 COPY の通常 S の pitch は製品が返す値。WM と SDK・実画面は別段"
 gates = ["push", "main"]
 mutations = [
@@ -13339,7 +13356,14 @@ mutations = [
   { id = "gfx2_of_missing", config = "powermac", when = "after_build", replace = "sys/platform/powermac/display_provider.c", old = "return saved.display ? 0 : -1;", new = "return 0;", fail = "missing OF framebuffer" },
   { id = "gfx2_of_fallback", config = "powermac", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "g_backend == DISPLAY_FALLBACK_BACKEND || !reusable_format()", new = "!reusable_format()", fail = "failed cases" },
   { id = "gfx2_of_session_palette_grant", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "if (!colors || first >= 256", new = "if (!fb.palette_allowed || !fb.palette_allowed()) return OS32_ERR_BUSY;\n    if (!colors || first >= 256", fail = "restore return" },
-  { id = "gfx2_of_osri_shadow", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/of_fb_osri.inc", old = "external_scanout || (a && a->v1 == &gfx_backend_of_fb && a->head[0].binding.alias)", new = "external_scanout", fail = "OSRI release from saved" },
+  { id = "gfx2_of_osri_owner", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view_internal.h", old = "(caller) != appslot_gfx_owner()", new = "(con_sink_is_enabled() && (caller) != appslot_gfx_owner())", fail = "OSRI owner" },
+  { id = "gfx2_of_osri_height", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "fb.height < GFX_HEIGHT || ", new = "0 || ", fail = "OSRI height" },
+  { id = "gfx2_of_osri_row", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "image->event[event].line == y", new = "image->event[event].line + 1 == y", fail = "OSRI pixels" },
+  { id = "gfx2_of_osri_pitch", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "y * client->pitch + x", new = "y * GFX_WIDTH + x", fail = "OSRI pixels" },
+  { id = "gfx2_of_osri_before", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "if (image->count && elapsed >= deadline) return OS32_ERR_AGAIN;\n    g_backend", new = "g_backend", fail = "OSRI deadline" },
+  { id = "gfx2_of_osri_after", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "if (image->count && elapsed >= deadline) return OS32_ERR_AGAIN;\n    for (;;)", new = "for (;;)", fail = "OSRI deadline" },
+  { id = "gfx2_of_osri_extend", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "if (deadline < extension) deadline = extension;", new = "deadline += GFX_OSRI_SHOW_EXTEND_MS * 1000u;", fail = "OSRI deadline" },
+  { id = "gfx2_of_osri_release", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "key == 1 && image->count", new = "key >= 1 && image->count", fail = "OSRI deadline" },
   { id = "gfx2_of_repaint_shadow", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "if (changed) {\n        transfer(0, 0,", new = "if (changed) {\n        transfer(fb.shadow, fb.shadow_pitch,", fail = "RGB888 palette" },
   { id = "gfx2_of_fake_flip", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/of_fb_v2.c", old = "if (flags) return OS32_ERR_NOSYS;", new = "(void)flags;", fail = "vblank flip" },
   { id = "gfx2_of_physical_index", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "if (src) kmemcpy(saved + row * fb.width + x, src + row * pitch + x, right - x);", new = "if (src) for (int col=x; col<right; col++) saved[row*fb.width+col]=scan_index[src[row*pitch+col]];", fail = "separate colors" },
