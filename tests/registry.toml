@@ -18530,6 +18530,26 @@ mutations = [
 ]
 
 [[check]]
+id = "lan_bulk_host_io"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "Cw の実装で設計者が決めたこと (2026-12-20、設計者 astra)" }
+subsystem = "system"
+level = "L1"
+sources = ["tools/host_bulk_io.py", "tools/host_bulk.py", "tools/serialfs_host.py", "tools/host_tree_manifest.py"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "worker の部分書込み、エラー、順序、close、root 内の解決と台帳経由 4 MiB の内容・CRC を照合"
+limits = "Linux ホストの実ファイル。リンクの結線は段 F"
+gates = ["push", "main"]
+mutations = [
+    { id = "cw_short_write", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "self.fs._pwrite_all(fd, data, offset)", new = "os.pwrite(fd, data, offset)", fail = "short write lost" },
+    { id = "cw_partial_error", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "return sfs._err(exc)", new = "return 0", fail = "partial error lost" },
+    { id = "cw_skip_close", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "os.close(*args)", new = "pass", fail = "fd left open" },
+    { id = "cw_read_range", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "min(size, available)", new = "size", fail = "read range" },
+    { id = "cw_short_read", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "data if len(data) == length else IO", new = "data", fail = "short read accepted" },
+]
+
+[[check]]
 id = "in2_diag_host"
 x86_seconds = { pc98 = 40 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }

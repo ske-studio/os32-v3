@@ -985,3 +985,8 @@ preflight はフォント関連 6 件と vmkernel.lz4、kernel.map の欠落を�
 
 - GEM の非稼働は実 adapter を取得したまま模型の offline を立てて観測する。
 - 旧 op の byte credit と bind 済みの dispatch を区別して観測できるよう、dispatch 模型の 82557 の空きを 19 に固定する。
+#### Cw の実装で設計者が決めたこと (2026-12-20、設計者 astra)
+
+- リンク所有者が secure な HostFS を渡し、台帳を排出した後に worker を終了して HostFS を閉じる。単一 worker が投入順に fd を扱う (tools/host_bulk_io.py の BulkIO.shutdown)。
+- READ は flags の書込みビットを使わず、開始時の fd の長さから offset を引いて要求長までに限る。EOF 以降は長さ 0、以後の短い pread は IO とする (tools/host_bulk_io.py の BulkIO._open・BulkIO._run)。
+- WRITE は HostFS の許可範囲で CREATE と TRUNC を独立に適用する。部分書込みの途中で失敗したブロックは未完了とし、SerialFS の OS32 エラーを Future の値で返す (tools/host_bulk_io.py の BulkIO._run)。
