@@ -36,7 +36,7 @@ static int test(void)
     CHECK(tri_present_override(&d, TRI_PRESENT_DWORD_GAP, 100001) != 0);
     CHECK(c->cfg.method == GFXSYNC_M_GAP && c->cfg.gap_ns == 80);
     tri_present_clear(&d);
-    CHECK(c->cfg.method == GFXSYNC_M_PLAIN && c->cfg.unit == 1);
+    CHECK(c->cfg.method == GFXSYNC_M_PLAIN && c->cfg.unit == 4 && !c->cfg.gap_ns);
     tri_test_write_rc = -77;
     CHECK(trident_present(&d, 0, 0, 8, 8) == -77 && tri_test_writes == 1);
     tri_test_write_rc = 0;

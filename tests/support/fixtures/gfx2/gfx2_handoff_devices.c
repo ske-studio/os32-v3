@@ -2,6 +2,12 @@
 #ifdef TRI_HANDOFF
 static unsigned saves, restores, closes, enables, disables, binds, published_colors;
 #include "tri.inc"
+static void check_bridge(unsigned writes, unsigned value)
+{
+    if (writes == 1 && (saves != 1 || restores)) pc98_host_exit(42);
+    if (bridge.writes != writes || bridge.dbc != value || bridge.locked || bridge.bad)
+        pc98_host_exit(43);
+}
 
 static unsigned arms, retirements, enabled_mode;
 static int track_arm(int (*restore)(void *), void *ctx, u32 who)
@@ -15,6 +21,7 @@ int __wrap_v1_bridge_retire(struct gfx2_adapter *a)
 {
     if (TRI_PARENT_CASE != 4 && (route_value != 2 || enables != 1 || disables ||
         saves != enables || restores != disables)) pc98_host_exit(48);
+    if (TRI_PARENT_CASE != 4) check_bridge(1, 0x8d);
     ++retirements;
     return __real_v1_bridge_retire(a);
 }
@@ -23,10 +30,15 @@ int __real_gfx_enter_for(int, u32, u32 *, u32 *);
 int __wrap_gfx_enter_for(int id, u32 request, u32 *a, u32 *gen)
 {
     if (id == APP_ID_SHELL) {
+        if (enables == 1 && !disables) check_bridge(1, 0x8d);
         chip.gr[3] = 0x15;
         chip.sr[2] = 0x09;
     }
     int rc = __real_gfx_enter_for(id, request, a, gen);
+    if (!rc && id == APP_ID_MIN) {
+        if (TRI_PARENT_CASE == 4) check_bridge(2, 0x8f);
+        else check_bridge(1, 0x8d);
+    }
     if (rc || id != APP_ID_MIN || !PACKED_CHILD) return rc;
     u32 display;
     GFX2_ModeInfo selected;
@@ -44,7 +56,9 @@ int __wrap_gfx_enter_for(int id, u32 request, u32 *a, u32 *gen)
 
 void _start(void)
 {
+    bridge = (struct bwce_model){.id=0x12378086, .dbc=0x8f};
 #include "setup.inc"
+    check_bridge(1, 0x8d);
     if (arms != 1 || enables != 1 || saves != 1 || route_value != 2) pc98_host_exit(41);
     chip.pc98_initialized = true;
     if (TRI_PARENT_CASE == 4) {
@@ -77,6 +91,7 @@ void _start(void)
     }
     DirtyRectQueue dirty = dirty_queue;
     visit_child(a, gen);
+    check_bridge(1, 0x8d);
     if (PACKED_CHILD) {
         const GfxMode *m = g_backend->selected_mode;
         if (last_mode_id != 1 || enables != 1 || disables || !m ||
@@ -105,6 +120,7 @@ void _start(void)
     if (gfx_leave_for(owner, a) || route_value || restores != 1 || disables != 1 ||
         devres_current() || closes != 1 || chip.gr[6] != 0x0c ||
         chip.gr[3] != 0x15 || chip.sr[2] != 0x09) pc98_host_exit(44);
+    check_bridge(2, 0x8f);
     pc98_host_exit(0);
 }
 

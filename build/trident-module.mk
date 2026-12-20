@@ -5,12 +5,14 @@ TRIDENT_DEF_SOURCES := sys/dev/video/trident/trident_kind.h sys/include/debug_pr
 $(TRIDENT_GEN) &: tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/module_schema.py tools/prototypes/trident_imports.def $(TRIDENT_DEF_SOURCES)
 	python3 tools/gen_sqlite_imports.py --module trident --out-dir $(TRIDENT_OUT)
 
-TRIDENT_PARTS := trident_body trident_draw backend_trident probe regs default_dac state_save state_restore pc98_init vram mode_640 route_ra266 present palette screen video accel cursor layer_cursor ddc1 dpms lifecycle
+TRIDENT_PARTS := trident_body trident_draw backend_trident probe regs default_dac state_save state_restore pc98_init vram mode_640 route_ra266 ra266_bwce present palette screen video accel cursor layer_cursor ddc1 dpms lifecycle
 TRIDENT_OBJS := $(addprefix $(TRIDENT_OUT)/,$(addsuffix .o,$(TRIDENT_PARTS)) trident_import_slots.o trident_import_stubs.o)
 TRIDENT_INC := $(KDEBUG_MEASURE_FLAG) $(INC_KERNEL) -I. -I$(TRIDENT_OUT)
-$(addprefix $(TRIDENT_OUT)/,$(addsuffix .o,$(filter-out route_ra266,$(TRIDENT_PARTS)))): $(TRIDENT_OUT)/%.o: sys/dev/video/trident/%.c $(TRIDENT_GEN) build/config.mk build/trident-module.mk
+$(addprefix $(TRIDENT_OUT)/,$(addsuffix .o,$(filter-out route_ra266 ra266_bwce,$(TRIDENT_PARTS)))): $(TRIDENT_OUT)/%.o: sys/dev/video/trident/%.c $(TRIDENT_GEN) build/config.mk build/trident-module.mk
 	$(CC) $(CFLAGS_BASE) -Os $(TRIDENT_INC) -c $< -o $@
-$(TRIDENT_OUT)/route_ra266.o: sys/platform/pc98/video/route_ra266.c $(TRIDENT_GEN) build/config.mk build/trident-module.mk
+$(TRIDENT_OUT)/route_ra266.o: sys/platform/pc98/video/route_ra266.c sys/platform/pc98/ra266_bwce.h $(TRIDENT_GEN) build/config.mk build/trident-module.mk
+	$(CC) $(CFLAGS_BASE) -Os $(TRIDENT_INC) -c $< -o $@
+$(TRIDENT_OUT)/ra266_bwce.o: sys/platform/pc98/ra266_bwce.c sys/platform/pc98/ra266_bwce.h sys/dev/pci/pci_decode.h $(TRIDENT_GEN) build/config.mk build/trident-module.mk
 	$(CC) $(CFLAGS_BASE) -Os $(TRIDENT_INC) -c $< -o $@
 $(TRIDENT_OUT)/trident_import_slots.o $(TRIDENT_OUT)/trident_provider_types.o $(TRIDENT_OUT)/trident_kexports.o: $(TRIDENT_OUT)/%.o: $(TRIDENT_OUT)/%.c $(TRIDENT_GEN) build/config.mk build/trident-module.mk
 	$(CC) $(CFLAGS_BASE) -Os -Werror $(TRIDENT_INC) -c $< -o $@

@@ -3,7 +3,9 @@
 > 上位: [実機の計画](PLAN.md)
 > CUI からの目視診断は [TRI_CUI_DESIGN](../../decisions/realhw/TRI_CUI_DESIGN.md) を参照。段 1〜3 実装済み・実機の受入待ち。
 
-> 状態: **実装中 (2026-12-18)** — gfx2 (gfx-lib2) の層と描画の検査は main。専用後端の段 E と GE は方向を決めて持越し (637cca024、gfx-lib2 の詳細3 §4)、GE の実機は持越し台帳 TRI-*。以下は 2026-11-08 の状態。手本の全経路の確定設計 [TRIDENT_FULL_DESIGN](../../decisions/realhw/TRIDENT_FULL_DESIGN.md) を main に入れた。実機 Ra266 で CPU の LFB への連続書きが消える (32 ビットは burst を切っても回ごとに途中で切れ、8 ビットは burst を切れば全部残る、HW-BASIC の tri_burst2) ため、ユーザー決定「退避の構成にして調べを続ける」で、RAM の CLIENT と byte の present・PCI burst を切る (手本の NoPciBurst) を既定にした (main 1f68ba92)。実機で hello_gfx と GUI (窓・端末・Backspace・行の流れ・CUI への戻り) に欠けなし、体感の遅さなし。案 3 (VRAM 直接) は TRI_RAM_FALLBACK_DEFAULT=0 で戻せる。残り: 画面モードの切り替えの実機確認 (GUI に口が無い、`tri mode`)、カーソルの移動、Opus の P3 (案 3 の Close 後の暫定 pitch、起動時の割込み停止中の 1.2MB のゼロ埋め、overlay の packed の変異)。 連続書きの調べ: tri_burst3 で幅の設定 (CR2A/CR2F)・GE の待ち・CR39 の無視の仮説は外れ。tri_burst4 (2026-11-08、実機 3ffdcd22、CR39=0x01 のまま) で画面の深さ 8/16/32bpp × 書き込みの幅 8/16/32 を試し、**深さに依らず 3 つの深さで書き損じの数が完全に同じ** (8 ビット 0x354/0x1000 = 4 バイトごとの先頭のバイトが主に消える、16 ビット 0x1FE/0x800 = 8 バイト境界の語が消える、32 ビット 0x3FE/0x400 = 先頭と 0x800 以外のほぼ全部) — 「深さと書き込みの幅を合わせる」仮説は外れ。消えた所は前の値 (0xA5) が残る。tri_burst2 の「8 ビットは burst を切れば全部残る」とこの回の 8 ビットの書き損じは食い違う (書き方の間隔の差か、未確認)。ログ `~/os32-tmp/evidence/2026-11-08/upd-3ffdcd22/tri_burst4.log`。 **tri_burst5・6 (2026-11-08、8bpp、CR39=01) で原因の形が分かった: 間を空けずに続けた書き込みは、続きの最初の 1 回だけが残り後は消える** — 32 ビットを N 個続けて書くと (N−1)/N が消え (N=2/4/8/16/64 で 0x200・0x300・0x380・0x3C0・0x3F0 / 0x400)、続きの後に読みを 1 回挟んでも消えた分は戻らない。書くたびに読みを挟む (同じ番地の読み戻し、または入力状態レジスタ 0x3DA の読み) か、台本のループで間を空けると 8/16/32 ビットとも 0 件。set_depth の後も同じ数 (深さの設定は関係なし)。ログ `~/os32-tmp/evidence/2026-11-08/tri-burst{5,6}/`。 **描画の書き方 (2026-11-08、tri present、640x480x8 の全画面 8 回、欠けは全部 0)**: dword_plain (ドライバの関数を通した 32 ビット書きを続けるだけ) 26.5ms・dword_sync (書くたびに 0x3DA の読み) 81.3ms・byte 104.1ms・dword_wait (書くたびに 0x5F) 134.4ms。消えるのは HW-BASIC の mmioblock の詰まった連続書きだけで、関数呼び出しを挟む間隔では消えない (tri_burst7 も 0 件) → 退避の描画の既定を dword_plain にした。 **書き込みの間隔 (2026-11-08、`tri gap sweep`、実機 29ec6f44)**: 直接の 32 ビット書きに較正したループの間隔を入れると、0〜30ns は 54〜59 万バイトが消え、40ns 12.8 万・50ns 約 1000・60ns 48・**70ns から 0** (100〜600ns も 0)。1 枚の時間は 0ns 12.9ms・70ns 19.8ms・100ns 25.0ms・300ns 64.1ms。既定は 80ns (1 枚 21.5ms、約 46fps)。境目 70ns に 10ns の余裕 — 間隔の間は CPU が空回りで演算できないので短くする (ユーザー 2026-11-08「できないのであれば80nsにしたほうが計算資源をアプリに渡せます」) (`/etc/system.cfg` の `TRI_WRITE_GAP=<ns>`、実行中は `tri gap <ns>`)。
+> 状態: **実装中 (2026-12-20)** — gfx2 (gfx-lib2) の層と描画の検査は main。専用後端の段 E と GE は方向を決めて持越し (637cca024、gfx-lib2 の詳細3 §4)、GE の実機は持越し台帳 TRI-*。現行の案 1 は [Ra266 BWCE 設計](../../decisions/realhw/TRI_BWCE_DESIGN.md) に従い、RAM CLIENT と /etc/gfx/sync.cfg の幅 4 PLAIN を使う。実機受入待ち。
+>
+> 2026-11-08 の経緯。手本の全経路の確定設計 [TRIDENT_FULL_DESIGN](../../decisions/realhw/TRIDENT_FULL_DESIGN.md) を main に入れた。実機 Ra266 で CPU の LFB への連続書きが消える (32 ビットは burst を切っても回ごとに途中で切れ、8 ビットは burst を切れば全部残る、HW-BASIC の tri_burst2) ため、ユーザー決定「退避の構成にして調べを続ける」で、RAM の CLIENT と byte の present・PCI burst を切る (手本の NoPciBurst) を既定にした (main 1f68ba92)。実機で hello_gfx と GUI (窓・端末・Backspace・行の流れ・CUI への戻り) に欠けなし、体感の遅さなし。案 3 (VRAM 直接) は TRI_RAM_FALLBACK_DEFAULT=0 で戻せる。残り: 画面モードの切り替えの実機確認 (GUI に口が無い、`tri mode`)、カーソルの移動、Opus の P3 (案 3 の Close 後の暫定 pitch、起動時の割込み停止中の 1.2MB のゼロ埋め、overlay の packed の変異)。 連続書きの調べ: tri_burst3 で幅の設定 (CR2A/CR2F)・GE の待ち・CR39 の無視の仮説は外れ。tri_burst4 (2026-11-08、実機 3ffdcd22、CR39=0x01 のまま) で画面の深さ 8/16/32bpp × 書き込みの幅 8/16/32 を試し、**深さに依らず 3 つの深さで書き損じの数が完全に同じ** (8 ビット 0x354/0x1000 = 4 バイトごとの先頭のバイトが主に消える、16 ビット 0x1FE/0x800 = 8 バイト境界の語が消える、32 ビット 0x3FE/0x400 = 先頭と 0x800 以外のほぼ全部) — 「深さと書き込みの幅を合わせる」仮説は外れ。消えた所は前の値 (0xA5) が残る。tri_burst2 の「8 ビットは burst を切れば全部残る」とこの回の 8 ビットの書き損じは食い違う (書き方の間隔の差か、未確認)。ログ `~/os32-tmp/evidence/2026-11-08/upd-3ffdcd22/tri_burst4.log`。 **tri_burst5・6 (2026-11-08、8bpp、CR39=01) で原因の形が分かった: 間を空けずに続けた書き込みは、続きの最初の 1 回だけが残り後は消える** — 32 ビットを N 個続けて書くと (N−1)/N が消え (N=2/4/8/16/64 で 0x200・0x300・0x380・0x3C0・0x3F0 / 0x400)、続きの後に読みを 1 回挟んでも消えた分は戻らない。書くたびに読みを挟む (同じ番地の読み戻し、または入力状態レジスタ 0x3DA の読み) か、台本のループで間を空けると 8/16/32 ビットとも 0 件。set_depth の後も同じ数 (深さの設定は関係なし)。ログ `~/os32-tmp/evidence/2026-11-08/tri-burst{5,6}/`。 **描画の書き方 (2026-11-08、tri present、640x480x8 の全画面 8 回、欠けは全部 0)**: dword_plain (ドライバの関数を通した 32 ビット書きを続けるだけ) 26.5ms・dword_sync (書くたびに 0x3DA の読み) 81.3ms・byte 104.1ms・dword_wait (書くたびに 0x5F) 134.4ms。消えるのは HW-BASIC の mmioblock の詰まった連続書きだけで、関数呼び出しを挟む間隔では消えない (tri_burst7 も 0 件) → 退避の描画の既定を dword_plain にした。 **書き込みの間隔 (2026-11-08、`tri gap sweep`、実機 29ec6f44)**: 直接の 32 ビット書きに較正したループの間隔を入れると、0〜30ns は 54〜59 万バイトが消え、40ns 12.8 万・50ns 約 1000・60ns 48・**70ns から 0** (100〜600ns も 0)。1 枚の時間は 0ns 12.9ms・70ns 19.8ms・100ns 25.0ms・300ns 64.1ms。当時の既定は 80ns (1 枚 21.5ms、約 46fps)。境目 70ns に 10ns の余裕 — 間隔の間は CPU が空回りで演算できないので短くする (ユーザー 2026-11-08「できないのであれば80nsにしたほうが計算資源をアプリに渡せます」)。
 >
 > それまでの状態: **調査・設計票 v5 (2026-09-29)** — 実装なし。Codex 設計レビュー 4 回目 (Request Changes、P2 × 5。3 回目の P1 と D6 は解消) と PM による docs/hw/undocumented の横断結果を反映 (第 4 回レビュー (アーカイブ: `docs/archive/realhw/TRIDENT_DESIGN_HISTORY_2026-09.md`))。5 回目 (差分の確認) 待ち。
 > 版: v1 (2026-09-29、初版、コーダー `claude-opus-5-5`) → v2 (同日、Codex 1 回目の所見 1〜9 と段・T1〜T7 への意見を反映、コーダー `claude-fable-5-1`) → v3 (同日、Codex 2 回目の所見 1〜4・D1〜D8・T8・帯の配置とユーザー決裁 2 件を反映、同コーダー) → v4 (同日、Codex 3 回目の所見 2 件と、FreeBSD → X.Org 参照実装の調査 §3-6 を反映、同コーダー) → **v5 (同日、Codex 4 回目の P2 × 5 と undocumented の横断を反映、コーダー `claude-opus-5-5`)**。依頼 PM。
@@ -12,14 +14,18 @@
 > `DEVICE_RESERVATION`、[MEMMAP_V3.md](../../decisions/MEMMAP_V3.md)、
 > `TASK_HAL_WIRING` §1-4 (PCI の結線表)、`gui/DESIGN` §2・§3・§6、[05_drivers.md §5-5](../../05_drivers.md)。
 
-描画の間隔の調整 (2026-11-08): RAM CLIENT の既定方式は `dword_gap`。
-`/etc/system.cfg` の `TRI_WRITE_GAP=<ns>` (未指定・負値は 300ns、0 は待ち無し) を起動時に読み、
-`tri gap` で現在の ns とループ数、`tri gap <ns>` で次の描画からの値を変更する。
-CPU の起動較正 (1 tick = 10ms) から `floor(loops_per_tick * ns / 10000000)` を変更時だけ計算する。
-32 ビットの直接書きの後に NOP ループを置き、行の端はバイト書きとする。
-`tri gap sweep 0 600 50` は各間隔で全画面 8 回を計測・毎回読み戻す。各回で RAM 画像を反転し、前の値が残る書き損じも検出する。欠けがあっても続行し、
-各間隔の最後 (途中エラーを含む) に RAM 画像を戻し、最後に元の間隔と描画方式を復元する。`TRI phase=gap gap_ns=... loops=... count=8 min_us=... max_us=... avg_us=... mismatches=... rc=...` を各間隔に出す。
-`tri present` は byte / dword_sync / dword_wait / dword_gap を比較する。300ns の実機での適否は sweep 待ち。
+## Ra266 BWCE の受入
+
+Trident 9682 の配布設定は `/etc/gfx/sync.cfg` の `[pci:1023:*]` で SHADOW、幅 4、PLAIN、gap_ns=0、read_ns=1500 とする。欠落時は幅 1 PLAIN。既存ディスクでも設定を更新する。
+`tri gap` は診断用の ns とループ数を示す。`tri gap <ns>` は比較値を更新し、その場で転送設定を bind 時の値に戻す。
+`tri gap sweep 0 80 40` は 0、40、80 ns で各 8 回画像を反転して転送・読み戻しを行い、終了時に画像と診断値と転送設定を戻す。
+`tri present` は byte / dword_sync / dword_wait / dword_gap を比較する。
+
+- A1・A2 は表示経路の有効化後かつ初回転送前に DBC を 0x8F → 0x8D、無効化後に元値へ戻す順を leave と close で確認する。
+- A3・A4 は 0:0.0 が 8086:1237 の場合だけ DBC を読み、bit 1 が立っている場合だけ 1 バイトを書き戻す。再入も 0x8F → 0x8D → 0x8F、割込み状態を保持する。
+- A5 は active 中の再入、親子往復、モード変更、連続転送で追加操作がなく、別装置への交代・CLIENT 準備失敗・CUI 復帰で元値に戻ること。
+- B1・B2 は配布と梱包の設定、診断解除後の PLAIN 復帰、再初期化時の ns とループ数のゼロを照合する。
+- [実機の受入手順](../../decisions/realhw/TRI_BWCE_DESIGN.md) に従い、表示中と復帰時の値、欠け、全画面の平均時間を記録する。
 
 ## 0. ユーザー決定 (2026-09-29) とこの票の範囲
 

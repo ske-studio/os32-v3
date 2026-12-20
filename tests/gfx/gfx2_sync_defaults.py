@@ -8,5 +8,5 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check("gfx2_sync_defaults", ["sys/hal/gfx/sync/sync_cfg.c"],
-               {1: "PEGC", 2: "Trident gap", 3: "PCI miss", 4: "missing file",
+               {1: "PEGC", 2: "Trident plain", 3: "PCI miss", 4: "missing file",
                 5: "exact match", 6: "invalid section"})

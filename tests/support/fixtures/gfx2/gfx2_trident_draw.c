@@ -9,7 +9,10 @@
 #include "sys/dev/video/trident/resources.c"
 #include "sys/hal/gfx/sync/sync_int.h"
 
+#include "bwce/model.h"
+
 static struct trident_fake chip;
+struct bwce_model bridge;
 
 int __real_ledger_surface_regen(u32 sid, const struct ledger_surface *geom);
 int __wrap_ledger_surface_regen(u32 sid, const struct ledger_surface *geom)
@@ -44,12 +47,19 @@ static unsigned ge_commands, transfers, dac_data_writes;
 int __real_gfxsync_write_rows(GfxSyncCtx *, u32, u32, u32, u32, const u8 *, u32);
 int __wrap_gfxsync_write_rows(GfxSyncCtx *ctx, u32 x, u32 y, u32 w, u32 h, const u8 *src, u32 pitch)
 {
+#ifdef BWCE_TEST
+    if (!bridge.first_transfer) bridge.first_transfer = ++bridge.tick;
+#endif
     ++transfers;
     return __real_gfxsync_write_rows(ctx, x, y, w, h, src, pitch);
 }
 
 static int track_port(void *ctx, u16 port, u8 value)
 {
+#ifdef BWCE_TEST
+    if (port == 0xfac && value == 2) bridge.route_on = ++bridge.tick;
+    if (port == 0x68 && value == 15) bridge.route_off = ++bridge.tick;
+#endif
     if (port == PC98_ROUTE_PORT) route_value = value;
     return trident_fake_io.port8(ctx, port, value);
 }
@@ -71,6 +81,9 @@ int __wrap_trident_regs_bind(struct trident_device *d)
     io.port8 = track_port;
     d->io = &io;
     d->io_opaque = &chip;
+#ifdef BWCE_TEST
+    d->route_probe = record_probe;
+#endif
     return 0;
 }
 
@@ -524,6 +537,10 @@ static void visit_child(u32 a, u32 gen)
             gfx2_mode_get(a, 0, GFX2_FMT_RGB565, 0, &mode) ||
             gfx2_mode_set(a, 0, 1, mode.id, display)) pc98_host_exit(6);
     }
+#ifdef TRI_HANDOFF
+    if (TRI_PARENT_CASE == 4 && (bridge.writes != 2 || bridge.dbc != 0x8f))
+        pc98_host_exit(43);
+#endif
     if (gfx_leave_for(APP_ID_MIN, a) ||
         gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) != 1)
         pc98_host_exit(TRI_PARENT_CASE == 2 ? 23 : 19);
@@ -673,6 +690,16 @@ void _start(void)
     if (gfx_enter_for(owner, 1, &a, &gen) || gfx2_active()->v1 != &gfx_backend_trident)
         pc98_host_exit(2);
     if (!gfx_selected_selfcheck()) pc98_host_exit(33);
+#ifdef TRI_BOOT_TEST
+    struct trident_device *td = diag->context;
+    if (td->write_gap_ns || td->write_gap_loops) pc98_host_exit(34);
+    td->write_gap_lpt = 10000000;
+    if (tri_present_override(td, TRI_PRESENT_DWORD_GAP, 80) || !td->write_gap_loops)
+        pc98_host_exit(34);
+    tri_present_clear(td);
+    if (trident_backend_prepare() || td->write_gap_ns || td->write_gap_loops)
+        pc98_host_exit(34);
+#endif
     if (ledger_surfaces[resources.client_sid].owner != LEDGER_OWNER_GSHELL ||
         ledger_surfaces[resources.display_sid].owner != resources.owner || !gfx_is_started())
         pc98_host_exit(29);

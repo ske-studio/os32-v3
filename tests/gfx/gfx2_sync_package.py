@@ -29,7 +29,7 @@ def verify(config):
             profile = Path(directory) / "profile.cfg"
             profile.write_bytes(matches[0])
             run_host("gfx2_sync_defaults", ["sys/hal/gfx/sync/sync_cfg.c"],
-                     {1: "packaged PEGC", 2: "packaged Trident gap", 3: "packaged GF default"},
+                     {1: "packaged PEGC", 2: "packaged Trident plain", 3: "packaged GF default"},
                      cflags=[f'-DGFX2_SYNC_PROFILE="{profile}"'])
 
 

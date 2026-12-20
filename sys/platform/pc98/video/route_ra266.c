@@ -56,6 +56,7 @@
  * Coordination of 0FAC with pc98_route.c belongs to stage 3c.
  */
 #include "../../../dev/video/trident/trident.h"
+#include "../ra266_bwce.h"
 
 #define ROUTE_TRY(operation) do { \
     int route_rc = (operation); \
@@ -121,6 +122,7 @@ int trident_route_enable(struct trident_device *d)
 {
     if (d && d->route_probe) d->route_probe(1);
     int rc = route_enable(d);
+    if (!rc) ra266_bwce_enter();
     if (d && d->route_probe) d->route_probe(2);
     return rc;
 }
@@ -129,6 +131,7 @@ int trident_route_disable(struct trident_device *d)
 {
     if (d && d->route_probe) d->route_probe(5);
     int rc = route_disable(d);
+    if (d) ra266_bwce_leave();
     if (d && d->route_probe) d->route_probe(6);
     return rc;
 }

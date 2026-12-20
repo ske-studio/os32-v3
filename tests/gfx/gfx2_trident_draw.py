@@ -10,9 +10,10 @@ PARTS = ("trident_body backend_trident trident_draw probe regs default_dac state
          "state_restore pc98_init vram mode_640 present palette screen video accel cursor layer_cursor "
          "ddc1 dpms lifecycle").split()
 UNITS = [*SOURCES, *(f"sys/dev/video/trident/{name}.c" for name in PARTS),
+         "sys/platform/pc98/ra266_bwce.c",
          "sys/platform/pc98/video/route_ra266.c", "tests/support/fixtures/gfx2/trident_device_fake.c",
          *(f"sys/hal/gfx/sync/sync_{name}.c" for name in ("bind", "gap", "storage", "write"))]
-OPTIONS = [*FLAGS, "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DTRIDENT_HOST_DRAW", "-Wl,--wrap=ledger_surface_regen,--wrap=trident_regs_bind,--wrap=paging_lease_unmap",
+OPTIONS = ["-Itests/support/fixtures/gfx2/bwce", *FLAGS, "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DTRIDENT_HOST_DRAW", "-Wl,--wrap=ledger_surface_regen,--wrap=trident_regs_bind,--wrap=paging_lease_unmap",
            "-Wl,--wrap=ring3_user_range_ok,--wrap=ring3_user_range_writable",
            "-Wl,--wrap=tri_video_stop,--wrap=tri_mode_set,--wrap=gfxsync_write_rows"]
 
@@ -35,6 +36,7 @@ def verify(config):
             29: "Trident CLIENT owner", 30: "Trident init release", 31: "Trident decline",
             32: "Trident released surface regen",
             33: "Trident post-probe selected sources/bind/BB",
+            34: "Trident gap reset",
         })
 
 

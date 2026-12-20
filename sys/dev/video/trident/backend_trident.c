@@ -205,6 +205,7 @@ int trident_backend_prepare(void)
     device.settings.ram_fallback = r->ram_fallback;
     device.present_method = TRI_PRESENT_DWORD_GAP; /* diagnostic choice only */
     device.write_gap_ns = TRI_WRITE_GAP_DEFAULT_NS;
+    device.write_gap_loops = 0;
     device.write_gap_lpt = c->write_gap_lpt;
 
     if (!device.active || r->client_surface.format != TRI_FMT_INDEX8) {

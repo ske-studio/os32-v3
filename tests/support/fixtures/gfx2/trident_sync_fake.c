@@ -28,7 +28,7 @@ int gfxsync_bind(const char *key, const GfxSyncTarget *t, GfxSyncCtx **out)
     for (u32 i = 0; i < 4; ++i) if (!gfxsync_ctx_pool[i].used) {
         GfxSyncCtx *c = &gfxsync_ctx_pool[i];
         *c = (GfxSyncCtx){.t = *t, .used = 1,
-            .cfg = {.mode = GFXSYNC_SHADOW, .unit = 1}};
+            .cfg = {.mode = GFXSYNC_SHADOW, .unit = 4}};
         c->bind_cfg = c->cfg;
         *out = c; ++tri_test_binds; return 0;
     }

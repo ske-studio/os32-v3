@@ -581,7 +581,7 @@ int trident_route_disable(struct trident_device *d);
 /* Direct VRAM CLIENT synchronizes only. RAM fallback clips and checks both
  * extents, then sends rows through gfxsync. The backend owns the binding;
  * initial lifecycle presents refresh it after configure changes generation. */
-#define TRI_WRITE_GAP_DEFAULT_NS 80u /* Ra266 2026-11-08 sweep: 60ns lost 48 bytes, 70ns 0; +10ns margin (user: the spin gap blocks the CPU, keep it short) */
+#define TRI_WRITE_GAP_DEFAULT_NS 0u /* Diagnostic only. Production uses sync.cfg. */
 int tri_present_override(struct trident_device *, u32 method, u32 ns);
 void tri_present_clear(struct trident_device *);
 int trident_sync_bind(struct trident_device *);

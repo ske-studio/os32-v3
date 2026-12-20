@@ -3,6 +3,8 @@
 > 出所: ~/os32-tmp/run/tri-full/DESIGN.final.md (astra 起草 r2、Opus レビュー 2 回、PM が N1・N2・R10 を反映)。
 > 状態: **現行 (2026-11-07)** — 段の状態は票 TASK_TRIDENT_DRIVER が持つ。前の段の設計は [TRIDENT_S3_DESIGN](TRIDENT_S3_DESIGN.md)。
 
+> 2026-12-20 追記。R3・F6 の直接描画は別段で再検討する。現行は RAM CLIENT と [Ra266 BWCE 設計](TRI_BWCE_DESIGN.md) の幅 4 PLAIN を使う。
+
 ## r1 → r2 の変更
 - R1: module hook検査とimportの段を追加。
 - R2: 加速pitch1024とNoAccel640を書き分け、各層へ反映。

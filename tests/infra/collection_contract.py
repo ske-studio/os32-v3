@@ -248,7 +248,7 @@ def verify_fixed_plans(rows, inventory):
               ("gfx2_transfer_edges", "powermac")}
     bind = {("gfx2_handoff_devices", "pc98"), ("pc98_legacy", "pc98"), ("gfx2_plan_actual", "pc98"), ("gfx2_pc98_bind", "pc98"), ("gfx2_pc98_pixels", "pc98"),
             ("gfx2_pc98_window", "pc98"), ("gfx2_pegc_draw", "pc98"), ("gfx2_cirrus_draw", "pc98"),
-            ("gfx2_trident_draw", "pc98"), ("gfx2_trident_layer", "pc98"), ("gfx2_gf_display", "pc98"), ("gfx2_gf_route", "pc98")}
+            ("ra266_bwce", "pc98"), ("gfx2_trident_draw", "pc98"), ("gfx2_trident_layer", "pc98"), ("gfx2_gf_display", "pc98"), ("gfx2_gf_route", "pc98")}
     H, P, T = "distribution", list(PPC), ["sh", "link-sh", "powermac"]
     all_keys = {(r["id"], cfg) for r in rows for configs in r["arch"].values() for cfg in configs}
     weekly = weekly_configurations(rows)
@@ -477,7 +477,7 @@ def verify_fixed_plans(rows, inventory):
                 if row["id"] in ("include_layers", "c_dialect", "link_layers", "gfx_provider_boundary",
                                  "gfx2_session_switch", "gfx2_handoff_devices", "gfx2_packed_core", "gfx2_draw_backing", "gfx2_transfer_edges", "gfx2_pc98_bind", "pc98_legacy",
                                  "gfx2_plan_actual", "gfx2_pc98_pixels", "gfx2_pc98_window", "gfx2_pegc_draw", "gfx2_cirrus_draw",
-                                 "gfx2_trident_draw", "gfx2_trident_layer", "gfx2_gf_display", "gfx2_gf_route", "gfx2_of_session", "gfx2_video_alloc",
+                                 "ra266_bwce", "gfx2_trident_draw", "gfx2_trident_layer", "gfx2_gf_display", "gfx2_gf_route", "gfx2_of_session", "gfx2_video_alloc",
                                  "gfx2_video_caps", "gfx2_video_sdk", "gfx2_sdk_golden", "gfx2_layer_base", "gfx2_overlay", "gfx2_cursor_layer", "gfx2_layer_completion"):
                     block = block.replace('  "' + gfx_path + '",\n', '')
                 changed.append(block)

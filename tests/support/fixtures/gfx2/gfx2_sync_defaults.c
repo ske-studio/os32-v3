@@ -45,9 +45,11 @@ static int lookup(const char *key, int rc, const char *match, u8 unit, u32 gap, 
 static int check(void)
 {
     if (!lookup("pegc", 0, "pegc", 4, 0, 0)) return 1;
-    if (!lookup("pci:1023:9397", 0, "pci:1023:*", 4, 80, 1500)) return 2;
+    if (!lookup("pci:1023:9397", 0, "pci:1023:*", 4, 0, 1500)) return 2;
+    if (!lookup("pci:1023:9660", 0, "pci:1023:*", 4, 0, 1500)) return 2;
     if (!lookup("pci:10de:0221", OS32_ERR_NOTFOUND, "", 1, 0, 0)) return 3;
     input = 0;
+    if (!lookup("pci:1023:9660", OS32_ERR_NOTFOUND, "", 1, 0, 0)) return 4;
     if (!lookup("pegc", OS32_ERR_NOTFOUND, "", 1, 0, 0)) return 4;
     input = "[pci:1023:*]\nunit=4\n[pci:1023:9397]\nunit=2\n";
     if (!lookup("pci:1023:9397", 0, "pci:1023:9397", 2, 0, 0)) return 5;
