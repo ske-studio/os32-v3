@@ -39,7 +39,7 @@
   "docs/tasks/v3/TASK_TICK_1KHZ.md"
  ],
  "done_in_place": {
-  "docs/tasks/network/TASK_NET_HOSTSVC.md": "os32.time (OS32_TIME_DESIGN) と conv.image (CONV_IMAGE_DESIGN) が未実装で、その要件がこの票に在る。実装した Host Services の今の仕様は docs/design/net/README.md",
+  "docs/tasks/network/TASK_NET_HOSTSVC.md": "conv.image (CONV_IMAGE_DESIGN) が未実装で、その要件がこの票に在る (os32.time は 2026-12-21 に実装、受入待ち)。実装した Host Services の今の仕様は docs/design/net/README.md",
   "docs/tasks/ppc/TASK_PPC_KBOOT.md": "設計が PowerPC の進行中の作業 (P5 の残り) の土台。os32powerpc の再開の後に落とす",
   "docs/tasks/ppc/TASK_PPC_LAN.md": "設計が PowerPC の進行中の作業 (P5 の残り) の土台。os32powerpc の再開の後に落とす",
   "docs/tasks/ppc/TASK_PPC_REALHW.md": "設計が PowerPC の進行中の作業 (P5 の残り) の土台。os32powerpc の再開の後に落とす",

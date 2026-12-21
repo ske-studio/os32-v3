@@ -45,23 +45,24 @@ int via_read_rtc(struct via_controller *v, u32 *seconds)
     *seconds = 86400;
     return 0;
 }
+static u32 written;
+int via_write_rtc(struct via_controller *v, u32 seconds) { written = seconds; return 0; }
 void kprintf(u8 attr, const char *format, ...) {}
 
 void _start(void)
 {
     ClockDate date;
     MouseState state = {0};
-    RTC_Time legacy;
     pm_via_prepare();
     clock_read_date(&date);
     int failed = date.year != 0 || date.month != 0;
     ready = 1;
     pm_via_prepare();
     clock_read_date(&date);
-    clock_read_legacy(&legacy);
     failed |= clock_cpu_measured();
-    failed |= legacy.year != 4 || legacy.month != 1 || legacy.day != 2;
     failed |=  date.year != 1904 || date.month != 1 || date.day != 2;
+    clock_write_date(&(ClockDate){ .year = 2026, .month = 12, .day = 21, .wday = 1, .hour = 16, .min = 11, .sec = 36 });
+    failed |= written != 3880714296u;
 #if CHECK_INPUT
     pm_input_boot();
     pm_usb_platform_init(1000000);

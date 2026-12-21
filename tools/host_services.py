@@ -24,6 +24,7 @@ class Registry:
             for name in names:
                 self.register(name, 1, origin, None)
         self.register('os32.midi', 1, 'builtin', None)
+        self.register('os32.time', 1, 'builtin', None)
 
     def register(self, name: str, version: int, origin: str,
                  handler: Callable | None) -> int:

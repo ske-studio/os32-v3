@@ -188,6 +188,8 @@ static int cmd_ver(int argc, char **argv)
     return 0;
 }
 
+#endif
+
 static const char *wday_names[] = {
     "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"
 };
@@ -196,7 +198,29 @@ static int cmd_date(int argc, char **argv)
 {
     RTC_Time_Ext t;
     const char *w;
-    (void)argc; (void)argv;
+    if (argc > 1) {
+        char text[OS32_TIME_TEXT_LEN + 1];
+        int n, ok;
+        if (!str_eq(argv[1], "-s") || argc < 3 || argc > 4) {
+            g_api->kprintf(ATTR_RED, "%s", "Usage: date [-s \"YYYY-MM-DD HH:MM:SS\"]\n");
+            return SH_STATUS_USAGE;
+        }
+        n = (int)str_len(argv[2]);
+        ok = n + (argc == 4 ? 1 + (int)str_len(argv[3]) : 0) == OS32_TIME_TEXT_LEN;
+        if (ok) {
+            memcpy(text, argv[2], (size_t)n);
+            if (argc == 4) {
+                text[n] = ' ';
+                memcpy(text + n + 1, argv[3], str_len(argv[3]));
+            }
+            text[OS32_TIME_TEXT_LEN] = '\0';
+            ok = g_api->sys_time_set(text) == 0;
+        }
+        if (!ok) {
+            g_api->kprintf(ATTR_RED, "%s", "date: invalid date (YYYY-MM-DD HH:MM:SS, 2000-2039)\n");
+            return SH_STATUS_USAGE;
+        }
+    }
     g_api->rtc_read(&t);
     w = (t.wday < 7) ? wday_names[t.wday] : "???";
     g_api->kprintf(ATTR_WHITE, "20%02u-%02u-%02u %02u:%02u:%02u (%s)\n",
@@ -205,8 +229,6 @@ static int cmd_date(int argc, char **argv)
                    w);
     return 0;
 }
-
-#endif
 
 static int cmd_uptime(int argc, char **argv)
 {
@@ -315,8 +337,8 @@ static const ShellCmd base_cmds[] = {
 #ifndef SH_BASE_MINIMAL
     { "ver",    cmd_ver,    "",      "Show OS version" },
     { "uname",  cmd_ver,    "",      "Alias for ver" },
-    { "date",   cmd_date,   "",      "Show RTC date/time" },
 #endif
+    { "date", cmd_date, "[-s DATE]", "Show or set date/time" },
     { "sndreset", cmd_sndreset, "", "Reset sound hardware" },
     { "uptime", cmd_uptime, "",      "Show sys uptime" },
 #ifndef SH_BASE_MINIMAL

@@ -38,7 +38,6 @@ void _start(void)
 {
     ClockDate date;
     MouseState state = {0};
-    RTC_Time legacy;
     int failed = input_trygetkey() != -1 || pointer_available() != 0;
     pc98_d2_bind();
     failed |= clock_cpu_measured();
@@ -46,8 +45,6 @@ void _start(void)
     failed |= !clock_cpu_measured();
     pointer_poll(&state);
     clock_read_date(&date);
-    clock_read_legacy(&legacy);
-    failed |= legacy.year != 26 || legacy.month != 5 || legacy.day != 17;
     failed |= input_trygetkey() != 37 || input_trygetkey() != -1 ||
                  state.dx != 9 || state.buttons != MOUSE_BTN_LEFT ||
                  date.year != 2026 || date.month != 5 || date.day != 17;

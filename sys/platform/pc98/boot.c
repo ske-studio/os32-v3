@@ -1,6 +1,7 @@
 #include "sys/hal/input/input_work.h"
 /* PC-9821 boot wiring. Each callback retains its original boot boundary. */
 #include "boot.h"
+#include "wall_time.h"
 #include "boot_names.h"
 #include "boot_disk.h"
 #include "pci_resources.h"
@@ -198,6 +199,7 @@ static void pc98_boot_clock(const struct boot_context *ctx)
     /* RTC初期化 */
     tvram_print(26, 3, "RTC...", TATTR_GREEN);
     rtc_init();
+    wall_time_start();
     tvram_print(32, 3, "OK", TATTR_WHITE);
 
 

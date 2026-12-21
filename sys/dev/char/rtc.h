@@ -21,7 +21,8 @@
 #define RTC_YEAR_BASE_NEW 2000
 #define RTC_YEAR_BASE_OLD 1900
 
-#define RTC_MODE_MASK 0x07
+#define RTC_MODE_SERIAL 0x07
+#define RTC_TIMEREAD_WAITS 20
 #define RTC_NIBBLE_BITS 4
 #define RTC_NIBBLE_COUNT (RTC_READ_BITS / RTC_NIBBLE_BITS)
 #define RTC_NIB_SEC_ONES 0
@@ -55,7 +56,7 @@
 #define RTC_STB    0x08    /* bit3: ストローブ */
 
 /* ======== ファンクションモード (C2 C1 C0) ======== */
-/* ポート0x20のbit0-2に直接書き込む                  */
+/* 直列の4bitの命令                  */
 #define RTC_MODE_HOLD       0x00   /* 000: レジスタホールド (DATA OUT=1Hz) */
 #define RTC_MODE_SHIFT      0x01   /* 001: レジスタシフト (DATA OUT=SR LSB) */
 #define RTC_MODE_TIMESET    0x02   /* 010: タイムセット/カウンタホールド */
@@ -66,6 +67,7 @@
 /* ======== API ======== */
 
 void rtc_read_date(ClockDate *date);
+void rtc_write_date(const ClockDate *date);
 
 /* RTC初期化 (レジスタホールドモードに設定) */
 void rtc_init(void);

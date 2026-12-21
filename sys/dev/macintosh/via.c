@@ -9,6 +9,7 @@ enum {
     CUDA_LINES = PB4 | TIP, CUDA_FRAME_MAX = 256,
     PMU_RESET_CPU = 0xd0, CUDA_PSEUDO = 0x01, CUDA_RESET = 0x11,
     PMU_READ_RTC = 0x38, CUDA_GET_TIME = 0x03,
+    PMU_SET_RTC = 0x30, CUDA_SET_TIME = 0x09,
     RTC_BYTES = 4, CUDA_REPLY_HEADER = 3,
     /* Delay units are 50 us. */
     DELAY_UNITS_PER_SECOND = 20000, CUDA_SETTLE = 3, CUDA_RETRY = 30,
@@ -159,24 +160,25 @@ static int pmu_transfer(struct via_controller *v, via_ticks start, u8 cmd, u8 *r
     return rc;
 }
 
-/* Both PMU commands have zero request payload. Read RTC has a fixed
- * four-byte response, with no length or command byte on the wire. */
-static int pmu_command(struct via_controller *v, via_ticks start, u8 cmd,
+/* RTC read has a fixed four-byte response; write has four request bytes. */
+static int pmu_command(struct via_controller *v, via_ticks start, const u8 *out, u32 n,
                        u8 *in, u32 cap, u32 *got)
 {
-    u32 reply = cmd == PMU_RESET_CPU ? 0 : RTC_BYTES;
+    u32 reply = out[0] == PMU_READ_RTC ? RTC_BYTES : 0;
     if (reply && (!in || cap < reply))
         return VIA_INVALID;
 
     u8 enabled = read8(v, IER) & PMU_IRQ;
     write8(v, IER, enabled);
-    int rc = pmu_transfer(v, start, cmd, NULL);
+    int rc = pmu_transfer(v, start, out[0], NULL);
+    for (u32 i = 1; !rc && i < n; ++i)
+        rc = pmu_transfer(v, start, out[i], NULL);
     while (!rc && *got < reply) {
         rc = pmu_transfer(v, start, 0, in + *got);
         if (!rc)
             ++*got;
     }
-    if (reply && enabled)
+    if (out[0] != PMU_RESET_CPU && enabled)
         write8(v, IER, 0x80 | enabled);
     return rc;
 }
@@ -256,12 +258,13 @@ static int via_command(struct via_controller *v, const u8 *out, u32 n,
                        u8 *in, u32 cap, u32 *got)
 {
     *got = 0;
-    if (!n || (v->kind != VIA_CUDA && (v->kind != VIA_PMU || n != 1 ||
-                                       (out[0] != PMU_RESET_CPU && out[0] != PMU_READ_RTC))))
+    if (!n || (v->kind != VIA_CUDA && (v->kind != VIA_PMU ||
+        !((n == 1 && (out[0] == PMU_RESET_CPU || out[0] == PMU_READ_RTC)) ||
+          (n == 1 + RTC_BYTES && out[0] == PMU_SET_RTC)))))
         return VIA_INVALID;
     via_ticks start = now(v);
     if (v->kind == VIA_PMU)
-        return pmu_command(v, start, out[0], in, cap, got);
+        return pmu_command(v, start, out, n, in, cap, got);
 
     int rc = cuda_send(v, start, out, n);
     if (rc || !in || !cap)
@@ -313,4 +316,23 @@ int via_read_rtc(struct via_controller *v, u32 *seconds)
     for (u32 i = 0; i < RTC_BYTES; ++i)
         *seconds = (*seconds << 8) | reply[offset + i];
     return 0;
+}
+
+int via_write_rtc(struct via_controller *v, u32 seconds)
+{
+    u8 out[2 + RTC_BYTES], reply[CUDA_REPLY_HEADER + 1];
+    u32 got, n;
+    if (v->kind == VIA_CUDA) {
+        out[0] = CUDA_PSEUDO;
+        out[1] = CUDA_SET_TIME;
+        n = 2;
+    } else if (v->kind == VIA_PMU) {
+        out[0] = PMU_SET_RTC;
+        n = 1;
+    } else {
+        return VIA_INVALID;
+    }
+    for (int i = RTC_BYTES - 1; i >= 0; --i)
+        out[n++] = (u8)(seconds >> (8 * i));
+    return via_command(v, out, n, reply, sizeof(reply), &got);
 }

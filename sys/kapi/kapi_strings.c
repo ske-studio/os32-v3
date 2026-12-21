@@ -16,6 +16,7 @@ struct string_input {
 /* Only public USER entries pass here; internal CPL0 callers keep their direct
  * wrappers. All inputs in a row are copied before invoking even a validator. */
 static const struct string_input inputs[KAPI_FUNC_COUNT] = {
+    [KAPI_SLOT_SYS_TIME_SET] = {1, 0, OS32_TIME_TEXT_LEN + 1},
     [KAPI_SLOT_BOOTCFG_GET] = {1, 0, SYS_CFG_ARG_BYTES},
     [KAPI_SLOT_BOOTCFG_UPDATE] = {3, 0, SYS_CFG_ARG_BYTES},
     [KAPI_SLOT_SERIAL_PUTS] = {1, 0, KAPI_STRING_CAP},

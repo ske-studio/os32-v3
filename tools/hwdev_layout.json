@@ -877,6 +877,7 @@
       "sys_switch_shell",
       "sys_time",
       "sys_time_now",
+      "sys_time_set",
       "sys_umount",
       "sys_umount_checked",
       "sys_unlink",

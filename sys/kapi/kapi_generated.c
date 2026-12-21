@@ -11,6 +11,7 @@
 #include "kmalloc.h"
 #include "paging.h"
 #include "clock_service.h"
+#include "wall_time.h"
 #include "exec.h"
 #include "install_management.h"
 #include "fm_contract.h"
@@ -69,7 +70,7 @@ extern int kapi_osri_show(const char *path, u32 duration_ms);
 #include "kapi_profile.h"
 
 #ifdef KAPI_PROFILE
-volatile u32 kapi_hits[346];
+volatile u32 kapi_hits[347];
 #endif
 
 /* 各スロットの cdecl 引数バイト数 (固定分)。int 0x80 ディスパッチャが
@@ -421,6 +422,7 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     12,  /* v86s_run_batch */
     12,  /* bootcfg_get */
     12,  /* bootcfg_update */
+    4,  /* sys_time_set */
 };
 
 /* 各スロットの固定引数のうち早期検査するポインタのビットマスク (bit k = 引数 k)。
@@ -772,6 +774,7 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0000,  /* v86s_run_batch */
     0x0001,  /* bootcfg_get: key,out */
     0x0003,  /* bootcfg_update: key,val */
+    0x0001,  /* sys_time_set: text */
 };
 
 /* ---- 出力ポインタの書き込み可検査 (票 TASK_KAPI_OUTPUT_GUARD) --------
@@ -868,7 +871,7 @@ void __cdecl wrap_rtc_read(void *rtc_time)
                                     (u32)0, 0u)) {
         ring3_fault_kill();   /* 戻らない */
     }
-    clock_read_legacy((RTC_Time *)rtc_time);
+    wall_time_legacy((RTC_Time *)rtc_time);
 }
 
 void __cdecl wrap_sys_reboot(void)
@@ -3535,5 +3538,11 @@ int __cdecl wrap_bootcfg_update(const char *key, const char *val, int only_exist
 {
     KAPI_HIT(345);
     return bootcfg_update(key, val, only_existing);
+}
+
+int __cdecl wrap_sys_time_set(const char *text)
+{
+    KAPI_HIT(346);
+    return wall_time_set_text(text);
 }
 

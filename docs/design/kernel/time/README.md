@@ -22,6 +22,10 @@
 
 時計のnullは0時刻。
 
+### wall_time と time_sync
+
+起動時の RTC と tick_count を基点にローカル時刻を算出する。設定時は暦を検証し、基点と RTC を更新する。time_sync_poll は idle_work で旧 TIME を非同期に問い、成功後 5 分、失敗後 10 秒で再問い合わせする。
+
 ### cpu_calibrate
 
 CPU の行の「実測か既定か」は値からは見分けない (正しい実測値が既定の 10000 と同じになりうる)。

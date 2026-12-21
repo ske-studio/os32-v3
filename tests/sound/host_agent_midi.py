@@ -2,6 +2,7 @@
 from pathlib import Path
 import struct
 import sys
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
@@ -50,6 +51,20 @@ def request(a, rid, args=None, sink=None):
 
 
 def verify(config):
+    clock = fixture()
+    sink = h.ListSink()
+    clock._on_request(1, 0, b'LIST', sink)
+    assert clock.ledger[1]['resp'][0] == 200
+    assert b'os32.time 1 12 builtin\n' in clock.ledger[1]['body'], 'time LIST'
+    clock._on_release(1, sink)
+    strftime = h.time.strftime
+    with patch('host_agent.time.strftime', side_effect=lambda fmt: strftime(
+            fmt, (2026, 12, 21, 16, 11, 36, 0, 355, -1))):
+        clock._on_request(2, 0, b'TIME', sink)
+        clock._on_request(3, 0, b'os32.time GET', sink)
+    assert clock.ledger[2]['resp'] == (200, 19)
+    assert clock.ledger[3]['resp'] == clock.ledger[2]['resp'], 'time GET'
+    assert clock.ledger[3]['body'] == clock.ledger[2]['body'] == b'2026-12-21 16:11:36', 'time GET'
     assert translate(bytes.fromhex('803c7f9f3c644000bf0020cf7fef000000407f7f'), None)[0] == [
         'noteoff 0 60', 'noteon 15 60 100', 'noteoff 15 64', 'cc 15 0 32',
         'prog 15 127', 'pitch_bend 15 0', 'pitch_bend 15 8192', 'pitch_bend 15 16383'

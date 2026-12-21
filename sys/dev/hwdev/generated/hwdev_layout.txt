@@ -1292,8 +1292,8 @@ offset	KernelAPI.io_policy_set	60
 member_size	KernelAPI.io_policy_set	4
 offset	KernelAPI.io_pump	72
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1392
-member_size	KernelAPI.kapi_reserved	152
+offset	KernelAPI.kapi_reserved	1396
+member_size	KernelAPI.kapi_reserved	148
 offset	KernelAPI.kbd_diag	876
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	880
@@ -1636,6 +1636,8 @@ offset	KernelAPI.sys_time	28
 member_size	KernelAPI.sys_time	4
 offset	KernelAPI.sys_time_now	40
 member_size	KernelAPI.sys_time_now	4
+offset	KernelAPI.sys_time_set	1392
+member_size	KernelAPI.sys_time_set	4
 offset	KernelAPI.sys_umount	228
 member_size	KernelAPI.sys_umount	4
 offset	KernelAPI.sys_umount_checked	352

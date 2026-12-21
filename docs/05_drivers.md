@@ -371,8 +371,9 @@ TEXTモードではTVRAM属性反転 (ビット2 XOR) によるカーソル表�
 | 項目 | 仕様 |
 |------|------|
 | I/Oポート | 書込み 0x20 (`RTC_SET` — DI/CLK/STB/C2-C0 ビット制御)、読出し 0x33 (`RTC_READ` — bit0 = CDAT = DATA OUT) |
-| 読み出し | レジスタシフトモードでシリアル読み出し |
-| API | `rtc_read(rtc_time)` — 年月日・時分秒を取得 (KernelAPI 経由でも公開) |
+| 読み出し | 直列命令 (C2C1C0=111)、時刻読み → シフト → 20 µs → 48 bit → 保持 |
+| 書き込み | シフト → 48 bit (年を含む) → 時刻設定 → 保持 |
+| API | `rtc_read_date`・`rtc_write_date`。KAPI の `rtc_read` は基点と tick から算出 |
 
 ### §5-9 漢字キャラクタジェネレータ (kcg.c / kcg.h)
 

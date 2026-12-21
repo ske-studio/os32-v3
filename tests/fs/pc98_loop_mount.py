@@ -46,7 +46,7 @@ def probe(flags, *, extra_sources=(), output=None):
         sources += ["sys/fs/serialfs/" + name + ".c" for name in
                     ("sfs_session_fg", "serialfs", "sfs_proto")]
         sources += ["sys/fs/fat/fatfs_vfs.c", "sys/fs/fat/fatfs/ff.c", "lib/os_time.c"]
-        flags = [*flags, "-Isys/kern/init", "-Isys/kern/exec", "-Isys/hal/time",
+        flags = [*flags, "-Isys/kern/init", "-Isys/kern/exec", "-Isys/hal/time", "-Isys/kern/time",
                  f"-Wa,-I{directory}"]
     subprocess.run([cc, *flags, "-O2", "-ffreestanding", "-ffunction-sections", "-fdata-sections",
                     "-D__cdecl=", "-nostdlib", *["-I" + path for path in includes], FIXTURE, shell,

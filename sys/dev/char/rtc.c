@@ -7,17 +7,10 @@
 /*    D7 D6 D5  D4  D3  D2 D1 D0                                           */
 /*     x  x  DI CLK STB C2 C1 C0                                           */
 /*                                                                          */
-/*  ■ ファンクションモード (C2 C1 C0):                                      */
-/*    000 = レジスタホールド     (DATA OUT = 1Hz)                            */
-/*    001 = レジスタシフト       (DATA OUT = シフトレジスタLSB) ★読み出し用 */
-/*    010 = タイムセット/カウンタホールド                                    */
-/*    011 = タイムリード         (DATA OUT = 0.5Hz) ★カウンタ→SR転送       */
-/*                                                                          */
-/*  ■ 読み出し手順:                                                         */
-/*    1. タイムリード (011) → カウンタの現在値をシフトレジスタにコピー       */
-/*    2. レジスタシフト (001) → DATA OUTからシフトレジスタ内容を読み出し     */
-/*    3. 48ビット (12ニブル) を CLK パルスで1ビットずつ読み出す              */
-/*                                                                          */
+/*  Commands: serial C2C1C0=111, four bits via DI/CLK, latched by STB.
+ *  Parallel commands have only 40 bits, without year (IC-1755 p.6).
+ *  Read: 3 -> 1 -> 20 us -> 48 bits -> 0. Write: 1 -> 48 bits -> 2 -> 0.
+ *  Reference: FreeBSD stable/11 sys/pc98/cbus/pcrtc.c (BSD-2-Clause). */
 /*  ■ データ形式 (LSBファースト, 各4ビット):                                */
 /*    1秒, 10秒, 1分, 10分, 1時, 10時, 1日, 10日, 曜日, 月, 1年, 10年       */
 /*                                                                          */
@@ -35,95 +28,57 @@ static void rtc_wait(void)
     io_wait();
 }
 
-/* ======== コマンド設定 (パラレル方式) ======== */
-/*                                                                          */
-/* PC-98のµPD4990AはC0-C2をポート0x20のbit0-2に直接書き込むパラレル方式。    */
-/* STBの立ち上がり (0→1) でコマンドがラッチされる。                         */
-/*                                                                          */
-/* 手順:                                                                    */
-/*   1. C2C1C0 + STB=0 を出力 (コマンドビット準備)                          */
-/*   2. C2C1C0 + STB=1 を出力 (ストローブ → コマンドラッチ)                 */
-/*   3. STB=0 に戻す                                                        */
-static void rtc_set_mode(u8 mode)
+static void rtc_serial_bit(u8 bit)        /* DI を出し、CLK を上げて下げる */
 {
-    /* STB=0, CLK=0, DI=0, C2C1C0=mode */
-    outp(RTC_SET, mode & RTC_MODE_MASK);
+    u8 v = (u8)(RTC_MODE_SERIAL | (bit ? RTC_DI : 0));
+    outp(RTC_SET, v);
     rtc_wait();
-
-    /* STBパルス (0→1でモードセット) */
-    outp(RTC_SET, (mode & RTC_MODE_MASK) | RTC_STB);
+    outp(RTC_SET, v | RTC_CLK);
     rtc_wait();
-
-    /* STB=0に戻す */
-    outp(RTC_SET, mode & RTC_MODE_MASK);
+    outp(RTC_SET, v);
     rtc_wait();
 }
-
-/* ======== データ読み出し (48ビット) ======== */
-/*                                                                          */
-/* レジスタシフトモード (C2C1C0=001) に設定済みの状態で呼ぶこと。            */
-/* DATA OUTはシフトレジスタのLSBが出力される。                              */
-/* CLKパルス毎にシフトレジスタが1ビット右シフトされ、次のビットが現れる。    */
-/*                                                                          */
-/* ポート0x33 bit0 (CDAT) = µPD4990A DATA OUT                               */
-static void rtc_read_48bits(u8 *nibbles)
+static void rtc_serial_byte(u8 value)
 {
-    int i;
-    u8 bit;
-
-    /* 最初のビット (bit0) は既に DATA OUT に出ている */
-    bit = (u8)(inp(RTC_READ) & 0x01);
-    nibbles[0] = bit;
-
-    /* 残り47ビットを CLK パルスでシフトしながら読む */
-    for (i = 1; i < RTC_READ_BITS; i++) {
-        /* CLK=1 (レジスタシフトモードのC0=1をキープ) */
-        outp(RTC_SET, RTC_MODE_SHIFT | RTC_CLK);
-        rtc_wait();
-
-        /* CLK=0 (立ち下がりで次のビットがDATA OUTに現れる) */
-        outp(RTC_SET, RTC_MODE_SHIFT);
-        rtc_wait();
-
-        /* データ読み出し */
-        bit = (u8)(inp(RTC_READ) & 0x01);
-
-        /* ニブル配列に格納 */
-        if ((i % RTC_NIBBLE_BITS) == 0) {
+    for (int i = 0; i < 8; i++) rtc_serial_bit((value >> i) & 1);
+}
+static void rtc_serial_cmd(u8 cmd)        /* 4bit を LSB から送り、STB で確定 */
+{
+    for (int i = 0; i < 4; i++) rtc_serial_bit((cmd >> i) & 1);
+    outp(RTC_SET, RTC_MODE_SERIAL);
+    rtc_wait();
+    outp(RTC_SET, RTC_MODE_SERIAL | RTC_STB);
+    rtc_wait();
+    outp(RTC_SET, RTC_MODE_SERIAL);
+    rtc_wait();
+}
+static void rtc_read_48bits(u8 *nibbles)  /* シフトの命令の後に呼ぶ。1 bit ごとに「読む → CLK を上げて下げる」 */
+{
+    for (int i = 0; i < RTC_READ_BITS; i++) {
+        u8 bit = (u8)(inp(RTC_READ) & 0x01);
+        if ((i % RTC_NIBBLE_BITS) == 0)
             nibbles[i / RTC_NIBBLE_BITS] = bit;
-        } else {
-            nibbles[i / RTC_NIBBLE_BITS] |= (bit << (i % RTC_NIBBLE_BITS));
-        }
+        else
+            nibbles[i / RTC_NIBBLE_BITS] |= (u8)(bit << (i % RTC_NIBBLE_BITS));
+        outp(RTC_SET, RTC_MODE_SERIAL | RTC_CLK);
+        rtc_wait();
+        outp(RTC_SET, RTC_MODE_SERIAL);
+        rtc_wait();
+        rtc_wait();
     }
 }
-
-/* ======================================================================== */
-/*  公開API                                                                 */
-/* ======================================================================== */
-
 void rtc_init(void)
 {
-    /* レジスタホールドモードに設定 (初期状態) */
-    rtc_set_mode(RTC_MODE_HOLD);
+    rtc_serial_cmd(RTC_MODE_HOLD);
 }
-
 void rtc_read(RTC_Time *t)
 {
-    u8 nib[RTC_NIBBLE_COUNT];   /* 12ニブル (48ビット) */
-
-    /* 1. タイムリード: カウンタの現在値をシフトレジスタにコピー */
-    rtc_set_mode(RTC_MODE_TIMEREAD);
-    rtc_wait();
-
-    /* 2. レジスタシフトモード: DATA OUTをシフトレジスタLSBにする */
-    rtc_set_mode(RTC_MODE_SHIFT);
-    rtc_wait();
-
-    /* 3. 48ビット読み出し */
+    u8 nib[RTC_NIBBLE_COUNT];
+    rtc_serial_cmd(RTC_MODE_TIMEREAD);
+    rtc_serial_cmd(RTC_MODE_SHIFT);
+    for (int i = 0; i < RTC_TIMEREAD_WAITS; i++) rtc_wait();
     rtc_read_48bits(nib);
-
-    /* 4. レジスタホールドに戻す (通常カウント再開) */
-    rtc_set_mode(RTC_MODE_HOLD);
+    rtc_serial_cmd(RTC_MODE_HOLD);
 
     /*
      * ニブル配置 (LSBファースト):
@@ -163,4 +118,21 @@ void rtc_read_date(ClockDate *date)
     date->hour = time.hour;
     date->min = time.min;
     date->sec = time.sec;
+}
+
+static u8 rtc_bcd(u8 v)
+{
+    return (u8)((v / 10) << 4 | v % 10);
+}
+void rtc_write_date(const ClockDate *date)
+{
+    rtc_serial_cmd(RTC_MODE_SHIFT);
+    rtc_serial_byte(rtc_bcd(date->sec));
+    rtc_serial_byte(rtc_bcd(date->min));
+    rtc_serial_byte(rtc_bcd(date->hour));
+    rtc_serial_byte(rtc_bcd(date->day));
+    rtc_serial_byte((u8)(date->month << 4 | date->wday));
+    rtc_serial_byte(rtc_bcd((u8)(date->year % 100)));
+    rtc_serial_cmd(RTC_MODE_TIMESET);
+    rtc_serial_cmd(RTC_MODE_HOLD);   /* HOLD で計時を再開 */
 }

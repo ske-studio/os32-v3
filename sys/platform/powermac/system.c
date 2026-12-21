@@ -3,6 +3,7 @@
 #include "sys/dev/macintosh/via.h"
 #include "io.h"
 #include "clock_service.h"
+#include "os_time.h"
 #include "kboot_info.h"
 #include "kprintf.h"
 #include "via_window.h"
@@ -77,18 +78,15 @@ static void pm_rtc_date(ClockDate *date)
     date->sec = day_seconds % RTC_SECS_PER_MIN;
 }
 
-static void pm_rtc_legacy(RTC_Time *time)
+#define MAC_RTC_UNIX_OFFSET 2082844800u
+static void pm_rtc_write(const ClockDate *date)
 {
-    ClockDate date;
-    pm_rtc_date(&date);
-    *time = (RTC_Time){
-        .year = date.year % 100, .month = date.month, .day = date.day,
-        .wday = date.wday, .hour = date.hour, .min = date.min, .sec = date.sec,
-    };
+    (void)via_write_rtc(&controller, datetime_to_epoch(date->year, date->month, date->day,
+        date->hour, date->min, date->sec) + MAC_RTC_UNIX_OFFSET);
 }
 
 static const ClockOps pm_rtc_clock = {
-    .read_date = pm_rtc_date, .read_legacy = pm_rtc_legacy,
+    .read_date = pm_rtc_date, .write_date = pm_rtc_write,
 };
 #endif
 

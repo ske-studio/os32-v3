@@ -12,7 +12,7 @@ OS32カーネルは内蔵シェルを持たず、起動時に外部プログラ�
 | `clear` / `cls` | `clear` | 画面クリア |
 | `tick` | `tick` | タイマカウンタ表示 |
 | `ver` / `uname` | `ver` | OS バージョン表示 |
-| `date` | `date` | RTC日時表示 |
+| `date` | `date [-s "YYYY-MM-DD HH:MM:SS"]` | 日時表示・設定 (2000〜2039 年) |
 | `uptime` | `uptime` | 稼働時間表示 |
 | `np2` | `np2` | NP21/W エミュレータ検出 |
 | `time` | `time CMD` | コマンドの実行時間を計測 |

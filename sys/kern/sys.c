@@ -10,7 +10,7 @@
 #include "memmap.h"
 #include "io.h"
 #include "../include/platform_sys.h"
-#include "clock_service.h"
+#include "wall_time.h"
 #include "os_time.h"
 
 /* 管理する物理 RAM の末尾 (バイト)。legacy アリーナの上端そのもの。 */
@@ -167,7 +167,5 @@ u32 sys_usable_mem_end(void)
 
 os_time_t sys_time(void)
 {
-    ClockDate t;
-    clock_read_date(&t);
-    return datetime_to_epoch(t.year, t.month, t.day, t.hour, t.min, t.sec);
+    return wall_time_now();
 }

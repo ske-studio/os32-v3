@@ -13,7 +13,7 @@
 
 static int pc98_cpu_measured(void) { return !cpu_calibrate_used_fallback(); }
 static const ClockOps pc98_clock = {
-    .read_date = rtc_read_date, .read_legacy = rtc_read,
+    .read_date = rtc_read_date, .write_date = rtc_write_date,
     .cpu_measured = pc98_cpu_measured,
 };
 

@@ -1,7 +1,7 @@
 # TASK_NET_HOSTSVC — ネットワーク越しの Host Services (実機の /host・ネットワーク越しの CD・知らせのメールボックス・サービスの一覧)
 
 > 状態: **受入完了 (2026-11-08)** — 今の仕様は [docs/design/net/README.md](../../design/net/README.md) (Host Services の LAN の経路) から辿る。段 A・B・C・D・H・I・S は main。実機 Ra266 (82557、main 61bf3518) で host の時刻・クリップボード (表示の環境が無いノートでは 503)・通知・ネットワーク越しの CD・LAN の SerialFS の読み書き・ホストの停止と再開・常駐の /host がある間の `sfs run hsync` まで全項目合格。実機受入で見つかった不具合 (再起動の後の ESTALE・SYN の連打と起動の 2 回・誤りの表示・Un10) は 48f57bb3・22f95279 で直して実機で確かめた。往復の版は `~/os32-tmp/run/net-hostsvc/`。
-> os32.time の状態: **計画 (2026-12-20)** — 起動時と定期的にホストの時刻に合わせ、RTC に書き込む。切断中は RTC と tick で時刻を進める。両機種で同じ `date` を使い、`date -s` で手動設定する。
+> os32.time の状態: **受入待ち (2026-12-21)** — 起動時に RTC を基点にし、ホストの時刻に 5 分ごとに合わせて RTC に書き込む。切断中は基点と tick で時刻を進める。両機種で同じ `date` を使い、`date -s` で手動設定する (KAPI `sys_time_set`、v106)。未実施: ゲストの受入 P0〜P6、実機 Ra266 の R1〜R5、PowerMac 実機の P6。
 > 上位: [V3_PLAN](../v3/V3_PLAN.md) §8 P5。土台: [HOST_SERVICES_PLAN](HOST_SERVICES_PLAN.md) (リンク層の Host Services、KAPI v51)、[TASK_LAN_82557](../realhw/TASK_LAN_82557.md) (82557・LAN 版 SerialFS、L-C・L-D2・L-E)。
 
 ## 0. ユーザー決定 (2026-11-05、要旨。原文は往復の置き場の USER_DECISIONS)
@@ -24,10 +24,13 @@
 
 ## 1. os32.time の要件
 
-[OS32_TIME_DESIGN](../../decisions/time/OS32_TIME_DESIGN.md) の範囲は冒頭の状態行のとおり。縮めた設計の詳細は実装前に U82 の 1 巡で起こす。
+確定設計の全文は [OS32_TIME_DESIGN](../../decisions/time/OS32_TIME_DESIGN.md) (受入は同「受入と試験」)。範囲は冒頭の状態行のとおり。
 
-- PM 決定: `sys_time` はローカル時刻。RTC の書き込みは実機で受け入れる (NP21/W は書き込みを捨てる)。
-- 宿題: PM が RTC 実装前に [HW3] の BSD の手本 (FreeBSD の `pcrtc.c`) を取得して照合し、Ra266 で `date` の年を確かめる。
+- 入口: `date`・`date -s "YYYY-MM-DD HH:MM:SS"` (両機種で同じ文言、年は 2000〜2039)、KAPI `sys_time_set` (v106)。カーネルは基点 + tick で時刻を持ち (`sys/kern/time/wall_time.c`)、ホストの `TIME` に合わせるたびに RTC へ書く (`sys/kern/time/time_sync.c`、合ったら 5 分後、合わなければ 10 秒後)。
+- ユーザー決定: KAPI を 1 本足す。周期で RTC へ書く。RTC の電池は残らない事を前提で運用する。
+- PM 決定: `sys_time` はローカル時刻。時刻の持ち主は基点 + tick。ホストが届く間の `date -s` は最長 5 分でホストの時刻に戻る。PC-98 の RTC は読みも書きも直列の命令にする (並列の読みで年が取れない不具合の直し)。
+- [HW3] の照合は済み (FreeBSD stable/11 の `pcrtc.c`、NetBSD の `pmu.c`・`cuda.c`。書き込みの値・順・並びは手本と違い 0 件)。Ra266 の更新前の `date` は年が 2000 と出た。
+- 受入: host の検査は `os32_time` と `hal_contracts`。RTC の書き込みは NP21/W が捨てるので、直列の読み書きの合否は実機 Ra266 の R2・R3・R5。再起動の後に年だけ続かなかった時は合格のまま持越し台帳に 1 行。PowerMac 実機の P6 は持越し台帳。
 
 ## 2. 段 (確定設計 §10・§11 の要約)
 

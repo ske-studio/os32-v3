@@ -17,7 +17,7 @@
 #include "platform_device.h"
 #include "dev.h"
 #include "os_time.h"
-#include "clock_service.h"
+#include "wall_time.h"
 #include "pc98pt.h"   /* PC98PartEntry (票 TASK_HDD_INSTALL 段 1-4) */
 #include "bootinfo.h" /* bootinfo_part_geom (区画表の幾何、m4) */
 
@@ -817,7 +817,7 @@ DWORD get_fattime(void)
     DWORD fattime;
     int year;
 
-    clock_read_date(&t);
+    wall_time_date(&t);
     year = t.year;
 
     /* FAT時刻フォーマット:

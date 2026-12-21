@@ -19,7 +19,7 @@ def verify(config):
     sources = {
         "pc98": ["sys/platform/pc98/d2_bind.c"],
         "powermac": ["sys/platform/powermac/system.c", "sys/platform/powermac/input_boot.c",
-                     "sys/platform/powermac/usb_platform.c", "sys/kern/input_legacy.c"],
+                     "sys/platform/powermac/usb_platform.c", "sys/kern/input_legacy.c", "lib/os_time.c"],
     }[machine]
     sources.extend(["sys/hal/input/input_service.c", "sys/hal/time/clock_service.c",
                     f"tests/support/hal_{machine}.c", "sys/hal/input/mouse_pointer.c"])

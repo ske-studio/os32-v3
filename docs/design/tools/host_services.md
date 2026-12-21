@@ -7,7 +7,7 @@
 
 - 要求の行は `<service> <verb> [args]`。名前は小文字の英数字と点。
 - **`os32.` で始まる名前だけが OS 標準 (ske-studio が定めた) の予約。** 他の名前は自由で、作者の接頭辞は強制しない。拒否の仕組みは作らない: プラグインが `os32.` を名乗っても警告 1 行、同じ名前の重複は後勝ちで警告し、LIST は有効な 1 件を返す。
-- `os32.clip`・`os32.print` は旧い `CLIP`・`PRINT` に、`os32.http GET <url>` は旧い `GET <url>` に読み替える (`host_agent.py` の `_serve`)。旧い行 (`GET`・`TIME`・`CLIP`・`PRINT`) もそのまま受ける。
+- `os32.clip`・`os32.print` は旧い `CLIP`・`PRINT` に、`os32.http GET <url>` は旧い `GET <url>` に、`os32.time GET` は旧い `TIME` に読み替える (`host_agent.py` の `_serve`)。旧い行 (`GET`・`TIME`・`CLIP`・`PRINT`) もそのまま受ける。時刻の本文は `YYYY-MM-DD HH:MM:SS` の 19 バイト。カーネルの定期合わせは旧い `TIME` の行を使う。
 - `os32.midi` は agent の MIDI 所有と期限を照合して応答する。
 - それ以外の点を含む名前と `LIST` は `Registry.dispatch` へ: 未知の名前は 404、処理を持たない名前は 501。
 
@@ -27,12 +27,12 @@ generation <u32>
 
 | origin | 名前 | 中身 |
 |---|---|---|
-| builtin | `os32.alive`・`os32.clip`・`os32.print`・`os32.http`・`os32.midi` | ALIVE の知らせ・クリップボード・印刷・HTTP 取得・MIDI (`docs/design/tools/host_agent.md`) |
+| builtin | `os32.alive`・`os32.clip`・`os32.print`・`os32.http`・`os32.midi`・`os32.time` | ALIVE の知らせ・クリップボード・印刷・HTTP 取得・MIDI・時刻取得 (`docs/design/tools/host_agent.md`) |
 | sfs | `os32.file`・`os32.iso9660` | `lanfs_host.py` のファイルと仮想 CD。掲載は接続の成功を保証しない。要求の本体は VFS/SFS の経路で、link の要求を lanfs へ転送しない (link で呼ぶと 501) |
 | stub | `os32.udf`・`os32.mail`・`os32.feed`・`os32.chat` | 名前だけの予約。ホストは 501 |
 
 - 予約だけで一覧に載せない名前: `os32.deploy` (開発の運用、提供した機能だけ後で載せる)。
-- 別の設計で、まだ一覧に無い名前: `os32.time` ([OS32_TIME_DESIGN](../../decisions/time/OS32_TIME_DESIGN.md)、未実装。今の時刻は旧い `TIME` の行)・`os32.conv.image` ([CONV_IMAGE_DESIGN](../../decisions/network/CONV_IMAGE_DESIGN.md)、未実装)・`os32.audio`・`os32.screen` (未設計)。予定の順は time → conv.image → audio → screen。
+- 別の設計で、まだ一覧に無い名前: `os32.conv.image` ([CONV_IMAGE_DESIGN](../../decisions/network/CONV_IMAGE_DESIGN.md)、未実装)・`os32.audio`・`os32.screen` (未設計)。予定の順は conv.image → audio → screen。
 - 作らない名前: `os32.conv.text`・`os32.ime`・`os32.build`・`os32.exec`・`os32.ai`。
 
 ## 確かめ
@@ -43,7 +43,7 @@ generation <u32>
 
 PC-98 の公開 API と試験条件は [Host MIDI の同期 API](../userland/lib/snd/midi.md) に記す。
 
-`os32.midi` 版1 は LIST の末尾に常設する。設定の midi は真偽値、既定 false。
+`os32.midi` 版1 は LIST に常設する。設定の midi は真偽値、既定 false。
 [通信仕様と受入条件](../../decisions/sound/MIDI_HOST_DESIGN.md) §3〜6、§8 に従う。
 PROBE は準備済みで正窓かつ直近の ALIVE 確認から10秒未満なら rid を4バイト LE で返す。
 200 送出から本文配送完了までに失効すれば切断し、未送出と配送後の再提示では503にする。

@@ -1,4 +1,4 @@
-# KernelAPI v105 仕様書
+# KernelAPI v106 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **105** |
-| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 346 (うち予約 1)・空き 38) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
+| 現在のバージョン | **106** |
+| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 347 (うち予約 1)・空き 37) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
 
@@ -151,6 +151,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v99 | 実装 | GUI wire 3 への切替で公開型を変更。ABI 世代 4、shlib protocol 3。関数表の変更なし。 | gfx-lib2 詳細8 M2a-2 |
 | v100 | 実装 | PC-98 の第二段保守用に `ide_flush` を slot 364 に追加。ABI 世代 4。 | [第二段の保守](03_disk.md#既設-hdd-の第二段の保守) |
 | v104 | 実装 | gfx2_display_enter の mode に GFX2_ENTER_BUILTIN を追加。スロットと署名は維持。 | [HAL_PLAN](tasks/v3/HAL_PLAN.md) |
+| v106 | 実装 | ローカル時刻と RTC の設定 (slot 346)。 | §3-5 |
 | v105 | 実装 | system.cfg の JSON 取得と更新 (slot 344, 345)。 | §3-5 |
 | v103 | 実装 | 旧描画23口を削除し、残る344口を分野順に再配置。ABI 世代 5。 | [gfx-lib2 R1-2](decisions/gui/GFX_LIB2_D8_DESIGN.md) |
 | v102 | 実装 | 標準4面の専用表示 pc98_display を slot 366 に追加。ABI 世代 4。 | [PC-98 専用表示](decisions/gui/PC98_LEGACY_DESIGN.md) |
@@ -732,8 +733,13 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 | 0x564 | v86s_run_batch | `int(u32 sid, const void *in, void *batch)` |
 | 0x568 | bootcfg_get | `int(const char *key, char *out, u32 cap)` |
 | 0x56C | bootcfg_update | `int(const char *key, const char *val, int only_existing)` |
+| 0x570 | sys_time_set | `int(const char *text)` |
 
 <!-- KAPI functions end -->
+
+### 時刻の設定 (v106)
+
+`sys_time_set(text)` は `YYYY-MM-DD HH:MM:SS` (2000〜2039 年) を検証し、時刻の基点と RTC を更新する。成功 0、誤った書式・暦は `OS32_ERR_INVAL`。文字列の上限は終端を含む 20 B。`rtc_read` の 7 バイトの ABI は維持する。
 
 ### 起動設定の取得と更新 (v105)
 

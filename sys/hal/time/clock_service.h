@@ -16,12 +16,12 @@ typedef struct {
 
 typedef struct ClockOps {
     void (*read_date)(ClockDate *date);
-    void (*read_legacy)(RTC_Time *time);
     int (*cpu_measured)(void); /* Optional saved calibration result. */
+    void (*write_date)(const ClockDate *date);
 } ClockOps;
 
 int clock_cpu_measured(void);
 void clock_register(const ClockOps *ops);
 void clock_read_date(ClockDate *date);
-void clock_read_legacy(RTC_Time *time);
+void clock_write_date(const ClockDate *date);
 #endif

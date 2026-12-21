@@ -50,6 +50,7 @@
 #include "shm.h"
 #include "clock_source.h"
 #include "kernel_tick.h"
+#include "wall_time.h"
 
 #if KBOOT_SH
 #include "root_boot.h"
@@ -504,6 +505,9 @@ void platform_boot_services(void)
     boot_token_init();
     boot_token_get(lan_boot.boot_id);
     int work_rc = 0;
+#if KBOOT_SH
+    wall_time_start();
+#endif
 #if KBOOT_SH && KBOOT_LINK
     work_rc = idle_work_register(pm_link_service_once);
     if (work_rc) kprintf(KBOOT_ATTR, "TERMINAL WORK error rc=%d\r\n", work_rc);

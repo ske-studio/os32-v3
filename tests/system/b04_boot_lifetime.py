@@ -33,7 +33,8 @@ void b04_report(const char *stage);
             source = edit(source, site, replacement)
         path.write_text(source)
 
-    fill = {"full": 4, "last": 3}.get(case, 0)
+    # wall_time_start registers time_sync_poll before the machine callback.
+    fill = {"full": 3, "last": 2}.get(case, 0)
     fillers = "".join(f"static void filler{i}(void) {{}}\n" for i in range(fill))
     registrations = "".join(f"idle_work_register(filler{i});\n" for i in range(fill))
     definitions = r"""
@@ -186,7 +187,7 @@ def observe(config, case):
             start = case not in ("device", "log", "full")
             lan = start and case != "failed"
             if registration := row("registration", 2):
-                check(registration == ([-13, 4] if full else [0, 4 if case == "last" else 1]),
+                check(registration == ([-13, 4] if full else [0, 4 if case == "last" else 2]),
                       "missing early registration")
             if before := row("before", 11):
                 check(before[:5] == [0, 0, 0, int(not full), 1], "pre-start poll")

@@ -10,7 +10,7 @@ fat_image:
 \name:
     ud2
 .endm
-unused clock_read_date
+unused wall_time_date
 unused disk_write
 unused diskio_set_hdd_drive
 unused diskio_set_hdd_ide_phys_size

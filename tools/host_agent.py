@@ -861,7 +861,9 @@ class HostAgent:
                 raise ConnectionError("MIDI expired before commit")
             self._answer(rid, ent, status, body, None, out)
             return
-        if name in aliases:
+        if name == "os32.time" and args == "GET":
+            line = "TIME"
+        elif name in aliases:
             # HTTP の新しい口は os32.http GET <url>。
             line = args if name == "os32.http" else aliases[name] + " " + args
         elif line == "LIST" or "." in name:
