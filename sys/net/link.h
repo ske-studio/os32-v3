@@ -170,6 +170,8 @@ void link_init(const u8 my_mac[ETH_ALEN]);
  * 失敗なら当該段を次周へ残し、成功なら次段へ。空段は飛ばし全段空なら IO_WAIT。
  * link に今すぐ処理できる作業が残れば IO_MORE (予算切れで take できない場合を含む)。
  * その作業を処理し切れば IO_DONE、入口から処理できる作業がなければ IO_WAIT。
+ * NIC が送信を受けず、残りがその送信だけの時も IO_WAIT (送信完了待ち。装置の要求か
+ * 次の tick の前景で再び試す)。
  * 共有 NIC は fg_service(slice) から入り、旧 poll と重ねない。
  */
 struct io_slice;

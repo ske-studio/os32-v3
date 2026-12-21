@@ -617,9 +617,11 @@ static unsigned link_fg_find(void)
     return FG_COUNT;
 }
 
-static void link_fg_unit(unsigned kind)
+/* Returns nonzero when the NIC refused the frame (TX completion pending). */
+static int link_fg_unit(unsigned kind)
 {
     u32 len;
+    int refused = 0;
     switch (kind) {
     case FG_RX:
         if (!net_rx_take(NET_RX_LINK, link_rxbuf, sizeof(link_rxbuf), &len))
@@ -630,7 +632,7 @@ static void link_fg_unit(unsigned kind)
     case FG_TX:
         for (int n = 0; n < LINK_TX_CLASS_COUNT; n++) {
             int rc = link_tx_turn ? link_tx_normal() : link_tx_control();
-            if (rc < 0) { link_tx_deferred++; break; }
+            if (rc < 0) { link_tx_deferred++; refused = 1; break; }
             link_tx_turn ^= 1;
             if (rc) break;
         }
@@ -641,6 +643,15 @@ static void link_fg_unit(unsigned kind)
         notify_step = LINK_ALL;
         break;
     }
+    return refused;
+}
+
+/* After a refused TX: nonzero if something other than TX can still run now. */
+static int link_fg_other_pending(void)
+{
+    for (unsigned kind = 0; kind < FG_COUNT; kind++)
+        if (kind != FG_TX && link_fg_pending(kind)) return 1;
+    return 0;
 }
 
 int link_dispatch_fg(struct io_slice *slice)
@@ -651,9 +662,14 @@ int link_dispatch_fg(struct io_slice *slice)
         if (kind != FG_COUNT) {
             result = IO_MORE;
             if (io_slice_take(slice)) {
-                link_fg_unit(kind);
+                int refused = link_fg_unit(kind);
                 fg_next = (kind + 1) % FG_COUNT;
                 if (link_fg_find() == FG_COUNT) result = IO_DONE;
+                /* Only frames the NIC cannot take yet are left: nothing can
+                 * run from here until its TX completes, so let the caller
+                 * wait for the device request or the next tick (BSD drivers:
+                 * OACTIVE until the TX interrupt restarts the queue). */
+                else if (refused && !link_fg_other_pending()) result = IO_WAIT;
             } else {
                 fg_next = kind;
             }

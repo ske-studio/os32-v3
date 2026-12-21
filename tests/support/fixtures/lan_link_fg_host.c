@@ -28,9 +28,13 @@ int net_nic_poll_once(void) { return 0; }
 u32 net_rx_credit_bytes(void) { return 0; }
 int net_mac(u8 out[6]) { kmemcpy(out, local, 6); return 0; }
 struct perf_info net_perf(void) { return (struct perf_info){ .deadline = { PERF_TICKS, LINK_RTO_TICKS } }; }
+static u32 tx_refuse;        /* the NIC refuses this many frames (TX not completed yet) */
+static u8 op_log[4];
 int net_tx(const void *p, u32 len)
 {
+    if (tx_refuse) { tx_refuse--; return OS32_ERR_AGAIN; }
     last_op = ((const u8 *)p)[ETH_HLEN + LINK_OFF_OP];
+    op_log[sent % 4] = last_op;
     sent++;
     return 0;
 }
@@ -166,6 +170,55 @@ static int response(int h, const u8 *body, u16 len)
     return 0;
 }
 
+/* 縮めの補い 2・3: a close whose frames the NIC refuses once. The reserved
+ * slot keeps ACK then RELEASE, the foreground reports "wait" while only the
+ * refused TX is left, and the slot is not reused before RELACK. */
+static int close_refused(void)
+{
+    int h = link_host_open("READ", 4, 1);
+    CHECK(h >= 0);
+    struct link_handle *e = &link_h[h];
+    u8 pl[LINK_RESP_LEN] = {0};
+    le_write16(pl, 200);
+    le_write32(pl + LINK_RESPONSE_LENGTH_OFF, 1);
+    enqueue(LINK_OP_RESPONSE, 0, link_epoch, e->rid, 0, 0, pl, sizeof(pl));
+    for (int i = 0; i < FG_COUNT; i++) foreground();
+    const u8 *out;
+    CHECK(link_host_read_stage(h, 1, &out, 1) == OS32_ERR_AGAIN);
+    tx_refuse = ~0u;                      /* the DATA ACK stays owed */
+    enqueue(LINK_OP_DATA, 0, link_epoch, e->rid, 1, 0, (const u8 *)"x", 1);
+    for (int i = 0; i < FG_COUNT; i++) foreground();
+    CHECK(link_host_read_stage(h, 1, &out, 1) == 1 && e->want_ack);
+    u32 rid = e->rid, before = sent;
+    tx_refuse = 1;
+    CHECK(link_host_close(h, 1) == 0);
+    CHECK(sent == before && e->rel_pending && e->rel_due && e->rel_want_ack);
+    /* Only the refused frames are left: wait for the NIC, do not spin. */
+    struct io_slice slice = { .max_units = 1 };
+    tx_refuse = 1;
+    CHECK(link_dispatch_fg(&slice) == IO_WAIT && sent == before && e->rel_due);
+    /* A round without budget still asks for another round. */
+    slice = (struct io_slice){ .max_units = 0 };
+    CHECK(link_dispatch_fg(&slice) == IO_MORE && sent == before);
+    /* The NIC takes the ACK, then refuses the RELEASE once more. */
+    tx_refuse = 0;
+    foreground();
+    CHECK(sent == before + 1 && last_op == LINK_OP_ACK && e->rel_due && !e->rel_want_ack);
+    tx_refuse = 1;
+    foreground();
+    CHECK(sent == before + 1 && e->rel_due);
+    foreground();
+    CHECK(sent == before + 2 && last_op == LINK_OP_RELEASE && !e->rel_due && e->rel_pending);
+    /* Reserved until RELACK: a new request must not get this slot. */
+    int other = link_host_open("READ", 4, 1);
+    CHECK(other >= 0 && other != h);
+    CHECK(link_host_close(other, 1) == 0);
+    enqueue(LINK_OP_ACK, LINK_F_RELACK, link_epoch, rid, 0, 0, 0, 0);
+    for (int i = 0; i < FG_COUNT; i++) foreground();
+    CHECK(!e->rel_pending);
+    return 0;
+}
+
 int operator_ready(void);
 static int ready_handle;
 
@@ -224,6 +277,7 @@ int main(void)
     int h = link_host_open("READ", 4, 1);
     CHECK(h >= 0);
     if ((rc = response(h, (const u8 *)"text", 4))) return rc;
+    if ((rc = close_refused())) return rc;
 
     u8 pl[LINK_NOTIFY_DATA_OFF] = {0};
     le_write32(pl + LINK_NOTIFY_HOST_GEN_OFF, 1);

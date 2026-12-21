@@ -1276,17 +1276,22 @@ PM 決定 (補い):
    - 7455 は NAP から戻った直後の一巡で、NET_RX の slice (120us) が始めから時間切れになる (io_dispatch の入口から net_rx_idle まで 7450 は 4〜37us、7455 は 150us〜2.5ms)。
    - link_dispatch_fg (sys/net/link.c) は全部の仕事に take が要るので、何も進めずに IO_MORE を返す。
    - idle_wait_step (sys/kern/idle_work.c) は残件を見ずに NAP するので、次の一巡もまた復帰の直後になり、HELLO の再送と RELEASE の送信が進まない。段 1a の前は IRQ0 の救済がこれを隠していた。NIC の送信拒否ではない。
-2. 規則: 前景の待ち idle_wait_step は、直前の前景の一巡で link が IO_MORE を返している間は眠らずにもう一巡する。残件が無くなれば今までどおり NAP。§2 の J の待ち (`result != IO_MORE` の時だけ待つ) と同じ規則を共通の待ちに当てたもの。
+2. 規則 (2026-12-21 に PR #17 の本線のレビューを受けて書き直し): 前景の待ちは、**すぐ進められる** link の残件がある間は休まずにもう一巡する。残件が無いか、残りが**送信完了待ち**だけなら今までどおり休む。
+   - すぐ進められる残件: 直前の前景の一巡で link_dispatch_fg が IO_MORE を返した (予算切れで take できなかった場合を含む)。予算切れの再巡はこれで保つ。
+   - 送信完了待ち: 一巡の中で NIC が送信を断り (GEM の ring 満杯、82557 の TX_ISSUED、NE2K の TXQ 満杯)、残りがその送信だけの時。link_dispatch_fg は IO_WAIT を返す (link.h の契約「入口から処理できる作業がなければ IO_WAIT」のとおり)。再び試すのは装置の要求か次の tick の前景 (net_jiffy が link_due と io_request を立てる)。空回りしない。
+   - 当てる待ち: idle_wait_step (sys/kern/idle_work.c) と、ring3 の待ちの `_halt` の 3 か所 (sys/kern/exec/exec_schedule.inc)。どちらも `!net_rx_recent(5ms) && !net_link_backlog()` の時だけ休む (機種の間で揃える、POLICY_DEV §10、本線 PM 決定)。
+   - §2 の J の待ち (`result != IO_MORE` の時だけ待つ) と同じ規則を共通の待ちに当てたもの。
    - 口: `int net_link_backlog(void)` (sys/net/nic.c・nic.h)。既存の link_more を返す (bound の時だけ)。
    - 一巡の中の段の順・slice・take の規則は変えない (段 3 は前に出さない)。IRQ0 には何も戻さない。
 3. 手本 (残件がある間は眠らない):
    - OpenBSD sys/kern/kern_sched.c `sched_idle` 142-209 (190-206)、版 b907757ada4d。macppc/locore.S `cpu_idle_enter`・`cpu_idle_cycle` 139-194。
    - NetBSD sys/kern/kern_idle.c `idle_loop` 82-91、版 36eddebcc36c。
    - FreeBSD powerpc/cpu.c `cpu_idle` 725-753、版 6eae951cd51b。
+   - 送信完了待ちは空回りせずに待つ: FreeBSD sys/dev/gem/if_gem.c `gem_start_locked` 1314-1369 (1322 で OACTIVE なら戻る、1340 で ring が埋まれば IFF_DRV_OACTIVE を立てる)、`gem_tint` 1372-1483 (1469-1472 で枠が空いたら OACTIVE を下ろして送信を再開)。OpenBSD sys/dev/ic/gem.c `gem_start` 1710- (1737 ifq_set_oactive)、`gem_tint` 1646-1681 (1679-1680 ifq_restart)。
    - 手本にある別の手当て (a)「受信の枠が取れなくても送信・期限を進める」(FreeBSD if_fxp.c `fxp_intr_body` 1838-1915、gem_intr の NetBSD 2159-2194・OpenBSD 1123-1149・FreeBSD 1686-1735) は、段 3 の規則を前に出す形になるので採らない。(b) だけで 3 検査が通った。
-4. 試験と変異 (検査 lan_nic_fg): tests/support/fixtures/lan_idle_backlog.c (実物の idle_work.c で、残件あり → 眠らない・無し → 眠る・直近受信 → 眠らない)、nic_dispatch の観測 63〜65 (IO_MORE・時間切れの後は 1、IO_DONE の後は 0)。変異 sleep_with_backlog・backlog_hidden。
+4. 試験と変異 (検査 lan_nic_fg): tests/support/fixtures/lan_idle_backlog.c (実物の idle_work.c で、残件あり → 眠らない・無し → 眠る・直近受信 → 眠らない)、nic_dispatch の観測 63〜65 (IO_MORE・時間切れの後は 1、IO_DONE の後は 0)。変異 sleep_with_backlog・backlog_hidden。送信完了待ちの区別は lan_link_fg_host.c の「TX を一度断る模型」(断られた後は IO_WAIT、予算なしの一巡は IO_MORE)、変異 tx_wait_spins。
 5. 同じ取り込みの別の直し: PowerMac の起動の 2 秒の待ちと診断像の輪に idle_work_run を足す (前景を一度も呼ばない輪があり b04_boot_lifetime が期限切れ)。b04 の計器は媒体待ちの 2 周目で観測が消える誤りを直す。
-6. 残し: sys/kern/exec/exec_schedule.inc の `_halt` の 3 か所も net_rx_recent だけを見て休む。PowerPC の `_halt` は眠らないので今回と関係なし。PC-98 (hlt) に同じ規則を当てるかは未判断 (PC-98 で落ちる検査は無い)。NAP の復帰直後に時計が進む仕組みは QEMU の内側 (GPL のため読まない) で、実機 7455 は未確認。
+6. 残し: NAP の復帰直後に時計が進む仕組みは QEMU の内側 (GPL のため読まない) で、実機 7455 は未確認。
 
 ### 段 1a の取り込みで見つかった欠けの補い 3: close の中で送る (2026-12-21)
 
@@ -1295,5 +1300,5 @@ PM 決定 (補い):
 1. 原因: 内訳は WDATA → 期限・close 100 tick、close → RELEASE の送信 128 tick。close の後、前景は RAM の root の読み出し (sys/kern/dev/install_management.c の transfer と memcpy) に入り、協調点に戻らない (同じ区間が 7450 で 0.19 秒、7455 で 1.26 秒)。RELEASE は次の link_host_open の TX の試しで初めて出ていた。段 1a の前は IRQ0 の救済が出していた。
 2. 規則: link_host_close (sys/net/link_host_api.inc) は、open・write と同じく link_tx_kick() を呼び、ACK → RELEASE をその場で試す。NIC が断った時は今までどおり専用のスロットに残り、次の前景の巡回で送る。前景だけで、段の順は変えず、IRQ には戻さない。
 3. 手本: FreeBSD sys/netinet/tcp_usrreq.c `tcp_disconnect()` 2586-2614 (2609-2612 で tcp_usrclosed の後に close の呼び手の中で tcp_output_nodrop)、版 6eae951cd51b。
-4. 試験と変異: lan_link_fg_host.c に「close の直後、前景の一巡なしで RELEASE が出る」、変異 close_without_tx (検査 lan_nic_fg)。
+4. 試験と変異: lan_link_fg_host.c に「close の直後、前景の一巡なしで RELEASE が出る」、変異 close_without_tx (検査 lan_nic_fg)。TX を一度断る模型で、ACK → RELEASE の順・断られた後の持越し・RELACK までの枠の再利用禁止を確かめる (変異 close_ack_lost・refused_release_dropped・release_slot_reused)。
 5. 残る性質: 協調点に戻らない長い前景の間、link のほかの仕事 (期限・再送・受信) は進まない。ユーザー決定「長い計算の間に切れて戻るのを正とする」の範囲。link_host_owner_exit には kick を足さない (今回の経路ではない)。

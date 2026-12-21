@@ -18561,10 +18561,14 @@ sources = ["sys/net/link.c", "sys/net/link_rx.inc", "sys/net/link_host_api.inc",
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "登録した FG が同じ slice で link を駆動し、新しい due・pending は次周へ残る。link の残件 (IO_MORE) がある間は待ちで眠らない。期限切れと RELEASE・HELLO・再 READY を前景で進め、遅延 reset と unbind は既存順"
+expect = "登録した FG が同じ slice で link を駆動し、新しい due・pending は次周へ残る。link の残件 (IO_MORE) がある間は待ちで眠らない。NIC が送信を断った時は ACK → RELEASE の順で持ち越し、送信完了待ちだけなら IO_WAIT、RELACK まで枠を再利用しない。期限切れと RELEASE・HELLO・再 READY を前景で進め、遅延 reset と unbind は既存順"
 limits = "実 NIC dispatch と RX 予算。時刻、link の仕事と装置は模型"
 gates = ["push", "main"]
 mutations = [
+    { id = "tx_wait_spins", config = "local", when = "after_build", replace = "sys/net/link.c", old = "else if (refused && !link_fg_other_pending()) result = IO_WAIT;", new = "else if (refused && !link_fg_other_pending()) result = IO_MORE;", fail = "foreground link mismatch" },
+    { id = "close_ack_lost", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "e->rel_want_ack = e->want_ack;", new = "e->rel_want_ack = 0;", fail = "foreground link mismatch" },
+    { id = "refused_release_dropped", config = "local", when = "after_build", replace = "sys/net/link.c", old = "0, 0, e->rel_rid, 0, 0)) return -1;\n                e->rel_due = 0;", new = "0, 0, e->rel_rid, 0, 0)) {}\n                e->rel_due = 0;", fail = "foreground link mismatch" },
+    { id = "release_slot_reused", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "if (link_h[i].rel_pending) { busy_rel = 1; continue; }", new = "if (0) { busy_rel = 1; continue; }", fail = "foreground link mismatch" },
     { id = "close_without_tx", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "link_tx_kick(); /* close: ACK then RELEASE now */", new = "(void)0;", fail = "foreground link mismatch" },
     { id = "sleep_with_backlog", config = "local", when = "after_build", replace = "sys/kern/idle_work.c", old = "if (!net_rx_recent(NET_RX_ACTIVE_MS) && !net_link_backlog()) {", new = "if (!net_rx_recent(NET_RX_ACTIVE_MS)) {", fail = "idle backlog mismatch at observation 2" },
     { id = "backlog_hidden", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "int backlog = bound && link_more;", new = "int backlog = 0;", fail = "NIC dispatch mismatch at observation 63" },

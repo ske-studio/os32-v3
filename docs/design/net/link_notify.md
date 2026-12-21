@@ -4,7 +4,7 @@
 ソース: `sys/net/link_notify.c`・`sys/net/link_notify.h`・`sys/net/link.h`・`sys/net/link_rx.inc`・`sys/net/link.c` (`link_notify_control`)・送り手は `tools/host_notify.py` ([tools/host_notify](../tools/host_notify.md))
 
 ホストが自分から送る知らせを、要求のハンドルとは別の系列で受け、`docs/design/net/host_mailbox.md` に入れる。
-状態機械を進めるのは `link_tick()` の中だけ。task の側から呼ぶ口は無い。
+状態機械を進めるのは前景の一巡 (`link_dispatch_fg()`) の中だけ。IRQ からは進めない。task の側から呼ぶ口は無い。
 
 ## 通信の形式 (全部 LE、構造体で読まない)
 
@@ -25,12 +25,12 @@ ACK/WINDOW (OS32→ホスト) も rid=0。WINDOW の単位は通数 (4 固定)�
 - Go-Back-N: 次の seq だけを受け、抜けも重複も最後の連続した seq を ACK する。u32 の一周は等号で扱う。
 - メールボックスが確保できていない (`NOSYS`) ときも ACK して通信を止めない。保存できない知らせも受理したら ACK する。
 - `link_notify_session()` (ESTABLISHED の受理時) と `link_notify_reset()` (新しい HELLO の開始時) は通知の系列だけを初期化する。メールボックスと ALIVE の観測はセッションをまたいで残る。確立直後に WINDOW を 1 回出して、ホストの送信を始めさせる。
-- ACK・WINDOW の送出は `link_notify_tick()` (`link_tick()` の末尾) が 1 tick に 1 回試み、NIC が受けなければ次の tick に残す。再送のタイマーは送り手 (ホスト) が持つ。
+- ACK・WINDOW の送出は `link_notify_tick()` (`link_dispatch_fg()` の通知の番) が 1 回に 1 通試み、NIC が受けなければ次の一巡に残す。再送のタイマーは送り手 (ホスト) が持つ。
 
 ## 境目
 
 - 要求のハンドル (8 本) と本文のリングを消費しない。WINDOW の通数は要求のバイトの credit と別。
-- ALIVE の意味 (ホスト世代の変化で /host を失効させる等) は `docs/design/net/host_mailbox.md` の観測の口が受け持つ。IRQ0 から lan.mod や VFS を呼び戻さない。
+- ALIVE の意味 (ホスト世代の変化で /host を失効させる等) は `docs/design/net/host_mailbox.md` の観測の口が受け持つ。link の受け手から lan.mod や VFS を呼び戻さない。
 
 ## 確かめ
 
