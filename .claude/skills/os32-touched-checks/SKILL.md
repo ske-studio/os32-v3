@@ -5,7 +5,7 @@ description: 変更したパスから回すべき登録検査の id を出す (C
 
 # os32-touched-checks — 触った検査を引く
 
-[ROLES §0「検査」](../../../docs/tasks/agents/ROLES.md) の「対象の登録検査を `python3 -B -m tests.infra.ci run --check <id>` で回す」の対象を、手で `tests/registry.toml` を探さずに決める。
+[ROLES §0「検査」](../../../docs/tasks/agents/ROLES.md) の「対象の登録検査を `python3 -B -m tests.infra.ci run --check <id> [--check <id> ...]` で回す」の対象を、手で `tests/registry.toml` を探さずに決める。
 
 ```bash
 python3 -B .claude/skills/os32-touched-checks/touched_checks.py            # merge-base(origin/main) からの差分 + 未追跡
@@ -15,9 +15,10 @@ python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <REV> --w
 ```
 
 ## 出力の読み方
-- **■ 直接**: 検査の `sources`・`config_sources`・本体 (`tests/<subsystem>/<id>.py`)・変異の `replace` がそのパスを名指しする物 (`direct_checks`)。**実装者が回すのはこれ**。足した・触った検査は `--mutate` も付ける (os32-delegate)。
+- **■ 直接**: 検査の `sources`・`config_sources`・本体 (`tests/<subsystem>/<id>.py`)・変異の `replace` がそのパスを名指しする物 (`direct_checks`)。通常の回で実行できる構成がある検査を 1 行の命令にまとめる。足した・触った検査は `--mutate` も付ける (os32-delegate)。
+- **■ 週次専用** には直接の構成がすべて `weekly_only` の検査を表示する。実装者は回さず PM に報告する。通常と週次の両方がある検査の週次構成も含めて見るには `--weekly-rows` を使う。
 - **■ CI の影響選択**: 候補の `restructure-build` が選ぶ全件 (`comparison` → `select_checks`)。候補で `full` のパスに触れると、直接の行と構造の行を選ぶ。媒体の判定は従来どおり。間接の破損は月曜の週次で拾う (U29)。`.claude/` の文書 (`.md`) は文書の扱い (`tests/support/impact.py` の `claude_doc`)。手元で全部は回さず、CI と PM の節目の全体検査に任せる。全件の行は `--all`。
-- 直接が 0 件でカーネル・装置のコードに触っているなら、検査の登録漏れを疑い PM に上げる (os32-test-basis)。
+- 直接と週次専用がともに 0 件でカーネル・装置のコードに触っているなら、検査の登録漏れを疑い PM に上げる (os32-test-basis)。
 
 ## 注意
 - 選択の正典は `tests/support/impact.py` と CI。このスクリプトはその関数を呼ぶだけで、規則を持たない。結果が CI と違ったら CI を採り、スクリプトを直す。

@@ -47,15 +47,24 @@ def main():
     direct = defaultdict(set)
     for check_id, config in candidate_direct(rows, ROOT, base, changes):
         direct[check_id].add(config)
+    weekly = {row["id"]: set(row.get("weekly_only", ())) for row in rows}
     if args.weekly_rows:
-        weekly = {row["id"]: set(row.get("weekly_only", ())) for row in rows}
         for check_id in sorted(direct):
             for config in sorted(direct[check_id] & weekly.get(check_id, set())):
                 print(f"{check_id} {config}")
         return 0
-    print(f"■ 直接 (sources・本体・変異がこのパスを名指し): {len(direct)} 件 — 実装者が回す「触った検査」")
+    regular, weekly_only = [], []
     for check_id in sorted(direct):
-        print(f"python3 -B -m tests.infra.ci run --check {check_id}   # {', '.join(sorted(direct[check_id]))}")
+        if direct[check_id] - weekly.get(check_id, set()):
+            regular.append(check_id)
+        else:
+            weekly_only.append(check_id)
+    print(f"■ 直接 (通常の回で実行): {len(regular)} 件")
+    if regular:
+        print("python3 -B -m tests.infra.ci run" + "".join(f" --check {key}" for key in regular))
+    print(f"■ 週次専用 (直接の構成がすべて週次専用): {len(weekly_only)} 件")
+    for check_id in weekly_only:
+        print(f"  {check_id} ({', '.join(sorted(direct[check_id]))})")
     sel = comparison(ROOT, rows, base or "HEAD", None, False, changes=changes)
     by_id = defaultdict(list)
     for check_id, config in sel["entries"]:

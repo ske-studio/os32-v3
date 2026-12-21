@@ -239,7 +239,7 @@ def selection(rows, args):
         for cpu, configs in row["arch"].items():
             for config in configs:
                 bundle = bundles[row["id"], config] if cpu != "host" else cpu
-                if ((not args.check or args.check == row["id"])
+                if ((not args.check or row["id"] in args.check)
                         and (not args.config or args.config == config)
                         and (not args.bundle or args.bundle in (cpu, bundle))):
                     yield row, (cpu if args.bundle == cpu else bundle), config
@@ -690,7 +690,7 @@ def main():
     parser.add_argument("command", choices=["lint", "plan", "run", "collect"])
     parser.add_argument("--mutate", action="store_true")
     parser.add_argument("--mutation-jobs", type=int)
-    parser.add_argument("--check")
+    parser.add_argument("--check", action="append")
     configs = parser.add_mutually_exclusive_group()
     configs.add_argument("--config")
     configs.add_argument("--all-configs", action="store_true", help="run all configurations of the requested check")
@@ -710,6 +710,8 @@ def main():
     args.output = args.output.resolve()
     rows = load(ROOT)
     consumers = pc98_consumers(rows)
+    if args.check and set(args.check).difference(row["id"] for row in rows):
+        raise ValueError("no matching check configuration")
     plan = list(selection(rows, args))
     if not plan:
         raise ValueError("no matching check configuration")
@@ -803,7 +805,8 @@ def main():
         candidate = Path(tmp)
         if plan:
             snapshot(candidate)
-        with tempfile.TemporaryDirectory() as cache:
+        with tempfile.TemporaryDirectory() as cache, tempfile.TemporaryDirectory() as cargo:
+            env["OS32_CHECK_CARGO_DIR"] = cargo
             env["OS32_MEDIA_ROOT_CACHE"] = cache
             run_bundle(candidate, plan, args, env, identity)
     return collect(plan, args, identity)

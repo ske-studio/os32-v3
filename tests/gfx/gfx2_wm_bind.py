@@ -35,15 +35,16 @@ def verify(config, fixture="wm_bind", prepare=None):
             shutil.copy(ROOT / f"tests/support/fixtures/gfx2/{name}.rs", shell / "src")
         with (shell / "src/gx.rs").open("a") as out:
             out.write(f'\n#[path = "{fixture}.rs"] mod {fixture};\n')
+        target_dir = Path(os.environ.get("OS32_CHECK_CARGO_DIR", shell / "target"))
         subprocess.run(["cargo", "build", "--release", "-Zjson-target-spec",
                         "-Zbuild-std=core,alloc", "-Zbuild-std-features=compiler-builtins-mem",
                         "--manifest-path", shell / "Cargo.toml", "--target", ROOT / "sdk/rust" / (target + ".json")],
-                       env=dict(os.environ, CARGO_TARGET_DIR=str(shell / "target"),
+                       env=dict(os.environ, CARGO_TARGET_DIR=str(target_dir),
                                 PATH=str(cc.parent) + os.pathsep + os.environ["PATH"],
                                 OS32_SDK_TARGET="ppc-powermac" if ppc else "x86-pc98",
                                 OS32_SOURCE_ROOT=str(ROOT), OS32_PPC_RESIDENT=str(int(ppc)),
                                 RUSTC_WRAPPER=str(ROOT / "sdk/rustc_stamp.py")), check=True)
-        rust = shell / "target" / target / "release/libgshell.a"
+        rust = target_dir / target / "release/libgshell.a"
         includes = include_flags(ROOT)
         if ppc:
             includes = [p.replace("/arch/x86", "/arch/ppc").replace("/platform/pc98", "/platform/powermac")
