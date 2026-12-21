@@ -445,7 +445,7 @@ int (*fg_service)(struct io_slice *slice);
 - G の取り込みで設計者が決めたこと：NE2K の NIC 予約可能枚数は、ring のページ容量と RXQ の枠容量をそれぞれ枚数に換算し、小さい方を採る。
 - E の設計で確かめる送り項目：E0c から E の間に 82557 の RFD 23 枠が DATA で埋まると、ACK・HELLO が NIC に残る。E の「最終制御枠」の試験でこの場合を閉じるか、E の設計で確かめる。
 
-#### E0b の欠けの補い (2026-12-19、PM 決定、設計者 astra)
+#### E0b の欠けの補い (2026-12-19、PM 決定、設計者 astra)（2026-12-20 取り下げ、縮めの節を見よ）
 
 **r2→r3 の変更**
 
@@ -571,13 +571,13 @@ host API の実体を直接呼ぶ前景の経路は、アプリの syscall の�
 E0c への送り項目：sys/net/link.h の「所有は KAPI とも共有」「共有所有中は handle 世代を固定」をこの区別に合わせる。
 - 確定 (2026-12-19、sol の第 1 回で条件付きの承認、PM が反映): 「E0k の取り下げ」に PowerMac の前景の直接の呼び元 (pm_lan_poll の系) と J の callback 禁止を根拠として足し、読み替えの参照を §5 の今の箇条に直した。
 
-#### E0c で設計者が決めたこと
+#### E0c で設計者が決めたこと（2026-12-20 取り下げ、縮めの節を見よ）
 
 - 登録済み NET_RX の FG 周回は毎回、直接の RX 入口は link_due を引き取った時に link を再確認する。直接入口は従来の受信数を返す。
 - demux と link は同じ RX 予算の slice（provider、batch、または既存の局所 slice）を使う。通常は demux の後、link が MORE を返した次の機会は先に link を試し、受信走査による予算の使い切りを続けない。
 - IRQ0 の due は FG 入口で計測して引き取る。処理中の due、pending、継続 poll は provider の MORE に合流し、それ以外は link の返値を渡す。
 
-#### E0c のレビューで決めたこと (2026-12-19、PM 決定、設計者 astra)
+#### E0c のレビューで決めたこと (2026-12-19、PM 決定、設計者 astra)（2026-12-20 取り下げ、縮めの節を見よ）
 
 - 媒体待ちの起動試験は、FG 周回で最終 FG 時刻の更新を観測してから前景を止め、DEC 救済までの時間を測る。
 - E0b の最終 FG 時刻を改める。1 単位進めた時か入口が空 (IO_WAIT) の時だけ時刻を更新する。
@@ -992,3 +992,313 @@ preflight はフォント関連 6 件と vmkernel.lz4、kernel.map の欠落を�
 - READ は flags の書込みビットを使わず、開始時の fd の長さから offset を引いて要求長までに限る。EOF 以降は長さ 0、以後の短い pread は IO とする (tools/host_bulk_io.py の BulkIO._open・BulkIO._run)。
 - WRITE は HostFS の許可範囲で CREATE と TRUNC を独立に適用する。部分書込みの途中で失敗したブロックは未完了とし、SerialFS の OS32 エラーを Future の値で返す (tools/host_bulk_io.py の BulkIO._run)。 CLOSED の written_bytes は下限で、途中で失敗したブロックの書けた分は数えない。
 - 仮想目録の READ は event loop の OPEN で全内容を bytes に固定し、pread はその範囲を返す。OPEN・pread・close は同じスレッドで完了済み Future を返す。
+
+## 縮め (2026-12-20、ユーザー決定)
+
+### 1　実物と削除時の引継ぎ
+
+実物との食い違いは次の4件。未結線の段と、今回変更する方針は別に記す。
+
+|番号|記述と照合結果|設計への反映|
+|---|---|---|
+|1|依頼の sys/net/rshell_lan.c の実体は userland/shell/rshell_lan.c (操作受付・READY・終了)|シェルとそのリンク規則を対で変更|
+|2|旧設計の「前景が途絶えると tick は demux だけ」に対し、nic.c:net_jiffy は link.c の link_irq_rescue_tick の旧 op 救済も起動|二つとも外す|
+|3|LAN_OPERATOR §前景進行の rx_finish 内 link_tick に対し、nic.c の rx_finish は poll・reset の後始末、link 処理は rx_service から呼ぶ|固定順の link は guard 解放前の前景から呼ぶ|
+|4|設計のコピー3回に対して再点検の見積りは 82557 が5回、GEM が6回。後者も推測で実測値なし|コピー回数を合否に使わず、測定像で保存完了まで採る|
+
+- 新 op が queue に残り得るのは J が VFS 呼出しを所有する転送中。その間は前景待ちが link を進める。旧救済の条件（link.c の link_irq_rescue_due、所有者なし、最後の前景進行から10 jiffy 以上）が成立しないため、旧 op を探して追い越す必要がない。
+- nic_e82557.c の NIC ops と nic_lgy98.c の NIC ops の poll は NULL。nic.c の net_jiffy の IRQ0 からの demux は bound->poll が条件で、両 NIC の受信を取り込めなかった。装置自身の IRQ 処理は維持する。
+- 受信本文の見積りは 82557 が RFD → rx_frame → link_frames → link_rxbuf → B2 slot → 保存先（5回）、GEM が RX DMA → GEM FIFO → rx_frame → link_frames → link_rxbuf → B2 slot → 保存先（6回）。nic_rx.c の net_rx_demux_budget・take_slot、nic_gem.c の GEM FIFO、bulk_rx.c の DATA 受信。結線後のコピー観測と突き合わせる。
+- build/sources/ownership.mk の bulk 所属 の bulk_tx.c / bulk_rx.c は実体試験用。両機種の製品 source set へ入れるのは D。
+- sys/net/link_rx.inc:link_paylen_ok・link_dispatch に op 12–20 の製品受信先がない。host_agent.py に host_bulk の参照もない。
+- sys/net/nic_rx.c の RxQueue は link 23 / SFS 4 と順序表。net_link_free_slots は link の空きだけを返す。
+- sys/net/link.c:link_legacy_op、link_rx.inc:link_rx_pump が IRQ 用に旧 op を選ぶ。FG は先頭から取る。
+- build/programs.mk の診断 ELF 規則 は診断 ELF の依存、gshell のリンク規則は製品 gshell に session.o を結合する規則。前者は残す。
+- userland/gshell/src/gserial.rs の lanstim が FFI・step・cancel・命令、wm.rs:present_lanbench が表示完了の口。
+- userland/shell/lanbench_session.c の session が進行・開始・結果・状態・取消。測定像がこの状態を所有する。
+
+|現在の副作用（入口）|削除後に誰がいつ引き取るか|
+|---|---|
+|nic.c:net_rx_schedule が pending と io_request を立てる|装置 IRQ の ack・要求を残す。前景開始時だけ pending を消し、処理中の新着要求を残す|
+|net_jiffy が link_due を立て、裏 demux のため pending を消す|jiffy は通常の装置 tick と前景要求だけ。裏の pending 消去を削る|
+|net_tick の poll_due と rx_finish の持越し|非共有 poll が所有中なら1回に畳む。終了時に poll→schedule、reset_due を回収、最後に保留 unbind|
+|link_dispatch_fg の last_fg_jiffy 更新、IRQ 救済の busy 判定|救済時刻と救済専用所有印を削る。既存の NIC 所有中は再入せず要求を戻す|
+|link_tick_round が RX→host deadlines→timer→TX→notify を進める|全て前景で進める。時間は jiffy の経過を読み直し、失効した要求を成功にしない|
+|IRQ 内旧 DATA/通知・再送 ACK|前景の旧 op ハンドラが同じ seq/ack・重複抑止を実行。IRQ から wire ACK は送らない|
+|nic_rx.c:take_slot の順序詰め、net_rx_take の空時 poll・容量不足|環状 FIFO で先頭だけ取り出す。空時の既存 poll、AGAIN、NOSPC 時の長さと先頭保持を保存|
+|net_rx_reset が保留または順序を再初期化|所有中の reset は既存 reset_due、終了時に対象 FIFO の head/count をゼロ|
+|rx_service の最初の順の交替、二巡目、link_more|一巡の全段を固定順で実行。どこかに残件なら IO_MORE／再要求。新着がなくても期限を調べる|
+|link_fg_find の期限・通知の探査と TX 失敗時の持越し|毎巡に期限・通知・TX の機会を設け、NIC 未受理で送信済みにしない|
+|LAN 待ちの idle と host deadline|FG1 の既存待ちで IRQ を許し、所有解除後のみ休止。進行可能なら次の巡へ直行|
+|lanbench_cancel が fd と測定状態を解放|測定像の終了・mode 変更で同じ cancel。製品には開く入口も状態も置かない|
+
+### 2　転送の寿命と境目
+
+- D は op の向き・長さ・世代・peer・rid を検証し、現転送へ配る。HELLO の世代変更、終了、切断で保存先と再送枠を解放する。
+- OPENED/INLINE と失敗結果、重複 DATA、ACK、CLOSED、META/RESULT の既存 wire を用いる。旧 DATA の credit は別の単位のまま。
+|方向|OPEN.rx_slots（ゲストの提示上限）|成功 OPENED.rx_slots（ホストの決定）|確定時点|
+|---|---|---|---|
+|READ|OPEN 前に progress_fg(NULL) で既着 FIFO を排出し、少なくとも1枠を確認してから送信する。空き待ちでも handle の終了を検査する。送信直前の min(32, link FIFO 空き, 確保した受信 slot 数)|min(提示値, ホストの対応枠数)|ホストは初回 OPEN 受付で選び、ゲスト B2 は成功 OPENED の 1..提示値を検証してその値を C に採用|
+|WRITE|送信側の対応上限（最大32）|初回 OPEN 受付時の min(提示値, ホストが確保できた受信枠数)|ホストはその値を OPENED に保存し、ゲスト B1 は成功 OPENED の範囲を検証して同じ C で開始|
+
+- 再送 OPEN へは台帳の同じ応答を返す。ゼロ空きなら AGAIN、確保失敗なら既存の資源不足エラー。成功した C は終端まで固定。旧窓の MARGIN=12 を保持。
+```c
+advertised_grant = grant = min(total_frames, C);  /* 成功 OPENED */
+grant = min(total_frames, base_written + C);      /* 連続保存後 */
+if (ack_send_succeeded) advertised_grant = grant; /* 未送なら pending を保持 */
+if (frame >= advertised_grant) return false;
+```
+- bulk_rx.c の OPEN・受信・保存 の B2 を引き継ぐ。DATA の ID・長さ・offset・整列・組番号・本文長を検証し、既着分は再保存せず ACK。未広告の範囲は保存済み grant 内でも受理しない。
+
+- OPEN 後に NIC/SW が満杯なら既存の停止・drop を許す。保存していない番号の received は立てない。受理済み本文は written まで保持。
+- 送り手は bitmap の穴だけを既存 RTO で再送。最終 ACK 喪失には転送 ID 付き PROBE。C の再計算・別途の窓広告・制御8枚の計数はしない。
+- D の TX は既存の制御・通知を先に試し、次に bulk を1枚試す。期限・回数・失敗通知は B1/B2 の状態を利用する。
+- J は read_stream/write_stream 一呼出しが最大32768バイトを引き受ける。要求が大きければ短い成功を返し、次の呼出しが続きを扱う。0バイトは既存 VFS 意味を維持。
+- 以下は呼ぶ順を示す擬似コード。bulk_work の登録、専用 busy、4段の巡回、440µs/4単位の調整は置かない。
+
+```c
+n = min(request_bytes, 32768u);
+/* 以下は設計擬似コード。start_request は link_host_open の slot 選択・初期化を共用し、
+ * owner/gen/epoch/rid と既存 deadline を一度だけ取得。初送は旧 REQUEST でなく OPEN。 */
+h = start_request(direction, offset, n);
+if (h < 0) return h;
+/* OPEN 初送で無進捗時計を開始。再送では更新しない。
+ * 以下の受信処理は epoch/rid と状態を照合してから行う。 */
+on_first_success_OPENED: link_host_progress(h);     /* INLINE もここで確定 */
+on_each_new_accepted_DATA: link_host_progress(h);   /* B2 の新規受理。重複は除く */
+on_ACK_advancing_WRITE: link_host_progress(h);      /* 同一 ACK の再受信は除く */
+on_send_CLOSE: /* 再送を含め時計を更新せず CLOSED を待つ */;
+on_first_valid_CLOSED: link_host_progress(h); finish(request);
+/* CLOSED 待ちまで期限走査の対象に保つ。旧 RESP 全受信／DONE に早く移さない。 */
+while (!terminal(request)) {
+    result = progress_fg(NULL); /* J は各巡でローカル slice を取得 */
+    if (handle_failed(h, owner)) { fail(request, handle_error(h, owner)); break; }
+    /* service_link_fg は受信、期限、通知、送出と現転送の保存を進める */
+    if (!terminal(request) && result != IO_MORE && needs_external_event(request)) existing_fg1_wait();
+}
+err = handle_error_if_any(h, owner); /* 同世代の期限切れは HOSTDOWN */
+link_host_close(h, owner);           /* 成否とも返却。rel_pending は RELACK/resync まで予約 */
+return err ? err : completed_bytes_or_error(request);
+```
+
+ne2000.c の batch と ne2000_data.inc の batch は batch 内 demux 専用入口に接続する。IRQ・ticking・unbind_due・!bound を旧 rx_service と同じ順序で拒み、受理時だけ ticking を立てて既存 batch_budget で demux し rx_finish で返す。link は外の前景巡へ残す。nic_rx.c の net_rx_take の net_nic_poll_once は progress_fg(NULL) を呼び、SFS の空読み後も 82557 の RFD を走査する。
+
+既存 NET_RX provider は progress_fg(provider_slice) を呼ぶ。以下は両入口で共用する一巡。lock は IRQ 状態を保存・復元する既存の短い区間を表す。
+```c
+if (!irq_enabled() || irq_depth()) { net_rx_schedule(); return IO_MORE; }
+lock();
+if (ticking || batch_depth) { net_rx_schedule(); unlock(); return IO_MORE; }
+if (unbind_due || !bound) { unlock(); if (unbind_due) net_unbind(); return IO_DONE; }
+ticking = 1; unlock();             /* net_tx → idle_work_run の内側は上の再入出口へ */
+s = provider_slice ? provider_slice : &local;
+rc = provider_slice ? io_slice_limit(s, NET_RX_WORK_LIMIT_US, net_perf().scan)
+                    : io_slice_begin(s, NET_RX_WORK_LIMIT_US, net_perf().scan);
+if (rc < 0) more = true;           /* pending/due を消費せず共通出口へ */
+else {
+    lock(); pending = link_due = 0; unlock();
+    more = fixed_round(s, provider_slice == NULL);         /* §3。IRQ を許した前景で実行 */
+}
+lock(); more |= pending || link_due; if (more) io_request(IO_SVC_NET_RX);
+rx_finish(); more |= pending || link_due; unlock(); /* 遅延 poll/reset と ticking の解放 */
+if (unbind_due) net_unbind();
+if (!bound) return IO_DONE;
+return bound->poll || more ? IO_MORE : IO_WAIT;
+```
+
+- link FG は通常の既存 NET_RX provider と J の直接待ちで共用。後者は装置・link のロックを持って待たない。IRQ 内から保存先を呼ばない。
+- VFS の呼出し元がバッファを所有し、READ の written は順番どおりそこへ渡した時に立てる。WRITE は worker の保存結果まで待つ。
+- CLOSE エラー・部分書込み・世代変更は既存の部分完了／エラー契約。結果不明の WRITE を再 OPEN しない。
+- F は host_agent が LIST に能力を出し、受信 dispatch→host_bulk、worker 完了→ACK/終端応答を結線。未対応は明示エラー。
+- C/Cw/K は送受信の水位と rid=0 PROBE を今回は維持する。現件＋直前の終端本文に制限しても、古い CREATE/TRUNC/META の再実行禁止には世代内で古さの判定が要る。
+- 既実装の非周回 rid と短 READ 再提示はこれを満たす。rid=0 は次の要求が来ない時に保持を解ける。削減のため wire・両 peer・vector を改める利益は小さい。
+
+### 3　四つの削除単位
+
+|単位|消すもの|残す境界と利用者への影響|
+|---|---|---|
+|裏の救済|nic.c:net_jiffy の裏 demux、link.c の link_irq_rescue_due・link_irq_rescue_tick の due/tick、時刻更新、救済専用プローブと宣言|82557 の IRQ ack/RU 再開、LGY の IRQ ack/OVW、GEM の poll/要求は各装置に残す。切断・世代更新を次の前景が処理|
+|選択取り出し|link.c の link_legacy_op の判定、link_rx.inc の link_rx_pump の rescue 分岐、nic_rx.c の net_rx_take_match の take_match、両 order 配列|両機種同じ FIFO。旧 op の追い越しが消える。link 23枠、SFS 分離、82557 の分割 DMA 配置を保持|
+|予算の巡回|nic.c の rx_service の link_first/rx_first/一巡内 retry、link.c:FG_RX 以下の探索位置 fg_next と巡回|装置→demux→link を一度ずつ。装置固有の有限 scan と一時中断の再要求は維持|
+|測定口|製品 rshell/gshell の begin/echo/result/present、step/cancel/FFI、session.o の常時リンク|同じ測定用シェル構成に命令と後始末を閉じる。通常の serial/LAN 入力・通知・表示・mode 変更はそのまま|
+
+- 固定順の各段にはその段の既存有限処理を一回許す。先頭段が共有 slice を使い切るたびに後段を飛ばす実装は不可。新しい段別割当表も不要。
+```c
+/* fixed_round(s): 一巡に各段を一度。残件は次巡へ渡す。 */
+if (poll_now && bound->fg_service) device = direct ? bound->fg_service(s) : fg_service_with_one_unit_cap(s);
+else if (poll_now && bound->poll) poll_once_under_guard();
+/* direct は装置と別に同じ既存有限 scan/time の demux slice を開始する。 */
+rx_work_from_slice(&b, demux_slice); /* provider は s。used=0、max_units=~0u */
+count = demux_fifo(&b);                    /* take 失敗でも used==0 の先頭引取りを1回許す */
+for (i = 0; i < (direct ? max(1, count) : 1); ++i) if (!link_rx_one()) break;
+deadline_one(); timer_one(); notify_one(); tx_one();
+return device_more || demux_backlog || link_backlog;
+```
+- 装置は既存の idle poll 条件を使い、provider 経由だけ slice の残単位を最大1に制限して呼び、復帰時に元の上限を戻す。demux の2枚目以降には take 成功が必要。link RX 以外の各入口は slice の残りに依存せず、該当する仕事を高々1件進める。残件判定は新着・未処理・送信再試行を含む。H3 の 7455 で装置処理直後に期限切れでも回収済み先頭を渡せる。
+- 一巡の推測（実測前）。連続受信・空き枠あり・時間切れなしなら scan=8 で GEM は最大8枚、82557 は RX の巡で最大8枚、TX 完了と交互なら平均4枚。部分走査・空振りならさらに減る。8.75×10⁶ B/s に許される平均巡長は「実データ B/枚 × 枚/巡 ÷ 8.75」µs。1024 B の最大 bulk DATA で 82557 は468–936 µs、GEM は936 µs。比較用に最大 link payload 1400 B 全部を本文と仮定すれば同じ4–8枚で640–1280 µs、8枚で1280 µs。後者は現 wire の bulk 本文量には使えない。M0 後に未達なら、①メモリまでのコピー回数・バイト数、②host Python の生成・送出間隔、③実際の枚数と一巡の長さ（装置・demux・link）をこの順に測る。
+- link_fg_enter/leave の link_busy と last_fg_jiffy、救済用の last_idle_jiffy 更新を削る。共通入口は ticking が所有する。link_tx_kick の running は独立に TX buffer を守るので送信完了まで保持する。
+- 測定像の選択は build/select.mk の測定構成 と同じ x86 の TICK_PROBE_BUILD=1 または ppc の INPUT_MEASURE_DIAG_BUILD=1 かつ FEATURE_KDEBUG=1。build/programs.mk と build/ppc-user.mk の rshell 用 shell/*.c から session を外し、測定構成だけ戻す。gshell.elf の依存・リンクにも同じ条件を使用。C の命令表・Rust の FFI、step/cancel/present を同条件でコンパイルし、build/programs.mk の GSHELL_FEATURES に測定時だけ Cargo.toml に宣言する lanstim feature を加え、Rust 側は cfg(feature = "lanstim") で切り替える。通常／測定で rshell と session の .o、リンク生成物の出力先を分け、像は選択中の生成物に依存させる。通常→測定→通常の両切替で命令とリンク参照を検査する。
+- link 内は FIFO 受信→期限と再送→通知・制御→通常送出を一巡。bulk 送出失敗で次巡の RX や通知を止めない。
+- 23枠を共有する間に制御が落ちても通知・要求の既存再送を使用。通知と旧窓の番号／ack を bulk bitmap に混ぜない。
+- 82557 は19+4の RFD 配置、LGY は既存 RXQ/ring と PIO の続行、GEM は FIFO 満杯時の保持と次の FG 再開を残す。
+- GEM は有効な装置での slice 中断なら既着 FIFO と残走査数を保持する。満杯時は既着 FIFO を保持し demux 後に走査再開。通常 poll への切替では途中走査を終了。装置なし・READY 喪失・poll 失敗・release は FIFO と途中走査をともに全破棄。
+- transport は前景再開時に link_host_api.inc の link_deadline_step の無進捗期限を評価。全受信済みのローカル読出しを除き、失効した handle を STALE にして同世代では HOSTDOWN を返す。RELEASE が要求再送を引き継ぎ、元の予算で RELACK を待つ。RELACK なら解放し、再送・probe の上限なら link.c の link_timer_step 以下から link_resync へ進み、旧状態を落として HELLO で再確立する。世代変更後の旧 FD は STALE。
+- 操作受付側は既存の2秒間隔で READY を再提示し、新規操作を受ける。結果不明の WRITE は再実行しない。
+- AC-NET-1 に旧 page credit と新 OPEN の枠単位・再送を併記。前景停止と復帰は LAN_OPERATOR に手順を置いて AC から参照。
+
+### 4　順序と規模
+
+各行は半日〜1日を目安にした実装単位。行数は製品・ホストの削除/追加の概算で、試験・文書は別。先に削ってから D の受信先を一つにする。
+
+|順|段・差分見込み（削除/追加）|取り込み条件|
+|---|---|---|
+|M0 前|段1前、Ra266 の現行 /host → メモリを1回採取|本線 PM から実機ノートへ依頼。入力・時計・像 SHA を記録|
+|1a|IRQ 救済 65/10|旧 op を前景だけで処理、既存 tick の装置要求を確認。ppc_link_session weekly の 7450/7455 × early/late 各3回、計12回を PM が取り込み前に確認|
+|1b|測定像 55/35|1a と製品ソースが分離。測定像で実際に begin→present/echo→result|
+|2|FIFO 50/18|1a 後、選択呼出しゼロ、両 queue の wrap と reset|
+|3|固定順 135/45|1a,2 後、待ち内の装置・link 両方が進む。ppc_link_session weekly の 7450/7455 × early/late 各3回、全12回が既存起動判定を通過|
+|4a|E の容量契約整理 80/20|段別容量専用の helper・driver callback と試験を除去、旧 credit と DMA は保持|
+|4b|F の host 結線 5/90|host だけなら2–4a と並行可能。実際の広告有効化は対向 D 完了後|
+|5|D の RX と失効 10/100|3,4a 後。source set に B1/B2 を含め、両機種で同じ wire 判定|
+|6|D の TX と OPEN 固定窓 10/65|ACK、通知と EOF/失敗、両方向の終端まで|
+|7|J の直接待ちと VFS 5/85|5,6,F 後。実メモリへの読出しと部分完了|
+|8|L の両機種接続と回帰 15/65|既存 serial・CD・常駐 mount を各入口で確認後に旧経路整理 M|
+|M0 後|全実装後、同一条件で Ra266 のメモリ読出しを1回採取|本線 PM が実機ノートへ依頼して前値と比較。os32powerpc は直接操作しない|
+
+- registry.toml・ownership.mk と設計本文は共有。並行段は自分の登録差分を同梱し、PM が行単位で順に取り込む。
+- I は実装も登録も0行。E12、C16/C22 比較、予約帳簿、公平性カウンタ、救済中再同期に後続段を割り当てない。
+
+### 5　検査と受入
+
+- 登録の入力と変異の固定一覧を下表に示す。対象登録に covers キーはなく、何を守るかをここに記す。行番号は基点の registry.toml。
+- lan_link_rescue の fixture から前景期限・旧 DATA・通知再送のケースを通常の前景試験へ移し、救済登録とその固有変異を外す。
+- lan_link_contract は救済時刻・引数の型固定を外し、存続する FG/tick 宣言だけを検査する。
+- lan_bulk_queue は sfs_count と FIFO の満杯・空き・wrap・NOSPC/reset を残す。選択位置・空き順序表の変異は消す。
+- lan_bulk_capacity の既存5変異と段別容量 fixture は削除。固定 C の検査は既存 RX／結線試験に加え、単独の全機種容量行列を作らない。
+- nic_dispatch と lan_nic_fg は 旧 retry・救済時刻の目印を削る。shared_first_strict と strict_legacy_take の旧 fixture は固定順で先頭 demux を飛ばす変異に置換。残件再要求・装置 poll 条件は新入口で検査する。
+- 旧容量専用の offline_slots/fifo_empty/legacy_slots、empty_rxq/empty_pages/merged_pages、reserve_twice/stale_rfd と local 対応は容量 API と同時に除去。旧 byte credit の境界を残す。
+- perf_select は現存する scan、PIO、DMA の設定反映を保持。rx_service 旧分岐を指す変異は固定順の同じ設定取得へ移す。
+- e82557_irq/lgy_irq は DMA 後半、IRQ ack、再開要求、OVW、PIO の有限進行を維持。lan_nic_fg の同じ装置 fixture にも同じ期待値を反映。
+- lan_bulk_bench は製品の測定命令を前提とする起動先だけ測定像に変更。lan_bulk_probe は測定像の時計とコピー観測に限定。
+- B1/B2/wire/host_ledger/host_io/fs_meta の vector、欠落・重複、保存順序、INLINE と close 失敗、300回短 read を維持。
+- E の反証は OPEN 後に queue の空きを変えても C 一定、grant は base とともに進むこと。満杯で1枚落として転送終了・バイト一致まで確認。
+- J の境界は 32767/32768/32769、EOF、途中失敗。最後は短い成功後の次呼出しで残り1バイト。通常像では lanstim のリンク参照なし。
+- host 模型では偽時計で同世代 HOSTDOWN、RELACK と再送上限の両分岐、resync→HELLO 後の旧 FD の STALE、操作側の再 READY→新規 read 成功を確認。長い無 syscall 計算中の生存保証と10 jiffy 境界試験は廃止。
+- 実像は LGY/NE2K を NP21/W（本線→pc98emu）、82557 を Ra266（本線→実機ノート）、GEM を QEMU で確認する。各機で READ の OPENED を返した直後、DATA 前に host_agent を停止。J の呼出しが既存の無進捗期限で HOSTDOWN を返すことを記録する。別走行では未完了 handle を保持して syscall なしで1秒超計算し、復帰で要求が続く場合と HOSTDOWN または STALE の後に再 READY する場合の双方を受け入れる。固まらず、新規 read の内容が一致することを確認する。HOSTDOWN の走行では計算前に host_agent を停止する。PC-98 は faulttest.c の do_loop（faulttest loop 2）の較正と spin を使用し、較正後に handle を開き、同一 owner のまま計算する測定入口に結線。PPC は faulttest が pc98 専用なので、この有限 spin と前後の時計採取だけを測定像に入れる。実測の前後差が1秒超の走行を採用する。
+- R の C16/C22 比較を削除。実機受入は Ra266/82557・100Mbps の通常 /host → メモリ、4MiB を ≤32KiB ずつ読み、本文を照合。
+- 同じ測定像・時計で最初の read から最終 read 復帰までを計り、4194304 B ÷ 経過秒の5試行中央値 ≥8,750,000 B/s。各値・最悪値・実 C・drop/再送・SHA も保存。
+- ディスク書込みや memcpy 単体の値は別記。NP21/W・GEM は内容・復帰を確認。非転送時と通常転送中の入力/表示も従前の p95≤50ms、最大≤100ms で測る。
+- 実機性能を通常 CI へ追加しない。変更した検査だけ --mutate、各機種 all と層4検査。weekly は PM の既存枠。今回は設計のみでビルド・実測なし。
+
+#### 基点の登録別目印
+
+|検査・登録行|sources の主要入力（全件は当該行）|消す|残す|置き換える|
+|---|---|---|---|---|
+|lgy_irq|sys/net/link.h、sys/net/nic.h、sys/net/rx_work.c、sys/kern/kstring_c.c、tools/ops/kernel_includes.py|empty_rxq、empty_pages、merged_pages|lgy_irq_strict_demux、ne2k_expired_backlog、restore_eight_rx_slots、count_boundary_page、ignore_ovw_during_drain、restore_nic_tick、poll_curr_on_leave、early_ovw_ack、busy_tx_poll、poll_after_refusal|—|
+|e82557_irq|sys/net/nic.h、sys/include/e82557_dma_layout.h、sys/dev/pci/pci_decode.c、sys/kern/kstring_c.c、tools/prototypes/lan_imports.def|reserve_twice、stale_rfd|e82557_irq_strict_demux、ru_without_take、rfd_without_take、linear_va、linear_pa、link_stays_in_part、reverse_full_el、reverse_nonfull_el、wrong_restart_19、wrong_restart_0、second_alloc_loses_first、release_omits_second、quarantine_omits_first、quarantine_omits_second、rollback_omits_second、unbounded_fg_scan、full_ring_loses_request、restart_eats_rnr、restart_loses_request、drop_loses_request、two_ack_passes、tick_proxy_ack、skip_empty_restart、no_irq_schedule|—|
+|nic_dispatch|sys/dev/net/gem/gem_tx.c、sys/include/e82557_dma_layout.h、sys/kern/machcfg.c、sys/kern/io_work.h、sys/dev/net/ne2000/ne2000.h|offline_slots、fifo_empty、legacy_slots、forget_used_at_retry、restore_irq_rx_rescue|four_gem_slots、wrong_fg_tail、wrong_irq_tail、lost_fifo_retained、lost_scan_retained、released_scan_retained、released_fifo_retained、irq_keeps_scan、small_tx_batch、gem_reuses_lgy_slot、lost_rx_state|repeat_idle_scan（共通出口の bound->poll を落とす）、shared_first_strict|
+|perf_select|sys/include/e82557_dma_layout.h、sys/net/nic.c、sys/net/nic.h、sys/dev/net/gem/gem.h、sys/kern/io_work.h|—|batch_fixed、demux_fixed、open_fixed、request_fixed、wdata_fixed、pio_standard、retain_caps、early_freeze、pc_missing、pm_query_missing、pm_missing、pc_dma、gem_dma|local_fixed、idle_fixed|
+|lan_bulk_bench|userland/diag/lanbench.c、userland/diag/lanbench_core.h、lib/crc32_core.inc、userland/shell/lanbench_session.h、tests/support/fixtures/lan_bulk_bench|—|unsent_period、early_stop、rank、missing、crc_seed|stim_missing|
+|lan_bulk_probe|sys/kern/kdebug/bulk_probe.c、sys/include/kdebug_measure.h、sdk/include/os32/os32_kapi_shared.h、tests/support/fixtures/lan_bulk_bench/probe.inc|—|nested_irq_time、read_size|—|
+|lan_bulk_wire|sys/net/bulk_wire.h、sys/include/endian_le.h、tests/support/fixtures/lan_bulk_host.c、tests/support/fixtures/lan_bulk_vectors.txt、tests/support/fixtures/input_policy/entry.S|—|bitmap_reverse、short_prefix、short_body、base_u16、grant_u16|—|
+|lan_bulk_rx|sys/net/bulk_rx.c、sys/net/bulk_rx.h、sys/net/bulk_wire.h、tests/support/fixtures/lan_bulk_vectors.txt、tests/system/lan_bulk_wire.py|—|advance_bitmap、late_pair、late_timer|—|
+|lan_bulk_host_ledger|tools/host_bulk.py、tests/support/fixtures/lan_bulk_vectors.txt|—|close_error、short_write、retry_received、failure_written、probe_missing、opened_rejected|—|
+|lan_bulk_tx|sys/net/bulk_tx.c、sys/net/bulk_tx.h、sys/net/bulk_wire.h、tests/support/fixtures/lan_bulk_tx_host.c、tests/support/fixtures/lan_bulk_vectors.txt|—|burst_stop、grant_add、ack_origin、early_timeout、normal_abort、lost_failure、short_grant、peer_failure_no_close、closed_overwrites_status|—|
+|lan_bulk_fs_meta|tools/host_fs_meta.py、tools/host_bulk.py、tools/serialfs_host.py、tools/host_tree_manifest.py、tests/support/fixtures/lan_bulk_vectors.txt|—|page_limit、meta_replay、generation|—|
+|lan_link_contract|sys/net/link.h、sys/kern/io_work.h、tests/support/fixtures/lan_link_contract.c|short_clock、rescue_arg、rescue_tick_arg|tick_arg|slice_type（共通 progress_fg の provider slice 引数型を変える）|
+|lan_bulk_capacity|sys/net/nic.h、tests/support/fixtures/lan_bulk_capacity_host.c|ignore_rxq、page_round、control_slot、reservation、window_cap|—|—|
+|lan_bulk_queue|sys/net/nic_rx.c、sys/net/nic.h、tests/support/fixtures/sfs_stale_peer/io.h、tools/ops/kernel_includes.py、tests/support/fixtures/lan_bulk_queue_host.c|lose_order、accept_sfs_match、lose_free_slot、skip_reset_order|sfs_count|—|
+|lan_link_rescue|sys/net/nic.h、sys/net/link.c、sys/net/link.h、tools/ops/kernel_includes.py、tests/support/fixtures/lan_link_rescue_host.c|lose_fg_position、skip_rescue_dispatch、rescue_sets_clock、skip_progress_clock、stamp_empty_budget、skip_fg_clock、late_rescue、ignore_owner、skip_data、second_control、skip_fg_retry_timer|—|lan_nic_fg の共通巡で timer_one を飛ばし、期限到来時の再送欠落を検出|
+|lan_nic_fg|sys/net/link.h、sys/dev/net/gem/gem_tx.c、sys/include/e82557_dma_layout.h、sys/kern/io_work.h、sys/dev/net/ne2000/ne2000.h|local_offline_slots、local_fifo_empty、local_legacy_slots、local_empty_rxq、local_empty_pages、local_merged_pages、local_forget_used_at_retry、poll_before_retry、stamp_failed_take、ignore_rescue_due|local_ne2k_expired_backlog、local_four_gem_slots、local_wrong_fg_tail、local_wrong_irq_tail、local_lost_fifo_retained、local_lost_scan_retained、local_released_scan_retained、local_released_fifo_retained、local_irq_keeps_scan、local_small_tx_batch、ne2k_repeats_shared_unit、unwired_lgy_fg|local_shared_first_strict、poll_each_offline_pass、shared_fg_loses_request、lose_new_due、strict_legacy_take、lose_fg_more|
+|lan_bulk_host_io|tools/host_bulk_io.py、tools/host_bulk.py、tools/serialfs_host.py、tools/host_tree_manifest.py|—|cw_no_virtual、cw_no_trunc、cw_no_need_write、cw_short_write、cw_partial_error、cw_skip_close、cw_read_range、cw_new_offset、cw_short_read|—|
+|tests/sound/midi_link.py|fixtures/midi/link.c の step|net_rx_take_match の stub|MIDI 通知順と再送|link_tick 駆動を新しい前景巡と FIFO stub に変更し同じ通知を検査|
+
+### 6　正本の差し替え
+
+|文書|編集位置と残す記述|
+|---|---|
+|LAN_BULK_DESIGN.md|§2 の wire と C/Cw/K、§3 の bitmap と保存後 grant を残す。§3 の予約・公平性と §5/6 の Tier・段別計算を本案 §2 に置換|
+|同 §7–9・追記|実測入口、依存表、受入表を本案 §4/5 に統合。古い E0b/c 救済・E-cap の実装修正手順を削り、旧見出しには「2026-12-20 取り下げ」と新節参照だけを残す。H2 の DMA 根拠は保存|
+|LAN_OPERATOR_DESIGN.md の前景進行・READY 節|救済・排他・待ちの旧契約を削り、通常 tick の装置 poll と前景要求、前景所有の固定順、所有解除後の待ちに差替え。無 syscall 計算中の失効・前景復帰と操作側の2秒再 READY を両機種共通とし、結果不明 write の扱いを明記|
+|ARCH_COMPAT_CONTRACT.md の AC-NET-1|AC-NET-1 の旧 page credit/MARGIN と frame admission を保持し、bulk の段別予約式を OPEN 固定 C に差し替える。両機種の前景停止・復帰を同じ契約にする|
+|ARCH_COMPAT_CONTRACT.md の AC-NET-2・3|AC-NET-2 は link の受信・再送を前景巡に移す。AC-NET-3 は USER 復帰時の DEC による link_tick を削り、通常 tick は装置要求、link は前景再開時に進行とする。|
+|LAN_OPERATOR_DESIGN.md の AC-NET-2・USER 復帰|両箇所の tick による link 進行・裏の救済を、通常 tick の装置要求と前景での期限評価・再送に更新。|
+|link_wire|op 12–20 の方向、OPEN/OPENED の受信枠が寿命中固定であること、grant の絶対右端、PROBE の2形式を同じ表へ。lanstim は測定像の運用文書へ|
+
+### 7　未決
+
+ユーザー判断は0件。PM には M0 前の採取後に削除段から取り込むことを推奨する。コピー回数の確認と Ra266 受入は測定像と製品経路の結線後に行う。
+
+### 確定 (2026-12-20、Opus の r3 の再確認、PM が反映。往復はここで終わり)
+
+- Opus r3-1 (P1、§2 の J): 転送の link_h は取得の時に req_acked=1・req_due=w_due=wlen=0 とし、新しい状態 LINK_H_BULK を置く。link_timer_step の要求・本文の再送と probe、link_tx_normal は LINK_H_BULK を飛ばす。OPEN・CLOSE・PROBE の再送は B1/B2 の RTO が持つ。link_deadline_step の無進捗の期限と RELEASE の経路だけは共用する。(理由: そのままでは link_timer_step (link.c の req_due) が旧 REQUEST を req_copy ごと送り、STATUS の probe が上限で link_resync して全セッションが落ちる。)
+- Opus r3-2 (P2、§2 の F): F (tools/host_bulk.py) は bulk の rid の RELEASE を受けて台帳の転送を閉じ、RELACK を返す。未知の rid にも RELACK を返す。(期限が切れると link_deadline_step が rel_pending を立てて bulk の rid で RELEASE を送るが、host_bulk.py に release の扱いが無いため。)
+- 指摘 2〜9 は r3 で直ったことを Opus が確認した。
+
+### 段 1a の実装で見つかった欠けの補い (2026-12-20、PM 起草、sol 第 1 回を反映)
+
+欠け (astra の段 1a の報告、基点 b6f1c6e1c の host の模型で再現、resume_ack.c・resume_ack.log):
+- 未 ACK の要求を持ったまま、前景が止まった状態で無進捗の期限 (100 jiffy) を過ぎる。
+- その間に、同じ世代・同じ要求番号の正規の ACK が届いている。
+- 前景が再開し、link_dispatch_fg の巡回の位置 fg_next が FG_RX にあると、ACK が先に処理されて req_acked と progress_tick が更新される。期限の判定は未到来に戻り、STALE・HOSTDOWN を通らない。
+- fg_next が期限の位置にあれば、逆に先に失効する (sol: link.c の link_dispatch_fg の巡回)。
+- 確定設計 §3 の「transport は前景再開時に無進捗期限を評価」の順が、書かれていなかった。
+
+PM 決定 (補い):
+1. どちらの結果も正しい。
+   - 届いている ACK を処理して要求が続くのも、先に失効して HOSTDOWN になり再 READY で張り直すのも正しい。
+   - どちらでも固まらず、ユーザー決定「長い計算の間に切れて戻るのを正とする」の範囲に入る。
+   - 段 1a では、前景の巡回の順に新しい規則・印を足さない (fg_next の今の巡回のまま)。
+2. 段 3 の後の規則。
+   - 段 3 (固定の順) で link の一巡は「FIFO 受信 → 期限と再送 → 通知・制御 → 通常送出」(確定設計 §3) になり、届いている物が先に処理される。
+   - 「再開の後、届いている ACK を処理して要求が続き、HOSTDOWN にならない」の試験は段 3 で足す。
+   - 段 1a の試験は、この二つのどちらかに順を固定しない。
+3. 進捗の条件は今のコードのまま。
+   - 古い世代・別の peer・別の rid の ACK と、req_acked・wseq の条件を満たさない重複の ACK は、進捗にならない (link.c・link_host_api.inc の今の ACK の受理の条件、sol が確認)。
+   - 段 1a はこの条件を変えない。重複の業務の RESPONSE が progress を進める今の振る舞い (link_rx.inc) も変えない。届いた物は host が動いている証拠なので、縮めの範囲で直す物ではない。
+4. host が止まった・切った時の経路 (sol の訂正)。
+   - host は自分から HELLO を出さない (tools/host_agent.py)。
+   - 経路は「guest の無進捗の期限切れ → STALE・同世代は HOSTDOWN → RELEASE の再送 → 上限で link_resync → guest の HELLO → 旧 FD は STALE」(確定設計 §3 の transport の行のとおり)。
+5. 受入 (§5) の読み替え。
+   - 「前景の再開で同世代 HOSTDOWN」の試験は、前景が止まっている間に host から何も届かない場合で取る。
+   - あわせて、届いているのが「古い世代の ACK だけ」「別の rid の ACK だけ」「同じ要求の重複の ACK だけ」の 3 つの場合も、HOSTDOWN になることを host の模型で 1 行ずつ確かめる。どれも host の再起動・遅れ・再送で実際に起きる。
+
+確定 (2026-12-20、Opus のレビュー、PM が反映):
+- Opus P2-1 (5 項に足す): 実像の受入の 2 本目 (未完了の handle を持ったまま、1 秒を超えて計算する) では host が動いているので、計算の間に ACK・RESPONSE・DATA が FIFO に溜まる。このため、同じ順の揺れが実像でも起きる。この走行は「続く」と「HOSTDOWN (または STALE) の後に再 READY」のどちらも合格とし、固まらないことと新しい read の内容で判定する。HOSTDOWN を確かめたい走行は、計算の前に host_agent を止めて取る。
+- Opus P3-1 (1 項に足す): 再開の結果には 3 つ目もある。止まる前に retries==LINK_TRIES で、再開の時に fg_next が FG_TIMER にあると、link_resync → link_drop_all で STALE になる。その後 HELLO で戻るので、これも正しい結果とする。host の模型の HOSTDOWN の試験は retries<LINK_TRIES を前提に置く。
+- Opus P3-2 (5 項の 3 つの場合): fg_next=FG_RX (link_init の初期値) を前提にして、ACK を期限の判定より先に処理させる。重複の ACK の場合は、前もって req_acked=1・wlen=0 にしておく。こうしないと、進捗の条件が崩れていても試験が通ってしまう。
+- 補いはこれで確定する (sol 1 回・Opus 1 回)。実装の取り込みで LAN_BULK_DESIGN.md の縮めの節の末尾に「段 1a の実装で見つかった欠けの補い」として写す。
+
+### 段 1a の取り込みで見つかった欠けの補い 2: link の残件がある間は眠らない (2026-12-21)
+
+確定の経緯: 段 1a の実装の後、CI の像の中で PowerMac の link-sh の構成が 7455 でだけ落ちた (ppc_link_session の READY 欠落、ppc_usb_lan の RELEASE の遅れ。基点 b6f1c6e1c と 7450 は通る)。ユーザー指示 (2026-12-20「fable だけで調査解決」) で Fable が計測して原因を固めた。ユーザー決定 (2026-12-21「手本の実装にその手当があるならそれは採用で。」) により、手本にある形 (b) を採った。レビューの道はユーザーが「Fable だけ」を選んだ (sol・Opus の往復なし、PM が写す)。
+
+1. 原因 (計測で確認)。
+   - 7455 は NAP から戻った直後の一巡で、NET_RX の slice (120us) が始めから時間切れになる (io_dispatch の入口から net_rx_idle まで 7450 は 4〜37us、7455 は 150us〜2.5ms)。
+   - link_dispatch_fg (sys/net/link.c) は全部の仕事に take が要るので、何も進めずに IO_MORE を返す。
+   - idle_wait_step (sys/kern/idle_work.c) は残件を見ずに NAP するので、次の一巡もまた復帰の直後になり、HELLO の再送と RELEASE の送信が進まない。段 1a の前は IRQ0 の救済がこれを隠していた。NIC の送信拒否ではない。
+2. 規則 (2026-12-21 に PR #17 の本線のレビューを受けて書き直し): 前景の待ちは、**すぐ進められる** link の残件がある間は休まずにもう一巡する。残件が無いか、残りが**送信完了待ち**だけなら今までどおり休む。
+   - すぐ進められる残件: 直前の前景の一巡で link_dispatch_fg が IO_MORE を返した (予算切れで take できなかった場合を含む)。予算切れの再巡はこれで保つ。
+   - 送信完了待ち: 一巡の中で NIC が送信を断り (GEM の ring 満杯、82557 の TX_ISSUED、NE2K の TXQ 満杯)、残りがその送信だけの時。link_dispatch_fg は IO_WAIT を返す (link.h の契約「入口から処理できる作業がなければ IO_WAIT」のとおり)。再び試すのは装置の要求か次の tick の前景 (net_jiffy が link_due と io_request を立てる)。空回りしない。
+   - 当てる待ち: idle_wait_step (sys/kern/idle_work.c) と、ring3 の待ちの `_halt` の 3 か所 (sys/kern/exec/exec_schedule.inc)。どちらも `!net_rx_recent(5ms) && !net_link_backlog()` の時だけ休む (機種の間で揃える、POLICY_DEV §10、本線 PM 決定)。
+   - §2 の J の待ち (`result != IO_MORE` の時だけ待つ) と同じ規則を共通の待ちに当てたもの。
+   - 口: `int net_link_backlog(void)` (sys/net/nic.c・nic.h)。既存の link_more を返す (bound の時だけ)。
+   - 一巡の中の段の順・slice・take の規則は変えない (段 3 は前に出さない)。IRQ0 には何も戻さない。
+3. 手本 (残件がある間は眠らない):
+   - OpenBSD sys/kern/kern_sched.c `sched_idle` 142-209 (190-206)、版 b907757ada4d。macppc/locore.S `cpu_idle_enter`・`cpu_idle_cycle` 139-194。
+   - NetBSD sys/kern/kern_idle.c `idle_loop` 82-91、版 36eddebcc36c。
+   - FreeBSD powerpc/cpu.c `cpu_idle` 725-753、版 6eae951cd51b。
+   - 送信完了待ちは空回りせずに待つ: FreeBSD sys/dev/gem/if_gem.c `gem_start_locked` 1314-1369 (1322 で OACTIVE なら戻る、1340 で ring が埋まれば IFF_DRV_OACTIVE を立てる)、`gem_tint` 1372-1483 (1469-1472 で枠が空いたら OACTIVE を下ろして送信を再開)。OpenBSD sys/dev/ic/gem.c `gem_start` 1710- (1737 ifq_set_oactive)、`gem_tint` 1646-1681 (1679-1680 ifq_restart)。
+   - 手本にある別の手当て (a)「受信の枠が取れなくても送信・期限を進める」(FreeBSD if_fxp.c `fxp_intr_body` 1838-1915、gem_intr の NetBSD 2159-2194・OpenBSD 1123-1149・FreeBSD 1686-1735) は、段 3 の規則を前に出す形になるので採らない。(b) だけで 3 検査が通った。
+4. 試験と変異 (検査 lan_nic_fg): tests/support/fixtures/lan_idle_backlog.c (実物の idle_work.c で、残件あり → 眠らない・無し → 眠る・直近受信 → 眠らない)、nic_dispatch の観測 63〜65 (IO_MORE・時間切れの後は 1、IO_DONE の後は 0)。変異 sleep_with_backlog・backlog_hidden。送信完了待ちの区別は lan_link_fg_host.c の「TX を一度断る模型」(断られた後は IO_WAIT、予算なしの一巡は IO_MORE)、変異 tx_wait_spins。
+5. 同じ取り込みの別の直し: PowerMac の起動の 2 秒の待ちと診断像の輪に idle_work_run を足す (前景を一度も呼ばない輪があり b04_boot_lifetime が期限切れ)。b04 の計器は媒体待ちの 2 周目で観測が消える誤りを直す。
+6. 残し: NAP の復帰直後に時計が進む仕組みは QEMU の内側 (GPL のため読まない) で、実機 7455 は未確認。
+
+### 段 1a の取り込みで見つかった欠けの補い 3: close の中で送る (2026-12-21)
+
+確定の経緯: 補い 2 の後、触った検査 47 件を並べた回で ppc_usb_lan が 7455 で 1 回落ちた (RELEASE が 228 tick、幅 80〜200)。Fable が負荷を掛けて再現し、原因を固めた。レビューの道は補い 2 と同じ (Fable だけ、PM が写す)。PM 決定: 既存の注記「close は送信せず」を改める (構造の変更ではない)。
+
+1. 原因: 内訳は WDATA → 期限・close 100 tick、close → RELEASE の送信 128 tick。close の後、前景は RAM の root の読み出し (sys/kern/dev/install_management.c の transfer と memcpy) に入り、協調点に戻らない (同じ区間が 7450 で 0.19 秒、7455 で 1.26 秒)。RELEASE は次の link_host_open の TX の試しで初めて出ていた。段 1a の前は IRQ0 の救済が出していた。
+2. 規則: link_host_close (sys/net/link_host_api.inc) は、open・write と同じく link_tx_kick() を呼び、ACK → RELEASE をその場で試す。NIC が断った時は今までどおり専用のスロットに残り、次の前景の巡回で送る。前景だけで、段の順は変えず、IRQ には戻さない。
+3. 手本: FreeBSD sys/netinet/tcp_usrreq.c `tcp_disconnect()` 2586-2614 (2609-2612 で tcp_usrclosed の後に close の呼び手の中で tcp_output_nodrop)、版 6eae951cd51b。
+4. 試験と変異: lan_link_fg_host.c に「close の直後、前景の一巡なしで RELEASE が出る」、変異 close_without_tx (検査 lan_nic_fg)。TX を一度断る模型で、ACK → RELEASE の順・断られた後の持越し・RELACK までの枠の再利用禁止を確かめる (変異 close_ack_lost・refused_release_dropped・release_slot_reused)。
+5. 残る性質: 協調点に戻らない長い前景の間、link のほかの仕事 (期限・再送・受信) は進まない。ユーザー決定「長い計算の間に切れて戻るのを正とする」の範囲。link_host_owner_exit には kick を足さない (今回の経路ではない)。

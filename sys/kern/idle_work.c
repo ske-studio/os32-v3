@@ -46,7 +46,9 @@ void idle_wait_step(void)
 {
     if (!_irq_enabled() || kctx_irq_depth != 0) return;
     idle_work_run();
-    if (!net_rx_recent(NET_RX_ACTIVE_MS)) {
+    /* Rest only when no link work is left runnable: a round whose slice had
+     * already run out (the first one after a nap) is followed by another. */
+    if (!net_rx_recent(NET_RX_ACTIVE_MS) && !net_link_backlog()) {
         BULK_OBSERVE(unsigned long long start = bulk_stamp();)
         _idle();
         BULK_OBSERVE(bulk_end(BP_IDLE, start);)

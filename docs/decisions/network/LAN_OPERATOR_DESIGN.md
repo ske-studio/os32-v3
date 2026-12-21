@@ -14,7 +14,7 @@
 ## r2→r3 の変更
 - N1: capture中もkbdの30秒期限を維持し、入力を閉じる段・試験・変異を追加。
 - N2: X7/X8をPPC像変更と明記し、console_logのflag所有を統一、kbootリンクとQ最小回帰を追加。
-- N3: PPCのlink_tickをtick登録から呼び、時計をtick_countへ統一、GEM RX上限を維持。
+- N3: PPCの装置要求をtick登録から行い、時計をtick_countへ統一、GEM RX上限を維持。
 - N4: 初回link像はP1＋LOGとし、FB帯にHELLO送信/確立の印を追加。
 - N5: 1文字PRINTの最悪容量とレコード数境界を明記し、既定切替前のhsync実測・必要時増量を必須化。
 - N6: READYに直近実行ID/状態を追加し、UNKNOWNの遅延OUTで結果を確定。
@@ -51,7 +51,7 @@
 - EtherType **0x88B5**、既存link v2を使う。新しいEthernet型・GSERIAL型・任意execサービスを追加しない。NOTIFYはコマンド、REQUEST/WDATAは結果を運ぶ。
 - 操作番号を **65534=rshell、65533=GSERIAL、65532=PPC診断** と固定予約（名前なし）。Registryの上限を65531へ変更しLISTに載せない。通知wireは既存のまま、Notifyに番号指定の内部入口を足す。
 - mailboxのservice=65535検索では上記3番号を飛ばす。明示番号の取得だけが消費できる。購読・複製は作らず、rshell/gshell/診断の前景所有者を各1つに固定する。
-- host_generationは現在のALIVE/HELLOと同じ。ゲストは操作受付準備時に `RSH READY <boot-token> <mode> 1 <last-id|none> <idle|running|done>` をhost_openで送り、mode=cui/gui/diagをagentが覚える。READYの200本文はhost_generationと対応操作番号を返し、ゲストはそれをhost_notice_readの世代指定に使う（世代不一致なら再READY）。boot-tokenは起動識別用128bit表記で認証ではない。last-id/状態は直近実行のhost_generationに紐づけ、世代変更時はnone/idle。AGAIN/STALEなら前景から2秒ごとに再READY（待ちでlinkを止めない）、世代更新後も同じ規則とし後起動agentへ復帰する。
+- host_generationは現在のALIVE/HELLOと同じ。ゲストは操作受付準備時に `RSH READY <boot-token> <mode> 1 <last-id|none> <idle|running|done>` をhost_openで送り、mode=cui/gui/diagをagentが覚える。READYの200本文はhost_generationと対応操作番号を返し、ゲストはそれをhost_notice_readの世代指定に使う（世代不一致なら再READY）。boot-tokenは起動識別用128bit表記で認証ではない。last-id/状態は直近実行のhost_generationに紐づけ、世代変更時はnone/idle。AGAIN/STALEなら前景から2秒ごとに再READY（待ちでlinkを止めない）、世代更新後も同じ規則とし後起動agentへ復帰する。両機種とも、長い計算で失効した場合は前景復帰後に再 READY し、新しい read を受ける。結果不明の write は再実行しない。
 - agentはHELLO確立と対応READYを見てからCLIへ送信可を返す。HELLO切断・世代変更・ゲスト再起動でREADYと保留操作を無効化し、旧結果を新操作に流用しない。
 - kind=1は実行、kind=2は無実行の準備照会。rshell dataは `id8 SP command LF`、commandは最大126B・ASCII可視文字、1行のみ。空行はCLIで無送信、ESC/NUL/複数改行/過長は実行前拒否。
 - GSERIAL dataは既存 `SOH id8 SP body LF`（既存bodyを含む行上限128Bを維持）。各通知は236B以内。kindの追加はNOTIFYの用途値であり新wire型ではない。
@@ -141,8 +141,8 @@ u32 link_platform_now(void); /* 共通tick_countを使用、10ms、周回比較�
 u32 link_platform_lock(void); void link_platform_unlock(u32 saved);
 void link_platform_idle(void); /* 前景専用、再入禁止。IRQ/送信内から待たない */
 /* sys/platform/powermac/nic_gem.c: GEMをNetNicOpsへ、既存DMA/reset/PHYを再利用 */
-/* PPCもPC98_TICK_LINKと同じtick枠へtick_registerでnet_jiffyを登録し、そこからlink_tickを駆動。
- * USB の usbp_tick_attachと同じ基盤を使う。共通 NIC は `idle_work_run` の FG1 の地点 (待ち・syscall 入口・`net_tx` の後) からも poll と link_tick を1msに1回まで行う。
+/* PPCもPC98_TICK_LINKと同じtick枠へtick_registerでnet_jiffyを登録し、装置 poll と前景要求を駆動。
+ * USB の usbp_tick_attachと同じ基盤を使う。共通 NIC は `idle_work_run` の FG1 の地点 (待ち・syscall 入口・`net_tx` の後) から受信・期限・再送を進める。
  * link像ではGEM RX/TXもx86のnet_jiffyと同じtick枠で汲む(1回TX回収8/RX8の上限は維持)。
  * 前景のpm_lan_pollはlink像のRXに触らない(A1)。 */
 ```
@@ -159,15 +159,15 @@ P1 系列を含む main `4e0e8b1e` の実物を確認した。契約 ID は `doc
 - 1 frame の admit には `LINK_MAXFRAME_PAGES=6` (`sys/net/link.h`) が必要なので、NIC 側だけでも margin と合わせて最低18ページ (4608B) が要る。これは6ページの frame を admit する閾値であり、credit が正になるだけなら13ページでよい。本文リング側の空きも必要。host は未 ACK の各 frame を実長 (Ethernet + link header + payload、NE2000 の受信 header/FCS 8B を含む) の256B切上げで見積もり、次の frame に残り6ページ以上ある間だけ送る。512B本文は3ページなので credit 11で2本を送れる。共通 RX queue (`sys/net/nic_rx.c` の `RX_SLOTS=4`) の枠数も守り、EOF の1枠を除いて未 ACK DATA は最大3本とする。
 - NE2K (LGY-98) は ring と queue の空きの小さい方 (`sys/dev/net/ne2000/nic_lgy98.c`〜`lgy_credit()`)、e82557 は空き frame 数×frame 長 (`sys/dev/net/e82557/nic_e82557.c`〜`nic_credit()`) を byte で返す (`sys/net/nic.h`)。
 - GEM は4枠の FIFO、credit は空き枠×1514B (`sys/platform/powermac/nic_gem.c`〜同ファイル内)。空なら6056B＝23ページ (切り捨て)、1枠保留なら4542B＝17ページ。後者は4608B未満で margin 後5ページとなり、6ページの frame は admit されない。閾値に近い容量と保留時境界の受入は F5 に残す。
-- **AC-NET-2**: RX の所有者は共通 NIC 1つ。共通 NIC の poll と link の進行は tick と、`idle_work_run` の FG1 の地点 (待ち・syscall 入口・`net_tx` の後) から1msに1回まで行う (`tick_clock_ms`、同じ ms の再呼出は demux のみ)。IRQ 内・EE/IF=0 の前景からは進めない。tick の `net_jiffy` と保留分の `rx_finish` (`sys/net/nic.c`、`sys/platform/powermac/link_platform.c`)。前景の `pm_lan_poll` は独自に RX を汲まない (P1g A1)。`poll` は空き枠があるときだけ `gem_rx` を一度呼ぶ (`sys/platform/powermac/nic_gem.c`〜同ファイル内)。内部走査は最大8 descriptor (`sys/dev/net/gem/gem_rx.c`)、TX 回収の予算も8 (`sys/platform/powermac/nic_gem.c`)。外側 work の `NET_RX_SCAN_MAX=8` (`sys/net/nic.h`) と掛けても1回の poll の GEM descriptor 走査は最大8のまま。共通 RX queue の容量は `RX_SLOTS`・`RX_FRAME_BYTES` (`sys/net/nic_rx.c`〜同ファイル内) が正。
-- **poll の持越し**: `net_tick` が `ticking` のため NIC の poll を飛ばしたら `poll_due` を立てる。複数回の要求は1回にまとめ、`rx_finish` が IRQ を保存して禁止したまま、`ticking` を保持して `poll_due` を消し、`bound->poll()` と `net_rx_schedule()` を各1回行ってから保留した `link_tick` を処理する。通常の tick で poll を実行した場合も保留分を消化し、bind/unbind では保留を消す。GEM・e82557・LGY-98 で共通とし、NIC 内の回数上限は変えない。x86 の tick 内救済は既存の `tick_budget` 判定に従う demux だけで、poll を追加しない。
-- 前景の進行は `ticking` の排他内で poll、有限 demux、`rx_finish` の link_tick の順。RTO は既存の jiffy のまま。前景 TX は同じ68周上限を守り、tick_budget は tick 外では非アクティブ。x86 の待ちは `_idle`/`_halt` で PIT 等の割り込みまで眠り、空回りしない。この協調点で `last_idle_jiffy` を更新するので、tick の `LINK_RX_IDLE_RESCUE_JIFFIES=2` 救済 demux と重ならない (救済は poll を追加しない)。
+- **AC-NET-2**: RX の所有者は共通 NIC 1つ。通常 tick は装置 poll と前景要求を行う。link の受信・再送は FG1 の協調点で進む。前景の `pm_lan_poll` は独自に RX を汲まない (P1g A1)。`poll` は空き枠があるときだけ `gem_rx` を一度呼ぶ (`sys/platform/powermac/nic_gem.c`〜同ファイル内)。内部走査は最大8 descriptor (`sys/dev/net/gem/gem_rx.c`)、TX 回収の予算も8 (`sys/platform/powermac/nic_gem.c`)。外側 work の `NET_RX_SCAN_MAX=8` (`sys/net/nic.h`) と掛けても1回の poll の GEM descriptor 走査は最大8のまま。共通 RX queue の容量は `RX_SLOTS`・`RX_FRAME_BYTES` (`sys/net/nic_rx.c`〜同ファイル内) が正。
+- 非共有 poll の持越しは一回にまとめ、rx_finish で poll・前景要求・保留 reset を処理する。
+- 前景の rx_service が NIC を所有して demux と link の仕事を進める。待ちは所有解除後に行う。
 - 本文待ちの WINDOW はハンドルごとに同じ ms (`tick_clock_ms`)・同じ credit では1本までとし、credit の変化は同じ ms でも次の link 進行で直ちに広告する。最終送信の ms/credit は NIC 受理時だけ更新し、拒否なら保留する。x86 は PIT 1回で ms が10進むため広告本数は jiffy 単位の間引きと同じ。RTO は jiffy のまま。host_agent の絶対 credit・累積 ACK・ACK 不変 WINDOW 8回での再送は従来のまま。
 - tick 文脈の時間予算は共通 `tick_budget` の枠に従う (`sys/platform/powermac/link_platform.c`、`sys/net/nic.c`)。回数上限だけで時間の適合を宣言せず、GEM の時間予算の実測は F5 へ送る。
-- **前景からの即時 TX**: `link_host_open`・`link_host_write` が要求を受理して送信待ちの印を立てた直後、IRQ 状態を保存した排他区間で `link_tx_kick` を1回呼ぶ。link 初期化済み・IRQ 外 (`kctx_irq_depth == 0`)・再入なしの場合だけ `link_tx_round` を1回実行し、送信待ちがなければ直ちに戻る。前景では `tick_budget` の時間制限は動かず、回数上限は `2 * (8 * 4 + 2) = 68` 周。各周の送信は最大1本で、送信待ちなし・2種類連続で送る物なし・NIC 拒否でも停止する。NIC の未完了枠が空で回収が進まない場合、e82557 は1本、LGY-98 は TXQ 4本、GEM は31本で満杯になり、次の試行で止まる（既存の占有分だけ少なくなる）。e82557 は送信口でも完了を回収するため、完了が進む場合も含む絶対上限は68周であり、本数から時間上限を推定しない。IRQ を止める時間の実測は F5 で確認する。syscall 内の EE=0 も IRQ 文脈とは区別され、この TX は進む。W3 の実行文脈の扱いには、この即時 TX と、tick または `idle_work_run` の FG1 の地点 (待ち・syscall 入口・`net_tx` の後) で進む RX・期限処理を分けて結線し、通常 syscall を FG1 で共通 dispatch に渡す AC-CTX-1 と、FG0 の許可状態を保存・復元する AC-CTX-3 の契約は維持し、EE=0 での即時 TX を syscall 入口の FG1 適合の代わりにしない。適合の確認は W3/F5 の受入に従う。
+- **前景からの即時 TX**: `link_host_open`・`link_host_write` が要求を受理して送信待ちの印を立てた直後、IRQ 状態を保存した排他区間で `link_tx_kick` を1回呼ぶ。link 初期化済み・IRQ 外 (`kctx_irq_depth == 0`)・再入なしの場合だけ `link_tx_round` を1回実行し、送信待ちがなければ直ちに戻る。前景では `tick_budget` の時間制限は動かず、回数上限は `2 * (8 * 4 + 2) = 68` 周。各周の送信は最大1本で、送信待ちなし・2種類連続で送る物なし・NIC 拒否でも停止する。NIC の未完了枠が空で回収が進まない場合、e82557 は1本、LGY-98 は TXQ 4本、GEM は31本で満杯になり、次の試行で止まる（既存の占有分だけ少なくなる）。e82557 は送信口でも完了を回収するため、完了が進む場合も含む絶対上限は68周であり、本数から時間上限を推定しない。IRQ を止める時間の実測は F5 で確認する。syscall 内の EE=0 も IRQ 文脈とは区別され、この TX は進む。W3 の実行文脈の扱いには、この即時 TX と、`idle_work_run` の FG1 の地点 (待ち・syscall 入口・`net_tx` の後) で進む RX・期限処理を分けて結線し、通常 syscall を FG1 で共通 dispatch に渡す AC-CTX-1 と、FG0 の許可状態を保存・復元する AC-CTX-3 の契約は維持し、EE=0 での即時 TX を syscall 入口の FG1 適合の代わりにしない。適合の確認は W3/F5 の受入に従う。
 - **AC-NET-3**: `LINK_RTO_TICKS=20` (200ms)・`LINK_TRIES=5` (`sys/net/link.h`)。RTO は NIC 受理から数え、`link_platform_now` は論理100Hzの jiffy (`sys/hal/net/link_platform.h`)。PowerPC も `tick_count` を返す (`sys/platform/powermac/link_platform.c`)。実測は `docs/tasks/ppc/TASK_PPC_LAN.md` にあり、独自の時計を増やさない。
 - close の保留 ACK は link-closeack (main `9e39176a`) で修正済み。`link_free_handle` が `rel_want_ack`・`rel_ack_seq` を保存 (`sys/net/link_host_api.inc`〜同ファイル内) し、NIC が受理するまで保留して RELEASE より先に送る (`sys/net/link.c`〜`link_tx_control()`)。
-- PowerPC の USER は EE=1 (`sys/arch/ppc/exec_enter.S`)。USER に戻るたび DEC から共通 tick 枠の `net_jiffy` と `link_tick` が進む (`sys/arch/ppc/kernel_dec.c`、`sys/net/nic.c`)。syscall 内 (EE=0) では DEC による RX・期限処理は進まないが、前景の open・write による即時 TX は進む。**W3 (実行文脈ごとの約束) ではこの区別を突き合わせ、syscall 内の RX・期限処理の進行を即時 TX で保証したとは扱わない**。idle の復帰契約は ARCH_COMPAT §2、実装の整合は F2b が担当する。
+- 両機種とも syscall のない計算中は装置 tick が進む。前景再開時に link が期限と既着フレームを処理し、無進捗の期限を越えた要求は切れ得る。
 
 ## 6. terra に出す段（各依頼1〜3ファイル・400行以下）
 行数は手書き製品差分の上限予算。各行を別依頼とし、同じ機能の検査も合計400行に収まらなければ契約試験/受入台本を別依頼へ分ける。生成物は機械生成の行数を別記し、手編集しない。

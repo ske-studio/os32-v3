@@ -92,10 +92,7 @@ int tick_probe_call(void *buf, unsigned int size)
             kprintf(7, "\n");
         }
         kprintf(7, "mtrr-last-caller=0x%08x\n", (unsigned int)s->wc_caller[bank]);
-        cycles("net-worst", s->net[bank].total);
-        for (unsigned int i = 0; i < TP_NET_COUNT; i++)
-            cycles((const char *const[]){"demux", "rx-pump", "deadlines", "timers", "tx-round", "notify"}[i], s->net[bank].part[i]);
-        kprintf(7, "\nif0-worst-caller=0x%08x\n", (unsigned int)s->if0_caller[bank]);
+        kprintf(7, "if0-worst-caller=0x%08x\n", (unsigned int)s->if0_caller[bank]);
         for (unsigned int i = 0; i < TP_DEVICE_COUNT; i++)
             for (unsigned int j = 0; j < TP_CONTEXTS; j++) {
                 const struct tp_device *d = &s->device[bank][i][j];

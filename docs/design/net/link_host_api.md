@@ -4,7 +4,7 @@
 ソース: `sys/net/link_host_api.inc` (`sys/net/link.c` が取り込む)・`sys/net/link.h`・`sys/net/link_rx.inc`・`sys/kapi/kapi_host.c`・`sdk/include/os32/os32_kapi_shared.h`
 
 KAPI の `host_open`・`host_status`・`host_read`・`host_write`・`host_close` の実体。どれも待たない。
-プロトコルを進めるのは `link_tick()` だけで、ここは状態を読み書きするだけ。CPL3 のポインタの検査と写しは `sys/kapi/kapi_host.c` が行う。
+プロトコルを進めるのは前景の一巡の `link_dispatch_fg()` (NIC 共用層の `IO_SVC_NET_RX` から、[nic](nic.md)) で、ここは状態を読み書きし、`host_open`・`host_write`・`host_close` だけが送信をその場で 1 回試す (`link_tx_kick`)。IRQ からは進めない。CPL3 のポインタの検査と写しは `sys/kapi/kapi_host.c` が行う。
 経路 (NIC・link・SFS) はアプリから隠す。要求の行は任意の `<service> <verb> [args]` で、KAPI は汎用のまま。
 
 ## 容量
@@ -27,7 +27,7 @@ KAPI の `host_open`・`host_status`・`host_read`・`host_write`・`host_close`
 - 本文を全部受けた後は、ローカルの読み手だけが残るので期限を見ない。
 - 期限切れのハンドルは STALE の状態にして送受信とタイマーから外し、要求・本文の再送の代わりに RELEASE を出す。RELEASE の再送は元の予算 (RTO・PROBE の残り) を引き継ぎ、前倒ししない。
 - セッション全体の張り直しは従来の条件だけ: 再送 `LINK_RTO_TICKS` (200ms) × `LINK_TRIES` (5)、または PROBE `LINK_PROBE_TICKS` (1 秒) × `LINK_PROBE_MAX` (5)。要求の期限を理由に早めない。
-- `close` は通信を待たずにローカルで解放できる。owner の終了は `link_host_owner_exit` が回収する。
+- `close` は通信を待たずにローカルで解放できる。保留の ACK と RELEASE は専用の枠に積み、その場で NIC に渡してみる (ACK → RELEASE の順)。NIC が断れば枠に残り、次の前景の一巡で同じ順に送る。枠は RELACK (または再同期) まで再利用しない。owner の終了は `link_host_owner_exit` が回収する。
 
 ## 境目
 

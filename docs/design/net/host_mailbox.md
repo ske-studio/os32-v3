@@ -12,9 +12,9 @@
 
 - 64 枠 × 256B (`HostNotice`) を起動時にヒープから 1 回確保する (`host_mailbox_init`、`sys/platform/pc98/kernel_boot_memory.inc` の `kernel_boot_lan` が NIC を始める前に呼ぶ)。確保に失敗したら通知の口は `NOSYS`、通信そのものは続ける。像に初期化済みの配列を置かない。
 - 到着順の添字の列、投入の通番 `serial` (1 から)、捨てた数 `dropped`、今の世代、最新の ALIVE の 1 枠、ALIVE の観測 (`struct HostAlive`)。
-- すべての読み書きは IF を保存して短い cli 区間で行う。IRQ0 (link の tick) からの `put` と task からの取り出しが交わるため。
+- すべての読み書きは IF を保存して短い cli 区間で行う。link の受け手 (前景の一巡) の `put` と、取り出しの状態を割り込みに崩されないため。
 
-## 入れる (`host_mailbox_put`、IRQ0 から)
+## 入れる (`host_mailbox_put`、link の受け手から)
 
 - 満杯なら最古を捨てて `dropped++`。
 - 世代が変わったら、それまでの知らせを全部捨てて `dropped` に足す (最新の ALIVE は 1 回だけ数える)。

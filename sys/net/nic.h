@@ -78,6 +78,12 @@ int net_rx_service_slice(struct io_slice *slice);
 /* Keep foreground RX active for this long after an accepted OS32 frame. */
 #define NET_RX_ACTIVE_MS 5u
 int net_rx_recent(u32 window_ms);
+/* Nonzero while the last foreground round left link work that can run now
+ * (link_dispatch_fg returned IO_MORE, including a slice with no time left).
+ * A foreground wait must take another round instead of sleeping. Zero when
+ * only frames the NIC cannot take yet are left: that wait may sleep until
+ * the device request or the next tick. */
+int net_link_backlog(void);
 void net_rx_batch_begin(void);
 /* Returns zero if another batch already owns the receive budget. */
 int net_rx_batch_begin_slice(struct io_slice *slice);

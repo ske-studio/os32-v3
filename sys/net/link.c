@@ -1,9 +1,6 @@
 #include "kdebug_measure.h"
 #include "sys/kern/irq/tick_budget.h"
 #include "sys/hal/time/tick_clock.h"
-#ifdef TICK_PROBE
-#include "sys/kern/time/tick_probe.h"
-#endif
 /* ======================================================================== */
 /*  LINK.C — OS32 リンクプロトコル v2 (非ブロッキング)                        */
 /*                                                                          */
@@ -11,7 +8,7 @@
 /*  NIC 共用層が駆動・送信・credit を所有する。                               */
 /*                                                                          */
 /*  設計の 3 本柱:                                                           */
-/*   (1) RX・期限処理は link_tick() (tick と FG1 の協調点、期限は jiffy)。   */
+/*   (1) RX・期限処理は FG1 の協調点で進める (期限は jiffy)。   */
 /*       KAPI は待たず、前景の open/write は TX だけを直ちに試す。      */
 /*   (2) KAPI と `link_tick` の排他は **IF 保存復元の短い cli 区間**          */
 /*       (link_platform_lock / link_platform_unlock)。区間内では待たない。       */
@@ -60,8 +57,7 @@ static int mac_eq(const u8 *a, const u8 *b)
 /* ======================================================================== */
 static u8  link_my_mac[ETH_ALEN];
 static int link_ready = 0;          /* link_init 済み (= link_tick が働く) */
-static int link_busy;
-static u32 last_fg_jiffy;
+
 static u8  link_txbuf[LINK_ETH_HDR_LEN + LINK_HDR_LEN + LINK_MAX_PAYLOAD];
 static u8  link_rxbuf[LINK_RX_BUFFER_SIZE];
 
@@ -247,7 +243,7 @@ static int link_send(u8 op, u8 flags, u32 seq, u32 ack, u32 rid,
  * the same callback, and permits at most one actual send in its unit. */
 enum link_step { LINK_ALL, LINK_PROBE, LINK_ONE };
 static enum link_step notify_step;
-static int notify_pending;
+static int notify_pending, notify_refused;
 /* Notification control is independent of request handles and byte credit. */
 int link_notify_control(u8 op, u32 ack, u16 window)
 {
@@ -260,10 +256,11 @@ int link_notify_control(u8 op, u32 ack, u16 window)
         notify_step = LINK_PROBE;
     }
     le_write16(payload, window);
-    return link_send(op, 0, 0, ack, LINK_NOTIFY_RID,
-                     op == LINK_OP_WINDOW ? payload : 0,
-                     op == LINK_OP_WINDOW ? LINK_WINDOW_LEN : 0)
-           ? 0 : OS32_ERR_AGAIN;
+    if (link_send(op, 0, 0, ack, LINK_NOTIFY_RID,
+                  op == LINK_OP_WINDOW ? payload : 0,
+                  op == LINK_OP_WINDOW ? LINK_WINDOW_LEN : 0)) return 0;
+    notify_refused = 1;
+    return OS32_ERR_AGAIN;
 }
 
 /* ======================================================================== */
@@ -465,7 +462,7 @@ static int link_tx_control(void)
         for (k = 0; k < LINK_CTRL_KIND_COUNT; k++) {
             u8 kind = (u8)((e->ctrl_cursor + k) % LINK_CTRL_KIND_COUNT);
             if (kind == LINK_CTRL_RELEASE && e->rel_due) {
-                /* close は送信せず、専用スロットで ACK → RELEASE を守る。
+                /* close は専用スロットに積んで TX を試すだけ。ここで ACK → RELEASE の順を守る。
                  * NIC が拒否したときも ACK を残して次の巡回で試す。 */
                 if (e->rel_want_ack) {
                     if (!link_send_ex(LINK_OP_ACK, 0, link_sess, e->rel_epoch,
@@ -581,66 +578,14 @@ static void link_tx_kick(void)
 /*  link_tick — RX・期限処理と TX を駆動 (tick と FG1 の待ち、期限は jiffy)。                */
 /*  前景の open・write は TX だけを直ちに試す。                             */
 /* ======================================================================== */
-static void link_tick_round(int rescue)
-{
-    if (!link_ready) return;
-    /* net_tick owns the bound-NIC/reentry guards and invokes us with IF=0. */
-#ifdef TICK_PROBE
-    tick_probe_net_begin(TP_NET1);
-#endif
-    link_rx_pump(rescue);
-#ifdef TICK_PROBE
-    tick_probe_net_end(TP_NET1);
-#endif
-#ifdef TICK_PROBE
-    tick_probe_net_begin(TP_NET2);
-#endif
-    link_host_deadlines();
-#ifdef TICK_PROBE
-    tick_probe_net_end(TP_NET2);
-#endif
-#ifdef TICK_PROBE
-    tick_probe_net_begin(TP_NET3);
-#endif
-    link_timers();
-#ifdef TICK_PROBE
-    tick_probe_net_end(TP_NET3);
-#endif
-#ifdef TICK_PROBE
-    tick_probe_net_begin(TP_NET4);
-#endif
-    link_tx_round();
-#ifdef TICK_PROBE
-    tick_probe_net_end(TP_NET4);
-#endif
-#ifdef TICK_PROBE
-    tick_probe_net_begin(TP_NET5);
-#endif
-    link_notify_tick(link_platform_now());
-#ifdef TICK_PROBE
-    tick_probe_net_end(TP_NET5);
-#endif
-}
-
 void link_tick(void)
 {
-    link_tick_round(0);
-}
-
-static int link_fg_enter(void)
-{
-    u32 flags = LINK_IRQ_SAVE();
-    int acquired = !link_busy;
-    if (acquired) link_busy = 1;
-    LINK_IRQ_RESTORE(flags);
-    return acquired;
-}
-
-static void link_fg_leave(void)
-{
-    u32 flags = LINK_IRQ_SAVE();
-    link_busy = 0;
-    LINK_IRQ_RESTORE(flags);
+    if (!link_ready) return;
+    link_rx_pump(0);
+    link_host_deadlines();
+    link_timers();
+    link_tx_round();
+    link_notify_tick(link_platform_now());
 }
 
 static int link_deadline_step(enum link_step step);
@@ -673,9 +618,11 @@ static unsigned link_fg_find(void)
     return FG_COUNT;
 }
 
-static void link_fg_unit(unsigned kind)
+/* Returns nonzero when the NIC refused the frame (TX completion pending). */
+static int link_fg_unit(unsigned kind)
 {
     u32 len;
+    int refused = 0;
     switch (kind) {
     case FG_RX:
         if (!net_rx_take(NET_RX_LINK, link_rxbuf, sizeof(link_rxbuf), &len))
@@ -686,58 +633,48 @@ static void link_fg_unit(unsigned kind)
     case FG_TX:
         for (int n = 0; n < LINK_TX_CLASS_COUNT; n++) {
             int rc = link_tx_turn ? link_tx_normal() : link_tx_control();
-            if (rc < 0) { link_tx_deferred++; break; }
+            if (rc < 0) { link_tx_deferred++; refused = 1; break; }
             link_tx_turn ^= 1;
             if (rc) break;
         }
         break;
     case FG_NOTIFY:
+        notify_refused = 0;
         notify_step = LINK_ONE;
         link_notify_tick(link_platform_now());
         notify_step = LINK_ALL;
+        refused = notify_refused;
         break;
     }
+    return refused;
 }
 
 int link_dispatch_fg(struct io_slice *slice)
 {
-    if (!link_fg_enter()) return IO_MORE;
     int result = IO_WAIT;
-    int progressed = 0;
     if (link_ready) {
         unsigned kind = link_fg_find();
         if (kind != FG_COUNT) {
             result = IO_MORE;
             if (io_slice_take(slice)) {
-                link_fg_unit(kind);
-                progressed = 1;
+                int refused = link_fg_unit(kind);
+                unsigned nx;
                 fg_next = (kind + 1) % FG_COUNT;
-                if (link_fg_find() == FG_COUNT) result = IO_DONE;
+                nx = link_fg_find();
+                if (nx == FG_COUNT) result = IO_DONE;
+                /* Only frames the NIC cannot take yet are left: nothing can
+                 * run from here until its TX completes, so let the caller
+                 * wait for the device request or the next tick (BSD drivers:
+                 * OACTIVE until the TX interrupt restarts the queue). The
+                 * search starts after the refused kind, so finding TX or that
+                 * kind again means nothing else is pending. */
+                else if (refused && (nx == FG_TX || nx == kind)) result = IO_WAIT;
             } else {
                 fg_next = kind;
             }
         }
     }
-    if (progressed || result == IO_WAIT) last_fg_jiffy = link_platform_now();
-    link_fg_leave();
     return result;
-}
-
-u32 link_last_fg_jiffy(void)
-{
-    return last_fg_jiffy;
-}
-
-int link_irq_rescue_due(u32 now_jiffy)
-{
-    return !link_busy && now_jiffy - last_fg_jiffy >= 10u;
-}
-
-void link_irq_rescue_tick(void)
-{
-    if (!link_fg_enter()) return;
-    link_tick_round(1);
-    link_fg_leave();
 }
 
 /* ======================================================================== */

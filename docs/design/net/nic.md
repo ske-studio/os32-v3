@@ -28,14 +28,15 @@
 - `net_rx_demux_budget()` の判定の順: Ethernet の長さ → EtherType 0x88B5 → 固定 peer なら送り手 → 宛先 (自分宛て、または broadcast) → payload の先頭 3 バイト。
 - **SFS かどうかは 3 バイト全体 (`05 53 46`) で決める。** link の EOF (op=5) と SFS の ENQ (0x05) は同じ値なので、先頭 1 バイトで判定してはいけない。ホスト側の `tools/lan_bridge.py` も同じ 3 バイトで SFS を link へ通さない。
 - broadcast を受けるのは link の HELLO だけ。SFS は自分宛てだけ。
-- link の待ち行列が満杯の間はフレームを NIC に残す (link は毎 tick で取り出すので、ACK や応答の連続を捨てない)。SFS の待ち行列は読み手がいないと満杯のままになり得るので、満杯なら新着を捨てて `net_rx_sfs_dropped` に数える。
-- `net_rx_take()`: 空なら 1 回だけ受信を進めてから取る。0 / 空 `AGAIN` / 容量不足 `NOSPC` (`*len` に要る長さ、消費しない) / 不明なプロトコル `INVAL`。`link_tick()` は呼ばない。
+- link の待ち行列が満杯の間はフレームを NIC に残す (link は前景の一巡ごとに取り出すので、ACK や応答の連続を捨てない)。SFS の待ち行列は読み手がいないと満杯のままになり得るので、満杯なら新着を捨てて `net_rx_sfs_dropped` に数える。
+- `net_rx_take()`: 空なら 1 回だけ受信を進めてから取る。0 / 空 `AGAIN` / 容量不足 `NOSPC` (`*len` に要る長さ、消費しない) / 不明なプロトコル `INVAL`。link は進めない (link を進めるのは前景の一巡の `link_dispatch_fg()` だけ)。
 - `net_rx_reset(protocol)` は指定した行列だけを捨てる (受信の処理中なら終わってから)。
 
 ## 受信を誰がいつ進めるか
 
-- 主は前景の協調点: `io_work` の口 `IO_SVC_NET_RX` (`net_rx_idle`) が、時間の予算 (`NET_RX_WORK_LIMIT_US`) と件数 (`NET_RX_SCAN_MAX`=8) の範囲で `poll` → 振り分け → `link_tick()` を進める。
-- IRQ0 の `net_jiffy()` は `net_tick()` で poll と受信の予約をし、`link_tick()` を回す。前景が 2 jiffy 以上止まっていて IRQ0 の予算が残っている時だけ、IRQ の中でも振り分けを進める (救い)。
+- 主は前景の協調点: `io_work` の口 `IO_SVC_NET_RX` (`net_rx_idle`) が、時間の予算 (`NET_RX_WORK_LIMIT_US`) と件数 (`NET_RX_SCAN_MAX`=8) の範囲で 装置 (`fg_service`、無ければ `poll`) → 振り分け → `link_dispatch_fg()` の順に進める。link は 1 回の呼び出しで仕事を 1 件進め、残れば `IO_MORE` を返す。
+- tick の `net_jiffy()` (IRQ0) は link を進めない。`net_tick()` で poll だけの NIC の poll と受信の予約をし、`link_due` を立てて `io_request(IO_SVC_NET_RX)` で前景に頼むだけ。IRQ の中の振り分けと link の救いは無い (LAN_BULK 縮め 段 1a、[LAN_BULK_DESIGN](../../decisions/network/LAN_BULK_DESIGN.md))。前景が長く協調点に戻らない間は link は進まず、戻った時に期限を評価する。
+- 前景の待ち (`idle_wait_step` と、ring3 の待ちの `_halt`) は、直前の一巡で link が `IO_MORE` を返した間 (`net_link_backlog()`) は休まずにもう一巡する。残りが「NIC がまだ受けられない送信」だけなら link は `IO_WAIT` を返し、待ちは休んでよい (装置の要求か次の tick の前景で再び試す)。
 - 再入は `ticking` で防ぐ。処理中に来た要求は `poll_due`・`link_due` に残し、終わりの `rx_finish()` でまとめて 1 回だけ行う。82557 の回復の tick を共通の poll で二重に行わない。
 - 前景の予算と Tier の扱いは `docs/tasks/v3/TASK_IO_TIER.md` と `docs/tasks/network/TASK_LAN_BULK.md` の側で変わる。
 

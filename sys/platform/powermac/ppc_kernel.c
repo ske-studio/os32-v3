@@ -51,6 +51,9 @@
 #include "clock_source.h"
 #include "kernel_tick.h"
 #include "wall_time.h"
+#if KBOOT_LINK
+#include "sys/kern/idle_work.h"
+#endif
 
 #if KBOOT_SH
 #include "root_boot.h"
@@ -73,7 +76,6 @@
 #include "hostfs.h"
 #if KBOOT_LINK
 #include "sys/platform/powermac/link_platform.h"
-#include "sys/kern/idle_work.h"
 #endif
 #endif
 #include "exec_boot.h"
@@ -537,6 +539,10 @@ void platform_boot_services(void)
 #else
         pm_lan_poll(now);
 #endif
+#if KBOOT_LINK
+        /* GEM can bind during this direct boot poll, before the LAN callback takes over. */
+        idle_work_run();
+#endif
     } while (now - start < 2ULL * info->tb_hz);
     pm_report_alive(now, start, tick0, info);
 #if KBOOT_SH && KBOOT_LINK
@@ -641,6 +647,11 @@ void platform_boot_run(void)
 #if KBOOT_SH && KBOOT_LINK
     for (;;) idle_wait_step();
 #else
-    for (;;) pm_lan_poll(ppc_read_tb64());
+    for (;;) {
+        pm_lan_poll(ppc_read_tb64());
+#if KBOOT_LINK
+        idle_work_run();
+#endif
+    }
 #endif
 }

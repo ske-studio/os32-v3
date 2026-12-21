@@ -4809,7 +4809,7 @@ environment = "qemu-ppc"
 arch = { ppc = ["powermac", "link-sh"] }
 weekly_only = ["powermac", "link-sh"]
 needs = []
-expect = "登録順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfs、媒体待ちでの FG link と DEC 救済を観測"
+expect = "登録順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfs、媒体待ち像での FG linkを観測"
 limits = "mac99 7450、起動ごと100秒"
 gates = ["push", "main"]
 mutations = [
@@ -5468,7 +5468,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "割込型は jiffy で link の期限を記し、受信走査を前景に委ね、予算切れを前景に繰り越す。GEM は poll と 2 jiffy 後の予算付き救済で単発を受信する"
+expect = "割込型は jiffy で link の期限を記し、受信走査を前景に委ね、予算切れを前景に繰り越す。GEM は tick で poll し、前景で単発を取り出す"
 limits = "実 adapter と共通 dispatch。時計、デバイス、demux と slice は模型"
 gates = ["push", "main"]
 mutations = [
@@ -5488,7 +5488,6 @@ mutations = [
     { id = "small_tx_batch", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "if (gem_poll(g, g->io.tb(g->io.ctx), 8u)", new = "if (gem_poll(g, g->io.tb(g->io.ctx), 4u)", fail = "NIC dispatch mismatch at observation 55" },
     { id = "gem_reuses_lgy_slot", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.h", old = '#define PM_NET_NIC_GEM "gem"', new = '#define PM_NET_NIC_GEM "lgy98"', fail = "NIC dispatch mismatch at observation 13" },
     { id = "lost_rx_state", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "owner = choice;", new = "owner = 0;", fail = "NIC dispatch mismatch at observation 17" },
-    { id = "restore_irq_rx_rescue", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "if (bound->poll && owner &&", new = "if (owner &&", fail = "NIC dispatch mismatch at observation 2" },
     { id = "repeat_idle_scan", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "bound->poll || pending || link_due ? IO_MORE", new = "bound ? IO_MORE", fail = "NIC dispatch mismatch at observation 3" }]
 
 [[check]]
@@ -18505,14 +18504,11 @@ sources = ["sys/net/link.h", "sys/kern/io_work.h", "tests/support/fixtures/lan_l
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "両機種で FG・時計・IRQ 判定と既存 tick の関数型が呼出し契約に一致"
+expect = "両機種で FG と既存 tick の関数型が呼出し契約に一致"
 limits = "宣言のみ。排他と期限の動作は E0b 以降"
 gates = ["push", "main"]
 mutations = [
     { id = "slice_type", config = "pc98", when = "after_build", replace = "sys/net/link.h", old = "link_dispatch_fg(struct io_slice *slice)", new = "link_dispatch_fg(void *slice)", fail = "link declaration mismatch" },
-    { id = "short_clock", config = "powermac", when = "after_build", replace = "sys/net/link.h", old = "u32 link_last_fg_jiffy", new = "u16 link_last_fg_jiffy", fail = "link declaration mismatch" },
-    { id = "rescue_arg", config = "pc98", when = "after_build", replace = "sys/net/link.h", old = "link_irq_rescue_due(u32 now_jiffy)", new = "link_irq_rescue_due(void)", fail = "link declaration mismatch" },
-    { id = "rescue_tick_arg", config = "pc98", when = "after_build", replace = "sys/net/link.h", old = "void link_irq_rescue_tick(void)", new = "void link_irq_rescue_tick(u32 now_jiffy)", fail = "link declaration mismatch" },
     { id = "tick_arg", config = "powermac", when = "after_build", replace = "sys/net/link.h", old = "void link_tick(void)", new = "void link_tick(u32 now_jiffy)", fail = "link declaration mismatch" },
 ]
 
@@ -18538,7 +18534,7 @@ mutations = [
 
 [[check]]
 id = "lan_bulk_queue"
-spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "E0b の欠けの補い (2026-12-19、PM 決定、設計者 astra)" }
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "E0b の欠けの補い (2026-12-19、PM 決定、設計者 astra)（2026-12-20 取り下げ、縮めの節を見よ）" }
 subsystem = "system"
 level = "L1"
 sources = ["sys/net/nic_rx.c", "sys/net/nic.h", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "tests/support/fixtures/lan_bulk_queue_host.c"]
@@ -18557,44 +18553,28 @@ mutations = [
 ]
 
 [[check]]
-id = "lan_link_rescue"
-spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "E0c のレビューで決めたこと (2026-12-19、PM 決定、設計者 astra)" }
-subsystem = "system"
-level = "L1"
-sources = ["sys/net/nic.h", "sys/net/link.c", "sys/net/link.h", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/nic_rx.c", "sys/kern/kstring_c.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "tests/support/fixtures/lan_link_rescue_host.c"]
-environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["powermac"] }
-needs = []
-expect = "共有所有と 10 jiffy の境界、実キューの旧 op 1 枚の選択、予算切れと HELLO 再送"
-limits = "NIC の IRQ0 結線は E0c"
-gates = ["push", "main"]
-mutations = [
-    { id = "skip_fg_retry_timer", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "case FG_TIMER: link_timer_step(LINK_ONE); break;", new = "case FG_TIMER: break;", fail = "link rescue mismatch" },
-    { id = "lose_fg_position", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "fg_next = kind;", new = "(void)kind;", fail = "link rescue mismatch" },
-    { id = "skip_rescue_dispatch", config = "pc98", when = "after_build", replace = "sys/net/link_rx.inc", old = "link_dispatch(link_rxbuf, len);", new = "if (!rescue) link_dispatch(link_rxbuf, len);", fail = "link rescue mismatch" },
-    { id = "rescue_sets_clock", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "link_tick_round(1);", new = "link_tick_round(1); last_fg_jiffy = link_platform_now();", fail = "link rescue mismatch" },
-    { id = "skip_progress_clock", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "if (progressed || result == IO_WAIT)", new = "(void)progressed; if (result == IO_WAIT)", fail = "link rescue mismatch" },
-    { id = "stamp_empty_budget", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "if (progressed || result == IO_WAIT)", new = "if (1 || progressed)", fail = "link rescue mismatch" },
-    { id = "skip_fg_clock", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "last_fg_jiffy = link_platform_now();", new = "last_fg_jiffy = 0;", fail = "link rescue mismatch" },
-    { id = "late_rescue", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "last_fg_jiffy >= 10u", new = "last_fg_jiffy > 10u", fail = "link rescue mismatch" },
-    { id = "ignore_owner", config = "powermac", when = "after_build", replace = "sys/net/link.c", old = "return !link_busy && now_jiffy", new = "return now_jiffy", fail = "link rescue mismatch" },
-    { id = "skip_data", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "op <= LINK_OP_NOTIFY;", new = "op <= LINK_OP_NOTIFY && op != LINK_OP_DATA;", fail = "link rescue mismatch" },
-    { id = "second_control", config = "powermac", when = "after_build", replace = "sys/net/link_rx.inc", old = "(rescue ? 1 : LINK_RX_BUDGET)", new = "(rescue ? 2 : LINK_RX_BUDGET)", fail = "link rescue mismatch" },
-]
-
-[[check]]
 id = "lan_nic_fg"
 spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "G1 の実装で設計者が決めたこと (2026-12-19、設計者 astra)" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/net/link.h", "sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
+sources = ["sys/net/link.c", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/nic_rx.c", "tests/support/fixtures/lan_link_fg_host.c", "tests/support/fixtures/lan_link_ready.c", "tests/support/fixtures/lan_idle_backlog.c", "sys/kern/idle_work.c", "sys/kern/idle_work.h", "userland/shell/rshell_lan.c", "sys/net/link.h", "sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "登録した FG が同じ slice で link を駆動し、新しい due・pending は次周へ残る。IRQ0 は 10 jiffy と所有で救済を選び、遅延 reset と unbind は既存順"
+expect = "登録した FG が同じ slice で link を駆動し、新しい due・pending は次周へ残る。link の残件 (IO_MORE) がある間は待ちで眠らない。NIC が送信を断った時は ACK → RELEASE の順で持ち越し、送信完了待ちだけなら IO_WAIT、RELACK まで枠を再利用しない。期限切れと RELEASE・HELLO・再 READY を前景で進め、遅延 reset と unbind は既存順"
 limits = "実 NIC dispatch と RX 予算。時刻、link の仕事と装置は模型"
 gates = ["push", "main"]
 mutations = [
+    { id = "tx_wait_spins", config = "local", when = "after_build", replace = "sys/net/link.c", old = "else if (refused && (nx == FG_TX || nx == kind)) result = IO_WAIT;", new = "else if (refused && (nx == FG_TX || nx == kind)) result = IO_MORE;", fail = "foreground link mismatch" },
+    { id = "notify_wait_spins", config = "local", when = "after_build", replace = "sys/net/link.c", old = "refused = notify_refused;", new = "refused = 0;", fail = "foreground link mismatch" },
+    { id = "close_ack_lost", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "e->rel_want_ack = e->want_ack;", new = "e->rel_want_ack = 0;", fail = "foreground link mismatch" },
+    { id = "refused_release_dropped", config = "local", when = "after_build", replace = "sys/net/link.c", old = "0, 0, e->rel_rid, 0, 0)) return -1;\n                e->rel_due = 0;", new = "0, 0, e->rel_rid, 0, 0)) {}\n                e->rel_due = 0;", fail = "foreground link mismatch" },
+    { id = "release_slot_reused", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "if (link_h[i].rel_pending) { busy_rel = 1; continue; }", new = "if (0) { busy_rel = 1; continue; }", fail = "foreground link mismatch" },
+    { id = "close_without_tx", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "link_tx_kick(); /* close: ACK then RELEASE now */", new = "(void)0;", fail = "foreground link mismatch" },
+    { id = "sleep_with_backlog", config = "local", when = "after_build", replace = "sys/kern/idle_work.c", old = "if (!net_rx_recent(NET_RX_ACTIVE_MS) && !net_link_backlog()) {", new = "if (!net_rx_recent(NET_RX_ACTIVE_MS)) {", fail = "idle backlog mismatch at observation 2" },
+    { id = "backlog_hidden", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "int backlog = bound && link_more;", new = "int backlog = 0;", fail = "NIC dispatch mismatch at observation 63" },
+    { id = "silent_late_agent", config = "local", when = "after_build", replace = "sys/net/link.c", old = "if (!link_hs_due && since(link_hs_tick) >=", new = "if (!link_hello_idle && !link_hs_due && since(link_hs_tick) >=", fail = "foreground link mismatch" },
+    { id = "skip_fg_retry_timer", config = "local", when = "after_build", replace = "sys/net/link.c", old = "case FG_TIMER: link_timer_step(LINK_ONE); break;", new = "case FG_TIMER: break;", fail = "foreground link mismatch" },
     { id = "local_offline_slots", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "return acquired && pm_lan_running_gem(0) ?", new = "return acquired ?", fail = "NIC dispatch mismatch at observation 61" },
     { id = "local_fifo_empty", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "GEM_RX_SLOTS - packet_count : 0", new = "GEM_RX_SLOTS : 0", fail = "NIC dispatch mismatch at observation 45" },
     { id = "local_legacy_slots", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "bound->rx_capacity(out) : NET_CAP_LEGACY", new = "bound->rx_capacity(out) : NET_CAP_SLOTS", fail = "NIC dispatch mismatch at observation 60" },
@@ -18618,9 +18598,7 @@ mutations = [
     { id = "ne2k_repeats_shared_unit", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "shared_unit_taken = shared_round;", new = "shared_unit_taken = 0;", fail = "NE2K shared unit mismatch at observation 32" },
     { id = "unwired_lgy_fg", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/nic_lgy98.c", old = "lgy_credit, ne2k_fg_service", new = "lgy_credit, 0", fail = "NIC dispatch mismatch at observation 35" },
     { id = "poll_before_retry", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "int link_first = dispatch && link_more;", new = "int link_first = 0;", fail = "NIC dispatch mismatch at observation 28" },
-    { id = "stamp_failed_take", config = "local", when = "after_build", replace = "tests/support/fixtures/nic_dispatch/dispatch.c", old = "if (link_result != IO_WAIT && !io_slice_take(s)) return IO_MORE;", new = "if (link_result != IO_WAIT && !io_slice_take(s)) { last_fg = now; return IO_MORE; }", fail = "NIC dispatch mismatch at observation 31" },
     { id = "lose_new_due", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "pending || link_due ? IO_MORE", new = "pending ? IO_MORE", fail = "NIC dispatch mismatch at observation 4" },
-    { id = "ignore_rescue_due", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "if (link_irq_rescue_due(link_platform_now()))", new = "if (1)", fail = "NIC dispatch mismatch at observation 19" },
     { id = "strict_legacy_take", config = "local", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && b->used", new = "!io_slice_take(b->slice)", fail = "NIC dispatch mismatch at observation 23" },
     { id = "lose_fg_more", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "link_due ? IO_MORE : result", new = "link_due ? IO_MORE : IO_WAIT", fail = "NIC dispatch mismatch at observation 27" },
 ]
