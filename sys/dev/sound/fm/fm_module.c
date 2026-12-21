@@ -88,7 +88,6 @@ static void drop_board(void)
 
 static int take_board(void)
 {
-    if (platform_fm_guest) return OS32_ERR_BUSY;
     ++platform_fm_native;
     if (platform_fm_native == 1 && boot_probe.native_model == OPN_PROBE_OPNA) {
         /* FreeBSD pcm86.c 1852-53: enable extensions, preserve bit 1. */
@@ -105,7 +104,7 @@ static int take_board(void)
 static int take_fm(void)
 {
     unsigned state = irq_save();
-    int rc = platform_fm_native > board.pcm ? OS32_ERR_BUSY : take_board();
+    int rc = take_board();
     irq_restore(state);
     return rc;
 }
@@ -132,13 +131,12 @@ int fm_pcm86_open(int (*service)(int no_timer))
 {
     unsigned state = irq_save();
     int rc = OS32_ERR_BUSY;
-    if (!board.pcm && !platform_fm_guest && platform_fm_irq12_claim(pcm86_irq)) {
+    if (platform_fm_irq12_claim(pcm86_irq)) {
         rc = take_board();
         if (rc) platform_fm_irq12_drop(pcm86_irq);
         else {
             board.pcm = 1;
             fifo_service = service;
-            candidate.collect_timers();
         }
     }
     irq_restore(state);

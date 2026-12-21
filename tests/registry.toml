@@ -16941,7 +16941,7 @@ sources = ["lib/os32_opna/src", "lib/os32_opna/opna_kernel.h", "lib/os32_opna/op
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "ADPCM-B の C ABI で転送と reset 後の読戻し、状態、分周変更時の 22050 Hz PCM の全 soft 版とのバイト一致を確認する"
+expect = "ADPCM-B の C ABI で転送と reset 後の読戻し、状態、22050 Hz PCM の全 soft 版とのバイト一致を確認する"
 limits = "ホストの C と Rust の境界のみ。実機の FM と PCM 出力は対象外"
 gates = ["push", "main"]
 mutations = [
@@ -16956,7 +16956,7 @@ sources = ["sys/platform/pc98/ver_backend.c", "sys/kern/ver_format.c", "sys/hal/
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "DMA なしの 86 単独、両登録順と解除後の既定、v1 使用中と全ソフトの既定 22050 Hz stereo 条件、取得先・回数と 2 台の SND 行の上限を確認"
+expect = "DMA なしの 86 単独、86 の後に CS を登録した時の既定、v1 使用中と全ソフトの既定 22050 Hz stereo 条件、取得先・回数と 2 台の SND 行の上限を確認"
 limits = "登録と選択は実装、装置と stream 取得・解放は模型。DMA 起動と実音は対象外"
 gates = ["push", "main"]
 mutations = [

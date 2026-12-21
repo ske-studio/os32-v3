@@ -2,7 +2,7 @@
 
 > 状態: **受入待ち (2026-12-20)** — コア A〜D、L1・L2・L3・L5・L6、LD1〜LD3 は main。ソフト OPNA の装置化の段4 (b94645d20・adda25314) で PC-98 の再生を chip HAL に集約した。L4 は [MIDI_HOST_DESIGN](../../decisions/sound/MIDI_HOST_DESIGN.md) の段 E3b まで main。IL は DOS の FM ゲームの受入待ち。
 
-[86 PCM とドライバ内 ADPCM](../../decisions/sound/SND_86PCM_DESIGN.md) の段 A0 は [FIFO の確定票](../../design/drivers/sound/pcm86.md) に NP21/W の観測を記録する。
+[86 PCM とドライバ内 ADPCM](../../decisions/sound/SND_86PCM_DESIGN.md) は main に入り、2026-12-21 のやり直し (R0〜R3) で起きない手当てを削った。NP21/W の観測と挙動は [FIFO の確定票](../../design/drivers/sound/pcm86.md) にある。
 
 ## 0. ユーザー決定 (原文)
 

@@ -120,6 +120,5 @@ int snd2_unregister(u32 dev)
         return OS32_ERR_BUSY;
     d->be = 0;
     d->ctx = 0;
-    select_default();
     return 0;
 }

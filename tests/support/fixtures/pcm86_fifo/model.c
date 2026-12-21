@@ -15,7 +15,6 @@ static int (*service)(int);
 static unsigned control, pending, bytes, level, threshold, dac, polls, acks, code;
 static u8 output[32768];
 static short input[2 * 5120];
-static int busy;
 static u32 now;
 
 static void require(int ok, const char *why)
@@ -45,7 +44,6 @@ const struct machcfg *machcfg_get(void) { return &cfg; }
 
 int fm_pcm86_open(int (*fn)(int))
 {
-    if (busy) return OS32_ERR_BUSY;
     service = fn;
     bytes = dac = polls = acks = 0;
     return 0;
@@ -229,9 +227,6 @@ int main(void)
     SND2_StreamDesc d = {.size = sizeof d, .fmt = {44100,16,2,SND2_ENC_S16LE,0},
                          .period_frames = 256, .lead_periods = 1};
     u32 id;
-    busy = 1;
-    require(snd2_stream_open(&d, &id) == OS32_ERR_BUSY, "rollback");
-    busy = 0;
     require(!snd2_stream_open(&d, &id) && snd2_stream_write(id, input, 2048) == 2048 &&
             !snd2_stream_start(id), "prime");
     for (unsigned i = 2; i < 19; ++i) {

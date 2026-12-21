@@ -42,15 +42,11 @@ int main(void) {
     both(0x10b, 255);
     both(0x100, 0xa0);
     if (opna_b_status(b, 3) != 0x2b) return 3;
-    unsigned regs[] = {0x2e, 0x2f, 0x2e, 0x2d};
-    for (unsigned i = 0; i < 4; ++i) {
-        unsigned edge;
-        short lr[130] = {0}, expected[130], zero[130] = {0};
-        both(regs[i], 0);
-        opna_b_render(b, lr, 65);
-        if (opna_render_span(ref, (unsigned char *)expected, 65, &edge) != 65 ||
-            memcmp(lr, expected, sizeof lr) || !memcmp(lr, zero, sizeof lr)) return 4;
-    }
+    unsigned edge;
+    short lr[130] = {0}, expected[130], zero[130] = {0};
+    opna_b_render(b, lr, 65);
+    if (opna_render_span(ref, (unsigned char *)expected, 65, &edge) != 65 ||
+        memcmp(lr, expected, sizeof lr) || !memcmp(lr, zero, sizeof lr)) return 4;
     return 0;
 }
 """

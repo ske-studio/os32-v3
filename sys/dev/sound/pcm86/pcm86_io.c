@@ -16,7 +16,6 @@ void pcm86_prepare(u8 rate)
     pcm86_reset(rate);
     outp(DAC, 0xa0);
     outp(FORMAT, (inp(FORMAT) & 0x88) | 0x32);
-    outp(CONTROL, rate);
     outp(CONTROL, rate | 0x10);
     outp(CONTROL, rate | 0x30);
     outp(FORMAT, 0x06);

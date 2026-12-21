@@ -46,12 +46,8 @@ int pcm86_module_load(void)
     if (!rc) rc = module_start(handle);
     if (!rc) {
         int dev = snd2_register(backend, &ctx, &info);
-        if (dev < 0) {
-            module_abort(handle);
-            rc = dev;
-        } else {
-            ctx.dev = dev;
-        }
+        if (dev < 0) rc = dev;
+        else ctx.dev = dev;
     }
     kprintf(KLOG_ATTR, "[pcm86] module rc=%d pair=%08x\n", rc, pair);
     return rc;

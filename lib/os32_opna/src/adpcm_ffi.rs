@@ -19,17 +19,12 @@ extern "C" fn opna_b_reset(s: &mut AudioState) {
     adpcm::reset(s);
     s.adpcm.control1 = 0;
     s.adpcm.read_buffer = 0;
-    s.prescaler = 0;
 }
 
 #[no_mangle]
 unsafe extern "C" fn opna_b_write(s: &mut AudioState, reg: u32, value: u8) {
-    // Match opna_sync_write. The timer divider never scales ADPCM delta-N.
-    match reg {
-        0x2e if s.prescaler != 0 => {}
-        0x2d..=0x2f => s.prescaler = (reg - 0x2d) as u8,
-        0x100..=0x110 => adpcm::write(s, &mut *s.adpcm.ram.cast::<Ram>(), reg as u16, value),
-        _ => {}
+    if (0x100..=0x110).contains(&reg) {
+        adpcm::write(s, &mut *s.adpcm.ram.cast::<Ram>(), reg as u16, value);
     }
 }
 

@@ -29,18 +29,10 @@ static void push(void)
     sent = (sent + PCM86_BLOCK) % PCM86_RING;
 }
 
-static int refill(int no_timer)
-{
-    if (!running || !(no_timer || pcm86_requested())) return IRQ_NONE;
-    push();
-    pcm86_ack(rate);
-    return IRQ_HANDLED;
-}
-
 static int hw_ack(void *ctx)
 {
     (void)ctx;
-    return refill(0);
+    return 0;
 }
 
 static int service(int no_timer)
@@ -48,9 +40,11 @@ static int service(int no_timer)
     /* NP21/W pcm86_cb can deliver the last FIFO request with IRQ disabled.
      * Leave run alone until empty, without refilling or advancing playback. */
     if (draining && no_timer) return IRQ_HANDLED;
-    int rc = refill(no_timer);
-    if (rc == IRQ_HANDLED) snd2_advance(active->dev);
-    return rc;
+    if (!running || !(no_timer || pcm86_requested())) return IRQ_NONE;
+    push();
+    pcm86_ack(rate);
+    snd2_advance(active->dev);
+    return IRQ_HANDLED;
 }
 
 static int hw_volume(void *ctx, u32 left, u32 right)
