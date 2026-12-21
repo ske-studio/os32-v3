@@ -20,11 +20,15 @@ static void rebase(os_time_t t)
     wall_base = t;
     wall_tick = tick_count;
 }
-void wall_time_start(void)
+void wall_time_rebase_rtc(void)
 {
     ClockDate d;
     clock_read_date(&d);
     rebase(datetime_to_epoch(d.year, d.month, d.day, d.hour, d.min, d.sec));
+}
+void wall_time_start(void)
+{
+    wall_time_rebase_rtc();
     (void)idle_work_register(time_sync_poll);
 }
 os_time_t wall_time_now(void)

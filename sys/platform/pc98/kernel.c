@@ -37,6 +37,7 @@
 #include "../../hal/time/cpu_calibrate.h"
 #include "clock_source.h"
 #include "kernel_tick.h"
+#include "wall_time.h"
 #include "sysclk.h"   /* 0000:0501h のクロック判定 (pit_init より前に呼ぶ) */
 #include "../../kern/mm/paging.h"
 #include "../../kern/mm/memory_boot.h"
@@ -316,6 +317,9 @@ void platform_boot_services(void)
      * 1 回だけ (票 K3)。ここより後だと pgalloc が帯域のページを配ってしまう。
      * ライブラリが無ければ静かに未ロードで続行し、CUI は従来どおり動く。 */
     shlib_init();
+
+    /* スプラッシュの IF=0 区間で失った PIT tick を壁時計に持ち越さない。 */
+    wall_time_rebase_rtc();
 
     /* 最後の起動のログを /var/log/boot.log へ (前回分は .1、FAT は bootlog.1)。
      * ルートのマウントと自己試験・shlib の読み込みが済み、常駐シェルを

@@ -51,7 +51,7 @@
 流れ: 「`date` (KAPI `rtc_read` の読み・`sys_time_set`)」「ホストの `TIME` (`time_sync.c`、idle_work)」「`sys_time`・`get_fattime`」→ `wall_time.c` (基点 + tick) → clock_service (`read_date`・`write_date`) → `sys/dev/char/rtc.c` / `sys/dev/macintosh/via.c`。
 
 - 時刻の持ち主は `wall_time.c` だけ。clock_service は装置の読み書きのままで値を持たない。
-- RTC を読むのは起動時の 1 回 (ほかに `sys/platform/pc98/boot_token_pc98.c` が起動の印の種に `rtc_read` を使う)。書くのは時刻を設定した時だけ。
+- RTC を読むのは起動時。PC-98 は起動前半とスプラッシュ後の 2 回、PowerMac は 1 回 (ほかに `sys/platform/pc98/boot_token_pc98.c` が起動の印の種に `rtc_read` を使う)。書くのは時刻を設定した時だけ。
 - 設定の入口は `wall_time_set_text` の 1 つ。ホストの返事と `date -s` が同じ 19 文字の書式なので、解析と範囲の確かめは 1 本。
 - 使う既存の口: `tick_count` (`sys/hal/time/tick.c`) と `OS32_TICK_HZ` 100 (`sys/include/kernel_tick.h`、両機種共通)、`idle_work_register` (`sys/kern/idle_work.c`。割り込み許可・IRQ の外で 1 巡ごとに呼ばれる)、`datetime_to_epoch` (`lib/os_time.c`)、`sys/include/platform_host.h` の `platform_host_open`・`_status`・`_read_stage`・`_close` (実体 `sys/net/link_host_api.inc`、カーネルの中からは owner 0)。
 - 仕様の要約は [kernel/time](../../design/kernel/time/README.md)・[clock_service](../../design/include/clock_service.md)・[05_drivers](../../05_drivers.md) §5-8、KAPI の表は [KAPI_SPEC](../../KAPI_SPEC.md)。
@@ -63,13 +63,14 @@
 | `WALL_YEAR_MIN` 2000・`WALL_YEAR_MAX` 2039 | 設定できる年の範囲 |
 | `wall_base`・`wall_tick` (static) | 基点の時刻 (ローカル、1970 起点の秒) と、基点を取った時の `tick_count`。`rebase` が 2 つを一緒に替える |
 | `void wall_time_start(void)` | 起動時に 1 回。`clock_read_date` → `datetime_to_epoch` を基点にし、`idle_work_register(time_sync_poll)` |
+| `void wall_time_rebase_rtc(void)` | RTC の日時と現在の tick を基点にする。PC-98 の起動後半でも呼ぶ。RTC へは書かず、見回りの登録もしない |
 | `os_time_t wall_time_now(void)` | `wall_base + (tick_count - wall_tick) / OS32_TICK_HZ` |
 | `void wall_time_date(ClockDate *)` | 秒から年月日時分秒へ逆算。曜日は `(日数 + 4) % 7` (1970-01-01 は木曜、0 = 日曜) |
 | `void wall_time_legacy(RTC_Time *)` | KAPI `rtc_read` の 7 バイト (年は下 2 桁) |
 | `int wall_time_set_text(const char *)` | `YYYY-MM-DD HH:MM:SS`。長さ `OS32_TIME_TEXT_LEN` (19)・区切り 5 か所・数字・年の範囲・月 1〜12・日 1〜`month_days`・時分秒の範囲を確かめ、外れたら `OS32_ERR_INVAL` で何も変えない。通れば `rebase` し、`wall_time_date` で曜日つきに直して `clock_write_date`。戻り 0 |
 
 - 読み手の付け替え 3 か所: `sys/kern/sys.c` の `sys_time` は `wall_time_now()` を返す。`sdk/kapi.json` の `rtc_read` の body は `wall_time_legacy` (`rtc_read` の 7 バイトの ABI は変えない)。`sys/fs/fat/fatfs_vfs.c` の `get_fattime` は `wall_time_date`。
-- 起動の呼び出し 2 か所: PC-98 は `sys/platform/pc98/boot.c` の `pc98_boot_clock` で `rtc_init()` の次 (時計の登録 `d2_bind.c` はこれより前)。PowerMac は `sys/platform/powermac/ppc_kernel.c` の `platform_boot_services` で、link の見回りの登録の前に `#if KBOOT_SH` の中で呼ぶ。これより前に時刻を読む者は居ない (読み手はアプリの KAPI・FAT の書き込み・sqlite)。
+- 起動の呼び出し 2 か所: PC-98 は `sys/platform/pc98/boot.c` の `pc98_boot_clock` で `rtc_init()` の次 (時計の登録 `d2_bind.c` はこれより前)。PowerMac は `sys/platform/powermac/ppc_kernel.c` の `platform_boot_services` で、link の見回りの登録の前に `#if KBOOT_SH` の中で呼ぶ。これより前に時刻を読む者は居ない (読み手はアプリの KAPI・FAT の書き込み・sqlite)。PC-98 は `kernel.c` の `platform_boot_services` でスプラッシュと共有ライブラリの初期化を終えた後、`wall_time_rebase_rtc` で再採取する。スプラッシュの IF=0 区間で失う PIT tick ([TICK_1KHZ_DESIGN](TICK_1KHZ_DESIGN.md) D8) を壁時計に持ち越さない。
 
 ### 3-2 time_sync (`sys/kern/time/time_sync.c`)
 
@@ -175,6 +176,7 @@ GPL の物 (Linux・QEMU・FDKERNEL) は読んでいない。書き込みの命�
 | # | 受入 | 試験 | 変異 (old → new) |
 |---|---|---|---|
 | A1 | 起動時に RTC が基点になり、tick で進む。日付と曜日が合う | kernel.c: 偽の RTC を 2026-05-17 10:20:30 にして `wall_time_start` → `wall_time_now` == 1779013230、`tick_count += 250` で +2、`wall_time_date` が同じ年月日時分秒と wday 0、`wall_time_legacy` の year が 26・month 5・day 17・wday 0、`idle_work_register` に `time_sync_poll` が 1 回 | wall_time.c `(tick_count - wall_tick) / OS32_TICK_HZ` → `(tick_count - wall_tick)` |
+| A1b | 再起動後、起動中の tick 欠落が壁時計に残らない | kernel.c: 初回採取の後 RTC は 8 秒、tick は 2 秒分進み、再採取で RTC と一致する。さらに 100 tick で +1 秒。書き込み無し、見回り登録は 1 回 | wall_time.c: 最初の基点だけ採取する |
 | A2 | 設定すると時刻が替わり RTC へ書く | kernel.c: `wall_time_set_text("2026-12-21 16:11:36")` == 0、now == 1797869496、偽の `write_date` が 1 回で 2026/12/21 wday 1 16:11:36 | wall_time.c `clock_write_date(&d);` → `(void)d;` |
 | A3 | 誤った書式・範囲は断り、時刻も RTC も変えない | kernel.c: `2026/12/21 16:11:36`・`2027-02-29 00:00:00`・`2040-01-01 00:00:00` が `OS32_ERR_INVAL` で now と書き込みの回数が不変。`2028-02-29 00:00:00` (1835395200) は通る | wall_time.c `dd > month_days(y, mo)` → `dd > 31` |
 | A4 | ホストに合わせ、合ったら 5 分後、合わなければ 10 秒後に問う | kernel.c: 偽の `platform_host_*`。open が HOSTDOWN → 999 tick 後まで open 無し、1000 tick で 2 回目。open 成功 → status が AGAIN の間は待つ → 200・19 と本文 `2030-01-02 03:04:05` → now == 1893553445、close 1 回、次の open は 30000 tick 後 (29999 では無し) | time_sync.c `== 0 ? TIME_SYNC_PERIOD_TICKS` → `== 0 ? TIME_SYNC_RETRY_TICKS` |
@@ -182,7 +184,7 @@ GPL の物 (Linux・QEMU・FDKERNEL) は読んでいない。書き込みの命�
 | A8 | PowerMac の RTC に 1904 起点の秒を渡す | hal_contracts (`tests/support/hal_powermac.c`): `clock_write_date` (2026-12-21 月 16:11:36) で偽の `via_write_rtc` の秒 == 3880714296 | system.c `+ MAC_RTC_UNIX_OFFSET);` → `+ 0);` (構成 powermac) |
 | A9 | 利用者の入口 (ゲストと実機)。KAPI の口と PC-98 の直列の読み書きの受入はここ | 下の P0〜P6、R1〜R5 | — |
 
-- 変異は 6 本 (`os32_time` に A1〜A4・A6 の 5 本、`hal_contracts` に A8 の 1 本)。`tests/system/os32_time.py` は失敗を `os32_time kernel failed at line N`・`os32_time shell failed at line N` で出す (fixture は `return __LINE__`)。
+- 変異は 7 本 (`os32_time` に A1〜A4・A1b・A6 の 6 本、`hal_contracts` に A8 の 1 本)。`tests/system/os32_time.py` は失敗を `os32_time kernel failed at line N`・`os32_time shell failed at line N` で出す (fixture は `return __LINE__`)。
 - kernel.c (`tests/support/fixtures/os32_time/kernel.c`) は `wall_time.c`・`time_sync.c`・`sys/hal/time/clock_service.c`・`lib/os_time.c`・`sys/kern/kstring_c.c` を実物のまま繋ぐ。fixture が持つのは `tick_count`・偽の `ClockOps`・`idle_work_register`・`platform_host_open/status/read_stage/close` だけ。shell.c (同じ置き場) は `cmd_base.c` を取り込む。
 - PC-98 の直列の線の順 (`rtc.c`)・PMU と Cuda の線の順 (`via.c`) は host では見ない (I/O の包みは [POLICY_DEV](../../POLICY_DEV.md) §6 の表で試験不要)。PC-98 の RTC の書き込みは NP21/W が捨てる (N1) ので、直列の読み書きの合否は実機 Ra266。試験のためだけの公開の口・製品の経路の記録は足していない。
 - 関門: `os32_time` は environment python・host local・gates push と main。`hal_contracts` は pc98 が push、ppc の構成は週次。ほかに `kapi_sync`・`kapi_abi`・`input_kbd_diag`・`pc98_loop_mount`・lint。

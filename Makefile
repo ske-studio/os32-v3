@@ -46,6 +46,21 @@ MEDIA_MAKE = env -i $(foreach v,$(MEDIA_ENV),$(if $(filter-out undefined,$(origi
 
 # === サブ Makefile のインクルード ===
 include build/config.mk
+
+# clean の後で依存ファイルと生成物の有無を読み直す。各段の並列数は引き継ぐ。
+ifeq ($(MAKECMDGOALS),clean all)
+.PHONY: clean all
+all: clean
+	$(MAKE) all
+
+clean:
+ifeq ($(ARCH)/$(PLATFORM),ppc/powermac)
+	# PowerMac には単独の clean がない。既定の像 (IMAGE=powermac) の製品とユーザー空間の出力を消す。
+	rm -rf build/out/ppc-powermac build/out/ppc-user
+else
+	$(MAKE) clean
+endif
+else
 ifeq ($(ARCH),x86)
 BUILD_ID_SRC = $(BUILD_OUT)/build_id.c
 include build/build-id.mk
@@ -72,3 +87,4 @@ docs-win:
 
 # D35: retain the checked link inputs and final ELF for packaging/manifest.
 .PRECIOUS: %.elf
+endif
