@@ -243,7 +243,7 @@ static int link_send(u8 op, u8 flags, u32 seq, u32 ack, u32 rid,
  * the same callback, and permits at most one actual send in its unit. */
 enum link_step { LINK_ALL, LINK_PROBE, LINK_ONE };
 static enum link_step notify_step;
-static int notify_pending;
+static int notify_pending, notify_refused;
 /* Notification control is independent of request handles and byte credit. */
 int link_notify_control(u8 op, u32 ack, u16 window)
 {
@@ -256,10 +256,11 @@ int link_notify_control(u8 op, u32 ack, u16 window)
         notify_step = LINK_PROBE;
     }
     le_write16(payload, window);
-    return link_send(op, 0, 0, ack, LINK_NOTIFY_RID,
-                     op == LINK_OP_WINDOW ? payload : 0,
-                     op == LINK_OP_WINDOW ? LINK_WINDOW_LEN : 0)
-           ? 0 : OS32_ERR_AGAIN;
+    if (link_send(op, 0, 0, ack, LINK_NOTIFY_RID,
+                  op == LINK_OP_WINDOW ? payload : 0,
+                  op == LINK_OP_WINDOW ? LINK_WINDOW_LEN : 0)) return 0;
+    notify_refused = 1;
+    return OS32_ERR_AGAIN;
 }
 
 /* ======================================================================== */
@@ -638,20 +639,14 @@ static int link_fg_unit(unsigned kind)
         }
         break;
     case FG_NOTIFY:
+        notify_refused = 0;
         notify_step = LINK_ONE;
         link_notify_tick(link_platform_now());
         notify_step = LINK_ALL;
+        refused = notify_refused;
         break;
     }
     return refused;
-}
-
-/* After a refused TX: nonzero if something other than TX can still run now. */
-static int link_fg_other_pending(void)
-{
-    for (unsigned kind = 0; kind < FG_COUNT; kind++)
-        if (kind != FG_TX && link_fg_pending(kind)) return 1;
-    return 0;
 }
 
 int link_dispatch_fg(struct io_slice *slice)
@@ -663,13 +658,17 @@ int link_dispatch_fg(struct io_slice *slice)
             result = IO_MORE;
             if (io_slice_take(slice)) {
                 int refused = link_fg_unit(kind);
+                unsigned nx;
                 fg_next = (kind + 1) % FG_COUNT;
-                if (link_fg_find() == FG_COUNT) result = IO_DONE;
+                nx = link_fg_find();
+                if (nx == FG_COUNT) result = IO_DONE;
                 /* Only frames the NIC cannot take yet are left: nothing can
                  * run from here until its TX completes, so let the caller
                  * wait for the device request or the next tick (BSD drivers:
-                 * OACTIVE until the TX interrupt restarts the queue). */
-                else if (refused && !link_fg_other_pending()) result = IO_WAIT;
+                 * OACTIVE until the TX interrupt restarts the queue). The
+                 * search starts after the refused kind, so finding TX or that
+                 * kind again means nothing else is pending. */
+                else if (refused && (nx == FG_TX || nx == kind)) result = IO_WAIT;
             } else {
                 fg_next = kind;
             }

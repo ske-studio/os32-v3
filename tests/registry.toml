@@ -18565,7 +18565,8 @@ expect = "登録した FG が同じ slice で link を駆動し、新しい due�
 limits = "実 NIC dispatch と RX 予算。時刻、link の仕事と装置は模型"
 gates = ["push", "main"]
 mutations = [
-    { id = "tx_wait_spins", config = "local", when = "after_build", replace = "sys/net/link.c", old = "else if (refused && !link_fg_other_pending()) result = IO_WAIT;", new = "else if (refused && !link_fg_other_pending()) result = IO_MORE;", fail = "foreground link mismatch" },
+    { id = "tx_wait_spins", config = "local", when = "after_build", replace = "sys/net/link.c", old = "else if (refused && (nx == FG_TX || nx == kind)) result = IO_WAIT;", new = "else if (refused && (nx == FG_TX || nx == kind)) result = IO_MORE;", fail = "foreground link mismatch" },
+    { id = "notify_wait_spins", config = "local", when = "after_build", replace = "sys/net/link.c", old = "refused = notify_refused;", new = "refused = 0;", fail = "foreground link mismatch" },
     { id = "close_ack_lost", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "e->rel_want_ack = e->want_ack;", new = "e->rel_want_ack = 0;", fail = "foreground link mismatch" },
     { id = "refused_release_dropped", config = "local", when = "after_build", replace = "sys/net/link.c", old = "0, 0, e->rel_rid, 0, 0)) return -1;\n                e->rel_due = 0;", new = "0, 0, e->rel_rid, 0, 0)) {}\n                e->rel_due = 0;", fail = "foreground link mismatch" },
     { id = "release_slot_reused", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "if (link_h[i].rel_pending) { busy_rel = 1; continue; }", new = "if (0) { busy_rel = 1; continue; }", fail = "foreground link mismatch" },

@@ -29,12 +29,10 @@ u32 net_rx_credit_bytes(void) { return 0; }
 int net_mac(u8 out[6]) { kmemcpy(out, local, 6); return 0; }
 struct perf_info net_perf(void) { return (struct perf_info){ .deadline = { PERF_TICKS, LINK_RTO_TICKS } }; }
 static u32 tx_refuse;        /* the NIC refuses this many frames (TX not completed yet) */
-static u8 op_log[4];
 int net_tx(const void *p, u32 len)
 {
     if (tx_refuse) { tx_refuse--; return OS32_ERR_AGAIN; }
     last_op = ((const u8 *)p)[ETH_HLEN + LINK_OFF_OP];
-    op_log[sent % 4] = last_op;
     sent++;
     return 0;
 }
@@ -288,5 +286,16 @@ int main(void)
         for (unsigned i = 0; i <= FG_COUNT; i++) foreground();
         CHECK(mailbox == 1 && sent > before);
     }
+    /* A refused notification ACK alone is also a wait for the NIC. */
+    enqueue(LINK_OP_NOTIFY, 0, link_epoch, LINK_NOTIFY_RID, 2, 0, pl, sizeof(pl));
+    tx_refuse = ~0u;
+    int last = IO_DONE;
+    for (unsigned i = 0; i <= FG_COUNT; i++) {
+        struct io_slice slice = { .max_units = 1 };
+        last = link_dispatch_fg(&slice);
+    }
+    CHECK(last == IO_WAIT);
+    tx_refuse = 0;
+    for (unsigned i = 0; i <= FG_COUNT; i++) foreground();
     return 0;
 }
