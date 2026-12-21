@@ -1,5 +1,6 @@
 """Select registered configurations and their distribution media for one Git diff."""
 import json
+import re
 import yaml
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -219,12 +220,13 @@ def read_inventory(root, revision):
         return None  # The full run includes the ownership diagnostic.
 
 
-def comparison_inputs(root, base, sha):
+def comparison_inputs(root, base, sha, changes=None):
     # Callers supply the comparison base. With rename detection off, the old
     # name is a deletion and the new name is an addition.
-    diff = git(root, "diff", "--no-renames", "--name-status", "-z", base, sha, "--")
-    fields = diff.decode().split("\0")[:-1]
-    changes = dict(zip(fields[1::2], fields[::2]))
+    if changes is None:
+        diff = git(root, "diff", "--no-renames", "--name-status", "-z", base, sha, "--")
+        fields = diff.decode().split("\0")[:-1]
+        changes = dict(zip(fields[1::2], fields[::2]))
     inventory = read_inventory(root, sha)
     deleted = {path for path, status in changes.items() if status == "D"}
     removed = {}
@@ -269,6 +271,63 @@ def direct_checks(rows, path, target=None):
                          else legacy and target_matches)
                 if body or match or any(m.get("replace") == path and m["config"] == cfg for m in row["mutations"]):
                     keys.add((row["id"], cfg))
+    return keys
+
+
+KAPI_JSON = "sdk/kapi.json"
+KAPI_SHARED = "sdk/include/os32/os32_kapi_shared.h"
+KAPI_SDK = {KAPI_JSON, KAPI_SHARED, "sdk/os32_generations.py",
+            "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_slots.h",
+            "sdk/include/os32/os32_generations.h", "sdk/rust/os32api/src/generations.rs",
+            "sdk/rust/os32api/src/kapi_generated.rs"}
+KAPI_GENERATORS = {"sdk/gen_kapi.py", "sdk/kapi_rust_gen.py", "sdk/kapi_abi_x86.py",
+                   "sdk/target_profile.py", "sdk/kapi_target_ppc.py"}
+KAPI_VERIFY = {("kapi_abi", "pc98"), ("kapi_abi", "core"), ("kapi_sync", "pc98"), ("kapi_sync", "link-sh")}
+
+
+def kapi_snapshot(root, revision):
+    def read(path):
+        return git(root, "show", f"{revision}:{path}") if revision else (root / path).read_bytes()
+
+    spec = json.loads(read(KAPI_JSON))
+    version = spec.pop("version")
+    api = spec.pop("api")
+    spec.pop("includes", None)
+    spec.pop("externs", None)
+    header = read(KAPI_SHARED)
+    definition = rb"(?m)^[ \t]*#[ \t]*define[ \t]+KAPI_VERSION\b(.*)$"
+    value, = re.findall(definition, header)
+    number = re.fullmatch(rb"\s*([0-9]+)\s*(?:/\*.*\*/|//.*)?", value)
+    if not number or type(version) is not int or int(number[1]) != version or not isinstance(api, list):
+        raise ValueError("invalid KAPI version or API array")
+    return spec, version, api, re.sub(definition, b"KAPI_VERSION", header)
+
+
+def kapi_append(root, base, sha, changes):
+    if not base or changes.get(KAPI_JSON) != "M" or changes.get(KAPI_SHARED) != "M":
+        return False
+    if KAPI_GENERATORS.intersection(changes) or any(changes[p] != "M" for p in KAPI_SDK.intersection(changes)):
+        return False
+    try:
+        old, version, before, header = kapi_snapshot(root, base)
+        new, current, after, shared = kapi_snapshot(root, sha)
+        names = {entry["name"] for entry in after}
+        return (old == new and version + 1 == current and header == shared
+                and len(before) < len(after) <= new["func_capacity"]
+                and before == after[:len(before)] and len(names) == len(after))
+    except (CalledProcessError, OSError, ValueError, TypeError, KeyError, AttributeError):
+        return False
+
+
+def candidate_direct(rows, root, base, changes, sha=None):
+    """Direct acceptance rows only. Candidate CI uses the regular KAPI inputs."""
+    paths = set(changes)
+    keys = set()
+    if kapi_append(root, base, sha, changes):
+        paths -= KAPI_SDK
+        keys.update(KAPI_VERIFY)
+    for path in paths:
+        keys.update(direct_checks(rows, path))
     return keys
 
 
@@ -352,7 +411,8 @@ def select_checks(rows, old_rows, changes, inventory, removed, products, gate, f
         if (status in ("A", "D") and owner and Path(path).parts[0] in source_inventory.tables["OWN_SOURCE_ROOT"]
                 and Path(path).suffix in (".S", ".s", ".asm", ".c")):
             selected.add(("build_sources", "pc98"))
-        full |= kind == "full"
+        if kind == "full":
+            selected.update(k for k in ordered if k[0] in STRUCTURAL_CHECKS or k[0] in GATE_CHECKS)
         keys.update(selected)
         related[path] = {(n, c) for n, c in direct if n not in STRUCTURAL_CHECKS
                          and kind != "registry" and not exemption(registry[n], c, gate)}
@@ -360,8 +420,6 @@ def select_checks(rows, old_rows, changes, inventory, removed, products, gate, f
     install = ("ppc_hdd_install_7450", "powermac")
     if changes.keys() & fd_inputs:
         keys.add(install)
-    if changes and not force and gate != "weekly" and install not in keys:
-        available.discard(install)
     if full:
         keys = available
     # Check scope can expand beyond product scope, including to all checks.
@@ -375,8 +433,8 @@ def select_checks(rows, old_rows, changes, inventory, removed, products, gate, f
                          for n, c in ordered if (n, c) not in keys}), related
 
 
-def comparison(root, rows, base, sha, force, gate="main"):
-    changes, inventory, removed = comparison_inputs(root, base, sha)
+def comparison(root, rows, base, sha, force, gate="main", *, changes=None):
+    changes, inventory, removed = comparison_inputs(root, base, sha, changes)
     fd_inputs = set()
     current = revision_media_inputs(root, sha, fd_inputs)
     if inventory is not None:

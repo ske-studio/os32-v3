@@ -13,9 +13,8 @@ from pathlib import Path
 
 ROOT = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
 sys.path.insert(0, str(ROOT))
-from tests.support.impact import direct_checks, impact  # noqa: E402
+from tests.support.impact import candidate_direct, comparison  # noqa: E402
 from tests.support.registry import load  # noqa: E402
-from tools.ownership import Inventory  # noqa: E402
 
 
 def git(*args):
@@ -23,10 +22,13 @@ def git(*args):
 
 
 def changed(base):
-    base = base or git("merge-base", "origin/main", "HEAD").decode().strip()
-    tracked = git("diff", "--no-renames", "--name-only", "-z", base, "--")
+    base = git("rev-parse", "--verify", base + "^{commit}").decode().strip() if base else git("merge-base", "origin/main", "HEAD").decode().strip()
+    tracked = git("diff", "--no-renames", "--name-status", "-z", base, "--")
     added = git("ls-files", "--others", "--exclude-standard", "-z")
-    return [p for p in os.fsdecode(tracked + added).split("\0") if p]
+    fields = os.fsdecode(tracked).split("\0")[:-1]
+    changes = dict(zip(fields[1::2], fields[::2]))
+    changes.update(dict.fromkeys(os.fsdecode(added).split("\0")[:-1], "A"))
+    return base, changes
 
 
 def main():
@@ -36,16 +38,15 @@ def main():
     ap.add_argument("--weekly-rows", action="store_true", help="直接の行のうち週次専用 (weekly_only) の「<id> <構成>」だけを出す (候補の受入で pc98emu に渡す一覧、ROLES §0)")
     ap.add_argument("paths", nargs="*")
     args = ap.parse_args()
-    paths = args.paths or changed(args.base)
+    base, changes = (None, dict.fromkeys(args.paths)) if args.paths else changed(args.base)
+    paths = args.paths or list(changes)
     if not paths:
         print("変更なし")
         return 0
     rows = load(ROOT)
-    sel = impact(rows, paths, Inventory(ROOT))
     direct = defaultdict(set)
-    for path in paths:
-        for check_id, config in direct_checks(rows, path):
-            direct[check_id].add(config)
+    for check_id, config in candidate_direct(rows, ROOT, base, changes):
+        direct[check_id].add(config)
     if args.weekly_rows:
         weekly = {row["id"]: set(row.get("weekly_only", ())) for row in rows}
         for check_id in sorted(direct):
@@ -55,6 +56,7 @@ def main():
     print(f"■ 直接 (sources・本体・変異がこのパスを名指し): {len(direct)} 件 — 実装者が回す「触った検査」")
     for check_id in sorted(direct):
         print(f"python3 -B -m tests.infra.ci run --check {check_id}   # {', '.join(sorted(direct[check_id]))}")
+    sel = comparison(ROOT, rows, base or "HEAD", None, False, changes=changes)
     by_id = defaultdict(list)
     for check_id, config in sel["entries"]:
         by_id[check_id].append(config)
@@ -67,7 +69,7 @@ def main():
     if len(scopes) > 20:
         print(f"  … ほか {len(scopes) - 20} 件")
     if not args.all:
-        print("  (全件は --all。push の CI がこれを回す)")
+        print("  (全件は --all。候補の CI がこれを回す)")
         return 0
     for check_id in sorted(by_id):
         print(f"python3 -B -m tests.infra.ci run --check {check_id}   # {', '.join(sorted(by_id[check_id]))}")

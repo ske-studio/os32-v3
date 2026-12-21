@@ -450,6 +450,9 @@ checks-<attempt>-<束> にある。全件集計の欠け・失敗・別 attempt 
 
 main push は更新直前の SHA、枝は origin/main と候補の merge-base を基点とする。各パスの行を合流し、通常の plan.entries から週次専用構成を除く。週次・手動全件は全登録構成を対象とする。媒体・SDK・programs は従来の製品依存で計算し、検査行とは独立に集計する。
 
+候補の直接選択では、KAPI の末尾追加と版の +1 を確認できた場合だけ、`impact.py` の `KAPI_SDK` 8 パス分を `kapi_abi`（pc98・core）と `kapi_sync`（pc98・link-sh）に置き換える。sys 側など他の入力からの選択は維持する。通常 CI ではこの置き換えを行わない。
+版・総数・新スロット・全表を検査する行を追加するときは、同時に `KAPI_VERIFY` と `collection_contract` の独立した固定期待を更新する。
+
 | 差分 | 通常の検査行 |
 |---|---|
 | 製品ソース・内部ヘッダ・公開契約・配備文書 | 構成別の直接入力。PC-98 配布が要る場合は x86_media_build/pc98、main 関門では build_identity/pc98 も加える。programs の入力には ring3_instructions/pc98。 |
@@ -457,9 +460,11 @@ main push は更新直前の SHA、枝は origin/main と候補の merge-base �
 | 純文書 | docs_links・docs_navigation・docs_source_refs・docs_status。登録仕様の節に該当すれば test_registration/local。 |
 | 検査本体・個別道具・fixture | 入力の一致する構成。本体はその全構成。関門・ci-image 専用レシピ・登録入力のない共有 fixture には collection_contract・landing_evidence・registry_fields・test_registration の local。 |
 | 登録 | registry_fields/local と test_registration/local。追加・更新 ID の候補構成を加える。削除は残った登録で照合し、改名は削除と追加に分ける。 |
-| 共通の選択器・ヘルパ・workflow（通常ジョブが使う image/key.sh・registry.py・inputs.txt を含む）・一般ビルド規則・KAPI 生成元と生成先・ABI 境界・所属不明・空差分 | 全候補。通常 gate では週次専用構成を除く。 |
+| 共通の選択器・ヘルパ・workflow（通常ジョブが使う image/key.sh・registry.py・inputs.txt を含む）・一般ビルド規則・KAPI 生成元と生成先・ABI 境界・所属不明（`full`） | 直接入力に一致する構成と、`STRUCTURAL_CHECKS`・`GATE_CHECKS`（collection_contract を含む）の登録構成。 |
 
-通常の push・main で `ppc_hdd_install_7450/powermac` を選ぶのは、検査本体・登録入力・変異先・当該登録が変わった場合。削除は基点の登録で照合する。無関係な差分から全候補に広げる場合はこの構成を除く。空差分・比較不能・明示全件・週次では含める。
+全件を選ぶのは週次・手動の weekly 関門・明示全件・空差分・比較不能の場合。通常関門では週次専用構成を除く。媒体の判定と両機種の起動・build_identity は維持する。間接の破損は月曜の pc98emu の週次（全登録・再利用なし）で検出し、最長 7 日の遅れを許容する（U29、2026-12-21）。
+
+通常の push・main で `ppc_hdd_install_7450/powermac` を選ぶのは、検査本体・登録入力・変異先・当該登録が変わった場合。削除は基点の登録で照合する。空差分・比較不能・明示全件・週次では含める。
 
 手書き登録と生成表の変更はともに登録として扱い、製品は全媒体を選ぶ。同じ基点 SHA の両表を結合して候補と比較する。基点の片方でも読取・解析・検証に失敗したら検査は全候補とし、媒体は独立に判定する。通常は週次専用を除く。
 

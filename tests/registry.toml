@@ -151,10 +151,15 @@ sources = ["tests/support/product.py", ".github/actions/ccache/action.yml", ".gi
 environment = "python-yaml"
 arch = { host = ["local"] }
 needs = []
-expect = "userland 変更時の gfx2_r1_retired を含め、変更ファイルが入る宣言済みの像と仕様文書を読む検査を選び、PowerPC の束を全件時の重みで決め、独立した失敗の後も全件を集計し、欠落と禁じた再利用を拒む"
+expect = "KAPI 末尾追加時の直接選択と、userland 変更時の gfx2_r1_retired を含め、変更ファイルが入る宣言済みの像と仕様文書を読む検査を選び、PowerPC の束を全件時の重みで決め、独立した失敗の後も全件を集計し、欠落と禁じた再利用を拒む"
 limits = "ローカルの実行器・集計器まで"
 gates = ["push", "main"]
-mutations = [{ id = "always_install", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "available.discard(install)", new = "pass", fail = "main rows:" },
+mutations = [{ id = "disable_kapi_append", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "paths -= KAPI_SDK", new = "pass", fail = "KAPI append selection" },
+             { id = "drop_kapi_fixture", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "paths -= KAPI_SDK", new = "paths.clear()", fail = "KAPI lost fixture" },
+             { id = "skip_kapi_prefix", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "before == after[:len(before)]", new = "True", fail = "KAPI fallback edit" },
+             { id = "skip_kapi_shared", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "header == shared", new = "True", fail = "KAPI fallback constant" },
+             { id = "skip_kapi_abi_x86", config = "local", when = "after_build", replace = "tests/support/impact.py", old = '"sdk/kapi_rust_gen.py", "sdk/kapi_abi_x86.py",', new = '"sdk/kapi_rust_gen.py",', fail = "KAPI fallback generator" },
+             { id = "always_install", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "if changes.keys() & fd_inputs:", new = 'if "full" in scopes.values() or changes.keys() & fd_inputs:', fail = "main rows:" },
              { id = "never_install", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "keys.update(selected)", new = "keys.update(selected - {('ppc_hdd_install_7450', 'powermac')})", fail = "main rows:" },
              { id = "drop_cc_digest", config = "local", when = "after_build", replace = ".github/actions/ccache/action.yml", old = '$tools-', new = 'fixed-', fail = "compiler cache toolchain" },
              { id = "omit_r1_userland", config = "local", when = "after_build", replace = "tests/registry.toml", old = "sources = [\"boot\", \"userland\", \"sdk\", \"sys\", \"lib\", \"tests/support\", \"tests/gfx\", \"tests/fs\", \"build\", \"tools/mkshlib.py\", \"Makefile\"]", new = 'sources = ["boot", "sdk", "sys", "lib", "tests/support", "tests/gfx", "tests/fs", "build", "tools/mkshlib.py", "Makefile"]', fail = "userland checks" },
@@ -184,6 +189,7 @@ mutations = [{ id = "always_install", config = "local", when = "after_build", re
              { id = "overwrite_path_union", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "keys.update(selected)", new = "keys = selected.copy()", fail = "main rows:" },
              { id = "drop_registry_diagnostics", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "set(registered_keys(changed)) | REGISTRY_CHECKS", new = "set(registered_keys(changed))", fail = "main rows:" },
              { id = "drop_deleted_registry_diagnostics", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "| REGISTRY_CHECKS\n        elif kind", new = "| (REGISTRY_CHECKS if changed or old.keys() <= registry.keys() else set())\n        elif kind", fail = "registry-only changes" },
+             { id = "restore_full_path", config = "local", when = "after_build", replace = "tests/support/impact.py", old = '        if kind == "full":', new = "        if kind == \"full\":\n            full = True", fail = "main rows:" },
              { id = "ignore_forced_selection", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "full = force or gate == \"weekly\" or not changes", new = "full = gate == \"weekly\" or not changes", fail = "main rows:" },
              { id = "derive_media_from_rows", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "return dict(products, full=full", new = "return dict(products, powerpc=(products[\"powerpc\"] if any(c in PPC for n,c in keys) else []), full=full", fail = "media" },
              { id = "drop_gdt_compile_input", config = "local", when = "after_build", replace = "tests/support/impact.py", old = "if body or match or any", new = "if body or (match and not (path.endswith(\"/gdt.c\") and row[\"id\"] == \"c_dialect\")) or any", fail = "main rows:" },

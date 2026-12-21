@@ -27,7 +27,7 @@
 - pc98emu へ: 毎回の項目と、**候補が触った週次専用の行だけ**
   (`python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <main> --weekly-rows`)。
 - push と同時に受入を始める流れの正典は ROLES §0「取り込みの順」。
-- plan が full でも全 235 行は候補で回さない。全件は 1 日 1 回 main で (合否に使わない)。
+- plan が full でも全 235 行は候補で回さない。
 - 週次専用は PM・実装者の手元で回さない (U62)。land_gate は pc98emu で回してよい。
 - 週次専用行の変異の回は取り込みを待たずに後追い (U84)。取り込みの条件は通常の回だけ。
 - 受入の進みと結果は pc98emu から SendMessage で受ける。ssh・scp は git を通せない物 (権利物のデータ・手元で組んだ exe) を置く時だけ (U83)。

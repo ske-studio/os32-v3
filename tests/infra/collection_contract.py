@@ -82,13 +82,13 @@ def verify_deleted_paths(rows):
         write(".claude/skills/guide.md", "edited guide")
         write(".claude/skills/tool.py", "edited script")
         result = plan()
-        check(result["full"] and result["pc98"] == "distribution" and len(result["powerpc"]) == 6,
+        check(result["paths"][".claude/skills/tool.py"] == "full" and result["pc98"] == "distribution" and len(result["powerpc"]) == 6,
               "mixed Claude docs and script selected reduced plan")
 
         for path in (".claude/skills/tool.py", "unknown/file"):
             git("checkout", "-q", "--detach", base)
             (root / path).unlink()
-            check(plan()["full"], f"non-doc deletion selected reduced plan: {path}")
+            check(plan()["paths"][path] == "full", f"non-doc deletion selected reduced plan: {path}")
 
         git("checkout", "-q", "--detach", base)
         (root / "docs/product.md").unlink()
@@ -165,13 +165,14 @@ FIXED_MUTATIONS = {
         "unknown_status"
     ).split(),
     ("collection_contract", "local"): (
+        "disable_kapi_append drop_kapi_fixture skip_kapi_prefix skip_kapi_shared skip_kapi_abi_x86 "
         "always_install never_install drop_cc_digest omit_r1_userland allow_linked_root ignore_local_selection drop_empty_bundle x86_pack_target light_first "
         "share_unmeasured repack_filtered allow_linked_row omit_evidence_upload build_docs_media "
         "ignore_deleted_ownership ignore_deleted_media_inputs omit_net_image forward_red "
         "first_missing_only drop_userland_check drop_declared_configs drop_spec_input drop_shared_program "
         "allow_reuse drop_direct_configuration restore_cpu_bundle full_public_contract "
         "overwrite_path_union drop_registry_diagnostics drop_deleted_registry_diagnostics "
-        "ignore_forced_selection derive_media_from_rows drop_gdt_compile_input drop_nasm_link_input "
+        "restore_full_path ignore_forced_selection derive_media_from_rows drop_gdt_compile_input drop_nasm_link_input "
         "drop_descriptor_header skip_unwired_source drop_program_on_full_media hal_on_both_cpus "
         "assign_mixed_function use_candidate_for_deleted_source stop_on_old_declaration "
         "allow_bad_candidate_declaration drop_new_include_layer drop_new_include_dialect drop_generated_scope candidate_base_table "
@@ -254,17 +255,18 @@ def verify_fixed_plans(rows, inventory):
     weekly = weekly_configurations(rows)
     install = {("ppc_hdd_install_7450", "powermac")}
     exhaustive = all_keys - weekly
-    all_main = exhaustive - install
+    from tests.support.impact import comparison, direct_checks, read_inventory
+    structural = M | I | S | C | D | G
+
+    def broad(path):
+        return structural | (direct_checks(rows, path) - weekly)
+
     gdt = "sys/arch/x86/kernel/gdt.c"
     iso = "tools/ci/compare_install_iso.py"
     cases = [
         ("tests/infra/x86_media_build.py", M, H, [], False, False),
-        ("tests/infra/ci.py docs/INDEX.md", all_main, H, ["core"], False, False),
+        ("tests/infra/ci.py docs/INDEX.md", structural | trial, H, ["core"], False, False),
         ("userland/rust/libos32gui/src/lib.rs", M | I | Q | gui_client, H, P, True, True),
-        ("sdk/kapi_rust_gen.py", all_main, H, P, True, True),
-        ("sdk/rust/os32api/src/kapi_generated.rs", all_main, H, P, True, True),
-        ("tools/gen_memmap.py", all_main, H, P, True, True),
-        ("sdk/os32x_hdr.py", all_main, H, P, True, True),
         ("tests/infra/include_layers.py", L | K, "none", [], False, False),
         (gdt, M | I | L | C | K, H, [], False, False),
         ("sys/arch/x86/x86_desc.h", M | I | L | C, H, P, True, True),
@@ -294,14 +296,16 @@ def verify_fixed_plans(rows, inventory):
     ]
     for path in ("tests/registry.toml", GENERATED):
         cases.append((path, R, H, P, True, True))
-    for path in ("tests/registry.toml tests/support/product.py", "sdk/include/os32/os32_kapi_generated.h", "unknown/path",
+    cases.append(("tests/registry.toml tests/support/product.py", broad("tests/support/product.py"), H, P, True, True))
+    for path in ("sdk/kapi_rust_gen.py", "sdk/rust/os32api/src/kapi_generated.rs", "tools/gen_memmap.py",
+                 "sdk/os32x_hdr.py", "sdk/include/os32/os32_kapi_generated.h", "unknown/path",
                  "tools/ci/image/key.sh", "tools/ci/image/registry.py", "tools/ci/image/inputs.txt"):
-        cases.append((path, all_main, H, P, True, True))
-    cases.append(("build/image.mk", exhaustive, H, P, True, True))
+        cases.append((path, broad(path), H, P, True, True))
+    image = structural | Q | install | retired | pcat | {("gfx_provider_boundary", "pc98")}
+    cases.append(("build/image.mk", image, H, P, True, True))
     cases.append(("tools/ppc/boot_media.py", install, H, P, True, True))
     unwired = "sys/arch/x86/kernel/unwired.c"
     cases.append((unwired + " build/sources/ownership.mk", M | I | S, H, P, True, True))
-    from tests.support.impact import comparison, direct_checks, read_inventory
     from tools.ownership import git
     import tomllib
 
@@ -351,6 +355,64 @@ def verify_fixed_plans(rows, inventory):
 
         def reset(revision=base):
             git(root, "checkout", "-q", "--detach", revision)
+
+        # ci_v2 §10: keep the acceptance rows independent of the selector.
+        from tests.support.impact import candidate_direct, comparison_inputs
+
+        spec = "sdk/kapi.json"
+        shared = "sdk/include/os32/os32_kapi_shared.h"
+        output = "sdk/include/os32/os32_kapi_slots.h"
+        fixture = "tests/support/fixtures/ime_result/cli.c"
+        original = dict(version=104, func_capacity=384, includes=["gui.h"], api=[dict(name="get_tick")])
+        write(spec, json.dumps(original))
+        write(shared, "#define KAPI_VERSION 104\n#define OS32_ERR_INVAL -1\n")
+        generator = "sdk/kapi_abi_x86.py"
+        sys_outputs = {"call": "sys/include/kapi_call_generated.h",
+                       "table": "sys/kapi/kapi_generated.c",
+                       "init": "sys/kern/exec/exec_kapi_init.inc"}
+        # Give each generated file a distinct consumer even when real checks overlap.
+        consumers = [dict(id=name, subsystem="infra", arch={"x86": ["pc98"]}, sources=[path], mutations=[])
+                     for name, path in dict(sys_outputs, sdk=shared, generator=generator).items()]
+        for path in (generator, *sys_outputs.values()):
+            write(path, "old")
+        write(output, "old")
+        write(fixture, "old")
+        previous = commit()
+        verify = {("kapi_abi", "pc98"), ("kapi_abi", "core"), ("kapi_sync", "pc98"), ("kapi_sync", "link-sh")}
+        other = direct_checks(rows, fixture)
+        full = set().union(*(direct_checks(rows, path) for path in (spec, shared, output, fixture)))
+        for case in ("append", "edit", "constant", "generator", "sys"):
+            reset(previous)
+            api = [dict(name="get_tick"), dict(name="bootcfg_get"), dict(name="bootcfg_update")]
+            if case == "edit":
+                api[0]["ret"] = "int"
+            write(spec, json.dumps(dict(original, version=105, includes=["sysconfig.h", "gui.h"], api=api)))
+            error = -2 if case == "constant" else -1
+            write(shared, f"#define KAPI_VERSION 105 /* added */\n#define OS32_ERR_INVAL {error}\n")
+            if case == "generator":
+                write(generator, "new")
+            elif case == "sys":
+                for path in sys_outputs.values():
+                    write(path, "new")
+            write(output, "new")
+            write(fixture, "new")
+            head = commit()
+            changes, _, _ = comparison_inputs(root, previous, head)
+            if case in ("generator", "sys"):
+                actual = candidate_direct(consumers, root, previous, changes, head)
+                if case == "generator":
+                    check(actual == {("sdk", "pc98"), ("generator", "pc98")}, "KAPI fallback generator")
+                else:
+                    check(actual == verify | {("call", "pc98"), ("table", "pc98"), ("init", "pc98")},
+                          "KAPI lost sys outputs")
+                continue
+            actual = candidate_direct(rows, root, previous, changes, head)
+            if case == "append":
+                check(other <= actual, "KAPI lost fixture")
+                check(actual == verify | other, "KAPI append selection")
+            else:
+                check(actual == full, f"KAPI fallback {case}")
+        reset()
 
         # The same base registry and deployment manifests recur across plans.
         # Key by the complete input and give each comparison its own parsed data.
@@ -422,7 +484,7 @@ def verify_fixed_plans(rows, inventory):
                 if paths.startswith(("userland/", "sys/", "lib/", "build/sources/")) and not paths.startswith("sys/platform/powermac/"):
                     expected = expected | pcat
                 result = plan(base, head, expected, products)
-                plan(base, head, expected - I if expected not in (all_main, exhaustive) else expected, products, "push")
+                plan(base, head, expected if structural <= expected else expected - I, products, "push")
                 if paths == "sys/platform/powermac/display_provider.c":
                     with patch("tests.support.product.recipes", side_effect=AssertionError("unexpected recipes")), \
                          patch("tools.ownership_images.image_dependencies", side_effect=AssertionError("unexpected media graph")):
@@ -434,6 +496,7 @@ def verify_fixed_plans(rows, inventory):
                                                result, "main")
                     check(not related[iso] and related[gdt] == retired | pcat, "unexpected functional check for ISO or GDT")
                 if paths == gdt:
+                    plan(head, head, exhaustive, full_products)
                     plan(base, head, exhaustive, full_products, force=True)
                     plan(base, head, all_keys, full_products, "weekly")
                 if paths == "sys/platform/powermac/system.c":
