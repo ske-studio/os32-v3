@@ -51,6 +51,9 @@
 #include "clock_source.h"
 #include "kernel_tick.h"
 #include "wall_time.h"
+#if KBOOT_LINK
+#include "sys/kern/idle_work.h"
+#endif
 
 #if KBOOT_SH
 #include "root_boot.h"
@@ -73,7 +76,6 @@
 #include "hostfs.h"
 #if KBOOT_LINK
 #include "sys/platform/powermac/link_platform.h"
-#include "sys/kern/idle_work.h"
 #endif
 #endif
 #include "exec_boot.h"
