@@ -62,7 +62,7 @@ T3 着手前の文書再整備は済み (経緯: `docs/archive/v3/DOCS_REORG_T3.
 
 | 票 | 中身 | 着手の条件 |
 |---|---|---|
-| [gui/TASK_CONTROL_PANEL.md](../gui/TASK_CONTROL_PANEL.md) | gshell の Settings に「起動」ページ (GFX・GUI) を足す。実装前に U82 の 1 巡で設計を確定 | T4・T5a の後 (成立) |
+| [gui/TASK_CONTROL_PANEL.md](../gui/TASK_CONTROL_PANEL.md) | gshell の Settings に「起動」ページ (JSON の GFX のみ) を足す。設計確定、ゲスト受入待ち | T4・T5a の後 (成立) |
 | [gui/TASK_I18N.md](../gui/TASK_I18N.md) | UI メッセージの多言語対応 (SQLite のメッセージ表) | T4の後 (他の文字体系は T7b の後) |
 | [PORT_CANDIDATES.md](PORT_CANDIDATES.md) | 既存ソフトウェアの移植 (P9、難度の低いものから、ZSNES を含む) | gfx2・SND2・INPUT_HAL。外部 apps/game は H-7 |
 | [PCM の合成器](TASK_SYNTH_OPNA.md) (PLAN §5-5 の P2〜P4)。実装中 | ソフト OPNA 合成器 (Rust、IRQ 文脈はまず整数演算)、`snd` の口、V86 への提供。**fmgen を移植する** (cisc、NP21/W の `src/sound/fmgen/`、ユーザー決定 2026-11-04「fmgenは採用です」「fmgenは無理に手本でなく移植で大丈夫です」)。fmgen の条件 (出所と著作権の明記・フリーソフトとして配布・改変の明示・`fmgen_readme.txt` を改変せず添付、商用への組み込みは作者の合意) は OS32 (MIT のフリーソフト) で満たす。fmgen 由来の部分は自分の条件を保ち、添付文書で示す (NP21/W の `src/LICENSES/` と同じ形) | 実装中 (2026-12-18、状態は票の状態行)。両機種の実音源での確認などが残る (持越し台帳 SYNTH-*)。Rust の範囲は [RUST_VS_C11.md](RUST_VS_C11.md)・MEMMAP_V3 D36 |

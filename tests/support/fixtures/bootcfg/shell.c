@@ -30,7 +30,7 @@ static void print(u8 attr, const char *fmt, ...)
     if (!strcmp(fmt, "%s%s")) ++options;
     if (!strcmp(fmt, "%s") || !strcmp(fmt, "%s\n")) {
         const char *s = __builtin_va_arg(ap, const char *);
-        notice += !strcmp(s, "GFX が geforce でも GUI が 1 なら自動起動時は pc98\n") ||
+        notice += !strcmp(s, "GFX が geforce でも GUI が 1 なら自動起動時は pc98") ||
                   !strcmp(s, "この環境では GFX は表示装置の選択に使われません");
     }
     __builtin_va_end(ap);

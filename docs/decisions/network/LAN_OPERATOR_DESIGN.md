@@ -37,7 +37,7 @@
 |serial TX|`sys/dev/char/serial.c` は TxRDY の待ち・予算超過時 HLT・IF=0 の上限。常時spinとの断定は誤りだが、出力中の待ちを避ける目的は有効。|
 |console|`sys/kern/console/console.c` はsinkへ出力。`shell_putchar()` のserial複写は rshell_active **または** boot_serial_mirror。文字単位の既存非複写とsinkの全PRINT取得は区別する。|
 |EOT/実行|`userland/shell/rshell.c` の拒否・空行・exit例外・SFS分岐・echo/実行後EOTを維持。`tools/rshell_serial.py` のEOTはrcではなく、SFS結果行判定は専用。|
-|像と起動|rshellはshell.bin (`build/programs.mk`)、sh.bin対象外 (`userland/shell/main.c`)。`ui.c` 付近のserial初期化・rshell自動開始を維持。|
+|像と起動|rshellはshell.bin (`build/programs.mk`)、sh.bin対象外 (`userland/shell/main.c`)。`ui.c` 付近のserial初期化・rshell自動開始を維持。rshell が閉じた後に手元のプロンプトの待ちが続いた時は、`SHELL_IDLE_REBOOT` (分) を入れた機械なら再起動し、自動開始で遠隔の入口が戻る ([07_shell](../../07_shell.md) §7-7)。|
 |sink|`sys/include/con_sink.h` は8192B（レコードheader込み）。`con_sink.c` にenable/disable/read/stat/owner回収、読取り所有者は1人。enableは公開KAPIでない。|
 |通知|`tools/host_notify.py` は名前→LIST番号に依存。docs/design/net/host_mailbox.md「取り出す」の65535は競合消費なので、番号指定だけでは先取りを防げない。予約番号・検索除外の追加が必要。|
 |GUI|`gserial.rs` はserial直結、openはserial初期化依存。`wm.rs` は通知を消費せず前景にイベント配送。LAN入力と返答の差替えが必要。|

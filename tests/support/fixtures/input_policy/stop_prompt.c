@@ -26,6 +26,7 @@ static int next_key(void)
 extern int set_delivery(u32 mode);
 static int no_file(const char *path, int mode) { return OS32_ERR_NOTFOUND; }
 static int no_serial(u32 *mode, u32 *baud, u32 *fifo) { return OS32_ERR_NOSYS; }
+static int no_setting(const char *key, char *out, u32 cap) { return 0; }
 static const char *cwd(void) { return "/"; }
 const char *env_get(const char *name) { return "/"; }
 void script_source_profile(const char *path) { __builtin_trap(); }
@@ -42,6 +43,7 @@ int stop_prompt(void)
     g_api->sys_open = no_file;
     g_api->sys_getcwd = cwd;
     g_api->serial_get_status = no_serial;
+    g_api->bootcfg_get = no_setting;
     accepted = 0;
     if (!__builtin_setjmp(landing)) shell_run(0);
     *g_api = saved;

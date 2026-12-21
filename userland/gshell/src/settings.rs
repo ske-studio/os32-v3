@@ -192,6 +192,7 @@ pub enum Notice {
 
 struct State {
     req: Option<Req>,
+    boot_req: Option<u8>,
     notice: Option<Notice>,
     /* ---- 再読込値 = 編集の起点 (ダイアログを開いた周回の `load()`) ---- */
     base_color: u8,
@@ -210,6 +211,7 @@ struct State {
 impl State {
     const NEW: State = State {
         req: None,
+        boot_req: None,
         notice: None,
         base_color: DEFAULT_DESKTOP_COLOR,
         base_clock: DEFAULT_CLOCK_24H,
@@ -249,7 +251,20 @@ pub fn reset() {
 #[inline]
 pub fn pending() -> bool {
     let st = s();
-    st.req.is_some() || st.notice.is_some()
+    st.req.is_some() || st.notice.is_some() || st.boot_req.is_some()
+}
+
+// 親の OK と同じ周回でも両方の予約を残す。
+pub fn request_boot_save(idx: u8) {
+    s().boot_req = Some(idx);
+}
+
+pub fn consume_boot(st: &mut GuiState) -> bool {
+    if let Some(idx) = s().boot_req.take() {
+        modal::boot::save(st, idx);
+        return true;
+    }
+    false
 }
 
 /// Start → Settings...。**DB には触らない** — 予約を立てるだけ (票 §3 の B1)。
@@ -435,6 +450,8 @@ pub fn consume(st: &mut GuiState) -> bool {
         did = true;
     }
 
+    did |= consume_boot(st);
+
     /* (1) 保存。枠が塞がっていても実行する (票 §3 の R1)。 */
     if let Some(Req::Save { color, clock_24h, font_set }) = s().req {
         s().req = None;
@@ -486,6 +503,7 @@ pub fn consume(st: &mut GuiState) -> bool {
          * 「開けなかったものは捨てず保持して再試行する」(票 §3 の R1) を
          * 通知経路と同じ形で書いておく — 将来この間に何か挟まっても、
          * 予約が残る限り `pending()` が真 = 次の周回で開き直せる。 */
+        modal::boot::load();
         if !modal::open_wm_settings(st, &cfg) {
             s().req = Some(Req::Open);
         }
@@ -673,7 +691,7 @@ fn stage_word(stage: u8) -> &'static [u8] {
     }
 }
 
-fn put(buf: &mut [u8; MSG_MAX], n: &mut usize, s: &[u8]) {
+pub(crate) fn put(buf: &mut [u8; MSG_MAX], n: &mut usize, s: &[u8]) {
     let mut i = 0;
     while i < s.len() && s[i] != 0 && *n < MSG_MAX - 1 {
         buf[*n] = s[i];
@@ -682,7 +700,7 @@ fn put(buf: &mut [u8; MSG_MAX], n: &mut usize, s: &[u8]) {
     }
 }
 
-fn put_i32(buf: &mut [u8; MSG_MAX], n: &mut usize, v: i32) {
+pub(crate) fn put_i32(buf: &mut [u8; MSG_MAX], n: &mut usize, v: i32) {
     if v < 0 {
         put(buf, n, b"-");
     }

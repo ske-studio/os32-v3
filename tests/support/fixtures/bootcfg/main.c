@@ -103,6 +103,8 @@ int main(int argc, char **argv)
     load("{\"GSERIAL_TIMEOUT\":0}");
     CHECK(!bootcfg_update("GSERIAL_TIMEOUT", "00030", 1));
     CHECK(sysconfig_get_int(path, "GSERIAL_TIMEOUT", 0) == 30);
+    load("{\"SHELL_IDLE_REBOOT\":360}");
+    CHECK(bootcfg_get("SHELL_IDLE_REBOOT", out, sizeof(out)) == 1 && !kstrcmp(out, "360"));
     load("{\"GUI\":true}");
     CHECK(sysconfig_get_int(path, "GUI", 9) == 9);
     CHECK(bootcfg_update("GUI", "2", 0) < 0);

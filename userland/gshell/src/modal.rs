@@ -388,7 +388,7 @@ pub struct Modal {
     set_clock: bool,
     /// 字形の設定 (`FONT_SET_*`、T7b-b3)。
     set_font: u8,
-    /// 選択中の行 (0 = Desktop color、1 = Clock、2 = Font)。
+    /// 選択中の行 (0 = Desktop color、1 = Clock、2 = Font、3 = Boot)。
     set_row: usize,
     /// 状態行 (開いた周回の `load()` から組んだ本文、NUL 終端)。
     /// **最大 3 行に分ける** (実装レビュー往復 1 の B3: 1 行に連結すると
@@ -647,7 +647,7 @@ pub fn open_wm_message(st: &mut GuiState, buttons: u16, msg: &[u8], purpose: u8)
 
 /// Start → Settings... の設定ダイアログ (票 S4 §3)。開けたら `true`。
 ///
-/// 既存の部品 (list band の 3 行 + OK / Cancel) だけで組む。新しいウィジェットは
+/// 既存の部品 (list band の 4 行 + OK / Cancel) だけで組む。新しいウィジェットは
 /// 作らない。渡す `cfg` は**開ける周回で読み直した値** = 編集の起点。
 pub fn open_wm_settings(st: &mut GuiState, cfg: &crate::settings::GuiCfg) -> bool {
     if state().used {
@@ -890,10 +890,17 @@ pub fn reclaim_owner(st: &mut GuiState, owner: i32) {
 /*  レイアウト                                                       */
 /* ================================================================ */
 
+#[path = "boot.rs"]
+pub mod boot;
+
 fn layout(st: &GuiState) {
     let m = state();
     if m.wm_owned && m.wm_purpose == WM_PURPOSE_SETTINGS {
-        layout_settings(st, m);
+        if boot::page() == boot::Page::Main {
+            layout_settings(st, m);
+        } else {
+            boot::layout(st, m);
+        }
         return;
     }
     let (w, h) = match m.buttons {
@@ -944,8 +951,8 @@ fn msg_display_width(m: &Modal) -> i32 {
 /*  設定ダイアログ (票 S4 §3) の版面                                  */
 /* ================================================================ */
 
-/// 行数 (0 = Desktop color、1 = Clock、2 = Font)。
-pub const SET_ROWS: usize = 3;
+/// 行数 (0 = Desktop color、1 = Clock、2 = Font、3 = Boot)。
+pub const SET_ROWS: usize = 4;
 /// 色見本 (16px 角) の左端を置く桁 (ANK 8px)。行の文字より右。
 const SET_SWATCH_COL: i32 = 8 * 24;
 /// 色見本の 1 辺。
@@ -959,7 +966,7 @@ const SET_ROW_CAP: usize = 64;
 /// 幅を測るときの色の値 (**最大桁数**。開いたまま 9 → 10 でも伸びない)。
 const COLOR_WIDEST: u8 = crate::settings::COLOR_MAX;
 
-/// 本文 3 行 + 状態行 (1〜3 行) + ボタン。
+/// 本文 4 行 + 状態行 (1〜3 行) + ボタン。
 ///
 /// **幅も高さも実表示幅から出す** (実装レビュー往復 1 の B2 / B3)。
 /// `text::draw` は渡した clip の外を描かないので、版面が文字より狭いと字が
@@ -1233,6 +1240,9 @@ pub fn on_key(st: &mut GuiState, scan: u8, ch: u8, mods: u32) -> bool {
     }
     let buttons = state().buttons;
     if is_settings() {
+        if boot::page() != boot::Page::Main {
+            return boot::on_key(st, scan);
+        }
         return settings_key(st, scan);
     }
     if buttons == GUI_MODAL_INPUT {
@@ -1358,10 +1368,15 @@ fn set_bump(st: &mut GuiState, delta: i32) {
             m.set_color = v as u8;
         } else if m.set_row == 1 {
             m.set_clock = !m.set_clock;
-        } else {
+        } else if m.set_row == 2 {
             let n = crate::settings::FONT_SET_MAX as i32 + 1;
             let v = (m.set_font as i32 + delta + n) % n;
             m.set_font = v as u8;
+        } else {
+            if delta > 0 {
+                boot::enter(st);
+            }
+            return;
         }
     }
     let band = set_rows_band(state());
@@ -1545,6 +1560,9 @@ pub fn fep_caret() -> Option<(i32, i32)> {
 pub fn on_button(st: &mut GuiState, mx: i32, my: i32) -> bool {
     if !state().used {
         return false;
+    }
+    if is_settings() && boot::page() != boot::Page::Main {
+        return boot::on_button(st, mx, my);
     }
     /* ボタン */
     let (nbtn, buttons) = {
@@ -1930,7 +1948,11 @@ pub fn draw(st: &GuiState, clip: Rect) {
     text::draw(r, tb.x + 4, tb.y + 1, title_label(m), ttxt, tcol);
 
     if m.wm_owned && m.wm_purpose == WM_PURPOSE_SETTINGS {
-        draw_settings(m, mono, face);
+        if boot::page() == boot::Page::Main {
+            draw_settings(m, mono, face);
+        } else {
+            boot::draw(m, mono, face);
+        }
         let mut i = 0;
         while i < m.nbtn {
             draw_button(m, i, mono, i == m.focus_btn);
@@ -1953,6 +1975,24 @@ pub fn draw(st: &GuiState, clip: Rect) {
         draw_button(m, i, mono, i == m.focus_btn);
         i += 1;
     }
+}
+
+fn row_colors(sel: bool, mono: bool, face: u8) -> (u8, u8) {
+    let bg = if !sel {
+        face
+    } else if mono {
+        GUI_COLOR_TEXT
+    } else {
+        GUI_COLOR_SEL_BG
+    };
+    let fg = if !sel {
+        GUI_COLOR_TEXT
+    } else if mono {
+        GUI_COLOR_WINDOW
+    } else {
+        GUI_COLOR_SEL_TEXT
+    };
+    (fg, bg)
 }
 
 fn draw_list(m: &Modal, mono: bool, face: u8) {
@@ -1988,7 +2028,7 @@ fn draw_list(m: &Modal, mono: bool, face: u8) {
     }
 }
 
-/// 設定ダイアログ: 3 行 (色・時計・font) + 状態行。
+/// 設定ダイアログ: 4 行 (色・時計・font・Boot) + 状態行。
 ///
 /// **16 色リース中 (契約 G8、`lease::mono`) は `draw_list` と同じ 2 色分岐**
 /// (票 S4 §3 の R2): 選択行は `TEXT` / `WINDOW` の反転、色見本は描かず
@@ -1999,20 +2039,7 @@ fn draw_settings(m: &Modal, mono: bool, face: u8) {
     while row < SET_ROWS {
         let rr = set_row_rect(m, row);
         let sel = row == m.set_row;
-        let bg = if !sel {
-            face
-        } else if mono {
-            GUI_COLOR_TEXT
-        } else {
-            GUI_COLOR_SEL_BG
-        };
-        let fg = if !sel {
-            GUI_COLOR_TEXT
-        } else if mono {
-            GUI_COLOR_WINDOW
-        } else {
-            GUI_COLOR_SEL_TEXT
-        };
+        let (fg, bg) = row_colors(sel, mono, face);
         gx::fill(rr, bg);
         let mut buf = [0u8; SET_ROW_CAP];
         let n = settings_row_text(m.set_color, m.set_clock, m.set_font, row, mono, &mut buf);
@@ -2106,10 +2133,12 @@ fn settings_row_text(
     } else if row == 1 {
         put(buf, &mut n, b"Clock : ");
         put(buf, &mut n, if clock { b"24h" } else { b"12h" });
-    } else {
+    } else if row == 2 {
         /* 2 つの語は同じ長さ (版面の幅を変えない)。 */
         put(buf, &mut n, b"Font : ");
         put(buf, &mut n, if u16::from(font) == os32_font::limits::FONT_SET_STD { b"Standard" } else { b"KCG only" });
+    } else {
+        put(buf, &mut n, b"Boot : GFX...");
     }
     buf[n] = 0;
     n
@@ -2167,7 +2196,11 @@ fn draw_button(m: &Modal, i: usize, mono: bool, focused: bool) {
         gx::hline(br.x + 1, br.y + 1, br.w - 2, GUI_COLOR_LIGHT);
         gx::hline(br.x + 1, br.y + br.h - 2, br.w - 2, GUI_COLOR_SHADOW);
     }
-    let label = button_label(m.buttons, i);
+    let label = if m.wm_owned && m.wm_purpose == WM_PURPOSE_SETTINGS && boot::page() != boot::Page::Main {
+        boot::button_label(i)
+    } else {
+        button_label(m.buttons, i)
+    };
     let lw = label_width(label);
     text::draw(br, br.x + (br.w - lw) / 2, br.y + 2, label, GUI_COLOR_TEXT, face);
     if focused {

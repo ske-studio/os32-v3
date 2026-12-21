@@ -7,7 +7,6 @@
 #include "kbd_watch.h"
 #ifndef SH_SYS_MINIMAL
 #include "sys/include/platform_hd_drive.h"
-#include "platform_bootgfx.h"
 #ifndef SHELL_AS_APP
 extern void os32_resident_sbrk_stats(u32 out[3]); /* private resident CRT */
 #endif
@@ -432,16 +431,16 @@ static int cmd_os32gui(int argc, char **argv)
 /*    cirrus Cirrus GD54xx アクセラレータを強制 (票 H3。NP21/W では ini の    */
 /*           USEGD5430 / GD5430TYPE で有効化していないと probe が落ちる)     */
 /*    trident Trident 9682 を明示指定 (640x480x8)                       */
-/*    geforce GeForce を明示指定 (GUI=1 では次回起動時に pc98 を選ぶ)       */
+/*    geforce GeForce を明示指定 (GUI が 1 なら自動起動時は pc98)       */
 /*    auto   既定。probe 順 (Cirrus → PEGC → 9801)                           */
 /* ------------------------------------------------------------------------ */
 static int gfx_usage(const char *name)
 {
     shell_print_help(name);
-    if (!bootgfx_options[0])
-        g_api->kprintf(ATTR_YELLOW, "%s\n", BOOTGFX_REASON);
-    for (int i = 0; bootgfx_options[i]; ++i)
-        g_api->kprintf(ATTR_YELLOW, "%s%s", bootgfx_options[i], bootgfx_options[i+1] ? " " : "\n");
+    if (!bootcfg_gfx_option(0))
+        g_api->kprintf(ATTR_YELLOW, "%s\n", bootcfg_gfx_reason());
+    for (int i = 0; bootcfg_gfx_option(i); ++i)
+        g_api->kprintf(ATTR_YELLOW, "%s%s", bootcfg_gfx_option(i), bootcfg_gfx_option(i+1) ? " " : "\n");
     return SH_STATUS_USAGE;
 }
 
@@ -463,8 +462,8 @@ static int cmd_gfxmode(int argc, char **argv)
     }
     if (argc != 2) return gfx_usage(argv[0]);
     int i = 0;
-    while (bootgfx_options[i] && !str_eq(argv[1], bootgfx_options[i])) ++i;
-    if (!bootgfx_options[i]) return gfx_usage(argv[0]);
+    while (bootcfg_gfx_option(i) && !str_eq(argv[1], bootcfg_gfx_option(i))) ++i;
+    if (!bootcfg_gfx_option(i)) return gfx_usage(argv[0]);
     if (cfg_set_key("GFX", argv[1]) == 0)
         g_api->kprintf(ATTR_GREEN,
                        "Graphics backend = %s at next boot (system.cfg GFX=%s)\n",
@@ -473,8 +472,8 @@ static int cmd_gfxmode(int argc, char **argv)
         g_api->kprintf(ATTR_RED, "%s", "gfxmode: failed to write /etc/system.cfg\n");
         return SH_STATUS_ERROR;
     }
-    if (str_eq(argv[1], "geforce"))
-        g_api->kprintf(ATTR_YELLOW, "%s", "GFX が geforce でも GUI が 1 なら自動起動時は pc98\n");
+    if (bootcfg_gfx_note(i))
+        g_api->kprintf(ATTR_YELLOW, "%s\n", bootcfg_gfx_note(i));
     return 0;
 }
 

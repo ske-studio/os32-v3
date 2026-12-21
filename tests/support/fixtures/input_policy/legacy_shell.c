@@ -27,8 +27,10 @@ static int serial_status(u32 *mode, u32 *baud, u32 *fifo)
 { (void)mode; (void)baud; (void)fifo; return OS32_ERR_NOSYS; }
 int sh_exit_code;
 static int no_delivery(u32 mode) { (void)mode; return OS32_ERR_NOSYS; }
+static int no_setting(const char *key, char *out, u32 cap) { (void)key; (void)out; (void)cap; return 0; }
 static KernelAPI api = {.kbd_policy_delivery_set = no_delivery, .ime_getkey = get_key, .shell_putchar = put_char, .kprintf = print,
-                        .sys_getcwd = cwd, .sys_open = open_file, .serial_get_status = serial_status};
+                        .sys_getcwd = cwd, .sys_open = open_file, .serial_get_status = serial_status,
+                        .bootcfg_get = no_setting};
 KernelAPI *g_api = &api;
 const char *env_get(const char *name) { (void)name; return "/"; }
 const char *shell_get_path(void) { __builtin_trap(); }

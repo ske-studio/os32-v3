@@ -184,6 +184,7 @@ static int open_file(const char *s, int mode)
 }
 static void close_file(int fd) {}
 static int serial(u32 *a, u32 *b, u32 *c) { return OS32_ERR_NOSYS; }
+static int no_setting(const char *key, char *out, u32 cap) { return 0; }
 const char *env_get(const char *name) { return "/"; }
 const char *shell_get_path(void) { __builtin_trap(); }
 void script_source_profile(const char *path) { sh_exit_flag = 1; }
@@ -250,6 +251,7 @@ int probe(void)
     api.sys_getcwd = cwd;
     api.sys_open = open_file;
     api.serial_get_status = serial;
+    api.bootcfg_get = no_setting;
     /* After the idle wait, both rings receive the full batch before input is read. */
 #ifdef __PPC__
     input = (const int[]){IDLE, 13, 'x', ACTION(CANCEL_LINE), 13, ACTION(EOF_INPUT), STOP};

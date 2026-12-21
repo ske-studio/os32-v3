@@ -32,7 +32,7 @@ OS32カーネルは内蔵シェルを持たず、起動時に外部プログラ�
 | `format` | `format DRIVE [SECTORS]`。DRIVE は内蔵 0〜3、loop lo0〜lo3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。SECTORS は正の 32 ビット符号なし十進数、省略時 2880。不正な引数は使い方を表示して書き込み前に戻る | HD は書込み許可のある端末で、対象の全マウントを解除して実行する。既存の OS32 区画先頭に ext2 を作る (区画が無ければ断る。長さは区画長と群上限で頭打ち)。loop は losetup で装着した像に作る。対象がマウント中なら EXT2_ERR_BUSY (-17) を表示し、シェル終了値は 1。 |
 | `hdprep` | `hdprep [DRIVE] [MB]`。DRIVE は内蔵 0〜3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。MB は 8〜256 MiB、既定 256。1 語の拡張番号 `hdN` もドライブ指定で容量は既定。1 語の `1` は hd1 に 256 MiB、`032` は既定の HDD に 32 MiB を要求する | HDD に ext2 の一時置き場を作る。ドライブを省くと PC-98 は hd0、PowerMac は ATA unit 0〜3 中の HDD 1 台を自動選択。対象と範囲を見て `yes` で進む。詳しくは `help hdprep`。 |
 | `os32gui` | `os32gui [on\|off\|-t 秒]` | GUI シェル (/bin/gshell.bin) へ切り替え / 起動時 GUI の既定を `/etc/system.cfg` に書く (GUI v1.1 K4) |
-| `gfxmode` | `gfxmode auto\|pc98\|pegc\|cirrus\|geforce\|trident` | 次回起動のグラフィクスバックエンドを `/etc/system.cfg` の `GFX`（文字列） に書く (GUI v1.1 H2b) |
+| `gfxmode` | `gfxmode [候補]` | 引数なしで Settings の起動ページと同じ表から一覧または理由を表示。候補を指定すると次回起動のグラフィクスバックエンドを `/etc/system.cfg` の `GFX`（文字列） に書く (GUI v1.1 H2b) |
 | `kdebug` | `kdebug [on\|off]` | 設定値と部品の実状態を表示 / 次回起動の `KDEBUG`（整数 1・0） を `/etc/system.cfg` に書く (KAPI v75) |
 | `peek` | `peek [-k\|-p\|-m] [-w1\|-w2\|-w4] [-l[<mac>]\|--lan] addr [len]` | kdebug 部品でメモリを読んで 16 進で出す (`KDEBUG=1` のときだけ、読むだけ、KAPI v78 `kdebug_call`)。番地空間・拒否は [kpeek.c](../sys/platform/pc98/kdebug/kpeek.c)、ホストの採取・照合は [rshell_peek.py](../tools/rshell_peek.py) 冒頭 |
 | `kbdstat` | `kbdstat [-w]` | キーボード 8251 の診断カウンタ (IRQ1 回数・空 IRQ・エラー・オーバーラン・起動時の 0043h・書いたコマンド語・直近のステータスとスキャンコード・いまの 0043h) を 1 行で。KAPI v62 `kbd_diag`。**`-w`** は受信 1 バイトごとの行 (`seq` / 生の `code` と make・break / 処理後の修飾) を ESC か 30 秒まで出し続ける (KAPI v67 `kbd_diag_log`、seq が飛べば `LOST` 行)。rshell から読める。読み方は [POLICY_DEBUG §4-57](POLICY_DEBUG.md#4-57-キーボード-8251-の信号線) |
@@ -222,7 +222,26 @@ UTF-8マルチバイト文字の入力・表示 (`shell_print_utf8`) に対応�
 
 `os32gui -t 秒` は 0〜21474836 秒を保存して切り替える。引数なしなら既存の秒を 0 にする。
 `sfs lan peer auto` は空文字列を保存する。PowerMac では GFX は表示装置の選択に使われない。
+Start → Settings... → Boot : GFX... でも次回起動の GFX を選べる。確認後に Save を押しても自動再起動はしない。
 両機種で `gfxmode diag stripes|altwin|off` は診断用。PC で GFX が geforce でも GUI が 1 なら自動起動時は pc98。
 
 復旧例は `{"GUI":0,"GFX":"auto","KDEBUG":0}`。容量不足で一部だけ書かれた場合は FD から空きを確保し、
 退避した JSON 全文を復元して再解析・照合後に再起動する。旧形式に戻す場合は像も一式戻す。
+
+### §7-7 待ちが続いた時の再起動
+
+常駐シェルは、手元のプロンプトでの待ちが設定の分数だけ続くと再起動する (PC-98 と PowerMac で同じ)。
+設定は `/etc/system.cfg` の `SHELL_IDLE_REBOOT`。数字だけの整数で、単位は**分** (`GSERIAL_TIMEOUT` は秒)。
+キーが無い時と 0 は切。例: `{"GUI": 0, "SHELL_IDLE_REBOOT": 360}` (6 時間)。
+
+| 場面 | 動き |
+|------|------|
+| 設定を読む時 | 常駐シェルが始まる時に 1 回。ファイルを直した後は、次の起動 (か GUI から CUI に戻った時) から効く |
+| 数え始め | 手元のプロンプトを出す時。コマンドが終わった時、起動時の自動の rshell が閉じた時、空の Enter・行の取消の後も同じ |
+| 数え直し | プロンプトでキーを打った時 (Enter が無くても数え直す。打っている最中には再起動しない) |
+| 数えない間 | コマンドの実行中 (全画面アプリ・スクリプト・コマンドの中のキー待ちを含む)、rshell が開いている間、GUI の端末の sh |
+| 再起動 | 経過が設定の分数に届いたら `sh: idle <分> min, rebooting` を 1 行出して、`reboot` と同じ再起動をする。予告の待ちと取消のキーは無い |
+| 再起動の後 | 通常の起動。rshell は自動で始まるので遠隔の入口が戻る |
+
+再起動で、それまでの画面 (rshell が抜けた理由など) は消える。
+GUI で起動する設定 (`GUI` が 1) の機械では常駐シェルが走らないので、この機能は働かない。

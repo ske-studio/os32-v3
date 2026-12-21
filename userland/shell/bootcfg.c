@@ -1,4 +1,20 @@
 #include "bootcfg.h"
+#include "platform_bootgfx.h"
+
+const char *bootcfg_gfx_option(unsigned i)
+{
+    return i < sizeof(bootgfx_options) / sizeof(*bootgfx_options) ? bootgfx_options[i].value : 0;
+}
+
+const char *bootcfg_gfx_note(unsigned i)
+{
+    return bootcfg_gfx_option(i) ? bootgfx_options[i].note : 0;
+}
+
+const char *bootcfg_gfx_reason(void)
+{
+    return BOOTGFX_REASON;
+}
 
 /* KAPI returns validated decimal digits, at most eight for GSERIAL_TIMEOUT. */
 static int read_number(const KernelAPI *api, const char *key, int *out)

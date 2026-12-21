@@ -2,6 +2,7 @@
 #include "shell.h"
 #include "config.h"
 #include "../lib/input/libos32input_prompt.h"
+#include "sh_idle.inc"
 
 /* ======================================================================== */
 /*  シェルメインループ・UI（履歴・補完）                                     */
@@ -36,14 +37,18 @@ static int prompt_wait(void)
     int rc = g_api->sys_yield();
     if (rc != OS32_ERR_NOSYS) return rc;
 #endif
+    sh_idle_poll();
     g_api->sys_halt();
     return 0;
 }
 
 static int prompt_key(int actions, int empty)
 {
+    int key;
     if (!actions) return sh_getkey();
-    return input_policy_prompt_key(g_api, sh_trykey, prompt_wait, empty);
+    key = input_policy_prompt_key(g_api, sh_trykey, prompt_wait, empty);
+    sh_idle_mark();
+    return key;
 }
 
 /* 履歴ファイル名。常駐の ~/.history を sh.bin が壊さないよう別名 (D2(c))。
@@ -649,6 +654,7 @@ void shell_run(const char *startup_notice) {
     hist_load();
 
 #ifndef SHELL_AS_APP
+    sh_idle_init();
     /* 初期化時に自動シリアル＆rshell開始
      * D2(a): sh.bin では呼ばない。シリアルを初期化すると rshell_active の
      * タイムアウト (kbd_getchar が一定時間でスペースを返す) まで巻き込む。 */
@@ -666,6 +672,7 @@ void shell_run(const char *startup_notice) {
 #endif
 
     for (;;) {
+        sh_idle_mark();
 #ifdef SHELL_AS_APP
         /* D2(d): `exit` の印はプロンプトを出す**前**に見る。/etc/profile や
          * $HOME/.profile の中の `exit` でも、入力待ちに入らずここで終わる

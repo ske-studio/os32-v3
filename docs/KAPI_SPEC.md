@@ -741,7 +741,7 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 
 - `bootcfg_get` は直下の指定名の初出を引用符なしで返す。cap は正、cap−1 バイトまでと NUL。成功 1、ファイルやキーの欠落・個別不正 0、文書不正・過長・読取や確保の失敗 −1。成功以外は空文字列。
 - `bootcfg_update` は検証後に初出の値だけを交換する。未知名・後続の重複・空白は維持する。不在なら追加し、ファイルがなければ作る。only_existing が非ゼロなら不在時は何もしない。成功 0、入力文書または更新結果の過長 +1023、その他の失敗は負。文書不正なら保存しない。切詰め後の短い書込みも失敗で、原状は保証しない。
-- key と val はそれぞれ NUL 込み 256 バイトまで。GUI、KDEBUG、BOOTSERIAL、CONSOLE_DUAL、E82557、E82557_PHYVENDOR、USBDIAG、SFS_LAN は 0 または 1。GSERIAL_TIMEOUT は 0〜21474836 秒。整数は数字だけで、更新時に秒の先頭ゼロを除く。
+- key と val はそれぞれ NUL 込み 256 バイトまで。GUI、KDEBUG、BOOTSERIAL、CONSOLE_DUAL、E82557、E82557_PHYVENDOR、USBDIAG、SFS_LAN は 0 または 1。GSERIAL_TIMEOUT は 0〜21474836 秒。SHELL_IDLE_REBOOT は 0〜21474836 分 (常駐シェルが読む、[07_shell](07_shell.md) §7-7)。整数は数字だけで、更新時に秒の先頭ゼロを除く。
 - 文字列はエスケープなしの印字 ASCII。GFX と GFXDIAG は未知語も取得可。更新は順に auto/pc98/pegc/cirrus/geforce/trident と stripes/altwin/off に限る。SFS_LAN_PEER は空かコロン区切りの 16 進 2 桁 6 組。
 
 ## §4 KernelAPI 構造体レイアウト

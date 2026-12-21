@@ -1,6 +1,6 @@
 # TASK_CONTROL_PANEL — gshell の起動設定
 
-> 状態: **計画 (2026-12-20)** — 縮めた設計は実装前に U82 の 1 巡で確定する。
+> 状態: **実装中 (2026-12-21)** — 設計確定、ゲスト受入待ち。
 
 ## 0. ユーザー決定 (原文、2026-11-05)
 
@@ -10,5 +10,5 @@
 ## 1. 範囲
 
 2026-12-20 のユーザー決定「Settings に足す (推奨)」。T4・T5a は main。
-[設定の設計](../../decisions/gui/CONTROL_PANEL_DESIGN.md) に従い、system.cfg の書き込みを 1 本にまとめ、既存の Settings に「起動」ページを足す。
-> 完了の基準: GFX・GUI を変更でき、次回起動で反映されることを確かめる。
+[設定の設計](../../decisions/gui/CONTROL_PANEL_DESIGN.md) に従い、JSON の system.cfg を扱う共通の bootcfg を使い、既存の Settings に「起動」ページを足す。
+> 完了の基準: PC-98 で GFX だけを変更して次回起動で反映を確認し、PowerMac で理由を表示して書き込まないことを確かめる。

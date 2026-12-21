@@ -5,6 +5,8 @@ use std::{cell::RefCell, ffi::c_void, ptr};
 
 #[derive(Default)]
 struct Trace {
+    no_gfx: bool,
+    boot_writes: Vec<(Vec<u8>, Vec<u8>, i32)>,
     opened: Vec<u8>,
     executed: Vec<u8>,
     presents: Vec<[i32; 4]>,
@@ -226,6 +228,69 @@ unsafe extern "C" fn gfx2_draw_present(g: *mut GX, r: *const GXRect) -> i32 {
     })
 }
 
+#[no_mangle]
+extern "C" fn bootcfg_gfx_option(i: u32) -> *const u8 {
+    let names: &[&[u8]] = &[b"auto\0", b"pc98\0", b"pegc\0", b"cirrus\0"];
+    if trace(|t| t.no_gfx) { return ptr::null(); }
+    names.get(i as usize).map_or(ptr::null(), |s| s.as_ptr())
+}
+
+#[no_mangle]
+extern "C" fn bootcfg_gfx_note(_: u32) -> *const u8 { ptr::null() }
+
+#[no_mangle]
+extern "C" fn bootcfg_gfx_reason() -> *const u8 { b"unused\0".as_ptr() }
+
+#[no_mangle]
+unsafe extern "C" fn bootcfg_read_gfx(_: *const KernelAPI, out: *mut u8, cap: u32) -> i32 {
+    if cap < 5 { return -1; }
+    ptr::copy_nonoverlapping(b"pegc\0".as_ptr(), out, 5);
+    1
+}
+
+#[no_mangle]
+unsafe extern "C" fn bootcfg_save(_: *const KernelAPI, key: *const u8, val: *const u8, only: i32) -> i32 {
+    let bytes = |p: *const u8| std::ffi::CStr::from_ptr(p.cast()).to_bytes().to_vec();
+    trace(|t| t.boot_writes.push((bytes(key), bytes(val), only)));
+    0
+}
+
+fn boot_page(st: &mut wm::GuiState) {
+    use crate::{modal::{self, boot::{self, Page}}, settings};
+    let key = |st: &mut wm::GuiState, scan| modal::on_key(st, scan, 0, 0);
+    for empty in [false, true] {
+        trace(|t| { t.no_gfx = empty; t.boot_writes.clear(); });
+        boot::load();
+        assert!(modal::open_wm_settings(st, &settings::GuiCfg::NEW));
+        for scan in [0x3d, 0x3d, 0x3d, 0x34] { key(st, scan); }
+        assert!(boot::page() == Page::Pick);
+        assert_eq!(wm::flush_screen_dirty(st), 0);
+        key(st, 0x1c);
+        if empty {
+            assert!(boot::page() == Page::Main);
+            assert!(!settings::consume_boot(st));
+            trace(|t| assert!(t.boot_writes.is_empty()));
+        } else {
+            assert!(boot::page() == Page::Pick, "boot same value");
+            key(st, 0x3d);
+            key(st, 0x1c);
+            assert!(boot::page() == Page::Confirm);
+            assert_eq!(wm::flush_screen_dirty(st), 0);
+            assert!(!settings::consume_boot(st));
+            key(st, 0x1c); // 既定の Back
+            assert!(boot::page() == Page::Pick);
+            assert!(!settings::consume_boot(st));
+            for scan in [0x1c, 0x0f, 0x1c] { key(st, scan); }
+            assert!(boot::page() == Page::Pick);
+            trace(|t| assert!(t.boot_writes.is_empty()));
+            assert!(settings::consume_boot(st));
+            trace(|t| assert_eq!(t.boot_writes, [(b"GFX".to_vec(), b"cirrus".to_vec(), 0)]));
+            key(st, 0);
+        }
+        assert!(key(st, 0));
+    }
+}
+
 fn run_cursor(st: &mut wm::GuiState) {
     use crate::{modal, session, startmenu};
     startmenu::toggle_start(st);
@@ -261,6 +326,8 @@ fn run_cursor(st: &mut wm::GuiState) {
 #[test]
 fn draw_and_present() {
     unsafe extern "C" fn ank(_: u8, p: *mut u8) { p.write_bytes(0, 16); }
+    unsafe extern "C" fn jis(_: u32) -> u16 { 0 }
+    unsafe extern "C" fn kanji(_: u16, p: *mut u8) { p.write_bytes(0, 32); }
     unsafe extern "C" fn ime(_: i32) -> i32 { 0 }
     unsafe extern "C" fn open(path: *const u8, _: i32) -> i32 {
         trace(|t| t.opened = std::ffi::CStr::from_ptr(path.cast()).to_bytes().to_vec());
@@ -289,6 +356,8 @@ fn draw_and_present() {
     unsafe {
         let mut api = table::<KernelAPI>();
         api.kcg_read_ank = ank;
+        api.unicode_to_jis = jis;
+        api.kcg_read_kanji = kanji;
         api.ime_feed_key = ime;
         api.sys_open = open;
         api.sys_read = read;
@@ -400,6 +469,7 @@ fn draw_and_present() {
     trace(|t| t.format = gx::INDEX8);
     assert_eq!(gx::refresh_info(), 0);
     run_cursor(&mut st);
+    boot_page(&mut st);
 
     // LAN_BULK_DESIGN §7 M0/N4: completion follows this ID's successful present.
     st.z_count = 1;

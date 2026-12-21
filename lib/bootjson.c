@@ -10,7 +10,7 @@ enum boot_kind bootjson_kind(const char *key)
     };
     for (unsigned i = 0; i < sizeof(flags) / sizeof(flags[0]); i++)
         if (!kstrcmp(key, flags[i])) return FLAG;
-    if (!kstrcmp(key, "GSERIAL_TIMEOUT")) return SECONDS;
+    if (!kstrcmp(key, "GSERIAL_TIMEOUT") || !kstrcmp(key, "SHELL_IDLE_REBOOT")) return SECONDS;
     if (!kstrcmp(key, "GFX")) return GFX_NAME;
     if (!kstrcmp(key, "GFXDIAG")) return DIAG_NAME;
     if (!kstrcmp(key, "SFS_LAN_PEER")) return PEER;
