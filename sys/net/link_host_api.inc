@@ -385,6 +385,9 @@ i32 link_host_close(i32 h, int owner)
     e = link_slot(h, owner);
     if (!e) { LINK_IRQ_RESTORE(f); return OS32_ERR_INVAL; }
     link_free_handle(e, (int)h);
+    /* Like open and write: the caller may not reach a foreground round for
+     * a long time (BSD: tcp_disconnect calls tcp_output itself). */
+    link_tx_kick(); /* close: ACK then RELEASE now */
     LINK_IRQ_RESTORE(f);
     return 0;
 }

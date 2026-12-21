@@ -461,7 +461,7 @@ static int link_tx_control(void)
         for (k = 0; k < LINK_CTRL_KIND_COUNT; k++) {
             u8 kind = (u8)((e->ctrl_cursor + k) % LINK_CTRL_KIND_COUNT);
             if (kind == LINK_CTRL_RELEASE && e->rel_due) {
-                /* close は送信せず、専用スロットで ACK → RELEASE を守る。
+                /* close は専用スロットに積んで TX を試すだけ。ここで ACK → RELEASE の順を守る。
                  * NIC が拒否したときも ACK を残して次の巡回で試す。 */
                 if (e->rel_want_ack) {
                     if (!link_send_ex(LINK_OP_ACK, 0, link_sess, e->rel_epoch,

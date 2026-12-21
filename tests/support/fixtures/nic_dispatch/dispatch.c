@@ -167,9 +167,16 @@ static int interrupt_adapter(const char *name)
     slice.max_units = 2;
     link_result = IO_MORE;
     if (step() != IO_MORE) return 27;
+    /* A round that left runnable link work must keep the foreground awake;
+     * so must one whose slice had no time for the link at all. */
+    if (!net_link_backlog()) return 63;
+    expired = 1;
+    if (step() != IO_MORE || !net_link_backlog()) return 64;
+    expired = 0;
     link_result = IO_DONE;
     slice.units = slice.max_units - 1;
     if (step() != IO_DONE) return 28;
+    if (net_link_backlog()) return 65;
     link_result = IO_WAIT;
     observe_reset = defer_cleanup = 1;
     reset_order = 0;

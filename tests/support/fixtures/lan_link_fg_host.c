@@ -159,7 +159,11 @@ static int response(int h, const u8 *body, u16 len)
     for (int i = 0; i < FG_COUNT; i++) foreground();
     CHECK(link_host_read_stage(h, len, &out, 1) == len);
     for (u16 i = 0; i < len; i++) CHECK(out[i] == body[i]);
-    return link_host_close(h, 1);
+    /* close offers RELEASE to the NIC itself, before any foreground round */
+    u32 before = sent;
+    CHECK(link_host_close(h, 1) == 0);
+    CHECK(sent > before && last_op == LINK_OP_RELEASE && !link_h[h].rel_due);
+    return 0;
 }
 
 int operator_ready(void);
@@ -202,6 +206,13 @@ int main(void)
     foreground();
     foreground();
     CHECK(sent == 2 && last_op == LINK_OP_HELLO);
+    /* A late agent misses every boot HELLO. It must hear another SYN
+     * while the resident shell keeps yielding with no incoming frames. */
+    for (; now < 300; now++) foreground();
+    u32 before = sent;
+    for (unsigned i = 0; i <= LINK_HELLO_IDLE_TICKS + FG_COUNT; i++, now++)
+        foreground();
+    CHECK(sent > before && last_op == LINK_OP_HELLO);
     int rc;
     if ((rc = expiry(OLD_EPOCH, 1))) return rc;
     if ((rc = expiry(OTHER_RID, 1))) return rc;

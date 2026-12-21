@@ -1267,3 +1267,33 @@ PM 決定 (補い):
 - Opus P3-1 (1 項に足す): 再開の結果には 3 つ目もある。止まる前に retries==LINK_TRIES で、再開の時に fg_next が FG_TIMER にあると、link_resync → link_drop_all で STALE になる。その後 HELLO で戻るので、これも正しい結果とする。host の模型の HOSTDOWN の試験は retries<LINK_TRIES を前提に置く。
 - Opus P3-2 (5 項の 3 つの場合): fg_next=FG_RX (link_init の初期値) を前提にして、ACK を期限の判定より先に処理させる。重複の ACK の場合は、前もって req_acked=1・wlen=0 にしておく。こうしないと、進捗の条件が崩れていても試験が通ってしまう。
 - 補いはこれで確定する (sol 1 回・Opus 1 回)。実装の取り込みで LAN_BULK_DESIGN.md の縮めの節の末尾に「段 1a の実装で見つかった欠けの補い」として写す。
+
+### 段 1a の取り込みで見つかった欠けの補い 2: link の残件がある間は眠らない (2026-12-21)
+
+確定の経緯: 段 1a の実装の後、CI の像の中で PowerMac の link-sh の構成が 7455 でだけ落ちた (ppc_link_session の READY 欠落、ppc_usb_lan の RELEASE の遅れ。基点 b6f1c6e1c と 7450 は通る)。ユーザー指示 (2026-12-20「fable だけで調査解決」) で Fable が計測して原因を固めた。ユーザー決定 (2026-12-21「手本の実装にその手当があるならそれは採用で。」) により、手本にある形 (b) を採った。レビューの道はユーザーが「Fable だけ」を選んだ (sol・Opus の往復なし、PM が写す)。
+
+1. 原因 (計測で確認)。
+   - 7455 は NAP から戻った直後の一巡で、NET_RX の slice (120us) が始めから時間切れになる (io_dispatch の入口から net_rx_idle まで 7450 は 4〜37us、7455 は 150us〜2.5ms)。
+   - link_dispatch_fg (sys/net/link.c) は全部の仕事に take が要るので、何も進めずに IO_MORE を返す。
+   - idle_wait_step (sys/kern/idle_work.c) は残件を見ずに NAP するので、次の一巡もまた復帰の直後になり、HELLO の再送と RELEASE の送信が進まない。段 1a の前は IRQ0 の救済がこれを隠していた。NIC の送信拒否ではない。
+2. 規則: 前景の待ち idle_wait_step は、直前の前景の一巡で link が IO_MORE を返している間は眠らずにもう一巡する。残件が無くなれば今までどおり NAP。§2 の J の待ち (`result != IO_MORE` の時だけ待つ) と同じ規則を共通の待ちに当てたもの。
+   - 口: `int net_link_backlog(void)` (sys/net/nic.c・nic.h)。既存の link_more を返す (bound の時だけ)。
+   - 一巡の中の段の順・slice・take の規則は変えない (段 3 は前に出さない)。IRQ0 には何も戻さない。
+3. 手本 (残件がある間は眠らない):
+   - OpenBSD sys/kern/kern_sched.c `sched_idle` 142-209 (190-206)、版 b907757ada4d。macppc/locore.S `cpu_idle_enter`・`cpu_idle_cycle` 139-194。
+   - NetBSD sys/kern/kern_idle.c `idle_loop` 82-91、版 36eddebcc36c。
+   - FreeBSD powerpc/cpu.c `cpu_idle` 725-753、版 6eae951cd51b。
+   - 手本にある別の手当て (a)「受信の枠が取れなくても送信・期限を進める」(FreeBSD if_fxp.c `fxp_intr_body` 1838-1915、gem_intr の NetBSD 2159-2194・OpenBSD 1123-1149・FreeBSD 1686-1735) は、段 3 の規則を前に出す形になるので採らない。(b) だけで 3 検査が通った。
+4. 試験と変異 (検査 lan_nic_fg): tests/support/fixtures/lan_idle_backlog.c (実物の idle_work.c で、残件あり → 眠らない・無し → 眠る・直近受信 → 眠らない)、nic_dispatch の観測 63〜65 (IO_MORE・時間切れの後は 1、IO_DONE の後は 0)。変異 sleep_with_backlog・backlog_hidden。
+5. 同じ取り込みの別の直し: PowerMac の起動の 2 秒の待ちと診断像の輪に idle_work_run を足す (前景を一度も呼ばない輪があり b04_boot_lifetime が期限切れ)。b04 の計器は媒体待ちの 2 周目で観測が消える誤りを直す。
+6. 残し: sys/kern/exec/exec_schedule.inc の `_halt` の 3 か所も net_rx_recent だけを見て休む。PowerPC の `_halt` は眠らないので今回と関係なし。PC-98 (hlt) に同じ規則を当てるかは未判断 (PC-98 で落ちる検査は無い)。NAP の復帰直後に時計が進む仕組みは QEMU の内側 (GPL のため読まない) で、実機 7455 は未確認。
+
+### 段 1a の取り込みで見つかった欠けの補い 3: close の中で送る (2026-12-21)
+
+確定の経緯: 補い 2 の後、触った検査 47 件を並べた回で ppc_usb_lan が 7455 で 1 回落ちた (RELEASE が 228 tick、幅 80〜200)。Fable が負荷を掛けて再現し、原因を固めた。レビューの道は補い 2 と同じ (Fable だけ、PM が写す)。PM 決定: 既存の注記「close は送信せず」を改める (構造の変更ではない)。
+
+1. 原因: 内訳は WDATA → 期限・close 100 tick、close → RELEASE の送信 128 tick。close の後、前景は RAM の root の読み出し (sys/kern/dev/install_management.c の transfer と memcpy) に入り、協調点に戻らない (同じ区間が 7450 で 0.19 秒、7455 で 1.26 秒)。RELEASE は次の link_host_open の TX の試しで初めて出ていた。段 1a の前は IRQ0 の救済が出していた。
+2. 規則: link_host_close (sys/net/link_host_api.inc) は、open・write と同じく link_tx_kick() を呼び、ACK → RELEASE をその場で試す。NIC が断った時は今までどおり専用のスロットに残り、次の前景の巡回で送る。前景だけで、段の順は変えず、IRQ には戻さない。
+3. 手本: FreeBSD sys/netinet/tcp_usrreq.c `tcp_disconnect()` 2586-2614 (2609-2612 で tcp_usrclosed の後に close の呼び手の中で tcp_output_nodrop)、版 6eae951cd51b。
+4. 試験と変異: lan_link_fg_host.c に「close の直後、前景の一巡なしで RELEASE が出る」、変異 close_without_tx (検査 lan_nic_fg)。
+5. 残る性質: 協調点に戻らない長い前景の間、link のほかの仕事 (期限・再送・受信) は進まない。ユーザー決定「長い計算の間に切れて戻るのを正とする」の範囲。link_host_owner_exit には kick を足さない (今回の経路ではない)。

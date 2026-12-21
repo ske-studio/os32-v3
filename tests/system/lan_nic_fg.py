@@ -14,6 +14,7 @@ from tools.ops.kernel_includes import include_flags
 def verify(config):
     verify_dispatch(config)
     verify_link()
+    verify_idle()
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "ne2k"
         subprocess.run(["cc", "-std=gnu11", "-ffreestanding", "-ffunction-sections",
@@ -28,6 +29,16 @@ def verify(config):
 
 
 FIX = Path("tests/support/fixtures")
+
+
+def verify_idle():
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = Path(tmp) / "idle-backlog"
+        subprocess.run(["cc", "-std=gnu11", "-O2", "-Wall", "-Werror", "-I.", "-ffreestanding",
+                        "-D__cdecl=", "-I" + str(FIX / "sfs_stale_peer"), *include_flags(ROOT),
+                        FIX / "lan_idle_backlog.c", "-o", exe], check=True)
+        if rc := subprocess.run([exe]).returncode:
+            raise Failure(f"idle backlog mismatch at observation {rc}")
 
 
 def verify_link():

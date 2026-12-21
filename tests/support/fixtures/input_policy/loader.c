@@ -70,6 +70,7 @@ unsigned input_test_irq;
 static unsigned yield_tick, yield_work;
 static inline void _halt(void) { ++yield_tick; } /* next interrupt in the fixture */
 int net_rx_recent(u32 window_ms) { (void)window_ms; return 0; }
+int net_link_backlog(void) { return 0; }
 void idle_work_run(void) { ++yield_work; }
 #if OS32_HOOK_GFX_POLL
 void gfx_foreground_poll(void) {}

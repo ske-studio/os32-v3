@@ -113,7 +113,7 @@ void b04_report(const char *stage)
         patch(Path("sys/kern/io_work.c"), [("    running = 0;\n    return calls;",
               '''    running = 0;
     meter.dispatch++;
-    if (meter.waiting && meter.dispatch == 2) { b04_report("media"); meter.waiting = 0; }
+    if (meter.waiting == 1 && meter.dispatch == 2) { b04_report("media"); meter.waiting = 2; }
     return calls;''')])
         yield
     finally:

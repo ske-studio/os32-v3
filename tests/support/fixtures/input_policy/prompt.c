@@ -118,6 +118,7 @@ int ppc_irq_enabled(void) { return !input_test_irq; }
 void ppc_enable(void) { input_test_irq = 0; }
 int io_dispatch(u32 budget) { return 0; }
 int net_rx_recent(u32 window_ms) { return 0; }
+int net_link_backlog(void) { return 0; }
 u32 ppc_read_pvr(void) { return PPC_PVR_7400 << 16; }
 void ppc_7400_stream_stop(void) {}
 void ppc_cpu_nap(void) { wait_for_input(); }

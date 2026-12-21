@@ -329,6 +329,14 @@ int net_rx_recent(u32 window_ms)
     return recent;
 }
 
+int net_link_backlog(void)
+{
+    unsigned int flags = irq_save();
+    int backlog = bound && link_more;
+    irq_restore(flags);
+    return backlog;
+}
+
 /* Called by the common demux after accepting an OS32 link/SFS frame. */
 void net_rx_note(void)
 {
