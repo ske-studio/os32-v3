@@ -320,6 +320,11 @@ void arch_entry_enter(struct arch_entry_context *entry, u32 pd)
                 ring3_in_syscall = 1;
                 if (!ring3_wait_pending()) bad = 1;
                 ring3_abort_check(); /* wait wrapper still owns its resources */
+                /* Inside a syscall the running child keeps its PD and AS: neither
+                 * abort_check nor exec_kill may reclaim them. */
+                if (exec_kill(APP_ID_MIN) >= 0 || active_pd != pd ||
+                    !appslot_get(APP_ID_MIN) || appslot_get(APP_ID_MIN)->as != &child_as)
+                    bad = 1;
                 wait_returned = 1;
                 ring3_in_syscall = 0;
                 ring3_abort_check();

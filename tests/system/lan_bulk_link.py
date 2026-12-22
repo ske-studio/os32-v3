@@ -133,6 +133,36 @@ class Pair:
         self.turn(reply)
         return reply, first, last
 
+    def first_lost(self):
+        size = 19 * 1024
+        self.deliver(self.start(size))
+        for _ in range(19):
+            self.host.poll()
+        reply, first, *tail = self.queue
+        assert len(tail) == 18 and not self.turn(reply)
+        self.queue.clear()
+        for frame in tail:
+            ack, = self.turn(frame)
+            assert self.rc == AGAIN and ack[0] == b.ACK
+            self.deliver(ack)
+        self.now += b.RTO
+        self.host.poll()
+        probe, = self.queue
+        assert probe[0] == b.PROBE
+        self.queue.clear()
+        self.deliver(self.turn(probe)[0])
+        self.host.poll()
+        assert self.queue == [first]
+        ack, = self.turn(self.queue.pop())
+        assert self.rc == AGAIN and b.ACK_BODY.unpack(ack[2])[:2] == (19, 0)
+        self.deliver(ack)
+        close, = self.turn()
+        assert self.rc == AGAIN and close[0] == b.CLOSE
+        self.deliver(close)
+        self.host.poll()
+        self.turn(self.queue.pop())
+        assert self.rc == 0 and self.done == size and self.buf == self.data[:size]
+
     def refusal(self):
         reply, first, last = self.opened()
         self.turn(first)
@@ -245,6 +275,7 @@ def verify(config):
         for size in (0, 1, 1024, 1025, 32768):
             run(Pair.read, size)
         run(Pair.read, 1025, True)
+        run(Pair.first_lost)
         run(Pair.refusal)
         run(Pair.probe)
         run(Pair.silence)

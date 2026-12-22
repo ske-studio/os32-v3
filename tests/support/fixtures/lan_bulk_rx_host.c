@@ -17,7 +17,7 @@ void *kmemcpy(void *out, const void *in, u32 n)
 struct fake {
     unsigned writes, sends, len;
     u32 offset;
-    u8 buffer[6 * BULK_DATA_SIZE];
+    u8 buffer[32 * BULK_DATA_SIZE];
     bool reject;
     int error;
     struct bulk_ack ack;
@@ -29,8 +29,9 @@ static int save(void *ctx, u32 offset, const u8 *data, unsigned len)
     f->writes++;
     f->offset = offset;
     if (f->error) return f->error;
-    if (len > sizeof(f->buffer) - f->len) return -99;
-    kmemcpy(f->buffer + f->len, data, len);
+    unsigned at = offset - 17;
+    if (at > sizeof(f->buffer) || len > sizeof(f->buffer) - at) return -99;
+    kmemcpy(f->buffer + at, data, len);
     f->len += len;
     return 0;
 }
@@ -71,8 +72,7 @@ int main(void)
 {
     struct bulk_rx rx;
     struct fake f = {0};
-    struct bulk_rx_slot slots[32];
-    struct bulk_rx_io io = { slots, 32, &f, save, ack };
+    struct bulk_rx_io io = { 32, &f, save, ack };
     for (unsigned i = 0; i < sizeof(vectors)/sizeof(vectors[0]); i++) {
         if (vectors[i].op != LINK_OP_OPENED) continue;
         CHECK(!bulk_rx_opened(&rx, &io, 17, vectors[i].bytes + 1, vectors[i].length - 1));
@@ -111,11 +111,9 @@ int main(void)
     d.bytes[0] = 99;
     CHECK(DATA(9) && f.sends == 2);
     bulk_rx_step(&rx, now);
-    CHECK(!f.writes);
+    CHECK(f.writes == 1 && f.buffer[1024] == 1);
     d = packet(0);
-    CHECK(DATA(9));
-    bulk_rx_step(&rx, now);
-    CHECK(f.writes == 1 && f.sends == 2);
+    CHECK(DATA(9) && f.writes == 2 && f.sends == 3);
     bulk_rx_step(&rx, now);
     CHECK(f.writes == 2 && f.sends == 3 && f.buffer[1024] == 1);
     CHECK(le32_rd(f.ack.base) == 2 && le32_rd(f.ack.grant) == 5);
@@ -130,10 +128,10 @@ int main(void)
     now += 1001;
     d = packet(3);
     CHECK(DATA(9));
-    d = packet(4);
-    CHECK(DATA(9) && f.sends == 6);
-    bulk_rx_step(&rx, now);
+    f.buffer[4103] = 0xa5;
     f.reject = true;
+    d = packet(4);
+    CHECK(DATA(9) && f.sends == 6 && f.writes == 5 && f.buffer[4103] == 0xa5);
     bulk_rx_step(&rx, now);
     CHECK(rx.state == BULK_RX_DONE && f.writes == 5 && f.sends == 7);
     CHECK(le32_rd(f.ack.base) == 5 && le32_rd(f.ack.grant) == 5);
@@ -147,16 +145,16 @@ int main(void)
 
     CHECK(!open_rx(&rx, &io, 4103, 1));
     d = packet(0);
-    CHECK(DATA(9));
     f.error = -7;
-    bulk_rx_step(&rx, now);
+    CHECK(DATA(9));
     CHECK(rx.state == BULK_RX_FAILED && (i32)le32_rd(f.ack.status) == -7);
     CHECK(le32_rd(f.ack.failed_offset) == 17 && !le32_rd(f.ack.base));
-    CHECK(le32_rd(f.ack.received) == 1 && le32_rd(f.ack.grant) == 1);
+    CHECK(le32_rd(f.ack.received) == 0 && le32_rd(f.ack.grant) == 1);
     CHECK(DATA(9));
     bulk_rx_step(&rx, now);
     CHECK(f.writes == 6);
 
+    f = (struct fake){0};
     CHECK(!open_rx(&rx, &io, 32768, 32));
     d = packet(31);
     CHECK(DATA(9) && le32_rd(f.ack.received) == 0x80000000u);
@@ -168,16 +166,16 @@ int main(void)
     d = packet(2);
     CHECK(!DATA(9) && !f.sends);
     d = packet(1);
-    CHECK(DATA(9) && f.sends == 1 && le32_rd(f.ack.grant) == 3);
+    CHECK(DATA(9) && f.sends == 1 && le32_rd(f.ack.grant) == 4);
     d = packet(2);
     CHECK(DATA(9));
 
     struct bulk_opened empty = { .mode = BULK_FINAL_INLINE, .nmax = 1 };
     le16_wr(empty.rx_slots, 1);
     CHECK(!bulk_rx_opened(&rx, &io, 17, (const u8 *)&empty, sizeof(empty)));
-    CHECK(rx.state == BULK_RX_DONE && f.writes == 1);
+    CHECK(rx.state == BULK_RX_DONE && f.writes == 3);
     le32_wr(empty.status, (u32)-5);
     CHECK(bulk_rx_opened(&rx, &io, 17, (const u8 *)&empty, sizeof(empty)) == -5);
-    CHECK(rx.state == BULK_RX_FAILED && f.writes == 1);
+    CHECK(rx.state == BULK_RX_FAILED && f.writes == 3);
     return 0;
 }

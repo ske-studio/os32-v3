@@ -19113,11 +19113,12 @@ sources = ["sys/net/bulk_rx.c", "sys/net/bulk_rx.h", "sys/net/bulk_wire.h", "sys
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "順次保存・重複・窓端・保存失敗・PROBE・期限での ACK と引渡した全バイトを照合"
+expect = "到着時に最終の位置へ保存・重複・窓端・保存失敗・PROBE・期限での ACK と引渡した全バイトを照合"
 limits = "ホストの偽保存先と時計。実リンク・保存装置は統合段"
 gates = ["push", "main"]
 mutations = [
  { id = "advance_bitmap", config = "local", when = "after_build", replace = "sys/net/bulk_rx.c", old = "rx->recv_bits >>= 1", new = "rx->recv_bits = 0", fail = "bulk receiver mismatch" },
+ { id = "single_advance", config = "local", when = "after_build", replace = "sys/net/bulk_rx.c", old = "while (rx->recv_bits & 1)", new = "if (rx->recv_bits & 1)", fail = "bulk receiver mismatch" },
  { id = "late_pair", config = "local", when = "after_build", replace = "sys/net/bulk_rx.c", old = "rx->saved >= 2", new = "rx->saved >= 3", fail = "bulk receiver mismatch" },
  { id = "late_timer", config = "local", when = "after_build", replace = "sys/net/bulk_rx.c", old = "now + 1000", new = "now + 1001", fail = "bulk receiver mismatch" },
 ]
@@ -19160,6 +19161,7 @@ gates = ["push", "main"]
 mutations = [
     { id = "opened_lost_status", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "tx->status = (i32)le32_rd(msg->status);\n    if (tx->status) return true;", new = "if (le32_rd(msg->status)) return true;", fail = "bulk sender trace mismatch" },
     { id = "burst_stop", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "fresh && f >= tx->grant", new = "fresh && (f >= tx->grant || f >= tx->base + tx->nmax)", fail = "bulk sender trace mismatch" },
+    { id = "ignore_held", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "!tx->prepared || tx->held != f", new = "!tx->prepared", fail = "bulk sender trace mismatch" },
     { id = "grant_add", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "tx->grant = grant;", new = "tx->grant += grant;", fail = "bulk sender trace mismatch" },
     { id = "ack_origin", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "bulk_frame_bit(f - base)", new = "bulk_frame_bit(f - tx->base)", fail = "bulk sender trace mismatch" },
     { id = "early_timeout", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "NIC_TIMEOUT = 1000000", new = "NIC_TIMEOUT = 200000", fail = "bulk sender trace mismatch" },
@@ -19648,7 +19650,7 @@ gates = ["push", "main"]
 mutations = [
     { id = "request_again", config = "pc98", when = "after_build", replace = "sys/net/link_host_api.inc", old = "e->req_acked = state == LINK_H_BULK;", new = "e->req_acked = 0;", fail = "bulk link mismatch" },
     { id = "rx_ack", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.tx_ok && xb_send", new = "xb_send", fail = "bulk link mismatch" },
-    { id = "duplicate_progress", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "if (before != rx->recv_bits)", new = "(void)before;", fail = "bulk link mismatch" },
+    { id = "duplicate_progress", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "if (base != rx->base || bits != rx->recv_bits)", new = "(void)base; (void)bits;", fail = "bulk link mismatch" },
     { id = "open_once", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.due_us = xb_now + LINK_BULK_RTO_US;", new = "xb.due_us = xb_now + 2 * LINK_BULK_RTO_US;", fail = "bulk link mismatch" },
     { id = "no_read_close", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.phase = XB_CLOSE;", new = "xb.phase = XB_RUN;", fail = "bulk link mismatch" },
     { id = "id_as_rid", config = "pc98", when = "after_build", replace = "sys/net/link_rx.inc", old = "link_bulk_rx(op, rid, pl, plen);", new = "e = link_by_rid(rid); if (e) e->last_rx_tick = link_platform_now(); link_bulk_rx(op, rid, pl, plen);", fail = "bulk link mismatch" },

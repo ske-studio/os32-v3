@@ -13,7 +13,7 @@
 - F3/R4: linkディスパッチのFG移行をLAN独立段とし、KAPIとの排他を明記。
 - F4: VFS待ちからRX/lan_bulk_stepを直接駆動し、入口のFG1契約に従い、HLTしない。
 - F5: grantを転送全体の通し番号にし、burst境界の全ACK待ちを撤去。
-- F6: ゲスト保存は通し番号順、穴の後ろはRAM保持。
+- F6: ゲストは到着時に直接保存し、通し番号順に base を進める (補い 5、段 7b)。
 - F7: ゲストディスクへの一括コピーを初版の遅延合否対象から除外。
 - F8: io_slice/IO_DONE/MORE/WAIT/io_clock_usへ統一、bulk_work.cをLAN所有、io-tier D6は削除する契約。
 - F9: 1枚37〜104µsの推定から初期予算440µs/4枚をLAN側で定義。
@@ -76,7 +76,7 @@ struct BulkProbe { u8 base_frame_le[4]; }; /* 転送ID付き、4BでACK再提示
 - 同一世代で転送IDを再利用しない。失敗OPENも記録、転送 ID の一周は起きないので手当てしない。
 - receivedはRAM受理、writtenはpwrite_all成功／ゲスト保存完了。receivedだけで送り手の再送本文を解放しない。
 - ホストは1KB単位でpwrite_all、短いwriteは残りを継続。途中失敗は即ACKに載せ、次burstへ進まない。
-- ゲスト保存はnext_writeから順に実行し、穴の後ろはRAM保持してwrittenにしない。一括コピーはディスク保存、通常/host readは呼出し側bufferへの順次引渡しでcredit返却。
+- ゲストは /host read の呼出し側 buffer へ直接保存する。穴の後ろは received だけに記録し、連続分の base 前進で credit を返す。
 - 全written後にCLOSE。ホストはclose結果をCLOSEDに載せ、closeエラーを成功にせず再closeもしない。
 - 中断は未完ファイルを残す。部分バイト数は CLOSED の記録に限り、VFS には負を返す。自動再OPEN/TRUNC・自動serial切替はしない。
 - 要求ridは通常要求と共用し、飛びを許す。次のOPEN/METAの受理で前の終端を捨て、古い要求の再実行は世代内の最大受理番号で防ぐ。300KBを1KBずつ読む300呼出しもBUSYにしない。
@@ -97,17 +97,17 @@ struct BulkProbe { u8 base_frame_le[4]; }; /* 転送ID付き、4BでACK再提示
 - 通し番号f=burst×nmax+k。total=ceil(size/1024)、baseは先頭未written、grant=min(total,base+C)。初期grant=min(total,C)、送信はf<grantのみ。N境界でも止まらない。
 - ACKはbase未満を累積保存済み、baseから32bitを選択状態として表す。旧baseのACKは絶対番号へ戻してマージ、bitmap/累積状態を後退させない。grantは最大値で統合し加算しない。
 - base≤grant≤total、written⊆received、ACK対象は送信済みであることを検査。転送ID/世代違いは拒否。消費前に枠を解放せず、再送で権利を二重消費しない。
-- 受信重複は再保存せず現ACKを再提示。ゲストはnext_write順、ホストも穴がある間grantを先送りしないためC枠以内。最後のACK消失はPROBE/重複DATA、CLOSED消失は同じCLOSEで回復。全written後にCLOSE、次の要求の受理まで完了応答を保持する。
+- 受信重複は再保存せず現ACKを再提示。ゲストもホストも穴がある間grantを先送りしないためC枠以内。最後のACK消失はPROBE/重複DATA、CLOSED消失は同じCLOSEで回復。全written後にCLOSE、次の要求の受理まで完了応答を保持する。
 - 予約と公平性は 2026-12-20 取り下げ。現行の契約は「縮め」§2「転送の寿命と境目」を参照。
 ```c
-struct bulk_tx { u32 total, base, next, grant, recv_bits, done_bits, due_us; u8 state, retries; /* C個の再送slot */ };
-struct bulk_rx { u32 total, base, next_write, grant, recv_bits, done_bits, due_us; u8 state; /* C個の保持slot */ };
-/* bitmapは各base相対、期限はio_clock_us、相対期限<2^31µs。本文はwrittenまで保持。 */
+struct bulk_tx { u32 total, base, next, grant, recv_bits, done_bits, due_us; u8 state, retries; /* 各枚の期限と回数、組み立て用1枚 */ };
+struct bulk_rx { u32 total, base, grant, recv_bits, done_bits, due_us; u8 state; /* 本文の保持なし */ };
+/* bitmapは各base相対、期限はio_clock_us、相対期限<2^31µs。送信元はcloseまで保持。 */
 ```
 |状態→事象|遷移・所有者|
 |---|---|
 |OPEN_WAIT→OPENED|TX/RX初期化、INLINEならDONE。重複OPENはホスト台帳で結果再提示|
-|ACTIVE→DATA/ACK|RXは検証/保持/順次保存、TXはbase/grant更新・未送信補充、双方ACTIVE|
+|ACTIVE→DATA/ACK|RXは検証/直接保存、TXはbase/grant更新・未送信補充、双方ACTIVE|
 |ACTIVE→RTO/保存失敗|欠落だけ再送、上限/IO失敗はFAILED。全writtenでCLOSE_WAIT|
 |CLOSE_WAIT→CLOSED|DONE、要求ridでRELEASE。期限なら同CLOSE再送、世代変更はSTALE|
 
@@ -775,6 +775,7 @@ return device_more || demux_backlog || link_backlog;
 |4b|F の host 結線 5/90|host だけなら2–4a と並行可能。ホストの道具を先に更新|
 |D (5+6)|RX と失効、TX と OPEN 固定窓|3,4a,4b 後。受信、送信の順に分け、両方向を同じ模型で確認|
 |7|PowerMac の J と VFS (実装済み、像の受入待ち)|常駐 /host の読書き。EOF または全量、失敗は負|
+|7b|ゲストの中間の枠を廃止|READ は届いた位置へ直接保存、WRITE は再送時も呼び手のバッファから組み立てる|
 |8|[PC-98 の /host と両機種の回帰](LAN_BULK_STAGE8_DESIGN.md)|8a ホスト → 8b 常駐と SFS CALL → 8c bench → 8d 測定 → 8f 旧経路と FS_META の撤去|
 |M0 後|全実装後、同一条件で Ra266 のメモリ読出しを1回採取|本線 PM が実機ノートへ依頼して前値と比較。os32powerpc は直接操作しない|
 
@@ -913,10 +914,11 @@ return device_more || demux_backlog || link_backlog;
 
 DETAIL.final.md の段 D (§1〜3・5〜7) と段 7 (§4・7) の決定をここに収録する。§2、縮め §2〜5、r3-1・r3-2、補い 2〜4 と合わせて読む。段 D の実装に段 7 で PowerMac の呼び手を接続した。模型は lan_bulk_vfs、像の受入は週次の ppc_bulk_vfs (7450・7455、未実施)。
 
-- sys/net/link_bulk.inc を link.c が取り込む。前景の同時 1 件で、両方向の 32 枠と転送状態はそれぞれ union で共用する。OPEN の N は 32、READ の枠は FIFO の空きと 32 の小さい方、WRITE は 32。OPENED で決めた枠は固定。空きなしは AGAIN。
+- sys/net/link_bulk.inc を link.c が取り込む。前景の同時 1 件で、両方向の転送状態を union で共用する。OPEN の N は 32、READ の枠は FIFO の空きと 32 の小さい方、WRITE は 32。OPENED で決めた枠は固定。空きなしは AGAIN。
+- 段 7b では §2・§3 のゲストの順次保存を次のように改める。中間の 32 枠は持たない。READ は検証済みの未受領の各枚を offset に対応する最終位置に有効長だけ写し、成功したら received を立てる。穴が埋まれば連続分を一度に base に取り込み grant を更新する。written は 0。失敗時はその枚の位置を報告し、呼び手のバッファの中身は不定。WRITE は各枚の期限と再送回数、組み立てた 1 枚とその番号を持ち、送信対象が変わるたびに呼び手のバッファから組み直す。
 - link_bulk_start は path_len が 1〜255 の外、または offset + size が u32 に収まらなければ枠を選ぶ前に INVAL とし、rid を使わない。link_slot_pick と link_slot_commit は通常要求と共用。owner 0、LINK_H_BULK、req_acked=1、req_due=w_due=wlen=0。枠確定から 100 tick 無進捗で同世代なら HOSTDOWN、再同期は STALE。失効後は link_bulk_live が偽になり、次の開始で状態を初期化する。成否とも link_host_close で要求 rid の RELEASE を送り、RELACK まで枠を保留する。
-- link_dispatch_fg は転送中だけ割込み禁止で io_clock_us を一巡に一度読み、下位 32 bit を使う。失敗時は前値。受信中は送信せず、DATA を受けるたびに bulk_rx_step で順番の来た 1 枚を保存できる。期限・再送・通知・制御または通常送信の後に link_bulk_one で保存 1 枚、送信 1 枚まで。前段の送信拒否時は飛ばす。保存か送信が進めば IO_MORE、拒否だけなら IO_WAIT、期限待ちだけでは回し続けない。拒否の記録は一巡ごとに戻す。
-- OPEN は次の巡で出し、同じ rid と本文で 200 ms ごとに再送。OPENED は初回だけ処理する。転送 ID を link_by_rid に渡さず、last_rx_tick を更新しない。進捗は初回 OPENED、新規 DATA (保存前の recv_bits の変化)、WRITE の ACK (base・recv_bits・done_bits の変化)、初回 CLOSED。重複と CLOSE 送信は期限を延ばさない。
+- link_dispatch_fg は転送中だけ割込み禁止で io_clock_us を一巡に一度読み、下位 32 bit を使う。失敗時は前値。受信中は送信せず、新規 DATA をその場で保存する。期限・再送・通知・制御または通常送信の後に link_bulk_one で送信 1 枚まで (READ の RUN は ACK だけ)。前段の送信拒否時は飛ばす。D2 では bulk 送信成功または別の残件があれば IO_MORE、拒否だけなら IO_WAIT、受信だけで残件がなければ IO_DONE、期限待ちだけでは回し続けない。拒否の記録は一巡ごとに戻す。
+- OPEN は次の巡で出し、同じ rid と本文で 200 ms ごとに再送。OPENED は初回だけ処理する。転送 ID を link_by_rid に渡さず、last_rx_tick を更新しない。進捗は初回 OPENED、新規 DATA (base または recv_bits の変化)、WRITE の ACK (base・recv_bits・done_bits の変化)、初回 CLOSED。重複と CLOSE 送信は期限を延ばさない。
 - READ の INLINE はその場で完了。通常は最終 ACK を NIC が受けるまで RUN に残る。次の巡で CLOSE(0) を送り 200 ms ごとに再送し CLOSED を待つ。待つ間も DATA・PROBE への ACK を優先し、その次の巡で CLOSE を出す。負の ACK はその場で終了。WRITE は bulk_tx_step が DATA・再送・PROBE・CLOSE を担当し、OPENED の失敗値を保持する。FAILED で status が 0 なら IO。link_bulk_poll は成功時だけ done を書く。
 - 段 7 は PowerMac の常駐 /host に限り、開始前に FIFO を排出し、AGAIN・HOSTDOWN・FULL を 100 tick まで待つ。進行中は net_link_backlog が無い時だけ待つ。J が 32768 B ごとに分け、READ の短い成功は EOF。WRITE は毎回 CREATE、TRUNC は指定時の先頭だけ。途中失敗・close 失敗は負。NOSYS でも旧経路へ戻さない。PC-98 は段 8。LIST の広告は利用者がなく取り下げる。PR と実機依頼に「ホストの道具を先に更新」と書く。
 - lan_bulk_link は実物の link と BulkLedger を模型の時計と NIC で結び、0・1・1024・1025・32768 B の READ、0 B を含む同じ長さの WRITE、欠落・重複・最終 ACK 拒否からの回復、期限・再同期・番号衝突、部分書込みと失敗を照合する。

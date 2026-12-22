@@ -15,6 +15,7 @@ from tests.support.media import Failure, main
 class Files(Pair):
     silent = False
     fail_at = None
+    late = None
 
     def submit(self, op, *args):
         result = self.error.get(op, 0)
@@ -61,6 +62,9 @@ class Files(Pair):
                 self.now = rid
                 self.host.poll()
                 code, ident, body = self.queue.pop(0) if self.queue else (0, 0, b"")
+                if cmd == "f" and size == 1025 and code == b.DATA and b.DATA_BODY.unpack(body)[1] == 1024:
+                    self.late = (code, ident, body)
+                    code, ident, body = 0, 0, b""
                 tx.write(struct.pack("<4I", code, ident, len(body), bool(self.queue)) + body)
                 tx.flush()
                 continue
@@ -89,6 +93,10 @@ class Files(Pair):
         assert self.call("a", 0) == 0 and not self.opens
         assert self.call("a", 32769, 7, pattern[:32769]) == 32769 and not self.trunc
         assert self.saved[7:32776] == pattern[:32769]
+        # Keep frame 1 past expiry, after frame 0 has already been saved.
+        assert self.call("f", 1025) == HOSTDOWN and self.late
+        self.queue.insert(0, self.late)
+        assert self.call("p", 0) == 0
         self.fail_at = 32768
         assert self.call("w", 32769, data=pattern[:32769]) < 0 and len(self.saved) == 32768
         self.error["close"] = -1
