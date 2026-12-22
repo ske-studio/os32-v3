@@ -100,7 +100,7 @@ ext2 かどうかは KAPI を足さずに**根の `stat`** で見る: ext2 は�
 ブートセクタも書かない。FD 自身のカーネル・shell・hsync は同じビルドに揃える。
 
 1. ホストに検証済みの同一ビルド一式を配備し、
-   `lanfs_host.py --iface <NIC> --root <配備根>` を起動する。
+   `host_agent_service.py --config <設定> --root <配備根>` を起動する。
 2. FD 起動後、rshell 接続から `sfs lan on` を実行する。
    設定は FD の `/etc/system.cfg` に保存され、次のセッションから有効になる。
    書けなければ `sfs: /etc/system.cfg に書けない (書込み禁止?)` と非0を返すので、

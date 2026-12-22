@@ -41,14 +41,16 @@ def iso_options():
         class Started(Exception):
             pass
 
-        with patch.object(sys, "argv", ["host_agent", *args]), patch.object(host_agent, "HostAgent", side_effect=Started) as start:
-            try:
-                host_agent.main()
-            except Started:
-                pass
-            start.assert_called_once()
-            if start.call_args.kwargs.get("iso") != config["iso"]:
-                raise Failure("configured ISO missing at startup")
+        # LAN_BULK_STAGE8_DESIGN: the command line overrides the configuration.
+        for argv, expected in ((args[:2], config["iso"]), (args, "cli.iso")):
+            with patch.object(sys, "argv", ["host_agent", *argv]), patch.object(host_agent, "HostAgent", side_effect=Started) as start:
+                try:
+                    host_agent.main()
+                except Started:
+                    pass
+                start.assert_called_once()
+                if start.call_args.kwargs.get("iso") != expected:
+                    raise Failure("configured ISO missing at startup")
 
 
 if __name__ == "__main__" and sys.argv[2] == "verify":

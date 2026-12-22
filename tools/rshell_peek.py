@@ -19,7 +19,7 @@ TASK_KPEEK §3 (段 T3)。rshell_serial.py のサブコマンド `peek` から�
    1 つでも違えば (または `peek: err`) 終了コード 1 で **ファイルを書かない**。
 4. `--out FILE` に生バイト、標準出力に `addr len crc32 lines` の 1 行。
    「2 回読んで一致」は呼び手が 2 回回して CRC を比べる。
-5. `--lan --iface IF` (T5、§3 5): AF_PACKET (tools/lanfs_host.py の NicPort) を
+5. `--lan --iface IF` (T5、§3 5): AF_PACKET (NicPort) を
    開き、自分の MAC を `-l<mac>` に入れて送る。本文はゲストの kdebug が送る
    SFS_T_DUMP のフレーム (セッション ID 欄 = tag、番号 = 通し番号、ペイロード
    = [addr u32][data])。シリアルの `peek: ok len= crc32= tag= frames=` の後も
@@ -37,6 +37,18 @@ import struct
 import subprocess
 import time
 import zlib
+
+import lan_bridge
+
+
+class NicPort(lan_bridge.NicPort):
+    def recv_frames(self):
+        packet, address = self.sock.recvfrom(lan_bridge.MAX_FRAME)
+        # sockaddr_ll's pkttype: ignore our own outgoing packet copies.
+        if address[2] == getattr(socket, "PACKET_OUTGOING", 4):
+            return []
+        return [packet]
+
 
 PEEK_CMD_MAX = 0x10000      # ゲストの 1 コマンドの上限 (KPEEK_CMD_MAX)
 PEEK_ROW = 16               # 1 行のバイト数
@@ -239,9 +251,9 @@ def parse_peek_output(text, addr, length, mmio, width):
 #  LAN の出口 (§3 5、T5)
 # ---------------------------------------------------------------------------
 def _lan_modules():
-    import lanfs_host
+    import host_sfs_link
     import serialfs_host
-    return lanfs_host, serialfs_host
+    return host_sfs_link, serialfs_host
 
 
 def parse_lan_reply(text, addr, length, mmio, width):
@@ -354,11 +366,11 @@ def collect_frames(port, collector, frames, grace=LAN_GRACE_S):
 
 
 class LanPort(object):
-    """AF_PACKET の受け口 (lanfs_host.NicPort、同じ IF の lanfs_host と並べてよい)。"""
+    """AF_PACKET の受け口 (NicPort、同じ IF の lan_bridge と並べてよい)。"""
 
     def __init__(self, iface):
         lanfs, _ = _lan_modules()
-        self.nic = lanfs.NicPort(iface, lanfs.ETHERTYPE)
+        self.nic = NicPort(iface, lanfs.ETHERTYPE)
         try:
             self.nic.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, LAN_RCVBUF)
         except OSError:

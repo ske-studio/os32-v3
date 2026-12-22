@@ -46,7 +46,7 @@ import host_fs_meta
 import host_linux
 import host_midi
 from host_sfs_link import SfsLink, MAX_FRAME as SFS_MAX_FRAME
-from lanfs_host import MARK as SFS_MARK
+from host_sfs_link import MARK as SFS_MARK
 from host_notify import Notify, new_generation
 from host_services import Registry
 from host_rshell import Operator, RSHELL, GSERIAL, RESULT_MAX
@@ -485,10 +485,19 @@ class HostAgent:
         self.check()
         if pcap:
             pcap.write(frame)
-        # Raw SFS belongs to lanfs_host; the agent serves only SFS CALL.
         if (len(frame) >= ETH_HDR + 3 and frame[12:14] == struct.pack(">H", LINK_ETHERTYPE)
                 and frame[14:17] == SFS_MARK):
-            return  # raw SFS: no response
+            if self.file_root is not None:
+                try:
+                    raw = self._sfs_backend().raw
+                    raw.mac = self.mac
+                    reply = raw.handle(frame)
+                except (ValueError, OSError) as exc:
+                    print("raw SFS: %s" % exc, file=sys.stderr, flush=True)
+                    return
+                if reply:
+                    self._send(out, reply)
+            return
         if len(frame) < ETH_HDR + LINK_HDR:
             self.counts["dropped"] += 1
             return
@@ -1224,6 +1233,7 @@ class HostAgent:
         link = self.sfs_link
         if link:
             link.adapter.image.close_session(link.server.sid)
+            link.raw.image.close_session(link.raw.server.sid)
             link.fs.close()
 
     def bulk_timeout(self):
@@ -1244,6 +1254,7 @@ class HostAgent:
         if self.sfs_link is None or self._sfs_generation != self.host_generation:
             if self.sfs_link is not None:
                 self.sfs_link.adapter.image.close_session(self.sfs_link.server.sid)
+                self.sfs_link.raw.image.close_session(self.sfs_link.raw.server.sid)
             self.sfs_link = SfsLink(self.file_root, allow_write=self.allow_write,
                                     peer=self.configured_peer, iso=self.iso)
             self._sfs_generation = self.host_generation
@@ -1761,6 +1772,8 @@ def wait_for_stream(args, operator_socket, check=None):
             continue
         if error is not None:
             raise error
+        if stream.sock.family in (socket.AF_INET, socket.AF_INET6):
+            stream.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         return stream
 
 
@@ -1796,7 +1809,8 @@ def main():
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--offline", action="store_true", help="実 HTTP を出さない (常に 502)")
     ap.add_argument("--iso", metavar="FILE", help="仮想 CD の install イメージ (--file-root または設定の root が必要)")
-    ap.add_argument("--file-root", metavar="DIR", help="GET /file/ の許可ルート")
+    ap.add_argument("--allow-write", action="append", default=[], metavar="PATH")
+    ap.add_argument("--file-root", "--root", metavar="DIR", help="GET /file/ と SFS の公開ルート")
     ap.add_argument("--once", action="store_true", help="exit after the peer disconnects")
     # ---- N2: PRINT / CLIP ----
     ap.add_argument("--spool-dir", metavar="DIR",
@@ -1818,8 +1832,8 @@ def main():
         try:
             config = load_config(args.config)
             args.listen = config["frame-endpoint"]
-            args.file_root = config["root"]
-            args.iso = config.get("iso", args.iso)
+            args.file_root = args.file_root or config["root"]
+            args.iso = args.iso or config.get("iso")
             host, port = config["operator-endpoint"].rsplit(":", 1)
             operator_addr = (host, int(port))
         except (OSError, ValueError) as exc:
@@ -1843,7 +1857,7 @@ def main():
                       clip=args.clip, printer=args.printer,
                       lines_per_page=args.lines_per_page,
                       peer=parse_mac(config["peer"]) if config else None,
-                      allow_write=("/",) if config and config["allow-write"] else ())
+                      allow_write=tuple(args.allow_write) or (("/",) if config and config["allow-write"] else ()))
     try:
         commit = subprocess.check_output(["git", "-c", "safe.directory=*", "rev-parse", "HEAD"],  # /opt/os32 は利用者の持ち物、サービスは別ユーザー
                                          cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -1851,8 +1865,9 @@ def main():
     except (OSError, subprocess.CalledProcessError):
         commit = ""
     def info():
-        return dict(commit=commit, config=config_summary(config) if config else
-                    dict(iface=None, root=args.file_root, allow_write=False, peer=None),
+        summary = config_summary(config) if config else dict(iface=None, peer=None)
+        summary.update(root=agent.file_root, allow_write=bool(agent.allow_write))
+        return dict(commit=commit, config=summary,
                     peer=mac_str(agent.peer) if agent.established else None)
     agent.operator_socket = OperatorSocket(operator_addr, agent.operator, info)
 

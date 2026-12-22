@@ -41,6 +41,7 @@
 | FEP-MISSING-STATUS | fep.mod または sqlite.mod が欠けても ime on が「FEP enabled.」を返す。fep.mod だけが欠けても services が MINIMAL まで戻る | A7 の合否外で観測 | 各構成の表示と services の遷移が仕様どおりか確かめる |
 | GUI-TERM-FONT | GUI の端末を 2 つ開くと 1 つ目に `font: open rc=-4` が出る。表示は崩れない | A7 の合否外で観測 | 端末を 2 つ開いてフォントの open が失敗する条件を調べる |
 | HEADER-CHECK-NAMES | ヘッダの注記 11 か所に古い検査名が残る | A7 の合否外。注記も部品の識別値に入るため残した | P8 の候補で hash を見直す時に注記を更新する |
+| LAN-BULK-RESCUE-FD | 段 8 後の main の host_agent で成果物を公開し、Ra266 を旧救済 FD で起動。 `sfs lan on` → `sfs run hsync --root /hd0` で HDD を修復し、HDD 再起動後の ver と成果物の Commit を照合 | 旧像は生の SFS を使う。救済 FD と FD 像を 8b 以降で作り直し、HDD の /boot/vmkernel.old も新版になったら生の受け口と案内を消す | 本線 PM → 実機ノート ([段 8](../decisions/network/LAN_BULK_STAGE8_DESIGN.md)) |
 | SYNTH-L4 | PC-98・PowerMac の実音源での発音・消音 | PC-98 は段 D（req308）で受入済み。[段 E](../decisions/sound/MIDI_HOST_DESIGN.md) の候補では PC-98 の再受入と PowerMac の実音源確認が未実施。ppc_sndl_host は偽音源を使用 | 同じ候補で PowerMac の製品 HDD への導入・単独起動を確認後、両機種の全 mode で発音・消音を §9 の Pulse・FluidSynth の記録と照合する。聴取はユーザー決定により対象外 |
 | SYNTH-IL | V 段を通して DOS の FM ゲーム 1 本を NP21/W で鳴らす | 手元では通常アプリの SOFT OPNA の発音まで確認済み | TASK_SYNTH_OPNA の統合の枝で CI・NP21/W 受入 |
 | SND-SOFT-OPNA-PPC | ソフト OPNA の段 5: PowerMac の PCM の出口 | ユーザー決定 2026-12-02「段 4 を今やり段 5 は別票」 | 別票で PowerMac の PCM 出力を扱う |

@@ -9,7 +9,7 @@ PM は実機に直接つながっていない。実機のシリアル (/dev/ttyU
 ノートのセッション名は変わるので (2026-11-03 は「実機ノート」)、毎回 `ListAgents` で Remote Control の行を探して
 `SendMessage` で頼む (返事は来ないことがある。結果はノートの証拠の所在を報告させて読む)。
 **一覧に別の機械のセッションが 1 つも出ないときは、このセッション自身が Remote Control につながっていない** — ユーザーに `/remote-control` を頼む (2026-11-03、3 回探して見つからなかった)。
-**PM が ssh でノートに入り、配備・再起動・シリアルの台本を直接流さない** (2026-10-30 にこれをして、ノートに依頼の記録が残らず、CI の成果物でない手元ビルドを入れた — ユーザー指摘)。ssh・scp で PM がしてよいのは **git を通せない物を置くこと**だけ (DECISIONS U83: 試験を飛ばして手元ビルドの成果物を入れるとき、scp で ~/os32-ci/os32-local-<SHA> に送る。展開・sha256 の照合・ファイルの有無・git の版はノートに頼んで返させる)。**証拠 (写真・ログ) の取得は含めない** — ノートに中身を報告させ、その報告を信じて判定する (DECISIONS U76、ユーザー 2026-12-18「報告させて。信用してください。」)。**置いた後の処理** (lanfs_host の起動・hsync・再起動・シリアルの試験) は依頼文に書いてノートに頼む (ユーザー指示 2026-10-30)。
+**PM が ssh でノートに入り、配備・再起動・シリアルの台本を直接流さない** (2026-10-30 にこれをして、ノートに依頼の記録が残らず、CI の成果物でない手元ビルドを入れた — ユーザー指摘)。ssh・scp で PM がしてよいのは **git を通せない物を置くこと**だけ (DECISIONS U83: 試験を飛ばして手元ビルドの成果物を入れるとき、scp で ~/os32-ci/os32-local-<SHA> に送る。展開・sha256 の照合・ファイルの有無・git の版はノートに頼んで返させる)。**証拠 (写真・ログ) の取得は含めない** — ノートに中身を報告させ、その報告を信じて判定する (DECISIONS U76、ユーザー 2026-12-18「報告させて。信用してください。」)。**置いた後の処理** (host_agent_service の起動・hsync・再起動・シリアルの試験) は依頼文に書いてノートに頼む (ユーザー指示 2026-10-30)。
 
 ## 0. 前提の確かめ (頼む前に PM が行う)
 
@@ -46,8 +46,8 @@ HDD 起動の更新は hsync で既存ファイルを同期する。起動 HDD �
 OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユーザー承認済み (<日付と言葉>)、PM セッションからの依頼です。
 世代: <memory_layout と KAPI の新旧、boot を先にする理由>。新しく配られるもの: <あれば>。
 手順 (シリアルで転送するときは `--fast 115200`、取りこぼしたら速度を下げる):
-1. ノートで git pull、`tools/ci_fetch.sh --sha <SHA> --wait` (VERIFIED を待って取得)。lanfs_host を止め、
-   新しい成果物の hostdrv を root にして起動し直す (peer は今の値)。祖先を使う場合は取得にも同じ要求 SHA と `--media-ancestor` を指定し、表示された媒体 SHA を起動後の Commit と照合する。
+1. ノートで git pull、`tools/ci_fetch.sh --sha <SHA> --wait` (VERIFIED を待って取得)。サービス運用では `tools/systemd/update_host_agent.sh <instance> <commit>` で道具を先に更新し、設定 JSON の root を新しい成果物の hostdrv に替えて `sudo systemctl restart os32-host-agent@<instance>.service` (peer は今の値)。
+   手動起動ならサービスを止めてから `sudo python3 tools/host_agent_service.py --config <設定> --root <成果物>/hostdrv` (起動中は NIC のロックで断られる)。祖先を使う場合は取得にも同じ要求 SHA と `--media-ancestor` を指定し、表示された媒体 SHA を起動後の Commit と照合する。
 2. `sfs run hsync -n boot` (計画だけ確認) → `sfs run hsync boot` → reboot → ver で Commit <SHA>。
 3. `sfs run hsync` (全体、/sys は既定で外れる) → `sfs run hsync sys` (常駐 shell・共有ライブラリ・フォント) → reboot → ver (Commit・Image CRC・services の行が SERVICES_READY)、
    起動ログの部品の PAIR と rc、`mem` の leftover/audit_fail、`db_test`。
@@ -59,7 +59,7 @@ OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユー�
 ```
 
 - **経路の優先度: LAN 版が先、シリアル版は LAN が使えないときだけ** (FD 起動でも LAN は使える。正典は [RA266](../../../docs/decisions/realhw/RA266.md) §0 の「転送の経路の優先度」)。依頼文にも「LAN で」と書き、シリアルで始めていたら CTRL+STOP で止めて LAN でやり直させる。
-- LAN 版 SerialFS の使い方 (`sfs lan peer`・`sfs lan on`、ノートの `lanfs_host.py --iface … --root … --peer …`、
+- LAN 版 SerialFS の使い方 (`sfs lan peer`・`sfs lan on`、ノートの `host_agent_service.py --config <設定> --root <成果物>/hostdrv`、
   `rshell_serial.py --sfs-lan … cmd "sfs run hsync boot"`) は
   [TASK_LAN_82557](../../../docs/tasks/realhw/TASK_LAN_82557.md) の状態行。LAN が使えないときは
   シリアル版 (`--serve-host <hostdrv>`) で同じ順 ([RA266](../../../docs/decisions/realhw/RA266.md) §0 の引用)。

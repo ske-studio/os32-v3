@@ -500,6 +500,21 @@ HostDrv 経由 (NP21/W を止めない) で v63 以降の稼働機を v64 以降
 HostDrv の中身 (ユーザーランド・`/sys` を含む一式) を NHD の ext2 へ書き、
 NP21/W の停止が要る ([D1])。停止できるならこちらで一式を入れても順序の問題は出ない。
 
+#### LAN 配信の起動
+
+- サービス運用では `tools/systemd/update_host_agent.sh <instance> <commit>` で道具を先に更新する。公開する成果物を替えるには `/etc/os32/host-agent/<instance>.json` の `root` を新しい成果物の hostdrv の絶対パスに替え、`sudo systemctl restart os32-host-agent@<instance>.service`。root は `os32-host` が読めるディレクトリにする ([README](../tools/systemd/README.md) の setfacl)。開けない時は `raw SFS: …` が `journalctl -u os32-host-agent@<instance>.service` に出て、実機からは応答なしに見える。
+- 手動起動は `sudo systemctl stop os32-host-agent@<instance>.service` の後に `sudo python3 tools/host_agent_service.py --config <設定> --root <成果物>/hostdrv`。サービスが動いたままでは NIC のロックで断られる。以下の `$CONFIG` はこの設定ファイルのパス。ネット CD の FD 起動では末尾に `--iso /path/os32.iso` を付ける (alias は `install`)。
+
+設定がない時の最小例。iface はノートの NIC、peer はゲストの MAC に合わせ、root と state-dir は実際のディレクトリに替える。既定は読み取り専用。導入と権限は [systemd の手順](../tools/systemd/README.md) を参照。
+
+```json
+{
+  "backend": "bridge", "iface": "enp1s0", "peer": "02:00:00:00:00:01",
+  "root": "/srv/os32/hostdrv", "state-dir": "/var/lib/os32-host-agent/enp1s0",
+  "frame-endpoint": "127.0.0.1:8026", "operator-endpoint": "127.0.0.1:8027"
+}
+```
+
 #### HDD 起動のまま第二段を更新・復元する（Ra266）
 
 Ra266 は 2026-12-14 に第二段を更新済み（`c5d1f24b`）。`flush ok` と温かい再起動で確認し、ユーザー決定により冷間起動の確認は不要。この版は Ra266 の BIOS のメモリ申告値（0x78）で 508 KiB 超の像を拒む。大きな像を配る前に、以下の手順で集積域に統一した第二段へ再更新する。救済 FD も新しいローダで作り直す。
@@ -522,7 +537,7 @@ HDD から起動して `ver` で照合しておく。起動できた旧小像と
    `$H/s2.bin` に置く（配布 FD 像の `/SYS/LOADER_H.BIN` でも同じ）。
    rshell の行長に収めるため短い名前を使う。長さ（1〜8,192 B）と末尾をゼロで 8,192 B にした
    CRC32 をノート側で確認する。既存の `stage2.bin` と `stage2.id` は組で別に保管し、両名を空ける。
-   `python3 tools/lanfs_host.py --iface "$IFACE" --root "$H" --allow-write stage2.bin --allow-write stage2.id`
+   `sudo python3 tools/host_agent_service.py --config "$CONFIG" --root "$H" --allow-write stage2.bin --allow-write stage2.id`
    で配信する。Ra266 で `sfs lan peer` にノートの MAC を設定し、`sfs lan on` で常駐 LAN SerialFS の `/host` を接続する。
 3. ノートの rshell で次の行を実行する。シリアルでは照会・更新・復元とも
    `python3 tools/rshell_serial.py --port /dev/ttyUSB0 --sfs-lan --timeout 60 cmd 'sfs run …'`
@@ -572,7 +587,7 @@ HDD から起動して `ver` で照合しておく。起動できた旧小像と
    HDD 起動を実演する。/boot の読書き試験は第二段の比較区間の外で済ませる。
 2. PM 決定 2026-12-14 に従い、退避先に外部の `/host` を用意する。NP21/W は書込み可能な HostDrv、
    Ra266 は [LAN 版 SerialFS](decisions/realhw/RA266.md) を使う。ノートの
-   `tools/lanfs_host.py` には `--allow-write stage2.bin --allow-write stage2.id` を指定し、
+   `sudo python3 tools/host_agent_service.py --config <設定> --root <成果物>/hostdrv` には `--allow-write stage2.bin --allow-write stage2.id` を指定し、
    FD の `/etc/netcd.cfg` に `SFS_LAN=1` と `SFS_LAN_PEER`（ノートの MAC）を設定して
    起動し、常駐の `/host` が使えることを確認する。使えない場合は作業を止める。
    既存の控えは組で別に保管し、両名とも未使用にする。救済 FD 自身には保存しない。
@@ -719,7 +734,7 @@ CI 成果物を受け取る場合は、同じ run・attempt の一式から `hos
 U3 では同じ成果物の起動 FD を使う。
 
 NP21/W は停止中に HostDrv の共有先を公開木の実パスに設定して起動する。
-LAN・シリアルは旧配信を終了し、`lanfs_host.py --root` または
+LAN は「LAN 配信の起動」に従って公開先を替える。シリアルは旧配信を終了し、
 `rshell_serial.py --serve-host` にその実パスを渡して起動し直す。
 Ra266 は boot の更新、再起動、全体・sys の更新、最後の再起動と `ver` 確認まで
 同じ木を配信する。途中で配信を再開するときも同じ実パスを指定する。

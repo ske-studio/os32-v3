@@ -30,7 +30,7 @@
 |輻輳制御なしで実装し問題を測る、受け手creditは必須|Q5 方針を閉じる|
 |同一セグメント内のみ、外へはホストサービス経由|Q5 適用範囲を閉じる|
 |/host の全LAN操作をHost Services、link 0x88B5の新opへ統合|Q1 を閉じる|
-|旧LAN SFS形式は互換もfallbackも作らず、HostDrvの機能は残す|Q7 LAN移行を閉じる|
+|ゲストは旧 LAN SFS に戻さず HostDrv を維持。移行中はホストが旧像にも応える|[段 8 §3](LAN_BULK_STAGE8_DESIGN.md#3-ホストの移行)|
 |serial SFSは現形式のまま、リンク未確立時の逃げ道、一括転送外|Q7 serialを閉じる|
 |OPENでパスを一度送り、以後ID。フレームACKとclose完了応答を分離|Q10 操作単位を閉じる|
 |書込み完了はホストOS受理＋close、fsync不要|Q10 完了意味を閉じる|
@@ -46,7 +46,7 @@
 - sess/epoch/peer検証を共有。新opは既存DATA/WDATAのGBN・8KiBリング・256B creditと別窓。
 - 提案op: 12 OPEN、13 OPENED、14 BULK_DATA、15 BULK_ACK、16 CLOSE、17 CLOSED、18 PROBE、19 FS_META、20 FS_RESULT。
 - 新opのflags/seq/ackは0。ridはOPEN/OPENED・FS_META/FS_RESULTで要求ID、他はホスト採番の非0転送ID。
-- OPEN.ver=1。ゲスト対応時にLISTのos32.fsにbulk-v1を広告。未対応は明示エラー、旧LAN SFSへ戻さない。
+- OPEN.ver=1。LISTのos32.fsの広告は作らない (段 8 の決定)。未対応は明示エラー、旧LAN SFSへ戻さない。
 - 以下は線上配置を示す記述用構造体。byte配列なのでpaddingなし。実装ではパケットを構造体castしない。
 ```c
 struct BulkOpen { u8 ver, direction, flags, nmax; /* 16B＋path、@0: dir 0=host→guest,1=guest→host */
@@ -82,8 +82,7 @@ struct BulkProbe { u8 base_frame_le[4]; }; /* 転送ID付き、4BでACK再提示
 - 要求ridは通常要求と共用し、飛びを許す。次のOPEN/METAの受理で前の終端を捨て、古い要求の再実行は世代内の最大受理番号で防ぐ。300KBを1KBずつ読む300呼出しもBUSYにしない。
 - READ実長≤1024BはFINAL_INLINE OPENEDに本文とclose後statusを載せ、CLOSE不要。失敗なら本文なし、0Bも対応。再送OPENへ同じ本文/結果を返すため最大1KBを回収まで保持。WRITEは通常手順。
 - 再起動・世代変更はSTALE。永続的exactly-onceは保証せず、完了不明を返す。旧IDで新規操作を起こさない。
-- /hostのstat/list/mkdir/rmdir/unlink/rename/syncもFS_META/RESULTへ移す。METAはver u8, kind u8, reserved u16, count u32, cursor u32, bodyの順、整数LE、pathはu16長＋bytes。
-- RESULTはstatus i32＋next_cursor u32＋件数u16＋予約u16＋長さ付きレコード、全体≤1400B。listはページ化。METAは既存rid台帳で重複抑止、200ms再送。
+- [段 8 の確定設計](LAN_BULK_STAGE8_DESIGN.md) で変更。メタ情報は SFS CALL のまま、sync はゲスト内で完了する。FS_META/FS_RESULT (19・20) はゲストに結線せず、段 8f でホスト実装も撤去する。
 - HostDrv利用側機能・常駐/host・hsyncを新transportへ接続。serial SFSとネットCDを退行させず、旧LAN SFS利用者を列挙してから旧経路を撤去する。
 ## 3. 選択再送・credit・優先順位
 |項目|推奨|
@@ -247,7 +246,7 @@ Tier との口は 2026-12-20 取り下げ。現行の契約は「縮め」§2「
 - 予約　旧 DATA と bulk の広告から保存までの枠移動を定義。
 - 診断　FIFO 件数を5 bit に広げ、ホストの読出しを同期。
 - CD　L で PC-98 の netcd を専用 CALL に結線。
-- META　追加 kind の要求・結果を byte 単位で固定。
+- META　追加 kind は [段 8](LAN_BULK_STAGE8_DESIGN.md) で廃止。
 - 起動　共通 CLI の入力、保存先、回数、測定区間を指定。
 - 観測　kdebug_call に開始・終了・読出しを割当。
 - 配置　集計を sys/kern/kdebug に移す。
@@ -279,16 +278,8 @@ bulk 未実装の像とホストで M0 を完了できる。計測構成の観�
 
 ### §2・§5　既存の所有とつなぐ口
 
-- LIST は現行4列を保つ。新しい os32.fs 行の数値版1を bulk-v1 の能力と定義し、現行 os32.file と os32.iso9660 の行は個別に扱う。両端で同じ一覧を試験する。ファイル操作は bulk/META へ移し、不対応なら明示エラー。netcd のブロック操作は os32.iso9660 の既存 SFS CALL が引き受けられることを両機種で確認してから raw を外す。
-- FS_META は現行 VFS の unlink_target と same_file を独立 kind とし、通常 unlink と分ける。resource_check/refresh は常駐 owner の世代照合に接続。0B write_stream と write_file の作成、列挙、エラー、部分長を現 VFS と突合。ホストの worker が open/pwrite_all/close、イベントループが台帳と完了通知を所有する。
-- A の META v1 は stat/list/mkdir/rmdir/unlink/rename/sync=1..7（順番通り）。8以降の count/cursor/reserved は要求・応答とも未使用欄0。P は u16LE 長＋その長さの path bytes。成功 status=0、失敗は負の OS32 値でレコード0。成功の単一レコードは u16LE 長を前置し件数1。
-
-|kind|要求本文|成功 RESULT と VFS 戻り|
-|---|---|---|
-|8 unlink_target|P|レコード0、戻り0。旧 unlink_target の意味で実行|
-|9 same_file|P(a),P(b)|長1＋u8（0=別、1=同一）、その値を返す|
-|10 resource_check|空|長4＋u32LE 資源世代。常駐 owner はセッションと値を照合しローカル世代を generation に渡す。VFS が FD 世代を比較|
-|11 resource_refresh|空|長4＋同じ資源世代。owner が現行セッションと照合・更新し0を返す。旧 FD の世代は書き換えない|
+- LIST は現行4列を保つ。os32.fs の広告は作らず、現行 os32.file と os32.iso9660 の行は個別に扱う。両端で同じ一覧を試験する。ファイル操作は [段 8](LAN_BULK_STAGE8_DESIGN.md) の bulk と SFS CALL へ移し、不対応なら明示エラー。netcd のブロック操作は os32.iso9660 の既存 SFS CALL が引き受けられることを両機種で確認してから raw を外す。
+- [段 8 の決定](LAN_BULK_STAGE8_DESIGN.md) により META v1 の kind 拡張を取りやめる。unlink_target と same_file は SFS CALL、resource_check/refresh は常駐 owner の世代照合を使う。ホストの worker が open/pwrite_all/close、イベントループが台帳と完了通知を所有する。
 
 - 以下は新設口の案。bulk_transfer は VFS 呼出し1回分の通番・再送/保存 slot・busy・結果を所有。link が peer/sess/epoch と既存 handle、NIC が poll/demux と待機中の再開位置を所有する。
 
@@ -733,7 +724,7 @@ return bound->poll || more ? IO_MORE : IO_WAIT;
 - link FG は通常の既存 NET_RX provider と J の直接待ちで共用。後者は装置・link のロックを持って待たない。IRQ 内から保存先を呼ばない。
 - VFS の呼出し元がバッファを所有し、READ の written は順番どおりそこへ渡した時に立てる。WRITE は worker の保存結果まで待つ。
 - CLOSE エラー・部分書込み・世代変更は既存の部分完了／エラー契約。結果不明の WRITE を再 OPEN しない。
-- F は host_agent で受信 dispatch→host_bulk、worker 完了→ACK/終端応答を結線。未対応は明示エラー。LIST での広告はゲストの対向ができる段で始める。
+- F は host_agent で受信 dispatch→host_bulk、worker 完了→ACK/終端応答を結線。未対応は明示エラー。LIST での広告は作らない (段 8 の決定)。
 - C/Cw/K は短 READ を含む直前の終端を次の要求の受理まで保持する。
 
 ### 3　四つの削除単位
@@ -781,11 +772,10 @@ return device_more || demux_backlog || link_backlog;
 |2|FIFO 50/18|1a 後、選択呼出しゼロ、両 queue の wrap と reset|
 |3|固定順 135/45|1a,2 後、待ち内の装置・link 両方が進む。ppc_link_session weekly の 7450/7455 × early/late 各3回、全12回が既存起動判定を通過|
 |4a|E の容量契約整理 80/20|段別容量専用の helper・driver callback と試験を除去、旧 credit と DMA は保持|
-|4b|F の host 結線 5/90|host だけなら2–4a と並行可能。実際の広告有効化は対向 D 完了後|
-|5|D の RX と失効 10/100|3,4a 後。source set に B1/B2 を含め、両機種で同じ wire 判定|
-|6|D の TX と OPEN 固定窓 10/65|ACK、通知と EOF/失敗、両方向の終端まで|
-|7|J の直接待ちと VFS 5/85|5,6,F 後。実メモリへの読出しと部分完了|
-|8|L の両機種接続と回帰 15/65|既存 serial・CD・常駐 mount を各入口で確認後に旧経路整理 M|
+|4b|F の host 結線 5/90|host だけなら2–4a と並行可能。ホストの道具を先に更新|
+|D (5+6)|RX と失効、TX と OPEN 固定窓|3,4a,4b 後。受信、送信の順に分け、両方向を同じ模型で確認|
+|7|PowerMac の J と VFS|常駐 /host の読書き。EOF または全量、失敗は負|
+|8|[PC-98 の /host と両機種の回帰](LAN_BULK_STAGE8_DESIGN.md)|8a ホスト → 8b 常駐と SFS CALL → 8c bench → 8d 測定 → 8f 旧経路と FS_META の撤去|
 |M0 後|全実装後、同一条件で Ra266 のメモリ読出しを1回採取|本線 PM が実機ノートへ依頼して前値と比較。os32powerpc は直接操作しない|
 
 - registry.toml・ownership.mk と設計本文は共有。並行段は自分の登録差分を同梱し、PM が行単位で順に取り込む。

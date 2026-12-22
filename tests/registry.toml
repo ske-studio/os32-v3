@@ -996,7 +996,7 @@ id = "ppc_hfs_cancel"
 spec = { path = "docs/design/fs/serialfs/serialfs_persistent.md", section = "絶対期限での交換終了" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "sys/platform/powermac/hostfs_link_io.c", "sys/platform/powermac/ppc_kernel.c", "sys/fs/serialfs/serialfs_persistent.c", "sys/fs/serialfs/sfs_client.c", "tests/support/fixtures/ppc_link/hfs_cancel.inc", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "tools/host_sfs_link.py", "tools/lanfs_host.py", "tools/serialfs_host.py"]
+sources = ["make:all", "make:private-iso", "sys/platform/powermac/hostfs_link_io.c", "sys/platform/powermac/ppc_kernel.c", "sys/fs/serialfs/serialfs_persistent.c", "sys/fs/serialfs/sfs_client.c", "tests/support/fixtures/ppc_link/hfs_cancel.inc", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "tools/host_sfs_link.py", "tools/serialfs_host.py"]
 environment = "qemu-ppc"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -4940,7 +4940,7 @@ limits = "mac99 TCG、物理 CD と異なる ISO を持つローカル UDP peer"
 gates = ["push", "main"]
 mutations = [
  { id = "missing_iso_root_guard", config = "link-sh", when = "after_build", replace = "tools/host_agent.py", old = "if args.iso and not args.file_root:", new = "if False:", fail = "--iso requires --file-root" },
- { id = "missing_config_iso", config = "link-sh", when = "after_build", replace = "tools/host_agent.py", old = 'args.iso = config.get("iso", args.iso)', new = "pass", fail = "configured ISO missing at startup" },
+ { id = "missing_config_iso", config = "link-sh", when = "after_build", replace = "tools/host_agent.py", old = 'args.iso = args.iso or config.get("iso")', new = "pass", fail = "configured ISO missing at startup" },
  { id = "old_iso", config = "link-sh", when = "after_build", replace = "tools/host_sfs_link.py", old = '{"install": iso}', new = '{"install": "build/out/netcd/boot.iso"}', fail = "wrong mounted medium" }]
 
 [[check]]
@@ -5028,7 +5028,7 @@ ppc_seconds = { powermac = 600 }
 spec = { path = "docs/decisions/ppc/PPC_HDD_INSTALL_DESIGN.md", section = "6. 受入試験と実装順" }
 subsystem = "system"
 level = "L4"
-sources = ["tools/ppc/boot_media.py", "build/image.mk", "build/packages.yaml", "userland/deploy.yaml", "build/core.yaml", "build/ppc-ram-root.json", "build/ppc-fd-root.json", "assets/ppc-fd-system.cfg", "tools/ppc/product_media.py", "tools/ppc/root_pair.py", "tools/ppc/root_lz4_layout.py", "tools/mkpkg.py", "tools/module_schema.py", "tools/mkroot_image.py", "tools/host_sfs_link.py", "tools/fep_to_sqlite.py", "sys/platform/powermac/install_apm.h", "sys/platform/powermac/apm.c", "sys/platform/powermac/apm.h", "sys/kern/dev/install_management.c", "sys/include/install_management.h", "sys/platform/powermac/of_loader_entry.S", "tests/support/ext2_format_shell.py", "userland/lib/snd", "sdk/sndl/stub.c", "lib/divdi3.c", "userland/diag/sndl_test.c", "userland/diag/sndl_midi.inc", "userland/ppc/sndl_fault.c", "tools/ppc/install_packages.py", "build/ppc-user.mk", "make:iso", "tests/support/ppc_hdd_install.py", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_linux.py", "tools/lanfs_host.py", "tools/lan_bridge.py", "tools/serialfs_host.py"]
+sources = ["tools/ppc/boot_media.py", "build/image.mk", "build/packages.yaml", "userland/deploy.yaml", "build/core.yaml", "build/ppc-ram-root.json", "build/ppc-fd-root.json", "assets/ppc-fd-system.cfg", "tools/ppc/product_media.py", "tools/ppc/root_pair.py", "tools/ppc/root_lz4_layout.py", "tools/mkpkg.py", "tools/module_schema.py", "tools/mkroot_image.py", "tools/host_sfs_link.py", "tools/fep_to_sqlite.py", "sys/platform/powermac/install_apm.h", "sys/platform/powermac/apm.c", "sys/platform/powermac/apm.h", "sys/kern/dev/install_management.c", "sys/include/install_management.h", "sys/platform/powermac/of_loader_entry.S", "tests/support/ext2_format_shell.py", "userland/lib/snd", "sdk/sndl/stub.c", "lib/divdi3.c", "userland/diag/sndl_test.c", "userland/diag/sndl_midi.inc", "userland/ppc/sndl_fault.c", "tools/ppc/install_packages.py", "build/ppc-user.mk", "make:iso", "tests/support/ppc_hdd_install.py", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_linux.py", "tools/lan_bridge.py", "tools/serialfs_host.py"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
 needs = []
@@ -16396,7 +16396,7 @@ id = "host_agent_midi"
 spec = { path = "docs/design/tools/host_services.md", section = "MIDI 所有・期限" }
 subsystem = "sound"
 level = "L2"
-sources = ["tools/host_agent.py", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_linux.py", "tools/host_sfs_link.py", "tools/lanfs_host.py"]
+sources = ["tools/host_agent.py", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_linux.py", "tools/host_sfs_link.py"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -16429,7 +16429,7 @@ id = "midi_tcp"
 spec = { path = "docs/design/tools/host_services.md", section = "MIDI 所有・期限" }
 subsystem = "sound"
 level = "L2"
-sources = ["tools/host_agent.py", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_linux.py", "tools/host_sfs_link.py", "tools/lanfs_host.py", "tools/host_agent_service.py", "tools/host_agent_config.py", "tools/host_midi_synth.py", "tools/serialfs_host.py", "tests/sound/host_agent_midi.py"]
+sources = ["tools/host_agent.py", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_linux.py", "tools/host_sfs_link.py", "tools/host_agent_service.py", "tools/host_agent_config.py", "tools/host_midi_synth.py", "tools/serialfs_host.py", "tests/sound/host_agent_midi.py"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -16941,7 +16941,7 @@ x86_seconds = { pc98 = 3 }
 spec = { path = "docs/design/userland/lib/snd/midi.md", section = "midi_link" }
 subsystem = "sound"
 level = "L2"
-sources = ["userland/lib/snd/midi.c", "userland/lib/snd/midi_host.c", "userland/lib/snd/midi_int.h", "userland/lib/snd/live.h", "sdk/include/os32/sndl.h", "tests/support/fixtures/midi", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link.c", "sys/net/link_notify.c", "sys/net/link.h", "tests/sound/host_agent_midi.py", "tools/host_agent.py", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_linux.py", "tools/host_sfs_link.py", "tools/lanfs_host.py", "tests/sound/midi_host.py"]
+sources = ["userland/lib/snd/midi.c", "userland/lib/snd/midi_host.c", "userland/lib/snd/midi_int.h", "userland/lib/snd/live.h", "sdk/include/os32/sndl.h", "tests/support/fixtures/midi", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link.c", "sys/net/link_notify.c", "sys/net/link.h", "tests/sound/host_agent_midi.py", "tools/host_agent.py", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/host_linux.py", "tools/host_sfs_link.py", "tests/sound/midi_host.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -18976,7 +18976,7 @@ ppc_seconds = { powermac = 180 }
 spec = { path = "docs/design/userland/lib/snd/midi.md", section = "midi_link" }
 subsystem = "system"
 level = "L4"
-sources = ["sdk/os32_generations.py", "sdk/os32x_hdr.py", "build/ppc-user.mk", "build/targets/ppc-powermac.mk", "build/ppc-install-boot.mk", "sdk/mkos32x.py", "tools/mkshlib.py", "sdk/include/os32/sndl.h", "sdk/sndl/stub.c", "userland/lib/snd", "userland/diag/sndl_test.c", "userland/diag/sndl_midi.inc", "userland/ppc/sndl_fault.c", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_reclaim.h", "sys/net/link.c", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/link_notify.c", "tests/support/ppc_sndl_root.py", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/support/media.py", "tests/sound/host_agent_midi.py", "tools/ppc/product_media.py", "tools/ppc_lan_host.py", "tools/host_agent.py", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_operator_socket.py", "tools/host_rshell.py", "tools/host_linux.py", "tools/host_sfs_link.py", "tools/lanfs_host.py"]
+sources = ["sdk/os32_generations.py", "sdk/os32x_hdr.py", "build/ppc-user.mk", "build/targets/ppc-powermac.mk", "build/ppc-install-boot.mk", "sdk/mkos32x.py", "tools/mkshlib.py", "sdk/include/os32/sndl.h", "sdk/sndl/stub.c", "userland/lib/snd", "userland/diag/sndl_test.c", "userland/diag/sndl_midi.inc", "userland/ppc/sndl_fault.c", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_reclaim.h", "sys/net/link.c", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/link_notify.c", "tests/support/ppc_sndl_root.py", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tests/support/media.py", "tests/sound/host_agent_midi.py", "tools/ppc/product_media.py", "tools/ppc_lan_host.py", "tools/host_agent.py", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_operator_socket.py", "tools/host_rshell.py", "tools/host_linux.py", "tools/host_sfs_link.py"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 needs = []
@@ -19277,6 +19277,26 @@ mutations = [
     { id = "release_normal_only", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "self.bulk.release(rid)", new = "pass", fail = "release ignored by bulk" },
     { id = "release_bulk_only", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "self._on_release(rid, out)", new = "pass", fail = "missing RELACK" },
     { id = "note_transfer", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "self._on_bulk(op, rid, payload)", new = "if op == bulk.ACK:\n                self.note_rid(rid)\n            self._on_bulk(op, rid, payload)", fail = "transfer id in request ledger" },
+]
+
+[[check]]
+id = "lan_raw_sfs_agent"
+spec = { path = "docs/decisions/network/LAN_BULK_STAGE8_DESIGN.md", section = "3 ホストの移行" }
+subsystem = "system"
+level = "L1"
+sources = ["tools/host_agent.py", "tools/host_agent_config.py", "tools/host_agent_service.py", "tools/host_sfs_link.py", "tools/host_image.py", "tools/serialfs_host.py", "tools/host_tree_manifest.py", "tools/lan_bridge.py", "tests/system/lan_bulk_agent.py"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "旧像の生の SFS で目録とファイルを読み再送と ROFS を照合。再起動後の CALL は同じ公開木を読み、別の peer は両方無応答。CLI の公開先、書込み許可、像が設定に優先"
+limits = "一時ディレクトリとメモリ上の Ethernet。実 NIC とゲスト起動は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "ignore_raw", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "reply = raw.handle(frame)", new = "return", fail = "raw response missing" },
+    { id = "shared_server", config = "local", when = "after_build", replace = "tools/host_sfs_link.py", old = "LanServer(None, sfs.Server(self.fs, max_payload=sfs.LAN_MAX_PAYLOAD),", new = "LanServer(None, self.server,", fail = "shared SFS server" },
+    { id = "raw_peer", config = "local", when = "after_build", replace = "tools/host_sfs_link.py", old = "if self.peer is not None and src != self.peer:", new = "if False:", fail = "foreign peer answered" },
+    { id = "drop_raw", config = "local", when = "after_build", replace = "tools/lan_bridge.py", old = "if len(frame) < ETH_HDR:", new = 'if len(frame) < ETH_HDR or frame[14:17] == b"\x05SF":', fail = "bridge dropped SFS" },
+    { id = "ignore_allow", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "allow_write=tuple(args.allow_write) or ", new = "allow_write=", fail = "write override" },
 ]
 
 [[check]]

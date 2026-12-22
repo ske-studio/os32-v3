@@ -12,7 +12,8 @@ EtherType 0x88B5 のリンクを介してクリップボードや印刷などを
 - クリップボード `--clip` (既定 `auto`): `win32clipboard` があれば win32、`clip.exe`・`powershell.exe` があれば wsl、Linux では `auto` のまま `tools/host_linux.py` の `clip_start` が Wayland (`WAYLAND_DISPLAY` があれば `wl-copy`・`wl-paste`) か X11 (`DISPLAY` があれば `xclip`) を選ぶ。コマンドも表示の server も無ければ 503 (表示の無いノートでは 503 が正しい結果)。UTF-8、PUT は 4KB まで、GET は 64KB で UTF-8 の境目で切る。
 - 印刷: `--printer` を付けると Linux では CLOSE で `lp` の stdin に非同期で流す (`print_start`、shell を通さない argv)。raw は `lp -o raw` で、Linux の `--printer` の時だけ (それ以外は 501)。ジョブ番号と STATUS の queued/done/error はエージェントが持つ。CUPS が無ければ 503 (`ServiceUnavailable`)。
 - 長い処理 (HTTP・印刷) は、OS32 の STATUS に制御の PROCESSING で答え続ける。OS32 の要求の期限 (相手が 1000ms 進まなければ `HOSTDOWN`) はこれで延びる (`docs/design/net/link_host_api.md`)。答えなければ延びない。
-- `lan_bridge.py` は SFS (`05 53 46` で始まる payload) を link へ通さない。SFS は `lanfs_host.py` ([tools/lanfs_host](lanfs_host.md)) が受ける。
+- lan_bridge は link と [生の SFS](lanfs_host.md) を双方向に通す。service は bridge に --quiet を指定し、TCP の場合だけ両端で TCP_NODELAY を使う。
+- agent と service の `--root DIR` (agent では --file-root も可)、`--allow-write PATH` (複数可)、`--iso FILE` はそれぞれ設定に優先する。info の root と allow_write は実効の公開先と書込み許可の有無。
 - 確かめ: `test_hostsvc_linux.py (旧版 7588119d5f26)` (Linux の CLIP・PRINT、依存の無い時の 503)・`test_hostsvc_services.py`。
 
 ## LAN bulk の受信と送信
