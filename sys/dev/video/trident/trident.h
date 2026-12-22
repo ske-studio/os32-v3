@@ -80,7 +80,8 @@
 enum { TRI_GE_BASE = 1, TRI_GE_FILL = 2, TRI_GE_COPY = 4, TRI_GE_LINE_HV = 8, TRI_GE_LINE_BRES = 16, TRI_GE_D565 = 32 };
 #define TRI_GE_ALL (TRI_GE_BASE | TRI_GE_FILL | TRI_GE_COPY | TRI_GE_LINE_HV | TRI_GE_LINE_BRES | TRI_GE_D565)
 #ifndef TRI_GE_DEFAULT
-#define TRI_GE_DEFAULT 0u
+/* Passed gfx2_ge on Ra266 at 8 bpp (2026-12-22). */
+#define TRI_GE_DEFAULT (TRI_GE_BASE | TRI_GE_FILL | TRI_GE_COPY | TRI_GE_LINE_HV | TRI_GE_LINE_BRES)
 #endif
 /* Ra266: SPR reports 4 MiB, only the first 2 MiB retain writes. */
 #define TRI_VRAM_LIMIT_BYTES 0x00200000u

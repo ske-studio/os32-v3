@@ -699,7 +699,7 @@ void _start(void)
     gfx_prepare_backend();
     gfx_client_to_gshell();
 #ifdef TRI_GE_TEST
-    if (TRI_GE_TEST) diag->context->settings.ge = TRI_GE_TEST;
+    diag->context->settings.ge = TRI_GE_TEST; /* The product default is on. */
 #endif
 #ifdef TRI_REALLOC_FAIL
     fail_page_alloc = page_allocs + 1;

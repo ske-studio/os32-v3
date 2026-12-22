@@ -62,7 +62,7 @@ static void diagnostic(u32 a, u32 gen, u32 draw)
         pc98_host_exit(55);
     ge_rule = GE_NORMAL;
     /* An out-of-range color would be INVAL before it reaches the chip. */
-    if (exercise(&api, a, gen, draw, ref, W, H, "fill")) pc98_host_exit(55);
+    if (exercise(&api, a, gen, draw, ref, 64, 48, "fill")) pc98_host_exit(55);
     if (gfx2_surface_free(ref)) pc98_host_exit(55);
 }
 

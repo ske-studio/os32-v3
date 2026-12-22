@@ -10,7 +10,7 @@
 - 基準 (ユーザー 2026-12-22): 「チップの描画機能は『バグがない限り実装』」「手本の実装で無い実装は無理に起こす必要もありません。ある場合は別の段で出します。」「速度を合わせる必要はありませんので。」→ 「今の使い手が無い」は外す理由にしない。速さは採否に使わない。
 - VRAM は **2 MB (実測)**: Ra266 で 2026-12-22 に trident_mode.hwb mode=4 を 2 回。0・1 MiB は書いた値が読め、2・3 MiB は書いた値が残らず (0xFA7F3F6F か 0)、折り返しでもない。チップの申告 (SPR 0x7F) は 4 MB で、ドライバは今 4 MiB と数える (T/vram.c tri_usable_bytes・trident_capacity_plan)。2 MB より上への書きは画面を壊さないが消えるので、上限が無いと 2 MiB をまたいで取れた塊の中身が黙って失われる。上限 2 MiB を S1 で入れる。
 - 手本の 9682 の条件 (今回 1.3.8 の実物で確かめた): NoAccel になる mode は **24 bpp だけ** (D:2277-2281)。ほかは mode に依らない設定 (Option NoAccel D:1217-1220、ShadowFB D:1367-1377、Rotate D:1379-1397、MMIO 無し D:1428、XAA が読めない D:2379-2386)。GE の pitch は 512/1024/2048/4096 B (D:2302-2308・2410-2423)。9682 は TridentAccelInit の枝 (D:3064)、HW クリップを切る (A:106-109)、色鍵あり (X:369、A:164)。DGA が結ぶのは塗りと写しだけ (G:110-111・228-272)、色鍵の口は `#if 0` (G:63-67・274-286)、写しの向きは G:263-264、像の高さ = 表示の高さで縦に動ける幅は 0 (G:149・155-156)。
-- **実機の GE の画素は 1 つも測っていない。** 各段は既定 0 で main に入れ、実機 (§7) で合格した bit だけ既定にする。
+- **実機の GE の画素は 1 つも測っていない (起草の時。結果は §7-1)。** 各段は既定 0 で main に入れ、実機 (§7) で合格した bit だけ既定にする。
 
 ## 2 機能の表
 | # | 9682 の GE の機能 | 手本 | main の T/accel.c | 段・作らない理由 |
@@ -36,7 +36,7 @@ VRAM の配置 (2 MiB の中、塊は柄 64 B → カーソル 16,384 B → V �
 /* T/trident.h */
 enum { TRI_GE_BASE = 1, TRI_GE_FILL = 2, TRI_GE_COPY = 4, TRI_GE_LINE_HV = 8, TRI_GE_LINE_BRES = 16, TRI_GE_D565 = 32, TRI_GE_PATTERN = 64, TRI_GE_SRCKEY = 128 };
 #define TRI_GE_ALL (TRI_GE_BASE | TRI_GE_FILL | TRI_GE_COPY | TRI_GE_LINE_HV | TRI_GE_LINE_BRES)  /* 入った段の bit だけ。段ごとに足す。外の bit は mask が INVAL */
-#define TRI_GE_DEFAULT 0u                       /* #ifndef で囲む (試験が -D で替えられる)。実機で合格した bit だけ PM が足す 1 か所 */
+#define TRI_GE_DEFAULT (S1〜S4 の 5 bit = 31)      /* 2026-12-22 に 0 から (ユーザー「両方OK」、§7-1)。#ifndef で囲む (試験が -D で替えられる)。実機で合格した bit だけ PM が足す 1 か所 */
 #define TRI_VRAM_LIMIT_BYTES 0x00200000u        /* 2 MB (実測)。SPR の申告は 4 MB */
 /* 足す欄: tri_settings に u32 ge、trident_device に struct tri_draw *draw (V の持ち主、無ければ NULL) */
 int tri_rop_index(u32 rop3, bool copy);  /* accel.c: copy ? copy_rop : pattern_rop の列番号 0..15、表に無ければ -1。tri_* へは番号だけ渡す */
@@ -130,7 +130,7 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 | 戻る道 | `tri ge mask <10 進>` (§7) でその bit を落とすと、次の命令から check_native が NOSUPPORT を返して HAL の SW。V と他の機能はそのまま。COPY を落とすと確定は RAM からの行書き。BASE は CUI でだけ変えられる (GUI 中は BUSY)。親の退避と復元で pitch・面の長さを一致させるため。BASE の変更は次の GUI の起動から効く。mask は再起動で既定 (TRI_GE_DEFAULT) に戻る。 |
 
 ## 5 段の表
-各段は既定 0 で main に入り、挙動は今と同じ (S1 の上限 2 MiB だけは bit に依らず効き、動画の面も 2 MiB の下に取られる)。止まれる区切りは各段の取り込みの後で、S1 は土台のコミットだけでも切り分けられる (実機の mask 1)。段を入れる時に TRI_GE_ALL へその bit を足す。実機合格のたびに PM が TRI_GE_DEFAULT へ bit を足す (1 行 + 票) と、その機能が製品の既定になる。行は見積もり。
+各段は既定 0 で main に入り (S1〜S4 の今の既定は §7-1)、挙動は今と同じ (S1 の上限 2 MiB だけは bit に依らず効き、動画の面も 2 MiB の下に取られる)。止まれる区切りは各段の取り込みの後で、S1 は土台のコミットだけでも切り分けられる (実機の mask 1)。段を入れる時に TRI_GE_ALL へその bit を足す。実機合格のたびに PM が TRI_GE_DEFAULT へ bit を足す (1 行 + 票) と、その機能が製品の既定になる。行は見積もり。
 | 段 | bit | ファイルと足す行の目安 | 利用者から見える確かめ |
 |---|---|---|---|
 | S1 土台 + 2 MiB + V + 塗り | 1・2 | 取り込みは 1 段、コミットは 2 つ。**土台**: T/trident.h (+14)、T/backend_trident.c (+7: prepare の 2 行と仮の pitch)、T/mode_640.c tri_mode_prepare (+2)、sys/include/tri_command_contract.h (+1: TRI_TEST_GE_MASK = 11、版は上げない)、T/diag/trident_command_test.c (+10)、userland/shell/cmd_tri.c (+8)。**V と塗り**: T/trident_draw.h (+8)、T/trident_draw.c (+120)、T/accel.c (+9: tri_rop_index)、T/present.c (+14: tri_v_sync_bind)、T/backend_trident.c (+1)・T/lifecycle.c (+1) の drop、userland/diag/gfx2_ge.c (新設 約 180) と登録 6 か所 (§6)、試験 (約 520)。製品は約 195 行 | mask 1 の GUI の起動・窓・端末・子の往復・CUI への戻りが今と同じ。mask 3 で `gfx2_ge fill` が PASS、gshell の塗り・枠 (userland/gshell/src/gx.rs hline・vline・rect) が今と同じ |
@@ -183,6 +183,7 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 | S2 写し (mask 7) | PASS (109 秒) | 窓の移動 (GRPH+SPACE)・重ねて閉じる・端末、正常 |
 | S3 軸平行の線 (mask 15) | PASS (146 秒) | hello_gfx、正常 |
 | S4 斜めの線 (mask 31) | 最初は FAIL 104/160 (増分を 2 倍で渡していた)。直しの後は 160/160 で PASS、`gfx2_ge all` も PASS (ef65fa6) | 端末・窓の移動・重ねて閉じる・Start・hello_gfx、正常。× の 1 画素の形はカメラで見分けられず未確認 |
+- **既定は 31** (塗り・写し・軸平行と斜めの線、8 bpp。ユーザー「両方OK」2026-12-22)。565 (bit 32) は実機の結果を見てから。`tri ge mask 0` で今までの道に戻る (再起動で既定へ)。`tri` は kdebug が動く像の CUI だけの命令なので、`KDEBUG=0` の時は `kdebug on` → 再起動してから切るか、`gfxmode` で別の後端に替えて再起動する。
 - 98 の文字の面の化け: VRAM の後ろの方に絵がある時に、98 へ戻ると偶数の升が画素の値に化ける (GE 無しの 16 bpp でも出る。書き手は未特定)。経路の出入りで退避・書き戻しをして、mask 0・1・3 と tri mode 3・5 で化け 0 を確かめた (fbffc68)。
 
 ## 8 作らない物と、別の票へ送る物
