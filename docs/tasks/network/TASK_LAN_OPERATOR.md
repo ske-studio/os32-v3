@@ -20,7 +20,7 @@
 - x86・PowerPC とも、Host Services の link (EtherType 0x88B5) に載せる。ホスト → ゲストは NOTIFY、ゲスト → ホストは host_open/host_write + WDATA。新しい EtherType は足さない。KAPI は con_sink_capture の 1 本を末尾に足す。
 - LAN の実行中は rshell_active を下ろす。serial の写しと busy 待ちを止め、キー待ちの期限は保つ。退避は、送る前 (agent がいない・READY が無い) だけ。送った後は UNKNOWN として止める。
 - gshell の GSERIAL は、受理を返してから引き渡す。同じ行を NOTIFY に載せ、応答は host_open/host_write で返す。
-- PowerPC: BEACON は HELLO に、診断・端末・HostFS・LOG は link の上に移す (共通の `LOG` サービス)。link_tick と GEM の RX・TX は tick の枠で回す。
+- PowerPC: BEACON は HELLO に、診断・端末・HostFS・LOG は link の上に移す (共通の `LOG` サービス)。前景の一巡で GEM の受信を進め、link の処理と送信は `link_dispatch_fg` で進める。
 - 段の表 (terra に出す 1〜3 ファイル・400 行以下) と受入の表は、設計の §6・§7。
 
 ## 2. 分担 (2026-11-14、本線 PM と PowerPC PM)

@@ -11,14 +11,6 @@
  * Credit is in bytes, including for LGY's page-based hardware. */
 enum NetRxState { NET_RX_DOWN, NET_RX_FULL, NET_RX_STARTING, NET_RX_READY };
 enum NetRxState net_rx_state(void);
-enum NetRxCapacityKind { NET_CAP_LEGACY, NET_CAP_SLOTS, NET_CAP_PAGES_SLOTS };
-struct NetRxCapacity {
-    u32 free_pages; /* NE2K 256-byte pages */
-    u32 free_slots;
-};
-/* Raw space before control and unarrived DATA reservations. Missing op: LEGACY,
- * both fields zero. Hold IF=0 across NIC/SW observation and reservation. */
-enum NetRxCapacityKind net_rx_capacity(struct NetRxCapacity *out);
 struct io_slice;
 struct NetNicOps {
     int (*tx)(const void *, u32);
@@ -29,45 +21,7 @@ struct NetNicOps {
     /* Optional shared-FG entry. Innermost owner takes slice before each
      * unit, including the first. Do not reenter via ordinary poll/recv. */
     int (*fg_service)(struct io_slice *slice);
-    enum NetRxCapacityKind (*rx_capacity)(struct NetRxCapacity *out);
 };
-
-/* W2 additional grant. Free space excludes occupied entries; reservations
- * count all granted but unarrived DATA (legacy and bulk) in the same units.
- * NE2K: control/legacy need 6 pages, fixed bulk DATA needs 5 pages. */
-static inline u32 net_bulk_page_capacity(u32 free_pages, u32 reserved_pages)
-{
-    if (free_pages <= reserved_pages)
-        return 0;
-    u32 pages = free_pages - reserved_pages;
-    return pages > 6u ? (pages - 6u) / 5u : 0;
-}
-
-/* One control slot in the NE2K RXQ, 82557 RFDs, GEM FIFO and link SW queue. */
-static inline u32 net_bulk_slot_capacity(u32 free_slots, u32 reserved_slots)
-{
-    if (free_slots <= reserved_slots)
-        return 0;
-    return free_slots - reserved_slots - 1u;
-}
-
-/* NE2K grants the smaller of the ring page capacity and RXQ slot capacity. */
-static inline u32 net_bulk_ne2k_capacity(u32 free_pages, u32 reserved_pages,
-                                         u32 free_slots, u32 reserved_slots)
-{
-    u32 ring = net_bulk_page_capacity(free_pages, reserved_pages);
-    u32 rxq = net_bulk_slot_capacity(free_slots, reserved_slots);
-    return ring < rxq ? ring : rxq;
-}
-
-static inline u32 net_bulk_capacity(u32 nic, u32 sw, u32 save)
-{
-    u32 frames = 32u;
-    if (nic < frames) frames = nic;
-    if (sw < frames) frames = sw;
-    if (save < frames) frames = save;
-    return frames;
-}
 
 /* Bind once at boot. Shared users must not drain the NIC directly. */
 int net_bind(const struct NetNicOps *ops);

@@ -5399,23 +5399,21 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "IRQ 拒否時は未公開、受信は CURR まで回収し、OVW はリング回収後に ACK、送信中だけなら BH は DONE。LAN_BULK_DESIGN §6 H2n の NIC 上限は空の 16/32 KiB で C10/22、32 KiB で RXQ を6枠使うと C16"
+expect = "IRQ 拒否時は未公開、受信は CURR まで回収し、OVW はリング回収後に ACK、送信中だけなら BH は DONE。受信 credit は空の 16/32 KiB で 57/121 ページ分、32 KiB で RXQ を6枠使うと 102 ページ分"
 limits = "DP8390D のポート模型。実カードの共有線と割り込みの時間は対象外"
 gates = ["push", "main"]
 mutations = [
     { id = "lgy_irq_strict_demux", config = "pc98", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && b->used", new = "!io_slice_take(b->slice)", fail = "FAIL 36" },
     { id = "ne2k_expired_backlog", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "shared_unit_taken || !io_slice_take(slice)", new = "shared_unit_taken || (!io_slice_take(slice) && !nic.rx_backlog)", fail = "FAIL 35" },
-    { id = "restore_eight_rx_slots", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "NE2K_RXQ_SLOTS       23", new = "NE2K_RXQ_SLOTS       8", fail = "FAIL H2n capacity" },
-    { id = "count_boundary_page", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "return (b + size - c) % size;", new = "return 1 + (b + size - c) % size;", fail = "FAIL H2n capacity" },
+    { id = "restore_eight_rx_slots", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "NE2K_RXQ_SLOTS       23", new = "NE2K_RXQ_SLOTS       8", fail = "FAIL RX byte credit" },
+    { id = "count_boundary_page", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "return (b + size - c) % size;", new = "return 1 + (b + size - c) % size;", fail = "FAIL RX byte credit" },
     { id = "ignore_ovw_during_drain", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000_data.inc", old = "if (isr & NE2K_ISR_OVW) {\n            ovw_begin", new = "if (0) {\n            ovw_begin", fail = "FAIL OVW during drain" },
     { id = "restore_nic_tick", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000_control.inc", old = "int ne2k_init(const struct ne2k_config *config)\n{\n    int rc;", new = "#include \"tick.h\"\n#include \"tick_order.h\"\nstatic void ne2k_timer_tick(void) { if (nic.state == NE2K_STATE_RUNNING) { ne2k_enter(); ne2k_leave(); } }\nint ne2k_init(const struct ne2k_config *config)\n{\n    int rc;\n    tick_register(PC98_TICK_NE2K, ne2k_timer_tick);", fail = "FAIL periodic NIC registration" },
     { id = "poll_curr_on_leave", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "nic.need_rx |= isr;", new = "nic.need_rx |= isr; if (read_curr() != nic.rx_next) nic.need_rx |= NE2K_ISR_PRX;", fail = "FAIL CURR outside drain" },
     { id = "early_ovw_ack", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "u8 ack = isr & ~NE2K_ISR_OVW;", new = "u8 ack = isr;", fail = "FAIL OVW before ring release" },
     { id = "busy_tx_poll", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "(!nic.tx_busy && nic.txq_count)", new = "(nic.tx_busy || nic.txq_count)", fail = "FAIL idle TX" },
     { id = "poll_after_refusal", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/lgy98.c", old = "return NE2K_ERR_IRQ;\n    }\n    ne2k_irq_enable();", new = "return NE2K_OK;\n    }\n    ne2k_irq_enable();", fail = "FAIL IRQ refusal" },
-    { id = "empty_rxq", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/nic_lgy98.c", old = "out->free_slots = ne2k_rx_queue_free()", new = "out->free_slots = 23", fail = "FAIL H2n capacity" },
-    { id = "empty_pages", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "return (b + size - c) % size;", new = "return size - 1;", fail = "FAIL H2n capacity" },
-    { id = "merged_pages", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/nic_lgy98.c", old = "out->free_pages = ne2k_rx_ring_free_pages()", new = "out->free_pages = lgy_credit() / NE2K_PAGE_SIZE", fail = "FAIL H2n capacity" },
+    { id = "empty_pages", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "return (b + size - c) % size;", new = "return size - 1;", fail = "FAIL RX byte credit" },
 ]
 
 [[check]]
@@ -5429,7 +5427,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。RUNNING の tick は SCB に触れず、RFD 返却・空読みで RNR を解決し、不良 RFD の後続・復旧後の既着を io_pump で届ける。H2 の分割境界で link・EL・再開先と C16/C22 を確認し、実 pool と wrapper で両 DMA の巻戻し・解放・隔離を確認する"
+expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。RUNNING の tick は SCB に触れず、RFD 返却・空読みで RNR を解決し、不良 RFD の後続・復旧後の既着を io_pump で届ける。H2 の分割境界で link・EL・再開先と空き RFD 数に応じた byte credit を確認し、実 pool と wrapper で両 DMA の巻戻し・解放・隔離を確認する"
 limits = "82557 の SCB・DMA・割り込み線は模型。Ra266 のブリッジ越しの再配送と実時間は対象外"
 gates = ["push", "main"]
 mutations = [
@@ -5457,7 +5455,6 @@ mutations = [
     { id = "tick_proxy_ack", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "void e82557_tick(void)\n{", new = "void e82557_tick(void)\n{\n    if (nic.state == E82557_RUNNING) (void)e82557_irq(0, NULL);", fail = "82557 IRQ contract at step 16" },
     { id = "skip_empty_restart", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "rc = OS32_ERR_AGAIN; goto restart;", new = "rc = OS32_ERR_AGAIN; goto out;", fail = "82557 IRQ contract at step 23" },
     { id = "no_irq_schedule", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/lan_module.c", old = "if (rc == IRQ_HANDLED) net_rx_schedule();", new = "(void)rc;", fail = "82557 IRQ contract at step 10" },
-    { id = "reserve_twice", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/nic_e82557.c", old = "out->free_slots = e82557_rx_free();", new = "out->free_slots = e82557_rx_free(); if (out->free_slots) out->free_slots--;", fail = "82557 IRQ contract at step 69" },
     { id = "stale_rfd", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "rx_scan(); free =", new = "free =", fail = "82557 IRQ contract at step 69" },
 ]
 
@@ -5507,9 +5504,6 @@ mutations = [
     { id = "gem_reuses_lgy_slot", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.h", old = '#define PM_NET_NIC_GEM "gem"', new = '#define PM_NET_NIC_GEM "lgy98"', fail = "NIC dispatch mismatch at observation 13" },
     { id = "lost_rx_state", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "owner = choice;", new = "owner = 0;", fail = "NIC dispatch mismatch at observation 17" },
     { id = "repeat_idle_scan", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "bound->poll || more ? IO_MORE", new = "more ? IO_MORE", fail = "NIC dispatch mismatch at observation 67" },
-    { id = "offline_slots", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "return acquired && pm_lan_running_gem(0) ?", new = "return acquired ?", fail = "NIC dispatch mismatch at observation 61" },
-    { id = "fifo_empty", config = "pc98", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "GEM_RX_SLOTS - packet_count : 0", new = "GEM_RX_SLOTS : 0", fail = "NIC dispatch mismatch at observation 45" },
-    { id = "legacy_slots", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "bound->rx_capacity(out) : NET_CAP_LEGACY", new = "bound->rx_capacity(out) : NET_CAP_SLOTS", fail = "NIC dispatch mismatch at observation 60" },
 ]
 
 [[check]]
@@ -19153,26 +19147,6 @@ mutations = [
 ]
 
 [[check]]
-id = "lan_bulk_capacity"
-spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "6. W2 へ渡す容量契約" }
-subsystem = "system"
-level = "L1"
-sources = ["sys/net/nic.h", "tests/support/fixtures/lan_bulk_capacity_host.c"]
-environment = "python"
-arch = { host = ["local"] }
-needs = []
-expect = "制御枠・未着予約を差し引き、各段の最小容量で追加広告を制限"
-limits = "実機、link と NIC の統合は後段"
-gates = ["push", "main"]
-mutations = [
-    { id = "ignore_rxq", config = "local", when = "after_build", replace = "sys/net/nic.h", old = "ring < rxq ? ring : rxq", new = "ring < rxq ? ring : ring", fail = "bulk capacity mismatch" },
-    { id = "page_round", config = "local", when = "after_build", replace = "sys/net/nic.h", old = " / 5u", new = " / 4u", fail = "bulk capacity mismatch" },
-    { id = "control_slot", config = "local", when = "after_build", replace = "sys/net/nic.h", old = " - 1u", new = " - 0u", fail = "bulk capacity mismatch" },
-    { id = "reservation", config = "local", when = "after_build", replace = "sys/net/nic.h", old = "free_slots - reserved_slots", new = "free_slots", fail = "bulk capacity mismatch" },
-    { id = "window_cap", config = "local", when = "after_build", replace = "sys/net/nic.h", old = "32u", new = "33u", fail = "bulk capacity mismatch" },
-]
-
-[[check]]
 id = "lan_bulk_queue"
 spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "3　四つの削除単位" }
 subsystem = "system"
@@ -19234,12 +19208,7 @@ mutations = [
     { id = "lose_new_due", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "more = fixed_round(provider_slice ? provider_slice : &local, !provider_slice);", new = "more = fixed_round(provider_slice ? provider_slice : &local, !provider_slice); link_due = 0;", fail = "NIC dispatch mismatch at observation 4" },
     { id = "strict_legacy_take", config = "local", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && b->used", new = "!io_slice_take(b->slice)", fail = "NIC dispatch mismatch at observation 23" },
     { id = "lose_fg_more", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "device_result == IO_MORE || link_backlog", new = "device_result == IO_MORE", fail = "NIC dispatch mismatch at observation 27" },
-    { id = "local_offline_slots", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "return acquired && pm_lan_running_gem(0) ?", new = "return acquired ?", fail = "NIC dispatch mismatch at observation 61" },
-    { id = "local_fifo_empty", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "GEM_RX_SLOTS - packet_count : 0", new = "GEM_RX_SLOTS : 0", fail = "NIC dispatch mismatch at observation 45" },
-    { id = "local_legacy_slots", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "bound->rx_capacity(out) : NET_CAP_LEGACY", new = "bound->rx_capacity(out) : NET_CAP_SLOTS", fail = "NIC dispatch mismatch at observation 60" },
-    { id = "local_empty_rxq", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/nic_lgy98.c", old = "out->free_slots = ne2k_rx_queue_free()", new = "out->free_slots = 23", fail = "NE2K shared unit mismatch at observation 12" },
     { id = "local_empty_pages", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "return (b + size - c) % size;", new = "return size - 1;", fail = "NE2K shared unit mismatch at observation 12" },
-    { id = "local_merged_pages", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/nic_lgy98.c", old = "out->free_pages = ne2k_rx_ring_free_pages()", new = "out->free_pages = lgy_credit() / NE2K_PAGE_SIZE", fail = "NE2K shared unit mismatch at observation 12" },
     { id = "provider_reentry_schedules", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "if (!provider_slice) net_rx_schedule();", new = "net_rx_schedule();", fail = "NIC dispatch mismatch at observation 68" },
 ]
 

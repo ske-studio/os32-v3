@@ -294,21 +294,15 @@ static void split_boundaries(void)
         }
     }
     e82557_rx_init(&nic.ring, &nic.rx);
-    struct NetRxCapacity cap = {1, 1};
-    require(nic_ops.rx_capacity(&cap) == NET_CAP_SLOTS && !cap.free_pages &&
-            cap.free_slots == 23 && net_bulk_slot_capacity(cap.free_slots, 0) == 22, 69);
+    require(nic_credit() == 23 * E82557_FRAME_MAX, 69);
     for (unsigned j = 0; j < 22; j++) complete_frame(j, 93, 1);
-    nic_ops.rx_capacity(&cap);
-    require(cap.free_slots == 1 && !net_bulk_slot_capacity(cap.free_slots, 0), 69);
+    require(nic_credit() == E82557_FRAME_MAX, 69);
     complete_frame(22, 93, 1);
-    nic_ops.rx_capacity(&cap);
-    require(!cap.free_slots && !e82557_recv(frame, sizeof(frame), &len), 69);
-    nic_ops.rx_capacity(&cap);
-    require(cap.free_slots == 1, 69);
+    require(!nic_credit() && !e82557_recv(frame, sizeof(frame), &len), 69);
+    require(nic_credit() == E82557_FRAME_MAX, 69);
     e82557_rx_init(&nic.ring, &nic.rx);
-    require(net_bulk_slot_capacity(nic_credit() / E82557_FRAME_MAX, 0) == 22, 57);
     for (unsigned j = 0; j < 6; j++) complete_frame(j, 93, 1);
-    require(net_bulk_slot_capacity(nic_credit() / E82557_FRAME_MAX, 0) == 16, 57);
+    require(nic_credit() == 17 * E82557_FRAME_MAX, 57);
     e82557_rx_init(&nic.ring, &nic.rx);
     starts = rus = accesses = 0;
 }

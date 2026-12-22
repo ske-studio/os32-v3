@@ -264,16 +264,6 @@ u32 net_rx_credit_bytes(void)
     return credit;
 }
 
-enum NetRxCapacityKind net_rx_capacity(struct NetRxCapacity *out)
-{
-    unsigned int flags = link_platform_lock();
-    *out = (struct NetRxCapacity){0};
-    enum NetRxCapacityKind kind = bound && bound->rx_capacity ?
-        bound->rx_capacity(out) : NET_CAP_LEGACY;
-    link_platform_unlock(flags);
-    return kind;
-}
-
 void net_rx_schedule(void)
 {
     unsigned int flags = link_platform_lock();

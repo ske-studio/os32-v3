@@ -99,10 +99,7 @@ struct BulkProbe { u8 base_frame_le[4]; }; /* rid!=0は4BでACK再提示、rid=0
 - ACKはbase未満を累積保存済み、baseから32bitを選択状態として表す。旧baseのACKは絶対番号へ戻してマージ、bitmap/累積状態を後退させない。grantは最大値で統合し加算しない。
 - base≤grant≤total、written⊆received、ACK対象は送信済みであることを検査。転送ID/世代違いは拒否。消費前に枠を解放せず、再送で権利を二重消費しない。
 - 受信重複は再保存せず現ACKを再提示。ゲストはnext_write順、ホストも穴がある間grantを先送りしないためC枠以内。最後のACK消失はPROBE/重複DATA、CLOSED消失は同じCLOSEで回復。全written後にCLOSE、closed_ridまで完了応答を保持し回収後もID水位を残す。
-- 制御とrshell/gshell通知を先に選択、bulkは1フレームごと再選択。TX FIFOへbulkを大量予約しない。
-- NIC/SW RXとも制御用最低1枠（NE2Kは最大フレーム6ページ）確保。既存DATAとbulkは共通allocatorから容量予約し二重広告しない。
-- 初版はbulk中の非制御DATA窓を絞る。通知ACKはbulk creditから独立（現link.c:256と整合）。
-- 制御連続時も8フレーム選択ごとにbulk1枚を候補に戻す。Tierでの最低機会は将来scheduler側が保証する。
+- 予約と公平性は 2026-12-20 取り下げ。現行の契約は「縮め」§2「転送の寿命と境目」を参照。
 ```c
 struct bulk_tx { u32 total, base, next, grant, recv_bits, done_bits, due_us; u8 state, retries; /* C個の再送slot */ };
 struct bulk_rx { u32 total, base, next_write, grant, recv_bits, done_bits, due_us; u8 state; /* C個の保持slot */ };
@@ -136,7 +133,9 @@ struct bulk_rx { u32 total, base, next_write, grant, recv_bits, done_bits, due_u
 - 合計9.5..26.9clk/B×1024/266≒37..104µs/枚（概算を丸め約40..110µs）。初期budget=440µs、max_units=4。io-tierはこの値を引用し独自値を置かない。
 - 旧往復2.2msの目安なら必要C=ceil(8.75MB/s×2.2ms/1024)=19、余裕を含め16〜22を比較。GEMの4枠経路/C=3のままではこの条件で目標未達、PPCはC内の実測値を記録。
 - CPU不足で未達なら内訳を報告する。入力・表示遅延を犠牲にして速度だけを合格にしない。
-## 5. Tier との口・前景駆動・排他
+## 5. 前景駆動・排他
+
+Tier との口は 2026-12-20 取り下げ。現行の契約は「縮め」§2「転送の寿命と境目」を参照。
 
 - PC-98 と PowerMac は既存の NET_RX provider と直接の poll で progress_fg を共用する。IRQ は装置の処理と前景要求を担当し、link は前景だけが進める。KAPI は短い割り込み禁止区間で handle を確認・更新する。
 - 装置 → demux → FIFO 受信 → 期限 → 再送タイマ → 通知 → 送信を一度ずつ実行する。時間切れでも回収済みの先頭を引き取り、link の各段を進める。予算と再要求は「縮め」§2・§3 に従う。
@@ -145,21 +144,8 @@ struct bulk_rx { u32 total, base, next_write, grant, recv_bits, done_bits, due_u
 - RTOは割込禁止中も経過するio_clock_usで判定、clock失敗は継続せずエラー。時計換算にlibgcc依存64bit除算を導入しない。
 
 ## 6. W2 へ渡す容量契約
-- ARCH_COMPAT_CONTRACT §5: AC-NET-1はadmission/消費、AC-NET-2は総走査＋時間＋単一RX所有、AC-NET-3はRTO/close ACKの予約。W2担当へ本案を渡して確定する。
-- C=min(32,NIC予約可能枚数,SW予約可能枚数,保存待ちslot数)。段の容量を足さず、許可済み未着分も予約に含める。
-|NIC/段|固定DATAの換算|Nとcredit|
-|---|---|---|
-|NE2K 256Bページ|管理4+Ethernet14+link20+bulk12+本文1024+FCS4=1078B→5ページ|C≤floor((空きページ−制御6ページ−他予約)/5)|
-|e82557 slot|短い末尾も1slot、制御1slotを確保|C≤空きslot−1−他予約、byte換算で枠を増やさない|
-|GEM条件4×1514B|4枠から制御1を除き最大3枚|C≤3、N=8でも初期grant=3、保存に応じ増加|
-|x86共通SW RX|現RX_SLOTS=4→link用23枠（C22＋制御1）|SFS用queueは4を維持、上流NICも拡張|
-- 4×1514BはPACKの経路容量条件で、GEMハードdescriptor総数と同一視しない。P1gのSHA照合はW2/F5で行う。
-- 1枠しかない段ではbulk停止。旧byte/256−12・1枚6pageと新枠予約を二重課金しない。
-- H1でx86 link SW queueを4→23へ（+19×(1514+4)=28,842B）、受信bulk slotはC3→22で+19×1040=19,760B。送信slotも増やすなら別に同量、両方向同時確保しない初版は共用する。
-- H2で82557 RFDを8→23、stride1552なので+23,280B。現DMA16KiBに収まらずRFD_OFF1616+23×1552=37,312B、64KiB境界を跨がない領域へ（確保単位64KiBなら増分48KiB）。登録/再開/周回試験も変更。
-- NE2KのC16/22には5C+6=86/116ページ（22,016/29,696B）のRX領域にTX・管理分も要る。16KiB機は不可、32KiB機だけ実配置を照合して増枠、未達機は実Cを記録。10Mbpsに100Mbps目標を課さない。
-- GEMは現gem.h:176–177が32descriptor/28公開、4枠は経路制限。まずSW/adapterを23枠へ広げればハードring増設なしでC22を狙える。さらに32→64ならdescriptor+512B、buffer+32×2048=64KiB、pool配置変更・DMA同期の再検証が必要。
-- HW3資料: [Sun Platform Notes 806-3985-10](https://docs.oracle.com/cd/E19455-01/806-3985-10/806-3985-10.pdf)はGEM driverを説明するがRX ring最大値は確認できない。[OpenBSD gemreg.h:164–172](https://github.com/openbsd/src/blob/master/sys/dev/ic/gemreg.h#L164)（BSD許諾）の符号化は32〜8192。これは手本上限でApple派生の保証ではなく、メーカーの該当register資料・実機照合を増設のゲートとする。GPL実装は根拠に使わない。 H3でGEM経路容量を確認・拡張、上限資料が得られない/増設不可の間は「Cの範囲で出る値を記録」。W2担当と照合してから容量保証を確定する。
+
+2026-12-20 取り下げ。現行の契約は「縮め」§2「転送の寿命と境目」を参照。
 
 ## 7. 先に測るものと実機計画
 |新規道具|測定|
@@ -187,7 +173,7 @@ struct bulk_rx { u32 total, base, next_write, grant, recv_bits, done_bits, due_u
 |E0a・E0b|sys/net/link.h、sys/net/link.c、sys/net/link_rx.inc|前景で FIFO 受信から送信までを固定順で実行|
 |E0k|取り下げ|KAPI は既存の短い cli 区間を維持|
 |E0c|sys/net/nic.c|NET_RX と直接 poll の共通入口。nic_dispatch と lan_nic_fg で検査|
-|E|sys/net/link.c 変更100|失効・送信優先・bulk接続、共有予約と WINDOW・OPENED/ACK の送出、D/E0c後。G1・H2・H3 の容量の口の後 (未着の NIC は従来の rx_credit_bytes)（改め: G1 の実装で設計者が決めたこと を見る）|
+|E|sys/net/link.c 変更100|失効・送信優先・bulk接続、共有予約と WINDOW・OPENED/ACK の送出、D/E0c後。NIC の容量の口は使わない（改め: 縮め §2 の OPEN で固定する C）|
 |F|tools/host_agent.py 変更100|bulk dispatch・LIST・送出、C後Eと並列可|
 |G|sys/net/nic.h 変更70|W2容量予約・予算口とNetNicOps.fg_service、Bに先行可|
 |G1|sys/dev/net/ne2000/nic_lgy98.c 変更60|GEM の共有 FG は H3 へ。NE2Kのfg_serviceをne2k_bhへ接続、G後（adapter所在を実装時照合）（改め: G1 の実装で設計者が決めたこと を見る）|
@@ -329,20 +315,7 @@ int (*fg_service)(struct io_slice *slice);
 
 ### §6　PC-98 の受信容量
 
-|段|変更先・計算|受入|
-|---|---|---|
-|H1|sys/net/nic_rx.c の配列・満杯判定・head/tail 剰余を queue 別にする。link は23枠、SFS は4枠。link 増分28,842B、bulk 本文保持 C3→22 は概算19,760B|各 queue の満杯→1枚解放→wrap。最終制御枠の予約と既存 DATA・bulk の同時広告は E で確認|
-|H2|e82557 RFD 8→23。1616+23×1552=37,312B。DMA 確保と検査・descriptor 初期化を一緒に更新、64KiB 境界内に置く（改め: H2 の欠けの補い を見る）|割付失敗・全 RFD 使用・RNR から再開・先頭周回。旧8件を超える16/22の実 credit を確認|
-|H2n|ne2000.c の RXQ 8枠も制御込み17/23枠を収容する場合に広げる。利用可能 RX ページは実際の rx_start/stop、TX、管理ページから算出。5C+6 は86/116ページ|16KiB 機を16/22扱いしない。32KiB 機も ring と RXQ の小さい方を採用し、不足時の実 C を記録|
-
-- C=min(32, NIC の未予約容量, 共通 link queue の未予約容量, 保存待ち slot)。各段で制御予約・他窓・広告済み未着を控除してから最小値を取る。旧 page margin と二重控除しない。1枠しかない段は bulk 停止。
-
-|受入種別|予約と解放（各段が空きと未着分を一度だけ数える）|
-|---|---|
-|旧 DATA/WDATA|旧 credit 広告前に既存窓の枚数分を共有 allocator に確保（NE2K は1枚6ページ）。受信時に該当未着枠を占有へ振替。次段への引渡しで元段を解放。ACK だけでは未着予約を解放しない|
-|BULK_DATA|OPENED/ACK の credit 拡大を送る前に各段と保存 slot を確保（NE2K は1枚5ページ）。初着だけ振替、重複は保持せず既存 ACK。保存完了で保存 slot を解放、終端・世代失効で残予約回収。旧窓も終了・失効で残予約回収|
-|制御|上記以外は空き制御枠を使用し dispatch 後解放。最終1枠（NE2K は6ページ）は DATA の両窓に広告しない。予約なしの DATA は制御枠へ enqueue しない。SFS は別 queue|
-|H3 診断|gem_rx_diag の bit 0..15=serial、16..20=packet_count、21..27=head、28..34=done、35..41=kick、42..63=0。u64 にしてからシフトし tools/ppc/link_sh_run.py も同じ位置と幅で読む|
+2026-12-20 取り下げ。現行の契約は「縮め」§2「転送の寿命と境目」を参照。
 
 ### §1・§6　PowerMac の統合判断（POLICY_DEV §1 の3点）
 
@@ -360,7 +333,7 @@ int (*fg_service)(struct io_slice *slice);
 |G → G1|sys/net/nic.h、sys/dev/net/ne2000/nic_lgy98.c、sys/dev/net/ne2000/ne2000.c|容量・slice 口、実 BH。82557 の共有 poll は G1、GEM は H3 に改める（改め: G1 の実装で設計者が決めたこと を見る）|
 |E0a・H1 → E0b → E0c|sys/net/link.h、sys/net/link.c、sys/net/nic.c|前景の所有と固定順。nic_dispatch の実体と b04_boot_lifetime の起動試験を更新（改め: E0b の欠けの補い・E0c のレビューで決めたこと を見る）|
 |G → H1/H2/H2n/H3|sys/net/nic_rx.c、sys/dev/net/e82557/{e82557_regs.h,e82557_desc.c,e82557.c,nic_e82557.c}、上記 NE2K、sys/platform/powermac/nic_gem.c|各段の実容量、GEM は tests/support/fixtures/nic_dispatch/dispatch.c に満杯・wrap 追加（改め: E0b の欠けの補い・E0c のレビューで決めたこと を見る）|
-|G1/H2/H3 → E|sys/net/link.c|各 NIC の容量の口を使う。未着の NIC は従来の rx_credit_bytes を使う（改め: G1 の実装で設計者が決めたこと を見る）|
+|G1/H2/H3 → E|sys/net/link.c|2026-12-20 取り下げ。縮め §2 の OPEN で固定する C を使う|
 |B・E0 → D/E|sys/net/link_rx.inc、sys/net/link.c|新 op 検証、失効、制御優先と bulk の最低機会|
 |C/K → F|tools/host_agent.py、tools/host_services.py|LIST、受信 dispatch、worker 完了、通知優先|
 |B/H/E → I、I と G1 → J|sys/net/bulk_work.c、sys/fs/hostsvc/hostsvc.c|AC-CTX-4/5 の FG1・IRQ/例外深さ・IF/EE 復元、AC-TIME-4 の両機種 µs 時計を確認して J に進む。既存 Tier と FG1 直接待ち、VFS 1呼出し1転送|
@@ -399,8 +372,6 @@ int (*fg_service)(struct io_slice *slice);
 - 段 B1・B2・C で決めたこと (設計者 astra、PM が確定): 送り手 (sys/net/bulk_tx.h) と受け手 (sys/net/bulk_rx.h) は、転送の状態と C 個の slot を呼び元が持ち、外との口は関数ポインタ (送信は受理/未受理を返す、読み出し元・保存先) と u32 µs の時計の引数。1 回の step で 1 フレームまで。session・要求 ID・世代の検査は link (段 D)、転送 ID と転送の状態の検査は送り手・受け手。ACK の grant は min(total, base+C) と等しい物だけ受け付ける (C は OPENED の rx_slots)。受け手は保存で進む grant と ACK で知らせた grant を分け、DATA の受理は知らせた方で判定。送り手は自分の失敗 (OS32_ERR_IO・OS32_ERR_TIMEOUT) と相手の失敗 ACK のどちらでも CLOSE(abort=1) を出して CLOSED で終え、最初の失敗の status を残す (ホストの台帳が active を閉じるため)。ホストの台帳 (tools/host_bulk.py の BulkLedger) は確立した (sess, epoch, peer) ごとに 1 個、Cw の I/O は io.submit の Future、DONE の後は終端の結果だけを残す。
 - 段 B1・B2・C の取り込みで次の段へ送る項目: (C) CLOSE の後の ACK・DATA の無視と DONE の後の解放に専用の変異を足す。(M0a から) 最初の空ループの暖機、write の CRC を期待値と比べる。(M0b から) BUSY の移動の試験。
 - link_dispatch_fg は進行可能な残件に IO_MORE、処理済みに IO_DONE、空または送信完了待ちだけなら IO_WAIT を返す。
-- G の取り込みで設計者が決めたこと：NE2K の NIC 予約可能枚数は、ring のページ容量と RXQ の枠容量をそれぞれ枚数に換算し、小さい方を採る。
-- E の設計で確かめる送り項目：E0c から E の間に 82557 の RFD 23 枠が DATA で埋まると、ACK・HELLO が NIC に残る。E の「最終制御枠」の試験でこの場合を閉じるか、E の設計で確かめる。
 
 #### E0b の欠けの補い (2026-12-19、PM 決定、設計者 astra)（2026-12-20 取り下げ、縮めの節を見よ）
 
@@ -415,13 +386,12 @@ U71 の前景 1 本・協調切替の下で、KAPI と FG 周回が入れ子に�
 
 #### G1 の実装で設計者が決めたこと (2026-12-19、設計者 astra)
 
-- §8 の G1 行の容量は送り項目。ring ページ・RXQ 枠を allocator に渡す口は E の前段「E-cap（NIC 容量設計）」で設計する。
 - NE2K の共有入口と登録 BH は running と nic.busy を共有し、共有周回は下半分の内側で 1 単位を取る。単独 BH の batch と先行 demux は従来どおり。
 - 82557 の FG は 既着 RFD の確認・停止 RU の再開確認と、保留 TX の完了確認を交互に行う。共通 RX は確認済みの RFD を渡す。復旧の段進めは tick が所有する。
 - idle の poll 型 NIC は共有 FG でも静止中は 1 ms に 1 回、受信直後は毎周装置を進める。demux と HELLO の期限・送信は毎周機会を持つ。 最初の製品の利用者は H3 の GEM (G1 では poll と fg_service を両方持つ製品の NIC は無く、模型 shared_poll_adapter で確かめる)。
 - GEM の共有 FG は H3 に移し、G1 は旧 poll を使う。PM の link-sh 照合では b16f226a8 は 3 回失敗し、GEM の 3 ファイルだけを f2851126e に戻すと通過した（基点も 3 回通過）。H3 の受入では ppc_link_session の early・late をそれぞれ複数回通す。
 - 装置 → demux → link の FIFO 受信 → 期限 → 再送タイマ → 通知 → 送信の順で一度ずつ実行する。共有 FG 中の IRQ は次回を要求する。
-- 82557 の credit は従来どおり全 RFD から正確な容量を求める。E-cap で、予算付き走査と個数の保持のどちらを採るか決める。
+- 82557 の credit は従来どおり全 RFD を調べて求める。
 
 #### H3 への送り項目（GEM の共有 FG）
 
@@ -446,7 +416,7 @@ U71 の前景 1 本・協調切替の下で、KAPI と FG 周回が入れ子に�
 
 ##### 案 B の配置と容量
 
-23 RFD の末尾 4 件を独立した DMA 領域に置く。各要求の align=16、limit と 64 KiB 境界条件は現行どおり。第 0 領域は CB/TCB と RFD 0..18 で 31,104 B（8 ページ）、第 1 領域は RFD 19..22 で 6,208 B（2 ページ）。制御用 1 枠を控除した DATA 上限は 22。実 C は §6 の各段の未予約容量の最小とする。
+23 RFD の末尾 4 件を独立した DMA 領域に置く。各要求の align=16、limit と 64 KiB 境界条件は現行どおり。第 0 領域は CB/TCB と RFD 0..18 で 31,104 B（8 ページ）、第 1 領域は RFD 19..22 で 6,208 B（2 ページ）。実 C は縮め §2 のとおり OPEN で決めて固定する。
 
 以下は e82557_regs.h と e82557_desc.c の断片。領域上限は選んだページ配分、END は allocator に渡す要求長である。既存の CB/TCB 非重複と RFD_HEADER＋RFD_SIZE＝STRIDE の検査も維持する。
 
@@ -540,8 +510,7 @@ C は単一領域に 20 件まで入り、DATA 上限は 19（19 件なら 18）
 
 #### H2n の実装で設計者が決めたこと (2026-12-20、設計者 astra)
 
-- TX 6 ページと BNRY の 1 ページを引くと、空の ring は 16/32 KiB で 57/121 ページ。制御 6 ページを残した BULK_DATA の上限は 10/23 枚。
-- RXQ を制御込み 23 枠とし、他予約のない NIC の上限は C10/C22。現行のページ・枠の観測口を使い、共有 allocator への引渡しは E-cap に送る。
+- TX 6 ページと BNRY の 1 ページを引くと、空の ring は 16/32 KiB で 57/121 ページ。RXQ は 23 枠。
 
 #### H3 の設計 (2026-12-20、設計者 astra、sol・Opus レビュー済み)
 
@@ -607,7 +576,7 @@ return IO_MORE;
 - IO_MORE は poll 型 NIC の次の確認機会を求める。RX 無進捗を IO_WAIT に変える A は採らない。静止中は既存の poll_now が同一 ms 内の後続周回で装置を飛ばし、demux・HELLO の期限判定と送信に予算を渡す。受信直後は毎周装置を進める。
 - gem_poll は同じ now で状態・RX watchdog・TX を見る。RESETTING で呼ばれれば reset_step を一段だけ行い、途中で reset に入っても TX 回収へ進まない。adapter は READY の装置だけを借り、bind 外の reset/PHY を機種サービスに残す。TX 完了ごとに pending を減らし tx_started を更新、残件が 5 秒経過すれば reset。送信時の pending == ring 長−1 は AGAIN。
 - IRQ poll は 1 回あたり最大 8 枚をコピーする (G1 は 4)。IRQ poll は入口で fg_rx_left を 0 にし、現在の rx_head から旧予算で回収する。FG 中の IRQ は次周を要求し、旧 2 jiffy 救済の所有を維持。acquire/release で FIFO と途中残数を初期化。RX 打切りでは FIFO を保持し、装置なし・poll 失敗・READY 喪失時だけ全破棄（解放時も破棄）。
-- G1 からの容量変更は FIFO 4→23（packet と長さの増分 28,842 B）。公開 credit は空き枠×1514 B。既存 link queue 23 と合わせ制御 1 枠を引いた容量上限は C22。DMA RX128・公開124 は維持。allocator への容量の口は E-cap。診断は既存の observe_poll を残し、§5 指定の serial/count/head/done/kick の shift 0/16/21/28/35、幅 16/5/7/7/7 に読み書きを揃える。
+- G1 からの容量変更は FIFO 4→23（packet と長さの増分 28,842 B）。公開 credit は空き枠×1514 B。DMA RX128・公開124 は維持。診断は既存の observe_poll を残し、§5 指定の serial/count/head/done/kick の shift 0/16/21/28/35、幅 16/5/7/7/7 に読み書きを揃える。
 
 **受入（実装後に実施）**
 
@@ -641,174 +610,7 @@ return IO_MORE;
 
 #### E-cap の設計 (2026-12-20、設計者 astra、sol・Opus レビュー済み)
 
-##### r1→r2 の変更
-
-- P1 排他：E の容量観測から予約判断・反映までを呼出側の IF=0 区間に定めた。
-- P2 helper：既存 4 本を E-cap の試験で使い、製品経路への接続を E に割り当てた。
-- P2 NE2K：部分占有・周回・空き 0 の期待値と固定値変異を追加した。
-- P2 L=1・B=2：P=16・R=3 で C7 を確認する。
-- P2 GEM：取得済み・非稼働時の容量と旧 byte credit を確認する。
-- P2 collection_contract_regress：段 11 を削除し、登録 3 組の直接選択を実装報告で確認する。
-
-基点 c54e0c7ce。E-cap は現在の空きを測る。窓の所有者、予約の寿命、wire 上の広告は E が実装する。
-
-##### 1　実物の確認
-
-初期設計と基点の食い違いは次の 4 件。後段で採用済みの値を右欄に示す。
-
-|初期設計の記述|実装で使う値と根拠|
-|---|---|
-|§6 の共通 SW は現状一律 4 枠|H1 後は link 23、SFS 4。sys/net/nic_rx.c の link_frames と sfs_frames に別配列を持つ。|
-|§6 の 82557 は単一領域を拡大|案 B の 19＋4 RFD。sys/dev/net/e82557/e82557_desc.c の E82557_RFD0_COUNT の分割条件と同ファイルの e82557_rfd が二領域を扱う。|
-|H2n 前の NE2K RXQ は 8 枠|sys/dev/net/ne2000/ne2000.c の NE2K_RXQ_SLOTS は 23 枠。RAM サイズだけでは DATA 上限を決められない。|
-|§6 の GEM 経路は 4 枠、DMA は 32／28 公開|H3 後の経路は FIFO 23。sys/platform/powermac/nic_gem.c の credit の credit は FIFO 空き×1514。H3 の DMA 128／124 公開とは別の量。|
-
-**統合の判断（POLICY_DEV §1）**
-
-1. PC-98・PowerMac とも LAN_BULK §6 の同じ受信許可を実装する。AC-NET-1 の受入単位は DATA 1 枚。
-2. 装置差は既存 NetNicOps に閉じ、予約・換算は共通 link に一つ置く。両構成の共通式と host の実 adapter で照合する。
-3. AC-NET-2 の受信所有と AC-NET-3 の制御予約に沿う。EtherType、再送時計、peer が読む窓の形式は既存計画に従う。
-
-BSD の手本（設計上の対応）。
-
-- FreeBSD sys/dev/fxp/if_fxp.c の fxp_add_rfabuf は RFA を末尾へつなぎ、旧末尾を開放する。OS32 は固定 RFD の完了確認・回収を空きに反映する。[FreeBSD fxp](https://github.com/freebsd/freebsd-src/blob/main/sys/dev/fxp/if_fxp.c)
-- FreeBSD sys/dev/ed/if_ed.c の ed_rint は次の受信ページと CURR を照合し、回収後に境界を進める。OS32 は観測時の追加 PIO を避け、回収時の CURR を使う。[FreeBSD ed](https://github.com/freebsd/freebsd-src/blob/stable/12/sys/dev/ed/if_ed.c)
-- OpenBSD sys/dev/ic/gem.c の gem_fill_rx_ring は if_rxr_get で補充可能数を取り、未使用分を返す。OS32 の link が受け取れる枚数は adapter FIFO が制限するため、FIFO の空きを渡す。[OpenBSD gem](https://github.com/openbsd/src/blob/master/sys/dev/ic/gem.c)
-
-##### 2　口の形
-
-sys/net/nic.h の内部 API。ページ制約の有無を型で区別し、空き 0 ページを「制約なし」と取り違えない。
-
-```c
-enum NetRxCapacityKind { NET_CAP_LEGACY, NET_CAP_SLOTS, NET_CAP_PAGES_SLOTS };
-struct NetRxCapacity {
-    u32 free_pages;   /* NE2K の 256 B ページ */
-    u32 free_slots;   /* NIC があとで受け取れるフレーム数 */
-};
-/* struct NetNicOps の fg_service の後に追加 */
-enum NetRxCapacityKind (*rx_capacity)(struct NetRxCapacity *out);
-
-enum NetRxCapacityKind net_rx_capacity(struct NetRxCapacity *out);
-u32 net_link_free_slots(void); /* 共通 SW queue の生の空き */
-```
-
-- out は呼出側の有効な一時領域。net_rx_capacity は既存の link_platform_lock 内で両欄を 0 にし、bound と op があれば一度呼んで種別を返す。内側の unlock は呼出時の割込み状態を復元する。
-- net_link_free_slots() は sys/net/nic_rx.c:net_rx_queued() と同じく呼出側が IF=0 を保持する（契約は sys/net/nic.h:net_rx_queued）。E は NIC・SW・保存枠と未着予約を読む前から、追加許可を決めて予約に反映するまで、同じ IF=0 区間を保つ。
-- 未 bind／末尾 op が NULL なら LEGACY。従来必須の rx_credit_bytes と bind_caps の条件は維持する。未 bind の byte credit は 0。
-- LEGACY では旧広告だけが従来の link_credit_pages を使い、bulk の追加許可は 0。bytes だけから短フレームを収容できる枠数は復元できない。
-- 対応済み NIC の停止時は自身の種別で容量 0 を返す。E 導入前の旧呼出しは従来どおり net_rx_credit_bytes を使用する。
-- NIC と SW は占有済みを除いた値を返す。制御・他窓・広告済み未着を差し引く所有者は E だけ。新口は poll、配送、予約を行わない。82557 の完了確認は §4。
-
-**E が使う計算**（sys/net/nic.h の既存容量計算 helper 4 本は変更しない。E-cap では試験でのみ使用し、製品経路への接続は E が行う）。
-
-- 各段の未着を L＝旧枚数、B＝bulk 枚数とすると、枠予約 R=L+B、NE2K ページ予約 P=6L+5B。段を渡った占有とその段の未着を重ねて数えない。
-- bulk の NIC 上限は SLOTS なら net_bulk_slot_capacity(free_slots,R)、PAGES_SLOTS なら net_bulk_ne2k_capacity(free_pages,P,free_slots,R)。
-- 共通 SW には同段の R で net_bulk_slot_capacity を適用。net_bulk_capacity(NIC,SW,未予約保存枠) が追加許可（最大 32）。
-- 旧 DATA を 1 枚増やすにも NIC・SW で各 1 枠、NE2K で 6 ページが要る。旧のページ側上限は max(0,free_pages−P−6)/6 の整数商。
-- 新口では上記に制御分を含む。旧窓の wire 換算は link_stream_free() の byte 上限にも従い、従来の MARGIN=12 ページを上式の後で引かない。
-- 例として空の 16 KiB 機で L=1、B=2 が全段で未着なら ring 側は (57−6−16)/5=7、RXQ 側は 23−1−3=19。保存・SW に余裕があれば追加 7 枚。
-
-##### 3　各 NIC の値
-
-|対象|ファイル・実装口|制御控除前の戻り値|他予約なしの空時上限|
-|---|---|---|---|
-|NE2K|sys/dev/net/ne2000/nic_lgy98.c の新 lgy_capacity。ne2000.c の ne2k_rx_ring_free_pages／ne2k_rx_queue_free を各 1 回読む|PAGES_SLOTS、(BNRY−last_curr+ring長)%ring長 と 23−rxq_count。停止時ページ 0 で grant 0|16 KiB は min((57−6)/5,22)=10、32 KiB は min((121−6)/5,22)=22|
-|82557|sys/dev/net/e82557/nic_e82557.c の新 nic_capacity → e82557_rx_free|SLOTS、pages=0、slots=23−確認済 RFD 数。停止時 0|22|
-|GEM|sys/platform/powermac/nic_gem.c の新 fifo_free_slots を credit と新 capacity が共有|SLOTS、pages=0、取得済かつ稼働中なら 23−packet_count、それ以外 0|22|
-|共通 SW（x86・PPC）|sys/net/nic_rx.c の新 net_link_free_slots|LINK_SLOTS−link_queue.count。SFS の count は独立|22|
-
-- NE2K の空ページは RAM 64/128 ページから TX 6 と BNRY 1 を除いた値。実配置は ne2000_control.inc の configure_ring_bounds と program_ring。BNRY の 1 と制御 6 は別用途。
-- nic_lgy98.c の lgy_credit は min(ring, RXQ空き×最大フレームページ) を byte に戻す。新口は min の前の二量を渡すので E が 5/6 ページを選べる。
-- link.c の link_stream_free と link_credit_pages の現行値は min(NIC bytes/256, stream空き/256) を先に取り margin を引く。SW 枠数も保存枠数もこの値には含まれない。
-
-##### 4　82557 の credit
-
-- 既存の e82557.c の e82557_rx_free を使う。RUNNING／RX_WAIT 時に rx_scan で先頭から未確認の連続完了を ready へ反映し、最大 23 件で止まる。
-- 装置は次の FG より前にも完了を書ける。既存の ready と走査だけで正しい枠数を得られるので、別カウンタや途中結果での広告は導入しない。
-- e82557_desc.c の rx_scan_one／recycle と分割配置、RU の再開所有は現行どおり。E は同じ広告判断で新旧両 credit を呼ばない。
-
-##### 5　最終制御枠
-
-- E-cap の受入は RFD 残り 1 → 生値 1 → 追加 DATA 0 まで。NIC の受信枠は ACK 専用に設定できず、広告の制限だけが相手からの DATA 枚数を抑える。
-- E の受入は空から旧 DATA と BULK_DATA を混在させ、両窓の未着＋占有の上限 22 を維持。最後の枠へ ACK／HELLO を各ケースで入れ、FG で配送する。
-- 既に 23 枚占有の開始状態では生値 0、追加許可 0。既着を引取り、後続制御の処理を確認する。満杯で失われた制御は既存再送を含めて検査する。
-- 予約なし DATA を最後の SW 枠に入れない admission と制御優先は D/E の試験対象。枠を報告するだけではこれらは完了しない。
-- Ra266 の計算中 STALE → RELEASE → RELACK 未回収 → resync は別の送り項目。救済中の再同期の要否は D/E の失効設計で決める。
-
-##### 6　大きさ
-
-- 32 bit ABI で NetNicOps は 24→28 B。製品の ops 定数は PC-98 の 2 表で計 +8 B、PowerMac の 1 表で +4 B（各表を含む構成）。
-- 観測結果は呼出側の一時 8 B。フレーム配列、DMA 確保、常駐カウンタの増分は各 0 B。関数本体の .text と整列分は実装後に両機種の map 差分で記録。
-- 起動 FD の配置・内容指定、KAPI、kdebug は変更不要。実装後の像サイズは make all の生成物で確認する。
-
-##### 7　ファイルと段
-
-全行「変更」。新規ファイルなし。行数は追加・置換の概算。上から順に適用し、同じファイルの変更を一段に集める。
-
-|段|ファイル|約行|変更内容|
-|---|---|---:|---|
-|1|sys/net/nic.h|14|型、末尾 op、共通 2 関数の宣言|
-|2|sys/net/nic.c|12|新 op の dispatch と未対応分岐|
-|3|sys/net/nic_rx.c|5|LINK_SLOTS と実 count を使う観測|
-|4|sys/dev/net/ne2000/nic_lgy98.c|8|ページと枠を個別に返し ops に接続|
-|5|sys/dev/net/e82557/nic_e82557.c|7|既存 free の単位を保持して接続|
-|6|sys/platform/powermac/nic_gem.c|12|稼働条件と FIFO 空きの式を共有|
-|7|tests/support/fixtures/nic_dispatch/dispatch.c|20|bind と GEM の実 op|
-|8|tests/support/fixtures/lgy_irq/device.c|12|ring 制限と RXQ 制限|
-|9|tests/support/fixtures/e82557_irq/model.c|12|未確認完了と残り 1|
-|10|tests/support/fixtures/lan_bulk_queue_host.c|8|実 SW queue の満空と SFS 分離|
-|11|tests/registry.toml|約 20|入力、受入変異、下記の PPC 3 行|
-
-##### 8　試験と変異・登録の直し
-
-|受入|既存入口・期待値|落とす変異|
-|---|---|---|
-|旧 op 救済|nic_dispatch の model ops と未 bind で LEGACY、従来 byte 値と未 bind の 0 を確認|NULL op を SLOTS と報告|
-|NE2K の単位|lgy_irq の実 adapter で空の 16/32 KiB の組 (57,23)/(121,23)、C10/C22|free_pages に旧 byte credit/256 を転記（32 KiB の ring を RXQ で隠すケースも投入）|
-|NE2K の ring 占有|lgy_irq で両 RAM サイズとも RXQ 空き 23、未着 0。部分占有で BNRY が last_curr の 16 ページ先なら (16,23)・C2。ring 末尾から先頭をまたぐ距離 11 なら (11,23)・C1。同位置なら (0,23)・C0|free_pages を RAM サイズ別に空時の 57/121 に固定|
-|未着 L=1・B=2|空の 16 KiB の実測値に既存 net_bulk_ne2k_capacity(57,16,23,3) を適用し、SW と保存枠に余裕があるとき C7|ページ予約 P を無視|
-|NE2K の二段|32 KiB、RXQ 使用 20 で (121,3)、追加 2。16 KiB で ring 側だけを使う境界も確認|slots を常時 23 に固定|
-|RFD 未確認完了|e82557_irq で後半領域を含む 22 件を HW 完了にし、先に FG を呼ばず生値 1、全完了で 0、1 回収で 1|credit 読出し時の rx_scan を外す|
-|制御の一重控除|同模型で空時 23、既存 helper 適用後 22、残り 1 で 0|adapter が先に 1 を引く|
-|FIFO|nic_dispatch 実 GEM の満杯→読出し→再充填で生値 0→1→0、release 後 0。既存 byte 判定も維持|packet_count を無視|
-|FIFO 非稼働|nic_dispatch で取得したまま GEM を停止し、FIFO に空きがある状態で SLOTS、(0,0)、旧 rx_credit_bytes() も 0|取得済みだけを条件にして稼働判定を外す|
-|共通 queue|lan_bulk_queue で link 満杯 0、1 枚引取りで 1、SFS だけ満杯では 23|link_queue.count を sfs_queue.count に置換|
-
-- lgy_irq/device.c の仮 net_lgy98_adapter 定義を実 nic_lgy98.c の include に置換し、既存の RAM・rxq_count 模型で lgy_ops.rx_capacity を呼ぶ。fixture 自前の換算だけでは adapter の変異を検出できない。
-- 固定の期待値は lgy_irq/device.c の 57/121、e82557_irq/model.c の C22/C16、nic_dispatch/dispatch.c の 23×1514 と解放順を残し、新口を独立に検査する。
-- lgy の小さい方が ring になる旧値と新値が同じでも、RXQ 使用 20 なら旧 min は 18 ページ、生値は 121。これで min を先に取る変異を検出する。
-- nic_dispatch と lan_nic_fg(local) の共用 fixture・対応変異を両登録で追従。perf_select の固定 adapter コンパイル一覧は同じ 3 ファイル。新規翻訳単位はない。
-- 登録の sources には各模型が実際に読む adapter、nic.h、queue 実装、変更した fixture を対応づける。既存変異の old 文字列に掛かる式は更新後も同じ故障を注入する。
-- tests/registry.toml の次の各 sources 配列に文字列を 1 個ずつ追加する。
-
-|check|追加する要素|直接選択で必要な config|
-|---|---|---|
-|ppc_link_session|`"sys/platform/powermac/nic_gem.c"`|link-sh|
-|ppc_product_rshell|`"sys/platform/powermac/nic_gem.c"`|powermac|
-|ppc_dma_pool|`"sys/platform/powermac/nic_gem.c"`|link-sh|
-
-- 登録後に python3 -B -m tests.infra.ci run --check test_registration。実装報告に tests/support/impact.py の direct_checks(rows, "sys/platform/powermac/nic_gem.c", "ppc") の戻り集合を示し、上の 3 組の包含を確認する。tests/infra/collection_contract_regress.py は変更しない。
-- weekly は全選択になるため週次 plan の包含だけでは登録の証明にならない。週次限定の実行は PM。通常 CI に新しい guest 起動を追加しない。
-- 実装後は変更した模型の local／通常登録を --mutate、関連の perf_select、層 4 検査、両機種 make all を完走する。PM は週次 3 行と実機の制御配送を確認する。
-
-##### 9　未決
-
-ユーザー判断は 0 件。既予約の引継ぎ・再広告と救済中の再同期は既定の後続段に引き渡す。
-
-設計のみ。基点照合済み。読み取り指定に従いフォントのコピー・ビルド・試験は未実施。
-preflight はフォント関連 6 件と vmkernel.lz4、kernel.map の欠落を報告。ログは /home/hight/os32-tmp/run/lanbulk-ecap-design/preflight.log。
-
-##### 確定 (2026-12-20、sol 第 2 回・Opus 第 1 回、PM が反映)
-
-- R1 (Opus P3): §8「未着 L=1・B=2」の変異「ページ予約 P を無視」は外す。helper は E-cap で変えず、lan_bulk_capacity_host で既に検査されている。試験の行 (C7) は残す。
-- R2 (Opus P3): §8「NE2K の二段」の 16 KiB の境界は、RXQ 使用 12 → (57,11)・C10 (ring と RXQ が等しい)、使用 13 → (57,10)・C9 (RXQ 側が効く) で確かめる。
-- R3 (Opus P3): lgy_irq が実物の nic_lgy98.c を include するので、tests/registry.toml の lgy_irq の sources に "sys/net/nic.h" と "sys/net/link.h" を足す。
-- R4 (Opus P3、E への送り項目): 口は段ごとの占有を返さないので、E が「その段の未着」を分けられない時は link 未着として数えてよい (許可が減る側で安全)。
-
-##### E-cap の実装で設計者が決めたこと
-
-- GEM の非稼働は実 adapter を取得したまま模型の offline を立てて観測する。
-- 旧 op の byte credit と bind 済みの dispatch を区別して観測できるよう、dispatch 模型の 82557 の空きを 19 に固定する。
+2026-12-20 取り下げ。現行の契約は「縮め」§2「転送の寿命と境目」を参照。
 
 #### Cw の実装で設計者が決めたこと (2026-12-20、設計者 astra)
 
