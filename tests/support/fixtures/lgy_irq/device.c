@@ -65,7 +65,7 @@ int io_slice_take(struct io_slice *s)
 int net_rx_batch_begin_slice(struct io_slice *s) { return 1; }
 void net_rx_batch_end(void) {}
 void net_rx_schedule(void) {}
-int net_rx_service(void) { return 0; }
+void net_rx_batch_demux(void) {}
 void cpu_delay_us(u32 us) {}
 
 static int init_model(const struct ne2k_config *cfg)

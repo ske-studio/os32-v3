@@ -255,20 +255,3 @@ static void link_dispatch(const u8 *f, unsigned int flen)
         break;
     }
 }
-
-static void link_rx_pump(void)
-{
-    int n;
-    for (n = 0; n < LINK_RX_BUDGET; n++) {
-        u32 len = 0;
-        if (!net_rx_queued(NET_RX_LINK)) break;
-        if (!tick_budget_take(tick_budget_cnt(IRQ0_SLOT_BUDGET_US / 2),
-                              tick_budget_cnt(NET_TAIL_RX_US))) break;
-        int rc = net_rx_take(NET_RX_LINK, link_rxbuf, sizeof(link_rxbuf), &len);
-        if (rc != 0) break;
-        BULK_OBSERVE(unsigned long long copy_start = bulk_stamp();)
-        link_dispatch(link_rxbuf, len);
-        BULK_OBSERVE(bulk_end(BP_DISPATCH, copy_start); bulk_count(BP_FRAMES);)
-    }
-}
-

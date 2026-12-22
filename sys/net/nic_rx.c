@@ -79,8 +79,6 @@ u32 net_rx_demux_budget(const struct NetNicOps *ops, const u8 local[6],
             net_rx_sfs_dropped++;
             continue;
         }
-        /* An IRQ take during the copy advances head and decrements count,
-         * leaving this tail unchanged modulo slots. */
         u32 tail = (q->head + q->count) % q->slots;
         irq_restore(flags);
         BULK_OBSERVE(unsigned long long copy_start = bulk_stamp();)

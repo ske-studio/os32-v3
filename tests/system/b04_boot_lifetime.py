@@ -102,8 +102,8 @@ void b04_report(const char *stage)
                                          "void pm_hfs_link_poll(void)\n{\n    meter.order = meter.order * 10 + 2;")])
         if case == "missing":
             patch(Path("sys/net/link.c"), [
-                ("int link_dispatch_fg(struct io_slice *slice)\n{",
-                 'int link_dispatch_fg(struct io_slice *slice)\n{\n'
+                ("int link_dispatch_fg(u32 rx_limit)\n{",
+                 'int link_dispatch_fg(u32 rx_limit)\n{\n'
                  '    static int observed;\n'
                  '    if (meter.waiting && !observed) { observed = 1; kprintf(7, "B04 link 1\\r\\n"); }')])
         patch(PM / "usb_boot.c", [("void pm_usb_poll(void)\n{", "void pm_usb_poll(void)\n{\n    meter.usb++;"),

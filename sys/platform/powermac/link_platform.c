@@ -1,5 +1,5 @@
-/* PowerMac link boundary: DEC and FG1 idle_work_run points drive the shared NIC/link
- * (waits, syscall entry, after net_tx; foreground link progress at most once/ms, RX-active poll every pass). */
+/* PowerMac link boundary: DEC requests shared NIC/link work, and FG1
+ * idle_work_run points drive foreground rounds (waits, syscall entry, after net_tx). */
 #include "sys/hal/net/link_platform.h"
 #include "kernel_tick.h"
 #include "sys/kern/idle_work.h"
@@ -7,7 +7,7 @@
 #include "arch_io.h"
 
 /* Same position as PC98_TICK_LINK; USB occupies slot zero on PowerMac.
- * tick_dispatch owns the shared budget; link_tick keeps its bounded TX loop. */
+ * tick_dispatch owns the shared budget; link_dispatch_fg advances link in foreground rounds. */
 enum { PM_TICK_LINK = 4 };
 static int idle_running;
 

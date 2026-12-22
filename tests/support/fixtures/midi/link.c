@@ -72,7 +72,7 @@ static i32 step(void)
     transfer(0, &rxlen, 4);
     transfer(0, rx, rxlen);
     ticks++;
-    link_tick();
+    link_dispatch_fg(1);
     if (link_no_slots && other >= 0) {
         const u8 *data;
         if (link_host_read_stage(other, 4, &data, 1) == 4) {

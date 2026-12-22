@@ -62,7 +62,7 @@ static int pending, idle_registered, unbind_due, link_due, poll_due;
 static u32 reset_due, batch_depth;
 static struct rx_work_budget batch_budget;
 static u32 last_rx_ms;
-static int rx_ms_valid, link_more, rx_first;
+static int rx_ms_valid, link_backlog;
 static u32 last_idle_ms;
 static int idle_ms_valid;
 static int net_rx_idle(void *state, struct io_slice *slice);
@@ -138,7 +138,7 @@ static int bind_caps(const struct NetNicOps *ops, u32 caps)
             fixed_peer = 0;
             link_init(local_mac);
             pending = link_due = poll_due = unbind_due = 0;
-            rx_first = link_more = 0;
+            link_backlog = 0;
             idle_ms_valid = 0;
             rx_ms_valid = 0;
             bound_caps = caps;
@@ -332,7 +332,7 @@ int net_rx_recent(u32 window_ms)
 int net_link_backlog(void)
 {
     unsigned int flags = irq_save();
-    int backlog = bound && link_more;
+    int backlog = bound && link_backlog;
     irq_restore(flags);
     return backlog;
 }
@@ -344,113 +344,113 @@ void net_rx_note(void)
     rx_ms_valid = 1;
 }
 
-static int rx_service(int idle, struct io_slice *slice)
+void net_rx_batch_demux(void)
 {
-    struct rx_work_budget local;
-    struct rx_work_budget *b;
-    int count, link_result = IO_WAIT;
     if (!_irq_enabled() || kctx_irq_depth != 0) {
         net_rx_schedule();
-        return 0;
+        return;
     }
     unsigned int flags = link_platform_lock();
-    if (!bound || ticking || unbind_due) {
+    if (!bound || ticking || unbind_due || !batch_depth) {
         if (bound && ticking) net_rx_schedule();
         link_platform_unlock(flags);
-        return 0;
+        return;
     }
     ticking = 1;
-    pending = 0;
-    int dispatch = idle || link_due;
-#ifdef TICK_PROBE
-    if (link_due && link_due_clock_valid) {
-        u32 now, hi;
-        if (!platform_clock_read_us(&now, &hi) &&
-            now - link_due_start > net_link_deferred_max_us)
-            net_link_deferred_max_us = now - link_due_start;
-    }
-#endif
-    link_due = 0;
     link_platform_unlock(flags);
-    b = batch_depth ? &batch_budget : &local;
-    if (!batch_depth) {
-        if (slice) rx_work_from_slice(b, slice);
-        else rx_work_begin(b, net_perf().scan);
-    }
-    int link_first = dispatch && link_more;
-    if (link_first && b->slice) link_result = link_dispatch_fg(b->slice);
-    int device_result = IO_WAIT;
-    int shared = bound->fg_service && !batch_depth;
-    if (shared) {
-        b->max_units = 1; /* Give link and device their first turn too. */
-    }
-    int poll_now = 1;
-    if (idle && bound->poll) {
+    net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, &batch_budget);
+    flags = link_platform_lock();
+    rx_finish();
+    link_platform_unlock(flags);
+    if (unbind_due) net_unbind();
+}
+
+static int fixed_round(struct io_slice *slice, int direct)
+{
+    int poll_now = 1, device_result = IO_WAIT;
+    if (!direct && bound->poll) {
         u32 ms = tick_clock_ms();
         poll_now = !idle_ms_valid || ms != last_idle_ms || net_rx_recent(NET_RX_ACTIVE_MS);
         last_idle_ms = ms;
         idle_ms_valid = 1;
     }
-    int demux_first = shared && rx_first;
-    if (demux_first)
-        count = (int)net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, b);
-    if (shared && poll_now && b->slice) {
-        u32 limit = b->slice->max_units;
-        if (b->slice->units < limit) b->slice->max_units = b->slice->units + 1;
-        device_result = bound->fg_service(b->slice);
-        b->slice->max_units = limit;
+    if (poll_now && bound->fg_service) {
+        u32 limit = slice->max_units;
+        if (!direct && slice->units < limit) slice->max_units = slice->units + 1;
+        device_result = bound->fg_service(slice);
+        slice->max_units = limit;
+    } else if (poll_now && bound->poll) {
+        unsigned int flags = link_platform_lock();
+        bound->poll();
+        link_platform_unlock(flags);
     }
-    flags = link_platform_lock();
-    if (idle && poll_now && bound->poll && !bound->fg_service) bound->poll();
-    link_platform_unlock(flags);
-    if (!demux_first)
-        count = (int)net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, b);
-    if (shared) rx_first = !b->used;
-    if (dispatch) {
-        if (!b->slice) link_result = IO_MORE;
-        else if (!link_first) link_result = link_dispatch_fg(b->slice);
-    }
-    if (shared && b->slice && b->slice->units < b->slice->max_units) {
-        int retry_device = device_result == IO_MORE;
-        if (retry_device) device_result = bound->fg_service(b->slice);
-        if (count || retry_device || demux_first) {
-            b->max_units = ~0u;
-            count += (int)net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, b);
-        }
-        while (link_result == IO_MORE) {
-            u32 before = b->slice->units;
-            link_result = link_dispatch_fg(b->slice);
-            if (b->slice->units == before) break;
-        }
-    }
-    if (dispatch) link_more = link_result == IO_MORE;
-    flags = link_platform_lock();
-    if (device_result == IO_MORE) link_result = IO_MORE;
-    if (!idle && link_result == IO_MORE) io_request(IO_SVC_NET_RX);
-    rx_finish();
-    link_platform_unlock(flags);
-    if (unbind_due) net_unbind();
-    return idle ? link_result : count;
+
+    struct rx_work_budget b;
+    if (direct) rx_work_begin(&b, net_perf().scan);
+    else rx_work_from_slice(&b, slice);
+    u32 count = net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, &b);
+    link_backlog = link_dispatch_fg(direct && count ? count : 1) == IO_MORE;
+    return device_result == IO_MORE || link_backlog;
 }
 
-int net_rx_service(void) { return rx_service(0, 0); }
-/* Only the dispatch test model supplies a slice through this entry. */
-int net_rx_service_slice(struct io_slice *slice) { return rx_service(0, slice); }
-int net_nic_poll_once(void) { return net_rx_service(); }
+int progress_fg(struct io_slice *provider_slice)
+{
+    struct io_slice local;
+    if (!_irq_enabled() || kctx_irq_depth != 0) {
+        net_rx_schedule();
+        return IO_MORE;
+    }
+    unsigned int flags = link_platform_lock();
+    if (ticking || batch_depth) {
+        if (!provider_slice) net_rx_schedule();
+        link_platform_unlock(flags);
+        return IO_MORE;
+    }
+    if (unbind_due || !bound) {
+        link_platform_unlock(flags);
+        if (unbind_due) net_unbind();
+        return IO_DONE;
+    }
+    ticking = 1;
+    link_platform_unlock(flags);
+    int rc = provider_slice ?
+        io_slice_limit(provider_slice, NET_RX_WORK_LIMIT_US, net_perf().scan) :
+        io_slice_begin(&local, NET_RX_WORK_LIMIT_US, net_perf().scan);
+    int more;
+    if (rc < 0) {
+        if (!provider_slice) net_rx_clock_failures++;
+        more = link_backlog = 1;
+    } else {
+        flags = link_platform_lock();
+#ifdef TICK_PROBE
+        if (link_due && link_due_clock_valid) {
+            u32 now, hi;
+            if (!platform_clock_read_us(&now, &hi) &&
+                now - link_due_start > net_link_deferred_max_us)
+                net_link_deferred_max_us = now - link_due_start;
+        }
+#endif
+        pending = link_due = 0;
+        link_platform_unlock(flags);
+        more = fixed_round(provider_slice ? provider_slice : &local, !provider_slice);
+    }
+    flags = link_platform_lock();
+    more |= pending || link_due;
+    if (more) io_request(IO_SVC_NET_RX);
+    rx_finish();
+    more |= pending || link_due;
+    link_platform_unlock(flags);
+    if (unbind_due) net_unbind();
+    if (!bound) return IO_DONE;
+    return bound->poll || more ? IO_MORE : IO_WAIT;
+}
+
+int net_nic_poll_once(void) { return progress_fg(0); }
 
 static int net_rx_idle(void *state, struct io_slice *slice)
 {
     (void)state;
-    /* ticking owns NIC reentry: nested providers must not alter the slice. */
-    if (ticking || batch_depth) return IO_MORE;
-    if (unbind_due) net_unbind();
-    if (!bound) return IO_DONE;
-    if (io_slice_limit(slice, NET_RX_WORK_LIMIT_US, net_perf().scan) < 0)
-        return IO_MORE;
-    int result = rx_service(1, slice);
-    /* Poll-only NICs need every FG pass. IRQ requests during dispatch survive. */
-    if (!bound) return IO_DONE;
-    return bound->poll || pending || link_due ? IO_MORE : result;
+    return progress_fg(slice);
 }
 
 void net_tick(void)

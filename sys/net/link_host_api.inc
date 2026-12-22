@@ -68,14 +68,9 @@ static int link_deadline_step(enum link_step step)
             e->ring_owner = 0;
             if (link_ring_owner == i) { link_ring_owner = -1; link_stream_reset(); }
         }
-        if (step == LINK_ONE) return 1;
+        return 1;
     }
     return 0;
-}
-
-void link_host_deadlines(void)
-{
-    link_deadline_step(LINK_ALL);
 }
 
 static i32 link_host_terminal(struct link_handle *e)
@@ -200,7 +195,7 @@ i32 link_host_open(const char *req, u32 len, int owner)
     LINK_IRQ_RESTORE(f);
     if (hh < 0) return busy_rel ? OS32_ERR_AGAIN : OS32_ERR_FULL;
 
-    /* FREE のハンドルは link_tick が触らないので、写しは IF=1 で作ってよい。 */
+    /* FREE のハンドルは link_dispatch_fg が触らないので、写しは IF=1 で作ってよい。 */
     kmemcpy(link_h[hh].req_copy, req, len);
 
     f = LINK_IRQ_SAVE();
@@ -328,7 +323,7 @@ i32 link_host_write(i32 h, const void *buf, u32 len, int owner)
     n = (len > LINK_MAX_PAYLOAD) ? LINK_MAX_PAYLOAD : len;
     LINK_IRQ_RESTORE(f);
 
-    /* 未 ACK の WDATA が無い間 wcopy は link_tick から読まれない。 */
+    /* 未 ACK の WDATA が無い間 wcopy は link_dispatch_fg から読まれない。 */
     kmemcpy(link_h[h].wcopy, buf, n);
 
     f = LINK_IRQ_SAVE();

@@ -1,7 +1,8 @@
 /* Independent NOTIFY receiver: NET_HOSTSVC_DESIGN §5 and addendum #3/#4.
- * A8/A9 call these from link_tick, after peer/session/header validation.
+ * A8/A9 call these from link_dispatch_fg, after peer/session/header validation.
  * No task-side entry drives this state machine. */
 #include "link_notify.h"
+#include "sys/kern/io_work.h"
 #include "link.h"
 #include "host_mailbox.h"
 #include "le_internal.h"
@@ -87,20 +88,15 @@ void link_notify_rx(u32 seq, const u8 *payload, u16 len)
     want_window = 1;
 }
 
-void link_notify_tick(u32 now)
+int link_notify_tick(u32 now)
 {
-    /* Sender owns the 100ms retransmission timer. Here each tick is just one
-     * bounded attempt per pending control; errors retain work until recovery. */
+    /* The sender owns retransmission. Try one control, ACK before WINDOW. */
     (void)now;
-    if (!active) return;
-    if (want_ack) {
-        int rc = link_notify_control(LINK_OP_ACK, ack_seq, NOTIFY_WINDOW);
-        if (rc != 0) return;
-        want_ack = 0;
-    }
-    if (want_window) {
-        int rc = link_notify_control(LINK_OP_WINDOW, ack_seq, NOTIFY_WINDOW);
-        if (rc != 0) return;
-        want_window = 0;
-    }
+    if (!active || (!want_ack && !want_window)) return IO_WAIT;
+    int rc = link_notify_control(want_ack ? LINK_OP_ACK : LINK_OP_WINDOW,
+                                 ack_seq, NOTIFY_WINDOW);
+    if (rc) return rc;
+    if (want_ack) want_ack = 0;
+    else want_window = 0;
+    return want_window ? IO_MORE : IO_DONE;
 }

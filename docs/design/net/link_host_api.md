@@ -4,7 +4,7 @@
 ソース: `sys/net/link_host_api.inc` (`sys/net/link.c` が取り込む)・`sys/net/link.h`・`sys/net/link_rx.inc`・`sys/kapi/kapi_host.c`・`sdk/include/os32/os32_kapi_shared.h`
 
 KAPI の `host_open`・`host_status`・`host_read`・`host_write`・`host_close` の実体。どれも待たない。
-プロトコルを進めるのは前景の一巡の `link_dispatch_fg()` (NIC 共用層の `IO_SVC_NET_RX` から、[nic](nic.md)) で、ここは状態を読み書きし、`host_open`・`host_write`・`host_close` だけが送信をその場で 1 回試す (`link_tx_kick`)。IRQ からは進めない。CPL3 のポインタの検査と写しは `sys/kapi/kapi_host.c` が行う。
+プロトコルを進めるのは前景の一巡の `link_dispatch_fg()` (NIC 共用層の `IO_SVC_NET_RX` または直接の poll から、[nic](nic.md)) で、ここは状態を読み書きし、`host_open`・`host_write`・`host_close` だけが送信をその場で 1 回試す (`link_tx_kick`)。IRQ からは進めない。CPL3 のポインタの検査と写しは `sys/kapi/kapi_host.c` が行う。
 経路 (NIC・link・SFS) はアプリから隠す。要求の行は任意の `<service> <verb> [args]` で、KAPI は汎用のまま。
 
 ## 容量

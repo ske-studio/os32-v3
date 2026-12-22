@@ -29,8 +29,13 @@ void link_platform_unlock(u32 f) { irq_restore(f); }
 int link_platform_tick_register(void (*fn)(void)) { jiffy = fn; return 0; }
 int io_register(const struct io_desc *d) { provider = d; return 0; }
 void io_request(u32 id) { requests++; }
-void idle_work_run(void) {}
-int io_slice_limit(struct io_slice *s, u32 us, u32 units) { return 0; }
+static int refused_tx, nested_result;
+void idle_work_run(void)
+{
+    if (refused_tx) nested_result = provider->step(provider->state, &slice);
+}
+static int clock_error;
+int io_slice_limit(struct io_slice *s, u32 us, u32 units) { return clock_error ? -1 : 0; }
 u32 tick_clock_ms(void) { return now * 10; }
 u32 tick_budget_cnt(u32 us) { return us; }
 int tick_budget_peek(u32 share, u32 tail) { peeks++; return 1; }
@@ -51,12 +56,15 @@ void console_printf(u8 attr, const char *fmt, ...) {}
 void link_init(const u8 *mac) {}
 static u32 last_fg;
 static int bad_dispatch, link_result = IO_WAIT;
-int link_dispatch_fg(struct io_slice *s)
+int link_dispatch_fg(u32 rx_limit)
 {
-    if (!model_if || s != &slice) bad_dispatch = 1;
+    if (!model_if || rx_limit != 1) bad_dispatch = 1;
     links++;
-    if (link_result != IO_WAIT && !io_slice_take(s)) return IO_MORE;
     last_fg = now;
+    if (refused_tx) {
+        u8 frame[14] = {0};
+        return net_tx(frame, sizeof(frame)) == OS32_ERR_AGAIN ? IO_WAIT : IO_MORE;
+    }
     return link_result;
 }
 int lan_module_session_acquire(void) { return 1; }
@@ -65,7 +73,7 @@ int e82557_state(void) { return E82557_RUNNING; }
 static enum NetRxState test_rx_state(void) { return NET_RX_FULL; }
 void e82557_get_mac(u8 *mac) {}
 u32 e82557_rx_free(void) { return 19; }
-int e82557_send(const void *p, u32 n) { return 0; }
+int e82557_send(const void *p, u32 n) { return refused_tx ? OS32_ERR_AGAIN : 0; }
 int e82557_fg_service(struct io_slice *s) { return IO_WAIT; }
 int e82557_recv_ready(void *p, u32 cap, u32 *len) { return -1; }
 static int ne2k_calls, ne2k_result = IO_WAIT;
@@ -145,7 +153,7 @@ static int interrupt_adapter(const char *name)
     if (name[0] == 'l') {
         ne2k_result = IO_MORE;
         requests = 0;
-        net_rx_service_slice(&slice);
+        step();
         if (!ne2k_calls) return 35;
         if (!requests) return 38;
         ne2k_result = IO_WAIT;
@@ -158,7 +166,7 @@ static int interrupt_adapter(const char *name)
     requests = 0;
     now += 10;
     nested_tick = 1;
-    if (step() != IO_MORE || links != 2 || requests != 1 || bad_dispatch) return 4;
+    if (step() != IO_MORE || links != 2 || requests != 2 || bad_dispatch) return 4;
     if (step() != IO_WAIT) return 5;
     exhaust = 1;
     if (step() != IO_MORE) return 26;
@@ -170,14 +178,22 @@ static int interrupt_adapter(const char *name)
     /* A round that left runnable link work must keep the foreground awake;
      * so must one whose slice had no time for the link at all. */
     if (!net_link_backlog()) return 63;
-    expired = 1;
+    clock_error = 1;
+    link_result = IO_WAIT;
     if (step() != IO_MORE || !net_link_backlog()) return 64;
-    expired = 0;
+    clock_error = 0;
     link_result = IO_DONE;
     slice.units = slice.max_units - 1;
-    if (step() != IO_DONE) return 28;
+    if (step() != IO_WAIT) return 28;
     if (net_link_backlog()) return 65;
     link_result = IO_WAIT;
+    if (name[0] == '8') {
+        refused_tx = 1;
+        nested_result = IO_DONE;
+        int result = net_nic_poll_once();
+        refused_tx = 0;
+        if (result != IO_WAIT || nested_result != IO_MORE) return 68;
+    }
     observe_reset = defer_cleanup = 1;
     reset_order = 0;
     if (step() != IO_DONE || reset_order != 1212) return 22;
@@ -211,10 +227,10 @@ static int shared_poll_adapter(void)
     slice.max_units = 5;
     model_work = 4;
     step();
-    if (model_work) return 39;
+    if (model_work != 3 || slice.max_units != 5) return 39;
     model_work = 1;
     slice.units = 0;
-    step();
+    if (step() != IO_MORE) return 67;
     if (!model_work) return 40;
     now++;
     step();
@@ -332,7 +348,7 @@ static int expired_demux(void)
         slice.units = 0;
         slice.max_units = deadline ? 8 : 0;
         expired = deadline;
-        net_rx_service_slice(&slice);
+        step();
         expired = 0;
         if (delivered != before + 1 || packet_count != 1 ||
             scans != seen || slice.units) return 34;
@@ -395,7 +411,7 @@ int exercise(int gem)
     link_result = IO_DONE;
     slice.max_units = 1;
     slice.units = 0;
-    if (step() != IO_MORE || last_fg == now) return 32;
+    if (step() != IO_MORE || last_fg != now) return 32;
     now++;
     slice.units = 0;
     if (step() != IO_MORE || last_fg != now) return 33;
