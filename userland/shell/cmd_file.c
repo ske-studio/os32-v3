@@ -240,6 +240,8 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
         return SH_STATUS_ERROR;
     }
 
+    OS32_Stat parent, child;
+    int have_dev = g_api->sys_stat(src, &parent) == 0;
     /* 収集後にコピーを実行 */
     for (i = 0; i < local_count; i++) {
         if (exec_cmd_interrupted()) { status = SH_STATUS_ABORTED; break; }
@@ -256,6 +258,11 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
         }
 
         if (local_entries[i].is_dir) {
+            if ((have_dev && g_api->sys_stat(src_path, &child) == 0)
+                    ? child.st_dev != parent.st_dev : *g_api->vfs_devname(src_path)) {
+                g_api->kprintf(ATTR_RED, "cp -r: skipping mount point '%s'\n", src_path);
+                continue;
+            }
             if (do_copy_recursive_impl(src_path, dst_path, depth + 1) != 0)
                 status = SH_STATUS_ERROR;
         } else {

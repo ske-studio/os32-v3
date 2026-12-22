@@ -155,6 +155,7 @@ static int stat_file(const char *path, OS32_Stat *st)
     if (ls_phase == 2) request = 1;
     if (is_dest(path) && dest_byte < 0) return OS32_ERR_NOTFOUND;
     if (phase == CLOSE_OUT && closes == 6) ++verified_after_close;
+    st->st_dev = str_eq(path, "/host") ? 2 : 1;
     st->st_size = is_dest(path) && phase == BAD_SIZE ? 0 : 1;
     if (is_dest(path) && closes == 6) {
         if (phase == VERIFY) request = 1;
@@ -176,7 +177,21 @@ const char *get_basename(const char *path)
     for (; *path; ++path) if (*path == '/') base = path + 1;
     return base;
 }
-int fs_join_path(char *out, const char *dir, const char *name) { __builtin_trap(); }
+int fs_join_path(char *out, const char *dir, const char *name)
+{
+    if (!str_eq(name, "host")) __builtin_trap();
+    memcpy(out, "/host", 6);
+    return 0;
+}
+
+static int root_list(const char *path, void *cb, void *ctx)
+{
+    DirEntry_Ext e = { .name = "host", .type = OS32_FILE_TYPE_DIR };
+    if (!str_eq(path, "/")) __builtin_trap();
+    ((DirCallback)cb)(&e, ctx);
+    return 0;
+}
+static int make_copy(const char *path) { return str_eq(path, "/copy") ? 0 : -1; }
 static u32 get_tick(void) { return ++tick; }
 
 static int command(int argc, char **argv)
@@ -207,10 +222,14 @@ int probe(void)
     char *recv[] = {"recv", "host:source", "dest"};
     if (start_input()) return 10;
     g_api = kapi = &api;
-    api.sys_ls = wrap_sys_ls;
     api.sys_ls_window = no_window;
-    mount_listing();
     api.get_tick = get_tick;
+    api.sys_ls = root_list;
+    api.sys_mkdir = make_copy;
+    if (do_copy_recursive("/", "/copy") || printed != 1) return 49;
+    printed = 0;
+    api.sys_ls = wrap_sys_ls;
+    mount_listing();
     mount_other_listings();
     alias_probe = 1;
     char *alias[] = {"cp", "/fat/A.TXT", "/fat/a.txt"};

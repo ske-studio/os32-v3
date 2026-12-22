@@ -1,5 +1,7 @@
 ## 第7部 シェル (外部プログラム)
 
+一覧・補完・ワイルドカードには直下のマウント点も出る。`cp -r` は再帰中に別のマウントを飛ばす。`find`・`du`・`tar` は中に入るため、`du -s /` の合計と所要時間が変わる。
+
 OS32カーネルは内蔵シェルを持たず、起動時に外部プログラム `userland/shell.bin` を実行してシステム制御を引き渡します。各種コマンドや入力機能はすべてこのシェルプログラムがKernelAPIを介して提供します。
 
 ### §7-1 コマンド一覧
@@ -117,7 +119,7 @@ CTRL+STOP・fault は既存の owner 回収から退場する。
 | `rshell` | `rshell` | リモートシェルモード開始 (ESCで終了) |
 | `send` | `send TEXT...` | RS-232C文字列送信 |
 | `hotdeploy` | `hotdeploy [PATH LEN CRC32]` | ステージング領域の内容をファイル化 (引数なしで領域の番地を報告)。ホスト側は `tools/hotdeploy.py` から使う |
-| `sfs` | `sfs run COMMAND...` / `sfs lan on\|off\|peer MAC\|peer auto` | **常駐シェルだけ**。ホストが rshell へ送った 1 行が丸ごと `sfs run ...` のときだけ `/host` を開いて COMMAND を走らせる。既定のシリアルは `tools/rshell_serial.py --serve-host <dir>`、出力は終了時の LOG/EXIT フレーム。`sfs lan on` で次回から 82557 の LAN を使う (`--sfs-lan` と別途 `lanfs_host.py`)。LAN の出力・開始行・exit はシリアルへ直接送る。`sfs lan peer MAC` で相手を固定、`peer auto` で解除。詳細は `man sfs` |
+| `sfs` | `sfs run COMMAND...` / `sfs lan on\|off\|peer MAC\|peer auto` | 常駐シェルの rshell から 1 行で実行する。シリアルでは実行中だけ /host が付く。PC-98 の LAN は on/off の次の起動から切り替わり、on 直後のシリアル経由の `sfs run` でも常駐を始める。ホストの道具を先に更新する。詳細は `man sfs` |
 | `recv` | `recv [host:PATH [LOCAL]]` | ファイル受信 (SerialFS または旧プロトコル) |
 | `push` | `push LOCAL host:PATH` | SerialFS 経由でホストへファイル送信 |
 | `tvdump` | `tvdump` | テキストVRAMダンプをシリアル送信 |

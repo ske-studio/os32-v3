@@ -205,10 +205,10 @@ FIXED_MUTATIONS = {
         "ppc_ignore_child"
     ).split(),
     ("vfs_mount_route", "pc98"): (
-        "route_slash_pc98 mount_hd00_prefix"
+        "route_slash_pc98 mount_hd00_prefix mount_duplicate"
     ).split(),
     ("vfs_mount_route", "powermac"): (
-        "route_slash_powermac install_exact_root"
+        "route_slash_powermac install_exact_root mount_grandchild"
     ).split(),
 }
 
