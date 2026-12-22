@@ -120,9 +120,9 @@
 | `docs/tasks/agents/PARALLEL_BRANCHES.md` | — | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/tasks/agents/PORT_FLOW.md` | — | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/tasks/gui/TASK_CONSOLE_DUAL.md` | 途中 | 対象外 | D2〜D6 の主題は PC-98 の TVRAM/PC-98 コンソールの分離。PPC FB の製品側判断は 5c に記載。 | — |
-| `docs/tasks/gui/TASK_CONTROL_PANEL.md` | 未着手 | 対象外 | GUI/SDK 利用側・予約の機能。PPC 専用の製品シェルやバックエンドを追加する段は見当たらない。 | — |
+| `docs/archive/gui/TASK_CONTROL_PANEL.md` | 未着手 | 対象外 | GUI/SDK 利用側・予約の機能。PPC 専用の製品シェルやバックエンドを追加する段は見当たらない。 | — |
 | `docs/tasks/gui/TASK_I18N.md` | 未着手 | 対象外 | GUI/SDK 利用側・予約の機能。PPC 専用の製品シェルやバックエンドを追加する段は見当たらない。 | — |
-| `docs/tasks/gui/TASK_OSRI_VIEWER.md` | 未着手 | 対象外 | GUI/SDK 利用側・予約の機能。PPC 専用の製品シェルやバックエンドを追加する段は見当たらない。 | — |
+| `docs/archive/gui/TASK_OSRI_VIEWER.md` | 未着手 | 対象外 | GUI/SDK 利用側・予約の機能。PPC 専用の製品シェルやバックエンドを追加する段は見当たらない。 | — |
 | `docs/tasks/network/TASK_HSYNC_MANIFEST.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |
 | `docs/tasks/ppc/TASK_PPC_MMU.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |
 | `docs/tasks/ppc/TASK_PPC_REALHW.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |

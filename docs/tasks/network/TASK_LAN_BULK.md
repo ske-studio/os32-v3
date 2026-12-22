@@ -1,6 +1,6 @@
 # TASK_LAN_BULK — LAN の一括転送 (link の新しい op、/host の LAN 経路を link へ一本化)
 
-> 状態: **実装中 (2026-12-20)** — G1・H2・H2n・H3 は main (8c9d04d04・8ec208f9c・4e4d7b5cb・c54e0c7ce)。次は os32powerpc が E-cap。詳細設計は [LAN_BULK_DESIGN](../../decisions/network/LAN_BULK_DESIGN.md)。
+> 状態: **実装中 (2026-12-20)** — G1・H2・H2n・H3・E-cap・Cw と縮めの段 1a は main (8c9d04d04・8ec208f9c・4e4d7b5cb・c54e0c7ce・dece9f82e・b6f1c6e1c・1a950e2fa)。段 1a は実機 Ra266 で速さと計算の後の再開を確認。次は縮めの残りの段 (os32powerpc、PowerMac の実パレットの後)。詳細設計は [LAN_BULK_DESIGN](../../decisions/network/LAN_BULK_DESIGN.md)。
 > 完了の基準: 詳細設計 §9 の受入に合格する。
 > 上位: [TASK_NET_HOSTSVC](TASK_NET_HOSTSVC.md) (§0 の「link と SFS の 2 本を共存し、最後は 1 本を目指す」はこの票の決定で 1 本に寄せる)。Tier との口は [TASK_IO_TIER](../v3/TASK_IO_TIER.md)。
 

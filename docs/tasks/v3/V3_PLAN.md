@@ -62,7 +62,6 @@ T3 着手前の文書再整備は済み (経緯: `docs/archive/v3/DOCS_REORG_T3.
 
 | 票 | 中身 | 着手の条件 |
 |---|---|---|
-| [gui/TASK_CONTROL_PANEL.md](../gui/TASK_CONTROL_PANEL.md) | gshell の Settings に「起動」ページ (JSON の GFX のみ) を足す。設計確定、ゲスト受入待ち | T4・T5a の後 (成立) |
 | [gui/TASK_I18N.md](../gui/TASK_I18N.md) | UI メッセージの多言語対応 (SQLite のメッセージ表) | T4の後 (他の文字体系は T7b の後) |
 | [PORT_CANDIDATES.md](PORT_CANDIDATES.md) | 既存ソフトウェアの移植 (P9、難度の低いものから、ZSNES を含む) | gfx2・SND2・INPUT_HAL。外部 apps/game は H-7 |
 | [PCM の合成器](TASK_SYNTH_OPNA.md) (PLAN §5-5 の P2〜P4)。実装中 | ソフト OPNA 合成器 (Rust、IRQ 文脈はまず整数演算)、`snd` の口、V86 への提供。**fmgen を移植する** (cisc、NP21/W の `src/sound/fmgen/`、ユーザー決定 2026-11-04「fmgenは採用です」「fmgenは無理に手本でなく移植で大丈夫です」)。fmgen の条件 (出所と著作権の明記・フリーソフトとして配布・改変の明示・`fmgen_readme.txt` を改変せず添付、商用への組み込みは作者の合意) は OS32 (MIT のフリーソフト) で満たす。fmgen 由来の部分は自分の条件を保ち、添付文書で示す (NP21/W の `src/LICENSES/` と同じ形) | 実装中 (2026-12-18、状態は票の状態行)。両機種の実音源での確認などが残る (持越し台帳 SYNTH-*)。Rust の範囲は [RUST_VS_C11.md](RUST_VS_C11.md)・MEMMAP_V3 D36 |
@@ -82,7 +81,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | Rust と C11 の分担、386 下限 | [RUST_VS_C11.md](RUST_VS_C11.md)、MEMMAP_V3 D36 |
 | 現在地と残件 (日々の進捗) | 最新の引き継ぎ ([INDEX.md](../../INDEX.md) 冒頭の正典表の「引き継ぎ」の行) と各票の状態行 |
 
-## 8. v3 の残り (2026-12-20、main c54e0c7ce)
+## 8. v3 の残り (2026-12-22、main bd100813f)
 
 柱・票ごとの残りを 1 行で並べる。中身と状態の正典は各票の状態行と [持越し台帳](../DEFERRED_TESTS.md)。★ は前提が揃い、次に着手できる物。実機・ゲストの受入は PM が回す。
 
@@ -93,23 +92,22 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | P1・P2 | [T4〜T5c](TASK_T4_T6_MODULES.md)・[T7](TASK_T7_AND_FOLLOWUPS.md) | 実機の回 (T4T7-RH・KSTK-DF・T7B-REALHW)、ゲストの未照合 (T4C1-GUEST・T4B-EXT2・T5A2-GUEST)、構成別の H-4 |
 | P3 | [HAL_WIRING](TASK_HAL_WIRING.md) | W7 (キャッシュ整合) の実機 |
 | P3 | [TICK_1KHZ](TASK_TICK_1KHZ.md) | 実機 Ra266 での残りの測り (票 §2・§3 と持越し台帳) |
-| P3 | [LAN_BULK](../network/TASK_LAN_BULK.md) | G1・H2・H2n・H3 は main。次は os32powerpc が E-cap。旧 LAN SFS は J→L で削除 |
+| P3 | [LAN_BULK](../network/TASK_LAN_BULK.md) | 段 1a まで main。残りは縮めの段 (os32powerpc) |
 | P3 | [IO_TIER](TASK_IO_TIER.md) | LAN 一括転送の負荷で受入 (台帳 IO-TIER-LOAD) |
 | P3 | ★ [INPUT_HAL](TASK_INPUT_HAL.md) | G/R の受入の照合、S4 取消・G4 の実機、dead key の仕様 (INPUT-KM-DEAD)。パッドは P3 以降 |
 | P3 | [AV_HAL](TASK_AV_HAL.md) | PowerMac の PCM の出口 (段 5)、内蔵 PCM の Ra266 の受入 |
 | P4 | ★ [DEVICE_RESERVATION](../settings/DEVICE_RESERVATION.md) | 候補 ①② は main。設計 §8 のゲスト・実機受入 |
-| P5 | [LAN_82557](../realhw/TASK_LAN_82557.md) | lpr・wget は main。82557 実機で L-E の受入 |
+| P5 | [LAN_82557](../realhw/TASK_LAN_82557.md) | lpr・wget は main。82557 実機で L-E の受入。hsync・rshell・計算の後の再開は Ra266 1a950e2 で合格 |
 | P5 | [TRIDENT_DRIVER](../realhw/TASK_TRIDENT_DRIVER.md) | 端末の文字・スクロール・Backspace と mode 切替の画面確認。段 E・GE は BWCE 修正後の実測で前提を照らし直してから設計 |
 | P5 | [GEFORCE6200](../realhw/TASK_GEFORCE6200.md) | GF-DATA-RA266 の受入 |
 | P5 | [FD144](../realhw/TASK_FD144.md)・[KBD_NAV](../gui/TASK_KBD_NAV.md) | 実機の確認 (1.44MB 媒体・K3) |
 | P5 | [SYNTH_OPNA](TASK_SYNTH_OPNA.md) | 両機種の実音源 (SYNTH-L4)、IL の DOS 統合 (SYNTH-IL) |
 | P5 | FM 音源の効果音 (§5) | SND2 と合成器を使う。PowerMac は AV_HAL 段 5 の後 |
-| P5 | [NET_HOSTSVC](../network/TASK_NET_HOSTSVC.md) | os32.time の縮小設計を U82 で確定、os32.conv.image を gfx2・osri_show に接続 |
+| P5 | [NET_HOSTSVC](../network/TASK_NET_HOSTSVC.md) | os32.time は PowerMac 実機の P6 だけ。os32.conv.image は 1 巡目 (imgconv → osriview) が候補待ち、2 巡目 (全画面・256 色) は PowerMac の実パレットの後 |
 | P6 | — | FPU の無い構成 (NOFPU-*) |
 | P7 | — | v3 の最後に newlib を共有ライブラリ化 (ユーザー 2026-12-20「やる (互換は外す)」)。旧新混在は世代で拒否することを確認。KAPI の整理で消す古い口の候補 (ユーザー 2026-12-20「P7 の KAPI 整理まで待つ」): v1 の pcm_* 5 本と snd2_v1.c、fm_note_on/off・fm_set_tone_num、io_policy_set/get/reset、引退済みの 10 欄、microUI の残りの成果物 |
 | P9 | ★ [GFX_LIB2](../gui/TASK_GFX_LIB2.md) | R1 まで main。ゲスト・実機の受入 (持越し台帳の GFX2-*・HALV2-*) |
-| P9 | [CONTROL_PANEL](../gui/TASK_CONTROL_PANEL.md)・[I18N](../gui/TASK_I18N.md) | Settings の「起動」ページと I18N は独立に着手可 |
-| P9 | [OSRI_VIEWER](../gui/TASK_OSRI_VIEWER.md) | カーネルは main。osriview の実装と A6・A7 の受入 |
+| P9 | [I18N](../gui/TASK_I18N.md) | 設計から着手可 (Settings の「起動」ページは受入完了) |
 | P9 | [PORT_CANDIDATES](PORT_CANDIDATES.md) | gfx2・SND2・INPUT_HAL を使う移植。外部 apps/game は H-7 |
 | P10 | ★ [kernel/ime の設計](../../design/kernel/ime/README.md) | 学習 DB の受入 |
 | P9 | ★ [T2H_EXTERNAL_GATE](T2H_EXTERNAL_GATE.md) | 外部 apps 10 本・game 16 本 (S1〜S5) の配備と通し受入、8 項目の未確認の分 (台帳 H-7) |

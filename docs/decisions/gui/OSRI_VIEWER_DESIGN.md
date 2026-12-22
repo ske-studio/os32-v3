@@ -1,6 +1,6 @@
 # .osri ビューアー (ユーザーアプリ) — 詳細設計
 
-> 状態: **現行 (2026-12-20)** — カーネルは main、アプリ実装済み、A6 実画面は未確認。
+> 状態: **現行 (2026-12-22)** — 受入完了。カーネル・アプリとも main。A6 の実画面は実機 Ra266 (main 1a950e2) の CUI で `/boot/splash.osri` を表示し、ユーザーが確認した。 受入の記録: pc98emu 依頼 387・390 (main 189ce3a40 — 98 内蔵の CUI 10 項目、GUI の断り 3 構成 × 3 通り、PowerMac 7450・7455 の 11 項目)、Ra266 main 1a950e2 の CUI で splash の表示。
 
 ## 1. アプリ
 
@@ -80,4 +80,4 @@ Run... と端末からの起動を全画面の予約前に断る。文言は Run
   変異は取得を飛ばして直接 show、show が負の時だけ leave を省く、結果の文言を leave の前に出す、の 3 本を落とす。
 - A6 は NP21/W・Ra266 の 31k/24k ごとに CUI のシェルから起動する。
   既定画像・静止画像、キー延長・Esc、結果文言、元画面と入力の復帰、再起動成功を記録する。
-- 両機種で Run... から起動すると「cui only: osriview.bin」、GUI 端末の sh から起動すると「sh: osriview.bin: launch failed (-9)」、端末に直に打つと「cui only: /bin/osriview.bin」と断られ、画面は切り替わらず、GUI はそのまま使える。実画面は未確認。
+- 両機種で Run... から起動すると「cui only: osriview.bin」、GUI 端末の sh から起動すると「sh: osriview.bin: launch failed (-9)」、端末に直に打つと「cui only: /bin/osriview.bin」と断られ、画面は切り替わらず、GUI はそのまま使える。

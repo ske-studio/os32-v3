@@ -46,7 +46,7 @@
 | `realhw/` | 実機の票の証拠の控え (FD144・LAN_PCI・PEGC480・TRIDENT の設計経緯) と、2026-10-28 に移した TASK_PEGC480_REALHW (受入完了 2026-09-30、今の仕様は 05_drivers §5-5) |
 | `realhw_v3/` | v3 で受入完了した実機の票 (2026-10-25: TASK_FDRECOV — FD 起動から LAN で HDD 一式を復旧、受入完了 2026-10-17)。2026-11-18: TASK_GF_DRIVER (GeForce 6200 の本番の画面ドライバ、受入完了 2026-10-30)、TASK_GF_BDF と GF_BDF_DESIGN (今の仕様は `docs/design/kdebug/recover_gf_locate.md`・`docs/design/drivers/pci/pci_locate.md`) |
 | `decisions/` | 設計書を `docs/design/` へ移した後の元の決定の文書 (DEP_DIR の各設計・SLIM_KERNEL_DESIGN など、2026-10-31)。2026-11-18: 機種依存の分離の第 1・2・4 段の確定設計 PPC_SEP1・2・4_DESIGN (完了記録。第 3・5 段は試験が契約の出所 (basis) に引いているので `docs/decisions/ppc/` に残した。今の仕組みは票 `docs/tasks/ppc/TASK_PPC_SEP.md` の「現在地」と `docs/design/` の層の検査・ソースの選択・入口の骨格の設計書)。DICT_META_DESIGN (今の仕様は `docs/design/kernel/ime/` と `docs/design/tools/fep_to_sqlite.md`) |
-| `gui/` | 表示の HAL の受入完了の票 (2026-11-18: TASK_GFX_MODES — 色数と解像度を形式と能力の表で持つ、受入完了 2026-10-26)。TASK_RASTER_SPLASH と RASTER_SPLASH の設計 4 本 (今の仕様は `docs/design/platform/pc98/boot_splash.c.md` から辿る設計書) |
+| `gui/` | 表示の HAL の受入完了の票 (2026-11-18: TASK_GFX_MODES — 色数と解像度を形式と能力の表で持つ、受入完了 2026-10-26)。TASK_RASTER_SPLASH と RASTER_SPLASH の設計 4 本 (今の仕様は `docs/design/platform/pc98/boot_splash.c.md` から辿る設計書)。TASK_CONTROL_PANEL と TASK_OSRI_VIEWER (受入完了 2026-12-22、今の仕様は `docs/decisions/gui/` の CONTROL_PANEL_DESIGN・OSRI_VIEWER_DESIGN) |
 | `agents/` | 引き継ぎ (HANDOVER_v14 / 2026-09-16 / 09-18 / 09-22 / 09-29 / 10-06 / 10-08 / 10-09)・反省会の記録 (REVIEW_2026-10-06 / 10-14、2026-10-25 に移動)・体制の快照 (RETROSPECTIVE_2026-09-09)・Hermes の最上位プロンプト (SOUL.md、撤収済み・効力なし) |
 | 直下 | 領域に属さない単発の記録 (`REFACTORING_PLAN.md` `ROADMAP_v1.0.md` `TEST_INVENTORY_2026-09-14.md` `debug_kcg_load_font.md`) |
 

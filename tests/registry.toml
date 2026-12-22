@@ -4113,7 +4113,7 @@ mutations = [
  { id = "pi_calls_sound", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "pcm_hal_advance(PCM_FROM_IRQ);", new = "v86_pic_soft_sound(1); pcm_hal_advance(PCM_FROM_IRQ);", fail = "physical PI set guest IRR" },
  { id = "pi_calls_request", config = "pc98", when = "after_build", replace = "sys/dev/sound/cs4231/pcm_cs4231.c", old = "pcm_hal_advance(PCM_FROM_IRQ);", new = "v86_pic_request(12); pcm_hal_advance(PCM_FROM_IRQ);", fail = "physical PI set guest IRR" },
  { id = "record_tick", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "if (from_pi && pi_trace.stream", new = "if (pi_trace.stream", fail = "tick included in PI trace" },
- { id = "block_staged_pi", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_seg.c", old = "!(from_pi && s->written != s->copied)", new = "1", fail = "PI left staged period silent" },
+ { id = "block_staged_pi", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_seg.c", old = "!(from_pi && (s->render || s->written != s->copied))", new = "1", fail = "PI left staged period silent" },
  { id = "single_publish_segment", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_seg.c", old = "--copies == 0", new = "1", fail = "published burst lost its second period" },
  { id = "omit_later_skip", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stream.c", old = "if (lead > 1) *pi_trace.current", new = "if (0) *pi_trace.current", fail = "margin break outcome" }]
 
