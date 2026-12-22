@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main
 
 
-def verify(config):
+def write_feed(tmp):
     source = Path("sys/kern/ime/ime.c").read_text()
 
     def function(text, signature):
@@ -18,9 +18,13 @@ def verify(config):
 
     functions = ["void ime_toggle(void)", "void ime_set_mode(int mode)",
                  "void ime_cancel_input(void)", "int ime_feed_key(int keydata)"]
+    (tmp / "feed.inc").write_text("\n".join(function(source, sig) for sig in functions))
+
+
+def verify(config):
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
-        (tmp / "feed.inc").write_text("\n".join(function(source, sig) for sig in functions))
+        write_feed(tmp)
         exe = tmp / "probe"
         subprocess.run([Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc",
                         "-Os", "-ffunction-sections", "-Wl,--gc-sections", "-ffreestanding", "-nostdlib", "-static", "-D__cdecl=",

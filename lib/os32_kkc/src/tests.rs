@@ -187,6 +187,59 @@ fn conversion() {
         assert_eq!(feed(&mut k, &"か".repeat(127)), 127);
         assert_eq!(convert(&mut k, &mut out, 24), FULL);
         assert_eq!(feed(&mut k, &"か".repeat(128)), ARG);
+        // A registered word cannot cross a required boundary.
+        let twelve = "か".repeat(12);
+        assert_eq!(feed(&mut k, &twelve), 12);
+        assert_eq!(add(&mut k, &twelve, "登録"), 1);
+        assert_eq!(convert(&mut k, &mut out, 24), 1);
+        assert!(kkc_cands(&mut k, 0) > 2);
+        check(&k, 0, "登録");
+        cut[1] = 1;
+        assert_eq!(
+            kkc_convert(&mut k, cut.as_ptr(), out.as_mut_ptr().cast(), 24),
+            12
+        );
+        assert_eq!(&out[..2], &[0, 1]);
+
+        // FULL may leave a partial addition. The next feed must remove it too.
+        let snapshot = |k: &Kkc| {
+            let l = &k.lattice;
+            (1..=l.n)
+                .map(|e| {
+                    l.ending(e)
+                        .map(|i| {
+                            let w = l.nodes[i];
+                            (
+                                w.start,
+                                w.end,
+                                w.left,
+                                w.right,
+                                w.cost,
+                                w.user(),
+                                l.text(i).to_vec(),
+                            )
+                        })
+                        .collect::<std::vec::Vec<_>>()
+                })
+                .collect::<std::vec::Vec<_>>()
+        };
+        let mut fresh: Kkc = core::mem::zeroed();
+        assert_eq!(kkc_open(&mut fresh, size, &s), 0);
+        assert_eq!(feed(&mut fresh, "かかあい"), 4);
+        assert_eq!(feed(&mut k, "かかあか"), 4);
+        assert_eq!(add(&mut k, "かか", "加"), 1);
+        assert_eq!(feed(&mut k, "かかあい"), 4);
+        assert_eq!(snapshot(&k), snapshot(&fresh));
+        for _ in 0..=lattice::NODES {
+            match add(&mut k, "か", "仮") {
+                FULL => break,
+                n => assert_eq!(n, 2),
+            }
+        }
+        assert_eq!(add(&mut k, "か", "仮"), FULL);
+        assert!(convert(&mut k, &mut out, 24) > 0);
+        assert_eq!(feed(&mut k, "かかあい"), 4);
+        assert_eq!(snapshot(&k), snapshot(&fresh));
         s.io = core::ptr::null_mut();
         assert_eq!(kkc_open(&mut k, size, &s), 0);
         assert_eq!(feed(&mut k, "あ"), IO);

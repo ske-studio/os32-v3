@@ -130,12 +130,14 @@ int ime_dict_boot(void)
     rc = fep_store_open(&g_ime.store, IME_DICT_PATH, user_path);
     if (rc) return rc;
     g_ime.dict_loaded = 1;
+    ime_kkc_boot();
     return 0;
 }
 
 int ime_boot_abort(void)
 {
     g_ime.mode = IME_MODE_OFF;
+    ime_kkc_close(1);
     if (fep_store_close(&g_ime.store)) return -1;
     g_ime.dict_loaded = 0;
     ime_display_abort();
@@ -154,6 +156,7 @@ void ime_toggle(void)
                 return;
             }
         }
+        ime_kkc_ensure();
         ime_spell_reset();
         g_ime.mode = IME_MODE_HIRAGANA;
         g_ime.state = IME_ST_INPUT;
@@ -210,6 +213,7 @@ void ime_set_mode(int mode)
             return;
         }
     }
+    if (mode != IME_MODE_OFF) ime_kkc_ensure();
     if (g_ime.state == IME_ST_POST) {
         g_ime.state = IME_ST_INPUT;
         g_ime.post_buf[0] = 0;

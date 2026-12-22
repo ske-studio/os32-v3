@@ -128,6 +128,24 @@
       "source": "sys/kern/kstring.h"
     },
     {
+      "symbol": "pgalloc_alloc_phys",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/mm/pgalloc.h"
+    },
+    {
+      "symbol": "pgalloc_free_n_owner",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/mm/pgalloc.h"
+    },
+    {
+      "symbol": "pgalloc_free_pages",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/mm/pgalloc.h"
+    },
+    {
       "symbol": "sys_halt",
       "context": "normal",
       "irq": false,
@@ -428,7 +446,31 @@
       "source": "sys/fs/vfs.h"
     },
     {
+      "symbol": "vfs_fd_set_protect",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/fs/vfs.h"
+    },
+    {
+      "symbol": "vfs_get_size",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/fs/vfs.h"
+    },
+    {
       "symbol": "vfs_open",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/fs/vfs.h"
+    },
+    {
+      "symbol": "vfs_read_fd",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/fs/vfs.h"
+    },
+    {
+      "symbol": "vfs_seek",
       "context": "normal",
       "irq": false,
       "source": "sys/fs/vfs.h"

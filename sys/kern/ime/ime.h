@@ -118,6 +118,9 @@ typedef struct {
 
 /* 初期化 (ブート時に1回) */
 int ime_dict_boot(void);
+void ime_kkc_boot(void);
+void ime_kkc_ensure(void);
+void ime_kkc_close(int release);
 int ime_boot_abort(void);
 int ime_dict_suspend(int on);
 IME_State *ime_suspend_state(void);

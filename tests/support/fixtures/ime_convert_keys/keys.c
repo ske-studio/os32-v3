@@ -210,7 +210,7 @@ static int post_tests(void)
     return 0;
 }
 
-int probe(void)
+int check_keys(void)
 {
     int facade = facade_tests();
     if (facade) return facade;
@@ -231,3 +231,8 @@ int probe(void)
     }
     return 0;
 }
+
+#ifndef KKC_HOST
+void ime_kkc_ensure(void) {}
+int probe(void) { return check_keys(); }
+#endif

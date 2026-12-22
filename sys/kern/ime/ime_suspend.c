@@ -20,6 +20,7 @@ int ime_dict_suspend(int on)
         kstrncpy(saved_path, ime->store.system.path, sizeof(saved_path));
         kstrncpy(saved_user_path, ime->store.user.path, sizeof(saved_user_path));
         ime_set_mode(IME_MODE_OFF);
+        ime_kkc_close(0);
         rc = fep_store_close(&ime->store);
         if (rc) {
             ime->dict_loaded = ime->store.system.db != NULL && !ime->store.system.isolated;

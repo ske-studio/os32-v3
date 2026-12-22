@@ -1111,6 +1111,7 @@ OWN_COMPILE += sys/kern/ime/ime_dict.c|link-sh|pc98|sh|powermac
 OWN_COMPILE += sys/kern/ime/ime_dict_info.c|link-sh|pc98|sh|powermac
 OWN_COMPILE += sys/kern/ime/ime_romkana.c|link-sh|pc98|sh|powermac
 OWN_COMPILE += sys/kern/ime/ime_suspend.c|link-sh|pc98|sh|powermac
+OWN_COMPILE += sys/kern/ime/ime_kkc.c|link-sh|pc98|sh|powermac
 OWN_COMPILE += sys/kern/ime/ime_user_store.c|link-sh|pc98|sh|powermac
 OWN_COMPILE += sys/kern/kdebug/hwb_access.c|link-sh|pc98|sh|powermac
 OWN_COMPILE += sys/kern/kdebug/probe_index.c|pc98

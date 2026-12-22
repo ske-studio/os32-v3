@@ -48,7 +48,6 @@ static const FepModuleApi api = {
 int fep_module_init(FepModuleApi *out)
 {
     *out = api;
-    (void)kkc_work_bytes();
     ime_init();
     return ime_dict_boot();
 }
