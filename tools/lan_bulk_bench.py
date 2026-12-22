@@ -21,7 +21,7 @@ LINE = re.compile(r"trial=(\d+) op=(\d+) offset=0 cold=0 elapsed_us=(\d+) "
                   r"empty_us=0 bytes=(\d+) crc32=(\d+) result=(-?\d+)")
 
 
-def rows(output, count, direction, size):
+def rows(output, count, direction, size, returncode=0):
     samples = {}
     hz = ""
     trial = None
@@ -30,7 +30,7 @@ def rows(output, count, direction, size):
         if line.startswith("tick_hz="):
             value = line[8:]
             hz = int(value) if value.isdecimal() else ""
-        if trial is not None and line.startswith("READ=1 "):
+        if not returncode and trial is not None and line.startswith("READ=1 "):
             fields = dict(pair.split("=") for pair in line.split()[1:])
             for name in PROBE:
                 samples[trial]["probe_elapsed_us" if name == "elapsed_us" else name] = int(fields[name])
@@ -43,6 +43,8 @@ def rows(output, count, direction, size):
         if trial in samples or not 1 <= trial <= count or op != OPS[direction]:
             raise ValueError("unexpected trial")
         expected = 0 if direction == "baseline" else size
+        if returncode and not result:
+            result = -1
         if not result and (not elapsed or actual != expected):
             result = -2
         samples[trial] = dict(trial=trial, tick_hz=hz, bytes=actual, elapsed_us=elapsed,
@@ -232,7 +234,7 @@ def main(argv=None):
                     sample = foreground_trial(a, direction, dest)
                 else:
                     run = subprocess.run(bench_command(a, args), stdout=subprocess.PIPE, text=True)
-                    sample = rows(run.stdout if not run.returncode else "", 1, direction, a.bytes)[0]
+                    sample = rows(run.stdout, 1, direction, a.bytes, run.returncode)[0]
                 if direction == "write" and not sample["result"]:
                     length = crc = 0
                     try:

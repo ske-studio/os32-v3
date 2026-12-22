@@ -106,6 +106,15 @@ def verify(config):
                     or records[1]["elapsed_us"] != "123"
                     or any(r[k] for r in records for k in ("tick_hz", "probe_elapsed_us", *PROBE[1:]))):
                 raise Failure("non-debug CSV mismatch")
+            for result, expected_result in ((3, "3"), (0, "-1")):
+                failed = output.replace("result=0", f"result={result}") + "READ=1 elapsed_us="
+                with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 1, failed)):
+                    rc = bench.main(["--mode", "baseline", "--machine", "pc98", "--nic", "nic",
+                                     "--sha", "abc", "--repeat", "1", "--timeout", "42", "--csv", str(path), *options])
+                records = list(csv.DictReader(path.read_text().splitlines()))
+                if (rc != 1 or len(records) != 1 or records[0]["kind"] != "trial"
+                        or records[0]["result"] != expected_result or records[0]["probe_elapsed_us"]):
+                    raise Failure("failed command result mismatch")
         for verdict in ("pass", "fail", "indeterminate"):
             sample = dict(result=0, elapsed_us=1, payload_Bps=0, bytes=0, latency_verdict=verdict)
             with patch.object(bench, "foreground_trial", return_value=sample):

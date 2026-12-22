@@ -80,6 +80,7 @@ python3 -B tools/ops/kselftest_hdd.py --artifact "$art" --sha "$sha" \
 PC-98 は `make TICK_PROBE_BUILD=1 all`、PowerMac は
 `make ARCH=ppc PLATFORM=powermac INPUT_MEASURE_DIAG_BUILD=1 FEATURE_KDEBUG=1 all`
 で測定用のカーネルとシェルを組み合わせる。カーネルだけの更新ではシェルに測定命令は入らない。
+配備にもビルドと同じ変数を付け、製品へ戻す時は測定用の変数なしで先に `make all` (PowerMac は `make ARCH=ppc PLATFORM=powermac all`) を行う。
 
 [転送測定](../net/README.md#lan-の転送測定) のコマンドに `--stim rshell` または
 `--stim gshell` を付ける。対象のシェルの LAN 制御を有効にし、legacy では常駐の

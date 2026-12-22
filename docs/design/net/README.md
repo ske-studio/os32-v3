@@ -67,5 +67,7 @@ python3 tools/lan_bulk_bench.py --mode legacy --machine pc98 --nic lgy98 --sha "
 常駐の `/host` があれば LAN の rshell から直接起動する。常駐していない PC-98 では
 `--port COM1` などを足す。シリアルの rshell が `sfs run lanbench ...`
 を一行で受け取り、転送には LAN を使う。LAN の rshell は `sfs run` を受け付けない。
+ゲストで `sfs lan on` を実行し、ホストでは `python3 tools/lanfs_host.py --iface <IFACE> --root /srv/os32 --allow-write lanwrite.dat`
+を起動する (`--root` は `--host-root` と同じディレクトリ)。
 非転送時は `--mode baseline` を使う。KDEBUG 無効時も個票と集計が出て、時計周波数と
 内部観測の欄は空になる。入力と表示の遅延は[測定像の手順](../kdebug/kdebug_module.md#lan-の転送中の応答を測る)に従う。

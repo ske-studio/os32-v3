@@ -421,7 +421,7 @@ $(PPC_USER_OUT)/gshell.bin: $(PPC_USER_OUT)/gshell.raw $(PPC_USER_OUT)/gshell.el
 
 # The shell uses a private profile and object tree, isolated from x86 artifacts.
 PPC_SH_DIR := $(PPC_USER_OUT)/sh
-PPC_SH_SRC := $(SHELL_SRC)
+PPC_SH_SRC := $(filter-out userland/shell/lanbench_session.c,$(SHELL_SRC))
 PPC_SH_OBJ := $(patsubst userland/shell/%.c,$(PPC_SH_DIR)/shell/%.o,$(PPC_SH_SRC))
 PPC_SH_OBJ += $(PPC_SH_DIR)/hd_drive.o
 $(PPC_SH_DIR)/hd_drive.o: sys/platform/powermac/hd_drive.c
@@ -464,8 +464,7 @@ sh: $(PPC_USER_OUT)/sh.bin
 
 PPC_RSH := rshell.o rshell_lan.o
 $(addprefix $(PPC_RES_DIR)/userland/shell/,$(PPC_RSH)): private PPC_USER_FLAGS += $(if $(LANSTIM),-DLANSTIM)
-$(addprefix $(PPC_SH_DIR)/shell/,$(PPC_RSH)): private PPC_SH_FLAGS += $(if $(LANSTIM),-DLANSTIM)
-$(addprefix $(PPC_RES_DIR)/userland/shell/,$(PPC_RSH)) $(addprefix $(PPC_SH_DIR)/shell/,$(PPC_RSH)): $(KB_OUT)/config/input-measure.flags
+$(addprefix $(PPC_RES_DIR)/userland/shell/,$(PPC_RSH)): $(KB_OUT)/config/input-measure.flags
 
 $(PPC_SH_DIR)/shell/%.o: userland/shell/%.c $(PPC_SH_MUT_FILE) $(PPC_SH_PROFILE) userland/ppc/sh/profile.h
 	@mkdir -p $(@D)

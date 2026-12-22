@@ -107,15 +107,12 @@ userland/lib/rt/dbgserial.o: userland/lib/rt/dbgserial.c userland/lib/rt/dbgseri
 
 # Default images retain the paths consumed by deployment; alternate builds stay isolated.
 RESIDENT_OUT = $(if $(LANSTIM),$(BUILD_OUT)/lanstim,$(if $(filter-out build/out,$(BUILD_OUT)),$(BUILD_OUT)/resident,userland))
-SH_OUT = $(if $(LANSTIM),$(RESIDENT_OUT),userland)
 ifneq ($(LANSTIM),)
-.PHONY: userland/sh.bin
-userland/sh.bin: $(SH_OUT)/sh.bin
-userland/sh.bin userland/shell.bin userland/gshell.bin:
+userland/shell.bin userland/gshell.bin:
 	cp $< $@
 else
 # Restore the deployment paths after a measurement build.
-userland/sh.bin userland/shell.bin userland/gshell.bin: FORCE
+userland/shell.bin userland/gshell.bin: FORCE
 endif
 ifneq ($(RESIDENT_OUT),userland)
 .PHONY: userland/shell.bin userland/gshell.bin
@@ -126,7 +123,6 @@ $(RESIDENT_OUT)/%.raw: $(RESIDENT_OUT)/%.elf
 $(RESIDENT_OUT)/%.bin: $(RESIDENT_OUT)/%.raw $(RESIDENT_OUT)/%.elf build/app.conf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
 	@_api=$$(awk '$$1 == "userland/$*" { print $$2 }' build/app.conf); \
 	_opts=""; if [ "$*" = "gshell" ]; then _opts="--gfx"; fi; \
-	if [ "$*" = "sh" ]; then _opts="--launcher"; fi; \
 	python3 sdk/mkos32x.py $< $@ --elf $(RESIDENT_OUT)/$*.elf --api $$_api --heap 0 $$_opts
 endif
 
@@ -212,8 +208,8 @@ $(RESIDENT_OUT)/shell.elf: $(BUILD_OUT)/app_sys.ld $(CRT0_RESIDENT_OBJ) $(SHELL_
 # .o が shell.bin に流れ込む。受入 S7 は「shell.bin の SHA-256 が変更前後で
 # 一致」なので、出力先もフラグも常駐側とは完全に分ける。
 # 追加 OBJ (FILER_DRAW_OBJ / -los32save) は常駐と同じものをリンクする。
-SH_OBJDIR = $(SH_OUT)/shell/sh_obj
-SH_OBJ = $(addprefix $(SH_OBJDIR)/,$(SHELL_INSTALL_OBJ)) $(patsubst userland/shell/%.c,$(SH_OBJDIR)/%.o,$(SHELL_SRC))
+SH_OBJDIR = userland/shell/sh_obj
+SH_OBJ = $(addprefix $(SH_OBJDIR)/,$(SHELL_INSTALL_OBJ)) $(patsubst userland/shell/%.c,$(SH_OBJDIR)/%.o,$(filter-out userland/shell/lanbench_session.c,$(SHELL_SRC)))
 
 $(addprefix $(SH_OBJDIR)/,$(SHELL_INSTALL_OBJ)): $(SH_OBJDIR)/%.o: sys/platform/$(PLATFORM)/%.c $(INST_HDRS) | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(@D)
@@ -222,7 +218,7 @@ $(addprefix $(SH_OBJDIR)/,$(SHELL_INSTALL_OBJ)): $(SH_OBJDIR)/%.o: sys/platform/
 userland/shell/cmd_hw.o $(SH_OBJDIR)/cmd_hw.o userland/shell/hwb_exec.o $(SH_OBJDIR)/hwb_exec.o: private PROGRAM_FLAGS += -Isys/platform/$(INC_MACHINE)
 $(SH_OBJDIR)/%.o: userland/shell/%.c $(SHELL_DEPS) | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(SH_OBJDIR)
-	$(CC) $(PROGRAM_FLAGS) -DSHELL_AS_APP $(if $(LANSTIM),-DLANSTIM) -Iuserland/shell $(INC_libos32filer) -c $< -o $@
+	$(CC) $(PROGRAM_FLAGS) -DSHELL_AS_APP -Iuserland/shell $(INC_libos32filer) -c $< -o $@
 
 # 常駐側と同じ sys/dev/pci/pci_decode.c を、sh.bin 用の出力先へ。
 SH_PCI_DECODE_OBJ = $(SH_OBJDIR)/pci_decode_user.o
@@ -244,7 +240,7 @@ userland/shell/main.o:    userland/shell/sh_exec.inc userland/shell/sh_policy.in
 userland/shell/ui.o $(SH_OBJDIR)/ui.o: userland/lib/input/libos32input_policy.h userland/lib/input/libos32input_prompt.h sys/platform/pc98/platform_input_caps.h
 $(SH_OBJDIR)/main.o:      userland/shell/sh_exec.inc userland/shell/sh_policy.inc userland/lib/input/libos32input_policy.h
 
-$(SH_OUT)/sh.elf: sdk/link/app.ld $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(FILER_DRAW_OBJ)
+userland/sh.elf: sdk/link/app.ld $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(FILER_DRAW_OBJ)
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(LGRP_BEG) $(FILER_DRAW_OBJ) -los32save $(LGRP_END) -lc -lgcc
 
 sh: $(CRT0_OBJ) userland/sh.bin
