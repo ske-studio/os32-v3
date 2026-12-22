@@ -26,7 +26,7 @@ KAPI の `host_open`・`host_status`・`host_read`・`host_write`・`host_close`
 - 「進んだ」と数えるのは、検査済みの RESPONSE (制御の PROCESSING を含む)、新しい DATA の受理、REQUEST・WDATA の ACK (`link_host_progress`)。重複のフレームと、OS32 が出す STATUS では延ばさない。長い HTTP・印刷・変換は、ホストが STATUS へ PROCESSING を返し続ける限り期限が切れない。
 - 本文を全部受けた後は、ローカルの読み手だけが残るので期限を見ない。
 - 期限切れのハンドルは STALE の状態にして送受信とタイマーから外し、要求・本文の再送の代わりに RELEASE を出す。RELEASE の再送は元の予算 (RTO・PROBE の残り) を引き継ぎ、前倒ししない。
-- セッション全体の張り直しは従来の条件だけ: 再送 `LINK_RTO_TICKS` (200ms) × `LINK_TRIES` (5)、または PROBE `LINK_PROBE_TICKS` (1 秒) × `LINK_PROBE_MAX` (5)。要求の期限を理由に早めない。
+- セッション全体の張り直しは従来の条件だけ: 再送 `LINK_RTO_TICKS` (200ms) × `LINK_TRIES` (5)、または PROBE `LINK_PROBE_TICKS` (0.4 秒) × `LINK_PROBE_MAX` (14)。要求の期限を理由に早めない。
 - `close` は通信を待たずにローカルで解放できる。保留の ACK と RELEASE は専用の枠に積み、その場で NIC に渡してみる (ACK → RELEASE の順)。NIC が断れば枠に残り、次の前景の一巡で同じ順に送る。枠は RELACK (または再同期) まで再利用しない。owner の終了は `link_host_owner_exit` が回収する。
 
 ## 境目

@@ -84,7 +84,7 @@ static void foreground(void)
 #define CHECK(x) do { if (!(x)) return __LINE__; } while (0)
 enum delivery { ADVANCE, SILENT, OLD_EPOCH, OTHER_RID, DUPLICATE };
 
-static int expiry(enum delivery delivery, int relack)
+static void fresh_session(void)
 {
     now = 0;
     link_init(local);
@@ -93,6 +93,11 @@ static int expiry(enum delivery delivery, int relack)
     link_epoch = EPOCH;
     link_hs_due = 0;
     kmemcpy(link_peer_mac, peer, ETH_ALEN);
+}
+
+static int expiry(enum delivery delivery, int relack)
+{
+    fresh_session();
     int h = link_host_open("READ", 4, 1);
     CHECK(h >= 0);
     struct link_handle *e = &link_h[h];
@@ -224,6 +229,60 @@ static int close_refused(void)
     return 0;
 }
 
+/* 期待の出所: link_host_api の期限 (1000 ms 進みが無い) と link_wire の生存確認。
+ * A host job longer than the silence limit answers STATUS with PROCESSING. */
+static int acked_request(void)
+{
+    int h = link_host_open("READ", 4, 1);
+    if (h < 0) return h;
+    enqueue(LINK_OP_ACK, 0, link_epoch, link_h[h].rid, 0, 0, 0, 0);
+    foreground();
+    return h;
+}
+
+static int slow_host(void)
+{
+    fresh_session();
+    int h = acked_request();
+    CHECK(h >= 0 && link_h[h].req_acked);
+    u8 pl[LINK_RESP_LEN] = {0};
+    le_write16(pl, LINK_CTL_PROCESSING);
+    unsigned asked = 0;
+    for (unsigned i = 0; i < 200; i++) {          /* a two-second job */
+        now++;
+        last_op = 0;
+        foreground();
+        CHECK(link_host_status(h, 0, 0, 1) == OS32_ERR_AGAIN);
+        if (last_op == LINK_OP_STATUS && asked++)  /* the first STATUS is lost */
+            enqueue(LINK_OP_RESPONSE, LINK_F_CTRL, link_epoch, link_h[h].rid, 0, 0, pl, sizeof(pl));
+    }
+    foreground();
+    int rc = response(h, (const u8 *)"done", 4);
+    if (rc) return rc;
+    enqueue(LINK_OP_ACK, LINK_F_RELACK, link_epoch, link_h[h].rel_rid, 0, 0, 0, 0);
+    foreground();
+    CHECK(!link_h[h].rel_pending);
+    return 0;
+}
+
+/* The peer dies while it holds an accepted request: HOSTDOWN after one second,
+ * a new HELLO after six, however often STATUS asks in between. */
+static int dead_host(void)
+{
+    fresh_session();
+    int h = acked_request();
+    CHECK(h >= 0);
+    u32 start = now, resyncs = link_resyncs, failed = 0;
+    while (link_resyncs == resyncs) {
+        now++;
+        foreground();
+        if (!failed && link_host_status(h, 0, 0, 1) == OS32_ERR_HOSTDOWN) failed = now - start;
+        CHECK(now - start < 1000);
+    }
+    CHECK(failed == 100 && now - start == 600);
+    return 0;
+}
+
 int operator_ready(void);
 static int ready_handle;
 
@@ -302,5 +361,6 @@ int main(void)
     tx_refuse = 0;
     foreground();
     foreground();
-    return 0;
+    if ((rc = slow_host())) return rc;
+    return dead_host();
 }

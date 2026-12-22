@@ -19253,10 +19253,11 @@ sources = ["sys/net/link.c", "sys/net/link_rx.inc", "sys/net/link_host_api.inc",
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "装置が slice を使い切っても固定順で link を駆動し、新しい due・pending は次周へ残る。link の残件 (IO_MORE) がある間は待ちで眠らない。NIC が送信を断った時は ACK → RELEASE の順で持ち越し、送信完了待ちだけなら IO_WAIT、RELACK まで枠を再利用しない。期限切れと RELEASE・HELLO・再 READY を前景で進め、遅延 reset と unbind は既存順"
+expect = "2 秒かかるホストの仕事は「処理中」の返事で待ち続け、相手が死んだ時は 1 秒で HOSTDOWN、6 秒で張り直す。装置が slice を使い切っても固定順で link を駆動し、新しい due・pending は次周へ残る。link の残件 (IO_MORE) がある間は待ちで眠らない。NIC が送信を断った時は ACK → RELEASE の順で持ち越し、送信完了待ちだけなら IO_WAIT、RELACK まで枠を再利用しない。期限切れと RELEASE・HELLO・再 READY を前景で進め、遅延 reset と unbind は既存順"
 limits = "実 NIC dispatch と RX 予算。時刻、link の仕事と装置は模型"
 gates = ["push", "main"]
 mutations = [
+    { id = "probe_after_silence", config = "local", when = "after_build", replace = "sys/net/link.h", old = "#define LINK_PROBE_TICKS    40 ", new = "#define LINK_PROBE_TICKS    100 ", fail = "foreground link mismatch" },
     { id = "skip_fg_deadline", config = "local", when = "after_build", replace = "sys/net/link.c", old = "worked |= link_deadline_step(LINK_ONE);", new = "(void)0;", fail = "foreground link mismatch" },
     { id = "refusal_hides_rx", config = "local", when = "after_build", replace = "sys/net/link.c", old = "if (net_rx_queued(NET_RX_LINK) || link_deadline_step", new = "if (link_deadline_step", fail = "foreground link mismatch" },
     { id = "tx_wait_spins", config = "local", when = "after_build", replace = "sys/net/link.c", old = "!tx_refused && link_tx_pending()", new = "link_tx_pending()", fail = "foreground link mismatch" },

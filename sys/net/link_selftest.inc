@@ -9,6 +9,7 @@
 /*  (TASK_N0 §1a の最終行、往復 2 の R8)。                                   */
 /* ======================================================================== */
 #define LINK_SELF_OWNER  0          /* CPL=0 の自己試験が使う owner */
+#define SELFTEST_SEC     100        /* 100Hz tick */
 
 static unsigned int cstr(const char *s, char *dst, unsigned int cap)
 {
@@ -88,7 +89,7 @@ void link_selftest(int rounds)
     int i;
 
     if (!link_ready) return;
-    if (!link_wait_up(LINK_PROBE_TICKS * 5)) {
+    if (!link_wait_up(SELFTEST_SEC * 5)) {
         console_printf(ATTR_YELLOW, "[link] HELLO failed (no Host Agent?) — L0 selftest skipped\n");
         return;
     }
@@ -104,9 +105,9 @@ void link_selftest(int rounds)
         unsigned int f;
         u32 st = 0, ln = 0;
         i32 rc;
-        i32 h = link_wait_open(req, n, LINK_PROBE_TICKS * 2);
+        i32 h = link_wait_open(req, n, SELFTEST_SEC * 2);
         if (h < 0) { link_rt_fail++; continue; }
-        (void)link_wait_status(h, &st, &ln, LINK_PROBE_TICKS * 5);
+        (void)link_wait_status(h, &st, &ln, SELFTEST_SEC * 5);
         /* 待機後の再確認・期限切れ計上・close を IRQ0 に対して不可分にする。
          * HOSTDOWN は要求単位の期限切れで未計上。
          * STALE は再同期 / TOMBSTONE 側で計上済み。待機自体は IF=1。 */
@@ -145,10 +146,10 @@ void link_l1_bulk(unsigned int count, unsigned int payload)
     req[i++] = ' ';
     i += (unsigned int)kutoa_dec(payload, req + i, (int)(sizeof(req) - i));
 
-    h = link_wait_open(req, i, LINK_PROBE_TICKS * 2);
+    h = link_wait_open(req, i, SELFTEST_SEC * 2);
     if (h < 0) { console_printf(ATTR_YELLOW, "[link] L1 open failed %d\n", (int)h); return; }
-    (void)link_wait_status(h, &st, &ln, LINK_PROBE_TICKS * 10);
-    got = link_wait_read_all(h, LINK_PROBE_TICKS * 15, 0);
+    (void)link_wait_status(h, &st, &ln, SELFTEST_SEC * 10);
+    got = link_wait_read_all(h, SELFTEST_SEC * 15, 0);
     link_host_close(h, LINK_SELF_OWNER);
 
     /* 共用 NIC はハードウェアのページ消費統計を公開しない。
@@ -180,10 +181,10 @@ void link_l2_stream(unsigned int total, unsigned int plen, unsigned int dropseq)
     req[i++] = ' ';
     i += (unsigned int)kutoa_dec(dropseq, req + i, (int)(sizeof(req) - i));
 
-    h = link_wait_open(req, i, LINK_PROBE_TICKS * 2);
+    h = link_wait_open(req, i, SELFTEST_SEC * 2);
     if (h < 0) { console_printf(ATTR_YELLOW, "[link] L2 open failed %d\n", (int)h); return; }
-    (void)link_wait_status(h, &st, &ln, LINK_PROBE_TICKS * 10);
-    (void)link_wait_read_all(h, LINK_PROBE_TICKS * 30, 1);
+    (void)link_wait_status(h, &st, &ln, SELFTEST_SEC * 10);
+    (void)link_wait_read_all(h, SELFTEST_SEC * 30, 1);
     link_host_close(h, LINK_SELF_OWNER);
 
     console_printf((link_l2_read == total && link_l2_bad == 0) ? KLOG_ATTR : ATTR_YELLOW,
@@ -202,12 +203,12 @@ static void link_l3_one(const char *text, u32 *status, u32 *len, u32 *read,
     i32 h;
 
     *status = *len = *read = 0;
-    h = link_wait_open(req, n, LINK_PROBE_TICKS * 2);
+    h = link_wait_open(req, n, SELFTEST_SEC * 2);
     if (h < 0) return;
-    if (link_wait_status(h, &st, &ln, LINK_PROBE_TICKS * 15) == 0) {
+    if (link_wait_status(h, &st, &ln, SELFTEST_SEC * 15) == 0) {
         *status = st;
         *len = ln;
-        if (ln) *read = link_wait_read_all(h, LINK_PROBE_TICKS * 30, verify);
+        if (ln) *read = link_wait_read_all(h, SELFTEST_SEC * 30, verify);
     }
     link_host_close(h, LINK_SELF_OWNER);
 }
