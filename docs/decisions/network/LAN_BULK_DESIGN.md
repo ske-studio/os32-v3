@@ -9,7 +9,7 @@
 - 読取り限定の設計依頼につき preflight --fix-fonts、ビルド、lint、変異試験は未実行。作業木は変更しない。
 ## r1→r2 の変更
 - F1: x86のSW RX/NICをC=16〜22＋制御1へ拡張する段とRAM増分、GEMの制約・調査根拠を追加。
-- F2: OPENをVFS呼出し単位に固定、累積closed_ridで台帳を回収。
+- F2: OPENをVFS呼出し単位に固定、次のOPEN・META受理で台帳を回収。
 - F3/R4: linkディスパッチのFG移行をLAN独立段とし、KAPIとの排他を明記。
 - F4: VFS待ちからRX/lan_bulk_stepを直接駆動し、入口のFG1契約に従い、HLTしない。
 - F5: grantを転送全体の通し番号にし、burst境界の全ACK待ちを撤去。
@@ -45,8 +45,8 @@
 - Ethernetの型だけBE、既存link 20Bと以下の整数はLE。byte accessorで直列化する。
 - sess/epoch/peer検証を共有。新opは既存DATA/WDATAのGBN・8KiBリング・256B creditと別窓。
 - 提案op: 12 OPEN、13 OPENED、14 BULK_DATA、15 BULK_ACK、16 CLOSE、17 CLOSED、18 PROBE、19 FS_META、20 FS_RESULT。
-- 新opのflags/seqは0。ackは要求側が受領済み終端結果（CLOSED、FINAL/失敗OPENED、FS_RESULT）の累積closed_rid、応答側は0。ridはOPEN/OPENEDで要求ID、他はホスト採番の非0転送ID。
-- OPEN.ver=1。LISTのos32.fsにbulk-v1を広告。未対応は明示エラー、旧LAN SFSへ戻さない。
+- 新opのflags/seq/ackは0。ridはOPEN/OPENED・FS_META/FS_RESULTで要求ID、他はホスト採番の非0転送ID。
+- OPEN.ver=1。ゲスト対応時にLISTのos32.fsにbulk-v1を広告。未対応は明示エラー、旧LAN SFSへ戻さない。
 - 以下は線上配置を示す記述用構造体。byte配列なのでpaddingなし。実装ではパケットを構造体castしない。
 ```c
 struct BulkOpen { u8 ver, direction, flags, nmax; /* 16B＋path、@0: dir 0=host→guest,1=guest→host */
@@ -65,7 +65,7 @@ struct BulkAck { u8 base_frame_le[4], received_le[4], written_le[4]; /* 24B、@0
 }; /* base未満は累積written、bitmapはbase相対、grantは排他的右端、status負で失敗 */
 struct BulkClose { u8 abort_le[4]; }; /* 4B: 0=正常、1=中断 */
 struct BulkClosed { u8 status_le[4], written_bytes_le[4]; }; /* 8B: @0,@4 */
-struct BulkProbe { u8 base_frame_le[4]; }; /* rid!=0は4BでACK再提示、rid=0は本文0B */
+struct BulkProbe { u8 base_frame_le[4]; }; /* 転送ID付き、4BでACK再提示 */
 ```
 - burstは0始まり。stride=nmax×1024、offset=OPEN.offset+burst×stride+k×1024。
 - n=min(nmax,残りフレーム数)、lenは最後だけ短い。加算前にsize≤UINT32_MAX-offsetを検査。
@@ -73,13 +73,13 @@ struct BulkProbe { u8 base_frame_le[4]; }; /* rid!=0は4BでACK再提示、rid=0
 - READは開始時長で範囲を固定、途中短縮・読出し失敗はエラー。スナップショット保証はしない。
 - OPENはVFS read_stream/write_stream等の呼出し1回が単位（ファイルopen寿命ではない）。同時1転送、完了後に次を許可。cpは1回read完了→writeで2本常駐を要さない。
 - OPENの鍵=(sess,epoch,要求ID)、本文も照合。重複は同じOPENEDを返しTRUNC/CREATEを再実行しない。
-- 同一世代で転送IDを再利用しない。失敗OPENも記録、ID枯渇時は新規受付を止めて世代更新。
+- 同一世代で転送IDを再利用しない。失敗OPENも記録、転送 ID の一周は起きないので手当てしない。
 - receivedはRAM受理、writtenはpwrite_all成功／ゲスト保存完了。receivedだけで送り手の再送本文を解放しない。
 - ホストは1KB単位でpwrite_all、短いwriteは残りを継続。途中失敗は即ACKに載せ、次burstへ進まない。
 - ゲスト保存はnext_writeから順に実行し、穴の後ろはRAM保持してwrittenにしない。一括コピーはディスク保存、通常/host readは呼出し側bufferへの順次引渡しでcredit返却。
 - 全written後にCLOSE。ホストはclose結果をCLOSEDに載せ、closeエラーを成功にせず再closeもしない。
 - 中断は未完ファイルを残し部分バイト数を返す。自動再OPEN/TRUNC・自動serial切替はしない。
-- 要求ridはbulk/META共通の非周回連番。CLOSED受領を次の要求のack=closed_ridで累積通知し、ホストはwatermark以下の台帳を回収（飛行中＋直前の1〜2件）。古い要求はwatermarkでSTALE、再実行しない。 次要求がない時もrid=0・本文長0のPROBEを「closed_rid通知だけ」として送れる。転送ID付きPROBEは従来どおり本文4B、rid/長さの不一致は拒否する。累積値は連続完了済みまで、未発行/未完了ridを越す通知は拒否。300KBを1KBずつ読む300呼出しもBUSYにしない。
+- 要求ridは通常要求と共用し、飛びを許す。次のOPEN/METAの受理で前の終端を捨て、古い要求の再実行は世代内の最大受理番号で防ぐ。300KBを1KBずつ読む300呼出しもBUSYにしない。
 - READ実長≤1024BはFINAL_INLINE OPENEDに本文とclose後statusを載せ、CLOSE不要。失敗なら本文なし、0Bも対応。再送OPENへ同じ本文/結果を返すため最大1KBを回収まで保持。WRITEは通常手順。
 - 再起動・世代変更はSTALE。永続的exactly-onceは保証せず、完了不明を返す。旧IDで新規操作を起こさない。
 - /hostのstat/list/mkdir/rmdir/unlink/rename/syncもFS_META/RESULTへ移す。METAはver u8, kind u8, reserved u16, count u32, cursor u32, bodyの順、整数LE、pathはu16長＋bytes。
@@ -98,7 +98,7 @@ struct BulkProbe { u8 base_frame_le[4]; }; /* rid!=0は4BでACK再提示、rid=0
 - 通し番号f=burst×nmax+k。total=ceil(size/1024)、baseは先頭未written、grant=min(total,base+C)。初期grant=min(total,C)、送信はf<grantのみ。N境界でも止まらない。
 - ACKはbase未満を累積保存済み、baseから32bitを選択状態として表す。旧baseのACKは絶対番号へ戻してマージ、bitmap/累積状態を後退させない。grantは最大値で統合し加算しない。
 - base≤grant≤total、written⊆received、ACK対象は送信済みであることを検査。転送ID/世代違いは拒否。消費前に枠を解放せず、再送で権利を二重消費しない。
-- 受信重複は再保存せず現ACKを再提示。ゲストはnext_write順、ホストも穴がある間grantを先送りしないためC枠以内。最後のACK消失はPROBE/重複DATA、CLOSED消失は同じCLOSEで回復。全written後にCLOSE、closed_ridまで完了応答を保持し回収後もID水位を残す。
+- 受信重複は再保存せず現ACKを再提示。ゲストはnext_write順、ホストも穴がある間grantを先送りしないためC枠以内。最後のACK消失はPROBE/重複DATA、CLOSED消失は同じCLOSEで回復。全written後にCLOSE、次の要求の受理まで完了応答を保持する。
 - 予約と公平性は 2026-12-20 取り下げ。現行の契約は「縮め」§2「転送の寿命と境目」を参照。
 ```c
 struct bulk_tx { u32 total, base, next, grant, recv_bits, done_bits, due_us; u8 state, retries; /* C個の再送slot */ };
@@ -110,7 +110,7 @@ struct bulk_rx { u32 total, base, next_write, grant, recv_bits, done_bits, due_u
 |OPEN_WAIT→OPENED|TX/RX初期化、INLINEならDONE。重複OPENはホスト台帳で結果再提示|
 |ACTIVE→DATA/ACK|RXは検証/保持/順次保存、TXはbase/grant更新・未送信補充、双方ACTIVE|
 |ACTIVE→RTO/保存失敗|欠落だけ再送、上限/IO失敗はFAILED。全writtenでCLOSE_WAIT|
-|CLOSE_WAIT→CLOSED|DONE、次要求でclosed_ridを通知。期限なら同CLOSE再送、世代変更はSTALE|
+|CLOSE_WAIT→CLOSED|DONE、要求ridでRELEASE。期限なら同CLOSE再送、世代変更はSTALE|
 
 
 ## 4. CPU と線上の予算（推定、実測値ではない）
@@ -174,7 +174,7 @@ Tier との口は 2026-12-20 取り下げ。現行の契約は「縮め」§2「
 |E0k|取り下げ|KAPI は既存の短い cli 区間を維持|
 |E0c|sys/net/nic.c|NET_RX と直接 poll の共通入口。nic_dispatch と lan_nic_fg で検査|
 |E|sys/net/link.c 変更100|失効・送信優先・bulk接続、共有予約と WINDOW・OPENED/ACK の送出、D/E0c後。NIC の容量の口は使わない（改め: 縮め §2 の OPEN で固定する C）|
-|F|tools/host_agent.py 変更100|bulk dispatch・LIST・送出、C後Eと並列可|
+|F|tools/host_agent.py 変更100|bulk dispatch・送出、C後Eと並列可|
 |G|sys/net/nic.h 変更70|W2容量予約・予算口とNetNicOps.fg_service、Bに先行可|
 |G1|sys/dev/net/ne2000/nic_lgy98.c 変更60|GEM の共有 FG は H3 へ。NE2Kのfg_serviceをne2k_bhへ接続、G後（adapter所在を実装時照合）（改め: G1 の実装で設計者が決めたこと を見る）|
 |H/H1|sys/net/nic_rx.c、sys/net/nic.h 変更180|既存FG取り込み維持、link23枠・SFS4枠、G後（改め: E0b の欠けの補い・E0c のレビューで決めたこと を見る）|
@@ -203,13 +203,13 @@ Tier との口は 2026-12-20 取り下げ。現行の契約は「縮め」§2「
 |受入|host/ゲスト試験|変異（runtime RED）|
 |---|---|---|
 |LE/長さ/末尾/上限|共通byte vectorをx86/PPC、0/1/1023/1024/1025B、4MiB、u32境界|LE反転、len検査除去、offset周回|
-|OPEN/CLOSE/回収|300回1KB read、cpのread→write、CLOSED/INLINE欠落と遅延旧OPEN|watermark照合除去、未完了rid回収、再TRUNC|
+|OPEN/CLOSE/回収|300回1KB read、cpのread→write、CLOSED/INLINE欠落と遅延旧OPEN|high照合除去、飛行中の要求の上書き、再TRUNC|
 |選択再送|N=8/C=22で境界を跨ぐ、穴/最終ACK欠落、旧base ACK|burst待ち復活、grant加算、bitmap基準誤り|
 |保存後credit|順不同受信でもguestの書込みoffsetは昇順、部分write/ENOSPC/close失敗|穴を越して保存、receivedで返却、status無視|
 |制御枠・単一RX|4枠満杯と通知併走、NE2K境界、他窓同時予約|制御予約除去、二重広告、予算reset|
 |前景の所有と予算|装置直後に時間切れでも先頭の引取りと link 各段が進む|先頭例外・期限・再送を省く|
 |前景の再開|既着 ACK が進捗を更新する。無進捗なら期限切れと再確立|失効を飛ばす|
-|待ち内進行・通知|NE2KのPIO/TX/reinit進捗、≤32KiBごとのアプリ表示、rid=0/本文0B通知|fg_service欠落、待ち内描画、PROBE長さ検査除去|
+|待ち内進行・通知|NE2KのPIO/TX/reinit進捗、≤32KiBごとのアプリ表示、転送ID付きPROBE|fg_service欠落、待ち内描画、PROBE長さ検査除去|
 |/host機能・経路|全VFS操作、常駐＋hsync、HostDrv、serial、CD退行|LAN fallback復活、経路選択誤り|
 |内容と性能|4MiB両方向照合・hash、同一道具の非転送基準→転送p95/max、短read1往復|INLINE close前成功、再提示本文欠落、max記録欠落|
 - 共通遅延合否は通常/host転送と入力・表示の併走。ゲストディスクへの一括コピーは初版の遅延合否対象外（内容/順序/credit試験は対象）。性能は実機、変異は偽時計/NIC/保存先のC実体でruntime RED、anchorは一意。
@@ -230,7 +230,7 @@ Tier との口は 2026-12-20 取り下げ。現行の契約は「縮め」§2「
 - Tier側N3: lan_bulk_step自身がbusyを持ち、入れ子は無変更でIO_MORE、全終了経路で解除。
 - N4: 待ち内はキーの入力queue格納だけ、表示せず、遅延試験のread/writeは1回≤32KiB。
 - Tier側N4: JはAC-CTX適合入口から共通FG1待ちを使い、終端/負値まで有限のroundを反復する。
-- N5: rid=0・本文長0のPROBEはclosed_rid通知だけ、転送ID付きの4B PROBEとは区別。
+- N5: PROBEは転送ID付きの4Bだけを受け付ける。
 
 ## 追記 (2026-12-19) — main 1a1f7ee97 との照合と M0 の前の確定
 
@@ -335,7 +335,7 @@ int (*fg_service)(struct io_slice *slice);
 |G → H1/H2/H2n/H3|sys/net/nic_rx.c、sys/dev/net/e82557/{e82557_regs.h,e82557_desc.c,e82557.c,nic_e82557.c}、上記 NE2K、sys/platform/powermac/nic_gem.c|各段の実容量、GEM は tests/support/fixtures/nic_dispatch/dispatch.c に満杯・wrap 追加（改め: E0b の欠けの補い・E0c のレビューで決めたこと を見る）|
 |G1/H2/H3 → E|sys/net/link.c|2026-12-20 取り下げ。縮め §2 の OPEN で固定する C を使う|
 |B・E0 → D/E|sys/net/link_rx.inc、sys/net/link.c|新 op 検証、失効、制御優先と bulk の最低機会|
-|C/K → F|tools/host_agent.py、tools/host_services.py|LIST、受信 dispatch、worker 完了、通知優先|
+|C/K → F|tools/host_agent.py、tools/host_services.py|受信 dispatch、worker 完了、通知優先|
 |B/H/E → I、I と G1 → J|sys/net/bulk_work.c、sys/fs/hostsvc/hostsvc.c|AC-CTX-4/5 の FG1・IRQ/例外深さ・IF/EE 復元、AC-TIME-4 の両機種 µs 時計を確認して J に進む。既存 Tier と FG1 直接待ち、VFS 1呼出し1転送|
 |J → L・起動結線|sys/fs/serialfs/{serialfs.c,serialfs_persistent.c,sfs_session_fg.c}、sys/platform/pc98/kernel_boot_memory.inc、sys/platform/powermac/{hostfs_boot.c,hostfs_link_io.c}|sys/dev/block/netcd.c の open・読取・再接続を PC-98 の os32.iso9660 専用 SFS CALL client に結線。常駐 mount の世代、両機種の CD、UART、sys/dev/hostdrv/hostdrvfs.c と userland/system/hsync.c の公開動作を確認|
 |F/K/L → M|tools/lanfs_host.py、tools/host_agent_service.py、tools/host_sfs_link.py|旧起動を整理。tools/host_agent.py の旧 MARK import も解消し、CD 専用 CALL と serial を試験|
@@ -733,9 +733,8 @@ return bound->poll || more ? IO_MORE : IO_WAIT;
 - link FG は通常の既存 NET_RX provider と J の直接待ちで共用。後者は装置・link のロックを持って待たない。IRQ 内から保存先を呼ばない。
 - VFS の呼出し元がバッファを所有し、READ の written は順番どおりそこへ渡した時に立てる。WRITE は worker の保存結果まで待つ。
 - CLOSE エラー・部分書込み・世代変更は既存の部分完了／エラー契約。結果不明の WRITE を再 OPEN しない。
-- F は host_agent が LIST に能力を出し、受信 dispatch→host_bulk、worker 完了→ACK/終端応答を結線。未対応は明示エラー。
-- C/Cw/K は送受信の水位と rid=0 PROBE を今回は維持する。現件＋直前の終端本文に制限しても、古い CREATE/TRUNC/META の再実行禁止には世代内で古さの判定が要る。
-- 既実装の非周回 rid と短 READ 再提示はこれを満たす。rid=0 は次の要求が来ない時に保持を解ける。削減のため wire・両 peer・vector を改める利益は小さい。
+- F は host_agent で受信 dispatch→host_bulk、worker 完了→ACK/終端応答を結線。未対応は明示エラー。LIST での広告はゲストの対向ができる段で始める。
+- C/Cw/K は短 READ を含む直前の終端を次の要求の受理まで保持する。
 
 ### 3　四つの削除単位
 
@@ -847,7 +846,7 @@ return device_more || demux_backlog || link_backlog;
 |ARCH_COMPAT_CONTRACT.md の AC-NET-1|AC-NET-1 の旧 page credit/MARGIN と frame admission を保持し、bulk の段別予約式を OPEN 固定 C に差し替える。両機種の前景停止・復帰を同じ契約にする|
 |ARCH_COMPAT_CONTRACT.md の AC-NET-2・3|AC-NET-2 は link の受信・再送を前景巡に移す。AC-NET-3 は USER 復帰時の DEC による link_tick を削り、通常 tick は装置要求、link は前景再開時に進行とする。|
 |LAN_OPERATOR_DESIGN.md の AC-NET-2・USER 復帰|両箇所の tick による link 進行・裏の救済を、通常 tick の装置要求と前景での期限評価・再送に更新。|
-|link_wire|op 12–20 の方向、OPEN/OPENED の受信枠が寿命中固定であること、grant の絶対右端、PROBE の2形式を同じ表へ。lanstim は測定像の運用文書へ|
+|link_wire|op 12–20 の方向、OPEN/OPENED の受信枠が寿命中固定であること、grant の絶対右端、転送 ID 付き PROBE の長さを同じ表へ。lanstim は測定像の運用文書へ|
 
 ### 7　未決
 
@@ -856,7 +855,7 @@ return device_more || demux_backlog || link_backlog;
 ### 確定 (2026-12-20、Opus の r3 の再確認、PM が反映。往復はここで終わり)
 
 - Opus r3-1 (P1、§2 の J): 転送の link_h は取得の時に req_acked=1・req_due=w_due=wlen=0 とし、新しい状態 LINK_H_BULK を置く。link_timer_step の要求・本文の再送と probe、link_tx_normal は LINK_H_BULK を飛ばす。OPEN・CLOSE・PROBE の再送は B1/B2 の RTO が持つ。link_deadline_step の無進捗の期限と RELEASE の経路だけは共用する。(理由: そのままでは link_timer_step (link.c の req_due) が旧 REQUEST を req_copy ごと送り、STATUS の probe が上限で link_resync して全セッションが落ちる。)
-- Opus r3-2 (P2、§2 の F): F (tools/host_bulk.py) は bulk の rid の RELEASE を受けて台帳の転送を閉じ、RELACK を返す。未知の rid にも RELACK を返す。(期限が切れると link_deadline_step が rel_pending を立てて bulk の rid で RELEASE を送るが、host_bulk.py に release の扱いが無いため。)
+- Opus r3-2 (P2、§2 の F): link_deadline_step が期限切れで送る RELEASE を bulk と通常の両台帳に渡す。未知の要求にも通常の台帳から RELACK を 1 回返す。
 - 指摘 2〜9 は r3 で直ったことを Opus が確認した。
 
 ### 段 1a の実装で見つかった欠けの補い (2026-12-20、PM 起草、sol 第 1 回を反映)
@@ -911,3 +910,11 @@ return device_more || demux_backlog || link_backlog;
 3. 手本: FreeBSD sys/netinet/tcp_usrreq.c `tcp_disconnect()` 2586-2614 (2609-2612 で tcp_usrclosed の後に close の呼び手の中で tcp_output_nodrop)、版 6eae951cd51b。
 4. 試験と変異: lan_link_fg_host.c に「close の直後、前景の一巡なしで RELEASE が出る」、変異 close_without_tx (検査 lan_nic_fg)。TX を一度断る模型で、ACK → RELEASE の順・断られた後の持越し・RELACK までの枠の再利用禁止を確かめる (変異 close_ack_lost・refused_release_dropped・release_slot_reused)。
 5. 残る性質: 協調点に戻らない長い前景の間、link のほかの仕事 (期限・再送・受信) は進まない。ユーザー決定「長い計算の間に切れて戻るのを正とする」の範囲。link_host_owner_exit には kick を足さない (今回の経路ではない)。
+
+### 欠けの補い 4: 要求番号と終端の片付け (2026-12-23)
+
+- 通常要求・OPEN・FS_META は link_next_rid を共用する。途中の READY や同じ sess の epoch 更新で bulk の要求番号が飛んでもよい。
+- (sess, epoch, peer) ごとの台帳は飛行中の 1 件、終了後はその終端だけを保持する。同じ要求は本文を照合して再提示する。台帳にない rid が最大受理番号 high 以下なら STALE。別の要求が飛行中なら BUSY とし、記録も送信もしない。ゲストは 200 ms で再送し、無進捗 1 秒で HOSTDOWN とする。
+- その他の OPEN/META は受理して high を rid に進め、前の終端を破棄する。RELEASE が失われても同じ。古い CREATE・TRUNC・META を再実行しない。
+- RELEASE は要求 rid で bulk.release、続いて通常の _on_release に渡す。飛行中の一致なら closing を立てて poll し、終端・未知なら何もしない。high は動かさず、close を待たずに通常側で RELACK を 1 回返す。
+- OPENED・FS_RESULT・RELEASE・RELACK は要求 rid、BULK_DATA・BULK_ACK・CLOSE・CLOSED・PROBE は転送 ID で照合する。転送 ID は link_by_rid・note_rid に渡さず、bulk 受信で last_rx_tick を更新しない。

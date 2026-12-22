@@ -15,6 +15,14 @@ EtherType 0x88B5 のリンクを介してクリップボードや印刷などを
 - `lan_bridge.py` は SFS (`05 53 46` で始まる payload) を link へ通さない。SFS は `lanfs_host.py` ([tools/lanfs_host](lanfs_host.md)) が受ける。
 - 確かめ: `test_hostsvc_linux.py (旧版 7588119d5f26)` (Linux の CLIP・PRINT、依存の無い時の 503)・`test_hostsvc_services.py`。
 
+## LAN bulk の受信と送信
+
+[線上形式](../net/link_wire.md) の OPEN・BULK_DATA・BULK_ACK・CLOSE・PROBE・FS_META は長さ、sess・epoch・相手 MAC を照合してから BulkLedger に渡す。初回の OPEN/META で SFS CALL と同じ HostFS を取得し、書込み許可と仮想目録を共有する。根の指定がない場合やディレクトリ fd が使えない場合は OPENED・FS_RESULT に OS32_ERR_NOSYS を返す。LIST の広告はゲスト対応まで保留する。
+
+要求番号の飛びは許す。飛行中の別要求には返信せず、次の要求を受理するまで直前の終端を再提示する。RELEASE は要求番号で bulk の終了を開始し、通常の台帳で HOLE を埋めて RELACK を一度だけ返す。転送 ID は通常の台帳に渡さない。
+
+通常要求への返事と NOTIFY を先に送り、tick の最後で bulk を 1 枚送る。worker の完了はパイプで select に知らせる。世代の切替では旧台帳の送信を止め、残った I/O と close を poll して排出する。切断時は旧台帳を retire して転送の fd を閉じるまで排出する。stream の再接続をまたいで worker、HostFS、SFS の sid・seq の再提示用キャッシュ、目録の job と仮想 CD の handle を保持する。終了時に排出してから worker・パイプ・HostFS・仮想 CD を閉じる。
+
 ## リンクのセッションと rid 台帳
 
 フレームの形と OS32 側の状態機械は `docs/design/net/link_wire.md`。Agent 側の決まり (`HostAgent`):
@@ -30,7 +38,7 @@ EtherType 0x88B5 のリンクを介してクリップボードや印刷などを
 - **切り替え** (`_switch_to`): 実行中の子プロセスは捨てる。sess が変われば台帳を空にする。同じ sess の epoch 更新なら
   ACTIVE を捨て、HOLE を RELEASED にし、RELEASED は保つ。
 - **rid 台帳**: rid ごとに ACTIVE (受付済み〜結果保持) / RELEASED (墓標) / HOLE (見たがその rid の REQUEST・RELEASE をまだ受けていない)。
-  `high_water` はどのフレームで見た rid でも上げ、間の rid を HOLE にする (一度に作るのは `HOLE_FILL_MAX` = 64 まで)。
+  `high_water` は通常の台帳で扱うフレームの rid で上げ、間の rid を HOLE にする (一度に作るのは `HOLE_FILL_MAX` = 64 まで)。
   1. `rid > high_water` の REQUEST = 新規。ACTIVE が `ACTIVE_MAX` (2) 件あれば制御 NO_SLOT を返し、その rid は HOLE で残す。
   2. ACTIVE の rid の REQUEST・WDATA・STATUS = 重複。再実行せず ACK・結果を返し直す。HOLE の rid の REQUEST = 新規として受ける。
   3. RELEASED、または台帳に無く `rid ≤ high_water` の REQUEST・STATUS = 制御 TOMBSTONE (再実行しない)。HOLE への STATUS も TOMBSTONE。

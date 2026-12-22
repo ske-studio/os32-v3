@@ -4,7 +4,7 @@ io.submit(operation, *args) returns a future, polled on the event loop.
 open(path, direction, flags, offset, size) returns (handle, actual_size).
 pread(handle, offset, length) returns bytes, pwrite(handle, offset, bytes)
 returns a count, close(handle) returns zero. Errors are negative OS32 values.
-send(op, rid, body) reports admission. The link owns framing and epoch renewal.
+send(op, rid, body) reports admission. The link owns framing and epochs.
 """
 from dataclasses import dataclass, field
 from struct import Struct
@@ -82,15 +82,15 @@ class Entry:
 
 
 class BulkLedger:
-    def __init__(self, sess, epoch, peer, io, clock_us, send, renew, slots=32, meta=None):
+    def __init__(self, sess, epoch, peer, io, clock_us, send, slots=32, meta=None):
         if not 1 <= slots <= 32:
             raise ValueError("slots")
         self.session = (sess, epoch, peer)
-        self.io, self.clock, self.send, self.renew = io, clock_us, send, renew
+        self.io, self.clock, self.send = io, clock_us, send
         self.meta = meta
         self.slots = slots
-        self.entries = {}
-        self.high = self.watermark = 0
+        self.entry = None
+        self.high = 0
         self.next_id = 1
         self.active = None
         self.retired = False
@@ -105,30 +105,27 @@ class BulkLedger:
         if self.active:
             self.active.closing = True
 
-    def receive(self, sess, epoch, peer, op, rid, ack, body):
+    def release(self, rid):
+        if self.active and self.active.rid == rid:
+            self.active.closing = True
+            self.poll()
+
+    def receive(self, sess, epoch, peer, op, rid, body):
         if self.retired or (sess, epoch, peer) != self.session:
             return STALE
-        if op == PROBE and len(body) != (4 if rid else 0):
+        if not rid or (op == PROBE and len(body) != WORD.size):
             return INVALID
-        if ack > self.high or any(e.state != "DONE" for r, e in self.entries.items()
-                                  if r <= ack):
-            return INVALID
-        if ack > self.watermark:
-            self.entries = {r: e for r, e in self.entries.items() if r > ack}
-            self.watermark = ack
         if op == FS_META and self.meta is not None:
             return self._meta(rid, bytes(body))
         if op == OPEN:
             return self._open(rid, bytes(body))
-        if op == PROBE and rid == 0:
-            return 0
         e = self.active
         if not e or rid != e.ident:
-            for old in self.entries.values():
-                if old.ident == rid and op in (ACK, DATA) and old.closed is not None:
+            old = self.entry
+            if old and old.ident == rid and old.closed is not None:
+                if op in (ACK, DATA):
                     return 0
-                if op == CLOSE and old.ident == rid and old.closed is not None and body in (
-                        WORD.pack(0), WORD.pack(1)):
+                if op == CLOSE and body in (WORD.pack(0), WORD.pack(1)):
                     self.send(CLOSED, rid, old.closed)
                     return 0
             return STALE
@@ -152,20 +149,20 @@ class BulkLedger:
         return 0
 
     def _meta(self, rid, body):
-        entry = self.entries.get(rid)
-        if entry is not None:
+        entry = self.entry
+        if entry and entry.rid == rid:
             if entry.ident is None and entry.request == body:
                 self.send(FS_RESULT, rid, entry.reply)
                 return 0
             status = INVALID
-        elif rid <= self.watermark:
+        elif rid <= self.high:
             status = STALE
-        elif rid != self.high + 1 or self.active:
-            status = BUSY
+        elif self.active:
+            return BUSY
         else:
             reply = self.meta(body)
             # META has a request id but no transfer id or CLOSE exchange.
-            self.entries[rid] = Done(rid, body, None, reply, None)
+            self.entry = Done(rid, body, None, reply, None)
             self.high = rid
             self.send(FS_RESULT, rid, reply)
             return 0
@@ -173,8 +170,8 @@ class BulkLedger:
         return status
 
     def _open(self, rid, body):
-        if rid in self.entries:
-            e = self.entries[rid]
+        e = self.entry
+        if e and e.rid == rid:
             if e.ident is None or e.request != body:
                 self.send(OPENED, rid, opened(INVALID))
                 return INVALID
@@ -183,17 +180,14 @@ class BulkLedger:
             elif e.reply is not None:
                 self.send(OPENED, rid, e.reply)
             return 0
-        if rid <= self.watermark or rid != self.high + 1 or self.active:
-            status = STALE if rid <= self.watermark else BUSY
-            self.send(OPENED, rid, opened(status))
-            return status
-        if self.next_id > MAX_ID:
-            self.retire()
-            self.renew()
+        if rid <= self.high:
+            self.send(OPENED, rid, opened(STALE))
             return STALE
+        if self.active:
+            return BUSY
         e = Entry(rid, body, self.next_id)
         self.next_id += 1
-        self.entries[rid] = self.active = e
+        self.entry = self.active = e
         self.high = rid
         if len(body) >= OPEN_BODY.size:
             ver, direction, flags, n, off, size, length, slots = OPEN_BODY.unpack_from(body)
@@ -212,7 +206,7 @@ class BulkLedger:
         return INVALID
 
     def _done(self, e):
-        self.entries[e.rid] = Done(e.rid, e.request, e.ident, e.reply, e.closed)
+        self.entry = Done(e.rid, e.request, e.ident, e.reply, e.closed)
         self.active = None
 
     def _end_open(self, e, status, data=b""):
