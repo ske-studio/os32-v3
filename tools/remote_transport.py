@@ -1,6 +1,7 @@
 """Client for the host agent's framed operator socket.
 
-request returns a result mapping, a pre-submit ``serial`` decision, or
+request returns a result mapping, a pre-submit ``serial`` decision,
+``not_sent`` when the guest is silent and nothing was put on the wire, or
 ``unknown`` when submission may have occurred. Other operations return the
 agent's JSON mappings; log events interleaved with replies are queued.
 """
@@ -16,6 +17,7 @@ from host_agent_config import _endpoint, load_config
 
 RECORD_MAX = 16 * 1024
 READY_TIMEOUT = 4.0
+NOT_SENT_MESSAGE = 'not sent: guest is not answering; the command did not run'
 
 
 class CommandTransport:
@@ -142,33 +144,45 @@ class CommandTransport:
     def request(self, mode, line, timeout):
         deadline = time.monotonic() + timeout
         ready_deadline = min(deadline, time.monotonic() + READY_TIMEOUT)
+        waiting_for_ack = False
         while True:
             try:
                 probe = self._call('probe', ready_deadline)
             except (OSError, ValueError, UnicodeError):
                 self.close()
+                if waiting_for_ack:
+                    return {'state': 'not_sent'}
                 return {'state': 'serial'}
             pending = probe.get('pending') or {}
             if pending.get('state', '').lower() in ('running', 'unknown'):
                 error = 'BUSY' if pending['state'].lower() == 'running' else 'UNKNOWN_PENDING'
                 return {'ok': False, 'error': error}
             ready = probe.get('ready') or {}
-            if probe.get('ok') and probe.get('hello') and ready.get('mode') == mode:
-                break
+            waiting_for_ack = bool(probe.get('silent'))
+            if not waiting_for_ack and probe.get('ok') and probe.get('hello') and ready.get('mode') == mode:
+                try:
+                    submitted = self._call('submit', deadline, mode=mode, line=line,
+                                           **self._submit_timeout(timeout))
+                except (OSError, ValueError, UnicodeError, KeyError):
+                    self.close()
+                    return {'state': 'unknown'}
+                if submitted.get('ok'):
+                    break
+                if submitted.get('error') != 'NOT_READY' or not submitted.get('silent'):
+                    return submitted
+                waiting_for_ack = True
             remaining = ready_deadline - time.monotonic()
             if remaining <= 0.05:
                 if remaining > 0:
                     time.sleep(remaining)
+                if waiting_for_ack:
+                    return {'state': 'not_sent'}
                 if not probe.get('hello') or not ready:
                     return {'state': 'serial'}
                 current = ready.get('mode', 'unavailable')
                 return {'ok': False, 'error': f'mode={current}, requested={mode}'}
             time.sleep(0.05)
         try:
-            submitted = self._call('submit', deadline, mode=mode, line=line,
-                                   **self._submit_timeout(timeout))
-            if not submitted.get('ok'):
-                return submitted
             ident = submitted['id']
             while True:
                 wait_ms = max(0, int(self._remaining(deadline) * 1000))

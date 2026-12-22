@@ -122,6 +122,7 @@ class OperatorSocket:
             self._send(client, dict(ok=True, agent_generation=self.operator.generation,
                 commit=info['commit'], config=info['config'], peer=info['peer'],
                 hello=self.operator.session is not None, submit_timeout_ms=True,
+                silent=self.operator.notify.silent,
                 ready={k: ready[k] for k in ('mode', 'last_id', 'state')} if ready else None,
                 pending=dict(id=pending['id'], state=pending['state'].lower()) if pending else None))
         elif op == 'stim':
@@ -157,6 +158,9 @@ class OperatorSocket:
                 self._error(client, 'INVALID_LINE', str(exc))
                 return
             except RuntimeError as exc:
+                if str(exc) == 'silent':
+                    self._send(client, dict(ok=False, error='NOT_READY', detail='silent', silent=True))
+                    return
                 code = {'busy': 'BUSY', 'not ready': 'NOT_READY'}.get(str(exc), 'BAD_REQUEST')
                 self._error(client, code, str(exc))
                 return
@@ -207,9 +211,9 @@ class OperatorSocket:
                 body = pending['result'] or b''
                 response = dict(ok=True, state='pending' if state == 'running' else state,
                                 drop=pending.get('drop', 0), body_b64=_b64(body), complete=state == 'done')
-                if state != 'boot_changed':
+                if state not in ('boot_changed', 'not_sent'):
                     response['status'] = pending.get('status', 0)
-                if state in ('done', 'truncated', 'boot_changed'):
+                if state in ('done', 'truncated', 'boot_changed', 'not_sent'):
                     if pending is self.operator.pending:
                         self.operator.take_result()
                     self.operator.results.pop(ident, None)

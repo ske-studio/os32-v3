@@ -76,6 +76,7 @@ class Operator:
                 (last_id != 'none' and not re.fullmatch(r'[0-9a-f]{8}', last_id)) or
                 (last_id == 'none' and state != 'idle')):
             return False
+        self._check_delivery()
         boot = boot.lower()
         if (self.pending is not None and self.pending['state'] not in ('done', 'truncated') and
                 self.pending['boot'] != boot):
@@ -137,6 +138,8 @@ class Operator:
         self.take_result()  # Retain an unclaimed completion before reusing the slot.
         if self.pending is not None:
             raise RuntimeError('busy')
+        if self.notify.silent:
+            raise RuntimeError('silent')
         if self.session is None or self.ready is None or self.ready['mode'] != mode:
             raise RuntimeError('not ready')
         if self.ready['state'] == 'running':
@@ -168,12 +171,20 @@ class Operator:
             raise
         return ident
 
-    def _retire(self):
-        self.pending.update(state='boot_changed', result=b'')
+    def _check_delivery(self):
+        # Notify.reset can drop a queued execute after session_reset marked it UNKNOWN.
+        if (self.pending and self.pending['state'] in ('running', 'UNKNOWN') and
+                self.pending.get('execute') is not None and
+                self.pending['execute'].delivery == 'dropped'):
+            self._retire('not_sent')
+
+    def _retire(self, state='boot_changed'):
+        self.pending.update(state=state, result=b'')
         self.results[self.pending['id']] = self.pending
         self.pending = None
 
     def expire(self, now):
+        self._check_delivery()
         if (self.pending is not None and self.pending['state'] == 'running' and
                 now >= self.pending['deadline']):
             self.unknown()
@@ -254,6 +265,7 @@ class Operator:
         return True
 
     def take_result(self):
+        self._check_delivery()
         if self.pending is None or self.pending['state'] not in ('done', 'truncated'):
             return None
         result = self.pending

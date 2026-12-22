@@ -19410,6 +19410,25 @@ mutations = [
 ]
 
 [[check]]
+id = "host_rshell_silence"
+spec = { path = "docs/design/tools/host_notify.md", section = "送りの規則" }
+subsystem = "system"
+level = "L1"
+sources = ["tools/host_notify.py", "tools/host_services.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/remote_transport.py", "tools/rshell.py", "tools/gserial.py"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "偽時計で沈黙中の拒否と解除、送信前の破棄と枠の再利用、送信後の UNKNOWN、両 CLI の表示と終了値を照合"
+limits = "TCP とゲストは代用し、実機の ACK 間隔は測らない"
+gates = ["push", "main"]
+mutations = [
+  { id = "skip_wait", config = "local", when = "after_build", replace = "tools/remote_transport.py", old = "waiting_for_ack = bool(probe.get('silent'))", new = "waiting_for_ack = False", fail = "silent wait broken" },
+  { id = "stale_wait", config = "local", when = "after_build", replace = "tools/remote_transport.py", old = "waiting_for_ack = bool(probe.get('silent'))", new = "waiting_for_ack = waiting_for_ack or bool(probe.get('silent'))", fail = "stale silence reason" },
+  { id = "forget_sent", config = "local", when = "after_build", replace = "tools/host_rshell.py", old = "delivery == 'dropped'", new = "delivery in ('dropped', 'sent')", fail = "sent lost uncertainty" },
+  { id = "hold_slot", config = "local", when = "after_build", replace = "tools/host_rshell.py", old = "self.results[self.pending['id']] = self.pending\n        self.pending = None", new = "self.results[self.pending['id']] = self.pending", fail = "slot not released" },
+]
+
+[[check]]
 id = "in2_diag_host"
 x86_seconds = { pc98 = 40 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }

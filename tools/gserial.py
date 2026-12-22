@@ -14,7 +14,7 @@ import sys
 import time
 
 from rshell_serial import open_port, read_size
-from remote_transport import CommandTransport, add_target_arguments
+from remote_transport import CommandTransport, NOT_SENT_MESSAGE, add_target_arguments
 
 DEFAULT_TIMEOUT = 15.0
 MAX_LINE = 128
@@ -156,6 +156,8 @@ class Client:
             raise ValueError("request exceeds 128 bytes")
         if self.lan is not None:
             result = self.lan.request("gui", command, self.timeout)
+            if result.get("state") == "not_sent":
+                raise ValueError(NOT_SENT_MESSAGE)
             if result.get("state") == "serial" and self.transport == "auto" and not self.lan_submitted:
                 self._fallback()
             else:
@@ -255,6 +257,8 @@ class Client:
     def enter(self):
         if self.lan is not None:
             result = self.lan.request("cui", "os32gui", self.timeout)
+            if result.get("state") == "not_sent":
+                raise ValueError(NOT_SENT_MESSAGE)
             if result.get("state") == "serial" and self.transport == "auto" and not self.lan_submitted:
                 self._fallback()
             else:

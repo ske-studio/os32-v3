@@ -67,7 +67,7 @@
 class Operator:
     def submit(self, mode, line, client): ...  # 全mode合計1件、busyは無送信
     def accept_output(self, generation, session, boot, ident, dropped, body): ...
-    def session_reset(self): ...              # 実行中はUNKNOWN、キューを破棄
+    def session_reset(self): ...              # 送信済みで結果不明ならUNKNOWN、未送信の破棄はnot_sent
 # tools/rshell.py / gserial.py は以下の共通transportへ渡すだけ。
 class CommandTransport:
     def request(self, mode, line, timeout): ...
@@ -76,8 +76,10 @@ class CommandTransport:
 - agentの既存selectループへ非同期で組込み、CLI待ちでlink処理を止めない。probeにはagent世代/peer/HELLO/READY、submitにはmode/lineを渡しIDはagentが付ける。接続切れ後も送信済み操作を自動再投入しない。
 - submit は任意の `timeout_ms`（正の整数）も受け、ホストの操作期限を submit 時刻＋そのミリ秒数にする。CLI は probe の `submit_timeout_ms` が真のときだけ指定 timeout を渡す。印が無い旧サービスには欄を送らず、欄を省略した client のホスト期限は 15000ms とする。不正値は BAD_REQUEST。
 - autoはprobe/READY待ちを合計4秒まで。probeのpendingを最初に判定し、runningはBUSY、unknownはUNKNOWN_PENDINGで無送信終了。
-  probe失敗時、または4秒待ってもHELLOが偽もしくはREADYがない場合は送信前にserialへ退避する（pendingがrunning/unknownなら退避しない）。
-  HELLOとREADYがあり、4秒待ってもmodeが不一致なら `mode=<今>, requested=<要求>` を示し無送信終了。**submitを送ろうとする時点から退避禁止**（NOTIFY予約より保守的）。例外・timeout・agent再起動もUNKNOWN、次の自動コマンド列を止める。
+- cui・gui・diag 共通で、probe の `silent` が真なら同じ4秒（命令の期限までが短ければその範囲）で ACK による解除を待つ。沈黙中の submit は積まずに `NOT_READY` と `silent: true` を返す。probe 直後のこの拒否でも残り時間で待ち直す。解除後は READY の mode が合えば submit する。
+- 沈黙が解けないときは serial へ退避せず `not_sent`。受理した EXECUTE も [通知](../../design/tools/host_notify.md) が送る前に破棄したときだけ、期限を待たず result を `not_sent`（complete は偽）として枠を空ける。rshell.py と gserial.py は `not sent: guest is not answering; the command did not run` と示して 1 で終了する。一度でも送信した命令は沈黙から未実行と判断しない。
+- 沈黙を検出していない場合、probe失敗時、または4秒待ってもHELLOが偽もしくはREADYがない場合は送信前にserialへ退避する（pendingがrunning/unknownなら退避しない）。
+  HELLOとREADYがあり、4秒待ってもmodeが不一致なら `mode=<今>, requested=<要求>` を示し無送信終了。**submitを送ろうとする時点から退避禁止**（NOTIFY予約より保守的）。submit の成否が不明な例外・timeout・agent再起動もUNKNOWN、次の自動コマンド列を止める。
 - agentは1件を結果またはUNKNOWNまで保持し、UNKNOWN後は対象ゲストのREADY再確認と利用者の明示的な再開まで次を送らない。CLIの切断だけでは実行中枠を解放しない。UNKNOWNのIDも照合情報を保持し、同じagent世代・boot-token・IDの遅延RSH OUTを再接続後も受理する。長さ/drop/echo/EOT検査合格なら結果確定、READYのdoneだけでは完了にしない。旧世代/別bootのOUTは拒否し、遅延結果でも再送しない。
 
 - **U5 常駐**: ホスト起動時からNICごとにhost_agentを1つ常駐させる。rshell/gserial/LOG表示/SFSのCLIは8027へ接続し、agentを子プロセスとして起動・停止しない。切断してもサービスは存続し、ゲスト不在中も操作口と再接続待ちを維持する（既存open_streamのブロック中もprobeを処理）。
@@ -280,13 +282,13 @@ H=host製品コード試験、N=NP21/W LGY-98/NE2K **上のlink**、R=Ra266 e825
 ### 操作口 (8027) の JSON の契約
 - 枠: 4B BE 長 + UTF-8 JSON の 1 オブジェクト。1 レコードは 16KiB 以内。バイト列はすべて base64 の文字列 (`*_b64`) で運ぶ。
 - 要求: `{"op": <名前>, ...}`。応答: `{"ok": true, ...}` か `{"ok": false, "error": <符号>, "detail": <文字列>}`。
-- 誤りの符号: `BAD_REQUEST` (形・長さ・JSON の誤り)、`NOT_READY` (HELLO か READY が無い)、`BUSY` (実行中が 1 件ある)、`UNKNOWN_PENDING` (UNKNOWN の後に resume されていない)、`NO_SUCH_ID`、`INVALID_LINE` (設計 §2 の実行前の拒否)。
+- 誤りの符号: `BAD_REQUEST` (形・長さ・JSON の誤り)、`NOT_READY` (HELLO か READY が無い、または沈黙中)、`BUSY` (実行中が 1 件ある)、`UNKNOWN_PENDING` (UNKNOWN の後に resume されていない)、`NO_SUCH_ID`、`INVALID_LINE` (設計 §2 の実行前の拒否)。
 
 | op | 要求の欄 | 応答の欄 (ok のとき) |
 |---|---|---|
-| `probe` | なし | `agent_generation` (int)、`commit` (str)、`config` (`iface`・`root`・`allow_write`・`peer`)、`peer` (MAC か null)、`hello` (bool)、`ready` (`{"mode","last_id","state"}` か null)、`pending` (`{"id","state"}` か null) |
+| `probe` | なし | `agent_generation` (int)、`commit` (str)、`config` (`iface`・`root`・`allow_write`・`peer`)、`peer` (MAC か null)、`hello` (bool)、`silent` (bool)、`ready` (`{"mode","last_id","state"}` か null)、`pending` (`{"id","state"}` か null) |
 | `submit` | `mode` (`cui`・`gui`・`diag`)、`line` (str、設計 §2 の制限)、任意の `timeout_ms` (正の int、省略時 15000) | `id` (8 桁 16 進) |
-| `result` | `id`、`wait_ms` (int、0 なら待たない) | `state` (`pending`・`done`・`unknown`)、`drop` (int)、`body_b64`、`complete` (bool: 長さ・drop・echo・EOT か end がそろったときだけ true) |
+| `result` | `id`、`wait_ms` (int、0 なら待たない) | `state` (`pending`・`done`・`truncated`・`boot_changed`・`not_sent`・`unknown`)、`drop` (int)、`body_b64`、`complete` (bool: 長さ・drop・echo・EOT か end がそろったときだけ true) |
 | `resume` | なし | なし (UNKNOWN の後の、利用者の明示の再開) |
 | `notice` | `wait_ms` | `notices`: `[{"id": "!" か id, "body_b64"}]` (GSERIAL の非同期の `gs:!` など、届いた順) |
 | `log` | なし | 購読を始める。以後この接続に `{"event":"log","boot","seq","drop_records","drop_bytes","flags","text_b64"}` を届いた順に流す。購読中の接続でも他の op を送ってよい |
