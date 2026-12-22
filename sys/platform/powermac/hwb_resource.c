@@ -2,6 +2,7 @@
  * OpenHCI 1.0a §7.1.1 HcRevision and the UniNorth GEM MAC config registers
  * (OpenBSD gemreg.h) permit aligned single-word reads. */
 #include "hwb_resource.h"
+#include "dac_window.h"
 #include "kboot_info.h"
 #include "hwb_window.h"
 #include "sys/dev/net/gem/gem.h"
@@ -14,29 +15,6 @@ struct hwb_assignment {
 };
 static struct hwb_assignment resources[PM_PCI_ASSIGNED];
 static unsigned resource_count;
-
-static int translate(const struct pm_pci_capture *c, int bridge, unsigned space,
-                     u64 base, u64 bytes, u32 *pa)
-{
-    while (bridge >= 0) {
-        const struct pm_of_range *match = 0;
-        if (c->bridge[bridge].incomplete) return 0;
-        for (unsigned i = 0; i < c->ranges; i++) {
-            const struct pm_of_range *r = &c->range[i];
-            if (r->bridge != bridge || r->space != space ||
-                base + bytes <= r->base || r->base + r->bytes <= base) continue;
-            if (match || base < r->base || base + bytes > r->base + r->bytes) return 0;
-            match = r;
-        }
-        if (!match) return 0;
-        base = match->parent_base + (base - match->base);
-        space = match->parent_space;
-        bridge = c->bridge[bridge].parent;
-    }
-    if (base > U32_MAX || bytes-1 > U32_MAX-base) return 0;
-    *pa = base;
-    return 1;
-}
 
 void pm_hwb_resource_init(const struct pm_kboot_info *info, int gmac_verified)
 {
@@ -57,7 +35,7 @@ void pm_hwb_resource_init(const struct pm_kboot_info *info, int gmac_verified)
         unsigned space = (a->hi >> 24) & 3;
         if (!space) continue;
         u32 pa;
-        if (!translate(c, f->bridge, space, a->base, a->bytes, &pa)) return;
+        if (!pm_pci_translate(c, f->bridge, space, a->base, a->bytes, &pa)) return;
         u32 bdf = (a->hi >> 8) & HW_BDF_MASK;
         const struct pm_of_bridge *bridge = &c->bridge[f->bridge];
         int bar0 = bridge->host == root && (a->hi & 255) == 0x10;

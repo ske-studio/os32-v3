@@ -18717,6 +18717,26 @@ mutations = [
 ]
 
 [[check]]
+id = "ppc_dac_window"
+spec = { path = "docs/decisions/realhw/HWOP_COMMON_DESIGN.md", section = "2. 共通の契約と後端" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/platform/powermac/dac_window.c", "sys/platform/powermac/dac_window.h",
+    "sys/platform/powermac/pci_capture.h", "sys/platform/powermac/ofw.h",
+    "sys/platform/powermac/hwb_resource.c", "tests/support/fixtures/ppc_dac/window.c",
+    "tests/system/ppc_dac_window.py"]
+environment = "linux-x86-cross"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "PowerMac INDEX8 段 A §2-2。stdout の表示 node の BAR2 だけを 2 段の ranges で変換し、node・BAR2 欠落、異なる機器、長さ・space の違いを退ける"
+limits = "PCI の捕捉結果と HW 窓は模型。起動時の写像と色の書き込みは対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "wrong_node", config = "powermac", when = "after_build", replace = "sys/platform/powermac/dac_window.c", old = "f->id != node || ", new = "0 || ", fail = "DAC window failed at line" },
+    { id = "bus_base", config = "powermac", when = "after_build", replace = "sys/platform/powermac/dac_window.c", old = "*pa = addr;", new = "*pa = a->base;", fail = "DAC window failed at line" },
+]
+
+[[check]]
 id = "in2_diag_host"
 x86_seconds = { pc98 = 40 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }

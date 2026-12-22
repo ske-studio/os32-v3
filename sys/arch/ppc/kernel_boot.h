@@ -5,6 +5,7 @@
 #include "memmap.h"
 #define PPC_BOOT_ALIAS_BYTES 0x40000U
 #if KBOOT_SH
+#define PPC_BOOT_DAC_VA 0xFE3C3000U
 #define PPC_BOOT_FB_VA (MEM_DEVICE_APERTURE_BASE + 0x100000U)
 #define PPC_BOOT_FB_LIMIT 0x200000U
 #else
@@ -30,6 +31,9 @@ struct ppc_boot_devices {
     int fb_color_rc; /* enum pm_rh_color_result; indices via pm_rh_full_colors */
     int gmac_ready;
     int mpic_order; /* enum pm_mpic_order from E1 */
+#if KBOOT_SH
+    u32 dac_va;
+#endif
 };
 const struct ppc_boot_devices *ppc_boot_devices(void);
 const struct pm_kboot_info *ppc_boot_info(void);

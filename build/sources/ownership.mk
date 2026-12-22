@@ -1136,6 +1136,7 @@ OWN_COMPILE += sys/platform/pc98/video/cirrus/wab_glue_xe10.c|pc98
 OWN_COMPILE += sys/platform/pc98/video/geforce/geforce_tick.c|pc98
 OWN_COMPILE += sys/platform/pc98/video/route_ra266.c|pc98
 OWN_COMPILE += sys/platform/pc98/ra266_bwce.c|pc98
+OWN_COMPILE += sys/platform/powermac/dac_window.c|link-sh|sh|powermac
 OWN_COMPILE += sys/platform/powermac/ime_display.c|link-sh|sh|powermac
 OWN_COMPILE += sys/platform/powermac/hd_drive.c|link-sh|sh|powermac
 OWN_COMPILE += sys/platform/powermac/install_target.c|link-sh|sh|powermac
