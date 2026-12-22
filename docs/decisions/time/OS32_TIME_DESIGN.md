@@ -1,7 +1,7 @@
 # OS32_TIME_DESIGN — os32.time (ホストからの定期の時計合わせ・RTC への書き込み・手動の時刻合わせ)
 
 > 出所: ~/os32-tmp/run/os32-time/DESIGN.final.md (2026-12-21、fable 起草 r1→r2、Opus と sol のレビュー、採否 ADJUDICATION.md、[HW3] の照合 HW3.md、末尾の「確定」節まで) の写し。基点 main 5cb392e。写しと final がずれたら写しを正とする。
-> 状態: **受入完了・実機確認待ち (2026-12-22)** — 起動時に RTC を基点にし (PC-98 は起動ロゴの後に読み直す)、ホストの時刻に 5 分ごとに合わせて RTC へ書く。切断中は基点と tick で進む。両機種で同じ `date`、`date -s` で手動設定 (KAPI `sys_time_set`、v106)。ゲストの受入 P0〜P5 は pc98emu 依頼 400・402、実機 Ra266 の R1〜R3・R5 は main 5891106 で合格 (A〜E の差 ±2 秒以内)。残り: R4 (電源の操作)、PowerMac 実機の P6 (持越し台帳 OS32-TIME-PPC-P6)。段の状態は票 TASK_NET_HOSTSVC が持つ。
+> 状態: **受入完了・実機確認待ち (2026-12-22)** — 起動時に RTC を基点にし (PC-98 は起動ロゴの後に読み直す)、ホストの時刻に 5 分ごとに合わせて RTC へ書く。切断中は基点と tick で進む。両機種で同じ `date`、`date -s` で手動設定 (KAPI `sys_time_set`、v106)。ゲストの受入 P0〜P5 は pc98emu 依頼 400・402、実機 Ra266 の R1〜R3・R5 は main 5891106 で合格 (A〜E の差 ±2 秒以内)。R4 は 2026-12-22 に main 1a950e2 で電源を切って入れ直し (ユーザーの操作、切った長さは未計測)、年月日が続き最初の `date` はノートと約 −2 秒。残り: PowerMac 実機の P6 (持越し台帳 OS32-TIME-PPC-P6)。段の状態は票 TASK_NET_HOSTSVC が持つ。
 
 ## 1. 範囲と決定
 

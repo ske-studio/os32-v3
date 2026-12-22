@@ -20,7 +20,7 @@
 #include <stdarg.h>
 
 _Static_assert(PM_USB_POOL_BASE % 0x10000u == 0, "USB alignment");
-_Static_assert(PM_USB_DMA_BYTES == MEM_DMA_POOL_SIZE, "USB reservation");
+_Static_assert(PM_USB_DMA_BYTES <= MEM_DMA_POOL_SIZE, "USB reservation");
 _Static_assert(PM_USB_PAGE == PAGE_SIZE, "USB page size");
 static u8 used[PM_USB_DMA_BYTES / PM_USB_PAGE];
 

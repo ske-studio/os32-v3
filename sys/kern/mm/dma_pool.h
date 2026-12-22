@@ -8,7 +8,7 @@
 /*    (c) 番地が全 PD で同じでなければならない (割り込みは**そのときの       */
 /*        CR3**、つまりアプリの PD で走る。池は全 PD に恒等共有される)      */
 /*  だから sys/include/memmap.h の MEM_DMA_POOL_* (64KB 整列の固定番地) を       */
-/*  4KB × 16 ページのビットマップで配るだけの池にする。                      */
+/*  4KB × 32 ページのビットマップで配るだけの池にする。                      */
 /*                                                                          */
 /*  表を触る算数は sys/kern/mm/dma_pool_math.c (ホスト試験つき)。ここと           */
 /*  sys/kern/mm/dma_pool.c は「唯一の池」と irq_save の殻だけ。                   */
@@ -30,10 +30,9 @@
 #include "dma_contract.h"            /* dma_range_ok / DMA_PHYS_LIMIT */
 
 #define DMA_POOL_PAGES       ((u32)(MEM_DMA_POOL_SIZE / MEM_PAGE_SIZE))
-#define DMA_POOL_SPANS       16
+#define DMA_POOL_SPANS       DMA_POOL_PAGES
 
-/* 受付上限 32KB。池は 64KB 整列で境界をまたがないが、64KB 境界を
- * またいでいた頃の割当/返却の契約 (33〜64KB は断る) を維持する (票 §1-3)。 */
+/* 受付上限 32KB。池は 64KB の 2 バンク。各割当は境界をまたがない (票 §1-3)。 */
 #define DMA_POOL_MAX_BYTES   0x8000UL    /* 32KB */
 #define DMA_POOL_MIN_BYTES   1UL
 #define DMA_POOL_DEF_ALIGN   MEM_PAGE_SIZE

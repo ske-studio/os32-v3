@@ -7,6 +7,12 @@ int main(void)
 {
     struct dma_buf a, b, c, d, x;
     dma_pool_init();
+    /* 最初のバンクの残り 8 KiB を飛ばす。 */
+    check(dma_alloc(32 * 1024, 0, DMA_PHYS_LIMIT, &a) == 0 &&
+          dma_alloc(24 * 1024, 0, DMA_PHYS_LIMIT, &b) == 0 &&
+          dma_alloc(16 * 1024, 0, DMA_PHYS_LIMIT, &c) == 0 &&
+          c.pa == MEM_DMA_POOL_BASE + DMA_BANK_SIZE, "dmap:skip bank boundary");
+    dma_pool_init();
     u32 bad_before = dma_pool_bad_free();
     u32 leak_before = dma_pool_leaked();
 

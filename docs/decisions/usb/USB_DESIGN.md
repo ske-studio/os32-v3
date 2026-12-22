@@ -161,7 +161,7 @@ r5 は、失敗・取り外し・番地・再試行の扱いを**独自の状態
 | 口 | 実物 |
 |---|---|
 | PCI | `sys/dev/pci/pci.h` (cfg 読み、`pci_cfg_write16` は Command 専用)、`sys/include/pci_bind_contract.h`、`sys/include/pci_dev_contract.h` |
-| DMA 池 | `sys/kern/mm/dma_pool.h` (`dma_alloc/dma_free/dma_mark_leaked`)、`sys/include/memmap.h` の `MEM_DMA_POOL_BASE` (0x7F0000、64KB、1 回 32KB、span 16)、`sys/include/dma_contract.h` |
+| DMA 池 | `sys/kern/mm/dma_pool.h` (`dma_alloc/dma_free/dma_mark_leaked`)、`sys/include/memmap.h` の `MEM_DMA_POOL_BASE` (0x7E0000、128KB、1 回 32KB、span 32)、`sys/include/dma_contract.h` |
 | MMIO | `sys/kern/mm/paging.h` `paging_device_map`、前提の検査 `sys/kern/mm/paging_map.inc` (台帳の準備・共有 PT の存在) |
 | 割込み・tick | `sys/kern/irq/irq.h`、`sys/kern/irq/tick.h` の `TICK_SLOT_COUNT`、`sys/platform/pc98/tick_order.h` |
 | 部品 | `sys/kern/module/module_runtime.h`、手本 `sys/dev/net/e82557/lan_module.c` |
@@ -628,7 +628,7 @@ int ehci_quiesce(struct usb_hc *hc, u32 *why) /* 前景。0 = 停止・リセッ
 - USB の頁数は r2 と同じ (512B の構成受信の塊 2 個は OHCI の頁 B の中、§3-1)。
 - 段 1: LAN + PCM + USB = 48KB、span 6 → GeForce が 16KB 以下なら 64KB に収まる。受入 A8 で `dma_pool_free_pages` を全構成の起動後に記録する。
 - 枯渇時: その HC を断り (他は続ける)、`usbstat` と起動ログに「DMA 不足」を出す。EHCI が取れなければ OHCI だけで FS として動く。
-- 池の拡大は**段 3 の前に判断**: 池は 0x7F0000 固定 (8MB の上端) なので、128KB にするなら下へ 0x7E0000 から。8MB 機での退行試験 (池の host 試験に 128KB と境界の項目、NP21/W 8MB 構成で起動) を足す。
+- 池は 2026-12-22 に 128KB (0x7E0000〜0x7FFFFF) へ拡大済み ([DMA の池の設計](../mm/DMA_POOL_DESIGN.md))。段 3 でさらに要る時は、その時の合計で判断する。8MB 機での退行試験 (池の host 試験に 128KB と境界の項目、NP21/W 8MB 構成で起動) を足す。
 
 ### 5-3. MMIO の予約と写像 (R1-16)
 

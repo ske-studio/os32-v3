@@ -4670,11 +4670,12 @@ sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "単音・複数行の音高、付点、音長分割、チャンネル表を含む DATA が固定版 1.7 の採取結果と全バイト一致する。CP932 全角文字の除去後のリンク・本文と元バイト位置を検査し、0・255 tick の DATA も一致し、桁超過を拒否する。音量・音色表・オクターブ・テンポ・休符・タイ・デチューンも採取 DATA と一致する。総音長の一周・空パート・コメント・行番号・パート記号・行末と NUL・包絡定義・名前の接頭辞も採取結果に従う"
-limits = "段 B の音符・反復・変調・レジスタ指定等の COMTBL 命令。マクロ・曲中音色・ポルタメントは expansion の上流 DATA を照合する。コンテナは ABI 検査"
+expect = "単音・複数行の音高、付点、音長分割、チャンネル表を含む DATA が固定版 1.7 の採取結果と全バイト一致する。CP932 全角文字の除去後のリンク・本文と元バイト位置を検査し、0・255 tick の DATA も一致し、桁超過を拒否する。音量・音色表・オクターブ・テンポ・休符・タイ・デチューンも採取 DATA と一致する。総音長の一周・空パート・コメント・行番号・パート記号・行末と NUL・包絡定義・名前の接頭辞も採取結果に従う。CLI の PCM 探索順を保存 MUB8 の内容で照合する"
+limits = "段 B の音符・反復・変調・レジスタ指定等の COMTBL 命令。マクロ・曲中音色・ポルタメントは expansion の上流 DATA を照合する。コンテナは ABI 検査。配布 PCM のパスはホスト fixture で代用する"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
+ { id = "omit_distributed_pcm", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = 'if (fd < 0 && !strcmp((const char *)info.pcm_name, "mucompcm.bin"))', new = 'if (0 && !strcmp((const char *)info.pcm_name, "mucompcm.bin"))', fail = "PCM search failed" },
  { id = "skip_saved_output", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "rc = transfer(fd, out, size, 1) != 0;", new = "rc = 0;", fail = "saved MUB8 differs" },
  { id = "slide_sign", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "let rising = (steps > 0) != ssg;", new = "let rising = steps > 0;", fail = "expansion DATA differs" },
  { id = "macro_resume", config = "pc98", when = "after_build", replace = "lib/mucom88/src/compiler.rs", old = "line = caller;", new = "line = caller; line.next();", fail = "expansion" },
@@ -5402,7 +5403,7 @@ x86_seconds = { pc98 = 9 }
 spec = { path = "docs/design/drivers/net/e82557/README.md", section = "lan_module" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/net/nic.h", "sys/include/e82557_dma_layout.h", "sys/dev/pci/pci_decode.c", "lib/dma_contract.c", "sys/kern/mm/dma_pool_math.c", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
+sources = ["sys/net/nic.h", "sys/include/e82557_dma_layout.h", "sys/dev/pci/pci_decode.c", "lib/dma_contract.c", "sys/kern/mm/dma_pool.h", "sys/include/memmap.h", "sys/kern/mm/dma_pool_math.c", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -6286,10 +6287,11 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "割当失敗時の出力保持、3本の同居と中間の穴の再利用、途中解放の拒否と計数、LEAKED の保持・再利用拒否、再初期化後の空き数"
+expect = "64KiB 境界を越える候補の除外、割当失敗時の出力保持、3本の同居と中間の穴の再利用、途中解放の拒否と計数、LEAKED の保持・再利用拒否、再初期化後の空き数"
 limits = "ホストの池で割当表と物理番地を観測する。実写像と R4 の同居・回収は起動時に確認する"
 gates = ["push", "main"]
 mutations = [
+ { id = "cross_bank", config = "pc98", when = "after_build", replace = "sys/kern/mm/dma_pool_math.c", old = "if (!dma_range_ok(addr, bytes, limit)) continue;", new = "(void)limit;", fail = "dmap:skip bank boundary" },
  { id = "overwrite_failed_buf", config = "pc98", when = "after_build", replace = "sys/kern/mm/dma_pool_math.c", old = "if (rc != 0) return rc;", new = "if (rc != 0) { out->pa = pa; return rc; }", fail = "dmap:fail keeps out" },
  { id = "free_leaked_span", config = "pc98", when = "after_build", replace = "sys/kern/mm/dma_pool_math.c", old = "if (s->span[slot].state != DMA_SPAN_USED)", new = "if (s->span[slot].state == DMA_SPAN_FREE)", fail = "dmap:leaked no free" },
  { id = "allocate_over_leak", config = "pc98", when = "after_build", replace = "sys/kern/mm/dma_pool_math.c", old = "if (s->used[page + i]) break;", new = "if (s->used[page + i] && (dma_pool_span_at(s, page) < 0 || s->span[dma_pool_span_at(s, page)].state != DMA_SPAN_LEAKED)) break;", fail = "dmap:leaked reused" }]

@@ -159,8 +159,9 @@ static void h4_dma_pool(void)
                     dma_range_ok(b->pa, b->size, DMA_PHYS_LIMIT);
         check(valid, "h4: DMA allocation range/bank");
         ok &= valid;
-        kprintf(KLOG_ATTR, "[h4] io dma pool pa=%08X bytes=%u range_bank=%u\n",
-                b->pa, b->size, valid);
+        if (!valid)
+            kprintf(KLOG_ATTR, "[h4] io dma pool pa=%08X bytes=%u range_bank=%u\n",
+                    b->pa, b->size, valid);
         count++;
     }
     if (count) {

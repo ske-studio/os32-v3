@@ -88,6 +88,7 @@ THIRD_PARTY.md に移植台帳を索引し、像の /sys/licenses/mucom88/ に�
 | 終了 | 通常曲は曲末、ループ曲は停止キー Esc | 同左 |
 | 失敗 | 非ゼロ終了。例：mucom: song.muc:12:8: invalid note、mucom: missing PCM: drums.bin、mucom: invalid rhythm WAV: <path> | 同じ原因なら同じ文言 |
 
+`#pcm` は曲のディレクトリ（パス指定なしならカレント）を先に探し、`mucompcm.bin` が開けない場合だけ `/sys/share/mucom88/mucompcm.bin` を探す。
 音声機器のない場合も compile を可能にする。PM の受入では上記の入口から sampl3（SSG）、sampl2、sampl1（リズム・PCM を含む）を実行し、両機種でコンパイル結果・曲順・ループと停止後の消音を確認する。
 
 ## 同値性の検査と段の分け方

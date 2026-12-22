@@ -2,8 +2,8 @@
 #define OS32_PPC_MEMMAP_H
 #include "ppc_oea.h"
 #include "platform_of_layout.h"
-/* USB uses the permanent DMA reservation. GEM follows it in boot-owned RAM. */
-#define PM_USB_POOL_BASE MEM_DMA_POOL_BASE
+/* USB uses the upper half of the permanent DMA reservation. GEM follows it in boot-owned RAM. */
+#define PM_USB_POOL_BASE (MEM_DMA_POOL_END + 1 - PM_USB_DMA_BYTES)
 #define PM_GEM_POOL_BASE (MEM_DMA_POOL_END + 1)
 #define PM_GEM_POOL_END(bytes) (PM_GEM_POOL_BASE + (bytes))
 

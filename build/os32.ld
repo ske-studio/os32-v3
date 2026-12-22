@@ -106,8 +106,8 @@ SECTIONS
            MEM_SHELL_HEAP_BASE - LAYOUT_MEM_SHELL_IMAGE_HEADROOM ==
                MEM_SHELL_LOAD_ADDR + LAYOUT_MEM_SHELL_MAX_SIZE,
            "shell image/heap/guard/stack budget")
-    ASSERT(MEM_DMA_POOL_BASE == 0x7F0000 && MEM_DMA_POOL_END + 1 == 0x800000 &&
-           MEM_DMA_POOL_BASE % 0x10000 == 0 && LAYOUT_MEM_DMA_POOL_SIZE == 0x10000 &&
+    ASSERT(MEM_DMA_POOL_BASE == 0x7E0000 && MEM_DMA_POOL_END + 1 == 0x800000 &&
+           MEM_DMA_POOL_BASE % 0x10000 == 0 && LAYOUT_MEM_DMA_POOL_SIZE == 0x20000 &&
            MEM_DMA_POOL_BASE >= (LAYOUT_MEM_BOOT_BUNDLE_BASE + LAYOUT_MEM_BOOT_BUNDLE_SIZE) &&
            MEM_DMA_POOL_END < LAYOUT_MEM_SYSTEM_SPACE_BASE,
            "DMA window must be outside boot bundle and system space")

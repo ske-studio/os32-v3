@@ -1,4 +1,7 @@
 #include "host_mailbox.h"
+#include "e82557_dma_layout.h"
+#include "pcm_cs4231.h"
+#include "sys/dev/video/geforce/command.h"
 
 /* Borrowed by the resident client for the rest of boot, never stack storage. */
 static SfsLan boot_sfs_lan;
@@ -124,6 +127,11 @@ static void kernel_boot_memory(u32 mem_kb, struct boot_context *boot)
     /* D の予約・恒等写像確認の後だけ池を使う。PCI/PCM が span を取る前に
      * 自己診断で R4 の同居と回収後の空き数を確認する。 */
     if (memory_boot_dma_available()) {
+        STATIC_ASSERT(E82557_DMA0_PAGES + E82557_DMA1_PAGES +
+                      PC98_USB_HCS * USB_HC_DMA_MAX +
+                      PCM_RING_BYTES / MEM_PAGE_SIZE +
+                      GF2_STAGING_BYTES / MEM_PAGE_SIZE <= DMA_POOL_PAGES,
+                      pc98_dma_pool_budget);
         dma_pool_init();
     } else {
         kprintf(KLOG_ATTR, "[dma] RAM short; pool/PCI/PCM skipped\n");

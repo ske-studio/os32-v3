@@ -466,7 +466,7 @@ int pcm_codec_open(u32 rate, u32 period, void (*advance)(void), u8 **ring)
     s_claimed = 0;
     if (!s_present) return pcm_open_fail(OS32_ERR_NOSYS);
 
-    /* DMA リングは 82557 と共有する 64KB のプールから取る。
+    /* DMA リングは 82557・USB・GeForce と共有する 128KB のプールから取る。
      * 8237 はバンク 8bit なので物理の上限は 16MB (DMA_PHYS_LIMIT)。
      * 失敗時 s_ring_buf は不変 (release で 0 にしてある)。 */
     if (dma_alloc(PCM_RING_BYTES, PCM_POOL_ALIGN, DMA_PHYS_LIMIT,
@@ -474,7 +474,10 @@ int pcm_codec_open(u32 rate, u32 period, void (*advance)(void), u8 **ring)
         s_ring = (u8 *)s_ring_buf.va;
         s_ring_phys = s_ring_buf.pa;
     }
-    if (!s_ring) return pcm_open_fail(PCM_ERR_NOMEM);
+    if (!s_ring) {
+        kprintf(KLOG_ATTR, "[pcm] DMA pool full\n");
+        return pcm_open_fail(PCM_ERR_NOMEM);
+    }
     kmemset(s_ring, 0, PCM_RING_BYTES);
 
     if (irq_register(pcm_module_irq_line(), pcm_irq, 0, IRQ_F_SHARED) != 0) {

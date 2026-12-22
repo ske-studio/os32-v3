@@ -100,7 +100,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | P4 | ★ [DEVICE_RESERVATION](../settings/DEVICE_RESERVATION.md) | 候補 ①② は main。設計 §8 のゲスト・実機受入 |
 | P5 | [LAN_82557](../realhw/TASK_LAN_82557.md) | lpr・wget は main。82557 実機で L-E の受入 |
 | P5 | [TRIDENT_DRIVER](../realhw/TASK_TRIDENT_DRIVER.md) | 端末の文字・スクロール・Backspace と mode 切替の画面確認。段 E・GE は BWCE 修正後の実測で前提を照らし直してから設計 |
-| P5 | [GEFORCE6200](../realhw/TASK_GEFORCE6200.md) | GF-DATA-RA266 の受入。GF-BOX-RESIDUE は画面の引き継ぎ (c6abee987) 後も再現するか確認 |
+| P5 | [GEFORCE6200](../realhw/TASK_GEFORCE6200.md) | GF-DATA-RA266 の受入 |
 | P5 | [FD144](../realhw/TASK_FD144.md)・[KBD_NAV](../gui/TASK_KBD_NAV.md) | 実機の確認 (1.44MB 媒体・K3) |
 | P5 | [SYNTH_OPNA](TASK_SYNTH_OPNA.md) | 両機種の実音源 (SYNTH-L4)、IL の DOS 統合 (SYNTH-IL) |
 | P5 | FM 音源の効果音 (§5) | SND2 と合成器を使う。PowerMac は AV_HAL 段 5 の後 |

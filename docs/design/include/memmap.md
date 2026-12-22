@@ -52,7 +52,7 @@ KHEAP 192KB → KAPI 4KB → ガード → SHM 224KB (末尾 64KB GUI) → ガ�
 
 **0x500000–0xEFFFFF**
 `MEM_POOL_BASE = 0x500000`。
-**0x7F0000–0x7FFFFF は DMA 専用64KBを固定予約** (一般池へ配らない)
+**0x7E0000–0x7FFFFF は DMA 専用128KBを固定予約** (一般池へ配らない)
 
 `[MEM_APP_BAND_BASE, MEM_APP_BAND_MAX_TOP)` が最大帯。上端は起点 + `MEM_APP_BAND_MAX_PDES × MEM_APP_BAND_PDE_SIZE` (現行は `[0x80000000, 0x90000000)`、PDE 512–575)。
 **アプリ帯 (仮想、PD ごと私有)**
@@ -75,8 +75,8 @@ shlib 0x80000000〜 (仮想 1MB、物理は実ページ数) → exec 0x80100000 
 | 0x0009FFFC 以下 | ローダのstack・FAT buffer・bootinfo | — | boot consumer退去まで |
 | 0x100000–0x3DFFFF | coreと常駐鎖の配置枠 | 2,944KiB | 実際の常駐終端/SLACKを同一mapで計測 |
 | [0x500000,0x600000) | HDD 大像の高位集積域 | `MEM_BOOT_STAGING_SIZE` | 展開・CRC 完了まで。池の初期化後は通常の owner 割当 |
-| [0x600000,0x7F0000) | 池 | — | 通常の owner 割当 |
-| [0x7F0000,0x800000) | DMA専用予約 | 64KiB | 常駐、一般池へ配らない |
+| [0x600000,0x7E0000) | 池 | — | 通常の owner 割当 |
+| [0x7E0000,0x800000) | DMA専用予約 | 128KiB | 常駐、一般池へ配らない |
 
 SHM の容量と GUI 予約範囲の正典は [`sys/include/memmap.h`](../../../sys/include/memmap.h)
 (`MEM_SHM_SIZE` / `MEM_SHM_GUI_SIZE` / `MEM_SHM_GUI_OFFSET`)。

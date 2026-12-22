@@ -1,3 +1,4 @@
+#include "../usb_resident.h"
 #include "pit.h"
 #include "appmem.h"
 #include "kcg_module.h"
@@ -94,7 +95,7 @@ static void __attribute__((noinline)) check(int cond, const char *name)
 /* ------------------------------------------------------------------------ */
 /*  DMA プールの写像 (票 TASK_HAL_WIRING §1-3 / 受入 W5)                     */
 /*                                                                          */
-/*  プールは予約域 (NP) の中に開けた 64KB の穴で、present / supervisor /     */
+/*  プールは予約域 (NP) の中に開けた 128KB の穴で、present / supervisor /     */
 /*  R/W でなければならない。**USER が立ってはいけない** — 立つと CPL=3 の   */
 /*  アプリが装置の記述子 (CB/RFD、PCM リング) を書き換えられる。            */
 /*                                                                          */

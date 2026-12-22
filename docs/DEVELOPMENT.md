@@ -33,7 +33,7 @@
 | `paging.c` `pgalloc.c` | ページテーブル (現行実装: 静的な恒等写像 32MB、それより上の RAM は検出量だけ動的に写像、RAM の登録上端 2GB。設計上限ではない — 02_memory.md §2-1)、ガードページ、物理ページ確保。PD はプログラムごと (v2 M1)。デバイス窓は `paging_map_phys` (supervisor+PCD)、CLIENT は lease の私有 VA、共有 PT の通常 map/unmap は拒否 | [02](02_memory.md)、`docs/archive/kernel_v2/M1_RING3.md` |
 | `kmalloc.c` | カーネルヒープの割当と解放 | [メモリ配置](02_memory.md)・[定義](../sys/include/memmap.h) |
 | `shm.c` | 共有メモリの割当と DB / GUI の予約。帯とブロック数は `sys/include/memmap.h`、配置の説明は [02 §2-1](02_memory.md) | [02](02_memory.md)、設計 `docs/design/mm/README.md#shm`・`docs/design/include/memmap.md` |
-| `dma_pool.c` `dma_pool_math.c` | DMA プール (0x7F0000 の 64KB 整列の固定区間。64KB 境界をまたがない配り方、[HW2]) — v2.1 | 票 TASK_HAL_WIRING §1-3、[02 §2-1](02_memory.md) |
+| `dma_pool.c` `dma_pool_math.c` | DMA プール (0x7E0000 から 128KB、 64KB 整列の固定区間。64KB 境界をまたがない配り方、[HW2]) — v2.1 | 票 TASK_HAL_WIRING §1-3、[02 §2-1](02_memory.md) |
 
 ### カーネル `sys/kern/` (常駐サービス) とその下
 

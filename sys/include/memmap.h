@@ -227,12 +227,12 @@ extern u32 __ledger_fixed_start, __ledger_fixed_end;
 /* ---------------------------------------------------------------------- */
 /*  DMA プール (票 docs/tasks/v3/TASK_HAL_WIRING.md §1-3、決裁 2026-09-23)  */
 /*                                                                          */
-/*  0x7F0000〜0x7FFFFF の 64KiB 整列池。RAM 全域の存在を確認して先行予約、 */
+/*  0x7E0000〜0x7FFFFF の 64KiB 整列池。RAM 全域の存在を確認して先行予約、 */
 /*  不足時は DMA 装置だけ省略する。全 PD で supervisor/RW/WB を共有する。    */
 /*  各割当は装置の limit と 64KiB 境界を検査する ([HW2])。                   */
 /* ---------------------------------------------------------------------- */
-#define MEM_DMA_POOL_BASE 0x7F0000UL
-#define MEM_DMA_POOL_SIZE      0x010000UL   /* 64KB */
+#define MEM_DMA_POOL_BASE 0x7E0000UL
+#define MEM_DMA_POOL_SIZE      0x020000UL   /* 128KB */
 #define MEM_DMA_POOL_END       (MEM_DMA_POOL_BASE + MEM_DMA_POOL_SIZE - 1)
 
 /* ---------------------------------------------------------------------- */

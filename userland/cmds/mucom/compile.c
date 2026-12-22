@@ -144,6 +144,10 @@ static int32_t compile_buffer(const uint8_t *src, uint32_t len, const char *voic
     put32(out + 16, info.tag_size);
     if (info.pcm_name[0]) {
         int fd = open((const char *)info.pcm_name, O_RDONLY);
+#ifdef MUCOM_COMMAND
+        if (fd < 0 && !strcmp((const char *)info.pcm_name, "mucompcm.bin"))
+            fd = open("/sys/share/mucom88/mucompcm.bin", O_RDONLY);
+#endif
         if (fd < 0) {
             write(2, "mucom: missing PCM: ", 20);
             write(2, info.pcm_name, strlen((char *)info.pcm_name));

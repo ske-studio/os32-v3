@@ -315,7 +315,7 @@ def bands(m, sym):
         v("MEM_LEDGER_META_END") - 1, "RW", "全構成で恒久保持、supervisor/WB",
         parent="カーネル .text/.data/.bss")
     add(DEV, "DMA プール", v("MEM_DMA_POOL_BASE"), v("MEM_DMA_POOL_END"), "RW",
-        "64KiB 整列、RAM が全域にあるときだけ先行予約、supervisor/WB")
+        "64KiB 整列の 2 バンク、RAM が全域にあるときだけ先行予約、supervisor/WB")
     add(KERN, "固定 paging ガード", v("MEM_FIXED_PAGING_GUARD_BASE"),
         v("MEM_FIXED_PAGING_BASE") - 1, "NP")
     add(KERN, "カーネルスタックガード", v("MEM_STACK_GUARD"),
