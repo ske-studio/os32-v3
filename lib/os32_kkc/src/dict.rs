@@ -1,7 +1,7 @@
 use super::*;
 use core::cmp::Ordering;
 
-fn compare(a: &[u8], b: &[u8]) -> Ordering {
+pub fn compare(a: &[u8], b: &[u8]) -> Ordering {
     for (x, y) in a.iter().zip(b) {
         if x != y {
             return x.cmp(y);
@@ -87,7 +87,7 @@ impl Entry {
 }
 pub struct Candidates {
     items: [Entry; CANDS],
-    count: usize,
+    pub count: usize,
 }
 impl Candidates {
     pub fn text(&self, i: usize) -> Option<&[u8]> {

@@ -19680,12 +19680,13 @@ sources = ["lib/os32_kkc/src", "lib/os32_kkc/Cargo.toml", "lib/os32_kkc/Cargo.lo
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "固定表の全升、最小コスト、文節境界、単文節順、入力の打ち直しと容量不足の戻りを照合"
-limits = "ホストの Rust のみ。切れ目指定と学習・登録は後段"
+expect = "固定表の全升、最小コスト、文節境界と切れ目指定、登録語、候補順、先頭語、単文節順、入力の打ち直しと容量不足の戻りを照合"
+limits = "ホストの Rust のみ。学習 DB と鍵操作は後段"
 gates = ["push", "main"]
 mutations = [
     { id = "kkc_bits_be", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/conn.rs", old = "let word = le32(d, p) as u32;", new = "let word = (le32(d, p) as u32).swap_bytes();", fail = "connection " },
     { id = "kkc_rank", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/conn.rs", old = "row * self.groups + col / 64", new = "row * self.groups + col / 64 + 1", fail = "connection " },
+    { id = "kkc_particle", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/user.rs", old = "independent && latest", new = "latest", fail = "particle path" },
 ]
 
 [[check]]

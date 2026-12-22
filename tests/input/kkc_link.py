@@ -74,7 +74,7 @@ def verify(config):
     cross = os.environ.get("CROSS_DIR" if pc else "PPC_CROSS_DIR")
     prefix = (cross + "/bin/" if cross else "") + ("i386-elf-" if pc else "powerpc-elf-")
     symbols = subprocess.check_output([prefix + "nm", "-C", elf], text=True)
-    for name in ("open", "feed", "convert", "exact", "text", "work_bytes"):
+    for name in ("open", "feed", "add_word", "convert", "cands", "head", "exact", "text", "work_bytes"):
         if not re.search(rf" T kkc_{name}$", symbols, re.M):
             raise Failure(f"missing kkc_{name}")
     if "core::fmt" in symbols or re.search(r"^ +U ", symbols, re.M):

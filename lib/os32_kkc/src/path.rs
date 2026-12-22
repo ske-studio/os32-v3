@@ -5,8 +5,8 @@ use lattice::{Lattice, NODES, NONE};
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct KkcSeg {
-    start: u8,
-    end: u8,
+    pub start: u8,
+    pub end: u8,
     cands: u8,
     flags: u8,
 }
@@ -24,7 +24,7 @@ fn boundary(a: u8, b: u8, both_unknown: bool) -> bool {
 }
 
 impl Path {
-    pub fn convert(&mut self, g: &mut Lattice, t: Table) -> Result<usize, i32> {
+    pub fn convert(&mut self, g: &mut Lattice, t: Table, cut: &[u8]) -> Result<usize, i32> {
         self.count = 0;
         if g.n == 0 {
             return Ok(0);
@@ -40,11 +40,16 @@ impl Path {
             }
         }
         let mut last = NONE;
+        let mut required = 0;
         for p in 1..=g.n {
             // 前半に右 ID ごとの最安語、後半に左 ID ごとの計算済みの語を置く。
             // 終わる語と始まる語は重ならないので、合わせて NODES 以内。
             let mut nr = 0;
             for i in g.ending(p) {
+                let w = &g.nodes[i];
+                if (w.start as usize) < required || w.cost == user::LIST_ONLY {
+                    continue;
+                }
                 let mut k = 0;
                 while k < nr && g.nodes[self.scratch[k] as usize].right != g.nodes[i].right {
                     k += 1
@@ -71,6 +76,9 @@ impl Path {
                 }
                 min
             };
+            if cut[p] == 1 {
+                required = p
+            }
             if p == g.n {
                 last = best(g, &self.scratch[..nr], 0).1;
                 break;
@@ -115,11 +123,13 @@ impl Path {
             let nd = g.nodes[i as usize];
             let p = nd.start as usize;
             if p == 0
-                || boundary(
-                    prev,
-                    t.flags(nd.left),
-                    g.codes[p - 1] == 0 && g.codes[p] == 0,
-                )
+                || cut[p] == 1
+                || (cut[p] == 0
+                    && boundary(
+                        prev,
+                        t.flags(nd.left),
+                        g.codes[p - 1] == 0 && g.codes[p] == 0,
+                    ))
             {
                 if ns == self.segments.len() {
                     return Err(FULL);

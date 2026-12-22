@@ -9,15 +9,14 @@ pub struct Node {
     pub left: u16,
     pub right: u16,
     pub cost: u16,
-    #[allow(dead_code)] // B3 が経路の表記を取り出す位置。
     pub surface: u16,
     pub start: u8,
     pub end: u8,
 }
 #[derive(Clone, Copy)]
-struct Mark {
-    nodes: u16,
-    bytes: u16,
+pub(super) struct Mark {
+    pub nodes: u16,
+    pub bytes: u16,
 }
 
 pub struct Lattice {
@@ -25,17 +24,18 @@ pub struct Lattice {
     pool: [u8; 24 * 1024],
     pub n: usize,
     pub codes: [u8; CHARS],
-    chars: [u32; CHARS],
+    pub chars: [u32; CHARS],
     // marks[e] は e 字目までの格子の末尾。ext[p] の bit L は p から L 字の続きあり。
-    marks: [Mark; CHARS + 1],
+    pub(super) marks: [Mark; CHARS + 1],
     ext: [u16; CHARS],
+    pub added: usize,
 }
 
 impl Lattice {
     pub fn ending(&self, e: usize) -> core::ops::Range<usize> {
         self.marks[e - 1].nodes as usize..self.marks[e].nodes as usize
     }
-    fn push(
+    pub(super) fn push(
         &mut self,
         start: usize,
         end: usize,
@@ -69,6 +69,7 @@ impl Lattice {
     }
     pub fn feed(&mut self, s: KkcSetup, input: &str) -> Result<i32, i32> {
         let table = s.table()?;
+        self.clear_users();
         let mut chars = input.chars().peekable();
         let mut m = 0;
         while m < self.n && chars.peek().map(|&c| c as u32) == Some(self.chars[m]) {
@@ -116,5 +117,12 @@ impl Lattice {
             self.n = e;
         }
         Ok(self.n as i32)
+    }
+}
+
+impl Lattice {
+    pub fn text(&self, i: usize) -> &[u8] {
+        let p = (self.nodes[i].surface & 0x7fff) as usize;
+        &self.pool[p + 1..p + 1 + self.pool[p] as usize]
     }
 }

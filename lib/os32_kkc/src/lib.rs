@@ -1,5 +1,9 @@
 #![cfg_attr(not(test), no_std)]
 use core::slice;
+mod cand;
+mod user;
+pub use cand::{kkc_cands, kkc_head, kkc_text};
+pub use user::kkc_add_word;
 mod conn;
 mod dict;
 mod kana;
@@ -43,6 +47,15 @@ pub struct Kkc {
     exact: dict::Candidates,
     lattice: lattice::Lattice,
     path: path::Path,
+    segments: usize,
+    list: cand::List,
+}
+impl Kkc {
+    fn invalidate(&mut self) {
+        self.list.count = 0;
+        self.exact.count = 0;
+        self.segments = 0;
+    }
 }
 
 #[inline(always)]
@@ -115,26 +128,10 @@ pub unsafe extern "C" fn kkc_exact(k: *mut Kkc, p: *const u8, n: u32) -> i32 {
     if p.is_null() || n > 4 * CHARS as u32 {
         return ARG;
     }
+    k.list.count = 0;
     k.exact
         .find(k.setup, slice::from_raw_parts(p, n as usize))
         .unwrap_or_else(|e| e)
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn kkc_text(k: *const Kkc, i: u32, p: *mut u8, cap: u32) -> i32 {
-    let Some(k) = k.as_ref() else { return ARG };
-    let Some(t) = k.exact.text(i as usize) else {
-        return ARG;
-    };
-    if cap as usize <= t.len() {
-        return FULL;
-    }
-    if p.is_null() {
-        return ARG;
-    }
-    p.copy_from_nonoverlapping(t.as_ptr(), t.len());
-    *p.add(t.len()) = 0;
-    t.len() as i32
 }
 
 #[no_mangle]
@@ -143,6 +140,7 @@ pub unsafe extern "C" fn kkc_feed(k: *mut Kkc, p: *const u8, n: u32) -> i32 {
     if p.is_null() || n > 4 * CHARS as u32 {
         return ARG;
     }
+    k.invalidate();
     kana::input(slice::from_raw_parts(p, n as usize))
         .and_then(|s| k.lattice.feed(k.setup, s))
         .unwrap_or_else(|e| e)
@@ -156,22 +154,24 @@ pub unsafe extern "C" fn kkc_convert(
     max: u32,
 ) -> i32 {
     let Some(k) = k.as_mut() else { return ARG };
-    if cut.is_null()
-        || slice::from_raw_parts(cut, k.lattice.n + 1)
-            .iter()
-            .any(|&v| v != 0)
-    {
+    if cut.is_null() {
         return ARG;
     }
+    let cut = slice::from_raw_parts(cut, k.lattice.n + 1);
+    if cut.iter().any(|&v| v > 2) || cut[0] == 2 || cut[k.lattice.n] == 2 {
+        return ARG;
+    }
+    k.invalidate();
     match k
         .setup
         .table()
-        .and_then(|t| k.path.convert(&mut k.lattice, t))
+        .and_then(|t| k.path.convert(&mut k.lattice, t, cut))
     {
         Err(e) => e,
         Ok(n) if n > max as usize => FULL,
         Ok(_) if out.is_null() => ARG,
         Ok(n) => {
+            k.segments = n;
             out.copy_from_nonoverlapping(k.path.segments.as_ptr(), n);
             n as i32
         }

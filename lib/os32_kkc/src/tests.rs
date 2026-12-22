@@ -81,6 +81,90 @@ fn conversion() {
         assert_eq!(k.lattice.nodes[0].left, 2);
         assert_eq!(feed(&mut k, "A"), 1);
         assert_eq!(k.lattice.nodes[0].left, 1);
+        let add = |k: &mut Kkc, y: &str, t: &str| {
+            kkc_add_word(k, y.as_ptr(), y.len() as u32, t.as_ptr(), t.len() as u32)
+        };
+        let check = |k: &Kkc, i: u32, t: &str| {
+            let mut buf = [77; 64];
+            assert_eq!(kkc_text(k, i, buf.as_mut_ptr(), 64), t.len() as i32);
+            assert_eq!(&buf[..t.len()], t.as_bytes());
+            assert_eq!(buf[t.len()], 0);
+        };
+        let mut cut = [0; 128];
+        assert_eq!(feed(&mut k, "あい"), 2);
+        cut[1] = 1;
+        assert_eq!(
+            kkc_convert(&mut k, cut.as_ptr(), out.as_mut_ptr().cast(), 24),
+            2
+        );
+        assert_eq!(&out[..2], &[0, 1]);
+        assert_eq!(convert(&mut k, &mut out, 24), 1);
+        assert_eq!(feed(&mut k, "かき"), 2);
+        cut[1] = 2;
+        assert_eq!(
+            kkc_convert(&mut k, cut.as_ptr(), out.as_mut_ptr().cast(), 24),
+            1
+        );
+        assert_eq!(kkc_cands(&mut k, 0), 3);
+        check(&k, 2, "カキ");
+        cut[1] = 3;
+        assert_eq!(
+            kkc_convert(&mut k, cut.as_ptr(), out.as_mut_ptr().cast(), 24),
+            ARG
+        );
+        assert_eq!(feed(&mut k, "かさ"), 2);
+        assert_eq!(add(&mut k, "さ", "差"), 1);
+        assert_eq!(convert(&mut k, &mut out, 24), 1, "particle path");
+        assert_eq!(kkc_cands(&mut k, 0), 4);
+        check(&k, 0, "かさ");
+        check(&k, 1, "か差");
+        check(&k, 2, "かさ");
+        check(&k, 3, "カサ");
+        assert_eq!(feed(&mut k, "さ"), 1);
+        assert_eq!(add(&mut k, "さ", "差"), 1);
+        assert_eq!(convert(&mut k, &mut out, 24), 1);
+        assert_eq!(kkc_cands(&mut k, 0), 4);
+        check(&k, 0, "差");
+        assert_eq!(
+            k.lattice.nodes[k.path.words[0] as usize].left, 6,
+            "particle path"
+        );
+        assert_eq!(feed(&mut k, "あさ"), 2);
+        assert_eq!(add(&mut k, "あ", "阿"), 1);
+        assert_eq!(add(&mut k, "あ", "亜"), 1);
+        assert_eq!(convert(&mut k, &mut out, 24), 1);
+        let first = k.lattice.nodes[k.path.words[0] as usize];
+        assert_eq!((first.left, first.right, first.cost), (2, 1, 0));
+        assert_eq!(
+            k.lattice
+                .ending(1)
+                .filter(|&i| k.lattice.nodes[i].cost == 0)
+                .count(),
+            1
+        );
+        assert_eq!(kkc_cands(&mut k, 0), 5);
+        check(&k, 0, "阿さ");
+        check(&k, 1, "亜さ");
+        let mut y = [77; 4];
+        let mut t = [77; 4];
+        assert_eq!(kkc_head(&k, 0, y.as_mut_ptr(), 4, t.as_mut_ptr(), 3), FULL);
+        assert_eq!((y, t), ([77; 4], [77; 4]));
+        assert_eq!(kkc_head(&k, 0, y.as_mut_ptr(), 4, t.as_mut_ptr(), 4), 0);
+        assert_eq!(&y, "あ\0".as_bytes());
+        assert_eq!(&t, "阿\0".as_bytes());
+        assert_eq!(kkc_head(&k, 4, y.as_mut_ptr(), 4, t.as_mut_ptr(), 4), 0);
+        assert_eq!((y[0], t[0]), (0, 0));
+        assert_eq!(feed(&mut k, "かかかか"), 4);
+        assert_eq!(add(&mut k, "かか", "加"), 3);
+        assert_eq!(convert(&mut k, &mut out, 24), 2);
+        assert_eq!(feed(&mut k, "かかか"), 3);
+        assert_eq!(convert(&mut k, &mut out, 24), 3);
+        assert_eq!(feed(&mut k, "あう"), 2);
+        assert_eq!(convert(&mut k, &mut out, 24), 1);
+        assert_eq!(kkc_cands(&mut k, 0), 32);
+        check(&k, 1, "会1");
+        check(&k, 29, "会29");
+        check(&k, 31, "アウ");
         assert_eq!(feed(&mut k, &"あう".repeat(30)), FULL);
         assert_eq!(feed(&mut k, &"お".repeat(44)), FULL);
         assert_eq!(feed(&mut k, &"か".repeat(127)), 127);
