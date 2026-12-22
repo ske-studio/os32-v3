@@ -38,7 +38,7 @@ def verify(config):
         run("gcc", "-ffunction-sections", "-D__cdecl=", "-Isdk/include/os32", "-Isdk/include",
             "-Isys/include", "-c", "lib/utf8.c", "-o", out / "utf8.o")
         exe = out / "gshell-tests"
-        rustc("--test", "-O", "-C", f"link-arg={out}/utf8.o", "--extern", f"os32api={out}/libos32api.rlib",
+        rustc("--test", "--cfg", 'feature="lanstim"', "-O", "-C", f"link-arg={out}/utf8.o", "--extern", f"os32api={out}/libos32api.rlib",
               "--extern", f"os32_font={out}/libos32_font.rlib", lib, "-o", exe)
         result = subprocess.run([exe, "--test-threads=1"], stdout=subprocess.PIPE, text=True)
         if result.returncode or "wm_gx::draw_and_present ... ok" not in result.stdout:

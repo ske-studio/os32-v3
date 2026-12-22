@@ -354,7 +354,7 @@ $(PPC_USER_OUT)/fp_probe.bin: $(PPC_USER_OUT)/fp_probe.raw $(PPC_USER_OUT)/fp_pr
 # The resident shell uses the fixed break backend and the complete command set.
 PPC_RES_DIR := $(PPC_USER_OUT)/resident
 PPC_RES_SRC := \
-	$(wildcard userland/shell/*.c) \
+	$(SHELL_SRC) \
 	$(wildcard userland/lib/save/*.c) \
 	sys/dev/pci/pci_decode.c \
 	sys/fs/pc98pt.c \
@@ -402,12 +402,12 @@ PPC_GUI_LIB := $(PPC_RES_DIR)/cargo/powerpc-os32-none/release/libgshell.a
 PPC_GSHELL_DIR ?= userland/gshell
 PPC_GUI_TRIAL ?= d-input
 $(PPC_GUI_LIB): ppc-gshell-cargo
-	cd $(PPC_GSHELL_DIR) && PPC_GUI_TRIAL="$(PPC_GUI_TRIAL)" PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release $(if $(filter 1,$(PPC_C_GUI)),--features c_gui_accept) --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_RES_DIR)/cargo)
+	cd $(PPC_GSHELL_DIR) && PPC_GUI_TRIAL="$(PPC_GUI_TRIAL)" PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release $(if $(filter 1,$(PPC_C_GUI)),--features c_gui_accept) $(if $(LANSTIM),--features lanstim) --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_RES_DIR)/cargo)
 
-	@if ! test -f $(@D)/.c-gui-mode || [ "$$(cat $(@D)/.c-gui-mode)" != "[$(PPC_C_GUI) $(PPC_GUI_TRIAL)]" ]; then \
-		echo "[$(PPC_C_GUI) $(PPC_GUI_TRIAL)]" > $(@D)/.c-gui-mode; touch "$@"; fi
+	@if ! test -f $(@D)/.c-gui-mode || [ "$$(cat $(@D)/.c-gui-mode)" != "[$(PPC_C_GUI) $(PPC_GUI_TRIAL) $(LANSTIM)]" ]; then \
+		echo "[$(PPC_C_GUI) $(PPC_GUI_TRIAL) $(LANSTIM)]" > $(@D)/.c-gui-mode; touch "$@"; fi
 
-$(PPC_USER_OUT)/gshell.elf: $(PPC_RES_DIR)/userland/shell/lanbench_session.o $(PPC_RES_DIR)/userland/shell/bootcfg.o $(filter-out $(PPC_USER_OUT)/syscalls.o,$(PPC_USER_CRT)) $(PPC_RES_DIR)/sdk/crt/syscalls.o $(PPC_RES_DIR)/sdk/allocator/nano_adapter.o $(PPC_GUI_OBJ) $(PPC_GUI_LIB) $(PPC_GFX2) $(PPC_RES_DIR)/app_sys.ld
+$(PPC_USER_OUT)/gshell.elf: $(if $(LANSTIM),$(PPC_RES_DIR)/userland/shell/lanbench_session.o) $(PPC_RES_DIR)/userland/shell/bootcfg.o $(filter-out $(PPC_USER_OUT)/syscalls.o,$(PPC_USER_CRT)) $(PPC_RES_DIR)/sdk/crt/syscalls.o $(PPC_RES_DIR)/sdk/allocator/nano_adapter.o $(PPC_GUI_OBJ) $(PPC_GUI_LIB) $(PPC_GFX2) $(PPC_RES_DIR)/app_sys.ld
 	$(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) --no-undefined --gc-sections -z noexecstack -T $(PPC_RES_DIR)/app_sys.ld -Map=$(@:.elf=.map) -o $@ $(filter %.o %.a,$^) -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) -lc -lgcc
 
 $(PPC_USER_OUT)/gshell.raw: $(PPC_USER_OUT)/gshell.elf
@@ -421,7 +421,7 @@ $(PPC_USER_OUT)/gshell.bin: $(PPC_USER_OUT)/gshell.raw $(PPC_USER_OUT)/gshell.el
 
 # The shell uses a private profile and object tree, isolated from x86 artifacts.
 PPC_SH_DIR := $(PPC_USER_OUT)/sh
-PPC_SH_SRC := $(wildcard userland/shell/*.c)
+PPC_SH_SRC := $(filter-out userland/shell/lanbench_session.c,$(SHELL_SRC))
 PPC_SH_OBJ := $(patsubst userland/shell/%.c,$(PPC_SH_DIR)/shell/%.o,$(PPC_SH_SRC))
 PPC_SH_OBJ += $(PPC_SH_DIR)/hd_drive.o
 $(PPC_SH_DIR)/hd_drive.o: sys/platform/powermac/hd_drive.c
@@ -461,6 +461,10 @@ $(PPC_RES_DIR)/userland/shell/main.o $(PPC_SH_DIR)/shell/main.o: userland/shell/
 
 .PHONY: sh
 sh: $(PPC_USER_OUT)/sh.bin
+
+PPC_RSH := rshell.o rshell_lan.o
+$(addprefix $(PPC_RES_DIR)/userland/shell/,$(PPC_RSH)): private PPC_USER_FLAGS += $(if $(LANSTIM),-DLANSTIM)
+$(addprefix $(PPC_RES_DIR)/userland/shell/,$(PPC_RSH)): $(KB_OUT)/config/input-measure.flags
 
 $(PPC_SH_DIR)/shell/%.o: userland/shell/%.c $(PPC_SH_MUT_FILE) $(PPC_SH_PROFILE) userland/ppc/sh/profile.h
 	@mkdir -p $(@D)

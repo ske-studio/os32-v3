@@ -1,4 +1,4 @@
-"""期待の出所: LAN_BULK_DESIGN 追記 (2026-12-19) H1・N2、確定の E0b の欠けの補い"""
+"""期待の出所: LAN_BULK_DESIGN 縮め §3・§5、docs/design/net/nic.md"""
 from pathlib import Path
 import subprocess
 import sys

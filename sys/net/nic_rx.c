@@ -14,19 +14,15 @@
 struct RxQueue {
     u8 (*frames)[RX_FRAME_BYTES];
     u32 *lengths;
-    u8 *order;
+    u32 slots, head;
     u32 count;
 };
 static u8 sfs_frames[SFS_SLOTS][RX_FRAME_BYTES], link_frames[LINK_SLOTS][RX_FRAME_BYTES];
 static u32 sfs_lengths[SFS_SLOTS], link_lengths[LINK_SLOTS];
-static u8 sfs_order[SFS_SLOTS] = {0, 1, 2, 3};
-static u8 link_order[LINK_SLOTS] = {
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22
-};
 static struct RxQueue sfs_queue = { .frames = sfs_frames, .lengths = sfs_lengths,
-                                    .order = sfs_order };
+                                    .slots = SFS_SLOTS };
 static struct RxQueue link_queue = { .frames = link_frames, .lengths = link_lengths,
-                                     .order = link_order };
+                                     .slots = LINK_SLOTS };
 static u8 rx_frame[RX_FRAME_BYTES];
 /* Overflow counters remain cumulative across protocol queue resets. */
 u32 net_rx_sfs_dropped, net_rx_link_dropped;
@@ -51,11 +47,8 @@ u32 net_rx_demux_budget(const struct NetNicOps *ops, const u8 local[6],
     static const u8 broadcast[ETH_ALEN] = {255, 255, 255, 255, 255, 255};
     u32 count = 0;
     for (;;) {
-        /* A full link queue leaves incoming frames in the NIC. Normal drains
-         * use link_dispatch_fg or the legacy link_tick until E0c. Rescue
-         * takes only legacy control frames. SFS drops newest when full. */
+        /* Leave frames in the NIC when link is full. SFS drops newest. */
         if (link_queue.count == LINK_SLOTS) { net_rx_schedule(); break; }
-        /* Include clock costs, preserving the guarantee if rescue cannot run. */
         if (!rx_work_take(b)) { net_rx_schedule(); break; }
         if (!(tick_budget_peek(tick_budget_cnt(IRQ0_SLOT_BUDGET_US / 2),
                                tick_budget_cnt(NET_TAIL_RX_US)) &&
@@ -86,7 +79,9 @@ u32 net_rx_demux_budget(const struct NetNicOps *ops, const u8 local[6],
             net_rx_sfs_dropped++;
             continue;
         }
-        u32 tail = q->order[q->count];
+        /* An IRQ take during the copy advances head and decrements count,
+         * leaving this tail unchanged modulo slots. */
+        u32 tail = (q->head + q->count) % q->slots;
         irq_restore(flags);
         BULK_OBSERVE(unsigned long long copy_start = bulk_stamp();)
         kmemcpy(q->frames[tail], rx_frame, len);
@@ -117,19 +112,16 @@ u32 net_rx_queued(u16 protocol)
     return q ? q->count : 0;
 }
 
-/* IF is clear. Keep free slots in order too, so an enqueue copying into
- * the first free slot can still publish it after an interrupt takes a frame. */
-static int take_slot(struct RxQueue *q, u32 slots, u32 pos, void *out, u32 cap, u32 *len)
+/* IF is clear. */
+static int take_slot(struct RxQueue *q, void *out, u32 cap, u32 *len)
 {
-    u32 slot = q->order[pos];
+    u32 slot = q->head;
     *len = q->lengths[slot];
     if (cap < *len) return OS32_ERR_NOSPC;
     BULK_OBSERVE(unsigned long long copy_start = bulk_stamp();)
     kmemcpy(out, q->frames[slot], *len);
-    BULK_OBSERVE(if (slots == LINK_SLOTS) bulk_end(BP_LINK_COPY, copy_start);)
-    for (u32 i = pos; i + 1 < slots; i++)
-        q->order[i] = q->order[i + 1];
-    q->order[slots - 1] = slot;
+    BULK_OBSERVE(if (q->slots == LINK_SLOTS) bulk_end(BP_LINK_COPY, copy_start);)
+    q->head = (slot + 1) % q->slots;
     q->count--;
     return 0;
 }
@@ -140,24 +132,7 @@ int net_rx_take(u16 protocol, void *out, u32 cap, u32 *len)
     if (!q || !out || !len) return OS32_ERR_INVAL;
     if (!q->count) net_nic_poll_once();
     unsigned int flags = irq_save();
-    int rc = q->count ? take_slot(q, protocol == NET_RX_SFS ? SFS_SLOTS : LINK_SLOTS, 0, out, cap, len) : OS32_ERR_AGAIN;
-    irq_restore(flags);
-    return rc;
-}
-
-int net_rx_take_match(u16 protocol, int (*match)(const u8 *frame, u32 len),
-                      void *out, u32 cap, u32 *len)
-{
-    if (protocol != NET_RX_LINK || !match || !out || !len) return OS32_ERR_INVAL;
-    unsigned int flags = irq_save();
-    int rc = OS32_ERR_AGAIN;
-    for (u32 i = 0; i < link_queue.count; i++) {
-        u32 slot = link_order[i];
-        if (match(link_frames[slot], link_lengths[slot])) {
-            rc = take_slot(&link_queue, LINK_SLOTS, i, out, cap, len);
-            break;
-        }
-    }
+    int rc = q->count ? take_slot(q, out, cap, len) : OS32_ERR_AGAIN;
     irq_restore(flags);
     return rc;
 }
@@ -167,9 +142,8 @@ void net_rx_reset(u16 protocol)
     unsigned int flags = irq_save();
     struct RxQueue *q = rx_queue(protocol);
     if (q && !net_rx_defer_reset(protocol)) {
-        u32 slots = protocol == NET_RX_SFS ? SFS_SLOTS : LINK_SLOTS;
+        q->head = 0;
         q->count = 0;
-        for (u32 i = 0; i < slots; i++) q->order[i] = i;
     }
     irq_restore(flags);
 }

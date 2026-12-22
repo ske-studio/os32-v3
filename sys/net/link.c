@@ -312,13 +312,6 @@ static void link_resync(void)
         link_start_hello(link_sess, (u16)(link_epoch + 1));
 }
 
-static int link_legacy_op(const u8 *frame, u32 len)
-{
-    if (len < LINK_ETH_HDR_LEN + LINK_HDR_LEN) return 0;
-    u8 op = frame[LINK_ETH_HDR_LEN + LINK_OFF_OP];
-    return op >= LINK_OP_HELLO && op <= LINK_OP_NOTIFY;
-}
-
 #include "link_rx.inc"
 
 /* ======================================================================== */
@@ -581,7 +574,7 @@ static void link_tx_kick(void)
 void link_tick(void)
 {
     if (!link_ready) return;
-    link_rx_pump(0);
+    link_rx_pump();
     link_host_deadlines();
     link_timers();
     link_tx_round();

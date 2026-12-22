@@ -21,7 +21,7 @@ def check(config):
                         "-Isys/platform/powermac", "-Isys/include", "-Iuserland/lib",
                         "-Ilib", "-Iuserland/shell", "-Iuserland/lib/filer", fixture / "entry.S",
                         fixture / "rshell_repeat.c", "userland/shell/serial_watchdog.c",
-                        "userland/shell/rshell_lan.c", "userland/shell/lanbench_session.c", "sys/net/link_notify.c",
+                        "userland/shell/rshell_lan.c", "sys/net/link_notify.c",
                         "-lc", "-lnosys", "-lgcc", "-o", exe], check=True)
         rc = subprocess.run(["qemu-ppc", exe], timeout=10).returncode
         if rc == 2:

@@ -24,13 +24,14 @@
 
 ## 受信の振り分け (`sys/net/nic_rx.c`)
 
-- 待ち行列はプロトコルごとに 4 枠 × 1514B (FCS なしのフレーム全体) を静的に持つ (`NET_RX_SFS`・`NET_RX_LINK`、EtherType ではない論理の番号)。
+- link は 23 枠、SFS は 4 枠の独立した環状 FIFO。1 枠は FCS を除くフレーム全体 (1514 B)。
+- 末尾は `(head + count) % slots`。コピーの途中で割り込みが先頭を取っても head が一つ進み count が一つ減るので末尾は変わらない。コピー後に割り込みを止めて長さと count を公開する。取り出しは成功時だけ先頭を進める。
 - `net_rx_demux_budget()` の判定の順: Ethernet の長さ → EtherType 0x88B5 → 固定 peer なら送り手 → 宛先 (自分宛て、または broadcast) → payload の先頭 3 バイト。
 - **SFS かどうかは 3 バイト全体 (`05 53 46`) で決める。** link の EOF (op=5) と SFS の ENQ (0x05) は同じ値なので、先頭 1 バイトで判定してはいけない。ホスト側の `tools/lan_bridge.py` も同じ 3 バイトで SFS を link へ通さない。
 - broadcast を受けるのは link の HELLO だけ。SFS は自分宛てだけ。
 - link の待ち行列が満杯の間はフレームを NIC に残す (link は前景の一巡ごとに取り出すので、ACK や応答の連続を捨てない)。SFS の待ち行列は読み手がいないと満杯のままになり得るので、満杯なら新着を捨てて `net_rx_sfs_dropped` に数える。
 - `net_rx_take()`: 空なら 1 回だけ受信を進めてから取る。0 / 空 `AGAIN` / 容量不足 `NOSPC` (`*len` に要る長さ、消費しない) / 不明なプロトコル `INVAL`。link は進めない (link を進めるのは前景の一巡の `link_dispatch_fg()` だけ)。
-- `net_rx_reset(protocol)` は指定した行列だけを捨てる (受信の処理中なら終わってから)。
+- `net_rx_reset(protocol)` は指定した行列の head と count だけを 0 に戻して空にする (受信の処理中なら終わってから)。
 
 ## 受信を誰がいつ進めるか
 
@@ -42,6 +43,6 @@
 
 ## 確かめ
 
-- `test_hostsvc_nic.py (旧版 144988ea1d46)`・`test_hostsvc_nic_rx.py` (3 バイトの判定、EOF=5 を SFS にしない、片方の満杯が他方を止めない)。
+- `test_hostsvc_nic.py (旧版 144988ea1d46)`・`test_hostsvc_nic_rx.py` (3 バイトの判定、EOF=5 を SFS にしない、SFS 満杯時も link を受信)。
 - `test_hostsvc_link_core.py`・`test_hostsvc_lgy98.py`・`test_hostsvc_lgy98_attach.py`・`test_hostsvc_e82557.py` (装置の登録と選択、LGY の無い機械で 82557 の lan.mod の輸入が解決する)。
 - 共通の土台は `hostsvc_fixture.h (旧版 b120953abc20)` (libc なし ILP32、偽の adapter・時計・IF)。

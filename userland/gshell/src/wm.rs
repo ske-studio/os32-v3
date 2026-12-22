@@ -927,6 +927,7 @@ pub fn flush_present() -> i32 {
     rc
 }
 
+#[cfg(feature = "lanstim")]
 /// Render the eight-digit LAN request ID and confirm its transfer to VRAM.
 pub fn present_lanbench(st: &mut GuiState, id: &[u8]) -> bool {
     if !st.inited || crate::fullscreen::active() || st.screen_w < 64 || st.screen_h < taskbar::TASKBAR_H {

@@ -21,7 +21,7 @@ LINE = re.compile(r"trial=(\d+) op=(\d+) offset=0 cold=0 elapsed_us=(\d+) "
                   r"empty_us=0 bytes=(\d+) crc32=(\d+) result=(-?\d+)")
 
 
-def rows(output, count, direction, size):
+def rows(output, count, direction, size, returncode=0):
     samples = {}
     hz = ""
     trial = None
@@ -30,7 +30,7 @@ def rows(output, count, direction, size):
         if line.startswith("tick_hz="):
             value = line[8:]
             hz = int(value) if value.isdecimal() else ""
-        if trial is not None and line.startswith("READ=1 "):
+        if not returncode and trial is not None and line.startswith("READ=1 "):
             fields = dict(pair.split("=") for pair in line.split()[1:])
             for name in PROBE:
                 samples[trial]["probe_elapsed_us" if name == "elapsed_us" else name] = int(fields[name])
@@ -43,6 +43,8 @@ def rows(output, count, direction, size):
         if trial in samples or not 1 <= trial <= count or op != OPS[direction]:
             raise ValueError("unexpected trial")
         expected = 0 if direction == "baseline" else size
+        if returncode and not result:
+            result = -1
         if not result and (not elapsed or actual != expected):
             result = -2
         samples[trial] = dict(trial=trial, tick_hz=hz, bytes=actual, elapsed_us=elapsed,
@@ -164,10 +166,24 @@ def foreground_trial(a, direction, dest):
     return sample
 
 
+def bench_command(a, args):
+    if a.port:
+        return [sys.executable, str(Path(__file__).with_name("rshell_serial.py")),
+                "--port", a.port, "--sfs-lan", "--timeout", str(a.timeout),
+                "cmd", "sfs run " + " ".join(args)]
+    cmd = [sys.executable, str(Path(__file__).with_name("rshell.py")),
+           "--transport", "lan", "--timeout", str(a.timeout)]
+    if a.endpoint:
+        cmd += ["--endpoint", a.endpoint]
+    return cmd + ["cmd", *args]
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mode", required=True, choices=("baseline", "legacy", "bulk"))
-    p.add_argument("--stim", choices=("rshell", "gshell"))
+    route = p.add_mutually_exclusive_group()
+    route.add_argument("--stim", choices=("rshell", "gshell"), help="測定像専用の LAN 刺激")
+    route.add_argument("--port", help="serial port for sfs run over LAN (default: LAN rshell with mounted /host)")
     p.add_argument("--csv", required=True, type=Path)
     p.add_argument("--machine")
     p.add_argument("--nic")
@@ -198,14 +214,10 @@ def main(argv=None):
         writer = csv.DictWriter(f, FIELDS)
         writer.writeheader()
         for direction in (("baseline",) if a.mode == "baseline" else ("read", "write")):
-            cmd = [sys.executable, str(Path(__file__).with_name("rshell.py")),
-                   "--transport", "lan", "--timeout", str(a.timeout)]
-            if a.endpoint:
-                cmd += ["--endpoint", a.endpoint]
             trials = []
             dest = ""
             for trial in range(1, a.repeat + 1):
-                args = ["cmd", "lanbench", direction, "--repeat", "1"]
+                args = ["lanbench", direction, "--repeat", "1"]
                 if direction == "baseline":
                     args += ["--seconds", str(a.seconds)]
                 else:
@@ -221,8 +233,8 @@ def main(argv=None):
                 if a.stim:
                     sample = foreground_trial(a, direction, dest)
                 else:
-                    run = subprocess.run(cmd + args, stdout=subprocess.PIPE, text=True)
-                    sample = rows(run.stdout if not run.returncode else "", 1, direction, a.bytes)[0]
+                    run = subprocess.run(bench_command(a, args), stdout=subprocess.PIPE, text=True)
+                    sample = rows(run.stdout, 1, direction, a.bytes, run.returncode)[0]
                 if direction == "write" and not sample["result"]:
                     length = crc = 0
                     try:

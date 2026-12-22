@@ -106,7 +106,11 @@ userland/lib/rt/dbgserial.o: userland/lib/rt/dbgserial.c userland/lib/rt/dbgseri
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
 
 # Default images retain the paths consumed by deployment; alternate builds stay isolated.
-RESIDENT_OUT = $(if $(filter-out build/out,$(BUILD_OUT)),$(BUILD_OUT)/resident,userland)
+RESIDENT_OUT = $(if $(LANSTIM),$(BUILD_OUT)/lanstim,$(if $(filter-out build/out,$(BUILD_OUT)),$(BUILD_OUT)/resident,userland))
+ifneq ($(LANSTIM),)
+userland/shell.bin userland/gshell.bin:
+	cp $< $@
+endif
 ifneq ($(RESIDENT_OUT),userland)
 .PHONY: userland/shell.bin userland/gshell.bin
 userland/shell.bin: $(RESIDENT_OUT)/shell.bin
@@ -118,9 +122,17 @@ $(RESIDENT_OUT)/%.bin: $(RESIDENT_OUT)/%.raw $(RESIDENT_OUT)/%.elf build/app.con
 	_opts=""; if [ "$*" = "gshell" ]; then _opts="--gfx"; fi; \
 	python3 sdk/mkos32x.py $< $@ --elf $(RESIDENT_OUT)/$*.elf --api $$_api --heap 0 $$_opts
 endif
+ifneq ($(LANSTIM)$(filter userland,$(RESIDENT_OUT)),)
+# Repackage the deployment paths only when the measurement mode has changed.
+SHELL_MODE = build/out/shell.mode
+$(SHELL_MODE): FORCE
+	@mkdir -p $(@D)
+	@if [ "$$(cat $@ 2>/dev/null)" != "[$(LANSTIM)]" ]; then echo "[$(LANSTIM)]" > $@; fi
+userland/shell.bin userland/gshell.bin: $(SHELL_MODE)
+endif
 
 # === Shell Module ===
-SHELL_SRC = $(wildcard userland/shell/*.c)
+SHELL_SESSION = $(if $(LANSTIM),$(RESIDENT_OUT)/shell/lanbench_session.o)
 INST_HDRS = \
 	sys/platform/$(PLATFORM)/platform_install_layout.h \
 	sys/include/platform_install_boot.h \
@@ -161,6 +173,14 @@ SHELL_DEPS = \
 	lib/crc32_core.inc \
 	$(wildcard userland/shell/*.inc)
 
+ifneq ($(LANSTIM),)
+SHELL_MEASURE_OBJ := $(addprefix userland/shell/,rshell.o rshell_lan.o lanbench_session.o)
+SHELL_OBJ := $(filter-out $(SHELL_MEASURE_OBJ),$(SHELL_OBJ)) $(SHELL_MEASURE_OBJ:userland/%=$(RESIDENT_OUT)/%)
+$(RESIDENT_OUT)/shell/%.o: userland/shell/%.c $(SHELL_DEPS) | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(PROGRAM_FLAGS) -DLANSTIM -Iuserland/shell $(INC_libos32filer) -c $< -o $@
+endif
+
 userland/shell/%.o: userland/shell/%.c $(SHELL_DEPS) | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -Iuserland/shell $(INC_libos32filer) -c $< -o $@
 
@@ -194,7 +214,7 @@ $(RESIDENT_OUT)/shell.elf: $(BUILD_OUT)/app_sys.ld $(CRT0_RESIDENT_OBJ) $(SHELL_
 # 一致」なので、出力先もフラグも常駐側とは完全に分ける。
 # 追加 OBJ (FILER_DRAW_OBJ / -los32save) は常駐と同じものをリンクする。
 SH_OBJDIR = userland/shell/sh_obj
-SH_OBJ = $(addprefix $(SH_OBJDIR)/,$(SHELL_INSTALL_OBJ)) $(patsubst userland/shell/%.c,$(SH_OBJDIR)/%.o,$(SHELL_SRC))
+SH_OBJ = $(addprefix $(SH_OBJDIR)/,$(SHELL_INSTALL_OBJ)) $(patsubst userland/shell/%.c,$(SH_OBJDIR)/%.o,$(filter-out userland/shell/lanbench_session.c,$(SHELL_SRC)))
 
 $(addprefix $(SH_OBJDIR)/,$(SHELL_INSTALL_OBJ)): $(SH_OBJDIR)/%.o: sys/platform/$(PLATFORM)/%.c $(INST_HDRS) | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(@D)
@@ -250,19 +270,22 @@ GSHELL_LIB = $(GSHELL_DIR)/target/$(basename $(notdir $(SDK_TARGET_RUST)))/relea
 # 既定は空 = 製品 build。fixture 版の配備は `make gshell GSHELL_FEATURES=r1_fixture`
 # の後に deploy する (deploy の programs は gshell を組み直さない)。
 GSHELL_FEATURES ?=
+ifneq ($(LANSTIM),)
+override GSHELL_FEATURES += lanstim
+endif
 GSHELL_FEATURE_STAMP = $(GSHELL_DIR)/target/.os32-features
 $(GSHELL_LIB): FORCE $(RUST_KAPI_RS)
-	cd $(GSHELL_DIR) && OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release $(if $(GSHELL_FEATURES),--features $(GSHELL_FEATURES))
+	cd $(GSHELL_DIR) && OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release $(if $(GSHELL_FEATURES),--features "$(GSHELL_FEATURES)")
 	@# cargo は feature を切り替えると前の build の成果物を古い mtime のまま戻す
 	@# (hard link) ので、feature が前回と違うときだけ時刻を進めて gshell.elf を組み直す。
 	@if [ "$$(cat $(GSHELL_FEATURE_STAMP) 2>/dev/null)" != "[$(GSHELL_FEATURES)]" ]; then \
 		echo "[$(GSHELL_FEATURES)]" > $(GSHELL_FEATURE_STAMP); touch $@; fi
 
-$(RESIDENT_OUT)/gshell.elf: userland/shell/lanbench_session.o userland/shell/bootcfg.o $(BUILD_OUT)/app_sys.ld $(CRT0_RESIDENT_OBJ) $(GSHELL_LIB) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ)
+$(RESIDENT_OUT)/gshell.elf: $(SHELL_SESSION) userland/shell/bootcfg.o $(BUILD_OUT)/app_sys.ld $(CRT0_RESIDENT_OBJ) $(GSHELL_LIB) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ)
 	@mkdir -p $(@D)
 	$(LD) -m elf_i386 -T $(BUILD_OUT)/app_sys.ld -nostdlib --nmagic --gc-sections --allow-multiple-definition \
 		-L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib -L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0 \
-		-o $@ $(CRT0_RESIDENT_OBJ) userland/shell/lanbench_session.o userland/shell/bootcfg.o $(LGRP_BEG) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(GSHELL_LIB) $(LGRP_END) -lc -lgcc
+		-o $@ $(CRT0_RESIDENT_OBJ) $(SHELL_SESSION) userland/shell/bootcfg.o $(LGRP_BEG) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(GSHELL_LIB) $(LGRP_END) -lc -lgcc
 
 gshell: $(CRT0_RESIDENT_OBJ) userland/gshell.bin
 
