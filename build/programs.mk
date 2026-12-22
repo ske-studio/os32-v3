@@ -110,9 +110,6 @@ RESIDENT_OUT = $(if $(LANSTIM),$(BUILD_OUT)/lanstim,$(if $(filter-out build/out,
 ifneq ($(LANSTIM),)
 userland/shell.bin userland/gshell.bin:
 	cp $< $@
-else
-# Restore the deployment paths after a measurement build.
-userland/shell.bin userland/gshell.bin: FORCE
 endif
 ifneq ($(RESIDENT_OUT),userland)
 .PHONY: userland/shell.bin userland/gshell.bin
@@ -124,6 +121,14 @@ $(RESIDENT_OUT)/%.bin: $(RESIDENT_OUT)/%.raw $(RESIDENT_OUT)/%.elf build/app.con
 	@_api=$$(awk '$$1 == "userland/$*" { print $$2 }' build/app.conf); \
 	_opts=""; if [ "$*" = "gshell" ]; then _opts="--gfx"; fi; \
 	python3 sdk/mkos32x.py $< $@ --elf $(RESIDENT_OUT)/$*.elf --api $$_api --heap 0 $$_opts
+endif
+ifneq ($(LANSTIM)$(filter userland,$(RESIDENT_OUT)),)
+# Repackage the deployment paths only when the measurement mode has changed.
+SHELL_MODE = build/out/shell.mode
+$(SHELL_MODE): FORCE
+	@mkdir -p $(@D)
+	@if [ "$$(cat $@ 2>/dev/null)" != "[$(LANSTIM)]" ]; then echo "[$(LANSTIM)]" > $@; fi
+userland/shell.bin userland/gshell.bin: $(SHELL_MODE)
 endif
 
 # === Shell Module ===
