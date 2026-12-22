@@ -4,8 +4,7 @@
 #include "endian_dma.h"
 struct hc_record {
     struct usb_hc *hc;
-    u16 frame;
-    u32 clock_deadline, poll_deadline;
+    u32 poll_deadline;
     struct hc_record *next;
 };
 static struct hc_record *controllers;
@@ -17,8 +16,6 @@ int usb_hc_register(struct usb_hc *hc)
     r = usbp_mem_alloc(sizeof(*r));
     if (!r) return -USB_E_NOMEM;
     kmemset(r, 0, sizeof(*r)); r->hc = hc;
-    r->frame = hc->ops->frame(hc);
-    r->clock_deadline = usbp_ms() + USB_DMA_DELAY_MS;
     r->poll_deadline = usbp_ms() + 100;
     r->next = controllers; controllers = r;
     hc->needs_explore = 1;
@@ -56,17 +53,13 @@ void usb_service(void)
     for (r = controllers; r; r = r->next) {
         struct usb_hc *hc = r->hc;
         u32 p, now;
-        u16 frame;
         if (hc->state != HC_RUNNING) continue;
         p = hc->isr_pending | hc->ops->intr_collect(hc); hc->isr_pending = 0;
         if (p & OHCI_INTR_UE) { usb_hc_dead(hc, USB_WHY_UE); continue; }
         hc->ops->scan(hc, 32);
         if (hc->state != HC_RUNNING) continue;
         usb_xfer_service(hc);
-        if (hc->state != HC_RUNNING) continue; /* delay fault */
-        now = usbp_ms(); frame = hc->ops->frame(hc);
-        if (frame != r->frame) { r->frame = frame; r->clock_deadline = now + USB_DMA_DELAY_MS; }
-        else if (usb_due(now, r->clock_deadline)) { usb_hc_dead(hc, USB_WHY_CLOCK); continue; }
+        now = usbp_ms();
         if ((p & OHCI_INTR_RHSC) || usb_due(now, r->poll_deadline)) {
             hc->needs_explore = 1; r->poll_deadline = now + 100;
         }

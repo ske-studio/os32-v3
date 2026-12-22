@@ -25,7 +25,6 @@
 #define USB_MOUSE_MAX 4u
 #define USB_RESTART_MAX 5u
 #define USB_DMA_DELAY_FRAMES 2u
-#define USB_DMA_DELAY_MS 20u
 struct usb_hc;
 struct usb_dev;
 struct usb_xfer;
@@ -42,8 +41,7 @@ enum usb_hc_state { HC_OFF, HC_STARTING, HC_RUNNING, HC_DEAD };
 enum usb_dev_state { DEV_ENUM, DEV_CONFIGURED, DEV_DETACHED };
 enum usb_xfer_state { XS_IDLE, XS_ACTIVE, XS_DMA_DELAY, XS_CB_PENDING };
 enum usb_unsetup_state { UNSETUP_NONE, UNSETUP_WAIT, UNSETUP_DELAY, UNSETUP_DONE };
-enum usb_dead_why { USB_WHY_UE = 1, USB_WHY_CLOCK, USB_WHY_DMA_DELAY,
-    USB_WHY_UNSETUP, USB_WHY_START, USB_WHY_ABORT };
+enum usb_dead_why { USB_WHY_UE = 1, USB_WHY_START = 5, USB_WHY_ABORT = 6 };
 enum usb_rh_op { USB_RH_STATUS, USB_RH_SET_ENABLE, USB_RH_CLEAR_ENABLE,
     USB_RH_SET_POWER, USB_RH_RESET, USB_RH_CLEAR_CONNECT,
     USB_RH_CLEAR_ENABLE_CHANGE, USB_RH_CLEAR_RESET, USB_RH_CLEAR_OVER_CURRENT };
@@ -65,9 +63,8 @@ struct usb_xfer {
     i8 error;
     u8 state, short_ok, did_dma_delay, open, curr_set, unsetup;
     u16 dma_delay_frame;
-    u32 dma_delay_deadline_ms, deadline_ms;
+    u32 deadline_ms;
     u16 unsetup_frame;
-    u32 unsetup_deadline_ms;
     struct usb_xfer *unsetup_next;
     void *hcpriv;
     void (*done)(struct usb_xfer *);
@@ -123,7 +120,6 @@ struct usb_hc {
 #endif
     u32 dead_why;
     struct usb_xfer *unsetup_list;
-    u32 fault_why, stop_frame, stop_deadline_ms;
     volatile u32 isr_pending;
     struct usb_xfer *active, *scan_next;
     struct usb_dev *devices[USB_DEV_MAX + 1];
@@ -174,7 +170,7 @@ struct usb_class {
      * called after gone (R7-02: gone keeps memory alive). */
     void (*release)(struct usb_dev *, struct usb_iface *);
 };
-/* Nonblocking except sync (foreground only). Reject submissions to detached
+/* Nonblocking. Reject submissions to detached
  * devices or non-running HCs. drained includes notification; unsetup_done
  * additionally includes the DMA delay and HCD xfer_free. */
 int usb_xfer_setup(struct usb_dev *, struct usb_iface *owner, const u8 *epd,
@@ -198,11 +194,6 @@ void usb_class_tick(u32 now_ms);
 int usb_dmamem_init(struct usb_hc *hc);
 int usb_dmamem_alloc(struct usb_hc *hc, u32 size, u32 align, struct usb_dma *out);
 void usb_dmamem_free(struct usb_hc *hc, struct usb_dma *d);
-/* Foreground only: -USB_E_CTX when usb_busy (inside usb_service, the USB tick or
- * a done callback). Single task: no other tick calls it, so no platform query.
- * Returns 0 for OK/allowed SHORT, -USB_E_HC for HC_DEAD, and -USB_E_INVAL
- * for transfer errors (details in x->error); start errors propagate. */
-int usb_xfer_sync(struct usb_xfer *x, u32 timeout_ms);
 void usb_explore_step(struct usb_hc *hc);
 void usb_free_device_begin(struct usb_dev *);
 int usb_free_device_step(struct usb_dev *);

@@ -12,7 +12,7 @@
 
 | ID | 直した所 |
 |---|---|
-| R6-01 | **§4-2-2 を簡素化 (PM 決定)**: HC の故障は 1 本の入口 `usb_hc_dead(hc, why)` で即時に処理する。HC を止める書き込みをして (確かめが取れなくても先へ)、その HC の DMA のメモリ (HCCA・ED・TD・転送の塊) は全部隔離して二度と使わず、配下の装置とクラスを全部「無い」にして入力・ブロックに 1 回だけ知らせ、その HC は再起動まで使わない。探索の途中・待ちの途中・前景の同期待ちの途中でも同じ入口。停止の状態機械 (HC_FAULT〜HC_FAILED)・終点の処理・探索の終わりを待つ根の回収 (r6 の R5-02 の経路) は削除した。試験は入口 1 本の G1 にまとめた |
+| R6-01 | **§4-2-2 を簡素化 (PM 決定)**: HC の故障は 1 本の入口 `usb_hc_dead(hc, why)` で即時に処理する。HC を止める書き込みをして (確かめが取れなくても先へ)、その HC の DMA のメモリ (HCCA・ED・TD・転送の塊) は全部隔離して二度と使わず、配下の装置とクラスを全部「無い」にして入力・ブロックに 1 回だけ知らせ、その HC は再起動まで使わない。探索の途中・待ちの途中でも同じ入口。停止の状態機械 (HC_FAULT〜HC_FAILED)・終点の処理・探索の終わりを待つ根の回収 (r6 の R5-02 の経路) は削除した。試験は入口 1 本の G1 にまとめた |
 | R6-02 | §4-6-2・§7-2: unsetup 中の xfer は `hc->unsetup_list` に載せ、`usb_service` が毎周 `usb_xfer_unsetup_step` で進める。基準 frame は `x->unsetup_frame` |
 | R6-03 | §4-4-1 A4/A5: FB の `usbd_set_config_index` (usb_device.c:671-790) と同じく、構成の取得から SET_CONFIGURATION までを 1 回の「設定の試み」とし、失敗したら `cfg` を捨て (:787-790)、1 回目なら RE → 成功したら A4 から取り直し、2 回目の失敗は構成なしで続ける (:2019-2039) |
 | R6-04 | §4-4-1 RE: RE1 (reset) の失敗も RE4 の失敗と同じ内側の再試行の出口へ (FB:usb_request.c:2195-2199 → :2239-2246) |
@@ -48,7 +48,7 @@ r5 は、失敗・取り外し・番地・再試行の扱いを**独自の状態
 | R4-04 | P1 | §4-4: F5 の 500ms の再試行を無くし、FB の再試行 (`usb_alloc_device` 内の re-enumerate 2 回 :1954-1958、設定の再試行 :2019-2027、不正な enable 変化の再接続 :1168-1180 の USB_RESTART_MAX=5) だけにした。探索は HC ごとに 1 本の走査で直列 (FB の探索スレッド 1 本と同じ) なので、親の取り外しと子の列挙が並ぶことは無い |
 | R4-05 | P2 | §4-4・§3-1: 構成の 512B の受信塊は E6 の中で取り・写し・返す (E6 を出るときに必ず返す)。port ctx は持たない |
 | R4-06 | P2 | §3: `usb_ctrl_async(dev, owner, ...)` に持ち主を足した (列挙は NULL、class は iface) |
-| R4-07 | P2 | §4-6-2: DMA 遅延の基準 frame と 20ms の期限を xfer に戻した (`dma_delay_frame`・`dma_delay_deadline`)。切り離しを見せた後に設定 |
+| R4-07 | P2 | §4-6-2: DMA 遅延の基準 frame を xfer に戻した (`dma_delay_frame`)。切り離しを見せた後に設定 |
 | R4-08 | P2 | §4-7: DEV_ZOMBIE を無くした。FB の `USB_STATE_DETACHED` (:2301) と同じ 1 状態で送信を拒む |
 | R4-09 | P2 | §11: F14r は「ハブの detach が子を返さずに終わる」変異に、F6s は short_ok=1・結果 SHORT・STATUS 1 回を確かめる形に |
 | R4-10 | P3 | §4-6-1・§4-6-3: FB の説明を直した。FB は IN の全 TD に R=1 (FB:ohci.c:1261-1266)、short_ok=0 では DATA→STATUS を直結 (:1340-1352、:1500-1523) し HC が STATUS まで進む。:861-868 は完了後の集計の打ち切り。よって「制御 IN の short でも STATUS」は FB と同じで、相違ではない |
@@ -61,7 +61,7 @@ r5 は、失敗・取り外し・番地・再試行の扱いを**独自の状態
 | `uhub_reattach_port` の `usb_pause_mtx` (usb_hub.c 等) と `usbd_req_reset_port` の待ち (usb_request.c:820-864) | 探索の走査の中の `port_step` が締切 (`deadline_ms`) を持ち、次の周で続ける |
 | `usbd_do_request_flags` の同期待ち (usb_request.c:415) | `usb_ctrl_async` + 完了の通知で次の段へ (探索の走査はその間ほかのポートに進まない) |
 | `usbd_transfer_drain` の `cv_wait` (usb_transfer.c:2142-2157) | `usb_xfer_drained(x)` を次の周で見る |
-| DMA 遅延のタイマ (`usbd_transfer_timeout_ms` → `usb_dma_delay_done_cb`、usb_transfer.c:2991-3020・2537) と unsetup の `usb_pause_mtx` (:1386-1390) | xfer の `XS_DMA_DELAY` を `usb_service` が `HcFmNumber` の 2 進みで解く (tick が 10ms 刻みで 1125µs を測れないため、frame で測る。20ms の期限切れは HC の故障) |
+| DMA 遅延のタイマ (`usbd_transfer_timeout_ms` → `usb_dma_delay_done_cb`、usb_transfer.c:2991-3020・2537) と unsetup の `usb_pause_mtx` (:1386-1390) | xfer の `XS_DMA_DELAY` を `usb_service` が `HcFmNumber` の 2 進みで解く (tick が 10ms 刻みで 1125µs を測れないため、frame で測る。NetBSD の SOF 待ちと同じく上限なし) |
 | コールバックのスレッド (`usbd_callback_wrapper`、usb_transfer.c:2401) | `usb_service` の決まった位置で `done()` を呼ぶ |
 | `usb_free_device` の `usb_proc_mwait`・`usb_wait_pending_refs` (usb_device.c:2346-2352) | 無し (参照を持つ並行の主体が無い)。各段は「その段の xfer が drained」を次の周で見るだけ |
 | `usbd_enum_lock`・バスの mutex | 無し。`usbp_irq_save` (割込みとの間) と `usb_busy` (前景の `usb_service` と tick の再入) だけ |
@@ -71,7 +71,7 @@ r5 は、失敗・取り外し・番地・再試行の扱いを**独自の状態
 | # | 手本 | OS32 | 理由 |
 |---|---|---|---|
 | D1 | IN の全 TD に R=1 (FB:ohci.c:1261-1266) | 段の途中の TD は R=0、段の最後の TD だけ R=1 | 途中の TD の short で R=1 だと HC が同じ段の次の TD に進み、次の IN (umass の CSW) を data の緩衝に取り込む (OHCI 1.0a §4.3.1.3.5)。R=0 なら DATAUNDERRUN で ED が止まる |
-| D2 | DMA 遅延は 1125µs の固定の待ち (FB:ohci.c:2542-2548、usb_transfer.c:2991-3020) | `HcFmNumber` が 2 進むのを見る、20ms の期限 | tick が 10ms 刻みで 1.125ms を測れない。frame の数なら HC の進みで直接測れる |
+| D2 | DMA 遅延は 1125µs の固定の待ち (FB:ohci.c:2542-2548、usb_transfer.c:2991-3020) | `HcFmNumber` が 2 進むのを見る。期限は設けない | tick が 10ms 刻みで 1.125ms を測れない。frame の数なら HC の進みで直接測れる |
 | D3 | マウスは SET_PROTOCOL(1=report) で HID 記述子を解く (FB:input/ums.c:592-603) | P4 で report (1) に移行 | §4-8 |
 | D4 | 構成 0 に端点が無ければ次の構成を試す (FB:usb_device.c:2040-2046)、auto-install の構成選び (:2048-2081) | 構成 index 0 だけ (設定の失敗の扱いは FB と同じ: 再列挙 1 回の後は無視、:2013-2039) | HID・umass は構成 1 つで足りる |
 | D5 | 文字列記述子を読む | 読まない (表示は VID:PID) | 段 1 の範囲外 |
@@ -108,9 +108,9 @@ r5 は、失敗・取り外し・番地・再試行の扱いを**独自の状態
 |---|---|---|
 | R2-01 | P1 | §4-8: HID 側で報告全体をスキャンコードの押下数に写してから差分 (0→1 / 1→0 だけを合成へ)。左右 Shift は同じ src の中で数える |
 | R2-02 | P1 | §4-6-1: 転送ごとの ED (FB と同じ) と区切りの停止点 (段の最後の TD の NextTD=0、alt_next)、short 専用の分岐、STATUS の完了でだけ要求を完了 |
-| R2-03 | P1 | §4-2-2: UE・時計停止 → 新規要求の禁止 → 非同期の停止の状態機械 (tick は待たない)。起動時の同期 stop は同じ段を前景で回す |
+| R2-03 | P1 | §4-2-2: UE → 新規要求の禁止 → 非同期の停止の状態機械 (tick は待たない)。起動時の同期 stop は同じ段を前景で回す |
 | R2-04 | P1 | §4-6-2: SKIP → リストから切り離し・見せる → 猶予 → done/解放 (FB:ohci.c:1629-1636・688-716・2542) |
-| R2-05 | P2 | §4-6-2: 猶予の基準 frame と期限を外した ED ごとに持つ。期限切れは §4-2-2 の故障へ |
+| R2-05 | P2 | §4-6-2: 猶予の基準 frame を外した ED ごとに持つ |
 | R2-06 | P1 | §4-4-1: 失敗時の番地 0 は「ep0 の排出 + ポート無効化の確認」の後に返す。確認できなければその HC の列挙を止める |
 | R2-07 | P2 | §4-4-1: 全失敗を `usb_port_fail` の非同期の後始末 (F1〜F5) に集め、待ち行列からの取消し・資源の返却・再試行の順を固定 |
 | R2-08 | P1 | §3-1・§4-4・§5-2: 構成の受信は 512B の DMA 塊 (HC あたり 2 個)、wTotalLength・actual の検査、cfg への写しと塊の返却。池の見積りも直した |
@@ -246,7 +246,6 @@ struct usb_hc {                       /* 持ち主 = HCD (state は HCD だけ�
     const struct usb_hc_ops *ops; volatile void *regs; struct usb_pci_fn pci;
     u8 nports, state, has_irq, started, needs_explore; u32 dead_why;
     struct usb_xfer *unsetup_list;                /* unsetup 中の xfer (§4-6-2、R6-02) */
-    u32 fault_why, stop_frame, stop_deadline_ms;
     volatile u32 isr_pending;
     struct usb_xfer *active, *scan_next;          /* XS_ACTIVE と XS_DMA_DELAY の xfer */
     struct usb_dev *devices[USB_DEV_MAX + 1];     /* 番地 = 添字 (FB bus->devices[]、0 と 1 は根) */
@@ -269,8 +268,8 @@ struct usb_xfer {                     /* FB struct usb_xfer。持ち主 = setup 
     struct usb_dev *dev; struct usb_iface *owner; struct usb_pipe pipe;
     struct usb_dma buf; u32 len, actual; i8 error; u8 state, short_ok, did_dma_delay, open, curr_set;
     u8 unsetup;                       /* 0 / UNSETUP_WAIT / UNSETUP_DELAY / UNSETUP_DONE (§4-6-2) */
-    u16 dma_delay_frame; u32 dma_delay_deadline_ms, deadline_ms;
-    u16 unsetup_frame; u32 unsetup_deadline_ms;    /* UNSETUP_DELAY に入るときだけ設定 (R7-04) */
+    u16 dma_delay_frame; u32 deadline_ms;
+    u16 unsetup_frame;    /* UNSETUP_DELAY に入るときだけ設定 (R7-04) */
     struct usb_xfer *unsetup_next;                 /* unsetup_list のリンク (active の next とは別) */
     void *hcpriv;                     /* ED と TD 列を 2 組 (setup で確保、unsetup_done で返す) */
     void (*done)(struct usb_xfer *); void *ctx; struct usb_xfer *next;
@@ -287,7 +286,6 @@ int  usb_ctrl_async(struct usb_dev *, struct usb_iface *owner, const struct usb_
                     struct usb_dma *b, u32 off, void (*done)(struct usb_ctrl_req *), void *ctx);
 void usb_ctrl_cancel_owner(struct usb_dev *, struct usb_iface *owner); /* その持ち主の要求を取り消す */
 void usb_service(void);
-int  usb_xfer_sync(struct usb_xfer *x, u32 timeout_ms);  /* 前景だけ */
 void usb_free_device_begin(struct usb_dev *);       /* FB usb_free_device :2289 (§4-7) */
 void usb_hc_dead(struct usb_hc *, u32 why);                       /* 故障の入口 (§4-2-2) */
 ```
@@ -359,10 +357,10 @@ int ohci_start(struct usb_hc *hc)   /* 前景、IF=1 可。usbp_udelay を使っ
 
 #### 4-2-2. HC の故障 — 1 本の入口 (R6-01、PM 決定で簡素化)
 
-故障 = HC が UE を出す、時計 (HcFmNumber) が止まる、DMA 遅延・unsetup の 20ms の期限が切れる、起動の BM を上げた後の失敗。原因はカードの故障・外れのほか、ドライバの誤り (DMA の番地の誤り) もあり得るので、**止めて、その HC が触ったメモリを二度と使わない**ことだけを守る。装置ごとの丁寧な外しの順は踏まない。
+故障 = HC が UE を出す、BM を上げた後の起動失敗、部品の abort。原因はカードの故障・外れのほか、ドライバの誤り (DMA の番地の誤り) もあり得るので、**止めて、その HC が触ったメモリを二度と使わない**ことだけを守る。装置ごとの丁寧な外しの順は踏まない。
 
 ```c
-/* usb_hc_dead.c — どの文脈からでも呼べる (tick・前景・探索の途中・同期待ちの途中)。待たない */
+/* usb_hc_dead.c — どの文脈からでも呼べる (tick・前景・探索の途中)。待たない */
 void usb_hc_dead(struct usb_hc *hc, u32 why)
 {   if (hc->state == HC_DEAD) return;                    /* 2 回目は何もしない */
     hc->state = HC_DEAD; hc->dead_why = why;             /* 以後 start・ctrl・探索は全部断る */
@@ -377,11 +375,10 @@ void usb_hc_dead(struct usb_hc *hc, u32 why)
 }
 ```
 
-- 呼んだ側の続き (R7-01): `usb_hc_dead` を呼んだ `usb_service` のループは**その HC の処理を直ちに抜けて次の HC へ**進む。その HC の scan の続き・DMA 遅延と unsetup の確認・時計の確認・RHSC の再有効化・探索は以後行わない (`state == HC_DEAD` の HC は飛ばす)。予約済みの `done()` は、呼ぶ直前に `x->dev->hc->state == HC_DEAD` なら呼ばずに捨てる (メモリは生きているので参照してよい)。
-- 寿命 (R7-02): 死んだ HC に属するメモリはどれも解放されないので、前景の `usb_xfer_sync` も、その呼び手も、戻った後に xfer・dev・sc を参照してよい。上の側 (入力・ブロック) は `gone` を受けたら、その sc・Device を**以後呼ばない**だけ (解放しない)。
+- 呼んだ側の続き (R7-01): `usb_hc_dead` を呼んだ `usb_service` のループは**その HC の処理を直ちに抜けて次の HC へ**進む。その HC の scan の続き・DMA 遅延と unsetup の確認・RHSC の再有効化・探索は以後行わない (`state == HC_DEAD` の HC は飛ばす)。予約済みの `done()` は、呼ぶ直前に `x->dev->hc->state == HC_DEAD` なら呼ばずに捨てる (メモリは生きているので参照してよい)。
+- 寿命 (R7-02): 死んだ HC に属するメモリはどれも解放されない。上の側 (入力・ブロック) は `gone` を受けたら、その sc・Device を**以後呼ばない**だけ (解放しない)。
 
 - `cls->gone(dev, iface)` の契約: xfer に触らない (DMA の塊は隔離済み)。入力は `usbp_input_release(src)`、ブロックは `Device` を「消えた」にする。**sc は返さない** (R7-01・R7-02)。`done()` は呼ばれない。1 回だけ。
-- 前景の `usb_xfer_sync` は待ちの各周で `hc->state == HC_DEAD` を見て `-USB_E_HC` で戻る。
 - ISR は `HC_DEAD` なら MMIO を読まず `IRQ_NONE`。線が鳴り続ければ kernel のストーム処理が止める (`sys/kern/irq/irq.h`)。IRQ の解除は部品の abort (前景) でだけ。
 - その HC は再起動まで使わない (再初期化しない)。他の HC (もう 1 本の OHCI) は続ける。
 - 起動途中の失敗 (r4 の 4-2-2a を簡素化): BM を上げる前 (`hc->started` の旗 ST_DMA・ST_MMIO・ST_IRQ・ST_BM のうち ST_BM が無い) の失敗は DMA を返して写像を外し HC_OFF (HC は DMA していない。BIOS が BM+ で渡した HC も、起動の早い段の静止で BM を落としてある、末尾の追記)。上げた後の失敗は `usb_hc_dead`。
@@ -517,7 +514,7 @@ xfer は 1 つの状態だけを持ち、通知 (`done()`) は `XS_CB_PENDING` �
 |---|---|---|---|---|
 | XS_IDLE | setup・通知の後 | — | `usb_xfer_start` (`did_dma_delay = 0` :1776-1777、`curr_set ^= 1` で使う組を切り替え ohci.c:1396) → XS_ACTIVE | :1724 |
 | XS_ACTIVE | 上 | `xfer_enter` で列を組み ED を繋ぐ | 完了 (`ohci_check`) → 外して (`xfer_close`) XS_CB_PENDING / `usb_xfer_stop`・締切 → error=CANCELLED/TIMEOUT、`xfer_close` → XS_DMA_DELAY | :1991-2047、ohci.c:1614-1640 |
-| XS_DMA_DELAY | 上 (誤りが CANCELLED/TIMEOUT で `did_dma_delay=0` のとき) | `xfer_close` で切り離しを見せた**後に** `dma_delay_frame = frame()`、`dma_delay_deadline_ms = now + 20` (R4-07)、`did_dma_delay = 1` | frame − dma_delay_frame ≥ 2 → XS_CB_PENDING / 期限 → `usb_hc_dead(TIMEOUT_DMA)` (§4-2-2) | usb_transfer.c:2991-3020、`usb_dma_delay_done_cb` :2537 (D2) |
+| XS_DMA_DELAY | 上 (誤りが CANCELLED/TIMEOUT で `did_dma_delay=0` のとき) | `xfer_close` で切り離しを見せた**後に** `dma_delay_frame = frame()` (R4-07)、`did_dma_delay = 1` | frame − dma_delay_frame ≥ 2 → XS_CB_PENDING | usb_transfer.c:2991-3020、`usb_dma_delay_done_cb` :2537 (D2) |
 | XS_CB_PENDING | 上 | `usb_service` の決まった位置で `x->state = XS_IDLE; x->done(x)` | done の中で `usb_xfer_start` してよい | :2401 |
 
 - `xfer_close` (OHCI): ED に SKIP → 前の ED の NextED を外す ED の NextED に (外す ED 自身の NextED は残す、`_ohci_remove_qh` :688-716) → TO_DEV。
@@ -528,7 +525,7 @@ xfer は 1 つの状態だけを持ち、通知 (`done()`) は `XS_CB_PENDING` �
 | unsetup | 入る条件 | 操作 | 出る条件 → 次 |
 |---|---|---|---|
 | UNSETUP_WAIT | `usb_xfer_unsetup_begin` | `open = 0` → `usb_xfer_stop` | `usb_xfer_drained` (XS_IDLE、通知済み) → UNSETUP_DELAY |
-| UNSETUP_DELAY | 上 | **入るときだけ** `x->unsetup_frame = frame()`、`x->unsetup_deadline_ms = now + 20` (FB の `needs_delay` の 1125µs の待ち :1386-1390、D2) | frame 2 進み → `xfer_free` (2 組とも返す) → UNSETUP_DONE、`unsetup_list` から外す / 期限 → `usb_hc_dead` |
+| UNSETUP_DELAY | 上 | **入るときだけ** `x->unsetup_frame = frame()` (FB の `needs_delay` の 1125µs の待ち :1386-1390、D2) | frame 2 進み → `xfer_free` (2 組とも返す) → UNSETUP_DONE、`unsetup_list` から外す |
 | UNSETUP_DONE | 上 | — | `usb_xfer_unsetup_done` が 1 |
 
 ### 4-7. 装置を返す (FB `usb_free_device` usb_device.c:2289-2376 の順、R4-02・R4-03・R4-08)
@@ -684,9 +681,8 @@ void usb_service(void)
         u32 p = hc->isr_pending | hc->ops->intr_collect(hc); hc->isr_pending = 0;
         if (p & UE) { usb_hc_dead(hc, USB_WHY_UE); continue; }  /* 直ちに次の HC へ (R7-01) */
         else { hc->ops->scan(hc, 32);                      /* scan_next から 32 件 */
-               XS_DMA_DELAY の xfer の frame・期限を見る;   /* 期限切れは usb_hc_dead → continue */
-               unsetup_list の各 xfer に usb_xfer_unsetup_step;   /* R6-02: WAIT→DELAY→DONE。期限切れは同上 */
-               時計が止まっている (HcFmNumber が 20ms 進まない) なら usb_hc_dead → continue;
+               XS_DMA_DELAY の xfer の frame を見る;
+               unsetup_list の各 xfer に usb_xfer_unsetup_step;   /* R6-02: WAIT→DELAY→DONE */
                if (p & RHSC || 100ms 経過) hc->needs_explore = 1; RHSC を戻す; }   /* 走査は巻き戻さない (R5-10) */
       }                                                    /* HC_DEAD の HC は何もしない */
 
@@ -697,14 +693,14 @@ void usb_service(void)
 ```
 
 - 1 回の仕事は「HC ごとに 32 転送 + DMA 遅延・unsetup の確認 + 探索 1 段 (HC_DEAD の HC は 0)」で有界。どの分岐も `usbp_udelay` を呼ばない。`done()` の中から `usb_xfer_submit` してよい (待たない)。
-- `usb_xfer_sync` (前景だけ): `usb_service()` を回しながら締切まで待つ。tick の中から呼ばれたら `-USB_E_CTX`。HC が `HC_DEAD` になったら `-USB_E_HC` で戻る。起動の同期版 (`start`・`ehci_quiesce`) は殻の start / stop_dma (前景、boot 文脈) からだけ呼ぶ。
+- 起動の同期版 (`start`・`ehci_quiesce`) は殻の start / stop_dma (前景、boot 文脈) からだけ呼ぶ。
 
 ## 8. 資源の回収 (R1-04 の反映)
 
 | 場面 | 何をするか |
 |---|---|
 | 装置の抜去 | §4-7 |
-| HC の故障 (UE・時計停止・DMA 遅延や unsetup の期限切れ・BM の後の起動失敗) | `usb_hc_dead` (§4-2-2): 止める書き込み → DMA を全部隔離 → 装置を一括で「無い」にして `cls->gone` を 1 回 → 再起動まで使わない |
+| HC の故障 (UE・BM の後の起動失敗) | `usb_hc_dead` (§4-2-2): 止める書き込み → DMA を全部隔離 → 装置を一括で「無い」にして `cls->gone` を 1 回 → 再起動まで使わない |
 | 部品の abort | quiesce = 新しい走査を止める / detach = 踏み台を NULL・IRQ 解除 (tick は消せない、`lan_module.c` の形) / stop_dma = HC_OFF 以外の HC に `usb_hc_dead(ABORT)`、`ehci_quiesce`。DMA を隔離したので 0 を返し部品は隔離される |
 | 実行中の unload | 無い (`module_runtime.h`) |
 
@@ -773,7 +769,7 @@ void usb_service(void)
 | F11a | iface の attach の失敗 | mouse の attach を失敗 → kbd・ep0・番地は保たれる | attach の失敗で `usb_free_device_begin` を呼ぶ |
 | F12 | 複数マウスのボタン | mouse 1 押下中に mouse 2 が 0 → 押下のまま | OR をやめ最後の値 |
 | F14 | ハブの抜去 (R4-09) | 子 2 台のハブを抜く → 子が D1 の中で返り、その後にハブの番地と `usb_dev` が返る (`hc->devices[]` に残りが無い) | ハブの class の detach が子に `usb_free_device_begin` せずに終わる |
-| G1 | **故障の入口 1 本 (R6-01)** | 偽 HC で UE を、(a) 探索の R2 の待ち中、(b) A4 の途中、(c) 割込み IN と bulk の実行中、(d) unsetup の DMA 遅延中、(e) 前景の `usb_xfer_sync` の途中、(f) 時計を止めて DMA 遅延の期限切れ、(g) **scan が done を予約した同じ周に別の xfer の DMA 遅延が期限切れ** (R7-01)、(h) **前景の `usb_xfer_sync` の待ちの途中の故障** (R7-02)、の各時点で起こす → どれも `HC_DEAD`、`hc->dma[]` が全部隔離 (偽の確保器が再利用を検出)、その HC の通常のメモリ (xfer・dev・cfg・sc) が**解放されていない** (偽の確保器の解放の記録が 0)、`cls->gone` が装置・iface ごとに 1 回、`done()` は 0 回 ((g) の予約済みも呼ばれない)、(e)(h) は戻り値 `-USB_E_HC` で、戻った呼び手が xfer・sc を読める、以後その HC への MMIO の書き込みが無い、もう 1 本の OHCI は動き続ける | ① `usb_hc_dead` で隔離せず `usbp_dma_free` する / ② `cls->gone` を xfer の通知でも呼ぶ (2 回目を偽の class が検出) / ③ 予約済みの `done()` を HC_DEAD でも呼ぶ ((g) で done が 1 回以上) / ④ `usb_hc_dead` の後に `continue` せず同じ HC の処理を続ける ((g) で死んだ HC への MMIO の書き込みを検出) |
+| G1 | **故障の入口 1 本 (R6-01)** | 偽 HC で UE を、(a) 探索の R2 の待ち中、(b) A4 の途中、(c) 割込み IN と bulk の実行中、(d) unsetup の DMA 遅延中の各時点で起こす → どれも `HC_DEAD`、`hc->dma[]` が全部隔離 (偽の確保器が再利用を検出)、その HC の通常のメモリ (xfer・dev・cfg・sc) が**解放されていない** (偽の確保器の解放の記録が 0)、`cls->gone` が装置・iface ごとに 1 回、`done()` は 0 回、以後その HC への MMIO の書き込みが無い、もう 1 本の OHCI は動き続ける | ① `usb_hc_dead` で隔離せず `usbp_dma_free` する / ② `cls->gone` を xfer の通知でも呼ぶ (2 回目を偽の class が検出) / ④ `usb_hc_dead` の後に `continue` せず同じ HC の処理を続ける ((d) で死んだ HC への MMIO の書き込みを検出) |
 | G2 | 起動途中の失敗 | BM の前で失敗 → DMA を返し HC_OFF・隔離なし / BM の後 → `usb_hc_dead` | BM の前の失敗でも隔離する (池の残りが減って検出) |
 | F6r | **2 組の交互 (R5-01)** | 割込み IN の done の中で直ちに再 start → HC が今の frame で持っている前の組の ED/TD に書かない (偽 HC が毒・上書きを検出) | start で `curr_set` を切り替えない |
 | F9d | **2 回続けての stop (R5-05)** | stop → 通知 → start → stop → 2 回目も frame 2 進みまで通知しない | start で `did_dma_delay = 0` にしない |
@@ -801,10 +797,10 @@ void usb_service(void)
 
 | ID | 反映 |
 |---|---|
-| R7-01 | `usb_hc_dead` の後、その HC の通常のメモリも再起動まで返さない。呼んだ service のループは直ちに次の HC へ、その HC の予約済み done・走査・RHSC・時計の確認は以後行わない。G1 (g) と変異 ③④ |
-| R7-02 | `gone` は上に 1 回知らせるだけで sc を返さない (上は以後呼ばない)。前景の `usb_xfer_sync` は HC_DEAD で誤りを返し、メモリは生きているので戻った後も参照してよい。G1 (h) |
+| R7-01 | `usb_hc_dead` の後、その HC の通常のメモリも再起動まで返さない。呼んだ service のループは直ちに次の HC へ、その HC の予約済み done・走査・RHSC は以後行わない。G1 (d) と変異 ④ |
+| R7-02 | `gone` は上に 1 回知らせるだけで sc を返さない (上は以後呼ばない)。 |
 | R7-03 | F8h: RE1 の reset が 1 回だけ失敗 → 500ms 後に再 reset して成功、変異は「RE1 の失敗だけ即終了」 |
-| R7-04 | `unsetup_frame`・`unsetup_deadline_ms`・`unsetup_next` を `struct usb_xfer` に足し、基準 frame は UNSETUP_DELAY に入るときだけ設定 |
+| R7-04 | `unsetup_frame`・`unsetup_next` を `struct usb_xfer` に足し、基準 frame は UNSETUP_DELAY に入るときだけ設定 |
 
 ## 反論
 
@@ -825,13 +821,17 @@ void usb_service(void)
 - 担当: PowerPC の PM が 1A〜1C・1D の HID の class・1P (PowerMac の殻と QEMU の受入)、本線が 1D の drivers/input/ の側と 1E (ユーザー了承 2026-11-12・11-13)。
 - usb_early_quiesce.c は usbp_* を使わない殻 (番人の SHELLS)、kernel の pci_cfg_*・pci_mmio を直に呼び、include は ohci_regs.h (段 2 で ehci_regs.h) だけ。pc98 だけの殻のヘッダ (usb_resident.h など) は platform/pc98/ に置く。
 - PowerPC の道 (§813 の対): G4 の Open Firmware は USB キーボードのために OHCI を動かしたまま (InterruptRouting・ownership を持ったまま) 渡し得る。1P の殻は FreeBSD の ohci の takeover (OwnershipChangeRequest → IR が落ちるまで待つ) に当たる静止を、start の前に行う。
-- 1C・1D の着手で見つかった欠け (PM 決定、2026-11-13): (1) `usb_xfer_sync` の `-USB_E_CTX` は `usb_busy != 0` (usb_service・USB の tick・done の内側) のときだけ。シングルタスクでほかの tick からは呼ばれないので、platform に文脈の照会の口は足さない。(2) `struct usb_class` に `release(dev, iface)` を足す。中核が `usb_class_unsetup_done` の後 (ハブは子が全部返った後) に 1 回呼び、class が sc と自分の資源を返す。gone の後は呼ばない (R7-02)。
+- 1C・1D の着手で見つかった欠け (PM 決定、2026-11-13): `struct usb_class` に `release(dev, iface)` を足す。中核が `usb_class_unsetup_done` の後 (ハブは子が全部返った後) に 1 回呼び、class が sc と自分の資源を返す。gone の後は呼ばない (R7-02)。
 - (3) class の attach は呼び直せる形 (PM 決定、2026-11-13、1C・1D が同じ欠けで停止): 戻り値 `-USB_E_BUSY` = 進行中 (中核は次の探索の段で同じ attach を呼び直す、進み具合は class の sc が持つ — HID の報告記述子 → SET_PROTOCOL → 鍵盤のみ SET_IDLE → 割込み IN、ハブの記述子 → 給電 → 給電待ち → 割込み pipe)、`0` = 完了、ほかの負 = 失敗 (class が自分の xfer・ep0 の要求の unsetup を始めた状態で返す。中核は `usb_class_unsetup_done` → `release` → その iface を空に、R2-10)。A6 の「走査は attach が終わるまで待つ」は BUSY の間は次のポートへ進まないこと。FB の usb_probe_and_attach (usb_device.c:1450-1456) の同期の結果を、シングルタスクの段に分けた形。
 
 ### 1P の PowerMac の実装
 
 - sh 像だけに PowerMac の殻と共通 USB をリンクする。OF の間に UniNorth の PCI root・ranges を保存し、GMAC の有無や初期化に依存せず config と OHCI BAR の I/G alias を作る。DMA は GMAC と同じ先頭 16MB の恒等 bus 窓を使う専用 64KB 整列の池を I/G に写し、sync は障壁だけ。根拠は Open Firmware PCI Binding 2.1、MPC7450UM 第5章、FreeBSD の controller/ohci.c:183-214・ohci_pci.c と既存の PowerMac の口。
-- IRQ は付けず、PowerMac の tick slot 0 で service と装置の変化の観測を行う。入力はログだけ。USER syscall 内の入力待ちは EE=0 なので、sh の terminal poll は timebase で前回から 10ms 以上過ぎていれば USB の service だけを協調して進める。tick_count は DEC だけが更新する。usbp_ms も timebase の ms を使い、DEC の catch-up で HC の時計停止を誤判定しない。診断・CLI 像の poll は変えない。
+- IRQ は付けず、PowerMac の tick slot 0 で service と装置の変化の観測を行う。入力はログだけ。USER syscall 内の入力待ちは EE=0 なので、sh の terminal poll は timebase で前回から 10ms 以上過ぎていれば USB の service だけを協調して進める。tick_count は DEC だけが更新する。usbp_ms も timebase の ms を使う。診断・CLI 像の poll は変えない。
 - usb_run.py (旧版 402a96233090) は serial 版の S-C と同じ外部接続・入力境界の代替で USER sh を起動し、QMP から実際の USB 装置に入力・抜去する。service 除去・key down 反転・tick_clock_ms への時刻源の逆戻りの変異は、到達印・専用停止 PC・正確な serial の結果・QEMU の正常終了を全部確かめる。serial の実 USER syscall 入力境界で EE=0 の 1 秒待ちを作り、戻った後のキーを照合する。--lan は S-D の FS_REQ 破棄を使い、cat /host/f の期限切れ後のキーと HC の生存を照合する (AF_INET 不可なら SKIP)。
-- QEMU の USB 受入 (serial・製品 sh・`--lan`) は `-icount shift=auto` を付ける。host 時間で進む通常 TCG では、マウスだけの起動待ちや QMP のキーボード後付けで TB が進む一方、OHCI の frame timer の実行が 20ms を超えて遅れ、正常に再開する HC を時計停止と判定した。監視停止だけを外した観測像では約40msの停止後に列挙・製品 sh 入力が続く。同じ像を icount で動かすと再現しない。[QEMU の説明](https://www.qemu.org/docs/master/devel/tcg-icount.html)に従って仮想時計を命令数で進め、次の timer 期限で CPU 実行を区切る。製品の timebase、20ms の時計停止判定、DMA の期限は変えない。実機の時間精度を証明する試験ではない。
+- QEMU の USB 受入は `-icount shift=auto` を付けたまま回す (回帰の走行の時間を揃えるため)。通常の TCG ではホストの負荷で OHCI の frame timer が最長 40 ms ほど遅れるが、HC を止める判断は 2026-12-22 に削ったので、付けなくても HC は生きたまま。要求と reset の期限・再試行は今までどおり。`-icount` は HC を生かすための条件ではない。
 - 後付けの回帰は LAN 不要で実行する。マウスだけで製品の起動待ちを3秒続け (待ちの条件と poll はそのまま、経過の観測印だけ追加)、sh が未起動でマウスが列挙済みと確認してから QMP でキーボードを追加する。その後は同じ製品 sh の文字・修飾・行編集・repeat・抜去/再接続を照合する。
+
+## 確定の後の追記 (2026-12-22)
+
+- C1: QEMU 7450 の負荷試験でフレーム番号が最長 34〜40 ms 停止した後に再び進んだ。NetBSD・OpenBSD・FreeBSD の OHCI に同様の故障判定はなく、装置故障への対策は対象外 (U71) のため、時計の監視・取消後の DMA 遅延・unsetup の 3 か所から 20 ms の期限を削除した。番号が 2 進むまで通知と返却を保留し、各周の service は戻る。`usb_hc_dead` の why は UE が 1、起動失敗が 5、abort が 6。
