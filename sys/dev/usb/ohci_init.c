@@ -158,8 +158,6 @@ int ohci_start(struct usb_hc *hc)
         /* The platform delay may cap long calls. Wait in POTPGT units. */
         for (i = 0; i < (desca >> 24); ++i) usbp_udelay(2000);
     }
-    hc->stop_frame = ohci_frame(hc);
-    hc->stop_deadline_ms = usbp_ms() + USB_DMA_DELAY_MS;
     hc->state = HC_RUNNING;
     usbp_log("[usb] ohci %u:%u.%u ports=%u rev=%02x rha=%08x rhb=%08x", hc->pci.bus, hc->pci.dev,
              hc->pci.fn, hc->nports, ohci_rd(hc, OHCI_REVISION) & 0xffu, desca, descb);
@@ -174,7 +172,6 @@ int ohci_start(struct usb_hc *hc)
 
 u16 ohci_frame(struct usb_hc *hc)
 {
-    if (hc->state == HC_DEAD) return (u16)hc->stop_frame;
     return (u16)ohci_rd(hc, OHCI_FM_NUMBER);
 }
 

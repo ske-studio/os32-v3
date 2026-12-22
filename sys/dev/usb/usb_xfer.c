@@ -59,7 +59,6 @@ void usb_xfer_notify(struct usb_xfer *x)
     if (hc->state != HC_RUNNING || x->state != XS_ACTIVE) return;
     if ((x->error == USB_X_CANCELLED || x->error == USB_X_TIMEOUT) && !x->did_dma_delay) {
         x->dma_delay_frame = hc->ops->frame(hc);
-        x->dma_delay_deadline_ms = usbp_ms() + USB_DMA_DELAY_MS;
         x->did_dma_delay = 1; x->state = XS_DMA_DELAY;
     } else x->state = XS_CB_PENDING;
 }
@@ -89,14 +88,10 @@ void usb_xfer_unsetup_step(struct usb_xfer *x)
     if (hc->state != HC_RUNNING) return;
     if (x->unsetup == UNSETUP_WAIT && usb_xfer_drained(x)) {
         x->unsetup_frame = hc->ops->frame(hc);
-        x->unsetup_deadline_ms = usbp_ms() + USB_DMA_DELAY_MS;
         x->unsetup = UNSETUP_DELAY;
     }
     if (x->unsetup != UNSETUP_DELAY) return;
-    if ((u16)(hc->ops->frame(hc) - x->unsetup_frame) < USB_DMA_DELAY_FRAMES) {
-        if (usb_due(usbp_ms(), x->unsetup_deadline_ms)) usb_hc_dead(hc, USB_WHY_UNSETUP);
-        return;
-    }
+    if ((u16)(hc->ops->frame(hc) - x->unsetup_frame) < USB_DMA_DELAY_FRAMES) return;
     hc->ops->xfer_free(hc, x);
     if (x->buf.va) usb_dmamem_free(hc, &x->buf);
     for (p = &hc->unsetup_list; *p; p = &(*p)->unsetup_next)
@@ -119,17 +114,12 @@ void usb_xfer_service(struct usb_hc *hc)
         if (x->state == XS_ACTIVE && x->deadline_ms && usb_due(usbp_ms(), x->deadline_ms)) {
             x->error = USB_X_TIMEOUT; hc->ops->xfer_close(hc, x); usb_xfer_notify(x);
         }
-        if (x->state == XS_DMA_DELAY) {
-            if ((u16)(hc->ops->frame(hc) - x->dma_delay_frame) >= USB_DMA_DELAY_FRAMES)
-                x->state = XS_CB_PENDING;
-            else if (usb_due(usbp_ms(), x->dma_delay_deadline_ms)) {
-                usb_hc_dead(hc, USB_WHY_DMA_DELAY); return;
-            }
-        }
+        if (x->state == XS_DMA_DELAY &&
+            (u16)(hc->ops->frame(hc) - x->dma_delay_frame) >= USB_DMA_DELAY_FRAMES)
+            x->state = XS_CB_PENDING;
     }
     for (x = hc->unsetup_list; x; x = next) {
         next = x->unsetup_next; usb_xfer_unsetup_step(x);
-        if (hc->state == HC_DEAD) return;
     }
 }
 void usb_xfer_callbacks(struct usb_hc *hc)

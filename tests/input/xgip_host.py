@@ -65,7 +65,8 @@ def verify(config):
         enumeration = ["-I" + str(fixture), "-Isys/arch/x86", "sys/hal/input/pad2_core.c",
                        usb / "usb_enum.c", usb / "usb_cfgparse.c", usb / "usb_xfer.c",
                        usb / "usb_detach.c", usb / "ohci_done.c", usb / "xgip_pad.c"]
-        for name, extra in [("xgip", []), ("xusb", enumeration)]:
+        for name, extra in [("xgip", []), ("xusb", enumeration),
+                            ("usb_clock", ["-Isys/arch/x86", usb / "usb_service.c", usb / "usb_xfer.c"])]:
             exe = Path(tmp) / name
             subprocess.run([*common, fixture / (name + ".c"), *extra, "-o", exe], check=True)
             run = subprocess.run(["qemu-i386", exe], timeout=10)
