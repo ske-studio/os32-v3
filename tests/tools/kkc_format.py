@@ -58,6 +58,8 @@ def verify(config):
         if dic.bos != cells[0] or dict(dic.candidates())['あ'] != ['阿', '亜', 'あ']:
             raise Failure('exact order')
         con = Connection(outputs[0][1], dic.stamp)
+        if [int.from_bytes(outputs[0][1][i:i + 2], 'little') for i in (12, 14, 16)] != [1, 2, 3000]:
+            raise Failure('unknown word ids')
         if con.flags[:6] != bytes([0, 1, 5, 9, 17, 3]):
             raise Failure('flags')
         for i, row in enumerate(cells):
