@@ -1,3 +1,4 @@
+struct of_io_log of_io;
 #include "sys/platform/powermac/display_provider.c"
 void fixture_firmware(struct of_fb_desc *d)
 {

@@ -30,7 +30,7 @@
 #include "dma_contract.h"            /* dma_range_ok / DMA_PHYS_LIMIT */
 
 #define DMA_POOL_PAGES       ((u32)(MEM_DMA_POOL_SIZE / MEM_PAGE_SIZE))
-#define DMA_POOL_SPANS       DMA_POOL_PAGES
+#define DMA_POOL_SPANS       ((int)DMA_POOL_PAGES)
 
 /* 受付上限 32KB。池は 64KB の 2 バンク。各割当は境界をまたがない (票 §1-3)。 */
 #define DMA_POOL_MAX_BYTES   0x8000UL    /* 32KB */

@@ -15,6 +15,8 @@
 #include "physmem.h"
 #include "paging.h"
 #include "kstring.h"
+#include "arch_io.h"
+#include <stdint.h>
 
 _Static_assert(GFX2_KIND_OF_FB == LEDGER_SF_OF_FB, "of_fb ledger kind");
 static GfxSyncCtx *of_fb_sync[2];
@@ -50,6 +52,18 @@ int display_provider_restore_palette(GfxBackend *be, int first, int count, const
 static struct of_fb_desc saved;
 static GfxSyncCtx *sync_ctx;
 
+/* QEMU standard VGA BAR2. Byte order follows NetBSD mach64_putpalreg.
+ * Keep the mask programmed by OF. DISPI enable bit 5 selects 8-bit DAC. */
+static u8 dac_shift;
+static void std_vga_write(void *ctx, u8 index, u8 r, u8 g, u8 b)
+{
+    u32 base = (u32)(uintptr_t)ctx;
+    ppc_store8(base + 0x408, index);
+    ppc_store8(base + 0x409, r >> dac_shift);
+    ppc_store8(base + 0x409, g >> dac_shift);
+    ppc_store8(base + 0x409, b >> dac_shift);
+}
+
 static void prepare(void)
 {
     if (!of_fb_ready() && saved.display) (void)of_fb_bind(&saved);
@@ -59,6 +73,7 @@ static void enter(void)
     display_text_hide();
     if (of_fb_ready() && gfx_is_started()) of_fb_enter_frame();
 }
+static void leave(void) { of_fb_leave_palette(); }
 static void shutdown(void)
 {
     struct gfx2_adapter *a = gfx2_active();
@@ -165,8 +180,15 @@ void display_provider_boot_reserve(int pref, void (*bind_client)(void))
     gfx_backend_of_fb.prepare = prepare;
     gfx_backend_of_fb.init = init;
     gfx_backend_of_fb.enter = enter;
+    gfx_backend_of_fb.leave = leave;
     gfx_backend_of_fb.shutdown = shutdown;
-    (void)of_fb_bind(&saved);
+    if (!of_fb_bind(&saved) && dev->dac_va && saved.clut) {
+        dac_shift = ppc_load8(dev->dac_va + 0x508) & 0x20 ? 0 : 2;
+        if (!of_fb_register_palette(std_vga_write, (void *)dev->dac_va)) {
+            saved.write_color = std_vga_write;
+            saved.palette_ctx = (void *)dev->dac_va;
+        }
+    }
 }
 u32 display_provider_display_records(u32 backend) { (void)backend; return 1; }
 u32 display_provider_display_first(u32 plane)

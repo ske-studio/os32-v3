@@ -11,8 +11,10 @@ def verify(config):
     flags = ["-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy"]
     if config == "powermac":
         sources.append("sys/platform/powermac/display_provider.c")
-        flags.extend(["-DTEST_OF", "-Isys/platform/powermac", "-Isys/arch/ppc",
-                      "-Isys/arch/ppc/boot"])
+        flags.extend(["-DTEST_OF", "-Itests/support/fixtures/gfx2/of_host",
+                      "-Isys/platform/powermac", "-Isys/arch/ppc",
+                      "-Isys/arch/ppc/boot", "-DKBOOT_SH=1",
+                      "-include", "tests/support/fixtures/gfx2/of_io.h"])
     else:
         sources.append("sys/platform/pc98/gfx_selector.c")
         flags.append("-DKDEBUG_MEASURE")

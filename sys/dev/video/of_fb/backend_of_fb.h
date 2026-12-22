@@ -1,6 +1,7 @@
 #ifndef OS32_BACKEND_OF_FB_H
 #define OS32_BACKEND_OF_FB_H
 #include "gfx_hal.h"
+typedef void (*of_fb_write_color_fn)(void *ctx, u8 index, u8 r, u8 g, u8 b);
 /* Platform supplies a validated full-screen alias and a ledger CLIENT shadow.
  * clut holds the boot-programmed physical RGB values, or NULL for text only. */
 struct of_fb_desc {
@@ -10,12 +11,16 @@ struct of_fb_desc {
     u32 protected_rows;
     const u8 (*clut)[3];
     int (*palette_allowed)(void);
+    of_fb_write_color_fn write_color;
+    void *palette_ctx;
 };
 extern GfxBackend gfx_backend_of_fb;
 extern const struct GfxBackendV2 of_fb_v2;
 extern const struct native_ops of_fb_draw_ops;
 void of_fb_draw_release(void *ctx);
 int of_fb_apply_palette(void *ctx, u32 first, u32 count, const u32 *colors);
+int of_fb_register_palette(of_fb_write_color_fn write, void *ctx);
+void of_fb_leave_palette(void);
 void of_fb_enter_frame(void);
 void of_fb_reset_frame(void);
 void of_fb_scroll(int y);

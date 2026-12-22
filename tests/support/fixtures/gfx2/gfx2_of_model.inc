@@ -115,10 +115,10 @@ int pm_console_retarget(struct gfx_console_target *target)
 void pm_console_detach(void) {}
 void kcg_file_unload(void) {}
 void kprintf(u8 attr, const char *format, ...) {}
+static struct pm_rh_colors boot_colors = {.rc=PM_RH_COLOR_OK};
 const struct pm_rh_colors *pm_rh_full_colors(void)
 {
-    static const struct pm_rh_colors colors = {.rc=PM_RH_COLOR_OK};
-    return &colors;
+    return &boot_colors;
 }
 
 

@@ -15,6 +15,7 @@ C_TESTS = \
 	userland/diag/gxlayer.c \
 	userland/diag/gxcur.c \
 	userland/diag/gxfull.c \
+	userland/diag/paldac.c \
 	userland/diag/hwscroll_probe.c \
 	userland/diag/gfx200_test.c \
 	userland/diag/gfx_demo200.c \
@@ -675,6 +676,12 @@ userland/cmds/wget.o: userland/cmds/wget.c userland/lib/host/libos32host.h | $(A
 	$(CC) $(PROGRAM_FLAGS) $(INC_libos32host) -c $< -o $@
 userland/cmds/wget.elf: sdk/link/app.ld $(CRT0_OBJ) userland/cmds/wget.o $(LIBHOST_OBJ)
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/wget.o \
+	      $(LGRP_BEG) $(LIBHOST_OBJ) $(LGRP_END) -lc -lgcc
+
+userland/cmds/imgconv.o: userland/cmds/imgconv.c userland/lib/host/libos32host.h | $(ABI_CONTRACT_ORDER)
+	$(CC) $(PROGRAM_FLAGS) $(INC_libos32host) -c $< -o $@
+userland/cmds/imgconv.elf: sdk/link/app.ld $(CRT0_OBJ) userland/cmds/imgconv.o $(LIBHOST_OBJ)
+	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/imgconv.o \
 	      $(LGRP_BEG) $(LIBHOST_OBJ) $(LGRP_END) -lc -lgcc
 
 userland/cmds/lpr.o: userland/cmds/lpr.c userland/lib/host/libos32host.h | $(ABI_CONTRACT_ORDER)

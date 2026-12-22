@@ -9,6 +9,7 @@
 #endif
 #include "ofw.h"
 #include "kstring.h"
+static int captured_node;
 static struct pm_rh_fb fb, full_fb;
 static u32 fb_va, fb_mmu;
 static struct pm_rh_colors colors;
@@ -47,6 +48,7 @@ int pm_rh_capture(int stdout_ih)
     cell node[2] = {(cell)stdout_ih, 0};
     char type[16];
     fb = (struct pm_rh_fb){0};
+    captured_node = 0;
     full_fb = (struct pm_rh_fb){0};
     colors = (struct pm_rh_colors){0};
     pixels = 0;
@@ -87,6 +89,7 @@ int pm_rh_capture(int stdout_ih)
     fb_mmu = mmu;
     fb.pa = pa;
     fb.bytes = bytes;
+    captured_node = node[1];
     /* height is the captured firmware height; rendering uses bytes/stride. */
     return 1;
 }
@@ -154,6 +157,10 @@ int pm_rh_capture_full(void)
     full_fb = fb;
     full_fb.bytes = bytes;
     return PM_RH_FULL_OK;
+}
+int pm_rh_output_node(void)
+{
+    return full_fb.bytes && colors.clut ? captured_node : 0;
 }
 void pm_rh_discard_full(void)
 { full_fb = (struct pm_rh_fb){0}; colors = (struct pm_rh_colors){0}; }

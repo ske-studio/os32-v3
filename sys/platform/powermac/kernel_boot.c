@@ -23,6 +23,7 @@
 #include "kstring.h"
 #include "via_window.h"
 #if KBOOT_SH
+#include "dac_window.h"
 #include "platform_ver.h"
 #endif
 #if KBOOT_SH
@@ -38,6 +39,9 @@ _Static_assert(PM_VIA_VA + PM_VIA_BYTES <= PPC_BOOT_USB_VA ||
 static const struct pm_kboot_info *boot_info;
 static struct ppc_boot_alias escc_alias, mpic_alias, gmac_alias[3];
 static struct ppc_boot_alias fb_alias, clock_alias;
+#if KBOOT_SH
+static struct ppc_boot_alias dac_alias;
+#endif
 #if OS32_FEATURE_IDE
 static struct ppc_boot_alias ide_alias[PM_IDE_BANKS];
 #endif
@@ -58,6 +62,9 @@ int ppc_boot_alias_plan(u32 pa, u32 bytes, u32 va,
     static const struct { u32 va, limit; } slots[] = {
         { PPC_BOOT_FB_VA, PPC_BOOT_FB_LIMIT },
         { PPC_BOOT_GMAC_CLOCK_VA, PAGE_SIZE },
+#if KBOOT_SH
+        { PPC_BOOT_DAC_VA, PAGE_SIZE },
+#endif
         { PPC_BOOT_ESCC_VA, PPC_BOOT_ALIAS_BYTES },
         { PPC_BOOT_MPIC_VA, PPC_BOOT_ALIAS_BYTES },
         { PPC_BOOT_GMAC_VA, PPC_BOOT_GMAC_BYTES },
@@ -300,6 +307,14 @@ void ppc_boot_load_root(u32 root)
         }
 #endif
         install_pci_hosts(root);
+#if KBOOT_SH
+        if (dac_alias.bytes && boot_devices.fb_full_rc == PM_RH_FULL_OK &&
+            cfg_alias_safe(root, &dac_alias)) {
+            install_alias(root, &dac_alias);
+            if (observe_walk_valid(root, &dac_alias)) boot_devices.dac_va = dac_alias.va;
+            else *leaf(root, dac_alias.va) = 0;
+        }
+#endif
         if (!boot_walk_valid(root)) ppc_boot_walk_stop();
         boot_root_ready = 1;
     }
@@ -427,6 +442,11 @@ void ppc_kernel_start(ppc_ci ci)
     boot_devices.fb_full_rc = pm_rh_capture_full();
     boot_devices.fb_color_rc = pm_rh_full_colors()->rc;
     if (boot_devices.fb_full_rc == PM_RH_FULL_OK) fb = pm_rh_full_framebuffer();
+    u32 dac_pa;
+    if (boot_devices.fb_full_rc == PM_RH_FULL_OK &&
+        pm_dac_window(&info->pci, pm_rh_output_node(), &dac_pa) &&
+        !ppc_boot_alias_plan(dac_pa, PAGE_SIZE, PPC_BOOT_DAC_VA, &dac_alias))
+        dac_alias.bytes = 0;
 #endif
     if (fb->bytes) {
         if (!ppc_boot_alias_plan(fb->pa, fb->bytes, PPC_BOOT_FB_VA, &fb_alias)) kb_stop(e.out, "FAIL:KB:ALIAS-FB\r\n");

@@ -26,6 +26,7 @@ enum pm_rh_color_result { PM_RH_COLOR_UNCHECKED, PM_RH_COLOR_OK,
     PM_RH_COLOR_FAILED, PM_RH_COLOR_EQUAL, PM_RH_COLOR_WRITTEN };
 struct pm_rh_colors { u32 rc, foreground, background; const u8 (*clut)[3]; };
 const struct pm_rh_colors *pm_rh_full_colors(void);
+int pm_rh_output_node(void);
 int pm_rh_capture_full(void);
 void pm_rh_discard_full(void);
 const struct pm_rh_fb *pm_rh_full_framebuffer(void);

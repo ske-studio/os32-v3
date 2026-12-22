@@ -861,6 +861,9 @@ class HostAgent:
                 raise ConnectionError("MIDI expired before commit")
             self._answer(rid, ent, status, body, None, out)
             return
+        if name == "os32.conv.image":
+            self._service_conv_image(rid, ent, args, out)
+            return
         if name == "os32.time" and args == "GET":
             line = "TIME"
         elif name in aliases:
@@ -1071,20 +1074,49 @@ class HostAgent:
             return (502, b"")
         return (status, raw[nl + 1:])
 
-    def _service_get_file(self, rid, ent, rel, out):
-        """GET /file/: --file-root 配下だけを読む (§7 パストラバーサル修正)。
-        ルート未指定は 403、.. / symlink 脱出・別ドライブは 403、前方一致も落とす。"""
+    def _file_target(self, rel):
+        """GET と CONVERT は --file-root 内の実パスだけを許す。"""
         if not self.file_root:
-            self._answer(rid, ent, 403, b"", None, out)  # ルート未指定なら開けない
-            return
+            return None
         try:
             root = os.path.realpath(self.file_root)
             target = os.path.realpath(os.path.join(root, rel.lstrip("/")))
             inside = os.path.commonpath([root, target]) == root
         except (ValueError, OSError):                    # 埋め込み NUL / 別ドライブ (commonpath) など
             inside = False
-        if not inside:
-            self._answer(rid, ent, 403, b"", None, out)  # root2 のような前方一致も落ちる
+        return target if inside else None
+
+    def _service_conv_image(self, rid, ent, args, out):
+        parts = args.split(None, 2)
+        if len(parts) != 3 or parts[:2] != ["CONVERT", "osri"]:
+            self._answer(rid, ent, 400, b"", None, out)
+            return
+        source = parts[2]
+        if source.startswith("/file/"):
+            source = self._file_target(source[len("/file/"):])
+            if source is None:
+                self._answer(rid, ent, 403, b"", None, out)
+                return
+        elif source.startswith(("http://", "https://")):
+            if not self.allow_net:
+                self._answer(rid, ent, 502, b"", None, out)
+                return
+        else:
+            self._answer(rid, ent, 400, b"", None, out)
+            return
+        script = os.path.join(os.path.dirname(__file__), "host_conv_image.py")
+        try:
+            proc = spawn([sys.executable, script, source])
+        except SUBPROC_ERRORS as e:
+            self.log("CONVERT spawn failed: %s" % e)
+            self._answer(rid, ent, 502, b"", None, out)
+            return
+        self._start_async(rid, ent, proc, self._finish_get, timeout=GET_TIMEOUT)
+
+    def _service_get_file(self, rid, ent, rel, out):
+        target = self._file_target(rel)
+        if target is None:
+            self._answer(rid, ent, 403, b"", None, out)
             return
         try:
             with open(target, "rb") as fh:

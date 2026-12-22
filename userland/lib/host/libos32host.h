@@ -46,6 +46,11 @@ typedef int (*host_sink_fn)(void *ud, const u8 *buf, u32 n);
 /*  src: 送信本文を cap まで詰める。>0 = 長さ、0 = EOF、<0 = 中断 (EABORT)。 */
 typedef i32 (*host_source_fn)(void *ud, u8 *buf, u32 cap);
 
+/* Stream only status 200 to sink. spec = "osri". On success set nbytes,
+ * on non-200 set svc_status. A request over HOST_REQ_MAX returns HOST_EINVAL. */
+int os32_host_conv_image(const char *spec, const char *src,
+                         host_sink_fn sink, void *ud, u32 *nbytes, u32 *svc_status);
+
 /* os32. は OS32 標準、ske-studio が定めた。
  * req is NUL terminated. Success returns body bytes (including service errors).
  * Insufficient output returns NOSPC; timeout is the whole call in ms.

@@ -1,182 +1,62 @@
-# CONV_IMAGE_DESIGN — os32.conv.image (ホストで画像を OS32 の資源に合わせた形式へ変換して返す)
+# CONV_IMAGE_DESIGN — os32.conv.image の画像変換と保存
 
-> 出所: ~/os32-tmp/run/conv-image/DESIGN.final.md (astra 起草 r1→r2、Opus レビュー 2 回、G1〜G5 は PM が反映)。
-> 状態: **計画 (2026-12-20)** — 実装は未着手。段の状態は票 TASK_NET_HOSTSVC が持つ。
+> 状態は **実装中** (2026-12-22)。基点 1a950e2。conv-image2 の確定設計と採否、PM 決定を反映。段の状態は票 TASK_NET_HOSTSVC が持つ。
 
-## 1. 実物の確認
-| 実物（この木を確認） | 設計への反映／食い違い |
-|---|---|
-| `tools/host_agent.py` は GET の第2語を取得先にするだけ | **差異1**: `GET --as text\|mgx` は未実装。手本にできるのは GET/非同期取得の境界のみ。旧GETへ変換オプションを黙って足さない。 |
-| `tools/img2mgx.py`、`userland/lib/mgx/libos32mgx.h` | **差異2**: 冒頭の「32B・1bpp」と違い実装は48B、1～4面、16段階グレー。既存 encode/decode を使う。 |
-| `sys/kern/gfx/osri/gfx_osri.h` の `OSRI_HEADER_BYTES`、`sys/kern/gfx/osri/gfx_osri.c` の `osri_load_checked()` | **差異3**: 任意サイズ形式ではない。640×400、4面128000B、RGB444、CRC、イベント。lib/にOSRI読込はなくgfx/が所有。 |
-| `tools/img2osri.py` | 既定enc2はラスタ色更新。入力は黒合成・中央配置。直接コピー用の静的16色出力と区別する。 |
-| `sys/hal/gfx/palette.c` の `default_palette()` | 16色は index=B+2R+4G+8I、暗7/明15、8も黒。VGA標準色とは異なる。 |
-| `sys/platform/pc98/video/backend_pegc.c` の `pegc_palette_init()`、`sys/dev/video/geforce/backend_geforce.c` | 256色は下位16システム色、16～231はRGB順6³立方体(0,51,…255)、232～255は灰8+10k。 |
-| `docs/05_drivers.md`、`docs/decisions/gui/OSRI_VIEWER_DESIGN.md` | 面間隔32000Bと現在の高さは別。CPL3はクライアント面を借りHALでpresent、表示VRAMの物理番地を渡さない。 |
-## 2. 要求の形
-- 名前は `os32.conv.image`。os32. は OS32 標準、ske-studio が定めた。LISTは提供可能時だけ `os32.conv.image 1 <世代内id> builtin` を追加する。
-- 要求行は短いASCII、画像指定は本文へ置く。URL・空白入りパス・固定256色が要求行の上限を超えない。パースはshell非経由。
-```text
-os32.conv.image CONVERT
-os32.conv.image PREPARE
-os32.conv.image READ <generation> <token> rows <y> <h> [palette=0|1]
-os32.conv.image READ <generation> <token> tile <x> <y> <w> <h> [palette=0|1]
-os32.conv.image READ <generation> <token> bytes <offset> <length>
-os32.conv.image RELEASE <generation> <token>
-# CONVERT/PREPARE本文 = json_bytes:u32LE + UTF-8 JSON + source_bytes
-{"src":"body","format":"raw","layout":"packed8","width":320,"height":200,
- "fit":"contain","palette":"os32-256","colors":256,"max_bytes":65536}
-```
-- CONVERTは完成物を1応答、PREPAREは同じ変換をホストに保持しメタデータだけ返す。READは再変換せず取り出す。RELEASE成功は空本文。
-- JSON長の設定既定上限16384B（超過413）、未知キー・重複キー・不整合な組合せは400。入力長は転送層の宣言長と一致させ、src=bodyではJSON直後の全bytesを画像とする。
-| JSONキー | 値／省略時の既定（v1） |
-|---|---|
-| src / source | `file\|url\|body`、src必須。fileはホストの絶対パス、相対パスはagentのcwd基準。urlはhttp(s) URLをsourceに指定。bodyではsource禁止。ソース許可リストは作らない。 |
-| format / layout | `raw` / `planar4` が既定。format=`osri\|mgx\|raw`、rawのlayout=`planar4\|packed8\|plane1`。plane1は1面の生ビット列。 |
-| width / height | 出力キャンバス各640/400。各1以上、上限4096は設定の既定。MGXは640×400以下、OSRIは640×400固定。rawは画面より大きくてもよい。 |
-| fit / upscale / anchor | `contain\|cover\|stretch` / false / `[500,500]` (各0～1000)。余白はbackground。coverは中央切抜き、anchorで位置を指定。 |
-| resample / pixel_aspect | `lanczos\|nearest` / `[1,1]`。resample既定lanczos、pixel_aspectは出力画素の物理横:縦、各1～4096。 |
-| colors | raw planar4/osriは16、packed8はos32-256で256、optimized/fixedで240、plane1は2、mgxは16が既定。2～形式上限、mgxのみ2/4/8/16。色数はfirstからの候補窓の長さ（予約色を含む）、実使用数はその上限。 |
-| palette / fixed | `os32-16\|os32-256\|optimized\|fixed\|gray`。既定はplanar4/osri=os32-16、packed8=os32-256、plane1/mgx=gray。fixedはRGB三整数の配列。 |
-| palette_bits / first | 各成分4または8bit、既定4 / 開始index=0、ただしpacked8のoptimized/fixedは16。fixed値は0～(2^bits−1)。最適化色は指定精度へ丸めてから量子化する。 |
-| index_mask | 変更を許すindex。16色はu16整数、既定65406（0xFF7E=1～6・8～15）。packed8はu32整数8個の配列、bit iは要素i/32のbit i%32、既定は16～255（先頭0xFFFF0000、残り0xFFFFFFFF）。SDKはu32[8]で保持。optimized/fixedの窓と交差させる。 |
-| dither / background | `none\|fs`、既定none / RGB888 `[0,0,0]`。fsはFloyd–Steinberg。MGXも自動網点化せず指定通り。 |
-| alpha / threshold / transparent_index | `flatten\|index` (既定flatten) / 128 (0～255) / 省略。indexではtransparent_index必須、alpha<thresholdを透明にする。 |
-| stride / order | rawのみ、既定0=最小行長 / `top\|bottom` (既定top)。strideは最小以上、上限65536は設定の既定、paddingは0。plane間隔はstride×返却高さ。 |
-| codec | mgxのみ `stored\|zlib`、既定stored。zlibは圧縮して小さくなる場合のみ使用。raw/osriは無圧縮。 |
-| osri_mode | osriのみ `static` が既定。ラスタenc2は初版では受理しない（400）。既存OSRI v2のイベント0で出力する。 |
-| max_bytes / max_pixels | 完成物（外側80Bと外側パレット含む）上限、既定1MiB / 入力展開画素上限、既定32Mi画素。超過413、黙った縮小・減色はしない。 |
-- サーバ既定上限は入力64MiB、入力32Mi画素、出力16Mi画素/64MiB、処理120秒。設定で変更可、要求値との小さい方を使う。運用上限は設定層、wire定数は公開契約層、作業バッファは実装層に置く。
-- JSON 16384B: 固定256色等を収めるための設定の既定。超過413、JSON構文不正は400。
-- 入力64MiB・32Mi画素、出力16Mi画素/64MiB、寸法4096・stride65536、max_bytes既定1MiB: メモリ/転送量の運用設定の既定で、物理制約ではない。超過413。形式固有寸法・整数幅は契約上限。
-- cache 256MiB: ディスク使用量を抑える設定の既定。未pinをLRU排出し、必要量を確保できなければ503。
-- pin 8件: 同時保持量を抑える設定の既定。超過503、既存pinは追い出さない。
-- 無使用60秒: 放棄token回収の設定の既定。失効後READは410、RELEASEの冪等性は維持。
-- 処理120秒: worker占有時間を抑える設定の既定。超過504で終了し一時物を掃除、SDKはTIMEOUTへ対応付ける。
-## 3. 応答とそのまま写す境界
-```text
-# link RESPONSE は既存status/length。200の本文だけが下記。全整数LE、構造体cast禁止。
-# 80B = magic[4]="OCI1" + u32×19（次の順序）
-version=1, format, width, height, x, y, w, h, stride, planes,
-order, palette_bits, palette_first, palette_count, transparent_index,
-palette_bytes, payload_bytes, total_bytes, token
-# format: 1=planar4,2=packed8,3=plane1,4=osri,5=mgx; order:0=top,1=bottom
-# transparent_index=0xffffffff は不透明。token=0 は保持なし。
-# 続き: palette[palette_bytes] + payload[payload_bytes]。末尾余剰禁止。
-```
-- width/heightは完成キャンバス、x/y/w/hは切出し領域。CONVERTは全域、PREPAREは全域のstride/planesを返しpayload_bytes=0。total_bytesは完成ファイル／全画素部のみの長さ。
-- ファイル形式の外側stride=0,planes=0,order=0,palette_bits/count/first/bytes=0、transparent_index=0xffffffff。rawのplanesは4/1/1。全体raw長はstride×height×planes。
-- PREPAREは実パレットも返す。READ rows/tileは同じindexを保持し、palette省略または0ならpalette_bytes=0（count/first/bitsは元の値）、1なら実パレットを再送する。SDKはPREPAREのパレットをtokenに結び付けて保持する。bytesはosri/mgx専用、x/y=0,w/h=全域、palette_bytes=0、payloadは指定範囲、offsetは要求側で管理。
-- tokenはホスト世代内の非零u32、世代内再利用なし。SDKはLISTのgenerationと組で保持。再起動・消去は410、SDKでSTALE。READ/RELEASEは要求のgenerationも検査し、不一致は410。RELEASE再実行は同世代なら成功。
-| 形式 | payloadとパレット／描画先 |
-|---|---|
-| raw planar4 | B,R,G,Iの順に4面。各行MSBが左、最後の余剰bitは0。各面stride×h。RGBパレットは別領域。面へ行コピー後present。 |
-| raw packed8 | 1byte=index、各行stride。Cirrus/PEGC/GeForce等のPACKED8クライアント面へ行コピー。Tridentも将来同じ能力を公開すれば同経路。 |
-| raw plane1 | MSB左の1面。2色のindexは0/1固定。受け手が選んだ1面へコピーする用途、他の3面は受け手が初期化済みであること。 |
-| osri | 既存64Bヘッダ+32B RGB444+4×32000B、version=2、band=4、flags=0、event_count=0、計128096B（sys/kern/gfx/osri/gfx_osri.c）。CRC等は既存仕様通り。外側paletteは無し。保存後に `osri_show` で表示する。 |
-| mgx | 既存48Bヘッダ（32～47はグレー0～15）+1～4面、stored/zlib。既存encodeを利用しgraycode=Falseで番号を維持。外側palette無し。既存MGX decode/blitへ。 |
-- raw パレットは index 昇順の RGB 3 byte、送付時 count×3B、省略 READ は 0B。DAC の精度への丸めはバックエンドが担う。
-- ファイル形式は復号／再生の費用が残る。**色変換も展開も不要**な口はrawまたはMGX storedの面コピー。圧縮MGXを無変換転送と称しない。
-- SDK は gfx2 の面の形式・pitch・面間隔に合わせて転送する。面間隔を 32000 と決め打ちしない。
-- planarのコピー先xは8画素境界、右端非整列は面の右端のみ許可。任意xを要する呼出しはホストで余白を含む領域に変換する。packed8は任意x。SDKはVRAMレジスタを操作しない。
-## 4. 減色・パレット・透過
-- os32-16/256は§1の表と順序を厳密再現。起動後に変更された色は「既定」ではないため、アプリが現在の色をfixedで送る。
-- first＋colorsは16/256以下。既定パレットはその連続範囲のみ使用し変更しない。16 色の 0/7、packed8 の 0～15 を含む mask も受理する。候補窓内でmask外の色は既定値のまま候補に残す。fixedはcolors件必須でmask外の値が既定と違えば400。
-- optimizedは不透明画素をRGBとしてPillow `quantize(colors=N, method=MEDIANCUT, kmeans=0, dither=NONE)` で選色する（Nは変更可能index集合からtransparent_indexを除いた要素数）。N=0なら選色を省略。選んだ色はindex昇順へ配置、指定精度へ丸めてから、変更しない既定色も含む候補へ全画素を再割当。同距離は小index。
-- rawの外側パレットは候補窓を連続して返すのでmaskの穴も既定色で含める。Infoに要求index_maskを保持し、SDKはmask内だけ設定する。静的 OSRI に 0/7 の保持は課さない。
-- grayは均等グレー（4bitで0～15）を使う。MGXは常にグレースケール、first=0、colors=2^bpp、透明なし。RGB固定色やos32既定は400。
-- fsは全キャンバスの左→右、上→下で7/16,3/16,5/16,1/16を拡散。noneは最近色。タイルごとに最適化・誤差初期化しない。PillowのFSは使わずnumpyで実装する。tools/img2mgx.pyのquantize_to_levelsを手本に、指定精度をRGB888へ展開した候補集合で距離と誤差を求め、透明への誤差は捨て、境界で再配分しない。OS32には数値変換を置かない。
-- flattenは背景へalpha合成後に縮放。indexは透明画素をreserved indexにし、そこへ誤差を渡さず不透明画素もそのindexを使わない。transparent_indexは候補窓内で必須、残りの候補数はcolors−1。
-- indexモードはrawのみ、threshold以上は背景合成済み色として量子化。縮放はpremultiplied alphaで行い縁の黒ずみを防ぐ。
-- 透過indexのコピーだけでは背景は透けない。既存の透過blitで使うか、既知背景へflattenを選ぶ。直接面コピーの既定はflatten。
-## 5. 大きさ・分割・帯域・時間
-- EXIF向きを正規化、複数フレームは先頭。sRGBを基準としICCがあればPillow ImageCmsで変換、タグなしはsRGB。変換不能プロファイルは422。
-- pixel_aspect=a:bなら入力Wi×Hiの表示比に対し出力格子の目標比はWi*b:Hi*a。containはmin、coverはmaxの倍率、stretchは各軸独立。upscale=falseは各倍率を1で上限化。
-- 結果寸法はfloor、最低1画素。余剰／切出し差×anchor/1000もfloor。coverで拡大禁止のため足りない辺は背景で埋める。指定キャンバス寸法は常に維持する。
-- PREPARE後、READ rowsは全幅のy/h、tileは任意矩形。rawだけ許可、planarのxは8境界（wの端は0bit埋め）。全画像の減色結果から切り出すので分割有無で画素一致。
-- tileのstrideは指定stride（0ならtile最小長）を用いる。order=bottomは切出し内部の行順のみ反転、x/yは常に左上座標。plane1も同様。
-- OSRI/MGXはREAD bytesで4096B等に区切りファイルへ保存する。任意byte位置を画像のタイルと解釈しない。rawの転送既定も4096B程度、80B（palette=1時のみパレットも）を含めcap内に収める。
-- 範囲外416、切詰め成功なし。1行がcapを超す場合はtileへ分ける。
-- 640×400 planar4=128000B、640×480 packed8=307200B、16色palette=48B、256色=768B。時間見積りは転送bytes/実測有効bytes毎秒＋変換時間＋要求往復回数。
-- LGY-98の100～300KB/s（REVIEW.r1.md F5が引用するHOST_SERVICES_PLAN.md:118）での目安。KB=1000B、画素のみ、変換・往復・ヘッダ・PREPAREパレット分は別途加算。
-| 画素量 | 100KB/s | 300KB/s |
+## 1. 1 巡目の範囲
+
+PC-98 と PowerMac で同じ 2 手を使う。ホストの画像を `imgconv <元> <保存先>` で静止画に変換して保存し、既存の `osriview <保存先>` で表示する。
+元はホストの `--file-root` 配下の `/file/<相対パス>` または `http://`・`https://` の URL。縦長の画素は補正しない。PC-98 標準は 16 色をそのまま使い、PowerMac は固定 RGB332 の最近傍に写す。
+
+## 2. ゲストの契約
+
+`userland/cmds/imgconv.c` の `main` と `save_image` が 200 の最初の塊で保存先を作成または切り詰め、短い書き込みなら残りを続けて書く。終了時に開いたファイルを閉じる。途中切れは削除せず、表示時に読み手が長さを検査する。
+
+| 結果 | 出力 | 終了 |
 |---|---|---|
-| 128000B（640×400 planar4） | 1.280秒 | 0.427秒 |
-| 307200B（640×480 packed8） | 3.072秒 | 1.024秒 |
-- 低速時に色数やサイズを勝手に変えない。キャッシュ命中でも回線転送量は減らない。
-- 子プロセス変換中も親agentがSTATUSへPROCESSINGを返す。1000ms無応答はHOSTDOWN、SDK全体期限はTIMEOUT。READごとの期限と全体deadlineを区別し残り時間を渡す。
-- 通知メールボックスへ画素・進捗を流さない。初版に専用NOTIFYは不要。ALIVE世代変更でSDK token/LIST cacheを捨て、利用者の指示なしに再変換しない。
-## 6. ホスト実装・SDK
-```python
-# tools/host_conv_image.py: agentは入口へ委譲、workerは純粋変換関数を呼ぶ
-start(rid, verb, args, body_spool, generation)  # Jobまたは応答
-poll(job, now)                                # 未完/完了(status, body_reader, size)
-convert(spec, source_file)                    # Artifact(path, metadata, palette)
-# READはseek可能なspoolを既存_answer(reader=...)相当へ接続する。
-```
-- host_agent.pyはサービス分岐、本文完了hook、poll/close、LIST登録だけ。既存GETのsubprocess方式を手本にPython workerへ渡す。入力/出力はdisk spool、主loopでPILを呼ばない。
-- 子のstdout/stderrを無制限にためず、小さい完了情報とspoolを受ける。close/期限切れはworker終了と一時物掃除。HTTPは既存取得経路相当を再利用、fileは直接open、入力allowlistなし。
-- キャッシュkey=入力bytesのSHA256＋正規化全設定＋変換器版＋Pillow版。URLも毎回取得して同一性を判定し、URLだけでは再利用しない。fileも開いた内容のhashで判定。
-- ディスクcache既定256MiB LRU。PREPARE最大8件をpin、READ/発行から無使用60秒で解除、超過503。pin中のものを追い出さない。tokenは完成変換のsnapshot、後の元ファイル変更で揺れない。
+| 成功 | `imgconv: saved <file> (<n> bytes)` | 0 |
+| 403・404 | `imgconv: source not found` | 1 |
+| 422 | `imgconv: not an image` | 1 |
+| その他の非 200 | `imgconv: host error <status>` | 1 |
+| ELINK・ENODEV・ETIMEOUT | `imgconv: host link down`・`imgconv: no host link (no NIC)`・`imgconv: host timeout` | 2 |
+| その他の負値 | `imgconv: host error` | 2 |
+| 引数の数・行長超過 | `usage: imgconv src file`・`imgconv: source too long` | 3 |
+| sink の作成・書き込み失敗 | `imgconv: cannot create <file>`・`imgconv: write error` | 4 |
+
+`userland/lib/host/libos32host.h` に宣言し、GUI が使う既存オブジェクトの大きさを変えないよう `userland/lib/host/host_conv.c` に分ける。
+
 ```c
-/* 公開C89。新KAPI不要。以下はSDK提案、整数型は既存SDKのu32等。 */
-typedef struct Os32ImageRequest Os32ImageRequest; /* §2各項目を保持、initで既定 */
-typedef struct Os32ImageInfo Os32ImageInfo;       /* §3をdecode、wire castなし */
-int os32_host_conv_image(const Os32ImageRequest *r, const void *src, u32 n,
-                         void *out, u32 cap, Os32ImageInfo *info, u32 timeout);
-int os32_host_image_prepare(const Os32ImageRequest *r, const void *src, u32 n,
-                            Os32ImageInfo *info, u32 timeout);
-int os32_host_image_read(const Os32ImageInfo *image, u32 x, u32 y, u32 w, u32 h,
-                         void *out, u32 cap, Os32ImageInfo *part, u32 timeout);
-int os32_host_image_bytes(Os32ImageInfo *image, u32 off, u32 n,
-                          void *out, u32 cap, u32 timeout);
-int os32_host_image_release(Os32ImageInfo *image, u32 timeout);
+int os32_host_conv_image(const char *spec, const char *src,
+                         host_sink_fn sink, void *ud, u32 *nbytes, u32 *svc_status);
 ```
-- 全画像要求はhost_open/write/status/read/closeを直接使う（sdk/include/os32/os32_kapi_generated.h）。host_callはstatusを返さないため使わない。host_statusで生statusを取得してからエラー対応付けし、全終了経路でcloseする。出力capには80B＋paletteを含む、成功は応答byte数。prepare/releaseは0成功。Infoはpalette[768]・index_mask・generation・raw_statusも持ち、READはpart、bytes/releaseはimageへ結果を保存する。応答未取得時raw_status=0。寿命は呼出し元所有。
-- 全入力を同じserializerから逐次host_writeへ流し、JSONと入力を連続した巨大領域に複製しない。待ちはyield、同一全体期限、追加メモリはJSONと小転送bufferのみ。
-- SDK errors: 400/416/422→INVAL、413→NOSPC、404→IO（ホスト入力不在、詳細は生status）、410→STALE、503→IO、502→IO、504→TIMEOUT。生statusもInfoへ保存。未完AGAIN、HOSTDOWN/TIMEOUTは共通層の値をそのまま返す。
-- 壊れた長さ／積のoverflow／応答format不一致はIO。先にヘッダと必要量を検査し、cap不足をNOSPCにする。転送中失敗は部分出力を有効画像と扱わない。
-## 7. ファイルごとの変更（各行＝1段＝1ファイル＝1実装者）
-| 段 | ファイル | 所有する関数・状態／依存 |
-|---|---|---|
-| A1 | 新 tools/host_image_contract.py | JSON検証・OCI1 encode・定数、他のホスト段の前提 |
-| A2 | 新 tools/host_image_palette.py | 既定色・固定/最適化・量子化、A1 |
-| A3 | 新 tools/host_image_geometry.py | 向き・ICC・alpha・縮放、A1 |
-| A4 | 新 tools/host_image_encode.py | raw/静的OSRI pack・MGX既存encode adapter、A2/A3 |
-| A5 | 新 tools/host_image_store.py | spool/cache/token/切出し、A1/A4 |
-| A6 | 新 tools/host_conv_image.py | worker取得・変換・job状態、A1～A5 |
-| A7 | 改 tools/host_agent.py | dispatch/body/poll/LIST、A6と共通host基盤完成後 |
-| B1 | 新 userland/lib/host/libos32host_image.h | §2/3完全構造体・初期化・SDK宣言（共通構造体を集める例外） |
-| B2 | 新 userland/lib/host/host_image.c | serializer・応答検査・全SDK関数、B1/A1およびNET_HOSTSVCの未実装S1（host_call.c）の完了が前提。共通期限/エラー契約を揃え、画像通信はKAPI直呼出し |
-| B3 | 新 userland/lib/host/host_image_copy.c | gfx2 の面へのコピー、静的 OSRI の表示は `osri_show`。B2 に依存 |
-| B5 | 新 sdk/rust/os32api/src/host_image.rs | C相当の用途別API、共通host.rs上、B1と契約一致 |
-| B6 | 改 sdk/rust/os32api/src/lib.rs | module公開、B5 |
-| T1 | 新 tests/userland/host_image.py | host golden/実行時変異、自身のCHECKに全入力、A1～A7 |
-| T2 | 新 tests/support/fixtures/host_image_sdk.c | C89とSDK fake transport/面guard検証、B1～B3 |
-| T3 | 新 tests/userland/host_image_sdk.py | T2ビルド・qemu実行・変異・CHECK、T2 |
-| T4 | 新 userland/tests/host_image_test.c | NP21/W/実機で取得→表示→復帰、B2/B3 |
-- B4は不要: build/libs.mkがuserland/lib/host/*.cをwildcard収集する。
-- 1ファイル約500行以内。既存巨大CLIを複製せず公開関数をimportする。新テスト/guest像のビルド登録が別ファイルなら各1段を追加し、同一ファイル段は直列。今回は設計のみで上記ファイルは変更しない。
-## 8. 受入 → 試験・変異・段の順
-全変異は同じ試験を変更前に実行してGREEN、1行変異後に実行してRED、復元後GREENを確認する。ビルド失敗だけをREDに数えない。
-| 受入 | 試験／1行変異（実行時GREEN→REDを必須） |
-|---|---|
-| 全形式を既存側で読める | host: OSRI既存loader・MGX既存decoderとgolden比較／plane順を反転する。 |
-| 色と透明を要求通りにする | host: 16/256既定・固定・最適化・fs/none・透明境界・maskの穴・packed8／暗色7を8へ変える。 |
-| 分割が一括と同じ | host: 全行/非8倍幅/左右tile/bottom/padding・fs連続性・READパレット省略/再送／切出し時に再減色する。 |
-| 寸法と上限を厳守 | host: contain/cover/stretch・非正方画素・拡大禁止・max_bytes境界／倍率の上限1を外す。 |
-| 低メモリで逐次転送できる | SDK: 413/410/416/504の生statusと対応エラーの保存・4KiB cap・面間隔32000・200行・guardと総byte数／plane間隔を現在高さ×pitchへ変える。 |
-| 世代と通信断を区別する | host/SDK: PROCESSING>1秒、無応答、全体期限、再起動、cache pin/失効／旧generation検査を除く。 |
-| 既存経路を壊さない | host: GET/TIME/LIST、8要求併走・ALIVE継続／workerを主loopで同期実行する。 |
-| 画面に同じ絵が出る | NP21/W: PC98の色票・斜線・余白・MGX/OSRI・CUI復帰／presentを省く変異で画面hash不一致。 |
-| 実機の色と時間が合う | 実機: PC98/Cirrus/PEGC/GeForceの利用可能機で色票、転送量、変換ms/転送ms/RAM測定／RGBのR/Bを交換する。Tridentは実装後の別受入。 |
-- 順序=A1/B1契約→A2～A6→A7→B2/B3/B5/B6→T1～T4→NP21/W→実機。テスト作成と対象段は対応付け、各変異anchorは一意・行移動時追従。
-- 実装時は依頼BASEでpreflight、触った像、check-changed MUTATE=0、対象変異、lint。統合の全build/全変異はPM。NHD停止・配備と実機物理操作は既存D1/D2手順。
-## 9. 未決（ユーザー判断）
-- 0件。PM決定（2026-11-05）: 初版は静的OSRI。ラスタenc2は別設計・別段とする。
-反論: 0件。
 
-## 既決事項 (2026-11-05)
-- G1・G2 は gfx2 へ移して無効。
-- G3 (P3) §4 optimized: 不透明画素を 1×n の RGB 画像に詰めて MEDIANCUT で quantize する。
-- G4 (P3) §6・§7 B2: B2 の前提は「NET_HOSTSVC の TIMEOUT/HOSTDOWN の番号の確保」。画像の SDK は status が要るので KAPI (host_open/host_status) を直接使い、NET_HOSTSVC の「用途別 API は host_call の上へ」の例外とする。
+spec は `osri`。要求は下の 1 行で本文なし。元は空白を含む行の残り全部。1,400 B を超えると HOST_EINVAL。
+
+```text
+os32.conv.image CONVERT osri <元>
+```
+
+`userland/lib/host/host_call.c` の `host_exchange` に全体期限 30 秒で渡す。200 の本文だけを sink へ流し、成功時だけ nbytes を設定して 0 を返す。非 200 は svc_status に記録し HOST_ESERVICE。負値の変換と出力引数の更新順は `userland/lib/host/libos32host.c` の `service_error` と `stream_request` に合わせる。sink の中断は HOST_EABORT。
+
+PC-98 は libos32host.a をリンクし NORMAL の /bin に置く。起動 FD の MINIMAL には加えない。PowerMac は PPC_CLIENT_OBJ をリンクして root に置く。
+
+## 3. ホストの契約
+
+`tools/host_services.py` の登録で os32.time の次に `os32.conv.image 1 13 builtin` を LIST に載せる。
+`tools/host_agent.py` の `_serve` から `_service_conv_image` に渡す。形式違いは 400。ファイル解決は `_service_get_file` と共通で、範囲外・未設定は 403、見つからない場合や URL の非 200 は 404。オフラインの URL は子を起こす前に 502。子は標準出力に status と改行、続いて本文を返す。異常と期限 25 秒は既存の `_finish_get` と tick に従い 502・503。画像として開けなければ 422。
+
+`tools/host_conv_image.py` の `convert_osri` は `tools/img2osri.py` の `resize_image`・`rgb444`・`quantized_colors`・`expand` を共用する。EXIF の向きは見ず、黒に合成し、縦横比を保って縮小だけ行い、640×400 の中央に置く。余白は黒。MEDIANCUT で 16 色を選んで RGB444 に丸め、Floyd–Steinberg で割り当てる。Pillow と numpy はホストでのみ import し、libimagequant は使わない。
+
+200 の本文は OSRI v2 の 128,096 B そのもの。ヘッダ 64 B (event 0、CRC 付き)、色表 32 B、4 面 128,000 B の順。ゲストは保存時に変換せず、表示時に `sys/kern/gfx/osri/gfx_osri.c` の `osri_load_checked` で検証する。
+
+## 4. 確かめ方
+
+- `host_conv_image` は LIST、status、オフライン、長さ、復号と CRC、16 色の縦縞、100×50 の等倍と 1280×400 の縮小・余白を検査する。既存の GET・時刻・MIDI は `host_agent_midi` で確認する。
+- `imgconv_result` は空白を含む要求行、分割した本文のバイト一致、404・422・HOSTDOWN・作成失敗で保存先が無いこと、書き込み失敗、文言と終了コードを検査する。CONVERT の欠落、非 200 の保存、422 の文言違いを変異で検出する。
+
+両機種ともリンクを有効にし、ホストに `--file-root` を指定する。pc98emu と PowerMac の QEMU、続いて Ra266 と PowerMac 実機で確認する。
+
+1. `imgconv /file/bars.png /tmp/b.osri` が `imgconv: saved /tmp/b.osri (128096 bytes)`。縦縞は 640×400、`lib/gfx2_pixel.h` の `gfx2_px_default_color` の 0〜15 を使う。
+2. `osriview /tmp/b.osri` で 16 本の順と色を確認する。PowerMac は順と区別を確認する。Esc で `osriview: cancelled` の後に次のコマンドが打てる。
+3. `imgconv /file/pc98splash.png /tmp/p.osri` (素材はリポジトリの `assets/pc98splash.png` を file-root に写す。bars.png と note.txt は受入の時に作って置く) → `osriview /tmp/p.osri` で画面を記録する。写真の色の良し悪しは問わない。
+4. `imgconv /file/none.png /tmp/x.osri` が source not found、`imgconv /file/note.txt /tmp/x.osri` が not an image。どちらも新規ファイルが無い。
+5. pc98emu で到達可能な画像 URL を元に `/tmp/u.osri` へ保存し、200 の経路を確認する。

@@ -88,8 +88,8 @@ int gfx_console_open(u32 adapter, u32 head, struct gfx_console_target *t);
 | modes/selected_mode | 検証済みの固定 mode。u16 寸法の上限・pitch 積・format を検査 |
 | bb_base/pitch/format/size | 台帳の CLIENT shadow。INDEX8 の形式と実サイズを返す |
 | present_rect | clipping 後、shadow→alias を pitch 別に転送。生 index のまま転送。画面 padding・上の段印には触れない |
-| enter/leave/shutdown | ソフト上の所有権/同期資源の管理。OF mode・CLUT は保つ。shutdown 後に live を落とし古い面へ描かない |
-| set_palette | v1 は変更不可の no-op。query で変更能力を出さない。v2 palette は NOSYS |
+| enter/leave/shutdown | ソフト上の所有権/同期資源の管理。OF mode は保ち、貸出色は leave で戻す。shutdown 後に live を落とし古い面へ描かない |
+| set_palette | v1・v2 とも論理色を更新し、書き手の有無に応じて DAC または固定 CLUT へ反映 |
 | fill_rect/blit/shadow_* | ハード加速なし、NULL。共通 CPU 実装が shadow を更新 |
 | direct_ok/direct_ops、put/mono/get/fill_rop | DIRECT を許さない。0/NULL |
 | set_mode | 同じ固定 mode の検証のみ成功、違う mode は NOSYS。GPU レジスタ操作なし |
@@ -98,9 +98,9 @@ int gfx_console_open(u32 adapter, u32 head, struct gfx_console_target *t);
 
 - v2 caps: 1 head/connector、固定 scanout format、HW能力0、既存 CPU 2D の能力。heap_range=0、VRAM alloc/GART/emit/readback は NOSYS、CPU shadow は共通 sysmem 管理。
 - v2 check=NOSYS、kick/stop は同期完了、非同期 fence は発行しない。fence_state は完了/失敗0、未発行 fence 待ちは既存同期後端と同じ拒否。enum_head/conn/mode は固定情報を返す。
-- v2 mode_set は同じ形状の shadow を同期 scanout に attach するだけ。flip は同期転送のみ (vblank要求は NOSYS)、flip_done は未処理無し。edid/palette/gamma/ハードcursor/dpms/vblank は NOSYS。
+- v2 mode_set は同じ形状の shadow を同期 scanout に attach するだけ。flip は同期転送のみ (vblank要求は NOSYS)、flip_done は未処理無し。edid/gamma/ハードcursor/dpms/vblank は NOSYS。
 - gfx_console は内部 owner の通常面を確保し lock/unlock・CPU MONO/COPY・同期 present に載せる。v1 の公開禁止 alias を直接 lock する例外は作らない。台帳・面の寿命/LOST の規則は既存通り。
-- 8bpp は固定白黒 (白0、黒255)。raw_attr の表示/反転を白黒に落とし、カラー属性の色再現は約束しない。未知 CLUT の8bppは対象外、起動情報で Apple palette と確認したものだけ許可。
+- 8bpp の端末は前景・背景の 2 色で表示と反転を行う。色の選択は段 H の決定に従う。
 - v1_shim 採否 (N6): `sys/hal/gfx/v2/backend_reg.c` は v2=NULL で shim を選ぶが、`v1_shim.c` は面 s を捨て set_mode(id) だけを呼び、`shim_flip()` は page_flip が NULL なら NOSYS。本案の通常 sysmem 面を同期 scanout に接続・転送する契約を満たさないため専用 of_fb_v2 を残す。列挙/CPU 描画だけなら shim で足りるが、その経路だけを合格条件にはしない。
 - PPC の MMIO 書込み幅・sync は後端/arch の責務。整列32bit単位の転送を使い、端の語は shadow の隣接画素と合成し、padding/段印を越えない。VRAM 読みは不要。
 
@@ -237,14 +237,16 @@ KiB=1024B。以下はリンク実測前の予算幅、圧縮前。追加依存�
 「本線の PM が認めたらバイナリが変わることを認めます」— 共通の場所・公開値で x86 の生成物が変わる段は、中身と build_compare を本線 PM に示し、本線 PM の承認をもって取り込む。
 
 ## 段 F の取り込みで決めたこと (2026-11-13、PM)
-- 色の index は機種の CLUT による (G4 の OF: 0 白・255 黒、PC-98 の PEGC は別) ので、共通の fbcon には書かない。`fbcon_set_colors(c, fg, bg)` で platform が渡す (未設定の既定は 15/0)。PowerMac は fg=0・bg=255。
+- 色の index は機種の CLUT による (G4 の OF: 0 白・255 黒、PC-98 の PEGC は別) ので、共通の fbcon には書かない。`fbcon_set_colors(c, fg, bg)` で platform が渡す (未設定の既定は 15/0)。PowerMac は明るい方を前景にする。
 
 ## 段 E・F のレビューで決めたこと (2026-11-13、PM)
-- 8bpp の色は決め打ちしない: OF を切り離す前に screen の `color@` で index 0 と 255 の色を読み、明るい方を前景・暗い方を背景にする。読めない・同じ明るさなら INDEX8 の FB 端末は使わない。
+- 8bpp の前景と背景は下記の段 H の手順で選ぶ。
 - fbcon のカーソル (手本 yaft MIT・Flanterm BSD-2 に照らした、ユーザー指示): 非表示の字の上でもカーソルは独立に合成、表示位置は最終列に制限、変化の無い更新は描かない、スクロールは送り量を 1 回で処理し描いた内容の表と比べて変わらないセルは描かない、全角の右半分では左右 2 セルにカーソル。
 
 ## 段 H の取り込みで決めたこと (2026-11-13、PM)
-- QEMU の OpenBIOS は screen の `color@` に応えない (error ffffffdf)。色の決め方を 3 段にする: (1) `color@` で index 0・255 が読めれば今までどおり明るい方を前景 (CLUT は変えない、G4)。(2) 読めなければ OF の切り離し前に `color!` で index 0 = 黒 (0,0,0)・255 = 白 (255,255,255) を書き、前景 255・背景 0 (理由の値を fb_color_rc に別に残す)。(3) `color!` も失敗したら INDEX8 の端末は使わない。
+- QEMU の OpenBIOS は screen の `color@` に応えない (error ffffffdf)。色の決め方を 3 段にする: (1) `color@` で index 0・255 が読めれば今までどおり明るい方を前景 (G4)。(2) 読めなければ OF の切り離し前に `color!` で index 0 = 黒 (0,0,0)・255 = 白 (255,255,255) を書き、前景 255・背景 0 (理由の値を fb_color_rc に別に残す)。(3) `color!` も失敗したら INDEX8 の端末は使わない。
+- full INDEX8 では切り離し前に 256 色を確立する。切り離し後は[実パレット](PPC_PALETTE_DESIGN.md)の書き手が同じ index の端末画素も着色し、未登録なら固定 CLUT の色を保つ。
+- kdebug の PM_RH_BAND の時だけある上 64 行の帯も DAC を共有し、貸出色の変更で文字の色が変わりうる。
 - SH/SHELL 像のヒープは台帳から 1 MiB (字形の常駐 約 296KiB が固定 192KiB に入らない)。確保に失敗したら既存のヒープ。
 
 ## 追補 (2026-12-15) 表示先頭の所有と R6

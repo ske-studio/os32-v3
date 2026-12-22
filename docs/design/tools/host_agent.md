@@ -41,6 +41,12 @@ EtherType 0x88B5 のリンクを介してクリップボードや印刷などを
   宣言長の上限は `DECL_MAX_BYTES` (65536)。
 - **DATA の配送**: WINDOW を受けた rid だけ流し、credit (ページ数) を超えない。ACK が進まない WINDOW が続けば未 ACK の所から出し直す (Go-Back-N)。
 
+## 画像変換の子プロセス
+
+`_serve` は [画像変換](host_services.md#画像変換) を名前の汎用処理より先に受ける。`/file/` は GET と同じ実パスの検査を通す。URL は `--offline` なら子を起こす前に 502 を返す。
+`tools/host_conv_image.py` が取得・変換し、標準出力に status の行と本文を書く。親は GET と同じ 25 秒の期限と `_finish_get` を使う。
+子だけが Pillow (HPND/MIT-CMU) と numpy (BSD-3) を読み込み、`img2osri` の縮小と MEDIANCUT による色選びを使い、Floyd–Steinberg 法で画素を割り当てる。両パッケージはホスト用で配布物には入らない。
+
 ## 落とし穴
 
 - **常駐不在**: エージェントがいないと Host Services の open は `HOSTDOWN` (SDK の用途別の関数では `HOST_ELINK`) になる。

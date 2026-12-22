@@ -38,7 +38,7 @@ ppc_seconds = { powermac = 4 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品での共通ソース検査" }
 subsystem = "infra"
 level = "L1"
-sources = ["make:common-compile", "build/targets/ppc-powermac.mk", "build/sources/common.mk"]
+sources = ["make:common-compile", "build/targets/ppc-powermac.mk", "build/sources/common.mk", "sys/kern/mm", "lib/dma_contract.c", "lib/kmath.c", "lib/kutf16.c", "sys/dev/ata/ide_addr.c", "sys/dev/ide/device_ide.c", "sys/fs/ext2/ext2_dir.c", "sys/fs/ext2/ext2_file.c", "sys/fs/ext2/ext2_fmt.c", "sys/fs/ext2/ext2_inode.c", "sys/fs/ext2/ext2_layout.c", "sys/fs/ext2/ext2_super.c", "sys/fs/ext2/ext2_time.c", "sys/fs/ext2/ext2_vfs.c", "sys/fs/fat/fatfs/ff.c", "sys/fs/fat/fatfs_vfs.c", "sys/fs/serialfs/sfs_session_fg.c", "sys/hal/gfx/sync/a0_weak.c", "sys/hal/gfx/v2/a0_weak.c", "sys/kapi/kapi_db.c", "sys/kapi/kapi_generated.c", "sys/kapi/kapi_osri.c", "sys/kapi/kapi_sys.c", "sys/kern/fep_boot.c", "sys/kern/gfx/osri/gfx_osri.c", "sys/kern/gfx/osri/gfx_osri_view.c", "sys/kern/init/bootlog_save.c", "sys/kern/init/gf_production_cfg.c", "sys/kern/init/kaudit_boot.c", "sys/kern/irq/irq.c", "sys/kern/irq/irq_math.c", "sys/kern/kaudit.c", "sys/kern/kselftest_report.c", "sys/kern/module/debug_probe.c", "sys/kern/sqlite_engine.c", "sys/kern/v86/a0_weak.c"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
@@ -4588,6 +4588,27 @@ mutations = [{ id = "ignore_sdk", config = "local", when = "after_build", replac
     { id = "reuse_first_generation", config = "local", when = "after_build", replace = "tools/prepare_hostdrv_tree.py", old = "os.fsencode(destination)", new = "os.fsencode(destination.with_name('A'))", fail = "B publication failed" }]
 
 [[check]]
+id = "host_conv_image"
+x86_seconds = { pc98 = 5 }
+spec = { path = "docs/design/tools/host_services.md", section = "画像変換" }
+subsystem = "tools"
+level = "L2"
+sources = ["tools/host_agent.py", "tools/host_services.py", "tools/host_conv_image.py", "tools/img2osri.py", "tools/osri_enc2_decode.py", "tools/osri_profile.py", "tools/osri_enc2_spec.py", "requirements.txt"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "LIST と実子の応答、OSRI の長さと CRC、復号した縞の全画素、縮小と黒い余白、形式違い・範囲外・欠落・非画像・offline の status を照合"
+limits = "HTTP の取得成功とゲストでの表示は別途受入"
+gates = ["push", "main"]
+mutations = [
+    { id = "crc", config = "pc98", when = "after_build", replace = "tools/host_conv_image.py", old = "zlib.crc32(data)", new = "0", fail = "osri load" },
+    { id = "planes", config = "pc98", when = "after_build", replace = "tools/host_conv_image.py", old = "indices >> p", new = "indices >> (3 - p)", fail = "color bars" },
+    { id = "stretch", config = "pc98", when = "after_build", replace = "tools/host_conv_image.py", old = "fit(path)", new = "Image.open(path).convert('RGB').resize((W, H))", fail = "fit" },
+    { id = "registration", config = "pc98", when = "after_build", replace = "tools/host_services.py", old = "self.register('os32.conv.image', 1, 'builtin', None)", new = "pass", fail = "conv LIST" },
+    { id = "non_image", config = "pc98", when = "after_build", replace = "tools/host_conv_image.py", old = "return 422,", new = "return 200,", fail = "not an image" },
+]
+
+[[check]]
 id = "usb_stat"
 x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/usb/USB_DESIGN.md", section = "10. ファイルの割り当てと受入単位 (R1-24・R1-27)" }
@@ -5979,7 +6000,9 @@ ppc_seconds = { powermac = 19 }
 spec = { path = "docs/decisions/ARCH_COMPAT_CONTRACT.md", section = "4.3 表示・字形・Host/SFS・ビルド" }
 subsystem = "gfx"
 level = "L3"
-sources = ["sys/platform/pc98/video/planar_native.h", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_present_contract.h", "sys/platform/pc98/video/gfx_vram.c", "sys/hal/gfx/gfx_core_api.inc", "sys/platform/pc98/platform_display_fallback.h", "sys/platform/powermac/platform_display_fallback.h", "sys/dev/video/of_fb/backend_of_fb.h", "tests/support/link_symbols.py", "tests/support/product.py", "sys/dev/video/cirrus/cirrus_kind.h", "sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/of_fb/of_fb_kind.h", "sys/dev/video/trident/trident_kind.h", "sys/platform/pc98/video/pc98_kind.h", "sys/platform/pc98/video/pegc_kind.h", "tests/support/fixtures/gfx2/of_start.c", "sys/platform/powermac/display_provider.c", "sys/platform/pc98/gfx_init.c", "sys/hal/gfx/gfx_core_init.inc", "sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/gfx_core_framebuffer.inc", "tests/support/fixtures/gfx2/pc98_planar_start.c", "sys/hal/gfx/gfx_core.c", "sys/include/display_provider.h", "sys/platform/pc98/gfx_selector.c", "sys/kern/exec/exec_gfx_poll.h", "sys/kern/exec/appslot.c", "sys/kern/exec/exec_syscall.inc", "sys/include/gfx_lifecycle.h", "tests/support/fixtures/gfx2/gfx_provider_boundary.c", "sys/platform/pc98/gfx_selector_lifecycle.inc", "sys/platform/pc98/ver_backend.c", "sys/kern/ver_format.c", "sys/kern/kstring_c.c"]
+sources = [
+  "tests/support/fixtures/gfx2/of_host/arch_cpu.h", "tests/support/fixtures/gfx2/of_io.h",
+  "sys/platform/pc98/video/planar_native.h", "sys/hal/gfx/gfx_dirty.c", "sys/hal/gfx/gfx_present_contract.h", "sys/platform/pc98/video/gfx_vram.c", "sys/hal/gfx/gfx_core_api.inc", "sys/platform/pc98/platform_display_fallback.h", "sys/platform/powermac/platform_display_fallback.h", "sys/dev/video/of_fb/backend_of_fb.h", "tests/support/link_symbols.py", "tests/support/product.py", "sys/dev/video/cirrus/cirrus_kind.h", "sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/of_fb/of_fb_kind.h", "sys/dev/video/trident/trident_kind.h", "sys/platform/pc98/video/pc98_kind.h", "sys/platform/pc98/video/pegc_kind.h", "tests/support/fixtures/gfx2/of_start.c", "sys/platform/powermac/display_provider.c", "sys/platform/pc98/gfx_init.c", "sys/hal/gfx/gfx_core_init.inc", "sys/hal/gfx/gfx_core_shutdown.inc", "sys/hal/gfx/gfx_core_framebuffer.inc", "tests/support/fixtures/gfx2/pc98_planar_start.c", "sys/hal/gfx/gfx_core.c", "sys/include/display_provider.h", "sys/platform/pc98/gfx_selector.c", "sys/kern/exec/exec_gfx_poll.h", "sys/kern/exec/appslot.c", "sys/kern/exec/exec_syscall.inc", "sys/include/gfx_lifecycle.h", "tests/support/fixtures/gfx2/gfx_provider_boundary.c", "sys/platform/pc98/gfx_selector_lifecycle.inc", "sys/platform/pc98/ver_backend.c", "sys/kern/ver_format.c", "sys/kern/kstring_c.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
@@ -6664,7 +6687,9 @@ ppc_seconds = { powermac = 15 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "各実装段の画素・資源・結合試験" }
 subsystem = "gfx"
 level = "L1"
-sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
+sources = [
+  "tests/support/fixtures/gfx2/of_host/arch_cpu.h", "tests/support/fixtures/gfx2/of_io.h",
+  "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
   "tests/support/fixtures/gfx2/gfx2_no_layers.c", "sys/hal/gfx/v2/layer_direct.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_exec.h",
   "sys/hal/gfx/v2/video.h",
@@ -9572,6 +9597,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "tests/support/fixtures/gfx2/of_host/arch_cpu.h", "tests/support/fixtures/gfx2/of_io.h",
   "userland/lib/tilemap/tilemap_core.c", "userland/lib/tilemap/tilemap_bg.c",
   "userland/lib/tilemap/tilemap_compose.c", "userland/lib/tilemap/tilemap_internal.h",
   "userland/lib/tilemap/libos32tilemap.h", "userland/lib/asset/libos32asset.h",
@@ -9705,6 +9731,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D4_DESIGN.md", section = "各実装
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "tests/support/fixtures/gfx2/of_host/arch_cpu.h", "tests/support/fixtures/gfx2/of_io.h",
   "sys/hal/gfx/v2/cursor_layer.c", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h",
   "tests/support/fixtures/gfx2/gfx2_no_layers.c", "sys/hal/gfx/v2/layer_direct.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
@@ -13148,7 +13175,9 @@ ppc_seconds = { powermac = 30 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D2_DESIGN.md", section = "製品接続後の受入" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/cursor_layer.c", "sys/kern/exec/shell_service.c", "sys/kern/exec/shell_service.h",
+sources = [
+  "tests/support/fixtures/gfx2/of_host/arch_cpu.h", "tests/support/fixtures/gfx2/of_io.h",
+  "sys/hal/gfx/v2/cursor_layer.c", "sys/kern/exec/shell_service.c", "sys/kern/exec/shell_service.h",
   "sys/hal/gfx/v2/extended.c", "sys/hal/gfx/v2/extended.h", "sys/hal/gfx/v2/video_ext.c",
   "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_upload.c", "sys/hal/gfx/v2/video_caps.c",
   "tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_snapshot.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_sample.c",
@@ -16810,6 +16839,7 @@ spec = { path = "docs/decisions/gui/GFX_LIB2_D7_DESIGN.md", section = "5　製�
 subsystem = "gfx"
 level = "L2"
 sources = [
+  "tests/support/fixtures/gfx2/of_host/arch_cpu.h", "tests/support/fixtures/gfx2/of_io.h",
   "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_gfx2.h",
   "sdk/include/os32/os32_host_notice.h", "sdk/include/os32/os32_in2.h",
   "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_shared.h",
@@ -18219,6 +18249,36 @@ mutations = [
 ]
 
 [[check]]
+id = "gfx2_of_dac"
+ppc_seconds = { powermac = 10 }
+spec = { path = "docs/decisions/ppc/PPC_PALETTE_DESIGN.md", section = "4. 登録と色の書き込み" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "sys/platform/powermac/display_provider.c", "sys/arch/ppc/kernel_boot.h",
+  "sys/dev/video/of_fb/backend_of_fb.c", "sys/dev/video/of_fb/backend_of_fb.h",
+  "sys/dev/video/of_fb/of_fb_v2.c", "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/gfx_core_shutdown.inc",
+  "tests/gfx/gfx2_of_dac.py", "tests/gfx/gfx2_of_session.py",
+  "tests/support/fixtures/gfx2/gfx2_of_dac.c", "tests/support/fixtures/gfx2/gfx2_of_session.c",
+  "tests/support/fixtures/gfx2/gfx2_of_model.inc", "tests/support/fixtures/gfx2/gfx2_of_platform.c",
+  "tests/support/fixtures/gfx2/of_host/arch_cpu.h", "tests/support/fixtures/gfx2/of_io.h",
+]
+environment = "linux-x86-cross"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "PowerMac INDEX8 §4・§5。登録と再 bind、V2 と v1 の DAC 書き込み順と精度、画素と転送回数の維持、固定 CLUT の最近色と再転送、leave で 16〜255 だけが起動色に戻り、入り直しで前景の両方向とも全色を再送することを照合"
+limits = "ホスト上の OF と VGA レジスタの模型。実画面と BAR2 の写像は対象外"
+gates = ["push", "main"]
+mutations = [
+  { id = "of_dac_direct", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "    if (fb.write_color) {\n        fb.write_color(fb.palette_ctx, index, r, g, b);\n        return 0;\n    }", new = "(void)0;", fail = "DAC direct update" },
+  { id = "of_dac_saved", config = "powermac", when = "after_build", replace = "sys/platform/powermac/display_provider.c", old = "saved.write_color = std_vga_write;", new = "(void)0;", fail = "DAC rebind" },
+  { id = "of_dac_shift", config = "powermac", when = "after_build", replace = "sys/platform/powermac/display_provider.c", old = "& 0x20 ? 0 : 2;", new = "& 0x20 ? 2 : 2;", fail = "DAC byte sequence" },
+  { id = "of_dac_gb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/display_provider.c", old = "g >> dac_shift);\n    ppc_store8(base + 0x409, b >> dac_shift);", new = "b >> dac_shift);\n    ppc_store8(base + 0x409, g >> dac_shift);", fail = "DAC byte sequence" },
+  { id = "of_dac_leave", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "send_boot_colors(OF_FB_LEASE_FIRST, OF_FB_LEASE_COUNT);", new = "send_boot_colors(0, 256);", fail = "DAC leave range" },
+  { id = "of_dac_reenter", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "        if (fb.write_color) send_boot_colors(0, 256);", new = "(void)0;", fail = "DAC re-entry" },
+]
+
+[[check]]
 id = "pad2_map_c_host"
 x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/sound/PADMAP_P0_DESIGN.md", section = "段 P0 の詳細 (2026-12-13)" }
@@ -18714,6 +18774,64 @@ mutations = [
     { id = "month_days", config = "local", when = "after_build", replace = "sys/kern/time/wall_time.c", old = "dd > month_days(y, mo)", new = "dd > 31", fail = "os32_time kernel failed at line" },
     { id = "sync_period", config = "local", when = "after_build", replace = "sys/kern/time/time_sync.c", old = "== 0 ? TIME_SYNC_PERIOD_TICKS", new = "== 0 ? TIME_SYNC_RETRY_TICKS", fail = "os32_time kernel failed at line" },
     { id = "date_separator", config = "local", when = "after_build", replace = "userland/shell/cmd_base.c", old = "text[n] = ' ';", new = "text[n] = '_';", fail = "os32_time shell failed at line" },
+]
+
+[[check]]
+id = "imgconv_result"
+spec = { path = "docs/decisions/network/CONV_IMAGE_DESIGN.md", section = "2. ゲストの契約" }
+subsystem = "system"
+level = "L2"
+sources = ["userland/cmds/imgconv.c", "userland/lib/host/host_conv.c", "userland/lib/host/host_call.c", "userland/lib/host/libos32host.h", "userland/lib/host/host_call_internal.h", "sdk/include/os32", "tests/support/fixtures/imgconv_result"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "空白を含む要求行と保存内容が一致し、404・422・HOSTDOWN・作成失敗でファイルが無く、各結果の文言と終了コードが一致する"
+limits = "KAPI を代役にしたコマンド試験。実通信・OSRI 表示は両機種の受入で確認"
+gates = ["push", "main"]
+mutations = [
+    { id = "missing_convert", config = "local", when = "after_build", replace = "userland/lib/host/host_conv.c", old = "os32.conv.image CONVERT ", new = "os32.conv.image ", fail = "request line" },
+    { id = "save_error_body", config = "local", when = "after_build", replace = "userland/lib/host/host_conv.c", old = "if (s->status != 200) return HOST_ESERVICE;", new = "(void)s;", fail = "file on 404" },
+    { id = "wrong_image_error", config = "local", when = "after_build", replace = "userland/cmds/imgconv.c", old = "not an image", new = "source not found", fail = "rc=422" },
+]
+
+[[check]]
+id = "ppc_dac_window"
+spec = { path = "docs/decisions/ppc/PPC_PALETTE_DESIGN.md", section = "3. 窓の捕捉" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/platform/powermac/dac_window.c", "sys/platform/powermac/dac_window.h",
+    "sys/platform/powermac/pci_capture.h", "sys/platform/powermac/ofw.h",
+    "sys/platform/powermac/hwb_resource.c", "tests/support/fixtures/ppc_dac/window.c",
+    "tests/system/ppc_dac_window.py"]
+environment = "linux-x86-cross"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "PowerMac INDEX8 §3。stdout の表示 node の BAR2 だけを 2 段の ranges で変換し、node・BAR2 欠落、異なる機器、長さ・space の違いを退ける"
+limits = "PCI の捕捉結果と HW 窓は模型。起動時の写像と色の書き込みは対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "wrong_node", config = "powermac", when = "after_build", replace = "sys/platform/powermac/dac_window.c", old = "f->id != node || ", new = "0 || ", fail = "DAC window failed at line" },
+    { id = "bus_base", config = "powermac", when = "after_build", replace = "sys/platform/powermac/dac_window.c", old = "*pa = addr;", new = "*pa = a->base;", fail = "DAC window failed at line" },
+]
+
+[[check]]
+id = "ppc_palette_dac"
+spec = { path = "docs/decisions/ppc/PPC_PALETTE_DESIGN.md", section = "7. 検査" }
+subsystem = "system"
+level = "L4"
+sources = ["make:all", "make:private-iso", "build/ppc-user.mk", "build/ppc-ram-root.json",
+    "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "userland/diag/paldac.c", "userland/lib/rt/diag_wait.h",
+    "lib/gfx2_pixel.h", "assets/pc98splash.png", "sys/dev/video/of_fb/backend_of_fb.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
+ppc_seconds = { powermac = 120 }
+needs = []
+expect = "上位 6 bit で縞 16 本が一致、写真は 99% 以上と固定 CLUT 最近色と異なる 64 色以上、再表示は全画素一致、Esc 後の端末色は起動時と一致"
+limits = "QEMU mac99 std VGA の最終表示。leave と入り直しの書き込み範囲はホストで検査"
+gates = ["push", "main"]
+mutations = [
+  { id = "ppc_palette_fixed", config = "powermac", when = "after_build", replace = "sys/dev/video/of_fb/backend_of_fb.c", old = "    if (fb.write_color) {\n        fb.write_color(fb.palette_ctx, index, r, g, b);\n        return 0;\n    }", new = "(void)0;", fail = "photo mismatch" },
 ]
 
 [[check]]

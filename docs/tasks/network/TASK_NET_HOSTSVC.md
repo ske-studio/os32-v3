@@ -46,6 +46,8 @@
 
 順序: 契約 (A1・B1・D1) → adapter と H 群を並列 → C・D の結線 → I ([ABI] の clean・all) → NP21/W → 82557 実機。試験は `旧ホスト試験 test_hostsvc_<項目>.py` (nic・deadline・persistent・write・image・isocache・mailbox・gui・linux・bootcd・seq・alive・race・handles・list・sdk・abi)。
 
-## 3. os32.conv.image — 計画 ([CONV_IMAGE_DESIGN](../../decisions/network/CONV_IMAGE_DESIGN.md))
+## 3. os32.conv.image — 実装中 ([CONV_IMAGE_DESIGN](../../decisions/network/CONV_IMAGE_DESIGN.md))
 
-ユーザー決定「リソースごとに送り返すデータの形式をリニアに変えれなければホストサービスとしてはあまり価値がない」— ホストで変換した画像を gfx2 の面に表示する。静的な OSRI は `osri_show` を使う。
+ユーザー決定「リソースごとに送り返すデータの形式をリニアに変えれなければホストサービスとしてはあまり価値がない」— ホストで変換した画像を gfx2 の面に表示する。静的な OSRI は `imgconv` で保存して `osriview` で出す。
+
+1 巡目は段 1 のホスト変換と段 2 のゲスト保存。両機種とも `imgconv /file/bars.png /tmp/b.osri` → `osriview /tmp/b.osri` で確認する。画素の縦横比は補正しない。

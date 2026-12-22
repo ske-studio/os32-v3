@@ -425,3 +425,21 @@ def hfs_cancel_media():
         args.extend([f"{slot}_SRC={path}", f"{slot}_FILE={target}"])
     subprocess.run([*args, "all", "private-iso"], check=True)
     return directory / "boot.iso"
+
+
+def palette_media(directory):
+    """Add only the acceptance program and the two generated INDEX8 files."""
+    user = directory / "user"
+    app = user / "paldac.bin"
+    manifest = json.loads(Path("build/ppc-ram-root.json").read_text())
+    manifest.update({"/bin/paldac.bin": str(app), "/sys/unicode.bin": str(directory / "unicode.bin"),
+                     "/stripe": str(directory / "stripe"), "/photo": str(directory / "photo")})
+    template = directory / "template.json"
+    template.write_text(json.dumps(manifest))
+    args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE, "IMAGE=powermac",
+            f"KB_OUT={directory}", f"KB_SH_OUT={user}", f"PPC_USER_OUT={user}",
+            f"BUILD_OUT={directory}/build", f"KB_BODY_OUT={directory}/sqlite-body",
+            f"PPC_UNICODE={directory}/unicode.bin", f"ROOT_MANIFEST={template}"]
+    subprocess.run([*args, app], check=True)
+    subprocess.run([*args, "all", "private-iso"], check=True)
+    return directory / "boot.iso"

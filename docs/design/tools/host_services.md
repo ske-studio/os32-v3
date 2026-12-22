@@ -9,6 +9,7 @@
 - **`os32.` で始まる名前だけが OS 標準 (ske-studio が定めた) の予約。** 他の名前は自由で、作者の接頭辞は強制しない。拒否の仕組みは作らない: プラグインが `os32.` を名乗っても警告 1 行、同じ名前の重複は後勝ちで警告し、LIST は有効な 1 件を返す。
 - `os32.clip`・`os32.print` は旧い `CLIP`・`PRINT` に、`os32.http GET <url>` は旧い `GET <url>` に、`os32.time GET` は旧い `TIME` に読み替える (`host_agent.py` の `_serve`)。旧い行 (`GET`・`TIME`・`CLIP`・`PRINT`) もそのまま受ける。時刻の本文は `YYYY-MM-DD HH:MM:SS` の 19 バイト。カーネルの定期合わせは旧い `TIME` の行を使う。
 - `os32.midi` は agent の MIDI 所有と期限を照合して応答する。
+- `os32.conv.image` は agent が画像変換の子を起動する。
 - それ以外の点を含む名前と `LIST` は `Registry.dispatch` へ: 未知の名前は 404、処理を持たない名前は 501。
 
 ## LIST
@@ -27,13 +28,21 @@ generation <u32>
 
 | origin | 名前 | 中身 |
 |---|---|---|
-| builtin | `os32.alive`・`os32.clip`・`os32.print`・`os32.http`・`os32.midi`・`os32.time` | ALIVE の知らせ・クリップボード・印刷・HTTP 取得・MIDI・時刻取得 (`docs/design/tools/host_agent.md`) |
+| builtin | `os32.alive`・`os32.clip`・`os32.print`・`os32.http`・`os32.midi`・`os32.time`・`os32.conv.image` | ALIVE の知らせ・クリップボード・印刷・HTTP 取得・MIDI・時刻取得・画像変換 (`docs/design/tools/host_agent.md`) |
 | sfs | `os32.file`・`os32.iso9660` | `lanfs_host.py` のファイルと仮想 CD。掲載は接続の成功を保証しない。要求の本体は VFS/SFS の経路で、link の要求を lanfs へ転送しない (link で呼ぶと 501) |
 | stub | `os32.udf`・`os32.mail`・`os32.feed`・`os32.chat` | 名前だけの予約。ホストは 501 |
 
 - 予約だけで一覧に載せない名前: `os32.deploy` (開発の運用、提供した機能だけ後で載せる)。
-- 別の設計で、まだ一覧に無い名前: `os32.conv.image` ([CONV_IMAGE_DESIGN](../../decisions/network/CONV_IMAGE_DESIGN.md)、未実装)・`os32.audio`・`os32.screen` (未設計)。予定の順は conv.image → audio → screen。
+- 今後の予定は `os32.audio` → `os32.screen` (未設計)。
 - 作らない名前: `os32.conv.text`・`os32.ime`・`os32.build`・`os32.exec`・`os32.ai`。
+
+## 画像変換
+
+LIST の登録は `os32.conv.image 1 13 builtin`。要求は `os32.conv.image CONVERT osri <元>` の 1 行で本文なし。元は行末まで (空白可) の `/file/<相対パス>` または HTTP(S) URL。
+
+200 の本文は OSRI v2 そのもの。ヘッダ 64 B (CRC32 付き)、RGB444 の 16 色 32 B、4 面 128,000 B、イベントなしの計 128,096 B。640×400 に収まるまで縦横比を保って縮小し、中央に置く。拡大・画素の縦横比補正・EXIF 回転はしない。透明部と余白は黒。検査 `host_conv_image` は独立した復号器で長さ・CRC と色票の各画素を確かめる。
+
+形式違いは 400、ルート未指定・範囲外は 403、ファイルが開けない場合と HTTP の最終応答が 200 以外の場合は 404、画像として読めない場合は 422。いずれも本文なし。オフラインの URL は 502。子の異常と期限は GET と同じ。
 
 ## 確かめ
 
