@@ -74,7 +74,7 @@ int of_fb_register_palette(of_fb_write_color_fn write, void *ctx)
 
 void of_fb_leave_palette(void)
 {
-    if (live && fb.write_color) send_boot_colors(OF_FB_LEASE_FIRST, OF_FB_LEASE_COUNT);
+    if (live && fb.write_color) send_boot_colors(0, 256);
 }
 
 int of_fb_bind(const struct of_fb_desc *d)
@@ -235,10 +235,15 @@ static void legacy_color(unsigned index, u32 rgb)
 void of_fb_enter_frame(void)
 {
     if (fb.clut) {
-        if (fb.write_color) send_boot_colors(0, 256);
         for (unsigned i = 0; i < 256; ++i) {
             const u8 *c = fb.clut[i];
-            u32 rgb = (u32)c[0] << 16 | (u32)c[1] << 8 | c[2];
+            u32 rgb;
+            if (fb.write_color) {
+                rgb = gfx_palette_default256(i);
+                fb.write_color(fb.palette_ctx, i, rgb >> 16, rgb >> 8, rgb);
+            } else {
+                rgb = (u32)c[0] << 16 | (u32)c[1] << 8 | c[2];
+            }
             gfx2_pal_set(i, 1, &rgb);
             if (i < 16) legacy_color(i, rgb);
             scan_index[i] = i;

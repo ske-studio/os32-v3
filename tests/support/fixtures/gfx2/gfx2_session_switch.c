@@ -566,6 +566,7 @@ int gfx2_caller_get(struct gfx2_caller *c)
 #include "sys/platform/powermac/console_text.c"
 #include "sys/dev/video/of_fb/backend_of_fb.h"
 
+void of_fb_leave_palette(void) {}
 int of_fb_ready(void)
 {
     if (CASE == 8 && grant_fail) { grant_fail = 0; return 0; }

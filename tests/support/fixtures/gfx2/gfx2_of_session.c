@@ -539,7 +539,7 @@ int ledger_surface_create(const struct ledger_surface *sf,u32 *sid)
 {
     check(mapped && !bound_client, "OF early bind");
     if (sf->role == refuse_role) return 0;
-    ledger_surfaces[0] = *sf;
+    ledger_surfaces[sf->role == LEDGER_ROLE_DISPLAY ? 1 : 0] = *sf;
     if (sid) *sid = 1;
     return 1;
 }

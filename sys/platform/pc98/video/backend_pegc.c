@@ -378,9 +378,8 @@ static void pegc_init_color(int index, u8 r, u8 g, u8 b)
 
 static void pegc_palette_init(void)
 {
-    static const u8 cube[GFX_PALETTE_CUBE_LEVELS] = { 0, 51, 102, 153, 204, 255 };
     const PaletteEntry *sys = palette_get_all();
-    int i, r, g, b;
+    int i;
 
     /* 0-15: 9801 の 16 色をそのまま (4bit 輝度 → 8bit) */
     for (i = 0; i < GFX_PAL_ENTRIES(GFX_FMT_PLANAR4_BPP); i++) {
@@ -388,20 +387,9 @@ static void pegc_palette_init(void)
                            pegc_pal8(sys[i].b));
     }
 
-    /* 16-231: 6x6x6 色立方 */
-    i = PEGC_LEASE_FIRST;
-    for (r = 0; r < GFX_PALETTE_CUBE_LEVELS; r++) {
-        for (g = 0; g < GFX_PALETTE_CUBE_LEVELS; g++) {
-            for (b = 0; b < GFX_PALETTE_CUBE_LEVELS; b++) {
-                pegc_init_color(i++, cube[r], cube[g], cube[b]);
-            }
-        }
-    }
-
-    /* 232-255: グレースケール 24 段 */
-    for (b = 0; i < GFX_PAL_ENTRIES(GFX_FMT_PACKED8_BPP); i++, b++) {
-        u8 v = (u8)(GFX_PALETTE_GRAY_FIRST + b * GFX_PALETTE_GRAY_STEP);
-        pegc_init_color(i, v, v, v);
+    for (i = PEGC_LEASE_FIRST; i < GFX_PAL_ENTRIES(GFX_FMT_PACKED8_BPP); i++) {
+        u32 rgb = gfx_palette_default256(i);
+        pegc_init_color(i, rgb >> 16, rgb >> 8, rgb);
     }
 }
 

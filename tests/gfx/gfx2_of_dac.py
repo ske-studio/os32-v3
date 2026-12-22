@@ -8,7 +8,7 @@ from tests.support.media import main
 
 
 def verify(config):
-    run_cases("680", ["-DTEST_OF_DAC"])
+    run_cases("680abcd", ["-DTEST_OF_DAC"])
 
 
 if __name__ == "__main__":
