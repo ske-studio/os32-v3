@@ -41,7 +41,7 @@ def verify(config):
                  "-ffunction-sections", "-fdata-sections", "-O2", "-D__cdecl=", "-I" + tmp,
                  f"-I{ROOT}/tests/support/fixtures/sfs_stale_peer", f"-I{ROOT}/sys/platform/powermac",
                  f"-I{ROOT}", *include_flags(ROOT)]
-        common = ["sys/net/link_notify.c", "sys/net/bulk_rx.c", "sys/net/nic_rx.c", "sys/net/rx_work.c",
+        common = ["sys/net/link_notify.c", "sys/net/bulk_rx.c", "sys/net/bulk_tx.c", "sys/net/nic_rx.c", "sys/net/rx_work.c",
                   "sys/kern/kstring_c.c", "sys/kern/machcfg.c", "sys/kern/machcfg_root.c",
                   "sys/dev/net/e82557/nic_e82557.c", "sys/platform/powermac/nic_gem.c"]
         subprocess.run([*build, "-c", *(ROOT / path for path in common)], cwd=out, check=True)

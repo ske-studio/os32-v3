@@ -16,7 +16,8 @@ bool bulk_tx_opened(struct bulk_tx *tx, const struct bulk_opened *msg, u32 now)
 {
     if (tx->state != BULK_OPEN_WAIT) return false;
     tx->state = BULK_FAILED;
-    if (le32_rd(msg->status)) return true;
+    tx->status = (i32)le32_rd(msg->status);
+    if (tx->status) return true;
     u32 size = le32_rd(msg->size);
     if (size > U32_MAX - tx->offset) return false;
     tx->size = size;
