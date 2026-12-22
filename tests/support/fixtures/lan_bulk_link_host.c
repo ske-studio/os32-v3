@@ -5,7 +5,7 @@
 unsigned model_if = 1;
 volatile u32 kctx_irq_depth;
 static u32 us, refuse, queued;
-static u8 frame[ETH_HLEN + LINK_HDR_LEN + LINK_MAX_PAYLOAD], buf[32768];
+static u8 frame[ETH_HLEN + LINK_HDR_LEN + LINK_MAX_PAYLOAD];
 static const u8 local[6] = {2,0,0,0,0,1}, peer[6] = {2,0,0,0,0,2};
 
 u32 link_platform_lock(void) { return irq_save(); }
@@ -70,6 +70,8 @@ static void enqueue(u32 op, u32 id, u32 len)
     queued = ETH_HLEN + LINK_HDR_LEN + len;
 }
 
+#ifndef BULK_VFS_MODEL
+static u8 buf[32768];
 void _start(void)
 {
     link_init(local);
@@ -105,3 +107,4 @@ void _start(void)
         if (!rc) transfer(1, buf, done);
     }
 }
+#endif

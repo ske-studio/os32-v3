@@ -280,6 +280,8 @@ static int sfs_read_stream(void *ctx, const char *path, void *buf,
     int n, rc;
 
     if (size == 0) return 0;
+    const struct SfsBulkOps *b = sfs_resident(c) ? sfs_persistent_bulk() : 0;
+    if (b) return sfs_status(b->read(path, buf, size, offset));
     /* LAN data chunks keep sector boundaries; serial preserves its 508 B. */
     if (sfs_resident(c)) {
         rc = sfs_ensure_session(sfs_deadline(c));
@@ -325,6 +327,8 @@ static int sfs_write_at(SfsClient *c, const char *path, const u8 *src,
     /* 0 バイトの write_stream は何もしない (作りもしない)。write_file の
      * 0 バイトは TRUNC の要求を 1 回出して空のファイルを作る。 */
     if (size == 0 && !first_trunc) return 0;
+    const struct SfsBulkOps *b = sfs_resident(c) ? sfs_persistent_bulk() : 0;
+    if (b) return sfs_status(b->write(path, src, size, offset, first_trunc ? SFS_WF_TRUNC : 0));
     n = sfs_put_path(pl + SFS_WRITE_HDR_LEN, (u16)(sizeof(pl) - SFS_WRITE_HDR_LEN), path);
     if (n < 0) return OS32_ERR_NAMETOOLONG;
     if (sfs_resident(c)) {

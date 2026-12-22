@@ -42,4 +42,7 @@ KAPI の `host_open`・`host_status`・`host_read`・`host_write`・`host_close`
 
 ## カーネルの一括転送
 
+段 7 で PowerMac の [常駐 SerialFS](../fs/serialfs/serialfs.md) がこの口を使う。
+開始時の µs 時計を OPEN の送信期限にも置き、初巡で送る。応答が無ければ同じ rid で 200 ms ごとに再送する。
+
 `link_bulk_start` は通常要求と `link_slot_pick`・`link_slot_commit` を共用する。owner 0 の BULK は要求の再送・STATUS を出さず、100 tick の期限と RELEASE を共用する。同時に 1 転送で、呼び手はバッファを保持し、`link_bulk_poll` が AGAIN 以外を返したら成否とも `link_host_close(h, 0)` で返却する。poll がバイト数を書き込むのは成功時だけ。KAPI には公開しない。進捗と再送は [LAN_BULK_DESIGN の欠けの補い 5](../../decisions/network/LAN_BULK_DESIGN.md) を参照。

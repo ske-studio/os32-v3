@@ -14,6 +14,7 @@ static u32 now(void *ctx) { return ticks; }
 static const SfsIo io = { .now = now };
 static const SfsClient client = { .io = &io, .sid = 1 };
 
+const struct SfsBulkOps *sfs_persistent_bulk(void) { return 0; }
 const SfsClient *sfs_persistent_client(void) { return &client; }
 int sfs_ensure_session(u32 deadline) { return 0; }
 void host_alive_snapshot(struct HostAlive *out) { *out = (struct HostAlive){0}; }

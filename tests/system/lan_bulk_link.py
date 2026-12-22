@@ -253,7 +253,7 @@ def verify(config):
         run(Pair.read_failure)
         run(Pair.close_retry)
         run(Pair.collision)
-        for size in (1, 1024, 1025, 32768):
+        for size in (0, 1, 1024, 1025, 32768):
             run(Pair.write, size)
         run(Pair.write, 1025, b.DATA)
         run(Pair.write, 1, b.ACK)

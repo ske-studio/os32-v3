@@ -19688,13 +19688,53 @@ mutations = [
     { id = "request_again", config = "pc98", when = "after_build", replace = "sys/net/link_host_api.inc", old = "e->req_acked = state == LINK_H_BULK;", new = "e->req_acked = 0;", fail = "bulk link mismatch" },
     { id = "rx_ack", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.tx_ok && xb_send", new = "xb_send", fail = "bulk link mismatch" },
     { id = "duplicate_progress", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "if (before != rx->recv_bits)", new = "(void)before;", fail = "bulk link mismatch" },
-    { id = "open_once", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "if (xb.open_sent && (i32)(xb_now - xb.due_us) < 0)", new = "if (xb.open_sent && (xb.phase == XB_OPEN || (i32)(xb_now - xb.due_us) < 0))", fail = "bulk link mismatch" },
+    { id = "open_once", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.due_us = xb_now + LINK_BULK_RTO_US;", new = "xb.due_us = xb_now + 2 * LINK_BULK_RTO_US;", fail = "bulk link mismatch" },
     { id = "no_read_close", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.phase = XB_CLOSE;", new = "xb.phase = XB_RUN;", fail = "bulk link mismatch" },
     { id = "id_as_rid", config = "pc98", when = "after_build", replace = "sys/net/link_rx.inc", old = "link_bulk_rx(op, rid, pl, plen);", new = "e = link_by_rid(rid); if (e) e->last_rx_tick = link_platform_now(); link_bulk_rx(op, rid, pl, plen);", fail = "bulk link mismatch" },
     { id = "bulk_spin", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "if (bulk > 0 ||", new = "if (bulk != 0 ||", fail = "bulk link mismatch" },
     { id = "fixed_slots", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "slots < LINK_BULK_SLOTS ? slots : LINK_BULK_SLOTS", new = "LINK_BULK_SLOTS", fail = "bulk link mismatch" },
     { id = "sticky_refusal", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.refused = 0;", new = "(void)0;", fail = "bulk link mismatch" },
     { id = "close_first", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.phase == XB_CLOSE && !rx->pending", new = "xb.phase == XB_CLOSE", fail = "bulk link mismatch" },
+]
+
+[[check]]
+id = "ppc_bulk_vfs"
+ppc_seconds = { link-sh = 664 }
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "欠けの補い 5 (段 D・7 の境目)" }
+subsystem = "system"
+level = "L4"
+sources = ["tests/system/ppc_link_session.py", "sys/fs/serialfs/sfs_bulk.c", "sys/fs/serialfs/serialfs.c", "sys/platform/powermac/hostfs_boot.c", "sys/net/link_bulk.inc", "tools/host_bulk.py", "tools/host_bulk_io.py", "tools/serialfs_host.py", "userland/shell/cmd_file.c", "sys/platform/powermac/nic_gem.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/console/console.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/console/con_sink.c", "userland/shell/rshell.c", "sys/fs/serialfs/serialfs_session.c", "userland/ppc/hello.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
+environment = "qemu-ppc-net"
+arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
+needs = []
+expect = "cp で /host の 1・1024・1025 B と 4 MiB の一致、停止後の期限と再開、OPEN と SFS の回数を照合"
+limits = "7450・7455 の QEMU、icount なし。停止は agent の処理を止め、ゲストの tick で測る"
+gates = ["push", "main"]
+mutations = [{ id = "bulk_vfs_disconnected", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/hostfs_boot.c", old = ".bulk = &sfs_bulk_ops,", new = ".bulk = 0,", fail = "legacy SFS data transfer" }]
+
+[[check]]
+id = "lan_bulk_vfs"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "欠けの補い 5 (段 D・7 の境目)" }
+subsystem = "system"
+level = "L1"
+sources = ["tests/system/lan_bulk_link.py", "tests/support/fixtures/lan_bulk_vfs_host.c", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/serialfs.h", "sys/fs/serialfs/sfs_bulk.c", "sys/fs/serialfs/sfs_proto.c", "sys/net/link.c", "sys/net/link.h", "sys/net/link_bulk.inc", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/bulk_wire.h", "sys/net/bulk_rx.h", "sys/net/bulk_rx.c", "sys/net/bulk_tx.h", "sys/net/bulk_tx.c", "sys/net/link_notify.c", "sys/kern/kstring_c.c", "sys/include/endian_le.h", "tools/host_bulk.py", "tests/support/fixtures/lan_bulk_link_host.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+x86_seconds = { pc98 = 5 }
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "常駐 VFS の全量・EOF・切詰め・途中と終了の失敗・期限直後の再開・待機を照合"
+limits = "NIC と時計、台帳のファイル IO、FD の準備は模型"
+gates = ["push", "main"]
+mutations = [
+    { id = "partial_error", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "return rc ? rc : (int)done;", new = "return (int)done;", fail = "bulk VFS mismatch" },
+    { id = "one_range", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "if ((u32)rc < q.size) break;", new = "break;", fail = "bulk VFS mismatch" },
+    { id = "always_trunc", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "!done && (flags & SFS_WF_TRUNC)", new = "flags & SFS_WF_TRUNC", fail = "bulk VFS mismatch" },
+    { id = "bulk_leak_slot", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "(void)link_host_close(h, 0);", new = "(void)h;", fail = "bulk VFS mismatch" },
+    { id = "sleep_busy", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "if (!net_link_backlog()) idle_wait_step();", new = "idle_wait_step();", fail = "bulk VFS mismatch" },
+    { id = "poll_spin", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "(void)progress_fg(0);\n        rc = link_bulk_poll", new = "int more = progress_fg(0);\n        if (more && link_bulk_poll(h, &done) == OS32_ERR_AGAIN) continue;\n        rc = link_bulk_poll", fail = "bulk VFS mismatch" },
+    { id = "oversize", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "#define SFS_BULK_MAX 32768u", new = "#define SFS_BULK_MAX 32769u", fail = "bulk VFS mismatch" },
+    { id = "skip_drain", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "(void)progress_fg(0);\n        h =", new = "h =", fail = "bulk VFS mismatch" },
 ]
 
 [[check]]
