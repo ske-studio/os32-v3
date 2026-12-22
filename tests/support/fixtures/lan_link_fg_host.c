@@ -42,13 +42,6 @@ int host_mailbox_put(u32 gen, u16 svc, u16 kind, const void *p, u16 n, int alive
     return 0;
 }
 
-int io_slice_take(struct io_slice *slice)
-{
-    if (slice->units == slice->max_units) return 0;
-    slice->units++;
-    return 1;
-}
-
 static int receive(void *out, u32 cap, u32 *len)
 {
     if (!frame_len || cap < frame_len) return OS32_ERR_AGAIN;
@@ -84,12 +77,11 @@ static void enqueue(u8 op, u8 flags, u16 epoch, u32 rid, u32 seq, u32 ack,
 
 static void foreground(void)
 {
-    struct io_slice slice = { .max_units = 1 };
-    link_dispatch_fg(&slice);
+    link_dispatch_fg(1);
 }
 
 #define CHECK(x) do { if (!(x)) return __LINE__; } while (0)
-enum delivery { SILENT, OLD_EPOCH, OTHER_RID, DUPLICATE };
+enum delivery { ADVANCE, SILENT, OLD_EPOCH, OTHER_RID, DUPLICATE };
 
 static int expiry(enum delivery delivery, int relack)
 {
@@ -103,13 +95,26 @@ static int expiry(enum delivery delivery, int relack)
     int h = link_host_open("READ", 4, 1);
     CHECK(h >= 0);
     struct link_handle *e = &link_h[h];
-    CHECK(!e->req_due && !e->retries && fg_next == FG_RX);
+    CHECK(!e->req_due && !e->retries);
     if (delivery == DUPLICATE) {
         e->req_acked = 1;
         CHECK(!e->wlen);
     }
     now += LINK_HOST_SILENCE_TICKS + 1;
-    if (delivery != SILENT) {
+    if (delivery == ADVANCE) {
+        enqueue(LINK_OP_ACK, 0, EPOCH, e->rid, 0, 0, 0, 0);
+        foreground();
+        CHECK(e->req_acked && link_deadline[h].progress_tick == now &&
+              link_host_status(h, 0, 0, 1) == OS32_ERR_AGAIN);
+        return 0;
+    }
+    if (delivery == SILENT) {
+        link_notify_session(SESSION, EPOCH, 0, 0, 0);
+        u32 before = sent;
+        foreground();
+        CHECK(e->state == LINK_H_STALE && e->rel_tries == 1 &&
+              sent == before + 2 && last_op == LINK_OP_RELEASE);
+    } else {
         enqueue(LINK_OP_ACK, 0, EPOCH - (delivery == OLD_EPOCH),
                 e->rid + (delivery == OTHER_RID), 0, 0, 0, 0);
         CHECK(net_rx_queued(NET_RX_LINK) == 1);
@@ -152,13 +157,13 @@ static int response(int h, const u8 *body, u16 len)
     le_write16(pl, 200);
     le_write32(pl + LINK_RESPONSE_LENGTH_OFF, len);
     enqueue(LINK_OP_RESPONSE, 0, link_epoch, link_h[h].rid, 0, 0, pl, sizeof(pl));
-    for (int i = 0; i < FG_COUNT; i++) foreground();
+    foreground();
     u32 status;
     CHECK(link_host_status(h, &status, 0, 1) == 0 && status == 200);
     const u8 *out;
     CHECK(link_host_read_stage(h, len, &out, 1) == OS32_ERR_AGAIN);
     enqueue(LINK_OP_DATA, 0, link_epoch, link_h[h].rid, 1, 0, body, len);
-    for (int i = 0; i < FG_COUNT; i++) foreground();
+    foreground();
     CHECK(link_host_read_stage(h, len, &out, 1) == len);
     for (u16 i = 0; i < len; i++) CHECK(out[i] == body[i]);
     /* close offers RELEASE to the NIC itself, before any foreground round */
@@ -180,24 +185,25 @@ static int close_refused(void)
     le_write16(pl, 200);
     le_write32(pl + LINK_RESPONSE_LENGTH_OFF, 1);
     enqueue(LINK_OP_RESPONSE, 0, link_epoch, e->rid, 0, 0, pl, sizeof(pl));
-    for (int i = 0; i < FG_COUNT; i++) foreground();
+    foreground();
     const u8 *out;
     CHECK(link_host_read_stage(h, 1, &out, 1) == OS32_ERR_AGAIN);
     tx_refuse = ~0u;                      /* the DATA ACK stays owed */
     enqueue(LINK_OP_DATA, 0, link_epoch, e->rid, 1, 0, (const u8 *)"x", 1);
-    for (int i = 0; i < FG_COUNT; i++) foreground();
+    foreground();
     CHECK(link_host_read_stage(h, 1, &out, 1) == 1 && e->want_ack);
     u32 rid = e->rid, before = sent;
     tx_refuse = 1;
     CHECK(link_host_close(h, 1) == 0);
     CHECK(sent == before && e->rel_pending && e->rel_due && e->rel_want_ack);
     /* Only the refused frames are left: wait for the NIC, do not spin. */
-    struct io_slice slice = { .max_units = 1 };
     tx_refuse = 1;
-    CHECK(link_dispatch_fg(&slice) == IO_WAIT && sent == before && e->rel_due);
-    /* A round without budget still asks for another round. */
-    slice = (struct io_slice){ .max_units = 0 };
-    CHECK(link_dispatch_fg(&slice) == IO_MORE && sent == before);
+    CHECK(link_dispatch_fg(1) == IO_WAIT && sent == before && e->rel_due);
+    /* A second queued frame can still progress even when TX is refused. */
+    enqueue(LINK_OP_ACK, 0, EPOCH - 1, rid, 0, 0, 0, 0);
+    enqueue(LINK_OP_ACK, 0, EPOCH - 1, rid, 0, 0, 0, 0);
+    tx_refuse = 1;
+    CHECK(link_dispatch_fg(1) == IO_MORE && sent == before && net_rx_queued(NET_RX_LINK) == 1);
     /* The NIC takes the ACK, then refuses the RELEASE once more. */
     tx_refuse = 0;
     foreground();
@@ -212,7 +218,7 @@ static int close_refused(void)
     CHECK(other >= 0 && other != h);
     CHECK(link_host_close(other, 1) == 0);
     enqueue(LINK_OP_ACK, LINK_F_RELACK, link_epoch, rid, 0, 0, 0, 0);
-    for (int i = 0; i < FG_COUNT; i++) foreground();
+    foreground();
     CHECK(!e->rel_pending);
     return 0;
 }
@@ -261,10 +267,11 @@ int main(void)
      * while the resident shell keeps yielding with no incoming frames. */
     for (; now < 300; now++) foreground();
     u32 before = sent;
-    for (unsigned i = 0; i <= LINK_HELLO_IDLE_TICKS + FG_COUNT; i++, now++)
+    for (unsigned i = 0; i <= LINK_HELLO_IDLE_TICKS + 1; i++, now++)
         foreground();
     CHECK(sent > before && last_op == LINK_OP_HELLO);
     int rc;
+    if ((rc = expiry(ADVANCE, 0))) return rc;
     if ((rc = expiry(OLD_EPOCH, 1))) return rc;
     if ((rc = expiry(OTHER_RID, 1))) return rc;
     if ((rc = expiry(DUPLICATE, 1))) return rc;
@@ -283,19 +290,16 @@ int main(void)
     for (unsigned attempt = 0; attempt < 2; attempt++) {
         enqueue(LINK_OP_NOTIFY, 0, link_epoch, LINK_NOTIFY_RID, 1, 0, pl, sizeof(pl));
         u32 before = sent;
-        for (unsigned i = 0; i <= FG_COUNT; i++) foreground();
+        foreground();
+        foreground();
         CHECK(mailbox == 1 && sent > before);
     }
     /* A refused notification ACK alone is also a wait for the NIC. */
     enqueue(LINK_OP_NOTIFY, 0, link_epoch, LINK_NOTIFY_RID, 2, 0, pl, sizeof(pl));
     tx_refuse = ~0u;
-    int last = IO_DONE;
-    for (unsigned i = 0; i <= FG_COUNT; i++) {
-        struct io_slice slice = { .max_units = 1 };
-        last = link_dispatch_fg(&slice);
-    }
-    CHECK(last == IO_WAIT);
+    CHECK(link_dispatch_fg(1) == IO_WAIT);
     tx_refuse = 0;
-    for (unsigned i = 0; i <= FG_COUNT; i++) foreground();
+    foreground();
+    foreground();
     return 0;
 }

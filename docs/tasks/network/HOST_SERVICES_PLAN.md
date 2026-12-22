@@ -21,7 +21,7 @@ OS32 アプリ ── KAPI host_* ── sys/net/link.c (L0〜L3) ── LGY-98 
 | 層 | 状態 |
 |---|---|
 | ドライバ `sys/dev/net/ne2000/lgy98.c` `ne2000*.c` | M1〜M4 エミュレータ合格 (検出、送受信、IRQ5、リング溢れの安全網、100Hz 受信ウォッチドッグ)。**既定で有効** (設定は [PLAN §9](PLAN.md#実装上の決定-計画からの差分))。M5 (実カード: 受信 count の FCS、16KB RAM、8bit 転送) 未 |
-| リンク層 `net/link.{c,h}` | ワイヤ v2、絶対値 WINDOW、リングの順次消費と Go-Back-N。フレームは [LINK_PLAN §4](LINK_PLAN.md#4-フレーム形式-raw-ethernet-独自-ethertype)、非ブロッキング API と `link_tick` 駆動は [§3](#3-kapi-v51末尾追記abi13) |
+| リンク層 `net/link.{c,h}` | ワイヤ v2、絶対値 WINDOW、リングの順次消費と Go-Back-N。フレームは [LINK_PLAN §4](LINK_PLAN.md#4-フレーム形式-raw-ethernet-独自-ethertype)、非ブロッキング API と `link_dispatch_fg` 駆動は [§3](#3-kapi-v51末尾追記abi13) |
 | Host Agent `tools/host_agent.py` | HELLO 応答、`GET /pattern/N`、`GET http(s)://…` (urllib)、`GET /file/<path>` (ホストのファイル読み)、`TIME`、L1/L2 の bulk / stream 配送 |
 | KAPI | **v51 で公開・受入済み**。5 本の非ブロッキング API は [§3](#3-kapi-v51末尾追記abi13) を参照 |
 | 試験 | `make check-net-l0/l1/l2/l3`、`net_m2/m4_test.py` (NP21/W の inject/capture)。ini の 5 キー (`USELGY98` 等) は設定済み ([D2]、変更しない) |
@@ -68,8 +68,8 @@ Agent は宣言長ぶん受け切ったら RESPONSE を返す。要求ごとに 
 | 212 | `host_close` | `i32 h` | 0 / 負 | 任意の状態から解放し RELEASE を送る (転送 ACK まで再送)。`exec_reclaim_owned` で **owner 回収** (`host_owner_exit`) |
 
 - エラー写像: 送信失敗 `OS32_ERR_IO` (-1)、引数不正 `INVAL` (-9)、未対応 `NOSYS` (-10)、待ち `AGAIN` (-14、K7 で取得済み)、リンク断 (HELLO 再同期中) / 再同期で失効したハンドル `STALE` (-11)、空き無し `FULL`。固有番号は取らない。
-- **カーネル内の駆動**: RX と期限処理は 100Hz の `link_tick` が進め、前景の `host_open`・`host_write` は TX だけを直ちに試す (KAPI は待たず、`link_tick` を呼ばない)。反射モード (`LGY98_FLAG_REFLECT`) では `link_tick` を起動しない。GUI 配下のアプリは T8 D8 のポーリング型 (WAIT_POLL) と同じ作法で待つ (`sys_yield` → 再試行)。CUI のコマンドは `sys_halt` ループ。
-- 同期版 `link_service_get()` / L1 / L2 の自己試験は非同期 API の上に書き直す (KAPI にはしない、RX と期限処理は `link_tick`、前景の open・write は TX だけを直ちに試す)。
+- **カーネル内の駆動**: RX と期限処理は前景の一巡の `link_dispatch_fg` が進め、前景の `host_open`・`host_write`・`host_close` は TX を直ちに試す (KAPI は待たない)。反射モード (`LGY98_FLAG_REFLECT`) では link を起動しない。GUI 配下のアプリは T8 D8 のポーリング型 (WAIT_POLL) と同じ作法で待つ (`sys_yield` → 再試行)。CUI のコマンドは `sys_halt` ループ。
+- 同期版 `link_service_get()` / L1 / L2 の自己試験は非同期 API の上に書き直す (KAPI にはしない、RX と期限処理は前景の一巡の `link_dispatch_fg`、前景の open・write・close は TX を直ちに試す)。
 - データフィールド (`sbrk_heap_limit` / `shm_base`) は 0x35C / 0x360 へ移る。全体 clean rebuild (F0 の方針)。
 
 ## 4. 印刷の設計 (Host Agent 側)

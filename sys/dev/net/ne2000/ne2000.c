@@ -539,7 +539,7 @@ static int ne2k_run(struct io_slice *slice, int shared)
     if (!shared && io_slice_limit(slice, NET_RX_WORK_LIMIT_US, ~0u) < 0) return IO_MORE;
     if (!shared && !net_rx_batch_begin_slice(slice)) return IO_MORE;
     running = 1;
-    if (!shared) net_rx_service();
+    if (!shared) net_rx_batch_demux();
     shared_round = shared;
     ne2k_enter();
     if (nic.need_reinit) {

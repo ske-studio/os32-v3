@@ -1,4 +1,4 @@
-/* Foreground-only reserved NOTIFY diagnostics. No command runs in link_tick. */
+/* Foreground-only reserved NOTIFY diagnostics. Commands run outside link_dispatch_fg. */
 #include "lan_boot.h"
 #include "boot_token.h"
 #include "remote_control.h"

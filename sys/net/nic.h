@@ -73,13 +73,14 @@ static inline u32 net_bulk_capacity(u32 nic, u32 sw, u32 save)
 int net_bind(const struct NetNicOps *ops);
 struct rx_work_budget;
 void net_rx_schedule(void);
-int net_rx_service(void);
-int net_rx_service_slice(struct io_slice *slice);
+void net_rx_batch_demux(void);
+/* NULL starts a direct round with separate device and demux budgets. */
+int progress_fg(struct io_slice *provider_slice);
 /* Keep foreground RX active for this long after an accepted OS32 frame. */
 #define NET_RX_ACTIVE_MS 5u
 int net_rx_recent(u32 window_ms);
 /* Nonzero while the last foreground round left link work that can run now
- * (link_dispatch_fg returned IO_MORE, including a slice with no time left).
+ * (link_dispatch_fg returned IO_MORE or the round could not start).
  * A foreground wait must take another round instead of sleeping. Zero when
  * only frames the NIC cannot take yet are left: that wait may sleep until
  * the device request or the next tick. */

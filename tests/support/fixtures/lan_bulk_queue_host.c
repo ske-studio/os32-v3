@@ -12,9 +12,6 @@ static unsigned polls, serial, pending;
 static int send_sfs;
 static const u8 local[6];
 static void *last_slot;
-static u16 interrupt_take;
-static u8 taken[ETH_HLEN + 4];
-static int take_rc;
 int net_nic_poll_once(void) { polls++; return 0; }
 int net_rx_defer_reset(u16 protocol) { return 0; }
 void net_rx_schedule(void) {}
@@ -25,20 +22,7 @@ int tick_budget_peek(u32 share, u32 tail) { return 1; }
 int rx_work_take(struct rx_work_budget *b) { return 1; }
 void *kmemcpy(void *dst, const void *src, u32 n)
 {
-    if (model_if) {
-        last_slot = dst;
-        if (interrupt_take) {
-            u32 len;
-            __builtin_memcpy(dst, src, n / 2);
-            model_if = 0;
-            take_rc = net_rx_take(interrupt_take, taken, sizeof(taken), &len);
-            model_if = 1;
-            interrupt_take = 0;
-            __builtin_memcpy((u8 *)dst + n / 2, (const u8 *)src + n / 2,
-                             n - n / 2);
-            return dst;
-        }
-    }
+    if (model_if) last_slot = dst;
     return __builtin_memcpy(dst, src, n);
 }
 
@@ -89,9 +73,8 @@ static int check_fifo(u16 protocol, unsigned slots)
     CHECK(net_link_free_slots() == (send_sfs ? 23 : 1));
     model_if = 1;
     if (send_sfs) pending = 1;
-    interrupt_take = protocol;
     CHECK(pump() == 1 && last_slot == first);
-    CHECK(!interrupt_take && !take_rc && taken[sizeof(taken) - 1] == 1);
+    CHECK(net_rx_take(protocol, out, sizeof(out), &len) == 0 && out[len - 1] == 1);
     CHECK(net_rx_queued(protocol) == slots - 1);
     pending = 1;
     CHECK(pump() == 1 && net_rx_queued(protocol) == slots);

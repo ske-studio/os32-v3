@@ -53,7 +53,7 @@ int main(int argc, char **argv, KernelAPI *api)
                                       "kernel is older than KAPI v51");
     }
 
-    /* ---- (0) リンクが立つまで待つ (link_tick が HELLO を通す) ---------- */
+    /* ---- (0) リンクが立つまで待つ (前景の link_dispatch_fg が HELLO を通す) ---------- */
     if (!wait_up(600)) {
         return os32_test_summary_skip(
             api, "host_test",
