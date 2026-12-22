@@ -37,7 +37,8 @@ instance ごとに NIC、両 endpoint、state-dir を分ける。state-dir に�
 os32-host がそこに書ける必要がある。
 
 `backend=bridge` は Ubuntu の物理 NIC を `lan_bridge.py` で frame endpoint に
-中継する。`backend=np21w` は WSL の agent が frame endpoint で待ち、Windows の
+中継する。/host は host_agent が生の SFS と SFS CALL の両方を扱うため lanfs_host を別に起動しない。公開先は設定 JSON の root を替えて `sudo systemctl restart os32-host-agent@eth0.service` で切り替える。
+`backend=np21w` は WSL の agent が frame endpoint で待ち、Windows の
 NP21/W の NP2NETSOCK が接続する。例の `127.0.0.1:8026` はその待受先で、WSL の
 NAT を物理 Ethernet の bridge として扱わない。
 

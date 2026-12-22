@@ -38,6 +38,7 @@ ifneq ($(PPC_FD_PROFILE),1)
 KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
 # The C-GUI acceptance root also carries term/sh and has no room for the bench.
 ifneq ($(PPC_C_GUI),1)
+KB_ROOT_BINS += $(KB_SH_OUT)/ime.bin
 KB_ROOT_BINS += $(KB_SH_OUT)/gfxmodes.bin $(KB_SH_OUT)/lanbench.bin $(KB_SH_OUT)/osriview.bin $(KB_SH_OUT)/imgconv.bin
 KB_ROOT_BINS += $(KB_SH_OUT)/imgview.bin
 endif
@@ -51,6 +52,8 @@ endif
 ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_MUCOM_BIN) $(KB_GFXDIAG_BIN))
 KB_INSTALLERS := $(if $(filter 1,$(FEATURE_IDE)),$(addprefix $(KB_SH_OUT)/,install.bin cdinst.bin))
 ifeq ($(IMAGE),powermac)
+# Long diagnostic name goes directly to MINIMAL.PKG (ISO root is 8.3).
+KB_FEP_DIAG := $(KB_SH_OUT)/fep_meta_test.bin
 KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib sndl_test.bin)
 endif
 KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin
@@ -452,13 +455,13 @@ endif
 # 替えて同じ Makefile を呼ぶ (呼ばれた側は置き場が一致するので、そのまま組む)。
 .PHONY: kb-user
 ifeq ($(KB_SH_OUT),$(PPC_USER_OUT))
-kb-user: $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_SND_BINS)
+kb-user: $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS)
 else
 kb-user:
-	$(MAKE) ARCH=ppc PLATFORM=powermac IMAGE=$(IMAGE) PPC_USER_OUT=$(KB_SH_OUT) $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_SND_BINS)
+	$(MAKE) ARCH=ppc PLATFORM=powermac IMAGE=$(IMAGE) PPC_USER_OUT=$(KB_SH_OUT) $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS)
 
 # 並列時も再帰 make が更新した実ファイルの時刻を親で読み直す。
-$(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_SND_BINS): kb-user ;
+$(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS): kb-user ;
 endif
 
 ifeq ($(IMAGE),powermac)

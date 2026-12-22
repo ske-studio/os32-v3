@@ -70,7 +70,7 @@ extern int kapi_osri_show(const char *path, u32 duration_ms);
 #include "kapi_profile.h"
 
 #ifdef KAPI_PROFILE
-volatile u32 kapi_hits[347];
+volatile u32 kapi_hits[348];
 #endif
 
 /* 各スロットの cdecl 引数バイト数 (固定分)。int 0x80 ディスパッチャが
@@ -423,6 +423,7 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     12,  /* bootcfg_get */
     12,  /* bootcfg_update */
     4,  /* sys_time_set */
+    8,  /* ime_user_add */
 };
 
 /* 各スロットの固定引数のうち早期検査するポインタのビットマスク (bit k = 引数 k)。
@@ -775,6 +776,7 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0001,  /* bootcfg_get: key,out */
     0x0003,  /* bootcfg_update: key,val */
     0x0001,  /* sys_time_set: text */
+    0x0003,  /* ime_user_add: yomi,kanji */
 };
 
 /* ---- 出力ポインタの書き込み可検査 (票 TASK_KAPI_OUTPUT_GUARD) --------
@@ -3544,5 +3546,11 @@ int __cdecl wrap_sys_time_set(const char *text)
 {
     KAPI_HIT(346);
     return wall_time_set_text(text);
+}
+
+int __cdecl wrap_ime_user_add(const char *yomi, const char *kanji)
+{
+    KAPI_HIT(347);
+    return ime_user_add_facade(yomi, kanji);
 }
 

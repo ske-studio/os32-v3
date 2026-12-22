@@ -4,6 +4,9 @@
 /*  かなバッファへのローマ字出力追記 (共通処理)                              */
 /* ======================================================================== */
 
+static void append_rk_output(void);
+#include "ime_post.inc"
+
 static void append_rk_output(void)
 {
     int olen = (int)kstrlen(g_ime.rk.output);
@@ -11,6 +14,9 @@ static void append_rk_output(void)
         kmemcpy(g_ime.kana_buf + g_ime.kana_len, g_ime.rk.output, olen);
         g_ime.kana_len += olen;
         g_ime.kana_buf[g_ime.kana_len] = '\0';
+        spell_segment();
+    } else {
+        g_ime.raw_off = 1;
     }
 }
 
@@ -36,6 +42,8 @@ static void commit_kana_direct(void)
         g_ime.kana_buf[0] = '\0';
         g_ime.kana_len = 0;
     }
+    ime_rk_init(&g_ime.rk);
+    ime_spell_reset();
 }
 
 /* 変換候補を確定する (残りかなはバッファに保持) */
@@ -68,6 +76,7 @@ static void commit_candidate(void)
         g_ime.kana_len = 0;
     }
 
+    spell_consume(g_ime.convert_len);
     g_ime.converting = 0;
     g_ime.candidate_idx = 0;
     g_ime.result_count = 0;
@@ -80,9 +89,9 @@ static void commit_candidate(void)
 /*  IME コアロジック: キー処理                                               */
 /* ======================================================================== */
 
-/* === 変換候補表示中 (IME_ST_CONVERT / IME_ST_CANDLIST) の操作 ===
- * 戻り値は ime_process_key と同じ。その他のキーは候補を確定して -1 (透過) を返し、
- * 通常入力の処理には回さない。印字可能文字は確定文字列の末尾へ積む。 */
+static inline int ime_input_key(u8 ascii, u8 scancode);
+
+/* 変換候補表示中。確定した列を先に読み手へ渡す。 */
 static inline int ime_candidate_key(u8 ascii, u8 scancode)
 {
     int n;
@@ -207,14 +216,16 @@ static inline int ime_candidate_key(u8 ascii, u8 scancode)
 
     /* その他のキーは候補確定後にフォールスルー */
     ime_candidate_commit();
-    /* Deliver the confirmed candidate before the printable key, through the
-     * same queue for CUI readers and the WM. Candidate storage leaves room
-     * for one ASCII byte and the terminator. */
-    STATIC_ASSERT(sizeof(g_ime.commit_buf) > sizeof(g_ime.results[0].kanji),
-                  ime_candidate_ascii_capacity);
     if (ascii >= ASCII_PRINT_FIRST && ascii <= ASCII_PRINT_LAST) {
-        g_ime.commit_buf[g_ime.commit_len++] = (char)ascii;
-        g_ime.commit_buf[g_ime.commit_len] = '\0';
+        if (g_ime.kana_len || (ascii >= 'a' && ascii <= 'z')) {
+            (void)ime_input_key(ascii, scancode);
+        } else if (ime_rk_append(&g_ime.rk, (char)ascii)) {
+            STATIC_ASSERT(sizeof(g_ime.commit_buf) >= sizeof(g_ime.results[0].kanji)
+                          + sizeof(g_ime.rk.output) - 1, ime_candidate_symbol_capacity);
+            int len = (int)kstrlen(g_ime.rk.output);
+            kmemcpy(g_ime.commit_buf + g_ime.commit_len, g_ime.rk.output, len + 1);
+            g_ime.commit_len += len;
+        }
         return 1;
     }
     return -1;
@@ -226,8 +237,8 @@ static inline int ime_input_key(u8 ascii, u8 scancode)
 {
     int count;
 
-    /* スペースキー: 変換開始 (最長一致法) */
-    if (scancode == KEY_SPACE && (g_ime.kana_len > 0 || g_ime.rk.n_wait)) {
+    /* 変換開始 (最長一致法) */
+    if ((scancode == KEY_SPACE || scancode == KEY_XFER) && (g_ime.kana_len > 0 || g_ime.rk.n_wait)) {
         int try_len;
         char saved_char;
 
@@ -235,7 +246,7 @@ static inline int ime_input_key(u8 ascii, u8 scancode)
             append_rk_output();
         }
 
-        /* 完全一致 → 最長前方一致の順で検索 */
+        /* 完全一致するまで末尾を 1 字ずつ縮める */
         try_len = g_ime.kana_len;
         while (try_len > 0) {
             saved_char = g_ime.kana_buf[try_len];
@@ -273,7 +284,6 @@ static inline int ime_input_key(u8 ascii, u8 scancode)
     if (scancode == KEY_RETURN) {
         if (g_ime.kana_len > 0 || g_ime.rk.preedit[0] != '\0') {
             commit_kana_direct();
-            ime_rk_init(&g_ime.rk); /* Discard incomplete romaji after flushing n. */
             preedit_draw(); /* Keep the ON indicator even when nothing was committed. */
             return 1;
         }
@@ -286,6 +296,7 @@ static inline int ime_input_key(u8 ascii, u8 scancode)
             g_ime.kana_buf[0] = '\0';
             g_ime.kana_len = 0;
             ime_rk_init(&g_ime.rk);
+            ime_spell_reset();
             preedit_draw();
             return 0;
         }
@@ -300,20 +311,33 @@ static inline int ime_input_key(u8 ascii, u8 scancode)
                 g_ime.rk.preedit[plen - 1] = '\0';
                 g_ime.rk.n_wait = (kstrcmp(g_ime.rk.preedit, "n") == 0);
             }
+            spell_trim();
             preedit_draw();
             return 0;
         }
         if (g_ime.kana_len > 0) {
             utf8_delete_last((u8 *)g_ime.kana_buf);
             g_ime.kana_len = (int)kstrlen(g_ime.kana_buf);
+            spell_trim();
             preedit_draw();
             return 0;
         }
         return -1;
     }
 
+    /* 10gatsu の数字を次の読みに含めない。 */
+    if (ascii >= '0' && ascii <= '9' && !g_ime.kana_len &&
+        !g_ime.rk.preedit[0] && !g_ime.rk.n_wait) {
+        g_ime.commit_buf[0] = (char)ascii;
+        g_ime.commit_buf[1] = 0;
+        g_ime.commit_pos = 0;
+        g_ime.commit_len = 1;
+        return 1;
+    }
+
     /* 英字/記号: ローマ字変換 */
     if (ascii >= ASCII_PRINT_FIRST && ascii <= ASCII_PRINT_LAST && scancode != KEY_SPACE) {
+        spell_append((char)ascii);
         if (ime_rk_append(&g_ime.rk, (char)ascii)) {
             append_rk_output();
         }
@@ -333,6 +357,43 @@ static int ime_process_key(int keydata)
     u8 scancode = (u8)((keydata >> 8) & SCANCODE_KEY);
     u8 ascii = (u8)(keydata & 0xFF);
 
+    if (g_ime.kana_len || g_ime.rk.preedit[0]) {
+        if (scancode == KEY_F9) return 0;
+        if (scancode == KEY_NFER || scancode == KEY_F6 || scancode == KEY_F7 ||
+            scancode == KEY_F8 || scancode == KEY_F10) {
+            post_start(scancode);
+            return 0;
+        }
+    }
+    if (g_ime.state == IME_ST_POST) {
+        /* Only a pending spelling (my): there is no reading to convert. */
+        if (!g_ime.kana_len && (scancode == KEY_SPACE || scancode == KEY_XFER)) return 0;
+        if (ascii == ASCII_ESC || scancode == KEY_BS ||
+            scancode == KEY_SPACE || scancode == KEY_XFER) {
+            g_ime.state = IME_ST_INPUT;
+            g_ime.post_buf[0] = 0;
+            preedit_draw();
+            if (ascii == ASCII_ESC || scancode == KEY_BS) return 0;
+            return ime_input_key(ascii, scancode);
+        }
+        if (scancode == KEY_RETURN) {
+            commit_post();
+            preedit_draw();
+            return 1;
+        }
+        if (ascii >= ASCII_PRINT_FIRST && ascii <= ASCII_PRINT_LAST) {
+            commit_post();
+            if (ascii >= '0' && ascii <= '9') {
+                g_ime.commit_buf[g_ime.commit_len++] = ascii;
+                g_ime.commit_buf[g_ime.commit_len] = 0;
+                preedit_draw();
+            } else {
+                (void)ime_input_key(ascii, scancode);
+            }
+            return 1;
+        }
+        return -1;
+    }
     if (g_ime.state != IME_ST_INPUT)
         return ime_candidate_key(ascii, scancode);
     return ime_input_key(ascii, scancode);

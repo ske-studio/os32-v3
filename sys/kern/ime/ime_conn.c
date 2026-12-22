@@ -18,7 +18,7 @@ int fep_conn_close(FepConn *conn)
         conn->isolated = 1;
         return OS32_ERR_BUSY;
     }
-    void **statements[] = { &conn->exact, &conn->prefix, &conn->learn };
+    void **statements[] = { &conn->exact, &conn->learn };
     for (u32 i = 0; i < sizeof(statements) / sizeof(statements[0]); i++) {
         if (*statements[i]) {
             /* finalize rc describes the last evaluation, not destruction. */

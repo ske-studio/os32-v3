@@ -7,7 +7,7 @@ netcd continue to use their existing tools.
 """
 import struct
 
-import lanfs_host
+import host_sfs_link
 import serialfs_host as sfs
 
 
@@ -19,13 +19,13 @@ class HostFS:
 
     def reset(self):
         self.server = sfs.Server(self.fs, max_payload=sfs.LAN_MAX_PAYLOAD)
-        self.adapter = lanfs_host.LanServer(self.mac, self.server, peer=self.peer)
+        self.adapter = host_sfs_link.LanServer(self.mac, self.server, peer=self.peer)
 
     def handle_complete_sfs(self, frame, source):
         parsed = sfs.try_frame(frame, 0, sfs.LAN_MAX_PAYLOAD)
         if parsed[0] != 'frame' or parsed[1] != len(frame):
             return None
-        packet = self.mac + source + struct.pack('>H', lanfs_host.ETHERTYPE) + frame
+        packet = self.mac + source + struct.pack('>H', host_sfs_link.ETHERTYPE) + frame
         reply = self.adapter.handle(packet)
         if reply is None:
             return None

@@ -17,7 +17,7 @@ def build_commit(elf):
     return elf.section_data(section)[start:start + symbol['size']].split(b'\0')[0]
 
 
-def installer_packages(volume_path, root_iso, loader, product, dictionary, kernel, manifest, sound, diag, extra_paths, cd, scratch):
+def installer_packages(volume_path, root_iso, loader, product, dictionary, kernel, manifest, fep_diag, sound, diag, extra_paths, cd, scratch):
     # Both installers consume the same paired distribution. The ELF symbols
     # are translated to offsets in the actual HFS data forks at build time.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -53,7 +53,8 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, kerne
             raise ValueError(f'{name}: invalid reserved plan field')
         offsets.append(base+off)
     listing = subprocess.check_output(['isoinfo', '-i', root_iso, '-f'], text=True)
-    files = [('/db/fep.db', dictionary)]
+    dict_path = '/db/fep_m.db'
+    files = [(dict_path, dictionary)]
     members = [(path[:-2].rstrip('.').lower(), path) for path in listing.splitlines()
                if path.endswith(';1')]
     # mkroot_image.py stores each manifest key as '/' + key.strip('/').
@@ -68,7 +69,7 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, kerne
     if not required <= actual:
         raise ValueError('missing required product root file')
     for dest, path in members:
-        if dest == '/db/fep.db':
+        if dest == dict_path:
             continue
         local = scratch / dest.lstrip('/')
         local.parent.mkdir(parents=True, exist_ok=True)
@@ -79,6 +80,7 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, kerne
         files.append((dest, local))
     files.extend([
         ('/sys/lib/libos32snd.shlib', sound),
+        ('/usr/bin/fep_meta_test.bin', fep_diag),
         ('/usr/bin/sndl_test.bin', diag),
     ])
     desc = cd/'PLAN.BIN'
@@ -91,10 +93,10 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, kerne
 
 
 if __name__ == '__main__':
-    volume, root, loader, product, dictionary, kernel, manifest, sound, diag = map(Path, sys.argv[1:10])
+    volume, root, loader, product, dictionary, kernel, manifest, fep_diag, sound, diag = map(Path, sys.argv[1:11])
     with tempfile.TemporaryDirectory(dir=volume.parent) as tmp:
         work = Path(tmp)
-        installer_packages(volume, root, loader, product, dictionary, kernel, manifest, sound, diag, sys.argv[10:],
+        installer_packages(volume, root, loader, product, dictionary, kernel, manifest, fep_diag, sound, diag, sys.argv[11:],
                            work, work/'root')
         for name in ('PLAN.BIN', 'BOOT.PKG', 'MINIMAL.PKG'):
             (work/name).replace(volume.parent/name)

@@ -79,10 +79,10 @@ def session(io):
         sent.append((op, rid, body))
         return True
 
-    ledger = b.BulkLedger(1, 1, b"peer", io, lambda: 0, send, lambda: None)
+    ledger = b.BulkLedger(1, 1, b"peer", io, lambda: 0, send)
 
     def rx(op, body):
-        assert ledger.receive(1, 1, b"peer", op, 1, 0, body) == 0
+        assert ledger.receive(1, 1, b"peer", op, 1, body) == 0
         while ledger.active and ledger.active.future:
             ledger.active.future.result(5)
             ledger.poll()

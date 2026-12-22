@@ -21,6 +21,7 @@ v1 (16B ヘッダ・Stop-and-Wait・セッション無し) を置き換える。
   python3 tools/host_agent.py --connect 127.0.0.1:8026   # NP2NETSOCK=listen:8026
   python3 tools/host_agent.py --unix /tmp/os32.sock --state-dir /tmp/st --quiet
 """
+from collections import deque
 import argparse
 import base64
 import binascii
@@ -39,10 +40,13 @@ import tempfile
 import threading
 import time
 
+import host_bulk as bulk
+from host_bulk_io import BulkIO
+import host_fs_meta
 import host_linux
 import host_midi
 from host_sfs_link import SfsLink, MAX_FRAME as SFS_MAX_FRAME
-from lanfs_host import MARK as SFS_MARK
+from host_sfs_link import MARK as SFS_MARK
 from host_notify import Notify, new_generation
 from host_services import Registry
 from host_rshell import Operator, RSHELL, GSERIAL, RESULT_MAX
@@ -94,11 +98,20 @@ HOLE_FILL_MAX = 64      # 一度に作る HOLE の上限 (異常な rid 跳躍�
 FRAME_PAGES = 6         # guest の 1 frame admission 閾値
 LINK_PAGE_BYTES = 256
 RX_OVERHEAD = 8         # NE2000 receive header + FCS
-RX_DATA_FRAMES = 3      # sys/net/nic_rx.c RX_SLOTS=4、EOF に 1 枠を残す
+RX_DATA_FRAMES = 3      # 通常の DATA の未確認枚数。EOF は別枠
 STREAM_PLEN = 512       # 本文ストリームの 1 フレームあたりのバイト数
 
 # op ごとの payload 長 (min, max)。一致しないフレームは捨てる (v2 パーサの検査)
+BULK_PAYLEN = {
+    bulk.OPEN: (bulk.OPEN_BODY.size + 1, bulk.OPEN_BODY.size + 255),
+    bulk.DATA: (bulk.DATA_BODY.size, bulk.DATA_BODY.size),
+    bulk.ACK: (bulk.ACK_BODY.size, bulk.ACK_BODY.size),
+    bulk.CLOSE: (4, 4),
+    bulk.PROBE: (4, 4),
+    bulk.FS_META: (host_fs_meta.HEADER.size, LINK_MAX_PAYLOAD),
+}
 PAYLEN = {
+    **BULK_PAYLEN,
     OP_REQUEST: (1, LINK_MAX_PAYLOAD),
     OP_WDATA: (1, LINK_MAX_PAYLOAD),
     OP_RESPONSE: (6, 6),
@@ -409,6 +422,9 @@ class HostAgent:
         self.file_root = file_root
         self.iso = iso
         self.allow_write = allow_write
+        self.bulk = self.bulk_io = None
+        self.bulk_tx = deque()
+        self.draining = []
         self.sfs_link = None
         self._sfs_generation = None
         # ---- N2: PRINT / CLIP サービスの設定 ----
@@ -469,10 +485,19 @@ class HostAgent:
         self.check()
         if pcap:
             pcap.write(frame)
-        # Raw SFS belongs to lanfs_host; the agent serves only SFS CALL.
         if (len(frame) >= ETH_HDR + 3 and frame[12:14] == struct.pack(">H", LINK_ETHERTYPE)
                 and frame[14:17] == SFS_MARK):
-            return  # raw SFS: no response
+            if self.file_root is not None:
+                try:
+                    raw = self._sfs_backend().raw
+                    raw.mac = self.mac
+                    reply = raw.handle(frame)
+                except (ValueError, OSError) as exc:
+                    print("raw SFS: %s" % exc, file=sys.stderr, flush=True)
+                    return
+                if reply:
+                    self._send(out, reply)
+            return
         if len(frame) < ETH_HDR + LINK_HDR:
             self.counts["dropped"] += 1
             return
@@ -507,7 +532,12 @@ class HostAgent:
             self.check()
             return
 
-        if op == OP_REQUEST:
+        if op in BULK_PAYLEN:
+            if flags or seq or ack or not rid:
+                self.counts["dropped"] += 1
+                return
+            self._on_bulk(op, rid, payload)
+        elif op == OP_REQUEST:
             self.counts["request"] += 1
             self._on_request(rid, seq, payload, out)
         elif op == OP_WDATA:
@@ -518,6 +548,8 @@ class HostAgent:
             self._on_status(rid, out)
         elif op == OP_RELEASE:
             self.counts["release"] += 1
+            if self.bulk:
+                self.bulk.release(rid)
             self._on_release(rid, out)
         elif op == OP_WINDOW:
             self.counts["window"] += 1
@@ -595,6 +627,7 @@ class HostAgent:
         self.log("CONFIRM ok -> ESTABLISHED sess %d epoch %d" % (self.sess, self.epoch))
 
     def _switch_to(self, c):
+        self._retire_bulk()
         self.midi.close()
         # セッション / epoch が動く = 旧 rid は失効する。実行中の子プロセスも
         # 捨てる (結果を旧セッションへ返さない。往復 3 B-1)。
@@ -621,7 +654,7 @@ class HostAgent:
 
     # --------------------------------------------------------- rid 台帳
     def note_rid(self, rid):
-        """どのフレームで見た rid でも high_water を上げ、隙間を HOLE にする。"""
+        """通常の台帳で扱う要求番号で high_water を上げ、隙間を HOLE にする。"""
         if rid == 0 or rid <= self.high_water:
             return
         first = self.high_water + 1
@@ -1156,11 +1189,82 @@ class HostAgent:
         else:
             self._answer(rid, ent, HTTP_NOT_IMPL, b"", None, out)  # PUT ほか (B6)
 
+    def _queue_bulk(self, op, rid, body):
+        self.bulk_tx.append(self.build(self.peer, op, rid=rid, payload=body))
+        return True
+
+    def _on_bulk(self, op, rid, payload):
+        if self.bulk is None:
+            if op not in (bulk.OPEN, bulk.FS_META):
+                return
+            try:
+                fs = self._sfs_backend().fs if self.file_root is not None else None
+            except (ValueError, OSError):
+                fs = None
+            if fs is None or not fs.secure:
+                nosys = -10  # OS32_ERR_NOSYS
+                if op == bulk.OPEN:
+                    self._queue_bulk(bulk.OPENED, rid, bulk.opened(nosys))
+                else:
+                    self._queue_bulk(bulk.FS_RESULT, rid, bulk.RESULT_BODY.pack(nosys, 0, 0, 0))
+                return
+            if self.bulk_io is None:
+                self.bulk_io = BulkIO(fs)
+            self.bulk = bulk.BulkLedger(
+                self.sess, self.epoch, self.peer, self.bulk_io,
+                lambda: int(self.now() * 1_000_000), self._queue_bulk,
+                meta=lambda body: host_fs_meta.execute_meta(fs, self.host_generation, body))
+        self.bulk.receive(self.sess, self.epoch, self.peer, op, rid, payload)
+
+    def _retire_bulk(self):
+        self.bulk_tx.clear()
+        if self.bulk:
+            self.bulk.retire()
+            self.draining.append(self.bulk)
+            self.bulk = None
+
+    def _drain_bulk(self):
+        for ledger in self.draining:
+            ledger.poll()
+        self.draining = [ledger for ledger in self.draining if ledger.active]
+
+    def _finish_bulk(self):
+        self._retire_bulk()
+        while self.draining:
+            self._drain_bulk()
+            for ledger in self.draining:
+                ledger.active.future.result()
+
+    def close_files(self):
+        self._finish_bulk()
+        if self.bulk_io:
+            self.bulk_io.shutdown()
+            self.bulk_io = None
+        link = self.sfs_link
+        if link:
+            link.adapter.image.close_session(link.server.sid)
+            link.raw.image.close_session(link.raw.server.sid)
+            link.fs.close()
+
+    def bulk_timeout(self):
+        if self.bulk_tx:
+            return 0
+        e = self.bulk and self.bulk.active
+        if e:
+            if e.future and e.future.done():
+                return 0
+            if not e.future and e.state == "ACTIVE" and not e.direction and e.next_frame < e.grant:
+                return 0
+            if e.ack_due is not None:
+                return max(0, e.ack_due / 1_000_000 - self.now())
+        return TICK_INTERVAL
+
     def _sfs_backend(self):
         # Link rid/session changes must not erase the SFS sid/seq replay cache.
         if self.sfs_link is None or self._sfs_generation != self.host_generation:
             if self.sfs_link is not None:
                 self.sfs_link.adapter.image.close_session(self.sfs_link.server.sid)
+                self.sfs_link.raw.image.close_session(self.sfs_link.raw.server.sid)
             self.sfs_link = SfsLink(self.file_root, allow_write=self.allow_write,
                                     peer=self.configured_peer, iso=self.iso)
             self._sfs_generation = self.host_generation
@@ -1175,7 +1279,7 @@ class HostAgent:
             return
         try:
             body = self._sfs_backend().call(ent["got"], self.peer)
-        except ValueError:
+        except (ValueError, OSError):
             self._answer(rid, ent, HTTP_BAD, b"", None, out)
             return
         if self.now() >= ent["sfs_deadline"]:
@@ -1251,6 +1355,12 @@ class HostAgent:
                 if closer is not None:
                     closer()                             # nb1: 完了経路でも fd を閉じる
             self._answer(rid, ent, status, body, None, out)
+
+        self._drain_bulk()
+        if self.bulk:
+            self.bulk.poll()
+        if self.bulk_tx:
+            self._send(out, self.bulk_tx.popleft())
 
     def _print_failed(self, ent, message):
         job = self.jobs.get(ent.get("print_job"))
@@ -1672,6 +1782,8 @@ def wait_for_stream(args, operator_socket, check=None):
             continue
         if error is not None:
             raise error
+        if stream.sock.family in (socket.AF_INET, socket.AF_INET6):
+            stream.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         return stream
 
 
@@ -1707,7 +1819,8 @@ def main():
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--offline", action="store_true", help="実 HTTP を出さない (常に 502)")
     ap.add_argument("--iso", metavar="FILE", help="仮想 CD の install イメージ (--file-root または設定の root が必要)")
-    ap.add_argument("--file-root", metavar="DIR", help="GET /file/ の許可ルート")
+    ap.add_argument("--allow-write", action="append", default=[], metavar="PATH")
+    ap.add_argument("--file-root", "--root", metavar="DIR", help="GET /file/ と SFS の公開ルート")
     ap.add_argument("--once", action="store_true", help="exit after the peer disconnects")
     # ---- N2: PRINT / CLIP ----
     ap.add_argument("--spool-dir", metavar="DIR",
@@ -1729,8 +1842,8 @@ def main():
         try:
             config = load_config(args.config)
             args.listen = config["frame-endpoint"]
-            args.file_root = config["root"]
-            args.iso = config.get("iso", args.iso)
+            args.file_root = args.file_root or config["root"]
+            args.iso = args.iso or config.get("iso")
             host, port = config["operator-endpoint"].rsplit(":", 1)
             operator_addr = (host, int(port))
         except (OSError, ValueError) as exc:
@@ -1754,7 +1867,7 @@ def main():
                       clip=args.clip, printer=args.printer,
                       lines_per_page=args.lines_per_page,
                       peer=parse_mac(config["peer"]) if config else None,
-                      allow_write=("/",) if config and config["allow-write"] else ())
+                      allow_write=tuple(args.allow_write) or (("/",) if config and config["allow-write"] else ()))
     try:
         commit = subprocess.check_output(["git", "-c", "safe.directory=*", "rev-parse", "HEAD"],  # /opt/os32 は利用者の持ち物、サービスは別ユーザー
                                          cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -1762,22 +1875,26 @@ def main():
     except (OSError, subprocess.CalledProcessError):
         commit = ""
     def info():
-        return dict(commit=commit, config=config_summary(config) if config else
-                    dict(iface=None, root=args.file_root, allow_write=False, peer=None),
+        summary = config_summary(config) if config else dict(iface=None, peer=None)
+        summary.update(root=agent.file_root, allow_write=bool(agent.allow_write))
+        return dict(commit=commit, config=summary,
                     peer=mac_str(agent.peer) if agent.established else None)
     agent.operator_socket = OperatorSocket(operator_addr, agent.operator, info)
+
+    def stop(signum, frame):
+        agent.stopping = True
+
     if args.midi_fd is not None:
         agent.midi.control = host_midi.Control(socket.socket(fileno=args.midi_fd))
-        def stop(signum, frame):
-            agent.stopping = True
         signal.signal(signal.SIGTERM, stop)
-        signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGINT, stop)
     try:
         return serve(args, agent)
     except InterruptedError:
         return 0
     finally:
         try:
+            agent.close_files()
             agent.midi.close()
         finally:
             agent.operator_socket.close()
@@ -1805,11 +1922,16 @@ def serve(args, agent):
                 # select で待つことで子プロセス (CLIP wsl) の完了 / 期限を巡回で
                 # 拾える (往復 3 B-1)。読めるものが無ければ tick だけ回す。
                 try:
-                    ready, _, _ = select.select([stream.sock] + agent.operator_socket.fileno_list(), [], [], TICK_INTERVAL)
+                    inputs = [stream.sock] + agent.operator_socket.fileno_list()
+                    if agent.bulk_io:
+                        inputs.append(agent.bulk_io.ready)
+                    ready, _, _ = select.select(inputs, [], [], agent.bulk_timeout())
                 except OSError as e:
                     raise ConnectionError(str(e))
                 for fd in ready:
-                    if fd == stream.sock:
+                    if agent.bulk_io and fd == agent.bulk_io.ready:
+                        os.read(fd, 4096)
+                    elif fd == stream.sock:
                         for frame in stream.recv_frames():
                             agent.handle(frame, stream, pcap)
                     else:
@@ -1817,6 +1939,7 @@ def serve(args, agent):
                 agent.tick(stream)
                 agent.operator_socket.poll(time.monotonic())
         except ConnectionError as e:
+            agent._finish_bulk()
             agent.midi.close()
             if agent.midi.control:
                 agent.cand = None

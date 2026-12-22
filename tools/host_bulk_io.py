@@ -13,6 +13,8 @@ class BulkIO:
             raise ValueError("bulk I/O requires a directory-fd HostFS")
         self.fs = fs
         self.worker = ThreadPoolExecutor(max_workers=1)
+        self.ready, self._wake = os.pipe()
+        os.set_blocking(self._wake, False)
 
     def submit(self, operation, *args):
         if operation == "open" and args[1] == 0:
@@ -36,7 +38,15 @@ class BulkIO:
             return self._ready(data if len(data) == length else IO)
         if operation == "close" and isinstance(args[0], bytes):
             return self._ready(0)
-        return self.worker.submit(self._run, operation, args)
+        future = self.worker.submit(self._run, operation, args)
+        future.add_done_callback(self._notify)
+        return future
+
+    def _notify(self, future):
+        try:
+            os.write(self._wake, b"\0")
+        except BlockingIOError:
+            pass  # select already has a wakeup pending
 
     @staticmethod
     def _ready(result):
@@ -47,6 +57,8 @@ class BulkIO:
     def shutdown(self):
         """Called after the ledger has drained, before the owner closes HostFS."""
         self.worker.shutdown()
+        os.close(self.ready)
+        os.close(self._wake)
 
     def _run(self, operation, args):
         try:

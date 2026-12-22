@@ -103,3 +103,35 @@ msgstr "Save"
 msgctxt "app:gshell"
 msgid "save_menu"
 msgstr "Save..."
+
+msgctxt "app:gshell"
+msgid "add_word"
+msgstr "Add Word..."
+
+msgctxt "app:gshell"
+msgid "word_reading"
+msgstr "Reading (hiragana)"
+
+msgctxt "app:gshell"
+msgid "word"
+msgstr "Word"
+
+msgctxt "app:gshell"
+msgid "word_added"
+msgstr "Word added"
+
+msgctxt "app:gshell"
+msgid "word_bad_reading"
+msgstr "reading must be hiragana, up to 10 kana"
+
+msgctxt "app:gshell"
+msgid "word_bad"
+msgstr "word must be 1 to 31 bytes"
+
+msgctxt "app:gshell"
+msgid "word_no_dict"
+msgstr "user dictionary is not available"
+
+msgctxt "app:gshell"
+msgid "word_write_error"
+msgstr "cannot write the user dictionary (rc="

@@ -217,6 +217,9 @@ def powermac(folder):
                     raise Failure(f"{command}: missing ERASE refusal")
                 if reply == "partition" and result.stdout.count("install: INCOMPLETE: APM readback") != 1:
                     raise Failure(f"{command}: missing partition failure")
+                if command == "install" and reply == "commit":
+                    if (folder / "hd0/db/fep_m.db").read_bytes() != b"dictionary":
+                        raise Failure("PowerMac dictionary destination mismatch")
                 if reply == "commit":
                     failures = [line for line in result.stdout.splitlines() if "INCOMPLETE:" in line]
                     if (failures != ["install: INCOMPLETE: end reservation (-1)"] or

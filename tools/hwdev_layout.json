@@ -681,6 +681,7 @@
       "ime_toggle",
       "ime_trygetchar",
       "ime_trygetkey",
+      "ime_user_add",
       "ime_user_clear",
       "ime_user_delete",
       "ime_user_export",

@@ -60,6 +60,60 @@ int ime_user_list_facade(const char *yomi_prefix, void *out, int max)
     return n;
 }
 
+static int valid_user_text(const char *text, int reading)
+{
+    const u8 *p = (const u8 *)text;
+    if (!*p) return 0;
+    while (*p) {
+        utf8_decode_t d = utf8_decode(p);
+        u32 c = d.codepoint;
+        /* The display decoder substitutes malformed bytes and accepts overlong forms. */
+        if ((d.bytes_used == 1 && *p >= 0x80) ||
+            (d.bytes_used == 2 && c < 0x80) ||
+            (d.bytes_used == 3 && c < 0x800) ||
+            (d.bytes_used == 4 && c < 0x10000) ||
+            (c >= 0xd800 && c <= 0xdfff) || c > 0x10ffff ||
+            c < 0x20 || c == 0x7f) return 0;
+        if (reading && !(c >= 0x3041 && c <= 0x3096) && c != 0x30fc) return 0;
+        p += d.bytes_used;
+    }
+    return 1;
+}
+
+/* Copy through the terminating byte, rejecting rather than truncating. */
+static int copy_resident_word(const char *src, char *dst, u32 cap)
+{
+    for (u32 i = 0; i < cap; i++) {
+        dst[i] = src[i];
+        if (!dst[i]) return 1;
+    }
+    return 0;
+}
+
+int ime_user_add_facade(const char *yomi, const char *kanji)
+{
+    struct caller_access caller;
+    IME_UserEntry entry;
+    if (!services_public) return OS32_ERR_NOSYS;
+    if (!yomi || !kanji) return OS32_ERR_INVAL;
+    if (caller_access_get(&caller)) {
+        if (!copy_caller_cstr(&caller, yomi, entry.yomi, sizeof(entry.yomi)) ||
+            !copy_caller_cstr(&caller, kanji, entry.kanji, sizeof(entry.kanji)))
+            return OS32_ERR_INVAL;
+    } else {
+        /* Like host notice, the resident shell can call directly outside WM.
+         * A failed USER identity must never grant direct access. */
+        if (ring3_call_from_user() ||
+            !copy_resident_word(yomi, entry.yomi, sizeof(entry.yomi)) ||
+            !copy_resident_word(kanji, entry.kanji, sizeof(entry.kanji)))
+            return OS32_ERR_INVAL;
+    }
+    if (!valid_user_text(entry.yomi, 1) || !valid_user_text(entry.kanji, 0))
+        return OS32_ERR_INVAL;
+    if (!sqlite_engine_available(1)) return OS32_ERR_NOSYS;
+    return fep_store_user_add(&g_ime.store, entry.yomi, entry.kanji);
+}
+
 int ime_user_delete_facade(const char *yomi, const char *kanji)
 {
     struct caller_access caller;

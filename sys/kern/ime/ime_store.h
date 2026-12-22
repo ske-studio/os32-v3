@@ -21,7 +21,7 @@
 #define FEP_DICT_RESERVE_KB (OS32_SQLITE_FEP_RESERVE / 1024u)
 #define FEP_DICT_MIN_RESERVE_KB (OS32_SQLITE_FEP_RESERVE_MIN / 1024u)
 #define FEP_DICT_ID "ipadic-2.7.0"
-#define FEP_DICT_COST_SCALE "os32-log2047-boost-v1"
+#define FEP_DICT_COST_SCALE "mozc-raw-kana-v1"
 #define FEP_DICT_PATH_S "/db/fep_s.db"
 #define FEP_DICT_PATH_M IME_DICT_PATH
 #define FEP_DICT_PATH_L "/db/fep_l.db"
@@ -39,7 +39,7 @@ typedef struct {
 } FepMeta;
 
 typedef struct {
-    void *db, *exact, *prefix, *learn;
+    void *db, *exact, *learn;
     Os32SqliteGroup group;
     char path[OS32_MAX_PATH];
     int isolated, io_retried;
@@ -98,6 +98,7 @@ u32 fep_store_live_connections(const FepStore *s); /* Actual live groups, 0..2. 
 int fep_store_search(FepStore *s, const char *yomi, IME_Result *out, int max);
 void fep_store_learn(FepStore *s, const char *yomi, const char *kanji);
 int fep_store_user_list(FepStore *s, const char *prefix, IME_UserEntry *out, int max);
+int fep_store_user_add(FepStore *s, const char *yomi, const char *kanji);
 int fep_store_user_delete(FepStore *s, const char *yomi, const char *kanji);
 int fep_store_user_export(FepStore *s, const char *path);
 int fep_store_user_clear(FepStore *s);

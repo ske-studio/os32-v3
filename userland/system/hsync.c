@@ -1763,7 +1763,7 @@ static int replace_file(const char *src_path, const char *dst_path, u32 size,
             unpublished = 1;
         }
         /* BUSY = VFS が**何もせずに**断った: 開いている SQLite DB (FEP を
-         * 有効にした後の /db/fep.db など) とそのジャーナル・祖先は、接続が
+         * 有効にした後の /db/fep_m.db など) とそのジャーナル・祖先は、接続が
          * 閉じるまで付け替えさせない (票 TASK_VFS_FD_PATH のユーザー決裁 ①)。
          * 設計どおりの拒否なので、何が起きたかと次の手を言う。 */
         if (rc == OS32_ERR_BUSY && unpublished) {

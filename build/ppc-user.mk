@@ -37,7 +37,8 @@ PPC_USER_NANO := $(PPC_USER_OUT)/nano/libos32nano.a
 PPC_USER_LIBC = $(shell $(CC) $(PPC_USER_ABI) -print-file-name=libc.a)
 PPC_USER_LIBGCC = $(shell $(CC) $(PPC_USER_ABI) -print-libgcc-file-name)
 PPC_USER_LIBS = -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) $(PPC_USER_NANO) -lc -lgcc
-PPC_USER_FLOAT ?= -u _printf_float
+PPC_USER_FLOAT ?=
+$(PPC_USER_OUT)/nlprobe.elf: private PPC_USER_FLOAT := -u _printf_float
 PPC_GUARDED_LD = python3 sdk/link_guard.py --target $(SDK_TARGET) --ar $(LD:%-ld=%-ar) $(LD)
 PPC_USER_LINK = $(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) --gc-sections -z noexecstack -T $(SDK_TARGET_APP_LINK) $(PPC_USER_FLOAT)
 ifeq ($(IMAGE),powermac)
@@ -207,6 +208,12 @@ $(PPC_USER_OUT)/memstat.o: userland/diag/mem_stat_test.c $(SDK_KAPI_HDR) | $(PPC
 $(PPC_USER_OUT)/atadeny.o: userland/diag/ata_deny.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
+$(PPC_USER_OUT)/ime.o: userland/cmds/ime.c userland/cmds/ime_info.inc $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
+
+$(PPC_USER_OUT)/fep_meta_test.o: userland/diag/fep_meta_test.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -Iuserland/lib -c $< -o $@
+
 $(PPC_USER_OUT)/osriview.o: userland/cmds/osriview.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
@@ -236,8 +243,6 @@ $(PPC_USER_OUT)/gfxmodes.o: userland/system/gfxmodes.c userland/lib/rt/diag_wait
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
 $(PPC_USER_OUT)/gfxmodes.elf: $(PPC_GFX2)
-# No %f in this command.
-$(PPC_USER_OUT)/gfxmodes.elf: private PPC_USER_FLOAT :=
 
 $(PPC_USER_OUT)/gfxdiag.o: userland/system/gfxdiag.c userland/system/gfxdiag_mpeg.h $(SDK_KAPI_HDR) \
         sdk/include/os32/os32_gfx2_video.h sdk/include/os32/os32_gfx2_mpeg.h | $(PPC_USER_OUT)
@@ -277,6 +282,7 @@ PPC_USER_APPS += \
 	$(PPC_USER_OUT)/gxfull \
 	$(PPC_USER_OUT)/imgconv \
 	$(PPC_USER_OUT)/imgview \
+	$(PPC_USER_OUT)/ime $(PPC_USER_OUT)/fep_meta_test \
 	$(PPC_USER_OUT)/osriview \
 	$(PPC_USER_OUT)/snd2test \
 	$(PPC_GUIPROB) \

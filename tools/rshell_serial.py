@@ -48,7 +48,7 @@ Windows 側の Python (pyserial 入り) で動かす:
 (記号は ELF と動いているカーネルが同じ版のときだけ、tools/rshell_peek.py)。
 `--lan` は本文を 82557 の LAN フレームで受ける (AF_PACKET、ゲストが使えなければシリアル)。
 LAN 版は `--sfs-lan --timeout 600 cmd sfs run hsync boot`。
-ゲストの `sfs lan on` を先に設定し、ノートでは lanfs_host.py を別途起動する。
+ゲストの `sfs lan on` を先に設定し、ノートでは host_agent_service.py を別途起動する。
 `--sfs-lan` は `--serve-host` と排他。開始行・exit 行・echo・EOT を照合する。
 このどちらの指定も無い `sfs run` は送らずに断る。
 プロトコルは tools/serialfs_host.py と sys/fs/serialfs/sfs_proto.h。
@@ -653,7 +653,7 @@ def lan_result(text, line, eot):
     if not eot or not check_echo(text, line):
         return None
     starts = list(re.finditer(
-        r"^sfs: transport=lan nic=82557 peer=(?:[0-9a-fA-F]{2}:){5}"
+        r"^sfs: transport=lan nic=\S+ peer=(?:[0-9a-fA-F]{2}:){5}"
         r"[0-9a-fA-F]{2} sid=([0-9]+)\r?$", text, re.M))
     exits = list(re.finditer(r"^sfs: exit=(-?[0-9]+)\r?$", text, re.M))
     if (len(starts) != 1 or len(exits) != 1 or

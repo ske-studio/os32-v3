@@ -126,23 +126,27 @@ static int metadata(void)
     return ok;
 }
 
-static int convert(void)
+static int candidate(const char *roman, int index, char *got, int cap)
 {
-    char got[32];
-    const char *roman = "neko";
     api->ime_set_mode(IME_MODE_OFF);
     api->ime_set_mode(IME_MODE_HIRAGANA);
     for (int i = 0; i < 32 && api->ime_feed_key(-1) >= 0; i++) {}
     api->ime_feed_key(27); /* Clear pre-existing kana before the test reading. */
     for (int i = 0; roman[i]; i++) api->ime_feed_key(roman[i]);
-    api->ime_feed_key((SC_SPACE << 8) | ' ');
+    for (int i = 0; i <= index; i++) api->ime_feed_key((SC_SPACE << 8) | ' ');
     int c = api->ime_feed_key((SC_RETURN << 8) | '\r'), n = 0;
-    while (c > 0 && c < 256 && n < (int)sizeof(got) - 1) {
+    while (c > 0 && c < 256 && n < cap - 1) {
         got[n++] = (char)c;
         c = api->ime_feed_key(-1);
     }
     got[n] = 0;
-    return c < 0 && !strcmp(got, "猫");
+    return c < 0 && n > 0;
+}
+
+static int convert(void)
+{
+    char got[32];
+    return candidate("neko", 0, got, sizeof(got)) && !strcmp(got, "猫");
 }
 
 static int frequency(void)
@@ -155,14 +159,66 @@ static int frequency(void)
     return 0;
 }
 
+/* Committing a candidate learns it. Use an empty disposable user DB. */
+static int distinct_candidates(void)
+{
+    char seen[32][32], got[32];
+    for (int i = 0; i < 32; i++) {
+        /* Earlier choices move to the front, leaving the next index intact. */
+        if (!candidate("kou", i, seen[i], sizeof(seen[i]))) return 0;
+        for (int j = 0; j < i; j++)
+            if (!strcmp(seen[i], seen[j])) return 0;
+    }
+    return candidate("kou", 32, got, sizeof(got)) && !strcmp(got, seen[31]);
+}
+
+static void words(void)
+{
+    IME_UserEntry row;
+    char got[32], first[32];
+    const char *y = "おーえす", *word = "OS32";
+    const char *ten = "あいうえおかきくけこ";
+    const char *wide = "😀123456789012345678901234567";
+    if (!check("empty test user DB", api->ime_user_list(NULL, &row, 1) == 0)) return;
+    check("NULL", api->ime_user_add(NULL, word) == OS32_ERR_INVAL &&
+          api->ime_user_add(y, NULL) == OS32_ERR_INVAL);
+    check("empty", api->ime_user_add("", word) == OS32_ERR_INVAL &&
+          api->ime_user_add(y, "") == OS32_ERR_INVAL);
+    check("reading", api->ime_user_add("ア", word) == OS32_ERR_INVAL &&
+          api->ime_user_add("あいうえおかきくけこさ", word) == OS32_ERR_INVAL);
+    check("word bounds", api->ime_user_add(y, "12345678901234567890123456789012") == OS32_ERR_INVAL &&
+          api->ime_user_add(y, "a\t") == OS32_ERR_INVAL &&
+          api->ime_user_add(y, "\x7f") == OS32_ERR_INVAL);
+    check("truncated UTF-8", api->ime_user_add("あ\xe3", word) == OS32_ERR_INVAL &&
+          api->ime_user_add(y, "\xe3\x81") == OS32_ERR_INVAL);
+    check("10 kana and 31 bytes outside CP932", api->ime_user_add(ten, wide) == 0 &&
+          api->ime_user_list(ten, &row, 1) == 1 && !strcmp(row.kanji, wide) &&
+          api->ime_user_delete(ten, wide) == 0);
+    if (!check("suspend", api->ime_dict_suspend(1) == 0)) return;
+    check("no learning DB", api->ime_user_add(y, word) == OS32_ERR_NOSYS);
+    if (!check("resume", api->ime_dict_suspend(0) == 0)) return;
+    check("kyouha exact only", candidate("kyouha", 0, got, sizeof(got)) && !strcmp(got, "教派") &&
+          candidate("kyouha", 1, got, sizeof(got)) && !strcmp(got, "教派"));
+    check("32 distinct, wrap and learned first", distinct_candidates());
+    check("original first", candidate("o-esu", 0, first, sizeof(first)) && strcmp(first, word));
+    check("register twice", api->ime_user_add(y, word) == 0 && api->ime_user_add(y, word) == 0 &&
+          api->ime_user_list(y, &row, 1) == 1 && !strcmp(row.kanji, word) && row.freq == 2);
+    check("registered first", candidate("o-esu", 0, got, sizeof(got)) && !strcmp(got, word));
+    check("delete restores first", api->ime_user_delete(y, word) == 0 &&
+          candidate("o-esu", 0, got, sizeof(got)) && !strcmp(got, first));
+}
+
 int main(int argc, char **argv, KernelAPI *kapi)
 {
     char setting[64], id[128], pos[32], reserve[32], original[8];
-    int mode, saved = 0;
-    (void)argc; (void)argv;
+    int mode, saved = 0, n = 0;
     api = kapi;
     mode = api->ime_get_mode();
-    int n = api->ime_dict_info(IME_DICT_INFO_VARIANT, 0, original, sizeof(original));
+    if (argc == 2 && !strcmp(argv[1], "words")) {
+        words();
+        goto done;
+    }
+    n = api->ime_dict_info(IME_DICT_INFO_VARIANT, 0, original, sizeof(original));
     if (!check("initial dictionary", n == 1 && original[0] && strchr("SML", original[0]))) goto done;
     if (!check("boot dictionary fixture", info_is(IME_DICT_INFO_MEM_RESERVE_KB, "192"))) goto done;
     if (!check("settings fixture (reboot required)",

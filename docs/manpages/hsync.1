@@ -100,7 +100,7 @@ ext2 かどうかは KAPI を足さずに**根の `stat`** で見る: ext2 は�
 ブートセクタも書かない。FD 自身のカーネル・shell・hsync は同じビルドに揃える。
 
 1. ホストに検証済みの同一ビルド一式を配備し、
-   `lanfs_host.py --iface <NIC> --root <配備根>` を起動する。
+   `host_agent_service.py --config <設定> --root <配備根>` を起動する。
 2. FD 起動後、rshell 接続から `sfs lan on` を実行する。
    設定は FD の `/etc/system.cfg` に保存され、次のセッションから有効になる。
    書けなければ `sfs: /etc/system.cfg に書けない (書込み禁止?)` と非0を返すので、
@@ -231,7 +231,7 @@ inventory のある木では宛先の CRC とレコードを照合する。配�
 
 `rename` が `err=-17 (BUSY)` で断られたときは `replace_failed` に
 「使用中で置き換えられなかった」と添える。開いている SQLite DB (FEP を有効に
-した後の `/db/fep.db` など)・そのジャーナル・祖先ディレクトリは、接続が閉じる
+した後の `/db/fep_m.db` など)・そのジャーナル・祖先ディレクトリは、接続が閉じる
 まで VFS が付け替えさせない。宛先は旧内容のまま。FEP 辞書なら、再起動して FEP を
 有効にする前に `hsync` する。
 

@@ -61,9 +61,10 @@ typedef struct {
 #define IME_ST_INPUT      0   /* かな入力中 (未変換) */
 #define IME_ST_CONVERT    1   /* 変換候補選択中 (インライン ▼ 表示) */
 #define IME_ST_CANDLIST   2   /* 候補リストウィンドウ展開中 (P1 で追加) */
+#define IME_ST_POST       3   /* 後変換 */
 ```
 
-`converting` は `state != IME_ST_INPUT` と等価。現行実装は `g_ime.converting` と `g_ime.state` を併用し、変換開始・終了時に同期する。
+`converting` は 候補選択中 (CONVERT・CANDLIST) のみ 1。現行実装は `g_ime.converting` と `g_ime.state` を併用し、変換開始・終了時に同期する。
 将来の連文節変換 (`07_BUNSETSU.md`) では `IME_ST_BUNSETSU` を追加できる構造にしておく。
 
 ---
@@ -74,7 +75,8 @@ typedef struct {
 
 | 状態 | 表示 | 遷移契機 |
 |------|------|---------|
-| `IME_ST_CONVERT` | 25 行目にインライン `▼候補(01/12)` (現状維持) | Space で変換開始 |
+| `IME_ST_CONVERT` | 25 行目にインライン `▼候補(01/12)` (現状維持) | Space / XFER で変換開始 |
+| `IME_ST_POST` | 末行に後変換した列を候補と同じ色で表示 | NFER / F6 / F7 / F8 / F10 |
 | `IME_ST_CANDLIST` | 画面下部に候補リストウィンドウ (番号付き 1 ページ 9 件) | 候補選択中に ↑ / ↓ / XFER 押下 |
 
 `IME_ST_CONVERT` で Space 連打すると従来通りインラインで次候補に送る。
@@ -108,13 +110,15 @@ typedef struct {
 | `KEY_SPACE` (0x34) | 次候補 (idx++, 循環) | 次候補 (ページ跨ぎで page 自動更新) |
 | `KEY_DOWN` (0x3D)  | **リスト展開** → CANDLIST へ | 次候補 |
 | `KEY_UP` (0x3A)    | リスト展開 → 前候補 (idx--, 循環) | 前候補 |
+| NFER / F6 / F7 / F8 / F10 | 全体を後変換 | 一覧を閉じて全体を後変換 |
 | `KEY_XFER` (0x35)  | リスト展開 → CANDLIST へ | 次候補 |
 | `'1'..'9'` (ascii) | (透過: 未変換時の通常入力) | **ページ内 n 番目を即確定** |
 | `KEY_ROLLDOWN`(0x37) / `KEY_RIGHT`(0x3C) | — | 次ページ |
 | `KEY_ROLLUP`(0x36) / `KEY_LEFT`(0x3B)    | — | 前ページ |
 | `KEY_RETURN` (0x1C) | 候補確定 | 候補確定 |
 | `KEY_BS` / `ESC`    | 変換キャンセル | CONVERT に戻す (リストを畳む) |
-| その他英字           | 候補確定後フォールスルー | 候補確定後フォールスルー |
+| a〜z | 候補確定、次のかなを開始 | 同左 |
+| 数字・記号 | 残りかながあれば通常入力、なければ句読点などに変換し一緒に確定 | 番号選択以外は同左 |
 
 > **数字キーの扱いの注意:** `IME_ST_CONVERT` (インライン) では数字を「通常入力」に通す。
 > 候補リスト展開中 (`IME_ST_CANDLIST`) のみ数字を選択キーとして奪う。

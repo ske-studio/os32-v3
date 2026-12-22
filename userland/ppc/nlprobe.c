@@ -104,8 +104,9 @@ int main(int argc, char **argv, KernelAPI *api)
         return 37;
     }
     /* Multiple FP arguments exercise CR1/varargs stfd before any syscall. */
-    printf("N3-float=%.2f,%.2f,%.2f\n", 1.25, -2.5, 3.75);
-    if (initialized != 73) rc = 11;
+    int printed = printf("N3-float=%.2f,%.2f,%.2f\n", 1.25, -2.5, 3.75);
+    if (printed != (int)sizeof("N3-float=1.25,-2.50,3.75\n") - 1) rc = 10;
+    else if (initialized != 73) rc = 11;
     else if (zero || zero2 || data != 0x12345678 ||
         (uintptr_t)&zero < (uintptr_t)__bss_start ||
         (uintptr_t)&zero + sizeof zero > (uintptr_t)__bss_end ||

@@ -24,6 +24,7 @@ static const FepModuleApi api = {
     .trygetkey = ime_trygetkey,
     .switch_dict = ime_switch_dict,
     .user_list = ime_user_list_facade,
+    .user_add = ime_user_add_facade,
     .user_delete = ime_user_delete_facade,
     .user_export = ime_user_export_facade,
     .user_clear = ime_user_clear_facade,

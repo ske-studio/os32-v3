@@ -44,7 +44,7 @@ int ime_dict_info(int key, int offset, char *out, int capacity);
 
 検査の順は、公開の可否 → 引数 → 呼び手の書き込み域 → 接続の状態 → 値の取得。誤りのときは `out` を変えない。
 
-旧形式の既定値: `FORMAT_VERSION`=0、`DICT_ID`=`ipadic-2.7.0`、`POS_TABLE_VERSION`=1、`COST_SCALE`=`os32-log2047-boost-v1`、
+旧形式の既定値: `FORMAT_VERSION`=0、`DICT_ID`=`ipadic-2.7.0`、`POS_TABLE_VERSION`=1、`COST_SCALE`=`mozc-raw-kana-v1`、
 `MEM_RESERVE_KB`=192、`CACHE_PAGES`=16、`VARIANT` は固定の 3 パスのときだけ S/M/L (ほかのパスは `NOTFOUND`)。
 license などそれ以外は `NOTFOUND`。偽の原文や件数 0 を返さない。
 

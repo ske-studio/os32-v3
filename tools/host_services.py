@@ -1,7 +1,7 @@
 """Host service names and generation-local LIST ids (design H7).
 
 The agent supplies builtin/plugin handlers. SFS rows advertise the separate
-VFS/SFS path; they do not forward requests to lanfs_host.
+VFS/SFS path; service discovery does not dispatch SFS requests.
 """
 import logging
 import re

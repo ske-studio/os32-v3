@@ -93,7 +93,8 @@ static int user_meta(FepStore *s)
             int n = sqlite3_column_bytes(stmt, 0);
             if (i == 0) valid = user_number(p, n, FEP_DICT_FORMAT_VERSION);
             if (i == 1) valid = user_text(p, n, "user");
-            if (i == 2) valid = user_text(p, n, s->meta.dict_id);
+            if (i == 2)
+                valid = user_text(p, n, s->meta.dict_id) || user_text(p, n, FEP_DICT_ID);
             if (i == 3) valid = user_number(p, n, s->meta.pos_version);
             if (i == 4) valid = user_created(p, n);
         }

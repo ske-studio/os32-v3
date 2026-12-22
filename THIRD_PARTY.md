@@ -18,24 +18,24 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 | LZ4 ブロック展開 | — (仕様 lz4_Block_format.md 準拠) | MIT (本リポジトリ) | `lib/lz4.c`、`boot/lz4_mini.c`、`lib/os32_lz4/` (Rust) | **自作**。公式 LZ4 のコードは使っていない (ホスト側の圧縮は Python `lz4` パッケージ) | — |
 | newlib (nano) | 4.4.0 | 各ファイルの BSD 系ライセンス (newlib の `COPYING.NEWLIB`)、[入力台帳](sdk/allocator/nano_inputs.json) / [nano 著作権表示](sdk/allocator/nano.LICENSE) | リポジトリには無い。クロスツールチェーン側 (`tools/ci/build_cross.sh` が sourceware から取得) — 外部プログラム・常駐シェルに**静的リンク**される | 無改変 | https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=COPYING.NEWLIB (配布物を作るときは同梱) |
 | NetBSD の HID キーマップ (hidkbdmap.c の KB_US・KB_JP) | NetBSD src trunk 8a12c4d95f03 (2026-11-16 取得) | BSD 2 条項 (The NetBSD Foundation) | `sys/input/keymaps/hid_jp.c` (生成物。生成器 `tools/hid_keymap_import.py`、原本の固定は `tools/keymap/netbsd_wscons_sources.json`) | 表を OS32 の KmEntry の形に展開 (継承の解決・LANG1/2 の追加)。値は NetBSD のまま | 生成物の頭の許諾の文 (`sys/input/keymaps/hid_jp.c`) |
-| IPADIC (MeCab 版 CSV 13 本) | mecab-ipadic 2.7.0-20070801 | IPADIC の配布条件 (NAIST の表示 + ICOT Free Software の条件) | `assets/ipadic/*.csv` → 生成物 `assets/fep.db` (配布物、ゲストの `/db/fep.db`)。漢字のコスト順は東雲 16 の束の先読み一覧 (`build/out/preload16.txt`、`tools/g16/gen_preload16.py`、TASK_FONTPERF) の順にも使う (一覧は束に字の順として入るだけで、辞書の内容は配らない) | CSV は**無改変** (上流と sha256 一致)。辞書 DB は CSV から生成 | `assets/ipadic/COPYING` (原文、EUC-JP)、出所は `assets/ipadic/README.OS32` |
+| IPADIC (MeCab 版 CSV 13 本) | mecab-ipadic 2.7.0-20070801 | IPADIC の配布条件 (NAIST の表示 + ICOT Free Software の条件) | 東雲 16 の先読み一覧の順に使う (`tools/g16/gen_preload16.py`) | CSV は無改変 | `assets/ipadic/COPYING`・`assets/ipadic/README.OS32` |
+| Mozc dictionary_oss | 2026-12-23 取得 | BSD 3 条項・IPAdic (NAIST + ICOT)・沖縄辞書 (Public Domain) | `assets/mozc/*.xz` から `/db/fep_m.db` を生成 | コストと旧辞書の収録語で抽出 | `assets/mozc/LICENSE`・`assets/mozc/README.OS32`、DB の license と attribution に全文 |
 | IPAex フォント | Ver.004.01 | IPA Font License Agreement v1.0 | **リポジトリには含めない** — `ipaexg.ttf` `ipaexm.ttf` はビルド時に `tools/fetch_fonts.py` が IPA の公式配布 (`IPAexfont00401.zip`) から**同意つきで取得**する ([docs/08_build.md](docs/08_build.md) §8-1) → 生成物 `*.kcgfont` (派生プログラム)。**TTF そのものはゲストに配らない** (サブセット TTF は 2026-09-30 に廃止) | TTF は**無改変** (取得時に zip と各 ttf の sha256 を照合)。派生物は第 3 条の条件 — 名前に IPA を含めない (ホスト側の生成物名は要改名)、ライセンス同梱 | `assets/fonts/IPA_Font_License_Agreement_v1.0.txt` (原文、**同梱**)、条件の整理は `assets/fonts/README.OS32` |
 | Inconsolata Regular | 3.000 | SIL OFL 1.1 | リポジトリには含めない。`tools/fetch_fonts.py --family inconsolata` で公式 release から取得。製品配布への追加は T7b-b3 | 無改変、zip・TTF・OFL の SHA-256 を固定 | 取得物と同じ `assets/fonts/Inconsolata-OFL.txt`、取得元・条件は `assets/fonts/README.OS32` |
 | JF ドット東雲ゴシック16 (東雲フォント 0.9.11 由来) | jfdotfont-20150527 | 東雲フォントライセンス (Public Domain 宣言、JF は原版の条件を継承) | **リポジトリには含めない** — `JF-Dot-Shinonome16.ttf` は `tools/fetch_fonts.py --family jfdot-shinonome16` が配布 zip から取得 (zip・TTF の SHA-256 を固定)。GUI の標準和文 (ゲストの `/usr/share/fonts/`)。派生物 `JF-Dot-Shinonome16.g16` (描き済みの 16px 字形の束、TTF の EBDT 16px strike からホストで生成、`tools/gen_g16.py`、TASK_FONTPERF) も同じ場所に配る | TTF は**無改変**。束は EBDT の原ドットを 16×16 の枠に並べ直したもの | 取得物と同じ `assets/fonts/JF-Dot-Shinonome16-LICENSE.txt` (同梱)、取得元は `assets/fonts/README.OS32` |
-| 常用漢字表 | 2010 年内閣告示 (2,136 字) | 事実の一覧 (告示) | `assets/joyo_kanji.txt` (`tools/fep_to_sqlite.py` が辞書の絞り込みに使う) | 漢字だけを 1 行に並べたもの | — |
 | fmgen (cisc) | 008、NP21/W b49b96a8305b | 作者独自のフリーソフト配布条件。商用組込みは事前合意 | [移植台帳](lib/os32_opna/PORT.md)、PC-98 カーネルとユーザー用音源に Rust 移植・整数表を静的リンク | 採録版から無改変 | [条件と改変記録](lib/os32_opna/README.OS32)、配布像の README.OS32 と原文 4 点は `/sys/licenses/fmgen/` |
 | Python パッケージ (ホストの道具) | [requirements.txt](requirements.txt) | 各パッケージ (Pillow = HPND/MIT-CMU、PyYAML = MIT、lz4 = BSD-3、numpy = BSD-3、fontTools = MIT、zopfli = Apache-2.0、pyserial = BSD-3、pywin32 = PSF、pyautogui = BSD-3、pandas = BSD-3) | `tools/` の実行時に import。**配布物には入らない** | — | 各パッケージの配布物 |
 
 microui (rxi、MIT) の移植版は userland/lib/ui とともに除去した。
 
 ゲスト側 (ディスクイメージ) に**含まれるもの**は SQLite・zlib inflate・microtar・FatFs・
-newlib・Rust クレート 3 つ・IPADIC 由来の辞書・IPAex 由来のフォント。ホストの Python パッケージと
+newlib・Rust クレート 3 つ・Mozc 由来の辞書・IPAex 由来のフォント。ホストの Python パッケージと
 ツールチェーン (GCC / binutils / NASM / Rust) は含まれない。
 
 PC-98 のハードウェア資料 (PC-9800 Bible、UNDOCUMENTED 9801/9821) は**著作権物で、リポジトリに入れない**
 (`docs/hw/` は gitignore、`tools/sync_hwdocs.sh` で手元に写す)。コードと文書にあるのは出典の §番号と要旨だけ。
 
-生成される辞書 DB は meta の `license`・`attribution` に IPADIC の `COPYING` の全文を収める
+生成される辞書 DB は meta の `license`・`attribution` に Mozc の `LICENSE` の全文を収める
 ([docs/design/tools/fep_to_sqlite.md](docs/design/tools/fep_to_sqlite.md) の「形式 1」)。
 
 T2f f1b の単体接続は、上記 newlib nano の検証済み member 6 個をコピーし、

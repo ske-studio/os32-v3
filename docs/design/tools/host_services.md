@@ -29,7 +29,7 @@ generation <u32>
 | origin | 名前 | 中身 |
 |---|---|---|
 | builtin | `os32.alive`・`os32.clip`・`os32.print`・`os32.http`・`os32.midi`・`os32.time`・`os32.conv.image` | ALIVE の知らせ・クリップボード・印刷・HTTP 取得・MIDI・時刻取得・画像変換 (`docs/design/tools/host_agent.md`) |
-| sfs | `os32.file`・`os32.iso9660` | `lanfs_host.py` のファイルと仮想 CD。掲載は接続の成功を保証しない。要求の本体は VFS/SFS の経路で、link の要求を lanfs へ転送しない (link で呼ぶと 501) |
+| sfs | `os32.file`・`os32.iso9660` | `host_agent.py` のファイルと仮想 CD。掲載は接続の成功を保証しない。要求の本体は VFS/SFS の経路で、サービス名への呼出しは 501。SFS CALL と生の SFS は別の入口を使う |
 | stub | `os32.udf`・`os32.mail`・`os32.feed`・`os32.chat` | 名前だけの予約。ホストは 501 |
 
 - 予約だけで一覧に載せない名前: `os32.deploy` (開発の運用、提供した機能だけ後で載せる)。

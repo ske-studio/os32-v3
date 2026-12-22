@@ -145,7 +145,9 @@ static void preedit_draw(void)
         g_ime.render->putc(x++, ime_display_preedit_row(), ']', ATTR_CYAN);
     }
 
-    if (g_ime.converting) {
+    if (g_ime.state == IME_ST_POST) {
+        draw_utf8(x, ime_display_preedit_row(), g_ime.post_buf, ATTR_WHITE);
+    } else if (g_ime.converting) {
         /* 変換候補表示 */
         x += g_ime.render->putw(x, ime_display_preedit_row(), 0x25BC, ATTR_YELLOW); /* ▼ */
 

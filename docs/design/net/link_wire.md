@@ -36,6 +36,17 @@ C 構造体の配置に頼らない (`LINK_OFF_*`)。payload は最大 `LINK_MAX
 | STATUS (9) | OS32→Host | 0 | 結果の再提示の要求 / 生存確認 |
 | RELEASE (10) | OS32→Host | 0 | ハンドルを閉じた通知 |
 | NOTIFY (11) | Host→OS32 | 12〜248 | 知らせ (`rid` = 0、`docs/design/net/link_notify.md`) |
+| OPEN (12) | OS32→Host | 17〜271 | 16B とパス。受信枠を提示 |
+| OPENED (13) | Host→OS32 | 20〜1044 | 転送 ID・確定した枠数、短い READ は本文も含む |
+| BULK_DATA (14) | 双方向 | 1036 | READ は Host 発、WRITE は OS32 発 |
+| BULK_ACK (15) | 双方向 | 24 | 保存側から送る。grant は絶対フレーム番号の排他的右端 |
+| CLOSE (16) | OS32→Host | 4 | 完了または中止 |
+| CLOSED (17) | Host→OS32 | 8 | 結果と保存バイト数 |
+| PROBE (18) | 双方向 | 4 | ACK の再提示を求める |
+| FS_META (19) | OS32→Host | 12〜1400 | メタデータ操作 |
+| FS_RESULT (20) | Host→OS32 | 12〜1400 | メタデータ操作の結果 |
+
+op 12〜20 は flags・seq・ack が 0。OPEN/OPENED と FS_META/FS_RESULT は通常要求と共用の要求番号を rid に入れ、他は非 0 の転送 ID を入れる。受信枠数は転送中固定。段 4b でホスト側を結線し、LIST での広告はゲスト対応時に始める。
 
 制御 RESPONSE の status はリンクの符号で、業務の値 (HTTP の 503・410 など、本文も付く) と混ざらない:
 `LINK_CTL_PROCESSING` (1) = 処理中、`LINK_CTL_TOMBSTONE` (2) = 結果を捨てた、`LINK_CTL_NO_SLOT` (3) = 受付枠が無い。
@@ -44,7 +55,7 @@ C 構造体の配置に頼らない (`LINK_OFF_*`)。payload は最大 `LINK_MAX
 
 - `sess` — セッション。**Agent が採番**する (0 は使わない)。
 - `epoch` — セッション内の再同期の世代。OS32 が +1 を提案する。65535 の次は +1 せず新セッション (SYN の `sess` = 0)。
-- `rid` — 要求 ID。セッション内で単調増加し、epoch をまたいでも戻さない (0 は使わない)。新セッションで 1 から。
+- `rid` — 通常要求と OPEN・FS_META の要求 ID。セッション内で単調増加し、epoch をまたいでも戻さない (0 は使わない)。新セッションで 1 から。
   `0xFFFFFFFF` に達したら新セッション。
 - HELLO 以外のフレームは、セッションが UP で `sess`・`epoch` が控えと一致し、送り手が相手の MAC のものだけ受ける。
 

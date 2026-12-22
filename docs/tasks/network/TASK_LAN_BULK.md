@@ -31,4 +31,6 @@
 | 測定の道具 (§7) M0a・M0b・M0c | main (3c7a2448a) |
 | 0・A・B1・B2・C・K・E0a・G・H1・E0b・E0c | main (3c7a2448a〜f2851126e) |
 | G1・H2・H2n・H3 | main |
-| E-cap | 次に着手 (os32powerpc) |
+| 縮め (2026-12-20) の段 1a・1b・2 | main (1a950e2fa、88f678a37) |
+| 段 3・4a | os32powerpc の PR (E-cap は段 4a で取り下げ) |
+| 段 4b・5〜8 | 未着手 |

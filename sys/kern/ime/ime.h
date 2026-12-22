@@ -15,15 +15,19 @@
 #include "vfs.h"
 
 /* 既定の辞書。boot coordinator の存在確認と FEP の open で共有する。 */
-#define IME_DICT_PATH  "/db/fep.db"
+#define IME_DICT_PATH  "/db/fep_m.db"
 
 /* ======================================================================== */
 /*  IME 状態                                                                */
 /* ======================================================================== */
 
+#define IME_KANA_CAP 128
+#define IME_COMMIT_CAP (2 * IME_KANA_CAP)
+
 #define IME_ST_INPUT       0    /* かな入力中 (未変換) */
 #define IME_ST_CONVERT     1    /* 変換候補選択中 (インライン▼表示) */
 #define IME_ST_CANDLIST    2    /* 候補リストウィンドウ展開中 */
+#define IME_ST_POST        3    /* 後変換 */
 
 /* ======================================================================== */
 /*  辞書検索結果                                                             */
@@ -79,7 +83,7 @@ typedef struct {
 typedef struct {
     int         mode;           /* IME_MODE_xxx */
     IME_RomKana rk;             /* ローマ字かな変換 */
-    char        kana_buf[128];  /* 入力中のかな列 (変換対象) */
+    char        kana_buf[IME_KANA_CAP];  /* 入力中のかな列 (変換対象) */
     int         kana_len;       /* kana_bufのバイト長 */
     /* 変換候補 */
     IME_Result  results[IME_MAX_RESULTS];
@@ -87,8 +91,13 @@ typedef struct {
     int         candidate_idx;  /* 選択中の候補インデックス */
     int         converting;     /* 1=変換候補表示中 */
     int         convert_len;    /* 変換対象の読みバイト数(最長一致用) */
+    /* 綴りと後変換。区切りは各出力直後のバイト位置。 */
+    char        raw_buf[IME_KANA_CAP];
+    u8          seg_kana[IME_KANA_CAP], seg_raw[IME_KANA_CAP];
+    u8          seg_n, raw_len, raw_off;
+    char        post_buf[IME_COMMIT_CAP];
     /* 確定済み出力バッファ */
-    char        commit_buf[256];
+    char        commit_buf[IME_COMMIT_CAP];
     int         commit_pos;     /* 次に返すバイト位置 */
     int         commit_len;     /* 確定文字列のバイト長 */
     /* 辞書 */
@@ -148,6 +157,7 @@ int  ime_trygetkey(void);
 /* 辞書管理API (ime.c) */
 int  ime_switch_dict(int variant);
 int  ime_user_list_facade(const char *yomi_prefix, void *out, int max);
+int  ime_user_add_facade(const char *yomi, const char *kanji);
 int  ime_user_delete_facade(const char *yomi, const char *kanji);
 int  ime_user_export_facade(const char *path);
 int  ime_user_clear_facade(void);

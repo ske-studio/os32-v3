@@ -144,10 +144,8 @@ static void frame(struct sample *s, unsigned op, unsigned kind)
         s->length += sizeof(struct bulk_closed);
         break;
     case LINK_OP_PROBE:
-        if (kind) {
-            F(bulk_probe, base, 0x12345678);
-            s->length += sizeof(struct bulk_probe);
-        }
+        F(bulk_probe, base, 0x12345678);
+        s->length += sizeof(struct bulk_probe);
         break;
     default:
         meta(s, op, kind);

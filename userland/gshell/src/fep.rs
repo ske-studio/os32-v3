@@ -87,8 +87,8 @@ const K_ATTR_MAGENTA: u8 = 0x61;
 /// 枠の内側余白 (画素)。
 const PAD: i32 = 2;
 
-/// 確定文字列の受け皿 (UTF-8)。1 回の変換確定は高々 128B。
-const COMMIT_MAX: usize = 128;
+/// 確定文字列の受け皿 (UTF-8)。1 回の確定は高々 254B (半角カタカナ)。
+const COMMIT_MAX: usize = 256;
 
 /* ================================================================ */
 /*  IME_Render 関数表 (sys/kern/ime/ime_render.h と同じ並び)               */
@@ -557,6 +557,17 @@ pub fn commit_to(st: &mut GuiState, win_id: u32) {
     }
     let t = input::target_of(st, win_id);
     flush_text_to(st, t);
+}
+
+/// マウスの OK で入力欄を閉じる前に、Enter と同じ経路で未確定を確定する。
+pub fn commit_input(st: &mut GuiState) {
+    for _ in 0..COMMIT_ROUNDS_MAX {
+        if feed(st, SC_RETURN, CH_CR, 0) != Fed::Consumed {
+            break;
+        }
+        flush_text(st);
+    }
+    flush_text(st);
 }
 
 /// 入力先の寿命終了。STOP と同じ取消で、確定も辞書アクセスもしない (X1 可)。

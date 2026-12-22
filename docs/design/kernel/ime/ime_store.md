@@ -20,8 +20,8 @@ GNU11・libc なしで組める形にしてある (host 試験も libc なしで
 | `FEP_DICT_PAGE_SIZE` / `FEP_DICT_HEADER_SIZE` | 1024 / 100 | 両 DB の page_size。ヘッダを SQL より先に読む byte 数 |
 | `FEP_DICT_CACHE_PAGES` / `FEP_USER_CACHE_PAGES` | 16 / 8 | 旧形式のシステム辞書の既定の cache / 学習接続の cache |
 | `FEP_DICT_RESERVE_KB` / `FEP_DICT_MIN_RESERVE_KB` | 192 / 99 | `OS32_SQLITE_FEP_RESERVE`・`OS32_SQLITE_FEP_RESERVE_MIN` (`lib/sqlite3/os32_sqlite_vfs.h`) を KiB にした物 |
-| `FEP_DICT_ID` / `FEP_DICT_COST_SCALE` | `ipadic-2.7.0` / `os32-log2047-boost-v1` | 旧形式の既定値。形式 1 の meta の照合にも使う |
-| `FEP_DICT_PATH_S` / `_M` / `_L` | `/db/fep_s.db` / `IME_DICT_PATH` (`/db/fep.db`) / `/db/fep_l.db` | 固定の 3 つの辞書のパス |
+| `FEP_DICT_ID` / `FEP_DICT_COST_SCALE` | `ipadic-2.7.0` / `mozc-raw-kana-v1` | 旧学習 DB の ID と現行の cost 尺度 |
+| `FEP_DICT_PATH_S` / `_M` / `_L` | `/db/fep_s.db` / `IME_DICT_PATH` (`/db/fep_m.db`) / `/db/fep_l.db` | 固定の 3 つの辞書のパス |
 | `FEP_USER_PATH` / `FEP_USER_DIR` / `FEP_USER_JOURNAL_SUFFIX` | `/etc/fep_user.db` / `/etc/` / `-journal` | 学習 DB の既定と、置いてよいディレクトリ |
 | `FEP_SETTING_RESERVE` / `FEP_SETTING_USER_PATH` | `fep_mem_reserve_kb` / `fep_user_dict_path` | settings 表 (scope=`system`) のキー |
 
@@ -29,7 +29,7 @@ GNU11・libc なしで組める形にしてある (host 試験も libc なしで
 
 - `FepMeta` — 辞書のメタ情報のうち、常駐して使う数値と短い文字列だけの写し (形式・`min_reader`・品詞の版・予約 KiB・cache・語数・`dict_id`・variant)。
   license などの長い原文は写さない。読むたびに SQL で引く (`ime_dict_info.c`)。
-- `FepConn` — 接続 1 本。`db`、準備済みの文 `exact`・`prefix`・`learn`、常駐の group、パス、`isolated`、`io_retried`。
+- `FepConn` — 接続 1 本。`db`、準備済みの文 `exact`・`learn`、常駐の group、パス、`isolated`、`io_retried`。
 - `FepStore` — `system`・`user` の 2 接続、使用中の辞書の `meta`、起動時に決まった予約 `boot_reserve_kb`、学習の可否 `user_enabled`。
   `g_ime.store` が値で 1 つだけ持つ (`ime_current_store()`)。
 - 初期化は `{0}` だけ。`isolated` になった接続は 0 に戻さず、group も再利用しない (再起動まで隔離)。

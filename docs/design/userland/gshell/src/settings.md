@@ -43,7 +43,7 @@ OK かつ close 成功なら出さない (kprintf の 1 行 `gshell: cfg OK colo
 - 版面の幅は実表示幅から出す。色の行は常に説明文つきの版と最大桁 (15) で測る。最後に `draw_clipped` で行矩形に入る文字数で切り、枠の外へ 1 画素も出さない。
 - パレットのリース中 (2 色) はダイアログが `TEXT`・`WINDOW` の 2 色しか置かず、色見本を描かずに数値と `(preview off: palette leased)` を出す。`desktop::fill` もリース中は従来の市松だけ。
 - 時計: 24h は `00:00`・`23:59`、12h は `12:00 AM`・`1:05 PM` (時は空白詰めしない)。幅 = 文字数 × 8 + 8、右端は文字数によらず揃う。縮む更新では旧矩形も dirty に入れる。
-- Start メニューの root は 6 項目・この順: `Programs`・`File Manager`・`Run...`・`Settings...` (index 3)・`CUI mode` (4)・`Shut Down` (5) (`startmenu::root_label`、`gui_gate.py` の `ROW_*` と対)。
+- Start メニューの root は 7 項目・この順: `Programs`・`File Manager`・`Run...`・`Settings...` (index 3)・`Add Word...` (4)・`CUI mode` (5)・`Shut Down` (6) (`startmenu::root_label`、`gui_gate.py` の `ROW_*` と対)。
 
 ## 検査
 

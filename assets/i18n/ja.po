@@ -103,3 +103,35 @@ msgstr "保存"
 msgctxt "app:gshell"
 msgid "save_menu"
 msgstr "保存..."
+
+msgctxt "app:gshell"
+msgid "add_word"
+msgstr "単語登録..."
+
+msgctxt "app:gshell"
+msgid "word_reading"
+msgstr "読み (ひらがな)"
+
+msgctxt "app:gshell"
+msgid "word"
+msgstr "表記"
+
+msgctxt "app:gshell"
+msgid "word_added"
+msgstr "単語を登録しました"
+
+msgctxt "app:gshell"
+msgid "word_bad_reading"
+msgstr "読みはひらがな 10 文字以内です"
+
+msgctxt "app:gshell"
+msgid "word_bad"
+msgstr "表記は 1 から 31 バイト (漢字 10 文字まで) です"
+
+msgctxt "app:gshell"
+msgid "word_no_dict"
+msgstr "ユーザー辞書が使えません"
+
+msgctxt "app:gshell"
+msgid "word_write_error"
+msgstr "ユーザー辞書に書き込めません (rc="

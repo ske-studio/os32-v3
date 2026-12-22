@@ -8,7 +8,7 @@
 //! (モーダルと同じ扱い)。
 //!
 //! ```text
-//!   Start (root)          Programs / File Manager / Run... / Settings... /
+//!   Start (root)          Programs / File Manager / Run... / Settings... / Add Word... /
 //!                         CUI mode / Shut Down
 //!   Start (programs)      /usr/bin/*.bin を最大 96 件 (超過は "..." 行)
 //!   Context (右クリック)  File Manager / Run... / Refresh Programs
@@ -63,16 +63,17 @@ const PATH_LEN: usize = 128;
 static PROG_DIR: &[u8] = b"/usr/bin\0";
 
 /* root メニューの項目。**行番号は台本 (`tools/ops/gui_gate.py`) の
- * `ROW_PROGRAMS` / `ROW_FILEMAN` / `ROW_RUN` / `ROW_SETTINGS` / `ROW_CUI` /
- * `ROW_HALT`) と 1 対 1**。Settings... を Run... の次に足したので
- * CUI mode / Shut Down が 1 行下がった (票 S4 §3)。 */
+ * `ROW_PROGRAMS` / `ROW_FILEMAN` / `ROW_RUN` / `ROW_SETTINGS` / `ROW_WORD` / `ROW_CUI` /
+ * `ROW_HALT`) と 1 対 1**。Add Word... を Settings... の次に足したので
+ * CUI mode / Shut Down が 1 行下がった。 */
 const IT_PROGRAMS: usize = 0;
 const IT_FILEMAN: usize = 1;
 const IT_RUN: usize = 2;
 const IT_SETTINGS: usize = 3;
-const IT_CUI: usize = 4;
-const IT_HALT: usize = 5;
-pub const ROOT_ITEMS: usize = 6;
+const IT_WORD: usize = 4;
+const IT_CUI: usize = 5;
+const IT_HALT: usize = 6;
+pub const ROOT_ITEMS: usize = 7;
 
 /* context メニューの項目。 */
 const CT_FILEMAN: usize = 0;
@@ -589,6 +590,11 @@ fn activate(st: &mut GuiState) -> bool {
                 crate::settings::request_open();
                 true
             }
+            IT_WORD => {
+                close(st);
+                modal::open_wm_input(st, crate::msg::tr0(m::WORD_READING), modal::WM_PURPOSE_WORD_YOMI);
+                true
+            }
             IT_CUI => {
                 close(st);
                 /* 契約 S6: 確認 (Yes/No) を経てからでないと CUI へ落とさない。 */
@@ -735,13 +741,14 @@ pub fn draw(st: &GuiState, clip: Rect) {
 ///
 /// `tools/ops/gui_gate.py` の `ROW_*` が指す行の中身を試験から確かめるための窓口
 /// (票 S4 §5 の (7))。行の順が変わると台本が別の項目に当たるので、
-/// 「6 項目・この順」をここで固定する。
+/// 「7 項目・この順」をここで固定する。
 pub fn root_label(idx: usize) -> &'static [u8] {
     let p = match idx {
         IT_PROGRAMS => crate::msg::tr0(m::PROGRAMS),
         IT_FILEMAN => crate::msg::tr0(m::FILEMAN),
         IT_RUN => crate::msg::tr0(m::RUN),
         IT_SETTINGS => crate::msg::tr0(m::SETTINGS_MENU),
+        IT_WORD => crate::msg::tr0(m::ADD_WORD),
         IT_CUI => crate::msg::tr0(m::CUI),
         IT_HALT => crate::msg::tr0(m::HALT),
         _ => b"\0".as_slice(),

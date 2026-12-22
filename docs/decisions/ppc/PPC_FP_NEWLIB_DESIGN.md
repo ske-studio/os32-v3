@@ -134,7 +134,7 @@ void ppc_kernel_fp_end(const struct ppc_kernel_fp_guard *g);
 ### N3: 全 USER の結線と受入
 - hello/fault/nest/outprobe だけでなく sh も切替える。shell 固有の KAPI glue は残し、libc と重複する format/stdio/string の提供を build 選択から除く。旧 include stub が newlib headers を隠さないよう include 順も直す。
 - 同じ名前の `kapi` や sys_exit glue の二重提供は nm/provider 監査で拒否。必要な shell 固有 runtime 部分の抽出は独立ファイル段にし、newlib 代用品を増やさない。
-- リンク順: `crt0.o start.o syscalls.o help.o app.o [必要な OS32 USER libs] libos32nano.a -lc -lgcc`。相互依存が出る場合だけ末尾3 archive を group 化。`-u _printf_float` で nano の float formatter を明示抽出する。
+- リンク順: `crt0.o start.o syscalls.o help.o app.o [必要な OS32 USER libs] libos32nano.a -lc -lgcc`。相互依存が出る場合だけ末尾3 archive を group 化。`-u _printf_float` は小数を表示する nlprobe.elf にだけ付け、他のアプリでは nano の float formatter を抽出しない。
 - link_guard による世代検査を維持し、check_link は target 別 receipt/map を確認。malloc 系の public 定義は共通 adapter のみ、private nano/sbrkr/CRT は信頼した member/hash に一致させる。
 - PPC テストアプリは `printf("%.2f",1.25)`→`1.25`、可変長 double を複数渡す関数、malloc/calloc/realloc/free の内容・失敗・64KiB 境界、fopen→write→close→read/EOF/errno を検査。
 - QEMU の 7450 と 7455 の起動で同じアプリを実行。newlib が cr1 の varargs 条件で stfd を通るケースを必ず含める。shell 起動/外部 exec/--help/終了値も旧挙動と照合する。

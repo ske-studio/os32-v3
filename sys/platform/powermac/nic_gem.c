@@ -137,13 +137,7 @@ static u32 fifo_free_slots(void)
 }
 static u32 credit(void) { return fifo_free_slots() * GEM_FRAME_BYTES; }
 
-static enum NetRxCapacityKind capacity(struct NetRxCapacity *out)
-{
-    out->free_pages = 0;
-    out->free_slots = fifo_free_slots();
-    return NET_CAP_SLOTS;
-}
-static const struct NetNicOps ops = { tx, rx, mac, poll, credit, fg_service, capacity };
+static const struct NetNicOps ops = { tx, rx, mac, poll, credit, fg_service };
 static int acquire(const struct NetNicOps **out)
 {
     if (!out) return OS32_ERR_INVAL;

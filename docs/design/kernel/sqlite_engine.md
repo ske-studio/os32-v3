@@ -45,8 +45,8 @@ quiesce と接続・group の解放を確認できたときだけ予約を解除
 1. SQLite を起こす。`services_settings` が settings.db を短い常駐の接続で読み、閉じる。
    - `fep_mem_reserve_kb` (type=0 の int): あれば予約の値。99 KiB 未満は 99 KiB に丸めてログを出す。KiB から byte への桁あふれは -1 にして後の照合で落とす。
    - `fep_user_dict_path` (type=1 の text): 学習 DB のパスの写し。DB・表・行が無ければ既定 `/etc/fep_user.db`。読めなければその rc を写しに残す (学習だけが止まる)。
-2. `os32_sqlite_outer_boot_check(0, 0)`。辞書 `/db/fep.db` が無ければ SQLITE_ONLY (予約 0、FEP なし)。
-3. `fep_meta_probe("/db/fep.db")`。**失敗すると MINIMAL へ戻る** (学習の失敗と違い、起動の辞書の形の誤りは FEP 全体を止める)。
+2. `os32_sqlite_outer_boot_check(0, 0)`。辞書 `/db/fep_m.db` が無ければ SQLITE_ONLY (予約 0、FEP なし)。
+3. `fep_meta_probe("/db/fep_m.db")`。**失敗すると MINIMAL へ戻る** (学習の失敗と違い、起動の辞書の形の誤りは FEP 全体を止める)。
 4. 予約を決める: settings の値 → 辞書の `mem_reserve_kb` (99 KiB 未満は丸める) → 既定 192 KiB の順。
    `os32_sqlite_outer_boot_check(0, reserve)` が容量と課金を照合する。
 5. probe の結果と予約を core の写し (`boot_meta`・`boot_reserve_kb`) に保存してから `fep_module_load_after_sql`。FEP は初期化で `fep_boot_config_get`・`fep_boot_user_path_get` から写しを受け取る。

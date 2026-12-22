@@ -17,12 +17,8 @@ class Host:
         self.fail_at = None
         self.close_status = 0
         self.open_error = 0
-        self.renewals = 0
         self.ledger = b.BulkLedger(4, 7, b"peer", self, lambda: self.now,
-                                   self.send, self.renew)
-
-    def renew(self):
-        self.renewals += 1
+                                   self.send)
 
     def send(self, op, rid, body):
         if op not in self.rejected:
@@ -44,12 +40,12 @@ class Host:
         future.set_result(result)
         return future
 
-    def rx(self, op, rid, body, ack=0):
-        return self.ledger.receive(4, 7, b"peer", op, rid, ack, body)
+    def rx(self, op, rid, body):
+        return self.ledger.receive(4, 7, b"peer", op, rid, body)
 
-    def start(self, size, direction=0, rid=1, ack=0):
+    def start(self, size, direction=0, rid=1):
         body = b.OPEN_BODY.pack(1, direction, 3, 2, 10, size, 1, 3) + b'p'
-        self.rx(b.OPEN, rid, body, ack)
+        self.rx(b.OPEN, rid, body)
         return body
 
 
@@ -71,34 +67,28 @@ def vectors():
         *((b.ACK, b.ACK_BODY.pack(base, 0x80000004, 4, base + 32, -2, x))
           for base in (0x1234, x)),
         (b.CLOSE, b.WORD.pack(1)), (b.CLOSED, b.CLOSED_BODY.pack(-2, x)),
-        (b.PROBE, b.WORD.pack(x)), (b.PROBE, b'')]
+        (b.PROBE, b.WORD.pack(x))]
     assert rows == [bytes([op]) + body for op, body in samples]
 
 
 def replay():
     h = Host()
     for rid in range(1, 301):
-        body = h.start(1024, rid=rid, ack=rid - 1)
+        body = h.start(1024, rid=rid)
         reply = h.sent[-1]
         assert reply == (b.OPENED, rid, b.opened(0, rid, 1024, 2, 1, 3, b'x' * 1024))
         calls = len(h.calls)
         h.rx(b.OPEN, rid, body)
         assert h.sent[-1] == reply and len(h.calls) == calls, "replay repeated I/O"
-    assert h.rx(b.PROBE, 0, b'1234', 300) == b.INVALID
-    assert h.rx(b.PROBE, 0, b'', 301) == b.INVALID
-    assert h.rx(b.PROBE, 0, b'', 300) == 0
-    assert h.rx(b.OPEN, 300, body) == b.STALE
+    assert h.rx(b.OPEN, 299, body) == b.STALE
     h.close_status = -3
     body = h.start(0, rid=301)
     assert h.sent[-1][2] == b.opened(-3, 301, 0, 2, 1, 3)
     assert h.rx(b.OPEN, 301, body + b'x') == b.INVALID
     h.open_error = -7
-    body = h.start(10, rid=302, ack=301)
+    body = h.start(10, rid=302)
     h.rx(b.OPEN, 302, body)
     assert h.sent[-1][2] == b.opened(-7)
-    h.ledger.next_id = b.MAX_ID + 1
-    h.start(0, rid=303)
-    assert h.renewals == 1
 
 
 def write_path():
@@ -106,7 +96,6 @@ def write_path():
     body = h.start(2049, 1)
     h.rx(b.OPEN, 1, body)
     assert sum(op == "open" for op, _ in h.calls) == 1, "replay repeated I/O"
-    assert h.rx(b.PROBE, 0, b'', 1) == b.INVALID
     assert h.rx(b.PROBE, 1, b'') == b.INVALID
     assert h.rx(b.CLOSE, 1, b.WORD.pack(0)) == b.INVALID
     packets = [b.DATA_BODY.pack(f // 2, 10 + 1024 * f, size, f % 2,
@@ -250,7 +239,7 @@ def deferred_io():
     h.rx(b.DATA, 1, packet)
     assert b.ACK_BODY.unpack(h.sent[-1][2])[:4] == (0, 1, 0, 1)
     assert len(pending) == 1 and pending[0][0] == "pwrite"
-    assert h.ledger.receive(4, 8, b"peer", b.CLOSE, 1, 0, b.WORD.pack(1)) == b.STALE
+    assert h.ledger.receive(4, 8, b"peer", b.CLOSE, 1, b.WORD.pack(1)) == b.STALE
     h.ledger.retire()
     sent = list(h.sent)
     pending.pop()[2].set_result(512)
@@ -262,7 +251,35 @@ def deferred_io():
     assert h.rx(b.OPEN, 1, body) == b.STALE
 
 
+def gaps():
+    h = Host()
+    h.start(1)
+    h.ledger.release(1)
+    h.ledger.release(99)
+    assert h.ledger.high == 1, "release advanced high"
+    body = h.start(4096, 1, rid=5)
+    assert h.ledger.high == 5, "gap refused"
+    assert h.rx(b.OPEN, 3, body) == b.STALE
+    sent = list(h.sent)
+    h.ledger.meta = lambda _: bytes(12)
+    assert h.rx(b.OPEN, 6, body) == h.rx(b.FS_META, 7, b'') == b.BUSY
+    assert h.sent == sent
+    h.ledger.release(2)  # transfer id
+    assert h.ledger.active
+    close = Future()
+    submit = h.submit
+    h.submit = lambda op, *args: close
+    h.ledger.release(5)
+    h.ledger.release(5)
+    assert h.ledger.active.future is close and h.ledger.high == 5
+    close.set_result(0)
+    h.ledger.poll()
+    h.submit = submit
+    assert h.rx(b.OPEN, 6, body) == 0 and h.ledger.high == 6
+
+
 def verify(config):
+    gaps()
     vectors()
     replay()
     write_path()

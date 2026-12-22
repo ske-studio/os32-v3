@@ -101,6 +101,7 @@
 | U92 | ユーザー 2026-12-23「内容と単位と試行回数を教えてくれないと判断と時間がわからないです」 | 繰り返しの試験・測定は、頼む時も結果を伝える時も次の 5 つを書く: **内容**・**1 回の単位**・**回数と止める条件**・**時間** (測っていなければ「未確認」)・**何を決めるか**。回数には根拠を添える。PM_BRIEF・os32-emu-remote・os32-realhw-check の依頼の型に同じ 5 項目を置く |
 | U93 | ユーザー 2026-12-23「それであればrustで書き直したほうが良いように思いますが。」「FEPは段Aから設計に入って」「段A以降もOK」 | 日本語入力は 2 段で進める。**段 A**: Mozc の辞書 + 今の語を `/db/fep_m.db` に (単文節のまま直す、設計確定・実装中)。**連文節変換 (段 B)**: 本体は Rust、つなぎは C (設計確定)。設計は [FEP_A_DESIGN](../../decisions/fep/FEP_A_DESIGN.md)・[FEP_RENBUNSETSU_DESIGN](../../decisions/fep/FEP_RENBUNSETSU_DESIGN.md)、状態は [FEP_STATUS](../fep/FEP_STATUS.md) |
 | U94 | ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」「起動ロゴは音の後」 | PowerMac の実装の順は **LAN → 音の出口 → 起動ロゴ**。音の出口 (SND-SOFT-OPNA-PPC など) は LAN の後に着手し、起動ロゴは音の後 |
+| U95 | ユーザー 2026-12-23「いつでも」(os32powerpc のセッションでの問い「PC-98 で LAN を使う設定の時、/host を起動時からいつでも見えるようにするかどうか」への返事) | PC-98 で `SFS_LAN` が 1 の時、`/host` は起動の時からいつでも見える (今は `sfs run` の間だけ)。LAN_BULK の段 8 で作る。`sfs lan off` でシリアルに戻すのは次の起動から |
 
 
 「push ごとに全部を変異込み」と書いていた所 (2026-11-25 に直した。P7-3 で但し書きを消す): `docs/POLICY_CI.md` G1・R4、`docs/tasks/agents/ROLES.md` §0「検査」、`docs/tasks/agents/PARALLEL_BRANCHES.md` §3、`docs/tasks/agents/PORT_FLOW.md` の段 8、`docs/tasks/agents/HANDOVER_2026-10-25.md` §1 の 2 行、`docs/08_build.md` (§8-1 の CI の段落・木の図・`make check` の表・§8-6)、`docs/POLICY_DEV.md` §6 の 1 行、`docs/design/tools/ci/gate.md` (F1・§2)・`sep_identity.md` §4、`CLAUDE.md` の Build Commands、スキル `os32-ci-read`・`os32-delegate`・`os32-test-basis`・`os32-arch-sep`。

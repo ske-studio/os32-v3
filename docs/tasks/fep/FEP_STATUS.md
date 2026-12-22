@@ -28,7 +28,7 @@ OS32 カーネル常駐型 FEP (日本語入力フロントエンドプロセッ
 │                     sqlite3_*()                  │
 │                 (カーネル空間直接呼出)            │
 │                            ↓                   │
-│                     /db/fep.db                   │
+│                    /db/fep_m.db                  │
 │                  (ext2 上の SQLite DB)           │
 ├───────────────────────────────────────────┤
 │          TVRAM 25行目 (プリエディット UI)        │
@@ -59,7 +59,7 @@ v2.1 のカーネル統合の経緯: `docs/archive/v21/sqlite/00_INDEX.md`。
 
 | ファイル | 役割 |
 |---------|------|
-| `tools/fep_to_sqlite.py` | IPADIC CSV → SQLite DB 変換 (S/M/L バリアント) |
+| `tools/fep_to_sqlite.py` | Mozc の公開辞書 → SQLite DB 変換 (S/M/L バリアント) |
 | `tools/analyze_dict.py` | 辞書品質分析 |
 | `tools/check_candidates.py` | 候補順確認 |
 
@@ -67,7 +67,7 @@ v2.1 のカーネル統合の経緯: `docs/archive/v21/sqlite/00_INDEX.md`。
 
 | ファイル | 内容 |
 |---------|------|
-| `assets/fep.db` | 生成済み辞書 DB (M バリアント, ~5.5MB, 97,514 entries) |
+| `assets/fep.db` | 生成済み辞書 DB (M バリアント、9,080,832 B、257,984 行) |
 | `assets/fep_l.db` | L バリアント |
 | `assets/fep_s.db` | S バリアント |
 | `assets/joyo_kanji.txt` | 常用漢字 2,136 字リスト |
@@ -101,23 +101,14 @@ CREATE INDEX idx_user_yomi ON dict_user(yomi);
 
 ### 検索モード
 
-| 条件 | モード | SQL | 理由 |
-|------|--------|-----|------|
-| 読み ≤ 2文字 | 完全一致 | `WHERE yomi = ?1` | 短い読みの前方一致は雑音が多い |
-| 読み ≥ 3文字 | 前方一致 | `WHERE yomi >= ?1 AND yomi < ?1 \|\| X'EFBFBF'` | 長い読みは部分入力で候補を出す |
+読みの長さによらず完全一致 (`WHERE yomi = ?1`)。当たらない時は、読みを後ろから縮めて探し直す ([ime_dict](../../design/kernel/ime/ime_dict.md))。
 
-- 前方一致時、完全一致には **-500 コストボーナス** を付与
 - ユーザー辞書 (`dict_user`) はコスト `(-10000 - freq)` で最優先。SQL が返す最大32行を C 側で収集するときに、31 B に切る前の同じ表記を除いて学習語を1回だけ出し、減った分は取り直さないため候補が32件未満になることを許す。
 - 品詞違いを別候補にはしない。辞書生成も `(yomi, kanji)` で集約する (`tools/fep_to_sqlite.py`)。学習表の主キーも同じで品詞列はなく、`FEP_BOUNDARY` §3 と [KAPI の IME 契約](../../KAPI_SPEC.md) の削除も `yomi, kanji` 単位。学習候補の `pos_id=0` を保持する。
 
 ### コスト計算 (fep_to_sqlite.py)
 
-| ファクタ | 効果 |
-|---------|------|
-| 対数スケール正規化 | 高頻度語と低頻度語の差を拡大 |
-| 常用漢字ブースト | 2,136字 → コスト 60% 減 |
-| 圧縮率ヒューリスティクス | 読み文字数 > 漢字文字数 → コスト 40% 減 |
-| カタカナ/ひらがなそのまま表記 | コスト +800 (降格) |
+元の cost に文頭との連接コストを足し、かなのままの表記は 20000 を足して最後にする。式と数字は [fep_to_sqlite](../../design/tools/fep_to_sqlite.md)。
 
 ### 学習機構
 
@@ -190,8 +181,8 @@ int  ime_getkey(void);        /* kbd_getkey 互換 (scancode << 8 | ascii) */
 ```yaml
 # deploy.yaml
 - host: assets/fep.db
-  guest: /db/fep.db
+  guest: /db/fep_m.db
   tags: [data]
 ```
 
-辞書パスは `sys/kern/ime/ime.c` 内の `#define IME_DICT_PATH "/db/fep.db"` で定義。
+辞書パスは `sys/kern/ime/ime.h` の `#define IME_DICT_PATH "/db/fep_m.db"` で定義。
