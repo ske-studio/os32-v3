@@ -1,0 +1,98 @@
+#[test]
+fn conversion() {
+    use super::*;
+
+    unsafe extern "C" fn read(io: *mut u8, i: u32) -> *const u8 {
+        // fixture の辞書はデータ末尾まで一括で保持する。
+        if io.is_null() {
+            return core::ptr::null();
+        }
+        io.add(i as usize * 1024)
+    }
+
+    let root = std::path::PathBuf::from(std::env::var("KKC_FIXTURE").unwrap());
+    let file = |name: &str| std::fs::read(root.join(name)).unwrap();
+    let d = file("dic");
+    let c = file("con");
+    let cells = file("cells");
+    let head = le32(&d, 20);
+    let mut s = KkcSetup {
+        head: d.as_ptr(),
+        head_bytes: head as u32,
+        conn: c.as_ptr(),
+        conn_bytes: c.len() as u32,
+        block: Some(read),
+        io: d[head..].as_ptr().cast_mut(),
+    };
+    let t = s.table().unwrap();
+    for (i, &v) in cells.iter().enumerate() {
+        assert_eq!(
+            t.cost((i / 300) as u16, (i % 300) as u16),
+            v as i32 * 64,
+            "connection {i}"
+        );
+    }
+    // C と同じ入口に、専用 work と生存中の辞書・表・出力を渡す。
+    unsafe {
+        let mut k: Kkc = core::mem::zeroed();
+        let size = kkc_work_bytes();
+        let feed = |k: &mut Kkc, y: &str| kkc_feed(k, y.as_ptr(), y.len() as u32);
+        let convert = |k: &mut Kkc, out: &mut [u8; 96], max| {
+            kkc_convert(k, [0; 128].as_ptr(), out.as_mut_ptr().cast(), max)
+        };
+        assert_eq!(kkc_open(&mut k, size - 1, &s), FULL);
+        assert_eq!(kkc_open(&mut k, size, &s), 0);
+        assert_eq!(kkc_exact(&mut k, "あ".as_ptr(), 3), 3);
+        let mut text = [77; 4];
+        assert_eq!(kkc_text(&k, 0, text.as_mut_ptr(), 3), FULL);
+        assert_eq!(text, [77; 4]);
+        for (i, w) in ["亜", "阿", "あ"].iter().enumerate() {
+            assert_eq!(kkc_text(&k, i as u32, text.as_mut_ptr(), 4), 3);
+            assert_eq!(&text[..3], w.as_bytes());
+            assert_eq!(text[3], 0);
+        }
+        assert_eq!(kkc_exact(&mut k, "あう".as_ptr(), 6), 32);
+        assert_eq!(kkc_text(&k, 32, text.as_mut_ptr(), 4), ARG);
+        let mut out = [77; 96];
+        assert_eq!(feed(&mut k, "かき"), 2);
+        assert_eq!(convert(&mut k, &mut out, 1), FULL);
+        assert_eq!(out, [77; 96]);
+        for y in ["かさ", "こか", "きき", "くけ", "a３"] {
+            assert_eq!(feed(&mut k, y), 2);
+            assert_eq!(convert(&mut k, &mut out, 24), 1, "boundary {y}");
+            assert_eq!(&out[..2], &[0, 2]);
+        }
+        for y in ["あか", "あ", "あい", "", "あい"] {
+            assert_eq!(feed(&mut k, y), y.chars().count() as i32);
+            if y == "あい" {
+                assert_eq!(convert(&mut k, &mut out, 24), 1);
+                assert_eq!(k.path.count, 1);
+                assert_eq!(k.lattice.nodes[k.path.words[0] as usize].total, 1200);
+            }
+        }
+        // 「あ」単独の最安は右 ID 2。後続「か」への連接で右 ID 1 が勝つ。
+        assert_eq!(feed(&mut k, "あか"), 2);
+        assert_eq!(convert(&mut k, &mut out, 24), 2);
+        assert_eq!(k.lattice.nodes[k.path.words[0] as usize].right, 1);
+        assert_eq!(feed(&mut k, "かか"), 2);
+        assert_eq!(convert(&mut k, &mut out, 24), 2);
+        assert_eq!(k.lattice.nodes[k.path.words[1] as usize].total, 3400);
+        assert_eq!(feed(&mut k, "３"), 1);
+        assert_eq!(k.lattice.nodes[0].left, 2);
+        assert_eq!(feed(&mut k, "A"), 1);
+        assert_eq!(k.lattice.nodes[0].left, 1);
+        assert_eq!(feed(&mut k, &"あう".repeat(30)), FULL);
+        assert_eq!(feed(&mut k, &"お".repeat(44)), FULL);
+        assert_eq!(feed(&mut k, &"か".repeat(127)), 127);
+        assert_eq!(convert(&mut k, &mut out, 24), FULL);
+        assert_eq!(feed(&mut k, &"か".repeat(128)), ARG);
+        s.io = core::ptr::null_mut();
+        assert_eq!(kkc_open(&mut k, size, &s), 0);
+        assert_eq!(feed(&mut k, "あ"), IO);
+        s.conn = core::ptr::null();
+        s.conn_bytes = 0;
+        assert_eq!(kkc_open(&mut k, size, &s), 0);
+        assert_eq!(feed(&mut k, "あ"), FORMAT);
+        assert_eq!(convert(&mut k, &mut out, 24), FORMAT);
+    }
+}

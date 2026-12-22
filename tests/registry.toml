@@ -19643,7 +19643,7 @@ gates = ["push", "main"]
 mutations = [
     { id = "native_endian", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/lib.rs", old = "u16::from_le_bytes", new = "u16::from_ne_bytes", fail = "forbidden Rust construct from_ne_bytes" },
     { id = "got", config = "pc98", when = "after_build", replace = "tools/mkmod.py", old = "kind in (1, 2, 4)", new = "kind in (1, 2, 3, 4)", fail = "accepted GOT32" },
-    { id = "bswap", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/lib.rs", old = "core::mem::size_of::<Kkc>() as u32 }", new = 'unsafe { core::arch::asm!("bswap eax", out("eax") _); } core::mem::size_of::<Kkc>() as u32 }', fail = "non-integer or post-386 instruction: bswap" },
+    { id = "bswap", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/lib.rs", old = "core::mem::size_of::<Kkc>() as u32", new = 'unsafe { core::arch::asm!("bswap eax", out("eax") _); } core::mem::size_of::<Kkc>() as u32', fail = "non-integer or post-386 instruction: bswap" },
     { id = "float", config = "powermac", when = "after_build", replace = "sys/kern/ime/fep_body.c", old = "(void)kkc_work_bytes();", new = '__asm__ volatile (".long 0xfc00002a"); (void)kkc_work_bytes();', fail = "floating point or AltiVec instruction" },
     { id = "altivec", config = "powermac", when = "after_build", replace = "sys/kern/ime/fep_body.c", old = "(void)kkc_work_bytes();", new = '__asm__ volatile (".long 0x100004c4"); (void)kkc_work_bytes();', fail = "floating point or AltiVec instruction" },
 ]
@@ -19668,4 +19668,39 @@ mutations = [
     { id = "learn_post", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_post.inc", old = "kstrcpy(g_ime.commit_buf, g_ime.post_buf);", new = "fep_store_learn(&g_ime.store, g_ime.kana_buf, g_ime.post_buf); kstrcpy(g_ime.commit_buf, g_ime.post_buf);", fail = "IME conversion mismatch" },
     { id = "stale_raw", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime.c", old = "ime_delivery_clear();\n    ime_spell_reset();", new = "ime_delivery_clear();", fail = "IME conversion mismatch" },
     { id = "short_commit", config = "pc98", when = "after_build", replace = "userland/gshell/src/fep.rs", old = "const COMMIT_MAX: usize = 256;", new = "const COMMIT_MAX: usize = 128;", fail = "WM commit truncated" },
+]
+
+[[check]]
+id = "kkc_core"
+x86_seconds = { pc98 = 20 }
+spec = { path = "docs/design/tools/fep_to_sqlite.md", section = "連文節の辞書引きと経路" }
+subsystem = "input"
+level = "L1"
+sources = ["lib/os32_kkc/src", "lib/os32_kkc/Cargo.toml", "lib/os32_kkc/Cargo.lock", "tools/kkc_build.py", "tools/fep_to_sqlite.py", "tests/support/fixtures/kkc"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "固定表の全升、最小コスト、文節境界、単文節順、入力の打ち直しと容量不足の戻りを照合"
+limits = "ホストの Rust のみ。切れ目指定と学習・登録は後段"
+gates = ["push", "main"]
+mutations = [
+    { id = "kkc_bits_be", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/conn.rs", old = "let word = le32(d, p) as u32;", new = "let word = (le32(d, p) as u32).swap_bytes();", fail = "connection " },
+    { id = "kkc_rank", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/conn.rs", old = "row * self.groups + col / 64", new = "row * self.groups + col / 64 + 1", fail = "connection " },
+]
+
+[[check]]
+id = "kkc_exact_same"
+x86_seconds = { pc98 = 30 }
+spec = { path = "docs/design/tools/fep_to_sqlite.md", section = "連文節の辞書引きと経路" }
+subsystem = "input"
+level = "L1"
+sources = ["lib/os32_kkc/src", "tools/kkc_build.py", "tools/kkc_read.py", "tools/fep_to_sqlite.py", "assets/mozc"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "配布 M のかなの全読みで Rust と SQL の上位 32 件を順に照合し、追加の長い読みは参照読み手と照合"
+limits = "符号外の読み、学習・登録とゲストは対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "kkc_kana", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/dict.rs", old = "{ 20000 }", new = "{ 0 }", fail = "exact order" },
 ]

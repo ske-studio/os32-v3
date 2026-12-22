@@ -18,7 +18,7 @@ $(FEP_OUT)/fep_import_slots.o $(FEP_OUT)/fep_provider_types.o $(FEP_OUT)/fep_kex
 $(FEP_OUT)/fep_import_stubs.o: $(FEP_OUT)/fep_import_stubs.S build/config.mk build/fep-module.mk
 	$(CC) $(CFLAGS_MACHINE) -c $< -o $@
 $(FEP_OUT)/fep.elf: $(FEP_OBJS) build/fep-module.ld sdk/link/generations.ld $(KKC_ARCHIVE)
-	$(MODULE_LD) $(MODULE_LDFLAGS) --gc-sections -u fep_module_ops --emit-relocs -T build/fep-module.ld -Map=$(FEP_OUT)/fep.map $(FEP_OBJS) $(KKC_KEEP) $(KKC_ARCHIVE) -o $@
+	$(MODULE_LD) $(MODULE_LDFLAGS) --gc-sections --defsym memcpy=kmemcpy --defsym memset=kmemset -u fep_module_ops --emit-relocs -T build/fep-module.ld -Map=$(FEP_OUT)/fep.map $(FEP_OBJS) $(KKC_KEEP) $(KKC_ARCHIVE) -o $@
 
 # Kernel and R1 both publish exactly the generated function contracts.
 C_KERNEL_OBJ += $(FEP_OUT)/fep_kexports.o

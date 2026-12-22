@@ -24,7 +24,7 @@ VA 0 で `--emit-relocs` 付きでリンクした i386 ELF から、`/boot` の�
 ## FEP の Rust 試作のリンク
 
 両機種で C の初期化が作業領域の大きさだけを問い合わせる。測定には
-open・feed・convert・cands・text も残し、未解決の参照と core::fmt を許さない。
+open・feed・convert・exact・text も残し、未解決の参照と core::fmt を許さない。
 PC-98 は整数の 386 命令だけ、PowerMac は浮動小数点と AltiVec を使わない。
 PowerMac の再配置は ADDR32・ADDR16_HA・ADDR16_LO・REL24 と、既存の
 C の分岐表にもある REL32 を許す。Rust は確保せず、ファイルの整数は
