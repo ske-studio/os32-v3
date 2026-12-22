@@ -130,8 +130,10 @@ static int v_line(struct tri_draw *t, const GFX2_Op *op, struct gfx2_rect *r)
     int octant = (l.xmajor ? 0 : 1) | (l.sx < 0 ? 2 : 0) | (l.sy < 0 ? 4 : 0);
     int rc = tri_line_setup(t->device, op->fg.v, -1, tri_rop_index(op->rop, false), 0);
     if (rc) return rc;
-    return tri_line(t->device, &t->v, op->dx, op->dy, 2 * l.major, 2 * l.minor,
-                    -l.major - 1, l.major, octant, 0, 0);
+    /* The chip doubles both increments, then steps while error >= 0. ge_dim
+     * subtracts one, so the start is 2 * minor - major - 1 (fits the Ra266 gfx2_ge trace). */
+    return tri_line(t->device, &t->v, op->dx, op->dy, l.major, l.minor,
+                    l.minor - l.major, l.major, octant, 0, 0);
 }
 
 static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)

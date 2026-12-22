@@ -106,8 +106,8 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
     v_mark(t, &r); changed->rect(changed->ctx, &r); return 0;
 }
 /* v_line: l = gfx2_px_line_init(op->sx - op->dx, op->sy - op->dy) (lib/gfx2_pixel.h gfx2_px_line_init)。l.major == 0 は何もせず 0。octant = (l.xmajor ? 0 : 1) | (l.sx < 0 ? 2 : 0) | (l.sy < 0 ? 4 : 0)。
- * tri_line_setup(d, op->fg.v, -1, tri_rop_index(op->rop, false), 0); tri_line(d, &t->v, op->dx, op->dy, 2 * l.major, 2 * l.minor, -l.major - 1, l.major, octant, 0, 0);
- * minor == 0 は tri_line が軸平行の枝 (accel.c tri_line) を通る。SW は error > 0 で進む (2×minor−major から) ので −1 で同点が合う [推: GE は 0 以上で進む。実機の 8 象限で決める]。 */
+ * tri_line_setup(d, op->fg.v, -1, tri_rop_index(op->rop, false), 0); tri_line(d, &t->v, op->dx, op->dy, l.major, l.minor, l.minor - l.major, l.major, octant, 0, 0);
+ * minor == 0 は tri_line が軸平行の枝 (accel.c tri_line) を通る。SW は error > 0 で進む (2×minor−major から)。GE は SRC の増分を内部で 2 倍にし、レジスタの値から始めて 0 以上で進む [実機 Ra266 2026-12-22 の gfx2_ge line の記録 (傾き 5 種の段の番号と不一致の数) と合う式。手本の呼び方だけでは分からない]。最初の値は ge_dim が 1 引いて 2×minor−major−1。 */
 ```
 | 境目 | 契約 |
 |---|---|
@@ -151,7 +151,7 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 | S1 | (条件) ge=0 は全 mode が今の pitch・GE 初期化なし・NOSUPPORT。BASE だけは 8 bpp が pitch 1024・GE 初期化・V は取らない。565・XRGB は今の道。どの塊も 2 MiB の下。mask の未知の bit は INVAL (tri_cui)。(画素) FILL の ROP 16 種と clip つきが SW と一致、LFB の読みは stale の [左,右) だけ、rows(書き) は RAM と V の両方、GE → 部分の rows 書き → 読み、確定の後の表示面 = DRAW、INDEX8 の PATCOPY で fg≥256 は INVAL のまま。(寿命) mode 切替が BUSY にならず RAM が新しい、解放で塊が残らない、重ねの解除後に下絵 = DRAW | ROP の番号違い (tri_rop_index の表を取り違える)、clip 無視 (ex->clip でなく op の矩形)、v_mark を省く |
 | S2 | 重なる写し 4 向き × ROP 2 種 (SRCCOPY と D に依る 0x66) が SW と一致、clip で欠けた時の元の座標、copy_rop に無い ROP (0xCA) は NOSUPPORT、確定は GE の写し 1 回で LFB の CPU 書き 0、層の行は CPU のまま | 向きを固定、確定の向きの設定を省く、元の clip のずらしを省く |
 | S3 | mask 0・1・3・7 は線が SW、15 は両端が clip 内なら軸平行線を GE へ。4 向き × 長さ 1・2・29、16 ROP が SW と一致 (終点を除く)、長さ 0 は何もしない。実機の hv は端から端も比較 | 長さを 1 多く、逆向きの起点の補正 (accel.c tri_line) を省く |
-| S4 | 8 象限 × 傾き 4 種 (長辺 29 の誤差 0 を含む) が SW と一致、clip をはみ出す線は NOSUPPORT。GE の誤差 0 の進み方は推測で、実機の長辺が奇数の線で決める | 誤差項を ±1 ずらす、YMAJ を落とす、line_inside を常に真 |
+| S4 | 8 象限 × 傾き 4 種 (長辺 29 の誤差 0 を含む) が SW と一致、clip をはみ出す線は NOSUPPORT。GE の増分の 2 倍と同点の進み方は実機の記録で決めた (§3 の v_line) | 誤差項を ±1 ずらす、YMAJ を落とす、line_inside を常に真 |
 | S5 | 565 で V が取れ表示面と重ならず終わりが 1,998,848 B、mode を替えても configure へ渡る長さは 1,228,800 B (切替が落ちない)、INDEX8 の V も 2 MiB の下 | first_off を固定のまま、configure に first_off を渡す |
 | S6 | 位相 8×8 (起点を 8 通りずらす)、透明、1 回の submit に柄 2 つ、色柄は NOSUPPORT | 整列 pitch×8 を外す、upload を省く |
 | S7 | 鍵と一致・不一致の画素、鍵の次の無鍵 COPY、範囲鍵・全 1 の鍵・DSTKEY は NOSUPPORT | 鍵の後の tri_sync を省く、範囲鍵を通す |
@@ -174,6 +174,16 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 | S7 | `tri ge mask 255` → `gfx2_ge key` (S≠D の 3 組、一致・不一致) | PASS。合わなければ bit を立てず §2 の 7 を「作らない (実機の不一致)」に書く。向きの表は作らない |
 
 - 通った bit だけ PM が TRI_GE_DEFAULT に足す。不具合の見つけ方: gfx2_ge の不一致、または利用者の絵の乱れ → `tri ge mask` でその bit だけ落として消えるかで機能を特定し、§2 のその行を「作らない (実機の不具合)」に書き換えてログの場所を票に書く。終わりは `gfxmode geforce` → `reboot`。
+
+### 7-1 実機の結果 (Ra266、2026-12-22、main ea0b685・fbffc68)
+| 段 | 画素 (gfx2_ge) | GUI の目視 (カメラ) |
+|---|---|---|
+| S1 土台 (mask 1) | — | mask 0 と同じ |
+| S1 塗り (mask 3) | PASS (105 秒) | 正常 |
+| S2 写し (mask 7) | PASS (109 秒) | 窓の移動 (GRPH+SPACE)・重ねて閉じる・端末、正常 |
+| S3 軸平行の線 (mask 15) | PASS (146 秒) | hello_gfx、正常 |
+| S4 斜めの線 (mask 31) | FAIL 104/160 → 増分を 2 倍で渡していたため。直しの後の実機は未実施 | 未実施 |
+- 98 の文字の面の化け: VRAM の後ろの方に絵がある時に、98 へ戻ると偶数の升が画素の値に化ける (GE 無しの 16 bpp でも出る。書き手は未特定)。経路の出入りで退避・書き戻しをして、mask 0・1・3 と tri mode 3・5 で化け 0 を確かめた (fbffc68)。
 
 ## 8 作らない物と、別の票へ送る物
 - 作らない (手本が外す・手本に無い): 破線、色 8×8 柄、CPU からの 1 bpp 展開、HW クリップ、planemask、画素の持ち込み・読み戻し・拡縮・α・ROP4、DSTKEY、flip (手本に裏面の使い方が無い。2026-12-12 の「8 bpp から実の flip を足す」は取り下げ — ユーザーへの報告に 1 行)。

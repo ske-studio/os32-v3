@@ -35,8 +35,8 @@ static void capture(u8 attr, const char *fmt, ...)
             pc98_host_exit(55);
         if (id >= 24 && id < 152 && id/8 != 6 && (*label || *steps)) pc98_host_exit(55);
         if (id == 16) {
-            const char *expected = ge_rule == GE_ADD_FIRST ?
-                "1,2,3,4,5,6,7,9,10,11,12,14,15,16,17,18" :
+            const char *expected = ge_rule == GE_WIDE ?
+                "1,3,4,5,6,7,9,10,11,12,13,15,16,17,18,20" :
                 "1,2,4,5,6,7,8,10,11,12,13,14,16,17,18,19";
             if (strcmp(steps, expected)) pc98_host_exit(55);
             ++slope;

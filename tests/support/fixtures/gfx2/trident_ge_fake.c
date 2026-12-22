@@ -32,11 +32,10 @@ int ge_fake_write(void *ctx, enum trident_space space, u32 off, u8 value)
         ge_solid = flags;
     }
     u8 fg = chip->regs[0x212c], mix = chip->regs[0x2127];
-    /* DIM stores both fields minus one. Sign extend the 12-bit error. */
-    int error = (int)((w & 0xfff) ^ 0x800) - 0x800;
-    /* The decoded error is one below the software error. Advance the
-       first addition by one iteration, or include software ties. */
-    if (ge_rule == GE_ADD_FIRST) error += (i16)sy;
+    /* Ra266 (2026-12-22): the raw 12-bit register is the first error and the
+     * chip adds twice the SRC increments. GE_WIDE doubles them once more. */
+    int error = (int)(((w - 1) & 0xfff) ^ 0x800) - 0x800;
+    int scale = ge_rule == GE_WIDE ? 4 : 2;
     if (ge_rule == GE_TIE) ++error;
     if (line) w = 1;
     for (u32 j = 0; j < h; ++j) {
@@ -57,11 +56,10 @@ int ge_fake_write(void *ctx, enum trident_space space, u32 off, u8 value)
             *dst = out;
         }
         if (line) {
-            /* Assumption pending Ra266 verification in all eight octants. */
             bool step = error >= 0;
             if (!(flags & 0x400) || step) x += dx;
             if ((flags & 0x400) || step) y += dy;
-            error += step ? (i16)sx : (i16)sy;
+            error += scale * (step ? (i16)sx : (i16)sy);
         }
     }
     return 0;
