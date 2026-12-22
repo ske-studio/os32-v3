@@ -100,6 +100,7 @@ static void candlist_draw(void)
     for (i = 0; i < n; i++) {
         int gi = base + i;
         u8  col = (gi == g_ime.candidate_idx) ? ATTR_YELLOW : ATTR_WHITE;
+        if (g_ime.converting == IME_BUNSETSU && gi == g_ime.candidate_idx) col |= 0x04;
         y = top + (i / IME_CAND_COLS);
         x = (i % IME_CAND_COLS) * IME_CAND_COL_WIDTH;
 

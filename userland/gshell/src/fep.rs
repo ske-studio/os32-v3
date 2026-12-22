@@ -157,6 +157,7 @@ pub struct Fep {
     cand_c0: usize,
     cand_c1: usize,
     pending_draw: bool,
+    ever_enabled: bool,
     /// X4 (ポンプ) で SHIFT+SPACE を見たときの持ち越し。実際の切り替えは X3。
     toggle_pending: bool,
     commit: [u8; COMMIT_MAX],
@@ -191,6 +192,7 @@ impl Fep {
         cand_c0: 0,
         cand_c1: 0,
         pending_draw: false,
+        ever_enabled: false,
         toggle_pending: false,
         commit: [0; COMMIT_MAX],
         commit_len: 0,
@@ -324,6 +326,7 @@ pub fn install() {
     unsafe { (os32api::api().ime_set_render)(table as *mut u8) };
     let f = state();
     f.on = unsafe { (os32api::api().ime_is_active)() } > 0;
+    f.ever_enabled = f.on;
     refresh_indicator(f);
 }
 
@@ -352,6 +355,16 @@ fn feed_kernel(keydata: i32) -> Option<i32> {
 /// (ポンプ) では呼べないため、そこでは [`request_toggle`] で持ち越し、次の X3 で
 /// [`apply_pending_toggle`] が実行する。
 pub fn toggle(st: &mut GuiState) {
+    if !state().ever_enabled && !state().on {
+        let f = state();
+        f.ever_enabled = true;
+        for (x, c) in b"IME: loading...".iter().enumerate() {
+            grid_put(f, x as i32, PREEDIT_ROW as i32, *c as u32, K_ATTR_WHITE, 1);
+        }
+        pre_cycle(st);
+        post_cycle(st);
+        grid_clear_row(state(), PREEDIT_ROW as i32, 0);
+    }
     unsafe {
         (os32api::api().ime_toggle)();
     }
@@ -553,13 +566,10 @@ pub fn commit_to(st: &mut GuiState, win_id: u32) {
         if feed(st, SC_RETURN, CH_CR, 0) != Fed::Consumed {
             break;
         }
+        let target = input::target_of(st, win_id);
+        flush_text_to(st, target);
         n += 1;
     }
-    if n == 0 {
-        return;
-    }
-    let t = input::target_of(st, win_id);
-    flush_text_to(st, t);
 }
 
 /// マウスの OK で入力欄を閉じる前に、Enter と同じ経路で未確定を確定する。

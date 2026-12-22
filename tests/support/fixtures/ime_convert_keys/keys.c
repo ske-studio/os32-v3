@@ -18,7 +18,21 @@ static int ime_take_cancel(void) { return 0; }
 static void ime_publish_state(void) {}
 int ime_dict_boot(void) { return 0; }
 #define kprintf(...) ((void)0)
-void fep_store_learn(FepStore *s, const char *y, const char *k) { learns++; }
+static char learned_y[IME_KANA_CAP], learned_k[IME_COMMIT_CAP];
+void fep_store_learn(FepStore *s, const char *y, const char *k)
+{
+    learns++;
+    kstrcpy(learned_y, y);
+    kstrcpy(learned_k, k);
+}
+
+static int scans;
+int fep_store_user_scan(FepStore *s, const char *kana,
+                        int (*row)(void *, const char *, const char *), void *ctx)
+{
+    scans++;
+    return row(ctx, "あ", "亜");
+}
 
 int fep_store_search(FepStore *s, const char *y, IME_Result *out, int max)
 {
@@ -236,6 +250,8 @@ int check_keys(void)
 }
 
 #ifndef KKC_HOST
+int kkc_head(const Kkc *k, u32 i, char *y, u32 a, char *s, u32 b) { return KKC_E_ARG; }
+int kkc_add_word(Kkc *k, const u8 *y, u32 a, const u8 *s, u32 b) { return 0; }
 int ime_kkc_pending(void) { return 0; }
 void ime_kkc_ensure(void) {}
 Kkc *ime_kkc_active(void) { return NULL; }

@@ -18,6 +18,9 @@
 #define SETTINGS "/etc/settings.db"
 #define USER_DB "/etc/fep_meta_user.db"
 #define TEST_RESERVE 224
+#define SC_LEFT 0x3b
+#define SC_RIGHT 0x3c
+#define SC_DOWN 0x3d
 #define SC_SPACE 0x34
 #define SC_RETURN 0x1c
 static KernelAPI *api;
@@ -127,6 +130,17 @@ static int metadata(void)
     return ok;
 }
 
+static int take_key(int key, char *got, int cap)
+{
+    int c = api->ime_feed_key(key), n = 0;
+    while (c > 0 && c < 256 && n < cap - 1) {
+        got[n++] = (char)c;
+        c = api->ime_feed_key(-1);
+    }
+    got[n] = 0;
+    return c < 0 && n > 0;
+}
+
 static int candidate(const char *roman, int index, char *got, int cap)
 {
     api->ime_set_mode(IME_MODE_OFF);
@@ -135,13 +149,7 @@ static int candidate(const char *roman, int index, char *got, int cap)
     api->ime_feed_key(27); /* Clear pre-existing kana before the test reading. */
     for (int i = 0; roman[i]; i++) api->ime_feed_key(roman[i]);
     for (int i = 0; i <= index; i++) api->ime_feed_key((SC_SPACE << 8) | ' ');
-    int c = api->ime_feed_key((SC_RETURN << 8) | '\r'), n = 0;
-    while (c > 0 && c < 256 && n < cap - 1) {
-        got[n++] = (char)c;
-        c = api->ime_feed_key(-1);
-    }
-    got[n] = 0;
-    return c < 0 && n > 0;
+    return take_key((SC_RETURN << 8) | '\r', got, cap);
 }
 
 static int convert(void)
@@ -256,6 +264,14 @@ static void ren(void)
         printf("ren %s -> %s\n", cases[i].roman, got);
         check(cases[i].roman, ok && !strcmp(got, cases[i].expected));
     }
+    char first[256], rest[256];
+    for (const char *p = cases[0].roman; *p; p++) api->ime_feed_key(*p);
+    api->ime_feed_key((SC_SPACE << 8) | ' ');
+    api->ime_feed_key(SC_LEFT << 8);
+    api->ime_feed_key(SC_RIGHT << 8);
+    check("resize/down", take_key(SC_DOWN << 8, first, sizeof(first)) && !strcmp(first, "今日は"));
+    check("remaining", take_key((SC_RETURN << 8) | '\r', rest, sizeof(rest)) &&
+          !strcmp(rest, "いい天気です"));
 }
 
 int main(int argc, char **argv, KernelAPI *kapi)
