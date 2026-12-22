@@ -146,6 +146,28 @@ impl Path {
             }
             prev = t.flags(nd.right);
         }
+        // 全体が辞書の 1 語なら文節に割らない (はし→は|し、でかい→で|書い を防ぐ)。
+        if ns > 1 && !cut[1..g.n].contains(&1) {
+            let mut min = (i32::MAX, NONE);
+            for i in g.ending(g.n) {
+                let nd = g.nodes[i];
+                if nd.start != 0 {
+                    break;
+                }
+                if nd.cost != user::LIST_ONLY && t.flags(nd.left) & 1 != 0 {
+                    let v = nd.total + t.cost(nd.right, 0);
+                    if v < min.0 {
+                        min = (v, i as u16)
+                    }
+                }
+            }
+            if min.1 != NONE {
+                self.words[0] = min.1;
+                self.count = 1;
+                self.segments[0].end = g.n as u8;
+                ns = 1;
+            }
+        }
         Ok(ns)
     }
 }

@@ -74,6 +74,16 @@ fn conversion() {
         assert_eq!(feed(&mut k, "あか"), 2);
         assert_eq!(convert(&mut k, &mut out, 24), 2);
         assert_eq!(k.lattice.nodes[k.path.words[0] as usize].right, 1);
+        // か|こ の方が安くても、全体が 1 語なら割らない。切れ目の指定は優先。
+        assert_eq!(feed(&mut k, "かこ"), 2);
+        assert_eq!(convert(&mut k, &mut out, 24), 1, "whole word");
+        assert_eq!(&out[..2], &[0, 2]);
+        let mut whole = [0; 128];
+        whole[1] = 1;
+        assert_eq!(
+            kkc_convert(&mut k, whole.as_ptr(), out.as_mut_ptr().cast(), 24),
+            2
+        );
         assert_eq!(feed(&mut k, "かか"), 2);
         assert_eq!(convert(&mut k, &mut out, 24), 2);
         assert_eq!(k.lattice.nodes[k.path.words[1] as usize].total, 3400);

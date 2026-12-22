@@ -23,6 +23,7 @@ def fixture(root):
             print(c, i, i, 100, c, sep='\t', file=out)
         for i, c, k in ((290, 10, '得'), (1, 500, '上'), (1, 600, '飢'), (1, 650, '植')):
             print('うえ', i, i, c, k, sep='\t', file=out)
+        print('かこ', 1, 1, 5000, '過去', sep='\t', file=out)
         for i in range(120):
             print('あう', 1, 1, i, f'会{i}', sep='\t', file=out)
         for i in range(60):

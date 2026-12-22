@@ -19687,6 +19687,7 @@ mutations = [
     { id = "kkc_bits_be", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/conn.rs", old = "let word = le32(d, p) as u32;", new = "let word = (le32(d, p) as u32).swap_bytes();", fail = "connection " },
     { id = "kkc_rank", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/conn.rs", old = "row * self.groups + col / 64", new = "row * self.groups + col / 64 + 1", fail = "connection " },
     { id = "kkc_particle", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/user.rs", old = "independent && latest", new = "latest", fail = "particle path" },
+    { id = "kkc_whole_word", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/path.rs", old = "if ns > 1 &&", new = "if ns > 24 &&", fail = "whole word" },
 ]
 
 [[check]]
