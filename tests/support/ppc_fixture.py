@@ -308,8 +308,8 @@ def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False
                                        "0123456789012345678901234567890123456789\n");
         } else accepting''')
     meter("PPC_SH_MUT", shell, "#include <stdio.h>\n" +
-          edit(shell.read_text(), "} else accepting = rsh_lan_execute(line);",
-               "} else {\n" + stimuli + "\n        }"))
+          edit(shell.read_text(), "accepting = rsh_lan_execute(line);",
+               "{\n" + stimuli + "\n        }"))
     if rpc_trace:
         meter_rpc(meter)
     else:
