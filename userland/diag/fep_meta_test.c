@@ -1,4 +1,5 @@
-/* DICT_META P: run on a disposable writable guest image with S/M/L deployed.
+/* fep_meta_test read only times a full sequential read of /db/fep_m.db.
+ * DICT_META P: run on a disposable writable guest image with S/M/L deployed.
  * Before boot: cfg set system fep_mem_reserve_kb int 224
  *              cfg set system fep_user_dict_path text /etc/fep_meta_user.db
  * Use an empty test user DB. Reboot after setting these; restore settings and
@@ -208,13 +209,48 @@ static void words(void)
           candidate("o-esu", 0, got, sizeof(got)) && !strcmp(got, first));
 }
 
+/* Standalone timing mode. Never enter the writable metadata fixture. */
+static int read_dictionary(void)
+{
+    static char buf[16384];
+    const char *path = "/db/fep_m.db";
+    OS32_Stat st;
+    u32 bytes = 0;
+    if (api->sys_stat(path, &st) < 0 || !st.st_size) {
+        printf("FAIL stat or empty %s\n", path);
+        return 1;
+    }
+    u32 start = api->get_tick();
+    int fd = api->sys_open(path, KAPI_O_RDONLY);
+    if (fd < 0) {
+        printf("FAIL open %s (%d)\n", path, fd);
+        return 1;
+    }
+    int n;
+    while ((n = api->sys_read(fd, buf, sizeof(buf))) > 0)
+        bytes += n;
+    api->sys_close(fd);
+    u32 ticks = api->get_tick() - start;
+    if (n < 0 || bytes != st.st_size) {
+        printf("FAIL read %s (%d) %u/%u bytes\n", path, n, (unsigned)bytes, (unsigned)st.st_size);
+        return 1;
+    }
+    printf("%s %u bytes %u ticks (100 Hz)\n", path, (unsigned)bytes, (unsigned)ticks);
+    return 0;
+}
+
 int main(int argc, char **argv, KernelAPI *kapi)
 {
     char setting[64], id[128], pos[32], reserve[32], original[8];
     int mode, saved = 0, n = 0;
     api = kapi;
+    if (argc == 2 && !strcmp(argv[1], "read")) return read_dictionary();
+    if (argc > 2 || (argc == 2 && strcmp(argv[1], "words"))) {
+        printf("usage: fep_meta_test [read|words]\n");
+        return 1;
+    }
     mode = api->ime_get_mode();
-    if (argc == 2 && !strcmp(argv[1], "words")) {
+    if (argc == 2) {
         words();
         goto done;
     }

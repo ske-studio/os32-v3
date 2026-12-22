@@ -136,11 +136,11 @@ enum module_field {
         .stop_allowed = 0U, \
         .ops_version = 8U, \
         .ops_slots = 1U, \
-        .image_max = 65536U, \
-        .mem_max = 65536U, \
-        .reloc_max = 2048U, \
+        .image_max = 131072U, \
+        .mem_max = 131072U, \
+        .reloc_max = 4096U, \
         .export_max = 1U, \
-        .load_span_max = 81920U, \
+        .load_span_max = 147456U, \
     }, \
     { \
         .module_id = 4U, \

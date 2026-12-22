@@ -20,14 +20,16 @@ def digest(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def check_target(args):
+def check_target(args, kernel_specs=None):
     """Before any compiler starts: the SDK target (OS32_SDK_TARGET, default x86-pc98)
     must support the SDK, and a target-spec JSON must be the one its profile names.
     Host builds of build scripts carry no JSON target and pass through."""
     import target_profile
     target = os.environ.get('OS32_SDK_TARGET', 'x86-pc98')
     try:
-        if target == 'ppc-powermac' and os.environ.get('OS32_PPC_RESIDENT') == '1':
+        if kernel_specs is not None and target in kernel_specs:
+            spec = kernel_specs[target]
+        elif target == 'ppc-powermac' and os.environ.get('OS32_PPC_RESIDENT') == '1':
             spec = 'powerpc-os32-none.json'
         else:
             spec = pathlib.PurePosixPath(target_profile.sdk_values(target)['rust']).name
@@ -72,9 +74,9 @@ def compile_crate(compiler, args, out, suffix):
         return result
 
 
-def main():
+def main(kernel_specs=None):
     compiler, *args = sys.argv[1:]
-    check_target(args)
+    check_target(args, kernel_specs)
     if '--out-dir' not in args or '--crate-name' not in args or '--emit' not in ' '.join(args):
         return subprocess.call([compiler, *args])
     for i, arg in enumerate(args[:-1]):
@@ -116,7 +118,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix='os32-rust-') as td:
             tmp = pathlib.Path(td)
             stamp = tmp / 'note'
-            ppc = os.environ.get('OS32_SDK_TARGET') == 'ppc-powermac'
+            ppc = os.environ.get('OS32_SDK_TARGET') in ('ppc-powermac', 'ppc-powermac-kernel')
             prefix = 'powerpc-elf-' if ppc else 'i386-elf-'
             stamp.write_bytes(struct.pack('>4I' if ppc else '<4I', *GEN))
             members = subprocess.check_output([prefix + 'ar', 't', str(archive)], text=True).splitlines()

@@ -19610,6 +19610,28 @@ mutations = [
 ]
 
 [[check]]
+id = "kkc_link"
+x86_seconds = { pc98 = 40 }
+ppc_seconds = { powermac = 40 }
+spec = { path = "docs/design/tools/mkmod.md", section = "FEP の Rust 試作のリンク" }
+subsystem = "input"
+level = "L1"
+sources = ["make:all", "build/kkc.mk", "build/fep-module.mk", "build/ppc-fep-module.mk", "build/i386-os32-opna-kernel.json", "build/powerpc-os32-kernel.json", "lib/os32_kkc/src", "tools/kernel_rustc.py", "sys/kern/ime/fep_body.c", "tools/mkmod.py", "tools/module_schema.py", "tests/infra/ring3_instructions.py"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "FEP の実像に変換関数を残し、再配置と整数命令の範囲を守る。GOT32 を拒否する"
+limits = "辞書の内容、変換結果、実機上の速度は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "native_endian", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/lib.rs", old = "u16::from_le_bytes", new = "u16::from_ne_bytes", fail = "forbidden Rust construct from_ne_bytes" },
+    { id = "got", config = "pc98", when = "after_build", replace = "tools/mkmod.py", old = "kind in (1, 2, 4)", new = "kind in (1, 2, 3, 4)", fail = "accepted GOT32" },
+    { id = "bswap", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/lib.rs", old = "core::mem::size_of::<Kkc>() as u32 }", new = 'unsafe { core::arch::asm!("bswap eax", out("eax") _); } core::mem::size_of::<Kkc>() as u32 }', fail = "non-integer or post-386 instruction: bswap" },
+    { id = "float", config = "powermac", when = "after_build", replace = "sys/kern/ime/fep_body.c", old = "(void)kkc_work_bytes();", new = '__asm__ volatile (".long 0xfc00002a"); (void)kkc_work_bytes();', fail = "floating point or AltiVec instruction" },
+    { id = "altivec", config = "powermac", when = "after_build", replace = "sys/kern/ime/fep_body.c", old = "(void)kkc_work_bytes();", new = '__asm__ volatile (".long 0x100004c4"); (void)kkc_work_bytes();', fail = "floating point or AltiVec instruction" },
+]
+
+[[check]]
 id = "ime_convert_keys"
 x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/kernel/ime/ime_dict.md", section = "候補の次の入力" }

@@ -1,5 +1,6 @@
 FEP_OUT := $(KB_OUT)/fep
 include build/fep-common.mk
+include build/kkc.mk
 KB_GENERATED_OWNERS += $(FEP_OUT)/fep_import_slots.c|デバイス固有実装|fep
 KB_GENERATED_OWNERS += $(FEP_OUT)/fep_import_stubs.S|デバイス固有実装|fep
 KB_GENERATED_OWNERS += $(FEP_OUT)/fep_imports.h|デバイス固有実装|fep|module_import|$(FEP_OUT)/fep.elf
@@ -32,8 +33,8 @@ $(FEP_OUT)/fep_import_slots.o $(FEP_OUT)/fep_provider_types.o: $(FEP_OUT)/%.o: $
 	$(KB_CC) $(PPC_FEP_FLAGS) -c $< -o $@
 $(FEP_OUT)/fep_import_stubs.o: $(FEP_OUT)/fep_import_stubs.S $(PPC_FEP_DEPS)
 	$(KB_CC) $(KB_MACHINE) -c $< -o $@
-$(FEP_OUT)/fep.elf: $(KB_OUT)/sys/arch/ppc/mmu.o $(PPC_FEP_OBJS) build/ppc-module.ld sdk/link/generations.ld
-	$(PPC_CROSS_DIR)/bin/powerpc-elf-ld --emit-relocs --gc-sections --defsym memcpy=kmemcpy --defsym memset=kmemset -u fep_module_ops -e fep_module_init -T build/ppc-module.ld $(filter %.o,$^) -o $@
+$(FEP_OUT)/fep.elf: $(KB_OUT)/sys/arch/ppc/mmu.o $(PPC_FEP_OBJS) build/ppc-module.ld sdk/link/generations.ld $(KKC_ARCHIVE)
+	$(PPC_CROSS_DIR)/bin/powerpc-elf-ld --emit-relocs --gc-sections --defsym memcpy=kmemcpy --defsym memset=kmemset -u fep_module_ops -e fep_module_init -T build/ppc-module.ld $(KKC_KEEP) $(filter %.o %.a,$^) -o $@
 $(KB_ROOT_FEP): $(FEP_OUT)/fep.elf $(FEP_OUT)/fep_imports.json $(FEP_OUT)/fep_provider_types.o tools/mkmod.py tools/ppc/module_rela.py tools/module_schema.py sdk/target_profile.py sdk/kapi.json sdk/include/os32/os32_generations.h
 	python3 -B tools/mkmod.py --target ppc-powermac --module-id 3 --elf $< --metadata $(FEP_OUT)/fep_imports.json --kapi-abi-gen $(shell python3 -c 'import json; print(json.load(open("sdk/kapi.json"))["version"])') --layout-gen $(shell sed -n 's/^\#define OS32_MEMORY_LAYOUT_GENERATION \([0-9]*\).*/\1/p' sdk/include/os32/os32_generations.h) -o $@
 -include $(PPC_FEP_OBJS:.o=.d) $(FEP_OUT)/fep_provider_types.d

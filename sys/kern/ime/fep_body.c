@@ -1,5 +1,14 @@
 /* Paired POST_ROOT FEP body. Initialization stays private to services_boot. */
 #include "fep_module.h"
+#include "kkc.h"
+#include "kprintf.h"
+#include "sys.h"
+
+void kkc_panic(void)
+{
+    kprintf(KLOG_ATTR, "IME: kkc panic\n");
+    for (;;) sys_halt();
+}
 
 /* Count retained groups too: failed close must keep rollback quarantined. */
 u32 ime_boot_connections(void)
@@ -39,6 +48,7 @@ static const FepModuleApi api = {
 int fep_module_init(FepModuleApi *out)
 {
     *out = api;
+    (void)kkc_work_bytes();
     ime_init();
     return ime_dict_boot();
 }

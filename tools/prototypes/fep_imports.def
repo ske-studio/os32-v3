@@ -128,6 +128,12 @@
       "source": "sys/kern/kstring.h"
     },
     {
+      "symbol": "sys_halt",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/include/sys.h"
+    },
+    {
       "symbol": "kprintf",
       "context": "normal",
       "irq": false,
