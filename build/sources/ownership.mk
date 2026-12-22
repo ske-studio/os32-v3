@@ -1210,6 +1210,7 @@ OWN_COMPILE += userland/diag/gxfull.c|pc98|powermac
 OWN_COMPILE += userland/ppc/guiprob.c|powermac
 OWN_COMPILE += userland/diag/gfx2_i3.c|pc98
 OWN_COMPILE += userland/diag/gfx2_rh.c|pc98
+OWN_COMPILE += userland/diag/gfx2_ge.c|pc98
 OWN_COMPILE += userland/diag/gfx2draw.c|pc98
 OWN_COMPILE += userland/diag/mpegc.c|pc98
 OWN_COMPILE += userland/diag/gfx_demo200.c|pc98

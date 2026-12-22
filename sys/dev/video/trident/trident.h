@@ -76,6 +76,14 @@
 #define TRI_REG_MAPPED_BYTES 0x00010000u /* D:1609-1635 MMIO aperture */
 #define TRI_WIDTH 640u
 #define TRI_HEIGHT 480u
+
+enum { TRI_GE_BASE = 1, TRI_GE_FILL = 2, TRI_GE_COPY = 4, TRI_GE_LINE_HV = 8, TRI_GE_LINE_BRES = 16 };
+#define TRI_GE_ALL (TRI_GE_BASE | TRI_GE_FILL | TRI_GE_COPY | TRI_GE_LINE_HV | TRI_GE_LINE_BRES)
+#ifndef TRI_GE_DEFAULT
+#define TRI_GE_DEFAULT 0u
+#endif
+/* Ra266: SPR reports 4 MiB, only the first 2 MiB retain writes. */
+#define TRI_VRAM_LIMIT_BYTES 0x00200000u
 #define TRI_PITCH 640u
 #define TRI_DISPLAY_BYTES 307200u
 #define TRI_DISPLAY_PAGES 75u
@@ -227,6 +235,7 @@ struct tri_vram_state {
  * and is copied from resources to settings by prepare before mode selection.
  * mux_threshold_khz=0 selects 90000; skews are D:2179-2195 Xv adjustments. */
 struct tri_settings {
+    u32 ge;
     bool no_accel, sw_cursor, ram_fallback;
     u32 mux_threshold_khz, vram_bytes; /* 0: no additional capacity cap */
     i32 hsync_skew, vsync_skew;
@@ -376,6 +385,7 @@ struct trident_device {
     struct tri_mode_state mode;
     struct tri_vram_state vram;
     struct tri_accel_state accel;
+    struct tri_draw *draw;
     struct tri_cursor_state cursor;
     struct tri_video_state video;
     /* PM 決定 (2026-11-07、F2 の設計の欠け): 今の INDEX8 の 256 色 (6 bit、
@@ -584,6 +594,9 @@ int trident_route_disable(struct trident_device *d);
 #define TRI_WRITE_GAP_DEFAULT_NS 0u /* Diagnostic only. Production uses sync.cfg. */
 int tri_present_override(struct trident_device *, u32 method, u32 ns);
 void tri_present_clear(struct trident_device *);
+int tri_rop_index(u32 rop3, bool copy);
+int tri_v_sync_bind(struct trident_device *, const struct tri_surface *, struct GfxSyncCtx **);
+void trident_draw_drop(struct trident_device *, bool pull);
 int trident_sync_bind(struct trident_device *);
 void trident_sync_unbind(struct trident_device *);
 struct gfx2_rect;

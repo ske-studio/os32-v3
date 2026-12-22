@@ -14,10 +14,11 @@ enum tri_command_case {
     TRI_TEST_CPU32 = 5,
     TRI_TEST_POLL = 6,
     TRI_TEST_PRESENT = 7,
-    TRI_TEST_GAP = 8, TRI_TEST_GAP_SET = 9, TRI_TEST_GAP_SWEEP = 10
+    TRI_TEST_GAP = 8, TRI_TEST_GAP_SET = 9, TRI_TEST_GAP_SWEEP = 10,
+    TRI_TEST_GE_MASK = 11
 };
 /* Input: version, sizeof(struct tri_request), test, arg. MODE uses arg (F3 mode ID); GAP_SET uses arg (ns),
- * GAP_SWEEP uses arg/end_ns/step_ns; other cases require zero. rc/result_count must start at zero.
+ * GAP_SWEEP uses arg/end_ns/step_ns; GE_MASK uses arg (bits); other cases require zero. rc/result_count must start at zero.
  * Output: rc matches the call result; result_count counts emitted phase lines
  * including unavailable/precheck/end, excluding detail and mismatch lines.
  * NULL buffer/incorrect outer size: INVAL without a reply. Invalid request fields:

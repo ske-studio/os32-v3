@@ -1,0 +1,287 @@
+#include "gfx2_trident_draw.c"
+#include "trident_ge_fake.h"
+#include "sys/dev/video/trident/trident_draw.h"
+#include "gfx2_sw.h"
+
+static void bounded(struct trident_device *d)
+{
+    if (d->vram.usable_bytes != TRI_FAKE_REAL_BYTES) pc98_host_exit(41);
+    for (struct tri_vram_block *b = d->vram.blocks; b; b = b->next)
+        if (b->off > TRI_FAKE_REAL_BYTES || b->bytes > TRI_FAKE_REAL_BYTES-b->off)
+            pc98_host_exit(41);
+}
+
+static void issue(u32 a, u32 gen, GFX2_Op op)
+{
+    u32 done, fence;
+    if (gfx2_submit(a, &op, 1, gen, &done, &fence) || done != 1) pc98_host_exit(42);
+}
+
+static const struct native_ops *driver;
+static u32 present_reads;
+
+static int count_present(void *ctx, const struct gfx2_rect *r)
+{
+    u32 before = ge_reads;
+    int rc = driver->present(ctx, r);
+    present_reads += ge_reads - before;
+    return rc;
+}
+
+static void copy_cases(u32 a, u32 gen, u32 draw)
+{
+    static const int delta[][2] = {{-2,0},{2,0},{0,-1},{0,1}};
+    u8 expected[8][32], got[8][32];
+    struct gfx2_view view = {.base=expected[0], .pitch=32, .w=32, .h=8, .fmt=GFX2_FMT_INDEX8};
+    GFX2_Op op = {.op=GFX2_OP_COPY, .src=draw, .dst=draw, .sx=2, .sy=1,
+                  .sw=28, .sh=6, .dw=28, .dh=6};
+    u32 how;
+    for (int k = 0; k < 16; ++k) {
+        op.rop = k*0x11;
+        for (int i = 0; i < 4; ++i) {
+            op.dx = 2 + delta[i][0];
+            op.dy = 1 + delta[i][1];
+            op.flags = GFX2_F_CLIP;
+            op.cx = 5; op.cy = 3; op.cw = 21; op.ch = 3;
+            for (int y = 0; y < 8; ++y)
+                for (int x = 0; x < 32; ++x) expected[y][x] = x*17 + y*13 + k;
+            issue(a, gen, (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=draw, .dw=32, .dh=8,
+                                     .pitch=32, .data=(u32)expected});
+            if (gfx2_check_actual(a, gen, &op, &how) ||
+                how != (TRI_GE_TEST >= 7 ? GFX2_HOW_HW : GFX2_HOW_SW)) pc98_host_exit(43);
+            struct gfx2_exec ref = {.op=&op, .clip={5,3,21,3}, .sv=view, .dv=view,
+                                    .plan.descending=i == 1 || i == 3};
+            struct gfx2_rect changed;
+            if (gfx2_sw_select(&ref)(&ref, &changed)) pc98_host_exit(42);
+            issue(a, gen, op);
+            issue(a, gen, (GFX2_Op){.op=GFX2_OP_READBACK, .src=draw, .sw=32, .sh=8,
+                                     .pitch=32, .data=(u32)got});
+            if (memcmp(got, expected, sizeof(got))) pc98_host_exit(50);
+        }
+    }
+    op.rop = 0xca;
+    if (gfx2_check_actual(a, gen, &op, &how) || how != GFX2_HOW_SW) pc98_host_exit(43);
+
+    /* The last downward copy left YNEG set. Fill then present without a readback. */
+    u32 h = resources.display.height;
+    issue(a, gen, (GFX2_Op){.op=GFX2_OP_FILL, .dst=draw, .dw=640, .dh=h,
+                             .rop=GFX2_ROP_PATCOPY, .fg.v=91});
+    struct gfx2_binding *binding = &gfx2_active()->head[0].binding;
+    struct layer_head *layers = binding->layers;
+    driver = binding->ops;
+    struct native_ops counted = *driver;
+    counted.present = count_present;
+    binding->ops = &counted;
+    present_reads = ge_reads = transfers = ge_copies = 0;
+    if (gfx2_present_draw(a, 0, 0, 0, 640, h)) pc98_host_exit(46);
+    binding->ops = driver;
+    if (TRI_GE_TEST >= 7) {
+        if (ge_scan) pc98_host_exit(51);
+        if (present_reads || transfers || ge_copies != 1) pc98_host_exit(52);
+    } else if (ge_copies || !transfers || present_reads != (TRI_GE_TEST == 3 ? 160*h : 0))
+        pc98_host_exit(52);
+    if (ge_reads - present_reads != (TRI_GE_TEST >= 7 ? 160*h : 0)) pc98_host_exit(53);
+    u8 *base = (u8 *)P2V(layers->base.pfn << 12);
+    for (u32 y = 0; y < h; ++y)
+        for (int x = 0; x < 640; ++x) {
+            if (trident_aperture[y*resources.display.pitch+x] != 91) pc98_host_exit(46);
+            if (base[y*layers->base_pitch+x] != 91) pc98_host_exit(53);
+        }
+}
+
+static void fill_cases(u32 a, u32 gen, u32 draw, u32 display)
+{
+    struct trident_device *d = diag->context;
+    struct gfx2_binding *b = &gfx2_active()->head[0].binding;
+    u8 expected[4][32], got[4][32];
+    GFX2_Op seed = {.op=GFX2_OP_HOSTDATA, .dst=draw, .dw=32, .dh=4,
+                    .pitch=32, .data=(u32)expected};
+    GFX2_Op read = {.op=GFX2_OP_READBACK, .src=draw, .sw=32, .sh=4,
+                    .pitch=32, .data=(u32)got};
+    GFX2_Op op = {.op=GFX2_OP_FILL, .dst=draw, .dx=1, .dy=0, .dw=27, .dh=4,
+                  .flags=GFX2_F_CLIP, .cx=5, .cy=1, .cw=13, .ch=2, .fg.v=0xb6};
+    struct gfx2_exec ref = {.op=&op, .clip={5,1,13,2},
+        .dv={.base=expected[0], .pitch=32, .w=32, .h=4, .fmt=GFX2_FMT_INDEX8}};
+    u32 how;
+    for (int k = 0; k < 16; ++k) {
+        op.rop = (k & 3)*5 + (k >> 2)*0x50;
+        for (int y = 0; y < 4; ++y)
+            for (int x = 0; x < 32; ++x) expected[y][x] = x*17 + y*13 + k;
+        issue(a, gen, seed);
+        if (gfx2_check_actual(a, gen, &op, &how) ||
+            how != (TRI_GE_TEST >= 3 ? GFX2_HOW_HW : GFX2_HOW_SW)) pc98_host_exit(43);
+        struct gfx2_rect changed;
+        if (gfx2_sw_select(&ref)(&ref, &changed)) pc98_host_exit(42);
+        ge_reads = 0;
+        issue(a, gen, op);
+        issue(a, gen, read);
+        if (memcmp(got, expected, sizeof(got))) pc98_host_exit(44);
+        if (TRI_GE_TEST >= 3) {
+            if (!d->draw || ge_fills != k+1 || ge_solid != 0x4020 || ge_reads != 8) pc98_host_exit(45);
+            bounded(d);
+            for (int i = 0; i < 8; ++i)
+                if (ge_offsets[i] != d->draw->v.off + (1+i/4)*1024 + 4 + (i%4)*4)
+                    pc98_host_exit(45);
+            issue(a, gen, read);
+            if (ge_reads != 8) pc98_host_exit(45);
+        } else if (d->draw || ge_fills || ge_reads) pc98_host_exit(43);
+        if (gfx2_present_draw(a, 0, 0, 0, 32, 4)) pc98_host_exit(46);
+        for (int y = 0; y < 4; ++y)
+            if (memcmp(trident_aperture+y*resources.display.pitch, expected[y], 32))
+                pc98_host_exit(46);
+    }
+    op.rop = GFX2_ROP_PATCOPY;
+    op.fg.v = 256;
+    if (gfx2_check_actual(a, gen, &op, &how) != OS32_ERR_INVAL) pc98_host_exit(47);
+    copy_cases(a, gen, draw);
+    if (TRI_GE_TEST < 3) return;
+    op.fg.v = 33;
+    issue(a, gen, op);
+    u8 patch[] = {23, 37};
+    issue(a, gen, (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=draw, .dx=7, .dy=1,
+                             .dw=2, .dh=1, .pitch=2, .data=(u32)patch});
+    if (memcmp(d->draw->ram.kva+647, patch, 2) ||
+        memcmp(trident_aperture+d->draw->v.off+1031, patch, 2)) pc98_host_exit(48);
+    issue(a, gen, read);
+    if (got[1][6] != 33 || got[1][9] != 33 || memcmp(got[1]+7, patch, 2))
+        pc98_host_exit(48);
+    op.fg.v = 59;
+    issue(a, gen, op);
+    struct layer_candidate previous = b->layers->current[0];
+    b->layers->current[0] = (struct layer_candidate){
+        .visible=1, .how=GFX2_HOW_HW, .box={6,1,1,1}};
+    transfers = ge_copies = 0;
+    if (gfx2_present_draw(a, 0, 5, 1, 13, 2) || ge_copies != (TRI_GE_TEST >= 7) || !transfers ||
+        trident_aperture[1030] || trident_aperture[1031] != 59) pc98_host_exit(46);
+    for (int x = 5; x < 18; ++x)
+        if (trident_aperture[2*1024+x] != 59) pc98_host_exit(46);
+    if (trident_aperture[2*1024+4] == 59 || trident_aperture[2*1024+18] == 59) pc98_host_exit(46);
+    b->layers->current[0] = previous;
+    if (layer_repaint(b->layers, &(GXRect){6,1,1,1})) pc98_host_exit(46);
+    transfers = 0;
+    if (!white_overlay(b->layers, 6, 1, trident_aperture+1030) ||
+        !transfers || trident_aperture[1030] != 59) pc98_host_exit(46);
+
+    /* A live diagnostic block leaves the old binding in place on BUSY. */
+    struct tri_vram_block hold = {0};
+    if (tri_vram_alloc(d, &hold, TRI_VRAM_2D, 1024, 1024)) pc98_host_exit(49);
+    op.fg.v = 85;
+    issue(a, gen, op);
+    GFX2_ModeInfo m;
+    if (gfx2_mode_get(a, 0, GFX2_FMT_RGB565, 0, &m) ||
+        gfx2_mode_set(a, 0, 1, m.id, display) != OS32_ERR_BUSY ||
+        d->draw || tri_vram_free(d, &hold)) pc98_host_exit(49);
+    issue(a, gen, read);
+    if (got[1][6] != 85) pc98_host_exit(49);
+    issue(a, gen, op);
+}
+
+static void line_cases(u32 a, u32 gen, u32 draw)
+{
+    static const int lengths[] = {0, 1, 2, 29, 30};
+    u8 expected[32][32], got[32][32];
+    GFX2_Op seed = {.op=GFX2_OP_HOSTDATA, .dst=draw, .dw=32, .dh=32,
+                    .pitch=32, .data=(u32)expected};
+    GFX2_Op read = {.op=GFX2_OP_READBACK, .src=draw, .sw=32, .sh=32,
+                    .pitch=32, .data=(u32)got};
+    GFX2_Op op = {.op=GFX2_OP_LINE, .dst=draw, .flags=GFX2_F_CLIP,
+                  .cx=1, .cy=1, .cw=30, .ch=30};
+    struct gfx2_exec ref = {.op=&op, .clip={1,1,30,30},
+        .dv={.base=expected[0], .pitch=32, .w=32, .h=32, .fmt=GFX2_FMT_INDEX8}};
+    for (int dir = 0; dir < 12; ++dir) {
+        int octant = dir - 4;
+        bool diagonal = octant >= 0;
+        for (int i = 0; i < (diagonal ? 6 : 5); ++i) {
+            int len = diagonal ? 0 : lengths[i];
+            if (!diagonal) {
+                int step = dir & 1 ? -1 : 1;
+                op.dx = op.dy = step < 0 ? 30 : 1;
+                op.sx = op.dx + (dir < 2 ? step * len : 0);
+                op.sy = op.dy + (dir < 2 ? 0 : step * len);
+            } else {
+                /* Three slopes, two clipped cases, then an odd major. */
+                static const int minor[] = {7, 14, 23, 14, 14, 14};
+                int major = i == 5 ? 29 : 28;
+                int x = octant & 1 ? minor[i] : major, y = octant & 1 ? major : minor[i];
+                op.dx = octant & 2 ? 30 : 1;
+                op.dy = octant & 4 ? 30 : 1;
+                op.sx = op.dx == 1 ? 1+x : 30-x;
+                op.sy = op.dy == 1 ? 1+y : 30-y;
+                if (i == 3) op.sx = op.dx == 1 ? 31 : 0;
+                if (i == 4) op.dy = op.dy == 1 ? 0 : 31;
+            }
+            for (int k = 0; k < 16; ++k) {
+                op.rop = (k & 3)*5 + (k >> 2)*0x50;
+                op.fg.v = k == 12 ? 255 : 0xb6;
+                memset(expected, 0x39, sizeof(expected));
+                issue(a, gen, seed);
+                u32 how;
+                bool hw = diagonal ? TRI_GE_TEST == 31 && (i < 3 || i == 5) : TRI_GE_TEST >= 15 && len <= 29;
+                if (gfx2_check_actual(a, gen, &op, &how) ||
+                    how != (hw ? GFX2_HOW_HW : GFX2_HOW_SW)) pc98_host_exit(43);
+                struct gfx2_rect changed;
+                if (gfx2_sw_select(&ref)(&ref, &changed)) pc98_host_exit(42);
+                u32 before = ge_fills;
+                issue(a, gen, op);
+                bool issued = hw && (diagonal || len);
+                if (ge_fills != before + issued || (issued && !diagonal && ge_solid != 0x4000))
+                    pc98_host_exit(43);
+                issue(a, gen, read);
+                if (memcmp(got, expected, sizeof(got))) pc98_host_exit(54);
+            }
+        }
+    }
+}
+
+static void test_ge(u32 a, u32 gen, u32 display)
+{
+    struct trident_device *d = diag->context;
+    struct trident_io io = *d->io;
+    io.write8 = ge_fake_write;
+    io.read32 = ge_fake_read;
+    d->io = &io;
+    chip.pc98_initialized = true;
+    u32 draw;
+    if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(40);
+    if (d->settings.ge != TRI_GE_TEST || resources.display.pitch != (TRI_GE_TEST ? 1024 : 640) ||
+        d->accel.initialized != !!TRI_GE_TEST || d->draw) pc98_host_exit(40);
+    bounded(d);
+    fill_cases(a, gen, draw, display);
+    line_cases(a, gen, draw);
+    /* Leave V newer than RAM for the mode changes below. */
+    issue(a, gen, (GFX2_Op){.op=GFX2_OP_FILL, .dst=draw, .dw=27, .dh=4,
+                             .rop=GFX2_ROP_PATCOPY, .fg.v=85});
+    static const u8 formats[] = {GFX2_FMT_RGB565, GFX2_FMT_XRGB8888, GFX2_FMT_INDEX8};
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            GFX2_ModeInfo m;
+            if (gfx2_mode_get(a, 0, formats[i], j, &m) ||
+                gfx2_mode_set(a, 0, 1, m.id, display) ||
+                gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display) ||
+                gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(49);
+            bool ge = TRI_GE_TEST && formats[i] == GFX2_FMT_INDEX8;
+            if (d->mode.selected.id != m.id || d->draw || d->accel.initialized != ge ||
+                resources.display.pitch != (ge ? 1024 : m.w * resources.display.cpp))
+                pc98_host_exit(40);
+            bounded(d);
+            for (struct tri_vram_block *p = d->vram.blocks; p; p = p->next)
+                if (p->kind == TRI_VRAM_2D) pc98_host_exit(49);
+        }
+    }
+    if (TRI_GE_TEST >= 3) {
+        GFX2_Op op = {.op=GFX2_OP_FILL, .dst=draw, .dw=8, .dh=1,
+                      .rop=GFX2_ROP_PATCOPY, .fg.v=13};
+        issue(a, gen, op);
+        if (!d->draw) pc98_host_exit(49);
+        d->settings.ge = TRI_GE_BASE;
+        u32 how;
+        if (gfx2_check_actual(a, gen, &op, &how) || how != GFX2_HOW_SW || !d->draw)
+            pc98_host_exit(43);
+        u32 reads = ge_reads;
+        gfx2_binding_release(gfx2_active(), &gfx2_active()->head[0].binding);
+        if (d->draw || ge_reads != reads) pc98_host_exit(49);
+        for (struct tri_vram_block *p = d->vram.blocks; p; p = p->next)
+            if (p->kind == TRI_VRAM_2D) pc98_host_exit(49);
+    }
+    pc98_host_exit(0);
+}

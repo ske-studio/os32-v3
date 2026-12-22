@@ -53,7 +53,7 @@ PC-98 は libos32host.a をリンクし NORMAL の /bin に置く。起動 FD �
 - `host_conv_image` は LIST、status、オフライン、長さ、復号と CRC、16 色の縦縞、100×50 の等倍と 1280×400 の縮小・余白を検査する。既存の GET・時刻・MIDI は `host_agent_midi` で確認する。
 - `imgconv_result` は空白を含む要求行、分割した本文のバイト一致、404・422・HOSTDOWN・作成失敗で保存先が無いこと、書き込み失敗、文言と終了コードを検査する。CONVERT の欠落、非 200 の保存、422 の文言違いを変異で検出する。
 
-両機種ともリンクを有効にし、ホストに `--file-root` を指定する。pc98emu と PowerMac の QEMU、続いて Ra266 と PowerMac 実機で確認する。
+両機種ともリンクを有効にし、ホストに `--file-root` を指定する。両機種とも HDD から起動して確かめる。CD 起動の PowerMac は `/tmp` が ramfs (1 ファイル 32 KiB、`sys/fs/ramfs/ramfs.h` の RAMFS_FILE_MAX) で 128,096 B を置けず、`imgconv: write error` (終了値 4) で断る。pc98emu と PowerMac の QEMU、続いて Ra266 と PowerMac 実機で確認する。
 
 1. `imgconv /file/bars.png /tmp/b.osri` が `imgconv: saved /tmp/b.osri (128096 bytes)`。縦縞は 640×400、`lib/gfx2_pixel.h` の `gfx2_px_default_color` の 0〜15 を使う。
 2. `osriview /tmp/b.osri` で 16 本の順と色を確認する。PowerMac は順と区別を確認する。Esc で `osriview: cancelled` の後に次のコマンドが打てる。

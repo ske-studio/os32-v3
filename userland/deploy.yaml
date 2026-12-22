@@ -77,6 +77,9 @@ filesystem:
     - host: userland/diag/gfx2_rh.bin
       guest: /usr/bin/
       tags: [test]
+    - host: userland/diag/gfx2_ge.bin
+      guest: /usr/bin/
+      tags: [test]
     - host: userland/diag/mpegcs.bin
       guest: /usr/bin/
       tags: [test]

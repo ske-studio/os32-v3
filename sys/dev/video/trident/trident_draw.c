@@ -4,6 +4,9 @@
 #include "trident_module.h"
 #include "trident_draw.h"
 #include "kmalloc.h"
+#include "gfx_sync.h"
+#include "lib/gfx2_pixel.h"
+#include "sys/hal/gfx/v2/gfx2_sw.h"
 
 static int native_mode(void *provider, u32 head, u32 fmt, u32 index, GFX2_ModeInfo *out)
 {
@@ -23,7 +26,7 @@ static int bind_screen(void *provider, u32 head, const GFX2_ModeInfo *m, struct 
     if (!d) return OS32_ERR_NOSPC;
     u32 pitch = (u32)m->w * cpp;
     u32 bytes = pitch * m->h;
-    d->device = provider;
+    *d = (struct tri_draw){.device=provider, .mode_id=m->id};
     d->surface = (struct tri_surface){.width=m->w, .height=m->h, .cpp=cpp,
         .format=format, .pitch=pitch, .bytes=bytes};
     d->ram.owner = LEDGER_OWNER_KERNEL;
@@ -32,32 +35,154 @@ static int bind_screen(void *provider, u32 head, const GFX2_ModeInfo *m, struct 
     if (rc) { kfree(d); return rc; }
     *out = (struct native_screen){.ctx=d, .display_fmt=m->fmt, .transfer_fmt=m->fmt,
         .draw={.w=m->w, .h=m->h, .fmt=m->fmt, .pool=GFX2_POOL_SYSMEM,
-               .pitch=pitch, .bytes=bytes, .kva=d->ram.kva}};
+               .pitch=pitch, .bytes=bytes, .kva=NULL}};
     return 0;
+}
+
+/* While V is live, each row has at most one interval newer than RAM. */
+static int v_pull(struct tri_draw *t, int y0, int y1)
+{
+    for (int y = y0; y < y1; ++y) {
+        u32 l = t->stale[y].l * t->v.cpp, r = t->stale[y].r * t->v.cpp;
+        u8 *row = t->ram.kva + y * t->surface.pitch;
+        for (u32 x = l & ~3u; x < r; x += 4) {
+            u32 value;
+            if (trident_read32(t->device, TRI_SPACE_LFB, t->v.off + y * t->v.pitch + x, &value))
+                return OS32_ERR_IO;
+            for (u32 i = 0; i < 4; ++i)
+                if (x + i >= l && x + i < r) row[x + i] = value >> (8 * i);
+        }
+        t->stale[y].l = t->stale[y].r = 0;
+    }
+    return 0;
+}
+
+static void v_mark(struct tri_draw *t, const struct gfx2_rect *r)
+{
+    for (int y = r->y; y < r->y + r->h; ++y) {
+        if (!t->stale[y].r || r->x < t->stale[y].l) t->stale[y].l = r->x;
+        if (r->x + r->w > t->stale[y].r) t->stale[y].r = r->x + r->w;
+    }
+}
+
+static void v_drop(struct tri_draw *t, bool pull)
+{
+    if (pull) v_pull(t, 0, t->surface.height);
+    gfxsync_unbind(t->vsync);
+    t->vsync = NULL;
+    tri_vram_free(t->device, &t->block);
+    t->device->draw = NULL;
+}
+
+void trident_draw_drop(struct trident_device *d, bool pull)
+{
+    if (d->draw) v_drop(d->draw, pull);
+}
+
+static bool v_start(struct tri_draw *t)
+{
+    t->v = t->device->mode.display;
+    t->v.off = t->block.off;
+    if (tri_v_sync_bind(t->device, &t->v, &t->vsync) ||
+        gfxsync_write_rows(t->vsync, 0, 0, t->v.width, t->v.height,
+                           t->ram.kva, t->surface.pitch)) return false;
+    t->device->draw = t;
+    return true;
+}
+
+static bool v_get(struct tri_draw *t)
+{
+    struct trident_device *d = t->device;
+    if (t->block.allocated) return true;
+    if (!d->accel.initialized || d->draw || t->mode_id != d->mode.selected.id ||
+        t->surface.cpp != d->mode.display.cpp ||
+        d->mode.display.pitch != d->accel.pattern_location) return false;
+    if (tri_vram_alloc(d, &t->block, TRI_VRAM_2D, d->mode.display.pitch * t->surface.height,
+                       d->mode.display.pitch * 8)) return false;
+    if (v_start(t)) return true;
+    v_drop(t, false);
+    return false;
 }
 
 void trident_draw_release(void *ctx)
 {
     struct tri_draw *d = ctx;
+    if (d->block.allocated) v_drop(d, false);
     gfx2_sysmem_free(&d->ram);
     kfree(d);
 }
 
+static bool line_inside(const GFX2_Op *op, const struct gfx2_rect *r)
+{
+    return op->dx >= r->x && op->dx < r->x + r->w &&
+           op->dy >= r->y && op->dy < r->y + r->h &&
+           op->sx >= r->x && op->sx < r->x + r->w &&
+           op->sy >= r->y && op->sy < r->y + r->h;
+}
+
+static int v_line(struct tri_draw *t, const GFX2_Op *op, struct gfx2_rect *r)
+{
+    struct gfx2_px_line l = gfx2_px_line_init(op->sx - op->dx, op->sy - op->dy);
+    if (!l.major) { r->w = 0; return 0; }
+    *r = (struct gfx2_rect){l.sx < 0 ? op->sx : op->dx, l.sy < 0 ? op->sy : op->dy,
+                            (l.xmajor ? l.major : l.minor) + 1,
+                            (l.xmajor ? l.minor : l.major) + 1};
+    int octant = (l.xmajor ? 0 : 1) | (l.sx < 0 ? 2 : 0) | (l.sy < 0 ? 4 : 0);
+    int rc = tri_line_setup(t->device, op->fg.v, -1, tri_rop_index(op->rop, false), 0);
+    if (rc) return rc;
+    return tri_line(t->device, &t->v, op->dx, op->dy, 2 * l.major, 2 * l.minor,
+                    -l.major - 1, l.major, octant, 0, 0);
+}
+
 static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)
 {
+    struct tri_draw *t = ctx;
+    const GFX2_Op *op = ex->op;
     *how = GFX2_HOW_NOSUPPORT;
+    if (!ex->dst || ex->dst->role != GFX2_ROLE_DRAW ||
+        (op->flags & ~GFX2_F_CLIP)) return 0;
+    u32 need;
+    if (op->op == GFX2_OP_FILL) {
+        if (op->rop == GFX2_ROP_PATCOPY && t->surface.cpp == 1 && op->fg.v >= 256) return 0;
+        need = TRI_GE_FILL;
+    } else if (op->op == GFX2_OP_COPY && ex->src == ex->dst && tri_rop_index(op->rop, true) >= 0) {
+        need = TRI_GE_COPY;
+    } else if (op->op == GFX2_OP_LINE && line_inside(op, &ex->clip)) {
+        need = (op->sx == op->dx || op->sy == op->dy) ? TRI_GE_LINE_HV : TRI_GE_LINE_BRES;
+    } else return 0;
+    if ((t->device->settings.ge & need) && v_get(t)) *how = GFX2_HOW_HW;
     return 0;
 }
 
 static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native_changes *changed)
 {
-    return OS32_ERR_NOSYS;
+    struct tri_draw *t = ctx;
+    const GFX2_Op *op = ex->op;
+    struct gfx2_rect r = ex->clip;
+    int rc;
+    if (op->op == GFX2_OP_COPY) {
+        int sx = op->sx + r.x - op->dx, sy = op->sy + r.y - op->dy;
+        rc = tri_copy_direction(t->device, (sx < r.x && sy == r.y) ? -1 : 1, sy < r.y ? -1 : 1);
+        if (!rc) rc = tri_copy(t->device, &t->v, &t->v, sx, sy, r.x, r.y, r.w, r.h,
+                               tri_rop_index(op->rop, true), 0, 0);
+    } else if (op->op == GFX2_OP_LINE) {
+        rc = v_line(t, op, &r);
+        if (!r.w) return 0;
+    } else {
+        rc = tri_fill(t->device, &t->v, r.x, r.y, r.w, r.h, op->fg.v, tri_rop_index(op->rop, false));
+    }
+    if (rc) return OS32_ERR_IO;
+    v_mark(t, &r);
+    changed->rect(changed->ctx, &r);
+    return 0;
 }
 
 static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitch)
 {
     struct tri_draw *d = ctx;
     const struct tri_surface *s = &d->surface;
+    const u8 *input = p;
+    if (!write && d->vsync && v_pull(d, r->y, r->y + r->h)) return OS32_ERR_IO;
     for (int i = 0; i < r->h; ++i) {
         u8 *row = d->ram.kva + (r->y + i) * s->pitch + r->x * s->cpp;
         u8 *dst = write ? row : p;
@@ -65,13 +190,24 @@ static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitc
         for (int j = 0; j < r->w * s->cpp; ++j) dst[j] = src[j];
         p += pitch;
     }
+    if (write && d->vsync)
+        return gfxsync_write_rows(d->vsync, r->x, r->y, r->w, r->h, input, pitch);
     return 0;
 }
 
 static int present(void *ctx, const struct gfx2_rect *r)
 {
     struct tri_draw *d = ctx;
-    int rc = tri_transfer(d->device, &d->surface, d->ram.kva, &d->device->mode.display, NULL, r);
+    int rc;
+    if (d->vsync && (d->device->settings.ge & TRI_GE_COPY)) {
+        if (tri_copy_direction(d->device, 1, 1) ||
+            tri_copy(d->device, &d->v, &d->device->mode.display, r->x, r->y,
+                     r->x, r->y, r->w, r->h, 3, 0, 0)) return OS32_ERR_IO;
+        rc = 0;
+    } else {
+        if (d->vsync && v_pull(d, r->y, r->y + r->h)) return OS32_ERR_IO;
+        rc = tri_transfer(d->device, &d->surface, d->ram.kva, &d->device->mode.display, NULL, r);
+    }
     KDEBUG_ACCOUNT(if (!rc) trident_context->counters->present_bytes += r->w * r->h * d->surface.cpp);
     return rc;
 }

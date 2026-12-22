@@ -62,6 +62,26 @@ void trident_sync_unbind(struct trident_device *d)
     d->sync_ctx = NULL;
     d->sync_generation = 0;
 }
+static int bind_target(struct trident_device *d, const struct tri_surface *v,
+                       bool display, GfxSyncCtx **out)
+{
+    char key[] = "pci:1023:0000";
+    static const char hex[] = "0123456789abcdef";
+    for (u32 i = 0; i < 4; ++i)
+        key[9 + i] = hex[(d->res->pci.device >> (12 - i * 4)) & 15];
+    GfxSyncTarget t = {.va = d->res->lfb + v->off, .bytes = v->bytes,
+        .pitch = v->pitch, .fmt = v->cpp == 1 ? GFX2_FMT_INDEX8 :
+            v->cpp == 2 ? GFX2_FMT_RGB565 : GFX2_FMT_XRGB8888,
+        .head = 0, .sync_read = sync_read, .wait_port = wait_port,
+        .flush = flush, .read32 = display ? read32 : NULL, .opaque = d};
+    return gfxsync_bind(key, &t, out);
+}
+
+int tri_v_sync_bind(struct trident_device *d, const struct tri_surface *v, GfxSyncCtx **out)
+{
+    return bind_target(d, v, false, out);
+}
+
 int trident_sync_bind(struct trident_device *d)
 {
     const struct tri_surface *v = &d->mode.display;
@@ -72,16 +92,7 @@ int trident_sync_bind(struct trident_device *d)
     if (limit > d->declared_bytes) limit = d->declared_bytes;
     if (!v->bytes || v->off > limit || v->bytes > limit - v->off)
         return TRI_E_CAP_TOO_SMALL;
-    char key[] = "pci:1023:0000";
-    static const char hex[] = "0123456789abcdef";
-    for (u32 i = 0; i < 4; ++i)
-        key[9 + i] = hex[(d->res->pci.device >> (12 - i * 4)) & 15];
-    GfxSyncTarget t = {.va = d->res->lfb + v->off, .bytes = v->bytes,
-        .pitch = v->pitch, .fmt = v->cpp == 1 ? GFX2_FMT_INDEX8 :
-            v->cpp == 2 ? GFX2_FMT_RGB565 : GFX2_FMT_XRGB8888,
-        .head = 0, .sync_read = sync_read, .wait_port = wait_port,
-        .flush = flush, .read32 = read32, .opaque = d};
-    int rc = gfxsync_bind(key, &t, &d->sync_ctx);
+    int rc = bind_target(d, v, true, &d->sync_ctx);
     if (rc) return rc;
     rc = gfx2_sync_publish(GFX2_KIND_TRIDENT, 0, d->sync_ctx);
     if (rc) { trident_sync_unbind(d); return rc; }

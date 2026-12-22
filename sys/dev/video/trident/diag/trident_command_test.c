@@ -792,11 +792,11 @@ i32 trident_command_call(void *buf, u32 size)
     result_count = 0;
     int rc;
     if (q.version != TRI_COMMAND_VERSION || q.size != sizeof(q) ||
-        q.test > TRI_TEST_GAP_SWEEP || q.rc || q.result_count ||
+        q.test > TRI_TEST_GE_MASK || q.rc || q.result_count ||
         (q.test != TRI_TEST_GAP_SWEEP && (q.end_ns || q.step_ns)) ||
         (q.test == TRI_TEST_GAP_SWEEP && (!q.step_ns || q.arg > q.end_ns)) ||
         (q.test != TRI_TEST_MODE && q.test != TRI_TEST_GAP_SET &&
-         q.test != TRI_TEST_GAP_SWEEP && q.arg) ||
+         q.test != TRI_TEST_GAP_SWEEP && q.test != TRI_TEST_GE_MASK && q.arg) ||
         (q.test == TRI_TEST_MODE && (!q.arg || q.arg > TRI_MODE_COUNT))) {
         rc = TRI_E_INVAL;
         goto reply;
@@ -808,6 +808,18 @@ i32 trident_command_call(void *buf, u32 size)
     const struct TridentDiagnosticOps *o = checked_ops();
     if (!o) {
         rc = emit(NULL, "precheck", TRI_E_MODULE, true);
+        goto reply;
+    }
+    if (q.test == TRI_TEST_GE_MASK) {
+        rc = TRI_E_INVAL;
+        if (!(q.arg & ~TRI_GE_ALL)) {
+            if (((q.arg ^ o->context->settings.ge) & TRI_GE_BASE) && gfx_is_started()) {
+                rc = OS32_ERR_BUSY;
+                goto reply;
+            }
+            o->context->settings.ge = q.arg;
+            rc = TRI_OK;
+        }
         goto reply;
     }
     if ((q.test == TRI_TEST_MODE || q.test == TRI_TEST_MODES) &&

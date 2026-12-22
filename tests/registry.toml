@@ -8608,7 +8608,6 @@ mutations = [
   { id = "gfx2_layer_direct_drop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/lock.c", old = "            s->role = 0;\n            s->flags |= GFX2_SF_KEEP;", new = "            gfx2_staging_drop(s);\n            s->role = 0;\n            s->flags |= GFX2_SF_KEEP;", fail = "FAIL retained staging" },
 ]
 
-
 [[check]]
 id = "gfx2_layer_revoke"
 x86_seconds = { pc98 = 4 }
@@ -9042,7 +9041,6 @@ mutations = [
   { id = "gfx2_layer_module_inputs_geforce_draw_bind", config = "pc98", when = "after_build", replace = "build/geforce-module.mk", old = " sys/hal/gfx/v2/draw_bind.h", new = " $(empty)", fail = "geforce ABI header dependency draw_bind.h" },
   { id = "gfx2_layer_module_inputs_geforce_layer_private", config = "pc98", when = "after_build", replace = "build/geforce-module.mk", old = " sys/hal/gfx/v2/layer_private.h", new = " $(empty)", fail = "geforce ABI header dependency layer_private.h" },
 ]
-
 
 [[check]]
 id = "gfx2_mpeg_export"
@@ -10919,6 +10917,7 @@ mutations = [
   { id = "gfx2_pc98_stop_unbind", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "static int stop_display(void)\n{", new = "static int stop_display(void)\n{\n    gfx2_unbind_window(1u << 16);", fail = "FAIL PC-98 window return" },
   { id = "gfx2_pc98_window_ref", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/window_copy.c", old = "    *slot = (struct window_binding){window", new = "    gfx2_scan_ref_get(s);\n    *slot = (struct window_binding){window", fail = "FAIL PC-98 window free" },
 ]
+
 [[check]]
 id = "gfx2_draw_backing"
 x86_seconds = { pc98 = 106 }
@@ -11302,7 +11301,6 @@ mutations = [
   { id = "gfx2_overlay_recovered", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/video_plan.c", old = "if (s->state != GFX2_ST_IDLE) return OS32_ERR_STALE;\n        for (u32 j", new = "if (s->state != GFX2_ST_IDLE) return OS32_ERR_IO;\n        for (u32 j", fail = "FAIL overlay contract" },
 ]
 
-
 [[check]]
 id = "gfx2_cursor_layer"
 x86_seconds = { pc98 = 106 }
@@ -11674,7 +11672,6 @@ mutations = [
   { id = "gfx2_layer_base_band", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_present.c", old = "if (rc || !h->base.n) return rc;", new = "return rc;", fail = "FAIL layer lifetime" },
   { id = "gfx2_layer_base_leak", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/layer_head.c", old = "pages_free(&h->base);", new = "(void)h->base;", fail = "FAIL layer lifetime" },
 ]
-
 
 [[check]]
 id = "gfx2_packed_core"
@@ -12437,6 +12434,7 @@ mutations = [
   { id = "gfx2_release_before_stop", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/backend_reg.c", old = "    gfx2_adapter_lost(a, 0);\n    for (u32 h = 0; h < a->heads; h++) {\n        gfx2_binding_invalidate(&a->head[h].binding);\n        gfx2_binding_release(a, &a->head[h].binding);\n    }\n", new = "    for (u32 h = 0; h < a->heads; h++) {\n        gfx2_binding_invalidate(&a->head[h].binding);\n        gfx2_binding_release(a, &a->head[h].binding);\n    }\n    gfx2_adapter_lost(a, 0);\n", fail = "FAIL gf detach" },
 
 ]
+
 [[check]]
 id = "gfx2_packed_sw"
 x86_seconds = { pc98 = 5 }
@@ -17545,7 +17543,7 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "CUI だけで ID 1・3・5 を描画し、全画素と余白、連続 5 秒・単独 10 秒、STOP と失敗時の停止・入力排出・復帰順、各 phase の rc と結果件数、TVRAM 両面の退避・停止・全セル復元・再表示順、復帰後の probe 行の書式・差分・順序を照合"
+expect = "CUI だけで ID 1・3・5 を描画し、全画素と余白、連続 5 秒・単独 10 秒、STOP と失敗時の停止・入力排出・復帰順、各 phase の rc と結果件数、TVRAM 両面の退避・停止・全セル復元・再表示順、復帰後の probe 行の書式・差分・順序を照合。TRIDENT_GE_DESIGN.md §4 の mask 契約 (GUI 中は BASE の変更を BUSY で拒否し値を維持、FILL の変更は許可、CUI では BASE の変更も許可) を照合"
 limits = "偽の表示・時計・入力で診断コマンドを実行。HAL 内部の順序、実画面、TVRAM と実機の入力は対象外"
 gates = ["push", "main"]
 mutations = [
@@ -17563,6 +17561,7 @@ mutations = [
   { id = "tri_cui_skip_shutdown", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "if (started) gfx_shutdown();", new = "if (started && !rc) gfx_shutdown();", fail = "FAIL tri_cui contract" },
   { id = "tri_cui_gui", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "!con_sink_is_enabled()) {", new = "1) {", fail = "FAIL tri_cui contract" },
   { id = "tri_cui_early_drain", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "if (started) gfx_shutdown();", new = "if (started) { input_display_restore_drain(); gfx_shutdown(); }", fail = "FAIL tri_cui contract" },
+  { id = "tri_cui_ge_base_gui", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "((q.arg ^ o->context->settings.ge) & TRI_GE_BASE) && gfx_is_started()", new = "0", fail = "FAIL tri_cui contract" },
 ]
 
 [[check]]
@@ -18246,6 +18245,297 @@ mutations = [
   { id = "bwce_lane", config = "pc98", when = "after_build", replace = "sys/platform/pc98/ra266_bwce.c", old = "PCI_CFG_DATA_PORT +", new = "PCI_CFG_DATA_PORT - 1 +", fail = "FAIL BWCE start" },
   { id = "bwce_active", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/lifecycle.c", old = "if (!was_active) STAGE", new = "STAGE", fail = "FAIL BWCE start" },
   { id = "bwce_clear", config = "pc98", when = "after_build", replace = "sys/platform/pc98/ra266_bwce.c", old = "saved_dbc = 0;", new = "(void)saved_dbc;", fail = "FAIL BWCE identity" },
+]
+
+[[check]]
+id = "gfx2_trident_ge"
+x86_seconds = { pc98 = 40 }
+spec = { path = "docs/decisions/realhw/TRIDENT_GE_DESIGN.md", section = "6 段ごとの試験と変異・触る検査" }
+subsystem = "gfx"
+level = "L2"
+sources = [
+  "tests/gfx/gfx2_trident_draw.py",
+  "tests/support/fixtures/gfx2/gfx2_trident_ge.c",
+  "tests/support/fixtures/gfx2/trident_ge_fake.c",
+  "tests/support/fixtures/gfx2/trident_ge_fake.h",
+  "sys/dev/pci/pci_decode.c",
+  "sys/include/device_reservation.h","tests/support/fixtures/gfx2/overlay_row.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
+  "sys/hal/gfx/v2/layer_direct.c",
+  "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
+  "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c", "lib/gfx2_video.h",
+  "sys/hal/gfx/v2/video.h", "sys/hal/gfx/v2/video_caps.c",
+  "lib/gfx2_pixel.h",
+  "sdk/include/os32/os32_gfx2_ext2d.h",
+  "sdk/include/os32/os32_gfx2_video.h",
+  "sdk/include/os32/os32_gfx2_mpeg.h",
+  "lib/divdi3.c",
+  "lib/serial_diag.h",
+  "sdk/include/os32/os32_generations.h",
+  "sdk/include/os32/os32_gfx2.h",
+  "sdk/include/os32/os32_gfx2_draw.h",
+  "sdk/include/os32/os32_gui_shared.h",
+  "sdk/include/os32/os32_host_notice.h",
+  "sdk/include/os32/os32_in2.h",
+  "sdk/include/os32/os32_kapi_generated.h",
+  "sdk/include/os32/os32_kapi_shared.h",
+  "sdk/include/os32/os32_kbd_policy.h",
+  "sdk/include/os32/os32_ls.h",
+  "sdk/include/os32/os32_opna_snapshot.h",
+  "sdk/include/os32/os32_snd2.h",
+  "sdk/include/os32/os32_surface.h",
+  "sdk/include/os32/os32_v86s.h",
+  "sdk/include/os32/os32_ver_info.h",
+  "sys/arch/x86/arch_abi.h",
+  "sys/arch/x86/arch_copy.h",
+  "sys/arch/x86/arch_cpu.h",
+  "sys/arch/x86/arch_exec_storage.h",
+  "sys/arch/x86/arch_jmp_storage.h",
+  "sys/arch/x86/kernel/gdt.h",
+  "sys/arch/x86/kernel/tss.h",
+  "sys/arch/x86/x86_flags.h",
+  "sys/dev/char/serial.h",
+  "sys/dev/pci/pci.h",
+  "sys/dev/pci/pci_decode.h",
+  "sys/dev/video/cirrus/cirrus_display.h",
+  "sys/dev/video/cirrus/cirrus_kind.h",
+  "sys/dev/video/geforce/geforce_kind.h",
+  "sys/dev/video/trident/accel.c",
+  "sys/dev/video/trident/backend_trident.c",
+  "sys/dev/video/trident/cursor.c",
+  "sys/dev/video/trident/ddc1.c",
+  "sys/dev/video/trident/default_dac.c",
+  "sys/dev/video/trident/dpms.c",
+  "sys/dev/video/trident/lifecycle.c",
+  "sys/dev/video/trident/mode_640.c",
+  "sys/dev/video/trident/palette.c",
+  "sys/dev/video/trident/pc98_init.c",
+  "sys/dev/video/trident/present.c",
+  "sys/dev/video/trident/probe.c",
+  "sys/dev/video/trident/probes.h",
+  "sys/dev/video/trident/regs.c",
+  "sys/dev/video/trident/resources.c",
+  "sys/dev/video/trident/screen.c",
+  "sys/dev/video/trident/state_restore.c",
+  "sys/dev/video/trident/state_save.c",
+  "sys/dev/video/trident/trident.h",
+  "sys/dev/video/trident/trident_body.c",
+  "sys/dev/video/trident/trident_display.h",
+  "sys/dev/video/trident/trident_draw.c",
+  "sys/dev/video/trident/trident_draw.h",
+  "sys/dev/video/trident/layer_cursor.c",
+  "sys/dev/video/trident/trident_kind.h",
+  "sys/dev/video/trident/trident_module.h",
+  "sys/dev/video/trident/video.c",
+  "sys/dev/video/trident/vram.c",
+  "sys/fs/fd_redirect.h",
+  "sys/fs/vfs.h",
+  "sys/fs/vfs_stdin.h",
+  "sys/hal/gfx/gfx.h",
+  "sys/hal/gfx/gfx_core.c",
+  "sys/hal/gfx/gfx_core_api.inc",
+  "sys/hal/gfx/gfx_core_bridge.inc",
+  "sys/hal/gfx/gfx_core_framebuffer.inc",
+  "sys/hal/gfx/gfx_core_init.inc",
+  "sys/hal/gfx/gfx_core_shutdown.inc",
+  "sys/hal/gfx/gfx_core_surface.inc",
+  "sys/hal/gfx/gfx_dirty.c",
+  "sys/hal/gfx/gfx_dirty.h",
+  "sys/hal/gfx/gfx_emergency.h",
+  "sys/hal/gfx/gfx_hal2.h",
+  "sys/hal/gfx/gfx_internal.h",
+  "sys/hal/gfx/gfx_policy.c",
+  "sys/hal/gfx/gfx_policy.h",
+  "sys/hal/gfx/gfx_present.c",
+  "sys/hal/gfx/gfx_present_contract.h",
+  "sys/hal/gfx/gfx_scroll.c",
+  "sys/hal/gfx/palette.c",
+  "sys/hal/gfx/palette.h",
+  "sys/hal/gfx/sync/sync_bind.c",
+  "sys/hal/gfx/sync/sync_gap.c",
+  "sys/hal/gfx/sync/sync_int.h",
+  "sys/hal/gfx/sync/sync_storage.c",
+  "sys/hal/gfx/sync/sync_write.c",
+  "sys/hal/gfx/v2/a0_weak.c",
+  "sys/hal/gfx/v2/backend_reg.c",
+  "sys/hal/gfx/v2/caps.c",
+  "sys/hal/gfx/v2/check_op.c",
+  "sys/hal/gfx/v2/display.c",
+  "sys/hal/gfx/v2/draw_bind.c",
+  "sys/hal/gfx/v2/draw_bind.h",
+  "sys/hal/gfx/v2/draw_dirty.c",
+  "sys/hal/gfx/v2/enum.c",
+  "sys/hal/gfx/v2/extended.c",
+  "sys/hal/gfx/v2/extended.h",
+  "sys/hal/gfx/v2/fence.c",
+  "sys/hal/gfx/v2/format.c",
+  "sys/hal/gfx/v2/gart.c",
+  "sys/hal/gfx/v2/gfx2_exec.h",
+  "sys/hal/gfx/v2/gfx2_fmt.h",
+  "sys/hal/gfx/v2/gfx2_int.h",
+  "sys/hal/gfx/v2/gfx2_sw.h",
+  "sys/hal/gfx/v2/lock.c",
+  "sys/hal/gfx/v2/map_audit.c",
+  "sys/hal/gfx/v2/modeset.c",
+  "sys/hal/gfx/v2/owner_release.c",
+  "sys/hal/gfx/v2/palette_state.c",
+  "sys/hal/gfx/v2/reserved_caps.c",
+  "sys/hal/gfx/v2/reserved_caps.h",
+  "sys/hal/gfx/v2/session.c",
+  "sys/hal/gfx/v2/session.h",
+  "sys/hal/gfx/v2/session_palette.c",
+  "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c",
+  "sys/hal/gfx/v2/surface.c",
+  "sys/hal/gfx/v2/sw_alpha.c",
+  "sys/hal/gfx/v2/sw_ckey.c",
+  "sys/hal/gfx/v2/sw_copy.c",
+  "sys/hal/gfx/v2/sw_fill.c",
+  "sys/hal/gfx/v2/sw_hostdata.c",
+  "sys/hal/gfx/v2/sw_line.c",
+  "sys/hal/gfx/v2/sw_mono.c",
+  "sys/hal/gfx/v2/sw_readback.c",
+  "sys/hal/gfx/v2/sw_rop.c",
+  "sys/hal/gfx/v2/sw_rop4.c",
+  "sys/hal/gfx/v2/sw_stretch.c",
+  "sys/hal/gfx/v2/sw_table.c",
+  "sys/hal/gfx/v2/sysmem.c",
+  "sys/hal/gfx/v2/v1_bridge.c",
+  "sys/hal/gfx/v2/v1_shim.c",
+  "sys/hal/gfx/v2/vram_heap.c",
+  "sys/hal/gfx/v2/window_copy.c",
+  "sys/hal/time/cpu_calibrate.h",
+  "sys/include/abi.h",
+  "sys/include/app_ids.h",
+  "sys/include/appmem_types.h",
+  "sys/include/callconv.h",
+  "sys/include/con_sink.h",
+  "sys/include/console.h",
+  "sys/include/copy_units.h",
+  "sys/include/cpu.h",
+  "sys/include/debug_probe.h",
+  "sys/include/display_provider.h",
+  "sys/include/dma_contract.h",
+  "sys/include/exec_arch.h",
+  "sys/include/exec_caller_contract.h",
+  "sys/include/font_fault_contract.h",
+  "sys/include/geforce_contract.h",
+  "sys/include/gfx_format.h",
+  "sys/include/gfx_hal.h",
+  "sys/include/gfx_lifecycle.h",
+  "sys/include/gfx_measure_wire.h",
+  "sys/include/gfx_mode.h",
+  "sys/include/gfx_sync.h",
+  "sys/include/io.h",
+  "sys/include/kcg_contract.h",
+  "sys/include/kdebug_measure.h",
+  "sys/include/kdebug_resident_contract.h",
+  "sys/include/kprintf.h",
+  "sys/include/ksetjmp.h",
+  "sys/include/memmap.h",
+  "sys/include/osri_view_contract.h",
+  "sys/include/pci_contract.h",
+  "sys/include/pci_decode_contract.h",
+  "sys/include/pci_dev_contract.h",
+  "sys/include/platform_display.h",
+  "sys/include/redir_access.h",
+  "sys/include/serial_contract.h",
+  "sys/include/sys.h",
+  "sys/include/types.h",
+  "sys/include/user_read_contract.h",
+  "sys/input/input_context.h",
+  "sys/kern/console/console_dual.h",
+  "sys/kern/console/display_restore.h",
+  "sys/kern/console/font_guard.h",
+  "sys/kern/console/font_source.h",
+  "sys/kern/exec/appslot.c",
+  "sys/kern/exec/appslot.h",
+  "sys/kern/exec/appslot_park.inc",
+  "sys/kern/exec/appslot_selftest.inc",
+  "sys/kern/exec/appslot_transition.inc",
+  "sys/kern/exec/exec.h",
+  "sys/kern/exec/exec_font_guard.h",
+  "sys/kern/exec/exec_font_lease.h",
+  "sys/kern/exec/exec_hooks.h",
+  "sys/kern/exec/exec_surface.h",
+  "sys/kern/exec/lease.h",
+  "sys/kern/exec/ring3_str.c",
+  "sys/kern/exec/ring3_str.h",
+  "sys/kern/exec/surface_limits.h",
+  "sys/kern/exec/surface_query.h",
+  "sys/kern/exec/system_surface.h",
+  "sys/kern/gfx/osri/gfx_osri_view.h",
+  "sys/kern/gui.h",
+  "sys/kern/kstring.h",
+  "sys/kern/kstring_c.c",
+  "sys/kern/mm/kmalloc.h",
+  "sys/kern/mm/paging.h",
+  "sys/kern/mm/pgalloc.h",
+  "sys/kern/mm/pgalloc_surface.inc",
+  "sys/kern/mm/physmem.h",
+  "sys/kern/module/module_image.h",
+  "sys/kern/module/module_runtime.h",
+  "sys/kern/module/module_schema.h",
+  "sys/kern/r1_fixture.h",
+  "sys/platform/pc98/bios_snapshot.h",
+  "sys/platform/pc98/display.c",
+  "sys/platform/pc98/display_private.h",
+  "sys/platform/pc98/gfx_config.h",
+  "sys/platform/pc98/gfx_init.c",
+  "sys/platform/pc98/gfx_scroll.c",
+  "sys/platform/pc98/gfx_selector.c",
+  "sys/platform/pc98/gfx_selector_lifecycle.inc",
+  "sys/platform/pc98/pc98.h",
+  "sys/platform/pc98/pegc.h",
+  "sys/platform/pc98/platform_display_fallback.h",
+  "sys/platform/pc98/platform_gfx_init.h",
+  "sys/platform/pc98/platform_pic.h",
+  "sys/platform/pc98/video/backend_pc98.c",
+  "sys/platform/pc98/video/gfx_vram.c",
+  "sys/platform/pc98/video/pc98_kind.h",
+  "sys/platform/pc98/video/pc98_route.h",
+  "sys/platform/pc98/video/pc98_video.h",
+  "sys/platform/pc98/video/pegc_kind.h",
+  "sys/platform/pc98/video/planar_draw.c",
+  "sys/platform/pc98/video/planar_mode.c",
+  "sys/platform/pc98/video/planar_native.h",
+  "sys/platform/pc98/video/planar_present.c",
+  "sys/platform/pc98/video/planar_rows.c",
+  "sys/platform/pc98/video/route_ra266.c",
+  "sys/platform/pc98/ra266_bwce.c",
+  "sys/platform/pc98/ra266_bwce.h",
+  "tests/support/fixtures/gfx2/bwce/io.h",
+  "tests/support/fixtures/gfx2/bwce/model.h",
+  "sys/platform/pc98/video/splash_raster.h",
+  "tests/gfx/gfx2_pc98_bind.py",
+  "tests/support/fixtures/gfx2/gfx2_pc98_base.inc",
+  "tests/support/fixtures/gfx2/gfx2_trident_draw.c",
+  "tests/support/fixtures/gfx2/trident_device_fake.c",
+  "tests/support/fixtures/gfx2/trident_device_fake.h",
+  "tests/support/fixtures/input_policy/arch_io.h",
+  "tests/support/fixtures/input_policy/platform_io.h",
+  "tests/support/gfx2_host.py",
+  "tests/support/media.py",
+  "tools/ops/kernel_includes.py",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "S1〜S4 の mask 0・1・3・7・15・31 で全公開 mode の pitch と 2 MiB 上限を照合する。INDEX8 の塗り、重なる写しと軸平行線の各 4 方向、斜線の 8 象限 × 4 傾き (誤差 0 の例を含む) の 16 ROP と clip を HAL の SW と比べ、部分書き、古い範囲の読み、確定、重ね解除、mode 切替後の塊と画素を検査する。"
+limits = "GE の単色・写し BLT、斜線と BAR は host 模型。誤差 0 での進み方は推測。実機の表示と VRAM 容量、待ちの成立は Ra266 で確認する。"
+gates = ["push", "main"]
+mutations = [
+  { id = "tri_ge_rop", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/accel.c", old = "copy ? copy_rop : pattern_rop", new = "copy ? pattern_rop : copy_rop", fail = "FAIL GE submission" },
+  { id = "tri_ge_clip", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "struct gfx2_rect r = ex->clip;", new = "struct gfx2_rect r = {op->dx, op->dy, op->dw, op->dh};", fail = "FAIL GE pixels" },
+  { id = "tri_ge_stale", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "v_mark(t, &r);", new = "(void)t;", fail = "FAIL GE pixels" },
+  { id = "tri_ge_source", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "op->sx + r.x - op->dx", new = "op->sx", fail = "FAIL GE copy" },
+  { id = "tri_ge_present", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "tri_copy_direction(d->device, 1, 1)", new = "0", fail = "FAIL GE scan" },
+  { id = "tri_ge_direction", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "(sx < r.x && sy == r.y) ? -1 : 1, sy < r.y ? -1 : 1", new = "1, 1", fail = "FAIL GE copy" },
+  { id = "tri_ge_present_origin", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "&d->device->mode.display, r->x, r->y,\n                     r->x, r->y, r->w, r->h, 3, 0, 0)", new = "&d->device->mode.display, 0, r->y,\n                     r->x, r->y, r->w, r->h, 3, 0, 0)", fail = "FAIL GE present" },
+  { id = "tri_ge_length", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "l.major, octant, 0, 0", new = "l.major + 1, octant, 0, 0", fail = "FAIL GE line" },
+  { id = "tri_ge_error", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "-l.major - 1, l.major", new = "-l.major, l.major", fail = "FAIL GE line" },
+  { id = "tri_ge_error_minus", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "-l.major - 1, l.major", new = "-l.major - 2, l.major", fail = "FAIL GE line" },
+  { id = "tri_ge_ymaj", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "(l.xmajor ? 0 : 1)", new = "0", fail = "FAIL GE line" },
+  { id = "tri_ge_inside", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "line_inside(op, &ex->clip)", new = "(true || line_inside(op, &ex->clip))", fail = "FAIL GE route" },
+  { id = "tri_ge_reverse", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/accel.c", old = "x -= len - 1;", new = "x -= 0;", fail = "FAIL GE line" },
 ]
 
 [[check]]

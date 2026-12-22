@@ -34,6 +34,12 @@ int shell_cmd_tri(int argc, char **argv)
     struct tri_request req = {0};
 
     if (argc < 2) goto usage;
+    if (str_eq(argv[1], "ge")) {
+        if (argc != 4 || !str_eq(argv[2], "mask") || !tri_number(argv[3], &req.arg))
+            goto usage;
+        req.test = TRI_TEST_GE_MASK;
+        goto dispatch;
+    }
     if (str_eq(argv[1], "gap")) {
         req.test = TRI_TEST_GAP;
         if (argc == 3) {
@@ -77,6 +83,6 @@ dispatch:
     return rc || req.rc ? SH_STATUS_ERROR : SH_STATUS_OK;
 usage:
     g_api->kprintf(ATTR_WHITE,
-                   "Usage: tri all|modes|mode <number>|dpms|cursor|cpu32|poll|present|gap [<ns>|sweep <start> <end> <step>]\n");
+                   "Usage: tri all|modes|mode <number>|dpms|cursor|cpu32|poll|present|ge mask <number>|gap [<ns>|sweep <start> <end> <step>]\n");
     return SH_STATUS_USAGE;
 }

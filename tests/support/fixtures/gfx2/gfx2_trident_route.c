@@ -28,6 +28,7 @@ int trident_read8(struct trident_device *d, enum trident_space s, u32 off, u8 *v
 int trident_write8(struct trident_device *d, enum trident_space s, u32 off, u8 v) { return 0; }
 int trident_present(struct trident_device *d, int x, int y, int w, int h) { return 0; }
 int tri_sync(struct trident_device *d) { return 0; }
+void trident_draw_drop(struct trident_device *d, bool pull) {}
 int tri_video_stop(struct trident_device *d, bool release) { return 0; }
 int trident_video_reset(struct trident_device *d) { return 0; }
 int tri_vram_free(struct trident_device *d, struct tri_vram_block *b) { return 0; }

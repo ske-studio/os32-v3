@@ -345,6 +345,22 @@ static int test_all(void)
     res.ready = dev.screen_ready = dev.mode.valid = true;
     res.client = (u8 *)buffer;
     dev.res = &res;
+    CHECK(run(TRI_TEST_GE_MASK, 3, 0, 0, 0, 0) || dev.settings.ge != 3);
+    CHECK(run(TRI_TEST_GE_MASK, 16, 0, 0, 0, 0) || dev.settings.ge != 16);
+    CHECK(run(TRI_TEST_GE_MASK, 31, 0, 0, 0, 0) || dev.settings.ge != 31);
+    CHECK(run(TRI_TEST_GE_MASK, 15, 0, 0, 0, 0) || dev.settings.ge != 15);
+    CHECK(run(TRI_TEST_GE_MASK, 7, 0, 0, 0, 0) || dev.settings.ge != 7);
+    CHECK(run(TRI_TEST_GE_MASK, 3, 0, 0, 0, 0) || dev.settings.ge != 3);
+    CHECK(run(TRI_TEST_GE_MASK, 32, TRI_E_INVAL, 0, 0, 0) || dev.settings.ge != 3);
+    gui = running = 1;
+    CHECK(run(TRI_TEST_GE_MASK, 2, OS32_ERR_BUSY, 0, 0, 0) || dev.settings.ge != 3);
+    CHECK(run(TRI_TEST_GE_MASK, 1, 0, 0, 0, 0) || dev.settings.ge != 1);
+    CHECK(run(TRI_TEST_GE_MASK, 3, 0, 0, 0, 0) || dev.settings.ge != 3);
+    gui = running = 0;
+    CHECK(run(TRI_TEST_GE_MASK, 0, 0, 0, 0, 0) || dev.settings.ge);
+    gui = running = 1;
+    CHECK(run(TRI_TEST_GE_MASK, 1, OS32_ERR_BUSY, 0, 0, 0) || dev.settings.ge);
+    gui = running = 0;
     for (int i = 1; i <= 15; i++)
         if (i != 1 && i != 3 && i != 5)
             CHECK(run(TRI_TEST_MODE, i, TRI_E_INVAL, 0, 0, 0));

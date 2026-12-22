@@ -207,6 +207,7 @@ static int return98(struct trident_device *d, bool close)
     }
     d->returning = true;
     int first = tri_sync(d);
+    trident_draw_drop(d, false);
     if (first) failed(d, TRI_STEP_ACTIVE, first);
     /* F4: remove cooperative polling even if the stop itself fails. */
     d->video.polling = false;

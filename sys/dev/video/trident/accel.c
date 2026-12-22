@@ -77,6 +77,15 @@ static const u8 pattern_rop[ROP_COUNT] = {
     0x00, 0xa0, 0x50, 0xf0, 0x0a, 0xaa, 0x5a, 0xfa,
     0x05, 0xa5, 0x55, 0xf5, 0x0f, 0xaf, 0x5f, 0xff
 };
+
+int tri_rop_index(u32 rop3, bool copy)
+{
+    const u8 *table = copy ? copy_rop : pattern_rop;
+    for (int i = 0; i < ROP_COUNT; ++i)
+        if (table[i] == rop3) return i;
+    return -1;
+}
+
 #define TRY(op) do { int rc_ = (op); if (rc_) return rc_; } while (0)
 
 /* Count accesses actually dispatched, including failed device accesses. */

@@ -202,6 +202,8 @@ int trident_backend_prepare(void)
         return display_rc = remember(TRI_STEP_RESOURCES, TRI_E_RESOURCE);
     int rc = trident_pci_validate(&r->pci);
     if (rc) return display_rc = remember(TRI_STEP_RESOURCES, rc);
+    if (!device.res) device.settings.ge = TRI_GE_DEFAULT;
+    device.settings.vram_bytes = TRI_VRAM_LIMIT_BYTES;
     device.settings.ram_fallback = r->ram_fallback;
     device.present_method = TRI_PRESENT_DWORD_GAP; /* diagnostic choice only */
     device.write_gap_ns = TRI_WRITE_GAP_DEFAULT_NS;
@@ -210,7 +212,8 @@ int trident_backend_prepare(void)
 
     if (!device.active || r->client_surface.format != TRI_FMT_INDEX8) {
         struct tri_mode provisional = tri_modes[TRI_MODE_DEFAULT_ID - 1u];
-        if (r->ram_fallback || device.settings.no_accel)
+        bool ge_mode = (device.settings.ge & TRI_GE_BASE) && provisional.bpp == 8;
+        if ((r->ram_fallback && !ge_mode) || device.settings.no_accel || provisional.bpp == 24)
             provisional.display_width = provisional.hd;
         else {
             provisional.display_width = TRI_PITCH;
@@ -556,6 +559,7 @@ int tri_hal_mode(u32 id)
     struct tri_mode prepared;
     int rc = tri_mode_prepare(&device, candidate, &prepared);
     if (rc) return hal_rc(rc);
+    trident_draw_drop(&device, true);
     /* Caller-owned diagnostic offscreen surfaces must be released first;
      * F5 refuses a reset with live consumers. No new allocation owner here. */
     for (struct tri_vram_block *b = device.vram.blocks; b; b = b->next)

@@ -70,6 +70,7 @@ int tri_mode_set(struct trident_device *d, const struct tri_mode *m)
     return 0;
 }
 int tri_sync(struct trident_device *d) { return 0; }
+void trident_draw_drop(struct trident_device *d, bool pull) {}
 static int stop_error;
 int tri_video_stop(struct trident_device *d, bool release) { return stop_error; }
 int tri_vram_free(struct trident_device *d, struct tri_vram_block *b) { return 0; }

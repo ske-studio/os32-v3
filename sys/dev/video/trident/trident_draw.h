@@ -8,6 +8,11 @@ struct tri_draw {
     struct layer_head *layers;
     struct tri_surface surface;
     struct gfx2_surf ram;
+    u32 mode_id;
+    struct tri_vram_block block;
+    struct tri_surface v;
+    struct GfxSyncCtx *vsync;
+    struct { u16 l, r; } stale[TRI_HEIGHT];
 };
 
 #endif

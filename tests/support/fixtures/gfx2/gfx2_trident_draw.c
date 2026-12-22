@@ -645,6 +645,10 @@ static void boot_test(void)
 }
 #endif
 
+#ifdef TRI_GE_TEST
+static void test_ge(u32 a, u32 gen, u32 display);
+#endif
+
 void _start(void)
 {
     pc98_base_init();
@@ -681,6 +685,9 @@ void _start(void)
 #endif
     gfx_prepare_backend();
     gfx_client_to_gshell();
+#ifdef TRI_GE_TEST
+    if (TRI_GE_TEST) diag->context->settings.ge = TRI_GE_TEST;
+#endif
 #ifdef TRI_REALLOC_FAIL
     fail_page_alloc = page_allocs + 1;
     gfx_enter_for(owner, 1, &a, &gen);
@@ -711,6 +718,9 @@ void _start(void)
         gfx2_mode_get(a, 0, GFX2_FMT_INDEX8, 1, &m) || m.reserved) pc98_host_exit(6);
 #ifdef TRI_LAYER_TEST
     test_layer(a, display);
+#endif
+#ifdef TRI_GE_TEST
+    test_ge(a, gen, display);
 #endif
     if (TRI_DIRECT) {
         if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(4);
