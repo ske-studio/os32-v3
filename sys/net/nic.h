@@ -98,9 +98,6 @@ int net_nic_poll_once(void);
  * before locking; then take a frame and restore IF.
  * SFS reset discards only its own queue. */
 int net_rx_take(u16 protocol, void *out, u32 cap, u32 *len);
-/* Link only. Scan queued frames oldest first under IF=0, without polling. */
-int net_rx_take_match(u16 protocol, int (*match)(const u8 *frame, u32 len),
-                      void *out, u32 cap, u32 *len);
 /* Queued frames only; caller holds IF=0. */
 u32 net_link_free_slots(void);
 u32 net_rx_queued(u16 protocol);

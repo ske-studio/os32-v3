@@ -19174,22 +19174,21 @@ mutations = [
 
 [[check]]
 id = "lan_bulk_queue"
-spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "E0b の欠けの補い (2026-12-19、PM 決定、設計者 astra)（2026-12-20 取り下げ、縮めの節を見よ）" }
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "3　四つの削除単位" }
 subsystem = "system"
 level = "L1"
 sources = ["sys/net/nic_rx.c", "sys/net/nic.h", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "tests/support/fixtures/lan_bulk_queue_host.c"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "23 枠の順序・選択解放・再利用と SFS の独立した FIFO を確認"
+expect = "link 23 枠と SFS 4 枠の FIFO の満杯・折返し・コピー中の取り出し・容量不足・リセットを確認"
 limits = "実機、link と NIC の統合は後段"
 gates = ["push", "main"]
 mutations = [
     { id = "sfs_count", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "return LINK_SLOTS - link_queue.count", new = "return LINK_SLOTS - sfs_queue.count", fail = "bulk queue mismatch" },
-    { id = "lose_order", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "q->order[i] = q->order[i + 1]", new = "q->order[i] = q->order[i]", fail = "bulk queue mismatch" },
-    { id = "accept_sfs_match", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "protocol != NET_RX_LINK || !match", new = "!match", fail = "bulk queue mismatch" },
-    { id = "lose_free_slot", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "q->order[slots - 1] = slot", new = "q->order[slots - 1] = 0", fail = "bulk queue mismatch" },
-    { id = "skip_reset_order", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "i++) q->order[i] = i", new = "i++) q->order[i] = (i + 1) % slots", fail = "bulk queue mismatch" },
+    { id = "wrong_tail", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "(q->head + q->count) % q->slots", new = "q->count", fail = "bulk queue mismatch" },
+    { id = "skip_advance", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "(slot + 1) % q->slots", new = "slot", fail = "bulk queue mismatch" },
+    { id = "skip_reset_head", config = "local", when = "after_build", replace = "sys/net/nic_rx.c", old = "q->head = 0;", new = "(void)q;", fail = "bulk queue mismatch" },
 ]
 
 [[check]]

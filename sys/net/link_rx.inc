@@ -256,20 +256,15 @@ static void link_dispatch(const u8 *f, unsigned int flen)
     }
 }
 
-static void link_rx_pump(int rescue)
+static void link_rx_pump(void)
 {
     int n;
-    for (n = 0; n < (rescue ? 1 : LINK_RX_BUDGET); n++) {
+    for (n = 0; n < LINK_RX_BUDGET; n++) {
         u32 len = 0;
         if (!net_rx_queued(NET_RX_LINK)) break;
         if (!tick_budget_take(tick_budget_cnt(IRQ0_SLOT_BUDGET_US / 2),
                               tick_budget_cnt(NET_TAIL_RX_US))) break;
-        int rc;
-        if (rescue)
-            rc = net_rx_take_match(NET_RX_LINK, link_legacy_op, link_rxbuf,
-                                   sizeof(link_rxbuf), &len);
-        else
-            rc = net_rx_take(NET_RX_LINK, link_rxbuf, sizeof(link_rxbuf), &len);
+        int rc = net_rx_take(NET_RX_LINK, link_rxbuf, sizeof(link_rxbuf), &len);
         if (rc != 0) break;
         BULK_OBSERVE(unsigned long long copy_start = bulk_stamp();)
         link_dispatch(link_rxbuf, len);
