@@ -10,10 +10,7 @@ static struct {
     char text[2 * IME_COMMIT_CAP];
     struct {
         char yomi[37], surf[32];
-    } head[KKC_MAX_SEG];
-    KkcSeg initial[KKC_MAX_SEG];
-    int initial_count;
-    char original[2 * IME_COMMIT_CAP];
+    } head[KKC_MAX_SEG];            /* What to learn; empty unless the user chose it. */
     u8 cut[KKC_MAX_CHARS + 1];
 } bun;
 
@@ -43,13 +40,6 @@ static void bun_focus(int i)
     g_ime.page = g_ime.candidate_idx / g_ime.per_page;
 }
 
-static void bun_head(int i, int index)
-{
-    if (kkc_head(ime_kkc_active(), index, bun.head[i].yomi, sizeof(bun.head[i].yomi),
-                 bun.head[i].surf, sizeof(bun.head[i].surf)) < 0)
-        bun.head[i].yomi[0] = 0;
-}
-
 /* Stage the suffix until every surface fits. convert invalidates the
  * Rust list even on failure, so retain the last successful constraints. */
 static int bun_convert(Kkc *k, const u8 *cut, int from)
@@ -73,8 +63,7 @@ static int bun_convert(Kkc *k, const u8 *cut, int from)
         bun.seg[i] = seg[i];
         bun.offset[i + 1] = bun.offset[i] + kstrlen(text + bun.offset[i]) + 1;
         bun.choice[i] = 0;
-        kkc_cands(k, i);
-        bun_head(i, 0);
+        bun.head[i].yomi[0] = 0;
     }
     return 1;
 }
@@ -109,9 +98,6 @@ static int bun_start(void)
     fep_store_user_scan(&g_ime.store, g_ime.kana_buf, bun_add, k);
     if (!bun_convert(k, cut, 0)) return 0;
     bun.first = 0;
-    bun.initial_count = bun.count;
-    kmemcpy(bun.initial, bun.seg, bun.count * sizeof(KkcSeg));
-    kmemcpy(bun.original, bun.text, bun.offset[bun.count]);
     bun_focus(0);
     g_ime.convert_len = 0;
     g_ime.converting = IME_BUNSETSU;
@@ -144,7 +130,10 @@ static int bun_select(int index)
     char text[IME_COMMIT_CAP];
     int n = kkc_text(ime_kkc_active(), index, text, sizeof(text));
     if (!bun_replace(text, n, index)) return 0;
-    bun_head(bun.focus, index);
+    int i = bun.focus;
+    if (!index || kkc_head(ime_kkc_active(), index, bun.head[i].yomi, sizeof(bun.head[i].yomi),
+                           bun.head[i].surf, sizeof(bun.head[i].surf)) < 0)
+        bun.head[i].yomi[0] = 0;
     return 1;
 }
 
@@ -190,18 +179,9 @@ static void bun_post(u8 key)
         if (key == KEY_F8) post_halfwidth(kana);
         else kstrcpy(text, kana);
     }
-    if (bun_replace(text, kstrlen(text), 0)) bun.head[i].yomi[0] = 0;
-}
-
-static int bun_changed(int i)
-{
-    const char *p = bun.original;
-    for (int j = 0; j < bun.initial_count; j++) {
-        if (bun.initial[j].start == bun.seg[i].start && bun.initial[j].end == bun.seg[i].end)
-            return kstrcmp(p, bun.text + bun.offset[i]) != 0;
-        p += kstrlen(p) + 1;
-    }
-    return 1;
+    /* The last two candidates are the kana forms; SPACE then wraps to the first. */
+    int kana = key == KEY_NFER || key == KEY_F6 ? 2 : 1;
+    if (bun_replace(text, kstrlen(text), g_ime.result_count - kana)) bun.head[i].yomi[0] = 0;
 }
 
 /* Consume the corresponding reading too, so ESC after a split cannot
@@ -214,7 +194,7 @@ static void bun_commit(int limit)
     for (; i < limit; i++) {
         int n = bun.offset[i + 1] - bun.offset[i] - 1;
         if (g_ime.commit_len + n >= (int)sizeof(g_ime.commit_buf)) break;
-        if (bun_changed(i) && bun.head[i].yomi[0] && kstrcmp(bun.head[i].yomi, bun.head[i].surf))
+        if (bun.head[i].yomi[0] && kstrcmp(bun.head[i].yomi, bun.head[i].surf))
             fep_store_learn(&g_ime.store, bun.head[i].yomi, bun.head[i].surf);
         kmemcpy(g_ime.commit_buf + g_ime.commit_len, bun.text + bun.offset[i], n);
         g_ime.commit_len += n;

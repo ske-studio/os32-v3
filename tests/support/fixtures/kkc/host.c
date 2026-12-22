@@ -86,7 +86,7 @@ static int sentence(void)
 static int whole_word(void)
 {
     Kkc *k = P2V(small.phys);
-    const u8 y[] = "でかい", part[] = "かった";
+    const u8 y[] = "でかい", part[] = "かった", mid[] = "となる";
     KkcSeg seg[KKC_MAX_SEG];
     u8 cut[128] = {0};
     char text[64];
@@ -94,7 +94,12 @@ static int whole_word(void)
     CHECK(kkc_convert(k, cut, seg, KKC_MAX_SEG) == 1 && seg[0].end == 3);
     cut[1] = 1;
     CHECK(kkc_convert(k, cut, seg, KKC_MAX_SEG) == 2 && seg[0].end == 1);
-    cut[1] = 0;
+    cut[1] = cut[2] = 2;
+    CHECK(kkc_convert(k, cut, seg, KKC_MAX_SEG) == 1 && kkc_cands(k, 0) > 0);
+    CHECK(kkc_text(k, 0, text, sizeof(text)) > 0 && !kstrcmp(text, "デカい"));
+    cut[1] = cut[2] = 0;
+    CHECK(kkc_feed(k, mid, sizeof(mid) - 1) == 3);
+    CHECK(kkc_convert(k, cut, seg, KKC_MAX_SEG) == 2);
     CHECK(kkc_feed(k, part, sizeof(part) - 1) == 3);
     CHECK(kkc_convert(k, cut, seg, KKC_MAX_SEG) == 1 && kkc_cands(k, 0) > 0);
     CHECK(kkc_text(k, 0, text, sizeof(text)) > 0 && !kstrcmp(text, "買った"));

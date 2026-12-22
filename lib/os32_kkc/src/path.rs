@@ -19,6 +19,10 @@ pub struct Path {
     pub segments: [KkcSeg; 24],
 }
 
+/// 割った経路よりこれ以上高い 1 語は選ばない。よく使う 3000 語で割れる語が 102 → 8、
+/// 助詞から打つ例で最初に崩れる差は約 1650 (はまだ)。
+const WHOLE: i32 = 1250;
+
 fn boundary(a: u8, b: u8, both_unknown: bool) -> bool {
     b & 1 != 0 && a & 2 == 0 && a & b & 4 == 0 && !(a & 8 != 0 && b & 16 != 0) && !both_unknown
 }
@@ -118,19 +122,19 @@ impl Path {
         }
         self.words[..self.count].reverse();
         let mut ns = 0;
+        let mut natural = 0;
         let mut prev = 0;
         for &i in &self.words[..self.count] {
             let nd = g.nodes[i as usize];
             let p = nd.start as usize;
-            if p == 0
-                || cut[p] == 1
-                || (cut[p] == 0
-                    && boundary(
-                        prev,
-                        t.flags(nd.left),
-                        g.codes[p - 1] == 0 && g.codes[p] == 0,
-                    ))
-            {
+            let splits = p != 0
+                && boundary(
+                    prev,
+                    t.flags(nd.left),
+                    g.codes[p - 1] == 0 && g.codes[p] == 0,
+                );
+            natural += splits as usize;
+            if p == 0 || cut[p] == 1 || (cut[p] == 0 && splits) {
                 if ns == self.segments.len() {
                     return Err(FULL);
                 }
@@ -147,8 +151,10 @@ impl Path {
             prev = t.flags(nd.right);
         }
         // 全体が辞書の 1 語なら文節に割らない (はし→は|し、でかい→で|書い を防ぐ)。
-        if ns > 1 && !cut[1..g.n].contains(&1) {
-            let mut min = (i32::MAX, NONE);
+        // 文の途中から打った「と|なる」「は|まだ」を隣る・浜田にしない上限を置く。
+        if natural > 0 && !cut[1..g.n].contains(&1) {
+            let tail = g.nodes[self.words[self.count - 1] as usize];
+            let mut min = (tail.total + t.cost(tail.right, 0) + WHOLE, NONE);
             for i in g.ending(g.n) {
                 let nd = g.nodes[i];
                 if nd.start != 0 {

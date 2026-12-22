@@ -98,7 +98,7 @@ int probe(void)
         CHECK(send_key(KEY_RETURN << 8, "あ井") && !learns);
         CHECK(type_keys("aia ") && key(KEY_SPACE) && move_focus(KEY_RIGHT));
         CHECK(key(KEY_RIGHT) && move_focus(KEY_LEFT) && g_ime.candidate_idx == 2);
-        CHECK(move_focus(KEY_RIGHT) && send_key(KEY_DOWN << 8, "亜愛情") && learns == 2);
+        CHECK(move_focus(KEY_RIGHT) && send_key(KEY_DOWN << 8, "亜愛情") && learns == 1);
         learns = 0;
         CHECK(type_keys("aia ") && send_key(KEY_DOWN << 8, "あ") && bun.first == 1);
         CHECK(key(KEY_RIGHT) && key(KEY_F10) && send_key(KEY_RETURN << 8, "ia"));
@@ -113,6 +113,8 @@ int probe(void)
                 CHECK(key(post[j]) && g_ime.state == IME_ST_CONVERT);
                 CHECK(send_key(KEY_RETURN << 8, forms[j]) && !learns);
             }
+            CHECK(type_keys("ai ") && key(KEY_F7) && key(KEY_SPACE) && !g_ime.candidate_idx);
+            CHECK(send_key(KEY_RETURN << 8, "あ井") && !learns);
             CHECK(type_keys("ai ") && key(KEY_UP) && key(KEY_UP));
             CHECK(send_key(KEY_RETURN << 8, "ア井") && !learns);
             CHECK(type_keys("ai ") && key(KEY_UP) && move_focus(KEY_RIGHT));

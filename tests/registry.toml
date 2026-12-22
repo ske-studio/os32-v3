@@ -19687,7 +19687,7 @@ mutations = [
     { id = "kkc_bits_be", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/conn.rs", old = "let word = le32(d, p) as u32;", new = "let word = (le32(d, p) as u32).swap_bytes();", fail = "connection " },
     { id = "kkc_rank", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/conn.rs", old = "row * self.groups + col / 64", new = "row * self.groups + col / 64 + 1", fail = "connection " },
     { id = "kkc_particle", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/user.rs", old = "independent && latest", new = "latest", fail = "particle path" },
-    { id = "kkc_whole_word", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/path.rs", old = "if ns > 1 &&", new = "if ns > 24 &&", fail = "whole word" },
+    { id = "kkc_whole_word", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/path.rs", old = "if natural > 0 &&", new = "if natural > 24 &&", fail = "whole word" },
 ]
 
 [[check]]
@@ -19739,7 +19739,7 @@ expect = "CUI と GUI で文節移動・伸縮・部分確定・後変換・学�
 limits = "固定の格子。実辞書と画面はゲストで確認"
 gates = ["push", "main"]
 mutations = [
-    { id = "always_learn", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_bunsetsu.inc", old = "if (bun_changed(i) && bun.head[i].yomi[0] && kstrcmp(bun.head[i].yomi, bun.head[i].surf))", new = "if (1)", fail = "IME conversion mismatch" },
+    { id = "always_learn", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_bunsetsu.inc", old = "if (bun.head[i].yomi[0] && kstrcmp(bun.head[i].yomi, bun.head[i].surf))", new = "if (1)", fail = "IME conversion mismatch" },
     { id = "ignore_shift", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime.c", old = "g_ime.key_shift = (keydata >> 16) & 1;", new = "g_ime.key_shift = 0;", fail = "IME conversion mismatch" },
     { id = "convert_short_prefix", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_bunsetsu.inc", old = "g_ime.kana_len) <= 0)", new = "g_ime.kana_len) == 0)", fail = "IME conversion mismatch" },
 ]
