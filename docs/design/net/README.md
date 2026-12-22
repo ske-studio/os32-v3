@@ -34,7 +34,7 @@ cdinst ─ /cd0 ─ iso9660 ─ netcd ─ SFS block ─────┤ NIC 共�
 - 受信と状態機械を進めるのは前景の協調点だけ。IRQ0 (tick) と装置の IRQ は前景に頼む印を立てるだけで、IRQ から link・lan.mod・VFS へ呼び戻さない。
 - 書き込みの許可はホストの `--allow-write` だけ。暗号・認証・送り手の許可リストは足さない ([POLICY_DEV](../../POLICY_DEV.md) §10)。接続の推奨 (普段の LAN と分けた口から 1 対 1) はリポジトリの README。
 - NP21/W は既定で HostDrv が `/host`。LAN の SFS の試験は LGY-98 の上で同じ SFS を通す。
-- シリアル版 SFS (`sfs run` の UART) は形式を変えずに逃げ道として残す。link と LAN 版 SFS を 1 本に寄せる計画は `docs/tasks/network/TASK_LAN_BULK.md` (設計済み・未実装)。それまでは 2 本が並ぶ。
+- シリアル版 SFS (`sfs run` の UART) は形式を変えずに逃げ道として残す。link と LAN 版 SFS を 1 本に寄せる計画は `docs/tasks/network/TASK_LAN_BULK.md`。段 D で link に一括転送を組み込み、常駐 /host の切替は PowerMac が段 7、PC-98 が段 8。
 
 ### 誤りの番号 (`sdk/include/os32/os32_kapi_shared.h`)
 

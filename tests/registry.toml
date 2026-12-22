@@ -19630,3 +19630,29 @@ mutations = [
     { id = "stale_raw", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime.c", old = "ime_delivery_clear();\n    ime_spell_reset();", new = "ime_delivery_clear();", fail = "IME conversion mismatch" },
     { id = "short_commit", config = "pc98", when = "after_build", replace = "userland/gshell/src/fep.rs", old = "const COMMIT_MAX: usize = 256;", new = "const COMMIT_MAX: usize = 128;", fail = "WM commit truncated" },
 ]
+
+[[check]]
+id = "lan_bulk_link"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "欠けの補い 5 (段 D・7 の境目)" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/net/link.c", "sys/net/link.h", "sys/net/link_bulk.inc", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/bulk_wire.h", "sys/net/bulk_rx.h", "sys/net/bulk_rx.c", "sys/net/link_notify.c", "sys/kern/kstring_c.c", "sys/include/endian_le.h", "tools/host_bulk.py", "tests/support/fixtures/lan_bulk_link_host.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+x86_seconds = { pc98 = 5 }
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "link と BulkLedger の間で内容・枠数・再送・ACK と CLOSE の順・期限・rid の分離と終端を照合する"
+limits = "時計、NIC、ファイルは模型。VFS と実機は範囲外"
+gates = ["push", "main"]
+mutations = [
+    { id = "request_again", config = "pc98", when = "after_build", replace = "sys/net/link_host_api.inc", old = "e->req_acked = state == LINK_H_BULK;", new = "e->req_acked = 0;", fail = "bulk link mismatch" },
+    { id = "rx_ack", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.tx_ok && xb_send", new = "xb_send", fail = "bulk link mismatch" },
+    { id = "duplicate_progress", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "if (before != rx->recv_bits)", new = "(void)before;", fail = "bulk link mismatch" },
+    { id = "open_once", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "if (xb.open_sent && (i32)(xb_now - xb.due_us) < 0)", new = "if (xb.open_sent && (xb.phase == XB_OPEN || (i32)(xb_now - xb.due_us) < 0))", fail = "bulk link mismatch" },
+    { id = "no_read_close", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.phase = XB_CLOSE;", new = "xb.phase = XB_RUN;", fail = "bulk link mismatch" },
+    { id = "id_as_rid", config = "pc98", when = "after_build", replace = "sys/net/link_rx.inc", old = "link_bulk_rx(op, rid, pl, plen);", new = "e = link_by_rid(rid); if (e) e->last_rx_tick = link_platform_now(); link_bulk_rx(op, rid, pl, plen);", fail = "bulk link mismatch" },
+    { id = "bulk_spin", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "if (bulk > 0 ||", new = "if (bulk != 0 ||", fail = "bulk link mismatch" },
+    { id = "fixed_slots", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "slots < LINK_BULK_SLOTS ? slots : LINK_BULK_SLOTS", new = "LINK_BULK_SLOTS", fail = "bulk link mismatch" },
+    { id = "sticky_refusal", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.refused = 0;", new = "(void)0;", fail = "bulk link mismatch" },
+    { id = "close_first", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.phase == XB_CLOSE && !rx->pending", new = "xb.phase == XB_CLOSE", fail = "bulk link mismatch" },
+]

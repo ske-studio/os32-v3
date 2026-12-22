@@ -32,6 +32,7 @@ void *kmemset(void *d, int c, u32 n)
     return d;
 }
 u32 link_platform_now(void) { return ticks; }
+int io_clock_us(u32 *lo, u32 *hi) { *lo = link_platform_now() * 10000; *hi = 0; return 0; }
 u32 link_platform_lock(void) { return 0; }
 void link_platform_unlock(u32 saved) {}
 void link_platform_session(u32 generation) {}
@@ -41,6 +42,7 @@ int tick_budget_take(u32 share, u32 tail) { return 1; }
 int host_mailbox_put(u32 gen, u16 svc, u16 kind, const void *p, u16 n, int alive) { return 0; }
 struct perf_info net_perf(void) { return (struct perf_info){ .deadline = { PERF_TICKS, LINK_RTO_TICKS } }; }
 int net_mac(u8 out[6]) { kmemcpy(out, mac, 6); return 0; }
+u32 net_link_free_slots(void) { return !rxlen; }
 u32 net_rx_credit_bytes(void) { return 16384; }
 u32 net_rx_queued(u16 protocol) { return !!rxlen; }
 int net_rx_take(u16 protocol, void *p, u32 cap, u32 *len)

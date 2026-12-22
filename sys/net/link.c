@@ -302,6 +302,7 @@ static void link_resync(void)
         link_start_hello(link_sess, (u16)(link_epoch + 1));
 }
 
+#include "link_bulk.inc"
 #include "link_rx.inc"
 
 /* ======================================================================== */
@@ -557,6 +558,7 @@ static int link_deadline_step(enum link_step step);
 int link_dispatch_fg(u32 rx_limit)
 {
     if (!link_ready) return IO_WAIT;
+    if (link_bulk_live()) xb_now = bulk_now();
     int worked = 0;
     while (rx_limit-- && net_rx_queued(NET_RX_LINK)) {
         u32 len;
@@ -581,9 +583,12 @@ int link_dispatch_fg(u32 rx_limit)
             if (rc) { worked = 1; break; }
         }
     }
+    int bulk = tx_refused ? 0 : link_bulk_one();
+    if (bulk < 0) { link_tx_deferred++; tx_refused = 1; }
+    else worked |= bulk;
     if (net_rx_queued(NET_RX_LINK) || link_deadline_step(LINK_PROBE) ||
         link_timer_step(LINK_PROBE)) return IO_MORE;
-    if (!tx_refused && link_tx_pending()) return IO_MORE;
+    if (bulk > 0 || (!tx_refused && link_tx_pending())) return IO_MORE;
     if (notify == IO_MORE) return IO_MORE;
     if (tx_refused || notify < 0) return IO_WAIT;
     return worked ? IO_DONE : IO_WAIT;

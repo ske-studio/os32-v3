@@ -35,6 +35,7 @@ int sysconfig_get_int(const char *p, const char *key, int def)
 }
 int sysconfig_get_str(const char *p, const char *key, char *out, int cap) { return 0; }
 u32 link_platform_now(void) { return now; }
+int io_clock_us(u32 *lo, u32 *hi) { *lo = link_platform_now() * 10000; *hi = 0; return 0; }
 u32 link_platform_lock(void) { return irq_save(); }
 void link_platform_unlock(u32 f) { irq_restore(f); }
 int link_platform_tick_register(void (*fn)(void)) { return 0; }

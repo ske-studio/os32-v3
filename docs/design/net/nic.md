@@ -40,7 +40,7 @@
 
 ## 受信を誰がいつ進めるか
 
-- `IO_SVC_NET_RX` と直接の poll は `progress_fg()` を共用する。装置 → demux → link の FIFO 受信 → 期限 → 再送タイマ → 通知 → 送信の順に各段を一度実行する。装置は `fg_service` があればそれを使い、なければ `poll` を使う。NE2K 単独 BH の batch 内は demux だけを進める。
+- `IO_SVC_NET_RX` と直接の poll は `progress_fg()` を共用する。装置 → demux → link の FIFO 受信 → 期限 → 再送タイマ → 通知 → 制御または通常送信 → 一括転送の順に各段を一度実行する。装置は `fg_service` があればそれを使い、なければ `poll` を使う。NE2K 単独 BH の batch 内は demux だけを進める。
 - provider では装置の残りを最大 1 単位に絞って戻し、demux に同じ slice を渡す。直接なら demux 用に同じ時間・件数の予算を取り直す。時間切れでも先頭 1 枚を引き取れる。link 受信は provider で 1 枚、直接なら demux 枚数と 1 の大きい方まで。以後の各段は残り時間によらず最大 1 件。
 - 開始できた巡で pending と link_due を消す。処理中の新着は再要求する。終了時は保留 poll と reset を片付け、所有解除後に unbind する。
 - tick の `net_jiffy()` (IRQ0) は link を進めない。`net_tick()` で poll だけの NIC の poll と受信の予約をし、`link_due` を立てて `io_request(IO_SVC_NET_RX)` で前景に頼むだけ。IRQ の中の振り分けと link の救いは無い (LAN_BULK 縮め 段 1a、[LAN_BULK_DESIGN](../../decisions/network/LAN_BULK_DESIGN.md))。前景が長く協調点に戻らない間は link は進まず、戻った時に期限を評価する。

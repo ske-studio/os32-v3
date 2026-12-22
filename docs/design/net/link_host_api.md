@@ -1,7 +1,7 @@
 # sys/net/link_host_api.inc — Host Services の非同期の口 (KAPI v51 の実体) と、要求ごとの期限
 
 > 状態: **現行 (2026-11-18)** — 出所: NET_HOSTSVC_DESIGN・TASK_NET_HOSTSVC (要約して移した)
-ソース: `sys/net/link_host_api.inc` (`sys/net/link.c` が取り込む)・`sys/net/link.h`・`sys/net/link_rx.inc`・`sys/kapi/kapi_host.c`・`sdk/include/os32/os32_kapi_shared.h`
+ソース: `sys/net/link_host_api.inc` (`sys/net/link.c` が取り込む)・`sys/net/link.h`・`sys/net/link_rx.inc`・`sys/net/link_bulk.inc`・`sys/kapi/kapi_host.c`・`sdk/include/os32/os32_kapi_shared.h`
 
 KAPI の `host_open`・`host_status`・`host_read`・`host_write`・`host_close` の実体。どれも待たない。
 プロトコルを進めるのは前景の一巡の `link_dispatch_fg()` (NIC 共用層の `IO_SVC_NET_RX` または直接の poll から、[nic](nic.md)) で、ここは状態を読み書きし、`host_open`・`host_write`・`host_close` だけが送信をその場で 1 回試す (`link_tx_kick`)。IRQ からは進めない。CPL3 のポインタの検査と写しは `sys/kapi/kapi_host.c` が行う。
@@ -38,3 +38,8 @@ KAPI の `host_open`・`host_status`・`host_read`・`host_write`・`host_close`
 ## 確かめ
 
 - `test_hostsvc_link_api.py (旧版 632fbb33fbfa)` (本物の API と期限の hook: UP でない open・期限切れの各口が `HOSTDOWN`、ハンドルごとの期限)・`test_hostsvc_link_core.py`・`test_host_lib.py` (`host_lib_host.c`)。
+
+
+## カーネルの一括転送
+
+`link_bulk_start` は通常要求と `link_slot_pick`・`link_slot_commit` を共用する。owner 0 の BULK は要求の再送・STATUS を出さず、100 tick の期限と RELEASE を共用する。同時に 1 転送で、呼び手はバッファを保持し、`link_bulk_poll` が AGAIN 以外を返したら成否とも `link_host_close(h, 0)` で返却する。poll がバイト数を書き込むのは成功時だけ。KAPI には公開しない。進捗と再送は [LAN_BULK_DESIGN の欠けの補い 5](../../decisions/network/LAN_BULK_DESIGN.md) を参照。

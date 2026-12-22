@@ -17,6 +17,7 @@ enum { SESSION = 3, EPOCH = 4 };
 u32 link_platform_lock(void) { return irq_save(); }
 void link_platform_unlock(u32 flags) { irq_restore(flags); }
 u32 link_platform_now(void) { return now; }
+int io_clock_us(u32 *lo, u32 *hi) { *lo = now * 10000; *hi = 0; return 0; }
 u32 tick_clock_ms(void) { return now * 10; }
 u32 tick_budget_cnt(u32 us) { return us; }
 int tick_budget_take(u32 share, u32 tail) { return 1; }
