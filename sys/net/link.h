@@ -133,6 +133,18 @@
 #define LINK_H_RESP         2
 #define LINK_H_DONE         3
 #define LINK_H_STALE        4
+#define LINK_H_BULK         5
+
+/* One foreground transfer. Keep buf until link_host_close(h, 0). */
+struct link_bulk_req {
+    u8 write, flags;
+    u16 path_len;
+    const char *path;
+    u8 *buf;
+    u32 offset, size;
+};
+i32 link_bulk_start(const struct link_bulk_req *q);
+i32 link_bulk_poll(i32 h, u32 *done);
 
 /* ---- セッションの状態 -------------------------------------------------- */
 #define LINK_S_DOWN         0       /* 未確立 (SYN を出す) */

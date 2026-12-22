@@ -8,6 +8,12 @@
 static int link_paylen_ok(u8 op, u8 flags, u16 plen)
 {
     switch (op) {
+    case LINK_OP_OPENED:    return plen >= sizeof(struct bulk_opened) &&
+                                   plen <= sizeof(struct bulk_opened) + BULK_DATA_SIZE;
+    case LINK_OP_BULK_DATA: return plen == sizeof(struct bulk_data);
+    case LINK_OP_BULK_ACK:  return plen == sizeof(struct bulk_ack);
+    case LINK_OP_CLOSED:    return plen == sizeof(struct bulk_closed);
+    case LINK_OP_PROBE:     return plen == sizeof(struct bulk_probe);
     case LINK_OP_HELLO:
         if (flags == LINK_HS_SYN || flags == LINK_HS_CONFIRM) return plen == 0;
         if (flags == LINK_HS_SYNACK) return plen == LINK_HELLO_SA_LEN || plen == LINK_HELLO_SA_EXT_LEN;
@@ -173,6 +179,15 @@ static void link_dispatch(const u8 *f, unsigned int flen)
     }
 
     switch (op) {
+    case LINK_OP_OPENED:
+        e = link_by_rid(rid);
+        if (!e || e->state != LINK_H_BULK) { link_rx_dropped++; break; }
+        link_bulk_opened(e, pl, plen);
+        break;
+    case LINK_OP_BULK_DATA: case LINK_OP_BULK_ACK:
+    case LINK_OP_CLOSED: case LINK_OP_PROBE:
+        link_bulk_rx(op, rid, pl, plen);
+        break;
     case LINK_OP_NOTIFY:
         if (rid != LINK_NOTIFY_RID) { link_rx_dropped++; break; }
         link_notify_rx(seq, pl, plen);

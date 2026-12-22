@@ -46,7 +46,7 @@ C 構造体の配置に頼らない (`LINK_OFF_*`)。payload は最大 `LINK_MAX
 | FS_META (19) | OS32→Host | 12〜1400 | メタデータ操作 |
 | FS_RESULT (20) | Host→OS32 | 12〜1400 | メタデータ操作の結果 |
 
-op 12〜20 は flags・seq・ack が 0。OPEN/OPENED と FS_META/FS_RESULT は通常要求と共用の要求番号を rid に入れ、他は非 0 の転送 ID を入れる。受信枠数は転送中固定。段 4b でホスト側を結線し、LIST での広告はゲスト対応時に始める。
+op 12〜20 は flags・seq・ack が 0。OPEN/OPENED と FS_META/FS_RESULT は通常要求と共用の要求番号を rid に入れ、他は非 0 の転送 ID を入れる。受信枠数は転送中固定。段 4b でホスト、段 D でゲストの op 12〜18 を結線する。LIST に os32.fs を広告しない。
 
 制御 RESPONSE の status はリンクの符号で、業務の値 (HTTP の 503・410 など、本文も付く) と混ざらない:
 `LINK_CTL_PROCESSING` (1) = 処理中、`LINK_CTL_TOMBSTONE` (2) = 結果を捨てた、`LINK_CTL_NO_SLOT` (3) = 受付枠が無い。
@@ -91,10 +91,11 @@ op 12〜20 は flags・seq・ack が 0。OPEN/OPENED と FS_META/FS_RESULT は�
 
 ## 5. ハンドルの状態機械 (OS32 側)
 
-状態は FREE / SENT / RESP / DONE / STALE (`LINK_H_*`)。
+状態は FREE / SENT / RESP / DONE / BULK / STALE (`LINK_H_*`)。
 
 | 事象 | 動作 |
 |---|---|
+| `link_bulk_start` | FREE → BULK。次の前景巡の末尾で OPEN を送る。OPENED は要求番号、以後の DATA・ACK・PROBE・CLOSED は転送 ID で照合する。終端まで BULK のまま |
 | `host_open` | FREE → SENT。REQUEST (seq 0) を出す |
 | 転送 ACK (flags 0) | REQUEST の再送を止める (SENT のまま)。WDATA なら次の seq へ |
 | 業務 RESPONSE | SENT → RESP。`length` = 0 なら DONE。重複は無視 |
@@ -102,7 +103,7 @@ op 12〜20 は flags・seq・ack が 0。OPEN/OPENED と FS_META/FS_RESULT は�
 | 制御 NO_SLOT | 未 ACK の RELEASE を**全部**立て直し、次の送信を制御側にしてから REQUEST を再送する (未達の RELEASE は閉じた別のハンドルの物でありうる) |
 | 制御 TOMBSTONE | ハンドルを STALE に (呼び手は close する) |
 | DATA (リングの持ち主の rid で、次の seq) | リングへ積み、累積 ACK。飛んだ seq は捨てて同じ ACK を出し直す (Go-Back-N)。持ち主でない・未知の rid は捨てる |
-| `host_close` / owner の終了 | 任意 → FREE (`gen` +1)。SENT / RESP / DONE からなら RELEASE を専用スロットへ。**STALE からは RELEASE を送らない** (旧 epoch の物は Agent が切り替えで捨てている) |
+| `host_close` / owner の終了 | 任意 → FREE (`gen` +1)。SENT / RESP / DONE / BULK からなら RELEASE を専用スロットへ。**STALE からは RELEASE を送らない** (旧 epoch の物は Agent が切り替えで捨てている) |
 | 専用スロットの RELEASE が未 ACK | そのスロットの `host_open` は `AGAIN` |
 
 - 生存確認: REQUEST が ACK 済みで RESPONSE が来ない、または本文が途中で止まったまま `LINK_PROBE_TICKS` (1 秒) フレームが来なければ STATUS を出す。
@@ -112,6 +113,6 @@ op 12〜20 は flags・seq・ack が 0。OPEN/OPENED と FS_META/FS_RESULT は�
 
 契機: REQUEST・WDATA の再送が `LINK_TRIES` (5) を超えた、RELEASE の再送が上限を超えた、STATUS が `LINK_PROBE_MAX` (5) 回続けて応えられなかった。
 
-- 生きているハンドル (SENT / RESP / DONE) を全部 STALE にし、保留の送信・制御・専用スロットの RELEASE・本文リングを捨てる。FREE は変えない。rid は戻さない。
+- 生きているハンドル (SENT / RESP / DONE / BULK) を全部 STALE にし、保留の送信・制御・専用スロットの RELEASE・本文リングを捨てる。FREE は変えない。rid は戻さない。
 - 同じ `sess` で `epoch + 1` の SYN を出す。`sess` が無い・epoch が 65535・rid が尽きた場合は新セッション (`sess` = 0、`epoch` = 1)。
 - 要求ごとの期限 (`HOSTDOWN`) はこれとは別で、セッションを張り直さない (`docs/design/net/link_host_api.md`)。
