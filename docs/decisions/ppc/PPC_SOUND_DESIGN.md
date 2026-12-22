@@ -2,7 +2,7 @@
 
 > 出所: fable 起草 (2 版)、Opus・sol のレビュー、Opus の採否と確認 (2026-12-23 確定)。往復の版は PM の作業置き場にあり、この文書が正。
 >
-> 状態: **現行 (2026-12-23)** — 設計だけ。実装は改めて指示があるまでしない (ユーザー 2026-12-22「設計だけ」)。段の状態は票 TASK_AV_HAL が持つ。
+> 状態: **現行 (2026-12-23)** — LAN_BULK の実装の後に S1 から着手 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」)。S1 は装置 0 のまま KAPI と診断を接続。起動確認待ち。段の状態は票 TASK_AV_HAL が持つ。
 
 2026-12-23、基点 main b97b327e0。設計だけ (リポジトリ不変・ビルドなし)。前提: シングルタスク・協調切替、整数演算だけ。
 手本の版 (docs/ppc/README.md): N = NetBSD 36eddebc、O = OpenBSD b907757a、F = FreeBSD 6eae951c。N・O の短い名は `sys/arch/macppc/dev/`、F の音は `sys/dev/sound/macio/`、F の dbdma.c は `sys/powerpc/powermac/`。

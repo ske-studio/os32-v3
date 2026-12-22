@@ -4,9 +4,10 @@
 #include "../../sys/hal/sound/snd2_refill_diag.h"
 #include "os32api.h"
 #include <string.h>
+#include "../../lib/le_internal.h"
 
 #define PERIOD 256
-static short samples[2 * PERIOD];
+static u8 samples[2 * PERIOD][2];
 
 static int playback(KernelAPI *api, u32 dev, const char *mode, u32 lead, u32 seconds)
 {
@@ -68,8 +69,8 @@ static int playback(KernelAPI *api, u32 dev, const char *mode, u32 lead, u32 sec
             frames = total - written;
             if (frames > PERIOD) frames = PERIOD;
             for (u32 i = 0; i < frames; ++i) {
-                samples[2*i] = sine[index];
-                samples[2*i+1] = ((written+i) % PERIOD) ? 0 : 10000 + ((written+i)/PERIOD) % 16000;
+                le_write16(samples[2*i], sine[index]);
+                le_write16(samples[2*i+1], ((written+i) % PERIOD) ? 0 : 10000 + ((written+i)/PERIOD) % 16000);
                 index += step;
                 if (fraction >= desc.fmt.rate - remainder) {
                     fraction -= desc.fmt.rate - remainder;
@@ -83,7 +84,7 @@ static int playback(KernelAPI *api, u32 dev, const char *mode, u32 lead, u32 sec
         if (latency && written >= capacity && !marked) {
             if (!mark_pending) mark_pending = api->kbd_trygetchar() == 'x';
             if (mark_pending) {
-                samples[2*sent+1] = -23456;
+                le_write16(samples[2*sent+1], -23456);
                 if (api->sys_time_now(&write_lo, &write_hi)) return 13;
             }
         }

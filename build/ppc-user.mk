@@ -19,6 +19,7 @@ PPC_GFX2_OBJ := $(addprefix $(PPC_USER_OUT)/gfx2/,$(PPC_GFX2_SRC:.c=.o))
 PPC_GFX2 := $(PPC_USER_OUT)/libos32gfx2.a
 ifeq ($(IMAGE),powermac)
 # Compile the shared diagnostic in the product set. KB_ROOT_BINS selects it for acceptance.
+all: $(PPC_USER_OUT)/snd2test.bin
 all: $(PPC_GFX2) $(PPC_USER_OUT)/gfx2ext.o $(PPC_USER_OUT)/gxlayer.o $(PPC_USER_OUT)/gxcur.o $(PPC_USER_OUT)/gxfull.o
 endif
 $(PPC_GFX2_OBJ): $(PPC_USER_OUT)/gfx2/%.o: %.c
@@ -228,7 +229,7 @@ $(PPC_USER_OUT)/imgview.elf: $(PPC_CLIENT_OBJ) $(PPC_GFX2)
 $(PPC_USER_OUT)/learnprb.o: userland/diag/learn_probe.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
-$(addprefix $(PPC_USER_OUT)/,gfx2ext.o gxlayer.o gxcur.o gxfull.o paldac.o): $(PPC_USER_OUT)/%.o: userland/diag/%.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+$(addprefix $(PPC_USER_OUT)/,gfx2ext.o gxlayer.o gxcur.o gxfull.o paldac.o pcm_test.o pcm_play.o): $(PPC_USER_OUT)/%.o: userland/diag/%.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
 $(PPC_USER_OUT)/gxcur.elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(PPC_GFX2)
@@ -286,6 +287,7 @@ PPC_USER_APPS += \
 	$(PPC_USER_OUT)/osriview \
 	$(PPC_USER_OUT)/snd2test \
 	$(PPC_GUIPROB) \
+	$(addprefix $(PPC_USER_OUT)/,pcm_test pcm_play) \
 	$(PPC_USER_OUT)/lanbench \
 	$(PPC_USER_OUT)/memstat \
 	$(PPC_USER_OUT)/atadeny \

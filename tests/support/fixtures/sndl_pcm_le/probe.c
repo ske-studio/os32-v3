@@ -6,7 +6,8 @@ void _start(void)
 {
     int32_t mix[] = {1, -514, -514, 1};
     int16_t pcm[4];
-    int rc = 0;
+    extern int stereo(void);
+    int rc = stereo();
     sndl_mix_finish(mix, pcm, 2);
     for (unsigned i = 0; i < sizeof source; ++i)
         if (((unsigned char *)pcm)[i] != source[i]) rc = 1;

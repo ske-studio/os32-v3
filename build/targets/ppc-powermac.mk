@@ -39,6 +39,7 @@ KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
 # The C-GUI acceptance root also carries term/sh and has no room for the bench.
 ifneq ($(PPC_C_GUI),1)
 KB_ROOT_BINS += $(KB_SH_OUT)/ime.bin
+KB_ROOT_BINS += $(KB_SH_OUT)/pcm_test.bin $(KB_SH_OUT)/pcm_play.bin
 KB_ROOT_BINS += $(KB_SH_OUT)/gfxmodes.bin $(KB_SH_OUT)/lanbench.bin $(KB_SH_OUT)/osriview.bin $(KB_SH_OUT)/imgconv.bin
 KB_ROOT_BINS += $(KB_SH_OUT)/imgview.bin
 endif

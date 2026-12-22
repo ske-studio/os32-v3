@@ -10,6 +10,7 @@
 /*                                                                          */
 /*    pcm_test          5 秒鳴らし、1 秒ごとに pcm_status を出して close      */
 /*    pcm_test short    1 frame だけ書いて close (drain の最短経路)           */
+/*    pcm_test tone <22050|44100> <left|right>   片側だけ 1kHz を 5 秒         */
 /*    pcm_test nodev    装置が無い機械で OS32_ERR_NOSYS が返ることの確認      */
 /*    pcm_test e4       専用診断像で共有 IRQ の 5 場面 (結果は serial)       */
 /*                                                                          */
@@ -17,6 +18,8 @@
 /* ======================================================================== */
 
 #include "os32api.h"
+#include <string.h>
+#include "../../lib/le_internal.h"
 #include "../../sys/dev/sound/cs4231/pcm_e4_wire.h"
 
 #define PCM_RATE        44100
@@ -31,10 +34,12 @@
 
 /* 1 frame = 左 s16 + 右 s16。**リトルエンディアンの並びそのまま**書く。 */
 struct pcm_frame {
-    short left;
-    short right;
+    u8 left[2];
+    u8 right[2];
 };
 
+static u32 rate = PCM_RATE;
+static enum { PATTERN, LEFT, RIGHT } channel;
 static short  sine_tab[PCM_SINE_LEN];
 static struct pcm_frame chunk[PCM_CHUNK];
 
@@ -75,12 +80,21 @@ int main(int argc, char **argv, KernelAPI *api)
         return rc == OS32_ERR_NOSYS ? 0 : 1;
     }
 
-    rc = api->pcm_open(PCM_RATE);
+    if (argc > 1 && !strcmp(argv[1], "tone")) {
+        if (argc != 4 || (strcmp(argv[2], "22050") && strcmp(argv[2], "44100")) ||
+            (strcmp(argv[3], "left") && strcmp(argv[3], "right"))) {
+            api->kprintf(0x41, "usage: pcm_test tone <22050|44100> <left|right>\n");
+            return 1;
+        }
+        rate = !strcmp(argv[2], "22050") ? 22050 : PCM_RATE;
+        channel = !strcmp(argv[3], "left") ? LEFT : RIGHT;
+    }
+    rc = api->pcm_open(rate);
     if (rc != 0) {
-        api->kprintf(0x41, "pcm_open(%d) -> %d\n", PCM_RATE, rc);
+        api->kprintf(0x41, "pcm_open(%d) -> %d\n", rate, rc);
         return 1;
     }
-    api->kprintf(0xE1, "pcm_open(%d) OK\n", PCM_RATE);
+    api->kprintf(0xE1, "pcm_open(%d) OK\n", rate);
 
     sine_init();
 
@@ -96,7 +110,7 @@ int main(int argc, char **argv, KernelAPI *api)
         return failed || rc != 0 ? 1 : 0;
     }
 
-    total = (u32)PCM_RATE * PCM_SECONDS;
+    total = rate * PCM_SECONDS;
     rc = run_stream(api, total, 1);
     failed = (rc != 0);
 
@@ -135,12 +149,14 @@ static void fill_chunk(u32 first_frame, u32 n)
      * 1024 × 1000 × 65536 / 44100 = 1521742 (44.1 frame で 1 周する)。 */
     /* (1024 × 1000) << 16 は 32 ビットを溢れる (E3 で左が 40Hz になった)。
      * 12 ビット分だけ先に上げて割り、残り 4 ビットを後で上げる。 */
-    inc = ((((u32)PCM_SINE_LEN * PCM_TONE_HZ) << (PCM_PHASE_BITS - 4)) / (u32)PCM_RATE)
+    inc = ((((u32)PCM_SINE_LEN * PCM_TONE_HZ) << (PCM_PHASE_BITS - 4)) / rate)
           << 4;
     ph = (u32)(first_frame * inc);
     for (i = 0; i < n; i++) {
-        chunk[i].left = sine_tab[(ph >> PCM_PHASE_BITS) & (PCM_SINE_LEN - 1)];
-        chunk[i].right = (short)((first_frame + i) & 0xFFFFu);
+        u16 tone = sine_tab[(ph >> PCM_PHASE_BITS) & (PCM_SINE_LEN - 1)];
+        le_write16(chunk[i].left, channel == RIGHT ? 0 : tone);
+        le_write16(chunk[i].right, channel == PATTERN ? first_frame + i :
+                   channel == RIGHT ? tone : 0);
         ph += inc;
     }
 }
@@ -165,7 +181,7 @@ static void show_status(KernelAPI *api, u32 sec)
  * 待たない**ので、待つのはここ。戻り 0 = 全部渡せた。 */
 static int run_stream(KernelAPI *api, u32 total_frames, int report)
 {
-    u32 done = 0, want, next_report = (u32)PCM_RATE;
+    u32 done = 0, want, next_report = rate;
     u32 sec = 0;
     int rc;
 
@@ -186,7 +202,7 @@ static int run_stream(KernelAPI *api, u32 total_frames, int report)
         done += sent;
         if (report && done >= next_report) {
             sec++;
-            next_report += (u32)PCM_RATE;
+            next_report += rate;
             show_status(api, sec);
         }
     }

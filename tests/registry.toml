@@ -4826,18 +4826,24 @@ mutations = [
 id = "sndl_pcm_le"
 x86_seconds = { pc98 = 1 }
 ppc_seconds = { powermac = 1 }
-spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "sndl への出口と時刻" }
+spec = { path = "docs/decisions/ppc/PPC_SOUND_DESIGN.md", section = "9-4 段 (1 枠・直列、各 半日〜1 日)" }
 subsystem = "sound"
 level = "L1"
-sources = ["userland/lib/snd/mix.c", "tests/support/fixtures/sndl_pcm_le"]
+sources = ["userland/lib/snd/mix.c", "tests/support/fixtures/sndl_pcm_le",
+  "userland/diag/pcm_test.c", "lib/le_internal.h", "sys/dev/sound/cs4231/pcm_e4_wire.h",
+  "sys/hal/sound/snd2_stg.c", "sys/hal/sound/snd2_int.h", "sys/hal/sound/snd2_ring_math.h",
+  "sys/include/av_contract.h", "sys/include/types.h", "sys/kern/kstring.h", "sys/kern/mm/kmalloc.h",
+  "sdk/include/os32"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 weekly_only = ["powermac", "pc98"]
 needs = []
-expect = "左右を交換した2フレームで混合値 +1/-514 と提出用 s16le バイトが一致"
+expect = "左右を交換した2フレームで混合値 +1/-514 と提出用 s16le バイトが一致。tone 4 通りとステージング折り返しで S16LE ステレオだけ BE CPU で変換"
 limits = "qemu-user の最終 ELF。装置の変換と実機出力は別途受入"
 gates = ["push", "main"]
 mutations = [
+ { id = "skip_swap", config = "powermac", when = "after_build", replace = "sys/hal/sound/snd2_stg.c", old = "((v & 0x00ff00ffu) << 8) | ((v >> 8) & 0x00ff00ffu)", new = "v", fail = "stereo s16le mismatch" },
+ { id = "swap_channels", config = "powermac", when = "after_build", replace = "sys/hal/sound/snd2_stg.c", old = "((v & 0x00ff00ffu) << 8) | ((v >> 8) & 0x00ff00ffu)", new = "__builtin_bswap32(v)", fail = "stereo s16le mismatch" },
  { id = "native_pcm_output_pc98", config = "pc98", when = "after_build", replace = "userland/lib/snd/mix.c", old = "*bytes++ = (unsigned char)(value >> 8);", new = "*bytes++ = (unsigned char)value;", fail = "stereo s16le mismatch" },
  { id = "native_pcm_output", config = "powermac", when = "after_build", replace = "userland/lib/snd/mix.c", old = "*bytes++ = (unsigned char)(value >> 8);", new = "*bytes++ = (unsigned char)value;", fail = "stereo s16le mismatch" }]
 
