@@ -60,7 +60,7 @@ pub fn discard_stop(st: &mut GuiState) {
 }
 
 /* 修飾ビット (sys/platform/pc98/input/kbd.h の SHIFT_* と一致)。 */
-const MOD_SHIFT: u32 = 0x01;
+pub(crate) const MOD_SHIFT: u32 = 0x01;
 const MOD_GRPH: u32 = 0x08;
 const MOD_CAPS: u32 = 0x02;
 const MOD_CTRL: u32 = 0x10;

@@ -18,8 +18,7 @@ $(FEP_OUT)/fep_kexports.o: $(FEP_OUT)/fep_kexports.c $(FEP_GEN) $(KB_GEN)/stamp
 -include $(FEP_OUT)/fep_kexports.d
 endif
 
-# The PowerMac default renderer is headless. Its display provider owns all
-# platform-side code until the framebuffer renderer is enabled.
+# The PowerMac display provider maps the FEP grid onto the console bottom.
 PPC_FEP_BODY := $(addprefix $(FEP_OUT)/,$(FEP_BODY_NAMES:=.o))
 PPC_FEP_OBJS := $(PPC_FEP_BODY) $(addprefix $(FEP_OUT)/,ime_display.o fep_import_slots.o fep_import_stubs.o)
 PPC_FEP_FLAGS := $(KB_FLAGS) -Ilib/sqlite3 -DOS32_FEP_MODULE -I$(FEP_OUT)

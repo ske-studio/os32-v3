@@ -77,6 +77,8 @@ const NCELL: usize = COLS * ROWS;
 
 /* カーネル側の ATTR_* (os32_kapi_shared.h)。os32api の ATTR_* は
  * GREEN / CYAN の値が入れ替わっているので、こちらを正典として写す。 */
+const K_REVERSE: u8 = 0x04;
+const K_UNDERLINE: u8 = 0x08;
 const K_ATTR_WHITE: u8 = 0xE1;
 const K_ATTR_CYAN: u8 = 0xA1;
 const K_ATTR_GREEN: u8 = 0x81;
@@ -375,11 +377,12 @@ pub fn apply_pending_toggle(st: &mut GuiState) {
 
 /// 打鍵 1 件 (make) を FEP へ通す。返り値が [`Fed::Consumed`] なら `Key` を
 /// 配送してはいけない (契約 U2a 改訂: 変換中の BS が本文まで消す事故を防ぐ)。
-pub fn feed(st: &mut GuiState, scan: u8, ch: u8, _mods: u32) -> Fed {
+pub fn feed(st: &mut GuiState, scan: u8, ch: u8, mods: u32) -> Fed {
     if !state().on {
         return Fed::Pass;
     }
-    let keydata = ((scan as i32) << 8) | (ch as i32);
+    let shift = (mods & input::MOD_SHIFT != 0) as i32;
+    let keydata = (shift << 16) | ((scan as i32) << 8) | (ch as i32);
     let v = match feed_kernel(keydata) {
         Some(v) => v,
         /* KAPI 未実装: FEP は関与できないので素通りさせる。 */
@@ -961,13 +964,22 @@ fn draw_cells(f: &Fep, r0: usize, r1: usize, c0: usize, boxr: Rect) {
             if w != 0 {
                 let px = boxr.x + 1 + PAD + ((x - c0) as i32) * CELL_W;
                 let cp = f.grid.cp[base + x];
-                let fg = attr_color(f.grid.attr[base + x]);
+                let attr = f.grid.attr[base + x];
+                let color = attr_color(attr & !(K_REVERSE | K_UNDERLINE));
+                let (fg, bg) = if attr & K_REVERSE != 0 {
+                    (GUI_COLOR_TEXT, color)
+                } else {
+                    (color, GUI_COLOR_TEXT)
+                };
                 if w == 1 {
-                    text::draw_ank(boxr, px, py, cp as u8, fg, GUI_COLOR_TEXT);
+                    text::draw_ank(boxr, px, py, cp as u8, fg, bg);
                 } else {
                     let mut buf = [0u8; 5];
                     cp_to_utf8(cp, &mut buf);
-                    text::draw(boxr, px, py, &buf, fg, GUI_COLOR_TEXT);
+                    text::draw(boxr, px, py, &buf, fg, bg);
+                }
+                if attr & K_UNDERLINE != 0 {
+                    gx::fill(Rect::new(px, py + CELL_H - 1, CELL_W * w as i32, 1), fg);
                 }
             }
             x += 1;

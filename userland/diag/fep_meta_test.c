@@ -239,14 +239,38 @@ static int read_dictionary(void)
     return 0;
 }
 
+static void ren(void)
+{
+    static const struct { const char *roman, *expected; } cases[] = {
+        {"kyouhaiitenkidesu", "今日はいい天気です"},
+        {"watashihagakuseidesu", "私は学生です"},
+        {"nihongowobenkyousuru", "日本語を勉強する"},
+    };
+    api->ime_set_mode(IME_MODE_OFF);
+    u32 start = api->get_tick();
+    api->ime_set_mode(IME_MODE_HIRAGANA);
+    printf("ren on %u ticks (100 Hz)\n", (unsigned)(api->get_tick() - start));
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        char got[256];
+        int ok = candidate(cases[i].roman, 0, got, sizeof(got));
+        printf("ren %s -> %s\n", cases[i].roman, got);
+        check(cases[i].roman, ok && !strcmp(got, cases[i].expected));
+    }
+}
+
 int main(int argc, char **argv, KernelAPI *kapi)
 {
     char setting[64], id[128], pos[32], reserve[32], original[8];
     int mode, saved = 0, n = 0;
     api = kapi;
     if (argc == 2 && !strcmp(argv[1], "read")) return read_dictionary();
+    if (argc == 2 && !strcmp(argv[1], "ren")) {
+        mode = api->ime_get_mode();
+        ren();
+        goto done;
+    }
     if (argc > 2 || (argc == 2 && strcmp(argv[1], "words"))) {
-        printf("usage: fep_meta_test [read|words]\n");
+        printf("usage: fep_meta_test [read|words|ren]\n");
         return 1;
     }
     mode = api->ime_get_mode();

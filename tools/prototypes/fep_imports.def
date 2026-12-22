@@ -20,6 +20,12 @@
       "source": "sys/include/redir_access.h"
     },
     {
+      "symbol": "console_get_size",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/include/console.h"
+    },
+    {
       "symbol": "con_sink_is_enabled",
       "context": "normal",
       "irq": false,

@@ -4,7 +4,7 @@
 
 static int services_public, gui, reads, shifts, toggles, fep_reads;
 static int g_ime_reader_owner;
-static struct { int mode; } g_ime;
+static struct { int mode, key_shift; } g_ime;
 
 static int wait_key(int interruptible) { ++reads; return 100 + interruptible; }
 static int poll_key(void) { ++reads; return 0x1234; }

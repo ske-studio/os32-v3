@@ -21,7 +21,7 @@ def write_feed(tmp):
     (tmp / "feed.inc").write_text("\n".join(function(source, sig) for sig in functions))
 
 
-def verify(config):
+def probe(source):
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         write_feed(tmp)
@@ -30,7 +30,7 @@ def verify(config):
                         "-Os", "-ffunction-sections", "-Wl,--gc-sections", "-ffreestanding", "-nostdlib", "-static", "-D__cdecl=",
                         "-I.", "-I" + folder, "-Isys/include", "-Isdk/include/os32",
                         "-Isys/fs", "-Isys/kern", "-Isys/kern/ime", "-Ilib", "-Isys/arch/x86",
-                        "tests/support/fixtures/ime_convert_keys/keys.c",
+                        source,
                         "tests/support/fixtures/input_policy/entry.S",
                         "sys/kern/ime/ime_romkana.c", "sys/kern/kstring_c.c",
                         "lib/utf8.c", "-o", exe], check=True)
@@ -38,6 +38,11 @@ def verify(config):
         if result.returncode:
             raise Failure(f"IME conversion mismatch (probe {result.returncode})")
 
+
+def verify(config):
+    probe("tests/support/fixtures/ime_convert_keys/keys.c")
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
         # Exercise the WM collector with the same 44 halfwidth characters.
         wm = Path("userland/gshell/src/fep.rs").read_text()
         cap = wm.index("const COMMIT_MAX:")

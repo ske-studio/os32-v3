@@ -26,6 +26,11 @@ static u32 head_bytes, table_bytes;
 static u8 *cache;
 static u32 tags[CACHE_SLOTS], victim;
 
+Kkc *ime_kkc_active(void)
+{
+    return loaded && level == 2 ? P2V(small.phys) : NULL;
+}
+
 static u32 pages(u32 bytes)
 {
     return (bytes + PAGE_SIZE - 1) / PAGE_SIZE;
@@ -189,6 +194,7 @@ void ime_kkc_ensure(void)
 {
     if (loaded) return;
     if (!prepared) prepare();
+    if (level) ime_loading();
     load();
     loaded = 1;
     report("on");

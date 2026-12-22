@@ -21,6 +21,7 @@
 /*  IME 状態                                                                */
 /* ======================================================================== */
 
+#define IME_BUNSETSU 2
 #define IME_KANA_CAP 128
 #define IME_COMMIT_CAP (2 * IME_KANA_CAP)
 
@@ -89,7 +90,8 @@ typedef struct {
     IME_Result  results[IME_MAX_RESULTS];
     int         result_count;   /* ヒット数 */
     int         candidate_idx;  /* 選択中の候補インデックス */
-    int         converting;     /* 1=変換候補表示中 */
+    int         key_shift;
+    int         converting;     /* 1=単文節、2=連文節 */
     int         convert_len;    /* 変換対象の読みバイト数(最長一致用) */
     /* 綴りと後変換。区切りは各出力直後のバイト位置。 */
     char        raw_buf[IME_KANA_CAP];
@@ -118,6 +120,7 @@ typedef struct {
 
 /* 初期化 (ブート時に1回) */
 int ime_dict_boot(void);
+void ime_loading(void);
 void ime_kkc_boot(void);
 void ime_kkc_ensure(void);
 void ime_kkc_close(int release);

@@ -19654,7 +19654,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/kernel/ime/ime_dict.md", section = "候補の次の入力" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/kern/ime/ime_dict_api.inc", "sys/include/redir_access.h", "sys/fs/vfs.h", "sys/kern/sqlite_engine.h", "sys/kern/ime/ime_post.inc", "userland/gshell/src/fep.rs", "sys/kern/ime/ime_convert.inc", "sys/kern/ime/ime_candidate_commit.inc", "sys/kern/ime/ime_commit_take.inc", "sys/kern/ime/ime_delivery.inc", "sys/kern/ime/ime_cui_process.inc", "sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_store.h", "sys/kern/kstring_c.c", "lib/utf8.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/ime_convert_keys/keys.c"]
+sources = ["sys/kern/ime/ime_dict_api.inc", "sys/include/redir_access.h", "sys/fs/vfs.h", "sys/kern/sqlite_engine.h", "sys/kern/ime/ime_post.inc", "userland/gshell/src/fep.rs", "sys/kern/ime/ime_convert.inc", "sys/kern/ime/ime_candidate_commit.inc", "sys/kern/ime/ime_commit_take.inc", "sys/kern/ime/ime_delivery.inc", "sys/kern/ime/ime_cui_process.inc", "sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_store.h", "sys/kern/kstring_c.c", "lib/utf8.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/ime_convert_keys/keys.c", "sys/kern/ime/kkc.h", "sys/kern/ime/ime_bunsetsu.inc"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -19722,4 +19722,22 @@ gates = ["push", "main"]
 mutations = [
     { id = "large_alloc", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_kkc.c", old = "free < need || !reserve(&large, n)", new = "free < need || (reserve(&large, n), 0)", fail = "KKC host mismatch" },
     { id = "stale_dict", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_suspend.c", old = "ime_kkc_close(0);", new = "(void)0;", fail = "KKC host mismatch" },
+]
+
+[[check]]
+id = "ime_bunsetsu_keys"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/design/kernel/ime/ime_dict.md", section = "連文節の操作" }
+subsystem = "input"
+level = "L1"
+sources = ["tests/input/ime_convert_keys.py", "tests/support/fixtures/ime_convert_keys/bun.c", "sys/kern/ime/kkc.h", "sys/kern/ime/ime_bunsetsu.inc", "sys/kern/ime/ime_post.inc", "userland/gshell/src/fep.rs", "sys/kern/ime/ime_convert.inc", "sys/kern/ime/ime_candidate_commit.inc", "sys/kern/ime/ime_commit_take.inc", "sys/kern/ime/ime_delivery.inc", "sys/kern/ime/ime_cui_process.inc", "sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_store.h", "sys/kern/kstring_c.c", "lib/utf8.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/ime_convert_keys/keys.c"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "CUI と GUI で文節移動・候補・取消・次の入力・255 byte 分割と単文節への復帰を照合"
+limits = "固定の格子。実辞書と表示はゲストで確認。伸縮・部分確定・学習は後段"
+gates = ["push", "main"]
+mutations = [
+    { id = "ignore_shift", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime.c", old = "g_ime.key_shift = (keydata >> 16) & 1;", new = "g_ime.key_shift = 0;", fail = "IME conversion mismatch" },
+    { id = "convert_short_prefix", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_bunsetsu.inc", old = "g_ime.kana_len) <= 0)", new = "g_ime.kana_len) == 0)", fail = "IME conversion mismatch" },
 ]

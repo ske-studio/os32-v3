@@ -232,7 +232,13 @@ int check_keys(void)
     return 0;
 }
 
+void ime_loading(void) {}
 #ifndef KKC_HOST
 void ime_kkc_ensure(void) {}
+Kkc *ime_kkc_active(void) { return NULL; }
+int kkc_feed(Kkc *k, const u8 *s, u32 n) { return KKC_E_ARG; }
+int kkc_convert(Kkc *k, const u8 *cut, KkcSeg *out, u32 max) { return KKC_E_ARG; }
+int kkc_cands(Kkc *k, u32 i) { return KKC_E_ARG; }
+int kkc_text(const Kkc *k, u32 i, char *out, u32 n) { return KKC_E_ARG; }
 int probe(void) { return check_keys(); }
 #endif

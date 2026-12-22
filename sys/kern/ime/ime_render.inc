@@ -74,6 +74,9 @@ static void candlist_clear(void)
     }
 }
 
+static int bun_draw(int x);
+static void bun_draw_candidate(int index, int x, int y, u8 attr);
+
 static void candlist_draw(void)
 {
     int rows = (g_ime.per_page + IME_CAND_COLS - 1) / IME_CAND_COLS;
@@ -104,7 +107,8 @@ static void candlist_draw(void)
         g_ime.render->putc(x, y, '1' + i, ATTR_CYAN);
         g_ime.render->putc(x + 1, y, ' ', col);
         /* 候補文字列 */
-        draw_utf8(x + IME_CAND_LABEL_COLS, y, g_ime.results[gi].kanji, col);
+        if (g_ime.converting == IME_BUNSETSU) bun_draw_candidate(gi, x, y, col);
+        else draw_utf8(x + IME_CAND_LABEL_COLS, y, g_ime.results[gi].kanji, col);
     }
 
     /* ページ位置表示 "1/2" などを末尾（右端付近）に表示 */
@@ -151,7 +155,9 @@ static void preedit_draw(void)
         /* 変換候補表示 */
         x += g_ime.render->putw(x, ime_display_preedit_row(), 0x25BC, ATTR_YELLOW); /* ▼ */
 
-        if (g_ime.candidate_idx < g_ime.result_count) {
+        if (g_ime.converting == IME_BUNSETSU) {
+            x = bun_draw(x);
+        } else if (g_ime.candidate_idx < g_ime.result_count) {
             x += draw_utf8(x, ime_display_preedit_row(), g_ime.results[g_ime.candidate_idx].kanji, ATTR_WHITE);
         }
 

@@ -17,6 +17,7 @@ typedef struct {
     const u8 *(*block)(void *io, u32 index); void *io;   /* 1 KiB の塊 */
 } KkcSetup;
 typedef struct { u8 start, end, cands, flags; } KkcSeg;  /* 4 B。位置は字。cands・flags が 0 */
+Kkc *ime_kkc_active(void);
 u32 kkc_work_bytes(void);
 int kkc_open(Kkc *k, u32 work_bytes, const KkcSetup *s);            /* 0 / 負 */
 int kkc_feed(Kkc *k, const u8 *kana, u32 bytes);                    /* かな全体。前と同じ頭は残し差分だけ引く。戻り = 字数。負なら convert を呼ばない (頭の字だけが残る) */

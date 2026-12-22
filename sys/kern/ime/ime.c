@@ -85,8 +85,16 @@ static int ime_take_cancel(void)
 
 #include "ime_render.inc"
 
+void ime_loading(void)
+{
+    tvram_set_scroll_reserve(1);
+    preedit_clear();
+    draw_utf8(0, ime_display_preedit_row(), "IME: loading...", ATTR_CYAN);
+}
+
 #include "ime_commit_take.inc"
 #include "ime_convert.inc"
+#include "ime_bunsetsu_render.inc"
 #include "ime_delivery.inc"
 #include "ime_cui_process.inc"
 
@@ -342,7 +350,7 @@ retry:
 /* ======================================================================== */
 int ime_feed_key(int keydata)
 {
-    if (!services_public) return keydata;
+    if (!services_public) return keydata < 0 ? keydata : keydata & 0xffff;
     int result;
 
     int cancelled = ime_take_cancel();
@@ -360,6 +368,8 @@ int ime_feed_key(int keydata)
         return -1;
     }
 
+    g_ime.key_shift = (keydata >> 16) & 1;
+    keydata &= 0xffff;
     /* FEP OFF: 素通り */
     if (g_ime.mode == IME_MODE_OFF) {
         return keydata;
