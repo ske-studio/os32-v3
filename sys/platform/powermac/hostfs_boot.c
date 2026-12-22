@@ -12,15 +12,19 @@
 int pm_hostfs_boot(u32 tb_hz)
 {
     struct SfsPersistentConfig cfg = {
-        .io = &pm_hostfs_io, .io_ctx = &pm_hostfs_transport, .lan_enabled = 1,
+        .lan_enabled = 1,
 #if KBOOT_LINK
-        .describe = pm_hfs_describe,
+        .io = &sfs_link_io, .describe = sfs_link_describe,
         .bulk = &sfs_bulk_ops,
+#else
+        .io = &pm_hostfs_io, .io_ctx = &pm_hostfs_transport,
 #endif
     };
-    int rc = pm_hfs_set_clock(tb_hz);
 #if KBOOT_LINK
-    if (!rc) rc = idle_work_register(pm_hfs_link_poll);
+    (void)tb_hz;
+    int rc = idle_work_register(sfs_link_poll);
+#else
+    int rc = pm_hfs_set_clock(tb_hz);
 #endif
     if (!rc) rc = serialfs_init();
     if (!rc) rc = sfs_persistent_start(&cfg);

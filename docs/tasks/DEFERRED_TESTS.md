@@ -43,6 +43,7 @@
 | GUI-TERM-FONT | GUI の端末を 2 つ開くと 1 つ目に `font: open rc=-4` が出る。表示は崩れない | A7 の合否外で観測 | 端末を 2 つ開いてフォントの open が失敗する条件を調べる |
 | HEADER-CHECK-NAMES | ヘッダの注記 11 か所に古い検査名が残る | A7 の合否外。注記も部品の識別値に入るため残した | P8 の候補で hash を見直す時に注記を更新する |
 | LAN-BULK-RESCUE-FD | 段 8 後の main の host_agent で成果物を公開し、Ra266 を旧救済 FD で起動。 `sfs lan on` → `sfs run hsync --root /hd0` で HDD を修復し、HDD 再起動後の ver と成果物の Commit を照合 | 旧像は生の SFS を使う。救済 FD と FD 像を 8b 以降で作り直し、HDD の /boot/vmkernel.old も新版になったら生の受け口と案内を消す | 本線 PM → 実機ノート ([段 8](../decisions/network/LAN_BULK_STAGE8_DESIGN.md)) |
+| LAN-BULK-OLD-FD | host_agent を起こし直した時、開いたままの FD が、ALIVE の通知より先に新しいホストを 1 回だけ読み書きし得る。公開する root を替えて起こし直した瞬間に開いていた FD だけが当たる | 段 8b のレビュー (2026-12-22) で持ち越し。一括転送は SFS の sid を送らないので、古い sid で断られない | 一括転送の開始の時に、link の確立で得たホストの世代と FD の世代を照合する設計。直す時は /host のファイルを開いたまま root を替えて起こし直し、次の読みが STALE になる事を見る |
 | SYNTH-L4 | PC-98・PowerMac の実音源での発音・消音 | PC-98 は段 D（req308）で受入済み。[段 E](../decisions/sound/MIDI_HOST_DESIGN.md) の候補では PC-98 の再受入と PowerMac の実音源確認が未実施。ppc_sndl_host は偽音源を使用 | 同じ候補で PowerMac の製品 HDD への導入・単独起動を確認後、両機種の全 mode で発音・消音を §9 の Pulse・FluidSynth の記録と照合する。聴取はユーザー決定により対象外 |
 | SYNTH-IL | V 段を通して DOS の FM ゲーム 1 本を NP21/W で鳴らす | 手元では通常アプリの SOFT OPNA の発音まで確認済み | TASK_SYNTH_OPNA の統合の枝で CI・NP21/W 受入 |
 | SND-SOFT-OPNA-PPC | ソフト OPNA の段 5: PowerMac の PCM の出口 | ユーザー決定 2026-12-02「段 4 を今やり段 5 は別票」 | 設計は確定 (`docs/decisions/ppc/PPC_SOUND_DESIGN.md`、2026-12-23、対象は PowerMac3,3 の Screamer だけ)。実装の指示を待つ。LAN の後に着手 (2026-12-23、[DECISIONS](restructure/DECISIONS.md) U94) |

@@ -503,6 +503,8 @@ NP21/W の停止が要る ([D1])。停止できるならこちらで一式を入
 
 #### LAN 配信の起動
 
+ゲストより先にホストの道具を更新する。PC-98 では `sfs lan peer <相手のMAC>` と `sfs lan on` を設定する。次の起動から /host は常に見え、`ls /host` や `hsync -n boot` を直接使える。on 直後のシリアル経由の `sfs run` でも常駐を始める。`sfs lan off` でシリアルに戻すには再起動する。ネット CD 用 FD では netcd.cfg が優先される。
+
 - サービス運用では `tools/systemd/update_host_agent.sh <instance> <commit>` で道具を先に更新する。公開する成果物を替えるには `/etc/os32/host-agent/<instance>.json` の `root` を新しい成果物の hostdrv の絶対パスに替え、`sudo systemctl restart os32-host-agent@<instance>.service`。root は `os32-host` が読めるディレクトリにする ([README](../tools/systemd/README.md) の setfacl)。開けない時は `raw SFS: …` が `journalctl -u os32-host-agent@<instance>.service` に出て、実機からは応答なしに見える。
 - 手動起動は `sudo systemctl stop os32-host-agent@<instance>.service` の後に `sudo python3 tools/host_agent_service.py --config <設定> --root <成果物>/hostdrv`。サービスが動いたままでは NIC のロックで断られる。以下の `$CONFIG` はこの設定ファイルのパス。ネット CD の FD 起動では末尾に `--iso /path/os32.iso` を付ける (alias は `install`)。
 
@@ -539,7 +541,7 @@ HDD から起動して `ver` で照合しておく。起動できた旧小像と
    rshell の行長に収めるため短い名前を使う。長さ（1〜8,192 B）と末尾をゼロで 8,192 B にした
    CRC32 をノート側で確認する。既存の `stage2.bin` と `stage2.id` は組で別に保管し、両名を空ける。
    `sudo python3 tools/host_agent_service.py --config "$CONFIG" --root "$H" --allow-write stage2.bin --allow-write stage2.id`
-   で配信する。Ra266 で `sfs lan peer` にノートの MAC を設定し、`sfs lan on` で常駐 LAN SerialFS の `/host` を接続する。
+   で配信する。Ra266 で `sfs lan peer` にノートの MAC を設定し、`sfs lan on` の後、最初の `sfs run` で LAN SerialFS の常駐を始める。
 3. ノートの rshell で次の行を実行する。シリアルでは照会・更新・復元とも
    `python3 tools/rshell_serial.py --port /dev/ttyUSB0 --sfs-lan --timeout 60 cmd 'sfs run …'`
    のように行全体を 1 引数で渡す。`sfs run` は常駐 LAN の /host を使う。

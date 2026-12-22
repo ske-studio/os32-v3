@@ -892,7 +892,7 @@ ppc_seconds = { link-sh = 80 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の USB と RPC" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/sfs_client.c", "sys/platform/powermac/hostfs_link_io.c", "sys/net/link.c", "sys/net/link_host_api.inc", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
+sources = ["make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/sfs_link_io.c", "sys/net/link.c", "sys/net/link_host_api.inc", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -960,7 +960,7 @@ ppc_seconds = { powermac = 5 }
 spec = { path = "docs/design/fs/serialfs/sfs_client.md", section = "LAN の絶対期限と peer の確定" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/include/e82557_dma_layout.h", "sys/platform/pc98/kernel_boot_memory.inc", "sys/dev/net/ne2000/lgy98.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/hostfs_link_peer.c", "sys/platform/powermac/hostfs.h", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "build/lan-module.mk", "tests/support/fixtures/sfs_stale_peer"]
+sources = ["sys/include/e82557_dma_layout.h", "sys/include/platform_host.h", "sys/dev/net/ne2000/lgy98.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/hostfs_link_peer.c", "sys/platform/powermac/hostfs.h", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "build/lan-module.mk", "tests/support/fixtures/sfs_stale_peer"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
@@ -968,8 +968,8 @@ expect = "HELLO の期限後は peer 未確定、CALL の期限後は未読分�
 limits = "登録名と優先度は製品から取得。NIC 操作・82557 の記述子・時計の模型。モジュールはロード済みとして接続し、PCI 探索・実機の進行は対象外"
 gates = ["push", "main"]
 mutations = [
-    { id = "fixed_sfs_nic", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel_boot_memory.inc", old = "out->nic = net_nic_name();", new = 'out->nic = "82557";', fail = "FAIL SerialFS NIC" },
-    { id = "fixed_pm_sfs_nic", config = "powermac", when = "after_build", replace = "sys/platform/powermac/hostfs_link_peer.c", old = ".nic = net_nic_name()", new = '.nic = "link"', fail = "FAIL SerialFS NIC single" },
+    { id = "fixed_sfs_nic", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_link_io.c", old = ".nic = net_nic_name()", new = '.nic = "82557"', fail = "FAIL SerialFS NIC" },
+    { id = "fixed_pm_sfs_nic", config = "powermac", when = "after_build", replace = "sys/fs/serialfs/sfs_link_io.c", old = ".nic = net_nic_name()", new = '.nic = "link"', fail = "FAIL SerialFS NIC single" },
     { id = "lgy_priority", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/lgy98.c", old = 'net_adapter_register_named("lgy98", 2,', new = 'net_adapter_register_named("lgy98", 1,', fail = "FAIL SerialFS NIC coexistence" },
     { id = "keep_expired_rx", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_client.c", old = "    if (sent && c->io->cancel)", new = "    if (0 && sent && c->io->cancel)", fail = "FAIL expired CALL kept unread reply" },
     { id = "drop_accepted_peer", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_lan.c", old = "        lan->peer[i] = lan->rx[SFS_LAN_MAC_LEN + i];", new = "        lan->peer[i] = 0;", fail = "FAIL new HELLO" },
@@ -996,7 +996,7 @@ id = "ppc_hfs_cancel"
 spec = { path = "docs/design/fs/serialfs/serialfs_persistent.md", section = "絶対期限での交換終了" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "sys/platform/powermac/hostfs_link_io.c", "sys/platform/powermac/ppc_kernel.c", "sys/fs/serialfs/serialfs_persistent.c", "sys/fs/serialfs/sfs_client.c", "tests/support/fixtures/ppc_link/hfs_cancel.inc", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "tools/host_sfs_link.py", "tools/serialfs_host.py"]
+sources = ["make:all", "make:private-iso", "sys/fs/serialfs/sfs_link_io.c", "sys/platform/powermac/ppc_kernel.c", "sys/fs/serialfs/serialfs_persistent.c", "sys/fs/serialfs/sfs_client.c", "tests/support/fixtures/ppc_link/hfs_cancel.inc", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "tools/host_sfs_link.py", "tools/serialfs_host.py"]
 environment = "qemu-ppc"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -1005,7 +1005,7 @@ needs = []
 expect = "同一要求の保留を同期解放し、seq 更新では BYE を送らず新 nonce で旧 sid を閉じる"
 limits = "mac99、制御した下位応答とメモリ内ホスト。実 client の期限切れから実 link までの道は ppc_usb_lan (段 3)"
 gates = ["push", "main"]
-mutations = [{ id = "drop_hfs_cancel", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/hostfs_link_io.c", old = "pm_hfs_put_until, pm_hfs_cancel", new = "pm_hfs_put_until, 0", fail = "hostfs cancel left pending" }, { id = "keep_expired_reply", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/hostfs_link_io.c", old = "        t->rx_pos = t->rx_end;", new = "        (void)t; /* expired reply kept */", fail = "expired reply" }]
+mutations = [{ id = "drop_hfs_cancel", config = "link-sh", when = "after_build", replace = "sys/fs/serialfs/sfs_link_io.c", old = "sfs_link_put_until, sfs_link_cancel", new = "sfs_link_put_until, 0", fail = "hostfs cancel left pending" }, { id = "keep_expired_reply", config = "link-sh", when = "after_build", replace = "sys/fs/serialfs/sfs_link_io.c", old = "        rx_pos = rx_end;", new = "        (void)ctx; /* expired reply kept */", fail = "expired reply" }]
 
 [[check]]
 id = "gfx_v1_mono_clip"
@@ -4865,7 +4865,7 @@ ppc_seconds = { powermac = 204, link-sh = 60 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "3A　起動と寿命（追加の起動台本、段2と同時に検証）" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/link_platform.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/hostfs_link_io.c", "sys/platform/powermac/usb_boot.c", "sys/kern/irq/tick.c", "sys/kern/time/wall_time.c", "sys/kern/io_work.c", "sys/net/nic.c", "sys/net/link.c"]
+sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/link_platform.c", "sys/platform/powermac/lan_service.c", "sys/fs/serialfs/sfs_link_io.c", "sys/platform/powermac/usb_boot.c", "sys/kern/irq/tick.c", "sys/kern/time/wall_time.c", "sys/kern/io_work.c", "sys/net/nic.c", "sys/net/link.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac", "link-sh"] }
 weekly_only = ["powermac", "link-sh"]
@@ -19831,4 +19831,24 @@ limits = "学習なしのホスト変換。鍵操作と未知の文の合否は�
 gates = ["push", "main"]
 mutations = [
     { id = "kkc_scale", config = "pc98", when = "after_build", replace = "tools/kkc_build.py", old = "SCALE = 64", new = "SCALE = 32", fail = "connection header" },
+]
+
+[[check]]
+id = "sfs_link_scope"
+spec = { path = "docs/decisions/network/LAN_BULK_STAGE8_DESIGN.md", section = "ホスト不在と再起動" }
+subsystem = "system"
+level = "L1"
+sources = ["tests/system/lan_bulk_link.py", "tests/support/fixtures/sfs_link_scope.c", "sys/fs/vfs.c", "sys/fs/serialfs/sfs_session_fg.c", "sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/serialfs_persistent.c", "sys/fs/serialfs/sfs_link_io.c", "sys/kern/dev/device_host.c", "lib/crc32.c", "sys/platform/pc98/platform_osri.h", "sys/platform/pc98/platform_install_management.h", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/serialfs.h", "sys/fs/serialfs/sfs_proto.c", "sys/net/link.c", "sys/net/link.h", "sys/net/link_bulk.inc", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/bulk_wire.h", "sys/net/bulk_rx.h", "sys/net/bulk_rx.c", "sys/net/bulk_tx.h", "sys/net/bulk_tx.c", "sys/net/link_notify.c", "sys/kern/kstring_c.c", "sys/include/endian_le.h", "tests/support/fixtures/lan_bulk_link_host.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+x86_seconds = { pc98 = 5 }
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "常駐時の PEER と OSRI、未接続で 2 秒の HOSTDOWN、再起動直後の scope と stat の成功、旧 FD の STALE"
+limits = "時計、NIC、相手、リンクの再確立と FD の準備は模型。起動像と実時間は別の受入"
+gates = ["push", "main"]
+mutations = [
+    { id = "reuse_scope_sid", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/serialfs_persistent.c", old = "    reconnect = 1;\n    int rc = sfs_ensure_session", new = "    int rc = sfs_ensure_session", fail = "scope mismatch 8" },
+    { id = "forget_retries", config = "pc98", when = "after_build", replace = "sys/net/link_host_api.inc", old = "e->rel_tries = (!e->req_acked || e->wlen) ? e->retries : 0;", new = "e->rel_tries = 0;", fail = "scope mismatch 5" },
+    { id = "skip_reopen", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_link_io.c", old = "if (rc == OS32_ERR_STALE && !written)", new = "if (0)", fail = "scope mismatch 5" },
+    { id = "ignore_hostdown", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/serialfs_persistent.c", old = "if (rc != 0) return rc;", new = "if (rc != 0) return 0;", fail = "scope mismatch 2" },
 ]

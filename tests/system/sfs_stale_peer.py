@@ -13,7 +13,7 @@ from tools.ops.kernel_includes import include_flags
 
 FIXTURE = ROOT / "tests/support/fixtures/sfs_stale_peer"
 SOURCES = [
-    "sys/platform/powermac/hostfs_link_peer.c",
+    "sys/fs/serialfs/sfs_link_io.c",
     "sys/dev/net/e82557/lan_body.c", "sys/dev/net/e82557/e82557_desc.c",
     "sys/fs/serialfs/sfs_proto.c", "sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/sfs_lan.c",
     "sys/net/nic.c", "sys/kern/machcfg.c", "sys/net/nic_rx.c", "sys/net/rx_work.c",
@@ -28,9 +28,7 @@ def build(config):
 
 
 def nic_fixture(out):
-    boot = Path("sys/platform/pc98/kernel_boot_memory.inc").read_text()
-    start = boot.index("static int boot_sfs_describe(")
-    code = boot[start:boot.index("static u32 boot_sfs_now(", start)]
+    code = ""
     # Keep the product name and priority expressions, substituting only device operations.
     for device, path in [("lgy", "sys/dev/net/ne2000/lgy98.c"),
                          ("intel", "sys/dev/net/e82557/lan_module.c"),

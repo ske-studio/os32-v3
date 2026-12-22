@@ -101,7 +101,10 @@ int sfs_persistent_scope_begin_owned(int owner)
 {
     if (!enabled) return OS32_ERR_INVAL;
     if (scope) return OS32_ERR_BUSY;
+    reconnect = 1;
     int rc = sfs_ensure_session(config.io->now(config.io_ctx) + SFS_SCOPE_TICKS);
+    if (rc == OS32_ERR_HOSTDOWN)
+        rc = sfs_ensure_session(config.io->now(config.io_ctx) + SFS_SCOPE_TICKS);
     if (rc != 0) return rc;
     /* The next VFS operation accepts the ensured generation. Existing FDs
      * still compare their saved generation and remain permanently stale. */

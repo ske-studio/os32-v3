@@ -175,15 +175,15 @@ def meter_rpc(meter):
     meter("KB_MUT", link, edit(source, '#include "link_host_api.inc"', api))
 
     header = '#include "tests/support/fixtures/ppc_link/rpc.h"'
-    io = PM / "hostfs_link_io.c"
+    io = Path("sys/fs/serialfs/sfs_link_io.c")
     source = edit(io.read_text(), "static int phase;", header + "\nstatic int phase;\nstatic u32 close_reason;")
     source = edit(source, "pending = 1;", "rpc_accept(ctx, buf, n, deadline);\n    pending = 1;")
     source = edit(source, "handle = rc;", "handle = rc;\n        rpc_opened(handle);")
-    source = edit(source, "if (!pending || !pm_hfs_can_wait(0)) return;", """if (!pending) return;
-    int can_wait = pm_hfs_can_wait(0);
-    rpc_poll(pm_hfs_now(0), can_wait);
+    source = edit(source, "if (!pending || !sfs_link_can_wait(0)) return;", """if (!pending) return;
+    int can_wait = sfs_link_can_wait(0);
+    rpc_poll(sfs_link_now(0), can_wait);
     if (!can_wait) return;""")
-    source = edit(source, "pm_hfs_now(0) - until", "rpc_compare(pm_hfs_now(0), RPC_POLL) - until")
+    source = edit(source, "sfs_link_now(0) - until", "rpc_compare(sfs_link_now(0), RPC_POLL) - until")
     source = edit(source, "        finish(OS32_ERR_TIMEOUT);", "        close_reason = RPC_POLL;\n        finish(OS32_ERR_TIMEOUT);")
     source = edit(source, "if (pending) finish(OS32_ERR_TIMEOUT);",
                   "if (pending) { close_reason = RPC_CLIENT; finish(OS32_ERR_TIMEOUT); }")
@@ -386,7 +386,7 @@ def hfs_cancel_media():
     """Build the ppc_hfs_cancel image. Transport is replaced by probes; nothing after the HFS result line is guaranteed."""
     directory = Path(os.environ["OS32_VERIFY_OUT"]).resolve() / "hfs-cancel"
     directory.mkdir()
-    transport = PM / "hostfs_link_io.c"
+    transport = Path("sys/fs/serialfs/sfs_link_io.c")
     source = transport.read_text()
     fixture = Path("tests/support/fixtures/ppc_link/hfs_cancel.inc").read_text()
     site = "static int phase;"
@@ -395,7 +395,7 @@ def hfs_cancel_media():
     source = edit(source, site, site + "\n" + helpers)
     for old, new in (
         ("return link_platform_now();", "return clock_now;"),
-        ("idle_wait_step();", "++clock_now; pm_hfs_link_poll();"),
+        ("idle_wait_step();", "++clock_now; sfs_link_poll();"),
         ("platform_host_open(request, pos, 0)", "((void)request, probe_open())"),
         ("platform_host_write(handle, tx + written, tx_len - written, 0)",
          "probe_write(tx + written, tx_len - written)"),
@@ -403,7 +403,7 @@ def hfs_cancel_media():
          "(status = 200, length = reply_len, 0)"),
         ("platform_host_read_stage(handle, length - received, &data, 0)",
          "(data = reply, (i32)reply_len)"),
-        ("platform_host_close(handle, 0)", "probe_close(handle, 0)"),
+        ("if (handle >= 0) (void)platform_host_close(handle, 0)", "if (handle >= 0) (void)probe_close(handle, 0)"),
         ("    if (same_frame(buf, n)) return result;",
          "    if (n >= SFS_HDR_LEN && buf[SFS_OFF_TYPE] == SFS_T_HELLO) ++hello_puts;\n"
          "    if (same_frame(buf, n)) return result;"),

@@ -47,11 +47,11 @@ A は IME と keymap、C は SerialFS・辞書と GEM の分離を完了。B は
 - リンク時に名前で結ぶ口 (µs の時計 clock_source.h、USB のホスト usb_platform.h、PCI、コンソール con_backend_*): 機種に実体が 1 つしか無く、登録の表に変えても仕組みが増えるだけ (U50・POLICY_DEV §10)。
 - PowerMac の音: 装置が無い。
 - KCG の KAPI の包み (sys/dev/video/kcg/kcg.c): KAPI は登録された KCG 部品を通り、分離の 3 条件は満たしている。置き場を移しても持ち主の表とビルドの一覧が変わるだけ (ユーザー 2026-12-04「手を入れない」)。
-- PC-98 の SerialFS の LAN 後端 (sys/fs/serialfs/sfs_session_fg.c が lan.mod の lan_module_session_acquire/release と sfs_lan_* の包みを契約ヘッダ経由で呼ぶ): PC-98 だけの像に入る後端で、LAN の装置は機種に 1 つ。KCG の包みと同じ置き場だけの扱い (ユーザー 2026-12-17「推奨Aで」)。
+- PC-98 の SerialFS は sfs_session_fg.c で常駐開始と UART を選ぶ。LAN の通信は両機種共通の sfs_link_io.c と sfs_bulk.c が担う。
 - 協調切替の安全点を装置が直に呼ぶ所 (sys/dev/char/serial.c の ring3_wait_pending・ring3_abort_check、soft_opna_run.c の exec_sys_yield。HAL の snd2_stream.c・snd2_pos.c も同じ形): 前景 1 本・協調切替で、待ちの中で中止と譲りを見る所は 1 つしかない。
 - ソフト装置が資源のファイルを読む所 (soft_opna.c・soft_opna_chip.c の rhythm.pak): 装置の実体がソフトで、資源はファイルにしか無い。
 - V86 の KAPI 実装 (sys/platform/pc98/legacy/v86.c の appslot_abort_request・shell_print): V86 からソフト OPNA と同じく、ゲストの扱いは機種の中で閉じる。
-- PC-98 の OSRI 表示の使用中の照会 (kern/gfx/osri/gfx_osri_view_internal.h → platform_osri.h のマクロ → pcm_state・serialfs_is_mounted): PC-98 の像を同一に保つため式を残している。
+- OSRI の表示は両機種とも常駐 /host を使用中の条件に含めない。PC-98 のシリアルセッションは serial_gate_active() が断る。
 - 登録の口を使う物 (vfs_register_fs・net_adapter_register_named)、loop の裏付けファイル、lan.mod に同梱した FS (sfs_lan・sfs_block・netcd)、sys/dev に置いた KAPI の本体 (device_ide・device_loop・device_pci・device_kcg、fm_module の res_owner_get)、装置から機種への横向きの呼び出し (pc98_route_*・platform_display_kcg_code・pc98_tsc_read_us・sysclk_*): 上の層を直に呼んでいないか、置き場だけの扱い。
 出所: Opus の洗い出し (2026-12-17、main 003a0dcbb、`~/os32-tmp/run/hal-bypass-opus/REVIEW.md`)。
 

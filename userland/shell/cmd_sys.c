@@ -312,7 +312,7 @@ int shell_sfs_lan(int argc, char **argv)
         g_api->kprintf(ATTR_RED, "sfs: /etc/system.cfg に書けない (書込み禁止?)\n");
         return SH_STATUS_ERROR;
     }
-    g_api->kprintf(ATTR_CYAN, "sfs: %s=%s (next session)\n", key, value);
+    g_api->kprintf(ATTR_CYAN, "sfs: %s=%s (next boot)\n", key, value);
     return SH_STATUS_OK;
 }
 

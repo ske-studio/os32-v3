@@ -182,10 +182,10 @@ static void model_release(void) {}
 static const struct NetAdapter model_adapter = {model_acquire, model_release};
 #include "nic_fixture.inc"
 
-static int name_matches(int gem, const char *expected)
+static int name_matches(const char *expected)
 {
     struct SfsTransportInfo info;
-    int rc = gem ? pm_hfs_describe(0, &info) : boot_sfs_describe(&lan, &info);
+    int rc = sfs_link_describe(0, &info);
     return !rc && !kstrcmp(net_nic_name(), expected) && !kstrcmp(info.nic, expected);
 }
 
@@ -195,13 +195,13 @@ static int check_names(const char *expected)
     int lgy = !kstrcmp(expected, "lgy98");
     int rc = gem ? register_gem() : lgy ? register_lgy() : register_intel();
     if (check("SerialFS NIC single", !rc && !net_start(NET_NIC_AUTO, 0) &&
-              name_matches(gem, expected), rc)) return 1;
+              name_matches(expected), rc)) return 1;
     net_unbind();
-    if (check("SerialFS NIC unbound", name_matches(gem, "?"), 0)) return 1;
+    if (check("SerialFS NIC unbound", name_matches("?"), 0)) return 1;
     if (!lgy) return 0;
     rc = register_intel();
     return check("SerialFS NIC coexistence", !rc && !net_start(NET_NIC_AUTO, 0) &&
-                 name_matches(0, "82557"), rc);
+                 name_matches("82557"), rc);
 }
 
 int exercise(const char *mode)

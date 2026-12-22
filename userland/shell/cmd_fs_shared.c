@@ -61,7 +61,7 @@ int fs_path_kind(const char *path)
     if (rc == 0) {
         return ((st.st_mode & OS_S_IFMT) == OS_S_IFDIR) ? FS_KIND_DIR : FS_KIND_FILE;
     }
-    if (rc == OS32_ERR_NOTFOUND) return rc;
+    if (rc == OS32_ERR_NOTFOUND || rc == OS32_ERR_HOSTDOWN) return rc;
     /* stat が使えない FS のためだけの代替。判定できなければ stat の
      * エラーをそのまま返す (「ディレクトリではない」と言い切らない)。 */
     if (fs_ls_says_dir(path) > 0) return FS_KIND_DIR;

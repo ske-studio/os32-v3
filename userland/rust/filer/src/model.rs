@@ -77,6 +77,7 @@ pub fn err_name(code: i32) -> &'static [u8] {
         ERR_NOT_ABS => b"not an absolute path",
         ERR_TOO_MANY => b"too many entries",
         ERR_SAME_FILE => b"same file",
+        -18 => b"host is down",
         _ => b"error",
     }
 }

@@ -5,16 +5,15 @@
 
 ## 何をするか
 
-- 起動の設定 `/etc/netcd.cfg` に `SFS_LAN=1` (と `SFS_LAN_PEER=<MAC>`) があれば、起動時に `/host` を SerialFS で mount し、電源を切るまで載せたままにする。HELLO は最初の操作の時まで送らない。相手がいなくても mount は消さない。
-- `/etc/netcd.cfg` は起動 FD 用の設定で、install は HDD へ写さない ([drivers/block/netcd](../../drivers/block/netcd.md))。起動時は root の `/etc/netcd.cfg` を読むだけなので、HDD 起動で常駐させるには HDD 側に手で置く。
-- 常駐でない時の `sfs run` (常駐シェルの中だけ /host を開く) は従来どおり。LAN か UART かは `/etc/system.cfg` の `SFS_LAN`・`SFS_LAN_PEER` で選ぶ (`sfs_session_fg.c`)。
+- PC-98 の `pc98_sfs_start` は `/etc/netcd.cfg`、`/etc/system.cfg` の順に SFS_LAN=1 を選び、同じファイルの SFS_LAN_PEER を使う。前者は起動 FD 用で HDD に写さない。PEER だけの netcd.cfg は LAN 無効時にも相手を固定する。
+- 起動時または on 直後の `sfs run` で mount し、HELLO は最初の利用まで送らない。ホスト不在や off の後も再起動まで常駐する。
 - NP21/W は既定で HostDrv が `/host` を持つ。既に `/host` が載っていれば `sfs_persistent_start` は `BUSY` で、HostDrv を上書きしない。
 
 ## 誰が状態を持つか
 
 - このファイルが唯一の共有 client (`struct SfsPersistent` の `client`) と mount の世代 `generation` を持つ。netcd (仮想 CD) も同じ client を使い、client を新しく作らない。
 - `sfs_persistent_client()` は借用の読み取り専用 (sid・seq を見るため)。通信と変更は `sfs_ensure_session` と `sfs_request_deadline` だけが行う。
-- 起動の結線 (`kernel_boot_hostsvc`) が `SfsLan` と時計の文脈を起動の寿命で持つ。lan.mod の参照は NIC の側 (`net_start`) が握る。
+- sfs_link_io.c は受信バッファを静的に持つ。PC-98 は常駐開始に成功した後で sfs_link_poll を登録する。
 
 ## セッションと世代
 
@@ -28,20 +27,20 @@
 
 - LAN の 1 回の RPC は入口から 1000ms (`SFS_OPERATION_TICKS`=100) の絶対期限を持ち、ensure・HELLO・送信の待ち・再送に同じ期限を渡して取り直さない。同じ sid/seq の再送は 100ms ごと (`SFS_LAN_RETRY_TICKS`=10)。答えが無ければ `HOSTDOWN`。
 - 期限は VFS の 1 操作ではなく RPC ごと。大きなファイルの読み書きは RPC が続く間それぞれに 1000ms ある。
-- 送信の待ちも期限に従う: `SfsIo.put_until` (任意、UART は NULL) を LAN は `lan_put_until` で実装し、待ちの上限は `min(開始 + SFS_LAN_PUT_MS, deadline)`。期限切れは `TIMEOUT`。
+- sfs_link_put_until は同じ要求と期限を保持する。本文を送る前に STALE なら同じ期限で開き直す。
 - 応答は `struct SfsReply` (呼び手が data・capacity を用意) に status ごと写す。容量不足は `NOSPC` (要る長さだけ返す)、壊れた応答は `IO`。status の解釈は `serialfs.c` の `sfs_status` (既知の負値はそのまま、それ以外は `IO`、ホストの書き込み拒否は `ROFS`)。
 - ホストが `SFS_T_ERR` を返したら、1 回だけ送った要求 (再送していない) に限り、ホストで実行されていないので同じ期限の中で HELLO し直して 1 回だけ送り直す (write も)。再送した要求は送り直さない。
 - 期限が切れた write は「適用されたか分からない」。新しい sid で自動的にやり直さない。同じ sid/seq の重複はホストの応答のキャッシュが二重に実行しない。
 
 ## `sfs run` との関係 (LAN の scope)
 
-- 常駐している時、KAPI の `sfs_begin`/`sfs_end` (`serialfs_session_begin`/`_end`) は scope の開始・終了になる。`sfs_persistent_scope_begin_owned` は呼び元の owner を記録し、`sfs_persistent_scope_end_owned` は同じ owner の scope を閉じる。開始で ensure (1 秒) し、終了で BYE も unmount もしない。開始と終了の表示 (`sfs: transport=lan … sid=`・`sfs: exit=N`) は常駐でない時と同じ形。
+- 常駐している時、KAPI の `sfs_begin`/`sfs_end` (`serialfs_session_begin`/`_end`) は scope の開始・終了になる。`sfs_persistent_scope_begin_owned` は呼び元の owner を記録し、`sfs_persistent_scope_end_owned` は同じ owner の scope を閉じる。開始で毎回 HELLO し、HOSTDOWN なら 1 回だけやり直し (各 1 秒)、終了で BYE も unmount もしない。開始と終了の表示 (`sfs: transport=lan … sid=`・`sfs: exit=N`) は常駐でない時と同じ形。
 - 常駐の間も `sfs run hsync` が使える。
 
 ## 落とし穴
 
 - ホストの `SFS_T_ERR` は理由を問わず全部 `STALE` に扱う (知らない sid 以外の拒否も)。未整理の P3。
-- scope の開始に失敗した時の表示が無い。成功時は transport の describe が返す NIC 名を表示する。
+- scope の開始に失敗するとシェルが理由を表示する。成功時は NIC 名を表示する。
 - ホストの再起動の後は FD が `STALE` になる。アプリは開き直す。
 
 ## 確かめ

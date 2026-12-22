@@ -32,18 +32,15 @@
 #include "sys/fs/fd_redirect.h"
 #include "appslot.h"            /* APP_ID_SHELL */
 #include "os32_kapi_shared.h"
-#include "sfs_lan.h"
+#include "sys/net/link.h"
 #include "sys.h"
-#include "lan_contract.h"
 #include "sys/net/nic.h"
 #include "sysconfig.h"
 #include "config.h"
 
 /* Resident LAN uses C1's paired scopes before the UART/session guards below.
  * It owns the client/mount lifetime; begin/end must not touch either here.
- * Without residency, SFS_LAN=1 selects the foreground 82557 transport. It shares
- * the client/mount lifecycle below, but bypasses UART gate/hold/LOG/EXIT and
- * reports start, counters and exit directly through the serial console. */
+ */
 
 extern volatile u32 tick_count;
 
@@ -53,14 +50,9 @@ extern volatile u32 tick_count;
 /* セッション nonce の分散係数。 */
 #define SFS_NONCE_MIX 0x9E3779B9UL
 
-#define SFS_LAN_READY_MS 100
-
 static SfsClient g_cli;
-static SfsLan g_lan;
-static int g_use_lan;
 static int g_active;            /* begin の準備から finish の解放まで */
 static u32 g_nonce_ctr;
-static u32 g_lan_rxfull;
 
 /* ---- 線への出入り (ゲートの口) ---- */
 static int sio_put(void *ctx, const u8 *buf, u32 n)
@@ -147,31 +139,6 @@ static int sfs_finish(int code)
             vfs_umount(SERIALFS_PREFIX);
     }
 
-    if (g_use_lan) {
-        sfs_lan_reset(&g_lan);
-        g_cli.io = 0;
-        g_cli.ctx = 0;
-        g_lan.nic = 0;
-        g_lan.clock = 0;
-        g_lan.clock_ctx = 0;
-        lan_module_session_release();
-        if (g_cli.dead != SFS_DEAD_NONE)
-            kprintf(KLOG_LEGACY_LIGHT_RED, "sfs: line declared dead (%s)\n",
-                    sfs_dead_name(g_cli.dead));
-        kprintf(KLOG_LEGACY_CYAN,
-                "sfs: requests=%u resent=%u timeouts=%u stray=%u bad_crc=%u bad_len=%u rxfull=%u avg_us=%u max_us=%u\n",
-                g_cli.calls, g_cli.resends, g_cli.timeouts, g_cli.stray,
-                g_cli.dec.bad_crc, g_cli.dec.bad_len,
-                g_lan_rxfull,
-                g_cli.rtt_samples ? (u32)(g_cli.rtt_total_us / g_cli.rtt_samples) : 0,
-                g_cli.rtt_max_us);
-        kprintf(KLOG_LEGACY_CYAN, "sfs: exit=%d\n", code);
-        sfs_dec_reset(&g_cli.dec);
-        g_cli.sid = 0;
-        g_active = g_use_lan = 0;
-        return 0;
-    }
-
     quiet = sfs_client_quiesce(&g_cli, SFS_QUIET_MS, SFS_QUIET_MAX_MS);
     if (!quiet) {
         flags |= SFS_XF_NOT_QUIET;
@@ -217,6 +184,57 @@ static int sfs_finish(int code)
     return quiet ? 0 : 1;
 }
 
+int sfs_mac_parse(const char *mac, u8 peer[6])
+{
+    u32 i, j;
+    for (i = 0; i < ETH_ALEN; i++) {
+        u32 value = 0;
+        for (j = 0; j < 2; j++) {
+            unsigned char c = (unsigned char)*mac++;
+            if (c >= '0' && c <= '9') value = value * 16 + c - '0';
+            else if (c >= 'a' && c <= 'f') value = value * 16 + c - 'a' + 10;
+            else if (c >= 'A' && c <= 'F') value = value * 16 + c - 'A' + 10;
+            else return -1;
+        }
+        peer[i] = (u8)value;
+        if (i + 1 < ETH_ALEN && *mac++ != ':') return -1;
+    }
+    return *mac ? -1 : 0;
+}
+
+/* sfs_persistent_start refuses an occupied /host. The peer is pinned first,
+ * so a netcd.cfg PEER also holds while HostDrv owns the mount. */
+int pc98_sfs_start(void)
+{
+    const char *path = SYS_NETCD_CFG;
+    int enabled = sysconfig_get_int(path, "SFS_LAN", 0) == 1;
+    if (!enabled && sysconfig_get_int(SYS_SYSTEM_CFG, "SFS_LAN", 0) == 1) {
+        path = SYS_SYSTEM_CFG;
+        enabled = 1;
+    }
+    char text[32];
+    u8 peer[6];
+    int fixed = sysconfig_get_str(path, "SFS_LAN_PEER", text, sizeof(text)) > 0;
+    if (!enabled && !fixed) return 0;
+    if (fixed && sfs_mac_parse(text, peer)) return OS32_ERR_INVAL;
+    int rc = net_start(NET_NIC_AUTO, fixed ? peer : 0);
+    if (rc == OS32_ERR_BUSY) {
+        net_unbind();
+        rc = net_start(NET_NIC_AUTO, fixed ? peer : 0);
+    }
+    if (rc) {
+        net_start(NET_NIC_AUTO, 0);
+        return rc;
+    }
+    if (!enabled) return 0;
+    const struct SfsPersistentConfig cfg = {
+        .io = &sfs_link_io, .lan_enabled = 1,
+        .describe = sfs_link_describe, .bulk = &sfs_bulk_ops
+    };
+    rc = sfs_persistent_start(&cfg);
+    return rc ? rc : idle_work_register(sfs_link_poll);
+}
+
 static int sfs_fg_begin(void)
 {
     u32 mode = 0, baud = 0, fifo = 0;
@@ -225,64 +243,32 @@ static int sfs_fg_begin(void)
     /* 常駐シェルの `sfs run` だけ (sh.bin・外部プログラムは断る) */
     if (res_owner_get() != APP_ID_SHELL) return OS32_ERR_INVAL;
     if (g_active) return OS32_ERR_BUSY;
-    if (!port_is_initialized()) return OS32_ERR_INVAL;
     /* 待てない (IF=0) まま始めない。tick が進まず期限が来ない */
     if (!_irq_enabled()) return OS32_ERR_INVAL;
     /* (1) /host が空いているか (HostDrv や既存のマウント) */
     if (vfs_fstype(SERIALFS_PREFIX)[0] != '\0') return OS32_ERR_BUSY;
 
-    g_use_lan = sysconfig_get_int(SYS_SYSTEM_CFG, "SFS_LAN", 0) == 1;
-    if (g_use_lan) {
-        if (!lan_module_session_acquire()) {
-            kprintf(KLOG_LEGACY_LIGHT_RED, "sfs: lan.mod unavailable (sfs lan off for serial)\n");
-            g_use_lan = 0;
-            return OS32_ERR_IO;
+    if (sysconfig_get_int(SYS_SYSTEM_CFG, "SFS_LAN", 0) == 1) {
+        rc = pc98_sfs_start();
+        if (rc) {
+            kprintf(KLOG_LEGACY_LIGHT_RED,
+                    "sfs: LAN /host unavailable (%d; sfs lan off for serial)\n", rc);
+            return rc;
         }
-        enum NetRxState state = net_rx_state();
-        char peer[32]; /* room to detect a too-long configured MAC */
-        u32 start;
-        g_lan_rxfull = state == NET_RX_FULL;
-        sfs_lan_init(&g_lan, 0, &g_sio, 0);
-        sfs_client_init(&g_cli, &sfs_lan_io, &g_lan, SFS_LAN_BAUD);
-        g_cli.max_payload = SFS_LAN_MAX_PAYLOAD;
-        g_active = 1;
-        /* Free stale frames before waiting for the existing tick recovery.
-         * Reset clears peer configuration, so apply SFS_LAN_PEER afterwards. */
-        if (state != NET_RX_DOWN)
-            sfs_lan_reset(&g_lan);
-        (void)sysconfig_get_str(SYS_SYSTEM_CFG, "SFS_LAN_PEER", peer, sizeof(peer));
-        if (state == NET_RX_DOWN ||
-            sfs_lan_set_peer(&g_lan, peer) != 0) {
-            kprintf(KLOG_LEGACY_LIGHT_RED, "sfs: LAN unavailable or invalid SFS_LAN_PEER\n");
-            (void)sfs_finish(OS32_ERR_IO);
-            return OS32_ERR_IO;
-        }
-        start = tick_count;
-        while (net_rx_state() != NET_RX_READY) {
-            if ((u32)(tick_count - start) >= sfs_ms_ticks(SFS_LAN_READY_MS)) {
-                kprintf(KLOG_LEGACY_YELLOW,
-                        "sfs: LAN RX not ready after %ums; trying HELLO anyway\n",
-                        (u32)SFS_LAN_READY_MS);
-                break;
-            }
-            sio_idle(0);
-        }
-    } else {
-        (void)port_get_status(&mode, &baud, &fifo);
-        sfs_client_init(&g_cli, &g_sio, (void *)0, baud);
+        return serialfs_session_begin();
     }
+    if (!port_is_initialized()) return OS32_ERR_INVAL;
+    (void)port_get_status(&mode, &baud, &fifo);
+    sfs_client_init(&g_cli, &g_sio, (void *)0, baud);
     g_active = 1;
-
     g_cli.time_us = sys_time_now;
 
     /* (2) ゲート → (3) HELLO */
-    if (!g_use_lan) port_gate_set(1);
+    port_gate_set(1);
     g_nonce_ctr++;
     rc = sfs_client_hello(&g_cli, tick_count ^ (g_nonce_ctr * SFS_NONCE_MIX));
     if (rc != 0) {
-        if (g_use_lan)
-            kprintf(KLOG_LEGACY_LIGHT_RED, "sfs: no answer to LAN HELLO\n");
-        else kprintf(KLOG_LEGACY_LIGHT_RED,
+        kprintf(KLOG_LEGACY_LIGHT_RED,
                 "sfs: no answer to HELLO at %ubps (host must run "
                 "rshell_serial.py --serve-host)\n", baud);
         (void)sfs_finish(rc);
@@ -299,21 +285,15 @@ static int sfs_fg_begin(void)
         (void)sfs_finish(rc);
         return rc;
     }
-    if (g_use_lan)
-        kprintf(KLOG_LEGACY_CYAN,
-                "sfs: transport=lan nic=82557 peer=%02x:%02x:%02x:%02x:%02x:%02x sid=%u\n",
-                (u32)g_lan.peer[0], (u32)g_lan.peer[1], (u32)g_lan.peer[2],
-                (u32)g_lan.peer[3], (u32)g_lan.peer[4], (u32)g_lan.peer[5], g_cli.sid);
     return 0;
 }
 
 /* kdebug の peek -l (TASK_KPEEK §2-8) の宛先: いまのペアの MAC。
- * 0 = out に写した / -1 = ペアが無い (未接続かつ SFS_LAN_PEER 無し)。 */
+ * 0 = out に写した / -1 = link が未確立。 */
 int sfs_lan_peer_mac(u8 *out)
 {
-    u32 i;
-    if (!out || !(g_lan.linked || g_lan.peer_fixed)) return -1;
-    for (i = 0; i < SFS_LAN_MAC_LEN; i++) out[i] = g_lan.peer[i];
+    if (!out || !link_hello_ok) return -1;
+    kmemcpy(out, link_peer_mac, sizeof(link_peer_mac));
     return 0;
 }
 

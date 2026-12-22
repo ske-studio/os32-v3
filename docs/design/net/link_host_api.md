@@ -7,6 +7,8 @@ KAPI の `host_open`・`host_status`・`host_read`・`host_write`・`host_close`
 プロトコルを進めるのは前景の一巡の `link_dispatch_fg()` (NIC 共用層の `IO_SVC_NET_RX` または直接の poll から、[nic](nic.md)) で、ここは状態を読み書きし、`host_open`・`host_write`・`host_close` だけが送信をその場で 1 回試す (`link_tx_kick`)。IRQ からは進めない。CPL3 のポインタの検査と写しは `sys/kapi/kapi_host.c` が行う。
 経路 (NIC・link・SFS) はアプリから隠す。要求の行は任意の `<service> <verb> [args]` で、KAPI は汎用のまま。
 
+未受理の要求や未確認の本文を閉じると RELEASE が再送回数を引き継ぐ。先に CALL の期限が来ても再同期を遅らせない。
+
 ## 容量
 
 - 同時のハンドルは `LINK_HANDLES` = 8。9 本目は `FULL` (閉じた直後で RELEASE がまだ ACK されていない枠しか無ければ `AGAIN`)。

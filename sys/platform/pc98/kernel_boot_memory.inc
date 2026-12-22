@@ -3,83 +3,16 @@
 #include "pcm_cs4231.h"
 #include "sys/dev/video/geforce/command.h"
 
-/* Borrowed by the resident client for the rest of boot, never stack storage. */
-static SfsLan boot_sfs_lan;
-
-static int boot_sfs_describe(void *ctx, struct SfsTransportInfo *out)
-{
-    const SfsLan *lan = ctx;
-    out->nic = net_nic_name();
-    out->peer_valid = lan->linked || lan->peer_fixed;
-    for (unsigned i = 0; i < sizeof(out->peer); i++)
-        out->peer[i] = out->peer_valid ? lan->peer[i] : 0;
-    return 0;
-}
-
-static u32 boot_sfs_now(void *ctx)
-{
-    (void)ctx;
-    return tick_count;
-}
-
-static void boot_sfs_idle(void *ctx)
-{
-    (void)ctx;
-    _halt();
-}
-
-static int boot_sfs_can_wait(void *ctx)
-{
-    (void)ctx;
-    return _irq_enabled();
-}
-
-static const SfsIo boot_sfs_clock = {
-    .now = boot_sfs_now, .idle = boot_sfs_idle, .can_wait = boot_sfs_can_wait, .cancel = 0
-};
-
 static void kernel_boot_hostsvc(struct boot_context *boot)
 {
-    char peer[32]; /* Detect overlong MACs, as in serialfs_session.c. */
-    int enabled = sysconfig_get_int(SYS_NETCD_CFG, "SFS_LAN", 0) == 1;
-    int have_peer = sysconfig_get_str(SYS_NETCD_CFG, "SFS_LAN_PEER",
-                                     peer, sizeof(peer)) > 0;
-    if (!enabled && !have_peer) return;
-
-    /* Use lan.mod's existing MAC parser for both consumers. No HELLO here. */
-    if (!have_peer) peer[0] = '\0';
-    int rc = sfs_lan_set_peer(&boot_sfs_lan, peer);
-    if (rc) {
-        kprintf(KLOG_ATTR, "[hostsvc] invalid/unavailable SFS_LAN_PEER rc=%d\n", rc);
+    char peer[32];
+    if (sysconfig_get_int(SYS_NETCD_CFG, "SFS_LAN", 0) != 1 &&
+        sysconfig_get_int(SYS_SYSTEM_CFG, "SFS_LAN", 0) != 1 &&
+        sysconfig_get_str(SYS_NETCD_CFG, "SFS_LAN_PEER", peer, sizeof(peer)) <= 0)
         return;
-    }
-    /* Register LGY too before AUTO chooses. Without network configuration its
-     * original, later boot point remains unchanged. */
     boot_platform_run(BOOT_NIC_LEGACY, boot);
     boot_legacy_started = 1;
-    /* Preserve the loader's handshake when AUTO and peer are unchanged.
-     * A different binding can still be replaced before users are published. */
-    const u8 *net_peer = have_peer ? boot_sfs_lan.peer : 0;
-    rc = net_start(NET_NIC_AUTO, net_peer);
-    if (rc == OS32_ERR_BUSY) {
-        net_unbind();
-        rc = net_start(NET_NIC_AUTO, net_peer);
-    }
-    if (rc) {
-        net_start(NET_NIC_AUTO, 0);
-    }
-    if (!rc && enabled) {
-        sfs_lan_init(&boot_sfs_lan, 0, &boot_sfs_clock, 0);
-        rc = sfs_lan_set_peer(&boot_sfs_lan, peer);
-        if (!rc) {
-            const struct SfsPersistentConfig cfg = {
-                .io = &sfs_lan_io, .io_ctx = &boot_sfs_lan, .lan_enabled = 1,
-                .describe = boot_sfs_describe
-            };
-            rc = sfs_persistent_start(&cfg);
-        }
-    }
-    kprintf(KLOG_ATTR, "[hostsvc] start rc=%d\n", rc);
+    kprintf(KLOG_ATTR, "[hostsvc] start rc=%d\n", pc98_sfs_start());
 }
 
 static void kernel_boot_lan(struct boot_context *boot)

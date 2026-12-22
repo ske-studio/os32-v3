@@ -1,6 +1,6 @@
 # LAN_BULK_DESIGN — LAN の一括転送 (link の新しい op、/host の LAN 経路を link へ一本化)
 
-> 状態: **現行 (2026-11-14)** — 確定 (astra 起草 r0〜r2、Opus 5.5 の独立レビュー 2 回、ユーザー参加の往復、残りを PM 決定で反映)。段の状態は票 TASK_LAN_BULK が持つ。
+> 状態: **現行 (2026-11-14)** — 確定 (astra 起草 r0〜r2、Opus 5.5 の独立レビュー 2 回、ユーザー参加の往復、残りを PM 決定で反映)。段の状態は票 TASK_LAN_BULK が持つ。PowerMac は段 7、PC-98 は[段 8b](LAN_BULK_STAGE8_DESIGN.md)で常駐 /host の読み書きを一括転送へ切り替えた。
 > 出所: 往復の版は `~/os32-tmp/run/lan-bulk/` (ISSUES.r0) と `~/os32-tmp/run/lan-bulk-r1/` (DESIGN.r1・r2・final、REVIEW.r1)。Tier との口は IO_TIER_DESIGN。
 
 - 2026-11-14。設計のみ。実装・配備・実測は行わない。
@@ -776,7 +776,7 @@ return device_more || demux_backlog || link_backlog;
 |D (5+6)|RX と失効、TX と OPEN 固定窓|3,4a,4b 後。受信、送信の順に分け、両方向を同じ模型で確認|
 |7|PowerMac の J と VFS (実装済み、像の受入待ち)|常駐 /host の読書き。EOF または全量、失敗は負|
 |7b|ゲストの中間の枠を廃止|READ は届いた位置へ直接保存、WRITE は再送時も呼び手のバッファから組み立てる|
-|8|[PC-98 の /host と両機種の回帰](LAN_BULK_STAGE8_DESIGN.md)|8a ホスト → 8b 常駐と SFS CALL → 8c bench → 8d 測定 → 8f 旧経路と FS_META の撤去|
+|8|[PC-98 の /host と両機種の回帰](LAN_BULK_STAGE8_DESIGN.md)|8a ホスト → 8b 常駐と SFS CALL → 8d 測定 → 8f 旧経路と FS_META の撤去|
 |M0 後|全実装後、同一条件で Ra266 のメモリ読出しを1回採取|本線 PM が実機ノートへ依頼して前値と比較。os32powerpc は直接操作しない|
 
 - registry.toml・ownership.mk と設計本文は共有。並行段は自分の登録差分を同梱し、PM が行単位で順に取り込む。

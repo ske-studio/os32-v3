@@ -1490,6 +1490,7 @@ OWN_FILE += tests/support/fixtures/lan_bulk_tx_host.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_bulk_host.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_link_contract.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_bulk_rx_host.c|開発・検査用実装|-
+OWN_FILE += sys/fs/serialfs/sfs_link_io.c|共通実装|-
 OWN_FILE += sys/fs/serialfs/sfs_bulk.c|共通実装|-
 OWN_FILE += sys/net/bulk_rx.c|共通実装|-
 OWN_FILE += tests/support/fixtures/lan_bulk_link_host.c|開発・検査用実装|-

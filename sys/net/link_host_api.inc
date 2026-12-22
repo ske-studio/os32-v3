@@ -359,7 +359,7 @@ static void link_free_handle(struct link_handle *e, int idx)
         e->rel_due = 1;
         e->rel_rid = e->rid;
         e->rel_epoch = e->epoch;
-        e->rel_tries = 0;
+        e->rel_tries = (!e->req_acked || e->wlen) ? e->retries : 0;
         e->rel_interval = LINK_RTO_TICKS;
         e->rel_want_ack = e->want_ack;
         e->rel_ack_seq = e->ack_seq;

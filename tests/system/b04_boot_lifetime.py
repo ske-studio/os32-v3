@@ -98,8 +98,8 @@ void b04_report(const char *stage)
              "    const struct pm_gmac_rh_sample *q = pm_gmac_rh_sample();\n    if (q->clock_rc)"),
             ("r = pm_gmac_dma_init(s.boot, &dma);", "meter.dma++; r = pm_gmac_dma_init(s.boot, &dma);")]
         patch(PM / "lan_service.c", changes)
-        patch(PM / "hostfs_link_io.c", [("void pm_hfs_link_poll(void)\n{",
-                                         "void pm_hfs_link_poll(void)\n{\n    meter.order = meter.order * 10 + 2;")])
+        patch(Path("sys/fs/serialfs/sfs_link_io.c"), [("void sfs_link_poll(void)\n{",
+                                         "void sfs_link_poll(void)\n{\n    meter.order = meter.order * 10 + 2;")])
         if case == "missing":
             patch(Path("sys/net/link.c"), [
                 ("int link_dispatch_fg(u32 rx_limit)\n{",

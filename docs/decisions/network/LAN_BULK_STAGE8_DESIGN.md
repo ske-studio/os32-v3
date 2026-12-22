@@ -1,6 +1,6 @@
 # LAN_BULK 段 8: PC-98 の /host の切替・メタ情報・旧経路の整理・実機の測定 (確定 2026-12-22)
 
-> 状態: **現行 (2026-12-22)** — 段 8 の確定設計。実装の順は §8。8a はホストだけを変更する。
+> 状態: **現行 (2026-12-22)** — 段 8 の確定設計。実装の順は §8。8a のホストに続き 8b の常駐と一覧を実装。像と実機の受入は §8。
 > 出所: LAN_BULK 段 8 の設計、レビュー採否と本線 PM の決定。前段は [LAN_BULK_DESIGN](LAN_BULK_DESIGN.md)。
 
 ## 0 結論
@@ -53,7 +53,7 @@ PowerMac の hostfs_link_io.c を共通の sfs_link_io.c に移す。sfs_link_io
 |`sfs lan off` の直後の `sfs run`|再起動まで LAN のまま。シリアルに戻すには `reboot` (ユーザー決定どおり)|
 |常駐を始められなかった起動|`sfs lan off` で即シリアル|
 - cmd_sys.c の `(next session)` は `(next boot)` に。
-- MAC の解釈 (sfs_lan_set_peer) は 8b で本体へ `int sfs_mac_parse(const char*, u8[6])` として移す。今は lan.mod が呼べないと -1 (lan_module.c) で、lan.mod の無い LGY-98 の機械は PEER が空でも常駐に進めない。
+- MAC は本体の `sfs_mac_parse` で解釈する。lan.mod のない LGY-98 でも設定できる。旧経路の解釈は 8f で外す。
 - 運び手: `sfs_link_io.c` は `rx[]/rx_pos/rx_end` を file static にし ctx を見ない。hostfs_io.c (PLN1) と `pm_hostfs_transport`・`pm_hfs_set_clock` は触らない。hostfs_boot.c は `#if KBOOT_LINK` で io を選び、set_clock は `#else` 側だけ。
 - hostfs_link_peer.c は PowerMac に残す (bind_peer・allowed_peer。pm_hfs_peer は lan_service.c が使う)。共通へ出すのは describe の 5 行だけ (`peer_valid = link_hello_ok`、`link_peer_mac`、`net_nic_name()`)。
 
@@ -63,12 +63,12 @@ PowerMac の hostfs_link_io.c を共通の sfs_link_io.c に移す。sfs_link_io
 
 **(1) 止まらないか = 止まらない。**
 - 起動: 常駐の開始は HELLO を送らない。
-- `ls /`: ext2 の一覧だけで mount 点に触らない (vfs_ls)。
+- `ls /` は親の FS だけを読み、/host に通信しない。
 - ファイル管理: 開くと `/` を 1 回一覧し (lib.rs)、木は展開した枝だけ読む (model.rs)。
-- /host に触ると 1 秒で HOSTDOWN。ただし `ls /host` は stat の後に列挙も試すので 2 秒。直し: cmd_fs_shared.c の fs_path_kind で `rc == OS32_ERR_HOSTDOWN` もすぐ返す (1 行)。
-- ファイル管理は -18 を "error" と出す。model.rs の err_name に `-18 => b"host is down"` (1 行、両機種)。
+- `ls /host` は stat が HOSTDOWN なら列挙を試さず約 1 秒で返す。
+- ファイル管理は -18 を両機種とも "host is down" と表示する。
 - `ls /*` は /host も stat するので 1 秒待つ。受け入れる。
-- vfs_ls は mount 点を足さない。HDD の根に `host` の実ディレクトリが無いと一覧とファイル管理に出ない (Ra266 には無い、§9)。受入で見る。
+- vfs_ls は直下の mount 点を親の一覧に一度ずつ足す。属性は DIR・0・日付なし。子には問い合わせない。
 
 **(2) 再起動なしで戻るか。**
 - ホストが後から来た: link の SYN が 1 秒ごとに出るので、次の 1 回で通る。
@@ -131,29 +131,32 @@ host_agent_service.py --config FILE と host_agent.py に --root DIR、--allow-w
 シリアルは --fast 115200 と --fep-off を使い、最後に SERVICES_READY、部品の PAIR と rc、mem の leftover/audit_fail、db_test を確かめる。
 
 ## 7 測定 (Ra266、「メモリへ読む」)
-- 測定像: x86 の `TICK_PROBE_BUILD=1` (build/select.mk)。CI の restructure-build を `diag_tick_s1=true` で手動起動した `tick-s1-<SHA>-a<回>` を使い、照合と NP21/W の予行は os32-realhw-update §3 のとおり。測定像に KDEBUG が入っているか (tick_hz・READ の行が出るか) は推測、PR で確かめて書く。
-- 打つ命令 (ノート。基準と同じくシリアルの rshell から):
-  `python3 tools/lan_bulk_bench.py --mode bulk --port /dev/ttyUSB0 --machine Ra266 --nic 82557 --sha <SHA> --host-root <root> --repeat 5 --bytes 4194304 --csv m0-after.csv`
-  中身は `rshell_serial.py --port … --sfs-lan cmd "sfs run /usr/bin/lanbench.bin read --repeat 1 --bytes 4194304"` を 5 回。`--mode bulk` は今 `未実装` で止まる (lan_bulk_bench.py) ので、legacy と同じ道を通すだけに直す (3 行)。
-- 合否: 4,194,304 B ÷ elapsed の 5 回の中央値 ≥ 8,750,000 B/s (約 0.479 秒以下)、crc32 一致、result=0。各回の値・最悪値・再送・drop・SHA を残す。
+- 内容: ホストの 4 MiB のファイルを /host からメモリへ読む。像は利用者が使う**製品像**で、合否もこれで決める。測定像 (`TICK_PROBE_BUILD=1`) は、届かない時の内訳を見る時だけ使う。
+- 用意: 中身が 00〜FF の繰り返しでちょうど 4 MiB の `lanbench.dat` を、公開する木に置く。
+- 打つ命令 (基準と同じくシリアルの rshell から): `lanbench read --repeat 5 --bytes 4194304`。/host は常駐なので `sfs run` は要らない。lanbench が中身を照合し、違えば result が 0 でなくなる。
+- 1 回の単位: 4 MiB の読み 1 回。基準は約 8.1 秒 (518,868 B/s)、目標は 0.479 秒以下。
+- 回数と止める条件: 5 回の中央値 (基準と同じ回数)。result が 0 でない回があれば不合格として止める。
+- 時間: 転送は目標どおりなら 5 回で数秒。準備を含む全体は未確認。
+- 決める事: 中央値が 8,750,000 B/s 以上なら 8f へ。未満なら下の順で原因を見る。
+- 先に確かめる: Ra266 側の口が 100 Mbps 全二重か。
 
 |条件|基準 (M0 前、518,868 B/s)|M0 後|
 |---|---|---|
-|像|製品 b6f1c6e、KDEBUG=0|(a) 同じ SHA の製品像 (KDEBUG=0) で 5 回 = 基準と同じ条件の比べ。(b) 測定像で 5 回 = 合否|
+|像|製品 b6f1c6e、KDEBUG=0|製品像 (KDEBUG=0)|
 |運び手|生の SFS、1 KiB の要求 4098 往復|一括転送 (32 KiB ごとの OPEN、枠は min(32, FIFO の空き))|
 |ホスト|lanfs_host が AF_PACKET を直接|host_agent ← TCP → lan_bridge ← AF_PACKET (**中継が 1 つ多い**)|
 |打ち方・時計|シリアルの rshell、lanbench の elapsed_us|同じ|
 届かない時に見る順 (縮め §2 の順の前に 0 を足す): (0) 再送・timeouts・drop、OPENED の枠数、Ra266 側の速度と全二重かどうか。0 でなければ速さの前に直す → (1) メモリまでのコピーの回数とバイト数 (測定像の bulk_probe) → (2) ホストの Python が DATA を作って出す間隔 (ノートの pcap の時刻。lan_bridge の中継と host_agent の select の待ちを分ける) → (3) 1 巡で取れる枚数と 1 巡の長さ (装置・demux・link)。
 
---mode bulk の既定は read だけ。ホストファイルの CRC と照合する。write は --direction write と --allow-write lanwrite.dat を指定する時だけ。常駐では requests/resent が出ないので再送はホストで数える。
+常駐では requests/resent が出ないので、再送はホストで数える。
 
 ### 往復の見積り
 
 - 生の SFS は 1 往復。SFS CALL は 3 往復 (REQUEST→ACK / WDATA→ACK+RESPONSE / WINDOW→DATA×最大 3+EOF)。
 - Ra266 の実測は生で 1 往復 平均 1.9 ms。SFS CALL は中継も通り 4〜6 ms の見込み (推測)。
 - **一覧・hsync は受け入れる**: 目録つきの hsync は 260 ファイルで STAT 11・LIST 0・READ 45 (TASK_HSYNC_MANIFEST)。READ は一括転送になり、残りは 0.1 秒以下。
-- **FD のネット CD は 2〜3 倍遅い見込み** (1 KiB ずつ、約 520 → 170〜250 KB/s、推測)。§9 の基準に従い、pc98emu で導入時間の前後を 1 回記録する。
-- 悪ければの最小の直しは「WDATA を REQUEST の ACK を待たずに出す」(3 → 2 往復)。導入時間が 1.5 倍を超えた場合に入れる。
+- **FD のネット CD は 2〜3 倍遅い見込み** (1 KiB ずつ、約 520 → 170〜250 KB/s、推測)。PC-98 だけの変化 (PowerMac は前から SFS CALL)。Ra266 の HDD に /etc/netcd.cfg を一時的に置き、/cd0 の 4 MiB のファイルを lanbench で読む時間を、8b の前後で 1 回ずつ比べる。1.4〜1.6 倍なら各 1 回足す。
+- 悪ければの最小の直しは「WDATA を REQUEST の ACK を待たずに出す」(3 → 2 往復)。8b の後の測定で 1.5 倍を超えたら、次の候補で入れる。
 
 ## 8 段と受入
 
@@ -163,13 +166,12 @@ host_agent_service.py --config FILE と host_agent.py に --root DIR、--allow-w
 |---|---|
 |8a|生の受け口、`--root/--allow-write/--iso`、`--quiet`・NODELAY、service から lanfs を外す、`nic=\S+`|
 |8b (段 7 の後)|§1・§2 の全部。呼び手だけを外し、sfs_lan.c・lan.mod の枠・NET_RX_SFS は残す|
-|8c|bench の `--mode bulk`。**測定に要るのでこれだけ先に**|
 |8d|Ra266 の測定|
 |8f (測定の後)|sfs_lan.c・lan.mod の枠・sfs_stale_peer・FS_META を消す、残りの文書|
 
 8a の検査 lan_raw_sfs_agent は §3 を ListSink で照合する。変異は生の入口を return に戻す、Server の共用、peer 照合の除去、bridge の SFS 遮断、--allow-write の無視。
 
-8b は sfs_deadline_cancel で未確立時の期限、再起動直後の最初の scope 成功 (変異は rel_tries の初期化、HFS_OPEN へ戻さない)、復帰後の stat 成功と旧 FD の STALE を見る。system.cfg の PEER と常駐中の OSRI も確認。lan_link_fg、loop_mount、ppc_hfs_cancel、b04_boot_lifetime、ppc_usb_lan を回帰確認し、運び手の移動に伴う fixture と sources、登録構成を更新する。像の検査は変異なし。
+8b は sfs_link_scope で未確立時の期限、再起動直後の最初の scope 成功 (変異は rel_tries の初期化、HFS_OPEN へ戻さない)、復帰後の stat 成功と旧 FD の STALE を見る。system.cfg の PEER と常駐中の OSRI も確認。sfs_deadline_cancel、lan_nic_fg、pc98_loop_mount、ppc_hfs_cancel、b04_boot_lifetime、ppc_usb_lan を回帰確認し、運び手の移動に伴う fixture と sources、登録構成を更新する。像の検査は変異なし。
 8f では acquire/release と NIC を残し、LanModuleApi の lan_init・lan_peer・lan_reset・io を消す。OPS_VERSION は 6、SLOTS は 14。FS_META の op 19・20 とホスト実装、対応する試験と文書を整理する。NET_RX_SFS の 4 枠と 82557 の DMA 配置の変更は別件。
 
 受入:
@@ -183,8 +185,8 @@ host_agent_service.py --config FILE と host_agent.py に --root DIR、--allow-w
 ## 9 受入の条件と残る判断
 
 - 8a は旧い像からの `hsync -n boot` を 1 回通す前に main に入れてよい。8b の候補は、Ra266 で 8a のホストが動いた後に出す。
-- FD のネット CD: 8b の受入で前後を測る。1.5 倍を超えたら、往復を 2 にする案 (WDATA を REQUEST の ACK を待たずに出す) を先に入れる。
+- FD のネット CD: 8b を main に入れた後に Ra266 で測り、1.5 倍を超えたら次の候補で往復を 2 にする (WDATA を REQUEST の ACK を待たずに出す)。
 - docs/08_build.md と os32-realhw-update の手順の直しは 8b の PR に入れる 。起動の 1 行だけは 8a の PR (本線 PM 決定)。lanfs_host の案内は、そのまま写せる命令と、設定の無い機械で見る文書を示す。
 - 救済 FD: 段 8 の後の main からも、旧い救済 FD で起動して HDD を直す道が残る事を、台帳の行に確かめ方つきで書く (8a で行を立てる)。
 - 実機ノートの実際: systemd の os32-host-agent@enp1s0 (設定 JSON、allow-write=false、iso なし)。同じ NIC に G4 用の別の組が並ぶ (peer で選り分け、8a の試験に入れる)。Ra266 は SFS_LAN=1・SFS_LAN_PEER=ノートの MAC (12c3443)。ノートの NIC は 1000 Mb/s 全二重、Ra266 側の口の速度は未確認 (8d の前に確かめる)。最後の救済 FD は 33533f4、netcd.cfg は設定なし。
-- **8b で決める物**: Ra266 の HDD の根に /host のディレクトリが無い。VFS は前置きでマウントを引くので `ls /host` は通るが、`ls /` とファイル管理の一覧には出ない (vfs_ls は mount 点を足さない)。「いつでも見える」を満たすため、一覧にも出す。案: 配布する木に空の /host を入れて hsync で作る / 常駐の開始で作る / vfs_ls が mount 点を足す。両機種で同じ見え方にする。
+- Ra266 の HDD に /host の実ディレクトリがなくても一覧に出す。ファイル管理と補完でも確かめる。

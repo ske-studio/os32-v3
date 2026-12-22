@@ -4,7 +4,10 @@
 
 unsigned model_if = 1;
 volatile u32 kctx_irq_depth;
-static u32 us, refuse, queued;
+static u32 us, queued;
+#ifndef SFS_SCOPE_MODEL
+static u32 refuse;
+#endif
 static u8 frame[ETH_HLEN + LINK_HDR_LEN + LINK_MAX_PAYLOAD];
 static const u8 local[6] = {2,0,0,0,0,1}, peer[6] = {2,0,0,0,0,2};
 
@@ -30,6 +33,7 @@ int net_mac(u8 out[6]) { kmemcpy(out, local, 6); return 0; }
 struct perf_info net_perf(void) { return (struct perf_info){ .deadline = { PERF_TICKS, LINK_RTO_TICKS } }; }
 int host_mailbox_put(u32 gen, u16 svc, u16 kind, const void *p, u16 n, int alive) { return 0; }
 
+#ifndef SFS_SCOPE_MODEL
 static void transfer(int write, void *p, u32 n)
 {
     while (n) {
@@ -70,6 +74,7 @@ static void enqueue(u32 op, u32 id, u32 len)
     queued = ETH_HLEN + LINK_HDR_LEN + len;
 }
 
+#endif
 #ifndef BULK_VFS_MODEL
 static u8 buf[32768];
 void _start(void)
