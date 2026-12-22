@@ -42,6 +42,7 @@
 | FEP-MISSING-STATUS | fep.mod または sqlite.mod が欠けても ime on が「FEP enabled.」を返す。fep.mod だけが欠けても services が MINIMAL まで戻る | A7 の合否外で観測 | 各構成の表示と services の遷移が仕様どおりか確かめる |
 | GUI-TERM-FONT | GUI の端末を 2 つ開くと 1 つ目に `font: open rc=-4` が出る。表示は崩れない | A7 の合否外で観測 | 端末を 2 つ開いてフォントの open が失敗する条件を調べる |
 | HEADER-CHECK-NAMES | ヘッダの注記 11 か所に古い検査名が残る | A7 の合否外。注記も部品の識別値に入るため残した | P8 の候補で hash を見直す時に注記を更新する |
+| LAN-BULK-RESCUE-FD | 段 8 後の main の host_agent で成果物を公開し、Ra266 を旧救済 FD で起動。 `sfs lan on` → `sfs run hsync --root /hd0` で HDD を修復し、HDD 再起動後の ver と成果物の Commit を照合 | 旧像は生の SFS を使う。救済 FD と FD 像を 8b 以降で作り直し、HDD の /boot/vmkernel.old も新版になったら生の受け口と案内を消す | 本線 PM → 実機ノート ([段 8](../decisions/network/LAN_BULK_STAGE8_DESIGN.md)) |
 | SYNTH-L4 | PC-98・PowerMac の実音源での発音・消音 | PC-98 は段 D（req308）で受入済み。[段 E](../decisions/sound/MIDI_HOST_DESIGN.md) の候補では PC-98 の再受入と PowerMac の実音源確認が未実施。ppc_sndl_host は偽音源を使用 | 同じ候補で PowerMac の製品 HDD への導入・単独起動を確認後、両機種の全 mode で発音・消音を §9 の Pulse・FluidSynth の記録と照合する。聴取はユーザー決定により対象外 |
 | SYNTH-IL | V 段を通して DOS の FM ゲーム 1 本を NP21/W で鳴らす | 手元では通常アプリの SOFT OPNA の発音まで確認済み | TASK_SYNTH_OPNA の統合の枝で CI・NP21/W 受入 |
 | SND-SOFT-OPNA-PPC | ソフト OPNA の段 5: PowerMac の PCM の出口 | ユーザー決定 2026-12-02「段 4 を今やり段 5 は別票」 | 設計は確定 (`docs/decisions/ppc/PPC_SOUND_DESIGN.md`、2026-12-23、対象は PowerMac3,3 の Screamer だけ)。実装の指示を待つ。LAN の後に着手 (2026-12-23、[DECISIONS](restructure/DECISIONS.md) U94) |
@@ -156,7 +157,9 @@
 | CI-CONFIG-SOURCES-IMAGE | 静的な検査の入力の生成 (`python3 -B -m tools.ci.config_sources --check`) が CI の像 (os32-ci) の上でも手元と同じ出力になるか。手元のクロス環境でしか通した記録が無い (Opus のレビュー R2、2026-12-05) | 生成は Make の前処理と Cargo の dep-info に依る。週次の `config_sources_current` の最初の結果で確かめ、差分が出れば生成器か像を直す。ずれが選び漏れになった事例が出たら、生成器・補足・*.mk の変更に通常の関門で pc98 の 1 行を足す (R1) | 週次 (pc98emu、初回 12-07) |
 | GUI-DIRECT-APPS | GUI を 16・32 bpp にする段の前に片付ける物。直接色の親の下で困るアプリ: gdi_test・hwscroll_probe・gfx200_test・paldac の色表、gfxdiag の display・owner・surface・rotate・mode が rc=1、tilemap の既定色、imgview の display error | 親が直接色になると色の表を前提にした診断・アプリが合わない。期待の出所: [GFX_DIRECT_DESIGN](../decisions/gui/GFX_DIRECT_DESIGN.md) の「パレット利用側と色の口」と [GUI_MODES_DESIGN](../decisions/gui/GUI_MODES_DESIGN.md) の「直さない」の表 | GUI を 16・32 bpp にする段の前 |
 | GFX-DIRECT-1A-REALHW | gfx-direct 段 1a の Ra266 の確かめ: GUI の端末から `gfxmode test 16`・`gfxmode test 32` を実行して元の画面に戻る、gxfull を 2 回、GeForce と Trident の両方 | 段 1a の合否は host の例で見て、実機の画面の戻りは実機だけで確かめられる。期待の出所: [GFX_DIRECT_DESIGN](../decisions/gui/GFX_DIRECT_DESIGN.md) の段 1a の実機の手順 | [os32-realhw-check](../../.claude/skills/os32-realhw-check/SKILL.md) でノートに頼む |
-| LAN-RSHELL-SILENCE-NP21W | ゲストが 2.5 秒より長く応えなかった直後に、LAN の rshell の命令が unknown で失敗し次も断られる件の直し (PR #25) を NP21/W で確かめる。受信の連続の直後と、長い計算の直後に `ver` が通る事。[host_notify](../design/tools/host_notify.md) | 原因は確定 (2026-12-23、pc98emu の req414: 前の版でも再現し、命令がホストから 1 本も出ていない)。直しはホストの試験 (変異 4/4) まで | PR #25 を含む候補の受入 |
+| I18N-PPC-SCREEN | PowerMac の GUI の日本語の画面 (Start・窓のメニュー・ダイアログ) と、GUI から CUI へ戻った後の文字の色。[I18N_DESIGN](../decisions/gui/I18N_DESIGN.md) | PC-98 は合格 (2026-12-23、pc98emu の req416)。PowerMac の製品の像に GUI が無く、試験の像は RAM root で /etc/system.cfg を書けない | GUI を入れた HDD の PowerMac の像ができた時 |
+| LANBULK-S3-PC98-FILE | LAN_BULK 段 3 の後の PC-98 の LAN の /host の読み書き (4 MiB の sha256・hsync)。[LAN_BULK_DESIGN](../decisions/network/LAN_BULK_DESIGN.md) | NP21/W では /host が HostDrv になり LAN の道を通らない (2026-12-23、req416) | Ra266 の次の更新 (LAN で hsync するので同時に見る) |
+| FEP-A-REALHW | 日本語入力 段 A の実機の確かめ: 古い版で覚えた語が先頭に出る、変換の待ち、F6〜F10・XFER・NFER、GUI の単語登録 (アプリ 0 本の時も)。[FEP_A_DESIGN](../decisions/fep/FEP_A_DESIGN.md) | 段 A は NP21/W の受入で見る。実機の鍵盤と待ち時間は実機だけで確かめられる | Ra266 の次の更新 |
 
 ## 3. 持越し (決定)
 

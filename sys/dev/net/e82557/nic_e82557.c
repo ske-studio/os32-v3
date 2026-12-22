@@ -26,15 +26,8 @@ static u32 nic_credit(void)
     return e82557_rx_free() * E82557_FRAME_MAX;
 }
 
-static enum NetRxCapacityKind nic_capacity(struct NetRxCapacity *out)
-{
-    out->free_pages = 0;
-    out->free_slots = e82557_rx_free();
-    return NET_CAP_SLOTS;
-}
-
 static const struct NetNicOps nic_ops = {
-    nic_tx, nic_rx, e82557_get_mac, 0, nic_credit, e82557_fg_service, nic_capacity
+    nic_tx, nic_rx, e82557_get_mac, 0, nic_credit, e82557_fg_service
 };
 
 static int nic_acquire(const struct NetNicOps **out)

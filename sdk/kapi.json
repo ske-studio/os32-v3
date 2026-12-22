@@ -1,6 +1,6 @@
 {
   "generations": {"os32x_format": 5, "kapi_abi": 5, "memory_layout": 4, "shlib_protocol": 3},
-  "version": 106,
+  "version": 107,
   "func_capacity": 384,
   "crt_kapi_symbol": "os32_kapi_v89",
   "data_fields": [
@@ -1946,6 +1946,7 @@
     {"name": "v86s_run_batch", "target": "v86s_run_batch", "ret": "int", "args": ["u32 sid", "const void *in", "void *batch"], "in": [{"arg": "in", "size": "sizeof(V86_BatchIn)"}], "out": [{"arg": "batch", "size": "sizeof(V86_Batch)"}]},
     {"name": "bootcfg_get", "target": "bootcfg_get", "ret": "int", "args": ["const char *key", "char *out", "u32 cap"], "out": [{"arg": "out", "size": "cap"}]},
     {"name": "bootcfg_update", "target": "bootcfg_update", "ret": "int", "args": ["const char *key", "const char *val", "int only_existing"]},
-    {"name": "sys_time_set", "target": "wall_time_set_text", "ret": "int", "args": ["const char *text"]}
+    {"name": "sys_time_set", "target": "wall_time_set_text", "ret": "int", "args": ["const char *text"]},
+    {"name": "ime_user_add", "ret": "int", "args": ["const char *yomi", "const char *kanji"], "target": "ime_user_add_facade"}
   ]
 }

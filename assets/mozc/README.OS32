@@ -1,0 +1,19 @@
+google/mozc src/data/dictionary_oss (https://github.com/google/mozc 、2026-12-23 取得。上流の commit は不明、同定は下の SHA256)
+dictionary00..09.txt 順。c6500 は cost <= 6500、keep は cost > 6000 で旧 M (b97b327e) に同じ読みと表記がある行。
+connection_bos は connection_single_column.txt の左 ID 0 (文頭) の行、次の語の左の文脈 ID 0〜2671 の順に 1 行 1 個。
+SHA256
+5b81c3daccdb4cd61606d61f136ed1f553df64ffde3f3ebcb586e389fb298f83  dictionary00.txt
+1cc98c17fb138adacfa380074519923b3509fa6b153eb2bb71ca0889e090c80a  dictionary01.txt
+5541d559213a80dfd63c81b1e6976f20d5321342103cdb1e3b8aeb727fb4f99f  dictionary02.txt
+2f40116c3fc09edea0989f2856f556a34d25f1cc239b56e7243e175c30290a8f  dictionary03.txt
+1b08889c527afc3dad403f89452d1fc60187fed8131eb1101ffadb0ecb82bc9a  dictionary04.txt
+614b4b8246173e68d80bfaae897dfb4990eac3ee9c8bb2eedc3c1f2a3d681d00  dictionary05.txt
+f22dd6184e46e49ec302b42746626af3d4e0ecd269b3b96316e57343af777c34  dictionary06.txt
+d05ecfb3d4e4ae721637dba56ff63057255ebb8e350b0e2996796df9323a5755  dictionary07.txt
+b5446c22b68efed2f8b070abd8b127d352a74c21398e59ab40dbf5b4f8ae8906  dictionary08.txt
+1258bf824c44186917a6501884f336b7c04aad1983e7d7e60573800ef39aa886  dictionary09.txt
+44cdd923b91ea9199293abecc2762c70c87dbf1e581c027a94c416368d1a648c  LICENSE
+e568c9ce8b99886f139090a188e28acfc94edca8702c4e861f1f5e1a02422c0b  dictionary_oss.c6500.tsv.xz
+962e0d92ea7c953088a3e74fe6dd83e5f527c6551d66fff5ba0224d9b80bba80  dictionary_oss.keep.tsv.xz
+07aa59453223ecbff74739b5219da7bfdc6a3691a6f8a13a56fc2d4d509432c5  connection_single_column.txt
+6edc4d92c8fef0933e3966a21ce2c1ee1d80f38f9342517355fa8a3c67122ca7  connection_bos.txt.xz

@@ -85,7 +85,7 @@ cost = apply_compression_heuristic(cost, yomi, surface)
 回帰テスト項目として明文化:
 1. 数語を変換確定 (学習発生)。
 2. NP21/W を**ソフトリセットせず再起動** (電源 off→on 相当)。
-3. ext2 上の `/db/fep.db` の `dict_user` が保持されていること。
+3. ext2 上の `/db/fep_m.db` の `dict_user` が保持されていること。
 4. 同じ読みで再変換し、学習候補が最優先に来ること。
 
 `synchronous=OFF` 採用時は「正常 `ime off` / シャットダウン経由なら保持」を保証する。

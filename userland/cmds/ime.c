@@ -18,10 +18,26 @@ static void print_usage(void)
     printf("  ime mode hira|kata       Switch input mode\n");
     printf("  ime dict s|m|l           Switch dictionary variant\n");
     printf("  ime info                 Show dictionary metadata\n");
+    printf("  ime user add <yomi> <word>  Register a word (up to 10 kana)\n");
     printf("  ime user list [yomi]     List user dictionary entries\n");
     printf("  ime user delete <yomi> [kanji]  Delete user dictionary entry\n");
     printf("  ime user export [path]   Export user dictionary to CSV\n");
-    printf("  ime user clear           Clear all user dictionary entries\n");
+    printf("  ime user clear           Clear all entries, including registered words\n");
+}
+
+/* INVAL covers both arguments. Identify the field for the diagnostic. */
+static int valid_reading(const char *text)
+{
+    const unsigned char *p = (const unsigned char *)text;
+    if (!*p || strlen(text) >= sizeof(((IME_UserEntry *)0)->yomi)) return 0;
+    while (*p) {
+        if (p[0] != 0xe3 ||
+            !((p[1] == 0x81 && p[2] >= 0x81 && p[2] <= 0xbf) ||
+              (p[1] == 0x82 && p[2] >= 0x80 && p[2] <= 0x96) ||
+              (p[1] == 0x83 && p[2] == 0xbc))) return 0;
+        p += 3;
+    }
+    return 1;
 }
 
 int main(int argc, char **argv, KernelAPI *api)
@@ -133,6 +149,29 @@ int main(int argc, char **argv, KernelAPI *api)
             return 1;
         }
 
+        if (strcmp(argv[2], "add") == 0) {
+            if (argc != 5) {
+                printf("usage: ime user add <yomi> <word>  (quote a word with spaces)\n");
+                return 1;
+            }
+            rc = api->ime_user_add(argv[3], argv[4]);
+            if (rc == 0) {
+                printf("Entry added.\n");
+                return 0;
+            }
+            if (rc == OS32_ERR_INVAL) {
+                if (!valid_reading(argv[3]))
+                    printf("ime: reading must be hiragana, up to 10 kana\n");
+                else
+                    printf("ime: word must be 1 to 31 bytes\n");
+            } else if (rc == OS32_ERR_NOSYS) {
+                printf("ime: user dictionary is not available\n");
+            } else {
+                printf("ime: cannot write the user dictionary (rc=%d)\n", rc);
+            }
+            return 1;
+        }
+
         if (strcmp(argv[2], "list") == 0) {
             prefix = "";
             if (argc >= 4) {
@@ -148,6 +187,8 @@ int main(int argc, char **argv, KernelAPI *api)
             for (i = 0; i < count; i++) {
                 printf("%s,%s,%d\n", entries[i].yomi, entries[i].kanji, entries[i].freq);
             }
+            if (count == 64)
+                printf("(first 64 by use; add a reading to narrow: ime user list <yomi>)\n");
             return 0;
         }
 

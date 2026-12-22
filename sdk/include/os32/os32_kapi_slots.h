@@ -351,8 +351,9 @@
 #define KAPI_SLOT_BOOTCFG_GET 344
 #define KAPI_SLOT_BOOTCFG_UPDATE 345
 #define KAPI_SLOT_SYS_TIME_SET 346
+#define KAPI_SLOT_IME_USER_ADD 347
 
-#define KAPI_SLOT_COUNT 347
+#define KAPI_SLOT_COUNT 348
 #define KAPI_FUNC_CAPACITY 384
 #define KAPI_DATA_FIELDS_OFF 0x608
 #define OS32_KAPI_LAYOUT_STAMP() __asm__(".pushsection .os32_kapi_layout,\"\",@progbits\n\t.p2align 2\n\t.long 0x608\n\t.popsection")

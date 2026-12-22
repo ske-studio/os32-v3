@@ -22,6 +22,11 @@
 - 選択の実装は `sys/net/nic.c` の 118 行。登録は 82557 が `sys/dev/net/e82557/lan_module.c` の 273 行、LGY-98 が `sys/dev/net/ne2000/lgy98.c` の 131 行、GEM が `sys/platform/powermac/lan_service.c` の 299 行。PC-98 の起動時の設定による選択の上書きは実装しておらず、`sys/platform/pc98/kernel_boot_memory.inc` の 60 行 は `NET_NIC_AUTO` を使う。PowerMac は GEM を名前で選ぶ (`sys/platform/powermac/lan_service.c` の 301 行)。
 - vmkernel は lan.mod の記号とリンクできない。82557 の adapter と netcd の登録口は `LanModuleApi` の表の欄 (`adapter`・`netcd_register`) を通す。表を変えたら `LAN_MODULE_API_SLOTS`・`LAN_MODULE_OPS_VERSION` を上げる。
 
+## 受信の余裕
+
+- `net_rx_credit_bytes()` は未 bind なら 0、bind 中は装置の `rx_credit_bytes` を返す。link はこの値をページに換算して WINDOW を決める。bulk のために段ごとの空きを予約しない。
+- LGY-98 は ring と RXQ の小さい方、82557 は空き RFD 数に応じて返す。GEM は取得済みで稼働中なら FIFO の空き枠数 (最大 23) × 1514 バイト、それ以外は 0 を返す。
+
 ## 受信の振り分け (`sys/net/nic_rx.c`)
 
 - link は 23 枠、SFS は 4 枠の独立した環状 FIFO。1 枠は FCS を除くフレーム全体 (1514 B)。

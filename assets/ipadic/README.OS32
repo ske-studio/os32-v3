@@ -18,7 +18,6 @@ EUC-JP、sha256 fca02d9adb601d101eccdf3131119abfff2d9c825ef5c759d7a89ebbaa972099
 大半は ICOT Free Software 由来で、その条件 (第 3 条 NO WARRANTY を必ず添えて再配布)
 も適用される。
 
-利用: `tools/fep_to_sqlite.py` が `assets/fep.db` (FEP の辞書、ゲストの `/db/fep.db`)
-を生成する。生成物 (`fep*.db`、`fep.dic`) は git に入れない (`.gitignore`)。
-生成した辞書の `meta` は license / attribution に COPYING の全文を収める
-(形式は `docs/design/tools/fep_to_sqlite.md`)。
+利用: `tools/g16/gen_preload16.py` が東雲 16 の先読みの一覧を作る時の字の順と、配っていない旧形式の
+`fep.dic` (`tools/fep_compiler.py`)。日本語入力の辞書は 2026-12-23 から `assets/mozc` を使う
+(`docs/design/tools/fep_to_sqlite.md`)。

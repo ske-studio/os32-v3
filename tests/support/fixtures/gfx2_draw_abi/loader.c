@@ -4,19 +4,26 @@
 #include "os32x_hdr.h"
 #include "paging_app.h"
 #include "vfs.h"
+#include "sys/kern/mm/shlib.c"
 
 extern const u8 child_begin[], child_end[], original_begin[], original_end[];
-static u8 frames[12][PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+static u8 frames[32][PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 static unsigned used, mapped, unmapped;
 
 u32 pgalloc_alloc_phys(u32 owner, int n)
 {
-    return n == 1 && used < 12 ? (u32)frames[used++] : 0;
+    return n == 1 && used < 32 ? (u32)frames[used++] : 0;
 }
 int pgalloc_free_n_owner(u32 owner, u32 pfn, int n) { return 0; }
 u32 paging_current_cr3(void) { return 1; }
 u32 paging_kernel_pd_phys(void) { return 1; }
-int as_va_to_pa_read(u32 pd, u32 va, u32 *pa) { return -1; }
+static u32 backing[MEM_SHLIB_SIZE / PAGE_SIZE];
+static unsigned private_pages;
+int as_va_to_pa_read(u32 pd, u32 va, u32 *pa)
+{
+    *pa = backing[(va - MEM_SHLIB_BASE) / PAGE_SIZE];
+    return *pa ? 0 : -1;
+}
 void paging_addrspace_drop_empty_pt(struct addrspace *as, u32 va) {}
 
 /* Substitute host pages for the MMU. The product loader selects the
@@ -36,6 +43,8 @@ static int host_unmap(u32 va, u32 bytes)
 }
 int paging_addrspace_map_user(struct addrspace *as, u32 va, u32 phys, u32 flags)
 {
+    backing[(va - MEM_SHLIB_BASE) / PAGE_SIZE] = phys;
+    if (flags & PTE_RW) private_pages++;
     if (!phys) {
         unmapped++;
         return host_unmap(va, PAGE_SIZE);
@@ -47,12 +56,45 @@ int paging_addrspace_map_user(struct addrspace *as, u32 va, u32 phys, u32 flags)
 }
 u32 paging_addrspace_free_user_range(struct addrspace *as, u32 begin, u32 end)
 {
+    for (u32 va = begin; va < end; va += PAGE_SIZE) {
+        backing[(va - MEM_SHLIB_BASE) / PAGE_SIZE] = 0;
+        private_pages--;
+    }
     if (end > begin && !host_unmap(begin, end - begin)) unmapped += (end - begin) / PAGE_SIZE;
     return (end - begin) / PAGE_SIZE;
 }
 
+#define exec_shlib_addrspace_attach shlib_addrspace_attach
+#define exec_sound_attach shlib_sound_attach
+#define exec_shlib_data_pages shlib_data_pages
+#define exec_sound_data_pages shlib_sound_data_pages
 #define exec_shlib_loaded shlib_loaded
 #include "image_reject.inc"
+
+/* SNDL_LOAD_DESIGN §3. Use two private sound pages to distinguish
+ * sound-only from the fixture GUI's single private page. */
+static int check_dependencies(struct addrspace *as)
+{
+    static const struct { u32 protocol, flags, pages; } cases[] = {
+        {0, 0, 0},
+        {OS32_SHLIB_PROTOCOL, 0, 1},
+        {OS32_SHLIB_PROTOCOL, OS32X_FLAG_SND, 2},
+        {OS32_SHLIB_PROTOCOL, OS32X_FLAG_SND | OS32X_FLAG_WITH_GUI, 3},
+    };
+    sound.loaded = sound.text_pages = 1;
+    sound.data_vaddr = sound.base + PAGE_SIZE;
+    sound.data_pages = 2;
+    for (unsigned i = 0; i < 3; i++) sound.pages[i] = pgalloc_alloc_phys(0, 1);
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        OS32Header h = {.flags = OS32X_FLAG_RING3 | cases[i].flags,
+                        .shlib_protocol = cases[i].protocol};
+        if (exec_ring3_extra_pages(&h) != cases[i].pages ||
+            exec_attach_libraries(as, &h) || private_pages != cases[i].pages) return 50;
+        shlib_addrspace_detach(as);
+        if (private_pages || mapped != unmapped) return 51;
+    }
+    return 0;
+}
 
 static char events[4];
 static unsigned count, exits;
@@ -94,5 +136,6 @@ int probe_shlib(void)
     entry(0, 0, &api);
     if (exits != 1 || count != 3 || memcmp(events, "EIP", 3)) return 48;
     shlib_addrspace_detach(&as);
-    return unmapped == mapped ? 0 : 49;
+    if (unmapped != mapped) return 49;
+    return check_dependencies(&as);
 }

@@ -284,7 +284,7 @@ class Shots:
 #  v1.2 の座標 (W3 が報告した値。ax/ay 換算は Mouse が行う)
 #  taskbar: Start (30,H-12)、窓ボタン #n (110+100n,H-12)、時計 (614,H-12)
 #  Start menu 行 r: start_row(H, r) — 項目数から導く (下の注記)。順は
-#    Programs / File Manager / Run... / Settings... / CUI mode / Shut Down (S4 で 6 項目)
+#    Programs / File Manager / Run... / Settings... / Add Word... / CUI mode / Shut Down
 #  確認ダイアログ Yes (410, H/2+11) / No (494, H/2+11)、Run... の OK (360, H/2+23)
 # ---------------------------------------------------------------------------
 def tb(h):
@@ -305,8 +305,9 @@ ROW_PROGRAMS = 0
 ROW_FILEMAN = 1
 ROW_RUN = 2
 ROW_SETTINGS = 3
-ROW_CUI = 4
-ROW_HALT = 5
+ROW_WORD = 4
+ROW_CUI = 5
+ROW_HALT = 6
 
 
 start_row = _gui.start_row
@@ -325,6 +326,12 @@ def enter_gshell():
     time.sleep(7)
 
 
+# A5 手動受入 (辞書を変更するので通常の gate には含めない)。
+# Start → Add Word... (ROW_WORD) で未登録の読みを入力し、1 枚目と 2 枚目で
+# 各 1 回取消。Run... (ROW_RUN) でその読みの変換候補に登録語がないこと。
+# 英字の読みで OK → reading must be hiragana, up to 10 kana。表記へは進まない。
+# 再度、かなの読み → Word で変換候補を Enter 確定 (欄は開いたまま)、
+# 英字も加えて OK → Word added。Run... で同じ読みを変換し第 1 候補を確認。
 def run_dialog(mouse, path):
     """Start → "Run..." (行 2) にパスを打って RETURN。アプリが立ち上がるまで待つ。"""
     mouse.click(30, tb(mouse.h))
@@ -337,7 +344,7 @@ def run_dialog(mouse, path):
 
 
 def leave_gshell(mouse, shots=None, shot_name=None):
-    """Start → "CUI mode" (`ROW_CUI`、S4 で 6 項目化) → 確認ダイアログ Yes で CUI へ戻り、rshell を復旧する。
+    """Start → "CUI mode" (`ROW_CUI`) → 確認ダイアログ Yes で CUI へ戻り、rshell を復旧する。
 
     G5 で ESC の即時切替は製品から撤去したので、**これが唯一の CUI 復帰経路**
     (契約 S6 / 票 W3 §4.1〜4.2)。`shots` と `shot_name` を渡すと、Yes を押す前の

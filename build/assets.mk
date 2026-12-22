@@ -4,17 +4,17 @@
 #  assets/ には性質の違う 3 種類が混ざっている:
 #
 #    上流       第三者の配布物そのもの。再生成できないので git で追跡する。
-#               ipadic/*.csv
+#               ipadic/*.csv、mozc/*.xz (上流の行を抽出)
 #               例外: fonts/*.ttf とそのライセンス文は追跡せず、ビルド時に
 #               上流の配布から tools/fetch_fonts.py が取る (ユーザー決定
 #               2026-09-30。IPAex は初回にライセンスの同意が要る — 下の `fonts`)。
 #    設定       人が書くもの。git で追跡する。
-#               filetypes, profile, profile_fdd, joyo_kanji.txt
+#               filetypes, profile, profile_fdd
 #    派生物     上流から生成できるもの。git では追跡せず、ここで作る。
 #               fonts/*.kcgfont, fonts/*.g16, fep*.db, fep.dic
 #
 #  派生物を追跡しないのは、履歴上位の巨大 blob の大半がこれだったため。
-#  生成は数秒で終わる (FEP 辞書 5.8MB で 1 秒未満)。
+#  生成は数秒で終わる。
 #
 #  TrueType フォントはリポジトリに持たず、取得物から配備する (ユーザー決定
 #  2026-09-30)。ゲストに配るのは GUI の標準 set (T7b-b3): JF ドット東雲ゴシック16
@@ -56,13 +56,13 @@ $(FONT_DIR)/ipaexg16.kcgfont: $(FONT_DIR)/ipaexg.ttf tools/gen_font16.py
 # --- FEP (かな漢字変換) 辞書 ---
 # M がゲストに載る既定。S/L はコスト閾値違いで、sys/kern/ime/ime.c が
 # /db/fep_s.db /db/fep_l.db として参照する (現在は配備していない)。
-assets/fep.db: $(IPADIC_DIR)/Noun.csv tools/fep_to_sqlite.py
-	python3 tools/fep_to_sqlite.py -i $(IPADIC_DIR) -o $@
+assets/fep.db: $(wildcard assets/mozc/*.xz) assets/mozc/LICENSE tools/fep_to_sqlite.py
+	python3 tools/fep_to_sqlite.py -o $@
 
-assets/fep_s.db: $(IPADIC_DIR)/Noun.csv tools/fep_to_sqlite.py
+assets/fep_s.db: $(wildcard assets/mozc/*.xz) assets/mozc/LICENSE tools/fep_to_sqlite.py
 	python3 tools/fep_to_sqlite.py --size S
 
-assets/fep_l.db: $(IPADIC_DIR)/Noun.csv tools/fep_to_sqlite.py
+assets/fep_l.db: $(wildcard assets/mozc/*.xz) assets/mozc/LICENSE tools/fep_to_sqlite.py
 	python3 tools/fep_to_sqlite.py --size L
 
 # --- 旧形式のバイナリ辞書 (現在ゲストは使っていない) ---

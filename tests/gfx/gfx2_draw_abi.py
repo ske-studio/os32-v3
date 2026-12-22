@@ -93,7 +93,8 @@ def loader_probe(work):
 
     product = (ROOT / "sys/kern/exec/exec_image_map.inc").read_text()
     start = product.index("static const char *exec_image_reject_reason(")
-    (work / "image_reject.inc").write_text(product[start:product.index("\n}", start) + 2])
+    helpers = product[product.index("static int exec_needs_gui("):product.index("static u32 exec_ring3_pages(")]
+    (work / "image_reject.inc").write_text(helpers + product[start:product.index("\n}", start) + 2])
     images = []
     for symbol, image in [("child", "child.bin"), ("original", "libos32gui.bin")]:
         images.extend(['.section .rodata', f'.globl {symbol}_begin, {symbol}_end',
@@ -101,7 +102,7 @@ def loader_probe(work):
     (work / "images.S").write_text("\n".join(images))
     probe(["-DGFX2_ABI_PROBE", "-Isys/kern/exec", "-Isys/hal/time", "-I" + str(work),
            "-Wa,-I" + str(work)], output=work,
-          extra_sources=[work / "images.S", FIXTURE / "loader.c", "sys/kern/mm/shlib.c",
+          extra_sources=[work / "images.S", FIXTURE / "loader.c",
                          "sys/kern/exec/os32x_hdr.c"])
     print("PC-98 ext2 GUI dependency: missing entry=0, present entry/init/copy/fill=1")
 

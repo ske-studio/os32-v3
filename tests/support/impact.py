@@ -25,7 +25,7 @@ def revision_media_inputs(root, revision, fd_inputs=None):
     from tools.deploy_manifests import CORE_MANIFEST_RELPATHS
 
     inputs = ["docs/design/hwdev/hwdev_imports.md", "assets/ppc-fd-system.cfg",
-              "assets/ipadic/*", "assets/joyo_kanji.txt", "lib/mucom88/*", "LICENSES/mucom88/*"]
+              "assets/ipadic/*", "assets/mozc/*", "lib/mucom88/*", "LICENSES/mucom88/*"]
     def read(path):
         return git(root, "show", f"{revision}:{path}") if revision else (root / path).read_bytes()
 

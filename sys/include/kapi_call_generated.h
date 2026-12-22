@@ -352,6 +352,7 @@ static const u8 kapi_fixed_count[] = {
     3, /* bootcfg_get */
     3, /* bootcfg_update */
     1, /* sys_time_set */
+    2, /* ime_user_add */
 };
 static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* get_tick */
@@ -701,5 +702,6 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* bootcfg_get */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* bootcfg_update */
     { KAPI_VALUE_POINTER }, /* sys_time_set */
+    { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* ime_user_add */
 };
 #endif

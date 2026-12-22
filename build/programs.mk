@@ -456,11 +456,12 @@ ring3_fault: userland/diag/ring3_fault.bin
 .PHONY: ring3_fault
 
 # --- ring3_guard (M3 ハードニング: heap/stack ガードページ検証) ---
+# shlib の場合は共有 text に直に書いて RO を確かめるので、GUI を使う印を付ける。
 userland/diag/ring3_guard.o: userland/diag/ring3_guard.c | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
 
 userland/diag/ring3_guard.elf: userland/diag/ring3_guard.o sdk/link/app.ld
-	$(LD) -m elf_i386 -T sdk/link/app.ld -nostdlib --nmagic --gc-sections -o $@ userland/diag/ring3_guard.o
+	$(LD) -m elf_i386 -T sdk/link/app.ld -nostdlib --nmagic --gc-sections --defsym=__os32_shlib_dependency=1 -o $@ userland/diag/ring3_guard.o
 
 userland/diag/ring3_guard.bin: userland/diag/ring3_guard.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
 	$(OBJCOPY) -O binary $< userland/diag/ring3_guard.raw
@@ -802,8 +803,7 @@ $(BUILD_OUT)/unicode.bin: tools/gen_unicode
 	@mkdir -p $(BUILD_OUT)
 	./tools/gen_unicode --pairs $@
 
-fep_dic:
-	@if [ ! -f assets/fep.db ]; then python3 tools/fep_to_sqlite.py; fi
+fep_dic: assets/fep.db
 
 # ============================================================================
 # Rust プログラム ビルドルール

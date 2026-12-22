@@ -4,6 +4,8 @@
 
 ### lan_module
 
+- 受信 credit は `e82557_rx_free()` が既着を調べて返す空き RFD 数 (最大 23) × 1518 バイト。DMA は従来どおり 19 枠と 4 枠に分ける。
+
 - PC-98 の kdebug は win の時だけ /var、/var/log を順に用意し、既存ならそのまま使う。/var/log/lan.log は win から各段階を記録・同期し、次の win で記録を始め直す。
 
 ```c

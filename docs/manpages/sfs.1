@@ -58,13 +58,13 @@ rshell を抜ける。
 `sfs lan peer fc:61:98:70:9f:52` で `SFS_LAN_PEER` に相手の MAC を固定できる。
 `sfs lan peer auto` は固定を解除する。未指定・空なら最初の正しい HELLO 応答に固定。
 
-ノートで読み取り専用サーバを起動する (`--peer` は OS32 の NIC の MAC):
+ノートで配信を起動する。NIC と OS32 の NIC の MAC は設定ファイルの `iface` と
+`peer` に書く。既定は読み取り専用 (`docs/08_build.md` の「LAN 配信の起動」):
 
-    ~/os32-r7/py-raw tools/lanfs_host.py --iface enp1s0 --root ./hostdrv --peer <OS32-MAC>
+    sudo python3 tools/host_agent_service.py --config <設定> --root ./hostdrv
 
-`--peer` を省くと最初の HELLO の送り元に固定し、BYE 後も別 MAC へ切り替えない。
-起動時に NIC の MAC・operstate・carrier を出し、リンク断の送受信エラーや
-要求処理の例外はログを出して継続する。
+サービスで常駐させている時は止めてから打つ。リンク断の送受信エラーや公開する
+ディレクトリを開けない時は、ログを出して継続する。
 
 シリアルから `sfs lan on` と必要なら `sfs lan peer <ノート-MAC>` を設定した後:
 

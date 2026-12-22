@@ -154,6 +154,7 @@ void ime_toggle(void)
                 return;
             }
         }
+        ime_spell_reset();
         g_ime.mode = IME_MODE_HIRAGANA;
         g_ime.state = IME_ST_INPUT;
         g_ime.kana_buf[0] = '\0';
@@ -163,8 +164,9 @@ void ime_toggle(void)
         tvram_set_scroll_reserve(1);   /* 25 行目を保護 */
         preedit_draw();
     } else {
-        /* かなバッファに残りがあれば確定 */
-        if (g_ime.kana_len > 0 || g_ime.rk.preedit[0] != '\0') {
+        if (g_ime.state == IME_ST_POST) {
+            commit_post();
+        } else if (g_ime.kana_len > 0 || g_ime.rk.preedit[0] != '\0') {
             commit_kana_direct();
         }
         g_ime.mode = IME_MODE_OFF;
@@ -207,6 +209,10 @@ void ime_set_mode(int mode)
             kprintf(ATTR_RED, "IME: Dict load failed, FEP disabled\r\n");
             return;
         }
+    }
+    if (g_ime.state == IME_ST_POST) {
+        g_ime.state = IME_ST_INPUT;
+        g_ime.post_buf[0] = 0;
     }
     g_ime.mode = mode;
     if (mode != IME_MODE_OFF) {
@@ -465,6 +471,7 @@ void ime_cancel_input(void)
     g_ime.convert_len = 0;
     g_ime.commit_len = g_ime.commit_pos = 0;
     ime_delivery_clear();
+    ime_spell_reset();
     ime_rk_init(&g_ime.rk);
     tvram_set_scroll_reserve(g_ime.mode != IME_MODE_OFF ? 1 : 0);
     /* OFF leaves the last console row to the app; ON keeps the mode visible. */

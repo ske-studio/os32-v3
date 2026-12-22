@@ -47,7 +47,7 @@ static inline u32 bulk_frame_bit(unsigned relative_frame)
 
 struct bulk_close { u8 abort[4]; } __attribute__((packed));
 struct bulk_closed { u8 status[4], written_bytes[4]; } __attribute__((packed));
-struct bulk_probe { u8 base[4]; } __attribute__((packed)); /* empty for rid 0 */
+struct bulk_probe { u8 base[4]; } __attribute__((packed)); /* nonzero transfer ID, 4 bytes */
 
 struct bulk_meta {
     u8 ver, kind, reserved[2], count[4], cursor[4];

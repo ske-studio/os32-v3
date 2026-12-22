@@ -215,13 +215,9 @@ static int shared_poll_adapter(void)
         .tx = e82557_send, .rx = e82557_recv_ready, .mac = e82557_get_mac,
         .poll = model_poll, .rx_credit_bytes = e82557_rx_free, .fg_service = model_fg,
     };
-    struct NetRxCapacity cap = {1, 1};
-    if (net_rx_capacity(&cap) != NET_CAP_LEGACY || cap.free_slots || cap.free_pages ||
-        net_rx_credit_bytes()) return 60;
+    if (net_rx_credit_bytes()) return 60;
     if (net_bind(&ops)) return 43;
-    cap = (struct NetRxCapacity){1, 1};
-    if (net_rx_capacity(&cap) != NET_CAP_LEGACY || cap.free_slots || cap.free_pages ||
-        net_rx_credit_bytes() != e82557_rx_free()) return 60;
+    if (net_rx_credit_bytes() != e82557_rx_free()) return 60;
     now++;
     slice.units = 0;
     slice.max_units = 5;
@@ -239,12 +235,6 @@ static int shared_poll_adapter(void)
     return 0;
 }
 
-static int gem_slots(const struct NetNicOps *nic, u32 slots)
-{
-    struct NetRxCapacity cap = {1, 1};
-    return nic->rx_capacity(&cap) == NET_CAP_SLOTS && !cap.free_pages && cap.free_slots == slots;
-}
-
 static int gem_fifo(void)
 {
     const struct NetNicOps *nic;
@@ -252,9 +242,8 @@ static int gem_fifo(void)
     u32 len;
     if (net_gem_adapter.acquire(&nic)) return 44;
     if (nic->rx_credit_bytes() != 23 * 1514) return 44;
-    if (!gem_slots(nic, 23)) return 44;
     offline = 1;
-    if (!gem_slots(nic, 0) || nic->rx_credit_bytes()) return 61;
+    if (nic->rx_credit_bytes()) return 61;
     offline = 0;
     device.io.read32 = read_reg;
     device.io.write32 = write_reg;
@@ -298,18 +287,18 @@ static int gem_fifo(void)
     if (packet_count != 8) return 45;
     nic->poll();
     nic->poll();
-    if (packets != 1 || !gem_slots(nic, 0) || nic->rx_credit_bytes()) return 45;
+    if (packets != 1 || nic->rx_credit_bytes()) return 45;
     for (unsigned i = 1; i <= 24; i++) {
         if (nic->rx(&byte, 1, &len) || byte != i) return 46;
         if (i == 1) {
-            if (!gem_slots(nic, 1) || nic->rx_credit_bytes() != 1514) return 44;
+            if (nic->rx_credit_bytes() != 1514) return 44;
             nic->poll();
-            if (!gem_slots(nic, 0) || nic->rx_credit_bytes()) return 44;
+            if (nic->rx_credit_bytes()) return 44;
         }
     }
     if (nic->rx_credit_bytes() != 23 * 1514) return 44;
     net_gem_adapter.release();
-    if (!gem_slots(nic, 0)) return 61;
+    if (nic->rx_credit_bytes()) return 61;
     for (unsigned loss = 0; loss < 3; loss++) {
         if (net_gem_adapter.acquire(&nic)) return 47;
         packets = 4;
@@ -378,9 +367,7 @@ int exercise(int gem)
     if (net_adapter_register_named("82557", 1, &net_e82557_adapter, test_rx_state) ||
         net_start(NET_NIC_AUTO, 0)) return 16;
     if (net_rx_state() != NET_RX_FULL) return 17;
-    struct NetRxCapacity cap;
-    if (net_rx_capacity(&cap) != NET_CAP_SLOTS || cap.free_pages || cap.free_slots != 19)
-        return 62;
+    if (net_rx_credit_bytes() != 19 * 1518) return 62;
     net_unbind();
     if (net_rx_state() != NET_RX_DOWN) return 18;
     int rc = interrupt_adapter("82557");

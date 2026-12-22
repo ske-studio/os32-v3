@@ -8,7 +8,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT)]
 from tests.support.media import Failure, main
-from host_bulk import BulkLedger, FS_META, FS_RESULT, OPEN, PROBE
+from host_bulk import BulkLedger, FS_META, FS_RESULT, OPEN
 from host_fs_meta import execute_meta
 from serialfs_host import HostFS
 
@@ -107,18 +107,17 @@ def verify_fs(root, fs):
 
     sent = []
     ledger = BulkLedger(1, 2, 3, None, None, lambda *msg: sent.append(msg),
-                        None, meta=run)
-    def rx(op, rid, body, ack=0):
-        return ledger.receive(1, 2, 3, op, rid, ack, body)
+                        meta=run)
+    def rx(op, rid, body):
+        return ledger.receive(1, 2, 3, op, rid, body)
     mkdir = request(3, b"new")
     rx(FS_META, 1, mkdir)
     rx(FS_META, 1, mkdir)
     check(sent[-2:] == [(FS_RESULT, 1, bytes(12))] * 2, "replayed mutation")
     check(rx(OPEN, 1, mkdir) == -9 and rx(FS_META, 1, request(7)) == -9, "rid collision")
-    check(rx(PROBE, 0, b"", ack=2) == -9, "future ack")
-    check(rx(PROBE, 0, b"", ack=1) == 0 and rx(FS_META, 1, mkdir) == -11, "closed rid")
-    rx(FS_META, 2, request(4, b"new"))
-    check(sent[-1] == (FS_RESULT, 2, bytes(12)), "next rid")
+    rx(FS_META, 5, request(4, b"new"))
+    check(sent[-1] == (FS_RESULT, 5, bytes(12)), "next rid")
+    check(rx(FS_META, 1, mkdir) == -11 and not (root / "new").exists(), "stale META")
 
 
 def verify(config):

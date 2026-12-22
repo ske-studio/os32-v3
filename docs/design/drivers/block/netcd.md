@@ -5,7 +5,7 @@
 
 ## 何をするか
 
-- ホストの `lanfs_host.py --image install=/path/os32.iso` が公開した像を、alias (`install`) で開き、読み取り専用の Device `cd0` (512B セクタ) として見せる。
+- ホストの `host_agent_service.py --config <設定> --iso /path/os32.iso` が公開した像を、alias (`install`) で開き、読み取り専用の Device `cd0` (512B セクタ) として見せる。
 - `cdinst` は変えない。`/cd0` に iso9660 を載せれば、今までの CD からのインストールがそのまま動く。
 - 物理の CD (ATAPI) は `dev_register_cd(dev, -1)` で最初の空き `cdN` を取る。netcd が先に `cd0` を取るので、ATAPI と並ぶ時は ATAPI が `cd1`。NETCD を指定しなければ今までどおり ATAPI が `cd0` で、既存の cd0 を横取りしない。
 - ホストの実機器 (光学ドライブなど) を見せたい時は、同じ image の口を出すラッパーをホスト側に作る (OS32 の側は変えない)。
@@ -13,7 +13,7 @@
 ## 起動の手順と設定
 
 1. ホストで `tools/fd_netcd_config.py <入力 FD 像> --output <出力 FD 像> --netcd install --peer <MAC>`。入力の像は変えず、出力の像の `/etc/netcd.cfg` に `NETCD=install`・`SFS_LAN=1`・`SFS_LAN_PEER=<mac>` を書いて読み戻して確かめる (2HD と 1.44MB)。
-2. ホストで `lanfs_host.py` (`--image`、要れば `--allow-write`) と `host_agent.py` (`lan_bridge.py` を含む) を起動する。
+2. ホストのサービスを停止して `sudo python3 tools/host_agent_service.py --config <設定> --root <成果物>/hostdrv --iso /path/os32.iso` を起動する。設定とサービス運用は [LAN 配信の起動](../../../08_build.md#lan-配信の起動) を参照。
 3. 出力の FD で起動する。POST_ROOT (`kernel_boot_memory`) で、`NETCD` があれば: メールボックスの確保 → PCI の資源 → lan.mod の読み込み・NIC の bind (`kernel_boot_lan`、`kernel_boot_hostsvc` が常駐の /host も始める) → `lan_module_netcd_register(alias)` で cd0 を登録 → `cd_module_load()` (ATAPI は次の空き番号) → 子の mount。PCI と LAN の段は二重に行わない。NETCD が無ければ LAN の段は従来の後ろの位置。
 4. `mount /cd0 cd0 iso9660` → 従来の `cdinst`。
 

@@ -14,7 +14,12 @@ static inline int exec_shlib_read_page(u32 va, u32 frame) { return shlib_read_pa
 #else
 #include "types.h"
 struct addrspace;
-static inline int exec_sound_acquire(int (*cancelled)(void)) { (void)cancelled; return -1; }
+static inline int exec_sound_acquire(int with_gui, int (*cancelled)(void))
+{
+    (void)with_gui;
+    (void)cancelled;
+    return -1;
+}
 static inline int exec_sound_attach(struct addrspace *as) { (void)as; return -1; }
 static inline u32 exec_sound_data_pages(void) { return 0; }
 int exec_shlib_addrspace_attach(struct addrspace *as);

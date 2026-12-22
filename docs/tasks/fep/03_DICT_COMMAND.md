@@ -70,11 +70,11 @@ int  ime_switch_dict(int variant);   /* 0=S,1=M,2=L → reopen */
 | variant | パス |
 |---------|------|
 | 0 (S) | `/db/fep_s.db` |
-| 1 (M) | `/db/fep.db` (既定) |
+| 1 (M) | `/db/fep_m.db` (既定) |
 | 2 (L) | `/db/fep_l.db` |
 
 > 現状 `assets/fep_s.db` / `fep_l.db` は存在するが `deploy.yaml` で配備されているのは
-> `fep.db` のみ。動的切替を使うには `deploy.yaml` に S/L も追加 (`tags:[data]`) する。
+> `fep_m.db` のみ。動的切替を使うには `deploy.yaml` に S/L も追加 (`tags:[data]`) する。
 > 詳細は `04_DICT_QUALITY.md` §3。
 
 ---

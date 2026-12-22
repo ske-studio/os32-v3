@@ -6,6 +6,10 @@ use std::{cell::RefCell, ffi::c_void, ptr};
 #[derive(Default)]
 struct Trace {
     no_gfx: bool,
+    words: Vec<(Vec<u8>, Vec<u8>)>,
+    ime_pending: Vec<u8>,
+    ime_candidate: Option<Vec<u8>>,
+    ime_delivery: Vec<u8>,
     boot_writes: Vec<(Vec<u8>, Vec<u8>, i32)>,
     opened: Vec<u8>,
     executed: Vec<u8>,
@@ -33,7 +37,11 @@ fn trace<T>(f: impl FnOnce(&mut Trace) -> T) -> T { TRACE.with(|t| f(&mut t.borr
 static mut __os32_aux: *const ShellService = ptr::null();
 const OWNER: *mut GX = 1 as _;
 const SCREEN: *mut GXSurface = 2 as _;
-const RUN: (i32, i32) = (82, 397);
+// 480-line desktop, 2px border and 18px menu rows (gui_gate.start_row).
+const fn start_y(row: i32) -> i32 {
+    480 - crate::taskbar::TASKBAR_H - 2 - (crate::startmenu::ROOT_ITEMS as i32 - row) * 18 + 9
+}
+const RUN: (i32, i32) = (82, start_y(2));
 const WHOLE: [i32; 4] = [0, 0, 640, 480];
 
 // Both C tables contain word-sized function slots. Fill unused ones with a trap.
@@ -291,6 +299,70 @@ fn boot_page(st: &mut wm::GuiState) {
     }
 }
 
+fn add_word(st: &mut wm::GuiState) {
+    use crate::{modal, startmenu};
+    for (reading, cancel, expected) in [
+        ("あ", 1, ""),
+        ("い", 2, ""),
+        ("abc", 0, "reading must be hiragana, up to 10 kana"),
+        ("", 0, "reading must be hiragana, up to 10 kana"),
+        ("あいうえおかきくけこさ", 0, "reading must be hiragana, up to 10 kana"),
+        ("カナ", 0, "reading must be hiragana, up to 10 kana"),
+        ("あいうえおかきくけこ", 0, "Word added"),
+        ("おーえす", 0, "Word added"),
+    ] {
+        startmenu::toggle_start(st);
+        assert!(startmenu::on_button(st, 82, start_y(4)));
+        startmenu::take_swallow_up();
+        assert_eq!(modal::msg_bytes(), b"Reading (hiragana)");
+        modal::insert_commit(st, reading.as_bytes());
+        assert!(modal::on_key(st, if cancel == 1 { 0 } else { 0x1c }, 0, 0));
+        if cancel != 1 && expected != "reading must be hiragana, up to 10 kana" {
+            assert_eq!(modal::msg_bytes(), b"Word");
+            modal::insert_commit(st, b"OS32");
+            assert!(modal::on_key(st, if cancel == 2 { 0 } else { 0x1c }, 0, 0));
+        }
+        if cancel == 0 {
+            assert_eq!(modal::msg_bytes(), expected.as_bytes());
+            assert!(modal::on_key(st, 0x1c, 0, 0));
+        }
+        assert!(!modal::is_open());
+    }
+    trace(|t| assert_eq!(t.words, [
+        ("あいうえおかきくけこ".as_bytes().to_vec(), b"OS32".to_vec()),
+        ("おーえす".as_bytes().to_vec(), b"OS32".to_vec()),
+    ]));
+}
+
+fn mouse_word(st: &mut wm::GuiState) {
+    use crate::{fep, modal};
+    for (pending, candidate, cancel) in [("かな", None, false), ("かな", Some("仮名"), false), ("", None, false), ("かな", None, true)] {
+        modal::open_wm_input(st, b"Reading (hiragana)\0", modal::WM_PURPOSE_WORD_YOMI);
+        modal::insert_commit(st, "あ".as_bytes());
+        assert!(modal::on_key(st, 0x1c, 0, 0));
+        modal::insert_commit(st, b"OS32");
+        fep::state().on = true;
+        trace(|t| {
+            t.words.clear();
+            t.ime_pending = pending.as_bytes().to_vec();
+            t.ime_candidate = candidate.map(|word| word.as_bytes().to_vec());
+        });
+        let r = modal::rect();
+        // English OK and Cancel are 72 px wide, right-aligned with a 12 px gap.
+        let x = r.right() - 10 - 36 - if cancel { 0 } else { 72 + 12 };
+        assert!(modal::on_button(st, x, r.bottom() - 10 - 10));
+        if cancel {
+            trace(|t| assert!(t.words.is_empty() && t.ime_pending.is_empty()));
+            assert!(!modal::is_open());
+        } else {
+            let expected = format!("OS32{}", candidate.unwrap_or(pending));
+            trace(|t| assert_eq!(t.words, [("あ".as_bytes().to_vec(), expected.into_bytes())], "mouse OK commit"));
+            assert!(modal::on_key(st, 0x1c, 0, 0));
+        }
+        fep::state().on = false;
+    }
+}
+
 fn run_cursor(st: &mut wm::GuiState) {
     use crate::{modal, session, startmenu};
     startmenu::toggle_start(st);
@@ -328,7 +400,29 @@ fn draw_and_present() {
     unsafe extern "C" fn ank(_: u8, p: *mut u8) { p.write_bytes(0, 16); }
     unsafe extern "C" fn jis(_: u32) -> u16 { 0 }
     unsafe extern "C" fn kanji(_: u16, p: *mut u8) { p.write_bytes(0, 32); }
-    unsafe extern "C" fn ime(_: i32) -> i32 { 0 }
+    unsafe extern "C" fn register(y: *const u8, w: *const u8) -> i32 {
+        let y = std::ffi::CStr::from_ptr(y.cast()).to_bytes();
+        let w = std::ffi::CStr::from_ptr(w.cast()).to_bytes();
+        trace(|t| t.words.push((y.to_vec(), w.to_vec())));
+        if y == b"abc" { os32api::gui::proto::OS32_ERR_INVAL } else { 0 }
+    }
+    unsafe extern "C" fn ime(key: i32) -> i32 {
+        trace(|t| {
+            if key == 0x6000 {
+                t.ime_pending.clear();
+                t.ime_candidate = None;
+                t.ime_delivery.clear();
+                return -1;
+            }
+            if key == 0x1c0d && !t.ime_pending.is_empty() {
+                let reading = std::mem::take(&mut t.ime_pending);
+                t.ime_delivery = t.ime_candidate.take().unwrap_or(reading);
+            }
+            if !t.ime_delivery.is_empty() { return t.ime_delivery.remove(0) as i32; }
+            key
+        })
+    }
+    unsafe extern "C" fn ime_active() -> i32 { crate::fep::state().on as i32 }
     unsafe extern "C" fn open(path: *const u8, _: i32) -> i32 {
         trace(|t| t.opened = std::ffi::CStr::from_ptr(path.cast()).to_bytes().to_vec());
         trace(|t| match t.opened.as_slice() {
@@ -359,6 +453,8 @@ fn draw_and_present() {
         api.unicode_to_jis = jis;
         api.kcg_read_kanji = kanji;
         api.ime_feed_key = ime;
+        api.ime_is_active = ime_active;
+        api.ime_user_add = register;
         api.sys_open = open;
         api.sys_read = read;
         api.sys_close = close;
@@ -469,6 +565,8 @@ fn draw_and_present() {
     trace(|t| t.format = gx::INDEX8);
     assert_eq!(gx::refresh_info(), 0);
     run_cursor(&mut st);
+    add_word(&mut st);
+    mouse_word(&mut st);
     boot_page(&mut st);
 
     // LAN_BULK_DESIGN §7 M0/N4: completion follows this ID's successful present.

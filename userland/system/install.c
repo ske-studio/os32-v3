@@ -1,4 +1,5 @@
 #include "ls.h"
+#define INSTALL_DICT_PATH "/db/fep_m.db"  /* IME_DICT_PATH */
 #ifndef __cdecl
 #define __cdecl __attribute__((cdecl))
 #endif
@@ -695,7 +696,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
      * /etc は profile を写さない、settings.db は seed */
     ret = 0;
 #ifdef PLATFORM_INSTALL_ROOT_FILE
-    ret += copy_file(PLATFORM_INSTALL_DICTIONARY, "/hd0/db/fep.db") <= 0;
+    ret += copy_file(PLATFORM_INSTALL_DICTIONARY, "/hd0" INSTALL_DICT_PATH) <= 0;
     ret += copy_optional_bin(0);
 #endif
     for (i = 0; i < COPY_DIRS; i++) {

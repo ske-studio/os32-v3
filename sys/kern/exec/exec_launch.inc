@@ -223,7 +223,7 @@ static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
     need_pages = 0;
     if (want_ring3) {
         if (hdr->flags & OS32X_FLAG_SND) {
-            int rc = exec_sound_acquire(ring3_wait_pending);
+            int rc = exec_sound_acquire(exec_needs_gui(hdr), ring3_wait_pending);
             if (rc == OS32_ERR_BUSY) {
                 shell_print("Error: loaded GUI overlaps sound library\n", ATTR_RED);
                 return EXEC_ERR_INVALID;
@@ -234,7 +234,7 @@ static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
             }
         }
         need_pages = exec_ring3_pages(load_base, sbrk_end, exec_heap_size, stack_size);
-        if (hdr->flags & OS32X_FLAG_SND) need_pages += exec_sound_data_pages();
+        need_pages += exec_ring3_extra_pages(hdr);
         if (need_pages > pgalloc_free_pages()) {
             shell_print("[DBG] NOMEM: need pages=", ATTR_WHITE);
             shell_print_dec(need_pages, ATTR_WHITE);
@@ -317,8 +317,7 @@ static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
          * 専用の物理ページ (原本から複製)。**master CR3 のまま**行う —
          * 原本 g_data_master は共有ライブラリ帯の末尾 = アプリ固有 PDE の
          * 中にあり、アプリ CR3 の下では別物を指す (I11)。 */
-        if (exec_shlib_addrspace_attach(ctx->as) < 0 ||
-            ((hdr->flags & OS32X_FLAG_SND) && exec_sound_attach(ctx->as) < 0)) {
+        if (exec_attach_libraries(ctx->as, hdr) < 0) {
             shell_print("Error: shlib data attach failed (out of memory)\n", ATTR_RED);
             return exec_launch_abort(launcher_id, id, EXEC_ERR_NOMEM);
         }

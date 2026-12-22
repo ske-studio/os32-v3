@@ -599,7 +599,7 @@ filesystem:
       guest: /db/messages.db
       tags: [data]
     - host: assets/fep.db
-      guest: /db/fep.db
+      guest: /db/fep_m.db
       tags: [data]
     # --- テスト用ファイル ---
     - host: userland/diag/data/test.txt

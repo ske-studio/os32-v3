@@ -61,7 +61,7 @@ use os32api::gui::proto::{
     GuiString, GUI_COLOR_FACE, GUI_COLOR_HIGHLIGHT, GUI_COLOR_LIGHT, GUI_COLOR_SEL_BG,
     GUI_COLOR_SEL_TEXT, GUI_COLOR_SHADOW, GUI_COLOR_TEXT, GUI_COLOR_TITLE_ACTIVE,
     GUI_COLOR_TITLE_TEXT, GUI_COLOR_WINDOW, GUI_MAX_WINDOWS, GUI_SESSION_SHUTDOWN,
-    GUI_SESSION_SWITCH_CUI, GUI_SLOT_MAX, OS32_ERR_FULL, OS32_ERR_INVAL, OS32_ERR_STALE,
+    GUI_SESSION_SWITCH_CUI, GUI_SLOT_MAX, OS32_ERR_FULL, OS32_ERR_INVAL, OS32_ERR_NOSYS, OS32_ERR_STALE,
 };
 
 /* ================================================================ */
@@ -87,6 +87,8 @@ pub const WM_PURPOSE_SETTINGS: u8 = 5;
 /// [`WM_PURPOSE_NOTIFY`] と同じく押しても何も起きないが、
 /// `settings` の `notice` 経路から出たものだと分かるように別にしてある。
 pub const WM_PURPOSE_CFG_NOTICE: u8 = 6;
+pub const WM_PURPOSE_WORD_YOMI: u8 = 7;
+pub const WM_PURPOSE_WORD_KANJI: u8 = 8;
 
 /* ================================================================ */
 /*  ダイアログ種別 / result (正典は sdk/include/os32/os32_gui_shared.h、  */
@@ -382,6 +384,7 @@ pub struct Modal {
     wm_owned: bool,
     /// `wm_owned` のときの用途 (`WM_PURPOSE_*`)。W3 の Start / Run / 確認。
     wm_purpose: u8,
+    word_yomi: [u8; 32],
     /* ---- 設定ダイアログ (票 S4 §3) ---- */
     /// **編集中の値** (適用値でも再読込値でもない。票 §2 の 3 区別)。
     set_color: u8,
@@ -431,6 +434,7 @@ impl Modal {
         view_off: 0,
         wm_owned: false,
         wm_purpose: WM_PURPOSE_FILE_LAUNCH,
+        word_yomi: [0; 32],
         set_color: 0,
         set_clock: true,
         set_font: 0,
@@ -739,7 +743,7 @@ fn finish(st: &mut GuiState, result: i16) {
     };
 
     /* ---- 値 (契約 M1): File Open = 絶対パス、Input = UTF-8、その他は空 ---- */
-    let mut value = [0u8; VALUE_MAX];
+    let mut value = [0u8; VALUE_MAX + 1]; // ime_user_add の終端分
     let mut vlen = 0usize;
     if result == MODAL_RESULT_OK {
         let m = state();
@@ -801,6 +805,45 @@ fn finish_wm(st: &mut GuiState, purpose: u8, result: i16, value: &[u8], vlen: us
                 st.set_launch_path(value, vlen);
                 st.launch_pending = true;
             }
+        }
+        WM_PURPOSE_WORD_YOMI => {
+            if result == MODAL_RESULT_OK {
+                let valid = vlen > 0 && vlen < state().word_yomi.len() &&
+                    core::str::from_utf8(&value[..vlen])
+                        .map_or(false, |s| s.chars().all(|c| matches!(c, 'ぁ'..='ゖ' | 'ー')));
+                if !valid {
+                    open_wm_message(st, GUI_MODAL_OK, crate::msg::tr0(m::WORD_BAD_READING), WM_PURPOSE_NOTIFY);
+                    return;
+                }
+                // open_wm が状態を初期化した後に写す。
+                open_wm_input(st, crate::msg::tr0(m::WORD), WM_PURPOSE_WORD_KANJI);
+                state().word_yomi[..vlen].copy_from_slice(&value[..vlen]);
+            }
+        }
+        WM_PURPOSE_WORD_KANJI => {
+            use crate::settings::{put, put_i32, MSG_MAX};
+            let m = state();
+            let yomi = m.word_yomi;
+            m.word_yomi = [0; 32];
+            if result != MODAL_RESULT_OK {
+                return;
+            }
+            let rc = unsafe { (os32api::api().ime_user_add)(yomi.as_ptr(), value.as_ptr()) };
+            let mut buf = [0; MSG_MAX];
+            let msg = match rc {
+                0 => crate::msg::tr0(m::WORD_ADDED),
+                OS32_ERR_INVAL => crate::msg::tr0(m::WORD_BAD),
+                OS32_ERR_NOSYS => crate::msg::tr0(m::WORD_NO_DICT),
+                _ => {
+                    let mut n = 0;
+                    let t = crate::msg::tr0(m::WORD_WRITE_ERROR);
+                    put(&mut buf, &mut n, &t[..t.len() - 1]);
+                    put_i32(&mut buf, &mut n, rc);
+                    put(&mut buf, &mut n, b")");
+                    &buf[..n]
+                }
+            };
+            open_wm_message(st, GUI_MODAL_OK, msg, WM_PURPOSE_NOTIFY);
         }
         WM_PURPOSE_RUN => {
             if result != MODAL_RESULT_OK {
@@ -1587,6 +1630,9 @@ pub fn on_button(st: &mut GuiState, mx: i32, my: i32) -> bool {
         let br = button_rect(state(), i);
         if br.contains(mx, my) {
             state().focus_btn = i;
+            if buttons == GUI_MODAL_INPUT && i == 0 {
+                fep::commit_input(st);
+            }
             return activate(st);
         }
         i += 1;

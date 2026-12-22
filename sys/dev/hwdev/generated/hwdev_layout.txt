@@ -1244,6 +1244,8 @@ offset	KernelAPI.ime_trygetchar	768
 member_size	KernelAPI.ime_trygetchar	4
 offset	KernelAPI.ime_trygetkey	840
 member_size	KernelAPI.ime_trygetkey	4
+offset	KernelAPI.ime_user_add	1396
+member_size	KernelAPI.ime_user_add	4
 offset	KernelAPI.ime_user_clear	836
 member_size	KernelAPI.ime_user_clear	4
 offset	KernelAPI.ime_user_delete	828
@@ -1292,8 +1294,8 @@ offset	KernelAPI.io_policy_set	60
 member_size	KernelAPI.io_policy_set	4
 offset	KernelAPI.io_pump	72
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1396
-member_size	KernelAPI.kapi_reserved	148
+offset	KernelAPI.kapi_reserved	1400
+member_size	KernelAPI.kapi_reserved	144
 offset	KernelAPI.kbd_diag	876
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	880

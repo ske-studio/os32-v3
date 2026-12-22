@@ -31,12 +31,7 @@ def commands(config, config_path):
         result[0] += ['--mac', mac]
         result.append([sys.executable, str(TOOLS / 'lan_bridge.py'), '--iface',
                        config['iface'], '--connect', config['frame-endpoint'],
-                       '--agent-mac', mac])
-        lanfs = [sys.executable, str(TOOLS / 'lanfs_host.py'), '--iface', config['iface'],
-                 '--root', config['root'], '--peer', config['peer']]
-        if config['allow-write']:
-            lanfs += ['--allow-write', '/']
-        result.append(lanfs)
+                       '--agent-mac', mac, '--quiet'])
     return result
 
 
@@ -336,12 +331,19 @@ def run_midi(cmds, stopping):
     return 0
 
 
-def run(config, config_path, lock_dir):
+def run(config, config_path, lock_dir, overrides=()):
     iface = config['iface']
     if '/' in iface or iface in ('.', '..'):
         raise ValueError('invalid iface for lock filename')
     lock_path = Path(lock_dir) / ('os32-host-agent-' + iface + '.lock')
-    with lock_path.open('a+') as lock:
+    # The unit's user and root share this file in sticky /run/lock. There,
+    # fs.protected_regular rejects O_CREAT on another user's existing file.
+    try:
+        lock = lock_path.open('r+')
+    except FileNotFoundError:
+        lock = lock_path.open('a+')
+        os.fchmod(lock.fileno(), 0o666)
+    with lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -359,9 +361,11 @@ def run(config, config_path, lock_dir):
         previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGTERM, signal.SIGINT)}
         children = []
         try:
+            cmds = commands(config, config_path)
+            cmds[0].extend(overrides)
             if config.get('midi'):
-                return run_midi(commands(config, config_path), lambda: stopping)
-            for command in commands(config, config_path):
+                return run_midi(cmds, lambda: stopping)
+            for command in cmds:
                 if stopping:
                     break
                 children.append((command, subprocess.Popen(command), time.monotonic()))
@@ -389,10 +393,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', required=True)
     parser.add_argument('--lock-dir', default='/run/lock')
+    parser.add_argument('--root', metavar='DIR')
+    parser.add_argument('--allow-write', action='append', default=[], metavar='PATH')
+    parser.add_argument('--iso', metavar='FILE')
     args = parser.parse_args()
+    overrides = ['--root', args.root] if args.root else []
+    for path in args.allow_write:
+        overrides.extend(['--allow-write', path])
+    if args.iso:
+        overrides.extend(['--iso', args.iso])
     try:
         config = load_config(args.config)
-        return run(config, os.path.abspath(args.config), args.lock_dir)
+        return run(config, os.path.abspath(args.config), args.lock_dir, overrides)
     except (OSError, ValueError) as exc:
         print('host-agent-service: ' + str(exc), file=sys.stderr)
         return 1

@@ -32,14 +32,14 @@ $(HD_DIR)/BOOT.HFS: $(HD_DIR)/LOADER.ELF $(HD_DIR)/PRODUCT.ELF tools/ppc/product
 	python3 -B tools/ppc/product_media.py hfs $@ $(filter %.ELF,$^)
 # The installed dictionary exceeds the compressed RAM-root staging budget.
 # Ship the same M dictionary as the PC-98 distribution on the outer CD.
-$(HD_DIR)/FEP.DB: tools/fep_to_sqlite.py $(wildcard assets/ipadic/*.csv) assets/ipadic/COPYING assets/joyo_kanji.txt
+$(HD_DIR)/FEP.DB: tools/fep_to_sqlite.py $(wildcard assets/mozc/*.xz) assets/mozc/LICENSE
 	@mkdir -p $(@D)
-	python3 -B tools/fep_to_sqlite.py -i assets/ipadic -o $@.tmp
+	python3 -B tools/fep_to_sqlite.py -o $@.tmp
 	mv $@.tmp $@
 HD_MEDIA_FILES := $(HD_DIR)/BOOT.HFS $(KB_OUT)/root.iso $(HD_DIR)/LOADER.ELF $(HD_DIR)/PRODUCT.ELF $(HD_DIR)/FEP.DB
 HD_PACKAGES := $(addprefix $(HD_DIR)/,PLAN.BIN BOOT.PKG MINIMAL.PKG)
-$(HD_PACKAGES) &: $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_SND_BINS) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h
-	python3 -B tools/ppc/install_packages.py $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_SND_BINS) \
+$(HD_PACKAGES) &: $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_SND_BINS) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h
+	python3 -B tools/ppc/install_packages.py $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_SND_BINS) \
 	  $(addprefix /bin/,$(notdir $(ROOT_BINS))) $(addprefix /sys/,$(notdir $(ROOT_SYS_BIN)))
 $(BOOT_ISO): $(HD_PACKAGES) $(HD_MEDIA_FILES)
 HD_MEDIA_ARGS := $(HD_MEDIA_FILES) $(HD_PACKAGES)

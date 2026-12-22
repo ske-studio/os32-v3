@@ -11,6 +11,15 @@
 無ければ作り、あれば版・ID・品詞の版を確かめてから使う。
 使えないとき (書けない・不一致・壊れている) は学習だけを止め、システム辞書の変換は続ける。
 
+## 単語登録
+
+`ime user add <読み> <表記>` は KAPI v107 の `ime_user_add` を通して確定時と同じ
+`dict_user` の行を更新する。同じ語の再登録で頻度が増え、同じ読みの直近の確定・登録が
+先頭になる。確認は `ime user list [読み]`、削除は `ime user delete <読み> [表記]`。
+`ime user clear` は登録語も消す。入力範囲と戻り値は [KAPI 仕様](../../../KAPI_SPEC.md) を参照。
+両機種で M 辞書と空の使い捨て学習 DB を用意し、`fep_meta_test words` で確認する。
+この診断は実際に候補を確定し、学習結果を残す。
+
 ## 置き場
 
 - 既定は `/etc/fep_user.db`。settings (scope=`system`、キー `fep_user_dict_path`、type=1 の text) で変えられる。
@@ -32,7 +41,7 @@ CREATE INDEX idx_user_yomi ON dict_user(yomi);
 |---|---|---|
 | `format_version` | `1` | 十進の文字列全体を検査 (符号・前置き・桁あふれは不可) |
 | `kind` | `user` | 完全一致 |
-| `dict_id` | 作ったときのシステム辞書の `dict_id` | 今のシステム辞書と完全一致 |
+| `dict_id` | 作ったときのシステム辞書の `dict_id` | 今の辞書の ID または旧 `ipadic-2.7.0`。読みと表記をそのまま使い、ID は書き換えない |
 | `pos_table_version` | 作ったときの品詞の版 | 今のシステム辞書と一致 |
 | `created` | UTC ISO 8601 (`YYYY-MM-DDThh:mm:ssZ`) | 形だけ検査 |
 

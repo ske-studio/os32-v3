@@ -134,11 +134,11 @@ struct sound_waiter {
 static struct sound_waiter *sound_waiters;
 static int sound_loading;
 
-int shlib_sound_acquire(int (*cancelled)(void))
+int shlib_sound_acquire(int with_gui, int (*cancelled)(void))
 {
     int can_sleep = _irq_enabled();
     unsigned irq = irq_save();
-    if (gui.text_pages + gui.data_pages > (sound.base - gui.base) / PAGE_SIZE) {
+    if (with_gui && gui.text_pages + gui.data_pages > (sound.base - gui.base) / PAGE_SIZE) {
         irq_restore(irq);
         return OS32_ERR_BUSY;
     }
@@ -244,14 +244,19 @@ static void detach_image(struct addrspace *as, const struct shlib_image *image)
     paging_addrspace_drop_empty_pt(as, image->base);
 }
 
+/* The immutable header is mapped first, even on a partial attach.
+ * A large GUI can cover sound.base, so compare the backing as well. */
+static int attached(struct addrspace *as, const struct shlib_image *image)
+{
+    u32 frame;
+    return as && image->loaded && !as_va_to_pa_read(as->pd_phys, image->base, &frame) &&
+           frame == image->pages[0];
+}
+
 void shlib_addrspace_detach(struct addrspace *as)
 {
-    u32 header_frame;
-    /* The sound header is installed first and is immutable. Its exact
-     * backing identifies the attached set without changing the AS ABI. */
-    if (as && sound.loaded && !as_va_to_pa_read(as->pd_phys, sound.base, &header_frame) &&
-        header_frame == sound.pages[0]) detach_image(as, &sound);
-    detach_image(as, &gui);
+    if (attached(as, &sound)) detach_image(as, &sound);
+    if (attached(as, &gui)) detach_image(as, &gui);
 }
 
 int shlib_addrspace_attach(struct addrspace *as)
@@ -265,6 +270,6 @@ int shlib_sound_attach(struct addrspace *as)
 {
     if (!sound.loaded || !as) return -1;
     if (!attach_image(as, &sound)) return 0;
-    detach_image(as, &sound);
+    shlib_addrspace_detach(as);
     return -1;
 }

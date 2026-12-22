@@ -1,15 +1,29 @@
 /* Image memory budget, mapping and launch-data storage. Included by exec.c. */
 /* shlib の私有 data/BSS も起動時の物理予算に含める。 */
-static u32 exec_ring3_extra_pages(void)
+static int exec_needs_gui(const OS32Header *hdr)
 {
-    return exec_shlib_data_pages();
+    return hdr->shlib_protocol && (!(hdr->flags & OS32X_FLAG_SND) ||
+                                   (hdr->flags & OS32X_FLAG_WITH_GUI));
+}
+
+static u32 exec_ring3_extra_pages(const OS32Header *hdr)
+{
+    return (exec_needs_gui(hdr) ? exec_shlib_data_pages() : 0)
+         + ((hdr->flags & OS32X_FLAG_SND) ? exec_sound_data_pages() : 0);
+}
+
+static int exec_attach_libraries(struct addrspace *as, const OS32Header *hdr)
+{
+    if (exec_needs_gui(hdr) && exec_shlib_addrspace_attach(as) < 0) return -1;
+    if ((hdr->flags & OS32X_FLAG_SND) && exec_sound_attach(as) < 0) return -1;
+    return 0;
 }
 
 static u32 exec_ring3_pages(u32 load_base, u32 sbrk_end, u32 exec_heap_size,
                             u32 stack_size)
 {
     u32 pages = (sbrk_end - load_base + exec_heap_size + stack_size) / PAGE_SIZE
-              + 2 /* PD + first lease PT */ + exec_ring3_extra_pages();
+              + 2 /* PD + first lease PT */;
     /* 疎な PT の集合。image/shlib、heap/stack が同じ PDE を使っても 1 枚。 */
     for (u32 pde = APP_BAND_PDE; pde < MEM_APP_STACK_TOP >> PDE_SHIFT; pde++) {
         if ((pde >= PDE_INDEX(load_base) && pde <= (sbrk_end - 1) >> PDE_SHIFT) ||
@@ -78,8 +92,7 @@ static const char *exec_image_reject_reason(const OS32Header *hdr, int is_shell,
         reason = "Error: invalid image code range\n";
     else if (is_shell && hdr->shlib_protocol)
         reason = "Error: resident shell must have shlib_protocol=0\n";
-    else if (hdr->shlib_protocol && (!(hdr->flags & OS32X_FLAG_SND) ||
-             (hdr->flags & OS32X_FLAG_WITH_GUI)) && !exec_shlib_loaded())
+    else if (exec_needs_gui(hdr) && !exec_shlib_loaded())
         reason = "Error: required shared library is not loaded\n";
     return reason;
 }

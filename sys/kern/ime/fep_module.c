@@ -52,7 +52,7 @@ static int stub_list(const char *prefix, void *out, int max)
 { (void)prefix; (void)out; (void)max; return OS32_ERR_NOSYS; }
 static int stub_dict_info(int key, int offset, char *out, int capacity)
 { (void)key; (void)offset; (void)out; (void)capacity; return OS32_ERR_NOSYS; }
-static int stub_delete(const char *yomi, const char *kanji)
+static int stub_user_pair(const char *yomi, const char *kanji)
 { (void)yomi; (void)kanji; return OS32_ERR_NOSYS; }
 static int stub_export(const char *path) { (void)path; return OS32_ERR_NOSYS; }
 static int stub_suspend(int on) { (void)on; return 0; }
@@ -89,7 +89,7 @@ static const FepModuleApi stub_api = {
     .getchar = stub_getchar, .trygetchar = stub_trygetchar,
     .getkey = input_getkey, .trygetkey = input_trygetkey,
     .switch_dict = stub_switch, .user_list = stub_list,
-    .user_delete = stub_delete, .user_export = stub_export,
+    .user_add = stub_user_pair, .user_delete = stub_user_pair, .user_export = stub_export,
     .user_clear = stub_clear, .owner_exit = stub_mode,
     .getchar_kapi = stub_getchar_kapi, .getkey_kapi = input_getkey_kapi,
     .dict_info = stub_dict_info, .dict_suspend = stub_suspend,
@@ -135,6 +135,8 @@ int ime_getkey_kapi(void) { return public_api()->getkey_kapi(); }
 int ime_switch_dict(int variant) { return public_api()->switch_dict(variant); }
 int ime_user_list_facade(const char *prefix, void *out, int max)
 { return public_api()->user_list(prefix, out, max); }
+int ime_user_add_facade(const char *yomi, const char *kanji)
+{ return public_api()->user_add(yomi, kanji); }
 int ime_user_delete_facade(const char *yomi, const char *kanji)
 { return public_api()->user_delete(yomi, kanji); }
 int ime_user_export_facade(const char *path) { return public_api()->user_export(path); }
