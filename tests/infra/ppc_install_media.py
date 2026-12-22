@@ -87,7 +87,7 @@ def verify(config):
     print("product build ID", kernel_id.decode())
     expected = {name: digest(extract(root, iso_name)) for name, iso_name in files(root).items()}
     expected["/db/fep_m.db"] = digest((hdd / "FEP.DB").read_bytes())
-    for path in ("/sys/lib/libos32snd.shlib", "/usr/bin/sndl_test.bin"):
+    for path in ("/sys/lib/libos32snd.shlib", "/usr/bin/fep_meta_test.bin", "/usr/bin/sndl_test.bin"):
         expected[path] = digest((product / "user" / Path(path).name).read_bytes())
     boot = {"/boot/plan.bin": digest((hdd / "PLAN.BIN").read_bytes()),
             "/boot/boot.hfs": digest((hdd / "BOOT.HFS").read_bytes())}
