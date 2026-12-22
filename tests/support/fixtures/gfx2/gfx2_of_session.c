@@ -516,10 +516,10 @@ const struct pm_rh_fb *pm_rh_full_framebuffer(void)
     static const struct pm_rh_fb fb = {.pa=0x40000004,.bytes=P*H,.stride=P,.width=W,.height=H,.depth=8};
     return &fb;
 }
+static struct ppc_boot_devices boot_dev = {.fb_full_rc=PM_RH_FULL_OK,.fb_va=0x50000004};
 const struct ppc_boot_devices *ppc_boot_devices(void)
 {
-    static const struct ppc_boot_devices dev = {.fb_full_rc=PM_RH_FULL_OK,.fb_va=0x50000004};
-    return &dev;
+    return &boot_dev;
 }
 int ledger_device_commit(u32 group,const struct ledger_resource *r,u32 n,u32 *who,u32 *rid)
 {
@@ -540,7 +540,7 @@ int ledger_surface_create(const struct ledger_surface *sf,u32 *sid)
     check(mapped && !bound_client, "OF early bind");
     if (sf->role == refuse_role) return 0;
     ledger_surfaces[0] = *sf;
-    *sid = 1;
+    if (sid) *sid = 1;
     return 1;
 }
 int ledger_surface_release(u32 sid)
@@ -551,8 +551,16 @@ int ledger_surface_release(u32 sid)
 }
 static void bind_boot(void) { bound_client++; }
 
+#ifdef TEST_OF_DAC
+#include "gfx2_of_dac.c"
+#endif
+
 void drive(int which)
 {
+#ifdef TEST_OF_DAC
+    check_dac(which);
+    passed();
+#endif
     if (which == 'A' || which == 'B') {
         refuse_role = which == 'A' ? LEDGER_ROLE_CLIENT : LEDGER_ROLE_DISPLAY;
         display_provider_boot_reserve(0, bind_boot);

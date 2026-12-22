@@ -49,7 +49,9 @@ def verify(config):
         run_host("of_start", ["sys/platform/powermac/display_provider.c"],
                  {1: "unsupported start", 2: "OF packed start", 3: "OF palette status and update order"}, gc_sections=True,
                  cflags=["-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy",
-                         "-Isys/platform/powermac", "-Isys/arch/ppc", "-Isys/arch/ppc/boot"])
+                         "-Itests/support/fixtures/gfx2/of_host",
+                         "-Isys/platform/powermac", "-Isys/arch/ppc", "-Isys/arch/ppc/boot", "-DKBOOT_SH=1",
+                         "-include", "tests/support/fixtures/gfx2/of_io.h"])
         return
     run_host("gfx_provider_boundary", ["sys/platform/pc98/gfx_selector.c", "sys/kern/exec/appslot.c",
                                        "sys/kern/ver_format.c", "sys/kern/kstring_c.c"],

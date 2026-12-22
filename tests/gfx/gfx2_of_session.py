@@ -26,11 +26,13 @@ FLAGS = ["-m32", "-march=i386", "-std=gnu11", "-O2", "-ffreestanding", "-fno-pie
          "-no-pie", "-fno-stack-protector", "-nostdlib", "-static", "-ffunction-sections",
          "-fdata-sections", "-Wl,--gc-sections", "-D__cdecl=", "-include", "gfx_hal.h",
          "-include", "sys/platform/powermac/platform_display_fallback.h",
-         "-Itests/support/fixtures/input_policy", "-Isys/platform/powermac", "-Isys/arch/x86",
-         "-Isys/arch/ppc", "-Isys/arch/ppc/boot", "-I.", "-Isys/hal/gfx/v2", *include_flags(ROOT)]
+         "-Itests/support/fixtures/input_policy", "-Itests/support/fixtures/gfx2/of_host",
+         "-Isys/platform/powermac", "-Isys/arch/ppc",
+         "-Isys/arch/x86", "-Isys/arch/ppc/boot", "-DKBOOT_SH=1",
+         "-include", "tests/support/fixtures/gfx2/of_io.h", "-I.", "-Isys/hal/gfx/v2", *include_flags(ROOT)]
 
 
-def verify(config):
+def run_cases(cases, extra=()):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "session"
         backend = "sys/dev/video/of_fb/backend_of_fb.c"
@@ -42,15 +44,19 @@ def verify(config):
         units.extend(["sys/kern/exec/shell_service.c", "sys/hal/gfx/v2/cursor_layer.c"])
         wrap = "-Wl,--wrap=layer_reeval,--wrap=layer_repaint_change,--wrap=display_provider_public_init_ok"
         wrap += ",--wrap=display_provider_raster_reset,--wrap=of_fb_unbind,--wrap=gfx_kernel_framebuffer"
-        subprocess.run(["gcc", *FLAGS, "-DMODE_LAYERS", wrap, *units, "-o", exe], cwd=ROOT, check=True)
+        subprocess.run(["gcc", *FLAGS, "-DMODE_LAYERS", *extra, wrap, *units, "-o", exe], cwd=ROOT, check=True)
         failed = []
-        for case in "ABCabcdefghijklmnopqrstuvwxy":
+        for case in cases:
             result = subprocess.run(["qemu-i386", exe, case], timeout=30)
             print(f"case {case}: exit {result.returncode}", flush=True)
             if result.returncode:
                 failed.append(case)
         if failed:
             raise SystemExit("failed cases " + ", ".join(failed))
+
+
+def verify(config):
+    run_cases("ABCabcdefghijklmnopqrstuvwxy")
 
 
 if __name__ == "__main__":

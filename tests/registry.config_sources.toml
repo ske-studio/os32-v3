@@ -4166,6 +4166,8 @@ powermac = [
   "sys/platform/powermac/platform_gfx_init.h",
   "sys/platform/powermac/platform_io.h",
   "sys/platform/powermac/platform_kernel_entry.h",
+  "tests/support/fixtures/gfx2/of_host/arch_cpu.h",
+  "tests/support/fixtures/gfx2/of_io.h",
   "tests/support/fixtures/gfx2/of_start.c",
   "tests/support/gfx2_host.py",
   "tests/support/link_symbols.py",

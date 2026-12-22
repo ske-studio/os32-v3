@@ -6,6 +6,7 @@
 #include "gfx_present_contract.h"
 #include "sys/hal/gfx/palette.h"
 
+enum { OF_FB_LEASE_FIRST = 16, OF_FB_LEASE_COUNT = 240 };
 static struct of_fb_desc fb;
 static GfxMode mode;
 static int live;
@@ -55,6 +56,27 @@ void of_fb_unbind(void)
     gfx_backend_of_fb.mode_count = 0;
     gfx_backend_of_fb.selected_mode = 0;
 }
+static void send_boot_colors(unsigned first, unsigned count)
+{
+    for (unsigned i = first; i < first + count; ++i)
+        fb.write_color(fb.palette_ctx, i, fb.clut[i][0], fb.clut[i][1], fb.clut[i][2]);
+}
+
+int of_fb_register_palette(of_fb_write_color_fn write, void *ctx)
+{
+    if (!live || !fb.clut || !write || !ctx) return OS32_ERR_INVAL;
+    if (fb.write_color) return OS32_ERR_BUSY;
+    fb.write_color = write;
+    fb.palette_ctx = ctx;
+    send_boot_colors(0, 256);
+    return 0;
+}
+
+void of_fb_leave_palette(void)
+{
+    if (live && fb.write_color) send_boot_colors(OF_FB_LEASE_FIRST, OF_FB_LEASE_COUNT);
+}
+
 int of_fb_bind(const struct of_fb_desc *d)
 {
     of_fb_unbind();
@@ -81,6 +103,7 @@ int of_fb_bind(const struct of_fb_desc *d)
     gfx_backend_of_fb.bb_pitch = d->shadow_pitch;
     gfx_backend_of_fb.bb_size = d->shadow_bytes;
     gfx_backend_of_fb.mode_count = 1;
+    if (fb.write_color) send_boot_colors(0, 256);
     of_fb_reset_frame();
     live = 1;
     return 0;
@@ -165,7 +188,8 @@ static int query(GFX_ScreenInfo *out)
         return OS32_ERR_STALE;
     }
     *out = (GFX_ScreenInfo){.width = mode.width, .height = mode.height,
-                            .lease_first = fb.clut ? 16 : 0, .lease_count = fb.clut ? 240 : 0,
+                            .lease_first = fb.clut ? OF_FB_LEASE_FIRST : 0,
+                            .lease_count = fb.clut ? OF_FB_LEASE_COUNT : 0,
                             .bpp = 8, .format = GFX_FMT_PACKED8};
     return 0;
 }
@@ -211,6 +235,7 @@ static void legacy_color(unsigned index, u32 rgb)
 void of_fb_enter_frame(void)
 {
     if (fb.clut) {
+        if (fb.write_color) send_boot_colors(0, 256);
         for (unsigned i = 0; i < 256; ++i) {
             const u8 *c = fb.clut[i];
             u32 rgb = (u32)c[0] << 16 | (u32)c[1] << 8 | c[2];
@@ -225,6 +250,10 @@ void of_fb_enter_frame(void)
 
 static int map_color(int index, int r, int g, int b)
 {
+    if (fb.write_color) {
+        fb.write_color(fb.palette_ctx, index, r, g, b);
+        return 0;
+    }
     int best = nearest_clut(r, g, b);
     if (scan_index[index] == best) return 0;
     remapped += (best != index) - (scan_index[index] != index);
