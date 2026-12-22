@@ -1,5 +1,6 @@
 /* One foreground transfer. The request slot owns expiry and RELEASE. */
 #include "bulk_rx.h"
+#include "bulk_tx.h"
 
 #define LINK_BULK_SLOTS 32u
 #define LINK_BULK_NMAX 32u
@@ -11,16 +12,20 @@ static struct link_handle *link_slot(i32 h, int owner);
 static i32 link_host_terminal(struct link_handle *e);
 
 enum { XB_IDLE, XB_OPEN, XB_RUN, XB_CLOSE, XB_END };
-static struct bulk_rx_slot link_bulk_slots[LINK_BULK_SLOTS];
+static union {
+    struct bulk_rx_slot rx[LINK_BULK_SLOTS];
+    struct bulk_tx_slot tx[LINK_BULK_SLOTS];
+} link_bulk_slots;
 static struct link_bulk {
     u8 phase, tx_ok, refused, open_sent;
+    u8 write;
     i8 h;
     u16 slots, open_len;
     u32 rid, offset, size, done, due_us;
     u8 *buf;
     i32 status;
     u8 open[sizeof(struct bulk_open) + 255];
-    struct bulk_rx rx;
+    union { struct bulk_rx rx; struct bulk_tx tx; };
 } xb;
 static u32 xb_now;
 
@@ -42,10 +47,10 @@ i32 link_bulk_start(const struct link_bulk_req *q)
 {
     if (!q->path_len || q->path_len > 255 || q->offset > U32_MAX - q->size)
         return OS32_ERR_INVAL;
-    if (q->write || !link_ready) return OS32_ERR_NOSYS;
+    if (!link_ready) return OS32_ERR_NOSYS;
     unsigned f = LINK_IRQ_SAVE();
     i32 h = link_slot_pick();
-    u32 slots = net_link_free_slots();
+    u32 slots = q->write ? LINK_BULK_SLOTS : net_link_free_slots();
     if (h >= 0 && slots) link_slot_commit(h, 0, LINK_H_BULK, 0);
     LINK_IRQ_RESTORE(f);
     if (h < 0) return h;
@@ -54,6 +59,7 @@ i32 link_bulk_start(const struct link_bulk_req *q)
     kmemset(&xb, 0, sizeof(xb));
     xb.h = h;
     xb.rid = link_h[h].rid;
+    xb.write = q->write;
     xb.buf = q->buf;
     xb.offset = q->offset;
     xb.size = q->size;
@@ -111,13 +117,37 @@ static bool xb_ack(void *ctx, u32 id, const struct bulk_ack *ack)
     return xb.tx_ok && xb_send(ctx, LINK_OP_BULK_ACK, id, ack, sizeof(*ack));
 }
 
+static bool xb_read(void *ctx, u32 offset, u8 *dst, u16 len)
+{
+    (void)ctx;
+    kmemcpy(dst, xb.buf + (offset - xb.offset), len);
+    return true;
+}
+
+static void xb_tx_result(void)
+{
+    if (xb.tx.state == BULK_DONE || xb.tx.state == BULK_FAILED) {
+        xb.done = xb.tx.written_bytes;
+        xb_end(xb.tx.state == BULK_DONE ? 0 : xb.tx.status ? xb.tx.status : OS32_ERR_IO);
+    }
+}
+
 static void link_bulk_opened(struct link_handle *e, const u8 *pl, u16 len)
 {
     if (xb.phase != XB_OPEN || e != &link_h[xb.h]) return;
     link_host_progress(xb.h);
     xb.phase = XB_RUN;
+    if (xb.write) {
+        xb.tx = (struct bulk_tx){
+            .slots = link_bulk_slots.tx, .capacity = xb.slots, .send = xb_send,
+            .read = xb_read, .offset = xb.offset, .size = xb.size
+        };
+        bulk_tx_opened(&xb.tx, (const void *)pl, xb_now);
+        xb_tx_result();
+        return;
+    }
     struct bulk_rx_io io = {
-        .slots = link_bulk_slots, .capacity = xb.slots, .save = xb_save, .ack = xb_ack
+        .slots = link_bulk_slots.rx, .capacity = xb.slots, .save = xb_save, .ack = xb_ack
     };
     int rc = bulk_rx_opened(&xb.rx, &io, xb.offset, pl, len);
     if (rc || xb.rx.state == BULK_RX_DONE) xb_end(rc);
@@ -127,6 +157,19 @@ static void link_bulk_rx(u8 op, u32 id, const u8 *pl, u16 len)
 {
     if (!link_bulk_live() || xb.phase == XB_OPEN) return;
     struct bulk_rx *rx = &xb.rx;
+    if (xb.write) {
+        struct bulk_tx *tx = &xb.tx;
+        if (op == LINK_OP_BULK_ACK) {
+            u32 base = tx->base, recv = tx->recv_bits, done = tx->done_bits;
+            if (bulk_tx_ack(tx, id, (const void *)pl, xb_now) &&
+                (base != tx->base || recv != tx->recv_bits || done != tx->done_bits))
+                link_host_progress(xb.h);
+        } else if (op == LINK_OP_CLOSED && bulk_tx_closed(tx, id, (const void *)pl)) {
+            link_host_progress(xb.h);
+            xb_tx_result();
+        }
+        return;
+    }
     if (id != rx->id) return;
     if (op == LINK_OP_BULK_DATA) {
         u32 before = rx->recv_bits;
@@ -161,6 +204,11 @@ static int link_bulk_one(void)
         xb.open_sent = 1;
         xb.due_us = xb_now + LINK_BULK_RTO_US;
         return 1;
+    }
+    if (xb.write) {
+        bool sent = bulk_tx_step(&xb.tx, xb_now);
+        xb_tx_result();
+        return xb.refused ? -1 : sent;
     }
     u32 before = xb.done;
     bool pending = rx->pending;

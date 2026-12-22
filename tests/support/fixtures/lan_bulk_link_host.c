@@ -87,6 +87,7 @@ void _start(void)
         refuse = in[2];
         int step = -1;
         if (cmd == 's') {
+            if (a) for (u32 i = 0; i < c; i++) buf[i] = i % 251;
             struct link_bulk_req q = { a, a, 1, "x", buf, b, c };
             h = link_bulk_start(&q);
         } else if (cmd == 'c') link_host_close(h, 0);

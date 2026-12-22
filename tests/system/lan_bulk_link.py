@@ -25,6 +25,7 @@ class Pair:
         self.host = b.BulkLedger(4, 7, b"peer", self, lambda: self.now, self.send)
         self.data = bytes(i % 251 for i in range(32768))
         self.error = {}
+        self.saved = bytearray()
 
     def send(self, op, rid, body):
         self.queue.append((op, rid, body))
@@ -37,6 +38,12 @@ class Pair:
         elif not result and op == "pread":
             _, off, size = args
             result = self.data[off-7:off-7+size]
+        elif op == "pwrite":
+            _, off, data = args
+            assert off == 7 + len(self.saved)
+            if not result or not self.saved:
+                self.saved.extend(data)
+                result = len(data)
         future = Future()
         future.set_result(result)
         return future
@@ -62,11 +69,11 @@ class Pair:
             out.append((op, rid, stream.read(length)))
             assert op != 0xffffffff, "ACK during RX"
 
-    def start(self, size):
-        assert not self.turn(cmd="s", args=(0, 7, size)) and self.h >= 0
+    def start(self, size, write=0):
+        assert not self.turn(cmd="s", args=(write, 7, size)) and self.h >= 0
         out = self.turn()
         assert len(out) == 1 and out[0][0] == b.OPEN and self.step == MORE
-        assert b.OPEN_BODY.unpack_from(out[0][2]) == (1, 0, 0, 32, 7, size, 1, 19)
+        assert b.OPEN_BODY.unpack_from(out[0][2]) == (1, write, write, 32, 7, size, 1, 32 if write else 19)
         return out[0]
 
     def deliver(self, frame):
@@ -93,6 +100,31 @@ class Pair:
                 break
         assert self.rc == 0 and self.done == size and self.buf == self.data[:size], self.rc
         assert closed == (size > 1024) and gap == loss
+
+    def write(self, size, drop=None, error=None):
+        if error:
+            self.error[error] = -10
+        self.deliver(self.start(size, 1))
+        for _ in range(350):
+            self.now += 1000
+            self.host.poll()
+            frame = self.queue.pop(0) if self.queue else None
+            if drop == b.ACK and frame and frame[0] == drop and b.ACK_BODY.unpack(frame[2])[0]:
+                frame = drop = None
+            for msg in self.turn(frame):
+                if msg[0] == drop:
+                    drop = None
+                else:
+                    self.deliver(msg)
+            if self.rc != AGAIN:
+                break
+        assert drop is None and self.rc == (-10 if error else 0), self.rc
+        count = {"open": 0, "pwrite": 1024}.get(error, size)
+        assert self.saved == self.data[:count]
+        if error == "pwrite":
+            assert b.CLOSED_BODY.unpack(self.host.entry.closed) == (-10, count)
+        if not error:
+            assert self.done == size
 
     def opened(self):
         self.deliver(self.start(1025))
@@ -199,7 +231,7 @@ def verify(config):
                         "-ffreestanding", "-ffunction-sections", "-Wl,--gc-sections",
                         "-D__cdecl=", "-I" + str(FIX / "sfs_stale_peer"), "-Isys/platform/powermac",
                         *include_flags(ROOT), "sys/net/link_notify.c", "sys/kern/kstring_c.c",
-                        "sys/net/bulk_rx.c", FIX / "lan_bulk_link_host.c", "-o", exe], check=True)
+                        "sys/net/bulk_rx.c", "sys/net/bulk_tx.c", FIX / "lan_bulk_link_host.c", "-o", exe], check=True)
 
         def run(case, *args):
             with subprocess.Popen(["qemu-i386", exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
@@ -221,6 +253,12 @@ def verify(config):
         run(Pair.read_failure)
         run(Pair.close_retry)
         run(Pair.collision)
+        for size in (1, 1024, 1025, 32768):
+            run(Pair.write, size)
+        run(Pair.write, 1025, b.DATA)
+        run(Pair.write, 1, b.ACK)
+        for error in ("open", "pwrite", "close"):
+            run(Pair.write, 1025, None, error)
 
 
 if __name__ == "__main__":

@@ -19158,6 +19158,7 @@ expect = "偽 NIC・時計・読み出し元で DATA と ACK の窓、再送期�
 limits = "実機、link と NIC の統合は後段"
 gates = ["push", "main"]
 mutations = [
+    { id = "opened_lost_status", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "tx->status = (i32)le32_rd(msg->status);\n    if (tx->status) return true;", new = "if (le32_rd(msg->status)) return true;", fail = "bulk sender trace mismatch" },
     { id = "burst_stop", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "fresh && f >= tx->grant", new = "fresh && (f >= tx->grant || f >= tx->base + tx->nmax)", fail = "bulk sender trace mismatch" },
     { id = "grant_add", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "tx->grant = grant;", new = "tx->grant += grant;", fail = "bulk sender trace mismatch" },
     { id = "ack_origin", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "bulk_frame_bit(f - base)", new = "bulk_frame_bit(f - tx->base)", fail = "bulk sender trace mismatch" },
@@ -19636,7 +19637,7 @@ id = "lan_bulk_link"
 spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "欠けの補い 5 (段 D・7 の境目)" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/net/link.c", "sys/net/link.h", "sys/net/link_bulk.inc", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/bulk_wire.h", "sys/net/bulk_rx.h", "sys/net/bulk_rx.c", "sys/net/link_notify.c", "sys/kern/kstring_c.c", "sys/include/endian_le.h", "tools/host_bulk.py", "tests/support/fixtures/lan_bulk_link_host.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+sources = ["sys/net/link.c", "sys/net/link.h", "sys/net/link_bulk.inc", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/bulk_wire.h", "sys/net/bulk_rx.h", "sys/net/bulk_rx.c", "sys/net/bulk_tx.h", "sys/net/bulk_tx.c", "sys/net/link_notify.c", "sys/kern/kstring_c.c", "sys/include/endian_le.h", "tools/host_bulk.py", "tests/support/fixtures/lan_bulk_link_host.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 x86_seconds = { pc98 = 5 }
 arch = { x86 = ["pc98"] }

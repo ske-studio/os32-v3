@@ -1473,7 +1473,7 @@ OWN_CONTRACT += sys/include/sqlite_stack_contract.h|common
 OWN_ASM_CONTRACT += lib/sqlite3/sqlite_stack.asm|sys/include/sqlite_stack_contract.h
 OWN_ASM_CONTRACT += sys/arch/ppc/sqlite_stack_ppc.S|sys/include/sqlite_stack_contract.h
 OWN_FILE += sys/net/bulk_tx.c|共通実装|-
-OWN_BUILD_ROLE += sys/net/bulk_tx.c|LAN_BULK B1 host-tested sender pending product integration in I/J
+# LAN_BULK B1/B2 are part of C_COMMON_LINK. VFS calls them via link from stage 7.
 OWN_FILE += tests/support/fixtures/lan_bulk_tx_host.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_bulk_host.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_link_contract.c|開発・検査用実装|-

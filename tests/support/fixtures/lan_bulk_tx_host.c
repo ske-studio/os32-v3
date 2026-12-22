@@ -191,6 +191,9 @@ int main(void)
 {
     if (window() || deadlines() || boundaries() || save_failure()) return 1;
     struct bulk_opened msg = setup(10 * 1024 + 1, 22);
+    le32_wr(msg.status, -10);
+    CHECK(bulk_tx_opened(&tx, &msg, 0) && tx.state == BULK_FAILED && tx.status == -10);
+    msg = setup(10 * 1024 + 1, 22);
     CHECK(bulk_tx_opened(&tx, &msg, 0));
     for (unsigned n = 0; n <= 10; n++) CHECK(bulk_tx_step(&tx, 0));
     for (unsigned i = 0; i < sizeof(vectors)/sizeof(vectors[0]); i++)
