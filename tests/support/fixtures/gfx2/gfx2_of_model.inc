@@ -105,8 +105,24 @@ void pm_console_text_state(int present, int mapped, int font, u32 gen)
 }
 int gfx_console_open(u32 index, u32 head, struct gfx_console_target *out)
 {
+#ifdef TEST_OF_DAC
+    *out = (struct gfx_console_target){.sid=1,.head=head,.generation=1};
+    return 0;
+#else
     __builtin_trap();
+#endif
 }
+#ifdef TEST_OF_DAC
+void unicode_file_load(void) {}
+u32 unicode_file_debug_phys(void) { return 1; }
+int kcg_file_load(const char *path) { return 0; }
+const KcgModuleApi kcg_file_api = {0};
+int pm_console_attach(struct gfx_console_target *t, const KcgModuleApi *api, unsigned top) { return 0; }
+int con_backend_safe(void) { return 1; }
+void pm_console_set_colors(u8 fg, u8 bg) {}
+void tvram_clear(void) {}
+void console_hw_cursor_enable(void) {}
+#endif
 int gfx_console_close(struct gfx_console_target *out) { return 0; }
 int pm_console_retarget(struct gfx_console_target *target)
 {
@@ -128,6 +144,7 @@ static void setup(unsigned bytes)
         .first=V2P(draw)/PAGE_SIZE,.npages=(bytes+PAGE_SIZE-1)/PAGE_SIZE,.planes=1,
         .format=GFX_FMT_PACKED8,.backing=LEDGER_SB_RAM,.backend=GFX2_KIND_OF_FB,
         .role=LEDGER_ROLE_CLIENT,.pitch=S,
+        .width=W,.height=H,
     };
     ledger_surfaces[1] = ledger_surfaces[0];
     ledger_surfaces[1].role = LEDGER_ROLE_DISPLAY;

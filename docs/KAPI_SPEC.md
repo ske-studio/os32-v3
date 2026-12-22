@@ -106,7 +106,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v48 | **実装済み (2026-09-12、T8-K)** | GUI v1.3 T8 full-screen GFX 復帰: `gfx_screen_owner` (画面の所有者 = `gfx_init` / `gfx_init_200` を呼んだ CPL=3 アプリ、回収で WM へ戻る)。同じ追記で「GUI 中に `OS32X_FLAG_GFX` の無い CPL=3 の `gfx_init` を断る」(D1a) と「`--cpl0` は GUI から起動させない」(D1) を入れた。WM の present を捨てる D2 は**落とした** (2026-09-12 ユーザー決裁) | `docs/archive/gui_v13/TASK_T8_fullscreen_gfx.md` |
 | v49 | **実装済み (2026-09-12、T9-K)** | GUI v1.3 T9 shell script: 起動要求表 8 本 — `launch_req` / `launch_pending` / `launch_take` / `launch_report` / `launch_poll` / `launch_cancel` / `launch_child` と `sys_yield`。GUI 中の CPL=3 は入れ子 `exec_run` を使えないので、外部プログラムの起動と kill をカーネルの表に載せ owner 1 (WM) が仲介する。同じ追記で `exec_kill` を「id と子孫を末尾から回収」に固定した (D8) | `docs/archive/gui_v13/TASK_T9_sh.md` |
 | v50 | **実装済み (2026-09-13、S0-K)** | 設定レジストリ: `db_open_existing` (RO / RW、CREATE 無し) / `db_prepare_only` / `db_bind_int` / `db_bind_text` / `db_bind_blob` / `db_bind_null` / `db_error_code` の 7 本 (slot 201〜207、data_fields は 0x348 / 0x34C へ)。既存 `db_*` 10 本は不変 | archive/settings/TASK_S0.md §1a (アーカイブ: `docs/archive/settings/TASK_S0.md`) |
-| v51 | **実装済み (2026-09-14、N1)** | ネットワーク Host Services `host_open` / `host_status` / `host_read` / `host_write` / `host_close` の 5 本 (slot 208〜212 = 0x348〜0x358、data_fields は 0x35C / 0x360 へ)。非ブロッキング (プロトコルを進めるのは 100Hz の `link_tick` だけ)、同時 2 ハンドル、ストリーム 1 本。実体は `sys/kapi/kapi_host.c` + `sys/net/link.c` | `docs/archive/network/TASK_N0.md` §1a |
+| v51 | **実装済み (2026-09-14、N1)** | ネットワーク Host Services `host_open` / `host_status` / `host_read` / `host_write` / `host_close` の 5 本 (slot 208〜212 = 0x348〜0x358、data_fields は 0x35C / 0x360 へ)。非ブロッキング (プロトコルは前景の一巡の `link_dispatch_fg` が進める)、同時 2 ハンドル、ストリーム 1 本。実体は `sys/kapi/kapi_host.c` + `sys/net/link.c` | `docs/archive/network/TASK_N0.md` §1a |
 | v52 | **実装済み (2026-09-15、H3)** | 更新日時の保存 `sys_set_mtime` 1 本 (slot 213 = 0x35C、data_fields は 0x360 / 0x364 へ)。`VfsOps` の**任意実装フック** `set_mtime` を通し、**ext2 のみ実装**。持たない FS は `OS32_ERR_NOSYS` (失敗ではなく「持っていない」)。実体は `sys/kapi/kapi_sysinfo.c` + `sys/fs/vfs.c` + `sys/fs/ext2/ext2_vfs.c` | `docs/archive/shell/TASK_H3.md` |
 | v53 | **実装済み (2026-09-16、H2)** | 排他的作成 `KAPI_O_EXCL` (`0x0400`)。**スロットは 1 本も増えていない** — `sys_open` のフラグが 1 つ増え、その**意味が広がった**ので版数を上げた ([ABI])。`VfsOps` の**任意実装フック** `create_excl` を通し、**ext2 のみ実装**。持たない FS は `OS32_ERR_NOSYS`。実体は `sys/fs/vfs_fd.c` + `sys/fs/ext2/ext2_vfs.c`。同じ票で ext2 の置き換え rename の順序も変えた (宛先の名前を消さない) | `docs/archive/shell/TASK_H2.md` |
 | v54 | **実装済み (2026-09-16、継承バグ)** | 覗くだけのキー取得 `kbd_peekkey` 1 本 (slot 214 = 0x360、data_fields は 0x364 / 0x368 へ)。キューを**1 バイトも動かさず**に 次のキーを返す (無ければ -1)。戻り値の形は `kbd_trygetkey` と同じ。`script_exec` の毎行の ESC 監視が `kbd_trygetkey` で打鍵を**取り出して捨てて**いたのを直す。実体は `sys/platform/pc98/input/kbd.c` (+ `sys/dev/char/serial.c` の `serial_peekchar` と `sys/kern/kbd_inject.c` の `kbd_inject_peek`) | 票 INHERITED_BUGS |
@@ -748,7 +748,7 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 - `bootcfg_get` は直下の指定名の初出を引用符なしで返す。cap は正、cap−1 バイトまでと NUL。成功 1、ファイルやキーの欠落・個別不正 0、文書不正・過長・読取や確保の失敗 −1。成功以外は空文字列。
 - `bootcfg_update` は検証後に初出の値だけを交換する。未知名・後続の重複・空白は維持する。不在なら追加し、ファイルがなければ作る。only_existing が非ゼロなら不在時は何もしない。成功 0、入力文書または更新結果の過長 +1023、その他の失敗は負。文書不正なら保存しない。切詰め後の短い書込みも失敗で、原状は保証しない。
 - key と val はそれぞれ NUL 込み 256 バイトまで。GUI、KDEBUG、BOOTSERIAL、CONSOLE_DUAL、E82557、E82557_PHYVENDOR、USBDIAG、SFS_LAN は 0 または 1。GSERIAL_TIMEOUT は 0〜21474836 秒。SHELL_IDLE_REBOOT は 0〜21474836 分 (常駐シェルが読む、[07_shell](07_shell.md) §7-7)。整数は数字だけで、更新時に秒の先頭ゼロを除く。
-- 文字列はエスケープなしの印字 ASCII。GFX と GFXDIAG は未知語も取得可。更新は順に auto/pc98/pegc/cirrus/geforce/trident と stripes/altwin/off に限る。SFS_LAN_PEER は空かコロン区切りの 16 進 2 桁 6 組。
+- 文字列はエスケープなしの印字 ASCII。GFX と GFXDIAG は未知語も取得可。更新は順に auto/pc98/pegc/cirrus/geforce/trident と stripes/altwin/off に限る。SFS_LAN_PEER は空かコロン区切りの 16 進 2 桁 6 組。 [LANG](design/lib/os32_msg.md) は英小文字 2〜3 字。
 
 ## §4 KernelAPI 構造体レイアウト
 
@@ -1143,8 +1143,8 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 ### Host Services (v51)
 
 要求 1 本 = ハンドル 1 本。**どれも待たない** (呼び手は `OS32_ERR_AGAIN` を見て
-`sys_yield` / `sys_halt` で再試行する)。プロトコルを進めるのは 100Hz の
-`link_tick()` だけで、KAPI は状態を読み書きするだけ。契約の正典は票
+`sys_yield` / `sys_halt` で再試行する)。プロトコルは前景の一巡の
+`link_dispatch_fg()` が進める。open・write・close は TX も直ちに試す。契約の正典は票
 `docs/archive/network/TASK_N0.md` §1a、実体は
 `sys/kapi/kapi_host.c` (検証と写し) + `sys/net/link.c` (状態機械)。
 

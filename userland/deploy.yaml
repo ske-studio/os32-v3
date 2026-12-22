@@ -595,6 +595,9 @@ filesystem:
       guest: /etc/settings.v2.fixture
       tags: [test]
     # --- FEP辞書 (SQLite DB) ---
+    - host: build/out/messages.db
+      guest: /db/messages.db
+      tags: [data]
     - host: assets/fep.db
       guest: /db/fep.db
       tags: [data]

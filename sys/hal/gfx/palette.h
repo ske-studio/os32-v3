@@ -18,6 +18,7 @@
 
 #include "types.h"
 #include "gfx_format.h"
+#include "lib/gfx2_pixel.h"
 
 /* パレットエントリ (各4bit: 0-15) */
 typedef struct {
@@ -40,6 +41,19 @@ _Static_assert(GFX_PALETTE_COMPONENT_MASK == (1u << GFX_PALETTE_COMPONENT_BITS) 
 #define GFX_PALETTE_GRAY_FIRST 8
 #define GFX_PALETTE_GRAY_STEP 10
 
+/* INDEX8 の既定色 (XRGB8888)。立方体は B、G、R の順に繰り上がる。 */
+static inline u32 gfx_palette_default256(unsigned i)
+{
+    if (i < 16) return gfx2_px_default_color(i);
+    if (i < 232) {
+        unsigned n = i - 16;
+        unsigned levels = GFX_PALETTE_CUBE_LEVELS;
+        unsigned step = 255 / (levels - 1);
+        return ((n / (levels * levels) * step) << 16) |
+               ((n / levels % levels * step) << 8) | (n % levels * step);
+    }
+    return (GFX_PALETTE_GRAY_FIRST + (i - 232) * GFX_PALETTE_GRAY_STEP) * 0x010101u;
+}
 
 /* シャドウを既定の16色に戻す (ハードウェアには書かない)。 */
 void palette_shadow_reset(void);

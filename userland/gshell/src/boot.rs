@@ -1,4 +1,5 @@
 //! Settings の起動ページ。設定ファイルに触るのは top-level の load / save だけ。
+use crate::msg::m;
 use super::*;
 use crate::settings::{self, put, put_i32, MSG_MAX};
 use os32api::KernelAPI;
@@ -196,9 +197,9 @@ pub(super) fn layout(st: &GuiState, m: &mut Modal) {
 
 pub(super) fn button_label(i: usize) -> &'static [u8] {
     let b = boot_state();
-    if i == 1 || !b.writable() { b"Back" }
-    else if b.page == Page::Confirm { b"Save" }
-    else { b"Save..." }
+    if i == 1 || !b.writable() { crate::msg::tr0(m::BACK) }
+    else if b.page == Page::Confirm { crate::msg::tr0(m::SAVE) }
+    else { crate::msg::tr0(m::SAVE_MENU) }
 }
 
 const RECOVERY: [&str; 4] = [

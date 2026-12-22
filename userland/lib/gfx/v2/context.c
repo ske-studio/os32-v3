@@ -167,6 +167,18 @@ int gfx2_draw_screen(GX *g, GXSurface **out)
     return 0;
 }
 
+int gfx2_draw_screen_info(GX *g, int *w, int *h, unsigned long *colors)
+{
+    GXSurface *screen;
+    int rc = gfx2_draw_screen(g, &screen);
+    if (rc) return rc;
+    if (!w || !h || !colors) return OS32_ERR_INVAL;
+    *w = screen->desc.w;
+    *h = screen->desc.h;
+    *colors = g->owner->session.colors;
+    return 0;
+}
+
 static int find_mode(GX *g, const GFX2_HeadInfo *head, u32 id, GFX2_ModeInfo *mode)
 {
     for (u32 fmt = 0; fmt < 32; fmt++) {

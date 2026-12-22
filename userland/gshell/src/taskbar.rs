@@ -30,6 +30,7 @@
 //! だと縮んだときに旧左端の 8px が残る)。窓ボタン帯は時計の左端で切れるので、
 //! 幅が変わった周は帯も描き直す。
 
+use crate::msg::m;
 use crate::wm::{GuiState, Rect};
 use crate::{chrome, lease, startmenu, text};
 use crate::gx;
@@ -47,7 +48,9 @@ const PAD: i32 = 2;
 /// ボタンの高さ (24 − 上下 2px)。
 const BTN_H: i32 = 20;
 /// Start ボタンの幅 ("Start" = 5 文字 × 8px + 余白)。
-const START_W: i32 = 56;
+fn start_width() -> i32 {
+    56.max(crate::msg::width(crate::msg::tr0(m::START)) + 16)
+}
 /// 時計の 1 文字の幅 (ANK 8px)。
 const CLOCK_CHAR_W: i32 = 8;
 /// 時計の矩形の左右の余白 (文字数 × 8 に足す)。
@@ -78,7 +81,7 @@ pub fn rect(st: &GuiState) -> Rect {
 /// Start ボタン。
 #[inline]
 pub fn start_rect(st: &GuiState) -> Rect {
-    Rect::new(PAD, st.screen_h - TASKBAR_H + PAD, START_W, BTN_H)
+    Rect::new(PAD, st.screen_h - TASKBAR_H + PAD, start_width(), BTN_H)
 }
 
 /// 時計 (右詰め)。**幅はいま出ている文字数から** (票 S4 §1)。
@@ -142,7 +145,7 @@ fn right_limit(st: &GuiState) -> i32 {
 
 /// i 番目の窓ボタン。時計に掛かる位置なら空矩形。
 fn wbtn_rect(st: &GuiState, i: usize) -> Rect {
-    let x = PAD + START_W + WBTN_GAP + (i as i32) * (WBTN_W + WBTN_GAP);
+    let x = PAD + start_width() + WBTN_GAP + (i as i32) * (WBTN_W + WBTN_GAP);
     if x + WBTN_W > right_limit(st) - WBTN_GAP {
         return Rect::EMPTY;
     }
@@ -151,7 +154,7 @@ fn wbtn_rect(st: &GuiState, i: usize) -> Rect {
 
 /// 窓ボタンの帯 (損傷を絞る用)。
 fn wbtn_band(st: &GuiState) -> Rect {
-    let x = PAD + START_W + WBTN_GAP;
+    let x = PAD + start_width() + WBTN_GAP;
     Rect::new(x, st.screen_h - TASKBAR_H, right_limit(st) - x, TASKBAR_H)
 }
 
@@ -405,7 +408,7 @@ pub fn draw(st: &GuiState, clip: Rect) {
     }
     /* Start */
     let sr = start_rect(st);
-    draw_button(sr, mono, startmenu::start_pressed(), b"Start\0", true);
+    draw_button(sr, mono, startmenu::start_pressed(), crate::msg::tr0(m::START), true);
     /* 窓ボタン */
     let mut ids = [0u32; GUI_MAX_WINDOWS];
     let n = list_windows(st, &mut ids);
@@ -454,7 +457,7 @@ fn draw_button(br: Rect, mono: bool, pressed: bool, label: &[u8], center: bool) 
     }
     let off = if pressed { 1 } else { 0 };
     let lx = if center {
-        br.x + (br.w - label_width(label)) / 2
+        br.x + (br.w - crate::msg::width(label)) / 2
     } else {
         br.x + 4
     };
@@ -517,13 +520,6 @@ fn draw_clock(cr: Rect, mono: bool, face: u8) {
     let _ = face;
 }
 
-fn label_width(label: &[u8]) -> i32 {
-    let mut n = 0;
-    while n < label.len() && label[n] != 0 {
-        n += 1;
-    }
-    (n as i32) * 8
-}
 
 /// アプリの COMMIT (X2) がタスクバーに掛かったら描き直す。可視領域から
 /// タスクバーは引いてあるので普通は起きないが、保険として持つ (モーダルと同じ)。

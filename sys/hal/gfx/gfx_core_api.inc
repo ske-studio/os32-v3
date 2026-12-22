@@ -43,9 +43,15 @@ void __cdecl gfx_screen_info(void *out)
 /*  palette_set へ行ってしまう問題があった。バックエンドの set_palette へ    */
 /*  通し、機種ごとの実装に届くようにする。                                   */
 /* ======================================================================== */
+static bool direct_color_mode(void)
+{
+    const GfxMode *mode = gfx_backend_mode(g_backend);
+    return mode && (mode->format == GFX_FMT_RGB565 || mode->format == GFX_FMT_XRGB8888);
+}
+
 void __cdecl gfx_set_palette_hal(int idx, u8 r, u8 g, u8 b)
 {
-    if (display_busy(0)) return;
+    if (display_busy(0) || direct_color_mode()) return;
     u8 rgb[GFX_RGB_COMPONENTS];
     rgb[GFX_RGB_R] = r; rgb[GFX_RGB_G] = g; rgb[GFX_RGB_B] = b;
     struct gfx2_adapter *a = gfx2_active();
@@ -99,6 +105,7 @@ int __cdecl gfx_lease_palette(int first, int count, const u8 *rgb)
     if (!g_backend || !g_backend->query || !g_backend->set_palette)
         return OS32_ERR_NOSYS;
 
+    if (direct_color_mode()) return OS32_ERR_NOSYS;
     g_backend->query(&si);
 
     if (si.lease_count > 0) {

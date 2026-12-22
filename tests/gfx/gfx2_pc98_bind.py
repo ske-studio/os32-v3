@@ -1,4 +1,5 @@
 """Exercise mode entry, binding, palette and route with the PC-98 provider and modeled VRAM and DAC."""
+import os
 from pathlib import Path
 import sys
 
@@ -52,7 +53,10 @@ def verify(config):
     # Check DRAW before native mode enumeration can reject a missing native table.
     remaining = (2, 1, 3, 5, 6, 7, 8, 9, 11)
     order = (10, 0, 4, *remaining)
-    cases = [(UNITS, FLAGS, [f"-DPARENT_CASE={case}"]) for case in order]
+    units = [*UNITS, "userland/lib/gfx/v2/context.c"]
+    headers = Path(os.environ.get("CROSS_DIR", "/home/hight/opt/cross")) / "i386-elf/include"
+    flags = [*FLAGS, "-DGX_SHLIB", "-isystem", str(headers)]
+    cases = [(units, flags, [f"-DPARENT_CASE={case}"]) for case in order]
     results = dict(zip(order, run_cases("gfx2_pc98_bind", cases, gc_sections=True)))
     settle_case(10, results[10])
     shutdown_failures = []

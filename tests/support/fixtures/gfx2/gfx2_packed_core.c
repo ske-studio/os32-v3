@@ -14,7 +14,7 @@ static u8 front[2][DRAW_BYTES];
 enum event { MODE0, MODE1, PALETTE, BIND, WRITE, PRESENT };
 static enum event events[16];
 static unsigned nevents, tracking, palette_rc, present_rc;
-static u32 last_mode[2], last_sid[2];
+static u32 last_mode[2];
 static struct gfx2_rect last_rect;
 static void record(enum event e)
 {
@@ -46,7 +46,7 @@ static int minfo(void *ctx,u32 h,u32 fmt,u32 i,GFX2_ModeInfo *out)
 static int cinfo(void *ctx,u32 i,GFX2_ConnectorInfo *out)
 { *out=(GFX2_ConnectorInfo){.possible_heads=3}; return 0; }
 static int mset(void *ctx,u32 h,u32 mask,const GFX2_ModeInfo *m,const struct gfx2_surf *s)
-{ set_count++; last_mode[h]=m->id; last_sid[h]=s->sid; record(h?MODE1:MODE0); if (!set_rc) head_mode[h]=m->id; return set_rc; }
+{ set_count++; last_mode[h]=m->id; record(h?MODE1:MODE0); if (!set_rc) head_mode[h]=m->id; return set_rc; }
 static int colors(void *ctx,u32 first,u32 n,const u32 *rgb)
 { check(first==0 && n==256 && rgb[239]==0x197bce,"restore color"); pal_count++; record(PALETTE); return palette_rc; }
 static u32 restored_palette[256];
@@ -443,7 +443,7 @@ void _start(void)
     if (TEST==2) {
         check(bind_count==1 && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&head0_draw),"head zero DRAW");
     }
-    if (TEST >= 50) {
+    if (TEST >= 50 && TEST <= 53) {
         struct gfx2_binding *b = &a->head[0].binding;
         struct layer_head *h = b->layers;
         u8 *base = P2V(h->base.pfn << 12);
@@ -477,7 +477,7 @@ void _start(void)
         }
         passed();
     }
-    if (TEST>=40) { packed_commands(d,s,a->gen); passed(); }
+    if (TEST>=40 && TEST!=54) { packed_commands(d,s,a->gen); passed(); }
     if (TEST>=32 && TEST<=35) {
         const int rejects[]={OS32_ERR_INVAL,OS32_ERR_NOSYS,OS32_ERR_BUSY,OS32_ERR_NOSPC};
         u32 gen=a->gen;
@@ -648,7 +648,7 @@ void _start(void)
     } else {
         struct gfx2_surf *home=&gfx2_surfs[51];
         *home=*s; home->sid=51;
-        int fixed=TEST==26, empty=TEST==25;
+        int fixed=TEST==26 || TEST==54, empty=TEST==25;
         if (fixed) provider.scan_pool=0;
         if (TEST==24) { home->fmt=GFX2_FMT_XRGB8888; home->w=160; }
         u32 parent_mode=TEST==24 ? 3 : 2;
@@ -677,6 +677,11 @@ void _start(void)
                 .pool=GFX2_POOL_SYSMEM,.usage=GFX2_USE_SCANOUT};
             check(!gfx2_mode_set(0,0,1,1,child_scan->sid),"child mode");
         }
+        if (TEST==54) {
+            u32 display;
+            check(!gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&display) &&
+                  !gfx2_mode_set(0,0,1,1,display),"child fixed mode");
+        }
         unsigned binds=bind_count, releases=release_count, issues=set_count;
         if (TEST==21) palette_rc=OS32_ERR_IO;
         if (TEST==22) bind_rc=OS32_ERR_NOSPC;
@@ -692,8 +697,16 @@ void _start(void)
         } else {
             check(rc==1 && pal_count==1 && gfx2_pal[239]==0x197bce && last_present==1 &&
                   ((u8 *)a->head[0].binding.screen.draw.kva)[14]==93,"restored parent");
+            if (fixed) {
+                u32 display;
+                GFX2_SurfaceDesc desc;
+                check(!gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&display) &&
+                      !gfx2_surface_desc(display,&desc) && desc.sid==display &&
+                      a->head[0].scan_sid==(TEST==54 ? display : 0),"fixed DISPLAY");
+            }
             check(empty ? (set_count==issues && !a->head[0].scan_sid) :
-                  fixed ? last_sid[0]==gfx2_find_alias(0,0,GFX2_ROLE_DISPLAY)->sid :
+                  fixed ? (set_count==issues+(TEST==54) &&
+                           head_mode[0]==parent_mode && a->head[0].mode_id==parent_mode) :
                   (s->scan_ref==1 && a->head[1].scan_sid==s->sid && last_mode[0]==parent_mode),
                   "restored scan");
             if (!empty && !fixed) {

@@ -566,6 +566,7 @@ int gfx2_caller_get(struct gfx2_caller *c)
 #include "sys/platform/powermac/console_text.c"
 #include "sys/dev/video/of_fb/backend_of_fb.h"
 
+void of_fb_leave_palette(void) {}
 int of_fb_ready(void)
 {
     if (CASE == 8 && grant_fail) { grant_fail = 0; return 0; }
@@ -736,6 +737,7 @@ static void setup(unsigned bytes)
         .first=V2P(draw)/PAGE_SIZE,.npages=bytes/PAGE_SIZE,.planes=1,
         .format=GFX_FMT_PACKED8,.backing=LEDGER_SB_RAM,.backend=provider.kind,
         .role=LEDGER_ROLE_CLIENT,.pitch=mode.pitch,
+        .width=mode.width,.height=mode.height,
     };
     ledger_surfaces[1] = ledger_surfaces[0];
     ledger_surfaces[1].role = LEDGER_ROLE_DISPLAY;

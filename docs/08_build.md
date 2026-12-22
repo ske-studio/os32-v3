@@ -65,6 +65,7 @@ kernel.elf のリンクに build/out/build_id.c   → tools/gen_build_id.py (コ
 
 ※ カーネル関連のビルド成果物はすべて `build/out/` に集約される (`BUILD_OUT`、gitignore対象)。
   `tools/gen_unicode` の出力 `unicode.bin` も同ディレクトリへ移動される。
+  表示の訳は `tools/gen_messages.py` が `assets/i18n/*.po` から番号のヘッダと `messages.db` を作る (出力も同ディレクトリ、git に入れない)。
   カーネル側の `.o/.d` は既定も別 `BUILD_OUT` も `$(BUILD_OUT)/obj/`。boot・SDK・userland と
   `lib/*_prog.o` は従来の出力先を使う。古いソース隣のカーネル `.d` は読み込まない。
 

@@ -1,4 +1,5 @@
 """Exercise the PowerMac provider through public display and submission calls."""
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -40,11 +41,14 @@ def run_cases(cases, extra=()):
         subprocess.run(["gcc", *FLAGS, "-DKDEBUG_MEASURE", "-c", backend, "-o", measured],
                        cwd=ROOT, check=True)
         units = [measured if unit == backend else unit for unit in SOURCES]
+        units.append("userland/lib/gfx/v2/context.c")
         units.append("sys/kern/gfx/osri/gfx_osri_view.c")
         units.extend(["sys/kern/exec/shell_service.c", "sys/hal/gfx/v2/cursor_layer.c"])
         wrap = "-Wl,--wrap=layer_reeval,--wrap=layer_repaint_change,--wrap=display_provider_public_init_ok"
         wrap += ",--wrap=display_provider_raster_reset,--wrap=of_fb_unbind,--wrap=gfx_kernel_framebuffer"
-        subprocess.run(["gcc", *FLAGS, "-DMODE_LAYERS", *extra, wrap, *units, "-o", exe], cwd=ROOT, check=True)
+        headers = Path(os.environ.get("CROSS_DIR", "/home/hight/opt/cross")) / "i386-elf/include"
+        subprocess.run(["gcc", *FLAGS, "-DGX_SHLIB", "-isystem", str(headers),
+                        "-DMODE_LAYERS", *extra, wrap, *units, "-o", exe], cwd=ROOT, check=True)
         failed = []
         for case in cases:
             result = subprocess.run(["qemu-i386", exe, case], timeout=30)
@@ -56,7 +60,7 @@ def run_cases(cases, extra=()):
 
 
 def verify(config):
-    run_cases("ABCabcdefghijklmnopqrstuvwxy")
+    run_cases("ABCabcdefghijklmnopqrstuvwxyz")
 
 
 if __name__ == "__main__":

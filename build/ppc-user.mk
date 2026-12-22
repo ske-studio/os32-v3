@@ -214,6 +214,10 @@ $(PPC_USER_OUT)/imgconv.o: userland/cmds/imgconv.c $(SDK_KAPI_HDR) | $(PPC_USER_
 	$(CC) $(PPC_USER_FLAGS) -Iuserland/lib/host -c $< -o $@
 $(PPC_USER_OUT)/imgconv.elf: $(PPC_CLIENT_OBJ)
 
+$(PPC_USER_OUT)/imgview.o: userland/cmds/imgview.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -Iuserland/lib/host -c $< -o $@
+$(PPC_USER_OUT)/imgview.elf: $(PPC_CLIENT_OBJ) $(PPC_GFX2)
+
 $(PPC_USER_OUT)/learnprb.o: userland/diag/learn_probe.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
@@ -272,6 +276,7 @@ PPC_USER_APPS += \
 	$(PPC_USER_OUT)/gxcur \
 	$(PPC_USER_OUT)/gxfull \
 	$(PPC_USER_OUT)/imgconv \
+	$(PPC_USER_OUT)/imgview \
 	$(PPC_USER_OUT)/osriview \
 	$(PPC_USER_OUT)/snd2test \
 	$(PPC_GUIPROB) \
@@ -299,7 +304,7 @@ $(addsuffix .bin,$(PPC_MPEG_APPS)): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf --gfx
 
 $(PPC_USER_OUT)/paldac.bin $(addsuffix .bin,$(filter-out $(PPC_USER_OUT)/gfxdiag $(PPC_USER_OUT)/gfxmodes $(PPC_MPEG_APPS),$(PPC_USER_APPS))): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
-	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf $(if $(filter paldac gxfull osriview,$*),--gfx) $(if $(filter osriview,$*),--cui-only)
+	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf $(if $(filter paldac gxfull osriview imgview,$*),--gfx) $(if $(filter osriview,$*),--cui-only)
 
 $(PPC_USER_OUT)/osriview.bin: build/ppc-user.mk
 
@@ -390,6 +395,7 @@ $(PPC_USER_OUT)/shell.bin: $(PPC_USER_OUT)/shell.raw $(PPC_USER_OUT)/shell.elf s
 
 # The acceptance GUI uses the same resident CRT and fixed heap as the C shell.
 PPC_GUI_SRC := \
+	userland/lib/msg/os32_msg.c \
 	$(wildcard userland/lib/cfg/*.c) \
 	lib/utf8.c
 PPC_GUI_OBJ := $(addprefix $(PPC_RES_DIR)/,$(PPC_GUI_SRC:.c=.o))

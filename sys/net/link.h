@@ -116,7 +116,6 @@
 #define LINK_TRIES          5       /* 再送上限。超えたら再同期 */
 #define LINK_PROBE_TICKS    100     /* T_probe = 1 秒 */
 #define LINK_PROBE_MAX      5       /* STATUS が k 回無応答 → 再同期 */
-#define LINK_RX_BUDGET      16      /* 1 tick で dispatch する上限フレーム数 */
 
 /* ---- 容量 -------------------------------------------------------------- */
 #define LINK_HANDLES        8       /* 同時ハンドル */
@@ -153,7 +152,7 @@
 /* ======================================================================== */
 
 /* リンク層を初期化する (ドライバ attach 後に呼ぶ)。my_mac は NIC の MAC。
- * 反射モードでは呼ばない (link_tick も起動しない)。 */
+ * 反射モードでは呼ばない (link_dispatch_fg も起動しない)。 */
 void link_init(const u8 my_mac[ETH_ALEN]);
 
 /* LAN_BULK E0 単一所有契約 (PC-98 / PowerMac 共通)。
@@ -165,18 +164,14 @@ void link_init(const u8 my_mac[ETH_ALEN]);
  * 短い irq_save で pending/reset/unbind
  * を既存順に引き渡して ticking を解放する。所有中の IRQ は link_due を記すだけ。
  *
- * NIC → 共通 RX → link → bulk の順で各段は最大 1 単位。同じ slice を渡し、
- * 最内の所有者が作業前に io_slice_take する (demux の先頭引取りには H3 の例外を適用)。
- * 失敗なら当該段を次周へ残し、成功なら次段へ。空段は飛ばし全段空なら IO_WAIT。
- * link に今すぐ処理できる作業が残れば IO_MORE (予算切れで take できない場合を含む)。
+ * 装置と demux に続き FIFO から rx_limit 枚まで取り、期限・再送・通知・送信を
+ * 各 1 件まで進める。すぐに進められる残件があれば IO_MORE。
  * その作業を処理し切れば IO_DONE、入口から処理できる作業がなければ IO_WAIT。
  * NIC が送信を受けず、残りがその送信だけの時も IO_WAIT (送信完了待ち。装置の要求か
  * 次の tick の前景で再び試す)。
  * 共有 NIC は fg_service(slice) から入り、旧 poll と重ねない。
  */
-struct io_slice;
-int link_dispatch_fg(struct io_slice *slice);
-void link_tick(void);
+int link_dispatch_fg(u32 rx_limit);
 
 /* A8/A11 foreground contract. After validated RESPONSE (including
  * PROCESSING), advancing DATA or WDATA ACK: progress(slot). Duplicate frames
@@ -184,7 +179,6 @@ void link_tick(void);
  * evaluates deadlines and retransmission timers. Expiry affects only this handle; the
  * existing session RTO/PROBE policy remains owned by link.c. */
 void link_host_progress(i32 h);
-void link_host_deadlines(void);
 
 /* ---- KAPI v51 の実体 (ラッパーは sys/kapi/kapi_host.c) ----------------------
  * どれも待たない。ポインタはすべて**カーネル領域**で、CPL=3 のポインタ検証と

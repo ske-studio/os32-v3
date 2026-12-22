@@ -1088,7 +1088,17 @@ class HostAgent:
 
     def _service_conv_image(self, rid, ent, args, out):
         parts = args.split(None, 2)
-        if len(parts) != 3 or parts[:2] != ["CONVERT", "osri"]:
+        dimensions = []
+        if parts[:2] == ["CONVERT", "idx8"]:
+            fields = parts[2].split(None, 3) if len(parts) == 3 else []
+            if (len(fields) != 4 or fields[2] not in ("16", "256") or
+                    not all(v.isascii() and v.isdecimal() and 1 <= int(v) <= 2048
+                            for v in fields[:2])):
+                self._answer(rid, ent, 400, b"", None, out)
+                return
+            dimensions = fields[:3]
+            parts[2] = fields[3]
+        elif len(parts) != 3 or parts[:2] != ["CONVERT", "osri"]:
             self._answer(rid, ent, 400, b"", None, out)
             return
         source = parts[2]
@@ -1106,7 +1116,7 @@ class HostAgent:
             return
         script = os.path.join(os.path.dirname(__file__), "host_conv_image.py")
         try:
-            proc = spawn([sys.executable, script, source])
+            proc = spawn([sys.executable, script, source, *dimensions])
         except SUBPROC_ERRORS as e:
             self.log("CONVERT spawn failed: %s" % e)
             self._answer(rid, ent, 502, b"", None, out)

@@ -68,7 +68,7 @@ C 構造体の配置に頼らない (`LINK_OFF_*`)。payload は最大 `LINK_MAX
 ## 4. 駆動と送信
 
 - `link_dispatch_fg()` の受信は link の FIFO の先頭だけを取る。op による追い越しはない。
-- プロトコルを進めるのは前景の一巡の `link_dispatch_fg()` だけ (1 回の呼び出しで受信の dispatch・期限・再送のタイマ・送出・通知のどれか 1 件、[nic](nic.md))。IRQ0 からは進めない。期限は jiffy (100Hz) で数える。
+- プロトコルを進めるのは前景の一巡の `link_dispatch_fg()` だけ (FIFO 受信後、期限・再送タイマ・通知・送出の順に各 1 件まで、[nic](nic.md))。IRQ0 からは進めない。期限は jiffy (100Hz) で数える。
   KAPI は open・write・close で送信を 1 回試すだけ。反射モードでは `link_init` も動かさない。
 - KAPI の側はハンドル表・リング・送信の印を割込み禁止の短い区間で読み書きするだけで、区間の中で待たない。
   `host_read` の成功確定点は最初の区間 (リングから中継バッファへ写して `read_bytes` を進めた時点) で、

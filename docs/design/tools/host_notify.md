@@ -20,6 +20,11 @@
 - 受理する ACK はセッション (sess・epoch) が一致し、`ack < next_seq` の物だけ。受理した ACK だけが沈黙を解く。新しいセッションは `reset` で旧い未 ACK を捨てる。
 - 沈黙を作る理由: QEMU の sungem は受信を有効にする前に溜まった電文で受信が止まる。ホストが送り続けない事で防ぐ (製品の側では回避しない)。
 
+- 操作口の EXECUTE は通知ごとに送信の有無を判定する。初期値は `queued`。満杯・沈黙・reset が `dropped` にするのは未送信分だけ。送信窓に移した時点で `sent`、累積 ACK で `acked` になる。再送・沈黙・reset で送信済みの印は消さない。
+- [操作口](../../decisions/network/LAN_OPERATOR_DESIGN.md) は沈黙中の submit を積む前に断る。積んだ後で `dropped` になった命令は `not_sent` として枠を空ける。セッション切替や切断で操作口のリセットが先に来ても、通知の reset 後にこの印を確認する。
+
 ## 確かめ
+
+- `host_rshell_silence` が沈黙中の待ち、未送信の破棄、送信後の結果不明とセッション切替を確かめる。
 
 - `test_host_notify.py (旧版 f4c33bc46412)` (窓・再送・沈黙と解除)・`test_hostsvc_services.py`・`test_remote_g2.py`・`test_remote_x3.py` (操作口の予約番号での送り)。

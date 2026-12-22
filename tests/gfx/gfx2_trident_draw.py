@@ -15,11 +15,12 @@ UNITS = [*SOURCES, *(f"sys/dev/video/trident/{name}.c" for name in PARTS),
          *(f"sys/hal/gfx/sync/sync_{name}.c" for name in ("bind", "gap", "storage", "write"))]
 OPTIONS = ["-Itests/support/fixtures/gfx2/bwce", *FLAGS, "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DTRIDENT_HOST_DRAW", "-Wl,--wrap=ledger_surface_regen,--wrap=trident_regs_bind,--wrap=paging_lease_unmap",
            "-Wl,--wrap=ring3_user_range_ok,--wrap=ring3_user_range_writable",
+           "-Wl,--wrap=gfx2_mode_apply,--wrap=gfx2_palette_update",
            "-Wl,--wrap=tri_video_stop,--wrap=tri_mode_set,--wrap=gfxsync_write_rows"]
 
 def verify(config):
     cases = [([*UNITS, "sys/dev/pci/pci_decode.c"], [*OPTIONS, "-DTRI_BOOT_TEST"], [f"-DTRI_DIRECT={direct}", f"-DTRI_PARENT_CASE={parent}"])
-             for direct, parent in ((0, 0), (1, 0), (0, 1), (1, 1), (0, 2), (0, 3), (0, 4))]
+             for direct, parent in ((0, 0), (1, 0), (0, 1), (1, 1), (0, 2), (0, 3), (1, 3), (0, 4), (0, 5), (1, 5))]
     cases.append((cases[0][0], cases[0][1], [*cases[0][2], "-DTRI_REALLOC_FAIL"]))
     cases.append((cases[0][0], cases[0][1], [*cases[0][2], "-DTRI_DECLINE"]))
     for result in run_cases("gfx2_trident_draw", cases, gc_sections=True):

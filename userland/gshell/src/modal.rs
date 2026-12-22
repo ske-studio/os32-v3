@@ -53,6 +53,7 @@
 
 #![allow(dead_code)]
 
+use crate::msg::m;
 use crate::wm::{self, GuiState, Rect};
 use crate::{chrome, damage, fep, lease, ring, session, text, visible};
 use crate::gx;
@@ -118,7 +119,6 @@ const SC_HELP: u8 = 0x3F;
 const MOD_SHIFT: u32 = 0x01;
 
 /* 見た目 (libos32filer の版面に合わせた寸法)。 */
-const BTN_W: i32 = 72;
 const BTN_H: i32 = 20;
 const BTN_GAP: i32 = 12;
 const PAD: i32 = 10;
@@ -925,7 +925,7 @@ fn layout(st: &GuiState) {
              * 幅を出すと画面いっぱいに広がる。表示幅で測る (W3)。 */
             let text_w = msg_display_width(m);
             let mut w = text_w + PAD * 2 + 4;
-            let min_w = (m.nbtn as i32) * BTN_W + ((m.nbtn as i32) - 1) * BTN_GAP + PAD * 2;
+            let min_w = (m.nbtn as i32) * button_width(m) + ((m.nbtn as i32) - 1) * BTN_GAP + PAD * 2;
             if w < min_w {
                 w = min_w;
             }
@@ -1011,7 +1011,7 @@ fn layout_settings(st: &GuiState, m: &mut Modal) {
         i += 1;
     }
     let mut w = body + PAD * 2 + 4;
-    let min_w = 2 * BTN_W + BTN_GAP + PAD * 2;
+    let min_w = 2 * button_width(m) + BTN_GAP + PAD * 2;
     if w < SET_MIN_W {
         w = SET_MIN_W;
     }
@@ -1059,13 +1059,26 @@ fn set_status_rect(m: &Modal, i: usize) -> Rect {
     )
 }
 
+fn current_label(m: &Modal, i: usize) -> &'static [u8] {
+    if m.wm_owned && m.wm_purpose == WM_PURPOSE_SETTINGS && boot::page() != boot::Page::Main {
+        boot::button_label(i)
+    } else {
+        button_label(m.buttons, i)
+    }
+}
+
+fn button_width(m: &Modal) -> i32 {
+    (0..m.nbtn as usize).fold(72, |w, i| w.max(crate::msg::width(current_label(m, i)) + 16))
+}
+
 /// ボタン i の矩形 (画面座標)。右詰め。
 fn button_rect(m: &Modal, i: usize) -> Rect {
     let n = m.nbtn as i32;
-    let total = n * BTN_W + (n - 1) * BTN_GAP;
+    let width = button_width(m);
+    let total = n * width + (n - 1) * BTN_GAP;
     let x0 = m.rect.x + m.rect.w - PAD - total;
     let y = m.rect.y + m.rect.h - PAD - BTN_H;
-    Rect::new(x0 + (i as i32) * (BTN_W + BTN_GAP), y, BTN_W, BTN_H)
+    Rect::new(x0 + (i as i32) * (width + BTN_GAP), y, width, BTN_H)
 }
 
 /// ボタン帯 (損傷を絞るための外接矩形)。
@@ -1125,26 +1138,26 @@ fn field_text_rect(m: &Modal) -> Rect {
 
 fn button_label(buttons: u16, i: usize) -> &'static [u8] {
     match buttons {
-        GUI_MODAL_OK => b"OK\0",
+        GUI_MODAL_OK => crate::msg::tr0(m::OK),
         GUI_MODAL_OK_CANCEL | GUI_MODAL_INPUT => {
             if i == 0 {
-                b"OK\0"
+                crate::msg::tr0(m::OK)
             } else {
-                b"Cancel\0"
+                crate::msg::tr0(m::CANCEL)
             }
         }
         GUI_MODAL_YES_NO => {
             if i == 0 {
-                b"Yes\0"
+                crate::msg::tr0(m::YES)
             } else {
-                b"No\0"
+                crate::msg::tr0(m::NO)
             }
         }
         _ => {
             if i == 0 {
-                b"Open\0"
+                crate::msg::tr0(m::OPEN)
             } else {
-                b"Cancel\0"
+                crate::msg::tr0(m::CANCEL)
             }
         }
     }
@@ -1152,12 +1165,12 @@ fn button_label(buttons: u16, i: usize) -> &'static [u8] {
 
 fn title_label(m: &Modal) -> &'static [u8] {
     if m.wm_owned && m.wm_purpose == WM_PURPOSE_SETTINGS {
-        return b"Settings\0";
+        return crate::msg::tr0(m::SETTINGS);
     }
     match m.buttons {
-        GUI_MODAL_FILE_OPEN => b"Open file\0",
-        GUI_MODAL_INPUT => b"Input\0",
-        _ => b"Message\0",
+        GUI_MODAL_FILE_OPEN => crate::msg::tr0(m::OPEN_FILE),
+        GUI_MODAL_INPUT => crate::msg::tr0(m::INPUT),
+        _ => crate::msg::tr0(m::MESSAGE),
     }
 }
 
@@ -2196,12 +2209,8 @@ fn draw_button(m: &Modal, i: usize, mono: bool, focused: bool) {
         gx::hline(br.x + 1, br.y + 1, br.w - 2, GUI_COLOR_LIGHT);
         gx::hline(br.x + 1, br.y + br.h - 2, br.w - 2, GUI_COLOR_SHADOW);
     }
-    let label = if m.wm_owned && m.wm_purpose == WM_PURPOSE_SETTINGS && boot::page() != boot::Page::Main {
-        boot::button_label(i)
-    } else {
-        button_label(m.buttons, i)
-    };
-    let lw = label_width(label);
+    let label = current_label(m, i);
+    let lw = crate::msg::width(label);
     text::draw(br, br.x + (br.w - lw) / 2, br.y + 2, label, GUI_COLOR_TEXT, face);
     if focused {
         /* フォーカスは点線矩形 (契約 G6 の DOTTED)。 */
@@ -2211,13 +2220,6 @@ fn draw_button(m: &Modal, i: usize, mono: bool, focused: bool) {
     }
 }
 
-fn label_width(label: &[u8]) -> i32 {
-    let mut n = 0;
-    while n < label.len() && label[n] != 0 {
-        n += 1;
-    }
-    (n as i32) * 8
-}
 
 /* ================================================================ */
 /*  周期の補助                                                       */

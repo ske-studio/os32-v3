@@ -14,6 +14,7 @@ enum boot_kind bootjson_kind(const char *key)
     if (!kstrcmp(key, "GFX")) return GFX_NAME;
     if (!kstrcmp(key, "GFXDIAG")) return DIAG_NAME;
     if (!kstrcmp(key, "SFS_LAN_PEER")) return PEER;
+    if (!kstrcmp(key, "LANG")) return LANGUAGE;
     return UNKNOWN_KEY;
 }
 
@@ -30,9 +31,11 @@ static bool valid(enum boot_kind kind, const char *s, unsigned n)
         }
         return n != 0;
     }
+    if (kind == LANGUAGE && n != 2 && n != 3) return false;
     if (kind == PEER && n && n != 17) return false;
     for (unsigned i = 0; i < n; i++) {
         unsigned char c = s[i];
+        if (kind == LANGUAGE && (c < 'a' || c > 'z')) return false;
         if (c < 32 || c > 126 || c == '\\' || c == '"') return false;
         if (kind == PEER) {
             bool hex = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') ||

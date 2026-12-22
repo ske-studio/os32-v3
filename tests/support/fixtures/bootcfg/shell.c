@@ -94,6 +94,9 @@ static int run(int (*fn)(int, char **), int n, char **argv, int rc, int want, in
 #define CHECK(expr) do { if (!(expr)) return __LINE__; } while (0)
 int main(void)
 {
+    char *lang[] = {"lang", "ja"};
+    CHECK(run(cmd_lang, 2, lang, 0, 0, 0, 0));
+    CHECK(!strcmp(key, "LANG") && !strcmp(value, "ja"));
     char *debug[] = {"kdebug", "on"};
     CHECK(run(cmd_kdebug, 2, debug, 0, 0, 0, 0));
     CHECK(run(cmd_kdebug, 1, debug, 1023, 1, 0, 0));

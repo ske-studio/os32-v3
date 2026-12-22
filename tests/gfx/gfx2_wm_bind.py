@@ -26,7 +26,7 @@ def verify(config, fixture="wm_bind", prepare=None):
         shutil.copytree(ROOT / "userland/gshell/src", shell / "src")
         if prepare:
             prepare(shell / "src")
-        for path in ("sdk", "sys", "userland/lib"):
+        for path in ("sdk", "sys", "userland/lib", "tools", "assets"):
             (work / path).symlink_to(ROOT / path)
         for name in ("Cargo.toml", "build.rs"):
             shutil.copy(ROOT / "userland/gshell" / name, shell)

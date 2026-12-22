@@ -1,11 +1,11 @@
 # tools/raster_splash_asset.py — 配布するスプラッシュの画像を作って配る
 
 > 状態: **現行 (2026-11-18)** — 出所: RASTER_SPLASH_*_DESIGN・TASK_RASTER_SPLASH (要約して移した)
-ソース: `tools/raster_splash_asset.py`・`build/core.yaml` (配備の項目)・`.gitignore`
+ソース: `tools/raster_splash_asset.py`・`build/core.yaml` (配備の項目)
 
 ## 何をするか
 
-`/boot/splash.osri` に置く画像を手元で 1 本作り、受け入れた基準とバイト単位で照合してから置き換える。
+`/boot/splash.osri` に置く画像を作り直す時に、手元で 1 本作り、受け入れた基準とバイト単位で照合してから置き換える。
 通常の make からは呼ばない (明示のホストの操作)。
 
 ## 使い方と契約
@@ -18,7 +18,7 @@
 
 ## 配布
 
-- `build/core.yaml` の glob の項目 (tag `data`) が、手元に `assets/splash/splash.osri` があるときだけ `/boot/splash.osri` を配備の集合 (HDD の配備・hsync) に入れ、更新のたびに上書きする。無ければ配らず、起動はロゴになる。
+- `assets/splash/splash.osri` と記録 `splash.manifest.json` は git に入れる (ユーザー決定 2026-12-23: 起動の絵を両機種の配布に最初から入れる)。`build/core.yaml` の項目 (tag `data`) が `/boot/splash.osri` を配備の集合 (HDD の配備・hsync) に入れ、更新のたびに上書きする。PowerMac は起動ロゴの実装の段で同じファイルを使う。
 - `/boot/user.osri` は配備に入れない。起動はこちらを先に使う (`docs/design/platform/pc98/splash_image.c.md`)。
 - 起動 FD・MINIMAL には入れない (FD の空き 64KiB 以上を保つ、8.3 に入らない名前)。
 

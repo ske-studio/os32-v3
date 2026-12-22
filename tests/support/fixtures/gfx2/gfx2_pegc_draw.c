@@ -1,3 +1,4 @@
+#include "lib/gfx2_pixel.h"
 #include "overlay_row.h"
 #include "layer_private.h"
 #define GFX2_PC98_DEFINE_BASE
@@ -314,10 +315,16 @@ void _start(void)
     if (gfx2_palette_get(a, 0, 256, colors)) pc98_host_exit(13);
     for (u32 i = 0; i < 256; ++i)
         if (!pegc_host_dac(i, colors[i])) pc98_host_exit(13);
-    u32 initial;
-    if (gfx2_palette_get(a, 0, 0, NULL) != 256 ||
-        gfx2_palette_get(a, 17, 1, &initial) || initial != 0x000033 ||
-        gfx2_palette_get(a, 232, 1, &initial) || initial != 0x080808) pc98_host_exit(8);
+    for (u32 i = 0; i < 16; ++i)
+        if (colors[i] != gfx2_px_default_color(i)) pc98_host_exit(13);
+    u32 index = 16;
+    for (u32 r = 0; r <= 255; r += 51)
+        for (u32 g = 0; g <= 255; g += 51)
+            for (u32 b = 0; b <= 255; b += 51)
+                if (colors[index++] != ((r << 16) | (g << 8) | b)) pc98_host_exit(13);
+    for (u32 v = 8; v <= 238; v += 10)
+        if (colors[index++] != v * 0x010101u) pc98_host_exit(13);
+    if (gfx2_palette_get(a, 0, 0, NULL) != 256) pc98_host_exit(8);
     const u8 values[] = {0, 1, 127, 128, 254, 255};
     for (u32 i = 0; i < sizeof(values); ++i) {
         u32 color = (values[i] << 16) | (values[(i+1)%6] << 8) | values[(i+2)%6], actual;

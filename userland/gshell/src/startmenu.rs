@@ -26,6 +26,7 @@
 //! `CUI mode` / `Shut Down` は **WM 内蔵の確認ダイアログ (Yes/No) を経てから**
 //! SessionAction を立てる (契約 S6)。1 キーで無言のまま CUI へ落ちる経路は作らない。
 
+use crate::msg::m;
 use crate::wm::{GuiState, Rect};
 use crate::{chrome, lease, modal, session, visible};
 use crate::gx;
@@ -194,9 +195,10 @@ pub fn toggle_start(st: &mut GuiState) {
 }
 
 fn open_root(st: &mut GuiState) {
+    let width = menu_width(ROOT_W, ROOT_ITEMS, root_label);
     let h = (ROOT_ITEMS as i32) * ITEM_H + BORDER * 2;
     let y = st.screen_h - crate::taskbar::TASKBAR_H - h;
-    set_open(st, KIND_ROOT, Rect::new(2, y, ROOT_W, h), ROOT_ITEMS);
+    set_open(st, KIND_ROOT, Rect::new(2, y, width, h), ROOT_ITEMS);
 }
 
 fn open_programs(st: &mut GuiState) {
@@ -212,12 +214,13 @@ fn open_programs(st: &mut GuiState) {
 
 /// デスクトップ / タスクバーの右クリックメニュー (契約 D4)。
 pub fn open_context(st: &mut GuiState, mx: i32, my: i32) {
+    let width = menu_width(CTX_W, CTX_ITEMS, context_label);
     let h = (CTX_ITEMS as i32) * ITEM_H + BORDER * 2;
     let wa = crate::wm::work_area(st);
     let mut x = mx;
     let mut y = my;
-    if x + CTX_W > wa.right() {
-        x = wa.right() - CTX_W;
+    if x + width > wa.right() {
+        x = wa.right() - width;
     }
     if x < wa.x {
         x = wa.x;
@@ -228,17 +231,18 @@ pub fn open_context(st: &mut GuiState, mx: i32, my: i32) {
     if y < wa.y {
         y = wa.y;
     }
-    set_open(st, KIND_CTX, Rect::new(x, y, CTX_W, h), CTX_ITEMS);
+    set_open(st, KIND_CTX, Rect::new(x, y, width, h), CTX_ITEMS);
 }
 
 /// 窓メニュー (GRPH+SPACE、票 KBD_NAV §1-2)。(x, y) は窓のクライアントの左上。
 pub fn open_winmenu(st: &mut GuiState, win: u32, x: i32, y: i32) {
+    let width = menu_width(WIN_W, crate::kbdnav::WM_ITEMS, win_label);
     let h = (crate::kbdnav::WM_ITEMS as i32) * ITEM_H + BORDER * 2;
     let wa = crate::wm::work_area(st);
     let mut x = x;
     let mut y = y;
-    if x + WIN_W > wa.right() {
-        x = wa.right() - WIN_W;
+    if x + width > wa.right() {
+        x = wa.right() - width;
     }
     if x < wa.x {
         x = wa.x;
@@ -249,7 +253,7 @@ pub fn open_winmenu(st: &mut GuiState, win: u32, x: i32, y: i32) {
     if y < wa.y {
         y = wa.y;
     }
-    set_open(st, KIND_WIN, Rect::new(x, y, WIN_W, h), crate::kbdnav::WM_ITEMS);
+    set_open(st, KIND_WIN, Rect::new(x, y, width, h), crate::kbdnav::WM_ITEMS);
     m().win = win;
     /* 初期カーソルは最初の使える項目 (ふつうの窓では灰色の Restore ではなく
      * Move、代行レビュー P3-4)。 */
@@ -734,12 +738,12 @@ pub fn draw(st: &GuiState, clip: Rect) {
 /// 「6 項目・この順」をここで固定する。
 pub fn root_label(idx: usize) -> &'static [u8] {
     let p = match idx {
-        IT_PROGRAMS => b"Programs\0".as_slice(),
-        IT_FILEMAN => b"File Manager\0".as_slice(),
-        IT_RUN => b"Run...\0".as_slice(),
-        IT_SETTINGS => b"Settings...\0".as_slice(),
-        IT_CUI => b"CUI mode\0".as_slice(),
-        IT_HALT => b"Shut Down\0".as_slice(),
+        IT_PROGRAMS => crate::msg::tr0(m::PROGRAMS),
+        IT_FILEMAN => crate::msg::tr0(m::FILEMAN),
+        IT_RUN => crate::msg::tr0(m::RUN),
+        IT_SETTINGS => crate::msg::tr0(m::SETTINGS_MENU),
+        IT_CUI => crate::msg::tr0(m::CUI),
+        IT_HALT => crate::msg::tr0(m::HALT),
         _ => b"\0".as_slice(),
     };
     &p[..p.len() - 1]
@@ -748,12 +752,12 @@ pub fn root_label(idx: usize) -> &'static [u8] {
 /// 窓メニューの項目 idx のラベル (**NUL を含まない**)。
 pub fn win_label(idx: usize) -> &'static [u8] {
     let p = match idx {
-        crate::kbdnav::WM_RESTORE => b"Restore\0".as_slice(),
-        crate::kbdnav::WM_MOVE => b"Move\0".as_slice(),
-        crate::kbdnav::WM_SIZE => b"Size\0".as_slice(),
-        crate::kbdnav::WM_MINIMIZE => b"Minimize\0".as_slice(),
-        crate::kbdnav::WM_MAXIMIZE => b"Maximize\0".as_slice(),
-        crate::kbdnav::WM_CLOSE => b"Close\0".as_slice(),
+        crate::kbdnav::WM_RESTORE => crate::msg::tr0(m::RESTORE),
+        crate::kbdnav::WM_MOVE => crate::msg::tr0(m::MOVE),
+        crate::kbdnav::WM_SIZE => crate::msg::tr0(m::SIZE),
+        crate::kbdnav::WM_MINIMIZE => crate::msg::tr0(m::MINIMIZE),
+        crate::kbdnav::WM_MAXIMIZE => crate::msg::tr0(m::MAXIMIZE),
+        crate::kbdnav::WM_CLOSE => crate::msg::tr0(m::CLOSE),
         _ => b"\0".as_slice(),
     };
     &p[..p.len() - 1]
@@ -783,26 +787,25 @@ pub fn winmenu_target() -> Option<u32> {
     }
 }
 
-/// 項目 idx のラベル (NUL 終端)。Programs は cache から組む。
+fn menu_width(min: i32, count: usize, label: fn(usize) -> &'static [u8]) -> i32 {
+    (0..count).fold(min, |w, i| w.max(crate::msg::width(label(i)) + 16))
+}
+
+fn context_label(idx: usize) -> &'static [u8] {
+    match idx {
+        CT_FILEMAN => crate::msg::tr0(m::FILEMAN),
+        CT_RUN => crate::msg::tr0(m::RUN),
+        _ => crate::msg::tr0(m::REFRESH),
+    }
+}
+
+/// Programs のラベルだけ cache から組む。
 fn item_label<'a>(mm: &Menu, idx: usize, buf: &'a mut [u8; NAME_LEN + 1]) -> &'a [u8] {
     match mm.kind {
         /* 文字列は [`root_label`] が正典 (試験が見るのと同じ表)。 */
         KIND_ROOT => root_label(idx),
-        KIND_CTX => match idx {
-            CT_FILEMAN => b"File Manager\0",
-            CT_RUN => b"Run...\0",
-            _ => b"Refresh Programs\0",
-        },
-        KIND_WIN => {
-            let l = win_label(idx);
-            let mut i = 0;
-            while i < l.len() && i < NAME_LEN {
-                buf[i] = l[i];
-                i += 1;
-            }
-            buf[i] = 0;
-            &buf[..]
-        }
+        KIND_CTX => context_label(idx),
+        KIND_WIN => win_label(idx),
         _ => {
             if idx >= mm.nprogs {
                 return b"...\0";

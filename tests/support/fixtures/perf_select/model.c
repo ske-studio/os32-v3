@@ -66,7 +66,12 @@ int e82557_state(void) { return E82557_RUNNING; }
 void e82557_get_mac(u8 *mac) {}
 u32 e82557_rx_free(void) { return 8; }
 int e82557_send(const void *p, u32 n) { sent++; return 0; }
-int e82557_fg_service(struct io_slice *s) { return IO_WAIT; }
+static int expire_after_device;
+int e82557_fg_service(struct io_slice *s)
+{
+    if (expire_after_device) CHECK(io_slice_take(s));
+    return IO_WAIT;
+}
 int e82557_recv_ready(void *p, u32 cap, u32 *len)
 {
     if (deferred) {
@@ -76,6 +81,13 @@ int e82557_recv_ready(void *p, u32 cap, u32 *len)
     }
     CHECK(++frames < 32);
     kmemset(p, 0, 64);
+    if (expire_after_device) {
+        u8 *f = p;
+        kmemcpy(f, link_my_mac, ETH_ALEN);
+        f[ETH_TYPE_OFF] = LINK_ETHERTYPE >> 8;
+        f[ETH_TYPE_OFF + 1] = LINK_ETHERTYPE & 255;
+        f[ETH_HLEN] = LINK_OP_ACK;
+    }
     *len = 64;
     return 0;
 }
@@ -120,17 +132,17 @@ static void scans(unsigned n)
 {
     struct io_slice s;
     frames = 0;
-    CHECK(net_rx_service() == (int)n && frames == n && begin_units == n);
+    CHECK(net_nic_poll_once() == IO_MORE && frames == n && begin_units == n);
     frames = 0;
     net_rx_batch_begin();
-    net_rx_service();
-    net_rx_service();
+    net_rx_batch_demux();
+    net_rx_batch_demux();
     net_rx_batch_end();
     CHECK(frames == n);
     frames = 0;
     io_slice_begin(&s, 500, 32);
     provider->step(0, &s);
-    CHECK(frames == n - 1 && s.max_units == n);
+    CHECK(frames == n && s.max_units == n);
     const struct NetNicOps *ops;
     CHECK(!net_e82557_adapter.acquire(&ops));
     frames = 0;
@@ -154,10 +166,10 @@ static void deadline(int h, unsigned ticks)
     struct link_handle *e = &link_h[h];
     CHECK(e->deadline.unit == PERF_TICKS && e->deadline.value == ticks);
     now = e->last_tx_tick + ticks - 1;
-    link_timers();
+    link_timer_step(LINK_ONE);
     CHECK(!e->req_due);
     now++;
-    link_timers();
+    link_timer_step(LINK_ONE);
     CHECK(e->req_due);
     link_tx_kick();
     CHECK(!e->req_due && e->last_tx_tick == now);
@@ -166,10 +178,10 @@ static void deadline(int h, unsigned ticks)
     sent = 0;
     CHECK(link_host_write(h, "x", 1, 1) == 1 && sent == 1 && !e->w_due);
     now += ticks - 1;
-    link_timers();
+    link_timer_step(LINK_ONE);
     CHECK(!e->w_due);
     now++;
-    link_timers();
+    link_timer_step(LINK_ONE);
     CHECK(e->w_due);
     link_tx_kick();
     CHECK(!e->w_due && e->last_tx_tick == now);
@@ -203,7 +215,7 @@ static void exercise(int gem)
         if (!gem && req == 1) {
             deferred = 1;
             frames = 0;
-            net_rx_service();
+            net_nic_poll_once();
             CHECK(!deferred);
         } else net_unbind();
         link_bound = 0;
@@ -219,7 +231,8 @@ static void exercise(int gem)
     check_info(1, 1, caps, PERF_STANDARD);
     if (!gem) {
         frames = 0;
-        CHECK(net_rx_service() == 8);
+        net_rx_batch_demux();
+        CHECK(frames == 8);
         net_rx_batch_end();
     }
     deadline(old, 20);
@@ -244,6 +257,19 @@ void _start(void)
     CHECK(!net_adapter_register_named("pio", 2, &net_e82557_adapter, 0));
     CHECK(!net_start("pio", 0));
     check_info(1, 1, 0, PERF_NO_DMA);
+    /* The device spends the last unit. Even an unrelated ACK must pass
+     * through demux and link before expiry, RELEASE retry and both sends. */
+    int h = open_request();
+    now += LINK_HOST_SILENCE_TICKS + 1;
+    link_notify_session(link_sess, link_epoch, 0, 0, 0);
+    struct io_slice s = { .max_units = 1 };
+    expire_after_device = 1;
+    frames = 0;
+    u32 received = link_rx_frames;
+    provider->step(0, &s);
+    CHECK(frames == 1 && link_rx_frames == received + 1 && !net_rx_queued(NET_RX_LINK));
+    CHECK(link_h[h].state == LINK_H_STALE && link_h[h].rel_tries == 1 &&
+          !link_h[h].rel_due && sent == 3);
     net_unbind();
 #endif
     finish(0);

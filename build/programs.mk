@@ -281,11 +281,11 @@ $(GSHELL_LIB): FORCE $(RUST_KAPI_RS)
 	@if [ "$$(cat $(GSHELL_FEATURE_STAMP) 2>/dev/null)" != "[$(GSHELL_FEATURES)]" ]; then \
 		echo "[$(GSHELL_FEATURES)]" > $(GSHELL_FEATURE_STAMP); touch $@; fi
 
-$(RESIDENT_OUT)/gshell.elf: $(SHELL_SESSION) userland/shell/bootcfg.o $(BUILD_OUT)/app_sys.ld $(CRT0_RESIDENT_OBJ) $(GSHELL_LIB) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ)
+$(RESIDENT_OUT)/gshell.elf: $(SHELL_SESSION) userland/shell/bootcfg.o $(BUILD_OUT)/app_sys.ld $(CRT0_RESIDENT_OBJ) $(GSHELL_LIB) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBMSG_OBJ)
 	@mkdir -p $(@D)
 	$(LD) -m elf_i386 -T $(BUILD_OUT)/app_sys.ld -nostdlib --nmagic --gc-sections --allow-multiple-definition \
 		-L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib -L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0 \
-		-o $@ $(CRT0_RESIDENT_OBJ) $(SHELL_SESSION) userland/shell/bootcfg.o $(LGRP_BEG) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(GSHELL_LIB) $(LGRP_END) -lc -lgcc
+		-o $@ $(CRT0_RESIDENT_OBJ) $(SHELL_SESSION) userland/shell/bootcfg.o $(LGRP_BEG) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBMSG_OBJ) $(GSHELL_LIB) $(LGRP_END) -lc -lgcc
 
 gshell: $(CRT0_RESIDENT_OBJ) userland/gshell.bin
 
@@ -708,6 +708,12 @@ userland/cmds/imgconv.o: userland/cmds/imgconv.c userland/lib/host/libos32host.h
 userland/cmds/imgconv.elf: sdk/link/app.ld $(CRT0_OBJ) userland/cmds/imgconv.o $(LIBHOST_OBJ)
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/imgconv.o \
 	      $(LGRP_BEG) $(LIBHOST_OBJ) $(LGRP_END) -lc -lgcc
+
+userland/cmds/imgview.o: userland/cmds/imgview.c userland/lib/host/libos32host.h | $(ABI_CONTRACT_ORDER)
+	$(CC) $(PROGRAM_FLAGS) $(INC_libos32host) $(INC_libos32gfx2) -c $< -o $@
+userland/cmds/imgview.elf: sdk/link/app.ld $(CRT0_OBJ) userland/cmds/imgview.o $(LIBHOST_OBJ) $(GFX2_OBJ)
+	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/imgview.o \
+	      $(LGRP_BEG) $(LIBHOST_OBJ) $(GFX2_OBJ) $(LGRP_END) -lc -lgcc
 
 userland/cmds/lpr.o: userland/cmds/lpr.c userland/lib/host/libos32host.h | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) $(INC_libos32host) -c $< -o $@

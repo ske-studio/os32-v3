@@ -30,6 +30,7 @@ description: NP21/W の受入 (エミュレータの試験) を、別の機械�
 配備 (HDD 向け): 配布物の hostdrv.tar.gz を枠の HostDrv に置く → ゲストで hsync --no-backup --fep-off → "copied=0 errors=0" まで hsync → 要れば hsync sys → reset → ver。
       ブート領域 (deploy-kernel 相当) が要る時だけ: 枠の NP21/W を止める → 枠の NHD に配備 → 起動 ([D1] の順)。
 受入の項目: 1 行に 1 つ。何を打ち・何が出れば合格か (画面の文字・ログの行・数) と期待の出所 (設計の節・U 番号・ユーザーの言葉の日付)。変異や比べる基点があれば書く。
+繰り返す項目 (試験・測定): 内容 / 1 回の単位 / 回数と止める条件 (回数の根拠も) / 時間 (測っていなければ「未確認」) / 何を決めるか (DECISIONS U92)。
 ini の変更が要る項目: os32-emu-config の派生の操作の名前 (例 `ram-8mb`) で書き、原本の sha256 の一致を記録させる。
 報告: 各項目の合否と根拠 (ログの実物のパス + 最後の行、画面の文字そのまま)、ver の Commit・Image CRC と配布物の BUILD_INFO・manifest の build= の照合、確かめられなかった物は「未確認」([V4])。
 後片付け: 使った枠を止め、NHD を base に戻す。

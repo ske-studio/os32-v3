@@ -12,6 +12,7 @@ common = [
 
 # Owner rules and helpers read by the final-link audit.
 [link_layers]
+pc98 = ["lib/gfx2_pixel.h"]
 common = [
   "build/sources/ownership.mk",
   "tests/infra/include_layers.py",
@@ -200,6 +201,7 @@ powermac = [
 # The i386 session fixture also compiles the PowerMac display policy.
 [gfx2_session_switch]
 pc98 = [
+  "lib/gfx2_pixel.h",
   "lib/serial_diag.h",
   "sdk/include/os32/os32_generations.h",
   "sdk/include/os32/os32_gfx2.h",

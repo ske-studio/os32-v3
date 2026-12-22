@@ -1,0 +1,47 @@
+{
+  "arguments": [
+    "--encoder",
+    "enc2",
+    "--outs",
+    "31",
+    "--band",
+    "1",
+    "--threads",
+    "4"
+  ],
+  "generator_commit": "b97b327e0d72b972ceb18a15030bd1bcb576de28",
+  "generator_inputs": {
+    "sys/kern/gfx/osri/osri_profile.h": "eaf45b5e07d2abb70d8ca88454bde31931d914bc783df80d8fccc9cceff76444",
+    "tools/img2osri.py": "a6249ad1265382d8126e6d7edbd2235295e45a39587b98ab5ee0142df40f196d",
+    "tools/osri_enc2_compare.py": "d05ea2690c854914e8efd117f594b721046c34821b27376d52bacc1dc9292181",
+    "tools/osri_enc2_core.c": "23902fbdab2c30443034ce017b66e7362026fd6a57f557b9893d2306c839d230",
+    "tools/osri_enc2_decode.py": "60f415fbc48b9b8454c3de3ebe0e0a0175c4d13d231fc7bd5e799b1dcff201e1",
+    "tools/osri_enc2_dither.py": "3854a2f4947aac70197227bfb21f766f4a58a9d87f88936ef3d15c89355c5ed6",
+    "tools/osri_enc2_master.py": "8310535d49e22daaba90921636a99c00c02aef6e6ff81e0138219c16ad456fae",
+    "tools/osri_enc2_metrics.py": "ea0b7c1b6a80310ba6f6792656b758a80665c87709353415e34e0a061980ff4d",
+    "tools/osri_enc2_native.py": "f4a466e7ddaaedfbfdeb84d107247d95539552b43f68d499a39b1c2ba6fc2553",
+    "tools/osri_enc2_order.py": "858d8a8b324762bc90bd5b5afbb6986d72836ebf70877f6affcda55a93f270b2",
+    "tools/osri_enc2_pack.py": "8f62f42220a2412076f892578ae81f6b7aa7c46009c8f74316d7692f7e185863",
+    "tools/osri_enc2_plan.py": "5e14751741d5ceb505a0c1a9ec459f39a22909b3f0f58237ca205597bd851cfb",
+    "tools/osri_enc2_row.py": "f580235bce88aaec105516d43ef8e6eeea5964070d9c20640572a31c2d8aa853",
+    "tools/osri_enc2_spec.py": "e28b7259fd44a824cc2d3ac26d6165ff1d5d8399a6cb90b729bb2e5210177dcd",
+    "tools/osri_enc2_timing.py": "48cf2c52a6bce268e97253e04d157584f13db456c70dc36c348e65c3b53797e2",
+    "tools/osri_enc2_tree.py": "5b21f6c40f1301eb7e575af2b930cc48a063c64b436222e4840c3e7161cf58e8",
+    "tools/osri_profile.py": "4f97af965b2deb0a3de3404d20d2f743a972ef82c6dd66a60faa93e52a07ed5b"
+  },
+  "libraries": {
+    "NumPy": "2.3.5",
+    "Pillow": "12.1.1",
+    "Python": "3.14.4"
+  },
+  "output": {
+    "bytes": 141352,
+    "crc32": "90bf34a3",
+    "events": 1657,
+    "max_outs": 31,
+    "sha256": "9c301ee0d1de8bacd94aeff7d60704af72911a9c7425f8ac46e30d17206b2bbe",
+    "total_outs": 4252
+  },
+  "source_sha256": "0f13036904150d000e7afbf6ee5780fc91ec2185084febe6b105708df12f882c",
+  "threads": 4
+}

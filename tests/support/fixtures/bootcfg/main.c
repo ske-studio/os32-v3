@@ -108,6 +108,11 @@ int main(int argc, char **argv)
     load("{\"GUI\":true}");
     CHECK(sysconfig_get_int(path, "GUI", 9) == 9);
     CHECK(bootcfg_update("GUI", "2", 0) < 0);
+    CHECK(!bootcfg_update("LANG", "ja", 0));
+    CHECK(bootcfg_get("LANG", out, sizeof(out)) == 1 && !kstrcmp(out, "ja"));
+    CHECK(bootcfg_update("LANG", "JA", 0) < 0);
+    CHECK(bootcfg_update("LANG", "j", 0) < 0);
+    CHECK(bootcfg_update("LANG", "jpan", 0) < 0);
     const char *bad[] = {"GUI=1", "{\"a\":1,}"};
     for (unsigned i = 0; i < sizeof(bad)/sizeof(*bad); i++) {
         load(bad[i]);

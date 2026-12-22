@@ -2,6 +2,42 @@
 #include "overlay_row.h"
 #include "layer_private.h"
 #include "gfx2_of_model.inc"
+#ifndef GFX2_VIDEO_ALLOC_OF
+#include "gfx2_child_sdk.inc"
+
+/* Exercise reservation arithmetic without programming a synthetic OF mode. */
+static void direct_layout(u8 fmt, u32 cpp)
+{
+    GfxFormatDesc d;
+    u32 row, plane, bytes, limit = U32_MAX / cpp;
+    check(gfx_format_desc(fmt, &d) && d.bpp == cpp * 8 && !d.indexed &&
+          d.planes == 1 && d.bits_per_plane == d.bpp && !d.palette_count, "direct format");
+    check(gfx_format_row(fmt, 1, &row) && row == cpp &&
+          gfx_format_row(fmt, limit, &row) && row == limit * cpp &&
+          !gfx_format_row(fmt, limit + 1, &row) && !gfx_format_row(fmt, 0, &row) &&
+          !gfx_format_desc(255, &d) && !gfx_format_row(255, 1, &row) &&
+          row == limit * cpp && d.bpp == cpp * 8, "direct row");
+    GfxMode m = {.width=640, .height=400, .format=fmt, .pitch=640*cpp};
+    check(gfx_mode_layout(&m, &plane, &bytes) && plane == 256000*cpp && bytes == plane,
+          "direct minimum");
+    struct ledger_surface saved = ledger_surfaces[0];
+    u32 display_pages = ledger_surfaces[1].npages;
+    ledger_surfaces[0].format = fmt;
+    ledger_surfaces[0].npages = ledger_surfaces[1].npages = bytes / PAGE_SIZE;
+    check(gfx_mode_fits(g_backend, &m), "exact capacity");
+    ledger_surfaces[0].npages--;
+    check(!gfx_mode_fits(g_backend, &m), "short CLIENT");
+    ledger_surfaces[0] = saved;
+    ledger_surfaces[1].npages = display_pages;
+    m.pitch += 16;
+    check(gfx_mode_layout(&m, &plane, &bytes) && bytes == 256000*cpp + 6400, "direct padding");
+    m.pitch -= 17;
+    check(!gfx_mode_layout(&m, &plane, &bytes), "short pitch");
+    m.pitch = U32_MAX / m.height + 1;
+    check(!gfx_mode_layout(&m, &plane, &bytes) && plane == 256000*cpp + 6400 &&
+          bytes == plane, "direct overflow");
+}
+#endif
 #include "sys/hal/gfx/v2/gfx2_sw.h"
 /* Ordinary surface SW dispatch is outside the DRAW submission path. */
 int gfx2_check_exec(struct gfx2_adapter *a,const struct gfx2_exec *e,u32 *how) { __builtin_trap(); }
@@ -539,7 +575,7 @@ int ledger_surface_create(const struct ledger_surface *sf,u32 *sid)
 {
     check(mapped && !bound_client, "OF early bind");
     if (sf->role == refuse_role) return 0;
-    ledger_surfaces[0] = *sf;
+    ledger_surfaces[sf->role == LEDGER_ROLE_DISPLAY ? 1 : 0] = *sf;
     if (sid) *sid = 1;
     return 1;
 }
@@ -602,6 +638,22 @@ void drive(int which)
     }
     setup(S*H);
 #ifndef GFX2_VIDEO_ALLOC_OF
+    if (which == 'z') {
+        direct_layout(GFX_FMT_RGB565, 2);
+        direct_layout(GFX_FMT_XRGB8888, 4);
+        GX *gx;
+        u32 index, generation;
+        check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid), "SDK parent DRAW");
+        draw[7] = 0x51;
+        check(!appslot_gfx_arm(1), "SDK arm");
+        appslot_gfx_commit(APP_ID_MIN);
+        owner = APP_ID_MIN;
+        appslot_switch_to(owner);
+        check(!child_open(&gx, &index, &generation), "SDK child");
+        check(!gfx2_draw_close(gx), "SDK close");
+        check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1 && draw[7]==0x51, "SDK restore");
+        passed();
+    }
     if (which=='b' || which=='t') osri_cases(which);
 #endif
     if (which == 'y') {

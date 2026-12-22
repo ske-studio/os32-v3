@@ -5,6 +5,8 @@
 
 
 #define FIELD(T, f, off) _Static_assert(__builtin_offsetof(T, f) == off, #T "." #f)
+_Static_assert(__builtin_types_compatible_p(__typeof__(&gfx2_draw_screen_info),
+               int (*)(GX *, int *, int *, unsigned long *)), "screen info signature");
 _Static_assert(__builtin_types_compatible_p(__typeof__(&gfx2_mpeg_block),
                int (*)(GX *, const GFX2_MpegBlock *)), "gfx2_mpeg_block");
 _Static_assert(sizeof(GFX2_MpegTap) == 16, "GFX2_MpegTap");

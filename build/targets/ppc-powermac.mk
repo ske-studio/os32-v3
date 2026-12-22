@@ -39,6 +39,7 @@ KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
 # The C-GUI acceptance root also carries term/sh and has no room for the bench.
 ifneq ($(PPC_C_GUI),1)
 KB_ROOT_BINS += $(KB_SH_OUT)/gfxmodes.bin $(KB_SH_OUT)/lanbench.bin $(KB_SH_OUT)/osriview.bin $(KB_SH_OUT)/imgconv.bin
+KB_ROOT_BINS += $(KB_SH_OUT)/imgview.bin
 endif
 endif
 KB_MUCOM_BIN := $(KB_SH_OUT)/mucom-build/mucom.bin
@@ -58,7 +59,8 @@ ROOT_ELF_FORMAT := elf32-powerpc
 ROOT_CPU := powerpc
 ROOT_MANIFEST ?= build/ppc-ram-root.json
 PPC_UNICODE ?= build/out/unicode.bin
-ROOT_DEPS ?= assets/fonts/shino16.kcgfont assets/fonts/JF-Dot-Shinonome16-LICENSE.txt $(PPC_UNICODE) $(KB_ROOT_SHELL) \
+include build/messages.mk
+ROOT_DEPS ?= build/out/messages.db assets/fonts/shino16.kcgfont assets/fonts/JF-Dot-Shinonome16-LICENSE.txt $(PPC_UNICODE) $(KB_ROOT_SHELL) \
   docs/manpages/format.1 docs/manpages/hdprep.1
 KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
 # Set PPC_SYSTEM_CFG to a system.cfg containing KDEBUG=1 for a diagnostic root.

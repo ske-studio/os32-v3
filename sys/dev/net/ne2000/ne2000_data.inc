@@ -75,7 +75,7 @@ static int rx_one(u8 curr)
             irq_restore(f);
         }
         net_rx_schedule();
-        if (!shared_round) net_rx_service();
+        if (!shared_round) net_rx_batch_demux();
         nic.st.rx_frames++;
         nic.st.rx_bytes += dlen;
     }

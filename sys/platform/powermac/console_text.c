@@ -1,4 +1,5 @@
 #include "pm_console.h"
+#include "sys/dev/video/of_fb/backend_of_fb.h"
 #include "gfx_hal.h"
 #include "display_provider.h"
 #include "console_backend.h"
@@ -56,6 +57,7 @@ int pm_console_text_start(void)
         step = "target";
         gfx_boot_reserve();
         rc = gfx_console_init();
+        if (!rc) of_fb_leave_palette();
         if (!rc) rc = open_target();
     }
     if (!rc) {
@@ -89,9 +91,10 @@ void display_provider_console_return(void)
     target = (struct gfx_console_target){0};
     rc = gfx_console_init();
     const struct pm_rh_colors *colors = pm_rh_full_colors();
-    /* The two text indices are the black and white ends of the boot CLUT. */
+    /* Restore the text indices in the legacy shadow and fixed CLUT mapping. */
     for (int i = 0; !rc && colors->clut && i < 256; i += 255)
         rc = display_provider_restore_palette(g_backend, i, 1, colors->clut[i]);
+    if (!rc) of_fb_leave_palette();
     if (!rc) rc = open_target();
     if (rc) { text_off("target", rc); return; }
     rc = pm_console_retarget(&target);

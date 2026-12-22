@@ -318,6 +318,26 @@ int shell_sfs_lan(int argc, char **argv)
 
 #endif /* !SH_SYS_MINIMAL */
 
+static int cmd_lang(int argc, char **argv)
+{
+    char value[4];
+    if (argc > 2 || (argc == 2 && !str_eq(argv[1], "en") && !str_eq(argv[1], "ja"))) {
+        g_api->kprintf(ATTR_RED, "%s", "Usage: lang [en|ja]\n");
+        return SH_STATUS_USAGE;
+    }
+    if (argc == 2) {
+        if (cfg_set_key("LANG", argv[1]) != 0) {
+            g_api->kprintf(ATTR_RED, "%s", "lang: failed to write /etc/system.cfg\n");
+            return SH_STATUS_ERROR;
+        }
+        g_api->kprintf(ATTR_GREEN, "LANG=%s (system.cfg)\n", argv[1]);
+    } else {
+        int rc = g_api->bootcfg_get("LANG", value, sizeof(value));
+        g_api->kprintf(ATTR_WHITE, "LANG=%s (system.cfg)\n", rc == 1 ? value : "en");
+    }
+    return 0;
+}
+
 static int cmd_kdebug(int argc, char **argv)
 {
     int rc = 0;
@@ -637,6 +657,7 @@ static const ShellCmd sys_cmds[] = {
     { "recover", shell_cmd_recover, "status | now <session> | virtual begin <case> | virtual step|end <session>", "Show recovery state or recover the current session" },
     { "peek",   shell_cmd_peek, "[-k|-p|-m] [-w1|-w2|-w4] addr [len]", "Read memory via kdebug (hex, KDEBUG=1)" },
 #endif
+    { "lang",   cmd_lang, "[en|ja]",           "Show or set language for newly started programs" },
     { "kdebug", cmd_kdebug, "[on|off]",       "Show debug module state or set it at next boot" },
     { "kbdstat",cmd_kbdstat,"[-w]",          "Show keyboard 8251 counters (-w: log each byte, ESC/30s)" },
     { (const char *)0, 0, 0, 0 }

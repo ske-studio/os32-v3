@@ -59,6 +59,7 @@ fn loop_notice() {
 #[cfg(feature = "gf_accel_accept")]
 mod typical_ops;
 mod chrome;
+mod msg;
 mod cursor;
 mod damage;
 mod dbgdesc;
@@ -187,6 +188,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
         return -1;
     }
     os32api::os32_init(api);
+    msg::init();
 
     unsafe { LANTRACE_GS = LanTrace::new(); LANTRACE_GS.mark("start"); }
     let st = wm::g();

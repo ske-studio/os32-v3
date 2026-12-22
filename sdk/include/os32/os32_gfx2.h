@@ -180,6 +180,7 @@ int gfx2_mode_get(unsigned long a, unsigned long head, unsigned long fmt, unsign
 int gfx2_mode_set(unsigned long a, unsigned long head, unsigned long conn_mask, unsigned long mode_id, unsigned long sid);
 int gfx2_flip(unsigned long a, unsigned long head, unsigned long sid, unsigned long flags, unsigned long deadline_ms);
 int gfx2_vblank_wait(unsigned long a, unsigned long head, unsigned long after, unsigned long deadline_ms, unsigned long *seen);
+/* Direct-color sessions return OS32_ERR_NOSYS for palette updates. */
 int gfx2_palette(unsigned long a, unsigned long first, unsigned long count, const unsigned long *xrgb);
 int gfx2_gamma(unsigned long a, unsigned long head, const unsigned short *rgb768);
 int gfx2_cursor_image(unsigned long a, unsigned long head, unsigned long sid);

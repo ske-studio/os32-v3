@@ -15,6 +15,7 @@ int gfx2_draw_enter(unsigned long mode, GX **out);
 int gfx2_draw_attach(unsigned long adapter, GX **out);
 int gfx2_draw_borrow_display(GX *owner, GX **out);
 int gfx2_draw_screen(GX *g, GXSurface **borrowed);
+int gfx2_draw_screen_info(GX *g, int *w, int *h, unsigned long *colors);
 int gfx2_draw_mode(GX *g, unsigned long id);
 int gfx2_draw_close(GX *g);
 int gfx2_draw_create(GX *g, int w, int h, unsigned long fmt, unsigned long usage, GXSurface **out);

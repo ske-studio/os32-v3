@@ -1,0 +1,18 @@
+# lang
+
+表示の言語を見る・替える
+
+## SYNOPSIS
+
+`lang [en|ja]`
+
+## DESCRIPTION
+
+引数なしで今の設定を表示する。`en` は英語、`ja` は日本語。
+設定は `/etc/system.cfg` の `LANG` に書き、次に始めるプログラムから効く。
+GUI は起動し直すと替わる。設定が無い時は英語。
+訳の辞書 `/db/messages.db` が無い時は英語で表示する。
+
+## SEE ALSO
+
+os32gui

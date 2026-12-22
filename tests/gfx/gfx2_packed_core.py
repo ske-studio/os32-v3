@@ -19,10 +19,10 @@ FLAGS = ["-DCASE=2", "-DOF_FIXTURE=0", "-Wl,--wrap=layer_head_new", "-D__cdecl="
 
 
 def verify(config):
-    cases = [(UNITS, FLAGS, [f"-DTEST={case}"]) for case in range(1, 54)]
+    cases = [(UNITS, FLAGS, [f"-DTEST={case}"]) for case in range(1, 55)]
     failures = []
     for case, result in enumerate(run_cases("gfx2_packed_core", cases, gc_sections=True), 1):
-        reason = "packed display transition" if case < 40 else {
+        reason = "packed display transition" if case < 40 or case == 54 else {
             48: "INDEX8 parent palette", 49: "TrueColor parent palette",
         }.get(case, f"packed drawing case {case}")
         try:

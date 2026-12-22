@@ -19,7 +19,8 @@ def devices(tmp):
     (tmp / "setup.inc").write_text(setup.replace(".arm=arm", ".arm=track_arm"))
     wraps = ["gfx_enter_for", "v1_bridge_retire", "trident_state_save", "trident_state_restore", "trident_close",
              "trident_route_enable", "trident_route_disable", "trident_sync_bind", "gfx2_pal_set"]
-    for packed, direct, parent in [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 0, 4)]:
+    for packed, direct, parent in [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 0, 4),
+                                   (0, 0, 3), (0, 1, 3), (0, 0, 5), (0, 0, 2)]:
         yield ([*tri.UNITS, "sys/dev/pci/pci_decode.c"],
                [*tri.OPTIONS, "-DTRI_HANDOFF", *(f"-Wl,--wrap={name}" for name in wraps), "-I"+str(tmp), "-I"+str(FIX)],
                [f"-DTRI_DIRECT={direct}", f"-DTRI_PARENT_CASE={parent}", f"-DPACKED_CHILD={packed}"])
@@ -39,7 +40,7 @@ def devices(tmp):
              "-Wl,--wrap=pgalloc_alloc_n_owner,--wrap=pgalloc_free_n_owner,--wrap=gf_v2_start,--wrap=gf_v2_stop",
              "-fdata-sections", "-Itests/support/fixtures/input_policy"]
     units = [p for p in gf.UNITS if not p.endswith("/backend_geforce.c")]
-    for heads, scenario in [(1, 13), (2, 13), (1, 0), *((2, case) for case in range(13))]:
+    for heads, scenario in [(1, 14), (1, 15), (1, 13), (2, 13), (1, 0), *((2, case) for case in range(13))]:
         yield ([*units, backend, "sys/hal/gfx/sync/a0_weak.c", "sys/dev/video/geforce/gf_load_state.c",
                 "sys/hal/gfx/v2/cursor_layer.c", "sys/dev/video/geforce/display/dpms.c",
                 "sys/dev/video/geforce/display/flip.c"],
@@ -50,7 +51,7 @@ def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         cases = list(devices(Path(tmp)))
         for result in run_cases("gfx2_handoff_devices", cases, gc_sections=True):
-            settle(result, {1: "GF handoff", 41: "initial route", 42: "Trident save",
+            settle(result, {1: "GF handoff", 19: "Trident parent", 41: "initial route", 42: "Trident save",
                             43: "Trident route", 44: "Trident CUI", 45: "Trident palette",
                             46: "packed child explicit mode", 47: "packed child re-entry",
                             48: "Trident stop order", 49: "Trident pixels", 50: "Trident reselect"})

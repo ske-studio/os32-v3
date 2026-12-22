@@ -291,12 +291,6 @@ void gfx_prepare_backend(void)
 static void finish_switch(struct gfx2_adapter *a, u32 key);
 static int stop_display(void);
 
-static bool reusable_format(void)
-{
-    GfxFormatDesc desc;
-    return gfx_format_desc(gfx_backend_mode(g_backend)->format, &desc);
-}
-
 static __attribute__((noinline)) int begin_display(u32 request, GfxBackend *only, bool internal)
 {
     static int active_pref;
@@ -316,7 +310,7 @@ static __attribute__((noinline)) int begin_display(u32 request, GfxBackend *only
             int rc = stop_display();
             if (rc) return rc;
         }
-        if (want != g_backend || (only && !reusable_format())) finish_switch(gfx2_active(), key);
+        if (want != g_backend) finish_switch(gfx2_active(), key);
     }
     struct gfx2_adapter *a = gfx2_active();
     for (u32 h = 0; a && h < a->heads; h++) {
@@ -424,6 +418,13 @@ static void drop_parent(void *saved)
     (void)pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, V2P(image) / PAGE_SIZE, image->pages);
 }
 
+/* bb_size can include reserved storage beyond the current CLIENT rows. */
+static u32 packed_client_bytes(const struct gfx2_adapter *a)
+{
+    const struct ledger_surface *client = ledger_surface_find(a->kind, LEDGER_ROLE_CLIENT);
+    return client ? (u32)client->pitch * client->height : 0;
+}
+
 static int capture_parent(void **out)
 {
     if (!gfx_started || !bb[0]) return OS32_ERR_IO;
@@ -435,6 +436,7 @@ static int capture_parent(void **out)
     struct parent_head heads[2] = {0};
     for (u32 h = 0; a && h < a->heads; h++)
         if (a->head[h].binding.alias && a->head[h].binding.screen.display_fmt) packed = true;
+    if (packed && !(bytes = packed_client_bytes(a))) return OS32_ERR_IO;
     if (!packed && !draw) return OS32_ERR_IO;
     if (packed) {
         for (u32 h = 0; h < a->heads; h++) {
@@ -617,7 +619,8 @@ static int restore_packed_parent(struct parent_display *image, struct gfx2_adapt
     struct packed_parent *snapshot = (struct packed_parent *)image->pixels;
     for (u32 h = 0; h < a->heads; h++) {
         struct parent_head *saved = &snapshot->head[h];
-        if (!saved->scan && !saved->scan_alias) continue;
+        if (!saved->scan && (!saved->mode_id ||
+            (a->head[h].mode_id == saved->mode_id && !child_scan_count))) continue;
         struct gfx2_surf *scan = saved->scan;
         if (!scan) scan = gfx2_find_alias(a->index, h, GFX2_ROLE_DISPLAY);
         if (!scan) return OS32_ERR_IO;
@@ -627,7 +630,7 @@ static int restore_packed_parent(struct parent_display *image, struct gfx2_adapt
         if (gfx2_mode_find(a, h, saved->mode_id, &mode) ||
             gfx2_mode_apply(a, h, saved->conn_mask, &mode, scan)) return OS32_ERR_IO;
     }
-    if (g_backend->bb_size != image->bytes) return OS32_ERR_IO;
+    if (packed_client_bytes(a) != image->bytes) return OS32_ERR_IO;
     release_child_scans(a);
     const struct ledger_surface *client = ledger_surface_find(a->kind, LEDGER_ROLE_CLIENT);
     const struct ledger_surface *front = ledger_surface_find(a->kind, LEDGER_ROLE_DISPLAY);
@@ -671,7 +674,7 @@ static int restore_parent(void *saved)
     if (be == g_backend) {
         for (u32 i = 0; i < be->mode_count; i++) {
             if (be->modes[i].hw_mode != image->mode_hw) continue;
-            be->selected_mode = &be->modes[i];
+            if (gfx_mode_fits(be, &be->modes[i])) be->selected_mode = &be->modes[i];
             break;
         }
         if (image->packed) {
@@ -723,7 +726,7 @@ failed:
 
 static int stop_session_display(void)
 {
-    if (g_backend == DISPLAY_FALLBACK_BACKEND || !reusable_format())
+    if (g_backend == DISPLAY_FALLBACK_BACKEND)
         return stop_for_switch();
     struct gfx2_adapter *a = gfx2_active();
     int id = appslot_gfx_owner();
@@ -748,7 +751,7 @@ static int stop_session_display(void)
 static bool inherit_draw(struct gfx2_adapter *a, u32 request)
 {
     GfxBackend *want = (request & GFX2_ENTER_BUILTIN) ? DISPLAY_FALLBACK_BACKEND : g_backend;
-    if (want != g_backend || !reusable_format() ||
+    if (want != g_backend ||
         reuse_mode(want, request & 1) != gfx_backend_mode(want)) return false;
     for (u32 h = 0; h < a->heads; h++) {
         struct gfx2_head *head = &a->head[h];

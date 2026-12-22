@@ -156,6 +156,7 @@ static void palette_case(u32 a, u32 gen)
 }
 
 #if PARENT_CASE
+#include "gfx2_child_sdk.inc"
 static void parent_case(void)
 {
     u32 a, gen, draw, display, done, fence, value;
@@ -195,7 +196,9 @@ static void parent_case(void)
         for (unsigned p = 0; p < 4; ++p)
             banks[0][p][bytes] = banks[1][p][bytes] = bb[p][bytes] = 0x63;
     unsigned start = output_count;
-    if (gfx_enter_for(APP_ID_MIN, PARENT_CASE == 8 || rows == 200 ? 2 : 1, &a, &gen) ||
+    GX *gx = NULL;
+    if ((PARENT_CASE == 1 ? child_open(&gx, &a, &gen) :
+         gfx_enter_for(APP_ID_MIN, PARENT_CASE == 8 || rows == 200 ? 2 : 1, &a, &gen)) ||
         output_count == start) pc98_host_exit(11);
     /* Record the first OUT now. Check the recovered image before reporting it. */
     int capture_io_ok = output_count >= start + 4 &&
@@ -238,7 +241,7 @@ static void parent_case(void)
         if (gfx2_submit(a, &fill, 1, gen, &done, &fence) ||
             gfx2_present_draw(a, 0, 0, 0, 640, 200) || dp != 1) pc98_host_exit(11);
     }
-    if (gfx_leave_for(APP_ID_MIN, a)) pc98_host_exit(11);
+    if (gx ? gfx2_draw_close(gx) : gfx_leave_for(APP_ID_MIN, a)) pc98_host_exit(11);
     GFX2_HeadInfo stopped;
     if (pc98_planar_ctx() || appslot_gui_present_ok() ||
         gfx2_head_info(a, 0, &stopped) || stopped.mode_id) pc98_host_exit(14);

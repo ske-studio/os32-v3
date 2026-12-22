@@ -2,6 +2,9 @@
 #include "gui.h"
 #include "appslot.h"
 
+/* The wire fixture runs without system.cfg. */
+const char *os32_msg(unsigned long id, const char *en) { return en; }
+
 int res_owner_get(void) { return 2; }
 void ring3_wm_enter(void) {}
 void ring3_wm_leave(void) {}

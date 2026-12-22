@@ -74,6 +74,12 @@ void _start(void)
             pc98_host_exit(50);
         pc98_host_exit(0);
     }
+    if (DIRECT_PARENT) {
+        GFX2_ModeInfo mode;
+        if (gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display) ||
+            gfx2_mode_get(a, 0, GFX2_FMT_RGB565, 1, &mode) ||
+            gfx2_mode_set(a, 0, 1, mode.id, display)) pc98_host_exit(46);
+    }
     unsigned initial_binds = binds, initial_colors = published_colors;
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(4);
     u32 colors[256], restored[256];
@@ -114,8 +120,9 @@ void _start(void)
     }
     if (arms != 1 || retirements != 2 || saves != 1 || restores) pc98_host_exit(42);
     if (enables != 1 || disables || closes != 0 || route_value != 2) pc98_host_exit(43);
-    if (binds != initial_binds + 2) pc98_host_exit(45);
-    if (published_colors != initial_colors + 512) pc98_host_exit(45);
+    if (last_mode_id != (DIRECT_PARENT ? 8 : 1)) pc98_host_exit(50);
+    if (binds != initial_binds + 2 + 2 * CHANGE_FORMAT) pc98_host_exit(45);
+    if (TRI_PARENT_CASE == 1 && published_colors != initial_colors + 512) pc98_host_exit(45);
     gui = 0;
     if (gfx_leave_for(owner, a) || route_value || restores != 1 || disables != 1 ||
         devres_current() || closes != 1 || chip.gr[6] != 0x0c ||
@@ -358,6 +365,7 @@ void _start(void)
     gf_hook_scan_changed(0, &home_image.front, 1);
     provider.leave_on_switch = false;
     struct gfx2_adapter *a = gfx2_active();
+    a->vram_phys = PAGE_SIZE;
     static const struct gf4_links links = {.scan_changed=scan_changed};
     struct gf4_test_ops ops = display_ops;
     static const struct gf4_test_ops published = {
@@ -434,6 +442,22 @@ void _start(void)
     u32 stride;
     if (!raw_scan) prepare_parent(a);
     parent_lut_calls = lut_calls;
+    if (HANDOFF_CASE == 14 || HANDOFF_CASE == 15) {
+        u32 mode = HANDOFF_CASE == 14 ? 4 : 1;
+        check(!enter_child(), "GF single child");
+        check(!gfx2_surface_create(0, mode == 4 ? 512 : width, height, GFX2_FMT_INDEX8,
+                                   GFX2_POOL_VRAM, GFX2_USE_SCANOUT, &sid) &&
+              !gfx2_mode_set(0,0,1,mode,sid), "GF child head 0");
+        struct gfx2_surf *child = &gfx2_surfs[sid % GFX2_MAX_SURFACES];
+        applies = 0;
+        check(!gfx2_display_leave(0) && child->scan_ref, "GF retain child head 0");
+        check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1, "GF resume home");
+        check_home();
+        check(applies == 1 && !child->scan_ref && !state.head[0].front.off &&
+              !scan_start[0] && a->head[0].conn_mask == 1, "GF home scan");
+        check_parent(a);
+        passed();
+    }
     if (HANDOFF_CASE == 10 || HANDOFF_CASE == 11) {
         fail_layer = HANDOFF_CASE - 10;
         check(enter_child() == OS32_ERR_NOSPC && fail_layer == -1 &&

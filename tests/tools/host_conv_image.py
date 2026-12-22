@@ -65,6 +65,22 @@ def verify(config):
             expected[y:y + height, x:x + width, 0] = 255
             assert np.array_equal(pixels(convert_osri(path)), expected), 'fit'
 
+        idx = 'os32.conv.image CONVERT idx8 '
+        for spec in ('0 9 16', '10 2049 256', '10 10 32', 'x 2 16', '1 1'):
+            request(root, idx + spec + ' /file/bars.png', 400, 'dimensions')
+        Image.new('RGB', (3, 1), (255, 119, 34)).save(root / 'a b.png')
+        for count in (16, 256):
+            spec = idx + f'7 3 {count} '
+            data = request(root, spec + '/file/a b.png', 200, 'idx8')
+            assert len(data) == 3 * count + 21, 'idx8 length'
+            table = np.frombuffer(data, np.uint8, 3 * count).reshape(count, 3)
+            rows = np.frombuffer(data, np.uint8, offset=3 * count).reshape(3, 7)
+            reserved = [0, 7] if count == 16 else list(range(16))
+            assert not np.isin(rows, reserved).any(), 'idx8 lease'
+            expected = np.zeros((3, 7, 3), dtype=np.uint8)
+            expected[1, 2:5] = (255, 119, 34)
+            assert np.array_equal(table[rows], expected), 'idx8 pixels'
+
         (root / 'a b.txt').write_text('text')
         request(root, prefix + '/file/a b.txt', 422, 'not an image')
         request(root, prefix + '/file/missing.png', 404, 'missing')

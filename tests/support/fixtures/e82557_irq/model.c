@@ -110,7 +110,7 @@ volatile u32 kctx_irq_depth, kctx_exc_depth;
 u32 link_hello_ok;
 u8 link_peer_mac[6];
 void link_init(const u8 *mac) {}
-int link_dispatch_fg(struct io_slice *s) { return IO_WAIT; }
+int link_dispatch_fg(u32 rx_limit) { return IO_WAIT; }
 void console_printf(u8 attr, const char *fmt, ...) {}
 int tick_register(unsigned slot, void (*fn)(void)) { return 0; }
 u32 tick_clock_ms(void) { return tick_count * 10; }
@@ -498,7 +498,7 @@ int exercise(void)
     require(!io_slice_begin(&slice, 1, 10), 64);
     unsigned dev = nic.rx.dev;
     require(!net_bind(&nic_ops), 65);
-    require(net_rx_service_slice(&slice) == 1 && slice.units == 0 &&
+    require(progress_fg(&slice) == IO_MORE && slice.units == 0 &&
             nic.rx.ready == 1 && net_rx_queued(NET_RX_LINK) == 1 &&
             !net_rx_take(NET_RX_LINK, frame, sizeof(frame), &len) &&
             frame[ETH_HLEN] == 10, 65);

@@ -1,0 +1,105 @@
+#. 意味が変わる時は新しい key を使う。
+
+msgctxt "app:gshell"
+msgid "start"
+msgstr "Start"
+
+msgctxt "app:gshell"
+msgid "programs"
+msgstr "Programs"
+
+msgctxt "app:gshell"
+msgid "fileman"
+msgstr "File Manager"
+
+msgctxt "app:gshell"
+msgid "run"
+msgstr "Run..."
+
+msgctxt "app:gshell"
+msgid "settings_menu"
+msgstr "Settings..."
+
+msgctxt "app:gshell"
+msgid "cui"
+msgstr "CUI mode"
+
+msgctxt "app:gshell"
+msgid "halt"
+msgstr "Shut Down"
+
+msgctxt "app:gshell"
+msgid "restore"
+msgstr "Restore"
+
+msgctxt "app:gshell"
+msgid "move"
+msgstr "Move"
+
+msgctxt "app:gshell"
+msgid "size"
+msgstr "Size"
+
+msgctxt "app:gshell"
+msgid "minimize"
+msgstr "Minimize"
+
+msgctxt "app:gshell"
+msgid "maximize"
+msgstr "Maximize"
+
+msgctxt "app:gshell"
+msgid "close"
+msgstr "Close"
+
+msgctxt "app:gshell"
+msgid "refresh"
+msgstr "Refresh Programs"
+
+msgctxt "app:gshell"
+msgid "ok"
+msgstr "OK"
+
+msgctxt "app:gshell"
+msgid "cancel"
+msgstr "Cancel"
+
+msgctxt "app:gshell"
+msgid "yes"
+msgstr "Yes"
+
+msgctxt "app:gshell"
+msgid "no"
+msgstr "No"
+
+msgctxt "app:gshell"
+msgid "open"
+msgstr "Open"
+
+msgctxt "app:gshell"
+msgid "settings"
+msgstr "Settings"
+
+msgctxt "app:gshell"
+msgid "open_file"
+msgstr "Open file"
+
+msgctxt "app:gshell"
+msgid "input"
+msgstr "Input"
+
+msgctxt "app:gshell"
+msgid "message"
+msgstr "Message"
+
+msgctxt "app:gshell"
+msgid "back"
+msgstr "Back"
+
+msgctxt "app:gshell"
+msgid "save"
+msgstr "Save"
+
+msgctxt "app:gshell"
+msgid "save_menu"
+msgstr "Save..."

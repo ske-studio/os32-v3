@@ -46,9 +46,8 @@ filesystem:
     - host: assets/gfx/sync.cfg
       guest: /etc/gfx/sync.cfg
       tags: [gui]
-    # Local image is optional; user.osri is never deployed.
-    - type: glob  # An exact pattern: no local image means no deployment entry.
-      host: assets/splash/splash.osri
+    # The boot picture (assets/pc98splash.png); user.osri is never deployed.
+    - host: assets/splash/splash.osri
       guest: /boot/splash.osri
       tags: [data]
     # --- カーネルイメージ (LZ4圧縮) ---

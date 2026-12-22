@@ -11,7 +11,7 @@
 ## 画像の選び方と配布
 
 - パスは `sys/include/config.h` の `SYS_SPLASH_IMAGE` (`/boot/splash.osri`)。`/boot/user.osri` (`SYS_SPLASH_USER_IMAGE`) があればそちらを先に使う (ユーザー決定 2026-11-04)。
-- splash.osri は手元で作った画像を配備の集合で配る ([tools/raster_splash_asset](../../tools/raster_splash_asset.md))。user.osri は配備に入れないので、ユーザーが置いた画像は更新で消えない。
+- splash.osri は git に入れた起動の絵 (assets/splash/) を配備の集合で配る ([tools/raster_splash_asset](../../tools/raster_splash_asset.md))。user.osri は配備に入れないので、ユーザーが置いた画像は更新で消えない。
 - どちらも無ければ FALLBACK で、内蔵のロゴになる。
 
 ## 手順と結果

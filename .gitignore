@@ -132,9 +132,6 @@ tools/emu_agent/logs/
 *.inputs.json
 *.generations.json
 
-# Generated splash image and generation record (tools/raster_splash_asset.py)
-/assets/splash/splash.osri
-/assets/splash/splash.manifest.json
 
 /.ci-cache/
 !/lib/mucom88/mucompcm.bin

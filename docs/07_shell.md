@@ -33,6 +33,7 @@ OS32カーネルは内蔵シェルを持たず、起動時に外部プログラ�
 | `hdprep` | `hdprep [DRIVE] [MB]`。DRIVE は内蔵 0〜3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。MB は 8〜256 MiB、既定 256。1 語の拡張番号 `hdN` もドライブ指定で容量は既定。1 語の `1` は hd1 に 256 MiB、`032` は既定の HDD に 32 MiB を要求する | HDD に ext2 の一時置き場を作る。ドライブを省くと PC-98 は hd0、PowerMac は ATA unit 0〜3 中の HDD 1 台を自動選択。対象と範囲を見て `yes` で進む。詳しくは `help hdprep`。 |
 | `os32gui` | `os32gui [on\|off\|-t 秒]` | GUI シェル (/bin/gshell.bin) へ切り替え / 起動時 GUI の既定を `/etc/system.cfg` に書く (GUI v1.1 K4) |
 | `gfxmode` | `gfxmode [候補]` | 引数なしで Settings の起動ページと同じ表から一覧または理由を表示。候補を指定すると次回起動のグラフィクスバックエンドを `/etc/system.cfg` の `GFX`（文字列） に書く (GUI v1.1 H2b) |
+| `lang` | `lang [en\|ja]` | 表示の言語を見る / `/etc/system.cfg` の `LANG`（文字列）に書く。次に始めるプログラムから効く。未設定と辞書の無い時は英語 ([os32_msg](design/lib/os32_msg.md)) |
 | `kdebug` | `kdebug [on\|off]` | 設定値と部品の実状態を表示 / 次回起動の `KDEBUG`（整数 1・0） を `/etc/system.cfg` に書く (KAPI v75) |
 | `peek` | `peek [-k\|-p\|-m] [-w1\|-w2\|-w4] [-l[<mac>]\|--lan] addr [len]` | kdebug 部品でメモリを読んで 16 進で出す (`KDEBUG=1` のときだけ、読むだけ、KAPI v78 `kdebug_call`)。番地空間・拒否は [kpeek.c](../sys/platform/pc98/kdebug/kpeek.c)、ホストの採取・照合は [rshell_peek.py](../tools/rshell_peek.py) 冒頭 |
 | `kbdstat` | `kbdstat [-w]` | キーボード 8251 の診断カウンタ (IRQ1 回数・空 IRQ・エラー・オーバーラン・起動時の 0043h・書いたコマンド語・直近のステータスとスキャンコード・いまの 0043h) を 1 行で。KAPI v62 `kbd_diag`。**`-w`** は受信 1 バイトごとの行 (`seq` / 生の `code` と make・break / 処理後の修飾) を ESC か 30 秒まで出し続ける (KAPI v67 `kbd_diag_log`、seq が飛べば `LOST` 行)。rshell から読める。読み方は [POLICY_DEBUG §4-57](POLICY_DEBUG.md#4-57-キーボード-8251-の信号線) |
@@ -153,9 +154,9 @@ CTRL+STOP・fault は既存の owner 回収から退場する。
 - `*` や `?` などの簡単なワイルドカードもサポート
 
 **外部コマンド** (`/bin` に配置、`userland/cmds/`):
-`cal` `cfg` `diff` `du` `find` `grep` `hclip` `hdate` `head` `hexdump` `ime` `imgconv` `less` `lpr` `man` `more` `sleep` `sort` `stat` `tail` `tar` `tee` `touch` `v86` `wget` `wc`
+`cal` `cfg` `diff` `du` `find` `grep` `hclip` `hdate` `head` `hexdump` `ime` `imgconv` `imgview` `less` `lpr` `man` `more` `sleep` `sort` `stat` `tail` `tar` `tee` `touch` `v86` `wget` `wc`
 (`ime` は FEP の有効化/辞書操作、`v86` は V86 モードでのゲスト起動 (`-g` は実機の ROM の INT 18h AH=31h/30h の I/O 記録 — [05 §5-5](05_drivers.md))、`cfg` は設定レジストリ `/etc/settings.db` の get / set / list / status / init / export — `docs/archive/settings/TASK_S2.md` §2)
-(Host Services (KAPI v51 の host_*、WSL2 の `host_agent.py` が要る、`docs/archive/network/TASK_N3.md`): `wget <url> [file]` は URL 取得 (http_status 確定後にファイル作成、非 200 は捨てて終了 1)、`imgconv <元> <保存先>` はホストの `/file/<相対パス>` または HTTP(S) の画像を OSRI で保存し、`osriview <保存先>` で表示する、`lpr <file>|-` は本文をホストのプリンタへ (basename の空白・制御文字を `_` に、`-` は stdin)、`hclip get|put <file>` はホストのクリップボード読み書き (1〜4096B)、`hdate` はホスト時刻を 1 行表示 (RTC は設定しない)。終了コード: 0 成功 / 1 業務失敗 / 2 リンク / 3 usage / 4 ローカル I/O)
+(Host Services (KAPI v51 の host_*、WSL2 の `host_agent.py` が要る、`docs/archive/network/TASK_N3.md`): `wget <url> [file]` は URL 取得 (http_status 確定後にファイル作成、非 200 は捨てて終了 1)、`imgconv <元> <保存先>` はホストの `/file/<相対パス>` または HTTP(S) の画像を OSRI で保存し、`osriview <保存先>` で表示する、`imgview <元>` は同じ元を全画面で表示 (Esc で終了)、`lpr <file>|-` は本文をホストのプリンタへ (basename の空白・制御文字を `_` に、`-` は stdin)、`hclip get|put <file>` はホストのクリップボード読み書き (1〜4096B)、`hdate` はホスト時刻を 1 行表示 (RTC は設定しない)。終了コード: 0 成功 / 1 業務失敗 / 2 リンク / 3 usage / 4 ローカル I/O)
 (`stat PATH...` は `sys_stat` の結果を 1 パス 1 行で出す — 種別 / サイズ / `st_dev` (生値と `(dev_type << 8 | unit) + 1` の復号、[06_filesystem.md](06_filesystem.md) §6-1) / `st_ino` / mode / 時刻。存在しないパスは `stat: <path>: <理由>` で終了 1)
 (`tar c|x|t` は ustar サブセットの束ね道具 — 通常ファイルとディレクトリだけ、100B 名、圧縮なし。圧縮は `lz4` を外で掛ける (`etc.tar.lz4`)。ホストの Python `tarfile` で読める — `docs/archive/settings/TASK_S6.md`)
 (その他 `/sbin` に `install` `cdinst`、`/usr/bin` にアプリ群。詳細は [09_exec.md](09_exec.md) 参照)

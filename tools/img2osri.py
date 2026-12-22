@@ -20,15 +20,15 @@ OBS_OUTS_PER_COLOR = 4  # Index, G, R, B; the first index is preselected.
 MASKS = np.array([[bool(m & (1 << c)) for c in range(3)] for m in range(1, 8)])
 
 
-def resize_image(path):
+def resize_image(path, w=W, h=H):
     with Image.open(path) as source:
         source = source.convert('RGBA')
         black = Image.new('RGBA', source.size, (0, 0, 0, 255))
         black.alpha_composite(source)
         source = black.convert('RGB')
-        source.thumbnail((W, H), Image.Resampling.LANCZOS)
-        result = Image.new('RGB', (W, H))
-        result.paste(source, ((W - source.width) // 2, (H - source.height) // 2))
+        source.thumbnail((w, h), Image.Resampling.LANCZOS)
+        result = Image.new('RGB', (w, h))
+        result.paste(source, ((w - source.width) // 2, (h - source.height) // 2))
         return result
 
 
@@ -45,13 +45,13 @@ def trunc16(n):
     return n // 16 if n >= 0 else -((-n) // 16)
 
 
-def quantized_colors(image):
+def quantized_colors(image, count=16):
     """Used MEDIANCUT colors, rounded to RGB444, sorted and black padded."""
-    q = image.quantize(colors=16, method=Image.Quantize.MEDIANCUT,
+    q = image.quantize(colors=count, method=Image.Quantize.MEDIANCUT,
                        dither=Image.Dither.NONE)
     raw = q.getpalette()
     colors = sorted({rgb444(raw[3 * i:3 * i + 3]) for _, i in q.getcolors()})
-    return colors + [0] * (16 - len(colors))
+    return colors + [0] * (count - len(colors))
 
 
 def distances(pixels, palette):

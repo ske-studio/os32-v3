@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from remote_transport import CommandTransport, add_target_arguments
+from remote_transport import CommandTransport, NOT_SENT_MESSAGE, add_target_arguments
 
 
 def body_without_echo(body, line):
@@ -81,6 +81,9 @@ def main(argv=None):
         result = client.request('cui', line, args.timeout)
         if result.get('state') == 'serial' and args.transport == 'auto':
             return serial_command(args, line)
+        if result.get('state') == 'not_sent':
+            print(NOT_SENT_MESSAGE, file=sys.stderr)
+            return 1
         if result.get('state') == 'truncated':
             print('不完全 (truncated): drop=' + str(result.get('drop', 0)), file=sys.stderr)
             return 1
