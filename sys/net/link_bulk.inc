@@ -17,7 +17,7 @@ static union {
     struct bulk_tx_slot tx[LINK_BULK_SLOTS];
 } link_bulk_slots;
 static struct link_bulk {
-    u8 phase, tx_ok, refused, open_sent;
+    u8 phase, tx_ok, refused;
     u8 write;
     i8 h;
     u16 slots, open_len;
@@ -75,6 +75,7 @@ i32 link_bulk_start(const struct link_bulk_req *q)
     le16_wr(o->rx_slots, xb.slots);
     kmemcpy(xb.open + sizeof(*o), q->path, q->path_len);
     xb.open_len = sizeof(*o) + q->path_len;
+    xb.due_us = xb_now = bulk_now();
     xb.phase = XB_OPEN;
     return h;
 }
@@ -195,13 +196,12 @@ static int link_bulk_one(void)
     if (!link_bulk_live()) return 0;
     struct bulk_rx *rx = &xb.rx;
     if (xb.phase == XB_OPEN || (xb.phase == XB_CLOSE && !rx->pending)) {
-        if (xb.open_sent && (i32)(xb_now - xb.due_us) < 0) return 0;
+        if ((i32)(xb_now - xb.due_us) < 0) return 0;
         struct bulk_close close = {0};
         bool sent = xb.phase == XB_OPEN
             ? xb_send(0, LINK_OP_OPEN, xb.rid, xb.open, xb.open_len)
             : xb_send(0, LINK_OP_CLOSE, rx->id, &close, sizeof(close));
         if (!sent) return -1;
-        xb.open_sent = 1;
         xb.due_us = xb_now + LINK_BULK_RTO_US;
         return 1;
     }

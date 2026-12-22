@@ -83,6 +83,13 @@ struct SfsTransportInfo {
     u8 peer_valid;
 };
 
+struct SfsBulkOps {
+    int (*read)(const char *path, void *buf, u32 size, u32 offset);
+    int (*write)(const char *path, const void *buf, u32 size, u32 offset, unsigned flags);
+};
+extern const struct SfsBulkOps sfs_bulk_ops;
+const struct SfsBulkOps *sfs_persistent_bulk(void);
+
 /* C1 owns the sole resident client and mount generation. cfg is copied;
  * io/ctx are borrowed for boot lifetime. start publishes /host without HELLO,
  * even with no peer response; an existing HostDrv mount returns BUSY. */
@@ -91,6 +98,7 @@ struct SfsPersistentConfig {
     void *io_ctx;
     int lan_enabled;
     int (*describe)(void *io_ctx, struct SfsTransportInfo *out);
+    const struct SfsBulkOps *bulk;
 };
 int sfs_persistent_start(const struct SfsPersistentConfig *cfg);
 /* NULL before start, otherwise borrowed read-only (sid/seq observation).

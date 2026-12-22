@@ -15,6 +15,7 @@ int pm_hostfs_boot(u32 tb_hz)
         .io = &pm_hostfs_io, .io_ctx = &pm_hostfs_transport, .lan_enabled = 1,
 #if KBOOT_LINK
         .describe = pm_hfs_describe,
+        .bulk = &sfs_bulk_ops,
 #endif
     };
     int rc = pm_hfs_set_clock(tb_hz);

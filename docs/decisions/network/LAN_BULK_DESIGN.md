@@ -774,7 +774,7 @@ return device_more || demux_backlog || link_backlog;
 |4a|E の容量契約整理 80/20|段別容量専用の helper・driver callback と試験を除去、旧 credit と DMA は保持|
 |4b|F の host 結線 5/90|host だけなら2–4a と並行可能。ホストの道具を先に更新|
 |D (5+6)|RX と失効、TX と OPEN 固定窓|3,4a,4b 後。受信、送信の順に分け、両方向を同じ模型で確認|
-|7|PowerMac の J と VFS|常駐 /host の読書き。EOF または全量、失敗は負|
+|7|PowerMac の J と VFS (実装済み、像の受入待ち)|常駐 /host の読書き。EOF または全量、失敗は負|
 |8|[PC-98 の /host と両機種の回帰](LAN_BULK_STAGE8_DESIGN.md)|8a ホスト → 8b 常駐と SFS CALL → 8c bench → 8d 測定 → 8f 旧経路と FS_META の撤去|
 |M0 後|全実装後、同一条件で Ra266 のメモリ読出しを1回採取|本線 PM が実機ノートへ依頼して前値と比較。os32powerpc は直接操作しない|
 
@@ -911,7 +911,7 @@ return device_more || demux_backlog || link_backlog;
 
 ### 欠けの補い 5 (段 D・7 の境目)
 
-DETAIL.final.md の段 D (§1〜3・5〜7) と段 7 (§4・7) の決定をここに収録する。§2、縮め §2〜5、r3-1・r3-2、補い 2〜4 と合わせて読む。段 D は呼び手を追加しない。
+DETAIL.final.md の段 D (§1〜3・5〜7) と段 7 (§4・7) の決定をここに収録する。§2、縮め §2〜5、r3-1・r3-2、補い 2〜4 と合わせて読む。段 D の実装に段 7 で PowerMac の呼び手を接続した。模型は lan_bulk_vfs、像の受入は週次の ppc_bulk_vfs (7450・7455、未実施)。
 
 - sys/net/link_bulk.inc を link.c が取り込む。前景の同時 1 件で、両方向の 32 枠と転送状態はそれぞれ union で共用する。OPEN の N は 32、READ の枠は FIFO の空きと 32 の小さい方、WRITE は 32。OPENED で決めた枠は固定。空きなしは AGAIN。
 - link_bulk_start は path_len が 1〜255 の外、または offset + size が u32 に収まらなければ枠を選ぶ前に INVAL とし、rid を使わない。link_slot_pick と link_slot_commit は通常要求と共用。owner 0、LINK_H_BULK、req_acked=1、req_due=w_due=wlen=0。枠確定から 100 tick 無進捗で同世代なら HOSTDOWN、再同期は STALE。失効後は link_bulk_live が偽になり、次の開始で状態を初期化する。成否とも link_host_close で要求 rid の RELEASE を送り、RELACK まで枠を保留する。
@@ -919,4 +919,4 @@ DETAIL.final.md の段 D (§1〜3・5〜7) と段 7 (§4・7) の決定をここ
 - OPEN は次の巡で出し、同じ rid と本文で 200 ms ごとに再送。OPENED は初回だけ処理する。転送 ID を link_by_rid に渡さず、last_rx_tick を更新しない。進捗は初回 OPENED、新規 DATA (保存前の recv_bits の変化)、WRITE の ACK (base・recv_bits・done_bits の変化)、初回 CLOSED。重複と CLOSE 送信は期限を延ばさない。
 - READ の INLINE はその場で完了。通常は最終 ACK を NIC が受けるまで RUN に残る。次の巡で CLOSE(0) を送り 200 ms ごとに再送し CLOSED を待つ。待つ間も DATA・PROBE への ACK を優先し、その次の巡で CLOSE を出す。負の ACK はその場で終了。WRITE は bulk_tx_step が DATA・再送・PROBE・CLOSE を担当し、OPENED の失敗値を保持する。FAILED で status が 0 なら IO。link_bulk_poll は成功時だけ done を書く。
 - 段 7 は PowerMac の常駐 /host に限り、開始前に FIFO を排出し、AGAIN・HOSTDOWN・FULL を 100 tick まで待つ。進行中は net_link_backlog が無い時だけ待つ。J が 32768 B ごとに分け、READ の短い成功は EOF。WRITE は毎回 CREATE、TRUNC は指定時の先頭だけ。途中失敗・close 失敗は負。NOSYS でも旧経路へ戻さない。PC-98 は段 8。LIST の広告は利用者がなく取り下げる。PR と実機依頼に「ホストの道具を先に更新」と書く。
-- lan_bulk_link は実物の link と BulkLedger を模型の時計と NIC で結び、0・1・1024・1025・32768 B の READ、非零の同じ長さの WRITE、欠落・重複・最終 ACK 拒否からの回復、期限・再同期・番号衝突、部分書込みと失敗を照合する。
+- lan_bulk_link は実物の link と BulkLedger を模型の時計と NIC で結び、0・1・1024・1025・32768 B の READ、0 B を含む同じ長さの WRITE、欠落・重複・最終 ACK 拒否からの回復、期限・再同期・番号衝突、部分書込みと失敗を照合する。

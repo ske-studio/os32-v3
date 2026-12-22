@@ -252,8 +252,10 @@ static u32 mount_generation;
 void vfs_resource_stale_mount(void *ctx)
 {
     for (int i = 0; i < VFS_MAX_FS; i++)
-        if (mounts[i].in_use && mounts[i].fs_ctx == ctx)
+        if (mounts[i].in_use && mounts[i].fs_ctx == ctx) {
             mounts[i].refresh_pending = 1;
+            mounts[i].resource_valid = 0;
+        }
 }
 
 int vfs_resource_prepare(VfsOps *ops, void *ctx)
