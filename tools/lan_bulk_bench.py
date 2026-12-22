@@ -164,10 +164,24 @@ def foreground_trial(a, direction, dest):
     return sample
 
 
+def bench_command(a, args):
+    if a.port:
+        return [sys.executable, str(Path(__file__).with_name("rshell_serial.py")),
+                "--port", a.port, "--sfs-lan", "--timeout", str(a.timeout),
+                "cmd", "sfs run " + " ".join(args)]
+    cmd = [sys.executable, str(Path(__file__).with_name("rshell.py")),
+           "--transport", "lan", "--timeout", str(a.timeout)]
+    if a.endpoint:
+        cmd += ["--endpoint", a.endpoint]
+    return cmd + ["cmd", *args]
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--mode", required=True, choices=("baseline", "legacy", "bulk"))
-    p.add_argument("--stim", choices=("rshell", "gshell"))
+    route = p.add_mutually_exclusive_group()
+    route.add_argument("--stim", choices=("rshell", "gshell"), help="測定像専用の LAN 刺激")
+    route.add_argument("--port", help="serial port for sfs run over LAN (default: LAN rshell with mounted /host)")
     p.add_argument("--csv", required=True, type=Path)
     p.add_argument("--machine")
     p.add_argument("--nic")
@@ -198,14 +212,10 @@ def main(argv=None):
         writer = csv.DictWriter(f, FIELDS)
         writer.writeheader()
         for direction in (("baseline",) if a.mode == "baseline" else ("read", "write")):
-            cmd = [sys.executable, str(Path(__file__).with_name("rshell.py")),
-                   "--transport", "lan", "--timeout", str(a.timeout)]
-            if a.endpoint:
-                cmd += ["--endpoint", a.endpoint]
             trials = []
             dest = ""
             for trial in range(1, a.repeat + 1):
-                args = ["cmd", "lanbench", direction, "--repeat", "1"]
+                args = ["lanbench", direction, "--repeat", "1"]
                 if direction == "baseline":
                     args += ["--seconds", str(a.seconds)]
                 else:
@@ -221,7 +231,7 @@ def main(argv=None):
                 if a.stim:
                     sample = foreground_trial(a, direction, dest)
                 else:
-                    run = subprocess.run(cmd + args, stdout=subprocess.PIPE, text=True)
+                    run = subprocess.run(bench_command(a, args), stdout=subprocess.PIPE, text=True)
                     sample = rows(run.stdout if not run.returncode else "", 1, direction, a.bytes)[0]
                 if direction == "write" and not sample["result"]:
                     length = crc = 0

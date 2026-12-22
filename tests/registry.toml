@@ -3880,7 +3880,7 @@ id = "input_rshell_repeat"
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.3 予算と再予約" }
 subsystem = "input"
 level = "L1"
-sources = ["userland/shell/rshell.c", "userland/shell/shell.h", "userland/shell/serial_watchdog.c", "userland/shell/rshell_lan.c", "userland/shell/lanbench_session.c", "sys/net/link_notify.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/rshell_repeat.c"]
+sources = ["userland/shell/rshell.c", "userland/shell/shell.h", "userland/shell/serial_watchdog.c", "userland/shell/rshell_lan.c", "sys/net/link_notify.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/rshell_repeat.c"]
 environment = "linux-x86-cross"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -19000,11 +19000,13 @@ sources = ["userland/diag/lanbench.c", "userland/diag/lanbench_core.h", "lib/crc
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "偽時計での micro と既知 CRC、分割入出力、連番応答、CSV の個票と中央値・nearest-rank p95・最大、欠測と負の結果を照合"
+expect = "LAN・シリアルの起動引数、KDEBUG 無効の CSV、偽時計での micro と既知 CRC、分割入出力、連番応答、CSV の個票と中央値・nearest-rank p95・最大、欠測と負の結果を照合"
 limits = "実機速度と LAN の往復は測らない"
 gates = ["push", "main"]
 mutations = [
  { id = "unsent_period", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = "(stop - start + period - 1) // period", new = "(stop - start) // period", fail = "unsent periods omitted" },
+ { id = "serial_line", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = '"sfs run " + " ".join(args)', new = '"sfs", "run", *args', fail = "benchmark command mismatch" },
+ { id = "absent_clock", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = 'hz = ""', new = "hz = 0", fail = "non-debug CSV mismatch" },
  { id = "stim_missing", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = "if not missing:", new = "if delays:", fail = "missing stimulus accepted" },
  { id = "early_stop", config = "local", when = "after_build", replace = "userland/diag/lanbench.c", old = "if (out >= 0) bench_api->sys_close(out);\n    if (fd >= 0) bench_api->sys_close(fd);\n    uint64_t end = now(s);", new = "uint64_t end = now(s);\n    if (out >= 0) bench_api->sys_close(out);\n    if (fd >= 0) bench_api->sys_close(fd);", fail = "guest CRC or result code mismatch" },
  { id = "rank", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = "// 100 - 1", new = "// 100 - 2", fail = "percentile mismatch" },

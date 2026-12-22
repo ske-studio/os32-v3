@@ -54,3 +54,18 @@ cdinst ─ /cd0 ─ iso9660 ─ netcd ─ SFS block ─────┤ NIC 共�
 - [sys/net/link_notify.c](link_notify.md)
 - [sys/net/host_mailbox.c](host_mailbox.md)
 - [link_wire](link_wire.md)
+
+## LAN の転送測定
+
+通常像にもある命令 `lanbench` (PC-98 は `/usr/bin`、PowerMac は `/bin` にあり、シェルが名前で探す) で測る。ホスト側の公開ディレクトリを
+`/srv/os32` とした例。legacy はその中の lanbench.dat と lanwrite.dat を測定に使い、上書きする。
+
+```sh
+python3 tools/lan_bulk_bench.py --mode legacy --machine pc98 --nic lgy98 --sha "$SHA" --host-root /srv/os32 --csv legacy.csv
+```
+
+常駐の `/host` があれば LAN の rshell から直接起動する。常駐していない PC-98 では
+`--port COM1` などを足す。シリアルの rshell が `sfs run lanbench ...`
+を一行で受け取り、転送には LAN を使う。LAN の rshell は `sfs run` を受け付けない。
+非転送時は `--mode baseline` を使う。KDEBUG 無効時も個票と集計が出て、時計周波数と
+内部観測の欄は空になる。入力と表示の遅延は[測定像の手順](../kdebug/kdebug_module.md#lan-の転送中の応答を測る)に従う。

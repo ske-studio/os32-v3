@@ -64,6 +64,7 @@ impl Link {
         self.drop = self.drop.saturating_add((bytes.len()-n) as u32);
         if has_end(&self.body[..self.len], &self.id) { self.frozen = true; }
     }
+    #[cfg(feature = "lanstim")]
     /// The WM calls this only after the rectangle containing this ID reached VRAM.
     pub fn presented(&mut self, id: &[u8], active: bool, now: u32) {
         let mut line = Line { bytes: [0; REMOTE_GSERIAL_LINE_MAX as usize], n: 0 };
@@ -225,7 +226,7 @@ fn has_end(bytes: &[u8], id: &[u8]) -> bool {
     !rc.is_empty() && rc.iter().all(u8::is_ascii_digit)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "lanstim"))]
 mod tests {
     use super::*;
 

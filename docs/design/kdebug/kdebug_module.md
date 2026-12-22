@@ -74,3 +74,19 @@ python3 -B tools/ops/kselftest_hdd.py --artifact "$art" --sha "$sha" \
 - `kernel_primitives` は製品の i386 ASM と C で、0 長・端数・非整列のメモリ操作、重なりのある移動、符号なしバイト比較、文字列の切詰めと NUL 終端、10/16 進変換の長さと内容を確認する。専用 KHeap では 8 バイト整列、範囲外の要求の拒否、解放後の再利用・再結合、不正解放後にも全域を再利用できることを確認する。
 - `kernel_print` は PC-98 の kprintf を記録用コンソールにつなぐ。不完全な修飾は NUL で出力を終え、末尾の % と %% はそれぞれ % を一字出し、未知の指定子は指定子の文字を出す。PC/AT の前景色を可視の PC-98 色に直し、黒は白、既存の PC-98 色は表示ビットを立てる。
 - `boot_records` は人工の loader 情報で幾何・イメージ欄を復元し、主部のチェック語・ドライブの和・イメージのチェック語が壊れた場合の判定を確認する。起動ログは改行で終わるヘッダ、渡した本文、保持・破棄バイト数の末尾行をこの順に合成する。毎回の起動では loader 情報の採取・低位 magic の消去・有効な幾何とイメージ記録、ログ収集中・本文ありを確認する。
+
+## LAN の転送中の応答を測る
+
+PC-98 は `make TICK_PROBE_BUILD=1 all`、PowerMac は
+`make ARCH=ppc PLATFORM=powermac INPUT_MEASURE_DIAG_BUILD=1 FEATURE_KDEBUG=1 all`
+で測定用のカーネルとシェルを組み合わせる。カーネルだけの更新ではシェルに測定命令は入らない。
+
+[転送測定](../net/README.md#lan-の転送測定) のコマンドに `--stim rshell` または
+`--stim gshell` を付ける。対象のシェルの LAN 制御を有効にし、legacy では常駐の
+`/host` を使う。`--port` との併用はできない。
+
+測定像だけが LAN 内部命令 `lanstim begin` で試行を開始し、前景で最大 32 KiB ずつ進める。
+ホストは毎秒 20 回、rshell には `lanstim echo`、gshell には `lanstim present` を送る。
+gshell はタスクバー右端の 64×16 に連番を描き、VRAM への転送成功後に応答する。
+重なる時計は次の再描画で戻る。終了後は `lanstim result` で個票を回収する。
+モード変更や終了時には開いたファイルを閉じ、測定状態を破棄する。

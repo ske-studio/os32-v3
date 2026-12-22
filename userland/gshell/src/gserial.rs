@@ -115,7 +115,7 @@ pub fn open_lan(st: &mut GuiState, seconds: u32) {
     st.gserial.arm(st.now, seconds.min(TIMEOUT_MAX));
     reply_to(true, b"!", format_args!("ready v1"));
 }
-/// Advance G1, then release its borrow before executing a received command.
+#[cfg(feature = "lanstim")]
 unsafe extern "C" {
     fn lanbench_start(api: *const core::ffi::c_void, args: *const u8) -> i32;
     fn lanbench_step();
@@ -123,8 +123,10 @@ unsafe extern "C" {
     fn lanbench_report(buf: *mut u8, cap: u32) -> i32;
     fn lanbench_cancel();
 }
+/// Advance G1, then release its borrow before executing a received command.
 pub fn poll_lan(st: &mut GuiState) {
     if !st.gserial.lan_enabled { return; }
+    #[cfg(feature = "lanstim")]
     unsafe { lanbench_step(); }
     let mut bytes = [0; LINE_MAX + 2]; let mut len = 0;
     unsafe {
@@ -137,6 +139,7 @@ pub fn poll_lan(st: &mut GuiState) {
     if len != 0 { receive_line(st, &bytes[..len]); }
 }
 pub fn shutdown_pending(st: &GuiState) -> bool {
+    #[cfg(feature = "lanstim")]
     unsafe { lanbench_cancel(); }
     unsafe { (*core::ptr::addr_of_mut!(LINK)).as_mut()
         .is_some_and(|link| link.shutdown_pending(st.now.wrapping_mul(10))) }
@@ -277,6 +280,7 @@ pub(crate) fn px_available(st: &GuiState) -> bool {
 }
 
 fn execute(st: &mut GuiState, id: &[u8], body: &[u8]) {
+    #[cfg(feature = "lanstim")]
     if st.gserial.lan {
         if let Some(args) = body.strip_prefix(b"lanstim begin ") {
             let mut line = [0; LINE_MAX + 1];

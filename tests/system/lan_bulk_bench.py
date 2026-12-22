@@ -84,6 +84,28 @@ def verify(config):
         if len(records) != 1 or records[0]["id"] != ident or records[0]["received"] is None:
             raise Failure("stimulus confirmation missing")
     with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "trial.csv"
+        command = ["lanbench", "baseline", "--repeat", "1", "--seconds", "10"]
+        output = ("sfs start\n> sfs run " + " ".join(command) + "\n"
+                  "trial=1 op=3 offset=0 cold=0 elapsed_us=123 empty_us=0 bytes=0 crc32=0 result=0\r\n"
+                  "exit 0\nsfs stats\n")
+        for options, expected in [
+            (["--port", "COM1"], ["rshell_serial.py", "--port", "COM1", "--sfs-lan",
+                                   "--timeout", "42", "cmd", "sfs run " + " ".join(command)]),
+            (["--endpoint", "test"], ["rshell.py", "--transport", "lan", "--timeout", "42",
+                                      "--endpoint", "test", "cmd", *command]),
+        ]:
+            with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, output)) as run:
+                rc = bench.main(["--mode", "baseline", "--machine", "pc98", "--nic", "nic",
+                                 "--sha", "abc", "--repeat", "1", "--timeout", "42", "--csv", str(path), *options])
+            argv = run.call_args.args[0]
+            if [Path(argv[1]).name, *argv[2:]] != expected:
+                raise Failure("benchmark command mismatch")
+            records = list(csv.DictReader(path.read_text().splitlines()))
+            if (rc or [r["kind"] for r in records] != ["trial", "median", "p95", "max", "min"]
+                    or records[1]["elapsed_us"] != "123"
+                    or any(r[k] for r in records for k in ("tick_hz", "probe_elapsed_us", *PROBE[1:]))):
+                raise Failure("non-debug CSV mismatch")
         for verdict in ("pass", "fail", "indeterminate"):
             sample = dict(result=0, elapsed_us=1, payload_Bps=0, bytes=0, latency_verdict=verdict)
             with patch.object(bench, "foreground_trial", return_value=sample):
