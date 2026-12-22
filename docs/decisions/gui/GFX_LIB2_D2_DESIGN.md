@@ -68,7 +68,7 @@ display_fmt と transfer_fmt は packed では同形式。write=0 は DRAW→帯
 |Trident head 0、SHADOW・DIRECT、I/565/XRGB|独立 S|device.mode.display の V|通常 S。D と表示の pitch/base を別々に使う。DRAW は SHADOW でも DIRECT でも S に置き、VRAM に私有の V を持たない。DRAW 宛の描画は SW、確定は S→表示 V の CPU 行転送。|
 |GF RAM、enabled head ごとの I/565/XRGB|独立 S（RAM 描画用）|その head の実 scan、home off=0 または予約 V|S/V/G。off=0 は検証済み CPU 窓＋同期、予約 V は HOSTDATA→fence。幅・cpp・src/dst pitch は実 mode から得る。head 1 に head 0 の選択先を使わない。|
 |GF DIRECT、同形式|独立 S（K1b の間。RAM の行と同じ。D を V に置く形は詳細3 の段 D で、§5 の「K1b GF 表示の一覧の埋め」(1)）|raw DISPLAY=home の面（enter の直後はこれが front。通常の V に切り替えた後の front は head_info の scanout_sid の V）、raw CLIENT は従来の意味|D は 0 で始まり、front を読まない（画面は最初の present まで前のまま）。確定は RAM の行と同じ（home は検証済み CPU 窓＋同期、予約 V は HOSTDATA→fence）。D を V に置いた時の非可視 V と front V の適合時 COPY は詳細3 の段 D から。GET は常に D。|
-|of_fb head 0、firmware INDEX8|独立 S shadow|saved は確定番号、物理 FB は固定 CLUT の索引|通常 S。saved の論理 pitch は幅。物理 pitch と origin は表示側だけに適用。同期全面コピーの flip は SW。bind は、backend が既に持つ saved（sys/dev/video/of_fb/backend_of_fb.c）をそのまま確定画像として使い、書き換えない。|
+|of_fb head 0、firmware INDEX8|独立 S shadow|saved は確定番号、物理 FB は DAC の書き手があれば同じ番号、無ければ固定 CLUT の索引|通常 S。saved の論理 pitch は幅。物理 pitch と origin は表示側だけに適用。同期全面コピーの flip は SW。bind は、backend が既に持つ saved（sys/dev/video/of_fb/backend_of_fb.c）をそのまま確定画像として使い、書き換えない。|
 
 旧 gfx_*・raw CLIENT/DISPLAY は従来の backing と確定経路を使用。SHADOW の両 alias が同じ CLIENT を指しても D と重ならない。各 present はそれぞれの元から確定先だけを更新し、相手の未確定内容を保存する。Cirrus は VIS・旧 CLIENT・pattern と別の VRAM 範囲を予約し、通常 bind の確保不能は NOSPC。私有 V は 1 つで、旧 D を持ったままの次の bind は NOSPC（一時の S は持たない。製品では旧 D の解放が次の bind の成功より必ず先で、旧 D を持ったまま bind に届くのは LOST の間の公開 mode_set の準備だけ。§5 の「K1b Cirrus・Trident の一覧の埋め」(2)）。GF の DIRECT の V の候補（次の段落）は K1b の間は使わず、GF の DRAW も常に S（Trident と同じ。2026-12-10、§5 の「K1b GF 表示の一覧の埋め」(1)）。
 
@@ -91,7 +91,7 @@ K1b の間、GF の D は S だけで、確保不能は NOSPC。次は詳細3 �
 |Cirrus|検出した WAB の head 0、固定接続、EDID 取得不可。|DAC のみ。gamma・DPMS の公開物理路なし。|wait の物理路なし、独立したページ flip 不可。raw CLIENT と DRAW は各非表示面から BLT present。|
 |Trident 9682|head 0。DDC1 の1試料は EDID block でない（sys/dev/video/trident/ddc1.c（tri_ddc1_read））。|gamma 未結線。DPMS は sys/dev/video/trident/dpms.c（trident_dpms_set） と sys/dev/video/trident/backend_trident.c（tri_hal_dpms） の有効な状態のみ物理。|sys/dev/video/trident/video.c（video_vblank） の内部待ちは公開 wait 未結線。現在の scan に同期提示、物理 flip の hook なし。|
 |GF 0221|sys/dev/video/geforce/gf_v2_enum.c（gf_v2_enum_head・gf_v2_edid） の head 状態、DCB route/head_mask と DDC の有効 block。未接続・読出し不能を合成しない。|sys/dev/video/geforce/display/gamma.c（gf4_lut_load・gf4_gamma） の enabled TrueColor ramp、INDEX8 は palette。DPMS は route の実装・結果に従う。|sys/dev/video/geforce/gf_v2_display.c（gf_v2_flip・gf_v2_flip_done・gf_v2_vblank_wait） の有効 head の待ちと実 front 切替。着地確認・期限内の復帰を公開口に結ぶ。|
-|of_fb|firmware から得た単一 head/固定 mode、EDID 取得不可。|可変 DAC・gamma・DPMS 不可。INDEX 色は SW 再写像。|物理 vblank/flip 不可。flags=0 の全面コピーは SW flip、vblank 指定は NOSYS（sys/dev/video/of_fb/of_fb_v2.c（shim_flip））。|
+|of_fb|firmware から得た単一 head/固定 mode、EDID 取得不可。|gamma・DPMS 不可。INDEX 色は、DAC の書き手があれば DAC へ直に、無ければ SW 再写像 ([PowerMac の実パレット](../ppc/PPC_PALETTE_DESIGN.md))。|物理 vblank/flip 不可。flags=0 の全面コピーは SW flip、vblank 指定は NOSYS（sys/dev/video/of_fb/of_fb_v2.c（shim_flip））。|
 
 |公開値（未使用欄・reserved は0。ModeInfo の末尾の scan_pool は別で、下の mode_get の段）|固定接続（PEGC/Cirrus/Trident/of_fb）|GF|
 |---|---|---|
@@ -162,7 +162,7 @@ SDK は mode_set が返った後、まず世代を確かめる。既存の gfx2_
 |---|---|---|
 |PEGC/GF INDEX8|256、0/16/240|RGB888、M=255。GF は enabled INDEX8 head 全部に同じ更新を完了させる。|
 |Cirrus/Trident INDEX8|256、0/16/240|M=63。RGB888 各成分 c を q=(c*M+127)/255 に一度だけ丸め、DAC に q を書く。論理表は (q*255+M/2)/M。丸めるのは HAL で、提供者は実効値を受ける（下の「shim で登録した提供者の RGB888 の口」）。|
-|of_fb INDEX8|256、0/16/240|要求 RGB888 を保存し palette_get で返す。実効 RGB は固定 CLUT 上の二乗距離最小、同距離は最小索引。GET は番号。確定済み saved だけを再写像。|
+|of_fb INDEX8|256、0/16/240|要求 RGB888 を保存し palette_get で返す。実効 RGB は、DAC の書き手があれば要求の色 (DAC の精度まで)、無ければ固定 CLUT 上の二乗距離最小、同距離は最小索引。GET は番号。書き手が無い時は確定済み saved だけを再写像。|
 |565/XRGB|0、0/0/0|物理 palette/lease の非空更新は NOSYS。GX 通常 INDEX8 の既定論理256色は先頭16色=既定 RGB444×17、残り黒。|
 
 色数照会は段0 A gfx2_palette_get の first=count=0、rgb=NULL で N を返す。enter で提供者が初期化した全色を session の表に取り込む（表は adapter に 1 つ。下の段）。新設の session 更新に raw gfx2_palette、WM palette_replace、移行中の旧 gfx_set_palette/gfx_lease_palette（提供者の apply_palette が NULL の間は今のコードのまま、下の段）を接続し、旧89は同表を最近 RGB444 に戻す（成分ごとに (c+8)/17。詳細1 §2.4）。旧入力のみ ×17（各成分の下位 4 bit を取ってから。今の旧口と同じ、詳細1 §2.4）。owner/grant→全範囲/値検証→要求の範囲を提供者の palette の口で適用（旧 lease の復元分と新 lease の適用分を重ねた表は WM が作って渡す。head は選ばない。GF は enabled の全 INDEX8 head に同じ値を書く）→詳細5 の層の再表示→表を確定（kernel は通知を送らない。lease の交換と通知は、欄31 が 0 で戻った後の WM、詳細8 §2.5）。完了点はこの 1 つで、全対象 head の書込みと層の再表示が終わった後。その前に DAC・LUT の書込みか層の再表示が失敗したら、色の影を旧のままにして、その rc を返す。INVAL・NOSYS・BUSY・NOSPC 以外の負 rc は装置の故障で、HAL が gfx2_adapter_lost を呼ぶ（詳細1 §2.3 と同じ規則。apply_palette を持たない提供者の枝にこの 2 分けを入れるのは K1b GF 表示の段で、GeForce の head の書込みの負は IO。§5 の「K1b GF 表示の一覧の埋め」(2)）。先に書いた head の DAC は戻さない。色の巻戻しの像は持たない。旧 void の失敗は旧値を保って戻るだけ。GF 内部の palette cache も成功と同時に公開する。
@@ -815,7 +815,7 @@ Cirrus の段の製品の変異は 11 件と HAL の行 1 件（実装者の 8 �
 |GF の enter の初期色と旧口の後追い|同じファイル（gf_v2_enter_palette・gf_v2_cache_palette）|enter は INDEX8 の head の LUT の記録を cache と影へ。後者は旧口が変えた範囲を cache へ写すだけ。|
 |GF の旧口|sys/dev/video/geforce/backend_geforce.c（geforce_set_palette）|video_palette → sys/dev/video/geforce/display/palette.c の gf_display_palette が head 0 にだけ gf4_palette_set。成功の後に cache への写し。負は geforce_fail。|
 |GF の表|backend_geforce.c（geforce_backend_ops・geforce_modes）|native_ops＝&gf_draw_ops、native_provider＝&gf_v2_inst。v1 の mode の表は 1 件で dac_bits＝VIDEO_RGB_BITS＝8（sys/include/video_service.h）。|
-|of_fb の適用の口|sys/dev/video/of_fb/backend_of_fb.c（of_fb_apply_palette）|門なし。番号ごとに固定 CLUT の最近の番号へ写し（map_color・nearest_clut。同距離は最小索引）、写像が 1 つでも変わったら saved の全面を再提示（repaint_palette）。v2 の palette に結線済み（sys/dev/video/of_fb/of_fb_v2.c の of_fb_v2）。|
+|of_fb の適用の口|sys/dev/video/of_fb/backend_of_fb.c（of_fb_apply_palette）|門なし。DAC の書き手があれば色をそのまま渡して終わる。無ければ番号ごとに固定 CLUT の最近の番号へ写し（map_color・nearest_clut。同距離は最小索引）、写像が 1 つでも変わったら saved の全面を再提示（repaint_palette）。v2 の palette に結線済み（sys/dev/video/of_fb/of_fb_v2.c の of_fb_v2）。|
 |of_fb の旧口|同じファイル（replace_palette・of_fb_palette・of_fb_restore_palette）|replace_palette の門は fb.palette_allowed（復帰の側は門なし）。門の実体は display_provider_present_ok（display_provider.c。結線は display_provider_boot_reserve）。|
 |of_fb の表|同じファイル（of_fb_bind・gfx_backend_of_fb）|mode の dac_bits は 0（HAL は丸めない）。native_provider＝&gfx_backend_of_fb、v2＝&of_fb_v2。|
 |部品と核の組|sys/kern/module/module_image.c（module_image_header）|geforce.mod は像の CRC（sys/platform/pc98/module_pair.c の platform_module_pair）で核と組になり、違えば MODULE_PAIR_MISMATCH。|
@@ -853,14 +853,14 @@ Cirrus の段の製品の変異は 11 件と HAL の行 1 件（実装者の 8 �
 **(3) of_fb の apply_palette。**
 
 - 結線。display_provider.c に of_fb_session_palette（PEGC の pegc_session_palette と同じ「provider＝GfxBackend の v2->palette へ渡すだけ」）を足し、of の行の末尾に .apply_palette を置く（変異 gfx2_of_scan_pool の目印「.scan_pool = GFX2_POOL_SYSMEM, .driver」を崩さない）。関数の置き場は display_provider_for の前（gfx2_session_switch の runner が「int display_provider_set_palette(」から後ろを切り出して使うので、その範囲に入れない）。v2 の palette を経由するのは、既存の gfx2_of_session が v2 の表の palette を包んで復帰の色（範囲・表・その時点の grant）を観測しているため（観測を製品の入口に置いたまま fixture を変えない）。
-- of_fb の部品（backend_of_fb.c・of_fb_v2.c・of_fb_draw.c）は直さない。可変 DAC が無いので、色を当てる手は今の of_fb_apply_palette の SW 再写像のまま（番号 → 固定 CLUT の最近の番号、写像が変わった時だけ確定済みの saved の全面を再提示）。native 表の palette は空のまま（v2 の palette が既に実効値の口）。dac_bits が 0 なので HAL は丸めず、GET（影）は要求値。
+- of_fb の部品（backend_of_fb.c・of_fb_v2.c・of_fb_draw.c）は直さない。色を当てる手は of_fb_apply_palette。DAC の書き手があれば DAC へ直に書き、無ければ SW 再写像（番号 → 固定 CLUT の最近の番号、写像が変わった時だけ確定済みの saved の全面を再提示）。書き手の設計は [PowerMac の実パレット](../ppc/PPC_PALETTE_DESIGN.md)。native 表の palette は空のまま（v2 の palette が既に実効値の口）。dac_bits が 0 なので HAL は丸めず、GET（影）は要求値。
 - 旧口の門。of_fb の旧口は「公開の init が済んだ表示の持ち主で、adapter が OK で世代が同じ」時だけ色を変える（display_provider_present_ok。文字画面が同じ framebuffer に出る機種なので、init していない呼び手に写像を変えさせない）。apply_palette を結ぶと旧 gfx_set_palette/gfx_lease_palette は of_fb_palette を通らなくなるので、この門を HAL の旧 gfx_set_palette/gfx_lease_palette の apply_palette の枝へ移す。機種の口は新設の DISPLAY_V1_PALETTE_OK()（PowerMac は display_provider_present_ok()、PC-98 は 1。既存の DISPLAY_V1_PUBLIC_INIT_OK と同じ置き方）。閉じている時、旧 gfx_lease_palette は BUSY、旧 gfx_set_palette は何も書かずに戻る（今と同じ）。旧 gfx_lease_palette は門の前に lease の範囲の確かめ（gfx_lease_palette が提供者の query から取る。of_fb と GeForce は 16 番から 240 件）が有り、範囲の外の番号は門に届かず INVAL（今と同じ）。親の復帰は門を通らない（gfx2_palette_update を直に呼ぶ。今と同じ）。PC-98 の旧口は今のとおり門なし（(9)）。
 
 利用者から見える振る舞い（この段の後。右端は今との違い）。
 
 |振る舞い|PEGC|Cirrus・Trident|GeForce|of_fb|今の GeForce・of_fb との違い|
 |---|---|---|---|---|---|
-|公開の RGB888 の更新と GET|DAC 8 bit。GET は要求値。|DAC 6 bit。GET は実効値。|全 INDEX8 head の LUT 8 bit。GET は要求値。|固定 CLUT の最近の番号へ再写像して再提示。GET は要求値。|無し。|
+|公開の RGB888 の更新と GET|DAC 8 bit。GET は要求値。|DAC 6 bit。GET は実効値。|全 INDEX8 head の LUT 8 bit。GET は要求値。|DAC の書き手があれば DAC へ直に、無ければ固定 CLUT の最近の番号へ再写像して再提示。GET は要求値。|無し。|
 |旧 gfx_set_palette/gfx_lease_palette（4 bit）|×17 にして同じ 1 本。|同じ 1 本（M=63 の丸め）。|同じ 1 本。全 INDEX8 head。|同じ 1 本。門は今のまま。|GF は (b)(c)。値は両方とも今と同じ（(4)）。|
 |raw の親が子から戻る|256 件・8 bit が戻る。|同じ（実効値）。|同じ。|同じ（親の像が親の写像で出る）。|今は先頭 16 色・4 bit だけ。|
 |binding の親が子から戻る|256 件。|256 件。|256 件。|256 件。|無し（今も 256 件）。|

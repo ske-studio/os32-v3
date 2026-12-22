@@ -15,6 +15,7 @@ C_TESTS = \
 	userland/diag/gxlayer.c \
 	userland/diag/gxcur.c \
 	userland/diag/gxfull.c \
+	userland/diag/paldac.c \
 	userland/diag/hwscroll_probe.c \
 	userland/diag/gfx200_test.c \
 	userland/diag/gfx_demo200.c \

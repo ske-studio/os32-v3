@@ -42,7 +42,7 @@
 
 |利用者の入口|PC-98（4面、PEGC、Cirrus、Trident、GF）|PowerMac G4（of_fb）|
 |---|---|---|
-|同じ GX で SET、image/move/show、部分 present、OFF|共通の画素と負 rc。最終出力だけを4面番号、DAC、packed front または検出済み HW 面へ送る。|同じ画素と負 rc。論理番号から固定 CLUT へ写し、保護行を除いて firmware FB へ送る。|
+|同じ GX で SET、image/move/show、部分 present、OFF|共通の画素と負 rc。最終出力だけを4面番号、DAC、packed front または検出済み HW 面へ送る。|同じ画素と負 rc。論理番号を、DAC の書き手があればそのまま、無ければ固定 CLUT へ写し、保護行を除いて firmware FB へ送る。|
 
 既存 HAL の caller と確定経路を両 CPU で共有する。専有4面の番号と端ビットは詳細1、packed/scan/flip と firmware FB は詳細2が所有する。詳細5は各装置の選択・モード設定を重複実装しない。
 
@@ -149,7 +149,7 @@ move は全 i32 を受ける。show は 0・1 のほか INVAL、画像なしの 
 
 ## 2.1　確定下絵と合成の境目
 
-各 binding は一つの論理確定画像 B を所有する。DRAW と B は別の像で、B と可視状態は head 別（置き場は下の「B の持ち主」）。B は最終色変換前の確定番号または packed 画素。物理 front は B の表示先。4面は提供者内で番号を読み出し端ビットを保存する。of_fb は論理番号を持ち、固定 CLUT 変換と保護行の加算を出力時に一度行う。
+各 binding は一つの論理確定画像 B を所有する。DRAW と B は別の像で、B と可視状態は head 別（置き場は下の「B の持ち主」）。B は最終色変換前の確定番号または packed 画素。物理 front は B の表示先。4面は提供者内で番号を読み出し端ビットを保存する。of_fb は論理番号を持ち、保護行の加算と、DAC の書き手が無い時の固定 CLUT 変換を出力時に一度行う ([PowerMac の実パレット](../ppc/PPC_PALETTE_DESIGN.md))。
 詳細2 §2.4 の dirty bitset は binding が所有。DRAW は head ごとに 1 枚で、成功通知（rows、submit の完了を含む）の先はその DRAW の binding の bitset の 1 つ。clean は present 先の bitset のみ。bind/flip は選択 scan の backing 識別子・byte 範囲を全兄弟の現在および保留 scan と比較し、重複なら予約・物理発行前 BUSY。候補は着地または取消確認まで保留として扱う。
 of_fb は全論理画面分の B（HAL が持つ）と合成済み番号 saved（提供者が持つ今の 1 枚）を別に持つ。front_row は変更 lane だけを saved に入れ、端の物理語は隣接 lane を saved から選んで CLUT 写像、保護 lane は現物、padding は保存。origin・保護行は詳細2 §2.4 の規則。OSRI は OSRI_VIEWER_DESIGN §6 の通常転送と leave に従う。
 

@@ -38,7 +38,10 @@ sdk/kapi_target_ppc.py の gfx 群は 7 口。gshell/src/wm.rs は set/get_palet
     gfx_backend_of_fb.present_rect → of_fb_present → of_fb_copy
 
 of_fb_copy は左右をワード境界へ広げ、隣画素も RAM から取得し、pitch と protected_rows を守って native store する。gshell に VRAM を渡さない。query の実寸で合成し、字体は既存の ShellService / KCG と kernel/console の供給口で取得する。
-backend_of_fb.c:palette は空、query の貸出範囲も空。set の成功を shadow だけで判定すると窓の色が一致しない。機種側で boot 中に既知の固定 CLUT を設定・保存し（rh_observe.c の color! の引数順を参照）、backend にその RGB 表を渡す案とする。論理 index→固定 CLUT の最近色を 256 byte に保持、初期は恒等。palette(first,count,rgb) で対応を更新し、変更時は既存 shadow の表示領域を再転送。of_fb_copy は転送時だけ各 byte を変換し、恒等時は既存高速経路を使う。set/get の論理値を共通 palette と一致させる。query は実装済みの貸出範囲だけ報告。固定 CLUT 設定失敗時は prepare で GUI 不可とし CUI を保持する。
+v1 と V2 は論理色を更新する。起動中に 256 色の CLUT を確立できない場合は CUI を保つ。
+[実パレット](PPC_PALETTE_DESIGN.md)の書き手を登録できた場合は DAC に即時反映する。
+未登録・登録失敗時は論理 index を固定 CLUT の最近色に対応させ、対応が変われば shadow を再転送する。
+256 色の貸出範囲は index 16〜255。leave でこの範囲を戻し、入り直しでは起動時の全色を再送する。
 
     present 可 = 有効な adapter && 初期化時の世代 == 現世代
                  && 初期化時の owner == 描画を実行する owner

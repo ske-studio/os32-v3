@@ -638,6 +638,7 @@ OWN_BUILD_ROLE += sys/kern/exec/absent/exec_surface.c|feature-disabled exec hook
 OWN_BUILD_ROLE += sys/kern/font_guard_fixture.c|diagnostic build or standalone test fixture
 OWN_BUILD_ROLE += sys/kern/kdebug/snd_gap.c|SND_GAP_BUILD diagnostic
 OWN_BUILD_ROLE += userland/diag/mpegc.c|PowerMac gfxdiag-mpeg diagnostic
+OWN_BUILD_ROLE += userland/diag/paldac.c|PowerMac palette acceptance image
 OWN_BUILD_ROLE += userland/diag/snd_gap/main.c|SND_GAP_BUILD foreground exporter
 # Private diagnostic record layout shared with the userland snd_gap exporter.
 OWN_CONTRACT += sys/include/snd_gap_contract.h|common

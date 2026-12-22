@@ -213,7 +213,7 @@ $(PPC_USER_OUT)/osriview.o: userland/cmds/osriview.c $(SDK_KAPI_HDR) | $(PPC_USE
 $(PPC_USER_OUT)/learnprb.o: userland/diag/learn_probe.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
-$(addprefix $(PPC_USER_OUT)/,gfx2ext.o gxlayer.o gxcur.o gxfull.o): $(PPC_USER_OUT)/%.o: userland/diag/%.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+$(addprefix $(PPC_USER_OUT)/,gfx2ext.o gxlayer.o gxcur.o gxfull.o paldac.o): $(PPC_USER_OUT)/%.o: userland/diag/%.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
 $(PPC_USER_OUT)/gxcur.elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(PPC_GFX2)
@@ -222,7 +222,7 @@ $(addprefix $(PPC_USER_OUT)/, \
 	gfx2prob.elf \
 	surfprob.elf \
 	v89probe.elf): $(PPC_GFX2)
-$(PPC_USER_OUT)/gxfull.elf $(PPC_USER_OUT)/gfx2ext.elf $(PPC_USER_OUT)/gxlayer.elf: $(PPC_GFX2)
+$(PPC_USER_OUT)/paldac.elf $(PPC_USER_OUT)/gxfull.elf $(PPC_USER_OUT)/gfx2ext.elf $(PPC_USER_OUT)/gxlayer.elf: $(PPC_GFX2)
 
 $(PPC_USER_OUT)/gfxdiag.o: userland/system/gfxdiag.c userland/system/gfxdiag_mpeg.h $(SDK_KAPI_HDR) \
         sdk/include/os32/os32_gfx2_video.h sdk/include/os32/os32_gfx2_mpeg.h | $(PPC_USER_OUT)
@@ -266,14 +266,14 @@ PPC_USER_APPS += \
 	$(PPC_USER_OUT)/memstat \
 	$(PPC_USER_OUT)/atadeny \
 	$(PPC_USER_OUT)/learnprb
-$(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.elf: $(PPC_USER_CRT) $(PPC_USER_OUT)/%.o $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
+$(PPC_USER_OUT)/paldac.elf $(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.elf: $(PPC_USER_CRT) $(PPC_USER_OUT)/%.o $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
 	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(filter $(PPC_CLIENT_LIB) $(PPC_GFX2),$^) $(PPC_USER_LIBS)
 
 ifeq ($(IMAGE),powermac)
 PPC_USER_APPS += $(PPC_USER_OUT)/sndl_test
 endif
 PPC_USER_APPS += $(PPC_USER_OUT)/mpegrs
-$(addsuffix .raw,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.raw: $(PPC_USER_OUT)/%.elf
+$(PPC_USER_OUT)/paldac.raw $(addsuffix .raw,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.raw: $(PPC_USER_OUT)/%.elf
 	$(OBJCOPY) -O binary $< $@
 
 $(PPC_USER_OUT)/gfxdiag.bin: $(PPC_USER_OUT)/gfxdiag.raw $(PPC_USER_OUT)/gfxdiag.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
@@ -282,8 +282,8 @@ $(PPC_USER_OUT)/gfxdiag.bin: $(PPC_USER_OUT)/gfxdiag.raw $(PPC_USER_OUT)/gfxdiag
 $(addsuffix .bin,$(PPC_MPEG_APPS)): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf --gfx
 
-$(addsuffix .bin,$(filter-out $(PPC_USER_OUT)/gfxdiag $(PPC_MPEG_APPS),$(PPC_USER_APPS))): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
-	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf $(if $(filter gxfull osriview,$*),--gfx) $(if $(filter osriview,$*),--cui-only)
+$(PPC_USER_OUT)/paldac.bin $(addsuffix .bin,$(filter-out $(PPC_USER_OUT)/gfxdiag $(PPC_MPEG_APPS),$(PPC_USER_APPS))): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf $(if $(filter paldac gxfull osriview,$*),--gfx) $(if $(filter osriview,$*),--cui-only)
 
 $(PPC_USER_OUT)/osriview.bin: build/ppc-user.mk
 
@@ -484,8 +484,8 @@ $(PPC_TERM_DIR)/sh.bin: $(PPC_USER_OUT)/sh.raw $(PPC_USER_OUT)/sh.elf sdk/mkos32
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/sh.elf --stack 65536 --heap 131072 --launcher
 
 -include $(PPC_SH_OBJ:.o=.d) $(PPC_SH_RT:.o=.d)
--include $(PPC_USER_OUT)/fp_probe.d $(PPC_USER_OUT)/fp_probe_asm.d
+-include $(PPC_USER_OUT)/paldac.d $(PPC_USER_OUT)/fp_probe.d $(PPC_USER_OUT)/fp_probe_asm.d
 -include $(PPC_USER_CRT:.o=.d) $(addsuffix .d,$(PPC_USER_APPS))
 # Flag/provider changes must rebuild old shell objects (notably stdout's ABI).
-$(PPC_USER_CRT) $(addsuffix .o,$(PPC_USER_APPS)) $(PPC_SH_OBJ) $(PPC_SH_RT) $(PPC_USER_OUT)/fp_probe.o $(PPC_USER_OUT)/fp_probe_asm.o: build/ppc-user.mk
+$(PPC_USER_CRT) $(addsuffix .o,$(PPC_USER_APPS)) $(PPC_SH_OBJ) $(PPC_SH_RT) $(PPC_USER_OUT)/fp_probe.o $(PPC_USER_OUT)/paldac.o $(PPC_USER_OUT)/fp_probe_asm.o: build/ppc-user.mk
 endif

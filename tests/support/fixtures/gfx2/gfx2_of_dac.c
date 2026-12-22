@@ -65,4 +65,22 @@ static void check_dac(int which)
     check(of_io.stores == 960, "DAC leave range");
     for (unsigned i = 16; i < 256; ++i)
         expect_color((i-16)*4, i, i >> 2, 32, 0);
+
+    for (unsigned fg = 0; fg <= 255; fg += 255) {
+        boot_colors.foreground = fg;
+        boot_colors.background = 255 - fg;
+        for (unsigned i = 0; i < 256; ++i) {
+            unsigned v = fg ? i : 255 - i;
+            clut[i][0] = (v >> 5) * 255 / 7;
+            clut[i][1] = ((v >> 2) & 7) * 255 / 7;
+            clut[i][2] = (v & 3) * 85;
+        }
+        of_io.stores = 0;
+        of_fb_enter_frame();
+        check(of_io.stores == 1024, "DAC re-entry");
+        for (unsigned i = 0; i < 256; ++i)
+            expect_color(4*i, i, clut[i][0] >> 2, clut[i][1] >> 2, clut[i][2] >> 2);
+        of_io.stores = 0;
+        gfx_backend_of_fb.leave();
+    }
 }
