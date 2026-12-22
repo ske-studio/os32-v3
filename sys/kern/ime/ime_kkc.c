@@ -154,6 +154,11 @@ static int read_table(void)
 {
     int fd = vfs_open(TABLE_PATH, KAPI_O_RDONLY);
     if (fd < 0) return 0;
+    /* Only kkc.dic is pinned: a sync since boot may have replaced this file. */
+    if (vfs_get_size(fd) != table_bytes) {
+        vfs_close(fd);
+        return 0;
+    }
     int n = vfs_read_fd(fd, P2V(large.phys), table_bytes);
     vfs_close(fd);
     return n == (int)table_bytes;

@@ -7,6 +7,7 @@
 extern u8 dic[], con[], endcon[];
 static u8 pool[540 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 static int used, fail_pages, available = 2000;
+static u32 con_grown;
 static int missing, protect, pinned, reads, fail_read;
 static u8 *files[] = { NULL, dic, con };
 static int opened[3];
@@ -50,7 +51,7 @@ void vfs_close(int fd)
 }
 int vfs_fd_set_protect(int fd, int on) { protect = fd == 1 && on; return 0; }
 int vfs_fd_set_pinned(int fd, int on) { pinned = fd == 1 && on; return 0; }
-u32 vfs_get_size(int fd) { return fd == 1 ? con - dic : endcon - con; }
+u32 vfs_get_size(int fd) { return fd == 1 ? con - dic : endcon - con + con_grown; }
 int vfs_seek(int fd, int offset, int whence) { return pos[fd] = offset; }
 int vfs_read_fd(int fd, void *buf, u32 n)
 {
@@ -148,6 +149,13 @@ int probe(void)
         ime_kkc_close(1);
     }
     missing = 0;
+    ime_kkc_boot();
+    CHECK(level == 2);
+    con_grown = 1024;   /* Replaced between boot and the first ON. */
+    ime_kkc_ensure();
+    CHECK(level == 1 && !opened[2] && kkc_exact(P2V(small.phys), (const u8 *)"きょう", 9) > 0);
+    con_grown = 0;
+    ime_kkc_close(1);
     dic[4]++;
     ime_kkc_boot();
     CHECK(!level && !used && !opened[1]);

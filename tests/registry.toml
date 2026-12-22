@@ -19723,6 +19723,7 @@ gates = ["push", "main"]
 mutations = [
     { id = "large_alloc", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_kkc.c", old = "free < need || !reserve(&large, n)", new = "free < need || (reserve(&large, n), 0)", fail = "KKC host mismatch" },
     { id = "stale_dict", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_suspend.c", old = "ime_kkc_close(0);", new = "(void)0;", fail = "KKC host mismatch" },
+    { id = "stale_table", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_kkc.c", old = "if (vfs_get_size(fd) != table_bytes) {", new = "if (0) {", fail = "KKC host mismatch" },
 ]
 
 [[check]]
@@ -19746,14 +19747,13 @@ mutations = [
 
 [[check]]
 id = "kkc_quality"
-x86_seconds = { pc98 = 60 }
+x86_seconds = { pc98 = 10 }
 spec = { path = "docs/design/lib/os32_kkc.md", section = "第一候補の回帰" }
 subsystem = "input"
 level = "L1"
 sources = ["lib/os32_kkc/src", "tools/kkc_build.py", "tools/fep_to_sqlite.py", "assets/mozc", "tests/support/fixtures/kkc_quality"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
-weekly_only = ["pc98"]
 needs = []
 expect = "配布用連接表の全升と 275 件の第一候補・文節末尾を照合"
 limits = "学習なしのホスト変換。鍵操作と未知の文の合否は含まない"
