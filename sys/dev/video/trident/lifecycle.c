@@ -222,6 +222,7 @@ static int return98(struct trident_device *d, bool close)
         second = restore_lock(d);
         third = disable(d);
     }
+    trident_route_restore_text();
     d->active = false; /* state_restore requires vtSema until it returns */
     d->returning = false;
     d->leave_done = !close;

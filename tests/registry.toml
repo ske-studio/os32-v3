@@ -17543,12 +17543,11 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "CUI だけで ID 1・3・5 を描画し、全画素と余白、連続 5 秒・単独 10 秒、STOP と失敗時の停止・入力排出・復帰順、各 phase の rc と結果件数、TVRAM 両面の退避・停止・全セル復元・再表示順、復帰後の probe 行の書式・差分・順序を照合。TRIDENT_GE_DESIGN.md §4 の mask 契約 (GUI 中は BASE の変更を BUSY で拒否し値を維持、FILL の変更は許可、CUI では BASE の変更も許可) を照合"
+expect = "CUI だけで ID 1・3・5 を描画し、全画素と余白、連続 5 秒・単独 10 秒、STOP と失敗時の停止・入力排出・復帰順、各 phase の rc と結果件数、TVRAM 両面の比較基準の採取・停止・再表示順、復帰後の probe 行の書式・差分・順序を照合。TRIDENT_GE_DESIGN.md §4 の mask 契約 (GUI 中は BASE の変更を BUSY で拒否し値を維持、FILL の変更は許可、CUI では BASE の変更も許可) を照合"
 limits = "偽の表示・時計・入力で診断コマンドを実行。HAL 内部の順序、実画面、TVRAM と実機の入力は対象外"
 gates = ["push", "main"]
 mutations = [
   { id = "tri_cui_repeat_route", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "    probe(3);", new = "    probe(1); probe(2); probe(3);", fail = "FAIL tri_cui contract" },
-  { id = "tri_cui_no_writeback", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/trident_cui.inc", old = "v[i] = saved[plane][i];", new = "(void)v[i];", fail = "FAIL tri_cui contract" },
   { id = "tri_cui_stop_before_save", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "probe(0);\n    trident_cui_stop();", new = "trident_cui_stop();\n    probe(0);", fail = "FAIL tri_cui contract" },
   { id = "tri_cui_probe_format", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "tri: probe=P%u", new = "tri: probe=%u", fail = "FAIL tri_cui contract" },
   { id = "tri_cui_probe_even", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/diag/trident_command_test.c", old = "if (!(i & 1)) ++r->even;", new = "if (i & 1) ++r->even;", fail = "FAIL tri_cui contract" },
@@ -18231,12 +18230,15 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "Trident の初回転送前に BWCE を落とし、終了と CLIENT 準備失敗で元の DBC を復元する。ID と経路順、再入時の操作数を照合"
+expect = "Trident の初回転送前に BWCE を落とし、終了と CLIENT 準備失敗で元の DBC を復元する。TRI_CUI_DESIGN.md §8 の文字・属性全升の復元、ID と経路順、再入時の操作数を照合"
 limits = "PCI と Trident はホスト模型。実機の欠けと時間は測らない"
 gates = ["push", "main"]
 mutations = [
   { id = "bwce_enter", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/route_ra266.c", old = "if (!rc) ra266_bwce_enter();", new = "(void)rc;", fail = "FAIL BWCE start" },
   { id = "bwce_leave", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/route_ra266.c", old = "if (d) ra266_bwce_leave();", new = "(void)d;", fail = "FAIL BWCE restore" },
+  { id = "tri_cui_no_writeback", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/route_ra266.c", old = "v[i] = text_keep[p][i];", new = "(void)v[i];", fail = "FAIL TVRAM restore" },
+  { id = "tri_text_keep_late", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/route_ra266.c", old = "    if (d) text_copy(false);\n    int rc = route_enable(d);", new = "    int rc = route_enable(d);\n    if (d) text_copy(false);", fail = "FAIL TVRAM restore" },
+  { id = "tri_text_putback_early", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/lifecycle.c", old = "    if (close) {\n        second = disable(d);\n        third = restore_lock(d);\n    } else {\n        second = restore_lock(d);\n        third = disable(d);\n    }\n    trident_route_restore_text();\n", new = "    trident_route_restore_text();\n    if (close) {\n        second = disable(d);\n        third = restore_lock(d);\n    } else {\n        second = restore_lock(d);\n        third = disable(d);\n    }\n", fail = "FAIL TVRAM restore" },
   { id = "bwce_early", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/route_ra266.c", old = "int rc = route_disable(d);\n    if (d) ra266_bwce_leave();", new = "if (d) ra266_bwce_leave();\n    int rc = route_disable(d);", fail = "FAIL BWCE restore" },
   { id = "bwce_vendor", config = "pc98", when = "after_build", replace = "sys/platform/pc98/ra266_bwce.c", old = "inpd(PCI_CFG_DATA_PORT) == FX_ID", new = "(inpd(PCI_CFG_DATA_PORT) >> 16) == FX_DEVICE_ID", fail = "FAIL BWCE identity" },
   { id = "bwce_device", config = "pc98", when = "after_build", replace = "sys/platform/pc98/ra266_bwce.c", old = "inpd(PCI_CFG_DATA_PORT) == FX_ID", new = "(inpd(PCI_CFG_DATA_PORT) & 0xffff) == PCI_VENDOR_INTEL", fail = "FAIL BWCE identity" },
@@ -18255,7 +18257,8 @@ subsystem = "gfx"
 level = "L2"
 sources = [
   "tests/gfx/gfx2_trident_draw.py",
-  "tests/support/fixtures/gfx2/gfx2_trident_ge.c",
+  "tests/support/fixtures/gfx2/gfx2_trident_ge.c", "userland/diag/gfx2_ge.c",
+  "tests/support/fixtures/gfx2/ge_include/string.h",
   "tests/support/fixtures/gfx2/trident_ge_fake.c",
   "tests/support/fixtures/gfx2/trident_ge_fake.h",
   "sys/dev/pci/pci_decode.c",
@@ -18519,10 +18522,11 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "S1〜S4 の mask 0・1・3・7・15・31 で全公開 mode の pitch と 2 MiB 上限を照合する。INDEX8 の塗り、重なる写しと軸平行線の各 4 方向、斜線の 8 象限 × 4 傾き (誤差 0 の例を含む) の 16 ROP と clip を HAL の SW と比べ、部分書き、古い範囲の読み、確定、重ね解除、mode 切替後の塊と画素を検査する。"
+expect = "S1〜S4 の mask 0・1・3・7・15・31 で全公開 mode の pitch と 2 MiB 上限を照合する。INDEX8 の塗り、重なる写しと軸平行線の各 4 方向、斜線の 8 象限 × 4 傾き (誤差 0 の例を含む) の 16 ROP と clip を HAL の SW と比べ、部分書き、古い範囲の読み、確定、重ね解除、mode 切替後の塊と画素を検査する。gfx2_ge line の 160 例の集計と加算順・同点判定を変えた時の進みを照合する。"
 limits = "GE の単色・写し BLT、斜線と BAR は host 模型。誤差 0 での進み方は推測。実機の表示と VRAM 容量、待ちの成立は Ra266 で確認する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "tri_ge_steps", config = "pc98", when = "after_build", replace = "userland/diag/gfx2_ge.c", old = "p = number(p, k);", new = "p = number(p, k+1);", fail = "FAIL GE trace" },
   { id = "tri_ge_rop", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/accel.c", old = "copy ? copy_rop : pattern_rop", new = "copy ? pattern_rop : copy_rop", fail = "FAIL GE submission" },
   { id = "tri_ge_clip", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "struct gfx2_rect r = ex->clip;", new = "struct gfx2_rect r = {op->dx, op->dy, op->dw, op->dh};", fail = "FAIL GE pixels" },
   { id = "tri_ge_stale", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "v_mark(t, &r);", new = "(void)t;", fail = "FAIL GE pixels" },

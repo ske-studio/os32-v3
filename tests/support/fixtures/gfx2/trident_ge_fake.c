@@ -2,6 +2,7 @@
  * the driver's XAA ROP table and the HAL software pixel routines. */
 #include "trident_ge_fake.h"
 
+enum ge_rule ge_rule;
 u32 ge_fills, ge_copies, ge_scan, ge_solid, ge_reads, ge_offsets[16];
 
 static u32 word(struct trident_fake *chip, u32 offset)
@@ -33,6 +34,10 @@ int ge_fake_write(void *ctx, enum trident_space space, u32 off, u8 value)
     u8 fg = chip->regs[0x212c], mix = chip->regs[0x2127];
     /* DIM stores both fields minus one. Sign extend the 12-bit error. */
     int error = (int)((w & 0xfff) ^ 0x800) - 0x800;
+    /* The decoded error is one below the software error. Advance the
+       first addition by one iteration, or include software ties. */
+    if (ge_rule == GE_ADD_FIRST) error += (i16)sy;
+    if (ge_rule == GE_TIE) ++error;
     if (line) w = 1;
     for (u32 j = 0; j < h; ++j) {
         for (u32 i = 0; i < w; ++i) {

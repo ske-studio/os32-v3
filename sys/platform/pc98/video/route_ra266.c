@@ -57,6 +57,8 @@
  */
 #include "../../../dev/video/trident/trident.h"
 #include "../ra266_bwce.h"
+#include "../pc98.h"
+#include "memmap.h"
 
 #define ROUTE_TRY(operation) do { \
     int route_rc = (operation); \
@@ -118,9 +120,32 @@ static int route_disable(struct trident_device *d)
     return trident_port8(d, TRI_PORT_MODE, 0x0F);
 }
 
+/* One snapshot per trip from the 98 display, including active mode changes. */
+static u16 text_keep[2][TVRAM_COLS * TVRAM_ROWS];
+static bool text_kept;
+
+static void text_copy(bool back)
+{
+    for (unsigned p = 0; p < 2; ++p) {
+        volatile u16 *v = P2V_IO(p ? TVRAM_ATTR_BASE : TVRAM_CHAR_BASE);
+        for (unsigned i = 0; i < TVRAM_COLS * TVRAM_ROWS; ++i) {
+            if (back) v[i] = text_keep[p][i];
+            else text_keep[p][i] = v[i];
+        }
+    }
+    text_kept = !back;
+}
+
+void trident_route_restore_text(void)
+{
+    /* Mode programming can fail before route enable. */
+    if (text_kept) text_copy(true);
+}
+
 int trident_route_enable(struct trident_device *d)
 {
     if (d && d->route_probe) d->route_probe(1);
+    if (d) text_copy(false);
     int rc = route_enable(d);
     if (!rc) ra266_bwce_enter();
     if (d && d->route_probe) d->route_probe(2);

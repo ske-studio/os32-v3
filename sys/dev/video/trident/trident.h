@@ -588,6 +588,7 @@ int trident_dpms_set(struct trident_device *, enum trident_dpms);
 int trident_mode_640(struct trident_device *d);
 int trident_route_enable(struct trident_device *d);
 int trident_route_disable(struct trident_device *d);
+void trident_route_restore_text(void);
 /* Direct VRAM CLIENT synchronizes only. RAM fallback clips and checks both
  * extents, then sends rows through gfxsync. The backend owns the binding;
  * initial lifecycle presents refresh it after configure changes generation. */

@@ -175,3 +175,13 @@ sys/kern/module/kdebug_imports.def の末尾に既存関数 con_sink_is_enabled�
 - O-5 (Opus P3-3): host の試験 tri_cui は D の CUI の分岐だけを見る (gfx_init と gfx_shutdown は偽物で数える)。HAL の開始・停止の順は既存の devres_contract・gfx2_session_switch に任せる。
 - 前提外: sys_time_now の失敗で中止、停止・転送の途中の装置の故障、gfx_shutdown が void で停止失敗の rc を推定しない件。
 - 実装は DEVICE_RESERVATION 候補 ② の取り込みの後 (r2 の 3 段)。確定稿はその時に docs/decisions/realhw/ へ写す。
+
+## 8. Trident から 98 に戻る時の文字と属性 (2026-12-22)
+
+CUI のアプリと `tri` で同じ復元処理を使う。P1 の直後、経路を開く前に文字と属性を各 80 × 25 升、計 8000 バイトだけ trident.mod の .bss に写す。使用中のモード変更では取り直さない。
+通常終了はレジスタ復元 → 経路解除、緊急復帰は逆順で、どちらも両方が済んだ直後に退避済みの時だけ書き戻す。P6 は経路解除直後のままとする。
+`tri` の P0 は比較用で、文字表示の STOP と入力排出後の再表示・カーソル復帰は診断側に残す。
+描画中に出力した文字は残らず、論理カーソルは進み得る。初期化失敗時は復元後のエラー文が残る。例外時は緊急復帰後に赤い画面を表示する。GUI の通常終了時は従来どおり console の was_gui 分岐で消去する。
+
+- ra266_bwce は経路の開閉で両面の偶数の升を壊し、leave・close・CLIENT 準備失敗から戻った時点で全升を照合する。退避の遅れ、書き戻しの欠落と早過ぎる書き戻しを検出する。
+- Ra266 の CUI で mask 0・1・3 の gdi_test、mask 3 の gfx2_ge fill、mask 0 の tri mode 3、CTRL+STOP 中断を試し、開始前の文字と色が残ることを確認する。tri mode 3 は P6 に差があっても P7 の両面の差が 0 ならよい。gdi_test の統計行は判定に使わない。

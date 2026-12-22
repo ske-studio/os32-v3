@@ -47,6 +47,13 @@ static void text_stop(unsigned port, unsigned cmd)
     hidden++;
 }
 
+static void restore_planes(void)
+{
+    for (unsigned p = 0; p < 2; ++p)
+        for (unsigned i = 0; i < 2000; ++i)
+            planes[p][i] = original(p, i);
+}
+
 void gfx_init(void)
 {
     if (hidden != 1 || resumed) bad = 1;
@@ -57,6 +64,7 @@ void gfx_init(void)
     planes[0][1999] = planes[0][2] = planes[1][1999] = 1;
     dev.route_probe(2);
     running = fault != NO_START;
+    if (!running) restore_planes();
     dev.active = fault != INACTIVE;
     res.client = running ? (u8 *)buffer : NULL;
 }
@@ -68,6 +76,7 @@ void gfx_shutdown(void)
     res.client = NULL;
     dev.route_probe(5);
     dev.route_probe(6);
+    restore_planes();
     stops++;
     running = fault == STILL_RUNNING;
 }
@@ -76,9 +85,6 @@ int input_display_restore_drain(void)
 {
     if (stops != (fault != NO_START)) bad = 1;
     drains++;
-    for (unsigned p = 0; p < 2; ++p)
-        for (unsigned i = 0; i < 2000; ++i)
-            planes[p][i] = 0xffff; /* Force a write to every cell after P6. */
     return fault == DRAIN_ERROR ? -1 : 0;
 }
 
@@ -317,9 +323,7 @@ static int run(int test, int arg, int error, int count, int modes, int shown)
     int enter = count >= 2;
     rows = maps = 0;
     hidden = resumed = 0;
-    for (unsigned p = 0; p < 2; ++p)
-        for (unsigned i = 0; i < 2000; ++i)
-            planes[p][i] = original(p, i);
+    restore_planes();
     res.bar0_phys = 0xe0000000;
     expected_count = count;
     expected_error = error;

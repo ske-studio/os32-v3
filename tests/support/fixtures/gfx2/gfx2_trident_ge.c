@@ -3,6 +3,67 @@
 #include "sys/dev/video/trident/trident_draw.h"
 #include "gfx2_sw.h"
 
+#include <stdarg.h>
+#define main ge_main
+#define submit ge_submit
+#include "userland/diag/gfx2_ge.c"
+#undef submit
+#undef main
+
+static int reports, summary, slope;
+
+static void capture(u8 attr, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    if (!strcmp(fmt, "gfx2_ge line cases=%d bad=%d\n")) {
+        if (va_arg(ap, int) != 160 || va_arg(ap, int) != reports) pc98_host_exit(55);
+        ++summary;
+    } else {
+        if (strcmp(fmt, "gfx2_ge line case=%d major=%d minor=%d oct=%d diff=%d%s%s\n"))
+            pc98_host_exit(55);
+        int id = va_arg(ap, int);
+        int major = va_arg(ap, int);
+        int minor = va_arg(ap, int);
+        int oct = va_arg(ap, int);
+        int diff = va_arg(ap, int);
+        const char *label = va_arg(ap, const char *);
+        const char *steps = va_arg(ap, char *);
+        if (oct != id%8 || diff <= 0) pc98_host_exit(55);
+        if (!reports && (id || major != 28 || minor != 7 || diff != 14 ||
+                         strcmp(label, " steps=") || strcmp(steps, "2,6,10,14,18,22,26")))
+            pc98_host_exit(55);
+        if (id >= 24 && id < 152 && id/8 != 6 && (*label || *steps)) pc98_host_exit(55);
+        if (id == 16) {
+            const char *expected = ge_rule == GE_ADD_FIRST ?
+                "1,2,3,4,5,6,7,9,10,11,12,14,15,16,17,18" :
+                "1,2,4,5,6,7,8,10,11,12,13,14,16,17,18,19";
+            if (strcmp(steps, expected)) pc98_host_exit(55);
+            ++slope;
+        }
+        ++reports;
+    }
+    va_end(ap);
+}
+
+static void diagnostic(u32 a, u32 gen, u32 draw)
+{
+    static KernelAPI api = {.gfx2_submit=gfx2_submit, .gfx2_check_actual=gfx2_check_actual,
+                            .kprintf=capture};
+    u32 ref;
+    /* Keep the 640-wide seed pattern modulo 256 in a smaller test rectangle. */
+    enum { W = 384, H = 320 };
+    if (gfx2_surface_create(a, W, H, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
+                            GFX2_USE_RENDER2D, &ref)) pc98_host_exit(55);
+    ge_rule = TRI_RULE;
+    int rc = exercise(&api, a, gen, draw, ref, W, H, "line");
+    if (summary != 1 || slope != (ge_rule != GE_NORMAL) ||
+        !!reports != (ge_rule != GE_NORMAL) || rc != (reports ? FAIL : PASS))
+        pc98_host_exit(55);
+    ge_rule = GE_NORMAL;
+    if (gfx2_surface_free(ref)) pc98_host_exit(55);
+}
+
 static void bounded(struct trident_device *d)
 {
     if (d->vram.usable_bytes != TRI_FAKE_REAL_BYTES) pc98_host_exit(41);
@@ -248,6 +309,7 @@ static void test_ge(u32 a, u32 gen, u32 display)
     bounded(d);
     fill_cases(a, gen, draw, display);
     line_cases(a, gen, draw);
+    if (TRI_GE_TEST == 31) diagnostic(a, gen, draw);
     /* Leave V newer than RAM for the mode changes below. */
     issue(a, gen, (GFX2_Op){.op=GFX2_OP_FILL, .dst=draw, .dw=27, .dh=4,
                              .rop=GFX2_ROP_PATCOPY, .fg.v=85});

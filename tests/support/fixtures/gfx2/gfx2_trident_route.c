@@ -12,6 +12,7 @@ int tri_mode_set(struct trident_device *d, const struct tri_mode *m)
 }
 int trident_route_enable(struct trident_device *d) { ++enables; return 0; }
 int trident_route_disable(struct trident_device *d) { ++disables; return 0; }
+void trident_route_restore_text(void) {}
 int trident_state_save(struct trident_device *d) { d->saved.valid = true; return 0; }
 int trident_state_restore(struct trident_device *d) { return 0; }
 int trident_identify(struct trident_device *d) { return 0; }

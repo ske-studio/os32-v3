@@ -20,7 +20,8 @@ def verify(config):
                   ["-DTRI_DIRECT=0", "-DTRI_PARENT_CASE=0"])]
         for result in run_cases("ra266_bwce", cases, gc_sections=True):
             settle(result, {51: "BWCE start", 52: "BWCE restore", 53: "BWCE identity",
-                            54: "BWCE byte", 55: "BWCE active", 56: "BWCE failure"})
+                            54: "BWCE byte", 55: "BWCE active", 56: "BWCE failure",
+                            57: "TVRAM restore"})
 
 
 if __name__ == "__main__":

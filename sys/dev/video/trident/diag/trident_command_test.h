@@ -9,6 +9,6 @@
 enum { PROBE_CELLS = 2000 };
 void trident_cui_stop(void);
 volatile u16 *trident_cui_plane(unsigned attr);
-void trident_cui_restore(int x, int y, const u16 saved[2][PROBE_CELLS]);
+void trident_cui_restore(int x, int y);
 i32 trident_command_call(void *buf, u32 size);
 #endif

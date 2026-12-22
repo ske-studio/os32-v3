@@ -57,8 +57,14 @@ int __wrap_gfxsync_write_rows(GfxSyncCtx *ctx, u32 x, u32 y, u32 w, u32 h, const
 static int track_port(void *ctx, u16 port, u8 value)
 {
 #ifdef BWCE_TEST
-    if (port == 0xfac && value == 2) bridge.route_on = ++bridge.tick;
-    if (port == 0x68 && value == 15) bridge.route_off = ++bridge.tick;
+    if (port == 0xfac && value == 2) {
+        bridge.route_on = ++bridge.tick;
+        damage_text(0xffff);
+    }
+    if (port == 0x68 && value == 15) {
+        bridge.route_off = ++bridge.tick;
+        damage_text(0);
+    }
 #endif
     if (port == PC98_ROUTE_PORT) route_value = value;
     return trident_fake_io.port8(ctx, port, value);

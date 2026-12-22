@@ -28,6 +28,66 @@ static int pair(KernelAPI *api, u32 a, u32 gen, u32 ref, GFX2_Op op)
     return submit(api, a, gen, op);
 }
 
+static u8 seed_pixel(int i, int oct)
+{
+    return i*13 + oct*31;
+}
+
+/* Both coordinates fit in three digits (640x480). */
+static char *number(char *p, int v)
+{
+    if (v >= 100) *p++ = '0' + v/100;
+    if (v >= 10) *p++ = '0' + v/10%10;
+    *p++ = '0' + v%10;
+    return p;
+}
+
+static void trace_line(KernelAPI *api, const GFX2_Op *op, int w, int h, int id, int oct, int diff)
+{
+    int major = (oct & 1 ? op->ch : op->cw) - 1;
+    int minor = (oct & 1 ? op->cw : op->ch) - 1;
+    char steps[5 + 16*5 + 1] = "";
+    if (op->rop == GFX2_ROP_PATCOPY) {
+        int dx = oct & 2 ? -1 : 1, dy = oct & 4 ? -w : w;
+        int along = oct & 1 ? dy : dx, across = oct & 1 ? dx : dy;
+        int start = op->dy*w + op->dx;
+        int prev = 0, count = 0;
+        char *p = steps;
+        for (int k = 0; k < major && count < 16; ++k) {
+            int pos = -1, fallback = -1;
+            int ideal = (k*minor + (major-1)/2)/major;
+            for (int j = 0; j < (oct & 1 ? w : h); ++j) {
+                int i = start + k*along + j*across;
+                if (got[i] != op->fg.v) continue;
+                /* Only fill a missing hit with a unique unchanged fg near the ideal line. */
+                if (seed_pixel(i, oct) == got[i]) {
+                    if (j >= ideal-1 && j <= ideal+1)
+                        fallback = fallback == -1 ? j : -2;
+                } else if (pos == -1) pos = j;
+                else { pos = -2; break; }
+            }
+            if (pos == -1) pos = fallback;
+            if (pos >= 0 && pos <= prev) {
+                prev = pos;
+                continue;
+            }
+            if (p != steps) *p++ = ',';
+            if (!k && pos > 0) {
+                *p++ = '@';
+                p = number(p, pos);
+            } else {
+                p = number(p, k);
+                if (pos < 0) *p++ = '?';
+                ++count;
+            }
+            if (pos >= 0) prev = pos;
+        }
+        *p = 0;
+    }
+    api->kprintf(7, "gfx2_ge line case=%d major=%d minor=%d oct=%d diff=%d%s%s\n",
+                 id, major, minor, oct, diff, op->rop == GFX2_ROP_PATCOPY ? " steps=" : "", steps);
+}
+
 static int exercise(KernelAPI *api, u32 a, u32 gen, u32 draw, u32 ref, int w, int h, const char *fn)
 {
     static const u8 rops[] = {
@@ -38,10 +98,11 @@ static int exercise(KernelAPI *api, u32 a, u32 gen, u32 draw, u32 ref, int w, in
     GFX2_Op full = {.op=GFX2_OP_FILL, .dst=draw, .dw=w, .dh=h, .rop=0xaa};
     int hv = !strcmp(fn, "hv");
     int line = !strcmp(fn, "line");
+    int bad = 0, ran = 0;
     int cases = hv ? 32 : line ? 20 : 16;
     for (int c = 0; c < cases; ++c) {
         for (int n = 0; n < 8; ++n) {
-            for (int i = 0; i < w*h; ++i) want[i] = i*13 + n*31;
+            for (int i = 0; i < w*h; ++i) want[i] = seed_pixel(i, n);
             GFX2_Op seed = {.op=GFX2_OP_HOSTDATA, .dst=draw, .dw=w, .dh=h,
                             .pitch=w, .data=(u32)want};
             if (submit(api, a, gen, seed)) return FAIL;
@@ -53,7 +114,8 @@ static int exercise(KernelAPI *api, u32 a, u32 gen, u32 draw, u32 ref, int w, in
                 /* Start on a screen corner. Both endpoints touch clip edges. */
                 static const int minor[] = {7, 14, 23};
                 int m = minor[c % 3];
-                int x = n & 1 ? m : 28, y = n & 1 ? 28 : m;
+                int major = c == 6 ? 29 : 28; /* Odd major: tells the chip's error order apart. */
+                int x = n & 1 ? m : major, y = n & 1 ? major : m;
                 if (c == 19) {
                     /* The 400-row mode needs coprime deltas for an error tie. */
                     x = n & 1 ? (h == 400 ? 299 : 300) : w-1;
@@ -64,7 +126,7 @@ static int exercise(KernelAPI *api, u32 a, u32 gen, u32 draw, u32 ref, int w, in
                     .dx=n & 2 ? w-1 : 0, .dy=n & 4 ? h-1 : 0,
                     .sx=n & 2 ? left : x, .sy=n & 4 ? top : y,
                     .rop=c < 3 || c == 19 ? GFX2_ROP_PATCOPY : rops[c-3],
-                    .fg.v=c < 3 || c == 19 ? 0xff : 0xb6,
+                    .fg.v=c < 3 || c == 6 || c == 19 ? 0xff : 0xb6,
                     .flags=GFX2_F_CLIP, .cx=left, .cy=top, .cw=x+1, .ch=y+1};
             } else if (hv) {
                 int vertical = c & 2, reverse = c & 1;
@@ -104,6 +166,16 @@ static int exercise(KernelAPI *api, u32 a, u32 gen, u32 draw, u32 ref, int w, in
             if (submit(api, a, gen, read)) return FAIL;
             read.src = draw; read.data = (u32)got;
             if (submit(api, a, gen, read)) return FAIL;
+            if (line) {
+                int diff = 0;
+                for (int i = 0; i < w*h; ++i) diff += want[i] != got[i];
+                if (diff) {
+                    trace_line(api, &op, w, h, ran, n, diff);
+                    ++bad;
+                }
+                ++ran;
+                continue;
+            }
             for (int i = 0; i < w*h; ++i) {
                 if (want[i] == got[i]) continue;
                 api->kprintf(7, "gfx2_ge pixel fn=%s case=%d x=%d y=%d want=%u got=%u\n",
@@ -112,7 +184,8 @@ static int exercise(KernelAPI *api, u32 a, u32 gen, u32 draw, u32 ref, int w, in
             }
         }
     }
-    return PASS;
+    if (line) api->kprintf(7, "gfx2_ge line cases=%d bad=%d\n", ran, bad);
+    return bad ? FAIL : PASS;
 }
 
 static int run(KernelAPI *api, u32 a, const char *fn)
