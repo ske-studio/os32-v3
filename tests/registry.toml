@@ -17087,6 +17087,31 @@ mutations = [
 ]
 
 [[check]]
+id = "awacs"
+spec = { path = "docs/decisions/ppc/PPC_SOUND_DESIGN.md", section = "9-1 host の模型 (期待の出所: この設計 §4 と HAL の今の約束)" }
+subsystem = "sound"
+level = "L2"
+sources = ["sys/dev/sound/awacs", "sys/hal/sound", "sys/kern/kstring_c.c", "sys/kern/kstring.h", "sys/include/endian_dma.h", "sys/hal/time/tick_clock.h", "tests/support/fixtures/awacs", "tests/support/fixtures/pcm_route/io.h", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "実 HAL と DBDMA 模型で lead 1・7 の BE 標本、短い DRAIN・ABORT・未開始 close・pause と再開・一周後の再同期、codec 列、kmemset の整列と端数を照合"
+limits = "32 bit host の模型。codec の BUSY、物理バスの順序、実機の音と負荷は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "repeat_stop", config = "pc98", when = "after_build", replace = "sys/dev/sound/awacs/awacs_hw.c", old = "if (closing || (mmio_rd32_le(c->odma + DMA_STATUS) & DMA_RUN))", new = "if (1)", fail = "restart blocked by a repeated stop" },
+ { id = "native", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_stg.c", old = "((v & 0x00ff00ffu) << 8) | ((v >> 8) & 0x00ff00ffu)", new = "v", fail = "BE samples" },
+ { id = "rate", config = "pc98", when = "after_build", replace = "sys/dev/sound/awacs/awacs_codec.c", old = "? 0x211 :", new = "? 0x11 :", fail = "rate" },
+ { id = "branch", config = "pc98", when = "after_build", replace = "sys/dev/sound/awacs/awacs_hw.c", old = "branch ? c->cmd_pa : 0", new = "branch ? c->cmd_pa + 16 : 0", fail = "BE samples" },
+ { id = "stale", config = "pc98", when = "after_build", replace = "sys/dev/sound/awacs/awacs_hw.c", old = "mmio_wr32_le(status, 0);", new = "(void)status;", fail = "position status" },
+ { id = "early", config = "pc98", when = "after_build", replace = "sys/dev/sound/awacs/awacs_hw.c", old = "if (!closing) return busy(c);", new = "if (!closing) return 0;", fail = "table while active" },
+ { id = "poll", config = "pc98", when = "after_build", replace = "sys/dev/sound/awacs/awacs_hw.c", old = "tick_pcm_set(0);", new = "(void)0;", fail = "abort poll" },
+ { id = "mute", config = "pc98", when = "after_build", replace = "sys/dev/sound/awacs/awacs_codec.c", old = "? MUTE : output", new = "? output : output", fail = "mute count" },
+ { id = "phones", config = "pc98", when = "after_build", replace = "sys/dev/sound/awacs/awacs.h", old = "HEADPHONE = 0x04", new = "HEADPHONE = 0x08", fail = "output select" },
+ { id = "fill", config = "pc98", when = "after_build", replace = "sys/kern/kstring_c.c", old = "0x01010101U", new = "0x00010101U", fail = "fill bounds" },
+]
+
+[[check]]
 id = "ppc_dma_pool"
 ppc_seconds = { link-sh = 300 }
 spec = { path = "docs/design/include/memmap.md", section = "3-4. P2V / V2P への集約" }

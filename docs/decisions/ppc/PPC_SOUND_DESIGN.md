@@ -2,7 +2,7 @@
 
 > 出所: fable 起草 (2 版)、Opus・sol のレビュー、Opus の採否と確認 (2026-12-23 確定)。往復の版は PM の作業置き場にあり、この文書が正。
 >
-> 状態: **現行 (2026-12-23)** — LAN_BULK の実装の後に S1 から着手 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」)。S1 は装置 0 のまま KAPI と診断を接続。起動確認待ち。段の状態は票 TASK_AV_HAL が持つ。
+> 状態: **現行 (2026-12-23)** — LAN_BULK の実装の後に S1 から着手 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」)。S1 は装置 0 のまま KAPI と診断を接続。起動確認待ち。S2 は awacs 本体・host 模型・kmemset を実装。製品への組み込みは S3。段の状態は票 TASK_AV_HAL が持つ。
 
 2026-12-23、基点 main b97b327e0。設計だけ (リポジトリ不変・ビルドなし)。前提: シングルタスク・協調切替、整数演算だけ。
 手本の版 (docs/ppc/README.md): N = NetBSD 36eddebc、O = OpenBSD b907757a、F = FreeBSD 6eae951c。N・O の短い名は `sys/arch/macppc/dev/`、F の音は `sys/dev/sound/macio/`、F の dbdma.c は `sys/powerpc/powermac/`。
@@ -107,6 +107,7 @@ static void stg_copy(const Snd2Stream *s, u8 *dst, const u8 *src, u32 bytes)   /
 - 表は 32 bit 語で書く (arch_endian_dma.h に 16 bit の LE の口は無い): +0 = 0x00300400 (16 本目は 0x600C0000)、+4 = 番地、+8 = cmddep、+12 = 0。status は `mmio_rd32_le(cmd + 12) >> 16`、消すのは +12 に 0。
 - 順序: sync が要るのは RUN の前の 1 回だけ。リングへの写しごとの sync は書かない。
 - 待ちに上限は付けない (手本どおり)。
+- 外れ: N が codec の書き込みごとに置く delay(100) と、codec 6 の前・5 の後の delay は置かない (O は BUSY をすぐ読み、F は 5・6 も待たない)。S4 で無音なら最初に疑う。
 - 手本に無い所: IRQ を使わず見回りで status を読む事 (読む中身は F:aoa.c:326-333 と同じ)。
 
 ### 4-2 リング・位置・見回り
@@ -122,7 +123,7 @@ static void stg_copy(const Snd2Stream *s, u8 *dst, const u8 *src, u32 bytes)   /
 - 1 周 (16 block) 以上遅れた時は HAL が時刻で見つけて再同期する (snd2_seg.c)。部品に検出を足さない。欠けは HAL の underruns・epoch に出る (pcm_status)。計数・kdebug は足さない。
 
 ### 4-3 停止と解放
-hw_stop は待たない: control に 0xA0002000 を書く。closing = 1 なら `tick_pcm_set(0)` して 0。closing = 0 なら status の ACTIVE か FLUSH (0x2400) が立っていれば 1、両方落ちていれば 0。hw_release は両方が落ちるのを待つだけ (譲らない)。hw_ack は 0。
+hw_stop は待たない: control に 0xA0002000 を書く。再同期 (closing = 0) で呼び直された時は、RUN が立っていなければ書かずに status を読むだけ (手本も停止は 1 回。書き直すと FLUSH が立ち直る)。closing = 1 なら `tick_pcm_set(0)` して 0。closing = 0 なら status の ACTIVE か FLUSH (0x2400) が立っていれば 1、両方落ちていれば 0。hw_release は両方が落ちるのを待つだけ (譲らない)。hw_ack は 0。
 
 | 道 | HAL の呼び方 | 部品 |
 |---|---|---|

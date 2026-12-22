@@ -20,6 +20,7 @@
 - [net/ne2000/README.md](net/ne2000/README.md)
 - [pci/README.md](pci/README.md)
 - [pci/pci_locate.md](pci/pci_locate.md)
+- [PowerMac Screamer (awacs)](../../decisions/ppc/PPC_SOUND_DESIGN.md) — S2 は本体と host 模型。
 - [sound/cs4231/pcm_cs4231.md](sound/cs4231/pcm_cs4231.md)
 - [sound/cs4231/pcm_module.md](sound/cs4231/pcm_module.md)
 - [sound/fm/README.md](sound/fm/README.md)

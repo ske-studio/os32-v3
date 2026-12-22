@@ -103,9 +103,18 @@ void *kmemset(void *dst, int val, u32 n)
         n--;
     }
 
+    /* PC-98 sqlite.mod also links this C file. Preserve its byte stores. */
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    typedef unsigned int word_t __attribute__((may_alias));
+    word_t fill = (word_t)v * 0x01010101U;
+#endif
     words = n / (u32)KSTR_WORD;
     while (words-- != 0) {
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+        *(word_t *)d = fill;
+#else
         d[0] = v; d[1] = v; d[2] = v; d[3] = v;
+#endif
         d += KSTR_WORD;
     }
 
