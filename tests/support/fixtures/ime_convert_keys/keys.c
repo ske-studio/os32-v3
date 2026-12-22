@@ -85,6 +85,7 @@ static int facade_tests(void)
     if (ime_user_add_facade("あ", "語") != OS32_ERR_INVAL) return 54;
     managed = 0;
     if (ime_user_add_facade("あ", "語") != OS32_ERR_INVAL) return 55;
+    refuse_copy = 0;
     return 0;
 }
 
