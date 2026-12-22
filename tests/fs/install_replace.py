@@ -131,6 +131,8 @@ def packages(folder):
     system.mkdir()
     for name in ("shell.bin", "unicode.bin"):
         (system / name).write_bytes(name.encode())
+    (cd / "KKC.DIC").write_bytes(b"words")
+    (cd / "KKC.CON").write_bytes(b"costs")
     (cd / "FEP.DB").write_bytes(b"dictionary")
     pkg_dir = cd / "PPC"
     pkg_dir.mkdir(exist_ok=True)
@@ -218,7 +220,9 @@ def powermac(folder):
                 if reply == "partition" and result.stdout.count("install: INCOMPLETE: APM readback") != 1:
                     raise Failure(f"{command}: missing partition failure")
                 if command == "install" and reply == "commit":
-                    if (folder / "hd0/db/fep_m.db").read_bytes() != b"dictionary":
+                    if ((folder / "hd0/db/fep_m.db").read_bytes() != b"dictionary" or
+                            (folder / "hd0/db/kkc.dic").read_bytes() != b"words" or
+                            (folder / "hd0/db/kkc.con").read_bytes() != b"costs"):
                         raise Failure("PowerMac dictionary destination mismatch")
                 if reply == "commit":
                     failures = [line for line in result.stdout.splitlines() if "INCOMPLETE:" in line]

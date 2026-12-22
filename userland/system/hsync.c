@@ -1762,15 +1762,13 @@ static int replace_file(const char *src_path, const char *dst_path, u32 size,
             note = " (未公開: 宛先は作られていない)";
             unpublished = 1;
         }
-        /* BUSY = VFS が**何もせずに**断った: 開いている SQLite DB (FEP を
-         * 有効にした後の /db/fep_m.db など) とそのジャーナル・祖先は、接続が
-         * 閉じるまで付け替えさせない (票 TASK_VFS_FD_PATH のユーザー決裁 ①)。
-         * 設計どおりの拒否なので、何が起きたかと次の手を言う。 */
+        /* 起動時から固定した kkc.dic も、開いている SQLite DB と同じく
+         * VFS が置き換えを断る。hsync --fep-off で両方を閉じる。 */
         if (rc == OS32_ERR_BUSY && unpublished) {
             note = dst_exists
                 ? " (使用中で置き換えられなかった: 宛先は旧内容のまま。"
-                  "開いている DB (FEP 辞書など) は閉じるまで置き換えない。"
-                  "hsync --fep-off または再起動して FEP を有効にする前に hsync する)"
+                  "使用中の辞書や DB は閉じるまで置き換えない。"
+                  "FEP 辞書の更新には hsync --fep-off を使う)"
                 : " (使用中で作れなかった: 開いている DB のジャーナル名か"
                   "その祖先。DB を閉じてから hsync する)";
         }

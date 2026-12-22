@@ -601,6 +601,18 @@ filesystem:
     - host: assets/fep.db
       guest: /db/fep_m.db
       tags: [data]
+    - host: build/out/kkc.dic
+      guest: /db/kkc.dic
+      tags: [data]
+    - host: build/out/kkc.con
+      guest: /db/kkc.con
+      tags: [data]
+    - host: assets/mozc/LICENSE
+      guest: /sys/licenses/mozc/license
+      tags: [data]
+    - host: assets/mozc/README.OS32
+      guest: /sys/licenses/mozc/os32.txt
+      tags: [data]
     # --- テスト用ファイル ---
     - host: userland/diag/data/test.txt
       guest: /home/user/test.txt

@@ -19673,7 +19673,7 @@ mutations = [
 [[check]]
 id = "kkc_core"
 x86_seconds = { pc98 = 20 }
-spec = { path = "docs/design/tools/fep_to_sqlite.md", section = "連文節の辞書引きと経路" }
+spec = { path = "docs/design/lib/os32_kkc.md", section = "連文節の辞書引きと経路" }
 subsystem = "input"
 level = "L1"
 sources = ["lib/os32_kkc/src", "lib/os32_kkc/Cargo.toml", "lib/os32_kkc/Cargo.lock", "tools/kkc_build.py", "tools/fep_to_sqlite.py", "tests/support/fixtures/kkc"]
@@ -19693,7 +19693,7 @@ mutations = [
 [[check]]
 id = "kkc_exact_same"
 x86_seconds = { pc98 = 30 }
-spec = { path = "docs/design/tools/fep_to_sqlite.md", section = "連文節の辞書引きと経路" }
+spec = { path = "docs/design/lib/os32_kkc.md", section = "連文節の辞書引きと経路" }
 subsystem = "input"
 level = "L1"
 sources = ["lib/os32_kkc/src", "tools/kkc_build.py", "tools/kkc_read.py", "tools/fep_to_sqlite.py", "assets/mozc"]
@@ -19710,7 +19710,7 @@ mutations = [
 [[check]]
 id = "kkc_host"
 x86_seconds = { pc98 = 35 }
-spec = { path = "docs/design/tools/fep_to_sqlite.md", section = "連文節辞書の読み込み" }
+spec = { path = "docs/design/kernel/ime/ime_kkc.md", section = "連文節辞書の読み込み" }
 subsystem = "input"
 level = "L1"
 sources = ["build/kkc.mk", "sys/kern/ime", "lib/os32_kkc/src", "lib/os32_kkc/Cargo.toml", "lib/os32_kkc/Cargo.lock", "tools/kkc_build.py", "tools/fep_to_sqlite.py", "assets/mozc", "tests/input/ime_convert_keys.py", "tests/support/fixtures/ime_convert_keys", "tests/support/fixtures/kkc/host.c", "tests/support/fixtures/input_policy/entry.S", "sys/kern/kstring_c.c", "lib/utf8.c"]
@@ -19728,7 +19728,7 @@ mutations = [
 [[check]]
 id = "ime_bunsetsu_keys"
 x86_seconds = { pc98 = 2 }
-spec = { path = "docs/design/kernel/ime/ime_dict.md", section = "連文節の操作" }
+spec = { path = "docs/design/kernel/ime/ime_bunsetsu.md", section = "連文節の操作" }
 subsystem = "input"
 level = "L1"
 sources = ["sys/kern/ime/ime_bunsetsu_render.inc", "tests/input/ime_convert_keys.py", "tests/support/fixtures/ime_convert_keys/bun.c", "sys/kern/ime/kkc.h", "sys/kern/ime/ime_bunsetsu.inc", "sys/kern/ime/ime_post.inc", "userland/gshell/src/fep.rs", "sys/kern/ime/ime_convert.inc", "sys/kern/ime/ime_candidate_commit.inc", "sys/kern/ime/ime_commit_take.inc", "sys/kern/ime/ime_delivery.inc", "sys/kern/ime/ime_cui_process.inc", "sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_store.h", "sys/kern/kstring_c.c", "lib/utf8.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/ime_convert_keys/keys.c"]
@@ -19742,4 +19742,22 @@ mutations = [
     { id = "always_learn", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_bunsetsu.inc", old = "if (bun.head[i].yomi[0] && kstrcmp(bun.head[i].yomi, bun.head[i].surf))", new = "if (1)", fail = "IME conversion mismatch" },
     { id = "ignore_shift", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime.c", old = "g_ime.key_shift = (keydata >> 16) & 1;", new = "g_ime.key_shift = 0;", fail = "IME conversion mismatch" },
     { id = "convert_short_prefix", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_bunsetsu.inc", old = "g_ime.kana_len) <= 0)", new = "g_ime.kana_len) == 0)", fail = "IME conversion mismatch" },
+]
+
+[[check]]
+id = "kkc_quality"
+x86_seconds = { pc98 = 60 }
+spec = { path = "docs/design/lib/os32_kkc.md", section = "第一候補の回帰" }
+subsystem = "input"
+level = "L1"
+sources = ["lib/os32_kkc/src", "tools/kkc_build.py", "tools/fep_to_sqlite.py", "assets/mozc", "tests/support/fixtures/kkc_quality"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+weekly_only = ["pc98"]
+needs = []
+expect = "配布用連接表の全升と 275 件の第一候補・文節末尾を照合"
+limits = "学習なしのホスト変換。鍵操作と未知の文の合否は含まない"
+gates = ["push", "main"]
+mutations = [
+    { id = "kkc_scale", config = "pc98", when = "after_build", replace = "tools/kkc_build.py", old = "SCALE = 64", new = "SCALE = 32", fail = "connection header" },
 ]
