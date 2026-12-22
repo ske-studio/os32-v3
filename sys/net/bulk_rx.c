@@ -78,7 +78,7 @@ int bulk_rx_opened(struct bulk_rx *rx, const struct bulk_rx_io *io, u32 start, c
             rx->state = BULK_RX_FAILED;
             return rx->status;
         }
-        rx->base = rx->next_write = rx->total;
+        rx->base = rx->total;
         rx->state = BULK_RX_DONE;
     }
     return 0;
@@ -111,36 +111,30 @@ bool bulk_rx_data(struct bulk_rx *rx, u32 id, const u8 *body, unsigned len, u32 
         return bulk_rx_probe(rx, id, now);
     u32 bit = bulk_frame_bit(frame - rx->base);
     if (rx->recv_bits & bit) return bulk_rx_probe(rx, id, now);
-    kmemcpy(rx->io.slots[frame % rx->capacity].bytes, body + 12, bytes);
+    rx->status = rx->io.save(rx->io.ctx, offset, body + 12, bytes);
+    if (rx->status < 0) {
+        rx->state = BULK_RX_FAILED;
+        rx->failed_offset = offset;
+        schedule_ack(rx, now, true);
+        send_due(rx, now);
+        return true;
+    }
     rx->recv_bits |= bit;
-    /* A gap below the new arrival, including gaps beyond a ready prefix. */
     bool gap = (rx->recv_bits & (bit - 1)) != bit - 1;
-    schedule_ack(rx, now, gap || frame + 1 == rx->advertised_grant);
+    bool edge = frame + 1 == rx->advertised_grant;
+    while (rx->recv_bits & 1) {
+        rx->recv_bits >>= 1;
+        rx->base++;
+        rx->saved++;
+    }
+    rx->grant = window_end(rx);
+    if (rx->base == rx->total) rx->state = BULK_RX_DONE;
+    schedule_ack(rx, now, gap || edge || rx->saved >= 2 || rx->state == BULK_RX_DONE);
     send_due(rx, now);
     return true;
 }
 
 void bulk_rx_step(struct bulk_rx *rx, u32 now)
 {
-    if (rx->state == BULK_RX_ACTIVE && (rx->recv_bits & 1)) {
-        u32 frame = rx->next_write;
-        u32 offset = rx->start + frame * BULK_DATA_SIZE;
-        rx->status = rx->io.save(rx->io.ctx, offset, rx->io.slots[frame % rx->capacity].bytes,
-                                 frame_length(rx, frame));
-        if (rx->status < 0) {
-            rx->state = BULK_RX_FAILED;
-            rx->failed_offset = offset;
-            schedule_ack(rx, now, true);
-        } else {
-            /* The only written bit is the old base. Advancing consumes it. */
-            rx->next_write++;
-            rx->base = rx->next_write;
-            rx->recv_bits >>= 1;
-            rx->grant = window_end(rx);
-            if (rx->base == rx->total) rx->state = BULK_RX_DONE;
-            rx->saved++;
-            schedule_ack(rx, now, rx->saved >= 2 || rx->state == BULK_RX_DONE);
-        }
-    }
     send_due(rx, now);
 }

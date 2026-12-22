@@ -28,6 +28,7 @@ int sfs_client_oneway(SfsClient *c, u8 type, const u8 *pl, u16 len)
 {
     return type == SFS_T_BYE ? 0 : -1;
 }
+const struct SfsBulkOps *sfs_persistent_bulk(void) { return 0; }
 const SfsClient *sfs_persistent_client(void) { return 0; }
 
 static unsigned calls;

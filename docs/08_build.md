@@ -221,7 +221,7 @@ os32-v3/
 │   ├── input/      入力方針・コンテキスト・キーマップ
 │   ├── kapi/       KernelAPI の実装
 │   ├── kern/       起動 (init/)、メモリ (mm/)、実行 (exec/)、割り込み、コンソール、FEP
-│   ├── net/        ネットワークの共通層
+│   ├── net/        ネットワークの共通層 (link と一括転送の bulk_rx.c・bulk_tx.c)
 │   └── platform/   機種依存の実装 (pc98/、powermac/)。PC-98 の V86 モニタは pc98/legacy/
 ├── lib/            汎用ライブラリ (utf8, path, sqlite3, zlib, microtar 等。vendor したものは各ディレクトリの README.OS32 が出所とライセンスの正典)
 ├── userland/       ユーザー空間 (shell/, gshell/ (GUI シェル, Rust), cmds/, system/, tests/, rust/ (libos32gui 等), lib/)

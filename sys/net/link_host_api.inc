@@ -167,10 +167,57 @@ static struct link_handle *link_slot(i32 h, int owner)
     return e;
 }
 
+static i32 link_slot_pick(void)
+{
+    int i, busy_rel = 0;
+    if (link_state != LINK_S_UP) return OS32_ERR_HOSTDOWN;
+    if (link_next_rid >= U32_MAX) {          /* rid 枯渇 = 新セッションへ */
+        link_resync();
+        return OS32_ERR_HOSTDOWN;
+    }
+    for (i = 0; i < LINK_HANDLES; i++) {
+        if (link_h[i].state != LINK_H_FREE) continue;
+        if (link_h[i].rel_pending) { busy_rel = 1; continue; }
+        return i;
+    }
+    return busy_rel ? OS32_ERR_AGAIN : OS32_ERR_FULL;
+}
+
+static void link_slot_commit(int hh, int owner, u8 state, u16 len)
+{
+    struct link_handle *e = &link_h[hh];
+    e->state = state;
+    e->owner = owner;
+    e->rid = link_next_rid++;
+    e->deadline = net_perf().deadline;
+    e->epoch = link_epoch;
+    e->req_len = (u16)len;
+    e->req_acked = state == LINK_H_BULK;
+    e->req_due = state != LINK_H_BULK;
+    e->status = e->length = e->recv_bytes = e->read_bytes = 0;
+    e->ring_owner = 0;
+    e->wseq = 1;
+    e->wlen = 0;
+    e->w_due = 0;
+    e->decl_len = len ? link_decl_len((const char *)e->req_copy, len) : 0;
+    e->wsent_total = 0;
+    e->last_rx_tick = link_platform_now();
+    link_deadline[hh] = (struct link_host_deadline){
+        .progress_tick = link_platform_now(), .rid = e->rid,
+        .gen = e->gen, .epoch = e->epoch, .expired = 0
+    };
+    e->retries = 0;
+    e->probes = 0;
+    e->ack_seq = 0;
+    e->window_sent = 0;
+    e->want_ack = e->want_window = e->want_status = 0;
+    e->ctrl_cursor = 0;
+}
+
 i32 link_host_open(const char *req, u32 len, int owner)
 {
     unsigned int f;
-    int i, hh = -1, busy_rel = 0;
+    int hh;
     u16 gen;
     u8 mac[ETH_ALEN];
 
@@ -179,21 +226,10 @@ i32 link_host_open(const char *req, u32 len, int owner)
     if (req == 0 || len == 0 || len > LINK_MAX_PAYLOAD) return OS32_ERR_INVAL;
 
     f = LINK_IRQ_SAVE();
-    if (link_state != LINK_S_UP) { LINK_IRQ_RESTORE(f); return OS32_ERR_HOSTDOWN; }
-    if (link_next_rid >= U32_MAX) {          /* rid 枯渇 = 新セッションへ */
-        link_resync();
-        LINK_IRQ_RESTORE(f);
-        return OS32_ERR_HOSTDOWN;
-    }
-    for (i = 0; i < LINK_HANDLES; i++) {
-        if (link_h[i].state != LINK_H_FREE) continue;
-        if (link_h[i].rel_pending) { busy_rel = 1; continue; }
-        hh = i;
-        break;
-    }
+    hh = link_slot_pick();
     gen = (hh >= 0) ? link_h[hh].gen : 0;
     LINK_IRQ_RESTORE(f);
-    if (hh < 0) return busy_rel ? OS32_ERR_AGAIN : OS32_ERR_FULL;
+    if (hh < 0) return hh;
 
     /* FREE のハンドルは link_dispatch_fg が触らないので、写しは IF=1 で作ってよい。 */
     kmemcpy(link_h[hh].req_copy, req, len);
@@ -205,35 +241,7 @@ i32 link_host_open(const char *req, u32 len, int owner)
         return OS32_ERR_AGAIN;
     }
     if (link_state != LINK_S_UP) { LINK_IRQ_RESTORE(f); return OS32_ERR_HOSTDOWN; }
-    {
-        struct link_handle *e = &link_h[hh];
-        e->state = LINK_H_SENT;
-        e->owner = owner;
-        e->rid = link_next_rid++;
-        e->deadline = net_perf().deadline;
-        e->epoch = link_epoch;
-        e->req_len = (u16)len;
-        e->req_acked = 0;
-        e->req_due = 1;
-        e->status = e->length = e->recv_bytes = e->read_bytes = 0;
-        e->ring_owner = 0;
-        e->wseq = 1;
-        e->wlen = 0;
-        e->w_due = 0;
-        e->decl_len = link_decl_len((const char *)e->req_copy, len);
-        e->wsent_total = 0;
-        e->last_rx_tick = link_platform_now();
-        link_deadline[hh] = (struct link_host_deadline){
-            .progress_tick = link_platform_now(), .rid = e->rid,
-            .gen = e->gen, .epoch = e->epoch, .expired = 0
-        };
-        e->retries = 0;
-        e->probes = 0;
-        e->ack_seq = 0;
-        e->window_sent = 0;
-        e->want_ack = e->want_window = e->want_status = 0;
-        e->ctrl_cursor = 0;
-    }
+    link_slot_commit(hh, owner, LINK_H_SENT, (u16)len);
     link_tx_kick();
     LINK_IRQ_RESTORE(f);
     return hh;

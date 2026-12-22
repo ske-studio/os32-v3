@@ -22,7 +22,7 @@ keep は旧 M にある組のうち cost が 6000 を超える行。S には足�
 
 - page_size は 1024。ヘッダの user_version (offset 60〜63、ビッグエンディアン) に 1 を書く (`PRAGMA user_version = 1`)。
   ゲストの SQLite は `SQLITE_OMIT_SCHEMA_VERSION_PRAGMAS` のままでよい (ゲストはヘッダを直に読む)。
-- `dict(yomi, kanji, pos_id, cost)` は `PRIMARY KEY(yomi,kanji) WITHOUT ROWID`。元の cost に文頭との連接コスト (`connection_bos.txt.xz`、左の文脈 ID で引く) を足した最小の値を採り、読みと表記が同じなら 20000 を足し、60000 で打ち切る。pos_id は 0。読み、表記の順に挿入する。
+- `dict(yomi, kanji, pos_id, cost)` は `PRIMARY KEY(yomi,kanji) WITHOUT ROWID`。元の cost に文頭との連接コスト (`connection_single_column.txt.xz の行 0`、左の文脈 ID で引く) を足した最小の値を採り、読みと表記が同じなら 20000 を足し、60000 で打ち切る。pos_id は 0。読み、表記の順に挿入する。
 - `meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)`。数値も十進の ASCII、文字列は UTF-8。
 
 | key | 値 | ゲストの判定 (`fep_meta_probe`) |
@@ -67,3 +67,29 @@ user_version が 0 で page_size が 1024、`dict` の 4 列が prepare でき�
 
 - `fep-generator-meta` (`test_fep_generator_meta.py (旧版 3f7a52fc7577)`): 生成した meta を SQLite の中身と照合 (`entry_count`・checksum・原文)。
 - `fep-meta` (`test_fep_meta.py (旧版 2eca3ea1b8a5)`): 独立に作った正解と、製品の probe で旧形式・未来版・壊れたヘッダ・meta の欠け。
+
+## 連文節辞書の形式
+
+`python3 tools/kkc_build.py -o build/out/kkc.dic build/out/kkc.con` で生成する。多バイト整数は符号なし LE、固定長文字列の余りと詰め物は 0。版と最小読者版はともに 1。id_hash は id.def 全体の CRC32。参照読み手は `tools/kkc_read.py`。
+
+| 部分 | 先頭からの配置 (数値は byte 位置) |
+|---|---|
+| dic 128 B | 0 KKD1、4 版 u16、6 最小読者版 u16、8 塊数 u16、10 索引位置 u16、12 heap 位置 u32、16 heap 長 u32、20 データ位置 u32、24 語数 u32、28 id_hash u32、32 mozc-oss[48]、80 snapshot-2026-12-23[48] |
+| dic 索引まで | 128 から文頭コスト u16 × ID 数 (丸め前)。索引は塊ごとの heap 相対位置 u16。heap は各塊の先頭の読みを長さ u8 と符号列で格納 |
+| dic データ | 1024 B 境界から 1024 B ごと。前の読みとの共通長 u8、残長 u8、残り、語数 u8、語の列を繰り返し、0xff で終了。塊の初めは共通長 0。読みは最大 2 塊に分かれるので先頭の読みが一致する塊の直前も調べる |
+| 語 | UTF-8 表記長 u8、表記、左 ID u16、右 ID u16、元コスト u16。左右同じなら左の bit15 を立て右を省く |
+| con 64 B | 0 KKC1、4 版 u16、6 最小読者版 u16、8 ID 数 n u16、10 倍率 64 u16、12 一般名詞 ID u16、14 数 ID u16、16 未知語コスト 3000 u16、20 id_hash u32、24 mozc-oss[24] |
+| con 本体 | 旗 u8 × n (bit 0 から自立・接頭・数・サ変名詞・サ変動詞)、行情報 (例外列への相対位置 u32、既定値 u8) × n、ビット列 u32 × ceil(n/32) × n、順位 u16 × ceil(n/64) × n、例外値 u8 の列 |
+
+値は整列していない (con の行情報は 5 byte 刻み、dic の語は奇数番地にも来る)。どちらも byte 列から LE で組み立てて読む。道の計算は con の行 0 を、単文節の順は dic の文頭行 (丸め前) を使う。
+
+行は前語の右 ID、列は次語の左 ID。64 で割り四捨五入して 0〜255 に収め、行の最頻値 (同数は先着) 以外を列順に記録する。列 0 は最下位ビット。順位はその 64 列の手前までの行内例外数。復号時は倍率を掛ける。
+
+M の抽出条件で読みを 1〜12 字の U+3041〜3096 (1〜86) と長音 (87) に限定する。読み・表記・左右 ID ごとに最小の元コストを残し、表記は 31 byte 以下かつ読みの字数 × 6 byte 以下。単文節は dic の文頭コストを左 ID で引き、段 A と同じ加算・同表記の最小化・かなの加算を行い、コスト、表記順に先頭 32 件を返す。
+`kkc_format` は固定入力の語・長さ・候補順・旗・全升を読み戻し、2 回の出力のバイト一致を確かめる。
+
+辞書の FD は保護し、使用中の置き換えは断る。配布時は SQLite 辞書と
+`kkc.dic`・`kkc.con` を一緒に更新する。PC-98 は NORMAL2、PowerMac は
+導入 CD の外側と MINIMAL に収める。起動 FD には収めない。
+
+[読み込みと更新](../kernel/ime/ime_kkc.md)・[辞書引きと経路](../lib/os32_kkc.md)

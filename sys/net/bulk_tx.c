@@ -16,7 +16,8 @@ bool bulk_tx_opened(struct bulk_tx *tx, const struct bulk_opened *msg, u32 now)
 {
     if (tx->state != BULK_OPEN_WAIT) return false;
     tx->state = BULK_FAILED;
-    if (le32_rd(msg->status)) return true;
+    tx->status = (i32)le32_rd(msg->status);
+    if (tx->status) return true;
     u32 size = le32_rd(msg->size);
     if (size > U32_MAX - tx->offset) return false;
     tx->size = size;
@@ -184,15 +185,15 @@ bool bulk_tx_step(struct bulk_tx *tx, u32 now)
     }
     struct bulk_tx_slot *s = slot(tx, f);
     if (!fresh && s->retries == 5) return abort_transfer(tx, now, OS32_ERR_TIMEOUT);
-    if (fresh && !tx->prepared) {
-        if (!prepare(tx, f, &s->data)) return abort_transfer(tx, now, OS32_ERR_IO);
+    if (!tx->prepared || tx->held != f) {
+        if (!prepare(tx, f, &tx->frame)) return abort_transfer(tx, now, OS32_ERR_IO);
         tx->prepared = true;
+        tx->held = f;
     }
-    if (!emit(tx, LINK_OP_BULK_DATA, &s->data, sizeof(s->data), now)) return false;
+    if (!emit(tx, LINK_OP_BULK_DATA, &tx->frame, sizeof(tx->frame), now)) return false;
     s->due_us = now + RTO;
     if (fresh) {
         tx->next++;
-        tx->prepared = false;
         s->retries = 0;
     } else {
         s->retries++;

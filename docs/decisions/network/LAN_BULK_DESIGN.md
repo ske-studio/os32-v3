@@ -13,7 +13,7 @@
 - F3/R4: linkディスパッチのFG移行をLAN独立段とし、KAPIとの排他を明記。
 - F4: VFS待ちからRX/lan_bulk_stepを直接駆動し、入口のFG1契約に従い、HLTしない。
 - F5: grantを転送全体の通し番号にし、burst境界の全ACK待ちを撤去。
-- F6: ゲスト保存は通し番号順、穴の後ろはRAM保持。
+- F6: ゲストは到着時に直接保存し、通し番号順に base を進める (補い 5、段 7b)。
 - F7: ゲストディスクへの一括コピーを初版の遅延合否対象から除外。
 - F8: io_slice/IO_DONE/MORE/WAIT/io_clock_usへ統一、bulk_work.cをLAN所有、io-tier D6は削除する契約。
 - F9: 1枚37〜104µsの推定から初期予算440µs/4枚をLAN側で定義。
@@ -76,9 +76,9 @@ struct BulkProbe { u8 base_frame_le[4]; }; /* 転送ID付き、4BでACK再提示
 - 同一世代で転送IDを再利用しない。失敗OPENも記録、転送 ID の一周は起きないので手当てしない。
 - receivedはRAM受理、writtenはpwrite_all成功／ゲスト保存完了。receivedだけで送り手の再送本文を解放しない。
 - ホストは1KB単位でpwrite_all、短いwriteは残りを継続。途中失敗は即ACKに載せ、次burstへ進まない。
-- ゲスト保存はnext_writeから順に実行し、穴の後ろはRAM保持してwrittenにしない。一括コピーはディスク保存、通常/host readは呼出し側bufferへの順次引渡しでcredit返却。
+- ゲストは /host read の呼出し側 buffer へ直接保存する。穴の後ろは received だけに記録し、連続分の base 前進で credit を返す。
 - 全written後にCLOSE。ホストはclose結果をCLOSEDに載せ、closeエラーを成功にせず再closeもしない。
-- 中断は未完ファイルを残し部分バイト数を返す。自動再OPEN/TRUNC・自動serial切替はしない。
+- 中断は未完ファイルを残す。部分バイト数は CLOSED の記録に限り、VFS には負を返す。自動再OPEN/TRUNC・自動serial切替はしない。
 - 要求ridは通常要求と共用し、飛びを許す。次のOPEN/METAの受理で前の終端を捨て、古い要求の再実行は世代内の最大受理番号で防ぐ。300KBを1KBずつ読む300呼出しもBUSYにしない。
 - READ実長≤1024BはFINAL_INLINE OPENEDに本文とclose後statusを載せ、CLOSE不要。失敗なら本文なし、0Bも対応。再送OPENへ同じ本文/結果を返すため最大1KBを回収まで保持。WRITEは通常手順。
 - 再起動・世代変更はSTALE。永続的exactly-onceは保証せず、完了不明を返す。旧IDで新規操作を起こさない。
@@ -97,17 +97,17 @@ struct BulkProbe { u8 base_frame_le[4]; }; /* 転送ID付き、4BでACK再提示
 - 通し番号f=burst×nmax+k。total=ceil(size/1024)、baseは先頭未written、grant=min(total,base+C)。初期grant=min(total,C)、送信はf<grantのみ。N境界でも止まらない。
 - ACKはbase未満を累積保存済み、baseから32bitを選択状態として表す。旧baseのACKは絶対番号へ戻してマージ、bitmap/累積状態を後退させない。grantは最大値で統合し加算しない。
 - base≤grant≤total、written⊆received、ACK対象は送信済みであることを検査。転送ID/世代違いは拒否。消費前に枠を解放せず、再送で権利を二重消費しない。
-- 受信重複は再保存せず現ACKを再提示。ゲストはnext_write順、ホストも穴がある間grantを先送りしないためC枠以内。最後のACK消失はPROBE/重複DATA、CLOSED消失は同じCLOSEで回復。全written後にCLOSE、次の要求の受理まで完了応答を保持する。
+- 受信重複は再保存せず現ACKを再提示。ゲストもホストも穴がある間grantを先送りしないためC枠以内。最後のACK消失はPROBE/重複DATA、CLOSED消失は同じCLOSEで回復。全written後にCLOSE、次の要求の受理まで完了応答を保持する。
 - 予約と公平性は 2026-12-20 取り下げ。現行の契約は「縮め」§2「転送の寿命と境目」を参照。
 ```c
-struct bulk_tx { u32 total, base, next, grant, recv_bits, done_bits, due_us; u8 state, retries; /* C個の再送slot */ };
-struct bulk_rx { u32 total, base, next_write, grant, recv_bits, done_bits, due_us; u8 state; /* C個の保持slot */ };
-/* bitmapは各base相対、期限はio_clock_us、相対期限<2^31µs。本文はwrittenまで保持。 */
+struct bulk_tx { u32 total, base, next, grant, recv_bits, done_bits, due_us; u8 state, retries; /* 各枚の期限と回数、組み立て用1枚 */ };
+struct bulk_rx { u32 total, base, grant, recv_bits, done_bits, due_us; u8 state; /* 本文の保持なし */ };
+/* bitmapは各base相対、期限はio_clock_us、相対期限<2^31µs。送信元はcloseまで保持。 */
 ```
 |状態→事象|遷移・所有者|
 |---|---|
 |OPEN_WAIT→OPENED|TX/RX初期化、INLINEならDONE。重複OPENはホスト台帳で結果再提示|
-|ACTIVE→DATA/ACK|RXは検証/保持/順次保存、TXはbase/grant更新・未送信補充、双方ACTIVE|
+|ACTIVE→DATA/ACK|RXは検証/直接保存、TXはbase/grant更新・未送信補充、双方ACTIVE|
 |ACTIVE→RTO/保存失敗|欠落だけ再送、上限/IO失敗はFAILED。全writtenでCLOSE_WAIT|
 |CLOSE_WAIT→CLOSED|DONE、要求ridでRELEASE。期限なら同CLOSE再送、世代変更はSTALE|
 
@@ -669,7 +669,7 @@ if (frame >= advertised_grant) return false;
 - OPEN 後に NIC/SW が満杯なら既存の停止・drop を許す。保存していない番号の received は立てない。受理済み本文は written まで保持。
 - 送り手は bitmap の穴だけを既存 RTO で再送。最終 ACK 喪失には転送 ID 付き PROBE。C の再計算・別途の窓広告・制御8枚の計数はしない。
 - D の TX は既存の制御・通知を先に試し、次に bulk を1枚試す。期限・回数・失敗通知は B1/B2 の状態を利用する。
-- J は read_stream/write_stream 一呼出しが最大32768バイトを引き受ける。要求が大きければ短い成功を返し、次の呼出しが続きを扱う。0バイトは既存 VFS 意味を維持。
+- J は read_stream/write_stream 一呼出しの中で要求を最大32768バイトずつに分ける。0バイトは既存 VFS 意味を維持。
 - 以下は呼ぶ順を示す擬似コード。bulk_work の登録、専用 busy、4段の巡回、440µs/4単位の調整は置かない。
 
 ```c
@@ -678,7 +678,7 @@ n = min(request_bytes, 32768u);
  * owner/gen/epoch/rid と既存 deadline を一度だけ取得。初送は旧 REQUEST でなく OPEN。 */
 h = start_request(direction, offset, n);
 if (h < 0) return h;
-/* OPEN 初送で無進捗時計を開始。再送では更新しない。
+/* 枠の確定で無進捗時計を開始。再送では更新しない。
  * 以下の受信処理は epoch/rid と状態を照合してから行う。 */
 on_first_success_OPENED: link_host_progress(h);     /* INLINE もここで確定 */
 on_each_new_accepted_DATA: link_host_progress(h);   /* B2 の新規受理。重複は除く */
@@ -687,10 +687,10 @@ on_send_CLOSE: /* 再送を含め時計を更新せず CLOSED を待つ */;
 on_first_valid_CLOSED: link_host_progress(h); finish(request);
 /* CLOSED 待ちまで期限走査の対象に保つ。旧 RESP 全受信／DONE に早く移さない。 */
 while (!terminal(request)) {
-    result = progress_fg(NULL); /* J は各巡でローカル slice を取得 */
+    (void)progress_fg(NULL); /* J は各巡でローカル slice を取得 */
     if (handle_failed(h, owner)) { fail(request, handle_error(h, owner)); break; }
     /* service_link_fg は受信、期限、通知、送出と現転送の保存を進める */
-    if (!terminal(request) && result != IO_MORE && needs_external_event(request)) existing_fg1_wait();
+    if (!terminal(request) && !net_link_backlog()) existing_fg1_wait();
 }
 err = handle_error_if_any(h, owner); /* 同世代の期限切れは HOSTDOWN */
 link_host_close(h, owner);           /* 成否とも返却。rel_pending は RELACK/resync まで予約 */
@@ -723,7 +723,7 @@ return bound->poll || more ? IO_MORE : IO_WAIT;
 
 - link FG は通常の既存 NET_RX provider と J の直接待ちで共用。後者は装置・link のロックを持って待たない。IRQ 内から保存先を呼ばない。
 - VFS の呼出し元がバッファを所有し、READ の written は順番どおりそこへ渡した時に立てる。WRITE は worker の保存結果まで待つ。
-- CLOSE エラー・部分書込み・世代変更は既存の部分完了／エラー契約。結果不明の WRITE を再 OPEN しない。
+- CLOSE エラー・部分書込み・世代変更はVFS へ負を返す。結果不明の WRITE を再 OPEN しない。
 - F は host_agent で受信 dispatch→host_bulk、worker 完了→ACK/終端応答を結線。未対応は明示エラー。LIST での広告は作らない (段 8 の決定)。
 - C/Cw/K は短 READ を含む直前の終端を次の要求の受理まで保持する。
 
@@ -774,7 +774,8 @@ return device_more || demux_backlog || link_backlog;
 |4a|E の容量契約整理 80/20|段別容量専用の helper・driver callback と試験を除去、旧 credit と DMA は保持|
 |4b|F の host 結線 5/90|host だけなら2–4a と並行可能。ホストの道具を先に更新|
 |D (5+6)|RX と失効、TX と OPEN 固定窓|3,4a,4b 後。受信、送信の順に分け、両方向を同じ模型で確認|
-|7|PowerMac の J と VFS|常駐 /host の読書き。EOF または全量、失敗は負|
+|7|PowerMac の J と VFS (実装済み、像の受入待ち)|常駐 /host の読書き。EOF または全量、失敗は負|
+|7b|ゲストの中間の枠を廃止|READ は届いた位置へ直接保存、WRITE は再送時も呼び手のバッファから組み立てる|
 |8|[PC-98 の /host と両機種の回帰](LAN_BULK_STAGE8_DESIGN.md)|8a ホスト → 8b 常駐と SFS CALL → 8c bench → 8d 測定 → 8f 旧経路と FS_META の撤去|
 |M0 後|全実装後、同一条件で Ra266 のメモリ読出しを1回採取|本線 PM が実機ノートへ依頼して前値と比較。os32powerpc は直接操作しない|
 
@@ -795,7 +796,7 @@ return device_more || demux_backlog || link_backlog;
 - lan_bulk_bench は製品の測定命令を前提とする起動先だけ測定像に変更。lan_bulk_probe は測定像の時計とコピー観測に限定。
 - B1/B2/wire/host_ledger/host_io/fs_meta の vector、欠落・重複、保存順序、INLINE と close 失敗、300回短 read を維持。
 - E の反証は OPEN 後に queue の空きを変えても C 一定、grant は base とともに進むこと。満杯で1枚落として転送終了・バイト一致まで確認。
-- J の境界は 32767/32768/32769、EOF、途中失敗。最後は短い成功後の次呼出しで残り1バイト。通常像では lanstim のリンク参照なし。
+- J の境界は 32767/32768/32769、EOF、途中失敗。32769 は 1 回の呼出しで最後の 1 バイトまで。通常像では lanstim のリンク参照なし。
 - host 模型では偽時計で同世代 HOSTDOWN、RELACK と再送上限の両分岐、resync→HELLO 後の旧 FD の STALE、操作側の再 READY→新規 read 成功を確認。長い無 syscall 計算中の生存保証と10 jiffy 境界試験は廃止。
 - 実像は LGY/NE2K を NP21/W（本線→pc98emu）、82557 を Ra266（本線→実機ノート）、GEM を QEMU で確認する。各機で READ の OPENED を返した直後、DATA 前に host_agent を停止。J の呼出しが既存の無進捗期限で HOSTDOWN を返すことを記録する。別走行では未完了 handle を保持して syscall なしで1秒超計算し、復帰で要求が続く場合と HOSTDOWN または STALE の後に再 READY する場合の双方を受け入れる。固まらず、新規 read の内容が一致することを確認する。HOSTDOWN の走行では計算前に host_agent を停止する。PC-98 は faulttest.c の do_loop（faulttest loop 2）の較正と spin を使用し、較正後に handle を開き、同一 owner のまま計算する測定入口に結線。PPC は faulttest が pc98 専用なので、この有限 spin と前後の時計採取だけを測定像に入れる。実測の前後差が1秒超の走行を採用する。
 - R の C16/C22 比較を削除。実機受入は Ra266/82557・100Mbps の通常 /host → メモリ、4MiB を ≤32KiB ずつ読み、本文を照合。
@@ -844,7 +845,7 @@ return device_more || demux_backlog || link_backlog;
 
 ### 確定 (2026-12-20、Opus の r3 の再確認、PM が反映。往復はここで終わり)
 
-- Opus r3-1 (P1、§2 の J): 転送の link_h は取得の時に req_acked=1・req_due=w_due=wlen=0 とし、新しい状態 LINK_H_BULK を置く。link_timer_step の要求・本文の再送と probe、link_tx_normal は LINK_H_BULK を飛ばす。OPEN・CLOSE・PROBE の再送は B1/B2 の RTO が持つ。link_deadline_step の無進捗の期限と RELEASE の経路だけは共用する。(理由: そのままでは link_timer_step (link.c の req_due) が旧 REQUEST を req_copy ごと送り、STATUS の probe が上限で link_resync して全セッションが落ちる。)
+- Opus r3-1 (P1、§2 の J): 転送の link_h は取得の時に req_acked=1・req_due=w_due=wlen=0 とし、新しい状態 LINK_H_BULK を置く。link_timer_step の要求・本文の再送と probe、link_tx_normal は LINK_H_BULK を飛ばす。OPEN と READ の CLOSE の再送は D、WRITE の CLOSE・PROBE は B1 が持つ。link_deadline_step の無進捗の期限と RELEASE の経路だけは共用する。(理由: そのままでは link_timer_step (link.c の req_due) が旧 REQUEST を req_copy ごと送り、STATUS の probe が上限で link_resync して全セッションが落ちる。)
 - Opus r3-2 (P2、§2 の F): link_deadline_step が期限切れで送る RELEASE を bulk と通常の両台帳に渡す。未知の要求にも通常の台帳から RELACK を 1 回返す。
 - 指摘 2〜9 は r3 で直ったことを Opus が確認した。
 
@@ -908,3 +909,16 @@ return device_more || demux_backlog || link_backlog;
 - その他の OPEN/META は受理して high を rid に進め、前の終端を破棄する。RELEASE が失われても同じ。古い CREATE・TRUNC・META を再実行しない。
 - RELEASE は要求 rid で bulk.release、続いて通常の _on_release に渡す。飛行中の一致なら closing を立てて poll し、終端・未知なら何もしない。high は動かさず、close を待たずに通常側で RELACK を 1 回返す。
 - OPENED・FS_RESULT・RELEASE・RELACK は要求 rid、BULK_DATA・BULK_ACK・CLOSE・CLOSED・PROBE は転送 ID で照合する。転送 ID は link_by_rid・note_rid に渡さず、bulk 受信で last_rx_tick を更新しない。
+
+### 欠けの補い 5 (段 D・7 の境目)
+
+DETAIL.final.md の段 D (§1〜3・5〜7) と段 7 (§4・7) の決定をここに収録する。§2、縮め §2〜5、r3-1・r3-2、補い 2〜4 と合わせて読む。段 D の実装に段 7 で PowerMac の呼び手を接続した。模型は lan_bulk_vfs、像の受入は週次の ppc_bulk_vfs (7450・7455、未実施)。
+
+- sys/net/link_bulk.inc を link.c が取り込む。前景の同時 1 件で、両方向の転送状態を union で共用する。OPEN の N は 32、READ の枠は FIFO の空きと 32 の小さい方、WRITE は 32。OPENED で決めた枠は固定。空きなしは AGAIN。
+- 段 7b では §2・§3 のゲストの順次保存を次のように改める。中間の 32 枠は持たない。READ は検証済みの未受領の各枚を offset に対応する最終位置に有効長だけ写し、成功したら received を立てる。穴が埋まれば連続分を一度に base に取り込み grant を更新する。written は 0。失敗時はその枚の位置を報告し、呼び手のバッファの中身は不定。WRITE は各枚の期限と再送回数、組み立てた 1 枚とその番号を持ち、送信対象が変わるたびに呼び手のバッファから組み直す。
+- link_bulk_start は path_len が 1〜255 の外、または offset + size が u32 に収まらなければ枠を選ぶ前に INVAL とし、rid を使わない。link_slot_pick と link_slot_commit は通常要求と共用。owner 0、LINK_H_BULK、req_acked=1、req_due=w_due=wlen=0。枠確定から 100 tick 無進捗で同世代なら HOSTDOWN、再同期は STALE。失効後は link_bulk_live が偽になり、次の開始で状態を初期化する。成否とも link_host_close で要求 rid の RELEASE を送り、RELACK まで枠を保留する。
+- link_dispatch_fg は転送中だけ割込み禁止で io_clock_us を一巡に一度読み、下位 32 bit を使う。失敗時は前値。受信中は送信せず、新規 DATA をその場で保存する。期限・再送・通知・制御または通常送信の後に link_bulk_one で送信 1 枚まで (READ の RUN は ACK だけ)。前段の送信拒否時は飛ばす。D2 では bulk 送信成功または別の残件があれば IO_MORE、拒否だけなら IO_WAIT、受信だけで残件がなければ IO_DONE、期限待ちだけでは回し続けない。拒否の記録は一巡ごとに戻す。
+- OPEN は次の巡で出し、同じ rid と本文で 200 ms ごとに再送。OPENED は初回だけ処理する。転送 ID を link_by_rid に渡さず、last_rx_tick を更新しない。進捗は初回 OPENED、新規 DATA (base または recv_bits の変化)、WRITE の ACK (base・recv_bits・done_bits の変化)、初回 CLOSED。重複と CLOSE 送信は期限を延ばさない。
+- READ の INLINE はその場で完了。通常は最終 ACK を NIC が受けるまで RUN に残る。次の巡で CLOSE(0) を送り 200 ms ごとに再送し CLOSED を待つ。待つ間も DATA・PROBE への ACK を優先し、その次の巡で CLOSE を出す。負の ACK はその場で終了。WRITE は bulk_tx_step が DATA・再送・PROBE・CLOSE を担当し、OPENED の失敗値を保持する。FAILED で status が 0 なら IO。link_bulk_poll は成功時だけ done を書く。
+- 段 7 は PowerMac の常駐 /host に限り、開始前に FIFO を排出し、AGAIN・HOSTDOWN・FULL を 100 tick まで待つ。進行中は net_link_backlog が無い時だけ待つ。J が 32768 B ごとに分け、READ の短い成功は EOF。WRITE は毎回 CREATE、TRUNC は指定時の先頭だけ。途中失敗・close 失敗は負。NOSYS でも旧経路へ戻さない。PC-98 は段 8。LIST の広告は利用者がなく取り下げる。PR と実機依頼に「ホストの道具を先に更新」と書く。
+- lan_bulk_link は実物の link と BulkLedger を模型の時計と NIC で結び、0・1・1024・1025・32768 B の READ、0 B を含む同じ長さの WRITE、欠落・重複・最終 ACK 拒否からの回復、期限・再同期・番号衝突、部分書込みと失敗を照合する。

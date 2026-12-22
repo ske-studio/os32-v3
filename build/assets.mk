@@ -94,7 +94,7 @@ $(SETTINGS_V2_FIXTURE): $(SETTINGS_TSV) tools/mk_settings_db.py FORCE
 # 配備に必要な最小限。make all はこれに依存する (GUI の標準 font set は取得物)。
 # 束 (GUI_FONT_G16) は派生物なので GUI_FONT_FILES (取得物) とは別に足し、clean-assets で消す。
 include build/messages.mk
-ASSETS_DEPLOYED = build/out/messages.db build/out/rhythm.pak assets/fep.db $(GUI_FONT_FILES) $(GUI_FONT_G16)
+ASSETS_DEPLOYED = build/out/messages.db build/out/rhythm.pak assets/fep.db build/out/kkc.dic build/out/kkc.con $(GUI_FONT_FILES) $(GUI_FONT_G16)
 
 # 開発時に使うものも含めた全部。
 # settings.db は通常配備の対象ではない (媒体だけが持つ) ので ASSETS_DEPLOYED

@@ -1,9 +1,11 @@
 # T5a-2: reuse T4 function imports, VA0 packing and paired distribution.
 FEP_OUT := $(BUILD_OUT)/fep
 include build/fep-common.mk
+include build/kkc.mk
 
 FEP_OBJS := $(addprefix $(FEP_OUT)/,$(FEP_BODY_NAMES:=.o) $(FEP_DISPLAY_NAMES:=.o) fep_import_slots.o fep_import_stubs.o)
 FEP_INC := $(INC_KERNEL) -I. $(call module_inc,$(FEP_OUT))
+$(FEP_OUT)/fep_body.o $(FEP_OUT)/ime_kkc.o: sys/kern/ime/kkc.h
 $(addprefix $(FEP_OUT)/,$(FEP_BODY_NAMES:=.o)): $(FEP_OUT)/%.o: sys/kern/ime/%.c $(FEP_GEN) build/config.mk build/fep-module.mk
 	$(CC) $(CFLAGS_BASE) -Os -DOS32_FEP_MODULE $(FEP_INC) -c $< -o $@
 # Display implementation remains private to the FEP module, with its basename.
@@ -15,8 +17,8 @@ $(FEP_OUT)/fep_import_slots.o $(FEP_OUT)/fep_provider_types.o $(FEP_OUT)/fep_kex
 	$(CC) $(CFLAGS_BASE) -Os -Werror $(FEP_INC) -c $< -o $@
 $(FEP_OUT)/fep_import_stubs.o: $(FEP_OUT)/fep_import_stubs.S build/config.mk build/fep-module.mk
 	$(CC) $(CFLAGS_MACHINE) -c $< -o $@
-$(FEP_OUT)/fep.elf: $(FEP_OBJS) build/fep-module.ld sdk/link/generations.ld
-	$(MODULE_LD) $(MODULE_LDFLAGS) --emit-relocs -T build/fep-module.ld -Map=$(FEP_OUT)/fep.map $(FEP_OBJS) -o $@
+$(FEP_OUT)/fep.elf: $(FEP_OBJS) build/fep-module.ld sdk/link/generations.ld $(KKC_ARCHIVE)
+	$(MODULE_LD) $(MODULE_LDFLAGS) --gc-sections --defsym memcpy=kmemcpy --defsym memset=kmemset -u fep_module_ops --emit-relocs -T build/fep-module.ld -Map=$(FEP_OUT)/fep.map $(FEP_OBJS) $(KKC_KEEP) $(KKC_ARCHIVE) -o $@
 
 # Kernel and R1 both publish exactly the generated function contracts.
 C_KERNEL_OBJ += $(FEP_OUT)/fep_kexports.o

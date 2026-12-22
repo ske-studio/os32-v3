@@ -17,6 +17,7 @@ static int enabled, scope, host_valid, reconnect;
 static int nonce_ready;
 static int scope_owner;
 
+const struct SfsBulkOps *sfs_persistent_bulk(void) { return config.bulk; }
 int sfs_persistent_enabled(void) { return enabled; }
 const SfsClient *sfs_persistent_client(void)
 {
@@ -30,6 +31,8 @@ void sfs_persistent_stale(void)
     resident.generation++;
     resident.client.sid = 0;
     reconnect = 1;
+    /* Fail open FDs now, so the next path operation is not also refused. */
+    vfs_fd_stale_mount(&resident.client);
 }
 
 void sfs_alive_observe(u32 generation)

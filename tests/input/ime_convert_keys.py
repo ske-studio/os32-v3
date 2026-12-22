@@ -9,24 +9,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main
 
 
-def verify(config):
+def write_feed(tmp):
     source = Path("sys/kern/ime/ime.c").read_text()
 
     def function(text, signature):
         start = text.index(signature + "\n{")
         return text[start:text.index("\n}", start) + 2]
 
-    functions = ["void ime_toggle(void)", "void ime_set_mode(int mode)",
+    functions = ["static void kkc_enable(void)", "void ime_toggle(void)", "void ime_set_mode(int mode)",
                  "void ime_cancel_input(void)", "int ime_feed_key(int keydata)"]
+    (tmp / "feed.inc").write_text("\n".join(function(source, sig) for sig in functions))
+
+
+def probe(source):
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
-        (tmp / "feed.inc").write_text("\n".join(function(source, sig) for sig in functions))
+        write_feed(tmp)
         exe = tmp / "probe"
         subprocess.run([Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc",
                         "-Os", "-ffunction-sections", "-Wl,--gc-sections", "-ffreestanding", "-nostdlib", "-static", "-D__cdecl=",
                         "-I.", "-I" + folder, "-Isys/include", "-Isdk/include/os32",
                         "-Isys/fs", "-Isys/kern", "-Isys/kern/ime", "-Ilib", "-Isys/arch/x86",
-                        "tests/support/fixtures/ime_convert_keys/keys.c",
+                        source,
                         "tests/support/fixtures/input_policy/entry.S",
                         "sys/kern/ime/ime_romkana.c", "sys/kern/kstring_c.c",
                         "lib/utf8.c", "-o", exe], check=True)
@@ -34,6 +38,11 @@ def verify(config):
         if result.returncode:
             raise Failure(f"IME conversion mismatch (probe {result.returncode})")
 
+
+def verify(config):
+    probe("tests/support/fixtures/ime_convert_keys/keys.c")
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
         # Exercise the WM collector with the same 44 halfwidth characters.
         wm = Path("userland/gshell/src/fep.rs").read_text()
         cap = wm.index("const COMMIT_MAX:")

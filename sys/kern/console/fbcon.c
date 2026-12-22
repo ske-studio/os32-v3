@@ -19,7 +19,7 @@ static int cursor_cell(struct fbcon *c, int x, int y)
 static struct fbcon_cell rendered(struct fbcon *c, int x, int y)
 {
     struct fbcon_cell s = c->cells[y * c->geometry.cols + x];
-    s.attr = (s.attr & (1 | FBCON_REVERSE)) | (cursor_cell(c, x, y) ? 2 : 0);
+    s.attr = (s.attr & (1 | FBCON_REVERSE | FBCON_UNDERLINE)) | (cursor_cell(c, x, y) ? 2 : 0);
     return s;
 }
 
@@ -33,6 +33,7 @@ static void paint(struct fbcon *c, int x, int y, u8 *pixels)
     else c->font->read_ank((u8)s->code, glyph);
     for (row = 0; row < 16; row++) {
         u8 mask = glyph[s->part ? row * 2 + (s->part == 2) : row];
+        if (row == 15 && (s->attr & FBCON_UNDERLINE)) mask = 0xff;
         int cursor = cursor_cell(c, x, y) && row >= 14;
         for (bit = 0; bit < 8; bit++) {
             int ink = !!(mask & (0x80u >> bit));

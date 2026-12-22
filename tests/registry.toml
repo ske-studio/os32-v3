@@ -4624,8 +4624,25 @@ limits = "ホストの SQLite で調べる。学習とゲストの表示は受�
 gates = ["push", "main"]
 mutations = [
     { id = "kana_cost", config = "pc98", when = "after_build", replace = "tools/fep_to_sqlite.py", old = " + (20000 if k == y else 0)", new = " + 0", fail = "first candidate" },
-    { id = "bos_cost", config = "pc98", when = "after_build", replace = "tools/fep_to_sqlite.py", old = "cost += bos[int(left)]", new = "cost += 0", fail = "first candidate" },
+    { id = "bos_cost", config = "pc98", when = "after_build", replace = "tools/fep_to_sqlite.py", old = "cost += bos[left]", new = "cost += 0", fail = "first candidate" },
     { id = "order", config = "pc98", when = "after_build", replace = "tools/fep_to_sqlite.py", old = "return sorted((y, k", new = "return list((y, k", fail = "dictionary insertion order" },
+]
+
+[[check]]
+id = "kkc_format"
+x86_seconds = { pc98 = 5 }
+spec = { path = "docs/design/tools/fep_to_sqlite.md", section = "連文節辞書の形式" }
+subsystem = "tools"
+level = "L1"
+sources = ["tools/kkc_build.py", "tools/kkc_read.py", "tools/fep_to_sqlite.py", "assets/mozc", "tests/support/fixtures/kkc"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "固定辞書の語・表記長・単文節順・旗・連接全升を照合し、2 回の生成物が一致"
+limits = "小さい入力での形式の検査。実辞書の全読みとゲストは対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "cost_be", config = "pc98", when = "after_build", replace = "tools/kkc_build.py", old = "pack('<H', cost)", new = "pack('>H', cost)", fail = "word cost or identity" },
 ]
 
 [[check]]
@@ -19113,11 +19130,12 @@ sources = ["sys/net/bulk_rx.c", "sys/net/bulk_rx.h", "sys/net/bulk_wire.h", "sys
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "順次保存・重複・窓端・保存失敗・PROBE・期限での ACK と引渡した全バイトを照合"
+expect = "到着時に最終の位置へ保存・重複・窓端・保存失敗・PROBE・期限での ACK と引渡した全バイトを照合"
 limits = "ホストの偽保存先と時計。実リンク・保存装置は統合段"
 gates = ["push", "main"]
 mutations = [
  { id = "advance_bitmap", config = "local", when = "after_build", replace = "sys/net/bulk_rx.c", old = "rx->recv_bits >>= 1", new = "rx->recv_bits = 0", fail = "bulk receiver mismatch" },
+ { id = "single_advance", config = "local", when = "after_build", replace = "sys/net/bulk_rx.c", old = "while (rx->recv_bits & 1)", new = "if (rx->recv_bits & 1)", fail = "bulk receiver mismatch" },
  { id = "late_pair", config = "local", when = "after_build", replace = "sys/net/bulk_rx.c", old = "rx->saved >= 2", new = "rx->saved >= 3", fail = "bulk receiver mismatch" },
  { id = "late_timer", config = "local", when = "after_build", replace = "sys/net/bulk_rx.c", old = "now + 1000", new = "now + 1001", fail = "bulk receiver mismatch" },
 ]
@@ -19158,7 +19176,9 @@ expect = "偽 NIC・時計・読み出し元で DATA と ACK の窓、再送期�
 limits = "実機、link と NIC の統合は後段"
 gates = ["push", "main"]
 mutations = [
+    { id = "opened_lost_status", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "tx->status = (i32)le32_rd(msg->status);\n    if (tx->status) return true;", new = "if (le32_rd(msg->status)) return true;", fail = "bulk sender trace mismatch" },
     { id = "burst_stop", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "fresh && f >= tx->grant", new = "fresh && (f >= tx->grant || f >= tx->base + tx->nmax)", fail = "bulk sender trace mismatch" },
+    { id = "ignore_held", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "!tx->prepared || tx->held != f", new = "!tx->prepared", fail = "bulk sender trace mismatch" },
     { id = "grant_add", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "tx->grant = grant;", new = "tx->grant += grant;", fail = "bulk sender trace mismatch" },
     { id = "ack_origin", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "bulk_frame_bit(f - base)", new = "bulk_frame_bit(f - tx->base)", fail = "bulk sender trace mismatch" },
     { id = "early_timeout", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "NIC_TIMEOUT = 1000000", new = "NIC_TIMEOUT = 200000", fail = "bulk sender trace mismatch" },
@@ -19610,12 +19630,34 @@ mutations = [
 ]
 
 [[check]]
+id = "kkc_link"
+x86_seconds = { pc98 = 40 }
+ppc_seconds = { powermac = 40 }
+spec = { path = "docs/design/tools/mkmod.md", section = "FEP の Rust 試作のリンク" }
+subsystem = "input"
+level = "L1"
+sources = ["make:all", "build/kkc.mk", "build/fep-module.mk", "build/ppc-fep-module.mk", "build/i386-os32-opna-kernel.json", "build/powerpc-os32-kernel.json", "lib/os32_kkc/src", "tools/kernel_rustc.py", "sys/kern/ime/fep_body.c", "sys/kern/ime/ime_kkc.c", "tools/mkmod.py", "tools/module_schema.py", "tests/infra/ring3_instructions.py"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "FEP の実像に変換関数を残し、再配置と整数命令の範囲を守る。GOT32 を拒否する"
+limits = "辞書の内容、変換結果、実機上の速度は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "native_endian", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/lib.rs", old = "u16::from_le_bytes", new = "u16::from_ne_bytes", fail = "forbidden Rust construct from_ne_bytes" },
+    { id = "got", config = "pc98", when = "after_build", replace = "tools/mkmod.py", old = "kind in (1, 2, 4)", new = "kind in (1, 2, 3, 4)", fail = "accepted GOT32" },
+    { id = "bswap", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/lib.rs", old = "core::mem::size_of::<Kkc>() as u32", new = 'unsafe { core::arch::asm!("bswap eax", out("eax") _); } core::mem::size_of::<Kkc>() as u32', fail = "non-integer or post-386 instruction: bswap" },
+    { id = "float", config = "powermac", when = "after_build", replace = "sys/kern/ime/ime_kkc.c", old = "u32 work = kkc_work_bytes();", new = '__asm__ volatile (".long 0xfc00002a"); u32 work = kkc_work_bytes();', fail = "floating point or AltiVec instruction" },
+    { id = "altivec", config = "powermac", when = "after_build", replace = "sys/kern/ime/ime_kkc.c", old = "u32 work = kkc_work_bytes();", new = '__asm__ volatile (".long 0x100004c4"); u32 work = kkc_work_bytes();', fail = "floating point or AltiVec instruction" },
+]
+
+[[check]]
 id = "ime_convert_keys"
 x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/kernel/ime/ime_dict.md", section = "候補の次の入力" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/kern/ime/ime_dict_api.inc", "sys/include/redir_access.h", "sys/fs/vfs.h", "sys/kern/sqlite_engine.h", "sys/kern/ime/ime_post.inc", "userland/gshell/src/fep.rs", "sys/kern/ime/ime_convert.inc", "sys/kern/ime/ime_candidate_commit.inc", "sys/kern/ime/ime_commit_take.inc", "sys/kern/ime/ime_delivery.inc", "sys/kern/ime/ime_cui_process.inc", "sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_store.h", "sys/kern/kstring_c.c", "lib/utf8.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/ime_convert_keys/keys.c"]
+sources = ["sys/kern/ime/ime_dict_api.inc", "sys/include/redir_access.h", "sys/fs/vfs.h", "sys/kern/sqlite_engine.h", "sys/kern/ime/ime_post.inc", "userland/gshell/src/fep.rs", "sys/kern/ime/ime_convert.inc", "sys/kern/ime/ime_candidate_commit.inc", "sys/kern/ime/ime_commit_take.inc", "sys/kern/ime/ime_delivery.inc", "sys/kern/ime/ime_cui_process.inc", "sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_store.h", "sys/kern/kstring_c.c", "lib/utf8.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/ime_convert_keys/keys.c", "sys/kern/ime/kkc.h", "sys/kern/ime/ime_bunsetsu.inc"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -19629,4 +19671,162 @@ mutations = [
     { id = "learn_post", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_post.inc", old = "kstrcpy(g_ime.commit_buf, g_ime.post_buf);", new = "fep_store_learn(&g_ime.store, g_ime.kana_buf, g_ime.post_buf); kstrcpy(g_ime.commit_buf, g_ime.post_buf);", fail = "IME conversion mismatch" },
     { id = "stale_raw", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime.c", old = "ime_delivery_clear();\n    ime_spell_reset();", new = "ime_delivery_clear();", fail = "IME conversion mismatch" },
     { id = "short_commit", config = "pc98", when = "after_build", replace = "userland/gshell/src/fep.rs", old = "const COMMIT_MAX: usize = 256;", new = "const COMMIT_MAX: usize = 128;", fail = "WM commit truncated" },
+]
+
+[[check]]
+id = "lan_bulk_link"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "欠けの補い 5 (段 D・7 の境目)" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/net/link.c", "sys/net/link.h", "sys/net/link_bulk.inc", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/bulk_wire.h", "sys/net/bulk_rx.h", "sys/net/bulk_rx.c", "sys/net/bulk_tx.h", "sys/net/bulk_tx.c", "sys/net/link_notify.c", "sys/kern/kstring_c.c", "sys/include/endian_le.h", "tools/host_bulk.py", "tests/support/fixtures/lan_bulk_link_host.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+x86_seconds = { pc98 = 5 }
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "link と BulkLedger の間で内容・枠数・再送・ACK と CLOSE の順・期限・rid の分離と終端を照合する"
+limits = "時計、NIC、ファイルは模型。VFS と実機は範囲外"
+gates = ["push", "main"]
+mutations = [
+    { id = "request_again", config = "pc98", when = "after_build", replace = "sys/net/link_host_api.inc", old = "e->req_acked = state == LINK_H_BULK;", new = "e->req_acked = 0;", fail = "bulk link mismatch" },
+    { id = "rx_ack", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.tx_ok && xb_send", new = "xb_send", fail = "bulk link mismatch" },
+    { id = "duplicate_progress", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "if (base != rx->base || bits != rx->recv_bits)", new = "(void)base; (void)bits;", fail = "bulk link mismatch" },
+    { id = "open_once", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.due_us = xb_now + LINK_BULK_RTO_US;", new = "xb.due_us = xb_now + 2 * LINK_BULK_RTO_US;", fail = "bulk link mismatch" },
+    { id = "no_read_close", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.phase = XB_CLOSE;", new = "xb.phase = XB_RUN;", fail = "bulk link mismatch" },
+    { id = "id_as_rid", config = "pc98", when = "after_build", replace = "sys/net/link_rx.inc", old = "link_bulk_rx(op, rid, pl, plen);", new = "e = link_by_rid(rid); if (e) e->last_rx_tick = link_platform_now(); link_bulk_rx(op, rid, pl, plen);", fail = "bulk link mismatch" },
+    { id = "bulk_spin", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "if (bulk > 0 ||", new = "if (bulk != 0 ||", fail = "bulk link mismatch" },
+    { id = "fixed_slots", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "slots < LINK_BULK_SLOTS ? slots : LINK_BULK_SLOTS", new = "LINK_BULK_SLOTS", fail = "bulk link mismatch" },
+    { id = "sticky_refusal", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.refused = 0;", new = "(void)0;", fail = "bulk link mismatch" },
+    { id = "close_first", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "xb.phase == XB_CLOSE && !rx->pending", new = "xb.phase == XB_CLOSE", fail = "bulk link mismatch" },
+]
+
+[[check]]
+id = "ppc_bulk_vfs"
+ppc_seconds = { link-sh = 664 }
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "欠けの補い 5 (段 D・7 の境目)" }
+subsystem = "system"
+level = "L4"
+sources = ["tests/system/ppc_link_session.py", "sys/fs/serialfs/sfs_bulk.c", "sys/fs/serialfs/serialfs.c", "sys/platform/powermac/hostfs_boot.c", "sys/net/link_bulk.inc", "tools/host_bulk.py", "tools/host_bulk_io.py", "tools/serialfs_host.py", "userland/shell/cmd_file.c", "sys/platform/powermac/nic_gem.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/console/console.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/console/con_sink.c", "userland/shell/rshell.c", "sys/fs/serialfs/serialfs_session.c", "userland/ppc/hello.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
+environment = "qemu-ppc-net"
+arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
+needs = []
+expect = "cp で /host の 1・1024・1025 B と 4 MiB の一致、停止後の期限と再開、OPEN と SFS の回数を照合"
+limits = "7450・7455 の QEMU、icount なし。停止は agent の処理を止め、ゲストの tick で測る"
+gates = ["push", "main"]
+mutations = [{ id = "bulk_vfs_disconnected", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/hostfs_boot.c", old = ".bulk = &sfs_bulk_ops,", new = ".bulk = 0,", fail = "legacy SFS data transfer" }]
+
+[[check]]
+id = "lan_bulk_vfs"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "欠けの補い 5 (段 D・7 の境目)" }
+subsystem = "system"
+level = "L1"
+sources = ["tests/system/lan_bulk_link.py", "tests/support/fixtures/lan_bulk_vfs_host.c", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/serialfs.h", "sys/fs/serialfs/sfs_bulk.c", "sys/fs/serialfs/sfs_proto.c", "sys/net/link.c", "sys/net/link.h", "sys/net/link_bulk.inc", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/bulk_wire.h", "sys/net/bulk_rx.h", "sys/net/bulk_rx.c", "sys/net/bulk_tx.h", "sys/net/bulk_tx.c", "sys/net/link_notify.c", "sys/kern/kstring_c.c", "sys/include/endian_le.h", "tools/host_bulk.py", "tests/support/fixtures/lan_bulk_link_host.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+x86_seconds = { pc98 = 5 }
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "常駐 VFS の全量・EOF・切詰め・途中と終了の失敗・期限直後の再開・待機を照合"
+limits = "NIC と時計、台帳のファイル IO、FD の準備は模型"
+gates = ["push", "main"]
+mutations = [
+    { id = "partial_error", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "return rc ? rc : (int)done;", new = "return (int)done;", fail = "bulk VFS mismatch" },
+    { id = "one_range", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "if ((u32)rc < q.size) break;", new = "break;", fail = "bulk VFS mismatch" },
+    { id = "always_trunc", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "!done && (flags & SFS_WF_TRUNC)", new = "flags & SFS_WF_TRUNC", fail = "bulk VFS mismatch" },
+    { id = "bulk_leak_slot", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "(void)link_host_close(h, 0);", new = "(void)h;", fail = "bulk VFS mismatch" },
+    { id = "sleep_busy", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "if (!net_link_backlog()) idle_wait_step();", new = "idle_wait_step();", fail = "bulk VFS mismatch" },
+    { id = "poll_spin", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "(void)progress_fg(0);\n        rc = link_bulk_poll", new = "int more = progress_fg(0);\n        if (more && link_bulk_poll(h, &done) == OS32_ERR_AGAIN) continue;\n        rc = link_bulk_poll", fail = "bulk VFS mismatch" },
+    { id = "oversize", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "#define SFS_BULK_MAX 32768u", new = "#define SFS_BULK_MAX 32769u", fail = "bulk VFS mismatch" },
+    { id = "skip_drain", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "(void)progress_fg(0);\n        h =", new = "h =", fail = "bulk VFS mismatch" },
+]
+
+[[check]]
+id = "kkc_core"
+x86_seconds = { pc98 = 20 }
+spec = { path = "docs/design/lib/os32_kkc.md", section = "連文節の辞書引きと経路" }
+subsystem = "input"
+level = "L1"
+sources = ["lib/os32_kkc/src", "lib/os32_kkc/Cargo.toml", "lib/os32_kkc/Cargo.lock", "tools/kkc_build.py", "tools/fep_to_sqlite.py", "tests/support/fixtures/kkc"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "固定表の全升、最小コスト、文節境界と切れ目指定、登録語、候補順、先頭語、単文節順、入力の打ち直しと容量不足の戻りを照合"
+limits = "ホストの Rust のみ。学習 DB と鍵操作は後段"
+gates = ["push", "main"]
+mutations = [
+    { id = "kkc_bits_be", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/conn.rs", old = "let word = le32(d, p) as u32;", new = "let word = (le32(d, p) as u32).swap_bytes();", fail = "connection " },
+    { id = "kkc_rank", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/conn.rs", old = "row * self.groups + col / 64", new = "row * self.groups + col / 64 + 1", fail = "connection " },
+    { id = "kkc_particle", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/user.rs", old = "independent && latest", new = "latest", fail = "particle path" },
+    { id = "kkc_whole_word", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/path.rs", old = "if natural > 0 &&", new = "if natural > 24 &&", fail = "whole word" },
+]
+
+[[check]]
+id = "kkc_exact_same"
+x86_seconds = { pc98 = 30 }
+spec = { path = "docs/design/lib/os32_kkc.md", section = "連文節の辞書引きと経路" }
+subsystem = "input"
+level = "L1"
+sources = ["lib/os32_kkc/src", "tools/kkc_build.py", "tools/kkc_read.py", "tools/fep_to_sqlite.py", "assets/mozc"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "配布 M のかなの全読みで Rust と SQL の上位 32 件を順に照合し、追加の長い読みは参照読み手と照合"
+limits = "符号外の読み、学習・登録とゲストは対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "kkc_kana", config = "pc98", when = "after_build", replace = "lib/os32_kkc/src/dict.rs", old = "{ 20000 }", new = "{ 0 }", fail = "exact order" },
+]
+
+[[check]]
+id = "kkc_host"
+x86_seconds = { pc98 = 35 }
+spec = { path = "docs/design/kernel/ime/ime_kkc.md", section = "連文節辞書の読み込み" }
+subsystem = "input"
+level = "L1"
+sources = ["build/kkc.mk", "sys/kern/ime", "lib/os32_kkc/src", "lib/os32_kkc/Cargo.toml", "lib/os32_kkc/Cargo.lock", "tools/kkc_build.py", "tools/fep_to_sqlite.py", "assets/mozc", "tests/input/ime_convert_keys.py", "tests/support/fixtures/ime_convert_keys", "tests/support/fixtures/kkc/host.c", "tests/support/fixtures/input_policy/entry.S", "sys/kern/kstring_c.c", "lib/utf8.c"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "実辞書で頁と段階、固定文、16 塊の再利用、片側だけ・版違い・交換・確保失敗時の単文節と終了時の解放を確認"
+limits = "VFS と頁の確保、単文節の SQL 検索は代役。ゲストの操作と速度は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "large_alloc", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_kkc.c", old = "free < need || !reserve(&large, n)", new = "free < need || (reserve(&large, n), 0)", fail = "KKC host mismatch" },
+    { id = "stale_dict", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_suspend.c", old = "ime_kkc_close(0);", new = "(void)0;", fail = "KKC host mismatch" },
+    { id = "stale_table", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_kkc.c", old = "if (vfs_get_size(fd) != table_bytes) {", new = "if (0) {", fail = "KKC host mismatch" },
+]
+
+[[check]]
+id = "ime_bunsetsu_keys"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/design/kernel/ime/ime_bunsetsu.md", section = "連文節の操作" }
+subsystem = "input"
+level = "L1"
+sources = ["sys/kern/ime/ime_bunsetsu_render.inc", "tests/input/ime_convert_keys.py", "tests/support/fixtures/ime_convert_keys/bun.c", "sys/kern/ime/kkc.h", "sys/kern/ime/ime_bunsetsu.inc", "sys/kern/ime/ime_post.inc", "userland/gshell/src/fep.rs", "sys/kern/ime/ime_convert.inc", "sys/kern/ime/ime_candidate_commit.inc", "sys/kern/ime/ime_commit_take.inc", "sys/kern/ime/ime_delivery.inc", "sys/kern/ime/ime_cui_process.inc", "sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_store.h", "sys/kern/kstring_c.c", "lib/utf8.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/ime_convert_keys/keys.c"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "CUI と GUI で文節移動・伸縮・部分確定・後変換・学習・候補・取消・次の入力・255 byte 分割と単文節への復帰を照合"
+limits = "固定の格子。実辞書と画面はゲストで確認"
+gates = ["push", "main"]
+mutations = [
+    { id = "always_learn", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_bunsetsu.inc", old = "if (bun.head[i].yomi[0] && kstrcmp(bun.head[i].yomi, bun.head[i].surf))", new = "if (1)", fail = "IME conversion mismatch" },
+    { id = "ignore_shift", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime.c", old = "g_ime.key_shift = (keydata >> 16) & 1;", new = "g_ime.key_shift = 0;", fail = "IME conversion mismatch" },
+    { id = "convert_short_prefix", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_bunsetsu.inc", old = "g_ime.kana_len) <= 0)", new = "g_ime.kana_len) == 0)", fail = "IME conversion mismatch" },
+]
+
+[[check]]
+id = "kkc_quality"
+x86_seconds = { pc98 = 10 }
+spec = { path = "docs/design/lib/os32_kkc.md", section = "第一候補の回帰" }
+subsystem = "input"
+level = "L1"
+sources = ["lib/os32_kkc/src", "tools/kkc_build.py", "tools/fep_to_sqlite.py", "assets/mozc", "tests/support/fixtures/kkc_quality"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "配布用連接表の全升と 275 件の第一候補・文節末尾を照合"
+limits = "学習なしのホスト変換。鍵操作と未知の文の合否は含まない"
+gates = ["push", "main"]
+mutations = [
+    { id = "kkc_scale", config = "pc98", when = "after_build", replace = "tools/kkc_build.py", old = "SCALE = 64", new = "SCALE = 32", fail = "connection header" },
 ]

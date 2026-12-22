@@ -1023,6 +1023,28 @@ int fep_store_user_add(FepStore *s, const char *yomi, const char *kanji)
     return rc == SQLITE_DONE ? 0 : OS32_ERR_IO;
 }
 
+int fep_store_user_scan(FepStore *s, const char *kana,
+                        int (*row)(void *, const char *, const char *), void *ctx)
+{
+    static const char sql[] = "SELECT yomi,kanji FROM dict_user WHERE instr(?1,yomi)>0 "
+                              "ORDER BY last_ts DESC LIMIT 128";
+    if (!s || !kana || !row || !store_ready(s, 1)) return -1;
+    sqlite3_stmt *stmt = NULL;
+    int rc = sqlite3_prepare_v2(s->user.db, sql, -1, &stmt, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text(stmt, 1, kana, -1, SQLITE_STATIC);
+    int n = 0;
+    if (rc == SQLITE_OK) rc = sqlite3_step(stmt);
+    while (rc == SQLITE_ROW) {
+        const char *y = (const char *)sqlite3_column_text(stmt, 0);
+        const char *k = (const char *)sqlite3_column_text(stmt, 1);
+        if (!y || !k || row(ctx, y, k) < 0) break;
+        n++;
+        rc = sqlite3_step(stmt);
+    }
+    sqlite3_finalize(stmt);
+    return rc == SQLITE_DONE || rc == SQLITE_ROW ? n : -1;
+}
+
 void fep_store_learn(FepStore *s, const char *yomi, const char *kanji)
 {
     (void)fep_store_user_add(s, yomi, kanji);

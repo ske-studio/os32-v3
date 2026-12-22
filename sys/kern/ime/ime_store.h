@@ -96,6 +96,9 @@ u32 fep_store_live_connections(const FepStore *s); /* Actual live groups, 0..2. 
  * LIMIT-before-dedup semantics. User cursor failure restarts system alone.
  */
 int fep_store_search(FepStore *s, const char *yomi, IME_Result *out, int max);
+int fep_store_user_scan(FepStore *s, const char *kana,
+                        int (*row)(void *, const char *, const char *), void *ctx);
+
 void fep_store_learn(FepStore *s, const char *yomi, const char *kanji);
 int fep_store_user_list(FepStore *s, const char *prefix, IME_UserEntry *out, int max);
 int fep_store_user_add(FepStore *s, const char *yomi, const char *kanji);

@@ -5,6 +5,7 @@
 #include "kcg_contract.h"
 #include "console_backend.h"
 #define FBCON_DEFAULT_ATTR 0xe1u
+#define FBCON_UNDERLINE 0x08u
 #define FBCON_REVERSE 0x04u
 struct fbcon_cell { u16 code; u8 attr, part; }; /* part: 0=ANK, 1/2=wide */
 struct fbcon {

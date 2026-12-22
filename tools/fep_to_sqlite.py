@@ -14,32 +14,43 @@ RESERVE_KB = 192
 CACHE_PAGES = 16
 DEFAULT_INPUT = Path(__file__).resolve().parents[1] / 'assets/mozc'
 COST_LIMIT = {'S': 5500, 'M': 6000, 'L': 6500}
+CONNECTION = 'connection_single_column.txt.xz'
 
 
-def load_mozc(input_dir, variant):
-    best = {}
-    with lzma.open(input_dir / 'connection_bos.txt.xz', 'rt') as lines:
-        bos = [int(line) for line in lines]
+def read_bos(input_dir):
+    with lzma.open(input_dir / CONNECTION, 'rt') as lines:
+        nid = int(next(lines))
+        return [int(next(lines)) for _ in range(nid)]
+
+
+def mozc_rows(input_dir, variant, max_yomi_bytes=31):
     for part in ('c6500', 'keep'):
         if part == 'keep' and variant == 'S':
             continue
         path = input_dir / f'dictionary_oss.{part}.tsv.xz'
         with lzma.open(path, 'rt', encoding='utf-8') as lines:
             for line in lines:
-                y, left, _, raw, k = line.rstrip('\n').split('\t')[:5]
+                y, left, right, raw, k = line.rstrip('\n').split('\t')[:5]
                 cost = int(raw)
                 if part == 'c6500' and cost > COST_LIMIT[variant]:
                     continue
-                if len(y.encode()) > 31 or len(k.encode()) > 31:
+                if len(y.encode()) > max_yomi_bytes or len(k.encode()) > 31:
                     continue
                 try:
                     y.encode('cp932')
                     k.encode('cp932')
                 except UnicodeEncodeError:
                     continue
-                # 単語だけを打つので、文頭に来る時の連接コストを足して並べる
-                cost += bos[int(left)]
-                best[y, k] = min(cost, best.get((y, k), cost))
+                yield y, k, int(left), int(right), cost
+
+
+def load_mozc(input_dir, variant):
+    best = {}
+    bos = read_bos(input_dir)
+    for y, k, left, _, cost in mozc_rows(input_dir, variant):
+        # 単語だけを打つので、文頭に来る時の連接コストを足して並べる
+        cost += bos[left]
+        best[y, k] = min(cost, best.get((y, k), cost))
     return sorted((y, k, 0, min(c + (20000 if k == y else 0), 60000))
                   for (y, k), c in best.items())
 

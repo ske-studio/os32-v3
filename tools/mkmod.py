@@ -179,7 +179,7 @@ class Elf:
                 require(sym_index < len(symbols), 'relocation symbol index out of range')
                 symbol = symbols[sym_index]
                 require(symbol['shndx'] != 0, 'unresolved relocation symbol')
-                require(kind in (1, 2), 'unsupported i386 relocation type: ' + str(kind))
+                require(kind in (1, 2, 4), 'unsupported i386 relocation type: ' + str(kind))
                 require(where >= target['addr'] and where - target['addr'] <= target['size'] and
                         4 <= target['size'] - (where - target['addr']) and
                         where <= len(payload) and 4 <= len(payload) - where,
@@ -191,7 +191,7 @@ class Elf:
                         'relocation must reference an allocated body symbol')
                 require(symbol['value'] < mem_size or (symbol['value'] == mem_size and
                         symbol['name'] == '__module_end'), 'relocation symbol outside body')
-                if kind == 2:
+                if kind in (2, 4):
                     displacement = struct.unpack_from('<i', payload, where)[0]
                     require(0 <= where + 4 + displacement <= mem_size,
                             'PC32 target outside body')

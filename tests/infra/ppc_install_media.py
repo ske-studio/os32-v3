@@ -87,7 +87,14 @@ def verify(config):
     print("product build ID", kernel_id.decode())
     expected = {name: digest(extract(root, iso_name)) for name, iso_name in files(root).items()}
     expected["/db/fep_m.db"] = digest((hdd / "FEP.DB").read_bytes())
-    for path in ("/sys/lib/libos32snd.shlib", "/usr/bin/fep_meta_test.bin", "/usr/bin/sndl_test.bin"):
+    _, normal2 = read_pkg(Path("packages/NORMAL2.PKG"))
+    pc98 = {path: data for path, _, data in normal2}
+    for name in ("kkc.dic", "kkc.con"):
+        data = (hdd / name.upper()).read_bytes()
+        if pc98.get("/db/" + name) != data or data != (Path("build/out") / name).read_bytes():
+            raise Failure(f"dictionary differs between distributions: {name}")
+        expected["/db/" + name] = digest(data)
+    for path in ("/sys/lib/libos32snd.shlib", "/usr/bin/sndl_test.bin", "/usr/bin/fep_meta_test.bin"):
         expected[path] = digest((product / "user" / Path(path).name).read_bytes())
     boot = {"/boot/plan.bin": digest((hdd / "PLAN.BIN").read_bytes()),
             "/boot/boot.hfs": digest((hdd / "BOOT.HFS").read_bytes())}
@@ -118,7 +125,7 @@ def verify(config):
         raise Failure("missing rescue shell command")
     if extract(rescue, "ETC/NETCD.CFG").splitlines() != [b"NETCD=install"]:
         raise Failure("FD root does not select install alias")
-    if any(path.endswith((".pkg", ".hfs")) for image in (rescue, FD / "fd.iso") for path in files(image)):
+    if any(path.endswith((".pkg", ".hfs", "/kkc.dic", "/kkc.con")) for image in (rescue, FD / "fd.iso") for path in files(image)):
         raise Failure("product assets on FD")
     for name in ("LOADER.ELF", "PPCKERN.ELF"):
         data = extract(FD / "fd.iso", name)

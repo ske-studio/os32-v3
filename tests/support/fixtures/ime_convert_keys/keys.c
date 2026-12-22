@@ -6,6 +6,8 @@
 static IME_State g_ime;
 static int services_public = 1;
 static void preedit_draw(void) {}
+static int loading;
+static void preedit_loading(void) { loading++; }
 static void preedit_clear(void) {}
 static void candlist_save(void) {}
 static void candlist_clear(void) {}
@@ -16,7 +18,21 @@ static int ime_take_cancel(void) { return 0; }
 static void ime_publish_state(void) {}
 int ime_dict_boot(void) { return 0; }
 #define kprintf(...) ((void)0)
-void fep_store_learn(FepStore *s, const char *y, const char *k) { learns++; }
+static char learned_y[IME_KANA_CAP], learned_k[IME_COMMIT_CAP];
+void fep_store_learn(FepStore *s, const char *y, const char *k)
+{
+    learns++;
+    kstrcpy(learned_y, y);
+    kstrcpy(learned_k, k);
+}
+
+static int scans;
+int fep_store_user_scan(FepStore *s, const char *kana,
+                        int (*row)(void *, const char *, const char *), void *ctx)
+{
+    scans++;
+    return row(ctx, "あ", "亜");
+}
 
 int fep_store_search(FepStore *s, const char *y, IME_Result *out, int max)
 {
@@ -83,6 +99,7 @@ static int facade_tests(void)
     if (ime_user_add_facade("あ", "語") != OS32_ERR_INVAL) return 54;
     managed = 0;
     if (ime_user_add_facade("あ", "語") != OS32_ERR_INVAL) return 55;
+    refuse_copy = 0;
     return 0;
 }
 
@@ -210,7 +227,7 @@ static int post_tests(void)
     return 0;
 }
 
-int probe(void)
+int check_keys(void)
 {
     int facade = facade_tests();
     if (facade) return facade;
@@ -231,3 +248,16 @@ int probe(void)
     }
     return 0;
 }
+
+#ifndef KKC_HOST
+int kkc_head(const Kkc *k, u32 i, char *y, u32 a, char *s, u32 b) { return KKC_E_ARG; }
+int kkc_add_word(Kkc *k, const u8 *y, u32 a, const u8 *s, u32 b) { return 0; }
+int ime_kkc_pending(void) { return 0; }
+void ime_kkc_ensure(void) {}
+Kkc *ime_kkc_active(void) { return NULL; }
+int kkc_feed(Kkc *k, const u8 *s, u32 n) { return KKC_E_ARG; }
+int kkc_convert(Kkc *k, const u8 *cut, KkcSeg *out, u32 max) { return KKC_E_ARG; }
+int kkc_cands(Kkc *k, u32 i) { return KKC_E_ARG; }
+int kkc_text(const Kkc *k, u32 i, char *out, u32 n) { return KKC_E_ARG; }
+int probe(void) { return check_keys(); }
+#endif

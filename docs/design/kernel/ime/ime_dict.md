@@ -91,3 +91,5 @@ CUI と WM とも「kyou Space ha Enter」で「今日は」、「kyou Space .�
 - `fep-budget-host`・`fep-worst-load-host`・`fep-standard-host` (`旧検査登録`): 2 接続と probe の最大の使用量が予約に収まること。
 - `hsync-fep-host` (`test_hsync_fep.py (旧版 358108dc9614)`): 停止と再開を hsync から。
 - ゲスト: `userland/diag/fep_meta_test.c` (S→L→S で学習の頻度が残る、予約を超える切替で今の辞書が残る、ID・品詞の不一致で学習が止まり変換は続く)。
+
+連文節の[読み込み](ime_kkc.md)と[操作・学習](ime_bunsetsu.md)も参照。

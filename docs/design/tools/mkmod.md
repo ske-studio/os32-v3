@@ -14,9 +14,18 @@ VA 0 で `--emit-relocs` 付きでリンクした i386 ELF から、`/boot` の�
 ## 生成で断るもの (例外 `ValueError`、CLI は非 0 で出力を書かない)
 
 - ELF が i386 の ELF32 でない、節・シンボルの表が壊れている、`--emit-relocs` の無い ELF、許していない節・重複した節、`.text` が VA 0 でない、節の重なり、BSS が payload に重なる。
-- 再配置: 種別は `R_386_32` (1) と `R_386_PC32` (2) だけ。未解決のシンボルを指す・範囲外・その他の種別は断る。`R_386_32` だけを容器の reloc 表に載せ (書込位置は非整列でよい)、PC32 は部品の中で解決済みなので載せない。reloc の 4 B どうしが重なるもの、上限を超える件数は断る。
+- 再配置: 種別は `R_386_32` (1)・`R_386_PC32` (2)・`R_386_PLT32` (4) だけ。未解決のシンボルを指す・範囲外・その他の種別は断る。`R_386_32` だけを容器の reloc 表に載せ (書込位置は非整列でよい)、PC32 と PLT32 は部品の中で解決済みなので載せない。reloc の 4 B どうしが重なるもの、上限を超える件数は断る。
 - import: slot の配列が `.data` の先頭で件数 × 4 B ちょうどでない、生成した import の並び (添字) と食い違う、名前の重複、名前の FNV-1a の衝突 (例: `costarring` と `liquid`)、slot が reloc と重なる、slot の初期値が 0 でない。
 - export: ops の表の大きさが部品の口数 + 1 語でない、表が payload の外、先頭の版が部品の ops の版と違う (古い版の ELF)、口のポインタに `R_386_32` が無いのに非 0、入口が `.text` の外、名前の重複・hash の衝突。
 - init が `.text` の外。
 
 検査: `make check-mkmod-host` (`test_mkmod.py (旧版 28350c91f2f2)`)。実物の i386 ELF (生成した import slot とスタブ、非整列の絶対再配置、内部の PC32 呼び出し、export 2 本) から容器を作って C の検査器に通し、埋めた対の CRC と容器の CRC、CLI の出力と API の結果の一致を見る。壊れた ELF・対応しない / 未解決の再配置・不正な import・壊れた VK32 は失敗すること。`--mutate` は絶対再配置の取りこぼし・PC32 を残す・対の CRC が 0・export の slot の誤りを写しに入れる。import の集合と `.def` の一致は `test_kdebug_imports.py (旧版 ec2d8a4c41b3)`。
+
+## FEP の Rust 試作のリンク
+
+両機種で C の初期化が作業領域の大きさだけを問い合わせる。測定には
+open・feed・convert・exact・text も残し、未解決の参照と core::fmt を許さない。
+PC-98 は整数の 386 命令だけ、PowerMac は浮動小数点と AltiVec を使わない。
+PowerMac の再配置は ADDR32・ADDR16_HA・ADDR16_LO・REL24 と、既存の
+C の分岐表にもある REL32 を許す。Rust は確保せず、ファイルの整数は
+リトルエンディアンで読み、C ABI の戻り値はスカラーに限る。

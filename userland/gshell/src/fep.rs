@@ -77,6 +77,8 @@ const NCELL: usize = COLS * ROWS;
 
 /* カーネル側の ATTR_* (os32_kapi_shared.h)。os32api の ATTR_* は
  * GREEN / CYAN の値が入れ替わっているので、こちらを正典として写す。 */
+const K_REVERSE: u8 = 0x04;
+const K_UNDERLINE: u8 = 0x08;
 const K_ATTR_WHITE: u8 = 0xE1;
 const K_ATTR_CYAN: u8 = 0xA1;
 const K_ATTR_GREEN: u8 = 0x81;
@@ -155,6 +157,7 @@ pub struct Fep {
     cand_c0: usize,
     cand_c1: usize,
     pending_draw: bool,
+    ever_enabled: bool,
     /// X4 (ポンプ) で SHIFT+SPACE を見たときの持ち越し。実際の切り替えは X3。
     toggle_pending: bool,
     commit: [u8; COMMIT_MAX],
@@ -189,6 +192,7 @@ impl Fep {
         cand_c0: 0,
         cand_c1: 0,
         pending_draw: false,
+        ever_enabled: false,
         toggle_pending: false,
         commit: [0; COMMIT_MAX],
         commit_len: 0,
@@ -322,6 +326,7 @@ pub fn install() {
     unsafe { (os32api::api().ime_set_render)(table as *mut u8) };
     let f = state();
     f.on = unsafe { (os32api::api().ime_is_active)() } > 0;
+    f.ever_enabled = f.on;
     refresh_indicator(f);
 }
 
@@ -350,6 +355,16 @@ fn feed_kernel(keydata: i32) -> Option<i32> {
 /// (ポンプ) では呼べないため、そこでは [`request_toggle`] で持ち越し、次の X3 で
 /// [`apply_pending_toggle`] が実行する。
 pub fn toggle(st: &mut GuiState) {
+    if !state().ever_enabled && !state().on {
+        let f = state();
+        f.ever_enabled = true;
+        for (x, c) in b"IME: loading...".iter().enumerate() {
+            grid_put(f, x as i32, PREEDIT_ROW as i32, *c as u32, K_ATTR_WHITE, 1);
+        }
+        pre_cycle(st);
+        post_cycle(st);
+        grid_clear_row(state(), PREEDIT_ROW as i32, 0);
+    }
     unsafe {
         (os32api::api().ime_toggle)();
     }
@@ -375,11 +390,12 @@ pub fn apply_pending_toggle(st: &mut GuiState) {
 
 /// 打鍵 1 件 (make) を FEP へ通す。返り値が [`Fed::Consumed`] なら `Key` を
 /// 配送してはいけない (契約 U2a 改訂: 変換中の BS が本文まで消す事故を防ぐ)。
-pub fn feed(st: &mut GuiState, scan: u8, ch: u8, _mods: u32) -> Fed {
+pub fn feed(st: &mut GuiState, scan: u8, ch: u8, mods: u32) -> Fed {
     if !state().on {
         return Fed::Pass;
     }
-    let keydata = ((scan as i32) << 8) | (ch as i32);
+    let shift = (mods & input::MOD_SHIFT != 0) as i32;
+    let keydata = (shift << 16) | ((scan as i32) << 8) | (ch as i32);
     let v = match feed_kernel(keydata) {
         Some(v) => v,
         /* KAPI 未実装: FEP は関与できないので素通りさせる。 */
@@ -550,13 +566,10 @@ pub fn commit_to(st: &mut GuiState, win_id: u32) {
         if feed(st, SC_RETURN, CH_CR, 0) != Fed::Consumed {
             break;
         }
+        let target = input::target_of(st, win_id);
+        flush_text_to(st, target);
         n += 1;
     }
-    if n == 0 {
-        return;
-    }
-    let t = input::target_of(st, win_id);
-    flush_text_to(st, t);
 }
 
 /// マウスの OK で入力欄を閉じる前に、Enter と同じ経路で未確定を確定する。
@@ -961,13 +974,22 @@ fn draw_cells(f: &Fep, r0: usize, r1: usize, c0: usize, boxr: Rect) {
             if w != 0 {
                 let px = boxr.x + 1 + PAD + ((x - c0) as i32) * CELL_W;
                 let cp = f.grid.cp[base + x];
-                let fg = attr_color(f.grid.attr[base + x]);
+                let attr = f.grid.attr[base + x];
+                let color = attr_color(attr & !(K_REVERSE | K_UNDERLINE));
+                let (fg, bg) = if attr & K_REVERSE != 0 {
+                    (GUI_COLOR_TEXT, color)
+                } else {
+                    (color, GUI_COLOR_TEXT)
+                };
                 if w == 1 {
-                    text::draw_ank(boxr, px, py, cp as u8, fg, GUI_COLOR_TEXT);
+                    text::draw_ank(boxr, px, py, cp as u8, fg, bg);
                 } else {
                     let mut buf = [0u8; 5];
                     cp_to_utf8(cp, &mut buf);
-                    text::draw(boxr, px, py, &buf, fg, GUI_COLOR_TEXT);
+                    text::draw(boxr, px, py, &buf, fg, bg);
+                }
+                if attr & K_UNDERLINE != 0 {
+                    gx::fill(Rect::new(px, py + CELL_H - 1, CELL_W * w as i32, 1), fg);
                 }
             }
             x += 1;

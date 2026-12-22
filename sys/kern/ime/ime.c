@@ -87,6 +87,7 @@ static int ime_take_cancel(void)
 
 #include "ime_commit_take.inc"
 #include "ime_convert.inc"
+#include "ime_bunsetsu_render.inc"
 #include "ime_delivery.inc"
 #include "ime_cui_process.inc"
 
@@ -130,16 +131,25 @@ int ime_dict_boot(void)
     rc = fep_store_open(&g_ime.store, IME_DICT_PATH, user_path);
     if (rc) return rc;
     g_ime.dict_loaded = 1;
+    ime_kkc_boot();
     return 0;
 }
 
 int ime_boot_abort(void)
 {
     g_ime.mode = IME_MODE_OFF;
+    ime_kkc_close(1);
     if (fep_store_close(&g_ime.store)) return -1;
     g_ime.dict_loaded = 0;
     ime_display_abort();
     return 0;
+}
+
+/* The first ON reads about 2 MB. preedit_draw replaces the line afterwards. */
+static void kkc_enable(void)
+{
+    if (ime_kkc_pending()) preedit_loading();
+    ime_kkc_ensure();
 }
 
 void ime_toggle(void)
@@ -154,6 +164,7 @@ void ime_toggle(void)
                 return;
             }
         }
+        kkc_enable();
         ime_spell_reset();
         g_ime.mode = IME_MODE_HIRAGANA;
         g_ime.state = IME_ST_INPUT;
@@ -210,6 +221,7 @@ void ime_set_mode(int mode)
             return;
         }
     }
+    if (mode != IME_MODE_OFF) kkc_enable();
     if (g_ime.state == IME_ST_POST) {
         g_ime.state = IME_ST_INPUT;
         g_ime.post_buf[0] = 0;
@@ -338,7 +350,7 @@ retry:
 /* ======================================================================== */
 int ime_feed_key(int keydata)
 {
-    if (!services_public) return keydata;
+    if (!services_public) return keydata < 0 ? keydata : keydata & 0xffff;
     int result;
 
     int cancelled = ime_take_cancel();
@@ -356,6 +368,8 @@ int ime_feed_key(int keydata)
         return -1;
     }
 
+    g_ime.key_shift = (keydata >> 16) & 1;
+    keydata &= 0xffff;
     /* FEP OFF: 素通り */
     if (g_ime.mode == IME_MODE_OFF) {
         return keydata;

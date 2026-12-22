@@ -1,5 +1,4 @@
 #include "ls.h"
-#define INSTALL_DICT_PATH "/db/fep_m.db"  /* IME_DICT_PATH */
 #ifndef __cdecl
 #define __cdecl __attribute__((cdecl))
 #endif
@@ -510,6 +509,15 @@ static int copy_optional_bin(InstNeed *need)
 }
 #endif
 
+#ifdef PLATFORM_INSTALL_ROOT_FILE
+static const struct { const char *src, *dst; } dictionaries[] = {
+    { PLATFORM_INSTALL_DICTIONARY, "/hd0/db/fep_m.db" },
+    { PLATFORM_INSTALL_KKC_DIC, "/hd0/db/kkc.dic" },
+    { PLATFORM_INSTALL_KKC_CON, "/hd0/db/kkc.con" },
+};
+#define DICT_COUNT ((int)(sizeof(dictionaries) / sizeof(dictionaries[0])))
+#endif
+
 static int measure_need(u32 lz4_size, InstNeed *need)
 {
     int i, fails = 0;
@@ -520,12 +528,14 @@ static int measure_need(u32 lz4_size, InstNeed *need)
     inst_need_file(need, lz4_size);
 #else
     (void)lz4_size;
-    OS32_Stat dict;
-    int stat_rc = g_api->sys_stat(PLATFORM_INSTALL_DICTIONARY, &dict);
-    if (stat_rc == OS32_ERR_NOTFOUND) return stat_rc;
-    if (stat_rc ||
-        (dict.st_mode & OS_S_IFMT) != OS_S_IFREG || !dict.st_size) return 1;
-    inst_need_file(need, dict.st_size);
+    for (i = 0; i < DICT_COUNT; i++) {
+        OS32_Stat dict;
+        int stat_rc = g_api->sys_stat(dictionaries[i].src, &dict);
+        if (stat_rc == OS32_ERR_NOTFOUND) return stat_rc;
+        if (stat_rc ||
+            (dict.st_mode & OS_S_IFMT) != OS_S_IFREG || !dict.st_size) return 1;
+        inst_need_file(need, dict.st_size);
+    }
     fails += copy_optional_bin(need);
 #endif
     for (i = 0; i < COPY_DIRS; i++)
@@ -696,7 +706,8 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
      * /etc は profile を写さない、settings.db は seed */
     ret = 0;
 #ifdef PLATFORM_INSTALL_ROOT_FILE
-    ret += copy_file(PLATFORM_INSTALL_DICTIONARY, "/hd0" INSTALL_DICT_PATH) <= 0;
+    for (i = 0; i < DICT_COUNT; i++)
+        ret += copy_file(dictionaries[i].src, dictionaries[i].dst) <= 0;
     ret += copy_optional_bin(0);
 #endif
     for (i = 0; i < COPY_DIRS; i++) {
