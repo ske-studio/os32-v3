@@ -447,6 +447,24 @@ static int gfx_usage(const char *name)
 static int cmd_gfxmode(int argc, char **argv)
 {
     if (argc < 2) return gfx_usage(argv[0]);
+    if (str_eq(argv[1], "list") || str_eq(argv[1], "test")) {
+        char cmd[32] = "/bin/gfxmodes.bin ";
+        if (argc > 3 || (argc == 2 && str_eq(argv[1], "test")) ||
+            (argc == 3 && !str_eq(argv[2], "4") && !str_eq(argv[2], "8") &&
+             !str_eq(argv[2], "16") && !str_eq(argv[2], "32"))) {
+            g_api->kprintf(ATTR_RED, "Usage: gfxmode list [bpp] | gfxmode test <bpp> (4, 8, 16, 32)\n");
+            return SH_STATUS_USAGE;
+        }
+        strcat(cmd, argv[1]);
+        if (argc == 3) { strcat(cmd, " "); strcat(cmd, argv[2]); }
+        int kind, code;
+        (void)sh_exec_result(cmd, &kind, &code);
+        if (kind == EXEC_KIND_NONE) return SH_STATUS_USAGE;
+        if (kind != EXEC_KIND_EXITED)
+            g_api->kprintf(ATTR_RED, "gfxmode: %s\n",
+                           kind == EXEC_KIND_ABORTED ? "aborted" : "gfxmodes.bin failed");
+        return sh_status_from_kind(kind, code);
+    }
     if (str_eq(argv[1], "diag")) {
         if (argc != 3 || (!str_eq(argv[2], "stripes") &&
                          !str_eq(argv[2], "altwin") && !str_eq(argv[2], "off"))) {
@@ -610,7 +628,7 @@ static const ShellCmd sys_cmds[] = {
     { "ide",    cmd_ide,    "[0-3]",         "Show IDE drive geometry" },
     { "format", cmd_format, "<0-3|hdN|lo0-lo3> [SECTORS]", "Format a drive to ext2" },
     { "os32gui",cmd_os32gui,"[on|off|-t seconds]", "Switch to GUI shell now, or set GUI at boot" },
-    { "gfxmode",cmd_gfxmode,"<backend>|diag stripes|altwin|off","Force the graphics backend at next boot" },
+    { "gfxmode",cmd_gfxmode,"<backend>|list [bpp]|test <bpp>|diag stripes|altwin|off","Choose the next graphics backend, list or test modes" },
     { "gfinit", shell_cmd_gfinit, "inspect <sid> | abort <sid> --allow-write", "Inspect GF ROM or release the session" },
     { "gf2", shell_cmd_gf2, "status|start|reference|stop|recover|cycle|bad-handle|bad-method|vblank", "Observe the current GeForce layer-2 owner" },
     { "tri", shell_cmd_tri, "all|modes|mode <n>|dpms|cursor|cpu32|poll|ge mask <n>", "Run the Trident diagnostics (kdebug)" },

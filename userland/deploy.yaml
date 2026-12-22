@@ -173,6 +173,9 @@ filesystem:
     - host: userland/system/cdinst.bin
       guest: /sbin/
       tags: [base]
+    - host: userland/system/gfxmodes.bin
+      guest: /bin/
+      tags: [programs]
     - host: userland/system/gfxdiag.bin
       guest: /bin/
       tags: [programs]

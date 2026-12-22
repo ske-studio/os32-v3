@@ -141,15 +141,19 @@ static int check_native(void *ctx, const struct gfx2_exec *ex, u32 *how)
     struct tri_draw *t = ctx;
     const GFX2_Op *op = ex->op;
     *how = GFX2_HOW_NOSUPPORT;
-    if (!ex->dst || ex->dst->role != GFX2_ROLE_DRAW ||
-        (op->flags & ~GFX2_F_CLIP)) return 0;
+    if (!ex->dst || ex->dst->role != GFX2_ROLE_DRAW) return 0;
+    u32 f = op->flags & ~GFX2_F_CLIP;
+    u32 ones = t->surface.cpp == 1 ? 0xffu : 0xffffu;
     u32 need;
-    if (op->op == GFX2_OP_FILL) {
+    if (op->op == GFX2_OP_FILL && !f) {
         if (op->rop == GFX2_ROP_PATCOPY && t->surface.cpp == 1 && op->fg.v >= 256) return 0;
         need = TRI_GE_FILL;
-    } else if (op->op == GFX2_OP_COPY && ex->src == ex->dst && tri_rop_index(op->rop, true) >= 0) {
+    } else if (op->op == GFX2_OP_COPY && ex->src == ex->dst && !f && tri_rop_index(op->rop, true) >= 0) {
         need = TRI_GE_COPY;
-    } else if (op->op == GFX2_OP_LINE && line_inside(op, &ex->clip)) {
+    } else if (op->op == GFX2_OP_COPY && ex->src == ex->dst && f == GFX2_F_SRCKEY &&
+               op->skey.v == op->skey.x && op->skey.v < ones) {
+        need = TRI_GE_SRCKEY;
+    } else if (op->op == GFX2_OP_LINE && !f && line_inside(op, &ex->clip)) {
         need = (op->sx == op->dx || op->sy == op->dy) ? TRI_GE_LINE_HV : TRI_GE_LINE_BRES;
     } else return 0;
     if ((t->device->settings.ge & need) && v_get(t)) *how = GFX2_HOW_HW;
@@ -163,10 +167,13 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
     struct gfx2_rect r = ex->clip;
     int rc;
     if (op->op == GFX2_OP_COPY) {
+        int key = op->flags & GFX2_F_SRCKEY;
         int sx = op->sx + r.x - op->dx, sy = op->sy + r.y - op->dy;
         rc = tri_copy_direction(t->device, (sx < r.x && sy == r.y) ? -1 : 1, sy < r.y ? -1 : 1);
         if (!rc) rc = tri_copy(t->device, &t->v, &t->v, sx, sy, r.x, r.y, r.w, r.h,
-                               tri_rop_index(op->rop, true), 0, 0);
+                               tri_rop_index(op->rop, true), key, op->skey.v);
+        /* ClearSync leaves DST_ENABLE set. Restore OPERMODE before the next BLT. */
+        if (!rc && key) rc = tri_sync(t->device);
     } else if (op->op == GFX2_OP_LINE) {
         rc = v_line(t, op, &r);
         if (!r.w) return 0;

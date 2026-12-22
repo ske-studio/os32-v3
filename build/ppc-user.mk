@@ -228,6 +228,13 @@ $(addprefix $(PPC_USER_OUT)/, \
 	v89probe.elf): $(PPC_GFX2)
 $(PPC_USER_OUT)/paldac.elf $(PPC_USER_OUT)/gxfull.elf $(PPC_USER_OUT)/gfx2ext.elf $(PPC_USER_OUT)/gxlayer.elf: $(PPC_GFX2)
 
+$(PPC_USER_OUT)/gfxmodes.o: userland/system/gfxmodes.c userland/lib/rt/diag_wait.h $(SDK_KAPI_HDR) sdk/include/os32/os32_gfx2_draw.h | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
+
+$(PPC_USER_OUT)/gfxmodes.elf: $(PPC_GFX2)
+# No %f in this command.
+$(PPC_USER_OUT)/gfxmodes.elf: private PPC_USER_FLOAT :=
+
 $(PPC_USER_OUT)/gfxdiag.o: userland/system/gfxdiag.c userland/system/gfxdiag_mpeg.h $(SDK_KAPI_HDR) \
         sdk/include/os32/os32_gfx2_video.h sdk/include/os32/os32_gfx2_mpeg.h | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
@@ -258,6 +265,7 @@ $(PPC_USER_OUT)/mpegrs.elf: $(PPC_USER_CRT) $(PPC_MPEG_LIB) $(PPC_GFX2) $(SDK_TA
 
 PPC_USER_APPS += $(PPC_USER_OUT)/mpegcs
 PPC_USER_APPS += \
+	$(PPC_USER_OUT)/gfxmodes \
 	$(PPC_USER_OUT)/gfxdiag \
 	$(PPC_USER_OUT)/gfx2ext \
 	$(PPC_USER_OUT)/gxlayer \
@@ -281,13 +289,16 @@ PPC_USER_APPS += $(PPC_USER_OUT)/mpegrs
 $(PPC_USER_OUT)/paldac.raw $(addsuffix .raw,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.raw: $(PPC_USER_OUT)/%.elf
 	$(OBJCOPY) -O binary $< $@
 
+$(PPC_USER_OUT)/gfxmodes.bin: $(PPC_USER_OUT)/gfxmodes.raw $(PPC_USER_OUT)/gfxmodes.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/gfxmodes.elf --gfx
+
 $(PPC_USER_OUT)/gfxdiag.bin: $(PPC_USER_OUT)/gfxdiag.raw $(PPC_USER_OUT)/gfxdiag.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/gfxdiag.elf --gfx
 
 $(addsuffix .bin,$(PPC_MPEG_APPS)): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf --gfx
 
-$(PPC_USER_OUT)/paldac.bin $(addsuffix .bin,$(filter-out $(PPC_USER_OUT)/gfxdiag $(PPC_MPEG_APPS),$(PPC_USER_APPS))): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+$(PPC_USER_OUT)/paldac.bin $(addsuffix .bin,$(filter-out $(PPC_USER_OUT)/gfxdiag $(PPC_USER_OUT)/gfxmodes $(PPC_MPEG_APPS),$(PPC_USER_APPS))): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf $(if $(filter paldac gxfull osriview,$*),--gfx) $(if $(filter osriview,$*),--cui-only)
 
 $(PPC_USER_OUT)/osriview.bin: build/ppc-user.mk

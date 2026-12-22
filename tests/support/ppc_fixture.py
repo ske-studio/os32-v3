@@ -439,7 +439,9 @@ def palette_media(directory):
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE, "IMAGE=powermac",
             f"KB_OUT={directory}", f"KB_SH_OUT={user}", f"PPC_USER_OUT={user}",
             f"BUILD_OUT={directory}/build", f"KB_BODY_OUT={directory}/sqlite-body",
-            f"PPC_UNICODE={directory}/unicode.bin", f"ROOT_MANIFEST={template}"]
+            f"PPC_UNICODE={directory}/unicode.bin", f"ROOT_MANIFEST={template}",
+            # The photo needs the room that the product's optional commands use.
+            "KB_ROOT_BINS="]
     subprocess.run([*args, app], check=True)
     subprocess.run([*args, "all", "private-iso"], check=True)
     return directory / "boot.iso"

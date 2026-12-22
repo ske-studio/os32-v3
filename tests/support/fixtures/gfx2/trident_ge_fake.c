@@ -20,8 +20,11 @@ int ge_fake_write(void *ctx, enum trident_space space, u32 off, u8 value)
     u32 flags = word(chip, 0x2128);
     bool copy = (flags & ~0x300u) == 4;
     bool line = value == 4 && (flags & ~0x700u) == 0xc000;
-    u32 cpp = word(chip, 0x2122) == 0x109 ? 2 : 1;
-    if ((!line && value != 1) || (cpp == 1 && word(chip, 0x2122) != 0x104) ||
+    u32 mode = word(chip, 0x2122);
+    bool keyed = copy && (mode & 0x200);
+    if (keyed) mode &= ~0x200;
+    u32 cpp = mode == 0x109 ? 2 : 1;
+    if ((!line && value != 1) || (cpp == 1 && mode != 0x104) ||
         (!line && !copy && flags != 0x4020 && flags != 0x4000)) return TRI_E_INVAL;
     u32 sx = word(chip, 0x213c), sy = word(chip, 0x213e);
     int dx = flags & 0x200 ? -1 : 1, dy = flags & 0x100 ? -1 : 1;
@@ -32,6 +35,7 @@ int ge_fake_write(void *ctx, enum trident_space space, u32 off, u8 value)
         ++ge_fills;
         ge_solid = flags;
     }
+    u32 key = word(chip, 0x2168) & (cpp == 2 ? 0xffff : 0xff);
     u32 fg = word(chip, 0x212c), mix = chip->regs[0x2127];
     /* Ra266 (2026-12-22): the raw 12-bit register is the first error and the
      * chip adds twice the SRC increments. GE_WIDE doubles them once more. */
@@ -49,6 +53,7 @@ int ge_fake_write(void *ctx, enum trident_space space, u32 off, u8 value)
                 if (col >= 1024 || row >= TRI_FAKE_REAL_BYTES/(1024*cpp)) return TRI_E_INVAL;
                 u8 *src = chip->vram + (row*1024 + col)*cpp;
                 fg = src[0] | (cpp == 2 ? src[1] << 8 : 0);
+                if (keyed && fg == key) continue;
             }
             u32 out = 0, old = dst[0] | (cpp == 2 ? dst[1] << 8 : 0);
             for (int bit = 0; bit < 8*cpp; ++bit) {

@@ -169,9 +169,9 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 | S2 | `tri ge mask 7` → `gfx2_ge copy` → GUI: 窓の移動、mdview のスクロール、SW カーソルの上での窓の移動 | PASS、目視で今と同じ |
 | S3 | `tri ge mask 15` → `gfx2_ge hv` → GUI: hello_gfx・bench | 同上 |
 | S4 | `tri ge mask 31` → `gfx2_ge line` → GUI: gshell の × | 8 象限とも PASS。不一致なら x・y・want・got を票に書き、bit を立てない |
-| S5 | `tri ge mask 63` → `gfx2_ge all` (V の置き場が動くので 8 bpp も測り直す) → `gfx2_ge all 565` → GUI (カーソルの形・窓の移動・子の往復) → mask 31 で `gfx2_ge fill 565` が SKIP | PASS、目視で今と同じ |
+| S5 | `tri ge mask 63` → `gfx2_ge all` (V の置き場が動くので 8 bpp も測り直す) → `gfx2_ge all 565` → GUI (カーソルの形・窓の移動・子の往復) → mask 31 で `gfx2_ge fill 565` が SKIP | PASS。gfx2_ge は画面に出さない (present しない) ので、565 の絵の目視は `gfxmode test 16` で行う |
 | S6 | `tri ge mask 127` → `gfx2_ge pat` (位相・透明・柄 2 つ) | §10 の 1 の決めに従う |
-| S7 | `tri ge mask 255` → `gfx2_ge key` (S≠D の 3 組、一致・不一致) | PASS。合わなければ bit を立てず §2 の 7 を「作らない (実機の不一致)」に書く。向きの表は作らない |
+| S7 | S6 より先に実施するため `tri ge mask 191` → `gfx2_ge key` → `gfx2_ge key 565` (S≠D の 3 組、一致・不一致) | PASS。合わなければ bit を立てず §2 の 7 を「作らない (実機の不一致)」に書く。向きの表は作らない |
 
 - 通った bit だけ PM が TRI_GE_DEFAULT に足す。不具合の見つけ方: gfx2_ge の不一致、または利用者の絵の乱れ → `tri ge mask` でその bit だけ落として消えるかで機能を特定し、§2 のその行を「作らない (実機の不具合)」に書き換えてログの場所を票に書く。終わりは `gfxmode geforce` → `reboot`。
 
@@ -183,6 +183,7 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 | S2 写し (mask 7) | PASS (109 秒) | 窓の移動 (GRPH+SPACE)・重ねて閉じる・端末、正常 |
 | S3 軸平行の線 (mask 15) | PASS (146 秒) | hello_gfx、正常 |
 | S4 斜めの線 (mask 31) | 最初は FAIL 104/160 (増分を 2 倍で渡していた)。直しの後は 160/160 で PASS、`gfx2_ge all` も PASS (ef65fa6) | 端末・窓の移動・重ねて閉じる・Start・hello_gfx、正常。× の 1 画素の形はカメラで見分けられず未確認 |
+| S5 565 (Ra266、main 12c3443、2026-12-22) | `gfx2_ge all 565` PASS (586 秒、line 160/160)、8 bpp の all も PASS | その後の GUI 正常、565 の絵の目視は未確認 |
 - **既定は 31** (塗り・写し・軸平行と斜めの線、8 bpp。ユーザー「両方OK」2026-12-22)。565 (bit 32) は実機の結果を見てから。`tri ge mask 0` で今までの道に戻る (再起動で既定へ)。`tri` は kdebug が動く像の CUI だけの命令なので、`KDEBUG=0` の時は `kdebug on` → 再起動してから切るか、`gfxmode` で別の後端に替えて再起動する。
 - 98 の文字の面の化け: VRAM の後ろの方に絵がある時に、98 へ戻ると偶数の升が画素の値に化ける (GE 無しの 16 bpp でも出る。書き手は未特定)。経路の出入りで退避・書き戻しをして、mask 0・1・3 と tri mode 3・5 で化け 0 を確かめた (fbffc68)。
 

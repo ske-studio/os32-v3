@@ -1,4 +1,4 @@
-/* Ra266 S1–S5: compare the actual DRAW route with a SYSMEM reference. */
+/* Ra266 S1–S5, S7: compare the actual DRAW route with a SYSMEM reference. */
 #include "os32api.h"
 #include "os32_gfx2_draw.h"
 #include <string.h>
@@ -28,7 +28,8 @@ static int pair(KernelAPI *api, u32 a, u32 gen, u32 ref, GFX2_Op op)
     u32 how;
     if (api->gfx2_check_actual(a, gen, &op, &how)) return FAIL;
     if (how != GFX2_HOW_HW) {
-        api->kprintf(7, "gfx2_ge SKIP how=%u\n", how);
+        api->kprintf(7, op.flags & GFX2_F_SRCKEY ? "gfx2_ge key SKIP how=%u\n" :
+                     "gfx2_ge SKIP how=%u\n", how);
         return SKIP;
     }
     if (submit(api, a, gen, op)) return FAIL;
@@ -111,12 +112,15 @@ static int exercise(KernelAPI *api, u32 a, u32 gen, u32 draw, u32 ref, int w, in
     int hv = !strcmp(fn, "hv");
     int line = !strcmp(fn, "line");
     int bad = 0, ran = 0;
-    int cases = hv ? 32 : line ? 20 : 16;
+    int key = !strcmp(fn, "key");
+    int cases = key ? 3 : hv ? 32 : line ? 20 : 16;
     for (int c = 0; c < cases; ++c) {
         for (int n = 0; n < 8; ++n) {
+            u32 color = (0x35 + c*17)*scale;
             for (int i = 0; i < w*h; ++i) {
-                if (cpp == 2) want.rgb[i] = seed_pixel(i, n);
-                else want.index[i] = seed_pixel(i, n);
+                u16 v = key && (i%w + i/w + n)%3 == 0 ? color : seed_pixel(i, n);
+                if (cpp == 2) want.rgb[i] = v;
+                else want.index[i] = v;
             }
             GFX2_Op seed = {.op=GFX2_OP_HOSTDATA, .dst=draw, .dw=w, .dh=h,
                             .pitch=w*cpp, .data=(u32)&want};
@@ -157,6 +161,18 @@ static int exercise(KernelAPI *api, u32 a, u32 gen, u32 draw, u32 ref, int w, in
                     .fg.v=n ? (0x53+n*27)*scale : white,
                     .flags=GFX2_F_CLIP, .cx=vertical ? n : lo, .cy=vertical ? lo : n,
                     .cw=vertical ? 1 : len+1, .ch=vertical ? len+1 : 1};
+            } else if (key) {
+                /* Disjoint, rightward overlap, downward overlap. */
+                int x = c == 0 ? w/2 : c == 1 ? 1 : 0, y = c == 2;
+                int width = w-x;
+                op = (GFX2_Op){.op=GFX2_OP_COPY, .src=draw, .dst=draw,
+                    .dx=x, .dy=y, .sw=width, .dw=width, .sh=h-y, .dh=h-y,
+                    .rop=GFX2_ROP_SRCCOPY, .flags=GFX2_F_SRCKEY,
+                    .skey={.v=color, .x=color}};
+                if (n >= 4) {
+                    op.flags |= GFX2_F_CLIP;
+                    op.cx=x+7; op.cy=y+5; op.cw=width-19; op.ch=h-y-11;
+                }
             } else if (!strcmp(fn, "copy")) {
                 /* Each direction touches the outermost row or column. */
                 int x = n % 4 < 2, y = !x;
@@ -214,10 +230,13 @@ static int run(KernelAPI *api, u32 a, const char *fn)
     if (api->gfx2_surface_create(a, d.w, d.h, d.fmt, GFX2_POOL_SYSMEM,
                                  GFX2_USE_RENDER2D, &ref)) return FAIL;
     int rc = PASS;
-    static const char *const names[] = {"fill", "copy", "hv", "line"};
-    for (int i = 0; !rc && i < 4; ++i)
-        if (!strcmp(fn, "all") || !strcmp(fn, names[i]))
-            rc = exercise(api, a, gen, draw, ref, d.w, d.h, names[i]);
+    static const char *const names[] = {"fill", "copy", "hv", "line", "key"};
+    int all = !strcmp(fn, "all");
+    for (int i = 0; !rc && i < 5; ++i) {
+        if (!all && strcmp(fn, names[i])) continue;
+        rc = exercise(api, a, gen, draw, ref, d.w, d.h, names[i]);
+        if (all && rc == SKIP && !strcmp(names[i], "key")) rc = PASS;
+    }
     return api->gfx2_surface_free(ref) ? FAIL : rc;
 }
 
@@ -247,8 +266,8 @@ int main(int argc, char **argv, KernelAPI *api)
     GX *g;
     if ((argc != 2 && (argc != 3 || strcmp(argv[2], "565"))) ||
         (strcmp(argv[1], "fill") && strcmp(argv[1], "copy") &&
-         strcmp(argv[1], "hv") && strcmp(argv[1], "line") && strcmp(argv[1], "all"))) {
-        api->kprintf(7, "Usage: gfx2_ge fill|copy|hv|line|all [565]\n");
+         strcmp(argv[1], "hv") && strcmp(argv[1], "line") && strcmp(argv[1], "key") && strcmp(argv[1], "all"))) {
+        api->kprintf(7, "Usage: gfx2_ge fill|copy|hv|line|key|all [565]\n");
         return FAIL;
     }
     if (!gfx2_draw_enter(0, &g)) {

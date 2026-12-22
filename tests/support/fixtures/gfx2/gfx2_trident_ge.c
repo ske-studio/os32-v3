@@ -80,6 +80,45 @@ static void issue(u32 a, u32 gen, GFX2_Op op)
     if (gfx2_submit(a, &op, 1, gen, &done, &fence) || done != 1) pc98_host_exit(42);
 }
 
+static void key_cases(u32 a, u32 gen, u32 draw)
+{
+    u32 how, white = cpp == 2 ? 0xffff : 0xff;
+    GFX2_Op op = {.op=GFX2_OP_COPY, .src=draw, .dst=draw, .dx=2,
+                  .sw=2, .dw=2, .sh=1, .dh=1, .rop=GFX2_ROP_SRCCOPY,
+                  .flags=GFX2_F_SRCKEY, .skey={.v=7, .x=8}};
+    if (gfx2_check_actual(a, gen, &op, &how) || how != GFX2_HOW_SW) pc98_host_exit(43);
+    for (u32 k = white; k <= white+1; ++k) {
+        op.skey.v = op.skey.x = k;
+        if (gfx2_check_actual(a, gen, &op, &how) || how != GFX2_HOW_SW) pc98_host_exit(43);
+    }
+    op.skey.v = op.skey.x = 0;
+    op.flags = GFX2_F_DSTKEY;
+    if (gfx2_check_actual(a, gen, &op, &how) || how != GFX2_HOW_SW) pc98_host_exit(43);
+    op.flags = GFX2_F_SRCKEY;
+    if (gfx2_check_actual(a, gen, &op, &how) ||
+        how != (TRI_GE_TEST & 128 ? GFX2_HOW_HW : GFX2_HOW_SW)) pc98_host_exit(43);
+    if (!(TRI_GE_TEST & 128)) return;
+
+    /* A plain copy immediately after a keyed copy must write even zero. */
+    u8 seed[] = {0,0,1,2,3,4,5,6};
+    issue(a, gen, (GFX2_Op){.op=GFX2_OP_HOSTDATA, .dst=draw, .dw=4, .dh=1,
+                             .pitch=4*cpp, .data=(u32)seed});
+    issue(a, gen, op);
+    op.flags = 0;
+    issue(a, gen, op);
+    issue(a, gen, (GFX2_Op){.op=GFX2_OP_READBACK, .src=draw, .sx=2, .sw=2, .sh=1,
+                             .pitch=2*cpp, .data=(u32)&got});
+    if (memcmp(&got, seed, 2*cpp)) pc98_host_exit(57);
+
+    static KernelAPI api = {.gfx2_submit=gfx2_submit, .gfx2_check_actual=gfx2_check_actual,
+                            .kprintf=capture};
+    u32 ref;
+    if (gfx2_surface_create(a, 128, 64, cpp == 2 ? GFX2_FMT_RGB565 : GFX2_FMT_INDEX8,
+                            GFX2_POOL_SYSMEM, GFX2_USE_RENDER2D, &ref) ||
+        exercise(&api, a, gen, draw, ref, 128, 64, "key") ||
+        gfx2_surface_free(ref)) pc98_host_exit(57);
+}
+
 static const struct native_ops *driver;
 static u32 present_reads;
 
@@ -339,9 +378,10 @@ static void test_ge(u32 a, u32 gen, u32 display)
     if (d->settings.ge != TRI_GE_TEST || resources.display.pitch != (TRI_GE_TEST ? 1024 : 640) ||
         d->accel.initialized != !!TRI_GE_TEST || d->draw) pc98_host_exit(40);
     bounded(d);
-    if (TRI_GE_TEST == 63) check_layout(a, gen);
+    if (TRI_GE_TEST >= 63) check_layout(a, gen);
     fill_cases(a, gen, draw, display);
     line_cases(a, gen, draw);
+    key_cases(a, gen, draw);
     if (TRI_GE_TEST == 31) diagnostic(a, gen, draw);
     /* Leave V newer than RAM for the mode changes below. */
     issue(a, gen, (GFX2_Op){.op=GFX2_OP_FILL, .dst=draw, .dw=27, .dh=4,
@@ -355,7 +395,7 @@ static void test_ge(u32 a, u32 gen, u32 display)
                 gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display) ||
                 gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(49);
             bool ge = (TRI_GE_TEST && formats[i] == GFX2_FMT_INDEX8) ||
-                      (TRI_GE_TEST == 63 && formats[i] == GFX2_FMT_RGB565);
+                      (TRI_GE_TEST >= 63 && formats[i] == GFX2_FMT_RGB565);
             if (d->mode.selected.id != m.id || d->draw || d->accel.initialized != ge ||
                 resources.display.pitch != ((ge ? 1024u : m.w) * resources.display.cpp) ||
                 display_capacity != 1228800)
@@ -363,11 +403,12 @@ static void test_ge(u32 a, u32 gen, u32 display)
             bounded(d);
             for (struct tri_vram_block *p = d->vram.blocks; p; p = p->next)
                 if (p->kind == TRI_VRAM_2D) pc98_host_exit(49);
-            if (TRI_GE_TEST == 63 && ge) {
+            if (TRI_GE_TEST >= 63 && ge) {
                 check_layout(a, gen);
                 if (i == 0 && !j) {
                     cpp = 2;
-                    diagnostic(a, gen, draw);
+                    key_cases(a, gen, draw);
+                    if (TRI_GE_TEST == 63) diagnostic(a, gen, draw);
                     cpp = 1;
                     visit_child(a, gen);
                     check_layout(a, gen);

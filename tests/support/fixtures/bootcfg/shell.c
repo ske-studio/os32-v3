@@ -9,6 +9,17 @@ static char **args;
 static const char *key, *value;
 static int existing;
 
+static const char *expected_launch;
+int sh_exec_result(const char *line, int *kind, int *code)
+{
+    if (!expected_launch || strcmp(line, expected_launch)) __builtin_trap();
+    expected_launch = NULL;
+    *kind = EXEC_KIND_EXITED;
+    *code = result;
+    return 0;
+}
+int sh_status_from_kind(int kind, int code) { return code; }
+
 int exec_cmd_interrupted(void) { return 0; }
 int shell_print_kdebug(int verbose) { return 0; }
 void shell_print_help(const char *name) {}
@@ -108,6 +119,15 @@ int main(void)
         CHECK(run(cmd_os32gui, 3, timed, rc, 1, i, 0));
         CHECK(run(cmd_gfxmode, 3, gfx, rc, 1, i, 0));
     }
+    char *list[] = {"gfxmode", "list", "8"};
+    char *test[] = {"gfxmode", "test", "16"};
+    expected_launch = "/bin/gfxmodes.bin list";
+    CHECK(run(cmd_gfxmode, 2, list, 0, 0, 0, 0) && !expected_launch && !writes);
+    expected_launch = "/bin/gfxmodes.bin list 8";
+    CHECK(run(cmd_gfxmode, 3, list, 0, 0, 0, 0) && !expected_launch && !writes);
+    expected_launch = "/bin/gfxmodes.bin test 16";
+    CHECK(run(cmd_gfxmode, 3, test, 1, 1, 0, 0) && !expected_launch && !writes);
+    CHECK(run(cmd_gfxmode, 2, test, 0, 2, 0, 0) && !writes);
     gfx[1] = "bogus";
     CHECK(run(cmd_gfxmode, 2, gfx, 0, 2, 0, 0) && !writes);
     CHECK(run(cmd_gfxmode, 1, gfx, 0, 2, 0, 0) && !writes);

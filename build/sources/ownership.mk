@@ -1201,6 +1201,7 @@ OWN_COMPILE += userland/diag/gfx200_test.c|pc98
 OWN_COMPILE += userland/diag/gfx2_i1.c|pc98
 OWN_COMPILE += userland/diag/gfx2_i2.c|pc98
 OWN_COMPILE += userland/system/gfxdiag.c|pc98|powermac
+OWN_COMPILE += userland/system/gfxmodes.c|pc98|powermac
 OWN_COMPILE += userland/system/gfxdiag_legacy.c|pc98
 OWN_COMPILE += userland/system/gfxdiag_legacy_nosys.c|powermac
 OWN_COMPILE += userland/diag/gfx2ext.c|pc98|powermac
