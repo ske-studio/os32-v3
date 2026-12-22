@@ -212,7 +212,8 @@ int trident_backend_prepare(void)
 
     if (!device.active || r->client_surface.format != TRI_FMT_INDEX8) {
         struct tri_mode provisional = tri_modes[TRI_MODE_DEFAULT_ID - 1u];
-        bool ge_mode = (device.settings.ge & TRI_GE_BASE) && provisional.bpp == 8;
+        bool ge_mode = (device.settings.ge & TRI_GE_BASE) &&
+            (provisional.bpp == 8 || (provisional.bpp == 16 && (device.settings.ge & TRI_GE_D565)));
         if ((r->ram_fallback && !ge_mode) || device.settings.no_accel || provisional.bpp == 24)
             provisional.display_width = provisional.hd;
         else {
@@ -589,7 +590,7 @@ int tri_hal_mode(u32 id)
     if (rc) return mode_failure(TRI_STEP_CLIENT, rc);
     /* F6: revoke old leases and replace both surfaces before programming the
      * new scanout. configure performs no hardware access. */
-    rc = device.res->configure(&prepared, device.vram.first_off, true);
+    rc = device.res->configure(&prepared, device.vram.ledger_bytes, true);
     if (rc) return mode_failure(TRI_STEP_CLIENT, rc);
     trident_sync_unbind(&device);
     u32 video_feature = device.mode.features & TRI_CAP_VIDEO;

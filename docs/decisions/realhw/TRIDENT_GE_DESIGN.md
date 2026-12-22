@@ -137,7 +137,7 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 | S2 写し + 確定 | 4 | T/trident_draw.c (+30)、gfx2_ge (+40)、試験 (+90) | 窓を掴んで動かして離した後 (userland/gshell/src/movecopy.rs copy_valid)・mdview のスクロールが今と同じ、`gfx2_ge copy` が PASS |
 | S3 軸平行の線 | 8 | T/trident_draw.c (+28: LINE の枝・line_inside・v_line)、gfx2_ge (+25)、試験 (+60) | hello_gfx・bench の縦横の線が今と同じ、`gfx2_ge hv` が PASS |
 | S4 斜めの線 | 16 | T/trident_draw.c (+2: bit の分け。式は S3 の v_line)、gfx2_ge 8 象限 (+30)、fake と試験 (+70) | gshell の閉じるボタンの × (userland/gshell/src/chrome.rs line_in) が今と同じ形、`gfx2_ge line` が PASS。合わなければ bit を立てない |
-| S5 565 | 32 | T/trident.h (+1: tri_vram_state に ledger_bytes)、T/vram.c (+6: ledger_bytes = tri_vram_display_max_bytes を 1 回だけ = 1,228,800、first_off = その mode の表示面の終わり pitch×vd)、configure の 2 か所 T/lifecycle.c client_init・T/backend_trident.c tri_hal_mode を ledger_bytes に (各 1 行)、mode の式 2 か所 (+2)、gfx2_ge の 565 (+15)、試験 (+70) | 565 を使うアプリ (gfx2draw の 565) の絵が今と同じ、`gfx2_ge all 565` が PASS |
+| S5 565 | 32 | T/trident.h (+1: tri_vram_state に ledger_bytes)、T/vram.c (+6: ledger_bytes = tri_vram_display_max_bytes を 1 回だけ = 1,228,800、first_off = その mode の表示面の終わり pitch×vd)、configure の 2 か所 T/lifecycle.c client_init・T/backend_trident.c tri_hal_mode を ledger_bytes に (各 1 行)、mode の式 2 か所 (+2)、gfx2_ge の 565 (+15)、試験 (+70) | `gfx2_ge all 565` が PASS、その間の画面の目視 (gfx2draw に 565 の引数は無い) |
 | S6 単色 8×8 柄 | 64 | T/trident_draw.c (+18)、gfx2_ge (+40)、fake と試験 (+80) | 今の使い手は居ない (基準により作る)。`gfx2_ge pat` の絵と合否 (§10 の 1)、GUI の絵が今と同じ |
 | S7 SRCKEY の写し | 128 | T/trident_draw.c (+10)、gfx2_ge (+45)、fake と試験 (+70) | 今の使い手は居ない (鍵つき COPY の元は SYSMEM の絵、userland/lib/gfx/v2/sprite.c gfx2_draw_sprite_put)。`gfx2_ge key` が PASS、GUI の絵が今と同じ |
 
@@ -169,20 +169,20 @@ static int run_native(void *ctx, const struct gfx2_exec *ex, const struct native
 | S2 | `tri ge mask 7` → `gfx2_ge copy` → GUI: 窓の移動、mdview のスクロール、SW カーソルの上での窓の移動 | PASS、目視で今と同じ |
 | S3 | `tri ge mask 15` → `gfx2_ge hv` → GUI: hello_gfx・bench | 同上 |
 | S4 | `tri ge mask 31` → `gfx2_ge line` → GUI: gshell の × | 8 象限とも PASS。不一致なら x・y・want・got を票に書き、bit を立てない |
-| S5 | `tri ge mask 63` → `gfx2_ge all 565` → gfx2draw の 565 | PASS、目視で今と同じ |
+| S5 | `tri ge mask 63` → `gfx2_ge all` (V の置き場が動くので 8 bpp も測り直す) → `gfx2_ge all 565` → GUI (カーソルの形・窓の移動・子の往復) → mask 31 で `gfx2_ge fill 565` が SKIP | PASS、目視で今と同じ |
 | S6 | `tri ge mask 127` → `gfx2_ge pat` (位相・透明・柄 2 つ) | §10 の 1 の決めに従う |
 | S7 | `tri ge mask 255` → `gfx2_ge key` (S≠D の 3 組、一致・不一致) | PASS。合わなければ bit を立てず §2 の 7 を「作らない (実機の不一致)」に書く。向きの表は作らない |
 
 - 通った bit だけ PM が TRI_GE_DEFAULT に足す。不具合の見つけ方: gfx2_ge の不一致、または利用者の絵の乱れ → `tri ge mask` でその bit だけ落として消えるかで機能を特定し、§2 のその行を「作らない (実機の不具合)」に書き換えてログの場所を票に書く。終わりは `gfxmode geforce` → `reboot`。
 
-### 7-1 実機の結果 (Ra266、2026-12-22、main ea0b685・fbffc68)
+### 7-1 実機の結果 (Ra266、2026-12-22、main ea0b685・fbffc68・ef65fa6)
 | 段 | 画素 (gfx2_ge) | GUI の目視 (カメラ) |
 |---|---|---|
 | S1 土台 (mask 1) | — | mask 0 と同じ |
 | S1 塗り (mask 3) | PASS (105 秒) | 正常 |
 | S2 写し (mask 7) | PASS (109 秒) | 窓の移動 (GRPH+SPACE)・重ねて閉じる・端末、正常 |
 | S3 軸平行の線 (mask 15) | PASS (146 秒) | hello_gfx、正常 |
-| S4 斜めの線 (mask 31) | FAIL 104/160 → 増分を 2 倍で渡していたため。直しの後の実機は未実施 | 未実施 |
+| S4 斜めの線 (mask 31) | 最初は FAIL 104/160 (増分を 2 倍で渡していた)。直しの後は 160/160 で PASS、`gfx2_ge all` も PASS (ef65fa6) | 端末・窓の移動・重ねて閉じる・Start・hello_gfx、正常。× の 1 画素の形はカメラで見分けられず未確認 |
 - 98 の文字の面の化け: VRAM の後ろの方に絵がある時に、98 へ戻ると偶数の升が画素の値に化ける (GE 無しの 16 bpp でも出る。書き手は未特定)。経路の出入りで退避・書き戻しをして、mask 0・1・3 と tri mode 3・5 で化け 0 を確かめた (fbffc68)。
 
 ## 8 作らない物と、別の票へ送る物

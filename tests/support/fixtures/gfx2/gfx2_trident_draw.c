@@ -482,6 +482,10 @@ static void check_legacy_color(u32 a)
 #ifndef TRI_HANDOFF
 static u32 initial_colors[256];
 #endif
+#ifdef TRI_GE_TEST
+static void check_layout(u32 a, u32 gen);
+#endif
+
 static void visit_child(u32 a, u32 gen)
 {
     gui = 1;
@@ -535,6 +539,9 @@ static void visit_child(u32 a, u32 gen)
             resources.client_surface.format != TRI_FMT_INDEX8 ||
             last_mode_id != TRI_MODE_DEFAULT_ID) pc98_host_exit(23);
     }
+#ifdef TRI_GE_TEST
+    check_layout(a, gen);
+#endif
     if (TRI_PARENT_CASE != 4 && gfx2_palette(a, 20, 3, (u32[]){0,0,0})) pc98_host_exit(19);
     if (TRI_PARENT_CASE == 3) {
         u32 display;

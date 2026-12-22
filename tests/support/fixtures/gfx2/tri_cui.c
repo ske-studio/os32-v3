@@ -351,11 +351,12 @@ static int test_all(void)
     dev.res = &res;
     CHECK(run(TRI_TEST_GE_MASK, 3, 0, 0, 0, 0) || dev.settings.ge != 3);
     CHECK(run(TRI_TEST_GE_MASK, 16, 0, 0, 0, 0) || dev.settings.ge != 16);
+    CHECK(run(TRI_TEST_GE_MASK, 63, 0, 0, 0, 0) || dev.settings.ge != 63);
     CHECK(run(TRI_TEST_GE_MASK, 31, 0, 0, 0, 0) || dev.settings.ge != 31);
     CHECK(run(TRI_TEST_GE_MASK, 15, 0, 0, 0, 0) || dev.settings.ge != 15);
     CHECK(run(TRI_TEST_GE_MASK, 7, 0, 0, 0, 0) || dev.settings.ge != 7);
     CHECK(run(TRI_TEST_GE_MASK, 3, 0, 0, 0, 0) || dev.settings.ge != 3);
-    CHECK(run(TRI_TEST_GE_MASK, 32, TRI_E_INVAL, 0, 0, 0) || dev.settings.ge != 3);
+    CHECK(run(TRI_TEST_GE_MASK, 64, TRI_E_INVAL, 0, 0, 0) || dev.settings.ge != 3);
     gui = running = 1;
     CHECK(run(TRI_TEST_GE_MASK, 2, OS32_ERR_BUSY, 0, 0, 0) || dev.settings.ge != 3);
     CHECK(run(TRI_TEST_GE_MASK, 1, 0, 0, 0, 0) || dev.settings.ge != 1);

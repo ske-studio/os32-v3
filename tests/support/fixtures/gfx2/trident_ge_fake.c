@@ -20,7 +20,8 @@ int ge_fake_write(void *ctx, enum trident_space space, u32 off, u8 value)
     u32 flags = word(chip, 0x2128);
     bool copy = (flags & ~0x300u) == 4;
     bool line = value == 4 && (flags & ~0x700u) == 0xc000;
-    if ((!line && value != 1) || word(chip, 0x2122) != 0x104 ||
+    u32 cpp = word(chip, 0x2122) == 0x109 ? 2 : 1;
+    if ((!line && value != 1) || (cpp == 1 && word(chip, 0x2122) != 0x104) ||
         (!line && !copy && flags != 0x4020 && flags != 0x4000)) return TRI_E_INVAL;
     u32 sx = word(chip, 0x213c), sy = word(chip, 0x213e);
     int dx = flags & 0x200 ? -1 : 1, dy = flags & 0x100 ? -1 : 1;
@@ -31,7 +32,7 @@ int ge_fake_write(void *ctx, enum trident_space space, u32 off, u8 value)
         ++ge_fills;
         ge_solid = flags;
     }
-    u8 fg = chip->regs[0x212c], mix = chip->regs[0x2127];
+    u32 fg = word(chip, 0x212c), mix = chip->regs[0x2127];
     /* Ra266 (2026-12-22): the raw 12-bit register is the first error and the
      * chip adds twice the SRC increments. GE_WIDE doubles them once more. */
     int error = (int)(((w - 1) & 0xfff) ^ 0x800) - 0x800;
@@ -41,19 +42,21 @@ int ge_fake_write(void *ctx, enum trident_space space, u32 off, u8 value)
     for (u32 j = 0; j < h; ++j) {
         for (u32 i = 0; i < w; ++i) {
             u32 col = x+i*dx, row = line ? y : y+j*dy;
-            if (col >= 1024 || row >= TRI_FAKE_REAL_BYTES/1024) return TRI_E_INVAL;
-            u8 *dst = chip->vram + row*1024 + col;
+            if (col >= 1024 || row >= TRI_FAKE_REAL_BYTES/(1024*cpp)) return TRI_E_INVAL;
+            u8 *dst = chip->vram + (row*1024 + col)*cpp;
             if (copy) {
                 col = sx+i*dx; row = sy+j*dy;
-                if (col >= 1024 || row >= TRI_FAKE_REAL_BYTES/1024) return TRI_E_INVAL;
-                fg = chip->vram[row*1024 + col];
+                if (col >= 1024 || row >= TRI_FAKE_REAL_BYTES/(1024*cpp)) return TRI_E_INVAL;
+                u8 *src = chip->vram + (row*1024 + col)*cpp;
+                fg = src[0] | (cpp == 2 ? src[1] << 8 : 0);
             }
-            u8 out = 0;
-            for (int bit = 0; bit < 8; ++bit) {
-                int index = ((fg >> bit) & 1)*(copy ? 2 : 4) + ((*dst >> bit) & 1);
+            u32 out = 0, old = dst[0] | (cpp == 2 ? dst[1] << 8 : 0);
+            for (int bit = 0; bit < 8*cpp; ++bit) {
+                int index = ((fg >> bit) & 1)*(copy ? 2 : 4) + ((old >> bit) & 1);
                 out |= ((mix >> index) & 1) << bit;
             }
-            *dst = out;
+            dst[0] = out;
+            if (cpp == 2) dst[1] = out >> 8;
         }
         if (line) {
             bool step = error >= 0;

@@ -18522,10 +18522,13 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "S1〜S4 の mask 0・1・3・7・15・31 で全公開 mode の pitch と 2 MiB 上限を照合する。INDEX8 の塗り、重なる写しと軸平行線の各 4 方向、斜線の 8 象限 × 4 傾き (誤差 0 の例を含む) の 16 ROP と clip を HAL の SW と比べ、部分書き、古い範囲の読み、確定、重ね解除、mode 切替後の塊と画素を検査する。gfx2_ge line の 160 例の集計と加算順・同点判定を変えた時の進みを照合する。"
+expect = "S1〜S5 の mask 0・1・3・7・15・31・63 で全公開 mode の pitch と 2 MiB 上限を照合する。起動・親子往復・mode 切替時の V の配置と台帳長、565 の斜線も確認する。INDEX8 の塗り、重なる写しと軸平行線の各 4 方向、斜線の 8 象限 × 4 傾き (誤差 0 の例を含む) の 16 ROP と clip を HAL の SW と比べ、部分書き、古い範囲の読み、確定、重ね解除、mode 切替後の塊と画素を検査する。gfx2_ge line の 160 例の集計と加算順・同点判定を変えた時の進みを照合する。"
 limits = "GE の単色・写し BLT、斜線と BAR は host 模型。誤差 0 での進み方は推測。実機の表示と VRAM 容量、待ちの成立は Ra266 で確認する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "tri_ge_fixed_off", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/vram.c", old = "d->vram.first_off = pitch * m->vd;", new = "d->vram.first_off = ledger_bytes;", fail = "FAIL GE layout" },
+  { id = "tri_ge_configure", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/backend_trident.c", old = "configure(&prepared, device.vram.ledger_bytes, true)", new = "configure(&prepared, device.vram.first_off, true)", fail = "FAIL GE mode lifetime" },
+  { id = "tri_ge_fill_color", config = "pc98", when = "after_build", replace = "userland/diag/gfx2_ge.c", old = "((0x53+n*27) & 255)*scale", new = "(0x53+n*27)*scale", fail = "FAIL GE trace" },
   { id = "tri_ge_steps", config = "pc98", when = "after_build", replace = "userland/diag/gfx2_ge.c", old = "p = number(p, k);", new = "p = number(p, k+1);", fail = "FAIL GE trace" },
   { id = "tri_ge_rop", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/accel.c", old = "copy ? copy_rop : pattern_rop", new = "copy ? pattern_rop : copy_rop", fail = "FAIL GE submission" },
   { id = "tri_ge_clip", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "struct gfx2_rect r = ex->clip;", new = "struct gfx2_rect r = {op->dx, op->dy, op->dw, op->dh};", fail = "FAIL GE pixels" },

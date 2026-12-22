@@ -212,7 +212,8 @@ int tri_mode_prepare(struct trident_device *d, const struct tri_mode *candidate,
     if (m.dot_khz < MODE_MIN_CLOCK_KHZ || m.dot_khz > max_clock ||
         m.dot_khz * 1000u < MODE_MIN_HZ * m.ht ||
         m.dot_khz * 1000u > MODE_MAX_HZ * m.ht) return TRI_E_INVAL;
-    bool ge_mode = (d->settings.ge & TRI_GE_BASE) && m.bpp == 8;
+    bool ge_mode = (d->settings.ge & TRI_GE_BASE) &&
+        (m.bpp == 8 || (m.bpp == 16 && (d->settings.ge & TRI_GE_D565)));
     if (d->settings.no_accel || (d->settings.ram_fallback && !ge_mode) || m.bpp == 24)
         m.flags |= TRI_MODE_NOACCEL;
     if (m.flags & TRI_MODE_NOACCEL) {

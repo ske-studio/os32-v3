@@ -51,9 +51,9 @@ static void diagnostic(u32 a, u32 gen, u32 draw)
     static KernelAPI api = {.gfx2_submit=gfx2_submit, .gfx2_check_actual=gfx2_check_actual,
                             .kprintf=capture};
     u32 ref;
-    /* Keep the 640-wide seed pattern modulo 256 in a smaller test rectangle. */
+    reports = summary = slope = 0;
     enum { W = 384, H = 320 };
-    if (gfx2_surface_create(a, W, H, GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
+    if (gfx2_surface_create(a, W, H, cpp == 2 ? GFX2_FMT_RGB565 : GFX2_FMT_INDEX8, GFX2_POOL_SYSMEM,
                             GFX2_USE_RENDER2D, &ref)) pc98_host_exit(55);
     ge_rule = TRI_RULE;
     int rc = exercise(&api, a, gen, draw, ref, W, H, "line");
@@ -61,6 +61,8 @@ static void diagnostic(u32 a, u32 gen, u32 draw)
         !!reports != (ge_rule != GE_NORMAL) || rc != (reports ? FAIL : PASS))
         pc98_host_exit(55);
     ge_rule = GE_NORMAL;
+    /* An out-of-range color would be INVAL before it reaches the chip. */
+    if (exercise(&api, a, gen, draw, ref, W, H, "fill")) pc98_host_exit(55);
     if (gfx2_surface_free(ref)) pc98_host_exit(55);
 }
 
@@ -277,7 +279,7 @@ static void line_cases(u32 a, u32 gen, u32 draw)
                 memset(expected, 0x39, sizeof(expected));
                 issue(a, gen, seed);
                 u32 how;
-                bool hw = diagonal ? TRI_GE_TEST == 31 && (i < 3 || i == 5) : TRI_GE_TEST >= 15 && len <= 29;
+                bool hw = diagonal ? TRI_GE_TEST >= 31 && (i < 3 || i == 5) : TRI_GE_TEST >= 15 && len <= 29;
                 if (gfx2_check_actual(a, gen, &op, &how) ||
                     how != (hw ? GFX2_HOW_HW : GFX2_HOW_SW)) pc98_host_exit(43);
                 struct gfx2_rect changed;
@@ -294,6 +296,36 @@ static void line_cases(u32 a, u32 gen, u32 draw)
     }
 }
 
+static void check_layout(u32 a, u32 gen)
+{
+    struct trident_device *d = diag->context;
+    GFX2_Op op = {.op=GFX2_OP_FILL, .dw=1, .dh=1, .rop=GFX2_ROP_PATCOPY};
+    u32 how;
+    if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &op.dst) ||
+        gfx2_check_actual(a, gen, &op, &how) || how != GFX2_HOW_HW || !d->draw)
+        pc98_host_exit(56);
+    bounded(d);
+    u32 pitch = resources.display.pitch, bytes = pitch * resources.display.height;
+    unsigned kinds = 0;
+    for (struct tri_vram_block *b = d->vram.blocks; b; b = b->next) {
+        if (b->off < bytes) pc98_host_exit(56);
+        for (struct tri_vram_block *p = b->next; p; p = p->next)
+            if (b->off < p->off+p->bytes && p->off < b->off+b->bytes) pc98_host_exit(56);
+        kinds |= 1u << b->kind;
+        if (b->kind == TRI_VRAM_PATTERN && (b->off != bytes || b->bytes != 64))
+            pc98_host_exit(56);
+        if (b->kind == TRI_VRAM_CURSOR && (b->off != bytes + pitch || b->bytes != 16384))
+            pc98_host_exit(56);
+        if (b->kind == TRI_VRAM_2D &&
+            (b->off % (pitch*8) || b->bytes != bytes ||
+             (resources.display.height == 480 &&
+              b->off + bytes != (pitch == 2048 ? 1998848u : 1007616u))))
+            pc98_host_exit(56);
+    }
+    if (kinds != ((1u << TRI_VRAM_2D) | (1u << TRI_VRAM_PATTERN) | (1u << TRI_VRAM_CURSOR)))
+        pc98_host_exit(56);
+}
+
 static void test_ge(u32 a, u32 gen, u32 display)
 {
     struct trident_device *d = diag->context;
@@ -307,6 +339,7 @@ static void test_ge(u32 a, u32 gen, u32 display)
     if (d->settings.ge != TRI_GE_TEST || resources.display.pitch != (TRI_GE_TEST ? 1024 : 640) ||
         d->accel.initialized != !!TRI_GE_TEST || d->draw) pc98_host_exit(40);
     bounded(d);
+    if (TRI_GE_TEST == 63) check_layout(a, gen);
     fill_cases(a, gen, draw, display);
     line_cases(a, gen, draw);
     if (TRI_GE_TEST == 31) diagnostic(a, gen, draw);
@@ -321,13 +354,26 @@ static void test_ge(u32 a, u32 gen, u32 display)
                 gfx2_mode_set(a, 0, 1, m.id, display) ||
                 gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display) ||
                 gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(49);
-            bool ge = TRI_GE_TEST && formats[i] == GFX2_FMT_INDEX8;
+            bool ge = (TRI_GE_TEST && formats[i] == GFX2_FMT_INDEX8) ||
+                      (TRI_GE_TEST == 63 && formats[i] == GFX2_FMT_RGB565);
             if (d->mode.selected.id != m.id || d->draw || d->accel.initialized != ge ||
-                resources.display.pitch != (ge ? 1024 : m.w * resources.display.cpp))
+                resources.display.pitch != ((ge ? 1024u : m.w) * resources.display.cpp) ||
+                display_capacity != 1228800)
                 pc98_host_exit(40);
             bounded(d);
             for (struct tri_vram_block *p = d->vram.blocks; p; p = p->next)
                 if (p->kind == TRI_VRAM_2D) pc98_host_exit(49);
+            if (TRI_GE_TEST == 63 && ge) {
+                check_layout(a, gen);
+                if (i == 0 && !j) {
+                    cpp = 2;
+                    diagnostic(a, gen, draw);
+                    cpp = 1;
+                    visit_child(a, gen);
+                    check_layout(a, gen);
+                    if (gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display)) pc98_host_exit(49);
+                }
+            }
         }
     }
     if (TRI_GE_TEST >= 3) {

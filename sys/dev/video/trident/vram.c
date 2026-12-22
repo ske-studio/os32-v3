@@ -181,13 +181,15 @@ int tri_vram_init(struct trident_device *d, const struct tri_mode *m)
     u32 pitch = (u32)m->display_width * cap->cpp;
     u32 usable = tri_usable_bytes(d);
     if (m->vd > usable / pitch) return TRI_E_CAP_TOO_SMALL;
-    u32 first_off = d->vram.first_off ? d->vram.first_off : tri_vram_display_max_bytes(d);
-    if (!first_off || first_off > usable || m->vd > first_off / pitch) return TRI_E_CAP_TOO_SMALL;
+    u32 ledger_bytes = d->vram.ledger_bytes;
+    if (!ledger_bytes) ledger_bytes = tri_vram_display_max_bytes(d);
+    if (!ledger_bytes || ledger_bytes > usable || m->vd > ledger_bytes / pitch) return TRI_E_CAP_TOO_SMALL;
     u32 rows = usable / pitch;
     if (rows > TRI_GE_MAX_Y) rows = TRI_GE_MAX_Y;
     d->vram.usable_bytes = usable;
     d->vram.pitch = pitch;
-    d->vram.first_off = first_off;
+    d->vram.ledger_bytes = ledger_bytes;
+    d->vram.first_off = pitch * m->vd;
     d->vram.area2d_end = rows * pitch;
     return TRI_OK;
 }

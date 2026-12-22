@@ -1,4 +1,4 @@
-/* Ra266 S1–S4: compare the actual DRAW route with a SYSMEM reference. */
+/* Ra266 S1–S5: compare the actual DRAW route with a SYSMEM reference. */
 #include "os32api.h"
 #include "os32_gfx2_draw.h"
 #include <string.h>
@@ -6,7 +6,16 @@
 #define WIDTH 640
 #define HEIGHT 480
 enum { PASS, FAIL, SKIP };
-static u8 want[WIDTH * HEIGHT], got[WIDTH * HEIGHT];
+static union pixels {
+    u8 index[WIDTH * HEIGHT];
+    u16 rgb[WIDTH * HEIGHT];
+} want, got;
+static int cpp = 1;
+
+static u16 pixel(const union pixels *p, int i)
+{
+    return cpp == 2 ? p->rgb[i] : p->index[i];
+}
 
 static int submit(KernelAPI *api, u32 a, u32 gen, GFX2_Op op)
 {
@@ -28,9 +37,10 @@ static int pair(KernelAPI *api, u32 a, u32 gen, u32 ref, GFX2_Op op)
     return submit(api, a, gen, op);
 }
 
-static u8 seed_pixel(int i, int oct)
+static u16 seed_pixel(int i, int oct)
 {
-    return i*13 + oct*31;
+    u16 value = i*13 + oct*31;
+    return cpp == 2 ? value : (u8)value;
 }
 
 /* Both coordinates fit in three digits (640x480). */
@@ -58,9 +68,9 @@ static void trace_line(KernelAPI *api, const GFX2_Op *op, int w, int h, int id, 
             int ideal = (k*minor + (major-1)/2)/major;
             for (int j = 0; j < (oct & 1 ? w : h); ++j) {
                 int i = start + k*along + j*across;
-                if (got[i] != op->fg.v) continue;
+                if (pixel(&got, i) != op->fg.v) continue;
                 /* Only fill a missing hit with a unique unchanged fg near the ideal line. */
-                if (seed_pixel(i, oct) == got[i]) {
+                if (seed_pixel(i, oct) == pixel(&got, i)) {
                     if (j >= ideal-1 && j <= ideal+1)
                         fallback = fallback == -1 ? j : -2;
                 } else if (pos == -1) pos = j;
@@ -94,22 +104,27 @@ static int exercise(KernelAPI *api, u32 a, u32 gen, u32 draw, u32 ref, int w, in
         0x00,0xa0,0x50,0xf0,0x0a,0xaa,0x5a,0xfa,
         0x05,0xa5,0x55,0xf5,0x0f,0xaf,0x5f,0xff
     };
-    GFX2_Op read = {.op=GFX2_OP_READBACK, .sw=w, .sh=h, .pitch=w};
+    GFX2_Op read = {.op=GFX2_OP_READBACK, .sw=w, .sh=h, .pitch=w*cpp};
     GFX2_Op full = {.op=GFX2_OP_FILL, .dst=draw, .dw=w, .dh=h, .rop=0xaa};
+    u32 white = cpp == 2 ? 0xffff : 0xff;
+    u32 scale = cpp == 2 ? 257 : 1;
     int hv = !strcmp(fn, "hv");
     int line = !strcmp(fn, "line");
     int bad = 0, ran = 0;
     int cases = hv ? 32 : line ? 20 : 16;
     for (int c = 0; c < cases; ++c) {
         for (int n = 0; n < 8; ++n) {
-            for (int i = 0; i < w*h; ++i) want[i] = seed_pixel(i, n);
+            for (int i = 0; i < w*h; ++i) {
+                if (cpp == 2) want.rgb[i] = seed_pixel(i, n);
+                else want.index[i] = seed_pixel(i, n);
+            }
             GFX2_Op seed = {.op=GFX2_OP_HOSTDATA, .dst=draw, .dw=w, .dh=h,
-                            .pitch=w, .data=(u32)want};
+                            .pitch=w*cpp, .data=(u32)&want};
             if (submit(api, a, gen, seed)) return FAIL;
             seed.dst = ref;
             if (submit(api, a, gen, seed)) return FAIL;
             GFX2_Op op = {.op=GFX2_OP_FILL, .dst=draw, .dx=3+n, .dy=5,
-                .dw=w-16, .dh=h-9, .rop=rops[c & 15], .fg.v=(0x53+n*27) & 255};
+                .dw=w-16, .dh=h-9, .rop=rops[c & 15], .fg.v=((0x53+n*27) & 255)*scale};
             if (line) {
                 /* Start on a screen corner. Both endpoints touch clip edges. */
                 static const int minor[] = {7, 14, 23};
@@ -126,7 +141,7 @@ static int exercise(KernelAPI *api, u32 a, u32 gen, u32 draw, u32 ref, int w, in
                     .dx=n & 2 ? w-1 : 0, .dy=n & 4 ? h-1 : 0,
                     .sx=n & 2 ? left : x, .sy=n & 4 ? top : y,
                     .rop=c < 3 || c == 19 ? GFX2_ROP_PATCOPY : rops[c-3],
-                    .fg.v=c < 3 || c == 6 || c == 19 ? 0xff : 0xb6,
+                    .fg.v=c < 3 || c == 6 || c == 19 ? white : 0xb6*scale,
                     .flags=GFX2_F_CLIP, .cx=left, .cy=top, .cw=x+1, .ch=y+1};
             } else if (hv) {
                 int vertical = c & 2, reverse = c & 1;
@@ -139,7 +154,7 @@ static int exercise(KernelAPI *api, u32 a, u32 gen, u32 draw, u32 ref, int w, in
                     .dx=vertical ? n : start, .dy=vertical ? start : n,
                     .sx=vertical ? n : end, .sy=vertical ? end : n,
                     .rop=c < 16 ? GFX2_ROP_PATCOPY : rops[c-16],
-                    .fg.v=n ? 0x53+n*27 : 0xff,
+                    .fg.v=n ? (0x53+n*27)*scale : white,
                     .flags=GFX2_F_CLIP, .cx=vertical ? n : lo, .cy=vertical ? lo : n,
                     .cw=vertical ? 1 : len+1, .ch=vertical ? len+1 : 1};
             } else if (!strcmp(fn, "copy")) {
@@ -154,7 +169,7 @@ static int exercise(KernelAPI *api, u32 a, u32 gen, u32 draw, u32 ref, int w, in
                     op.cx = 23; op.cy = 13; op.cw = w-41; op.ch = h-31;
                 }
             } else if (n == 0) {
-                op.dx = 0; op.dy = 0; op.dw = w; op.dh = h; op.fg.v = 0xff;
+                op.dx = 0; op.dy = 0; op.dw = w; op.dh = h; op.fg.v = white;
             } else if (n & 1) {
                 op.flags = GFX2_F_CLIP;
                 op.cx = 23; op.cy = 13; op.cw = w-41; op.ch = h-31;
@@ -162,13 +177,13 @@ static int exercise(KernelAPI *api, u32 a, u32 gen, u32 draw, u32 ref, int w, in
             int rc = pair(api, a, gen, ref, op);
             if (!rc) rc = pair(api, a, gen, ref, full);
             if (rc) return rc;
-            read.src = ref; read.data = (u32)want;
+            read.src = ref; read.data = (u32)&want;
             if (submit(api, a, gen, read)) return FAIL;
-            read.src = draw; read.data = (u32)got;
+            read.src = draw; read.data = (u32)&got;
             if (submit(api, a, gen, read)) return FAIL;
             if (line) {
                 int diff = 0;
-                for (int i = 0; i < w*h; ++i) diff += want[i] != got[i];
+                for (int i = 0; i < w*h; ++i) diff += pixel(&want, i) != pixel(&got, i);
                 if (diff) {
                     trace_line(api, &op, w, h, ran, n, diff);
                     ++bad;
@@ -177,9 +192,9 @@ static int exercise(KernelAPI *api, u32 a, u32 gen, u32 draw, u32 ref, int w, in
                 continue;
             }
             for (int i = 0; i < w*h; ++i) {
-                if (want[i] == got[i]) continue;
+                if (pixel(&want, i) == pixel(&got, i)) continue;
                 api->kprintf(7, "gfx2_ge pixel fn=%s case=%d x=%d y=%d want=%u got=%u\n",
-                             fn, c*8+n, i%w, i/w, want[i], got[i]);
+                             fn, c*8+n, i%w, i/w, pixel(&want, i), pixel(&got, i));
                 return FAIL;
             }
         }
@@ -195,7 +210,7 @@ static int run(KernelAPI *api, u32 a, const char *fn)
     if (api->gfx2_adapter_gen(a, &gen) ||
         api->gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) ||
         api->gfx2_surface_desc(draw, &d)) return FAIL;
-    if (d.fmt != GFX2_FMT_INDEX8 || d.w != WIDTH || d.h > HEIGHT) return SKIP;
+    if (d.fmt != (cpp == 2 ? GFX2_FMT_RGB565 : GFX2_FMT_INDEX8) || d.w != WIDTH || d.h > HEIGHT) return SKIP;
     if (api->gfx2_surface_create(a, d.w, d.h, d.fmt, GFX2_POOL_SYSMEM,
                                  GFX2_USE_RENDER2D, &ref)) return FAIL;
     int rc = PASS;
@@ -206,13 +221,34 @@ static int run(KernelAPI *api, u32 a, const char *fn)
     return api->gfx2_surface_free(ref) ? FAIL : rc;
 }
 
+static int run_565(KernelAPI *api, u32 a, const char *fn)
+{
+    GFX2_HeadInfo head;
+    GFX2_ModeInfo mode;
+    int count = api->gfx2_mode_count(a, 0, GFX2_FMT_RGB565);
+    if (count < 0 || api->gfx2_head_info(a, 0, &head)) return FAIL;
+    u32 home = head.mode_id;
+    for (int i = 0; i < count; ++i) {
+        if (api->gfx2_mode_get(a, 0, GFX2_FMT_RGB565, i, &mode)) return FAIL;
+        if (mode.w != WIDTH || mode.h != HEIGHT) continue;
+        if (api->gfx2_mode_set(a, 0, head.connector_mask, mode.id, head.scanout_sid)) return FAIL;
+        cpp = 2;
+        int rc = run(api, a, fn);
+        if (api->gfx2_head_info(a, 0, &head) ||
+            api->gfx2_mode_set(a, 0, head.connector_mask, home, head.scanout_sid)) return FAIL;
+        return rc;
+    }
+    return SKIP;
+}
+
 int main(int argc, char **argv, KernelAPI *api)
 {
     int rc = FAIL;
     GX *g;
-    if (argc != 2 || (strcmp(argv[1], "fill") && strcmp(argv[1], "copy") &&
-                      strcmp(argv[1], "hv") && strcmp(argv[1], "line") && strcmp(argv[1], "all"))) {
-        api->kprintf(7, "Usage: gfx2_ge fill|copy|hv|line|all\n");
+    if ((argc != 2 && (argc != 3 || strcmp(argv[2], "565"))) ||
+        (strcmp(argv[1], "fill") && strcmp(argv[1], "copy") &&
+         strcmp(argv[1], "hv") && strcmp(argv[1], "line") && strcmp(argv[1], "all"))) {
+        api->kprintf(7, "Usage: gfx2_ge fill|copy|hv|line|all [565]\n");
         return FAIL;
     }
     if (!gfx2_draw_enter(0, &g)) {
@@ -221,7 +257,8 @@ int main(int argc, char **argv, KernelAPI *api)
             GFX2_AdapterInfo info;
             if (api->gfx2_adapter_info(i, &info)) break;
             if (!(info.flags & GFX2_AF_ACTIVE)) continue;
-            rc = info.backend_kind == OS32_SURFACE_TRIDENT ? run(api, i, argv[1]) : SKIP;
+            if (info.backend_kind != OS32_SURFACE_TRIDENT) rc = SKIP;
+            else rc = argc == 3 ? run_565(api, i, argv[1]) : run(api, i, argv[1]);
             break;
         }
         if (gfx2_draw_close(g)) rc = FAIL;

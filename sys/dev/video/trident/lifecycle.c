@@ -67,7 +67,7 @@ static int client_init(struct trident_device *d)
     rc = tri_vram_init(d, &d->mode.selected);
     if (rc) return rc;
     if (!d->res->configure) return TRI_E_STATE;
-    rc = d->res->configure(&d->mode.selected, d->vram.first_off, true);
+    rc = d->res->configure(&d->mode.selected, d->vram.ledger_bytes, true);
     if (rc) return rc;
     d->mode.display = d->res->display;
     d->mode.client = d->res->client_surface;

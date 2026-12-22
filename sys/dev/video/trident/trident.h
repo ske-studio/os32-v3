@@ -77,8 +77,8 @@
 #define TRI_WIDTH 640u
 #define TRI_HEIGHT 480u
 
-enum { TRI_GE_BASE = 1, TRI_GE_FILL = 2, TRI_GE_COPY = 4, TRI_GE_LINE_HV = 8, TRI_GE_LINE_BRES = 16 };
-#define TRI_GE_ALL (TRI_GE_BASE | TRI_GE_FILL | TRI_GE_COPY | TRI_GE_LINE_HV | TRI_GE_LINE_BRES)
+enum { TRI_GE_BASE = 1, TRI_GE_FILL = 2, TRI_GE_COPY = 4, TRI_GE_LINE_HV = 8, TRI_GE_LINE_BRES = 16, TRI_GE_D565 = 32 };
+#define TRI_GE_ALL (TRI_GE_BASE | TRI_GE_FILL | TRI_GE_COPY | TRI_GE_LINE_HV | TRI_GE_LINE_BRES | TRI_GE_D565)
 #ifndef TRI_GE_DEFAULT
 #define TRI_GE_DEFAULT 0u
 #endif
@@ -228,7 +228,7 @@ struct tri_vram_block {
 };
 struct tri_vram_state {
     struct tri_vram_block *blocks;
-    u32 usable_bytes, pitch, first_off, area2d_end;
+    u32 usable_bytes, pitch, ledger_bytes, first_off, area2d_end;
 };
 /* F9 initializes settings before ModeInit; zero means reference defaults.
  * ram_fallback defaults to RAM CLIENT + byte present, is fixed at boot,
