@@ -4,7 +4,6 @@ use lattice::Lattice;
 pub struct List {
     ids: [u16; CANDS - 2],
     pub count: usize,
-    head: usize,
     offsets: [u16; CHARS + 1],
     base: [u8; 31 * CHARS],
     bytes: usize,
@@ -39,6 +38,7 @@ impl List {
         ]
     }
 
+    // 辞書語の順は前の語との連接込み (単文節の kkc_exact と同じ考え)。
     fn insert(&mut self, g: &Lattice, id: usize, fixed: usize) {
         let parts = self.parts(g, id);
         let mut pos = self.count;
@@ -46,7 +46,7 @@ impl List {
             let old = self.ids[j] as usize;
             let w = g.nodes[id];
             let prev = g.nodes[old];
-            if j >= fixed && pos == self.count && w.cost < prev.cost {
+            if j >= fixed && pos == self.count && w.total < prev.total {
                 pos = j
             }
             let same = if w.start == prev.start && w.end == prev.end {
@@ -58,7 +58,7 @@ impl List {
                     .eq(self.parts(g, old).iter().flat_map(|s| s.iter()))
             };
             if same {
-                if j < fixed || w.cost >= prev.cost {
+                if j < fixed || w.total >= prev.total {
                     return;
                 }
                 self.count -= 1;
@@ -82,6 +82,7 @@ impl List {
         self.offsets.fill(u16::MAX);
         self.count = 0;
         self.bytes = 0;
+        let mut head = 0;
         for &i in &path.words[..path.count] {
             let w = g.nodes[i as usize];
             if w.start < seg.start {
@@ -91,7 +92,7 @@ impl List {
                 break;
             }
             if w.start == seg.start {
-                self.head = i as usize
+                head = i as usize
             }
             self.offsets[w.start as usize] = self.bytes as u16;
             let t = g.text(i as usize);
@@ -99,7 +100,6 @@ impl List {
             self.bytes += t.len();
         }
         self.offsets[seg.end as usize] = self.bytes as u16;
-        let head = self.head;
         let mid = g.nodes[head].end;
         // 文節全体に一致する最新行、最小経路、残る登録語、辞書の順。
         for i in g.ending(seg.end as usize) {
@@ -206,11 +206,6 @@ pub unsafe extern "C" fn kkc_head(
     let mut buf = [0; 4 * WORD];
     let (n, text): (_, &[u8]) = if i < l.count {
         let id = l.ids[i] as usize;
-        let id = if k.lattice.nodes[id].start == k.lattice.nodes[l.head].start {
-            id
-        } else {
-            l.head
-        };
         let w = k.lattice.nodes[id];
         (
             reading(&k.lattice, w.start, w.end, false, &mut buf),

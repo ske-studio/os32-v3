@@ -154,6 +154,23 @@ fn conversion() {
         assert_eq!(&t, "阿\0".as_bytes());
         assert_eq!(kkc_head(&k, 4, y.as_mut_ptr(), 4, t.as_mut_ptr(), 4), 0);
         assert_eq!((y[0], t[0]), (0, 0));
+        // 途中の語を替えた候補は、替えた語を返す。
+        assert_eq!(feed(&mut k, "かさ"), 2);
+        assert_eq!(add(&mut k, "さ", "差"), 1);
+        assert_eq!(convert(&mut k, &mut out, 24), 1);
+        assert_eq!(kkc_cands(&mut k, 0), 4);
+        assert_eq!(kkc_head(&k, 1, y.as_mut_ptr(), 4, t.as_mut_ptr(), 4), 0);
+        assert_eq!(
+            (&y, &t),
+            (b"\xe3\x81\x95\0", "差\0".as_bytes().try_into().unwrap())
+        );
+        // コストだけなら得が 2 番目。文頭との連接込みで最後になる。
+        assert_eq!(feed(&mut k, "うえ"), 2);
+        assert_eq!(convert(&mut k, &mut out, 24), 1);
+        assert_eq!(kkc_cands(&mut k, 0), 6);
+        for (i, s) in ["上", "飢", "植", "得"].iter().enumerate() {
+            check(&k, i as u32, s);
+        }
         assert_eq!(feed(&mut k, "かかかか"), 4);
         assert_eq!(add(&mut k, "かか", "加"), 3);
         assert_eq!(convert(&mut k, &mut out, 24), 2);

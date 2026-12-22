@@ -21,6 +21,8 @@ def fixture(root):
         out.write(Path('tests/support/fixtures/kkc/words.tsv').read_text())
         for i, c in enumerate('かきくけこさ', 1):
             print(c, i, i, 100, c, sep='\t', file=out)
+        for i, c, k in ((290, 10, '得'), (1, 500, '上'), (1, 600, '飢'), (1, 650, '植')):
+            print('うえ', i, i, c, k, sep='\t', file=out)
         for i in range(120):
             print('あう', 1, 1, i, f'会{i}', sep='\t', file=out)
         for i in range(60):
@@ -31,6 +33,7 @@ def fixture(root):
     for i in range(7, n - 1):
         for j in (0, 31, 32, 63, 64, 127, 257, 299):
             cells[i*n+j] = (i + j) % 255 + 1
+    cells[290] = 60
     cells[n+1] = 50
     cells[2*n+1] = 70
     with lzma.open(root / 'connection_single_column.txt.xz', 'wt') as out:
