@@ -60,7 +60,12 @@ void _start(void)
         model_if = cmd != 'i';
         link_state = cmd == 'd' ? LINK_S_DOWN : LINK_S_UP;
         int rc;
-        if (cmd == 'w' || cmd == 'a') {
+        if (cmd == 'p') {
+            /* Reuse the destination after read returned, then deliver the old DATA. */
+            data[1024] = 0xa5;
+            progress_fg(0);
+            rc = data[1024] == 0xa5 ? 0 : -1;
+        } else if (cmd == 'w' || cmd == 'a') {
             transfer(0, data, size);
             rc = cmd == 'w' ? ops->write_file(&client, "x", data, size)
                             : ops->write_stream(&client, "x", data, size, off);

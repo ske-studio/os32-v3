@@ -739,6 +739,8 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 
 <!-- KAPI functions end -->
 
+`sys_read` が負を返した時、バッファの中身は不定。
+
 ### 単語登録 (v107)
 
 `int ime_user_add(const char *yomi, const char *kanji)` は FEP 部品の学習 DB に登録する。

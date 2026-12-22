@@ -42,7 +42,7 @@ static bool source(void *ctx, u32 offset, u8 *dst, u16 len)
 
 static struct bulk_opened setup(u32 size, unsigned count)
 {
-    tx = (struct bulk_tx){ .slots = storage, .capacity = count, .ctx = storage,
+    tx = (struct bulk_tx){ .capacity = count, .ctx = storage,
                            .send = capture, .read = source };
     struct bulk_opened msg = { .nmax = 8 };
     le32_wr(msg.size, size);
@@ -85,7 +85,7 @@ static int window(void)
     CHECK(bulk_tx_step(&tx, 32) && bulk_tx_step(&tx, 33) && !bulk_tx_step(&tx, 34));
     CHECK(bulk_tx_step(&tx, 200002) && le32_rd(wire + 5) == 37 + 2 * 1024);
     CHECK(bulk_tx_step(&tx, 200005) && le32_rd(wire + 5) == 37 + 5 * 1024);
-    CHECK(reads == 24);
+    CHECK(reads == 26);
     CHECK(ack(24, 0, 0, 25, 200006) && bulk_tx_step(&tx, 200006));
     CHECK(wire[12] == 1 && le16_rd(wire + 9) == 1 && wire[14] == 0);
     CHECK(ack(25, 0, 0, 25, 200007) && tx.state == BULK_CLOSE_WAIT);

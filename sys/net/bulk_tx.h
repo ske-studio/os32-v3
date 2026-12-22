@@ -6,7 +6,6 @@
 
 enum bulk_tx_state { BULK_OPEN_WAIT, BULK_ACTIVE, BULK_CLOSE_WAIT, BULK_DONE, BULK_FAILED };
 struct bulk_tx_slot {
-    struct bulk_data data;
     u32 due_us;
     u8 retries;
 };
@@ -14,10 +13,12 @@ struct bulk_tx_slot {
 typedef bool (*bulk_send_fn)(void *ctx, u8 op, u32 id, const void *body, u16 len);
 typedef bool (*bulk_read_fn)(void *ctx, u32 offset, u8 *dst, u16 len);
 
-/* Caller provides capacity slots and zero-initializes the transfer (OPEN_WAIT).
+/* Caller keeps the source stable and zero-initializes the transfer (OPEN_WAIT).
  * Input bodies have already passed link session, request ID and length checks. */
 struct bulk_tx {
-    struct bulk_tx_slot *slots;
+    struct bulk_tx_slot slots[BULK_WINDOW_BITS];
+    struct bulk_data frame;
+    u32 held; /* Frame number valid while prepared. */
     bulk_send_fn send;
     bulk_read_fn read;
     void *ctx;
