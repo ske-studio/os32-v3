@@ -4,6 +4,7 @@
 
 static int enabled, failure, conversions, segment, long_sentence;
 Kkc *ime_kkc_active(void) { return enabled ? (Kkc *)&enabled : NULL; }
+int ime_kkc_pending(void) { return 0; }
 void ime_kkc_ensure(void) {}
 int kkc_feed(Kkc *k, const u8 *kana, u32 bytes)
 {

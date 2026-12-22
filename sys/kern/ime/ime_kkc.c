@@ -114,6 +114,7 @@ static void prepare(void)
         head_bytes + blocks * BLOCK_BYTES != vfs_get_size(dict_fd))
         return unavailable("dictionary size");
     vfs_fd_set_protect(dict_fd, 1);
+    vfs_fd_set_pinned(dict_fd, 1);   /* Replacing it needs hsync --fep-off, like fep_m.db. */
     level = 1;
 
     int fd = vfs_open(TABLE_PATH, KAPI_O_RDONLY);
@@ -140,16 +141,13 @@ static void prepare(void)
     level = 2;
 }
 
-static void report(const char *stage)
-{
-    kprintf(KLOG_ATTR, "IME: %s level %d, small %u large %u pages, free %u pages\r\n",
-            stage, level, small.pages, large.pages, pgalloc_free_pages());
-}
-
 void ime_kkc_boot(void)
 {
     prepare();
-    report("boot");
+    /* Otherwise prepare() has already printed the reason. */
+    if (level == 2)
+        kprintf(KLOG_ATTR, "IME: renbunsetsu ready (%u pages, free %u)\r\n",
+                large.pages, pgalloc_free_pages());
 }
 
 static int read_table(void)
@@ -190,12 +188,16 @@ static void load(void)
     if (kkc_open(k, work, &s)) unavailable("dictionary format");
 }
 
+/* True when the next ensure reads the index and the table from disk. */
+int ime_kkc_pending(void)
+{
+    if (loaded) return 0;
+    if (!prepared) prepare();
+    return level > 0;
+}
+
 void ime_kkc_ensure(void)
 {
-    if (loaded) return;
-    if (!prepared) prepare();
-    if (level) ime_loading();
-    load();
+    if (ime_kkc_pending()) load();
     loaded = 1;
-    report("on");
 }

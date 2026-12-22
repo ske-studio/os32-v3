@@ -127,6 +127,14 @@ static void preedit_clear(void)
     }
 }
 
+static void preedit_loading(void)
+{
+    if (!g_ime.render) return;
+    tvram_set_scroll_reserve(1);
+    preedit_clear();
+    draw_utf8(0, ime_display_preedit_row(), "IME: loading...", ATTR_CYAN);
+}
+
 static void preedit_draw(void)
 {
     int x = 0;

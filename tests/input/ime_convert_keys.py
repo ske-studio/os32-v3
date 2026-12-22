@@ -16,7 +16,7 @@ def write_feed(tmp):
         start = text.index(signature + "\n{")
         return text[start:text.index("\n}", start) + 2]
 
-    functions = ["void ime_toggle(void)", "void ime_set_mode(int mode)",
+    functions = ["static void kkc_enable(void)", "void ime_toggle(void)", "void ime_set_mode(int mode)",
                  "void ime_cancel_input(void)", "int ime_feed_key(int keydata)"]
     (tmp / "feed.inc").write_text("\n".join(function(source, sig) for sig in functions))
 

@@ -452,6 +452,12 @@
       "source": "sys/fs/vfs.h"
     },
     {
+      "symbol": "vfs_fd_set_pinned",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/fs/vfs.h"
+    },
+    {
       "symbol": "vfs_fd_set_protect",
       "context": "normal",
       "irq": false,

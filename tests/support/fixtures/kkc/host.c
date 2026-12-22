@@ -7,14 +7,15 @@
 extern u8 dic[], con[], endcon[];
 static u8 pool[540 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 static int used, fail_pages, available = 2000;
-static int missing, protect, reads, fail_read;
+static int missing, protect, pinned, reads, fail_read;
 static u8 *files[] = { NULL, dic, con };
 static int opened[3];
 static u32 pos[3];
 
 #define CHECK(test) do { if (!(test)) return __LINE__; } while (0)
 
-void kprintf(u8 attr, const char *fmt, ...) {}
+static int lines;
+void kprintf(u8 attr, const char *fmt, ...) { lines++; }
 void kkc_panic(void) { __builtin_trap(); }
 IME_State *ime_suspend_state(void) { return &g_ime; }
 int fep_store_open(FepStore *s, const char *path, const char *user) { return 0; }
@@ -45,9 +46,10 @@ int vfs_open(const char *path, int mode)
 void vfs_close(int fd)
 {
     opened[fd] = 0;
-    if (fd == 1) protect = 0;
+    if (fd == 1) protect = pinned = 0;
 }
 int vfs_fd_set_protect(int fd, int on) { protect = fd == 1 && on; return 0; }
+int vfs_fd_set_pinned(int fd, int on) { pinned = fd == 1 && on; return 0; }
 u32 vfs_get_size(int fd) { return fd == 1 ? con - dic : endcon - con; }
 int vfs_seek(int fd, int offset, int whence) { return pos[fd] = offset; }
 int vfs_read_fd(int fd, void *buf, u32 n)
@@ -84,8 +86,10 @@ int probe(void)
 {
     g_ime.dict_loaded = 1;
     ime_kkc_boot();
-    CHECK(level == 2 && large.pages == 492 && !small.pages && protect && !opened[2]);
+    CHECK(level == 2 && large.pages == 492 && !small.pages && protect && pinned && !opened[2]);
+    CHECK(lines == 1 && ime_kkc_pending());
     ime_toggle();
+    CHECK(lines == 1 && loading == 1 && !ime_kkc_pending());
     CHECK(level == 2 && small.pages == 38 && used == 530 && !opened[2]);
     int before = reads;
     for (int i = 0; i < 16; i++) CHECK(block(NULL, i));
@@ -94,7 +98,7 @@ int probe(void)
     int rc = sentence();
     if (rc) return rc;
     ime_toggle();
-    CHECK(used == 530 && protect);
+    CHECK(used == 530 && protect && loading == 1);
     ime_set_mode(IME_MODE_HIRAGANA);
     CHECK(!ime_dict_suspend(1) && !opened[1] && !opened[2] && used == 530);
     con[20] ^= 1;
@@ -111,8 +115,10 @@ int probe(void)
     CHECK(!used);
 
     for (missing = 1; missing <= 2; missing++) {
+        lines = 0;
         ime_kkc_boot();
         ime_kkc_ensure();
+        CHECK(lines == 1);
         CHECK(level == missing - 1 && !large.pages && !opened[2]);
         ime_kkc_close(1);
     }

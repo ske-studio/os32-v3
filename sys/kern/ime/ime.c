@@ -85,13 +85,6 @@ static int ime_take_cancel(void)
 
 #include "ime_render.inc"
 
-void ime_loading(void)
-{
-    tvram_set_scroll_reserve(1);
-    preedit_clear();
-    draw_utf8(0, ime_display_preedit_row(), "IME: loading...", ATTR_CYAN);
-}
-
 #include "ime_commit_take.inc"
 #include "ime_convert.inc"
 #include "ime_bunsetsu_render.inc"
@@ -152,6 +145,13 @@ int ime_boot_abort(void)
     return 0;
 }
 
+/* The first ON reads about 2 MB. preedit_draw replaces the line afterwards. */
+static void kkc_enable(void)
+{
+    if (ime_kkc_pending()) preedit_loading();
+    ime_kkc_ensure();
+}
+
 void ime_toggle(void)
 {
     if (!services_public) return;
@@ -164,7 +164,7 @@ void ime_toggle(void)
                 return;
             }
         }
-        ime_kkc_ensure();
+        kkc_enable();
         ime_spell_reset();
         g_ime.mode = IME_MODE_HIRAGANA;
         g_ime.state = IME_ST_INPUT;
@@ -221,7 +221,7 @@ void ime_set_mode(int mode)
             return;
         }
     }
-    if (mode != IME_MODE_OFF) ime_kkc_ensure();
+    if (mode != IME_MODE_OFF) kkc_enable();
     if (g_ime.state == IME_ST_POST) {
         g_ime.state = IME_ST_INPUT;
         g_ime.post_buf[0] = 0;

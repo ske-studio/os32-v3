@@ -6,6 +6,8 @@
 static IME_State g_ime;
 static int services_public = 1;
 static void preedit_draw(void) {}
+static int loading;
+static void preedit_loading(void) { loading++; }
 static void preedit_clear(void) {}
 static void candlist_save(void) {}
 static void candlist_clear(void) {}
@@ -232,8 +234,8 @@ int check_keys(void)
     return 0;
 }
 
-void ime_loading(void) {}
 #ifndef KKC_HOST
+int ime_kkc_pending(void) { return 0; }
 void ime_kkc_ensure(void) {}
 Kkc *ime_kkc_active(void) { return NULL; }
 int kkc_feed(Kkc *k, const u8 *s, u32 n) { return KKC_E_ARG; }
