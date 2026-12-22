@@ -4624,8 +4624,25 @@ limits = "ホストの SQLite で調べる。学習とゲストの表示は受�
 gates = ["push", "main"]
 mutations = [
     { id = "kana_cost", config = "pc98", when = "after_build", replace = "tools/fep_to_sqlite.py", old = " + (20000 if k == y else 0)", new = " + 0", fail = "first candidate" },
-    { id = "bos_cost", config = "pc98", when = "after_build", replace = "tools/fep_to_sqlite.py", old = "cost += bos[int(left)]", new = "cost += 0", fail = "first candidate" },
+    { id = "bos_cost", config = "pc98", when = "after_build", replace = "tools/fep_to_sqlite.py", old = "cost += bos[left]", new = "cost += 0", fail = "first candidate" },
     { id = "order", config = "pc98", when = "after_build", replace = "tools/fep_to_sqlite.py", old = "return sorted((y, k", new = "return list((y, k", fail = "dictionary insertion order" },
+]
+
+[[check]]
+id = "kkc_format"
+x86_seconds = { pc98 = 5 }
+spec = { path = "docs/design/tools/fep_to_sqlite.md", section = "連文節辞書の形式" }
+subsystem = "tools"
+level = "L1"
+sources = ["tools/kkc_build.py", "tools/kkc_read.py", "tools/fep_to_sqlite.py", "assets/mozc", "tests/support/fixtures/kkc"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "固定辞書の語・表記長・単文節順・旗・連接全升を照合し、2 回の生成物が一致"
+limits = "小さい入力での形式の検査。実辞書の全読みとゲストは対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "cost_be", config = "pc98", when = "after_build", replace = "tools/kkc_build.py", old = "pack('<H', cost)", new = "pack('>H', cost)", fail = "word cost or identity" },
 ]
 
 [[check]]
