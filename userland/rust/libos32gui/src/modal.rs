@@ -30,7 +30,7 @@ pub const MODAL_VALUE_MAX: usize = 255;
 /// [`modal_result`] の戻り値。
 #[derive(Clone, Copy)]
 pub struct ModalResult {
-    /// `GUI_MODAL_RESULT_OK` / `GUI_MODAL_RESULT_CANCEL` (契約 M1)。
+    /// `GUI_MODAL_RESULT_OK` / `GUI_MODAL_RESULT_CANCEL` / `GUI_MODAL_RESULT_NO` (契約 M4)。
     pub result: i16,
     /// WM が持っていた値の**本来の**バイト数 (最大 255)。
     /// `out` に収まらなかったときは `copied < len` になる。
@@ -47,7 +47,7 @@ pub struct ModalResult {
 ///
 /// `parent` は親ウィンドウ (0 = このアプリの最前面窓)。`kind` は
 /// `GUI_MODAL_OK` / `GUI_MODAL_OK_CANCEL` / `GUI_MODAL_YES_NO` /
-/// `GUI_MODAL_FILE_OPEN` / `GUI_MODAL_INPUT`。
+/// `GUI_MODAL_FILE_OPEN` / `GUI_MODAL_INPUT` / `GUI_MODAL_YES_NO_CANCEL`。
 ///
 /// **待たない**。完了は `App::on_modal(dialog, result)` で受け、値が要るなら
 /// そのハンドラの中で [`modal_result`] を呼ぶ。

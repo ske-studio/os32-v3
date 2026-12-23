@@ -16531,13 +16531,15 @@ sources = ["userland/lib/msg",
   "sdk/include/os32/os32_gui_shared.h", "sdk/include/os32/os32_kapi_shared.h", "sys/kern/exec/shell_service.h",
   "sys/include/remote_control.h", "sys/net/link.h", "lib/utf8.c", "tests/support/fixtures/gfx2/wm_gx.rs",
   "tests/support/fixtures/gfx2/settings_ja.rs",
+  "tests/support/fixtures/gfx2/close_confirm.rs", "tests/support/fixtures/gfx2/editor_close.rs",
+  "userland/rust/edit_gui/src", "userland/rust/libos32gui/src/textcore.rs",
   "tests/support/fixtures/gfx2/wm_mode.c", "lib/bootjson.h",
   "tests/support/media.py",
 ]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "GUI_MODES_DESIGN §3-4 の画面選択・候補の列挙回数 (mode_get)・試験後の確認・保存と失敗、保存した行の初回適用・再入・一覧外と失敗時の警告・寸法・16 色、host 1 構成で単語登録の読みの判定・マウス OK の確定列と実 gshell の Settings の日本語の行幅・色見本・言語の変更時だけの保存と起動ページの選択・確認・保存の予約、所有 GX、PEGC 限定の px、詳細5 §5 のカーソル画像確保不足と返却数、窓複写の失敗、画面宛の色番号、カーソルの端、Run の判定で実行ファイルだけを開き引数ごと起動すること、通常起動して移動した後の旧位置の下地と表示、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
+expect = "GUI v12 CONTRACTS M4 の保存確認の 3 択・ESC・取消後の本文保持、GUI_MODES_DESIGN §3-4 の画面選択・候補の列挙回数 (mode_get)・試験後の確認・保存と失敗、保存した行の初回適用・再入・一覧外と失敗時の警告・寸法・16 色、host 1 構成で単語登録の読みの判定・マウス OK の確定列と実 gshell の Settings の日本語の行幅・色見本・言語の変更時だけの保存と起動ページの選択・確認・保存の予約、所有 GX、PEGC 限定の px、詳細5 §5 のカーソル画像確保不足と返却数、窓複写の失敗、画面宛の色番号、カーソルの端、Run の判定で実行ファイルだけを開き引数ごと起動すること、通常起動して移動した後の旧位置の下地と表示、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
 limits = "host の rustc --test。SDK 描画と常駐表は代替。ゲストの表示は統合時に確認する。"
 gates = ["push", "main"]
 mutations = [
@@ -16547,6 +16549,8 @@ mutations = [
   { id = "wm_reread_key", config = "pc98", when = "after_build", replace = "userland/gshell/src/screenmode.rs", old = "if fresh {", new = "if true {", fail = "boot key reads" },
   { id = "wm_hide_warning", config = "pc98", when = "after_build", replace = "userland/gshell/src/screenmode.rs", old = "if !applied {", new = "if false {", fail = "fallback warning" },
   { id = "wm_old_dimensions", config = "pc98", when = "after_build", replace = "userland/gshell/src/gx.rs", old = "let rc = refresh_info();\n    if rc < 0 { Err(rc) }", new = "let rc = 0; if rc < 0 { Err(rc) }", fail = "updated dimensions" },
+  { id = "modal_no_cancels", config = "pc98", when = "after_build", replace = "userland/gshell/src/modal.rs", old = "(GUI_MODAL_YES_NO_CANCEL, 1) => GUI_MODAL_RESULT_NO", new = "(GUI_MODAL_YES_NO_CANCEL, 1) => MODAL_RESULT_CANCEL", fail = "close dialog result" },
+  { id = "editor_cancel_quits", config = "pc98", when = "after_build", replace = "userland/rust/edit_gui/src/lib.rs", old = "else if r.result == GUI_MODAL_RESULT_NO", new = "else if r.result != GUI_MODAL_RESULT_OK", fail = "cancel keeps editor open" },
   { id = "mouse_ok_loses_preedit", config = "pc98", when = "after_build", replace = "userland/gshell/src/modal.rs", old = "fep::commit_input(st);", new = "// omit commit", fail = "mouse OK commit" },
   { id = "boot_save_same", config = "pc98", when = "after_build", replace = "userland/gshell/src/boot.rs", old = "b.writable() && b.cursor != b.base", new = "b.writable()", fail = "boot same value" },
   { id = "wm_drop_pending", config = "pc98", when = "after_build", replace = "userland/gshell/src/gx.rs", old = "if rc < 0 { return rc; }\n        p.len -= 1;", new = "if rc < 0 { p.clear(); return rc; }\n        p.len -= 1;", fail = "retry pending" },

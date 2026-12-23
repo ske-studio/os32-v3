@@ -63,7 +63,10 @@ C resident CRT はこの欄を除外し、gshell は retry を有効化しない
 
 ### modal
 
-`open_modal(spec) -> DialogId`
+`modal_open(parent, kind, message) -> GuiResult<u16>`。完了時に `on_modal` で
+`modal_result` を取得する。保存確認には `GUI_MODAL_YES_NO_CANCEL` を使い、
+はい (1)・いいえ (2)・キャンセル (0、ESC と閉じる操作を含む) を区別する。
+従来の `GUI_MODAL_YES_NO` のいいえは 0 のまま。
 
 ### textcore
 

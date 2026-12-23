@@ -51,7 +51,7 @@ pub mod doc;
 
 use doc::{Doc, VRow};
 use libos32gui::gapi::proto::{
-    GUI_MODAL_OK, GUI_MODAL_RESULT_OK, GUI_MODAL_YES_NO,
+    GUI_MODAL_OK, GUI_MODAL_RESULT_NO, GUI_MODAL_RESULT_OK, GUI_MODAL_YES_NO_CANCEL,
 };
 use libos32gui::gapi::types::Rect;
 use libos32gui::widget::{
@@ -466,7 +466,7 @@ impl Editor {
         }
         if let Ok(id) = modal::modal_open(
             self.win_id(),
-            GUI_MODAL_YES_NO,
+            GUI_MODAL_YES_NO_CANCEL,
             tr(m::SAVE_CHANGES),
         ) {
             self.pending = PEND_CLOSE_CONFIRM;
@@ -742,9 +742,10 @@ impl App for Editor {
                     /* Yes: 保存してから閉じる */
                     self.closing = true;
                     self.save_now();
-                } else {
-                    /* No: 捨てて閉じる。**黙って捨てたのではなく聞いた上で。** */
+                } else if r.result == GUI_MODAL_RESULT_NO {
                     ui.quit();
+                } else {
+                    self.closing = false;
                 }
             }
             _ => {}

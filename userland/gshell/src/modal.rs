@@ -19,8 +19,9 @@
 //! | [`GUI_MODAL_YES_NO`] | メッセージ | Yes / No |
 //! | [`GUI_MODAL_FILE_OPEN`] | ファイル選択 | Open / Cancel |
 //! | [`GUI_MODAL_INPUT`] | 1 行入力 (v1.2 M4) | OK / Cancel |
+//! | [`GUI_MODAL_YES_NO_CANCEL`] | メッセージ | Yes / No / Cancel |
 //!
-//! `result` は 1 = OK / Yes / Open、0 = Cancel / No / ESC。
+//! 1 = OK / Yes / Open、0 = Cancel / ESC。No は 3 択で 2、2 択で 0。
 //!
 //! ## v1.2 (W4) で足したもの
 //!
@@ -97,7 +98,7 @@ pub const WM_PURPOSE_WORD_KANJI: u8 = 8;
 pub use os32api::gui::proto::{
     GUI_MODAL_FILE_OPEN, GUI_MODAL_INPUT, GUI_MODAL_OK, GUI_MODAL_OK_CANCEL,
     GUI_MODAL_RESULT_CANCEL as MODAL_RESULT_CANCEL, GUI_MODAL_RESULT_OK as MODAL_RESULT_OK,
-    GUI_MODAL_YES_NO,
+    GUI_MODAL_RESULT_NO, GUI_MODAL_YES_NO, GUI_MODAL_YES_NO_CANCEL,
 };
 
 /* スキャンコード (sys/platform/pc98/input/kbd.h)。 */
@@ -589,7 +590,7 @@ pub fn open(
     if state().used {
         return OS32_ERR_FULL; /* WM 全体で active modal は 1 枚 */
     }
-    if buttons > GUI_MODAL_INPUT {
+    if buttons > GUI_MODAL_YES_NO_CANCEL {
         return OS32_ERR_INVAL;
     }
     if buttons == GUI_MODAL_INPUT {
@@ -613,7 +614,7 @@ pub fn open(
         }
         m.msg[n] = 0;
         m.msg_len = n;
-        m.nbtn = if buttons == GUI_MODAL_OK { 1 } else { 2 };
+        m.nbtn = button_count(buttons);
         m.focus_btn = 0;
     }
     if buttons == GUI_MODAL_FILE_OPEN {
@@ -727,7 +728,7 @@ fn open_wm(st: &mut GuiState, buttons: u16, msg: &[u8], purpose: u8) -> bool {
         }
         m.msg[n] = 0;
         m.msg_len = n;
-        m.nbtn = if buttons == GUI_MODAL_OK { 1 } else { 2 };
+        m.nbtn = button_count(buttons);
         m.focus_btn = 0;
     }
     layout(st);
@@ -1190,6 +1191,14 @@ fn field_text_rect(m: &Modal) -> Rect {
     Rect::new(f.x + 3, f.y + 2, f.w - 6, 16)
 }
 
+fn button_count(buttons: u16) -> usize {
+    match buttons {
+        GUI_MODAL_OK => 1,
+        GUI_MODAL_YES_NO_CANCEL => 3,
+        _ => 2,
+    }
+}
+
 fn button_label(buttons: u16, i: usize) -> &'static [u8] {
     match buttons {
         GUI_MODAL_OK => crate::msg::tr0(m::OK),
@@ -1200,13 +1209,11 @@ fn button_label(buttons: u16, i: usize) -> &'static [u8] {
                 crate::msg::tr0(m::CANCEL)
             }
         }
-        GUI_MODAL_YES_NO => {
-            if i == 0 {
-                crate::msg::tr0(m::YES)
-            } else {
-                crate::msg::tr0(m::NO)
-            }
-        }
+        GUI_MODAL_YES_NO | GUI_MODAL_YES_NO_CANCEL => crate::msg::tr0(match i {
+            0 => m::YES,
+            1 => m::NO,
+            _ => m::CANCEL,
+        }),
         _ => {
             if i == 0 {
                 crate::msg::tr0(m::OPEN)
@@ -1319,7 +1326,7 @@ pub fn on_key(st: &mut GuiState, scan: u8, ch: u8, mods: u32) -> bool {
     let file = buttons == GUI_MODAL_FILE_OPEN;
     match scan {
         SC_ESC => {
-            /* W4 §4: OK / OK-Cancel / Yes-No のいずれも ESC は result=0。 */
+            /* W4 §4: どの種類でも ESC は result=0。 */
             finish(st, MODAL_RESULT_CANCEL);
             return true;
         }
@@ -1770,7 +1777,11 @@ fn activate(st: &mut GuiState) -> bool {
         finish(st, MODAL_RESULT_OK);
         return true;
     }
-    let result = if focus == 0 { MODAL_RESULT_OK } else { MODAL_RESULT_CANCEL };
+    let result = match (buttons, focus) {
+        (_, 0) => MODAL_RESULT_OK,
+        (GUI_MODAL_YES_NO_CANCEL, 1) => GUI_MODAL_RESULT_NO,
+        _ => MODAL_RESULT_CANCEL,
+    };
     finish(st, result);
     true
 }
