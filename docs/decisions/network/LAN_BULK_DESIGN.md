@@ -606,7 +606,7 @@ return IO_MORE;
 #### Cw の実装で設計者が決めたこと (2026-12-20、設計者 astra)
 
 - リンク所有者が secure な HostFS を渡し、台帳を排出した後に worker を終了して HostFS を閉じる。単一 worker が投入順に fd を扱う (tools/host_bulk_io.py の BulkIO.shutdown)。
-- READ は flags の書込みビットを使わず、開始時の fd の長さから offset を引いて要求長までに限る。EOF 以降は長さ 0、以後の短い pread は IO とする (tools/host_bulk_io.py の BulkIO._open・BulkIO._run)。
+- READ は flags の書込みビットを使わず、開始時の fd の長さから offset を引いて要求長までに限る。EOF 以降は長さ 0、以後の短い pread は IO とする (tools/host_bulk_io.py の BulkIO._open・BulkIO._run)。pread は 1 回で burst 1 つ (32 枚) の範囲を読む (tools/host_bulk.py の READ_FRAMES)。
 - WRITE は HostFS の許可範囲で CREATE と TRUNC を独立に適用する。部分書込みの途中で失敗したブロックは未完了とし、SerialFS の OS32 エラーを Future の値で返す (tools/host_bulk_io.py の BulkIO._run)。 CLOSED の written_bytes は下限で、途中で失敗したブロックの書けた分は数えない。
 - 仮想目録の READ は event loop の OPEN で全内容を bytes に固定し、pread はその範囲を返す。OPEN・pread・close は同じスレッドで完了済み Future を返す。
 
