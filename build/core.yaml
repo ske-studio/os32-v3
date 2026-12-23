@@ -43,8 +43,11 @@ filesystem:
     - host: lib/corejson/LICENSE
       guest: /sys/licenses/corejson.txt
       tags: [core]
-    - host: sdk/allocator/nano.LICENSE
-      guest: /sys/licenses/nano.txt
+    - host: LICENSES/newlib.txt
+      guest: /sys/licenses/newlib.txt
+      tags: [core]
+    - host: LICENSES/rust.txt
+      guest: /sys/licenses/rust.txt
       tags: [core]
     - host: lib/softfloat/COPYING.txt
       guest: /sys/sfloat.txt

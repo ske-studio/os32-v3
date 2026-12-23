@@ -10,8 +10,9 @@ from tests.support.documents import report
 from tests.support.media import main
 from tests.support.tracked import paths
 
-# PowerMac は別の段。配備表に powermac-bsd.txt を加えたらこの行を空にする。
-DEFERRED = ("sys/arch/ppc/", "sys/platform/powermac/")
+from tools.ppc.install_packages import LICENSE_FILES
+
+PPC = ("sys/arch/ppc/", "sys/platform/powermac/")
 GRANT = re.compile(r"Redistribution and use|Permission to use, copy|Permission is hereby granted", re.I)
 OWNER = re.compile(r"Copyright\s*(?:\(c\)|©|\d).*|©\s*\d.*", re.I)
 
@@ -25,24 +26,41 @@ def owners(text):
 
 def verify(config):
     available = set()
+    softfloat_years = set()
     for manifest in ("build/core.yaml", "userland/deploy.yaml"):
         for entry in yaml.safe_load(Path(manifest).read_text())["filesystem"]["files"]:
             host = Path(entry["host"])
             if (host.parts[0] == "LICENSES" or host.name.startswith(("LICENSE", "COPYING"))
                     or host.suffix == ".LICENSE") and entry.get("tags"):
-                available.update(owners(host.read_text(errors="replace")))
+                notices = set(owners(host.read_text(errors="replace")))
+                available.update(notices)
+                if host == Path("lib/softfloat/COPYING.txt"):
+                    for owner in notices:
+                        if "The Regents of the" in owner:
+                            softfloat_years.update(re.findall(r"\b20\d{2}\b", owner))
 
     errors = []
+    ppc_available = set()
+    if LICENSE_FILES.get("/sys/licenses/powermac-bsd.txt") != Path("LICENSES/powermac-bsd.txt"):
+        errors.append("PowerMac の配布原文に powermac-bsd.txt がない")
+    for host in LICENSE_FILES.values():
+        ppc_available.update(owners(host.read_text(errors="replace")))
+
     for name in sorted(paths(Path("."))):
-        if not name.startswith(("sys/", "lib/", "userland/", "boot/")) or name.startswith(DEFERRED):
+        if not name.startswith(("sys/", "lib/", "userland/", "boot/")):
             continue
         path = Path(name)
-        if path.suffix.lower() not in (".c", ".h", ".inc", ".s", ".asm", ".rs", ".cpp", ".hpp"):
+        if path.suffix.lower() not in (".c", ".h", ".inc", ".s", ".asm", ".rs", ".cpp", ".hpp", ".ld"):
             continue
         with path.open(errors="replace") as source:
             header = source.read(16384)
         if GRANT.search(header):
-            for owner in sorted(set(owners(header)) - available):
+            notices = ppc_available if name.startswith(PPC) else available
+            for owner in sorted(set(owners(header)) - notices):
+                # The release-wide COPYING.txt lists all years.
+                if (name.startswith("lib/softfloat/") and "The Regents of the" in owner
+                        and set(re.findall(r"\b20\d{2}\b", owner)) <= softfloat_years):
+                    continue
                 errors.append(f"{name}: 配布原文にない著作権表示 {owner}")
     report(errors)
 

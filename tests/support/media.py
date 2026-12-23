@@ -69,6 +69,7 @@ def ppc_hdd_additions(product):
         "/sys/sfloat.txt": Path("lib/softfloat/COPYING.txt"),
         "/sys/licenses/THIRD_PARTY.md": Path("THIRD_PARTY.md"),
         "/sys/licenses/powermac-bsd.txt": Path("LICENSES/powermac-bsd.txt"),
+        "/sys/licenses/rust.txt": Path("LICENSES/rust.txt"),
         "/etc/filetypes": Path("assets/filetypes"),
         "/etc/settings.tsv": Path("assets/settings/defaults.tsv"),
         "/etc/settings.db": product / "hdd/settings.db",

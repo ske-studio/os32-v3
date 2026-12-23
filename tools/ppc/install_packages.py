@@ -10,6 +10,12 @@ import zlib
 import lz4.block
 
 
+LICENSE_FILES = {
+    "/sys/licenses/powermac-bsd.txt": Path("LICENSES/powermac-bsd.txt"),
+    "/sys/licenses/rust.txt": Path("LICENSES/rust.txt"),
+}
+
+
 def build_commit(elf):
     symbol = elf.symbol('os32_build_commit')
     section = elf.sections[symbol['shndx']]
@@ -86,6 +92,7 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
     ])
     files.extend(zip(('/sys/sfloat.txt', '/sys/licenses/THIRD_PARTY.md', '/etc/filetypes',
                       '/etc/settings.tsv', '/etc/settings.db'), data_files, strict=True))
+    files.extend(LICENSE_FILES.items())
     for path in utilities:
         dest = '/sys/licenses/' if path.suffix == '.txt' else '/bin/'
         files.append((dest + path.name, path))

@@ -11,11 +11,10 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 | nouveau・xf86-video-nouveau ほか | nouveau c03c1a14507dfaf8b856c2608f9ac216021fc222、xf86-video-nouveau は不明 | MIT 系・XFree86 系 | `sys/dev/video/geforce/` | 描画・表示制御・診断を OS32 に移植 | `LICENSES/pc98-drivers.txt` |
 | DRM drm_edid.c の DMT・CEA 数値表 | Linux v4.4 | MIT (移植元の注による) | `sys/dev/video/geforce/edid.c` | 独自の EDID 解析器に数値を転記 | `LICENSES/pc98-drivers.txt` |
 | Trident・XFree86・vgaHW | Trident は不明、vgaHW の許諾は xorg-server 21.1.13 | XFree86 系・MIT 系 | `sys/dev/video/trident/`、`sys/platform/pc98/video/route_ra266.c` | 9682 の描画と Ra266 の表示切替に使用 | `LICENSES/pc98-drivers.txt` |
-| FreeBSD pci.c | releng/14.3 | BSD-2-Clause | `sys/dev/pci/pci_barsize.c` | BAR サイズの調査に限定 | `LICENSES/pc98-drivers.txt` |
-| Amazon coreJSON | v3.3.1 | MIT | `lib/corejson/` | 改変の有無は不明 | `lib/corejson/LICENSE`、著作権表示を含む頭書きは `LICENSES/pc98-drivers.txt` |
+| FreeBSD pci.c | releng/14.3 | BSD-2-Clause | `sys/dev/pci/pci_barsize.c` | BAR サイズの調査に限定 | `LICENSES/pc98-drivers.txt`、PowerMac は `LICENSES/powermac-bsd.txt` |
 | [ubase df.c](https://raw.githubusercontent.com/michaelforney/ubase/master/df.c) | master (2026-12-23 取得) | MIT/X | `userland/cmds/df.c` | OS32 のマウント列挙・単位換算・引数処理に変更 | [LICENSE](lib/ubase/LICENSE) |
 | SDL_GameControllerDB | 7593c5fe37f730b9a0dba7f60e1cb2d22ee6e4de | zlib | `assets/padmap/` | 試験用 10 行抜粋、PC-98 NORMAL の /boot/usb.mod に PMAP 変換表（P1 は 0 件）。原文 /sys/licenses/padmap/LICENSE、改変記録 /sys/licenses/padmap/README.OS32 | [LICENSE](assets/padmap/LICENSE) |
-| [coreJSON](https://github.com/FreeRTOS/coreJSON) | v3.3.1 (cffa492da18c890181d64462f8af63992a69d3b0) | MIT | `lib/corejson/` | 無改変 | [LICENSE](lib/corejson/LICENSE) |
+| [coreJSON](https://github.com/FreeRTOS/coreJSON) | v3.3.1 (cffa492da18c890181d64462f8af63992a69d3b0) | MIT | `lib/corejson/` | 無改変 | [LICENSE](lib/corejson/LICENSE)、著作権表示を含む頭書きは `LICENSES/pc98-drivers.txt` |
 | SQLite | 3.53.0 | Public Domain (blessing) | `lib/sqlite3/sqlite3.{c,h}` (amalgamation) + OS32 の設定・VFS (`os32_sqlite_config.h`、`os32_sqlite_vfs.c`) | amalgamation 本体は無改変。設定と VFS は OS32 の自作 | `sqlite3.c` 冒頭の blessing |
 | [sbase](https://git.suckless.org/sbase) | `52f075d1fbaea818ae220cf90f800cde38d7fe44` | MIT/X、ISC、BSD | `lib/sbase/` | rev.c は 1 行変更 (UTF-8 の継続バイト判定)、ほかは無改変。取り込みファイルを相対パス順に連結した SHA-256 `ea76a44e368df68267aadf527249484213304f4cd29fe2fc4eeeba24baaf63d2` | [許諾文](LICENSES/utils.txt) |
 | [nkf](https://github.com/nurse/nkf) | 2.1.5 `96c33713fc32f160597eb792d97694cda082afc7` | zlib | `lib/nkf/` | 無改変。取り込みファイルを相対パス順に連結した SHA-256 `392be930a766652a0f74c0cfcd9defb4404d7c47b9f5e6cda7bfe0936c88b470` | [許諾文](LICENSES/utils.txt) |
@@ -25,10 +24,11 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 | Berkeley SoftFloat (NP21/W 同梱) | Release 3e、同上の NP21/W HEAD | BSD-3-Clause | `lib/softfloat/` | NP21 の型・i16 拡張を保持、OS32 port と固定閉包。差分・原本 hash は `lib/softfloat/UPSTREAM.json` | `lib/softfloat/COPYING.txt`、各原本冒頭 |
 | FatFs (ChaN) | R0.15 | FatFs License (BSD 風、1 条項) | `fs/fat/fatfs/ff.{c,h}` `diskio.h` | `ff.c` `ff.h` `diskio.h` は**無改変** (改行コードを LF に揃えたのみ。2026-09-30 に上流 ff15.zip と照合)。`ffconf.h` は OS32 向け設定、`diskio.c` `diskio_os32.h` `string.h` は OS32 の自作 | `sys/fs/fat/fatfs/ff.h` 冒頭 |
 | LZ4 ブロック展開 | — (仕様 lz4_Block_format.md 準拠) | MIT (本リポジトリ) | `lib/lz4.c`、`boot/lz4_mini.c`、`lib/os32_lz4/` (Rust) | **自作**。公式 LZ4 のコードは使っていない (ホスト側の圧縮は Python `lz4` パッケージ) | — |
-| newlib (nano) | 4.4.0 | 各ファイルの BSD 系ライセンス (newlib の `COPYING.NEWLIB`)、[入力台帳](sdk/allocator/nano_inputs.json) / [nano 著作権表示](sdk/allocator/nano.LICENSE) | リポジトリには無い。クロスツールチェーン側 (`tools/ci/build_cross.sh` が sourceware から取得) — 外部プログラム・常駐シェルに**静的リンク**される | 無改変 | https://sourceware.org/git/?p=newlib-cygwin.git;a=blob;f=COPYING.NEWLIB (配布物を作るときは同梱) |
-| FreeBSD jp.pc98.kbd | releng/10.4 d869f4ade283 | 表自体に個別条項なし。kbdtables.h は BSD-2-Clause | `sys/input/keymaps/pc98_jp.c` | OS32 の制御文字などを上書きして表を生成 | 表の出所と許諾の注は `tools/keymap/pc98_s1p_sources.json`。適用条件は未確認 |
+| newlib (nano) | 4.4.0 | 各ファイルの BSD 系ライセンス (newlib の `COPYING.NEWLIB`)、[入力台帳](sdk/allocator/nano_inputs.json) / [nano 著作権表示](sdk/allocator/nano.LICENSE) | リポジトリには無い。クロスツールチェーン側 (`tools/ci/build_cross.sh` が sourceware から取得) — 外部プログラム・常駐シェルに**静的リンク**される | 無改変 | `LICENSES/newlib.txt` (COPYING.NEWLIB 全文)。Linux 向けの LGPL の節は OS32 (i386-elf) では組んでいない。 |
+| Rust 標準部品 (core・alloc・compiler_builtins) | nightly-2026-04-29 (rustc 1.97.0-nightly) | MIT | Rust toolchain から静的リンク | 無改変 | `LICENSES/rust.txt` |
+| FreeBSD jp.pc98.kbd | releng/10.4 d869f4ade283 | 表自体に個別条項なし。kbdtables.h は BSD-3-Clause | `sys/input/keymaps/pc98_jp.c` | OS32 の制御文字などを上書きして表を生成 | 表の出所と許諾の注は `tools/keymap/pc98_s1p_sources.json`。kbdtables.h の条件を付ける (`LICENSES/pc98-drivers.txt`) |
 | NetBSD の HID キーマップ (hidkbdmap.c の KB_US・KB_JP) | NetBSD src trunk 8a12c4d95f03 (2026-11-16 取得) | BSD 2 条項 (The NetBSD Foundation) | `sys/input/keymaps/hid_jp.c` (生成物。生成器 `tools/hid_keymap_import.py`、原本の固定は `tools/keymap/netbsd_wscons_sources.json`) | 表を OS32 の KmEntry の形に展開 (継承の解決・LANG1/2 の追加)。値は NetBSD のまま | 生成物の頭の許諾の文 (`sys/input/keymaps/hid_jp.c`) |
-| NetBSD・FreeBSD・OpenBSD の PowerPC の起動・MMU・例外・Open Firmware・ESCC・PCI | 版は各ソースの頭書き | BSD 2・3・4 条項、ISC (OpenBSD のリンカスクリプト) | `sys/arch/ppc/`・`sys/platform/powermac/` の一部、`sys/dev/pci/pci_barsize.c` (両機種) | OS32 の起動とメモリの形に合わせて書き換え | 頭書きの原文を集めた [powermac-bsd.txt](LICENSES/powermac-bsd.txt)、PowerMac の配布では `/sys/licenses/powermac-bsd.txt` |
+| NetBSD・FreeBSD・OpenBSD の PowerPC の起動・MMU・例外・Open Firmware・ESCC | 版は各ソースの頭書き | BSD 2・3・4 条項、ISC (OpenBSD のリンカスクリプト) | `sys/arch/ppc/`・`sys/platform/powermac/` の一部 | OS32 の起動とメモリの形に合わせて書き換え | 頭書きの原文を集めた [powermac-bsd.txt](LICENSES/powermac-bsd.txt)、PowerMac の配布では `/sys/licenses/powermac-bsd.txt` |
 | IPADIC (MeCab 版 CSV 13 本) | mecab-ipadic 2.7.0-20070801 | IPADIC の配布条件 (NAIST の表示 + ICOT Free Software の条件) | 東雲 16 の先読み一覧の順に使う (`tools/g16/gen_preload16.py`) | CSV は無改変 | `assets/ipadic/COPYING`・`assets/ipadic/README.OS32` |
 | Mozc 連接表・id.def | 2026-12-23 取得 | BSD 3 条項 | `assets/mozc/connection_single_column.txt.xz` と `id.def` から `/db/kkc.con` と辞書の索引情報を生成 | 連接コストを量子化 | `/sys/licenses/mozc/license`・`os32.txt` |
 | Mozc dictionary_oss | 2026-12-23 取得 | BSD 3 条項・IPAdic (NAIST + ICOT)・沖縄辞書 (Public Domain) | `assets/mozc/*.xz` から `/db/fep_m.db` と `/db/kkc.dic` を生成 | コストと旧辞書の収録語で抽出。連接表と `assets/mozc/id.def` もホストで使用 | `assets/mozc/LICENSE`・`assets/mozc/README.OS32`、DB の license と attribution に全文 |
@@ -38,17 +38,17 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 | fmgen (cisc) | 008、NP21/W b49b96a8305b | 作者独自のフリーソフト配布条件。商用組込みは事前合意 | [移植台帳](lib/os32_opna/PORT.md)、PC-98 カーネルとユーザー用音源に Rust 移植・整数表を静的リンク | 採録版から無改変 | [条件と改変記録](lib/os32_opna/README.OS32)、配布像の README.OS32 と原文 4 点は `/sys/licenses/fmgen/` |
 | Python パッケージ (ホストの道具) | [requirements.txt](requirements.txt) | 各パッケージ (Pillow = HPND/MIT-CMU、PyYAML = MIT、lz4 = BSD-3、numpy = BSD-3、fontTools = MIT、zopfli = Apache-2.0、pyserial = BSD-3、pywin32 = PSF、pyautogui = BSD-3、pandas = BSD-3) | `tools/` の実行時に import。**配布物には入らない** | — | 各パッケージの配布物 |
 
-## PC-98 の配布物と著作権表示
+## 配布物と著作権表示
 
 sys・lib・userland・boot のソースの頭書きに Redistribution and use、
 Permission to use, copy または Permission is hereby granted がある場合、
-著作権者の行を収めた原文を core.yaml または userland/deploy.yaml の配備対象にする。
-PowerMac 固有のソースは別の段で扱う。
+著作権者の行を収めた原文を PC-98 の core.yaml・userland/deploy.yaml または PowerMac の install_packages.py の配備対象にする。
+PowerMac 固有のソースは `LICENSES/powermac-bsd.txt` に集め、PowerMac の MINIMAL.PKG に同梱する。
 
-ドライバ・HID キーマップ・FatFs・coreJSON・SoftFloat の頭書きは
+ドライバ・キーマップ・FatFs・coreJSON の頭書きは
 `/sys/licenses/pc98-drivers.txt` (起動 FD では `/sys/licenses/pc98drv.txt`)、
 coreJSON と microtar の LICENSE は同じディレクトリの `corejson.txt` と
-`microtar.txt` に置く。`nano.txt` は newlib の nano アロケータ分に限る。
+`microtar.txt` に置く。newlib と Rust の原文は `newlib.txt` と `rust.txt` に置く。SoftFloat は `/sys/sfloat.txt` に置く。
 
 microui (rxi、MIT) の移植版は userland/lib/ui とともに除去した。
 
