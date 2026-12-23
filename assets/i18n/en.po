@@ -601,6 +601,14 @@ msgid "lang_write"
 msgstr "lang: failed to write /etc/system.cfg\n"
 
 msgctxt "app:sh"
+msgid "ide_absent"
+msgstr "IDE drive %d not present.\n"
+
+msgctxt "app:sh"
+msgid "gfx_set"
+msgstr "Graphics backend = %s at next boot (system.cfg GFX=%s)\n"
+
+msgctxt "app:sh"
 msgid "gui_on"
 msgstr "GUI enabled at next boot (system.cfg GUI=1)\n"
 
@@ -825,24 +833,12 @@ msgid "remote_init"
 msgstr "Serial not initialized. Run 'serial 9600' first.\n"
 
 msgctxt "app:sh"
-msgid "remote_active"
-msgstr "Remote shell active (ESC to exit)\n"
-
-msgctxt "app:sh"
-msgid "remote_wait"
-msgstr "Waiting for commands via serial...\n"
-
-msgctxt "app:sh"
 msgid "remote_escape"
 msgstr "rshell: line with ESC not executed\n"
 
 msgctxt "app:sh"
 msgid "sfs_local"
 msgstr "sfs: 'sfs run' must be sent by the host (line contains local keystrokes)\n"
-
-msgctxt "app:sh"
-msgid "remote_closed"
-msgstr "\n[Remote shell closed]\n"
 
 msgctxt "app:sh"
 msgid "remote_resident"

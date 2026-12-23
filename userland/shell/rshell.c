@@ -458,9 +458,10 @@ static int __attribute__((unused)) cmd_rshell_resident(int argc, char **argv)
     rsh_lan_reset();
     g_api->rshell_set_active(1);
     rsh_in_rshell = 1;
-    sh_msg(ATTR_GREEN, M_REMOTE_ACTIVE);
+    /* These three lines are what the host tools wait for: never translated. */
+    g_api->kprintf(ATTR_GREEN, "%s", "Remote shell active (ESC to exit)\n");
     if (rsh_uart) {
-        sh_msg(ATTR_CYAN, M_REMOTE_WAIT);
+        g_api->kprintf(ATTR_CYAN, "%s", "Waiting for commands via serial...\n");
         g_api->serial_putchar(0x04);
     }
 
@@ -608,7 +609,7 @@ rshell_exit:
      * 忘れられて「確認の取れていない速度」のまま会話が死ぬ。 */
     ser_wd_leave();
     g_api->rshell_set_active(0);
-    sh_msg(ATTR_CYAN, M_REMOTE_CLOSED);
+    g_api->kprintf(ATTR_CYAN, "%s", "\n[Remote shell closed]\n");
     return 0;
 }
 

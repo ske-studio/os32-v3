@@ -601,6 +601,14 @@ msgid "lang_write"
 msgstr "lang: /etc/system.cfg に書き込めません\n"
 
 msgctxt "app:sh"
+msgid "ide_absent"
+msgstr "IDE ドライブ %1$d はありません。\n"
+
+msgctxt "app:sh"
+msgid "gfx_set"
+msgstr "次回の起動時の表示装置 = %1$s (system.cfg GFX=%2$s)\n"
+
+msgctxt "app:sh"
 msgid "gui_on"
 msgstr "次回の起動時に GUI を有効にします (system.cfg GUI=1)\n"
 
@@ -626,7 +634,7 @@ msgstr "GUI シェルに切り替えています...\n"
 
 msgctxt "app:sh"
 msgid "gfx_keep"
-msgstr "GUI にこの画面モードを保存しますか? (y: 保存、n: 保存しない) "
+msgstr "GUI にこの画面モードを保存しますか? (y: 保存、ほか: 保存しない) "
 
 msgctxt "app:sh"
 msgid "gfx_abort"
@@ -642,7 +650,7 @@ msgstr "gfxmode: /etc/system.cfg に書き込めません\n"
 
 msgctxt "app:sh"
 msgid "hd_confirm"
-msgstr "hd%d を初期化するとデータが消えます。yes で実行、ほかは中止: "
+msgstr "hd%d に書き込みます。書き込む範囲のデータは消えます。'yes' で実行、ほかは中止: "
 
 msgctxt "app:sh"
 msgid "hd_refused"
@@ -654,7 +662,7 @@ msgstr "hdprep: 未完了: hd%1$d の %2$s に失敗しました\n"
 
 msgctxt "app:sh"
 msgid "hd_unmount"
-msgstr "  まず /hd0 にマウント中の %s を取り外します\n"
+msgstr "  まず /hd0 の %s のマウントを解除します\n"
 
 msgctxt "app:sh"
 msgid "hd_cancel"
@@ -825,24 +833,12 @@ msgid "remote_init"
 msgstr "シリアルが未初期化です。先に 'serial 9600' を実行してください。\n"
 
 msgctxt "app:sh"
-msgid "remote_active"
-msgstr "リモートシェルを起動しました (ESC で終了)\n"
-
-msgctxt "app:sh"
-msgid "remote_wait"
-msgstr "シリアル経由のコマンドを待っています...\n"
-
-msgctxt "app:sh"
 msgid "remote_escape"
 msgstr "rshell: ESC を含む行は実行しませんでした\n"
 
 msgctxt "app:sh"
 msgid "sfs_local"
 msgstr "sfs: キー入力が混じっています。'sfs run' はホストから送ってください\n"
-
-msgctxt "app:sh"
-msgid "remote_closed"
-msgstr "\n[リモートシェルを閉じました]\n"
 
 msgctxt "app:sh"
 msgid "remote_resident"

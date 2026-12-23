@@ -180,7 +180,7 @@ static int cmd_ide(int argc, char **argv)
         drv = argv[1][0] - '0';
     }
     if (!g_api->ide_drive_present(drv)) {
-        g_api->kprintf(ATTR_RED, "IDE drive %d not present.\n", drv);
+        sh_msg(ATTR_RED, M_IDE_ABSENT, drv);
         return SH_STATUS_ERROR;
     }
     if (g_api->ide_identify(drv, &info) == 0) {
@@ -525,9 +525,7 @@ static int cmd_gfxmode(int argc, char **argv)
     while (bootcfg_gfx_option(i) && !str_eq(argv[1], bootcfg_gfx_option(i))) ++i;
     if (!bootcfg_gfx_option(i)) return gfx_usage(argv[0]);
     if (cfg_set_key("GFX", argv[1]) == 0)
-        g_api->kprintf(ATTR_GREEN,
-                       "Graphics backend = %s at next boot (system.cfg GFX=%s)\n",
-                       argv[1], argv[1]);
+        sh_msg(ATTR_GREEN, M_GFX_SET, argv[1], argv[1]);
     else {
         sh_msg(ATTR_RED, M_GFX_WRITE);
         return SH_STATUS_ERROR;
