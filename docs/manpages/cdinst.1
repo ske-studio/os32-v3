@@ -13,7 +13,7 @@ OS32 パッケージ (.PKG) を読み込み、HDD を ext2 でフォーマット
 BOOT.PKG はブートセクタへ直接書く。インストールの型は 3 つ:
 
 - `1. Minimal` — BOOT + MINIMAL (CUI のレスキュー兼インストーラ: シェル、install /
-  cdinst / hsync、less / grep / hexdump / cfg、設定)。起動 FD と同じ中身。既定フォントは
+  cdinst / hsync、less / grep / hexdump / lz4 / cfg、設定)。起動 FD と同じ中身。既定フォントは
   無く、字は本体のフォント ROM で出る
 - `2. Normal` — 1 + GUI + NORMAL (GUI シェルと GUI アプリ、コマンド、アプリ、man、
   既定フォント、FEP 辞書、データ)

@@ -4712,12 +4712,13 @@ sources = ["userland/system/lz4.c", "lib/lz4.c", "lib/lz4.h", "lib/lz4_decode_co
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "lz4 d で標準フレームと従来のサイズ付きブロックを展開し原文とバイト一致"
+expect = "lz4 d で標準フレームと従来のサイズ付きブロックを展開し原文とバイト一致、OUTPUT 省略時は標準出力に原文だけを書く"
 limits = "ホストのファイル操作で代用。ゲスト起動とチェックサムの検証は含まない"
 gates = ["push", "main"]
 mutations = [
     { id = "magic", config = "local", when = "after_build", replace = "userland/system/lz4.c", old = "0x184d2204u", new = "0x184d2205u", fail = "frame decode failed" },
     { id = "legacy", config = "local", when = "after_build", replace = "userland/system/lz4.c", old = "src_buf + 4, sz - 4", new = "src_buf + 5, sz - 5", fail = "legacy decode failed" },
+    { id = "stdout", config = "local", when = "after_build", replace = "userland/system/lz4.c", old = "sys_write(1, dst_buf, dec_sz)", new = "sys_write(2, dst_buf, dec_sz)", fail = "stdout decode failed" },
 ]
 
 [[check]]

@@ -38,6 +38,8 @@ ifneq ($(PPC_FD_PROFILE),1)
 KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
 # C-GUI keeps gfxdiag alongside term/sh. The product CD opts in to all four.
 ifneq ($(PPC_C_GUI),1)
+# The window acceptance root has no room for lz4 either.
+KB_LZ4_BIN := $(KB_SH_OUT)/lz4.bin
 KB_ROOT_BINS += $(KB_SH_OUT)/ime.bin $(KB_SH_OUT)/df.bin
 KB_DIAG_BINS := $(addprefix $(KB_SH_OUT)/,pcm_test.bin pcm_play.bin lanbench.bin)
 ifeq ($(PPC_ROOT_DIAG),1)
@@ -59,7 +61,7 @@ KB_MUCOM_NOTICES := LICENSES/mucom88/license.txt LICENSES/mucom88/readme.txt
 # The product root uses ISO 9660 level 1 (8.3 names).
 KB_MUCOM_PORT_NOTICE := lib/mucom88/README.OS32
 endif
-ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_MUCOM_BIN) $(KB_GFXDIAG_BIN))
+ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_MUCOM_BIN) $(KB_GFXDIAG_BIN) $(KB_LZ4_BIN))
 KB_INSTALLERS := $(if $(filter 1,$(FEATURE_IDE)),$(addprefix $(KB_SH_OUT)/,install.bin cdinst.bin))
 ifeq ($(IMAGE),powermac)
 # Long diagnostic name goes directly to MINIMAL.PKG (ISO root is 8.3).

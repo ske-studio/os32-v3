@@ -50,8 +50,8 @@ PowerMac 固有のソースは `LICENSES/powermac-bsd.txt` に集め、PowerMac 
 両機種で coreJSON と microtar の LICENSE は `/sys/licenses/` の `corejson.txt` と
 `microtar.txt` に置く。両機種で newlib・Rust・コマンドの許諾文は `newlib.lz4`・`rust.lz4`・`utils.lz4` に置く。両機種で SoftFloat は `/sys/sfloat.txt` に置く。
 
-`/sys/licenses/` の LZ4 ファイルは、例えば `lz4 d /sys/licenses/newlib.lz4 /tmp/newlib.txt` で展開し、
-`less /tmp/newlib.txt` で読む。
+`/sys/licenses/` の LZ4 ファイルは、例えば `lz4 d /sys/licenses/newlib.lz4` で画面に表示し、
+`lz4 d /sys/licenses/newlib.lz4 newlib.txt` でファイルに展開できる。
 
 microui (rxi、MIT) の移植版は userland/lib/ui とともに除去した。
 

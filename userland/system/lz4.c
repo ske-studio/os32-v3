@@ -2,7 +2,7 @@
 /*  LZ4.C -- LZ4 圧縮/展開コマンド (OS32 外部プログラム)                     */
 /*                                                                          */
 /*    lz4 c INPUT OUTPUT   ... INPUT を圧縮して OUTPUT に書き出す            */
-/*    lz4 d INPUT OUTPUT   ... INPUT を展開して OUTPUT に書き出す            */
+/*    lz4 d INPUT [OUTPUT] ... INPUT を展開して OUTPUT または標準出力へ            */
 /*    lz4 t INPUT          ... INPUT の圧縮率をテスト表示                    */
 /*                                                                          */
 /*  ファイル形式: [4B orig_size LE] [LZ4ブロックデータ]                       */
@@ -247,7 +247,7 @@ int main(int argc, char **argv, KernelAPI *api)
     OS32_Stat st;
 
     if (argc < 3) {
-        api->kprintf(0xE1, "%s", "Usage: lz4 c|d|t INPUT [OUTPUT]\n");
+        api->kprintf(0xE1, "%s", "Usage: lz4 c INPUT OUTPUT | lz4 d INPUT [OUTPUT] | lz4 t INPUT\n");
         return 1;
     }
 
@@ -337,13 +337,6 @@ int main(int argc, char **argv, KernelAPI *api)
         int dec_sz;
         int wfd;
 
-        if (argc < 4) {
-            api->kprintf(0xE1 | 0x40, "%s",
-                         "lz4: output path required for decompress\n");
-            return 1;
-        }
-        output_path = argv[3];
-
         /* ヘッダ: 先頭4バイトは原寸または標準フレームのマジック */
         if (sz < 4) {
             api->kprintf(0xE1 | 0x40, "%s",
@@ -365,6 +358,15 @@ int main(int argc, char **argv, KernelAPI *api)
                          "lz4: decompression failed (err=%d)\n", dec_sz);
             return 1;
         }
+
+        if (argc < 4) {
+            if (api->sys_write(1, dst_buf, dec_sz) != dec_sz) {
+                api->kprintf(0xE1 | 0x40, "%s", "lz4: write error\n");
+                return 1;
+            }
+            return 0;
+        }
+        output_path = argv[3];
 
         /* 出力ファイル書き込み */
         wfd = api->sys_open((char *)output_path,
