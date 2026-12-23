@@ -606,7 +606,7 @@ msgstr "IDE ドライブ %1$d はありません。\n"
 
 msgctxt "app:sh"
 msgid "gfx_set"
-msgstr "次回の起動時の表示装置 = %1$s (system.cfg GFX=%2$s)\n"
+msgstr "次回の起動時の描画方式 = %1$s (system.cfg GFX=%2$s)\n"
 
 msgctxt "app:sh"
 msgid "gui_on"
@@ -650,7 +650,7 @@ msgstr "gfxmode: /etc/system.cfg に書き込めません\n"
 
 msgctxt "app:sh"
 msgid "hd_confirm"
-msgstr "hd%d に書き込みます。書き込む範囲のデータは消えます。'yes' で実行、ほかは中止: "
+msgstr "hd%d に書き込みます。書いた範囲のデータは消えます。yes で実行、ほかは中止: "
 
 msgctxt "app:sh"
 msgid "hd_refused"
