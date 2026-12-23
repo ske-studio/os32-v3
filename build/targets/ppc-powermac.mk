@@ -50,7 +50,10 @@ KB_ROOT_BINS += $(KB_SH_OUT)/gfxmodes.bin $(KB_SH_OUT)/osriview.bin $(KB_SH_OUT)
 KB_ROOT_BINS += $(KB_SH_OUT)/imgview.bin
 endif
 endif
+# The window acceptance root has no room for the composer command.
+ifneq ($(PPC_C_GUI),1)
 KB_MUCOM_BIN := $(KB_SH_OUT)/mucom-build/mucom.bin
+endif
 KB_MUCOM_FILES := $(addprefix lib/mucom88/,sampl1.muc sampl2.muc sampl3.muc voice.dat mucompcm.bin)
 KB_MUCOM_NOTICES := LICENSES/mucom88/license.txt LICENSES/mucom88/readme.txt
 # The product root uses ISO 9660 level 1 (8.3 names).

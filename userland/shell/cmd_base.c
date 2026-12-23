@@ -136,7 +136,6 @@ int shell_print_kdebug(int detail)
     return 0;
 }
 
-#ifndef SH_BASE_MINIMAL
 static int cmd_ver(int argc, char **argv)
 {
     OS32_VerInfo report;
@@ -162,7 +161,6 @@ static int cmd_ver(int argc, char **argv)
     return 0;
 }
 
-#endif
 
 static const char *wday_names[] = {
     "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"
@@ -212,7 +210,6 @@ static int cmd_uptime(int argc, char **argv)
     return 0;
 }
 
-#ifndef SH_BASE_MINIMAL
 static int cmd_np2(int argc, char **argv)
 {
     (void)argc; (void)argv;
@@ -227,7 +224,6 @@ static int cmd_np2(int argc, char **argv)
     return 0;
 }
 
-#endif
 
 static int cmd_time(int argc, char **argv)
 {
@@ -307,16 +303,12 @@ static const ShellCmd base_cmds[] = {
     { "cls",    cmd_clear,  "",      M_HELP_CLS },
     { "usbstat", cmd_usbstat, "", M_HELP_USBSTAT },
     { "tick",   cmd_tick,   "",      M_HELP_TICK },
-#ifndef SH_BASE_MINIMAL
     { "ver",    cmd_ver,    "",      M_HELP_VER },
     { "uname",  cmd_ver,    "",      M_HELP_UNAME },
-#endif
     { "date", cmd_date, "[-s DATE]", M_HELP_DATE },
     { "sndreset", cmd_sndreset, "", M_HELP_SNDRESET },
     { "uptime", cmd_uptime, "",      M_HELP_UPTIME },
-#ifndef SH_BASE_MINIMAL
     { "np2",    cmd_np2,    "",      M_HELP_NP2 },
-#endif
     { "time",   cmd_time,   "CMD",   M_HELP_TIME },
 #ifdef SHELL_AS_APP
     { "exit",   cmd_exit,   "[N]",   M_HELP_EXIT },

@@ -8,17 +8,21 @@ static int begin_rc, end_rc, error, context_rc;
 static int at_context, at_run, profile_status, notice, reads, requests, sync_calls, yields;
 static char request[LAUNCH_CMDLINE_MAX];
 int setvbuf(FILE *stream, char *buffer, int mode, size_t size) { return 0; }
-void env_init(void) {}
-void shell_cmd_base_init(void) {}
-void shell_cmd_file_init(void) {}
-void shell_cmd_dir_init(void) {}
-void shell_cmd_mnt_init(void) {}
-void shell_cmd_sys_init(void) {}
-void shell_cmd_pci_init(void) {}
-void shell_cmd_hdprep_init(void) {}
-void shell_cmd_env_init(void) {}
-void shell_cmd_script_init(void) {}
-void shell_cmd_filer_init(void) {}
+#ifdef SH_NEWLIB_RUNTIME
+KernelAPI *sh_runtime_init(KernelAPI *api) { return api; }
+#endif
+static unsigned groups;
+void env_init(void) { groups = 0; }
+void shell_cmd_base_init(void) { groups |= 1u << 0; }
+void shell_cmd_file_init(void) { groups |= 1u << 1; }
+void shell_cmd_dir_init(void) { groups |= 1u << 2; }
+void shell_cmd_mnt_init(void) { groups |= 1u << 3; }
+void shell_cmd_sys_init(void) { groups |= 1u << 4; }
+void shell_cmd_pci_init(void) { groups |= 1u << 5; }
+void shell_cmd_hdprep_init(void) { groups |= 1u << 6; }
+void shell_cmd_env_init(void) { groups |= 1u << 7; }
+void shell_cmd_script_init(void) { groups |= 1u << 8; }
+void shell_cmd_filer_init(void) { groups |= 1u << 9; }
 
 void shell_run(const char *msg)
 {
@@ -124,6 +128,7 @@ int probe(void)
     sh_terminal_input = 0;
     if (main(3, gui, &api) || !at_context || !at_run || !notice ||
         profile_status != 17 || trace != 2) return 15;
+    if (groups != (1u << 10) - 1) return 40;
     if (run_cmd_internal(2, args) != 17 || trace != 222 || reads) return 16;
     if (run_cmd_internal(1, quit) != 7 || !sh_exit_flag || sh_exit_code != 7 ||
         trace != 2222 || reads) return 17;

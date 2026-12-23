@@ -23,7 +23,7 @@ def verify(config):
         rc = subprocess.run([exe]).returncode
         if rc:
             raise Failure(f"os32_time kernel failed at line {rc}")
-        subprocess.run([*flags, "-DSH_BASE_MINIMAL=1", "-ffunction-sections",
+        subprocess.run([*flags, "-ffunction-sections",
                         "-fdata-sections", "-Wl,--gc-sections", message_include(exe.parent), "-I.", "-Isys/include",
                         "-Isdk/include", "-Isdk/include/os32", "-Iuserland/lib",
                         "-Isys/platform/pc98", fixture + "shell.c", "-o", exe], check=True)

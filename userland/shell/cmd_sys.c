@@ -7,7 +7,6 @@
 #include "sys/kern/init/sysconfig.h"
 #include "memmap.h"
 #include "kbd_watch.h"
-#ifndef SH_SYS_MINIMAL
 #include "sys/include/platform_hd_drive.h"
 #ifndef SHELL_AS_APP
 extern void os32_resident_sbrk_stats(u32 out[3]); /* private resident CRT */
@@ -148,7 +147,6 @@ static int cmd_mem(int argc, char **argv)
     return 0;
 }
 
-#endif /* !SH_SYS_MINIMAL */
 static int cmd_reboot(int argc, char **argv)
 {
     (void)argc; (void)argv;
@@ -156,7 +154,6 @@ static int cmd_reboot(int argc, char **argv)
     return 0;
 }
 
-#ifndef SH_SYS_MINIMAL
 static int cmd_lsblk(int argc, char **argv)
 {
     int i, n = g_api->dev_count();
@@ -259,7 +256,6 @@ usage:
     return SH_STATUS_USAGE;
 }
 
-#endif /* !SH_SYS_MINIMAL */
 
 /* ------------------------------------------------------------------------ */
 /*  os32gui — CUI ⇄ GUI シェル切替 (契約 T9 / TASK_K4 作業 0・3)             */
@@ -281,7 +277,6 @@ static int cfg_set_key(const char *key, const char *val)
     return cfg_update_key(key, val, 0);
 }
 
-#ifndef SH_SYS_MINIMAL
 int shell_sfs_lan(int argc, char **argv)
 {
     const char *key, *value;
@@ -318,7 +313,6 @@ int shell_sfs_lan(int argc, char **argv)
     return SH_STATUS_OK;
 }
 
-#endif /* !SH_SYS_MINIMAL */
 
 static int cmd_lang(int argc, char **argv)
 {
@@ -367,7 +361,6 @@ static int cmd_kdebug(int argc, char **argv)
     return rc;
 }
 
-#ifndef SH_SYS_MINIMAL
 static int cmd_os32gui(int argc, char **argv)
 {
     const char *timeout = "0";
@@ -535,7 +528,6 @@ static int cmd_gfxmode(int argc, char **argv)
     return 0;
 }
 
-#endif /* !SH_SYS_MINIMAL */
 
 /* ------------------------------------------------------------------------ */
 /*  kbdstat — キーボード 8251 の診断カウンタ (KAPI v62 kbd_diag)              */
@@ -657,12 +649,9 @@ static int cmd_kbdstat(int argc, char **argv)
 
 /* 登録用テーブル */
 static const ShellCmd sys_cmds[] = {
-#ifndef SH_SYS_MINIMAL
     { "mem",    cmd_mem,    "",              M_HELP_MEM },
     { "heap",   cmd_mem,    "",              M_HELP_HEAP },
-#endif
     { "reboot", cmd_reboot, "",              M_HELP_REBOOT },
-#ifndef SH_SYS_MINIMAL
     { "lsblk",  cmd_lsblk,    "",              M_HELP_LSBLK },
     { "dev",    cmd_lsblk,    "",              M_HELP_DEV },
     { "ide",    cmd_ide,    "[0-3]",         M_HELP_IDE },
@@ -676,7 +665,6 @@ static const ShellCmd sys_cmds[] = {
     { "gf1", shell_cmd_gf1, "status|instmem|vblank|cycle", M_HELP_GF1 },
     { "recover", shell_cmd_recover, "status | now <session> | virtual begin <case> | virtual step|end <session>", M_HELP_RECOVER },
     { "peek",   shell_cmd_peek, "[-k|-p|-m] [-w1|-w2|-w4] addr [len]", M_HELP_PEEK },
-#endif
     { "lang",   cmd_lang, "[en|ja]",           M_HELP_LANG },
     { "kdebug", cmd_kdebug, "[on|off]",       M_HELP_KDEBUG },
     { "kbdstat",cmd_kbdstat,"[-w]",          M_HELP_KBDSTAT },

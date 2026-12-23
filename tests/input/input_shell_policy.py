@@ -25,8 +25,8 @@ def run_shell_probe(config, sources, mismatch, *, sync=False):
                             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                             "-I" + str(fixture / "include"), "-Isys/include", "-Isdk/include",
                             "-Isdk/include/os32", "-Iuserland/shell",
-                            *(["-DSHELL_AS_APP"] if role != "resident" else []),
-                            *(["-DSH_LAUNCH_SYNC"] if role == "sync" else []),
+                            *(["-DSHELL_AS_APP"] if role == "sh" else []),
+                            *(["-include", "userland/ppc/sh/profile.h"] if role == "sync" else []),
                             *(["-msdata=none", "-msoft-float", "-D__cdecl="] if ppc else []),
                             *sources, fixture / "entry.S", "sys/kern/kstring_c.c",
                             "-lgcc", "-o", exe], check=True)
