@@ -31,10 +31,11 @@
 /* ======================================================================== */
 static void isr_unexpected_report(u32 irq)
 {
-    static u16 reported = 0;
+    static u32 reported[(IRQ_LINE_MAX + 31) / 32];
+    u32 bit = 1u << (irq & 31);
 
-    if (irq < IRQ_LINE_MAX && !(reported & (u16)(1u << irq))) {
-        reported |= (u16)(1u << irq);
+    if (irq < IRQ_LINE_MAX && !(reported[irq >> 5] & bit)) {
+        reported[irq >> 5] |= bit;
         kprintf(ATTR_YELLOW, "[isr] unclaimed IRQ%d (no registrant claimed it)\n", (int)irq);
     }
 }

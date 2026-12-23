@@ -4252,7 +4252,10 @@ ppc_seconds = { host = 6 }
 spec = { path = "docs/design/platform/powermac/README.md", section = "起動の順" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/platform/powermac/kernel_boot.c", "sys/platform/powermac/kboot_info.h",
+sources = ["sys/kern/irq/irq.c", "sys/kern/irq/irq_math.c", "sys/kern/irq/irq.h", "sys/kern/irq/irq_math.h",
+    "sys/platform/powermac/mpic.c", "sys/platform/powermac/mpic.h", "sys/platform/powermac/platform_irq_limits.h",
+    "sys/include/platform_irq.h", "tests/support/fixtures/ppc_irq.c",
+    "sys/platform/powermac/kernel_boot.c", "sys/platform/powermac/kboot_info.h",
     "sys/platform/powermac/kboot_detach.h", "sys/platform/powermac/log.c", "sys/platform/powermac/kboot_log.h",
     "sys/platform/powermac/rh_observe.c", "sys/platform/powermac/rh_observe.h", "sys/arch/ppc/kernel_boot.h",
     "tests/support/fixtures/ppc_g4.c", "tests/support/fixtures/fm_control/check.h", "tests/support/gfx2_host.py",
@@ -4260,12 +4263,14 @@ sources = ["sys/platform/powermac/kernel_boot.c", "sys/platform/powermac/kboot_i
 environment = "linux-ppc-cross"
 arch = { ppc = ["host"] }
 needs = []
-expect = "1920×1200 stride 2048 の全画面採取と別名、ESCC 準備・drain 失敗後も引き取り、登録失敗時も送受信なし"
-limits = "OF と ESCC の模型。引き取り後はログ初期化と出力を直接呼び、実機の写像と表示は対象外"
+expect = "1920×1200 stride 2048 の全画面採取と別名、ESCC 準備・drain 失敗後も引き取り、登録失敗時も送受信なし。PPC_IRQ_DESIGN §9 の MPIC 配送順と線ごとの診断"
+limits = "OF・ESCC・MPIC バス の模型。引き取り後はログ初期化と出力を直接呼び、実機の写像と表示は対象外"
 gates = ["push", "main"]
 mutations = [
     { id = "ignore_drain", config = "host", when = "after_build", replace = "sys/platform/powermac/kernel_boot.c", old = "serial_rc = pm_escc_drain(&s);", new = "(void)pm_escc_drain(&s);", fail = "ESCC alias" },
     { id = "small_fb", config = "host", when = "after_build", replace = "sys/platform/powermac/rh_observe.h", old = "PM_RH_FB_FULL_LIMIT 0x300000U", new = "PM_RH_FB_FULL_LIMIT 0x200000U", fail = "G4 framebuffer" },
+    { id = "early_eoi", config = "host", when = "after_build", replace = "sys/kern/irq/irq.c", old = "handled = irq_dispatch_line(ln, irq);", new = "platform_irq_complete(&claim); handled = irq_dispatch_line(ln, irq);", fail = "MPIC delivery order" },
+    { id = "short_report", config = "host", when = "after_build", replace = "sys/kern/irq/irq.c", old = "static u32 reported[", new = "static u16 reported[", fail = "MPIC report once" },
 ]
 
 [[check]]

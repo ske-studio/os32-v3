@@ -36,6 +36,7 @@
 #include "lan_boot.h"
 #include "usb_boot.h"
 #include "mpic.h"
+#include "sys/kern/irq/irq.h"
 #include "ppc_trap.h"
 #include "ppc_oea.h"
 #include "ppc_hpt.h"
@@ -411,6 +412,7 @@ void platform_boot_machine(void)
 
     if (pm_mpic_init(dev->mpic_va, dev->mpic_bytes, dev->mpic_order) != PM_MPIC_INIT_OK)
         kboot_stop("mpic_init");
+    irq_topology_check();
     pm_mpic_set_ipi_handler(ipi_handler);
 #if PM_RH_BAND == 2
     pm_rh_stage(11);

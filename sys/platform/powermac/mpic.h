@@ -19,6 +19,8 @@ int pm_mpic_init(u32 va, u32 bytes, int mmio_order);
 void platform_boot_irq_controller(void);
 int platform_irq_claim(unsigned native_token, struct irq_claim *out);
 void platform_irq_complete(const struct irq_claim *claim);
+/* Foreground, EE=0, before registration. Duplicate sources succeed unchanged. */
+int pm_mpic_line_add(unsigned source);
 void pm_mpic_external(struct ppc_frame *frame);
 /* n is IPI index: only reserved IPI0 is available. */
 int pm_mpic_send_self_ipi(u32 n);
