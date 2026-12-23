@@ -53,8 +53,8 @@ MOD_fm_LIBS = $(OPNA_KERNEL_ARCHIVE)
 MOD_fm_RESIDENT := sys/dev/sound/fm/fm_module.c
 
 MODULES += opna
-MOD_opna_ON := pc98
-MOD_opna_NEED := PC98_DEVICES
+MOD_opna_ON := pc98 powermac
+MOD_opna_NEED := $(if $(filter powermac,$(PLATFORM)),USERSHELL,PC98_DEVICES)
 MOD_opna_SRCS := sys/dev/sound/soft_opna/opna_body.c
 MOD_opna_LDFLAGS := --gc-sections -u opna_module_ops --defsym memcpy=kmemcpy --defsym memset=kmemset
 MOD_opna_LIBS = $(OPNA_KERNEL_ARCHIVE)

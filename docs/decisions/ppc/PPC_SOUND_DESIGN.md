@@ -2,7 +2,7 @@
 
 > 出所: fable 起草 (2 版)、Opus・sol のレビュー、Opus の採否と確認 (2026-12-23 確定)。往復の版は PM の作業置き場にあり、この文書が正。
 >
-> 状態: **現行 (2026-12-23)** — LAN_BULK の実装の後に S1 から着手 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」)。S1 は装置 0 のまま KAPI と診断を接続。起動確認待ち。S2 は awacs 本体・host 模型・kmemset を実装。S3 は OF 捕捉・非キャッシュ写像・awacs.mod の同梱と登録を実装。試験像の起動確認と S4 の実機再生は未実施。段の状態は票 TASK_AV_HAL が持つ。
+> 状態: **現行 (2026-12-23)** — LAN_BULK の実装の後に S1 から着手 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」)。S1 は装置 0 のまま KAPI と診断を接続。起動確認待ち。S2 は awacs 本体・host 模型・kmemset を実装。S3 は OF 捕捉・非キャッシュ写像・awacs.mod の同梱と登録を実装。S5・M2・S6 で整数専用核を opna.mod に組み、ソフト OPNA と mucomplay を接続。S4・S6 の実機再生は未確認。段の状態は票 TASK_AV_HAL が持つ。
 >
 > 部品の組み方の注 (2026-12-23): 本文の ppc-awacs-module.mk は無くなり、部品は sys/conf/modules.mk の行と共通の規則 build/module.mk で組む ([MODULE_BUILD_DESIGN](../build/MODULE_BUILD_DESIGN.md))。
 
@@ -155,9 +155,9 @@ hw_stop は待たない: control に 0xA0002000 を書く。再同期 (closing =
 | HAL (今は gc で落ちている snd2_*・kapi_snd2*) | 数 KiB (推測) | S1 |
 | awacs.mod (root) | 約 4 KiB (pcm86.mod 5,268 B より小さい見込み) | S2・S3 |
 | 常駐: snd_tree.c・snd_boot.c | 約 1 KiB | S3 |
-| 常駐: Rust の核 + soft_opna 3 本 | 不明 (この木に成果物が無い) | S5 の最初。残りに収まらなければ S5 で止めて諮る |
+| 常駐: Rust の核 + soft_opna 3 本 | 核は opna.mod (213,403 B) | 常駐には登録と呼び出しを残す |
 | 固定のメモリ | DMA 5 頁 = 20 KiB (予約済みの帯の中、増えない) | — |
-| root | awacs.mod、PPC_ROOT_DIAG=1 の CD では pcm_test・pcm_play、S6 で mucomplay。rhythm.pak は残りが有れば | S1・S3・S6 |
+| root | 製品と診断の収録は §9 | S1・S3・S6 |
 
 ## 8. ファイルごとの変更一覧
 | ファイル | 中身 | 行 |
@@ -176,13 +176,25 @@ hw_stop は待たない: control に 0xA0002000 を書く。再同期 (closing =
 | module_schema.h・tools/module_schema.py・config.h | 番号 16、上限 16、道 | +5 |
 | sdk/kapi_target_ppc.py | sound 群から snd2_* 22 本、pcm 群 5 本と pcm_contract.h を外す。旧 FM/SSG 6 本と fm_contract.h・snd_engine.h は残す | −28 |
 | userland/diag の pcm_test・snd2_test、build/ppc-user.mk・ppc-powermac.mk | 標本を LE で書く (snd2_test も生の short で書いていて、口が開くと PowerMac では雑音になる)、`pcm_test tone <22050\|44100> <left\|right>` を両機種共通で足す、PPC の組みと root へ | +60 |
-| S5: build/ppc-os32-opna-kernel.json (新)、tools/opna_rustc.py、tools/gen_opna_layout.py (BE と配置)、build/os32snd.mk、ppc-powermac.mk (KB_ELF) | 核の PPC 版 | +90 |
+| S5: build/powerpc-os32-kernel.json、tools/kernel_rustc.py、tools/gen_opna_layout.py、build/opna.mk (KB_ELF) | 核の PPC 版 | +90 |
 | S6: build/sources/*.mk、sys/platform/powermac/machcfg.c、ppc_kernel.c、build/mucom.mk (i686 の条件を外す)、root の manifest | soft_opna 3 本・既定・登録・mucomplay | +45 |
 | docs/ppc/audio.md・TASK_AV_HAL.md・ARCH_COMPAT_CONTRACT §9・DEFERRED_TESTS.md | 機体の訂正、差の 1 行、実機待ちの行 | +40 |
 
 合計 約 1,100 行。KAPI の表 (kapi.json) と版は変えない。追従の表 (ROLES §4-3): ソース一覧、KAPI の指紋、PPC のリンク、変異の目印。
 
 ## 9. 受入
+
+音は導入した HDD から鳴らす (ユーザー 2026-12-24「CDRは１枚で行ける段取りで。HDDインストール」)。製品 CD の root は枠 1 MiB に余りが無く、`/sbin/fsck.bin` を残すため、音の物は HDD の荷物へ直に入れる。
+
+| 像 | opna.mod・mucomplay・rhythm.pak・libos32snd | mucom・曲 | pcm_test・pcm_play |
+|---|---|---|---|
+| HDD | 有 | 有 | 有 |
+| 製品 CD の root | 無 | 有 | 無 |
+| sh・link-sh (試験の像) | opna.mod だけ | 無 | 無 |
+| 救済 FD・物理 CD の導入用 | 無 | 無 (ユーザー決定 2026-12-23「必要ない。」) | 無 |
+| C-GUI | 無 | 無 | 無 |
+
+ppc_opna は部品の FP・AltiVec 命令を検査し、両機種の書庫で sampl1 の冒頭 10 秒の PCM16 LE をバイト比較する。
 ### 9-1 host の模型 (期待の出所: この設計 §4 と HAL の今の約束)
 実 HAL の snd2_seg.c・snd2_stg.c・snd2_stream.c と awacs の本体を、偽の窓と「時刻を進めると表の status を立てる」DBDMA の模型に組む。BE の入れ替えは模型の側のマクロで有効にして見る。
 
@@ -207,20 +219,20 @@ hw_stop は待たない: control に 0xA0002000 を書く。再同期 (closing =
 | ヘッドホンの bit を 0x08 に | 出力の列 |
 
 ### 9-2 QEMU (7400・7450・7455 の像とも)
-- 像は今までどおり組めて起動する (ppc_media_build・ppc_boot・ppc_boot_74xx・全 6 構成)。音の装置が無いので何も登録せず、ログも増えない。
+- 像は今までどおり組めて起動する (ppc_media_build・ppc_boot・ppc_boot_74xx・全 6 構成)。音の装置が無いので PCM は登録しない。
 - S1 の後: PCM の装置 0・FM 0、pcm_open は NOSYS、`pcm_test nodev` が通る。S6 の後: FM 1 (無条件に登録)、open は NOSYS、mucom は PC-98 の PCM 無しと同じ文言。
-- S3 の後: 試験の像だけ、found = 0 でも module_load → module_start まで行い rc = 0 をログで見る (init は表の番地を返すだけで装置に触らない)。登録はしない。製品の像には入れない。
+- S3・M2 の awacs.mod・opna.mod は試験の像だけ、found = 0 でも module_load → module_start まで行い rc = 0 をログで見る (init は表の番地を返すだけで装置に触らない)。製品の像にはこの試験呼び出しを入れない。
 - 音は QEMU では確かめられない。
 
 ### 9-3 実機 (PowerMac3,3)。像を渡す前に同じ操作を QEMU で通す
 | 手順 | 確かめ | 合格 |
 |---|---|---|
 | S4-0 (像を入れる前、OF の telnet で読むだけ) | `80014020 rl@` をヘッドホン有り・無しで 1 回ずつ | bit 0x04 (LE で見て) が抜き差しで変わる。違えば定数 1 個を直してから先へ |
-| S4-1 | `PPC_ROOT_DIAG=1` の CD で `pcm_test tone` を 4 通り (22050・44100 × left・right) | 鳴る、左右と高さが合う、underruns = 0・epoch = 0 |
+| S4-1 | 導入した HDD で `pcm_test tone` を 4 通り (22050・44100 × left・right) | 鳴る、左右と高さが合う、underruns = 0・epoch = 0 |
 | S4-2 | 同じ CD で pcm_play で 60 秒 | 途切れなし、終わりが切れない |
 | S4-3 | 音量 100 → 50 → 0 → 100、ヘッドホンを差して開き直す | 小さくなる・消える・戻る、スピーカーが黙る |
 | S4-4 | 再生中に Ctrl+C | 止まり、次の再生が鳴る |
-| S6 | mucom で sampl1 を 60 秒 | underruns = 0、途切れなし |
+| S6 | mucom で sampl1 を 60 秒 | underruns = 0、途切れなし。初回 open の待ちを 1 回測る |
 
 ### 9-4 段 (1 枠・直列、各 半日〜1 日)
 | 段 | 中身 | 検査 |
@@ -229,7 +241,7 @@ hw_stop は待たない: control に 0xA0002000 を書く。再同期 (closing =
 | S2 | awacs の本体と模型 | 新しい検査 1 本 (変異 8 行)、PC-98 は不変 |
 | S3 | OF の捕捉・窓・番号 16・mk・root・全 6 構成、試験の像での部品の読み込み | ppc_media_build、ppc_boot、ppc_boot_74xx、PC-98 は module_schema.h を使う物だけ変わる |
 | S4 | 実機: S4-0〜S4-4 (ここで PCM の効果音が使える) | 持越し台帳の行を閉じる |
-| S5 | Rust の核の PPC 版 (target、opna_rustc.py、gen_opna_layout.py、KB_ELF、`synth_panic` の PowerMac 版 (ppc_kernel.c)、FP 命令の検査、大きさ) | ppc_media_build、mucom88_reference、PC-98 は不変 |
+| S5 | Rust の核の PPC 版 (target、kernel_rustc.py、gen_opna_layout.py、KB_ELF、`synth_panic` の PowerMac 版 (ppc_kernel.c)、FP 命令の検査、大きさ) | ppc_media_build、mucom88_reference、PC-98 は不変 |
 | S6 | soft_opna・既定・登録・mucomplay、実機で mucom | ppc_boot、mucom88_player、mucom88_pcm |
 
 ## 10. ユーザーへの依頼

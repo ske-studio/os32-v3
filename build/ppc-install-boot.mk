@@ -55,7 +55,7 @@ $(HD_SETTINGS): $(HD_DEFAULTS) tools/mk_settings_db.py ppc-source-date-force
 	@mkdir -p $(@D)
 	python3 tools/mk_settings_db.py --tsv $(HD_DEFAULTS) --out $@.tmp --epoch $(HD_SETTINGS_EPOCH)
 	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
-HD_DATA := lib/softfloat/COPYING.txt THIRD_PARTY.md assets/filetypes $(HD_DEFAULTS) $(HD_SETTINGS)
+HD_DATA := lib/softfloat/COPYING.txt THIRD_PARTY.md assets/filetypes $(HD_DEFAULTS) $(HD_SETTINGS) build/out/rhythm.pak
 HD_PKG_LIST := $(HD_DIR)/packages.list
 $(HD_DIR)/bound/%: $(KB_OUT)/% $(KB_ELF) tools/ppc/root_pair.py tools/module_schema.py
 	@mkdir -p $(@D)

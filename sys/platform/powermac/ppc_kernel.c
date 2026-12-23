@@ -56,6 +56,7 @@
 #endif
 
 #if KBOOT_SH
+#include "soft_opna_contract.h"
 #include "root_boot.h"
 #include "kernel_mount_children.h"
 #include "pm_console.h"
@@ -113,6 +114,13 @@ static void kboot_stop(const char *why)
     kprintf(KBOOT_ATTR, "FATAL kboot %s\r\n", why);
     arch_cpu_stop();
 }
+
+#if KBOOT_SH
+void synth_panic(void)
+{
+    kboot_stop("OPNA");
+}
+#endif
 
 #include "pci_boot_memory.inc"
 
@@ -618,6 +626,7 @@ void platform_boot_services(void)
                                        fb_h > 32768 ? 32767 : fb_h - 1);
         pm_usb_boot(info->tb_hz);
         pm_snd_boot();
+        soft_opna_register();
 #if KBOOT_LINK
         if (!work_rc) pm_link_enable_usb();
 #else

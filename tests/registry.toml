@@ -5477,7 +5477,7 @@ x86_seconds = { pc98 = 64 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "カーネル V86 へ移した標本クロックの受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "build/os32snd.mk", "sys/hal/sound/snd2_stream.c", "userland/cmds/v86.c", "userland/lib/snd", "lib/os32_opna", "sys/platform/pc98/legacy", "tests/sound/irq12_delivery.py", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fail.h"]
+sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "build/os32snd.mk", "build/opna.mk", "sys/hal/sound/snd2_stream.c", "userland/cmds/v86.c", "userland/lib/snd", "lib/os32_opna", "sys/platform/pc98/legacy", "tests/sound/irq12_delivery.py", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fail.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -5545,7 +5545,7 @@ x86_seconds = { pc98 = 41 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "内部標本の時計と提出" }
 subsystem = "sound"
 level = "L1"
-sources = ["lib/os32_opna", "tests/support/fixtures/mucom88", "tests/support/fixtures/sndl_frames", "build/os32snd.mk", "sdk/rust/i386-os32-snd.json"]
+sources = ["lib/os32_opna", "tests/support/fixtures/mucom88", "tests/support/fixtures/sndl_frames", "build/os32snd.mk", "build/opna.mk", "sdk/rust/i386-os32-snd.json"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -17637,6 +17637,24 @@ gates = ["push", "main"]
 mutations = [
  { id = "gshell_se_hold", config = "pc98", when = "after_build", replace = "userland/gshell/src/se.rs", old = "if elapsed >= hold", new = "if false", fail = "hold expired" },
  { id = "gshell_se_busy", config = "pc98", when = "after_build", replace = "userland/gshell/src/se.rs", old = "Err(_) => return", new = "Err(_) => 0", fail = "write while busy" }]
+
+[[check]]
+id = "ppc_opna"
+ppc_seconds = { powermac = 168 }
+spec = { path = "docs/decisions/ppc/PPC_SOUND_DESIGN.md", section = "9. 受入" }
+subsystem = "sound"
+level = "L1"
+sources = ["lib/os32_opna", "lib/mucom88/mucompcm.bin", "lib/mucom88/rhythm", "tests/support/fixtures/mucom88", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fail.h", "tests/sound/opna_sample_clock.py", "build/os32snd.mk", "build/opna.mk", "build/module.mk", "sys/conf/modules.mk", "sys/dev/sound/soft_opna/opna_body.c", "tools/prototypes/opna_imports.def", "build/targets/ppc-powermac.mk", "build/i386-os32-opna-kernel.json", "build/powerpc-os32-kernel.json", "rust-toolchain.toml", "tools/opna_rustc.py", "tools/kernel_rustc.py", "tools/gen_opna_layout.py", "tools/ppc/kboot_audit.py"]
+environment = "linux-ppc-cross"
+arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
+needs = []
+expect = "opna.elf に FP・AltiVec 命令がなく、sampl1 の先頭 10 秒の PCM16 LE が qemu-i386 と qemu-ppc で全バイト一致する"
+limits = "PCM は部品用書庫を使用者モードで比較。装置・実時間・再生の結線は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "ppc_native_pcm", config = "powermac", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "write_unaligned(packed.to_le())", new = "write_unaligned(packed)", fail = "sampl1 PCM differs" },
+]
 
 [[check]]
 id = "ppc_dma_pool"

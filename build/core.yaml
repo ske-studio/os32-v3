@@ -101,7 +101,6 @@ filesystem:
       tags: [core]
     # --- Paired FM/snd (also on FD) ---
     - host: "{bound}/opna.mod"
-      machines: [pc98]
       guest: /boot/opna.mod
       tags: [core]
     - host: "{bound}/fm.mod"

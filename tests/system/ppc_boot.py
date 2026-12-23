@@ -85,6 +85,8 @@ def missing_marker(cpu, config, output):
         raise Failure("negative boot reached READY")
     markers = {"core": [READY], "link": [READY, "LAN STATE state=5 link=1", HEAP], "neg1": [TRAP]}
     remaining = output
+    if config in ("sh", "link-sh") and "[opna] module rc=0 pair=" not in output:
+        return "[opna] module rc=0 pair="
     if config not in markers:
         missing = missing_shell_marker(output, "\x04", HEAP)
         if missing:
