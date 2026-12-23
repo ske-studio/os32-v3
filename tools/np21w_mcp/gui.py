@@ -336,8 +336,8 @@ def c_word_offsets(path, name, through):
 
 
 def module_elf(kernel_elf, name):
-    """Module ELFs are built once in build/out/<name>/ (KCG_OUT/FEP_OUT in
-    build/<name>-module.mk). The R1 image (build/out/r1/kernel.elf) packs the
+    """Module ELFs are built once in build/out/<name>/ (build/module.mk or
+    build/fep-module.mk). The R1 image (build/out/r1/kernel.elf) packs the
     same ELF into r1/<name>.mod, so there is no r1/<name>/<name>.elf."""
     out = Path(kernel_elf).parent
     if out.name == 'r1':

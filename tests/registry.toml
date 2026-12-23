@@ -5903,7 +5903,7 @@ x86_seconds = { pc98 = 63 }
 spec = { path = "docs/decisions/sound/OPNA_MODULE_DESIGN.md", section = "5. M1 (本線): 共通と PC-98" }
 subsystem = "sound"
 level = "L1"
-sources = ["make:build/out/opna/opna.elf", "build/opna-module.mk", "tools/prototypes/opna_imports.def", "make:build/out/kernel.elf", "make:build/out/r1/kernel.elf", "build/kernel.mk", "sys/dev/sound/soft_opna/opna_body.c", "build/os32snd.mk", "build/i386-os32-opna-kernel.json", "lib/os32_opna/src", "sys/platform/pc98/kernel.c"]
+sources = ["make:build/out/opna/opna.elf", "sys/conf/modules.mk", "build/module.mk", "tools/prototypes/opna_imports.def", "make:build/out/kernel.elf", "make:build/out/r1/kernel.elf", "build/kernel.mk", "sys/dev/sound/soft_opna/opna_body.c", "build/os32snd.mk", "build/i386-os32-opna-kernel.json", "lib/os32_opna/src", "sys/platform/pc98/kernel.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = ["build/out/opna/opna.elf", "build/out/opna/opna.map", "build/out/kernel.elf", "build/out/kernel.map", "build/out/r1/kernel.elf", "build/out/r1/kernel.map"]
@@ -5911,8 +5911,8 @@ expect = "通常版と R1 に合成書庫の成員が無く、opna.elf が指定
 limits = "通常版と R1 の最終リンクを検査する。実行と発音は対象外"
 gates = ["push", "main"]
 mutations = [
- { id = "undefined", config = "pc98", when = "after_build", replace = "build/opna-module.mk", old = "$(OPNA_OBJS) $(OPNA_KERNEL_ARCHIVE)", new = "-u opna_missing $(OPNA_OBJS) $(OPNA_KERNEL_ARCHIVE)", fail = "unresolved kernel symbol" },
- { id = "libgcc", config = "pc98", when = "after_build", replace = "build/opna-module.mk", old = "$(OPNA_OBJS) $(OPNA_KERNEL_ARCHIVE)", new = "$(OPNA_OBJS) $(OPNA_KERNEL_ARCHIVE) -u __muldi3 $(shell $(CC) -print-libgcc-file-name)", fail = "forbidden kernel input" },
+ { id = "undefined", config = "pc98", when = "after_build", replace = "sys/conf/modules.mk", old = "MOD_opna_LIBS = $(OPNA_KERNEL_ARCHIVE)", new = "MOD_opna_LIBS = -u opna_missing $(OPNA_KERNEL_ARCHIVE)", fail = "unresolved kernel symbol" },
+ { id = "libgcc", config = "pc98", when = "after_build", replace = "sys/conf/modules.mk", old = "MOD_opna_LIBS = $(OPNA_KERNEL_ARCHIVE)", new = "MOD_opna_LIBS = $(OPNA_KERNEL_ARCHIVE) -u __muldi3 $(shell $(CC) -print-libgcc-file-name)", fail = "forbidden kernel input" },
  { id = "x87", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit)", new = 'core::arch::asm!("fldz"); let used = mix_span(s, out, limit)', fail = "non-integer or post-386 instruction: fldz" },
  { id = "sse", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/opna_body.c", old = "return &ops;", new = '__asm__ volatile ("xorps %xmm0,%xmm0"); return &ops;', fail = "non-integer or post-386 instruction: xorps" },
  { id = "mmx", config = "pc98", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "let used = mix_span(s, out, limit)", new = 'core::arch::asm!("emms"); let used = mix_span(s, out, limit)', fail = "non-integer or post-386 instruction: emms" },
@@ -6013,7 +6013,7 @@ x86_seconds = { pc98 = 34 }
 spec = { path = "docs/design/kernel/v86/README.md", section = "バスマウスのポートと部品 ABI" }
 subsystem = "input"
 level = "L2"
-sources = ["sys/platform/pc98/legacy/v86_body.c", "sys/platform/pc98/legacy/v86_module.h", "sys/platform/pc98/legacy/v86_module.c", "build/v86-module.mk", "tools/module_schema.py", "tools/mkmod.py", "sys/kern/module/module_image.c", "sys/kern/module/module_runtime.c", "tests/support/fixtures/fm_control/mouse_pack.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
+sources = ["sys/platform/pc98/legacy/v86_body.c", "sys/platform/pc98/legacy/v86_module.h", "sys/platform/pc98/legacy/v86_module.c", "sys/conf/modules.mk", "build/module.mk", "tools/module_schema.py", "tools/mkmod.py", "sys/kern/module/module_image.c", "sys/kern/module/module_runtime.c", "tests/support/fixtures/fm_control/mouse_pack.c", "tests/support/fixtures/fm_control/check.h", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -9138,7 +9138,7 @@ level = "L2"
 sources = [
   "sys/hal/gfx/v2/layer_private.h", "sdk/include/os32/os32_gfx2_draw.h",
   "sys/hal/gfx/v2/video.h",
-  "sys/hal/gfx/v2/draw_bind.h", "Makefile", "build/config.mk", "sys/include/gfx_hal.h", "tools/gen_sqlite_imports.py", "tools/gen_kdebug_imports.py", "tools/module_schema.py", "build/cirrus-module.mk", "build/trident-module.mk", "build/geforce-module.mk", "tools/prototypes/cirrus_imports.def", "tools/prototypes/trident_imports.def", "tools/prototypes/geforce_imports.def", "lib/serial_diag.h", "sys/arch/x86/arch_io.h", "sys/dev/char/serial.h", "sys/dev/pci/pci.h", "sys/dev/video/cirrus/cirrus_kind.h", "sys/dev/video/cirrus/cirrus_module.h", "sys/dev/video/cirrus/wab_glue.h", "sys/dev/video/geforce/command.h", "sys/dev/video/geforce/diag/gfinit_bus.h", "sys/dev/video/geforce/foundation.h", "sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/geforce_module.h", "sys/dev/video/geforce/gf1_test.h", "sys/dev/video/geforce/gf2_test.h", "sys/dev/video/geforce/internal.h", "sys/dev/video/geforce/production.h", "sys/dev/video/trident/trident.h", "sys/dev/video/trident/trident_kind.h", "sys/dev/video/trident/trident_module.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/gfx_policy.h", "sys/hal/gfx/palette.h", "lib/gfx2_pixel.h", "sys/hal/gfx/sync/sync_int.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/debug_probe.h", "sys/include/geforce_contract.h", "sys/include/gfx_mode.h", "sys/include/gfx_sync.h", "sys/include/io.h", "sys/include/kprintf.h", "sys/include/pci_bind_contract.h", "sys/include/pci_contract.h", "sys/include/serial_contract.h", "sys/include/sys.h", "sys/include/video_service.h", "sys/kern/gfx/osri/gfx_osri_view.h", "sys/kern/irq/irq.h", "sys/kern/irq/tick.h", "sys/kern/kstring.h", "sys/kern/mm/kmalloc.h", "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/platform/pc98/video/geforce/geforce_tick.h", "sys/platform/pc98/video/pc98_route.h", "tests/support/media.py"]
+  "sys/hal/gfx/v2/draw_bind.h", "Makefile", "build/config.mk", "sys/include/gfx_hal.h", "tools/gen_sqlite_imports.py", "tools/gen_kdebug_imports.py", "tools/module_schema.py", "sys/conf/modules.mk", "build/module.mk", "build/geforce-module.mk", "tools/prototypes/cirrus_imports.def", "tools/prototypes/trident_imports.def", "tools/prototypes/geforce_imports.def", "lib/serial_diag.h", "sys/arch/x86/arch_io.h", "sys/dev/char/serial.h", "sys/dev/pci/pci.h", "sys/dev/video/cirrus/cirrus_kind.h", "sys/dev/video/cirrus/cirrus_module.h", "sys/dev/video/cirrus/wab_glue.h", "sys/dev/video/geforce/command.h", "sys/dev/video/geforce/diag/gfinit_bus.h", "sys/dev/video/geforce/foundation.h", "sys/dev/video/geforce/geforce_kind.h", "sys/dev/video/geforce/geforce_module.h", "sys/dev/video/geforce/gf1_test.h", "sys/dev/video/geforce/gf2_test.h", "sys/dev/video/geforce/internal.h", "sys/dev/video/geforce/production.h", "sys/dev/video/trident/trident.h", "sys/dev/video/trident/trident_kind.h", "sys/dev/video/trident/trident_module.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/gfx_policy.h", "sys/hal/gfx/palette.h", "lib/gfx2_pixel.h", "sys/hal/gfx/sync/sync_int.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/debug_probe.h", "sys/include/geforce_contract.h", "sys/include/gfx_mode.h", "sys/include/gfx_sync.h", "sys/include/io.h", "sys/include/kprintf.h", "sys/include/pci_bind_contract.h", "sys/include/pci_contract.h", "sys/include/serial_contract.h", "sys/include/sys.h", "sys/include/video_service.h", "sys/kern/gfx/osri/gfx_osri_view.h", "sys/kern/irq/irq.h", "sys/kern/irq/tick.h", "sys/kern/kstring.h", "sys/kern/mm/kmalloc.h", "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/platform/pc98/video/geforce/geforce_tick.h", "sys/platform/pc98/video/pc98_route.h", "tests/support/media.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -9146,9 +9146,6 @@ expect = "draw_bind.h の変更で3部品、layer_private.h の変更で Trident
 limits = "生成規則の検査。実機での部品の読み込みは対象外。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_layer_module_inputs_cirrus_draw_bind", config = "pc98", when = "after_build", replace = "build/cirrus-module.mk", old = " sys/hal/gfx/v2/draw_bind.h", new = " $(empty)", fail = "cirrus ABI header dependency draw_bind.h" },
-  { id = "gfx2_layer_module_inputs_trident_draw_bind", config = "pc98", when = "after_build", replace = "build/trident-module.mk", old = " sys/hal/gfx/v2/draw_bind.h", new = " $(empty)", fail = "trident ABI header dependency draw_bind.h" },
-  { id = "gfx2_layer_module_inputs_trident_layer_private", config = "pc98", when = "after_build", replace = "build/trident-module.mk", old = " sys/hal/gfx/v2/layer_private.h", new = " $(empty)", fail = "trident ABI header dependency layer_private.h" },
   { id = "gfx2_layer_module_inputs_geforce_draw_bind", config = "pc98", when = "after_build", replace = "build/geforce-module.mk", old = " sys/hal/gfx/v2/draw_bind.h", new = " $(empty)", fail = "geforce ABI header dependency draw_bind.h" },
   { id = "gfx2_layer_module_inputs_geforce_layer_private", config = "pc98", when = "after_build", replace = "build/geforce-module.mk", old = " sys/hal/gfx/v2/layer_private.h", new = " $(empty)", fail = "geforce ABI header dependency layer_private.h" },
 ]
@@ -17227,7 +17224,7 @@ id = "opna_module"
 spec = { path = "docs/decisions/sound/OPNA_MODULE_DESIGN.md", section = "4. 読む時・読めない時 (両機種同じ)" }
 subsystem = "sound"
 level = "L1"
-sources = ["make:build/out/opna.mod", "build/opna-module.mk", "sys/dev/sound/soft_opna", "sys/include/opna_module_contract.h", "sys/kern/module", "sys/hal/sound/snd2_chip.c", "lib/os32_opna", "lib/mucom88", "userland/cmds/mucom/play.c", "tests/support/fixtures/mucom88", "tests/sound/mucom88_pcm.py", "tools/prototypes/opna_imports.def"]
+sources = ["make:build/out/opna.mod", "sys/conf/modules.mk", "build/module.mk", "sys/dev/sound/soft_opna", "sys/include/opna_module_contract.h", "sys/kern/module", "sys/hal/sound/snd2_chip.c", "lib/os32_opna", "lib/mucom88", "userland/cmds/mucom/play.c", "tests/support/fixtures/mucom88", "tests/sound/mucom88_pcm.py", "tools/prototypes/opna_imports.def"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = ["build/out/opna.mod", "build/out/rhythm.pak", "build/out/mucom-build/i686-os32-none/release/libmucom88.a"]

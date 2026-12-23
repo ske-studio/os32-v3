@@ -436,8 +436,6 @@ MOD_CFLAGS = $(KB_FLAGS) -fno-common $(1)
 MOD_LDSCRIPT := build/ppc-module.ld
 MOD_STAMP := $(KB_GEN)/stamp build/targets/ppc-powermac.mk
 MOD_PACK_DEPS := tools/ppc/module_rela.py
-MOD_CC = $(CC)
-MOD_LINK = $(MODULE_LD) $(MODULE_LDFLAGS) -Map=$(@:.elf=.map)
 define mod_register   # ppc-powermac
 KB_EXTRA += $(2)
 $(foreach s,$(MOD_$(1)_RESIDENT),$(KB_OUT)/$(s:.c=.o)): $(mod_gen)
