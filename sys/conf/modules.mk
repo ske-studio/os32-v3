@@ -11,9 +11,9 @@ MOD_hwdev_NEED := HWDEV
 MOD_hwdev_MK := build/hwdev.mk
 
 MODULES += sqlite
-MOD_sqlite_ON := pc98
+MOD_sqlite_ON := pc98 powermac
 MOD_sqlite_NEED := SQLITE
-MOD_sqlite_MK := build/sqlite-proto.mk
+MOD_sqlite_MK := $(if $(filter powermac,$(PLATFORM)),build/ppc-sqlite-module.mk,build/sqlite-proto.mk)
 
 MODULES += fep
 MOD_fep_ON := pc98

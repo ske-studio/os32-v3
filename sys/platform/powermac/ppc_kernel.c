@@ -4,8 +4,6 @@
 #include "ide_boot.h"
 #include "loop_boot.h"
 #include "sqlite_engine.h"
-#include "fep_boot.h"
-#include "platform_module_pair.h"
 #include "boot_token.h"
 /* PowerPC core-ready init (milestone 2, PPC_KBOOT_DESIGN sections 2 and 4).
  *
@@ -237,9 +235,6 @@ static void rh_phy_notify(const struct gem_phy_sample *p, int rc)
 static int lan_log_rc;
 #if KBOOT_SH
 static int root_ready;
-#if OS32_HOOK_IME && OS32_FEATURE_IDE
-static int hdd_root_ready;
-#endif
 #endif
 
 #if PPC_FD_PROFILE || KBOOT_SHELL_LAYOUT_DIAG
@@ -545,21 +540,16 @@ void platform_boot_services(void)
             kprintf(KBOOT_ATTR, "HDD root hd%d mount/path rc=%d\r\n", pm_root_unit, rc);
             kboot_stop("HDD root");
         }
-#if OS32_HOOK_IME
-#if PM_PRODUCT_BOOT
-        hdd_root_ready = 1;
-#else
+#if OS32_HOOK_IME && !PM_PRODUCT_BOOT
         /* Validate the embedded pair without registering it as the root. */
         struct boot_root_image paired_image = {0};
         if (info->root_frame_bytes) {
-            int pair_rc = pm_root_image(&paired_image, info->root_frame_bytes);
+            pm_root_image(&paired_image, info->root_frame_bytes);
             u32 before, after;
             if (pm_root_release(&paired_image, 0, PM_ROOT_FRAME_BASE / PAGE_SIZE,
                                 MEM_BOOT_STAGING_SIZE / PAGE_SIZE, &before, &after))
                 kboot_stop("HDD pair page release");
-            hdd_root_ready = !pair_rc;
         }
-#endif
 #endif
         machcfg_load_root();
         apply_machine_config();
@@ -647,14 +637,8 @@ void platform_boot_run(void)
 #if KBOOT_SH
     if (root_ready) {
 #if OS32_HOOK_KAPI_DB && !PPC_FD_PROFILE
-        /* Keep SQLite boot diagnostics on the registered log streams. */
-        int sql_rc = sqlite_static_boot();
-        kprintf(KBOOT_ATTR, "[sqlite] static rc=%d\n", sql_rc);
-#if OS32_HOOK_IME && OS32_FEATURE_IDE
-        u32 pair;
-        if (!sql_rc && hdd_root_ready && unicode_file_debug_phys() && platform_module_pair(&pair))
-            kprintf(KBOOT_ATTR, "[fep] static rc=%d\n", fep_boot_static());
-#endif
+        services_stage = SERVICES_UNICODE;
+        services_boot();
 #endif
         pm_exec_boot();
         boot_splash_end();

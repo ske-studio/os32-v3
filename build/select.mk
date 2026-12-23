@@ -156,6 +156,9 @@ ifeq ($(FEATURE_SQLITE),1)
 ifneq ($(FEATURE_EXEC),1)
 $(error FEATURE_SQLITE requires FEATURE_EXEC)
 endif
+ifneq ($(FEATURE_FEP),1)
+$(error FEATURE_SQLITE requires FEATURE_FEP)
+endif
 include sys/conf/features/sqlite.mk
 endif
 FEATURE_HWDEV ?= $(DEFAULT_FEATURE_VALUE)

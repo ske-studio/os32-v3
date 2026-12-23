@@ -310,7 +310,7 @@ def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False,
             if splash:
                 if not sent or time.monotonic() - shown >= 7:
                     raise Failure("splash did not end early with Esc")
-                if "[sqlite] static rc=0" not in serial:
+                if "[sqlite] module rc=0" not in serial:
                     raise Failure("missing SQLite startup")
             return None
 

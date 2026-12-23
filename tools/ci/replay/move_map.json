@@ -584,10 +584,6 @@
     "to": "sys/conf/features/pcm.mk"
   },
   {
-    "from": "build/features/sqlite-static.mk",
-    "to": "sys/conf/features/sqlite-static.mk"
-  },
-  {
     "from": "build/features/sqlite.mk",
     "to": "sys/conf/features/sqlite.mk"
   },
@@ -4974,10 +4970,6 @@
   {
     "from": "kernel/sqlite_outer.c",
     "to": "sys/kern/sqlite_outer.c"
-  },
-  {
-    "from": "kernel/sqlite_static.c",
-    "to": "sys/kern/sqlite_static.c"
   },
   {
     "from": "kernel/sys.c",

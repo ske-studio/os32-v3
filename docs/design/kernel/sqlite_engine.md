@@ -35,9 +35,9 @@ APP+SYSTEM上限 (既定319,488B、予約の増減に追従) を守り、FEP取�
 
 core は FEP 部品を読む前に辞書を検査し、FEP の予約を決めてから FEP を読む。辞書の形式は [システム辞書の形式](../tools/fep_to_sqlite.md)、FEP と共有する型は [ime_store.h の契約](ime/ime_store.md) にある。
 
-静的 SQLite の後続は `sys/kern/fep_boot.h` の `fep_boot_static()` を使う。呼出側は HDD の ext2 root、Unicode・L1、L2 pair の成立を確認する。
-共通処理は load と start の各直前に `SERVICES_SQLITE_ONLY` と `services_public` を照合し、依存 handle を 0 個にする。PC-98 は RUNNING の SQLite handle を 1 個渡す。
-最終の接続数・予約の検査後に FEP を公開し、facade は RUNNING も照合する。静的構成の失敗時は入力を閉じて pending を失効させ、handle を回収し、設定の写しを無効にする。
+PowerMac でも Unicode の準備後に `services_boot()` を呼ぶ。HDD は配布時に対を付けた `/boot/sqlite.mod` を読み、PC-98 と同じく RUNNING の SQLite handle を 1 個 FEP に渡す。
+sh・link-sh は辞書が無いので SQLITE_ONLY。製品 CD と C-GUI は SQLite 部品が無く、rollback して MINIMAL で起動する。救済 FD は SQLite を組まない。
+最終の接続数・予約の検査後に FEP を公開し、facade は RUNNING も照合する。
 quiesce と接続・group の解放を確認できたときだけ予約を解除する。回収失敗は `MODULE_ISOLATED` を返し、SQL の owner と予約を保持する。
 
 ### 起動の順 (`services_boot`)

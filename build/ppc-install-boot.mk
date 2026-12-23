@@ -18,7 +18,7 @@ $(HD_DIR)/kernel.ld: sys/arch/ppc/kernel.ld $(KB_OUT)/memmap_layout.h
 $(HD_DIR)/PRODUCT.ELF: $(KB_ELF) $(HD_SHARED) $(HD_OBJECTS) $(KB_EXTRA) $(HD_DIR)/kernel.ld tools/ppc/product_media.py
 	@set -e; pair=$$(python3 -B tools/ppc/product_media.py pair "$(KB_ELF)"); \
 	$(KB_CC) $(KB_MACHINE) -no-pie -Wl,--gc-sections,--no-undefined,-z,noexecstack \
-	-Wl,--defsym,kboot_tick=tick_count,--defsym,pm_distribution_pair=$$pair $(KB_KEEP_SQLITE) $(KB_KEEP_PAIR) \
+	-Wl,--defsym,kboot_tick=tick_count,--defsym,pm_distribution_pair=$$pair $(KB_KEEP_PAIR) \
 	-Wl,-T,$(HD_DIR)/kernel.ld $(HD_OBJECTS) $(HD_SHARED) $(KB_EXTRA) -o $@
 $(HD_DIR)/loader.ld: sys/arch/ppc/boot.ld sys/platform/powermac/platform_of_layout.h
 	@mkdir -p $(@D)
@@ -52,8 +52,9 @@ $(HD_SETTINGS): $(HD_DEFAULTS) tools/mk_settings_db.py ppc-source-date-force
 	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 HD_DATA := lib/softfloat/COPYING.txt THIRD_PARTY.md assets/filetypes $(HD_DEFAULTS) $(HD_SETTINGS)
 HD_PKG_LIST := $(HD_DIR)/packages.list
-$(HD_PKG_LIST): $(HD_DATA) build/out/licenses/powermac-bsd.lz4 build/out/licenses/rust.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE lib/microtar/LICENSE $(SPLASH_OSRI) $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_INSTALL_DIAG_BINS) $(KB_SND_BINS) $(KB_UTIL_BINS) build/out/licenses/utils.lz4 docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h
-	python3 -B tools/ppc/install_packages.py --splash $(SPLASH_OSRI) $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) $(KB_INSTALL_DIAG_BINS) build/out/licenses/utils.lz4 --data $(HD_DATA) -- \
+HD_SQLITE := $(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/sqlite.mod)
+$(HD_PKG_LIST): $(HD_SQLITE) $(HD_DATA) build/out/licenses/powermac-bsd.lz4 build/out/licenses/rust.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE lib/microtar/LICENSE $(SPLASH_OSRI) $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_INSTALL_DIAG_BINS) $(KB_SND_BINS) $(KB_UTIL_BINS) build/out/licenses/utils.lz4 docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h
+	python3 -B tools/ppc/install_packages.py --splash $(SPLASH_OSRI) "$(HD_SQLITE)" $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) $(KB_INSTALL_DIAG_BINS) build/out/licenses/utils.lz4 --data $(HD_DATA) -- \
 	  $(addprefix /bin/,$(notdir $(ROOT_BINS))) $(addprefix /sys/,$(notdir $(ROOT_SYS_BIN)))
 $(BOOT_ISO): $(HD_PKG_LIST) $(HD_MEDIA_FILES)
 HD_MEDIA_ARGS = $(HD_MEDIA_FILES) $$(sed 's|^|$(HD_DIR)/|' $(HD_PKG_LIST))

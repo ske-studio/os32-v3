@@ -92,6 +92,7 @@ KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
 # Set PPC_SYSTEM_CFG to a system.cfg containing KDEBUG=1 for a diagnostic root.
 PPC_SYSTEM_CFG ?=
 # Acceptance builds use a private resident binary (including source mutants).
+KB_ROOT_SQLITE := $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlite.mod)
 KB_ROOT_AWACS := $(if $(KB_EXEC),$(KB_OUT)/awacs.mod)
 KB_ROOT_FEP := $(if $(KB_EXEC),$(KB_OUT)/fep.mod)
 KB_ROOT_TEMPLATE := $(ROOT_MANIFEST)
@@ -107,9 +108,9 @@ ROOT_DEPS += assets/ppc-fd-netcd.cfg
 endif
 ifneq ($(filter-out build/out/ppc-user/link-sh,$(KB_SH_OUT))$(KB_ROOT_DIAG)$(KB_ROOT_FEP)$(KB_INSTALLERS)$(PPC_SYSTEM_CFG),)
 override ROOT_MANIFEST := $(KB_OUT)/root-manifest.json
-$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(KB_MUCOM_FILES) $(KB_MUCOM_NOTICES) $(KB_MUCOM_PORT_NOTICE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
+$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(KB_MUCOM_FILES) $(KB_MUCOM_NOTICES) $(KB_MUCOM_PORT_NOTICE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_SQLITE) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
-	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["/sys/shell.bin"]=sys.argv[2]; d.update({"/boot/kdebug.bin":sys.argv[3]} if sys.argv[3] else {}); d.update({"/etc/system.cfg":sys.argv[4]} if sys.argv[4] else {}); d.update({"/boot/fep.mod":sys.argv[5]} if sys.argv[5] else {}); d.update({"/boot/awacs.mod":sys.argv[9]} if sys.argv[9] else {}); d.update({"/sbin/"+p.rsplit("/",1)[-1]:p for p in sys.argv[10:]}); d.update({"/sys/share/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[6].split()}); d.update({"/sys/licenses/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[7].split()}); d.update({"/sys/licenses/mucom88/os32.txt":sys.argv[8]} if sys.argv[8] else {}); print(json.dumps(d))' "$<" "$(KB_ROOT_SHELL)" "$(KB_ROOT_DIAG)" "$(PPC_SYSTEM_CFG)" "$(KB_ROOT_FEP)" "$(KB_MUCOM_FILES)" "$(KB_MUCOM_NOTICES)" "$(KB_MUCOM_PORT_NOTICE)" "$(KB_ROOT_AWACS)" $(KB_INSTALLERS) > $@.tmp
+	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["/sys/shell.bin"]=sys.argv[2]; d.update({"/boot/kdebug.bin":sys.argv[3]} if sys.argv[3] else {}); d.update({"/etc/system.cfg":sys.argv[4]} if sys.argv[4] else {}); d.update({"/boot/fep.mod":sys.argv[5]} if sys.argv[5] else {}); d.update({"/boot/awacs.mod":sys.argv[9]} if sys.argv[9] else {}); d.update({"/boot/sqlite.mod":sys.argv[10]} if sys.argv[10] else {}); d.update({"/sbin/"+p.rsplit("/",1)[-1]:p for p in sys.argv[11:]}); d.update({"/sys/share/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[6].split()}); d.update({"/sys/licenses/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[7].split()}); d.update({"/sys/licenses/mucom88/os32.txt":sys.argv[8]} if sys.argv[8] else {}); print(json.dumps(d))' "$<" "$(KB_ROOT_SHELL)" "$(KB_ROOT_DIAG)" "$(PPC_SYSTEM_CFG)" "$(KB_ROOT_FEP)" "$(KB_MUCOM_FILES)" "$(KB_MUCOM_NOTICES)" "$(KB_MUCOM_PORT_NOTICE)" "$(KB_ROOT_AWACS)" "$(KB_ROOT_SQLITE)" $(KB_INSTALLERS) > $@.tmp
 	mv $@.tmp $@
 endif
 
@@ -189,67 +190,21 @@ endif
 
 ifeq ($(FEATURE_SQLITE),1)
 include build/sqlite-gen.mk
-# Keep one dependency-tracked body for each compiler/flag configuration.
-# Body mutations use the image's own output and source substitution rules.
-KB_BODY_OUT := $(KB_OUT)
-ifeq ($(filter $(SQLITE_HARD_C) sys/arch/ppc/sqlite_restore.S,$(KB_MUT_SRC) $(KB_MUT_EXTRA_SRC) $(KB_MUT_THIRD_SRC) $(KB_MUT_FOURTH_SRC) $(KB_MUT_FIFTH_SRC)),)
-KB_BODY_KEY := $(shell printf '%s\n' '$(KB_CC) $(subst -I$(KB_OUT),-I@out,$(KB_FLAGS)) $(KB_TU_FLAGS)' | sha256sum | cut -d' ' -f1)
-KB_BODY_OUT := build/out/ppc-kboot/sqlite-cache/$(KB_BODY_KEY)
-endif
-KB_VFS := $(KB_BODY_OUT)/gen/sqlite/os32_sqlite_vfs
-KB_HARD := $(addprefix $(KB_BODY_OUT)/,$(SQLITE_HARD_C:.c=.o) sys/arch/ppc/sqlite_restore.o) $(KB_VFS).o
-KB_GROUP := $(KB_BODY_OUT)/gen/sqlite/body
-KB_EXTRA += $(KB_GROUP).o
-KB_SQLITE_AUDIT := --sqlite-group $(KB_GROUP).o --sqlite-inputs $(KB_HARD)
 KB_SQLITE_INC := -Ilib/sqlite3 -Ilib/softfloat
-KB_KEEP_SQLITE := -Wl,--undefined=sqlite_module_init
-$(KB_OUT)/sys/kern/fep_boot.o $(KB_OUT)/sys/kern/sqlite_engine.o $(KB_OUT)/sys/kern/sqlite_outer.o $(KB_OUT)/sys/kern/sqlite_static.o $(KB_OUT)/sys/kapi/kapi_db.o: $(SQLITE_GENERATED)
-$(KB_OUT)/sys/kern/sqlite_static.o: private KB_TU_FLAGS += -Ilib/sqlite3
+$(KB_OUT)/sys/kern/fep_boot.o $(KB_OUT)/sys/kern/sqlite_engine.o $(KB_OUT)/sys/kern/sqlite_outer.o $(KB_OUT)/lib/sqlite3/os32_sqlite_test.o $(KB_OUT)/sys/kapi/kapi_db.o: $(SQLITE_GENERATED)
 $(KB_OUT)/sys/kern/sqlite_outer.o: private KB_TU_FLAGS += -Ilib/sqlite3 -DOS32_SQLITE_STATIC
 # The bundled port hard-codes LITTLEENDIAN in three headers. Select the
 # upstream big-endian branches in a PPC-only quote include directory.
 KB_SF_INC := $(KB_OUT)/gen/softfloat
 KB_SF_HEADERS := $(addprefix $(KB_SF_INC)/,platform.h primitiveTypes.h softfloat_types.h)
-KB_GENERATED_OWNERS += $(foreach h,$(sort $(KB_SF_HEADERS) $(KB_SF_HEADERS:$(KB_OUT)/%=$(KB_BODY_OUT)/%)),$(h)|CPU固有実装|ppc|ordinary)
-KB_GENERATED_OWNERS += $(KB_VFS).c|共通実装|-
-KB_GENERATED_OWNERS += $(KB_GROUP).raw.o|CPU固有実装|ppc|partial_link
-KB_GENERATED_OWNERS += $(KB_GROUP).o|CPU固有実装|ppc|objcopy|$(KB_GROUP).raw.o
+KB_GENERATED_OWNERS += $(foreach h,$(KB_SF_HEADERS),$(h)|CPU固有実装|ppc|ordinary)
 $(KB_SF_INC)/%.h: lib/softfloat/%.h
 	@mkdir -p $(@D)
 	sed 's/^#define LITTLEENDIAN 1$$/#undef LITTLEENDIAN/' $< > $@
 KB_SF_OBJS := $(addprefix $(KB_OUT)/,$(SOFTFLOAT_RESIDENT_SOURCES:.c=.o) lib/softfloat_bits.o)
-ifeq ($(KB_BODY_OUT),$(KB_OUT))
-KB_SF_OBJS += $(addprefix $(KB_OUT)/,$(SOFTFLOAT_CONV_SOURCES:.c=.o) lib/softfloat_abi.o)
-endif
 $(KB_SF_OBJS): $(KB_SF_HEADERS)
 $(KB_SF_OBJS): private KB_QUOTE_FLAGS := -I- -iquote $(KB_SF_INC) -iquote lib/softfloat
 
-ifneq ($(KB_BODY_OUT),$(KB_OUT))
-.PHONY: ppc-sqlite-refresh
-$(KB_GROUP).o: ppc-sqlite-refresh $(SQLITE_GENERATED)
-	@mkdir -p $(KB_BODY_OUT)
-	+@flock $(KB_BODY_OUT)/build.lock $(MAKE) KB_OUT=$(KB_BODY_OUT) KB_BODY_OUT=$(KB_BODY_OUT) KB_MUT_SRC= KB_MUT_FILE= KB_MUT_EXTRA_SRC= KB_MUT_EXTRA_FILE= KB_MUT_THIRD_SRC= KB_MUT_THIRD_FILE= KB_MUT_FOURTH_SRC= KB_MUT_FOURTH_FILE= KB_MUT_FIFTH_SRC= KB_MUT_FIFTH_FILE= $@
-else
-$(KB_HARD): $(SQLITE_GENERATED)
-$(KB_HARD) $(KB_GROUP).raw.o: sys/conf/features/sqlite-static.mk build/softfloat.mk
-$(KB_HARD): private KB_TU_FLAGS += -mhard-float -Os -Ilib/sqlite3 -Ilib/softfloat -Ifs -Isys/fs
-$(KB_OUT)/lib/softfloat/s_roundPackToF64.o: private KB_TU_FLAGS += -Wno-unused-label
-$(KB_VFS).o $(KB_OUT)/lib/sqlite3/sqlite3.o: private KB_TU_FLAGS += -std=gnu89 -DNDEBUG -Wno-long-long -include lib/sqlite3/os32_sqlite_config.h
-$(KB_OUT)/lib/sqlite3/sqlite3.o: private KB_TU_FLAGS += -w
-$(KB_VFS).c: tools/gen_sqlite_imports.py lib/sqlite3/os32_sqlite_vfs.c
-	@mkdir -p $(@D)
-	python3 -B $< --static-vfs $@
-$(KB_VFS).o: $(KB_VFS).c
-	$(KB_CC) $(KB_FLAGS) $(KB_TU_FLAGS) -c $(KB_VFS).c -o $@
-$(KB_GROUP).raw.o: $(KB_HARD)
-	$(PPC_CROSS_DIR)/bin/powerpc-elf-ld -r -d --fatal-warnings --gc-sections -u sqlite_module_init -Map=$@.map $(KB_HARD) -o $@
-$(KB_GROUP).o: $(KB_GROUP).raw.o tools/ppc/sqlite_attributes.py
-	$(KB_OBJCOPY) --dump-section .gnu.attributes=$(KB_GROUP).attr $< $@.tmp
-	python3 -B tools/ppc/sqlite_attributes.py $(KB_GROUP).attr $(KB_GROUP).neutral
-	$(KB_OBJCOPY) --keep-global-symbol=sqlite_module_init --update-section .gnu.attributes=$(KB_GROUP).neutral $< $@
-	@rm -f $@.tmp
--include $(KB_HARD:.o=.d)
-endif
 endif
 
 KB_OBJ := $(addprefix $(KB_OUT)/,$(KB_ASM:.S=.o) $(KB_C:.c=.o))
@@ -429,11 +384,6 @@ KB_KEEP_PAIR := -Wl,--undefined=platform_module_pair
 KB_PAIR_TOOL := tools/ppc/root_pair.py
 KB_PAIR_OUTPUT := $(KB_OUT)/root.iso
 include build/ppc-fep-module.mk
-ifeq ($(FEATURE_SQLITE),1)
-ifeq ($(filter 1,$(PPC_C_GUI) $(PPC_FD_PROFILE)),)
-include build/ppc-sqlite-module.mk
-endif
-endif
 MOD_OUT := $(KB_OUT)
 MOD_DEST := $(KB_OUT)
 MOD_CFLAGS = $(KB_FLAGS) -fno-common $(1)
@@ -453,7 +403,7 @@ else
 $(KB_ELF): $(KB_OBJ) $(KB_EXTRA) $(KB_OUT)/kernel.ld
 	$(KB_LINK_COMMAND)
 endif
-KB_LINK_COMMAND = $(KB_LINK_PREFIX) $(KB_CC) $(KB_FLAGS) -MF $(KB_ELF).d -no-pie -Wl,--gc-sections -Wl,--no-undefined $(KB_KEEP_RESET) $(KB_KEEP_SQLITE) $(KB_KEEP_PAIR) \
+KB_LINK_COMMAND = $(KB_LINK_PREFIX) $(KB_CC) $(KB_FLAGS) -MF $(KB_ELF).d -no-pie -Wl,--gc-sections -Wl,--no-undefined $(KB_KEEP_RESET) $(KB_KEEP_PAIR) \
 	 -Wl,-z,noexecstack -Wl,--defsym,kboot_tick=tick_count -Wl,-T,$(KB_OUT)/kernel.ld \
 	 -Wl,-Map,$(KB_ELF:.ELF=.map) $(KB_OBJ) $(KB_EXTRA) -o $(KB_ELF)
 
@@ -462,8 +412,8 @@ KB_LINK_COMMAND = $(KB_LINK_PREFIX) $(KB_CC) $(KB_FLAGS) -MF $(KB_ELF).d -no-pie
 # inside the PPC closure: common code uses OS32_TICK_HZ (design R7). Mutated sources are audited too.
 # ISO media tick-rate debt is documented in PPC_SHELL_DESIGN §8; RAM media is fixed.
 audit: $(KB_ELF)
-	@python3 -B tools/ppc/kboot_audit.py --elf $(KB_ELF) --map $(KB_ELF:.ELF=.map) --objects $(KB_OBJ) $(KB_EXTRA) $(KB_SQLITE_AUDIT) --fp-object $(KB_OUT)/sys/arch/ppc/fp_context.o --nm $(KB_NM) --objdump $(KB_OBJDUMP) \
-	 --sources $(filter-out sys/fs/isofs/iso9660.c,$(KB_C)) $(KB_ASM) $(SQLITE_HARD_C) $(if $(KB_VFS),$(KB_VFS).c sys/arch/ppc/sqlite_restore.S) $(foreach slot,$(kb_slots),$(if $($(slot)_SRC),--mutant $($(slot)_SRC) $($(slot)_FILE))) \
+	@python3 -B tools/ppc/kboot_audit.py --elf $(KB_ELF) --map $(KB_ELF:.ELF=.map) --objects $(KB_OBJ) $(KB_EXTRA) --fp-object $(KB_OUT)/sys/arch/ppc/fp_context.o --nm $(KB_NM) --objdump $(KB_OBJDUMP) \
+	 --sources $(filter-out sys/fs/isofs/iso9660.c,$(KB_C)) $(KB_ASM) $(foreach slot,$(kb_slots),$(if $($(slot)_SRC),--mutant $($(slot)_SRC) $($(slot)_FILE))) \
 	 -- $(KB_CC) $(KB_FLAGS) $(KB_SQLITE_INC) $(MOD_INCS) $(if $(filter 1,$(FEATURE_FEP)),-I$(FEP_OUT))
 
 -include $(KB_OBJ:.o=.d)

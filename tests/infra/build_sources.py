@@ -4,7 +4,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main
-from tests.support.product import product_target, PPC, declared_sources, recipes, source_key, sqlite_directory
+from tests.support.product import product_target, PPC, declared_sources, recipes
 from tools.ownership import Inventory
 
 
@@ -16,8 +16,7 @@ def verify(config):
         raise Failure("\n".join(f"{config} {name} missing input" for name in sorted(absent)))
     media = {"pc98": "pc98-dev-iso", "powermac": "private-iso"}[product_target(config)[1]]
     objects, _ = recipes(config, ("all", media))
-    cache = sqlite_directory(config, Path.cwd())
-    actual = {source_key(source, cache) for source, _ in objects.values()}
+    actual = {source for source, _ in objects.values()}
     errors = [f"{config} {name} missing from compilation" for name in expected - actual]
     errors.extend(f"{config} {name} unexpected compilation" for name in actual - expected)
     roles = inventory.tables["OWN_BUILD_ROLE"]

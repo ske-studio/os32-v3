@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 
 from tests.infra.c_dialect import options
 from tests.support.media import make
-from tests.support.product import PPC, flags, parse_commands, parse_recipes, sqlite_directory
+from tests.support.product import PPC, flags, parse_commands, parse_recipes
 from tests.support.registry import GENERATED, REGISTRY, declarations, joined, validate
 from tests.support.tracked import copy_inputs, paths
 from tools.ownership_images import make_prerequisites, relative
@@ -45,7 +45,6 @@ def closure(graph, roots, leaves=()):
 
 def expand(config, goals):
     root = Path.cwd()
-    sqlite_directory(config, root)
     output = subprocess.check_output(
         ["make", "-j1", "--trace", "-Bnp", *flags(config), *goals], text=True,
         env={**os.environ, "LC_ALL": "C"},
@@ -95,12 +94,8 @@ def prepare(config, graph, objects, lines):
     # Materialize the generated preprocessing inputs. This includes stamp
     # rules that produce several files and headers derived from built images.
     def build_targets(targets):
-        cache = sqlite_directory(config, Path.cwd())
-        copied = {p for p in targets if cache and Path(p).is_relative_to(cache[0])}
-        if copied:
-            make(*flags(config), f"KB_OUT={cache[0]}", f"KB_BODY_OUT={cache[0]}", *sorted(copied))
-        if targets - copied:
-            make(*flags(config), *sorted(targets - copied))
+        if targets:
+            make(*flags(config), *sorted(targets))
 
     generated = closure(graph, objects)
     targets = {p for p in generated if p.startswith("build/out/") and
