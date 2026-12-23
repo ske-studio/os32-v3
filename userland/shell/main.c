@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include "sh_policy.inc"
 
-#ifdef SH_REGISTER_COMMANDS
+#ifdef SH_NEWLIB_RUNTIME
 #include "../ppc/sh/runtime.h"
 #endif
 
@@ -104,7 +104,7 @@ const char *cmd_names[MAX_CMDS + 1];
 /* ======================================================================== */
 int main(int argc, char **argv, KernelAPI *api)
 {
-#ifdef SH_REGISTER_COMMANDS
+#ifdef SH_NEWLIB_RUNTIME
     g_api = sh_runtime_init(api);
 #else
     g_api = api;
@@ -119,11 +119,6 @@ int main(int argc, char **argv, KernelAPI *api)
     env_init();
 
     /* 各モジュールのコマンド登録 */
-#ifdef SH_REGISTER_COMMANDS
-#define SH_REGISTER(name) shell_cmd_##name##_init();
-    SH_REGISTER_COMMANDS(SH_REGISTER)
-#undef SH_REGISTER
-#else
     shell_cmd_base_init();
     shell_cmd_file_init();
     shell_cmd_dir_init();
@@ -139,7 +134,6 @@ int main(int argc, char **argv, KernelAPI *api)
     shell_cmd_env_init();
     shell_cmd_script_init();
     shell_cmd_filer_init();
-#endif
 
 
     /* メインループ開始 (ui.c) */

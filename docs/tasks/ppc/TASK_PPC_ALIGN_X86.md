@@ -75,6 +75,7 @@ C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FA
 |---|---|---|---|---|
 | 進行中 | U104・U106・音 | 装置の部品 (gem・atapi・ohci)、sqlite.mod、PCM と mucom | — | — |
 | 1 | N1 | /bin の命令 24 本、許諾の文書、settings・filetypes の初期値 | 中 | — |
+| 1b | N1b | 済み。/bin/sh.bin の内蔵命令と環境変数の既定値を PC-98 と共通化 | 小 | N1 |
 | 2 | N3 | boot.log、`sfs lan off`・`peer` が効く事、シェルの載せ替えの画面消去と失敗の表示 | 小〜中 | — |
 | 3 | N5 | 起動ロゴを最長 8 秒見せ、キーで飛ばす (ユーザー 2026-12-23「PC-98 と同じ」) | 小 | — |
 | 4 | N2 | 荷物の一覧を core.yaml・deploy.yaml・packages.yaml の 1 つに。Normal・Full の導入、試験の置き場 (/usr/bin)、`make programs`・`sdk`・`deploy` | 中 | N1、nic-split の S4 |

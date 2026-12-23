@@ -402,17 +402,16 @@ $(PPC_USER_OUT)/fp_probe.bin: $(PPC_USER_OUT)/fp_probe.raw $(PPC_USER_OUT)/fp_pr
 
 # The resident shell uses the fixed break backend and the complete command set.
 PPC_RES_DIR := $(PPC_USER_OUT)/resident
-PPC_RES_SRC := \
-	$(SHELL_SRC) \
+PPC_SHELL_LIB_SRC := \
 	$(wildcard userland/lib/save/*.c) \
 	sys/dev/pci/pci_decode.c \
 	sys/fs/pc98pt.c \
 	userland/lib/filer/filer_draw.c \
-	userland/lib/filer/filer_core.c \
-	sdk/crt/syscalls.c \
-	sdk/allocator/nano_adapter.c
-PPC_RES_SRC += sys/platform/powermac/hd_drive.c
-PPC_RES_SRC += $(if $(filter 1,$(FEATURE_IDE)),sys/platform/powermac/install_target.c)
+	userland/lib/filer/filer_core.c
+PPC_SHELL_PLATFORM_SRC := sys/platform/powermac/hd_drive.c
+PPC_SHELL_PLATFORM_SRC += $(if $(filter 1,$(FEATURE_IDE)),sys/platform/powermac/install_target.c)
+PPC_RES_SRC := $(SHELL_SRC) $(PPC_SHELL_LIB_SRC) \
+	sdk/crt/syscalls.c sdk/allocator/nano_adapter.c $(PPC_SHELL_PLATFORM_SRC)
 PPC_RES_OBJ := $(addprefix $(PPC_RES_DIR)/,$(PPC_RES_SRC:.c=.o))
 $(PPC_RES_OBJ): $(PPC_RES_DIR)/%.o: %.c build/ppc-user.mk $(SDK_KAPI_HDR) $(PPC_SH_MUT_FILE) $(PPC_RES_MUT_FILE)
 	@mkdir -p $(@D)
@@ -475,8 +474,9 @@ $(PPC_USER_OUT)/gshell.bin: $(PPC_USER_OUT)/gshell.raw $(PPC_USER_OUT)/gshell.el
 PPC_SH_DIR := $(PPC_USER_OUT)/sh
 PPC_SH_SRC := $(filter-out userland/shell/lanbench_session.c,$(SHELL_SRC))
 PPC_SH_OBJ := $(patsubst userland/shell/%.c,$(PPC_SH_DIR)/shell/%.o,$(PPC_SH_SRC))
-PPC_SH_OBJ += $(PPC_SH_DIR)/hd_drive.o
-$(PPC_SH_DIR)/hd_drive.o: sys/platform/powermac/hd_drive.c
+PPC_SH_LIB_OBJ := $(addprefix $(PPC_SH_DIR)/,$(patsubst %.c,%.o,$(PPC_SHELL_LIB_SRC) $(PPC_SHELL_PLATFORM_SRC)))
+PPC_SH_OBJ += $(PPC_SH_LIB_OBJ)
+$(PPC_SH_LIB_OBJ): $(PPC_SH_DIR)/%.o: %.c $(PPC_SH_PROFILE) userland/ppc/sh/profile.h
 	@mkdir -p $(@D)
 	$(CC) $(PPC_SH_FLAGS) -c $< -o $@
 
@@ -487,7 +487,7 @@ PPC_SH_MUT_FILE ?=
 PPC_SH_RUNTIME_SRC ?= userland/ppc/sh/newlib_runtime.c
 PPC_SH_RT := $(addprefix $(PPC_SH_DIR)/,runtime.o)
 PPC_SH_PROFILE ?= userland/ppc/sh/profile.h
-PPC_SH_FLAGS := \
+PPC_SH_FLAGS := -DOS32_FEATURE_IDE=$(FEATURE_IDE) -Iuserland/lib/save \
 	-Iplatform/powermac \
 	-Isys/platform/powermac \
 	-include $(PPC_SH_PROFILE) \

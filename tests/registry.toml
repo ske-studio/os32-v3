@@ -4166,15 +4166,16 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
 subsystem = "input"
 level = "L1"
-sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/shell/shell.h", "tests/input/input_shell_policy.py", "userland/shell/sh_policy.inc", "userland/shell/main.c", "userland/shell/sh_exec.inc", "userland/lib/input/libos32input_policy.h", "sys/kern/kstring_c.c", "userland/shell/sh_args.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_pipe.inc", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/shell.c", "tests/support/fixtures/input_policy/entry.S"]
+sources = ["userland/ppc/sh/profile.h", "userland/ppc/sh/runtime.h", "tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/shell/shell.h", "tests/input/input_shell_policy.py", "userland/shell/sh_policy.inc", "userland/shell/main.c", "userland/shell/sh_exec.inc", "userland/lib/input/libos32input_policy.h", "sys/kern/kstring_c.c", "userland/shell/sh_args.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_pipe.inc", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/shell.c", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "組込の前後に begin/end が各一回。明示・暗黙 source の各行は同世代。入れ子の rshell は待機中に世代を閉じ、遠隔組込を個別に囲む。拒否時の診断・失敗と NOSYS の旧入力を照合する。GUI 端末では LINE_EDIT 前に内部引数を消費し、組込は世代なし、子の sh.bin に引き継ぎ、外部は同期構成でも要求表を使う"
+expect = "PC-98 と PowerMac の sh が同じ 10 組を登録する。組込の前後に begin/end が各一回。明示・暗黙 source の各行は同世代。入れ子の rshell は待機中に世代を閉じ、遠隔組込を個別に囲む。拒否時の診断・失敗と NOSYS の旧入力を照合する。GUI 端末では LINE_EDIT 前に内部引数を消費し、組込は世代なし、子の sh.bin に引き継ぎ、外部は同期構成でも要求表を使う"
 limits = "共通 dispatch の記録用 provider。同期子の exec_run 直後の親文脈は input_exec_entry が実ローダで照合する"
 gates = ["push", "main"]
 mutations = [
+    { id = "sync_missing_mnt", config = "pc98", when = "after_build", replace = "userland/shell/main.c", old = "    shell_cmd_mnt_init();", new = "#ifndef SH_LAUNCH_SYNC\n    shell_cmd_mnt_init();\n#endif", fail = "sync: shell policy dispatch mismatch (probe 40)" },
     { id = "terminal_unset", config = "pc98", when = "after_build", replace = "userland/shell/main.c", old = "sh_terminal_input = argc > 1 && str_eq(argv[1], SH_TERMINAL_ARG);", new = "(void)0;", fail = "shell policy dispatch mismatch" },
     { id = "terminal_late", config = "pc98", when = "after_build", replace = "userland/shell/main.c", old = "#ifdef SHELL_AS_APP\n    sh_terminal_input = argc > 1 && str_eq(argv[1], SH_TERMINAL_ARG);\n    if (sh_terminal_input) {\n        ++argv;\n        --argc;\n    }\n#endif\n    if (sh_enter_prompt() != 0) return SH_STATUS_ERROR;\n", new = "    if (sh_enter_prompt() != 0) return SH_STATUS_ERROR;\n#ifdef SHELL_AS_APP\n    sh_terminal_input = argc > 1 && str_eq(argv[1], SH_TERMINAL_ARG);\n    if (sh_terminal_input) {\n        ++argv;\n        --argc;\n    }\n#endif\n", fail = "shell policy dispatch mismatch" },
     { id = "terminal_begin", config = "pc98", when = "after_build", replace = "userland/shell/sh_policy.inc", old = "if (sh_terminal_input) return handler(argc, argv);", new = "(void)0;", fail = "shell policy dispatch mismatch" },
