@@ -1,4 +1,5 @@
 /* D4 §5: compare packed snapshots and padded live planes at the row interface. */
+#include "../fail.h"
 #include "video.h"
 #include "kstring.h"
 
@@ -38,7 +39,7 @@ static int probe(void)
     const u32 packed[] = {0xffb30000,0xffff0000,0xff4c4c4c};
     for (v.fmt = GFX2_VIDEO_FMT_YUY2; v.fmt <= GFX2_VIDEO_FMT_UYVY; v.fmt++) {
         v.snapshot[0] = v.fmt == GFX2_VIDEO_FMT_YUY2 ? yuy : uyv;
-        if (!matches(&v, &b, 0, 0, 3, packed)) return 1;
+        if (!matches(&v, &b, 0, 0, 3, packed)) FAIL("packed chroma");
     }
 
     const u8 luma[] = {16,16,16,16,81,81,16,81,81};
@@ -55,12 +56,12 @@ static int probe(void)
             v.n = 2; v.pitch[1] = 4; v.snapshot[1] = uv; v.snapshot[2] = 0;
         }
         for (int j = 0; j < 2; j++)
-            if (!matches(&v, &b, 0, j, 2, crop + 2*j)) return 2;
+            if (!matches(&v, &b, 0, j, 2, crop + 2*j)) FAIL("planar chroma");
     }
     v.fmt = GFX2_VIDEO_FMT_NV12;
     b.correct = 1;
     b.matrix[2] = b.matrix[5] = b.matrix[8] = 256;
-    if (!matches(&v, &b, 0, 0, 1, (u32[]){0xff0000ff})) return 3;
+    if (!matches(&v, &b, 0, 0, 1, (u32[]){0xff0000ff})) FAIL("channel swap");
 
     /* D4 §2: (16,90,240) -> (179,0,0), (235,128,128) -> (255,255,255).
        At t=128 the rounded RGB midpoint is (217,128,128). */
@@ -69,7 +70,7 @@ static int probe(void)
                                  .pitch = {8}, .snapshot = {color}};
     b = (GFX2_VideoBlit){.op = GFX2_VIDEO_OP_BLIT, .filter = GFX2_VIDEO_FILTER_BILINEAR,
                          .src = {1,0,2,1}, .target = {0,0,1,1}};
-    if (!matches(&v, &b, 0, 0, 1, (u32[]){0xffd98080})) return 8;
+    if (!matches(&v, &b, 0, 0, 1, (u32[]){0xffd98080})) FAIL("RGB interpolation");
 
     const u8 ramp[] = {16,128,235,128};
     v = (struct video_read_view){.fmt = GFX2_VIDEO_FMT_YUY2, .w = 2, .h = 1, .n = 1,
@@ -79,13 +80,13 @@ static int probe(void)
     for (b.filter = 1; b.filter <= 3; b.filter++) {
         u32 row[4];
         for (int i = 0; i < 4; i++) row[i] = 0xff000000u | gray[b.filter-1][i] * 0x010101u;
-        if (!matches(&v, &b, -2, 1, 4, row)) return 4;
-        if (!matches(&v, &b, 0, 1, 2, row + 2)) return 5;
+        if (!matches(&v, &b, -2, 1, 4, row)) FAIL("filter weights");
+        if (!matches(&v, &b, 0, 1, 2, row + 2)) FAIL("clip origin");
     }
     b.filter = GFX2_VIDEO_FILTER_BILINEAR;
     b.correct = 1;
     b.matrix[0] = 512; b.matrix[5] = 256; b.matrix[7] = -100*256;
-    if (!matches(&v, &b, -1, 0, 2, (u32[]){0xff800000,0xffff5b00})) return 6;
+    if (!matches(&v, &b, -1, 0, 2, (u32[]){0xff800000,0xffff5b00})) FAIL("matrix order");
 
     /* Horizontal cubic results (-6,203) and (52,-18), vertical phase 1/4. */
     const u8 diagonal[] = {16,128,16,128,235,128,0,128,235,128,16,128,16,128,0,128};
@@ -93,7 +94,7 @@ static int probe(void)
     b = (GFX2_VideoBlit){.op = GFX2_VIDEO_OP_BLIT, .filter = GFX2_VIDEO_FILTER_BICUBIC,
                          .src = {0,0,3,2}, .target = {-1,-1,6,4}};
     if (!matches(&v, &b, 0, 0, 1, (u32[]){0xff242424}) ||
-        !matches(&v, &b, 2, 0, 1, (u32[]){0xff262626})) return 7;
+        !matches(&v, &b, 2, 0, 1, (u32[]){0xff262626})) FAIL("signed intermediate");
     return 0;
 }
 

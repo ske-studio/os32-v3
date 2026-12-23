@@ -1,5 +1,6 @@
 #define GFX2_REAL_BIND
 #define GFX2_REAL_FENCE
+#include "../fail.h"
 #include "mode_endpoint.h"
 #include "expected_red.h"
 #include "display_provider.h"
@@ -47,9 +48,9 @@ static int scroll_trial(void)
     const u32 legacy[] = {SCROLL, STATUS + GDC_STAT_VSYNC, STATUS,
                           STATUS + GDC_STAT_VSYNC + GDC_STAT_FEMP,
                           40, 0, 0xe0, 24, 0, 0, 32, 0};
-    if (bad_port || events != sizeof(legacy) / sizeof(legacy[0])) return 4;
+    if (bad_port || events != sizeof(legacy) / sizeof(legacy[0])) FAIL("scroll port order");
     for (u32 i = 0; i < events; ++i)
-        if (trace[i] != legacy[i]) return 4;
+        if (trace[i] != legacy[i]) FAIL("scroll port order (trace)");
     EXPECTED_RED("K1a scroll order: product OUT SCROLL precedes retrace IN");
     EXPECTED_RED("K1a scroll FIFO: product makes no status IN between PRAM bytes or after byte 8");
     return 0;
@@ -114,15 +115,15 @@ static int budget_trial(int fault)
     gfx2_surfs[NEXT_SCAN].last_write = 1;
     gfx2_surfs[NEXT_SCAN].last_read = 2;
     int rc = gfx2_mode_set(0, 0, 1, 2, NEXT_SCAN);
-    if (fences[0] != 1 || budgets[0] != 1000000) return 5;
+    if (fences[0] != 1 || budgets[0] != 1000000) FAIL("fence wait arguments (first fence)");
     if (fault) {
         if (rc != OS32_ERR_IO || waits != 1 || issues || publications ||
             stops != 1 || stop_at != start + 90000 || now != start + 200000 ||
-            adapter.state != GFX2_AD_LOST_HELD) return 6;
+            adapter.state != GFX2_AD_LOST_HELD) FAIL("stop callbacks");
         EXPECTED_RED("K1c stop: fence failure invokes deadline-less stop once");
     } else {
         if (rc || waits != 2 || fences[1] != 2 || budgets[1] != 1000000 ||
-            now != start + 100001 || issues != 1 || publications != 1 || stops) return 5;
+            now != start + 100001 || issues != 1 || publications != 1 || stops) FAIL("fence wait arguments");
         EXPECTED_RED("K1c fence: mode_set passes 1s to both waits and issues after 100ms");
     }
     return 0;
@@ -137,7 +138,7 @@ static int trial(void)
     int rc = scroll_trial();
     if (rc) return rc;
     adapter.provider = display_provider_by_kind(GFX2_KIND_PC98);
-    if (!adapter.provider || adapter.provider->v1 != &gfx_backend_pc98) return 6;
+    if (!adapter.provider || adapter.provider->v1 != &gfx_backend_pc98) FAIL("stop callbacks (provider)");
     endpoint.fence_state = fence_state;
     endpoint.fence_wait = fence_wait;
     endpoint.stop = legacy_stop;
@@ -148,7 +149,7 @@ static int trial(void)
     adapter.provider = 0;
     rc = budget_trial(1);
     if (rc) return rc;
-    if (gfx2_present_draw(0, 0, 0, 0, 640, 400) != OS32_ERR_IO) return 7;
+    if (gfx2_present_draw(0, 0, 0, 0, 640, 400) != OS32_ERR_IO) FAIL("present_draw on stopped adapter");
     return 0;
 }
 

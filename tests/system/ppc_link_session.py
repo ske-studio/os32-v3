@@ -80,7 +80,9 @@ def exercise(vm, op, late):
         op.enabled = True
     wait(ready, 60, "missing initial cui READY")
     serial = vm.directory / "boot-serial.log"
-    missing = missing_shell_marker(serial.read_text(errors="replace"))
+    log = serial.read_text(errors="replace")
+    check("[gem] module rc=0 " in log.partition("LAN STATE state=1")[0], "GEM module startup")
+    missing = missing_shell_marker(log)
     check(not missing, f"boot order before cui READY: {missing}")
     resident = point(0, (1, 0, 1, 1, 0))
     check(resident[9:] == [0, vm.symbols["ppc_kapi_table"], vm.symbols["g_shell_service"]],

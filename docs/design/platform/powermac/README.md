@@ -43,7 +43,7 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 
 ## LAN
 
-- シェル像は root の処理後に静的な GEM を起動する。link 対応時は root の前に機種の枠を登録し、起動成功時だけ READY から ALIVE まで 2 秒間直接 poll してから `pm_link_enable_lan` でその枠に渡す。媒体 root が無くてもここまで進み、前景待ちで配送を続ける。HDD 選択・mount の停止条件は変わらない。
+- シェル像は root の処理後に装置を確認して [/boot/gem.mod](../../../decisions/ppc/PPC_GEM_MODULE_DESIGN.md) を読む。core・neg1・link は静的な GEM を使う。link 対応時は root の前に機種の枠を登録し、起動成功時だけ READY から ALIVE まで 2 秒間直接 poll してから `pm_link_enable_lan` でその枠に渡す。媒体 root が無いと LAN を止めて媒体待ちに入る。部品だけが無い場合は LAN を止めてシェルへ進む。HDD 選択・mount の停止条件は変わらない。
 - 起動初期からのログは 64 × 256 B の輪に保存し、接続後に先頭から送る。
 
 - 装置の核は `sys/dev/net/gem/` (手本は OpenBSD・FreeBSD の gem、PHY は表に在る ID だけ)、段取りは `lan_service.c` の `pm_lan_poll` の状態 0〜6 (OFF・RESETTING・PREPARE・PUBLISH・PHY_WAIT・RUNNING・QUARANTINED)。印は `LAN STATE state= link=` と `LAN OFF code=`。

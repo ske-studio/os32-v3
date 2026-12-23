@@ -1,6 +1,6 @@
 # USB の音の再生 (UAC1) — usbaudio.mod (TASK_USB_CLASSES の段 A1〜A4)
 
-> 状態: **現行 (2026-12-24)** — 設計は確定、実装は未着手。**ユーザーの返事待ち 1 つ**: 内蔵と USB が両方在る時の既定の音の出口 (§10 の未決 1、段 A4 が待つ)。A1〜A3 は待たない。段の状態は票 TASK_USB_CLASSES が持つ。
+> 状態: **現行 (2026-12-24)** — 設計は確定、実装は未着手。既定の音の出口は A (USB が在る間は PCM を USB、FM と ADPCM のチップは本体) とユーザーが 2026-12-24 に決めた (DECISIONS U114)。返事待ちは無い。段の状態は票 TASK_USB_CLASSES が持つ。
 > 出所: fable が起草し、Opus と sol がレビューした。確定 2026-12-24。
 
 録音・UAC2・feedback の端点・2 台同時は作らない (§11)。整数だけ。測定・計数は入れない。芯は [USB_DESIGN](USB_DESIGN.md)・[USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)、並ぶ設計は [USB_STORAGE_DESIGN](USB_STORAGE_DESIGN.md) (以下 usb-stor)・[USB_EHCI_DESIGN](USB_EHCI_DESIGN.md)・[USB_MIDI_DESIGN](USB_MIDI_DESIGN.md)。「境目 N」は票 TASK_USB_CLASSES の「設計どうしの境目」の N 番。

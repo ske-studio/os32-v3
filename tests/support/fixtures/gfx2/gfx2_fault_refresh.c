@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "gfx2_int.h"
 #include "sys/dev/video/geforce/gf_v2.h"
 
@@ -55,23 +56,23 @@ static int test(void)
     use_ring = 1;
     if (gfx2_fence_query(0, &completed, &failed) != OS32_ERR_IO || polls != 2 ||
         gfx2_surfs[0].state != GFX2_ST_IDLE || gfx2_surfs[1].state != GFX2_ST_LOST ||
-        stops != 1 || adapter.state != GFX2_AD_LOST) return 1;
+        stops != 1 || adapter.state != GFX2_AD_LOST) FAIL("GeForce partial completion lost");
     use_ring = 0;
     gfx2_adapter_recovered(&adapter);
     if (gfx2_fence_wait(0, 1, 1) || gfx2_fence_wait(0, 2, 1) != OS32_ERR_STALE ||
-        gfx2_fence_query(0, &completed, &failed) || completed != 1 || failed != 2) return 2;
+        gfx2_fence_query(0, &completed, &failed) || completed != 1 || failed != 2) FAIL("failure lower bound lost");
     for (int q = 0; q < 3; q++) {
         setup(3);
         fault_refresh = q == 1 ? 2 : 1;
         fault_rc = 0;
         int rc = q == 2 ? gfx2_fence_query(0, &completed, &failed) : gfx2_fence_wait(0, 3, 1);
         if (rc != OS32_ERR_IO || refreshes != fault_refresh || waits != (q == 1) ||
-            gfx2_fence_query(0, &completed, &failed) || completed != 1 || failed != 2) return 3;
+            gfx2_fence_query(0, &completed, &failed) || completed != 1 || failed != 2) FAIL("new failure outside requested fence");
         gfx2_adapter_recovered(&adapter);
         fault_refresh = refreshes + 1;
         fault_rc = OS32_ERR_IO;
         if (gfx2_fence_wait(0, 2, 1) != OS32_ERR_STALE || refreshes != fault_refresh - 1 ||
-            gfx2_fence_wait(0, 3, 1) != OS32_ERR_IO || refreshes != fault_refresh) return 4;
+            gfx2_fence_wait(0, 3, 1) != OS32_ERR_IO || refreshes != fault_refresh) FAIL("known failure refreshed");
     }
     return 0;
 }

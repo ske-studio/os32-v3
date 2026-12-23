@@ -147,7 +147,9 @@ class Guest:
     def keys(self, text, deadline):
         names = {" ": "spc", "\n": "ret", "-": "minus", ".": "dot", "/": "slash"}
         for char in text:
-            self.key(names.get(char, char), (), deadline)
+            # QMP takes key names, not characters: "P" is shift + "p".
+            shift = ("shift",) if "A" <= char <= "Z" else ()
+            self.key(names.get(char, char.lower()), shift, deadline)
 
     def screen(self, deadline):
         self.command("stop", deadline)

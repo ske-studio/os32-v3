@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "sys/dev/video/geforce/display/api.h"
 #include "sys/dev/video/geforce/foundation.h"
 #include "sys/dev/video/geforce/internal.h"
@@ -173,12 +174,15 @@ static int trial(enum path path, u32 deadline, int fault)
         rc = gf4_tmds_load(&ctx, &route, &prepared, deadline);
     }
     if (scripts != 1 || script_dl != deadline ||
-        (path != LEAF && (drain_emit_dl != deadline || drain_wait_dl != deadline))) return 1;
-    if (!fault) return rc || post_reads != 1 || late_mmio || late_tail ? 2 : 0;
+        (path != LEAF && (drain_emit_dl != deadline || drain_wait_dl != deadline))) FAIL("original GF deadline");
+    if (!fault) {
+        if (rc || post_reads != 1 || late_mmio || late_tail) FAIL("probe exit 2");
+        return 0;
+    }
     if (rc == GF4_ETIME && ctx.deadline == end && !late_mmio && !late_tail) return 0;
     if (rc || ctx.deadline != (fault == 1 ? end : end - 1) + GF2_TIMEOUT_US ||
-        post_reads != 1 || late_mmio != (fault == 1 ? 5u : 2u)) return 3;
-    if (late_owner != 1 || (path != LEAF && !late_tail)) return 4;
+        post_reads != 1 || late_mmio != (fault == 1 ? 5u : 2u)) FAIL("late post-script MMIO");
+    if (late_owner != 1 || (path != LEAF && !late_tail)) FAIL("late owner restore");
     if (path == LEAF) EXPECTED_RED("K1b TMDS leaf: renewed deadline and late MMIO/owner requests");
     if (path == ISSUE) EXPECTED_RED("K1b TMDS issue: original deadline reaches script but late MMIO/owner follows");
     if (path == RESTORE) EXPECTED_RED("K1b TMDS restore: original deadline reaches script but late MMIO/owner follows");

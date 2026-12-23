@@ -1,4 +1,5 @@
 /* Observe SDK calls at its resident service boundary. */
+#include "../fail.h"
 #include "userland/lib/gfx/v2/gx_internal.h"
 
 #include "os32_gfx2_ext2d.h"
@@ -230,17 +231,17 @@ static int lifetime(void)
     GXSurface *s,*next;
     if (gx_enter_wm(&wm,0,&g) || gfx2_draw_borrow_display(g,&borrow) ||
         gfx2_draw_screen(borrow,&s) || !gfx2_draw_free(s) ||
-        gfx2_draw_mode(borrow,7)!=OS32_ERR_BUSY || gfx2_draw_close(borrow) || leaves) return 1;
+        gfx2_draw_mode(borrow,7)!=OS32_ERR_BUSY || gfx2_draw_close(borrow) || leaves) FAIL("mode and borrowed lifetimes (borrow close)");
     create_rc=OS32_ERR_NOSPC;
-    if (gfx2_draw_mode(g,7)!=create_rc || gfx2_draw_screen(g,&next) || next!=s) return 1;
+    if (gfx2_draw_mode(g,7)!=create_rc || gfx2_draw_screen(g,&next) || next!=s) FAIL("mode and borrowed lifetimes (same screen)");
     create_rc=0;
     if (gfx2_draw_borrow_display(g,&borrow) || gfx2_draw_mode(g,7) || active_mode!=7 ||
         gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1)!=OS32_ERR_STALE ||
-        gfx2_draw_screen(borrow,&next)!=OS32_ERR_STALE || gfx2_draw_close(borrow)) return 1;
+        gfx2_draw_screen(borrow,&next)!=OS32_ERR_STALE || gfx2_draw_close(borrow)) FAIL("mode and borrowed lifetimes (stale borrow)");
     GXRect one={0,0,1,1};
     u8 pixel=37;
     if (gfx2_draw_screen(g,&s) || gfx2_draw_put(s,one,&pixel,1) || gfx2_draw_flush(g) ||
-        image[0]!=pixel || head_calls!=mode_heads+1 || generations!=mode_gens+1) return 1;
+        image[0]!=pixel || head_calls!=mode_heads+1 || generations!=mode_gens+1) FAIL("mode and borrowed lifetimes (mode generation)");
     mode_rc=OS32_ERR_BUSY;
     u32 calls=screen_calls, old_draw=draw;
     put_dst=get_src=0;
@@ -249,14 +250,14 @@ static int lifetime(void)
         head_calls!=mode_heads+1 || generations!=mode_gens+1 ||
         gfx2_draw_screen(g,&next) || next!=s || gfx2_draw_get(s,one,&pixel,1) || pixel!=37 ||
         get_src!=old_draw || gfx2_draw_put(s,one,&pixel,1) || gfx2_draw_flush(g) ||
-        put_dst!=old_draw) return 1;
+        put_dst!=old_draw) FAIL("mode and borrowed lifetimes");
     mode_rc=0;
-    if (gfx2_draw_borrow_display(g,&borrow)) return 1;
+    if (gfx2_draw_borrow_display(g,&borrow)) FAIL("mode and borrowed lifetimes (borrow again)");
     u32 before=free_calls;
     leave_rc=OS32_ERR_IO;
     if (gfx2_draw_close(g)!=OS32_ERR_IO || leaves!=1 || frees_at_leave!=before ||
         free_calls!=before+1 || closing!=scan || releases!=1 ||
-        gfx2_draw_flush(borrow)!=OS32_ERR_STALE || gfx2_draw_close(borrow) || leaves!=1) return 2;
+        gfx2_draw_flush(borrow)!=OS32_ERR_STALE || gfx2_draw_close(borrow) || leaves!=1) FAIL("leave IO closes once with scan held");
     leave_rc=0;
     closing=0; scan=11;
     return 0;
@@ -267,13 +268,13 @@ static int lost_refresh(int fail_head)
     GX *g, *borrow;
     GXSurface *old, *s;
     if (gx_enter_wm(&wm,0,&g) || gfx2_draw_mode(g,7) ||
-        gfx2_draw_screen(g,&old) || gfx2_draw_borrow_display(g,&borrow)) return 8;
+        gfx2_draw_screen(g,&old) || gfx2_draw_borrow_display(g,&borrow)) FAIL("mode failure retires candidates only with a known scan (setup)");
     u32 first=scan, before=free_calls, creates=create_calls, left=leaves;
     fail_head_after_mode=fail_head; fail_session=!fail_head;
     if (gfx2_draw_mode(g,3)!=OS32_ERR_IO || fail_session || fail_next_head ||
         head_calls!=mode_heads+1 ||
         screen_calls!=mode_screens || free_calls!=before+!fail_head ||
-        (!fail_head && (released!=first || frees_at_session!=before+1))) return 8;
+        (!fail_head && (released!=first || frees_at_session!=before+1))) FAIL("mode failure retires candidates only with a known scan");
     fail_head_after_mode=0;
     u32 second=scan;
     if (first==second || gfx2_draw_free(old)!=OS32_ERR_STALE ||
@@ -283,7 +284,7 @@ static int lost_refresh(int fail_head)
         gfx2_draw_close(borrow) || gfx2_draw_close(g) || leaves!=left+1 ||
         frees_at_leave!=before+!fail_head || free_calls!=before+2 ||
         !((prior_released==first && released==second) ||
-          (prior_released==second && released==first))) return 8;
+          (prior_released==second && released==first))) FAIL("mode failure retires candidates only with a known scan (second release)");
     return 0;
 }
 
@@ -292,13 +293,13 @@ static int lost_mode(void)
     GX *g,*b;
     GXSurface *s;
     if (gx_enter_wm(&wm,0,&g) || gfx2_draw_mode(g,7) ||
-        gfx2_draw_borrow_display(g,&b) || gfx2_draw_screen(g,&s)) return 9;
+        gfx2_draw_borrow_display(g,&b) || gfx2_draw_screen(g,&s)) FAIL("lost mode set reads no head and frees no candidate (setup)");
     lose_on_mode=1;
     int rc=gfx2_draw_mode(g,3);
     lose_on_mode=0;
-    if (rc!=OS32_ERR_IO || free_calls!=lost_frees || head_calls!=lost_heads || screen_calls!=lost_screens) return 9;
+    if (rc!=OS32_ERR_IO || free_calls!=lost_frees || head_calls!=lost_heads || screen_calls!=lost_screens) FAIL("lost mode set reads no head and frees no candidate");
     if (gfx2_draw_free(s)!=OS32_ERR_STALE || gfx2_draw_flush(b)!=OS32_ERR_STALE ||
-        gfx2_draw_mode(g,7)!=OS32_ERR_STALE || gfx2_draw_close(b) || gfx2_draw_close(g)) return 9;
+        gfx2_draw_mode(g,7)!=OS32_ERR_STALE || gfx2_draw_close(b) || gfx2_draw_close(g)) FAIL("lost mode set reads no head and frees no candidate (close)");
     return 0;
 }
 
@@ -306,12 +307,12 @@ static int stale_mode(void)
 {
     GX *g,*b;
     GXSurface *old;
-    if (gx_enter_wm(&wm,0,&g) || gfx2_draw_screen(g,&old) || gfx2_draw_borrow_display(g,&b)) return 13;
+    if (gx_enter_wm(&wm,0,&g) || gfx2_draw_screen(g,&old) || gfx2_draw_borrow_display(g,&b)) FAIL("stale GX cannot allocate a candidate or set mode (setup)");
     u32 creates=create_calls, modes=mode_calls;
     ag++;
     if (gfx2_draw_mode(g,7)!=OS32_ERR_STALE || create_calls!=creates || mode_calls!=modes ||
         gfx2_draw_free(old)!=OS32_ERR_STALE || gfx2_draw_flush(b)!=OS32_ERR_STALE ||
-        gfx2_draw_flush(g)!=OS32_ERR_STALE || gfx2_draw_close(b) || gfx2_draw_close(g)) return 13;
+        gfx2_draw_flush(g)!=OS32_ERR_STALE || gfx2_draw_close(b) || gfx2_draw_close(g)) FAIL("stale GX cannot allocate a candidate or set mode");
     return 0;
 }
 
@@ -320,15 +321,15 @@ static int lost_close(void)
     GX *g;
     GXSurface *s;
     if (gx_enter_wm(&wm,0,&g) || gfx2_draw_create(g,1,1,GFX2_FMT_INDEX8,GX_USAGE_REUSE,&s) ||
-        last_pool!=GFX2_POOL_VRAM) return 15;
+        last_pool!=GFX2_POOL_VRAM) FAIL("invalidated GX leaves despite VRAM free failure (VRAM setup)");
     lose_on_mode=1;
-    if (gfx2_draw_mode(g,7)!=OS32_ERR_IO) return 15;
+    if (gfx2_draw_mode(g,7)!=OS32_ERR_IO) FAIL("invalidated GX leaves despite VRAM free failure (mode error)");
     lose_on_mode=0;
     u32 left=leaves, before=free_calls;
     cleanup_rc=OS32_ERR_BUSY;
     leave_rc=OS32_ERR_IO;
     if (gfx2_draw_close(g)!=OS32_ERR_BUSY || leaves!=left+1 ||
-        frees_at_leave!=before+1 || free_calls!=before+2) return 15;
+        frees_at_leave!=before+1 || free_calls!=before+2) FAIL("invalidated GX leaves despite VRAM free failure");
     cleanup_rc=leave_rc=0;
     return 0;
 }
@@ -356,7 +357,7 @@ static int fixed_modes(void)
         head_calls!=heads+1 || gfx2_draw_attach(5,&attached) ||
         gx_head_now(attached,&info) || info.head!=1 || gx_quiesce(attached)!=OS32_ERR_INVAL ||
         gx_screen_rebind(attached)!=OS32_ERR_INVAL || gfx2_draw_close(attached) ||
-        leaves!=left+1) return 10;
+        leaves!=left+1) FAIL("WM requires head zero and USER selects attached head");
     fixed_scan=1;
     for (int resident=0; resident<=1; resident++) {
         GX *g,*b;
@@ -365,24 +366,24 @@ static int fixed_modes(void)
         if ((resident ? gx_enter_wm(&wm,0,&g) : gfx2_draw_enter(0,&g)) ||
             gfx2_draw_screen(g,&old) || gfx2_draw_borrow_display(g,&b) ||
             gfx2_draw_mode(g,3) || gfx2_draw_screen(b,&same) || same!=old || gfx2_draw_close(b) ||
-            gfx2_draw_mode(g,7) || active_mode!=7) return 7;
+            gfx2_draw_mode(g,7) || active_mode!=7) FAIL("fixed packed mode through USER and WM (select)");
         if (resident && (gfx2_draw_screen(g,&same) ||
-            gfx2_draw_put(same,(GXRect){0,0,1,1},pixels,2))) return 7;
+            gfx2_draw_put(same,(GXRect){0,0,1,1},pixels,2))) FAIL("fixed packed mode through USER and WM (write)");
         events=0;
         if (gfx2_draw_cursor_image(g,2,old)!=OS32_ERR_INVAL || events ||
             gfx2_draw_free(old)!=OS32_ERR_STALE || gfx2_draw_mode(g,3) || active_mode!=3 ||
-            gfx2_draw_close(g) || creates!=create_calls || frees!=free_calls) return 7;
+            gfx2_draw_close(g) || creates!=create_calls || frees!=free_calls) FAIL("fixed packed mode through USER and WM");
     }
     GX *g;
     selected_head=0;
-    if (gfx2_draw_enter(0,&g)) return 14;
+    if (gfx2_draw_enter(0,&g)) FAIL("present changes head only on successful mode (enter)");
     selected_head=1;
     presented_head=~0u;
     mode_rc=OS32_ERR_BUSY;
-    if (gfx2_draw_mode(g,7)!=mode_rc || gfx2_draw_present(g,NULL) || presented_head!=0) return 14;
+    if (gfx2_draw_mode(g,7)!=mode_rc || gfx2_draw_present(g,NULL) || presented_head!=0) FAIL("present changes head only on successful mode");
     mode_rc=0;
     if (gfx2_draw_mode(g,7) || gfx2_draw_present(g,NULL) || presented_head!=1 ||
-        gfx2_draw_close(g)) return 14;
+        gfx2_draw_close(g)) FAIL("present changes head only on successful mode (new head)");
     selected_head=0;
     fixed_scan=0;
     kapi=NULL;
@@ -396,24 +397,24 @@ static int transfer(void)
     u32 start=submits;
     for (u32 i=0; i<sizeof(pixels); i++) pixels[i]=(u8)(i+3);
     if (gx_enter_wm(&wm,0,&g) || gfx2_draw_screen(g,&s) ||
-        gfx2_draw_put(s,(GXRect){0,0,8193,1},pixels,8193) || submits!=start+1) return 3;
+        gfx2_draw_put(s,(GXRect){0,0,8193,1},pixels,8193) || submits!=start+1) FAIL("owned band and synchronous readback (submit)");
     pixels[8192]=0xcc;
-    if (gfx2_draw_flush(g) || image[8192]!=3 || submits!=start+2) return 3;
+    if (gfx2_draw_flush(g) || image[8192]!=3 || submits!=start+2) FAIL("owned band and synchronous readback");
     if (gfx2_draw_get(s,(GXRect){8191,0,2,1},pixels,2) || pixels[0]!=2 || pixels[1]!=3 ||
-        last_wait!=issued) return 3;
+        last_wait!=issued) FAIL("owned band and synchronous readback (wait)");
     start=submits;
     u32 checks=check_calls;
     u8 before=image[0];
     reject_fill=1;
     if (gfx2_draw_fill(s,(GXRect){0,0,1,1},(GXColor){GX_COLOR_INDEX,3}) ||
         gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1) || gfx2_draw_flush(g)!=OS32_ERR_NOSYS ||
-        gfx2_draw_flush(g) || submits!=start+1 || check_calls!=checks+2 || image[0]!=before) return 4;
+        gfx2_draw_flush(g) || submits!=start+1 || check_calls!=checks+2 || image[0]!=before) FAIL("NOSYS discards the unsent queue");
     reject_fill=2;
     if (gfx2_draw_fill(s,(GXRect){0,0,1,1},(GXColor){GX_COLOR_INDEX,7}) ||
-        gfx2_draw_flush(g) || image[0]!=7 || submits!=start+3 || check_calls!=checks+4) return 4;
+        gfx2_draw_flush(g) || image[0]!=7 || submits!=start+3 || check_calls!=checks+4) FAIL("NOSYS discards the unsent queue (retry)");
     reject_fill=0;
     if (gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1) || gfx2_draw_close(g) ||
-        submits!=start+4 || image[0]!=pixels[0] || image[0]==before) return 4;
+        submits!=start+4 || image[0]!=pixels[0] || image[0]==before) FAIL("NOSYS discards the unsent queue (pixels)");
     return 0;
 }
 
@@ -421,12 +422,12 @@ static int scratch_band(void)
 {
     GX *g;
     GXSurface *s;
-    if (gx_enter_wm(&wm,0,&g) || gfx2_draw_screen(g,&s)) return 6;
+    if (gx_enter_wm(&wm,0,&g) || gfx2_draw_screen(g,&s)) FAIL("resident CPU band via service table");
     /* Leave only one opaque pixel in the source and observe its row upload. */
     for (u32 i=0; i<sizeof(image); i++) image[i]=0;
     image[4500]=3;
     if (gfx2_draw_rotated(s,4500,0,s,0) || image[4500]!=3 || locks!=1 ||
-        unlocks!=1 || released!=next_sid || gfx2_draw_close(g)) return 6;
+        unlocks!=1 || released!=next_sid || gfx2_draw_close(g)) FAIL("resident CPU band via service table (release)");
     return 0;
 }
 
@@ -434,15 +435,15 @@ static int stale_close(void)
 {
     GX *g,*b;
     GXSurface *s;
-    if (gx_enter_wm(&wm,0,&g) || gfx2_draw_borrow_display(g,&b) || gfx2_draw_screen(g,&s)) return 11;
+    if (gx_enter_wm(&wm,0,&g) || gfx2_draw_borrow_display(g,&b) || gfx2_draw_screen(g,&s)) FAIL("stale flush still unlocks frees and leaves (setup)");
     cleanup_rc=OS32_ERR_STALE;
     if (gfx2_draw_rotated(s,4500,0,s,0)!=OS32_ERR_STALE ||
-        gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1)) return 11;
+        gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1)) FAIL("stale flush still unlocks frees and leaves (put)");
     u32 left=leaves, before=free_calls, attempts=unlocks;
     ag++;
     if (gfx2_draw_close(g)!=OS32_ERR_STALE || unlocks!=attempts+1 ||
         frees_at_leave!=before+1 || leaves!=left+1 || gfx2_draw_flush(b)!=OS32_ERR_STALE ||
-        gfx2_draw_close(b) || leaves!=left+1) return 11;
+        gfx2_draw_close(b) || leaves!=left+1) FAIL("stale flush still unlocks frees and leaves");
     cleanup_rc=0;
     return 0;
 }
@@ -458,20 +459,20 @@ static int rebind(void)
         gfx2_draw_create(g,1,1,GFX2_FMT_INDEX8,GX_USAGE_CPU,&s) ||
         gfx2_draw_create(g,2,2,GFX2_FMT_INDEX8,GX_USAGE_CPU,&s) ||
         gfx2_draw_put(old,one,pixels,1) || gfx2_draw_flush(b) ||
-        gfx2_draw_put(old,one,pixels,1)) return 12;
+        gfx2_draw_put(old,one,pixels,1)) FAIL("rebind preserves or invalidates GX resources by generation (old surface)");
     u32 before=free_calls, sent=submits, waits=wait_calls, f;
     ag++; draw++; scan=11;
     cleanup_rc=OS32_ERR_STALE;
     if (gx_screen_rebind(g) || free_calls!=before+2 || gfx2_draw_flush(b)!=OS32_ERR_STALE ||
         gfx2_draw_free(old)!=OS32_ERR_STALE || gfx2_draw_screen(g,&s) || s==old ||
-        gx_flush_prior(g,5,ag,&f) || f || submits!=sent || wait_calls!=waits) return 12;
+        gx_flush_prior(g,5,ag,&f) || f || submits!=sent || wait_calls!=waits) FAIL("rebind preserves or invalidates GX resources by generation");
     cleanup_rc=0;
     if (gfx2_draw_put(s,one,pixels,1) || gfx2_draw_flush(g) || submits!=sent+1 ||
-        gfx2_draw_close(b) || gfx2_draw_close(g) || free_calls!=before+2) return 12;
-    if (gx_enter_wm(&wm,0,&g)) return 12;
+        gfx2_draw_close(b) || gfx2_draw_close(g) || free_calls!=before+2) FAIL("rebind preserves or invalidates GX resources by generation (free)");
+    if (gx_enter_wm(&wm,0,&g)) FAIL("rebind preserves or invalidates GX resources by generation (WM enter)");
     gen_rc=OS32_ERR_IO;
     if (gx_screen_rebind(g)!=gen_rc || gfx2_draw_flush(g)!=OS32_ERR_STALE ||
-        gfx2_draw_close(g)) return 12;
+        gfx2_draw_close(g)) FAIL("rebind preserves or invalidates GX resources by generation (WM close)");
     gen_rc=0;
     return 0;
 }
@@ -480,16 +481,16 @@ static int registration(void)
 {
     GX *g,*b;
     GXSurface *s;
-    if (gx_enter_wm(&wm,0,&g) || gfx2_draw_borrow_display(g,&b) || gfx2_draw_screen(g,&s)) return 5;
+    if (gx_enter_wm(&wm,0,&g) || gfx2_draw_borrow_display(g,&b) || gfx2_draw_screen(g,&s)) FAIL("borrowed fence wait without revalidation");
     u32 before=generations, calls=wait_calls;
-    if (gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1) || gfx2_draw_flush(b)) return 5;
+    if (gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1) || gfx2_draw_flush(b)) FAIL("borrowed fence wait without revalidation (flush)");
     wait_rc=OS32_ERR_BUSY;
-    if (gfx2_draw_close(b)!=OS32_ERR_BUSY || wait_calls!=calls+1 || last_wait!=issued) return 5;
+    if (gfx2_draw_close(b)!=OS32_ERR_BUSY || wait_calls!=calls+1 || last_wait!=issued) FAIL("borrowed fence wait without revalidation (wait)");
     wait_rc=0;
     post_wait_gen=ag+1;
     if (gfx2_draw_close(b) || wait_calls!=calls+2 || last_wait!=issued ||
         gfx2_draw_flush(g) || gfx2_draw_put(s,(GXRect){0,0,1,1},pixels,1) ||
-        gfx2_draw_flush(g)!=OS32_ERR_STALE || generations!=before || queries || gfx2_draw_close(g)) return 5;
+        gfx2_draw_flush(g)!=OS32_ERR_STALE || generations!=before || queries || gfx2_draw_close(g)) FAIL("borrowed fence wait without revalidation (close)");
     return 0;
 }
 
@@ -503,50 +504,51 @@ static int layers(void)
     GFX2_VideoOverlayOff off={.h={GFX2_EXT_OVERLAY_OFF,sizeof(off)}};
     if (gx_enter_wm(&wm,0,&owner) || gfx2_draw_borrow_display(owner,&borrow) ||
         gfx2_draw_screen(owner,&screen) ||
-        gfx2_draw_create(owner,1,1,GFX2_FMT_INDEX8,GX_USAGE_REUSE,&s)) return 16;
+        gfx2_draw_create(owner,1,1,GFX2_FMT_INDEX8,GX_USAGE_REUSE,&s)) FAIL("overlay check and execute order (setup)");
     cursor_sid=s->desc.sid;
     for (int i=0; i<2; i++) {
         GX *g=i ? borrow : owner;
         expected=&set.h;
         if (gfx2_draw_put(s,one,pixels,1) || gfx2_draw_flush(g) ||
-            gfx2_draw_put(s,one,pixels,1)) return 16;
+            gfx2_draw_put(s,one,pixels,1)) FAIL("overlay check and execute order (put)");
         events=0;
         set.check=off.check=2;
         if (gfx2_draw_extended(g,NULL,NULL,NULL,&set.h)!=OS32_ERR_INVAL ||
-            gfx2_draw_extended(g,NULL,NULL,NULL,&off.h)!=OS32_ERR_INVAL || events) return 16;
+            gfx2_draw_extended(g,NULL,NULL,NULL,&off.h)!=OS32_ERR_INVAL || events) FAIL("overlay check and execute order");
         set.check=1;
         off.check=0;
         if (gfx2_draw_extended(g,s,NULL,NULL,expected)!=OS32_ERR_INVAL ||
             gfx2_draw_extended(g,NULL,s,NULL,expected)!=OS32_ERR_INVAL ||
             gfx2_draw_extended(g,NULL,NULL,s,expected)!=OS32_ERR_INVAL || events ||
-            gfx2_draw_extended(g,NULL,NULL,NULL,expected)!=OS32_ERR_NOSYS || events!=3) return 16;
+            gfx2_draw_extended(g,NULL,NULL,NULL,expected)!=OS32_ERR_NOSYS || events!=3) FAIL("overlay check and execute order (check)");
         set.check=0;
         events=0;
         if (gfx2_draw_extended(g,NULL,NULL,NULL,expected)!=OS32_ERR_NOSYS ||
-            events!=123 || last_wait!=issued) return 16;
+            events!=123 || last_wait!=issued) FAIL("overlay check and execute order (execute)");
         events=0;
-        if (gfx2_draw_extended(g,NULL,NULL,NULL,expected)!=OS32_ERR_NOSYS || events!=3) return 16;
+        if (gfx2_draw_extended(g,NULL,NULL,NULL,expected)!=OS32_ERR_NOSYS || events!=3) FAIL("overlay check and execute order (second check)");
         if (gfx2_draw_put(s,one,pixels,1) || gfx2_draw_flush(g) ||
-            gfx2_draw_put(s,one,pixels,1)) return 17;
+            gfx2_draw_put(s,one,pixels,1)) FAIL("cursor dispatch order");
         events=0;
         if (gfx2_draw_cursor_image(g,2,screen)!=OS32_ERR_INVAL || events ||
             gfx2_draw_cursor_move(g,2,-8,9)!=OS32_ERR_NOSYS || events!=5 ||
             gfx2_draw_cursor_show(g,2,1)!=OS32_ERR_NOSYS || events!=56 ||
             gfx2_draw_cursor_image(g,2,s)!=OS32_ERR_NOSYS ||
-            events!=56124 || last_wait!=issued) return 17;
+            events!=56124 || last_wait!=issued) FAIL("cursor dispatch order (execute)");
         events=0;
         u32 before=queries;
         wait_rc=OS32_ERR_STALE;
         if (gfx2_draw_put(s,one,pixels,1) ||
             gfx2_draw_extended(g,NULL,NULL,NULL,expected)!=wait_rc ||
-            events!=12 || last_wait!=issued || queries!=before) return 18;
+            events!=12 || last_wait!=issued || queries!=before) FAIL("overlay failed wait stops dispatch");
         wait_rc=0;
         expected=&off.h;
         events=0;
         if (gfx2_draw_extended(g,NULL,NULL,NULL,expected)!=OS32_ERR_NOSYS ||
-            events!=23 || last_wait!=issued) return 18;
+            events!=23 || last_wait!=issued) FAIL("overlay failed wait stops dispatch (retry)");
     }
-    return gfx2_draw_close(borrow) || gfx2_draw_close(owner) ? 16 : 0;
+    if (gfx2_draw_close(borrow) || gfx2_draw_close(owner)) FAIL("overlay check and execute order (close)");
+    return 0;
 }
 
 /* GUI_MODES_DESIGN §2. Source indices and DRAW bytes occupy separate ranges. */
@@ -558,37 +560,38 @@ static int colors(u32 fmt, u32 count)
     GXColor six={GX_COLOR_INDEX,6}, key={GX_COLOR_INDEX,255};
     GXRect one={0,0,1,1}, pair={0,0,2,1};
     if (gx_enter_wm(&wm,0,&g) || gfx2_draw_borrow_display(g,&b) ||
-        gfx2_draw_screen(g,&d)) return 19;
+        gfx2_draw_screen(g,&d)) FAIL("DRAW index colors (screen)");
     g->session.transfer_fmt=fmt;
     g->session.colors=count;
     cpp=fmt==GFX2_FMT_RGB565 ? 2 : 4;
     if (fmt==GFX2_FMT_INDEX8) {
         if (gfx2_draw_palette(b,6,1,&rgb) || g->index_rgb || b->index_rgb ||
-            gfx2_draw_fill(d,one,six) || gx_sync(g) || filled!=6) return 19;
+            gfx2_draw_fill(d,one,six) || gx_sync(g) || filled!=6) FAIL("DRAW index colors (index fill)");
     } else {
         u32 want=cpp==2 ? (0x34>>3)<<11 | (0x98>>2)<<5 | (0xdb>>3) : 0xff3498db;
         u32 initial=cpp==2 ? (14<<11)|(29<<5) : 0xff777700;
         palette_rc=count ? 0 : OS32_ERR_NOSYS;
         if (gfx2_draw_fill(d,one,six) || gx_sync(g) || filled!=initial ||
-            gfx2_draw_palette(b,6,1,&rgb) || !g->index_rgb || b->index_rgb) return 19;
+            gfx2_draw_palette(b,6,1,&rgb) || !g->index_rgb || b->index_rgb) FAIL("DRAW index colors (palette)");
         palette_rc=OS32_ERR_BUSY;
         u32 black=0;
         if (gfx2_draw_palette(g,6,1,&black)!=palette_rc ||
-            gfx2_draw_fill(d,one,six) || gx_sync(g) || filled!=want) return 19;
-        if (gfx2_draw_create(b,2,1,GFX2_FMT_INDEX8,GX_USAGE_CPU,&s)) return 19;
+            gfx2_draw_fill(d,one,six) || gx_sync(g) || filled!=want) FAIL("DRAW index colors (RGB fill)");
+        if (gfx2_draw_create(b,2,1,GFX2_FMT_INDEX8,GX_USAGE_CPU,&s)) FAIL("DRAW index colors (create)");
         image[0]=6; image[1]=255;
         for (u32 i=8;i<16;i++) image[i]=0x55;
-        if (gfx2_draw_copy(d,pair,s,pair,&key) || gx_sync(g)) return 19;
+        if (gfx2_draw_copy(d,pair,s,pair,&key) || gx_sync(g)) FAIL("DRAW index colors (copy)");
         for (u32 i=0;i<cpp;i++) {
-            if (image[8+i]!=(u8)(want>>(8*i)) || image[8+cpp+i]!=0x55) return 19;
+            if (image[8+i]!=(u8)(want>>(8*i)) || image[8+cpp+i]!=0x55) FAIL("DRAW index colors");
             image[8+i]=0;
         }
         GFX2_Composite c={.h={.code=GFX2_EXT_COMPOSITE,.bytes=sizeof(c)},
                           .rule=GFX2_RULE_SRC,.src_kind=GFX2_SRC_SURFACE,.w=1,.hgt=1};
-        if (gfx2_draw_extended(b,d,s,NULL,&c.h)) return 19;
-        for (u32 i=0;i<cpp;i++) if (image[8+i]!=(u8)(want>>(8*i))) return 19;
+        if (gfx2_draw_extended(b,d,s,NULL,&c.h)) FAIL("DRAW index colors (extended)");
+        for (u32 i=0;i<cpp;i++) if (image[8+i]!=(u8)(want>>(8*i))) FAIL("DRAW index colors (extended bytes)");
     }
-    return gfx2_draw_close(b) || gfx2_draw_close(g) ? 19 : 0;
+    if (gfx2_draw_close(b) || gfx2_draw_close(g)) FAIL("DRAW index colors (close)");
+    return 0;
 }
 
 void _start(void)

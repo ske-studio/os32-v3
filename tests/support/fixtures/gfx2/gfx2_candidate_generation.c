@@ -2,6 +2,7 @@
  * failure in the preparation work that current activate performs last. */
 #define _start registry_abi_probe
 #define v1_bridge_rebind abi_probe_rebind
+#include "../fail.h"
 #include "gfx2_backend_reg.c"
 #undef v1_bridge_rebind
 int v1_bridge_rebind(void);
@@ -48,23 +49,23 @@ static int trial(void)
     next.v1 = &next_v1;
     v1[0].v2 = &ops;
     v1[0].shutdown = shutdown;
-    if (gfx2_adapter_register(display_provider_for(&v1[0]), GFX2_AF_ACTIVE)) return 1;
+    if (gfx2_adapter_register(display_provider_for(&v1[0]), GFX2_AF_ACTIVE)) FAIL("probe exit 1");
 
     struct gfx2_adapter *old = gfx2_active();
     old->head[0].scan_sid = 9;
     old->head[0].pend_sid = 17;
     u32 previous;
-    if (gfx2_adapter_gen(old->index, &previous)) return 1;
+    if (gfx2_adapter_gen(old->index, &previous)) FAIL("probe exit 1 generation");
     GfxBackend saved_v1 = *old->v1;
     GfxBackendV2 saved_v2 = *old->be;
     next_ops.abi++;
     if (gfx2_adapter_register(&next, 0) != OS32_ERR_INVAL || gfx2_adapter_get(1) ||
         shutdowns || stop_calls || old->gen != previous ||
-        old->head[0].scan_sid != 9 || old->head[0].pend_sid != 17) return 1;
+        old->head[0].scan_sid != 9 || old->head[0].pend_sid != 17) FAIL("probe exit 1 pending");
     next_ops.abi--;
-    if (gfx2_adapter_register(&next, 0)) return 1;
+    if (gfx2_adapter_register(&next, 0)) FAIL("probe exit 1 next");
     struct gfx2_adapter *candidate = gfx2_adapter_get(1);
-    if (!candidate || candidate->be != &next_ops || candidate->ctx != &new_video) return 1;
+    if (!candidate || candidate->be != &next_ops || candidate->ctx != &new_video) FAIL("probe exit 1 context");
 
     preparation_fault = OS32_ERR_NOSPC;
     if (gfx2_adapter_activate(candidate) != OS32_ERR_NOSPC || gfx2_active() != old ||
@@ -72,22 +73,23 @@ static int trial(void)
         old->gen != previous + 1 || old_gen_at_prepare != old->gen ||
         old->head[0].scan_sid || old->head[0].pend_sid ||
         __builtin_memcmp(old->v1, &saved_v1, sizeof(saved_v1)) ||
-        __builtin_memcmp(old->be, &saved_v2, sizeof(saved_v2))) return 2;
+        __builtin_memcmp(old->be, &saved_v2, sizeof(saved_v2))) FAIL("old registration failure state");
     if (old_seen != 640 || new_seen != 800 || old_video.calls != 1 || new_video.calls != 1)
-        return 4;
+        FAIL("query endpoint identity");
     EXPECTED_RED("K1b candidate failure: rebind NOSPC after old shutdown/detach/gen update");
     EXPECTED_RED("K1b candidate query: old and new head callbacks both reachable during preparation");
 
     preparation_fault = 0;
     if (gfx2_adapter_activate(candidate) || gfx2_active() != candidate ||
-        prepare_calls != 2 || shutdowns != 2) return 3;
+        prepare_calls != 2 || shutdowns != 2) FAIL("replacement generation");
     u32 published;
     GFX2_HeadInfo info;
     if (gfx2_adapter_gen(candidate->index, &published) || published != previous ||
         gfx2_head_info(gfx2_active()->index, 0, &info) || info.w != 800 ||
-        old_video.calls != 2 || new_video.calls != 3) return 3;
+        old_video.calls != 2 || new_video.calls != 3) FAIL("replacement generation (calls)");
     EXPECTED_RED("K1b candidate generation: active replacement keeps the original registration generation");
-    return failed ? 5 : 0;
+    if (failed) FAIL("probe exit 5");
+    return 0;
 }
 
 int memcmp(const void *left, const void *right, unsigned int n)

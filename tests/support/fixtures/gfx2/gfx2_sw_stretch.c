@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "gfx2_sw.h"
 #include "os32_kapi_shared.h"
 static u8 src[2] = {10,20}, dst[4];
@@ -15,12 +16,12 @@ static int probe(void) {
     ex.sv.base=src; ex.sv.pitch=2; ex.sv.fmt=GFX2_FMT_L8;
     ex.dv.base=dst; ex.dv.pitch=4; ex.dv.fmt=GFX2_FMT_L8;
     ex.clip.w=4; ex.clip.h=1;
-    if (gfx2_sw_stretch(&ex,&t) || dst[0]!=10 || dst[1]!=10 || dst[2]!=20 || dst[3]!=20 || t.w!=4) return 1;
+    if (gfx2_sw_stretch(&ex,&t) || dst[0]!=10 || dst[1]!=10 || dst[2]!=20 || dst[3]!=20 || t.w!=4) FAIL("probe exit 1");
     op.flags=GFX2_F_FILTER;
-    if (gfx2_sw_stretch(&ex,&t) || dst[0]!=10 || dst[1]!=13 || dst[2]!=18 || dst[3]!=20) return 2;
+    if (gfx2_sw_stretch(&ex,&t) || dst[0]!=10 || dst[1]!=13 || dst[2]!=18 || dst[3]!=20) FAIL("bilinear pixels");
     ex.clip.x=1; ex.clip.w=2; dst[0]=0; dst[3]=0;
     ex.sv.sync=(GfxSyncCtx *)1; ex.dv.sync=(GfxSyncCtx *)1;
-    if (gfx2_sw_stretch(&ex,&t) || dst[0]!=0 || dst[1]!=13 || dst[2]!=18 || dst[3]!=0 || t.x!=1) return 3;
+    if (gfx2_sw_stretch(&ex,&t) || dst[0]!=0 || dst[1]!=13 || dst[2]!=18 || dst[3]!=0 || t.x!=1) FAIL("probe exit 3");
     return 0;
 }
 void _start(void) { int rc=probe(); __asm__ volatile("int $0x80" : : "a"(1), "b"(rc)); for (;;) {} }

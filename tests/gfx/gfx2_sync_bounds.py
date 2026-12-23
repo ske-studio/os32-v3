@@ -8,4 +8,4 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check('gfx2_sync_bounds', ['sys/hal/gfx/sync/sync_write.c'],
-               {2: 'partial write'})
+               {})

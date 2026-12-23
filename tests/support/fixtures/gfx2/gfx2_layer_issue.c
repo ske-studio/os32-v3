@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "gfx2_backing.c"
 #include "sys/dev/video/geforce/gf_v2.h"
 #include "sys/dev/video/geforce/geforce_module.h"
@@ -111,10 +112,10 @@ static int issue_failure(bool written)
     u32 done = 99, f = 99;
     if (gfx2_submit(0, &op, 1, a->gen, &done, &f) != OS32_ERR_IO || clocks != 1 ||
         packets != (unsigned)written || bad_packet || first_method_word != (written ? 3u : 0u) ||
-        done || marks || kicks || gf_v2_inst.ring.count) return 1;
+        done || marks || kicks || gf_v2_inst.ring.count) FAIL("emit IO or progress");
     if (f || a->fence.reserved || a->fence.issued || a->fence.failed_after ||
         a->fence.failed_upto != 1 || a->state != GFX2_AD_LOST || stops != 1 ||
-        gfx2_surfs[0].last_write != 1 || gfx2_surfs[0].state != GFX2_ST_LOST) return 2;
+        gfx2_surfs[0].last_write != 1 || gfx2_surfs[0].state != GFX2_ST_LOST) FAIL("failed issue fence");
     return 0;
 }
 
@@ -127,7 +128,7 @@ static int prefix_before_packet(void)
     if (gfx2_submit(0, ops, 2, a->gen, &done, &f) != OS32_ERR_IO ||
         clocks != 3 || packets != 6 || bad_packet || marks != 1 || kicks || stops != 1 ||
         done != 1 || f != 1 || a->fence.issued != 1 || a->fence.reserved ||
-        gfx2_surfs[0].last_write != 1 || gfx2_surfs[1].last_write != 2) return 3;
+        gfx2_surfs[0].last_write != 1 || gfx2_surfs[1].last_write != 2) FAIL("unissued packet replaced prefix fence");
     return 0;
 }
 
@@ -142,7 +143,7 @@ static int completed_prefix(void)
         gfx2_fence_wait(0, f, 10) != OS32_ERR_IO || a->state != GFX2_AD_LOST ||
         a->fence.completed != 1 || gfx2_fence_wait(0, 1, 10) ||
         gfx2_fence_wait(0, 2, 10) != OS32_ERR_STALE ||
-        gfx2_surfs[0].state == GFX2_ST_LOST || gfx2_surfs[1].state != GFX2_ST_LOST) return 4;
+        gfx2_surfs[0].state == GFX2_ST_LOST || gfx2_surfs[1].state != GFX2_ST_LOST) FAIL("completed prefix lost");
     return 0;
 }
 

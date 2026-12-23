@@ -34,12 +34,7 @@ def verify(config):
 
     run_host("gf_display_data", [
         "sys/dev/video/geforce/edid.c", "sys/dev/video/geforce/tv_data.c",
-    ], {
-        1: "EDID base", 2: "CTA timings", 3: "EDID rejection",
-        4: "TV enumeration", 5: "TV timing", 6: "TV state",
-        7: "CTV coefficients", 8: "TV filter coefficients", 9: "TV rejection",
-        11: "service wiring",
-    }, gc_sections=True, cflags=[
+    ], {}, gc_sections=True, cflags=[
         "-fdata-sections", "-Ibuild/out/geforce", "-Isys/platform/pc98/video/geforce",
     ])
 

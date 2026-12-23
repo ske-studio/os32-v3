@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path("tools").resolve()))
 from host_image import open_image
 from mkmod import Elf
 from mkpkg import read_pkg
+from root_pair import bind_module
 
 
 def files(image):
@@ -88,6 +89,8 @@ def verify(config):
         raise Failure("product build ID mismatch")
     print("product build ID", kernel_id.decode())
     expected = {name: digest(extract(root, iso_name)) for name, iso_name in files(root).items()}
+    pair = Elf((hdd / "PRODUCT.ELF").read_bytes(), "ppc-powermac").symbol("pm_distribution_pair")["value"]
+    expected["/boot/sqlite.mod"] = digest(bind_module((product / "sqlite.mod").read_bytes(), pair))
     expected["/boot/splash.osri"] = digest(Path("assets/splash/splash.osri").read_bytes())
     expected["/db/fep_m.db"] = digest((hdd / "FEP.DB").read_bytes())
     _, normal2 = read_pkg(Path("packages/NORMAL2.PKG"))

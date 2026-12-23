@@ -182,7 +182,7 @@ Tier との口は 2026-12-20 取り下げ。現行の契約は「縮め」§2「
 |H2a|sys/dev/net/e82557/e82557_regs.h 変更30|RFD23・DMAサイズ、G後|
 |H2b|sys/dev/net/e82557/e82557_desc.c 変更100|ring初期化/周回/回収、H2a後|
 |H2c|sys/dev/net/e82557/e82557.c 変更60|DMA領域確保・境界検証、H2b後|
-|H3|sys/platform/powermac/nic_gem.c 変更120|GEM の fg_service 結線と4枠経路のadmission拡大、G/W2後（改め: G1 の実装で設計者が決めたこと を見る）|
+|H3|sys/dev/net/gem/nic_gem.c 変更120|GEM の fg_service 結線と4枠経路のadmission拡大、G/W2後（改め: G1 の実装で設計者が決めたこと を見る）|
 |H3 試験|gem-adapter-host: `gem_adapter_host.c (旧版 fdfc9d80457b)` の `_start()`|公開 credit から満杯・解放・wrap を検証し、23 枠の受入を別に置く。tick 側 RX 所有を維持|
 |I|net/bulk_work.c 新180|io_slice_begin/idle_work・bulk自身の再入guard、B1/B2/H/E0cとio-tier A1・A3・T1・T2後、LAN専有|
 |J|fs/hostsvc/hostsvc.c 新380|VFS OPEN・fg_service/RXを回す共通FG1待ち、I/G1とio-tier A1・A3・T1・T2およびAC-CTX受入後|
@@ -325,7 +325,7 @@ int (*fg_service)(struct io_slice *slice);
 |A → C/Cw/K|tools/host_bulk.py、tools/host_bulk_io.py、tools/host_fs_meta.py|台帳、fd worker と完了 queue、META の再提示|
 |G → G1|sys/net/nic.h、sys/dev/net/ne2000/nic_lgy98.c、sys/dev/net/ne2000/ne2000.c|容量・slice 口、実 BH。82557 の共有 poll は G1、GEM は H3 に改める（改め: G1 の実装で設計者が決めたこと を見る）|
 |E0a・H1 → E0b → E0c|sys/net/link.h、sys/net/link.c、sys/net/nic.c|前景の所有と固定順。nic_dispatch の実体と b04_boot_lifetime の起動試験を更新（改め: E0b の欠けの補い・E0c のレビューで決めたこと を見る）|
-|G → H1/H2/H2n/H3|sys/net/nic_rx.c、sys/dev/net/e82557/{e82557_regs.h,e82557_desc.c,e82557.c,nic_e82557.c}、上記 NE2K、sys/platform/powermac/nic_gem.c|各段の実容量、GEM は tests/support/fixtures/nic_dispatch/dispatch.c に満杯・wrap 追加（改め: E0b の欠けの補い・E0c のレビューで決めたこと を見る）|
+|G → H1/H2/H2n/H3|sys/net/nic_rx.c、sys/dev/net/e82557/{e82557_regs.h,e82557_desc.c,e82557.c,nic_e82557.c}、上記 NE2K、sys/dev/net/gem/nic_gem.c|各段の実容量、GEM は tests/support/fixtures/nic_dispatch/dispatch.c に満杯・wrap 追加（改め: E0b の欠けの補い・E0c のレビューで決めたこと を見る）|
 |G1/H2/H3 → E|sys/net/link.c|2026-12-20 取り下げ。縮め §2 の OPEN で固定する C を使う|
 |B・E0 → D/E|sys/net/link_rx.inc、sys/net/link.c|新 op 検証、失効、制御優先と bulk の最低機会|
 |C/K → F|tools/host_agent.py、tools/host_services.py|受信 dispatch、worker 完了、通知優先|
@@ -342,7 +342,7 @@ int (*fg_service)(struct io_slice *slice);
 |M0 → E0/G1 → H → I/J|sys/net/nic.c（計測・FG 所有・共有 poll・予約・周回）、sys/net/rx_work.c（計測・先頭 take）、sys/net/link_rx.inc（計測・H1 admission・D dispatch）。同一ファイルでは H1 後に D|
 |M0 → E0 → D/E|sys/net/link.c（dispatch/コピー観測点と所有）、sys/net/nic_rx.c は M0 のコピー観測 → H1 の queue。sys/kern/idle_work.c と sys/kern/io_work.c は M0 の idle/yield 計測 → I の登録試験|
 |M0|sys/include/kdebug_measure.h、sys/kern/kdebug/kdebug_module.c、sys/kern/module/kdebug_call.c が測定構成の入口。tools/host_rshell.py、userland/shell/rshell_lan.c、userland/gshell/src/gserial_link.rs、userland/gshell/src/wm.rs に連番経路。IRQ 入口・出口は既存 tick probe と区間端を共有|
-|G/W2 → G1 → H|docs/decisions/ARCH_COMPAT_CONTRACT.md は G/W2。sys/net/nic.h は G→G1。sys/platform/powermac/nic_gem.c と sys/dev/net/gem/ の共有 FG は H3 に改める、tools/ppc/link_sh_run.py は H3。sys/dev/net/e82557/{nic_e82557.c,e82557.c,e82557_desc.c} は G1→H2。ne2000.c は G1→H2n|
+|G/W2 → G1 → H|docs/decisions/ARCH_COMPAT_CONTRACT.md は G/W2。sys/net/nic.h は G→G1。sys/dev/net/gem/nic_gem.c と sys/dev/net/gem/ の共有 FG は H3 に改める、tools/ppc/link_sh_run.py は H3。sys/dev/net/e82557/{nic_e82557.c,e82557.c,e82557_desc.c} は G1→H2。ne2000.c は G1→H2n|
 |L → M|L で netcd の両機種 BREAD を CALL 経由で試験してから M で raw 起動を外す。tools/host_agent.py は F→L の CD 試験→M|
 
 未決のユーザー判断は0件。実機の速度と遅延、DMA 容量と IF/EE 復元の実証は実装段の受入事項。
@@ -554,15 +554,9 @@ while (fg_rx_left && packet_count < GEM_RX_SLOTS) {
     else if (rc != GEM_AGAIN || g->rx_head == head) break;
 }
 fg_rx_left = 0;
-#ifdef KBOOT_GEM_RX_DIAG
-observe_poll(g);
-#endif
 return IO_MORE;                                 // G1・実験 D の契約
 lost:
 packet_head = packet_count = fg_rx_left = 0;
-#ifdef KBOOT_GEM_RX_DIAG
-observe_poll(NULL);
-#endif
 return IO_MORE;
 ```
 
@@ -588,7 +582,7 @@ return IO_MORE;
 |ファイル|行数・対象|
 |---|---|
 |sys/net/{nic.c,rx_work.c,rx_work.h}|計 15、共有 demux の初期化統合・strict 削除|
-|sys/platform/powermac/nic_gem.c、tools/ppc/link_sh_run.py|約 65＋4、共有入口・容量・診断の符号化と復号|
+|sys/dev/net/gem/nic_gem.c、tools/ppc/link_sh_run.py|約 65＋4、共有入口・容量・診断の符号化と復号|
 |tests/support/fixtures/nic_dispatch/dispatch.c、tests/registry.toml|約 110＋15、模型時計・FIFO・IRQ・再開の観測と変異。lan_nic_fg の local でも同じ模型と変異を実行し、週次 nic_dispatch は PM が照合|
 |tests/support/fixtures/{lgy_irq/device,e82557_irq/model}.c、対応する模型の変異登録|両装置の期限超過時の引取り・take 判定を追加|
 |docs/decisions/network/LAN_BULK_DESIGN.md|約 75、本節と上記 2 行の参照|

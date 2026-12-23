@@ -11,8 +11,7 @@ if __name__ == "__main__":
     host_check(
         "gfx2_mpeg_iq",
         ["userland/lib/gfx/v2/mpeg_iq.c"],
-        {1: "intra DC", 2: "inter sign", 3: "saturation order",
-         4: "extremes", 5: "negative even tail", 6: "negative odd tail"},
+        {},
         cflags=("-isystem", str(Path(os.environ.get("CROSS_DIR", "/home/hight/opt/cross")) /
                                 "i386-elf/include")),
     )

@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "userland/lib/gfx/v2/gx_internal.h"
 #include "os32_gfx2_video.h"
 
@@ -91,48 +92,48 @@ static int exercise(int wm_path,int blit)
     owner.screen=&dst;
     queue=(struct gx_queue){0};
     events=pixel=wait_rc=0;
-    if (gfx2_draw_borrow_display(&owner,&b)) return 1;
+    if (gfx2_draw_borrow_display(&owner,&b)) FAIL("owner queue setup");
     upload.check=0;
     if (gx_enqueue(&owner,(GFX2_Op){.op=GFX2_OP_FILL},NULL,0) ||
-        gfx2_video_upload(b,&upload) || events!=123) return 5;
+        gfx2_video_upload(b,&upload) || events!=123) FAIL("borrowed video order");
     events=pixel=0;
     for (u32 i=0; i<GFX2_MAX_CMDS; i++)
-        if (gx_enqueue(&owner,(GFX2_Op){.op=GFX2_OP_FILL},NULL,0)) return 1;
+        if (gx_enqueue(&owner,(GFX2_Op){.op=GFX2_OP_FILL},NULL,0)) FAIL("owner queue setup (enqueue)");
 
     GX other=owner;
     other.owner=&other;
     dst.gx=&other;
     args.check=upload.check=0;
-    if (gfx2_video_blit(b,&dst,&args)!=OS32_ERR_INVAL || events) return 2;
+    if (gfx2_video_blit(b,&dst,&args)!=OS32_ERR_INVAL || events) FAIL("video handle validation");
     other.closed=1;
-    if (gfx2_video_blit(b,&dst,&args)!=OS32_ERR_STALE || events) return 2;
+    if (gfx2_video_blit(b,&dst,&args)!=OS32_ERR_STALE || events) FAIL("video handle validation (closed owner)");
     dst.gx=&owner;
     args.check=upload.check=2;
     if (gfx2_video_upload(b,NULL)!=OS32_ERR_INVAL ||
         gfx2_video_blit(b,&dst,NULL)!=OS32_ERR_INVAL ||
         gfx2_video_upload(b,&upload)!=OS32_ERR_INVAL ||
-        gfx2_video_blit(b,&dst,&args)!=OS32_ERR_INVAL || events) return 2;
+        gfx2_video_blit(b,&dst,&args)!=OS32_ERR_INVAL || events) FAIL("video handle validation (invalid arguments)");
 
     args.check=upload.check=1;
-    if (gfx2_video_upload(b,&upload) || events!=3 || upload.h.code!=99) return 3;
+    if (gfx2_video_upload(b,&upload) || events!=3 || upload.h.code!=99) FAIL("video check without sync");
     events=0;
-    if (gfx2_video_blit(b,&dst,&args) || events!=3) return 3;
+    if (gfx2_video_blit(b,&dst,&args) || events!=3) FAIL("video check without sync (blit)");
     events=0;
-    if (gfx2_draw_flush(&owner) || events!=1 || queue.count) return 1;
+    if (gfx2_draw_flush(&owner) || events!=1 || queue.count) FAIL("owner queue setup (flush)");
     events=0;
     dst.gx=b;
-    if (gfx2_video_blit(&owner,&dst,&args) || events!=3) return 3;
+    if (gfx2_video_blit(&owner,&dst,&args) || events!=3) FAIL("video check without sync (owner)");
     dst.gx=&owner;
 
     args.check=upload.check=0;
     events=0;
     wait_rc=OS32_ERR_IO;
-    if (gfx2_video_upload(b,&upload)!=OS32_ERR_IO || events!=2) return 4;
+    if (gfx2_video_upload(b,&upload)!=OS32_ERR_IO || events!=2) FAIL("failed wait stops video");
     events=0;
-    if (gfx2_video_blit(b,&dst,&args)!=OS32_ERR_IO || events!=2) return 4;
+    if (gfx2_video_blit(b,&dst,&args)!=OS32_ERR_IO || events!=2) FAIL("failed wait stops video (blit)");
     events=wait_rc=0;
     int rc=blit ? gfx2_video_blit(b,&dst,&args) : gfx2_video_upload(b,&upload);
-    if (rc || events!=23 || pixel!=(blit ? 2 : 1)) return 5;
+    if (rc || events!=23 || pixel!=(blit ? 2 : 1)) FAIL("borrowed video order (pixels)");
     return 0;
 }
 

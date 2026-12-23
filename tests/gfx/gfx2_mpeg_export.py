@@ -109,11 +109,7 @@ def run_child(work, packed, product, version, count, symbols):
                   for name in ("enter", "screen", "close"))
         + '.section .note.GNU-stack,"",@progbits\n')
     run_host("gfx2_mpeg_child", [str(embed), str(binder)],
-             {1: "MPEG child bind or slot 0 init", 2: "MPEG probe slot 125 call",
-              3: "unexpected product MPEG bind outcome", 4: "slot 0 side effects",
-              5: "borrow display", 6: "client during borrow", 7: "destroy borrowed screen",
-              8: "default screen clip", 9: "retain borrow after NOSPC", 10: "retry detach",
-              11: "owner survives detach", 12: "expired screen info", 13: "borrow during client"}, gc_sections=True,
+             {}, gc_sections=True,
              cflags=("-Wl,-e,child_start", f"-DPRODUCT_EXPORT_VERSION={version}",
                      f"-DPRODUCT_EXPORT_COUNT={count}"))
 

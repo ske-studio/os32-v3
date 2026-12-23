@@ -13,7 +13,6 @@ import tarfile
 import tempfile
 
 from tests.support.media import PPC, PPC_MAKE
-from tests.support.product import sqlite_directory
 from tests.support.tracked import copy_inputs
 
 
@@ -154,7 +153,6 @@ def observe(root, tracked, declared_only=False):
             cross = root / ".external-toolchain"
             flags += [f"CROSS_DIR={cross}", "-o", str(cross / "i386-elf/lib/libc.a")]
         goals = ["all", "pc98-dev-iso" if config == "pc98" else "private-iso"] + (["kernel-r1"] if config == "pc98" else [])
-        sqlite_directory(config, root, make_args=make_args)
         proc = subprocess.run(["make", "-j1", "--trace", "-kBnp", *make_args, *flags, *goals],
                               cwd=root, capture_output=True, text=True, errors="replace")
         if declared_only and proc.returncode:

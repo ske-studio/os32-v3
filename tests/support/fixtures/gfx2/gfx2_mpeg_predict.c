@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "userland/lib/gfx/v2/mpeg_int.h"
 
 static int halves(void)
@@ -7,11 +8,11 @@ static int halves(void)
     struct mpeg_plan p = {.cmd=&cmd, .part={{1, {
         {{a,3,2,2,1,0},0,1,1}, {{q,2,2,2,1,0},0,0,0}
     }}}};
-    if (mpeg_predict(&p,0,0) != 0) return 1;
+    if (mpeg_predict(&p,0,0) != 0) FAIL("half sample");
     p.part[0].count = 2;
-    if (mpeg_predict(&p,0,0) != 1) return 1;
+    if (mpeg_predict(&p,0,0) != 1) FAIL("half sample (two taps)");
     a[4] = 2;
-    if (mpeg_predict(&p,0,0) != 2) return 2;
+    if (mpeg_predict(&p,0,0) != 2) FAIL("average");
 
     p.part[0].count = 1;
     struct mpeg_tap *t = &p.part[0].tap[0];
@@ -19,14 +20,15 @@ static int halves(void)
     a[1] = 12;
     a[3] = 20;
     t->dy = 0;
-    if (mpeg_predict(&p,0,0) != 9) return 1;
+    if (mpeg_predict(&p,0,0) != 9) FAIL("half sample (horizontal)");
     t->dx = 0;
     t->dy = 1;
-    if (mpeg_predict(&p,0,0) != 13) return 1;
+    if (mpeg_predict(&p,0,0) != 13) FAIL("half sample (vertical)");
     t->dx = t->dy = -1;
-    if (mpeg_predict(&p,0,0) != 5) return 3;
+    if (mpeg_predict(&p,0,0) != 5) FAIL("edge");
     t->dx = t->dy = 1;
-    return mpeg_predict(&p,1,1) != 2 ? 3 : 0;
+    if (mpeg_predict(&p,1,1) != 2) FAIL("edge (corner)");
+    return 0;
 }
 
 static int fields(void)
@@ -40,10 +42,11 @@ static int fields(void)
     for (cmd.dct = 0; cmd.dct <= 1; ++cmd.dct)
         if (mpeg_predict(&p,0,0) != 31 || mpeg_predict(&p,0,1) != 31 ||
             mpeg_predict(&p,0,2) != 42 || mpeg_predict(&p,0,3) != 53 ||
-            mpeg_predict(&p,0,4) != 42) return 4;
+            mpeg_predict(&p,0,4) != 42) FAIL("field");
     cmd.picture = GFX2_MPEG_PICTURE_BOTTOM;
     cmd.dct = GFX2_MPEG_DCT_FIELD;
-    return mpeg_predict(&p,0,3) != 42 ? 4 : 0;
+    if (mpeg_predict(&p,0,3) != 42) FAIL("field (odd)");
+    return 0;
 }
 
 static int split(void)
@@ -65,7 +68,7 @@ static int split(void)
             u32 y = 2*b + cmd.picture-1;
             /* At x=2 the two pairs contribute (5,49) and (-2,48) plus 6b. */
             if (mpeg_predict(&p,2,y-2) != 6*(b-1)+27 ||
-                mpeg_predict(&p,2,y) != 6*b+23) return 5;
+                mpeg_predict(&p,2,y) != 6*b+23) FAIL("split");
         }
     }
     return 0;
@@ -79,15 +82,16 @@ static int dual(void)
     struct mpeg_plan p = {.cmd=&cmd, .rows=16, .part={
         {2,{{v,0,0,0},{w,1,2,0}}}, {2,{{v,1,2,0},{w,0,0,0}}}
     }};
-    if (mpeg_predict(&p,0,0) != 32 || mpeg_predict(&p,0,1) != 26) return 6;
+    if (mpeg_predict(&p,0,0) != 32 || mpeg_predict(&p,0,1) != 26) FAIL("dual prime");
     cmd.dct = GFX2_MPEG_DCT_FIELD;
     cmd.picture = GFX2_MPEG_PICTURE_TOP;
     a[0] = 14;
-    if (mpeg_predict(&p,0,0) != 34) return 6;
+    if (mpeg_predict(&p,0,0) != 34) FAIL("dual prime (first)");
     cmd.picture = GFX2_MPEG_PICTURE_BOTTOM;
     p.part[0] = p.part[1];
     q[0] = 40;
-    return mpeg_predict(&p,0,1) != 31 ? 6 : 0;
+    if (mpeg_predict(&p,0,1) != 31) FAIL("dual prime (second)");
+    return 0;
 }
 
 static int views(void)
@@ -97,13 +101,14 @@ static int views(void)
     Block cmd = {.pred=GFX2_MPEG_PRED_FRAME};
     struct mpeg_plan p = {.cmd=&cmd, .part={{1, {{{uv,5,2,2,2,0},0,0,0}}}}};
     struct mpeg_tap *t = &p.part[0].tap[0];
-    if (mpeg_predict(&p,1,1) != 7) return 7;
+    if (mpeg_predict(&p,1,1) != 7) FAIL("NV12");
     t->src.byte = 1;
-    if (mpeg_predict(&p,1,1) != 8) return 7;
+    if (mpeg_predict(&p,1,1) != 8) FAIL("NV12 (V component)");
     t->src = (struct mpeg_view){wide,32,32,1,1,0};
-    if (mpeg_predict(&p,16,0) != 19) return 8;
+    if (mpeg_predict(&p,16,0) != 19) FAIL("coded width");
     t->dx = 2;
-    return mpeg_predict(&p,16,0) != 83 ? 8 : 0;
+    if (mpeg_predict(&p,16,0) != 83) FAIL("coded width (shifted)");
+    return 0;
 }
 
 void _start(void)

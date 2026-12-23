@@ -8,4 +8,4 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check('gfx2_sw_fill', ['sys/hal/gfx/v2/sw_fill.c'],
-               {2: 'fill pixels'})
+               {})

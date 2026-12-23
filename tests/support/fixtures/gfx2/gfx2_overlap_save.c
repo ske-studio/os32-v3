@@ -1,4 +1,5 @@
 #define GFX2_WIDE_SYNC
+#include "../fail.h"
 #include "pixel_surface.h"
 
 static u8 rows[5][8];
@@ -28,9 +29,9 @@ static int vertical(void)
                   .sh=4, .dh=4, .rop=GFX2_ROP_SRCCOPY};
     for (int reverse = 0; reverse < 2; ++reverse) {
         for (u32 y=0; y<5; ++y) for (u32 x=0; x<8; ++x) rows[y][x]=8*y+x;
-        if (submit(&op, 1)) return 1;
+        if (submit(&op, 1)) FAIL("probe exit 1");
         for (u32 y=0; y<4; ++y) for (u32 x=0; x<8; ++x)
-            if (rows[y+!reverse][x] != (y+reverse)*8+x) return 2;
+            if (rows[y+!reverse][x] != (y+reverse)*8+x) FAIL("backing row direction");
         op.src = high;
         op.dst = low;
     }
@@ -43,15 +44,15 @@ static int vertical(void)
         if (alpha) { ops[1].op=GFX2_OP_ALPHA; ops[1].rop=0; ops[1].fg.x=255; }
         u32 gray[256];
         for (u32 i=0; i<256; ++i) gray[i]=0x010101u*i;
-        if (gfx2_palette(device->index, 0, 256, gray)) return 1;
+        if (gfx2_palette(device->index, 0, 256, gray)) FAIL("probe exit 1 palette");
         kmemset(rows, 0x11, sizeof(rows));
         deny_alloc=1;
-        if (submit(ops,2)!=OS32_ERR_NOSPC) return 3;
-        for (u32 i=0; i<sizeof(rows); ++i) if (((u8 *)rows)[i]!=0x11) return 3;
+        if (submit(ops,2)!=OS32_ERR_NOSPC) FAIL("scratch failure before issue");
+        for (u32 i=0; i<sizeof(rows); ++i) if (((u8 *)rows)[i]!=0x11) FAIL("scratch failure before issue (vertical bytes)");
         deny_alloc=0;
-        if (submit(ops,2)) return 4;
+        if (submit(ops,2)) FAIL("snapshot after preceding fill (submit)");
         for (u32 y=0; y<5; ++y) for (u32 x=0; x<8; ++x)
-            if (rows[y][x] != (y<3 ? 0x72 : 0x11)) return 4;
+            if (rows[y][x] != (y<3 ? 0x72 : 0x11)) FAIL("snapshot after preceding fill");
     }
     return 0;
 }
@@ -62,20 +63,20 @@ static int horizontal(void)
     GFX2_Op op={.op=GFX2_OP_COPY,.rop=GFX2_ROP_SRCCOPY,.src=sid,.dst=sid,
                 .dx=1,.sw=WIDTH-1,.dw=WIDTH-1,.sh=1,.dh=1};
     GfxSyncCtx direct={GFXSYNC_DIRECT};
-    if (gfx2_sync_publish(device->kind,0,&direct)) return 5;
+    if (gfx2_sync_publish(device->kind,0,&direct)) FAIL("wide horizontal overlap (publish)");
     op.sw=op.dw=4096;
-    if (submit(&op,1) || writes!=1) return 5;
+    if (submit(&op,1) || writes!=1) FAIL("wide horizontal overlap (first write)");
     op.sw=op.dw=WIDTH-1;
     for (int kind=0; kind<3; ++kind) {
         for (u32 i=0;i<WIDTH;++i) wide[i]=0xff000000u+i;
         if (kind==1) { op.flags=GFX2_F_SRCKEY; op.skey.v=op.skey.x=0xff000003u; }
         if (kind==2) { op.flags=0; op.skey.v=op.skey.x=0; op.rop=0x66; }
         writes=0;
-        if (submit(&op,1) || (kind==0 && writes!=2)) return 5;
+        if (submit(&op,1) || (kind==0 && writes!=2)) FAIL("wide horizontal overlap");
         for (u32 i=1;i<WIDTH;++i) {
             u32 old=0xff000000u+i, src=old-1;
             u32 want=kind==2 ? old^src : kind==1 && i==4 ? old : src;
-            if (wide[i]!=want) return 5;
+            if (wide[i]!=want) FAIL("wide horizontal overlap (pixels)");
         }
     }
     return 0;
@@ -96,25 +97,25 @@ static int mask_overlap(void)
     kmemset(dst, 0x11, sizeof(dst));
     kmemset(src, 0xa5, sizeof(src));
     deny_alloc = 1;
-    if (submit(ops, 2) != OS32_ERR_NOSPC) return 3;
+    if (submit(ops, 2) != OS32_ERR_NOSPC) FAIL("scratch failure before issue (mask submit)");
     for (u32 y = 0; y < HEIGHT; ++y)
         for (u32 x = 0; x < PITCH; ++x)
-            if (dst[y][x] != 0x11) return 3;
+            if (dst[y][x] != 0x11) FAIL("scratch failure before issue (mask bytes)");
     deny_alloc = 0;
-    if (submit(ops, 2)) return 6;
+    if (submit(ops, 2)) FAIL("overlapping mask after preceding fill (submit)");
     for (u32 y = 0; y < HEIGHT; ++y)
         for (u32 x = 0; x < PITCH; ++x) {
             u8 want = 0x11;
             if (y && x >= 1 && x <= 12) want = x == 8 ? 0 : 0xa5;
-            if (dst[y][x] != want) return 6;
+            if (dst[y][x] != want) FAIL("overlapping mask after preceding fill");
         }
     return 0;
 }
 
 void _start(void)
 {
-    int rc=start_provider();
-    if (!rc) rc=vertical();
+    if (start_provider()) FAIL("probe exit 1 provider");
+    int rc=vertical();
     if (!rc) rc=mask_overlap();
     if (!rc) rc=horizontal();
     __asm__ volatile("int $0x80" : : "a"(1), "b"(rc));

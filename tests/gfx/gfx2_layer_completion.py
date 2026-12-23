@@ -16,10 +16,7 @@ def verify(config):
             "sys/hal/gfx/v2/surface.c", "sys/kern/kstring_c.c",
             "sys/dev/video/geforce/gf_v2_fence.c",
         ],
-        {
-            1: "GF fault observation",
-            2: "confirmed DRAW precedes scan failure",
-        },
+        {},
         gc_sections=True,
         cflags=("-Wl,--wrap=gfx2_surf_state_set",),
     )

@@ -12,6 +12,8 @@ extern int pm_cd_bank, pm_cd_target;
 extern u32 pm_root_partition;
 int pm_root_select(void);
 void pm_ide_boot(void);
+void pm_cd_boot(void);
 #else
 static inline void pm_ide_boot(void) {}
+static inline void pm_cd_boot(void) {}
 #endif

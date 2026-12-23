@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "mode_endpoint.h"
 #include "lease_endpoint.h"
 #include "expected_red.h"
@@ -34,7 +35,7 @@ static int trial(void)
     struct lease_authority auth = {space.owner, LEDGER_SF_CIRRUS, LEDGER_ROLE_DISPLAY};
     struct lease_view view;
     if (lease_acquire(&space, &auth, &ref, 1, LEDGER_PERM_RW, &view) ||
-        !view.token || !ptes[0]) return 1;
+        !view.token || !ptes[0]) FAIL("probe exit 1");
     const u32 old_pte = ptes[0];
     adapter.restore_on_leave = 1;
     scan_changed = observe_publication;
@@ -43,18 +44,18 @@ static int trial(void)
     wait_rc = OS32_ERR_NOSPC;
     if (gfx2_mode_set(0, 0, 1, 2, NEXT_SCAN) != OS32_ERR_NOSPC || issues || publications ||
         unmaps || space.leases[0].token != view.token || ptes[0] != old_pte ||
-        !adapter.restore_on_leave || ledger_surfaces[0].lease_count != 1) return 2;
+        !adapter.restore_on_leave || ledger_surfaces[0].lease_count != 1) FAIL("reservation preserves live lease");
     wait_rc = 0;
     if (gfx2_mode_set(0, 0, 1, 2, NEXT_SCAN) || issues != 1 || publications != 1 ||
-        adapter.head[0].scan_sid != NEXT_SCAN || restores_at_publication) return 3;
+        adapter.head[0].scan_sid != NEXT_SCAN || restores_at_publication) FAIL("single mode issue scan");
     if (token_at_publication != view.token || pte_at_publication != old_pte ||
-        leases_at_publication != 1 || unmaps) return 4;
+        leases_at_publication != 1 || unmaps) FAIL("old lease at publication");
     EXPECTED_RED("K1c packed grant: product publishes with old DISPLAY token and PTE live");
 
     if (lease_release(&space, view.token) || space.leases[0].token || ptes[0] ||
         ledger_surfaces[0].lease_count || unmaps != 1 || issues != 2 || publications != 2 ||
         adapter.head[0].scan_sid != OLD_SCAN ||
-        gfx2_active()->restore_on_leave || restore_calls != 1) return 3;
+        gfx2_active()->restore_on_leave || restore_calls != 1) FAIL("single mode issue");
     EXPECTED_RED("K1c packed grant: releasing final old DISPLAY invokes normal restore");
     return 0;
 }

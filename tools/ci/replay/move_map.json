@@ -584,10 +584,6 @@
     "to": "sys/conf/features/pcm.mk"
   },
   {
-    "from": "build/features/sqlite-static.mk",
-    "to": "sys/conf/features/sqlite-static.mk"
-  },
-  {
     "from": "build/features/sqlite.mk",
     "to": "sys/conf/features/sqlite.mk"
   },
@@ -4976,10 +4972,6 @@
     "to": "sys/kern/sqlite_outer.c"
   },
   {
-    "from": "kernel/sqlite_static.c",
-    "to": "sys/kern/sqlite_static.c"
-  },
-  {
     "from": "kernel/sys.c",
     "to": "sys/kern/sys.c"
   },
@@ -6253,11 +6245,11 @@
   },
   {
     "from": "platform/powermac/nic_gem.c",
-    "to": "sys/platform/powermac/nic_gem.c"
+    "to": "sys/dev/net/gem/nic_gem.c"
   },
   {
     "from": "platform/powermac/nic_gem.h",
-    "to": "sys/platform/powermac/nic_gem.h"
+    "to": "sys/dev/net/gem/nic_gem.h"
   },
   {
     "from": "platform/powermac/of_loader.c",

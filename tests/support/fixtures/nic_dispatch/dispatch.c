@@ -3,13 +3,13 @@
 /* LAN_BULK_DESIGN 追記 (2026-12-19) E0・N1・N3、確定 (E0b・E0k の取り下げ) */
 #include "sys/net/nic.h"
 #include "sys/net/rx_work.h"
-#include "sys/platform/powermac/nic_gem.h"
+#include "sys/dev/net/gem/nic_gem.h"
 #include "sys/dev/net/gem/gem.h"
 #include "sys/dev/net/ne2000/ne2000.h"
 #include "sys/dev/net/ne2000/lgy98.h"
 #include "sys/dev/net/e82557/e82557_module.h"
 #include "io.h"
-#include "sys/platform/powermac/nic_gem.c"
+#include "sys/dev/net/gem/nic_gem.c"
 
 unsigned model_if = 1;
 volatile u32 kctx_irq_depth;
@@ -348,6 +348,8 @@ static int expired_demux(void)
 
 int exercise(int gem)
 {
+    static const struct GemWhere where = { pm_lan_running_gem };
+    nic_gem_attach(0, &where);
     if (gem == 2) return gem_fifo();
     struct rx_work_budget b;
     rx_work_begin(&b, 1);

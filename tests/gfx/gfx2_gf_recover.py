@@ -14,5 +14,5 @@ if __name__ == "__main__":
         "sys/dev/video/geforce/gf_v2_gart.c",
         "sys/dev/video/geforce/instmem.c",
         "sys/hal/gfx/v2/modeset.c",
-    ], {1: "gf recover"}, gc_sections=True,
+    ], {}, gc_sections=True,
                cflags=['-fdata-sections'])

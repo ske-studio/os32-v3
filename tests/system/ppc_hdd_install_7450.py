@@ -5,7 +5,7 @@ import sys
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.support.media import main
+from tests.support.media import main, ppc_output
 from tests.support.ppc_hdd_install import build_media, install_disk, verify_disk
 
 CPU = "7450"
@@ -36,7 +36,9 @@ def verify(config):
     build_media(config, CPU, "install-fixture", f"SPLASH_OSRI={splash.resolve()}")
     disk = DIRECTORY / "hdd.raw"
     install_disk(config, CPU, MACHINE, disk, DIRECTORY / "fd")
-    verify_disk(config, CPU, MACHINE, disk, DIRECTORY, sound=True, splash=splash)
+    # HDD から起動しても、入っている CD が /cd0 に付く (docs/ppc/ata.md)。
+    cd = (ppc_output(config) / "netcd/install.iso").resolve()
+    verify_disk(config, CPU, MACHINE, disk, DIRECTORY, sound=True, splash=splash, cd=cd)
 
 
 if __name__ == "__main__":

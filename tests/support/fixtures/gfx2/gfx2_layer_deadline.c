@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "gfx2_gf_flip.c"
 
 
@@ -51,7 +52,7 @@ static int long_flip(void)
     backend.node[0].value = (struct gf_vram_reservation){
         .owner = &target, .reservation_id = 2, .generation = 1
     };
-    if (!bound_flip()) return 3;
+    if (!bound_flip()) FAIL("bound flip issued");
     const u32 ms[] = {2147483, 2147484, 4294968, U32_MAX, 1};
     const u32 us[] = {2147483000, 2147483647, 2147483647, 2147483647, 1000};
     for (unsigned i = 0; i < 5; ++i) {
@@ -60,16 +61,16 @@ static int long_flip(void)
         ticks = 0;
         target.gpu_off += 4096;
         int rc = gfx2_flip(0, 0, target.sid, GFX2_FLIP_VBLANK, ms[i]);
-        if (budget != us[i] || issued_end != expected || issues != i + 1) return 1;
+        if (budget != us[i] || issued_end != expected || issues != i + 1) FAIL("long flip budget");
         /* Final wait starts two microseconds before the original end. */
         if (rc || ticks != 2 || last_delay != 2 || writes != i + 1 ||
-            ctx.hold[0].pending || state.head[0].front.off != target.gpu_off) return 2;
+            ctx.hold[0].pending || state.head[0].front.off != target.gpu_off) FAIL("original deadline across wrap");
     }
     u32 seen;
     if (issued_end != 744 || now != 743 ||
-        gf4_vblank_wait(&ctx, 0, vblank - 1, issued_end, &seen)) return 2;
+        gf4_vblank_wait(&ctx, 0, vblank - 1, issued_end, &seen)) FAIL("original deadline across wrap before expiry");
     now = 744;
-    if (gf4_vblank_wait(&ctx, 0, vblank - 1, issued_end, &seen) != GF4_ETIME) return 2;
+    if (gf4_vblank_wait(&ctx, 0, vblank - 1, issued_end, &seen) != GF4_ETIME) FAIL("original deadline across wrap at expiry");
     return 0;
 }
 

@@ -15,11 +15,7 @@ if __name__ == "__main__":
             "sys/hal/gfx/v2/lock.c", "tests/support/fixtures/gfx2/gfx2_no_layers.c",
             "sys/hal/gfx/v2/owner_release.c",
         ],
-        {
-            1: "locked alias setup",
-            2: "failed mapping retained",
-            3: "revoke-only unlock",
-        },
+        {},
         gc_sections=True,
         cflags=("-Wl,-e,revoke_start",),
     )
