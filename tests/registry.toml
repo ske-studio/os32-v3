@@ -9146,6 +9146,9 @@ expect = "draw_bind.h の変更で3部品、layer_private.h の変更で Trident
 limits = "生成規則の検査。実機での部品の読み込みは対象外。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_layer_module_inputs_cirrus_draw_bind", config = "pc98", when = "after_build", replace = "tools/prototypes/cirrus_imports.def", old = "\"sys/hal/gfx/v2/draw_bind.h\"", new = "\"sys/include/gfx_mode.h\"", fail = "cirrus ABI header dependency draw_bind.h" },
+  { id = "gfx2_layer_module_inputs_trident_draw_bind", config = "pc98", when = "after_build", replace = "tools/prototypes/trident_imports.def", old = "\"sys/hal/gfx/v2/draw_bind.h\"", new = "\"sys/include/gfx_mode.h\"", fail = "trident ABI header dependency draw_bind.h" },
+  { id = "gfx2_layer_module_inputs_trident_layer_private", config = "pc98", when = "after_build", replace = "tools/prototypes/trident_imports.def", old = "\"sys/hal/gfx/v2/layer_private.h\"", new = "\"sys/include/gfx_mode.h\"", fail = "trident ABI header dependency layer_private.h" },
   { id = "gfx2_layer_module_inputs_geforce_draw_bind", config = "pc98", when = "after_build", replace = "build/geforce-module.mk", old = " sys/hal/gfx/v2/draw_bind.h", new = " $(empty)", fail = "geforce ABI header dependency draw_bind.h" },
   { id = "gfx2_layer_module_inputs_geforce_layer_private", config = "pc98", when = "after_build", replace = "build/geforce-module.mk", old = " sys/hal/gfx/v2/layer_private.h", new = " $(empty)", fail = "geforce ABI header dependency layer_private.h" },
 ]

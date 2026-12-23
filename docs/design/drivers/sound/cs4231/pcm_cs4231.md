@@ -5,7 +5,7 @@
 
 16 ビット・ステレオ・44.1kHz / 22.05kHz の**再生だけ**を、ドライバ所有の DMA リングと KAPI v61 の 5 本で提供する。単位は
 frame (左右 1 組 = 4 バイト)。録音・PIO・8 ビット・モノラル・ミキサの入力側・86 型 PCM の FIFO の模倣・`0C2Bh/0C2Dh` の再配置・
-DMA #0/#3・XTAL1 系のレート (48k など) は持たない。本体は部品 `pcm.mod` (module id 7、`build/pcm-module.mk`) にあり、
+DMA #0/#3・XTAL1 系のレート (48k など) は持たない。本体は部品 `pcm.mod` (module id 7、`sys/conf/modules.mk` の行と `build/module.mk` の規則) にあり、
 常駐側の façade は [pcm_module](pcm_module.md)。数は `pcm_cs4231.h` に 1 か所だけ置く ([C4])。
 
 ## S3 のつなぎと S4 の受入（2026-11-27）

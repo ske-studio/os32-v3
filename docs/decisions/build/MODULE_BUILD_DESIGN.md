@@ -171,7 +171,7 @@ endef
 | M1 | awacs_boot・kkc_link | 部品の道 (tests/sound/awacs_boot.py の `MOD` と imports.json の道、tests/input/kkc_link.py の fep.mod) |
 | M1 | include_layers・link_layers・build_sources・src_owner・x86_pcat_common_compile、block_module_pairs・deploy_generation・ppc_hdd_install_7450・config_sources_current | 前の 5 つは `layer_inventory` の読み足し。後ろは mkmod と build/targets/x86-pc98.mk が入力で、registry.config_sources.toml を作り直す |
 | M2a | opna_kernel_link・opna_module | 変異 2 つ (`undefined`・`libgcc`) の目印を表の `MOD_opna_LIBS` の行に作り直す |
-| M2b | gfx2_layer_module_inputs・v86_mouse_pack | cirrus・trident の変異 3 つは消す。mk の手書きの一覧が無くなり、依存は規則の depfile と build/targets/x86-pc98.mk の一括の読み込みの 2 か所が持つので、1 つを壊しても依存は切れない。正常の試験が「ヘッダを変えると作り直す」を見る。geforce の 2 つはそのまま |
+| M2b | gfx2_layer_module_inputs・v86_mouse_pack | cirrus・trident の変異 3 つは、壊す所を mk の一覧から `tools/prototypes/<部品>_imports.def` の contracts へ移す (依存の元はここの 1 か所)。geforce の 2 つはそのまま |
 
 ## 11. 未確認 (実装の段で確かめる。この設計ではリポジトリのビルドも検査も回していない)
 - §3・§4 の mk は、仮の変数と空のソースを置いた別の置き場で `make -n` を通して、選び方 (AND)・順・2 つの置き場・`LIBS` の前提・空の `LIBS` の停止・両機種の `mod_register` の形を見ただけ。実物の木では通していない。
