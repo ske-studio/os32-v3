@@ -1,5 +1,9 @@
 #include "gfx_osri_boot.h"
 #include "gfx_osri.h"
+#include "gfx_osri_key.h"
+#include "kernel_tick.h"
+#include "platform_splash.h"
+#include "../../idle_work.h"
 #include "gfx_osri_view.h"
 #include "../../../hal/gfx/gfx_internal.h"
 #include "../../../hal/gfx/v2/gfx2_int.h"
@@ -10,6 +14,7 @@
 #include "vfs.h"
 
 static bool shown;
+static u32 shown_tick;
 
 static int draw_splash(const char *path)
 {
@@ -25,7 +30,7 @@ static int draw_splash(const char *path)
     fb.planes[0] += y * fb.pitch + x;
     int rc = gfx_osri_bake_pixels(path, &fb, image);
     kfree(image);
-    if (!rc) (void)g_backend->present_rect(x, y, GFX_WIDTH, GFX_HEIGHT);
+    if (!rc) rc = g_backend->present_rect(x, y, GFX_WIDTH, GFX_HEIGHT);
     return rc;
 }
 
@@ -52,6 +57,7 @@ void boot_splash_begin(void)
         kprintf(0, "[splash] rc=%d: skipped\n", rc);
         return;
     }
+    shown_tick = tick_count;
     shown = true;
     kprintf(0, "[splash] %s shown\n", path);
 }
@@ -59,6 +65,17 @@ void boot_splash_begin(void)
 void boot_splash_end(void)
 {
     if (!shown) return;
+    while (tick_count - shown_tick < PLATFORM_SPLASH_IMAGE_TICKS) {
+        if (gfx_osri_key(0, 1) == 0) break;
+        idle_wait_step();
+    }
     (void)shutdown_display(gfx_is_started());
     shown = false;
+
+    /* Keep typeahead following the last frame's Esc presses. */
+    for (;;) {
+        int key = input_peekkey();
+        if (key < 0 || (key & 0xff) != OSRI_ESC_ASCII) break;
+        input_trygetkey();
+    }
 }
