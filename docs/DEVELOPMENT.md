@@ -85,7 +85,7 @@
 | `block/fdc.c` `block/disk.h` `block/loop_dev.c` | FDC、論理ディスク、ループバック | [05 §5-2, §5-11](05_drivers.md) |
 | `block/fdc_track.c` `block/fdc_decide.c` | FD のトラック読みと 8 セクタの LRU / 時間上限の判定 (機構の最悪値から) — v2.1 | archive/realhw_v21/TASK_FDC_REALHW (アーカイブ: `docs/archive/realhw_v21/TASK_FDC_REALHW.md`)、[POLICY_DEBUG §4-51](POLICY_DEBUG.md#4-51-fdc-の時間と-dma) |
 | `ata/ide_addr.c` (区画表の読み書きは共通の `sys/fs/pc98pt.c`。ローダ・ユーザーランドと共有) | ATA のセクタ指定の選択と範囲検査 / PC-98 の区画表 (HDD インストール) — v2.1 | archive/realhw_v21/TASK_HDD_INSTALL (アーカイブ: `docs/archive/realhw_v21/TASK_HDD_INSTALL.md`) |
-| `ata/ide.c` `ata/atapi.c` `ata/atapi_module.c` `ata/atapi_body.c` | IDE HDD、ATAPI CD-ROM (PC-98 は部品 atapi.mod) | [06 §6-3](06_filesystem.md)、[05 §5-6](05_drivers.md) |
+| `ata/ide.c` `ata/atapi.c` `ata/atapi_module.c` `ata/atapi_body.c` | IDE HDD、ATAPI CD-ROM (両機種とも部品 atapi.mod) | [06 §6-3](06_filesystem.md)、[05 §5-6](05_drivers.md) |
 | `usb/usb_parts.c` `usb/usb_core_body.c` `usb/ohci_body.c` `usb/usbkbd_body.c` `usb/usbmouse_body.c` `usb/xgip_body.c` `usb/hidpad_body.c`、`sys/platform/pc98/usb_load.c` `usb_resident.c` | USB の部品の読み手 (常駐) と 6 本の部品の入口、PC-98 の口 | [05 §5-13](05_drivers.md) |
 | `dma/dma8237.c` `dma/dma8237_math.c` | 8237 DMA の共通部 (`dma_chan_setup`、auto-init) — v2.1 | 票 TASK_HAL_WIRING §1-2 |
 | `pci/pci.c` `pci/pci_decode.c` `pci/pci_bind.c` `pci/pci_bind_match.c` | PCI の列挙 (メカニズム #1)・構成空間のデコード・結線表 (ドライバとの結び付け)、`lspci -v` — v2.1 | 票 TASK_LAN_82557 (L-A)、票 TASK_HAL_WIRING §1-4 |

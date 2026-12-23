@@ -328,8 +328,8 @@ IDEセカンダリバンクに接続されたATAPI CD-ROMデバイスをPIOモ�
   世代の経路は実機でしか踏まない。NP21/W の DRQ は 2048 バイトずつ
 - 試験: CD の読みの host 試験 `cd-read-host` は CI から外した (ユーザー決定 2026-11-20、持越し台帳 CI-DROP-CDREAD-1。組の C の `cd_read_host.c (旧版 9268775a530e)`・`cd_pkg_host.c` と記録 `cd_read_tdd.md (旧版 90e42b81cae2)` は戻す時のために残す)
 
-- **部品**: PC-98 ではドライブの制御だけが `/boot/atapi.mod`。常駐の `atapi_module_load` ([atapi_module.c](../sys/dev/ata/atapi_module.c)) が読み、`atapi_module_init` ([atapi_body.c](../sys/dev/ata/atapi_body.c)) がドライブを探す。
-  無ければ `[cd] no ATAPI drive; root retained` を出して部品のページを返す。ISO9660 は常駐 ([06 §6-6](06_filesystem.md))。PowerMac の ATAPI はまだ常駐
+- **部品**: 両機種ともドライブの制御だけが `/boot/atapi.mod`。常駐の `atapi_module_load` ([atapi_module.c](../sys/dev/ata/atapi_module.c)) が読み、`atapi_module_init` ([atapi_body.c](../sys/dev/ata/atapi_body.c)) がドライブを探す。
+  無ければ `[cd] no ATAPI drive; root retained` を出して部品のページを返す。ISO9660 は常駐 ([06 §6-6](06_filesystem.md))
 
 ### §5-7 マウス (mouse.c / mouse.h / mouse_bus.c / mouse_seamless.c)
 
