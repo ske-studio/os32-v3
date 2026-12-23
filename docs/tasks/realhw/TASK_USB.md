@@ -2,6 +2,17 @@
 
 > 状態: **実装中 (2026-11-24)** — 設計は確定 ([USB_DESIGN](../../decisions/usb/USB_DESIGN.md))。段 1 の共通の部品と PowerMac の殻は os32powerpc (PowerPC の in2 の段 D まで main)。PC-98 の段 1E の (a)〜(g) は main。**PC-98 の段 1E は受入済み (ユーザー決定 2026-11-24「とりあえず、これで受け入れして」)**。実機 Ra266 (main 2b705d0) で USB のマウス (I-O DATA 1394US2G-PCI の一番上のポート = 0:13.1 port 1、低速) の移動・左クリック (Start のメニュー) を確かめた (2026-11-24 11:32、カメラ)、左ボタンを押したまま抜いて挿し直しても正常に戻る (ユーザーの目視 2026-11-24「正常に戻っているようです」)**。そこまでに直した物: ポートごとの給電 (RhDescriptorA の PSM=1)・BSD に揃えた初期化・tick の予算で見送った見回りの idle への繰り越し・起動の記録と ver の USB の数。観測は HW-BASIC の台本 userland/tests/hw/ohci_probe.hwb・ohci_sched_probe.hwb。受入の外に残した物: (h) kdebug の `usbstat` (U36、PC-98 の受入は USB-STAT-1)、台帳の USB-TICK-BUDGET-1・USB-IDLE-LATENCY-1 (実機の IRQ0 の最大・入力の遅れの測り)。
 
+## HID を広げる段 (2026-12-23)
+
+設計は [USB_HID2_DESIGN](../../decisions/usb/USB_HID2_DESIGN.md)。順は H1 (選び方) → H2 (ホイールと 4・5 番目のボタン) と H4 (hid_pad.c、ホストまで) を並列 → H5 (hidpad.mod、PC-98) → H6 (F310 の D 形を表へ) → H7 (PowerMac、部品化 P2 の後)。main へ入れるのは、USB の service が kmalloc の途中に入る不具合の直しの後。
+
+| 段 | 状態 |
+|---|---|
+| H1 | 実装中 |
+| H2・H4〜H7 | 未着手 |
+
+画面 (GUI) のスクロールは今回に入れず、次の段として別に設計する (ユーザー 2026-12-23「1.2.OK 3.ない」)。boot を名乗らない鍵盤・マウスの実物は無いので、ホストの検査で閉じる。
+
 ## 0. ユーザー決定 (原文)
 - 2026-11-13 「USB の段 1 を os32powerpc に任せてよいですか？」→「任せる (推奨)」(本線のユーザー)、PowerPC の側でも「受けて良い」 — 段 1 の共通の部品 (drivers/usb/) は PowerPC の PM が QEMU mac99 の内蔵 OHCI で先に通し、PC-98 の結線と Ra266 の実機の受入は本線。
 - カード: 「uPD720101これのはず」 (EHCI 1 + OHCI 2、PCI 信号は 5V 耐性 — Renesas のデータシート S16265EJ5V0DS)。
