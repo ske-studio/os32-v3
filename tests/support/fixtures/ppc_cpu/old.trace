@@ -18,7 +18,7 @@ sync
 isync
 mfhid0 04200000
 sync
-mthid0 04100000
+mthid0 041000bc
 sync
 isync
 sync
@@ -46,14 +46,14 @@ mtspr 25 0020000f
 sync
 isync
 ppc_tlb_flush_all
-mfhid0 04100000
+mfhid0 041000bc
 sync
-mthid0 04100000
+mthid0 041000bc
 sync
 isync
-mfhid0 04100000
+mfhid0 041000bc
 sync
-mthid0 04500000
+mthid0 045000bc
 sync
 isync
 standalone
@@ -92,7 +92,7 @@ sync
 isync
 mfhid0 04a00100
 sync
-mthid0 04d00100
+mthid0 04d001bc
 sync
 isync
 sync
@@ -129,5 +129,11 @@ isync
 ppc_bat_reset 8
 ppc_bat_set 0 00000012 00001ffe
 mthid0 018001bc
+sync
+isync
+old_btic
+mfhid0 00000000
+sync
+mthid0 0010009c
 sync
 isync

@@ -4,6 +4,8 @@
  * tlbie indexes EA[14:19] and invalidates both ways of both I/D TLBs.
  * NetBSD oea/pmap.c:548-575 supplies the invalidation ordering reference.
  * 7400 erratum 17 / 7410 erratum 7: stop streams before tlbsync.
+ * MPC7455CE erratum 37: the mtmsr that clears IR and its isync must share a
+ * page; the 16-byte alignment below holds that group together.
  */
 #include "cpu_family.h"
 .text
@@ -39,7 +41,8 @@ ppc_root_flush:
     andc 6,5,6
     ppc_skip_unless_7400_pair 7,1f
     dssall
-1:  sync
+1:  .balign 16
+    sync
     mtmsr 6
     sync
     isync

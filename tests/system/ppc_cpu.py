@@ -16,6 +16,7 @@ PPC = Path("sys/arch/ppc")
 
 def check_objects(out):
     # Stage A captured both relocatable files twice with these Make targets.
+    # kernel_cpu.o was recaptured when the branch prediction bits were added (2026-12-23).
     kernel = out / "product"
     mmu = out / "standalone"
     kernel_obj = kernel / PPC / "kernel_cpu.o"
@@ -26,7 +27,7 @@ def check_objects(out):
     subprocess.run(["make", "-f", "build/ppc.mk", f"CROSS_DIR={cross}",
                     "MMU_STAGE=3", "MMU_MODE=0", f"OUT={mmu}", setup_obj], check=True)
     for obj, digest in (
-        (kernel_obj, "66b86560e00331c31852e226afd61bc892a2da83c4a4f1b9498d2d314acf2bf2"),
+        (kernel_obj, "0344ed54ef17b3d5b33b2f6dd54fea2966795fb1370577f80b161cde6d95562c"),
         (setup_obj, "982066ee7618ee3e3c4220899c7d904582247774ac749c33a9efae61f739c565"),
     ):
         if hashlib.sha256(obj.read_bytes()).hexdigest() != digest:

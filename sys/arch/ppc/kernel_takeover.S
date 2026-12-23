@@ -11,6 +11,7 @@ pm_kernel_takeover:
     /* r3 retains the platform-owned snapshot. Discard firmware MSR state,
      * including EE/IR/DR/IP/FP/VEC/PR, before touching vectors or the HPT. */
     li 4,0
+    .balign 16 /* MPC7455CE erratum 37: see kernel_mmu.S */
     sync
     mtmsr 4
     sync

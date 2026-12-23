@@ -74,7 +74,10 @@ void ppc_cpu_power_init(u32 pvr)
         hid |= PPC_HID_NAP;
     else
         hid &= ~PPC_HID_NAP; /* 7450: no NAP (QuickSilver hung; MPC7450CE errata 39/49 suspected, rev unrecorded); MACHCFG P-R4. */
-    /* SGE/BTIC/LRSTK/FOLD/BHT are unrelated to power saving; preserve them. */
+    /* NetBSD oea/cpu_subr.c:cpu_setup: do not rely on firmware for branch prediction. */
+    hid |= PPC_HID_SGE | PPC_HID_BTIC | PPC_HID_LRSTK | PPC_HID_FOLD | PPC_HID_BHT;
+    if (version == PPC_PVR_7450 && (pvr & 0xffff) <= PPC_REV_7450_BTIC_MAX)
+        hid &= ~PPC_HID_BTIC;
     ppc_sync();
     ppc_write_hid0(hid);
     ppc_sync();

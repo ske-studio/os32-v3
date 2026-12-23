@@ -4312,6 +4312,7 @@ mutations = [
  { id = "ppc_cpu_tlbsync", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_hpt.c", old = "ppc_7400_stream_stop();\n    ppc_tlbsync();", new = "ppc_tlbsync();\n    ppc_7400_stream_stop();", fail = "new SPR trace" },
  { id = "ppc_cpu_stream_order", config = "core", when = "after_build", replace = "sys/arch/ppc/cpu_7400.c", old = "CPU_DSSALL();", new = "ppc_sync(); CPU_DSSALL();", fail = "new SPR trace" },
  { id = "ppc_cpu_old_sync", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "CPU_DSSALL();", new = "ppc_sync(); CPU_DSSALL();", fail = "old SPR trace" },
+ { id = "ppc_cpu_btic_rev", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "(pvr & 0xffff) <= PPC_REV_7450_BTIC_MAX", new = "0", fail = "old SPR trace" },
  { id = "ppc_cpu_old_object", config = "core", when = "after_build", replace = "sys/arch/ppc/kernel_cpu.c", old = "hid &= ~PPC_HID_NAP; /* 7450:", new = "hid &= ~(PPC_HID_NAP | 1); /* 7450:", fail = "stage A object mismatch kernel_cpu.o" },
 ]
 
