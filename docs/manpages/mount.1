@@ -16,7 +16,7 @@
 - `DEVICE` — デバイス名 (例: `hd0`, `fd0`, `cd0`, `lo0`, `COM1`, `hostdrv`)
 - `FS_TYPE` — ファイルシステム種別:
   - `ext2` — ext2ファイルシステム (HDD)
-  - `fat` — FAT12/FAT16/FAT32 (FDD/HDD汎用)
+  - `fat` — FAT12/FAT16/FAT32。PC-98 は `fd0`・`hd0`、両機種とも `losetup` で付けた像 (`lo0`)
   - `iso9660` — CD-ROM、`losetup` で付けた `.iso`
   - `hostdrv` — NP21/W HostDrv
   - `serialfs` — **単独ではマウントできない**。シリアル越しの `/host` は `sfs run`
@@ -27,9 +27,10 @@
 
 ## EXAMPLES
 
-- `mount / fd0 fat` — FDDのFAT12をルートにマウント
+- `mount / fd0 fat` — FDDのFAT12をルートにマウント (PC-98)
 - `mount /mnt hd0 ext2` — HDD#0のext2をマウント
-- `mount /mnt hd0 fat` — HDD#0のFATパーティションをマウント
+- `mount /mnt hd0 fat` — HDD#0のFATパーティションをマウント (PC-98)
+- `mount /m lo0 fat` — `losetup /disk.img 0` で付けた FAT の像をマウント (両機種。長い名前と日本語の名前を使える)
 - `mount /cd0 cd0 iso9660` — CD-ROMをマウント
 - `mount /loop lo0 iso9660` — `losetup /disc.iso 0` で付けた ISO をマウント
 - `mount /host hostdrv hostdrv` — HostDrvをマウント

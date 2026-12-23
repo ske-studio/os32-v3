@@ -353,11 +353,11 @@ NP21/WエミュレータのHostDrv機能を利用し、ホストPC (Windows) の
 
 ### §6-8 FAT (FatFs)
 
-- PC-98 の loop 用 FAT は最初の `mount /m lo0 fat` で `/boot/fatx.mod` を読む。起動 FD には含めない。長い名前は UTF-8、短名は CP932。読み取り専用の像と D88 には書けない。2 GiB 以上は一覧・stat だけ。世代変更・像の失効後は umount が必要。USB (udN) はドライバ待ち。配布では exFAT 無効。
+- PC-98・PowerMac の loop 用 FAT は最初の `mount /m lo0 fat` で `/boot/fatx.mod` を読む。PC-98 の起動 FD、PowerMac の救済 FD・物理導入用の小型 root・C-GUI には含めない。長い名前は UTF-8、短名は CP932。読み取り専用の像と D88 には書けない。2 GiB 以上は一覧・stat だけ。世代変更・像の失効後は umount が必要。USB (udN) はドライバ待ち。配布では exFAT 無効。
 - fatx の名前の制限: 長い名前のファイルを 8.3 の別名 (`LONGNA~1.TXT`) で宛先に指して置き換えると、中身は新しくなるが長い名前は失われ、短い名前だけになる。大文字小文字だけを変える `mv` は、シェルが同じファイルとして断る (HostDrv も同じ)。
 - 両方の操作は fatfs_vfs_ops.inc、get_fattime は fatfs_fattime.inc を共有する。
 - **fatfs/ + fatfs_vfs.c** — ELM FatFs (elm-chan.org) の移植 + VfsOps 統合ラッパー。ext2_vfs.c と同じマルチインスタンスパターン (FatFsCtx を kmalloc/kfree)。FDD ブート時のルートFSでもある (`root_fs = "fat"`)
-- fatx は同時に 4 ボリュームまで。常駐の FatFs のボリュームは pdrv 0/1 (fd0/fd1) の2つ。`fatfs_vfs_mount` は pdrv 単位の busy フラグで二重マウントを弾く (fd1 の自動マウント試行が fd0 のマウントを壊す経路があったため)
+- fatx は同時に 4 ボリュームまで。PC-98 の常駐の FatFs のボリュームは pdrv 0/1 (fd0/fd1) の2つ。`fatfs_vfs_mount` は pdrv 単位の busy フラグで二重マウントを弾く (fd1 の自動マウント試行が fd0 のマウントを壊す経路があったため)
 - **FD の媒体を差し替えたら umount / mount する (契約)**。FD の読みはトラックの先読みとセクタキャッシュを
   持ち (`sys/dev/block/fdc_track.c`、票 `docs/archive/realhw_v21/TASK_FDC_REALHW.md`)、FatFs も
   マウント中は FAT とディレクトリを覚えている。捨てる合図は (1) `disk_initialize` (= マウント)、(2) 書き込みと

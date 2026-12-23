@@ -5,6 +5,7 @@
 
 static i32 in2_x, in2_y;
 static i32 wheel;
+static i32 wm_wheel; /* アプリの焦点変更・回収をまたいで保持する */
 static i16 old_x, old_y;
 
 static i32 add32(i32 a, i16 b)
@@ -16,6 +17,7 @@ static i32 add32(i32 a, i16 b)
 void mouse_ext_wheel(i16 delta)
 {
     wheel = add32(wheel, delta);
+    wm_wheel = add32(wm_wheel, delta);
 }
 
 i32 mouse_ext_read_wheel(void)
@@ -23,6 +25,15 @@ i32 mouse_ext_read_wheel(void)
     unsigned f = irq_save();
     i32 delta = wheel;
     wheel = 0;
+    irq_restore(f);
+    return delta;
+}
+
+i32 mouse_ext_read_wm_wheel(void)
+{
+    unsigned f = irq_save();
+    i32 delta = wm_wheel;
+    wm_wheel = 0;
     irq_restore(f);
     return delta;
 }

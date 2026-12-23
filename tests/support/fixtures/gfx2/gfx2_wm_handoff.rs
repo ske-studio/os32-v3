@@ -76,6 +76,10 @@ mod os32x {
     pub enum Kind { CuiOnly, FullScreen, Plain }
     pub fn classify_path(_: &[u8; 256]) -> Kind { Kind::FullScreen }
 }
+mod se {
+    pub struct Api;
+    pub fn stop(_: &mut Api) {}
+}
 mod multiapp {
     pub const APP_ID_SHELL: i32 = 1;
     pub fn begin_start() {}

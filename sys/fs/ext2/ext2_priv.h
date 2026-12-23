@@ -228,7 +228,9 @@ int ext2_alloc_block(Ext2Ctx *ctx);
 /* 戻り値 EXT2_OK = 返した / 負値 = 返せなかった (票 B8 往復 3)。空き数は
  * ビットマップの書き込みが成功したときだけ動く。**このブロック (inode) を
  * 指す参照が媒体上にもう無いこと**を呼び手が先に確かめてから呼ぶ — そう
- * してあれば失敗は漏れで済む (相互リンクにはならない)。 */
+ * してあれば失敗は漏れで済む (相互リンクにはならない)。
+ * ext2_free_block は単独で bitmap を読み、変更をその場で書く。
+ * まとめて解放中の aux_buf は上書きするので、その途中から呼ばない。 */
 int ext2_free_block(Ext2Ctx *ctx, u32 block_num);
 int ext2_alloc_inode(Ext2Ctx *ctx);
 int ext2_free_inode(Ext2Ctx *ctx, u32 ino);

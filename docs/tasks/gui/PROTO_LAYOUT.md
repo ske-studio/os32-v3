@@ -31,6 +31,9 @@ WindowId は index と generation を含み、Widget の value は packed の非
 |6 / 32 / 33|予約|NOSYS、応答不変|
 
 イベント 17 は RESIZE_FAILED。Configure の sub は FINAL = 0、PROPOSED = 1。
+イベント 18 は WHEEL (sub = 0)。クライアント座標 x, y (i16 @8, @10)、
+lines (i16 @12、正は奥へ回して上の行を表示)、末尾 2 B は 0。
+未対応のアプリは無視する。
 
 ## SHM 予約 (memmap.h)
 

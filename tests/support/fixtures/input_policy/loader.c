@@ -36,6 +36,7 @@ void in2_ring_lost(u8 reason) { if (lost_count < sizeof lost) lost[lost_count++]
 void mouse_ext_read(i32 *x, i32 *y) { *x = *y = 0; }
 void in2_pad_stop_all(void) {}
 i32 mouse_ext_read_wheel(void) { return 0; }
+i32 mouse_ext_read_wm_wheel(void) { return 0; }
 u32 pgalloc_free_pages(void) { return 1024; }
 u32 pgalloc_alloc_phys(u32 owner, int pages)
 {

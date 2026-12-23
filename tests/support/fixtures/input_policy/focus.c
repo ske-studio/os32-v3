@@ -1,4 +1,5 @@
 #include "in2_int.h"
+#include "../fail.h"
 #include "keymap.h"
 #include "sys/input/input_policy.h"
 #include "av_contract.h"
@@ -40,7 +41,15 @@ int input_src_info(u8 src, u16 gen, u8 *kind, u8 *origin)
 void in2_ring_lost(u8 reason) { reasons[lost++] = reason; }
 void in2_ring_clear(void) { lost = 0; }
 void mouse_ext_read(i32 *x, i32 *y) { *x = *y = 0; }
-i32 mouse_ext_read_wheel(void) { return 0; }
+static i32 app_wheel = 3;
+i32 mouse_ext_read_wheel(void)
+{
+    i32 delta = app_wheel;
+    app_wheel = 0;
+    return delta;
+}
+i32 mouse_ext_read_wm_wheel(void) { return -2; }
+u8 pointer_buttons_locked(void) { return 31; }
 
 static void key(u8 src, u8 down)
 {
@@ -84,6 +93,10 @@ static void window_batch(int read_raw)
 int probe(void)
 {
     IN2_WmState state;
+    IN2_MouseState mouse = {1, 2, 0, 0};
+    if (in2_mouse_state(&mouse) || mouse.dx || mouse.dy || mouse.buttons != 31 ||
+        mouse.wheel != -2 || app_wheel != 3)
+        FAIL("wm read stole app wheel");
     kbd_set_gui_mode(1);
     if (in2_acquire(IN2_EXCL_KBD) || !in2_excl_drop_raw(42, 0)) return 1;
     key(1, 1);

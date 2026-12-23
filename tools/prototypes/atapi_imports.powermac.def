@@ -7,10 +7,9 @@
     {"symbol": "ppc_load8", "source": "sys/arch/ppc/arch_io.h", "context": "normal", "irq": false},
     {"symbol": "ppc_store8", "source": "sys/arch/ppc/arch_io.h", "context": "normal", "irq": false},
     {"symbol": "ppc_sync", "source": "sys/arch/ppc/arch_io.h", "context": "normal", "irq": false},
-    {"symbol": "ppc_read_tb", "source": "sys/arch/ppc/arch_io.h", "context": "normal", "irq": false},
-    {"symbol": "ppc_boot_info", "source": "sys/arch/ppc/kernel_boot.h", "context": "normal", "irq": false},
     {"symbol": "pm_ide_window", "source": "sys/platform/powermac/ide_boot.h", "context": "normal", "irq": false},
     {"symbol": "pm_atapi_bank", "source": "sys/platform/powermac/ide_boot.h", "context": "normal", "irq": false},
-    {"symbol": "pm_atapi_target", "source": "sys/platform/powermac/ide_boot.h", "context": "normal", "irq": false}
+    {"symbol": "pm_atapi_target", "source": "sys/platform/powermac/ide_boot.h", "context": "normal", "irq": false},
+    {"symbol": "pm_atapi_delay", "source": "sys/platform/powermac/ide_boot.h", "context": "normal", "irq": false}
   ]
 }

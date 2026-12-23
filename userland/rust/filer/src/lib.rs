@@ -37,7 +37,7 @@
 //!   RETURN           左: その枝へ移動 / 右: ディレクトリへ移動・.bin を Run
 //!   ←                左: 枝を畳む     / 右: 親ディレクトリへ
 //!   →                左: 枝を開く
-//!   ESC              メニューを閉じる (開いていなければ終了)
+//!   ESC              メニューを閉じる / コピーを取り消す (どちらも無ければ終了)
 //!   F5               再読み込み
 //!   N / R / C / M / D  New Folder / Rename / Copy / Move / Delete
 //! ```
@@ -1362,7 +1362,13 @@ impl App for Filer {
         }
 
         if scan == SCAN_ESC {
-            ui.quit();
+            if self.job.active {
+                self.shutdown();
+                self.status_msg(tr(m::CANCELLED));
+                self.reload();
+            } else {
+                ui.quit();
+            }
             return;
         }
         if scan == SCAN_TAB {

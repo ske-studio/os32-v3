@@ -588,12 +588,14 @@ fn put_cell(p: &Painter, penx: i32, ly: i32, w: i32, rows: &CellRows, fg: u8, bg
     if rc.is_empty() { return; }
     let mut bits = [0u8; CELL_H as usize * 2];
     let start = (rc.y as i32 - ly) as usize;
+    /* 行を詰めて渡す。幅より広い pitch だと gfx2 が 1 行 1 命令に割る (1 字 16 命令)。 */
+    let pitch = (rc.w as usize).div_ceil(8);
     for i in 0..rc.h as usize {
         let row = rows[start + i] << (rc.x as i32 - penx);
-        bits[2*i..2*i+2].copy_from_slice(&row.to_be_bytes());
+        bits[pitch*i..pitch*(i+1)].copy_from_slice(&row.to_be_bytes()[..pitch]);
     }
     let bg = bg.map(index);
-    unsafe { gfx2_draw_mono(p.dst, gx_rect(rc), bits.as_ptr().cast(), 2,
+    unsafe { gfx2_draw_mono(p.dst, gx_rect(rc), bits.as_ptr().cast(), pitch as u32,
                             index(fg), bg.as_ref().map_or(core::ptr::null(), core::ptr::from_ref)) };
 }
 

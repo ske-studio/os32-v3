@@ -46,7 +46,8 @@ Permission to use, copy または Permission is hereby granted がある場合�
 PowerMac 固有のソースは `LICENSES/powermac-bsd.txt` に集め、PowerMac の MINIMAL.PKG に `/sys/licenses/powermac-bsd.lz4` として同梱する。
 
 ドライバ・キーマップ・FatFs・coreJSON の頭書きは
-`/sys/licenses/pc98-drivers.lz4` (起動 FD では `/sys/licenses/pc98drv.lz4`)、
+PC-98 では `/sys/licenses/pc98-drivers.lz4` (起動 FD では `/sys/licenses/pc98drv.lz4`) に、
+PowerMac ではドライバ・キーマップ・FatFs を `/sys/licenses/powermac-bsd.lz4` に置く。
 両機種で coreJSON と microtar の LICENSE は `/sys/licenses/` の `corejson.txt` と
 `microtar.txt` に置く。両機種で newlib・Rust・コマンドの許諾文は `newlib.lz4`・`rust.lz4`・`utils.lz4` に置く。両機種で SoftFloat は `/sys/sfloat.txt` に置く。
 

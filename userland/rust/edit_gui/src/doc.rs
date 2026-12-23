@@ -706,31 +706,38 @@ pub fn save_file(doc: &Doc, path: &[u8]) -> i32 {
     result
 }
 
+/// 行ごとに書くと、FD では 1 行ごとに目録まで書き直す。まとめて書く。
 fn write_lines(doc: &Doc, fd: i32) -> i32 {
-    let nl = [b'\n'];
+    let mut buf = [0u8; 4096];
+    let mut used = 0usize;
     let mut total = 0usize;
-    let mut i = 0usize;
-    while i < doc.nlines {
-        let line = doc.line(i);
-        if !line.is_empty() {
-            let n = unsafe { (os32api::api().sys_write)(fd, line.as_ptr(), line.len() as u32) };
-            if n < 0 {
-                return n;
+    for i in 0..doc.nlines {
+        for mut part in [doc.line(i), b"\n".as_slice()] {
+            total += part.len();
+            while !part.is_empty() {
+                let n = part.len().min(buf.len() - used);
+                buf[used..used + n].copy_from_slice(&part[..n]);
+                used += n;
+                part = &part[n..];
+                if used == buf.len() {
+                    let rc = write_all(fd, &buf);
+                    if rc < 0 {
+                        return rc;
+                    }
+                    used = 0;
+                }
             }
-            if (n as usize) != line.len() {
-                return ERR_IO; /* 短い write は失敗 */
-            }
-            total += n as usize;
         }
-        let n = unsafe { (os32api::api().sys_write)(fd, nl.as_ptr(), 1) };
-        if n < 0 {
-            return n;
-        }
-        if n != 1 {
-            return ERR_IO;
-        }
-        total += 1;
-        i += 1;
     }
-    total as i32
+    let rc = write_all(fd, &buf[..used]);
+    if rc < 0 { rc } else { total as i32 }
+}
+
+/// 短い write は失敗。
+fn write_all(fd: i32, data: &[u8]) -> i32 {
+    if data.is_empty() {
+        return 0;
+    }
+    let n = unsafe { (os32api::api().sys_write)(fd, data.as_ptr(), data.len() as u32) };
+    if n >= 0 && n as usize != data.len() { ERR_IO } else { n }
 }

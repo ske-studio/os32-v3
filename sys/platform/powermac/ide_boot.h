@@ -13,6 +13,7 @@ extern u32 pm_root_partition;
 u32 pm_ide_window(int bank);
 int pm_atapi_bank(void);
 int pm_atapi_target(void);
+void pm_atapi_delay(u32 us);
 int pm_root_select(void);
 void pm_ide_boot(void);
 void pm_cd_boot(void);

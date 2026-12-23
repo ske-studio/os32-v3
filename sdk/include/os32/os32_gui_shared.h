@@ -117,6 +117,7 @@
 #define GUI_EV_FONT       15  /* payload なし。font 設定が変わった (T7b-b3): face を閉じ全窓を再描画、TRIM_DONE は送らない */
 #define GUI_EV_HOST_NOTICE 16 /* payload なし。host_notice_serial が進んだ: アプリは host_notice_read で読む (NET_HOSTSVC #4、KAPI v82)。未対応のアプリは無視する */
 #define GUI_EV_RESIZE_FAILED    17
+#define GUI_EV_WHEEL            18 /* sub = 0。クライアント座標、正の行数で上へ。未対応なら無視 */
 #define GUI_CONFIGURE_FINAL     0
 #define GUI_CONFIGURE_PROPOSED  1
 
@@ -256,6 +257,7 @@ STATIC_ASSERT(GUI_OFFSETOF(GuiSlotHeader, dropped)       == 12, gui_hdr_dropped_
 typedef struct { u8 scan; u8 ch; u8 mods; u8 _pad[5]; } GuiEvtKey;      /* U2a */
 typedef struct { u8 utf8[8]; }                         GuiEvtText;      /* 8B */
 typedef struct { i16 x; i16 y; u8 _pad[4]; }           GuiEvtPointer;
+typedef struct { i16 x; i16 y; i16 lines; u8 _pad[2]; } GuiEvtWheel; /* _pad = 0 */
 typedef struct { i16 x; i16 y; u8 button; u8 _pad[3]; } GuiEvtButton;
 typedef struct { u16 widget; i32 value; } __attribute__((packed)) GuiEvtWidget; /* 6B, value@2 */
 typedef struct { u16 dialog; i16 result; u8 _pad[4]; } GuiEvtModal;
@@ -265,6 +267,7 @@ typedef union {
     GuiEvtKey     key;
     GuiEvtText    text;
     GuiEvtPointer pointer;
+    GuiEvtWheel   wheel;
     GuiEvtButton  button;
     GuiEvtWidget  widget;
     GuiEvtModal   modal;

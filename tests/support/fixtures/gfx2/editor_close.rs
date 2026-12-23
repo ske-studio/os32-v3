@@ -70,6 +70,7 @@ impl Editor {
 static mut FAIL_WRITE: bool = false;
 static mut READS: usize = 0;
 static mut WRITTEN: Vec<u8> = Vec::new();
+static mut WRITES: usize = 0;
 static mut FREE: u32 = 8;
 static mut SAVED: Vec<u8> = Vec::new();
 const TEMP: &[u8] = b"~RABCDEF.TMP";
@@ -126,6 +127,7 @@ unsafe extern "C" fn read(fd: i32, buf: *mut u8, room: u32) -> i32 {
 }
 unsafe extern "C" fn write(_: i32, buf: *const u8, n: u32) -> i32 {
     if FAIL_WRITE { return -1; }
+    WRITES += 1;
     WRITTEN.extend_from_slice(std::slice::from_raw_parts(buf, n as usize));
     if DEST == b"existing" { SAVED = WRITTEN.clone(); }
     n as i32
@@ -296,4 +298,10 @@ fn editor_actions() {
     assert!(e.open_path(b"big"));
     assert_eq!(doc().nlines, BIG_LINES, "large document keeps every line");
     assert!(doc().line(BIG_LINES - 1).len() == BIG_COLS && doc().truncated == 0);
+    // Each write on a floppy also rewrites its directory, so lines are batched.
+    unsafe { WRITES = 0; FREE = 100_000; }
+    e.on_click(&mut ui, e.b_save);
+    let big = [[b'a'; BIG_COLS].as_slice(), b"\n"].concat().repeat(BIG_LINES);
+    assert!(unsafe { WRITTEN == big }, "large save content");
+    assert_eq!(unsafe { WRITES }, big.len().div_ceil(4096), "save batches lines");
 }

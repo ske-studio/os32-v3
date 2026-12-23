@@ -7,7 +7,7 @@
 //!   FontId / ScreenInfo / Stats)。
 //!
 //! 描画の実体 (libos32gfx を FFI で呼ぶ) は `userland/rust/libos32gui` にある。
-//! ここには値と `#[repr(C)]` 型だけを置く。
+//! [`wheel`] は表示の先頭行を計算する。
 
 //! - [`stub`] … 共有ライブラリ `libos32gui.shlib` のジャンプ表 ABI (票 C3)。
 //!   ヘッダの形・エントリ番号・`App` / `Ui` / `AppVTable` はライブラリ側と
@@ -16,6 +16,7 @@ pub mod proto;
 mod export_table;
 pub mod stub;
 pub mod types;
+pub mod wheel;
 
 pub use proto::*;
 pub use types::*;

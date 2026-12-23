@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os32api.h"
+#include "tests/support/fixtures/fail.h"
 
 /* 静的 client のために CRT の KAPI ポインタを用意する。 */
 KernelAPI *kapi;
@@ -19,7 +20,7 @@ void free(void *p) {}
 
 static GFX2_SurfaceDesc desc[5];
 static u8 pixels[5][80 * 60 * 4];
-static u32 last;
+static u32 last, ops;
 
 static int identity(u32 *app, u32 *owner, u32 *gen)
 {
@@ -48,11 +49,12 @@ static int check(u32 a, u32 gen, const GFX2_Op *o, u32 *how)
     *how = o->op == GFX2_OP_HOSTDATA || o->op == GFX2_OP_READBACK ? GFX2_HOW_SW : 0;
     return 0;
 }
-static int submit(u32 a, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 *fence)
+static int submit(u32 a, const GFX2_Op *list, u32 n, u32 gen, u32 *done, u32 *fence)
 {
     *fence = 0;
     for (*done = 0; *done < n; ++*done) {
-        const GFX2_Op *o = ops + *done;
+        const GFX2_Op *o = list + *done;
+        ops++;
         int put = o->op == GFX2_OP_HOSTDATA;
         if (!put && o->op != GFX2_OP_READBACK) return OS32_ERR_NOSYS;
         u32 sid = put ? o->dst : o->src;
@@ -77,6 +79,9 @@ u32 pixel(u32 sid, u32 x, u32 y)
     u8 *p = pixels[sid] + i*4;
     return p[0] | p[1]<<8 | p[2]<<16;
 }
+/* 半角 1 字は 1 命令。代役の装置では、断る MONO と代わりの HOSTDATA の 2 つになる。 */
+void ops_begin(void) { ops = 0; }
+void ops_one_glyph(void) { FAIL_IF(ops != 2, "narrow glyph is one command"); }
 void install_gx(KernelAPI *api)
 {
     api->caller_identity = identity;

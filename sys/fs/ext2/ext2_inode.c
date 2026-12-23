@@ -128,23 +128,33 @@ int ext2_alloc_block(Ext2Ctx *ctx)
     return EXT2_ERR_NOSPC;
 }
 
-/* 戻り値 EXT2_OK = 返した / 負値 = **返せなかった** (票 B8 往復 3、Codex P1-B)。
- *
- * 直す前は void で、ビットマップの読み出し失敗は黙って戻り、**書き込み失敗は
- * 戻り値を捨てたまま空き数を増やしていた** (実測: rc=0 なのにビットは使用中の
- * まま、空き数だけ 1 増える)。
- *
- * **空き数は書き込みが成功したときだけ動かす。**書き込みが途中で失敗すると
- * 媒体上のビットは消えたかもしれないが、そのときは空き数が実際より少なく
- * 見えるだけ (安全側)。逆 (実際より多く見せる) にはしない。
- *
- * 呼び手の扱い: このブロックを指す参照が**もう媒体上に無い**ことを先に
- * 確かめてから呼ぶ (ext2_truncate_blocks の順序)。そうしてあれば、ここが
- * 失敗しても起きるのは**漏れ (使用中だが誰も指さない)** だけで、別ファイル
- * との共有は起きない。 */
-int ext2_free_block(Ext2Ctx *ctx, u32 block_num)
+/* 参照を媒体から外してから返す。書けなかった分は漏れても空きに数えない。
+ * group は aux_buf 上の bitmap、pending は消したがまだ書いていない数。 */
+typedef struct {
+    u32 group;
+    u32 pending;
+    u8 loaded;
+} Ext2FreeRun;
+
+static int ext2_free_run_flush(Ext2Ctx *ctx, Ext2FreeRun *run, int stop)
 {
-    int ret;
+    u32 n = run->pending, g = run->group;
+    run->pending = 0;
+    if (n == 0) return EXT2_OK;
+    run->loaded = 0;  /* 書けなければ媒体と異なる aux_buf を捨てる */
+    if (stop && ctx->fs_error) return EXT2_ERR_IO;
+    if (ext2_write_block(ctx, ctx->gd_table[g].block_bitmap, ctx->aux_buf) != 0)
+        return EXT2_ERR_IO;
+    ctx->gd_table[g].free_blocks = (u16)(ctx->gd_table[g].free_blocks + n);
+    ctx->sb_info.free_blocks_count += n;
+    ext2_meta_touch(ctx);
+    run->loaded = 1;
+    return EXT2_OK;
+}
+
+static int ext2_free_run_add(Ext2Ctx *ctx, Ext2FreeRun *run, u32 block_num, int stop)
+{
+    int ret = EXT2_OK;
     u32 group, rel_bit, byte_idx, bit_idx;
 
     if (!ctx->mounted) return EXT2_ERR_NOMOUNT;
@@ -161,18 +171,27 @@ int ext2_free_block(Ext2Ctx *ctx, u32 block_num)
     byte_idx = rel_bit / BITS_PER_BYTE;
     bit_idx  = rel_bit % BITS_PER_BYTE;
 
-    ret = ext2_read_block(ctx, ctx->gd_table[group].block_bitmap, ctx->aux_buf);
-    if (ret != 0) return EXT2_ERR_IO;
-    /* 既に空き: 二重解放。空き数を二重に増やさない
-     * (ext2_release_blocks の後始末はこれに頼る — そちらのコメント (2)) */
-    if (!(ctx->aux_buf[byte_idx] & (1 << bit_idx))) return EXT2_OK;
+    if (!run->loaded || run->group != group) {
+        ret = ext2_free_run_flush(ctx, run, stop);
+        run->loaded = 0;
+        if (ext2_read_block(ctx, ctx->gd_table[group].block_bitmap, ctx->aux_buf) != 0)
+            return EXT2_ERR_IO;
+        run->group = group;
+        run->loaded = 1;
+    }
+    /* 二重解放は数えず、前のグループの書き込み失敗は伝える。 */
+    if (!(ctx->aux_buf[byte_idx] & (1 << bit_idx))) return ret;
     ctx->aux_buf[byte_idx] &= (u8)~(1 << bit_idx);
-    ret = ext2_write_block(ctx, ctx->gd_table[group].block_bitmap, ctx->aux_buf);
-    if (ret != 0) return EXT2_ERR_IO;
-    ctx->gd_table[group].free_blocks++;
-    ctx->sb_info.free_blocks_count++;
-    ext2_meta_touch(ctx);
-    return EXT2_OK;
+    if (++run->pending == EXT2_ADDR_PER_BLOCK && ext2_free_run_flush(ctx, run, stop) != 0)
+        ret = EXT2_ERR_IO;
+    return ret;
+}
+
+int ext2_free_block(Ext2Ctx *ctx, u32 block_num)
+{
+    Ext2FreeRun run = {0};
+    int ret = ext2_free_run_add(ctx, &run, block_num, 0);
+    return ret != 0 ? ret : ext2_free_run_flush(ctx, &run, 0);
 }
 
 /* 戻り値は ext2_alloc_block と同じ約束 (正 = inode 番号 / NOSPC / IO / NOMOUNT)。
@@ -444,7 +463,7 @@ int ext2_bmap_set(Ext2Ctx *ctx, Ext2Inode *inode, u32 file_block, u32 phys_block
  *       辿れる表の中身は必ず一度は全部書かれている。
  *   (2) 書き込みが途中で落ちた表で信用できないのは、その回に足そうとした
  *       1 項目だけで、その項目のブロックは呼び手が既に返している。ここで
- *       もう一度返しても ext2_free_block は「既に空き」として何もしない
+ *       もう一度返しても ext2_free_run_add は「既に空き」として何もしない
  *       (その間に割り当ては挟まらない)。
  * (往復 3 の途中まで「何本目まで信用するか」の limit を持っていたが、
  * (1)(2) のもとでは効いていないことを変異試験で確かめて外した。)
@@ -454,27 +473,26 @@ int ext2_bmap_set(Ext2Ctx *ctx, Ext2Inode *inode, u32 file_block, u32 phys_block
  * 残りは返し続ける — 参照はもう無いので、途中で止める理由が無い。
  * D6 の未公開 builder 専用口だけは metadata IO 後の返却を止める。
  *
- * バッファ: 表は ctx->block_buf (単一間接・二重間接) と ctx->data_buf (二重間接の
- * 内側) に置く。ext2_free_block が ctx->aux_buf へビットマップを読み直すので、
- * 表を ctx->aux_buf に置くと 1 本目を返した瞬間に表がビットマップへ化ける
- * (2026-09-06 の相互リンクの直接原因。gotcha §4-24)。ctx->data_buf は
- * ext2_write_stream のデータ用だが、そこからこの関数は呼ばれない。 */
+ * 単間接と二重間接の外側は block_buf、内側は data_buf に置く。
+ * 歩きの間、aux_buf は bitmap を持ち越す ext2_free_run_add / flush が専用する。
+ * aux_buf を使う ext2_alloc_block・ext2_free_inode・ext2_bmap_set・ext2_free_block は呼ばない。 */
 /* Deferred D6 builders stop cleanup writes after metadata IO. Other release
  * callers retain their existing boundary and leak accounting. */
-static int ext2_release_free(Ext2Ctx *ctx, u32 block, int stop_on_error)
+static int ext2_release_free(Ext2Ctx *ctx, Ext2FreeRun *run, u32 block, int stop_on_error)
 {
     if (stop_on_error && ctx->fs_error) return EXT2_ERR_IO;
-    return ext2_free_block(ctx, block);
+    return ext2_free_run_add(ctx, run, block, stop_on_error);
 }
 
 static int ext2_release_blocks_mode(Ext2Ctx *ctx, const u32 *blocks, int stop_on_error)
 {
+    Ext2FreeRun run = {0};
     int i;
     int leaked = 0;
     u32 j, k;
 
     for (i = 0; i < EXT2_NDIR_BLOCKS; i++) {
-        if (blocks[i] != 0 && ext2_release_free(ctx, blocks[i], stop_on_error) != 0) leaked = 1;
+        if (blocks[i] != 0 && ext2_release_free(ctx, &run, blocks[i], stop_on_error) != 0) leaked = 1;
     }
 
     if (blocks[EXT2_IND_BLOCK] != 0) {
@@ -483,9 +501,9 @@ static int ext2_release_blocks_mode(Ext2Ctx *ctx, const u32 *blocks, int stop_on
         } else {
             for (j = 0; j < EXT2_ADDR_PER_BLOCK; j++) {
                 u32 blk = le32_rd(&ctx->block_buf[j * EXT2_BLOCK_PTR_SIZE]);
-                if (blk != 0 && ext2_release_free(ctx, blk, stop_on_error) != 0) leaked = 1;
+                if (blk != 0 && ext2_release_free(ctx, &run, blk, stop_on_error) != 0) leaked = 1;
             }
-            if (ext2_release_free(ctx, blocks[EXT2_IND_BLOCK], stop_on_error) != 0) leaked = 1;
+            if (ext2_release_free(ctx, &run, blocks[EXT2_IND_BLOCK], stop_on_error) != 0) leaked = 1;
         }
     }
 
@@ -502,14 +520,15 @@ static int ext2_release_blocks_mode(Ext2Ctx *ctx, const u32 *blocks, int stop_on
                 }
                 for (k = 0; k < EXT2_ADDR_PER_BLOCK; k++) {
                     u32 blk = le32_rd(&ctx->data_buf[k * EXT2_BLOCK_PTR_SIZE]);
-                    if (blk != 0 && ext2_release_free(ctx, blk, stop_on_error) != 0) leaked = 1;
+                    if (blk != 0 && ext2_release_free(ctx, &run, blk, stop_on_error) != 0) leaked = 1;
                 }
-                if (ext2_release_free(ctx, ind1, stop_on_error) != 0) leaked = 1;
+                if (ext2_release_free(ctx, &run, ind1, stop_on_error) != 0) leaked = 1;
             }
-            if (ext2_release_free(ctx, blocks[EXT2_DIND_BLOCK], stop_on_error) != 0) leaked = 1;
+            if (ext2_release_free(ctx, &run, blocks[EXT2_DIND_BLOCK], stop_on_error) != 0) leaked = 1;
         }
     }
 
+    if (ext2_free_run_flush(ctx, &run, stop_on_error) != 0) leaked = 1;
     return leaked ? EXT2_ERR_IO : EXT2_OK;
 }
 

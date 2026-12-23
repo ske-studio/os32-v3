@@ -4,6 +4,7 @@
 #include "sys/dev/usb/hid_report.h"
 #include "usb_input.h"
 #include "in2_int.h"
+#include "../fail.h"
 #include "keymap.h"
 
 static u8 config[] = {
@@ -69,6 +70,7 @@ int input_capture(const InputEvent *e)
     else if (e->type == INPUT_EVENT_WHEEL) {
         bad |= e->generation != 9 || e->time_ms != frame_no;
         delta = e->x;
+        mouse_ext_wheel(e->x);
         ++wheels;
     }
     else { buttons = e->buttons; ++events; }
@@ -206,12 +208,19 @@ static int mouse(void)
     i16 x, y, mx, my;
     u8 legacy;
     wheels = 0;
+    /* Each enumeration starts with fresh observations. */
+    (void)mouse_ext_read_wheel();
+    (void)mouse_ext_read_wm_wheel();
     send((u8[]){4,255,255,2,1}, 5);
     if (events != 1 || dx != -1 || dy != 2 || buttons != 31 || wheels != 1 || delta != 1) return 21;
+    if (mouse_ext_read_wheel() != 1 || mouse_ext_read_wm_wheel() != 1)
+        FAIL("wm wheel not accumulated");
     mouse_legacy_snapshot(&mx, &my, &legacy, &x, &y);
     if (legacy != 7) return 26;
     send((u8[]){4,31,0,0,255}, 5);
     if (wheels != 2 || delta != -1) return 27;
+    if (mouse_ext_read_wm_wheel() != -1 || mouse_ext_read_wheel() != -1)
+        FAIL("app wheel lost after wm read");
     send((u8[]){7,1,0,0,0}, 5);
     if (wheels != 2) return 28;
     send((u8[]){8,0,0,0,128}, 5);

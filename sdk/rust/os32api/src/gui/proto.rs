@@ -83,6 +83,7 @@ pub const GUI_EV_FONT: u8 = 15;
 /// host_notice_serial が進んだ (payload なし)。アプリは host_notice_read で読む (NET_HOSTSVC #4、KAPI v82)。未対応のアプリは無視する。
 pub const GUI_EV_HOST_NOTICE: u8 = 16;
 pub const GUI_EV_RESIZE_FAILED: u8 = 17;
+pub const GUI_EV_WHEEL: u8 = 18;
 pub const GUI_CONFIGURE_FINAL: u8 = 0;
 pub const GUI_CONFIGURE_PROPOSED: u8 = 1;
 
@@ -286,6 +287,14 @@ pub struct GuiEvtPointer {
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
+pub struct GuiEvtWheel {
+    pub x: i16,
+    pub y: i16,
+    pub lines: i16,
+    pub _pad: [u8; 2],
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
 pub struct GuiEvtButton {
     pub x: i16,     /* +0 */
     pub y: i16,     /* +2 */
@@ -323,6 +332,10 @@ impl GuiEvent {
     #[inline]
     pub fn pointer(&self) -> GuiEvtPointer {
         unsafe { core::ptr::read_unaligned(self.payload.as_ptr() as *const GuiEvtPointer) }
+    }
+    #[inline]
+    pub fn wheel(&self) -> GuiEvtWheel {
+        unsafe { core::ptr::read_unaligned(self.payload.as_ptr() as *const GuiEvtWheel) }
     }
     #[inline]
     pub fn button(&self) -> GuiEvtButton {
@@ -387,6 +400,7 @@ const _: () = assert!(offset_of!(GuiEvent, payload) + offset_of!(GuiEvtWidget, v
 const _: () = assert!(offset_of!(GuiEvent, payload) + offset_of!(GuiEvtButton, button) == 12);
 const _: () = assert!(offset_of!(GuiEvent, payload) + offset_of!(GuiEvtKey, mods) == 10);
 const _: () = assert!(offset_of!(GuiEvent, payload) + offset_of!(GuiEvtPointer, y) == 10);
+const _: () = assert!(offset_of!(GuiEvent, payload) + offset_of!(GuiEvtWheel, lines) == 12);
 const _: () = assert!(offset_of!(GuiEvent, payload) + offset_of!(GuiEvtModal, result) == 10);
 
 /* スロット内オフセットの連鎖と収まり */

@@ -744,6 +744,9 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 
 <!-- KAPI functions end -->
 
+`in2_mouse_state` を WM が呼ぶと dx = dy = 0、現在の 5 ボタン、WM 専用の wheel (正は奥へ) を返す。
+WM の wheel だけを消し、前景アプリの dx・dy・wheel は残す。
+
 `sys_read` が負を返した時、バッファの中身は不定。
 
 ### ファイルシステム容量 (v109)

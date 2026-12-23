@@ -504,7 +504,8 @@ static int hist_build_path(char *path, int max)
 void hist_save(void)
 {
     char path[PATH_MAX_LEN];
-    int fd, i, start, end;
+    char buf[2 * HIST_LINE_MAX];
+    int fd, i, start, end, used = 0;
 
     if (!hist_dirty) return;
     if (hist_build_path(path, PATH_MAX_LEN) < 0) return;
@@ -519,10 +520,17 @@ void hist_save(void)
         int len = 0;
         while (hist_buf[idx][len]) len++;
         if (len > 0) {
-            g_api->sys_write(fd, hist_buf[idx], len);
-            g_api->sys_write(fd, "\n", 1);
+            /* FD では書くたびに目録も書き直すので、まとめて書く。 */
+            if (used + len + 1 > (int)sizeof(buf)) {
+                g_api->sys_write(fd, buf, used);
+                used = 0;
+            }
+            memcpy(buf + used, hist_buf[idx], len);
+            used += len;
+            buf[used++] = '\n';
         }
     }
+    if (used) g_api->sys_write(fd, buf, used);
     g_api->sys_close(fd);
     hist_dirty = 0;
 }

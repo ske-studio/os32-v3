@@ -13,6 +13,8 @@ use os32api::{
 extern "C" {
     fn install_gx(api: *mut KernelAPI);
     fn pixel(sid: u32, x: u32, y: u32) -> u32;
+    fn ops_begin();
+    fn ops_one_glyph();
 }
 static mut SLOT: [u8; GUI_SLOT_SIZE] = [0; GUI_SLOT_SIZE];
 static mut ISSUED: bool = false;
@@ -190,6 +192,14 @@ pub unsafe extern "C" fn probe() -> i32 {
     if client::flush().is_err() || pixel(2, 1, 0) != 255 {
         return 21;
     }
+    ops_begin();
+    os32gui_set_base_clip(dst, bounds);
+    os32gui_text(dst, 0, 20, b"\\".as_ptr(), 1, 1 | (2 << 8));
+    os32gui_clear_base_clip();
+    if client::flush().is_err() {
+        return 21;
+    }
+    ops_one_glyph();
     if (pixel(1, 0, 0), pixel(1, 1, 0), pixel(1, 2, 0)) != (0xcccccc, 0x00aa00, 0x666666) {
         return 22;
     }

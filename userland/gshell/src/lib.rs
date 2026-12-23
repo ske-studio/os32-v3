@@ -84,6 +84,7 @@ mod os32x;
 mod pump;
 mod reqs;
 mod ring;
+mod se;
 mod session;
 mod settings;
 mod slot;
@@ -258,6 +259,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
      * (DESIGN §5 の fallback)。 */
     unsafe { LANTRACE_GS.mark("config_start"); }
     st.cfg = settings::load(0);
+    se::set_on(&mut se::Api, false);
     unsafe { LANTRACE_GS.mark("config_done"); }
 
     /* 字形 engine (T7b-b3)。lease の open は段 B の open 文脈 (WM 外の通常
@@ -301,6 +303,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
 }
 
 fn run_standalone(st: &mut wm::GuiState) -> i32 {
+    se::request(se::SE_START);
     if !standalone_loop(st) {
         return 0;
     }
@@ -334,6 +337,11 @@ fn standalone_loop(st: &mut wm::GuiState) -> bool {
              * `multiapp::should_park` の (a) が `settings::pending()` を見て譲る
              * ので、予約が立てば必ずここへ来る。 */
             settings::consume(st);
+            if fullscreen::active() {
+                se::stop(&mut se::Api);
+            } else {
+                se::step(&mut se::Api);
+            }
             /* SessionAction のトップレベル handoff (契約 §7)。`launch_app` から
              * 戻った直後と、park で戻った周回でここを通る。**WM の文脈
              * (X1/X3/X4) からは絶対に来ない** = 入れ子 exec_run にならない。
@@ -468,6 +476,7 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
     /* `exec_start` は「アプリが最初に park する」まで戻らない。その間、走って
      * いる ID はまだ分かっていない (戻り値そのものなので) ので、譲り合いの表に
      * 「起動が進行中」の印を立てておく (`multiapp::begin_start` の注記)。 */
+    se::stop(&mut se::Api);
     multiapp::begin_start();
     /* KAPI v45 (K5c) で生成器が `i32` を吐くようになったので、u32 経由の
      * 往復は要らない。生成物は手で触らない ([ABI])。 */

@@ -29,6 +29,7 @@ void legacy_raw_mark_release(void);
 int legacy_raw_release_pending(void);
 void mouse_ext_wheel(i16 delta);
 i32 mouse_ext_read_wheel(void);
+i32 mouse_ext_read_wm_wheel(void);
 void in2_on_focus(int old, int owner);
 
 #define IN2_MAX_DEV 16

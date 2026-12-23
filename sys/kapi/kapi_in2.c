@@ -48,6 +48,14 @@ int in2_key_state(u8 *out)
 int in2_mouse_state(IN2_MouseState *o)
 {
     if (!o) return OS32_ERR_INVAL;
+    if (av_focus_is_wm()) {
+        unsigned f = irq_save();
+        o->dx = o->dy = 0;
+        o->buttons = pointer_buttons_locked();
+        o->wheel = mouse_ext_read_wm_wheel();
+        irq_restore(f);
+        return 0;
+    }
     if (!foreground()) return OS32_ERR_BUSY;
     unsigned f = irq_save();
     mouse_ext_read(&o->dx, &o->dy);
