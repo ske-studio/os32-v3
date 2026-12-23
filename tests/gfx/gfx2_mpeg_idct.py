@@ -11,7 +11,7 @@ if __name__ == "__main__":
     host_check(
         "gfx2_mpeg_idct",
         ["userland/lib/gfx/v2/mpeg_idct.c"],
-        {1: "DC", 2: "AC", 3: "dense"},
+        {},
         cflags=("-isystem", str(Path(os.environ.get("CROSS_DIR", "/home/hight/opt/cross")) /
                                 "i386-elf/include")),
     )

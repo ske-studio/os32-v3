@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "gfx2_int.h"
 #include "paging.h"
 
@@ -26,12 +27,12 @@ static int test(void)
             pt[(i ? 2 : 0) + k] = pa | PAGE_RW | PTE_USER | attr | PTE_ACCESSED | PTE_DIRTY;
         }
     }
-    if (gfx2_map_audit(&as)) return 1;
+    if (gfx2_map_audit(&as)) FAIL("probe exit 1");
     pt[0] ^= PTE_PCD;
-    if (gfx2_map_audit(&as) != -1) return 2;
+    if (gfx2_map_audit(&as) != -1) FAIL("probe exit 2");
     pt[0] ^= PTE_PCD;
     pt[5] = 0x300000 | PAGE_RW | PTE_USER;
-    if (gfx2_map_audit(&as) != -1) return 3;
+    if (gfx2_map_audit(&as) != -1) FAIL("unexpected mapped page fails audit");
     return 0;
 }
 void _start(void)

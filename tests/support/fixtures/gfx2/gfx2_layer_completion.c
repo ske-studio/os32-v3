@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "gfx2_int.h"
 #include "sys/dev/video/geforce/gf_v2.h"
 
@@ -66,16 +67,16 @@ static int test(void)
     for (u32 i = 0; i < 2; i++) {
         gfx2_surfs[i].state = GFX2_ST_IDLE;
         u32 f = gfx2_fence_reserve(&adapter);
-        if (f != i + 1 || gfx2_fence_commit(&adapter, f, &gfx2_surfs[i], NULL)) return 1;
+        if (f != i + 1 || gfx2_fence_commit(&adapter, f, &gfx2_surfs[i], NULL)) FAIL("GF fault observation commit");
     }
     u32 completed = 77, failed = 88;
     if (gfx2_fence_query(0, &completed, &failed) != OS32_ERR_IO ||
         completed != 77 || failed != 88 || marks != 2 || polls != 2 ||
-        device.completed != 1 || device.failed_upto != 2 || device.ring.count != 1) return 1;
+        device.completed != 1 || device.failed_upto != 2 || device.ring.count != 1) FAIL("GF fault observation");
     if (bad_order || closed != 1 || stops != 1 || policies != 1 ||
         gfx2_surfs[0].dirty.w ||
         gfx2_surfs[0].state != GFX2_ST_IDLE || gfx2_surfs[1].state != GFX2_ST_LOST ||
-        adapter.state != GFX2_AD_LOST || adapter.fence.failed_after != 1) return 2;
+        adapter.state != GFX2_AD_LOST || adapter.fence.failed_after != 1) FAIL("confirmed DRAW precedes scan failure");
     return 0;
 }
 

@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "sys/dev/video/geforce/gf_v2.h"
 #include "sys/dev/video/geforce/geforce_module.h"
 #include "sys/dev/video/geforce/display/api.h"
@@ -38,7 +39,7 @@ static int test(void)
         struct gfx2_surf scan={0};GFX2_ModeInfo m={.id=1};
         int rc=gfx2_mode_apply(&a,0,1,&m,&scan);
         if (rc!=OS32_ERR_IO || a.gen!=7 || emits!=2 || waits!=2 ||
-            a.state!=(fail ? GFX2_AD_LOST_HELD : GFX2_AD_LOST)) return 1;
+            a.state!=(fail ? GFX2_AD_LOST_HELD : GFX2_AD_LOST)) FAIL("gf recover");
     }
     return 0;
 }

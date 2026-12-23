@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "userland/lib/gfx/v2/mpeg_int.h"
 
 static int probe(void)
@@ -22,26 +23,26 @@ static int probe(void)
         in[0] = dc * 8;
         mpeg_idct(in, out);
         for (int i = 0; i < 64; ++i)
-            if (out[i] != dc) return 1;
+            if (out[i] != dc) FAIL("DC");
     }
     in[0] = 0;
     for (int step = 1; step <= 8; step *= 8) {
         in[step] = 64;
         mpeg_idct(in, out);
         for (int i = 0; i < 64; ++i)
-            if (out[i] != ac[(i / step) % 8]) return 2;
+            if (out[i] != ac[(i / step) % 8]) FAIL("AC");
         in[step] = 0;
     }
     in[1] = -65;
     mpeg_idct(in, out);
     for (int i = 0; i < 64; ++i)
-        if (out[i] != negative[i % 8]) return 2;
+        if (out[i] != negative[i % 8]) FAIL("AC negative");
 
     for (int i = 0; i < 64; ++i)
         in[i] = 2047;
     mpeg_idct(in, out);
     for (int i = 0; i < 64; ++i)
-        if (out[i] != dense[i]) return 3;
+        if (out[i] != dense[i]) FAIL("dense");
     return 0;
 }
 

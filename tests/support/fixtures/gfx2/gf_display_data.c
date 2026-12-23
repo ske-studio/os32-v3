@@ -288,14 +288,14 @@ static int check_service(void)
     struct gfx_monitor_range r = {30,50,56,61,40000};
     data->range_modes(&r,&e);
     if (e.ntiming!=4 || e.timing[0].khz!=25175 || e.timing[1].khz!=36000 ||
-        e.timing[2].khz!=40000 || e.timing[3].khz!=33750) FAIL("probe exit 12");
+        e.timing[2].khz!=40000 || e.timing[3].khz!=33750) FAIL("filtered range pixel clocks");
     e.ntiming=0;
     r=(struct gfx_monitor_range){15,200,40,200,400000};
     data->range_modes(&r,&e);
-    if (e.ntiming!=28) FAIL("probe exit 12 count");
+    if (e.ntiming!=28) FAIL("full range mode count");
     for (u32 i=0;i<e.ntiming;i++)
         if (e.timing[i].flags&(GF4_INTERLACE|GF4_DBLSCAN) || e.timing[i].khz==73250)
-            FAIL("probe exit 12 flags");
+            FAIL("full range excluded modes");
     int rc = check_edid(data);
     return rc ? rc : check_tv(data);
 }
