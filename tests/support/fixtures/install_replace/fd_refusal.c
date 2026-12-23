@@ -4,6 +4,8 @@
 #include "ide_contract.h"
 #include "install_apm.h"
 
+static int not_tty(int fd) { return 0; }
+
 extern const u8 boot_pkg[], boot_end[], minimal_pkg[], minimal_end[];
 extern int fd_cdinst(int argc, char **argv, KernelAPI *api);
 enum { CAPACITY = PM_ROOT_START + 32768 };
@@ -89,7 +91,7 @@ static void close_file(int fd) {}
 
 void _start(void)
 {
-    static KernelAPI api = {.version=KAPI_VERSION, .kprintf=print, .kbd_trygetchar=key,
+    static KernelAPI api = {.version=KAPI_VERSION, .sys_isatty=not_tty, .kprintf=print, .kbd_trygetchar=key,
         .serial_is_initialized=ready, .serial_putchar=put_serial, .serial_puts=puts_serial,
         .sys_stat=stat_file, .sys_open=open_file, .sys_close=close_file,
         .sys_read=read_file, .sys_lseek=seek_file, .sys_mount=mount_cd,

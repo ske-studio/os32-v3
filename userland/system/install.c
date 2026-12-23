@@ -1,3 +1,5 @@
+#include "msg_install.h"
+#include "msg/os32_msg.h"
 #include "ls.h"
 #ifndef __cdecl
 #define __cdecl __attribute__((cdecl))
@@ -234,8 +236,8 @@ static int copy_file(const char *src, const char *dst) {
 /* 鍵は inst_hdd_getkey (0 以上はすべて入力、CR の直後の LF は捨てる) */
 static int confirm_install(const char *name) {
     int key;
-    g_api->kprintf(ATTR_RED, "\nWARNING: The OS32 area on %s will be ERASED during installation!\n", name);
-    g_api->kprintf(ATTR_YELLOW, "%s", "Do you want to proceed? [y/N]: ");
+    g_api->kprintf(ATTR_RED, os32_msg(M_ERASE_AREA), name);
+    g_api->kprintf(ATTR_YELLOW, "%s", os32_msg(M_PROCEED));
     while (1) {
         key = inst_hdd_getkey(g_api);
 
@@ -330,7 +332,7 @@ static int copy_directory(const char *src_dir, const char *dst_dir, int depth,
 
     if (depth > 4) {
         /* 無限再帰防止。ここに来たら写し漏れなので失敗として数える。 */
-        g_api->kprintf(ATTR_RED, "  [FAIL] %s: too deep\n", src_dir);
+        g_api->kprintf(ATTR_RED, os32_msg(M_DEEP), src_dir);
         return 1;
     }
 
@@ -338,11 +340,11 @@ static int copy_directory(const char *src_dir, const char *dst_dir, int depth,
     fl.overflow = 0;
     ls_rc = os32_ls(src_dir, ls_cb, &fl);
     if (ls_rc < 0) {
-        g_api->kprintf(ATTR_RED, "  [FAIL] list %s (code: %d)\n", src_dir, ls_rc);
+        inst_print(g_api->kprintf, ATTR_RED, M_LIST, src_dir, ls_rc);
         return 1;
     }
     if (fl.overflow) {
-        g_api->kprintf(ATTR_RED, "  [FAIL] %s: more than %d entries\n",
+        inst_print(g_api->kprintf, ATTR_RED, M_ENTRIES,
                        src_dir, MAX_FILES);
         fail_count++;
     }
@@ -396,7 +398,7 @@ static int copy_directory(const char *src_dir, const char *dst_dir, int depth,
         if (fl.types[i] == OS32_FILE_TYPE_DIR) {
             /* サブディレクトリ: HDD側にmkdirして再帰 */
             if (g_api->sys_mkdir(dst_path) != 0) {
-                g_api->kprintf(ATTR_RED, "  [FAIL] mkdir %s\n", dst_path);
+                g_api->kprintf(ATTR_RED, os32_msg(M_MKDIR), dst_path);
                 fail_count++;
                 continue;
             }
@@ -414,7 +416,7 @@ static int copy_directory(const char *src_dir, const char *dst_dir, int depth,
             if (bytes >= 0) {
                 g_api->kprintf(ATTR_GREEN, "  [OK] %s -> %s (%d b)\n", src_path, dst_path, bytes);
             } else {
-                g_api->kprintf(ATTR_RED, "  [FAIL] %s -> %s (code: %d)\n", src_path, dst_path, bytes);
+                inst_print(g_api->kprintf, ATTR_RED, M_COPY, src_path, dst_path, bytes);
                 fail_count++;
             }
         }
@@ -456,15 +458,15 @@ static int precheck_media(u32 *sizes)
         sizes[i] = 0;
         rc = g_api->sys_stat(path, &st);
         if (rc != 0) {
-            g_api->kprintf(0x4F, "Error: Missing %s (stat %d)\n", path, rc);
+            inst_print(g_api->kprintf, 0x4F, M_MISSING, path, rc);
             return rc;
         }
         if ((st.st_mode & OS_S_IFMT) != OS_S_IFREG) {
-            g_api->kprintf(0x4F, "Error: %s is not a regular file\n", path);
+            g_api->kprintf(0x4F, os32_msg(M_REGULAR), path);
             return -1;
         }
         if (st.st_size == 0) {
-            g_api->kprintf(0x4F, "Error: Empty %s\n", path);
+            g_api->kprintf(0x4F, os32_msg(M_EMPTY), path);
             return -1;
         }
         sizes[i] = st.st_size;
@@ -557,6 +559,10 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
 #endif
 
     g_api = api;
+    if (api->sys_isatty(1)) {
+        os32_msg_bind("app:install", api->mem_alloc, MSG_INSTALL_BUF_BYTES);
+        os32_msg_load();
+    }
 
     /* --- 回復モード (票 S3-I §1)。通常インストール経路には入らない --- */
     if (argc >= 2 && argv && argv[1] &&
@@ -595,7 +601,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
                      "       install --stage2 hd0 write FILE [--confirm OLDCRC NEWCRC SERIAL SECTORS]\n"
                      "       install --stage2 hd0 restore --confirm CRC32 SERIAL SECTORS\n");
 #else
-        api->kprintf(ATTR_RED, "%s", "Stage 2 maintenance is unavailable.\n");
+        api->kprintf(ATTR_RED, "%s", os32_msg(M_STAGE_UNAVAILABLE));
 #endif
         return 1;
     }
@@ -609,12 +615,12 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
     }
 
     api->kprintf(ATTR_CYAN, "%s", "\n========================================\n");
-    api->kprintf(ATTR_CYAN, "%s", "      OS32 HDD Installer v5.0        \n");
+    api->kprintf(ATTR_CYAN, "%s", os32_msg(M_TITLE));
     api->kprintf(ATTR_CYAN, "%s", "========================================\n\n");
 
     file_buf = (u8 *)api->mem_alloc(FILE_BUF_SIZE);
     if (!file_buf) {
-        api->kprintf(0x4F, "%s", "Error: Out of memory\n");
+        api->kprintf(0x4F, "%s", os32_msg(M_MEMORY));
         return 1;
     }
 
@@ -628,12 +634,12 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
     if (ret == OS32_ERR_NOTFOUND) goto missing_media;
     if (ret != 0) {
         api->kprintf(0x4F, "%s",
-                     "Nothing was written; use a complete install floppy.\n");
+                     os32_msg(M_FLOPPY));
         goto end;
     }
 #ifdef PLATFORM_INSTALL_CHECK_DIRECTORY
     if (PLATFORM_INSTALL_CHECK_DIRECTORY(api, &sizes[MEDIA_BOOT])) {
-        api->kprintf(ATTR_RED, "%s", "Invalid PowerMac boot media. Nothing was written.\n");
+        api->kprintf(ATTR_RED, "%s", os32_msg(M_BAD_MEDIA));
         goto end;
     }
 #endif
@@ -641,7 +647,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
     if (ret == OS32_ERR_NOTFOUND) goto missing_media;
     if (ret != 0) {
         api->kprintf(0x4F, "%s",
-                     "Error: cannot list the floppy. Nothing was written.\n");
+                     os32_msg(M_FLOPPY_LIST));
         goto end;
     }
     if (inst_hdd_check(api, &tgt) != 0) goto end;
@@ -653,20 +659,20 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
     inst_hdd_describe(api, &tgt);
     if (!confirm_install(hdprep_device_name(tgt.plan.drive))) {
         /* 利用者が断っただけ = 失敗ではない (まだ何も書いていない) */
-        api->kprintf(ATTR_WHITE, "%s", "Installation aborted. Nothing was written.\n");
+        api->kprintf(ATTR_WHITE, "%s", os32_msg(M_ABORTED));
         rc = 0;
         goto end;
     }
     /* 表が使えないディスクは y の後に ERASE の打鍵 (受けなければ何も書かない) */
     if (inst_hdd_ask_erase(api, &tgt) != 0) {
-        api->kprintf(ATTR_WHITE, "%s", "Installation aborted. Nothing was written.\n");
+        api->kprintf(ATTR_WHITE, "%s", os32_msg(M_ABORTED));
         rc = 0;
         goto end;
     }
 
     /* === Phase 1: (ERASE なら LBA 0/1 の消去 →) ext2 → 区画表 → 読み戻し →
      * マウント (R3-1) === */
-    api->kprintf(ATTR_YELLOW, "[1/3] Preparing the OS32 area on %s...\n", hdprep_device_name(tgt.plan.drive));
+    api->kprintf(ATTR_YELLOW, os32_msg(M_PREPARE), hdprep_device_name(tgt.plan.drive));
     if (inst_hdd_release(api, &tgt) != 0) goto end;
     if (inst_hdd_prepare(api, &tgt) != 0) goto end;
 
@@ -675,16 +681,16 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
         goto end;
 
     /* === Phase 3: ファイルコピー === */
-    api->kprintf(ATTR_YELLOW, "%s", "\n[3/3] Copying files to HDD...\n");
+    api->kprintf(ATTR_YELLOW, "%s", os32_msg(M_COPYING));
 
     /* HDD側ディレクトリ構造を作成。1 つでも作れなければ未完成なので中止する
      * (往復 1 の B1: 戻り値を捨てると /hd0/tmp だけ無い HDD で終了 0 になる)。
      * 親は子より先に並べること。 */
-    api->kprintf(0x0A, "%s", "  Creating directories...\n");
+    api->kprintf(0x0A, "%s", os32_msg(M_DIRECTORIES));
     for (i = 0; i < INIT_DIRS; i++) {
         if (api->sys_mkdir(init_dirs[i]) != 0) {
-            api->kprintf(0x4F, "Error: Failed to create %s\n", init_dirs[i]);
-            inst_hdd_incomplete(api, "cannot create the directories", -1);
+            api->kprintf(0x4F, os32_msg(M_CREATE), init_dirs[i]);
+            inst_hdd_incomplete(api, os32_msg(M_INST_NO_DIRS), -1);
             goto end;
         }
     }
@@ -694,9 +700,9 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
 #ifndef PLATFORM_INSTALL_ROOT_FILE
     copied = copy_file(SRC_KERNEL_LZ4, DST_KERNEL_LZ4);
     if (copied < 0 || (u32)copied != sizes[MEDIA_KERNEL]) {
-        api->kprintf(0x4F, "  [FAIL] %s -> %s (code: %d, want %u bytes)\n",
+        inst_print(api->kprintf, 0x4F, M_COPY_SIZE,
                      SRC_KERNEL_LZ4, DST_KERNEL_LZ4, copied, sizes[MEDIA_KERNEL]);
-        inst_hdd_incomplete(api, "cannot copy vmkernel.lz4", copied);
+        inst_hdd_incomplete(api, os32_msg(M_COPY_KERNEL), copied);
         goto end;
     }
     api->kprintf(0x0A, "  vmkernel.lz4 -> /boot (%d bytes)\n", copied);
@@ -712,13 +718,13 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
     ret += copy_optional_bin(0);
 #endif
     for (i = 0; i < COPY_DIRS; i++) {
-        api->kprintf(ATTR_CYAN, "  Copying %s/ ...\n", copy_dirs[i]);
+        api->kprintf(ATTR_CYAN, os32_msg(M_COPY_DIR), copy_dirs[i]);
         ret += copy_directory(copy_dirs[i], copy_dirs[i], 0, 0);
     }
 
     if (ret != 0) {
-        api->kprintf(0x4F, "  %d file(s) failed to copy.\n", ret);
-        inst_hdd_incomplete(api, "files failed to copy", ret);
+        api->kprintf(0x4F, os32_msg(M_COPY_COUNT), ret);
+        inst_hdd_incomplete(api, os32_msg(M_COPY_FAILED), ret);
         goto end;
     }
 
@@ -730,9 +736,9 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
         OS32_Stat st;
         if (api->sys_stat(DST_SHELL, &st) != 0 || (st.st_mode & OS_S_IFMT) != OS_S_IFREG ||
             st.st_size != sizes[MEDIA_SHELL]) {
-            api->kprintf(0x4F, "  %s is missing or has the wrong size (want %u)\n",
+            inst_print(api->kprintf, 0x4F, M_WRONG_SIZE,
                          DST_SHELL, sizes[MEDIA_SHELL]);
-            inst_hdd_incomplete(api, "the shell was not installed", -1);
+            inst_hdd_incomplete(api, os32_msg(M_NO_SHELL), -1);
             goto end;
         }
     }
@@ -740,17 +746,17 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
     if (PLATFORM_BOOT_AFTER_FILES) {
         ret = platform_install_directory_boot(api, &tgt, &sizes[MEDIA_BOOT], file_buf, FILE_BUF_SIZE);
         if (ret) {
-            inst_hdd_incomplete(api, "boot partition verification failed", ret);
+            inst_hdd_incomplete(api, os32_msg(M_BOOT_VERIFY), ret);
             goto end;
         }
     }
 
     /* ファイルシステム同期 */
-    api->kprintf(ATTR_CYAN, "%s", "  Syncing filesystem...\n");
+    api->kprintf(ATTR_CYAN, "%s", os32_msg(M_SYNCING));
     ret = api->vfs_sync();
     if (ret != 0) {
-        api->kprintf(0x4F, "  sync failed (code: %d)\n", ret);
-        inst_hdd_incomplete(api, "sync failed", ret);
+        api->kprintf(0x4F, os32_msg(M_SYNC_CODE), ret);
+        inst_hdd_incomplete(api, os32_msg(M_SYNC), ret);
         goto end;
     }
 
@@ -758,8 +764,8 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
     if (PLATFORM_INSTALL_FINISH(api, 1)) goto end;
 #endif
     api->kprintf(0x7E, "%s", "\n========================================\n");
-    api->kprintf(ATTR_CYAN, "%s", " OS32 Installation complete!            \n");
-    api->kprintf(ATTR_CYAN, "%s", " Remove the Floppy Disk and reboot.     \n");
+    api->kprintf(ATTR_CYAN, "%s", os32_msg(M_COMPLETE));
+    api->kprintf(ATTR_CYAN, "%s", os32_msg(M_REBOOT));
     api->kprintf(0x7E, "%s", "========================================\n");
     rc = 0;
     goto end;
@@ -774,6 +780,6 @@ end:
     api->mem_free(file_buf);
     file_buf = 0;
     if (rc != 0)
-        api->kprintf(ATTR_RED, "%s", "\n[FAIL] Installation did not complete.\n");
+        api->kprintf(ATTR_RED, "%s", os32_msg(M_INCOMPLETE));
     return rc;
 }

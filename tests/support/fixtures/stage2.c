@@ -4,6 +4,9 @@
 #include "ide_contract.h"
 #include "userland/system/inst_hdd.h"
 
+KernelAPI *kapi;
+static int not_tty(int fd) { return 0; }
+
 int install(int argc, char **argv, KernelAPI *api);
 int os32_ls(const char *path, DirCallback cb, void *ctx) { abort(); }
 
@@ -149,7 +152,7 @@ static void close_file(int fd) { if (close(fd)) abort(); }
 
 int main(int argc, char **argv)
 {
-    KernelAPI api = {.kprintf=capture, .kbd_trygetchar=key, .vfs_devname=devname,
+    KernelAPI api = {.sys_isatty=not_tty, .kprintf=capture, .kbd_trygetchar=key, .vfs_devname=devname,
         .hdd_geom_info=geometry, .ide_init=init, .ide_drive_present=present, .ide_identify=identify,
         .ide_read_sector=read_sector, .ide_write_sector=write_sector, .ide_write_sectors=probe,
         .ide_flush=flush, .hd0_root_lba=root_lba, .ide_get_info=cached_info, .sys_lseek=lseek,

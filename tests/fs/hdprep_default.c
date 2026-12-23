@@ -175,7 +175,7 @@ static int end_disk(u32 h, u32 outcome)
     return failure == COMPLETE ? 0 : OS32_ERR_INVAL;
 }
 
-const char *os32_msg(unsigned long id, const char *en) { return en; }
+KernelAPI *kapi;
 void sh_msg(u8 attr, unsigned long id, const char *fmt, ...)
 {
     va_list args;

@@ -29,7 +29,7 @@ typedef struct {
 } HdprepPlan;
 
 #define PLATFORM_INSTALL_CD_DIR "PPC"
-#define PLATFORM_INSTALL_MISSING_MEDIA "Installation media not found. Use cdinst to install from the CD.\n"
+#define PLATFORM_INSTALL_MISSING_MEDIA os32_msg(M_CD_MEDIA)
 #define PLATFORM_BOOT_COUNT 2
 #define PLATFORM_INSTALL_KKC_DIC "/cd0/KKC.DIC"
 #define PLATFORM_INSTALL_KKC_CON "/cd0/KKC.CON"

@@ -5,6 +5,8 @@
 /*  userland/shell/cmd_hdprep.c。                                            */
 /* ======================================================================== */
 
+#include "msg_common.h"
+#include "msg/os32_msg.h"
 #include "inst_hdd.h"
 #include "sys/include/platform_install_boot.h"
 
@@ -34,8 +36,7 @@ static int ih_check_mounts(KernelAPI *api, InstTarget *t)
             t->umount_hd0 = 1;
         } else {
             api->kprintf(ATTR_RED,
-                         "Refused: hd0 is mounted somewhere other than /hd0 (%d mount(s)). "
-                         "Unmount it first. Nothing was written.\n", t->mounts);
+                         os32_msg(M_INST_OTHER_MOUNT), t->mounts);
             return HDPREP_E_STILL_MOUNTED;
         }
     }
@@ -130,12 +131,8 @@ int inst_hdd_ask_erase(KernelAPI *api, const InstTarget *t)
 
     if (!t->erase_needed) return 0;
     const char *name = hdprep_device_name(t->plan.drive);
-    api->kprintf(ATTR_YELLOW,
-                 "%s"
-                 "  EVERYTHING ON %s WILL BE LOST, including the partitions of other\n"
-                 "  systems. Type ERASE (capital letters) and press Enter to erase it.\n"
-                 "  Anything else leaves %s as it is.\n", t->erase_description, name, name);
-    api->kprintf(ATTR_YELLOW, "Erase %s's partition table? Type ERASE: ", name);
+    inst_print(api->kprintf, ATTR_YELLOW, M_INST_ERASE_ALL, t->erase_description, name, name);
+    api->kprintf(ATTR_YELLOW, os32_msg(M_INST_ERASE_PROMPT), name);
     /* y/N は 1 字で決まるので、y の後に打った Enter (端末が y と一緒に送る
      * CR / LF / CRLF) がまだ残っている。それを ERASE の空行と読むと、
      * 「y + Enter → ERASE + Enter」が必ず取り消しになる (シリアル端末の行送信)。
@@ -147,7 +144,7 @@ int inst_hdd_ask_erase(KernelAPI *api, const InstTarget *t)
      * 2 つめの行末は ERASE の行の空行 = 取り消し (Enter だけで取り消すには、
      * y の後に Enter を押していなければ 2 回押すことになる: 安全側) */
     if (ih_read_line(api, line, INST_LINE_MAX, 1) != 0 || !ih_streq(line, INST_ERASE_WORD)) {
-        api->kprintf(ATTR_WHITE, "%s", "Not erased. Nothing was written.\n");
+        api->kprintf(ATTR_WHITE, "%s", os32_msg(M_INST_NOT_ERASED));
         return t->erase_code;
     }
     return 0;
@@ -194,11 +191,11 @@ int inst_hdd_prepare(KernelAPI *api, const InstTarget *t)
     int rc;
 
     /* ---- ext2 (区画表を読まずに範囲だけ) ---- */
-    api->kprintf(ATTR_CYAN, "  Formatting ext2 (LBA %u, %u sectors)...\n",
+    inst_print(api->kprintf, ATTR_CYAN, M_INST_FORMAT_EXT2,
                  t->plan.start, t->plan.len);
     rc = api->ext2_format_at(t->plan.drive, t->plan.start, t->plan.len);
     if (rc != 0) {
-        inst_hdd_incomplete(api, "ext2_format_at failed (partition table not written)", rc);
+        inst_hdd_incomplete(api, os32_msg(M_INST_FORMAT_FAIL), rc);
         return rc < 0 ? rc : -1;
     }
 
@@ -208,9 +205,56 @@ int inst_hdd_prepare(KernelAPI *api, const InstTarget *t)
     /* ---- 通常のマウントで確認 (区画表 → ext2_find_partition → ext2) ---- */
     rc = api->sys_mount(INST_MOUNT, hdprep_device_name(t->plan.drive), "ext2");
     if (rc != 0) {
-        inst_hdd_incomplete(api, "mount /hd0 through the new partition table failed", rc);
+        inst_hdd_incomplete(api, os32_msg(M_INST_MOUNT_FAIL), rc);
         return rc < 0 ? rc : -1;
     }
-    api->kprintf(ATTR_GREEN, "%s", "  Mounted /hd0.\n");
+    api->kprintf(ATTR_GREEN, "%s", os32_msg(M_INST_MOUNTED));
     return 0;
+}
+
+int inst_hdd_refused(KernelAPI *api, const char *reason, int code)
+{
+    inst_print(api->kprintf, ATTR_RED, M_INST_REFUSED,
+                 reason, code);
+    return code;
+}
+
+typedef struct {
+    InstPrint out;
+    u8 attr;
+} InstOutput;
+
+static void inst_text(void *ctx, const char *p, unsigned len)
+{
+    InstOutput *o = ctx;
+    char buf[65];
+    while (len) {
+        unsigned n = len > 64 ? 64 : len;
+        while (n < len && n && (p[n] & 0xc0) == 0x80) n--;
+        if (!n) return;
+        for (unsigned i = 0; i < n; i++) buf[i] = p[i];
+        buf[n] = 0;
+        o->out(o->attr, "%s", buf);
+        p += n;
+        len -= n;
+    }
+}
+
+static void inst_arg(void *ctx, const char *spec, char conv, OS32_MsgArg arg)
+{
+    InstOutput *o = ctx;
+    if (conv == 's') o->out(o->attr, spec, arg.s);
+    else o->out(o->attr, spec, arg.i);
+}
+
+void inst_print_args(InstPrint out, u8 attr, const char *fmt, const char *en, ...)
+{
+    static const OS32_MsgSink sink = { inst_text, inst_arg };
+    InstOutput output = {out, attr};
+    OS32_MsgArg args[9];
+    va_list ap;
+    va_start(ap, en);
+    int n = os32_msg_collect(en, ap, args);
+    va_end(ap);
+    os32_msg_walk(fmt, args, n, &sink, &output);
 }

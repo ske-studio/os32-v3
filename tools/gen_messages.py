@@ -96,7 +96,7 @@ def validate(en, ja, root):
         for path in directory.rglob('*'):
             if 'target' in path.parts:
                 continue
-            if path.name == 'platform_bootgfx.h' or (
+            if path.name in ('platform_bootgfx.h', 'platform_install_layout.h', 'install_target.c') or (
                     directory.name == 'userland' and path.suffix in ('.c', '.h', '.inc', '.rs')):
                 used.update(re.findall(r'\b(?:M_|m::)([A-Z0-9_]+)\b', path.read_text(errors='ignore')))
     for pair, (source, limits) in en.items():

@@ -7,6 +7,9 @@
 #include "install_apm.h"
 #include "platform_install_boot.h"
 #include "lib/crc32_core.inc"
+
+KernelAPI *kapi;
+static int not_tty(int fd) { return 0; }
 enum { CAPACITY = PM_ROOT_START + 32768 };
 static u32 reported_capacity = CAPACITY;
 static u8 disk[CAPACITY][512], original[sizeof(disk)];
@@ -196,7 +199,7 @@ int main(int argc, char **argv)
               : (cancel ? "n" : approve ? "y\nERASE\n" : "y\nno\n");
     media_test = argc == 5;
     if (media_test) keys = argv[4];
-    KernelAPI api = {.version=KAPI_VERSION, .kprintf=capture, .kbd_trygetchar=key,
+    KernelAPI api = {.version=KAPI_VERSION, .sys_isatty=not_tty, .kprintf=capture, .kbd_trygetchar=key,
         .mem_alloc=allocate, .mem_free=release, .ide_identify=identify, .ide_drive_present=present,
         .ide_read_sector=read_sector, .ide_write_sectors=probe, .dev_mount_count=count,
         .sys_is_mounted=is_mounted, .vfs_devname=devname, .sys_mount=mount_disk, .sys_stat=stat_file,

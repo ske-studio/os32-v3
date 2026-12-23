@@ -1,3 +1,5 @@
+#include "msg_common.h"
+#include "msg/os32_msg.h"
 #include "userland/system/inst_hdd.h"
 #include "sys/fs/pc98pt.h"
 #include "install_geometry.h"
@@ -10,20 +12,20 @@ int platform_install_identify(KernelAPI *api)
     static IdeInfo info;
 
     /* IDEの初期化とディスク情報の取得 (表示用。判定は hdd_geom_info) */
-    api->kprintf(KLOG_ATTR, "%s", "Initializing IDE controller...\n");
+    api->kprintf(KLOG_ATTR, "%s", os32_msg(M_INST_IDE));
     api->ide_init();
 
     if (!api->ide_drive_present(INST_DRIVE)) {
-        api->kprintf(0x4F, "%s", "Error: IDE Master Drive (hd0) not found.\n");
+        api->kprintf(0x4F, "%s", os32_msg(M_INST_NO_MASTER));
         return -1;
     }
 
     if (api->ide_identify(INST_DRIVE, &info) != 0) {
-        api->kprintf(0x4F, "%s", "Error: Could not identify drive.\n");
+        api->kprintf(0x4F, "%s", os32_msg(M_INST_IDENTIFY));
         return -1;
     }
 
-    api->kprintf(ATTR_WHITE, "Target Drive Found: %s\n", info.model);
+    api->kprintf(ATTR_WHITE, os32_msg(M_INST_TARGET), info.model);
     api->kprintf(ATTR_WHITE, "Size: %u MB (%u sectors)\n", info.size_mb, info.total_sectors);
 
     return 0;
@@ -60,44 +62,36 @@ static int target_streq(const char *a, const char *b)
 static void ih_erased_hint(KernelAPI *api)
 {
     api->kprintf(ATTR_YELLOW, "%s",
-                 "  hd0's partition table was ERASED (LBA 0 and 1 are zero). Run the\n"
-                 "  installer again: it installs onto hd0 as an empty disk.\n");
+                 os32_msg(M_INST_ERASED));
 }
 
 /* 書く前に断る (umount も呼んでいないので「何も書いていない」と言える) */
 static void target_refuse(KernelAPI *api, int code)
 {
-    api->kprintf(ATTR_RED, "Refused: %s (code %d). Nothing was written.\n",
-                 inst_reason(code), code);
+    inst_hdd_refused(api, inst_reason(code), code);
 }
 
 /* 他の OS の区画・起動域がある: そのままでは入れない。消す道は y の後の ERASE */
 static void ih_foreign_hint(KernelAPI *api)
 {
     api->kprintf(ATTR_YELLOW, "%s",
-                 "  hd0 holds another system's partitions or boot code. OS32 does not\n"
-                 "  install next to them: the only way onto this disk is to ERASE its whole\n"
-                 "  partition table (asked after the confirmation below).\n");
+                 os32_msg(M_INST_FOREIGN_HINT));
 }
 
 /* 区画表を直さずに作り直すときの案内 (ゲストの外の手当て。ゲストでは ERASE) */
 static void ih_host_hint(KernelAPI *api)
 {
     api->kprintf(ATTR_YELLOW, "%s",
-                 "  The installer does not repair such a table. Outside OS32 it can be\n"
-                 "  cleared or rebuilt: on NP21/W recreate the NHD on the host (make nhd-init\n"
-                 "  = tools/nhd_deploy.py init, NP21/W stopped); on real hardware use another\n"
-                 "  tool.\n");
+                 os32_msg(M_INST_REPAIR));
 }
 
 void inst_hdd_incomplete(KernelAPI *api, const char *what, int rc)
 {
-    api->kprintf(ATTR_RED, "INCOMPLETE: %s (rc=%d)\n", what, rc);
+    inst_print(api->kprintf, ATTR_RED, M_INST_INCOMPLETE, what, rc);
     /* 同じ起動のまま再実行すると通らないことがある (ext2 の fs_error・古い
      * マウントの状態)。再起動してから入れ直す */
     api->kprintf(ATTR_RED, "%s",
-                 "  hd0 is not a usable OS32 disk. REBOOT, then run the installer again\n"
-                 "  (it re-creates the OS32 area).\n");
+                 os32_msg(M_INST_RETRY));
     /* ERASE の後、区画表を書く前に止まった: LBA 0/1 は 0 のまま */
     if (ih_erased && !ih_pt_written) ih_erased_hint(api);
 }
@@ -134,19 +128,19 @@ static int stage2_fd_layout(KernelAPI *api, const IdeInfo *info)
     /* 救済 FD が測った BIOS 幾何だけで区画の範囲を判定する。 */
     if (api->hdd_geom_info(INST_DRIVE, &hg) || !hg.bios_queried || !hg.bios_valid ||
         hg.bios_seclen != IH_SECT || !hg.bios_cyl || !hg.bios_heads || !hg.bios_spt) {
-        api->kprintf(ATTR_RED, "%s", "BIOS geometry unavailable. No HDD write.\n");
+        api->kprintf(ATTR_RED, "%s", os32_msg(M_INST_BIOS));
         return -1;
     }
     if (api->ide_read_sector(INST_DRIVE, 0, ih_lba0) ||
         !ih_memeq(ih_lba0 + INST_IPL_OFF_ID, (const u8 *)"IPL1", 4) ||
         ih_lba0[INST_IPL_OFF_DA] != hg.bios_da ||
         ih_lba0[510] != 0x55 || ih_lba0[511] != 0xAA) {
-        api->kprintf(ATTR_RED, "%s", "Invalid hd0 IPL. No HDD write.\n");
+        api->kprintf(ATTR_RED, "%s", os32_msg(M_INST_BAD_IPL));
         return -1;
     }
     if (ih_lba0[INST_IPL_OFF_HEADS] != hg.bios_heads ||
         ih_lba0[INST_IPL_OFF_SPT] != hg.bios_spt) {
-        api->kprintf(ATTR_RED, "IPL/BIOS geometry mismatch: %u/%u vs %u/%u. No HDD write.\n",
+        inst_print(api->kprintf, ATTR_RED, M_INST_MISMATCH,
                      ih_lba0[INST_IPL_OFF_HEADS], ih_lba0[INST_IPL_OFF_SPT],
                      hg.bios_heads, hg.bios_spt);
         return -1;
@@ -324,12 +318,12 @@ int platform_install_stage2(KernelAPI *api, int restore, const char *image,
     u32 current = 0;
 
     if (stage2_target(api, &info, hdd)) {
-        api->kprintf(ATTR_RED, "%s", hdd ? "Need foreground, mounted hd0 root and safe LBA range.\n"
-                                         : "Need foreground rescue FD and OS32 hd0.\n");
+        api->kprintf(ATTR_RED, "%s", hdd ? os32_msg(M_INST_FOREGROUND)
+                                         : os32_msg(M_INST_RESCUE));
         goto refused;
     }
     if ((hdd || !restore) && stage2_read_disk(api, check)) {
-        api->kprintf(ATTR_RED, "%s", "Cannot read current stage 2.\n");
+        api->kprintf(ATTR_RED, "%s", os32_msg(M_INST_READ_STAGE));
         goto refused;
     }
     if (hdd) {
@@ -338,43 +332,43 @@ int platform_install_stage2(KernelAPI *api, int restore, const char *image,
         u32 next = 0;
         if (image) {
             if (stage2_read_file(api, image, data, INST_LOADER_MAX, STAGE2_HDD_IMAGE)) {
-                api->kprintf(ATTR_RED, "%s", "Invalid stage 2 image.\n");
+                api->kprintf(ATTR_RED, "%s", os32_msg(M_INST_IMAGE));
                 goto refused;
             }
             next = stage2_crc(data);
             api->kprintf(ATTR_WHITE, "New CRC32=%08x\n", next);
         }
         if (!confirm) {
-            api->kprintf(ATTR_WHITE, "%s", "Preview only. Nothing written.\n");
+            api->kprintf(ATTR_WHITE, "%s", os32_msg(M_INST_PREVIEW));
             return 0;
         }
         if (!stage2_confirm(confirm->current, current) ||
             (image && !stage2_confirm(confirm->next, next)) ||
             !target_streq(confirm->serial, info.serial) ||
             !stage2_sectors(confirm->sectors, info.total_sectors)) {
-            api->kprintf(ATTR_RED, "%s", "CRC32 or drive identity mismatch.\n");
+            api->kprintf(ATTR_RED, "%s", os32_msg(M_INST_IDENTITY));
             goto refused;
         }
     }
     /* check は承認した現物そのもの。像を保持したまま退避物を別領域に再読する。 */
     if (stage2_backup(api, &info, restore ? data : backup, check, restore)) {
-        api->kprintf(ATTR_RED, "%s", "External /host backup or identity check failed.\n");
+        api->kprintf(ATTR_RED, "%s", os32_msg(M_INST_BACKUP));
         goto refused;
     }
     if (!hdd) {
         if (!restore) {
             if (stage2_read_file(api, SRC_LOADER_H, data, INST_LOADER_MAX, STAGE2_FD_IMAGE)) {
-                api->kprintf(ATTR_RED, "%s", "Invalid " SRC_LOADER_H ". No HDD write.\n");
+                api->kprintf(ATTR_RED, os32_msg(M_INST_INVALID_LOADER), SRC_LOADER_H);
                 return 1;
             }
-            api->kprintf(ATTR_WHITE, "New CRC32=%08x. To undo: install --stage2 hd0 restore\n",
+            api->kprintf(ATTR_WHITE, os32_msg(M_INST_UNDO),
                          stage2_crc(data));
         }
-        api->kprintf(ATTR_YELLOW, "%s hd0 LBA 2..17 after approval? [y/N] ",
-                     restore ? "Restore" : "Update");
+        api->kprintf(ATTR_YELLOW, os32_msg(M_INST_STAGE_PROMPT),
+                     restore ? os32_msg(M_INST_RESTORE) : os32_msg(M_INST_UPDATE));
         int key = inst_hdd_getkey(api);
         if (key != 'y' && key != 'Y') {
-            api->kprintf(ATTR_WHITE, "%s", "Cancelled. No HDD write.\n");
+            api->kprintf(ATTR_WHITE, "%s", os32_msg(M_INST_CANCEL));
             return 1;
         }
     }
@@ -386,7 +380,7 @@ int platform_install_stage2(KernelAPI *api, int restore, const char *image,
         api->kprintf(ATTR_WHITE, "%s", "flush ok\n");
     else if (flush != IDE_ERR_NO_FLUSH) {
         api->kprintf(ATTR_RED, "%s", flush == IDE_ERR_IDENTIFY ?
-                     "ATA IDENTIFY failed.\n" : "ATA flush failed.\n");
+                     os32_msg(M_INST_ATA_ID) : os32_msg(M_INST_ATA_FLUSH));
         goto failed;
     }
     if (stage2_read_disk(api, check) || !ih_memeq(check, data, INST_LOADER_MAX))
@@ -401,23 +395,21 @@ int platform_install_stage2(KernelAPI *api, int restore, const char *image,
         api->kprintf(ATTR_GREEN, "Stage 2 verified, CRC32=%08x\n", stage2_crc(check));
     return 0;
 refused:
-    api->kprintf(ATTR_RED, "%s", hdd ? "INCOMPLETE. No HDD write. Keep backup for restore.\n"
-                                     : "No HDD write.\n");
+    api->kprintf(ATTR_RED, "%s", hdd ? os32_msg(M_INST_KEEP_BACKUP)
+                                     : os32_msg(M_INST_NO_WRITE));
     return 1;
 failed:
     if (hdd)
-        api->kprintf(ATTR_RED, "%s", "INCOMPLETE. Keep backup. Recheck CRC32 with write FILE without --confirm, then use "
-                     "install --stage2 hd0 restore --confirm <current CRC32> <serial> <sectors> or rescue FD.\n");
+        api->kprintf(ATTR_RED, "%s", os32_msg(M_INST_RECHECK));
     else
-        api->kprintf(ATTR_RED, "%s", "INCOMPLETE. Keep rescue FD and backup. Use --stage2 hd0 restore.\n");
+        api->kprintf(ATTR_RED, "%s", os32_msg(M_INST_KEEP_FD));
     return 1;
 }
 
 static void ih_refused_after_umount(KernelAPI *api)
 {
     api->kprintf(ATTR_RED, "%s",
-                 "  Nothing was erased or formatted. (Unmounting may have flushed\n"
-                 "  hd0's file system data, as any umount does.)\n");
+                 os32_msg(M_INST_NO_ERASE));
 }
 
 /* /hd0 の hd0 を外す (N6)。外れなければ負 (消去・format はまだ始めていない。
@@ -429,12 +421,12 @@ static int ih_umount_hd0(KernelAPI *api)
 
     if (!dev || !target_streq(dev, INST_DEV)) {
         api->kprintf(ATTR_RED, "%s",
-                     "Refused: /hd0 no longer holds hd0. Nothing was written.\n");
+                     os32_msg(M_INST_CHANGED));
         return HDPREP_E_STILL_MOUNTED;
     }
     rc = api->sys_umount_checked(INST_MOUNT);
     if (rc < 0) {
-        api->kprintf(ATTR_RED, "Refused: umount /hd0 failed (rc=%d).\n", rc);
+        api->kprintf(ATTR_RED, os32_msg(M_INST_UMOUNT), rc);
         ih_refused_after_umount(api);
         return rc;
     }
@@ -477,7 +469,7 @@ static void ih_show_disk(KernelAPI *api, const InstTarget *t, u32 total)
             api->kprintf(ATTR_WHITE, "       LBA %u, %u sectors (%u MB)\n",
                          (u32)st, (u32)ln, (u32)(ln / HDPREP_SECTORS_PER_MB));
         else
-            api->kprintf(ATTR_WHITE, "       not a valid range at %u heads x %u sectors (%d)\n",
+            inst_print(api->kprintf, ATTR_WHITE, M_INST_RANGE,
                          (u32)t->plan.heads, (u32)t->plan.spt, rc);
     }
 }
@@ -502,14 +494,13 @@ static int ih_erase(KernelAPI *api, InstTarget *t)
     rc = ih_write_verify(api, 0, ih_sect);
     if (rc == 0) rc = ih_write_verify(api, PC98PT_LBA, ih_sect);
     if (rc != 0) {
-        api->kprintf(ATTR_RED, "INCOMPLETE: erasing LBA 0 and 1 of hd0 failed (rc=%d)\n", rc);
+        api->kprintf(ATTR_RED, os32_msg(M_INST_ERASE_FAIL), rc);
         api->kprintf(ATTR_YELLOW, "%s",
-                     "  hd0's partition table may be partly erased. Run the installer again,\n"
-                     "  answer y and type ERASE again.\n");
+                     os32_msg(M_INST_PARTIAL));
         return rc < 0 ? rc : -1;
     }
     api->kprintf(ATTR_GREEN, "%s",
-                 "  LBA 0 and 1 of hd0 erased and verified (all zero). hd0 is now an empty disk.\n");
+                 os32_msg(M_INST_ZERO));
     return 0;
 }
 
@@ -524,8 +515,7 @@ int platform_install_target(KernelAPI *api, InstTarget *t)
      * before umount/sync, ERASE, formatting or any installer file writes. */
     if (api->ide_write_sectors(t->plan.drive, 0, 0, NULL) != 0) {
         api->kprintf(ATTR_RED, "%s",
-                     "Disk write not authorized. Nothing was written.\n"
-                     "CUI の前景で /sbin の install または cdinst として起動してください。\n");
+                     os32_msg(M_INST_AUTHORIZE_CUI));
         return -1;
     }
 
@@ -555,7 +545,7 @@ int platform_install_target(KernelAPI *api, InstTarget *t)
     if (rc == 0) rc = api->ide_read_sector(INST_DRIVE, PC98PT_LBA, ih_lba1);
     if (rc != 0) {
         api->kprintf(ATTR_RED,
-                     "Refused: cannot read LBA 0/1 of hd0 (rc=%d). Nothing was written.\n", rc);
+                     os32_msg(M_INST_READ_TABLE), rc);
         return rc < 0 ? rc : INST_E_ARG;
     }
     rc = inst_classify(ih_lba0, ih_lba1, t->plan.heads, t->plan.spt,
@@ -565,19 +555,17 @@ int platform_install_target(KernelAPI *api, InstTarget *t)
         /* 消す道 (N4 の例外): まだ消さない。要約を出し、消した後の空のディスクと
          * して残りの検査 (マウント・大きさ・容量) と確認画面まで進む。消すのは
          * y と ERASE の後 (inst_hdd_release) */
-        api->kprintf(ATTR_RED, "hd0 cannot be used as it is: %s (code %d)\n",
+        inst_print(api->kprintf, ATTR_RED, M_INST_UNUSABLE,
                      inst_reason(rc), rc);
         if (rc == INST_E_FOREIGN || rc == INST_E_MULTI || rc == HDPREP_E_MBR_SIG)
             ih_foreign_hint(api);
         else
             ih_host_hint(api);           /* OS32 の項目が中途半端 (開始違い・壊れ) */
-        api->kprintf(ATTR_CYAN, "%s", "Current contents of hd0:\n");
+        api->kprintf(ATTR_CYAN, "%s", os32_msg(M_INST_CONTENTS));
         ih_show_disk(api, t, geometry.ata_total);
         api->kprintf(ATTR_YELLOW, "%s",
-                     "  The installer can erase the whole partition table of hd0 (LBA 0 and 1)\n"
-                     "  and install onto it as an empty disk. Nothing is erased unless you\n"
-                     "  answer y at the confirmation below and then type ERASE.\n");
-        t->erase_description = "  hd0's whole partition table (LBA 0 and 1) will be erased first.\n";
+                     os32_msg(M_INST_ERASE_HINT));
+        t->erase_description = os32_msg(M_INST_ERASE_FIRST);
         t->erase_needed = 1;
         t->erase_code = rc;
         t->mode = INST_MODE_EMPTY;
@@ -602,30 +590,24 @@ void inst_hdd_describe(KernelAPI *api, const InstTarget *t)
 {
     const HdprepPlan *p = &t->plan;
 
-    api->kprintf(ATTR_CYAN, "Target: hd0 (IDE drive 0 = BIOS DA 80h), %s\n",
+    api->kprintf(ATTR_CYAN, os32_msg(M_INST_DRIVE),
                  inst_mode_name(t->mode));
     api->kprintf(ATTR_WHITE,
                  "  OS32 area: LBA %u..%u (%u MB), cyl %u..%u at %u heads x %u sectors\n",
                  p->start, p->start + p->len - 1UL, p->len / HDPREP_SECTORS_PER_MB,
                  p->start / p->cyl_sectors, p->end_cyl, p->heads, p->spt);
     api->kprintf(ATTR_WHITE, "%s",
-                 "  Writes: ext2 in the area, partition table (LBA 1), "
-                 "loader (LBA 2..17), IPL (LBA 0)\n");
+                 os32_msg(M_INST_WRITES));
     if (t->erase_needed) {
-        api->kprintf(ATTR_RED,
-                     "  hd0 holds another system's partitions or a table OS32 cannot use\n"
-                     "  (%s, code %d).\n", inst_reason(t->erase_code), t->erase_code);
+        inst_print(api->kprintf, ATTR_RED, M_INST_FOREIGN_DISK, inst_reason(t->erase_code), t->erase_code);
         api->kprintf(ATTR_RED, "%s",
-                     "  After y, type ERASE to erase the partition table (LBA 0 and 1) and\n"
-                     "  install onto hd0 as an empty disk. EVERYTHING ON hd0 WILL BE LOST.\n"
-                     "  Anything but ERASE writes nothing.\n");
+                     os32_msg(M_INST_ERASE_AFTER));
     }
     if (t->mode != INST_MODE_EMPTY)
         api->kprintf(ATTR_RED, "%s",
-                     "  The existing OS32 area (the temporary storage, /hd0) is "
-                     "re-created: ALL FILES IN IT WILL BE LOST.\n");
+                     os32_msg(M_INST_LOSE));
     if (t->umount_hd0)
-        api->kprintf(ATTR_YELLOW, "%s", "  hd0 is mounted at /hd0 and will be unmounted first.\n");
+        api->kprintf(ATTR_YELLOW, "%s", os32_msg(M_INST_UNMOUNT));
 }
 
 int inst_hdd_release(KernelAPI *api, InstTarget *t)
@@ -644,7 +626,7 @@ int inst_hdd_release(KernelAPI *api, InstTarget *t)
     }
     if (api->dev_mount_count(INST_DRIVE) != 0) {
         if (unmounted) {
-            api->kprintf(ATTR_RED, "Refused: %s (code %d).\n",
+            inst_print(api->kprintf, ATTR_RED, M_INST_REFUSE,
                          inst_reason(HDPREP_E_STILL_MOUNTED), HDPREP_E_STILL_MOUNTED);
             ih_refused_after_umount(api);
         } else {
@@ -666,23 +648,21 @@ int platform_install_partition(KernelAPI *api, const InstTarget *t)
     /* ---- 区画表 → 読み戻し比較 ---- */
     rc = inst_build_pt(ih_sect, &t->plan);
     if (rc != 0) {
-        inst_hdd_incomplete(api, "cannot build the partition entry", rc);
+        inst_hdd_incomplete(api, os32_msg(M_INST_PARTITION), rc);
         return rc < 0 ? rc : -1;
     }
     ih_pt_written = 1;
     rc = api->ide_write_sector(INST_DRIVE, PC98PT_LBA, ih_sect);
     if (rc == 0) rc = api->ide_read_sector(INST_DRIVE, PC98PT_LBA, ih_back);
     if (rc != 0 || !ih_memeq(ih_sect, ih_back, IH_SECT)) {
-        inst_hdd_incomplete(api, "partition table write/readback failed", rc);
+        inst_hdd_incomplete(api, os32_msg(M_INST_TABLE), rc);
         /* 表が中途半端なら次の実行は「OS32 の項目ではない」と断る */
         api->kprintf(ATTR_YELLOW, "%s",
-                     "  If the next run finds hd0's partition table unusable, answer y and\n"
-                     "  type ERASE at its prompt to clear it (the guest cannot repair the\n"
-                     "  table), or:\n");
+                     os32_msg(M_INST_CLEAR));
         ih_host_hint(api);
         return rc < 0 ? rc : -1;
     }
-    api->kprintf(ATTR_GREEN, "%s", "  Partition table written and verified.\n");
+    api->kprintf(ATTR_GREEN, "%s", os32_msg(M_INST_VERIFIED));
 
     return 0;
 }
@@ -696,7 +676,7 @@ static int write_boot(KernelAPI *api, const InstTarget *t,
 
     /* 事前検査を通っていること (ここでも範囲を守る) */
     if (inst_check_boot_files(ipl_len, loader_len, 1) != 0 || !ipl || !loader) {
-        inst_hdd_incomplete(api, "boot files are not the checked ones", INST_E_ARG);
+        inst_hdd_incomplete(api, os32_msg(M_INST_FILES), INST_E_ARG);
         return INST_E_ARG;
     }
 
@@ -707,7 +687,7 @@ static int write_boot(KernelAPI *api, const InstTarget *t,
         for (i = 0; i < IH_SECT; i++) ih_sect[i] = (i < n) ? loader[off + i] : 0;
         rc = ih_write_verify(api, INST_LOADER_LBA + off / IH_SECT, ih_sect);
         if (rc != 0) {
-            inst_hdd_incomplete(api, "loader write/readback failed", rc);
+            inst_hdd_incomplete(api, os32_msg(M_INST_WRITE_LOADER), rc);
             return rc < 0 ? rc : -1;
         }
     }
@@ -717,7 +697,7 @@ static int write_boot(KernelAPI *api, const InstTarget *t,
     inst_patch_ipl(ih_sect, t->plan.heads, t->plan.spt);
     rc = ih_write_verify(api, 0, ih_sect);
     if (rc != 0) {
-        inst_hdd_incomplete(api, "IPL write/readback failed", rc);
+        inst_hdd_incomplete(api, os32_msg(M_INST_WRITE_IPL), rc);
         return rc < 0 ? rc : -1;
     }
     api->kprintf(ATTR_GREEN, "  IPL (geometry %u/%u) and loader (%u bytes) written and verified.\n",
@@ -738,7 +718,7 @@ int platform_install_directory_boot(KernelAPI *api, const InstTarget *t,
                                     const u32 *sizes, u8 *scratch, int capacity)
 {
     u8 ipl[INST_IPL_MAX];
-    api->kprintf(ATTR_YELLOW, "%s", "\n[2/3] Writing Boot Sectors...\n");
+    api->kprintf(ATTR_YELLOW, "%s", os32_msg(M_INST_SECTORS));
     for (int i = 0; i < PLATFORM_BOOT_COUNT; i++) {
         int fd = api->sys_open(platform_boot_paths[i], KAPI_O_RDONLY);
         int len = -1;
@@ -747,8 +727,8 @@ int platform_install_directory_boot(KernelAPI *api, const InstTarget *t,
             api->sys_close(fd);
         }
         if (len < 0 || (u32)len != sizes[i]) {
-            inst_hdd_incomplete(api, i == 0 ? "cannot read /sys/boot_hdd.bin" :
-                                              "cannot read /sys/loader_h.bin", -1);
+            inst_hdd_incomplete(api, i == 0 ? os32_msg(M_INST_READ_IPL) :
+                                              os32_msg(M_INST_READ_LOADER), -1);
             return -1;
         }
         if (i == 0) {

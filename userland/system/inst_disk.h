@@ -115,7 +115,7 @@ int inst_check_path(const char *path);
 /* IPL (512 B) に BIOS 幾何を書き、末尾に 55AA を置く */
 void inst_patch_ipl(unsigned char *ipl, unsigned long heads, unsigned long spt);
 
-/* 表示用 (英語 1 行) */
+/* 表示用の理由と区画の作成方法 */
 const char *inst_reason(int code);
 const char *inst_mode_name(int mode);
 

@@ -14,7 +14,8 @@ def verify(config):
     with tempfile.TemporaryDirectory() as directory:
         exe = Path(directory) / "hdprep"
         subprocess.run(["cc", "-Wno-attributes", "-DOS32_FEATURE_IDE=1", "-ffunction-sections", "-Wl,--gc-sections", message_include(exe.parent), "-I.",
-                        "-Isdk/include/os32", "-Isys/platform/powermac", "-Isys/include",
+                        "-Iuserland/lib", "-Isdk/include/os32", "-Isys/platform/powermac", "-Isys/include",
+                        "userland/system/inst_hdd.c", "userland/system/inst_disk.c", "userland/lib/msg/os32_msg.c",
                         "tests/fs/hdprep_default.c", "userland/shell/cmd_hdprep.c",
                         "userland/shell/hdprep_plan.c", "sys/platform/powermac/install_target.c",
                         "-o", exe], cwd=ROOT, check=True)

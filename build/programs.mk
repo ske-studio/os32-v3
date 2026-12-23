@@ -367,14 +367,18 @@ INST_OBJ = \
 
 userland/system/install_target.o: sys/include/ide_contract.h sys/include/types.h
 userland/system/install_target.o userland/shell/install_hdprep.o $(SH_OBJDIR)/install_hdprep.o: sys/platform/$(PLATFORM)/install_geometry.h
+INST_MSG_TARGETS = userland/system/install.elf userland/system/cdinst.o \
+    userland/system/inst_disk.o userland/system/inst_hdd.o userland/system/install_target.o
+$(INST_MSG_TARGETS): $(MSG_HEADERS) userland/lib/msg/os32_msg.h
+$(INST_MSG_TARGETS): private PROGRAM_FLAGS += -ffunction-sections -Ibuild/out/gen/i18n
 userland/system/cdinst.o: $(INST_HDRS)
 $(INST_OBJ) userland/system/install.elf userland/system/cdinst.o \
 userland/shell/cmd_hdprep.o userland/shell/hdprep_plan.o userland/shell/install_hdprep.o \
 $(addprefix $(SH_OBJDIR)/,cmd_hdprep.o hdprep_plan.o $(SHELL_INSTALL_OBJ)): private PROGRAM_FLAGS += -Isys/platform/$(INC_MACHINE)
 userland/shell/cmd_hdprep.o userland/shell/hdprep_plan.o \
 $(addprefix $(SH_OBJDIR)/,cmd_hdprep.o hdprep_plan.o): $(INST_HDRS)
-userland/system/cdinst.elf: sdk/link/app.ld $(CRT0_OBJ) userland/system/cdinst.o userland/lib/rt/pkg.o $(DBG_OBJ) $(INST_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/system/cdinst.o userland/lib/rt/pkg.o $(DBG_OBJ) $(INST_OBJ) -lc -lgcc
+userland/system/cdinst.elf: sdk/link/app.ld $(CRT0_OBJ) userland/system/cdinst.o userland/lib/rt/pkg.o $(DBG_OBJ) $(INST_OBJ) $(LIBMSG_OBJ)
+	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/system/cdinst.o userland/lib/rt/pkg.o $(DBG_OBJ) $(INST_OBJ) $(LIBMSG_OBJ) -lc -lgcc
 
 cdinst: $(CRT0_OBJ) userland/system/cdinst.bin
 
@@ -707,9 +711,9 @@ userland/system/%.elf: userland/system/%.c sdk/link/app.ld $(CRT0_OBJ) | $(ABI_C
 userland/system/install.elf: userland/system/install_recover.inc
 # install は hd0 の手順を cdinst と共有する (上の INST_OBJ)。パターン規則は
 # 自分の .o しか繋がないので、install だけ明示の規則で置き換える。
-userland/system/install.elf: userland/system/install.c $(INST_HDRS) $(INST_OBJ) sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)
+userland/system/install.elf: userland/system/install.c $(INST_HDRS) $(INST_OBJ) $(LIBMSG_OBJ) sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -c $< -o userland/system/install.o
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/system/install.o $(INST_OBJ) -lc -lgcc
+	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/system/install.o $(INST_OBJ) $(LIBMSG_OBJ) -lc -lgcc
 userland/system/hsync.elf userland/system/inst_disk.o: userland/system/ext2_need.h
 userland/system/hsync.elf: userland/system/hsync_protect.inc userland/system/hsync_fep.inc
 userland/system/hsync.elf: PROGRAM_FLAGS += -Isys/arch/$(ARCH)

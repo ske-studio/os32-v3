@@ -25,6 +25,8 @@
 /* ======================================================================== */
 
 #define OS32_DBG_SERIAL
+#include "msg_cdinst.h"
+#include "msg/os32_msg.h"
 #include "os32api.h"
 #include "rt/dbgserial.h"
 #include "rt/pkg.h"
@@ -105,32 +107,36 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
     (void)argc;
     (void)argv;
     api = _api;
+    if (api->sys_isatty(1)) {
+        os32_msg_bind("app:cdinst", api->mem_alloc, MSG_CDINST_BUF_BYTES);
+        os32_msg_load();
+    }
     dbg_init(api);
     DBG("[cdinst] started");
 
     println(COL_TITLE, "========================================");
-    println(COL_TITLE, "      OS32 CD Installer v3.0");
+    println(COL_TITLE, os32_msg(M_CD_TITLE));
     println(COL_TITLE, "========================================");
     print(COL_NORMAL, "\n");
 
     /* CD-ROMマウント */
-    print(COL_NORMAL, "Mounting CD-ROM... ");
+    print(COL_NORMAL, os32_msg(M_MOUNT_CD));
     {
         int mr = api->sys_mount(CD_MOUNT, "cd0", "iso9660");
         if (mr == 0)
             println(COL_GREEN, "OK");
         else
-            println(COL_YELLOW, "already mounted or skipped");
+            println(COL_YELLOW, os32_msg(M_SKIPPED));
     }
 
     /* CD-ROM確認 */
-    print(COL_NORMAL, "Checking CD-ROM... ");
+    print(COL_NORMAL, os32_msg(M_CHECK_CD));
     if (!check_cd()) return 1;
     println(COL_GREEN, "OK");
 
     /* パッケージ一覧 */
     print(COL_NORMAL, "\n");
-    println(COL_NORMAL, "Available packages on CD:");
+    println(COL_NORMAL, os32_msg(M_PACKAGES));
     if (pkg_exists(PKG_BOOT))    println(COL_CYAN, "  [*] BOOT.PKG");
     {
         static const char *const bases[4] = {
@@ -149,30 +155,30 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
 
     /* インストールタイプ選択 (中身は build/packages.yaml の振り分け) */
     print(COL_NORMAL, "\n");
-    println(COL_NORMAL, "Install type:");
+    println(COL_NORMAL, os32_msg(M_TYPE));
     /* 1 は「起動して、HDD に入れて、壊れたときに直して、残りを取ってこられる」
      * レスキュー兼インストーラ (2026-09-25)。既定フォントと一般コマンドは 2 */
-    println(COL_NORMAL, "  1. Minimal  (CUI rescue + installer, same as the boot FD)");
-    println(COL_NORMAL, "  2. Normal   (+ GUI shell, commands, apps, manpages, font, IME, data)");
-    println(COL_NORMAL, "  3. Full     (+ test programs and test data)");
-    println(COL_NORMAL, "  0. Cancel");
+    println(COL_NORMAL, os32_msg(M_MINIMAL));
+    println(COL_NORMAL, os32_msg(M_NORMAL));
+    println(COL_NORMAL, os32_msg(M_FULL));
+    println(COL_NORMAL, os32_msg(M_CANCEL));
     print(COL_NORMAL, "\n");
 
-    print(COL_YELLOW, "Select [0-3]: ");
+    print(COL_YELLOW, os32_msg(M_SELECT));
     do {
         choice = getkey();
     } while (choice < '0' || choice > '3');
     api->kprintf(COL_NORMAL, "%c\n", choice);
 
     if (choice == '0') {
-        println(COL_NORMAL, "Installation cancelled.");
+        println(COL_NORMAL, os32_msg(M_CANCELLED));
         return 0;
     }
 
     /* 選んだ型に要るパッケージが媒体に揃っているか、HDD を消す前に見る。
      * 欠けたものは名前を全部出す (古い CD / 焼き損じの切り分け用) */
     if (report_missing_packages(choice) != 0) {
-        println(COL_RED, "ERROR: the CD lacks a package for this install type.");
+        println(COL_RED, os32_msg(M_LACKS));
         return 1;
     }
 
@@ -181,9 +187,9 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
 
     print(COL_NORMAL, "\n");
     inst_hdd_describe(api, &tgt);
-    api->kprintf(COL_RED, "WARNING: This will format the OS32 area of %s and install OS32.\n",
+    api->kprintf(COL_RED, os32_msg(M_FORMAT),
                  hdprep_device_name(tgt.plan.drive));
-    print(COL_YELLOW, "Continue? [y/N]: ");
+    print(COL_YELLOW, os32_msg(M_CONTINUE));
     {
         /* [0-3] は 1 字で決まるので、選択の後の Enter (端末が「1」と一緒に送る
          * CR / LF / CRLF、後から押した Enter) が残る。その最初の 1 つは選択の
@@ -192,7 +198,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
         /* 表示できる字だけ映す (NUL や制御文字は答え = N として扱うが映さない) */
         api->kprintf(COL_NORMAL, "%c\n", (k >= 0x20 && k <= 0x7E) ? k : ' ');
         if (k != 'y' && k != 'Y') {
-            println(COL_NORMAL, "Installation cancelled. Nothing was written.");
+            println(COL_NORMAL, os32_msg(M_CANCELLED_CLEAN));
             boot_img_free(&boot);
             return 0;
         }
@@ -205,7 +211,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
 
     /* === インストール実行 (R3-1) === */
     print(COL_NORMAL, "\n");
-    println(COL_GREEN, "=== Installing OS32 ===");
+    println(COL_GREEN, os32_msg(M_INSTALLING));
 
     /* hd0 のマウントを外す (起動時の自動マウントの ctx は旧 FS の
      * スーパーブロック / GDT を持ったまま)。外れなければ消去も format もしない
@@ -227,13 +233,13 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
     }
 
     /* ディレクトリ構造を作成 */
-    print(COL_CYAN, "  Creating directories...");
+    print(COL_CYAN, os32_msg(M_CREATING));
     for (i = 0; i < INIT_DIRS; i++) {
         int mr = api->sys_mkdir(init_dirs[i]);
         if (mr != 0) {
-            api->kprintf(COL_RED, "\n    mkdir %s failed (rc=%d)\n", init_dirs[i], mr);
+            inst_print(api->kprintf, COL_RED, M_MKDIR_CODE, init_dirs[i], mr);
             if (PLATFORM_BOOT_AFTER_FILES) boot_img_free(&boot);
-            inst_hdd_incomplete(api, "cannot create the directories", mr);
+            inst_hdd_incomplete(api, os32_msg(M_INST_NO_DIRS), mr);
             return 1;
         }
     }
@@ -243,7 +249,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
      * 完了を出す前に見る (required_on_hd0) */
     ret = install_packages(choice, &tgt, &boot);
     if (PLATFORM_BOOT_AFTER_FILES) boot_img_free(&boot);
-    if (ret != PKG_OK) inst_hdd_incomplete(api, "package installation failed", ret);
+    if (ret != PKG_OK) inst_hdd_incomplete(api, os32_msg(M_PACKAGE_FAILED), ret);
     return ret == PKG_OK ? 0 : 1;
 }
 
@@ -280,14 +286,13 @@ static int check_cd(void)
     if (has_type(CD_MOUNT "/BOOT.PKG", OS_S_IFREG) &&
         !has_type(CD_MOUNT "/PC98", OS_S_IFDIR) &&
         !has_type(CD_MOUNT "/PPC", OS_S_IFDIR)) {
-        println(COL_RED, "Refused: This installation CD uses the old layout. "
-                "Use the updated installation CD. Nothing was written.");
+        println(COL_RED, os32_msg(M_OLD_LAYOUT));
         return 0;
     }
 #endif
     if (api->sys_stat(PKG_BOOT, &st) == 0 && st.st_size > 0) return 1;
     println(COL_RED, "NOT FOUND");
-    println(COL_RED, "  BOOT.PKG not found on /cd0/");
+    println(COL_RED, os32_msg(M_NO_BOOT));
     return 0;
 }
 
@@ -339,7 +344,7 @@ static int report_missing_packages(int choice)
     for (i = 0; i < 4; i++) {
         if (choice < need_from[i]) continue;
         if (pkg_series_count(need[i]) == 0) {
-            api->kprintf(COL_RED, "  missing on CD: %s.PKG\n", need[i]);
+            api->kprintf(COL_RED, os32_msg(M_NO_PKG), need[i]);
             missing++;
         }
     }
@@ -411,7 +416,7 @@ static int load_boot_pkg(BootImg *b)
 
     ret = pkg_parse(api, PKG_BOOT, &info);
     if (ret != PKG_OK) {
-        api->kprintf(COL_RED, "  BOOT.PKG parse failed (rc=%d)\n", ret);
+        api->kprintf(COL_RED, os32_msg(M_BOOT_PARSE), ret);
         return ret;
     }
     DBGF("[cdinst] BOOT.PKG: %d files, flags=0x%02x",
@@ -419,20 +424,20 @@ static int load_boot_pkg(BootImg *b)
 
     /* BOOT.PKGは非圧縮でなければならない */
     if (info.header.flags & PKG_FLAG_LZSS) {
-        println(COL_RED, "  BOOT.PKG must not be LZSS compressed");
+        println(COL_RED, os32_msg(M_COMPRESSED));
         return PKG_ERR_CORRUPT;
     }
 
     comp_size = info.header.comp_size;
     if (comp_size == 0) {
-        println(COL_RED, "  BOOT.PKG has no data");
+        println(COL_RED, os32_msg(M_NO_DATA));
         return PKG_ERR_CORRUPT;
     }
     if (!pkg_data_ok(PKG_BOOT, &info)) return PKG_ERR_CORRUPT;
 #ifndef PLATFORM_INSTALL_STREAM_PACKAGE
     b->data = (u8 *)api->mem_alloc(comp_size);
     if (!b->data) {
-        println(COL_RED, "  out of memory (BOOT.PKG)");
+        println(COL_RED, os32_msg(M_BOOT_MEMORY));
         return PKG_ERR_NOMEM;
     }
     fd = api->sys_open(PKG_BOOT, KAPI_O_RDONLY);
@@ -441,7 +446,7 @@ static int load_boot_pkg(BootImg *b)
     rd = api->sys_read(fd, b->data, (int)comp_size);
     api->sys_close(fd);
     if (rd != (int)comp_size) {
-        println(COL_RED, "  BOOT.PKG is truncated");
+        println(COL_RED, os32_msg(M_TRUNCATED));
         boot_img_free(b);
         return PKG_ERR_IO;
     }
@@ -452,7 +457,7 @@ static int load_boot_pkg(BootImg *b)
         const PkgEntry *ent = &info.entries[i];
         if (ent->type != PKG_TYPE_FILE) continue;
         if (ent->size > comp_size - offset) {
-            println(COL_RED, "  BOOT.PKG table does not match its data");
+            println(COL_RED, os32_msg(M_MISMATCH));
             boot_img_free(b);
             return PKG_ERR_CORRUPT;
         }
@@ -460,7 +465,7 @@ static int load_boot_pkg(BootImg *b)
             if (str_endswith(ent->path, platform_boot_entries[j])) {
 #ifdef PLATFORM_INSTALL_STREAM_PACKAGE
                 if (!ent->size || b->sizes[j]) {
-                    api->kprintf(COL_RED, "  BOOT.PKG: empty or duplicate %s\n", ent->path);
+                    api->kprintf(COL_RED, os32_msg(M_DUPLICATE), ent->path);
                     return PKG_ERR_CORRUPT;
                 }
                 positions[j] = info.data_offset + offset;
@@ -479,13 +484,13 @@ static int load_boot_pkg(BootImg *b)
 #else
         if (b->assets[i]) continue;
 #endif
-        api->kprintf(COL_RED, "  BOOT.PKG lacks %s\n", platform_boot_entries[i]);
+        api->kprintf(COL_RED, os32_msg(M_LACKS_FILE), platform_boot_entries[i]);
         boot_img_free(b);
         return PKG_ERR_CORRUPT;
     }
 #ifdef PLATFORM_INSTALL_STREAM_PACKAGE
     ret = PLATFORM_INSTALL_STREAM_PACKAGE(api, PKG_BOOT, positions, b->sizes);
-    if (ret) inst_hdd_refused(api, "could not validate the boot image and plan in BOOT.PKG", ret);
+    if (ret) inst_hdd_refused(api, os32_msg(M_BOOT_PLAN), ret);
     return ret;
 #else
     return 0;
@@ -521,19 +526,19 @@ static int pkg_data_ok(const char *path, const PkgInfo *info)
         sum += info->entries[i].size;
     }
     if (sum != info->header.orig_size) {
-        api->kprintf(COL_RED, "  %s: files add up to %u bytes, header says %u\n",
+        inst_print(api->kprintf, COL_RED, M_TOTAL,
                      path, sum, info->header.orig_size);
         return 0;
     }
     if (!(info->header.flags & PKG_FLAG_LZSS) && info->header.comp_size != sum) {
-        api->kprintf(COL_RED, "  %s: stored size %u != %u\n", path,
+        inst_print(api->kprintf, COL_RED, M_STORED, path,
                      info->header.comp_size, sum);
         return 0;
     }
     if (api->sys_stat(path, &st) != 0 ||
         info->header.comp_size > 0xFFFFFFFFUL - info->data_offset ||
         st.st_size != info->data_offset + info->header.comp_size) {
-        api->kprintf(COL_RED, "  %s: file is %u bytes, table says %u (truncated media?)\n",
+        inst_print(api->kprintf, COL_RED, M_FILE_SIZE,
                      path, st.st_size, info->data_offset + info->header.comp_size);
         return 0;
     }
@@ -583,12 +588,12 @@ static int measure_packages(int choice, InstNeed *need, u32 *kernel_len)
             pkg_series_path(path, bases[b], n);
             ret = pkg_parse(api, path, &info);
             if (ret != PKG_OK) {
-                api->kprintf(COL_RED, "  %s: parse failed (rc=%d)\n", path, ret);
+                inst_print(api->kprintf, COL_RED, M_PARSE, path, ret);
                 return ret;
             }
             i = pkg_first_overflow(&info, 4);   /* strlen("/hd0") */
             if (i >= 0) {
-                api->kprintf(COL_RED, "  %s: PATH TOO LONG: %s\n", path,
+                inst_print(api->kprintf, COL_RED, M_PKG_PATH, path,
                              info.entries[i].path);
                 return PKG_ERR_TOOLONG;
             }
@@ -603,7 +608,7 @@ static int measure_packages(int choice, InstNeed *need, u32 *kernel_len)
                 /* pkg_extract はファイルとディレクトリしか書かない。それ以外の型は
                  * 黙って飛ばされる (必須が検査を通って展開されない) ので断る */
                 if (ent->type != PKG_TYPE_FILE) {
-                    api->kprintf(COL_RED, "  %s: unknown entry type %u: %s\n",
+                    inst_print(api->kprintf, COL_RED, M_ENTRY,
                                  path, (u32)ent->type, ent->path);
                     return PKG_ERR_CORRUPT;
                 }
@@ -615,7 +620,7 @@ static int measure_packages(int choice, InstNeed *need, u32 *kernel_len)
     }
     *kernel_len = g_final_kernel;
     if (g_final_kernel == 0 || g_final_shell == 0) {
-        api->kprintf(COL_RED, "  the packages leave %s missing or empty\n",
+        api->kprintf(COL_RED, os32_msg(M_REQUIRED),
                      g_final_kernel == 0 ? PKG_NEED_KERNEL : PKG_NEED_SHELL);
         return PKG_ERR_CORRUPT;
     }
@@ -631,11 +636,11 @@ static int install_package_hd(const char *path, const char *label)
     PkgInfo info;
     int ret, i;
 
-    api->kprintf(COL_CYAN, "\n  Installing %s ...", label);
+    api->kprintf(COL_CYAN, os32_msg(M_INSTALL_PKG), label);
 
     ret = pkg_parse(api, path, &info);
     if (ret != PKG_OK) {
-        println(COL_RED, " PARSE ERROR");
+        println(COL_RED, os32_msg(M_PARSE_ERROR));
         return ret;
     }
 
@@ -647,7 +652,7 @@ static int install_package_hd(const char *path, const char *label)
      * 前のファイルを上書きし得た。外部で作られた PKG への消費側の保護。 */
     i = pkg_first_overflow(&info, 4);   /* strlen("/hd0") */
     if (i >= 0) {
-        api->kprintf(COL_RED, " PATH TOO LONG: %s\n", info.entries[i].path);
+        api->kprintf(COL_RED, os32_msg(M_PATH), info.entries[i].path);
         return PKG_ERR_TOOLONG;
     }
 
@@ -655,7 +660,7 @@ static int install_package_hd(const char *path, const char *label)
     if (pkg_paths_ok(path, &info) != 0) return PKG_ERR_CORRUPT;
     for (i = 0; i < info.entry_count; i++) {
         if (info.entries[i].type != PKG_TYPE_FILE && info.entries[i].type != PKG_TYPE_DIR) {
-            api->kprintf(COL_RED, " unknown entry type: %s\n", info.entries[i].path);
+            api->kprintf(COL_RED, os32_msg(M_UNKNOWN), info.entries[i].path);
             return PKG_ERR_CORRUPT;
         }
     }
@@ -680,7 +685,7 @@ static int install_package_hd(const char *path, const char *label)
 
     ret = pkg_extract(api, path, &info);
     if (ret != PKG_OK) {
-        api->kprintf(COL_RED, " EXTRACT ERROR (rc=%d)", ret);
+        api->kprintf(COL_RED, os32_msg(M_EXTRACT), ret);
         print(COL_NORMAL, "\n");
         return ret;
     }
@@ -706,8 +711,8 @@ static int install_step(const char *path, const char *label)
 {
     int ret = install_package_hd(path, label);
     if (ret != PKG_OK) {
-        api->kprintf(COL_RED, "\n%s installation failed (rc=%d)!\n", label, ret);
-        println(COL_RED, "Installation aborted. The HDD is incomplete.");
+        inst_print(api->kprintf, COL_RED, M_FAILED, label, ret);
+        println(COL_RED, os32_msg(M_ABORTED));
     }
     return ret;
 }
@@ -721,8 +726,8 @@ static int install_series(const char *base)
 
     count = pkg_series_count(base);
     if (count == 0) {
-        api->kprintf(COL_RED, "\n%s.PKG not found on CD!\n", base);
-        println(COL_RED, "Installation aborted. The HDD is incomplete.");
+        api->kprintf(COL_RED, os32_msg(M_MISSING_CD), base);
+        println(COL_RED, os32_msg(M_ABORTED));
         return PKG_ERR_IO;
     }
     for (n = 1; n <= count; n++) {
@@ -752,7 +757,7 @@ static int required_on_hd0(void)
     for (i = 0; i < 2; i++) {
         if (api->sys_stat(path[i], &st) != 0 || (st.st_mode & OS_S_IFMT) != OS_S_IFREG ||
             st.st_size == 0 || st.st_size != want[i]) {
-            api->kprintf(COL_RED, "\n  %s is missing or has the wrong size (want %u)\n",
+            inst_print(api->kprintf, COL_RED, M_SIZE,
                          path[i], want[i]);
             return 0;
         }
@@ -790,7 +795,7 @@ static int install_packages(int choice, const InstTarget *target, const BootImg 
     /* g_final_kernel = 0 は事前検査 (measure_packages) を通っていない呼び出し
      * (vfs_fd_path_host.c (旧版 de1397e10b99) が install_packages だけを回す) */
     if (g_final_kernel != 0 && !required_on_hd0()) {
-        println(COL_RED, "Installation aborted. The HDD is incomplete.");
+        println(COL_RED, os32_msg(M_ABORTED));
         return PKG_ERR_CORRUPT;
     }
 
@@ -800,13 +805,13 @@ static int install_packages(int choice, const InstTarget *target, const BootImg 
     }
 
     /* ファイルシステムをディスクに同期 */
-    print(COL_CYAN, "\n  Syncing filesystem...");
+    print(COL_CYAN, os32_msg(M_SYNCING));
     {
         int sret = api->vfs_sync();
         DBGF("[cdinst] vfs_sync=%d", sret);
         if (sret != 0) {
-            api->kprintf(COL_RED, " FAILED (rc=%d)\n", sret);
-            println(COL_RED, "Installation aborted. The HDD is incomplete.");
+            api->kprintf(COL_RED, os32_msg(M_FAILED_RC), sret);
+            println(COL_RED, os32_msg(M_ABORTED));
             return sret;
         }
         println(COL_GREEN, " OK");
@@ -817,8 +822,8 @@ static int install_packages(int choice, const InstTarget *target, const BootImg 
 #endif
     /* 完了 */
     print(COL_NORMAL, "\n");
-    println(COL_GREEN, "=== Installation Complete ===");
-    println(COL_NORMAL, "Remove the installation media, then reboot from the HDD.");
+    println(COL_GREEN, os32_msg(M_COMPLETE));
+    println(COL_NORMAL, os32_msg(M_REBOOT));
     return PKG_OK;
 }
 
@@ -830,15 +835,15 @@ static int preflight(int choice, BootImg *b, InstTarget *t)
     int i;
 
     print(COL_NORMAL, "\n");
-    println(COL_NORMAL, "Checking the packages and hd0 (nothing is written yet)...");
+    println(COL_NORMAL, os32_msg(M_CHECK));
     if (load_boot_pkg(b) != 0) {
-        println(COL_RED, "ERROR: BOOT.PKG is not usable. Nothing was written.");
+        println(COL_RED, os32_msg(M_BOOT_INVALID));
         return -1;
     }
     inst_need_init(&need);
     for (i = 0; i < INIT_DIRS; i++) inst_need_dir(&need);
     if (measure_packages(choice, &need, &kernel_len) != PKG_OK) {
-        println(COL_RED, "ERROR: the packages are not usable. Nothing was written.");
+        println(COL_RED, os32_msg(M_INVALID));
         boot_img_free(b);
         return -1;
     }

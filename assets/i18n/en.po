@@ -2999,3 +2999,1067 @@ msgstr "mucom: sound backend lacks required capabilities"
 msgctxt "app:mucom"
 msgid "play"
 msgstr "mucom: playback failed"
+
+msgctxt "app:install"
+msgid "erase_area"
+msgstr "\nWARNING: The OS32 area on %s will be ERASED during installation!\n"
+
+msgctxt "app:install"
+msgid "proceed"
+msgstr "Do you want to proceed? [y/N]: "
+
+msgctxt "app:install"
+msgid "deep"
+msgstr "  [FAIL] %s: too deep\n"
+
+msgctxt "app:install"
+msgid "list"
+msgstr "  [FAIL] list %s (code: %d)\n"
+
+msgctxt "app:install"
+msgid "entries"
+msgstr "  [FAIL] %s: more than %d entries\n"
+
+msgctxt "app:install"
+msgid "mkdir"
+msgstr "  [FAIL] mkdir %s\n"
+
+msgctxt "app:install"
+msgid "copy"
+msgstr "  [FAIL] %s -> %s (code: %d)\n"
+
+msgctxt "app:install"
+msgid "missing"
+msgstr "Error: Missing %s (stat %d)\n"
+
+msgctxt "app:install"
+msgid "regular"
+msgstr "Error: %s is not a regular file\n"
+
+msgctxt "app:install"
+msgid "empty"
+msgstr "Error: Empty %s\n"
+
+msgctxt "app:install"
+msgid "stage_unavailable"
+msgstr "Stage 2 maintenance is unavailable.\n"
+
+msgctxt "app:install"
+msgid "title"
+msgstr "      OS32 HDD Installer v5.0        \n"
+
+msgctxt "app:install"
+msgid "memory"
+msgstr "Error: Out of memory\n"
+
+msgctxt "app:install"
+msgid "floppy"
+msgstr "Nothing was written; use a complete install floppy.\n"
+
+msgctxt "app:install"
+msgid "cd_media"
+msgstr "Installation media not found. Use cdinst to install from the CD.\n"
+
+msgctxt "app:install"
+msgid "bad_media"
+msgstr "Invalid PowerMac boot media. Nothing was written.\n"
+
+msgctxt "app:install"
+msgid "floppy_list"
+msgstr "Error: cannot list the floppy. Nothing was written.\n"
+
+msgctxt "app:install"
+msgid "aborted"
+msgstr "Installation aborted. Nothing was written.\n"
+
+msgctxt "app:install"
+msgid "prepare"
+msgstr "[1/3] Preparing the OS32 area on %s...\n"
+
+msgctxt "app:install"
+msgid "copying"
+msgstr "\n[3/3] Copying files to HDD...\n"
+
+msgctxt "app:install"
+msgid "directories"
+msgstr "  Creating directories...\n"
+
+msgctxt "app:install"
+msgid "create"
+msgstr "Error: Failed to create %s\n"
+
+msgctxt "common"
+msgid "inst_no_dirs"
+msgstr "cannot create the directories"
+
+msgctxt "app:install"
+msgid "copy_size"
+msgstr "  [FAIL] %s -> %s (code: %d, want %u bytes)\n"
+
+msgctxt "app:install"
+msgid "copy_kernel"
+msgstr "cannot copy vmkernel.lz4"
+
+msgctxt "app:install"
+msgid "copy_dir"
+msgstr "  Copying %s/ ...\n"
+
+msgctxt "app:install"
+msgid "copy_count"
+msgstr "  %d file(s) failed to copy.\n"
+
+msgctxt "app:install"
+msgid "copy_failed"
+msgstr "files failed to copy"
+
+msgctxt "app:install"
+msgid "wrong_size"
+msgstr "  %s is missing or has the wrong size (want %u)\n"
+
+msgctxt "app:install"
+msgid "no_shell"
+msgstr "the shell was not installed"
+
+msgctxt "app:install"
+msgid "boot_verify"
+msgstr "boot partition verification failed"
+
+msgctxt "app:install"
+msgid "syncing"
+msgstr "  Syncing filesystem...\n"
+
+msgctxt "app:install"
+msgid "sync_code"
+msgstr "  sync failed (code: %d)\n"
+
+msgctxt "app:install"
+msgid "sync"
+msgstr "sync failed"
+
+msgctxt "app:install"
+msgid "complete"
+msgstr " OS32 Installation complete!            \n"
+
+msgctxt "app:install"
+msgid "reboot"
+msgstr " Remove the Floppy Disk and reboot.     \n"
+
+msgctxt "app:install"
+msgid "incomplete"
+msgstr "\n[FAIL] Installation did not complete.\n"
+
+msgctxt "app:install"
+msgid "new_steps"
+msgstr "REBOOT from the floppy, then: install --revert-settings hd0, rm /hd0/etc/settings.db.new, install --recover-settings hd0"
+
+msgctxt "app:install"
+msgid "drive"
+msgstr "unsupported drive"
+
+msgctxt "app:install"
+msgid "stat"
+msgstr "stat failed (%s)\n"
+
+msgctxt "app:install"
+msgid "recover_fd"
+msgstr "recover-settings must run from the install floppy"
+
+msgctxt "app:install"
+msgid "mount"
+msgstr "cannot mount %s\n"
+
+msgctxt "app:install"
+msgid "target"
+msgstr "target /hd0 is not hd0"
+
+msgctxt "app:install"
+msgid "inode"
+msgstr "ambiguous: %s has no inode - needs manual recovery\n"
+
+msgctxt "app:install"
+msgid "shared_inode"
+msgstr "ambiguous: %s and %s share an inode - needs manual recovery\n"
+
+msgctxt "app:install"
+msgid "state"
+msgstr "recover-state unreadable - needs manual recovery"
+
+msgctxt "app:install"
+msgid "db_missing"
+msgstr "settings.db: missing"
+
+msgctxt "app:install"
+msgid "journal"
+msgstr "hot journal present - will be backed up as .bak-journal and removed before switch"
+
+msgctxt "app:install"
+msgid "replace"
+msgstr "%s: will replace\n"
+
+msgctxt "app:install"
+msgid "previous"
+msgstr "previous recovery incomplete (phase=%s) - run install --revert-settings hd0 first\n"
+
+msgctxt "app:install"
+msgid "stale"
+msgstr "stale %s present - inspect and remove manually\n"
+
+msgctxt "app:install"
+msgid "stale_master"
+msgstr "stale settings.db.master.new(+journal) present - inspect and remove manually"
+
+msgctxt "app:install"
+msgid "master_copy"
+msgstr "master unreadable: copy/byte verification failed"
+
+msgctxt "app:install"
+msgid "master_close"
+msgstr "master close failed (%d) - settings.db.master.new kept; original untouched.\n"
+
+msgctxt "app:install"
+msgid "master_steps"
+msgstr "REBOOT from the floppy, then: rm /hd0/etc/settings.db.master.new, install --recover-settings hd0"
+
+msgctxt "app:install"
+msgid "sqlite"
+msgstr "SQLite unavailable (MINIMAL): cannot recover settings; boot from the installation FD with /boot/sqlite.mod present and run again\n"
+
+msgctxt "app:install"
+msgid "master"
+msgstr "master unreadable"
+
+msgctxt "app:install"
+msgid "integrity"
+msgstr "note: integrity_check is not available (OMIT) - verified meta, every row and a byte-for-byte copy only"
+
+msgctxt "app:install"
+msgid "recover"
+msgstr "Replace /hd0/etc/settings.db with master (schema %d, %d keys)? Current db(+journal) will be copied to settings.db.bak(+.bak-journal) [Y/N]\n"
+
+msgctxt "app:install"
+msgid "old_backup"
+msgstr "cannot remove old backup"
+
+msgctxt "app:install"
+msgid "backup"
+msgstr "backup failed (%s)\n"
+
+msgctxt "app:install"
+msgid "old_state"
+msgstr "cannot remove old recover-state"
+
+msgctxt "app:install"
+msgid "write_state"
+msgstr "recover-state write failed"
+
+msgctxt "app:install"
+msgid "copy_db"
+msgstr "copy failed (%s)\n"
+
+msgctxt "app:install"
+msgid "verify"
+msgstr "verify failed (%s)\n"
+
+msgctxt "app:install"
+msgid "verify_close"
+msgstr "verify close failed (%d) - settings.db.new kept; original untouched.\n"
+
+msgctxt "app:install"
+msgid "also_verify"
+msgstr "verify failed (%s) as well\n"
+
+msgctxt "app:install"
+msgid "hot_journal"
+msgstr "cannot remove hot journal"
+
+msgctxt "app:install"
+msgid "rename"
+msgstr "needs manual recovery: cannot stat after rename"
+
+msgctxt "app:install"
+msgid "both"
+msgstr "needs manual recovery: settings.db and settings.db.new both present"
+
+msgctxt "app:install"
+msgid "restore"
+msgstr "restore failed - run install --revert-settings hd0 after reboot"
+
+msgctxt "app:install"
+msgid "restored"
+msgstr "rename left settings.db.new only - restored from settings.db.bak; nothing was replaced"
+
+msgctxt "app:install"
+msgid "revert_steps"
+msgstr "REBOOT from the floppy, then: install --revert-settings hd0"
+
+msgctxt "app:install"
+msgid "remove_master"
+msgstr "cannot remove settings.db.master.new - inspect and remove manually"
+
+msgctxt "app:install"
+msgid "revert_failed"
+msgstr "revert failed at %s (phase stays reverting)\n"
+
+msgctxt "app:install"
+msgid "no_state"
+msgstr "nothing to revert (no recover-state)"
+
+msgctxt "app:install"
+msgid "save_current"
+msgstr "current db(+journal) -> settings.db.failed(+.failed-journal), then restore: orig=%s journal=%s\n"
+
+msgctxt "app:install"
+msgid "revert"
+msgstr "Revert /hd0/etc/settings.db? [Y/N]"
+
+msgctxt "app:install"
+msgid "no_backup"
+msgstr "backup missing (%s) - needs manual recovery\n"
+
+msgctxt "app:install"
+msgid "old_failed"
+msgstr "cannot remove old failed copy"
+
+msgctxt "app:install"
+msgid "save"
+msgstr "save failed (%s)\n"
+
+msgctxt "app:install"
+msgid "current_journal"
+msgstr "cannot remove current journal"
+
+msgctxt "app:install"
+msgid "restore_at"
+msgstr "restore failed at %s - current copy is in settings.db.failed\n"
+
+msgctxt "app:install"
+msgid "pair"
+msgstr "%s is still there - restore the pair by hand\n"
+
+msgctxt "app:cdinst"
+msgid "cd_title"
+msgstr "      OS32 CD Installer v3.0"
+
+msgctxt "app:cdinst"
+msgid "mount_cd"
+msgstr "Mounting CD-ROM... "
+
+msgctxt "app:cdinst"
+msgid "skipped"
+msgstr "already mounted or skipped"
+
+msgctxt "app:cdinst"
+msgid "check_cd"
+msgstr "Checking CD-ROM... "
+
+msgctxt "app:cdinst"
+msgid "packages"
+msgstr "Available packages on CD:"
+
+msgctxt "app:cdinst"
+msgid "type"
+msgstr "Install type:"
+
+msgctxt "app:cdinst"
+msgid "minimal"
+msgstr "  1. Minimal  (CUI rescue + installer, same as the boot FD)"
+
+msgctxt "app:cdinst"
+msgid "normal"
+msgstr "  2. Normal   (+ GUI shell, commands, apps, manpages, font, IME, data)"
+
+msgctxt "app:cdinst"
+msgid "full"
+msgstr "  3. Full     (+ test programs and test data)"
+
+msgctxt "app:cdinst"
+msgid "cancel"
+msgstr "  0. Cancel"
+
+msgctxt "app:cdinst"
+msgid "select"
+msgstr "Select [0-3]: "
+
+msgctxt "app:cdinst"
+msgid "cancelled"
+msgstr "Installation cancelled."
+
+msgctxt "app:cdinst"
+msgid "lacks"
+msgstr "ERROR: the CD lacks a package for this install type."
+
+msgctxt "app:cdinst"
+msgid "format"
+msgstr "WARNING: This will format the OS32 area of %s and install OS32.\n"
+
+msgctxt "app:cdinst"
+msgid "continue"
+msgstr "Continue? [y/N]: "
+
+msgctxt "app:cdinst"
+msgid "cancelled_clean"
+msgstr "Installation cancelled. Nothing was written."
+
+msgctxt "app:cdinst"
+msgid "installing"
+msgstr "=== Installing OS32 ==="
+
+msgctxt "app:cdinst"
+msgid "creating"
+msgstr "  Creating directories..."
+
+msgctxt "app:cdinst"
+msgid "mkdir_code"
+msgstr "\n    mkdir %s failed (rc=%d)\n"
+
+msgctxt "app:cdinst"
+msgid "package_failed"
+msgstr "package installation failed"
+
+msgctxt "app:cdinst"
+msgid "old_layout"
+msgstr "Refused: This installation CD uses the old layout. Use the updated installation CD. Nothing was written."
+
+msgctxt "app:cdinst"
+msgid "no_boot"
+msgstr "  BOOT.PKG not found on /cd0/"
+
+msgctxt "app:cdinst"
+msgid "no_pkg"
+msgstr "  missing on CD: %s.PKG\n"
+
+msgctxt "app:cdinst"
+msgid "boot_parse"
+msgstr "  BOOT.PKG parse failed (rc=%d)\n"
+
+msgctxt "app:cdinst"
+msgid "compressed"
+msgstr "  BOOT.PKG must not be LZSS compressed"
+
+msgctxt "app:cdinst"
+msgid "no_data"
+msgstr "  BOOT.PKG has no data"
+
+msgctxt "app:cdinst"
+msgid "boot_memory"
+msgstr "  out of memory (BOOT.PKG)"
+
+msgctxt "app:cdinst"
+msgid "truncated"
+msgstr "  BOOT.PKG is truncated"
+
+msgctxt "app:cdinst"
+msgid "mismatch"
+msgstr "  BOOT.PKG table does not match its data"
+
+msgctxt "app:cdinst"
+msgid "duplicate"
+msgstr "  BOOT.PKG: empty or duplicate %s\n"
+
+msgctxt "app:cdinst"
+msgid "lacks_file"
+msgstr "  BOOT.PKG lacks %s\n"
+
+msgctxt "app:cdinst"
+msgid "boot_plan"
+msgstr "could not validate the boot image and plan in BOOT.PKG"
+
+msgctxt "app:cdinst"
+msgid "total"
+msgstr "  %s: files add up to %u bytes, header says %u\n"
+
+msgctxt "app:cdinst"
+msgid "stored"
+msgstr "  %s: stored size %u != %u\n"
+
+msgctxt "app:cdinst"
+msgid "file_size"
+msgstr "  %s: file is %u bytes, table says %u (truncated media?)\n"
+
+msgctxt "app:cdinst"
+msgid "parse"
+msgstr "  %s: parse failed (rc=%d)\n"
+
+msgctxt "app:cdinst"
+msgid "pkg_path"
+msgstr "  %s: PATH TOO LONG: %s\n"
+
+msgctxt "app:cdinst"
+msgid "entry"
+msgstr "  %s: unknown entry type %u: %s\n"
+
+msgctxt "app:cdinst"
+msgid "required"
+msgstr "  the packages leave %s missing or empty\n"
+
+msgctxt "app:cdinst"
+msgid "install_pkg"
+msgstr "\n  Installing %s ..."
+
+msgctxt "app:cdinst"
+msgid "parse_error"
+msgstr " PARSE ERROR"
+
+msgctxt "app:cdinst"
+msgid "path"
+msgstr " PATH TOO LONG: %s\n"
+
+msgctxt "app:cdinst"
+msgid "unknown"
+msgstr " unknown entry type: %s\n"
+
+msgctxt "app:cdinst"
+msgid "extract"
+msgstr " EXTRACT ERROR (rc=%d)"
+
+msgctxt "app:cdinst"
+msgid "failed"
+msgstr "\n%s installation failed (rc=%d)!\n"
+
+msgctxt "app:cdinst"
+msgid "aborted"
+msgstr "Installation aborted. The HDD is incomplete."
+
+msgctxt "app:cdinst"
+msgid "missing_cd"
+msgstr "\n%s.PKG not found on CD!\n"
+
+msgctxt "app:cdinst"
+msgid "size"
+msgstr "\n  %s is missing or has the wrong size (want %u)\n"
+
+msgctxt "app:cdinst"
+msgid "syncing"
+msgstr "\n  Syncing filesystem..."
+
+msgctxt "app:cdinst"
+msgid "failed_rc"
+msgstr " FAILED (rc=%d)\n"
+
+msgctxt "app:cdinst"
+msgid "complete"
+msgstr "=== Installation Complete ==="
+
+msgctxt "app:cdinst"
+msgid "reboot"
+msgstr "Remove the installation media, then reboot from the HDD."
+
+msgctxt "app:cdinst"
+msgid "check"
+msgstr "Checking the packages and hd0 (nothing is written yet)..."
+
+msgctxt "app:cdinst"
+msgid "boot_invalid"
+msgstr "ERROR: BOOT.PKG is not usable. Nothing was written."
+
+msgctxt "app:cdinst"
+msgid "invalid"
+msgstr "ERROR: the packages are not usable. Nothing was written."
+
+msgctxt "common"
+msgid "inst_other_mount"
+msgstr "Refused: hd0 is mounted somewhere other than /hd0 (%d mount(s)). Unmount it first. Nothing was written.\n"
+
+msgctxt "common"
+msgid "inst_erase_all"
+msgstr "%s  EVERYTHING ON %s WILL BE LOST, including the partitions of other\n  systems. Type ERASE (capital letters) and press Enter to erase it.\n  Anything else leaves %s as it is.\n"
+
+msgctxt "common"
+msgid "inst_erase_prompt"
+msgstr "Erase %s's partition table? Type ERASE: "
+
+msgctxt "common"
+msgid "inst_not_erased"
+msgstr "Not erased. Nothing was written.\n"
+
+msgctxt "common"
+msgid "inst_format_ext2"
+msgstr "  Formatting ext2 (LBA %u, %u sectors)...\n"
+
+msgctxt "common"
+msgid "inst_format_fail"
+msgstr "ext2_format_at failed (partition table not written)"
+
+msgctxt "common"
+msgid "inst_mount_fail"
+msgstr "mount /hd0 through the new partition table failed"
+
+msgctxt "common"
+msgid "inst_mounted"
+msgstr "  Mounted /hd0.\n"
+
+msgctxt "common"
+msgid "inst_foreign"
+msgstr "hd0 has a partition that OS32 did not create"
+
+msgctxt "common"
+msgid "inst_multiple"
+msgstr "hd0 has two or more partitions"
+
+msgctxt "common"
+msgid "inst_start"
+msgstr "the OS32 partition does not start where the installer would put it"
+
+msgctxt "common"
+msgid "inst_broken"
+msgstr "the OS32 partition entry is broken"
+
+msgctxt "common"
+msgid "inst_ipl"
+msgstr "IPL (boot_hdd.bin) is empty or larger than 512 bytes"
+
+msgctxt "common"
+msgid "inst_loader"
+msgstr "loader (loader_hdd.bin) is empty or larger than 8192 bytes"
+
+msgctxt "common"
+msgid "inst_kernel"
+msgstr "vmkernel.lz4 is empty or exceeds the loader limit"
+
+msgctxt "common"
+msgid "inst_blocks"
+msgstr "the files do not fit in the OS32 area (blocks)"
+
+msgctxt "common"
+msgid "inst_inodes"
+msgstr "the files do not fit in the OS32 area (inodes)"
+
+msgctxt "common"
+msgid "inst_layout"
+msgstr "no ext2 layout fits in the OS32 area"
+
+msgctxt "common"
+msgid "inst_argument"
+msgstr "bad argument"
+
+msgctxt "common"
+msgid "inst_path"
+msgstr "a package path is not absolute or has an empty, '.' or '..' part"
+
+msgctxt "common"
+msgid "inst_depth"
+msgstr "a package path is deeper than the VFS allows (32 parts with /hd0)"
+
+msgctxt "common"
+msgid "inst_file_size"
+msgstr "a file is larger than ext2 can hold here (67,383,296 bytes)"
+
+msgctxt "common"
+msgid "inst_geometry"
+msgstr "the kernel did not return the geometry of hd0 (hdd_geom_info)"
+
+msgctxt "common"
+msgid "inst_empty"
+msgstr "empty disk: create the OS32 area"
+
+msgctxt "common"
+msgid "inst_recreate"
+msgstr "re-create the existing OS32 area"
+
+msgctxt "common"
+msgid "inst_old_table"
+msgstr "re-create the existing OS32 area (old table layout)"
+
+msgctxt "common"
+msgid "inst_ide"
+msgstr "Initializing IDE controller...\n"
+
+msgctxt "common"
+msgid "inst_no_master"
+msgstr "Error: IDE Master Drive (hd0) not found.\n"
+
+msgctxt "common"
+msgid "inst_identify"
+msgstr "Error: Could not identify drive.\n"
+
+msgctxt "common"
+msgid "inst_target"
+msgstr "Target Drive Found: %s\n"
+
+msgctxt "common"
+msgid "inst_erased"
+msgstr "  hd0's partition table was ERASED (LBA 0 and 1 are zero). Run the\n  installer again: it installs onto hd0 as an empty disk.\n"
+
+msgctxt "common"
+msgid "inst_refused"
+msgstr "Refused: %s (code %d). Nothing was written.\n"
+
+msgctxt "common"
+msgid "inst_foreign_hint"
+msgstr "  hd0 holds another system's partitions or boot code. OS32 does not\n  install next to them: the only way onto this disk is to ERASE its whole\n  partition table (asked after the confirmation below).\n"
+
+msgctxt "common"
+msgid "inst_repair"
+msgstr "  The installer does not repair such a table. Outside OS32 it can be\n  cleared or rebuilt: on NP21/W recreate the NHD on the host (make nhd-init\n  = tools/nhd_deploy.py init, NP21/W stopped); on real hardware use another\n  tool.\n"
+
+msgctxt "common"
+msgid "inst_incomplete"
+msgstr "INCOMPLETE: %s (rc=%d)\n"
+
+msgctxt "common"
+msgid "inst_retry"
+msgstr "  hd0 is not a usable OS32 disk. REBOOT, then run the installer again\n  (it re-creates the OS32 area).\n"
+
+msgctxt "common"
+msgid "inst_bios"
+msgstr "BIOS geometry unavailable. No HDD write.\n"
+
+msgctxt "common"
+msgid "inst_bad_ipl"
+msgstr "Invalid hd0 IPL. No HDD write.\n"
+
+msgctxt "common"
+msgid "inst_mismatch"
+msgstr "IPL/BIOS geometry mismatch: %u/%u vs %u/%u. No HDD write.\n"
+
+msgctxt "common"
+msgid "inst_foreground"
+msgstr "Need foreground, mounted hd0 root and safe LBA range.\n"
+
+msgctxt "common"
+msgid "inst_rescue"
+msgstr "Need foreground rescue FD and OS32 hd0.\n"
+
+msgctxt "common"
+msgid "inst_read_stage"
+msgstr "Cannot read current stage 2.\n"
+
+msgctxt "common"
+msgid "inst_image"
+msgstr "Invalid stage 2 image.\n"
+
+msgctxt "common"
+msgid "inst_preview"
+msgstr "Preview only. Nothing written.\n"
+
+msgctxt "common"
+msgid "inst_identity"
+msgstr "CRC32 or drive identity mismatch.\n"
+
+msgctxt "common"
+msgid "inst_backup"
+msgstr "External /host backup or identity check failed.\n"
+
+msgctxt "common"
+msgid "inst_invalid_loader"
+msgstr "Invalid %s. No HDD write.\n"
+
+msgctxt "common"
+msgid "inst_undo"
+msgstr "New CRC32=%08x. To undo: install --stage2 hd0 restore\n"
+
+msgctxt "common"
+msgid "inst_stage_prompt"
+msgstr "%s hd0 LBA 2..17 after approval? [y/N] "
+
+msgctxt "common"
+msgid "inst_cancel"
+msgstr "Cancelled. No HDD write.\n"
+
+msgctxt "common"
+msgid "inst_ata_id"
+msgstr "ATA IDENTIFY failed.\n"
+
+msgctxt "common"
+msgid "inst_ata_flush"
+msgstr "ATA flush failed.\n"
+
+msgctxt "common"
+msgid "inst_keep_backup"
+msgstr "INCOMPLETE. No HDD write. Keep backup for restore.\n"
+
+msgctxt "common"
+msgid "inst_no_write"
+msgstr "No HDD write.\n"
+
+msgctxt "common"
+msgid "inst_recheck"
+msgstr "INCOMPLETE. Keep backup. Recheck CRC32 with write FILE without --confirm, then use install --stage2 hd0 restore --confirm <current CRC32> <serial> <sectors> or rescue FD.\n"
+
+msgctxt "common"
+msgid "inst_keep_fd"
+msgstr "INCOMPLETE. Keep rescue FD and backup. Use --stage2 hd0 restore.\n"
+
+msgctxt "common"
+msgid "inst_no_erase"
+msgstr "  Nothing was erased or formatted. (Unmounting may have flushed\n  hd0's file system data, as any umount does.)\n"
+
+msgctxt "common"
+msgid "inst_changed"
+msgstr "Refused: /hd0 no longer holds hd0. Nothing was written.\n"
+
+msgctxt "common"
+msgid "inst_umount"
+msgstr "Refused: umount /hd0 failed (rc=%d).\n"
+
+msgctxt "common"
+msgid "inst_range"
+msgstr "       not a valid range at %u heads x %u sectors (%d)\n"
+
+msgctxt "common"
+msgid "inst_erase_fail"
+msgstr "INCOMPLETE: erasing LBA 0 and 1 of hd0 failed (rc=%d)\n"
+
+msgctxt "common"
+msgid "inst_partial"
+msgstr "  hd0's partition table may be partly erased. Run the installer again,\n  answer y and type ERASE again.\n"
+
+msgctxt "common"
+msgid "inst_zero"
+msgstr "  LBA 0 and 1 of hd0 erased and verified (all zero). hd0 is now an empty disk.\n"
+
+msgctxt "common"
+msgid "inst_authorize_cui"
+msgstr "Disk write not authorized. Nothing was written.\nCUI の前景で /sbin の install または cdinst として起動してください。\n"
+
+msgctxt "common"
+msgid "inst_read_table"
+msgstr "Refused: cannot read LBA 0/1 of hd0 (rc=%d). Nothing was written.\n"
+
+msgctxt "common"
+msgid "inst_unusable"
+msgstr "hd0 cannot be used as it is: %s (code %d)\n"
+
+msgctxt "common"
+msgid "inst_contents"
+msgstr "Current contents of hd0:\n"
+
+msgctxt "common"
+msgid "inst_erase_hint"
+msgstr "  The installer can erase the whole partition table of hd0 (LBA 0 and 1)\n  and install onto it as an empty disk. Nothing is erased unless you\n  answer y at the confirmation below and then type ERASE.\n"
+
+msgctxt "common"
+msgid "inst_erase_first"
+msgstr "  hd0's whole partition table (LBA 0 and 1) will be erased first.\n"
+
+msgctxt "common"
+msgid "inst_drive"
+msgstr "Target: hd0 (IDE drive 0 = BIOS DA 80h), %s\n"
+
+msgctxt "common"
+msgid "inst_writes"
+msgstr "  Writes: ext2 in the area, partition table (LBA 1), loader (LBA 2..17), IPL (LBA 0)\n"
+
+msgctxt "common"
+msgid "inst_foreign_disk"
+msgstr "  hd0 holds another system's partitions or a table OS32 cannot use\n  (%s, code %d).\n"
+
+msgctxt "common"
+msgid "inst_erase_after"
+msgstr "  After y, type ERASE to erase the partition table (LBA 0 and 1) and\n  install onto hd0 as an empty disk. EVERYTHING ON hd0 WILL BE LOST.\n  Anything but ERASE writes nothing.\n"
+
+msgctxt "common"
+msgid "inst_lose"
+msgstr "  The existing OS32 area (the temporary storage, /hd0) is re-created: ALL FILES IN IT WILL BE LOST.\n"
+
+msgctxt "common"
+msgid "inst_unmount"
+msgstr "  hd0 is mounted at /hd0 and will be unmounted first.\n"
+
+msgctxt "common"
+msgid "inst_refuse"
+msgstr "Refused: %s (code %d).\n"
+
+msgctxt "common"
+msgid "inst_partition"
+msgstr "cannot build the partition entry"
+
+msgctxt "common"
+msgid "inst_table"
+msgstr "partition table write/readback failed"
+
+msgctxt "common"
+msgid "inst_clear"
+msgstr "  If the next run finds hd0's partition table unusable, answer y and\n  type ERASE at its prompt to clear it (the guest cannot repair the\n  table), or:\n"
+
+msgctxt "common"
+msgid "inst_verified"
+msgstr "  Partition table written and verified.\n"
+
+msgctxt "common"
+msgid "inst_files"
+msgstr "boot files are not the checked ones"
+
+msgctxt "common"
+msgid "inst_write_loader"
+msgstr "loader write/readback failed"
+
+msgctxt "common"
+msgid "inst_write_ipl"
+msgstr "IPL write/readback failed"
+
+msgctxt "common"
+msgid "inst_sectors"
+msgstr "\n[2/3] Writing Boot Sectors...\n"
+
+msgctxt "common"
+msgid "inst_read_ipl"
+msgstr "cannot read /sys/boot_hdd.bin"
+
+msgctxt "common"
+msgid "inst_read_loader"
+msgstr "cannot read /sys/loader_h.bin"
+
+msgctxt "common"
+msgid "inst_new_apm"
+msgstr "IDE %d: new APM, write DDR and entries 1-3.\n"
+
+msgctxt "common"
+msgid "inst_reservation"
+msgstr "install: INCOMPLETE: end reservation (%d)\n"
+
+msgctxt "common"
+msgid "inst_busy"
+msgstr "the installation disk is busy"
+
+msgctxt "common"
+msgid "inst_read_disk"
+msgstr "could not identify or read the installation disk"
+
+msgctxt "common"
+msgid "inst_already_mounted"
+msgstr "the installation disk is mounted"
+
+msgctxt "common"
+msgid "inst_many"
+msgstr "multiple HDDs found"
+
+msgctxt "common"
+msgid "inst_none"
+msgstr "no HDD found"
+
+msgctxt "common"
+msgid "inst_authorize"
+msgstr "Disk write not authorized. Nothing was written.\n"
+
+msgctxt "common"
+msgid "inst_overwrite"
+msgstr "  The installer will replace the partition table (LBA 0-3)\n  and overwrite the Apple_HFS and root partitions shown above.\n"
+
+msgctxt "common"
+msgid "inst_replace"
+msgstr "IDE %d: replace the partition table on a %u-sector disk.\n"
+
+msgctxt "common"
+msgid "inst_hfs"
+msgstr "  The installer will overwrite the entire Apple_HFS boot partition.\n"
+
+msgctxt "common"
+msgid "inst_pm_incomplete"
+msgstr "install: INCOMPLETE: %s (%d)\n"
+
+msgctxt "common"
+msgid "inst_reserve_fail"
+msgstr "Refused: could not reserve the installation disk (code %d).\n"
+
+msgctxt "common"
+msgid "inst_reserve"
+msgstr "could not reserve the installation disk"
+
+msgctxt "common"
+msgid "inst_apm"
+msgstr "APM readback"
+
+msgctxt "common"
+msgid "inst_invalid"
+msgstr "invalid boot image, plan descriptor or empty kernel"
+
+msgctxt "common"
+msgid "inst_specify"
+msgstr "multiple HDDs found; specify a drive"
+
+msgctxt "common"
+msgid "inst_unsupported"
+msgstr "drive not supported"
+
+msgctxt "common"
+msgid "inst_denied"
+msgstr "disk write not allowed (-1)"
+
+msgctxt "common"
+msgid "inst_unavailable"
+msgstr "device busy or reservation unavailable (-17)"
+
+msgctxt "common"
+msgid "inst_partition_size"
+msgstr "invalid partition or length"
+
+msgctxt "common"
+msgid "inst_io"
+msgstr "I/O error (-1)"
+
+msgctxt "common"
+msgid "inst_mounted_first"
+msgstr "hd0 is mounted (will umount first)"
+
+msgctxt "common"
+msgid "inst_size"
+msgstr "size must be 8..256 (MiB)"
+
+msgctxt "common"
+msgid "inst_ata"
+msgstr "hd0 does not answer IDENTIFY"
+
+msgctxt "common"
+msgid "inst_no_geometry"
+msgstr "no BIOS geometry (INT 1Bh AH=84h) for DA 80h"
+
+msgctxt "common"
+msgid "inst_length"
+msgstr "BIOS sector length (BX) is not 512"
+
+msgctxt "common"
+msgid "inst_addressing"
+msgstr "drive has neither LBA nor a current CHS translation"
+
+msgctxt "common"
+msgid "inst_used"
+msgstr "LBA 1 has a partition entry (disk is not empty)"
+
+msgctxt "common"
+msgid "inst_signature"
+msgstr "LBA 0 ends with 55AA (disk is not empty)"
+
+msgctxt "common"
+msgid "inst_root"
+msgstr "hd0 is the root file system"
+
+msgctxt "common"
+msgid "inst_small"
+msgstr "disk is too small for the area"
+
+msgctxt "common"
+msgid "inst_cylinder"
+msgstr "end cylinder does not fit in 16 bits"
+
+msgctxt "common"
+msgid "inst_still_mounted"
+msgstr "hd0 is still mounted after umount"
+
+msgctxt "common"
+msgid "inst_total"
+msgstr "IDENTIFY reports no total sector count"
+
+msgctxt "common"
+msgid "inst_update"
+msgstr "Update"
+
+msgctxt "common"
+msgid "inst_restore"
+msgstr "Restore"
+
+msgctxt "common"
+msgid "inst_root_entry"
+msgstr " #3 Apple_UNIX_SVR2"
+
+msgctxt "common"
+msgid "inst_root_loss"
+msgstr "Root data will be erased."
+
+msgctxt "common"
+msgid "inst_apple_free"
+msgstr "Replace Apple_Free entry"
+
+msgctxt "common"
+msgid "inst_replace_with"
+msgstr "with"

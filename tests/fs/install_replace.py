@@ -1,6 +1,7 @@
 """HDD installation design §3, §6 and final P1-1/P1-2. Exercise real installer
 entry points with disposable media, and the real management/backend with IDE I/O doubles.
 """
+from functools import lru_cache
 from pathlib import Path
 import os
 import re
@@ -13,6 +14,7 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from tests.support.messages import message_include
 from tests.support.media import Failure, main
 from tools.mkpkg import build_pkg
 from tools.ops.kernel_includes import include_flags
@@ -22,7 +24,7 @@ BUILTIN_HEADERS = subprocess.check_output(["cc", "-print-file-name=include"], te
 CC = ["cc", "-m32", "-nostdinc", "-isystem", BUILTIN_HEADERS, "-ffreestanding",
       "-Itests/support/fixtures/input_policy/include", "-nostdlib", "-static",
       "-fno-pie", "-no-pie", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
-COMMON = [FIX / "host.c", "sys/kern/kstring_c.c", "userland/system/inst_hdd.c", "userland/system/inst_disk.c",
+COMMON = ["userland/lib/msg/os32_msg.c", FIX / "host.c", "sys/kern/kstring_c.c", "userland/system/inst_hdd.c", "userland/system/inst_disk.c",
           "userland/shell/hdprep_plan.c", "sys/fs/ext2/ext2_layout.c"]
 
 
@@ -30,21 +32,22 @@ def compile_exe(args):
     subprocess.run(CC + ([] if "-c" in args else [FIX / "start.S"]) + list(args), cwd=ROOT, check=True)
 
 
-def user_flags(platform):
-    return ["-I.", "-Isdk/include/os32", "-Isys/platform/" + platform, "-Isys/include",
+@lru_cache(maxsize=None)
+def user_flags(folder, platform):
+    return [message_include(folder), "-I.", "-Isdk/include/os32", "-Isys/platform/" + platform, "-Isys/include",
             "-Isys/fs", "-Iuserland/system", "-Iuserland/lib", "-DOS32_FEATURE_IDE=1"]
 
 
 def program(folder, entry, platform, *flags):
     obj = folder / (platform + entry + ".o")
-    compile_exe([*user_flags(platform), *flags, "-c", "userland/system/" + entry + ".c", "-o", obj])
+    compile_exe([*user_flags(folder, platform), *flags, "-c", "userland/system/" + entry + ".c", "-o", obj])
     subprocess.run(["objcopy", "--redefine-sym", "main=" + entry, obj], check=True)
     return obj
 
 
 def pc98(folder):
     exe = folder / "pc98"
-    compile_exe([*user_flags("pc98"), program(folder, "install", "pc98"),
+    compile_exe([*user_flags(folder, "pc98"), program(folder, "install", "pc98"),
                  program(folder, "cdinst", "pc98"), "userland/lib/rt/pkg.c", FIX / "pc98.c",
                  *COMMON, "sys/platform/pc98/install_target.c", "sys/platform/pc98/install_plan.c",
                  "sys/platform/pc98/install_disk.c", "sys/fs/pc98pt.c", "-o", exe])
@@ -150,7 +153,7 @@ def packages(folder):
 
 def powermac(folder):
     exe = folder / "powermac"
-    compile_exe([*user_flags("powermac"), program(folder, "install", "powermac"),
+    compile_exe([*user_flags(folder, "powermac"), program(folder, "install", "powermac"),
                  program(folder, "cdinst", "powermac"), FIX / "powermac.c", *COMMON,
                  "sys/platform/powermac/install_target.c", "userland/lib/rt/pkg.c", "-o", exe])
     if subprocess.run(["qemu-i386", exe, "root-capacity"], timeout=30).returncode:
