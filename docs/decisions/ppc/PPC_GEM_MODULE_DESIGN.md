@@ -2,7 +2,7 @@
 > 出所: fable 起草、Opus・sol のレビュー、PM の採否 (2026-12-23 確定)
 > 状態: **実装中 (2026-12-23)** — G1 は部品化、G2 の割り込みは後続。以下の現状と見積もりは設計時点のもの。
 
-基点 fc2d78305 への適用では、sys/conf/images/ppc-flags.mk が sh を link-sh に統合するため sh も部品を読む。SQLite の後に GEM を渡す。ビルドの所有者は C_SELECTED と MOD_COMPILED、生成物は build/module.mk の mod_rule が登録する。 ローダーの失敗番号は正なので、GEM の起動行では負にして表示する。
+基点 fc2d78305 への適用では、sys/conf/images/ppc-flags.mk が sh を link-sh に統合するため sh も部品を読む。SQLite の後に GEM を渡す。ビルドの所有者は C_SELECTED と MOD_COMPILED、生成物は build/module.mk の mod_rule が登録する。 起動の行の rc はローダーの正の番号のまま出す (無い時は 2。ほかの部品と同じ形)。
 
 2026-12-23、fable。r1 に採否 (ADJUDICATE.md、Opus O1〜O9・sol S1〜S11) を溶かした版。読んだ木: `~/wt/os32-v3/gem-read` (292c091aa)。大きさは ppc-irq-2 の組み済み .o の `size`・`nm -u` と見積もり (「約」)、root の枠は PM の実測 (ppc-irq-1)。make・検査は回していない。docs/archive・GPL のソースは読んでいない。手本は `~/os32-tmp/ref` の OpenBSD・NetBSD の gem (要因の扱いだけ)。[未] = 実物で確かめていない。前提: シングルタスク・協調切替、攻撃者・装置の故障・起きない場面に手当てをしない、測定を製品に足さない。
 
@@ -22,9 +22,9 @@
 
 | 像 | GEM | 常駐に入る | root の /boot/gem.mod |
 |---|---|---|---|
-| core・neg1 (KBOOT_LINK=0)、sh | 静的 | gem 6 本 + gem_body.c | 無し |
+| core・neg1 (KBOOT_LINK=0) | 静的 | gem 6 本 + gem_body.c | 無し |
 | link (root 無し) | 静的 | 上 + nic_gem.c | 無し |
-| link-sh、製品 CD (powermac)、C-GUI (PPC_C_GUI=1)、救済 FD、物理 CD (INSTALL_CD_PHYSICAL=1) | 部品 | gem_boot.c + sys/net/nic_module.c (G2 で nic_irq.c)。gem 6 本・gem_body.c・nic_gem.c は**入れない** | 載る |
+| link-sh (sh も同じ像)、製品 CD (powermac)、C-GUI (PPC_C_GUI=1)、救済 FD、物理 CD (INSTALL_CD_PHYSICAL=1) | 部品 | gem_boot.c + sys/net/nic_module.c (G2 で nic_irq.c)。gem 6 本・gem_body.c・nic_gem.c は**入れない** | 載る |
 | HDD | 部品 | 同上 | MINIMAL.PKG が root の像から写す。tools/ppc/install_packages.py の `required` に足す |
 
 ## 3. 口
@@ -97,7 +97,7 @@ root を開く → pm_lan_start: 時計・PCI の ID・master の確かめ (PCI 
 2 秒の直の poll → pm_link_enable_lan → pm_hostfs_boot → USB → awacs
 ```
 - 装置が無い: 今の `LAN OFF code=-2`。部品は読まず `[gem]` の行も出ない (82557 と同じ)。
-- 部品が読めない (無い・対が合わない・root が無い): `[gem] module rc=<負> pair=…` → `LAN OFF code=-2` → 画面と鍵盤で続く (PC-98 の lgy98.mod を外した像と同じ)。**root の無い link-sh は LAN が出ない** (PM・os32pm 決定)。部品は降ろさない。
+- 部品が読めない (無い・対が合わない・root が無い): `[gem] module rc=<正の番号> pair=…` (無い時は 2。ほかの部品と同じ形) → `LAN OFF code=-2` → 画面と鍵盤で続く (PC-98 の lgy98.mod を外した像と同じ)。**root の無い link-sh は LAN が出ない** (PM・os32pm 決定)。部品は降ろさない。
 - root 無しで LAN を使う検査・道具 (rg `root_frame_bytes`・`start_media_root`・`root_ready` で棚卸し): **1 つ**。
 
 | 検査・道具 | root 無しの LAN | 扱い |
@@ -137,7 +137,7 @@ MOD_gem_RESIDENT := sys/platform/powermac/gem_boot.c
   - **変異は直に書き換える型 (`replace`) だけを使う**: `KB_MUT_SRC`・`KB_MUT_FILE` の差し替え (ppc-powermac.mk) は常駐の TU 用で、規則で組む部品には届かない。
   - tests/registry.toml の `sys/platform/powermac/nic_gem.{c,h}` 26 か所 (nic_dispatch・lan_nic_fg の変異の `replace` と sources) を新しい道に。変異 gem_reuses_lgy_slot の `replace` は gem.h に。fixtures/nic_dispatch/dispatch.c (代役 `pm_lan_running_gem` を `struct GemWhere` に入れて `nic_gem_attach(0, &w)` を 1 回)、fixtures/sfs_stale_peer/names.c、tests/system/sfs_stale_peer.py (gem の名前と優先度の抜き先を gem_body.c の `.name`・`.priority` に、82557・LGY-98 と同じ正規表現)、tests/system/nic_dispatch.py、tests/registry.config_sources.toml (道具で作り直し)、tools/ci/replay/move_map.json、awacs_boot (行の数)、docs の「nic_gem.c」の道。b04_boot_lifetime・ppc_dma_pool の patch が当たる文 (`r = pm_gmac_dma_init(s.boot, &dma);`・`enum service_state before`・`pm_gmac_rh_sample();\n    if (q->clock_rc)`) は残す。
 - **試験 2 本 (今ある場合の差し替え)**:
-  1. b04_boot_lifetime の "missing": observe の期待を「root 無し → `[gem] module rc=` が負 → `LAN OFF` → `ready` の行で LAN の開始 1 回・DMA 0・直の poll 0 → 待ちに入り、前景の link dispatch は**起きない**」に替える (`lan` を false として扱う枝に入れ、`link` の行の要求を消し、`waiting`・`media` は残す)。同じ場合の中で、root は読めて gem.mod だけ無い走行 (一覧から /boot/gem.mod を抜いた link-sh) を 1 回足す: `[gem] module rc=` が負、`LAN OFF`、`Loading /sys/shell.bin` まで進む。変異: `gem_driver_get` (gem_boot.c) が rc を見ずに `&slot.drv` を返す。
+  1. b04_boot_lifetime の "missing": observe の期待を「root 無し → `[gem] module rc=` が 0 以外 → `LAN OFF` → `ready` の行で LAN の開始 1 回・DMA 0・直の poll 0 → 待ちに入り、前景の link dispatch は**起きない**」に替える (`lan` を false として扱う枝に入れ、`link` の行の要求を消し、`waiting`・`media` は残す)。同じ場合の中で、root は読めて gem.mod だけ無い走行 (一覧から /boot/gem.mod を抜いた link-sh) を 1 回足す: `[gem] module rc=` が 0 以外、`LAN OFF`、`Loading /sys/shell.bin` まで進む。変異: `gem_driver_get` (gem_boot.c) が rc を見ずに `&slot.drv` を返す。
   2. ppc_link_session: 起動の行に `[gem] module rc=0` を足す (/host の往復は今の場合が見る)。変異: `nic_gem_attach` が `gem_where` を置かない。
 - **(f) 完了条件**: PowerMac の 6 構成 + 救済 FD (`make … fd-media`) + 物理 CD (`physical-install-elfs`) + C-GUI を組む。PC-98 の `make all` (schema・共通の表)。`nm -u` で import を確定。大きさ (常駐 text・bss、gem.mod、root の枠、救済 FD・C-GUI の枠) を実測して書く。越えたら止まって報告。回す検査: b04_boot_lifetime・ppc_link_session・ppc_dma_pool・nic_dispatch・lan_nic_fg・sfs_stale_peer・awacs_boot・ppc_fd_media・`tests.infra.ci lint`。KAPI は変えない。
 

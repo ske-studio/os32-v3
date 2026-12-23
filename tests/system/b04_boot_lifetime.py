@@ -179,7 +179,7 @@ def observe(config, case):
                         gem_failed_at = time.monotonic()
                     check(time.monotonic() - gem_failed_at < 5, "GEM load failure ignored")
                     return "LAN OFF"
-                check(re.search(r"\[gem\] module rc=-[1-9]\d* .*?LAN OFF code=-2", text, re.S),
+                check(re.search(r"\[gem\] module rc=[1-9]\d* .*?LAN OFF code=-2", text, re.S),
                       "GEM load failure ignored")
             if registration := row("registration", 2):
                 check(registration == ([-13, 4] if full else [0, 4 if case == "last" else 2]),

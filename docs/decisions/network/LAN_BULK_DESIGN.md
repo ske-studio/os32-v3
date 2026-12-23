@@ -554,15 +554,9 @@ while (fg_rx_left && packet_count < GEM_RX_SLOTS) {
     else if (rc != GEM_AGAIN || g->rx_head == head) break;
 }
 fg_rx_left = 0;
-#ifdef KBOOT_GEM_RX_DIAG
-observe_poll(g);
-#endif
 return IO_MORE;                                 // G1・実験 D の契約
 lost:
 packet_head = packet_count = fg_rx_left = 0;
-#ifdef KBOOT_GEM_RX_DIAG
-observe_poll(NULL);
-#endif
 return IO_MORE;
 ```
 
