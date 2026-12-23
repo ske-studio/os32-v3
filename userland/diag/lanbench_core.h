@@ -33,8 +33,8 @@ static void pattern(u8 *buf, unsigned size)
     for (unsigned i = 0; i < size; ++i) buf[i] = (u8)i;
 }
 
-/* One foreground step is transfer, check and save, for the CLI and the shell
- * event loops. The CLI times the check apart from the transfer. */
+/* One foreground step of the shell event loop is transfer, check and save.
+ * The CLI checks a read once, after the last transfer, and times it apart. */
 static int file_transfer(KernelAPI *api, int fd, int reading, unsigned remaining,
                          u8 *buf, int *result)
 {
