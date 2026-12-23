@@ -3749,7 +3749,7 @@ x86_seconds = { pc98 = 36 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.4 RED を先に取る段と受入" }
 subsystem = "input"
 level = "L1"
-sources = ["tests/support/product.py", "tests/support/host_compile.py", "sys/hal/input/in2_int.h", "sys/hal/input/legacy_mode.c", "sys/kern/av_focus.c", "sys/hal/input/in2_reclaim.c", "sys/hal/input/in2_excl.c", "sys/input/input_context.c", "tests/support/fixtures/input_policy/work_focus.inc", "sys/platform/pc98/legacy/v86.c", "tests/support/fixtures/input_policy/work_v86.c", "tests/support/fixtures/input_policy/work_edges.inc", "sys/input/input_delivery.c", "sys/hal/input/keymap.h", "tests/support/fixtures/input_policy/work.c", "sys/dev/usb/hid_kbd.c", "sys/dev/usb/hid_kbd_map.c", "sys/platform/pc98/usb_module.c", "sys/platform/powermac/usb_key_report.c", "sys/hal/input/usb_input.c", "sys/hal/input/input_work.c", "sys/hal/input/kbd_merge.c", "sys/kern/io_work.c", "sys/kern/idle_work.c", "sys/kern/io_kapi.c", "sys/kern/io_policy.c", "sys/platform/pc98/legacy/v86_pic.c", "sys/dev/usb/hid_report.c", "sys/dev/usb/hid_report.h", "sys/dev/usb/hid_boot.h", "tests/support/fixtures/input_policy/work_report.h", "sys/dev/usb/usb_enum.c", "sys/dev/usb/usb_detach.c", "sys/dev/usb/usb_cfgparse.c", "sys/dev/usb/usb_xfer.c", "sys/dev/usb/usb_classes.c", "sys/dev/usb/ohci_done.c", "sys/dev/usb/hid_mouse.c", "tests/support/fixtures/input_policy/hid_enum.c"]
+sources = ["tests/support/product.py", "tests/support/host_compile.py", "sys/hal/input/in2_int.h", "sys/hal/input/legacy_mode.c", "sys/kern/av_focus.c", "sys/hal/input/in2_reclaim.c", "sys/hal/input/in2_excl.c", "sys/input/input_context.c", "tests/support/fixtures/input_policy/work_focus.inc", "sys/platform/pc98/legacy/v86.c", "tests/support/fixtures/input_policy/work_v86.c", "tests/support/fixtures/input_policy/work_edges.inc", "sys/input/input_delivery.c", "sys/hal/input/keymap.h", "tests/support/fixtures/input_policy/work.c", "sys/dev/usb/hid_kbd.c", "sys/dev/usb/hid_kbd_map.c", "sys/platform/pc98/usb_module.c", "sys/platform/powermac/usb_key_report.c", "sys/hal/input/usb_input.c", "sys/hal/input/input_work.c", "sys/hal/input/kbd_merge.c", "sys/kern/io_work.c", "sys/kern/idle_work.c", "sys/kern/io_kapi.c", "sys/kern/io_policy.c", "sys/platform/pc98/legacy/v86_pic.c", "sys/dev/usb/hid_report.c", "sys/dev/usb/hid_report.h", "sys/dev/usb/hid_boot.h", "tests/support/fixtures/input_policy/work_report.h", "sys/dev/usb/usb_enum.c", "sys/dev/usb/usb_detach.c", "sys/dev/usb/usb_cfgparse.c", "sys/dev/usb/usb_xfer.c", "sys/dev/usb/usb_class.c", "sys/dev/usb/ohci_done.c", "sys/dev/usb/hid_mouse.c", "tests/support/fixtures/input_policy/hid_enum.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -17221,7 +17221,7 @@ sources = ["sys/platform/powermac/nic_gem.c", "make:all", "make:private-iso", "t
     "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/pci_boot_memory.inc",
     "sys/platform/powermac/gmac_dma.c", "sys/platform/powermac/usb_platform.c",
     "sys/platform/powermac/root_image.c", "sys/platform/powermac/display_provider.c",
-    "sys/dev/net/gem/gem_ring.c", "sys/dev/usb/usb_dmamem.c"]
+    "sys/dev/net/gem/gem_ring.c", "sys/dev/usb/ohci_dmamem.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -17234,7 +17234,7 @@ mutations = [
     { id = "shift", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/pci_boot_memory.inc", old = "n, first, first + n,", new = "n, first + 1, first + n + 1,", fail = "probe_owner" },
     { id = "usb_wb", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/usb_platform.c", old = "pages, PAGE_RW | PTE_PCD", new = "pages, PAGE_RW", fail = "probe_usb_pte" },
     { id = "gem_pcd", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/gmac_dma.c", old = "pa + DMA_BLOCK, pa,", new = "pa + DMA_BYTES, pa,", fail = "probe_gem_pte" },
-    { id = "usb_dirty", config = "link-sh", when = "after_build", replace = "sys/dev/usb/usb_dmamem.c", old = "ohci_zero(d->va, d->size);", new = "(void)d;", fail = "probe_usb_zero" },
+    { id = "usb_dirty", config = "link-sh", when = "after_build", replace = "sys/dev/usb/ohci_dmamem.c", old = "ohci_zero(d->va, d->size);", new = "(void)d;", fail = "probe_usb_zero" },
     { id = "ring_dirty", config = "link-sh", when = "after_build", replace = "sys/dev/net/gem/gem_ring.c", old = "base[i] = 0;", new = "(void)base;", fail = "probe_ring_zero" },
 ]
 
@@ -19108,7 +19108,7 @@ x86_seconds = { pc98 = 41 }
 spec = { path = "docs/decisions/sound/AV_HAL_DESIGN.md", section = "5-1. ゲームパッド (XInput の形、I1・I7)" }
 subsystem = "input"
 level = "L1"
-sources = ["make:all", "build/platform/pc98.mk", "build/usb-module.mk", "tools/prototypes/usb_imports.def", "tools/mkmod.py", "tools/module_schema.py", "sys/dev/usb/usb_classes.c", "sys/dev/usb/usb_internal.h", "sys/dev/usb/xgip_pad.c", "sys/dev/usb/usb_core.h", "sys/hal/input/in2_int.h", "sdk/include/os32/os32_in2.h", "sys/kern/kstring_c.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/xgip.c", "tests/support/fixtures/input_policy/xusb.c", "tests/support/fixtures/input_policy/usb_clock.c", "sys/dev/usb/usb_service.c", "tests/support/fixtures/input_policy/arch_io.h", "sys/hal/input/pad2_core.c", "sys/include/av_contract.h", "sys/arch/x86/arch_endian_dma.h", "sys/dev/usb/usb_enum.c", "sys/dev/usb/usb_cfgparse.c", "sys/dev/usb/usb_xfer.c", "sys/dev/usb/ohci_done.c", "sys/dev/usb/usb_walk.h", "sys/dev/usb/ohci_internal.h", "sys/dev/usb/ohci_priv.h", "sys/dev/usb/ohci_regs.h", "sys/dev/usb/usb_detach.c"]
+sources = ["make:all", "build/platform/pc98.mk", "build/usb-module.mk", "tools/prototypes/usb_imports.def", "tools/mkmod.py", "tools/module_schema.py", "sys/dev/usb/usb_class.c", "sys/platform/pc98/usb_module.c", "sys/dev/usb/usb_internal.h", "sys/dev/usb/xgip_pad.c", "sys/dev/usb/usb_core.h", "sys/hal/input/in2_int.h", "sdk/include/os32/os32_in2.h", "sys/kern/kstring_c.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/xgip.c", "tests/support/fixtures/input_policy/xusb.c", "tests/support/fixtures/input_policy/usb_clock.c", "sys/dev/usb/usb_service.c", "tests/support/fixtures/input_policy/arch_io.h", "sys/hal/input/pad2_core.c", "sys/include/av_contract.h", "sys/arch/x86/arch_endian_dma.h", "sys/dev/usb/usb_enum.c", "sys/dev/usb/usb_cfgparse.c", "sys/dev/usb/usb_xfer.c", "sys/dev/usb/ohci_done.c", "sys/dev/usb/usb_walk.h", "sys/dev/usb/ohci_internal.h", "sys/dev/usb/ohci_priv.h", "sys/dev/usb/ohci_regs.h", "sys/dev/usb/usb_detach.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -19116,6 +19116,7 @@ expect = "F310 X の列挙・OHCI SHORT・N5 の各軸両端・再投入・失�
 limits = "GIP は転送と上位層、XUSB は制御応答・TD・入力元登録を模擬。時計の検査は HC の ops と時刻を模擬。機器の応答と実ロードは対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "skip_pad_register", config = "pc98", when = "after_build", replace = "sys/platform/pc98/usb_module.c", old = "usb_class_register(&xgip_pad_class);", new = "(void)0;", fail = "xgip assertion 46 failed" },
     { id = "early_notify", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_xfer.c", old = "(u16)(hc->ops->frame(hc) - x->dma_delay_frame) >= USB_DMA_DELAY_FRAMES", new = "1", fail = "usb_clock assertion 2 failed" },
     { id = "early_free", config = "pc98", when = "after_build", replace = "sys/dev/usb/usb_xfer.c", old = "(u16)(hc->ops->frame(hc) - x->unsetup_frame) < USB_DMA_DELAY_FRAMES", new = "0", fail = "usb_clock assertion 4 failed" },
     { id = "keep_requests", config = "pc98", when = "after_build", replace = "sys/dev/usb/xgip_pad.c", old = "p->pending = p->led = p->ack = p->power = 0;", new = "p->pending = p->led = 0;", fail = "xgip assertion 76 failed" },

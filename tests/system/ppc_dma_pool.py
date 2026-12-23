@@ -51,7 +51,7 @@ def observe(fault):
                   ("g->dma = *d;", "extern void probe_rings(volatile u8 *, int); probe_rings(base, 1); g->dma = *d;"),
                   ("g->ring_prepare_step = 4;", "extern void probe_rings(volatile u8 *, int); "
                    "probe_rings(base, 0); g->ring_prepare_step = 4;"))
-            patch(Path("sys/dev/usb/usb_dmamem.c"), ('    }\n    m->hcca =',
+            patch(Path("sys/dev/usb/ohci_dmamem.c"), ('    }\n    m->hcca =',
                   '        extern void probe_usb(void *); probe_usb(d->va);\n    }\n    m->hcca ='))
         make(*PPC_MAKE, "IMAGE=kboot-link-sh", f"KB_OUT={out}", "all", "private-iso")
     finally:

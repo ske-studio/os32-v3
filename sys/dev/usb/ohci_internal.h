@@ -1,7 +1,10 @@
 #ifndef OHCI_INTERNAL_H
 #define OHCI_INTERNAL_H
 #include "sys/dev/usb/ohci_priv.h"
-/* HCD-private helpers; the frozen 1A core/platform interfaces are unchanged. */
+/* HCD-private helpers. */
+int usb_dmamem_init(struct usb_hc *hc);
+int ohci_buf_alloc(struct usb_hc *hc, u32 size, u32 align, struct usb_dma *out);
+void ohci_buf_free(struct usb_hc *hc, struct usb_dma *d);
 #define OHCI_BM 4u
 #define OHCI_STARTED_BM 8u
 #define OHCI_WATCH (OHCI_INTR_WDH | OHCI_INTR_RD | OHCI_INTR_UE | OHCI_INTR_RHSC)

@@ -77,7 +77,7 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
             build_probe(cc, ["-Os", "-ffunction-sections", "-ffreestanding", "-nostdlib",
                 "-static", "-Wl,--gc-sections", "-D__cdecl=", "-I" + str(path), "-I" + str(fixture),
                 *includes, "-I."], [fixture / "entry.S", fixture / "hid_enum.c",
-                *(usb / (name + ".c") for name in ("usb_enum", "usb_detach", "usb_cfgparse", "usb_classes",
+                *(usb / (name + ".c") for name in ("usb_enum", "usb_detach", "usb_cfgparse", "usb_class",
                     "usb_xfer", "ohci_done", "hid_report", "hid_kbd", "hid_mouse", "hid_kbd_map")),
                 "sys/kern/kstring_c.c", "sys/input/keymaps/hid_jp.c", "sys/hal/input/usb_input.c", "sys/hal/input/legacy_mode.c",
                 "sys/platform/pc98/usb_module.c"], exe, link_flags=["-lgcc"])

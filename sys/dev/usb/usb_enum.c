@@ -194,8 +194,10 @@ int usb_enum_step(struct usb_walk *w)
                 f->cls = 0; f->sc = 0; w->attach_failed = 2; return 0;
             }
             if (!f->cls) {
-                for (u32 i = 0; usb_classes[i]; i++)
-                    if (usb_classes[i]->match(d, f)) { f->cls = usb_classes[i]; break; }
+                for (u32 i = 0; i < USB_CLASS_MAX && usb_class_table[i]; i++) {
+                    const struct usb_class *cls = usb_class_table[i];
+                    if (cls->match(d, f)) { f->cls = cls; break; }
+                }
                 if (!f->cls) {
                     usbp_log("[usb] addr=%u iface=%u unsupported class=%02x subclass=%02x protocol=%02x",
                              d->addr, f->num, f->class_code, f->subclass, f->protocol);
@@ -204,9 +206,9 @@ int usb_enum_step(struct usb_walk *w)
             }
             rc = f->cls->attach(d, f);
             if (rc == -USB_E_BUSY) return 0;
-            if (f->cls == &hid_kbd_class || f->cls == &hid_mouse_class)
-                usbp_log("[usb] HID %u:%u.%u addr=%u iface=%u rc=%d", hc->pci.bus,
-                         hc->pci.dev, hc->pci.fn, d->addr, f->num, rc);
+            if (f->cls->log)
+                usbp_log(f->cls->log, hc->pci.bus, hc->pci.dev, hc->pci.fn,
+                         d->addr, f->num, rc);
             if (rc < 0) { w->attach_failed = 1; return 0; }
             f->attached = 1;
             w->iface++; return 0;

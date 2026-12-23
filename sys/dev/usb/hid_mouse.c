@@ -54,6 +54,7 @@ static int mouse_attach(struct usb_dev *d, struct usb_iface *f)
     return hid_progress(b, 2, mouse_done);
 }
 const struct usb_class hid_mouse_class = {
+    .log = "[usb] HID %u:%u.%u addr=%u iface=%u rc=%d",
     .match = mouse_match, .attach = mouse_attach, .detach = hid_detach,
     .gone = hid_gone, .tick = 0, .release = hid_release
 };

@@ -82,7 +82,7 @@ static int take(struct ohci_block *b, u32 count, u32 size, u32 align,
     return -USB_E_NOMEM;
 }
 
-int usb_dmamem_alloc(struct usb_hc *hc, u32 size, u32 align, struct usb_dma *out)
+int ohci_buf_alloc(struct usb_hc *hc, u32 size, u32 align, struct usb_dma *out)
 {
     struct ohci_dmamem *m = hc->hcpriv;
     if (hc->state == HC_DEAD) return -USB_E_HC;
@@ -98,7 +98,7 @@ int usb_dmamem_alloc(struct usb_hc *hc, u32 size, u32 align, struct usb_dma *out
     return -USB_E_NOMEM;
 }
 
-void usb_dmamem_free(struct usb_hc *hc, struct usb_dma *d)
+void ohci_buf_free(struct usb_hc *hc, struct usb_dma *d)
 {
     struct ohci_dmamem *m = hc->hcpriv;
     struct ohci_block *tables[4];

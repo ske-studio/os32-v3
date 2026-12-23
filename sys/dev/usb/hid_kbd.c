@@ -79,6 +79,7 @@ static void kbd_tick(struct usb_dev *d, struct usb_iface *f, u32 now)
     }
 }
 const struct usb_class hid_kbd_class = {
+    .log = "[usb] HID %u:%u.%u addr=%u iface=%u rc=%d",
     .match = kbd_match, .attach = kbd_attach, .detach = hid_detach,
     .gone = hid_gone, .tick = kbd_tick, .release = hid_release
 };

@@ -176,6 +176,7 @@ u16 ohci_frame(struct usb_hc *hc)
 }
 
 const struct usb_hc_ops ohci_ops = {
+    .buf_alloc = ohci_buf_alloc, .buf_free = ohci_buf_free,
     .start = ohci_start, .kill = ohci_kill, .intr_collect = ohci_intr_collect,
     .scan = ohci_scan, .xfer_alloc = ohci_xfer_alloc, .xfer_free = ohci_xfer_free,
     .xfer_enter = ohci_xfer_enter, .xfer_close = ohci_xfer_close,

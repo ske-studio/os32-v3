@@ -15,11 +15,11 @@ void *usbp_mem_alloc(u32 size)
 void usbp_mem_free(void *p) {}
 u32 usbp_ms(void) { return ms; }
 void usbp_dma_sync(struct usb_dma *d, u32 off, u32 len, int dir) {}
-int usb_dmamem_alloc(struct usb_hc *hc, u32 size, u32 align, struct usb_dma *out)
+static int buf_alloc(struct usb_hc *hc, u32 size, u32 align, struct usb_dma *out)
 {
     return -USB_E_NOMEM;
 }
-void usb_dmamem_free(struct usb_hc *hc, struct usb_dma *d) {}
+static void buf_free(struct usb_hc *hc, struct usb_dma *d) {}
 void usb_req_callbacks(struct usb_hc *hc) {}
 void usb_explore_step(struct usb_hc *hc) {}
 int usb_ctrl_owner_drained(struct usb_dev *d, struct usb_iface *iface) { return 1; }
@@ -35,6 +35,7 @@ static void done(struct usb_xfer *x) { ++notifications; }
 int probe(void)
 {
     static const struct usb_hc_ops ops = {
+        .buf_alloc = buf_alloc, .buf_free = buf_free,
         .intr_collect = collect, .scan = scan, .frame = frame,
         .xfer_close = close_xfer, .xfer_free = free_xfer
     };
