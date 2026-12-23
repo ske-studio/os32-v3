@@ -4690,17 +4690,18 @@ id = "third_party_licenses"
 spec = { path = "docs/CONSTRAINTS.md", section = "[L1] GPL / LGPL の物は OS の外のユーザーランドに置く" }
 subsystem = "tools"
 level = "L0"
-sources = ["sys", "lib", "userland", "boot", "LICENSES", "build/core.yaml", "tools/ppc/install_packages.py", "build/ppc-install-boot.mk", "assets/padmap/LICENSE", "assets/mozc/LICENSE", "tests/tools/third_party_licenses.py", "tests/support/tracked.py"]
+sources = ["sys", "lib", "userland", "boot", "LICENSES", "build/core.yaml", "tools/ppc/install_packages.py", "build/ppc-install-boot.mk", "assets/padmap/LICENSE", "assets/mozc/LICENSE", "tests/tools/third_party_licenses.py", "tests/support/tracked.py", "tests/registry.config_sources.toml"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
 expect = "許諾文を持つソース頭書きの著作権行が配備対象の原文にある"
-limits = "先頭 16384 文字の三種の許諾文。両機種の固有分を含む。許諾の解釈や全文一致は扱わない"
+limits = "先頭 16384 文字の三種の許諾文。両機種の固有分を含む。頭書きの無い物・著作権行だけの物・荷物や FD の配置タグ・許諾の解釈や全文一致は扱わない"
 gates = ["push", "main"]
 mutations = [
     { id = "owner", config = "local", when = "after_build", replace = "LICENSES/pc98-drivers.txt", old = "2020 Amazon.com, Inc.", new = "2020 omitted", fail = "Amazon.com" },
     { id = "manifest", config = "local", when = "after_build", replace = "build/core.yaml", old = "LICENSES/pc98-drivers.txt", new = "lib/corejson/LICENSE", fail = "配布原文にない著作権表示" },
     { id = "ppc_manifest", config = "local", when = "after_build", replace = "tools/ppc/install_packages.py", old = "/sys/licenses/powermac-bsd.txt", new = "/sys/licenses/omitted.txt", fail = "PowerMac の配布原文に powermac-bsd.txt がない" },
+    { id = "ppc_newlib", config = "local", when = "after_build", replace = "tools/ppc/install_packages.py", old = "/sys/licenses/newlib.txt", new = "/sys/licenses/omitted-newlib.txt", fail = "PowerMac の配布原文に newlib.txt がない" },
 ]
 
 [[check]]

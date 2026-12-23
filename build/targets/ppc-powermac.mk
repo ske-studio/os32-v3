@@ -80,6 +80,7 @@ PPC_UNICODE ?= build/out/unicode.bin
 include build/messages.mk
 ROOT_DEPS ?= assets/mozc/LICENSE assets/mozc/README.OS32 build/out/messages.db assets/fonts/shino16.kcgfont assets/fonts/JF-Dot-Shinonome16-LICENSE.txt $(PPC_UNICODE) $(KB_ROOT_SHELL) \
   docs/manpages/format.1 docs/manpages/hdprep.1 \
+  LICENSES/newlib.txt lib/corejson/LICENSE lib/microtar/LICENSE \
   lib/ubase/LICENSE docs/manpages/df.1 docs/manpages/lsblk.1 docs/manpages/dev.1
 KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
 # Set PPC_SYSTEM_CFG to a system.cfg containing KDEBUG=1 for a diagnostic root.
