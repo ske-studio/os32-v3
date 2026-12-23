@@ -58,19 +58,12 @@ kernel-lgy98:
 	@echo 5 > $(LGY98_STAMP)
 	$(MAKE) kernel
 
-# リンク層 L0 試験用 (DIAG 1 + LINKTEST 8 = 9、反射なし)。Host Agent
-# (tools/host_agent.py) を先に起動しておくこと。
-kernel-lgy98-link:
-	@mkdir -p $(BUILD_OUT)
-	@echo 9 > $(LGY98_STAMP)
-	$(MAKE) kernel
-
 kernel-nolgy98:
 	@mkdir -p $(BUILD_OUT)
 	@echo off > $(LGY98_STAMP)
 	$(MAKE) kernel
 
-.PHONY: kernel-lgy98 kernel-lgy98-link kernel-nolgy98
+.PHONY: kernel-lgy98 kernel-nolgy98
 
 $(R1_OUT)/os32.ld: $(BUILD_OUT)/os32.raw.ld
 	@mkdir -p $(@D)

@@ -25,7 +25,6 @@ static u8 read_curr(void)
 /* CURR に合わせて再同期する (壊れたヘッダをたどらない) */
 static void ring_resync(u8 curr)
 {
-    nic.st.resync++;
     nic.rx_next = curr;
     wr(NE2K_P0_BNRY, ne2k_ring_bnry_for(nic.rx_start, nic.rx_stop, curr));
 }
@@ -50,16 +49,13 @@ static int rx_one(u8 curr)
     chk = ne2k_ring_check(nic.rx_start, nic.rx_stop, nic.rx_next, &h, fcs_in_count, &dlen);
 
     if (chk == NE2K_RING_BAD_NEXT || chk == NE2K_RING_BAD_COUNT) {
-        nic.st.bad_header++;
         if (++nic.bad_hdr_run >= NE2K_BAD_HDR_MAX) return -1;
         ring_resync(curr);
         return 0;
     }
     nic.bad_hdr_run = 0;
 
-    if (chk == NE2K_RING_RX_ERROR) {
-        nic.st.rx_err++;
-    } else {
+    if (chk != NE2K_RING_RX_ERROR) {
         u8 *dst = nic.rxq_buf[nic.rxq_tail];
         u16 addr = (u16)(((u16)nic.rx_next << 8) + NE2K_RX_HDR_LEN);
         u16 first = ne2k_ring_first_chunk(nic.rx_stop, addr, dlen);
@@ -77,15 +73,11 @@ static int rx_one(u8 curr)
         net_rx_schedule();
         if (!shared_round) net_rx_batch_demux();
         nic.st.rx_frames++;
+#ifdef TICK_PROBE
         nic.st.rx_bytes += dlen;
+#endif
     }
 
-    /* リングで消費したページ数を実測に足す (§2-3、リンク層の credit cost 用) */
-    {
-        unsigned int size = (unsigned int)(nic.rx_stop - nic.rx_start);
-        if (size) nic.st.rx_pages_total +=
-            ((unsigned int)h.next + size - nic.rx_next) % size;
-    }
     /* データ回収後に next を進め、BNRY はその 1 ページ前 */
     nic.rx_next = h.next;
     wr(NE2K_P0_BNRY, ne2k_ring_bnry_for(nic.rx_start, nic.rx_stop, nic.rx_next));
@@ -131,11 +123,10 @@ static int rx_drain(unsigned int budget, struct io_slice *slice)
 /*  OVW 復旧 (DP8390D §7 の手順を状態機械に分けたもの)                       */
 /* ====================================================================== */
 
-static void tx_complete(u8 isr);
+static void tx_complete(void);
 
 static void ovw_begin(u8 isr)
 {
-    nic.st.overwrite++;
     nic.ovw_txp_was = (u8)((rd(NE2K_CR) & NE2K_CR_TXP) ? 1 : 0);
     nic.ovw_tx_done = (u8)((isr & (NE2K_ISR_PTX | NE2K_ISR_TXE)) ? 1 : 0);
     wr(NE2K_CR, NE2K_CR_PAGE0 | NE2K_CR_RD2 | NE2K_CR_STP);
@@ -177,7 +168,7 @@ static void ovw_continue(struct io_slice *slice)
     isr |= nic.need_rx;
     nic.need_rx &= ~(NE2K_ISR_OVW | NE2K_ISR_PTX | NE2K_ISR_TXE);
     if (isr & (NE2K_ISR_PTX | NE2K_ISR_TXE)) {
-        tx_complete(isr);
+        tx_complete();
         resend = 0;
     }
     wr(NE2K_P0_ISR, NE2K_ISR_OVW);
@@ -194,27 +185,17 @@ static void ovw_continue(struct io_slice *slice)
 /*  送信完了・カウンタ                                          */
 /* ====================================================================== */
 
-static void tx_complete(u8 isr)
+static void tx_complete(void)
 {
-    u8 tsr = rd(NE2K_P0_TSR);
-    if ((isr & NE2K_ISR_TXE) || !(tsr & NE2K_TSR_PTX)) {
-        nic.st.tx_err++;
-    } else {
-        nic.st.tx_ok++;
-    }
-    if (tsr & NE2K_TSR_COL) nic.st.tx_collisions++;
-    if (tsr & NE2K_TSR_ABT) nic.st.tx_aborted++;
-    if (tsr & NE2K_TSR_FU)  nic.st.tx_underrun++;
-
     nic.tx_busy = 0;
     nic.tx_reinit_run = 0;
 }
 
 static void read_counters(void)
 {
-    nic.st.rx_align  += rd(NE2K_P0_CNTR0);
-    nic.st.rx_crc    += rd(NE2K_P0_CNTR1);
-    nic.st.rx_missed += rd(NE2K_P0_CNTR2);
+    (void)rd(NE2K_P0_CNTR0);
+    (void)rd(NE2K_P0_CNTR1);
+    (void)rd(NE2K_P0_CNTR2);
     wr(NE2K_P0_ISR, NE2K_ISR_CNT);
 }
 
@@ -238,8 +219,7 @@ static int service(unsigned int budget, struct io_slice *slice)
         ovw_begin(isr);
         return 0;
     }
-    if (isr & (NE2K_ISR_PTX | NE2K_ISR_TXE)) tx_complete(isr);
-    if (isr & NE2K_ISR_RXE) nic.st.rx_err++;
+    if (isr & (NE2K_ISR_PTX | NE2K_ISR_TXE)) tx_complete();
     if (isr & NE2K_ISR_CNT) read_counters();
     if (!(isr & (NE2K_ISR_PRX | NE2K_ISR_RXE)) && !nic.rx_backlog) return 0;
     {
@@ -248,7 +228,6 @@ static int service(unsigned int budget, struct io_slice *slice)
             reinit_budget(slice);
             return 0;
         }
-        if (r > 0 && !nic.rx_backlog) nic.st.rx_backlog_events++;
         nic.rx_backlog = (u8)(r > 0);
         return r == 2 || r == 3;
     }
@@ -280,8 +259,6 @@ int ne2k_send(const void *frame, unsigned int length)
     nic.txq_tail = (u8)((nic.txq_tail + 1) % NE2K_TXQ_SLOTS);
     nic.txq_count++;
     io_request(IO_SVC_NE2K_BH); /* send */
-    nic.st.tx_accepted++;
-    nic.st.tx_bytes += length;
     irq_restore(f);
     return NE2K_OK;
 }

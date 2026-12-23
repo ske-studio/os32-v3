@@ -104,10 +104,6 @@ int net_adapter_register_named(const char *name, unsigned priority, const struct
 }
 int net_start(const char *name, const u8 peer[6]) { return start_rc; }
 void kprintf(u8 attr, const char *fmt, ...) {}
-void link_selftest(int rounds) {}
-void link_l1_bulk(unsigned int n, unsigned int len) {}
-void link_l2_stream(unsigned int n, unsigned int len, unsigned int drop) {}
-void link_l3_service(void) {}
 
 static int credit_matches(u8 ram_pages, unsigned int queued, unsigned int pages)
 {

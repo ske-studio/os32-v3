@@ -1053,10 +1053,6 @@ msgid "help_cls"
 msgstr "clear の別名"
 
 msgctxt "app:sh"
-msgid "help_perfstat"
-msgstr "次の LAN 計測結果を表示 (kdebug)"
-
-msgctxt "app:sh"
 msgid "help_usbstat"
 msgstr "OHCI の状態を表示 (kdebug)"
 

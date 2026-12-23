@@ -961,7 +961,7 @@ ppc_seconds = { powermac = 5 }
 spec = { path = "docs/design/fs/serialfs/sfs_client.md", section = "LAN の絶対期限と peer の確定" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/include/e82557_dma_layout.h", "sys/include/platform_host.h", "sys/dev/net/ne2000/lgy98.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/hostfs_link_peer.c", "sys/platform/powermac/hostfs.h", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "build/lan-module.mk", "tests/support/fixtures/sfs_stale_peer"]
+sources = ["sys/include/e82557_dma_layout.h", "sys/include/platform_host.h", "sys/dev/net/ne2000/lgy98.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/hostfs_link_peer.c", "sys/platform/powermac/hostfs.h", "sys/kern/machcfg.c", "sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "build/lan-module.mk", "tests/support/fixtures/sfs_stale_peer"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
@@ -4445,7 +4445,7 @@ expect = "同じ nap=1 の像で 7400・7410 は nap=0/n-a と DOZE、7450 は n
 limits = "mac99 TCG の設定と HID0 の観測"
 gates = ["push", "main"]
 mutations = [
- { id = "configured_accept_nap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/machcfg.c", old = "*out = (struct machcfg_seed){{0, 0, 0}, 0};", new = "*out = (struct machcfg_seed){{0, 0, 0}, 1};", fail = "7400: configured NAP mismatch" },
+ { id = "configured_accept_nap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/machcfg.c", old = "*out = (struct machcfg_seed){{0, 0}, 0};", new = "*out = (struct machcfg_seed){{0, 0}, 1};", fail = "7400: configured NAP mismatch" },
 ]
 
 [[check]]
@@ -5501,7 +5501,7 @@ x86_seconds = { pc98 = 9 }
 spec = { path = "docs/design/drivers/net/e82557/README.md", section = "lan_module" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/net/nic.h", "sys/include/e82557_dma_layout.h", "sys/dev/pci/pci_decode.c", "lib/dma_contract.c", "sys/kern/mm/dma_pool.h", "sys/include/memmap.h", "sys/kern/mm/dma_pool_math.c", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
+sources = ["sys/net/nic.h", "sys/include/e82557_dma_layout.h", "sys/dev/pci/pci_decode.c", "lib/dma_contract.c", "sys/kern/mm/dma_pool.h", "sys/include/memmap.h", "sys/kern/mm/dma_pool_math.c", "sys/kern/machcfg.c", "sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -5561,7 +5561,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "2. 起動から定常状態まで" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
+sources = ["sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/kern/machcfg.c", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -5584,38 +5584,6 @@ mutations = [
     { id = "lost_rx_state", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "owner = choice;", new = "owner = 0;", fail = "NIC dispatch mismatch at observation 17" },
     { id = "repeat_idle_scan", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "bound->poll || more ? IO_MORE", new = "more ? IO_MORE", fail = "NIC dispatch mismatch at observation 67" },
 ]
-
-[[check]]
-id = "perf_select"
-x86_seconds = { pc98 = 3 }
-ppc_seconds = { powermac = 5 }
-spec = { path = "docs/decisions/settings/MACHCFG_DESIGN.md", section = "LAN の性能要求と実効値（P1）" }
-subsystem = "system"
-level = "L2"
-sources = ["sys/include/e82557_dma_layout.h", "sys/net/nic.c", "sys/net/nic.h", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/link.c", "sys/net/link.h", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/kern/machcfg.c", "sys/kern/machcfg_root.c", "sys/include/machcfg_contract.h", "sys/include/perf_contract.h", "sys/kern/kdebug/perf.h", "sys/kern/module/kdebug_call.c", "sys/kern/kstring_c.c", "sys/dev/net/e82557/lan_module.c", "sys/dev/net/e82557/nic_e82557.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/platform/powermac/module_diag.c", "tests/support/fixtures/perf_select", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h"]
-environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["powermac"] }
-needs = []
-expect = "両機の登録と設定確定の両順で能力・診断・解除を照合し、実 demux の 8/6 枚と要求・本文の 20/7 tick を検査"
-limits = "登録と診断の対象部分を切り出す。装置・時計・設定読取・接続確立・ACK は模型。実機起動とシェル表示は受入で確認"
-gates = ["push", "main"]
-mutations = [
-    { id = "batch_fixed", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "rx_work_begin(&batch_budget, net_perf().scan)", new = "rx_work_begin(&batch_budget, NET_RX_SCAN_MAX)", fail = "perf selection mismatch" },
-    { id = "skip_expired_handoff", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "link_dispatch_fg(direct && count ? count : 1)", new = "link_dispatch_fg(direct && count ? count : slice->units < slice->max_units)", fail = "perf selection mismatch" },
-    { id = "local_fixed", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "rx_work_begin(&b, net_perf().scan)", new = "rx_work_begin(&b, NET_RX_SCAN_MAX)", fail = "perf selection mismatch" },
-    { id = "idle_fixed", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "io_slice_limit(provider_slice, NET_RX_WORK_LIMIT_US, net_perf().scan)", new = "io_slice_limit(provider_slice, NET_RX_WORK_LIMIT_US, NET_RX_SCAN_MAX)", fail = "perf selection mismatch" },
-    { id = "demux_fixed", config = "pc98", when = "after_build", replace = "sys/net/nic_rx.c", old = "rx_work_begin(&b, net_perf().scan)", new = "rx_work_begin(&b, NET_RX_SCAN_MAX)", fail = "perf selection mismatch" },
-    { id = "open_fixed", config = "pc98", when = "after_build", replace = "sys/net/link_host_api.inc", old = "e->deadline = net_perf().deadline;", new = "e->deadline = (struct perf_deadline){ PERF_TICKS, LINK_RTO_TICKS };", fail = "perf selection mismatch" },
-    { id = "request_fixed", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "!e->req_due && since(e->last_tx_tick) >= e->deadline.value", new = "!e->req_due && since(e->last_tx_tick) >= LINK_RTO_TICKS", fail = "perf selection mismatch" },
-    { id = "wdata_fixed", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "!e->w_due && since(e->last_tx_tick) >= e->deadline.value", new = "!e->w_due && since(e->last_tx_tick) >= LINK_RTO_TICKS", fail = "perf selection mismatch" },
-    { id = "pio_standard", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "!(caps & PERF_DMA) ? PERF_NO_DMA", new = "0 ? PERF_NO_DMA", fail = "perf selection mismatch" },
-    { id = "retain_caps", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "bound_caps = 0;", new = "/* retained */", fail = "perf selection mismatch" },
-    { id = "early_freeze", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "return perf_select(machcfg_get()->perf_request, bound != 0, bound_caps);", new = "static unsigned saved, frozen; if (!bound || !frozen) saved = machcfg_get()->perf_request; frozen = bound != 0; return perf_select(saved, bound != 0, bound_caps);", fail = "perf selection mismatch" },
-    { id = "pc_missing", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/kdebug_main.c", old = "if (op == PERF_QUERY) return perf_read(buf, size);", new = "if (op == PERF_QUERY) return OS32_ERR_NOSYS;", fail = "perf selection mismatch" },
-    { id = "pm_query_missing", config = "powermac", when = "after_build", replace = "sys/kern/module/kdebug_call.c", old = "#if !defined(PM_KDEBUG) || (PM_LOAD_KDEBUG && KBOOT_LINK)", new = "#if !defined(PM_KDEBUG)", fail = "perf selection mismatch" },
-    { id = "pm_missing", config = "powermac", when = "after_build", replace = "sys/platform/powermac/module_diag.c", old = "if (op == PERF_QUERY) return perf_read(buf, size);", new = "if (op == PERF_QUERY) return OS32_ERR_NOSYS;", fail = "perf selection mismatch" },
-    { id = "pc_dma", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/lan_module.c", old = "PERF_DMA | PERF_RFD_RECYCLE", new = "PERF_DMA", fail = "perf selection mismatch" },
-    { id = "gem_dma", config = "powermac", when = "after_build", replace = "sys/platform/powermac/lan_service.c", old = "&net_gem_adapter, 0, PERF_DMA", new = "&net_gem_adapter, 0, 0", fail = "perf selection mismatch" }]
 
 [[check]]
 id = "work_time_diag"
@@ -19360,7 +19328,7 @@ id = "lan_nic_fg"
 spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "G1 の実装で設計者が決めたこと (2026-12-19、設計者 astra)" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/net/link.c", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/nic_rx.c", "tests/support/fixtures/lan_link_fg_host.c", "tests/support/fixtures/lan_link_ready.c", "tests/support/fixtures/lan_idle_backlog.c", "sys/kern/idle_work.c", "sys/kern/idle_work.h", "userland/shell/rshell_lan.c", "sys/net/link.h", "sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
+sources = ["sys/net/link.c", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/nic_rx.c", "tests/support/fixtures/lan_link_fg_host.c", "tests/support/fixtures/lan_link_ready.c", "tests/support/fixtures/lan_idle_backlog.c", "sys/kern/idle_work.c", "sys/kern/idle_work.h", "userland/shell/rshell_lan.c", "sys/net/link.h", "sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []

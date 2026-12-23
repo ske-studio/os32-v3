@@ -28,7 +28,6 @@ void net_rx_note(void) {}
 int net_nic_poll_once(void) { return 0; }
 u32 net_rx_credit_bytes(void) { return LINK_STREAM_BUF; }
 int net_mac(u8 out[6]) { kmemcpy(out, local, 6); return 0; }
-struct perf_info net_perf(void) { return (struct perf_info){ .deadline = { PERF_TICKS, LINK_RTO_TICKS } }; }
 static u32 tx_refuse;        /* the NIC refuses this many frames (TX not completed yet) */
 int net_tx(const void *p, u32 len)
 {

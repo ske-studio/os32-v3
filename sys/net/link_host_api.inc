@@ -189,7 +189,6 @@ static void link_slot_commit(int hh, int owner, u8 state, u16 len)
     e->state = state;
     e->owner = owner;
     e->rid = link_next_rid++;
-    e->deadline = net_perf().deadline;
     e->epoch = link_epoch;
     e->req_len = (u16)len;
     e->req_acked = state == LINK_H_BULK;
@@ -311,7 +310,6 @@ i32 link_host_read_stage(i32 h, u32 cap, const u8 **out, int owner)
     link_stream_head = (link_stream_head + n) % LINK_STREAM_BUF;
     link_stream_count -= n;
     e->read_bytes += n;
-    link_l2_read += n;
     if (e->read_bytes >= e->length) e->state = LINK_H_DONE;
     link_window_now(e);
     *out = e->relay;

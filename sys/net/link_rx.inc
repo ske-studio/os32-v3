@@ -113,7 +113,6 @@ static void link_on_response(struct link_handle *e, u8 flags, const u8 *pl)
         case LINK_CTL_TOMBSTONE:
             link_tombstones++;
             e->state = LINK_H_STALE;
-            link_rt_fail++;
             if (e->ring_owner) { e->ring_owner = 0; link_ring_owner = -1;
                                  link_stream_reset(); }
             break;
@@ -128,7 +127,6 @@ static void link_on_response(struct link_handle *e, u8 flags, const u8 *pl)
     e->length = ln;
     e->req_due = 0;
     e->req_acked = 1;
-    link_rt_ok++;
     e->state = (ln == 0) ? LINK_H_DONE : LINK_H_RESP;
 }
 
@@ -243,17 +241,9 @@ static void link_dispatch(const u8 *f, unsigned int flen)
                 e->ack_seq = seq;
                 e->recv_bytes += plen;
                 e->want_ack = 1;
-                link_l1_recv++;
-                link_l1_bytes += plen;
-            } else {
-                link_l2_overflow++;     /* 空き不足 → ack を止めてホストに待たせる */
             }
-        } else if (seq > e->ack_seq + 1) {
-            link_l2_gaps++;             /* 先行 → 捨てて再 ACK (Go-Back-N) */
-            link_l1_ooo++;
-            e->want_ack = 1;
         } else {
-            e->want_ack = 1;            /* 重複 → 累積 ACK を返すだけ */
+            e->want_ack = 1;            /* 先行・重複 → 累積 ACK を返すだけ */
         }
         break;
 
@@ -261,8 +251,6 @@ static void link_dispatch(const u8 *f, unsigned int flen)
         e = link_by_rid(rid);
         if (!e || !e->ring_owner) { link_rx_dropped++; break; }
         e->last_rx_tick = link_platform_now();
-        link_l2_eof = 1;
-        link_l1_done = 1;
         break;
 
     default:

@@ -1053,10 +1053,6 @@ msgid "help_cls"
 msgstr "Alias for clear"
 
 msgctxt "app:sh"
-msgid "help_perfstat"
-msgstr "Show next LAN profile (kdebug)"
-
-msgctxt "app:sh"
 msgid "help_usbstat"
 msgstr "Show OHCI status (kdebug)"
 

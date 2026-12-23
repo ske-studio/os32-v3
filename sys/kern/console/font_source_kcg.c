@@ -16,7 +16,6 @@
 #define KCG_FILE_COMPRESSED_MAX (KCG_FILE_PAYLOAD + KCG_FILE_PAYLOAD / 255u + 16u)
 
 static u8 *resident;
-static KcgCacheStats counters;
 
 static u32 read_le32(const u8 *p)
 {
@@ -60,7 +59,6 @@ static int load_guarded(void *arg)
     if (rc) { kfree(data); return rc; }
     if (resident) kfree(resident);
     resident = data;
-    counters.hits = counters.misses = 0;
     return 0;
 done:
     if (input) kfree(input);
@@ -89,21 +87,18 @@ void kcg_file_unload(void)
 
 static void read_ank(u8 ch, u8 *buf)
 {
-    if (!resident) { kmemset(buf, 0, 16); counters.misses++; return; }
+    if (!resident) { kmemset(buf, 0, 16); return; }
     kmemcpy(buf, resident + KCG_FILE_ANK_OFFSET + (u32)ch * 16u, 16);
-    counters.hits++;
 }
 
 static void read_kanji(u16 jis, u8 *buf)
 {
     u32 hi = jis >> 8, lo = jis & 255u;
     if (!resident || hi < 0x21 || hi > 0x7e || lo < 0x21 || lo > 0x7e) {
-        kmemset(buf, 0, 32); counters.misses++; return;
+        kmemset(buf, 0, 32); return;
     }
     kmemcpy(buf, resident + ((hi - 0x21) * 94u + lo - 0x21) * 32u, 32);
-    counters.hits++;
 }
 
-static void stats(KcgCacheStats *out) { *out = counters; }
-static void invalidate(void) { counters.hits = counters.misses = 0; }
-const KcgModuleApi kcg_file_api = { read_ank, read_kanji, stats, invalidate };
+static void invalidate(void) {}
+const KcgModuleApi kcg_file_api = { read_ank, read_kanji, invalidate };

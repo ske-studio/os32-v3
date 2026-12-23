@@ -16,7 +16,6 @@
 - F11　DPM を残す実機根拠を追加。
 - F12　AC-BOOT-3 を第一候補に変更。
 - F13　実機操作の承認と延期時の記録を追加。
-- F14　性能要求の暫定既定を 0 に変更。
 
 # 機種の固有の設定ファイル (/etc/machine.cfg) — 確定設計
 
@@ -43,7 +42,7 @@
 
 POLICY_DEV §1 の統合判断（同）:
 
-1. KEY=VALUE は sys/kern/init/sysconfig.c を再利用する。PC-98 の性能段と PowerMac の NAP はともに起動ごとの方針選択。
+1. KEY=VALUE は sys/kern/init/sysconfig.c を再利用する。PowerMac の NAP は起動ごとの方針選択。
 2. 構文・優先順位・確定処理を共用。PVR、HID0 書込みは各所有者が扱う。両機種で同じ欠損・不正値試験を回す。
 3. root の既存経路と bind 時の段決定を維持。内部契約の第一候補 AC-BOOT-3（両 arch で同じ設定解決結果）。実装前に ARCH_COMPAT_CONTRACT と照合し、既出ならその ID を用いる。公開 KAPI と hwdev の ABI は変更不要。
 
@@ -60,22 +59,21 @@ POLICY_DEV §1 の統合判断（同）:
 - ゲストの /etc/machine.cfg を選ぶ。PC-98 は起動 root（FD を含む）、PowerMac は RAM root の像を作る際に任意で収録。/host やネットワークの成立を待たない。
 - [C4] パスの仕様は本節、文字列の正典は sys/include/config.h の SYS_MACHINE_CFG、読取側はその名前を参照。バイト数は sysconfig の SYSCONFIG_MAX (1024、sys/kern/init/sysconfig.c。シェルの CFG_READ_MAX と等しいことを test_mem_stat.py (旧版 213f1e2d3820) が [C4] として見ているので値を変えない) に従い、契約ヘッダの MACHCFG_FILE_MAX は `SYSCONFIG_MAX - 1` (1023) から導く。MACHCFG_LINE_MAX (改行を除き 95) は契約ヘッダ。物理番地の追加なし。
 - PowerMac は ROOT_MANIFEST を build/ram-root.mk の mkroot_image.py --manifest に渡し、root_image.c 経由で RAM root を ELF に埋め込む。収録内容を替えるには ELF を再生成する。
-- ファイルは当該 root を使う機体への差分。共用媒体でも効く範囲をキーで限定する。例えば次の 2 行。
+- ファイルは当該 root を使う機体への差分。共用媒体でも効く範囲をキーで限定する。例えば次の 行。
 
 ```ini
 ppc7450.nap=0
-perf.profile=2
 ```
 
 - PowerMac は PVR version 一致 → platform 既定の順。7450 の既定は 0。pm_kboot_info は UNKNOWN/KEYLARGO の区別までで OF model は保持しない。PC-98 は機種 ID を保持せず既定一行を使う。
 - 現行 sysconfig は空白・タブ、# と ; のコメントを扱い、最初の一致を返す。sc_atoi は先頭の + と - を受け、十進数字が途切れるまで変換し、数字なしは 0、あふれ検査はない。現行の読取は先頭 1023 B までを解析し、欠損・空・読取失敗は既定を返す。
-- machine.cfg 用の検査は sysconfig の既存処理に集約する。長行は飛ばし、数字なし・末尾の空白以外の文字・整数あふれは指定の既定を返す。重複は最初の一致。**この厳しい検査は一時読取のあいだ (machine.cfg を読むとき) だけ効く。system.cfg の解釈は今のまま変えない** (例: `GUI=1 ;x` は今どおり 1)。machcfg は対象キーの取得値が NAP なら 0/1、性能段なら 0–2 かを検査し、範囲外なら当該キーの既定を使う。
+- machine.cfg 用の検査は sysconfig の既存処理に集約する。長行は飛ばし、数字なし・末尾の空白以外の文字・整数あふれは指定の既定を返す。重複は最初の一致。**この厳しい検査は一時読取のあいだ (machine.cfg を読むとき) だけ効く。system.cfg の解釈は今のまま変えない** (例: `GUI=1 ;x` は今どおり 1)。machcfg は対象キーの取得値が 0/1 かを検査し、範囲外なら当該キーの既定を使う。
 
 ## 3. 契約、所有者、確定点
 
 ```c
 /* sys/include/machcfg_contract.h、カーネル内部のみ */
-struct machcfg { u8 perf_request, nap7450; };
+struct machcfg { u8 nap7450, snd_flags; };
 struct machcfg_seed { struct machcfg defaults; u8 accepts_nap7450; };
 void machcfg_begin(struct machcfg_seed seed);
 void machcfg_finish(const struct machcfg *values); /* NULL は既定で確定 */
@@ -91,27 +89,6 @@ const struct machcfg *machcfg_get(void);
 
 - 7450 は早期から NAP を明示クリア（Firmware が立てていた場合も含む）。確定後に 1 の場合だけセットする。7455 は現行どおり、他の PVR は書込みなし。既存の SLEEP 解除・DPM・同期列と HIGH_BAT_EN を保存し、idle (`arch_cpu_idle`・`ppc_cpu_nap` の MSR[POW]) は変えない。7450 で NAP=0 の時は POW を立てても休止に入らない想定 (追記 P-R1)。早期からファイル読取まで DEC 割込みが進むことを確認する。
 - NetBSD は 7450 で NAP と DPM の両方を立てない。見分けの像 4c0f7ef4 は NAP だけを外した形で、**実機では未確認** (票 TASK_PPC_REALHW §2。追記 P-R4)。DPM を残すのはその像と同じ形にするため。
-- 両機の性能要求と実効値は次節のとおり。
-
-### LAN の性能要求と実効値（P1）
-
-起動 root の /etc/machine.cfg から perf.profile を一度だけ読む。両機とも未指定・読取失敗・範囲外の既定は 0。MACHCFG の perf は要求値と出所を示す。
-
-|要求|次の前景走査・link 要求の選択|
-|---|---|
-|0 互換|常に互換|
-|1 標準|接続中の DMA 受信だけ標準。未接続・PIO・能力不明は互換|
-|2 自動|機種の確認は P4 まで保留し、互換|
-
-resident は 82557 に DMA (bit 0) と RFD 再投入 (bit 1)、GEM に DMA だけを登録する。従来の登録・直接 bind は能力 0。取得と bind の成功時に能力を保存し、失敗では変えない。遅延解除中は維持し、実解除で消す。
-machcfg_begin の既定から最初の machcfg_finish で確定した要求に切り替わる。PowerMac の root 前に接続した GEM も再接続は不要。
-
-両行とも 8 枚・20 tick。単独の前景走査・通常 batch・idle は開始時に選び、標準行の枚数を使うのは RFD 再投入ありの場合だけ。GEM・共有 slice の NE2K・割込み救済は最大 8 枚。時間枠は維持する。
-link_host_open は rid ごとに期限の単位と値を保存する。REQUEST と WDATA は送信受理から保存 tick 数で再送予定とし、設定確定をまたぐ本文・再送も同じ期限を使う。接続・解放・probe は従来どおり。
-
-両機のシェルで perfstat を実行すると、kdebug の PERF_QUERY が版、バイト長、要求、接続、能力、次回モード、枚数、期限単位と値、理由を返す。理由は互換指定、未接続、PIO・不明、自動未確認、標準の順で判定する。部品なし・非対応は NOSYS、NULL・版・長さ違いは INVAL。
-perf_select は標準行だけ 6 枚・7 tick に置換し、実走査の件数と送信受理後の 6/7、19/20 tick の境界も検査する。
-
 
 ## 5. 像の予算（未計測の差分見積もり）
 
@@ -219,9 +196,9 @@ struct machcfg next = values ? *values : seed.defaults;
 if (!seed.accepts_nap7450)
     next.nap7450 = seed.defaults.nap7450;
 ```
-7455・PC-98 で ppc7450.nap=1 を読んでも捨てるのはこのキーだけで、同じファイルの有効な性能段は採用する。7455 の HID0 は従来の機種処理に従う。
-起動時の kprintf は選択元、機種・CPU、ファイル結果、確定した性能段と nap7450 を一度出す。対象外なら NAP の選択元は「機種既定（対象外）」とし、行別警告は出さない。PowerPC の適用後 HID0.NAP は別記する。
-§7 受入・変異（段 M・M1）：同じ nap=1 の入力で 7450 は 1、7455・PC-98 は seed の既定を保持し、有効な性能段も残る。能力判定を削ると対象外で既定 0 のケースが失敗する。
+7455・PC-98 で ppc7450.nap=1 を読んでも適用しない。7455 の HID0 は従来の機種処理に従う。
+起動時の kprintf は選択元、機種・CPU、ファイル結果、確定した nap7450 を一度出す。対象外なら NAP の選択元は「機種既定（対象外）」とし、行別警告は出さない。PowerPC の適用後 HID0.NAP は別記する。
+§7 受入・変異（段 M・M1）：同じ nap=1 の入力で 7450 は 1、7455・PC-98 は seed の既定を保持する。能力判定を削ると対象外で既定 0 のケースが失敗する。
 
 ### 確定本文と矛盾しない理由
 1. §2・B4・R3 の読取幅と数値定義の位置を保ち、公開上限が正典より 1 小さいことを host で検証する。
@@ -233,7 +210,7 @@ r1→r2 の変更 (REVIEW-D.r1 と PM 決定):
 
 - D1: `machcfg_begin` で足した static 3 つ (結果 = NOFS・キー = 0・出した印 = 0) を戻す (§2・§3・§5)。
 - D2: 「一時読取の終了」の観測を、load の後の `sysconfig_get_int(SYS_MACHINE_CFG, …)` で vfs_read の回数が増えること、に替えた (system.cfg の観測は併用) (§5)。
-- D3: 一時読取中の get_int が数字なし・末尾が空白以外・あふれで def を返すことを口の注釈に書き、受入の入力に `perf.profile=x` と巨大整数を足した (§2・§5)。
+- D3: 一時読取中の get_int が数字なし・末尾が空白以外・あふれで def を返すことを口の注釈に書き、受入の入力に `ppc7450.nap=x` と巨大整数を足した (§2・§5)。
 - D4: PowerMac の seed の出所として段 F に `pm_machcfg_seed` を足した (§3・§5)。
 - D5: host の kprintf の代役は `sys/kern/kprintf_format.inc` の取り込み (vsnprintf は使えない)、covers に足す (§5)。
 - D6: PC-98 の report は load の直後で確定。未確認の項と代案を消した (§3)。
@@ -320,8 +297,6 @@ int machcfg_load_root(void)
         machcfg_finish(0);
         return n < 0 ? MACHCFG_FILE_BIG : MACHCFG_FILE_NONE;
     }
-    x = sysconfig_get_int(SYS_MACHINE_CFG, "perf.profile", -1);
-    if (x >= 0 && x <= 2) { v.perf_request = (u8)x; keys |= MACHCFG_KEY_PERF; }
     x = sysconfig_get_int(SYS_MACHINE_CFG, "ppc7450.nap", -1);
     if (x >= 0 && x <= 1) { v.nap7450 = (u8)x; keys |= MACHCFG_KEY_NAP; }
     sysconfig_temp_end();
@@ -331,7 +306,7 @@ int machcfg_load_root(void)
 }
 ```
 
-- 既定の印は **-1** (どちらのキーの値域にも無い)。無い・書式誤り・あふれは B4 の厳しい検査で def の -1 が返り、値域外は値域の検査で落ちて、既定のまま (B4 が無いと `perf.profile=x` が 0 の明示になる。D-i が B4 に依存する理由)。これで「既定の 0」と「ファイルで明示した 0」を sysconfig を変えずに見分ける。
+- 既定の印は **-1** (キーの値域にも無い)。無い・書式誤り・あふれは B4 の厳しい検査で def の -1 が返り、値域外は値域の検査で落ちて、既定のまま (B4 が無いと `ppc7450.nap=x` が 0 の明示になる。D-i が B4 に依存する理由)。これで「既定の 0」と「ファイルで明示した 0」を sysconfig を変えずに見分ける。
 - 戻り値は誤りコードではなく結果の区分。どの値でも起動は止めない。呼び手は戻り値を使わなくてよい (診断は note が持つ)。
 - 読む時機は **FS が使えた後**: PC-98 は `sys/platform/pc98/kernel.c` の `BOOT_AUTO_MOUNT` の直後 ( kernel_boot_serial の BOOTSERIAL と  kernel_gfx_config の gfx 設定より前)。PowerMac は `sys/platform/powermac/ppc_kernel.c` の `pm_root_boot` の成功の中の先頭 (`pm_hostfs_boot` の /host より前)。
 - 既定への戻り方: FS の無い像・mount 失敗 (PowerMac だけ) は load を呼ばず `machcfg_finish(0)`。note を呼ばないので結果は begin が戻した NOFS。`pm_root_boot` に else 節を足す (P-I)。
@@ -342,7 +317,7 @@ int machcfg_load_root(void)
 出す行 (共通の書式、`sys/kern/machcfg.c` の `machcfg_report`、行末は共通のソースの慣例の `\n`、79 桁以内):
 
 ```
-MACHCFG <機種> cpu=0x<16進> seed=<cpu|plat> file=<nofs|none|big|ok> perf=<0-2>/<元> nap=<0|1>/<元>
+MACHCFG <機種> cpu=0x<16進> seed=<cpu|plat> file=<nofs|none|big|ok> nap=<0|1>/<元>
 ```
 
 | 欄 | 中身 |
@@ -356,14 +331,14 @@ MACHCFG <機種> cpu=0x<16進> seed=<cpu|plat> file=<nofs|none|big|ok> perf=<0-2
 例:
 
 ```
-MACHCFG pc98 cpu=0x0 seed=plat file=none perf=0/def nap=0/n-a
-MACHCFG pc98 cpu=0x0 seed=plat file=ok perf=2/file nap=0/n-a
-MACHCFG powermac cpu=0x80000201 seed=cpu file=ok perf=0/def nap=1/file
-MACHCFG powermac cpu=0x80010201 seed=cpu file=ok perf=2/file nap=0/n-a
-MACHCFG powermac cpu=0x80000201 seed=cpu file=nofs perf=0/def nap=0/def
+MACHCFG pc98 cpu=0x0 seed=plat file=none nap=0/n-a
+MACHCFG pc98 cpu=0x0 seed=plat file=ok nap=0/n-a
+MACHCFG powermac cpu=0x80000201 seed=cpu file=ok nap=1/file
+MACHCFG powermac cpu=0x80010201 seed=cpu file=ok nap=0/n-a
+MACHCFG powermac cpu=0x80000201 seed=cpu file=nofs nap=0/def
 ```
 
-- x86 と PowerPC で**同じ書式・同じ関数**。違うのは機種が渡す 3 つの引数だけ。採用値の並びは契約の構造体の順 (perf、nap) で固定。キーを足す時は行の末尾に足す。
+- x86 と PowerPC で**同じ書式・同じ関数**。違うのは機種が渡す 3 つの引数だけ。採用値の並びは契約の構造体の順 (nap) で固定。キーを足す時は行の末尾に足す。
 - 出すのは 1 回。`machcfg_report` は static の印で 2 回目以降を黙って戻る。印は `machcfg_begin` が戻す (host 試験は 1 プロセスで seed ごとに begin を呼ぶ、`machcfg_host.c (旧版 dc8f05c16cda)` の `run`)。確定前 (finish の前) に呼ばれた時も出さずに戻る (印は立てない)。
 - PowerMac の seed の出所は段 F の `int pm_machcfg_seed(u32 pvr, struct machcfg_seed *out)` (`sys/platform/powermac/machcfg.c`、戻り値 1 = PVR が一致、0 = 機種の既定)。begin の所と I の report の所でそれぞれ `ppc_read_pvr()` を読み直して引く (PVR は `sys/platform/powermac/kernel_boot.c` の `ppc_kernel_real_start` のローカルで残らない)。
 - 呼ぶ所: PC-98 は load の直後 (H)。PowerMac は確定 → `ppc_cpu_power_apply` → `machcfg_report` → HID0 の行、の順 (I)。FS の無い像でも出す (既定の確認に使う)。
@@ -392,7 +367,7 @@ MACHCFG HID0 pvr=0x80000201 hid0=0x8040c0a4 nap=0
 
 - 設計 §5「root 読取・診断」の枠 (0.5〜1 KiB) の内。BSS は枠 (約 1 KiB) より小さい (X4)。
 - kboot-core・kboot-link に machcfg_root.c と vfs_read が入らないことは設計 §6 末尾のリンク検査で見る。report は入る (読取部とは別のファイルなので切り離せる)。
-- 起動 FD・MINIMAL は PC-98 の同じカーネルを圧縮して載せる。上限に触れるかは**計測しないと言えない**。設計 §5 末尾のとおり段 J の後に前後を測る。足りなければ先に語を数字に替え (`file=3 perf=2/1`、約 60 B 減)、次に report を exec の側へ移す。
+- 起動 FD・MINIMAL は PC-98 の同じカーネルを圧縮して載せる。上限に触れるかは**計測しないと言えない**。設計 §5 末尾のとおり段 J の後に前後を測る。足りなければ先に語を数字に替え (`file=3`、約 60 B 減)、次に report を exec の側へ移す。
 
 ### 5. 変更の一覧と段
 
@@ -414,13 +389,13 @@ MACHCFG HID0 pvr=0x80000201 hid0=0x8040c0a4 nap=0
 
 | 項目 | 見る物 | 変異 (1 行ずつ、該当の検査が落ちること) |
 |---|---|---|
-| host: 両機種一致 | 同じ入力の表 (無い・空・1023 B・1024 B・`perf.profile=2`・`ppc7450.nap=1`・値域外・重複・`perf.profile=x`・巨大整数) を pc98・7450・7455 の seed で回し、行が機種・cpu・seed・nap の欄を除いて一致 | 既定の印 -1 を 0 に (明示なしが `file` になる) |
-| host: 値域 | `perf.profile=3`・`ppc7450.nap=2` は `def` | `x <= 2` を `x <= 3` に |
+| host: 両機種一致 | 同じ入力の表 (無い・空・1023 B・1024 B・`ppc7450.nap=1`・値域外・重複・`ppc7450.nap=x`・巨大整数) を pc98・7450・7455 の seed で回し、行が機種・cpu・seed・nap の欄を除いて一致 | 既定の印 -1 を 0 に (明示なしが `file` になる) |
+| host: 値域 | `ppc7450.nap=2` は `def` | `x <= 1` を `x <= 2` に |
 | host: 読みすぎ | 1024 B は `file=big` で全キー既定、vfs_read は全体で 1 回 | `n < 0` の区分を NONE に固定 |
-| host: 一時読取の終了 | load の後に `sysconfig_get_int(SYS_MACHINE_CFG, "perf.profile", -1)` を呼ぶと vfs_read の回数が 1 増える (保持したバッファを使わない)。併せて system.cfg の `GUI=1 ;x` が 1 | 成功の道の `sysconfig_temp_end()` を削る |
+| host: 一時読取の終了 | load の後に `sysconfig_get_int(SYS_MACHINE_CFG, "ppc7450.nap", -1)` を呼ぶと vfs_read の回数が 1 増える (保持したバッファを使わない)。併せて system.cfg の `GUI=1 ;x` が 1 | 成功の道の `sysconfig_temp_end()` を削る |
 | host: 1 回 | report を 2 回呼んで行は 1 本。finish の前の report は 0 本 | 出した印を立てる行を削る |
 | host: 対象外 | 7455・PC-98 で `ppc7450.nap=1` を読んで `nap=<既定>/n-a` | `n-a` の判定を削る (`file` になる) |
-| NP21/W | machine.cfg なし・`perf.profile=2` の 2 回、どちらもシェル到達。boot.log に `MACHCFG pc98` の行がちょうど 1 本で §3 の例の 1・2 本目と一致 | root を読む前に確定 (設計 §7 のまま) |
+| NP21/W | machine.cfg なし・`ppc7450.nap=1` の 2 回、どちらもシェル到達。boot.log に `MACHCFG pc98` の行がちょうど 1 本で §3 の例の 1・2 本目と一致 | root を読む前に確定 (設計 §7 のまま) |
 | QEMU PowerMac | 7450 で既定・明示 0・明示 1 の `MACHCFG HID0 ... nap=` が 0・0・1、7455 は 1。kboot-core は `file=nofs`。seed は `cpu` だけを期待する (`plat` は PowerMac では出ない) | 7450 の明示クリアを削る (設計 §7 のまま) |
 
 NP21/W の受入は root の `/etc/machine.cfg` を置く配備 (段 N、[D1]・[D2] の範囲の確認) が要る。

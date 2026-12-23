@@ -72,7 +72,6 @@
 #include "sys/platform/pc98/legacy/v86_mem.h"
 #include "sys/platform/pc98/legacy/v86_pic.h"
 #include "sys/platform/pc98/pit.h"
-#include "sys/platform/pc98/pit_time.h"
 #include "sys/platform/pc98/sysclk.h"
 #include "sys/platform/pc98/video/pc98_video.h"
 extern u32 v86_gp_cs;
@@ -130,7 +129,6 @@ struct ledger_region *kdi_ptr_ledger_regions(void);
 struct ledger_resource *kdi_ptr_ledger_resources(void);
 struct irq_line *kdi_ptr_irq_lines(void);
 u32 *kdi_ptr_paging_memmap_bad(void);
-unsigned int *kdi_ptr_time_branch_hits(void);
 struct time_test_feed *kdi_ptr_time_test_feed(void);
 void kdi_kselftest_count(int pass);
 void kdi_kselftest_reset(void);
@@ -150,8 +148,8 @@ void kdi_set_kbd_inject_drop_count(u32 value);
 const u8 *kdi_ptr_ring3_ls_start(void);
 const u8 *kdi_ptr_ring3_ls_end(void);
 u32 *kdi_ptr___kernel_resident_end(void);
-#define KDEBUG_IMPORT_COUNT 339
-#define KDEBUG_ABI_GEN 0xf4822c33u
+#define KDEBUG_IMPORT_COUNT 336
+#define KDEBUG_ABI_GEN 0xeae9763du
 #include "sys/kern/module/module_image.h"
 extern void (*const kdebug_kexports[])(void);
 extern const struct module_symbol_contract kdebug_import_contracts[];

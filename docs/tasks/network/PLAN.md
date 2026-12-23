@@ -360,7 +360,7 @@ LAN の語があるだけ)。PC-98 固有部分の一次資料は §7 の simk98
   (`diag_ram_errors` / `diag_dma_errors` / `rdc_timeout`) と起動ログに出す。
 - **ビルド設定の正典は [build/config.mk](../../../build/config.mk)** (`LGY98_STAMP`〜`KERNEL_CFLAGS`)。
   `build/out/lgy98.flags` が無いときは `LGY98=1`・`LGY98_FLAGS=0`、BASE は `0x10D0`。
-  `make kernel-lgy98` / `kernel-lgy98-link` は試験用フラグをスタンプに保持する。
+  `make kernel-lgy98` は試験用フラグをスタンプに保持する。
   `make kernel-nolgy98` は `off` を保持して無効化し、以後のビルド・配備もその選択に従う。
 - IRQ 入口 (`isr_stub.asm` のスタブ、`idt.c` の登録、IMR の有効化) は M3 で入れる。
   `ne2k_irq()` の busy/pending の枠だけ先に置いた。

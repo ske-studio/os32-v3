@@ -198,20 +198,4 @@ int atapi_read_sectors(u32 lba, u32 count, void *buf);
  * エミュレータではこの経路は動かない */
 /* u32 atapi_media_gen(void) は sys/include/atapi_contract.h。 */
 
-/* 読みの統計 (試験と起動時の行のため) */
-typedef struct {
-    u32 read10_cmds;      /* 出した READ(10) の数 (出し直しを含む) */
-    u32 read10_sectors;   /* 成功した READ(10) で受け取ったセクタ数 */
-    u32 multi_fail;       /* 複数セクタの READ(10) が失敗して 1 セクタずつへ落ちた数 */
-    u32 single_retry;     /* 落ちた後に 1 セクタずつ出した READ(10) の数 */
-    u32 unit_attention;   /* UNIT ATTENTION / NOT READY を見た数 */
-    u32 dev_resets;       /* コマンドが終わらない装置へ出した DEVICE RESET の数 */
-    u32 soft_resets;      /* DEVICE RESET でも戻らず SRST した数 */
-    u32 ready_retries;    /* READ CAPACITY を UNIT ATTENTION / NOT READY で出し直した数 */
-    u32 start_units;      /* NOT READY / 04h/02h に START STOP UNIT (開始) を出した数 */
-    u32 dead_fails;       /* バスが死んだ印 (SRST の 31 秒切れ) のためにバスに触らず断った数 */
-} AtapiStats;
-
-void atapi_get_stats(AtapiStats *out);
-
 #endif /* ATAPI_H */

@@ -423,28 +423,6 @@ int fdc_write_sector_geom(int drv, int cyl, int head, int sect,
 int fdc_read_sectors(int drv, int cyl, int head, int sect, int count,
                      const struct fdc_geom *g, void *buf);
 
-/* 診断の数 (起動時の 1 行と試験が読む)。
- * 実機やエミュレータで「シークが何回出たか」「期限切れを何回待ったか」
- * 「束ねた読みが落ちて 1 セクタずつに戻っていないか」を見るため。 */
-struct fdc_stats {
-    u32 seek_issued;    /* SEEK を出した */
-    u32 seek_skipped;   /* 同じシリンダなので SEEK を省いた */
-    u32 recal_issued;   /* RECALIBRATE を出した (試行ごと) */
-    u32 seek_timeout;   /* SEEK / RECALIBRATE の IRQ 待ちが期限切れになった */
-    u32 sis_foreign;    /* 完了待ちの SIS が別ドライブ / Ready 変化を返した */
-    u32 ready_change;   /* SIS で Ready 変化 (IC=11b) を見た */
-    u32 multi_ok;       /* まとめ読みの成功 */
-    u32 multi_fail;     /* まとめ読みの失敗 (NR を除く) */
-    u32 multi_nr;       /* まとめ読みが NR (媒体無し) で終わった */
-    u32 single_reads;   /* 1 セクタの読み (呼び出し回数) */
-    u32 single_retries; /* 1 セクタの読みのリトライ (回復を挟んだ回数) */
-    u32 writes;         /* 1 セクタの書き込み (呼び出し回数) */
-};
-void fdc_get_stats(struct fdc_stats *out);
-
-/* 数を 1 行で出す (tag は場面の名前。何も起きていなければ出さない)。 */
-void fdc_print_stats(const char *tag);
-
 /* u32 fdc_media_gen(int drv) (ドライブの中身の世代) は sys/include/fdc_contract.h。 */
 
 /* 先読みのスロット i (0 ≦ i < FDC_TRACK_SLOTS) の先頭。各

@@ -49,12 +49,8 @@ int kcg_load_font(const char *path);
 
 /* ======== 部品 (kcg.mod) との口 ======== */
 typedef struct {
-    u32 hits, misses;
-} KcgCacheStats;
-typedef struct {
     void (*read_ank)(u8 ch, u8 *buf);
     void (*read_kanji)(u16 jis, u8 *buf);
-    void (*stats)(KcgCacheStats *out);
     void (*invalidate)(void);
 } KcgModuleApi;
 /* 1 = 字形の供給元 (PC-98: kcg.mod、PowerMac: KCG1) を読める。 */

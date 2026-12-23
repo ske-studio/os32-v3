@@ -30,7 +30,6 @@ int net_rx_take(u16 protocol, void *out, u32 cap, u32 *len)
 }
 u32 net_rx_credit_bytes(void) { return 0; }
 int net_mac(u8 out[6]) { kmemcpy(out, local, 6); return 0; }
-struct perf_info net_perf(void) { return (struct perf_info){ .deadline = { PERF_TICKS, LINK_RTO_TICKS } }; }
 int host_mailbox_put(u32 gen, u16 svc, u16 kind, const void *p, u16 n, int alive) { return 0; }
 
 #ifndef SFS_SCOPE_MODEL

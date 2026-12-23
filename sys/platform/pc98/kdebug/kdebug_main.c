@@ -242,11 +242,9 @@ extern int gfx_transfer_bench(void);
 #include "sys/dev/usb/usb_stat.h"
 #endif
 
-#include "sys/kern/kdebug/perf.h"
 
 static i32 recovery_call(u32 op, void *buf, u32 size)
 {
-    if (op == PERF_QUERY) return perf_read(buf, size);
 #ifdef USB_STAT_DIAG
     if (op == USB_STAT_OP) return usb_stat_read(buf, size);
 #endif

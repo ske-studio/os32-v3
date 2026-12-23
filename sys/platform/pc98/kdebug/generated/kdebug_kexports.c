@@ -54,7 +54,6 @@ struct ledger_region *kdi_ptr_ledger_regions(void) { return ledger_regions; }
 struct ledger_resource *kdi_ptr_ledger_resources(void) { return ledger_resources; }
 struct irq_line *kdi_ptr_irq_lines(void) { return irq_lines; }
 u32 *kdi_ptr_paging_memmap_bad(void) { return paging_memmap_bad; }
-unsigned int *kdi_ptr_time_branch_hits(void) { return time_branch_hits; }
 struct time_test_feed *kdi_ptr_time_test_feed(void) { return time_test_feed; }
 u32 kdi_get_v86_gp_cs(void) { return v86_gp_cs; }
 u32 kdi_get_v86_gp_ip(void) { return v86_gp_ip; }
@@ -196,7 +195,6 @@ void (*const kdebug_kexports[])(void) = {
     (void (*)(void))sys_usable_mem_end,
     (void (*)(void))sysclk_detected,
     (void (*)(void))sysclk_hz,
-    (void (*)(void))time_branch_reset,
     (void (*)(void))time_test_feed_clear,
     (void (*)(void))tvram_readchar_at,
     (void (*)(void))kdi_get_kctx_irq_depth,
@@ -250,7 +248,6 @@ void (*const kdebug_kexports[])(void) = {
     (void (*)(void))kdi_ptr_ledger_resources,
     (void (*)(void))kdi_ptr_irq_lines,
     (void (*)(void))kdi_ptr_paging_memmap_bad,
-    (void (*)(void))kdi_ptr_time_branch_hits,
     (void (*)(void))kdi_ptr_time_test_feed,
     (void (*)(void))kdi_kselftest_count,
     (void (*)(void))kdi_kselftest_reset,
@@ -300,7 +297,6 @@ void (*const kdebug_kexports[])(void) = {
     (void (*)(void))vfs_rm,
     (void (*)(void))dma_range_ok,
     (void (*)(void))kcg_rom_read_ank,
-    (void (*)(void))kcg_cache_stats,
     (void (*)(void))v86_io_reset_policy,
     (void (*)(void))paging_pte_flags,
     (void (*)(void))paging_is_present,
@@ -539,7 +535,6 @@ const struct module_symbol_contract kdebug_import_contracts[] = {
     {0x0836f70fu, 1, 1},
     {0x6ed79d8du, 1, 1},
     {0x130109b9u, 1, 1},
-    {0x752d1835u, 1, 1},
     {0x26e51610u, 1, 1},
     {0xa96cc152u, 1, 1},
     {0x7519ed2eu, 1, 2},
@@ -593,7 +588,6 @@ const struct module_symbol_contract kdebug_import_contracts[] = {
     {0xc257ff52u, 1, 4},
     {0xa275aef5u, 1, 4},
     {0xf49820c7u, 1, 4},
-    {0x72ff8c3cu, 1, 4},
     {0xe9e3a64eu, 1, 4},
     {0x23f6ff9du, 1, 5},
     {0x05e680b1u, 1, 5},
@@ -643,7 +637,6 @@ const struct module_symbol_contract kdebug_import_contracts[] = {
     {0xf5a9fd5eu, 1, 1},
     {0x71da51aau, 1, 1},
     {0x13ae6509u, 1, 1},
-    {0xa2bd76a9u, 1, 1},
     {0x80dedfebu, 1, 1},
     {0xb38c36d5u, 1, 1},
     {0x57c7e202u, 1, 1},

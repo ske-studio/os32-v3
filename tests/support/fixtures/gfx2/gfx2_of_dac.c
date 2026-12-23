@@ -83,18 +83,17 @@ static void check_dac(int which)
     u8 index = 21;
     u32 color = 0xff8003;
     check(!of_fb_row(0, 0, H-1, 1, &index) && *pixel == index, "DAC initial pixel");
-    u32 commits = gfx_counters.commits;
     check(!of_fb_apply_palette(0, index, 1, &color), "DAC V2");
     if (!boot_dev.dac_va) {
-        check(!of_io.loads && !of_io.stores && *pixel == 255 &&
-              gfx_counters.commits == commits + 1, "DAC fixed CLUT repaint");
+        check(!of_io.loads && !of_io.stores && *pixel == 255,
+              "DAC fixed CLUT repaint");
         of_fb_enter_frame();
         for (unsigned i = 0; i < 256; ++i)
             check(gfx2_pal[i] == ((i << 16) | 0x8003), "DAC fixed table");
         check(!of_io.stores, "DAC fixed no writes");
         return;
     }
-    check(of_io.stores == 4 && *pixel == index && gfx_counters.commits == commits,
+    check(of_io.stores == 4 && *pixel == index,
           "DAC direct update");
     if (which == '8') {
         expect_color(0, index, 255, 128, 3);

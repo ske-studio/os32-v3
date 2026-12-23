@@ -49,11 +49,10 @@ void machcfg_report(const char *machine, u32 cpu_id, int seed_from_cpu)
     if (!finished || reported)
         return;
     reported = 1;
-    const char *perf = file_keys & MACHCFG_KEY_PERF ? "file" : "def";
     const char *nap = file_keys & MACHCFG_KEY_NAP ? "file" : "def";
     if (machine_seed.accepts_nap7450 == 0)
         nap = "n-a";
-    kprintf(KLOG_ATTR, "MACHCFG %s cpu=0x%x seed=%s file=%s perf=%u/%s nap=%u/%s\n",
+    kprintf(KLOG_ATTR, "MACHCFG %s cpu=0x%x seed=%s file=%s nap=%u/%s\n",
             machine, cpu_id, seed_from_cpu ? "cpu" : "plat", (file_result < (unsigned)(sizeof(files) / sizeof(files[0])) ? files[file_result] : "?"),
-            (u32)current.perf_request, perf, (u32)current.nap7450, nap);
+            (u32)current.nap7450, nap);
 }

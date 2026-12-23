@@ -331,7 +331,7 @@ int (*fg_service)(struct io_slice *slice);
 |J → L・起動結線|sys/fs/serialfs/{serialfs.c,serialfs_persistent.c,sfs_session_fg.c}、sys/platform/pc98/kernel_boot_memory.inc、sys/platform/powermac/{hostfs_boot.c,hostfs_link_io.c}|sys/dev/block/netcd.c の open・読取・再接続を PC-98 の os32.iso9660 専用 SFS CALL client に結線。常駐 mount の世代、両機種の CD、UART、sys/dev/hostdrv/hostdrvfs.c と userland/system/hsync.c の公開動作を確認|
 |F/K/L → M|tools/lanfs_host.py、tools/host_agent_service.py、tools/host_sfs_link.py|旧起動を整理。tools/host_agent.py の旧 MARK import も解消し、CD 専用 CALL と serial を試験|
 |A → Q0、B/C → Q、G/H → R、J → S|tests/support/fixtures/lan_bulk_host.c、tests/system/{lan_bulk.py,lan_bulk_capacity.py}、userland/diag/lan_bulk_test.c|§9 の実 C と Python peer の vector、偽時計/保存先の失敗、guest で通知・再起動|
-|各段の登録|build/sources/ownership.mk、対応 source set、build/programs.mk、build/ppc-user.mk、tests/registry.toml|両構成への結線、実体入力と変異を登録。nic_dispatch、perf_select、e82557_irq、ppc_netcd、work_time_diag の関係入力を更新|
+|各段の登録|build/sources/ownership.mk、対応 source set、build/programs.mk、build/ppc-user.mk、tests/registry.toml|両構成への結線、実体入力と変異を登録。nic_dispatch、e82557_irq、ppc_netcd、work_time_diag の関係入力を更新|
 
 同一ファイルの追記順と上表の追加所有先を次に示す。
 
@@ -707,8 +707,8 @@ if (ticking || batch_depth) { net_rx_schedule(); unlock(); return IO_MORE; }
 if (unbind_due || !bound) { unlock(); if (unbind_due) net_unbind(); return IO_DONE; }
 ticking = 1; unlock();             /* net_tx → idle_work_run の内側は上の再入出口へ */
 s = provider_slice ? provider_slice : &local;
-rc = provider_slice ? io_slice_limit(s, NET_RX_WORK_LIMIT_US, net_perf().scan)
-                    : io_slice_begin(s, NET_RX_WORK_LIMIT_US, net_perf().scan);
+rc = provider_slice ? io_slice_limit(s, NET_RX_WORK_LIMIT_US, NET_RX_SCAN_MAX)
+                    : io_slice_begin(s, NET_RX_WORK_LIMIT_US, NET_RX_SCAN_MAX);
 if (rc < 0) more = link_backlog = true;           /* pending/due を消費せず共通出口へ */
 else {
     lock(); pending = link_due = 0; unlock();
@@ -791,7 +791,6 @@ return device_more || demux_backlog || link_backlog;
 - lan_bulk_capacity の既存5変異と段別容量 fixture は削除。固定 C の検査は既存 RX／結線試験に加え、単独の全機種容量行列を作らない。
 - nic_dispatch と lan_nic_fg は 旧 retry・救済時刻の目印を削る。shared_first_strict と strict_legacy_take の旧 fixture は固定順で先頭 demux を飛ばす変異に置換。残件再要求・装置 poll 条件は新入口で検査する。
 - 旧容量専用の offline_slots/fifo_empty/legacy_slots、empty_rxq/empty_pages/merged_pages、reserve_twice/stale_rfd と local 対応は容量 API と同時に除去。旧 byte credit の境界を残す。
-- perf_select は現存する scan、PIO、DMA の設定反映を保持。rx_service 旧分岐を指す変異は固定順の同じ設定取得へ移す。
 - e82557_irq/lgy_irq は DMA 後半、IRQ ack、再開要求、OVW、PIO の有限進行を維持。lan_nic_fg の同じ装置 fixture にも同じ期待値を反映。
 - lan_bulk_bench は製品の測定命令を前提とする起動先だけ測定像に変更。lan_bulk_probe は測定像の時計とコピー観測に限定。
 - B1/B2/wire/host_ledger/host_io/fs_meta の vector、欠落・重複、保存順序、INLINE と close 失敗、300回短 read を維持。
@@ -811,7 +810,6 @@ return device_more || demux_backlog || link_backlog;
 |lgy_irq|sys/net/link.h、sys/net/nic.h、sys/net/rx_work.c、sys/kern/kstring_c.c、tools/ops/kernel_includes.py|empty_rxq、empty_pages、merged_pages|lgy_irq_strict_demux、ne2k_expired_backlog、restore_eight_rx_slots、count_boundary_page、ignore_ovw_during_drain、restore_nic_tick、poll_curr_on_leave、early_ovw_ack、busy_tx_poll、poll_after_refusal|—|
 |e82557_irq|sys/net/nic.h、sys/include/e82557_dma_layout.h、sys/dev/pci/pci_decode.c、sys/kern/kstring_c.c、tools/prototypes/lan_imports.def|reserve_twice、stale_rfd|e82557_irq_strict_demux、ru_without_take、rfd_without_take、linear_va、linear_pa、link_stays_in_part、reverse_full_el、reverse_nonfull_el、wrong_restart_19、wrong_restart_0、second_alloc_loses_first、release_omits_second、quarantine_omits_first、quarantine_omits_second、rollback_omits_second、unbounded_fg_scan、full_ring_loses_request、restart_eats_rnr、restart_loses_request、drop_loses_request、two_ack_passes、tick_proxy_ack、skip_empty_restart、no_irq_schedule|—|
 |nic_dispatch|sys/dev/net/gem/gem_tx.c、sys/include/e82557_dma_layout.h、sys/kern/machcfg.c、sys/kern/io_work.h、sys/dev/net/ne2000/ne2000.h|offline_slots、fifo_empty、legacy_slots、forget_used_at_retry、restore_irq_rx_rescue|four_gem_slots、wrong_fg_tail、wrong_irq_tail、lost_fifo_retained、lost_scan_retained、released_scan_retained、released_fifo_retained、irq_keeps_scan、small_tx_batch、gem_reuses_lgy_slot、lost_rx_state|repeat_idle_scan（共通出口の bound->poll を落とす）、shared_first_strict|
-|perf_select|sys/include/e82557_dma_layout.h、sys/net/nic.c、sys/net/nic.h、sys/dev/net/gem/gem.h、sys/kern/io_work.h|—|batch_fixed、demux_fixed、open_fixed、request_fixed、wdata_fixed、pio_standard、retain_caps、early_freeze、pc_missing、pm_query_missing、pm_missing、pc_dma、gem_dma|local_fixed、idle_fixed|
 |lan_bulk_bench|userland/diag/lanbench.c、userland/diag/lanbench_core.h、lib/crc32_core.inc、userland/shell/lanbench_session.h、tests/support/fixtures/lan_bulk_bench|—|serial_line、absent_clock、unsent_period、early_stop、rank、missing、crc_seed|stim_missing|
 |lan_bulk_probe|sys/kern/kdebug/bulk_probe.c、sys/include/kdebug_measure.h、sdk/include/os32/os32_kapi_shared.h、tests/support/fixtures/lan_bulk_bench/probe.inc|—|nested_irq_time、read_size|—|
 |lan_bulk_wire|sys/net/bulk_wire.h、sys/include/endian_le.h、tests/support/fixtures/lan_bulk_host.c、tests/support/fixtures/lan_bulk_vectors.txt、tests/support/fixtures/input_policy/entry.S|—|bitmap_reverse、short_prefix、short_body、base_u16、grant_u16|—|

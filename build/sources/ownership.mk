@@ -569,7 +569,6 @@ OWN_CONTRACT += sys/include/gf_command_contract.h|common
 OWN_CONTRACT += sys/include/gf_foundation_contract.h|common
 OWN_CONTRACT += sys/include/gfinit_contract.h|common
 OWN_CONTRACT += sys/include/hwb_contract.h|common
-OWN_CONTRACT += sys/include/perf_contract.h|common
 OWN_CONTRACT += sys/include/usb_stat_contract.h|common
 OWN_CONTRACT += sys/include/pci_decode_contract.h|common
 OWN_CONTRACT += sys/include/probe_contract.h|common

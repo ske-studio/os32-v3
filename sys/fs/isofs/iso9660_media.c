@@ -11,7 +11,6 @@ static void media_drop_caches(Iso9660Ctx *ctx)
     ctx->ra_valid = 0;
     for (int i = 0; i < ISO_SCACHE_SLOTS; i++) ctx->scache[i].valid = 0;
     ctx->touched = 0;
-    ctx->stats.drops++;
 }
 
 void iso9660_media_drop(void *raw)

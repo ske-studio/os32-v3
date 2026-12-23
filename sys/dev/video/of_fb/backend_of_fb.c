@@ -270,7 +270,7 @@ static void repaint_palette(int changed)
 {
     if (changed) {
         transfer(0, 0, 0, 0, fb.width, fb.height);
-        gfx_counters.commits++;
+        KDEBUG_ACCOUNT(gfx_counters.commits++);
     }
 }
 

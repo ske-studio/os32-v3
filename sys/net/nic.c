@@ -3,7 +3,6 @@
 #include "sys/kern/io_policy.h"
 /* Shared NIC lifetime and dispatch; NET_HOSTSVC_DESIGN §2, addenda #1/#2. */
 #include "nic.h"
-#include "machcfg_contract.h"
 #include "rx_work.h"
 #include "../hal/net/link_platform.h"
 #include "platform_link_inline.h"
@@ -22,40 +21,9 @@ static struct net_registration {
     const char *name;
     const struct NetAdapter *adapter;
     enum NetRxState (*rx_state)(void);
-    u32 caps;
 } adapters[NET_NIC_LIMIT];
 static const struct net_registration *owner;
 static const struct NetNicOps *bound;
-static u32 bound_caps;
-
-static struct perf_info perf_select(unsigned request, unsigned connected, unsigned caps)
-{
-    static const struct {
-        unsigned scan;
-        struct perf_deadline deadline;
-    } profiles[] = {
-        { NET_RX_SCAN_MAX, { PERF_TICKS, LINK_RTO_TICKS } }, /* compatible */
-        { NET_RX_SCAN_MAX, { PERF_TICKS, LINK_RTO_TICKS } }, /* standard */
-    };
-    enum perf_reason reason = !request ? PERF_COMPAT :
-                              !connected ? PERF_OFFLINE :
-                              !(caps & PERF_DMA) ? PERF_NO_DMA :
-                              request == 1 ? PERF_STANDARD : PERF_AUTO_UNKNOWN;
-    unsigned standard = reason == PERF_STANDARD;
-    return (struct perf_info){
-        .version = PERF_VERSION, .size = sizeof(struct perf_info),
-        .request = request, .bound = connected, .caps = caps,
-        .standard = standard, .reason = reason,
-        .scan = profiles[standard && (caps & PERF_RFD_RECYCLE)].scan,
-        .deadline = profiles[standard].deadline
-    };
-}
-
-struct perf_info net_perf(void)
-{
-    return perf_select(machcfg_get()->perf_request, bound != 0, bound_caps);
-}
-
 static u8 local_mac[6], peer_mac[6];
 static int fixed_peer, ticking, tick_registered;
 static int pending, idle_registered, unbind_due, link_due, poll_due;
@@ -85,17 +53,11 @@ int net_adapter_register(enum NetNicId id, const struct NetAdapter *adapter)
 int net_adapter_register_named(const char *name, unsigned priority, const struct NetAdapter *adapter,
                                enum NetRxState (*rx_state)(void))
 {
-    return net_adapter_register_caps(name, priority, adapter, rx_state, 0);
-}
-
-int net_adapter_register_caps(const char *name, unsigned priority, const struct NetAdapter *adapter,
-                              enum NetRxState (*rx_state)(void), u32 caps)
-{
     if (!priority || priority >= NET_NIC_LIMIT ||
         !adapter || !adapter->acquire || !adapter->release)
         return OS32_ERR_INVAL;
     struct net_registration *r = &adapters[priority];
-    if (r->adapter && (r->adapter != adapter || r->rx_state != rx_state || r->caps != caps))
+    if (r->adapter && (r->adapter != adapter || r->rx_state != rx_state))
         return OS32_ERR_BUSY;
     if (name) {
         for (unsigned i = 1; i < NET_NIC_LIMIT; i++)
@@ -104,13 +66,12 @@ int net_adapter_register_caps(const char *name, unsigned priority, const struct 
         if (r->name && kstrcmp(r->name, name)) return OS32_ERR_BUSY;
         r->name = name;
     }
-    r->caps = caps;
     r->adapter = adapter;
     r->rx_state = rx_state;
     return 0;
 }
 
-static int bind_caps(const struct NetNicOps *ops, u32 caps)
+int net_bind(const struct NetNicOps *ops)
 {
     unsigned int flags = link_platform_lock();
     int rc = 0;
@@ -141,18 +102,12 @@ static int bind_caps(const struct NetNicOps *ops, u32 caps)
             link_backlog = 0;
             idle_ms_valid = 0;
             rx_ms_valid = 0;
-            bound_caps = caps;
             bound = ops;
             io_request(IO_SVC_NET_RX); /* bind */
         }
     }
     link_platform_unlock(flags);
     return rc;
-}
-
-int net_bind(const struct NetNicOps *ops)
-{
-    return bind_caps(ops, 0);
 }
 
 int net_start(const char *name, const u8 peer[6])
@@ -188,7 +143,7 @@ int net_start(const char *name, const u8 peer[6])
     if (rc) return rc;
     /* Hold IF through publication of the reference and peer selection. */
     unsigned int flags = link_platform_lock();
-    rc = bind_caps(ops, choice->caps);
+    rc = net_bind(ops);
     if (!rc) {
         owner = choice;
         fixed_peer = peer != 0;
@@ -217,7 +172,6 @@ void net_unbind(void)
     }
     io_request(IO_SVC_NET_RX); /* unbind */
     unbind_due = pending = link_due = poll_due = 0;
-    bound_caps = 0;
     bound = 0; /* Gates the permanently registered tick before releasing ops. */
     rx_ms_valid = 0;
     owner = 0;
@@ -281,7 +235,7 @@ int net_rx_defer_reset(u16 protocol)
 
 void net_rx_batch_begin(void)
 {
-    if (!batch_depth++) rx_work_begin(&batch_budget, net_perf().scan);
+    if (!batch_depth++) rx_work_begin(&batch_budget, NET_RX_SCAN_MAX);
 }
 int net_rx_batch_begin_slice(struct io_slice *slice)
 {
@@ -376,7 +330,7 @@ static int fixed_round(struct io_slice *slice, int direct)
     }
 
     struct rx_work_budget b;
-    if (direct) rx_work_begin(&b, net_perf().scan);
+    if (direct) rx_work_begin(&b, NET_RX_SCAN_MAX);
     else rx_work_from_slice(&b, slice);
     u32 count = net_rx_demux_budget(bound, local_mac, fixed_peer ? peer_mac : 0, &b);
     link_backlog = link_dispatch_fg(direct && count ? count : 1) == IO_MORE;
@@ -404,8 +358,8 @@ int progress_fg(struct io_slice *provider_slice)
     ticking = 1;
     link_platform_unlock(flags);
     int rc = provider_slice ?
-        io_slice_limit(provider_slice, NET_RX_WORK_LIMIT_US, net_perf().scan) :
-        io_slice_begin(&local, NET_RX_WORK_LIMIT_US, net_perf().scan);
+        io_slice_limit(provider_slice, NET_RX_WORK_LIMIT_US, NET_RX_SCAN_MAX) :
+        io_slice_begin(&local, NET_RX_WORK_LIMIT_US, NET_RX_SCAN_MAX);
     int more;
     if (rc < 0) {
         if (!provider_slice) net_rx_clock_failures++;
