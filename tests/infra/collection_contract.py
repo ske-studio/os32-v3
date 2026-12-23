@@ -190,7 +190,7 @@ FIXED_MUTATIONS = {
         "trial_paths trial_blob trial_mode trial_record trial_digest trial_log trial_ordinary trial_image trial_b_core trial_c_core trial_b_failure trial_plan trial_red"
     ).split(),
     ("registry_fields", "local"): (
-        "allow_unsafe_config allow_oversized_weight lint_accepts_missing partial_config_sources "
+        "extra_loop_code allow_unsafe_config allow_oversized_weight lint_accepts_missing partial_config_sources "
         "logical_config_source "
         "parallel_without_name parallel_without_weekly parallel_without_environment parallel_on_cross extra_generated_id"
     ).split(),

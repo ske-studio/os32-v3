@@ -1,4 +1,5 @@
 """Read and validate the candidate's declarative check registry."""
+import ast
 from pathlib import Path
 import re
 import tomllib
@@ -172,6 +173,33 @@ def joined(text, generated):
         if "config_sources" in row:
             row["config_sources"] = tables[row["id"]]
     return rows
+
+
+def legacy_codes(root, rows, update=False):
+    path = root / "tests/legacy_codes.toml"
+    counts = {}
+    for row in rows:
+        name = row["id"]
+        count = sum(bool(re.search(r"\w+[\s=]\d+\Z", m["fail"])) for m in row["mutations"])
+        if row["subsystem"] != "infra":
+            body = root / "tests" / row["subsystem"] / f"{name}.py"
+            for node in ast.walk(ast.parse(body.read_text(), filename=str(body))):
+                if (isinstance(node, ast.Dict)
+                        and all(isinstance(k, ast.Constant) and type(k.value) is int for k in node.keys)
+                        and all(isinstance(v, ast.JoinedStr) or
+                                isinstance(v, ast.Constant) and isinstance(v.value, str) for v in node.values)):
+                    count += len(node.keys)
+        if count:
+            counts[name] = count
+    if update:
+        path.write_text("".join(f"{name} = {counts[name]}\n" for name in sorted(counts)))
+        return
+    expected = tomllib.loads(path.read_text())
+    for name in sorted(counts.keys() | expected.keys()):
+        actual = counts.get(name, 0)
+        if actual != expected.get(name):
+            advice = "番号を増やさず名前で書く" if actual > expected.get(name, 0) else "一覧も減らす"
+            raise ValueError(f"{name}: {advice} (tests/legacy_codes.toml {expected.get(name, 0)} → {actual})")
 
 
 def load(root):

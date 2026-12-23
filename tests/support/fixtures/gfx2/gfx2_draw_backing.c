@@ -62,7 +62,7 @@ static int marker(void *ctx, u32 f, u32 dl)
 }
 static int kick(void *ctx)
 {
-    check(marked && marked == pending, "FAIL DRAW fence emission");
+    check(marked && marked == pending, "FAIL DRAW fence emission\n");
     kicked = marked;
     return 0;
 }
@@ -71,8 +71,8 @@ static int finish(void *ctx, u32 f, u32 dl)
 {
     ++waits;
     check(pending == f, "wait dependency");
-    check(marked == f, "FAIL DRAW fence emission");
-    check(kicked == f, "FAIL DRAW kick");
+    check(marked == f, "FAIL DRAW fence emission\n");
+    check(kicked == f, "FAIL DRAW kick\n");
     pending = marked = kicked = 0;
     if (wait_error) return OS32_ERR_IO;
     for (int y=0; y<region.h; ++y) {
@@ -198,7 +198,7 @@ void _start(void)
     check(!gfx2_check_actual(0,dev->gen,&fill,&how) && how==GFX2_HOW_HW &&
           !issue(fill) && pending && b->backing->last_write==pending && rows==before,"HW fill");
     check(!gfx2_present_draw(0,0,0,0,W,H) && shows==1,"present waits");
-    check(!b->backing->last_write,"FAIL DRAW present retires write");
+    check(!b->backing->last_write,"FAIL DRAW present retires write\n");
     check(!issue(fill) && !issue(get) && result[W+2]==7 && !result[W+5],"GET waits");
     check(!gfx2_present_draw(0,0,0,0,W,H) && shows==2,"GET keeps dirty");
     before=rows;

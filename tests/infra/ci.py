@@ -10,6 +10,7 @@ import math
 import os
 from pathlib import Path
 import queue
+import re
 import shutil
 import socket
 import subprocess
@@ -20,7 +21,7 @@ from threading import Lock
 import time
 
 from tests.support.tracked import paths
-from tests.support.registry import BUNDLE_SECONDS, config_component, exemption, load
+from tests.support.registry import BUNDLE_SECONDS, config_component, exemption, legacy_codes, load
 from tests.support.impact import comparison, impact, pc98_consumers, weekly_configurations
 from tools.ownership import Inventory, OwnershipError, git
 
@@ -347,6 +348,14 @@ def verify(tree, cmd, env, output):
         return invoke(tree, cmd, "verify", {**env, "OS32_VERIFY_OUT": out}, output)
 
 
+def matches_failure(expected, output):
+    if expected.startswith("FAIL "):
+        return any(line.endswith(expected) for line in output.splitlines())
+    if expected[-1].isdigit():
+        return re.search(re.escape(expected) + r"(?!\d)", output) is not None
+    return expected in output
+
+
 def run_mutation(tree, m, row, cmd, env, destination, log):
     def failure(proc):
         print(proc.stdout, end="", file=log)
@@ -372,7 +381,7 @@ def run_mutation(tree, m, row, cmd, env, destination, log):
                 for line in proc.stdout.splitlines():
                     if line.startswith("SFS media sha256 "):
                         print(m["id"], line, file=log)
-            detected = proc.returncode == 1 and m["fail"] in proc.stdout
+            detected = proc.returncode == 1 and matches_failure(m["fail"], proc.stdout)
             result = "RED" if detected else state(proc.returncode)
             if result in ("PASS", "FAIL"):
                 result = "UNDETECTED"
@@ -704,7 +713,10 @@ def main():
     parser.add_argument("--base", default=os.getenv("OS32_CI_BASE"))
     parser.add_argument("--full", action="store_true", default=os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch")
     parser.add_argument("--plan-file", type=Path)
+    parser.add_argument("--update-legacy-codes", action="store_true")
     args = parser.parse_args()
+    if args.update_legacy_codes and args.command != "lint":
+        parser.error("--update-legacy-codes needs lint")
     if args.mutation and (args.command != "run" or not args.mutate or not args.check):
         raise ValueError("--mutation needs run --check ID --mutate")
     if args.command == "run":
@@ -724,6 +736,7 @@ def main():
     if not plan:
         raise ValueError("no matching check configuration")
     if args.command == "lint":
+        legacy_codes(ROOT, rows, args.update_legacy_codes)
         print(f"PASS registry {len(rows)} checks")
         return 0
     args.output.mkdir(parents=True, exist_ok=True)

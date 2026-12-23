@@ -64,7 +64,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | P1・P2 | [T4〜T5c](TASK_T4_T6_MODULES.md)・[T7](TASK_T7_AND_FOLLOWUPS.md) | 実機の回 (T4T7-RH・KSTK-DF・T7B-REALHW)、ゲストの未照合 (T4C1-GUEST・T4B-EXT2・T5A2-GUEST)、構成別の H-4 |
 | P3 | [HAL_WIRING](TASK_HAL_WIRING.md) | W7 (キャッシュ整合) の実機 |
 | P3 | [TICK_1KHZ](TASK_TICK_1KHZ.md) | 実機 Ra266 での残りの測り (票 §2・§3 と持越し台帳) |
-| P3 | [LAN_BULK](../network/TASK_LAN_BULK.md) | 段 1〜4b と 8a は main。残りの段は設計の表のとおり (os32powerpc) |
+| P3 | [LAN_BULK](../network/TASK_LAN_BULK.md) | main (aedd1d7cc)。実機 Ra266 で 10.61 MB/s、目標 8.75 MB/s に届いた (2026-12-24)。残りは実機で版を戻す順と PowerMac の確かめ |
 | P3 | [IO_TIER](TASK_IO_TIER.md) | LAN 一括転送の負荷で受入 (台帳 IO-TIER-LOAD) |
 | P3 | ★ [INPUT_HAL](TASK_INPUT_HAL.md) | G/R の受入の照合、S4 取消・G4 の実機、dead key の仕様と端末の Ctrl+C (票 §3)。パッドは P3 以降 |
 | P3 | [AV_HAL](TASK_AV_HAL.md) | PowerMac の PCM の出口 (段 5)、内蔵 PCM の Ra266 の受入 |
@@ -98,15 +98,15 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | ARCH-BOOT-SKEL | 起動の骨格を共通の層へ ([ARCH_BOOT_SKELETON_DESIGN](../../decisions/ARCH_BOOT_SKELETON_DESIGN.md)) の実装 | 設計まで (ユーザー 2026-11-24「実装はしないでね」)。指示で着手 |
 | PCAT-1 | x86 の PC/AT への対応 (見積り 2026-11-24: CUI 5 段 1,370〜2,540 行、GUI 6 段 1,570〜2,940 行) | ユーザーの指示で着手 |
 | NP21W-KEYEDGE-MERGE | NP21/W のフォークの枝 aidebug-key-edge (b49b96a83、/api/key の scan と down) をフォークの main に取り込むか。今は非公開の pre-release の exe を pc98emu が使う | ユーザーの判断 |
-| RSHELL-EXIT-STATUS | tools/rshell.py の終了コードがゲストのコマンドの成否を伝えない (両機種。応答は本文 + EOT だけで、終了値の欄が無い: userland/shell/rshell.c、tools/rshell.py の body_without_echo) | 応答に終了値を足す設計の票。両機種で同じ形、旧い台本との互換を設計で決める。今の試験は出力の照合で失敗を拾えている |
+| RSHELL-EXIT-STATUS | tools/rshell.py の終了コードがゲストのコマンドの成否を伝えない (両機種。応答は本文 + EOT だけで、終了値の欄が無い: userland/shell/rshell.c、tools/rshell.py の body_without_echo) | 設計は確定、未着手: [SAFE_REPLACE_DESIGN](../../decisions/fs/SAFE_REPLACE_DESIGN.md) §2 (応答の形は変えず、`rshell.py --status` が `echo $?` を別に送る)。今の試験は出力の照合で失敗を拾えている |
 | RASTER-KAPI-APPS | `gfx_present_raster` は撤去済み。`pc98_raster` では再生の間に最低 1 画面の単色が挟まる | 本体の連続再生の段が要るかの決定 |
 | SYS16M-1 | 16MB システム空間 (`F00000h`〜`FFFFFFh`) を「切り離す」設定 (`043Bh` bit2=1、PCI 機は `pci_cbus.md` の 44h bit5 と 40h bit1 も) の時だけ、1 MB を RAM として池に足す (MEMMAP_V3 D6 の改め)。今は設定に関わらず配らず、Ra266 (`sys16m=1`) で 1 MB を捨てている。DMA には使わない (C バスの DMA がこの帯に届くかは未確認)、配置は 2 通りにしない | ユーザー承認 2026-10-16。小さな依頼 (起動時に設定を読み、RAM の時だけ台帳へ登録) → Ra266 で確かめる |
 | PPC-USB-KANA | PowerMac の USB のカナ・IME 入力。初版は ASCII/JIS 記号と行編集まで (PM 決定) | PowerMac のカナ・IME 対応の段。受入で文字化・UTF-8 のキュー・IME の接続・製品 sh の入力を確かめる |
 | PPC-FB-NEXT | FB 文字端末の後続: PC-98 で FB の端末を選ぶ (段 I)・複数の TEXT/console_route・PLANAR4・LZ4 の KCG1。今は PowerMac の INDEX8 を 1 面だけ ([今の作り](../../design/platform/powermac/README.md#画面入力)) | 各機能の段の取り込みの前に、その機種の画素の受入と x86 の CUI の回帰 |
-| FS-SAFE-REPLACE | 転送 (mv・cp・recv・push) の既存の宛先の安全な置き換え (ext2 の dirent の型と rename、SerialFS のリンク、FAT・RAMFS の置き換えの口)。今は上書き (ユーザー決定 2026-11-29) | FS の流れで設計する |
+| FS-SAFE-REPLACE | 転送 (mv・cp・recv・push) の既存の宛先の安全な置き換え (ext2 の dirent の型と rename、SerialFS のリンク、FAT・RAMFS の置き換えの口)。今は上書き (ユーザー決定 2026-11-29) | 設計は確定、未着手: [SAFE_REPLACE_DESIGN](../../decisions/fs/SAFE_REPLACE_DESIGN.md) §1 (段 F1〜F3) |
 | HOSTSVC-1 | LAN 常駐の /host で、ホストの SFS_T_ERR を理由を問わず STALE として扱う (sys/fs/serialfs/sfs_client.c)。実害は観測されていない | 次に sfs_client.c を触る段 (遅くとも LAN_BULK の /host の link 化)。拒否の種類を status で分け、知らない sid だけ STALE になる事をホスト試験で確かめる |
 | KDBG-P3 | `probe list` が 0 件の時に名前の無い行を出す、ADD・DRAIN の後の STATUS の kdebug_call の失敗で終端の行を出さずに返る (hwb_probe.c の hwb_probe_execute) | HW-BASIC の probe を次に触る段 |
 | GFX-P3 | (a) GeForce の受入の残り P3 (カーソルの hide の PUT が key=-1 で 160 画素を戻す、ウィジェットの枠の外の 2 行、HC の熱の pause 中の lost の繰り返しなど。2026-11-09 の REVIEW.wave3・wave4) (b) 実機の道具の gserial leave が cui done の前に時間切れで rc=1 になることがある | GeForce の描画・表示を次に触る段 |
 | F-9 | USER の割当器の既知の限界: 主 arena の EXACT 伸長が割当ごとに 1 回失敗する (O(N))、大塊一覧の O(N) 走査、虫食いの free で extent 表 (32 本) が満杯だと unmap が EFULL (exit で回収)、大塊 realloc の旧 unmap だけ失敗すると成功を返しつつ errno=ENOMEM と旧ブロックが残る。64KiB の確保が ENOSPC で丸め量へ再試行する経路と、生きたブロックを持ったままの trim はホストの試験だけ。主な性能の問題は T3c4 で解消 (副 arena の最小 64KiB、小割当 256 個が 1.57 秒 → 0.10 秒、`~/os32-tmp/evidence/2026-10-18/t3b3_t3c4_np21w/RESULT.md`) | 実アプリの実測で問題が出た時、または P6 の割当器の見直し。採取の手順は tools/ops/t3c3.md |
 | KPEEK-LGY98 | `peek -l` の LAN の出口は e82557.mod (82557) だけ。LGY-98 には生フレームを送る口 (sys/net/link.h) が無く、NP21/W では常にシリアルへ戻る (設計どおり) | LGY-98 で LAN の出口が要る時に、送り口の設計から |
-| EXT2DIR-FAT | FAT で非ディレクトリ経由の操作を断った時の表示が `No such file or directory` (ext2 は `Not a directory`)、リダイレクトは `cannot open` だけ。拒否の動作は両方とも正しい | エラーの表示をそろえる段 |
+| EXT2DIR-FAT | FAT で非ディレクトリ経由の操作を断った時の表示が `No such file or directory` (ext2 は `Not a directory`)、リダイレクトは `cannot open` だけ。拒否の動作は両方とも正しい | 設計は確定、未着手: [SAFE_REPLACE_DESIGN](../../decisions/fs/SAFE_REPLACE_DESIGN.md) §3 (段 T1) |

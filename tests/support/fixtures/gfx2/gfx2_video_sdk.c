@@ -20,7 +20,7 @@ static void detail(u32 op,u32 fmt,u32 filter,u32 correct)
     GFX2_ExtCaps c;
     u32 code=0x10000 + op*256 + fmt*16 + filter + correct*4096;
     check(!api.gfx2_ext_caps(gx.a,gx.ag,code,&c) && !c.hw && !c.now_hw &&
-          c.now_sw==1 && c.exact==1,"FAIL video detail");
+          c.now_sw==1 && c.exact==1,"FAIL video detail\n");
 }
 
 static void raw(GFX2_VideoUpload *u)
@@ -46,7 +46,7 @@ static void render(GFX2_VideoFrame f,unsigned filter,unsigned correct)
     check(gfx2_video_blit(&gx,&screen,&b)==GFX2_HOW_SW,"blit query");
     b.check=0;
     check(!gfx2_video_blit(&gx,&screen,&b),"blit");
-    for (int i=0;i<width;i++) check(!front(x+i,y),"FAIL premature present");
+    for (int i=0;i<width;i++) check(!front(x+i,y),"FAIL premature present\n");
     check(!api.gfx2_present_draw(gx.a,0,x,y,1,1),"partial present");
     for (int i=0;i<width;i++)
         check(front(x+i,y)==(i ? 0 : 1+6*correct),"partial front");

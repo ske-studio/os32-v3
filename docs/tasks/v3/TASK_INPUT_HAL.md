@@ -42,5 +42,5 @@
 
 | ID | 残り | いつ・条件 |
 |---|---|---|
-| INPUT-KM-DEAD | accent/dead key の保留状態と合成の実装・試験。既定の PC-98 の表に accent は無く、延期中は dead/accent を登録・交換で拒否する (PM 決定) | [INPUT_KEYMAP_DESIGN](../../decisions/INPUT_KEYMAP_DESIGN.md) H0b の W/S3 で所有者・世代・flush と試験を確定し、拒否を解く前に確かめる |
-| GUI-TERM-CTRL | GUI の端末 (t5a_display の inject.rs の from_key) は制御キーのうち RETURN・BS・TAB だけを子へ注ぐ。Ctrl+C は窓までは KEY で届く (pc98emu req103) が、端末で走る子を止められなかった | 端末の入力の段。§2 の L の「GUI の注入」が入った後の動きを見てから直し、端末で走る子が Ctrl+C で止まる事を確かめる |
+| INPUT-KM-DEAD | accent/dead key の保留状態と合成の実装・試験。既定の PC-98 の表に accent は無く、延期中は dead/accent を登録・交換で拒否する (PM 決定) | [INPUT_KEYMAP_DESIGN](../../decisions/INPUT_KEYMAP_DESIGN.md) H0b の W/S3 で所有者・世代・flush と試験を確定し、拒否を解く前に確かめる。JIS の 2 本の間は作らず、登録での拒否を仕様として確定する (PM 決定 2026-12-24、[GUI_SCROLL_DESIGN](../../decisions/gui/GUI_SCROLL_DESIGN.md) §2-1、段 D1) |
+| GUI-TERM-CTRL | GUI の端末 (t5a_display の inject.rs の from_key) は制御キーのうち RETURN・BS・TAB だけを子へ注ぐ。Ctrl+C は窓までは KEY で届く (pc98emu req103) が、端末で走る子を止められなかった | 端末の入力の段。§2 の L の「GUI の注入」が入った後の動きを見てから直し、端末で走る子が Ctrl+C で止まる事を確かめる。設計は [GUI_SCROLL_DESIGN](../../decisions/gui/GUI_SCROLL_DESIGN.md) §2-2 (段 T1、U3 のユーザーの返事待ち) |

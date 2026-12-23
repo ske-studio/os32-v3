@@ -2,7 +2,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.support.registry import FIELDS, joined, load, validate
+from tests.support.registry import FIELDS, joined, legacy_codes, load, validate
 from tests.support.media import Failure, main
 
 
@@ -27,6 +27,10 @@ def verify_configs(root, row):
 def verify(config):
     root = Path.cwd()
     rows = load(root)
+    try:
+        legacy_codes(root, rows)
+    except ValueError as exc:
+        raise Failure(str(exc)) from exc
     registration = '[[check]]\nid = "example"\nconfig_sources = '
     for field, table in (("true", ""), ("true", "[example]\n[extra]"),
                          ("false", ""), ("{ local = [] }", "[example]")):

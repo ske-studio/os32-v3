@@ -70,14 +70,15 @@ id = "registry_fields"
 spec = { path = "docs/design/tools/checks/registry_v2.md", section = "P4 順 1 の登録" }
 subsystem = "infra"
 level = "M"
-sources = ["tests/registry.toml", "tests/registry.config_sources.toml", "tests/support/registry.py"]
+sources = ["tests/legacy_codes.toml", "tests/fs/pc98_loop_mount.py", "tests/registry.toml", "tests/registry.config_sources.toml", "tests/support/registry.py"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
 expect = "登録が通り、必須の欄を欠く登録を lint が拒否する"
 limits = "製品の実行結果は調べない"
 gates = ["push", "main"]
-mutations = [{ id = "allow_unsafe_config", config = "local", replace = "tests/support/registry.py", old = "and all(map(config_component, values))", new = "and True", fail = "unsafe configuration accepted", when = "after_build" },
+mutations = [{ id = "extra_loop_code", config = "local", when = "after_build", replace = "tests/fs/pc98_loop_mount.py", old = '2: "loop name resolution"', new = '99: "extra", 2: "loop name resolution"', fail = "pc98_loop_mount: 番号を増やさず名前で書く" },
+             { id = "allow_unsafe_config", config = "local", replace = "tests/support/registry.py", old = "and all(map(config_component, values))", new = "and True", fail = "unsafe configuration accepted", when = "after_build" },
              { id = "allow_oversized_weight", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "0 < n <= BUNDLE_SECONDS", new = "0 < n", fail = "invalid PPC weight accepted" },
              { id = "lint_accepts_missing", config = "local", replace = "tests/support/registry.py", old = "missing = FIELDS", new = "row.setdefault('needs', [])\n        missing = FIELDS", fail = "missing field not rejected: needs", when = "after_build" },
              { id = "extra_generated_id", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "tables.keys() == expected", new = "tables.keys() >= expected", fail = "unexpected generated IDs" },
@@ -970,7 +971,7 @@ expect = "単独と解除後の SerialFS の NIC 名、PC-98 で両方を登録�
 limits = "登録名と優先度は製品から取得。NIC 操作は模型で、装置の探索と通信は対象外"
 gates = ["push", "main"]
 mutations = [
-    { id = "fixed_sfs_nic", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_link_io.c", old = ".nic = net_nic_name()", new = '.nic = "82557"', fail = "FAIL SerialFS NIC" },
+    { id = "fixed_sfs_nic", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_link_io.c", old = ".nic = net_nic_name()", new = '.nic = "82557"', fail = "FAIL SerialFS NIC single" },
     { id = "fixed_pm_sfs_nic", config = "powermac", when = "after_build", replace = "sys/fs/serialfs/sfs_link_io.c", old = ".nic = net_nic_name()", new = '.nic = "link"', fail = "FAIL SerialFS NIC single" },
     { id = "lgy_priority", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/lgy98_body.c", old = '.name = "lgy98", .priority = 2,', new = '.name = "lgy98", .priority = 1,', fail = "FAIL SerialFS NIC coexistence" },
 ]
@@ -3917,7 +3918,7 @@ ppc_seconds = { link-sh = 5 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "段 12 F/5d 常駐シェル切替" }
 subsystem = "system"
 level = "L1"
-sources = ["tests/support/product.py", "tests/support/fixtures/shell_switch/gate.c", "tests/support/fixtures/input_policy/entry.S", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "sys/kern/kstring_c.c"]
+sources = ["tests/support/fixtures/fail.h", "tests/support/product.py", "tests/support/fixtures/shell_switch/gate.c", "tests/support/fixtures/input_policy/entry.S", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "sys/kern/kstring_c.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -3925,8 +3926,8 @@ needs = []
 expect = "枠1の保留先を拒否の後も起動し、GUI prepare 失敗後の次周回も CUI を起動する"
 limits = "owner と機種 ops は試験側で与える"
 gates = ["push", "main"]
-mutations = [{ id = "invert_owner", config = "pc98", when = "after_build", replace = "sys/kern/gui.c", old = "if (res_owner_get() != GUI_SHELL_OWNER) {", new = "if (res_owner_get() == GUI_SHELL_OWNER) {", fail = "shell owner request rejected" },
-    { id = "keep_request", config = "link-sh", when = "after_build", replace = "sys/kern/gui.c", old = "    g_next_shell[0] = '\\0';", new = "    /* request retained */", fail = "switch request consumed twice" }]
+mutations = [{ id = "invert_owner", config = "pc98", when = "after_build", replace = "sys/kern/gui.c", old = "if (res_owner_get() != GUI_SHELL_OWNER) {", new = "if (res_owner_get() == GUI_SHELL_OWNER) {", fail = "FAIL shell owner request rejected" },
+    { id = "keep_request", config = "link-sh", when = "after_build", replace = "sys/kern/gui.c", old = "    g_next_shell[0] = '\\0';", new = "    /* request retained */", fail = "FAIL switch request consumed twice" }]
 
 [[check]]
 id = "ext2_medium_select_host"
@@ -4012,7 +4013,7 @@ x86_seconds = { pc98 = 99 }
 spec = { path = "docs/design/fs/README.md", section = "vfs" }
 subsystem = "fs"
 level = "L2"
-sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/lib/msg",
+sources = ["tests/support/fixtures/fail.h", "tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/lib/msg",
   "userland/shell/bootcfg.c", "userland/shell/bootcfg.h", "sys/platform/pc98/platform_bootgfx.h", "sys/platform/powermac/platform_bootgfx.h", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot_names.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/ext2", "sys/dev/block/loop_dev.c", "sys/dev/block/ext2_medium_loop.c", "sys/include/ext2_medium_contract.h", "sys/include/loop_contract.h", "sys/fs/isofs", "sys/kern/mm/kmalloc.c", "userland/shell/cmd_mnt.c", "userland/shell/cmd_sys.c", "userland/shell/cmd_fs_shared.c", "sys/fs/serialfs", "sys/fs/fat", "lib/os_time.c", "tools/mkfat12.py", "sys/dev/ata/atapi_body.c", "sys/kapi/kapi_generated.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/loop_mount/media.c", "tests/support/fixtures/loop_mount/session.c", "tests/support/fixtures/loop_mount/fat.c", "tests/support/fixtures/loop_mount/devices.S", "tests/support/fixtures/loop_mount/shell.c", "tests/support/fixtures/loop_mount/hd-io.txt", "tests/support/fixtures/loop_mount/mount.c", "tests/support/fixtures/input_policy/entry.S", "lib/crc32.h", "lib/le_internal.h", "lib/path.h", "lib/sqlite3/os32_sqlite_vfs.h", "lib/utf8.h", "sdk/include/os32", "sys/arch/x86/arch_abi.h", "sys/arch/x86/arch_cpu.h", "sys/arch/x86/arch_exec_storage.h", "sys/arch/x86/arch_io.h", "sys/arch/x86/arch_jmp_storage.h", "sys/arch/x86/kernel/gdt.h", "sys/arch/x86/kernel/tss.h", "sys/arch/x86/x86_flags.h", "sys/dev/ata/atapi.h", "sys/dev/ata/atapi_body.h", "sys/dev/ata/atapi_module.h", "sys/dev/ata/ide.h", "sys/dev/block/loop_dev.h", "sys/dev/block/loop_dev_block_io.inc", "sys/dev/block/loop_dev_chs_io.inc", "sys/dev/block/loop_dev_format.inc", "sys/fs/fd_redirect.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/pipe_buffer.h", "sys/fs/vfs_fd_stdin.inc", "sys/fs/vfs_name_rules.inc", "sys/fs/vfs_stdin.h", "sys/hal/gfx/gfx.h", "sys/hal/gfx/palette.h", "lib/gfx2_pixel.h", "sys/hal/input/input_service.h", "sys/hal/input/pointer_service.h", "sys/hal/time/clock_service.h", "sys/kern/time/wall_time.h", "sys/include/abi.h", "sys/include/app_ids.h", "sys/include/appmem_types.h", "sys/include/atapi_contract.h", "sys/include/av_contract.h", "sys/include/boot_token.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/con_sink.h", "sys/include/config.h", "sys/include/console.h", "sys/include/cpu.h", "sys/include/endian_le.h", "sys/include/exec_arch.h", "sys/include/exec_caller_contract.h", "sys/include/fm_contract.h", "sys/include/gfx_format.h", "sys/include/gfx_hal.h", "sys/include/gfx_mode.h", "sys/include/ide_contract.h", "sys/include/ime_boot.h", "sys/include/install_access.h", "sys/include/install_management.h", "sys/include/install_medium.h", "sys/include/io.h", "sys/include/kapi_call.h", "sys/include/kapi_call_generated.h", "sys/include/kbd.h", "sys/include/kbd_inject.h", "sys/include/kcg_contract.h", "sys/include/kprintf.h", "sys/include/ksetjmp.h", "sys/include/lan_contract.h", "sys/include/launch.h", "sys/include/memmap.h", "sys/include/net_eth.h", "sys/include/os_time.h", "sys/include/pci_dev_contract.h", "sys/include/pcm_contract.h", "sys/include/platform_device.h", "sys/include/platform_hd_drive.h", "sys/include/port_service.h", "sys/include/redir_access.h", "sys/include/remote_control.h", "sys/include/sys.h", "sys/include/text_screen.h", "sys/include/time_units.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/include/v86_contract.h", "sys/input/input_context.h", "sys/input/input_delivery.h", "sys/kapi/input_policy_provider.h", "sys/kapi/kapi_db.h", "sys/kapi/kapi_host.h", "sys/kapi/kapi_host_notice.h", "sys/kapi/kapi_profile.h", "sys/kern/console/font_source.h", "sys/kern/console/unicode_file.h", "sys/kern/exec/appmem.h", "sys/kern/exec/appslot.h", "sys/kern/exec/exec.h", "sys/kern/exec/exec_heap.h", "sys/kern/exec/lease.h", "sys/kern/exec/ring3_ls.h", "sys/kern/exec/surface_limits.h", "sys/kern/exec/surface_query.h", "sys/kern/gui.h", "sys/kern/idle_work.h", "sys/kern/ime/ime.h", "sys/kern/ime/ime_render.h", "sys/kern/ime/ime_store.h", "sys/kern/init/sysconfig.h", "sys/kern/io_kapi.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/kern/mm/kmalloc.h", "sys/kern/mm/memory_boot.h", "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h", "sys/kern/mm/shm.h", "sys/kern/module/module_image.h", "sys/kern/module/module_runtime.h", "sys/kern/module/module_schema.h", "sys/net/host_mailbox.h", "sys/net/link.h", "sys/net/nic.h", "sys/platform/pc98/boot_names.h", "sys/platform/pc98/hd_drive.c", "sys/platform/pc98/pc98.h", "sys/platform/pc98/platform_console.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/platform_io.h", "sys/platform/pc98/platform_pic.h", "userland/shell/cmd_fs_shared.h", "userland/shell/cmd_output.h", "userland/shell/kbd_watch.h", "userland/shell/shell.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
@@ -4040,8 +4041,8 @@ mutations = [
     { id = "reserve_resident_bitmaps", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = "kzalloc(sizeof(Ext2WriteWork))", new = "kzalloc(sizeof(Ext2WriteWork) + 28 * EXT2_BLOCK_SIZE)", fail = "ISO heap budget" },
     { id = "extra_hd_read", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_file_read_run.inc", old = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", new = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]); if (!ret) ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", fail = "HD request sequence" },
     { id = "reuse_loop_device", config = "pc98", when = "after_build", replace = "sys/dev/block/ext2_medium_loop.c", old = "Device *dev = &devices[slot];", new = "Device *dev = &devices[0];", fail = "low heap setup" },
-    { id = "skip_iso", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev.c", old = 'if (str_ends_with(path, ".iso")) return LOOP_FMT_FLAT;', new = 'if (0) return LOOP_FMT_FLAT;', fail = "loop ISO" },
-    { id = "flat_chs_size", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_format.inc", old = "s->total_lba = sectors;", new = "s->total_lba = s->cyls * s->heads * s->spt;", fail = "flat capacity" },
+    { id = "skip_iso", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev.c", old = 'if (str_ends_with(path, ".iso")) return LOOP_FMT_FLAT;', new = 'if (0) return LOOP_FMT_FLAT;', fail = "FAIL loop ISO" },
+    { id = "flat_chs_size", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_format.inc", old = "s->total_lba = sectors;", new = "s->total_lba = s->cyls * s->heads * s->spt;", fail = "FAIL flat capacity" },
 ]
 
 [[check]]
@@ -7055,7 +7056,7 @@ ppc_seconds = { powermac = 130 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "2.1　K0 の最初の ABI 試験" }
 subsystem = "gfx"
 level = "L1"
-sources = ["sdk/include/os32/os32_kapi_slots.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
+sources = ["tests/support/fixtures/fail.h", "sdk/include/os32/os32_kapi_slots.h", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/v2/video_snapshot.c",
   "sys/hal/gfx/v2/layer_direct.c",
   "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/layer_private.h",
   "sys/hal/gfx/v2/video_ext.c", "sys/hal/gfx/v2/video_plan.c", "sys/hal/gfx/v2/video_blit.c", "sys/hal/gfx/v2/video_sample.c", "sys/hal/gfx/v2/video_upload.c",
@@ -7198,7 +7199,7 @@ limits = "qemu-user。PC-98 の依存判定関数・製品 shlib loader・ext2 �
 gates = ["push", "main"]
 mutations = [
   { id = "screen_info_type", config = "pc98", when = "after_build", replace = "sdk/include/os32/os32_gfx2_draw.h", old = "int *h, unsigned long *colors", new = "int *h, int *colors", fail = "screen info signature" },
-  { id = "gfx2_mpeg_coeff_le", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_idct.c", old = "in[v * 8 + u] *", new = "(short)__builtin_bswap16(in[v * 8 + u]) *", fail = "FAIL drawing value ABI" },
+  { id = "gfx2_mpeg_coeff_le", config = "powermac", when = "after_build", replace = "userland/lib/gfx/v2/mpeg_idct.c", old = "in[v * 8 + u] *", new = "(short)__builtin_bswap16(in[v * 8 + u]) *", fail = "FAIL drawing value ABI (powerpc, rc=11)" },
   { id = "gfx2_video_free_target", config = "pc98", when = "after_build", replace = "sys/kapi/kapi_generated.c", old = "return gfx2_surface_free_ref(a, alloc_ag, sid, sg, gone);", new = "return gfx2_surface_free(sid);", fail = "gfx2_surface_free_ref release" },
   { id = "gfx2_mpeg_c_order_pc98", config = "pc98", when = "after_build", replace = "sdk/include/os32/os32_gfx2_mpeg.h", old = "signed short coeff[64];\n    unsigned char matrix[64];", new = "unsigned char matrix[64];\n    signed short coeff[64];", fail = "GFX2_MpegBlock.coeff" },
   { id = "gfx2_mpeg_rust_order_pc98", config = "pc98", when = "after_build", replace = "sdk/rust/os32api/src/gfx2_mpeg.rs", old = "pub coeff: [i16; 64],\n    pub matrix: [u8; 64],", new = "pub matrix: [u8; 64],\n    pub coeff: [i16; 64],", fail = "GFX2_MpegBlock.coeff offset" },
@@ -7227,8 +7228,8 @@ mutations = [
   { id = "gfx2_gui_only_flag", config = "pc98", when = "after_build", replace = "sdk/mkos32x.py", old = "if shlib_dependency and load_addr", new = "if shlib_dependency: flags |= H.OS32X_FLAG_WITH_GUI\n        if shlib_dependency and load_addr", fail = "loop lifecycle step 42" },
   { id = "gfx2_original_cpu", config = "pc98", when = "after_build", replace = "tools/mkshlib.py", old = "H.build_header(flags, 0,", new = "H.build_header(flags | H.OS32X_FLAG_PPC32, 0,", fail = "loop lifecycle step 46" },
   { id = "gfx2_boot_loader", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kernel.c", old = "    shlib_init();", new = "    (void)0;", fail = "PC-98 boot loader call" },
-  { id = "gfx2_draw_rect_order", config = "pc98", when = "after_build", replace = "sdk/rust/os32api/src/gfx2.rs", old = "    pub x: i32,\n    pub y: i32,", new = "    pub y: i32,\n    pub x: i32,", fail = "FAIL drawing value ABI" },
-  { id = "gfx2_draw_rc_sign", config = "powermac", when = "after_build", replace = "tests/support/fixtures/gfx2_draw_abi/receiver.c", old = "? -17 : 2", new = "? 17 : 2", fail = "FAIL drawing value ABI" },
+  { id = "gfx2_draw_rect_order", config = "pc98", when = "after_build", replace = "sdk/rust/os32api/src/gfx2.rs", old = "    pub x: i32,\n    pub y: i32,", new = "    pub y: i32,\n    pub x: i32,", fail = "FAIL drawing value ABI (i386, rc=1)" },
+  { id = "gfx2_draw_rc_sign", config = "powermac", when = "after_build", replace = "tests/support/fixtures/gfx2_draw_abi/receiver.c", old = "? -17 : 2", new = "? 17 : 2", fail = "FAIL drawing value ABI (powerpc, rc=4)" },
   { id = "gfx2_wm_cursor_reserved", config = "pc98", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "WM_THUNK(cursor_show, (u32 a, u32 head, u32 show), (a, head, show))", new = "static int wm_cursor_show(u32, u32, u32) { return OS32_ERR_NOSYS; }", fail = "WM cursor layer" },
   { id = "gfx2_wm_handler_text_pc98", config = "pc98", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "return g_shell_active && ring3_wm_shell_gen == g_shell_service.generation;", new = "return shell_caller_ok(ret_addr, &reason) && ring3_wm_shell_gen == g_shell_service.generation;", fail = "WM same-generation handler rejected" },
   { id = "gfx2_wm_handler_text_powermac", config = "powermac", when = "after_build", replace = "sys/kern/exec/shell_service.c", old = "return g_shell_active && ring3_wm_shell_gen == g_shell_service.generation;", new = "return shell_caller_ok(ret_addr, &reason) && ring3_wm_shell_gen == g_shell_service.generation;", fail = "WM same-generation handler rejected" },
@@ -10290,12 +10291,12 @@ expect = "SDK の draw_enter(0) で子の DRAW を取得し close 後に親へ�
 limits = "PC-98 の host I/O 模型で観測する。実機の表示時刻は対象外。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gfx2_child_pages", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pc98.c", old = "    gfx_clear_planar_pages(bytes);", new = "    /* keep front */", fail = "FAIL PC-98 parent restoration" },
+  { id = "gfx2_child_pages", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pc98.c", old = "    gfx_clear_planar_pages(bytes);", new = "    /* keep front */", fail = "FAIL PC-98 parent restoration: unexpected page, STOP or child pixels" },
   { id = "gfx2_pc98_skip_start_palette", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_init.c", old = "    palette_init();", new = "    /* omit startup palette programming */", fail = "FAIL PC-98 default DAC palette" },
   { id = "gfx2_pc98_mode_id", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/planar_mode.c", old = ".id = index + 1", new = ".id = 1", fail = "FAIL PC-98 native modes" },
-  { id = "gfx2_pc98_shutdown_bound", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pc98.c", old = "    _out(GDC_DISP_PAGE, GDC_PAGE_0);\n    _out(GDC_ACCESS_PAGE, GDC_PAGE_0);\n    gfx_flip_enabled = 0;\n    gfx_display_page = 0;", new = "    if (gfx_flip_enabled) {\n        _out(GDC_DISP_PAGE, GDC_PAGE_0);\n        _out(GDC_ACCESS_PAGE, GDC_PAGE_0);\n        gfx_flip_enabled = 0;\n        gfx_display_page = 0;\n    }", fail = "FAIL PC-98 shutdown pages" },
+  { id = "gfx2_pc98_shutdown_bound", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pc98.c", old = "    _out(GDC_DISP_PAGE, GDC_PAGE_0);\n    _out(GDC_ACCESS_PAGE, GDC_PAGE_0);\n    gfx_flip_enabled = 0;\n    gfx_display_page = 0;", new = "    if (gfx_flip_enabled) {\n        _out(GDC_DISP_PAGE, GDC_PAGE_0);\n        _out(GDC_ACCESS_PAGE, GDC_PAGE_0);\n        gfx_flip_enabled = 0;\n        gfx_display_page = 0;\n    }", fail = "FAIL PC-98 shutdown pages: gfx_leave_for" },
   { id = "gfx2_pc98_route_cell", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/pc98_route.c", old = "        pc98_console_set_safe(0);", new = "        /* retain previous state */", fail = "FAIL PC-98 route restoration" },
-  { id = "gfx2_pc98_fallback", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "g_backend == DISPLAY_FALLBACK_BACKEND", new = "false", fail = "FAIL PC-98 parent" },
+  { id = "gfx2_pc98_fallback", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "g_backend == DISPLAY_FALLBACK_BACKEND", new = "false", fail = "FAIL PC-98 parent restoration: unexpected page, STOP or child pixels" },
   { id = "gfx2_pc98_screen_skip", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/surface.c", old = "role != GFX2_ROLE_CLIENT && role != GFX2_ROLE_DRAW", new = "role != GFX2_ROLE_CLIENT", fail = "FAIL PC-98 DRAW binding" },
   { id = "gfx2_pc98_fixed_scan", config = "pc98", when = "after_build", replace = "sys/platform/pc98/gfx_selector.c", old = "pc98_sync, .fixed_scan = true", new = "pc98_sync, .fixed_scan = false", fail = "FAIL PC-98 native modes" },
   { id = "gfx2_pc98_missing_native", config = "pc98", when = "after_build", replace = "sys/platform/pc98/video/backend_pc98.c", old = ".native_ops = &pc98_native_ops", new = ".native_ops = NULL", fail = "FAIL PC-98 DRAW binding: NOSYS with zero allocations and unchanged display" },
@@ -10314,7 +10315,7 @@ mutations = [
   { id = "gfx2_pc98_wrong_restore_page", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "if (gfx2_commit_bound(b, (GXRect){0, 0, all.w, all.h})) goto failed_binding;", new = "if (gfx2_commit_bound(b, (GXRect){0, 0, all.w, all.h})) goto failed_binding;\n        gfx_display_page = 0;\n        display_flip_pages(gfx_display_page, gfx_display_page ^ 1);", fail = "FAIL PC-98 parent restoration" },
   { id = "gfx2_pc98_restore_only_dirty", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "        goto failed_binding;\n    gfx2_dirty_mark(b, &all);", new = "        goto failed_binding;\n    /* commit only pending damage */", fail = "FAIL PC-98 parent restoration" },
   { id = "gfx2_pc98_display_lease", config = "pc98", when = "after_build", replace = "sys/kern/exec/lease.c", old = "source->role == LEDGER_ROLE_DISPLAY && exec_surface_planar_bound()", new = "source->role == LEDGER_ROLE_DISPLAY && !exec_surface_planar_bound()", fail = "FAIL PC-98 parent lease" },
-  { id = "gfx2_pc98_double_shutdown", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "if (g_backend && g_backend->shutdown) g_backend->shutdown();", new = "if (g_backend && g_backend->shutdown) g_backend->shutdown();\n    if (g_backend && g_backend->shutdown) g_backend->shutdown();", fail = "FAIL PC-98 shutdown pages" },
+  { id = "gfx2_pc98_double_shutdown", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_core_shutdown.inc", old = "if (g_backend && g_backend->shutdown) g_backend->shutdown();", new = "if (g_backend && g_backend->shutdown) g_backend->shutdown();\n    if (g_backend && g_backend->shutdown) g_backend->shutdown();", fail = "FAIL PC-98 shutdown pages: gfx_leave_for" },
 ]
 
 [[check]]
@@ -19074,11 +19075,11 @@ expect = "端子ごとの表示と別 head の推奨行を確認。丸め・接�
 limits = "GeForce のホスト模型。シェル起動、出力全体の整形、実機の信号は対象外。"
 gates = ["push", "main"]
 mutations = [
-  { id = "gf_pick_floor", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/modekey.c", old = "m.refresh_mhz + 500", new = "m.refresh_mhz", fail = "FAIL GF user mode" },
+  { id = "gf_pick_floor", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/modekey.c", old = "m.refresh_mhz + 500", new = "m.refresh_mhz", fail = "FAIL GF user mode 0 set 16: gfxmode: not in the mode list of this device and monitor" },
   { id = "gf_timeout_seen", config = "pc98", when = "after_build", replace = "userland/system/gfxmodes.c", old = "key < 0 ? 12", new = "key < 0 ? 10", fail = "FAIL GF user mode" },
-  { id = "gf_user_depth", config = "pc98", when = "after_build", replace = "userland/system/gfxmodes.c", old = "{4, 8, 16, 32}", new = "{4, 8, 32, 16}", fail = "FAIL GF user mode" },
+  { id = "gf_user_depth", config = "pc98", when = "after_build", replace = "userland/system/gfxmodes.c", old = "{4, 8, 16, 32}", new = "{4, 8, 32, 16}", fail = "FAIL GF user mode 0 set 16: gfxmode: saved 640x480-32bpp@60 (the GUI uses it from its next start)" },
   { id = "gf_user_polarity", config = "pc98", when = "after_build", replace = "userland/system/gfxmodes.c", old = " && m->flags == home->flags", new = " && 1", fail = "FAIL GF user mode" },
-  { id = "gf_user_close", config = "pc98", when = "after_build", replace = "userland/system/gfxmodes.c", old = "close_rc = gfx2_draw_close(g);", new = "if (!rc) close_rc = gfx2_draw_close(g);", fail = "FAIL GF user mode" },
+  { id = "gf_user_close", config = "pc98", when = "after_build", replace = "userland/system/gfxmodes.c", old = "close_rc = gfx2_draw_close(g);", new = "if (!rc) close_rc = gfx2_draw_close(g);", fail = "FAIL GF user mode 0 test 800x600 16 60: selected mode 8" },
 ]
 
 [[check]]
@@ -19344,7 +19345,7 @@ id = "lan_nic_fg"
 spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "G1 の実装で設計者が決めたこと (2026-12-19、設計者 astra)" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/net/link.c", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/nic_rx.c", "tests/support/fixtures/lan_link_fg_host.c", "tests/support/fixtures/lan_link_ready.c", "tests/support/fixtures/lan_idle_backlog.c", "sys/kern/idle_work.c", "sys/kern/idle_work.h", "userland/shell/rshell_lan.c", "sys/net/link.h", "sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/include/nic_driver_contract.h", "sys/include/ktime_contract.h", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
+sources = ["tests/support/fixtures/fail.h", "sys/net/link.c", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/nic_rx.c", "tests/support/fixtures/lan_link_fg_host.c", "tests/support/fixtures/lan_link_ready.c", "tests/support/fixtures/lan_idle_backlog.c", "sys/kern/idle_work.c", "sys/kern/idle_work.h", "userland/shell/rshell_lan.c", "sys/net/link.h", "sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/include/nic_driver_contract.h", "sys/include/ktime_contract.h", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -19352,20 +19353,20 @@ expect = "2 秒かかるホストの仕事は「処理中」の返事で待ち�
 limits = "実 NIC dispatch と RX 予算。時刻、link の仕事と装置は模型"
 gates = ["push", "main"]
 mutations = [
-    { id = "probe_after_silence", config = "local", when = "after_build", replace = "sys/net/link.h", old = "#define LINK_PROBE_TICKS    40 ", new = "#define LINK_PROBE_TICKS    100 ", fail = "foreground link mismatch" },
-    { id = "skip_fg_deadline", config = "local", when = "after_build", replace = "sys/net/link.c", old = "worked |= link_deadline_step(LINK_ONE);", new = "(void)0;", fail = "foreground link mismatch" },
-    { id = "refusal_hides_rx", config = "local", when = "after_build", replace = "sys/net/link.c", old = "if (net_rx_queued(NET_RX_LINK) || link_deadline_step", new = "if (link_deadline_step", fail = "foreground link mismatch" },
-    { id = "tx_wait_spins", config = "local", when = "after_build", replace = "sys/net/link.c", old = "!tx_refused && link_tx_pending()", new = "link_tx_pending()", fail = "foreground link mismatch" },
-    { id = "notify_wait_spins", config = "local", when = "after_build", replace = "sys/net/link.c", old = "if (notify == IO_MORE)", new = "if (notify < 0 || notify == IO_MORE)", fail = "foreground link mismatch" },
-    { id = "close_ack_lost", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "e->rel_want_ack = e->want_ack;", new = "e->rel_want_ack = 0;", fail = "foreground link mismatch" },
-    { id = "refused_release_dropped", config = "local", when = "after_build", replace = "sys/net/link.c", old = "0, 0, e->rel_rid, 0, 0)) return -1;\n                e->rel_due = 0;", new = "0, 0, e->rel_rid, 0, 0)) {}\n                e->rel_due = 0;", fail = "foreground link mismatch" },
-    { id = "release_slot_reused", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "if (link_h[i].rel_pending) { busy_rel = 1; continue; }", new = "if (0) { busy_rel = 1; continue; }", fail = "foreground link mismatch" },
-    { id = "close_without_tx", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "link_tx_kick(); /* close: ACK then RELEASE now */", new = "(void)0;", fail = "foreground link mismatch" },
-    { id = "read_without_window", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "if (n == 0) { link_window_now(e); LINK_IRQ_RESTORE(f); return OS32_ERR_AGAIN; }", new = "if (n == 0) { LINK_IRQ_RESTORE(f); return OS32_ERR_AGAIN; }", fail = "foreground link mismatch" },
+    { id = "probe_after_silence", config = "local", when = "after_build", replace = "sys/net/link.h", old = "#define LINK_PROBE_TICKS    40 ", new = "#define LINK_PROBE_TICKS    100 ", fail = "FAIL link_host_status(h, 0, 0, 1) == OS32_ERR_AGAIN" },
+    { id = "skip_fg_deadline", config = "local", when = "after_build", replace = "sys/net/link.c", old = "worked |= link_deadline_step(LINK_ONE);", new = "(void)0;", fail = "FAIL e->state == LINK_H_STALE && link_host_status(h, 0, 0, 1) == OS32_ERR_HOSTDOWN" },
+    { id = "refusal_hides_rx", config = "local", when = "after_build", replace = "sys/net/link.c", old = "if (net_rx_queued(NET_RX_LINK) || link_deadline_step", new = "if (link_deadline_step", fail = "FAIL link_dispatch_fg(1) == IO_MORE && sent == before && net_rx_queued(NET_RX_LINK) == 1" },
+    { id = "tx_wait_spins", config = "local", when = "after_build", replace = "sys/net/link.c", old = "!tx_refused && link_tx_pending()", new = "link_tx_pending()", fail = "FAIL link_dispatch_fg(1) == IO_WAIT && sent == before && e->rel_due" },
+    { id = "notify_wait_spins", config = "local", when = "after_build", replace = "sys/net/link.c", old = "if (notify == IO_MORE)", new = "if (notify < 0 || notify == IO_MORE)", fail = "FAIL link_dispatch_fg(1) == IO_WAIT" },
+    { id = "close_ack_lost", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "e->rel_want_ack = e->want_ack;", new = "e->rel_want_ack = 0;", fail = "FAIL sent == before && e->rel_pending && e->rel_due && e->rel_want_ack" },
+    { id = "refused_release_dropped", config = "local", when = "after_build", replace = "sys/net/link.c", old = "0, 0, e->rel_rid, 0, 0)) return -1;\n                e->rel_due = 0;", new = "0, 0, e->rel_rid, 0, 0)) {}\n                e->rel_due = 0;", fail = "FAIL sent == before + 1 && e->rel_due" },
+    { id = "release_slot_reused", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "if (link_h[i].rel_pending) { busy_rel = 1; continue; }", new = "if (0) { busy_rel = 1; continue; }", fail = "FAIL h >= 0" },
+    { id = "close_without_tx", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "link_tx_kick(); /* close: ACK then RELEASE now */", new = "(void)0;", fail = "FAIL sent > before && last_op == LINK_OP_RELEASE && !link_h[h].rel_due" },
+    { id = "read_without_window", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "if (n == 0) { link_window_now(e); LINK_IRQ_RESTORE(f); return OS32_ERR_AGAIN; }", new = "if (n == 0) { LINK_IRQ_RESTORE(f); return OS32_ERR_AGAIN; }", fail = "FAIL sent == before_window + 1 && last_op == LINK_OP_WINDOW" },
     { id = "sleep_with_backlog", config = "local", when = "after_build", replace = "sys/kern/idle_work.c", old = "if (!net_rx_recent(NET_RX_ACTIVE_MS) && !net_link_backlog()) {", new = "if (!net_rx_recent(NET_RX_ACTIVE_MS)) {", fail = "idle backlog mismatch at observation 2" },
     { id = "backlog_hidden", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "int backlog = bound && link_backlog;", new = "int backlog = 0;", fail = "NIC dispatch mismatch at observation 63" },
-    { id = "silent_late_agent", config = "local", when = "after_build", replace = "sys/net/link.c", old = "if (!link_hs_due && since(link_hs_tick) >=", new = "if (!link_hello_idle && !link_hs_due && since(link_hs_tick) >=", fail = "foreground link mismatch" },
-    { id = "skip_fg_retry_timer", config = "local", when = "after_build", replace = "sys/net/link.c", old = "worked |= link_timer_step(LINK_ONE);", new = "(void)0;", fail = "foreground link mismatch" },
+    { id = "silent_late_agent", config = "local", when = "after_build", replace = "sys/net/link.c", old = "if (!link_hs_due && since(link_hs_tick) >=", new = "if (!link_hello_idle && !link_hs_due && since(link_hs_tick) >=", fail = "FAIL sent > before && last_op == LINK_OP_HELLO" },
+    { id = "skip_fg_retry_timer", config = "local", when = "after_build", replace = "sys/net/link.c", old = "worked |= link_timer_step(LINK_ONE);", new = "(void)0;", fail = "FAIL sent == 2 && last_op == LINK_OP_HELLO" },
     { id = "local_ne2k_expired_backlog", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "shared_unit_taken || !io_slice_take(slice)", new = "shared_unit_taken || (!io_slice_take(slice) && !nic.rx_backlog)", fail = "NE2K shared unit mismatch at observation 35" },
     { id = "local_shared_first_strict", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "else rx_work_from_slice(&b, slice);", new = "else { rx_work_from_slice(&b, slice); b.used = 1; }", fail = "NIC dispatch mismatch at observation 34" },
     { id = "local_four_gem_slots", config = "local", when = "after_build", replace = "sys/platform/powermac/nic_gem.c", old = "GEM_RX_SLOTS 23u", new = "GEM_RX_SLOTS 4u", fail = "NIC dispatch mismatch at observation 44" },

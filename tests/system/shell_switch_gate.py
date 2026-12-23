@@ -27,8 +27,7 @@ def verify(config):
                     "-o", exe], check=True)
     rc = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", exe], timeout=10).returncode
     if rc:
-        raise Failure({1: "shell owner request rejected", 2: "switch request consumed twice",
-                       3: "selected shell changed", 4: "invalid switch accepted"}.get(rc, f"probe rc={rc}"))
+        raise Failure(f"probe rc={rc}")
 
 
 if __name__ == "__main__":

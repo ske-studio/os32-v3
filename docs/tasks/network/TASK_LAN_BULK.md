@@ -1,6 +1,6 @@
 # TASK_LAN_BULK — LAN の一括転送 (link の新しい op、/host の LAN 経路を link へ一本化)
 
-> 状態: **実装中 (2026-12-20)** — G1・H2・H2n・H3・E-cap・Cw と縮めの段 1a は main (8c9d04d04・8ec208f9c・4e4d7b5cb・c54e0c7ce・dece9f82e・b6f1c6e1c・1a950e2fa)。段 1a は実機 Ra266 で速さと計算の後の再開を確認。次は縮めの残りの段 (os32powerpc、PowerMac の実パレットの後)。詳細設計は [LAN_BULK_DESIGN](../../decisions/network/LAN_BULK_DESIGN.md)。
+> 状態: **受入完了・実機確認待ち (2026-12-24)** — 通信の形を [LAN_STREAM_DESIGN](../../decisions/network/LAN_STREAM_DESIGN.md) に作り替えて main に入れた (aedd1d7cc)。実機 Ra266 でメモリへ読む 4 MiB が 10.61 MB/s となり、目標の 8.75 MB/s に届いた。NP21/W で LAN とシリアルの /host の読み書き、ホストの道具を止めた時の戻りも合格。速さのための追加の段は行わない。実機で残るのは、版を戻す順と PowerMac。
 > 完了の基準: 詳細設計 §9 の受入に合格する。
 > 上位: [TASK_NET_HOSTSVC](TASK_NET_HOSTSVC.md) (§0 の「link と SFS の 2 本を共存し、最後は 1 本を目指す」はこの票の決定で 1 本に寄せる)。Tier との口は [TASK_IO_TIER](../v3/TASK_IO_TIER.md)。
 
@@ -32,5 +32,5 @@
 | 0・A・B1・B2・C・K・E0a・G・H1・E0b・E0c | main (3c7a2448a〜f2851126e) |
 | G1・H2・H2n・H3 | main |
 | 縮め (2026-12-20) の段 1a・1b・2 | main (1a950e2fa、88f678a37) |
-| 段 3・4a | os32powerpc の PR (E-cap は段 4a で取り下げ) |
-| 段 4b・5〜8 | 未着手 |
+| 段 3〜4b・7・7b・8a | main (6d4f96856、f7167b1bd ほか。E-cap は段 4a で取り下げ) |
+| LAN_STREAM の段 0〜4 (残りの段を置き換えた) | main (aedd1d7cc) |

@@ -3,6 +3,7 @@
 #include "sys/net/nic_rx.h"
 #include "sys/net/rx_work.h"
 #include "io.h"
+#include "fail.h"
 
 unsigned model_if = 1;
 static u32 now, sent, mailbox;
@@ -81,7 +82,7 @@ static void foreground(void)
     link_dispatch_fg(1);
 }
 
-#define CHECK(x) do { if (!(x)) return __LINE__; } while (0)
+#define CHECK(x) FAIL_IF(!(x), #x)
 enum delivery { ADVANCE, SILENT, OLD_EPOCH, OTHER_RID, DUPLICATE };
 
 static void fresh_session(void)

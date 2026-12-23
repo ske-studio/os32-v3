@@ -15,4 +15,6 @@ description: 試験の期待の出所 (basis) を設計に結び、ソースの�
 
 登録を `python3 -B -m tests.infra.ci lint` で照合し、`python3 -B -m tests.infra.ci run --check <id> --mutate` で正常対照と各変異の検出を確認する。機能実装の再開後は、触る契約の検査を同じ変更で足す。
 
+新しい C の台と追加の失敗は `tests/support/fixtures/fail.h` の `FAIL("名前")`・`FAIL_IF(条件, "名前")` を使う。変異の `fail` は `FAIL 名前` と行末まで書く。番号の末尾は次の数字に続けて一致しない。台を共有する全検査の `sources` にヘッダを足し、共有先も `--mutate` で確かめる。番号の表や番号の期待を減らしたら `python3 -B -m tests.infra.ci lint --update-legacy-codes` で `tests/legacy_codes.toml` を作り直し、減った分だけの差か確かめる。
+
 物理番地の定数や欄を足した時は、`tests/infra/p2v.py` の `PHYS_MACROS` (定数名) または `observe` 内の `refs` と照合する名前の集合 (欄名) にも足す。

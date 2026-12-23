@@ -73,7 +73,6 @@ def probe(flags, *, extra_sources=(), output=None):
                        40: "registered backing lookup", 33: "CD error mapping", 34: "ISO transfer bounds", 35: "CD replacement",
                        36: "initial PVD retry", 37: "FD media identity",
                        38: "pending PVD refresh", 39: "bounded media retry",
-                       64: "loop ISO", 65: "flat capacity", 66: "RAW geometry",
                        41: "PVD volume bounds", 43: "mounted hd0 root LBA",
                        22: "foreground session attach", 23: "foreground pinned unmount",
                        24: "stale loop I/O", 25: "foreground session reuse",

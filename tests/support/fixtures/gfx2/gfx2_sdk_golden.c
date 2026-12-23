@@ -102,7 +102,7 @@ static void kcg(void)
               gfx2_draw_kcg_utf8(d,1,1,"Aあ",s,fg,s == 1 ? &bg : NULL) == 24*s,"KCG draw");
         if (s == 2)
             check(queue.count == 3 && queue.ops[1].pitch == s &&
-                  queue.ops[2].pitch == 2*s,"FAIL KCG pitch");
+                  queue.ops[2].pitch == 2*s,"FAIL KCG pitch\n");
         check(!gfx2_draw_get(d,box,got,50),"KCG read");
         for (int y=0;y<34;y++)
             for (int x=0;x<50;x++) {
@@ -112,7 +112,7 @@ static void kcg(void)
                     if (bits[bit/8] & (0x80 >> (bit&7))) want = 7;
                     else if (s == 1) want = 2;
                 }
-                check(got[y][x] == want,"FAIL KCG pixels");
+                check(got[y][x] == want,"FAIL KCG pixels\n");
             }
     }
     check(!gfx2_draw_free(d),"free KCG");
@@ -133,10 +133,10 @@ static void sprite(void)
           !gfx2_draw_free(src),"sprite snapshot");
     check(!gfx2_draw_put(d,box,background,8) && !gfx2_draw_sprite_save(d,3,0,spr) &&
           !gfx2_draw_sprite_put(d,3,0,spr) && !gfx2_draw_get(d,box,got,8) &&
-          !memcmp(got,drawn,sizeof(got)),"FAIL sprite pixels");
+          !memcmp(got,drawn,sizeof(got)),"FAIL sprite pixels\n");
     check(!gfx2_draw_fill(d,box,(GXColor){GX_COLOR_INDEX,0}) &&
           !gfx2_draw_sprite_restore(d,3,0,spr) && !gfx2_draw_get(d,box,got,8) &&
-          !memcmp(got,background,sizeof(got)),"FAIL sprite restore");
+          !memcmp(got,background,sizeof(got)),"FAIL sprite restore\n");
     check(!gfx2_draw_sprite_free(spr) && !gfx2_draw_free(d),"free sprite");
 }
 
@@ -169,9 +169,9 @@ static void rotate(void)
                 int col=x-cx+1;
                 int want=y>=80 && y<=81 && col>=0 && col<3 ? cases[i].want[3*(y-80)+col] : 15;
                 if (!i && x==cx && y==81) want=14;
-                if (pass) check(front(x,y)==want,"FAIL rotation front");
+                if (pass) check(front(x,y)==want,"FAIL rotation front\n");
                 else check(!!(dirty[y*((screen.desc.w+7)/8)+x/8] & (128>>(x%8))) ==
-                           (want!=15),"FAIL rotation dirty");
+                           (want!=15),"FAIL rotation dirty\n");
             }
         }
     }
@@ -199,7 +199,7 @@ static void canvas200(void)
         for (int x=0;x<w;x++) {
             int sx=x*640/w, sy=y*200/h;
             int edge=(sx==0 || sx==639) && (sy==0 || sy==199);
-            check(front(x,y)==(edge ? 1+(sx==639)+2*(sy==199) : 7),"FAIL canvas front");
+            check(front(x,y)==(edge ? 1+(sx==639)+2*(sy==199) : 7),"FAIL canvas front\n");
         }
     }
     check(!gfx2_draw_free(s),"free canvas");
@@ -222,7 +222,7 @@ static void raster(void)
               !gfx2_draw_raster_present(r,pass ? NULL : s),"raster present");
         for (int y=line-1;y<=line+2;y++)
             for (int x=0;x<w;x++)
-                check(front(x,y)==(y<line ? 1 : y==line ? 2 : 3),"FAIL raster front");
+                check(front(x,y)==(y<line ? 1 : y==line ? 2 : 3),"FAIL raster front\n");
     }
     check(!gfx2_draw_raster_close(r) && !gfx2_draw_free(s),"free raster");
 }
@@ -251,18 +251,18 @@ static void tiles(GXSurface *dst)
             tilemap_compose_scroll();
             check(queue.count && queue.ops[0].op == GFX2_OP_COPY &&
                   queue.ops[0].src == dst->desc.sid && queue.ops[0].dst == dst->desc.sid,
-                  "FAIL tile copy");
+                  "FAIL tile copy\n");
         }
         tilemap_present();
         if (dst != &screen) {
             /* Readback itself flushes, so check completion before reading. */
-            check(!queue.count,"FAIL tile flush");
+            check(!queue.count,"FAIL tile flush\n");
             check(!gfx2_draw_get(dst,(GXRect){0,16,32,16},got,32),"tile read");
         }
         for (int y=0;y<16;y++)
             for (int x=0;x<32;x++) {
                 unsigned pixel=dst == &screen ? front(x,y+16) : got[y][x];
-                check(pixel == 1+step+x/16,"FAIL tile pixels");
+                check(pixel == 1+step+x/16,"FAIL tile pixels\n");
             }
     }
     tilemap_shutdown();
