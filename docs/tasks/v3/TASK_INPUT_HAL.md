@@ -1,6 +1,6 @@
 # TASK_INPUT_HAL — 入力の HAL と USB HID の共通化
 
-> 状態: **受入待ち (2026-12-18)** — 本票の実装の段は全部 main (W[1]〜W[4]・S3x、M5〜M7・S4・S4i、7b・A0y・7c・7d、A0z (KAPI v92)、G の初段、U2-x0/p0 と U2 第1/2段、6b、E-x1〜3、A、E-p 26bcd3cab、L 2461355de・2c0659a34、UART 404783b99)。PowerMac の USB は共通 in2 に接続済みで独占も公開済み。残りは G/R の受入の照合、PC-98 の S4 取消と G4 の実機の確認 (受入記録へ追記)、dead key の仕様と試験の確定 (持越し台帳)。後続のパッドは P2e (in2_test、958f6a353・b30101ea7) まで main で、P3〜P5 は本票の受入と別に続ける。詳細は [INPUT_HAL_DESIGN](../../decisions/INPUT_HAL_DESIGN.md)。
+> 状態: **受入待ち (2026-12-18)** — 本票の実装の段は全部 main (W[1]〜W[4]・S3x、M5〜M7・S4・S4i、7b・A0y・7c・7d、A0z (KAPI v92)、G の初段、U2-x0/p0 と U2 第1/2段、6b、E-x1〜3、A、E-p 26bcd3cab、L 2461355de・2c0659a34、UART 404783b99)。PowerMac の USB は共通 in2 に接続済みで独占も公開済み。残りは G/R の受入の照合、PC-98 の S4 取消と G4 の実機の確認 (受入記録へ追記)、dead key の仕様と試験の確定 (§3)。後続のパッドは P2e (in2_test、958f6a353・b30101ea7) まで main で、P3〜P5 は本票の受入と別に続ける。詳細は [INPUT_HAL_DESIGN](../../decisions/INPUT_HAL_DESIGN.md)。
 > 関係: 票 TASK_AV_HAL (入力の in2・XInput)、票 TASK_ARCH_CTX (実行文脈)、PowerPC の P3 (LAN の SH) はこの票の 1p・1a・1b・4c を前提にする。
 
 ## 0. ユーザー決定 (2026-11-14〜15)
@@ -37,3 +37,10 @@
 | PowerPC H-usbp〜S3b・5e 相当 | USB usage から共通の鍵盤入力・ポインタへの経路は main (`d84eb462a`・`d5d94a630`・`fa8808a9f`)。LAN 入力の優先を維持。旧段ごとの完了記録と G4 実機受入は未確認。 |
 | A | IME の取得と機種別 keymap 登録は main `3b09723ee`・`83f6e0d94`。 |
 | E・L | E-x1〜3 のコマンド中断は main `3c5e5b066`・`23902a16f`。L の PC-98 CUI UART は F9(d) に従い、IRQ4 の受信時に前景・世代・表で ETX を一度評価する。FEP 取消を優先し、中断は EOI 後の非 V86・CPL3 復帰点で消費する。E-p (PowerMac の Ctrl+C・Cmd+. の世代付きの中断) と L の PC-98 UART・両機種の GUI の注入は int-hal-r2 で着地 (LAN と PowerMac の ESCC は別)。 |
+
+## 3. 残り (試験でない物、2026-12-23 に持越し台帳から)
+
+| ID | 残り | いつ・条件 |
+|---|---|---|
+| INPUT-KM-DEAD | accent/dead key の保留状態と合成の実装・試験。既定の PC-98 の表に accent は無く、延期中は dead/accent を登録・交換で拒否する (PM 決定) | [INPUT_KEYMAP_DESIGN](../../decisions/INPUT_KEYMAP_DESIGN.md) H0b の W/S3 で所有者・世代・flush と試験を確定し、拒否を解く前に確かめる |
+| GUI-TERM-CTRL | GUI の端末 (t5a_display の inject.rs の from_key) は制御キーのうち RETURN・BS・TAB だけを子へ注ぐ。Ctrl+C は窓までは KEY で届く (pc98emu req103) が、端末で走る子を止められなかった | 端末の入力の段。§2 の L の「GUI の注入」が入った後の動きを見てから直し、端末で走る子が Ctrl+C で止まる事を確かめる |

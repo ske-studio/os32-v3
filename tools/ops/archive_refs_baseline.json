@@ -28,8 +28,6 @@
  "sys/kern/exec/appslot.c": 1,
  "sys/kern/exec/launch.c": 1,
  "sys/kern/exec/ring3_str.h": 1,
- "sys/kern/init/sysconfig.c": 1,
- "sys/kern/init/sysconfig.h": 1,
  "sys/kern/kdebug/kselftest/pool_model.inc": 1,
  "sys/kern/mm/paging.c": 2,
  "sys/kern/mm/paging.h": 2,

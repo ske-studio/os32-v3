@@ -57,7 +57,7 @@ int gfx2_draw_raster_present(GXRaster *t,GXSurface *src)
     struct gfx2_fmt_info info;
     u32 palette[256], logical[256], n, mapped[256];
     rc = gfx2_fmt_info(fmt,&info);
-    if (!rc) rc = gx_palette_read(g,palette,&n);
+    if (!rc) rc = gx_index_palette(g,fmt,palette,&n);
     if (rc) return rc;
     memcpy(logical,palette,n*sizeof(*palette));
     for (int i=0; i<t->count; i++)

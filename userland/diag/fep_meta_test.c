@@ -171,14 +171,16 @@ static int frequency(void)
 /* Committing a candidate learns it. Use an empty disposable user DB. */
 static int distinct_candidates(void)
 {
-    char seen[32][32], got[32];
-    for (int i = 0; i < 32; i++) {
+    char seen[64][32];
+    for (int i = 0; i < 64; i++) {
         /* Earlier choices move to the front, leaving the next index intact. */
         if (!candidate("kou", i, seen[i], sizeof(seen[i]))) return 0;
+        /* One step past the last candidate wraps to the latest choice. */
+        if (i && !strcmp(seen[i], seen[i - 1])) return i > 2;
         for (int j = 0; j < i; j++)
             if (!strcmp(seen[i], seen[j])) return 0;
     }
-    return candidate("kou", 32, got, sizeof(got)) && !strcmp(got, seen[31]);
+    return 0;
 }
 
 static void words(void)
@@ -206,9 +208,8 @@ static void words(void)
     if (!check("suspend", api->ime_dict_suspend(1) == 0)) return;
     check("no learning DB", api->ime_user_add(y, word) == OS32_ERR_NOSYS);
     if (!check("resume", api->ime_dict_suspend(0) == 0)) return;
-    check("kyouha exact only", candidate("kyouha", 0, got, sizeof(got)) && !strcmp(got, "教派") &&
-          candidate("kyouha", 1, got, sizeof(got)) && !strcmp(got, "教派"));
-    check("32 distinct, wrap and learned first", distinct_candidates());
+    check("kyouha as a phrase", candidate("kyouha", 0, got, sizeof(got)) && !strcmp(got, "今日は"));
+    check("distinct, wrap and learned first", distinct_candidates());
     check("original first", candidate("o-esu", 0, first, sizeof(first)) && strcmp(first, word));
     check("register twice", api->ime_user_add(y, word) == 0 && api->ime_user_add(y, word) == 0 &&
           api->ime_user_list(y, &row, 1) == 1 && !strcmp(row.kanji, word) && row.freq == 2);

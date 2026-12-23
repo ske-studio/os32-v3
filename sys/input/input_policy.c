@@ -628,6 +628,16 @@ static int capture_terminal(const KmKey *key, u16 map, u16 mods,
             }
         }
     }
+#if OS32_HOOK_IME
+    /* An Escape during composition belongs to the ordinary FEP key queue. */
+    if (action == KBD_POLICY_ACTION_CANCEL_LINE && dst.context == INPUT_CONTEXT_LINE_EDIT &&
+        result->kind == KM_CHAR && result->sym == 0x1b) {
+        KbdPolicyImeSnapshot ime;
+        input_ime_snapshot(&ime);
+        if (ime.active && ime.owner == dst.owner && ime.exec_gen == dst.exec_gen &&
+            ime.command_gen == dst.command_gen) return 0;
+    }
+#endif
     if (action == KBD_POLICY_ACTION_INTERRUPT) {
         if (!(dst.flags & INPUT_CONTEXT_ISIG)) return 0;
         if (running) return input_interrupt_capture(&dst, action) == 0;

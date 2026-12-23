@@ -18,7 +18,7 @@
 | §5 timer IRQ、確定 C3 | IRQ は起床の印だけ立てる。guest 復帰前の通常文脈で C 模型の Count、CSM の FIFO 追加、PIC 経由の仮想 IRQ12 判定を行う。V0 で PCM IRQ との共存を資料確認し、CS4231 I20/I21 の次期限→PIT one-shot の順。双方不可なら 100 Hz 制限をユーザーに諮る。 | V0・V1 |
 | §6 装置選択、段 F | MML と旧 snd_engine の SOFT 経路を廃止（AV §7-6）。FM 検出を V86 の FM_SOFT の既定に使う。snd.fm=auto/hw/soft/none と chip 能力・空きに従う。既定要求 OPN では OPN/OPNA 実機を HW で取得し、無ければ PCM を取れる Pentium 以上で SOFT。選択不能・BUSY は FM 無し（読み FF、書き捨て）。HW の取得者だけが実ポートを使い、往復でリセットする。 | V2・chip 選択側 |
 | §6 trap・bank、段 G | FM_SOFT の間は 0188h–018Fh と A460h を bitmap で拒否し、観測より先に捕捉。幅 2/4 は連続 byte 順、bank 別 latch、奇数 port は FF/書き捨て。A460h は 70h＋bit0、bit0=0 は bank1 を隠す。実 IRQ12 は開かない。アプリが FIFO を drain して voice に渡す。 | V1・V2・V86 アプリ |
-| §7 大きさ・移植性 | 合成器のカーネル常駐量は 0、合成で IRQ stack を使わない。state・RAM・波形・scratch はアプリのメモリとして見積もる。PC-98 固有の trap は platform/pc98/legacy/ に置く。 | L2・V2 |
+| §7 大きさ・移植性 | 合成器の核はカーネルに常駐せず (カーネルの使い手は最初に使う時に /boot/opna.mod を読む、[OPNA_MODULE_DESIGN](OPNA_MODULE_DESIGN.md))、合成で IRQ stack を使わない。state・RAM・波形・scratch はアプリのメモリとして見積もる。PC-98 固有の trap は platform/pc98/legacy/ に置く。 | L2・V2 |
 | §8 段 D のビルド | i686-os32-mod.json と build/synth-module.mk の計画をユーザー用 Rust staticlib target と build/os32snd.mk に置換。core/compiler_builtins も同じ target。C 規則は profile の char/enum 旗、order-only の ABI_CONTRACT_ORDER、対象 object の一覧登録を継承し、check-type-contract を通す。 | L5 |
 | §8 段 E | 段を削除。synth_service・synth_samples・synth_module・synth_body・pcm_source.inc・CS4231 への専用接点を設けない。L2 がユーザーの波形 cache をアプリ文脈で検査して読み、アプリ寿命で保持する。リズム素材は同梱せず、未指定ならリズムだけ無音。 | L2 |
 | §9 受入、段 H | synth.mod の load/unload・内部 token・専用 PCM の占有試験を外す。元 C++ との差分を残し、以下の adapter・V86 の試験を加える。 | H・AV §13 |
@@ -147,7 +147,7 @@ FM_SOFT の間は 0188h–018Fh と A460h を捕捉し、幅 2/4 を連続 byte 
 
 ## 7. 大きさ・移植性
 
-合成器のカーネル常駐量は 0。アプリが state、256 KiB の ADPCM RAM、波形、scratch を所有する。合成は IRQ stack を使わない。PC-98 固有の trap は platform/pc98/legacy/ に置く。共有像とアプリ別の頁予算は [SNDL_LOAD_DESIGN](SNDL_LOAD_DESIGN.md) §3 を参照。
+合成器の核はカーネルに常駐せず (カーネルの使い手は最初に使う時に /boot/opna.mod を読む、[OPNA_MODULE_DESIGN](OPNA_MODULE_DESIGN.md))。アプリが state、256 KiB の ADPCM RAM、波形、scratch を所有する。合成は IRQ stack を使わない。PC-98 固有の trap は platform/pc98/legacy/ に置く。共有像とアプリ別の頁予算は [SNDL_LOAD_DESIGN](SNDL_LOAD_DESIGN.md) §3 を参照。
 
 ## 8. ファイルごとの変更一覧・実装順
 
@@ -183,9 +183,7 @@ r3 のレビューで、同期 read と pump の二重適用、リズム波形�
 
 ### PC-98 カーネル用 OPNA のリンク検証
 
-PC-98 はユーザー用 PIC と別に i386 静的再配置の整数版を組み、区間合成の入口をリンクして容量を測る。起動時の呼び出しや状態の確保は行わない。
-取り込んだ合成コードと整数 helper は 386 で動作し、最終 ELF に未解決記号を残さない。panic は機種側で診断を表示して停止する。SDK、newlib、libgcc とユーザー用 panic はカーネルのリンク入力に含めない。
-配布時は本節のカーネルと生成表にも §8 の fmgen の条件を適用する。
+i386 静的再配置の整数版は部品 opna.mod に入れ、整数だけ・386 まで・未解決なしを部品の ELF で確かめる ([OPNA_MODULE_DESIGN](OPNA_MODULE_DESIGN.md) §3・§5)。配布時は本節の部品と生成表にも §8 の fmgen の条件を適用する。
 
 ## ソフト OPNA 装置のリズムパック
 

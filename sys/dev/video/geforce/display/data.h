@@ -9,7 +9,7 @@
 #define GF4_NEG_V 2U
 #define GF4_INTERLACE 4U
 #define GF4_DBLSCAN 8U
-#define GF4_DATA_VERSION 2U
+#define GF4_DATA_VERSION 3U
 #define GF4_EDID_VERSION 1U
 #define GF4_TV_VERSION 1U
 
@@ -35,11 +35,17 @@ struct gf4_tv_state {
     u32 version,size,norm; u8 enc[64];
     u32 hfilter[4][7],hfilter2[4][7],vfilter[4][7],ptv[14],ctv[38];
 };
+struct gfx_monitor_range {
+    u16 h_min_khz, h_max_khz, v_min_hz, v_max_hz;
+    u32 pixclk_max_khz;
+};
+void gf4_edid_range(const u8 block[128],struct gfx_monitor_range *);
 struct gf4_data_ops {
     u32 version,size;
     i32 (*edid_modes)(const u8 block[128],u32 block_no,struct gf4_edid_state *);
     i32 (*tv_state)(u32 norm,const struct gf4_timing *,struct gf4_tv_state *);
     i32 (*tv_modes)(u32 norm,struct gf4_edid_state *);
+    void (*edid_range)(const u8 block[128],struct gfx_monitor_range *);
 };
 /* DCB entries remain one route each; head_mask carries all allowed heads.
  * These values own no ROM pointers. */

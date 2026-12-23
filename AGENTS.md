@@ -82,6 +82,7 @@ The step-by-step playbooks live under `.claude/skills/<name>/SKILL.md`. They are
 - `os32-realhw-check`: asking the notebook session to check Ra266 items without reimaging (PM).
 - `os32-pm-tick`: the PM's periodic check (PM).
 - `os32-ci-inventory`: CI timing records.
+- `os32-design-fold`: folding stacked addenda of a live design document into one body that matches the code (PM).
 - `os32-archive`: summarizing a finished ticket into `docs/design/` before moving it to `docs/archive/` (PM; policy in [docs/POLICY_ARCHIVE.md](docs/POLICY_ARCHIVE.md)).
 
 ## Authoritative Guidance

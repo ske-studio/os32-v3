@@ -59,6 +59,9 @@ filesystem:
     - host: lib/mucom88/sampl3.muc
       guest: /sys/share/mucom88/sampl3.muc
       tags: [data]
+    - host: lib/ubase/LICENSE
+      guest: /sys/licenses/ubase/LICENSE
+      tags: [programs]
     - host: lib/mucom88/README.OS32
       guest: /sys/licenses/mucom88/README.OS32
       tags: [docs]
@@ -551,6 +554,10 @@ filesystem:
       guest: /bin/cfg.bin
       tags: [base]
     # --- 一般プログラム → /bin/ ---
+    # build/utils-list.mk の命令も次の programs の glob で配布する。
+    - host: LICENSES/utils.txt
+      guest: /sys/licenses/utils.txt
+      tags: [programs]
     - host: "userland/cmds/*.bin"
       guest: /bin/
       type: glob

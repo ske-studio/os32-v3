@@ -17,7 +17,7 @@ int wrap_sys_ls(const char *path, void *cb, void *ctx);
 static int no_window(const char *path, u32 skip, OS32_LsPacket *out) { return OS32_ERR_INVAL; }
 extern int blocks_read, cancel_listing;
 void legacy_cooked_push(u16 entry);
-enum { DATA, EOF_READ, CLOSE_OUT, VERIFY, BAD_SIZE, OPEN_FAIL, READ_FAIL, SHORT_WRITE, CLEANUP_FAIL, COMPLETE };
+enum { DATA, EOF_READ, CLOSE_OUT, VERIFY, BAD_SIZE, OPEN_FAIL, READ_FAIL, SHORT_WRITE, FULL_DISK, CLEANUP_FAIL, COMPLETE };
 static int phase, removed_src, paths, dest_byte, items, cleanup_message, verified_after_close;
 KernelAPI *kapi;
 static int ls_phase, after_verify, request, reads, closes, printed, keys;
@@ -86,6 +86,7 @@ static int write_file(int fd, const void *buf, u32 size)
         echo_size += size;
     }
     if (fd == 2) {
+        if (phase == FULL_DISK) return OS32_ERR_NOSPC;
         if (phase == SHORT_WRITE) return 0;
         dest_byte = *(const u8 *)buf;
     }
@@ -106,9 +107,18 @@ static void *allocate(u32 size) { return size == sizeof(program) ? (void *)&prog
 static void release(void *ptr) {}
 static i32 yield(void) { return 0; }
 static int now(u32 *lo, u32 *hi) { *lo = ++tick; *hi = 0; return 0; }
+static int no_space;
 static void print(u8 attr, const char *fmt, ...)
 {
     ++printed;
+    if (str_eq(fmt, "%s: write failed '%s': %s\n")) {
+        __builtin_va_list args;
+        __builtin_va_start(args, fmt);
+        (void)__builtin_va_arg(args, const char *);
+        (void)__builtin_va_arg(args, const char *);
+        no_space = str_eq(__builtin_va_arg(args, const char *), "No space left on device");
+        __builtin_va_end(args);
+    }
     if (str_eq(fmt, "%s: '%s' and '%s' are the same file\n")) ++same_message;
     if (str_eq(fmt, "%s  ")) ++items;
     if (str_eq(fmt, "%s: cannot remove '%s': %s\n")) {
@@ -124,8 +134,6 @@ static int tty(int fd) { return 1; }
 static int key(void) { request = 1; return ++keys == 1 ? 'y' : 13; }
 static void put(char ch, u8 attr) {}
 int printf(const char *fmt, ...) { ++printed; return 0; }
-void format_size(u32 size, char *buf, int cap) {}
-const char *fs_strerror(int rc) { return "error"; }
 int vfs_same_file(const char *a, const char *b);
 static int compare_files(const char *a, const char *b)
 {
@@ -155,6 +163,7 @@ static int stat_file(const char *path, OS32_Stat *st)
     if (ls_phase == 2) request = 1;
     if (is_dest(path) && dest_byte < 0) return OS32_ERR_NOTFOUND;
     if (phase == CLOSE_OUT && closes == 6) ++verified_after_close;
+    st->st_dev = str_eq(path, "/host") ? 2 : 1;
     st->st_size = is_dest(path) && phase == BAD_SIZE ? 0 : 1;
     if (is_dest(path) && closes == 6) {
         if (phase == VERIFY) request = 1;
@@ -162,7 +171,7 @@ static int stat_file(const char *path, OS32_Stat *st)
     }
     return 0;
 }
-int fs_path_kind(const char *path)
+int __wrap_fs_path_kind(const char *path)
 {
     if (alias_probe) return FS_KIND_FILE;
     ++paths;
@@ -170,13 +179,21 @@ int fs_path_kind(const char *path)
     return path[0] == '/' ? FS_KIND_DIR : FS_KIND_FILE;
 }
 
-const char *get_basename(const char *path)
+int __wrap_fs_join_path(char *out, const char *dir, const char *name)
 {
-    const char *base = path;
-    for (; *path; ++path) if (*path == '/') base = path + 1;
-    return base;
+    if (!str_eq(name, "host")) __builtin_trap();
+    memcpy(out, "/host", 6);
+    return 0;
 }
-int fs_join_path(char *out, const char *dir, const char *name) { __builtin_trap(); }
+
+static int root_list(const char *path, void *cb, void *ctx)
+{
+    DirEntry_Ext e = { .name = "host", .type = OS32_FILE_TYPE_DIR };
+    if (!str_eq(path, "/")) __builtin_trap();
+    ((DirCallback)cb)(&e, ctx);
+    return 0;
+}
+static int make_copy(const char *path) { return str_eq(path, "/copy") ? 0 : -1; }
 static u32 get_tick(void) { return ++tick; }
 
 static int command(int argc, char **argv)
@@ -207,10 +224,14 @@ int probe(void)
     char *recv[] = {"recv", "host:source", "dest"};
     if (start_input()) return 10;
     g_api = kapi = &api;
-    api.sys_ls = wrap_sys_ls;
     api.sys_ls_window = no_window;
-    mount_listing();
     api.get_tick = get_tick;
+    api.sys_ls = root_list;
+    api.sys_mkdir = make_copy;
+    if (do_copy_recursive("/", "/copy") || printed != 1) return 49;
+    printed = 0;
+    api.sys_ls = wrap_sys_ls;
+    mount_listing();
     mount_other_listings();
     alias_probe = 1;
     char *alias[] = {"cp", "/fat/A.TXT", "/fat/a.txt"};
@@ -224,6 +245,7 @@ int probe(void)
             for (phase = DATA; phase <= COMPLETE; ++phase) {
                 dest_byte = existing ? 77 : -1;
                 removed_src = reads = closes = cleanup_message = verified_after_close = 0;
+                no_space = 0;
                 int rc = i == 0 ? sh_run_builtin(cmd_mv, 3, move) :
                          i == 1 ? sh_run_builtin(cmd_cp, 3, copy) :
                          sh_run_builtin(transfer_command, 3, i == 2 ? send : recv);
@@ -231,6 +253,7 @@ int probe(void)
                                phase == COMPLETE ? 0 : SH_STATUS_ERROR;
                 int byte = phase >= OPEN_FAIL && phase < COMPLETE ? 0 : 42;
                 if (!existing && phase != COMPLETE && phase != CLEANUP_FAIL) byte = -1;
+                if (i == 1 && phase == FULL_DISK && !no_space) return 19;
                 if (rc != expected || dest_byte != byte ||
                     removed_src != (i == 0 && phase == COMPLETE) ||
                     closes != (phase == OPEN_FAIL ? 2 : 6) || verified_after_close ||

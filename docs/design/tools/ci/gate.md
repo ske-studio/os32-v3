@@ -133,7 +133,7 @@ push から最後のジョブが終わるまで (run の created_at → 最後�
 
 check の push (static-check の 5 本。どれも「Documents」の手順で落ち、ほかのジョブは通過):
 - 44290719097 (wt/ppc-kapi-fill 1fe0bf26d): `check-docs-tree` — ticket_crosslink 1 / 基準値 0。本物の赤 (枝の文書)
-- 44289493633 (wt/ppc-kapi-fill e7d1fde36): `check-docs-orphans` — docs/tasks/ppc/TASK_PPC_KAPI_FILL.md が孤立。本物の赤
+- 44289493633 (wt/ppc-kapi-fill e7d1fde36): `check-docs-orphans` — TASK_PPC_KAPI_FILL が孤立。本物の赤
 - 44274645643・44271594377・44271211395 (wt/ppc-sqlite-stack): `check-docs-line-refs`。本物の赤 (3 回続けて同じ。次の 6ee9a56f6 で緑)
 
 build の push (failure の 6 ジョブ):

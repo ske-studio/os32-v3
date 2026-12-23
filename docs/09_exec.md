@@ -90,7 +90,7 @@ WAIT_KEY との共有承認は v3 で改めた (GUIRUNKEY-1、ユーザー決定
 | 終了値 | main の戻り値 = `sys_exit` の値 = `exec_run` の戻り値。USER fault は既存の負の exec エラー (受入では `exit=-2`) |
 | 受入 | `sb_run.py (旧版 3c5018178a68)` は LAN の端末から `/bin/hello.bin ok` → `hello ok` → `exit=7` を確認し、fault の後も hello が通ることを確認する |
 
-設計の全文は [PPC_SHELL_EXEC_DESIGN](decisions/ppc/PPC_SHELL_EXEC_DESIGN.md) を参照。
+CPU の側の約束 (変換・例外・FP・キャッシュ) は [arch/ppc](design/arch/ppc/README.md) を参照。
 
 ### Ring3 の USER 写像 (exec_run が AS を作るときに立てるもの)
 

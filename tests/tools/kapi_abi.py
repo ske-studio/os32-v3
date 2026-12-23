@@ -34,6 +34,33 @@ def approves(message, item):
     return False
 
 
+def names_reserve(old, new, field):
+    """A reserve may get named fields in place (KAPI_SPEC §3-4, DECISIONS U96).
+
+    The other fields and the structure size are compared as usual, so new
+    fields can only lie within the reserve that disappears here.
+    """
+    added = [value for name, value in new.items() if name not in old]
+    return (re.fullmatch(r"(pad|reserved)\d*", field) is not None and field not in new
+            and new.get("(sizeof)") == old["(sizeof)"] and new.get("(alignof)") == old["(alignof)"]
+            and old[field] in added)
+
+
+def check_reserve_rule():
+    old = {"(sizeof)": 12, "(alignof)": 4, "id": 0, "pad": 4, "reserved": 8}
+    named = {"(sizeof)": 12, "(alignof)": 4, "id": 0, "mask": 4, "reserved": 8}
+    cases = [
+        (named, "pad", True),
+        ({**named, "(sizeof)": 16}, "pad", False),
+        ({**old, "mask": 6}, "pad", False),
+        ({k: v for k, v in old.items() if k != "pad"}, "pad", False),
+        ({k: v for k, v in {**old, "other": 0}.items() if k != "id"}, "id", False),
+    ]
+    for new, field, expected in cases:
+        if names_reserve(old, new, field) != expected:
+            raise Failure(f"reserve rule {field}: expected {expected} for {new}")
+
+
 def compare(old, new, label, message):
     before, after = public_definition(old), public_definition(new)
     for kind, previous in before.items():
@@ -76,6 +103,7 @@ def comparison_base():
 
 
 def verify(config):
+    check_reserve_rule()
     base, git, definition = comparison_base()
     def revision_layout(revision):
         with tempfile.TemporaryDirectory() as tmp:
@@ -96,6 +124,8 @@ def verify(config):
                     continue
                 if (name == "KernelAPI" and field == "(sizeof)" and new_value is not None
                         and new_value > old_value and len(new["data_fields"]) > len(previous["data_fields"])):
+                    continue
+                if names_reserve(fields, layout.get(name, {}), field):
                     continue
                 item = f"{name}.{field}"
                 approved = (new["version"] > previous["version"] and

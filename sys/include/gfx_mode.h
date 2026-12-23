@@ -8,6 +8,8 @@ typedef struct GfxMode {
     u16 width, height;
     u8 format, dac_bits, hw_mode, reserved;
     u32 pitch;                 /* Bytes per row of one plane or packed row. */
+    u32 pixclk_khz;            /* Zero when timing is unavailable. */
+    u16 htotal, vtotal;
 } GfxMode;
 
 static inline int gfx_mode_layout(const GfxMode *m, u32 *plane_bytes,

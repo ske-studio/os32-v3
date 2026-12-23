@@ -1,4 +1,4 @@
-# KernelAPI v107 仕様書
+# KernelAPI v109 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **107** |
-| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 348 (うち予約 1)・空き 36) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
+| 現在のバージョン | **109** |
+| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 349 (うち予約 1)・空き 35) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
 
@@ -153,6 +153,8 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v104 | 実装 | gfx2_display_enter の mode に GFX2_ENTER_BUILTIN を追加。スロットと署名は維持。 | [HAL_PLAN](tasks/v3/HAL_PLAN.md) |
 | v106 | 実装 | ローカル時刻と RTC の設定 (slot 346)。 | §3-5 |
 | v107 | 実装 | 単語登録 ime_user_add (slot 347)。 | §3-5 |
+| v108 | 実装 | GFX2_ModeInfo の conn_mask と GFX2_ConnectorInfo のモニタ範囲・出所。予約領域を使用しサイズと関数数は維持。 | [M3](decisions/gui/GFX_MODESET_DESIGN.md) |
+| v109 | 実装 | 容量とマウント一覧 sys_fs_info (slot 348)。 | §4 |
 | v105 | 実装 | system.cfg の JSON 取得と更新 (slot 344, 345)。 | §3-5 |
 | v103 | 実装 | 旧描画23口を削除し、残る344口を分野順に再配置。ABI 世代 5。 | [gfx-lib2 R1-2](decisions/gui/GFX_LIB2_D8_DESIGN.md) |
 | v102 | 実装 | 標準4面の専用表示 pc98_display を slot 366 に追加。ABI 世代 4。 | [PC-98 専用表示](decisions/gui/PC98_LEGACY_DESIGN.md) |
@@ -371,6 +373,8 @@ PC-98 の仮想 FM は列挙時に SND2_DEV_SOFT_CPU を持つ。open 後の cap
 CI が比較元を明示する。main 取り込み候補は直前の main の SHA の生成物、途中の push は枝の分岐点の版の生成物と比べる。指定 SHA または対応する公開 ABI を取得できなければ ERROR とし、別の基点で代用しない。
 
 対象 CPU ごとに既存の関数スロットの番号・名前・戻り型・引数型と順序、関数表容量、データ欄の名前・型・順序・位置、CRT のリンク実名と世代、公開構造体のサイズ・整列・フィールド位置を比較する。既存部分の意味と配置を保つ末尾追加には KAPI の版を上げる。内部の target・body だけの変更は公開差分に数えない。
+
+公開構造体の予約の欄 (`pad`・`reserved` と、その後ろに数字の付いた名前) は、KAPI の版を上げれば、同じ範囲の中で名前の付いた欄に替えてよい。構造体のサイズ・整列とほかの欄の位置は変えず、最初の新しい欄は予約の欄の先頭に置く。この時は破断に数えない (ユーザー決定 2026-12-23、DECISIONS U96)。読む側は、古いカーネルが 0 を返す事を「記載なし」として扱う。値を返していない予約に限り、既に意味のある値を返している要素は、その意味のまま名付ける。配列の一部だけを使う時は、残りを `reserved2` のような新しい予約の名前にする。
 
 互換性を壊す差分を許すのは、その差分を承認した変更で KAPI 版と ABI 世代の双方を上げ、当該コミット本文の `KAPI-Break:` 行が対象の口・欄・配置と破断の理由を特定する場合だけ。比較区間の別変更にある理由行で他の差分を免除しない。診断には基点・対象 CPU・変わった公開項目と新旧値を示す。
 
@@ -736,10 +740,22 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 | 0x56C | bootcfg_update | `int(const char *key, const char *val, int only_existing)` |
 | 0x570 | sys_time_set | `int(const char *text)` |
 | 0x574 | ime_user_add | `int(const char *yomi, const char *kanji)` |
+| 0x578 | sys_fs_info | `int(const char *path, u32 index, OS32_FsInfo *out, u32 size)` |
 
 <!-- KAPI functions end -->
 
 `sys_read` が負を返した時、バッファの中身は不定。
+
+### ファイルシステム容量 (v109)
+
+常駐 VFS の表を読む。path が NULL なら導入中の非表示 HD を省いて表の順に
+0 から列挙し、末尾は OS32_ERR_NOTFOUND。指定時は index を無視してパスを解決し、
+最長一致のマウントを返す。存在確認はしない。解決エラーはそのまま、該当なしは OS32_ERR_NOMOUNT。
+成功は 0。size が 288 未満または CPL0 で out が NULL なら OS32_ERR_INVAL。
+CPL3 は通常の出力範囲検査を通す。大きい領域でも v109 が書くのは先頭 288 バイトだけ。
+OS32_FsInfo は size (書いた長さ)、block_size (バイト)、total_blocks、free_blocks
+の u32 が順に続き、オフセット 16 に dev[16]、32 に prefix[256]。拡張は末尾追加。
+total_blocks が 0 なら容量不明。ext2 は予約を引かず、FAT はマウント時の媒体の値を使う。
 
 ### 単語登録 (v107)
 

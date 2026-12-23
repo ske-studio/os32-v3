@@ -9,6 +9,7 @@
 
 ## ディレクトリの入口
 
+- [arch/ppc/](arch/ppc/README.md)
 - [arch/x86/kernel/](arch/x86/kernel/README.md)
 - [build/](build/README.md)
 - [drivers/](drivers/README.md)
@@ -54,6 +55,7 @@
 - [mm/](mm/README.md)
 - [net/](net/README.md)
 - [platform/pc98/](platform/pc98/README.md)
+- [platform/powermac/](platform/powermac/README.md)
 - [sdk/](sdk/README.md)
 - [sdk/allocator/](sdk/allocator/README.md)
 - [sdk/crt/](sdk/crt/README.md)
@@ -160,6 +162,7 @@
 - [userland/lib/host/host_call.md](userland/lib/host/host_call.md)
 - [userland/lib/ui/libos32ui_core.md](userland/lib/ui/libos32ui_core.md)
 - [userland/rust/libos32gui/src/draw.md](userland/rust/libos32gui/src/draw.md)
+- [userland/system/gfxmodes.md](userland/system/gfxmodes.md)
 - [userland/system/hsync_protect.md](userland/system/hsync_protect.md)
 
 - [iso9660](fs/isofs/iso9660.md)

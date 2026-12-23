@@ -105,3 +105,21 @@ int gf4_gamma(struct gf4_ctx *ctx, u8 head, const u16 rgb[3][256])
     h->lut_dirty = true;
     return h->enabled ? gf4_lut_load(ctx, head) : 0;
 }
+
+/* Reset inactive heads too, for a later switch to direct color. */
+int gf4_linear_lut(struct gf4_ctx *ctx)
+{
+    int rc = lut_check(ctx, 0);
+    if (rc) return rc;
+    for (u8 head = 0; head < GF4_HEADS; ++head) {
+        struct gf4_head_image *h = lut_image(ctx, head);
+        for (u32 c = 0; c < LUT_COMPONENTS; ++c)
+            for (u32 i = 0; i < LUT_ENTRIES; ++i)
+                h->gamma[c][i] = (u16)(i * (U16_MAX / U8_MAX));
+        if (h->enabled && h->mode.fmt != GF3_INDEX8) {
+            rc = gf4_lut_load(ctx, head);
+            if (rc) return rc;
+        }
+    }
+    return 0;
+}

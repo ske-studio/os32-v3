@@ -1,6 +1,6 @@
 # TASK_PPC_SPLASH — PowerPC 移植: ブートスプラッシュ
 
-> 上位: [TASK_PPC_KBOOT](TASK_PPC_KBOOT.md)
+> 上位: [TASK_PPC_SEP](TASK_PPC_SEP.md)
 
 > 状態: **計画 (2026-12-23)** — 設計は確定: [確定設計](../../decisions/ppc/PPC_SPLASH_DESIGN.md)。段 1 は絵 1 枚を出して消すだけ、演出 (§0・§1) は段 2 以降。実装は改めて指示があるまでしない (ユーザー 2026-12-22「設計だけ」)。
 >

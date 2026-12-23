@@ -73,7 +73,7 @@ if (source->role == LEDGER_ROLE_DISPLAY)
 |5・7（一括）|sys/kern/exec/lease.c、test_surface_bundle.py (旧版 03714882501b)|固定条件と入力長を一般化し、bridge を DISPLAY に限定。同時に旧条件を指す変異の目印と試験の依存を更新。|
 |6|surface_bundle_host.c (旧版 05931bb6a23d)|公開入口で後端の拒否を、本体で可変件数と復元を検証。|
 |8（PPC PM・5c）|PowerPC の公開表|段 3b の定義は本線が入れる。5c では gfx_surface_lease の束を公開する配線だけ。|
-|9（本線）|docs/KAPI_SPEC.md、docs/decisions/ppc/PPC_KAPI_FILL_DESIGN.md の受入表|前者に PPC の role・件数を併記。後者の「束の後半失敗で先頭も未取得」を host の複数件 source の受入に移す。文書変更を PowerPC PM に知らせる。|
+|9（本線）|docs/KAPI_SPEC.md、docs/archive/ppc/PPC_KAPI_FILL_DESIGN.md の受入表|前者に PPC の role・件数を併記。後者の「束の後半失敗で先頭も未取得」を host の複数件 source の受入に移す。文書変更を PowerPC PM に知らせる。|
 
 ## 5. 受入と変異
 

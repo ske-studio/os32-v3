@@ -1,8 +1,6 @@
 # ARCH_COMPAT_CONTRACT — アーキテクチャ間の互換契約
 
-> 起動の骨格を共通の層へ (機種依存の分離のやり直しの ①、ユーザー決定 2026-11-24、設計まで): [ARCH_BOOT_SKELETON_DESIGN.md](ARCH_BOOT_SKELETON_DESIGN.md)。KAPI の表と配置を機種ごとに分ける (②) は 2026-12-15 に取り下げ (U70、[ARCH_KAPI_SPLIT_DESIGN.md](ARCH_KAPI_SPLIT_DESIGN.md))。
-
-> 2026-11-20 の見直しで x86 の形に改めた ([DESIGN_X86_AUDIT](ppc/DESIGN_X86_AUDIT.md))。
+> 起動の骨格を共通の層へ (機種依存の分離のやり直しの ①、ユーザー決定 2026-11-24、設計まで): [ARCH_BOOT_SKELETON_DESIGN.md](ARCH_BOOT_SKELETON_DESIGN.md)。KAPI の表と配置を機種ごとに分ける (②) は 2026-12-15 に取り下げ (U70)。
 
 > 状態: **確定 (2026-11-14)** — アーキ間の互換契約の正典 (ユーザーの提案「最大公約数と最小公倍数の互換層」、astra 起草・Opus 5.5 の独立レビュー 2 回・PowerPC PM の見直し)。契約の確定と実装の適合は分け、適合は §4 の各項目と W3 で更新する。
 
@@ -154,7 +152,7 @@ P1 系列と link-closeack を含む main `4e0e8b1e` の実物で確定した。
 |---|---|---|---|---|---|
 |AC-NET-1|G: 消費は link page。 bulk は OPEN で決めた固定の枠数 C を転送の終わりまで使い、途中で計算し直さない ([LAN_BULK の縮め §2](network/LAN_BULK_DESIGN.md#2転送の寿命と境目))。NIC の byte credit と本文リングの空きを page 単位に切り捨て、小さい方から margin を引く (下限ゼロ)。1 frame の admit には MAXFRAME 分が必要。C: NIC の空き容量。A: 正の credit でも frame 分に不足すれば admit しない|`NetNicOps.rx_credit_bytes` (`sys/net/nic.h`)、`LINK_STREAM_BUF`・`LINK_MAXFRAME_PAGES`・`LINK_CREDIT_MARGIN`・`LINK_PAGE_BYTES` (`sys/net/link.h`)、計算 (`sys/net/link.c`)|NE2K は ring と queue の空きの小さい方 (`sys/dev/net/ne2000/nic_lgy98.c`)、e82557 は空き frame 数×frame 長 (`sys/dev/net/e82557/nic_e82557.c`)|GEM は FIFO の空き枠×frame 長 (`sys/platform/powermac/nic_gem.c`)。保留時の admission 境界は LAN §5、F5 へ|`AC-NET-1/credit-admission`（T1 で作る、F4/F5） / LAN §5|
 |AC-NET-2|G: RX の所有者は共通 NIC 1つ。 前景は装置 → demux → link の FIFO 受信 → 期限 → 再送タイマ → 通知 → 送信の順。provider の装置は最大 1 単位、直接なら demux は別予算。時間切れでも demux の先頭と link の各段は進める。GEM の descriptor・82557 の RFD/TX 等は1件単位。通常 poll/recv から無予算で再進入しない。通常 tick は装置 poll と前景要求を行い、FG1 が link の受信・再送を進める。pm_lan_poll は独自に RX を汲まない (P1g A1)。poll は gem_rx を高々一度、内部 descriptor 走査の上限を外側 work 回数と掛け合わせない。時間予算は共通 tick_budget に従う。C: NIC のサービス単位・容量。A: 空/予算切れは無制限走査へ逃がさない|`NET_RX_SCAN_MAX` (`sys/net/nic.h`)、`RX_SLOTS`・`RX_FRAME_BYTES` (`sys/net/nic_rx.c`)、`net_jiffy` (`sys/net/nic.c`)、`tick_budget`|既存 NIC の IRQ/tick と RX work の上限を保持。GEM の descriptor 数を NE2K/e82557 の単位に読み替えない|`poll` (`sys/platform/powermac/nic_gem.c`) と `gem_rx` (`sys/dev/net/gem/gem_rx.c`)。tick あたりの総走査上限・TX 回収は LAN §5、時間実測は F5 へ|`AC-NET-2/rx-owner-budget`（T1 で作る、F4/F5） / LAN §5|
-|AC-NET-3|G: RTO は NIC 受理から論理 100Hz の jiffy で数える。 これは旧 op の時計。bulk は NIC 受理から io_clock_us で再送を判定する。close ACK を含む制御は両 DATA 窓から除いた枠を使う。close の保留 ACK は RELEASE より先に送る。C: IRQ の駆動源。A: EE=0 の syscall 内で進行を仮定しない。syscall 内の扱いは W4 (AC-CTX) で決めた|`LINK_RTO_TICKS`・`LINK_TRIES` (`sys/net/link.h`)、`link_platform_now` (`sys/hal/net/link_platform.h`)、`link_free_handle` (`sys/net/link_host_api.inc`)、ACK→RELEASE (`sys/net/link.c`)|既存 tick_count と再送・close の共通実装を保持|USER は EE=1 (`sys/arch/ppc/exec_enter.S`)。DEC は装置要求を進める。両機種とも前景再開時は FIFO 受信後に期限を評価する。進められる link の残件があれば休まず、送信拒否だけが残れば休める。W4 適合後の通常 syscall は AC-CTX-1/6 に従う。時計の実測は `docs/tasks/ppc/TASK_PPC_LAN.md`。独自時計を作らない|`AC-NET-3/rto-close-ack-context`（T1 で作る、文脈は W4 (AC-CTX)） / LAN §5、link-closeack (`9e39176a`)|
+|AC-NET-3|G: RTO は NIC 受理から論理 100Hz の jiffy で数える。 これは旧 op の時計。bulk は NIC 受理から io_clock_us で再送を判定する。close ACK を含む制御は両 DATA 窓から除いた枠を使う。close の保留 ACK は RELEASE より先に送る。C: IRQ の駆動源。A: EE=0 の syscall 内で進行を仮定しない。syscall 内の扱いは W4 (AC-CTX) で決めた|`LINK_RTO_TICKS`・`LINK_TRIES` (`sys/net/link.h`)、`link_platform_now` (`sys/hal/net/link_platform.h`)、`link_free_handle` (`sys/net/link_host_api.inc`)、ACK→RELEASE (`sys/net/link.c`)|既存 tick_count と再送・close の共通実装を保持|USER は EE=1 (`sys/arch/ppc/exec_enter.S`)。DEC は装置要求を進める。両機種とも前景再開時は FIFO 受信後に期限を評価する。進められる link の残件があれば休まず、送信拒否だけが残れば休める。W4 適合後の通常 syscall は AC-CTX-1/6 に従う。時計の実測は 99.4〜100.3/s (QEMU 7450・7455、2026-11-14)。独自時計を作らない|`AC-NET-3/rto-close-ack-context`（T1 で作る、文脈は W4 (AC-CTX)） / LAN §5、link-closeack (`9e39176a`)|
 
 ## 6. W1 の後の段
 
@@ -192,7 +190,6 @@ T1 は試験土台の作成であり適合完了ではない。fake では単位
 ## 8. 未決
 
 ユーザー判断を要する未決は **0 件**。推奨は、W1 の保証と担当境界を採用し、§5 の W2 確定契約を本線でレビューすること。試験 ID 登録・実機受入は担当工程の作業であり、ユーザー判断の未決には数えない。
-
 
 ## 9. 機種の作りの違いの一覧 (x86 に揃える前提の例外)
 

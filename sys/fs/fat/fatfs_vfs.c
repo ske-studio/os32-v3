@@ -276,6 +276,7 @@ static int ff_write_file(void *ctx, const char *path, const void *data, u32 size
 
     if (fr != FR_OK) return ff_write_result(fc, fr);
     if (fr_close != FR_OK) return ff_write_result(fc, fr_close);
+    if (!bw && size) return VFS_ERR_NOSPC;
     return (int)bw;
 }
 

@@ -692,6 +692,43 @@ const char *vfs_fstype(const char *prefix)
     return "";
 }
 
+int vfs_fs_info(const char *path, u32 index, OS32_FsInfo *out, u32 size)
+{
+    MountPoint *m = 0;
+    if (!out || size < sizeof(*out)) return VFS_ERR_INVAL;
+    if (path) {
+        char resolved[VFS_MAX_PATH];
+        int rc = vfs_resolve_path(path, resolved, sizeof(resolved));
+        if (rc < 0) return rc;
+        m = vfs_find_mount(resolved, 0);
+        if (!m) return VFS_ERR_NOMOUNT;
+    } else {
+        for (int i = 0; i < VFS_MAX_FS; i++) {
+            /* Lookup also applies the installer's HD visibility rule. */
+            if (!mounts[i].in_use || vfs_find_mount(mounts[i].prefix, 0) != &mounts[i])
+                continue;
+            if (index-- == 0) { m = &mounts[i]; break; }
+        }
+        if (!m) return VFS_ERR_NOTFOUND;
+    }
+
+    VfsOps *ops = m->ops;
+    void *ctx = m->fs_ctx;
+    kmemset(out, 0, sizeof(*out));
+    out->size = sizeof(*out);
+    kstrncpy(out->dev, m->dev_name, sizeof(out->dev));
+    kstrncpy(out->prefix, m->prefix, sizeof(out->prefix));
+    if (ops->total_blocks && ops->free_blocks && ops->block_size &&
+        ops->is_mounted(ctx) && vfs_resource_prepare(ops, ctx) == 0) {
+        out->total_blocks = ops->total_blocks(ctx);
+        if (out->total_blocks) {
+            out->block_size = ops->block_size(ctx);
+            out->free_blocks = ops->free_blocks(ctx);
+        }
+    }
+    return 0;
+}
+
 const char *vfs_devname(const char *prefix)
 {
     int i;
@@ -729,6 +766,19 @@ int vfs_ls_window(const char *path, u32 skip, u32 metadata_count,
     return vfs_ls(path, vfs_ls_window_cb, &w, stop);
 }
 
+static int vfs_mount_child(const MountPoint *m, const char *dir, char *out)
+{
+    int n = vfs_prefix_length(dir);
+    int len = vfs_prefix_length(m->prefix);
+    if (n == 1) n = 0;
+    if (len <= n + 1 || m->prefix[n] != '/' || kstrncmp(dir, m->prefix, n))
+        return 0;
+    for (int i = n + 1; i < len; i++)
+        if (m->prefix[i] == '/') return 0;
+    kstrncpy(out, m->prefix + n + 1, len - n);
+    return 1;
+}
+
 int vfs_ls(const char *path, vfs_dir_cb cb, void *ctx, int (*stop)(void))
 {
     char resolved[VFS_MAX_PATH], rel_path[VFS_MAX_PATH];
@@ -740,7 +790,28 @@ int vfs_ls(const char *path, vfs_dir_cb cb, void *ctx, int (*stop)(void))
     if (!ops || !ops->list_dir) return VFS_ERR_NOMOUNT;
     rc = vfs_resource_prepare(ops, fs_ctx);
     if (rc != VFS_OK) return rc;
-    return ops->list_dir(fs_ctx, rel_path, cb, ctx, stop);
+    rc = ops->list_dir(fs_ctx, rel_path, cb, ctx, stop);
+    if (rc != VFS_OK) return rc;
+
+    /* 親の実体と重ねず、子の FS (特に /host) には触れない。 */
+    for (int i = 0; i < VFS_MAX_FS; i++) {
+        static VfsDirEntry entry = { .type = VFS_TYPE_DIR };
+        static char child[VFS_MAX_PATH];
+        OS32_Stat st;
+        MountPoint *m = &mounts[i];
+        if (stop && stop()) return VFS_ERR_IO;
+        if (!m->in_use || !vfs_mount_child(m, resolved, entry.name)) continue;
+        if (platform_install_medium() && !vfs_install_visible(m->fs_ctx)) continue;
+        int n = vfs_prefix_length(rel_path);
+        if (n == 1) n = 0;
+        if (n + 1 + kstrlen(entry.name) >= sizeof(child)) continue;
+        kmemcpy(child, rel_path, n);
+        child[n] = '/';
+        kstrncpy(child + n + 1, entry.name, sizeof(child) - n - 1);
+        if (ops->stat && ops->stat(fs_ctx, child, &st) == VFS_OK) continue;
+        cb(&entry, ctx);
+    }
+    return VFS_OK;
 }
 
 int vfs_read(const char *path, void *buf, u32 max_size)

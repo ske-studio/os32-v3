@@ -24,6 +24,8 @@ const BAND: Rect = Rect::new(2, 3, 20, 10);
 static mut DIRECT: i32 = 0;
 static mut ROUND: u32 = 0;
 
+static mut RESTART: bool = false;
+
 unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
     let slot = (&raw mut SLOT).cast::<u8>();
     let resp = slot.add(GUI_SLOT_RESP_OFF);
@@ -34,7 +36,7 @@ unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
             fmt: 3,
         }),
         27 => resp.cast::<GuiRespBindInfo>().write_unaligned(GuiRespBindInfo {
-            a: 7, ag: 9, fmt: 3, w: 80, h: 60, bound: 1,
+            a: 7, ag: if RESTART { 10 } else { 9 }, fmt: 3, w: 80, h: 60, bound: (!RESTART) as u32,
         }),
         16 => return 10,
         22 => resp.cast::<GuiRespRect>().write_unaligned(GuiRespRect {
@@ -179,7 +181,7 @@ pub unsafe extern "C" fn probe() -> i32 {
     os32gui_set_base_clip(dst, bounds);
     os32gui_fill_rect(dst, bounds, 4 << 8);
     os32gui_fill_rect(bitmap, Rect::new(0, 0, 3, 1), 255 << 8);
-    for (x, c) in [(0, 0), (2, 2)] {
+    for (x, c) in [(0, 6), (2, 2)] {
         os32gui_line(bitmap, x as i32, 0, x as i32, 0, c);
     }
     os32gui_blit(dst, 0, 0, bitmap, Rect::new(0, 0, 3, 1));
@@ -188,10 +190,10 @@ pub unsafe extern "C" fn probe() -> i32 {
     if client::flush().is_err() || pixel(2, 1, 0) != 255 {
         return 21;
     }
-    if (pixel(1, 0, 0), pixel(1, 1, 0), pixel(1, 2, 0)) != (0, 0x7700, 0x770000) {
+    if (pixel(1, 0, 0), pixel(1, 1, 0), pixel(1, 2, 0)) != (0xcccccc, 0x00aa00, 0x666666) {
         return 22;
     }
-    if (pixel(1, 0, 20), pixel(1, 1, 20)) != (0x77, 0x770000) {
+    if (pixel(1, 0, 20), pixel(1, 1, 20)) != (0x000088, 0x666666) {
         return 23;
     }
 
@@ -209,7 +211,7 @@ pub unsafe extern "C" fn probe() -> i32 {
             &mut Ui::new(),
         )
     };
-    if run().is_err() || DISPLAY != 0x770000 || SCROLLS != 0 || !INVALIDATED {
+    if run().is_err() || DISPLAY != 0x666666 || SCROLLS != 0 || !INVALIDATED {
         return 25;
     }
 
@@ -220,13 +222,13 @@ pub unsafe extern "C" fn probe() -> i32 {
     s().damage.push(10, Rect::new(3, 8, 1, 1));
     if os32gui_scroll(10, Rect::new(2, 3, 20, 10), 2, -2) != 0
         || SCROLLS != 1
-        || pixel(1, 5, 6) != 0x7700
+        || pixel(1, 5, 6) != 0x00aa00
     {
         return 26;
     }
     app::flush_damage();
     s().quit = false;
-    if run().is_err() || pixel(1, 5, 6) != 0x770000 {
+    if run().is_err() || pixel(1, 5, 6) != 0x666666 {
         return 27;
     }
 
@@ -237,7 +239,7 @@ pub unsafe extern "C" fn probe() -> i32 {
     DISPLAY = 0;
     INVALIDATED = false;
     s().quit = false;
-    if run().is_err() || DIRECT >= 0 || SCROLLS != 1 || !INVALIDATED || DISPLAY != 0x770000 {
+    if run().is_err() || DIRECT >= 0 || SCROLLS != 1 || !INVALIDATED || DISPLAY != 0x666666 {
         return 29;
     }
 
@@ -255,6 +257,15 @@ pub unsafe extern "C" fn probe() -> i32 {
     if client::flush().is_err() || (0..6).any(|y| (0..4).any(|x| pixel(3, x, y) != 7)) {
         return 28;
     }
+
+    RESTART = true;
+    if window::rebind(10).is_err() { return 30; }
+    crate::gstate::st().screen_valid = true;
+    let dst = window::surface_of(10).raw();
+    os32gui_set_base_clip(dst, bounds);
+    os32gui_fill_rect(dst, bounds, 6 << 8);
+    os32gui_clear_base_clip();
+    if client::flush().is_err() || pixel(4, 0, 0) != 0xcccccc { return 31; }
     0
 }
 use os32api::cfg::CfgDb;

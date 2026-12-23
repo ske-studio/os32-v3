@@ -48,6 +48,7 @@ TYPE_MAP = {
     "const i32 *":     "*const i32",
     "i32 *":           "*mut i32",
     "u32 *":           "*mut u32",
+    "OS32_FsInfo *":   "*mut u8",
     "OS32_Stat *":     "*mut u8",
 }
 

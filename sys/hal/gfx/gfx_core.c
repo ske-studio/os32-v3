@@ -748,6 +748,7 @@ static int stop_session_display(void)
     return rc;
 }
 
+/* DRAW follows the head mode, independently of the fixed CLIENT. */
 static bool inherit_draw(struct gfx2_adapter *a, u32 request)
 {
     GfxBackend *want = (request & GFX2_ENTER_BUILTIN) ? DISPLAY_FALLBACK_BACKEND : g_backend;
@@ -757,11 +758,6 @@ static bool inherit_draw(struct gfx2_adapter *a, u32 request)
         struct gfx2_head *head = &a->head[h];
         if (!head->mode_id) continue;
         if (!head->binding.alias || head->pend_sid) return false;
-        if (gfx_backend_mode(want)->format == GFX_FMT_PACKED8) {
-            GFX2_ModeInfo mode;
-            if (gfx2_mode_find(a, h, head->mode_id, &mode) ||
-                mode.fmt != GFX2_FMT_INDEX8) return false;
-        }
     }
     return true;
 }

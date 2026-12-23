@@ -28,7 +28,7 @@ NP21/W と実機の転送状態遷移・時間は PM が別途受け入れる。
 
 ## 資料
 
-確定設計 TASK_BLOCKDEV_PERF D2 に従う。ATA 手順の根拠は
+ATA 手順の根拠は
 [ATA/ATAPI-6 draft 1410D rev.3a](https://pdos.csail.mit.edu/6.828/2005/readings/hardware/ATA-d1410r3a.pdf)
 §8.34、§8.62、§9.5、§9.6。
 PC-98 の 16bit DATA と count・コマンドの根拠は、既存資料

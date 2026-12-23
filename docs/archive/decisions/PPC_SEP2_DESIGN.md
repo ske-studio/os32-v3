@@ -4,7 +4,7 @@
 > 出所: ~/os32-tmp/run/ppc-sep2/DESIGN.final.md を 2026-11-07 に写した (astra 起草 r1〜r2、Opus 5.5 第 1・2 回)。
 
 - 2026-11-07。読取元 S=`/home/hight/wt/os32-v3/ppc-sep1`（第1段 `wt/ppc-sep1`）。第2段は第1段の上に積み、実装・比較の基点は第1段が main に入った SHA とする。以下の相対 file:line は S の実物確認に基づく。
-- 根拠：`/home/hight/os32-tmp/run/ppc-arch-survey/SURVEY.md` I1/I2/I3/I4/I5/A4/A6/V1/V5、`docs/tasks/ppc/TASK_PPC_SEP.md`、`docs/decisions/ppc/PPC_MMU_DESIGN.md`。本書は案D接続前の共有変更。
+- 根拠：`/home/hight/os32-tmp/run/ppc-arch-survey/SURVEY.md` I1/I2/I3/I4/I5/A4/A6/V1/V5、`docs/tasks/ppc/TASK_PPC_SEP.md`、`docs/archive/ppc/PPC_MMU_DESIGN.md`。本書は案D接続前の共有変更。
 - x86 の機能・KAPI/SDK・PD/PT形式を維持。単一CPU・協調切替、整数カーネル。既存本文への PowerPC ifdef 追加なし。契約は include、CPU実装は arch、機種実装は platform。
 - ビルド・試験・実走は今回行わない（読取りと検索のみ）。以下の受入は実装者と os32-v3 PM の作業。x86 は NP21/W のみ、PPC は後段のエミュレータ。実機の回を作らない。
 

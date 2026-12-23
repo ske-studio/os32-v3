@@ -1,5 +1,5 @@
 /* GeForce layer 3 internal ABI. Canonical contract:
- * docs/decisions/realhw/GF_FEAT3_DESIGN.md sections 2-10 and A0 addendum.
+ * this header; layer-wide rules: docs/design/drivers/video/geforce/layers.md.
  * Foreground only, one cooperative owner; no IRQ submission or reentry. */
 #ifndef HWDEV_GF_ACCEL_H
 #define HWDEV_GF_ACCEL_H

@@ -25,6 +25,9 @@ from tools.ownership_images import make_prerequisites, relative
 
 SUPPLEMENTS = Path("tests/config_sources.toml")
 CONFIGURATIONS = ("pc98", *PPC)
+# The weekly PowerMac final-link audit is selected by the kernel and device sources
+# that the regular pc98 audit does not link. Its supplements still apply.
+POWERMAC_LINK_ROOT = "sys/"
 GFX_SOURCES = ("sys/hal/gfx/", "sys/dev/video/", "sys/platform/pc98/video/")
 
 
@@ -261,6 +264,10 @@ def regenerate(root, text, only):
             with chdir(stage):
                 observed = recipe_inputs(config, active, tracked)
         for name in sorted(active):
+            if (name, config) == ("link_layers", "powermac"):
+                regular = set(generated[name]["pc98"])
+                observed[name] = {p for p in observed[name] if p.startswith(POWERMAC_LINK_ROOT)
+                                  and not p.endswith(".mk") and p not in regular}
             extra = supplements.get(name, {})
             entries = set(extra.get("common", ())) | set(extra.get(config, ()))
             if config != "pc98":

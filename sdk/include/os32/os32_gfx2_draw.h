@@ -1,6 +1,8 @@
 #ifndef OS32_GFX2_DRAW_H
 #define OS32_GFX2_DRAW_H
 
+#include "os32_gfx2.h"
+
 typedef struct GX GX;
 typedef struct GXSurface GXSurface;
 typedef struct { int x, y, w, h; } GXRect;
@@ -16,6 +18,9 @@ int gfx2_draw_attach(unsigned long adapter, GX **out);
 int gfx2_draw_borrow_display(GX *owner, GX **out);
 int gfx2_draw_screen(GX *g, GXSurface **borrowed);
 int gfx2_draw_screen_info(GX *g, int *w, int *h, unsigned long *colors);
+typedef struct { unsigned short w, h, bpp, hz; } GFX2_ModeWant;
+/* hz == 0 selects the closest rate to 60 Hz on the current connection. */
+int gfx2_draw_mode_pick(GX *g, const GFX2_ModeWant *want, GFX2_ModeInfo *out);
 int gfx2_draw_mode(GX *g, unsigned long id);
 int gfx2_draw_close(GX *g);
 int gfx2_draw_create(GX *g, int w, int h, unsigned long fmt, unsigned long usage, GXSurface **out);

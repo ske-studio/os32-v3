@@ -2,40 +2,9 @@
 
 > 後続: [TASK_T7_AND_FOLLOWUPS](TASK_T7_AND_FOLLOWUPS.md)
 
-> 状態: **受入完了・実機確認待ち (2026-12-20)** — T4・T5 は NP21/W で受入完了 (T5 の節目の受入 def391c)。節目の受入で残るのは実機の回 (台帳 T4T7-RH・KSTK-DF) だけ。項目ごとのゲストの証拠の照合は台帳 T4C1-GUEST・T4B-EXT2・T5A2-GUEST に残る (2026-12-18 照合。T5B5-GUEST は 2026-12-18 に pc98emu req348 で閉じ、閉鎖台帳 `docs/archive/v3/DEFERRED_CLOSED.md` へ)。後続は [T7](TASK_T7_AND_FOLLOWUPS.md)。
->
-> それまでの状態: **実装中 (2026-10-19、T5 完了・次は T7)** — T4 受入完了。**T5-0a 受入** (1514b83、`~/os32-tmp/evidence/2026-10-18/t5-0a_np21w/RESULT.md`): 基準 = 像 253,256 B・sqlite.mod 398,424 B・常駐の終わり 0x19d000・stack_guard 0x300000・SERVICES_READY、FD 空き 2HD 155,648 B / 1.44MB 372,736 B。db fixture は 132 秒 (stop は leave 後に 1 回)。high-water は全負荷で 4,668 B。IMEDUP-1 は CUI/GUI で重複なし・学習語が先頭。**T5-0b 受入** (dcfe5b1、`~/os32-tmp/evidence/2026-10-18/t5-0b_np21w/RESULT.md`): #DF を専用 TSS の task gate で受け、kernel/engine のガード注入とも `DOUBLE FAULT: prev EIP/ESP/CR2/CR3 kernel|engine` の 1 行を画面とシリアルに出して hlt で停止 (リセットなし・回収なし)。engine stack 32KiB で同じ全負荷の high-water 4,668 B (残り 28,100 B)、通常の例外・V86 (`v86 -t`)・db の回帰と FEP 予約の上書き (128・64→99KiB・既定) も合格。実機は T4T7-RH。**T5a-1 受入** (c1cd452、`~/os32-tmp/evidence/2026-10-18/t5a1_np21w/RESULT.md`): 学習の list/delete/export、256B の拒否と再実行、不正パスの export でファイル不変、IME の回帰。受入中に見つけた ext2 の既存不具合 **EXT2DIR-1** (通常ファイルを途中のディレクトリとして扱いデータを壊す) を直した。**T5a-2・EXT2DIR-1 受入** (e18d239、作り直した NHD、`~/os32-tmp/evidence/2026-10-18/t5a2_ext2dir_np21w/RESULT.md`): fep.mod 24,392 B・像 245,248 B・SERVICES_READY fep_pages=6、fep.mod 無しは全体 MINIMAL で SQLite 231 頁・FEP 6 頁を返す、FEP の回帰、ext2 で非ディレクトリ経由の作成・削除・rename を全部断り元ファイル不変 (FAT は FD が無く未実行)。MINIMAL の GUI では Shift+Space が FEP の切替に回り空白は入らない (CUI は入る — 期待値)。**T5a-3 受入 — T5a 完了** (e18d239、`~/os32-tmp/evidence/2026-10-18/t5a3_np21w/RESULT.md`): GUI 端末の db done/stop と区間中の log stop (試験ビルド)、端末と起動の連鎖だけへの配送と Run 直起動の窓なしアプリの終了、IME の前景切替の確定と入力先消滅の取消、終了処理中の子への STOP、通常/MINIMAL の編集。GUILAUNCH-1 は道具の側 (NHD 作り直し後の Settings MISSING のモーダルに打鍵が吸われる)。**T5b-4 受入** (e18d239、`~/os32-tmp/evidence/2026-10-19/t5b4_np21w/RESULT.md`): 書込み禁止 FD の起動、HDD 起動後の /fd0、全媒体で同じ像と部品、FD 空き 2HD 139,264 B / 1.44MB 356,352 B、hsync 中断後も /host、FAT 上の非ディレクトリ経由の拒否 (EXT2DIR-FAT)。FD 起動は fep.db が無く常に MINIMAL — **FD はインストールと復旧の媒体で MINIMAL が期待値 (PM 決定 2026-10-19)**、辞書が無いときは部品を読まない直しと install --recover-settings の NOSYS の表示の直しを出した。未実行: CD 像の照合・配布世代門。**T5c-0 着地・受入** (e430f76、`~/os32-tmp/evidence/2026-10-19/t5c0_fdboot_np21w/RESULT.md`): 5 つの FS の登録に NG なし、/host・/cd0・/fd0 の自動 mount、MODULE_RECORD_CAP=10。**FD 起動は SQLITE_ONLY** (ユーザー決定 2026-10-19、D21 を『FD 起動は FEP なし』に): 2HD・1.44MB とも SQLite 公開・FEP stub・予約 0、install --recover-settings はマスタを ext2 に写して照合し隔離 NHD で N/Y とも合格。FD 上の db_test は 8/9 (FAT 上の DB は開かない決まりどおり)。mem に状態が出ない件を直し中。**T5b-5 受入** (2feb19e、`~/os32-tmp/evidence/2026-10-19/t5b5_np21w/RESULT.md`): cd.mod 11,616 B を root の後に読み /cd0 を自動 mount、空トレイで起動しても後から CD を入れて cdinst できる、cd.mod 無しは CD だけ使えない、壊れた PVD は診断して root 継続、FD (SQLITE_ONLY) から CD で隔離 NHD に Normal を入れて起動。FD 空き 2HD 130,048 B / 1.44MB 347,136 B。**T5c-1・T5c-2a 受入** (a0f2e03、`~/os32-tmp/evidence/2026-10-19/t5c12_np21w/RESULT.md`): 漢字は旧 font と ROM 部品の両経路で表示 (cache hit 95.2%)、MML の再生と STOP で 0.4 秒で全 ch Key-OFF、部品が無いときはその機能だけ止まり起動は続く。旧 font も kcg.mod も無いと GUI の文字が空白になる件は T7a-1b へ。窓を持つアプリの BGM は in-tree のアプリが無く未実行 (H-7)。**T5c-2b・T5c-3 受入** (28f7db1、`~/os32-tmp/evidence/2026-10-19/t5c23_np21w/RESULT.md`): CS4231 の実転送 (44.1kHz・under=0) と STOP 後 1 秒以内の停止・IRQ 解除・再 open、pcm.mod 無しは NOSYS で起動継続。`v86 -t` 3 回と `-g -t` が OK・leftover=0、v86.mod 無しは入場失敗でシェル継続。未実行: 実音の聴取・`v86 -b`/`-d` (実機の回 T4T7-RH)。気づき: `/api/cmd` 中の pcm_test で debug API 全体が止まる、STOP 経路で pcm_diag_stop_calls が増えない (合否に影響なし)。**T5c-4 (lan.mod)・T5c-5b (cirrus.mod)** は 2800bf3 に取り込み、全体検査 rc=0 (7a0613e で push)。**T5c-6** (policy の一覧を module_schema.py の 1 表に統合、11 番目を生成時に拒否、splash は core のまま — §9) は 3531778 に取り込み。**T5c-4・T5c-5b・T5c-6 受入 — T5c の段は全部着地** (844ea0f、`~/os32-tmp/evidence/2026-10-19/t5c456_np21w/RESULT.md`): 部品 10 個とも PAIR rc=0、FD 2HD/1.44MB 起動で lan.mod rc=0・SQLITE_ONLY・FD から /hd0 の hsync errors=0。lan.mod 無しは SerialFS の hsync 継続と LAN の口で 1 行の案内。Cirrus (t2h_cirrus.ini、16MB) は GUI=0 で enable 0、GUI⇔CUI 2 往復で境界ごとのモード切替 1 回、cirrus.mod 無しは PEGC に退く。splash→rshell→SerialFS→shell の順、fep.mod 無しは MINIMAL で SQLite も非公開。FD 空き 2HD 84,992 B / 1.44MB 304,128 B (下限 64KB、2HD の余裕約 20KB)。未実行: NIC の成功 (実機 T4T7-RH)。Cirrus はエミュレータの構成・Trident は実機の構成というだけで、ソフトウェアの確認が取れれば足りる (ユーザー 2026-10-19) — 64MB+Cirrus や実機の WAB の確認は求めない。気づき: lan.mod 無しの LAN の口で「no host answered」が続けて出る (文言だけ)。**T5 の節目の受入 — T5 完了** (def391c、`~/os32-tmp/evidence/2026-10-19/t5_milestone_np21w/RESULT.md`): T5-0a〜T5c-6 の合格項目を最終版で 1 回ずつ回して全部合格、最後の HDD 起動は部品 10 個 PAIR rc=0・SERVICES_READY・selftest 229/229・db_test 9/9・db_v50_test 42/42、IME の約束 (IMECAND/IMEIND/IMEDUP/GUIRUNKEY) は CUI/GUI とも合格。省略: #DF 注入・log stop (試験像が要る、段で合格済み)。**実機 Ra266** (2026-10-19、ed9aa37/def391c、`~/os32-tmp/evidence/2026-10-19/realhw_update/`・`realhw_visit/`): LAN 版 hsync (lan.mod) で更新して SERVICES_READY、PCM が鳴る (ブツブツいう音は台帳 PCMCRACKLE-1)、GUI 可、`v86 -t` OK、FD 起動は SQLITE_ONLY。次は T7。
->
-> **T5 着手前の再照合 r5 (2026-10-18)** — EARLY は作らず FAT/HostDrv は core、CD は POST_ROOT、不変 CD の RO SQLite は2026-10-24 に削除 (票 TASK_TEST_TIDY の TT5)。T5 の段・受入・予算を更新 (決定は §9)。
-> それまでの状態: **設計中 (2026-10-18、再照合 r4)** — main `952f16b`、T3受入完了 (2026-10-18)、KAPI v76・memory_layout 4。圧縮余裕18,165 B。本票の実装・受入は未実施。
-> **ユーザー決定 (2026-10-17)**: 「T4 から T7 までは実機でテストを行わず、エミュレーター上だけで確認を取れれば大丈夫」。真意は「ソフトウェアのコード変更はエミュレータでの確認で十分。ハードウェアに触るカーネルの変更は実機のテストをまとめて行う」— 各段の合否は NP21/W (64MB) で決める。本文で実機の観測を求めている項目 (T5c-4 の 82557 の回帰 — NP21/W は 82557 を再現しないのでホスト試験と LGY-98 の経路で代える) は、ハードウェアに触る変更がある程度たまった所でまとめて行う実機の回 (台帳 T4T7-RH) へ送り、段の受入を止めない。本文の「実機未確認を NP21/W だけで閉じない」系の記述は、この行が上書きする。
-> 改訂: **r4 (2026-10-18)** — RECHECK_r4とOpusレビュー・PM判断F1〜F6を反映。T4a-1着手可、T4全体の受入を意味しない。r3までのレビュー経過は§8。
-> 上位契約: [モジュールの契約](../../design/kernel/module/module_runtime.md)・[現行決定](../../decisions/MEMMAP_V3.md)。前提: `TASK_T2_APPBAND`・`TASK_T3_LAYOUT` 受入完了。この票は形式、状態、移行と失敗処理の実装契約を補う。D番号の決定を変更しない。
+> 状態: **受入完了・実機確認待ち (2026-12-20)** — T4・T5 は NP21/W で受入完了。残りは実機の回 (台帳 T4T7-RH・KSTK-DF) と、ゲストの証拠の照合 (T4C1-GUEST・T4B-EXT2・T5A2-GUEST)。
 
-## 0. 再照合
-
-r5 は main `4bb31fe` の再照合 (`~/os32-tmp/run/t5recheck/RECHECK.md`・`TICKET_PATCH.md`) に対する Opus レビューとユーザー決定を反映。T5 の現基準は T4 受入一式であり、以下の T3 数値と旧設計の `file:line` は履歴として区別する。根拠の `file:line` はmain `952f16b`の `/home/hight/os32-v3/` からの相対位置。[実測] は現物の値、[推] は設計見積もり、未測定は受入前の関門。単一利用者・単一タスク・協調切替を前提とし、バグ・装置の誤動作・資源不足から戻れる範囲を明記する。認証・暗号・権限分離の追加は行わない。性能判定は P100/32MB の前景1本 (上位票:31)、装置の新しい扱いは [HW3] の資料＋BSD/MIT実装を根拠にする (`docs/CONSTRAINTS.md`)。
-
-| 元票の前提・着手条件 | 判定 | 今の根拠と本票での扱い |
-|---|---|---|
-| T2c〜h の map/allocator・trim・owner/STOP 待ち | 吸収済み (T2) | `docs/archive/v3/TASK_T2D_T2H.md`、`docs/tasks/agents/HANDOVER_2026-10-25.md`。受入済み機構を使い、台帳の未採取を完了扱いにしない |
-| T2 → T3 → T4 → T5-0 → T5a/b/c → T7 | r5で更新 | 上位§6と本票§7-1。T3配置は受入済み。本票各段で差分を再計測する。既存S4とLAN受入範囲を後続の正常対照にする (§2・§6) |
-| e11 公開版・4世代を後で照合 | 吸収済み (T2/DBGREF) | `sdk/kapi.json`、同ファイル内: format=4、KAPI ABI=1、memory=4、shlib=2、機能版76。更新時は生成値で照合する |
-| 専用module核・生成器・リンカ | T4で実装済み | `sys/kern/module/module_runtime.c`・単一schema・mkmod・PAIR必須のPOST_ROOT SQLiteを拡張する。核の再新設はしない (§2) |
-| SQLite分離とroot順 | T4実績へ更新 | SQLiteはowner割当の部品へ移行済み。root → PG/台帳の順は維持、U19の前倒しは作らない (§5) |
-| B1 checked copy と B3/B4・F2/F3 は別 | 維持 | `docs/archive/v3/TASK_T2D_T2H.md`。`db_exec` の切捨て・finalize先行は `sys/kapi/kapi_db.c`。旧SQL入口も含む拒否時不変契約は§3-1・§9 |
-| 512KiB単一MEMSYS5・FEP優先取り分 | T4実績・予約方針更新 | FEP予約は既定192KiB、下げる向きの上書きも可、下限は実測の最大。APP+SYSTEM上限319,488Bは既定時の値。全outerの代替stackとRESIDENT groupを維持 |
-| FEP予約量・S/M/L最大負荷 | T4実績を継承 | §7-2のhost値と受入一式を区別。T5-0aでゲストstackを測定し、未測定経路を記録 |
-| LAN/82557の移設範囲 | 更新 | TX/RX/IRQ・BOUNDとLB-3・LAN版/host実機受入済み (`sys/dev/net/e82557/e82557.c`、`docs/tasks/realhw/TASK_LAN_82557.md`)。T5c-4で移設回帰 |
-| gfx資源識別・予約をcoreに残す | 維持 | R7FIX2後はPEGCのFFF00000h窓 (`sys/include/memmap.h`)。旧F00000h固定期待へ戻さず、永久予約とmodule回収を分ける |
-| HostDrv rootの管理ext2 DB配置 | 不採用 (2026-10-16 決定) | §3-5・§9。HostDrv は補助マウント、管理 DB は通常 NHD ext2 root に置く |
-| 8MB/17MB/実機の構成別受入 | 要改訂 (実施時期のみ) | `docs/tasks/DEFERRED_TESTS.md` の10-14決定で最終段へ。途中は64MB、D9/D21の最低条件・必須サービスは維持 |
-| 像・RAMの基準 | T4受入後に再採取 | T3値は履歴。T5-0aで同一SHA・設定のcore/module/guard/FD残量を基準化 (§7-2) |
-
-**T3引渡し値 (履歴、T5の予算には使わない)** (`docs/archive/v3/TASK_T3_LAYOUT.md`)：既存成果物のbuild IDは `ab020da` (`build/out/kernel.map:3833`)。main `952f16b` との差は文書3本と `test_nano_adapter.py (旧版 f86f6c836656)` のみ。再ビルド値ではない。
-`__bss_end=__sqlite_start=0x198000`、`__sqlite_end=0x254200`、`__kernel_resident_end=0x276000` (`build/out/kernel.map:4473,4477,8033,8038`)。core BSS→SQLite→guard→128KiB stackのリンク時連結配置で、KHEAP192KiBはresident終端から算出する (`build/os32.ld`、`sys/include/memmap.h`)。常駐像上限0x275000 B、resident占有0x176000 B。鎖末尾0x2E1000からSLACK終端0x3E0000まで0xFF000=1,044,480 B (255頁) だが、連続空きの保証ではない。
-案5の配置はDMA=0x7F0000/64KiB、PT26頁 (使用11)、guard=0x3FB000、kstack=0x3FC000から16KiB、shell=0x400000 (`sys/include/memmap.h`)。後続の配置期待はこの基準から導出する。
-`kernel.bin`=390,340 B、`sqlite.bin`=374,968 B、`vmkernel.lz4`=502,027 B、508KiB上限まで **520,192−502,027=18,165 B**。T3受入時のSLACK free=236/busy=19、KHEAP peak=3,784 B、kstack peak=4,348 Bは観測範囲の値。各段で同構成のmap・圧縮長・最大連続空きを測り直す (§7-2)。
+> 上位契約: [モジュールの契約](../../design/kernel/module/module_runtime.md)・[現行決定](../../decisions/MEMMAP_V3.md)。この票は形式・状態・失敗処理の補い。実機で確かめる項目は T4T7-RH へ送る (ユーザー決定 2026-10-17)。
 
 ## 1. 現在との差と共通境界
 
@@ -54,7 +23,7 @@ T2dのB1とT4のB3/B4を維持し、FEP追加は既存module/import生成入力�
 
 ### 1-2. 台帳から受けるIDと関門
 
-**X-11・E11-A2b・X-1の一部**を受ける (経緯: `docs/archive/v3/DOCS_REORG_T3.md`)。未実施/閉鎖の正典は `docs/tasks/DEFERRED_TESTS.md`。ここでは担当と判定先だけを固定し、証拠なしに閉じない。
+**X-11・E11-A2b・X-1の一部**を受ける (経緯: `docs/archive/v3/DOCS_REORG_T3.md`)。X-1・X-11 の未実施/閉鎖の正典はこの表 (2026-12-23 に持越し台帳から移した)。ここでは担当と判定先だけを固定し、証拠なしに閉じない。
 
 | ID | 本票の受け口・完了を判定する段 | 境界 |
 |---|---|---|
@@ -294,10 +263,10 @@ T5の順は **T5-0a → T5-0b → T5a-1/2/3 → T5b-4 (縮小) → T5c-0 (前倒
 | T5b-5 (1日) | POST_ROOTのATAPI/iso9660・CDインストール元読取 | ①FD/HDDの/bootから読みcdinst前に登録、MINIMALでもパッケージ読取/照合 ②共有diskio等の依存と登録順、/cd0自動mount、loop/hd 上の ISO は以前どおり対象外 (試行は黙って失敗) ③無媒体/短読/破損は診断し成立済みrootを継続、装置があれば無媒体でも登録し自動mountは省略、空トレイ起動→CD挿入→cdinstを確認 ④登録参照を断つまでbody保持、core IDE/HDD/FD利用を回帰 ⑤使い捨て先への既存インストール手順で配布一式・FD容量を照合。CD起動/FEP/settings/immutable permitは対象外 |
 | T5c-1 (0.5日) | KCG ROM移設 | ①typed facadeで同じ文字 ②欠落stub診断 ③旧font経路と排他 ④cache hit率を記録。誤export/二重初期化変異を検出。Unicode探索はcore、cacheの計上値は64KiB。KCGのCODE復帰口・失効口はT7a-2cで実装する (V86必須復帰口とboot原本はcoreに済み)。低位scratchはT7aまでFIXED。font close→BB/mailbox→USER順 (§6)。 |
 | T5c-2a (1日) | FM+snd移設 | ①通常再生/STOP成功 ②tick登録後失敗で呼出先残存0 ③Key-OFF確認後回収、不能時隔離。tick解除欠落変異を検出 |
-| T5c-2b (1日) | PCM移設 | ①再生/停止成功 ②IRQ登録後失敗とDMA停止不能を区別 ③64KiB境界内・停止不能リング保持 ④永久予約不変。DMA証拠省略変異を検出。依頼前にPCM importのcore facade維持か自己試験移設を決め、S4本数/ABI印を更新 (§2-1)。案5 DMA期待 (§0) とh4接続を確認し、transfer=noneを実転送証拠にしない (§6)。 |
+| T5c-2b (1日) | PCM移設 | ①再生/停止成功 ②IRQ登録後失敗とDMA停止不能を区別 ③64KiB境界内・停止不能リング保持 ④永久予約不変。DMA証拠省略変異を検出。依頼前にPCM importのcore facade維持か自己試験移設を決め、S4本数/ABI印を更新 (§2-1)。案5 DMA期待 ([02_memory](../../02_memory.md) §2-1) とh4接続を確認し、transfer=noneを実転送証拠にしない (§6)。 |
 | T5c-3 (1日) | V86移設 | ①CUIのentry/exit往復 ②低位PTE復帰 ③例外復帰コードが回収対象にならない ④セッション中free0。復帰前owner retire変異を検出。依頼前にV86 importの接続とS4本数/ABI印を決定 (§2-1)。caller/esp0保持 (§3-1)、低位FIXEDの非回収 (§6) を確認。bootinfo保存とpage0原本4096B (既存real_lowmemを転用) はcoreの唯一の不変写しとし、session reset/部品回収から除外してT7a-1cへ渡す。必須PTE/例外復帰口もcore保持。 |
 | T5c-4 (1日) | LAN/82557移設・SFS接続 | ①LB受入済みTX/RX/IRQ回帰 ②PCI DECLINEなら参照0、QUARANTINEなら再bind/free0 ③LAN版/host通信中の取消/断線で有限復帰 ④session/NIC callbackを断つまで保持。IRQ/tick片方のみ解除変異を検出。現TX/RX/IRQ・LAN同期の移設回帰。h4/core facadeを維持 (§6)。⑤FD起動 (MINIMALを含む) でlan.modを読み FDRECOV-1 (`TASK_FDRECOV`) の回帰を1本。FD容量にlan.modとATAPI/iso9660を計上。82557はhost試験＋LGY-98経路、実機分はT4T7-RHへ。LGY98-L12の既知FAILを移設の合格へ読み替えない。 |
-| T5c-5b (1日) | Cirrus+WAB移設・core識別glue | ①GUI=0識別/予約、enable0 ②GUI境界でだけprobe/enable (CUI の描画アプリの gfx_init も graphics の境界に含む) ③失敗でもPEGC等の永久予約維持 ④全共通PDEが最初のAS前に準備済み。識別/enable混合変異を検出。案5のPT枠 (§0) とPEGC最上位窓予約を維持。 |
+| T5c-5b (1日) | Cirrus+WAB移設・core識別glue | ①GUI=0識別/予約、enable0 ②GUI境界でだけprobe/enable (CUI の描画アプリの gfx_init も graphics の境界に含む) ③失敗でもPEGC等の永久予約維持 ④全共通PDEが最初のAS前に準備済み。識別/enable混合変異を検出。案5のPT枠 ([02_memory](../../02_memory.md) §2-1) とPEGC最上位窓予約を維持。 |
 | T5c-6 (1日) | 起動policy/manifestの一覧統合 (splashはcore) | ①先行段からのID/phase/依存/policyを統合、欠落/循環/重複/未知IDは公開前失敗 ②必須削除でもSQLite/FEPを省略扱いにしない ③splash (core) → rshell/SerialFS → shellの順 ④表示失敗でもshellへ。必須判定欠落変異を検出。splash後のcaller/esp0保持 (§3-1)、font close→BB/mailbox→USER順と低位FIXED非回収 (§6) を確認。 |
 
 T4a-2 試作測定 (履歴、T5の製品予算には使わない): `make sqlite-module-proto`、SQLite 3.53.0 全amalgamation/GNU89/`-Os`、製品設定、local kstring/kmath、libgcc 6 memberを保持。VFSコピーだけ外部pool/`ktime_ticks()`へ変更。
@@ -337,12 +306,6 @@ SQLiteのpool/stackはbodyから外してowner付き連続割当とし、BSSの�
 各段はkernel＋直接試験＋lint、Tx最後はall＋全差分候補 (MUTATE=0)＋静的5本、PM節目は `make -k check` とする (`docs/tasks/agents/ROLES.md`)。ABI段は [ABI] に従う。形式/loaderは既存 `check-module-image-host`・`check-kdebug-init-host`、wire/展開は `check-bootinfo-host`・`check-vk32-crc-host`、LANは `check-lanfs-host` を拡張する (各 `build/checks.d/` の同名mk)。正常対照がPASSしてから対応変異が観測でFAILすることを記録し、意図した生成拒否/ASSERT拒否の試験を除き、コンパイル失敗/timeoutを検出成功に数えない。DBGREF自己試験の受入はKDEBUG=1・pair CRC一致・RUNNINGが前提、OFFはopen0/owner0とkaudit継続を別に確認 (`docs/archive/v3/TASK_DBGREF.md`)。外部apps/gameは現行の対象外決定を維持し、再開時の全再ビルドを引継ぎゲートへ残す。故障注入は別の使い捨て媒体で行い、本番辞書へ書かない。通常受入は64MB NP21/W。8MB planar/PEGC・17MBは最終段へ、Ra266等の実機分は状態行どおりT4T7-RHへ送り段の受入を止めない。FDの受入は上位票§7へ紐付け、MINIMAL落ちは標準成功とは別結果で記録する。ログは上記の共通項目と該当段の観測値に絞り、失敗・未実施構成を省略しない [V4]。r5は文書更新であり製品のビルド・ゲスト試験・配備は行わない。
 
 ROLES §4-1の段別依頼への写し: T5-0は実guard/例外入口、T5aは実辞書・製品のSQLITE_OMIT_*設定・NULL戻り値・入力先寿命、T5b/cは差替え定義/include・改名時の許可表・移設後の旧.d追従を明記する。ゲストfixtureは宣言bit/deploy/終了値 (PASS 0/FAIL 1) を揃えV86 cui部分をGUI用から分ける。`check-manifests`/`check-kprintf-window`、変異分岐追加時は`check-ci-stab-host`、exec変更時は`check-h3-park-resume-host`を直接試験へ。乱数は固定種、正常対照を省かず、高頻度入力/IRQや割込み禁止区間に大走査を足さない。検査対応表のMakefile/build/*.mkはbroadへ置く。
-
-## 8. レビュー経過
-
-元設計はOpus 5.5の独立レビュー3往復でApprove。r2/r3は2026-10-16に再照合し、独立レビュー2往復後に§9の方針を決定した。過去のApproveは本票の実装・受入を意味しない。
-r5材料は `~/os32-tmp/run/t5recheck/RECHECK.md`・`TICKET_PATCH.md`、Opus所見と2026-10-18のユーザー決定を本票へ直接反映。元案のEARLY/HostDrv分離は採らない。実装・ゲスト受入の完了とは区別する。
-r4材料は `RECHECK_r4.md` と `opus_r1.md` (Approve、PMはF1〜F6採用)。設計本文・担当・受入条件は本票に保持する。
 
 ## 9. 決定済みの争点
 

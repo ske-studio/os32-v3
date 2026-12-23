@@ -31,7 +31,7 @@ def devices(tmp):
     slots = gf.table_fields("backend_geforce.c", "GfxBackend geforce_backend_ops = {",
                             ("init", "child_defaults", "present_rect", "enter", "leave", "shutdown"))
     (tmp / "home.inc").write_text(slots)
-    flip = gf.table_fields("display/links.c", "display_ops=(struct gf4_test_ops){", ("flip", "stop_secondary"))
+    flip = gf.table_fields("display/links.c", "display_ops=(struct gf4_test_ops){", ("flip", "stop_secondary", "gamma", "linear_lut"))
     (tmp / "flip.inc").write_text(flip)
     backend = tmp / "backend.c"
     backend.write_text('#define GF_HANDOFF_BACKEND\n#include "gfx2_handoff_devices.c"\n')
@@ -40,10 +40,10 @@ def devices(tmp):
              "-Wl,--wrap=pgalloc_alloc_n_owner,--wrap=pgalloc_free_n_owner,--wrap=gf_v2_start,--wrap=gf_v2_stop",
              "-fdata-sections", "-Itests/support/fixtures/input_policy"]
     units = [p for p in gf.UNITS if not p.endswith("/backend_geforce.c")]
-    for heads, scenario in [(1, 14), (1, 15), (1, 13), (2, 13), (1, 0), *((2, case) for case in range(13))]:
+    for heads, scenario in [(1, 16), (2, 17), (1, 14), (1, 15), (1, 13), (2, 13), (1, 0), *((1 if case == 5 else 2, case) for case in range(13))]:
         yield ([*units, backend, "sys/hal/gfx/sync/a0_weak.c", "sys/dev/video/geforce/gf_load_state.c",
                 "sys/hal/gfx/v2/cursor_layer.c", "sys/dev/video/geforce/display/dpms.c",
-                "sys/dev/video/geforce/display/flip.c"],
+                "sys/dev/video/geforce/display/flip.c", "sys/dev/video/geforce/display/gamma.c"],
                flags, ["-DGF_HANDOFF", "-DRECOVERY=13", f"-DPARENT_HEADS={heads}", f"-DHANDOFF_CASE={scenario}"])
 
 

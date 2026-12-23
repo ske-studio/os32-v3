@@ -106,12 +106,12 @@ op 12〜20 は flags・seq・ack が 0。OPEN/OPENED と FS_META/FS_RESULT は�
 | `host_close` / owner の終了 | 任意 → FREE (`gen` +1)。SENT / RESP / DONE / BULK からなら RELEASE を専用スロットへ。**STALE からは RELEASE を送らない** (旧 epoch の物は Agent が切り替えで捨てている) |
 | 専用スロットの RELEASE が未 ACK | そのスロットの `host_open` は `AGAIN` |
 
-- 生存確認: REQUEST が ACK 済みで RESPONSE が来ない、または本文が途中で止まったまま `LINK_PROBE_TICKS` (1 秒) フレームが来なければ STATUS を出す。
+- 生存確認: REQUEST が ACK 済みで RESPONSE が来ない、または本文が途中で止まったまま `LINK_PROBE_TICKS` (0.4 秒) フレームが来なければ STATUS を出す。要求の期限 (1 秒進みが無い) より先に尋ね、ホストの「処理中」の返事で期限を延ばすため。同じ 1 秒だと、1 秒を超えるホストの仕事が全部打ち切られる。期限までに 2 回尋ねるので、1 通の損失に耐える。
 - WINDOW はリングを持つハンドルが本文を待つ間に出す。credit は NIC の受信の余裕と本文リングの空きの小さい方のページ数から余裕 (`LINK_CREDIT_MARGIN`) を引いたもの。
 
 ## 6. 再同期 (`link_resync`)
 
-契機: REQUEST・WDATA の再送が `LINK_TRIES` (5) を超えた、RELEASE の再送が上限を超えた、STATUS が `LINK_PROBE_MAX` (5) 回続けて応えられなかった。
+契機: REQUEST・WDATA の再送が `LINK_TRIES` (5) を超えた、RELEASE の再送が上限を超えた、STATUS が `LINK_PROBE_MAX` (14) 回続けて応えられなかった。
 
 - 生きているハンドル (SENT / RESP / DONE / BULK) を全部 STALE にし、保留の送信・制御・専用スロットの RELEASE・本文リングを捨てる。FREE は変えない。rid は戻さない。
 - 同じ `sess` で `epoch + 1` の SYN を出す。`sess` が無い・epoch が 65535・rid が尽きた場合は新セッション (`sess` = 0、`epoch` = 1)。

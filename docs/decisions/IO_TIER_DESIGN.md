@@ -170,7 +170,7 @@ int io_pump(unsigned int budget_us); /* callback数、負=失敗 */
 - idle_work_register/runの名前と最大4本の互換枠を保持。互換fnは常にpending扱いで1巡1回、io_request不要。予算非対応と明示し、A5後〜D3/D4前も回収を止めない。空の速い道は互換枠0本時だけ。既存登録者移行後に通常の単位契約を有効化。旧tick登録順は不変。
 - [推・未ビルド] 共通text 3〜5KiB、FG pump/時計adapter 0.5〜1.5KiB、RAM 3〜4KiB（16枠・表2面・owner別保存表・統計）、lz4増分2〜4KiB、設定最大272B。追加stackはmap/guest watermarkで確認。
 - MINIMALはkernel内増分のみ、診断はDEBUGへ。FD空き下限64KiB（docs/08_build.md）、同:767の443/655KiBは過去の測定で現余裕の証明ではない。
-- resident上限MEM_KERNEL_IMAGE_MAX（sys/include/memmap.h）、圧縮像上限520,192B（TICK_1KHZ_NEXT_DESIGN §4-3）を再測定。kdebugへリンクしないので予定増分0。kdebug上限image/mem各256KiB・load_span512KiB（docs/08_build.md）を維持。実装時に両FD・MINIMAL・mapで合否判定。
+- resident上限MEM_KERNEL_IMAGE_MAX（sys/include/memmap.h）、圧縮像上限 `MAX_IMAGE_SIZE`（boot/boot_defs.h）を再測定。kdebugへリンクしないので予定増分0。kdebug上限image/mem各256KiB・load_span512KiB（docs/08_build.md）を維持。実装時に両FD・MINIMAL・mapで合否判定。
 
 ## 7. ファイル・段・担当境界
 各行が1段=1ファイル=1実装者。同一ファイルは直列。B1〜B4・旧C3・D6・出口試験は削除。

@@ -24,7 +24,7 @@
 | F6 | kernel.c は消去 | GUI の後は sink が有効なので TVRAM は消さないが、`con_sink_push_clear()` (103) は積む | TVRAM と sink のクリアを分ける |
 | F7 | (パニック未記述) | `platform_fault_cell` は門なしで TVRAM に直書き、論理カーソルを進めない (emergency.c) | §4 |
 | F8 | backend の切替で世代が進む | `gfx_shutdown` は世代を進めず GF→PC98 に替える (gfx_core.c)、gshell の異常終了で呼ばれる (sys/kern/gui.c) | キャッシュの鍵に g_backend と開始状態を足す |
-| F9 | HAL v2 の列挙がある | gfx2_* はまだコードに無い (grep 0 件)。設計は GFX2_MAX_ADAPTERS 4・head[2] (HAL_V2_DESIGN.md:532・554) | 今は g_backend から表を作り、HAL v2 の C1 後に列挙へ差し替え |
+| F9 | HAL v2 の列挙がある | gfx2_* はまだコードに無い (grep 0 件)。設計は GFX2_MAX_ADAPTERS 4・head[2] (HAL_V2_DESIGN §9-1) | 今は g_backend から表を作り、HAL v2 の C1 後に列挙へ差し替え |
 | F10 | GF の head 数・connector を外から聞ける | `GfxBackend` に head 数の口は無い。GF の状態は kernel 所有の貸し出し `geforce_context->display_state` (geforce_module.h) に `head[2]` (enabled・route.connector/type/head_mask・dpms) と `edid_connector` (検出像の connector、無ければ GF4_CONNECTORS) がある (api.h) | §2-1 の暫定の口はここを読むだけ (geforce.mod 不変) |
 
 ## 2. 構造
@@ -189,14 +189,14 @@ int pc98_route_to_gf(void)
 - **その他の前提は変化なし**: `legacy_callers_host.c (旧版 7e9f751d95c1)` は D2 で `v86_call_dispatch` のスタブの型 (`src, count`) だけ変わり、console の偽の置き換え (`console_render_allowed()`) は同じ。GF は 1 枚の前提も保たれる (`sys/dev/video/geforce/geforce_platform.c` が 2 枚目を `second ... ignored` と記録、`sys/dev/video/geforce/diag/recover.h`)。
 
 ## 確定の後の追記 (2026-11-12、main 15738b50 との照らし直し、PM 決定)
-- **D1g を廃止し、HAL v2 の K1 を D2 に吸収する**: HAL v2 の C1・C11・G10 が main にあり、I3 は実機で PASS しているので、gf_outputs.[ch] は作らない。display_dual.c は最初から gfx2 の列挙で表を作る。HAL_V2_DESIGN §12 の K1 の行 (:1228) は「CONSOLE_DUAL の D2 に吸収」で閉じる。
-  - 対象の判定: `gfx2_active()` (sys/hal/gfx/v2/gfx2_int.h) の adapter が `kind == GFX2_KIND_GEFORCE` で、かつ `gfx_is_started()`。adapter が 0 なら GF の行を出さない (HAL_V2_DESIGN:1276)。
+- **D1g を廃止し、HAL v2 の K1 を D2 に吸収する**: HAL v2 の C1・C11・G10 が main にあり、I3 は実機で PASS しているので、gf_outputs.[ch] は作らない。display_dual.c は最初から gfx2 の列挙で表を作る。HAL v2 の段 K1 はこれで閉じた。
+  - 対象の判定: `gfx2_active()` (sys/hal/gfx/v2/gfx2_int.h) の adapter が `kind == GFX2_KIND_GEFORCE` で、かつ `gfx_is_started()`。adapter が 0 なら GF の行を出さない (HAL v2 の旧段 K1 の決め)。
   - 行の作り方: 98 の TEXT の行を 1 行目に置き、続けて `h < a->heads` の各 head を 1 行ずつ足す。head の欄は `gfx2_head_info(a->index, h, &v)` (sys/hal/gfx/v2/enum.c、I/O なし) から取る。
     - running = `v.attached`。dpms は gfx2 から見えないので、attached をそのまま使う。
     - connector = `v.connector_mask` の最下位 bit。
   - 役割: DESK は `a->state == GFX2_AD_OK` で、かつ attached な head。v2 のアプリが head 1 に mode_set した時もこの規則に従う。ほかは NONE。
   - conn_type・conn_status: GF の enum_conn は DDC の I/O を出す (sys/dev/video/geforce/gf_v2_enum.c (gf_v2_enum_conn())) ので、判定の道では UNKNOWN のままにする。`con_dual_outputs` の診断を呼んだ時にだけ `gfx2_connector_info` (enum.c) で埋める。base_valid による判定 (R3-2) はこれに置き換える。抜き挿しのライブ検出をしない方針 (R3-3) は変えない。
-- **HAL v2 の公開の口の直し (段 H0)**: `gfx2_head_info` (enum.c) は connector_mask を中核の `a->head[h].conn_mask` で上書きしている。conn_mask を書くのは `gfx2_mode_set` (modeset.c:59) だけなので、v1 で始めた机の head は attached=1・connector_mask=0 を返す。これは backend の値 (HAL_V2_DESIGN:1663 の `1 << route`) を捨てる欠けなので、`conn_mask` が 0 の時は backend の値を残すように直す (1 行)。host 試験に「v1 の机 (conn_mask=0) の head は backend の connector_mask を返す、mode_set の後は conn_mask を返す」を足す。変異は上書きを無条件に戻す形で、RED になること。
+- **HAL v2 の公開の口の直し (段 H0)**: `gfx2_head_info` (enum.c) は connector_mask を中核の `a->head[h].conn_mask` で上書きしている。conn_mask を書くのは `gfx2_mode_set` (modeset.c:59) だけなので、v1 で始めた机の head は attached=1・connector_mask=0 を返す。これは backend の値 (HAL_V2_DESIGN §11-6-5 の `1 << route`) を捨てる欠けなので、`conn_mask` が 0 の時は backend の値を残すように直す (1 行)。host 試験に「v1 の机 (conn_mask=0) の head は backend の connector_mask を返す、mode_set の後は conn_mask を返す」を足す。変異は上書きを無条件に戻す形で、RED になること。
 - **鍵は display_dual.c へ**: console_dual.c と console.c は PowerPC でも組む共通のソースだが、g_backend は gfx_core.c (PPC の外) にある。そこで §2-2 の更新条件 4 つを、弱いシンボル `u32 display_dual_key(void)` 1 つに畳む (I/O なし)。
   - 畳む欄: gfx2_active の index・gen・state・flags、`gfx_is_started()`、`gfx_init_gen`、各 head の attached・connector_mask・mode_id・scan_sid。畳み方は `k = k*31 + 欄`。
   - gfx_shutdown の GF→PC98 では ACTIVE が付け替わる (sys/hal/gfx/gfx_core.c) ので、鍵が変わる。
@@ -227,6 +227,6 @@ int pc98_route_to_gf(void)
 - **tvram_clear の門**: GUI の間 (sink が有効) は dual でも TVRAM を消さない (`if (con_sink_is_enabled()) return;` に戻す。sink への CLEAR はこれまでどおり積む)。
 - **console_session_clear**: `con_dual_was_live() || con_dual_cfg()` なら sink の CLEAR だけ積み、TVRAM を消さない。
 - **CUI→GUI の入口** (kernel.c の GUI の分岐): `con_dual_cfg()` なら `console_text_gdc_stop()` より前に `shell_print("Loading gshell...\n")` で追記する。CUI の分岐の "Loading shell..." も、cfg なら 0 行目に書かず追記する。
-- **CUI へ戻る時の GF の head**: 中核から DPMS を呼ばない。停止の restore が起動時の値 (devinit の後の CR17=0、無信号) に戻すので、右のモニターは無信号になる (実機 S0、2026-11-12。[GF_STOP_REF_DESIGN](../realhw/GF_STOP_REF_DESIGN.md) §4)。GUI に戻る時は GF の開始の初期 mode (DPMS ON) が点けるので、開始の後の dpms(0) も置かない。`display_dual_dpms` は持たない。
+- **CUI へ戻る時の GF の head**: 中核から DPMS を呼ばない。停止の restore が起動時の値 (devinit の後の CR17=0、無信号) に戻すので、右のモニターは無信号になる (実機 S0、2026-11-12。GF_STOP_REF_DESIGN (アーカイブ: `docs/archive/realhw_v3/GF_STOP_REF_DESIGN.md`) §4)。GUI に戻る時は GF の開始の初期 mode (DPMS ON) が点けるので、開始の後の dpms(0) も置かない。`display_dual_dpms` は持たない。
 - **端末の出力** (§3-1): sh の出力は KAPI の kprintf → console_write で sink と TEXT の出力先の両方に出る。端末アプリ自身のローカルな出力 (打った行のエコー・"command not found:") は kernel を通らず、98 には出ない (対象外)。
 - **§8 に足す**: A3 の通しに CUI→`os32gui`→GUI (was_live=0、started=0) の場合を足す。A3 の "clear gate" は「GUI の間は dual でも TVRAM を消さない」に替える。A6 の受入に「CUI へ戻ると右のモニターが無信号になり、GUI に戻ると点く」と「端末の sh の ver の結果が 98 にも出る」を足す。

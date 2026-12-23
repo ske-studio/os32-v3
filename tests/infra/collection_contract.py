@@ -205,10 +205,10 @@ FIXED_MUTATIONS = {
         "ppc_ignore_child"
     ).split(),
     ("vfs_mount_route", "pc98"): (
-        "route_slash_pc98 mount_hd00_prefix"
+        "route_slash_pc98 mount_hd00_prefix mount_duplicate"
     ).split(),
     ("vfs_mount_route", "powermac"): (
-        "route_slash_powermac install_exact_root"
+        "route_slash_powermac install_exact_root mount_grandchild"
     ).split(),
 }
 
@@ -684,7 +684,7 @@ def verify_fixed_plans(rows, inventory):
                     plan(before, head, exhaustive, (H, [], False, False), gate)
                 plan(before, head, all_keys, full_products, "weekly")
                 identity_row = next(r for r in rows if r["id"] == "build_identity")
-                args = SimpleNamespace(output=root / ".git", bundle="fixture", gate="push", mutate=True)
+                args = SimpleNamespace(output=root / ".git", bundle="fixture", gate="push", mutate=True, mutation=None)
                 run_bundle(root, [(identity_row, "x86", "pc98")], args, {}, {})
                 record, = json.loads((args.output / "bundle-fixture.json").read_text())["records"]
                 check(record["status"] == "NOT_APPLICABLE" and not record["mutations"],
@@ -1013,7 +1013,7 @@ def verify_placement():
 
 def verify_weight_warnings(out):
     out.mkdir()
-    args = SimpleNamespace(output=out, gate="main", mutate=True)
+    args = SimpleNamespace(output=out, gate="main", mutate=True, mutation=None)
     identity = dict(sha="fixture", run="local", attempt="1", mutate=True, gate="main")
     plan = []
     for name, bundle, weights in (("slow", "ppc-build-1", {"ppc_seconds": {"test": 10}}),
@@ -1268,7 +1268,7 @@ def verify_mutation_workers(root):
     row = dict(id="workers", subsystem="infra", gates=["main"], mutations=mutations)
     out = root / "workers"
     out.mkdir()
-    args = SimpleNamespace(output=out, gate="main", bundle=None, mutate=True, mutation_jobs=2)
+    args = SimpleNamespace(output=out, gate="main", bundle=None, mutate=True, mutation_jobs=2, mutation=None)
     body = source / "tests/infra/workers.py"
     body.parent.mkdir(parents=True)
     body.write_text("pass")
@@ -1319,7 +1319,7 @@ def verify(config):
         bodies.mkdir(parents=True)
         out = root / "results"
         out.mkdir()
-        args = SimpleNamespace(gate="main", output=out, mutate=False, bundle=None)
+        args = SimpleNamespace(gate="main", output=out, mutate=False, bundle=None, mutation=None)
         plan = []
         for name, cpu, rc in (("first", "host", 1), ("second", "ppc", 1), ("last", "host", 0)):
             (bodies / f"{name}.py").write_text(f'import sys\nif sys.argv[-1] == "verify":\n    print("{name} diagnostic")\n    sys.exit({rc})\n')

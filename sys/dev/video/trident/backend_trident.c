@@ -112,7 +112,8 @@ static void build_modes(void)
         int fmt = hal_format(&tri_modes[i]);
         if (fmt < 0 || tri_mode_prepare(&device, &tri_modes[i], &m)) continue;
         modes[count++] = (GfxMode){m.hd, m.vd, (u8)fmt, TRI_HAL_DAC_BITS,
-            (u8)m.id, 0, (u32)m.display_width * (m.bpp / BITS_PER_BYTE)};
+            (u8)m.id, 0, (u32)m.display_width * (m.bpp / BITS_PER_BYTE),
+            m.dot_khz, m.ht, m.vt};
     }
     mode_count = count;
 }

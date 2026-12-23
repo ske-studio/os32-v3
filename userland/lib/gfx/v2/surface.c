@@ -106,13 +106,41 @@ int gx_palette_read(GX *g, u32 *rgb, u32 *count)
     return GX_CALL(g, palette_get, g->a, 0, n, rgb);
 }
 
+int gx_index_colors(GX *g, u32 first, u32 n, const u32 *rgb)
+{
+    if (first > 256 || n > 256 - first || (n && !rgb)) return OS32_ERR_INVAL;
+    int rc = gx_sync(g);
+    if (rc || !n) return rc;
+    // A shlib borrower shares the caller's colors. Installing GUI defaults
+    // there would overwrite the application's palette.
+    GX *owner = g->owner;
+    if (!owner->index_rgb) {
+        owner->index_rgb = gx_alloc_zero(256 * sizeof(u32));
+        if (!owner->index_rgb) return OS32_ERR_NOSPC;
+        for (u32 i = 0; i < 256; i++) owner->index_rgb[i] = default_color(i);
+    }
+    for (u32 i = 0; i < n; i++) owner->index_rgb[first+i] = rgb[i];
+    return 0;
+}
+
+int gx_index_palette(GX *g, u32 dst_fmt, u32 *rgb, u32 *n)
+{
+    if (dst_fmt == GFX2_FMT_INDEX8) return gx_palette_read(g,rgb,n);
+    const u32 *table = g->owner->index_rgb;
+    for (u32 i = 0; i < 256; i++) rgb[i] = table ? table[i] : default_color(i);
+    *n = 256;
+    return 0;
+}
+
 int gx_pack(GXSurface *s,GXColor c,u32 *out)
 {
-    u32 fmt = s->desc.fmt;
-    if (s->screen) fmt = s->gx->session.transfer_fmt;
+    u32 fmt = gx_transfer_fmt(s);
     if (fmt != GFX2_FMT_INDEX8) {
-        if (c.kind == GX_COLOR_INDEX && c.value < 256)
-            c = (GXColor){GX_COLOR_ARGB, default_color(c.value) | 0xff000000u};
+        if (c.kind == GX_COLOR_INDEX && c.value < 256) {
+            const u32 *table = s->gx->owner->index_rgb;
+            u32 rgb = table ? table[c.value] : default_color(c.value);
+            c = (GXColor){GX_COLOR_ARGB, rgb | 0xff000000u};
+        }
         return gx_pack_n(fmt,c,NULL,0,out);
     }
     u32 rgb[256], n;
@@ -127,7 +155,11 @@ int gfx2_draw_palette(GX *g,u32 first,u32 n,const u32 *rgb)
     if (rc) return rc;
     if (g->kind == GX_ATTACH || (n && !rgb)) return OS32_ERR_INVAL;
     rc = gx_sync(g);
-    return rc ? rc : GX_CALL(g, palette, g->a, first, n, rgb);
+    if (rc) return rc;
+    rc = GX_CALL(g, palette, g->a, first, n, rgb);
+    if (g->owner->session.transfer_fmt != GFX2_FMT_INDEX8 && (!rc || rc == OS32_ERR_NOSYS))
+        return gx_index_colors(g,first,n,rgb);
+    return rc;
 }
 
 int gfx2_draw_present(GX *g,const GXRect *r)

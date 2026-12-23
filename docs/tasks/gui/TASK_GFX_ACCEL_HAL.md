@@ -36,7 +36,7 @@ PEGC は資料どおり 16 ビットのバスで、dword と rep movsd が同じ
 | G3・G3b | **実機受入完了 (2026-11-09、main 13a4ffd、Ra266 の GeForce)** — GeForce の既定は DIRECT。初回 (6b7e301) は gfx_draw_font に DIRECT の振り分けが無く文字が出ず低いメモリを壊した → 直し (振り分けと直書きの守り) の後、文字・窓の移動・スクロール・CUI と GUI の行き来・全画面・leftover 0 を確認。証拠はノートの `~/os32-tmp/evidence/2026-11-09/gfdirect2/` |
 | H2a | 不要で閉じた (2026-11-10、H2 が読みに既存の `ring3_user_range_ok` を使って着地、`sys/hal/gfx/gfx_hw_submit.c`) |
 | 表示分離 | D/E1〜E3 は main。Cirrus の CUI↔GUI は受入済み (req181)。 |
-| S1 | 閉鎖。[PLANAR4 設計の結論](../../decisions/gui/GFX_S1_PLANAR_DESIGN.md#結論-2026-12-04)。 |
+| S1 | 閉鎖 (2026-12-04)。PLANAR4 の写しは今の矩形コピーのまま — 6 操作とも最速で、ほかの 4 方式は 3 % から数倍遅い (ユーザー「今の書き方のまま閉じる」)。 |
 | G4m | 不透明 MONO の製品経路は main `4a4a1fde3`。実機受入は未確認。 |
 
 S1 専用の診断コードと検査はこの段で撤去済み。

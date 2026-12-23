@@ -74,7 +74,8 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | PowerMac の root と部品の検証 | [root_pair.md](design/platform/powermac/root_pair.md) | CRC と rd0 の公開条件 |
 | PowerPC と PowerMac のハードウェア・規約の事実 | [ppc/README.md](ppc/README.md) | 設計の採用判断は decisions/ppc/、作業の状態は tasks/ppc/ |
 | PowerPC 移植の計画 (案 D、アーキテクチャ分離の 33 件の順と受入) | [tasks/ppc/TASK_PPC_SEP.md](tasks/ppc/TASK_PPC_SEP.md) | 足し方の正典は [../arch/README.md](../arch/README.md) |
-| PowerPC 移植 (PowerMac G4 QuickSilver、先に QEMU mac99) の段の状態 | [tasks/ppc/TASK_PPC_ALIGN_X86.md](tasks/ppc/TASK_PPC_ALIGN_X86.md) (x86 に寄せる、空いた時に軽い順)、[tasks/ppc/TASK_PPC_BOOT.md](tasks/ppc/TASK_PPC_BOOT.md) (受入完了・実機確認待ち — 最初の段 ppc-boot)、[tasks/ppc/TASK_PPC_MMU.md](tasks/ppc/TASK_PPC_MMU.md) (受入完了・実機確認待ち)、[tasks/ppc/TASK_PPC_KBOOT.md](tasks/ppc/TASK_PPC_KBOOT.md) (受入完了・実機確認待ち — 本体を QEMU で初期化まで)、[tasks/ppc/TASK_PPC_LAN.md](tasks/ppc/TASK_PPC_LAN.md) (受入完了・実機確認待ち — 内蔵 Ethernet で起動ログをホストへ)、[tasks/ppc/TASK_PPC_SHELL.md](tasks/ppc/TASK_PPC_SHELL.md) (設計中 — シェルが動くまで、設計は確定)、[tasks/ppc/TASK_PPC_SPLASH.md](tasks/ppc/TASK_PPC_SPLASH.md) (計画 — ブートスプラッシュの題目)、[tasks/ppc/TASK_PPC_KAPI_FILL.md](tasks/ppc/TASK_PPC_KAPI_FILL.md) (実装中 — KAPI の提供者無しを埋める、段 6a は main、1d・4a・3a は取り込み待ち)、[tasks/ppc/TASK_PPC_FP_NEWLIB.md](tasks/ppc/TASK_PPC_FP_NEWLIB.md) (実装中 — ハードウェアの FPU とユーザーランドの newlib)、[tasks/ppc/TASK_PPC_REALHW.md](tasks/ppc/TASK_PPC_REALHW.md) (実装中 — G4 実機の初回起動と受入、設計は確定) | 足し方の正典は [../arch/README.md](../arch/README.md) |
+| PowerPC 移植 (PowerMac G4、QEMU mac99) の残っている票 | [x86 に寄せる](tasks/ppc/TASK_PPC_ALIGN_X86.md)、[FPU と newlib](tasks/ppc/TASK_PPC_FP_NEWLIB.md)、[G4 実機](tasks/ppc/TASK_PPC_REALHW.md)、[起動ロゴ](tasks/ppc/TASK_PPC_SPLASH.md) | 起動・LAN・シェルは受入完了。今の作りは次の行 |
+| PowerPC・PowerMac の今の作り | [arch/ppc](design/arch/ppc/README.md)・[platform/powermac](design/platform/powermac/README.md) | 変換・例外・FP、起動の順・窓・LAN・画面・入力 |
 | 版数 (カーネル 2.1 / GUI 1.4 で閉じた / 現行の開発 v3 / v4 草案) と v3 の fork の段取り | [decisions/VERSIONS.md](decisions/VERSIONS.md) §1・§2 (2026-10-22 に ROADMAP §0 から移した) | 各版の要約は [CHANGELOG.md](../CHANGELOG.md) (3〜5 行 + リリースノートへのリンク)、詳細は `RELEASE_vX.md` ([RELEASE_v2.1.md](RELEASE_v2.1.md))。`ver` の文字列、タグ |
 | v3 の目的・範囲・目標の 2 段 | [decisions/V3_GOALS.md](decisions/V3_GOALS.md) (ユーザー決定、2026-10-22 に V3_PLAN §1・§2 から移した) | ROADMAP.md の v3 の行、README.md (目的の一文) |
 | v3 の柱 (P0〜P10) と順序・v3 後半の票 | [tasks/v3/V3_PLAN.md](tasks/v3/V3_PLAN.md) (本案、2026-09-30 昇格) | メモリマップの決定の本文は MEMMAP_V3 (D 番号) |
@@ -209,12 +210,10 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | [decisions/realhw/REALHW_RECOVER_DESIGN.md](decisions/realhw/REALHW_RECOVER_DESIGN.md) | 復帰の保証範囲、配線・電源操作・書込み承認の方針。 |
 | [decisions/sound/SNDL_LOAD_DESIGN.md](decisions/sound/SNDL_LOAD_DESIGN.md) | アプリの音要求、共有像の初回読み込みと世代互換。 |
 | [decisions/sound/SYNTH_OPNA_DESIGN.md](decisions/sound/SYNTH_OPNA_DESIGN.md) | PCM の合成器 (ソフト OPNA、fmgen の移植) の確定設計。 |
+| [decisions/sound/OPNA_MODULE_DESIGN.md](decisions/sound/OPNA_MODULE_DESIGN.md) | ソフト OPNA の合成の核を、最初に開く時に読む部品 (opna.mod) にする確定設計 (M1 本線、M2・S6 PowerPC)。 |
 | [decisions/sound/MUCOM88_PORT_DESIGN.md](decisions/sound/MUCOM88_PORT_DESIGN.md) | MUCOM88 (MML のコンパイラとドライバ) の Rust への移植の確定設計 (CC BY-NC-SA、fmgen と同じ扱い)。 |
 | [インストール CD の配置とファイル名を両機種で揃える](decisions/INSTALL_CD_LAYOUT_DESIGN.md) | 1 枚の CD に PC98/・PPC/、PowerMac は CD の LOADER.ELF から起動して同じ CD から cdinst、旧い配置は断る (U49 の追記)。 |
-| [PowerMac の HW_OP 後端](decisions/ppc/PPC_HWOP_BACKEND_DESIGN.md) | PCI 構成取引、物理窓、実行中止と段別の受入。 |
-| [PowerMac 製品構成のリンク境界](decisions/ppc/PPC_PRODUCT_LINK_LAYERS_DESIGN.md) | include・最終リンク・弱シンボルの契約と製品変異。 |
 | [decisions/ppc/ARCH_BRINGUP_ORDER.md](decisions/ppc/ARCH_BRINGUP_ORDER.md) | 新アーキテクチャの起動から USER sh までの順と開発用 CLI の扱い。 |
-| [decisions/time/TICK_1KHZ_DESIGN.md](decisions/time/TICK_1KHZ_DESIGN.md) | 1kHz IRQ0 tick (物理 1kHz・論理 100Hz の二周期) の実測計画と切り替えの確定設計。 |
 | [decisions/time/TICK_ARCH_DESIGN.md](decisions/time/TICK_ARCH_DESIGN.md) | 1kHz tick の arch に依らない tick_clock の口 (x86 の PIT・PowerPC の DEC)、PowerPC の B29 の戻し、段の順の確定設計。 |
 
 ## タスク
@@ -285,13 +284,12 @@ v2.1 の到達点は [RELEASE_v2.1.md](RELEASE_v2.1.md)、残件は各票の状�
 |-------------|------|
 | [tasks/shell/INHERITED_BUGS.md](tasks/shell/INHERITED_BUGS.md) | 継承バグ台帳 (T9 で起こした、常駐シェルと sh.bin の共通) |
 
-### ソースの置き場と検査の体制の作り直し (2026-11-25、計画・未着手)
+### ソースの置き場と検査の体制の作り直し (完了 2026-11-27)
 
 | ドキュメント | 内容 |
 |---|---|
-| [tasks/restructure/TASK_RESTRUCTURE.md](tasks/restructure/TASK_RESTRUCTURE.md) | **入口 — 計画 (2026-11-25)**。`sys/` と `tests/` への移行・検査の棚卸し・CI の作り直し。段ごとのファイル (`P0.md`〜`P8.md`)・決まり (`RULES.md`)・ユーザーの決定 (`DECISIONS.md`)・今の実物 (`NOW.md`) の索引 |
+| [tasks/restructure/TASK_RESTRUCTURE.md](tasks/restructure/TASK_RESTRUCTURE.md) | **入口**。ユーザーの決定の一覧 (`DECISIONS.md`、今も足す)・残った決まり・責務の分け直しの候補 |
 | `build/sources/ownership.mk` / `tools/ci/replay/` | 現在の所有とビルド指定 / 移動の再現入力 |
-| [tasks/restructure/SRC_QA_RESTRUCTURE_SPEC.md](tasks/restructure/SRC_QA_RESTRUCTURE_SPEC.md) | ユーザーの仕様の原文 (草案・未承認、§1〜§19) |
 
 ### 試験と道具
 

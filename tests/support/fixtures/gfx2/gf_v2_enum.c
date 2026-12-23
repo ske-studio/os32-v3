@@ -15,18 +15,28 @@ static int read_edid(struct gf4_ctx *ctx, u8 bus, u8 block, u8 *b, u32 dl)
     if (fail) return GF4_EDDC;
     for (i=0;i<128;i++) b[i]=0;
     for (i=1;i<7;i++) b[i]=255;
-    b[20]=128; b[126]=2; b[127]=132; return 0;
+    b[20]=128; b[126]=2;
+    if (bus) {
+        b[57]=0xfd; b[59]=56; b[60]=76;
+        b[61]=30; b[62]=bus==1 ? 81 : 95;
+        b[63]=bus==1 ? 11 : 0;
+    }
+    for (i=0;i<127;i++) b[127]-=b[i];
+    return 0;
 }
 #define CHECK(x,n) do { if (!(x)) return n; } while (0)
 static int test(void)
 {
     GFX2_ConnectorInfo a,b; GFX2_ModeInfo m; GFX2_HeadInfo h;
+    static const struct gf4_data_ops data={.version=GF4_DATA_VERSION,.size=sizeof(data),.edid_range=gf4_edid_range};
+    c.data=&data;
     ops.ctx=&c; ops.ddc_read=read_edid; c.state=&state; c.routes=routes; c.nroutes=3;
     routes[0]=(struct gf4_route){.connector=4,.type=GF4_ANALOG,.head_mask=1};
     routes[1]=(struct gf4_route){.connector=4,.type=GF4_TMDS,.head_mask=1};
     routes[2]=(struct gf4_route){.connector=5,.type=GF4_TV,.head_mask=2};
     CHECK(!gf_v2_enum_conn(0,0,&a) && !gf_v2_enum_conn(0,1,&b),1);
     CHECK(a.type==GFX2_CONN_DVI_I && b.type==GFX2_CONN_DVI_I && a.status==GFX2_CONN_OFF && b.status==GFX2_CONN_ON && b.edid_blocks==3 && !b.clone_mask,2);
+    CHECK(b.range_src==GFX2_RANGE_EDID && !b.h_min_khz && !b.v_max_hz && !b.pixclk_max_khz,9);
     fail=1; CHECK(!gf_v2_enum_conn(0,0,&a) && !gf_v2_enum_conn(0,1,&b) && a.status==GFX2_CONN_UNKNOWN && b.status==GFX2_CONN_UNKNOWN && b.edid_blocks==3,3);
     u8 block[128]={0x95};
     for (int i=0;i<2;++i) {
@@ -41,9 +51,20 @@ static int test(void)
     state.modes[0]=(struct gf4_mode){.id=7,.fmt=GF3_INDEX8,.t={.khz=25175,.hd=640,.vd=480,.ht=800,.vt=525}};
     state.modes[1]=state.modes[0]; state.modes[1].id=8;
     CHECK(!gf_v2_enum_mode(0,0,1,0,&m) && m.id==7 && m.refresh_mhz==59940,5);
+    CHECK(m.conn_mask==3,11);
     m.id=123; CHECK(gf_v2_enum_mode(0,0,1,1,&m)==OS32_ERR_INVAL && m.id==123,6);
     CHECK(!gf_v2_enum_mode(0,1,1,0,&m) && m.id==8,7);
+    CHECK(m.conn_mask==4,11);
     CHECK(!gf_v2_enum_head(0,0,&h) && h.max_w==4096 && !h.attached,8);
+    fail=0;
+    routes[2].type=GF4_TMDS;
+    routes[2].i2c_index=2;
+    CHECK(!gf_v2_enum_conn(0,1,&a) && !gf_v2_enum_conn(0,2,&b),10);
+    CHECK(a.range_src==GFX2_RANGE_EDID && a.h_min_khz==30 && a.h_max_khz==81 &&
+          a.v_min_hz==56 && a.v_max_hz==76 && a.pixclk_max_khz==110000 &&
+          b.range_src==GFX2_RANGE_EDID && b.h_max_khz==95 && !b.pixclk_max_khz,10);
+    fail=1;
+    CHECK(!gf_v2_enum_conn(0,1,&a) && a.h_max_khz==81,10);
     return 0;
 }
 void _start(void) { int rc=test(); __asm__ volatile("int $0x80" : : "a"(1),"b"(rc)); __builtin_unreachable(); }

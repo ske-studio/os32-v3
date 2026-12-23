@@ -1,8 +1,8 @@
 # TASK_PPC_REALHW — PowerMac G4 QuickSilver の実機で OS32 を起動し、QEMU の到達点を受け入れる
 
-> 上位: [TASK_PPC_SHELL](TASK_PPC_SHELL.md)
+> 上位: [TASK_PPC_SEP](TASK_PPC_SEP.md)
 
-> 状態: **受入完了 (2026-11-13)** — 11-17 に今の main の link の像で確かめ、RSH は通ったが /host で止まった (§2 の 2026-11-17、原因の最有力は 7450 Quicksilver の NAP)。 以下はこれまでの状態: 実機で受入。G4 PowerMac3,5 (OF 4.2.1f2) で TFTP 起動 → 切り離し → LAN → S-B・S-C・S-D と内蔵 USB のキーボード → sh まで到達 (§2)。残りは持越し台帳 PPC-BOOT-RH・PPC-MMU-RH の絞った分と RH4 のカード。計画と詳細設計は [PPC_REALHW_G4_DESIGN](../../decisions/ppc/PPC_REALHW_G4_DESIGN.md)。
+> 状態: **受入完了 (2026-11-13)** — 11-17 に今の main の link の像で確かめ、RSH は通ったが /host で止まった (§2 の 2026-11-17、原因の最有力は 7450 Quicksilver の NAP)。 以下はこれまでの状態: 実機で受入。G4 PowerMac3,5 (OF 4.2.1f2) で TFTP 起動 → 切り離し → LAN → S-B・S-C・S-D と内蔵 USB のキーボード → sh まで到達 (§2)。残りは持越し台帳 PPC-BOOT-RH・PPC-MMU-RH の絞った分と RH4 のカード。今の作りは [platform/powermac](../../design/platform/powermac/README.md)。
 
 ## 0. ユーザー決定 (2026-11-13)
 - 次の段は「G4 実機の受入」(USB の段 1 の後の選択)。
@@ -83,11 +83,11 @@ PowerPC に固有の注意事項 (起動の行・BOOTP/BSDP・画面・メモリ
 ### 2026-11-18: 見分けの像 4c0f7ef4 (NAP だけ外した) の実機確認
 - 起動: 18:52:43 に TFTP で os32-sh.elf (4c0f7ef4) を読み、5 秒後に link の HELLO。LOG は seq 0〜4 を欠けなく受信 (KBOOT READY → FB → USB → LAN STATE 5 → LINK HEAP → USB DEV 05ac:0206)。実機ノートの G4 用の host_agent と bootp は 11-18 から常駐のサービス (os32-g4-agent・os32-g4-bootp)。
 - 固まりは無くなった: `echo x`、`ls /host`、11-17 に止まった `cat /host/f` を 5 回 (0.5〜0.6 秒)、180 秒放置の後の `cat /host/f` が全部通過。応答が止まる類の停止は 0 回。**MACHCFG P-R4 の 1 手目 (7450 で NAP=0) で、固まる問題には足りた**。2 手目 (DPM・POW も外す) には進まない。
-- 新しく見えた不具合: `/host` の 64 KiB の読み書きが、ほぼ交互に途中で失敗する (持越し台帳 PPC-G4-SFS-FLAP)。`/tmp` には何もマウントされていない (PPC-G4-TMP)。証拠は実機ノートの ~/os32-tmp/evidence/2026-11-18/ppc-rh/ (host1〜host3、frames_w1w3.txt)。
+- 新しく見えた不具合: `/host` の 64 KiB の読み書きが、ほぼ交互に途中で失敗する (持越し台帳 PPC-G4-SFS-FLAP)。`/tmp` には何もマウントされていない (PPC-G4-TMP、その後 ramfs を置く段が入り 2026-12-23 に閉鎖)。証拠は実機ノートの ~/os32-tmp/evidence/2026-11-18/ppc-rh/ (host1〜host3、frames_w1w3.txt)。
 - PowerPC には platform_reset が無く、`reboot` は何もしない (KAPI の sys_reboot が提供者無し)。再起動の段を設計中。
 
 ### 2026-11-18: LAN からの再起動 (PowerMac の platform_reset) と /host の調べ
-- 設計は [PPC_RESET_DESIGN](../../decisions/ppc/PPC_RESET_DESIGN.md) (PowerMac の platform_reset、2026-11-18 確定)。
+- 今の作りは [platform/powermac の「再起動と時計」](../../design/platform/powermac/README.md#再起動と時計)。
 - G4 QuickSilver は VIA-PMU (起動の LOG「VIA kind=pmu pa=80016000 va=fe3c4000 rc=ok compatible=pmu」)。
 - LAN の RSH で `reboot` → 約 23 秒で TFTP の RRQ → 5 秒後に HELLO → cui → `echo x`、を 2 回 (21:37〜21:38)。ホスト側の operator の退避 (resume の一般化) で、再起動の後に pending は残らなかった。以後、G4 の像の差し替えは LAN からの reboot で行い、電源の入れ直しは要らない。
 - /host の交互の失敗 (PPC-G4-SFS-FLAP) の調べ: PHY と MAC は 100 Mb/s 全二重で合っている (G4 PHY の行)、RX FIFO は 10 KiB。GEM の受信の落ちは全部「長さが 14〜1514 の範囲の外」(G4 G の len) で、cp をしていない間も約 1 秒に 1 本。失敗の回は host の RESPONSE が G4 で受からない (no_response)。落ちた電文の正体を調べの像 4 (G4 H、生の descriptor と先頭 32 バイト) で調べている。

@@ -38,7 +38,8 @@ ifneq ($(PPC_FD_PROFILE),1)
 KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
 # The C-GUI acceptance root also carries term/sh and has no room for the bench.
 ifneq ($(PPC_C_GUI),1)
-KB_ROOT_BINS += $(KB_SH_OUT)/ime.bin
+KB_ROOT_BINS += $(KB_SH_OUT)/ime.bin $(KB_SH_OUT)/df.bin
+KB_ROOT_BINS += $(KB_SH_OUT)/pcm_test.bin $(KB_SH_OUT)/pcm_play.bin
 KB_ROOT_BINS += $(KB_SH_OUT)/gfxmodes.bin $(KB_SH_OUT)/lanbench.bin $(KB_SH_OUT)/osriview.bin $(KB_SH_OUT)/imgconv.bin
 KB_ROOT_BINS += $(KB_SH_OUT)/imgview.bin
 endif
@@ -55,6 +56,8 @@ ifeq ($(IMAGE),powermac)
 # Long diagnostic name goes directly to MINIMAL.PKG (ISO root is 8.3).
 KB_FEP_DIAG := $(KB_SH_OUT)/fep_meta_test.bin
 KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib sndl_test.bin)
+include build/utils-list.mk
+KB_UTIL_BINS := $(addprefix $(KB_SH_OUT)/,$(addsuffix .bin,$(UTIL_NAMES) man))
 endif
 KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin
 ROOT_OBJCOPY := $(KB_OBJCOPY)
@@ -64,11 +67,13 @@ ROOT_MANIFEST ?= build/ppc-ram-root.json
 PPC_UNICODE ?= build/out/unicode.bin
 include build/messages.mk
 ROOT_DEPS ?= assets/mozc/LICENSE assets/mozc/README.OS32 build/out/messages.db assets/fonts/shino16.kcgfont assets/fonts/JF-Dot-Shinonome16-LICENSE.txt $(PPC_UNICODE) $(KB_ROOT_SHELL) \
-  docs/manpages/format.1 docs/manpages/hdprep.1
+  docs/manpages/format.1 docs/manpages/hdprep.1 \
+  lib/ubase/LICENSE docs/manpages/df.1 docs/manpages/lsblk.1 docs/manpages/dev.1
 KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
 # Set PPC_SYSTEM_CFG to a system.cfg containing KDEBUG=1 for a diagnostic root.
 PPC_SYSTEM_CFG ?=
 # Acceptance builds use a private resident binary (including source mutants).
+KB_ROOT_AWACS := $(if $(KB_EXEC),$(KB_OUT)/awacs/awacs.mod)
 KB_ROOT_FEP := $(if $(KB_EXEC),$(KB_OUT)/fep/fep.mod)
 KB_ROOT_TEMPLATE := $(ROOT_MANIFEST)
 ifeq ($(INSTALL_CD_PHYSICAL),1)
@@ -83,9 +88,9 @@ ROOT_DEPS += assets/ppc-fd-netcd.cfg
 endif
 ifneq ($(filter-out build/out/ppc-user/link-sh,$(KB_SH_OUT))$(KB_ROOT_DIAG)$(KB_ROOT_FEP)$(KB_INSTALLERS)$(PPC_SYSTEM_CFG),)
 override ROOT_MANIFEST := $(KB_OUT)/root-manifest.json
-$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(KB_MUCOM_FILES) $(KB_MUCOM_NOTICES) $(KB_MUCOM_PORT_NOTICE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
+$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(KB_MUCOM_FILES) $(KB_MUCOM_NOTICES) $(KB_MUCOM_PORT_NOTICE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
-	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["/sys/shell.bin"]=sys.argv[2]; d.update({"/boot/kdebug.bin":sys.argv[3]} if sys.argv[3] else {}); d.update({"/etc/system.cfg":sys.argv[4]} if sys.argv[4] else {}); d.update({"/boot/fep.mod":sys.argv[5]} if sys.argv[5] else {}); d.update({"/sbin/"+p.rsplit("/",1)[-1]:p for p in sys.argv[9:]}); d.update({"/sys/share/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[6].split()}); d.update({"/sys/licenses/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[7].split()}); d.update({"/sys/licenses/mucom88/os32.txt":sys.argv[8]} if sys.argv[8] else {}); print(json.dumps(d))' "$<" "$(KB_ROOT_SHELL)" "$(KB_ROOT_DIAG)" "$(PPC_SYSTEM_CFG)" "$(KB_ROOT_FEP)" "$(KB_MUCOM_FILES)" "$(KB_MUCOM_NOTICES)" "$(KB_MUCOM_PORT_NOTICE)" $(KB_INSTALLERS) > $@.tmp
+	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["/sys/shell.bin"]=sys.argv[2]; d.update({"/boot/kdebug.bin":sys.argv[3]} if sys.argv[3] else {}); d.update({"/etc/system.cfg":sys.argv[4]} if sys.argv[4] else {}); d.update({"/boot/fep.mod":sys.argv[5]} if sys.argv[5] else {}); d.update({"/boot/awacs.mod":sys.argv[9]} if sys.argv[9] else {}); d.update({"/sbin/"+p.rsplit("/",1)[-1]:p for p in sys.argv[10:]}); d.update({"/sys/share/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[6].split()}); d.update({"/sys/licenses/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[7].split()}); d.update({"/sys/licenses/mucom88/os32.txt":sys.argv[8]} if sys.argv[8] else {}); print(json.dumps(d))' "$<" "$(KB_ROOT_SHELL)" "$(KB_ROOT_DIAG)" "$(PPC_SYSTEM_CFG)" "$(KB_ROOT_FEP)" "$(KB_MUCOM_FILES)" "$(KB_MUCOM_NOTICES)" "$(KB_MUCOM_PORT_NOTICE)" "$(KB_ROOT_AWACS)" $(KB_INSTALLERS) > $@.tmp
 	mv $@.tmp $@
 endif
 
@@ -150,7 +155,12 @@ KB_FLAGS := $(KB_MEASURE) $(if $(filter 1,$(FEATURE_KDEBUG)),-DUSB_STAT_DIAG) -D
  -Werror=implicit-function-declaration -ffunction-sections -fdata-sections \
  -D__cdecl= -D__KERNEL_BUILD__ $(HOOK_DEFS) -DOS32_FEATURE_IDE=$(FEATURE_IDE) -DOS32_FEATURE_LOOP=$(FEATURE_LOOP) -DOS32_FEATURE_USERSHELL=$(FEATURE_USERSHELL) -DKBOOT_NEGATIVE=$(NEGATIVE) $(KB_C_LEGACY) -MMD -MP $(KB_INC)
 PPC_RH_BAND ?= 0
+# 2 selects the FD takeover trace, including real-mode stores.
+ifeq ($(PPC_FD_PROFILE)-$(PPC_RH_BAND),1-1)
+KB_FLAGS += -DPM_RH_BAND=2
+else
 KB_FLAGS += -DPM_RH_BAND=$(if $(filter 1-1,$(FEATURE_KDEBUG)-$(PPC_RH_BAND)),1,0)
+endif
 
 ifeq ($(FEATURE_USB),1)
 $(KB_OUT)/sys/hal/input/legacy_ring.o $(KB_OUT)/sys/hal/input/legacy_keymap.o: private KB_TU_FLAGS += -DINPUT_COOKED_MODS=1
@@ -398,6 +408,7 @@ KB_KEEP_PAIR := -Wl,--undefined=platform_module_pair
 KB_PAIR_TOOL := tools/ppc/root_pair.py
 KB_PAIR_OUTPUT := $(KB_OUT)/root.iso
 include build/ppc-fep-module.mk
+include build/ppc-awacs-module.mk
 include build/ppc-root-pair.mk
 KB_LINK_PREFIX = python3 -B $(KB_PAIR_TOOL) $(ROOT_ISO) $(KB_ELF) --
 else
@@ -415,7 +426,7 @@ KB_LINK_COMMAND = $(KB_LINK_PREFIX) $(KB_CC) $(KB_FLAGS) -MF $(KB_ELF).d -no-pie
 audit: $(KB_ELF)
 	@python3 -B tools/ppc/kboot_audit.py --elf $(KB_ELF) --map $(KB_ELF:.ELF=.map) --objects $(KB_OBJ) $(KB_EXTRA) $(KB_SQLITE_AUDIT) --fp-object $(KB_OUT)/sys/arch/ppc/fp_context.o --nm $(KB_NM) --objdump $(KB_OBJDUMP) \
 	 --sources $(filter-out sys/fs/isofs/iso9660.c,$(KB_C)) $(KB_ASM) $(SQLITE_HARD_C) $(if $(KB_VFS),$(KB_VFS).c sys/arch/ppc/sqlite_restore.S) $(foreach slot,$(kb_slots),$(if $($(slot)_SRC),--mutant $($(slot)_SRC) $($(slot)_FILE))) \
-	 -- $(KB_CC) $(KB_FLAGS) $(KB_SQLITE_INC) $(if $(filter 1,$(FEATURE_FEP)),-I$(FEP_OUT))
+	 -- $(KB_CC) $(KB_FLAGS) $(KB_SQLITE_INC) $(if $(KB_EXEC),-I$(AWACS_OUT)) $(if $(filter 1,$(FEATURE_FEP)),-I$(FEP_OUT))
 
 -include $(KB_OBJ:.o=.d)
 
@@ -455,13 +466,13 @@ endif
 # 替えて同じ Makefile を呼ぶ (呼ばれた側は置き場が一致するので、そのまま組む)。
 .PHONY: kb-user
 ifeq ($(KB_SH_OUT),$(PPC_USER_OUT))
-kb-user: $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS)
+kb-user: $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS)
 else
 kb-user:
-	$(MAKE) ARCH=ppc PLATFORM=powermac IMAGE=$(IMAGE) PPC_USER_OUT=$(KB_SH_OUT) $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS)
+	$(MAKE) ARCH=ppc PLATFORM=powermac IMAGE=$(IMAGE) PPC_USER_OUT=$(KB_SH_OUT) $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS)
 
 # 並列時も再帰 make が更新した実ファイルの時刻を親で読み直す。
-$(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS): kb-user ;
+$(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS): kb-user ;
 endif
 
 ifeq ($(IMAGE),powermac)

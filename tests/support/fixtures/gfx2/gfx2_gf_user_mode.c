@@ -1,5 +1,6 @@
 #include "gfx2_gf_display.c"
 #include "os32api.h"
+#include "userland/lib/gfx/v2/gx_internal.h"
 
 static unsigned arena[65536], used, failed_alloc, seen, left;
 void *malloc(unsigned n)
@@ -20,7 +21,19 @@ void *calloc(unsigned n, unsigned size)
 void free(void *ptr) {}
 void gfxsync_profile(const GfxSyncCtx *ctx, char out[16]) { *out=0; }
 char *strcpy(char *d, const char *s) { kstrcpy(d,s); return d; }
-int printf(const char *fmt, ...) { return 0; }
+static int saved, refused, updates;
+int printf(const char *fmt, ...)
+{
+    if (!kstrncmp(fmt,"gfxmode: saved",14)) saved++;
+    if (!kstrncmp(fmt,"gfxmode: could not save",23)) refused++;
+    return 0;
+}
+static int update(const char *key,const char *value,int existing)
+{
+    check(!kstrcmp(key,"GFXMODE") && !*value && !existing,"reset");
+    updates++;
+    return -1;
+}
 int snprintf(char *d, unsigned n, const char *fmt, ...) { *d=0; return 0; }
 
 static int identity(u32 *app,u32 *ledger,u32 *gen)
@@ -35,7 +48,12 @@ static int leave(u32 a)
     left++;
     return gfx2_display_leave(a);
 }
-static u32 tick(void) { return 0; }
+static u32 tick(void)
+{
+    static u32 now;
+    now+=10*OS32_TICK_HZ;
+    return now;
+}
 static int key(void)
 {
     u32 sid, pixel=0;
@@ -45,11 +63,12 @@ static int key(void)
                      .pitch=DEPTH/8,.data=(uptr)&pixel});
     check(DEPTH==16 ? pixel==0xf800 : (pixel&0xffffff)==0xff0000,"red pixel");
     seen++;
-    return 13;
+    return OUTCOME==12 ? -1 : OUTCOME==11 ? 27 : 13;
 }
 
+static void message(u8 attr,const char *fmt,...) {}
 static KernelAPI calls = {
-    .caller_identity=identity,.get_tick=tick,.kbd_trygetkey=key,
+    .bootcfg_update=update,.kprintf=message,.caller_identity=identity,.get_tick=tick,.kbd_trygetkey=key,
     .gfx2_display_enter=gfx2_display_enter,.gfx2_display_leave=leave,
     .gfx2_adapter_count=gfx2_adapter_count,.gfx2_adapter_info=gfx2_adapter_info,
     .gfx2_adapter_gen=generation,.gfx2_caps=gfx2_caps,.gfx2_session_info=gfx2_session_info,
@@ -64,8 +83,44 @@ static KernelAPI calls = {
 KernelAPI *kapi=&calls;
 int main(int argc, char **argv, KernelAPI *kernel);
 
+static int caps_pick(u32 a,GFX2_Caps *c,u32 n) { c->heads=1; return 0; }
+static int head_pick(u32 a,u32 h,GFX2_HeadInfo *out)
+{
+    *out=(GFX2_HeadInfo){.attached=1,.connector_mask=2,.fmt_scanout=1<<GFX2_FMT_RGB565};
+    return 0;
+}
+static int count_pick(u32 a,u32 h,u32 fmt) { return 8; }
+static int get_pick(u32 a,u32 h,u32 fmt,u32 i,GFX2_ModeInfo *m)
+{
+    *m=(GFX2_ModeInfo){.id=i+1,.w=i>=6 ? 800 : 640,.h=i>=6 ? 600 : i==5 ? 350 : 480,.fmt=fmt,
+        .refresh_mhz=i==6 ? 60300 : i==7 ? 59900 : i==3 ? 75000 : i==4 ? 59940 : 60000,
+        .conn_mask=i==0 ? 1 : 2,.pixclk_khz=i<3 || i==6 ? 40000 : i==7 ? 38250 : 25175,
+        .flags=i==1 ? GFX2_MODE_INTERLACE : i==2 ? GFX2_MODE_DBLSCAN : 0};
+    return 0;
+}
+static void selection(void)
+{
+    WmGfx wm={.caps=caps_pick,.head_info=head_pick,.mode_count=count_pick,.mode_get=get_pick};
+    GX g={.wm=&wm,.owner=&g};
+    GFX2_ModeWant want={640,480,16,60};
+    GFX2_ModeInfo m;
+    check(!gfx2_draw_mode_pick(&g,&want,&m) && m.id==5,"rounded refresh");
+    want.hz=0;
+    check(!gfx2_draw_mode_pick(&g,&want,&m) && m.id==5,"nearest refresh");
+    want=(GFX2_ModeWant){800,600,16,0};
+    check(!gfx2_draw_mode_pick(&g,&want,&m) && m.id==7,"nearest pixel clock");
+    want.hz=60;
+    check(!gfx2_draw_mode_pick(&g,&want,&m) && m.id==7,"same rounded refresh");
+    want.w=640;
+    want.h=350;
+    check(gfx2_draw_mode_pick(&g,&want,&m)==OS32_ERR_NOSYS,"outside GUI range");
+}
+
 void user_start(void)
 {
+    selection();
+    char *reset[]={"gfxmodes","set","default"};
+    check(main(3,reset,kapi)==1 && updates==1 && refused==1 && !saved,"save failure");
     setup_gf_display();
     capacity=sizeof(scratch)/PAGE_SIZE;
     /* The other connection has identical timing before and after ours. */
@@ -96,6 +151,6 @@ void user_start(void)
     check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1,"resume");
     check(!state.head[0].front.off,"restore address");
     check(state.head[0].mode.id==3,"restore id");
-    check(rc==EXHAUST && failed_alloc==EXHAUST && seen==!EXHAUST,"command outcome");
+    check(rc==(EXHAUST ? 1 : OUTCOME) && failed_alloc==EXHAUST && seen==!EXHAUST,"command outcome");
     passed();
 }

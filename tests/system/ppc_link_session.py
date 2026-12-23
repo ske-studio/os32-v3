@@ -222,7 +222,7 @@ def exercise(vm, op, late):
     # cmd_umount queries the VFS mount table before attempting removal.
     check(b"not mounted" in command("umount /host"), "/host still mounted")
     refused = command("sfs run /bin/hello.bin scope")
-    check(b"requires --sfs-lan" in refused, "SFS LAN entry did not refuse without /host")
+    check(b"/host is not mounted (sfs lan on, then reboot)" in refused, "SFS LAN entry did not refuse without /host")
     check(b"hello scope" not in refused, "SFS child started without /host")
 
     if not late:

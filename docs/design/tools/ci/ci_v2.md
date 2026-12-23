@@ -474,7 +474,7 @@ main push は更新直前の SHA、枝は origin/main と候補の merge-base �
 
 PC-98 と PowerMac のクロス環境を用意し、入力ファイルを Git の追跡対象に加えてから `python3 -B -m tools.ci.config_sources` を実行する。構成ごとの Make レシピ、実際の前処理・最終リンク・Cargo の依存情報と `tests/config_sources.toml` の手書きの補足を合わせ、手書き登録で `config_sources = true` とした ID の入力を `tests/registry.config_sources.toml` に一括出力する。生成表は手で編集しない。補足には製品レシピから得られない検査・fixture の入力を置く。生成と Cargo ビルドは一時ディレクトリで行う。
 
-include_layers は kernel と PC-98 の両シェル、link_layers と gfx_provider_boundary は kernel、c_dialect は all、ring3_instructions は programs の依存に補足を加える。hal_contracts、vfs_mount_route、input_exec_boundary、gfx2_session_switch は補足だけで生成するため、各表を必須とする。補足は common と構成名、PowerPC ではさらに ppc を合わせる。
+include_layers は kernel と PC-98 の両シェル、link_layers と gfx_provider_boundary は kernel、c_dialect は all、ring3_instructions は programs の依存に補足を加える。週次専用の link_layers/powermac (889 秒) は、依存のうち `sys/` の下で pc98 の link_layers が見ないソース (.mk を除く) と補足だけに絞る (DECISIONS U98)。共通ソースは毎回の pc98 の行、像の一覧と userland は月曜の週次が見る。所有の表 `build/sources/ownership.mk` は契約の正本で変異先でもあるので残る。hal_contracts、vfs_mount_route、input_exec_boundary、gfx2_session_switch は補足だけで生成するため、各表を必須とする。補足は common と構成名、PowerPC ではさらに ppc を合わせる。
 
 `--config` は複数指定でき、指定外の配列を保持する。既存表を結合できない場合や対象の増減時は全生成する。部分照合は候補全体の証拠には使えない。
 `--check` を付けると更新差分を出して失敗する。週次の `config_sources_current` もこの照合を構成ごとに行う。plan は登録済みの静的な入力を読む。

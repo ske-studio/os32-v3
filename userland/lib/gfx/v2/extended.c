@@ -55,6 +55,9 @@ int gfx2_draw_extended(GX *g, GXSurface *dst, GXSurface *src,
 
     int rc = check == 0 ? gx_sync(g) : gx_live(g);
     if (rc) return rc;
+    if (g->owner->index_rgb && cmd->code == GFX2_EXT_COMPOSITE && src &&
+        gx_transfer_fmt(src) == GFX2_FMT_INDEX8 && gx_transfer_fmt(dst) != GFX2_FMT_INDEX8)
+        return gx_ext_fallback(g, cmd);
     rc = GX_CALL(g, extended, g->a, g->ag, cmd);
     if (overlay) return rc;
     return rc == OS32_ERR_NOSYS ? gx_ext_fallback(g, cmd) : rc;

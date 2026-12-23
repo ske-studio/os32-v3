@@ -74,7 +74,7 @@ timeout・送信失敗からの自動再Cは初版では行わず、既存のS0�
 
 - ROM/decode/plan/flow は専有 trial RAM。plan は decode の node/arg を借用し、profile は compiled の表を借用。PAUSED は bundle・lease・両 handle を保持。SIZE_BARS 成功から PREPARE までの保持も参照中として数える。同期 callback が帰る前に解放しない。
 
-- 終端順は局所 cleanup → 共通終端 → 核に結果保持 → plan/profile/expr/opaque の作業 RAM 参照解除 → release_work (I/Oなし・二重呼出し安全) → lease 解放。SIZE_BARS 成功の保持例外は解除/free を次の開始・中止まで送る。GF_STAGES T1 の初期化完了後は GF_STAGES_DESIGN §3・§10 に従い、S0 後も init・作業域・owner/lease を保持する。外部 recover、開始途中失敗、二重終端も同じ所有規則を使う。
+- 終端順は局所 cleanup → 共通終端 → 核に結果保持 → plan/profile/expr/opaque の作業 RAM 参照解除 → release_work (I/Oなし・二重呼出し安全) → lease 解放。SIZE_BARS 成功の保持例外は解除/free を次の開始・中止まで送る。GF_STAGES T1 の初期化完了後は、S0 後も init・作業域・owner/lease を保持する。外部 recover、開始途中失敗、二重終端も同じ所有規則を使う。
 
 > [要確認] 試行 RAM の頁数と表の上限は旧静的展開時の値。現行の共有 runner・C 常駐保持の構成との差を照合する必要がある。
 

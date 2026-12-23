@@ -5,6 +5,9 @@
 `F:` の短いファイル名は `sys/dev/sound/macio/` からの相対名。
 Apple と QEMU 配布文書の版も同 README の略号に従う。
 
+OS32 の出力対象は PowerMac3,3 の Screamer (device-id 5)。[音の設計 §2](../decisions/ppc/PPC_SOUND_DESIGN.md) を参照。
+スピーカーとヘッドホンの切替は次の再生から反映する。
+
 ## 1. 筐体と codec を識別する
 
 | 対象 | 根拠で確認できた範囲 |

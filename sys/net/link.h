@@ -114,8 +114,10 @@
 #define LINK_HELLO_IDLE_MS  1000
 #define LINK_HELLO_IDLE_TICKS (LINK_HELLO_IDLE_MS / 10)
 #define LINK_TRIES          5       /* 再送上限。超えたら再同期 */
-#define LINK_PROBE_TICKS    100     /* T_probe = 1 秒 */
-#define LINK_PROBE_MAX      5       /* STATUS が k 回無応答 → 再同期 */
+/* STATUS must be answered before LINK_HOST_SILENCE_TICKS ends the request,
+ * or every host job longer than one second fails. Two fit: one may be lost. */
+#define LINK_PROBE_TICKS    40      /* T_probe = 0.4 秒 */
+#define LINK_PROBE_MAX      14      /* STATUS が k 回無応答 → 再同期 (6 秒) */
 
 /* ---- 容量 -------------------------------------------------------------- */
 #define LINK_HANDLES        8       /* 同時ハンドル */

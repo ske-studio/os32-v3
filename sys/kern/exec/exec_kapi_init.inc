@@ -346,9 +346,10 @@ extern int __cdecl wrap_bootcfg_get(const char *key, char *out, u32 cap);
 extern int __cdecl wrap_bootcfg_update(const char *key, const char *val, int only_existing);
 extern int __cdecl wrap_sys_time_set(const char *text);
 extern int __cdecl wrap_ime_user_add(const char *yomi, const char *kanji);
+extern int __cdecl wrap_sys_fs_info(const char *path, u32 index, OS32_FsInfo *out, u32 size);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 107;
+kapi->version = 109;
 
     kapi->get_tick = wrap_get_tick;
     kapi->kprintf = (void *)console_printf;
@@ -698,6 +699,7 @@ kapi->version = 107;
     kapi->bootcfg_update = wrap_bootcfg_update;
     kapi->sys_time_set = wrap_sys_time_set;
     kapi->ime_user_add = wrap_ime_user_add;
+    kapi->sys_fs_info = wrap_sys_fs_info;
     {
         u32 _kr;
         for (_kr = 0; _kr < (u32)KAPI_FUNC_RESERVED; _kr++)

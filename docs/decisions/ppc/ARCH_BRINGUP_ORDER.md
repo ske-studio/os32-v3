@@ -1,7 +1,5 @@
 # ARCH_BRINGUP_ORDER — 新しいアーキテクチャの立ち上げ順
 
-> 2026-11-20 の見直しで x86 の形に改めた ([DESIGN_X86_AUDIT](DESIGN_X86_AUDIT.md))。
-
 出所: PowerPC の S-A・S-B・S-C と W6 の設計および QEMU 受入 (2026-11-12)。
 
 > 状態: **現行 (2026-11-20)** — 製品受入の基準は x86 のシェル枠と起動ループ。段の状態は票 TASK_PPC_ALIGN_X86、段の定義は PPC_SHELL_ALIGN_X86_DESIGN の表を参照する。
@@ -43,12 +41,7 @@ PowerPC では S-A の端末と S-B の USER 実行の診断に常駐 CLI を使
 
 ## 出所の詳細
 
-| 文書 | 内容 |
-|---|---|
-| [PPC_SHELL_DESIGN](PPC_SHELL_DESIGN.md) | S-A、常駐 CLI と W0〜W9 の計画 |
-| [PPC_SHELL_EXEC_DESIGN](PPC_SHELL_EXEC_DESIGN.md) | S-B、USER 実行と実装後の決定 |
-| [PPC_SHELL_SC_DESIGN](PPC_SHELL_SC_DESIGN.md) | S-C、入れ子と sh の直接起動 |
-| [PPC_RAM_ROOT_W6_PLAN](PPC_RAM_ROOT_W6_PLAN.md) | W6、RAM root 共通化と PC-98 FD の計画 |
+今の PowerMac の作りは [platform/powermac](../../design/platform/powermac/README.md) と [arch/ppc](../../design/arch/ppc/README.md) の 2 枚。段ごとの設計はアーカイブ済み。
 
 受入の試験名は PowerPC の例であり、新アーキテクチャでは同じ条件を観測する試験を用意する。
 RAM root は起動後に元の媒体を必要としないことも確認する。

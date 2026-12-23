@@ -78,11 +78,17 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
         }
         if (sz == 0) break; /* EOF */
 
-        if (g_api->sys_write(fd_out, buf, sz) != sz) {
-            g_api->kprintf(ATTR_RED, "%s: write failed %s\n", cmd_name, dst);
-            rc = -1;
-            break;
+        for (int pos = 0; pos < sz; ) {
+            int n = g_api->sys_write(fd_out, buf + pos, sz - pos);
+            if (n <= 0) {
+                g_api->kprintf(ATTR_RED, "%s: write failed '%s': %s\n",
+                               cmd_name, dst, fs_strerror(n ? n : OS32_ERR_IO));
+                rc = -1;
+                break;
+            }
+            pos += n;
         }
+        if (rc) break;
         copied += (u32)sz;
     }
 
@@ -240,6 +246,8 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
         return SH_STATUS_ERROR;
     }
 
+    OS32_Stat parent, child;
+    int have_dev = g_api->sys_stat(src, &parent) == 0;
     /* 収集後にコピーを実行 */
     for (i = 0; i < local_count; i++) {
         if (exec_cmd_interrupted()) { status = SH_STATUS_ABORTED; break; }
@@ -256,6 +264,11 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
         }
 
         if (local_entries[i].is_dir) {
+            if ((have_dev && g_api->sys_stat(src_path, &child) == 0)
+                    ? child.st_dev != parent.st_dev : *g_api->vfs_devname(src_path)) {
+                g_api->kprintf(ATTR_RED, "cp -r: skipping mount point '%s'\n", src_path);
+                continue;
+            }
             if (do_copy_recursive_impl(src_path, dst_path, depth + 1) != 0)
                 status = SH_STATUS_ERROR;
         } else {

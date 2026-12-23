@@ -34,7 +34,7 @@ LAN の wire、KAPI、常駐 CLI の削除はこの段の変更対象外とす�
 票・設計からそのまま変更量や合否条件に使えない点は次の 4 件。
 
 1. docs/tasks/ppc/TASK_PPC_ALIGN_X86.md の 2. B — 揃えられる 2 重 は B04 全体を未着手とするが、docs/tasks/network/TASK_LAN_OPERATOR.md の 2. 分担 は P3 の一部と P5 transport・sd/fs の取込済みを記録する。実コードにも READY と結果送信がある。
-2. docs/decisions/ppc/ARCH_DRIFT_AUDIT.md の B　揃えられる二重実装・別経路 の「link シェルで idle に登録」は追加の保守 callback の条件。共通 NIC の登録自体は sys/net/nic.c の net_bind から bind 時に行う。後者をシェル外へ移す変更は不要。
+2. docs/archive/ppc/ARCH_DRIFT_AUDIT.md の B　揃えられる二重実装・別経路 の「link シェルで idle に登録」は追加の保守 callback の条件。共通 NIC の登録自体は sys/net/nic.c の net_bind から bind 時に行う。後者をシェル外へ移す変更は不要。
 3. docs/decisions/network/LAN_OPERATOR_DESIGN.md の W2: credit・RX 予算・link 進行の確定 の「同じ ms の再呼出は demux のみ」と異なり sys/net/nic.c の rx_service 付近では最近 RX がある同一 ms にも poll できる。x86 実装の挙動を期待値にする。
 4. docs/decisions/network/LAN_OPERATOR_DESIGN.md の 5. PowerPC を link に統合する の端末入力 feed の流用は製品の行実行には不要。userland/shell/rshell_lan.c の rsh_lan_poll 以降が NOTIFY から行を直接検証して実行する。PLN1 の行編集は旧像限定。
 

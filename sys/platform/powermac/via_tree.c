@@ -139,17 +139,22 @@ u32 pm_ide_pci_phys(int device, u32 address, u32 bytes)
 }
 #endif
 
-static int resolve(int node, int macio, int root, struct pm_via_boot *out)
+int pm_macio_reg(int node, int macio, int root, unsigned index, u32 minimum,
+                 int min_property, u32 *pa, u32 *size)
 {
-    u8 reg[(3 + 2) * PM_CELL_BYTES];
+    u8 data[PM_KBOOT_PROP_BYTES];
     int bus = ofw_parent(node);
     int ac = width(bus, "#address-cells", 2, 3), sc = width(bus, "#size-cells", 1, 2);
     u32 a, tag, bytes, size_tag;
-    if (!ac || !sc || prop(node, "reg", reg, sizeof(reg)) != (ac + sc) * PM_CELL_BYTES)
+    int stride = (ac + sc) * PM_CELL_BYTES;
+    int n = prop(node, "reg", data, sizeof(data));
+    if (!ac || !sc || (min_property ? n < min_property : n != stride) ||
+        n < (int)(index + 1) * stride)
         return PM_VIA_BAD_PROPERTY;
+    const u8 *reg = data + index * stride;
     if (!address(reg, ac, &tag, &a) ||
         !address(reg + ac * PM_CELL_BYTES, sc, &size_tag, &bytes) ||
-        bytes < PM_VIA_REG_BYTES || bytes > ~a) return PM_VIA_BAD_ADDRESS;
+        bytes < minimum || bytes > ~a) return PM_VIA_BAD_ADDRESS;
     for (unsigned depth = 0; bus != root; depth++) {
         int parent = ofw_parent(bus);
         if (!parent || parent == -1 || depth >= PM_KBOOT_ANCESTORS)
@@ -162,11 +167,11 @@ static int resolve(int node, int macio, int root, struct pm_via_boot *out)
         ac = pac;
         sc = width(bus, "#size-cells", 1, 2);
     }
-    u32 span = (a & (MEM_PAGE_SIZE - 1)) + PM_VIA_REG_BYTES;
+    u32 span = (a & (MEM_PAGE_SIZE - 1)) + minimum;
     u32 rounded = (span + MEM_PAGE_SIZE - 1) & ~(MEM_PAGE_SIZE - 1);
     if (tag || rounded > ~(a & ~(MEM_PAGE_SIZE - 1))) return PM_VIA_BAD_ADDRESS;
-    out->pa = a;
-    out->bytes = bytes;
+    *pa = a;
+    if (size) *size = bytes;
     return 0;
 }
 
@@ -200,7 +205,8 @@ static int walk(int node, int macio, int root, unsigned depth, unsigned *left,
                     else if (c && (c < 32 || c > 126)) out->compatible[i] = '?';
                 }
                 out->compatible[len < 0 ? 0 : len] = 0;
-                out->capture_rc = resolve(node, macio, root, out);
+                out->capture_rc = pm_macio_reg(node, macio, root, 0, PM_VIA_REG_BYTES,
+                                               0, &out->pa, &out->bytes);
             }
         }
         int rc = walk(ofw_child(node), child_macio, root, depth + 1, left, found, out);

@@ -94,6 +94,7 @@ mod timer;
 mod trim;
 mod diagnostics;
 mod gx;
+mod screenmode;
 mod gserial;
 mod gserial_link;
 mod visible;
@@ -198,15 +199,11 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
 
     let serial_timeout = gserial::load_timeout();
 
-    let rc = gx::enter();
+    let rc = screenmode::enter_screen(st, true);
     if rc < 0 {
         gserial::reply_to(false, b"!", format_args!("gx enter failed rc={}", rc));
         return -1;
     }
-    /* 640×400 / 16 色を決め打ちしない (契約 G5)。起動時に 1 回だけ読む。 */
-    wm::read_screen_info(st);
-    /* G6 のシステムパレットを入れる。 */
-    wm::install_system_palette();
     /* FEP (契約 U2a)。GFX 版の IME_Render を用意する (K の KAPI 待ち)。 */
     fep::install();
 
@@ -687,15 +684,14 @@ fn switch_cui(st: &mut wm::GuiState) -> bool {
     unsafe { LANTRACE_GS.mark("cfg_save_start"); }
     if !st.quit && unsafe { bootcfg_save(os32api::api(), b"GUI\0".as_ptr(), b"0\0".as_ptr(), 0) } != 0 {
         /* 失敗: GFX を戻してデスクトップへ復帰し、action は捨てる。 */
-        let rc = gx::enter();
+        let rc = screenmode::enter_screen(st, false);
         if rc < 0 {
             gserial::reply_to(false, b"!", format_args!("gx re-enter failed rc={}", rc));
             return false;
         }
-        wm::read_screen_info(st);
+        unsafe { (os32api::api().mouse_set_bounds)(0, 0, (st.screen_w - 1) as i16, (st.screen_h - 1) as i16); }
         fep::install();
         st.inited = true;
-        wm::install_system_palette();
         cursor::install(st);
         visible::recompute_and_expose(st);
         wm::composite_full(st);

@@ -302,11 +302,12 @@ void platform_boot_machine(void)
     const struct pm_kboot_info *info = ppc_boot_info();
     pm_rh_bind(PM_RH_BAND ? dev->fb_va : 0);
     pm_rh_stage(1);
-    if (!info || pm_log_escc_init(dev->escc_csr_va, dev->escc_data_va) != 0)
-    {
+    if (!info) arch_cpu_stop();
+    if (dev->escc_csr_va && pm_log_escc_init(dev->escc_csr_va, dev->escc_data_va))
         pm_rh_stage(PM_RH_ESCC_INIT);
-        arch_cpu_stop();
-    }
+#if PM_RH_BAND == 2
+    pm_rh_stage(10);
+#endif
 
 #if KBOOT_SH
     pm_console_stream_init();
@@ -410,6 +411,9 @@ void platform_boot_machine(void)
     if (pm_mpic_init(dev->mpic_va, dev->mpic_bytes, dev->mpic_order) != PM_MPIC_INIT_OK)
         kboot_stop("mpic_init");
     pm_mpic_set_ipi_handler(ipi_handler);
+#if PM_RH_BAND == 2
+    pm_rh_stage(11);
+#endif
 }
 
 static void apply_machine_config(void)
@@ -502,6 +506,9 @@ void platform_boot_services(void)
         (unsigned long long)got > upper + 1)
         kboot_stop("clock_rate");
     pm_report_clock(OS32_TICK_HZ, ticks, us_lo);
+#if PM_RH_BAND == 2
+    pm_rh_stage(12);
+#endif
 
     pm_pci_enumerate();
     boot_token_init();
@@ -600,6 +607,9 @@ void platform_boot_services(void)
 #endif
         pm_loop_boot();
         kernel_mount_children(vfs_devname("/"));
+#if PM_RH_BAND == 2
+        pm_rh_stage(13);
+#endif
         (void)pm_console_text_start();
 #if KBOOT_SH
         /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */
@@ -609,6 +619,7 @@ void platform_boot_services(void)
             pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,
                                        fb_h > 32768 ? 32767 : fb_h - 1);
         pm_usb_boot(info->tb_hz);
+        pm_snd_boot();
 #if KBOOT_LINK
         if (!work_rc) pm_link_enable_usb();
 #else

@@ -99,9 +99,13 @@ static int blit(GXSurface *d,GXRect dr,GXSurface *s,GXRect sr,GFX2_Op op,const G
         } else {
             rc = gx_pack(s,*key,&op.skey.v);
         }
+        if (rc) return rc;
         op.skey.x = op.skey.v;
     }
-    return rc ? rc : gx_enqueue(d->gx,op,NULL,0);
+    if (d->gx->owner->index_rgb && gx_transfer_fmt(s) == GFX2_FMT_INDEX8 &&
+        gx_transfer_fmt(d) != GFX2_FMT_INDEX8)
+        return wide(d,(struct gx_band){.op=&op,.src=s,.dr=dr,.sr=sr});
+    return gx_enqueue(d->gx,op,NULL,0);
 }
 
 int gfx2_draw_copy(GXSurface *d,GXRect dr,GXSurface *s,GXRect sr,const GXColor *key)

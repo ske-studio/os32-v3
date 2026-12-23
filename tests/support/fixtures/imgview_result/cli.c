@@ -6,7 +6,7 @@
 #include "userland/cmds/imgview.c"
 #undef main
 
-static int colors, scenario, closed, palettes, rows, presents, keys;
+static int direct, copies, colors, scenario, closed, palettes, rows, presents, keys;
 static unsigned char data[768 + 17 * 5];
 static int length, pos;
 
@@ -21,7 +21,7 @@ int gfx2_draw_screen_info(GX *g, int *w, int *h, unsigned long *count)
 {
     *w = 5;
     *h = 17;
-    *count = colors;
+    *count = direct ? 0 : colors;
     return 0;
 }
 
@@ -31,9 +31,33 @@ int gfx2_draw_screen(GX *g, GXSurface **s)
     return 0;
 }
 
+int gfx2_draw_create(GX *g, int w, int h, u32 fmt, u32 usage, GXSurface **s)
+{
+    assert(direct && w == 5 && h == 1 && fmt == GFX2_FMT_INDEX8);
+    *s = (GXSurface *)&rows;
+    return scenario == -4;
+}
+
+int gfx2_draw_copy(GXSurface *dst, GXRect dr, GXSurface *src, GXRect sr, const GXColor *key)
+{
+    assert(direct && dst == (GXSurface *)&data && src == (GXSurface *)&rows && !key);
+    assert(!sr.x && !sr.y && sr.w == 5 && sr.h == 1);
+    assert(!dr.x && dr.y == copies && dr.w == 5 && dr.h == 1 && rows == copies+1);
+    copies++;
+    return 0;
+}
+
+int gx_index_colors(GX *g, u32 first, u32 n, const u32 *rgb)
+{
+    assert(direct && g == (GX *)&data && !rows && first == 16 && n == 240);
+    for (int i = 0; i < n; i++) assert(rgb[i] == ((first+i)<<16 | 0x3456));
+    palettes++;
+    return 0;
+}
+
 int gfx2_draw_palette(GX *g, unsigned long first, unsigned long n, const unsigned long *rgb)
 {
-    assert(!rows);
+    assert(!direct && !rows);
     if (colors == 256) assert(first == 16 && n == 240);
     else if (!palettes) assert(first == 1 && n == 6);
     else assert(first == 8 && n == 8);
@@ -45,8 +69,9 @@ int gfx2_draw_palette(GX *g, unsigned long first, unsigned long n, const unsigne
 
 int gfx2_draw_put(GXSurface *s, GXRect r, const void *pixels, unsigned long pitch)
 {
+    assert(s == (direct ? (GXSurface *)&rows : (GXSurface *)&data));
     assert(palettes == (colors == 256 ? 1 : 2));
-    assert(!r.x && r.y == rows && r.w == 5 && r.h == 1 && pitch == 5);
+    assert(!r.x && r.y == (direct ? 0 : rows) && r.w == 5 && r.h == 1 && pitch == 5);
     assert(!memcmp(pixels, data + 3 * colors + 5 * rows, 5));
     rows++;
     return scenario == -2;
@@ -93,6 +118,8 @@ KernelAPI *kapi = &api;
 int main(int argc, char **argv)
 {
     colors = atoi(argv[1]);
+    direct = !colors;
+    if (direct) colors = 256;
     scenario = atoi(argv[2]);
     for (int i = 0; i < colors; i++) {
         data[length++] = i;
@@ -104,7 +131,7 @@ int main(int argc, char **argv)
     int rc = imgview_main(argc - 2, argv + 2, kapi);
     assert(closed == (scenario != -1));
     assert(keys == (scenario == 200 ? 2 : 0));
-    if (scenario == 200) assert(rows == 17 && presents == 2);
+    if (scenario == 200) assert(rows == 17 && presents == 2 && copies == (direct ? 17 : 0));
     if (scenario == -3) assert(rows == 16);
     else if (scenario != 200 && scenario != -2) assert(!palettes && !rows);
     return rc;

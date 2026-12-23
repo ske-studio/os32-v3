@@ -1,6 +1,6 @@
 {
   "generations": {"os32x_format": 5, "kapi_abi": 5, "memory_layout": 4, "shlib_protocol": 3},
-  "version": 107,
+  "version": 109,
   "func_capacity": 384,
   "crt_kapi_symbol": "os32_kapi_v89",
   "data_fields": [
@@ -1947,6 +1947,9 @@
     {"name": "bootcfg_get", "target": "bootcfg_get", "ret": "int", "args": ["const char *key", "char *out", "u32 cap"], "out": [{"arg": "out", "size": "cap"}]},
     {"name": "bootcfg_update", "target": "bootcfg_update", "ret": "int", "args": ["const char *key", "const char *val", "int only_existing"]},
     {"name": "sys_time_set", "target": "wall_time_set_text", "ret": "int", "args": ["const char *text"]},
-    {"name": "ime_user_add", "ret": "int", "args": ["const char *yomi", "const char *kanji"], "target": "ime_user_add_facade"}
+    {"name": "ime_user_add", "ret": "int", "args": ["const char *yomi", "const char *kanji"], "target": "ime_user_add_facade"},
+    {"name": "sys_fs_info", "target": "vfs_fs_info", "ret": "int",
+     "args": ["const char *path", "u32 index", "OS32_FsInfo *out", "u32 size"],
+     "out": [{"arg": "out", "size": "size"}]}
   ]
 }

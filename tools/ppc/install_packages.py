@@ -17,7 +17,7 @@ def build_commit(elf):
     return elf.section_data(section)[start:start + symbol['size']].split(b'\0')[0]
 
 
-def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag, extra_paths, cd, scratch):
+def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag, extra_paths, cd, scratch, utilities=()):
     # Both installers consume the same paired distribution. The ELF symbols
     # are translated to offsets in the actual HFS data forks at build time.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -65,7 +65,7 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
     if actual != expected or len(actual) != len(members):
         raise ValueError(f'root ISO inventory mismatch: missing {sorted(expected - actual)}, '
                          f'unexpected {sorted(actual - expected)}')
-    required = {'/sys/shell.bin', '/sys/unicode.bin'}
+    required = {'/boot/awacs.mod', '/sys/shell.bin', '/sys/unicode.bin'}
     if not required <= actual:
         raise ValueError('missing required product root file')
     for dest, path in members:
@@ -83,6 +83,16 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
         ('/usr/bin/fep_meta_test.bin', fep_diag),
         ('/usr/bin/sndl_test.bin', diag),
     ])
+    for path in utilities:
+        dest = '/sys/licenses/' if path.suffix == '.txt' else '/bin/'
+        files.append((dest + path.name, path))
+    commands = {Path(dest).stem for dest, _ in files
+                if dest.startswith(('/bin/', '/sbin/', '/usr/bin/')) and dest.endswith('.bin')}
+    for name in sorted(commands):
+        page = Path('docs/manpages') / (name + '.1')
+        dest = '/usr/man/' + page.name
+        if dest not in actual and page.is_file():
+            files.append((dest, page))
     desc = cd/'PLAN.BIN'
     crc = zlib.crc32(volume, zlib.crc32(struct.pack('>2I', *offsets)))
     desc.write_bytes(struct.pack('>5I', 0x504d4231, len(volume), crc, *offsets))
@@ -94,9 +104,10 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
 
 if __name__ == '__main__':
     volume, root, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag = map(Path, sys.argv[1:13])
+    split = sys.argv.index('--')
     with tempfile.TemporaryDirectory(dir=volume.parent) as tmp:
         work = Path(tmp)
-        installer_packages(volume, root, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag, sys.argv[13:],
-                           work, work/'root')
+        installer_packages(volume, root, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag, sys.argv[split + 1:],
+                           work, work/'root', map(Path, sys.argv[13:split]))
         for name in ('PLAN.BIN', 'BOOT.PKG', 'MINIMAL.PKG'):
             (work/name).replace(volume.parent/name)

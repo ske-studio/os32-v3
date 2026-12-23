@@ -175,6 +175,25 @@ pub(crate) fn flush() -> GuiResult<()> {
 /*  初期化 (契約 T2a / T5)                                            */
 /* ================================================================ */
 
+pub(crate) fn attach(a: u32, fmt: u32) -> GuiResult<*mut os32api::gfx2::GX> {
+    let mut gx = core::ptr::null_mut();
+    let rc = unsafe { os32api::gfx2::gfx2_draw_attach(a, &mut gx) };
+    if rc < 0 { return Err(GuiErr(rc)); }
+    // attach した GX だけに入れる。借りた GX では shlib の heap で確保した
+    // 表を呼び手の別の heap で解放することになる。
+    const INDEX8: u32 = 1;
+    if fmt != INDEX8 {
+        let rgb = os32api::gui::proto::GUI_SYSTEM_PALETTE
+            .map(|c| ((c.r as u32) << 16 | (c.g as u32) << 8 | c.b as u32) * 17);
+        let rc = unsafe { crate::ffi::gx_index_colors(gx, 0, rgb.len() as u32, rgb.as_ptr()) };
+        if rc < 0 {
+            unsafe { crate::ffi::gx_close(&mut gx); }
+            return Err(GuiErr(rc));
+        }
+    }
+    Ok(gx)
+}
+
 /// WM に接続してスロットを 1 本もらう (契約 T2a)。返り値はスロット番号。
 ///
 /// `arg` に `proto_version` を載せる (W1 の `op_init`)。WM が古ければ
@@ -193,8 +212,7 @@ pub fn init() -> GuiResult<u32> {
     st.base = base;
     let init = read_resp::<os32api::gui::proto::GuiRespInit>();
     let g = crate::gstate::st();
-    let rc = unsafe { os32api::gfx2::gfx2_draw_attach(init.adapter, &mut g.gx) };
-    if rc < 0 { return Err(GuiErr(rc)); }
+    g.gx = attach(init.adapter, init.fmt)?;
     g.a = init.adapter;
     g.ag = init.adapter_gen;
     g.fmt = init.fmt;

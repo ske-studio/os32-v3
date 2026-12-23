@@ -418,7 +418,7 @@ int rsh_lan_execute(const char *line)
         /* A resident /host makes sfs_begin select its LAN scope. Other mounted
          * filesystems fail BUSY before the UART path can open a session. */
         if (!g_api->sys_is_mounted(RSHELL_HOST_PREFIX)) {
-            g_api->kprintf(ATTR_RED, "%s", "sfs: LAN rshell requires --sfs-lan resident /host\n");
+            g_api->kprintf(ATTR_RED, "%s", "sfs: /host is not mounted (sfs lan on, then reboot)\n");
             sh_status_set(SH_STATUS_USAGE);
         } else sh_status_set(sfs_run_child(child));
     } else {
@@ -702,6 +702,8 @@ static int sfs_run_child(const char *child)
         /* ゲートは下りている。ここの文字はそのままホストへ届く */
         g_api->kprintf(ATTR_RED, "sfs: session not started (%d%s)\n", rc,
                        rc == OS32_ERR_BUSY ? ": /host in use or session active" :
+                       rc == OS32_ERR_HOSTDOWN || rc == OS32_ERR_TIMEOUT ?
+                       ": no answer from host_agent; start tools/host_agent_service.py on the host" :
                        rc == OS32_ERR_IO ? ": no host answered" : "");
         return SH_STATUS_ERROR;
     }

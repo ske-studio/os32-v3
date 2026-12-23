@@ -274,8 +274,8 @@ static int check_service(void)
     state->nmodes = 1;
     state->modes[0].id = 7;
     const struct gf4_data_ops *data = ctx->data;
-    if (!data || data->version != 2 || data->size != sizeof(*data) ||
-        !data->edid_modes || !data->tv_state || !data->tv_modes) return 11;
+    if (!data || data->version != 3 || data->size != sizeof(*data) ||
+        !data->edid_modes || !data->edid_range || !data->tv_state || !data->tv_modes) return 11;
     /* A fresh ctx would reuse the same addresses but reset the mode ID. */
     const u32 next_mode_id = 42;
     ctx->next_mode_id = next_mode_id;

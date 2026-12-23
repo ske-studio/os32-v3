@@ -50,4 +50,7 @@ OP_WAIT / kbd / poll / yield の共通更新と資格判定の順は
   - それ以外 (GUI 中で宣言あり、または CUI 中) → 所有者は呼び手。CUI 中は宣言が無くても通し、拒否として数えない。同じアプリが二度呼んでも変わらない。
 - `appslot_gfx_owner_exit(id)`: 回収された ID が所有者なら WM へ戻す。他人の回収では戻らない。park しただけでは戻らない (WM は上書きしない)。正常終了でも `exec_kill` でも戻る。
 
+- CUI の子の STOP 単独・Ctrl+C は中断の印だけを積む (GUI の子は印を積まず、WM の kill で終わる)。終了時は `gfx_exit_stop` で装置を停止し、GUI では親の画面の復帰を経てから所有者を WM へ返す。
+- CUI シェル自身の中断は表示復帰の印も積み、安全点の `input_display_restore_drain` で表示を畳む。
+
 検査: `test_multiapp_impl.py (旧版 b46dfc292d27)` (`multiapp_impl_host.c`) と、ブート時の `appslot_gfx_owner_selftest` (`sys/kern/exec/appslot_selftest.inc`)。

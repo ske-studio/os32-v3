@@ -1,4 +1,5 @@
 #include "ls.h"
+#include "ext2_need.h"
 #include "hsync_manifest.h"
 #ifndef __cdecl
 #define __cdecl __attribute__((cdecl))
@@ -1145,7 +1146,7 @@ static int copy_body(const char *src, int fd, u32 *out_crc, u32 *out_total,
         if (wr != got) {
             if (wr == OS32_ERR_NOSPC || wr == OS32_ERR_FULL)
                 *reason = HR_NO_SPACE;
-            failed = 1;
+            failed = wr;
             break;
         }
         crc = crc32_core_update(crc, file_buf, (u32)got);
@@ -1154,7 +1155,7 @@ static int copy_body(const char *src, int fd, u32 *out_crc, u32 *out_total,
     }
 
     api->sys_close(fs);
-    if (failed) return -1;
+    if (failed) return failed < 0 ? failed : -1;
     *out_crc = crc;
     *out_total = total;
     /* FDRECOV-1: コピーで既に読んだ流し CRC だけを照合する。
@@ -1234,9 +1235,10 @@ static int copy_verify(const char *src, const char *dst, u32 expect,
     *reason = HR_IO;
     fd = api->sys_open(dst, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
     if (fd < 0) return -1;
-    if (copy_body(src, fd, &crc, &total, reason) != 0) {
+    int rc = copy_body(src, fd, &crc, &total, reason);
+    if (rc != 0) {
         api->sys_close(fd);
-        return -1;
+        return rc;
     }
     api->sys_close(fd);
 
@@ -1647,7 +1649,7 @@ static int replace_file(const char *src_path, const char *dst_path, u32 size,
     /* 手順 3: 書き込み + CRC */
     rc = copy_body(src_path, fd, &crc, &total, &reason);
     api->sys_close(fd);
-    if (rc != 0) { fail_before_publish(dst_path, tmp, reason, 0); return -1; }
+    if (rc != 0) { fail_before_publish(dst_path, tmp, reason, rc); return -1; }
     if (total != size) {
         fail_before_publish(dst_path, tmp, HR_SOURCE, 0);
         return -1;
@@ -1847,6 +1849,99 @@ static int apply_mtime(const char *target, const char *label, u32 src_mtime)
 #define HS_KERNEL_PATH  "/boot/vmkernel.lz4"
 #define HS_KERNEL_OLD   "/boot/vmkernel.old"
 
+/* Estimate 1 KiB ext2 allocations, including temporary replacement files.
+ * Directory growth and sparse old files make this an estimate only. */
+#define HS_SPACE_MARGIN 16
+
+static int space_info(const char *dst, OS32_FsInfo *fs)
+{
+    return api->sys_fs_info(dst, 0, fs, sizeof(*fs)) == 0 &&
+           fs->total_blocks && fs->block_size == EXT2L_BLOCK_SIZE;
+}
+
+static int existing_blocks(const char *path)
+{
+    OS32_Stat st;
+    return api->sys_stat(path, &st) == 0 && (st.st_mode & OS_S_IFMT) == OS_S_IFREG
+           ? (int)inst_file_blocks(st.st_size) : 0;
+}
+
+static int stale_blocks(const char *path)
+{
+    char tmp[OS32_MAX_PATH];
+    return build_temp_path(path, tmp, sizeof(tmp)) ? existing_blocks(tmp) : 0;
+}
+
+static int file_room(const char *path, u32 size)
+{
+    OS32_FsInfo fs;
+    if (!space_info(path, &fs)) return 1;
+    u32 need = inst_file_blocks(size) + HS_SPACE_MARGIN;
+    u32 avail = fs.free_blocks + stale_blocks(path);
+    if (need <= avail) return 1;
+    fail_file(path, HR_NO_SPACE, OS32_ERR_NOSPC);
+    api->kprintf(ATTR_RED, "  Need %u more KiB (%s)\n", need - avail, path);
+    return 0;
+}
+
+static void count_replace(const char *path, int blocks, int old, int *run, int *peak)
+{
+    *run -= stale_blocks(path);
+    if (*run + blocks > *peak) *peak = *run + blocks;
+    *run += blocks - old;
+}
+
+static int inventory_room(const char *dst)
+{
+    OS32_FsInfo fs;
+    int run = 0, peak = 0;
+    /* The root sync passes "", which the VFS resolves to the current directory. */
+    if (!g_inventory_active || !space_info(*dst ? dst : "/", &fs)) return 1;
+    for (u32 i = 0; i < g_inventory.count; i++) {
+        const u8 *r = g_inventory.data + g_inventory.offsets[i];
+        int n = hsi_get16(r + 2), pos = str_len(dst);
+        char path[OS32_MAX_PATH];
+        OS32_Stat st;
+        str_ncpy(path, dst, sizeof(path));
+        if (!pos || path[pos - 1] != '/') path[pos++] = '/';
+        /* inventory_prepare checked the full length. Check excluded parents too. */
+        int base = pos, skip = 0;
+        for (int j = 0; j <= n; j++) {
+            char ch = j == n ? 0 : r[HSI_RECORD_SIZE + j];
+            if (!ch || ch == '/') {
+                path[pos] = 0;
+                const char *dev = api->vfs_devname(path);
+                if ((dev && *dev) || hs_is_temp_name(path + base) ||
+                    (g_root_sync && !g_recovery && !str_cmp(hs_rel(path), "/sys")) ||
+                    dst_protected(path)) { skip = 1; break; }
+                base = pos + 1;
+            }
+            path[pos++] = ch;
+        }
+        if (skip) continue;
+        int exists = api->sys_stat(path, &st) == 0;
+        if (r[0] == 2) {
+            if (!exists && ++run > peak) peak = run;
+            continue;
+        }
+        u32 size = hsi_get32(r + 4);
+        if (exists && !g_force && st.st_size == size) continue;
+        int old = exists ? (int)inst_file_blocks(st.st_size) : 0;
+        if (exists && !g_no_backup && !str_cmp(hs_rel(path), HS_KERNEL_PATH)) {
+            char backup[OS32_MAX_PATH];
+            if (str_ncpy(backup, g_root, sizeof(backup)) &&
+                str_ncat(backup, HS_KERNEL_OLD, sizeof(backup)))
+                count_replace(backup, old, existing_blocks(backup), &run, &peak);
+        }
+        count_replace(path, inst_file_blocks(size), old, &run, &peak);
+    }
+    u32 need = peak + HS_SPACE_MARGIN;
+    if (!peak || need <= fs.free_blocks) return 1;
+    api->kprintf(ATTR_RED, "Error: SPACE reason=no_space need_kb=%u free_kb=%u short_kb=%u (dev %s)%s\n",
+                 need, fs.free_blocks, need - fs.free_blocks, fs.dev, g_dry_run ? " (dry-run)" : "");
+    return 0;
+}
+
 /* path の VK32 の CRC (image_crc 欄を 0 として) と、欄に書いてある値。0 / -1 */
 static int kernel_disk_crc(const char *path, u32 *out, u32 *stored)
 {
@@ -1943,6 +2038,7 @@ static int kernel_backup(const char *dst_path, const OS32_Stat *ds)
     }
 
     /* 複製 → 検証 → rename。本名 (.old) が存在しない時間を作らない */
+    if (!file_room(old, ds->st_size)) return -1;
     if (!build_temp_path(old, tmp, (int)sizeof(tmp))) {
         fail_file(old, HR_NAME_TOO_LONG, 0);
         return -1;
@@ -1958,7 +2054,7 @@ static int kernel_backup(const char *dst_path, const OS32_Stat *ds)
     api->sys_close(fd);
     if (rc != 0 || total != ds->st_size || api->vfs_sync() != 0 ||
         verify_readback(tmp, crc, total) != 0) {
-        fail_before_publish(old, tmp, HR_OLD_FAILED, 0);
+        fail_before_publish(old, tmp, rc ? reason : HR_OLD_FAILED, rc);
         return -1;
     }
     /* **公開する一時ファイル自身を**起動記録と突き合わせる (Codex 2)。
@@ -2125,10 +2221,11 @@ static void sync_file(const char *src_path, const char *dst_path, const u8 *entr
         /* ---- 古いカーネル向けの直接上書き (票 H2 §2-3 末尾) ----
          * `--unsafe-overwrite` を明示したときだけここへ来る。
          * **失敗すると旧内容は残らない。** */
-        if (copy_verify(src_path, dst_path, size, &vreason) != 0) {
+        rc = copy_verify(src_path, dst_path, size, &vreason);
+        if (rc != 0) {
             api->kprintf(ATTR_RED,
-                         "  FAIL %s reason=%s (直接上書きなので旧内容は残らない)\n",
-                         dst_path, vreason);
+                         "  FAIL %s reason=%s err=%d (direct overwrite)\n",
+                         dst_path, vreason, rc);
             g_errors++;
             return;
         }
@@ -2153,6 +2250,7 @@ static void sync_file(const char *src_path, const char *dst_path, const u8 *entr
         return;
     }
 
+    if (!file_room(dst_path, size)) return;
     if (replace_file(src_path, dst_path, size, &ss, &ds, dst_exists,
                      &published) != 0) {
         /* 表示と errors は replace_file の中で済んでいる。ただし
@@ -3133,7 +3231,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
         return 1;
     }
 
-    if (hsync_fep_begin() != 0) {
+    if (!inventory_room(dst) || hsync_fep_begin() != 0) {
         hsi_release(&g_inventory);
         api->mem_free(file_buf);
         return 1;

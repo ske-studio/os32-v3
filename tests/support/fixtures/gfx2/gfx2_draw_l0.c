@@ -6,6 +6,9 @@
 
 KernelAPI *kapi;
 static u32 events, cursor_sid;
+static u32 cpp, filled;
+static int palette_rc;
+static int set_palette(u32 a,u32 first,u32 n,const u32 *rgb) { return palette_rc; }
 static const GFX2_ExtHeader *expected;
 static u32 ag=7, draw=51, scan=11, next_sid=80, active_mode=3;
 static int fixed_scan, lose_on_mode, gen_rc, cleanup_rc;
@@ -152,10 +155,15 @@ static int submit(u32 a,const GFX2_Op *ops,u32 n,u32 generation,u32 *done,u32 *f
     if (reject_fill && n && ops[0].op==GFX2_OP_FILL) return OS32_ERR_NOSYS;
     for (u32 i=0; i<n; i++) {
         const GFX2_Op *op=&ops[i];
+        if (op->op==GFX2_OP_FILL) filled=op->fg.v;
         if (op->op==GFX2_OP_HOSTDATA || op->op==GFX2_OP_READBACK) {
             int read=op->op==GFX2_OP_READBACK;
             if (read) get_src=op->src; else put_dst=op->dst;
             u32 x=read?op->sx:op->dx, w=read?op->sw:op->dw;
+            if (cpp && (read ? op->src : op->dst)==draw) {
+                x=8+x*cpp;
+                w*=cpp;
+            }
             if (x>sizeof(image) || w>sizeof(image)-x) return OS32_ERR_INVAL;
             u8 *p=(u8 *)op->data;
             for (u32 j=0; j<w; j++)
@@ -212,7 +220,7 @@ static int cursor_show(u32 a,u32 head,u32 show)
 static WmGfx wm={.version=1,.size=sizeof(WmGfx),.display_enter=enter,.display_leave=leave,
     .adapter_gen=gen,.caps=caps,.session_info=session,.head_info=head,.screen_surface=screen,
     .lock=lock,.unlock=unlock,.surface_desc=describe,.surface_create=create,.surface_free=release,.mode_count=count,
-    .mode_get=mode,.mode_set=set_mode,.palette_get=palette,.submit=submit,.check_actual=actual,
+    .mode_get=mode,.mode_set=set_mode,.palette=set_palette,.palette_get=palette,.submit=submit,.check_actual=actual,
     .fence_wait=wait,.fence_query=query,.extended=extended,
     .cursor_image=cursor_image,.cursor_move=cursor_move,.cursor_show=cursor_show};
 
@@ -541,6 +549,48 @@ static int layers(void)
     return gfx2_draw_close(borrow) || gfx2_draw_close(owner) ? 16 : 0;
 }
 
+/* GUI_MODES_DESIGN §2. Source indices and DRAW bytes occupy separate ranges. */
+static int colors(u32 fmt, u32 count)
+{
+    GX *g,*b;
+    GXSurface *d,*s;
+    u32 rgb=0x3498db;
+    GXColor six={GX_COLOR_INDEX,6}, key={GX_COLOR_INDEX,255};
+    GXRect one={0,0,1,1}, pair={0,0,2,1};
+    if (gx_enter_wm(&wm,0,&g) || gfx2_draw_borrow_display(g,&b) ||
+        gfx2_draw_screen(g,&d)) return 19;
+    g->session.transfer_fmt=fmt;
+    g->session.colors=count;
+    cpp=fmt==GFX2_FMT_RGB565 ? 2 : 4;
+    if (fmt==GFX2_FMT_INDEX8) {
+        if (gfx2_draw_palette(b,6,1,&rgb) || g->index_rgb || b->index_rgb ||
+            gfx2_draw_fill(d,one,six) || gx_sync(g) || filled!=6) return 19;
+    } else {
+        u32 want=cpp==2 ? (0x34>>3)<<11 | (0x98>>2)<<5 | (0xdb>>3) : 0xff3498db;
+        u32 initial=cpp==2 ? (14<<11)|(29<<5) : 0xff777700;
+        palette_rc=count ? 0 : OS32_ERR_NOSYS;
+        if (gfx2_draw_fill(d,one,six) || gx_sync(g) || filled!=initial ||
+            gfx2_draw_palette(b,6,1,&rgb) || !g->index_rgb || b->index_rgb) return 19;
+        palette_rc=OS32_ERR_BUSY;
+        u32 black=0;
+        if (gfx2_draw_palette(g,6,1,&black)!=palette_rc ||
+            gfx2_draw_fill(d,one,six) || gx_sync(g) || filled!=want) return 19;
+        if (gfx2_draw_create(b,2,1,GFX2_FMT_INDEX8,GX_USAGE_CPU,&s)) return 19;
+        image[0]=6; image[1]=255;
+        for (u32 i=8;i<16;i++) image[i]=0x55;
+        if (gfx2_draw_copy(d,pair,s,pair,&key) || gx_sync(g)) return 19;
+        for (u32 i=0;i<cpp;i++) {
+            if (image[8+i]!=(u8)(want>>(8*i)) || image[8+cpp+i]!=0x55) return 19;
+            image[8+i]=0;
+        }
+        GFX2_Composite c={.h={.code=GFX2_EXT_COMPOSITE,.bytes=sizeof(c)},
+                          .rule=GFX2_RULE_SRC,.src_kind=GFX2_SRC_SURFACE,.w=1,.hgt=1};
+        if (gfx2_draw_extended(b,d,s,NULL,&c.h)) return 19;
+        for (u32 i=0;i<cpp;i++) if (image[8+i]!=(u8)(want>>(8*i))) return 19;
+    }
+    return gfx2_draw_close(b) || gfx2_draw_close(g) ? 19 : 0;
+}
+
 void _start(void)
 {
     int rc=lifetime();
@@ -556,6 +606,9 @@ void _start(void)
     if (!rc) rc=rebind();
     if (!rc) rc=layers();
     if (!rc) rc=registration();
+    if (!rc) rc=colors(GFX2_FMT_INDEX8,16);
+    if (!rc) rc=colors(GFX2_FMT_RGB565,0);
+    if (!rc) rc=colors(GFX2_FMT_XRGB8888,256);
     __asm__ volatile("int $0x80" :: "a"(1),"b"(rc));
     __builtin_unreachable();
 }

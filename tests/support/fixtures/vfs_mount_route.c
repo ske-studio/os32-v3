@@ -87,10 +87,43 @@ int install_mount_lock(const struct install_access *access, unsigned *flags) { _
 void install_mount_unlock(unsigned flags) { __builtin_trap(); }
 #endif
 
+static int real, rows, failed;
+static const char *expected;
+
+static int list(void *ctx, const char *path, vfs_dir_cb cb, void *arg, int (*stop)(void))
+{
+    if (failed) return VFS_ERR_IO;
+    if (real) {
+        VfsDirEntry e = { .name = "hd0", .type = VFS_TYPE_DIR };
+        cb(&e, arg);
+    }
+    return 0;
+}
+
+static int lookup(void *ctx, const char *path, OS32_Stat *st)
+{
+    if (ctx != &fd_context) __builtin_trap();
+    return real && !kstrcmp(path, "/hd0") ? 0 : VFS_ERR_NOTFOUND;
+}
+
+static void count(const VfsDirEntry *e, void *arg)
+{
+    if (e->type != VFS_TYPE_DIR || e->size || kstrcmp(e->name, expected)) rows += 10;
+    rows++;
+}
+
+static int listing(const char *path, int skip, const char *name)
+{
+    rows = 0;
+    expected = name;
+    return vfs_ls_window(path, skip, 1, count, 0, 0) || rows != !!*name;
+}
+
 int probe(void)
 {
     static const struct vfs_device_name names[] = {
         {"fd0", VFS_NAME_EXACT, VFS_DEV_FD, 0, 1},
+        {"fd1", VFS_NAME_EXACT, VFS_DEV_FD, 1, 1},
         {"hd0", VFS_NAME_EXACT, VFS_DEV_HD, 0, 1},
     };
     static VfsOps fs = {.name = "ext2", .mount = mount_fs, .umount = unmount_fs,
@@ -123,9 +156,24 @@ int probe(void)
     vfs_umount("/hd00");
     if (vfs_is_mounted("/hd00") || *vfs_fstype("/hd00") ||
         !vfs_is_mounted("/hd0") || kstrcmp(vfs_fstype("/hd0"), "ext2")) return 3;
+    fat.list_dir = list;
+    fat.stat = lookup;
+    if (listing("/", 0, "hd0") || listing("/", 1, "")) return 5;
+    real = 1;
+    if (listing("/", 0, "hd0") || listing("/", 1, "")) return 6;
+    if (vfs_mount("/hd00", "fd1", "fat") || listing("/", 1, "hd00") ||
+        listing("/", 2, "")) return 9;
+    vfs_umount("/hd00");
+    real = 0;
+    failed = 1;
+    rows = 0;
+    if (vfs_ls("/", count, 0, 0) != VFS_ERR_IO || rows) return 7;
+    failed = 0;
     vfs_umount("/hd0");
     if (*vfs_devname("/hd0/")) return 3;
     if (vfs_mount("/hd0/", "hd0", "ext2") || vfs_umount_checked("/hd0") ||
         syncs != 1 || *vfs_devname("/hd0/")) return 3;
+    if (vfs_mount("/a/b", "hd0", "ext2") || listing("/", 0, "") ||
+        listing("/a", 0, "b") || listing("/hd00", 0, "")) return 8;
     return 0;
 }

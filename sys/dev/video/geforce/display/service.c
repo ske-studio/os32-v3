@@ -59,6 +59,7 @@ static const struct gf4_data_ops svc_display_data = {
     .version = GF4_DATA_VERSION,
     .size = sizeof(struct gf4_data_ops),
     .edid_modes = gf4_edid_modes,
+    .edid_range = gf4_edid_range,
     .tv_state = gf4_tv_state_calc,
     .tv_modes = gf4_tv_modes
 };

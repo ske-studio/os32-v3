@@ -570,6 +570,10 @@ int probe(void)
     large=alias(wide,WIDTH,1,GFX2_FMT_XRGB8888,sizeof(wide),GFX2_ROLE_CLIENT);
     indexed=alias(indices,W,1,GFX2_FMT_INDEX8,W,GFX2_ROLE_CLIENT);
     for (u32 i=0; i<256; ++i) colors[i]=0x010101u*(255-i);
+    /* No LIB table in this comparison. Give HAL the default RGB for the
+     * one opaque index so the visible run remains an independent reference. */
+    colors[6]=0x777700;
+    memset(indices,6,W);
     indices[4]=3;
     if (gfx2_palette(device->index,0,256,colors) || gfx2_draw_enter(0,&g) ||
         gfx2_draw_screen(g,&screen) || gfx2_draw_borrow_display(g,&borrower)) return 1;

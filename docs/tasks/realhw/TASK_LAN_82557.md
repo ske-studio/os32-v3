@@ -2,15 +2,13 @@
 
 > 上位: [ROADMAP](../../ROADMAP.md)・[実機の計画](PLAN.md)
 
-> 2026-12-17 の起動手順変更。82557 の probe は前回の起動の印や連番を読み書きしない。旧版の印が残っていても削除は不要。PC-98 側が `/etc/system.cfg` の `E82557=0` で probe を見送り、省略時は有効にする。`E82557_PHYVENDOR=0` の指定も引き続き有効。kdebug の段階ログは win から始まり、連番と像の CRC は付けない。
+> 状態: **受入待ち (2026-12-20)** — LAN 経由の `hsync` は達成済みで、実機の更新に日常的に使っている。印刷 (`lpr`) と取得 (`wget`) も main。残りは実機 Ra266 の 82557 での L-E の受入。
 
-> 状態: **受入待ち (2026-12-20)** — ゴール (LAN 経由の `hsync`) は達成済みで、実機の更新は LAN 版 hsync で日常的に行っている。L-A・L-D・L-B の LB-1〜LB-3・LAN 版 /host の L-F1・L-F2 は main。実機 Ra266 の合格: R5 (EEPROM から MAC 00:00:4c:07:21:0e、`~/os32-tmp/evidence/2026-10-15/lb_r5_realhw/RESULT.md`)、LB-1 (`lb1_realhw`)、LB-2c (DP83840A の PCR 0x17 を FreeBSD と同じ `old | 0x0562` に初期化、ノートの tcpdump で HELLO 0x88B5 を受信、`lb2_realhw`)、LB-3 (`lb=ok cmp=ok irq=ok(swi) bound irq=3`、main 149ecb7、`~/os32-tmp/evidence/2026-10-16/lb3_realhw/RESULT.md`)、LAN 経由の hsync (外部受信・/host の読み・サーバ停止時の有限の失敗・`hsync boot`、シリアルの約 4 倍で boot 74→20.7 秒、`~/os32-tmp/evidence/2026-10-16/lanfs_realhw/RESULT.md`)。使い方: OS32 で `sfs lan peer <ホストの MAC>`・`sfs lan on`、ノートで `~/os32-r7/py-raw tools/lanfs_host.py --iface enp1s0 --root <hostdrv> --peer <OS32 の MAC>`、操作は `tools/rshell_serial.py --sfs-lan ... cmd "sfs run hsync boot"`。その後 (2026-12-18 照合): T5c-4 で lan.mod に移設、表示の `nic=82557` は Ra266 で確認 (33533f4)、起動の印と連番は廃止 (151911107)。印刷 (`userland/cmds/lpr.c`)・ダウンロード (`userland/cmds/wget.c`) は main。残りは実機 Ra266 の 82557 での L-E 受入。設計 `~/os32-tmp/run/lan/LB_MAIN_DESIGN.r3.md`・`LB_R5_DESIGN.r3.md`・`~/os32-tmp/run/lanfs/LANFS_DESIGN.r1.md`。
-> 2026-10-14: 代わりに IEEE 1284 双方向パラレル (Ra266 はハーフピッチ 36 ピン) + マイコン (Pico 2) の USB ドングルでホスト転送する案を検討した (OS32 側のドライバは 1〜2KB、部品 2〜3 千円)。ドングルの製作に時間がかかるため**ユーザー判断で取りやめ**、LAN の計画のまま。調べた資料と部品は undocumented io_prn.md (0140h〜014Eh、0000:05B3h) と、3M MDR 36 極はんだ付けプラグ + シェル 10336-52F0-008。 実機 Ra266 の確認 (2026-10-14 d14f、6e07268): `[prn] bios05b3=80 bios0458=02` — **IEEE 1284 対応** (05B3h bit7=1)、起動時は互換モード (bit6,5=00b、0458h bit2=0)。再開するときはこの値から。
->
-> 発行: PM (Claude Code `claude-fable-5-1`、2026-09-22) / それまでの状態: **L-A (PCI 列挙、KAPI v58) と L-D (Linux の橋) を着地 (2026-09-22)。**R1〜R4 は実機で取得 (2026-09-23、§6)**: 82557 = `0:11.0`、Interrupt Line **3** / PIN A、I/O BAR **0x6000** (BIOS 割当済み)、Command 0x0147 (IO/MEM/BM 有効)、PCMC = 82441FX (メカニズム #1 で可)。次は L-B (EEPROM 読み = R5)**。決裁: §3 の 1 は (b) 推奨案、2 は Ubuntu ノート、3 はスイッチ直結 (ユーザー、2026-09-22)。
-> ユーザー指示 2026-09-22: 「シリアル転送が実用的な速度になったので、次は内蔵 LAN によるホストサービスの稼働を目指す」
-> **ゴールの改定 (ユーザー決定 2026-10-15)**: ゴールは **`hsync` が LAN 経由で動くこと** — 実機の `/host` (今はシリアル越しの SerialFS、ノートの `tools/serialfs_host.py`) を LAN 越しにも出せるようにし、`hsync` 自体は変えずに LAN の速度で配備できるようにする。**印刷 (`lpr`) とダウンロード (`wget`) は後回し** (L-D2・L-E のうちその部分)。新しい段 **L-F (LAN 版の `/host`)** を本命に置き、L-C は L-F に要る分に絞る。L-F の設計は L-B の後に起こす (astra が書き Opus がレビュー、規則 [HW3])。
-> **通信の安全の方針 (ユーザー決定 2026-10-15)**: PC-9821 とホスト (ノート) のあいだの LAN は**平文でよい** — 家庭内のローカルで、狙う者はいない。OS32 の側に暗号・認証は入れない。**ホストから外へ出ていく通信の暗号化はホストの側が担う** (ダウンロード等を再開するとき)。相手の MAC の固定 (`SFS_LAN_PEER` / `lanfs_host.py --peer`) は取り違えを防ぐための設定で、防御ではない。キーによるペアリング (ホストがキーを出す → OS32 で入力 → 0x88B5 で MAC を交換して保存) は使い勝手の改善として後の段に残す。
+> 起動: `/etc/system.cfg` の `E82557=0` で probe を見送る (省略時は有効)、`E82557_PHYVENDOR=0` で PHY の固有の初期化をしない。前回の起動の印と連番は使わない。
+
+> 決定 (ユーザー 2026-10-15): 家庭内の LAN は平文でよく、OS32 に暗号・認証を入れない。外へ出る通信の暗号化はホストが担う。相手の MAC の固定は取り違えを防ぐためで、防御ではない。キーによるペアリング (ホストが出すキーを OS32 で入力し、MAC を交換して保存) は使い勝手の改善として後の段に残す。
+
+> 実機の事実: Ra266 の 82557 は `0:11.0`、IRQ 3 / PIN A、I/O 0x6000。PHY は DP83840A で PCR 0x17 を `old | 0x0562` に初期化する。この票は外部装置の実装のモデルの前例 ([ROADMAP](../../ROADMAP.md) の長期テーマ)。
 
 正典: [`RA266.md`](../../decisions/realhw/RA266.md) §5 (82557 を狙う理由)・§6 (PCI の土台)、`docs/archive/v3/PLAN.md` §1 (順序) ・§3 (ドライバの動的読み込み)、
 リンク層と Host Services は `LINK_PLAN` / `HOST_SERVICES_PLAN`。
@@ -36,7 +34,7 @@
 | ホスト側 `tools/host_agent.py` は **TCP の FrameStream** (NP21/W の NP2NETSOCK が繋ぐ) しか話さない。実機では LAN の生フレームを FrameStream に橋渡しする道具が要る | `host_agent.py` `open_stream()` |
 | WSL2 (ミラーモード) は `eth3` (物理、f0:68:e3:fa:99:06) を見るが AF_PACKET は root 要 (sudoers に python は無い)。Windows 側には **Npcap 導入済み** (`System32\Npcap`)、scapy は未導入 (uv で入る) | 2026-09-22 実測 |
 | カーネル本体の大きさと残り予算は [`docs/02_memory.md`](../../02_memory.md) §2-1 から案内する `build/out/MEMMAP.md` が実測の地図 (策定時 2026-09-22 の写しは 442.6KB / 468KB、残り 25.4KB。2026-09-30 は 583.0KB / 596KB、残り 13.0KB — KHEAP の切り直しで予算が 596KB になった)。予算は `MEM_KERNEL_IMAGE_MAX` = 帯 − KHEAP − KAPI − ガード − SHM。増やすなら SHM を 16KB 単位で削るか KHEAP を減らす | `docs/02_memory.md` §2-1、`sys/include/memmap.h` (`MEM_KERNEL_IMAGE_MAX`) |
-| v3 の順序は C11 → メモリマップ再配置 → **ドライバ動的読み込み → PCI → 82557** (「動かさない」)。理由は予算 (PCI 数 KB + 82557 十数 KB、USB は 100KB 超) | `../v3/PLAN.md` §1/§3 |
+| v3 の順序は C11 → メモリマップ再配置 → **ドライバ動的読み込み → PCI → 82557** (「動かさない」)。理由は予算 (PCI 数 KB + 82557 十数 KB、USB は 100KB 超) | 策定時の計画 (`docs/archive/v3/PLAN.md`、経緯) |
 
 ## 2. 段取り (案)
 

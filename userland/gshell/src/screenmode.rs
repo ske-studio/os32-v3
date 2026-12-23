@@ -1,0 +1,60 @@
+//! GUI 起動時だけ保存した鍵を解決する。CUI 切替失敗時は同じ行に戻す。
+use crate::{gx, wm};
+use os32api::gfx2::*;
+
+#[repr(C)]
+struct ModeWant {
+    w: u16, h: u16, bpp: u16, hz: u16,
+}
+
+extern "C" {
+    fn bootjson_mode(key: *const u8, n: u32, w: *mut u32, h: *mut u32,
+                     bpp: *mut u32, hz: *mut u32) -> i32;
+    fn gfx2_draw_mode_pick(g: *mut GX, want: *const ModeWant, out: *mut GFX2_ModeInfo) -> i32;
+}
+
+fn saved_mode(key: &[u8]) -> Option<u32> {
+    let n = key.iter().position(|&b| b == 0)?;
+    let (mut w, mut h, mut bpp, mut hz) = (0, 0, 0, 0);
+    unsafe {
+        if bootjson_mode(key.as_ptr(), n as u32, &mut w, &mut h, &mut bpp, &mut hz) != 1 {
+            return None;
+        }
+        let want = ModeWant { w: w as u16, h: h as u16, bpp: bpp as u16, hz: hz as u16 };
+        let mut mode = core::mem::zeroed();
+        (gfx2_draw_mode_pick(gx::current().g, &want, &mut mode) == 0).then_some(mode.id)
+    }
+}
+
+pub fn enter_screen(st: &mut wm::GuiState, fresh: bool) -> i32 {
+    let rc = gx::enter();
+    if rc < 0 { return rc; }
+    let mut id = Some(st.applied);
+    if fresh {
+        let key = &mut st.mode_key;
+        if unsafe { (os32api::api().bootcfg_get)(b"GFXMODE\0".as_ptr(), key.as_mut_ptr(), key.len() as u32) } == 1
+            && key[0] != 0 {
+            id = saved_mode(key);
+        }
+    }
+    let applied = match id {
+        Some(0) => true,
+        Some(id) => match gx::set_mode(id) {
+            Ok(ok) => ok,
+            Err(rc) => { gx::close(); return rc; }
+        },
+        None => false,
+    };
+    st.applied = if applied { id.unwrap_or(0) } else { 0 };
+    if !applied {
+        unsafe {
+            (os32api::api().kprintf)(os32api::ATTR_WHITE,
+                b"GFXMODE %s: not in the mode list of this device and monitor, using the default\n\0".as_ptr(),
+                st.mode_key.as_ptr());
+        }
+    }
+    wm::read_screen_info(st);
+    let rc = wm::install_system_palette();
+    if rc < 0 && gx::current().fmt != gx::INDEX8 { gx::close(); return rc; }
+    0
+}

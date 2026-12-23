@@ -96,6 +96,15 @@ def verify(config):
         expected["/db/" + name] = digest(data)
     for path in ("/sys/lib/libos32snd.shlib", "/usr/bin/sndl_test.bin", "/usr/bin/fep_meta_test.bin"):
         expected[path] = digest((product / "user" / Path(path).name).read_bytes())
+    make_lines = Path("build/utils-list.mk").read_text().splitlines()
+    utilities = [word for line in make_lines for word in line.split(":=")[1].split() if word[0] != "$"]
+    for name in utilities + ["man"]:
+        expected[f"/bin/{name}.bin"] = digest((product / "user" / (name + ".bin")).read_bytes())
+    expected["/sys/licenses/utils.txt"] = digest(Path("LICENSES/utils.txt").read_bytes())
+    for path in [path for path in expected if path.endswith(".bin") and path.split("/")[-2] in ("bin", "sbin")]:
+        page = Path("docs/manpages") / (Path(path).stem + ".1")
+        if page.is_file():
+            expected["/usr/man/" + page.name] = digest(page.read_bytes())
     boot = {"/boot/plan.bin": digest((hdd / "PLAN.BIN").read_bytes()),
             "/boot/boot.hfs": digest((hdd / "BOOT.HFS").read_bytes())}
     for name, inventory in [("BOOT", boot), ("MINIMAL", expected)]:

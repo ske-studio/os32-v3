@@ -83,6 +83,12 @@ struct SfsTransportInfo {
     u8 peer_valid;
 };
 
+extern const SfsIo sfs_link_io;
+void sfs_link_poll(void);
+int sfs_link_describe(void *ctx, struct SfsTransportInfo *out);
+int pc98_sfs_start(void);
+int sfs_mac_parse(const char *mac, u8 peer[6]);
+
 struct SfsBulkOps {
     int (*read)(const char *path, void *buf, u32 size, u32 offset);
     int (*write)(const char *path, const void *buf, u32 size, u32 offset, unsigned flags);

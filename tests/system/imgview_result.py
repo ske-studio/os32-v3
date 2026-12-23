@@ -19,13 +19,13 @@ def verify(config):
         def check(colors, status, code, message):
             proc = subprocess.run([exe, str(colors), str(status), "/file/a b.png"],
                                   capture_output=True, text=True, timeout=5)
-            expected = f"os32.conv.image CONVERT idx8 5 17 {colors} /file/a b.png"
-            if proc.stderr != ("" if status == -1 or not colors else expected):
+            expected = f"os32.conv.image CONVERT idx8 5 17 {colors or 256} /file/a b.png"
+            if proc.stderr != ("" if status in (-1, -4) else expected):
                 raise Failure(f"request or drawing: {proc.stderr!r}")
             if (proc.returncode, proc.stdout) != (code, f"imgview: {message}\n"):
                 raise Failure(f"rc={status}: {proc.returncode} {proc.stdout!r}")
 
-        for colors in (16, 256):
+        for colors in (16, 256, 0):
             check(colors, 200, 0, "cancelled")
         check(16, 404, 1, "source not found")
         check(256, 422, 1, "not an image")

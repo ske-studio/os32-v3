@@ -38,7 +38,7 @@ PC-98 の圧縮像 `vmkernel.lz4` を空けるために、GeForce の EDID の�
 ### 2.1 貸し出し
 
 - `sys/dev/video/geforce/gf_display_data.c` (核) が 3 つを持つ。
-  - `display_data` — `static const struct gf4_data_ops`。version 2・size 20 と、関数 3 本 (edid_modes = gf4_edid_modes、tv_state = gf4_tv_state_calc、tv_modes = gf4_tv_modes)。
+  - `display_data` — `static const struct gf4_data_ops`。version 3・size 24 と、関数 4 本 (edid_modes = gf4_edid_modes、tv_state = gf4_tv_state_calc、tv_modes = gf4_tv_modes、edid_range = gf4_edid_range)。
   - `display_state` — `static struct gf4_state` (25,276 B、.data。0 でないのは version と size だけ)。mode 表 96 件・最後の EDID の像・head ごとの像・TV の state・巻戻しの像を持つ。「一度だけ初期化し、停止と再開・後の貸し出しでも像を保つ」が今の決まり。
   - `gf4_data_bind(data, state)` — 2 つの貸し先が両方 NULL の時だけ貸す。どちらかが残っていれば GF4_EBUSY、版と大きさが合わなければ GF4_ESTATE。
 - 貸す時。`sys/platform/pc98/kernel.c` の起動列が、`cirrus_module_load` の後、GFX の選好が GeForce の時だけ `geforce_module_load` を呼ぶ。選好が GeForce になるのは `/etc/system.cfg` が GFX=geforce で GUI=1 でない起動 (`sys/platform/pc98/gfx_config.h`。GUI=1 では pc98 を選ぶ)。`geforce_module_load` (`sys/dev/video/geforce/geforce_module.c`) は**ロードの前**に `gf4_data_bind(&context.display_data, &context.display_state)` を呼び、その context を部品の `geforce_module_init` (`sys/dev/video/geforce/geforce_body.c`) に渡す。
@@ -65,7 +65,7 @@ state を読む所は、部品の `display/*.c` (`c->state`)、`gf_hook_scan_cha
 - data ops は import でなく context の欄で渡っている。geforce.mod の import 45 本 (`tools/prototypes/geforce_imports.def`) にも hwdev.mod の import 51 本 (`sys/dev/hwdev/hwdev_imports.def`) にも gf4_* は無い。
 - `sys/conf/features/geforce.mk` の C_FEATURES が edid.c・tv_data.c・gf_display_data.c を核に入れ、`build/sources/order.mk` の C_ORDER_LEGACY が並びを決める。`build/geforce-module.mk` の GEFORCE_SOURCES には 2 本とも無い。hwdev.mod (`build/hwdev.mk`) も 2 本を組まない (`display/modes.c` は組むが `c->data` を通る)。
 - edid.c と tv_data.c は `display/data.h` だけを include する。核の .o の未定義シンボルは世代の印 1 つだけで、MMIO・kprintf・kmem* を使わない。64 bit の割り算は自前 (libgcc を呼ばない)。浮動小数点は無い。
-- 核に置いた経緯。[GF_FEAT4_DESIGN](../../../../decisions/realhw/GF_FEAT4_DESIGN.md) の決定「EDID/TV 表・生成と大型 state は初めから kernel 配置」(部品の大きさの予算のため。部品には MMIO の実行・小さい状態・ops だけを置いた)。部品の上限は今は image_max 256 KiB・mem_max 384 KiB (`tools/module_schema.py`、mem は 2026-11-11 の PM 決定) で、核の像の方が先に詰まる。
+- 核に置いた経緯。GF_FEAT4_DESIGN (アーカイブ: `docs/archive/realhw_v3/GF_FEAT4_DESIGN.md`) の決定「EDID/TV 表・生成と大型 state は初めから kernel 配置」(部品の大きさの予算のため。部品には MMIO の実行・小さい状態・ops だけを置いた)。部品の上限は今は image_max 256 KiB・mem_max 384 KiB (`tools/module_schema.py`、mem は 2026-11-11 の PM 決定) で、核の像の方が先に詰まる。
 
 ### 2.4 今の大きさ (候補 e288e7c の map と実物)
 
@@ -210,7 +210,7 @@ E・T の期待は、設計者が移す前の main 628b89af3 のソースを 32 
 | gf4_edid_modes・gf4_tv_modes・gf4_tv_state_calc | kernel.elf に無い。geforce.elf に 3 つとも居る |
 | gf4_state_bind・display_state | 両像とも無し |
 | gf4_display_state | kernel.elf に無く、geforce.elf に種別 B・25,276 B が 1 件 |
-| 表 (ローカルのシンボル) | kernel.elf に `display_data` が無い。geforce.elf に `svc_display_data` が居て大きさ 20 B |
+| 表 (ローカルのシンボル) | kernel.elf に `display_data` が無い。geforce.elf に `svc_display_data` が居て大きさ 24 B |
 
 nm -S でローカルも含めて調べる。
 
@@ -241,7 +241,7 @@ rc=2 (ファイルなし)・rc=4 (像の組の不一致)・rc=6 (ABI・版の不
 
 実機の GeForce 6200 (10de:0221) の受入は、今の構成で書き分ける。2026-11-07・11-08 の受入 (閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) の GF-L4-Ra266-*) は GeForce を 0:13.0 で見ているが、[RA266](../../../../decisions/realhw/RA266.md) §1-1 の 2026-11-23 の行では 0:13 に USB のカード (OHCI・EHCI) が見えている。今 GeForce が挿さっているかは PM がユーザーに確かめる。カードの差し替えとモニターの結線は物理の操作で、個別の承認が要る。
 
-**挿さっている時。** 同じ日・同じ結線で、移す前の版 → 移した版の順に同じ手順を踏み、行を突き合わせる ([GF_FEAT4_DESIGN](../../../../decisions/realhw/GF_FEAT4_DESIGN.md) §12 の実機の欄の GF-L4-Ra266-* の手順を使う)。
+**挿さっている時。** 同じ日・同じ結線で、移す前の版 → 移した版の順に同じ手順を踏み、行を突き合わせる (GF_FEAT4_DESIGN (アーカイブ: `docs/archive/realhw_v3/GF_FEAT4_DESIGN.md`) §12 の実機の欄の GF-L4-Ra266-* の手順を使う)。
 
 | # | 手順 | 期待 |
 |---|---|---|

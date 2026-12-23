@@ -51,8 +51,16 @@ C_SYSTEM = \
 # main を持たないので単体のプログラムにはしない (下の INST_OBJ でリンクする)
 INST_SHARED_SRC = userland/system/inst_disk.c userland/system/inst_hdd.c
 
+NANO_LIB = $(LIBDIR)/libos32nano.a
+include build/utils-list.mk
+UTIL_DEST := userland/cmds
+UTIL_CFLAGS = $(PROGRAM_FLAGS)
+UTIL_CRT := $(CRT0_OBJ)
+UTIL_LINK = $(LD) $(PROGRAM_LDFLAGS)
+UTIL_LIBS := -lc -lgcc
+include build/utils.mk
 C_BASE_PROGRAMS = $(C_CMDS) $(C_TESTS) $(C_SYSTEM)
-BASE_PROGRAMS_BIN = $(C_BASE_PROGRAMS:.c=.bin) userland/shell.bin userland/diag/h2_stack512.bin
+BASE_PROGRAMS_BIN = $(addsuffix .bin,$(UTIL_APPS)) $(C_BASE_PROGRAMS:.c=.bin) userland/shell.bin userland/diag/h2_stack512.bin
 
 # Pattern-rule intermediates must survive so the next build can reuse them.
 .SECONDARY: $(BASE_PROGRAMS_BIN:.bin=.elf) $(BASE_PROGRAMS_BIN:.bin=.raw)
@@ -85,7 +93,6 @@ CRT_SYSCALLS_DEPS = sdk/allocator/nano_adapter.c sdk/allocator/nano_adapter.h
 
 # Validated private nano + USER adapter. syscalls.o is hashed into the receipt
 # consumed by link_guard, so stale CRTs cannot silently own a second break.
-NANO_LIB = $(LIBDIR)/libos32nano.a
 $(NANO_LIB) $(NANO_LIB:.a=.json) &: $(CRT_SYSCALLS_DEPS) sdk/allocator/build_nano.py sdk/allocator/check_link.py sdk/allocator/nano_inputs.json tools/check_nano_inputs.py $(CROSS_DIR)/i386-elf/lib/libc.a sdk/crt/syscalls.o $(SDK_KAPI_HDR)
 	python3 sdk/allocator/build_nano.py $(LIBDIR)/nano --crt sdk/crt/syscalls.o
 	cp $(LIBDIR)/nano/libos32nano.a $(LIBDIR)/nano/libos32nano.json $(LIBDIR)/
@@ -755,6 +762,7 @@ userland/system/install.elf: userland/system/install_recover.inc
 userland/system/install.elf: userland/system/install.c $(INST_HDRS) $(INST_OBJ) sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -c $< -o userland/system/install.o
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/system/install.o $(INST_OBJ) -lc -lgcc
+userland/system/hsync.elf userland/system/inst_disk.o: userland/system/ext2_need.h
 userland/system/hsync.elf: userland/system/hsync_protect.inc userland/system/hsync_fep.inc
 userland/system/hsync.elf: PROGRAM_FLAGS += -Isys/arch/$(ARCH)
 userland/system/hsync.elf: lib/crc32_core.inc sys/kern/exec/os32x_hdr.c sys/kern/exec/os32x_hdr.h sys/include/endian_le.h sys/arch/$(ARCH)/arch_exec_image.h
@@ -1006,6 +1014,7 @@ clean-programs: clean-rust clean-gshell
 	rm -f $(FAULTPROBE_OBJ) userland/x86/sndl_fault.o
 	rm -f userland/diag/mmtimetest.o userland/diag/mmtimetest.elf userland/diag/mmtimetest.raw userland/diag/mmtimetest.bin
 	rm -f userland/cmds/*.o userland/cmds/*.elf userland/cmds/*.raw userland/cmds/*.bin
+	rm -f $(UTIL_OBJECTS) $(UTIL_OBJECTS:.o=.d)
 	rm -f userland/diag/*.o userland/diag/*.elf userland/diag/*.raw userland/diag/*.bin
 	rm -f userland/diag/kstr_ren_a.txt userland/diag/kstr_ren_c.txt userland/diag/kstr_c_raw.d
 	rm -f userland/diag/bench/*.o userland/diag/bench/*.elf userland/diag/bench/*.raw userland/diag/bench/*.bin

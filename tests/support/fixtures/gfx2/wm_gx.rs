@@ -5,6 +5,7 @@ use std::{cell::RefCell, ffi::c_void, ptr};
 
 #[derive(Default)]
 struct Trace {
+    reads: usize, sets: usize, switched: bool,
     no_gfx: bool,
     words: Vec<(Vec<u8>, Vec<u8>)>,
     ime_pending: Vec<u8>,
@@ -35,6 +36,74 @@ fn trace<T>(f: impl FnOnce(&mut Trace) -> T) -> T { TRACE.with(|t| f(&mut t.borr
 
 #[no_mangle]
 static mut __os32_aux: *const ShellService = ptr::null();
+extern "C" {
+    fn mode_message(attr: u8, fmt: *const u8, ...);
+    static mut warnings: i32;
+}
+
+unsafe extern "C" fn read_mode(key: *const u8, out: *mut u8, cap: u32) -> i32 {
+    assert_eq!(std::ffi::CStr::from_ptr(key.cast()).to_bytes(), b"GFXMODE");
+    assert_eq!(cap, 32);
+    trace(|t| t.reads += 1);
+    let value = b"800x600-16bpp@60\0";
+    ptr::copy_nonoverlapping(value.as_ptr(), out, value.len());
+    1
+}
+
+#[no_mangle]
+unsafe extern "C" fn gfx2_draw_mode_pick(g: *mut GX, want: *const u16, out: *mut GFX2_ModeInfo) -> i32 {
+    assert_eq!(g, OWNER);
+    assert_eq!(std::slice::from_raw_parts(want, 4), &[800, 600, 16, 60]);
+    (*out).id = 17;
+    if trace(|t| t.fail_op == Some("missing")) { -1 } else { 0 }
+}
+#[no_mangle]
+unsafe extern "C" fn gx_head_now(_: *mut GX, head: *mut GFX2_HeadInfo) -> i32 {
+    (*head).mode_id = 1;
+    0
+}
+#[no_mangle]
+extern "C" fn gfx2_draw_mode(g: *mut GX, id: u32) -> i32 {
+    assert_eq!((g, id), (OWNER, 17));
+    trace(|t| {
+        t.sets += 1;
+        t.palette.clear();
+        if t.fail_op == Some("set") { return -1; }
+        t.switched = true;
+        t.format = 2;
+        0
+    })
+}
+
+fn screen_modes() {
+    let mut st = wm::GuiState::NEW;
+    for (fresh, fail, sets, reads, lines) in [
+        (true, None, 1, 1, 0),
+        (false, None, 2, 1, 0),
+        (true, Some("missing"), 2, 2, 1),
+        (true, Some("set"), 3, 3, 2),
+    ] {
+        trace(|t| {
+            t.format = 1;
+            t.fail_op = fail;
+            t.switched = false;
+            t.palette.clear();
+        });
+        assert_eq!(crate::screenmode::enter_screen(&mut st, fresh), 0);
+        trace(|t| {
+            assert_eq!(t.reads, reads, "boot key reads");
+            assert_eq!(t.sets, sets, "mode sets");
+            assert_eq!(t.palette[6], 0xcccccc);
+            assert_eq!(t.palette.len(), 16);
+        });
+        let expected = if fail.is_none() { (800, 600, 17) } else { (640, 480, 0) };
+        assert_eq!((st.screen_w, st.screen_h, st.applied), expected, "updated dimensions");
+        assert_eq!(unsafe { warnings }, lines, "fallback warning");
+        gx::close();
+    }
+    trace(|t| *t = Trace::default());
+}
+
 const OWNER: *mut GX = 1 as _;
 const SCREEN: *mut GXSurface = 2 as _;
 // 480-line desktop, 2px border and 18px menu rows (gui_gate.start_row).
@@ -88,8 +157,7 @@ unsafe extern "C" fn session(a: u32, out: *mut GFX2_SessionInfo) -> i32 {
 }
 unsafe extern "C" fn desc(sid: u32, out: *mut GFX2_SurfaceDesc) -> i32 {
     assert_eq!(sid, 9);
-    (*out).w = 640;
-    (*out).h = 480;
+    ((*out).w, (*out).h) = if trace(|t| t.switched) { (800, 600) } else { (640, 480) };
     0
 }
 #[no_mangle]
@@ -459,6 +527,8 @@ fn draw_and_present() {
         api.sys_read = read;
         api.sys_close = close;
         api.exec_start = exec;
+        api.bootcfg_get = read_mode;
+        api.kprintf = mode_message;
         os32api::os32_init(Box::leak(api));
         __os32_aux = Box::leak(Box::new(ShellService {
             magic: SHELL_SERVICE_MAGIC, version: SHELL_SERVICE_VERSION, generation: 1,
@@ -467,6 +537,7 @@ fn draw_and_present() {
         }));
     }
     let mut st = wm::GuiState::NEW;
+    screen_modes();
     trace(|t| t.format = 1);
     assert_eq!(gx::enter(), 0);
     wm::read_screen_info(&mut st);

@@ -33,8 +33,8 @@
 - 2026-11-09 設計の往復: 第 4 回まで「続ける」。2 枚同時の出力: 「AとC」 — A は adapter を全部列挙し同時に机を出すのは 1 adapter (その 2 heads は使える)、C は ACTIVE でない側 (PC-98 の内蔵) の TVRAM にコンソールを出し続ける。
 
 ## 1. 要約
-- 全文は確定設計。段の表は §12、受入と試験は §13、未決は §14。
-- **C (ACTIVE でない側の TVRAM のコンソール) は HAL v2 の段に入れない** — 別の票 TASK_CONSOLE_DUAL (確定設計 [CONSOLE_DUAL_DESIGN](../../decisions/gui/CONSOLE_DUAL_DESIGN.md)) が受け持つ (PM 決定、第 4 回のレビューの P1)。受け持つ経路は確定設計 §9-1、暫定の口 gf_outputs の差し替えは段 K1。
+- 全文は確定設計。段の記号とファイルは §12、受入と試験は §13、決定と残りは §14 (2026-12-23 に追記を畳んだ)。
+- **C (ACTIVE でない側の TVRAM のコンソール) は HAL v2 の段に入れない** — 別の票 TASK_CONSOLE_DUAL (確定設計 [CONSOLE_DUAL_DESIGN](../../decisions/gui/CONSOLE_DUAL_DESIGN.md)) が受け持つ (PM 決定、第 4 回のレビューの P1)。境目は確定設計 §9-1。
 - 描画の高速化 (票 TASK_GFX_ACCEL_HAL) の上に乗る。G3 (GeForce の DIRECT) までが入ってから A0 に着手する。
 
 ## 2. 段の状態

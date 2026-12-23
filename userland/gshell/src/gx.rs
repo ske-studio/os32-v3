@@ -8,12 +8,13 @@ extern "C" {
     fn gx_enter_wm(table: *const WmGfx, mode: u32, out: *mut *mut GX) -> i32;
     fn gx_bound_identity(s: *mut GXSurface, a: *mut u32, ag: *mut u32,
                          sid: *mut u32, sg: *mut u32) -> i32;
+    fn gx_head_now(g: *mut GX, out: *mut GFX2_HeadInfo) -> i32;
     fn gx_screen_rebind(g: *mut GX) -> i32;
     fn gx_quiesce(g: *mut GX) -> i32;
 }
 
 pub struct Gx {
-    g: *mut GX,
+    pub(crate) g: *mut GX,
     screen: *mut GXSurface,
     pub(crate) table: &'static WmGfx,
     pub a: u32, pub ag: u32, pub w: i32, pub h: i32,
@@ -55,6 +56,17 @@ pub fn enter() -> i32 {
 
 pub fn close() -> i32 {
     unsafe { gfx2_draw_close((*OWNER.0.get()).take().unwrap().g) }
+}
+
+// Ok(false) は既定の DRAW がまだ使える。Err は close が必要。
+pub fn set_mode(id: u32) -> Result<bool, i32> {
+    let g = current().g;
+    let mut head = unsafe { core::mem::zeroed() };
+    if unsafe { gx_head_now(g, &mut head) } < 0 { return Ok(false); }
+    if head.mode_id == id { return Ok(true); }
+    let applied = unsafe { gfx2_draw_mode(g, id) } == 0;
+    let rc = refresh_info();
+    if rc < 0 { Err(rc) } else { Ok(applied) }
 }
 
 pub fn refresh_info() -> i32 {

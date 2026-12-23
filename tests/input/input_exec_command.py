@@ -79,8 +79,8 @@ def verify(config):
             objects.append(obj)
         run_shell_probe(config, ["-I.", "-Isys/platform/pc98", fixture / "command.c",
                                  fixture / "stop_prompt.c", fixture / "transfer.c", "-Iuserland/lib", *objects,
-                                 "userland/lib/rt/ls.c", "-Wl,--wrap=ring3_call_from_user",
-                                 "-Wl,--wrap=ring3_fault_kill",
+                                 "userland/lib/rt/ls.c", "userland/shell/cmd_fs_shared.c", "-Wl,--wrap=ring3_call_from_user",
+                                 "-Wl,--wrap=ring3_fault_kill", "-Wl,--wrap=fs_path_kind", "-Wl,--wrap=fs_join_path",
                                  *sorted(Path("userland/shell").glob("hwb_*.c"))],
                         "builtin interrupt mismatch")
 

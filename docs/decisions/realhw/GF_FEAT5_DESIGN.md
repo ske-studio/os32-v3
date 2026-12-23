@@ -27,7 +27,7 @@
 - Ra266 vmap確認: 指定refs・作業資料・OのROM decoder/host試験に実ROMのBIT P値を確認できるデータは見つからず、有無は未確認。`N/nvkm/subdev/bios/vmap.c:29–53`のBIT P v2+20hのLE32ポインタと版10/20hを実装時のinfoで出す（v1/ポインタ0は不在）。合成ROM試験を実機の根拠にしない。
 - 対象: OS32 / PC-9821 Ra266、PCI バス 0 の列挙で見つけた位置、10de:0221、chipset=4ah。実機を今回測定したという意味ではない。
 - O=`/home/hight/os32-v3/`、N=`/home/hight/os32-tmp/refs/geforce6200/nouveau/drivers/gpu/drm/nouveau/` (指定 c03c1a1)、E=`/home/hight/os32-tmp/refs/geforce6200/envytools/`。以下の file:line はこの取得物。
-- 票 `O/docs/tasks/realhw/TASK_GF_FEATURES.md`、比較 `O/docs/decisions/realhw/GF_FEATURE_COMPARE.md`、確定 F1=GF_FEAT1_DESIGN §2・3、F2=GF_FEAT2_DESIGN を前提とする。層3の窓/面台帳と層4の保存型を境界とし、容量は[共通合算表](GF_FEAT3_DESIGN.md#合算予算)に従う。
+- 票 `O/docs/tasks/realhw/TASK_GF_FEATURES.md`、比較 `O/docs/decisions/realhw/GF_FEATURE_COMPARE.md`、層 1〜4 (F1〜F4) は [層の契約](../../design/drivers/video/geforce/layers.md) と各ヘッダを前提とする。層3の窓/面台帳と層4の保存型を境界とし、容量は[08_build の部品の大きさの表](../../08_build.md) (正は `tools/module_schema.py`)に従う。
 - ユーザー決定: 「基本的にすべての機能が同じレベル（GUI以外）には用意されるべきです」「実際の動作確認は実装後のテストでもいいし実機でテストで動作チェックすればいい」。GUIから呼ばずカーネル試験入口まで作る。
 - GNU11、整数演算、kstring、番地/サイズの定数3層管理、P2V等の変換境界、[D1]〜[D4]を維持。MITのN/Eのみを実装資料としGPLのPCI/DRM/TTM実装を写さない。メーカーの詳細資料は指定資料内に無く、メーカー確認済みとはしない。
 
@@ -194,7 +194,7 @@ void gf5_state_free(struct gf5 *, struct gf5_image *); /* 復旧/破棄後 */
 | 結線/余裕 | 0 | 層5増分計18KiB＋BSS/alignment最大2KiB=20KiB予算 |
 | 診断 | 4〜6 | kdebug側だけ、KDEBUG=0のmoduleに文字列を残さない |
 
-- 容量の起点は2026-11-04の層2後の実測とし、image/memを分離した[共通合算表](GF_FEAT3_DESIGN.md#合算予算)で判定する。F1/F2は再加算しない。
+- 容量の起点は2026-11-04の層2後の実測とし、image/memを分離して[08_build の部品の大きさの表](../../08_build.md) (正は `tools/module_schema.py`)で判定する。F1/F2は再加算しない。
 - F5本体20KiBにC1共有decoder/tables.incの0〜4KiBを別加算する。常駐ROM/span/programの動的RAMはC2報告で別記し、20KiBに含めない。
 - 統合後にlink map/生成import実数とKDEBUG=0/1を計測する。F4 C3が設定するimage/mem160KiB・load_span208KiBと共通合算予算で判定し、圧縮を発注条件にしない。必要importは本数制限なしで生成元へ追加する。
 - F5は既存gf_ioと型付き資源opsを使う。新しいimportが要るなら生成元 (geforce_imports.def) に足し、汎用dispatcher化しない。生成元を編集し生成ヘッダは手修正しない。
@@ -277,17 +277,17 @@ void gf5_state_free(struct gf5 *, struct gf5_image *); /* 復旧/破棄後 */
 | 配置・試験環境 | B0 perf/B1 clock/B2 ramclock/B3 therm/B4 volt/B5 tile/B6 state・ROM/前景adapterはゲストgeforce.mod＋各libcなしhost試験。C0はB1の直列追記、C1 decoderは共有ゲスト部品＋既存host試験。A2/C4はゲストkdebug、A1はhost土台、A3はhost Python登録。新F5部品をhwdev.modに混入させない。 |
 | 予算 | mod text/rodata18＋BSS/alignment2＝20KiBに、C1共有decoder/tables.incの0〜4KiBを別加算（geforce-module.mk）。snapshot画像は動的RAM（例4.70MiB、tile例5.02MiB）でmod BSS外、固定上限は追加しない。常駐ROM/span・decode済みprogramの動的RAM量はC2報告で別記し、20KiBに含むと偽らない。 |
 
-共通の[合算予算](GF_FEAT3_DESIGN.md#合算予算)・[共有ファイルの衝突表と所有段](GF_FEAT3_DESIGN.md#共有ファイルの衝突表所有段)・[依存と並列発注](GF_FEAT3_DESIGN.md#依存と並列発注)はGF_FEAT3を正とする。
+大きさの上限は[08_build の部品の大きさの表](../../08_build.md) (正は `tools/module_schema.py`)。実装時の衝突表と発注の順は役目を終えた。
 
 F5 A0はF2停止口とF4保存型の凍結後、A1/A2はF5 A0統合後に発注する。B0〜B6は異なるファイルならF3/F4 B群と並列にコーディングできる。B3はB4所有のGPIO宣言を使う。B2/B5の停止結合、B6の全extent/再生成結合、C2はF3を待ち、state/display結線はF4 C2/C4も待つ。C0はB1の同一所有者による直列追記、C1はF4 A0後。試験コードは各Bで完成させ、実行は全実装後のPMの生成→まとめビルド→検査にまとめる。
 
 ## 追記 (2026-11-04、層 4・5 の先回りの点検)
 
-- 層 3 への依存・層 5 の宣言の段の中身・前景の呼び出し箇所 (PM 決定) は [GF_FEAT4_DESIGN](GF_FEAT4_DESIGN.md) の末尾の「追記 (2026-11-04、層 4・5 の先回りの点検 …)」。
+- 層 5 の宣言は `sys/dev/video/geforce/feature5.h`、前景の見回りは `gf5_service_poll` (表示の前景の口と診断の待ちから呼ぶ。IRQ・tick からは呼ばない)。
 
 ## 追記 (2026-11-04、層 4 の実物との照合 D1〜D4 と宣言の段 A0 の凍結)
 
-本追記r2が競合する旧記述に優先する。ここでのD1〜D4は層4実物との再照合の番号で、本文§1の同名番号とは別。O=`/home/hight/os32-v3/`、D=`O/hwdev/gf/display/`、K=`O/drivers/video/geforce/`、F4=`O/docs/decisions/realhw/GF_FEAT4_DESIGN.md`。Nは本文§1の指定MIT取得物。以下の新署名・結線は実装済みという意味ではない。
+本追記r2が競合する旧記述に優先する。ここでのD1〜D4は層4実物との再照合の番号で、本文§1の同名番号とは別。O=`/home/hight/os32-v3/`、D=`O/hwdev/gf/display/`、K=`O/drivers/video/geforce/`、F4=`O/sys/dev/video/geforce/display/api.h` と層の契約。Nは本文§1の指定MIT取得物。以下の新署名・結線は実装済みという意味ではない。
 
 ### D1〜D4の訂正と従うカード
 - **D1** 旧「`sys/dev/video/geforce/service.c`起点でdevinit解放前にROMを取得」→ 正：F4通常startは`D/service.c:191,212,216`の`svc_rom`でacquire→run→release、restartの一時取得は`D/recover.c:286`、解放実体は`O/hwdev/gf/devinit.c` → **A0、C2-ROM、C2-display-service、B0/B2/B6**。初回svc_romでgf_display_baseline成功後・release前にC2-display-serviceがBIT M専用programをprepareし、完成品とROM全体をF5へ複製する。元main programは流用しない。F5側失敗は部分確保を解放し、元scratchのreleaseも実施する。
@@ -344,7 +344,7 @@ void gf5_link_free(void *owner, void *allocation);
 i32 gf5_link_clock64(void *owner, u64 *us);
 ```
 - gf5_links実体とgf5_links_tableはC2-linksだけが所有する。C2-serviceはinitで返された表のowner=gを設定し、g->linksへ同じ型付き結線を設定する。
-- gf5_linksの同名欄（gf5_link_を除く）は上記関数ポインタ型とmemory_scriptを採用。NULL ownerはGF5_EINVAL。stop/restartは`gf4_service_suspend/restart(g->display,dl)`、display_save/restore は `gf4_display_save/restore(g->display,&image->display,g->deadline)` へ委譲し下位 rc を保持する。起動・再開の期限境界は GF_FEAT4_DESIGN X4 に従い、links.restart 成功後の性能復元、links.display_restore 入口でそれぞれ now+GF2_TIMEOUT_US を作り g->deadline と c->deadline を揃える。段内では絶対期限を延長せず、期限生成の時計失敗は GF2_EIO。診断ops.display_saveを使わない（`D/save.c:131,338`）。
+- gf5_linksの同名欄（gf5_link_を除く）は上記関数ポインタ型とmemory_scriptを採用。NULL ownerはGF5_EINVAL。stop/restartは`gf4_service_suspend/restart(g->display,dl)`、display_save/restore は `gf4_display_save/restore(g->display,&image->display,g->deadline)` へ委譲し下位 rc を保持する。起動・再開は段ごとに新しい期限を取る (前の段の時間を持ち越さない): links.restart 成功後の性能復元、links.display_restore 入口でそれぞれ now+GF2_TIMEOUT_US を作り g->deadline と c->deadline を揃える。段内では絶対期限を延長せず、期限生成の時計失敗は GF2_EIO。診断ops.display_saveを使わない（`D/save.c:131,338`）。
 - B0〜B6の公開出口はC2-links所有のgf5_rc_mapへ集約する。GF1〜GF4とGF_SCRIPTの全定数を下表の1つのswitchで列挙し、範囲推測しない。同値のOKはcase 0を共有、GF5全列挙値はそのまま返す。source_rcは変換前の元値。prepareのGF_SCRIPT_EIOだけ呼出し段でGF5_EBIOSとし共通mapへ渡す（source_rc=-1を維持）。
 | 下位rc（同じ行は同じcase結果） | GF5への変換 |
 |---|---|

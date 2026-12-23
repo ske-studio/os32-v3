@@ -70,7 +70,7 @@ extern int kapi_osri_show(const char *path, u32 duration_ms);
 #include "kapi_profile.h"
 
 #ifdef KAPI_PROFILE
-volatile u32 kapi_hits[348];
+volatile u32 kapi_hits[349];
 #endif
 
 /* 各スロットの cdecl 引数バイト数 (固定分)。int 0x80 ディスパッチャが
@@ -424,6 +424,7 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     12,  /* bootcfg_update */
     4,  /* sys_time_set */
     8,  /* ime_user_add */
+    16,  /* sys_fs_info */
 };
 
 /* 各スロットの固定引数のうち早期検査するポインタのビットマスク (bit k = 引数 k)。
@@ -777,6 +778,7 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0003,  /* bootcfg_update: key,val */
     0x0001,  /* sys_time_set: text */
     0x0003,  /* ime_user_add: yomi,kanji */
+    0x0001,  /* sys_fs_info: path,out */
 };
 
 /* ---- 出力ポインタの書き込み可検査 (票 TASK_KAPI_OUTPUT_GUARD) --------
@@ -3552,5 +3554,16 @@ int __cdecl wrap_ime_user_add(const char *yomi, const char *kanji)
 {
     KAPI_HIT(347);
     return ime_user_add_facade(yomi, kanji);
+}
+
+int __cdecl wrap_sys_fs_info(const char *path, u32 index, OS32_FsInfo *out, u32 size)
+{
+    KAPI_HIT(348);
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, size),
+                                    (u32)0, 0u)) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    return vfs_fs_info(path, index, out, size);
 }
 

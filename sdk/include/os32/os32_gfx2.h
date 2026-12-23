@@ -122,8 +122,16 @@ unsigned long reserved[4];
 typedef struct { unsigned long sid, gen; unsigned short w, h; unsigned char fmt, pool, usage, tiling; unsigned long pitch, bytes, gpu_off, state; } GFX2_SurfaceDesc;
 typedef struct { unsigned short vendor, device; unsigned long subsys; unsigned char revision, bus, dev, fn; char name[64], driver[32]; unsigned long driver_ver, vram_bytes, gart_bytes; unsigned char heads, connectors, backend_kind, flags; unsigned long reserved; } GFX2_AdapterInfo;
 typedef struct { unsigned long head, attached, connector_mask; signed short x, y; unsigned short w, h; unsigned long rotation, mode_id, scanout_sid, fmt_scanout; unsigned short max_w, max_h; unsigned long reserved[6]; } GFX2_HeadInfo;
-typedef struct { unsigned long id, type, possible_heads, clone_mask, status, edid_blocks; char monitor_name[16]; unsigned short mm_w, mm_h; unsigned long preferred_mode_id, reserved[4]; } GFX2_ConnectorInfo;
-typedef struct { unsigned long id; unsigned short w, h; unsigned long fmt, refresh_mhz, pixclk_khz; unsigned short htotal, vtotal; unsigned long hsync_khz10, flags; unsigned char source, scaling; unsigned short pad; unsigned long reserved; } GFX2_ModeInfo;
+typedef struct { unsigned long id, type, possible_heads, clone_mask, status, edid_blocks; char monitor_name[16]; unsigned short mm_w, mm_h; unsigned long preferred_mode_id;
+    unsigned short h_min_khz, h_max_khz, v_min_hz, v_max_hz;
+    unsigned long pixclk_max_khz; /* 0 if unspecified */
+    unsigned char range_src, range_pad[3]; } GFX2_ConnectorInfo;
+typedef struct { unsigned long id; unsigned short w, h; unsigned long fmt, refresh_mhz, pixclk_khz; unsigned short htotal, vtotal; unsigned long hsync_khz10, flags; unsigned char source, scaling; unsigned short conn_mask; /* 0 if unspecified */
+    unsigned long reserved; } GFX2_ModeInfo;
+#define GFX2_RANGE_NONE 0
+#define GFX2_RANGE_EDID 1
+#define GFX2_RANGE_DECLARED 2
+#define GFX2_RANGE_DEVICE 3
 typedef struct { unsigned long owner_app, adapter_gen, display_fmt, transfer_fmt, colors, lease_mask, lease_first, lease_count; } GFX2_SessionInfo;
 typedef struct { unsigned long code, bytes; } GFX2_ExtHeader;
 typedef struct { unsigned long hw, now_hw, now_sw, exact; } GFX2_ExtCaps;

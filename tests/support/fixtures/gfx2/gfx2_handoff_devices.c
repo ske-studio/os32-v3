@@ -271,6 +271,7 @@ void gf_irq_snapshot(struct gf_foundation *f, struct gf_irq_stats *s)
 static u32 screen_off, sr_index;
 static int write_scan(void *p, u32 bar, u32 reg, u32 bytes, u32 value)
 {
+    if (reg == 0x6813c8 || reg == 0x6833c8) ++lut_calls;
     if (reg == 0xc23c4) sr_index = value;
     if (reg == 0xc23c5 && sr_index == 1 && (value & 0x20)) screen_off++;
     return cursor_write(p, bar, reg, bytes, value);
@@ -371,7 +372,9 @@ void _start(void)
     static const struct gf4_test_ops published = {
 #include "flip.inc"
     };
-    check(published.flip != NULL, "GF published flip");
+    check(published.gamma && published.linear_lut && published.flip != NULL, "GF published flip");
+    ops.gamma = published.gamma;
+    ops.linear_lut = published.linear_lut;
     ops.flip = published.flip;
     ops.stop_secondary = published.stop_secondary;
     slot = &ops;
@@ -411,24 +414,66 @@ void _start(void)
         }
         passed();
     }
-    /* 1–4 cover RO/RW on bound and raw scans. 5–8 vary format and head order. */
-    if (HANDOFF_CASE >= 5 && HANDOFF_CASE <= 8) {
+    if ((HANDOFF_CASE >= 5 && HANDOFF_CASE <= 8) || HANDOFF_CASE >= 16) {
         unsigned h = HANDOFF_CASE == 7;
-        u32 fmt = HANDOFF_CASE == 8 ? GFX2_FMT_INDEX8 : GFX2_FMT_RGB565;
+        u32 fmt = HANDOFF_CASE == 8 ? GFX2_FMT_INDEX8 :
+                  HANDOFF_CASE == 16 ? GFX2_FMT_XRGB8888 : GFX2_FMT_RGB565;
         if (h) state.modes[HEAD1_MODE-1].fmt = GF3_RGB565;
         u32 surface;
         check(!gfx2_surface_create(0,width,height,fmt,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&surface) &&
-              !gfx2_mode_set(0,h,1u << h,h ? HEAD1_MODE : (fmt == GFX2_FMT_INDEX8 ? 1 : 2),surface),
-              "GF parent scan format");
+              !gfx2_mode_set(0,h,1u << h,h ? HEAD1_MODE : fmt,surface), "GF parent scan format");
         if (HANDOFF_CASE != 8)
             check(!gfx2_screen_surface(0,h,GFX2_ROLE_DRAW,&sid), "GF direct DRAW");
-        if (HANDOFF_CASE == 6 || HANDOFF_CASE == 8)
+        if (HANDOFF_CASE == 6 || HANDOFF_CASE == 8 || HANDOFF_CASE == 17)
             check(!gfx2_mode_set(0,1,2,HEAD1_MODE,new_scan()), "GF sibling scan");
-        if (HANDOFF_CASE != 5)
+        if (HANDOFF_CASE != 5 && HANDOFF_CASE != 16)
             check(!gfx2_screen_surface(0,1-h,GFX2_ROLE_DRAW,&sid), "GF sibling DRAW");
-        check(!enter_child() && starts == 1 && v2_stops == 1, "GF format fallback");
-        check(!gfx2_display_leave(0) && gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1 &&
-              a->head[h].scan_sid == surface, "GF format restored");
+        if (HANDOFF_CASE == 8) {
+            check(!enter_child() && starts == 1 && v2_stops == 1, "GF raw format fallback");
+            check(!gfx2_display_leave(0) && gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1 &&
+                  a->head[h].scan_sid == surface, "GF format restored");
+            passed();
+        }
+        struct gfx2_binding *b = &a->head[h].binding;
+        struct gfx2_rect r = {7,1,1,1};
+        u32 pixel = 0x125678, got = 0, cpp = 1u << (fmt-1);
+        if (cpp == 2) pixel &= 0xffff;
+        check(!b->ops->rows(b->screen.ctx,1,&r,(u8 *)&pixel,cpp), "GF direct write");
+        static u16 dark[3*256];
+        check(!gfx2_gamma(0,h,dark), "GF parent gamma");
+        if (HANDOFF_CASE == 17) fail_layer = 1;
+        applies = 0;
+        parent_lut_calls = lut_calls;
+        int rc = enter_child();
+        if (HANDOFF_CASE == 17) {
+            check(rc == OS32_ERR_NOSPC && fail_layer == -1, "GF direct rollback");
+        } else {
+            check(!rc && !starts && !v2_stops && !applies, "GF direct child");
+            for (u32 j = 0; j < PARENT_HEADS; j++) {
+                GFX2_SurfaceDesc desc;
+                check(!gfx2_screen_surface(0,j,GFX2_ROLE_DRAW,&sid) && !gfx2_surface_desc(sid,&desc) &&
+                      desc.w == width && desc.h == height && desc.fmt == (j == h ? fmt : GFX2_FMT_INDEX8),
+                      "GF inherited DRAW");
+            }
+            check(state.head[h].gamma[1][123] == 0x7b7b && !gfx2_gamma(0,h,dark), "GF child gamma");
+            if (HANDOFF_CASE == 16) {
+                u32 color;
+                check(gfx2_palette_get(0,0,0,NULL) == 0, "GF direct colors");
+                check(!gfx2_mode_set(0,0,1,1,new_scan()) && !gfx2_palette_get(0,239,1,&color) &&
+                      color == 0x4e4e4e, "GF indexed default");
+            }
+            check(!gfx2_display_leave(0) && gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1, "GF direct resume");
+        }
+        check(a->head[h].scan_sid == surface && state.head[h].gamma[1][123] == 0x7b7b &&
+              !b->ops->rows(b->screen.ctx,0,&r,(u8 *)&got,cpp) && got == pixel, "GF direct restored");
+        if (HANDOFF_CASE == 16) {
+            appslot_gfx_owner_exit(APP_ID_MIN);
+            owner = APP_ID_SHELL;
+            appslot_switch_to(owner);
+            fills = 0;
+            parent_lut_calls = lut_calls;
+            check(!enter_child() && state.head[0].gamma[1][123] == 0x7b7b, "GF next child gamma");
+        }
         passed();
     }
     check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid), "GF parent DRAW");

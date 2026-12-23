@@ -3,6 +3,7 @@
  * 141-160. Hardware methods remain in hwdev/gf; no MMIO here. */
 #include "sys/dev/video/geforce/geforce_kind.h"
 #include "gf_draw_transfer.h"
+#include "display/api.h"
 #include "sys/hal/gfx/v2/video.h"
 
 /* GFX_LIB2_D4 §2: physical combinations only, independent of execution. */
@@ -72,7 +73,10 @@ static int caps(void *ctx, GFX2_Caps *o)
     o->max_cmds = GFX2_MAX_CMDS;
     if (g->ch && g->ch->f) o->vram_bytes = g->ch->f->imem.vram_bytes;
     o->gart_bytes = GFX2_GART_KB * 1024u; o->gart_page = MEM_PAGE_SIZE;
-    o->fence_hw = o->async = 1; o->heads = o->connectors = 2;
+    o->fence_hw = o->async = 1; o->heads = GF4_HEADS;
+    const struct gf4_test_ops *ops = gf_v2_disp();
+    u32 routes = ops && ops->ctx ? ops->ctx->nroutes : 0;
+    o->connectors = routes > GF_V2_CONN_BITS ? GF_V2_CONN_BITS : routes;
     o->palette_entries = 256; o->gamma_bits = 8;
     o->cursor_w = o->cursor_h = 64; o->cursor_fmt = 1u << GFX2_FMT_ARGB8888;
     o->flip_vblank = 1;

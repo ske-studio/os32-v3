@@ -7,7 +7,7 @@
 出所: 最初に `R/INDEX.md` を確認。`R=/home/hight/os32-tmp/refs/geforce6200/`、`O=/home/hight/os32-v3/`、`N=R/nouveau/drivers/gpu/drm/nouveau/`（c03c1a1）、`V=R/nouveau-v6.1/drivers/gpu/drm/nouveau/`（v6.1）、`X=R/xf86-video-nouveau/src/`、`L=R/xf86-video-nv/src/`、`H=R/haiku/src/add-ons/accelerants/nvidia/engine/`。以下の略号付き file:line はこの基点からの相対位置。
 「有り」はコードの存在、「一部」は範囲限定・停止処理だけ等、「無し」は調査対象の GF 本番・診断経路に機能実装なし、「設計のみ」は票・設計の記載だけ。実機受入とは別。U1〜U7 が未確認事項（重複を除き 7 件）。推測は明記する。
 適用の確認: `N/nvkm/engine/device/base.c:677 nv4a_chipset` は devinit=nv1a、fb=nv44、mmu=nv04、fifo=nv40、gr=nv44、dma=nv04、imem=nv40。NV44（0x44）の専用 MMU と NV44A（0x4a）を混同せず、nv50 以降の機能は数えない。
-設計索引 `O/docs/design/hwdev/gf/README.md` を読み、現状は票の冒頭を採用: `O/docs/tasks/realhw/TASK_GF_DRIVER.md:5` は受入完了、`O/docs/tasks/realhw/TASK_GF_ACCEL.md` は段0実装済み・受入待ち、`:25` は後続 M2MF のユーザー判断待ち。古い計画中の「未実装」を現状と取り違えない。
+設計索引 `O/docs/design/hwdev/gf/README.md` を読み、現状は票の冒頭を採用: TASK_GF_DRIVER (アーカイブ済み) は受入完了、`O/docs/tasks/realhw/TASK_GF_ACCEL.md` は段0実装済み・受入待ち、`:25` は後続 M2MF のユーザー判断待ち。古い計画中の「未実装」を現状と取り違えない。
 
 | 機能 | nouveau の場所 (file:line・関数) | OS32 の状態と file:line | メモ |
 |---|---|---|---|

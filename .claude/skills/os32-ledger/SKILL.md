@@ -13,7 +13,8 @@ description: 持越し台帳 (docs/tasks/DEFERRED_TESTS.md) の行を立てる�
 
 ## 1. 行を立てる・期待を書く
 
-- 何を・なぜ・どの関門で必ずやるかを書く (ROLES §0「持越し」)。
+- 台帳に置くのは確かめ待ちの試験だけ。実装・設計・決定待ちの残りは V3_PLAN §9 か担当の票に書く (DECISIONS U98)。
+- 何を・なぜ・どの関門で必ずやるかを書く (ROLES §0「持越し」)。行は 1 回にまとめて確かめる組 (実機 Ra266 の rshell だけ・立会い・G4・pc98emu ほか) の節に入れ、冒頭の関門の表にも ID を足す。
 - 合否の期待には**出所**を付ける: 設計・票のパスと節名、U 番号、ユーザーの言葉の日付 (DECISIONS U78)。受入の項目 (os32-emu-remote・os32-realhw-check の依頼) も同じ。
 - 設計に無い期待は書かない。他の OS・IME の慣習、PM の推測は出所にならない。出所が書けない物は「観測だけ (合否なし)」と書くか、設計に足すかをユーザーに問う。
 - リポジトリの文書にはソースの行番号を書かない (docs_source_refs、POLICY_DEV §9)。行番号は `~/os32-tmp` の依頼文の中だけ。
@@ -36,7 +37,7 @@ description: 持越し台帳 (docs/tasks/DEFERRED_TESTS.md) の行を立てる�
 
 1. 証拠 (RESULT.md・ログの実物) を確かめる。
 2. 閉鎖台帳 `docs/archive/v3/DEFERRED_CLOSED.md` の末尾へ `| ID | 中身 | 日付 | 証拠の所在 — 何で閉じたか |` を足す。**末尾に足すだけで、読んで根拠にしない** ([D4]、台帳の冒頭のユーザー決定 2026-10-22)。
-3. 現行の台帳から行を消し、状態行 (台帳の冒頭) と関門の表の行を直す。
+3. 現行の台帳から行を消し、状態行の行数と関門の表 (組の索引) を直す。
 4. `git grep -n "<ID>" -- docs .claude ':!docs/archive'` で出た現行の票の参照を、証拠の所在に直す。元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く。
 
 ## 4. ユーザーが消させた行
@@ -50,7 +51,7 @@ description: 持越し台帳 (docs/tasks/DEFERRED_TESTS.md) の行を立てる�
 作業木 <パス> (branch <枝>) だけで作業。commit・push はしない。
 仕事: 持越し台帳 docs/tasks/DEFERRED_TESTS.md の <ID の一覧> を <閉じる | 結果を足す | 消す>。証拠の所在: <ID ごとの表>。
 閉鎖台帳 docs/archive/v3/DEFERRED_CLOSED.md は末尾に行を足すだけ。読まない・根拠にしない。ほかの docs/archive は読まない ([D4])。
-行の形は `| ID | 中身 | 日付 | 証拠の所在 — 何で閉じたか |`。現行の台帳から行を消し、状態行と関門の表を直す。
+行の形は `| ID | 中身 | 日付 | 証拠の所在 — 何で閉じたか |`。現行の台帳から行を消し、状態行の行数と関門の表 (組の索引) を直す。
 `git grep -n "<ID>" -- docs .claude ':!docs/archive'` で出た現行の票の参照を証拠の所在に直す。
 期待には出所 (設計の節・U 番号・ユーザーの言葉の日付) を付ける。出所の無い期待は書かない。推測で直さず、迷う行は報告に挙げる。
 最後に docs_links・docs_navigation・docs_source_refs・docs_status と `python3 -B -m tests.infra.ci lint`。

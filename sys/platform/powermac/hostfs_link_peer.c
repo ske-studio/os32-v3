@@ -24,12 +24,3 @@ const u8 *pm_hfs_peer(void)
     host_alive_snapshot(&alive);
     return alive.valid && link_hello_ok ? link_peer_mac : 0;
 }
-
-int pm_hfs_describe(void *ctx, struct SfsTransportInfo *out)
-{
-    const u8 *peer = pm_hfs_peer();
-    (void)ctx;
-    *out = (struct SfsTransportInfo){ .nic = net_nic_name(), .peer_valid = peer != 0 };
-    if (peer) kmemcpy(out->peer, peer, sizeof(out->peer));
-    return 0;
-}

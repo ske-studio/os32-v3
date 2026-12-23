@@ -38,7 +38,7 @@ git grep -n "$T" -- docs/tasks/DEFERRED_TESTS.md          # 持越しの台帳
   無効な記述は削除。確かめていない事は書かない。冒頭は「# <パス> — 設計」「> 状態: **現行 (日付)** — 出所: …」「ソース: `…`」。
 触らない物: ソース・試験のコードとその註、tools/ops/archive_refs_baseline.json、docs/INDEX.md、docs/archive/、
   docs/design/**/README.md、担当の外の覚え。
-最後に: git add -N の後、python3 -B tools/ops/check_doc_line_refs.py と tools/ops/check_docs_links.py。
+最後に: git add -N の後、`python3 -B -m tests.infra.ci run --check <id>` を docs_links・docs_navigation・docs_source_refs で。
 報告 (30 行以内): 書いた設計書 / 付け替えた覚えと残した参照 / 票・覚えと今のソースの食い違い (不具合の疑いは別に) / 確かめられなかった事。
 ```
 

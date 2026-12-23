@@ -43,7 +43,7 @@ void gfx2_adapter_lost(struct gfx2_adapter *a, int held)
 }
 const GfxBackendV2 gfx2_v1_shim = {0};
 static int conn(void *x, u32 i, GFX2_ConnectorInfo *c) { (void)x; (void)i; c->possible_heads=1; c->clone_mask=0; return 0; }
-static int mode(void *x, u32 h, u32 f, u32 i, GFX2_ModeInfo *m) { (void)x; (void)h; if (f != 1 || i) return OS32_ERR_INVAL; m->id=7; m->fmt=1; m->w=640; m->h=480; return 0; }
+static int mode(void *x, u32 h, u32 f, u32 i, GFX2_ModeInfo *m) { (void)x; (void)h; if (f != 1 || i) return OS32_ERR_INVAL; *m=(GFX2_ModeInfo){.id=7,.fmt=1,.w=640,.h=480}; return 0; }
 static int set(void *x,u32 h,u32 cm,const GFX2_ModeInfo *m,const struct gfx2_surf *s) { (void)x;(void)h;(void)cm;(void)m;(void)s; calls++; return mrc; }
 static const GfxBackendV2 be = { .enum_conn=conn, .enum_mode=mode, .mode_set=set, .stop=stop };
 struct gfx2_adapter *gfx2_adapter_get(u32 i) { return i ? 0 : &a; }

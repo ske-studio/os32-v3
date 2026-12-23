@@ -115,7 +115,7 @@ class Trial:
         x, y, w, h = self.seen(r'M2 CREATE (\d+) (\d+) (\d+) (\d+)')
         self.seen('M2 PAINT')
         require((x, y, w, h) == (232, 170, 176, 74), 'initial client geometry')
-        blue = (0, 0, 168)
+        blue = (0, 0, 136)
         client = Image.new('RGB', (w, h), white)
         square = (32, 32, 64, 64)
         self.check('paint', {(x - 2, y - 20): black, (x + 100, y - 10): blue},
@@ -153,7 +153,7 @@ class Trial:
         self.seen('M2 STOP ABORTED')
         self.key('pause', False)
         self.key('ctrl', False)
-        desktop = Image.new('RGB', (244, 142), (0, 144, 168))
+        desktop = Image.new('RGB', (244, 142), (0, 136, 168))
         self.check('stop', {}, (x - 2, y - 20, desktop), pointer=True)
         self.key('a', True)
         self.seen('M2 DESKTOP ACK')
@@ -162,11 +162,11 @@ class Trial:
         self.seen(r'/bin/gshell\.bin returned 0')
         self.seen(r'Loading /sys/shell\.bin')
         # gshell hands off to the remote shell. ESC returns to local input.
-        self.check('remote', {(265, 141): white, (265, 142): black})
+        self.check('remote', {(265, 77): white, (265, 78): black})
         self.key('esc', True)
         time.sleep(.12)
         self.key('esc', False)
-        prompt = self.prompt('shell', 176)
+        prompt = self.prompt('shell', 112)
         self.type_line('/bin/guiprob.bin full')
         self.seen('M2 FULLSCREEN')
         # The first 64 rows are reserved for the boot indicator.
@@ -176,13 +176,13 @@ class Trial:
         self.key('x', True)
         self.seen('M2 CLOSED')
         self.key('x', False)
-        self.prompt('closed', 176, prompt)
+        self.prompt('closed', 112, prompt)
         self.key('z', True)
         self.seen('M2 LEAVING')
         self.key('z', False)
         self.type_line('/bin/guiprob.bin cui')
         self.seen('M2 CUI')
-        self.prompt('cui', 240, prompt)
+        self.prompt('cui', 176, prompt)
 
 
 def accept(iso, cpu, out):

@@ -38,6 +38,7 @@ u32 pgalloc_alloc_phys(u32 who, int n)
 int pgalloc_free_n_owner(u32 who, u32 pfn, int n) { return 0; }
 int vfs_open(const char *path, int mode) { return -1; }
 void vfs_close(int fd) {}
+int opna_module_need(void) { return 0; }
 int opna_kernel_init(void *state, unsigned n, u8 *ram, unsigned size, unsigned *irq) { return 0; }
 static struct machcfg cfg = {.snd_flags = SND2_DEV_SOFT_CPU};
 const struct machcfg *machcfg_get(void) { return &cfg; }

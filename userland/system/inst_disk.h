@@ -100,7 +100,7 @@ void inst_need_init(InstNeed *n);
 void inst_need_file(InstNeed *n, unsigned long size);
 void inst_need_dir(InstNeed *n);
 /* 1 ファイルが使うブロック数 (データ + 間接) */
-unsigned long inst_file_blocks(unsigned long size);
+#include "ext2_need.h"
 
 /* part_sectors の区画に ext2 を作ったとき、n が収まるか。out は NULL 可
  * (失敗でも 0 で埋めてから返す)。

@@ -176,6 +176,7 @@ int gfx2_v1_enum_conn(const GfxBackend *v1, u32 conn, GFX2_ConnectorInfo *out)
             break;
         }
     }
+    v.range_src = GFX2_RANGE_DEVICE;
     v.possible_heads = v.clone_mask = 1; v.status = GFX2_CONN_ON;
     *out = v;
     return 0;
@@ -192,6 +193,10 @@ int gfx2_v1_enum_mode(const GfxBackend *v1, u32 head, u32 fmt, u32 i, GFX2_ModeI
             GFX2_ModeInfo v = {0};
             v.id = m->hw_mode ? m->hw_mode : k + 1;
             v.w = m->width; v.h = m->height; v.fmt = fmt;
+            v.conn_mask = 1;
+            v.pixclk_khz = m->pixclk_khz;
+            v.htotal = m->htotal; v.vtotal = m->vtotal;
+            gfx2_mode_fill_timing(&v);
             *out = v;
             return 0;
         }

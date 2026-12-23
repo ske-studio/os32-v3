@@ -97,6 +97,7 @@ int gf4_cursor_move(struct gf4_ctx *,u8,i32,i32);
 int gf4_cursor_show(struct gf4_ctx *,u8,bool);
 int gf4_vblank_wait(struct gf4_ctx *,u8,u32,u32,u32 *);
 int gf4_flip(struct gf4_ctx *,u8,const struct gf3_surface *,bool,u32);
+int gf4_linear_lut(struct gf4_ctx *);
 int gf4_gamma(struct gf4_ctx *,u8,const u16 rgb[3][256]);
 int gf4_mode_calc(const struct gf4_mode *,const struct gf4_route *,const struct gfinit_mode_saved *,const struct gfinit_pll_limits *,const struct gf3_surface *,struct gfinit_mode *);
 int gf4_mode_load(struct gf4_ctx *,u8,const struct gfinit_mode *,u32);
@@ -209,6 +210,7 @@ struct gf4_test_ops {
     __typeof__(&gf4_palette_set) palette_set;
     __typeof__(&gf4_scan_prepare) scan_prepare;
     __typeof__(&gf4_scan_discard) scan_discard;
+    __typeof__(&gf4_linear_lut) linear_lut;
 };
 /* Pure BIT 'T' selection; implementation belongs to C2-links-b. */
 i32 gf4_tmds_script_select(const u8 *rom, u32 size,

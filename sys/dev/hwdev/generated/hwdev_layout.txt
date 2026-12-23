@@ -232,6 +232,10 @@ offset	GFX2_ConnectorInfo.clone_mask	12
 member_size	GFX2_ConnectorInfo.clone_mask	4
 offset	GFX2_ConnectorInfo.edid_blocks	20
 member_size	GFX2_ConnectorInfo.edid_blocks	4
+offset	GFX2_ConnectorInfo.h_max_khz	50
+member_size	GFX2_ConnectorInfo.h_max_khz	2
+offset	GFX2_ConnectorInfo.h_min_khz	48
+member_size	GFX2_ConnectorInfo.h_min_khz	2
 offset	GFX2_ConnectorInfo.id	0
 member_size	GFX2_ConnectorInfo.id	4
 offset	GFX2_ConnectorInfo.mm_h	42
@@ -240,16 +244,24 @@ offset	GFX2_ConnectorInfo.mm_w	40
 member_size	GFX2_ConnectorInfo.mm_w	2
 offset	GFX2_ConnectorInfo.monitor_name	24
 member_size	GFX2_ConnectorInfo.monitor_name	16
+offset	GFX2_ConnectorInfo.pixclk_max_khz	56
+member_size	GFX2_ConnectorInfo.pixclk_max_khz	4
 offset	GFX2_ConnectorInfo.possible_heads	8
 member_size	GFX2_ConnectorInfo.possible_heads	4
 offset	GFX2_ConnectorInfo.preferred_mode_id	44
 member_size	GFX2_ConnectorInfo.preferred_mode_id	4
-offset	GFX2_ConnectorInfo.reserved	48
-member_size	GFX2_ConnectorInfo.reserved	16
+offset	GFX2_ConnectorInfo.range_pad	61
+member_size	GFX2_ConnectorInfo.range_pad	3
+offset	GFX2_ConnectorInfo.range_src	60
+member_size	GFX2_ConnectorInfo.range_src	1
 offset	GFX2_ConnectorInfo.status	16
 member_size	GFX2_ConnectorInfo.status	4
 offset	GFX2_ConnectorInfo.type	4
 member_size	GFX2_ConnectorInfo.type	4
+offset	GFX2_ConnectorInfo.v_max_hz	54
+member_size	GFX2_ConnectorInfo.v_max_hz	2
+offset	GFX2_ConnectorInfo.v_min_hz	52
+member_size	GFX2_ConnectorInfo.v_min_hz	2
 size	GFX2_ExtCaps	16
 align	GFX2_ExtCaps	4
 offset	GFX2_ExtCaps.exact	12
@@ -298,6 +310,8 @@ offset	GFX2_HeadInfo.y	14
 member_size	GFX2_HeadInfo.y	2
 size	GFX2_ModeInfo	40
 align	GFX2_ModeInfo	4
+offset	GFX2_ModeInfo.conn_mask	34
+member_size	GFX2_ModeInfo.conn_mask	2
 offset	GFX2_ModeInfo.flags	28
 member_size	GFX2_ModeInfo.flags	4
 offset	GFX2_ModeInfo.fmt	8
@@ -310,8 +324,6 @@ offset	GFX2_ModeInfo.htotal	20
 member_size	GFX2_ModeInfo.htotal	2
 offset	GFX2_ModeInfo.id	0
 member_size	GFX2_ModeInfo.id	4
-offset	GFX2_ModeInfo.pad	34
-member_size	GFX2_ModeInfo.pad	2
 offset	GFX2_ModeInfo.pixclk_khz	16
 member_size	GFX2_ModeInfo.pixclk_khz	4
 offset	GFX2_ModeInfo.refresh_mhz	12
@@ -1294,8 +1306,8 @@ offset	KernelAPI.io_policy_set	60
 member_size	KernelAPI.io_policy_set	4
 offset	KernelAPI.io_pump	72
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1400
-member_size	KernelAPI.kapi_reserved	144
+offset	KernelAPI.kapi_reserved	1404
+member_size	KernelAPI.kapi_reserved	140
 offset	KernelAPI.kbd_diag	876
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	880
@@ -1564,6 +1576,8 @@ offset	KernelAPI.sys_close	280
 member_size	KernelAPI.sys_close	4
 offset	KernelAPI.sys_exit	140
 member_size	KernelAPI.sys_exit	4
+offset	KernelAPI.sys_fs_info	1400
+member_size	KernelAPI.sys_fs_info	4
 offset	KernelAPI.sys_fstat	304
 member_size	KernelAPI.sys_fstat	4
 offset	KernelAPI.sys_get_build_info	32
@@ -1862,6 +1876,20 @@ offset	OS32ShlibHeader.text_pages	20
 member_size	OS32ShlibHeader.text_pages	4
 offset	OS32ShlibHeader.version	4
 member_size	OS32ShlibHeader.version	4
+size	OS32_FsInfo	288
+align	OS32_FsInfo	4
+offset	OS32_FsInfo.block_size	4
+member_size	OS32_FsInfo.block_size	4
+offset	OS32_FsInfo.dev	16
+member_size	OS32_FsInfo.dev	16
+offset	OS32_FsInfo.free_blocks	12
+member_size	OS32_FsInfo.free_blocks	4
+offset	OS32_FsInfo.prefix	32
+member_size	OS32_FsInfo.prefix	256
+offset	OS32_FsInfo.size	0
+member_size	OS32_FsInfo.size	4
+offset	OS32_FsInfo.total_blocks	8
+member_size	OS32_FsInfo.total_blocks	4
 size	OS32_LeaseResult	116
 align	OS32_LeaseResult	4
 offset	OS32_LeaseResult.count	0
@@ -2470,7 +2498,7 @@ offset	struct GfxFormatDesc.palette_count	4
 member_size	struct GfxFormatDesc.palette_count	2
 offset	struct GfxFormatDesc.planes	2
 member_size	struct GfxFormatDesc.planes	1
-size	struct GfxMode	12
+size	struct GfxMode	20
 align	struct GfxMode	4
 offset	struct GfxMode.dac_bits	5
 member_size	struct GfxMode.dac_bits	1
@@ -2478,12 +2506,18 @@ offset	struct GfxMode.format	4
 member_size	struct GfxMode.format	1
 offset	struct GfxMode.height	2
 member_size	struct GfxMode.height	2
+offset	struct GfxMode.htotal	16
+member_size	struct GfxMode.htotal	2
 offset	struct GfxMode.hw_mode	6
 member_size	struct GfxMode.hw_mode	1
 offset	struct GfxMode.pitch	8
 member_size	struct GfxMode.pitch	4
+offset	struct GfxMode.pixclk_khz	12
+member_size	struct GfxMode.pixclk_khz	4
 offset	struct GfxMode.reserved	7
 member_size	struct GfxMode.reserved	1
+offset	struct GfxMode.vtotal	18
+member_size	struct GfxMode.vtotal	2
 offset	struct GfxMode.width	0
 member_size	struct GfxMode.width	2
 size	struct GfxScanout	28
@@ -3278,10 +3312,12 @@ offset	struct gf4_cursor.pitch	8
 member_size	struct gf4_cursor.pitch	4
 offset	struct gf4_cursor.w	12
 member_size	struct gf4_cursor.w	4
-size	struct gf4_data_ops	20
+size	struct gf4_data_ops	24
 align	struct gf4_data_ops	4
 offset	struct gf4_data_ops.edid_modes	8
 member_size	struct gf4_data_ops.edid_modes	4
+offset	struct gf4_data_ops.edid_range	20
+member_size	struct gf4_data_ops.edid_range	4
 offset	struct gf4_data_ops.size	4
 member_size	struct gf4_data_ops.size	4
 offset	struct gf4_data_ops.tv_modes	16
@@ -3526,7 +3562,7 @@ offset	struct gf4_state.version	0
 member_size	struct gf4_state.version	4
 offset	struct gf4_state.work	10616
 member_size	struct gf4_state.work	1632
-size	struct gf4_test_ops	72
+size	struct gf4_test_ops	76
 align	struct gf4_test_ops	4
 offset	struct gf4_test_ops.ctx	0
 member_size	struct gf4_test_ops.ctx	4
@@ -3550,6 +3586,8 @@ offset	struct gf4_test_ops.gamma	52
 member_size	struct gf4_test_ops.gamma	4
 offset	struct gf4_test_ops.last_rc	16
 member_size	struct gf4_test_ops.last_rc	4
+offset	struct gf4_test_ops.linear_lut	72
+member_size	struct gf4_test_ops.linear_lut	4
 offset	struct gf4_test_ops.modes	20
 member_size	struct gf4_test_ops.modes	4
 offset	struct gf4_test_ops.palette_set	60
@@ -4960,6 +4998,18 @@ offset	struct gfx_kernel_fb.planes	16
 member_size	struct gfx_kernel_fb.planes	16
 offset	struct gfx_kernel_fb.width	0
 member_size	struct gfx_kernel_fb.width	4
+size	struct gfx_monitor_range	12
+align	struct gfx_monitor_range	4
+offset	struct gfx_monitor_range.h_max_khz	2
+member_size	struct gfx_monitor_range.h_max_khz	2
+offset	struct gfx_monitor_range.h_min_khz	0
+member_size	struct gfx_monitor_range.h_min_khz	2
+offset	struct gfx_monitor_range.pixclk_max_khz	8
+member_size	struct gfx_monitor_range.pixclk_max_khz	4
+offset	struct gfx_monitor_range.v_max_hz	6
+member_size	struct gfx_monitor_range.v_max_hz	2
+offset	struct gfx_monitor_range.v_min_hz	4
+member_size	struct gfx_monitor_range.v_min_hz	2
 size	struct hwdev_core_api	120
 align	struct hwdev_core_api	4
 offset	struct hwdev_core_api.abi	0

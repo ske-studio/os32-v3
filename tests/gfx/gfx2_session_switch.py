@@ -17,6 +17,7 @@ CASES = {
     7: "failed session releases detached snapshot",
     8: "child publication rollback",
     9: "partial exchange rollback",
+    10: "CUI child interrupt stops display",
     22: "OF parent grant on current adapter generation",
     23: "restore bind failure",
     24: "OF restore grant failure",
@@ -72,6 +73,9 @@ def verify(config):
             else:
                 marks.append("-DOF_FIXTURE=0")
             sources = [*UNITS, "sys/hal/gfx/v2/palette_state.c"]
+            if case == 10:
+                sources.append("sys/input/input_interrupt.c")
+                flags = [*flags, "-include", "tests/support/fixtures/gfx2/interrupt_irq.h"]
             cases.append((sources, flags, marks))
             observations.append({1: observation})
 

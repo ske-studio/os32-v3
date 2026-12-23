@@ -207,7 +207,7 @@ int  gfx2_run_sync(struct gfx2_adapter *a, const struct gfx2_ext_exec *r, struct
 
 **部分 mask の候補。** ex.planemask が全幅でない命令を HW の判定に出す相手は、mask を解釈する提供者の check に限る。印は gfx2_ext_caps と同じ struct gfx_provider の ext2d_hw の bit1（MASKED_ROP の物理の能力。§2.4 末尾。立っているのは GeForce の行だけ）。v2 の表を持っていても印の無い提供者（PEGC の pegc_backend_v2、of_fb の of_fb_v2）と、shim で登録した提供者（Cirrus・Trident・標準4面）の check、どの提供者でも binding の check_native（4面・Cirrus・PEGC・of_fb・Trident・GeForce の native 表）には、部分 mask の命令を渡さない。渡さない時は SW の経路になる（可視面は gfx2_plan_route が ROUTE_SW。不可視面は経路なしで戻り、gfx2_plan_ext が帯の候補にする。gfx2_extended の DRAW は gfx2_plan_ext が DRAW の枝の手前で分けるので、check_native には届かない）。mask を見ない判定が素の塗り・COPY として受ける事を、HAL の側で止める。
 
-**backend の check の戻り（詳細2 §5「K1b GF 転送の一覧の埋め」(3) の表の受け皿）。** H/check_op.c の check は、今は非 0 を全部「HW にしない」に畳む。段 B で次に替える。判定は純粋で装置に触れないので、どの行でも adapter・面・fence は変わらず、LOST にもしない。
+**backend の check の戻り（詳細2 §2.7 の判定の表の受け皿）。** H/check_op.c の check は、今は非 0 を全部「HW にしない」に畳む。段 B で次に替える。判定は純粋で装置に触れないので、どの行でも adapter・面・fence は変わらず、LOST にもしない。
 
 |check の戻り|gfx2_check_actual|submit の走査 1|
 |---|---|---|
@@ -363,7 +363,7 @@ GX の拡張（gfx2_draw_extended。段 F-3a、T は F-3d）は同期点で、fl
 
 空の clip の ex が gf_v2_plan に届くのは、形だけの照会（公開の gfx2_check_op が寸法と pool から作る仮の面）だけにする。実面を解決した命令で切り詰めた clip が空の物（§2.1 の「空交差は検証済みの成功」）は、HAL の gfx2_plan_route が提供者の判定を呼ばずに ROUTE_SW・how=SW にし、実行は書込み・発行・dirty が 0 の成功（今は check が形の戻りを返し、HW を選ぶと空の emit の後に fence を発行する）。これで戻りは 4 つに分かれる。提供者の判定（gf_v2_plan）の NOSYS は「HW にしない」の内部の戻りで、外へ出ない。公開の形の照会 gfx2_check_op は 0 を返し、how が HW・SW・NOSUPPORT のどれか（提供者が NOSYS で、その pool が形の上で CPU から見えるなら SW、見えなければ 0）。実面の命令で経路が無い時は gfx2_check_actual が 0/how=0、submit が発行前 NOSYS。実面の有効な空操作は gfx2_check_actual が 0/how=SW、submit は成功。
 
-低層の戻りの写し方は詳細2 §5「K1b GF 転送の一覧の埋め」(3) の表のまま（GF3_ERANGE・GF3_EFORMAT・GF3_EUNSUPPORTED は NOSYS、GF3_ESTATE ほかは gf_v2_rc の既定の IO、GF3_EINVAL は INVAL）。gf3_transfer_check は G/accel_transfer.c に足す純粋な関数で、発行・待ち・staging への書込み・故障の照会をしない。
+低層の戻りの写し方は詳細2 §2.7 の判定の表のまま（GF3_ERANGE・GF3_EFORMAT・GF3_EUNSUPPORTED は NOSYS、GF3_ESTATE ほかは gf_v2_rc の既定の IO、GF3_EINVAL は INVAL）。gf3_transfer_check は G/accel_transfer.c に足す純粋な関数で、発行・待ち・staging への書込み・故障の照会をしない。
 ```c
 /* G/accel_transfer.c（宣言は G/accel.h）。*staging は PCI の staging を使う断片の時に真。 */
 int gf3_transfer_check(struct gf3_ctx *c, const struct gf3_surface *s, struct gf3_rect r,
@@ -371,7 +371,7 @@ int gf3_transfer_check(struct gf3_ctx *c, const struct gf3_surface *s, struct gf
 ```
 中は transfer と同じ順で、gf3_surface_check の GF3_USE_BYTES → upload で transfer_ifc が真なら、gf3_ifc が発行の前に通す 2 つ（その矩形の GF3_USE_IFC と面全体の GF3_USE_2D）を通して *staging=偽（どちらかが負ならその戻り。実行の transfer も同じ所で同じ戻りを返す） → それ以外は *staging=真。判定と実行が同じ関数（transfer_ifc）と同じ低層の check を読むので、適合と転送で断片の扱いは分かれない。IFC の不適合の扱いも 1 つで、transfer_ifc が偽（短い行・行数・総量・形式）なら PCI に回し、transfer_ifc が真で面が IFC・2D の条件を外すなら拒否（判定は NOSYS、実行は発行 0 で同じ低層の戻り）。段 D-b は transfer の中の IFC の選択を、この関数と同じ static の述語を呼ぶ形に揃える（今の transfer の順のまま。戻りは変わらない）。
 
-**GF の DRAW を V に置く形（段 D-c・D-d。詳細2 §2.1 の GF DIRECT の行と「K1b GF 表示の一覧の埋め」(1) の受け皿）。** 実効の DIRECT（v1 の GfxBackend の policy が GFX_POLICY_DIRECT）の時、DRAW の backing を HAL が自分の面として取った V にする。RAM の設定と、V が取れない・適合しない時は今のとおり S。決めるのも取るのも返すのも HAL で、提供者の native 表の署名は変えない。足す欄は HAL の内部の 2 つ（H/draw_bind.h）: struct native_screen の struct gfx2_surf *backing（bind_screen への入力。NULL なら提供者が今のとおり自分の S を取る）と、struct gfx2_binding の struct gfx2_surf *backing（HAL が持ち主として控える）。
+**GF の DRAW を V に置く形（段 D-c・D-d。詳細2 §2.1 の GF の行と §2.8 の受け皿）。** 実効の DIRECT（v1 の GfxBackend の policy が GFX_POLICY_DIRECT）の時、DRAW の backing を HAL が自分の面として取った V にする。RAM の設定と、V が取れない・適合しない時は今のとおり S。決めるのも取るのも返すのも HAL で、提供者の native 表の署名は変えない。足す欄は HAL の内部の 2 つ（H/draw_bind.h）: struct native_screen の struct gfx2_surf *backing（bind_screen への入力。NULL なら提供者が今のとおり自分の S を取る）と、struct gfx2_binding の struct gfx2_surf *backing（HAL が持ち主として控える）。
 
 - 候補にする条件（gfx2_bind_prepare の中、bind_screen の前）: adapter が OK、提供者の scan が VRAM の通常面（struct gfx_provider の scan_pool が GFX2_POOL_VRAM。今は GeForce の行だけ）、VRAM の heap がある（a->heap.size が非 0）、v1 の policy が GFX_POLICY_DIRECT。v2 の表を持つ PEGC・of_fb も、Cirrus（私有の V を提供者が持つ）・Trident（S）・4面も、この条件に入らず今のまま。policy は bind の時点の値で見て、その後に変わっても binding の backing は替えない（次の bind で決め直す）。
 - 旧 binding の待ち（物理を変える前）: その head の今の binding が backing を持ち、adapter が OK で、その binding が今の世代の物（binding の generation が a->gen と同じ）の時だけ、候補の取得より前に gfx2_surf_quiesce でその V の依存の fence を待つ。負ならその rc で prepare を終える（何も変えていない。新しい故障なら今の待ちの経路が LOST にして世代を進めている）。adapter が OK でない時と、旧 binding が前の世代の物（LOST で失効済み）の時は待たない。その V の f は失敗の区間に入っていて、待てば STALE が返り、回復のための mode_set（詳細2 §2.1。提供者の mode_set の成功で gfx2_adapter_recovered）に届かなくなる。待たずに進み、この時は候補の条件（adapter が OK）を外れるので新しい DRAW は S になる。回復が成功した後の commit が旧 binding を返し、旧 V は下の「V の返し方」（その場か、隔離と drain）で返る。待った場合は、この後 commit か abort まで、同じ呼出しの中で旧 V を宛先にする命令は出ない。待ちを commit の後の返却の中に置かないのは、mode の設定が成功した後で故障を見つけても、戻り値の無い返却からは伝えられず、新しい DRAW を公開して成功を返してしまうから。
@@ -564,7 +564,7 @@ gfx2_ext_caps の (hw,now_hw,now_sw,exact) は code1 の GF で (1,1,1,1) を上
 
 詳細2 の改訂が要るとしていた 1 件は、詳細2 に反映済み（2026-12-10、PM 決定: 詳細3 の段 D の形を採り、詳細2 を合わせる）。
 
-- [詳細2](GFX_LIB2_D2_DESIGN.md) §2.1 の binding の返却の文と §4 の決定④は、backing が提供者の ctx の中の S である前提で書かれていた。§2.4 で GeForce の DIRECT の backing を HAL の V にすると、提供者の ctx は今のとおりその場で返るが、V は HAL の面の規則に従う（LOST_HELD の間と未完の fence が残る間は既存の隔離に入り、回復の後の drain で返る。§2.4 の「V の返し方」、§5 の D-c の行）。詳細2 のその 2 か所にこの趣旨を足し、詳細2 の「埋めた欠け」に記録した。
+- [詳細2](GFX_LIB2_D2_DESIGN.md) §2.1 の binding の返却の文と §4 の決定④は、backing が提供者の ctx の中の S である前提で書かれていた。§2.4 で GeForce の DIRECT の backing を HAL の V にすると、提供者の ctx は今のとおりその場で返るが、V は HAL の面の規則に従う（LOST_HELD の間と未完の fence が残る間は既存の隔離に入り、回復の後の drain で返る。§2.4 の「V の返し方」、§5 の D-c の行）。詳細2 のその 2 か所にこの趣旨が在る。
 
 実装者が止まらないよう、次を決めておく。
 
@@ -632,7 +632,7 @@ gfx2_ext_caps の (hw,now_hw,now_sw,exact) は code1 の GF で (1,1,1,1) を上
 
 この文書は 2026-12-05 の main 3e9748338 に合わせて書いた。その後 K1c・K1a・K1b（全提供者）・L0 が main に入り、HAL・SDK・Trident・GeForce の形が変わった。sol が読み取りだけで照合した「実装に出したら止まる所」37 件（~/os32-tmp/run/gfx2-d3-gaps/GAPS.md。リポジトリの外）を、設計者が今の main（d37fa8029）のコードで確かめて 1 回で埋めた。ユーザー決定 2026-12-06（実装者に設計を埋めさせない）による。確定本文の方針・ユーザー決定・境目の表の公開の形は変えていない。変えたのは HAL の内部の型と関数の形、段の割り付け、検査の追従で、下の表の「決めた事」のとおり。同じ日に sol の照合 r1（要修正。P1 1・P2 11）の直しと PM の決定 2 件を入れた（表の後の「sol の照合 r1 の直し」）。境目の表への問いは 0 件のまま（struct gfx_provider に足す印 ext2d_hw・ext2d_now は kernel の側の提供者の表の欄で、scan_pool と同じ置き方。S-R-5 の「部品が渡す欄」には当たらない。native_screen・gfx2_binding の backing は HAL の内部の型）。27〜29（Trident の GE）は PM の決定で持越しにして閉じ、34 のうち未 map の G の辺は PM の決定で設計から外した（§7）。
 
-詳細2 から送られた物の受け皿は次の所。§2.1 の GF DIRECT の行と V の候補の段落 → §2.4「GF の DRAW を V に置く形」（19・20・21）。「K1b GF 表示の一覧の埋め」の「詳細3 の段 D へ送る物」（V は HAL が自分の面として取る、ゼロ化の手段、命令の宛先になった未公開の ctx の返し方）→ 同じ節の取得・ゼロ化・採否・abort。HAL の負 rc の保持（check_op.c）→ §2.3「backend の check の戻り」（07）。「K1b GF 転送の一覧の埋め」(3)・(7) の、FILL・MONO・HOSTDATA・READBACK の実面の事前の判定と staging の NOSPC → §2.4「GF の共通判定」（22・26）。同 (4) の経路の選択 → §2.3 手順4 と段 F-1a（12・34。G の本人の AS の mapping と予約 V 経由の切替は、未 map の G の辺を外したので持たない）。
+詳細2 から送られた物の受け皿は次の所。§2.1 の「描画元と確定先」の表の GF の行 → §2.4「GF の DRAW を V に置く形」（19・20・21）。詳細2 §2.8 の GF の項（V は HAL が自分の面として取る、ゼロ化の手段、命令の宛先になった未公開の ctx の返し方）→ 同じ節の取得・ゼロ化・採否・abort。HAL の負 rc の保持（check_op.c）→ §2.3「backend の check の戻り」（07）。詳細2 §2.7 の、FILL・MONO・HOSTDATA・READBACK の実面の事前の判定と staging の NOSPC → §2.4「GF の共通判定」（22・26）。詳細2 §2.3 の経路の選択 → §2.3 手順4 と段 F-1a（12・34。G の本人の AS の mapping と予約 V 経由の切替は、未 map の G の辺を外したので持たない）。
 
 |GAPS|直した箇所|決めた事|
 |---|---|---|

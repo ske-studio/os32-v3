@@ -10,21 +10,14 @@ link_init の登録の置き場は関数の先頭 (kmemcpy より前、登録が
 
 ## Host Services の LAN の経路
 
-ゲストとホストは EtherType 0x88B5 の上で 2 本のプロトコルを使い、1 枚の NIC (82557 か LGY-98) を共用する。
-
-```text
-アプリ ─ VFS /host ─ SerialFS 常駐 ─ SFS client ─┐        ┌ lanfs_host.py ─ HostFS / ISO の像
-cdinst ─ /cd0 ─ iso9660 ─ netcd ─ SFS block ─────┤ NIC 共用 ┤
-アプリ ─ host_* (KAPI v51) ─ link (要求・本文・NOTIFY) ─┘        └ lan_bridge.py ─ host_agent.py
-                 └ 知らせ → メールボックス (KAPI v82) / ALIVE の観測 / GUI の出来事
-```
+LAN の /host と netcd は両機種で link を通り、host_agent が受ける。メタ情報と netcd は SFS CALL、ファイルの読み書きは一括転送。旧い救済 FD の生の SFS も同じエージェントが受ける。
 
 | 経路 | ゲスト | ホスト | 運ぶ物 | 設計書 |
 |---|---|---|---|---|
 | 共用の NIC | `sys/net/nic.c`・`sys/net/nic_rx.c` | — | 先頭 3 バイト `05 53 46` で SFS、他は link | [nic](nic.md) |
 | link | `sys/net/link.c`・`sys/net/link_host_api.inc` | `tools/host_agent.py` | TIME・CLIP・PRINT・GET (`os32.http`)・LIST | [link_host_api](link_host_api.md)・[tools/host_agent](../tools/host_agent.md)・[tools/host_services](../tools/host_services.md) |
 | 知らせ | `sys/net/link_notify.c`・`sys/net/host_mailbox.c` | `tools/host_notify.py` | NOTIFY・ALIVE | [link_notify](link_notify.md)・[host_mailbox](host_mailbox.md)・[tools/host_notify](../tools/host_notify.md) |
-| LAN 版 SFS | `fs/serialfs/` (常駐の /host)・`sys/dev/block/netcd.c` | `tools/lanfs_host.py` | /host のファイル (パス + offset)・仮想 CD のブロック | [serialfs_persistent](../fs/serialfs/serialfs_persistent.md)・[sfs_block](../fs/serialfs/sfs_block.md)・[netcd](../drivers/block/netcd.md)・[tools/lanfs_host](../tools/lanfs_host.md) |
+| LAN 版 SFS | `fs/serialfs/` (常駐の /host)・`sys/dev/block/netcd.c` | `tools/host_agent.py` | /host のファイル (パス + offset)・仮想 CD のブロック | [serialfs_persistent](../fs/serialfs/serialfs_persistent.md)・[sfs_block](../fs/serialfs/sfs_block.md)・[netcd](../drivers/block/netcd.md)・[tools/host_agent](../tools/host_agent.md) |
 | SDK | `userland/lib/host/` | — | `host_call`・LIST の名前の解決 | [host_call](../userland/lib/host/host_call.md) |
 
 ### 共通の決まり
@@ -34,7 +27,7 @@ cdinst ─ /cd0 ─ iso9660 ─ netcd ─ SFS block ─────┤ NIC 共�
 - 受信と状態機械を進めるのは前景の協調点だけ。IRQ0 (tick) と装置の IRQ は前景に頼む印を立てるだけで、IRQ から link・lan.mod・VFS へ呼び戻さない。
 - 書き込みの許可はホストの `--allow-write` だけ。暗号・認証・送り手の許可リストは足さない ([POLICY_DEV](../../POLICY_DEV.md) §10)。接続の推奨 (普段の LAN と分けた口から 1 対 1) はリポジトリの README。
 - NP21/W は既定で HostDrv が `/host`。LAN の SFS の試験は LGY-98 の上で同じ SFS を通す。
-- シリアル版 SFS (`sfs run` の UART) は形式を変えずに逃げ道として残す。link と LAN 版 SFS を 1 本に寄せる計画は `docs/tasks/network/TASK_LAN_BULK.md`。段 D で link に一括転送を組み込み、常駐 /host の切替は PowerMac が段 7、PC-98 が段 8。
+- UART の `sfs run` は従来の形式で使える。LAN の運び手は [段 8](../../decisions/network/LAN_BULK_STAGE8_DESIGN.md) に従う。
 
 ### 誤りの番号 (`sdk/include/os32/os32_kapi_shared.h`)
 
@@ -66,7 +59,7 @@ python3 tools/lan_bulk_bench.py --mode legacy --machine pc98 --nic lgy98 --sha "
 
 常駐の `/host` があれば LAN の rshell から直接起動する。常駐していない PC-98 では
 `--port COM1` などを足す。シリアルの rshell が `sfs run lanbench ...`
-を一行で受け取り、転送には LAN を使う。LAN の rshell は `sfs run` を受け付けない。
+を一行で受け取り、転送には LAN を使う。LAN の rshell で `sfs run` を使うには常駐の /host が要る。
 ゲストで `sfs lan on` を実行し、ホストでは `sudo python3 tools/host_agent_service.py --config <設定> --root /srv/os32 --allow-write lanwrite.dat`
 を起動する (`--root` は `--host-root` と同じディレクトリ)。
 非転送時は `--mode baseline` を使う。KDEBUG 無効時も個票と集計が出て、時計周波数と

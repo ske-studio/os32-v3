@@ -491,7 +491,8 @@ def run_bundle(candidate, plan, args, env, identity):
             if exempt:
                 status, reason = exempt
             else:
-                mutations = [m for m in row["mutations"] if args.mutate and m["config"] == config]
+                mutations = [m for m in row["mutations"] if args.mutate and m["config"] == config
+                             and (not args.mutation or m["id"] in args.mutation)]
                 try:
                     destination = clear_row_evidence(args.output, name, config)
                     row_env = env
@@ -582,7 +583,8 @@ def collect(plan, args, identity, plan_errors=(), ci_image=None):
         table.append(item)
         reason = item["reason"].replace("|", "&#124;").replace("\n", " ")
         print(f'| {name} | {config} | {status} | {item["seconds"]:.1f} | {reason} | {item["log"]} |')
-        required = {m["id"] for m in row["mutations"] if m["config"] == config and applicable}
+        required = {m["id"] for m in row["mutations"] if m["config"] == config and applicable
+                    and (not args.mutation or m["id"] in args.mutation)}
         stats = totals[name]
         stats["declared"] += len(required)
         observed = item["mutations"]
@@ -689,6 +691,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["lint", "plan", "run", "collect"])
     parser.add_argument("--mutate", action="store_true")
+    parser.add_argument("--mutation", action="append", help="with --mutate, run only this mutation id (repeatable)")
     parser.add_argument("--mutation-jobs", type=int)
     parser.add_argument("--check", action="append")
     configs = parser.add_mutually_exclusive_group()
@@ -702,6 +705,8 @@ def main():
     parser.add_argument("--full", action="store_true", default=os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch")
     parser.add_argument("--plan-file", type=Path)
     args = parser.parse_args()
+    if args.mutation and (args.command != "run" or not args.mutate or not args.check):
+        raise ValueError("--mutation needs run --check ID --mutate")
     if args.command == "run":
         if args.mutation_jobs is None:
             args.mutation_jobs = int(os.getenv("OS32_MUTATION_JOBS", os.cpu_count() or 1))
@@ -712,6 +717,9 @@ def main():
     consumers = pc98_consumers(rows)
     if args.check and set(args.check).difference(row["id"] for row in rows):
         raise ValueError("no matching check configuration")
+    known = {m["id"] for row in rows if row["id"] in (args.check or ()) for m in row["mutations"]}
+    if set(args.mutation or ()) - known:
+        raise ValueError(f"unknown mutation {sorted(set(args.mutation) - known)}")
     plan = list(selection(rows, args))
     if not plan:
         raise ValueError("no matching check configuration")

@@ -1,7 +1,5 @@
 # LAN_OPERATOR_DESIGN — 操作口 (rshell・gshell) を LAN が既定・serial が退避先に、PowerPC の PLN1 を link に統合
 
-> 2026-11-20 の見直しで x86 の形に改めた ([DESIGN_X86_AUDIT](../ppc/DESIGN_X86_AUDIT.md))。
-
 > 状態: **現行 (2026-11-14)** — 確定 (astra 起草 r1〜r4、Opus 5.5 の独立レビュー 3 回と PowerPC PM の見直し、条件付き Approve を PM が反映)。段の状態は票 TASK_LAN_OPERATOR が持つ。
 > 出所: 往復の版は `~/os32-tmp/run/lan-rshell*/` (DESIGN.r1〜r4、REVIEW.r1・r2・REVIEW_PPC.r2)。
 
@@ -167,7 +165,7 @@ P1 系列を含む main `4e0e8b1e` の実物を確認した。契約 ID は `doc
 - 本文待ちの WINDOW はハンドルごとに同じ ms (`tick_clock_ms`)・同じ credit では1本までとし、credit の変化は同じ ms でも次の link 進行で直ちに広告する。最終送信の ms/credit は NIC 受理時だけ更新し、拒否なら保留する。x86 は PIT 1回で ms が10進むため広告本数は jiffy 単位の間引きと同じ。RTO は jiffy のまま。host_agent の絶対 credit・累積 ACK・ACK 不変 WINDOW 8回での再送は従来のまま。
 - tick 文脈の時間予算は共通 `tick_budget` の枠に従う (`sys/platform/powermac/link_platform.c`、`sys/net/nic.c`)。回数上限だけで時間の適合を宣言せず、GEM の時間予算の実測は F5 へ送る。
 - **前景からの即時 TX**: `link_host_open`・`link_host_write`・`link_host_close` が要求を受理して送信待ちの印を立てた直後、IRQ 状態を保存した排他区間で `link_tx_kick` を1回呼ぶ。link 初期化済み・IRQ 外 (`kctx_irq_depth == 0`)・再入なしの場合だけ `link_tx_round` を1回実行し、送信待ちがなければ直ちに戻る。前景では `tick_budget` の時間制限は動かず、回数上限は `2 * (8 * 4 + 2) = 68` 周。各周の送信は最大1本で、送信待ちなし・2種類連続で送る物なし・NIC 拒否でも停止する。NIC の未完了枠が空で回収が進まない場合、e82557 は1本、LGY-98 は TXQ 4本、GEM は31本で満杯になり、次の試行で止まる（既存の占有分だけ少なくなる）。e82557 は送信口でも完了を回収するため、完了が進む場合も含む絶対上限は68周であり、本数から時間上限を推定しない。IRQ を止める時間の実測は F5 で確認する。syscall 内の EE=0 も IRQ 文脈とは区別され、この TX は進む。W3 の実行文脈の扱いには、この即時 TX と、`idle_work_run` の FG1 の地点 (待ち・syscall 入口・`net_tx` の後) で進む RX・期限処理を分けて結線し、通常 syscall を FG1 で共通 dispatch に渡す AC-CTX-1 と、FG0 の許可状態を保存・復元する AC-CTX-3 の契約は維持し、EE=0 での即時 TX を syscall 入口の FG1 適合の代わりにしない。適合の確認は W3/F5 の受入に従う。
-- **AC-NET-3**: `LINK_RTO_TICKS=20` (200ms)・`LINK_TRIES=5` (`sys/net/link.h`)。RTO は NIC 受理から数え、`link_platform_now` は論理100Hzの jiffy (`sys/hal/net/link_platform.h`)。PowerPC も `tick_count` を返す (`sys/platform/powermac/link_platform.c`)。実測は `docs/tasks/ppc/TASK_PPC_LAN.md` にあり、独自の時計を増やさない。
+- **AC-NET-3**: `LINK_RTO_TICKS=20` (200ms)・`LINK_TRIES=5` (`sys/net/link.h`)。RTO は NIC 受理から数え、`link_platform_now` は論理100Hzの jiffy (`sys/hal/net/link_platform.h`)。PowerPC も `tick_count` を返す (`sys/platform/powermac/link_platform.c`)。実測は 99.4〜100.3/s (QEMU 7450・7455)、独自の時計を増やさない。
 - close の保留 ACK は link-closeack (main `9e39176a`) で修正済み。`link_free_handle` が `rel_want_ack`・`rel_ack_seq` を保存 (`sys/net/link_host_api.inc`〜同ファイル内) し、NIC が受理するまで保留して RELEASE より先に送る (`sys/net/link.c`〜`link_tx_control()`)。
 - 両機種とも syscall のない計算中は装置 tick が進む。前景再開時は既着フレームを先に処理する。有効な ACK で要求が続く場合がある。無進捗で失効すれば同世代では HOSTDOWN、再同期後の旧 FD は STALE になる。操作側は 2 秒ごとに READY を再提示し、結果不明の WRITE は再実行しない。
 
@@ -267,7 +265,6 @@ H=host製品コード試験、N=NP21/W LGY-98/NE2K **上のlink**、R=Ra266 e825
 - ユーザー判断の未決: **0件**。FD容量超過時の除外決裁は既存票の関門を継承（実測後fm.mod→pcm.mod推奨）、現段で除外しない。
 - 把握している危険: 既存どおり平文・認証なしの信頼LAN。操作口は任意コマンドを実行できる。ゲスト/agentのなりすまし、結果改変、通知溢れは残る。番号/boot/ID照合は認証ではない。
 - 反論: **0件**。
-
 
 ## 確定 (2026-11-14、Opus 5.5 第 3 回 Approve 条件付き、PM が反映)
 - A1: link 像では GEM の RX/TX を共通 NIC が汲む (tick と `idle_work_run` の FG1 の地点 (待ち・syscall 入口・`net_tx` の後) (poll・link の進行は1msに1回まで)、AC-NET-2)。前景の pm_lan_poll は link 像の RX に触らない (§5 の C ブロック)。

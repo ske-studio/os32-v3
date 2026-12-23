@@ -17,6 +17,16 @@ from tests.support.impact import candidate_direct, comparison  # noqa: E402
 from tests.support.registry import load  # noqa: E402
 
 
+# 何を触っても選ばれる構造・基盤の検査。候補の CI が必ず回すので手元では回さない (DECISIONS U98)。
+CI_ONLY = {"link_layers", "include_layers", "c_dialect", "ring3_instructions", "x86_pcat_common_compile",
+           "gfx_provider_boundary", "build_identity", "build_sources", "collection_contract"}
+
+
+def build_entry(path):
+    """命令やソースの名前を足すだけでも触る、組み立ての一覧と規則。"""
+    return path.startswith("build/") or path.endswith(".mk") or Path(path).name == "Makefile" or path == "userland/deploy.yaml"
+
+
 def git(*args):
     return subprocess.check_output(["git", "-C", str(ROOT), *args])
 
@@ -53,15 +63,24 @@ def main():
             for config in sorted(direct[check_id] & weekly.get(check_id, set())):
                 print(f"{check_id} {config}")
         return 0
-    regular, weekly_only = [], []
+    # 組み立ての入口だけが理由の検査は CI に任せる (DECISIONS U99)。入口だけの変更なら全部を手元に出す。
+    others = {path: status for path, status in changes.items() if not build_entry(path)}
+    own = {check_id for check_id, _ in candidate_direct(rows, ROOT, base, others)} if others else set(direct)
+    regular, weekly_only, ci_only, entry_only = [], [], [], []
     for check_id in sorted(direct):
         if direct[check_id] - weekly.get(check_id, set()):
-            regular.append(check_id)
+            (ci_only if check_id in CI_ONLY else regular if check_id in own else entry_only).append(check_id)
         else:
             weekly_only.append(check_id)
     print(f"■ 直接 (通常の回で実行): {len(regular)} 件")
     if regular:
         print("python3 -B -m tests.infra.ci run" + "".join(f" --check {key}" for key in regular))
+    if ci_only:
+        print(f"■ CI に任せる (手元で回さない): {' '.join(ci_only)}")
+        print("  新しいソースを足した段だけ src_owner と build_sources を 1 回")
+    if entry_only:
+        print(f"■ 組み立ての入口だけが理由 (CI に任せる): {' '.join(entry_only)}")
+        print("  旗・リンク・順の規則を変えた段だけ、関係する物を名指しで回す")
     print(f"■ 週次専用 (直接の構成がすべて週次専用): {len(weekly_only)} 件")
     for check_id in weekly_only:
         print(f"  {check_id} ({', '.join(sorted(direct[check_id]))})")

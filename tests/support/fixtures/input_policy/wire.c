@@ -568,7 +568,13 @@ static int reset_case(unsigned pending, int terminal, int chars, const KbdPolicy
         ((pending & PENDING_ON) && hid_tap(0x90)) ||
         ((pending & PENDING_OFF) && hid_tap(0x91)) ||
         ((pending & PENDING_CANCEL) && hid_tap(0x48)) ||
-        (chars && hid_tap(5)) || (terminal && hid_tap(0x29))) return 1;
+        (chars && hid_tap(5))) return 1;
+    if (terminal) {
+        KmKey ctrl = {.src = 2, .generation = 1, .keycode = 0xe0, .down = 1};
+        if (input_capture_key(&ctrl) || hid_tap(0x1d)) return 1; /* Ctrl+Z */
+        ctrl.down = 0;
+        if (input_capture_key(&ctrl)) return 1;
+    }
     if (!!input_ime_cancel_pending() != !!(pending & PENDING_CANCEL) ||
         api.kbd_policy_reset() || api.kbd_policy_action_read(&event, 1)) return 1;
     KbdPolicySnapshot after;
@@ -583,9 +589,34 @@ static int reset_case(unsigned pending, int terminal, int chars, const KbdPolicy
     kbd_policy_ime_state(1, dst->owner, dst->command_gen);
     if (hid_tap(0x48) || fep_read_try(&key) != IR_RECHECK ||
         input_ime_cancel_take(dst) || input_ime_cancel_take(dst) == 0) return 1;
+    kbd_policy_ime_state(0, 0, 0);
     return hid_tap(0x91) || fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_OFF ||
            hid_tap(0x90) || fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_ON ||
            fep_read_try(&key) != IR_EMPTY;
+}
+
+/* Check the shell Action exit and the normal FEP key exit together. */
+static int terminal_escape(const KbdPolicySnapshot *dst)
+{
+    KbdPolicyAction event;
+    int key;
+    kbd_policy_ime_state(1, dst->owner, dst->command_gen);
+    if (hid_tap(0x29) || api.kbd_policy_action_read(&event, 1) ||
+        fep_read_try(&key) != IR_KEY || (key & 255) != 27 ||
+        fep_read_try(&key) != IR_EMPTY) return 124;
+    const u8 esc[] = {27};
+    rshell_active = 1;
+    if (uart_receive(esc, sizeof esc, 0, 0) || serial_trygetchar() != 27 ||
+        api.kbd_policy_action_read(&event, 1)) return 125;
+    kbd_policy_ime_state(0, 0, 0);
+    if (uart_receive(esc, sizeof esc, 0, 0) || serial_has_data() ||
+        api.kbd_policy_action_read(&event, 1) != 1 ||
+        event.action != KBD_POLICY_ACTION_CANCEL_LINE) return 126;
+    rshell_active = 0;
+    if (hid_tap(0x29) || api.kbd_policy_action_read(&event, 1) != 1 ||
+           event.action != KBD_POLICY_ACTION_CANCEL_LINE ||
+           fep_read_try(&key) != IR_EMPTY) return 127;
+    return 0;
 }
 
 static int reset_pending_ime(void)
@@ -600,6 +631,8 @@ static int reset_pending_ime(void)
     if (km_source_bind(2, 1, KM_MAP_HID) ||
         api.kbd_policy_context_set(INPUT_CONTEXT_LINE_EDIT, INPUT_CONTEXT_ICANON | INPUT_CONTEXT_ISIG) ||
         api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_ACTION) || input_context_snapshot(&dst)) return 1;
+    int escape = terminal_escape(&dst);
+    if (escape) return escape;
     input_ime_reset_register(ime_cancel_input);
     for (unsigned pending = 0; pending < 8; ++pending)
         for (int terminal = 0; terminal <= 1; ++terminal)
@@ -736,7 +769,8 @@ static int test_provider(void)
 #ifndef __PPC__
     int uart_result = uart_irq();
     if (uart_result) return uart_result;
-    if (reset_pending_ime()) return 113;
+    int reset = reset_pending_ime();
+    if (reset) return reset == 1 ? 113 : reset;
     if (terminal_bsd_keys()) return 112;
     ikm_policy_owner_exit(1, 1);
 #endif

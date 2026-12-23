@@ -2,6 +2,7 @@
 
 > 出所: PM の作業置き場 `~/os32-tmp/run/gui-modes/DESIGN.final.md` (2026-12-23 確定)
 > 状態: **現行 (2026-12-23)** — GUI を利用者が選んだ解像度・色の深さ・周波数で動かす設計 (確定)。段の状態は V3_PLAN の該当の行が持つ
+> 前提の設計: 画面の大きさ・色・周波数を選ぶ口は [GFX_MODESET_DESIGN](GFX_MODESET_DESIGN.md)
 
 ## r1→r2 の変更 (R = Opus の番号、S = sol の表の上からの番号、(a)〜(g) = PM の決め)
 
@@ -210,7 +211,7 @@ Start → Settings... の 5 行目 `Screen : 1024x768 32bit 60Hz...`。起動ペ
 | gshell.bin (約 340 KB) | G2 +2 KiB、G4 +5 KiB。シェル帯の上限の余りは実装者が今の像の検査で確かめる |
 | os32gui +0.2 KiB、gfxmodes.bin +1.5 KiB (HDD、起動 FD に入れない)、sh +0.4 KiB (起動 FD に入る) | — |
 
-- **KAPI は足さない** (M3 の v107 のまま)。足すのは静的な LIB の関数 2・型 1 (SDK ヘッダ) と LIB の内側の関数 2、kernel と gshell の間の arg の約束 1 つ。
+- **KAPI は足さない** (M3 の v108 のまま)。足すのは静的な LIB の関数 2・型 1 (SDK ヘッダ) と LIB の内側の関数 2、kernel と gshell の間の arg の約束 1 つ。
 
 ## 9. 作らない物・確かめていない事・未決
 

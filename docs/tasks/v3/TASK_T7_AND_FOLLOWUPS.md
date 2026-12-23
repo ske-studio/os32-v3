@@ -2,43 +2,13 @@
 
 > 上位: [V3_PLAN](V3_PLAN.md)
 
-> 状態: **受入完了・実機確認待ち (2026-10-20、T7a・T7b の全段が main に着地し NP21/W で受入、残りは実機 Ra266 での確認 = 台帳 T7B-REALHW)** — **T7b-b5 受入 (`~/os32-tmp/evidence/2026-10-20/t7bb5a/RESULT.md`・`t7bb5b/RESULT.md`)**: b5a で Latin-1 を半角・前景移動の EV_FOCUS。b5b で ①計測 (NP21/W: cold 1000 字 seq 2.9 秒・scatter 6.8 秒、最初の text() 0.14 秒、gshell の main→最初の合成 0.29 秒、FD peak 5/16、gshell stack 10,184/40,960 B) ③FD 起動 (SQLITE_ONLY・MINIMAL で lease は NOTFOUND→KCG、CUI で確認) ④破損・短読・上限超過で操作継続 ⑤x87 復帰 (fp_scope が呼び手の例外フラグを消していたのを FNSTENV/FLDENV に直して合格) ⑥trim・設定変更・終了 各 20 回で増加 0、S7 の残り (頁戻り 16 頁、STOP) 合格。未確認は ② D15 (P100 で)・FEP の半角カナ・gshell の guard callback 中の STOP → 台帳 T7B-REALHW。論点: 16px slot 682 に 1000 字の画面は入らない。 — **T7b-b1/b2 受入 (S3b、`~/os32-tmp/evidence/2026-10-20/t7bs3b/RESULT.md`)**: lease・limit・other/子、leak20+fault 後 FD は fep.db 1 本で lease 全 FREE、fixture=OK、probe は INVAL、GUI 中の hsync 置換は BUSY。**T7b-b3/b4 受入 (S7、`~/os32-tmp/evidence/2026-10-20/t7b34s7/RESULT.md`、main の S7 取り込み)**: b3①②③④⑦・b2⑥・b4①〜⑥ 合格 (③④⑥ は条件付き)、受入中に U+00A5 が `\` に見える誤りを直した。未確認 (b5 で回す): b3⑤ のゲスト、b3④ の頁戻り、b3⑥ の STOP と 20 回、FEP の半角カナ。**b5 で直す (PM 決定、推奨どおり)**: Latin-1・Latin 拡張 (U+00A0〜U+024F) を半角 8px にして Inconsolata で描く (U+00A5 は ROM の ¥ 8px、ギリシャ・キリルは全角のまま) — 今は 2 バイト UTF-8 が全角の枠で「Å ngströ m」と隙間が出る。字を持つ app の終了で前景が移ったら EV_FOCUS を出す (NOSPC の app の再試行)。 — **T7b-a6 (2026-10-20、`~/os32-tmp/evidence/2026-10-20/t7ba6/RESULT.md`、NP21/W clk_mult 140、P100 の値ではない)**: a5 の 50 秒超は東雲の open 29 秒 (cmap format 4 の 4 配列が read cache 2 枠を奪い合い read_at 16,479 回) — `READ_CACHE_SLOTS` 16・`READ_CACHE_SLOT_BYTES` 1024 にして open 0.13 秒、1000 字 seq 2.8 秒・scatter 11.7 秒 (旧 17.9・18.6)、FONTCHK は不変。FD は待機中 1 本 (fep.db)、アプリの SQLite 書込みで最大 3 本。**PM 決定 (Fable の指摘でアプリの平文 open 2 本を足す)**: `VFS_FONT_FD_RESERVED`=9・`_MAX_SHELL`=2・`_MAX_APP`=2・`_MAX_APP_TOTAL`=2 (9+2+2=13、park 中と前景の両方が font を開けば後の方は NOSPC→KCG)。**採る (PM の推奨、票の「a6 で決める」の範囲)**: (a) 製品の Face は値で返さず static/arena にその場で開く (17KB、gshell の stack 40KiB、試作で 32×2KiB が stack あふれ) (b) cmap を常駐 (東雲 +33.5KB、未 cache 字 11.7→約 6ms の見込み)。(a)(b) は b1 S1 の前の小段 a7 で入れる。未測: FEP 学習の journal・`<` redirect・入れ子 loader (exec.c:2030-2046 で main 前に close するので同時 1)、shlib の open。帯は shell 枠 741,376B に gshell 271,552B + font 見込み 154KB で約 185KB 残る。 — **T7b-a5 受入 (2026-10-20、main 4c3b633、`~/os32-tmp/evidence/2026-10-20/t7ba5_np21w/RESULT.md`)**: ホストで受入①〜⑤ (東雲 16ppem は EBDT 原本 7,059 字と全一致、全 corpus で代替 0、変異 15 本 RED、386 命令検査、x87 と SSE で 1bpp 反転 0)、NP21/W で `font_test -c` の FONTCHK 3 行が期待値と一致し見本 16/32px を目視。観測: 3 書体 1,483 字の逐次読み raster に 50 秒超 → a6 で測る。持越し: t5a_display.elf の bswap 1 件と `check_isa386.py` を全成果物へ広げる件、短い dst を倍化前に断る改善・SSE 綴りの明示禁止 (Fable の軽 3・4)。**一時体制 (2026-10-20、ユーザー指示)**: 設計は Fable が書き Opus がレビュー、実装は Opus が書き Fable がレビュー (Fable の枠を節約、sol/astra の枠切れ)。b1・b2 の詳細設計は §3 の表の後。b2 S3a 着地 (aef747a、Fable レビュー可)。 — **ユーザー決定 2026-10-19: GUI の標準フォントは 1bpp** (グレー・KCG ROM の 16px 和文は採らない。きれいさの目安は Win98 相当)。**ユーザー決定 2026-10-19: GUI の標準の和文フォントは JF ドット 東雲ゴシック 16** (配布セット 20150527、TTF 1,954,728 B、sha256 `5e265e45…7cc`、東雲 0.9.11p1 由来で実質 public domain、JF は独自の権利を主張しない)。16ppem・unhinted・閾値 128 で原本 BDF と画素一致 (JIS 6,879 字中 ¢£¬ の 3 字だけ cmap が半角形を選ぶ)、上限超過 0 (輪郭最大 24・点 184)、JIS X 0208 100%。**32px は 16px の 1bpp を最近傍で 2 倍** (輪郭を 32ppem で描き直さない — 半画素の境目が黒く入る)、字形 cache の 32px slot は使わず arena を 16px slot に回す (設計 T2)。欧文は Inconsolata (東雲の半角は `\`→円・`~`→上線の旧 JIS 割当のため採らない)。IPAex は標準ではなくなる (配布を続けるかは b3 で)。調べと比較の見本は `~/os32-tmp/run/shinonome/`。IPA を選んだ理由は経産省のフォントという以外に無かった (ユーザー)。**字形の bitmap cache の設計は確定** (astra 起草・Opus 3 往復、`~/os32-tmp/run/glyphcache/DESIGN.final.md`): owner ごと (gshell と前景アプリ、「KCG 相当 64KiB × 2 系統」) に 64KiB を一括確保する arena、中は 16px 用・32px 用の固定 slot (20×21・36×37、1bpp) と age による近似 LRU、key は (font_set, codepoint, px) で hit なら cmap を通らない、KCG/代替へ落ちた字も印の entry、face/設定の変更や age の満了は arena 全体を無効化、gshell は trim で arena を手放さない (app は返す)、slot を超えた字は uncached で描いて数える。a5〜b3 はこの設計に従う。システムフォントは入れ替えても成立させる — 条件は TrueType glyf・cmap 4/12・字ごとの上限内 (超える字は KCG/代替)・配布してよいライセンス、切替は §2-3 の安全点の手順と face 世代で。埋め込みビットマップ (EBDT) の対応は範囲外 (後から足せる)。 **ユーザー決定 2026-10-19: font の読み込みは逐次読み (案 A) の系譜 + キャッシュ** — 一度は「小さい表だけ常駐」(案 B) を選んだが、A が実装・全符号位置の対照試験済みで B でも glyf の切出しと directory の自前は残る (差は数百行) こと、B は IPA 1 書体で約 336KB 常駐することを見直して A に戻した。速さはキャッシュで補う: read cache は LRU で枠の数を定数 1 か所で変えられる形にし、cmap を常駐させるか枠を増やすかは T7b-a6 の cold/warm 1000 字の実測で決める。IPA は 2 書体とも扱える。 — **ユーザー決定 2026-10-19: 欧文フォントは Inconsolata Regular 3.000** (SIL OFL 1.1、108,684 B、sha256 `127875d2…12b7c`、取得元 googlefonts/Inconsolata v3.000 の fonts_ttf.zip)。候補 5 本 (Inconsolata・Vera Sans Mono・DejaVu Sans Mono・JetBrains Mono・Source Code Pro) の表・実測・1x 見本は `~/os32-tmp/run/t7b-a1/report.md`。16ppem の送りがちょうど 8px で横縮小が要らない。T7b-a1 の調べ: Latin 191 字と JIS X 0208 6,879 字 (IPAex) の上限案 (点 512・輪郭 32・component 8/深さ 4・span 2KiB・bbox 40px、作業域 32KiB+出力 2KiB) を超える字は 0。ttf-parser は既存 0.21.1 を MIT で vendor 化し、公開の loca/glyf API に字形単位の一時 table を渡す薄層で read_at の読み込みが作れる (自前 reader 約 900〜1,400 行)。**残る設計点**: EM=16px を 16px セルに入れると全候補で Å の上・ç の下が欠ける — line-height と EM の扱いを a5/b4 で決める (縦縮小や個別補正を黙って入れない)。**T7a の節目の受入 — T7a 完了** (dea3edd、`~/os32-tmp/evidence/2026-10-19/t7a_milestone_np21w/RESULT.md`): T7a-1a〜2e の合格項目を最終版で 1 回ずつ回して全部合格 (HDD 通常・kcg.mod 無し・planar・Cirrus・FD 2HD 書込み禁止)、T5 の最小の回帰と IME の約束も合格、製品の異常 0。FD 空き 2HD 82KB / 1.44MB 295KB。記録: NP21/W の `[display] A9 code=28 dot=28 restored=28 vsync=0/0/0` (CODE/dot の差は実機で)、GUIRUNKEY の通知まで 16.6 秒 (T5 は約 7 秒、原因未調査)。全体検査 b6a686b。台帳 E10-4・T7-V86CTX・H-6b は閉鎖。**T7a-2e・KBDMOD-1 受入** (dea3edd、`~/os32-tmp/evidence/2026-10-19/t7a2e_np21w/RESULT.md`): 通常の V86 が直接低位で `-t`・`-g -t`・STOP とも成功、session の間の空き頁は不変 (旧 backing 159 頁を取らない、V86 時の peak −636KiB — 起動直後の空きは前と同じ)、GUI→CUI→V86→GUI 20 回で空き頁・KHEAP・leftover・restore_mismatch・shift 状態が不変、生成地図の V86_LOW (160 PFN、FIXED/kernel/WB、eligible 0) とゲストの区間表が一致。KBDMOD-1: V86 の前の STOP と V86 中の SHIFT の後も OS32 の shift 状態は 0。未実行: `v86 -b` (DOS の NHD 無し)、09A0h の直読み (API に I/O 読みが無く mode2=01 で代用)。最後の全体検査は b6a686b (T7a の節目)。**T7a-2d 受入** (ebed6de、`~/os32-tmp/evidence/2026-10-19/t7a2d_np21w/RESULT.md`): 採取 active 印 (rec!=0・keep_if=1・g/tv 差 2) を読んでから V86 中に CTRL+STOP → HOTKEY で戻り kills 0、g/tv 差 0・rec/ops/owned/tv/keep_if 0・CR3 復帰、直後の `v86 -t`・`-g -t` 成功、正常の `-g -t` は表示に触らない。hostdrv の名札は build/out の版。未実行: #PF/#GP → kills+1 (ゲストで採取中に例外を起こす口が無い、host で確認済み)。**STOP が V86 の外で届くと ABORT 経路で kills+1** (後始末は同じく効く) — ② はこの 2 経路。**見つけた不具合 KBDMOD-1**: V86 の外の STOP の後、CTRL の離しだけが次の V86 ゲストへ渡り OS32 の shift 状態に CTRL が残る (kbd_deliver が V86 中は修飾キーも全部ゲストへ回す) → 修正中。**T7a-2c 受入** (cbb79d4、`~/os32-tmp/evidence/2026-10-19/t7a2c_np21w/RESULT.md`): 新 ABI の kcg.mod が PAIR rc=0、V86 3 回 (通常・STOP・-g -t) の後に kcg の cache が全失効し、読み直しで misses +100・字形の hash は前と同一 (CODE 復帰)、GUI の日本語の再描画も正常、kcg.mod 無しは CODE だけ戻る、9821 相当 (045Ch=40・GRCG/EGC あり) の PEGC 480 と planar で V86 後の画面が正しい。NP21/W の固定診断 `[display] A9 code=00 dot=00 restored=00`・CG 窓 WB・VRAM UC (記録)。⑤ 9801 の gui_gate は確かめない (ユーザー決定 2026-10-19: 9821 は後方互換があり 9801 構成の互換は担保しない、台帳 H-6b は閉鎖)。気づき: 固定診断の A9h が 'A' の空白のラインを読んでいて CODE/dot を見分けられない → 実機の回の前に字とラインを変える。**T7a-2b 受入** (27296d3、`~/os32-tmp/evidence/2026-10-19/t7a2b_np21w/RESULT.md`): 通常の page0 は NP (PTE[0]=0x2) のまま起動・GUI⇔CUI・FEP・filer・edit_gui・hsync・PEGC/planar で fault 0、page0 を読んでいた sysclk・memory_boot・kbd・crt_diag の値は前と同じ、V86 3 回 (通常・STOP・-g -t) の後で空き頁/KHEAP/leftover 不変・restore_mismatch 0・物理 page0 は原本と一致 (NP21/W 本体の書く 4B を除く)。気づき: hostdrv sync の名札が build/out ではなく git HEAD を出す (道具)。**T7a-2a・T7a-1 の後追い 受入** (e51b5b8、`~/os32-tmp/evidence/2026-10-19/t7a2a_np21w/RESULT.md`): CPL3 から `v86 -t`・`-g -t` が成功し後の KAPI も正常、OK→STOP→OK の 3 回で空き頁・KHEAP・leftover が前後で不変 (pin/staging 残り 0)、STOP 直後の再入 2 回とも OK。KHEAP は mailbox で常駐 +880 B、`-g -t` の peak +9,352 B (見込みどおり)。KCG 無しの理由の 1 行が GUI を求めたとき画面とシリアルに残り、断った描画アプリは exit 1 で fault 0、旧 mincho.kcgfont は prune で消えた。気づき: prune_stale.py が知らない引数を黙って捨てて dry-run になり NHD をマウントしたまま残す (道具の癖)。**T7a-1b・T7a-1c 受入** (d6fc417、`~/os32-tmp/evidence/2026-10-19/t7a1bc_np21w/RESULT.md`): 旧 font は配備の prune で NHD・HostDrv から消え、KCG 部品だけで日本語 (File Manager の名前・IME の変換) を表示、実 ROM の固定 1000 字は cold 37.0ms (hit 90%)・warm 31.1ms (100%)、kcg.mod 無しは起動継続・os32gui と描画アプリは描画せず CUI へ、KCG 部品で常駐 +17 頁。PEGC/planar の識別・boot-sync の値は前と同じ、V86 3 回 (通常・STOP・-g -t) の後の物理 page0 は原本と一致 (NP21/W 本体が書く 0x4F1-0x4F3・0x5BB を除く — エミュレータの仕様、⑥ の照合から除外)。後追い: KCG 無しの理由の 1 行がシェルの起動で消える・断った描画アプリが [Process crashed] になる・HostDrv に旧 mincho.kcgfont が残る。未実行: boot2/DOS (DOS の NHD 無し)。**T7a-1a 受入** (fdb7783、`~/os32-tmp/evidence/2026-10-19/t7a1a_np21w/RESULT.md`): planar の BB を boot の連続 pool 32 頁 (0xED0000) に、gshell への移譲は最初の GUI 入りの 1 回だけ (BOOT→GSHELL)、GUI⇔CUI 2 往復で空き頁の増減 0・leftover=0、KDEBUG=1 の selftest 229/229 (test_gfx_ledger 含む)、PEGC・Cirrus の往復も回帰なし。既定構成の起動直後の空きは T5 節目から −32 頁。気づき (合否外): planar の起動ログ `[mem] bb=64` (planar 分 32 頁の 2 倍、数え方未確認)、配備直後の最初の起動だけ exec_peak 65544。全体検査で旧 BB 前提の host 試験 2 本の追従漏れ (fdb7783 で直し)。以下は設計の版の記録 — 本文を全部持つ実装用設計案。本版は **r6 (2026-10-19、T5後の再照合反映)**。共通依頼の状態行は維持し、旧版の Opus 5.5 第3回 Approve は本版の承認・実装・受入とは区別する。
-> **T5後の再照合 r6 (2026-10-19)** — 基点 `846dbeb`、VK32 220,607B・core raw 362,288B・常駐末尾0x18c000。照合記録は `~/os32-tmp/run/t7recheck/RECHECK.md`。部品枠10/10、T7は既存部品・gshell静的リンク/shlibを使い、診断は既存kdebug/試験像、splashはcoreのまま。低位番地・頁数は一致し、NP化・予約統合・backing撤去はT7に残る。T7bの既存ゲートは維持し、shell1MiB/stack40KiB・私有2MiB・FD peak・P100/32MB性能は未測定。engine stack32KiBのhigh-water 4,668B・残28,100Bは入口実績で、T7経路の深さを保証しない。T7a-2cの9821再描画・6Ah/68h/CODE・CG窓WB、-2eのRa266 -g/boot2/DOS/page0原本引渡しと実機計測はT4T7-RHへ送り、段のNP21/W受入を止めない (D15は最終段、Ra266値と別)。台帳の10月19日実績 (LAN hsync・実音・v86 -t・GUI・FD SQLITE_ONLY) は維持し、#DF試験像・STOP後再open・-g -t/DOS/boot2/page0は残件、PCMCRACKLE-1は別件延期。LANFS/L-F完了はT7の入口条件にせず、CDはFD/HDD起動後のインストール元だけとする。
-> **ユーザー決定 (2026-10-17)**: 「T4 から T7 までは実機でテストを行わず、エミュレーター上だけで確認を取れれば大丈夫」。真意は「ソフトウェアのコード変更はエミュレータでの確認で十分。ハードウェアに触るカーネルの変更は実機のテストをまとめて行う」— 各段の合否は NP21/W (64MB) で決める。本文で実機の観測を求めている項目 (T7a-2c の 9821 実機の再描画と H-5 の CG 窓、T7a-2e の Ra266 `-g`/boot2/DOS、T7 §3-2 の Ra266 の計測) は、ハードウェアに触る変更がある程度たまった所でまとめて行う実機の回 (台帳 T4T7-RH) へ送り、段の受入を止めない。本文の「実機未確認を NP21/W だけで閉じない」系の記述は、この行が上書きする。
-> **レビューの経過 (PM、2026-10-16)**: astra が起草 (r2・r3) → Opus 5.5 が独立レビュー 2 往復 (r1「直してから」、r2「確定してよい (未決の争点はユーザーへ)」)。往復の記録は `~/os32-tmp/run/t3design/T7_AND_FOLLOWUPS/` (`opus_r1.md`・`astra_r2_response.md`・`opus_r2.md`)。F5 は return PC 検査を維持、F7 は CPU 命令だけならメーカー資料必須・既存実装任意に決定済み (§7)。本文へ反映済み、実装と未測定ゲートは残る。
-> 設計: Codex。再照合基点 `846dbeb` (2026-10-19、main、作業木差分なし)。旧調査基点 `3c4171a`、元の設計レビュー基点 `59c4285`。D1〜D36・契約・順序は変更しない。file:line はこの再照合基点、相対リンクは正典の `docs/tasks/v3/` 配置を基準とする。
-> 決定本文は [MEMMAP_V3.md](../../decisions/MEMMAP_V3.md)、柱/範囲/順序は [V3_PLAN](V3_PLAN.md)。前提は `TASK_T3_LAYOUT` と `TASK_T4_T6_MODULES`。後半の既存票を置換せず、接続契約と未起票項目の着手ゲートを定める。
+> 状態: **受入完了・実機確認待ち (2026-10-20)** — T7a・T7b の全段は main、NP21/W で受入済み。残りは実機 Ra266 の確認 (台帳 T7B-REALHW・T4T7-RH)。
 
-## 0. 再照合
+> 決定の本文は [MEMMAP_V3](../../decisions/MEMMAP_V3.md)、描画の今の仕様は [libos32gui の描画](../../design/userland/rust/libos32gui/src/draw.md)。本文の `file:line` は 2026-10-19 (`846dbeb`) の物で、今のソースと合わない所がある。
 
-単一利用者・単一タスク・協調切替、攻撃者を想定しない。検査はバグ・装置の誤動作からの復元と像の予算のためで、認証・暗号・権限分離強化は追加しない。性能は P100/32MB で D15 を満たす範囲に限る。上位決定は `MEMMAP_V3.md:17-54`、再照合規則は `DOCS_REORG_T3.md:60-63,86-93`、装置の根拠は `docs/CONSTRAINTS.md` [HW3] に従う。
+**フォントのユーザー決定 (2026-10-19)**: GUI の標準は 1bpp。和文は JF ドット 東雲ゴシック 16、欧文は Inconsolata Regular。32px は 16px の 1bpp を最近傍で 2 倍にする (輪郭から描き直さない)。フォントのファイルは逐次に読み、速さは cache で補う。標準のフォントは TrueType で差し替えられる形を保つ。
 
-| 元票の前提・着手条件 | 分類 | 今の根拠 / r6 での扱い |
-|---|---|---|
-| T2 の e5〜e12 の再init/revoke/再attach・200行・Unicode橋は引渡し待ち | 吸収済み | T2e 受入済み (`TASK_T2D_T2H.md:190-227`、閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`))。公開leaseを基盤として引継ぐ |
-| f2〜f13/g の map・allocator・trim は引渡し待ち | 吸収済み | 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) の F/G 各行。通常文脈の安全点を再利用し、font独自の借用guardは追加する |
-| h の V86/STOP 復元が未確定 | 要改訂 | 既存session/正確なPTE復元・通常文脈回収は `sys/platform/pc98/legacy/v86_mem.c`、`sys/kern/mm/paging.c`。未観測は台帳に残し §1 で受ける |
-| T3→T4→T5-0→T5a→T5b→T5c→T7a→T7b | r6で更新 | T5-0はstack計測・KSTK-DF。engine stack 32KiB + NP 1頁で決定済み (深さ100のhost実測24,388Bが収まる、SQLITE_MAX_EXPR_DEPTH=100のまま、ユーザー決定2026-10-18)。T5bはcore FAT回帰とPOST_ROOT CD、登録核T5c-0をCDより前へ。EARLY/HostDrv分離段は削除。T7はT5c-1のKCG facade/cache・T5c-3の原本/V86復帰口とT5最終一式を受ける |
-| planar BB の旧低位 backing をpoolへ移す | 維持 | `sys/include/memmap.h`、`sys/kern/mm/memory_boot.c`。CLIENT/SURFACE契約は維持してbackingを替える |
-| Unicode の暫定RO leaseをT7まで残す可能性 | 要改訂 | 撤去はT3の組表/KAPI化と同時 (経緯: `docs/archive/v3/DOCS_REORG_T3.md`)。T7aは撤去済みを照合する |
-| `.kcgfont` 廃止とKCGのpool cache (64KiBは計上値) | 維持 | 旧低位cache/boot読込は `sys/dev/video/kcg/kcg.c` に存続。T5c module化とT7a caller撤去の境界を照合 |
-| 旧font KAPIをNOSYSにする | 吸収済み | boot終了後のNOSYSは `sys/dev/video/kcg/kcg.c`。T7aはboot読込も撤去し旧slotのNOSYSを保つ |
-| CUI表示復帰と両ページ消去 | 吸収済み | `sys/platform/pc98/legacy/v86_io.c`、`sys/hal/gfx/gfx_core.c` とT2受入。KCG CODE/cache、6Ah標準/拡張、CG窓WBの残件とは別 |
-| page0 snapshot は0x600、全ページ化に+2560B | 吸収済み | `kernel/v86/v86_snapshot.c:9-26`、`sys/platform/pc98/legacy/v86_mem.h` は既に4096B。+2560Bは再計上しない |
-| 起動時不変snapshot・page0通常NP・BIOS直読撤去 | 一部吸収済み | 起動時原本は保存済み (`sys/platform/pc98/kernel.c`、`kernel/v86/v86_snapshot.c:9-26`)。T7は原本不変の回帰と、残る3経路 (`sys/platform/pc98/video/backend_pegc.c`、`sys/hal/gfx/gfx_core.c`) の直読撤去・NP化・直接低位化を担当 |
-| 636KiB backing撤去とmailboxの全session排他 | 未測定 | `sys/platform/pc98/legacy/v86_mem.c`、`sys/include/memmap.h` (868B)。U7/U14は §3 の実証後だけ閉じる |
-| KCG cold 1字34 I/O | 要改訂 | `sys/dev/video/kcg/kcg_body.c` はOUT34+IN32=66回、さらに `kcg_wait` 34回 。時間は未測定 |
-| 診断・gcapの所在は旧kernel一体 | 要改訂 | DBGREF S0〜S3受入済み (`TASK_DBGREF.md:3`)。gcap本体は `sys/platform/pc98/kdebug/v86_gcap.c`、`sys/platform/pc98/legacy/v86_gcap.c` はops呼出し/NOSYSの受け口。結線契約も §3 で引継ぐ |
-| PEGCの低位直読撤去で既存port probeを残す | 維持 | R7FIX2後の窓はFFF00000h (`sys/include/memmap.h`、閉鎖台帳 R7-1)。F00000hへ戻さず、保存BIOS値との比較だけ差し替える |
-| font read leaseと使用中の更新拒否 | 更新 | FD/owner世代は検証する。FEP辞書と同様に使用中のhsyncはBUSY、新フォントは次の起動で読む (§2-4) |
-| parser公開API・欧文選定・corpus実測上限・1MiB/2MiB・FD peak・x87 | 未測定 | `userland/rust/font_test/Cargo.toml` と `userland/rust/font_test/src/lib.rs` は全ファイルread/Face::parseの試作。製品streamingの証拠ではない |
-| P3/P5 NIC とnetwork /hostは後続のみ | 要改訂 | LAN LB-3・LANFS/L-Fの実機hsync受入済み (`docs/tasks/realhw/TASK_LAN_82557.md`)。§4の接続先として記録し、T7の入口条件にしない |
-| 8MB/17MBを各段で受入 | 要改訂 | V3_GOALS §3 (確かめる時期)、台帳:17。途中はNP21/W 64MB、容量別はv3最終段。Ra266固有の観測とD15目標は免除しない |
-
-**2026-10-15時点の実測 (履歴、T7の現予算ではない)**: `build/out/kernel.map:1576-1578,4452,8011` は load=0x100000、max=0x99000=626,688B、`__bss_end=0x1940C0`。像=text/data/BSS/整列込み **606,400B**、残り **20,288B** (=0x199000−0x1940C0)、ページ切上げ後の余白は16,384B。DBGREF後の30,176B (`TASK_T2D_T2H.md:547`) から正味 **9,888B増**。LANだけの増分とは断定しない。map更新日時2026-10-15 23:47:40 JST、SHA256=`b83f79dff899041aba6070037e620f14bdae5baf4e5cec06deb1e6e03d9c4a23`。
-同時に存在する `build/out/vmkernel.lz4` は500,430B、`boot/boot_defs.h` の508KiB上限まで19,762B、`build/out/kdebug.bin` は44,840B (file長、常駐量ではない)。再ビルドはせず読取計測のみで、配備像・同一設定の再現性は未確認。済み (入口の値は 同ファイル内)。core・module・私有領域・圧縮像は別勘定にする。予定の撤去益を先取りしない。
-
-T7への引渡しはT5c-1のKCG facade (`sys/dev/video/kcg/kcg_module.c`)・ROM/cache (`sys/dev/video/kcg/kcg_body.c`、64KiBは部品内訳) と、T5c-3のbootinfo/page0原本・V86必須PTE/例外復帰口。page0通常NP・低位FIXED統合・旧font撤去はT7で行い、coreのCODE復帰口と搭載時cache失効は既存T7a-2cで実装する。T5aのB2受入だけでX-1全体を閉じない。
+**受入の分担 (ユーザー決定 2026-10-17)**: ソフトウェアの変更は NP21/W で合否を決める。ハードウェアに触るカーネルの変更は、たまった所でまとめて実機で確かめる (台帳 T4T7-RH)。本文にこれと違う書き方があればこの行が優先する。
 
 ## 1. T7a 低位の所有権切替
 
@@ -247,38 +217,6 @@ FD正常起動 (SQLITE_ONLY、FEP stub・予約0) と部品等の実失敗によ
 
 独立レビューで確定する実装案は、T3 shell heap初期分割、T4 allocator hook/暫定DB identity、T7b parser/欧文font/作業域上限。これらは既決D契約の範囲で具体化するが、要件変更 (heap増量、必須FEP省略、高位kernel、後半scope追加など) が必要なら未決として別に判断する。設計書が存在するだけで測定や承認が済んだことにしない。
 
-
-## 6. Opus 5.5 第1回所見への対応 (2026-10-01)
-
-判定Request changesを受けた設計修正であり、以下は再レビューや実装試験の合格記録ではない。
-
-| 所見 | 採否と理由 |
-|---|---|
-| B1 | callerを拒否する旧文は修正済み。共有低位PT/master CR3/pin/全出口を補強。親CUI集合まで許す提案は不採用: T2の例外は停止中callerであり、親対応は必須と確認できない。入れ子を副作用なく拒否する案を明記 |
-| B2・N6・N7・N13 | 採用。WMはcaller ownerのまま、generic readはFD世代を検証しない実コードを確認。shell文脈open/protect、世代付きread lease、内容変更前失効、1 face/ownerとclose先行を具体化 |
-| B3・N5・N12 | 採用。68h pass-through/起動時のみCODE設定を確認。未確認HW値を断定せずCODE復帰/cache失効、KCG失敗時CUI、性能参考測定、4入口とRa266回帰を追加 |
-| B4・N8〜N11 | 採用。G2固定cellを維持しface/token/metricsを追加。x87全状態guardとpanic帰属、作業域/索引の上限、loca局所検査/cmap検証、T3後の画像増分再評価を明記 |
-| N1〜N4 | 採用。4つのpage0 consumerを保存済み写しへ変更した後NP化。台帳は新型でなく単一FIXED/kernel用途へ統合。mailbox保存/復元+host排他、guestゼロ化と試験語を明記 |
-| N14 | 採用。U21・microUIマウスキー・移植アプリを補いP7同時着手を明記 |
-
-
-### 第2回所見への対応 (2026-10-01)
-
-第2回はB1〜B4/N1〜N14をclosedとし、新規R1のみblocker。以下は第2回時点の記録。第3回確認は下記で完了、実装・実測の受入とは別。
-
-| 所見 | 採否と理由 |
-|---|---|
-| R1 (P2) | 採用。app KAPIと非公開shell専用入口/registryを分離。WMのownerがappのままでもshell readは固定shell ownerを検証し、shell text/登録世代を要求。`ring3_call_from_user()==0`やdepthだけで許可する案は採らない。return/longjmp後の権限消去と偽token拒否を受入へ追加 |
-| R2 (P3) | 採用。現行0x600のsnapshotをpage0全体へ拡大する設計を選択。追加BSSを計上しboot2/DOS回帰へ0x600〜0xFFFを明記 |
-| R3 (P3) | 採用。欧文幅超過は横縮小・中央配置、筆位置はG2維持。1xの可読性/字形の欠けを判定し不合格ならfont再選定 |
-| R4 (P3) | 採用。FD/MINIMALはKCGのみ、OpenTypeのcold I/Oは管理下ext2 sourceに限定。起動媒体とfont source媒体を別記 |
-
-
-### 第3回・最終設計レビュー (2026-10-01)
-
-Opus 5.5 (`claude-opus-5-5`) は **Approve**。第2回R1〜R4は全てclosed、残るblockerなし。文書設計の承認であり、実装・実機の受入完了ではない。WM呼出区間の印は既存 `ring3_wm_enter/leave` とlongjmp/dispatchでの解除機構の再利用を優先し、T7b-bの実装レビューで確認する。
-
-現在の未測定ゲートはD15の速度、ext2 sourceのcold性能、corpusに基づく作業域実測、shell 1MiB/私有2MiB予算、FD peak本数、Ra266の `v86 -g`、68h=0Bh時のA9hの値、page0全体の保存・復元へ変更した後のboot2/DOS回帰。これらは本レビューのApproveで合格に置き換えない。
 
 ## 7. 未決の争点
 

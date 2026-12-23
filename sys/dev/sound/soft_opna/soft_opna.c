@@ -1,4 +1,5 @@
 #include "soft_opna_contract.h"
+#include "opna_module_contract.h"
 #include "machcfg_contract.h"
 #include "vfs.h"
 #include "pgalloc.h"
@@ -91,6 +92,8 @@ int soft_opna_open(struct soft_opna *fm)
     if (owner) return OS32_ERR_BUSY;
     SND2_StreamDesc desc = {.size = sizeof desc, .period_frames = FM_FRAMES, .lead_periods = 7};
     if (soft_output(&desc)) return OS32_ERR_NOSYS;
+    int need = opna_module_need();
+    if (need) return need;
     fm->state_phys = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, STATE_PAGES);
     if (!fm->state_phys) return OS32_ERR_NOSPC;
     fm->ram_phys = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, RAM_PAGES);

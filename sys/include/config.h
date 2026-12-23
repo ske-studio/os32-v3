@@ -23,6 +23,7 @@
 #define SYS_GSHELL_BIN        "/bin/gshell.bin"    /* GUI シェル (WM 常駐、W1 が実体を作る、契約 T9) */
 #define SYS_SQLITE_MOD        "/boot/sqlite.mod"
 #define SYS_V86_MOD           "/boot/v86.mod"
+#define SYS_OPNA_MOD          "/boot/opna.mod"
 #define SYS_FM_MOD            "/boot/fm.mod"
 #define SYS_GEFORCE_MOD       "/boot/geforce.mod"
 #define SYS_TRIDENT_MOD       "/boot/trident.mod"

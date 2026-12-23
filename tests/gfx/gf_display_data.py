@@ -21,7 +21,7 @@ def symbols(path):
 def verify(config):
     kernel = symbols("build/out/kernel.elf")
     module = symbols("build/out/geforce/geforce.elf")
-    for name in ("gf4_edid_modes", "gf4_tv_modes", "gf4_tv_state_calc"):
+    for name in ("gf4_edid_range", "gf4_edid_modes", "gf4_tv_modes", "gf4_tv_state_calc"):
         if name in kernel or name not in module:
             raise Failure(f"wrong placement of {name}")
     if "gf4_state_bind" in kernel or "gf4_state_bind" in module:
@@ -29,7 +29,7 @@ def verify(config):
     if ("display_state" in kernel or "display_state" in module or "gf4_display_state" in kernel
             or module.get("gf4_display_state") != [("B", 25276)]):
         raise Failure("wrong placement or size of display_state")
-    if "display_data" in kernel or "svc_display_data" in kernel or [size for _, size in module.get("svc_display_data", [])] != [20]:
+    if "display_data" in kernel or "svc_display_data" in kernel or [size for _, size in module.get("svc_display_data", [])] != [24]:
         raise Failure("wrong placement or size of display data table")
 
     run_host("gf_display_data", [

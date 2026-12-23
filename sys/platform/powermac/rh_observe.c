@@ -187,7 +187,7 @@ int pm_rh_of_mark(unsigned stage)
     }
     return ofw_write(output, text, pos) == (int)pos ? 0 : -1;
 }
-/* Only the arch/platform alias is converted, never a raw firmware address. */
+/* FD stages 4..8 bind the translated PA with DR off, then 9 rebinds the alias. */
 void pm_rh_bind(u32 fb_va) { pixels = fb.bytes && fb_va ? (volatile u8 *)fb_va : 0; }
 u32 pm_rh_reached(void) { return reached; }
 unsigned pm_rh_last_stage(void) { return last_stage; }
@@ -224,8 +224,9 @@ void pm_rh_stage(unsigned stage)
     if (!pixels) return;
     u32 cell = fb.width / (KBOOT_LINK ? 18 : 16);
     u32 scale = cell / 6;
-    if (scale > 4) scale = 4;
-    u32 vertical = (fb.bytes / fb.stride / 2) / 7;
+    u32 rows = fb.bytes / fb.stride;
+    u32 vertical = PM_RH_BAND == 2 ? (rows - 16) / 7 : rows / 2 / 7;
+    if (PM_RH_BAND != 2 && scale > 4) scale = 4;
     if (scale > vertical) scale = vertical;
     if (reached == (1U << stage))
         for (u32 off = 0; off < fb.bytes; off++) pixels[off] = 0;
@@ -241,7 +242,7 @@ void pm_rh_phy(u32 port, u32 addr, u32 id1, u32 id2)
     u32 rows = fb.bytes / fb.stride;
     u32 stage_scale = rows / 2 / 7;
     if (stage_scale > 4) stage_scale = 4;
-    u32 y = stage_scale * 7 + 2;
+    u32 y = PM_RH_BAND == 2 ? rows - 14 : stage_scale * 7 + 2;
     u32 scale = fb.width / (35 * 6);
     if (scale > 2) scale = 2;
     if (scale > (rows - y) / 7) scale = (rows - y) / 7;

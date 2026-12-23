@@ -360,7 +360,7 @@ fn bind_new(slot: usize, id: u32, w: i16, h: i16) -> GuiResult<()> {
 }
 
 pub(crate) fn rebind(id: u32) -> GuiResult<()> {
-    use os32api::gfx2::{gfx2_draw_attach, gfx2_draw_close};
+    use os32api::gfx2::gfx2_draw_close;
     use os32api::gui::proto::{GuiReqWindow, GuiRespBindInfo, GUI_OP_WIN_BIND, GUI_OP_WIN_BIND_INFO};
     client::write_req(&GuiReqWindow { window: id });
     client::call(GUI_OP_WIN_BIND_INFO, 0)?;
@@ -379,8 +379,7 @@ pub(crate) fn rebind(id: u32) -> GuiResult<()> {
             }
             g.screen_valid = false;
         }
-        let rc = unsafe { gfx2_draw_attach(info.a, &mut g.gx) };
-        if rc < 0 { return Err(client::GuiErr(rc)); }
+        g.gx = client::attach(info.a, info.fmt)?;
         g.a = info.a;
         g.ag = info.ag;
         g.fmt = info.fmt;

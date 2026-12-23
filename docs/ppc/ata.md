@@ -250,7 +250,7 @@ qemu-system-ppc -M mac99 \
 - PIO・MWDMA・UDMA の設定は制御器側とデバイス側にあり、同じチャネルの相手にも制約される。
 - DBDMA と PCI IDE バスマスタでは記述子・終了状態が異なる。count 上限と [HW2](../CONSTRAINTS.md#hw2-dma-の-64kb-境界) の境界制約は別に効く。
 - ATA status、DBDMA ACTIVE/DEAD、MPIC の IRQ source はそれぞれ異なる情報を持つ。
-- [PPC KAPI 補完計画](../decisions/ppc/PPC_KAPI_FILL_DESIGN.md)の ide 行と段 8 は、実 ATA 媒体の識別と sector 範囲・書込み権限を共通窓口の条件とする。
+- 実 ATA 媒体の識別と sector の範囲・書込みの権限は、共通の block の口が x86 と同じ条件で見る。
 
 ## 導入媒体からの HD 整形
 

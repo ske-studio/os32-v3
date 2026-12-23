@@ -3,6 +3,7 @@
 #define DRIVERS_VIDEO_GEFORCE_GF_V2_H
 #include "sys/hal/gfx/v2/gfx2_sw.h"
 #include "sys/dev/video/geforce/accel.h"
+#define GF_V2_CONN_BITS 16u  /* GFX2_ModeInfo.conn_mask */
 #define GF_V2_RING 256
 struct gf_v2_ring_e { u32 v2; struct gf2_fence f; };
 struct gf_v2_ring { u32 head, tail, count; struct gf_v2_ring_e e[GF_V2_RING]; };

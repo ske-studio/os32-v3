@@ -155,6 +155,15 @@ int gf_v2_vblank_wait(void *ctx, u32 head, u32 after, u32 us, u32 *seen)
     return gf_v2_rc(rc);
 }
 
+static void logical_palette(const u8 *rgb)
+{
+    for (u32 i = 0; i < 256; ++i) {
+        const u8 *p = rgb + 3 * i;
+        u32 color = ((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2];
+        gfx2_pal_set(i, 1, &color);
+    }
+}
+
 void gf_v2_enter_palette(void)
 {
     const struct gf4_test_ops *ops = display();
@@ -164,11 +173,7 @@ void gf_v2_enter_palette(void)
         if (!im->enabled || im->front.fmt != GF3_INDEX8) continue;
         kmemcpy(gf_v2_inst.pal, im->palette, sizeof(gf_v2_inst.pal));
         gf_v2_inst.pal_set = 1;
-        for (u32 i = 0; i < 256; ++i) {
-            const u8 *p = im->palette + 3 * i;
-            u32 rgb = ((u32)p[0] << 16) | ((u32)p[1] << 8) | p[2];
-            gfx2_pal_set(i, 1, &rgb);
-        }
+        logical_palette(im->palette);
         return;
     }
 }
@@ -197,8 +202,8 @@ int gf_v2_child_palette(const u8 *rgb)
 {
     const struct gf4_test_ops *ops = display();
     if (!ops) return OS32_ERR_IO;
-    int rc = palette_rgb(&gf_v2_inst, ops, 0, 256, rgb, false);
-    if (!rc) gf_v2_enter_palette();
+    int rc = palette_rgb(&gf_v2_inst, ops, 0, 256, rgb, true);
+    if (!rc) logical_palette(rgb);
     return rc;
 }
 

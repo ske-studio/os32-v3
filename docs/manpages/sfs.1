@@ -1,6 +1,6 @@
 # sfs
 
-シリアル越しの /host (SerialFS) で 1 コマンドを走らせる
+LAN またはシリアル越しの /host (SerialFS) で 1 コマンドを走らせる
 
 ## SYNOPSIS
 
@@ -16,7 +16,7 @@
 **ホストが rshell へ送った 1 行が丸ごと `sfs run ...` のときだけ**動く (本体の
 キーボードから打った行・`a && sfs run b` のような入れ子は断る)。
 
-ホスト (ノート) で:
+シリアル接続の場合、ホスト (ノート) で次を実行する。
 
     rshell_serial.py --port /dev/ttyUSB0 --fast 115200 --serve-host ./hostdrv cmd sfs run hsync boot
 
@@ -50,11 +50,16 @@ rshell を抜ける。
 - シリアル越しの読み書きは遅い。`hsync` の全体同期ではなく `hsync boot` /
   `hsync bin` と範囲を絞って使う
 
-## LAN 版 (82557)
+## LAN 版
 
-`sfs lan on` は `/etc/system.cfg` の `SFS_LAN=1`、`sfs lan off` は `0` を
-保存する。既定は 0 (従来のシリアル)。他の設定行は保持し、次の `sfs run` から
-反映する。再起動は不要。`sfs run` の子からの設定変更は断る。
+ゲストより先にホストの道具を更新する。PC-98 では `sfs lan on` と `sfs lan off` が
+`/etc/system.cfg` の SFS_LAN を 1 と 0 に切り替える。既定は 0。設定は次の起動から有効。
+on 直後にシリアルの rshell から `sfs run` を送ると、その場で常駐を始める。
+常駐中はコマンドが終わっても /host が見える。off 後も再起動までは LAN を使う。
+ネット CD の起動 FD では /etc/netcd.cfg が決めるので、sfs lan off は効かない。
+HostDrv が /host を使っているときは HostDrv が優先される。
+常駐の /host を `umount /host` で外すと、再起動するまで戻らない。
+
 `sfs lan peer fc:61:98:70:9f:52` で `SFS_LAN_PEER` に相手の MAC を固定できる。
 `sfs lan peer auto` は固定を解除する。未指定・空なら最初の正しい HELLO 応答に固定。
 
@@ -71,22 +76,15 @@ rshell を抜ける。
     python3 tools/rshell_serial.py --port /dev/ttyUSB0 --sfs-lan --timeout 600 cmd sfs run hsync boot
 
 `--sfs-lan` と `--serve-host` は排他。LAN でもコマンドと出力はシリアル経由で、
-echo、`sfs: transport=lan nic=82557 peer=<MAC> sid=<ID>`、`sfs: exit=N`、EOT を
-照合する。開始行は mount 成功後だけ出す。終了時に requests/resent/timeouts も出す。
-HELLO でペイロード上限を交渉し、LAN は最大 1028 B、旧ホストなら 512 B に落とす。
-LAN の読みは status 4 B を除くデータ 1024 B (512 B × 2)、シリアルと旧ホストは 508 B。
-書きのデータ上限はペイロード上限から offset・flags の 5 B と長さつきパスを引く
-(例: /out は 1018 B)。最大 Ethernet フレームは 1058 B。
-終了行の `rxfull=0|1` は開始時の RX_WAIT、`avg_us` / `max_us` は要求往復の平均・最大 µs。
-HELLO と片道送信を除き再送を含む。時計取得失敗の要求は集計せず、有効な標本が無ければ 0。
-LAN では UART gate/hold/LOG/EXIT フレームを使わず、子の出力を直接送る。
+開始行 `sfs: transport=lan nic=<NIC> peer=<MAC> sid=<ID>` と終了行 `sfs: exit=N` を確認する。
+常駐中は LAN の rshell からも `sfs run` を送れる。ファイルの読み書きは一括転送する。
+LAN は平文で、MAC の固定は相手の取り違えを避けるためのもの。
 
-82557 が RUNNING または RX_WAIT のときだけ開始できる。NIC が無い場合や HELLO の
-時間切れは有限で IO を返す。シリアルへ自動では切り替えない。終了・開始失敗の際は
-BYE を有限で送ってから unmount し、未消費の受信状態を捨てる。HostDrv が `/host` を
-使用中なら BUSY。LAN 枠は平文で、MAC の固定は相手の取り違えを避けるためのもの。
-seq は LE16、1 セッション最大 65,534 要求で周回しない。上限に達した場合は対象を
-分けて新しい `sfs run` で続ける。実行途中の自動再接続は行わない。
+ホストがいなくても `ls /` に host が出る。`ls /host` は約 1 秒で Host is down、
+`sfs run` は接続を一度やり直し、約 2 秒で no answer from host_agent と起動方法を表示する。
+ホストを起こし直したら `sfs run` は最初の 1 回で復旧する。外からの参照は初回だけ
+Host is down になることがある。読取りはもう一度試し、書込みは反映の有無を先に確認する。
+移行時の最初の再起動後は旧シェルが -18 だけを表示することがある。
 
 ## ホスト側の規則 (tools/rshell_serial.py --serve-host)
 

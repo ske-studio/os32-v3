@@ -16,6 +16,7 @@ python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <REV> --w
 
 ## 出力の読み方
 - **■ 直接**: 検査の `sources`・`config_sources`・本体 (`tests/<subsystem>/<id>.py`)・変異の `replace` がそのパスを名指しする物 (`direct_checks`)。通常の回で実行できる構成がある検査を 1 行の命令にまとめる。足した・触った検査は `--mutate` も付ける (os32-delegate)。
+- **■ 組み立ての入口だけが理由**: `build/**`・`*.mk`・`Makefile`・`userland/deploy.yaml` に触れた事だけで選ばれた検査。手元で回さず CI に任せる (DECISIONS U99)。旗・リンク・順の規則を変えた段だけ、関係する物を名指しで回す。
 - **■ 週次専用** には直接の構成がすべて `weekly_only` の検査を表示する。実装者は回さず PM に報告する。通常と週次の両方がある検査の週次構成も含めて見るには `--weekly-rows` を使う。
 - **■ CI の影響選択**: 候補の `restructure-build` が選ぶ全件 (`comparison` → `select_checks`)。候補で `full` のパスに触れると、直接の行と構造の行を選ぶ。媒体の判定は従来どおり。間接の破損は月曜の週次で拾う (U29)。`.claude/` の文書 (`.md`) は文書の扱い (`tests/support/impact.py` の `claude_doc`)。手元で全部は回さず、CI と PM の節目の全体検査に任せる。全件の行は `--all`。
 - 直接と週次専用がともに 0 件でカーネル・装置のコードに触っているなら、検査の登録漏れを疑い PM に上げる (os32-test-basis)。

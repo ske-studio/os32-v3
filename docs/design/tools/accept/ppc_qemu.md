@@ -3,7 +3,7 @@
 > 状態: **現行 (2026-11-19)** — 出所: KAPI の提供者無しを埋める段 (マウス・KCG・表示の公開 P6・`sys_ver_info`・PCI) で、2026-11-19 の 1 日に受入と CI が落ちた記録
 
 対象: `旧受入 ppc_*.py`・`tools/ppc/*_run.py`・`旧登録 ppc-*-guest.py` と、`userland/ppc/*prob.c` の probe。
-型 (full_only・rc=3・TMPDIR・変異ごとに別の像・NULL を渡さない・出力先を 0 でない値で始める) は [PPC_KAPI_FILL_DESIGN](../../../decisions/ppc/PPC_KAPI_FILL_DESIGN.md) の受入の節に従う。この 1 枚は、その型を守っても落ちた所だけを並べる。
+型 (full_only・rc=3・TMPDIR・変異ごとに別の像・NULL を渡さない・出力先を 0 でない値で始める) は必ず守る。この 1 枚は、その型を守っても落ちた所だけを並べる。
 
 ## 1. 画面を撮る時
 

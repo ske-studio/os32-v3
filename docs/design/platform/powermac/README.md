@@ -1,0 +1,60 @@
+# sys/platform/powermac/ — 設計
+
+> 状態: **現行 (2026-12-23)** — 出所: PowerPC の移植の確定設計 (PPC_KBOOT・PPC_REALHW_G4・PPC_LAN 3 本・PPC_P3・PPC_P5_REST・PPC_SHELL 4 本・PPC_FBCON・PPC_USB_KBD・PPC_RESET・PPC_HWOP_BACKEND・PCI_COMMON・ATA_HAL・PPC_KAPI の各段) の契約を今のソースと照らして要約
+ソース: `sys/platform/powermac/`
+
+PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/ppc/README.md)、部品の対応と OF ローダは [root_pair](root_pair.md)、実機の扱いと罠は `docs/decisions/ppc/PPC_NOTES.md`、装置の事実は [docs/ppc](../../../ppc/README.md)。
+
+## 全体の決まり
+
+- **x86 に揃える**。常駐シェル (owner 1)・起動ループ・部品・`/host`・KAPI は共通のソースを使い、ここには物理の違いだけを置く。x86 と同じ名前の実装を新しく作らない。
+- 機種に無い KAPI は番号を残し、型ごとの不在を返す (取得 0・照会 0・操作 `OS32_ERR_NOSYS`)。一覧は `sdk/kapi_target_ppc.py` の `PROVIDER_GROUPS` の 1 か所。`sfs_begin/end` は link の像、生の ATA は IDE の像だけで提供する。
+- 像の構成は `sys/conf/images/<IMAGE>.mk`。製品は `IMAGE=powermac`、`kboot-*` は診断・受入用。
+
+## 起動の順
+
+| 局面 | 所在 | する事 |
+|---|---|---|
+| OF の中 | `ppc_kernel_start` (kernel_boot.c) | CPU の判別、FB・ESCC・MPIC・GMAC・VIA・ATA・PCI の番地を木から採り、固定の窓に割り当てる計画だけを作る。止まる時は OF の画面に `FAIL:KB:<理由>` |
+| 切り離し | `pm_kboot_detach` → `ppc_kernel_real_start` | `TAKEOVER` の後に `KB` の行 (PVR・HID0・FB の PA/stride/高さ・HPT・image_end・ESCC の状態と戻り値) を出し、以後は OF を呼ばない。ベクタの写し、segment、HPT、paging |
+| 1 (EE=0) | `platform_boot_machine` | ログ、共通の mm、fault の実証、時計、MPIC |
+| 2 (EE=1) | `platform_boot_services` | MPIC・tick・TB の照合、PCI の列挙、LAN、root、`/host`、loop、FB 端末、USB、入力 |
+| 3 | `platform_boot_run` | SQLite → FEP → `pm_exec_boot` → `shell_loop_run` |
+
+- **シリアル (ESCC) は任意**。OF の stdin からは外に端子があるか判らないので 1 回だけ準備と送信完了待ちを試し、駄目なら以後触らずに起動を続ける。登録の後も送信が 1 度期限切れになれば送らない。
+- シェルの像の FB の窓は 3 MiB (PowerMac3,3 の 1920×1200・8 bpp・1 行 2048 B で 0x258000 B)。
+- 観測の印: `fd-media` に `PPC_RH_BAND=1` を付けた像だけ、上 128 行に段の数字を大きく出す (順は 3→4→5→6→7→8→9→1→A→B→C→D、[PPC_FB_BAND_DESIGN](../../../decisions/ppc/PPC_FB_BAND_DESIGN.md) §2)。製品には入らない。
+- 装置の窓 (I/G) は静的で、`ppc_boot_alias_plan` が窓どうしの重なりを、`ppc_boot_load_root` が RAM・像・HPT・ほかの窓との重なりを断る。GMAC・VIA・ATA・DAC は駄目ならその装置だけを外して続ける。窓を足す時は `slots[]` に足す。
+- **allocator が RAM を持つ前に GMAC の bus master を止める** (`pci_boot_memory`)。ファームウェアの DMA が残ると RAM が壊れる。止まった事を読み戻せなければ起動を止める。
+- root は、OF から HDD の引渡し (`pm_root_unit`) があればその区画の ext2、無ければ同梱の RAM root (`rd0`、ISO9660)。製品の像は HDD だけ。`cd0` は RAM root に使わない (CD の番号がずれる)。
+- OF の `/memory` の `reg` は空の DIMM を大きさ 0 で並べる。像の直後に OF が持つ 32 KiB は 64 KiB までの隙間として窓から外す。
+
+## PCI と物理の窓
+
+- 共通の `pci_init` の列挙に、機種は `pci_config_*` (pci_backend.c) で答える。root は 1 つ (UniNorth の最初の対応 bridge)、**BAR の大きさは測らない** (`pci_config_bar_measure` = 0、割り当ては OF のまま)。
+- 別の root の装置は列挙に入らない。master-abort の守りは無い (台帳 PPC-PCI-SEPARATE-ROOT・PPC-PCI-MASTER-ABORT)。
+- `hw` の操作 (HW_OP) は、OF が割り当てた BAR の中の登録済みのレジスタだけを、2 ページの一時窓 `PPC_HWB_WINDOW_VA` で読む (hwb_resource.c・hwb_window.c)。窓は使うたびに元へ戻し、戻せなければ以後使わない。
+
+## LAN
+
+- 装置の核は `sys/dev/net/gem/` (手本は OpenBSD・FreeBSD の gem、PHY は表に在る ID だけ)、段取りは `lan_service.c` の `pm_lan_poll` の状態 0〜6 (OFF・RESETTING・PREPARE・PUBLISH・PHY_WAIT・RUNNING・QUARANTINED)。印は `LAN STATE state= link=` と `LAN OFF code=`。
+- RUNNING になると共通の NIC の口 (`nic_gem.c`) に結び、link・SFS・rshell は PC-98 と同じ共通のコードが使う。進めるのは前景 (`idle_work`) で、DEC の tick は頼むだけ。
+- **GEM の受信は RX_COMPLETION の手前までしか読まない** (実機は descriptor を書き終える前に OWN が落ちて見える)。リンクの直後 2 秒は送らない (実機の BCM5411 で消える)。片側だけの reset の時間切れは数えて進み、全体の reset の時間切れだけ隔離する。
+- DMA は descriptor の 64 KiB を I/G、buffer を cache 同期で扱う。UniNorth の DMA の窓は先頭 16 MiB。
+- `/host` は 1 つの SFS の要求を 1 本の期限で運ぶ (hostfs_link_io.c)。同じ電文の再送で新しい link の要求を作らない。割り込みの中と EE=0 では待たない。
+
+## 画面・入力
+
+- 文字端末は共通の `sys/kern/console/fbcon.c` を OF の 8 bpp の画面 (`of_fb`) に出す。製品は画面の先頭から ([観測帯](../../../decisions/ppc/PPC_FB_BAND_DESIGN.md) を持つのは kdebug の観測像だけ)。色 (前景・背景の番号) は切り離し前に OF の CLUT から決める。字は root の KCG1 (`SYS_FB_FONT`) と Unicode の表、どちらかが無ければ端末だけを止めて起動は続ける。
+- 表示の提供者は `display_provider.c` の表 1 つ。GUI から CUI に戻る時は `display_provider_console_return` が端末を結び直す。shutdown を忘れたアプリの後も自動で CUI に戻す。
+- USB は OHCI だけ (3 台まで)。HC の割り込みを使わず 100 Hz の tick で `usb_service` を呼び、syscall の中では `pm_usb_poll` が 10 ms ごとに進める。VIA と重なる BAR の OHCI は使わない。打鍵は共通の in2 に入る。カナの変換は未実装 (`docs/tasks/v3/V3_PLAN.md` §9 の PPC-USB-KANA)。
+
+## 再起動と時計
+
+`platform_reset` は VIA の先の PMU か Cuda に再起動を頼む (system.c)。RTC も同じ装置 (1904 年起点の秒)。VIA の窓は装置の写しと重なれば使わない。
+
+## 残り
+
+- PC-98 の FD 起動を共通の RAM root に替える段は未着手 (やるかはユーザーに聞く、台帳 PC98-FD-RAMROOT)。決まっている事 (ユーザー決定 2026-11-12): root を別置きの RAM へ運ぶ (案 B)、kernel は ISO の中に 1 回だけ持つ、1 MB より上への転送は PM の往復、FD の中身は今は削らない。
+- ATA の選択の後の待ちは Alt Status を 4 回読む (`IDE_SEL_SETTLE`、PC-98 と同じ回数)。G4 でも 400 ns になるとは仮定しない。G4 で選択・コマンド・DRQ の後の settle と、停止したディスクの起動時の BSY・DRQ を測り、足りなければ値を添えて PM へ (台帳 PPC-G4-ATA-SETTLE)。
+- G4 の実機の受入は台帳 PPC-LINK-G4 ほか。QEMU の合格を実機の合格に数えない。

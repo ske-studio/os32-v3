@@ -25,6 +25,7 @@
 | CI の赤を読む・回し直す | スキル `.claude/skills/os32-ci-read`、[POLICY_CI.md](POLICY_CI.md) | — | `gh run list` (数分おきに 1 回) |
 | NP21/W の受入を別の機械で回す | スキル `.claude/skills/os32-emu-remote`、[08_build §8-5](08_build.md) | 枠 (ポート・ini・NHD・HostDrv) は pc98emu の機械の `C:\np21w-rev108`・`C:\os32-N` | 配布物の BUILD_INFO・manifest の `build=`・ゲストの `ver` の照合 |
 | 票を完了にする・文書を減らす | スキル `.claude/skills/os32-archive`、[POLICY_ARCHIVE.md](POLICY_ARCHIVE.md) | 要約は `docs/design/<ソースと同じパス>.md`、移動は `tools/move_docs.py` | 登録の docs_* 4 本、`python3 -B -m tests.infra.ci lint` |
+| 追記が積み重なった設計を畳む・節を割る | スキル `.claude/skills/os32-design-fold` | 設計書と、それを指す `tests/registry.toml` の spec | 登録の docs_* 4 本、`python3 -B -m tests.infra.ci lint`、旧版との対応表 |
 | 文書だけの変更を main に入れる | スキル `.claude/skills/os32-land-docs` | 候補作業木 `~/wt/os32-v3/int-<日付><記号>` | 登録の docs_* 4 本、`python3 -B -m tests.infra.ci lint`、候補の VERIFIED |
 | 持越し台帳の行を立てる・照合する・閉じる | スキル `.claude/skills/os32-ledger`、[DEFERRED_TESTS](tasks/DEFERRED_TESTS.md) | 台帳と、閉鎖台帳の末尾への追記だけ | 登録の docs_* 4 本 |
 | 実機で台帳の行を確かめる (像を替えない) | スキル `.claude/skills/os32-realhw-check` | — (ノートのセッションに頼む) | ノートの報告 (シリアルの行・写真の中身) |

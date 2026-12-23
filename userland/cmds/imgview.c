@@ -3,11 +3,14 @@
 #include "libos32host.h"
 #include <stdio.h>
 
+/* Internal GX palette, local to this display owner. */
+int gx_index_colors(GX *, u32, u32, const u32 *);
+
 enum { MAX_SIDE = 2048, BAND = 16 };
 
 struct View {
     GX *g;
-    GXSurface *screen;
+    GXSurface *screen, *indexed;
     int w, h, y, x;
     unsigned long colors, offset;
     /* Palette writes complete before the first row arrives. */
@@ -21,6 +24,8 @@ static struct View view;
 
 static int set_palette(struct View *v)
 {
+    if (v->indexed)
+        return gx_index_colors(v->g, 16, 240, v->palette + 16);
     if (v->colors == 256)
         return gfx2_draw_palette(v->g, 16, 240, v->palette + 16);
     return gfx2_draw_palette(v->g, 1, 6, v->palette + 1) ||
@@ -40,7 +45,11 @@ static int display(void *ud, const u8 *buf, u32 n)
         v->row[v->x++] = *buf++;
         if (v->x != v->w) continue;
         GXRect line = {0, v->y, v->w, 1};
-        if (gfx2_draw_put(v->screen, line, v->row, v->w)) return 1;
+        if (v->indexed) {
+            GXRect src = {0, 0, v->w, 1};
+            if (gfx2_draw_put(v->indexed, src, v->row, v->w) ||
+                gfx2_draw_copy(v->screen, line, v->indexed, src, NULL)) return 1;
+        } else if (gfx2_draw_put(v->screen, line, v->row, v->w)) return 1;
         v->x = 0;
         v->y++;
         if (v->y % BAND == 0 || v->y == v->h) {
@@ -62,10 +71,13 @@ int main(int argc, char **argv, KernelAPI *api)
     if (gfx2_draw_enter(0, &v->g)) goto display_error;
     if (gfx2_draw_screen_info(v->g, &v->w, &v->h, &v->colors) ||
         v->w < 1 || v->h < 1 || v->w > MAX_SIDE || v->h > MAX_SIDE ||
-        (v->colors != 16 && v->colors != 256) || gfx2_draw_screen(v->g, &v->screen)) {
+        (v->colors && v->colors != 16 && v->colors != 256) ||
+        gfx2_draw_screen(v->g, &v->screen) ||
+        (!v->colors && gfx2_draw_create(v->g, v->w, 1, GFX2_FMT_INDEX8, GX_USAGE_CPU, &v->indexed))) {
         gfx2_draw_close(v->g);
         goto display_error;
     }
+    if (v->indexed) v->colors = 256;
     char spec[32];
     snprintf(spec, sizeof spec, "idx8 %d %d %u", v->w, v->h, (unsigned)v->colors);
     u32 status = 0;

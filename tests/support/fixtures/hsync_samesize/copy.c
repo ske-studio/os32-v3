@@ -30,16 +30,30 @@ static const char manifest_text[] =
 static u8 data[3][sizeof(manifest_text)];
 static const char descriptor_path[] = "/host/.deploy/.os32-manifest/new";
 static const char tree_path[] = "/host/.deploy/.os32-manifest/data/00000000000000000000000000000000";
-static const u8 descriptor[HSI_DESC_SIZE] = {'H','M','D','1',1,0,1,[24]=HSI_HEADER_SIZE};
-static const u8 empty_tree[HSI_HEADER_SIZE] = {'H','M','T','1',1,0,HSI_HEADER_SIZE,0,HSI_HEADER_SIZE};
+static u8 descriptor[HSI_DESC_SIZE] = {'H','M','D','1',1,0,1,[24]=HSI_HEADER_SIZE};
+static u32 tree_bytes = HSI_HEADER_SIZE;
+static u8 inventory_data[HSI_HEADER_SIZE + HSI_RECORD_SIZE + 1] = {'H','M','T','1',1,0,HSI_HEADER_SIZE,0,HSI_HEADER_SIZE};
 static int length = 1, pos[3], fault, nosys, sets;
 static u32 times[3];
-static int temp_exists, wrote_temp;
+static int temp_exists, wrote_temp, write_error, suspends, attempts;
+static u32 available = 10000;
+
+static int capacity(const char *path, u32 index, OS32_FsInfo *fs, u32 size)
+{
+    if (!*path) return -1; /* the current directory, on another volume */
+    fs->total_blocks = 10000;
+    fs->free_blocks = available;
+    fs->block_size = 1024;
+    fs->dev[0] = 0;
+    return 0;
+}
+
+static int suspend_dict(int on) { suspends++; return 0; }
 
 static int stat_file(const char *path, OS32_Stat *st)
 {
     if (!str_cmp(path, tree_path)) {
-        *st = (OS32_Stat){.st_mode = OS_S_IFREG, .st_size = sizeof(empty_tree)};
+        *st = (OS32_Stat){.st_mode = OS_S_IFREG, .st_size = tree_bytes};
         return 0;
     }
     if (!str_cmp(path, "/host/.deploy") || !str_cmp(path, "/hd0/.deploy")) {
@@ -77,8 +91,8 @@ static int open_file(const char *path, int flags)
 static int read_file(int fd, void *buf, u32 size)
 {
     if (fd == 3 || fd == 4) {
-        const u8 *bytes = fd == 3 ? descriptor : empty_tree;
-        u32 len = fd == 3 ? sizeof(descriptor) : sizeof(empty_tree);
+        const u8 *bytes = fd == 3 ? descriptor : inventory_data;
+        u32 len = fd == 3 ? sizeof(descriptor) : tree_bytes;
         if (size != len) return OS32_ERR_IO;
         for (u32 i = 0; i < len; i++) ((u8 *)buf)[i] = bytes[i];
         return len;
@@ -92,6 +106,8 @@ static int read_file(int fd, void *buf, u32 size)
 
 static int write_file(int fd, const void *buf, u32 size)
 {
+    attempts++;
+    if (write_error) return write_error;
     if (fd != 2 || size != (u32)length) return OS32_ERR_IO;
     for (u32 i = 0; i < size; i++) data[fd][i] = ((const u8 *)buf)[i];
     wrote_temp++;
@@ -121,10 +137,10 @@ static int list_count;
 static void *alloc_buf(u32 n)
 {
     static u32 offsets[HSI_MAX_ENTRIES];
-    static u8 tree[sizeof(empty_tree)];
+    static u8 tree[sizeof(inventory_data)];
     if (n == sizeof(FileList) && list_count <= MAX_DEPTH) return &lists[list_count++];
     if (n == sizeof(offsets)) return offsets;
-    if (n == sizeof(tree)) return tree;
+    if (n == tree_bytes) return tree;
     return n == sizeof(buffer) ? buffer : NULL;
 }
 static void free_buf(void *ptr)
@@ -146,10 +162,14 @@ static KernelAPI mock = {
     .kprintf = console_printf, .sys_open = open_file, .sys_stat = stat_file,
     .sys_read = read_file, .sys_write = write_file, .sys_close = close_file,
     .sys_unlink = unlink_file, .vfs_sync = sync_ok, .get_tick = tick,
-    .sys_set_mtime = set_time, .sys_rename = rename_file, .version = HS_MIN_KAPI_H2,
+    .sys_set_mtime = set_time, .sys_rename = rename_file, .version = KAPI_VERSION,
+    .sys_fs_info = capacity, .ime_dict_suspend = suspend_dict,
     .vfs_devname = devname, .mem_alloc = alloc_buf, .mem_free = free_buf, .sys_is_mounted = mounted,
 };
 
+#ifdef SPACE_PROBE
+#include "space.inc"
+#else
 static void run_case(int num, u8 actual, u32 expected_crc, u32 expected_size,
                      u32 inventory_crc)
 {
@@ -263,3 +283,4 @@ void _start(void)
     console_printf(0, "manifest result=%d copied=%d build=%c\n", rc, g_copied, data[1][build_byte]);
     __asm__ volatile("int $0x80" :: "a"(1), "b"(0));
 }
+#endif

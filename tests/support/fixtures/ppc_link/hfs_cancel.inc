@@ -51,22 +51,22 @@ static int probe_close(int h, int owner)
 
 static void probe_cancel(const u8 *frame, u32 n, u32 deadline)
 {
-    if (pm_hostfs_io.cancel)
-        pm_hostfs_io.cancel(&pm_hostfs_transport, frame, n, deadline);
+    if (sfs_link_io.cancel)
+        sfs_link_io.cancel(0, frame, n, deadline);
 }
 
 const char *hfs_cancel_probe(void)
 {
     /* The table mutation still builds with -Werror=unused-function. */
-    (void)pm_hfs_cancel;
-    void *ctx = &pm_hostfs_transport;
+    (void)sfs_link_cancel;
+    void *ctx = 0;
     for (unsigned steps = 0; steps <= 3; ++steps) {
         u8 frame[] = {1, (u8)steps}, copy[] = {1, (u8)steps}, other[] = {2, (u8)steps};
         unsigned before_open = opens, before_close = closes;
-        if (pm_hostfs_io.put_until(ctx, frame, sizeof(frame), 100) ||
-            pm_hostfs_io.put_until(ctx, copy, sizeof(copy), 101))
+        if (sfs_link_io.put_until(ctx, frame, sizeof(frame), 100) ||
+            sfs_link_io.put_until(ctx, copy, sizeof(copy), 101))
             return "admission";
-        for (unsigned i = 0; i < steps; ++i) pm_hfs_link_poll();
+        for (unsigned i = 0; i < steps; ++i) sfs_link_poll();
         probe_cancel(other, sizeof(other), 100);
         probe_cancel(copy, 1, 100);
         probe_cancel(copy, sizeof(copy), 101);
@@ -75,10 +75,10 @@ const char *hfs_cancel_probe(void)
         probe_cancel(copy, sizeof(copy), 100);
         if (pending) return "hostfs cancel left pending";
         probe_cancel(copy, sizeof(copy), 100);
-        pm_hfs_link_poll();
+        sfs_link_poll();
         if (handle != -1 || result != OS32_ERR_TIMEOUT || invalid_close ||
             opens != before_open + !!steps || closes != before_close + !!steps ||
-            pm_hostfs_io.put_until(ctx, frame, sizeof(frame), 101) != OS32_ERR_TIMEOUT ||
+            sfs_link_io.put_until(ctx, frame, sizeof(frame), 101) != OS32_ERR_TIMEOUT ||
             pending) return "completed identity";
     }
     for (unsigned prefix = 0; prefix <= 1; ++prefix) {
@@ -86,23 +86,23 @@ const char *hfs_cancel_probe(void)
         u32 len = sfs_encode(expired, SFS_T_STAT | SFS_T_RESP, 1, 2 * prefix + 1, 0, 0);
         u32 next_len = sfs_encode(next, SFS_T_STAT | SFS_T_RESP, 1, 2 * prefix + 2, 0, 0);
         unsigned before = closes;
-        if (pm_hostfs_io.put_until(ctx, expired, len, 100)) return "poll admission";
-        for (int i = 0; i < 4; ++i) pm_hfs_link_poll();
+        if (sfs_link_io.put_until(ctx, expired, len, 100)) return "poll admission";
+        for (int i = 0; i < 4; ++i) sfs_link_poll();
         probe_cancel(next, next_len, 100);
         probe_cancel(expired, len, 101);
-        if (pm_hostfs_transport.rx_end - pm_hostfs_transport.rx_pos != len)
+        if (rx_end - rx_pos != len)
             return "unrelated cancel discarded reply";
-        if (prefix && pm_hostfs_io.get(ctx) != expired[0]) return "partial read";
+        if (prefix && sfs_link_io.get(ctx) != expired[0]) return "partial read";
         clock_now = 100;
         probe_cancel(expired, len, 100);
-        if (pending || result || closes != before + 1 || pm_hostfs_io.get(ctx) != -1 ||
-            pm_hostfs_io.put_until(ctx, expired, len, 101)) return "expired reply";
-        if (pm_hostfs_io.put_until(ctx, next, next_len, 101)) return "next admission";
-        for (int i = 0; i < 4; ++i) pm_hfs_link_poll();
+        if (pending || result || closes != before + 1 || sfs_link_io.get(ctx) != -1 ||
+            sfs_link_io.put_until(ctx, expired, len, 101)) return "expired reply";
+        if (sfs_link_io.put_until(ctx, next, next_len, 101)) return "next admission";
+        for (int i = 0; i < 4; ++i) sfs_link_poll();
         probe_cancel(expired, len, 100);
         for (u32 i = 0; i < next_len; ++i)
-            if (pm_hostfs_io.get(ctx) != next[i]) return "next reply";
-        if (pm_hostfs_io.get(ctx) != -1) return "trailing reply";
+            if (sfs_link_io.get(ctx) != next[i]) return "next reply";
+        if (sfs_link_io.get(ctx) != -1) return "trailing reply";
         kprintf(7, "HFS discarded prefix=%u\r\n", prefix);
         clock_now = 0;
     }

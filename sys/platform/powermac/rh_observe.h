@@ -2,15 +2,15 @@
 #define OS32_POWERMAC_RH_OBSERVE_H
 #include "types.h"
 #define PM_RH_FB_LIMIT 0x40000U
-#define PM_RH_FB_FULL_LIMIT 0x200000U
+#define PM_RH_FB_FULL_LIMIT 0x300000U
 #define PM_RH_FB_PAGE 4096U
-#define PM_RH_FB_ROWS 64U
 #ifndef PM_RH_BAND
 #define PM_RH_BAND 0
 #endif
+#define PM_RH_FB_ROWS (PM_RH_BAND == 2 ? 128U : 64U)
 #define PM_RH_TOP (PM_RH_BAND ? PM_RH_FB_ROWS : 0U)
 /* Camera legend: hex 0..D = reached stage; red E = OF ESCC prepare,
- * red F = mapped ESCC init failure. PHY page: port, addr, id1, id2 (hex).
+ * F = mapped ESCC init failure (last cell; the full capture replaces the CLUT). PHY page: port, addr, id1, id2 (hex).
  * Previously reached digits stay visible above the PHY page. */
 #define PM_RH_ESCC_PREPARE 14U
 #define PM_RH_ESCC_INIT 15U

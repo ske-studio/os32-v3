@@ -108,7 +108,8 @@ rows = sorted((y, k, 0, min(c + (20000 if k == y else 0), 60000)) for (y, k), c 
 | F7 / F8 / F10 | 透過 | **カタカナ / 半角カタカナ / 半角英数 (打った綴り)** | 同左 (種類を替える) | 候補をやめて同左 |
 | F9 | 透過 | 何もしない (食う) | 同左 | 同左 |
 | Enter | 透過 | かなで確定 (今どおり) | 表示のまま確定 (**学習しない**) | 確定 (今どおり) |
-| BS・ESC | 透過 | 今どおり | 入力中に戻る | 今どおり |
+| BS | 透過 | 末尾の 1 字を消す | 入力中に戻る | 一覧を閉じる／入力中に戻る |
+| ESC | 透過 (PC-98 CUI の行編集では行を取消) | 読みを消す | 入力中に戻る | 一覧を閉じる／入力中に戻る |
 | 印字字 | ローマ字 | ローマ字 | 確定して次のかなへ (1 を返す) | §3 |
 
 - 後変換の対象は未確定の全部 (打ちかけの n は `ime_rk_flush_n` で締め、他の打ちかけは F6〜F8 では捨て、F10 では綴りに含める)。
@@ -119,7 +120,7 @@ rows = sorted((y, k, 0, min(c + (20000 if k == y else 0), 60000)) for (y, k), c 
 - 後変換の確定は `post_buf` をそのまま出す (新設 `commit_post`)。`commit_kana_direct` のカタカナ化 (ime_convert.inc) を通さないので、**カタカナモードでも F6 はひらがな** (R7)。
 - 後変換中の切替 (R7): SHIFT+SPACE (`ime_toggle` の切、ime.c) は見えている `post_buf` を確定してから切る。`ime_set_mode` のモード替えは変換中と同じく入力中に戻す (ime.c)。
 - 捨てる所 (sol §4): `ime_cancel_input` (ime.c — STOP・入力先の変更・持ち主の終了が通る) と、確定・ESC の取消で、綴り (`seg_n`・`raw_len`・`raw_off`) と POST を 0 に戻す。新設 `ime_spell_reset` を 1 か所に置いて呼ぶ。
-- ESC: 届く所では BS と同じ。PC-98 の CUI のシェルの行編集では ESC は行の取消として IME より先に取られる (シェルは Action で受ける userland/shell/ui.c の `shell_run`、sys/input/input_policy.c の `capture_terminal`、読) — 今の未確定の ESC と同じ届き方で、段 A では変えない。**戻る鍵は BS を正**とし、受入で CUI と GUI の両方の ESC と BS を記録する。
+- ESC: 両機種の CUI では、前景の行編集に未確定の文字がある間は普通の鍵として IME に渡す。読みの入力中は読みを消し、変換中は読みに戻る (一覧では一覧を閉じる)。PC-98 CUI の行編集では未確定が無い時だけ行を取消す。
 - 両機種で同じ scancode (読): USB は `hid_jp_compat_sc[]` (sys/input/keymaps/hid_jp.c) が F6〜F10 → 0x67〜0x6B、変換 (HID 0x8a) → 0x35、無変換 (0x8b) → 0x51。Apple の 英数・かな は IME の切・入の Action で食われ (`hid_jp_actions`、sys/hal/input/kbd_merge.c の `input_capture_ime`) NFER にはならない。変換・無変換の無い鍵盤は Space と F6 で同じ操作が出来る。
 - 既存の鍵との衝突 (読): IME は scancode だけを見るので、**未確定が有る間は修飾つきでも F6〜F10 を食う** (GUI の `feed` は修飾を渡さない fep.rs)。WM が先に取る SHIFT+SPACE (input.rs)・SHIFT+F10・GRPH+F4 (kbdnav.rs の `shortcut`)・デバッグの F1〜F5 (input.rs) は今どおり。t5a_display の F9・F10 = コピー・貼り付け (guest.rs) は未確定が無い時だけ届く。CUI の既定の表では F キーは keydata で届く (input_policy.c の `policy_read`)。input.rs は触らない。
 - 入れない物: CTRL+U/I/O/P (Mac の CUI は CTRL+U が行の取消、input_policy.c の `term`)、CTRL+XFER (入切は SHIFT+SPACE が両機種に在る)。表示は `preedit_draw` (sys/kern/ime/ime_render.inc) に POST の枝を足し `post_buf` を変換中と同じ色で出す。
@@ -223,7 +224,7 @@ rows = sorted((y, k, 0, min(c + (20000 if k == y else 0), 60000)) for (y, k), c 
 - 6 語が §11 の手順 (1) で第 1 候補に出る (PC-98、利用者の入口)。`fep_dict_words`・`ime_convert_keys` が緑、変異が赤。
 - §4 の表の全部の升が `ime_convert_keys` に 1 例ずつ在る。未確定なしの F6〜F10・XFER・NFER が今どおりアプリに届く。
 - 登録・一覧・削除が CUI と GUI で通り、再起動の後も残る。更新の前の学習の行が更新の後も第 1 候補に出る。更新の順を逆にしても起動する。
-- 両機種の `make all` と触った検査が緑。PowerMac は `ime user add`・`fep_meta_test words` が通る (A4b)。鍵盤からの受入は PPC-USB-KANA の段に渡すと台帳に書く。
+- 両機種の `make all` と触った検査が緑。PowerMac は `ime user add`・`fep_meta_test words` が通る (A4b)。鍵盤からの受入は PPC-USB-KANA の段 (`docs/tasks/v3/V3_PLAN.md` §9) に渡す。
 
 ## 15. 測っていない事
 - 実機・NP21/W での変換の待ち時間、9 MB の辞書の導入 (PKG・hsync の LAN 版) と PowerMac の導入検査の所要。製品の SQLite が WITHOUT ROWID の表を今の構成で開けるか (ホストの SQLite で測った)。

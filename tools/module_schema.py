@@ -50,8 +50,8 @@ CONSTANTS = dict(
 )
 # Consecutive section/table descriptors are (offset, size/count) word pairs.
 PAIR_STRIDE = HEADER_FIELDS.index('RO_OFF') - HEADER_FIELDS.index('TEXT_OFF')
-# Preserve existing IDs; PCM86 follows USB.
-MODULE_RECORD_CAP = 15
+# Preserve existing IDs; AWACS follows PCM86.
+MODULE_RECORD_CAP = 17
 KDEBUG_OPS_NAMES = (
     'selftest_run', 'selftest_post_exec', 'selftest_post_unicode',
     'selftest_post_probe', 'crt_diag_bootlog', 'gcap_capture',
@@ -241,6 +241,23 @@ COMPONENTS = (
          reloc_max=2048, export_max=1,
          init_symbol='pcm86_module_init', imports_symbol='pcm86_import_slots',
          ops_symbol='pcm86_module_ops', ops_names=('initialize',)),
+
+    dict(name='AWACS', path='/boot/awacs.mod', dependencies=(), required=False,
+         module_id=16, phase=CONSTANTS['PHASE_POST_ROOT'],
+         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+         stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+         image_max=65536, mem_max=65536, load_span_max=81920,
+         reloc_max=2048, export_max=1,
+         init_symbol='awacs_module_init', imports_symbol='awacs_import_slots',
+         ops_symbol='awacs_module_ops', ops_names=('initialize',)),
+    dict(name='OPNA', path='/boot/opna.mod', dependencies=(), required=False,
+         module_id=17, phase=CONSTANTS['PHASE_POST_ROOT'],
+         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+         stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+         image_max=262144, mem_max=262144, load_span_max=327680,
+         reloc_max=16384, export_max=1,
+         init_symbol='opna_module_init', imports_symbol='opna_import_slots',
+         ops_symbol='opna_module_ops', ops_names=('init',)),
 )
 
 

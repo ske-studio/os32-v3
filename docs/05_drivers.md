@@ -429,6 +429,6 @@ libos32math  (依存なし — 最も基底のライブラリ)
 
 **リソース使用量**: 合計約4KB (コード~1.6KB + LUTデータ~2.3KB)。
 
-詳細は `docs/archive/v21/libmath/LIBMATH_DESIGN.md` を参照。
+関数と値の範囲は `userland/lib/math/libos32math.h` の註が正。
 
 ---

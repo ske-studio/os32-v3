@@ -311,7 +311,10 @@ static int play_mub(uint8_t *m, uint32_t len, KernelAPI *api, const struct sound
         use_device = !opened_hw;
     }
     if (use_device) {
-        if (api->snd2_chip_open(devices->soft_dev, &p.chip)) goto done;
+        if (api->snd2_chip_open(devices->soft_dev, &p.chip)) {
+            puts("mucom: sound component unavailable");
+            goto done;
+        }
         p.device = 1;
         SND2_ChipCaps caps;
         if (api->snd2_chip_caps(devices->soft_dev, &caps, sizeof caps)) {

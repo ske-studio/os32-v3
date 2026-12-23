@@ -1,4 +1,5 @@
 #include "os32api.h"
+#include "../../lib/bootjson.h"
 #include "os32_gfx2_draw.h"
 #include "../lib/rt/diag_wait.h"
 #include <stdio.h>
@@ -10,10 +11,88 @@ static const int bits[] = {4, 8, 16, 32};
 static const char *stage = "enter";
 static GFX2_ModeInfo *rows, *home;
 static int count;
-static u32 preferred[32];
-static int connectors;
+static GFX2_ConnectorInfo current;
 
-static int collect(int test)
+struct output {
+    GFX2_ConnectorInfo conn;
+    GFX2_ModeInfo preferred;
+};
+static struct output *outputs;
+static u32 active_mask;
+static int noutputs;
+
+static int read_outputs(int a, const GFX2_AdapterInfo *info)
+{
+    noutputs = info->connectors;
+    outputs = calloc(noutputs, sizeof(*outputs));
+    if (!outputs) return OS32_ERR_NOSPC;
+    for (int i = 0; i < noutputs; i++) {
+        int rc = api->gfx2_connector_info(a, i, &outputs[i].conn);
+        if (rc) return rc;
+    }
+    for (int h = 0; h < info->heads; h++) {
+        GFX2_HeadInfo head;
+        int rc = api->gfx2_head_info(a, h, &head);
+        if (rc) return rc;
+        active_mask |= head.connector_mask;
+        for (int i = 0; i < noutputs; i++) {
+            const GFX2_ConnectorInfo *c = &outputs[i].conn;
+            if (!(c->possible_heads & (1u << h)) || !c->preferred_mode_id ||
+                c->status != GFX2_CONN_ON || outputs[i].preferred.id) continue;
+            for (int f = 0; f <= GFX2_FMT_XRGB8888 && !outputs[i].preferred.id; f++) {
+                if (!(head.fmt_scanout & (1u << f))) continue;
+                int n = api->gfx2_mode_count(a, h, f);
+                if (n < 0) return n;
+                for (int j = 0; j < n; j++) {
+                    GFX2_ModeInfo m;
+                    rc = api->gfx2_mode_get(a, h, f, j, &m);
+                    if (rc) return rc;
+                    if (m.id == c->preferred_mode_id && (m.conn_mask & (1u << i))) {
+                        outputs[i].preferred = m;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+static void monitor(int i)
+{
+    static const char *const names[] = {"?", "VGA", "DVI-I", "DVI-D", "TV", "TV", "PC-98"};
+    const GFX2_ConnectorInfo *c = &outputs[i].conn;
+    const GFX2_ModeInfo *m = &outputs[i].preferred;
+    int active = active_mask & (1u << i);
+    if (!active && c->status != GFX2_CONN_ON) return;
+    if (c->range_src == GFX2_RANGE_DEVICE) {
+        printf("this device has fixed modes\n");
+        return;
+    }
+    printf("%c %-6s ", active ? '*' : ' ', c->type < sizeof(names) / sizeof(names[0]) ? names[c->type] : "?");
+    if (c->monitor_name[0]) printf("%s  ", c->monitor_name);
+    if (m->id) {
+        printf("%ux%u  ", m->w, m->h);
+        if (m->refresh_mhz) printf("%luHz  ", (m->refresh_mhz + 500) / 1000);
+    }
+    if (c->range_src == GFX2_RANGE_NONE && (!active || c->type == GFX2_CONN_TV_COMPOSITE ||
+                                             c->type == GFX2_CONN_TV_SVIDEO))
+        printf("no EDID\n");
+    else if (c->range_src == GFX2_RANGE_NONE)
+        printf("range unknown: 640x480@60 only\n");
+    else if (!c->h_min_khz)
+        printf("EDID (no range given)\n");
+    else {
+        printf("%u-%ukHz  %u-%uHz  ", c->h_min_khz, c->h_max_khz, c->v_min_hz, c->v_max_hz);
+        u32 clock = c->pixclk_max_khz;
+        if (!clock) printf("-");
+        else if (clock % 1000) printf("%lu.%03luMHz", clock / 1000, clock % 1000);
+        else printf("%luMHz", clock / 1000);
+        printf("  (%s)\n", c->range_src == GFX2_RANGE_EDID ? "EDID" : "declared");
+    }
+}
+
+static int collect(int test, int show_monitor)
 {
     GFX2_AdapterInfo info;
     GFX2_HeadInfo head;
@@ -25,14 +104,16 @@ static int collect(int test)
         if (info.flags & GFX2_AF_ACTIVE) break;
     }
     if (a == n) return OS32_ERR_NOSYS;
+    if (show_monitor) return read_outputs(a, &info);
     rc = api->gfx2_head_info(a, 0, &head);
     if (rc) return rc;
-    connectors = test ? 0 : info.connectors;
-    for (int i = 0; i < connectors; i++) {
-        GFX2_ConnectorInfo c;
-        rc = api->gfx2_connector_info(a, i, &c);
-        if (rc) return rc;
-        preferred[i] = c.preferred_mode_id;
+    if (!test) {
+        for (int i = 0; i < info.connectors; i++) {
+            if (!(head.connector_mask & (1u << i))) continue;
+            rc = api->gfx2_connector_info(a, i, &current);
+            if (rc) return rc;
+            break;
+        }
     }
     int sizes[4] = {0};
     for (int f = 0; f <= GFX2_FMT_XRGB8888; f++) {
@@ -46,12 +127,15 @@ static int collect(int test)
     if (!rows) return OS32_ERR_NOSPC;
     GFX2_ModeInfo *m = rows;
     for (int f = 0; f <= GFX2_FMT_XRGB8888; f++) {
-        for (int i = 0; i < sizes[f]; i++, m++) {
+        for (int i = 0; i < sizes[f]; i++) {
             rc = api->gfx2_mode_get(a, 0, f, i, m);
             if (rc) return rc;
+            if (m->conn_mask && !(m->conn_mask & head.connector_mask)) continue;
             if (m->id == head.mode_id) home = m;
+            m++;
         }
     }
+    count = m - rows;
     return 0;
 }
 
@@ -75,17 +159,16 @@ static void frequency(char *buf, u32 tenths, const char *unit)
     else strcpy(buf, "-");
 }
 
-static void list(int bpp)
+static void list(int bpp, const GFX2_ModeInfo *saved)
 {
     for (GFX2_ModeInfo *m = rows; m < rows + count; m++) {
         if (bpp && bits[m->fmt] != bpp) continue;
         char hz[24], khz[24], plus = ' ';
-        for (int i = 0; i < connectors; i++)
-            if (preferred[i] == m->id) plus = '+';
-        frequency(hz, m->refresh_mhz / 100, "Hz");
+        if (current.preferred_mode_id == m->id) plus = '+';
+        frequency(hz, (m->refresh_mhz + 50) / 100, "Hz");
         frequency(khz, m->hsync_khz10, "kHz");
-        printf("%c%c %lu  %ux%u  %dbit  %s  %s%s%s\n", m == home ? '*' : ' ', plus,
-               m->id, m->w, m->h, bits[m->fmt], hz, khz,
+        printf("%c%c%c %lu  %ux%u  %dbit  %s  %s%s%s\n", m == home ? '*' : ' ', plus,
+               saved && saved->id == m->id ? '=' : ' ', m->id, m->w, m->h, bits[m->fmt], hz, khz,
                m->flags & GFX2_MODE_INTERLACE ? " i" : "",
                m->flags & GFX2_MODE_DBLSCAN ? " d" : "");
     }
@@ -127,29 +210,76 @@ static int pattern(GX *g, const GFX2_ModeInfo *m)
     return rc;
 }
 
+static int pick(GX *g, const char *key, GFX2_ModeInfo *mode)
+{
+    unsigned w, h, bpp, hz;
+    if (!bootjson_mode(key,strlen(key),&w,&h,&bpp,&hz)) return OS32_ERR_NOSYS;
+    GFX2_ModeWant want = {w,h,bpp,hz};
+    return gfx2_draw_mode_pick(g,&want,mode);
+}
+
+static int requested(GX *g, int argc, char **argv, GFX2_ModeInfo *mode)
+{
+    char key[32];
+    if (argc == 3 && !home) return OS32_ERR_NOSYS;
+    int len;
+    if (argc == 3 && diag_decimal(argv[2],32) >= 0) {
+        unsigned hz = (home->refresh_mhz + 500) / 1000;
+        len = snprintf(key,sizeof(key),"%ux%u-%sbpp",home->w,home->h,argv[2]);
+        if (hz && len > 0 && len < (int)sizeof(key))
+            len += snprintf(key+len,sizeof(key)-len,"@%u",hz);
+    } else if (argc == 3) {
+        len = snprintf(key,sizeof(key),"%s-%dbpp",argv[2],bits[home->fmt]);
+    } else {
+        len = snprintf(key,sizeof(key),"%s-%sbpp%s%s",argv[2],argv[3],
+                       argc == 5 ? "@" : "",argc == 5 ? argv[4] : "");
+    }
+    return len > 0 && len < (int)sizeof(key) ? pick(g,key,mode) : OS32_ERR_NOSYS;
+}
+
+static int save(const GFX2_ModeInfo *m)
+{
+    char key[32] = "";
+    if (m) {
+        int n = snprintf(key,sizeof(key),"%ux%u-%dbpp",m->w,m->h,bits[m->fmt]);
+        if (m->refresh_mhz)
+            snprintf(key+n,sizeof(key)-n,"@%lu",(m->refresh_mhz+500)/1000);
+    }
+    int rc = api->bootcfg_update("GFXMODE",key,0);
+    if (rc) printf("gfxmode: could not save (%d)\n",rc);
+    else if (m) printf("gfxmode: saved %s (the GUI uses it from its next start)\n",key);
+    else printf("gfxmode: saved default\n");
+    return !!rc;
+}
+
 int main(int argc, char **argv, KernelAPI *kernel)
 {
     api = kernel;
-    int test = argc > 1 && !strcmp(argv[1], "test"), bpp = 0;
-    if (argc == 3) {
-        if (!strcmp(argv[2], "4")) bpp = 4;
-        if (!strcmp(argv[2], "8")) bpp = 8;
-        if (!strcmp(argv[2], "16")) bpp = 16;
-        if (!strcmp(argv[2], "32")) bpp = 32;
-    }
-    if (argc < 2 || argc > 3 || (!test && strcmp(argv[1], "list")) ||
-        ((test || argc == 3) && !bpp)) {
-        printf("Usage: gfxmode list [bpp] | gfxmode test <bpp> (4, 8, 16, 32)\n");
+    int show_monitor = argc == 2 && !strcmp(argv[1], "monitor");
+    int test = argc > 1 && !strcmp(argv[1], "test");
+    int set = argc > 1 && !strcmp(argv[1], "set");
+    int bpp = argc == 3 ? diag_decimal(argv[2],32) : 0;
+    if (set && argc == 3 && !strcmp(argv[2],"default")) return save(NULL);
+    if (argc < 2 || (set ? argc < 3 || argc > 5 :
+        (argc > 3 || (!show_monitor && !test && strcmp(argv[1], "list")) ||
+         ((test || argc == 3) && bpp != 4 && bpp != 8 && bpp != 16 && bpp != 32)))) {
+        printf("Usage: gfxmode list [bpp] | monitor | test <bpp> | set <bpp>|<WxH> [bpp] [Hz]|default\n");
         return 2;
     }
     GX *g = NULL;
-    GFX2_ModeInfo *m = NULL;
-    int key = -1, close_rc = 0;
+    GFX2_ModeInfo choice, *m = NULL;
+    int key = -1, close_rc = 0, outcome = 0;
     int rc = gfx2_draw_enter(0, &g);
     if (!rc) {
         stage = "enumerate modes";
-        rc = collect(test);
-        if (!rc && test) {
+        rc = collect(test || set, show_monitor);
+        if (!rc && set) {
+            rc = requested(g,argc,argv,&choice);
+        } else if (!rc && !test && !show_monitor) {
+            char saved[32];
+            if (api->bootcfg_get("GFXMODE",saved,sizeof(saved)) == 1 && !pick(g,saved,&choice))
+                m = &choice;
+        } else if (!rc && test) {
             m = choose(bpp);
             if (!m) {
                 stage = "no matching mode";
@@ -165,16 +295,24 @@ int main(int argc, char **argv, KernelAPI *kernel)
         close_rc = gfx2_draw_close(g);
         if (!rc && close_rc) { stage = "close"; rc = close_rc; }
     }
-    if (rc) printf("gfxmode: %s (%d), back to console (close %d)\n", stage, rc, close_rc);
-    else if (!test) list(bpp);
+    if (set && rc == OS32_ERR_NOSYS && !close_rc)
+        printf("gfxmode: not in the mode list of this device and monitor\n");
+    else if (rc) printf("gfxmode: %s (%d), back to console (close %d)\n", stage, rc, close_rc);
+    else if (show_monitor) {
+        for (int i = 0; i < noutputs; i++) monitor(i);
+    }
+    else if (set) rc = save(&choice);
+    else if (!test) list(bpp,m);
     else {
         char hz[24];
-        frequency(hz, m->refresh_mhz / 100, "Hz");
+        frequency(hz, (m->refresh_mhz + 50) / 100, "Hz");
         int ch = key & 255;
-        const char *result = key < 0 ? "timeout" : (ch == '\r' || ch == '\n') ? "seen" : "cancelled";
+        outcome = key < 0 ? 12 : (ch == '\r' || ch == '\n') ? 10 : 11;
+        const char *result = outcome == 12 ? "timeout" : outcome == 10 ? "seen" : "cancelled";
         printf("gfxmode: %ux%u %dbit %s %s, back to console (close %d)\n",
                m->w, m->h, bpp, hz, result, close_rc);
     }
+    free(outputs);
     free(rows);
-    return !!rc;
+    return rc ? 1 : outcome;
 }

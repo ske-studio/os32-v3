@@ -994,3 +994,4 @@ int v86_bios_attach_disk(const char *path)
     return -1;
 }
 #endif
+int opna_module_need(void) { return 0; }

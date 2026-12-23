@@ -59,7 +59,8 @@ static int read_ddc(struct gf4_ctx *c,u8 bus,u8 block,u8 *bytes,u32 dl)
     kmemset(bytes+1,255,6);
     bytes[20]=128;
     bytes[126]=extensions;
-    bytes[127]=(u8)(6-128-extensions);
+    bytes[57]=0xfc; bytes[59]='A'+bus; bytes[60]=' '; bytes[61]=10;
+    for (unsigned i=0; i<127; i++) bytes[127]-=bytes[i];
     return 0;
 }
 static int raw_show(u8 head, int show)
@@ -103,6 +104,7 @@ int gf2_fence_wait(struct gf2_chan *c, struct gf2_fence f, u32 dl)
     ++fence_waits;
     return fail_wait_from && fence_waits>=fail_wait_from ? GF2_ETIME : 0;
 }
+#ifndef GF_HANDOFF
 i32 gf4_palette_set(struct gf4_ctx *c,u8 h,u32 first,u32 n,const u8 *v)
 {
     ++lut_calls;
@@ -110,6 +112,7 @@ i32 gf4_palette_set(struct gf4_ctx *c,u8 h,u32 first,u32 n,const u8 *v)
     kmemcpy(c->state->head[h].palette+3*first,v,3*n);
     return 0;
 }
+#endif
 /* SURFACE2D destination and GDI rectangle fields shared with preflight. */
 static inline void decode_destination(const u32 *v, u32 *off, u32 *stride)
 {
@@ -136,7 +139,7 @@ static void handoff_fill(u8 sub, u16 method, const u32 *data, u16 n)
     struct gf3_rect r = decode_rectangle(data);
     check(off == s->off && stride == s->pitch && !r.x && !r.y &&
           r.w == s->width && r.h == s->height && !color, "GF fill rectangle");
-    for (u32 y = 0; y < r.h; y++) kmemset(scan + off + y*stride, color, r.w);
+    for (u32 y = 0; y < r.h; y++) kmemset(scan + off + y*stride, color, r.w * (1u << s->fmt));
 }
 #endif
 
@@ -326,7 +329,12 @@ static void palette_session(unsigned width, unsigned height)
         color=0x112233;
     } else {
         u32 child=0x432101;
-        check(!enter_child() && !gfx2_palette(0,20,1,&child) && !gfx2_display_leave(0) &&
+        check(!enter_child(),name);
+        /* The child inherits RGB565. Select INDEX8 before changing its palette. */
+        if (RECOVERY==9)
+            check(!gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&home_sid) &&
+                  !gfx2_mode_set(0,0,1,1,home_sid),name);
+        check(!gfx2_palette(0,20,1,&child) && !gfx2_display_leave(0) &&
               gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1,name);
         appslot_gfx_owner_exit(APP_ID_MIN);
         owner=APP_ID_SHELL;
@@ -460,7 +468,9 @@ i32 gf4_tv_load(struct gf4_ctx *c,const struct gf4_route *r,const struct gfinit_
 { __builtin_trap(); }
 static struct gf_display_context legacy;
 static i32 script(void *p,const struct gf4_route *r,u32 khz,u32 dl) { return 0; }
+#ifndef GF_HANDOFF
 i32 gf4_lut_load(struct gf4_ctx *c,u8 head) { return 0; }
+#endif
 i32 gf4_pll_calc(const struct gf4_mode *m,const struct gf4_route *r,
                  const struct gfinit_mode_saved *s,const struct gfinit_pll_limits *l,
                  struct gfinit_mode *out) { return 0; }
@@ -492,6 +502,9 @@ static void mode_layers(struct gfx2_adapter *a, u32 raw, u32 candidate)
     u32 small, draw, white=0xffffff;
     struct gfx2_binding *b=&a->head[0].binding;
     struct layer_head *old=b->layers;
+    routes[1].head_mask |= 1;
+    check(gfx2_mode_set(0,0,1,HEAD1_MODE,candidate)==OS32_ERR_INVAL,"GF wrong connector");
+    routes[1].head_mask &= ~1u;
     check(!gfx2_mode_set(0,1,2,HEAD1_MODE,candidate) &&
           !gfx2_screen_surface(0,1,GFX2_ROLE_DRAW,&draw) &&
           !gfx2_surface_create(0,512,height,GFX2_FMT_INDEX8,GFX2_POOL_VRAM,GFX2_USE_SCANOUT,&small),
@@ -553,7 +566,7 @@ void _start(void)
     GFX2_ConnectorInfo conn;
     u8 edid[128], sentinel[128];
     kmemset(edid,0x93,sizeof(edid)); kmemcpy(sentinel,edid,sizeof(edid));
-    check(!gfx2_connector_info(0,0,&conn) && conn.edid_blocks==2,"GF EDID base");
+    check(!gfx2_connector_info(0,0,&conn) && conn.edid_blocks==2 && conn.monitor_name[0]=='A' && !conn.monitor_name[1],"GF EDID base");
     fail_ddc=1;
     for (int i=0;i<2;++i)
         check(gfx2_connector_edid(0,0,1,edid)==OS32_ERR_IO && !memcmp(edid,sentinel,128),"GF EDID fault");

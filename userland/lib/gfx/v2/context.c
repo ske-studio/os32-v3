@@ -99,6 +99,10 @@ static int refresh_draw(GX *g, GFX2_HeadInfo *head)
         g->surfaces = g->screen = screen;
     }
     g->head = *head;
+    if (session.transfer_fmt == GFX2_FMT_INDEX8 && g->index_rgb) {
+        gx_release(g->index_rgb);
+        g->index_rgb = NULL;
+    }
     g->session = session;
     return 0;
 }
@@ -371,6 +375,7 @@ int gx_close(GX **handle)
         g->surfaces = s->next;
         gx_release(s);
     }
+    gx_release(g->index_rgb);
     gx_release(g->queue);
     gx_release(g);
     *handle = NULL;

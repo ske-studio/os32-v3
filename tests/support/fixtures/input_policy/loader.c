@@ -27,7 +27,9 @@ static unsigned lost_count;
 /* This loader runs outside WM thunks. Context teardown clears the caller. */
 void gfx2_wm_enter(int active) { if (active) __builtin_trap(); }
 void gfx2_layer_owner_exit(u32 owner) { (void)owner; }
-int input_key_pressed(u8 sc) { (void)sc; return 0; }
+static int stop_ctrl;
+int input_key_pressed(u8 sc) { return sc == KEY_CTRL && stop_ctrl; }
+volatile u32 tick_count;
 u32 input_key_release_gen(u8 sc) { (void)sc; return 0; }
 void in2_ring_clear(void) { lost_count = 0; }
 void in2_ring_lost(u8 reason) { if (lost_count < sizeof lost) lost[lost_count++] = reason; }
@@ -335,7 +337,15 @@ void arch_entry_enter(struct arch_entry_context *entry, u32 pd)
         if (child_kind == 3) {
             kbd_set_gui_mode(1);
             legacy_raw_push(KEY_STOP, 0, SHIFT_CTRL);
-            ring3_abort_kill();
+            stop_ctrl = 1;
+#ifdef __PPC__
+            input_stop_check(INPUT_ORIGIN_USB, 0x48, 1, 0, 0);
+#else
+            input_stop_check(INPUT_ORIGIN_NATIVE, KEY_STOP, 1, 0, 0);
+#endif
+            stop_ctrl = 0;
+            ring3_abort_check();
+            bad = 1;
         }
         return;
     }

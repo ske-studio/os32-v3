@@ -19,6 +19,7 @@ PPC_GFX2_OBJ := $(addprefix $(PPC_USER_OUT)/gfx2/,$(PPC_GFX2_SRC:.c=.o))
 PPC_GFX2 := $(PPC_USER_OUT)/libos32gfx2.a
 ifeq ($(IMAGE),powermac)
 # Compile the shared diagnostic in the product set. KB_ROOT_BINS selects it for acceptance.
+all: $(PPC_USER_OUT)/snd2test.bin
 all: $(PPC_GFX2) $(PPC_USER_OUT)/gfx2ext.o $(PPC_USER_OUT)/gxlayer.o $(PPC_USER_OUT)/gxcur.o $(PPC_USER_OUT)/gxfull.o
 endif
 $(PPC_GFX2_OBJ): $(PPC_USER_OUT)/gfx2/%.o: %.c
@@ -208,6 +209,13 @@ $(PPC_USER_OUT)/memstat.o: userland/diag/mem_stat_test.c $(SDK_KAPI_HDR) | $(PPC
 $(PPC_USER_OUT)/atadeny.o: userland/diag/ata_deny.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
+$(PPC_USER_OUT)/man.o: userland/cmds/man.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
+
+$(PPC_USER_OUT)/df.o: userland/cmds/df.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -MMD -MP -c $< -o $@
+-include $(PPC_USER_OUT)/df.d
+
 $(PPC_USER_OUT)/ime.o: userland/cmds/ime.c userland/cmds/ime_info.inc $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
@@ -228,7 +236,7 @@ $(PPC_USER_OUT)/imgview.elf: $(PPC_CLIENT_OBJ) $(PPC_GFX2)
 $(PPC_USER_OUT)/learnprb.o: userland/diag/learn_probe.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
-$(addprefix $(PPC_USER_OUT)/,gfx2ext.o gxlayer.o gxcur.o gxfull.o paldac.o): $(PPC_USER_OUT)/%.o: userland/diag/%.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+$(addprefix $(PPC_USER_OUT)/,gfx2ext.o gxlayer.o gxcur.o gxfull.o paldac.o pcm_test.o pcm_play.o): $(PPC_USER_OUT)/%.o: userland/diag/%.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
 $(PPC_USER_OUT)/gxcur.elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(PPC_GFX2)
@@ -282,10 +290,11 @@ PPC_USER_APPS += \
 	$(PPC_USER_OUT)/gxfull \
 	$(PPC_USER_OUT)/imgconv \
 	$(PPC_USER_OUT)/imgview \
-	$(PPC_USER_OUT)/ime $(PPC_USER_OUT)/fep_meta_test \
+	$(PPC_USER_OUT)/df $(PPC_USER_OUT)/ime $(PPC_USER_OUT)/man $(PPC_USER_OUT)/fep_meta_test \
 	$(PPC_USER_OUT)/osriview \
 	$(PPC_USER_OUT)/snd2test \
 	$(PPC_GUIPROB) \
+	$(addprefix $(PPC_USER_OUT)/,pcm_test pcm_play) \
 	$(PPC_USER_OUT)/lanbench \
 	$(PPC_USER_OUT)/memstat \
 	$(PPC_USER_OUT)/atadeny \
@@ -294,6 +303,14 @@ $(PPC_USER_OUT)/paldac.elf $(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%
 	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(filter $(PPC_CLIENT_LIB) $(PPC_GFX2),$^) $(PPC_USER_LIBS)
 
 ifeq ($(IMAGE),powermac)
+UTIL_DEST := $(PPC_USER_OUT)
+UTIL_CFLAGS = $(PPC_USER_FLAGS)
+UTIL_CRT := $(PPC_USER_CRT)
+UTIL_LINK = $(PPC_USER_LINK)
+UTIL_LIBS = $(PPC_USER_LIBS)
+include build/utils.mk
+$(addsuffix .elf,$(UTIL_APPS)): $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
+PPC_USER_APPS += $(UTIL_APPS)
 PPC_USER_APPS += $(PPC_USER_OUT)/sndl_test
 endif
 PPC_USER_APPS += $(PPC_USER_OUT)/mpegrs

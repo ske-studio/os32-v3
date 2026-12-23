@@ -70,7 +70,7 @@
 | `int wall_time_set_text(const char *)` | `YYYY-MM-DD HH:MM:SS`。長さ `OS32_TIME_TEXT_LEN` (19)・区切り 5 か所・数字・年の範囲・月 1〜12・日 1〜`month_days`・時分秒の範囲を確かめ、外れたら `OS32_ERR_INVAL` で何も変えない。通れば `rebase` し、`wall_time_date` で曜日つきに直して `clock_write_date`。戻り 0 |
 
 - 読み手の付け替え 3 か所: `sys/kern/sys.c` の `sys_time` は `wall_time_now()` を返す。`sdk/kapi.json` の `rtc_read` の body は `wall_time_legacy` (`rtc_read` の 7 バイトの ABI は変えない)。`sys/fs/fat/fatfs_vfs.c` の `get_fattime` は `wall_time_date`。
-- 起動の呼び出し 2 か所: PC-98 は `sys/platform/pc98/boot.c` の `pc98_boot_clock` で `rtc_init()` の次 (時計の登録 `d2_bind.c` はこれより前)。PowerMac は `sys/platform/powermac/ppc_kernel.c` の `platform_boot_services` で、link の見回りの登録の前に `#if KBOOT_SH` の中で呼ぶ。これより前に時刻を読む者は居ない (読み手はアプリの KAPI・FAT の書き込み・sqlite)。PC-98 は `kernel.c` の `platform_boot_services` でスプラッシュと共有ライブラリの初期化を終えた後、`wall_time_rebase_rtc` で再採取する。スプラッシュの IF=0 区間で失う PIT tick ([TICK_1KHZ_DESIGN](TICK_1KHZ_DESIGN.md) D8) を壁時計に持ち越さない。
+- 起動の呼び出し 2 か所: PC-98 は `sys/platform/pc98/boot.c` の `pc98_boot_clock` で `rtc_init()` の次 (時計の登録 `d2_bind.c` はこれより前)。PowerMac は `sys/platform/powermac/ppc_kernel.c` の `platform_boot_services` で、link の見回りの登録の前に `#if KBOOT_SH` の中で呼ぶ。これより前に時刻を読む者は居ない (読み手はアプリの KAPI・FAT の書き込み・sqlite)。PC-98 は `kernel.c` の `platform_boot_services` でスプラッシュと共有ライブラリの初期化を終えた後、`wall_time_rebase_rtc` で再採取する。スプラッシュの IF=0 区間で失う PIT tick を壁時計に持ち越さない。
 
 ### 3-2 time_sync (`sys/kern/time/time_sync.c`)
 

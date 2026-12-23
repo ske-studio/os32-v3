@@ -3,6 +3,7 @@
 #include "userland/cmds/mucom/play.c"
 #undef main
 #include "soft_opna_contract.h"
+int opna_module_need(void) { return 0; }
 #include "lib/os32_opna/opna_kernel.h"
 
 #include "sys/hal/sound/snd2_int.h"

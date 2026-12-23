@@ -18,7 +18,9 @@ def verify(config):
         run(tool + "gcc", "-Os", "-ffunction-sections", "-fdata-sections", "-ffreestanding",
             "-nostdlib", "-Wl,--gc-sections,-e,_start", "-I.", "-Isdk/include/os32",
             "-Isdk/include", "-D__cdecl=", *(["-march=i386"] if pc else ["-msdata=none"]),
-            "tests/support/fixtures/sndl_pcm_le/probe.c", "userland/lib/snd/mix.c", "-o", elf)
+            "-Isys/include", "-Isys/kern", "sys/hal/sound/snd2_stg.c",
+            "tests/support/fixtures/sndl_pcm_le/stereo.c", "userland/diag/pcm_test.c",
+            "tests/support/fixtures/sndl_pcm_le/probe.c", "userland/lib/snd/mix.c", "-lc", "-lgcc", "-o", elf)
         if subprocess.check_output([tool + "nm", "-u", elf]).strip():
             raise Failure("unresolved PCM probe")
         if pc:

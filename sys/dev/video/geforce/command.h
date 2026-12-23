@@ -1,5 +1,5 @@
 /* GeForce layer 2 internal ABI. Canonical values and sequencing:
- * docs/decisions/realhw/GF_FEAT2_DESIGN.md sections 2-7 and final decisions.
+ * this header; layer-wide rules: docs/design/drivers/video/geforce/layers.md.
  * Foreground only, one cooperative owner; never submit from IRQ/tick or
  * reenter the channel from a wait. Production owns one immovable instance.
  * Component-local register aliases stay with their implementation. */

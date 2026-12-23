@@ -66,7 +66,7 @@ def verify(config):
     if "/BOOT/KDEBUG.BIN;1" in entries:
         raise Failure("unexpected rescue kdebug")
     names = {line.split()[-1] for line in subprocess.check_output([nm, kernel], text=True).splitlines()}
-    required = {"pm_hostfs_boot", "sfs_persistent_start", "platform_reset", "pm_hfs_link_poll"}
+    required = {"pm_hostfs_boot", "sfs_persistent_start", "platform_reset", "sfs_link_poll"}
     if required - names or "sqlite_module_init" in names or extract(root, "BOOT/FEP.MOD"):
         raise Failure("incorrect rescue kernel or module selection")
 

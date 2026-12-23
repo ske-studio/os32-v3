@@ -21,7 +21,7 @@
 
 ## 1. 詳細設計 (確定) の要約
 
-全文: [TICK_1KHZ_DESIGN](../../decisions/time/TICK_1KHZ_DESIGN.md) (確定の節が本文より優先)、[TICK_1KHZ_NEXT_DESIGN](../../decisions/time/TICK_1KHZ_NEXT_DESIGN.md)、[TICK_ARCH_DESIGN](../../decisions/time/TICK_ARCH_DESIGN.md) (tick_clock の口と段の順、前 2 つより優先)。
+今の約束は [kernel/time](../../design/kernel/time/README.md#物理-1-khz-と論理-100-hz) と [TICK_ARCH_DESIGN](../../decisions/time/TICK_ARCH_DESIGN.md) (tick_clock の口)。
 
 | 段 | 中身 | 状態 |
 |---|---|---|
@@ -29,11 +29,11 @@
 | C | 両 arch 共通の tick_clock (C1: `sys/hal/time/tick_clock.h`・`tick.c`・SDK の `OS32_TICK_HZ`)、x86 の 100Hz のままの結線 (C2: `isr_stub.asm`・`clock_source.c`)、host 試験 (C3)。C1・C2 は 1 本の枝 | 済 (main) |
 | P | PowerPC の B29 の戻し: DEC を物理 1kHz (`PM_DEC_HZ`)、論理 100Hz は tick_clock_step、起動の `dec_rate` (raw と TB)、kboot の試験 (P1〜P3、os32powerpc)。C1 の後、A2 と並列 | 済 (main) |
 | A2 | NIC など阻害区間の解消: 計測 a・IRQ0 の予算 b・NE2K の重い所を協調処理へ c (スプラッシュ区間を除く、削減値は A2-a の実測後)。P と並列 | 設計は確定 (2026-11-09)、実装は未着手 |
-| 再測定 | A 再測定とゲート (閾値一式は全文 §2・§7、承認済み) | 済 (2026-11-13)。実機 Ra266 と NP21/W で満たした (§2) |
+| 再測定 | A 再測定とゲート (閾値は §2 の「ゲート」、承認済み) | 済 (2026-11-13)。実機 Ra266 と NP21/W で満たした (§2) |
 | A3 | 実機で見つかった阻害の解消: 計測点 (A3m)、相手不在の HELLO を 5 回の後 1 秒おきに (A3l)、e82557 の SCB の待ちを発行の前だけに (A3e)、GeForce の WC の lease を起動中保持 (A3w)、WC の取得を module の読み込みの時に (A3w2)。WM の全周をジフィの刻みに・Quit の猶予を 300 ジフィに (G3) | 済 (2026-11-13) |
 | L | x86 の物理 1kHz の準備: `PIT_IRQ_HZ` (B1)・`pit_math` (B5)・µs 時計 (B6・B7')・復旧の検査 (B9〜B10)・周回比較 (B11)・1kHz の結線の試験 (B12)・注記 (B13)・PCM の fallback (B15〜B16)・1000Hz の試験像 (B17)・合成器の 1ms の期限照合 (S1)。GUI の 1ms 再開 (G1・G2) と winmm のタイマ libmmtime (W1〜W8、KAPI の追加なし) は並列 | 物理 1 kHz の基盤は main。S1 は main、Ra266 の実測で合格 (2026-11-24) |
 | B14 | x86 の物理の既定値 100→1000 (memmap.h の 1 行) | 済 (2026-11-13)。取り込みの条件はユーザー決定 (§0) |
-| T1〜T3 | 続き ([TICK_T123_DESIGN](../../decisions/time/TICK_T123_DESIGN.md)): T1 時計を TSC に (x86、PowerPC は timebase で既に同じ形)、T2 NE2K の受信を来たら同じ協調の文脈で demux まで・NIC 共通の net_rx_idle (e82557 は 2 ジフィ走らなければ IRQ0 の予算で救う)、T3 期限まで遠いうちは IRQ0 で pcm_obs を呼ばず CS4231 の IRQ のコピーに任せる。PowerPC の受信は変更なし。FM の slot0 は対象外 (PM 決定) | **済 (2026-11-14)**。T1b (端点の費用の上限 32µs、NP21/W 18µs・実機 14µs) と T1c (監視の窓の遅れを故障に数えない、実機の 9600bps の serial の busy 待ちで FAILED になっていた) を足した。NP21/W: TSC READY・LAN 4MB は main 並み・Sleep(1) 1.91ms。実機: TSC は 600 秒の放置まで READY、sleep 600 の誤差は rshell の往復の定数 0.45 秒だけ、LAN 4MB 8.5〜8.8 秒、pcm 0、Sleep(1) の 99% 1.97ms、CPU を回すアプリの下でも e82557 の link は続く。証拠は ~/os32-tmp/evidence/2026-11-14/ の tk-t123-np21w・tk-t123-realhw・tk-t1c-realhw |
+| T1〜T3 | 続き: T1 時計を TSC に (x86、PowerPC は timebase で既に同じ形)、T2 NE2K の受信を来たら同じ協調の文脈で demux まで・NIC 共通の net_rx_idle (e82557 は 2 ジフィ走らなければ IRQ0 の予算で救う)、T3 期限まで遠いうちは IRQ0 で pcm_obs を呼ばず CS4231 の IRQ のコピーに任せる。PowerPC の受信は変更なし。FM の slot0 は対象外 (PM 決定) | **済 (2026-11-14)**。T1b (端点の費用の上限 32µs、NP21/W 18µs・実機 14µs) と T1c (監視の窓の遅れを故障に数えない、実機の 9600bps の serial の busy 待ちで FAILED になっていた) を足した。NP21/W: TSC READY・LAN 4MB は main 並み・Sleep(1) 1.91ms。実機: TSC は 600 秒の放置まで READY、sleep 600 の誤差は rshell の往復の定数 0.45 秒だけ、LAN 4MB 8.5〜8.8 秒、pcm 0、Sleep(1) の 99% 1.97ms、CPU を回すアプリの下でも e82557 の link は続く。証拠は ~/os32-tmp/evidence/2026-11-14/ の tk-t123-np21w・tk-t123-realhw・tk-t1c-realhw |
 
 - PM 決定 (確定の節): 各受入行は無変異の正常対照が exit 0・各変異が exit 1。スプラッシュ中の CTRL+STOP の取りこぼしが 100Hz 像でも出たら、1kHz の採否とは別の既存不具合の票にする。
 - 公開の `PIT_HZ=100` と ABI は変えない。

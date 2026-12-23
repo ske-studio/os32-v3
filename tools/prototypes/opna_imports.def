@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "contracts": ["sys/include/opna_module_contract.h"],
+  "imports": [
+    {"symbol": "synth_panic", "source": "sys/include/opna_module_contract.h", "context": "normal,exception", "irq": false},
+    {"symbol": "kmemcpy", "source": "sys/kern/kstring.h", "context": "normal,exception", "irq": false},
+    {"symbol": "kmemset", "source": "sys/kern/kstring.h", "context": "normal,exception", "irq": false},
+    {"symbol": "memcmp", "source": "sys/kern/kstring.h", "context": "normal,exception", "irq": false}
+  ]
+}

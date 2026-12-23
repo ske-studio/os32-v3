@@ -17,8 +17,8 @@ void *calloc(size_t n, size_t size)
 }
 void free(void *p) {}
 
-static GFX2_SurfaceDesc desc[4];
-static u8 pixels[4][80 * 60 * 4];
+static GFX2_SurfaceDesc desc[5];
+static u8 pixels[5][80 * 60 * 4];
 static u32 last;
 
 static int identity(u32 *app, u32 *owner, u32 *gen)
@@ -26,10 +26,11 @@ static int identity(u32 *app, u32 *owner, u32 *gen)
     *app = *owner = *gen = 1;
     return 0;
 }
-static int generation(u32 a, u32 *gen) { *gen = 9; return 0; }
+static int release(u32 sid) { return 0; }
+static int generation(u32 a, u32 *gen) { *gen = last >= 3 ? 10 : 9; return 0; }
 static int create(u32 a, u16 w, u16 h, u8 fmt, u8 pool, u8 usage, u32 *sid)
 {
-    if (last >= 3 || w > 80 || h > 60) return OS32_ERR_INVAL;
+    if (last >= 4 || w > 80 || h > 60) return OS32_ERR_INVAL;
     *sid = ++last;
     desc[last] = (GFX2_SurfaceDesc){.sid=last, .gen=1, .w=w, .h=h, .fmt=fmt, .pool=pool};
     return 0;
@@ -37,7 +38,7 @@ static int create(u32 a, u16 w, u16 h, u8 fmt, u8 pool, u8 usage, u32 *sid)
 static int describe(u32 sid, GFX2_SurfaceDesc *out) { *out = desc[sid]; return 0; }
 static int palette(u32 a, u32 first, u32 n, u32 *rgb)
 {
-    if (last < 3) return 0;
+    if (last != 3) return 0;
     if (!n) return 16;
     memset(rgb, 0, n * sizeof(*rgb));
     return 0;
@@ -81,6 +82,7 @@ void install_gx(KernelAPI *api)
     api->caller_identity = identity;
     api->gfx2_adapter_gen = generation;
     api->gfx2_surface_create = create;
+    api->gfx2_surface_free = release;
     api->gfx2_surface_desc = describe;
     api->gfx2_palette_get = palette;
     api->gfx2_check_actual = check;

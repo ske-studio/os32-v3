@@ -9,6 +9,7 @@
 
 ## 2. 役とモデル (ROLES §0・§2)
 - 実装は astra (gpt-6.3-astra、effort low)。依頼に RESULT.md 末尾の「## 自己反省」5〜10 行を付ける (U86)。
+- 依頼は軽く (U98): 構造の検査 9 本と前からある変異は CI、変異は足した分だけ 2 本まで、設計は要る節だけ抜いて渡す。
 - astra の実装のレビューは Opus の reviewer だけ。直しは sol (gpt-6.2-sol、medium) が同じ作業木で続きから (U86)。
 - 直しのレビューも Opus の reviewer。結果は `~/os32-tmp/run/<名>-fix-opus/REVIEW.md` に残す (U72)。
 - sol の tokens used は 256k が見直しの目安、約 384k を超えたらユーザーへ。依頼ごとに控える (U87、単価は ROLES §2)。
@@ -24,6 +25,7 @@
 - 設計・レビュー・文書は出せるだけ並べてよい (ユーザー 2026-12-16)。
 
 ## 5. 候補と受入 (ROLES §4-2、スキル os32-land・os32-emu-remote)
+- main に入れる条件は VERIFIED と land_gate の ACCEPTED だけ。手の項目は待たない。揃った段は 1 本にまとめ、待ちの間に枝を push して CI を先回り (U100)。
 - 束ねる → `python3 -B -m tools.ci.config_sources --check` (古ければ作り直す) → docs_* と lint → push。
 - コードを含む候補は push の前に両機種の make all (`omake -j10 all`・`omake -j10 ARCH=ppc PLATFORM=powermac all`)。
 - 文書だけの候補は make all を回さない (U75)。手順はスキル os32-land-docs。
@@ -31,8 +33,9 @@
   (`python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <main> --weekly-rows`)。
 - push と同時に受入を始める流れの正典は ROLES §0「取り込みの順」。
 - plan が full でも全 235 行は候補で回さない。
-- 週次専用は PM・実装者の手元で回さない (U62)。land_gate は pc98emu で回してよい。
-- 週次専用行の変異の回は取り込みを待たずに後追い (U84)。取り込みの条件は通常の回だけ。
+- KAPI・CRT・newlib を変えた候補の受入に、ユーティリティの 3 項目 (`printf abc > a.txt` → `sha256sum a.txt`、`gzip -c a.txt > a.gz` → `gunzip -c a.gz`、`seq 1 3`) を足す (U99)。
+- 週次専用は手元で回さない (U62)。例外は push の前に PM が 1 回: `build_sources` 全構成ほか安い 3 本 (U98)。
+- 週次専用行の変異の回は月曜の週次だけ (U98)。検査の側の誤りだけで落ちたら組み直さず、直しを次の候補へ。
 - 受入の進みと結果は pc98emu から SendMessage で受ける。ssh・scp は git を通せない物 (権利物のデータ・手元で組んだ exe) を置く時だけ (U83)。
 - 受入中の候補があるあいだは、文書だけのコミットを main に入れない (次の候補に載せる)。
 

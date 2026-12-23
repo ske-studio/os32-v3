@@ -202,6 +202,8 @@ SQLite は既存 VA0/module 生成器で GNU89 の engine/VFS を組み、typed 
 | GEFORCE (12) | 262,144 / 393,216 / 458,752 | 8,192 / 2 | **決定** (2026-11-11、HAL v2 I3 の統合で mem の終わりが 305,616 B になり 256 KiB を超えたため PM が mem を 384 KiB に拡大。load_span は従来の表の余裕 64 KiB を加えた 448 KiB。`sys/kern/module/module_runtime.c` が `pgalloc_alloc_phys` から取り、固定の帯は無い。image は 256 KiB を維持) | HAL v2 I3 の mem の終わり 305,616 B (78%)、頁切上げ 307,200 B。容器と表を含む値は I3 の RESULT.md の実測を参照 |
 | TRIDENT (13) | 65,536 / 65,536 / 81,920 | 2,048 / 4 | `COMPONENTS` の TRIDENT 行 | 未測定 |
 | USB (14) | 65,536 / 65,536 / 81,920 | 2,048 / 1 | `COMPONENTS` の USB 行 | 未測定 |
+| PCM86 (15)・AWACS (16) | `COMPONENTS` の行 | 同左 | `COMPONENTS` の PCM86・AWACS 行 | pcm86.mod 5,236。awacs.mod は未測定 |
+| OPNA (17) | 262,144 / 262,144 / 327,680 | 16,384 / 1 | **決定** (2026-12-23、[OPNA_MODULE_DESIGN](decisions/sound/OPNA_MODULE_DESIGN.md) §3) | PC-98 で image 166,080 (63%)・mem 163,840 (63%) |
 
 - export_max は各部品の ops 件数から **導出**。HWDEV・GEFORCE は `initialize` と `get_probe_decls` の 2、TRIDENT は `initialize`・`prepare`・`restore`・`get_probe_decls` の 4、他の独立部品は `initialize` の 1。KDEBUG の 64 は上の由来不明に含む。
 - load_span の上限が mem_max + 表最大の頁切上げより小さい部品がある (HWDEV: reloc を上限まで使うと prefix > 65,536 B)。load_span は別に検査するので読み込みは安全側に断る。
@@ -503,6 +505,8 @@ NP21/W の停止が要る ([D1])。停止できるならこちらで一式を入
 
 #### LAN 配信の起動
 
+ゲストより先にホストの道具を更新する。PC-98 では `sfs lan peer <相手のMAC>` と `sfs lan on` を設定する。次の起動から /host は常に見え、`ls /host` や `hsync -n boot` を直接使える。on 直後のシリアル経由の `sfs run` でも常駐を始める。`sfs lan off` でシリアルに戻すには再起動する。ネット CD 用 FD では netcd.cfg が優先される。
+
 - サービス運用では `tools/systemd/update_host_agent.sh <instance> <commit>` で道具を先に更新する。公開する成果物を替えるには `/etc/os32/host-agent/<instance>.json` の `root` を新しい成果物の hostdrv の絶対パスに替え、`sudo systemctl restart os32-host-agent@<instance>.service`。root は `os32-host` が読めるディレクトリにする ([README](../tools/systemd/README.md) の setfacl)。開けない時は `raw SFS: …` が `journalctl -u os32-host-agent@<instance>.service` に出て、実機からは応答なしに見える。
 - 手動起動は `sudo systemctl stop os32-host-agent@<instance>.service` の後に `sudo python3 tools/host_agent_service.py --config <設定> --root <成果物>/hostdrv`。サービスが動いたままでは NIC のロックで断られる。以下の `$CONFIG` はこの設定ファイルのパス。ネット CD の FD 起動では末尾に `--iso /path/os32.iso` を付ける (alias は `install`)。
 
@@ -539,7 +543,7 @@ HDD から起動して `ver` で照合しておく。起動できた旧小像と
    rshell の行長に収めるため短い名前を使う。長さ（1〜8,192 B）と末尾をゼロで 8,192 B にした
    CRC32 をノート側で確認する。既存の `stage2.bin` と `stage2.id` は組で別に保管し、両名を空ける。
    `sudo python3 tools/host_agent_service.py --config "$CONFIG" --root "$H" --allow-write stage2.bin --allow-write stage2.id`
-   で配信する。Ra266 で `sfs lan peer` にノートの MAC を設定し、`sfs lan on` で常駐 LAN SerialFS の `/host` を接続する。
+   で配信する。Ra266 で `sfs lan peer` にノートの MAC を設定し、`sfs lan on` の後、最初の `sfs run` で LAN SerialFS の常駐を始める。
 3. ノートの rshell で次の行を実行する。シリアルでは照会・更新・復元とも
    `python3 tools/rshell_serial.py --port /dev/ttyUSB0 --sfs-lan --timeout 60 cmd 'sfs run …'`
    のように行全体を 1 引数で渡す。`sfs run` は常駐 LAN の /host を使う。

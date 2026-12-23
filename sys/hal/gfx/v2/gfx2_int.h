@@ -14,6 +14,16 @@ static inline int display_busy(u32 sid)
 #include "gfx_sync.h"
 #include "memmap.h"
 #include "pgalloc.h"
+/* Shared by the v1 shim and loadable video backends. */
+static inline void gfx2_mode_fill_timing(GFX2_ModeInfo *m)
+{
+    u32 total = (u32)m->htotal * m->vtotal;
+    if (!total || !m->pixclk_khz) return;
+    u32 n = m->pixclk_khz * 1000u;
+    m->hsync_khz10 = m->pixclk_khz * 10u / m->htotal;
+    m->refresh_mhz = n / total * 1000u + (n % total * 1000u + total / 2u) / total;
+}
+
 struct addrspace;
 #define GFX2_MAX_ADAPTERS 4
 #define GFX2_MAX_SURFACES 1024

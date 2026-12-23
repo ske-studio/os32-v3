@@ -2,14 +2,10 @@
 
 > 後続: [TASK_LAN_82557](../realhw/TASK_LAN_82557.md)・[pcm_cs4231 の設計書](../../design/drivers/sound/cs4231/pcm_cs4231.md)
 
-> 状態: **受入完了・実機確認待ち (2026-09-23)** — NP21/W 受入、Codex 実装レビュー Approve、v2.1 に同梱。実機は W0 と W4 が合格 (W4: `timetest` TIME PASS・`clamped 0 of 10000`、archive の HANDOVER_2026-09-22 §次の実機の回)。残: W7 (キャッシュ整合、実機)。(2026-09-29 の棚卸しで更新)
->
-> 発行: PM (Claude Code `claude-fable-5-1`、2026-09-23) / それまでの状態: **実装済み・NP21/W 受入済み (2026-09-23、§3-1)。Codex の実装レビュー往復 1 = Approve (非 blocker 5 件、うち 2 件はコード修正、3 件は本文に反映)。**実機 (Ra266、2026-09-23): W0 合格 (120 秒で uptime +120 秒、修正前は +148 秒相当)、82557 は Interrupt Line 3 / PIN A**。W4 (2.4576MHz の `ktime_clamp_count`、`time_test`) と W7 は次の実機回 — FD に `time_test` を **`/bin/timetest.bin`** として足した (`build/image.mk`。FAT12 は 8.3 のみ = `time_test` は NOTFOUND になる)、kselftest の行は画面で読む**。
-> ユーザー指示 2026-09-23: 「結線の土台の票の設計を先に起こす」。
-> 往復記録: v1 → Codex 往復 1 (B1〜B14、Request changes) → v2 → Codex 往復 2 (R1〜R9、Request changes) → v3 → Codex 往復 3 (B1〜B7、Request changes。R2/R3/R4/R6 は閉、R1/R5/R7/R8/R9 は部分) → v4 → Codex 往復 4 (R1〜R6、Request changes。B3/B6/B7 は閉、B1/B4/B5 は部分、B2 は未閉) → v5 → Codex 往復 5 (B1〜B4、Request changes。R1〜R6 は閉、R4 は残件移管) → v6 → Codex 往復 6 (R1〜R3、Request changes。B1/B3 は閉、B2/B4 は部分) → v7 → Codex 往復 7 (B1〜B3。R2 は閉、R1/R3 は部分。B1/B2 = 実装前に決める設計判断、B3 = 実装レビューで可) → v8 (PM の決定を固定) → Codex 往復 8 (R8-1〜R8-3、Request changes。B1〜B3 は閉、1-2/1-3 に新規 blocker 無し) → v9 → Codex 往復 9 (R9-1〜R9-3、Request changes。R8-1 は閉、R8-2/R8-3 は部分。1-1 の dispatch/EOI/storm と 1-2/1-3 に新規 blocker 無し) → v10 → Codex 往復 10 (R10-1 の 1 件のみ、Request changes。R9-1/R9-3 は閉。L-B 持ち越し無し) → v11 (PM の決定で固定) → Codex 往復 11 (R11-1 の 1 件。競合・shlib 属性・COW は新規無し) → v12 → **Codex 往復 12: Approve** (新規 blocker 無し、注意 7 点) → v13。
+> 状態: **受入完了・実機確認待ち (2026-09-23)** — W0〜W6 は受入済み。残りは W7 (キャッシュの整合、実機)。
 
-正典の関係: `docs/archive/v3/PLAN.md` §3-1 (HAL の棚卸し)、§3 (ドライバの動的読み込み — この票の「取り決め」を後で外部モジュールに開く)、
-[`../realhw/TASK_LAN_82557.md`](../realhw/TASK_LAN_82557.md) (L-B 82557 が最初の顧客)、§5-5 (PCM リングとタイマが 2 番目の顧客)。
+経緯: 策定時の計画 (`docs/archive/v3/PLAN.md`) の HAL の棚卸しから起こした。部品に開く形は [モジュールの契約](../../design/kernel/module/module_runtime.md)。顧客は
+[`../realhw/TASK_LAN_82557.md`](../realhw/TASK_LAN_82557.md) (L-B 82557 が最初)、PCM のリングとタイマが 2 番目。
 
 ## 0. なぜ要るか
 

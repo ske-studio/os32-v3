@@ -28,7 +28,7 @@ OS32 アプリ ── KAPI host_* ── sys/net/link.c (L0〜L3) ── LGY-98 
 
 ## 2. サービス一覧 (Host Agent が受ける要求)
 
-ワイヤは **TASK_N0 §1b (v2)** が正典。要求は REQUEST フレームの payload (ASCII 行、最大 1400B)、
+ワイヤは [link_wire](../../design/net/link_wire.md) (v2) が正典。要求は REQUEST フレームの payload (ASCII 行、最大 1400B)、
 応答は RESPONSE (`status u16` + `length u32`、6B 固定 — TIME / PING も同じ。業務結果は flags 0 で HTTP ステータスをそのまま載せ、リンクの制御結果は flags bit0 で分ける) + 本文の DATA
 ストリーム (OS32 が WINDOW を送った `rid` だけ流れる)。**OS32 → ホスト方向の本文** (印刷ジョブ、
 CLIP PUT、PUT) は**要求行に宣言長を書き**、WDATA (`rid`、`seq` = 1〜、1 本ずつ ACK 待ち) で送る。
@@ -55,7 +55,7 @@ Agent は宣言長ぶん受け切ったら RESPONSE を返す。要求ごとに 
 
 ## 3. KAPI (v51、末尾追記、[ABI1〜3])
 
-**ABI の正典は TASK_N0 §1a** (ここは要約)。LINK_PLAN §5-1 の 4 本を、GUI の協調 (`sys_halt` /
+**ABI の正典は [KAPI_SPEC](../../KAPI_SPEC.md) の `host_open`〜`host_close`**、誤りと期限は [link_host_api](../../design/net/link_host_api.md) (ここは要約)。LINK_PLAN §5-1 の 4 本を、GUI の協調 (`sys_halt` /
 `OP_WAIT` / `sys_yield` と共存する**非ブロッキング**) で確定し、第 5 の `host_write` を追加する
 (印刷 / CLIP PUT / PUT の本文送信用)。
 

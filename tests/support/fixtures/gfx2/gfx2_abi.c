@@ -146,7 +146,13 @@ static int probe(void)
     if (offsetof(GFX2_ConnectorInfo, mm_w) != 40) return 7;
     if (offsetof(GFX2_ConnectorInfo, mm_h) != 42) return 7;
     if (offsetof(GFX2_ConnectorInfo, preferred_mode_id) != 44) return 7;
-    if (offsetof(GFX2_ConnectorInfo, reserved) != 48) return 7;
+    if (offsetof(GFX2_ConnectorInfo, h_min_khz) != 48) return 7;
+    if (offsetof(GFX2_ConnectorInfo, h_max_khz) != 50) return 7;
+    if (offsetof(GFX2_ConnectorInfo, v_min_hz) != 52) return 7;
+    if (offsetof(GFX2_ConnectorInfo, v_max_hz) != 54) return 7;
+    if (offsetof(GFX2_ConnectorInfo, pixclk_max_khz) != 56) return 7;
+    if (offsetof(GFX2_ConnectorInfo, range_src) != 60) return 7;
+    if (offsetof(GFX2_ConnectorInfo, range_pad) != 61) return 7;
     if (sizeof(GFX2_ModeInfo) != 40) return 8;
     if (offsetof(GFX2_ModeInfo, id) != 0) return 8;
     if (offsetof(GFX2_ModeInfo, w) != 4) return 8;
@@ -160,7 +166,7 @@ static int probe(void)
     if (offsetof(GFX2_ModeInfo, flags) != 28) return 8;
     if (offsetof(GFX2_ModeInfo, source) != 32) return 8;
     if (offsetof(GFX2_ModeInfo, scaling) != 33) return 8;
-    if (offsetof(GFX2_ModeInfo, pad) != 34) return 8;
+    if (offsetof(GFX2_ModeInfo, conn_mask) != 34) return 8;
     if (offsetof(GFX2_ModeInfo, reserved) != 36) return 8;
     if (sizeof(((GFX2_HeadInfo *)0)->reserved) != 24) return 9;
     return 0;

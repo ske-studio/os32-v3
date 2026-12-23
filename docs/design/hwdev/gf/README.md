@@ -27,7 +27,7 @@ HAL に GF のレジスタ・ROM・recover token を出さない。
 S0 は PLL/PFB/旧 timing の完全復元ではなく PARTIAL/S1 未保証を保つ。無応答 MMIO/CPU 停止は既存の物理リセット手順へ戻す。
 ## 索引
 
-層1 の部品（[確定設計](../../../decisions/realhw/GF_FEAT1_DESIGN.md) §7 と追記）:
+層1 の部品（[層の契約](../../drivers/video/geforce/layers.md)）:
 
 - `sys/dev/video/geforce/master.c` — PCI Bus Master / latency (B0)
 - `sys/dev/video/geforce/instmem.c` — instance 確保・解放・アクセス (B1)

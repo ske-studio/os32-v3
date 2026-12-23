@@ -137,7 +137,7 @@ static int ext2_write_batch_transfer(Ext2Ctx *ctx, const void *buf, u32 size,
         return ret;
     }
     if (ext2_write_finish(ctx) != 0) return EXT2_ERR_IO;
-    if (ret == EXT2_ERR_IO && done == 0) return EXT2_ERR_IO;
+    if (ret < 0 && done == 0) return ret;
     return (int)done;
 }
 

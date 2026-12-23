@@ -75,6 +75,9 @@ filesystem:
       guest: /boot/kcg.mod
       tags: [core]
     # --- Paired FM/snd (also on FD) ---
+    - host: build/out/opna.mod
+      guest: /boot/opna.mod
+      tags: [core]
     - host: build/out/fm.mod
       guest: /boot/fm.mod
       tags: [core]

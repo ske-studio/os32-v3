@@ -663,6 +663,7 @@ static void geforce_init(void)
             gf_v2_inst.head[1] = (struct gf_v2_head){0};
         }
         geforce_v2_start();
+        if (ops) ops->linear_lut(ops->ctx);
 #endif
         return; /* gfx_init -> gfx_init_200 preserves the current scan. */
     }
@@ -838,7 +839,7 @@ static int geforce_clear_fronts(void)
     const struct gf4_test_ops *ops = gf_v2_disp();
     if (!ops || !ops->ctx || !ops->ctx->state) return OS32_ERR_IO;
     struct gf4_ctx *c = ops->ctx;
-    /* inherit_draw has matched each active head to an INDEX8 DRAW. */
+    /* inherit_draw has matched each active head to its own DRAW format. */
     for (u32 h = 0; h < GF4_HEADS; h++) {
         const struct gf4_head_image *im = &c->state->head[h];
         if (!im->enabled) continue;
@@ -861,6 +862,8 @@ static int geforce_child_defaults(void)
     geforce_palette_init();
 #ifdef OS32_GEFORCE_MODULE
     if (gf_v2_child_palette(initial_palette)) return OS32_ERR_IO;
+    const struct gf4_test_ops *ops = gf_v2_disp();
+    if (ops->linear_lut(ops->ctx)) return OS32_ERR_IO;
 #endif
     return 0;
 }

@@ -1,4 +1,5 @@
 #include "types.h"
+#include "lib/bootjson.h"
 #include "config.h"
 #include "memmap.h"
 #include "pgalloc.h"
@@ -113,6 +114,17 @@ int main(int argc, char **argv)
     CHECK(bootcfg_update("LANG", "JA", 0) < 0);
     CHECK(bootcfg_update("LANG", "j", 0) < 0);
     CHECK(bootcfg_update("LANG", "jpan", 0) < 0);
+    const char *modes[] = {"1024x768-32bpp@60", "640x480-16bpp", ""};
+    for (unsigned i = 0; i < 3; i++) {
+        CHECK(!bootcfg_update("GFXMODE", modes[i], 0));
+        CHECK(bootcfg_get("GFXMODE", out, sizeof(out)) == 1 && !kstrcmp(out,modes[i]));
+    }
+    unsigned w,h,bpp,hz;
+    CHECK(!bootjson_mode(modes[0], kstrlen(modes[0])-1, &w,&h,&bpp,&hz));
+    CHECK(bootcfg_update("GFXMODE","640x480-24bpp",0) < 0);
+    CHECK(bootcfg_update("GFXMODE","100x100-8bpp",0) < 0);
+    CHECK(bootcfg_update("GFXMODE","640x480-8bpp@300",0) < 0);
+    CHECK(bootcfg_update("GFXMODE","640x480-8bpp@",0) < 0);
     const char *bad[] = {"GUI=1", "{\"a\":1,}"};
     for (unsigned i = 0; i < sizeof(bad)/sizeof(*bad); i++) {
         load(bad[i]);

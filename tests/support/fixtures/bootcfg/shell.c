@@ -9,7 +9,15 @@ static char **args;
 static const char *key, *value;
 static int existing;
 
+static int asked;
 static const char *expected_launch;
+static int answer(void)
+{
+    asked++;
+    expected_launch = "/bin/gfxmodes.bin set 16";
+    result = 0;
+    return 'y';
+}
 int sh_exec_result(const char *line, int *kind, int *code)
 {
     if (!expected_launch || strcmp(line, expected_launch)) __builtin_trap();
@@ -66,7 +74,7 @@ static u32 tick(void) { return 0; }
 static int change(const char *path) { ++switched; return 0; }
 static void leave(int code) { sh_exit_flag = 1; sh_exit_code = code; }
 static KernelAPI api = {
-    .bootcfg_get = get, .bootcfg_update = save, .kprintf = print,
+    .kbd_getkey = answer, .bootcfg_get = get, .bootcfg_update = save, .kprintf = print,
     .sys_exit = leave, .sys_switch_shell = change, .kbd_peekkey = peek, .get_tick = tick,
 };
 KernelAPI *g_api = &api;
@@ -131,6 +139,10 @@ int main(void)
     expected_launch = "/bin/gfxmodes.bin test 16";
     CHECK(run(cmd_gfxmode, 3, test, 1, 1, 0, 0) && !expected_launch && !writes);
     CHECK(run(cmd_gfxmode, 2, test, 0, 2, 0, 0) && !writes);
+    for (int code = 12; code >= 10; code--) {
+        expected_launch = "/bin/gfxmodes.bin test 16";
+        CHECK(run(cmd_gfxmode, 3, test, code, 0, 0, 0) && !expected_launch && asked == (code == 10));
+    }
     gfx[1] = "bogus";
     CHECK(run(cmd_gfxmode, 2, gfx, 0, 2, 0, 0) && !writes);
     CHECK(run(cmd_gfxmode, 1, gfx, 0, 2, 0, 0) && !writes);

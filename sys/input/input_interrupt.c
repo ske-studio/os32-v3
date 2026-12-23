@@ -52,7 +52,8 @@ int input_interrupt_capture(const KbdPolicySnapshot *destination, u32 reason)
         interrupt_pending.command_gen = destination->command_gen;
         interrupt_pending.reason = reason;
     }
-    (void)input_display_restore_capture(destination->owner);
+    if (destination->owner == APP_ID_SHELL)
+        (void)input_display_restore_capture(destination->owner);
     irq_restore(irq);
     return 0;
 }

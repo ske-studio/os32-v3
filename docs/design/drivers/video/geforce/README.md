@@ -11,11 +11,13 @@ GUI/グラフィックコンソール→RAM CLIENT→`gfx_present/dirty`→`back
 
 ### 個別設計書
 
+- [layers](layers.md) — 層 1〜4 をまたぐ決まり (起動と停止の順・所有・投入)
 - [backend_geforce](backend_geforce.md)
 - [geforce_body](geforce_body.md)
 - [geforce_module](geforce_module.md)
 - [geforce_platform](geforce_platform.md)
 - [gf_present](gf_present.md)
+- [gf_v2_enum](gf_v2_enum.md)
 
 - [gf_wc](gf_wc.md)
 

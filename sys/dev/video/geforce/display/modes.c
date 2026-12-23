@@ -405,7 +405,8 @@ i32 gf4_detect(struct gf4_ctx *c,u32 dl)
             } else {
                 t=&e.timing[next_timing(&e,used,tv)];
             }
-            if (tv ? !tv_timing_fits(t,tv_norm) : !timing_fits(t,&e)) {
+            bool fallback=t==&gf4_default_timing;
+            if (tv ? !tv_timing_fits(t,tv_norm) : !fallback && !timing_fits(t,&e)) {
                 reject_timing((u8)connector,t,-1,"timing/range",GF4_ERANGE);
                 continue;
             }
@@ -423,8 +424,11 @@ i32 gf4_detect(struct gf4_ctx *c,u32 dl)
                 }
                 bool duplicate=false;
                 for (u32 i=0;i<n;i++) if (c->state->mode_connector[i]==connector &&
-                    c->state->modes[i].fmt==m.fmt && timing_equal(&c->state->modes[i].t,t))
+                    c->state->modes[i].fmt==m.fmt && timing_equal(&c->state->modes[i].t,t)) {
+                    if (fallback) pinned[i]=true;
                     duplicate=true;
+                    break;
+                }
                 if (duplicate) continue;
                 rc=candidate_pll(c,(u8)connector,&m);
                 if (rc) {
@@ -433,7 +437,7 @@ i32 gf4_detect(struct gf4_ctx *c,u32 dl)
                     goto fail;
                 }
                 surviving=true;
-                rc=mode_append(c,(u8)connector,m,first,pinned,&n,&truncated);
+                rc=mode_append(c,(u8)connector,m,first || fallback,pinned,&n,&truncated);
                 if (rc) goto fail;
             }
             if (surviving) first=false;

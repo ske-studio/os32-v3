@@ -123,6 +123,13 @@ int main(void)
     if (gfx2_mode_get(0, 0, GFX2_FMT_RGB565, 0, &m) || m.id != 8 ||
         gfx2_v1_enum_head(&v1, 0, &h) || h.w != 640 || h.h != 480 ||
         h.fmt_scanout != ((1u << GFX2_FMT_INDEX8) | (1u << GFX2_FMT_RGB565))) return 9;
+    if (c.range_src!=GFX2_RANGE_DEVICE || m.conn_mask!=1 || m.refresh_mhz) return 14;
+    modes[0].pixclk_khz=25175;
+    modes[0].htotal=800; modes[0].vtotal=525;
+    if (gfx2_mode_get(0,0,1,0,&m) || m.refresh_mhz!=59940 || m.hsync_khz10!=314) return 14;
+    modes[0].height=400; modes[0].vtotal=449;
+    if (gfx2_mode_get(0,0,1,0,&m) || m.refresh_mhz!=70086 ||
+        m.htotal!=800 || m.vtotal!=449 || m.pixclk_khz!=25175) return 14;
     if (check_edid()) return 13;
     return check_native_modes();
 }

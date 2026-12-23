@@ -42,6 +42,7 @@ u32 pgalloc_alloc_phys(u32 owner_id, int n)
 int pgalloc_free_n_owner(u32 who, u32 pfn, int n) { return 0; }
 int vfs_open(const char *path, int mode) { return -1; }
 void vfs_close(int fd) {}
+int opna_module_need(void) { return 0; }
 int opna_kernel_init(void *state, unsigned bytes, u8 *ram, unsigned size, unsigned *level)
 {
     return 0;

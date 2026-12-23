@@ -142,6 +142,12 @@ unsafe extern "C" fn gui(op: u32, arg: u32) -> i32 {
 }
 
 #[no_mangle]
+unsafe extern "C" fn gx_index_colors(_: *mut GX, _: u32, _: u32, _: *const u32) -> i32 {
+    -1 // INDEX8 must never install a private palette.
+}
+#[no_mangle]
+unsafe extern "C" fn gx_close(_: *mut *mut GX) -> i32 { 0 }
+#[no_mangle]
 unsafe extern "C" fn gfx2_draw_attach(a: u32, out: *mut *mut GX) -> i32 {
     record(100);
     slot().add(GUI_SLOT_RESP_OFF).write_bytes(0, 12);

@@ -1,4 +1,4 @@
-/* Boot-only module transactions. Internal exports remain separate from KAPI. */
+/* Module transactions outside IRQ and exception handlers. Internal exports remain separate from KAPI. */
 #ifndef MODULE_RUNTIME_H
 #define MODULE_RUNTIME_H
 
@@ -60,7 +60,7 @@ static inline int module_text_contains(const struct module_record *record, u32 a
 
 extern struct module_record module_records[MODULE_RECORD_CAP];
 
-/* Normal boot context only. No SERVICES_READY unload/reload API.
+/* Normal context only. After boot only loading is supported, no unload/reload.
  * load reserves a record before opening/allocating. After reservation *out is
  * set even on failure for diagnostics; an ABSENT record's owner is retired.
  * No request, name/table or prefix pointers survive load. */

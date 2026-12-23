@@ -36,6 +36,7 @@ int gfx2_mode_set(u32 index, u32 head, u32 conn_mask, u32 mode_id, u32 sid)
     rc = connectors_ok(a, head, conn_mask);
     if (rc) return rc;
     if (gfx2_mode_find(a, head, mode_id, &mode)) return OS32_ERR_INVAL;
+    if (mode.conn_mask && !(mode.conn_mask & conn_mask)) return OS32_ERR_INVAL;
     s = gfx2_surf_get(sid, caller.owner, &rc);
     if (!s) return rc;
     if (mode.fmt == GFX2_FMT_PLANAR4 && a->state == GFX2_AD_OK) {

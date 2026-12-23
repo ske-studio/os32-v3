@@ -127,15 +127,21 @@
     "GFX2_ConnectorInfo": [
       "clone_mask",
       "edid_blocks",
+      "h_max_khz",
+      "h_min_khz",
       "id",
       "mm_h",
       "mm_w",
       "monitor_name",
+      "pixclk_max_khz",
       "possible_heads",
       "preferred_mode_id",
-      "reserved",
+      "range_pad",
+      "range_src",
       "status",
-      "type"
+      "type",
+      "v_max_hz",
+      "v_min_hz"
     ],
     "GFX2_ExtCaps": [
       "exact",
@@ -164,13 +170,13 @@
       "y"
     ],
     "GFX2_ModeInfo": [
+      "conn_mask",
       "flags",
       "fmt",
       "h",
       "hsync_khz10",
       "htotal",
       "id",
-      "pad",
       "pixclk_khz",
       "refresh_mhz",
       "reserved",
@@ -841,6 +847,7 @@
       "sys_chdir",
       "sys_close",
       "sys_exit",
+      "sys_fs_info",
       "sys_fstat",
       "sys_get_build_info",
       "sys_get_mem_kb",
@@ -994,6 +1001,14 @@
       "nfunc",
       "text_pages",
       "version"
+    ],
+    "OS32_FsInfo": [
+      "block_size",
+      "dev",
+      "free_blocks",
+      "prefix",
+      "size",
+      "total_blocks"
     ],
     "OS32_LeaseResult": [
       "count",
@@ -1339,9 +1354,12 @@
       "dac_bits",
       "format",
       "height",
+      "htotal",
       "hw_mode",
       "pitch",
+      "pixclk_khz",
       "reserved",
+      "vtotal",
       "width"
     ],
     "struct GfxScanout": [
@@ -1782,6 +1800,7 @@
     ],
     "struct gf4_data_ops": [
       "edid_modes",
+      "edid_range",
       "size",
       "tv_modes",
       "tv_state",
@@ -1930,6 +1949,7 @@
       "flip",
       "gamma",
       "last_rc",
+      "linear_lut",
       "modes",
       "palette_set",
       "scan_discard",
@@ -2708,6 +2728,13 @@
       "pitch",
       "planes",
       "width"
+    ],
+    "struct gfx_monitor_range": [
+      "h_max_khz",
+      "h_min_khz",
+      "pixclk_max_khz",
+      "v_max_hz",
+      "v_min_hz"
     ],
     "struct hwdev_core_api": [
       "abi",

@@ -94,7 +94,7 @@ KernelAPI v39 → v68 (関数表の容量 300、実装 240、データ欄は v63
 (画面を見ない条件で受け入れ、目視は残件)。カーネル層の修正: WM の文脈の KAPI 出力ポインタ検査、VFS の FD の失効、SHM 帯とカーネルスタックの重なり、
 Cirrus のリニア窓をデバイス窓の帯 (0xFE000000〜) へ。道具: 検査の 3 段、変異試験の写しの木、CI の本体ビルド、`np21w_ctl.py`。
 v3 に先行して着地したもの: 結線の土台 (HAL_WIRING)、PCM CS4231、KHEAP の切り直し、デバイス窓の帯。
-リリースノートは `docs/RELEASE_v2.1.md`、実機の判定は `docs/archive/realhw_v21/CHECKLIST_2026-09-26.md`。
+リリースノートは `docs/RELEASE_v2.1.md`、実機の判定は os32 リポジトリの `docs/archive/realhw_v21/CHECKLIST_2026-09-26.md` (ここには無い)。
 
 ### v3 (2026-09-17 計画 → 09-30 方針確定 → os32-v3 へ fork)
 

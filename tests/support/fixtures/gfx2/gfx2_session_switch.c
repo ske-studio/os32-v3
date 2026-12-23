@@ -20,7 +20,7 @@ enum { FRAME_BYTES = 640 * 480, HEAP_BYTES = 192 * 1024 };
 static u8 draw[FRAME_BYTES] __attribute__((aligned(PAGE_SIZE)));
 #ifdef GF_HANDOFF
 static u8 scan[FRAME_BYTES * 8];
-static u8 scratch[FRAME_BYTES * 10 + PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+static u8 scratch[FRAME_BYTES * (HANDOFF_CASE == 16 ? 32 : 16) + PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 #else
 static u8 scan[FRAME_BYTES];
 static u8 scratch[FRAME_BYTES * 2 + 2 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
@@ -326,7 +326,12 @@ void gfx_policy_reeval(void) {}
 int con_sink_is_enabled(void) { return gui; }
 int res_owner_get(void) { return owner; }
 void res_owner_set(int id) { owner = id; }
+#if CASE == 10
+#include "sys/input/input_context.h"
+volatile u32 kctx_irq_depth, kctx_exc_depth;
+#else
 int input_display_restore_lock(unsigned *flags) { *flags = 0; return 0; }
+#endif
 #ifdef GFX2_PACKED_CORE
 volatile int ring3_in_syscall, ring3_wm_depth;
 int ring3_call_from_user(void) { return ring3_in_syscall && !ring3_wm_depth; }
@@ -789,7 +794,7 @@ static void setup(unsigned bytes)
     gfx2_adapters[1].index = 1;
     gfx2_adapters[1].kind = GFX2_KIND_PC98;
 #endif
-    appslot_gui_registration(1);
+    if (CASE != 10) appslot_gui_registration(1);
     u32 a, gen;
     u32 parent_mode = CASE == 22 ? GFX2_ENTER_BUILTIN : 0;
 #if CASE >= 35
@@ -818,7 +823,7 @@ static void setup(unsigned bytes)
         provider.v1->modes = &builtin;
         prefer_alternate = 1;
     }
-    check(!gfx_enter_for(APP_ID_SHELL, parent_mode, &a, &gen), "parent start");
+    if (CASE != 10) check(!gfx_enter_for(APP_ID_SHELL, parent_mode, &a, &gen), "parent start");
     AppSlot *child = appslot_at(APP_ID_MIN);
     child->state = APP_STATE_RUNNING;
     child->cpl3 = child->gui = 1;
@@ -886,6 +891,23 @@ static void check_bound_modeset(void)
 void _start(void)
 {
     setup(CASE == 1 ? FRAME_BYTES : 5 * PAGE_SIZE);
+#if CASE == 10
+    gui = 0;
+    AppSlot *child = appslot_at(APP_ID_MIN);
+    child->gui = 0;
+    owner = APP_ID_MIN;
+    appslot_switch_to(owner);
+    u32 a, gen;
+    check(!gfx_enter_for(owner, 0, &a, &gen) && gfx_is_started(), "CUI child start");
+    KbdPolicySnapshot dst = {.owner = owner, .exec_gen = child->exec_gen};
+    check(!input_interrupt_capture(&dst, KBD_POLICY_ACTION_INTERRUPT) &&
+          !input_display_restore_drain(), "CUI child interrupt drain");
+    check(!gfx_exit_stop(owner, child->exec_gen), "CUI child exit stop");
+    appslot_gfx_owner_exit(owner);
+    check(!gfx_is_started() && appslot_gfx_owner() == APP_ID_SHELL &&
+          stop_calls == 1 && !devres_current(), "CUI child interrupt stops display");
+    passed();
+#endif
 #if CASE == 35
     u32 sid, again;
     check(!gfx2_screen_surface(0, 0, GFX2_ROLE_DRAW, &sid) && binds == 1, "parent bind");

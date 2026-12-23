@@ -66,6 +66,8 @@ common = [
 common = [
   "lib/crc32_core.inc",
   "sdk/include/os32",
+  "sys/fs/ext2/ext2.h",
+  "sys/fs/ext2/ext2_layout.h",
   "sys/fs/vfs.c",
   "sys/fs/vfs.h",
   "sys/fs/vfs_device.h",
@@ -87,6 +89,7 @@ common = [
   "tests/support/fixtures/input_policy/entry.S",
   "tests/support/fixtures/vfs_mount_route.c",
   "tests/support/product.py",
+  "userland/system/ext2_need.h",
   "userland/system/hsync.c",
   "userland/system/hsync_bootold.inc",
   "userland/system/hsync_fep.inc",

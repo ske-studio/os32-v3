@@ -100,7 +100,7 @@ C_COMMON_HOOKS_ABSENT = $(foreach h,$(EXEC_HOOKS),$(if $(filter 0,$(HOOK_$(h))),
 ### 3-4. CPU・配置の 2 組
 
 - 移行元 `arch/x86/exec_cache.h`・`arch/ppc/exec_cache.h` → `arch_exec_cache.h` (契約の固定名)。読む側 (`sys/kern/exec/exec.c`、`sys/arch/ppc/syscall_code.c`・`exec_cache.c`) の include を替える。x86 は `arch_exec_publish` をマクロで与えるので、`sys/include/exec_arch.h` には**宣言を足さず**、註だけ足す (「`arch_exec_cache.h` が `arch_exec_publish(dst, bytes)` を関数かマクロで与える: 書いた命令を実行に公開する」)。`sys/kern/exec/exec.c` の include は今の位置 (`exec_arch.h` の後) のまま。
-- 移行元 `arch/x86/exec_kapi.h`・`arch/ppc/exec_kapi.h` → `arch_exec_kapi.h`。`exec_kapi_table()` の名前は変えない (読む側の変更を include の 1 行に留める)。契約の註は `arch_exec_kapi.h` 自身に書く (x86 が `static inline` なので `include/` に extern の宣言は置けない)。`ppc_kapi_wait_once` は契約ではないので、宣言を `sys/arch/ppc/exec_kapi.c` の定義の直前へ移す (読むのは生成された KAPI の wrapper の `extern` だけ)。2026-11-28 から中立名 `arch_kapi_wait_once` として `arch_exec_kapi.h` が宣言し、生成された wrapper がそれを読む (PPC_PRODUCT_LINK_LAYERS_DESIGN の段 D2)。`arch/README.md` の契約の表に 2 行足す。
+- 移行元 `arch/x86/exec_kapi.h`・`arch/ppc/exec_kapi.h` → `arch_exec_kapi.h`。`exec_kapi_table()` の名前は変えない (読む側の変更を include の 1 行に留める)。契約の註は `arch_exec_kapi.h` 自身に書く (x86 が `static inline` なので `include/` に extern の宣言は置けない)。`ppc_kapi_wait_once` は契約ではないので、宣言を `sys/arch/ppc/exec_kapi.c` の定義の直前へ移す (読むのは生成された KAPI の wrapper の `extern` だけ)。2026-11-28 から中立名 `arch_kapi_wait_once` として `arch_exec_kapi.h` が宣言し、生成された wrapper がそれを読む。`arch/README.md` の契約の表に 2 行足す。
 - `sys/arch/ppc/exec_selftest.c`・`exec_context.c`・`exec_entry.c` と `arch_exec_*.h` は既に契約の実装なので触らない。
 
 ## 4. 確かめ

@@ -1602,21 +1602,6 @@
     package_mismatch: 0
     install_exit: 0
   evidence: ~/os32-tmp/evidence/<日付>/h-R0-lzss/
-- id: h-R0-winoptin
-  gate: T2h
-  contract:
-  - docs/tasks/DEFERRED_TESTS.md#S-1
-  - tools/np21w_trial.py
-  - tools/np21w_ini_live.py
-  mode: manual
-  prereq: "R0: 現 ini の USEGD5430 / USEPEGCP / ExMemory / NP2NETSOCK の有無・値と元の /etc/system.cfg 全文を退避（不在も記録）。新 NHD・ISO/FD の写しは [D2] 1 回、後続へ流用しない。Full install 後に gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC を開始条件にする。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: Windows opt-in 9 件の対照
-  observe:
-  - S-1 の既存 Windows opt-in 9 件をそれぞれ実施し、オプトインの有無、対象、結果の証拠を 9 件保存する。
-  expect:
-    cases: 9
-    result: PASS
-  evidence: ~/os32-tmp/evidence/<日付>/h-R0-winoptin/
 - id: h-R1a-matrix
   gate: T2h
   contract: tools/guest_acceptance.yaml

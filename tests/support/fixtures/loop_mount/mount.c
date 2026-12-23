@@ -285,6 +285,28 @@ int probe(void)
         file[3] = value[4] = '0' + i;
         if (vfs_write(file, value, sizeof(value)) < 0) return 7;
     }
+    OS32_FsInfo info;
+    struct { OS32_FsInfo value; u32 guard; } extended = {.guard = 0xfeed};
+    if (vfs_fs_info(NULL, 0, NULL, sizeof(info)) != VFS_ERR_INVAL ||
+        vfs_fs_info(NULL, 0, &info, sizeof(info) - 1) != VFS_ERR_INVAL ||
+        vfs_fs_info(NULL, 0, &extended.value, sizeof(extended)) ||
+        extended.value.size != sizeof(info) || extended.guard != 0xfeed) return 49;
+    for (int i = 0; i < 6; i++)
+        if (vfs_fs_info(NULL, i, &info, sizeof(info)) || !info.dev[0]) return 45;
+    if (vfs_fs_info(NULL, 6, &info, sizeof(info)) != VFS_ERR_NOTFOUND ||
+        vfs_fs_info("/cd", 0, &info, sizeof(info)) || info.free_blocks ||
+        vfs_fs_info("/lo0/fill", 0, &info, sizeof(info)) || kstrcmp(info.dev, "lo0") ||
+        info.block_size != 1024 || info.total_blocks <= info.free_blocks) return 46;
+    static u8 fill[100 * 1024];
+    int out = vfs_open("/lo0/fill", O_CREAT | O_WRONLY);
+    u32 free_before = info.free_blocks;
+    if (vfs_write_fd(out, fill, sizeof(fill)) != sizeof(fill) ||
+        vfs_fs_info("/lo0", 0, &info, sizeof(info)) ||
+        free_before - info.free_blocks != 101) return 47;
+    int part = vfs_write_fd(out, fill, sizeof(fill));
+    if (part <= 0 || part >= (int)sizeof(fill) ||
+        vfs_write_fd(out, fill, 1) != VFS_ERR_NOSPC) return 48;
+    vfs_close(out);
     int low_heap_rc = low_heap_writes();
     if (low_heap_rc) return low_heap_rc;
     for (int i = 0; i < 4; i++) {

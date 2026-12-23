@@ -65,7 +65,7 @@ int gx_draw_band(GX *g, struct gx_band b)
     }
     int convert = ext ? ext->code==GFX2_EXT_COMPOSITE : b.src && b.dst;
     if (convert && (b.desc[0].fmt == GFX2_FMT_INDEX8 || d.fmt == GFX2_FMT_INDEX8)) {
-        int rc = gx_palette_read(g, palette, &b.colors);
+        int rc = gx_index_palette(g, d.fmt, palette, &b.colors);
         if (rc) return rc;
     }
     return gx_run_band(g, &b);

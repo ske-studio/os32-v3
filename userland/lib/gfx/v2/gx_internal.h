@@ -32,6 +32,7 @@ struct GX {
     u32 candidate, pending_candidate;
     int closed;
     struct pc98_state *pc98;
+    u32 *index_rgb;
 };
 #define GX_CALL(g, name, ...) ((g)->wm ? (g)->wm->name(__VA_ARGS__) : (g)->api->gfx2_##name(__VA_ARGS__))
 int gx_enter_wm(const WmGfx *ops,u32 mode,GX **out);
@@ -68,6 +69,12 @@ int gx_ext_fallback(GX *g, const GFX2_ExtHeader *cmd);
 int gx_sync(GX *g);
 int gx_enqueue(GX *g,GFX2_Op op,const void *input,u32 bytes);
 int gx_rect_valid(GXRect r);
+int gx_index_colors(GX *g, u32 first, u32 n, const u32 *rgb);
+int gx_index_palette(GX *g, u32 dst_fmt, u32 *rgb, u32 *n);
+static inline u32 gx_transfer_fmt(GXSurface *s)
+{
+    return s->screen ? s->gx->owner->session.transfer_fmt : s->desc.fmt;
+}
 int gx_palette_read(GX *g, u32 *rgb, u32 *count);
 int gx_row_open(GX *g, int w, u32 fmt, GXSurface **surface, u8 **pixels);
 int gx_row_close(GXSurface *s);

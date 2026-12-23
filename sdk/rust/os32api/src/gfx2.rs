@@ -164,7 +164,7 @@ pub struct GFX2_ModeInfo {
     pub flags: u32,
     pub source: u8,
     pub scaling: u8,
-    pub pad: u16,
+    pub conn_mask: u16,
     pub reserved: u32,
 }
 

@@ -12,17 +12,20 @@ from tests.support.media import Failure, main
 from tools.ops.kernel_includes import include_flags
 
 
-def verify(config):
+def run_probe(*flags):
     gcc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "hsync-copy"
-        subprocess.run([gcc, "-ffreestanding", "-nostdlib", "-static", "-fno-pie",
+        subprocess.run([gcc, *flags, "-ffreestanding", "-nostdlib", "-static", "-fno-pie",
                         "-fno-stack-protector", "-std=gnu11", "-O2", "-ffunction-sections",
                         "-fdata-sections", "-Wl,--gc-sections", "-D__cdecl=", "-I.",
                         *include_flags(ROOT), "tests/support/fixtures/hsync_samesize/copy.c",
                         "sys/kern/kprintf.c", "sys/kern/kprintf_attr.c", "-o", exe], check=True)
-        output = subprocess.check_output(["qemu-i386", exe], text=True)
+        return subprocess.check_output(["qemu-i386", exe], text=True)
 
+
+def verify(config):
+    output = run_probe()
     copies, *comparisons = output.split("compare-case ")
     cases = copies.split("case ")[1:]
     if len(cases) != 4:

@@ -229,6 +229,7 @@ int  vfs_umount_checked(const char *prefix);
 int  vfs_dev_mount_count(int drive);
 int  vfs_is_mounted(const char *prefix);
 const char *vfs_fstype(const char *prefix);
+int vfs_fs_info(const char *path, u32 index, OS32_FsInfo *out, u32 size);
 const char *vfs_devname(const char *prefix);
 
 /* ディレクトリ操作 */

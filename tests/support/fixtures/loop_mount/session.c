@@ -1,4 +1,4 @@
-/* Run the foreground LAN lifecycle against an in-memory RPC peer. */
+/* Run the foreground UART lifecycle against an in-memory RPC peer. */
 #include "serialfs/serialfs.h"
 #include "serialfs/sfs_lan.h"
 #include "sys/net/nic.h"
@@ -7,19 +7,31 @@
 #include "ext2.h"
 
 int port_is_initialized(void) { return 1; }
-int sysconfig_get_int(const char *path, const char *key, int def) { return 1; }
+int sysconfig_get_int(const char *path, const char *key, int def) { return 0; }
 int sysconfig_get_str(const char *path, const char *key, char *out, int cap)
 {
     out[0] = 0;
     return 0;
 }
-int lan_module_session_acquire(void) { return 1; }
-void lan_module_session_release(void) {}
-enum NetRxState net_rx_state(void) { return NET_RX_READY; }
+int port_get_status(u32 *mode, u32 *baud, u32 *fifo) { *baud = 115200; return 0; }
+void port_gate_set(int on) {}
+u32 port_hold_take(u8 *buf, u32 max) { return 0; }
+u32 port_hold_dropped(void) { return 0; }
+int sfs_client_quiesce(SfsClient *c, u32 quiet, u32 max) { return 1; }
+const SfsIo sfs_link_io = {0};
+const struct SfsBulkOps sfs_bulk_ops = {0};
+int sfs_link_describe(void *ctx, struct SfsTransportInfo *out) { __builtin_trap(); }
+void sfs_link_poll(void) { __builtin_trap(); }
+int sfs_persistent_start(const struct SfsPersistentConfig *cfg) { __builtin_trap(); }
+int serialfs_session_begin(void) { __builtin_trap(); }
+int idle_work_register(void (*fn)(void)) { __builtin_trap(); }
+int net_start(const char *name, const u8 peer[6]) { __builtin_trap(); }
+void net_unbind(void) { __builtin_trap(); }
 
 void sfs_client_init(SfsClient *c, const SfsIo *io, void *ctx, u32 baud)
 {
     kmemset(c, 0, sizeof(*c));
+    c->max_payload = SFS_MAX_PAYLOAD;
     c->io = io;
     c->ctx = ctx;
 }
@@ -77,8 +89,10 @@ int sfs_client_call(SfsClient *c, u8 type, const u8 *pl, u16 len,
 
 int probe_session(void)
 {
+    OS32_FsInfo info;
     u8 sector[512];
     if (serialfs_init() || sfs_session_fg.begin() ||
+        vfs_fs_info("/host", 0, &info, sizeof(info)) || info.total_blocks ||
         loop_dev_attach("/host/a.img", 0) ||
         loop_dev_read_lba(0, 0, 1, sector) ||
         loop_dev_write_lba(0, 0, 1, sector)) return 22;
@@ -101,8 +115,3 @@ int probe_session(void)
         vfs_mount("/lo0", "lo0", "ext2") || shell_loop_remove()) return 31;
     return sfs_session_fg.end(0) ? 25 : 0;
 }
-
-const SfsIo sfs_lan_io = {0};
-void sfs_lan_init(SfsLan *lan, const SfsLanNic *nic, const SfsIo *clock, void *ctx) {}
-void sfs_lan_reset(SfsLan *lan) {}
-int sfs_lan_set_peer(SfsLan *lan, const char *mac) { return 0; }

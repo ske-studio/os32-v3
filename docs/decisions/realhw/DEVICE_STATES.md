@@ -29,5 +29,5 @@
 - 核の将来の DMA lease: `owner/session/generation, phys, len, align, addr_bits, boundary, active, quarantined`。準備済みの buffer だけを plan から参照し、BM の許可は専用の capability。GF の BM 禁止はこれと独立に永久に維持する。
 - DMA を止められなければ FAILED に固定し、buffer と部品を boot の寿命で隔離する。BM bit=0 だけで未完了の転送が消えたとは認めない。IRQ も共有 PIC 線の一括 mask だけで停止の証明にしない。
 - 時間は tick の差分と独立の poll/step 上限で測る。バスアクセス自体が帰らない場合はソフトで救えず、立会いの物理復帰 ([REALHW_RECOVER_DESIGN.md](REALHW_RECOVER_DESIGN.md) §6)。媒体の破壊は COLD でも戻らないと結果に区別する。
-- 持ち主の取り合い: v1 は「既に停止・非所有」の装置だけを claim でき、root IDE・LAN/SerialFS・表示ドライバの所有中や未分類は拒否する ([HWDEV_DESIGN.md](HWDEV_DESIGN.md) §4)。動的な登録と重複の仲裁 (registry 本体)、ドライバからの引渡し (停止/排出 → 所有世代の更新 → 試行 → 停止確認 → ドライバ再初期化) は、最初の BM 装置の設計で決める。
+- 持ち主の取り合い: v1 は「既に停止・非所有」の装置だけを claim でき、root IDE・LAN/SerialFS・表示ドライバの所有中や未分類は拒否する ([hwdev の owner](../../design/hwdev/README.md#owner))。動的な登録と重複の仲裁 (registry 本体)、ドライバからの引渡し (停止/排出 → 所有世代の更新 → 試行 → 停止確認 → ドライバ再初期化) は、最初の BM 装置の設計で決める。
 - 将来の DMA RAM は装置別に明示した上限で事前に予約し、確保に失敗したら書込み 0。停止できずに隔離した分も 32MB の中で数える。

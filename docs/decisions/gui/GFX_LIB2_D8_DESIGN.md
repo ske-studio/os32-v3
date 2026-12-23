@@ -915,7 +915,7 @@ M2・R1 の枝番ごとに触る既存の検査と、その固定。差分から
 詳細1〜3 から M2 に送られた物の受け皿は次の所。
 - 詳細1 §4・§5 の W と C の行のうち gui_call と WM の handler を通す部分（op 26・27・4・82、他人の窓の拒否、交換の前に旧 S を落とさない事）→ M2a-2・M2a-3 の gfx2_wm_bind・gfx2_wm_commit。「rows の成功だけで issued を消す」の変異 → M2a-3。
 - 詳細1 §5・詳細2 §5 の WM の lease の交換と通知（成功の前の公開・通知の変異）→ M2b-2 の gfx2_wm_lease。通知は kernel が送らず、欄31 が 0 を返した後の WM。
-- 詳細2 §5 の「WM の COMMIT・SCROLL の全体を WM の入口から通す」→ M2a-3 と M2-統合のゲスト。
+- 詳細2 が送った、WM の COMMIT・SCROLL の全体を WM の入口から通す受入→ M2a-3 と M2-統合のゲスト。
 - 詳細1 §5 の持越し GFX2-L0-MODE-STALE（SDK の旧 screen と借用 GX）→ M2-準。GFX2-L0-PIXEL-GOLDEN → M2c-2。GFX2-K0B-WM-MUTATIONS → M2b-1。
 - 詳細1 §2.3 のラスタ色の後継 → §3 の「ライブラリ固有の後継」と M2c-2。
 - 詳細1 の末尾の「後で削る候補」の raw の親の退避と復元 → R1-4。

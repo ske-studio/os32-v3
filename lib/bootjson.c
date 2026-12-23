@@ -2,6 +2,8 @@
 #include "corejson/core_json.h"
 #include "kstring.h"
 
+extern int bootjson_mode(const char *, unsigned, unsigned *, unsigned *, unsigned *, unsigned *);
+
 enum boot_kind bootjson_kind(const char *key)
 {
     static const char *const flags[] = {
@@ -15,12 +17,17 @@ enum boot_kind bootjson_kind(const char *key)
     if (!kstrcmp(key, "GFXDIAG")) return DIAG_NAME;
     if (!kstrcmp(key, "SFS_LAN_PEER")) return PEER;
     if (!kstrcmp(key, "LANG")) return LANGUAGE;
+    if (!kstrcmp(key, "GFXMODE")) return GFX_MODE;
     return UNKNOWN_KEY;
 }
 
 static bool valid(enum boot_kind kind, const char *s, unsigned n)
 {
     if (kind == UNKNOWN_KEY) return false;
+    if (kind == GFX_MODE) {
+        unsigned w, h, bpp, hz;
+        return !n || bootjson_mode(s,n,&w,&h,&bpp,&hz);
+    }
     if (kind == FLAG) return n == 1 && (*s == '0' || *s == '1');
     if (kind == SECONDS) {
         unsigned v = 0;

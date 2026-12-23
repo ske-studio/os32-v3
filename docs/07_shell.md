@@ -1,5 +1,7 @@
 ## 第7部 シェル (外部プログラム)
 
+一覧・補完・ワイルドカードには直下のマウント点も出る。`cp -r` は再帰中に別のマウントを飛ばす。`find`・`du`・`tar` は中に入るため、`du -s /` の合計と所要時間が変わる。
+
 OS32カーネルは内蔵シェルを持たず、起動時に外部プログラム `userland/shell.bin` を実行してシステム制御を引き渡します。各種コマンドや入力機能はすべてこのシェルプログラムがKernelAPIを介して提供します。
 
 ### §7-1 コマンド一覧
@@ -27,7 +29,7 @@ OS32カーネルは内蔵シェルを持たず、起動時に外部プログラ�
 |---------|------|------|
 | `mem` / `heap`| `mem` | システム・常駐ヒープの実測と定数地図、アプリ実測 (CPL0 は ID 2–5、CPL3 は自己のみ)。詳細は [mem.1](manpages/mem.1) |
 | `reboot` | `reboot` | システム再起動 |
-| `dev` / `df` | `dev` | ブロック・キャラクタデバイス一覧 |
+| `lsblk` / `dev` | `lsblk` | ブロック・キャラクタデバイス一覧 |
 | `ide` | `ide [0-3]` | IDEドライブのCH/S・LBA情報 |
 | `format` | `format DRIVE [SECTORS]`。DRIVE は内蔵 0〜3、loop lo0〜lo3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。SECTORS は正の 32 ビット符号なし十進数、省略時 2880。不正な引数は使い方を表示して書き込み前に戻る | HD は書込み許可のある端末で、対象の全マウントを解除して実行する。既存の OS32 区画先頭に ext2 を作る (区画が無ければ断る。長さは区画長と群上限で頭打ち)。loop は losetup で装着した像に作る。対象がマウント中なら EXT2_ERR_BUSY (-17) を表示し、シェル終了値は 1。 |
 | `hdprep` | `hdprep [DRIVE] [MB]`。DRIVE は内蔵 0〜3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。MB は 8〜256 MiB、既定 256。1 語の拡張番号 `hdN` もドライブ指定で容量は既定。1 語の `1` は hd1 に 256 MiB、`032` は既定の HDD に 32 MiB を要求する | HDD に ext2 の一時置き場を作る。ドライブを省くと PC-98 は hd0、PowerMac は ATA unit 0〜3 中の HDD 1 台を自動選択。対象と範囲を見て `yes` で進む。詳しくは `help hdprep`。 |
@@ -117,7 +119,7 @@ CTRL+STOP・fault は既存の owner 回収から退場する。
 | `rshell` | `rshell` | リモートシェルモード開始 (ESCで終了) |
 | `send` | `send TEXT...` | RS-232C文字列送信 |
 | `hotdeploy` | `hotdeploy [PATH LEN CRC32]` | ステージング領域の内容をファイル化 (引数なしで領域の番地を報告)。ホスト側は `tools/hotdeploy.py` から使う |
-| `sfs` | `sfs run COMMAND...` / `sfs lan on\|off\|peer MAC\|peer auto` | **常駐シェルだけ**。ホストが rshell へ送った 1 行が丸ごと `sfs run ...` のときだけ `/host` を開いて COMMAND を走らせる。既定のシリアルは `tools/rshell_serial.py --serve-host <dir>`、出力は終了時の LOG/EXIT フレーム。`sfs lan on` で次回から 82557 の LAN を使う (`--sfs-lan` と別途 `lanfs_host.py`)。LAN の出力・開始行・exit はシリアルへ直接送る。`sfs lan peer MAC` で相手を固定、`peer auto` で解除。詳細は `man sfs` |
+| `sfs` | `sfs run COMMAND...` / `sfs lan on\|off\|peer MAC\|peer auto` | 常駐シェルの rshell から 1 行で実行する。シリアルでは実行中だけ /host が付く。PC-98 の LAN は on/off の次の起動から切り替わり、on 直後のシリアル経由の `sfs run` でも常駐を始める。ホストの道具を先に更新する。詳細は `man sfs` |
 | `recv` | `recv [host:PATH [LOCAL]]` | ファイル受信 (SerialFS または旧プロトコル) |
 | `push` | `push LOCAL host:PATH` | SerialFS 経由でホストへファイル送信 |
 | `tvdump` | `tvdump` | テキストVRAMダンプをシリアル送信 |
@@ -139,7 +141,7 @@ CTRL+STOP・fault は既存の owner 回収から退場する。
 | `export` | `export VAR=VALUE` | 環境変数の設定 |
 
 **エイリアス**: `cls`→`clear`、`uname`→`ver`、`.`→`source`、`cat2`→`cat`、
-`heap`→`mem`、`df`→`dev`。
+`heap`→`mem`、`dev`→`lsblk`。
 
 ### §7-2 プログラム実行とPATH探索
 
@@ -153,13 +155,44 @@ CTRL+STOP・fault は既存の owner 回収から退場する。
 - 起動時に `/etc/profile` → `$HOME/.profile` の順で自動読み込み (環境変数・PATHの初期設定用)
 - `*` や `?` などの簡単なワイルドカードもサポート
 
+`df [-k] [PATH]` はマウント別の容量と空きを表示する。起動 FD には入らない。
+
 **外部コマンド** (`/bin` に配置、`userland/cmds/`):
-`cal` `cfg` `diff` `du` `find` `grep` `hclip` `hdate` `head` `hexdump` `ime` `imgconv` `imgview` `less` `lpr` `man` `more` `sleep` `sort` `stat` `tail` `tar` `tee` `touch` `v86` `wget` `wc`
+`cal` `cfg` `df` `diff` `du` `find` `grep` `hclip` `hdate` `head` `hexdump` `ime` `imgconv` `imgview` `less` `lpr` `man` `more` `sleep` `sort` `stat` `tail` `tar` `tee` `touch` `v86` `wget` `wc`
 (`ime` は FEP の有効化/辞書操作、`v86` は V86 モードでのゲスト起動 (`-g` は実機の ROM の INT 18h AH=31h/30h の I/O 記録 — [05 §5-5](05_drivers.md))、`cfg` は設定レジストリ `/etc/settings.db` の get / set / list / status / init / export — `docs/archive/settings/TASK_S2.md` §2)
 (Host Services (KAPI v51 の host_*、WSL2 の `host_agent.py` が要る、`docs/archive/network/TASK_N3.md`): `wget <url> [file]` は URL 取得 (http_status 確定後にファイル作成、非 200 は捨てて終了 1)、`imgconv <元> <保存先>` はホストの `/file/<相対パス>` または HTTP(S) の画像を OSRI で保存し、`osriview <保存先>` で表示する、`imgview <元>` は同じ元を全画面で表示 (Esc で終了)、`lpr <file>|-` は本文をホストのプリンタへ (basename の空白・制御文字を `_` に、`-` は stdin)、`hclip get|put <file>` はホストのクリップボード読み書き (1〜4096B)、`hdate` はホスト時刻を 1 行表示 (RTC は設定しない)。終了コード: 0 成功 / 1 業務失敗 / 2 リンク / 3 usage / 4 ローカル I/O)
 (`stat PATH...` は `sys_stat` の結果を 1 パス 1 行で出す — 種別 / サイズ / `st_dev` (生値と `(dev_type << 8 | unit) + 1` の復号、[06_filesystem.md](06_filesystem.md) §6-1) / `st_ino` / mode / 時刻。存在しないパスは `stat: <path>: <理由>` で終了 1)
 (`tar c|x|t` は ustar サブセットの束ね道具 — 通常ファイルとディレクトリだけ、100B 名、圧縮なし。圧縮は `lz4` を外で掛ける (`etc.tar.lz4`)。ホストの Python `tarfile` で読める — `docs/archive/settings/TASK_S6.md`)
 (その他 `/sbin` に `install` `cdinst`、`/usr/bin` にアプリ群。詳細は [09_exec.md](09_exec.md) 参照)
+
+**追加の外部コマンド** (PC-98 は NORMAL、PowerMac は HDD 導入時の `/bin`。起動 FD と RAM root には含まない)
+
+| 書式 | 動作 |
+|------|------|
+| `sha256sum [-c] [FILE ...]` | SHA-256 を計算する |
+| `md5sum [-c] [FILE ...]` | MD5 を計算する |
+| `cksum [FILE ...]` | CRC とバイト数を表示する |
+| `cmp [-s] FILE1 FILE2` | 二つのファイルをバイト単位で比較する |
+| `tr [-d] SET1 [SET2]` | 標準入力の文字を置換または削除する |
+| `cut -c LIST [FILE ...]` | UTF-8 の文字位置を 1 から数えて取り出す |
+| `uniq [-c] [FILE]` | 連続した同じ行を一つにまとめる |
+| `comm [-123] FILE1 FILE2` | 整列済みの二つのファイルを比較し、片方だけの行と共通行に分ける |
+| `join [-1 N] [-2 N] FILE1 FILE2` | キーで整列した二つのファイルを共通のフィールドで結合する |
+| `paste [-s] FILE ...` | 対応する行をタブで連結する |
+| `fold [-w WIDTH] [FILE ...]` | 指定した幅で行を折り返す |
+| `expand [-t N] [FILE ...]` | タブを空白に展開する |
+| `unexpand [-a] [FILE ...]` | 行頭の空白をタブにまとめる |
+| `split [-l N] [FILE [PREFIX]]` | 指定行数ずつ分割する |
+| `strings [-n N] [FILE ...]` | 印字できる文字の並びを取り出す |
+| `od [-e] [-b] [FILE ...]` | 数値で内容を表示する |
+| `tsort [FILE]` | 空白区切りの前後関係の対を読み、依存順に並べる |
+| `uuencode [-m] [FILE] NAME` | バイナリを印字可能な文字列に変換する |
+| `seq [FIRST [STEP]] LAST` | 数列を 1 行に一つずつ出力する |
+| `printf FORMAT [ARG ...]` | 書式に従って出力する |
+| `rev [FILE ...]` | 行ごとに UTF-8 の文字の順序を逆にする。末尾の改行の有無を保つ |
+| `gzip [-c] [-d] [-1 ... -9] [FILE]` | gzip 形式で圧縮する |
+| `gunzip [-c] [FILE.gz]` | gzip 形式を展開する |
+| `nkf [-wsej] [FILE ...]` | 日本語の文字コードを変換する |
 
 ### §7-3 パイプ・リダイレクト
 
@@ -187,11 +220,12 @@ CTRL+STOP・fault は既存の owner 回収から退場する。
 | カーソル移動 | ←/→ | 行内移動 |
 | 行頭移動 | Home | カーソルを行頭に |
 | 文字削除 | Del | カーソル位置の文字を削除 |
-| 行クリア | ESC | 入力中の行をクリア |
+| 行クリア | ESC | IME の未確定が無い時に入力中の行をクリア |
 | バックスペース | BS | カーソル左の文字を削除 |
 
 **日本語入力**: 入力は `ime_getkey()` (KernelAPI) 経由で取得され、IME/FEP有効時は
 UTF-8マルチバイト文字の入力・表示 (`shell_print_utf8`) に対応する。
+未確定の文字がある間は ESC で読みを消すか、変換中なら読みに戻る (候補一覧では一覧を閉じる)。シェルの行は保持する。
 
 #### 連文節で入力する
 
@@ -258,10 +292,17 @@ Start → Settings... → Boot : GFX... でも次回起動の GFX を選べる�
 
 ### gfxmode list と test
 
-両機種の通常インストールで `gfxmode list [bpp]` はモード番号・大きさ・深さ・垂直 Hz・水平 kHz を表示する。深さは 4・8・16・32。周波数不明は `-`、現在は `*`、推奨は `+`、インターレースは `i`、ダブルスキャンは `d`。別の接続の行も含む。
+両機種の通常インストールで `gfxmode list [bpp]` はモード番号・大きさ・深さ・垂直 Hz・水平 kHz を表示する。深さは 4・8・16・32。周波数不明は `-`、現在は `*`、推奨は `+`、インターレースは `i`、ダブルスキャンは `d`。現在の接続で使える行と、接続を限定しない行を表示する。Trident は 400 行で 70.1 Hz、480 行で 59.9 Hz。
+
+`gfxmode monitor` は表示中の端子と接続を検出した端子を 1 行ずつ表示し、表示中の端子に `*` を付ける。端子の種類、モニタ名、推奨モードの解像度と周波数、水平・垂直周波数の範囲、最大画素クロック（未記載は `-`）、出所を表示する。GeForce の VGA・DVI は EDID で接続を見分けるので、線がつながっていても EDID が読めなければ行が出ない。名前や推奨モードを取得できないときはその項目を省く。範囲の記述子がなければ `EDID (no range given)`、表示中のモニタの範囲が不明なら `range unknown: 640x480@60 only`、接続を検出できてもモニタの情報が読めない端子は `no EDID`、固定の装置では `this device has fixed modes` と表示する。設定は変更しない。
 
 `gfxmode test <bpp>` は今と同じ大きさ・画素クロック・水平と垂直の総数・同期極性と走査方式の行を試す。同じ深さなら現在の行、深さを変えるときは現在の番号を超える最小の該当番号を使う。該当しなければ理由を表示して戻る。
-色帯・階調・四隅の枠・大きさと深さが出た後、Enter で seen、ほかのキーで cancelled、10 秒で timeout として元に戻る。切替後の描画面の確保失敗でも画面を閉じて戻る。設定は保存しない。
+色帯・階調・四隅の枠・大きさと深さが出た後、Enter で seen、ほかのキーで cancelled、10 秒で timeout として元に戻る。切替後の描画面の確保失敗でも画面を閉じて戻る。CUI で 8・16・32 bit が seen のときだけ `Keep this mode for the GUI? (y/N)` と聞く。y で同じ深さを保存し、それ以外は設定を変えない。
+
+`gfxmode set <bpp>` は今の大きさと周波数、`gfxmode set <WxH> [bpp] [Hz]` は指定した大きさで GUI 用の行を保存する。深さを省くと今の深さを使う。周波数は四捨五入した整数 Hz で照合する。Hz を省くと 60 Hz に最も近い行を選び、同じ差なら低い方を使う。同じ Hz なら画素クロックが高い方を選ぶ。
+大きさは 640×400～1600×1200、深さは 8・16・32、Hz は 40～200。今の接続で使える行のうち `i` と `d` を除く。
+`gfxmode set 640x480 16 60` の保存先は `/etc/system.cfg` の `GFXMODE`（例 `640x480-16bpp@60`）。周波数が不明なら `@60` の部分は付かない。
+保存した行には `gfxmode list` で `=` が付く。保存時に画面は切り替えない。次に GUI を起動するときに適用する。保存した行が見つからなければ 1 行知らせ、設定を残して既定の画面で続ける。`gfxmode set default` で値を空にして装置の既定に戻す。保存できないときは `could not save` と理由の番号が出る。
 
 ### §7-7 待ちが続いた時の再起動
 

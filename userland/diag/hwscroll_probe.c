@@ -102,14 +102,17 @@ static int probe_mode(int height)
     int next = -1;
     if (height == 200) {
         if (gfx2_draw_enter_200(&g, &screen)) return -1;
-    } else {
-        if (gfx2_draw_enter(0, &g)) return -1;
+    } else if (gfx2_draw_enter(0, &g)) return -1;
+    GFX2_SessionInfo session;
+    int a, n = api->gfx2_adapter_count();
+    u32 sid;
+    for (a = 0; a < n; a++)
+        if (!api->gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &sid)) break;
+    if (a >= n || api->gfx2_session_info(a, &session) ||
+        session.transfer_fmt != GFX2_FMT_INDEX8) goto done;
+    if (height != 200) {
         GFX2_HeadInfo head;
-        int a, n = api->gfx2_adapter_count();
-        u32 sid;
-        for (a = 0; a < n; a++)
-            if (!api->gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &sid)) break;
-        if (a >= n || api->gfx2_head_info(a, 0, &head) || head.w != 640 ||
+        if (api->gfx2_head_info(a, 0, &head) || head.w != 640 ||
             head.h != height || gfx2_draw_screen(g, &screen)) goto done;
     }
     if (!gfx2_draw_create(g, 640, height, GFX2_FMT_INDEX8, GX_USAGE_CPU, &wrap)) {

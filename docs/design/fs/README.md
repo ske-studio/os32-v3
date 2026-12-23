@@ -35,6 +35,8 @@ void vfs_device_names_register(const struct vfs_device_name *rows, unsigned n);
 
 ### vfs
 
+- 一覧は親の列挙に成功してから直下の可視のマウント点を加える。親側で実体が見つかった名前は重ねない。追加行はディレクトリ、サイズと日付は 0。窓と停止判定を通常行と共用し、子には問い合わせない。
+
 - rows/件数を VFS が保持、実体は sys/platform/pc98/boot_names.c。pc98_boot_bind で一括登録、確保不要。VFS/FS の通常 init でこの表を消さない。未登録時は parse/番号検証とも失敗。
 - 純粋な字句解決表であり、drivers/dev の実在 Device 表とは別。fd2/3 や不在 hd も旧来の parse は成功するため dev_find 成功を条件にしない。PC-98 の lo0〜lo3 は DIGIT_EXACT で末尾まで照合し、VFS_DEV_LOOP と slot 番号に解決する。ext2 に渡す符号は OS32_DRV_LOOP(slot)。マウント数は同じ slot の HD と区別し、umount 成功後に減る。
 - マウントの登録・状態／種別／装置名の照会・解除（checked umount を含む）・I/O の経路選択は、登録パスの末尾の `/` を同一視する。これらの照会と解除 は指定されたマウント点だけを照合し、I/O は最長一致のマウントを選ぶ。[HDPREP の選択から書込みまで](../../decisions/fs/HDPREP_DRIVE_DESIGN.md#選択から書込みまで)

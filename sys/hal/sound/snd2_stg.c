@@ -46,12 +46,26 @@ void snd2_stg_publish(Snd2Stream *s, u32 frames)
     s->written += frames;
 }
 
+/* S16LE stereo to the native DMA ring, one aligned frame per store. */
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+static void stg_copy(const Snd2Stream *s, u8 *dst, const u8 *src, u32 bytes)
+{
+    if (s->fmt.bits != 16 || s->fmt.channels != 2) { kmemcpy(dst, src, bytes); return; }
+    for (u32 i = 0; i < bytes / 4; i++) {          /* 1 frame = u32 を 1 回。リングは非キャッシュ */
+        u32 v = ((const u32 *)src)[i];
+        ((u32 *)dst)[i] = ((v & 0x00ff00ffu) << 8) | ((v >> 8) & 0x00ff00ffu);
+    }
+}
+#else
+#define stg_copy(s, d, p, n) kmemcpy(d, p, n)
+#endif
+
 void snd2_stg_read(const Snd2Stream *s, u32 first, void *dst, u32 frames)
 {
     u32 bytes = snd2_frame_bytes(s);
     u32 off = first % s->stg_frames;
     u32 head = snd2_prefix(s->stg_frames, off, frames);
-    kmemcpy(dst, s->stg + off * bytes, head * bytes);
+    stg_copy(s, dst, s->stg + off * bytes, head * bytes);
     if (frames > head)
-        kmemcpy((u8 *)dst + head * bytes, s->stg, (frames - head) * bytes);
+        stg_copy(s, (u8 *)dst + head * bytes, s->stg, (frames - head) * bytes);
 }

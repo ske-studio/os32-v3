@@ -425,6 +425,8 @@ impl Timer {
 pub struct GuiState {
     pub excl: crate::excl::State,
     pub inited: bool,
+    pub applied: u32,
+    pub mode_key: [u8; 32],
     pub screen_w: i32,
     pub screen_h: i32,
 
@@ -528,6 +530,7 @@ impl GuiState {
     pub const NEW: GuiState = GuiState {
         excl: crate::excl::State::NEW,
         inited: false,
+        applied: 0, mode_key: [0; 32],
         screen_w: 640,
         screen_h: 400,
         windows: [Win::EMPTY; GUI_MAX_WINDOWS],
@@ -1700,8 +1703,8 @@ pub fn set_text_cursor(
 /* ================================================================ */
 
 /// G6 のシステムパレットを gfx_set_palette で入れる (契約 G6)。
-pub fn install_system_palette() {
-    gx::palette16(&os32api::gui::proto::GUI_SYSTEM_PALETTE);
+pub fn install_system_palette() -> i32 {
+    gx::palette16(&os32api::gui::proto::GUI_SYSTEM_PALETTE)
 }
 
 pub fn read_screen_info(st: &mut GuiState) {

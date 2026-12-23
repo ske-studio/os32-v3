@@ -8,9 +8,12 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 
 | 部品 | 版 | ライセンス | 置き場 | 改変 | 原文の所在 |
 |---|---|---|---|---|---|
+| [ubase df.c](https://raw.githubusercontent.com/michaelforney/ubase/master/df.c) | master (2026-12-23 取得) | MIT/X | `userland/cmds/df.c` | OS32 のマウント列挙・単位換算・引数処理に変更 | [LICENSE](lib/ubase/LICENSE) |
 | SDL_GameControllerDB | 7593c5fe37f730b9a0dba7f60e1cb2d22ee6e4de | zlib | `assets/padmap/` | 試験用 10 行抜粋、PC-98 NORMAL の /boot/usb.mod に PMAP 変換表（P1 は 0 件）。原文 /sys/licenses/padmap/LICENSE、改変記録 /sys/licenses/padmap/README.OS32 | [LICENSE](assets/padmap/LICENSE) |
 | SQLite | 3.53.0 | Public Domain (blessing) | `lib/sqlite3/sqlite3.{c,h}` (amalgamation) + OS32 の設定・VFS (`os32_sqlite_config.h`、`os32_sqlite_vfs.c`) | amalgamation 本体は無改変。設定と VFS は OS32 の自作 | `sqlite3.c` 冒頭の blessing |
-| zlib (inflate のみ) | 1.2.11 | zlib License | `lib/zlib/` (inflate.c inffast.c inftrees.c adler32.c zutil.c と対応ヘッダ) | **無改変** (条項 2 の「改変版の明示」は不要)。deflate / gzip / crc32 は取り込んでいない | `lib/zlib/zlib.h` 冒頭、経緯は `lib/zlib/README.OS32` |
+| [sbase](https://git.suckless.org/sbase) | `52f075d1fbaea818ae220cf90f800cde38d7fe44` | MIT/X、ISC、BSD | `lib/sbase/` | rev.c は 1 行変更 (UTF-8 の継続バイト判定)、ほかは無改変。取り込みファイルを相対パス順に連結した SHA-256 `ea76a44e368df68267aadf527249484213304f4cd29fe2fc4eeeba24baaf63d2` | [許諾文](LICENSES/utils.txt) |
+| [nkf](https://github.com/nurse/nkf) | 2.1.5 `96c33713fc32f160597eb792d97694cda082afc7` | zlib | `lib/nkf/` | 無改変。取り込みファイルを相対パス順に連結した SHA-256 `392be930a766652a0f74c0cfcd9defb4404d7c47b9f5e6cda7bfe0936c88b470` | [許諾文](LICENSES/utils.txt) |
+| [zlib-1.2.11](https://github.com/madler/zlib) | `cacf7f1d4e3d44d871b605da3b647f07d718623f` | zlib | `lib/zlib/` | 無改変。追加分のみ (既存分は GCC 13.2.0 同梱版、lib/zlib/README.OS32 参照)を相対パス順に連結した SHA-256 `2f09e7662ef88a1dfe4f4923c97a5f9f8dc3b5596d1f9d0f07d1993c5b30a9f8` | [許諾文](LICENSES/utils.txt) |
 | microtar (rxi) | 0.1.0 (master 27076e1、2017) | MIT | `lib/microtar/microtar.{c,h}` | `microtar.c` に 4 点 (`MTAR_NO_STDIO`、octal 読み、フィールド長の上限、512B 単位の書き込み)。`microtar.h` は無改変。詳細は `lib/microtar/README.OS32` | `lib/microtar/LICENSE` |
 | NP21/W x87 エミュレータ | a535090400660e8b37350d91aa959a9a2442b7ba | BSD-2-Clause | `arch/x86/kernel/x87_emu_*.c` | C へ分割、CPU・メモリ・例外を OS32 に接続、対象命令を限定。関数ごとの由来は `x87_emu_vendor/UPSTREAM.json` | `sys/arch/x86/kernel/x87_emu_vendor/LICENSE-I386C-FPU.TXT`、各派生ファイル冒頭 |
 | Berkeley SoftFloat (NP21/W 同梱) | Release 3e、同上の NP21/W HEAD | BSD-3-Clause | `lib/softfloat/` | NP21 の型・i16 拡張を保持、OS32 port と固定閉包。差分・原本 hash は `lib/softfloat/UPSTREAM.json` | `lib/softfloat/COPYING.txt`、各原本冒頭 |
@@ -29,7 +32,7 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 
 microui (rxi、MIT) の移植版は userland/lib/ui とともに除去した。
 
-ゲスト側 (ディスクイメージ) に**含まれるもの**は SQLite・zlib inflate・microtar・FatFs・
+ゲスト側 (ディスクイメージ) に**含まれるもの**は SQLite・zlib・sbase・nkf・microtar・FatFs・
 newlib・Rust クレート 3 つ・Mozc 由来の辞書・IPAex 由来のフォント。ホストの Python パッケージと
 ツールチェーン (GCC / binutils / NASM / Rust) は含まれない。
 

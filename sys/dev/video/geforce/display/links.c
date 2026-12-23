@@ -196,7 +196,8 @@ static i32 links_admission(void *owner,bool open)
         .cursor_move=gf4_cursor_move,.cursor_show=gf4_cursor_show,
         .vblank_wait=gf4_vblank_wait,.gamma=gf4_gamma,
         .display_save=links_diagnostic_save,.palette_set=gf4_palette_set,
-        .scan_prepare=gf4_scan_prepare,.scan_discard=gf4_scan_discard
+        .scan_prepare=gf4_scan_prepare,.scan_discard=gf4_scan_discard,
+        .linear_lut=gf4_linear_lut,
     };
     restore_ops=(struct gf4_restore_ops){c,links_diagnostic_restore,links_restore_last_rc,
                                           gf4_display_saved_release,0};

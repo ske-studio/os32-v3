@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "contracts": [
+    "sys/hal/sound/snd2_int.h",
+    "sys/dev/sound/awacs/awacs.h",
+    "sdk/include/os32/os32_snd2.h"
+  ],
+  "imports": [
+    {"symbol": "snd2_advance", "source": "sys/hal/sound/snd2_int.h", "context": "normal", "irq": true},
+    {"symbol": "tick_pcm_set", "source": "sys/hal/time/tick_clock.h", "context": "normal", "irq": false}
+  ]
+}

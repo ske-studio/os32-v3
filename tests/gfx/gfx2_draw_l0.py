@@ -27,5 +27,6 @@ if __name__ == "__main__":
                 15: "invalidated GX leaves despite VRAM free failure",
                 16: "overlay check and execute order",
                 17: "cursor dispatch order",
-                18: "overlay failed wait stops dispatch"},
+                18: "overlay failed wait stops dispatch",
+                19: "DRAW index colors"},
                cflags=("-isystem", str(headers)), gc_sections=True)

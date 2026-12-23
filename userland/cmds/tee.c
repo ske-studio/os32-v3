@@ -19,7 +19,7 @@ static KernelAPI *api;
 int main(int argc, char **argv, KernelAPI *kapi)
 {
     static char buf[TEE_BUF_SIZE];
-    int sz, fd;
+    int sz, fd, result = 0;
     api = kapi;
 
     if (argc < 2) {
@@ -37,11 +37,17 @@ int main(int argc, char **argv, KernelAPI *kapi)
     /* stdin からストリームループで読み取り (EOF/エラーまで繰り返す) */
     while ((sz = api->sys_read(0, buf, TEE_BUF_SIZE)) > 0) {
         /* stdout に書き出し */
-        api->sys_write(1, buf, sz);
-        /* ファイルにも書き出し */
-        api->sys_write(fd, buf, sz);
+        if (!result && api->sys_write(1, buf, sz) != sz) {
+            fprintf(stderr, "tee: write failed stdout\n");
+            result = 1;
+        }
+        if (api->sys_write(fd, buf, sz) != sz) {
+            fprintf(stderr, "tee: write failed %s\n", argv[1]);
+            result = 1;
+            break;
+        }
     }
 
     api->sys_close(fd);
-    return 0;
+    return result;
 }
