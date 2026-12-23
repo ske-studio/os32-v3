@@ -73,7 +73,7 @@ C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FA
 
 | 順 | 段 | 揃える物 | 大きさ | 先に要る物 |
 |---|---|---|---|---|
-| 進行中 | U104・U106・音 | 装置の部品 ([gem.mod は G1](../../decisions/ppc/PPC_GEM_MODULE_DESIGN.md)・[atapi.mod は P1 済み](../../decisions/usb/USB_PARTS_DESIGN.md)・ohci)、sqlite.mod、PCM と mucom | — | — |
+| 進行中 | U104・U106・音 | 装置の部品 ([gem.mod は G1](../../decisions/ppc/PPC_GEM_MODULE_DESIGN.md)・[atapi.mod は P1 済み](../../decisions/usb/USB_PARTS_DESIGN.md)・USB 4 本は P2 済み)、sqlite.mod、PCM と mucom | — | — |
 | 1 | N1 | /bin の命令 24 本、許諾の文書、settings・filetypes の初期値 | 中 | — |
 | 1b | N1b | 済み。/bin/sh.bin の内蔵命令と環境変数の既定値を PC-98 と共通化 | 小 | N1 |
 | 2 | N3 | boot.log、`sfs lan off`・`peer` が効く事、シェルの載せ替えの画面消去と失敗の表示 | 小〜中 | — |
@@ -88,5 +88,5 @@ C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FA
 | 11 | N9 | 16 MB を超えるメモリ | 大 | 設計の往復 |
 | 12 | N12・ブザー | G4 の実パレットと画面モード、ブザー | 中〜大 | G4 の HDD 起動、音の出口 |
 | 13 | N10 | FAT。要ると言えなければ、理由を書いて残す | 中 | 装置の部品 |
-| 13 | N11 | [装置の割り込みの配送](../../decisions/ppc/PPC_IRQ_DESIGN.md) は段 1・2 済み (共通 IRQ と MPIC、OF から線の番号の採取。登録 0 本)。次は OHCI、GEM の順。音の DBDMA は、G4 で音が鳴った後の段 | 大 | 装置の部品 |
+| 13 | N11 | [装置の割り込みの配送](../../decisions/ppc/PPC_IRQ_DESIGN.md) は段 1〜3 済み (共通 IRQ と MPIC、OF の線番号採取、OHCI 登録)。次は GEM。音の DBDMA は、G4 で音が鳴った後の段 | 大 | 装置の部品 |
 | 最後 | 片付け | 旧い kboot-* の像、起動の骨格の共通化 (2026-11-24「実装はしないでね」なので始める前にユーザーに確かめる) | 中〜大 | 全部 |

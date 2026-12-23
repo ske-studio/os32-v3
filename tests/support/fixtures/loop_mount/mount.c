@@ -250,7 +250,14 @@ int probe(void)
         loop_dev_get_format(0) != LOOP_FMT_RAW ||
         loop_dev_get_geometry(0, &cyls, &heads, &spt, &bps, &total) ||
         cyls != 80 || heads != 2 || spt != 18 || bps != 512 || total != 2880) FAIL("RAW geometry");
+    /* The shell that ran losetup exits; another open then takes a free FD. */
+    vfs_close_owned(res_owner_get());
+    int other = vfs_open("/hd0/disc.iso", 0);
+    if (other < 0) FAIL("other file");
+    if (loop_dev_read_lba(0, 2048, 1, sector) || sector[0] != 0xa5) FAIL("loop after shell exit");
+    vfs_close(other);
     loop_dev_detach(0);
+    if (vfs_umount_checked("/hd0")) FAIL("loop FD release");
     return 0;
 #endif
 #ifdef HD_TRACE

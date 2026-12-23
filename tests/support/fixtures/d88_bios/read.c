@@ -19,6 +19,7 @@ static void put32(unsigned off, u32 value)
 void kprintf(u8 attr, const char *fmt, ...) {}
 int vfs_open(const char *path, int mode) { return 3; }
 void vfs_close(int fd) {}
+int vfs_fd_set_protect(int fd, int on) { return VFS_OK; }
 int vfs_fd_set_pinned(int fd, int on) { return VFS_OK; }
 int vfs_dev_mount_count(int drive) { return 0; }
 u32 vfs_get_size(int fd) { return sizeof image; }

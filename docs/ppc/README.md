@@ -67,7 +67,8 @@ BSD 固有の実装選択を CPU の必須仕様や OS32 の採用決定に読�
 | APPLE-MDD02 | Apple PowerMac G4 (Sept 2002) Developer Note、MDD (PowerMac3,6) | 同、PowerMacG4Sept02/ |
 | QEMU-PM | QEMU 11.1.50 (master) PowerMac family boards 文書、取得時点 | www.qemu.org/docs/master/system/ppc/powermac.html |
 
-MPC7450UM の数値・条件は **Rev 3.1 の値**。Rev 5 の訂正・CPU revision 別 errata は [未]。
+MPC7450UM の数値・条件は **Rev 3.1 の値**。Rev 5 の訂正は [未]。CPU の版別の errata は
+MPC7455CE Rev 23 (2007-11) と MPC7451CE Rev 20 (2005-09) を引く (NXP の公開 PDF、nxp.com/docs/en/errata/ の MPC7455CE.pdf・MPC7450CE.pdf)。
 MPC7455EC は電気・タイミング仕様の資料で、命令規約の代用にはしない。
 Apple の 2 文書とも QuickSilver (PowerMac3,5) の資料ではない。
 QuickSilver に外挿する箇所は必ず「MDD の資料による [推]」とする。

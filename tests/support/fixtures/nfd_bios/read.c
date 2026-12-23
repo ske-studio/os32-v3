@@ -19,6 +19,7 @@ void kprintf(u8 attr, const char *fmt, ...) {}
 int dev_register(Device *d) { return 0; }
 int vfs_open(const char *path, int mode) { ++opens; opened_mode = mode; return 3; }
 void vfs_close(int fd) { ++closes; }
+int vfs_fd_set_protect(int fd, int on) { return VFS_OK; }
 int vfs_fd_set_pinned(int fd, int on) { pins += on ? 1 : -1; return VFS_OK; }
 int vfs_fd_is_stale(int fd) { return 0; }
 int vfs_dev_mount_count(int drive) { return 0; }

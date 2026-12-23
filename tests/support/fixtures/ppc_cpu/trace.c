@@ -123,6 +123,10 @@ static void old_pairs(void)
         hid = PPC_HID_SLEEP | PPC_HID_STEN;
         ppc_cpu_setup();
     }
+    /* BTIC stays off up to 7450 rev 2.0 (NetBSD oea/cpu_subr.c). */
+    TRACE("old_btic");
+    hid = 0;
+    ppc_cpu_power_init(0x80000200);
 }
 
 static void new_pairs(void)

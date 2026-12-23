@@ -1,25 +1,24 @@
 /* Takeover: FreeBSD (BSD-2) controller/ohci.c:183-214, ohci_pci.c.
  * PCI resources: Open Firmware PCI Binding 2.1. No BAR sizing writes.
- * IRQ-less OHCI: MIE stays clear; the 100Hz resident slot runs usb_service. */
+ * The 100Hz resident slot runs usb_service. */
 #ifdef INPUT_MEASURE_DIAG
 #include "sys/kern/kdebug/input_measure_clock.h"
 #endif
 #include "usb_boot.h"
+#include "pci_capture.h"
 #include "platform_usb_stat.h"
-#include "sys/dev/usb/usb_core.h"
+#include "sys/dev/usb/usb_parts.h"
 #include "sys/dev/usb/ohci_priv.h"
 #include "endian_dma.h"
 #include "sys/kern/mm/kmalloc.h"
 #include "sys/kern/mm/paging.h"
 #include "kstring.h"
-extern const struct usb_hc_ops ohci_ops;
-static struct usb_hc controllers[PM_USB_CONTROLLERS];
 static u8 observed[PM_USB_CONTROLLERS][USB_DEV_MAX + 1];
 static u32 count, active, last_service_ms;
 #ifdef USB_STAT_DIAG
 void platform_usb_stat_view(struct usb_stat_view *view)
 {
-    view->hosts = controllers;
+    view->hosts = usb_hcd.hc;
     view->count = count;
 }
 #endif
@@ -30,12 +29,12 @@ static void service(void)
 #ifdef INPUT_MEASURE_DIAG
     struct input_measure_stamp stamp = input_measure_start();
 #endif
-    usb_service();
+    usb_core.service();
 #ifdef INPUT_MEASURE_DIAG
     input_measure_finish(stamp, INPUT_MEASURE_USB);
 #endif
     for (u32 i = 0; i < count; i++) {
-        struct usb_hc *hc = &controllers[i];
+        struct usb_hc *hc = &usb_hcd.hc[i];
         for (u32 a = 1; a <= USB_DEV_MAX; a++) {
             struct usb_dev *d = hc->devices[a];
             int present = d && d->state == DEV_CONFIGURED;
@@ -96,7 +95,7 @@ void pm_usb_scan(void)
         for (u32 bus = pm_usb_root->first; bus <= pm_usb_root->last; bus++)
             for (u32 dev = bus == pm_usb_root->first ? 11 : 0; dev < 32; dev++)
                 for (u32 fn = 0; fn < 8 && count < PM_USB_CONTROLLERS; fn++) {
-                    struct usb_hc *hc = &controllers[count];
+                    struct usb_hc *hc = &usb_hcd.hc[count];
                     hc->pci = (struct usb_pci_fn){.root = pm_usb_root, .bus = bus, .dev = dev, .fn = fn};
                     struct usb_pci_fn first = {.root = pm_usb_root, .bus = bus, .dev = dev, .fn = 0};
                     if (fn && !(usbp_cfg_read32(&first, 0x0c) & 0x00800000u)) break;
@@ -112,20 +111,18 @@ void pm_usb_scan(void)
                         usbp_mmio_unmap(&hc->pci, 0);
                         continue;
                     }
-                    hc->ops = &ohci_ops;
-                    if (hc->ops->start(hc)) {
-                        /* A dead HC owns quarantined DMA until reboot. */
-                        if (hc->state == HC_DEAD) count++;
-                        usbp_log("USB START error"); continue;
-                    }
                     count++;
-                    if (usb_hc_register(hc)) {
-                        usb_hc_dead(hc, USB_WHY_START);
-                        usbp_log("USB REGISTER error"); continue;
-                    }
-                    active++;
-                    usbp_log("USB HC bdf=%02x:%02x.%u ports=%u", bus, dev, fn, hc->nports);
                 }
+    }
+    if (!count) usbp_log("[usb] no OHCI candidate");
+    /* Quiet every controller before enabling any shared interrupt line. */
+    for (u32 i = 0; i < count; ++i) {
+        struct usb_hc *hc = &usb_hcd.hc[i];
+        hc->pci.irq = pm_irq_pci(hc->pci.root->host_id, hc->pci.bus, hc->pci.dev, hc->pci.fn);
+        if (usb_parts_hc_start(hc)) continue;
+        active++;
+        usbp_log("USB HC bdf=%02x:%02x.%u ports=%u",
+                 hc->pci.bus, hc->pci.dev, hc->pci.fn, hc->nports);
     }
     last_service_ms = usbp_ms();
     if (active && usbp_tick_attach(service_tick)) usbp_log("USB TICK error");

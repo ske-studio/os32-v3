@@ -330,7 +330,8 @@ int loop_dev_attach(const char *vfs_path, int slot)
         return ret;
     }
 
-    /* パス経由の場合は detach 時に close */
+    /* パス経由の場合は detach 時に close。付けたシェルの交代や終了では閉じない。 */
+    (void)vfs_fd_set_protect(fd, 1);
     s->owns_fd = 1;
     return 0;
 }
