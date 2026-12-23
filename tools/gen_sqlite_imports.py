@@ -234,18 +234,29 @@ def generate_component_exports(out, entries, module):
     (out / f'{module}_kexports.c').write_text('\n'.join(core) + '\n')
 
 
+def definition_for(module, target):
+    # A device driver borrows different resident calls on each machine.
+    if target == 'ppc-powermac':
+        own = ROOT / f'tools/prototypes/{module}_imports.powermac.def'
+        if own.exists():
+            return own
+    return ROOT / f'tools/prototypes/{module}_imports.def'
+
+
 if __name__ == '__main__':
+    # gen_kdebug_imports.py generates the kdebug and hwdev tables.
+    modules = [row['imports_symbol'].removesuffix('_import_slots') for row in COMPONENTS]
+    modules = [name for name in modules if name not in ('kdebug', 'hwdev')]
     parser = argparse.ArgumentParser(description=__doc__)
     output = parser.add_mutually_exclusive_group(required=True)
     output.add_argument('--out-dir', type=Path)
     output.add_argument('--static-vfs', type=Path)
     parser.add_argument('--depfile', type=Path)
     parser.add_argument('--contracts-only', action='store_true')
-    parser.add_argument('--module', choices=('sqlite', 'fep', 'cd', 'kcg', 'fm', 'pcm', 'pcm86', 'awacs', 'opna', 'v86', 'lan', 'cirrus', 'geforce', 'trident', 'usb'), default='sqlite')
+    parser.add_argument('--module', choices=modules, default='sqlite')
     parser.add_argument('--target', choices=('x86-pc98', 'ppc-powermac'), default='x86-pc98')
     args = parser.parse_args()
     if args.static_vfs:
         args.static_vfs.write_text(pool_vfs())
         raise SystemExit(0)
-    definition = ROOT / f'tools/prototypes/{args.module}_imports.def'
-    generate(args.out_dir, definition, contracts_only=args.contracts_only, module=args.module, target=args.target, depfile=args.depfile)
+    generate(args.out_dir, definition_for(args.module, args.target), contracts_only=args.contracts_only, module=args.module, target=args.target, depfile=args.depfile)
