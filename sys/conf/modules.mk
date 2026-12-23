@@ -21,8 +21,8 @@ MOD_fep_NEED := FEP
 MOD_fep_MK := build/fep-module.mk
 
 MODULES += atapi
-MOD_atapi_ON := pc98
-MOD_atapi_NEED := CD
+MOD_atapi_ON := pc98 powermac
+MOD_atapi_NEED := $(if $(filter powermac,$(PLATFORM)),IDE,CD)
 MOD_atapi_SRCS := sys/dev/ata/atapi_body.c sys/dev/ata/atapi.c
 MOD_atapi_RESIDENT := sys/dev/ata/atapi_module.c
 

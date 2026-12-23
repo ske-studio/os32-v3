@@ -6,7 +6,7 @@
 /* KeyLargo and Kauai taskfile layout: docs/ppc/ata.md §§2–3. */
 static u32 ide_window;
 static inline void ide_bus_init(void) { ide_window = 0; }
-static inline void ide_bus_select(int bank) { ide_window = pm_ide_base[bank]; }
+static inline void ide_bus_select(int bank) { ide_window = pm_ide_window(bank); }
 static inline u8 ide_bus_in(int reg)
 {
     return ide_window ? ppc_load8(ide_window + 16 * reg) : IDE_BUS_OPEN8;

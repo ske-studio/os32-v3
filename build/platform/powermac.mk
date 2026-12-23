@@ -29,6 +29,6 @@ C_PLATFORM_USERSHELL += sys/platform/powermac/snd_tree.c sys/platform/powermac/s
 C_PLATFORM_USB = sys/platform/powermac/usb_key_report.c sys/platform/powermac/input_usb.c sys/platform/powermac/input_keymap_backend.c sys/platform/powermac/usb_tree.c sys/platform/powermac/usb_platform.c sys/platform/powermac/usb_boot.c
 C_PLATFORM_LOOP = sys/platform/powermac/loop_boot.c
 C_PLATFORM_IDE = sys/platform/powermac/ide_tree.c sys/platform/powermac/ide_boot.c
-C_PLATFORM_IDE += sys/dev/ata/atapi.c sys/dev/ata/atapi_body.c
+C_PLATFORM_IDE += sys/dev/ata/atapi_module.c
 C_PLATFORM_IDE += sys/platform/powermac/apm.c sys/platform/powermac/partition_view.c sys/platform/powermac/install_backend.c
 C_PLATFORM_IDE += sys/fs/ext2/ext2_super.c sys/fs/ext2/ext2_inode.c sys/fs/ext2/ext2_dir.c sys/fs/ext2/ext2_file.c sys/fs/ext2/ext2_vfs.c $(C_EXT2_FORMATTER)

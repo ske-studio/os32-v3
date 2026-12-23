@@ -5071,7 +5071,7 @@ environment = "qemu-ppc"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "SFS と仮想 CD の登録結果に応じて物理 CD を cd0 または cd1 で読み、ホスト不在の mount 失敗後にシェルへ戻る"
+expect = "ATAPI の成功行の後に物理 CD を cd0 または cd1 で読み、ホスト不在や部品欠落 (rc=2 の 1 行) でもシェルへ戻る"
 limits = "mac99 TCG、物理 CD と異なる ISO を持つローカル UDP peer"
 gates = ["push", "main"]
 mutations = [

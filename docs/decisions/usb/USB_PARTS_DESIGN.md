@@ -152,7 +152,7 @@ hc_start(hc):    hc->ops = hcd.ops
 | U3 (PC-98) | usbkbd.mod・usbmouse.mod・xgip.mod | U2b | 1 日 | 済み |
 | C1 (PC-98) | ISO9660 を常駐へ、atapi.mod | mod-build M1、nic S4 (U と独立) | 1 日 | 済み |
 | U4 | 文書 | U3・C1 | 半日 | 済み |
-| P1 (PowerMac) | atapi.mod | C1、N2 の C0、mod-build M1 | 半日 | 未着手 |
+| P1 (PowerMac) | atapi.mod | C1、N2 の C0、mod-build M1 | 半日 | 済み |
 | P2 (PowerMac) | usb・ohci・usbkbd・usbmouse を 1 段で | U3、N2 の C0、mod-build M1 | 1 日 | 未着手 |
 
 全段の共通: 実装者は触った機種の `make all` と下の検査を回す。import の表は組んだ .o の `nm -u` から作り、`input_measure_*`・`tick_probe_*` が未定義に出たら止まって報告 (U103)。tests/registry.config_sources.toml は道具で作り直す。新しいソースを足す段は src_owner・build_sources・include_layers・link_layers・collection_contract・c_dialect・x86_pcat_common_compile も回す。部品を足す段は tools/module_schema.py (と生成物)・build/core.yaml・sys/include/config.h・build/sources/ownership.mk・tools/ci/replay も触る。

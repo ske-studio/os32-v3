@@ -198,7 +198,7 @@ POLICY_DEV §10「x86 に揃える」(ユーザー決定 2026-11-20、動作実�
 | 項目 | x86 (PC-98) | PowerPC (PowerMac) | 状態 | 揃える段・残す理由 |
 |---|---|---|---|---|
 | シェルの切替 | 共通ループが切替要求を消費し、次の常駐シェルを枠 1 で起動する | 製品 root の常駐シェルは同じループから枠 1・PR=0 で起動。製品に第 2 のシェルが無い | 未揃え (U107) | 共通の部分は検査済み (shell_switch_gate)。gshell が製品に入る段 G1 で CUI → GUI → CUI の往復を受け入れる |
-| 部品の読み込み | 装置・SQLite・FEP・字形は module | SQLite・FEP・AWACS は module。LAN (GEM)・USB・ATAPI・字形は静的 | 未揃え (U107) | 装置は U104 で装置の名前ごとの部品に、SQLite は U106 で対応済み、字形は段 N7 |
+| 部品の読み込み | 装置・SQLite・FEP・字形は module | SQLite・FEP・AWACS・LAN (GEM)・ATAPI は module。ATAPI は RAM root で CD がある時だけ読む。USB・字形は静的 | 未揃え (U107) | 装置は U104 で装置の名前ごとの部品に、SQLite は U106 で対応済み、字形は段 N7 |
 | root と /host | ディスクと共通 VFS | 製品は HDD の ext2 root。導入の CD の root は RAM の読み取り専用の像、/host は link の SFS CALL | 製品は揃った。導入の媒体の root だけ違う (ユーザー決定) | PC-98 の FD も RAM の像に寄せるかは台帳 PC98-FD-RAMROOT で決める |
 | HDD の区画と起動の区画 | PC-98 の区画表と IPL・ローダ (`platform/pc98/`) | APM の区画表と、Open Firmware が読む起動用の小さな HFS の区画 (ローダとカーネル) | 残す (物理)。**最終の形はユーザー決定 (2026-11-21「最終的にはそうなって」、B05 の案 A)**。途中の段 (TFTP のカーネル + HDD の ext2 の root など) を経てよい | Open Firmware は ext2 を読めず HFS/HFS+・ISO9660・TFTP だけを読む。ext2 の root と hdprep・install の流れは共通 (PPC_ROOT_MOUNT_ALIGN_X86_DESIGN)。G4 の HDD への書き込みと NVRAM の boot-device の書き換えは、その時に中身を確かめて別に承認 ([D2]) |
 | 端末と入力 | TVRAM、PC-98 の鍵盤 | FB の文字端末、USB の HID | 違いを残す (物理) | 装置が違う |

@@ -28,13 +28,16 @@ def media(case):
     if case != "connected":
         profile = OUT / "profile"
         unit = 1 if case == "configured" else 0
-        commands = ["mount /cd0 cd0 iso9660"] if case == "configured" else []
+        commands = ["mount /cd0 cd0 iso9660"] if case in ("configured", "sfs") else []
         commands.append(f"cat /cd{unit}/marker.txt")
         profile.write_text("\n".join(commands) + "\n")
         manifest["/etc/profile"] = str(profile)
     template = OUT / "template.json"
     template.write_text(json.dumps(manifest))
     args = [*PPC_MAKE, "IMAGE=kboot-link-sh", f"KB_OUT={OUT}", f"ROOT_MANIFEST={template}"]
+    if case == "sfs":
+        # With both SFS and the local ATAPI module absent, the shell still runs.
+        args.append("KB_ROOT_ATAPI=")
     if case == "connected":
         # Probe the advertisement in the guest using the same Link exchange as READY.
         source = Path("userland/shell/rshell_lan.c")
@@ -79,11 +82,17 @@ def offline(case, iso):
         wait_shell(vm)
         display = screen(vm, vm.deadline)
         print(case, display, flush=True)
-        if PHYSICAL not in display:
-            raise Failure("missing physical medium")
-        if case == "configured" and "mount: failed" not in display:
+        if (PHYSICAL in display) != (case != "sfs"):
+            raise Failure("missing physical medium or unexpected CD")
+        if case in ("configured", "sfs") and "mount: failed" not in display:
             raise Failure("missing offline mount failure")
         log = (vm.directory / "boot-serial.log").read_text()
+        # USB_PARTS_DESIGN §5. The profile reads cd0 (cd1 with NETCD) after shell load.
+        lines = [line for line in log.splitlines() if "[atapi]" in line]
+        rc = 2 if case == "sfs" else 0
+        if (len(lines) != 1 or f"[atapi] module rc={rc} pair=" not in lines[0]
+                or not 0 <= log.find(lines[0]) < log.find("Loading /sys/shell.bin")):
+            raise Failure(f"unexpected ATAPI startup: {lines}")
         if ("HOSTFS init rc=" in log) != (case == "sfs"):
             raise Failure("unexpected SFS start result")
         if case == "register" and "[netcd] register rc=-" not in log:

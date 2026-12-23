@@ -4,8 +4,8 @@
 #include "kboot_info.h"
 #include "kernel_boot.h"
 
-#define ATAPI_PROBE_TARGET(i) ((i) == pm_cd_target)
-#define ATAPI_CONTROLLER pm_cd_bank
+#define ATAPI_PROBE_TARGET(i) ((i) == pm_atapi_target())
+#define ATAPI_CONTROLLER pm_atapi_bank()
 #define ATAPI_DELAY_MAX 100000u
 static inline void atapi_bus_delay(u32 us)
 {
