@@ -153,7 +153,7 @@ const struct usb_class hid_pad_class = { .log = "[usb] hidpad %u:%u.%u addr=%u i
 | 場 | 単位 | 手順と期待 |
 |---|---|---|
 | NP21/W | 回帰 | `[usb] no OHCI candidate` の 1 行だけ。GUI のマウスは今と同じ |
-| QEMU の PowerMac | H1・H2 の後 | シェルの打鍵と GUI のマウスが今と同じ。in2_test を起こし QMP の wheel-up を 3 回 → `WHEEL delta=` が 3 行で同じ符号、wheel-down で逆 (QEMU の符号は最初に実測して固定)。usb-tablet が subclass 0・Mouse の app・絶対座標と確かめられたら 1 回: `unsupported class` の行が出て、後ろの鍵盤が打てる |
+| QEMU の PowerMac | H1・H2 の後 | シェルの打鍵と GUI のマウス (クリック・ドラッグ) が今と同じ。in2_test は PowerMac の像に無いので、ホイールと 4・5 番目のボタンの表示は実機 Ra266 の (f) で見る (PM 決定 2026-12-24、H2 の点検) |
 | 実機 Ra266、1 回目 | H1・H2・H5 をまとめて更新 1 回 | (a) `[usb]` の部品の 6 行が rc=0 (b) 今の鍵盤・マウスがシェルと GUI で今と同じ (c) F310 を X で挿す → `[usb] pad … rc=0`、D で挿し直す → `[usb] hidpad … rc=0`、in2_test に `HID pad vid=046D … map_src=2` (d) 左スティックの右いっぱいで lx=32767、上いっぱいで ly=32767、十字の上で bit 0、ボタンを順に押して bit が 1 つずつ出る (動作の確かめ) (e) 押したまま抜く → PADBTN の離しと NOTFOUND、挿し直して同じ slot (f) ホイールを回す → `WHEEL delta=±1`。4・5 番目のボタンが在れば押して離す → `changed=08`・`10`。GUI のクリックとドラッグは今と同じ |
 | ノートの Ubuntu → 実機 Ra266、2 回目 | H6 の前に採取 1 回、H6 の像で 1 回 | D の F310 を挿し、bcdDevice・報告記述子・操作ごとの生の報告を採る (P0 §1 の採録の材料)。H6 の像では D の F310 が `map_src=1`、A・B・X・Y が刻印どおりの bit |
 | PowerMac | H7 の後 | 部品の行が PC-98 と同じ。パッドを挿して in2_test が同じ表示 |
