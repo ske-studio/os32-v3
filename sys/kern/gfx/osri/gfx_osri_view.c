@@ -81,7 +81,7 @@ static int osri_bake(const char *path, struct gfx_kernel_fb *client,
     unsigned long long deadline = image->count ? 1000ULL * run->duration_ms : 0;
     unsigned long long elapsed = elapsed_us(&previous, 0);
     if (image->count && elapsed >= deadline) return OS32_ERR_AGAIN;
-    g_backend->present_rect(0, 0, GFX_WIDTH, GFX_HEIGHT);
+    (void)g_backend->present_rect(0, 0, GFX_WIDTH, GFX_HEIGHT);
     elapsed = elapsed_us(&previous, elapsed);
     if (image->count && elapsed >= deadline) return OS32_ERR_AGAIN;
     for (;;) {

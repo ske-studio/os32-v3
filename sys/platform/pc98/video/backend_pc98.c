@@ -23,6 +23,7 @@
 #include "memmap.h"
 #include "../../../hal/gfx/gfx_internal.h"   /* gfx.h, pc98.h, palette.h, 内部変数, _out 等 */
 #include "gfx_hal.h"
+#include "gfx_present_contract.h"
 #include "platform_display_fallback.h"
 #include "os32_kapi_shared.h"
 
@@ -30,7 +31,6 @@
  * バックエンドはこれを呼び、gfx_present_rect / gfx_present は本バックエンドの
  * present_rect を経由する (再帰しない)。 */
 extern void __cdecl gfx_add_dirty_rect(int x, int y, int w, int h);
-extern void __cdecl gfx_present_dirty(void);
 
 /* ------------------------------------------------------------------------ */
 /*  probe: 9801 標準グラフィックは常に使える (最後のフォールバック)           */
@@ -99,10 +99,10 @@ static void pc98_shutdown(void)
 /*  commit カウンタと io_accesses (ページ切替 OUT) は gfx_present_dirty /     */
 /*  _flip_page 側で加算する。                                                */
 /* ------------------------------------------------------------------------ */
-static void pc98_present_rect(int x, int y, int w, int h)
+static int pc98_present_rect(int x, int y, int w, int h)
 {
     gfx_add_dirty_rect(x, y, w, h);
-    gfx_present_dirty();
+    return gfx_present_dirty_result();
 }
 
 /* ------------------------------------------------------------------------ */

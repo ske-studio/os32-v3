@@ -177,7 +177,7 @@ static void palette_layers(void)
 #include "vfs.h"
 #include "sys/kern/gfx/osri/gfx_osri_boot.h"
 static int probe, loads, presents, steps, sent;
-static void (*real_present)(int, int, int, int);
+static int (*real_present)(int, int, int, int);
 
 int serial_gate_active(void) { return 0; }
 int __real_gfx_kernel_framebuffer(struct gfx_kernel_fb *out);
@@ -236,11 +236,12 @@ int osri_load_checked(const char *path, struct gfx_kernel_fb *dst, struct OsriIm
     return 0;
 }
 
-static void observe_present(int x, int y, int w, int h)
+static int observe_present(int x, int y, int w, int h)
 {
     ++presents;
-    real_present(x,y,w,h);
+    int rc = real_present(x,y,w,h);
     if (probe == 't') tick_count += 100;
+    return rc;
 }
 
 int input_trygetkey(void)

@@ -436,23 +436,24 @@ static int cirrus_clip(int *x, int *y, int *w, int *h)
 /*  非表示面にしか無いので、途中で screenshot を撮っても前フレームのまま。   */
 /*  CPU は 1 バイトも運ばないので present_bytes は増やさない (契約 G7 は     */
 /*  「present で表示面へ書いたバイト数」= CPU が運んだ量)。                  */
-/*  commits は gfx_vram.c の _present_dirty_packed が 1 周につき 1 に        */
-/*  そろえるので、ここでは矩形ごとに 1 ずつ足しておく。                      */
+/*  計測の像の commits は gfx_present.c の present_dirty_packed が 1 周に     */
+/*  つき 1 にそろえるので、ここでは矩形ごとに 1 ずつ足しておく。             */
 /* ------------------------------------------------------------------------ */
-static void cirrus_present_rect(int x, int y, int w, int h)
+static int cirrus_present_rect(int x, int y, int w, int h)
 {
     const GfxMode *mode = gfx_backend_mode(&gfx_backend_cirrus);
     u32 off;
 
-    if (!s_active) return;
-    if (!cirrus_clip(&x, &y, &w, &h)) return;
+    if (!s_active) return OS32_ERR_STALE;
+    if (!cirrus_clip(&x, &y, &w, &h)) return OS32_ERR_INVAL;
 
     off = (u32)y * mode->pitch + (u32)x;
     wab_cirrus_copy(s_glue, CIRRUS_VIS_OFF + off, CIRRUS_CLIENT_OFF + off,
                     mode->pitch, mode->pitch, w, h);
     KDEBUG_ACCOUNT(gfx_counters.hw_ops++);
-    gfx_counters.commits++;
+    KDEBUG_ACCOUNT(gfx_counters.commits++);
     cirrus_sync_io();
+    return 0;
 }
 
 /* ------------------------------------------------------------------------ */

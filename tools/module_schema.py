@@ -187,7 +187,7 @@ COMPONENTS = (
         dependencies=(), required=False,
         module_id=10, phase=CONSTANTS['PHASE_POST_ROOT'],
         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
-        stop_allowed=0, positional_imports=0, ops_version=2, ops_slots=1,
+        stop_allowed=0, positional_imports=0, ops_version=3, ops_slots=1,
         image_max=65536, mem_max=65536,
         reloc_max=2048, export_max=1, load_span_max=81920,
         init_symbol='cirrus_module_init', imports_symbol='cirrus_import_slots',
@@ -206,7 +206,7 @@ COMPONENTS = (
     dict(name='GEFORCE', path='/boot/geforce.mod', dependencies=(), required=False,
          module_id=12, phase=CONSTANTS['PHASE_POST_ROOT'],
          required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
-         stop_allowed=0, positional_imports=0, ops_version=9, ops_slots=2,
+         stop_allowed=0, positional_imports=0, ops_version=10, ops_slots=2,
          # HAL v2 I3 PM decision (2026-11-11): measured mem end 305,616 B;
          # pgalloc has no fixed band. Keep 64 KiB prefix allowance above mem_max.
          image_max=256 * 1024, mem_max=384 * 1024, load_span_max=448 * 1024,
@@ -218,7 +218,7 @@ COMPONENTS = (
          required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
          # F16 v2 context loans diagnostic ops (including poll), like GeForce;
          # get_probe_decls appends the private probe declaration export.
-         stop_allowed=0, positional_imports=0, ops_version=5, ops_slots=4,
+         stop_allowed=0, positional_imports=0, ops_version=6, ops_slots=4,
          image_max=65536, mem_max=65536, load_span_max=81920,
          reloc_max=2048, export_max=4,
          init_symbol='trident_module_init', imports_symbol='trident_import_slots',

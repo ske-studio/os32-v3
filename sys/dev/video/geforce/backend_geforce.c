@@ -629,7 +629,7 @@ static int geforce_transfer(int x, int y, int w, int h)
             (struct gf3_rect){x, y, w, h}, &ram, false, dl);
         if (!rc) {
             KDEBUG_ACCOUNT(geforce_context->counters->present_bytes += (u32)w * (u32)h);
-            geforce_context->counters->commits++;
+            KDEBUG_ACCOUNT(geforce_context->counters->commits++);
         }
         ops->ctx->last_rc = rc;
         return rc;
@@ -742,7 +742,7 @@ static int geforce_query(GFX_ScreenInfo *info)
     return 0;
 }
 
-static void geforce_present(int x, int y, int w, int h)
+static int geforce_present(int x, int y, int w, int h)
 {
     if (!active) {
 #if defined(OS32_GEFORCE_MODULE) && defined(KDEBUG_MEASURE)
@@ -751,7 +751,7 @@ static void geforce_present(int x, int y, int w, int h)
             kprintf(KLOG_ATTR, "[gf4] present fail stage=inactive rc=%d\n", GF4_ESTATE);
         }
 #endif
-        return;
+        return OS32_ERR_STALE;
     }
 #ifdef OS32_GEFORCE_MODULE
     int poll = feature5_poll();
@@ -762,7 +762,7 @@ static void geforce_present(int x, int y, int w, int h)
                 feature5 ? feature5->source_rc : poll);
         scanout_logged = true;
 #endif
-        geforce_fail(); return;
+        geforce_fail(); return poll;
     }
     if (gfx_backend_geforce.policy == GFX_POLICY_DIRECT) {
         /* DIRECT skips transfer, but must retain its device-failure exit.
@@ -773,10 +773,10 @@ static void geforce_present(int x, int y, int w, int h)
             (ctx && ctx->accel && ctx->accel->last_rc) ||
             (interrupt_point && interrupt_point(interrupt_context))) {
             geforce_fail(); /* DIRECT device failure */
-            return;
+            return OS32_ERR_IO;
         }
-        geforce_context->counters->commits++;
-        return;
+        KDEBUG_ACCOUNT(geforce_context->counters->commits++);
+        return 0;
     }
     KDEBUG_ACCOUNT(u32 before = geforce_context->counters->present_bytes);
 #endif
@@ -793,6 +793,9 @@ static void geforce_present(int x, int y, int w, int h)
     if (!rc) geforce_scanout_log(geforce_context->counters->present_bytes - before);
 #endif
     if (rc && rc != OS32_ERR_INVAL) geforce_fail();
+    /* The transfer accepts an empty clip as success, but nothing was shown. */
+    if (!rc && !gfx_clip_screen(&x, &y, &w, &h, GF_WIDTH, GF_HEIGHT)) return OS32_ERR_INVAL;
+    return rc;
 }
 
 static void geforce_set_palette(int first, int count, const u8 *rgb)

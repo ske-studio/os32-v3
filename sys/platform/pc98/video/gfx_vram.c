@@ -159,12 +159,12 @@ static void _flip_page(void)
     KDEBUG_ACCOUNT(gfx_counters.io_accesses += 2);   /* OUT ×2 (表示ページ + 描画ページ) */
 }
 
-void gfx_planar_present_dirty(int sync)
+int gfx_planar_present_dirty(int sync)
 {
 
     if (gfx_flip_enabled) {
         DirtyRectQueue snapshot;
-        if (dirty_queue.count == 0 && prev_dirty.count == 0) return;
+        if (dirty_queue.count == 0 && prev_dirty.count == 0) return OS32_ERR_INVAL;
         trace_planar_input();
         KDEBUG_ACCOUNT(gfx_counters.commits++);
         /* 今フレームのオリジナルdirtyを保存 (マージ前) */
@@ -174,7 +174,7 @@ void gfx_planar_present_dirty(int sync)
         prev_dirty = snapshot;
         _flip_page();
     } else {
-        if (dirty_queue.count == 0) return;
+        if (dirty_queue.count == 0) return OS32_ERR_INVAL;
         trace_planar_input();
         KDEBUG_ACCOUNT(gfx_counters.commits++);
         if (sync) {
@@ -183,6 +183,7 @@ void gfx_planar_present_dirty(int sync)
         }
         _flush_dirty_queue();
     }
+    return 0;
 }
 
 void gfx_planar_present_raster(GFX_RasterPalTable *table)

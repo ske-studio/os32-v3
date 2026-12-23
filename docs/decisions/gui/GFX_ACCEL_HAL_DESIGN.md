@@ -150,7 +150,7 @@ fn after_return() {
     }
 }
 ```
-- 書く命令は今どおり `gfx_add_dirty_rect` も積む。GeForce の DIRECT の present_rect は commits を数えるだけ。
+- 書く命令は今どおり `gfx_add_dirty_rect` も積む。GeForce の DIRECT の present_rect は転送せずに 0 を返す (commits は計測の像だけが数える)。
 
 #### 3-3b. 束のデータ (userland/lib/gfx/draw/gfx_cmd.c)
 ```c

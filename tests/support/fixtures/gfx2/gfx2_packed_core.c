@@ -133,10 +133,11 @@ static int show(void *ctx,const struct gfx2_rect *r) {
         kmemcpy(front[head]+DRAW_PITCH*y+r->x,data+DRAW_PITCH*y+r->x,r->w);
     return 0;
 }
-static void raw_present(int x,int y,int w,int h)
+static int raw_present(int x,int y,int w,int h)
 {
     for (int row=y;row<y+h;row++)
         kmemcpy(front[0]+row*DRAW_PITCH+x,draw+row*mode.pitch+x,w);
+    return 0;
 }
 static void raw_fill(u8 color)
 {
