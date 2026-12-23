@@ -19373,6 +19373,24 @@ mutations = [
 ]
 
 [[check]]
+id = "lan_fg_limits"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "G1 の実装で設計者が決めたこと (2026-12-19、設計者 astra)" }
+subsystem = "system"
+level = "L1"
+sources = ["tests/support/fixtures/lan_fg_limits.c", "sys/net/link.c", "sys/net/link.h", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/bulk_rx.c", "sys/net/bulk_tx.c", "sys/net/nic.c", "sys/net/nic.h", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/kern/kstring_c.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "REQUEST・WDATA は NIC 受理から 19 tick で再送せず 20 tick で再送 (LAN_OPERATOR_DESIGN AC-NET-3)。前景・batch・共有 slice・単独 demux は 8 枚で止まり、装置が予算を使い切っても ACK を link へ渡してから期限切れ・RELEASE へ進む"
+limits = "実 link・NIC dispatch・demux、時刻と装置は模型"
+gates = ["push", "main"]
+mutations = [
+    { id = "retry_tick", config = "local", when = "after_build", replace = "sys/net/link.h", old = "#define LINK_RTO_TICKS      20 ", new = "#define LINK_RTO_TICKS      19 ", fail = "LAN foreground limit mismatch" },
+    { id = "scan_limit", config = "local", when = "after_build", replace = "sys/net/nic.h", old = "#define NET_RX_SCAN_MAX 8u", new = "#define NET_RX_SCAN_MAX 9u", fail = "LAN foreground limit mismatch" },
+    { id = "skip_expired_handoff", config = "local", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && b->used", new = "!io_slice_take(b->slice)", fail = "LAN foreground limit mismatch" },
+]
+
+[[check]]
 id = "osriview_result"
 spec = { path = "docs/decisions/gui/OSRI_VIEWER_DESIGN.md", section = "1. アプリ" }
 subsystem = "system"

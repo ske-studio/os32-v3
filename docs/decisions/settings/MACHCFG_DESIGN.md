@@ -59,7 +59,7 @@ POLICY_DEV §1 の統合判断（同）:
 - ゲストの /etc/machine.cfg を選ぶ。PC-98 は起動 root（FD を含む）、PowerMac は RAM root の像を作る際に任意で収録。/host やネットワークの成立を待たない。
 - [C4] パスの仕様は本節、文字列の正典は sys/include/config.h の SYS_MACHINE_CFG、読取側はその名前を参照。バイト数は sysconfig の SYSCONFIG_MAX (1024、sys/kern/init/sysconfig.c。シェルの CFG_READ_MAX と等しいことを test_mem_stat.py (旧版 213f1e2d3820) が [C4] として見ているので値を変えない) に従い、契約ヘッダの MACHCFG_FILE_MAX は `SYSCONFIG_MAX - 1` (1023) から導く。MACHCFG_LINE_MAX (改行を除き 95) は契約ヘッダ。物理番地の追加なし。
 - PowerMac は ROOT_MANIFEST を build/ram-root.mk の mkroot_image.py --manifest に渡し、root_image.c 経由で RAM root を ELF に埋め込む。収録内容を替えるには ELF を再生成する。
-- ファイルは当該 root を使う機体への差分。共用媒体でも効く範囲をキーで限定する。例えば次の 行。
+- ファイルは当該 root を使う機体への差分。共用媒体でも効く範囲をキーで限定する。例えば次の 1 行。
 
 ```ini
 ppc7450.nap=0

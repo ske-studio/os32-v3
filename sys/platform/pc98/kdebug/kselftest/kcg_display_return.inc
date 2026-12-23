@@ -22,7 +22,6 @@ static void test_kcg_display_return(void)
     v86_io_reset_policy();
     u32 restored_vsync = !!(inp(GDC_TEXT_STAT) & GDC_STAT_VSYNC);
     u32 restored = inp(KCG_DATA);
-    kcg_rom_read_ank(DIAG_ANK, glyph);
     for (u32 i = 0; i < 5; i++) {
         u32 after = paging_pte_flags(windows[i]);
         check(((before[i] ^ after) & ~(PTE_ACCESSED | PTE_DIRTY)) == 0,

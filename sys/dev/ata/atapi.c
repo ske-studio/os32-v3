@@ -210,7 +210,7 @@ static void atapi_note(const char *what, int with_asc, u8 asc, u8 ascq)
 }
 
 /* バスが死んでいれば 1 を返す (公開の入口の最初で見る)。印を立ててから最初の
- * 1 回だけ「待たずに断る」行を出し */
+ * 1 回だけ「待たずに断る」行を出す。 */
 static int atapi_bus_dead_fail(void)
 {
     if (!s_bus_dead) return 0;
