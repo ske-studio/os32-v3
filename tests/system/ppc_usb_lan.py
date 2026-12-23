@@ -156,7 +156,13 @@ def exercise(vm, op, late, confirm_short):
     key("esc")
     op.enabled = True
     close_shell()
+    # PPC_IRQ_DESIGN §8. irq_line.tick_stamp follows four 12-byte slots,
+    # four status bytes and tick_hits. Polling alone also delivers keys.
+    stamp = vm.word("irq_lines", 56, deadline)
+    unexpected = vm.word("irq_unexpected", 0, deadline)
     type_line("echo first")
+    check(vm.word("irq_lines", 56, deadline) > stamp, "OHCI IRQ not delivered")
+    check(vm.word("irq_unexpected", 0, deadline) == unexpected, "unexpected IRQ growth")
     key("c", ("ctrl",))
     check(not screen_line("first"), "Ctrl-C executed first")
     key("ret")

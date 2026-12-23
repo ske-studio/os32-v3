@@ -3,6 +3,7 @@ Observe the boot caller and the registered services in private mac99 images."""
 from contextlib import contextmanager
 from pathlib import Path
 import re
+import subprocess
 import sys
 import time
 
@@ -110,7 +111,7 @@ void b04_report(const char *stage)
                  '    static int observed;\n'
                  '    if (meter.waiting && !observed) { observed = 1; kprintf(7, "B04 link 1\\r\\n"); }')])
         patch(PM / "usb_boot.c", [("void pm_usb_poll(void)\n{", "void pm_usb_poll(void)\n{\n    meter.usb++;"),
-                                   ("    usb_service();", "    meter.service++; if (meter.in_tick_usb) meter.dec_service++;\n    usb_service();")])
+                                   ("    usb_core.service();", "    meter.service++; if (meter.in_tick_usb) meter.dec_service++;\n    usb_core.service();")])
         patch(Path("sys/kern/irq/tick.c"), [("            slots[slot].fn();",
               "            meter.in_tick_usb = slot == 0;\n            slots[slot].fn();\n            meter.in_tick_usb = 0;")])
         patch(Path("sys/kern/io_work.c"), [("    running = 0;\n    return calls;",
@@ -130,9 +131,13 @@ def check(condition, label):
         raise Failure(label)
 
 
-def collect_records(text):
+def without_port_logs(text):
     # A USB root-port interrupt can print in the middle of a meter line.
     text = re.sub(r"\[usb\] root \d+:\d+\.\d+ port=\d+ connected=[01]\r?\n", "", text)
+    return text
+
+
+def collect_records(text):
     records = []
     after_handoff = False
     for meter, name, values in re.findall(r"^B04 (meter )?(\w+) ([-\d ]+)\r*\n", text, re.M):
@@ -151,7 +156,15 @@ def observe(config, case):
     image = "powermac" if config == "powermac" else "kboot-link-sh"
     with instrument(case):
         options = ["KB_ROOT_GEM="] if case == "no_gem" else []
-        make(*PPC_MAKE, f"IMAGE={image}", *options, "all", "private-iso")
+        if case == "device":
+            options.append("KB_ROOT_USB=$(addprefix $(KB_OUT)/,usb.mod ohci.mod usbmouse.mod)")
+            # The HDD packager requires usbkbd.mod. Boot the RAM root alone.
+            make(*PPC_MAKE, f"IMAGE={image}", *options, "kernel")
+            out = ppc_output(config)
+            subprocess.run([sys.executable, "-B", "tools/ppc/boot_media.py",
+                            out / "PPCKERN.ELF", out / "boot.iso"], check=True)
+        else:
+            make(*PPC_MAKE, f"IMAGE={image}", *options, "all", "private-iso")
     directory = Path("evidence") / config / case
     devices = ["-nic", "none", "-usb", "-device", "usb-kbd"]
     if case != "device":
@@ -165,6 +178,7 @@ def observe(config, case):
 
         def verify(text):
             nonlocal sent_escape, gem_failed_at
+            text = without_port_logs(text)
             records = collect_records(text)
             stages = dict(records)
 
@@ -218,6 +232,15 @@ def observe(config, case):
                       "host and USB initialization order")
                 check(row("usb_entry", 1) == [0] and row("usb_done", 1) == [0],
                       "USB poll before initialization complete")
+                # USB_PARTS_DESIGN §5. Even without the keyboard class the HC starts.
+                window = text.partition("B04 usb_entry")[2].partition("B04 usb_done")[0]
+                parts = re.findall(r"\[usb\] (\w+) rc=(-?\d+) pair=[0-9a-fA-F]{8}", window)
+                check([name for name, _ in parts] == ["usb", "ohci", "usbkbd", "usbmouse"]
+                      and window.find("USB HC bdf=") > window.find("[usb] usbmouse rc=")
+                      and all((int(rc) != 0) == (case == "device" and name == "usbkbd")
+                              for name, rc in parts), "USB module order or status")
+                if case == "device" and "unsupported class=03 subclass=01 protocol=01" not in text:
+                    return "unsupported keyboard"
                 work = stages["operating"]
                 check(work[1:6] == [int(lan), int(not full), int(not full), 1,
                                     12 if available else 0 if full else 1], "service order")

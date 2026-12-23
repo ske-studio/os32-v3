@@ -64,7 +64,8 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
     listing = subprocess.check_output(['isoinfo', '-i', root_iso, '-f'], text=True)
     dictionaries = {'/db/fep_m.db': dictionary, '/db/kkc.dic': dic, '/db/kkc.con': con}
     files = list(dictionaries.items())
-    required = {'/boot/atapi.mod', '/boot/awacs.mod', '/boot/gem.mod', '/sys/shell.bin', '/sys/unicode.bin'}
+    required = {'/boot/usb.mod', '/boot/ohci.mod', '/boot/usbkbd.mod',
+                '/boot/atapi.mod', '/boot/awacs.mod', '/boot/gem.mod', '/sys/shell.bin', '/sys/unicode.bin'}
     if sqlite_module:  # The C-GUI acceptance image omits SQLite.
         sqlite = scratch / 'sqlite.mod'
         sqlite.parent.mkdir(parents=True, exist_ok=True)

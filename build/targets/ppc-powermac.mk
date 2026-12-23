@@ -92,6 +92,7 @@ KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
 # Set PPC_SYSTEM_CFG to a system.cfg containing KDEBUG=1 for a diagnostic root.
 PPC_SYSTEM_CFG ?=
 # Acceptance builds use a private resident binary (including source mutants).
+KB_ROOT_USB := $(if $(filter 1,$(FEATURE_USB)),$(addprefix $(KB_OUT)/,usb.mod ohci.mod usbkbd.mod usbmouse.mod))
 KB_ROOT_ATAPI := $(if $(filter 1,$(FEATURE_IDE)),$(KB_OUT)/atapi.mod)
 KB_ROOT_GEM := $(if $(filter 1,$(FEATURE_GEM_MODULE)),$(KB_OUT)/gem.mod)
 KB_ROOT_SQLITE := $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlite.mod)
@@ -109,11 +110,11 @@ $(KB_ELF): $(KB_ROOT_TEMPLATE)
 else ifeq ($(KB_ROOT_TEMPLATE),build/ppc-fd-root.json)
 ROOT_DEPS += assets/ppc-fd-netcd.cfg
 endif
-ifneq ($(filter-out build/out/ppc-user/link-sh,$(KB_SH_OUT))$(KB_ROOT_DIAG)$(KB_ROOT_FEP)$(KB_ROOT_GEM)$(KB_ROOT_ATAPI)$(KB_INSTALLERS)$(PPC_SYSTEM_CFG),)
+ifneq ($(filter-out build/out/ppc-user/link-sh,$(KB_SH_OUT))$(KB_ROOT_DIAG)$(KB_ROOT_FEP)$(KB_ROOT_GEM)$(KB_ROOT_ATAPI)$(KB_ROOT_USB)$(KB_INSTALLERS)$(PPC_SYSTEM_CFG),)
 override ROOT_MANIFEST := $(KB_OUT)/root-manifest.json
-$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(KB_MUCOM_FILES) $(KB_MUCOM_NOTICES) $(KB_MUCOM_PORT_NOTICE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
+$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(KB_MUCOM_FILES) $(KB_MUCOM_NOTICES) $(KB_MUCOM_PORT_NOTICE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
-	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["/sys/shell.bin"]=sys.argv[2]; d.update({"/boot/kdebug.bin":sys.argv[3]} if sys.argv[3] else {}); d.update({"/etc/system.cfg":sys.argv[4]} if sys.argv[4] else {}); d.update({"/boot/fep.mod":sys.argv[5]} if sys.argv[5] else {}); d.update({"/boot/awacs.mod":sys.argv[9]} if sys.argv[9] else {}); d.update({"/boot/sqlite.mod":sys.argv[10]} if sys.argv[10] else {}); d.update({"/boot/gem.mod":sys.argv[11]} if sys.argv[11] else {}); d.update({"/boot/atapi.mod":sys.argv[12]} if sys.argv[12] else {}); d.update({"/sbin/"+p.rsplit("/",1)[-1]:p for p in sys.argv[13:]}); d.update({"/sys/share/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[6].split()}); d.update({"/sys/licenses/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[7].split()}); d.update({"/sys/licenses/mucom88/os32.txt":sys.argv[8]} if sys.argv[8] else {}); print(json.dumps(d))' "$<" "$(KB_ROOT_SHELL)" "$(KB_ROOT_DIAG)" "$(PPC_SYSTEM_CFG)" "$(KB_ROOT_FEP)" "$(KB_MUCOM_FILES)" "$(KB_MUCOM_NOTICES)" "$(KB_MUCOM_PORT_NOTICE)" "$(KB_ROOT_AWACS)" "$(KB_ROOT_SQLITE)" "$(KB_ROOT_GEM)" "$(KB_ROOT_ATAPI)" $(KB_INSTALLERS) > $@.tmp
+	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["/sys/shell.bin"]=sys.argv[2]; d.update({"/boot/kdebug.bin":sys.argv[3]} if sys.argv[3] else {}); d.update({"/etc/system.cfg":sys.argv[4]} if sys.argv[4] else {}); d.update({"/boot/fep.mod":sys.argv[5]} if sys.argv[5] else {}); d.update({"/boot/awacs.mod":sys.argv[9]} if sys.argv[9] else {}); d.update({"/boot/sqlite.mod":sys.argv[10]} if sys.argv[10] else {}); d.update({"/boot/gem.mod":sys.argv[11]} if sys.argv[11] else {}); d.update({"/boot/atapi.mod":sys.argv[12]} if sys.argv[12] else {}); d.update({"/boot/"+p.rsplit("/",1)[-1]:p for p in sys.argv[13].split()}); d.update({"/sbin/"+p.rsplit("/",1)[-1]:p for p in sys.argv[14:]}); d.update({"/sys/share/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[6].split()}); d.update({"/sys/licenses/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[7].split()}); d.update({"/sys/licenses/mucom88/os32.txt":sys.argv[8]} if sys.argv[8] else {}); print(json.dumps(d))' "$<" "$(KB_ROOT_SHELL)" "$(KB_ROOT_DIAG)" "$(PPC_SYSTEM_CFG)" "$(KB_ROOT_FEP)" "$(KB_MUCOM_FILES)" "$(KB_MUCOM_NOTICES)" "$(KB_MUCOM_PORT_NOTICE)" "$(KB_ROOT_AWACS)" "$(KB_ROOT_SQLITE)" "$(KB_ROOT_GEM)" "$(KB_ROOT_ATAPI)" "$(KB_ROOT_USB)" $(KB_INSTALLERS) > $@.tmp
 	mv $@.tmp $@
 endif
 
@@ -138,7 +139,7 @@ $(ROOT_ISO): $(KB_ROOT_SHELL) $(KB_OUT)/root-shell.config
 .PHONY: force-root-shell-config
 $(KB_OUT)/root-shell.config: force-root-shell-config
 	@mkdir -p $(@D)
-	@printf '%s\n' '$(ROOT_MANIFEST) $(KB_ROOT_TEMPLATE) $(PPC_SYSTEM_CFG)' '$(ROOT_DEPS)' '$(KB_ROOT_SHELL) $(ROOT_BINS) $(KB_ROOT_DIAG) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI)' > $@.tmp
+	@printf '%s\n' '$(ROOT_MANIFEST) $(KB_ROOT_TEMPLATE) $(PPC_SYSTEM_CFG)' '$(ROOT_DEPS)' '$(KB_ROOT_SHELL) $(ROOT_BINS) $(KB_ROOT_DIAG) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 
 # Entry objects first (kernel.ld keeps .text.entry at the image start).

@@ -20,6 +20,7 @@ extern struct pm_usb_root pm_usb_roots[PM_USB_ROOTS];
 extern u32 pm_usb_root_count;
 void pm_usb_capture(void);
 void pm_usb_boot(u32 tb_hz);
+int pm_usb_load(void);
 void pm_usb_scan(void);
 void pm_usb_poll(void);
 void pm_usb_platform_init(u32 tb_hz);

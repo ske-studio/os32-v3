@@ -120,11 +120,13 @@ MOD_trident_SRCS := $(addprefix sys/dev/video/trident/,trident_body.c trident_dr
 MOD_trident_RESIDENT := sys/dev/video/trident/trident_module.c
 
 MODULES += usb
-MOD_usb_ON := pc98
+MOD_usb_ON := pc98 powermac
+MOD_usb_NEED := $(if $(filter powermac,$(PLATFORM)),USB EXEC)
+MOD_usb_LDFLAGS := $(if $(filter powermac,$(PLATFORM)),--defsym memcpy=kmemcpy)
 MOD_usb_OWNER := デバイス固有実装|usb
 MOD_usb_SRCS := $(addprefix sys/dev/usb/,usb_core_body.c usb_cfgparse.c usb_class.c usb_detach.c usb_enum.c \
     usb_explore.c usb_hc_dead.c usb_hub.c usb_req.c usb_service.c usb_xfer.c hid_report.c)
-MOD_usb_RESIDENT := sys/platform/pc98/usb_load.c
+MOD_usb_RESIDENT := sys/platform/$(PLATFORM)/usb_load.c
 
 MODULES += awacs
 MOD_awacs_ON := powermac
@@ -142,10 +144,11 @@ MOD_gem_LDFLAGS := --gc-sections -u gem_module_ops --defsym memcpy=kmemcpy --def
 MOD_gem_RESIDENT := sys/platform/powermac/gem_boot.c
 
 MODULES += ohci
-MOD_ohci_ON := pc98
+MOD_ohci_ON := pc98 powermac
+MOD_ohci_NEED := $(if $(filter powermac,$(PLATFORM)),USB EXEC)
 MOD_ohci_OWNER := デバイス固有実装|usb
 MOD_ohci_SRCS := $(addprefix sys/dev/usb/,ohci_body.c ohci_dmamem.c ohci_done.c ohci_init.c ohci_roothub.c ohci_sched.c ohci_unlink.c)
-MOD_ohci_RESIDENT := sys/platform/pc98/usb_load.c
+MOD_ohci_RESIDENT := sys/platform/$(PLATFORM)/usb_load.c
 
 MODULES += xgip
 MOD_xgip_ON := pc98
@@ -160,13 +163,15 @@ MOD_hidpad_SRCS := $(addprefix sys/dev/usb/,hidpad_body.c hid_pad.c pad2_map.c p
 MOD_hidpad_RESIDENT := sys/platform/pc98/usb_load.c
 
 MODULES += usbmouse
-MOD_usbmouse_ON := pc98
+MOD_usbmouse_ON := pc98 powermac
+MOD_usbmouse_NEED := $(if $(filter powermac,$(PLATFORM)),USB EXEC)
 MOD_usbmouse_OWNER := デバイス固有実装|usb
 MOD_usbmouse_SRCS := $(addprefix sys/dev/usb/,usbmouse_body.c hid_mouse.c)
-MOD_usbmouse_RESIDENT := sys/platform/pc98/usb_load.c
+MOD_usbmouse_RESIDENT := sys/platform/$(PLATFORM)/usb_load.c
 
 MODULES += usbkbd
-MOD_usbkbd_ON := pc98
+MOD_usbkbd_ON := pc98 powermac
+MOD_usbkbd_NEED := $(if $(filter powermac,$(PLATFORM)),USB EXEC)
 MOD_usbkbd_OWNER := デバイス固有実装|usb
 MOD_usbkbd_SRCS := $(addprefix sys/dev/usb/,usbkbd_body.c hid_kbd.c hid_kbd_map.c)
-MOD_usbkbd_RESIDENT := sys/platform/pc98/usb_load.c
+MOD_usbkbd_RESIDENT := sys/platform/$(PLATFORM)/usb_load.c

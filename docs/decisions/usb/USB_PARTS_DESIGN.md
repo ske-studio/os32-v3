@@ -137,7 +137,7 @@ hc_start(hc):    hc->ops = hcd.ops
 | PC-98 の起動 FD・MINIMAL | cd.mod 13,168 B → atapi.mod 約 5 KB。kernel に ISO9660 が増える。USB は今も後も無い |
 | PC-98 の NORMAL・HDD の /boot | usb.mod 1 本 → 5 本 (usb・ohci・usbkbd・usbmouse・xgip) |
 | PowerMac の普段の root と MINIMAL | +5 本 (usb・ohci・usbkbd・usbmouse・atapi)。一覧は build/targets/ppc-powermac.mk の `ROOT_MANIFEST` |
-| PowerMac の救済 FD・物理 CD の root | 同じ 5 本を build/ppc-fd-root.json に足す |
+| PowerMac の救済 FD・物理 CD の root | build/ppc-fd-root.json を元に同じ規則で 5 本を足す |
 
 - 荷物: PowerMac の MINIMAL は 118 → 133 項目 (USB・ATAPI 5、GEM 1、sqlite 1、音 8) で、上限 128 (userland/lib/rt/pkg.h の `PKG_MAX_ENTRIES`) を越える。N2 の C0 で自動で分ける。上限は変えない。
 - tools/ppc/install_packages.py の `required` に /boot/usb.mod・ohci.mod・usbkbd.mod を足す (PowerMac は USB の鍵盤しか無い)。
@@ -153,7 +153,7 @@ hc_start(hc):    hc->ops = hcd.ops
 | C1 (PC-98) | ISO9660 を常駐へ、atapi.mod | mod-build M1、nic S4 (U と独立) | 1 日 | 済み |
 | U4 | 文書 | U3・C1 | 半日 | 済み |
 | P1 (PowerMac) | atapi.mod | C1、N2 の C0、mod-build M1 | 半日 | 済み |
-| P2 (PowerMac) | usb・ohci・usbkbd・usbmouse を 1 段で | U3、N2 の C0、mod-build M1 | 1 日 | 未着手 |
+| P2 (PowerMac) | usb・ohci・usbkbd・usbmouse を 1 段で | U3、N2 の C0、mod-build M1 | 1 日 | 済み |
 
 全段の共通: 実装者は触った機種の `make all` と下の検査を回す。import の表は組んだ .o の `nm -u` から作り、`input_measure_*`・`tick_probe_*` が未定義に出たら止まって報告 (U103)。tests/registry.config_sources.toml は道具で作り直す。新しいソースを足す段は src_owner・build_sources・include_layers・link_layers・collection_contract・c_dialect・x86_pcat_common_compile も回す。部品を足す段は tools/module_schema.py (と生成物)・build/core.yaml・sys/include/config.h・build/sources/ownership.mk・tools/ci/replay も触る。
 

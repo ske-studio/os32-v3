@@ -1,6 +1,6 @@
 # N11 PowerMac の装置の割り込みを共通の irq.c で配る (確定設計)
 > 出所: fable 起草、Opus・sol のレビュー、PM の採否 (2026-12-23 確定)
-> 状態: **実装中 (2026-12-23)** — N11-1 の共通配送と MPIC 後端、N11-2 の OF からの OHCI 線番号採取まで。装置の登録は後続段。
+> 状態: **実装中 (2026-12-23)** — N11-1 の共通配送と MPIC 後端、N11-2 の OF からの OHCI 線番号採取、N11-3 の OHCI 登録まで実装。
 
 読んだ木: `~/wt/os32-v3/irq-read` (27e59bc11)。手本: N = `~/os32-tmp/ref/netbsd/sys/arch`、O = `ref/openbsd/sys/arch/macppc`、F = `ref/freebsd/sys/powerpc`。
 OF の実物: QEMU = 設計時の記録  `of-7400.txt`・`of-7450.txt` (2 つは同じ)、実機 3,3 = 設計時の記録  `G4-3,3.md` (PART3 の写し)。
@@ -191,7 +191,7 @@ void usbp_irq_detach(const struct usb_pci_fn *f);   /* f の枠を引き、irq_u
 |---|---|---|---|
 | N11-1 | 共通の irq.c を像に入れ、MPIC の後端をつなぐ (§4)。線は 0 本のまま | `platform_irq_limits.h`、`mpic.c`・`mpic.h`、`ppc_kernel.c`、`irq.c` (reported)、`common.mk`、`ownership.mk` | 1 日 |
 | N11-2 | OF の map から source を採る (§2) | `pci_capture.h`・`pci_capture.inc`、`kboot_info.h`、`kboot_capture.c` (終わりの照合)、新 `sys/platform/powermac/irq_boot.c` (`pm_irq_pci`) | 1 日 |
-| N11-3 | OHCI を載せる (§7)、受け入れ (§8) | `usb_platform.c`、`usb_boot.c` | 1 日 |
+| N11-3 | OHCI を載せる (§7、実装済み)、受け入れ (§8) | `usb_platform.c`、`usb_boot.c` | 1 日 |
 | N11-4 | GEM を載せる | GEM の部品化の設計に従う | 1 日 |
 
 - OF の実物の確認 (旧 N11-0) は QEMU・実機 3,3 とも済み (§2 の表)。

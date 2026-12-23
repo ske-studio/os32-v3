@@ -897,15 +897,18 @@ ppc_seconds = { link-sh = 80 }
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の USB と RPC" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/sfs_link_io.c", "sys/net/link.c", "sys/net/link_host_api.inc", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
+sources = ["sys/platform/powermac/mpic.c", "sys/platform/powermac/usb_platform.c", "make:all", "make:private-iso", "tests/system/ppc_link_session.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/sfs_link_io.c", "sys/net/link.c", "sys/net/link_host_api.inc", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "初回 ESC・同 rid の設定幅と最初の期限比較周回での close・RELEASE・抜差し"
+expect = "OHCI の割り込み配信と予期しない IRQ の増加なし、初回 ESC・同 rid の設定幅と最初の期限比較周回での close・RELEASE・抜差し"
 limits = "mac99 OHCI と GEM"
 gates = ["push", "main"]
-mutations = [{ id = "rpc_ticks", config = "link-sh", when = "after_build", replace = "sys/fs/serialfs/serialfs.c", old = "#define SFS_OPERATION_TICKS 100u", new = "#define SFS_OPERATION_TICKS 50u", fail = "suppressed CALL configured for 50 ticks" }]
+mutations = [
+ { id = "ohci_masked", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/mpic.c", old = "write_reg(SRC_VECTOR(line), read_reg(SRC_VECTOR(line)) & ~MASK);", new = "(void)line;", fail = "OHCI IRQ not delivered" },
+ { id = "ohci_no_attach", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/usb_platform.c", old = "if (!slot || !isr || f->irq == 0xff", new = "if (1 || !slot || !isr || f->irq == 0xff", fail = "OHCI IRQ not delivered" },
+ { id = "rpc_ticks", config = "link-sh", when = "after_build", replace = "sys/fs/serialfs/serialfs.c", old = "#define SFS_OPERATION_TICKS 100u", new = "#define SFS_OPERATION_TICKS 50u", fail = "suppressed CALL configured for 50 ticks" }]
 
 [[check]]
 id = "ppc_usb_lanq"
@@ -3871,7 +3874,7 @@ limits = "実際の両起動関数を使い、機器の初回入力を fixture �
 gates = ["push", "main"]
 mutations = [
     { id = "same_owner_window", config = "pc98", when = "after_build", replace = "userland/gshell/src/multiapp.rs", old = "target == mm.av_owner && st.front_id() == mm.av_window", new = "target == mm.av_owner", fail = "WM same-owner focus notification" },
-    { id = "scan_before_register", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/input_keymap_backend.c", old = "    int rc_work = input_work_register();\n    if (rc_work < 0) usbp_log(\"USB repeat uses synchronous delivery (%d)\\n\", rc_work);\n    pm_usb_scan();", new = "    pm_usb_scan();\n    int rc_work = input_work_register();\n    if (rc_work < 0) usbp_log(\"USB repeat uses synchronous delivery (%d)\\n\", rc_work);", fail = "USB repeat delivery probe 2" },
+    { id = "scan_before_register", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/input_keymap_backend.c", old = "    int rc_work = input_work_register();\n    if (rc_work < 0) usbp_log(\"USB repeat uses synchronous delivery (%d)\\n\", rc_work);\n    if (pm_usb_root_count && !pm_usb_load()) pm_usb_scan();", new = "    if (pm_usb_root_count && !pm_usb_load()) pm_usb_scan();\n    int rc_work = input_work_register();\n    if (rc_work < 0) usbp_log(\"USB repeat uses synchronous delivery (%d)\\n\", rc_work);", fail = "USB repeat delivery probe 2" },
     { id = "fallback_silent", config = "pc98", when = "after_build", replace = "sys/hal/input/input_work.c", old = "if (!rc) registered = 1;", new = "registered = 1;", fail = "USB repeat delivery probe 3" }
 ]
 
@@ -4964,15 +4967,16 @@ ppc_seconds = { powermac = 204, link-sh = 60 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "3A　起動と寿命（追加の起動台本、段2と同時に検証）" }
 subsystem = "system"
 level = "L4"
-sources = ["sys/platform/powermac/gem_boot.c", "make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/link_platform.c", "sys/platform/powermac/lan_service.c", "sys/fs/serialfs/sfs_link_io.c", "sys/platform/powermac/usb_boot.c", "sys/kern/irq/tick.c", "sys/kern/time/wall_time.c", "sys/kern/io_work.c", "sys/net/nic.c", "sys/net/link.c"]
+sources = ["sys/platform/powermac/usb_load.c", "sys/platform/powermac/gem_boot.c", "make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/link_platform.c", "sys/platform/powermac/lan_service.c", "sys/fs/serialfs/sfs_link_io.c", "sys/platform/powermac/usb_boot.c", "sys/kern/irq/tick.c", "sys/kern/time/wall_time.c", "sys/kern/io_work.c", "sys/net/nic.c", "sys/net/link.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac", "link-sh"] }
 weekly_only = ["powermac", "link-sh"]
 needs = []
-expect = "root 無しで LAN 停止、gem.mod 欠落でもシェル起動、登録・媒体 root・LAN 開始の順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfsを観測"
+expect = "USB 4 部品の順と鍵盤部品欠落時の列挙、root 無しで LAN 停止、gem.mod 欠落でもシェル起動、登録・媒体 root・LAN 開始の順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfsを観測"
 limits = "mac99 7450、起動ごと100秒"
 gates = ["push", "main"]
 mutations = [
+ { id = "skip_usbmouse", config = "powermac", when = "after_build", replace = "sys/platform/powermac/usb_load.c", old = "sizeof(requests) / sizeof(requests[0])", new = "3", fail = "USB module order or status" },
  { id = "gem_ignore_load_failure", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/gem_boot.c", old = "return rc ? 0 : &slot.drv;", new = "return &slot.drv;", fail = "GEM load failure ignored" },
  { id = "direct_lan_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_lan_poll(ppc_read_tb64());\n        pm_usb_boot(info->tb_hz);", fail = "direct LAN poll at initialized" },
  { id = "poll_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_usb_poll();\n        pm_usb_boot(info->tb_hz);", fail = "USB poll before initialization complete" },

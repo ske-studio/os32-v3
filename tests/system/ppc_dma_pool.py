@@ -53,8 +53,13 @@ def observe(fault):
                   (init, "extern void probe_rings(volatile u8 *, int); " + init +
                    " if (r == GEM_OK && !s.g.ring_prepare_step) probe_rings(dma.cpu, 1);"),
                   (prepare, prepare + "\n        if (r == GEM_OK) probe_rings(dma.cpu, 0);"))
+            # The module can only call its imports. Use a test-only sync direction
+            # to inspect each freshly cleared page in the resident probe.
             patch(Path("sys/dev/usb/ohci_dmamem.c"), ('    }\n    m->hcca =',
-                  '        extern void probe_usb(void *); probe_usb(d->va);\n    }\n    m->hcca ='))
+                  '        usbp_dma_sync(d, 0, d->size, -1);\n    }\n    m->hcca ='))
+            sync = "void usbp_dma_sync(struct usb_dma *d, u32 off, u32 len, int dir)\n{"
+            patch(PM / "usb_platform.c", (sync, sync +
+                  "\n    if (dir == -1) { extern void probe_usb(void *); probe_usb(d->va); return; }"))
         make(*PPC_MAKE, "IMAGE=kboot-link-sh", f"KB_OUT={out}", "all", "private-iso")
     finally:
         for path, source in saved.items():
