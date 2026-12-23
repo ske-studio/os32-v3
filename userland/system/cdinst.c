@@ -25,7 +25,7 @@
 /* ======================================================================== */
 
 #define OS32_DBG_SERIAL
-#include "msg_cdinst.h"
+#include "msg_inst.h"
 #include "msg/os32_msg.h"
 #include "os32api.h"
 #include "rt/dbgserial.h"
@@ -108,7 +108,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
     (void)argv;
     api = _api;
     if (api->sys_isatty(1)) {
-        os32_msg_bind("app:cdinst", api->mem_alloc, MSG_CDINST_BUF_BYTES);
+        os32_msg_bind("app:inst", api->mem_alloc, MSG_INST_BUF_BYTES);
         os32_msg_load();
     }
     dbg_init(api);
@@ -712,7 +712,7 @@ static int install_step(const char *path, const char *label)
     int ret = install_package_hd(path, label);
     if (ret != PKG_OK) {
         inst_print(api->kprintf, COL_RED, M_FAILED, label, ret);
-        println(COL_RED, os32_msg(M_ABORTED));
+        println(COL_RED, os32_msg(M_CD_ABORTED));
     }
     return ret;
 }
@@ -727,7 +727,7 @@ static int install_series(const char *base)
     count = pkg_series_count(base);
     if (count == 0) {
         api->kprintf(COL_RED, os32_msg(M_MISSING_CD), base);
-        println(COL_RED, os32_msg(M_ABORTED));
+        println(COL_RED, os32_msg(M_CD_ABORTED));
         return PKG_ERR_IO;
     }
     for (n = 1; n <= count; n++) {
@@ -795,7 +795,7 @@ static int install_packages(int choice, const InstTarget *target, const BootImg 
     /* g_final_kernel = 0 は事前検査 (measure_packages) を通っていない呼び出し
      * (vfs_fd_path_host.c (旧版 de1397e10b99) が install_packages だけを回す) */
     if (g_final_kernel != 0 && !required_on_hd0()) {
-        println(COL_RED, os32_msg(M_ABORTED));
+        println(COL_RED, os32_msg(M_CD_ABORTED));
         return PKG_ERR_CORRUPT;
     }
 
@@ -805,13 +805,13 @@ static int install_packages(int choice, const InstTarget *target, const BootImg 
     }
 
     /* ファイルシステムをディスクに同期 */
-    print(COL_CYAN, os32_msg(M_SYNCING));
+    print(COL_CYAN, os32_msg(M_CD_SYNCING));
     {
         int sret = api->vfs_sync();
         DBGF("[cdinst] vfs_sync=%d", sret);
         if (sret != 0) {
             api->kprintf(COL_RED, os32_msg(M_FAILED_RC), sret);
-            println(COL_RED, os32_msg(M_ABORTED));
+            println(COL_RED, os32_msg(M_CD_ABORTED));
             return sret;
         }
         println(COL_GREEN, " OK");
@@ -822,8 +822,8 @@ static int install_packages(int choice, const InstTarget *target, const BootImg 
 #endif
     /* 完了 */
     print(COL_NORMAL, "\n");
-    println(COL_GREEN, os32_msg(M_COMPLETE));
-    println(COL_NORMAL, os32_msg(M_REBOOT));
+    println(COL_GREEN, os32_msg(M_CD_COMPLETE));
+    println(COL_NORMAL, os32_msg(M_CD_REBOOT));
     return PKG_OK;
 }
 

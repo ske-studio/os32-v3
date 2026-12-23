@@ -1,6 +1,6 @@
 /* Shared installer capacity estimates and destination path checks. */
 
-#include "msg_common.h"
+#include "msg_inst.h"
 #include "msg/os32_msg.h"
 #include "inst_disk.h"
 #include "sys/fs/ext2/ext2_layout.h"

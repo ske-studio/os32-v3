@@ -1,4 +1,4 @@
-#include "msg_common.h"
+#include "msg_inst.h"
 #include "msg/os32_msg.h"
 #include "userland/system/inst_hdd.h"
 #include "sys/fs/pc98pt.h"

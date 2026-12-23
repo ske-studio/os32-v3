@@ -1,4 +1,4 @@
-#include "msg_install.h"
+#include "msg_inst.h"
 #include "msg/os32_msg.h"
 #include "ls.h"
 #ifndef __cdecl
@@ -560,7 +560,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
 
     g_api = api;
     if (api->sys_isatty(1)) {
-        os32_msg_bind("app:install", api->mem_alloc, MSG_INSTALL_BUF_BYTES);
+        os32_msg_bind("app:inst", api->mem_alloc, MSG_INST_BUF_BYTES);
         os32_msg_load();
     }
 

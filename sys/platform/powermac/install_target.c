@@ -1,4 +1,4 @@
-#include "msg_common.h"
+#include "msg_inst.h"
 #include "msg/os32_msg.h"
 #include "sys/include/platform_install_boot.h"
 #include "sys/include/ide_contract.h"
