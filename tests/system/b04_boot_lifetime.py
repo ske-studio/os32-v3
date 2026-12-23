@@ -131,6 +131,8 @@ def check(condition, label):
 
 
 def collect_records(text):
+    # A USB root-port interrupt can print in the middle of a meter line.
+    text = re.sub(r"\[usb\] root \d+:\d+\.\d+ port=\d+ connected=[01]\r?\n", "", text)
     records = []
     after_handoff = False
     for meter, name, values in re.findall(r"^B04 (meter )?(\w+) ([-\d ]+)\r*\n", text, re.M):
@@ -148,7 +150,8 @@ def collect_records(text):
 def observe(config, case):
     image = "powermac" if config == "powermac" else "kboot-link-sh"
     with instrument(case):
-        make(*PPC_MAKE, f"IMAGE={image}", "all", "private-iso")
+        options = ["KB_ROOT_GEM="] if case == "no_gem" else []
+        make(*PPC_MAKE, f"IMAGE={image}", *options, "all", "private-iso")
     directory = Path("evidence") / config / case
     devices = ["-nic", "none", "-usb", "-device", "usb-kbd"]
     if case != "device":
@@ -158,9 +161,10 @@ def observe(config, case):
     with guest(iso, "7450", directory, devices=devices, interactive=check_prompt,
                deadline=time.monotonic()+100) as vm:
         sent_escape = False
+        gem_failed_at = None
 
         def verify(text):
-            nonlocal sent_escape
+            nonlocal sent_escape, gem_failed_at
             records = collect_records(text)
             stages = dict(records)
 
@@ -168,7 +172,15 @@ def observe(config, case):
                 return stages.get(name, []) if len(stages.get(name, [])) == length else []
             full = case == "full"
             start = case not in ("device", "log", "full")
-            lan = start and case != "failed"
+            lan = start and case not in ("failed", "missing", "no_gem")
+            if case in ("missing", "no_gem") and "[gem] module rc=" in text:
+                if "LAN OFF" not in text and "B04 meter ready" not in text:
+                    if gem_failed_at is None:
+                        gem_failed_at = time.monotonic()
+                    check(time.monotonic() - gem_failed_at < 5, "GEM load failure ignored")
+                    return "LAN OFF"
+                check(re.search(r"\[gem\] module rc=-[1-9]\d* .*?LAN OFF code=-2", text, re.S),
+                      "GEM load failure ignored")
             if registration := row("registration", 2):
                 check(registration == ([-13, 4] if full else [0, 4 if case == "last" else 2]),
                       "missing early registration")
@@ -179,6 +191,8 @@ def observe(config, case):
             if ready := row("ready", 11):
                 check(ready[6] == int(start), "unexpected LAN start")
                 check((ready[0] > 0) == lan and ready[1:3] == [0, 0], "READY poll ownership")
+                if case in ("missing", "no_gem"):
+                    check("[gem] module rc=" in text and ready[0] == ready[7] == 0, "GEM load failure ignored")
                 check(not full or ready[7] == 0, "DMA after FULL")
             if handoff := row("handoff", 11):
                 check(handoff[:5] == [0, int(lan), 0, int(not full), 1]
@@ -188,10 +202,11 @@ def observe(config, case):
                     return "media wait"
                 check(row("waiting", 11), "missing media wait entry")
                 check(not any(name in stages for name in ("host", "usb_entry")), "services without root")
-                check(stages["media"][1:5] == [2, 0, 2, 2], "media dispatch")
-                if not row("link", 1):
-                    return "foreground link"
-                check(stages["link"] == [1], "foreground link dispatch")
+                check(stages["media"][1:5] == [0, 0, 2, 2], "media dispatch")
+                check("link" not in stages, "foreground link dispatch without root")
+            elif case == "no_gem":
+                if "Loading /sys/shell.bin" not in text:
+                    return "local shell"
             else:
                 if not row("operating", 11) or "Loading /sys/shell.bin" not in text:
                     return "local shell"
@@ -235,7 +250,7 @@ if __name__ == "__main__":
         config, phase = sys.argv[1:]
         if phase == "verify":
             for case in (("normal", "last", "full", "failed", "log", "device")
-                         if config == "powermac" else ("missing",)):
+                         if config == "powermac" else ("missing", "no_gem")):
                 observe(config, case)
     except Failure as exc:
         print(exc)

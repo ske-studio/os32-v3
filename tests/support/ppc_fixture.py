@@ -255,7 +255,7 @@ def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False
     temp = directory / "tmp"
     temp.mkdir()
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
-            "IMAGE=kboot-link-sh", "KBOOT_SH=1", "KBOOT_LINK=1", "KBOOT_GEM_RX_DIAG=1",
+            "IMAGE=kboot-link-sh", "KBOOT_SH=1", "KBOOT_LINK=1",
             f"KB_OUT={directory}", f"KB_SH_OUT={user}", f"BUILD_OUT={directory / 'build'}"]
     if usb_trace:
         args.append("KBOOT_USB_KEY_TRACE=1")

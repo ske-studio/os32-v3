@@ -73,7 +73,7 @@ C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FA
 
 | 順 | 段 | 揃える物 | 大きさ | 先に要る物 |
 |---|---|---|---|---|
-| 進行中 | U104・U106・音 | 装置の部品 (gem・atapi・ohci)、sqlite.mod、PCM と mucom | — | — |
+| 進行中 | U104・U106・音 | 装置の部品 ([gem.mod は G1](../../decisions/ppc/PPC_GEM_MODULE_DESIGN.md)・atapi・ohci)、sqlite.mod、PCM と mucom | — | — |
 | 1 | N1 | /bin の命令 24 本、許諾の文書、settings・filetypes の初期値 | 中 | — |
 | 1b | N1b | 済み。/bin/sh.bin の内蔵命令と環境変数の既定値を PC-98 と共通化 | 小 | N1 |
 | 2 | N3 | boot.log、`sfs lan off`・`peer` が効く事、シェルの載せ替えの画面消去と失敗の表示 | 小〜中 | — |

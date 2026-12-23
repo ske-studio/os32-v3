@@ -302,6 +302,17 @@ COMPONENTS = (
         ops_symbol='lgy98_module_ops', ops_names=('initialize',),
     ),
     dict(
+        name='GEM', path='/boot/gem.mod',
+        dependencies=(), required=False,
+        module_id=19, phase=CONSTANTS['PHASE_POST_ROOT'],
+        required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+        stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+        image_max=65536, mem_max=65536,
+        reloc_max=2048, export_max=1, load_span_max=81920,
+        init_symbol='gem_module_init', imports_symbol='gem_import_slots',
+        ops_symbol='gem_module_ops', ops_names=('initialize',),
+    ),
+    dict(
         name='ATAPI', path='/boot/atapi.mod',
         dependencies=(), required=False,
         module_id=20, phase=CONSTANTS['PHASE_POST_ROOT'],

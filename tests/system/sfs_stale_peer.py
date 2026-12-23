@@ -30,13 +30,10 @@ def nic_fixture(out):
     # Keep the product name and priority expressions, substituting only device operations.
     for device, path in [("lgy", "sys/dev/net/ne2000/lgy98_body.c"),
                          ("intel", "sys/dev/net/e82557/e82557_body.c"),
-                         ("gem", "sys/platform/powermac/lan_service.c")]:
+                         ("gem", "sys/dev/net/gem/gem_body.c")]:
         source = Path(path).read_text()
-        if device in ("intel", "lgy"):
-            (name, priority), = re.findall(r"\.name\s*=\s*([^,]+),\s*\.priority\s*=\s*([^,]+),", source)
-            args = f"{name}, {priority}"
-        else:
-            args, = re.findall(r"net_adapter_register_(?:named|caps)\s*\(([^,]+,[^,]+),", source)
+        (name, priority), = re.findall(r"\.name\s*=\s*([^,]+),\s*\.priority\s*=\s*([^,]+),", source)
+        args = f"{name}, {priority}"
         code += (f"static int register_{device}(void)\n{{\n"
                  f"    return net_adapter_register_named({args}, &model_adapter, 0);\n}}\n")
     (out / "nic_fixture.inc").write_text(code)

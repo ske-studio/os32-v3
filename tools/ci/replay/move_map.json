@@ -6245,11 +6245,11 @@
   },
   {
     "from": "platform/powermac/nic_gem.c",
-    "to": "sys/platform/powermac/nic_gem.c"
+    "to": "sys/dev/net/gem/nic_gem.c"
   },
   {
     "from": "platform/powermac/nic_gem.h",
-    "to": "sys/platform/powermac/nic_gem.h"
+    "to": "sys/dev/net/gem/nic_gem.h"
   },
   {
     "from": "platform/powermac/of_loader.c",

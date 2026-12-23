@@ -130,7 +130,7 @@ P3_STIMULUS
     user_out = work/'user'
     # kb-user recursively uses these command-line variables. Separate object
     # trees ensure no mutant can reuse a normal USER object (or vice versa).
-    opts = ['KBOOT_GEM_RX_DIAG=1', 'KBOOT_SH=1', 'KBOOT_LINK=1', 'KB_SH_OUT='+str(user_out),
+    opts = ['KBOOT_SH=1', 'KBOOT_LINK=1', 'KB_SH_OUT='+str(user_out),
             'PPC_SH_MUT_SRC='+USER, 'PPC_SH_MUT_FILE='+str(user),
             'KB_ROOT_BINS='+str(user_out/'hello.bin')+' '+str(user_out/'fault.bin')+' '+text_fixture(work)]
     for extra_user in ('userland/shell/rshell.c', 'userland/shell/main.c'):
@@ -187,26 +187,6 @@ def overflow_frames(path, offset, ident):
             event['bytes'] = size
             events.append(event)
     return events
-
-
-def gem_assessment(previous, current):
-    if not isinstance(previous, dict) or not isinstance(current, dict):
-        return 'insufficient samples'
-    if previous['poll'] == current['poll']:
-        return 'poll drive'
-    def full(v):
-        return v['packet_count'] == 4 and v['kick'] == (v['done'] + 1) & 127
-    if full(previous) and full(current):
-        return 'foreground demux'
-    if current['done'] == previous['done']:
-        if all(v['head'] == v['done'] and v['kick'] != (v['done'] + 1) & 127
-               for v in (previous, current)):
-            return 'QEMU/UDP'
-    elif current['head'] == previous['head']:
-        return 'descriptor'
-    else:
-        return 'demux and link matching'
-    return 'inconclusive'
 
 
 class Session:
@@ -349,16 +329,6 @@ class Session:
         samples.append(sample)
         path = self.out/'diag.json'
         try:
-            try:
-                raw = self.word('gem_rx_diag', unit='g')
-                current = dict(poll=raw & 65535, packet_count=(raw >> 16) & 31,
-                               head=(raw >> 21) & 127, done=(raw >> 28) & 127, kick=(raw >> 35) & 127)
-                sample['gem_rx_diag'] = current
-                previous = samples[-2].get('gem_rx_diag') if len(samples) > 1 else None
-                sample['assessment'] = gem_assessment(previous, current)
-            except CriterionFailure as exc:
-                sample['gem_rx_diag'] = str(exc)
-                sample['assessment'] = 'unreadable'
             registers = self.q.call('human-monitor-command', {'command-line': 'info registers'})
             for key, pattern in [('pc', 'NIP|PC'), ('msr', 'MSR')]:
                 match = re.search(rf'\b(?:{pattern})\s*[:=]?\s*(?:0x)?([0-9a-f]+)', registers, re.I)
