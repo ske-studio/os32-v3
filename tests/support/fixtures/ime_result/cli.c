@@ -1,3 +1,4 @@
+#include "msg/os32_msg.h"
 #include "os32api.h"
 #include <string.h>
 
@@ -24,6 +25,7 @@ static int get_mode(void)
 int main(int argc, char **argv)
 {
     KernelAPI api = {
+        .sys_isatty = redirected,
         .ime_set_mode = set_mode,
         .ime_is_active = is_active,
         .ime_get_mode = get_mode,

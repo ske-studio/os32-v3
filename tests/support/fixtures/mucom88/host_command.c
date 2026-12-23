@@ -1,3 +1,4 @@
+#include "msg/os32_msg.h"
 #include "os32api.h"
 #include <unistd.h>
 #include <stdlib.h>
@@ -39,6 +40,7 @@ static int file_status(const char *path, OS32_Stat *entry)
 int main(int argc, char **argv)
 {
     KernelAPI api = {
+        .sys_isatty = redirected,
         .sys_getcwd = current_directory,
         .sys_chdir = chdir,
         .sys_unlink = unlink,

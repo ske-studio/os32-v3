@@ -110,6 +110,7 @@ static i32 receive(i32 h, void *buf, u32 cap)
 }
 static i32 finish(i32 h) { return 0; }
 static KernelAPI api = {
+    .sys_isatty = redirected,
     .get_tick = tick, .host_open = request, .host_status = status,
     .host_read = receive, .host_close = finish, .kbd_getkey = key,
 };

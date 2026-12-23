@@ -3,16 +3,16 @@ static int ime_info_error(const char *key, int rc)
 {
     const char *reason;
     switch (rc) {
-    case OS32_ERR_NOSYS: reason = "FEP is not loaded or unavailable"; break;
-    case OS32_ERR_AGAIN: reason = "no dictionary is loaded"; break;
-    case OS32_ERR_NOTFOUND: reason = "metadata is not recorded"; break;
-    case OS32_ERR_IO: reason = "metadata read or format error"; break;
-    case OS32_ERR_STALE: reason = "dictionary connection is stale"; break;
-    case OS32_ERR_BUSY: reason = "dictionary connection is isolated or busy"; break;
-    case OS32_ERR_INVAL: reason = "invalid metadata query"; break;
-    default: reason = "metadata query failed"; break;
+    case OS32_ERR_NOSYS: reason = os32_msg(M_NO_FEP); break;
+    case OS32_ERR_AGAIN: reason = os32_msg(M_NO_DICT); break;
+    case OS32_ERR_NOTFOUND: reason = os32_msg(M_NO_META); break;
+    case OS32_ERR_IO: reason = os32_msg(M_META_IO); break;
+    case OS32_ERR_STALE: reason = os32_msg(M_STALE); break;
+    case OS32_ERR_BUSY: reason = os32_msg(M_BUSY); break;
+    case OS32_ERR_INVAL: reason = os32_msg(M_INVALID); break;
+    default: reason = os32_msg(M_QUERY); break;
     }
-    printf("Error: ime info %s: %s (rc=%d).\n", key, reason, rc);
+    printf("%s: ime info %s: %s (rc=%d).\n", os32_msg(M_INFO), key, reason, rc);
     return 1;
 }
 
@@ -50,7 +50,7 @@ static int ime_info(KernelAPI *api)
         int offset = 0;
         int n = api->ime_dict_info(fields[i].key, offset, chunk, sizeof(chunk));
         if (n == OS32_ERR_NOTFOUND && legacy) {
-            printf("%s: 旧形式に未収録\n", fields[i].name);
+            printf(os32_msg(M_LEGACY), fields[i].name);
             continue;
         }
         if (n < 0) return ime_info_error(fields[i].name, n);

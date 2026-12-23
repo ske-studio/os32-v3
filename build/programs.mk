@@ -616,10 +616,6 @@ userland/cmds/%.elf: userland/cmds/%.c sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTR
 	$(CC) $(PROGRAM_FLAGS) -MT $@ -c $< -o userland/cmds/$*.o
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/$*.o -lc -lgcc
 
-userland/cmds/v86.elf: userland/cmds/v86.c userland/lib/snd/sndreset.h sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -MT $@ -c $< -o userland/cmds/v86.o
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/v86.o -lc -lgcc
-
 define APP_RULE
 $(2)/$(1).o: $(2)/$(1).c $$(APP_DEP_$(1).pc98) build/apps.mk | $$(ABI_CONTRACT_ORDER)
 	$$(CC) $$(PROGRAM_FLAGS) $$(APP_CF_$(1).pc98) -c $$< -o $$@

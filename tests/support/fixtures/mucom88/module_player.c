@@ -12,6 +12,7 @@ void *malloc(size_t n)
     return n <= sizeof state ? state : NULL;
 }
 void free(void *p) {}
+const char *mucom_stdout(unsigned long id, const char *en) { return en; }
 int puts(const char *s) { return 0; }
 int printf(const char *fmt, ...) { return 0; }
 int sndl_chip_open(const SNDL_ChipReq *r, u32 *h, SNDL_ChipGot *g) { return -1; }

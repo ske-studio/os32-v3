@@ -12,13 +12,16 @@
 /*  ホスト TDD は -DHOST_TEST (host_cmd_host.c (旧版 72755fc95850))。                 */
 /* ======================================================================== */
 
+#include "msg_lpr.h"
 #ifdef HOST_TEST
+static const char *os32_msg(unsigned long id, const char *en) { (void)id; return en; }
 #include <stdio.h>
 #include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
 #else
 #include "os32api.h"
+#include "msg/os32_msg.h"
 #include <stdio.h>
 #include <string.h>
 #endif
@@ -59,6 +62,7 @@ int main(int argc, char **argv
 
 #ifndef HOST_TEST
     g_api = api;
+    if (api->sys_isatty(1)) os32_msg_bind("app:lpr", api->mem_alloc, MSG_LPR_BUF_BYTES);
 #endif
 
     if (argc != 2) {
@@ -73,7 +77,7 @@ int main(int argc, char **argv
     } else {
         fd = io_open_read(argv[1]);
         if (fd < 0) {
-            printf("lpr: cannot open %s\n", argv[1]);
+            printf(os32_msg(M_OPEN), argv[1]);
             return LPR_LOCAL;
         }
         make_name(argv[1], name, (u32)sizeof(name));
@@ -86,18 +90,18 @@ int main(int argc, char **argv
     if (fd > 2) io_close(fd);         /* 標準入力 (0) は閉じない */
 
     if (s.ioerr || rc == HOST_EABORT) {
-        printf("lpr: read error\n");
+        printf(os32_msg(M_READ));
         return LPR_LOCAL;
     }
     if (rc == HOST_ESERVICE) {
-        printf("lpr: print failed (%u)\n", (unsigned)svc);
+        printf(os32_msg(M_PRINT), (unsigned)svc);
         return LPR_BIZ;
     }
     if (rc == HOST_EINVAL) { usage(); return LPR_USAGE; }
-    if (rc == HOST_ELINK) { printf("lpr: host link down\n"); return LPR_LINK; }
-    if (rc == HOST_ENODEV) { printf("lpr: no host link (no NIC)\n"); return LPR_LINK; }
-    if (rc == HOST_ETIMEOUT) { printf("lpr: host timeout\n"); return LPR_LINK; }
-    if (rc != 0) { printf("lpr: host error\n"); return LPR_LINK; }
+    if (rc == HOST_ELINK) { printf(os32_msg(M_LINK)); return LPR_LINK; }
+    if (rc == HOST_ENODEV) { printf(os32_msg(M_NIC)); return LPR_LINK; }
+    if (rc == HOST_ETIMEOUT) { printf(os32_msg(M_TIMEOUT)); return LPR_LINK; }
+    if (rc != 0) { printf(os32_msg(M_HOST)); return LPR_LINK; }
 
     printf("printed, %u pages\n", (unsigned)pages);
     return LPR_OK;

@@ -12,13 +12,16 @@
 /*  ホスト TDD は -DHOST_TEST (host_cmd_host.c (旧版 72755fc95850))。                 */
 /* ======================================================================== */
 
+#include "msg_wget.h"
 #ifdef HOST_TEST
+static const char *os32_msg(unsigned long id, const char *en) { (void)id; return en; }
 #include <stdio.h>
 #include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
 #else
 #include "os32api.h"
+#include "msg/os32_msg.h"
 #include <stdio.h>
 #include <string.h>
 #endif
@@ -64,6 +67,7 @@ int main(int argc, char **argv
 
 #ifndef HOST_TEST
     g_api = api;
+    if (api->sys_isatty(1)) os32_msg_bind("app:wget", api->mem_alloc, MSG_WGET_BUF_BYTES);
 #endif
 
     if (argc < 2 || argc > 3) {
@@ -84,17 +88,17 @@ int main(int argc, char **argv
 
     if (w.ioerr || rc == HOST_EABORT) {
         if (w.opened) io_close(w.fd);
-        printf("wget: write error\n");
+        printf(os32_msg(M_WRITE));
         return WGET_LOCAL;
     }
     if (rc == HOST_EINVAL) {
-        printf("wget: url too long\n");
+        printf(os32_msg(M_URL));
         return WGET_USAGE;
     }
-    if (rc == HOST_ELINK) { printf("wget: host link down\n"); return WGET_LINK; }
-    if (rc == HOST_ENODEV) { printf("wget: no host link (no NIC)\n"); return WGET_LINK; }
-    if (rc == HOST_ETIMEOUT) { printf("wget: host timeout\n"); return WGET_LINK; }
-    if (rc != 0) { printf("wget: host error\n"); return WGET_LINK; }
+    if (rc == HOST_ELINK) { printf(os32_msg(M_LINK)); return WGET_LINK; }
+    if (rc == HOST_ENODEV) { printf(os32_msg(M_NIC)); return WGET_LINK; }
+    if (rc == HOST_ETIMEOUT) { printf(os32_msg(M_TIMEOUT)); return WGET_LINK; }
+    if (rc != 0) { printf(os32_msg(M_HOST)); return WGET_LINK; }
 
     if (w.http_status != 200) {
         if (w.opened) io_close(w.fd);
@@ -106,7 +110,7 @@ int main(int argc, char **argv
     if (w.have_file && !w.opened) {
         w.fd = io_open_write(w.path);
         if (w.fd < 0) {
-            printf("wget: cannot create %s\n", w.path);
+            printf(os32_msg(M_CREATE), w.path);
             return WGET_LOCAL;
         }
         w.opened = 1;

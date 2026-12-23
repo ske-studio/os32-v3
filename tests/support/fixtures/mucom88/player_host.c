@@ -1,3 +1,4 @@
+#include "msg/os32_msg.h"
 /* Record the guest player's ordered register writes with short sndl accepts. */
 #include "os32/sndl.h"
 #include "lib/mucom88/mucom.h"
@@ -166,7 +167,8 @@ int sndl_chip_write(u32 chip, const SND2_RegW *w, u32 n, u32 at)
 
 int main(int argc, char **argv)
 {
-    KernelAPI api = {.snd2_dev_count=device_count, .snd2_dev_info=device_info,.snd2_chip_open=device_open, .snd2_chip_caps=device_caps, .snd2_chip_write=device_write,
+    KernelAPI api = {.sys_isatty = redirected,
+                     .snd2_dev_count=device_count, .snd2_dev_info=device_info,.snd2_chip_open=device_open, .snd2_chip_caps=device_caps, .snd2_chip_write=device_write,
         .snd2_chip_read=device_read, .snd2_chip_run=device_run, .snd2_chip_reset=device_reset,
         .snd2_chip_close=device_close, .kbd_trygetchar=key, .sys_getcwd=cwd, .sys_chdir=chdir, .sys_yield=yield, .sys_time_now=clock_now};
     if (getenv("FINE_CLOCK")) clock_step = 1;

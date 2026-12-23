@@ -6,6 +6,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from tests.support.messages import message_include
 from tests.support.media import Failure, main
 
 
@@ -14,7 +15,7 @@ def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         obj = Path(tmp) / "ime.o"
         exe = Path(tmp) / "cli"
-        cc = ["gcc", "-std=gnu11", "-D__cdecl=", "-Isdk/include/os32"]
+        cc = ["gcc", message_include(tmp), "-Itests/support/fixtures/i18n", "-std=gnu11", "-D__cdecl=", "-Isdk/include/os32"]
         subprocess.run([*cc, "-Dmain=ime_main", "-c", "userland/cmds/ime.c", "-o", obj], check=True)
         subprocess.run([*cc, "tests/support/fixtures/ime_result/cli.c", obj, "-o", exe], check=True)
         for args, message in [

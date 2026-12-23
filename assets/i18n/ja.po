@@ -2228,3 +2228,598 @@ msgstr "tail: %s: ファイルがありません\n"
 msgctxt "app:head"
 msgid "missing"
 msgstr "head: %s: ファイルがありません\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "enable"
+msgstr "ime: ひらがなモードを有効にできません。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "enabled"
+msgstr "FEP を有効にしました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "disabled"
+msgstr "FEP を無効にしました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "mode_arg"
+msgstr "エラー: モード (hira|kata) を指定してください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "bad_mode"
+msgstr "エラー: モード '%s' は無効です。'hira' か 'kata' を指定してください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "switch_mode"
+msgstr "ime: モードを切り替えられません。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "mode"
+msgstr "モードを %s に切り替えました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "dict_arg"
+msgstr "エラー: 辞書の大きさ (s|m|l) を指定してください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "bad_dict"
+msgstr "エラー: 辞書 '%s' は無効です。's'、'm'、'l' のいずれかを指定してください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "switched"
+msgstr "辞書を切り替えました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "switch_dict"
+msgstr "エラー: 辞書を切り替えられません (rc=%d)。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "user_arg"
+msgstr "エラー: ユーザー辞書の操作を指定してください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "added"
+msgstr "単語を登録しました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "reading"
+msgstr "ime: 読みはひらがなで 10 文字以内にしてください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "word"
+msgstr "ime: 単語は 1〜31 バイトで指定してください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "unavailable"
+msgstr "ime: ユーザー辞書を使えません。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "write"
+msgstr "ime: ユーザー辞書に書き込めません (rc=%d)。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "list"
+msgstr "エラー: 登録語を一覧にできません (rc=%d)。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "narrow"
+msgstr "(使用頻度順に先頭 64 件を表示。読みで絞るには ime user list <yomi>)\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "yomi"
+msgstr "エラー: 削除する読みを指定してください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "deleted"
+msgstr "登録語を削除しました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "delete"
+msgstr "エラー: 登録語を削除できません (rc=%d)。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "exported"
+msgstr "ユーザー辞書を %s に書き出しました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "export"
+msgstr "エラー: ユーザー辞書を書き出せません (rc=%d)。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "confirm"
+msgstr "ユーザー辞書を空にしますか？ (y/n): "
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "cleared"
+msgstr "ユーザー辞書を空にしました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "clear"
+msgstr "エラー: ユーザー辞書を空にできません (rc=%d)。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "cancelled"
+msgstr "取り消しました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "unknown"
+msgstr "エラー: ユーザー辞書の操作 '%s' は不明です。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "no_fep"
+msgstr "FEP が未読込または使用不可"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "no_dict"
+msgstr "辞書が読み込まれていません"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "no_meta"
+msgstr "辞書情報が記録されていません"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "meta_io"
+msgstr "辞書情報の読み取り・形式エラー"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "stale"
+msgstr "辞書接続が古くなっています"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "busy"
+msgstr "辞書接続が隔離中または使用中"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "invalid"
+msgstr "辞書情報の問い合わせが無効です"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "query"
+msgstr "辞書情報を取得できません"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "info"
+msgstr "エラー"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "legacy"
+msgstr "%s: 旧形式に未収録\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "write"
+msgstr "hclip: 書き込みエラー\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "unavailable"
+msgstr "hclip: クリップボードを使えません (%u)\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "open"
+msgstr "hclip: %s を開けません\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "read"
+msgstr "hclip: 読み取りエラー\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "size"
+msgstr "hclip: ファイルが大きすぎます (上限 %d)\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "empty"
+msgstr "hclip: ファイルが空のためコピーできません\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "rejected"
+msgstr "hclip: クリップボードへの書き込みを拒否されました (%u)\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "link"
+msgstr "hclip: ホストとの接続が切れています\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "nic"
+msgstr "hclip: ホストに接続できません (NIC なし)\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "timeout"
+msgstr "hclip: ホストの応答がタイムアウトしました\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "host"
+msgstr "hclip: ホストエラー\n"
+
+#. max-cols: 80
+msgctxt "app:hdate"
+msgid "link"
+msgstr "hdate: ホストとの接続が切れています\n"
+
+#. max-cols: 80
+msgctxt "app:hdate"
+msgid "nic"
+msgstr "hdate: ホストに接続できません (NIC なし)\n"
+
+#. max-cols: 80
+msgctxt "app:hdate"
+msgid "timeout"
+msgstr "hdate: ホストの応答がタイムアウトしました\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "write"
+msgstr "wget: 書き込みエラー\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "url"
+msgstr "wget: URL が長すぎます\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "create"
+msgstr "wget: %s を作成できません\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "link"
+msgstr "wget: ホストとの接続が切れています\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "nic"
+msgstr "wget: ホストに接続できません (NIC なし)\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "timeout"
+msgstr "wget: ホストの応答がタイムアウトしました\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "host"
+msgstr "wget: ホストエラー\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "open"
+msgstr "lpr: %s を開けません\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "read"
+msgstr "lpr: 読み取りエラー\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "print"
+msgstr "lpr: 印刷できません (%u)\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "link"
+msgstr "lpr: ホストとの接続が切れています\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "nic"
+msgstr "lpr: ホストに接続できません (NIC なし)\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "timeout"
+msgstr "lpr: ホストの応答がタイムアウトしました\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "host"
+msgstr "lpr: ホストエラー\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "create"
+msgstr "imgconv: %s を作成できません\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "write"
+msgstr "imgconv: 書き込みエラー\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "link"
+msgstr "imgconv: ホストとの接続が切れています\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "nic"
+msgstr "imgconv: ホストに接続できません (NIC なし)\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "timeout"
+msgstr "imgconv: ホストの応答がタイムアウトしました\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "host"
+msgstr "imgconv: ホストエラー\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "long"
+msgstr "imgconv: 入力元の指定が長すぎます\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "missing"
+msgstr "imgconv: 入力元が見つかりません\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "image"
+msgstr "imgconv: 画像ではありません\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "status"
+msgstr "imgconv: ホストエラー %u\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "cancelled"
+msgstr "imgview: 取り消しました\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "display"
+msgstr "imgview: 表示エラー\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "link"
+msgstr "imgview: ホストとの接続が切れています\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "nic"
+msgstr "imgview: ホストに接続できません (NIC なし)\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "timeout"
+msgstr "imgview: ホストの応答がタイムアウトしました\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "host"
+msgstr "imgview: ホストエラー\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "long"
+msgstr "imgview: 入力元の指定が長すぎます\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "missing"
+msgstr "imgview: 入力元が見つかりません\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "image"
+msgstr "imgview: 画像ではありません\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "status"
+msgstr "imgview: ホストエラー %u\n"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "finished"
+msgstr "終了しました"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "cancelled"
+msgstr "取り消しました"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "invalid"
+msgstr "パスまたは画像が無効です"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "missing"
+msgstr "ファイルが見つかりません"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "io"
+msgstr "入出力エラー"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "resources"
+msgstr "資源が足りません"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "unsupported"
+msgstr "表示に対応していません"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "busy"
+msgstr "画面は使用中です"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "retry"
+msgstr "もう一度試してください"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "playback"
+msgstr "再生できません"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "start"
+msgstr "  起動できません"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "attach"
+msgstr "    -1 = イメージが見つからないか、接続できません\n"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "memory"
+msgstr "    -2 = ゲスト用のメモリが足りません\n"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "ipl"
+msgstr "    -3 = IPL を読み取れません\n"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "exit_guest"
+msgstr "  CTRL+STOP でゲストを終了します。\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "voice"
+msgstr "mucom: FM 音色 @0 は使えません。\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "pcm"
+msgstr "mucom: PCM が見つかりません: "
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "input"
+msgstr "MUC の入力に誤りがあります\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "open"
+msgstr "mucom: %s を開けません\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "no_sound"
+msgstr "mucom: サウンド部品を使えません\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "fault"
+msgstr "mucom: プレーヤーが異常終了しました\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "launch"
+msgstr "mucom: プレーヤーを起動できません\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "save"
+msgstr "mucom: %s を保存できません\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "adpcm"
+msgstr "mucom: ハードウェアに ADPCM RAM がありません"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "rhythm"
+msgstr "mucom: リズム音源を使えません"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "driver"
+msgstr "mucom: 対応していないドライバーです"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "table"
+msgstr "mucom: PCM テーブルが無効か、見つかりません"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "sound"
+msgstr "mucom: サウンド部品を使えません"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "opna_rhythm"
+msgstr "mucom: ハードウェアに必要な OPNA リズム機能がありません"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "opna"
+msgstr "mucom: 必要な OPNA ハードウェアを使えません"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "backend"
+msgstr "mucom: 音源に必要な機能がありません"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "play"
+msgstr "mucom: 再生できません"

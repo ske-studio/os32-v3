@@ -1,19 +1,21 @@
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_osriview.h"
 #include <stdio.h>
 
 static const char *result_message(int rc)
 {
     switch (rc) {
-    case 0:                 return "finished";
-    case 1:                 return "cancelled";
-    case OS32_ERR_INVAL:    return "invalid path or image";
-    case OS32_ERR_NOTFOUND: return "file not found";
-    case OS32_ERR_IO:       return "I/O error";
-    case OS32_ERR_NOSPC:    return "insufficient resources";
-    case OS32_ERR_NOSYS:    return "display unsupported";
-    case OS32_ERR_BUSY:     return "display busy";
-    case OS32_ERR_AGAIN:    return "try again";
-    default:                return "playback failed";
+    case 0:                 return os32_msg(M_FINISHED);
+    case 1:                 return os32_msg(M_CANCELLED);
+    case OS32_ERR_INVAL:    return os32_msg(M_INVALID);
+    case OS32_ERR_NOTFOUND: return os32_msg(M_MISSING);
+    case OS32_ERR_IO:       return os32_msg(M_IO);
+    case OS32_ERR_NOSPC:    return os32_msg(M_RESOURCES);
+    case OS32_ERR_NOSYS:    return os32_msg(M_UNSUPPORTED);
+    case OS32_ERR_BUSY:     return os32_msg(M_BUSY);
+    case OS32_ERR_AGAIN:    return os32_msg(M_RETRY);
+    default:                return os32_msg(M_PLAYBACK);
     }
 }
 
@@ -37,6 +39,7 @@ int main(int argc, char **argv, KernelAPI *api)
         rc = api->osri_show(argv[1], seconds * 1000);
         (void)api->gfx2_display_leave(adapter);
     }
+    if (api->sys_isatty(rc < 0 ? 2 : 1)) os32_msg_bind("app:osriview", api->mem_alloc, MSG_OSRIVIEW_BUF_BYTES);
     fprintf(rc < 0 ? stderr : stdout, "osriview: %s\n", result_message(rc));
     return rc < 0;
 

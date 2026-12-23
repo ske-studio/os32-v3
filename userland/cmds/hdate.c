@@ -6,11 +6,14 @@
 /*  ホスト TDD は -DHOST_TEST (host_cmd_host.c (旧版 72755fc95850))。                 */
 /* ======================================================================== */
 
+#include "msg_hdate.h"
 #ifdef HOST_TEST
+static const char *os32_msg(unsigned long id, const char *en) { (void)id; return en; }
 #include <stdio.h>
 #include <string.h>
 #else
 #include "os32api.h"
+#include "msg/os32_msg.h"
 #include <stdio.h>
 #include <string.h>
 #endif
@@ -30,7 +33,7 @@ int main(int argc, char **argv
     int rc;
 
 #ifndef HOST_TEST
-    (void)api;   /* 局所 I/O は無い。host_time は大域 kapi を使う (crt0 設定) */
+    if (api->sys_isatty(1)) os32_msg_bind("app:hdate", api->mem_alloc, MSG_HDATE_BUF_BYTES);
 #endif
     (void)argc;
     (void)argv;
@@ -40,8 +43,8 @@ int main(int argc, char **argv
         printf("%s\n", t);
         return HDATE_OK;
     }
-    if (rc == HOST_ENODEV) printf("hdate: no host link (no NIC)\n");
-    else if (rc == HOST_ETIMEOUT) printf("hdate: host timeout\n");
-    else printf("hdate: host link down\n");
+    if (rc == HOST_ENODEV) printf(os32_msg(M_NIC));
+    else if (rc == HOST_ETIMEOUT) printf(os32_msg(M_TIMEOUT));
+    else printf(os32_msg(M_LINK));
     return HDATE_LINK;
 }

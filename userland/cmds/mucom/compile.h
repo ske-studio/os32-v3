@@ -14,4 +14,6 @@ int32_t mucom_compile_input(const uint8_t *src, uint32_t len, uint8_t *out,
 int32_t mucom_compile_mub(const uint8_t *src, uint32_t len, const char *voice_file,
                           uint8_t *tags, uint32_t tag_cap,
                           uint8_t *out, uint32_t cap, mucom_diag diag);
+const char *mucom_stdout(unsigned long id, const char *en);
+const char *mucom_stderr(unsigned long id, const char *en);
 #endif
