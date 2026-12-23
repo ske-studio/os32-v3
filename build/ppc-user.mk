@@ -494,9 +494,9 @@ $(PPC_TERM_DIR)/term.raw: $(PPC_TERM_DIR)/term.elf
 $(PPC_TERM_DIR)/term.bin: $(PPC_TERM_DIR)/term.raw $(PPC_TERM_DIR)/term.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_TERM_DIR)/term.elf --launcher
 
-$(PPC_TERM_DIR)/sh.bin: $(PPC_USER_OUT)/sh.raw $(PPC_USER_OUT)/sh.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+$(PPC_TERM_DIR)/sh.bin: $(PPC_USER_OUT)/sh.raw $(PPC_USER_OUT)/sh.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py build/apps.mk
 	@mkdir -p $(@D)
-	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/sh.elf --stack 65536 --heap 131072 --launcher
+	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/sh.elf $(APP_MK_sh.powermac) --launcher
 
 -include $(PPC_SH_OBJ:.o=.d) $(PPC_SH_RT:.o=.d)
 -include $(PPC_USER_OUT)/paldac.d $(PPC_USER_OUT)/fp_probe.d $(PPC_USER_OUT)/fp_probe_asm.d

@@ -4,7 +4,7 @@
 
 # === ベースプログラム (単体ソースファイル → 自動ビルド) ===
 include build/apps.mk
-C_CMDS = $(addprefix userland/cmds/,$(addsuffix .c,$(APPS_cmds)))
+C_CMDS = $(addprefix userland/cmds/,$(addsuffix .c,$(filter $(APPS_cmds),$(APP_NAMES))))
 C_TESTS = \
 	$(filter-out \
 	userland/diag/mpegc.c \

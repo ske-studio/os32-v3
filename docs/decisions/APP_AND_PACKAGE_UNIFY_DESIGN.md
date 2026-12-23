@@ -216,7 +216,7 @@ PowerMac の .bin 規則で `APP_CONF_SH` の heap も渡す。変わるのは i
 | 段 | 中身 | 大きさ | バイト | 変異 (足す分) | 触る主なファイル |
 |---|---|---|---|---|---|
 | C0 | 荷物の自動の分け (§2) | 半日 (実装のみ) | **変わる** (PowerMac の MINIMAL*.PKG と ISO) | 1 | IP・IB・boot_media.py・tests 6 |
-| A3 | apps.mk と規則の型 2 つ、`PPC_CMD_NAMES` を消す、宣言を AC から (A1 を含む) | 1.5 日 | 両機種 不変 | 2: `APP_ONLY_v86` を消す → PowerMac が止まる、AC の imgview の gfx を消す → ヘッダが変わる | PM・PU・PMK・ownership.mk |
+| A3 | apps.mk と規則の型 2 つ、`PPC_CMD_NAMES` を消す、宣言を AC から (A1 を含む) | 1.5 日 | 両機種 不変 | 2: `APP_ONLY_v86` を消す → PowerMac の荷物に v86.bin が混ざる (週次の ppc_install_media の全件の照合が捕まえる)、AC の imgview の gfx を消す → ヘッダが変わる | PM・PU・PMK・ownership.mk |
 | A2 | PowerMac の置き場を cmds/・system/・diag/ に (mod-build の初版の後) | 1 日 | 不変 (道だけ) | 0 (付け替えだけ) | PU・PMK・IB・tests 約 15 |
 | B1 | `machines:`・置き場・`host_for`・`--machine`・`--dir` (.mod の行が出揃った後、台本で) | 1 日 | 両機種 不変 | 2: v86.mod の印を消す → PowerMac の計画が落ちる、`--dir user=userland` → problems | DY・CY・PY・mkpkg.py・deploy_manifests.py |
 | B2 | `roots:` と `--root-json`、json 2 つを消す | 1 日 | 不変 | 0 (2 本の付け替え) | PY・PMK・mkpkg.py・tests 7 |

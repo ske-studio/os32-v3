@@ -891,7 +891,9 @@ mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以�
 
 通常の命令を足す時は `userland/cmds/<名>.c` を置くと、両機種で自動的に組まれる。
 追加のコンパイルフラグ・リンク入力・依存や機種の限定は `build/apps.mk` に書く。
-検査用の構成は `build/sources/ownership.mk` に登録し、§8-6 の手順で生成表を更新する。
+検査を通すには、ほかに 2 か所に書く: `build/sources/ownership.mk` の `OWN_COMPILE` の行 (組む構成) と、
+`tests/support/media.py` の `ppc_hdd_additions` (PowerMac の荷物の期待。配る物の一覧を 1 つにする段 C1 で無くなる)。
+そのうえで、§8-6 の手順で生成表を更新する。
 
 #### `build/app.conf` (OS32X ヘッダ設定)
 
