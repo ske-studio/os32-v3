@@ -74,7 +74,7 @@ MODULES += e82557
 MOD_e82557_ON := pc98
 MOD_e82557_NEED := LAN
 MOD_e82557_SRCS := $(addprefix sys/dev/net/e82557/,e82557_body.c e82557.c e82557_eeprom.c e82557_desc.c nic_e82557.c)
-MOD_e82557_CFLAGS := -DOS32_LAN_MODULE
+MOD_e82557_CFLAGS := -DOS32_LAN_MODULE $(if $(filter 1,$(TICK_PROBE_BUILD)),-DLANBENCH_MEASURE)
 MOD_e82557_RESIDENT := sys/dev/net/e82557/e82557_module.c
 
 MODULES += lgy98
