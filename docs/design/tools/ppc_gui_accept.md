@@ -19,6 +19,8 @@ make -j6 ARCH=ppc PLATFORM=powermac IMAGE=powermac KB_OUT=$d PPC_USER_OUT=$d/use
 sha256sum "$d/boot.iso"
 ```
 
+この make が通る事は、週次の検査 `ppc_gui_media` が見る。
+
 PM は依頼番号、候補 SHA、専用の `boot.iso` の受け渡し先と上で得た SHA-256 を
 pc98emu に伝える。通常の起動確認用の媒体と区別する。受け手は同じ候補の作業木で、
 `iso` に受領した ISO のパス、`expected` に依頼の SHA-256 を設定する。
