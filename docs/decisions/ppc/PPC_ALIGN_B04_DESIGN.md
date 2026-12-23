@@ -22,7 +22,7 @@ LAN の wire、KAPI、常駐 CLI の削除はこの段の変更対象外とす�
 
 |役目|PC-98|PowerMac|引き継ぐ所有者|
 |---|---|---|---|
-|起動|sys/platform/pc98/kernel_boot_memory.inc の kernel_boot_lan の mailbox、module、PCI fallback|sys/platform/powermac/ppc_kernel.c の platform_boot_services の boot token と GEM、sys/platform/powermac/lan_service.c の pm_lan_poll の mailbox・adapter・start|装置発見は各機種、起動後の bind は net|
+|起動|sys/platform/pc98/kernel_boot_memory.inc の kernel_boot_lan (今の kernel_boot_e82557) の mailbox、module、PCI fallback|sys/platform/powermac/ppc_kernel.c の platform_boot_services の boot token と GEM、sys/platform/powermac/lan_service.c の pm_lan_poll の mailbox・adapter・start|装置発見は各機種、起動後の bind は net|
 |周期登録|sys/platform/pc98/link_platform.c の link_platform_tick_register の PC98_TICK_LINK|sys/platform/powermac/link_platform.c の link_platform_tick_register の PM_TICK_LINK|sys/net/nic.c の net_bind の net_bind が一度だけ net_jiffy を登録|
 |前景 RX|sys/net/nic.c の rx_service の有限 demux|同じ IO_SVC_NET_RX。別に GEM 状態機械を前景から駆動|共通 NIC|
 |HELLO・reopen|sys/net/link.c の link_start_hello・link_resync の HELLO と再同期|同じ実体|net/link|

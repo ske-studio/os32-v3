@@ -62,7 +62,7 @@ KCGの共通宣言を `sys/include/kcg_contract.h` に分離
 
 ### pci_bind_contract
 
-`sys/include/pci_bind_contract.h` (struct pci_driver・struct pci_bind_info などの bind と診断の型、sys/dev/net/e82557/lan_module.c・platform/pc98 の機種の配線・kapi の診断が読む)
+`sys/include/pci_bind_contract.h` (struct pci_driver・struct pci_bind_info などの bind と診断の型、sys/dev/net/e82557/e82557_module.c・platform/pc98 の機種の配線・kapi の診断が読む)
 
 ### platform_sys
 

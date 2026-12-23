@@ -101,4 +101,5 @@ OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユー�
 - 全体の hsync は `--fep-off` を付ける (開いている FEP の辞書 `/db/fep_m.db` を BUSY で置き換えられないため、ユーザー決定 2026-11-05)。学習は `/etc/fep_user.db` に残る。boot だけ更新すると辞書がなく SQLITE_ONLY になるので全体を同期して再起動する。hsync は古い `/db/fep.db` を消さない。新辞書での動作確認後は手で消してよい。
 - 全体の `hsync` は `/sys` を既定で外す (`userland/system/hsync.c`)。shell のコマンドや共有ライブラリを変えた版で `hsync sys` を抜かすと、新しいカーネルに古い shell のまま動く (2026-10-24、route-test の Usage が出ないことで気づいた)。
 - シリアルで hsync するときは `rshell_serial.py --fast 115200 --serve-host …` を使う (ユーザー指示 2026-11-05、9600 の 1.2MB の boot に 20〜30 分かかった)。取りこぼし・化け・rc≠0 が出たら 57600 → 38400 → 9600 と下げ、通った速度を報告に書く。LAN が使えるなら LAN が先 (下の経路の優先度)。
+- **部品の名前が変わった版へ更新した後は、`/boot` に古い部品 (lan.mod・cd.mod) が残る**。新しいカーネルは開かないので害は場所を取るだけ。消すのは次の更新の `hsync boot` の後 (`vmkernel.old` も新しい名前の版になってから)。それより前に消すと、`vmkernel.old` に戻した時に部品が足りない ([NIC_MODULES_DESIGN](../../../docs/decisions/network/NIC_MODULES_DESIGN.md) §5) (cd.mod は CD の部品分けの段が入ってから)。
 - ノートの os32-v3 が古いと `tools/` の約束が合わない。最初に git pull。

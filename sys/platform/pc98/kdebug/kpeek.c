@@ -17,7 +17,7 @@
 /*                                                                          */
 /*  LAN の出口 (T5、§2-8): flags の KDEBUG_PEEK_F_LAN が立てば、読めた     */
 /*  チャンクを自分で SFS の片道フレーム (SFS_T_DUMP、セッション ID 欄 = tag、*/
-/*  番号 = tag ごとの通し番号 0〜) に組み、lan.mod の e82557_send で送る。   */
+/*  番号 = tag ごとの通し番号 0〜) に組み、e82557.mod の e82557_send で送る。*/
 /*  送信の戻りは AGAIN だけ 2 tick 再試行、他の負の値・期限切れは LAN (7)    */
 /*  (L4)。成功はキュー投入まで (L5、欠けはホストが判定)。再送・ACK は無い。 */
 /*  KDEBUG_OP_PEEK_LAN_PROBE は e82557_state()==RUNNING と宛先 (dst の明示か */

@@ -1,5 +1,6 @@
 > 出所: `~/os32-tmp/run/usb/DESIGN.final.md` (Claude 起草、codex astra のレビュー 7 回 (ユーザーが毎回論点をチェック) で確定、2026-11-09)。段の状態は票 TASK_USB が持つ。
 > 状態: **現行 (2026-11-09)** — PCI の USB ホスト (NEC uPD720101: EHCI 1 + OHCI 2) の土台の確定設計。CPU に依らない共通のコード (後で PowerPC でも使う)、FreeBSD の手順を写し、シングルタスクに置き換えた。
+> 名前の注 (2026-12-23): 手本に挙げた lan_module.c は、今の e82557_module.c と sys/net/nic_module.c・nic_irq.c に分かれた ([NIC_MODULES_DESIGN](../network/NIC_MODULES_DESIGN.md) §3)。
 
 # USB の土台 — 詳細設計 final (uPD720101: OHCI ×2 + EHCI ×1)
 

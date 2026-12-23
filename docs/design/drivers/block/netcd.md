@@ -14,7 +14,7 @@
 
 1. ホストで `tools/fd_netcd_config.py <入力 FD 像> --output <出力 FD 像> --netcd install --peer <MAC>`。入力の像は変えず、出力の像の `/etc/netcd.cfg` に `NETCD=install`・`SFS_LAN=1`・`SFS_LAN_PEER=<mac>` を書いて読み戻して確かめる (2HD と 1.44MB)。
 2. ホストのサービスを停止して `sudo python3 tools/host_agent_service.py --config <設定> --root <成果物>/hostdrv --iso /path/os32.iso` を起動する。設定とサービス運用は [LAN 配信の起動](../../../08_build.md#lan-配信の起動) を参照。
-3. 出力の FD で起動する。POST_ROOT (`kernel_boot_memory`) で、`NETCD` があれば: メールボックスの確保 → PCI の資源 → PCI の照合・NIC の bind (82557 が一致した時だけ lan.mod を読む) (`kernel_boot_lan`、`kernel_boot_hostsvc` が常駐の /host も始める) → 常駐の `netcd_register(alias)` で cd0 を登録 → `cd_module_load()` (ATAPI は次の空き番号) → 子の mount。PCI と LAN の段は二重に行わない。NETCD が無ければ LAN の段は従来の後ろの位置。
+3. 出力の FD で起動する。POST_ROOT (`kernel_boot_memory`) で、`NETCD` があれば: メールボックスの確保 → PCI の資源 → PCI の照合・NIC の bind (82557 が一致した時だけ e82557.mod を読む) (`kernel_boot_e82557`。続く `kernel_boot_hostsvc` が、82557 が動いていなければ lgy98.mod を読み、常駐の /host も始める) → 常駐の `netcd_register(alias)` で cd0 を登録 → `cd_module_load()` (ATAPI は次の空き番号) → 子の mount。PCI と LAN の段は二重に行わない。NETCD が無ければ LAN の段は従来の後ろの位置。
 4. `mount /cd0 cd0 iso9660` → 従来の `cdinst`。
 
 - `/etc/netcd.cfg` は FD にだけ置く (`build/packages.yaml` の `fd.only` と `install.c` の `fd_only` の両方)。`/etc/system.cfg` に書くと install が HDD へ写し、HDD 起動でも netcd が cd0 を取ってしまう。
@@ -28,7 +28,7 @@
 ## 読みと媒体の確かめ
 
 - `netcd_media_check` は入口で 1000ms (`NETCD_DEADLINE_TICKS`) の期限を 1 回決め、ensure・BOPEN に同じ値を渡す。`netcd_read` は読みを 2 セクタずつの BREAD に割り、往復ごとに 1000ms の期限を取り直して、その往復の ensure・BOPEN・BREAD に渡す (NFS の RPC ごとの timeout と同じ形)。1 回の期限を共有すると、iso9660 の 64 KiB の読み (128 セクタ = 64 往復) が QEMU で期限を超えた (本線 sol 6add114 第 1 回 P2、ppc_fd_boot の 96 KiB の照合で再現)。
-- 次の場合は BOPEN し直して同一性 (size + mtime) を比べる: まだ開いていない / 30 秒使っていない (`NETCD_IDLE_TICKS`) / seq が 0xF000 を超えた / ALIVE の観測の通番が `alive_seen` と違う / /host の側が sid を張り替えた / ホストが `STALE` を返した。待ちは task の中だけ (IRQ0 で通信しない、IRQ から lan.mod へ呼び戻さない)。
+- 次の場合は BOPEN し直して同一性 (size + mtime) を比べる: まだ開いていない / 30 秒使っていない (`NETCD_IDLE_TICKS`) / seq が 0xF000 を超えた / ALIVE の観測の通番が `alive_seen` と違う / /host の側が sid を張り替えた / ホストが `STALE` を返した。待ちは task の中だけ (IRQ0 で通信しない、IRQ から NIC の部品へ呼び戻さない)。
 - `alive_seen` には確かめる前に取った観測の通番を入れる。確かめている間に来た新しい ALIVE は次のアクセスに残る。
 - 同じ像なら媒体の世代を保つ。違えば `media_gen++` してその操作は `STALE`。ISO の側が FD を永久に失効させ、キャッシュを全部捨て、次のパスの操作で同じ `/cd0` を載せ直す ([fs/isofs/iso9660_media](../../fs/isofs/iso9660_media.md))。
 - BREAD の直前ごとに確かめるので、seq の上限をまたいで sid が替わっても古い handle を送らない。

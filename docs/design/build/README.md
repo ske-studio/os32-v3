@@ -31,11 +31,9 @@ gfinit_decode.oだけ末尾に-Osを付けるtarget-specific KERNEL_CFLAGSをbui
 gcap/math、NIC trace、selftest、CRT、main、peek、window、recover/profile、
 imports を同じ像へリンク。kexports は kernel 側
 
-### cirrus-module
+### module
 
-`build/cirrus-module.mk` の Cirrus の ABI の値の生成の依存一覧に `sys/include/gfx_mode.h` を足す
-
-> [要確認: 計画の時制?]
+部品 (.mod) は `sys/conf/modules.mk` の行で宣言し、`build/module.mk` の共通の規則で組む ([MODULE_BUILD_DESIGN](../../decisions/build/MODULE_BUILD_DESIGN.md))。import の生成が読むヘッダは depfile が持つので、依存の一覧を手で書かない。個別の mk で組むのは、行に `MK` の在る部品と PowerMac の fep・sqlite。
 
 ### kernel
 

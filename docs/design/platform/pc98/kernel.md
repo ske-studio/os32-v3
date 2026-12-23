@@ -9,7 +9,7 @@
 - root の `vfs_mount("/", boot.root_dev, boot.root_fs)` と panic/halt は kernel に残す。HostDrv は root 成功後だけ呼び、検出なし/HDRV --、mount 失敗/HDRV NG と継続を維持。
 - CD load → kcg_module_load → 子マウント → ROOT_READY、kdebug_load/自己試験/exec の位置は動かさない。
 
-**lan_module_load と PCM の load は kernel.c の今の位置に残す**
+**PCM の load は kernel.c の今の位置に残す。** LAN は kernel_boot_memory.inc の `kernel_boot_e82557` が `e82557_boot()` を呼ぶ
 palette_init・bootinfo_report/_image・HEAP と "MOUNT..." の表示は wrapper の外 (kernel.c) に残す。
 
 子マウントの CD の判定は文字の判定 (`dname[0..1]=="cd"`) のまま残し、引数を root の名前に変えるだけ。

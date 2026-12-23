@@ -17,7 +17,7 @@ OF の実物: QEMU = 設計時の記録  `of-7400.txt`・`of-7450.txt` (2 つは
 | 機種の境目 | topology・reserved・mask・unmask・claim・complete の 6 本。共通は PIC を知らない | `sys/include/platform_irq.h`、PC-98 の実装 `sys/platform/pc98/irq_policy.c`・`irq_complete.c` |
 | 番号の幅 | `PLATFORM_IRQ_LINES`・`PLATFORM_IRQ_DYNAMIC_COUNT` (PC-98 は 16・10) と `dynamic_lines[]` | `sys/platform/pc98/platform_irq_limits.h`、`irq_policy.c の dynamic_lines` |
 | ドライバの重さ | **OHCI の ISR は要因を集めて `isr_pending` に置くだけ** (status を読み、WDH を消し、RHSC を止める)。完了の走査・列挙・コールバックは 100 Hz の `usb_service` | `sys/platform/pc98/usb_module.c の usb_irq`、`sys/dev/usb/ohci_done.c の ohci_intr_collect`、`usb_service.c の usb_service`、`usb_resident.c の usb_tick` |
-| 同 (LAN) | 82557: SCB の要因を読んで ack・送信完了・`net_rx_schedule()`。tick も持つ | `e82557.c の irq_drain・e82557_irq`、`lan_module.c の e82557_tick・tick_target` |
+| 同 (LAN) | 82557: SCB の要因を読んで ack・送信完了・`net_rx_schedule()`。tick も持つ | `e82557.c の irq_drain・e82557_irq`、`e82557_module.c の e82557_tick_entry`、`sys/net/nic_module.c の nic_slot_tick` |
 | 契約 | ISR は有界・IF=0・入れ子なし。全登録者が tick の回収を持つ (IRQ は加速、tick が保証) | `sys/kern/irq/irq.h の ISR の契約` |
 
 ### 1-2. PowerMac の今

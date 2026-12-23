@@ -30,7 +30,7 @@ ACK/WINDOW (OS32→ホスト) も rid=0。WINDOW の単位は通数 (4 固定)�
 ## 境目
 
 - 要求のハンドル (8 本) と本文のリングを消費しない。WINDOW の通数は要求のバイトの credit と別。
-- ALIVE の意味 (ホスト世代の変化で /host を失効させる等) は `docs/design/net/host_mailbox.md` の観測の口が受け持つ。link の受け手から lan.mod や VFS を呼び戻さない。
+- ALIVE の意味 (ホスト世代の変化で /host を失効させる等) は `docs/design/net/host_mailbox.md` の観測の口が受け持つ。link の受け手から NIC の部品や VFS を呼び戻さない。
 
 ## 確かめ
 

@@ -2,6 +2,8 @@
 
 > 状態: **確定 (2026-12-23)** — 合成の核を `/boot/opna.mod` (番号 17) にして、最初の soft_opna_open の時に読む。段は M1 (本線: 共通と PC-98) → M2 (PowerPC: PowerMac の組み) → S6 (PowerPC: PowerMac でソフト OPNA を使う)。U1・U2 はユーザー決定済み (§8)。段の状態は票 TASK_AV_HAL が持つ。
 >
+> 部品の組み方の注 (2026-12-23): 本文の fm-module.mk・opna-module.mk・opna-module.ld・ppc-awacs-module.mk は無くなり、部品は sys/conf/modules.mk の行と共通の規則 build/module.mk で組む ([MODULE_BUILD_DESIGN](../build/MODULE_BUILD_DESIGN.md))。M2 も build/ppc-opna-module.mk を作らず、opna の行の `ON` に powermac を足す。
+>
 > 完了の基準: (1) PC-98 の kernel.elf に OPNA の書庫の成員が 0 で、常駐が約 157 KiB 減る。(2) 本物の opna.mod を部品の読み込みの道で読んだ sampl1 の PCM が基準とバイト一致。(3) NP21/W と Ra266 で mucom と V86 のソフト FM が今までどおり鳴る。(4) PowerMac の常駐が S5 の前の大きさ (約 2,168 KiB) に戻り、全 6 構成が組めて、載せる構成の root が LZ4 後 1 MiB に収まる。
 
 出所: ユーザー決定 2026-12-20「部品化」(必要な時だけ読む、起動 FD には置かない、Pentium 以上だけ、ハードの FM で足りればハードで・足りなければソフトに逃げる)。

@@ -167,7 +167,7 @@ os32-v3/
 ├── kapi/       — KernelAPIラッパー (自動生成)
 ├── kdebug/     — デバッグ・実機試験の部品 (KDEBUG=1 で読み込む)
 ├── hwdev/      — 装置ごとの試行の部品 (hwdev.mod、GeForce 6200)
-├── net/        — リンク層 (link.c。82557 本体と lan.mod は drivers/net/e82557/)
+├── net/        — リンク層 (link.c と、NIC の種類に依らない口。カードの部品は sys/dev/net/ の下: e82557.mod は e82557/、lgy98.mod は ne2000/)
 ├── lib/        — ユーティリティ (UTF-8/パス/LZ4/SQLite)
 ├── include/    — 共通ヘッダ
 ├── userland/   — ユーザー空間 (シェル/コマンド/ライブラリ/Rust)

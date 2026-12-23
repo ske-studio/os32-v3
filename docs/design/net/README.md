@@ -24,7 +24,7 @@ LAN の /host と netcd は両機種で link を通り、host_agent が受ける
 
 - **カーネルはホストの「落ちている」状態を覚えない。** 要求ごとの 1000ms の期限で相手が答えなければ、その要求だけを `HOSTDOWN` で返す。再試行するかはアプリが決める。
 - ホストは起動ごとに新しい世代 (0 でない u32) を持ち、ALIVE (起動時と 5 秒ごと) と HELLO の応答で知らせる。世代が変わったら既存の資源 (/host の FD・仮想 CD の FD・LIST の番号) は `STALE`。同じ世代の ALIVE と、休止による張り直しでは失効させない。
-- 受信と状態機械を進めるのは前景の協調点だけ。IRQ0 (tick) と装置の IRQ は前景に頼む印を立てるだけで、IRQ から link・lan.mod・VFS へ呼び戻さない。
+- 受信と状態機械を進めるのは前景の協調点だけ。IRQ0 (tick) と装置の IRQ は前景に頼む印を立てるだけで、IRQ から link・NIC の部品・VFS へ呼び戻さない。
 - 書き込みの許可はホストの `--allow-write` だけ。暗号・認証・送り手の許可リストは足さない ([POLICY_DEV](../../POLICY_DEV.md) §10)。接続の推奨 (普段の LAN と分けた口から 1 対 1) はリポジトリの README。
 - NP21/W は既定で HostDrv が `/host`。LAN の SFS の試験は LGY-98 の上で同じ SFS を通す。
 - UART の `sfs run` は従来の形式で使える。LAN の運び手は [段 8](../../decisions/network/LAN_BULK_STAGE8_DESIGN.md) に従う。

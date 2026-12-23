@@ -17,7 +17,7 @@
 | 入力 A | IME の入力取得と機種別 keymap 登録を移行 | 対象経路は分離済み。E-p/L は main (50f643e、req176)。G/R・S4/G4 の受入は未確認。 |
 | 音 B | PC-98 の CS4231・FM・仮想 OPNA が登録され、段 4 の MUCOM は chip 経由 | 旧 FM/SSG の 6 口は [AV_HAL 設計](../../decisions/sound/AV_HAL_DESIGN.md) の決めで残し、所有は snd2_chip_implicit で HAL を通る (済)。ブザーは機種の口 platform_buzzer_on/off (済)。v1 の PCM は snd2 の上の shim 1 本 (snd2_v1.c、5e28946) で、pcm_cs4231.c の別経路は無い (済)。欠音の観測は閉鎖 ([持越し台帳](../DEFERRED_TESTS.md))。PowerMac PCM は別票。 |
 | シリアル C | SerialFS と IME 辞書は PortOps 経由 | 対象経路は分離済み。 |
-| 網 C | SerialFS は net_rx_state を使い、GEM は独立枠。NIC の ID は名前の登録 | PC-98 の SerialFS の LAN 後端 (sfs_session_fg.c) が lan.mod の口を契約ヘッダ経由で呼ぶのは §4 の扱い。LAN の表示は Ra266 で受入済み (33533f4、台帳の SFS-LAN-NIC-LABEL を 2026-12-17 に閉鎖)。 |
+| 網 C | SerialFS は net_rx_state を使い、GEM は独立枠。NIC の ID は名前の登録 | PC-98 の SerialFS の LAN 後端 (sfs_session_fg.c) が lan.mod の口を契約ヘッダ経由で呼ぶのは §4 の扱い (今は呼ばず、共通の sfs_link_io.c が担う)。LAN の表示は Ra266 で受入済み (33533f4、台帳の SFS-LAN-NIC-LABEL を 2026-12-17 に閉鎖)。 |
 | 表示 D/E1〜E3 | 登録と選択は機種側、kern の前景処理は HAL 経由 | 旧文字 ROM の KAPI kcg_read_ank/kanji は sys/dev/video/kcg/kcg.c の包みから、登録された KCG 部品 (kcg_read_provider.inc の public_api) を通る。残るのは包みの置き場が sys/dev にあることだけ。Cirrus の CUI↔GUI は受入済み (req181、GFX-HAL-CIRRUS を閉鎖)。S1 は閉鎖 (PLANAR4 は今の矩形コピーのまま)。GFX-VER-TARGET は閉鎖 (12-04)。GeForce の熱停止の GUI への引き渡しは HAL の gfx_display_failed 経由に移した (50b5ac1da、gf4_service_failed から呼ぶ)。熱停止の実機の確認はしていない。 |
 | 第2世代描画 | [TASK_GFX_LIB2](../gui/TASK_GFX_LIB2.md) の段0・境目・詳細1〜8、R1-0〜R1-4 は main (KAPI v103・kapi_abi 5、旧描画 23 口と raw 親の退避・復帰を撤去) | 受入と実機の行は持越し台帳。 |
 | 記憶装置 1〜3 | FDC/IDE 登録、FAT・ISO の媒体世代、loop、旧 IDE と PowerMac 導入は Device 経由 | CD 交換直後の初回 mount (edeee60、req172・173) と HDPREP 4b の明示番号 (9450feb、req186・187) は main。 |
@@ -52,7 +52,7 @@ A は IME と keymap、C は SerialFS・辞書と GEM の分離を完了。B は
 - ソフト装置が資源のファイルを読む所 (soft_opna.c・soft_opna_chip.c の rhythm.pak): 装置の実体がソフトで、資源はファイルにしか無い。
 - V86 の KAPI 実装 (sys/platform/pc98/legacy/v86.c の appslot_abort_request・shell_print): V86 からソフト OPNA と同じく、ゲストの扱いは機種の中で閉じる。
 - OSRI の表示は両機種とも常駐 /host を使用中の条件に含めない。PC-98 のシリアルセッションは serial_gate_active() が断る。
-- 登録の口を使う物 (vfs_register_fs・net_adapter_register_named)、loop の裏付けファイル、lan.mod に同梱した FS (sfs_lan・sfs_block・netcd)、sys/dev に置いた KAPI の本体 (device_ide・device_loop・device_pci・device_kcg、fm_module の res_owner_get)、装置から機種への横向きの呼び出し (pc98_route_*・platform_display_kcg_code・pc98_tsc_read_us・sysclk_*): 上の層を直に呼んでいないか、置き場だけの扱い。
+- 登録の口を使う物 (vfs_register_fs・net_adapter_register_named)、loop の裏付けファイル、lan.mod に同梱した FS (sfs_lan・sfs_block・netcd。今は sfs_lan は無く、ほかの 2 つは常駐)、sys/dev に置いた KAPI の本体 (device_ide・device_loop・device_pci・device_kcg、fm_module の res_owner_get)、装置から機種への横向きの呼び出し (pc98_route_*・platform_display_kcg_code・pc98_tsc_read_us・sysclk_*): 上の層を直に呼んでいないか、置き場だけの扱い。
 出所: Opus の洗い出し (2026-12-17、main 003a0dcbb、`~/os32-tmp/run/hal-bypass-opus/REVIEW.md`)。
 
 ## 5. CI の回し方 (今の決まりの範囲)

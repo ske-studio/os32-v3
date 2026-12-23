@@ -5564,7 +5564,7 @@ mutations = [
 [[check]]
 id = "e82557_irq"
 x86_seconds = { pc98 = 9 }
-spec = { path = "docs/design/drivers/net/e82557/README.md", section = "lan_module" }
+spec = { path = "docs/design/drivers/net/e82557/README.md", section = "e82557_module" }
 subsystem = "system"
 level = "L2"
 sources = ["sys/net/nic_irq.c", "sys/net/nic_module.h", "sys/include/nic_driver_contract.h", "sys/net/nic.h", "sys/include/e82557_dma_layout.h", "sys/dev/pci/pci_decode.c", "lib/dma_contract.c", "sys/kern/mm/dma_pool.h", "sys/include/memmap.h", "sys/kern/mm/dma_pool_math.c", "sys/kern/machcfg.c", "sys/dev/net/e82557", "build/module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/e82557_imports.def"]
@@ -5605,7 +5605,7 @@ mutations = [
 [[check]]
 id = "nic_trace"
 x86_seconds = { pc98 = 2 }
-spec = { path = "docs/design/drivers/net/e82557/README.md", section = "lan_module" }
+spec = { path = "docs/design/drivers/net/e82557/README.md", section = "e82557_module" }
 subsystem = "system"
 level = "L2"
 sources = ["sys/platform/pc98/kdebug/nic_trace.c", "sys/platform/pc98/kdebug/nic_trace.h", "sys/platform/pc98/kdebug/generated", "sys/include/lan_contract.h", "sys/dev/net/e82557/e82557.h", "sys/fs/vfs.h", "sys/include/kprintf.h", "sys/kern/kstring_c.c", "tests/support/fixtures/nic_trace.c", "tools/ops/kernel_includes.py"]

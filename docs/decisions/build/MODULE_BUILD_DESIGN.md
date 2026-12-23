@@ -1,6 +1,7 @@
 # 部品 (.mod) の組み方を両機種で 1 つの規則にする (mod-build)
 
 > 状態: **現行 (2026-12-23)** — 起草 fable、レビュー Opus・sol・os32powerpc、採否 PM
+> 今の木 (2026-12-23): kcg・fm・opna・pcm86・pcm・v86・cirrus・trident・awacs と、lan を置き換えた e82557・lgy98 が規則の行。cd・usb はまだ手書きの mk。
 
 ## 0. 結論
 - 決定 U112 (組み方を先に揃える)・U107 (基本全部そろえる)・U104・U110・U106 に従い、部品は表 `sys/conf/modules.mk` の行で宣言し、規則 `build/module.mk` (make の define/eval、1 本) が両機種で同じ手順で組む: import の生成 → 本体 → slots・stubs・kexports・provider_types → リンク (VA 0、`--emit-relocs`) → tools/mkmod.py。機種の違いは §4 の変数 7 本 (M1 の間だけ +2) とマクロ 1 つに閉じる。

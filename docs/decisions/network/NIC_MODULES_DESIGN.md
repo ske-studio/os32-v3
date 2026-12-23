@@ -1,6 +1,7 @@
 # NIC の部品を装置の名前ごとに分ける — 設計 (確定)
 
 > 状態: **現行 (2026-12-23)** — 確定 (fable r1 → Opus と sol → Opus の採否 → fable が確定版 → PM)。段の状態は V3_PLAN が持つ。
+> S0〜S4 は木に在る。§1 と §2 の「今」の列は S0 の前の木の記録。部品の組み方は[共通の規則](../build/MODULE_BUILD_DESIGN.md)に揃い、NIC の部品も sys/conf/modules.mk の行で組む (個別の mk・ld は無い)。
 
 2026-12-23。r1 に採否 (Opus) とユーザー・PM の決定を溶かした 1 本。読んだ木は wt/os32-v3/next-1223 (r1 は 4c8f32ae7、確定の確かめは 7ec87aacd)。大きさは同じコードの組み済みを `size`・`nm` で測った値と、そこからの見積もり (「約」)。ビルドと試験は回していない。docs/archive は読んでいない。前提: シングルタスク・協調切替・攻撃者なし・届かない一周と装置の故障に手当てをしない (U71)、測定を製品に入れない (U103)、両機種で利用者から見える物は同じ、動いている物の動きは読む条件のほかは変えない。ソースの参照は「パス + 関数・節の名前」。
 
@@ -175,6 +176,8 @@ GEM の 14 件 (PPC_GEM_NEEDS.md)。os32powerpc の返事は「口は足りる�
 - 古い lan.mod: /boot に 18 KB 残る。vmkernel.old (古いカーネル) と対で、戻した時の LAN になる。**次の更新**の `hsync boot` が vmkernel.old を置き換えた後に `rm /boot/lan.mod` を 1 回。hsync に消す仕組みは足さない。
 
 ## 6. 大きさ (見積もり)
+S3・S4 の後の実測: e82557.mod 14,424 B、lgy98.mod 11,436 B、PC-98 の常駐は text+data+bss で 50,784 B 減った。下は設計の時の見積もり。
+
 | 物 | 前 | 後 |
 |---|---|---|
 | PC-98 常駐 (kernel.bin 764,960 B) | — | text+data 約 −7.9 KB (LGY-98 −8,959、netcd・sfs_block +2,172、受け口 約 −1.2 KB、行 +48)。bss 約 −40.2 KB (LGY-98 −44,140、+164、枠 252 × 15 = +3,780) |
@@ -210,15 +213,17 @@ GEM の 14 件 (PPC_GEM_NEEDS.md)。os32powerpc の返事は「口は足りる�
 - 終わり: Ra266 は今と同じ行と動き。82557 の無い機械は lan.mod を読まず `[lan]` の行が出ない。/host と NETCD は同じ。
 
 ### S3 e82557.mod に改名
-- 触る: e82557_module.{c,h}・e82557_body.c (改名。lan_match.c を吸収)、build/e82557-module.{mk,ld}・tools/prototypes/e82557_imports.def (改名)、sys/conf/features/lan.mk、config.h (`SYS_E82557_MOD`)、行 9 の名前・道・記号、build/core.yaml、build/kernel.mk、build/kernel-objects.mk、build/sources/order.mk・ownership.mk、build/targets/x86-pc98.mk (`MODULE_PROVIDER_OBJS` と部品の .o の並び)、build/kdebug.mk の `HWDEV_HEADERS`、R1 の部品の規則 (部品の mk の中)、tools/clang_ast/build.py の部品の名前の並び、tools/pc98_in2_image.py、tools/ops/check_arm_compile.py、kernel_boot_memory.inc の `kernel_boot_lan`、tools/ci/replay/reviewed-differences.tsv と move_map.json。
+- 触る: e82557_module.{c,h}・e82557_body.c (改名。lan_match.c を吸収)、sys/conf/modules.mk の `e82557` の行 (手書きの行 `lan` を替える。規則は build/module.mk、リンクスクリプトは共通の build/x86-module.ld)、tools/prototypes/e82557_imports.def (改名)、sys/conf/features/lan.mk、config.h (`SYS_E82557_MOD`)、行 9 の名前・道・記号、build/core.yaml、build/kernel.mk、build/kernel-objects.mk、build/sources/order.mk・ownership.mk、build/kdebug.mk の `HWDEV_HEADERS`、tools/clang_ast/build.py の部品の名前の並び、tools/pc98_in2_image.py、tools/ops/check_arm_compile.py、kernel_boot_memory.inc の `kernel_boot_lan` (→ `kernel_boot_e82557`)、tools/ci/replay/reviewed-differences.tsv と move_map.json。
 - やる事: 名前だけ替える (`lan_module_*` → `e82557_*`、`lan_module_load` → `e82557_boot`、行は `[e82557] module rc=`)。行 9 は `name='E82557'`、`path='/boot/e82557.mod'`、記号 `e82557_module_init`・`e82557_import_slots`・`e82557_module_ops`。core.yaml の lan.mod の項は e82557.mod (tags [core]) に。中身は S2 のまま。
-- 消す物: lan.mod・`SYS_LAN_MOD`・`MODULE_ID_LAN`・lan_match.c。
+- 組み方: 部品の .o の並び・R1 の像・import の生成・リンク・梱包は共通の規則が出すので、個別の mk・ld は作らない。行には `NEED := LAN`、部品だけの旗 `-DOS32_LAN_MODULE` (測定の像 `TICK_PROBE_BUILD=1` の時だけ `-DLANBENCH_MEASURE` も)、受け口 `RESIDENT` を書く。
+- 消す物: lan.mod・`SYS_LAN_MOD`・`MODULE_ID_LAN`・lan_match.c・LAN の個別の mk と ld。
 - 検査: block_module_pairs (名前と固定の値)、sfs_stale_peer (lan_imports.h の道、lan_body.c)、pcm_boot_order、gfx2_layer_park、gfx2_sync_package、ppc_hdd_install_7450、deploy_generation、gfx2_final_i1〜i3、gf_display_data。
 - 終わり: 像に /boot/e82557.mod。NP21/W は `[e82557]` の行が出ず /host が LGY-98 で動く。
 
 ### S4 lgy98.mod、読む条件 E
-- 触る: lgy98_module.c・lgy98_body.c・build/lgy98-module.{mk,ld}・tools/prototypes/lgy98_imports.def (新。lan の物が手本。ne2000_io.asm の NASM の規則を 1 つ)、lgy98.c・nic_lgy98.c・ne2000.c、sys/platform/pc98/boot.c の `pc98_boot_nic_legacy`、config.h (`SYS_LGY98_MOD`)、`CONFIG_LGY98_*` が受け口から見える事 (今は lgy98.c の `lgy98_init` が使う。build/config.mk の LGY98 の節)、order.mk・ownership.mk・kernel-objects.mk、sys/conf/features/pc98-devices.mk、core.yaml、kernel.mk、x86-pc98.mk、kdebug.mk、clang_ast/build.py、pc98_in2_image.py、tests/registry.toml。
-- やる事: §3 の LGY-98 の 2 項。`pc98_boot_nic_legacy` を `if (!e82557_up()) lgy98_boot();` にする (呼ぶ場所と順は今のまま。`CONFIG_LGY98_BASE == 0` なら読まない)。core.yaml に lgy98.mod (tags [core]) を足す。import の見込みは 17 本 (cpu_delay_us・io_register・io_unregister・io_request・io_slice_limit・io_slice_take・kprintf・kmemcpy・kmemset・ktime_ticks・net_rx_batch_begin_slice・net_rx_batch_demux・net_rx_batch_end・net_rx_schedule・nic_host_irq_register・nic_host_irq_unregister・nic_host_in_irq)。
+- 触る: lgy98_module.c・lgy98_body.c・tools/prototypes/lgy98_imports.def (新)、sys/conf/modules.mk の `lgy98` の行 (新)、build/platform/pc98.mk (ne2000_io.asm の NASM の規則を 1 つ。行の `LIBS` が `$(BUILD_OUT)/lgy98/ne2000_io.o` を引く)、lgy98.c・nic_lgy98.c・ne2000.c、sys/platform/pc98/boot.c の `pc98_boot_nic_legacy`、config.h (`SYS_LGY98_MOD`)、`CONFIG_LGY98_*` が受け口から見える事 (今は lgy98.c の `lgy98_init` が使う。build/config.mk の LGY98 の節)、order.mk・ownership.mk・kernel-objects.mk、sys/conf/features/pc98-devices.mk、core.yaml、kernel.mk、kdebug.mk、clang_ast/build.py、pc98_in2_image.py、tests/registry.toml。
+- やる事: §3 の LGY-98 の 2 項。`pc98_boot_nic_legacy` を `if (!e82557_up()) lgy98_boot();` にする (呼ぶ場所と順は今のまま。`CONFIG_LGY98_BASE == 0` なら読まない)。core.yaml に lgy98.mod (tags [core]) を足す。import は 16 本 (cpu_delay_us・io_register・io_unregister・io_request・io_slice_limit・io_slice_take・kprintf・kmemcpy・kmemset・ktime_ticks・net_rx_batch_begin_slice・net_rx_batch_demux・net_rx_batch_end・net_rx_schedule・nic_host_irq_register・nic_host_in_irq)。
+- 組み方: e82557 と同じく共通の規則で組み、個別の mk・ld は作らない。
 - 消す物: 常駐の一覧から LGY-98 の 5 本 (lgy98.c・ne2000.c・ne2000_ring.c・nic_lgy98.c・ne2000_io.asm。部品が組む)、`lgy98_init`、BUSY の例外。
 - 検査: lgy_irq (変異 poll_after_refusal の置換文)、lan_nic_fg (unwired_lgy_fg)、sfs_stale_peer (lgy98.c から抜く所、lgy_priority の目印は表の `.priority` へ)、nic_dispatch、include_layers (new_nasm_device_edge)、collection_contract、gfx2_sync_package、ppc_hdd_install_7450、deploy_generation、gfx2_final_i1〜i3、gf_display_data。
 - 終わり: 常駐から LGY-98 が無くなる。Ra266 は LGY-98 を読まず・触らず・行なし。

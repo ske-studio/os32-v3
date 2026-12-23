@@ -200,7 +200,7 @@ void tri_video_tick(struct trident_device *,u32 now_ms);
 | F8 | palette.c | depth別palette/overscan。F0後 |
 | F9 | lifecycle.c | 初期化順/Enter/Leave/Close同期・palette分離。F1〜F8後 |
 | F10 | backend_trident.c | F9後。HAL登録/query/caps/mode、選択modeのbb_pitch、u8 fill/blitとCPU復帰前同期、DPMS/cursor接続。診断ops/tickも出力する |
-| F11 | build/trident-module.mk | TRIDENT_PARTSへaccel/cursor追加。F1/F2後。resources.cとtrident_module.cはbuild/kernel.mkのcore側でありmod増分へ算入しない |
+| F11 | build/trident-module.mk (今は sys/conf/modules.mk の `MOD_trident_SRCS`) | TRIDENT_PARTSへaccel/cursor追加。F1/F2後。resources.cとtrident_module.cはbuild/kernel.mkのcore側でありmod増分へ算入しない |
 | F12 | sys/kern/mm/pgalloc_surface.inc | F0後。上記の同一描き先alias登録を許可し既存の無関係な重複拒否を維持。pitchは可変値。ledger試験段で解放/世代も確認 |
 | F12a | sys/hal/gfx/gfx_core_surface.inc | F12後。直接描画のCLIENT/DISPLAY同一範囲と選択pitchをquery/attach/leaseへ通し、NoAccelと他backendの契約を維持 |
 | F13 | trident_module.c（core kernel） | F10後。`start()`-66の任意hook禁止を各hook NULLまたはmodule text内の検査へ変更。`start()`-77の1mode/選択0/640固定をmode配列範囲・選択index・depth別pitch/容量とbb整合の検査へ置換。必須hook・data境界検査は維持 |

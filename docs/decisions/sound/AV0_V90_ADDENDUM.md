@@ -2,6 +2,7 @@
 
 > 出所: `~/os32-tmp/run/av0-addendum/DESIGN.final.md`
 > 状態: **確定 (2026-11-21)** — KAPI v90 で実装する AV0 の追記。
+> 部品の組み方の注 (2026-12-23): 本文の fm-module.mk は無くなり、部品は sys/conf/modules.mk の行と共通の規則 build/module.mk で組む ([MODULE_BUILD_DESIGN](../build/MODULE_BUILD_DESIGN.md))。
 
 ## r1→r2 の変更
 

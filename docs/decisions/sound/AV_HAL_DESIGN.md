@@ -1,5 +1,6 @@
 > 出所: ~/os32-tmp/run/hal-av/DESIGN.final.md (2026-11-09、Claude 起草・codex astra の 6 回のレビュー、追記 2 は 3 回)。
 > 状態: **現行 (2026-11-09)** — サウンド・入力の HAL の確定設計 (確定版 + 追記 1〜3)。段の状態は票 TASK_AV_HAL が持つ。
+> 部品の組み方の注 (2026-12-23): 本文の fm-module.mk は無くなり、部品は sys/conf/modules.mk の行と共通の規則 build/module.mk で組む ([MODULE_BUILD_DESIGN](../build/MODULE_BUILD_DESIGN.md))。
 
 # サウンド・入力の HAL の詳細設計 (確定版、2026-11-09)
 

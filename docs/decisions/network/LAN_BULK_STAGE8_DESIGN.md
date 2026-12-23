@@ -1,6 +1,7 @@
 # LAN_BULK 段 8: PC-98 の /host の切替・メタ情報・旧経路の整理・実機の測定 (確定 2026-12-22)
 
 > 状態: **現行 (2026-12-22)** — 段 8 の確定設計。実装の順は §8。8a のホストに続き 8b の常駐と一覧を実装。像と実機の受入は §8。
+> 名前の注 (2026-12-23): 本文の lan.mod は当時の部品。今は e82557.mod と lgy98.mod に分かれ、sfs_lan.c は無い ([NIC_MODULES_DESIGN](NIC_MODULES_DESIGN.md))。
 > 出所: LAN_BULK 段 8 の設計、レビュー採否と本線 PM の決定。前段は [LAN_BULK_DESIGN](LAN_BULK_DESIGN.md)。
 
 ## 0 結論
