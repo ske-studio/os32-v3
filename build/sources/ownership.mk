@@ -1635,6 +1635,7 @@ OWN_FILE += tests/support/fixtures/lan_link_fg_host.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_link_ready.c|開発・検査用実装|-
 
 # PowerMac SQLite module
+OWN_FILE += build/apps.mk|ビルドの定義|-
 OWN_FILE += build/ppc-sqlite-module.mk|ビルドの定義|-
 OWN_GENERATED += build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c|共通実装|-
 OWN_IMPORT_PROVIDER += build/out/ppc-powermac/sqlite/sqlite_import_stubs.S|build/out/ppc-powermac/sqlite/sqlite_imports.json

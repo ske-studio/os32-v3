@@ -887,6 +887,12 @@ mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以�
 配布物の `os32_boot.d88` のセクタを並べ直して `os32_boot.img` (RAW) と同じバイト列かを確かめた
 (各トラックの R が重複なく 1〜spt であることも)。
 
+#### 命令を足す時に書く場所
+
+通常の命令を足す時は `userland/cmds/<名>.c` を置くと、両機種で自動的に組まれる。
+追加のコンパイルフラグ・リンク入力・依存や機種の限定は `build/apps.mk` に書く。
+検査用の構成は `build/sources/ownership.mk` に登録し、§8-6 の手順で生成表を更新する。
+
 #### `build/app.conf` (OS32X ヘッダ設定)
 
 `sdk/mkos32x.py` に渡す引数をプログラムごとに決めるデータファイル。`build/programs.mk` の

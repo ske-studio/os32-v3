@@ -63,14 +63,18 @@ KB_MUCOM_PORT_NOTICE := lib/mucom88/README.OS32
 endif
 ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_MUCOM_BIN) $(KB_GFXDIAG_BIN) $(KB_LZ4_BIN))
 KB_INSTALLERS := $(if $(filter 1,$(FEATURE_IDE)),$(addprefix $(KB_SH_OUT)/,install.bin cdinst.bin))
+include build/apps.mk
 ifeq ($(IMAGE),powermac)
 # Long diagnostic name goes directly to MINIMAL.PKG (ISO root is 8.3).
 KB_FEP_DIAG := $(KB_SH_OUT)/fep_meta_test.bin
 KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib sndl_test.bin)
 include build/utils-list.mk
-PPC_CMD_NAMES := less grep hexdump cfg cal diff du find hclip hdate head lpr lz4 more sh sleep sort stat tail tar tee touch wc wget
 ifneq ($(PPC_FD_PROFILE),1)
-KB_UTIL_BINS := $(addprefix $(KB_SH_OUT)/,$(addsuffix .bin,$(UTIL_NAMES) man $(filter-out $(basename $(notdir $(ROOT_BINS))),$(PPC_CMD_NAMES))))
+# MINIMAL.PKG の収録順を維持する。先頭 5 本の後は sh・lz4 も含めて名前順。
+KB_UTIL_FIRST := $(filter $(APP_NAMES),man less grep hexdump cfg)
+KB_UTIL_REST := $(filter-out $(KB_UTIL_FIRST),$(filter $(APP_NAMES),$(APPS_cmds) lz4) sh)
+KB_UTIL_BINS := $(addprefix $(KB_SH_OUT)/,$(addsuffix .bin,$(UTIL_NAMES) \
+  $(filter-out $(basename $(notdir $(ROOT_BINS))),$(KB_UTIL_FIRST) $(sort $(KB_UTIL_REST)))))
 endif
 endif
 KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin

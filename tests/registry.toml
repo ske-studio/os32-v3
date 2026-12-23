@@ -16953,7 +16953,7 @@ subsystem = "gfx"
 level = "L1"
 sources = [
   "userland/lib/rt/diag_wait.h",
-  "make:all", "build/programs.mk", "build/app.conf", "build/ppc-user.mk",
+  "make:all", "build/programs.mk", "build/apps.mk", "build/app.conf", "build/ppc-user.mk",
   "build/targets/ppc-powermac.mk", "userland/deploy.yaml", "userland/system/gfxdiag.c",
   "userland/system/gfxdiag_mpeg.h",
   "sdk/include/os32/os32_unit_stamp.h",
@@ -16986,7 +16986,7 @@ gates = ["push", "main"]
 mutations = [
   { id = "ppc_diag_omit", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "pcm_play.bin lanbench.bin)", new = "pcm_play.bin)", fail = "missing or stale /bin/lanbench.bin" },
   { id = "gfxdiag_pc98_omit", config = "pc98", when = "after_build", replace = "build/out/deploy-set.json", old = "/bin/gfxdiag.bin", new = "/bin/omitted.bin", fail = "missing /bin/gfxdiag.bin" },
-  { id = "gfxdiag_ppc_decl", config = "powermac", when = "after_build", replace = "build/ppc-user.mk", old = "gfxdiag.elf --gfx", new = "gfxdiag.elf", fail = "gfxdiag OS32X GFX missing" },
+  { id = "gfxdiag_ppc_decl", config = "powermac", when = "after_build", replace = "build/app.conf", old = "userland/system/gfxdiag                  104        0 gfx", new = "userland/system/gfxdiag                  104        0", fail = "gfxdiag OS32X GFX missing" },
 ]
 
 [[check]]
