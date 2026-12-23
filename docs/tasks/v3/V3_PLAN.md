@@ -39,7 +39,7 @@
 | PowerMac の音の出口 (SND-SOFT-OPNA-PPC、設計 [PPC_SOUND_DESIGN](../../decisions/ppc/PPC_SOUND_DESIGN.md)、対象は PowerMac3,3 の Screamer だけ) と起動ロゴ | LAN の実装が終わったら音の出口、起動ロゴは音の後 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」「起動ロゴは音の後」、DECISIONS U94)。S1 (音の KAPI と診断を装置 0 のまま接続) は実装済み | LAN の後 |
 | [PORT_CANDIDATES.md](PORT_CANDIDATES.md) | 既存ソフトウェアの移植 (P9、難度の低いものから、ZSNES を含む) | gfx2・SND2・INPUT_HAL。外部 apps/game は H-7 |
 | [PCM の合成器](TASK_SYNTH_OPNA.md) | ソフト OPNA (fmgen の移植、ユーザー決定 2026-11-04。条件は出所と著作権の明記・改変の明示・`fmgen_readme.txt` の添付、fmgen 由来の部分は自分の条件を保つ) | 実装済み。残りは両機種の実音源での確認 (持越し台帳 SYNTH-*) |
-| FM 音源の効果音 (GUI の操作音・起動音) | FM 音源で鳴らす。PCM だけの機械では fmgen で作った PCM を使い、その PCM はユーザーが任意で実行した時に作る (ユーザー決定 2026-11-04) | 目的は GUI の操作音と起動音、曲に重ねる物ではない (ユーザー 2026-12-24「操作音や起動音」、DECISIONS U114)。設計は確定、実装中: [GUI_SE_DESIGN](../../decisions/sound/GUI_SE_DESIGN.md) (段 E1〜E4、U115)。PowerMac は AV_HAL 段 5 の後 |
+| FM 音源の効果音 (GUI の操作音・起動音) | FM 音源で鳴らす。PCM だけの機械では fmgen で作った PCM を使い、その PCM はユーザーが任意で実行した時に作る (ユーザー決定 2026-11-04) | 目的は GUI の操作音と起動音、曲に重ねる物ではない (ユーザー 2026-12-24「操作音や起動音」、DECISIONS U114)。設計は確定、段 E1 は実装済み: [GUI_SE_DESIGN](../../decisions/sound/GUI_SE_DESIGN.md) (段 E1〜E4、U115)。PowerMac は AV_HAL 段 5 の後 |
 | ext2 の大きいファイルの `rm` を速くする | 64 MiB の `rm` が実機 Ra266 で 59.8 秒。1 ブロックごとに bitmap を読み書きしている | 設計は確定 (U115): [EXT2_FREE_RUN](../../decisions/fs/EXT2_FREE_RUN_DESIGN.md)。両機種に効く |
 | ext2 の mount で、扱えない媒体を断る | mount は superblock の機能の印 (INCOMPAT・RO_COMPAT) を見ていない。ext4 や復旧待ちの ext3 の媒体を読み書きすると壊し得る。OS32 が作った媒体には当たらない | ユーザー 2026-12-24「塞ぐ。今決まっているものの後で。もしくはPPCが仕事が終わった後にそちらで。」。設計から。USB の大容量の段より前に入れる |
 
