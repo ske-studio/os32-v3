@@ -16,6 +16,7 @@ int pm_log_get_stats(u32 slot, struct pm_log_stats *out);
  * EE=0, and a live root; use the fixed ESCC aperture from design section 4.
  * Returns failure if unavailable or registry full. Owns a static sink. */
 int pm_log_escc_init(u32 csr_alias, u32 data_alias);
+void pm_log_escc_write(const void *bytes, u32 len);
 /* Emergency path: no registry/heap. Caller supplies valid I/G aliases,
  * DR=1, EE=0 and readable words. With no root/alias, do not call.
  * At most PM_LOG_FATAL_WORDS words; returns after bounded output/drain. */

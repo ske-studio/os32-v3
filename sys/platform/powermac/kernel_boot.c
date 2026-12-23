@@ -18,6 +18,7 @@
 #include "memory_boot.h"
 #include "paging.h"
 #include "boot_cpu.h"
+#include "arch_io.h"
 #include "platform_memory.h"
 #include "rh_observe.h"
 #include "kstring.h"
@@ -33,6 +34,8 @@ _Static_assert(PM_VIA_VA + PM_VIA_BYTES <= PPC_BOOT_USB_VA ||
     "VIA and USB VA slots must be disjoint");
 #endif
 
+_Static_assert(PPC_BOOT_FB_VA + PPC_BOOT_FB_LIMIT <= PPC_BOOT_ESCC_VA,
+               "FB must end before ESCC");
 #define PPC_BOOT_MEM_KB 16384U
 #define PPC_BOOT_RAM_ATTR 0x10U
 #define PPC_BOOT_IO_ATTR 0x28U
@@ -382,6 +385,12 @@ static void kb_hex(int out, u32 v)
     t[8] = ' ';
     (void)ofw_write(out, t, 9);
 }
+static void kb_fail(int out, const char *why, u32 value)
+{
+    (void)ofw_write(out, why, kstrlen(why));
+    kb_hex(out, value);
+    kb_stop(out, "\r\n");
+}
 static void kb_regions(int out, const char *name, const struct pm_regions *r)
 {
     (void)ofw_write(out, name, kstrlen(name));
@@ -413,21 +422,16 @@ void ppc_kernel_start(ppc_ci ci)
         kb_stop(e.out, "FAIL:KB:CPU\r\n");
     pm_rh_of_mark(0);
     int fb_rc = pm_rh_capture(e.out);
-    if (fb_rc < 0) kb_stop(e.out, "FAIL:KB:FB\r\n");
+    if (fb_rc < 0) kb_fail(e.out, "FAIL:KB:FB ", fb_rc);
     pm_rh_of_mark(1);
-    if (pm_escc_prepare(&e, &s)) {
-        pm_rh_of_mark(PM_RH_ESCC_PREPARE);
-        ppc_stop();
-    }
+    int serial_rc = pm_escc_prepare(&e, &s);
     struct pm_kboot_info *info = (struct pm_kboot_info *)pm_kboot_capture(ci);
     /* E1 owns the MPIC window decoding (one resolver, H2). */
-    if (pm_mpic_resolve(info, &info->mpic_pa, &info->mpic_bytes,
-                        &boot_devices.mpic_order) != PM_MPIC_OK) kb_stop(e.out, "FAIL:KB:MPIC\r\n");
-    if (s.data < s.csr || s.data - s.csr >= PM_ESCC_WINDOW) kb_stop(e.out, "FAIL:KB:ESCC-WINDOW\r\n");
-    info->escc_pa = s.csr;
-    if (!ppc_boot_alias_plan(info->escc_pa, PM_ESCC_WINDOW, PPC_BOOT_ESCC_VA, &escc_alias) ||
-        !ppc_boot_alias_plan(info->mpic_pa, info->mpic_bytes, PPC_BOOT_MPIC_VA, &mpic_alias))
-        kb_stop(e.out, "FAIL:KB:ALIAS-ESCC-MPIC\r\n");
+    int mpic_rc = pm_mpic_resolve(info, &info->mpic_pa, &info->mpic_bytes,
+                                  &boot_devices.mpic_order);
+    if (mpic_rc != PM_MPIC_OK) kb_fail(e.out, "FAIL:KB:MPIC ", mpic_rc);
+    if (!ppc_boot_alias_plan(info->mpic_pa, info->mpic_bytes, PPC_BOOT_MPIC_VA, &mpic_alias))
+        kb_fail(e.out, "FAIL:KB:ALIAS-MPIC ", info->mpic_pa);
 #if OS32_FEATURE_IDE
     u32 ata_pa[PM_IDE_BANKS] = {0};
     pm_ide_capture(ata_pa);
@@ -449,24 +453,52 @@ void ppc_kernel_start(ppc_ci ci)
         dac_alias.bytes = 0;
 #endif
     if (fb->bytes) {
-        if (!ppc_boot_alias_plan(fb->pa, fb->bytes, PPC_BOOT_FB_VA, &fb_alias)) kb_stop(e.out, "FAIL:KB:ALIAS-FB\r\n");
+        if (!ppc_boot_alias_plan(fb->pa, fb->bytes, PPC_BOOT_FB_VA, &fb_alias))
+            kb_fail(e.out, "FAIL:KB:ALIAS-FB ", fb->pa);
         boot_devices.fb_va = fb_alias.va;
     }
     if (info->gmac.clock.valid) {
         if (!ppc_boot_alias_plan(info->gmac.clock.pa, sizeof(u32),
-                    PPC_BOOT_GMAC_CLOCK_VA, &clock_alias)) kb_stop(e.out, "FAIL:KB:ALIAS-CLOCK\r\n");
+                    PPC_BOOT_GMAC_CLOCK_VA, &clock_alias))
+            kb_fail(e.out, "FAIL:KB:ALIAS-CLOCK ", info->gmac.clock.pa);
         boot_devices.clock_va = clock_alias.va;
     }
-    boot_devices.escc_csr_va = escc_alias.va;
-    boot_devices.escc_data_va = escc_alias.va + (s.data - s.csr);
     boot_devices.mpic_va = mpic_alias.va;
     boot_devices.mpic_bytes = info->mpic_bytes;
     int reserve_rc = pm_kboot_reserve(info);
     if (reserve_rc != PM_KBOOT_RESERVE_OK) kb_reserve_stop(e.out, reserve_rc, info);
-    if (!pm_memory_validate(info)) kb_stop(e.out, "FAIL:KB:MEMORY-VALIDATE\r\n");
+    if (!pm_memory_validate(info)) kb_fail(e.out, "FAIL:KB:MEMORY-VALIDATE ", info->admitted_end);
     pm_rh_of_mark(2);
     static const char mark[] = "TAKEOVER\r\n";
-    if (ofw_write(e.out, mark, sizeof(mark)-1) != sizeof(mark)-1 ||
-        pm_escc_drain(&s)) ppc_stop();
+    int written = ofw_write(e.out, mark, sizeof(mark)-1);
+    if (written != sizeof(mark)-1) kb_fail(e.out, "FAIL:KB:WRITE ", written);
+    u32 rr0 = ~0U, rr1 = ~0U;
+    if (!serial_rc) {
+        serial_rc = pm_escc_drain(&s);
+        rr0 = ppc_load8(s.csr);
+        ppc_store8(s.csr, PM_RR1_INDEX);
+        rr1 = ppc_load8(s.csr);
+        if (!serial_rc) {
+            if (s.data < s.csr || s.data - s.csr >= PM_ESCC_WINDOW ||
+                !ppc_boot_alias_plan(s.csr, PM_ESCC_WINDOW, PPC_BOOT_ESCC_VA, &escc_alias))
+                kb_fail(e.out, "FAIL:KB:ESCC-WINDOW ", s.csr);
+            info->escc_pa = s.csr;
+            boot_devices.escc_csr_va = escc_alias.va;
+            boot_devices.escc_data_va = escc_alias.va + (s.data - s.csr);
+        }
+    }
+    (void)ofw_write(e.out, "KB ", 3);
+    kb_hex(e.out, ppc_mfpvr());
+    kb_hex(e.out, ppc_read_hid0());
+    kb_hex(e.out, fb->pa);
+    kb_hex(e.out, fb->stride);
+    kb_hex(e.out, fb->height);
+    kb_hex(e.out, boot_devices.fb_full_rc);
+    kb_hex(e.out, info->hpt_pa);
+    kb_hex(e.out, info->image_end);
+    kb_hex(e.out, rr0);
+    kb_hex(e.out, rr1);
+    kb_hex(e.out, serial_rc);
+    (void)ofw_write(e.out, "\r\n", 2);
     pm_kboot_detach(info);
 }

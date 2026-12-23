@@ -24,7 +24,7 @@ struct pm_kboot_node {
     char path[PM_PATH_CAP];
     struct pm_kboot_property reg, assigned, ranges, compatible;
 };
-/* Leaf first, ending at root; ESCC leaf is ch-a when present. */
+/* Leaf first, ending at root. */
 struct pm_kboot_device {
     unsigned count;
     enum pm_kboot_machine machine;
@@ -49,7 +49,7 @@ struct pm_kboot_info {
     u32 tb_hz, escc_pa, mpic_pa, mpic_bytes;
     u32 root_frame_bytes;
     u32 of_calls_at_detach;
-    struct pm_kboot_device escc, mpic;
+    struct pm_kboot_device mpic;
     struct pm_pci_capture pci;
     struct pm_gmac_boot gmac;
     int gmac_rc;

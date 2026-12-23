@@ -25,7 +25,7 @@ PCI 装置に対応する OF ノードを探し、assigned-addresses の基底�
 | 装置 | BSD の発見・設定の根拠 |
 |---|---|
 | OpenPIC / MPIC | macio 子の compatible に照合し、assigned-addresses の基底 + 子の reg を PIC 番地にする。N/sys/arch/macppc/macppc/interrupts.c:73、同 :91 |
-| ESCC | `escc` 名に照合し、macio 基底と reg を使い、ch-a の割込みを読む。N/sys/arch/macppc/dev/zs.c:203、同 :239 |
+| ESCC | `escc` 名に照合し、macio 基底と reg を使い、ch-a の割込みを読む。N/sys/arch/macppc/dev/zs.c:203、同 :239。N/sys/arch/macppc/dev/zs.c:979–995、O/sys/arch/macppc/dev/zs.c:1001–1017 の stdin の選択から外部端子の有無は判別できない。OS32 は準備・送信完了待ち失敗時も起動を続ける |
 | ATA | ata/ide 名や `keylargo-ata` compatible に照合。N/sys/arch/macppc/dev/wdc_obio.c:91 |
 | PMU と ADB | `via-pmu` に照合し、adb 子にアクセス口を渡す。N/sys/arch/macppc/dev/pmu.c:252、同 :358 |
 | USB 入力 | OF コンソール側には USB keyboard の ihandle を取得する経路がある。N/sys/arch/powerpc/oea/ofw_consinit.c:316 |
@@ -65,7 +65,7 @@ NetBSD の rascons は width/height/linebytes/depth/address を読み、無け�
 (N/sys/arch/powerpc/oea/ofw_rascons.c:234)。
 linebytes は行のバイト数で、width × depth / 8 と常に等しいとはしない。
 `ofb` の表示領域サイズは stride × height をページに丸める
-(N/sys/arch/macppc/dev/ofb.c:202)。
+(N/sys/arch/macppc/dev/ofb.c:202)。PowerMac3,3 の OF 記録は 1920×1200、8 bpp、linebytes 2048。OS32 のシェル像は 3 MiB の窓で全画面を扱う。
 [未] QuickSilver の装着 GPU ごとの物理/仮想番地の対応、色順序、パレット、
 MMU 切替後の FB 継続利用。OF の address を無条件に物理番地とみなさない。
 

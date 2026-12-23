@@ -102,6 +102,10 @@ KBOOT ALIVE tick_delta=<n> tb_us=<n> of_calls_delta=0
 - 見積もり計：製品約3,000〜3,700行（ベクタ再利用約350行込み）、試験約1,200行、文書/選択約200行。D単独の旧1,730〜2,200行には本体link/OF予約/console/MPICは含まれない。1人直列で約15〜24人日。未着分離段の待ち時間は②のcritical pathに含めない。
 
 ## 4. OF → init とメモリの境界
+
+- N/sys/arch/macppc/dev/zs.c:979–995 と O/sys/arch/macppc/dev/zs.c:1001–1017 の stdin 判定から外部配線は分からない。キーボード入力の QEMU でもログを取るため ch-a を試す。OF 採取に ESCC ノードは不要。
+- prepare 成功時だけ既存上限で一度 drain する。どちらか失敗なら ESCC 別名を作らず起動を続ける。変換後のログ登録失敗も続行し、いずれも sink、port、受信、端末の直接送信、致命ログから ESCC に触れない。登録失敗時の既設 PTE は使わない。
+- 引き取り前の KB 行は PVR、HID0、FB PA、stride、高さ、fb_full_rc、HPT PA、image_end、RR0、RR1、ESCC 戻り値の順に各 8 桁の十六進。prepare 失敗時の RR は両方 ffffffff。製品の 7400 系は detach 後に dssall。
 ```c
 /* sys/platform/powermac/kboot_info.h、native private、PC98 wireとは共有しない */
 struct pm_kboot_info {
@@ -115,7 +119,7 @@ void pm_kernel_takeover(const struct pm_kboot_info *) __attribute__((noreturn));
 void ppc_kernel_main(void) __attribute__((noreturn));
 ```
 - 所有：snapshot/予約表はplatformのBSSにコピー、OFのproperty領域への借用pointerを残さない。`boot_common_set` は従来のimage情報だけ、source=NONE、CRCを実際に検証していなければimage_valid=0。x86のwire/SDK ABIを拡張しない。
-- 順：OF入口r5保存→専用32KiB stack/BSS→OF setup/ESCC→RAM reg/available＋CPU TB＋MPIC tree→固定配置検証→必要な予約→最終available再取得→TAKEOVER出力/drain→OF呼出禁止フラグ→real takeover。
+- 順：OF入口r5保存→専用32KiB stack/BSS→OF setup/ESCC→RAM reg/available＋CPU TB＋MPIC tree→固定配置検証→必要な予約→最終available再取得→TAKEOVER出力（短い書込みは FAIL:KB:WRITE と戻り値で停止）→任意の drain→KB 行→OF呼出禁止フラグ→real takeover。
 - regは総RAM、availableは利用可能RAM。セル数・MacRISCのavailable特例は `mmu_boot.c` を再利用、長さ不整合/overflow/32bit外を黙って利用しない。複数区間は正規化、上限超過は診断停止。
 - **最短の②は管理RAMを16MiBまでに制限**（QEMU搭載128MiBは維持）。S/mm/physmem.c の既存legacy modelを安全に使うため、image所有領域を除く `[1MiB,15MiB)` (legacy_end=15MiB、arena と末尾 metadata もこの中) がregかつ最終availableで覆われることを必須にする。穴があれば停止し、総容量を連続RAMとみなさない。将来の全RAM利用は別段。
 - kernel/heap/KAPI/SHM/固定PD/PT/stack/5MiB以上のarena/末尾metadataをこの検証窓へ収める。低位0..1MiBはallocatorへ渡さず、`paging_reclaim_conventional()`を呼ばない。vector専用0..0x3000はarchitected使用で別予約。
@@ -124,7 +128,7 @@ void ppc_kernel_main(void) __attribute__((noreturn));
 - IEEE1275本体未入手のため新しい汎用claim規約を発明しない。最短経路は追加領域をOF中に触らず、最終snapshot後はdrain以外の確保/mapをしない方式。OF-PPC本文:338はvector領域をclaimしないこと、:357はOF管理中の一般確保にはclaimが必要と定める。
 - real takeover→全BAT無効/ベクタ導入→segments(no-op)/例外stack/ME・RI→`memory_boot_detect(16384)`→`paging_init(16384)`→`arch_boot_after_paging()`→ESCC sink→`memory_boot_init(16384)`→`shm_init()`→`kmalloc_init()`→MPIC→clock→EE→probe→READY→idle（kmalloc は mm/shm から呼ばれないので kmalloc_init の位置は任意。x86 は kmalloc_init を paging より前に呼ぶ: sys/platform/pc98/kernel.c）。
 - `paging_init`内部 `arch_mmu_load_root` の初回のみ、ESCC/MPIC用I/G aliasを `MEM_DEVICE_APERTURE_BASE` の静的PTへ追加する。HPTの恒等PTEは作らず、その物理範囲の既存恒等PTEもNPにする（spill/flushはrealアクセス）。0..1MiBの不要mappingもNP、guard/system除外を維持。image/stack/PD/PTとMMIO aliasをwalkで検証してからIR/DRを上げる。S/mm/paging_boot.incを使い、共通mmの表形式・free/owner規則を変えない。
-- alias固定割当：aperture先頭4MiB内のoffset `[0x300000,0x340000)` をESCC、`[0x340000,0x380000)` をMPICへ予約（VA 0xFE300000/0xFE340000）。PAのpage内offsetを保持し、丸めた窓長が各256KiB以内か検査、超過は停止。arch/platform所有の静的予約でledgerのdevice記録は経ない。後のgfxのpaging_map_physはこの予約帯を避け、platform側で重複を拒否してから呼ぶ契約とし、gfx接続の受入に衝突負試験を置く。PM_IO_ALIAS=0xF0000000はkbootでは使わない。
+- alias固定割当：aperture先頭4MiB内のoffset [0,0x300000) をシェル像の FB、 `[0x300000,0x340000)` をESCC、`[0x340000,0x380000)` をMPICへ予約（VA 0xFE300000/0xFE340000）。PAのpage内offsetを保持し、丸めた窓長が各256KiB以内か検査、超過は停止。arch/platform所有の静的予約でledgerのdevice記録は経ない。後のgfxのpaging_map_physはこの予約帯を避け、platform側で重複を拒否してから呼ぶ契約とし、gfx接続の受入に衝突負試験を置く。PM_IO_ALIAS=0xF0000000はkbootでは使わない。
   | VA | 長さ上限 | 対象 |
   |---|---:|---|
   | 0xFE380000 | 64KiB | GMAC BAR0 先頭 |
@@ -190,7 +194,7 @@ void pm_log_write(const char *bytes, u32 n);
 - F2はperiod=TB_HZ/1000、余りはfraction accumulatorで配る。負DECへ次periodを加え正へ戻して再装填、経過period数だけ共通の `tick_clock_step` を呼び、論理 tick (tick_count、10ms) は step が 10 period ごとに進める ([TICK_ARCH_DESIGN](../time/TICK_ARCH_DESIGN.md))。内部と公開の tick 単位は 10ms、割り込みは物理 1kHz。EE前にready/初回DECを設定、IRQ内で通常ログを出さない。
 - busy idleはEE=1のbranch loop。`_idle`はenableしてbusy loopへ入るのでwake eventを消費するsleep窓無し、`_halt`は割込み状態を保つ軽い待ち、`_stop`はEE=0で停止。省電力は後段。
 - G2はkboot profileから既存consoleのTUを選ばず、console_write/shell_printを直接提供する暫定stream provider。既存 `sys/kern/kprintf.c` のnative va_list経路→互換口→pm_log_write→ESCCを接続する。画面座標APIはcapability無し、UTF-8はbyte列、属性は無視。分離5 C1〜C3/Zの着地後に正式providerへ差し替え、両providerを同時選択しない。第5段のcon_backend/gate分離を重ねて作らない。
-- sinkはstatic所有・初期化時登録、最大2、早期ESCC＋後段LAN queue。bounded poll、失敗/drop数を保持、LANの接続待ちをkprintf/IRQで行わない。fatal時はregistry/heapを使わずESCC PAへ最小hex dump。既存GUI `con_sink` は別の画面record APIなので転用しない。
+- sinkはstatic所有・初期化時登録、最大2、早期ESCC＋後段LAN queue。bounded poll、失敗/drop数を保持、LANの接続待ちをkprintf/IRQで行わない。trap の致命表示は kprintf で登録済みの出力先に送る。既存GUI `con_sink` は別の画面record APIなので転用しない。
 
 ## 7. レジスタ・手順の手本との対応（読むべき列を固定）
 |項目|BSD file:line／メーカー節|OS32列・差の理由|
@@ -283,6 +287,6 @@ void pm_log_write(const char *bytes, u32 n);
 - 対象 ID を確認して PCI Master を解除し読み戻す。Master が 1 のままか読み戻しが失敗した場合は停止し、対象外や解除前のアクセス失敗は続行する (sys/platform/powermac/pci_config.c (pm_gmac_early_quiesce()))。
 - 像の予約内にある DMA pool は `0x30000` byte、その先頭 64KiB の descriptor 区画は cache を flush 後に I/G の恒等写像へ変更し、各 page を検査する (sys/platform/powermac/gmac_dma.c)。
 - `pm_gmac_dma_sync` は descriptor 区画に `sync` だけを使い、buffer は `ppc_dma_sync` の cache 同期へ渡す (sys/platform/powermac/gmac_dma.c)。
-- ESCC sink の直後、最初の起動ログの前に LAN log を登録する (sys/platform/powermac/ppc_kernel.c)。
+- 任意の ESCC sink の登録判定直後、最初の起動ログの前に LAN log を登録する (sys/platform/powermac/ppc_kernel.c)。
 - CLOCK の後、GMAC と log が利用可能なら `pm_lan_start`、READY 以後は 2 秒の観測中もその後も `pm_lan_poll` を回す (sys/platform/powermac/ppc_kernel.c)。
 - 既存の 9 印と EE=1 の契約は維持する。UniNorth の clock の alias はまだ導入しておらず、実機の前の段に残す (sys/platform/powermac/kernel_boot.c、sys/platform/powermac/ppc_kernel.c)。

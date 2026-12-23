@@ -121,7 +121,7 @@ int gfx_console_open(u32 adapter, u32 head, struct gfx_console_target *t);
 
 ### 写像・失敗・LAN
 
-- 旧確定版から引き継ぐのは全画面採取と入力待ち。KBOOT_SH/KBOOT_SHELL の FB slot は `FE100000–FE2fffff` (2MiB)、他の診断像は現行帯用 slot を保持。帯/full の二つの別名を同時に作らない。
+- 旧確定版から引き継ぐのは全画面採取と入力待ち。KBOOT_SH/KBOOT_SHELL の FB slot は `FE000000–FE2fffff` (3 MiB、頁内 offset 込み。1920×1200、8 bpp、stride 2048 で 0x258000 B、240×75 セル)、他の診断像は現行帯用 slot を保持。帯/full の二つの別名を同時に作らない。
 - OF の address=0x9c008000 は VA。OF 切離し前に stride×height、offset加算、頁丸め、VA/PA終端の overflow、slot 隣接を検査し、丸めた全頁を translate。物理連続性とページ offset 一致を確認。
 - G4 全体368,640B=360KiB/90頁、QEMU は pitch=800 なら480,000B、丸め483,328B/118頁 (offset=0、実際は採取 pitch で再計算)。alias は supervisor RW/I/G、既存 install_alias/observe_alias_safe/walk の全範囲検査を適用。
 - 既存帯 capture が -1 なら現行 FAIL:KB:FB の停止を維持。非display=0 と fullだけの失敗は継続し帯またはFB無し。全画面失敗の descriptor を後端へ公開しない。
@@ -195,7 +195,7 @@ KiB=1024B。以下はリンク実測前の予算幅、圧縮前。追加依存�
 | R1 共通経路 | libc-free host: console.c→PPC con_backend→共通fbcon。偽PPC/PC98寸法の target で同じ描画器を実行 | 640幅固定、top無視、全角後半セル更新除去 |
 | R2 字形・セル | host: 東雲EBDTとKCGのASCII/半角カナ/JIS期待mask、空白/BS/CR/LF/tab/折返し/予約行/最下行/2回scroll/反転/旧cursor消去 | 字形bit順反転、scroll行数±1、旧cursor再描画削除 |
 | R3 HAL契約 | host: INDEX8・pitch余白・clipping・端語・面の寿命・LOST・再bind。列挙に1head、通常面の同期mode_set/flip、mode変更拒否、VRAMに直接CPUラスタしない | pitch=width、面接続除去、境界guard除去 |
-| R4 写像 | libc-free OF stub: 全90/118頁 (採取値に従う)、末頁/不連続/offset/overflow/2MiB超/隣接slot/PTE RW-I-G、帯保持 | full bytesをband bytesへ、全頁translateを先頭だけへ |
+| R4 写像 | libc-free OF stub: 全90/118頁 (採取値に従う)、末頁/不連続/offset/overflow/3MiB超/隣接slot/PTE RW-I-G、帯保持 | full bytesをband bytesへ、全頁translateを先頭だけへ |
 | R5 フォント供給 | real VFS＋RAM root: 短名open/read_at・生成物hash、LEヘッダ/サイズ/短read/破損/欠損、app/shell終了後もresident生存、invalidate後の字形維持、close 後も字形が保たれる、IRQ描画にVFS呼出し0 | residentをshell ownerに、長さ/世代検証除去、invalidateで原本消去、flags の検査を外す |
 | R6 QEMU画素 | mac99 `-g 800x600x8`、固定文字列→clear→cursor→scroll、QMP停止/PPMの独立座標・色・最下行比較。段印64行不変 | 白黒index交換、top=0、全画面aliasを帯へ |
 | R7 二重出力・待ち | QEMU: fd1/kprintf/echoをLAN受信byteと画面で照合、切断後も画面更新、USBのみの開始キー保持 | mirror除去/二重呼出し、USB開始キー消費 |

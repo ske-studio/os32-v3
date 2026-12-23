@@ -71,6 +71,8 @@ int pm_escc_prepare(const struct ofw_env *e, struct pm_escc *s)
     *s = (struct pm_escc){0};
     return 0;
 }
+unsigned ppc_load8(unsigned va) { return 0; }
+void ppc_store8(unsigned va, unsigned value) {}
 int pm_escc_drain(const struct pm_escc *s) { return 0; }
 int pm_rh_of_mark(unsigned stage) { return 0; }
 int pm_rh_capture(int out) { return 0; }
@@ -133,6 +135,7 @@ static void new_pairs(void)
         int old_pair = ppc_cpu_identify(&raw);
         if (old_pair || raw != version) finish(1);
         ppc_7400_setup();
+        hid = 0;
         check_stops();
         for (unsigned j = 0; j < sizeof(seeds)/sizeof(seeds[0]); ++j) {
             hid = seeds[j];

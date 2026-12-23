@@ -2,7 +2,7 @@
 #define OS32_POWERMAC_RH_OBSERVE_H
 #include "types.h"
 #define PM_RH_FB_LIMIT 0x40000U
-#define PM_RH_FB_FULL_LIMIT 0x200000U
+#define PM_RH_FB_FULL_LIMIT 0x300000U
 #define PM_RH_FB_PAGE 4096U
 #define PM_RH_FB_ROWS 64U
 #ifndef PM_RH_BAND

@@ -181,8 +181,6 @@ static void tree(int node, unsigned depth, int parent_bridge)
                 info.tb_hz=be32(property);
             }
         }
-        if (!info.escc.count && named(node,"name","ch-a") &&
-            named(ofw_parent(node),"name","escc")) device(node,&info.escc);
         int is_bridge = named(node, "device_type", "pci") ||
             (parent_bridge >= 0 && (pci_scalar(node, "class-code", parent_bridge, 0) >> 8) == 0x0604);
         int child_bridge = -1;
@@ -220,7 +218,7 @@ const struct pm_kboot_info *pm_kboot_capture(ppc_ci ci)
     int mac=macrisc(root);
     memory(mem,"available",mac?1:ac,mac?1:sc,&info.available);
     tree(ofw_child(root),0,-1);
-    if (!info.tb_hz || !info.escc.count || !info.mpic.count)
+    if (!info.tb_hz || !info.mpic.count)
         fail("FAIL:KBOOT:REQUIRED-NODE\r\n");
     info.gmac_rc = pm_gmac_capture(&info.gmac);
     info.pci.gmac_known |= pm_gmac_known();

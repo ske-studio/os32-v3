@@ -66,7 +66,7 @@ def check_trace(out):
                          "ppc_bat_set 0 00000012 00001ffe", "sync", "isync",
                          f"mfpvr {raw:08x}"])
         read = f"mfpvr {raw:08x}"
-        expected.extend(["detach", read, "dssall", "takeover", "pte", "sync",
+        expected.extend([read, "mfhid0 00000000", "detach", read, "dssall", "takeover", "pte", "sync",
                          "tlbie", "eieio", read, "dssall", "tlbsync", "sync",
                          read, "dssall", "nap"])
         for hid in (0, 0xffffffff, 0x12645678):

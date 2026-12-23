@@ -135,6 +135,10 @@ int pm_log_escc_init(u32 csr_alias, u32 data_alias)
 #endif
     return 0;
 }
+void pm_log_escc_write(const void *bytes, u32 len)
+{
+    if (serial.csr) (void)pm_escc_write(&serial, bytes, len);
+}
 int pm_log_fatal_hex(u32 csr_alias, u32 data_alias, const u32 *words, u32 n)
 {
     struct pm_escc emergency = { csr_alias, data_alias, 0 };

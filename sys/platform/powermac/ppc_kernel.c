@@ -302,11 +302,9 @@ void platform_boot_machine(void)
     const struct pm_kboot_info *info = ppc_boot_info();
     pm_rh_bind(PM_RH_BAND ? dev->fb_va : 0);
     pm_rh_stage(1);
-    if (!info || pm_log_escc_init(dev->escc_csr_va, dev->escc_data_va) != 0)
-    {
+    if (!info) arch_cpu_stop();
+    if (dev->escc_csr_va && pm_log_escc_init(dev->escc_csr_va, dev->escc_data_va))
         pm_rh_stage(PM_RH_ESCC_INIT);
-        arch_cpu_stop();
-    }
 
 #if KBOOT_SH
     pm_console_stream_init();
