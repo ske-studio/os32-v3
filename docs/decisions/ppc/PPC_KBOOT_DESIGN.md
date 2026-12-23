@@ -105,7 +105,7 @@ KBOOT ALIVE tick_delta=<n> tb_us=<n> of_calls_delta=0
 
 - N/sys/arch/macppc/dev/zs.c:979–995 と O/sys/arch/macppc/dev/zs.c:1001–1017 の stdin 判定から外部配線は分からない。キーボード入力の QEMU でもログを取るため ch-a を試す。OF 採取に ESCC ノードは不要。
 - prepare 成功時だけ既存上限で一度 drain する。どちらか失敗なら ESCC 別名を作らず起動を続ける。変換後のログ登録失敗も続行し、いずれも sink、port、受信、端末の直接送信、致命ログから ESCC に触れない。登録失敗時の既設 PTE は使わない。
-- 引き取り前の KB 行は PVR、HID0、FB PA、stride、高さ、fb_full_rc、HPT PA、image_end、RR0、RR1、ESCC 戻り値の順に各 8 桁の十六進。prepare 失敗時の RR は両方 ffffffff。製品の 7400 系は detach 後に dssall。
+- 引き取り前の KB 行は PVR、HID0、FB PA、stride、高さ、fb_full_rc、HPT PA、image_end、RR0、RR1、ESCC 戻り値の順に各 8 桁の十六進。prepare 失敗時の RR は両方 ffffffff。製品の 7400 系は detach 後に dssall。FD の印つき像だけは dssall、OF の 3、detach の順（PPC_FB_BAND_DESIGN §2）。
 ```c
 /* sys/platform/powermac/kboot_info.h、native private、PC98 wireとは共有しない */
 struct pm_kboot_info {

@@ -263,6 +263,24 @@ static int boot_walk_valid(u32 root)
 }
 #include "pci_hosts.inc"
 
+#if PM_RH_BAND == 2
+void ppc_dcbf_line(void *line);
+
+/* Real data accesses are guarded but cached. Evict every touched line
+ * before switching to the I/G alias. ME remains clear through stage 6. */
+static void real_stage(unsigned stage)
+{
+    const struct pm_rh_fb *fb = pm_rh_framebuffer();
+    if (!fb->bytes || !fb->pa) return;
+    pm_rh_bind(fb->pa);
+    pm_rh_stage(stage);
+    for (u32 line = fb->pa & ~(PPC_CACHE_LINE - 1);
+         line < fb->pa + fb->bytes; line += PPC_CACHE_LINE)
+        ppc_dcbf_line((void *)P2V_BOOT(line));
+    ppc_sync();
+}
+#endif
+
 void ppc_boot_load_root(u32 root)
 {
     if (boot_info && !boot_root_ready) {
@@ -320,6 +338,9 @@ void ppc_boot_load_root(u32 root)
 #endif
         if (!boot_walk_valid(root)) ppc_boot_walk_stop();
         boot_root_ready = 1;
+#if PM_RH_BAND == 2
+        real_stage(8);
+#endif
     }
     ppc_root_load(root);
     if (root == MEM_FIXED_PD_BASE && boot_root_ready &&
@@ -332,16 +353,26 @@ void arch_boot_after_paging(void)
         ppc_root_current() != MEM_FIXED_PD_BASE) ppc_stop();
     ppc_trap_set_reader(mapped_word, 0);
     ppc_trap_set_fatal_ready(1);
+#if PM_RH_BAND == 2
+    pm_rh_bind(boot_devices.fb_va);
+    pm_rh_stage(9);
+#endif
 }
 void ppc_kernel_real_start(const struct pm_kboot_info *info)
 {
     u32 pvr;
     boot_info = info;
+#if PM_RH_BAND == 2
+    real_stage(4);
+#endif
     int old_pair = ppc_cpu_identify(&pvr);
 #if KBOOT_SH
     ppc_boot_cpu_init(old_pair, pvr, pm_ver_note_pvr);
 #else
     ppc_boot_cpu_init(old_pair, pvr, 0);
+#endif
+#if PM_RH_BAND == 2
+    real_stage(5);
 #endif
     machcfg_begin(platform_machcfg_seed());
     /* IP was cleared by takeover; copy/synchronize the D1 low-vector image. */
@@ -350,7 +381,13 @@ void ppc_kernel_real_start(const struct pm_kboot_info *info)
     /* D1 stacks are resident BSS symbols, selected by the vector prologue. */
     if (!ppc_hpt_init(info->hpt_pa, info->hpt_bytes)) ppc_stop();
     ppc_cpu_load_sdr1(ppc_hpt_sdr1());
+#if PM_RH_BAND == 2
+    real_stage(6);
+#endif
     ppc_kernel_exception_enable();
+#if PM_RH_BAND == 2
+    real_stage(7);
+#endif
     if (memory_boot_detect(PPC_BOOT_MEM_KB) != PPC_BOOT_MEM_KB) ppc_stop();
     paging_init(PPC_BOOT_MEM_KB);
     arch_boot_after_paging();

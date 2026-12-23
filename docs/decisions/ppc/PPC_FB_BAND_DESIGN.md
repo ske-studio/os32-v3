@@ -27,12 +27,12 @@ PACK との照合で補正する点は 2 件。行を飛ばす関数の所在（
 
 | ファイル・関数 | 現在の役目 |
 |---|---|
-| rh_observe.h PM_RH_FB_ROWS | PM_RH_FB_ROWS は 64U。採取上限と表示予約を兼ねる |
+| rh_observe.h PM_RH_FB_ROWS | PM_RH_FB_ROWS は FD 観測像で 128U、他は 64U。採取上限と表示予約を兼ねる |
 | rh_observe.c pm_rh_capture | 窓の残量と stride、64、実高の最小行数を採取。32 未満は失敗 |
 | rh_observe.c pm_rh_capture_full | fb.bytes が無ければ ABSENT。元の高さで全画面を検査する |
 | kernel_boot.c ppc_kernel_start | 帯を基本に KBOOT_SH で全画面採取に成功すれば全画面を選び、写像計画の VA を boot_devices.fb_va に設定 |
 | kernel_boot.c ppc_boot_load_root | 全画面の alias が安全でないか時計と重なる場合は全画面を破棄し、帯で再計画して fb_va を更新、安全性を再確認して写像 |
-| display_provider.c display_provider_boot_reserve | dev->fb_va を検証し saved.display に使用。protected_rows は min(height,64)。fb_va 自体は維持し、観測用のアドレスを制限するのは ppc_kernel.c platform_boot_machine の bind 引数だけ |
+| display_provider.c display_provider_boot_reserve | dev->fb_va を検証し saved.display に使用。protected_rows は min(height,PM_RH_TOP)。fb_va 自体は維持し、観測用のアドレスを制限するのは bind の引数と FD 観測用のビルド条件 |
 | console_text.c pm_console_text_start | pm_console_attach 第 3 引数に 64 を渡す |
 | usb_platform.c usb_mouse_text_cell | y<64 は cy=-1、それ以外は (y-64)/16 |
 | sys/dev/video/of_fb/backend_of_fb.h of_fb_desc | of_fb_desc.protected_rows が後端への契約 |
@@ -87,9 +87,13 @@ PACK との照合で補正する点は 2 件。行を飛ばす関数の所在（
 
 ### G4 受入への影響
 
+- fd-media に PPC_RH_BAND=1 を指定すると PM_RH_BAND=2 とし、kdebug を収録せず上 128 行を予約する。1920×1200、stride 2048 では 112 画素高の数字を段番号の位置に残し、下 14 行は PHY 用とする。
+- 7400 系で dssall 後に OF の 3 を出して detach。4 は実モード入口、5 は CPU 初期化後、6 は SDR1 設定後、7 は例外有効化後、8 は初回 root 検証後。OF translate で確認した PA に描き、毎段、帯を覆う全キャッシュ行を dcbf して sync。実モードは guarded でもキャッシュ有効で、6 まで ME=0 のため誤った番地では checkstop の恐れがある。
+- 9 は変換後に I/G 別名へ切替、1 は機種初期化入口、A は ESCC 登録判定後（登録失敗時は F も残す）、B は MPIC 設定後。番号の順ではなくこの順で最後の段を読む。
+
 - 製品でカメラから失うのは OF 終了後の段履歴、ESCC 初期化失敗、PHY 値、HELLO 送信・成立の印。
 - OF の文字出力は残す。製品の SHA と LAN 側の HELLO/ALIVE、LOG、RSH、SFS を対応付ける。
-- 現有の実機受入は PowerMac3,3（7400）。LAN 成立前の停止には配線済みなら ESCC を使う。ESCC 自体の初期化失敗は追えない。
+- 現有の実機受入は PowerMac3,3（7400）。LAN 成立前の停止には配線済みなら ESCC を使う。準備と drain の結果は KB 行で読む。
 - その時は観測像で再現して撮影し、別 SHA と明記する。製品の受入証拠には製品の結果を残す。
 - DEFERRED_TESTS.md PPC-LINK-G4 は USB、TX0、NAP も要求するがカメラ必須とは書いていない。
 - PPC-BOOT-RH、PPC-MMU-RH の配線・機種差の確認は独立に残す。実機の時期はユーザーが決める。
@@ -100,7 +104,11 @@ build/targets/ppc-powermac.mk で KB_FLAGS の定義直後、KB_BODY_KEY 算出�
 
 ```make
 PPC_RH_BAND ?= 0
+ifeq ($(PPC_FD_PROFILE)-$(PPC_RH_BAND),1-1)
+KB_FLAGS += -DPM_RH_BAND=2
+else
 KB_FLAGS += -DPM_RH_BAND=$(if $(filter 1-1,$(FEATURE_KDEBUG)-$(PPC_RH_BAND)),1,0)
+endif
 ```
 
 通常像（KB_EXEC 有効）は KB_FLAGS の変更で $(KB_OUT)/config/source-date.flags が更新され、KAPI の $(KB_GEN)/stamp を経て $(KB_OBJ) が再生成される（同 source-date.flags、stamp）。
@@ -109,7 +117,7 @@ KB_BODY_KEY は SQLite キャッシュ用（同 KB_BODY_KEY）。生成済み fi
 rh_observe.h が採取上限と表示予約を別に持つ。KB_FLAGS を使わない単独試験の扱いを明記する。
 
 ```c
-#define PM_RH_FB_ROWS 64U
+#define PM_RH_FB_ROWS (PM_RH_BAND == 2 ? 128U : 64U)
 #ifndef PM_RH_BAND
 #define PM_RH_BAND 0
 #endif

@@ -305,6 +305,9 @@ void platform_boot_machine(void)
     if (!info) arch_cpu_stop();
     if (dev->escc_csr_va && pm_log_escc_init(dev->escc_csr_va, dev->escc_data_va))
         pm_rh_stage(PM_RH_ESCC_INIT);
+#if PM_RH_BAND == 2
+    pm_rh_stage(10);
+#endif
 
 #if KBOOT_SH
     pm_console_stream_init();
@@ -408,6 +411,9 @@ void platform_boot_machine(void)
     if (pm_mpic_init(dev->mpic_va, dev->mpic_bytes, dev->mpic_order) != PM_MPIC_INIT_OK)
         kboot_stop("mpic_init");
     pm_mpic_set_ipi_handler(ipi_handler);
+#if PM_RH_BAND == 2
+    pm_rh_stage(11);
+#endif
 }
 
 static void apply_machine_config(void)
