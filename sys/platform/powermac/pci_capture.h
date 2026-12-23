@@ -8,6 +8,11 @@
 #define PM_PCI_FUNCTIONS 96
 #define PM_PCI_RANGES 128
 #define PM_PCI_ASSIGNED 256
+#define PM_IRQ_ROWS 8
+struct pm_irq_row { int host, pic; u32 bdf; u8 source; };
+struct pm_irq_boot { unsigned count; struct pm_irq_row row[PM_IRQ_ROWS]; };
+u8 pm_irq_pci(int host, u32 bus, u32 dev, u32 fn);
+
 struct pm_of_bridge {
     int id, parent, host;
     unsigned ac, sc, parent_ac, parent_sc;

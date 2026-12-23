@@ -54,6 +54,7 @@ struct pm_kboot_info {
     u32 of_calls_at_detach;
     struct pm_kboot_device mpic;
     struct pm_pci_capture pci;
+    struct pm_irq_boot irq;
     struct pm_gmac_boot gmac;
     int gmac_rc;
     struct pm_via_boot via;

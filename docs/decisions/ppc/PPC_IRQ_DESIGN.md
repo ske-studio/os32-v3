@@ -1,6 +1,6 @@
 # N11 PowerMac の装置の割り込みを共通の irq.c で配る (確定設計)
 > 出所: fable 起草、Opus・sol のレビュー、PM の採否 (2026-12-23 確定)
-> 状態: **実装中 (2026-12-23)** — N11-1 の共通配送と MPIC 後端まで。装置の登録は後続段。
+> 状態: **実装中 (2026-12-23)** — N11-1 の共通配送と MPIC 後端、N11-2 の OF からの OHCI 線番号採取まで。装置の登録は後続段。
 
 読んだ木: `~/wt/os32-v3/irq-read` (27e59bc11)。手本: N = `~/os32-tmp/ref/netbsd/sys/arch`、O = `ref/openbsd/sys/arch/macppc`、F = `ref/freebsd/sys/powerpc`。
 OF の実物: QEMU = 設計時の記録  `of-7400.txt`・`of-7450.txt` (2 つは同じ)、実機 3,3 = 設計時の記録  `G4-3,3.md` (PART3 の写し)。
@@ -43,7 +43,7 @@ OF の実物: QEMU = 設計時の記録  `of-7400.txt`・`of-7450.txt` (2 つは
 
 | 機体 | PIC | OHCI の source | 確かさ |
 |---|---|---|---|
-| QEMU mac99 (7400・7450 とも同じ) | mac-io@c/interrupt-controller@40000 (phandle fff64b20、#address-cells 0・#interrupt-cells 2) | usb@d は `interrupts = 1` (pin)、`interrupt-parent` は無い。親 `/pci@f2000000` が #interrupt-cells 1、mask = `0000f800 0 0 7`、map 2 行 (各 7 セル): `00006800 0 0 1 → fff64b20 0x1c 1`、`00007800 0 0 1 → fff64b20 0x1e 1`。**usb = 0x1c、ethernet = 0x1e、どちらも level** | 実物 (of-7450.txt:30-37・:52) |
+| QEMU mac99 (7400・7450 とも同じ) | mac-io@c/interrupt-controller@40000 (phandle fff64b20、#address-cells 0・#interrupt-cells 2) | usb@d は `interrupts = 1` (pin)、`interrupt-parent` は無い。親 `/pci@f2000000` が #interrupt-cells 1、mask = `00fff800 0 0 7`、map 2 行 (各 7 セル): `00006800 0 0 1 → fff64b20 0x1c 1`、`00007800 0 0 1 → fff64b20 0x1e 1`。**usb = 0x1c、ethernet = 0x1e、どちらも level** | 実物 (of-7450.txt:30-37・:52) |
 | 実機 3,3 (7400) | mac-io@7/interrupt-controller@40000 (phandle ff9054a8、open-pic、#address-cells 0・#interrupt-cells 2) | usb@8 (reg 00014000)・usb@9 (reg 00014800) は pci-bridge@d (bus 1) の下、`interrupts = 1`、`interrupt-parent` は無い。橋が #interrupt-cells 1、mask = `0000f800 0 0 0` (**pin は落ちる**。reg の bus の桁も落ちる)、map 7 行 (各 7 セル、感度は全部 1): 1000→34・1800→35・2000→36・4000→1b・4800→1c・5000→3f・5800→3a。**usb@8 = 0x1b、usb@9 = 0x1c**。ethernet@f (reg 00007800) は host `/pci@f4000000` の map (7000→28・7800→29、mask 同じ) で **0x29**。どれも map 1 段で PIC に届く | 実物 (G4-3,3.md) |
 | 実機 3,1・7450/7455 の機体 | 同じ KeyLargo の open-pic (N `macppc/macppc/interrupts.c:126-128`) | [未] | 木の記録なし |
 
@@ -197,10 +197,11 @@ void usbp_irq_detach(const struct usb_pci_fn *f);   /* f の枠を引き、irq_u
 - OF の実物の確認 (旧 N11-0) は QEMU・実機 3,3 とも済み (§2 の表)。
 - 試験 (新しい登録検査は足さない。今ある `ppc_g4_boot` に実行体を 2 つ足す。変異は段に 2 本):
   - N11-1 (実行体 A = `irq.c` + `irq_math.c` + `mpic.c` と `PM_MPIC_HOST_TEST` の偽のバス): 線 40 と 100 の登録・配り、共有 2 件、IPI 254、255、範囲外の vector、書き込みの列が level → unmask → IACK → ハンドラ → EOI、受け手なしの表示が線ごとに 1 回。変異: EOI をハンドラの前に動かす / `reported` を u16 に戻す。
-  - N11-2 (実行体 B = 採取と OF の模型): mac99 の実物の 2 行と mask `f800 0 0 7` (usb@d → 0x1c)、3,3 の実物の橋の 7 行と mask `f800 0 0 0` (bus 1 の usb@8 → 0x1b・usb@9 → 0x1c)、親の番地のセルがある行が混ざる map、長さが合わない map、PIC でない親、map 無し、pin が 0。変異: mask を当てない / 親の番地のセルを飛ばさない。
+  - N11-2 (実行体 B = 採取と OF の模型): mac99 の実物の 2 行と mask `fff800 0 0 7` (usb@d → 0x1c)、3,3 の実物の橋の 7 行と mask `f800 0 0 0` (bus 1 の usb@8 → 0x1b・usb@9 → 0x1c)、親の番地のセルがある行が混ざる map、長さが合わない map、PIC でない親、map 無し、pin が 0。変異: mask を当てない / 親の番地のセルを飛ばさない。
   - N11-3: 週次の `ppc_usb_lan` に §8 の 2 本。変異: `platform_irq_unmask` を空に / `usbp_irq_attach` を -1 に。
 - 完了条件: 実装者は触った機種の `make all`、`ppc_g4_boot` を `--mutate` 付き、`tests.infra.ci lint`。`build_sources`・`link_layers`・`include_layers`・`ppc_common_compile` は CI に任せる (U98)。週次の検査 (`ppc_usb_lan`・`ppc_media_build`・`ppc_boot`) は PR の本文に書く。追従させる表 (ROLES §4-3): 新しいソースの所属と像の一覧、irq.c・irq_math.c のコンパイルする構成、`mpic.c`・`usb_platform.c` を取り込む試験の土台の stub、週次の差し込み先 (`sites.py`)。KAPI は変えない。
 - 大きさの見積もり (測っていない): 常駐の text +約 3.5 KB。bss +約 1.8 KB (`irq_lines` 8 行 544、map の置き場 1024、`pm_irq_boot` 132、`reported` 16、一覧 32、USB の枠 36)。段ごとに実測を書く。
+- 大きさの実測 (製品の PPCKERN.ELF): 段 2 で text +1,640 B・rodata +64 B、data と bss は増減なし (map の置き場 1,024 B と表 132 B は、整列の空きに収まる)。呼び手の無い `pm_irq_pci`・`pm_mpic_line_add` は、段 3 まで像に入らない。
 - 前後: N11-1・2 は USB・LAN・音のソースに触らないので usb-split・nic-split・PR #38 と並べられる。N11-3 は usb-split の PowerMac の段とぶつかる (`usb_boot.c`・`usb_platform.c`) が、どちらが先でも口は同じ。N11-4 は GEM の部品化の後。
 
 ## 10. 未決

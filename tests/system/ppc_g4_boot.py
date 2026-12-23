@@ -24,6 +24,15 @@ def verify(config):
                         "-o", exe], check=True)
         subprocess.run(["qemu-i386", exe], timeout=10, check=True)
 
+    boot = exe.with_name("g4_irq_boot")
+    subprocess.run([*_compiler(True), "-D__cdecl=", "-DPPC_CPU_HOST_TEST",
+                    "-iquote", ".", "-iquote", "sys/include", "-iquote", "sys/arch/ppc",
+                    "-I", PM, "-iquote", "sys/kern", "-iquote", "sys/kern/init",
+                    "-iquote", "sys/kern/mm", "-iquote", "include", "-iquote", "sdk/include/os32",
+                    "tests/support/fixtures/ppc_irq_boot.c", "sys/kern/kstring_c.c",
+                    PM / "irq_boot.c", "-o", boot], check=True)
+    subprocess.run(["qemu-i386", boot], timeout=10, check=True)
+
     irq = exe.with_name("g4_irq")
     subprocess.run([*_compiler(True), "-D__cdecl=", "-DPM_MPIC_HOST_TEST",
                     "-iquote", ".", "-iquote", "sys/include", "-iquote", "sys/arch/ppc",
