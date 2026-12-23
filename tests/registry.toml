@@ -3962,7 +3962,7 @@ weekly_only = ["pc98"]
 mutations = [
     { id = "format_skip_extended_lookup", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "platform_hd_drive_lookup(drv, &target);", new = "(void)target;", fail = "format drive, sector count or rejection mismatch" },
     { id = "format_skip_permission", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "drv < OS32_DRV_LOOP(0) && g_api->ide_write_sectors", new = "0 && g_api->ide_write_sectors", fail = "format drive, sector count or rejection mismatch" },
-    { id = "format_busy_reason", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "device busy or reservation unavailable", new = "device busy", fail = "format drive, sector count or rejection mismatch" },
+    { id = "format_busy_reason", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "case -17: return os32_msg(M_FORMAT_BUSY);", new = "case -17: return os32_msg(M_FORMAT_UNKNOWN);", fail = "format drive, sector count or rejection mismatch" },
     { id = "accept_drive_suffix", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "*p > '3' || p[1]", new = "*p > '3'", fail = "format drive, sector count or rejection mismatch" }]
 
 [[check]]
