@@ -58,6 +58,11 @@ static int poll_input(KernelAPI *api, struct snapshot *prev, int first, char *li
         api->kprintf(ATTR_WHITE, "dev=%d type=%d time=%u", e->dev, e->type, e->time_ms);
         if (e->type == IN2_EV_MOVE || e->type == IN2_EV_BUTTON ||
             e->type == IN2_EV_WHEEL || e->type == IN2_EV_PADBTN) active = 1;
+        if (e->type == IN2_EV_WHEEL)
+            api->kprintf(ATTR_WHITE, " WHEEL delta=%d", e->u.wheel.delta);
+        if (e->type == IN2_EV_BUTTON)
+            api->kprintf(ATTR_WHITE, " BUTTON down=%02X changed=%02X",
+                         e->u.btn.down, e->u.btn.changed);
         if (e->type == IN2_EV_PADBTN)
             api->kprintf(ATTR_WHITE, " PADBTN buttons=%04X changed=%04X",
                          e->u.pad.buttons, e->u.pad.changed);

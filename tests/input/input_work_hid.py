@@ -80,7 +80,7 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
                 *(usb / (name + ".c") for name in ("usb_enum", "usb_detach", "usb_cfgparse", "usb_class",
                     "usb_xfer", "ohci_done", "hid_report", "hid_kbd", "hid_mouse", "hid_kbd_map")),
                 "sys/kern/kstring_c.c", "sys/input/keymaps/hid_jp.c", "sys/hal/input/usb_input.c", "sys/hal/input/legacy_mode.c",
-                "sys/platform/pc98/usb_module_runtime.c"], exe, link_flags=["-lgcc"])
+                "sys/hal/input/mouse_ext.c", "sys/platform/pc98/usb_module_runtime.c"], exe, link_flags=["-lgcc"])
             result = subprocess.run(["qemu-i386", exe], timeout=10)
             if result.returncode:
                 raise Failure(f"HID enumeration probe {result.returncode}")

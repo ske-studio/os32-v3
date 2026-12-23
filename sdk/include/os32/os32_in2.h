@@ -16,6 +16,8 @@
 #define IN2_BTN_B 0x2000
 #define IN2_BTN_X 0x4000
 #define IN2_BTN_Y 0x8000
+#define IN2_MOUSE_BTN4 0x08
+#define IN2_MOUSE_BTN5 0x10
 #define IN2_DEV_KBD 1
 #define IN2_DEV_MOUSE 2
 #define IN2_DEV_PAD 3

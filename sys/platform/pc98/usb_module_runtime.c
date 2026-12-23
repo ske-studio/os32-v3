@@ -7,6 +7,11 @@ int usbp_input_src_alloc(int kind)
     return usb_input_alloc(kind);
 }
 
+void usbp_input_wheel(u8 handle, i16 delta)
+{
+    usb_input_wheel(handle, delta);
+}
+
 void usbp_input_mouse(u8 handle, i16 dx, i16 dy, u8 buttons)
 {
     usb_input_mouse(handle, dx, dy, buttons);

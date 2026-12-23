@@ -21,7 +21,8 @@ struct hid_report {
     u8 id[HID_IDS], ids, fields, length;
 };
 int hid_parse(struct hid_report *, const u8 *, u32 len, u32 app);
-/* A negative result invalidates the whole report, including earlier values. */
+/* A negative result invalidates the whole report, including earlier values.
+ * emit flags: bits 0..8 Input, 16..24 usage[] index, other bits zero. */
 int hid_read(const struct hid_report *, const u8 *, u32 len,
              int (*emit)(void *, u32 usage, long long value, u32 flags), void *);
 #endif

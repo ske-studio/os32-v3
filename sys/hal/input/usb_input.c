@@ -68,9 +68,18 @@ int usb_input_mouse(u8 handle, i16 dx, i16 dy, u8 buttons)
     if (dx || dy) input_capture(&e);
     e.type = INPUT_EVENT_BUTTON;
     e.x = e.y = 0;
-    e.buttons = buttons & 7;
+    e.buttons = buttons & 0x1f;
     input_capture(&e);
     return 1;
+}
+
+void usb_input_wheel(u8 handle, i16 delta)
+{
+    struct usb_source *s = lookup(USBP_INPUT_MOUSE, handle);
+    if (!s) return;
+    InputEvent e = { .src = s->src, .generation = s->generation, .time_ms = in2_time_ms(),
+                     .type = INPUT_EVENT_WHEEL, .x = delta };
+    input_capture(&e);
 }
 
 int usb_input_release(int kind, u8 handle)

@@ -63,7 +63,7 @@ def verify(config):
                   "sys/kern/kstring_c.c", fixture / "entry.S", TABLE]
         usb = Path("sys/dev/usb")
         enumeration = ["-I" + str(fixture), "-Isys/arch/x86", "sys/hal/input/pad2_core.c",
-                       usb / "usb_enum.c", usb / "usb_cfgparse.c", usb / "usb_xfer.c",
+                       usb / "hid_report.c", usb / "usb_enum.c", usb / "usb_cfgparse.c", usb / "usb_xfer.c",
                        usb / "usb_detach.c", usb / "ohci_done.c", usb / "xgip_pad.c"]
         classes = ["-Isys/arch/x86", usb / "xgip_body.c", usb / "usbkbd_body.c", usb / "usbmouse_body.c"]
         for name, extra in [("xgip", classes), ("xusb", enumeration),

@@ -43,9 +43,10 @@
 | **usbkbd.mod** | 23 | hid_kbd.c・hid_kbd_map.c・usbkbd_body.c (新) | 2,081 B (測) | 1 |
 | **usbmouse.mod** | 24 | hid_mouse.c・usbmouse_body.c (新) | 1,606 B (測) | 1 |
 | **xgip.mod** (PC-98 だけ) | 25 | xgip_pad.c・xgip_body.c (新) | 2,469 B (測) | 1 |
+| **hidpad.mod** (PC-98 だけ) | 28 | hid_pad.c・hidpad_body.c・pad2_map.c・pad2_table.S (製品表 0 件) | 4,232 B (測) | 2 |
 | **atapi.mod** | 20 | atapi.c・atapi_body.c (旧 cd_body.c) | 約 3.8 KB | 1 |
 
-- 行は 1 つの表 (tools/module_schema.py) に両機種で 1 本ずつ。上限の値は今の行 14 と同じ、ops_version は 1 (kernel と同じ像で組むので段ごとに上げない)。行 21・23〜25 は `dependencies=(14,)`。行 4 (`ATAPI_ISO`、cd.mod) は C1 で消して欠番にする。
+- 行は 1 つの表 (tools/module_schema.py) に両機種で 1 本ずつ。上限の値は今の行 14 と同じ、ops_version は 1 (kernel と同じ像で組むので段ごとに上げない)。行 21・23〜25・28 は `dependencies=(14,)`。行 4 (`ATAPI_ISO`、cd.mod) は C1 で消して欠番にする。
 - 予約だけ: 22 ehci.mod (`struct usb_hcd` を返す。芯に残る OHCI のレジスタの 2 か所 — `usb_service` の UE/RHSC の判定と RHSC の許可 — を先に `usb_hc_ops` の後ろへ)、26 usbstor.mod (クラス + 常駐の Device の口)、27 usbaudio.mod (クラス + snd2 の登録)。bulk・isochronous の転送はその段の設計。
 - 部品の組み方は、mod-build の共通の規則の表に行を足す。
 - 常駐に置く物: iso9660.c・iso9660_media.c (PC-98 に 約 +5.2 KB、PowerMac は元から)、sys/dev/usb/usb_parts.c (新、読み手と渡し役)、usbp_* の機種の口、鍵盤の表の getter。

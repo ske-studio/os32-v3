@@ -58,7 +58,7 @@ void mouse_legacy_snapshot(i16 *dx, i16 *dy, u8 *buttons, i16 *x, i16 *y)
 {
     unsigned f = irq_save();
     *dx = old_x; *dy = old_y; old_x = old_y = 0;
-    *buttons = pointer_buttons_locked();
+    *buttons = pointer_buttons_locked() & 7;
     pointer_position_locked(x, y);
     irq_restore(f);
 }

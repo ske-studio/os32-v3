@@ -3,6 +3,7 @@
 #include "usb_imports.h"
 #include "ohci_imports.h"
 #include "xgip_imports.h"
+#include "hidpad_imports.h"
 #include "usbkbd_imports.h"
 #include "usbmouse_imports.h"
 #include "usb_probe.h"
@@ -28,7 +29,9 @@ extern const u32 ohci_kexports[];
 extern const struct module_symbol_contract ohci_import_contracts[], ohci_export_contracts[];
 
 extern const u32 xgip_kexports[];
+extern const u32 hidpad_kexports[];
 extern const struct module_symbol_contract xgip_import_contracts[], xgip_export_contracts[];
+extern const struct module_symbol_contract hidpad_import_contracts[], hidpad_export_contracts[];
 
 extern const u32 usbkbd_kexports[];
 extern const struct module_symbol_contract usbkbd_import_contracts[], usbkbd_export_contracts[];
@@ -71,6 +74,12 @@ int pc98_usb_load(void)
                        pair, 1, pair_valid, USBMOUSE_IMPORT_COUNT, usbmouse_import_contracts,
                        usbmouse_export_contracts, MODULE_ID_USBMOUSE},
             .imports = usbmouse_kexports
+        }, {
+            .path = SYS_HIDPAD_MOD, .name = "hidpad",
+            .policy = {KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, HIDPAD_MODULE_ABI_GEN,
+                       pair, 1, pair_valid, HIDPAD_IMPORT_COUNT, hidpad_import_contracts,
+                       hidpad_export_contracts, MODULE_ID_HIDPAD},
+            .imports = hidpad_kexports
         }
     };
     int rc = usb_parts_load(requests, sizeof(requests) / sizeof(requests[0]));

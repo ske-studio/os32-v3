@@ -33,6 +33,7 @@
 #define SYS_USB_MOD           "/boot/usb.mod"
 #define SYS_OHCI_MOD           "/boot/ohci.mod"
 #define SYS_XGIP_MOD           "/boot/xgip.mod"
+#define SYS_HIDPAD_MOD         "/boot/hidpad.mod"
 #define SYS_USBMOUSE_MOD       "/boot/usbmouse.mod"
 #define SYS_USBKBD_MOD         "/boot/usbkbd.mod"
 #define SYS_E82557_MOD         "/boot/e82557.mod"

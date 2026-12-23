@@ -1,5 +1,8 @@
 /* FB usb_device.c:1906-2039; usb_request.c:1352-1390,2056-2250. */
 #include "sys/dev/usb/usb_walk.h"
+#include "sys/dev/usb/hid_iface.h"
+#include "sys/dev/usb/hid_report.h"
+
 static void request_done(struct usb_ctrl_req *r)
 {
     struct usb_walk *w = r->ctx;
@@ -96,6 +99,45 @@ static void cfg_failed(struct usb_walk *w, enum cfg_failure reason)
         e->ret_step = EX_A5; e->re_retry = 0; e->step = EX_RE1; w->reset_phase = 0;
     } else e->step = EX_A6;
 }
+/* Probe non-boot HID before class matching. Only a pending request waits. */
+static int hid_app_probe(struct usb_walk *w, struct usb_dev *d, struct usb_iface *f)
+{
+    static const u8 order[] = { 6, 2, 5, 4 }; /* Keyboard, Mouse, Gamepad, Joystick */
+    struct usb_explore *e = &w->hc->explore;
+    u16 len = 0;
+    if (f->class_code != USB_CLASS_HID || hid_is_boot(f) || f->app) return 1;
+    if (!hid_endpoint(d, f, 0, &len) || !len || len > USB_CFG_MAX) {
+        f->app = HID_APP_NONE;
+        return 1;
+    }
+    if (!e->cfgbuf) {
+        e->cfgbuf = usbp_mem_alloc(sizeof(*e->cfgbuf));
+        if (e->cfgbuf && usb_dmamem_alloc(w->hc, USB_CFG_MAX, USB_CFG_MAX, e->cfgbuf) < 0) {
+            usbp_mem_free(e->cfgbuf);
+            e->cfgbuf = 0;
+        }
+        if (!e->cfgbuf) {
+            f->app = HID_APP_NONE;
+            return 1;
+        }
+    }
+    if (!usb_walk_request(w, d, USB_DIR_IN | USB_RECIP_INTERFACE, USB_REQ_GET_DESCRIPTOR,
+                          0x2200, f->num, len, e->cfgbuf)) return 0;
+    f->app = HID_APP_NONE;
+    struct hid_report *r = !w->error && w->actual == len ? usbp_mem_alloc(sizeof(*r)) : 0;
+    for (u32 i = 0; r && i < sizeof(order); i++) {
+        if (hid_parse(r, e->cfgbuf->va, len, 0x10000u | order[i])) {
+            f->app = order[i];
+            break;
+        }
+    }
+    if (r) usbp_mem_free(r);
+    usb_dmamem_free(w->hc, e->cfgbuf);
+    usbp_mem_free(e->cfgbuf);
+    e->cfgbuf = 0;
+    return 1;
+}
+
 int usb_enum_step(struct usb_walk *w)
 {
     struct usb_hc *hc = w->hc;
@@ -194,6 +236,7 @@ int usb_enum_step(struct usb_walk *w)
                 f->cls = 0; f->sc = 0; w->attach_failed = 2; return 0;
             }
             if (!f->cls) {
+                if (!hid_app_probe(w, d, f)) return 0;
                 for (u32 i = 0; i < USB_CLASS_MAX && usb_class_table[i]; i++) {
                     const struct usb_class *cls = usb_class_table[i];
                     if (cls->match(d, f)) { f->cls = cls; break; }

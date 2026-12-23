@@ -166,7 +166,8 @@ int hid_read(const struct hid_report *r, const u8 *p, u32 len,
                 }
                 value = 1;
             }
-            if (!emit(out, r->usage[f->first + index], value, f->flags)) return -1;
+            if (!emit(out, r->usage[f->first + index], value,
+                      (f->flags & 0x1ffu) | (u32)(f->first + index) << 16)) return -1;
         }
     }
     return i;

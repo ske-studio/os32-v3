@@ -137,6 +137,7 @@ struct usb_hc {
 struct usb_iface {
     u8 num, alt, src, attached; /* Clear attached before teardown/gone. */
     u8 class_code, subclass, protocol;
+    u8 app; /* HID usage, 0 for boot/unprobed, HID_APP_NONE if unsupported. */
     const struct usb_class *cls;
     void *sc;
 };
@@ -192,6 +193,7 @@ int usb_hc_register(struct usb_hc *hc); /* Add to usb_service targets (1E/1P -> 
 void usb_service(void);
 void usb_class_register(const struct usb_class *cls);
 extern const struct usb_class xgip_pad_class;
+extern const struct usb_class hid_pad_class;
 extern const struct usb_class hid_kbd_class, hid_mouse_class;
 void usb_class_tick(u32 now_ms);
 static inline int usb_dmamem_alloc(struct usb_hc *hc, u32 size, u32 align, struct usb_dma *out)

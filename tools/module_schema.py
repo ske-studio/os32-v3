@@ -238,6 +238,15 @@ COMPONENTS = (
          init_symbol='xgip_module_init', imports_symbol='xgip_import_slots',
          ops_symbol='xgip_module_ops', ops_names=('initialize',)),
 
+    dict(name='HIDPAD', path='/boot/hidpad.mod', dependencies=(14,), required=False,
+         module_id=28, phase=CONSTANTS['PHASE_POST_ROOT'],
+         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+         stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+         image_max=65536, mem_max=65536, load_span_max=81920,
+         reloc_max=2048, export_max=1,
+         init_symbol='hidpad_module_init', imports_symbol='hidpad_import_slots',
+         ops_symbol='hidpad_module_ops', ops_names=('initialize',)),
+
     dict(name='USBMOUSE', path='/boot/usbmouse.mod', dependencies=(14,), required=False,
          module_id=24, phase=CONSTANTS['PHASE_POST_ROOT'],
          required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],

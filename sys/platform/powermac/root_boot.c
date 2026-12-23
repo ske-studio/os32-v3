@@ -41,7 +41,8 @@ int pm_root_boot(const struct boot_root_image *image, int *registered)
     vfs_device_names_register(names, sizeof(names) / sizeof(names[0]));
 #if OS32_FEATURE_IDE
     if (!image) {
-        rc = ext2_init();
+        rc = boot_root_fs_init();   /* /cd0 と losetup の ISO も HDD 起動で読む */
+        if (!rc) rc = ext2_init();
         if (!rc) rc = vfs_mount("/", pm_partition_name(pm_root_unit), "ext2");
         if (!rc) pm_partition_enable_writes();
     } else

@@ -1,7 +1,7 @@
 > 出所: `~/os32-tmp/run/usb/DESIGN.final.md` (Claude 起草、codex astra のレビュー 7 回 (ユーザーが毎回論点をチェック) で確定、2026-11-09)。段の状態は票 TASK_USB が持つ。
 > 状態: **現行 (2026-11-09)** — PCI の USB ホスト (NEC uPD720101: EHCI 1 + OHCI 2) の土台の確定設計。CPU に依らない共通のコード (後で PowerPC でも使う)、FreeBSD の手順を写し、シングルタスクに置き換えた。
 > 名前の注 (2026-12-23): 手本に挙げた lan_module.c は、今の e82557_module.c と sys/net/nic_module.c・nic_irq.c に分かれた ([NIC_MODULES_DESIGN](../network/NIC_MODULES_DESIGN.md) §3)。
-> 部品の注 (2026-12-23): 部品の分け方・読む順・割り込みの結び方の正は [USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)。PC-98 は usb.mod・ohci.mod・usbkbd.mod・usbmouse.mod・xgip.mod の 5 本で、RUNNING の後に部品を返す道 (この設計の「部品の abort」) は無い。PowerMac の USB はまだ常駐。今のファイルの置き場は §10 の始めの表。
+> 部品の注 (2026-12-23): 部品の分け方・読む順・割り込みの結び方の正は [USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)。PC-98 は usb.mod・ohci.mod・usbkbd.mod・usbmouse.mod・xgip.mod・hidpad.mod の 6 本で、RUNNING の後に部品を返す道 (この設計の「部品の abort」) は無い。PowerMac の USB はまだ常駐。今のファイルの置き場は §10 の始めの表。
 
 # USB の土台 — 詳細設計 final (uPD720101: OHCI ×2 + EHCI ×1)
 
@@ -559,9 +559,9 @@ int  usb_free_device_step(struct usb_dev *d);    /* usb_service から。1 = 返
 
 | 項目 | OS32 | 手本 / 外れる理由 |
 |---|---|---|
-| 照合 | class 3 / subclass 1 / protocol 1=kbd・2=mouse | FB:input/ukbd.c:1102-1103、FB:input/ums.c:440 |
-| attach | 入力元を確保し、同じ iface の HID 記述子から報告記述子の長さ (1〜512 B) を得る。GET_DESCRIPTOR (81h/06h/2200h) → SET_PROTOCOL(1) → 鍵盤だけ SET_IDLE(0) → 全 ID の最大入力長で割込み IN。IDLE 拒否は許容 | HID 1.11 §§7–8。記述子・Report 設定失敗時は当該 iface を断る |
-| 解析 | `hid_report.c` が protocol に合う最上位 Application を一つ選ぶ。定数・対象外も ID ごとの位置を進め、選んだ Data Input の Usage のみ保持 | HID 1.11 §6.2。ID 16、深さ 8、Push 4、Input 64、用途 512、幅 1〜32 bit、ID 込み 64 B まで |
+| 照合 | class 3 のうち subclass 1 / protocol 1=kbd・2=mouse は先読みなし。他は報告記述子を先読みし、鍵盤・マウス・Gamepad・Joystick の順に最初に解析できた用途だけを照合する ([HID2 §2](USB_HID2_DESIGN.md)) | FB:input/ukbd.c:1102-1103、FB:input/ums.c:440 |
+| attach | 入力元を確保し、同じ iface の HID 記述子から報告記述子の長さ (1〜512 B) を得る。GET_DESCRIPTOR (81h/06h/2200h) → boot だけ SET_PROTOCOL(1) → 鍵盤だけ SET_IDLE(0) → 全 ID の最大入力長で割込み IN。IDLE 拒否は許容 | HID 1.11 §§7–8。記述子・Report 設定失敗時は当該 iface を断る |
+| 解析 | `hid_report.c` が照合した用途に合う最上位 Application を一つ選ぶ。定数・対象外も ID ごとの位置を進め、選んだ Data Input の Usage のみ保持 | HID 1.11 §6.2。ID 16、深さ 8、Push 4、Input 64、用途 512、幅 1〜32 bit、ID 込み 64 B まで |
 | 読出し | OK/SHORT の実長で読み、未知 ID・長さ不足・無効な値は前回を保持。Variable は最後の用途を反復、Array は値から論理最小を引いて用途に変換。Null と割当てのない配列の 0 は空 | MPS で打ち切らず、余分な詰めは無視 |
 | mouse | 相対 X/Y の少なくとも一方が必要。欠けた軸は 0、i16 に飽和。ボタン 1〜3 は ID 間で OR。移動かボタン差を `usbp_input_mouse` に渡す | Wheel 単独は無作用 |
 | kbd | page 07 の押下を ID ごとに 256 bit で保持。Usage 0 は空、1〜3 は修飾を含む報告全体を捨てる。全 ID の OR の差分を修飾・ロック・他の順で共通の `usb_input_usage(handle, usage, down, 0)` に渡す | 各組は Usage 昇順 |
@@ -726,6 +726,7 @@ void usb_service(void)
 | usbkbd.mod | `sys/dev/usb/` の `usbkbd_body.c`・`hid_kbd.c`・`hid_kbd_map.c` |
 | usbmouse.mod | `sys/dev/usb/` の `usbmouse_body.c`・`hid_mouse.c` |
 | xgip.mod | `sys/dev/usb/` の `xgip_body.c`・`xgip_pad.c` |
+| hidpad.mod | `sys/dev/usb/` の `hidpad_body.c`・`hid_pad.c` と、パッドの割り当ての `pad2_map.c`・`pad2_table.S` |
 | 常駐、共通の形 | `sys/dev/usb/usb_parts.c` (`usb_parts_load`・`usb_parts_hc_start` と、部品が芯を呼ぶ時の渡し役)、契約 `sys/include/usb_driver_contract.h`、`sys/dev/usb/ehci_handoff.c`・`ehci_quiesce.c`、`sys/hal/input/usb_input.c` |
 | 常駐、PC-98 の口 | `sys/platform/pc98/` の `usb_load.c` (`pc98_usb_boot`・`pc98_usb_load`)・`usb_resident.c` (HC を探す・IRQ・tick・DMA・遅延ログ)・`usb_module_runtime.c` (入力)・`usb_config.c`・`usb_platform.c` |
 

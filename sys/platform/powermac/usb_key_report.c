@@ -32,6 +32,11 @@ void usbp_input_key_trace(u8 src, u8 usage, int down, int repeat)
 }
 #endif
 
+void usbp_input_wheel(u8 handle, i16 delta)
+{
+    usb_input_wheel(handle, delta);
+}
+
 void usbp_input_mouse(u8 handle, i16 dx, i16 dy, u8 buttons)
 {
     if (usb_input_mouse(handle, dx, dy, buttons))
