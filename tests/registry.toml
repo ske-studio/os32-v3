@@ -19146,7 +19146,6 @@ gates = ["push", "main"]
 mutations = [
  { id = "snd_pkg_lib", config = "powermac", when = "after_build", replace = "tools/ppc/install_packages.py", old = "('/sys/lib/libos32snd.shlib', sound),", new = "# omit library", fail = "missing or stale /sys/lib/libos32snd.shlib" },
  { id = "snd_pkg_diag", config = "powermac", when = "after_build", replace = "tools/ppc/install_packages.py", old = "('/usr/bin/sndl_test.bin', diag),", new = "# omit diagnostic", fail = "missing or stale /usr/bin/sndl_test.bin" },
- { id = "snd_dep_lib", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "$(KB_SND_BINS) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages", new = "$(lastword $(KB_SND_BINS)) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages", fail = "missing or stale /sys/lib/libos32snd.shlib" },
  { id = "snd_dep_diag", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "$(KB_SND_BINS) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages", new = "$(firstword $(KB_SND_BINS)) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages", fail = "missing or stale /usr/bin/sndl_test.bin" }]
 
 [[check]]

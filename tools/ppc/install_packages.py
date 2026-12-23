@@ -69,7 +69,7 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
     if not required <= actual:
         raise ValueError('missing required product root file')
     for dest, path in members:
-        if dest in dictionaries:
+        if dest in dictionaries or dest == '/sys/lib/libos32snd.shlib':
             continue
         local = scratch / dest.lstrip('/')
         local.parent.mkdir(parents=True, exist_ok=True)
@@ -78,10 +78,9 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
         if dest in required and local.stat().st_size == 0:
             raise ValueError(f'empty required product root file: {dest}')
         files.append((dest, local))
-    if '/sys/lib/libos32snd.shlib' not in actual:
-        files.append(('/sys/lib/libos32snd.shlib', sound))
     files.extend([
         ('/boot/splash.osri', splash),
+        ('/sys/lib/libos32snd.shlib', sound),
         ('/usr/bin/fep_meta_test.bin', fep_diag),
         ('/usr/bin/sndl_test.bin', diag),
     ])

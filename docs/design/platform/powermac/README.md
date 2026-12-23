@@ -26,7 +26,7 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 - 観測の印: `fd-media` に `PPC_RH_BAND=1` を付けた像だけ、上 128 行に段の数字を大きく出す (順は 3→4→5→6→7→8→9→1→A→B→C→D、[PPC_FB_BAND_DESIGN](../../../decisions/ppc/PPC_FB_BAND_DESIGN.md) §2)。製品には入らない。
 - 装置の窓 (I/G) は静的で、`ppc_boot_alias_plan` が窓どうしの重なりを、`ppc_boot_load_root` が RAM・像・HPT・ほかの窓との重なりを断る。GMAC・VIA・ATA・DAC は駄目ならその装置だけを外して続ける。窓を足す時は `slots[]` に足す。
 - **allocator が RAM を持つ前に GMAC の bus master を止める** (`pci_boot_memory`)。ファームウェアの DMA が残ると RAM が壊れる。止まった事を読み戻せなければ起動を止める。
-- root は、OF から HDD の引渡し (`pm_root_unit`) があればその区画の ext2、無ければ同梱の RAM root (`rd0`、ISO9660)。製品の像は HDD だけ。`cd0` は RAM root に使わない (CD の番号がずれる)。RAM root の上限は LZ4 後 1,024 KiB (`sys/arch/ppc/kernel.ld` の ASSERT) で、製品は 972 KiB、残りは 52 KiB (2026-12-23、kdebug.bin 込み)。root に物を足す前に、製品と、写真を足す ppc_palette_dac の像の両方で大きさを測る。
+- root は、OF から HDD の引渡し (`pm_root_unit`) があればその区画の ext2、無ければ同梱の RAM root (`rd0`、ISO9660)。製品の像は HDD だけ。`cd0` は RAM root に使わない (CD の番号がずれる)。RAM root の上限は LZ4 後 1,024 KiB (`sys/arch/ppc/kernel.ld` の ASSERT) で、製品は 980 KiB、残りは 44 KiB (2026-12-23、kdebug.bin 込み)。root に物を足す前に、製品と、写真を足す ppc_palette_dac の像の両方で大きさを測る。
 - OF の `/memory` の `reg` は空の DIMM を大きさ 0 で並べる。像の直後に OF が持つ 32 KiB は 64 KiB までの隙間として窓から外す。
 
 ## PCI と物理の窓
