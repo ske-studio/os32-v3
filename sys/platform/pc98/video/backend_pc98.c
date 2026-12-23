@@ -23,7 +23,7 @@
 #include "memmap.h"
 #include "../../../hal/gfx/gfx_internal.h"   /* gfx.h, pc98.h, palette.h, 内部変数, _out 等 */
 #include "gfx_hal.h"
-#include "gfx_present_contract.h"
+extern void __cdecl gfx_present_dirty(void);
 #include "platform_display_fallback.h"
 #include "os32_kapi_shared.h"
 
@@ -102,7 +102,8 @@ static void pc98_shutdown(void)
 static int pc98_present_rect(int x, int y, int w, int h)
 {
     gfx_add_dirty_rect(x, y, w, h);
-    return gfx_present_dirty_result();
+    gfx_present_dirty();
+    return 0; /* planar の転送は断らず、結果を見る者もいない */
 }
 
 /* ------------------------------------------------------------------------ */

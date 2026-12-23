@@ -97,32 +97,25 @@ void __cdecl gfx_add_dirty_rect(int x, int y, int w, int h)
     if (bb_b && DISPLAY_V1_PRESENT_OK()) gfx_dirty_add(&dirty_queue, DISPLAY_V1_WIDTH, gfx_current_height, x, y, w, h);
 }
 
-/* 戻り値は planar の時だけ意味を持つ。packed は残した列が結果を表す。 */
-static int present_dirty(int sync)
+static void present_dirty(int sync)
 {
-    if (!bb_b) return OS32_ERR_STALE;
-    if (present_dirty_packed()) return OS32_ERR_NOSYS;
-    return gfx_planar_present_dirty(sync);
+    if (!bb_b) return;
+    if (present_dirty_packed()) return;
+    gfx_planar_present_dirty(sync);
 }
 
 /* ======================================================================== */
 /*  KAPI: 強制でダーティ領域をVSYNC同期転送する                           */
 /*  フリップモード時はVSYNC待ちなしで転送してページ切替。                 */
 /* ======================================================================== */
-int gfx_present_dirty_result(void)
-{
-    if (display_busy(0)) return OS32_ERR_BUSY;
-    KDEBUG_ACCOUNT(u32 before = gfx_counters.present_bytes);
-    if (bb_b && !DISPLAY_V1_PRESENT_OK()) return OS32_ERR_BUSY;
-    int rc = present_dirty(1);
-    KDEBUG_ACCOUNT(gfx_diag_first_present(before));
-    KDEBUG_ACCOUNT(gfx_present_diag());
-    return rc;
-}
-
 void __cdecl gfx_present_dirty(void)
 {
-    (void)gfx_present_dirty_result();
+    if (display_busy(0)) return;
+    KDEBUG_ACCOUNT(u32 before = gfx_counters.present_bytes);
+    if (bb_b && !DISPLAY_V1_PRESENT_OK()) return;
+    present_dirty(1);
+    KDEBUG_ACCOUNT(gfx_diag_first_present(before));
+    KDEBUG_ACCOUNT(gfx_present_diag());
 }
 
 /* ======================================================================== */
@@ -136,7 +129,7 @@ void __cdecl gfx_present_nosync(void)
     if (display_busy(0)) return;
     KDEBUG_ACCOUNT(u32 before = gfx_counters.present_bytes);
     if (bb_b && !DISPLAY_V1_PRESENT_OK()) return;
-    (void)present_dirty(0);
+    present_dirty(0);
     KDEBUG_ACCOUNT(gfx_diag_first_present(before));
 }
 

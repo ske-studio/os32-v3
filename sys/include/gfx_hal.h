@@ -79,7 +79,8 @@ typedef struct GfxBackend {
     void (*shutdown)(void);             /* バックエンドのハードウェア終了処理 */
 
     /* バックバッファ→表示面。0 = 写し終えた、負 = 写せていない (OS32_ERR_* か
-     * 装置の層の負の値)。非表示・切り取りの結果が空の時も負。 */
+     * 装置の層の負の値)。非表示の時も負。画面の外だけの矩形は、写さない後端
+     * (GeForce の DIRECT) と of_fb が 0、ほかは負。planar は常に 0。 */
     int  (*present_rect)(int x, int y, int w, int h);
     void (*set_palette)(int first, int count, const u8 *rgb); /* rgb は 3B/項目 */
 

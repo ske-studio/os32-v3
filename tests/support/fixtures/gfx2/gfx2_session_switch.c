@@ -507,7 +507,7 @@ void gfx2_detach_stopped_heads(struct gfx2_adapter *a)
 void gfx2_detach_stopped_heads(struct gfx2_adapter *a) { gfx2_head_detach(a, 0); }
 #endif
 #if CASE < 35
-int gfx_planar_present_dirty(int sync) { return OS32_ERR_NOSYS; }
+void gfx_planar_present_dirty(int sync) {}
 void gfx_planar_present_raster(GFX_RasterPalTable *table) {}
 #endif
 int gfx2_sync_get(const struct gfx2_adapter *a, u32 head, GfxSyncCtx **ctx, u32 *m)

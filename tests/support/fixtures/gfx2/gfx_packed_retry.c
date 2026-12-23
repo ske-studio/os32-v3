@@ -45,7 +45,7 @@ int v1_bridge_begin(u32 r, u32 a) { return 0; }
 void v1_bridge_end(u32 r, u32 a, u32 f) {}
 void gfx_diag_first_present(u32 n) {}
 void gfx_present_diag(void) {}
-int gfx_planar_present_dirty(int sync) { return OS32_ERR_NOSYS; }
+void gfx_planar_present_dirty(int sync) { }
 void _start(void)
 {
     for (int i = 0; i < 32; i++) { shadow[i] = 1; shadow[i + 96] = 2; }

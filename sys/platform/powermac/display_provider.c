@@ -245,7 +245,7 @@ int display_provider_v1_width(void)
 }
 
 /* The OF framebuffer has only packed modes. */
-int gfx_planar_present_dirty(int sync) { (void)sync; return OS32_ERR_NOSYS; }
+void gfx_planar_present_dirty(int sync) { (void)sync; }
 void gfx_planar_present_raster(GFX_RasterPalTable *t) { (void)t; }
 #ifdef KDEBUG_MEASURE
 void gfx_present_diag(void) { }

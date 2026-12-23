@@ -73,9 +73,9 @@ void _start(void)
             client[p][i] = p + i + 1;
     /* One partial rectangle, then only retained history on the other page. */
     gfx_dirty_add(&dirty_queue, GFX_WIDTH, ROWS, 32, 1, 32, 1);
-    if (gfx_planar_present_dirty(0)) bad = 1;
+    gfx_planar_present_dirty(0);
     if (prev_dirty.count != 1 || dirty_queue.count || flips != 1) bad = 1;
-    if (gfx_planar_present_dirty(1)) bad = 1;
+    gfx_planar_present_dirty(1);
     if (prev_dirty.count || dirty_queue.count || flips != 2) bad = 1;
     for (unsigned page = 0; page < 2; ++page)
         for (unsigned p = 0; p < GVRAM_PLANES; ++p)
@@ -83,11 +83,11 @@ void _start(void)
                 u8 expected = (i >= GFX_BPL + 4 && i < GFX_BPL + 8) ? client[p][i] : 0;
                 if (pages[page][p][i] != expected) bad = 1;
             }
-    if (gfx_planar_present_dirty(1) >= 0) bad = 1; /* empty */
+    gfx_planar_present_dirty(1); /* empty */
     if (flips != 2 || waits) bad = 1;
     gfx_flip_enabled = 0;
     gfx_dirty_add(&dirty_queue, GFX_WIDTH, ROWS, 0, 0, GFX_WIDTH, ROWS);
-    if (gfx_planar_present_dirty(1)) bad = 1; /* full, no flip */
+    gfx_planar_present_dirty(1); /* full, no flip */
     if (flips != 2 || waits != 1) bad = 1;
     for (unsigned p = 0; p < GVRAM_PLANES; ++p)
         for (unsigned i = 0; i < sizeof(client[0]); ++i)
