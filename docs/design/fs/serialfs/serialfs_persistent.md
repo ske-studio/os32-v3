@@ -13,7 +13,7 @@
 
 - このファイルが唯一の共有 client (`struct SfsPersistent` の `client`) と mount の世代 `generation` を持つ。netcd (仮想 CD) も同じ client を使い、client を新しく作らない。
 - `sfs_persistent_client()` は借用の読み取り専用 (sid・seq を見るため)。通信と変更は `sfs_ensure_session` と `sfs_request_deadline` だけが行う。
-- sfs_link_io.c は受信バッファを静的に持つ。PC-98 は常駐開始に成功した後で sfs_link_poll を登録する。
+- sfs_link_io.c は受信バッファを静的に持つ。PC-98 は常駐開始に成功した後で sfs_link_poll を登録する。sfs_link_poll は RESPONSE を見た回に、そのまま本文の読みへ進む (流れを取る事で link が WINDOW を出すので、回を分けると 1 巡ぶん遅れる)。
 
 ## セッションと世代
 

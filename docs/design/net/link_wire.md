@@ -107,7 +107,7 @@ op 12〜20 は flags・seq・ack が 0。OPEN/OPENED と FS_META/FS_RESULT は�
 | 専用スロットの RELEASE が未 ACK | そのスロットの `host_open` は `AGAIN` |
 
 - 生存確認: REQUEST が ACK 済みで RESPONSE が来ない、または本文が途中で止まったまま `LINK_PROBE_TICKS` (0.4 秒) フレームが来なければ STATUS を出す。要求の期限 (1 秒進みが無い) より先に尋ね、ホストの「処理中」の返事で期限を延ばすため。同じ 1 秒だと、1 秒を超えるホストの仕事が全部打ち切られる。期限までに 2 回尋ねるので、1 通の損失に耐える。
-- WINDOW はリングを持つハンドルが本文を待つ間に出す。credit は NIC の受信の余裕と本文リングの空きの小さい方のページ数から余裕 (`LINK_CREDIT_MARGIN`) を引いたもの。
+- WINDOW はリングを持つハンドルが本文を待つ間に出す。最初の 1 本と、読み出しで空きが変わった時の 1 本は、読み手の `link_host_read_stage` がその場で NIC に渡す (`link_window_now`)。割り込み型の NIC (82557) は次の受信か tick まで前景の一巡が回らないので、一巡を待つと RESPONSE のたびに 1 tick 止まる。credit は NIC の受信の余裕と本文リングの空きの小さい方のページ数から余裕 (`LINK_CREDIT_MARGIN`) を引いたもの。
 
 ## 6. 再同期 (`link_resync`)
 
