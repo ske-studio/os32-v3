@@ -194,6 +194,13 @@ int vfs_stat(const char *path, OS32_Stat *st)
     return probe == 'F' || kstrcmp(path, SYS_SPLASH_IMAGE) ? OS32_ERR_NOTFOUND : 0;
 }
 
+static const char *splash_keys;
+
+int input_peekkey(void)
+{
+    return splash_keys && *splash_keys ? *splash_keys : -1;
+}
+
 /* PPC_SPLASH_DESIGN §4, §8. W=644 rounds x down to 0, S=648, P=652. */
 static void splash_case(int which)
 {
@@ -203,7 +210,10 @@ static void splash_case(int which)
     probe = which;
     raster_reset = 0;
     physical[4*P] = 93;
+    splash_keys = which == 'G' ? "\033\033x" : "a";
+    tick_count = 12 * OS32_TICK_HZ;
     boot_splash_begin();
+    tick_count += 2 * OS32_TICK_HZ; /* boot services */
     if (which == 'D') {
         check(!cui && gfx_is_started() && physical[4*P]==17 && physical[4*P+639]==34 &&
               physical[5*P]==51 && physical[5*P+639]==68, "splash center");
@@ -212,6 +222,12 @@ static void splash_case(int which)
     }
     boot_splash_end();
     check(cui && !devres_current(), "splash return");
+    if (which == 'D')
+        check(steps == 6 && !*splash_keys, "splash deadline");
+    else if (which == 'G')
+        check(!steps && *splash_keys == 'x', "splash Esc");
+    else
+        check(!steps && *splash_keys == 'a', "splash skipped");
     if (which == 'F')
         check(!loads && !raster_reset && physical[4*P]==93, "splash absent");
     passed();
@@ -246,6 +262,7 @@ static int observe_present(int x, int y, int w, int h)
 
 int input_trygetkey(void)
 {
+    if (splash_keys && *splash_keys) return *splash_keys++;
     if (probe == 'p') {
         check(physical[0]==0xab && physical[2*P]==17 && physical[2*P+639]==34 &&
               physical[3*P]==51 && physical[3*P+639]==68 && draw[3*S-1]==93, "OSRI pixels");
@@ -669,7 +686,7 @@ void drive(int which)
         passed();
     }
 #ifdef TEST_OF_SPLASH
-    if (which >= 'D' && which <= 'F') splash_case(which);
+    if (which >= 'D' && which <= 'G') splash_case(which);
 #endif
     setup(S*H);
 #ifndef GFX2_VIDEO_ALLOC_OF

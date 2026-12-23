@@ -61,7 +61,7 @@ def run_cases(cases, extra=()):
 
 
 def verify(config):
-    run_cases("ABCDEFabcdefghijklmnopqrstuvwxyz", ["-DTEST_OF_SPLASH"])
+    run_cases("ABCDEFGabcdefghijklmnopqrstuvwxyz", ["-DTEST_OF_SPLASH"])
 
 
 if __name__ == "__main__":
