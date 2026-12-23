@@ -1648,6 +1648,18 @@ msgstr "saved, bytes "
 
 #. max-cols: 64
 msgctxt "app:edit_gui"
+msgid "save_as_button"
+msgstr "Save as"
+
+msgctxt "app:edit_gui"
+msgid "save_before_open"
+msgstr "Save changes before opening another file?"
+
+msgctxt "app:edit_gui"
+msgid "confirm_overwrite"
+msgstr "File exists. Overwrite it?"
+
+msgctxt "app:edit_gui"
 msgid "save_as"
 msgstr "Save as (full path)"
 

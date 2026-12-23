@@ -46,7 +46,7 @@ def verify(config):
         source = (editor / "lib.rs").read_text()
         callbacks = []
         for name in ("message", "make_path", "open_path", "save_now", "save_path",
-                     "ask_save_as", "ask_open", "confirm_save", "quit_now", "request_close",
+                     "ask_save_as", "save_as", "ask_open", "confirm_save", "quit_now", "request_close",
                      "on_click", "on_modal"):
             start = source.index(f"    fn {name}(")
             callbacks.append(source[start:source.index("\n    }", start) + 6])

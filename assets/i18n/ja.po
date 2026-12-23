@@ -1557,6 +1557,18 @@ msgid "saved"
 msgstr "保存済み、バイト数 "
 
 msgctxt "app:edit_gui"
+msgid "save_as_button"
+msgstr "別名"
+
+msgctxt "app:edit_gui"
+msgid "save_before_open"
+msgstr "別のファイルを開く前に保存しますか？"
+
+msgctxt "app:edit_gui"
+msgid "confirm_overwrite"
+msgstr "同名のファイルを上書きしますか？"
+
+msgctxt "app:edit_gui"
 msgid "save_as"
 msgstr "保存先 (フルパス)"
 
