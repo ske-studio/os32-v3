@@ -1,10 +1,17 @@
-/* Exercise a pre-opened FD and the four SerialFS operations. */
+/* Exercise open probes, FD reads and stream sharing with netcd. */
 #define BULK_VFS_MODEL
 #include "lan_bulk_link_host.c"
 #include "sys/fs/vfs_fd.c"
 #include "sys/fs/serialfs/serialfs.h"
 
+#include "sys/dev/block/netcd.h"
+
+static Device *cd;
+Device *dev_find(const char *name) { return cd; }
+int dev_register(Device *dev) { cd = dev; return 0; }
+
 static SfsClient client;
+int vfs_path_kind(const char *path) { return path[0] == '/' ? VFS_KIND_FILE : VFS_ERR_BUSY; }
 static u32 backlog, waits, bad_wait, turns;
 static u8 data[100000];
 static u32 now(void *ctx) { return link_platform_now(); }
@@ -15,10 +22,24 @@ const struct SfsBulkOps *sfs_persistent_bulk(void) { return &sfs_bulk_ops; }
 u32 sfs_persistent_generation(void) { return 0; }
 int sfs_ensure_session(u32 deadline) { return 0; }
 int sfs_request_deadline(u8 op, const void *in, u16 n, struct SfsReply *out, u32 deadline)
-{ return OS32_ERR_IO; }
+{
+    static const u8 reply[4 + SFS_STAT_RSP_LEN] = { [4] = SFS_KIND_FILE, [5] = 42 };
+    if (op != SFS_T_STAT) return OS32_ERR_IO;
+    kmemcpy(out->data, reply, sizeof(reply));
+    out->length = sizeof(reply);
+    return 0;
+}
 void vfs_resource_stale_mount(void *ctx) {}
+static int stats;
 int sfs_client_call(SfsClient *c, u8 type, const u8 *p, u16 n, const u8 **r, u16 *len)
-{ return OS32_ERR_IO; }
+{
+    static const u8 reply[4 + SFS_STAT_RSP_LEN] = { [4] = SFS_KIND_FILE, [5] = 42 };
+    if (type != SFS_T_STAT) return OS32_ERR_IO;
+    stats++;
+    *r = reply;
+    *len = sizeof(reply);
+    return 0;
+}
 int fd_is_redirected(int fd) { return 0; }
 int fd_redirect_read(int fd, void *p, u32 n) { return -1; }
 struct VfsStdinRead *exec_stdin_state(void) { return 0; }
@@ -32,7 +53,6 @@ int progress_fg(struct io_slice *slice)
     backlog = in[3];
     if (in[0]) {
         enqueue(in[0], in[1], in[2]);
-        frame[ETH_HLEN + LINK_OFF_FLAGS] = in[0] == LINK_OP_ACK ? LINK_F_RELACK : 0;
     }
     link_dispatch_fg(1);
     turns++;
@@ -60,7 +80,26 @@ void _start(void)
         model_if = cmd != 'i';
         link_state = cmd == 'd' ? LINK_S_DOWN : LINK_S_UP;
         int rc;
-        if (cmd == 'p') {
+        if (cmd == 'u') {
+            SfsClient serial = {0};
+            int created;
+            u32 length;
+            rc = vfs_open_probe(ops, &serial, "/x", "/x", O_RDONLY, &length, &created);
+            if (!rc && (stats != 1 || length != 42 || created)) rc = OS32_ERR_IO;
+        } else if (cmd == 'c') {
+            u32 gen;
+            rc = cd ? 0 : netcd_register("install");
+            if (!rc) rc = netcd_media_check(cd, &gen);
+            if (!rc) rc = netcd_read(cd, off / 512, size / 512, data);
+            if (!rc) rc = size;
+        } else if (cmd == 'o' || cmd == 'b' || cmd == 'j') {
+            int created;
+            u32 length;
+            const char *path = cmd == 'j' ? "dir" : "x";
+            rc = vfs_open_probe(ops, &client, path, path, cmd == 'b' ? O_WRONLY : O_RDONLY,
+                                &length, &created);
+            if (!rc && (length != size || created)) rc = OS32_ERR_IO;
+        } else if (cmd == 'p') {
             /* Reuse the destination after read returned, then deliver the old DATA. */
             data[1024] = 0xa5;
             progress_fg(0);
@@ -69,6 +108,13 @@ void _start(void)
             transfer(0, data, size);
             rc = cmd == 'w' ? ops->write_file(&client, "x", data, size)
                             : ops->write_stream(&client, "x", data, size, off);
+        } else if (cmd == 'm') {
+            int created;
+            VfsFile *f = &open_files[VFS_FIRST_FILE_FD];
+            *f = (VfsFile){ .in_use = 1, .ops = ops, .fs_ctx = &client,
+                            .path = "x", .mode = O_RDWR };
+            rc = vfs_open_probe(ops, &client, "/x", "x", O_RDWR, &f->size, &created);
+            if (!rc) rc = vfs_read_fd(VFS_FIRST_FILE_FD, data, size);
         } else if (cmd == 'f') {
             open_files[VFS_FIRST_FILE_FD] = (VfsFile){
                 .in_use = 1, .ops = ops, .fs_ctx = &client, .path = "x", .size = size };

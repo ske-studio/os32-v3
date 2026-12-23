@@ -1,4 +1,3 @@
-#include "kdebug_measure.h"
 #include "sys/kern/irq/tick_budget.h"
 #include "sys/hal/time/tick_clock.h"
 /* ======================================================================== */
@@ -225,8 +224,12 @@ int link_notify_control(u8 op, u32 ack, u16 window)
 /* ======================================================================== */
 /*  セッション                                                              */
 /* ======================================================================== */
+static u32 xs_session;
+
 static void link_drop_all(void)
 {
+    xs_session++;
+    link_xs_drop();
     int i;
     for (i = 0; i < LINK_HANDLES; i++) {
         struct link_handle *e = &link_h[i];
@@ -522,14 +525,11 @@ static int link_deadline_step(enum link_step step);
 int link_dispatch_fg(u32 rx_limit)
 {
     if (!link_ready) return IO_WAIT;
-    if (link_bulk_live()) xb_now = bulk_now();
     int worked = 0;
     while (rx_limit-- && net_rx_queued(NET_RX_LINK)) {
         u32 len;
         if (net_rx_take(NET_RX_LINK, link_rxbuf, sizeof(link_rxbuf), &len)) break;
-        BULK_OBSERVE(unsigned long long copy_start = bulk_stamp();)
         link_dispatch(link_rxbuf, len);
-        BULK_OBSERVE(bulk_end(BP_DISPATCH, copy_start); bulk_count(BP_FRAMES);)
         worked = 1;
     }
     worked |= link_deadline_step(LINK_ONE);
@@ -568,6 +568,8 @@ void link_init(const u8 my_mac[ETH_ALEN])
     kmemset(link_peer_mac, 0, ETH_ALEN);
     kmemset((void *)link_h, 0, sizeof(link_h));
     for (i = 0; i < LINK_HANDLES; i++) link_h[i].owner = -1;
+    xs_session++;
+    link_xs_drop();
     link_sess = 0;
     link_epoch = 0;
     link_agent_gen = 0;

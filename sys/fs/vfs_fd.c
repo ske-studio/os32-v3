@@ -124,6 +124,8 @@ static int vfs_open_probe(VfsOps *ops, void *fs_ctx, const char *resolved,
     int rc, kind;
 
     *created = 0;
+    if (ops->open_read && (mode & KAPI_O_ACCMODE) == O_RDONLY && !(mode & (O_CREAT | O_TRUNC)))
+        return ops->open_read(fs_ctx, rel_path, out_size);
 
     /* ディレクトリは open できない。以前は get_file_size がディレクトリの
      * inode サイズを返すため open が通り、`cat /etc` が生のディレクトリ

@@ -26,7 +26,7 @@ static u32 nic_credit(void)
 }
 
 static const struct NetNicOps nic_ops = {
-    nic_tx, nic_rx, e82557_get_mac, 0, nic_credit, e82557_fg_service
+    nic_tx, nic_rx, e82557_get_mac, 0, nic_credit, e82557_fg_service, 1
 };
 
 static int nic_acquire(const struct NetNicOps **out)

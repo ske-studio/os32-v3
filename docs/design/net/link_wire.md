@@ -36,17 +36,17 @@ C 構造体の配置に頼らない (`LINK_OFF_*`)。payload は最大 `LINK_MAX
 | STATUS (9) | OS32→Host | 0 | 結果の再提示の要求 / 生存確認 |
 | RELEASE (10) | OS32→Host | 0 | ハンドルを閉じた通知 |
 | NOTIFY (11) | Host→OS32 | 12〜248 | 知らせ (`rid` = 0、`docs/design/net/link_notify.md`) |
-| OPEN (12) | OS32→Host | 17〜271 | 16B とパス。受信枠を提示 |
-| OPENED (13) | Host→OS32 | 20〜1044 | 転送 ID・確定した枠数、短い READ は本文も含む |
-| BULK_DATA (14) | 双方向 | 1036 | READ は Host 発、WRITE は OS32 発 |
-| BULK_ACK (15) | 双方向 | 24 | 保存側から送る。grant は絶対フレーム番号の排他的右端 |
-| CLOSE (16) | OS32→Host | 4 | 完了または中止 |
-| CLOSED (17) | Host→OS32 | 8 | 結果と保存バイト数 |
-| PROBE (18) | 双方向 | 4 | ACK の再提示を求める |
-| FS_META (19) | OS32→Host | 12〜1400 | メタデータ操作 |
-| FS_RESULT (20) | Host→OS32 | 12〜1400 | メタデータ操作の結果 |
+| S_OPEN (21) | OS32→Host | 3〜257 | kind・oflags・名前。seq は開始位置、ack は読みの許可上限 |
+| S_OPENED (22) | Host→OS32 | 20 | status・size・mtime_ns。ack は書きの許可上限 |
+| S_DATA (23) | 双方向 | 0〜1024 | seq は位置。書きの最終枠は PUSH |
+| S_WANT (24) | 双方向 | 4 | ack は次の位置、本文は排他的な許可上限。RESTART で再送 |
 
-op 12〜20 は flags・seq・ack が 0。OPEN/OPENED と FS_META/FS_RESULT は通常要求と共用の要求番号を rid に入れ、他は非 0 の転送 ID を入れる。受信枠数は転送中固定。段 4b でホスト、段 D でゲストの op 12〜18 を結線する。LIST に os32.fs を広告しない。
+kind はファイル読み 1、像読み 2、ファイル書き 3。読み専用 open は S_OPENED の status と size で種別と長さを確かめる。像は開くたびに size・mtime_ns (各 64 ビット) を照合する。先読みは像の開始時に 4 枚、続きとファイルで 16 枚。SFS CALL はメタデータなどに使い、像の op 0x30〜0x32 は廃止した。
+
+12〜20 は欠番。流れの rid は通常要求とは独立し、新しい S_OPEN ごとに増やす。再送は同じ rid を使う。
+ファイルの位置はバイト、像は 512 B 単位。size はいずれもバイト。PUSH と RESTART は flags の bit 0。
+読みは順に受けた範囲だけを保存する。詳しくは [LAN_STREAM_DESIGN §2](../../decisions/network/LAN_STREAM_DESIGN.md)。
+
 
 制御 RESPONSE の status はリンクの符号で、業務の値 (HTTP の 503・410 など、本文も付く) と混ざらない:
 `LINK_CTL_PROCESSING` (1) = 処理中、`LINK_CTL_TOMBSTONE` (2) = 結果を捨てた、`LINK_CTL_NO_SLOT` (3) = 受付枠が無い。
@@ -55,7 +55,7 @@ op 12〜20 は flags・seq・ack が 0。OPEN/OPENED と FS_META/FS_RESULT は�
 
 - `sess` — セッション。**Agent が採番**する (0 は使わない)。
 - `epoch` — セッション内の再同期の世代。OS32 が +1 を提案する。65535 の次は +1 せず新セッション (SYN の `sess` = 0)。
-- `rid` — 通常要求と OPEN・FS_META の要求 ID。セッション内で単調増加し、epoch をまたいでも戻さない (0 は使わない)。新セッションで 1 から。
+- `rid` — 通常要求の要求 ID。セッション内で単調増加し、epoch をまたいでも戻さない (0 は使わない)。新セッションで 1 から。
   `0xFFFFFFFF` に達したら新セッション。
 - HELLO 以外のフレームは、セッションが UP で `sess`・`epoch` が控えと一致し、送り手が相手の MAC のものだけ受ける。
 
@@ -91,11 +91,10 @@ op 12〜20 は flags・seq・ack が 0。OPEN/OPENED と FS_META/FS_RESULT は�
 
 ## 5. ハンドルの状態機械 (OS32 側)
 
-状態は FREE / SENT / RESP / DONE / BULK / STALE (`LINK_H_*`)。
+状態は FREE / SENT / RESP / DONE / STALE (`LINK_H_*`)。
 
 | 事象 | 動作 |
 |---|---|
-| `link_bulk_start` | FREE → BULK。次の前景巡の末尾で OPEN を送る。OPENED は要求番号、以後の DATA・ACK・PROBE・CLOSED は転送 ID で照合する。終端まで BULK のまま |
 | `host_open` | FREE → SENT。REQUEST (seq 0) を出す |
 | 転送 ACK (flags 0) | REQUEST の再送を止める (SENT のまま)。WDATA なら次の seq へ |
 | 業務 RESPONSE | SENT → RESP。`length` = 0 なら DONE。重複は無視 |
@@ -103,7 +102,7 @@ op 12〜20 は flags・seq・ack が 0。OPEN/OPENED と FS_META/FS_RESULT は�
 | 制御 NO_SLOT | 未 ACK の RELEASE を**全部**立て直し、次の送信を制御側にしてから REQUEST を再送する (未達の RELEASE は閉じた別のハンドルの物でありうる) |
 | 制御 TOMBSTONE | ハンドルを STALE に (呼び手は close する) |
 | DATA (リングの持ち主の rid で、次の seq) | リングへ積み、累積 ACK。飛んだ seq は捨てて同じ ACK を出し直す (Go-Back-N)。持ち主でない・未知の rid は捨てる |
-| `host_close` / owner の終了 | 任意 → FREE (`gen` +1)。SENT / RESP / DONE / BULK からなら RELEASE を専用スロットへ。**STALE からは RELEASE を送らない** (旧 epoch の物は Agent が切り替えで捨てている) |
+| `host_close` / owner の終了 | 任意 → FREE (`gen` +1)。SENT / RESP / DONE からなら RELEASE を専用スロットへ。**STALE からは RELEASE を送らない** (旧 epoch の物は Agent が切り替えで捨てている) |
 | 専用スロットの RELEASE が未 ACK | そのスロットの `host_open` は `AGAIN` |
 
 - 生存確認: REQUEST が ACK 済みで RESPONSE が来ない、または本文が途中で止まったまま `LINK_PROBE_TICKS` (0.4 秒) フレームが来なければ STATUS を出す。要求の期限 (1 秒進みが無い) より先に尋ね、ホストの「処理中」の返事で期限を延ばすため。同じ 1 秒だと、1 秒を超えるホストの仕事が全部打ち切られる。期限までに 2 回尋ねるので、1 通の損失に耐える。
@@ -113,6 +112,6 @@ op 12〜20 は flags・seq・ack が 0。OPEN/OPENED と FS_META/FS_RESULT は�
 
 契機: REQUEST・WDATA の再送が `LINK_TRIES` (5) を超えた、RELEASE の再送が上限を超えた、STATUS が `LINK_PROBE_MAX` (14) 回続けて応えられなかった。
 
-- 生きているハンドル (SENT / RESP / DONE / BULK) を全部 STALE にし、保留の送信・制御・専用スロットの RELEASE・本文リングを捨てる。FREE は変えない。rid は戻さない。
+- 生きているハンドル (SENT / RESP / DONE) を全部 STALE にし、保留の送信・制御・専用スロットの RELEASE・本文リングを捨てる。FREE は変えない。rid は戻さない。
 - 同じ `sess` で `epoch + 1` の SYN を出す。`sess` が無い・epoch が 65535・rid が尽きた場合は新セッション (`sess` = 0、`epoch` = 1)。
 - 要求ごとの期限 (`HOSTDOWN`) はこれとは別で、セッションを張り直さない (`docs/design/net/link_host_api.md`)。

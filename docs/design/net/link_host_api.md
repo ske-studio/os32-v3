@@ -44,9 +44,10 @@ KAPI の `host_open`・`host_status`・`host_read`・`host_write`・`host_close`
 
 ## カーネルの一括転送
 
-段 7 で PowerMac の [常駐 SerialFS](../fs/serialfs/serialfs.md) がこの口を使う。
-開始時の µs 時計を OPEN の送信期限にも置き、初巡で送る。応答が無ければ同じ rid で 200 ms ごとに再送する。
+PowerMac の [常駐 SerialFS](../fs/serialfs/serialfs.md) が使うカーネル内の口。通常要求の枠から独立して流れを 1 本保持する。
+`link_xs_begin` でバッファを付け、`link_xs_poll` が AGAIN 以外を返すまで保持する。成功時に処理量と、今回開いたかどうか・サイズ・更新時刻を得られる。
+読みは先読み分を先に渡し、後続の DATA を順に直接保存する。余りは最大 16 KiB 保持する。書きはホストが保存を確認した位置まで進む。
+成否とも `link_xs_end` でバッファを外す。流れを捨てる時は `link_xs_drop` を使う。セッション交代は `link_xs_session` で判別できる。
 
-`link_bulk_start` は通常要求と `link_slot_pick`・`link_slot_commit` を共用する。owner 0 の BULK は要求の再送・STATUS を出さず、100 tick の期限と RELEASE を共用する。同時に 1 転送で、呼び手はバッファを保持し、`link_bulk_poll` が AGAIN 以外を返したら成否とも `link_host_close(h, 0)` で返却する。poll がバイト数を書き込むのは成功時だけ。
-
-段 7b から READ は到着順に呼び手のバッファの最終位置へ直接保存する。負で戻ると飛び飛びに更新されていることがある。WRITE は再送でも同じバッファを読むため、close まで内容を変えない。KAPI には公開しない。進捗と再送は [LAN_BULK_DESIGN の欠けの補い 5](../../decisions/network/LAN_BULK_DESIGN.md) を参照。
+無進捗の期限は 30 ms から倍にし、5 回目で HOSTDOWN を返して再同期する。待ち手のいない読みには期限を設けない。
+[LAN_STREAM_DESIGN §2](../../decisions/network/LAN_STREAM_DESIGN.md) に再送と許可の規則を示す。

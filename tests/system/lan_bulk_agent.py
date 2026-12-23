@@ -1,11 +1,9 @@
-"""LAN_BULK_DESIGN §2, 縮め §2 F and 補い 4. In-memory Ethernet peer."""
+"""LAN_STREAM_DESIGN §2 and §6. In-memory Ethernet peer."""
 import os
 from pathlib import Path
-import select
 import struct
 import sys
 import tempfile
-import threading
 import time
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -15,15 +13,9 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT)]
 from tests.support.media import main
 import host_agent as h
 import host_bulk as b
-from host_image import SFS_T_BOPEN, SFS_T_BREAD
 import serialfs_host as sfs
 
 READY = b"RSH READY " + b"a" * 32 + b" cui 1 none idle"
-META = struct.pack("<BBHIIH", 1, 1, 0, 0, 0, 1) + b"p"
-
-
-def request(size, write=0):
-    return b.OPEN_BODY.pack(1, write, 3 if write else 0, 2, 0, size, 1, 3) + b"p"
 
 
 class Peer:
@@ -57,12 +49,7 @@ class Peer:
                 if (code, key) == (op, rid) and match(body):
                     self.out.frames.pop(i)
                     return body
-            a = self.agent
-            if a.bulk_io:
-                sock = a.bulk_io.ready
-                if select.select([sock], [], [], a.bulk_timeout())[0]:
-                    os.read(sock, 4096)
-            a.tick(self.out)
+            self.agent.tick(self.out)
         raise AssertionError(("missing frame", op, rid))
 
     def release(self, rid):
@@ -76,99 +63,85 @@ class Peer:
         assert struct.unpack("<HI", self.take(h.OP_RESPONSE, rid))[0] == 200
         self.release(rid)
 
-    def open(self, rid, size, write=0):
-        self.send(b.OPEN, rid, request(size, write))
-        reply = self.take(b.OPENED, rid)
-        status, ident, actual, _, mode, slots, _, _ = b.OPENED_BODY.unpack_from(reply)
-        assert (status, actual, mode, slots) == (0, size, 0, 3)
-        return ident
-
-    def close(self, ident, size):
-        for _ in range(2):
-            self.send(b.CLOSE, ident, b.WORD.pack(0))
-            assert self.take(b.CLOSED, ident) == b.CLOSED_BODY.pack(0, size)
+    def read(self, rid, name):
+        self.send(b.S_OPEN, rid, b"\1\0" + name, ack=16384)
+        status, size, _ = b.OPENED.unpack(self.take(b.S_OPENED, rid))
+        assert status == 0 and size <= 16384
+        data = bytearray()
+        while len(data) < size:
+            data.extend(self.take(b.S_DATA, rid))
+        assert len(data) == size
+        return bytes(data)
 
 
 def transfer(p, root):
     a = p.agent
-    data = b"a" * 1024 + b"b" * 1024 + b"end"
-    for op, body in ((b.OPENED, b.opened(0)), (b.OPEN, request(1)[:-1]),
-                     (b.PROBE, b""), (b.CLOSED, bytes(8)), (b.FS_RESULT, bytes(12))):
-        p.send(op, 1, body)
-    p.send(b.OPEN, 1, request(1), ack=1)
-    assert a.counts["dropped"] == 6 and a.bulk is None
-    ident = p.open(1, len(data), 1)
-    assert a.bulk_io.fs is a.sfs_link.fs
+    for op in range(12, 21):
+        p.send(op, 1, bytes(4))
+    for op, n in [(21, 2), (21, 258), (22, 20), (23, 1025), (24, 3)]:
+        p.send(op, 1, bytes(n))
+    assert a.counts["dropped"] == 14 and a.bulk is None
+    p.send(21, 1, b"\3\1p")
     p.send(h.OP_WINDOW, 0, struct.pack("<H", 2))
-    p.send(b.PROBE, ident, b.WORD.pack(0))
-    p.ready(2)
+    p.ready(1)
     a.tick(p.out)
-    assert p.out.frames[-2][14] == h.OP_NOTIFY and p.out.frames[-1][14] == b.ACK
-    assert p.take(h.OP_NOTIFY, 0)
-    assert b.ACK_BODY.unpack(p.take(b.ACK, ident))[:4] == (0, 0, 0, 3)
+    assert [f[14] for f in p.out.frames[-2:]] == [h.OP_NOTIFY, 22]
+    p.take(h.OP_NOTIFY, 0)
+    assert b.OPENED.unpack(p.take(22, 1))[:2] == (0, 0)
+    assert a.bulk.io.fs is a.sfs_link.fs
     hello = sfs.encode(sfs.T_HELLO, 0, 0, struct.pack("<HHI", 1, sfs.MAX_PAYLOAD, 7))
     p.send(h.OP_REQUEST, 3, b"SFS CALL %d" % len(hello))
     p.send(h.OP_WDATA, 3, hello, seq=1)
     status, length = struct.unpack("<HI", p.take(h.OP_RESPONSE, 3))
     assert status == 200 and length
     p.release(3)
-    # Keep the gap at frame 0 until 1 (duplicated) and 2 have arrived.
-    for f in (1, 1, 2, 0):
-        part = data[f*1024:(f+1)*1024]
-        p.send(b.DATA, ident, b.DATA_BODY.pack(f//2, f*1024, len(part), f%2,
-                                               2 if f < 2 else 1, part))
-    p.take(b.ACK, ident, lambda body: b.ACK_BODY.unpack(body)[0] == 3)
-    p.close(ident, len(data))
+    data = bytes(range(256)) * 40 + b"end"
+    for pos in range(0, len(data), 1024):
+        p.send(23, 1, data[pos:pos+1024], flags=int(pos == 10240), seq=pos)
+    a.tick(p.out)
+    assert [h.hdr_unpack(f[14:])[4] for f in p.out.frames if f[14] == 24] == [
+        4096, 8192, len(data)]
     assert (root / "p").read_bytes() == data
-    p.release(1)
-    p.ready(4)
-    assert all(e["st"] != "HOLE" for e in a.ledger.values()), "release left hole"
-    p.send(b.FS_META, 5, META)
-    assert b.RESULT_BODY.unpack_from(p.take(b.FS_RESULT, 5)) == (0, 0, 1, 0)
-    p.release(5)
-    ident = p.open(6, len(data))
-    # host_agent.md「一括転送の送り方」: one turn offers the granted frames, not one.
-    if not any(f[14] == b.DATA for f in p.out.frames):  # the read can finish inside open
-        if a.bulk.active.future is None:
-            a.tick(p.out)
-        a.bulk.active.future.result()
-        a.tick(p.out)
-    assert sum(f[14] == b.DATA for f in p.out.frames) == 3, "one frame per turn"
-    frames = [p.take(b.DATA, ident) for _ in range(3)]
-    p.send(b.ACK, ident, b.ACK_BODY.pack(1, 2, 0, 3, 0, 0))
-    assert p.take(b.DATA, ident) == frames[1]
-    decoded = map(b.DATA_BODY.unpack, frames)
-    assert b"".join(payload[:length] for _, _, length, _, _, payload in decoded) == data
-    p.send(b.ACK, ident, b.ACK_BODY.pack(3, 0, 0, 3, 0, 0))
-    p.close(ident, len(data))
-    p.release(6)
-    p.send(b.OPEN, 7, request(3))
-    inline = p.take(b.OPENED, 7)
-    assert b.OPENED_BODY.unpack_from(inline)[4] == 1 and inline[20:] == data[:3]
-    p.send(b.OPEN, 7, request(3))
-    assert p.take(b.OPENED, 7) == inline
-    p.release(7)
-    p.ready(8)
-    p.open(9, len(data))
-    p.release(9)
-    assert not a.bulk.active or a.bulk.active.closing, "release ignored by bulk"
-    if a.bulk.active:
-        p.take(b.CLOSED, a.bulk.active.ident)
-    p.open(10, len(data))
+    high = a.high_water
+    p.send(21, 100, b"\1\0p", ack=8192)
+    assert a.bulk_timeout() == 0
+    a.tick(p.out)
+    assert a.bulk_timeout() == h.TICK_INTERVAL
+    assert sum(f[14] == 23 for f in p.out.frames) == 8
+    p.take(22, 100)
+    p.send(24, 100, struct.pack("<I", len(data)), ack=8192)
+    assert b"".join(p.take(23, 100) for _ in range(11)) == data
+    assert a.high_water == high
     old = a.bulk
     p.connect()
-    assert old.retired, "old ledger live"
-    assert p.sess == old.session[0]
-    p.open(100, len(data))
-    end = time.monotonic() + 3
-    while old.active and time.monotonic() < end:
-        a.tick(p.out)
-        time.sleep(0.001)
-    assert not old.active
-    high = a.high_water
-    p.send(b.ACK, 321, bytes(24))
-    assert a.high_water == high, "transfer id in request ledger"
-    return a.bulk.active.handle
+    assert old.src is None and not old.cur, "old ledger live"
+    assert p.read(1, b"p") == data
+    return a.bulk.src
+
+
+def manifest(p):
+    prefix = b"/.os32-manifest/"
+    descriptor = p.read(2, prefix + b"new")
+    jobs = p.agent.sfs_link.fs.manifest
+    assert descriptor == p.read(2, prefix + b"new")
+    assert jobs.sequence == 1
+    _, _, _, token, _, _ = struct.unpack("<4sHH16sIi", descriptor)
+    suffix = token.hex().encode()
+    rid = 3
+    while True:
+        descriptor = p.read(rid, prefix + b"status/" + suffix)
+        _, _, state, _, size, error = struct.unpack("<4sHH16sIi", descriptor)
+        assert not error and state in (0, 1)
+        rid += 1
+        if state:
+            break
+    path = prefix + b"data/" + suffix
+    data = p.read(rid, path)
+    assert size == len(data) > 0
+    assert data == jobs.read(path, 0, size)[1]
+    p.send(21, rid + 1, b"\1\0" + prefix + b"new", seq=1)
+    assert b.OPENED.unpack(p.take(22, rid + 1))[0] == sfs.ERR_INVAL
+    assert jobs.sequence == 1
 
 
 def disconnect(a):
@@ -198,14 +171,13 @@ def sfs_reconnect(root):
 
     try:
         hello = call(sfs.T_HELLO, 0, 0, struct.pack("<HHI", 1, sfs.LAN_MAX_PAYLOAD, 7))
-        opened = call(SFS_T_BOPEN, hello.sid, 1, b"install")
-        status, handle, _, _ = struct.unpack("<iIQQ", opened.payload)
-        assert status == 0
-        disconnect(a)
-        p.connect()
-        reply = call(SFS_T_BREAD, hello.sid, 2, struct.pack("<IIH", handle, 0, 1))
-        assert reply.payload == bytes(4) + data, (
-            "SFS handle lost on disconnect", struct.unpack_from("<i", reply.payload)[0])
+        for _ in range(2):
+            assert call(0x30, hello.sid, 1, b"install").payload == struct.pack("<i", sfs.ERR_INVAL)
+            p.send(b.S_OPEN, 1, bytes([b.IMAGE_R, 0]) + b"install", ack=2)
+            assert b.OPENED.unpack(p.take(b.S_OPENED, 1)) == (0, 512, image.stat().st_mtime_ns)
+            assert p.take(b.S_DATA, 1) == data
+            disconnect(a)
+            p.connect()
     finally:
         a.close_files()
 
@@ -213,7 +185,6 @@ def sfs_reconnect(root):
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         sfs_reconnect(Path(tmp))
-        before = set(threading.enumerate())
         p = Peer(tmp)
         try:
             fd = transfer(p, Path(tmp))
@@ -226,37 +197,17 @@ def verify(config):
             else:
                 raise AssertionError("read fd left open")
             p.connect()
-            ident = p.open(1, 2051)
+            assert p.agent.sfs_link.fs.root_fd >= 0, "SFS root lost on disconnect"
             assert cache and p.agent.sfs_link.server.cache_resp == cache
-            p.release(1)
-            p.take(b.CLOSED, ident)
-            ident = p.open(2, 3072, 1)
-            fd = p.agent.bulk.active.handle
-            part = b"w" * 1024
-            p.send(b.DATA, ident, b.DATA_BODY.pack(0, 0, 1024, 0, 2, part))
-            p.take(b.ACK, ident, lambda body: b.ACK_BODY.unpack(body)[0] == 1)
-            p.send(b.DATA, ident, b.DATA_BODY.pack(1, 2048, 1024, 0, 1, part))
-            worker = p.agent.bulk_io
-            disconnect(p.agent)
-            assert p.agent.bulk_io is worker
-            assert (Path(tmp) / "p").read_bytes() == part
-            try:
-                os.fstat(fd)
-            except OSError:
-                pass
-            else:
-                raise AssertionError("write fd left open")
+            manifest(p)
         finally:
             p.agent.close_files()
-        assert p.agent.bulk_io is None
-        assert not set(threading.enumerate()) - before
         for root in (None, str(Path(tmp) / "missing")):
             p = Peer(root)
-            p.send(b.OPEN, 1, request(12))
-            assert p.take(b.OPENED, 1) == b.opened(-10)
-            p.send(b.FS_META, 2, META)
-            assert p.take(b.FS_RESULT, 2) == b.RESULT_BODY.pack(-10, 0, 0, 0)
-            p.ready(3)
+            p.send(21, 1, b"\1\0p")
+            assert b.OPENED.unpack(p.take(22, 1))[0] == -10
+            p.ready(1)
+            p.agent.close_files()
 
 
 if __name__ == "__main__":

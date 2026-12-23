@@ -135,18 +135,15 @@
 #define LINK_H_RESP         2
 #define LINK_H_DONE         3
 #define LINK_H_STALE        4
-#define LINK_H_BULK         5
 
-/* One foreground transfer. Keep buf until link_host_close(h, 0). */
-struct link_bulk_req {
-    u8 write, flags;
-    u16 path_len;
-    const char *path;
-    u8 *buf;
-    u32 offset, size;
-};
-i32 link_bulk_start(const struct link_bulk_req *q);
-i32 link_bulk_poll(i32 h, u32 *done);
+struct link_xs_req { u8 kind, oflags, reopen; u16 name_len; const char *name;
+                     u32 pos; u8 *buf; u32 size; };   /* reopen=1: 当たっていても必ず S_OPEN */
+struct link_xs_info { u32 size_lo, size_hi, mtime_lo, mtime_hi; u8 opened; }; /* opened: この呼び出しで S_OPENED を受けた */
+i32 link_xs_begin(const struct link_xs_req *q);          /* 0 / AGAIN (link が UP でない) / INVAL。待たない */
+i32 link_xs_poll(u32 *done, struct link_xs_info *info);  /* AGAIN / 0 (done < size は終わり) / 負 */
+void link_xs_end(void);                                  /* buf を外す。流れは開いたまま */
+void link_xs_drop(void);                                 /* 流れを捨てる (枠は出さない) */
+u32 link_xs_session(void);                               /* link_drop_all のたびに +1 */
 
 /* ---- セッションの状態 -------------------------------------------------- */
 #define LINK_S_DOWN         0       /* 未確立 (SYN を出す) */

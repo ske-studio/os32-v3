@@ -281,7 +281,8 @@ def verify(config):
         cases = [(511, ''), (1000, ''), (len(image), 'product')]
         cases += [(end + delta, '') for end in dict.fromkeys((65536, 508 * 1024, 9 * 65536, limit, public))
                   for delta in (-1, 0, 1)]
-        cases += [(size, fault) for size in (1000, 529 * 1024)
+        # A fault beyond the linked limit would stop at the size gate instead.
+        cases += [(size, fault) for size in (1000, min(529 * 1024, limit))
                   for fault in ('short', 'crc', 'range', 'entry-crc', 'alias', 'reclose')]
         reference_pages = None
         for size, fault in cases:

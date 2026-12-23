@@ -29,10 +29,12 @@ int pm_hostfs_boot(u32 tb_hz)
     if (!rc) rc = serialfs_init();
     if (!rc) rc = sfs_persistent_start(&cfg);
     if (rc) kprintf(0x07, "HOSTFS init rc=%d\r\n", rc);
+#if KBOOT_LINK
     if (!rc) {
         char alias[64];
         if (sysconfig_get_str(SYS_NETCD_CFG, "NETCD", alias, sizeof(alias)) > 0)
             kprintf(0x07, "[netcd] register rc=%d\n", netcd_register(alias));
     }
+#endif
     return rc;
 }

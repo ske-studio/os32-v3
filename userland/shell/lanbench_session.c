@@ -9,10 +9,10 @@
 static struct {
     KernelAPI *api;
     u8 *buf;
-    int fd, out, reading, active, result, mode, version, started;
+    int fd, out, reading, active, result, mode;
     unsigned limit, bytes, seconds;
-    u32 crc, hz;
-    uint64_t start, elapsed, probe[13];
+    u32 crc;
+    uint64_t start, elapsed;
 } lb;
 
 static uint64_t lb_now(void)
@@ -27,8 +27,6 @@ static void lb_finish(void)
     if (lb.out >= 0) lb.api->sys_close(lb.out);
     if (lb.fd >= 0) lb.api->sys_close(lb.fd);
     lb.elapsed = lb_now() - lb.start;
-    if (!lb.started && !lb.api->kdebug_call(LANBENCH_STOP, NULL, 0))
-        lb.version = lb.api->kdebug_call(LANBENCH_READ, lb.probe, sizeof(lb.probe));
     free(lb.buf);
     lb.active = 0;
 }
@@ -81,7 +79,6 @@ int lanbench_start(KernelAPI *api, const char *args)
         if (lb.buf) pattern(lb.buf, 32768);
         else lb.result = LB_ALLOC;
     }
-    lb.started = api->kdebug_call ? api->kdebug_call(LANBENCH_START, &lb.hz, sizeof(lb.hz)) : -1;
     lb.start = lb_now();
     if (op != 3 && !lb.result) {
         int flags = KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC;
@@ -100,16 +97,9 @@ int lanbench_report(char *buf, unsigned cap)
 {
     if (lb.active || !lb.mode) return snprintf(buf, cap, "pending");
     char value[21];
-    int n = snprintf(buf, cap, "trial=1 op=%u offset=0 cold=0 elapsed_us=%s empty_us=0 bytes=%u crc32=%u result=%d",
+    return snprintf(buf, cap, "trial=1 op=%u offset=0 cold=0 elapsed_us=%s empty_us=0 bytes=%u crc32=%u result=%d",
                      (unsigned)lb.mode, decimal64(value, lb.elapsed), lb.bytes,
                      (unsigned)crc32_core_final(lb.crc), lb.result);
-    if (!lb.started && n >= 0 && (unsigned)n < cap)
-        n += snprintf(buf+n, cap-n, "\ntick_hz=%u", (unsigned)lb.hz);
-    if (lb.version == 1) {
-        for (unsigned i = 0; i < 13 && n >= 0 && (unsigned)n < cap; i++)
-            n += snprintf(buf+n, cap-n, "\nprobe%u=%s", i, decimal64(value, lb.probe[i]));
-    }
-    return n;
 }
 
 int lanbench_active(void)

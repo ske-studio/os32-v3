@@ -27,6 +27,7 @@ u32 sfs_persistent_generation(void) { return resident.generation; }
 
 void sfs_persistent_stale(void)
 {
+    if (config.bulk && config.bulk->drop) config.bulk->drop();
     if (!enabled) return;
     resident.generation++;
     resident.client.sid = 0;
@@ -101,6 +102,7 @@ int sfs_persistent_scope_begin_owned(int owner)
 {
     if (!enabled) return OS32_ERR_INVAL;
     if (scope) return OS32_ERR_BUSY;
+    if (config.bulk && config.bulk->drop) config.bulk->drop();
     reconnect = 1;
     int rc = sfs_ensure_session(config.io->now(config.io_ctx) + SFS_SCOPE_TICKS);
     if (rc == OS32_ERR_HOSTDOWN)
@@ -118,6 +120,7 @@ int sfs_persistent_scope_end_owned(int owner, int exit_code)
 {
     (void)exit_code;
     if (!enabled || !scope || owner != scope_owner) return OS32_ERR_INVAL;
+    if (config.bulk && config.bulk->drop) config.bulk->drop();
     scope_owner = -1;
     scope = 0;
     return 0;

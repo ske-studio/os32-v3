@@ -1,4 +1,4 @@
-"""期待の出所: LAN_BULK_DESIGN §2・§3 と追記 2026-12-19 §2・§5。"""
+"""LAN_STREAM_DESIGN §2-1."""
 import os
 from pathlib import Path
 import subprocess

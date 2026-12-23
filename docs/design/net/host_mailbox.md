@@ -39,7 +39,7 @@ u32 kapi_host_notice_serial(void);                                       /* KAPI
 
 - gshell: `deliver_host_notice` が `host_notice_serial` の変化を見て、前景のアプリの ring に `GUI_EV_HOST_NOTICE` (payload なし) を 1 件置く。ring が満杯なら次の周回でやり直す。アプリは SDK で `AGAIN` まで読む。
 - SDK: `os32_host_notice_read(name, out)` が LIST で名前を番号に引いて読む ([userland/lib/host/host_call](../userland/lib/host/host_call.md))。
-- ALIVE の観測の口 `host_alive_snapshot()` は世代・通番・valid を 1 回の cli で写す。/host の常駐は世代の差で FD を失効させ、通番の差では張り直しの予約だけをする (`docs/design/fs/serialfs/serialfs_persistent.md`)。netcd は次のアクセスで通番を比べる ([drivers/block/netcd](../drivers/block/netcd.md))。
+- ALIVE の観測の口 `host_alive_snapshot()` は世代・通番・valid を 1 回の cli で写す。/host の常駐は世代の差で FD を失効させ、通番の差では張り直しの予約だけをする (`docs/design/fs/serialfs/serialfs_persistent.md`)。
 
 ## 確かめ
 

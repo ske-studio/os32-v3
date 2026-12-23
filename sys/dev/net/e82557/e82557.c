@@ -63,36 +63,14 @@ static void scb_mask(u16 base, int on)
     outp(base + E82557_SCB_INTCTL, on ? E82557_SCB_M : 0);
 }
 
-#ifdef TICK_PROBE
-/* Module-local lifetime counters: no diagnostic imports or module ABI changes. */
-static unsigned long long scb_polls_total;
-static u32 scb_polls_max;
-static void scb_probe(u32 polls)
-{
-    scb_polls_total += polls;
-    if (polls > scb_polls_max) scb_polls_max = polls;
-}
-#endif
 static int scb_wait(u16 base)
 {
     u32 elapsed = 0;
-#ifdef TICK_PROBE
-    u32 polls = 0;
-#endif
     for (;;) {
-#ifdef TICK_PROBE
-        polls++;
-#endif
         if (inp(base + E82557_SCB_COMMAND) == 0) {
-#ifdef TICK_PROBE
-            scb_probe(polls);
-#endif
             return 1;
         }
         if (elapsed == E82557_SCB_WAIT_US) {
-#ifdef TICK_PROBE
-            scb_probe(polls);
-#endif
             return 0;
         }
         cpu_delay_us(E82557_SCB_POLL_US);
@@ -352,23 +330,14 @@ static void tx_complete(void)
 
 /* IF=0. FreeBSD if_fxp.c:1706-1724: acknowledge exactly the observed byte.
  * Intel 8255x SDM §8.4: pending causes assert INTA again when M clears. */
-#ifdef LANBENCH_MEASURE
-static u32 bench_rx_irqs, bench_tx_irqs;
-#endif
 static int irq_drain(int delivered)
 {
-#ifdef LANBENCH_MEASURE
-    u16 causes = 0;
-#endif
     int handled = IRQ_NONE;
     for (;;) {
         u16 st = inpw(nic.base + E82557_SCB_STATUS);
         u8 ack = (u8)(st >> E82557_STAT_SHIFT);
         if (ack == 0xff) { nic.stats[E82557_ST_OTHER]++; break; }
         if (!ack) break;
-#ifdef LANBENCH_MEASURE
-        causes |= st;
-#endif
         outp(nic.base + E82557_SCB_ACK, ack);
         handled = IRQ_HANDLED;
         if (st & (E82557_STAT_CX | E82557_STAT_CNA)) nic.stats[E82557_ST_CX]++;
@@ -381,10 +350,6 @@ static int irq_drain(int delivered)
             if (st & E82557_STAT_RNR) nic.rnr_pending = 1;
         }
     }
-#ifdef LANBENCH_MEASURE
-    if (delivered && (causes & (E82557_STAT_FR | E82557_STAT_RNR))) ++bench_rx_irqs;
-    if (delivered && (causes & (E82557_STAT_CX | E82557_STAT_CNA))) ++bench_tx_irqs;
-#endif
     return handled;
 }
 static int e82557_irq(unsigned int irq, void *arg)
@@ -640,15 +605,6 @@ u32 e82557_rx_free(void)
 }
 int e82557_loopback(int on) { (void)on; return OS32_ERR_NOSYS; }
 u32 e82557_stat(u32 idx) {
-#ifdef LANBENCH_MEASURE
-    if (idx == E82557_BENCH_RX_IRQ) return bench_rx_irqs;
-    if (idx == E82557_BENCH_TX_IRQ) return bench_tx_irqs;
-#endif
-#ifdef TICK_PROBE
-    if (idx == E82557_ST_COUNT) return scb_polls_max;
-    if (idx == E82557_ST_COUNT + 1) return (u32)scb_polls_total;
-    if (idx == E82557_ST_COUNT + 2) return (u32)(scb_polls_total >> 32);
-#endif
     return idx < E82557_ST_COUNT ? nic.stats[idx] : 0;
 }
 

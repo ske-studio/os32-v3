@@ -30,11 +30,11 @@ EtherType 0x88B5 のリンクを介してクリップボードや印刷などを
 
 ## LAN bulk の受信と送信
 
-[線上形式](../net/link_wire.md) の OPEN・BULK_DATA・BULK_ACK・CLOSE・PROBE・FS_META は長さ、sess・epoch・相手 MAC を照合してから BulkLedger に渡す。初回の OPEN/META で SFS CALL と同じ HostFS を取得し、書込み許可と仮想目録を共有する。根の指定がない場合やディレクトリ fd が使えない場合は OPENED・FS_RESULT に OS32_ERR_NOSYS を返す。LIST の広告はゲスト対応まで保留する。
+[流れの設計 §2](../../decisions/network/LAN_STREAM_DESIGN.md) に従い、長さ・sess・epoch・相手 MAC を確認した S_OPEN・S_DATA・S_WANT をセッションの StreamLedger に渡す。旧 op 12〜20 は長さの検査で捨てる。ファイルは SFS CALL と HostFS を共有し、根やディレクトリ fd が使えない時は NOSYS を返す。像は kind 2 の S_OPEN で `tools/host_image.py` が別名 install を読み取り専用で開き、fd と fstat の size・mtime_ns を渡す。別名が無ければ NOTFOUND。像を差し替えても次の open までは同じ fd を読む。生の SFS と SFS CALL の口は残る。
 
-要求番号の飛びは許す。飛行中の別要求には返信せず、次の要求を受理するまで直前の終端を再提示する。RELEASE は要求番号で bulk の終了を開始し、通常の台帳で HOLE を埋めて RELACK を一度だけ返す。転送 ID は通常の台帳に渡さない。
+流れの番号は通常要求と独立し、RELEASE は通常要求だけに届く。新しい番号の S_OPEN で前の fd を閉じる。同じ番号には控えた S_OPENED を返すので、TRUNC と目録の new は一度だけ。古い番号は捨てる。5 秒間送受信がなければ fd を閉じ、以後その番号には STALE を返す。失敗時は失敗の値を残す。
 
-通常要求への返事と NOTIFY を先に送り、tick の最後で bulk を 1 周に `BULK_TURN_FRAMES` (8) 枚まで送る。窓の残りは次の周で、周の間に受信 (ゲストの ACK) と操作口を見る。読みの本文は 1 回の pread で burst 1 つ (`READ_FRAMES` = 32 枚、32 KiB) を読み、枚に切って持つ。worker を起こすのは OPEN・32 KiB ごとの pread・close の時だけで、1 枚ごとには起こさない (1 枚ごとに起こすと、省電力の復帰の待ちが枚数ぶん積もる)。worker の完了はパイプで select に知らせる。世代の切替では旧台帳の送信を止め、残った I/O と close を poll して排出する。切断時は旧台帳を retire して転送の fd を閉じるまで排出する。stream の再接続をまたいで worker、HostFS、SFS の sid・seq の再提示用キャッシュ、目録の job と仮想 CD の handle を保持する。終了時に排出してから worker・パイプ・HostFS・仮想 CD を閉じる。
+通常要求と通知を先に送り、tick の最後に許可に収まる DATA を最大 8 枚送る。次の 1 枚が出せる間だけ select の待ちを 0 にする。書きは順に保存し、4 枚ごとと PUSH で次の位置と 16 枚分の許可を返す。欠けには一度だけ RESTART、重複には現在の位置を返す。pread・pwrite・目録作成は同期処理で、new の作成中は操作口も待つ。世代切替と切断で流れを閉じ、再接続をまたいで HostFS、SFS の再提示用キャッシュ、目録の job を保つ。像の fd は流れとともに閉じ、終了時に HostFS も閉じる。
 
 ## リンクのセッションと rid 台帳
 

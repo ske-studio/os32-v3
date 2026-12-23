@@ -440,14 +440,7 @@ int rsh_lan_poll(void)
         } else if (str_eq(line, "lanstim result")) {
             char report[768];
             lanbench_report(report, sizeof(report));
-            char *line_start = report;
-            for (;;) {
-                char *next = strchr(line_start, '\n');
-                if (next) *next = 0;
-                g_api->kprintf(ATTR_WHITE, "%s\n", line_start);
-                if (!next) break;
-                line_start = next + 1;
-            }
+            g_api->kprintf(ATTR_WHITE, "%s\n", report);
         } else
 #endif
             accepting = rsh_lan_execute(line);

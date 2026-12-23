@@ -23,15 +23,13 @@
 
 ## 状態 (`Device.priv` の私有の文脈、netcd が単独で持つ)
 
-`struct NetCd` (handle・媒体の世代 `media_gen`・最後の使用・`alive_seen`・size・mtime)、alias の写し、`struct SfsBlock` (sid・handle・同一性)。
+媒体の世代、最後の使用時刻、link のセッション、別名の写しと、開いた像の size・mtime_ns を持つ。
 
 ## 読みと媒体の確かめ
 
-- `netcd_media_check` は入口で 1000ms (`NETCD_DEADLINE_TICKS`) の期限を 1 回決め、ensure・BOPEN に同じ値を渡す。`netcd_read` は読みを 2 セクタずつの BREAD に割り、往復ごとに 1000ms の期限を取り直して、その往復の ensure・BOPEN・BREAD に渡す (NFS の RPC ごとの timeout と同じ形)。1 回の期限を共有すると、iso9660 の 64 KiB の読み (128 セクタ = 64 往復) が QEMU で期限を超えた (本線 sol 6add114 第 1 回 P2、ppc_fd_boot の 96 KiB の照合で再現)。
-- 次の場合は BOPEN し直して同一性 (size + mtime) を比べる: まだ開いていない / 30 秒使っていない (`NETCD_IDLE_TICKS`) / seq が 0xF000 を超えた / ALIVE の観測の通番が `alive_seen` と違う / /host の側が sid を張り替えた / ホストが `STALE` を返した。待ちは task の中だけ (IRQ0 で通信しない、IRQ から NIC の部品へ呼び戻さない)。
-- `alive_seen` には確かめる前に取った観測の通番を入れる。確かめている間に来た新しい ALIVE は次のアクセスに残る。
-- 同じ像なら媒体の世代を保つ。違えば `media_gen++` してその操作は `STALE`。ISO の側が FD を永久に失効させ、キャッシュを全部捨て、次のパスの操作で同じ `/cd0` を載せ直す ([fs/isofs/iso9660_media](../../fs/isofs/iso9660_media.md))。
-- BREAD の直前ごとに確かめるので、seq の上限をまたいで sid が替わっても古い handle を送らない。
+- 未識別、セッション交代、30 秒の無使用、失敗後の recheck でだけ `netcd_media_check` が 0 バイトの読みで像を開き直す。普段は控えの世代を返す。
+- `netcd_read` は 512 B 単位の位置から要求全体を kind 2 で読む。続きは先読みを使い、/host と交互に使う場合は開き直す。短い読みは IO。像は 512 B の倍数で 2 TiB 未満に限る。
+- S_OPENED を受けたら、内容を使う前に size と mtime_ns をそれぞれ 64 ビットで比べる。同じ像なら媒体の世代を保つ。違えば `media_gen++` してその操作は `STALE`。ISO の側が FD を永久に失効させ、キャッシュを全部捨て、次のパスの操作で同じ `/cd0` を載せ直す ([fs/isofs/iso9660_media](../../fs/isofs/iso9660_media.md))。
 - 書き込みは `ROFS`。
 
 ## 確かめ

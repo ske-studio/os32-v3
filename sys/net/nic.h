@@ -20,6 +20,7 @@ struct NetNicOps {
     /* Optional shared-FG entry. Innermost owner takes slice before each
      * unit, including the first. Do not reenter via ordinary poll/recv. */
     int (*fg_service)(struct io_slice *slice);
+    u8 fixed_frames;
 };
 
 /* Bind once at boot. Shared users must not drain the NIC directly. */
@@ -63,6 +64,7 @@ int net_adapter_register_named(const char *name, unsigned priority, const struct
                             enum NetRxState (*rx_state)(void));
 int net_start(const char *name, const u8 peer[6]); void net_unbind(void);
 const char *net_nic_name(void); /* Registered owner name, or "?" if unavailable. */
+u8 net_rx_fixed_frames(void);
 int net_tx(const void *frame, u32 len); int net_mac(u8 out[6]); u32 net_rx_credit_bytes(void);
 
 #define NET_RX_SCAN_MAX 8u

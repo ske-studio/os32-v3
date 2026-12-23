@@ -26,6 +26,7 @@ int rx_work_take(struct rx_work_budget *b) { return 1; }
 void net_rx_schedule(void) {}
 void net_rx_note(void) {}
 int net_nic_poll_once(void) { return 0; }
+u8 net_rx_fixed_frames(void) { return 1; }
 u32 net_rx_credit_bytes(void) { return LINK_STREAM_BUF; }
 int net_mac(u8 out[6]) { kmemcpy(out, local, 6); return 0; }
 static u32 tx_refuse;        /* the NIC refuses this many frames (TX not completed yet) */

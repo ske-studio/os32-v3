@@ -14,7 +14,7 @@ from tests.sound.host_agent_midi import Shell, h
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "link"
-        build(exe, "link.c", "sys/net/link.c", "sys/net/link_notify.c", "sys/net/bulk_rx.c", "sys/net/bulk_tx.c", "-Isys/include",
+        build(exe, "link.c", "sys/net/link.c", "sys/net/link_notify.c", "-Isys/include",
               "-Isys/net", "-Isys/kern", "-Isys/kern/irq", "-Isys/platform/powermac", "-Ilib")
         exercise(exe)
 

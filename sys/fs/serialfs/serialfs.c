@@ -14,6 +14,7 @@
 /*  ホストの status は既知の OS32_ERR_* だけを通し、それ以外は IO に畳む。   */
 /* ======================================================================== */
 #include "serialfs.h"
+#include "sys/net/link.h"
 #include "os32_kapi_shared.h"
 
 static SfsClient *g_permit_cli;   /* 開いているあいだだけ非 NULL */
@@ -179,6 +180,12 @@ static int sfs_stat(void *ctx, const char *path, OS32_Stat *buf)
     return 0;
 }
 
+static void sfs_drop_stream(void *ctx)
+{
+    const struct SfsBulkOps *b = sfs_resident(ctx) ? sfs_persistent_bulk() : 0;
+    if (b && b->drop) b->drop();
+}
+
 static int sfs_get_file_size(void *ctx, const char *path, u32 *size)
 {
     u8 kind = 0;
@@ -188,7 +195,22 @@ static int sfs_get_file_size(void *ctx, const char *path, u32 *size)
     if (rc != 0) return rc;
     if (kind == SFS_KIND_DIR) return OS32_ERR_ISDIR;
     if (kind != SFS_KIND_FILE) return OS32_ERR_IO;
+    /* STAT-based open (including O_RDWR) must not reuse an earlier EOF. */
+    sfs_drop_stream(ctx);
     *size = sz;
+    return 0;
+}
+
+static int sfs_open_read(void *ctx, const char *path, u32 *size)
+{
+    if (!path[0] || (path[0] == '/' && !path[1])) return OS32_ERR_ISDIR;
+    const struct SfsBulkOps *b = sfs_resident(ctx) ? sfs_persistent_bulk() : 0;
+    if (!b) return sfs_get_file_size(ctx, path, size);
+    struct link_xs_info info;
+    int rc = b->read(path, 0, 0, 0, 1, &info);
+    if (rc < 0) return sfs_status(rc);
+    if (info.size_hi) return OS32_ERR_IO;
+    *size = info.size_lo;
     return 0;
 }
 
@@ -281,7 +303,7 @@ static int sfs_read_stream(void *ctx, const char *path, void *buf,
 
     if (size == 0) return 0;
     const struct SfsBulkOps *b = sfs_resident(c) ? sfs_persistent_bulk() : 0;
-    if (b) return sfs_status(b->read(path, buf, size, offset));
+    if (b) return sfs_status(b->read(path, buf, size, offset, 0, 0));
     /* LAN data chunks keep sector boundaries; serial preserves its 508 B. */
     if (sfs_resident(c)) {
         rc = sfs_ensure_session(sfs_deadline(c));
@@ -310,6 +332,8 @@ static int sfs_read_stream(void *ctx, const char *path, void *buf,
 
 static int sfs_read_file(void *ctx, const char *path, void *buf, u32 max)
 {
+    const struct SfsBulkOps *b = sfs_resident(ctx) ? sfs_persistent_bulk() : 0;
+    if (b && max) return sfs_status(b->read(path, buf, max, 0, 1, 0));
     return sfs_read_stream(ctx, path, buf, max, 0);
 }
 
@@ -367,21 +391,25 @@ static int sfs_write_stream(void *ctx, const char *path, const void *buf,
 
 static int sfs_mkdir(void *ctx, const char *path)
 {
+    sfs_drop_stream(ctx);
     return sfs_path_op((SfsClient *)ctx, SFS_T_MKDIR, path);
 }
 
 static int sfs_rmdir(void *ctx, const char *path)
 {
+    sfs_drop_stream(ctx);
     return sfs_path_op((SfsClient *)ctx, SFS_T_RMDIR, path);
 }
 
 static int sfs_unlink(void *ctx, const char *path)
 {
+    sfs_drop_stream(ctx);
     return sfs_path_op((SfsClient *)ctx, SFS_T_UNLINK, path);
 }
 
 static int sfs_unlink_target(void *ctx, const char *path)
 {
+    sfs_drop_stream(ctx);
     return sfs_path_op((SfsClient *)ctx, SFS_T_UNLINK_TARGET, path);
 }
 
@@ -409,6 +437,7 @@ static int sfs_pair_op(void *ctx, u8 type, const char *oldp, const char *newp)
 
 static int sfs_rename(void *ctx, const char *a, const char *b)
 {
+    sfs_drop_stream(ctx);
     return sfs_pair_op(ctx, SFS_T_RENAME, a, b);
 }
 
@@ -474,7 +503,8 @@ static VfsOps g_serialfs_ops = {
     sfs_resource_check,
     sfs_resource_refresh,
     sfs_unlink_target,
-    sfs_same_file
+    sfs_same_file,
+    sfs_open_read
 };
 
 VfsOps *serialfs_get_ops(void)

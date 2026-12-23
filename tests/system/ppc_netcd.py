@@ -103,13 +103,13 @@ def connected(iso):
             op.wait(lambda: op.operator.ready, vm.deadline, "missing READY after guest LIST of ISO service")
             for line, expected in (("mount /cd0 cd0 iso9660", b""),
                                    ("cat /cd0/marker.txt", (HOST+"\n").encode()),
+                                   ("cat /host/marker.txt", (HOST+"\n").encode()),
+                                   ("cat /cd0/marker.txt", (HOST+"\n").encode()),
                                    ("cat /cd1/marker.txt", (PHYSICAL+"\n").encode())):
                 rid, gen = op.submit(line, vm.deadline)
                 result = op.expect_once(rid, gen, None, vm.deadline)
                 if result["body"] != b"> "+line.encode()+b"\n"+expected+b"\x04":
                     raise Failure("wrong mounted medium")
-            if not any(op.agent.sfs_link.adapter.image._sessions.values()):
-                raise Failure("missing BOPEN handle")
 
 
 if __name__ == "__main__":

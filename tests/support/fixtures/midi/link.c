@@ -42,6 +42,7 @@ int tick_budget_take(u32 share, u32 tail) { return 1; }
 int host_mailbox_put(u32 gen, u16 svc, u16 kind, const void *p, u16 n, int alive) { return 0; }
 int net_mac(u8 out[6]) { kmemcpy(out, mac, 6); return 0; }
 u32 net_link_free_slots(void) { return !rxlen; }
+u8 net_rx_fixed_frames(void) { return 1; }
 u32 net_rx_credit_bytes(void) { return 16384; }
 u32 net_rx_queued(u16 protocol) { return !!rxlen; }
 int net_rx_take(u16 protocol, void *p, u32 cap, u32 *len)

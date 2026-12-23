@@ -1,218 +1,263 @@
-/* One foreground transfer. The request slot owns expiry and RELEASE. */
-#include "bulk_rx.h"
-#include "bulk_tx.h"
+/* LAN_STREAM_DESIGN §2. One stream survives successive foreground calls. */
+#include "bulk_wire.h"
+#include "net_eth.h"
 
-#define LINK_BULK_SLOTS 32u
-#define LINK_BULK_NMAX 32u
-#define LINK_BULK_RTO_US 200000u
+enum { XS_IDLE, XS_OPENING, XS_RUN };
+static struct link_xs {
+    u8 state;            /* XS_IDLE / XS_OPENING / XS_RUN */
+    u8 kind, oflags, shift, ra;   /* shift: 0 = バイト、9 = セクタ。ra: 先読みの枚数 (4 か 16) */
+    u8 tries, hole_sent, reopened, opened, pending; u16 name_len;
+    u32 rid, pos_app, pos_rx, grant, end;  /* 読み: 読み手の次 / 順に受けた次。書き: 送る次 / 確認済み */
+    u32 size_lo, size_hi, mtime_lo, mtime_hi; i32 status;
+    u32 due_us, rto_us;
+    u8 *buf; u32 want, done;      /* 付いている読み手・書き手 (buf=0: 居ない) */
+    u32 pf_head, pf_len;          /* 読みだけ。pf は [pos_app, pos_rx) のバイト */
+    char name[255];
+    u8 pf[XS_PF_BYTES];
+} xs;
 
-static i32 link_slot_pick(void);
-static void link_slot_commit(int hh, int owner, u8 state, u16 len);
-static struct link_handle *link_slot(i32 h, int owner);
-static i32 link_host_terminal(struct link_handle *e);
-
-enum { XB_IDLE, XB_OPEN, XB_RUN, XB_CLOSE, XB_END };
-static struct link_bulk {
-    u8 phase, tx_ok, refused;
-    u8 write;
-    i8 h;
-    u16 slots, open_len;
-    u32 rid, offset, size, done, due_us;
-    u8 *buf;
-    i32 status;
-    u8 open[sizeof(struct bulk_open) + 255];
-    union { struct bulk_rx rx; struct bulk_tx tx; };
-} xb;
-static u32 xb_now;
-
-static int link_bulk_live(void)
+/* LGY-98 uses five pages per DATA. GEM and 82557 report fixed slots. */
+static u32 xs_window(void)
 {
-    return xb.phase >= XB_OPEN && xb.phase <= XB_CLOSE && link_h[xb.h].state == LINK_H_BULK;
+    u32 bytes = net_rx_credit_bytes();
+    u32 frames = bytes / ETH_FRAME_MAX;
+    if (!net_rx_fixed_frames()) {
+        u32 pages = bytes / LINK_PAGE_BYTES;
+        frames = pages > LINK_CREDIT_MARGIN ? (pages - LINK_CREDIT_MARGIN) / 5 : 0;
+    }
+    return frames < XS_PF_FRAMES ? frames : XS_PF_FRAMES;
 }
 
-static u32 bulk_now(void)
+static u32 xs_now(void)
 {
     unsigned f = LINK_IRQ_SAVE();
     u32 lo, hi;
     int rc = io_clock_us(&lo, &hi);
     LINK_IRQ_RESTORE(f);
-    return rc ? xb_now : lo;
+    return rc ? link_platform_now() * 10000u : lo;
 }
 
-i32 link_bulk_start(const struct link_bulk_req *q)
+static void xs_progress(void)
 {
-    if (!q->path_len || q->path_len > 255 || q->offset > U32_MAX - q->size)
+    xs.tries = xs.hole_sent = xs.pending = 0;
+    xs.rto_us = 30000;
+    xs.due_us = xs_now() + xs.rto_us;
+}
+
+static u32 xs_min(u32 a, u32 b) { return a < b ? a : b; }
+
+static u32 xs_limit(void)
+{
+    u32 unit = XS_DATA_BYTES >> xs.shift;
+    u32 cap = XS_PF_BYTES >> xs.shift;
+    u32 left = (xs.want - xs.done) >> xs.shift;
+    u32 ahead = xs_min(cap, xs_min(left, cap) + xs.ra * unit);
+    u32 room = xs_min(xs_window() * unit, U32_MAX - xs.pos_rx);
+    u32 limit = xs.pos_app + xs_min(ahead, U32_MAX - xs.pos_app);
+    limit = xs_min(xs.end, xs_min(limit, xs.pos_rx + room));
+    return limit > xs.grant ? limit : xs.grant;
+}
+
+u32 link_xs_session(void) { return xs_session; }
+
+void link_xs_end(void)
+{
+    xs.buf = 0;
+    xs.want = xs.done = 0;
+}
+
+void link_xs_drop(void)
+{
+    xs.state = XS_IDLE;
+    xs.status = OS32_ERR_HOSTDOWN;
+    link_xs_end();
+}
+
+static void xs_open(u32 pos)
+{
+    xs_progress();
+    xs.state = XS_OPENING;
+    xs.pending = 1;
+    xs.rid++;
+    xs.pos_rx = xs.pos_app = pos;
+    xs.end = U32_MAX;
+    xs.grant = xs.pf_len = xs.pf_head = 0;
+    xs.ra = xs.shift ? 4 : XS_PF_FRAMES;
+}
+
+/* Copy directly to the caller before retaining any surplus. */
+static u32 xs_deliver(const u8 *src, u32 n)
+{
+    n = xs_min(n, xs.want - xs.done);
+    if (n) kmemcpy(xs.buf + xs.done, src, n);
+    xs.done += n;
+    xs.pos_app += n >> xs.shift;
+    return n;
+}
+
+i32 link_xs_begin(const struct link_xs_req *q)
+{
+    if (!q || !q->name || !q->name_len || q->name_len > sizeof(xs.name) ||
+        (q->size && !q->buf) || q->kind < XS_FILE_R || q->kind > XS_FILE_W ||
+        (q->kind == XS_IMAGE_R && (q->size & 511)) ||
+        q->pos > U32_MAX - (q->size >> (q->kind == XS_IMAGE_R ? 9 : 0)))
         return OS32_ERR_INVAL;
-    if (!link_ready) return OS32_ERR_NOSYS;
-    unsigned f = LINK_IRQ_SAVE();
-    i32 h = link_slot_pick();
-    u32 slots = q->write ? LINK_BULK_SLOTS : net_link_free_slots();
-    if (h >= 0 && slots) link_slot_commit(h, 0, LINK_H_BULK, 0);
-    LINK_IRQ_RESTORE(f);
-    if (h < 0) return h;
-    if (!slots) return OS32_ERR_AGAIN;
-
-    kmemset(&xb, 0, sizeof(xb));
-    xb.h = h;
-    xb.rid = link_h[h].rid;
-    xb.write = q->write;
-    xb.buf = q->buf;
-    xb.offset = q->offset;
-    xb.size = q->size;
-    xb.slots = slots < LINK_BULK_SLOTS ? slots : LINK_BULK_SLOTS;
-    struct bulk_open *o = (void *)xb.open;
-    o->ver = BULK_VERSION;
-    o->direction = q->write;
-    o->flags = q->flags;
-    o->nmax = LINK_BULK_NMAX;
-    le32_wr(o->offset, q->offset);
-    le32_wr(o->size, q->size);
-    le16_wr(o->path_len, q->path_len);
-    le16_wr(o->rx_slots, xb.slots);
-    kmemcpy(xb.open + sizeof(*o), q->path, q->path_len);
-    xb.open_len = sizeof(*o) + q->path_len;
-    xb.due_us = xb_now = bulk_now();
-    xb.phase = XB_OPEN;
-    return h;
-}
-
-i32 link_bulk_poll(i32 h, u32 *done)
-{
-    unsigned f = LINK_IRQ_SAVE();
-    struct link_handle *e = link_slot(h, 0);
-    i32 rc = !e ? OS32_ERR_STALE : e->state == LINK_H_STALE ? link_host_terminal(e)
-           : xb.phase != XB_END ? OS32_ERR_AGAIN : xb.status;
-    if (!rc) *done = xb.done;
-    LINK_IRQ_RESTORE(f);
-    return rc;
-}
-
-static void xb_end(i32 status)
-{
-    xb.status = status;
-    xb.phase = XB_END;
-}
-
-static int xb_save(void *ctx, u32 offset, const u8 *bytes, unsigned len)
-{
-    (void)ctx;
-    kmemcpy(xb.buf + (offset - xb.offset), bytes, len);
-    xb.done += len;
+    if (link_state != LINK_S_UP) return OS32_ERR_AGAIN;
+    int same = xs.state == XS_RUN && xs.kind == q->kind &&
+               xs.name_len == q->name_len && !kstrncmp(xs.name, q->name, q->name_len);
+    xs.buf = q->buf;
+    xs.want = q->size;
+    xs.done = xs.opened = xs.reopened = 0;
+    xs.status = 0;
+    if (!same || q->reopen || (q->kind == XS_FILE_W ?
+        (q->oflags & XS_TRUNC) || q->pos != xs.pos_rx :
+        q->pos < xs.pos_app || q->pos > xs.pos_rx)) {
+        xs.kind = q->kind;
+        xs.shift = q->kind == XS_IMAGE_R ? 9 : 0;
+        xs.oflags = q->oflags;
+        xs.name_len = q->name_len;
+        kmemcpy(xs.name, q->name, q->name_len);
+        xs_open(q->pos);
+    } else {
+        xs_progress();
+        xs.ra = XS_PF_FRAMES;
+        if (xs.kind == XS_FILE_W) xs.pos_app = xs.pos_rx;
+        else {
+            u32 skip = (q->pos - xs.pos_app) << xs.shift;
+            xs.pos_app = q->pos;
+            xs.pf_head = (xs.pf_head + skip) % XS_PF_BYTES;
+            xs.pf_len -= skip;
+            while (xs.pf_len && xs.done < xs.want) {
+                u32 n = xs_deliver(xs.pf + xs.pf_head,
+                                   xs_min(xs.pf_len, XS_PF_BYTES - xs.pf_head));
+                xs.pf_head = (xs.pf_head + n) % XS_PF_BYTES;
+                xs.pf_len -= n;
+            }
+        }
+    }
     return 0;
 }
 
-static bool xb_send(void *ctx, u8 op, u32 id, const void *body, u16 len)
+static int xs_complete(void)
 {
-    (void)ctx;
-    if (link_send(op, 0, 0, 0, id, body, len)) return true;
-    xb.refused = 1;
-    return false;
+    return xs.state == XS_RUN && (xs.done == xs.want ||
+           (xs.kind != XS_FILE_W && xs.pos_app >= xs.end));
 }
 
-static bool xb_ack(void *ctx, u32 id, const struct bulk_ack *ack)
+i32 link_xs_poll(u32 *done, struct link_xs_info *info)
 {
-    return xb.tx_ok && xb_send(ctx, LINK_OP_BULK_ACK, id, ack, sizeof(*ack));
+    if (xs.state == XS_IDLE) return xs.status ? xs.status : OS32_ERR_INVAL;
+    if (!xs_complete()) return OS32_ERR_AGAIN;
+    if (done) *done = xs.done;
+    if (info) *info = (struct link_xs_info){ xs.size_lo, xs.size_hi,
+                                            xs.mtime_lo, xs.mtime_hi, xs.opened };
+    return 0;
 }
 
-static bool xb_read(void *ctx, u32 offset, u8 *dst, u16 len)
+static void xs_receive(u8 op, u8 flags, u32 rid, u32 seq, u32 ack, const u8 *pl, u16 len)
 {
-    (void)ctx;
-    kmemcpy(dst, xb.buf + (offset - xb.offset), len);
-    return true;
-}
-
-static void xb_tx_result(void)
-{
-    if (xb.tx.state == BULK_DONE || xb.tx.state == BULK_FAILED) {
-        xb.done = xb.tx.written_bytes;
-        xb_end(xb.tx.state == BULK_DONE ? 0 : xb.tx.status ? xb.tx.status : OS32_ERR_IO);
-    }
-}
-
-static void link_bulk_opened(struct link_handle *e, const u8 *pl, u16 len)
-{
-    if (xb.phase != XB_OPEN || e != &link_h[xb.h]) return;
-    link_host_progress(xb.h);
-    xb.phase = XB_RUN;
-    if (xb.write) {
-        xb.tx.capacity = xb.slots;
-        xb.tx.send = xb_send;
-        xb.tx.read = xb_read;
-        xb.tx.offset = xb.offset;
-        xb.tx.size = xb.size;
-        bulk_tx_opened(&xb.tx, (const void *)pl, xb_now);
-        xb_tx_result();
-        return;
-    }
-    struct bulk_rx_io io = {
-        .capacity = xb.slots, .save = xb_save, .ack = xb_ack
-    };
-    int rc = bulk_rx_opened(&xb.rx, &io, xb.offset, pl, len);
-    if (rc || xb.rx.state == BULK_RX_DONE) xb_end(rc);
-}
-
-static void link_bulk_rx(u8 op, u32 id, const u8 *pl, u16 len)
-{
-    if (!link_bulk_live() || xb.phase == XB_OPEN) return;
-    struct bulk_rx *rx = &xb.rx;
-    if (xb.write) {
-        struct bulk_tx *tx = &xb.tx;
-        if (op == LINK_OP_BULK_ACK) {
-            u32 base = tx->base, recv = tx->recv_bits, done = tx->done_bits;
-            if (bulk_tx_ack(tx, id, (const void *)pl, xb_now) &&
-                (base != tx->base || recv != tx->recv_bits || done != tx->done_bits))
-                link_host_progress(xb.h);
-        } else if (op == LINK_OP_CLOSED && bulk_tx_closed(tx, id, (const void *)pl)) {
-            link_host_progress(xb.h);
-            xb_tx_result();
+    if (xs.state == XS_IDLE || rid != xs.rid) return;
+    if (op == LINK_OP_S_OPENED) {
+        const struct xs_opened *o = (const void *)pl;
+        i32 status = le32_rd(o->status);
+        if (status < 0) {
+            if (status == OS32_ERR_STALE && xs.buf && !xs.reopened) {
+                xs.reopened = 1;
+                xs.oflags = 0;
+                xs_open(xs.kind == XS_FILE_W ? xs.pos_rx : xs.pos_app);
+            } else {
+                xs.state = XS_IDLE;
+                xs.status = status;
+            }
+        } else if (xs.state == XS_OPENING) {
+            xs.opened = 1;
+            xs.size_lo = le32_rd(o->size_lo);
+            xs.size_hi = le32_rd(o->size_hi);
+            xs.mtime_lo = le32_rd(o->mtime_lo);
+            xs.mtime_hi = le32_rd(o->mtime_hi);
+            xs.end = xs.shift ? (xs.size_hi << 23) | (xs.size_lo >> 9) :
+                     xs.size_hi ? U32_MAX : xs.size_lo;
+            if (xs.kind == XS_FILE_W) xs.grant = ack;
+            xs.state = XS_RUN;
+            xs_progress();
         }
         return;
     }
-    if (id != rx->id) return;
-    if (op == LINK_OP_BULK_DATA) {
-        u32 base = rx->base, bits = rx->recv_bits;
-        if (!bulk_rx_data(rx, id, pl, len, xb_now)) return;
-        if (base != rx->base || bits != rx->recv_bits) link_host_progress(xb.h);
-    } else if (op == LINK_OP_PROBE) {
-        bulk_rx_probe(rx, id, xb_now);
-    } else if (op == LINK_OP_BULK_ACK) {
-        const struct bulk_ack *ack = (const void *)pl;
-        i32 status = (i32)le32_rd(ack->status);
-        if (status < 0) xb_end(status);
-    } else if (op == LINK_OP_CLOSED && xb.phase == XB_CLOSE) {
-        link_host_progress(xb.h);
-        xb_end((i32)le32_rd(pl));
+    if (xs.state != XS_RUN) return;
+    if (xs.kind == XS_FILE_W) {
+        if (op != LINK_OP_S_WANT || ack < xs.pos_rx) return;
+        if (ack > xs.pos_rx) {
+            xs.done += ack - xs.pos_rx;
+            xs.pos_rx = ack;
+            if (xs.pos_app < ack) xs.pos_app = ack;
+            xs_progress();
+        }
+        if (le32_rd(pl) > xs.grant) xs.grant = le32_rd(pl);
+        if (flags & XS_F_RESTART) xs.pos_app = ack;
+    } else if (op == LINK_OP_S_DATA) {
+        if (seq < xs.pos_rx) return;
+        if (seq > xs.pos_rx) {
+            if (!xs.hole_sent) xs.pending = 1;
+            return;
+        }
+        xs_progress();
+        xs.pos_rx += len >> xs.shift;
+        if (len < XS_DATA_BYTES) xs.end = xs.pos_rx;
+        u32 n = xs_deliver(pl, len);
+        u32 tail = (xs.pf_head + xs.pf_len) % XS_PF_BYTES;
+        u32 first = xs_min(len - n, XS_PF_BYTES - tail);
+        kmemcpy(xs.pf + tail, pl + n, first);
+        kmemcpy(xs.pf, pl + n + first, len - n - first);
+        xs.pf_len += len - n;
     }
 }
 
-/* One send per bulk turn. An outstanding final ACK takes priority over CLOSE. */
+/* One attempt per turn. A refused frame remains pending. */
 static int link_bulk_one(void)
 {
-    xb.refused = 0;
-    if (!link_bulk_live()) return 0;
-    struct bulk_rx *rx = &xb.rx;
-    if (xb.phase == XB_OPEN || (xb.phase == XB_CLOSE && !rx->pending)) {
-        if ((i32)(xb_now - xb.due_us) < 0) return 0;
-        struct bulk_close close = {0};
-        bool sent = xb.phase == XB_OPEN
-            ? xb_send(0, LINK_OP_OPEN, xb.rid, xb.open, xb.open_len)
-            : xb_send(0, LINK_OP_CLOSE, rx->id, &close, sizeof(close));
-        if (!sent) return -1;
-        xb.due_us = xb_now + LINK_BULK_RTO_US;
-        return 1;
+    if (xs.state == XS_IDLE) return 0;
+    int write = xs.kind == XS_FILE_W;
+    if (xs.state == XS_RUN && !write && !xs.pending && xs.grant >= xs.end && xs_complete())
+        return 0;
+    if (!xs_complete() && (i32)(xs_now() - xs.due_us) >= 0) {
+        if (++xs.tries == 5) { link_resync(); return 0; }
+        xs.rto_us *= 2;
+        xs.due_us = xs_now() + xs.rto_us;
+        if (xs.state == XS_RUN && write) xs.pos_app = xs.pos_rx;
+        else xs.pending = 1;
     }
-    if (xb.write) {
-        bool sent = bulk_tx_step(&xb.tx, xb_now);
-        xb_tx_result();
-        return xb.refused ? -1 : sent;
+    if (xs.state == XS_OPENING) {
+        if (!xs.pending) return 0;
+        u8 body[257] = { xs.kind, xs.oflags };
+        kmemcpy(body + 2, xs.name, xs.name_len);
+        u32 grant = write ? 0 : xs_limit();
+        if (!link_send(LINK_OP_S_OPEN, 0, xs.pos_app, grant, xs.rid,
+                       body, xs.name_len + 2)) return -1;
+        xs.grant = grant;
+        xs.pending = 0;
+    } else if (write) {
+        u32 offset = xs.done + xs.pos_app - xs.pos_rx;
+        if (offset >= xs.want || xs.pos_app >= xs.grant) return 0;
+        u32 n = xs_min(XS_DATA_BYTES, xs_min(xs.want - offset, xs.grant - xs.pos_app));
+        u8 flags = offset + n == xs.want ? XS_F_PUSH : 0;
+        if (!link_send(LINK_OP_S_DATA, flags, xs.pos_app, 0, xs.rid,
+                       xs.buf + offset, n)) return -1;
+        xs.pos_app += n;
+    } else {
+        u32 limit = xs_limit();
+        if (!xs.pending) {
+            if (limit == xs.grant) return 0;
+            int stalled = !xs_complete() && xs.grant == xs.pos_rx;
+            if (!stalled && limit != xs.end &&
+                limit - xs.grant < (4 * XS_DATA_BYTES >> xs.shift)) return 0;
+        }
+        u8 body[4];
+        le32_wr(body, limit);
+        if (!link_send(LINK_OP_S_WANT, xs.pending ? XS_F_RESTART : 0,
+                       0, xs.pos_rx, xs.rid, body, sizeof(body))) return -1;
+        xs.grant = limit;
+        if (xs.pending) xs.hole_sent = 1;
+        xs.pending = 0;
     }
-    bool pending = rx->pending;
-    xb.tx_ok = 1;
-    bulk_rx_step(rx, xb_now);
-    xb.tx_ok = 0;
-    if (rx->state == BULK_RX_DONE && !rx->pending) {
-        xb.phase = XB_CLOSE;
-        xb.due_us = xb_now;
-    }
-    return xb.refused ? -1 : pending && !rx->pending;
+    return 1;
 }

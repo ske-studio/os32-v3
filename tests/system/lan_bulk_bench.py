@@ -11,7 +11,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.support.media import Failure, main
-from tools.lan_bulk_bench import FIELDS, PROBE, drive_stimuli, latency, rows, write_group
+from tools.lan_bulk_bench import FIELDS, drive_stimuli, latency, rows, write_group
 
 from tools import lan_bulk_bench as bench
 from tools.host_rshell import Operator
@@ -105,17 +105,16 @@ def verify(config):
                 raise Failure("benchmark command mismatch")
             records = list(csv.DictReader(path.read_text().splitlines()))
             if (rc or [r["kind"] for r in records] != ["trial", "median", "p95", "max", "min"]
-                    or records[1]["elapsed_us"] != "123"
-                    or any(r[k] for r in records for k in ("tick_hz", "probe_elapsed_us", *PROBE[1:]))):
+                    or records[1]["elapsed_us"] != "123"):
                 raise Failure("non-debug CSV mismatch")
             for result, expected_result in ((3, "3"), (0, "-1")):
-                failed = output.replace("result=0", f"result={result}") + "READ=1 elapsed_us="
+                failed = output.replace("result=0", f"result={result}")
                 with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 1, failed)):
                     rc = bench.main(["--mode", "baseline", "--machine", machine, "--nic", "nic",
                                      "--sha", "abc", "--repeat", "1", "--timeout", "42", "--csv", str(path), *options])
                 records = list(csv.DictReader(path.read_text().splitlines()))
                 if (rc != 1 or len(records) != 1 or records[0]["kind"] != "trial"
-                        or records[0]["result"] != expected_result or records[0]["probe_elapsed_us"]):
+                        or records[0]["result"] != expected_result):
                     raise Failure("failed command result mismatch")
         for verdict in ("pass", "fail", "indeterminate"):
             sample = dict(result=0, elapsed_us=1, payload_Bps=0, bytes=0, latency_verdict=verdict)
@@ -147,12 +146,7 @@ def verify(config):
             or f" Bps={sample['payload_Bps']}" not in printed):
         raise Failure("guest line mismatch")
     text = (FIX / "read.txt").read_text()
-    read_line = "READ=1 " + " ".join(f"{name}={i}" for i, name in enumerate(PROBE, 21))
-    text = "tick_hz=100000000\n" + text.replace("\n", "\n" + read_line + "\n", 1)
     trials = rows(text, 4, "read", 100)
-    if (trials[0]["tick_hz"] != 100000000 or trials[0]["probe_elapsed_us"] != 21 or
-            trials[0]["fg_us"] != 33 or "fg_us" in trials[1]):
-        raise Failure("READ sample mapping mismatch")
     output = io.StringIO()
     writer = csv.DictWriter(output, FIELDS)
     writer.writeheader()

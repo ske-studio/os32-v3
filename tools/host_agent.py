@@ -23,7 +23,6 @@ v1 (16B ヘッダ・Stop-and-Wait・セッション無し) を置き換える。
   python3 tools/host_agent.py --unix /tmp/os32.sock --state-dir /tmp/st --quiet
   sudo python3 tools/host_agent.py --iface enp3s0 --mac "$(cat /sys/class/net/enp3s0/address)"
 """
-from collections import deque
 import argparse
 import base64
 import binascii
@@ -44,9 +43,9 @@ import time
 
 import host_bulk as bulk
 from host_bulk_io import BulkIO
-import host_fs_meta
 import host_linux
 import host_midi
+from host_image import open_image
 from host_sfs_link import SfsLink, MAX_FRAME as SFS_MAX_FRAME
 from host_sfs_link import MARK as SFS_MARK
 from host_notify import Notify, new_generation
@@ -107,12 +106,9 @@ STREAM_PLEN = 512       # 本文ストリームの 1 フレームあたりのバ
 
 # op ごとの payload 長 (min, max)。一致しないフレームは捨てる (v2 パーサの検査)
 BULK_PAYLEN = {
-    bulk.OPEN: (bulk.OPEN_BODY.size + 1, bulk.OPEN_BODY.size + 255),
-    bulk.DATA: (bulk.DATA_BODY.size, bulk.DATA_BODY.size),
-    bulk.ACK: (bulk.ACK_BODY.size, bulk.ACK_BODY.size),
-    bulk.CLOSE: (4, 4),
-    bulk.PROBE: (4, 4),
-    bulk.FS_META: (host_fs_meta.HEADER.size, LINK_MAX_PAYLOAD),
+    bulk.S_OPEN: (3, 257),
+    bulk.S_DATA: (0, bulk.BLOCK),
+    bulk.S_WANT: (4, 4),
 }
 PAYLEN = {
     **BULK_PAYLEN,
@@ -467,9 +463,8 @@ class HostAgent:
         self.file_root = file_root
         self.iso = iso
         self.allow_write = allow_write
-        self.bulk = self.bulk_io = None
-        self.bulk_tx = deque()
-        self.draining = []
+        self.bulk = None
+        self.bulk_tx = []
         self.sfs_link = None
         self._sfs_generation = None
         # ---- N2: PRINT / CLIP サービスの設定 ----
@@ -578,10 +573,10 @@ class HostAgent:
             return
 
         if op in BULK_PAYLEN:
-            if flags or seq or ack or not rid:
+            if not rid:
                 self.counts["dropped"] += 1
                 return
-            self._on_bulk(op, rid, payload)
+            self._on_bulk(op, flags, rid, seq, ack, payload)
         elif op == OP_REQUEST:
             self.counts["request"] += 1
             self._on_request(rid, seq, payload, out)
@@ -593,8 +588,6 @@ class HostAgent:
             self._on_status(rid, out)
         elif op == OP_RELEASE:
             self.counts["release"] += 1
-            if self.bulk:
-                self.bulk.release(rid)
             self._on_release(rid, out)
         elif op == OP_WINDOW:
             self.counts["window"] += 1
@@ -1234,84 +1227,42 @@ class HostAgent:
         else:
             self._answer(rid, ent, HTTP_NOT_IMPL, b"", None, out)  # PUT ほか (B6)
 
-    def _queue_bulk(self, op, rid, body):
-        self.bulk_tx.append(self.build(self.peer, op, rid=rid, payload=body))
-        return True
+    def _queue_bulk(self, op, flags, rid, seq, ack, body):
+        self.bulk_tx.append(self.build(self.peer, op, flags, seq, ack, rid, body))
 
-    def _on_bulk(self, op, rid, payload):
+    def _on_bulk(self, op, flags, rid, seq, ack, payload):
         if self.bulk is None:
-            if op not in (bulk.OPEN, bulk.FS_META):
+            if op != bulk.S_OPEN:
                 return
+            self.bulk = bulk.StreamLedger(BulkIO(None), self.now, self._queue_bulk,
+                                          lambda alias: open_image(self.iso, alias))
+        if self.bulk.io.fs is None and self.file_root is not None:
             try:
-                fs = self._sfs_backend().fs if self.file_root is not None else None
+                self.bulk.io.fs = self._sfs_backend().fs
             except (ValueError, OSError):
-                fs = None
-            if fs is None or not fs.secure:
-                nosys = -10  # OS32_ERR_NOSYS
-                if op == bulk.OPEN:
-                    self._queue_bulk(bulk.OPENED, rid, bulk.opened(nosys))
-                else:
-                    self._queue_bulk(bulk.FS_RESULT, rid, bulk.RESULT_BODY.pack(nosys, 0, 0, 0))
-                return
-            if self.bulk_io is None:
-                self.bulk_io = BulkIO(fs)
-            self.bulk = bulk.BulkLedger(
-                self.sess, self.epoch, self.peer, self.bulk_io,
-                lambda: int(self.now() * 1_000_000), self._queue_bulk,
-                meta=lambda body: host_fs_meta.execute_meta(fs, self.host_generation, body))
-        self.bulk.receive(self.sess, self.epoch, self.peer, op, rid, payload)
+                pass  # the root may appear later
+        self.bulk.receive(op, flags, rid, seq, ack, payload)
 
     def _retire_bulk(self):
         self.bulk_tx.clear()
         if self.bulk:
             self.bulk.retire()
-            self.draining.append(self.bulk)
             self.bulk = None
 
-    def _drain_bulk(self):
-        for ledger in self.draining:
-            ledger.poll()
-        self.draining = [ledger for ledger in self.draining if ledger.active]
-
-    def _finish_bulk(self):
-        self._retire_bulk()
-        while self.draining:
-            self._drain_bulk()
-            for ledger in self.draining:
-                ledger.active.future.result()
-
     def close_files(self):
-        self._finish_bulk()
-        if self.bulk_io:
-            self.bulk_io.shutdown()
-            self.bulk_io = None
+        self._retire_bulk()
         link = self.sfs_link
         if link:
-            link.adapter.image.close_session(link.server.sid)
-            link.raw.image.close_session(link.raw.server.sid)
             link.fs.close()
 
     def bulk_timeout(self):
-        if self.bulk_tx:
-            return 0
-        e = self.bulk and self.bulk.active
-        if e:
-            if e.future and e.future.done():
-                return 0
-            if not e.future and e.state == "ACTIVE" and not e.direction and e.next_frame < e.grant:
-                return 0
-            if e.ack_due is not None:
-                return max(0, e.ack_due / 1_000_000 - self.now())
-        return TICK_INTERVAL
+        return 0 if self.bulk and self.bulk.busy() else TICK_INTERVAL
 
     def _sfs_backend(self):
         # Link rid/session changes must not erase the SFS sid/seq replay cache.
         if self.sfs_link is None or self._sfs_generation != self.host_generation:
-            if self.sfs_link is not None:
-                self.sfs_link.adapter.image.close_session(self.sfs_link.server.sid)
-                self.sfs_link.raw.image.close_session(self.sfs_link.raw.server.sid)
             self.sfs_link = SfsLink(self.file_root, allow_write=self.allow_write,
-                                    peer=self.configured_peer, iso=self.iso)
+                                    peer=self.configured_peer)
             self._sfs_generation = self.host_generation
         return self.sfs_link
 
@@ -1401,13 +1352,11 @@ class HostAgent:
                     closer()                             # nb1: 完了経路でも fd を閉じる
             self._answer(rid, ent, status, body, None, out)
 
-        self._drain_bulk()
-        for _ in range(BULK_TURN_FRAMES):
-            if self.bulk:
-                self.bulk.poll()
-            if not self.bulk_tx:
-                break
-            self._send(out, self.bulk_tx.popleft())
+        if self.bulk:
+            self.bulk.poll(BULK_TURN_FRAMES)
+        for frame in self.bulk_tx:
+            self._send(out, frame)
+        self.bulk_tx.clear()
 
     def _print_failed(self, ent, message):
         job = self.jobs.get(ent.get("print_job"))
@@ -1991,15 +1940,11 @@ def serve(args, agent):
                 # 拾える (往復 3 B-1)。読めるものが無ければ tick だけ回す。
                 try:
                     inputs = [stream.sock] + agent.operator_socket.fileno_list()
-                    if agent.bulk_io:
-                        inputs.append(agent.bulk_io.ready)
                     ready, _, _ = select.select(inputs, [], [], agent.bulk_timeout())
                 except OSError as e:
                     raise ConnectionError(str(e))
                 for fd in ready:
-                    if agent.bulk_io and fd == agent.bulk_io.ready:
-                        os.read(fd, 4096)
-                    elif fd == stream.sock:
+                    if fd == stream.sock:
                         for frame in stream.recv_frames():
                             agent.handle(frame, stream, pcap)
                     else:
@@ -2007,7 +1952,7 @@ def serve(args, agent):
                 agent.tick(stream)
                 agent.operator_socket.poll(time.monotonic())
         except ConnectionError as e:
-            agent._finish_bulk()
+            agent._retire_bulk()
             agent.midi.close()
             if agent.midi.control:
                 agent.cand = None

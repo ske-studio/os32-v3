@@ -261,9 +261,6 @@ $(error duplicate source owner)
 endif
 LANSTIM := $(or $(filter x86-1,$(ARCH)-$(TICK_PROBE_BUILD)),$(filter ppc-1-1,$(ARCH)-$(INPUT_MEASURE_DIAG_BUILD)-$(FEATURE_KDEBUG)))
 SHELL_SRC := $(filter-out $(if $(LANSTIM),,userland/shell/lanbench_session.c),$(wildcard userland/shell/*.c))
-ifneq ($(LANSTIM),)
-C_FEATURES += sys/kern/kdebug/bulk_probe.c
-endif
 C_DIAGNOSTICS = $(DIAGNOSTIC_SPLASH_DIAG_BUILD) $(DIAGNOSTIC_SPLASH_OBS_BUILD) $(DIAGNOSTIC_PCM_E4_DIAG_BUILD) $(DIAGNOSTIC_TICK_PROBE_BUILD) $(DIAGNOSTIC_SND_GAP_BUILD)
 ifeq ($(SND_GAP_BUILD),1)
 ifneq ($(ARCH)-$(PLATFORM)-$(FEATURE_KDEBUG)-$(FEATURE_PCM),x86-pc98-1-1)

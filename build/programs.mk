@@ -256,6 +256,10 @@ $(SH_OBJDIR)/main.o:      userland/shell/sh_exec.inc userland/shell/sh_policy.in
 include build/messages.mk
 $(addprefix userland/shell/,$(SHELL_MSG_OBJ)) $(addprefix $(SH_OBJDIR)/,$(SHELL_MSG_OBJ)): $(MSG_HEADERS) userland/lib/msg/os32_msg.h
 $(addprefix userland/shell/,$(SHELL_MSG_OBJ)) $(addprefix $(SH_OBJDIR)/,$(SHELL_MSG_OBJ)): private PROGRAM_FLAGS += -Ibuild/out/gen/i18n
+ifneq ($(LANSTIM),)
+$(RESIDENT_OUT)/shell/rshell.o: $(MSG_HEADERS) userland/lib/msg/os32_msg.h
+$(RESIDENT_OUT)/shell/rshell.o: private PROGRAM_FLAGS += -Ibuild/out/gen/i18n
+endif
 
 userland/sh.elf: sdk/link/app.ld $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(FILER_DRAW_OBJ) $(LIBMSG_OBJ)
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(LGRP_BEG) $(FILER_DRAW_OBJ) -los32save $(LIBMSG_OBJ) $(LGRP_END) -lc -lgcc

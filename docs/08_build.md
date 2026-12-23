@@ -233,7 +233,7 @@ os32-v3/
 │   ├── input/      入力方針・コンテキスト・キーマップ
 │   ├── kapi/       KernelAPI の実装
 │   ├── kern/       起動 (init/)、メモリ (mm/)、実行 (exec/)、割り込み、コンソール、FEP
-│   ├── net/        ネットワークの共通層 (link と一括転送の bulk_rx.c・bulk_tx.c)
+│   ├── net/        ネットワークの共通層 (link と一括転送の link_bulk.inc)
 │   └── platform/   機種依存の実装 (pc98/、powermac/)。PC-98 の V86 モニタは pc98/legacy/
 ├── lib/            汎用ライブラリ (utf8, path, sqlite3, zlib, microtar 等。vendor したものは各ディレクトリの README.OS32 が出所とライセンスの正典)
 ├── userland/       ユーザー空間 (shell/, gshell/ (GUI シェル, Rust), cmds/, system/, tests/, rust/ (libos32gui 等), lib/)
@@ -515,9 +515,17 @@ NP21/W の停止が要る ([D1])。停止できるならこちらで一式を入
 
 #### LAN 配信の起動
 
-ゲストより先にホストの道具を更新する。PC-98 では `sfs lan peer <相手のMAC>` と `sfs lan on` を設定する。次の起動から /host は常に見え、`ls /host` や `hsync -n boot` を直接使える。on 直後のシリアル経由の `sfs run` でも常駐を始める。`sfs lan off` でシリアルに戻すには再起動する。ネット CD 用 FD では netcd.cfg が優先される。
+PC-98・PowerMac とも、流れの形式を切り替える時は次の順で更新する。
 
-- サービス運用では `tools/systemd/update_host_agent.sh <instance> <commit>` で道具を先に更新する。公開する成果物を替えるには `/etc/os32/host-agent/<instance>.json` の `root` を新しい成果物の hostdrv の絶対パスに替え、`sudo systemctl restart os32-host-agent@<instance>.service`。root は `os32-host` が読めるディレクトリにする ([README](../tools/systemd/README.md) の setfacl)。開けない時は `raw SFS: …` が `journalctl -u os32-host-agent@<instance>.service` に出て、実機からは応答なしに見える。
+1. ホストの道具はそのまま、公開先 root だけを新しい成果物に替える。
+2. 旧い像で `sfs run hsync boot` を実行し、`reboot` 後に `ver` を確認する。
+3. ホストの道具を同じ版に替える。`sfs run hsync` → `sfs run hsync sys` → `reboot` → `ver` の順で残りを更新する。
+
+戻す時も現在の道具で旧い成果物から boot を同期し、再起動後に道具を戻して残りを同期する。版が混在する間は一覧と rshell は使えるが、LAN のファイル転送と CD は使えない。救済 FD の生の SFS はどちらの道具でも使える。
+
+PC-98 では `sfs lan peer <相手のMAC>` と `sfs lan on` を設定する。次の起動から /host は常に見え、`ls /host` や `hsync -n boot` を直接使える。on 直後のシリアル経由の `sfs run` でも常駐を始める。`sfs lan off` でシリアルに戻すには再起動する。ネット CD 用 FD では netcd.cfg が優先される。
+
+- サービス運用では `tools/systemd/update_host_agent.sh <instance> <commit>` で再起動後に道具を更新する。公開する成果物を替えるには `/etc/os32/host-agent/<instance>.json` の `root` を新しい成果物の hostdrv の絶対パスに替え、`sudo systemctl restart os32-host-agent@<instance>.service`。root は `os32-host` が読めるディレクトリにする ([README](../tools/systemd/README.md) の setfacl)。開けない時は `raw SFS: …` が `journalctl -u os32-host-agent@<instance>.service` に出て、実機からは応答なしに見える。
 - 手動起動は `sudo systemctl stop os32-host-agent@<instance>.service` の後に `sudo python3 tools/host_agent_service.py --config <設定> --root <成果物>/hostdrv`。サービスが動いたままでは NIC のロックで断られる。以下の `$CONFIG` はこの設定ファイルのパス。ネット CD の FD 起動では末尾に `--iso /path/os32.iso` を付ける (alias は `install`)。
 
 設定がない時の最小例。iface はノートの NIC、peer はゲストの MAC に合わせ、root と state-dir は実際のディレクトリに替える。既定は読み取り専用。導入と権限は [systemd の手順](../tools/systemd/README.md) を参照。

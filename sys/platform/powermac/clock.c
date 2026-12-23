@@ -136,8 +136,3 @@ void pm_io_clock_install(void)
 {
     if (io_clock.source) io_clock_set_ops(&pm_io_clock_ops);
 }
-
-#ifdef LANBENCH_MEASURE
-unsigned long long platform_bench_ticks(void) { return read_tb(); }
-u32 platform_bench_hz(void) { return clock_state.counter_hz; }
-#endif

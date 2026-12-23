@@ -1,4 +1,4 @@
-/* LAN_BULK_DESIGN 欠けの補い 5. One command per foreground turn. */
+/* LAN_STREAM_DESIGN §2. One command per foreground turn. */
 #include "sys/net/link.c"
 #include "io.h"
 
@@ -28,7 +28,8 @@ int net_rx_take(u16 protocol, void *out, u32 cap, u32 *len)
     queued = 0;
     return 0;
 }
-u32 net_rx_credit_bytes(void) { return 0; }
+u8 net_rx_fixed_frames(void) { return 1; }
+u32 net_rx_credit_bytes(void) { return 19 * ETH_FRAME_MAX; }
 int net_mac(u8 out[6]) { kmemcpy(out, local, 6); return 0; }
 int host_mailbox_put(u32 gen, u16 svc, u16 kind, const void *p, u16 n, int alive) { return 0; }
 
@@ -49,15 +50,15 @@ int net_tx(const void *p, u32 len)
 {
     const u8 *h = (const u8 *)p + ETH_HLEN;
     unsigned op = h[LINK_OFF_OP];
-    if (op == LINK_OP_BULK_ACK && !xb.tx_ok) op = U32_MAX;
     if (refuse) { refuse--; return OS32_ERR_AGAIN; }
-    u32 msg[] = { op, le_read32(h + LINK_OFF_RID), le_read16(h + LINK_OFF_LENGTH) };
+    u32 msg[] = { op, le_read32(h + LINK_OFF_RID), le_read16(h + LINK_OFF_LENGTH),
+                  h[LINK_OFF_FLAGS], le_read32(h + LINK_OFF_SEQ), le_read32(h + LINK_OFF_ACK) };
     transfer(1, msg, sizeof(msg));
     transfer(1, (u8 *)h + LINK_HDR_LEN, msg[2]);
     return 0;
 }
 
-static void enqueue(u32 op, u32 id, u32 len)
+static void __attribute__((unused)) enqueue(u32 op, u32 id, u32 len)
 {
     u8 *h = frame + ETH_HLEN;
     kmemcpy(frame, local, 6);
@@ -65,6 +66,11 @@ static void enqueue(u32 op, u32 id, u32 len)
     frame[ETH_TYPE_OFF] = LINK_ETHERTYPE >> 8;
     frame[ETH_TYPE_OFF + 1] = LINK_ETHERTYPE & 255;
     h[LINK_OFF_OP] = op;
+    u32 fields[3];
+    transfer(0, fields, sizeof(fields));
+    h[LINK_OFF_FLAGS] = fields[0];
+    le_write32(h + LINK_OFF_SEQ, fields[1]);
+    le_write32(h + LINK_OFF_ACK, fields[2]);
     le_write16(h + LINK_OFF_SESS, link_sess);
     le_write16(h + LINK_OFF_EPOCH, link_epoch);
     le_write32(h + LINK_OFF_RID, id);
@@ -84,29 +90,34 @@ void _start(void)
     link_epoch = 7;
     link_hs_due = 0;
     kmemcpy(link_peer_mac, peer, 6);
-    int h = -1, other = -1;
     for (;;) {
         u32 in[6];
         transfer(0, in, sizeof(in));
         u32 cmd = in[0], a = in[3], b = in[4], c = in[5];
         us = in[1];
         refuse = in[2];
-        int step = -1;
+        int rc = 0, step = 0;
         if (cmd == 's') {
-            if (a) for (u32 i = 0; i < c; i++) buf[i] = i % 251;
-            struct link_bulk_req q = { a, a, 1, "x", buf, b, c };
-            h = link_bulk_start(&q);
-        } else if (cmd == 'c') link_host_close(h, 0);
-        else if (cmd == 'r') link_resync();
-        else if (cmd == 'o') other = link_host_open("READ", 4, 1);
+            if (a == XS_FILE_W) for (u32 i = 0; i < c; i++) buf[i] = i % 251;
+            struct link_xs_req q = { a, in[2], 0, 1, "x", b, buf, c };
+            refuse = 0;
+            rc = link_xs_begin(&q);
+        } else if (cmd == 'c') link_xs_end();
+        else if (cmd == 'i') {
+            link_init(local);
+            link_state = LINK_S_UP;
+            link_sess = 5;
+            link_epoch = 1;
+            link_hs_due = 0;
+            kmemcpy(link_peer_mac, peer, 6);
+        } else if (cmd == 'r') link_resync();
         else {
             if (a) enqueue(a, b, c);
             step = link_dispatch_fg(1);
         }
-        u32 done = U32_MAX;
-        int rc = link_bulk_poll(h, &done);
-        u32 result[] = { 0, h, step, rc, done, link_next_rid,
-                         other < 0 ? 0 : link_h[other].last_rx_tick };
+        u32 done = 0;
+        if (!rc) rc = link_xs_poll(&done, 0);
+        u32 result[] = { 0, rc, done, xs.rid, step, xs.grant };
         transfer(1, result, sizeof(result));
         if (!rc) transfer(1, buf, done);
     }

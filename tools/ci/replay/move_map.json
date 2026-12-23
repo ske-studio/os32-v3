@@ -2196,14 +2196,6 @@
     "to": "sys/fs/serialfs/serialfs_session.c"
   },
   {
-    "from": "fs/serialfs/sfs_block.c",
-    "to": "sys/fs/serialfs/sfs_block.c"
-  },
-  {
-    "from": "fs/serialfs/sfs_block.h",
-    "to": "sys/fs/serialfs/sfs_block.h"
-  },
-  {
     "from": "fs/serialfs/sfs_client.c",
     "to": "sys/fs/serialfs/sfs_client.c"
   },

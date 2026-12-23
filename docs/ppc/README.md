@@ -9,9 +9,9 @@ OS32 がどの機能をどう使うかの設計決定は `docs/decisions/ppc/`�
 
 ## LAN の準備
 
-PowerMac の /host の読み書きには、段 4b 以降の host_agent が要る。ホストの道具を先に更新する
-([手順](../08_build.md#lan-配信の起動))。古い host_agent のままだと、`ls` は通り、読み書きだけが約 1 秒で
-`Host is down` か `read failed` になる。
+PowerMac の /host の読み書きには、像と同じ通信の形の host_agent が要る。更新は、公開する root だけを替えて旧い像で
+`hsync boot` → 再起動 → ホストの道具 → 残り、の順 ([手順](../08_build.md#lan-配信の起動))。組が合わないと、`ls` は通り、
+読み書きだけが `Host is down` か `read failed` になる。
 
 ## 読む順
 

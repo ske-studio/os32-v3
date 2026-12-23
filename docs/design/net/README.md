@@ -17,7 +17,7 @@ LAN の /host と netcd は両機種で link を通り、host_agent が受ける
 | 共用の NIC | `sys/net/nic.c`・`sys/net/nic_rx.c` | — | 先頭 3 バイト `05 53 46` で SFS、他は link | [nic](nic.md) |
 | link | `sys/net/link.c`・`sys/net/link_host_api.inc` | `tools/host_agent.py` | TIME・CLIP・PRINT・GET (`os32.http`)・LIST | [link_host_api](link_host_api.md)・[tools/host_agent](../tools/host_agent.md)・[tools/host_services](../tools/host_services.md) |
 | 知らせ | `sys/net/link_notify.c`・`sys/net/host_mailbox.c` | `tools/host_notify.py` | NOTIFY・ALIVE | [link_notify](link_notify.md)・[host_mailbox](host_mailbox.md)・[tools/host_notify](../tools/host_notify.md) |
-| LAN 版 SFS | `fs/serialfs/` (常駐の /host)・`sys/dev/block/netcd.c` | `tools/host_agent.py` | /host のファイル (パス + offset)・仮想 CD のブロック | [serialfs_persistent](../fs/serialfs/serialfs_persistent.md)・[sfs_block](../fs/serialfs/sfs_block.md)・[netcd](../drivers/block/netcd.md)・[tools/host_agent](../tools/host_agent.md) |
+| LAN 版 SFS | `fs/serialfs/` (常駐の /host)・`sys/dev/block/netcd.c` | `tools/host_agent.py` | /host のファイル (パス + offset)・仮想 CD のブロック | [serialfs_persistent](../fs/serialfs/serialfs_persistent.md)・[netcd](../drivers/block/netcd.md)・[tools/host_agent](../tools/host_agent.md) |
 | SDK | `userland/lib/host/` | — | `host_call`・LIST の名前の解決 | [host_call](../userland/lib/host/host_call.md) |
 
 ### 共通の決まり
@@ -66,8 +66,7 @@ python3 tools/lan_bulk_bench.py --mode legacy --machine pc98 --nic lgy98 --sha "
 を一行で受け取り、転送には LAN を使う。LAN の rshell で `sfs run` を使うには常駐の /host が要る。
 ゲストで `sfs lan on` を実行し、ホストでは `sudo python3 tools/host_agent_service.py --config <設定> --root /srv/os32 --allow-write lanwrite.dat`
 を起動する (`--root` は `--host-root` と同じディレクトリ)。
-非転送時は `--mode baseline` を使う。KDEBUG 無効時も個票と集計が出て、時計周波数と
-内部観測の欄は空になる。
+非転送時は `--mode baseline` を使う。KDEBUG の設定にかかわらず転送量と時間、速さの個票と集計が出る。
 速さ (payload_Bps) は `transfer_us` で計算する。これは開いてから閉じるまでの `elapsed_us` から、読んだ中身の CRC と
 照合の時間 `check_us` を引いた値 (ユーザー決定 2026-12-23)。照合は毎回する。読みは、全部をメモリに読み終えてから 1 回だけ照合する。塊ごとに照合すると、その間に進んだ先読みで実際より速く見えるため (2026-12-23)。`--stim` は今も塊ごとに照合する。この形の前の像の `transfer_us` とは直に比べない。`check_us` が空の行は速さに CRC の時間が
 入っている (古い像と `--stim` の測定。CRC は Ra266 の `lanbench micro` で 4 MiB につき約 0.22 秒)。入力と表示の遅延は[測定像の手順](../kdebug/kdebug_module.md#lan-の転送中の応答を測る)に従う。

@@ -606,9 +606,6 @@ typedef struct {
  * ために先に置く。並びを変えない (1064 バイト)。 */
 #define KDEBUG_OP_PEEK            1
 #define KDEBUG_OP_PEEK_LAN_PROBE  2
-#define LANBENCH_START 22U
-#define LANBENCH_STOP  23U
-#define LANBENCH_READ  24U
 #define KDEBUG_PEEK_CHUNK         1024
 #define KDEBUG_PEEK_SPACE_RAM     0   /* -k / -p (恒等写像) */
 #define KDEBUG_PEEK_SPACE_MMIO    1   /* -m (PCI BAR の許可リスト) */
