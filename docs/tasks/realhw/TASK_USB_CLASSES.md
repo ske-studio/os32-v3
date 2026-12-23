@@ -1,6 +1,6 @@
 # USB のほかの種類の機器 (音・MIDI・大容量・MO・CD/DVD・EHCI)
 
-> 状態: **設計中 (2026-12-24)** — 設計は 5 本とも確定 (下の表)、実装は未着手。ユーザーの返事待ちは §9 の 3 つ。段 R1 (調べ) だけは設計が無い。
+> 状態: **設計中 (2026-12-24)** — 設計は 5 本とも確定 (下の表)、実装は未着手。残る条件は §9 の 1 つ (EHCI)。段 R1 (調べ) だけは設計が無い。
 > 完了の基準: 音 (A1〜A4)・MIDI (M1〜M3)・FAT の部品 (X1)・USB メモリの読み書き (B1・S1〜S5)・EHCI (E0〜E5) が両機種の受入を通り、段 R1 の報告が出る。
 
 ユーザー (2026-12-23)「他のクラスの汎用ドライバーの実装計画を立てておいてください。」「4はMOも含めて。ドライブがあります。個人的にはUSBメモリより5のほうが早いほうが良いが。」「MIDIはSC-8820があります。」。HID は [TASK_USB](TASK_USB.md)。
@@ -9,9 +9,9 @@
 | 設計 (中身の正典) | 段 | 状態 |
 |---|---|---|
 | [USB_MIDI_DESIGN](../../decisions/usb/USB_MIDI_DESIGN.md) | M1〜M3 | 確定、未着手。返事待ち無し |
-| [USB_AUDIO_DESIGN](../../decisions/usb/USB_AUDIO_DESIGN.md) | A1〜A4 | 確定、未着手。A4 は既定の音の出口の返事待ち、A1〜A3 は待たない |
+| [USB_AUDIO_DESIGN](../../decisions/usb/USB_AUDIO_DESIGN.md) | A1〜A4 | 確定、未着手。返事待ち無し |
 | [FAT_MODULE_DESIGN](../../decisions/fs/FAT_MODULE_DESIGN.md) | X1a〜X1c | 確定、未着手。返事待ち無し |
-| [USB_STORAGE_DESIGN](../../decisions/usb/USB_STORAGE_DESIGN.md) | B1・S1〜S5 | 確定、未着手。S3 は上書きしてよい媒体の返事待ち、B1・S1・S2 は待たない |
+| [USB_STORAGE_DESIGN](../../decisions/usb/USB_STORAGE_DESIGN.md) | B1・S1〜S5 | 確定、未着手。返事待ち無し |
 | [USB_EHCI_DESIGN](../../decisions/usb/USB_EHCI_DESIGN.md) | E0〜E5 | 確定、未着手。E1 は 3 つの条件の待ち、E0 は待たない |
 
 設計どうしの境目 (番号・順・共有の口) は §11。
@@ -60,7 +60,7 @@
 | B1 | 16 KB の bulk、`usb_wait`、CLEAR_HALT | 無し (X1a・M1 と並列) | 1 日 | host の偽 OHCI |
 | S1 | BOT と SCSI | B1 | 1 日 | host の偽装置 |
 | S2 | usbstor.mod: `udN` の登録・抜去、512 B の読み | S1・X1a。PowerMac は部品化 P2 の後 | 1 日 | QEMU の usb-storage に FAT32 の像。実機で USB メモリ `mount /u ud0 fat` |
-| S3 | 書き、flush、取り外せる媒体、**MO の 512 B の媒体** | S2。**書く媒体の返事** (§9) | 1〜1.5 日 | QEMU で書いてホストで照合。実機で MO 230 MB |
+| S3 | 書き、flush、取り外せる媒体、**MO の 512 B の媒体** | S2。書く媒体の現物 (§9) | 1〜1.5 日 | QEMU で書いてホストで照合。実機は USB メモリ |
 | S4 | 2048 B: CD/DVD と **MO の 640 MB・1.3 GB** | S3 | 半日〜1 日 | QEMU で ISO。実機で MO 640 MB |
 | S5 | ext2 を USB の機器で (512 B だけ、区画なしの全体) | S3 | 半日 | QEMU |
 | E0〜E5 | EHCI。E0 (芯の口) → E1 → E2・E3 ∥ E4 → E4b → E5a (PC-98)・E5b (PowerMac) | E0 は B1 の後。**E1 は 3 つの条件** (§9)。S3〜S5 と並列 | 6〜7 日 | 偽 EHCI、QEMU の usb-ehci、実機で速さ |
@@ -108,12 +108,15 @@ DVD の再生の条件は「UDMA66 以上、SATA、**または USB 2.0 (EHCI) �
 | 6 | 外したクラスは、EHCI の後の段 R1 で戻す物を精査する | 「今回は良いがUSB2.0の後には対象に戻すものもある。精査はその時。」 |
 | 7 | 曲を鳴らすコマンドは NetBSD の midiplay を移植する | 「作るなら小さいものではなく既製品でまず手本か移植を考えて」 |
 
-**返事待ち** (設計の未決。問いの中身は各設計)
-| 物 | 待つ段 | 所在 |
+**ユーザー 2026-12-24** (設計の問いへ。DECISIONS U114)
+
+| 問い | 決まり | 設計 |
 |---|---|---|
-| 内蔵と USB が両方在る時の既定の音の出口 | A4 | USB_AUDIO_DESIGN §10 の未決 1 |
-| 実機の受入で上書きしてよい媒体 | S3 (S4・S5 も) | USB_STORAGE_DESIGN §12 |
-| E1 を始める 3 つの条件: Ra266 の HCCPARAMS の bit 0 が 0 (実機の読み)・EHCI 1.0 の仕様書が手元に在る・仕様の実装の許諾の扱いをユーザーが決める | E1 | USB_EHCI_DESIGN §10 |
+| 実機の受入で上書きしてよい媒体 | 空の USB メモリ 1 本と MO 640 MB 1 枚。MO 230 MB は無いので、512 B の MO は実機で見ない | USB_STORAGE_DESIGN §12 |
+| 内蔵と USB の音が両方在る時の出口 | PCM は USB、FM と ADPCM のチップは本体 | USB_AUDIO_DESIGN §6 |
+| EHCI 1.0 の仕様書 | Internet Archive から取得済み | USB_EHCI_DESIGN §10 |
+
+**残る条件**: E1 は、Ra266 の HCCPARAMS の bit 0 が 0 (実機の読み) と、仕様の実装の許諾の扱い (ユーザーの判断) を待つ。
 
 ## 10. 未確認
 各設計の「未確認」の節が持つ。設計をまたぐ物だけ:

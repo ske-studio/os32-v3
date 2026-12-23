@@ -202,6 +202,42 @@ static int ramfs_create_excl(void *ctx, const char *path)
     return ramfs_write(ctx, path, 0, 0);
 }
 
+static int ramfs_rename(void *ctx, const char *oldpath, const char *newpath)
+{
+    RamFs *fs = ctx;
+    RamFile *src = at_path(fs, oldpath), *dst;
+    const char *name = file_name(newpath);
+    if (!src) return VFS_ERR_NOTFOUND;
+    if (!name) return VFS_ERR_INVAL;
+    dst = find_file(fs, name);
+    if (dst == src) return VFS_OK;
+    kstrncpy(src->name, name, sizeof(src->name));   /* 先に名前を替える (表を詰めると src が動く) */
+    if (dst) {
+        fs->cap_total -= dst->cap;
+        kfree(dst->data);
+        *dst = fs->files[--fs->count];
+    }
+    return VFS_OK;
+}
+
+static u32 ramfs_block_size(void *ctx)
+{
+    (void)ctx;
+    return RAMFS_GROW;
+}
+
+static u32 ramfs_total_blocks(void *ctx)
+{
+    (void)ctx;
+    return RAMFS_DATA_MAX / RAMFS_GROW;
+}
+
+static u32 ramfs_free_blocks(void *ctx)
+{
+    RamFs *fs = ctx;
+    return (RAMFS_DATA_MAX - fs->cap_total) / RAMFS_GROW;
+}
+
 static int ramfs_unlink(void *ctx, const char *path)
 {
     RamFs *fs = ctx;
@@ -285,6 +321,8 @@ VfsOps ramfs_ops = {
     .write_file = ramfs_write, .get_file_size = ramfs_size,
     .read_stream = ramfs_read_stream, .write_stream = ramfs_write_stream,
     .list_dir = ramfs_list, .stat = ramfs_stat,
+    .rename = ramfs_rename, .block_size = ramfs_block_size,
+    .total_blocks = ramfs_total_blocks, .free_blocks = ramfs_free_blocks,
     .unlink = ramfs_unlink, .create_excl = ramfs_create_excl, .sync = ramfs_sync,
     .ino = &ramfs_ino_ops, .sqlite = &ramfs_sqlite_ops
 };

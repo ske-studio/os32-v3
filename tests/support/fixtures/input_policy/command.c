@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "main.c"
 #include "cmd_dir.c"
 #include "cmd_file.c"
@@ -54,12 +55,38 @@ static i32 access(u32 op, void *buf, u32 bytes)
     return 0;
 }
 static const char *expected_cleanup_path;
+static char temp_path[PATH_MAX_LEN];
+static int temp_byte = -1, writing_temp, collision, info_calls, renamed, busy;
+static u32 available = 8, old_size = 1, new_size = 1, links = 1;
+static int fs_info(const char *path, u32 index, OS32_FsInfo *fs, u32 size)
+{
+    ++info_calls;
+    fs->total_blocks = busy ? 0 : 64;
+    fs->free_blocks = available;
+    fs->block_size = 1;
+    return 0;
+}
+
+static int is_temp(const char *path)
+{
+    return !strncmp(get_basename(path), "~R", 2);
+}
+
 static int is_dest(const char *path) { return str_eq(get_basename(path), "dest"); }
 static int open_file(const char *path, int mode)
 {
     if (!mode) return 1;
-    if (!is_dest(path)) __builtin_trap();
-    dest_byte = 0;
+    writing_temp = is_temp(path);
+    if (writing_temp) {
+        if (mode != (KAPI_O_WRONLY | KAPI_O_CREAT) ||
+            (collision && !str_eq(path, "~R000000.TMP"))) FAIL("temp name clobbered");
+        if (phase == OPEN_FAIL) return OS32_ERR_IO;
+        memcpy(temp_path, path, strlen(path) + 1);
+        temp_byte = 0;
+    } else {
+        if (!is_dest(path) || !(mode & KAPI_O_TRUNC)) FAIL("replace plan mismatch");
+        if (phase != OPEN_FAIL || dest_byte < 0) dest_byte = 0;
+    }
     return phase == OPEN_FAIL ? OS32_ERR_IO : 2;
 }
 static void close_file(int fd) { closes |= 1 << fd; if (phase == CLOSE_OUT && fd == 2) request = 1; }
@@ -75,7 +102,7 @@ static int read_file(int fd, void *buf, u32 size)
     if (phase == DATA || (phase == EOF_READ && reads == 2)) request = 1;
     if (phase == READ_FAIL || phase == CLEANUP_FAIL) return OS32_ERR_IO;
     *(u8 *)buf = 42;
-    return reads == 1 ? 1 : 0;
+    return reads == 1 ? new_size : 0;
 }
 static char echo_out[4];
 static u32 echo_size;
@@ -88,7 +115,8 @@ static int write_file(int fd, const void *buf, u32 size)
     if (fd == 2) {
         if (phase == FULL_DISK) return OS32_ERR_NOSPC;
         if (phase == SHORT_WRITE) return 0;
-        dest_byte = *(const u8 *)buf;
+        if (writing_temp) temp_byte = *(const u8 *)buf;
+        else dest_byte = *(const u8 *)buf;
     }
     return size;
 }
@@ -136,7 +164,10 @@ static int compare_files(const char *a, const char *b)
 static int unlink_file(const char *path)
 {
     if (str_eq(path, "source")) ++removed_src;
-    else __builtin_trap();
+    else if (str_eq(path, temp_path)) {
+        if (phase == CLEANUP_FAIL) return OS32_ERR_IO;
+        temp_byte = -1;
+    } else __builtin_trap();
     return 0;
 }
 static int unlink_target(const char *path)
@@ -148,17 +179,32 @@ static int unlink_target(const char *path)
 }
 static int rename_file(const char *old, const char *next)
 {
+    if (str_eq(old, temp_path) && is_dest(next)) {
+        if (closes != 6 || temp_byte < 0) FAIL("replace plan mismatch");
+        ++renamed;
+        if (busy) return OS32_ERR_BUSY;
+        dest_byte = temp_byte;
+        temp_byte = -1;
+        return 0;
+    }
     if (!str_eq(old, "source") || !is_dest(next)) __builtin_trap();
     return OS32_ERR_INVAL;
 }
 static int stat_file(const char *path, OS32_Stat *st)
 {
     if (ls_phase == 2) request = 1;
+    if (is_temp(path)) {
+        if (collision && str_eq(path, "~RFFFFFF.TMP")) return 0;
+        if (temp_byte < 0 || !str_eq(path, temp_path)) return OS32_ERR_NOTFOUND;
+    }
     if (is_dest(path) && dest_byte < 0) return OS32_ERR_NOTFOUND;
     if (phase == CLOSE_OUT && closes == 6) ++verified_after_close;
     st->st_dev = str_eq(path, "/host") ? 2 : 1;
-    st->st_size = is_dest(path) && phase == BAD_SIZE ? 0 : 1;
-    if (is_dest(path) && closes == 6) {
+    st->st_mode = OS_S_IFREG;
+    st->st_nlink = links;
+    st->st_size = is_dest(path) && !closes ? old_size : new_size;
+    if ((is_dest(path) || is_temp(path)) && closes == 6) {
+        if (phase == BAD_SIZE) st->st_size = 0;
         if (phase == VERIFY) request = 1;
         if (phase == COMPLETE && after_verify == -1) after_verify = 2;
     }
@@ -207,7 +253,7 @@ int probe(void)
 {
     static KernelAPI api = {.version = KAPI_VERSION, .mem_free = release, .sys_time_now = now, .sys_yield = yield, .kbd_policy_command_begin = begin_command, .kbd_policy_command_end = end_command,
         .kbd_policy_action_read = take, .kdebug_call = access, .sys_open = open_file,
-        .sys_rename = rename_file, .sys_unlink = unlink_file, .sys_unlink_target = unlink_target, .sys_same_file = compare_files, .sys_stat = stat_file,
+        .sys_fs_info = fs_info, .sys_rename = rename_file, .sys_unlink = unlink_file, .sys_unlink_target = unlink_target, .sys_same_file = compare_files, .sys_stat = stat_file,
         .sys_close = close_file, .sys_read = read_file, .sys_write = write_file, .mem_alloc = allocate,
         .kprintf = print, .sys_isatty = tty, .kbd_getchar = key, .shell_putchar = put};
     char *args[] = {"cp"};
@@ -242,6 +288,8 @@ int probe(void)
         expected_cleanup_path = i == 2 ? "/host/dest" : "dest";
         for (int existing = 0; existing <= 1; ++existing) {
             for (phase = DATA; phase <= COMPLETE; ++phase) {
+                temp_byte = -1;
+                info_calls = renamed = 0;
                 dest_byte = existing ? 77 : -1;
                 removed_src = reads = closes = cleanup_message = verified_after_close = 0;
                 used = diagnostic[0] = 0;
@@ -252,24 +300,63 @@ int probe(void)
                                phase == COMPLETE ? 0 : SH_STATUS_ERROR;
                 int byte = phase >= OPEN_FAIL && phase < COMPLETE ? 0 : 42;
                 if (!existing && phase != COMPLETE && phase != CLEANUP_FAIL) byte = -1;
+                if (existing && phase != COMPLETE) byte = 77;
+                if (info_calls != existing || renamed != (existing && phase == COMPLETE) ||
+                    temp_byte != (existing && phase == CLEANUP_FAIL ? 0 : -1))
+                    FAIL("replace plan mismatch");
                 if (i == 1 && phase == FULL_DISK &&
                     !str_eq(diagnostic, "cp: write failed 'dest': No space left on device\n")) return 19;
                 const char *prefix = ": cannot remove '";
                 for (unsigned j = 0; j < used; j++) {
                     if (strncmp(diagnostic + j, prefix, strlen(prefix))) continue;
                     const char *path = diagnostic + j + strlen(prefix);
-                    unsigned len = strlen(expected_cleanup_path);
-                    cleanup_message = !strncmp(path, expected_cleanup_path, len) && path[len] == '\'';
+                    const char *expected_path = existing ? temp_path : expected_cleanup_path;
+                    unsigned len = strlen(expected_path);
+                    cleanup_message = !strncmp(path, expected_path, len) && path[len] == '\'';
                 }
                 if (rc != expected || dest_byte != byte ||
                     removed_src != (i == 0 && phase == COMPLETE) ||
                     closes != (phase == OPEN_FAIL ? 2 : 6) || verified_after_close ||
                     (phase == DATA && reads != 1) ||
-                    cleanup_message != (!existing && phase == CLEANUP_FAIL)) return 6;
+                    cleanup_message != (phase == CLEANUP_FAIL)) return 6;
             }
         }
     }
     phase = COMPLETE;
+    static const struct { int old, size, free, nlink, replace, refuse; } cases[] = {
+        {1, 1, 3, 1, 1, 0}, {1, 1, 3, 2, 0, 0}, {1, 1, 0, 1, 0, 0},
+        {2, 3, 3, 1, 0, 0}, {12, 13, 1, 1, 0, 1}, {1, 5, 1, 2, 0, 1},
+    };
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        old_size = cases[i].old;
+        new_size = cases[i].size;
+        available = cases[i].free;
+        links = cases[i].nlink;
+        dest_byte = 77;
+        reads = closes = renamed = info_calls = used = 0;
+        int rc = sh_run_builtin(cmd_cp, 3, copy);
+        if (rc != (cases[i].refuse ? SH_STATUS_ERROR : 0) ||
+            dest_byte != (cases[i].refuse ? 77 : 42) || info_calls != 1 ||
+            renamed != cases[i].replace || temp_byte != -1 ||
+            (cases[i].refuse && (reads || !str_eq(diagnostic,
+             "cp: write failed 'dest': No space left on device\n")))) FAIL("replace plan mismatch");
+    }
+    links = old_size = new_size = 1;
+    busy = 1;
+    available = 0;
+    reads = closes = renamed = 0;
+    if (sh_run_builtin(cmd_mv, 3, move) != SH_STATUS_ERROR || !renamed ||
+        dest_byte != 77 || temp_byte != -1 || removed_src) FAIL("replace plan mismatch");
+    busy = 0;
+    available = 8;
+    collision = 1;
+    tick = 0xfffffe;
+    reads = closes = renamed = 0;
+    if (sh_run_builtin(cmd_cp, 3, copy) || !renamed) FAIL("temp name clobbered");
+    collision = 0;
+    reads = closes = renamed = 0;
+    if (sh_run_builtin(transfer_command, 2, (char *[]){"recv", "host:dest"}) ||
+        !renamed || temp_path[0] != '~') FAIL("replace plan mismatch");
     after_verify = -1;
     removed_src = reads = closes = 0;
     if (sh_run_builtin(cmd_mv, 3, move) != SH_STATUS_ABORTED ||

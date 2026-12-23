@@ -98,10 +98,10 @@ static int replace_tmp_open(char *tmp, u32 cap, const char *dst_path);
 /*  dst_path の最後の '/' まで (その '/' を含む。無ければ空) をそのまま写し、"~R%06X.TMP" を付ける。
  *  番号は get_tick の下位 24 bit から +1 ずつ 4 つまで (毎回 & 0xFFFFFF)。sys_stat が NOTFOUND の名だけを
  *  O_WRONLY|O_CREAT (O_TRUNC なし) で開く。戻りは fd。4 つとも在る・開けない・道が収まらないは負 (何も消さない) */
-static int copy_body(const char *cmd, int fd_in, const char *src, int fd_out, const char *out_path,
+static int copy_body(const char *cmd, int fd_in, const char *src, int fd_out, const char *dst,
                      u8 *buf, u32 cap, u32 *copied);     /* 0 / -1 (文は出した。NOSPC・中断も -1) */
-static void replace_discard(const char *cmd, int fd_in, int fd_tmp, const char *tmp);
-/*  回収の順: src を閉じる → 一時名の fd を閉じる (負の fd は閉じない) → sys_unlink(tmp) → 消せず NOTFOUND でもなければ M_CANNOT_REMOVE (tmp の名で) */
+static void replace_discard(const char *cmd, const char *tmp);
+/*  呼ぶ前に src と一時名を閉じておく。sys_unlink(tmp) → 消せず NOTFOUND でもなければ M_CANNOT_REMOVE (tmp の名で) */
 ```
 
 | 順 | する事 | 失敗した時 |
@@ -111,7 +111,7 @@ static void replace_discard(const char *cmd, int fd_in, int fd_tmp, const char *
 | 3 | `replace_plan` (書く前に 1 回): RP_DIRECT → 今の道 (`O_TRUNC`)。RP_REFUSE → 1 バイトも書かずに `M_WRITE_FAILED` と `No space left on device`、-1 | REFUSE は**元が残る** |
 | 4 | RP_TMP: `replace_tmp_open`。負なら今の道へ (理由は問わない: FAT のディレクトリ満杯は IO で返る ff.c:1835・fatfs_vfs.c の `ff_to_vfs`、/host は書く許しが無いと ROFS) | — |
 | 5 | `copy_body` で一時名へ | 読み・書き (NOSPC も)・中断: `replace_discard` して -1、**元は残る**。巻き戻して書き直す事はしない |
-| 6 | 閉じて (閉じたら fd を −1 にする) `sys_stat(一時名).st_size == copied == src の大きさ` (今の検証と同じ基準) | `M_VERIFY_FAILED`、`replace_discard`、元は残る |
+| 6 | 閉じて  `sys_stat(一時名).st_size == copied == src の大きさ` (今の検証と同じ基準) | `M_VERIFY_FAILED`、`replace_discard`、元は残る |
 | 7 | `sys_rename(一時名, dst)` | `M_CANNOT_CREATE` の文で理由 (pinned なら BUSY)、`replace_discard`、元は残る |
 
 - 空きを読む費用は**宛先が在る通常ファイルの時の 1 回だけ** (新しい宛先では呼ばない)。

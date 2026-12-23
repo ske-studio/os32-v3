@@ -70,15 +70,45 @@ impl Editor {
 static mut FAIL_WRITE: bool = false;
 static mut READS: usize = 0;
 static mut WRITTEN: Vec<u8> = Vec::new();
-unsafe extern "C" fn stat(path: *const u8, _: *mut u8) -> i32 {
-    if std::ffi::CStr::from_ptr(path.cast()).to_bytes() == b"existing" { 0 } else { OS32_ERR_NOTFOUND }
+static mut FREE: u32 = 8;
+static mut SAVED: Vec<u8> = Vec::new();
+const TEMP: &[u8] = b"~RABCDEF.TMP";
+unsafe extern "C" fn tick() -> u32 { 0x12abcdef }
+unsafe extern "C" fn fs_info(_: *const u8, _: u32, out: *mut u8, _: u32) -> i32 {
+    let fields = [288u32, 16, 16, FREE];
+    out.copy_from_nonoverlapping(fields.as_ptr().cast(), 16);
+    0
+}
+unsafe extern "C" fn stat(path: *const u8, out: *mut u8) -> i32 {
+    let name = std::ffi::CStr::from_ptr(path.cast()).to_bytes();
+    let size = if name == b"existing" { SAVED.len() }
+        else if name == TEMP && DEST == TEMP { WRITTEN.len() }
+        else if name == b"old" && DEST == b"old" { 0 }
+        else { return OS32_ERR_NOTFOUND; };
+    out.add(8).cast::<u16>().write_unaligned(0x8000);
+    out.add(16).cast::<u32>().write_unaligned(size as u32);
+    0
+}
+unsafe extern "C" fn rename(src: *const u8, dst: *const u8) -> i32 {
+    assert_eq!(std::ffi::CStr::from_ptr(src.cast()).to_bytes(), TEMP);
+    DEST = std::ffi::CStr::from_ptr(dst.cast()).to_bytes().to_vec();
+    if DEST == b"existing" { SAVED = WRITTEN.clone(); }
+    0
+}
+unsafe extern "C" fn unlink(path: *const u8) -> i32 {
+    assert_eq!(std::ffi::CStr::from_ptr(path.cast()).to_bytes(), TEMP);
+    DEST.clear();
+    0
 }
 static mut DEST: Vec<u8> = Vec::new();
 unsafe extern "C" fn open(path: *const u8, mode: i32) -> i32 {
     let name = std::ffi::CStr::from_ptr(path.cast()).to_bytes();
     if name == b"missing" { return -1; }
     if mode == doc::O_RDONLY { READS = 0; if name == b"read-error" { 2 } else if name == b"big" { 4 } else { 1 } }
-    else { DEST = name.to_vec(); WRITTEN.clear(); 3 }
+    else {
+        if name == b"existing" && mode & doc::O_TRUNC != 0 { SAVED.clear(); }
+        DEST = name.to_vec(); WRITTEN.clear(); 3
+    }
 }
 const BIG_LINES: usize = 150;
 const BIG_COLS: usize = 120;
@@ -96,7 +126,9 @@ unsafe extern "C" fn read(fd: i32, buf: *mut u8, room: u32) -> i32 {
 }
 unsafe extern "C" fn write(_: i32, buf: *const u8, n: u32) -> i32 {
     if FAIL_WRITE { return -1; }
-    WRITTEN.extend_from_slice(std::slice::from_raw_parts(buf, n as usize)); n as i32
+    WRITTEN.extend_from_slice(std::slice::from_raw_parts(buf, n as usize));
+    if DEST == b"existing" { SAVED = WRITTEN.clone(); }
+    n as i32
 }
 unsafe extern "C" fn close(_: i32) {}
 fn install_api() {
@@ -109,6 +141,8 @@ fn install_api() {
         }
         let mut api = t.assume_init();
         api.sys_stat = stat;
+        api.sys_fs_info = fs_info; api.get_tick = tick;
+        api.sys_rename = rename; api.sys_unlink = unlink;
         api.sys_open = open; api.sys_read = read; api.sys_write = write; api.sys_close = close;
         os32api::os32_init(Box::leak(api));
     }
@@ -230,6 +264,34 @@ fn editor_actions() {
     e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"");
     assert!(!doc().dirty && e.name() == b"existing");
     assert_eq!(unsafe { WRITTEN.clone() }, [doc().line(0), b"\n"].concat());
+    // SAFE_REPLACE_DESIGN §6 F3. Even reclaiming the old block cannot fit this edit.
+    assert_eq!(unsafe { SAVED.clone() }, [doc().line(0), b"\n"].concat());
+    // A failed write must leave the old file alone and drop the temporary one.
+    let before = unsafe { SAVED.clone() };
+    doc().insert(b"#");
+    unsafe { FAIL_WRITE = true; }
+    e.on_click(&mut ui, e.b_save);
+    e.dialog_is(GUI_MODAL_OK);
+    assert_eq!(unsafe { SAVED.clone() }, before, "failed save preserves original");
+    assert!(unsafe { DEST.is_empty() }, "failed save drops temporary");
+    e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"");
+    unsafe { FAIL_WRITE = false; }
+    assert!(doc().backspace());
+    unsafe { FREE = 0; }
+    // A same-size edit can reuse the old block by writing directly.
+    assert!(doc().backspace());
+    doc().insert(b"?");
+    e.on_click(&mut ui, e.b_save);
+    let before = unsafe { SAVED.clone() };
+    assert!(!doc().dirty && before == [doc().line(0), b"\n"].concat());
+
+    doc().insert(b"0123456789abcdef");
+    let edited = doc().line(0).to_vec();
+    e.on_click(&mut ui, e.b_save);
+    e.dialog_is(GUI_MODAL_OK);
+    assert!(doc().dirty && doc().line(0) == edited, "no space keeps edited text");
+    assert_eq!(unsafe { SAVED.clone() }, before, "no space preserves original");
+    e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"");
     // A document that fits must not lose its tail when reopened.
     assert!(e.open_path(b"big"));
     assert_eq!(doc().nlines, BIG_LINES, "large document keeps every line");

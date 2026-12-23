@@ -140,7 +140,7 @@ pub fn emit(id: &[u8], bytes: &[u8]); // 有界enqueue、serial_putsを呼ばな
 u32 link_platform_now(void); /* 共通tick_countを使用、10ms、周回比較。独自TB時計は作らない */
 u32 link_platform_lock(void); void link_platform_unlock(u32 saved);
 void link_platform_idle(void); /* 前景専用、再入禁止。IRQ/送信内から待たない */
-/* sys/platform/powermac/nic_gem.c: GEMをNetNicOpsへ、既存DMA/reset/PHYを再利用 */
+/* sys/dev/net/gem/nic_gem.c: GEMをNetNicOpsへ、既存DMA/reset/PHYを再利用 */
 /* PPCもPC98_TICK_LINKと同じtick枠へtick_registerでnet_jiffyを登録し、装置 poll と前景要求を駆動。
  * USB の usbp_tick_attachと同じ基盤を使う。共通 NIC は `idle_work_run` の FG1 の地点 (待ち・syscall 入口・`net_tx` の後) から受信・期限・再送を進める。
  * link像ではGEM RX/TXもx86のnet_jiffyと同じtick枠で汲む(1回TX回収8/RX8の上限は維持)。
@@ -158,8 +158,8 @@ P1 系列を含む main `4e0e8b1e` の実物を確認した。契約 ID は `doc
 - **AC-NET-1**: 消費単位は link page (`LINK_PAGE_BYTES=256`、`sys/net/link.h`)。`link_credit_pages` (`sys/net/link.c`〜同ファイル内) は NIC の `rx_credit_bytes` と本文リングの空きをそれぞれ256B単位で切り捨て、小さい方から `LINK_CREDIT_MARGIN=12` ページを引く (下限ゼロ)。本文リングは `LINK_STREAM_BUF=8192` (`sys/net/link.h`)。
 - 1 frame の admit には `LINK_MAXFRAME_PAGES=6` (`sys/net/link.h`) が必要なので、NIC 側だけでも margin と合わせて最低18ページ (4608B) が要る。これは6ページの frame を admit する閾値であり、credit が正になるだけなら13ページでよい。本文リング側の空きも必要。host は未 ACK の各 frame を実長 (Ethernet + link header + payload、NE2000 の受信 header/FCS 8B を含む) の256B切上げで見積もり、次の frame に残り6ページ以上ある間だけ送る。512B本文は3ページなので credit 11で2本を送れる。共通 RX queue (`sys/net/nic_rx.c` の `RX_SLOTS=4`) の枠数も守り、EOF の1枠を除いて未 ACK DATA は最大3本とする。
 - NE2K (LGY-98) は ring と queue の空きの小さい方 (`sys/dev/net/ne2000/nic_lgy98.c`〜`lgy_credit()`)、e82557 は空き frame 数×frame 長 (`sys/dev/net/e82557/nic_e82557.c`〜`nic_credit()`) を byte で返す (`sys/net/nic.h`)。
-- GEM は4枠の FIFO、credit は空き枠×1514B (`sys/platform/powermac/nic_gem.c`〜同ファイル内)。空なら6056B＝23ページ (切り捨て)、1枠保留なら4542B＝17ページ。後者は4608B未満で margin 後5ページとなり、6ページの frame は admit されない。閾値に近い容量と保留時境界の受入は F5 に残す。
-- **AC-NET-2**: RX の所有者は共通 NIC 1つ。通常 tick は装置 poll と前景要求を行う。link の受信・再送は FG1 の協調点で進む。前景の `pm_lan_poll` は独自に RX を汲まない (P1g A1)。`poll` は空き枠があるときだけ `gem_rx` を一度呼ぶ (`sys/platform/powermac/nic_gem.c`〜同ファイル内)。内部走査は最大8 descriptor (`sys/dev/net/gem/gem_rx.c`)、TX 回収の予算も8 (`sys/platform/powermac/nic_gem.c`)。外側 work の `NET_RX_SCAN_MAX=8` (`sys/net/nic.h`) と掛けても1回の poll の GEM descriptor 走査は最大8のまま。共通 RX queue の容量は `RX_SLOTS`・`RX_FRAME_BYTES` (`sys/net/nic_rx.c`〜同ファイル内) が正。
+- GEM は4枠の FIFO、credit は空き枠×1514B (`sys/dev/net/gem/nic_gem.c`〜同ファイル内)。空なら6056B＝23ページ (切り捨て)、1枠保留なら4542B＝17ページ。後者は4608B未満で margin 後5ページとなり、6ページの frame は admit されない。閾値に近い容量と保留時境界の受入は F5 に残す。
+- **AC-NET-2**: RX の所有者は共通 NIC 1つ。通常 tick は装置 poll と前景要求を行う。link の受信・再送は FG1 の協調点で進む。前景の `pm_lan_poll` は独自に RX を汲まない (P1g A1)。`poll` は空き枠があるときだけ `gem_rx` を一度呼ぶ (`sys/dev/net/gem/nic_gem.c`〜同ファイル内)。内部走査は最大8 descriptor (`sys/dev/net/gem/gem_rx.c`)、TX 回収の予算も8 (`sys/dev/net/gem/nic_gem.c`)。外側 work の `NET_RX_SCAN_MAX=8` (`sys/net/nic.h`) と掛けても1回の poll の GEM descriptor 走査は最大8のまま。共通 RX queue の容量は `RX_SLOTS`・`RX_FRAME_BYTES` (`sys/net/nic_rx.c`〜同ファイル内) が正。
 - 非共有 poll の持越しは一回にまとめ、rx_finish で poll・前景要求・保留 reset を処理する。
 - 前景の `progress_fg` が NIC を所有し、装置 → demux → link の FIFO 受信 → 期限 → 再送タイマ → 通知 → 送信の順に一巡する。時間切れでも demux の先頭と link の各段に機会を渡す。所有解除後、すぐ進められる link の残件があれば次の巡へ進む。送信拒否だけが残った場合は休める。
 - 本文待ちの WINDOW はハンドルごとに同じ ms (`tick_clock_ms`)・同じ credit では1本までとし、credit の変化は同じ ms でも次の link 進行で直ちに広告する。読み手が流れを取った時と読み出した時は link の進行を待たず、読み手が自分で広告する (上の即時 TX。82557 は割り込み型で、進行を待つと次の tick まで止まる)。最終送信の ms/credit は NIC 受理時だけ更新し、拒否なら保留する。x86 は PIT 1回で ms が10進むため広告本数は jiffy 単位の間引きと同じ。RTO は jiffy のまま。host_agent の絶対 credit・累積 ACK・ACK 不変 WINDOW 8回での再送は従来のまま。
@@ -204,7 +204,7 @@ P1 系列を含む main `4e0e8b1e` の実物を確認した。契約 ID は `doc
 |P1c|新 `sys/platform/pc98/link_platform.c`、既存tick/irq/idle実体|100|P1b／x86 vmkernel|
 |P1d|新 `sys/platform/powermac/link_platform.c`、tick_count/tick登録/lock/予算|260|P1b／**PPC像変更**|
 |P1e|`sys/net/nic.c`、PC98登録をplatform口へ分離|200|P1c/d／x86・**PPC像変更**|
-|P1f|新 `sys/platform/powermac/nic_gem.c`、GEM adapter|300|P1e／**PPC像変更**|
+|P1f|新 `sys/dev/net/gem/nic_gem.c`、GEM adapter|300|P1e／**PPC像変更**|
 |P1g|`sys/platform/powermac/lan_service.c`、link選択時poll/起動所有|280|P1f／**PPC像変更**|
 |P2a|新 `sys/platform/powermac/link_diag.c`、NOTIFY診断adapter|280|P2c／**PPC像変更**|
 |P2b|`sys/platform/powermac/lan_monitor.c`、cacheキー/診断分離|120|P2a／**PPC像変更**|

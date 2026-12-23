@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main, make
-from tests.support.product import flags, recipes, sqlite_directory
+from tests.support.product import flags, recipes
 from tools.ownership import Inventory
 
 
@@ -33,9 +33,6 @@ def verify(config):
               "build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c",
               "userland/diag/sqlite_standalone/sqlite_user_vfs.c",
               "userland/diag/sqlite_standalone/sqlite_standalone.c"}
-    cache = sqlite_directory(config, Path.cwd())
-    if cache:
-        sqlite.add(str(cache[0] / "gen/sqlite/os32_sqlite_vfs.c"))
     for source, argv in objects.values():
         if source.endswith(".c"):
             groups[options(argv, source), source in sqlite, source == "lib/sqlite3/sqlite3.c"].add(source)

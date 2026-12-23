@@ -11,5 +11,5 @@ if __name__ == "__main__":
     host_check(
         "gfx2_tmds_budget", [display + name for name in
                             ("tmds.c", "modeset.c", "save.c", "transaction.c")],
-        {1: "original GF deadline", 3: "late post-script MMIO", 4: "late owner restore"},
+        {},
         gc_sections=True, cflags=("-DGF_PRODUCTION_MODULE",))

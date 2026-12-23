@@ -8,7 +8,7 @@
 #endif
 
 #if KBOOT_LINK
-#include "nic_gem.h"
+#include "sys/net/nic.h"
 #include "sys/net/link.h"
 #include "sys/net/host_mailbox.h"
 #include "rh_observe.h"
@@ -59,6 +59,9 @@ static struct {
     u64 beacon_at, state_at, poll_at, phy_retry_at, request_drops, tx_at;
     u8 out_turn, state_due;
 } s;
+static struct GemWhere where = { pm_lan_running_gem };
+static const struct NicDriver *drv;
+static const struct GemOps *gem;
 
 static void (*phy_notify)(const struct gem_phy_sample *, int);
 static struct gem_phy_sample phy_sample;
@@ -92,7 +95,7 @@ static void off(int code)
 }
 static void reset(void)
 {
-    if (s.g.state != GEM_STATE_RESETTING) gem_enter_reset(&s.g);
+    if (s.g.state != GEM_STATE_RESETTING) gem->enter_reset(&s.g);
     s.state = RESETTING;
 }
 #if !KBOOT_LINK
@@ -234,7 +237,10 @@ int pm_lan_start(const struct pm_gmac_boot *boot)
 #endif
     r = pm_lan_gem_io(boot, &s.g.io);
     if (r != LAN_OK) { off(r); return r; }
-    gem_enter_reset(&s.g); s.state = RESETTING;
+    drv = gem_driver_get(&where);
+    if (!drv) { off(LAN_ENODEV); return LAN_ENODEV; }
+    gem = drv->dev;
+    gem->enter_reset(&s.g); s.state = RESETTING;
     kprintf(0x07, "LAN STATE state=%u link=%u\r\n", (u32)s.state, 0u);
     return LAN_OK;
 }
@@ -248,36 +254,36 @@ void pm_lan_poll(u64 now)
     s.poll_at = now + s.g.io.tb_hz / 1000u + (s.g.io.tb_hz % 1000u != 0);
     switch (s.state) {
     case RESETTING:
-        r = gem_reset_step(&s.g, now);
+        r = gem->reset_step(&s.g, now);
         if (r == GEM_OK) {
             s.g.ring_prepare_step = s.g.ring_cursor = s.g.ring_publish_step = s.g.rx_head = 0;
-            r = gem_mif_init(&s.g);
+            r = gem->mif_init(&s.g);
             phy_sample = (struct gem_phy_sample){.port=s.g.phy_port, .addr=s.g.phy_addr,
                                                 .id1=s.g.phy_id1, .id2=s.g.phy_id2};
             phy_rc = r;
-            if (r == GEM_OK) phy_rc = gem_phy_sample(&s.g, &phy_sample);
+            if (r == GEM_OK) phy_rc = gem->phy_sample(&s.g, &phy_sample);
             if (phy_notify) phy_notify(&phy_sample, phy_rc);
             if (r == GEM_OK) s.state = PREPARE;
         }
         break;
     case PREPARE:
         r = pm_gmac_dma_init(s.boot, &dma);
-        if (r == GEM_OK) r = gem_ring_prepare(&s.g, &dma);
-        if (r == GEM_OK) r = gem_mac_init(&s.g, s.boot->mac);
+        if (r == GEM_OK) r = gem->ring_prepare(&s.g, &dma);
+        if (r == GEM_OK) r = gem->mac_init(&s.g, s.boot->mac);
         if (r == GEM_OK) s.state = PUBLISH;
         break;
     case PUBLISH:
-        r = gem_ring_publish(&s.g);
+        r = gem->ring_publish(&s.g);
         if (r == GEM_OK) { s.enabling = 0; s.phy_retry_at = 0; s.state = PHY_WAIT; }
         break;
     case PHY_WAIT:
         if (!s.enabling && now >= s.phy_retry_at) {
-            r = gem_phy_step(&s.g, now);
+            r = gem->phy_step(&s.g, now);
             if (r == GEM_OK) { s.g.step = 0; s.enabling = 1; }
             else if (r < 0 && r != GEM_EUNSUPPORTED) { s.phy_retry_at = now + s.g.io.tb_hz; r = GEM_AGAIN; }
         }
         if (s.enabling) {
-            r = gem_mac_enable_step(&s.g, now);
+            r = gem->mac_enable_step(&s.g, now);
             if (r == GEM_OK) {
                 s.state = RUNNING; rh_log(); s.phy_retry_at = now + s.g.io.tb_hz;
                 /* G4 BCM5411: frames sent right after link-up never reached the
@@ -296,11 +302,11 @@ void pm_lan_poll(u64 now)
         }
         if (!link_bound) {
             r = host_mailbox_init();
-            if (!r) r = net_adapter_register_named(PM_NET_NIC_GEM, 3, &net_gem_adapter, 0);
+            if (!r) r = net_adapter_register_named(drv->name, drv->priority, drv->adapter, 0);
 #if KBOOT_SH
-            if (!r) r = net_start(PM_NET_NIC_GEM, pm_hfs_link_allowed_peer());
+            if (!r) r = net_start(drv->name, pm_hfs_link_allowed_peer());
 #else
-            if (!r) r = net_start(PM_NET_NIC_GEM, 0);
+            if (!r) r = net_start(drv->name, 0);
 #endif
             if (r) { off(r); return; }
             link_bound = 1;
@@ -323,7 +329,7 @@ void pm_lan_poll(u64 now)
         if (r < 0) break;
         if (now >= s.phy_retry_at) {
             s.phy_retry_at = now + s.g.io.tb_hz;
-            r = gem_phy_step(&s.g, now);
+            r = gem->phy_step(&s.g, now);
             if (r == GEM_EIO) { reset(); r = GEM_AGAIN; break; }
             if (r < 0) break;
         }

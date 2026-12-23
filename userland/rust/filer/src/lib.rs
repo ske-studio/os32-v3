@@ -161,6 +161,9 @@ const PEND_ERROR: u8 = 8;
 const PEND_MOVE_CONFIRM: u8 = 9;
 /// ディレクトリ改名の確認 (Yes → 新しい名前の入力へ)。
 const PEND_RENAME_CONFIRM: u8 = 10;
+/// 改名・移動の宛先が在る時の上書き確認 (Yes → 置き換え)。
+const PEND_RENAME_OVERWRITE: u8 = 11;
+const PEND_MOVE_OVERWRITE: u8 = 12;
 
 /* ================================================================ */
 /*  アプリの状態                                                     */
@@ -1007,17 +1010,40 @@ impl Filer {
         }
         let cwd = self.cwd_copy();
         let mut p = [0u8; PATH_CAP];
-        if let Err(e) = path_join(&cwd, name, &mut p) {
-            self.error(tr(m::RENAME), e);
-            return;
+        match path_join(&cwd, name, &mut p) {
+            Ok(n) => self.rename_to(p, n, PEND_RENAME_OVERWRITE),
+            Err(e) => self.error(tr(m::RENAME), e),
         }
+    }
+
+    /// 宛先が在る通常ファイルなら、コピーと同じ上書き確認を通す。
+    fn rename_to(&mut self, dst: [u8; PATH_CAP], len: usize, pend: u8) {
+        let mut st = Stat::ZERO;
+        let ask = !self.target_dir && stat(&dst, &mut st) == 0 && !st.is_dir()
+            && self.same_file(&dst) != 1;
+        self.dst = dst;
+        self.dst_len = len;
+        if ask {
+            self.ask_overwrite(pend);
+        } else {
+            self.run_rename(pend);
+        }
+    }
+
+    fn run_rename(&mut self, pend: u8) {
+        let (head, done) = if pend == PEND_MOVE_OVERWRITE {
+            (tr(m::MOVE), tr(m::MOVED))
+        } else {
+            (tr(m::RENAME), tr(m::RENAMED))
+        };
         let src = self.target_copy();
-        let rc = rename(&src, &p);
+        /* 同一 FS 内だけ。cross-FS は VFS が ERR_INVAL を返すのでそのまま出す (§5)。 */
+        let rc = rename(&src, &self.dst);
         if rc < 0 {
-            self.error(tr(m::RENAME), rc);
+            self.error(head, rc);
             return;
         }
-        self.status_msg(tr(m::RENAMED));
+        self.status_msg(done);
         self.reload();
     }
 
@@ -1027,16 +1053,8 @@ impl Filer {
             return;
         }
         let mut d = [0u8; PATH_CAP];
-        copy_path(&mut d, dstpath);
-        let src = self.target_copy();
-        /* 同一 FS 内だけ。cross-FS は VFS が ERR_INVAL を返すのでそのまま出す (§5)。 */
-        let rc = rename(&src, &d);
-        if rc < 0 {
-            self.error(tr(m::MOVE), rc);
-            return;
-        }
-        self.status_msg(tr(m::MOVED));
-        self.reload();
+        let n = copy_path(&mut d, dstpath);
+        self.rename_to(d, n, PEND_MOVE_OVERWRITE);
     }
 
     fn do_delete(&mut self, dir: bool) {
@@ -1083,54 +1101,37 @@ impl Filer {
                 return;
             }
         }
-        /* コピー元と同じ実体を指していないか (レビュー指摘 P1、2026-09-10)。
-         * `CopyJob::start` は読む前に宛先を O_TRUNC で開くので、同一だと
-         * **元ファイルを空にしてから空をコピーする** = 中身が消える。
-         *
-         * 判定は 2 本立てにする:
-         *   1. inode — `/a/./b` や余分な `/` のような別表記を捉えられる。
-         *      ただし **inode を返さないファイルシステムがある**
-         *      (`sys/dev/hostdrv/hostdrvfs.c` は st_dev/st_ino を 0 のままにする)。
-         *      0 のまま比べると `/host` 配下の任意の 2 ファイルが「同一」に
-         *      なって正当なコピーまで拒否するので、**非 0 のときだけ**信じる。
-         *   2. パス — inode が使えないときの受け皿。**生の文字列では足りない**。
-         *      filer の `check_abs` は正規化しないが VFS は `.` `..` `//` を
-         *      畳むので、`/host/a.txt` と `/host/./a.txt` は文字列としては別物
-         *      なのに同じファイルを開く。VFS と同じ規則で正規化してから比べる
-         *      (2026-09-10 のレビュー指摘 P1/blocker)。
-         *      正規化できない (深さ・長さ超過) ときは判定を諦めず、
-         *      **安全側に倒して拒否する** — 中身を失うより断る方がまし。 */
         if exists {
-            let src = self.target_copy();
-            let mut sst = Stat::ZERO;
-            let same_ino = stat(&src, &mut sst) == 0
-                && sst.st_ino != 0
-                && sst.st_dev == stbuf.st_dev
-                && sst.st_ino == stbuf.st_ino;
-            let mut ns = [0u8; PATH_CAP];
-            let mut nd = [0u8; PATH_CAP];
-            let same_path = match (normalize_abs(&src, &mut ns),
-                                   normalize_abs(&d, &mut nd)) {
-                (Some(a), Some(b)) => a == b && ns[..a] == nd[..b],
-                _ => true,
-            };
-            if same_path || same_ino {
-                self.error(tr(m::COPY), ERR_SAME_FILE);
+            /* 同じファイルへのコピーは O_TRUNC で中身を失う。判定はシェルの cp と
+             * 同じ KAPI に任せ、分からない時も断る。 */
+            let same = self.same_file(&d);
+            if same != 0 {
+                self.error(tr(m::COPY), if same < 0 { same } else { ERR_SAME_FILE });
                 return;
             }
         }
         self.dst = d;
         self.dst_len = dl;
         if exists {
-            let mut buf = [0u8; 96];
-            let off = basename_off(&self.dst[..self.dst_len]);
-            let mut n = fmt::put(&mut buf, 0, tr(m::OVERWRITE));
-            n = fmt::put(&mut buf, n, fit(&self.dst[off..self.dst_len], 48));
-            n = fmt::put(&mut buf, n, b" ?");
-            self.ask(GUI_MODAL_YES_NO, &buf[..n], PEND_COPY_OVERWRITE);
+            self.ask_overwrite(PEND_COPY_OVERWRITE);
         } else {
             self.start_copy(true);
         }
+    }
+
+    /// 選択中の物と `dst` が同じファイルか。1 = 同じ、0 = 別、負 = エラー。
+    fn same_file(&self, dst: &[u8]) -> i32 {
+        let src = self.target_copy();
+        unsafe { (os32api::api().sys_same_file)(src.as_ptr(), dst.as_ptr()) }
+    }
+
+    fn ask_overwrite(&mut self, pend: u8) {
+        let mut buf = [0u8; 96];
+        let off = basename_off(&self.dst[..self.dst_len]);
+        let mut n = fmt::put(&mut buf, 0, tr(m::OVERWRITE));
+        n = fmt::put(&mut buf, n, fit(&self.dst[off..self.dst_len], 48));
+        n = fmt::put(&mut buf, n, b" ?");
+        self.ask(GUI_MODAL_YES_NO, &buf[..n], pend);
     }
 
     /// コピーを開始してタイマを張る (§6: 1 周 16KB)。
@@ -1509,6 +1510,7 @@ impl App for Filer {
             PEND_MOVE => self.do_move(&value),
             PEND_COPY_DST => self.do_copy_dst(&value),
             PEND_COPY_OVERWRITE => self.start_copy(false),
+            PEND_RENAME_OVERWRITE | PEND_MOVE_OVERWRITE => self.run_rename(op),
             PEND_DELETE_FILE => self.do_delete(false),
             PEND_RMDIR => self.do_delete(true),
             _ => {}

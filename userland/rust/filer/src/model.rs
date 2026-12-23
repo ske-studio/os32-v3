@@ -63,7 +63,7 @@ pub fn err_name(code: i32) -> &'static [u8] {
         -1 => tr(m::IO),
         OS32_ERR_NOTFOUND => tr(m::NOT_FOUND),
         -3 => tr(m::NO_MOUNT),
-        -4 => tr(m::NO_SPACE),
+        OS32_ERR_NOSPC => tr(m::NO_SPACE),
         OS32_ERR_EXIST => tr(m::EXISTS),
         -6 => tr(m::NOT_DIR),
         -7 => tr(m::NOT_EMPTY),
@@ -278,79 +278,6 @@ pub fn check_abs(path: &[u8]) -> Result<usize, i32> {
         return Err(ERR_PATH_LONG);
     }
     Ok(n)
-}
-
-/// VFS と同じ規則で絶対パスを正規化する (`sys/fs/vfs.c` の `vfs_resolve_path`)。
-///
-/// 重複 `/` を畳み、`.` を捨て、`..` で 1 段戻る (根で `..` は no-op)。
-/// 深さ上限も VFS に合わせる (`VFS_MAX_PATH_DEPTH` = 32)。超える分は VFS 側でも
-/// 落ちるので、ここでも同じく落として同じ結果に寄せる。
-///
-/// **なぜ要るか**: filer の `check_abs` は先頭 `/` と長さしか見ず正規化しない。
-/// 一方 VFS は正規化する。生パスのまま比べると `/host/a.txt` と `/host/./a.txt`
-/// が別物に見えるのに、開く先は同じファイルになる。inode を返さない
-/// ファイルシステム (`sys/dev/hostdrv/hostdrvfs.c`) では inode 判定も効かないので、
-/// ここを揃えないと同一ファイルへのコピーが素通りする
-/// (2026-09-10 のレビュー指摘 P1/blocker)。
-///
-/// 戻り値は `out` に書いた長さ。入力が絶対パスでなければ `None`。
-pub fn normalize_abs(path: &[u8], out: &mut [u8; PATH_CAP]) -> Option<usize> {
-    let n = cstr_len(path);
-    if n == 0 || path[0] != b'/' {
-        return None;
-    }
-    /* 各成分の [開始, 終了) を覚える。VFS と同じ 32 段まで。 */
-    let mut starts = [0usize; 32];
-    let mut ends = [0usize; 32];
-    let mut np = 0usize;
-    let mut i = 0usize;
-    while i < n {
-        if path[i] == b'/' {
-            i += 1;
-            continue;
-        }
-        let s = i;
-        while i < n && path[i] != b'/' {
-            i += 1;
-        }
-        let len = i - s;
-        if len == 1 && path[s] == b'.' {
-            /* nop */
-        } else if len == 2 && path[s] == b'.' && path[s + 1] == b'.' {
-            if np > 0 {
-                np -= 1;
-            }
-        } else if np < 32 {
-            starts[np] = s;
-            ends[np] = i;
-            np += 1;
-        }
-    }
-    let mut o = 0usize;
-    out[o] = b'/';
-    o += 1;
-    let mut k = 0usize;
-    while k < np {
-        if k > 0 {
-            if o >= PATH_CAP - 1 {
-                return None;
-            }
-            out[o] = b'/';
-            o += 1;
-        }
-        let mut j = starts[k];
-        while j < ends[k] {
-            if o >= PATH_CAP - 1 {
-                return None;
-            }
-            out[o] = path[j];
-            o += 1;
-            j += 1;
-        }
-        k += 1;
-    }
-    out[o] = 0;
-    Some(o)
 }
 
 /// basename に使えるか (空でなく `/` を含まない、`.` `..` でない)。
@@ -829,6 +756,68 @@ fn sort_tmp() {
 /*  コピー (§6) — 1 周 16KB まで。fd は必ず閉じる                     */
 /* ================================================================ */
 
+const S_IFREG: u16 = 0x8000;
+const OS32_ERR_NOSPC: i32 = -4;
+
+#[repr(C)]
+struct FsInfo {
+    size: u32,
+    block_size: u32,
+    total_blocks: u32,
+    free_blocks: u32,
+    dev: [u8; 16],
+    prefix: [u8; PATH_CAP],
+}
+
+/// SAFE_REPLACE_DESIGN §1-4。Ok(None) は従来の直接上書き。
+fn replace_open(path: &[u8], dst: &Stat, size: u32, tmp: &mut [u8]) -> Result<Option<i32>, i32> {
+    if dst.st_mode & S_IFMT != S_IFREG {
+        return Ok(None);
+    }
+    let mut info: FsInfo = unsafe { core::mem::zeroed() };
+    let api = unsafe { os32api::api() };
+    let rc = unsafe {
+        (api.sys_fs_info)(path.as_ptr(), 0, (&mut info as *mut FsInfo).cast(),
+                          core::mem::size_of::<FsInfo>() as u32)
+    };
+    if rc >= 0 && info.total_blocks != 0 {
+        let need = size.div_ceil(info.block_size);
+        let old = dst.st_size.div_ceil(info.block_size);
+        let cost = need + need / 256 + 2;
+        if cost > info.free_blocks {
+            if need <= old || cost - info.free_blocks <= old {
+                return Ok(None);
+            }
+            return Err(OS32_ERR_NOSPC);
+        }
+    }
+    if dst.st_nlink >= 2 {
+        return Ok(None);
+    }
+
+    let len = path.iter().position(|&c| c == 0).unwrap_or(path.len());
+    let dir = path[..len].iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1);
+    if dir + 13 > tmp.len() {
+        return Ok(None);
+    }
+    tmp[..dir].copy_from_slice(&path[..dir]);
+    tmp[dir..dir + 13].copy_from_slice(b"~R000000.TMP\0");
+    let tick = unsafe { (api.get_tick)() };
+    let mut probe = Stat::ZERO;
+    for i in 0..4 {
+        let mut number = tick.wrapping_add(i) & 0xffffff;
+        for digit in tmp[dir + 2..dir + 8].iter_mut().rev() {
+            *digit = b"0123456789ABCDEF"[(number & 15) as usize];
+            number >>= 4;
+        }
+        if stat(tmp, &mut probe) == OS32_ERR_NOTFOUND {
+            let fd = unsafe { (api.sys_open)(tmp.as_ptr(), O_WRONLY | O_CREAT) };
+            return Ok((fd >= 0).then_some(fd));
+        }
+    }
+    Ok(None)
+}
+
 /// 進行中のコピー 1 本。
 pub struct CopyJob {
     pub active: bool,
@@ -837,6 +826,8 @@ pub struct CopyJob {
     /// 出力を filer が新規作成したか (途中失敗で消す対象)。
     pub created: bool,
     pub copied: u32,
+    tmp: [u8; PATH_CAP],
+    expected: u32,
     pub dst: [u8; PATH_CAP],
     pub dst_len: usize,
 }
@@ -848,6 +839,8 @@ impl CopyJob {
         dst_fd: -1,
         created: false,
         copied: 0,
+        tmp: [0; PATH_CAP],
+        expected: 0,
         dst: [0; PATH_CAP],
         dst_len: 0,
     };
@@ -859,7 +852,30 @@ impl CopyJob {
         if sfd < 0 {
             return sfd;
         }
-        let dfd = open(dst, O_WRONLY | O_CREAT | O_TRUNC);
+        let mut target = Stat::ZERO;
+        let mut source = Stat::ZERO;
+        let rc = stat(src, &mut source);
+        if rc < 0 {
+            close(sfd);
+            return rc;
+        }
+        self.expected = source.st_size;
+        let rc = stat(dst, &mut target);
+        if rc < 0 && rc != OS32_ERR_NOTFOUND {
+            close(sfd);
+            return rc;
+        }
+        let dfd = match replace_open(dst, &target, self.expected, &mut self.tmp) {
+            Ok(Some(fd)) => fd,
+            Ok(None) => {
+                self.tmp[0] = 0;
+                open(dst, O_WRONLY | O_CREAT | O_TRUNC)
+            }
+            Err(e) => {
+                close(sfd);
+                return e;
+            }
+        };
         if dfd < 0 {
             close(sfd);
             return dfd;
@@ -891,8 +907,7 @@ impl CopyJob {
                 return n;
             }
             if n == 0 {
-                self.finish();
-                return 0;
+                return self.finish();
             }
             /* short write を進める (§6)。 */
             let total = n as usize;
@@ -916,8 +931,7 @@ impl CopyJob {
         1
     }
 
-    /// 正常終了。両 fd を閉じる。
-    fn finish(&mut self) {
+    fn close_files(&mut self) {
         close(self.src_fd);
         close(self.dst_fd);
         self.src_fd = -1;
@@ -925,17 +939,29 @@ impl CopyJob {
         self.active = false;
     }
 
-    /// 失敗。両 fd を閉じ、自分が作った出力は消す (§6 の partial cleanup)。
+    fn finish(&mut self) -> i32 {
+        self.close_files();
+        if self.tmp[0] == 0 {
+            return 0;
+        }
+        let mut st = Stat::ZERO;
+        let rc = if stat(&self.tmp, &mut st) < 0 || st.st_size != self.copied || self.copied != self.expected {
+            -1
+        } else {
+            rename(&self.tmp, &self.dst)
+        };
+        if rc < 0 {
+            let _ = unlink(&self.tmp);
+        }
+        rc
+    }
+
     fn fail(&mut self) {
-        close(self.src_fd);
-        close(self.dst_fd);
-        self.src_fd = -1;
-        self.dst_fd = -1;
-        self.active = false;
-        if self.created && self.dst_len > 0 {
-            let mut p = [0u8; PATH_CAP];
-            p[..self.dst_len + 1].copy_from_slice(&self.dst[..self.dst_len + 1]);
-            let _ = unlink(&p);
+        self.close_files();
+        if self.tmp[0] != 0 {
+            let _ = unlink(&self.tmp);
+        } else if self.created && self.dst_len > 0 {
+            let _ = unlink(&self.dst);
         }
     }
 
@@ -947,18 +973,8 @@ impl CopyJob {
     /// 消すのは**進行中だった場合だけ**。`finish` / `fail` の後や 2 回目の
     /// `abort` では `active` が false なので、成功したコピーは消さない。
     pub fn abort(&mut self) {
-        let was_active = self.active;
-        if self.src_fd >= 0 || self.dst_fd >= 0 {
-            close(self.src_fd);
-            close(self.dst_fd);
-            self.src_fd = -1;
-            self.dst_fd = -1;
-        }
-        self.active = false;
-        if was_active && self.created && self.dst_len > 0 {
-            let mut p = [0u8; PATH_CAP];
-            p[..self.dst_len + 1].copy_from_slice(&self.dst[..self.dst_len + 1]);
-            let _ = unlink(&p);
+        if self.active {
+            self.fail();
         }
     }
 }

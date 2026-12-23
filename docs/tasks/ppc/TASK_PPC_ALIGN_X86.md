@@ -37,7 +37,7 @@
 | 5 | B11 | ver/sysinfo とメモリの内訳 | 110–270 行、5–9 ファイル | 済み (2026-11-20、main fe906b179 — 共通の ver_info・ver_format・ver_backend_contract、x86 の関数差は許容の 4 つ、QEMU 3 本・NP21/W の mem_stat と互換の受入 PASS) |
 | 6 | B10 | ログの経路と起動の診断の出力 | 160–360 行、6–11 ファイル | 設計中 (os32powerpc、2026-11-21) |
 | 7 | B09 | シェルの libc の接着・登録のコマンドと既定値 | 170–420 行、7–13 ファイル | 製品シェルの接続は main 未収録（§5） |
-| 8 | B08 | SQLite の初期化とリンク (module か静的か) | 210–450 行、6–11 ファイル | [sqlite.mod にする (U106)](../../decisions/ppc/PPC_SQLITE_MODULE_DESIGN.md)。S1 済み (部品のビルドのみ、製品は静的) |
+| 8 | B08 | SQLite の初期化とリンク (module か静的か) | 210–450 行、6–11 ファイル | [sqlite.mod にする (U106)](../../decisions/ppc/PPC_SQLITE_MODULE_DESIGN.md)。S2 済み。HDD と試験用 sh は部品を読み、製品 CD は MINIMAL で起動 |
 | 9 | B07 | ビルド・配布・試験の像の作り方 | 240–520 行、8–15 ファイル | 目的地は PC-98 と同じく HDD に入れて HDD から起動 (U49)。その入口の [FD 基準の起動](../../decisions/ppc/PPC_FD_BOOT_DESIGN.md) の段 A・B・D・E を実装 (OF → 小さい第 1 段 → FD 相当の像 → 仮想 CD)。残りは網の第 2 段 (段 C) と、[仮想 CD から HDD に入れて HDD から起動する段](../../decisions/ppc/PPC_HDD_INSTALL_DESIGN.md)。 |
 | 10 | B06 | 端末・入力の接続の方針 | 250–560 行、7–12 ファイル | 未着手 |
 | 11 | B05 | root と /host・装置の名前と mount の手続き | 260–600 行、7–13 ファイル | 済み (HDD の ext2 root と共通の mount。導入の CD の root は RAM の像のまま) |
@@ -73,7 +73,7 @@ C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FA
 
 | 順 | 段 | 揃える物 | 大きさ | 先に要る物 |
 |---|---|---|---|---|
-| 進行中 | U104・U106・音 | 装置の部品 (gem・atapi・ohci)、sqlite.mod、PCM と mucom | — | — |
+| 進行中 | U104・U106・音 | 装置の部品 ([gem.mod は G1](../../decisions/ppc/PPC_GEM_MODULE_DESIGN.md)・atapi・ohci)、sqlite.mod、PCM と mucom | — | — |
 | 1 | N1 | /bin の命令 24 本、許諾の文書、settings・filetypes の初期値 | 中 | — |
 | 1b | N1b | 済み。/bin/sh.bin の内蔵命令と環境変数の既定値を PC-98 と共通化 | 小 | N1 |
 | 2 | N3 | boot.log、`sfs lan off`・`peer` が効く事、シェルの載せ替えの画面消去と失敗の表示 | 小〜中 | — |

@@ -248,15 +248,10 @@ if __name__ == '__main__':
     modules = [row['imports_symbol'].removesuffix('_import_slots') for row in COMPONENTS]
     modules = [name for name in modules if name not in ('kdebug', 'hwdev')]
     parser = argparse.ArgumentParser(description=__doc__)
-    output = parser.add_mutually_exclusive_group(required=True)
-    output.add_argument('--out-dir', type=Path)
-    output.add_argument('--static-vfs', type=Path)
+    parser.add_argument('--out-dir', type=Path, required=True)
     parser.add_argument('--depfile', type=Path)
     parser.add_argument('--contracts-only', action='store_true')
     parser.add_argument('--module', choices=modules, default='sqlite')
     parser.add_argument('--target', choices=('x86-pc98', 'ppc-powermac'), default='x86-pc98')
     args = parser.parse_args()
-    if args.static_vfs:
-        args.static_vfs.write_text(pool_vfs())
-        raise SystemExit(0)
     generate(args.out_dir, definition_for(args.module, args.target), contracts_only=args.contracts_only, module=args.module, target=args.target, depfile=args.depfile)

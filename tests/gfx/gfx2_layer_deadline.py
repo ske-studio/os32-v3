@@ -15,11 +15,7 @@ if __name__ == "__main__":
             "sys/dev/video/geforce/gf_v2_display.c",
             "sys/dev/video/geforce/gf_v2_life.c",
         ],
-        {
-            1: "long flip budget",
-            2: "original deadline across wrap",
-            3: "bound flip issued",
-        },
+        {},
         gc_sections=True,
         cflags=("-Wl,-e,deadline_start", "-Wl,--wrap=gf4_flip"),
     )

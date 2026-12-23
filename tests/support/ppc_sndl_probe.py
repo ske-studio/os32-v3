@@ -28,7 +28,7 @@ $(TEST)/PRODUCT.ELF: $(TEST)/shlib.c
 	$(KB_CC) $(KB_FLAGS) -Isys/kern/mm -c $< -o $(TEST)/shlib.o
 	@set -e; pair=$$(python3 -B tools/ppc/product_media.py pair "$(KB_ELF)"); \
 	$(KB_CC) $(KB_MACHINE) -no-pie -Wl,--gc-sections,--no-undefined,-z,noexecstack \
-	-Wl,--defsym,kboot_tick=tick_count,--defsym,pm_distribution_pair=$$pair $(KB_KEEP_SQLITE) $(KB_KEEP_PAIR) \
+	-Wl,--defsym,kboot_tick=tick_count,--defsym,pm_distribution_pair=$$pair $(KB_KEEP_PAIR) \
 	-Wl,-T,$(HD_DIR)/kernel.ld $(HD_OBJECTS) $(subst $(KB_OUT)/sys/kern/mm/shlib.o,$(TEST)/shlib.o,$(HD_SHARED)) $(KB_EXTRA) -o $@
 """)
     make(*PPC_MAKE, "IMAGE=powermac", "-f", "Makefile", "-f", str(rules),

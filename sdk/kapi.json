@@ -415,6 +415,7 @@
         "const char *oldpath",
         "const char *newpath"
       ],
+      "comment": "在る通常ファイルの宛先は置き換える。",
       "target": "vfs_rename"
     },
     {

@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "sys/hal/gfx/v2/gfx2_sw.h"
 static u8 src[64], dst[64], mask[8];
 u8 gfx2_sw_rowbuf[2][GFX2_SW_ROW_BYTES];
@@ -14,13 +15,13 @@ static int probe(void)
     ex.sv.fmt = ex.dv.fmt = GFX2_FMT_INDEX8; ex.cpu = mask; ex.cpu_pitch = 1;
     ex.clip = (struct gfx2_rect){0, 0, 8, 1}; mask[0] = 0xf0;
     for (i = 0; i < 8; i++) { src[i] = (u8)(i + 1); dst[i] = 0xff; }
-    if (gfx2_sw_rop4(&ex, &t)) return 1;
-    for (i = 0; i < 8; i++) if (dst[i] != (i < 4 ? src[i] : 0)) return 2;
-    if (t.x != 0 || t.y != 0 || t.w != 8 || t.h != 1) return 3;
+    if (gfx2_sw_rop4(&ex, &t)) FAIL("probe exit 1");
+    for (i = 0; i < 8; i++) if (dst[i] != (i < 4 ? src[i] : 0)) FAIL("mask pixels");
+    if (t.x != 0 || t.y != 0 || t.w != 8 || t.h != 1) FAIL("probe exit 3");
     ex.clip = (struct gfx2_rect){2, 0, 4, 1}; ex.sv.sync = (GfxSyncCtx *)src; ex.dv.sync = (GfxSyncCtx *)dst;
-    if (gfx2_sw_rop4(&ex, &t) || dst[2] != 3 || dst[3] != 4 || dst[4] != 0 || dst[5] != 0) return 4;
+    if (gfx2_sw_rop4(&ex, &t) || dst[2] != 3 || dst[3] != 4 || dst[4] != 0 || dst[5] != 0) FAIL("probe exit 4");
     op.flags = GFX2_F_PAT; op.rop = 0xf0f0; pat.kind = 1; pat.mono[0] = 0x20; pat.fg.v = 0x55; pat.bg.x = GFX2_CX_TRANSPARENT; ex.pat = &pat;
-    if (gfx2_sw_rop4(&ex, &t) || dst[2] != 0x55 || t.x != 2 || t.w != 1) return 5;
+    if (gfx2_sw_rop4(&ex, &t) || dst[2] != 0x55 || t.x != 2 || t.w != 1) FAIL("probe exit 5");
     return 0;
 }
 void _start(void) { int rc = probe(); __asm__ volatile("int $0x80" : : "a"(1), "b"(rc)); for (;;) {} }

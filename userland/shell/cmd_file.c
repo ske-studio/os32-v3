@@ -68,10 +68,90 @@ static int refuse_same_file(const char *cmd, const char *src, const char *dst)
     return rc != 0;
 }
 
+enum { RP_DIRECT, RP_TMP, RP_REFUSE };
+
+static int replace_plan(const OS32_Stat *dst, const char *dst_path, u32 new_size)
+{
+    OS32_FsInfo fs;
+    if (g_api->sys_fs_info(dst_path, 0, &fs, sizeof(fs)) == 0 && fs.total_blocks) {
+        u32 unit = fs.block_size;
+        u32 need = new_size / unit + (new_size % unit != 0);
+        u32 old = dst->st_size / unit + (dst->st_size % unit != 0);
+        u32 cost = need + need / 256 + 2;
+        if (cost > fs.free_blocks) {
+            int fits = need <= old || cost - fs.free_blocks <= old;
+            return fits ? RP_DIRECT : RP_REFUSE;
+        }
+    }
+    return dst->st_nlink >= 2 ? RP_DIRECT : RP_TMP;
+}
+
+static int replace_tmp_open(char *tmp, u32 cap, const char *dst_path)
+{
+    u32 dir = 0;
+    for (u32 i = 0; dst_path[i]; ++i)
+        if (dst_path[i] == '/') dir = i + 1;
+    if (dir + sizeof("~R000000.TMP") > cap) return -1;
+    memcpy(tmp, dst_path, dir);
+    memcpy(tmp + dir, "~R000000.TMP", sizeof("~R000000.TMP"));
+    u32 tick = g_api->get_tick();
+    for (u32 i = 0; i < 4; ++i) {
+        u32 n = (tick + i) & 0xffffff;
+        for (int j = 7; j >= 2; --j, n >>= 4)
+            tmp[dir + j] = "0123456789ABCDEF"[n & 15];
+        OS32_Stat st;
+        int rc = g_api->sys_stat(tmp, &st);
+        if (rc == OS32_ERR_NOTFOUND)
+            return g_api->sys_open(tmp, KAPI_O_WRONLY | KAPI_O_CREAT);
+        if (rc) return -1;
+    }
+    return -1;
+}
+
+static void replace_discard(const char *cmd, const char *tmp)
+{
+    int rc = g_api->sys_unlink(tmp);
+    if (rc && rc != OS32_ERR_NOTFOUND)
+        sh_msg(ATTR_RED, M_CANNOT_REMOVE, cmd, tmp, fs_strerror(rc));
+}
+
+static int copy_body(const char *cmd_name, int fd_in, const char *src, int fd_out,
+                     const char *dst, u8 *buf, u32 capacity, u32 *copied)
+{
+    int sz, rc = 0;
+    /* R6: read / write の失敗をここで拾って**負**を返す。0 を返していたころ、
+     * 別 FS への mv (do_move_file) が「コピーできた」と読んで sys_unlink(src)
+     * まで走り、中途半端な複製だけを残して原本を消していた。 */
+    while (1) {
+        if (exec_cmd_interrupted()) return -1;
+        sz = g_api->sys_read(fd_in, buf, capacity);
+        if (sz < 0) {
+            sh_msg(ATTR_RED, M_READ_FAILED, cmd_name, src);
+            rc = -1;
+            break;
+        }
+        if (sz == 0) break; /* EOF */
+
+        for (int pos = 0; pos < sz; ) {
+            int n = g_api->sys_write(fd_out, buf + pos, sz - pos);
+            if (n <= 0) {
+                sh_msg(ATTR_RED, M_WRITE_FAILED,
+                               cmd_name, dst, fs_strerror(n ? n : OS32_ERR_IO));
+                rc = -1;
+                break;
+            }
+            pos += n;
+        }
+        if (rc) break;
+        *copied += (u32)sz;
+    }
+    return rc;
+}
+
 int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
                       u8 *buf, u32 capacity, u32 *total)
 {
-    int fd_in, fd_out, sz, rc;
+    int fd_in, fd_out = -1, rc;
 
     u32 copied = 0;
     if (refuse_same_file(cmd_name, src, dst)) return -1;
@@ -95,7 +175,26 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
         g_api->sys_close(fd_in);
         return -1;
     }
-    fd_out = g_api->sys_open(dst, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
+    rc = g_api->sys_stat(src, &original);
+    if (rc || exec_cmd_interrupted()) {
+        g_api->sys_close(fd_in);
+        if (rc) sh_msg(ATTR_RED, M_VERIFY_FAILED, cmd_name, src);
+        return -1;
+    }
+
+    char tmp[PATH_MAX_LEN];
+    if (!new_dst && (copy.st_mode & OS_S_IFMT) == OS_S_IFREG) {
+        int plan = replace_plan(&copy, dst, original.st_size);
+        if (plan == RP_REFUSE) {
+            sh_msg(ATTR_RED, M_WRITE_FAILED, cmd_name, dst, fs_strerror(OS32_ERR_NOSPC));
+            g_api->sys_close(fd_in);
+            return -1;
+        }
+        if (plan == RP_TMP) fd_out = replace_tmp_open(tmp, sizeof(tmp), dst);
+    }
+    int temporary = fd_out >= 0;
+    if (!temporary)
+        fd_out = g_api->sys_open(dst, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
     if (fd_out < 0) {
         sh_msg(ATTR_RED, M_CANNOT_CREATE,
                        cmd_name, dst, fs_strerror(fd_out));
@@ -103,52 +202,31 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
         goto discard;
     }
 
-    /* R6: read / write の失敗をここで拾って**負**を返す。0 を返していたころ、
-     * 別 FS への mv (do_move_file) が「コピーできた」と読んで sys_unlink(src)
-     * まで走り、中途半端な複製だけを残して原本を消していた。 */
-    rc = 0;
-    while (1) {
-        if (exec_cmd_interrupted()) { rc = -1; break; }
-        sz = g_api->sys_read(fd_in, buf, capacity);
-        if (sz < 0) {
-            sh_msg(ATTR_RED, M_READ_FAILED, cmd_name, src);
-            rc = -1;
-            break;
-        }
-        if (sz == 0) break; /* EOF */
-
-        for (int pos = 0; pos < sz; ) {
-            int n = g_api->sys_write(fd_out, buf + pos, sz - pos);
-            if (n <= 0) {
-                sh_msg(ATTR_RED, M_WRITE_FAILED,
-                               cmd_name, dst, fs_strerror(n ? n : OS32_ERR_IO));
-                rc = -1;
-                break;
-            }
-            pos += n;
-        }
-        if (rc) break;
-        copied += (u32)sz;
-    }
-
+    const char *out_path = temporary ? tmp : dst;
+    rc = copy_body(cmd_name, fd_in, src, fd_out, dst, buf, capacity, &copied);
     g_api->sys_close(fd_in);
     g_api->sys_close(fd_out);
     if (rc || exec_cmd_interrupted()) goto discard;
-    int verified = g_api->sys_stat(src, &original) == 0 &&
-                   g_api->sys_stat(dst, &copy) == 0 &&
+    int verified = g_api->sys_stat(out_path, &copy) == 0 &&
                    original.st_size == copied && copy.st_size == copied;
     if (exec_cmd_interrupted() || !verified) {
         if (!verified) sh_msg(ATTR_RED, M_VERIFY_FAILED, cmd_name, src);
+        goto discard;
+    }
+    if (temporary && (rc = g_api->sys_rename(tmp, dst)) != 0) {
+        sh_msg(ATTR_RED, M_CANNOT_CREATE, cmd_name, dst, fs_strerror(rc));
         goto discard;
     }
     if (total) *total = copied;
     return 0;
 
 discard:
-    if (!new_dst) return -1;
-    rc = g_api->sys_unlink_target(dst);
-    if (rc && rc != OS32_ERR_NOTFOUND)
-        sh_msg(ATTR_RED, M_CANNOT_REMOVE, cmd_name, dst, fs_strerror(rc));
+    if (temporary) replace_discard(cmd_name, tmp);
+    if (new_dst) {
+        rc = g_api->sys_unlink_target(dst);
+        if (rc && rc != OS32_ERR_NOTFOUND)
+            sh_msg(ATTR_RED, M_CANNOT_REMOVE, cmd_name, dst, fs_strerror(rc));
+    }
     return -1;
 }
 

@@ -1,5 +1,6 @@
 #define GFX2_REAL_BIND
 #define GFX2_REAL_POLICY
+#include "../fail.h"
 #include "mode_endpoint.h"
 #include "surface_endpoint.h"
 #include "expected_red.h"
@@ -40,22 +41,22 @@ static int bound_lease(void)
     binding->alias = &gfx2_surfs[PARENT_SCAN];
     binding->generation = adapter.gen;
     if (surface_api_bundle(LEDGER_ROLE_DISPLAY, display, 4, LEDGER_PERM_RW, &out) != OS32_ERR_BUSY ||
-        maps || unmaps) return 7;
+        maps || unmaps) FAIL("bound DISPLAY bundle is BUSY without a lease");
     for (u32 i = 0; i < sizeof(out); ++i)
-        if (bytes[i] != 0xa5) return 7;
+        if (bytes[i] != 0xa5) FAIL("bound DISPLAY bundle is BUSY without a lease (bytes)");
     for (u32 i = 0; i < MEM_LEASE_MAX; ++i)
-        if (space.leases[i].token) return 7;
+        if (space.leases[i].token) FAIL("bound DISPLAY bundle is BUSY without a lease (token)");
     for (u32 i = 1; i <= 4; ++i)
-        if (ledger_surfaces[i].lease_count) return 7;
+        if (ledger_surfaces[i].lease_count) FAIL("bound DISPLAY bundle is BUSY without a lease (count)");
 
     struct lease_view view;
     if (surface_api_lease(LEDGER_ROLE_CLIENT, &client, LEDGER_PERM_RW, &view) ||
-        view.token != 1 || maps != 1 || surface_api_unlease(view.token)) return 7;
+        view.token != 1 || maps != 1 || surface_api_unlease(view.token)) FAIL("bound DISPLAY bundle is BUSY without a lease (single)");
     binding->alias = NULL;
     if (surface_api_bundle(LEDGER_ROLE_DISPLAY, display, 4, LEDGER_PERM_RW, &out) ||
-        out.count != 4 || out.views[0].token != 2 || maps != 5) return 7;
+        out.count != 4 || out.views[0].token != 2 || maps != 5) FAIL("bound DISPLAY bundle is BUSY without a lease (batch)");
     for (u32 i = 0; i < out.count; ++i)
-        if (surface_api_unlease(out.views[i].token)) return 7;
+        if (surface_api_unlease(out.views[i].token)) FAIL("bound DISPLAY bundle is BUSY without a lease (unlease)");
     return 0;
 }
 
@@ -64,31 +65,31 @@ static int trial(void)
     init_scans();
     init_planar_records();
     gfx2_surfs[OLD_SCAN].dirty = dirty;
-    if (gfx2_mode_set(0, 0, 1, 1, OLD_SCAN)) return 1;
+    if (gfx2_mode_set(0, 0, 1, 1, OLD_SCAN)) FAIL("probe exit 1");
     /* A failure before the endpoint is reached leaves the old head intact. */
     wait_rc = OS32_ERR_TIMEOUT;
     if (gfx2_mode_set(0, 0, 1, 2, NEXT_SCAN) != OS32_ERR_TIMEOUT ||
-        issues != 1 || publications != 1 || adapter.head[0].scan_sid != OLD_SCAN) return 2;
+        issues != 1 || publications != 1 || adapter.head[0].scan_sid != OLD_SCAN) FAIL("pre-issue rejection preserves head");
 
     wait_rc = 0;
-    if (gfx2_mode_set(0, 0, 1, 2, NEXT_SCAN) || adapter.head[0].scan_sid != NEXT_SCAN) return 3;
+    if (gfx2_mode_set(0, 0, 1, 2, NEXT_SCAN) || adapter.head[0].scan_sid != NEXT_SCAN) FAIL("probe exit 3");
     adapter.be = &gfx2_v1_shim;
     bridge_rebind = restore_alias;
     tick = 195250;
     int rc = gfx2_mode_set(0, 0, 1, 1, OLD_SCAN);
-    if (alias_calls != 1 || role_reinits != 1 || tick != 200250 || alias_budget != 5000) return 5;
+    if (alias_calls != 1 || role_reinits != 1 || tick != 200250 || alias_budget != 5000) FAIL("alias failure publication");
     if (rc || sid_at_alias != OLD_SCAN || grants_at_alias != 3 ||
         adapter.head[0].scan_sid != OLD_SCAN || gfx2_surfs[OLD_SCAN].scan_ref != 1 ||
-        gfx2_surfs[NEXT_SCAN].scan_ref || publications != 3 || issues != 3) return 5;
+        gfx2_surfs[NEXT_SCAN].scan_ref || publications != 3 || issues != 3) FAIL("alias failure publication (references)");
     if (gfx2_surfs[OLD_SCAN].dirty.x != dirty.x || gfx2_surfs[OLD_SCAN].dirty.y != dirty.y ||
-        gfx2_surfs[OLD_SCAN].dirty.w != dirty.w || gfx2_surfs[OLD_SCAN].dirty.h != dirty.h) return 4;
+        gfx2_surfs[OLD_SCAN].dirty.w != dirty.w || gfx2_surfs[OLD_SCAN].dirty.h != dirty.h) FAIL("parent dirty");
     EXPECTED_RED("K1a/K1c alias: restore publishes head and old CLIENT/DISPLAY before failing rebind");
 
     GFX2_SessionInfo session = {.lease_count = 23};
     if (gfx2_session_info(0, &session) || session.owner_app != 1 ||
         session.adapter_gen != adapter.gen || session.display_fmt != GFX2_FMT_INDEX8 ||
         session.colors != 256 || session.lease_count != 240 ||
-        gfx2_present_draw(0, 0, 0, 0, 640, 400) != OS32_ERR_STALE) return 6;
+        gfx2_present_draw(0, 0, 0, 0, 640, 400) != OS32_ERR_STALE) FAIL("session and unbound DRAW");
     return bound_lease();
 }
 

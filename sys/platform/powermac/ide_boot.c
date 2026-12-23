@@ -11,8 +11,13 @@ void pm_ide_boot(void)
 {
     ide_detect_devices();
     pm_format_register();
+}
+
+/* root がどれでも同じ。cd0 を先に取る netcd の後に呼ぶ。 */
+void pm_cd_boot(void)
+{
     AtapiModuleApi cd;
-    if (pm_root_unit == -1 && pm_cd_bank >= 0 && pm_ide_base[pm_cd_bank] &&
+    if (pm_cd_bank >= 0 && pm_ide_base[pm_cd_bank] &&
         !atapi_module_init(&cd) && cd.device)
         dev_register_cd(cd.device, -1);
 }

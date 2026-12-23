@@ -39,7 +39,7 @@
 | PowerMac の音の出口 (SND-SOFT-OPNA-PPC、設計 [PPC_SOUND_DESIGN](../../decisions/ppc/PPC_SOUND_DESIGN.md)、対象は PowerMac3,3 の Screamer だけ) と起動ロゴ | LAN の実装が終わったら音の出口、起動ロゴは音の後 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」「起動ロゴは音の後」、DECISIONS U94)。S1 (音の KAPI と診断を装置 0 のまま接続) は実装済み | LAN の後 |
 | [PORT_CANDIDATES.md](PORT_CANDIDATES.md) | 既存ソフトウェアの移植 (P9、難度の低いものから、ZSNES を含む) | gfx2・SND2・INPUT_HAL。外部 apps/game は H-7 |
 | [PCM の合成器](TASK_SYNTH_OPNA.md) | ソフト OPNA (fmgen の移植、ユーザー決定 2026-11-04。条件は出所と著作権の明記・改変の明示・`fmgen_readme.txt` の添付、fmgen 由来の部分は自分の条件を保つ) | 実装済み。残りは両機種の実音源での確認 (持越し台帳 SYNTH-*) |
-| FM 音源の効果音 (GUI の操作音・起動音) | FM 音源で鳴らす。PCM だけの機械では fmgen で作った PCM を使い、その PCM はユーザーが任意で実行した時に作る (ユーザー決定 2026-11-04) | 時期は任意。PowerMac は AV_HAL 段 5 の後 |
+| FM 音源の効果音 (GUI の操作音・起動音) | FM 音源で鳴らす。PCM だけの機械では fmgen で作った PCM を使い、その PCM はユーザーが任意で実行した時に作る (ユーザー決定 2026-11-04) | 目的は GUI の操作音と起動音、曲に重ねる物ではない (ユーザー 2026-12-24「操作音や起動音」、DECISIONS U114)。設計中。PowerMac は AV_HAL 段 5 の後 |
 
 PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求をホストへ、5-3 EMS をネットワークへ) は**柱に入れていない** — 草案 §1-6 の振り分け (5-1 は v3 では捨てる、5-2 は 5-5 で置き換え (実機に無いプリンタを DOS に見せる部分だけ v3 後半の候補)、5-3 は v4 か保留) によるもので、**ユーザーの明示の決定ではない**。取り上げるときはユーザーに判断を仰ぐ。
 
@@ -98,7 +98,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | ARCH-BOOT-SKEL | 起動の骨格を共通の層へ ([ARCH_BOOT_SKELETON_DESIGN](../../decisions/ARCH_BOOT_SKELETON_DESIGN.md)) の実装 | 設計まで (ユーザー 2026-11-24「実装はしないでね」)。指示で着手 |
 | PCAT-1 | x86 の PC/AT への対応 (見積り 2026-11-24: CUI 5 段 1,370〜2,540 行、GUI 6 段 1,570〜2,940 行) | ユーザーの指示で着手 |
 | NP21W-KEYEDGE-MERGE | NP21/W のフォークの枝 aidebug-key-edge (b49b96a83、/api/key の scan と down) をフォークの main に取り込むか。今は非公開の pre-release の exe を pc98emu が使う | ユーザーの判断 |
-| RSHELL-EXIT-STATUS | tools/rshell.py の終了コードがゲストのコマンドの成否を伝えない (両機種。応答は本文 + EOT だけで、終了値の欄が無い: userland/shell/rshell.c、tools/rshell.py の body_without_echo) | 設計は確定、未着手: [SAFE_REPLACE_DESIGN](../../decisions/fs/SAFE_REPLACE_DESIGN.md) §2 (応答の形は変えず、`rshell.py --status` が `echo $?` を別に送る)。今の試験は出力の照合で失敗を拾えている |
+| RSHELL-EXIT-STATUS | tools/rshell.py の終了コードがゲストのコマンドの成否を伝えない (両機種。応答は本文 + EOT だけで、終了値の欄が無い: userland/shell/rshell.c、tools/rshell.py の body_without_echo) | 道具は実装済み (段 R1)、両機種の受入待ち: [SAFE_REPLACE_DESIGN](../../decisions/fs/SAFE_REPLACE_DESIGN.md) §2 (応答の形は変えず、`rshell.py --status` が `echo $?` を別に送る)。今の試験は出力の照合で失敗を拾えている |
 | RASTER-KAPI-APPS | `gfx_present_raster` は撤去済み。`pc98_raster` では再生の間に最低 1 画面の単色が挟まる | 本体の連続再生の段が要るかの決定 |
 | SYS16M-1 | 16MB システム空間 (`F00000h`〜`FFFFFFh`) を「切り離す」設定 (`043Bh` bit2=1、PCI 機は `pci_cbus.md` の 44h bit5 と 40h bit1 も) の時だけ、1 MB を RAM として池に足す (MEMMAP_V3 D6 の改め)。今は設定に関わらず配らず、Ra266 (`sys16m=1`) で 1 MB を捨てている。DMA には使わない (C バスの DMA がこの帯に届くかは未確認)、配置は 2 通りにしない | ユーザー承認 2026-10-16。小さな依頼 (起動時に設定を読み、RAM の時だけ台帳へ登録) → Ra266 で確かめる |
 | PPC-USB-KANA | PowerMac の USB のカナ・IME 入力。初版は ASCII/JIS 記号と行編集まで (PM 決定) | PowerMac のカナ・IME 対応の段。受入で文字化・UTF-8 のキュー・IME の接続・製品 sh の入力を確かめる |

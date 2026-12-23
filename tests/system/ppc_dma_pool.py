@@ -47,10 +47,12 @@ def observe(fault):
             patch(PM / "root_image.c", ("u8 *dst =", span + ' probe_span("root", pfn, pages, length); u8 *dst ='))
             patch(PM / "display_provider.c", ("bind_client();", span +
                   ' probe_span("shadow", pfn, pages, bytes + offset); bind_client();'))
-            patch(Path("sys/dev/net/gem/gem_ring.c"),
-                  ("g->dma = *d;", "extern void probe_rings(volatile u8 *, int); probe_rings(base, 1); g->dma = *d;"),
-                  ("g->ring_prepare_step = 4;", "extern void probe_rings(volatile u8 *, int); "
-                   "probe_rings(base, 0); g->ring_prepare_step = 4;"))
+            init = "r = pm_gmac_dma_init(s.boot, &dma);"
+            prepare = "r = gem->ring_prepare(&s.g, &dma);"
+            patch(PM / "lan_service.c",
+                  (init, "extern void probe_rings(volatile u8 *, int); " + init +
+                   " if (r == GEM_OK && !s.g.ring_prepare_step) probe_rings(dma.cpu, 1);"),
+                  (prepare, prepare + "\n        if (r == GEM_OK) probe_rings(dma.cpu, 0);"))
             patch(Path("sys/dev/usb/ohci_dmamem.c"), ('    }\n    m->hcca =',
                   '        extern void probe_usb(void *); probe_usb(d->va);\n    }\n    m->hcca ='))
         make(*PPC_MAKE, "IMAGE=kboot-link-sh", f"KB_OUT={out}", "all", "private-iso")

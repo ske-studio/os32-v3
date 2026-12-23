@@ -580,15 +580,133 @@ pub fn load_file(doc: &mut Doc, path: &[u8], scratch: &mut [u8]) -> i32 {
     total as i32
 }
 
+const MAX_PATH: usize = 256;
+const S_IFMT: u16 = 0xf000;
+const OS32_ERR_NOTFOUND: i32 = -2;
+
+#[repr(C)]
+#[derive(Default)]
+struct Stat {
+    dev: u32,
+    ino: u32,
+    st_mode: u16,
+    st_nlink: u16,
+    uid: u16,
+    gid: u16,
+    st_size: u32,
+    times: [u32; 3],
+}
+
+fn stat(path: &[u8], out: &mut Stat) -> i32 {
+    unsafe { (os32api::api().sys_stat)(path.as_ptr(), (out as *mut Stat).cast()) }
+}
+
+const S_IFREG: u16 = 0x8000;
+const OS32_ERR_NOSPC: i32 = -4;
+
+#[repr(C)]
+struct FsInfo {
+    size: u32,
+    block_size: u32,
+    total_blocks: u32,
+    free_blocks: u32,
+    dev: [u8; 16],
+    prefix: [u8; MAX_PATH],
+}
+
+/// SAFE_REPLACE_DESIGN §1-4。Ok(None) は従来の直接上書き。
+fn replace_open(path: &[u8], dst: &Stat, size: u32, tmp: &mut [u8]) -> Result<Option<i32>, i32> {
+    if dst.st_mode & S_IFMT != S_IFREG {
+        return Ok(None);
+    }
+    let mut info: FsInfo = unsafe { core::mem::zeroed() };
+    let api = unsafe { os32api::api() };
+    let rc = unsafe {
+        (api.sys_fs_info)(path.as_ptr(), 0, (&mut info as *mut FsInfo).cast(),
+                          core::mem::size_of::<FsInfo>() as u32)
+    };
+    if rc >= 0 && info.total_blocks != 0 {
+        let need = size.div_ceil(info.block_size);
+        let old = dst.st_size.div_ceil(info.block_size);
+        let cost = need + need / 256 + 2;
+        if cost > info.free_blocks {
+            if need <= old || cost - info.free_blocks <= old {
+                return Ok(None);
+            }
+            return Err(OS32_ERR_NOSPC);
+        }
+    }
+    if dst.st_nlink >= 2 {
+        return Ok(None);
+    }
+
+    let len = path.iter().position(|&c| c == 0).unwrap_or(path.len());
+    let dir = path[..len].iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1);
+    if dir + 13 > tmp.len() {
+        return Ok(None);
+    }
+    tmp[..dir].copy_from_slice(&path[..dir]);
+    tmp[dir..dir + 13].copy_from_slice(b"~R000000.TMP\0");
+    let tick = unsafe { (api.get_tick)() };
+    let mut probe = Stat::default();
+    for i in 0..4 {
+        let mut number = tick.wrapping_add(i) & 0xffffff;
+        for digit in tmp[dir + 2..dir + 8].iter_mut().rev() {
+            *digit = b"0123456789ABCDEF"[(number & 15) as usize];
+            number >>= 4;
+        }
+        if stat(tmp, &mut probe) == OS32_ERR_NOTFOUND {
+            let fd = unsafe { (api.sys_open)(tmp.as_ptr(), O_WRONLY | O_CREAT) };
+            return Ok((fd >= 0).then_some(fd));
+        }
+    }
+    Ok(None)
+}
+
 /// 本文を `path` (NUL 終端) へ書く。戻りは書いたバイト数か負のエラー。
 ///
 /// **書けなかったのに成功と答えない** ([V4] / 受入 E7)。open の失敗、
 /// 短い write、write の負、どれでも負を返す。
 pub fn save_file(doc: &Doc, path: &[u8]) -> i32 {
-    let fd = unsafe { (os32api::api().sys_open)(path.as_ptr(), O_WRONLY | O_CREAT | O_TRUNC) };
+    let mut dst = Stat::default();
+    let rc = stat(path, &mut dst);
+    if rc < 0 && rc != OS32_ERR_NOTFOUND {
+        return rc;
+    }
+    let size = doc.byte_len() as u32;
+    let mut tmp = [0u8; MAX_PATH];
+    let api = unsafe { os32api::api() };
+    let temporary = match replace_open(path, &dst, size, &mut tmp) {
+        Ok(fd) => fd,
+        Err(e) => return e,
+    };
+    let fd = temporary.unwrap_or_else(|| unsafe {
+        (api.sys_open)(path.as_ptr(), O_WRONLY | O_CREAT | O_TRUNC)
+    });
     if fd < 0 {
         return fd;
     }
+    let mut result = write_lines(doc, fd);
+    unsafe { (api.sys_close)(fd) };
+    if temporary.is_some() {
+        if result >= 0 {
+            result = if stat(&tmp, &mut dst) < 0 || dst.st_size != size || result as u32 != size {
+                ERR_IO
+            } else {
+                let r = unsafe { (api.sys_rename)(tmp.as_ptr(), path.as_ptr()) };
+                if r < 0 { r } else { result }
+            };
+        }
+        if result < 0 {
+            unsafe { (api.sys_unlink)(tmp.as_ptr()) };
+        }
+    } else if result < 0 && rc == OS32_ERR_NOTFOUND {
+        unsafe { (api.sys_unlink)(path.as_ptr()) };
+    }
+    result
+}
+
+fn write_lines(doc: &Doc, fd: i32) -> i32 {
     let nl = [b'\n'];
     let mut total = 0usize;
     let mut i = 0usize;
@@ -597,27 +715,22 @@ pub fn save_file(doc: &Doc, path: &[u8]) -> i32 {
         if !line.is_empty() {
             let n = unsafe { (os32api::api().sys_write)(fd, line.as_ptr(), line.len() as u32) };
             if n < 0 {
-                unsafe { (os32api::api().sys_close)(fd) };
                 return n;
             }
             if (n as usize) != line.len() {
-                unsafe { (os32api::api().sys_close)(fd) };
                 return ERR_IO; /* 短い write は失敗 */
             }
             total += n as usize;
         }
         let n = unsafe { (os32api::api().sys_write)(fd, nl.as_ptr(), 1) };
         if n < 0 {
-            unsafe { (os32api::api().sys_close)(fd) };
             return n;
         }
         if n != 1 {
-            unsafe { (os32api::api().sys_close)(fd) };
             return ERR_IO;
         }
         total += 1;
         i += 1;
     }
-    unsafe { (os32api::api().sys_close)(fd) };
     total as i32
 }

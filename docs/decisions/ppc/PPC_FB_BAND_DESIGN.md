@@ -51,7 +51,7 @@ PACK との照合で補正する点は 2 件。行を飛ばす関数の所在（
 | MMU 専用試験 | mmu_start.c pm_mmu_start が alias を bind し stage(1) |
 | kboot | ppc_kernel.c platform_boot_machine が dev->fb_va を bind、stage(1)、ESCC 初期化失敗時は 15 |
 | PHY | ppc_kernel.c platform_boot_machine で登録する rh_phy_notify → pm_rh_phy。port、addr、id1、id2 を帯の下側に描く |
-| link | nic_gem.c tx の HELLO 送信で 16、lan_service.c pm_lan_poll の成立時に 17 |
+| link | 16 は欠番、lan_service.c pm_lan_poll の成立時に 17 |
 
 - rh_observe.c pm_rh_bind が書込先を保持。pm_rh_stage は reached と last_stage を更新する。
 - 初段で帯を消し、履歴を glyph → pixel で描く。pm_rh_phy も pixels が無いと描かない。

@@ -3,11 +3,6 @@
  * Shared FG holds the NIC guard (AC-NET-2). */
 #include "nic_gem.h"
 #include "sys/kern/io_work.h"
-#include "lan_boot.h"
-#if KBOOT_LINK
-#include "rh_observe.h"
-#include "sys/net/link.h"
-#endif
 #include "sys/dev/net/gem/gem.h"
 #include "os32/os32_kapi_shared.h"
 
@@ -18,6 +13,15 @@ static u8 packet[GEM_RX_SLOTS][GEM_FRAME_BYTES];
 static u32 packet_len[GEM_RX_SLOTS], packet_head, packet_count;
 static int acquired;
 static u32 fg_rx_left;
+
+static const struct GemWhere *gem_where;
+
+int nic_gem_attach(struct nic_slot *host, const void *where)
+{
+    (void)host;
+    gem_where = where;
+    return NIC_UP;
+}
 
 static int result(int rc)
 {
@@ -34,21 +38,14 @@ static int result(int rc)
 
 static int tx(const void *frame, u32 len)
 {
-    struct gem *g = acquired ? pm_lan_running_gem(0) : 0;
-    int rc = g ? result(gem_tx(g, frame, len)) : OS32_ERR_HOSTDOWN;
-#if KBOOT_LINK
-    const u8 *p = frame;
-    if (!rc && len >= LINK_ETH_HDR_LEN + LINK_HDR_LEN &&
-        p[LINK_ETH_HDR_LEN + LINK_OFF_OP] == LINK_OP_HELLO)
-        pm_rh_stage(PM_RH_LINK_HELLO_SENT);
-#endif
-    return rc;
+    struct gem *g = acquired ? gem_where->running(0) : 0;
+    return g ? result(gem_tx(g, frame, len)) : OS32_ERR_HOSTDOWN;
 }
 
 static int rx(void *frame, u32 cap, u32 *len)
 {
     if (!frame || !len) return OS32_ERR_INVAL;
-    if (!acquired || !pm_lan_running_gem(0)) return OS32_ERR_HOSTDOWN;
+    if (!acquired || !gem_where->running(0)) return OS32_ERR_HOSTDOWN;
     if (!packet_count) return OS32_ERR_AGAIN;
     *len = packet_len[packet_head];
     if (cap < *len) return OS32_ERR_NOSPC;
@@ -58,36 +55,14 @@ static int rx(void *frame, u32 cap, u32 *len)
     return 0;
 }
 
-static void mac(u8 *out) { (void)pm_lan_running_gem(out); }
-#ifdef KBOOT_GEM_RX_DIAG
-/* Field           shift   width
- * poll serial         0      16
- * packet_count       16       5
- * rx_head            21       7
- * RX_COMPLETION      28       7
- * last RX_KICK       35       7
- */
-extern volatile u32 gem_rx_last_kick;
-volatile unsigned long long gem_rx_diag;
-static void observe_poll(struct gem *g)
-{
-    static unsigned short serial;
-    u32 done = g ? g->io.read32(g->io.ctx, GEM_RX_COMPLETION) : 0;
-    u32 head = g ? g->rx_head : 0;
-    gem_rx_diag = ++serial | (packet_count << 16) | ((head & 127u) << 21) |
-        ((unsigned long long)(done & 127u) << 28) | ((unsigned long long)(gem_rx_last_kick & 127u) << 35);
-}
-#endif
+static void mac(u8 *out) { (void)gem_where->running(out); }
 static void poll(void)
 {
     fg_rx_left = 0;
-    struct gem *g = acquired ? pm_lan_running_gem(0) : 0;
+    struct gem *g = acquired ? gem_where->running(0) : 0;
     if (!g || gem_poll(g, g->io.tb(g->io.ctx), 8u) < 0 ||
-        !pm_lan_running_gem(0)) {
+        !gem_where->running(0)) {
         packet_head = packet_count = 0;
-#ifdef KBOOT_GEM_RX_DIAG
-        observe_poll(0);
-#endif
         return;
     }
     /* All receive calls share eight descriptor inspections, including bad
@@ -99,18 +74,15 @@ static void poll(void)
         packet_len[tail] = n;
         packet_count++;
     }
-#ifdef KBOOT_GEM_RX_DIAG
-    observe_poll(g);
-#endif
 }
 /* One status/TX batch, followed by at most eight individual RX units. */
 static int fg_service(struct io_slice *slice)
 {
-    struct gem *g = acquired ? pm_lan_running_gem(0) : 0;
+    struct gem *g = acquired ? gem_where->running(0) : 0;
     if (g && !fg_rx_left) {
         if (!io_slice_take(slice)) return IO_MORE;
         if (gem_poll(g, g->io.tb(g->io.ctx), 8u) < 0 ||
-            !pm_lan_running_gem(0)) g = 0;
+            !gem_where->running(0)) g = 0;
         else fg_rx_left = GEM_RX_SCAN_BUDGET;
     }
     while (g && fg_rx_left && packet_count < GEM_RX_SLOTS) {
@@ -125,14 +97,11 @@ static int fg_service(struct io_slice *slice)
     }
     fg_rx_left = 0;
     if (!g) packet_head = packet_count = 0;
-#ifdef KBOOT_GEM_RX_DIAG
-    observe_poll(g);
-#endif
     return IO_MORE;
 }
 static u32 fifo_free_slots(void)
 {
-    return acquired && pm_lan_running_gem(0) ?
+    return acquired && gem_where->running(0) ?
         GEM_RX_SLOTS - packet_count : 0;
 }
 static u32 credit(void) { return fifo_free_slots() * GEM_FRAME_BYTES; }
@@ -141,7 +110,7 @@ static const struct NetNicOps ops = { tx, rx, mac, poll, credit, fg_service, 1 }
 static int acquire(const struct NetNicOps **out)
 {
     if (!out) return OS32_ERR_INVAL;
-    if (!pm_lan_running_gem(0)) return OS32_ERR_NOSYS;
+    if (!gem_where->running(0)) return OS32_ERR_NOSYS;
     if (acquired) return OS32_ERR_BUSY;
     acquired = 1; fg_rx_left = 0; packet_head = packet_count = 0; *out = &ops;
     return 0;

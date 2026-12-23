@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "memmap.h"
 #include "os32_kapi_shared.h"
 #include "os32_gui_shared.h"
@@ -98,33 +99,34 @@ static int borrow_screen(const u32 *table)
     GXSurface *before, *after;
     GFX_ScreenInfo current;
     int w, h;
-    if (owner_enter(0, &owner) || owner_screen(owner, &before) || borrow(owner)) return 5;
-    if (client() != OS32_ERR_BUSY) return 6;
+    if (owner_enter(0, &owner) || owner_screen(owner, &before) || borrow(owner)) FAIL("borrow display");
+    if (client() != OS32_ERR_BUSY) FAIL("client during borrow");
     u32 id = screen();
-    if (!id || destroy(id) != OS32_ERR_INVAL) return 7;
+    if (!id || destroy(id) != OS32_ERR_INVAL) FAIL("destroy borrowed screen (destroy)");
     size(id, &w, &h);
-    if (w != 8 || h != 6) return 7;
+    if (w != 8 || h != 6) FAIL("destroy borrowed screen");
     fill(id, (GuiRect16){-1, -1, 10, 8}, 3 << 8);
     submit_error = OS32_ERR_NOSPC;
     detach();
-    if (fills != 1) return 8;
+    if (fills != 1) FAIL("default screen clip");
     size(id, &w, &h);
-    if (frees || screen() != id || w != 8 || h != 6 || client() != OS32_ERR_BUSY) return 9;
+    if (frees || screen() != id || w != 8 || h != 6 || client() != OS32_ERR_BUSY) FAIL("retain borrow after NOSPC");
     submit_error = 0;
     fill(id, (GuiRect16){0, 0, 8, 6}, 3 << 8);
     detach();
-    if (fills != 2 || frees != 1 || screen()) return 10;
-    if (leaves || owner_screen(owner, &after) || after != before) return 11;
+    if (fills != 2 || frees != 1 || screen()) FAIL("retry detach");
+    if (leaves || owner_screen(owner, &after) || after != before) FAIL("owner survives detach");
 
-    if (borrow(owner)) return 5;
+    if (borrow(owner)) FAIL("borrow display (borrow again)");
     info(&current);
-    if (current.width != 8 || current.height != 6 || owner_close(owner)) return 12;
+    if (current.width != 8 || current.height != 6 || owner_close(owner)) FAIL("expired screen info (close)");
     info(&current);
-    if (current.width || current.height) return 12;
+    if (current.width || current.height) FAIL("expired screen info");
     detach();
-    if (owner_enter(0, &owner) || client() || borrow(owner) != OS32_ERR_BUSY) return 13;
+    if (owner_enter(0, &owner) || client() || borrow(owner) != OS32_ERR_BUSY) FAIL("borrow during client");
     detach();
-    return owner_close(owner) ? 11 : 0;
+    if (owner_close(owner)) FAIL("owner survives detach (final close)");
+    return 0;
 }
 
 static int child(void)
@@ -139,13 +141,13 @@ static int child(void)
     const u32 *header = load(packaged, packaged_end);
     const u32 *entries = NULL;
     if (!header || mpeg_bind(MEM_SHLIB_BASE, 4, 126, OS32_SHLIB_PROTOCOL, &api, &entries) ||
-        entries != header + 8) return 1;
+        entries != header + 8) FAIL("MPEG child bind or slot 0 init");
     u32 (*slot125)(u32, u32) = (void *)entries[125];
-    if (slot125(0x1357, 0x1234) != 0x0163) return 2;
+    if (slot125(0x1357, 0x1234) != 0x0163) FAIL("MPEG probe slot 125 call");
 
     header = load(product_image, product_end);
     entries = NULL;
-    if (!header || header[1] != PRODUCT_EXPORT_VERSION || header[2] != PRODUCT_EXPORT_COUNT) return 1;
+    if (!header || header[1] != PRODUCT_EXPORT_VERSION || header[2] != PRODUCT_EXPORT_COUNT) FAIL("MPEG child bind or slot 0 init (header)");
     /* Slot 37 (current_clip) is gated and reads no device state. */
     void (*current_clip)(void *) = (void *)header[8 + 37];
     u32 clip[] = {1, ~0u, ~0u, 2};
@@ -153,15 +155,15 @@ static int child(void)
     if (clip[0] != 1 || clip[1] != ~0u || clip[2] != ~0u || clip[3] != 2 ||
         mpeg_bind(MEM_SHLIB_BASE, PRODUCT_EXPORT_VERSION, PRODUCT_EXPORT_COUNT,
                   OS32_SHLIB_PROTOCOL, &api, &entries) || entries != header + 8 || attached != 0 || heap_used != 0)
-        return 1;
+        FAIL("MPEG child bind or slot 0 init (bind)");
     current_clip(clip + 1);
-    if (clip[0] != 1 || clip[1] || clip[2] || clip[3] != 2 || attached || heap_used) return 4;
+    if (clip[0] != 1 || clip[1] || clip[2] || clip[3] != 2 || attached || heap_used) FAIL("slot 0 side effects");
     /* 6f: the product child must bind v4/126, initialize through slot 0,
      * execute the real slot 125 after retiring the prefix and read back the
      * destination plane (93, with the untouched bytes preserving sentinels). */
     entries = NULL;
     if (mpeg_bind(MEM_SHLIB_BASE, 4, 126, OS32_SHLIB_PROTOCOL, &api, &entries) != -1 ||
-        entries || attached != 0 || heap_used != 0 || header[2] > 125) return 3;
+        entries || attached != 0 || heap_used != 0 || header[2] > 125) FAIL("unexpected product MPEG bind outcome");
     int rc = borrow_screen(header + 8);
     if (rc) return rc;
     EXPECTED_RED("6f: product slot 0 initialized but MPEG bind rejected the old product export table");

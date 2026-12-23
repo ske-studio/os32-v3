@@ -11,9 +11,9 @@ MOD_hwdev_NEED := HWDEV
 MOD_hwdev_MK := build/hwdev.mk
 
 MODULES += sqlite
-MOD_sqlite_ON := pc98
+MOD_sqlite_ON := pc98 powermac
 MOD_sqlite_NEED := SQLITE
-MOD_sqlite_MK := build/sqlite-proto.mk
+MOD_sqlite_MK := $(if $(filter powermac,$(PLATFORM)),build/ppc-sqlite-module.mk,build/sqlite-proto.mk)
 
 MODULES += fep
 MOD_fep_ON := pc98
@@ -121,6 +121,14 @@ MOD_awacs_NEED := EXEC
 MOD_awacs_SRCS := $(addprefix sys/dev/sound/awacs/,awacs_body.c awacs_codec.c awacs_hw.c)
 MOD_awacs_LDFLAGS := --gc-sections -u awacs_module_ops
 MOD_awacs_RESIDENT := sys/platform/powermac/snd_boot.c
+
+MODULES += gem
+MOD_gem_ON := powermac
+MOD_gem_NEED := GEM_MODULE
+MOD_gem_SRCS := $(C_GEM) sys/dev/net/gem/nic_gem.c
+MOD_gem_CFLAGS := -DOS32_GEM_MODULE
+MOD_gem_LDFLAGS := --gc-sections -u gem_module_ops --defsym memcpy=kmemcpy --defsym memset=kmemset
+MOD_gem_RESIDENT := sys/platform/powermac/gem_boot.c
 
 MODULES += ohci
 MOD_ohci_ON := pc98

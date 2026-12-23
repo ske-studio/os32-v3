@@ -10,6 +10,7 @@ from tests.support.ppc_hdd_install import Elf, installed
 
 sys.path.insert(0, str(Path("tools/ppc").resolve()))
 from product_media import build_volume
+from root_pair import bind_module
 
 
 def sound_disk(product, directory, library, app, plain):
@@ -22,6 +23,7 @@ def sound_disk(product, directory, library, app, plain):
         struct.pack_into(">5I", data, sec["offset"] + sym["value"] - sec["addr"],
                          2, 3, 16448, 65536, 3)
         (directory / name).write_bytes(data)
+    pair = elf.symbol("pm_distribution_pair")["value"]  # PRODUCT.ELF
     hfs = directory / "boot.hfs"
     build_volume(hfs, directory / "LOADER.ELF", directory / "PRODUCT.ELF")
     tree = directory / "root"
@@ -31,7 +33,10 @@ def sound_disk(product, directory, library, app, plain):
     for name, source in files.items():
         dest = tree / name.lstrip("/")
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, dest)
+        if name.endswith(".mod"):  # Packages stamp the pair; build outputs have none.
+            dest.write_bytes(bind_module(Path(source).read_bytes(), pair))
+        else:
+            shutil.copyfile(source, dest)
     root = directory / "ext2"
     subprocess.run(["mke2fs", "-q", "-t", "ext2", "-F", "-b", "1024", "-I", "128", "-O",
                     "none,filetype,sparse_super,large_file", "-d", tree, root, "32768"], check=True)

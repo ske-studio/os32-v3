@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "sys/dev/video/geforce/geforce_module.c"
 #include "display_provider.h"
 int gfx2_gart_free(struct gfx2_adapter *a, struct gfx2_surf *s) { __builtin_trap(); }
@@ -47,7 +48,7 @@ static int probe(int fail)
     *v=(struct gfx2_surf){.sid=6,.pool=GFX2_POOL_VRAM,.state=GFX2_ST_IDLE,.last_write=2};
     *old=(struct gfx2_surf){.sid=7,.pool=GFX2_POOL_VRAM,.state=GFX2_ST_QUAR,.last_read=1};
     if (gfx2_heap_init(&a->heap,0,8192) || gfx2_heap_alloc(&a->heap,4096,1,&old->heap_off) ||
-        gfx2_heap_alloc(&a->heap,4096,1,&v->heap_off)) return 2;
+        gfx2_heap_alloc(&a->heap,4096,1,&v->heap_off)) FAIL("gf detach VRAM allocation");
     reservations=2;
     completed=queries=0;
     a->fence.issued=2;
@@ -57,12 +58,12 @@ static int probe(int fail)
     int rc=geforce_detach(0);
     returned=1;
     if (stops!=1 || release_order!=!fail || rc!=!fail || freed!=1 || releases!=!fail || s->sid==5 ||
-        gfx2_adapter_unregister(&gfx_backend_geforce)!=stop_rc) return 1;
+        gfx2_adapter_unregister(&gfx_backend_geforce)!=stop_rc) FAIL("gf detach");
     if (fail) {
         if (queries || reservations!=2 || a->head[1].binding.backing!=v ||
-            v->state!=GFX2_ST_IDLE || old->state!=GFX2_ST_QUAR) return 2;
+            v->state!=GFX2_ST_IDLE || old->state!=GFX2_ST_QUAR) FAIL("gf detach VRAM failed stop");
     } else if (a->fence.completed!=2 || reservations || v->state!=GFX2_ST_FREE ||
-               old->state!=GFX2_ST_FREE || a->heap.n!=1 || a->heap.blk[0].used) return 2;
+               old->state!=GFX2_ST_FREE || a->heap.n!=1 || a->heap.blk[0].used) FAIL("gf detach VRAM");
     return 0;
 }
 void _start(void){int rc=probe(1);if(!rc) rc=probe(0);__asm__ volatile("int $0x80"::"a"(1),"b"(rc));__builtin_unreachable();}

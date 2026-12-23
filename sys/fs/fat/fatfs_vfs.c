@@ -169,6 +169,22 @@ static int ff_make_path(const FatFsCtx *fc, const char *path, char *out, int max
 }
 
 
+/* FR_NO_PATH の時だけ、最後の要素を除く各区切りまでを調べる。 */
+static int ff_no_path_to_vfs(char *fpath)
+{
+    FILINFO fno;
+    char *p = fpath + FAT_VOLUME_PREFIX_LEN + 1;        /* 根の '/' の次 */
+    for (; *p; p++) {
+        if (*p != '/') continue;
+        *p = '\0';
+        FRESULT fr = f_stat(fpath, &fno);
+        *p = '/';
+        if (fr != FR_OK) return VFS_ERR_NOTFOUND;       /* 途中が無い (ext2 と同じ) */
+        if (!(fno.fattrib & AM_DIR)) return VFS_ERR_NOTDIR;
+    }
+    return VFS_ERR_NOTFOUND;
+}
+
 /* ======== ディレクトリ一覧 ======== */
 static int fatfs_vfs_list(void *ctx, const char *path, vfs_dir_cb cb, void *user_ctx, int (*stop)(void))
 {
@@ -185,6 +201,12 @@ static int fatfs_vfs_list(void *ctx, const char *path, vfs_dir_cb cb, void *user
     if (rc_path != VFS_OK) return rc_path;
 
     fr = f_opendir(&dir, fpath);
+    if (fr == FR_NO_PATH) {
+        rc = ff_no_path_to_vfs(fpath);
+        if (rc == VFS_ERR_NOTFOUND && f_stat(fpath, &fno) == FR_OK &&
+            !(fno.fattrib & AM_DIR)) return VFS_ERR_NOTDIR;
+        return rc;
+    }
     if (fr != FR_OK) return ff_to_vfs(fr);
 
     /* 列挙の途中で f_readdir が失敗したら、そこで打ち切って**負**を返す。
@@ -230,7 +252,7 @@ static int ff_read_file(void *ctx, const char *path, void *buf, u32 size,
     fr = rc_read(&fc->read_cache, fc->dev_id, fpath, buf, size,
                  stream ? (FSIZE_t)offset : 0, &br);
 
-    if (fr != FR_OK) return ff_to_vfs(fr);
+    if (fr != FR_OK) return fr == FR_NO_PATH ? ff_no_path_to_vfs(fpath) : ff_to_vfs(fr);
     return (int)br;
 }
 
@@ -258,7 +280,7 @@ static int ff_write_file(void *ctx, const char *path, const void *data, u32 size
 
     rc_invalidate_all(&fc->read_cache);
     fr = f_open(&fil, fpath, FA_WRITE | (stream ? FA_OPEN_ALWAYS : FA_CREATE_ALWAYS));
-    if (fr != FR_OK) return ff_write_result(fc, fr);
+    if (fr != FR_OK) return fr == FR_NO_PATH ? ff_no_path_to_vfs(fpath) : ff_write_result(fc, fr);
 
     if (stream) {
         fr = f_lseek(&fil, (FSIZE_t)offset);
@@ -298,7 +320,8 @@ static int fatfs_vfs_unlink(void *ctx, const char *path)
     rc_path = ff_make_path(fc, path, fpath, sizeof(fpath));
     if (rc_path != VFS_OK) return rc_path;
     rc_invalidate_all(&fc->read_cache);
-    return ff_write_result(fc, f_unlink(fpath));
+    FRESULT fr = f_unlink(fpath);
+    return fr == FR_NO_PATH ? ff_no_path_to_vfs(fpath) : ff_write_result(fc, fr);
 }
 
 
@@ -312,7 +335,8 @@ static int fatfs_vfs_mkdir(void *ctx, const char *path)
     rc_path = ff_make_path(fc, path, fpath, sizeof(fpath));
     if (rc_path != VFS_OK) return rc_path;
     rc_invalidate_all(&fc->read_cache);
-    return ff_write_result(fc, f_mkdir(fpath));
+    FRESULT fr = f_mkdir(fpath);
+    return fr == FR_NO_PATH ? ff_no_path_to_vfs(fpath) : ff_write_result(fc, fr);
 }
 
 
@@ -332,7 +356,7 @@ static int fatfs_vfs_rmdir(void *ctx, const char *path)
      * 実体を失う (実装レビュー ラリー 3、Opus)。先に種別を見て、
      * ディレクトリ以外は NOTDIR で断る。 */
     fr = f_stat(fpath, &fno);
-    if (fr != FR_OK) return ff_stat_to_vfs(fr);
+    if (fr != FR_OK) return fr == FR_NO_PATH ? ff_no_path_to_vfs(fpath) : ff_stat_to_vfs(fr);
     if (!(fno.fattrib & AM_DIR)) return VFS_ERR_NOTDIR;
     rc_invalidate_all(&fc->read_cache);
     return ff_write_result(fc, f_unlink(fpath));
@@ -352,7 +376,21 @@ static int fatfs_vfs_rename(void *ctx, const char *old_path, const char *new_pat
     rc_path = ff_make_path(fc, new_path, fpath_new, sizeof(fpath_new));
     if (rc_path != VFS_OK) return rc_path;
     rc_invalidate_all(&fc->read_cache);
-    return ff_write_result(fc, f_rename(fpath_old, fpath_new));
+    FRESULT fr = f_rename(fpath_old, fpath_new);
+    if (fr == FR_EXIST) {
+        FILINFO so, sn;
+        if (f_stat(fpath_old, &so) == FR_OK && f_stat(fpath_new, &sn) == FR_OK &&
+            !(sn.fattrib & AM_DIR)) {
+            if (so.fattrib & AM_DIR) return VFS_ERR_NOTDIR;
+            fr = f_unlink(fpath_new);
+            if (fr == FR_OK) fr = f_rename(fpath_old, fpath_new);
+        }
+    }
+    if (fr == FR_NO_PATH) {
+        FILINFO so;
+        return ff_no_path_to_vfs(f_stat(fpath_old, &so) == FR_OK ? fpath_new : fpath_old);
+    }
+    return ff_write_result(fc, fr);
 }
 
 
@@ -368,7 +406,7 @@ static int fatfs_vfs_get_size(void *ctx, const char *path, u32 *size)
     rc_path = ff_make_path(fc, path, fpath, sizeof(fpath));
     if (rc_path != VFS_OK) return rc_path;
     fr = f_stat(fpath, &fno);
-    if (fr != FR_OK) return ff_stat_to_vfs(fr);
+    if (fr != FR_OK) return fr == FR_NO_PATH ? ff_no_path_to_vfs(fpath) : ff_stat_to_vfs(fr);
     *size = fno.fsize;
     return VFS_OK;
 }
@@ -402,7 +440,7 @@ static int fatfs_vfs_stat(void *ctx, const char *path, OS32_Stat *buf)
     rc_path = ff_make_path(fc, path, fpath, sizeof(fpath));
     if (rc_path != VFS_OK) return rc_path;
     fr = f_stat(fpath, &fno);
-    if (fr != FR_OK) return ff_stat_to_vfs(fr);
+    if (fr != FR_OK) return fr == FR_NO_PATH ? ff_no_path_to_vfs(fpath) : ff_stat_to_vfs(fr);
 
     kmemset(buf, 0, sizeof(OS32_Stat));
     buf->st_size = fno.fsize;

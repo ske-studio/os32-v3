@@ -1,6 +1,6 @@
 # USB 2.0 のホスト EHCI — ehci.mod (TASK_USB_CLASSES の段 E0〜E5)
 
-> 状態: **現行 (2026-12-24)** — 設計は確定、実装は未着手。**ユーザーの返事待ち**: E1 を始める 3 つの条件 (Ra266 の HCCPARAMS の実機の読み・EHCI 1.0 の仕様書を手元に置く事・仕様の実装の許諾の扱い。§10)。E0 は待たない。段の状態は票 TASK_USB_CLASSES が持つ。
+> 状態: **現行 (2026-12-24)** — 設計は確定、実装は未着手。E1 を始める 3 つの条件 (§10) のうち、仕様書は 2026-12-24 に手元に置いた。残りは Ra266 の HCCPARAMS の実機の読みと、仕様の実装の許諾の扱い (ユーザーの判断)。E0 は待たない。段の状態は票 TASK_USB_CLASSES が持つ。
 > 出所: fable が起草し、Opus と sol がレビューした。確定 2026-12-24。
 
 範囲は非同期の列 (control・bulk) だけで、周期の列・TT/split は作らず、KAPI も利用者の入口 (コマンド・文言) も足さない。芯は [USB_DESIGN](USB_DESIGN.md)・[USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)、並ぶ設計は [USB_STORAGE_DESIGN](USB_STORAGE_DESIGN.md) (以下 usb-stor。段 B1 もここ)・[USB_AUDIO_DESIGN](USB_AUDIO_DESIGN.md)・[USB_MIDI_DESIGN](USB_MIDI_DESIGN.md)。「境目 N」は票 TASK_USB_CLASSES の「設計どうしの境目」の N 番。
@@ -195,7 +195,7 @@ struct ehci_mem {                                   /* hc->hcpriv。kmalloc */
 | E4b | 芯の DISOWN の呼び出し、列挙と受け渡しの検査 | E3・E4 | 半日 | — |
 | E5a | PC-98 の結線: 行 22・組み・配布・読む順・実機 | E4b。速さの受入は usb-stor の S2 の後 | 半日〜1 日 | E5b と並列 |
 | E5b | PowerMac の結線 (os32powerpc): EHCI を探す (class 0c0320)、常駐に静止の 2 本、`usbp_mmio_map` が 256 B の BAR をページの中の位置つきで写す (今は整列だけ、powermac/usb_platform.c)、OHCI の置き場 3 → 4 と EHCI 1 (ohci_body.c の `ohci_module_init`)、MMIO の窓 5 | E4b、部品化 P2 | 1 日 | E5a と並列 |
-- **E1 を始める条件** (E0 はこの 3 つを待たない): (a) Ra266 の HCCPARAMS の bit 0 が 0 (下の `hw` の読み) (b) EHCI 1.0 の仕様書が手元に在る (c) 仕様の実装の許諾の原文を確かめ、扱いをユーザーが決めた。
+- **E1 を始める条件** (E0 はこの 3 つを待たない): (a) Ra266 の HCCPARAMS の bit 0 が 0 (下の `hw` の読み) (b) EHCI 1.0 の仕様書が手元に在る — 済み (2026-12-24、Rev 1.0・2002-03-12、Internet Archive に残る Intel の配布物。リポジトリには入れない) (c) 仕様の実装の許諾の原文を確かめ、扱いをユーザーが決めた。
 - **(a) 実機で 1 回読む** (像は替えない、製品に入れない、読むだけ。ノートに頼む = os32-realhw-check)。道具は今在るシェルの `hw` (hwdev.mod。行の書き方は HW_BASIC_DESIGN §2 に従う):
 ```text
 hw device d = bdf 0:13.2          # 起動の行 "[usb] 0:13.2 EHCI quiet" の番号

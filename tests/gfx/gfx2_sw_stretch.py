@@ -8,4 +8,4 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check('gfx2_sw_stretch', ['sys/hal/gfx/v2/sw_stretch.c', 'lib/divdi3.c'],
-               {2: 'bilinear pixels'})
+               {})

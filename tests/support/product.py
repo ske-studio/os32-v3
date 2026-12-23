@@ -31,24 +31,7 @@ def build(config):
     make(*flags(config), "kernel")
 
 
-def sqlite_directory(config, root, *, make_args=()):
-    if product_target(config)[1] != "powermac":
-        return None
-    values = make_values(config, ["KB_OUT", "KB_BODY_OUT"], root, make_args=make_args)
-    if not values["KB_BODY_OUT"] or values["KB_BODY_OUT"] == values["KB_OUT"]:
-        return None
-    cache, output = (Path(next(iter(values[key]))) for key in ("KB_BODY_OUT", "KB_OUT"))
-    if not (root / cache).resolve().is_relative_to((root / "build/out").resolve()):
-        raise OSError(f"{config}: unexpected SQLite body directory {cache}")
-    # GNU Make executes the recursive flock even with -n. It needs the
-    # directory that the preceding, printed mkdir recipe would create.
-    (root / cache).mkdir(parents=True, exist_ok=True)
-    return cache, output
-
-
 def recipe_lines(config, goals=("kernel",)):
-    """PPC Make expansion creates the SQLite cache directory and flock lock in the worktree."""
-    sqlite_directory(config, Path.cwd())
     proc = subprocess.run(["make", "-j1", "-Bn", *flags(config), *goals], capture_output=True, text=True)
     if proc.returncode:
         raise OSError(f"{config} Make expansion: {proc.stderr}")
@@ -141,14 +124,6 @@ def declared_sources(inventory, config):
     for entries in make_values(config, groups).values():
         explicit.update(entries)
     return explicit
-
-
-def source_key(source, cache):
-    # A cache hit changes the physical directory of generated sources only.
-    path = Path(source)
-    if cache and path.is_relative_to(cache[0]):
-        return str(cache[1] / path.relative_to(cache[0]))
-    return source
 
 
 def private_imports(config, inventory):

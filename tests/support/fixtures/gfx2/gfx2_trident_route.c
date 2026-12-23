@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "sys/dev/video/trident/trident.h"
 
 static unsigned enables, disables, modes;
@@ -45,10 +46,10 @@ static int trial(void)
     static const struct trident_io io;
     static struct trident_resources res = {.ready = true, .configure = configure};
     static struct trident_device d = {.res = &res, .io = &io, .armed = true, .pinned = true};
-    if (trident_screen_init(&d) || modes != 1 || enables != 1 || disables) return 1;
-    if (trident_enter(&d) || modes != 2 || enables != 1 || disables) return 2;
-    if (trident_leave(&d) || d.active || enables != 1 || disables != 1) return 3;
-    if (trident_enter(&d) || modes != 3 || enables != 2 || disables != 1) return 4;
+    if (trident_screen_init(&d) || modes != 1 || enables != 1 || disables) FAIL("ScreenInit route");
+    if (trident_enter(&d) || modes != 2 || enables != 1 || disables) FAIL("immediate Enter route");
+    if (trident_leave(&d) || d.active || enables != 1 || disables != 1) FAIL("Leave route");
+    if (trident_enter(&d) || modes != 3 || enables != 2 || disables != 1) FAIL("re-entry route");
     return 0;
 }
 

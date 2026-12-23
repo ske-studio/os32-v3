@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "contracts": ["sys/dev/net/gem/gem.h"],
+  "imports": [
+    {"symbol": "io_slice_take", "source": "sys/kern/io_work.h", "context": "normal", "irq": false},
+    {"symbol": "kmemcpy", "source": "sys/kern/kstring.h", "context": "normal", "irq": false},
+    {"symbol": "kmemset", "source": "sys/kern/kstring.h", "context": "normal", "irq": false}
+  ]
+}
