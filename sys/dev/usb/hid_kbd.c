@@ -45,9 +45,13 @@ static void kbd_done(struct usb_xfer *x)
     }
     (void)usb_xfer_start(x);
 }
+static void hid_input_release(struct hid_boot *b)
+{
+    usbp_input_release(USBP_INPUT_KBD, b->iface->src);
+}
 static int kbd_match(struct usb_dev *d, struct usb_iface *f)
 {
-    return hid_endpoint(d, f, USB_HID_PROTOCOL_KBD, 0) != 0;
+    return hid_match(d, f, USB_HID_PROTOCOL_KBD, 6);
 }
 static int kbd_attach(struct usb_dev *d, struct usb_iface *f)
 {
@@ -63,7 +67,7 @@ static int kbd_attach(struct usb_dev *d, struct usb_iface *f)
         f->sc = s;
         s->boot.dev = d;
         s->boot.iface = f;
-        s->boot.kind = USBP_INPUT_KBD;
+        s->boot.app = 6;
         s->repeat = 0xffff;
     }
     return hid_progress(&s->boot, 1, kbd_done);

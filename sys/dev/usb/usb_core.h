@@ -137,6 +137,7 @@ struct usb_hc {
 struct usb_iface {
     u8 num, alt, src, attached; /* Clear attached before teardown/gone. */
     u8 class_code, subclass, protocol;
+    u8 app; /* HID usage, 0 for boot/unprobed, HID_APP_NONE if unsupported. */
     const struct usb_class *cls;
     void *sc;
 };

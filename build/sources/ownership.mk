@@ -273,6 +273,7 @@ OWN_DIRECTORY += sys/dev/sound|デバイス固有実装|sound
 OWN_DIRECTORY += sys/dev/sound/awacs|デバイス固有実装|sound
 OWN_DIRECTORY += sys/dev/sound/pcm86|デバイス固有実装|sound
 OWN_PLACEMENT += sys/dev/sound|デバイス固有実装
+OWN_FILE += sys/dev/usb/hid_iface.h|デバイス固有実装|usb
 OWN_DIRECTORY += sys/dev/usb|デバイス固有実装|usb
 OWN_PLACEMENT += sys/dev/usb|デバイス固有実装
 OWN_FILE += sys/dev/video/trident/trident_draw.c|デバイス固有実装|trident

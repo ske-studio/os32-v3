@@ -10,17 +10,21 @@ static u8 config[] = {
     9,2,41,0,1,1,0,128,50, 9,4,3,0,2,3,1,1,0,
     9,0x21,0x11,1,0,1,0x22,0,0, 7,5,2,3,8,0,4, 7,5,0x81,3,8,0,4
 };
-static u8 descriptor[] = {
+static const u8 kbd_desc[] = {
     5,1,9,6,0xa1,1,0x85,1,5,7,0x15,0,0x25,1,0x75,1,0x95,8,0x19,224,0x29,231,0x81,2,
     0x75,8,0x95,8,0x15,4,0x25,8,0x19,0,0x29,4,0x81,0,
     0x85,2,0x95,1,0x15,0,0x25,1,
     9,6,0xa1,0x80,0x75,1,0xa1,0,9,6,0x81,2,0xc0,0xc0,9,5,0x81,2,
     0x85,3,0x75,8,0x95,2,0x15,1,0x25,4,0x19,1,0x29,4,0x81,0,0xc0,
+};
+static const u8 mouse_desc[] = {
     5,1,9,2,0xa1,1,0x85,4,5,9,0x15,0,0x25,1,0x75,1,0x95,3,0x19,1,0x29,3,0x81,2,
     0x95,5,0x81,1,5,1,0x75,8,0x95,3,0x15,129,0x25,127,9,48,9,49,9,56,0x81,6,
     0x85,5,5,9,0x15,0,0x25,1,0x75,1,0x95,1,9,1,0x81,2,
     0x85,6,5,1,0x17,0,0,0,128,0x27,255,255,255,127,0x75,32,9,48,0x81,6,0xc0
 };
+static u8 descriptor[sizeof kbd_desc + sizeof mouse_desc];
+static int unsupported;
 static int bad, failure, sources, starts, blocks, controls, events, buffers;
 static int keys[16], dx, dy, buttons, repeats, cancelled;
 static struct usb_ctrl_req pending;
@@ -96,7 +100,11 @@ static void buf_free(struct usb_hc *h, struct usb_dma *b)
     b->va = 0;
 }
 void usbp_dma_sync(struct usb_dma *b, u32 off, u32 len, int dir) {}
-void usbp_log(const char *fmt, ...) {}
+void usbp_log(const char *fmt, ...)
+{
+    if (!kstrcmp(fmt, "[usb] addr=%u iface=%u unsupported class=%02x subclass=%02x protocol=%02x"))
+        ++unsupported;
+}
 u32 usbp_ms(void) { return frame_no; }
 void usb_hc_dead(struct usb_hc *h, u32 why) { __builtin_trap(); }
 void usb_ctrl_cancel_owner(struct usb_dev *d, struct usb_iface *f) { if (f == d->ifs) ++cancelled; }
@@ -113,12 +121,12 @@ int usb_ctrl_async(struct usb_dev *d, struct usb_iface *f, const struct usb_setu
             kmemcpy(b->va, s->value[1] == USB_DESC_DEVICE ? device : config, n);
     } else {
         bad |= le16_rd(s->index) != 3;
-        if (controls == 5) {
+        if (controls == 5 || (!config[15] && controls == 6)) {
             bad |= s->type != 0x81 || s->request != 6 || le16_rd(s->value) != 0x2200 ||
-                   n != sizeof descriptor || !b;
+                   n != config[25] || !b;
             if (failure == 6) return -USB_E_BUSY;
             if (failure == 7) { pending = r; pending.done = done; return 0; }
-            kmemcpy(b->va, descriptor, sizeof descriptor);
+            kmemcpy(b->va, descriptor, n);
             if (failure == 8) --r.actual;
         } else {
             bad |= s->type != 0x21 || n || s->request != (controls == 6 ? 11 : 10) ||
@@ -134,7 +142,7 @@ static int alloc(struct usb_hc *h, struct usb_xfer *x) { return 0; }
 static void release(struct usb_hc *h, struct usb_xfer *x) {}
 static int enter(struct usb_hc *h, struct usb_xfer *x)
 {
-    bad |= x->pipe.ep != 0x81 || x->pipe.mps != 8 || x->len != 10 || !x->short_ok;
+    bad |= x->pipe.ep != 0x81 || x->pipe.mps != 8 || x->len != (config[25] == sizeof mouse_desc ? 5 : 10) || !x->short_ok;
     ++starts;
     td.len = x->len;
     xp = (struct ohci_xp){.ed = &head, .pipe = &x->pipe, .cur = &td, .last = &td};
@@ -147,7 +155,7 @@ static void send(const u8 *p, unsigned n)
 {
     int before = starts;
     kmemcpy(dma, p, n);
-    dma_le32_put(&hw.cbp, n == 10 ? 0 : 100 + n);
+    dma_le32_put(&hw.cbp, n == td.len ? 0 : 100 + n);
     ohci_scan(&hc, 1);
     usb_xfer_callbacks(&hc);
     bad |= !hc.active || starts != before + 1;
@@ -221,7 +229,8 @@ void usb_dev_return(struct usb_dev *d)
     ++returned;
 }
 
-static int enumerate(int proto)
+enum hid_case { BOOT, KBD_ONLY, MOUSE_ONLY, VENDOR, BOTH };
+static int enumerate(int proto, enum hid_case test)
 {
     static const struct usb_hc_ops ops = {
         .buf_alloc = buf_alloc, .buf_free = buf_free,
@@ -233,9 +242,26 @@ static int enumerate(int proto)
     hc = (struct usb_hc){.ops = &ops, .state = HC_RUNNING,
                          .explore = {.step = EX_A2, .child = &d}};
     controls = starts = events = repeats = cancelled = closed = returned = 0;
-    config[16] = proto;
+    unsupported = 0;
+    config[15] = test == BOOT;
+    config[16] = test == BOOT ? proto : 0;
     config[19] = failure == 10 ? 0x30 : 0x21;
-    config[25] = sizeof descriptor;
+    unsigned len = 0;
+    if (test == VENDOR) {
+        static const u8 vendor[] = {6,0,255,9,1,0xa1,1,0x75,8,0x95,1,9,2,0x81,2,0xc0};
+        kmemcpy(descriptor, vendor, sizeof vendor);
+        len = sizeof vendor;
+    } else {
+        if (test != MOUSE_ONLY) {
+            kmemcpy(descriptor, kbd_desc, sizeof kbd_desc);
+            len = sizeof kbd_desc;
+        }
+        if (test != KBD_ONLY) {
+            kmemcpy(descriptor + len, mouse_desc, sizeof mouse_desc);
+            len += sizeof mouse_desc;
+        }
+    }
+    config[25] = len;
     int kind = proto == 1 ? USBP_INPUT_KBD : USBP_INPUT_MOUSE;
     if (failure == 3)
         for (int i = 1; i <= 4; ++i) if (usb_input_alloc(kind) != i) return 1;
@@ -247,12 +273,15 @@ static int enumerate(int proto)
     if (failure == 3)
         for (int i = 1; i <= 4; ++i) usb_input_release(kind, i);
     if (failure == 7 && !pending.done) return 57;
-    if (failure && !pending.done) {
+    if (test == VENDOR) {
+        if (unsupported != 1 || controls != 5 || f->cls || f->attached || starts) return 40;
+        usbp_mem_free(d.cfg);
+    } else if (failure && !pending.done) {
         if (f->attached || f->sc || hc.active || starts != (failure == 4)) return 50 + failure;
         usbp_mem_free(d.cfg);
     } else {
         if (!failure) {
-            if (!f->attached || starts != 1 || controls != (proto == 1 ? 7 : 6) || bad) return 6;
+            if (unsupported || !f->attached || starts != 1 || controls != (proto == 1 ? 7 : 6) || bad) return 6;
             int rc = proto == 1 ? keyboard(&d, f) : mouse();
             if (rc) return rc;
         }
@@ -284,7 +313,7 @@ const struct usb_class usb_hub_class = {.match = ignore};
 static int sample(void *out, u32 usage, long long value, u32 flags)
 {
     int *count = out;
-    return usage == 0x70004u + (*count)++ && value == -2;
+    return flags == (2u | (u32)*count << 16) && usage == 0x70004u + (*count)++ && value == -2;
 }
 static int parser(void)
 {
@@ -339,11 +368,15 @@ int probe(void)
     if (result) return result;
     for (int proto = 1; proto <= 2; ++proto) {
         for (failure = 10; failure >= 0; --failure) {
-            int rc = enumerate(proto);
+            int rc = enumerate(proto, BOOT);
             if (rc) return rc;
         }
         failure = 0;
-        int rc = enumerate(proto);
+        int rc = enumerate(proto, BOOT);
+        if (rc) return rc;
+    }
+    for (enum hid_case test = KBD_ONLY; test <= BOTH; ++test) {
+        int rc = enumerate(test == MOUSE_ONLY ? 2 : 1, test);
         if (rc) return rc;
     }
     return 0;

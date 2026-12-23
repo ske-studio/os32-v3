@@ -31,9 +31,13 @@ static void mouse_done(struct usb_xfer *x)
     }
     (void)usb_xfer_start(x);
 }
+static void hid_input_release(struct hid_boot *b)
+{
+    usbp_input_release(USBP_INPUT_MOUSE, b->iface->src);
+}
 static int mouse_match(struct usb_dev *d, struct usb_iface *f)
 {
-    return hid_endpoint(d, f, USB_HID_PROTOCOL_MOUSE, 0) != 0;
+    return hid_match(d, f, USB_HID_PROTOCOL_MOUSE, 2);
 }
 static int mouse_attach(struct usb_dev *d, struct usb_iface *f)
 {
@@ -49,7 +53,7 @@ static int mouse_attach(struct usb_dev *d, struct usb_iface *f)
         f->sc = b;
         b->dev = d;
         b->iface = f;
-        b->kind = USBP_INPUT_MOUSE;
+        b->app = 2;
     }
     return hid_progress(b, 2, mouse_done);
 }
