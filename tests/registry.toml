@@ -19236,7 +19236,6 @@ gates = ["push", "main"]
 mutations = [
  { id = "unsent_period", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = "(stop - start + period - 1) // period", new = "(stop - start) // period", fail = "unsent periods omitted" },
  { id = "serial_line", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = '"sfs run " + " ".join(args)', new = '"sfs", "run", *args', fail = "benchmark command mismatch" },
- { id = "absent_clock", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = 'hz = ""', new = "hz = 0", fail = "non-debug CSV mismatch" },
  { id = "failed_command", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = "rows(run.stdout, 1, direction, a.bytes, run.returncode)", new = 'rows(run.stdout if not run.returncode else "", 1, direction, a.bytes, run.returncode)', fail = "failed command result mismatch" },
  { id = "stim_missing", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = "if not missing:", new = "if delays:", fail = "missing stimulus accepted" },
  { id = "early_stop", config = "local", when = "after_build", replace = "userland/diag/lanbench.c", old = "if (out >= 0) bench_api->sys_close(out);\n    if (fd >= 0) bench_api->sys_close(fd);\n    uint64_t end = now(s);", new = "uint64_t end = now(s);\n    if (out >= 0) bench_api->sys_close(out);\n    if (fd >= 0) bench_api->sys_close(fd);", fail = "guest CRC or result code mismatch" },

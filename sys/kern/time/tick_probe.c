@@ -10,7 +10,6 @@
 #ifndef TICK_PROBE_HOST
 #include "io.h"
 #include "irq.h"
-#include "lan_contract.h"
 #include "kstring.h"
 #include "../../hal/time/tick_clock.h"
 #include "snd_wake_contract.h"
@@ -25,9 +24,6 @@ static unsigned int splash, epoch;
 static struct tp_mark extra_pending[TP_EXTRA_COUNT];
 static unsigned long wc_caller;
 static unsigned long long window;
-static struct tp_mark pio_mark;
-static unsigned long long pio_cycles[TP_CONTEXTS];
-static unsigned int irq5_active;
 static unsigned long if0_caller;
 _Static_assert(sizeof(data) + sizeof(pending) + sizeof(interval) + sizeof(if0) +
                sizeof(splash) + sizeof(epoch) + sizeof(window) <= 16384,
@@ -244,7 +240,6 @@ void tick_probe_irq_enter(unsigned int irq)
 #endif
     if (!data.running) return;
     if (irq == 10) tick_probe_extra_begin(TP_PCM_IRQ10);
-    if (irq == 5) irq5_active = 1;
     if (irq == 3 || irq == 5) tick_probe_extra_begin(irq == 3 ? TP_IRQ3 : TP_IRQ5);
     if (irq == 0) {
         unsigned long long t = now();
@@ -263,7 +258,6 @@ void tick_probe_irq_leave(unsigned int irq)
     if (irq == 10) tick_probe_extra_end(TP_PCM_IRQ10);
     if (irq == 3 || irq == 5) {
         tick_probe_extra_end(irq == 3 ? TP_IRQ3 : TP_IRQ5);
-        if (irq == 5) irq5_active = 0;
         return;
     }
     if (!data.running || irq != 0) return;
@@ -300,47 +294,6 @@ void tick_probe_if_end(unsigned int flags)
         add(TP_IF0, if0, end);
         if0.valid = 0;
     }
-}
-static unsigned int context(void)
-{
-    if (!kctx_irq_depth) return TP_FOREGROUND;
-    if (irq5_active) return TP_IRQ5_CTX;
-    if (pending[TP_IRQ0].valid) return TP_IRQ0_CTX;
-    return TP_CONTEXTS; /* other interrupts are not foreground */
-}
-struct tp_device_mark tick_probe_device_start(void)
-{
-    struct tp_device_mark m = {{0, 0, 0, 0}, 0, TP_CONTEXTS};
-    if (data.running) {
-        m.context = context();
-        if (m.context < TP_CONTEXTS) { m.start = mark(); m.pio = pio_cycles[m.context]; }
-        else data.lost++;
-    }
-    return m;
-}
-void tick_probe_device_end(unsigned int id, struct tp_device_mark m, unsigned int bytes)
-{
-    if (!data.running || !m.start.valid) return;
-    unsigned long long t = now();
-    if (t < m.start.t || pio_cycles[m.context] < m.pio) { data.lost++; return; }
-    unsigned int bank = m.start.splash || splash || m.start.epoch != epoch;
-    struct tp_device *d = &data.device[bank][id][m.context];
-    if (~0ULL - d->bytes < bytes) { data.lost++; return; }
-    d->bytes += bytes;
-    add_stat(&d->full, t - m.start.t);
-    add_stat(&d->pio, pio_cycles[m.context] - m.pio);
-}
-void tick_probe_pio_begin(void)
-{
-    if (data.running) pio_mark = mark();
-}
-void tick_probe_pio_end(void)
-{
-    if (!data.running || !pio_mark.valid) return;
-    unsigned long long t = now(); unsigned int c = context();
-    if (t < pio_mark.t || c == TP_CONTEXTS || ~0ULL - pio_cycles[c] < t - pio_mark.t) data.lost++;
-    else pio_cycles[c] += t - pio_mark.t;
-    pio_mark.valid = 0;
 }
 void tick_probe_splash(unsigned int active)
 {
@@ -405,9 +358,7 @@ int tick_probe_control(struct tp_control *c)
         kmemset(&data, 0, sizeof(data));
         kmemset(pending, 0, sizeof(pending));
         kmemset(extra_pending, 0, sizeof(extra_pending));
-        interval.valid = if0.valid = pio_mark.valid = 0;
-        kmemset(pio_cycles, 0, sizeof(pio_cycles));
-        irq5_active = 0;
+        interval.valid = if0.valid = 0;
         data.available = available; data.empty_cost = cost;
         if (s1) {
             if (!available) return -1;
@@ -439,7 +390,6 @@ int tick_probe_control(struct tp_control *c)
             for (unsigned int i = 0; i < TP_EXTRA_COUNT; i++)
                 if (extra_pending[i].valid) data.lost++;
             if (if0.valid) data.lost++;
-            if (pio_mark.valid) data.lost++;
         }
         if (data.running && data.s1_mode >= TP_S1_WAIT) {
             snd_wake_arm(0);
@@ -454,21 +404,6 @@ int tick_probe_control(struct tp_control *c)
     for (unsigned int bank = 0; bank < 2; bank++)
         for (unsigned int id = 0; id < TP_METRICS; id++)
             data.bank[bank][id].p99_upper = p99_shift(&data.bank[bank][id], id == TP_INTERVAL ? 8 : 0);
-    for (unsigned int b = 0; b < 2; b++)
-        for (unsigned int i = 0; i < TP_DEVICE_COUNT; i++)
-            for (unsigned int j = 0; j < TP_CONTEXTS; j++) {
-                struct tp_device *d = &data.device[b][i][j];
-                d->full.p99_upper = tick_probe_p99(&d->full);
-                d->pio.p99_upper = tick_probe_p99(&d->pio);
-            }
-#ifndef TICK_PROBE_HOST
-    /* Existing resident LAN facade queries the currently loaded module. */
-    unsigned int flags = irq_save();
-    data.scb_polls_max = e82557_stat(E82557_ST_COUNT);
-    data.scb_polls_total = e82557_stat(E82557_ST_COUNT + 1);
-    data.scb_polls_total |= (unsigned long long)e82557_stat(E82557_ST_COUNT + 2) << 32;
-    irq_restore(flags);
-#endif
     c->snapshot = &data;
     return 0;
 }

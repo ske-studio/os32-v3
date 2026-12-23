@@ -11,7 +11,7 @@ Device *dev_find(const char *name) { return cd; }
 int dev_register(Device *dev) { cd = dev; return 0; }
 
 static SfsClient client;
-int vfs_path_kind(const char *path) { return VFS_ERR_BUSY; }
+int vfs_path_kind(const char *path) { return path[0] == '/' ? VFS_KIND_FILE : VFS_ERR_BUSY; }
 static u32 backlog, waits, bad_wait, turns;
 static u8 data[100000];
 static u32 now(void *ctx) { return link_platform_now(); }
@@ -22,7 +22,13 @@ const struct SfsBulkOps *sfs_persistent_bulk(void) { return &sfs_bulk_ops; }
 u32 sfs_persistent_generation(void) { return 0; }
 int sfs_ensure_session(u32 deadline) { return 0; }
 int sfs_request_deadline(u8 op, const void *in, u16 n, struct SfsReply *out, u32 deadline)
-{ return OS32_ERR_IO; }
+{
+    static const u8 reply[4 + SFS_STAT_RSP_LEN] = { [4] = SFS_KIND_FILE, [5] = 42 };
+    if (op != SFS_T_STAT) return OS32_ERR_IO;
+    kmemcpy(out->data, reply, sizeof(reply));
+    out->length = sizeof(reply);
+    return 0;
+}
 void vfs_resource_stale_mount(void *ctx) {}
 static int stats;
 int sfs_client_call(SfsClient *c, u8 type, const u8 *p, u16 n, const u8 **r, u16 *len)
@@ -102,6 +108,13 @@ void _start(void)
             transfer(0, data, size);
             rc = cmd == 'w' ? ops->write_file(&client, "x", data, size)
                             : ops->write_stream(&client, "x", data, size, off);
+        } else if (cmd == 'm') {
+            int created;
+            VfsFile *f = &open_files[VFS_FIRST_FILE_FD];
+            *f = (VfsFile){ .in_use = 1, .ops = ops, .fs_ctx = &client,
+                            .path = "x", .mode = O_RDWR };
+            rc = vfs_open_probe(ops, &client, "/x", "x", O_RDWR, &f->size, &created);
+            if (!rc) rc = vfs_read_fd(VFS_FIRST_FILE_FD, data, size);
         } else if (cmd == 'f') {
             open_files[VFS_FIRST_FILE_FD] = (VfsFile){
                 .in_use = 1, .ops = ops, .fs_ctx = &client, .path = "x", .size = size };

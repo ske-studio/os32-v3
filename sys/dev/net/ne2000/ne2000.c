@@ -20,7 +20,6 @@
 /*     IF=1・IRQ の外でだけ待つ。IRQ の中は印を立てて bh に渡す。           */
 /* ======================================================================== */
 
-#include "kdebug_measure.h"
 #include "ne2000.h"
 #include "ne2000_regs.h"
 #include "ne2000_ring.h"

@@ -93,24 +93,10 @@ int tick_probe_call(void *buf, unsigned int size)
         }
         kprintf(7, "mtrr-last-caller=0x%08x\n", (unsigned int)s->wc_caller[bank]);
         kprintf(7, "if0-worst-caller=0x%08x\n", (unsigned int)s->if0_caller[bank]);
-        for (unsigned int i = 0; i < TP_DEVICE_COUNT; i++)
-            for (unsigned int j = 0; j < TP_CONTEXTS; j++) {
-                const struct tp_device *d = &s->device[bank][i][j];
-                kprintf(7, "ne2k=%s context=%s count=%u ",
-                        (const char *const[]){"rx-one", "send", "dma"}[i],
-                        (const char *const[]){"foreground", "irq0", "irq5"}[j], d->full.count);
-                cycles("bytes", d->bytes);
-                cycles("full-worst", d->full.worst); cycles("full-p99", d->full.p99_upper);
-                cycles("full-total", d->full.total); cycles("pio-worst", d->pio.worst);
-                cycles("pio-p99", d->pio.p99_upper); cycles("pio-total", d->pio.total);
-                kprintf(7, "\n");
-            }
         /* Exact occupancy ratio, no TSC frequency guess or 64bit division. */
         cycles("irq0-occupancy-numerator", s->bank[bank][TP_IRQ0].total);
         cycles("occupancy-denominator", s->elapsed[bank]); kprintf(7, "\n");
     }
-    cycles("scb-polls-total-module-lifetime", s->scb_polls_total);
-    kprintf(7, "scb-polls-max=%u\n", s->scb_polls_max);
     kprintf(7, "IRQ1 count=%u IRQ10 count=%u\n", s->arrivals[0], s->arrivals[1]);
     cycles("irq1-last-arrival", s->arrival[0]);
     cycles("irq10-last-arrival", s->arrival[1]);

@@ -164,6 +164,53 @@ class Pair:
                 break
         assert not self.rc and self.done == 32768 and self.buf == self.saved
 
+    def prefetch(self, reset):
+        self.turn(cmd="s", args=(b.FILE_R, 0, 1))
+        self.host.receive(*self.turn()[0])
+        self.turn(self.queue.pop(0))
+        self.host.poll(4)
+        self.turn(self.queue.pop(0))
+        assert not self.rc and self.done == 1
+        self.turn(cmd="c")
+        if reset:
+            self.turn(cmd="i")
+            self.turn(cmd="s", args=(b.FILE_R, 1, 3))
+            frame = self.turn()[0]
+            assert frame[0] == b.S_OPEN and frame[3] == 1
+            return
+        self.turn(cmd="s", args=(b.FILE_R, 1, 4095))
+        for _ in range(3):
+            outgoing = self.turn(self.queue.pop(0))
+        assert not self.rc and self.done == 4095
+        self.turn(cmd="c")
+        self.host.poll(1)
+        self.turn(self.queue.pop(0))
+        self.now += 5000000
+        self.host.receive(*outgoing[0])
+        self.turn(cmd="s", args=(b.FILE_R, 4096, 3))
+        assert not self.rc and self.buf == self.saved[4096:4099]
+        stale = self.queue.pop(0)
+        assert b.OPENED.unpack(stale[-1])[0] == b.STALE
+        frame = self.turn(stale)[0]
+        assert frame[0] == b.S_OPEN and frame[3] == 4099
+        self.host.receive(*frame)
+        self.turn(self.queue.pop(0))
+        assert not self.rc and self.done == 3 and self.buf == self.saved[4096:4099]
+
+    def delayed_ack(self):
+        self.turn(cmd="s", args=(b.FILE_W, 0, 8192))
+        self.host.receive(*self.turn()[0])
+        frame = self.queue.pop()
+        for _ in range(4):
+            self.host.receive(*self.turn(frame)[0])
+            frame = None
+        ack = self.queue.pop()
+        assert ack[4] == 4096
+        self.now += 30000
+        assert self.turn()[0][3] == 0
+        data = self.turn(ack)[0]
+        assert data[0] == b.S_DATA and data[3] == 4096
+
     def continuation(self):
         self.run(True, size=17)
         self.turn(cmd="s", args=(b.FILE_W, 17, 1025))
@@ -206,7 +253,11 @@ def verify(config):
                             pair.fail_at = 1024
                         else:
                             pair.read_error = True
-                    if target == "expiry":
+                    if target in ("prefetch", "init"):
+                        pair.prefetch(target == "init")
+                    elif target == "ack":
+                        pair.delayed_ack()
+                    elif target == "expiry":
                         pair.expiry(write)
                     elif target == "continue":
                         pair.continuation()
@@ -233,6 +284,9 @@ def verify(config):
                         check(write, target, action)
             check(write, b.S_DATA, "twice")
         check(True, "continue")
+        check(False, "prefetch")
+        check(False, "init")
+        check(True, "ack")
 
 
 if __name__ == "__main__":

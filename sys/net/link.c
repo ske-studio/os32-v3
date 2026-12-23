@@ -1,4 +1,3 @@
-#include "kdebug_measure.h"
 #include "sys/kern/irq/tick_budget.h"
 #include "sys/hal/time/tick_clock.h"
 /* ======================================================================== */
@@ -530,9 +529,7 @@ int link_dispatch_fg(u32 rx_limit)
     while (rx_limit-- && net_rx_queued(NET_RX_LINK)) {
         u32 len;
         if (net_rx_take(NET_RX_LINK, link_rxbuf, sizeof(link_rxbuf), &len)) break;
-        BULK_OBSERVE(unsigned long long copy_start = bulk_stamp();)
         link_dispatch(link_rxbuf, len);
-        BULK_OBSERVE(bulk_end(BP_DISPATCH, copy_start); bulk_count(BP_FRAMES);)
         worked = 1;
     }
     worked |= link_deadline_step(LINK_ONE);

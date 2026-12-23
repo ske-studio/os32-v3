@@ -10,11 +10,8 @@ import subprocess
 import sys
 import zlib
 
-PROBE = ("elapsed_us", "frames", "dispatch_cycles", "handoff_cycles", "copy_nic_cycles",
-         "copy_link_cycles", "copy_save_cycles", "rx_irq", "tx_irq", "max_no_yield_us",
-         "idle_us", "irq_us", "fg_us")
 FIELDS = ("kind", "machine", "nic", "sha", "direction", "dest", "N", "C", "trial",
-          "bytes", "elapsed_us", "check_us", "transfer_us", "payload_Bps", "crc32", "result", "tick_hz", "probe_elapsed_us", *PROBE[1:],
+          "bytes", "elapsed_us", "check_us", "transfer_us", "payload_Bps", "crc32", "result",
           "stim", "stim_count", "stim_missing", "median_ms", "p95_ms", "max_ms", "latency_verdict")
 OPS = {"baseline": 3, "read": 4, "write": 5}
 LINE = re.compile(r"trial=(\d+) op=(\d+) offset=0 cold=0 elapsed_us=(\d+) "
@@ -24,19 +21,7 @@ LINE = re.compile(r"trial=(\d+) op=(\d+) offset=0 cold=0 elapsed_us=(\d+) "
 
 def rows(output, count, direction, size, returncode=0):
     samples = {}
-    hz = ""
-    trial = None
     for line in output.splitlines():
-        line = line.strip()
-        if line.startswith("tick_hz="):
-            value = line[8:]
-            hz = int(value) if value.isdecimal() else ""
-        if not returncode and trial is not None and line.startswith("READ=1 "):
-            fields = dict(pair.split("=") for pair in line.split()[1:])
-            for name in PROBE:
-                samples[trial]["probe_elapsed_us" if name == "elapsed_us" else name] = int(fields[name])
-            trial = None
-            continue
         match = LINE.fullmatch(line.strip())
         if not match:
             continue
@@ -51,7 +36,7 @@ def rows(output, count, direction, size, returncode=0):
             result = -1
         if not result and (not elapsed or actual != expected):
             result = -2
-        samples[trial] = dict(trial=trial, tick_hz=hz, bytes=actual, elapsed_us=elapsed,
+        samples[trial] = dict(trial=trial, bytes=actual, elapsed_us=elapsed,
                               check_us=check, transfer_us=transfer,
                               payload_Bps=actual*1000000//timed if timed else "",
                               crc32=crc, result=result)
@@ -154,13 +139,6 @@ def foreground_trial(a, direction, dest):
         while True:
             output = command("lanstim result")
             if "pending" not in output.splitlines() or time.monotonic() >= deadline:
-                probe = dict(re.findall(r"^probe(\d+)=(\d+)\s*$", output, re.MULTILINE))
-                if len(probe) == len(PROBE):
-                    output += "\nREAD=1 " + " ".join(f"{name}={probe[str(i)]}" for i, name in enumerate(PROBE))
-                # The foreground prints clock metadata after its trial line.
-                hz = re.search(r"^tick_hz=(\d+)", output, re.MULTILINE)
-                if hz:
-                    output = hz[0] + "\n" + output
                 sample = rows(output, 1, direction, a.bytes)[0]
                 break
             time.sleep(0.05)

@@ -180,6 +180,12 @@ static int sfs_stat(void *ctx, const char *path, OS32_Stat *buf)
     return 0;
 }
 
+static void sfs_drop_stream(void *ctx)
+{
+    const struct SfsBulkOps *b = sfs_resident(ctx) ? sfs_persistent_bulk() : 0;
+    if (b && b->drop) b->drop();
+}
+
 static int sfs_get_file_size(void *ctx, const char *path, u32 *size)
 {
     u8 kind = 0;
@@ -189,6 +195,8 @@ static int sfs_get_file_size(void *ctx, const char *path, u32 *size)
     if (rc != 0) return rc;
     if (kind == SFS_KIND_DIR) return OS32_ERR_ISDIR;
     if (kind != SFS_KIND_FILE) return OS32_ERR_IO;
+    /* STAT-based open (including O_RDWR) must not reuse an earlier EOF. */
+    sfs_drop_stream(ctx);
     *size = sz;
     return 0;
 }
@@ -379,12 +387,6 @@ static int sfs_write_stream(void *ctx, const char *path, const void *buf,
 {
     return sfs_write_at((SfsClient *)ctx, path, (const u8 *)buf, size,
                         offset, 0);
-}
-
-static void sfs_drop_stream(void *ctx)
-{
-    const struct SfsBulkOps *b = sfs_resident(ctx) ? sfs_persistent_bulk() : 0;
-    if (b && b->drop) b->drop();
 }
 
 static int sfs_mkdir(void *ctx, const char *path)

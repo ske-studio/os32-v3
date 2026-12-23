@@ -6257,7 +6257,6 @@ core = [
   "sys/include/install_access.h",
   "sys/include/install_medium.h",
   "sys/include/io.h",
-  "sys/include/kdebug_measure.h",
   "sys/include/kernel_tick.h",
   "sys/include/kprintf.h",
   "sys/include/machcfg_contract.h",

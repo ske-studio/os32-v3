@@ -1,4 +1,3 @@
-#include "kdebug_measure.h"
 #include "idle_work.h"
 #include "install_access.h"
 #include "io.h"
@@ -49,8 +48,6 @@ void idle_wait_step(void)
     /* Rest only when no link work is left runnable: a round whose slice had
      * already run out (the first one after a nap) is followed by another. */
     if (!net_rx_recent(NET_RX_ACTIVE_MS) && !net_link_backlog()) {
-        BULK_OBSERVE(unsigned long long start = bulk_stamp();)
         _idle();
-        BULK_OBSERVE(bulk_end(BP_IDLE, start);)
     }
 }

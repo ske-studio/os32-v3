@@ -29,10 +29,6 @@ STATIC_ASSERT(sizeof(KdebugPeek) == 40 + KDEBUG_PEEK_CHUNK, kdebug_peek_layout);
 
 i32 kdebug_call(u32 op, void *buf, u32 size)
 {
-#ifdef LANBENCH_MEASURE
-    if (op >= LANBENCH_START && op <= LANBENCH_READ)
-        return kdebug_measure_running() ? bulk_call(op, buf, size) : OS32_ERR_NOSYS;
-#endif
 #ifdef KDEBUG_MEASURE
     if (op == GFX_STATS_QUERY) return size == sizeof(GFX_Stats) ? gfx_stats(buf) : OS32_ERR_INVAL;
 #endif

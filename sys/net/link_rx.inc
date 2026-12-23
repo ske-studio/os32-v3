@@ -226,9 +226,7 @@ static void link_dispatch(const u8 *f, unsigned int flen)
         if (seq == e->ack_seq + 1) {
             if (plen <= link_stream_free()) {
                 link_host_progress((i32)(e - link_h)); /* New DATA accepted */
-                BULK_OBSERVE(unsigned long long copy_start = bulk_stamp();)
                 link_stream_push(pl, plen);
-                BULK_OBSERVE(bulk_end(BP_SAVE_COPY, copy_start);)
                 e->ack_seq = seq;
                 e->recv_bytes += plen;
                 e->want_ack = 1;

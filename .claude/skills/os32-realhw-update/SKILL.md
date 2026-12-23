@@ -46,10 +46,10 @@ HDD 起動の更新は hsync で既存ファイルを同期する。起動 HDD �
 OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユーザー承認済み (<日付と言葉>)、PM セッションからの依頼です。
 世代: <memory_layout と KAPI の新旧、boot を先にする理由>。新しく配られるもの: <あれば>。
 手順 (シリアルで転送するときは `--fast 115200`、取りこぼしたら速度を下げる):
-1. ノートで git pull、`tools/ci_fetch.sh --sha <SHA> --wait` (VERIFIED を待って取得)。サービス運用では `tools/systemd/update_host_agent.sh <instance> <commit>` で道具を先に更新し、設定 JSON の root を新しい成果物の hostdrv に替えて `sudo systemctl restart os32-host-agent@<instance>.service` (peer は今の値)。
-   手動起動ならサービスを止めてから `sudo python3 tools/host_agent_service.py --config <設定> --root <成果物>/hostdrv` (起動中は NIC のロックで断られる)。祖先を使う場合は取得にも同じ要求 SHA と `--media-ancestor` を指定し、表示された媒体 SHA を起動後の Commit と照合する。
-   ゲストより先にホストの道具を更新する。PC-98 では `sfs lan peer <相手のMAC>` と `sfs lan on` を設定する。次の起動から /host は常に見え、`ls /host` や `hsync -n boot` を直接使える。on 直後のシリアル経由の `sfs run` でも常駐を始める。`sfs lan off` でシリアルに戻すには再起動する。ネット CD 用 FD では netcd.cfg が優先される。
-2. `sfs run hsync -n boot` (計画だけ確認) → `sfs run hsync boot` → reboot → ver で Commit <SHA>。
+1. ノートで git pull、`tools/ci_fetch.sh --sha <SHA> --wait` (VERIFIED を待って取得)。ホストの道具はまだ替えず、設定 JSON の root だけを新しい成果物の hostdrv に替えて `sudo systemctl restart os32-host-agent@<instance>.service` (peer は今の値)。
+   手動起動なら、手順 2 の reboot までは**旧い版の木の道具**で起こす (git pull した木の道具は新しい版)。サービスを止めてから `sudo python3 tools/host_agent_service.py --config <設定> --root <成果物>/hostdrv` (起動中は NIC のロックで断られる)。祖先を使う場合は取得にも同じ要求 SHA と `--media-ancestor` を指定し、表示された媒体 SHA を起動後の Commit と照合する。
+   通信の形が変わる版では、旧い像と新しい道具の組で /host の読み書きが通らない。道具は手順 2 の reboot の後に替える ([08_build](../../../docs/08_build.md#lan-配信の起動))。PC-98 では `sfs lan peer <相手のMAC>` と `sfs lan on` を設定する。次の起動から /host は常に見え、`ls /host` や `hsync -n boot` を直接使える。on 直後のシリアル経由の `sfs run` でも常駐を始める。`sfs lan off` でシリアルに戻すには再起動する。ネット CD 用 FD では netcd.cfg が優先される。
+2. `sfs run hsync -n boot` (計画だけ確認) → `sfs run hsync boot` → reboot → ver で Commit <SHA>。続けて `tools/systemd/update_host_agent.sh <instance> <commit>` でホストの道具を同じ版に替える (手動起動なら新しい木の道具で起こし直す)。
 3. `sfs run hsync` (全体、/sys は既定で外れる) → `sfs run hsync sys` (常駐 shell・共有ライブラリ・フォント) → reboot → ver (Commit・Image CRC・services の行が SERVICES_READY)、
    起動ログの部品の PAIR と rc、`mem` の leftover/audit_fail、`db_test`。
 4. <画面不要の試験があれば、各コマンドと期待値>

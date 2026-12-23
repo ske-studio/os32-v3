@@ -6,7 +6,6 @@ typedef uint32_t u32;
 typedef uint8_t u8;
 typedef struct {
     int (*sys_time_now)(u32 *, u32 *);
-    int (*kdebug_call)(unsigned, void *, unsigned);
     int (*sys_yield)(void);
     int (*sys_open)(const char *, int);
     int (*sys_read)(int, void *, unsigned);
@@ -18,7 +17,4 @@ typedef struct {
 #define KAPI_O_CREAT O_CREAT
 #define KAPI_O_TRUNC O_TRUNC
 
-#define LANBENCH_START 22U
-#define LANBENCH_STOP 23U
-#define LANBENCH_READ 24U
 #endif

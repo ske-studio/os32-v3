@@ -103,7 +103,14 @@ void _start(void)
             refuse = 0;
             rc = link_xs_begin(&q);
         } else if (cmd == 'c') link_xs_end();
-        else if (cmd == 'r') link_resync();
+        else if (cmd == 'i') {
+            link_init(local);
+            link_state = LINK_S_UP;
+            link_sess = 5;
+            link_epoch = 1;
+            link_hs_due = 0;
+            kmemcpy(link_peer_mac, peer, 6);
+        } else if (cmd == 'r') link_resync();
         else {
             if (a) enqueue(a, b, c);
             step = link_dispatch_fg(1);

@@ -65,6 +65,13 @@ class Files(Pair):
         raise Failure("bulk VFS mismatch: no completion")
 
     def exercise(self):
+        original = self.saved
+        self.saved = original[:40]
+        assert self.call("o", 40) == 0
+        self.saved.extend(b"yz")
+        n = self.call("m", 42)
+        assert n == 42, n
+        self.saved = original
         assert self.call("u", 0) == 0 and not self.opens
         assert self.call("j", 0) == -8
         assert self.call("b", 0) == -17 and not self.opens
