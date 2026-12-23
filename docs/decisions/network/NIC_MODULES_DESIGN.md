@@ -196,7 +196,7 @@ GEM の 14 件 (PPC_GEM_NEEDS.md)。os32powerpc の返事は「口は足りる�
 - 終わり: 起動の部品の行が今と同じ。枠 32、行 18 本。
 
 ### S1 装置でない物を常駐へ、sfs_lan を消す
-- 触る: build/lan-module.mk、tools/prototypes/lan_imports.def、lan_module.h・lan_module.c・lan_body.c、tools/module_schema.py (行 9 の ops_version 6) と lan_module.h の `LAN_MODULE_OPS_VERSION`、kernel_boot_memory.inc の `kernel_boot_memory`、build/platform/pc98.mk、build/sources/ownership.mk、sys/fs/serialfs/sfs_lan.h、tests/system/sfs_stale_peer.py と tests/support/fixtures/sfs_stale_peer、tests/registry.toml。
+- 触る: build/lan-module.mk、tools/prototypes/lan_imports.def、lan_module.h・lan_module.c・lan_body.c、tools/module_schema.py (行 9 の ops_version 6) と lan_module.h の `LAN_MODULE_OPS_VERSION`、kernel_boot_memory.inc の `kernel_boot_memory`、build/platform/pc98.mk、build/sources/order.mk、build/sources/ownership.mk、sys/fs/serialfs/sfs_lan.h、tests/system/sfs_stale_peer.py と tests/support/fixtures/sfs_stale_peer、tests/registry.toml。
 - やる事: netcd.c・sfs_block.c を build/platform/pc98.mk の常駐の一覧に足す (powermac.mk は触らない。netcd.c・sfs_block.c の中身も触らない)。NETCD の所は `netcd_register(netcd_alias)` を直に呼ぶ (行 `[netcd] register rc=` は同じ)。`LanModuleApi` を 25 → 13 に。
 - 消す物: 部品から sfs_lan.o・sfs_block.o・netcd.o とその import。lan_module.c の sfs_lan の受け口・`sfs_lan_io`・`lan_module_netcd_register`・`netcd_registered`・start の中の netcd の検査。sys/fs/serialfs/sfs_lan.c。sfs_lan.h は定数と #include を残し、型と関数の宣言だけ消す (読むのは kpeek.c・sfs_link_io.c・hostfs_io.c・試験の台 loop_mount)。sfs_stale_peer の sfs_lan の分 (受け口・`module` の走行・変異 drop_accepted_peer)。既定の走行の筋書きの扱いは PM が依頼文に書く (§9 の 1)。
 - 検査: sfs_stale_peer、block_module_pairs (固定の値、変異 old_lan_contract の目印)、e82557_irq、netcd_read_deadline、gfx2_layer_park、pcm_boot_order。netcd.c を触った時は ppc_fd_media・ppc_fd_boot も。

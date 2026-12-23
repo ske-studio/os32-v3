@@ -7,7 +7,7 @@
 
 ## 何をするか
 
-- [LAN 配信の起動](../../08_build.md#lan-配信の起動) に従う。lanfs_host.py は移行案内を 1 行出して終了 2。lan_bridge が EtherType 0x88B5 を中継し、host_agent が先頭の `05 53 46` で生の SFS を識別する。SFS CALL と公開木を共用し、sid・再送の記録・像の session は分ける。
+- [LAN 配信の起動](../../08_build.md#lan-配信の起動) に従う。lanfs_host.py は移行案内を 1 行出して終了 2。host_agent が EtherType 0x88B5 を NIC から直に受け (手で使う時は lan_bridge が中継)、先頭の `05 53 46` で生の SFS を識別する。SFS CALL と公開木を共用し、sid・再送の記録・像の session は分ける。
 - `--root` の下を `/host` として見せる (既存の `HostFS`・`Server`、SFS の操作は STAT・LIST・READ・WRITE・MKDIR・RMDIR・UNLINK・RENAME)。
 
 ## 書き込みの許可

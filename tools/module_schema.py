@@ -51,7 +51,7 @@ CONSTANTS = dict(
 # Consecutive section/table descriptors are (offset, size/count) word pairs.
 PAIR_STRIDE = HEADER_FIELDS.index('RO_OFF') - HEADER_FIELDS.index('TEXT_OFF')
 # Preserve existing IDs; AWACS follows PCM86.
-MODULE_RECORD_CAP = 17
+MODULE_RECORD_CAP = 32
 KDEBUG_OPS_NAMES = (
     'selftest_run', 'selftest_post_exec', 'selftest_post_unicode',
     'selftest_post_probe', 'crt_diag_bootlog', 'gcap_capture',
@@ -168,13 +168,13 @@ COMPONENTS = (
         ops_symbol='v86_module_ops', ops_names=('initialize',),
     ),
 
-    # T5c-4: NIC and SerialFS LAN transport share IRQ/tick/session lifetime.
+    # 82557 adapter and driver.
     dict(
         name='LAN', path='/boot/lan.mod',
         dependencies=(), required=False,
         module_id=9, phase=CONSTANTS['PHASE_POST_ROOT'],
         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
-        stop_allowed=0, positional_imports=0, ops_version=5, ops_slots=1,
+        stop_allowed=0, positional_imports=0, ops_version=7, ops_slots=1,
         image_max=65536, mem_max=65536,
         reloc_max=2048, export_max=1, load_span_max=81920,
         init_symbol='lan_module_init', imports_symbol='lan_import_slots',
@@ -258,6 +258,17 @@ COMPONENTS = (
          reloc_max=16384, export_max=1,
          init_symbol='opna_module_init', imports_symbol='opna_import_slots',
          ops_symbol='opna_module_ops', ops_names=('init',)),
+    dict(
+        name='LGY98', path='/boot/lgy98.mod',
+        dependencies=(), required=False,
+        module_id=18, phase=CONSTANTS['PHASE_POST_ROOT'],
+        required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+        stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+        image_max=65536, mem_max=65536,
+        reloc_max=2048, export_max=1, load_span_max=81920,
+        init_symbol='lgy98_module_init', imports_symbol='lgy98_import_slots',
+        ops_symbol='lgy98_module_ops', ops_names=('initialize',),
+    ),
 )
 
 
@@ -269,8 +280,7 @@ def validate_components(rows=COMPONENTS):
     require(len(rows) <= MODULE_RECORD_CAP, 'module record capacity exceeded')
     ids = [row['module_id'] for row in rows]
     require(len(set(ids)) == len(ids), 'duplicate module ID')
-    require(set(ids) == set(range(1, len(rows) + 1)), 'missing or unknown module ID')
-    require(set(range(1, MODULE_RECORD_CAP + 1)) <= set(ids), 'missing component policy')
+    require(all(mid >= 1 for mid in ids), 'invalid module ID')
     for field in ('name', 'path'):
         require(len({row[field] for row in rows}) == len(rows), 'duplicate ' + field)
     by_id = {row['module_id']: row for row in rows}

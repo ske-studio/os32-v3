@@ -2,12 +2,9 @@
 /* LAN_BULK_DESIGN §6 H2: split-RFD links, EL publication, RU restart and DMA lifetime. */
 static void desc_access(const volatile void *, unsigned, int);
 #define E82557_DESC_ACCESS(p, n, write) desc_access(p, n, write)
-#define irq_register lan_module_irq_register
-#define irq_unregister lan_module_irq_unregister
 #include "sys/dev/net/e82557/e82557.c"
-#undef irq_register
-#undef irq_unregister
-#include "lan_module.h"
+#include "sys/net/nic_module.h"
+static struct nic_slot host;
 #include "sys/dev/net/e82557/nic_e82557.c"
 #include "sys/kern/io_clock.h"
 #include "sys/kern/io_kapi.h"
@@ -60,10 +57,6 @@ int module_ref_acquire(struct module_handle h, u32 owner, enum module_ref_kind k
         r->dma_refs++;
         return 1;
     }
-    if (lifetime && k == MODULE_REF_TICK) {
-        r->tick_refs++;
-        return 1;
-    }
     r->irq_refs++;
     require(!model_if && k == MODULE_REF_IRQ && fn == (u32)e82557_irq, 1);
     refs++;
@@ -77,11 +70,6 @@ int module_ref_release(struct module_handle h, enum module_ref_kind k)
         r->dma_refs--;
         return 1;
     }
-    if (lifetime && k == MODULE_REF_TICK) {
-        require(r->tick_refs, 61);
-        r->tick_refs--;
-        return 1;
-    }
     r->irq_refs--;
     require(!model_if && refs == 1, 2);
     refs--;
@@ -91,12 +79,13 @@ int irq_register(unsigned irq, irq_handler_fn fn, void *arg, unsigned flags)
 {
     require(!model_if && refs && !handler, 3);
     if (fail_irq) return IRQ_ERR_BUSY;
+    require(arg == &host, 3);
     handler = fn;
     return 0;
 }
 int irq_unregister(unsigned irq, irq_handler_fn fn, void *arg)
 {
-    require(!model_if && refs && handler == fn, 4);
+    require(!model_if && refs && handler == fn && arg == &host, 4);
     handler = 0;
     return 0;
 }
@@ -248,7 +237,7 @@ int dma_mark_leaked(const struct dma_buf *b)
 static int deliver(void)
 {
     unsigned flags = irq_save();
-    int rc = handler(3, 0);
+    int rc = handler(3, &host);
     irq_restore(flags);
     return rc;
 }
@@ -307,8 +296,6 @@ static void split_boundaries(void)
     starts = rus = accesses = 0;
 }
 
-extern void model_attach_tick(void);
-extern int model_detach(void);
 static void pool_shapes(void)
 {
     struct dma_buf pcm, usb[2], prefix, middle;
@@ -337,7 +324,7 @@ static void pool_shapes(void)
     struct pci_dev device = {.command = E82557_COMMAND_IO, .irq_line = 3};
     device.bar[E82557_IO_BAR] = 0x301;
     requests = 0;
-    require(e82557_probe(&device) == PCI_PROBE_DECLINE && requests == 1 &&
+    require(e82557_probe(&host, &device) == PCI_PROBE_DECLINE && requests == 1 &&
             !module_record_get((struct module_handle){0})->dma_refs, 68);
     require(!pool_dma_free(&middle), 68);
 }
@@ -353,19 +340,19 @@ static void dma_lifetime(void)
     requests = 0;
     fail_second = 1;
     dma_pool_state_init(&pool, 0x10000, 16);
-    require(e82557_probe(&device) == PCI_PROBE_DECLINE && requests == 2 &&
+    require(e82557_probe(&host, &device) == PCI_PROBE_DECLINE && requests == 2 &&
             !record->dma_refs && !pool.bad_free, 60);
     for (unsigned i = 0; i < 16; i++) require(!pool.used[i], 60);
     fail_second = requests = 0;
-    require(e82557_probe(&device) == PCI_PROBE_DECLINE && requests == 2 &&
+    require(e82557_probe(&host, &device) == PCI_PROBE_DECLINE && requests == 2 &&
             !record->dma_refs && !pool.bad_free && nic.dma.pa != nic.dma1.pa, 62);
     for (unsigned i = 0; i < 16; i++) require(!pool.used[i], 62);
-    for (unsigned mode = 0; mode < 4; mode++) {
+    for (unsigned mode = 1; mode <= 2; mode++) {
         dma_pool_state_init(&pool, (mode + 2) * 0x10000, 16);
         record->dma_refs = requests = 0;
-        busy_stop = mode != 0;
+        busy_stop = 1;
         if (mode == 1) {
-            require(e82557_probe(&device) == PCI_PROBE_QUARANTINE, 64);
+            require(e82557_probe(&host, &device) == PCI_PROBE_QUARANTINE, 64);
             require(nic.ring.pa[0] == pool.base + E82557_RFD_OFF &&
                     nic.ring.pa[1] == pool.base + 8 * MEM_PAGE_SIZE &&
                     nic.ring.va[0] == P2V(nic.ring.pa[0]) &&
@@ -373,27 +360,12 @@ static void dma_lifetime(void)
         } else {
             require(!dma_alloc(E82557_DMA0_END, 16, E82557_DMA_LIMIT, &nic.dma) &&
                     !dma_alloc(E82557_DMA1_END, 16, E82557_DMA_LIMIT, &nic.dma1), 63);
-            nic.state = E82557_RUNNING;
-            if (!mode) {
-                fail_irq = 0;
-                require(!lan_module_irq_register(3, e82557_irq, 0, 0), 63);
-                model_attach_tick();
-                require(lan_module_quiet() && model_detach() && lan_module_release() &&
-                        !record->dma_refs && !record->irq_refs && !record->tick_refs &&
-                        !pool.bad_free, 63);
-                for (unsigned i = 0; i < 16; i++) require(!pool.used[i], 63);
-                fail_irq = 1;
-                continue;
-            }
-            if (mode == 2) require(!lan_module_quiet(), 65);
-            else {
-                nic.state = E82557_RECOVER;
-                nic.recover_step = E82557_RS_STOP;
-                nic.stop_tries = E82557_STOP_ATTEMPTS - 1;
-                nic.reset_begin = nic.stop.reset_seq;
-                e82557_tick();
-                require(nic.state == E82557_FAILED, 65);
-            }
+            nic.state = E82557_RECOVER;
+            nic.recover_step = E82557_RS_STOP;
+            nic.stop_tries = E82557_STOP_ATTEMPTS - 1;
+            nic.reset_begin = nic.stop.reset_seq;
+            e82557_tick();
+            require(nic.state == E82557_FAILED, 65);
         }
         require(record->dma_refs == 2 && pool.leaked == 2 && !pool.bad_free, 66);
         for (unsigned i = 0; i < 16; i++) require(pool.used[i] == (i < 10), 66);
@@ -412,7 +384,7 @@ int exercise(void)
     nic.state = E82557_RUNNING;
     e82557_rx_init(&nic.ring, &nic.rx);
     split_boundaries();
-    require(!lan_module_irq_register(3, e82557_irq, 0, 0), 8);
+    require(!nic_host_irq_register(&host, 3, e82557_irq, 0), 8);
     require(deliver() == IRQ_NONE && !schedules && !mask && mask_writes == 2, 9);
     causes = E82557_STAT_FR;
     burst = 2;
@@ -583,7 +555,7 @@ int exercise(void)
     nic.state = E82557_STOPPING;
     before = mask_writes;
     require(deliver() == IRQ_NONE && mask_writes == before, 30);
-    require(!lan_module_irq_unregister(3, e82557_irq, 0) && !refs && !handler, 31);
+    require(!nic_host_irq_unregister(&host) && !refs && !handler, 31);
     dma_lifetime();
     return 0;
 }

@@ -2,6 +2,12 @@
 > 状態: **現行 (2026-10-31)** — 出所: VER_INFO_DESIGN・GF_STAGES_DESIGN・REALHW_RECOVER_ADDENDUM・REALHW_RECOVER_DESIGN・RECOVER_ROUTE_TEST・RECOVER_T4B_INJECT・API_CONTRACTS (D1 で移した)
 ソース: `userland/shell/`
 
+### /bin/sh.bin の内蔵命令と既定値
+
+PC-98 と PowerMac は共通の main で base・file・dir・mnt・sys・pci・hdprep・env・script・filer を登録する。
+常駐専用のリモート操作は登録しない。PATH は `/bin:/sbin:/usr/bin`、HOME は `/home/user`、SHELL は `/shell`。
+PowerMac の CUI では外部命令を同期起動する。GUI 端末の起動方式は [端末の設計](sh_gui_terminal.md) に従う。
+
 ### cmd_base
 
 - cmd_ver は KAPI を一回呼び、kind の低8bitに応じて既存色を選んで `kprintf(attr, "%s", text)` で出力。

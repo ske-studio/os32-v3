@@ -84,7 +84,7 @@ class CommandTransport:
 - 設定は `/etc/os32/host-agent/<instance>.json`（root所有0640）に `iface,root,allow-write,peer,backend,frame-endpoint,operator-endpoint,state-dir` を記載。rootは絶対パス、allow-write既定false、peerは固定ゲストMAC。state-dir に世代・id・sfs_generation を永続しない (docs/design/tools/host_notify.md「何をするか」、agent の再起動は新しい世代、A5)。ロックとログだけを置く。設定検証後に起動し、NIC重複はロックで拒否。複数NICは127.0.0.1:8027、127.0.0.2:8027等で操作口を分離し、8026とstate-dirもinstance別にする。
 - unit原本は `tools/systemd/os32-host-agent@.service`、ExecStartは `/usr/bin/python3 /opt/os32/tools/host_agent_service.py --config /etc/os32/host-agent/%i.json`、Type=simple、Restart=on-failure、RestartSec=2、WantedBy=multi-user.target。専用os32-hostユーザー、永続状態は `/var/lib/os32-host-agent/%i`。必要なraw権限はunitのCAP_NET_RAWに限定する。
 - インストールは管理者が一度、専用ユーザーと設定/状態ディレクトリを作成→tools一式を `/opt/os32/tools` に配置→設定を編集しrootへの必要な読書き権限を付与→unitを `/etc/systemd/system/` へ配置→`systemctl daemon-reload`→`systemctl enable --now os32-host-agent@<instance>`。Ubuntuノート・systemd有効のWSLは同じunitを使う。WSLはWindowsログオン時のタスクで対象ディストリビューションを起動・維持する。systemd無効環境では同タスクが `wsl.exe -d <distro> --exec /usr/bin/python3 /opt/os32/tools/host_agent_service.py --config <設定>` を監視再起動し、ゲスト/台本と独立して常駐させる。
-- Ubuntuの物理NICは既存lan_bridge→8026→agent、raw SFSはlanfs_host.pyの既存Server/HostFSを維持する。サービスrunnerがbridge/lanfs_hostを同じ設定で常駐管理し、root/allow-write/peerを渡す。SFS MARK全3Bで分離し二重応答を防ぎ、NIC送信MACを揃える。PPCのSFS CALLは同じbackend実装をagent内で使う。raw SFS自体はCLI用8027へ載せ替えない。
+- Ubuntuの物理NICはagentがAF_PACKETで直に持つ (`--iface`、口は lan_bridge.py の NicPort。docs/design/tools/host_agent.md「NIC を直に持つ口」)。raw SFSは既存Server/HostFSをagentの中で使う。サービスrunnerはagentだけを同じ設定で常駐管理し、root/allow-write/peer と NIC の名前・MAC を渡す。lan_bridge.py は手で使う道具として残す。SFS MARK全3Bで分離し二重応答を防ぎ、NIC送信MACを揃える。PPCのSFS CALLは同じbackend実装をagent内で使う。raw SFS自体はCLI用8027へ載せ替えない。
 - WSL→Windows NP21/W は既存の NP2NETSOCK (4B BE 長＋Ethernet) の 8026 経路を今の向きのまま使う: WSL の agent が 127.0.0.1:8026 で listen し、NP21/W が NP2NETSOCK=127.0.0.1:8026 で接続しに来る (`host_agent.py:17`、`docs/tasks/network/PLAN.md`)。Windows 側に listen の口を開かない (A3)。NP21/W が切断の後に再接続するかは NP21/W の試験の項目に入れる。WSL の NAT を raw Ethernet の橋とみなさない。NP21 の raw SFS もこの frame 経路で MARK を demux する。
 
 ## 3. CUI の境目・出力・寿命
@@ -308,7 +308,7 @@ H=host製品コード試験、N=NP21/W LGY-98/NE2K **上のlink**、R=Ra266 e825
 ### U5a の停止を受けて PM が決めたこと (2026-11-14)
 - 設定の `backend` は `np21w` か `bridge` の 2 つだけにする。
   - `np21w`: NP21/W の NP2NETSOCK が `frame-endpoint` に接続しに来る (WSL)。
-  - `bridge`: lan_bridge.py が `iface` の物理 NIC と `frame-endpoint` を中継する (Ubuntu のノート)。
+  - `bridge`: host_agent が `iface` の物理 NIC を直に持つ (Ubuntu のノート)。`frame-endpoint` は設定に書くが、この構成では待ち受けない。
 
 ### 実装の途中で PM が決めたこと (2026-11-14、X9b・X10・X11・G1・G3b・U5b・U5c・直し 1・2)
 - boot-token: kernel が起動中に 1 回だけ決め、KAPI `boot_token_get` (ABI v86、16B) で読む。共通の口 sys/kern/boot_token.c と platform の provider に分ける (POLICY_DEV §1)。pc98 は TSC・MAC・RTC、powermac は pm_gmac_boot_id。NIC が無ければ MAC の 6B が 0 になるだけで、誤りにはしない。要求行では小文字の 16 進 32 桁。

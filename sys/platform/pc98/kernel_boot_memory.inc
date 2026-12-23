@@ -1,3 +1,4 @@
+#include "sys/dev/block/netcd.h"
 #include "host_mailbox.h"
 #include "e82557_dma_layout.h"
 #include "pcm_cs4231.h"
@@ -81,7 +82,7 @@ static void kernel_boot_memory(u32 mem_kb, struct boot_context *boot)
                                       netcd_alias, sizeof(netcd_alias)) > 0;
     if (netcd_boot) {
         kernel_boot_lan(boot);
-        int rc = lan_module_netcd_register(netcd_alias);
+        int rc = netcd_register(netcd_alias);
         kprintf(KLOG_ATTR, "[netcd] register rc=%d\n", rc);
     }
     cd_module_load();

@@ -45,7 +45,7 @@ def validate_config(data):
     for field in ('iface', 'root', 'peer', 'backend', 'state-dir'):
         _text(config[field], field)
     # PM 2026-11-14: np21w = NP21/W の NP2NETSOCK が frame-endpoint に接続しに来る、
-    # bridge = lan_bridge.py が iface の物理 NIC と frame-endpoint を中継する (LAN_OPERATOR_DESIGN §2)。
+    # bridge = host_agent が iface の物理 NIC を直に持つ。frame-endpoint は待ち受けない (LAN_OPERATOR_DESIGN §2)。
     if config['backend'] not in BACKENDS:
         raise ValueError('backend must be one of: ' + ', '.join(BACKENDS))
     if 'iso' in config and not os.path.isabs(_text(config['iso'], 'iso')):

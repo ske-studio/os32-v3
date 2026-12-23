@@ -31,7 +31,7 @@
 |機種・入口|運び手|ホストの道具|root・書込み|
 |---|---|---|---|
 |PC-98 HostDrv・シリアル|今のまま|今のまま|今のまま|
-|PC-98 LAN (SFS_LAN=1)|**常駐 /host**。メタ・HELLO・netcd は SFS CALL、read・write は一括転送|**host_agent 1 本** (実 NIC は今と同じく lan_bridge が中継)|設定の `root`・`allow-write`、または `--root`・`--allow-write PATH` (§5)|
+|PC-98 LAN (SFS_LAN=1)|**常駐 /host**。メタ・HELLO・netcd は SFS CALL、read・write は一括転送|**host_agent 1 本** (実 NIC は host_agent が直に持つ)|設定の `root`・`allow-write`、または `--root`・`--allow-write PATH` (§5)|
 |PowerMac|段 7 のまま (変更は名前だけ)|同じ|同じ|
 
 ### 共通の運び手と常駐の開始
@@ -93,7 +93,7 @@ reconnect = 1; rc = sfs_ensure_session(now + 100); if (rc == OS32_ERR_HOSTDOWN) 
 
 ## 3 ホストの移行
 
-lan_bridge の Bridge.accept は双方向とも EtherType 0x88B5 の SFS を通す。HostAgent.handle は payload の先頭が MARK (05 53 46) なら root がある時だけ SfsLink.raw に渡す。raw.mac に自分の MAC を入れ、応答を _send で返す。root がない場合、ValueError、OSError は無応答。ほかのフレームは従来の link の道を通す。
+実 NIC では host_agent が口を EtherType 0x88B5 で bind して直に持ち、SFS も link も同じ口で受ける。手で使う lan_bridge の Bridge.accept も双方向とも EtherType 0x88B5 の SFS を通す。HostAgent.handle は payload の先頭が MARK (05 53 46) なら root がある時だけ SfsLink.raw に渡す。raw.mac に自分の MAC を入れ、応答を _send で返す。root がない場合、ValueError、OSError は無応答。ほかのフレームは従来の link の道を通す。
 
 host_sfs_link の LanServer は既存の相手・再提示・sid 規則を保つ。HELLO は broadcast か自分宛、以後は自分宛で peer が一致する時だけ応える。設定の peer は両経路に効く。SFS_T_DUMP は無視し、peek -l は rshell_peek 自身の NicPort で受ける。
 SfsLink は HostFS と install の像の指定を共有し、CALL と生の側にそれぞれ Server、LanServer、ImageStore を持つ。再接続で台帳を消さず、ホスト世代変更時は作り直す。close_files は両方の像の session を閉じる。1 台は同時に両経路を使わないので目録の札の規則は増やさない。
@@ -112,7 +112,7 @@ SfsLink は HostFS と install の像の指定を共有し、CALL と生の側�
 
 ## 5 道具の統合
 
-bridge 構成の host_agent_service は host_agent と lan_bridge だけを起動する。bridge に --quiet を付け、open_agent と wait_for_stream では TCP の時だけ TCP_NODELAY を設定する。ACK と RESPONSE を続けて送る時に Nagle と遅延 ACK で最大 40 ms 待つ可能性があるため (未実測)。
+bridge 構成の host_agent_service は host_agent だけを起動し、`--iface` と `--mac` (NIC の MAC) を渡す。host_agent は NIC を直に持つ (docs/design/tools/host_agent.md「NIC を直に持つ口」)。TCP の口 (np21w、手で使う lan_bridge) では open_agent と wait_for_stream が TCP_NODELAY を設定する。ACK と RESPONSE を続けて送る時に Nagle と遅延 ACK で最大 40 ms 待つ可能性があるため (未実測)。
 
 host_agent_service.py --config FILE と host_agent.py に --root DIR、--allow-write PATH (繰り返し)、--iso FILE を用意する。agent は --file-root も受ける。各 CLI 値が設定に優先し、許可パスの指定は設定の全許可を置き換える。info は実効 root と書込み許可の有無を返す。像は install だけで --image は設けない。lanfs_host.py は写せる代替命令と [設定例](../../08_build.md#lan-配信の起動) を 1 行で示し終了 2。シリアルの --serve-host と --sfs-lan は維持する。rshell_serial は開始行を `nic=\S+` で照合する。
 
@@ -144,9 +144,9 @@ host_agent_service.py --config FILE と host_agent.py に --root DIR、--allow-w
 |---|---|---|
 |像|製品 b6f1c6e、KDEBUG=0|製品像 (KDEBUG=0)|
 |運び手|生の SFS、1 KiB の要求 4098 往復|一括転送 (32 KiB ごとの OPEN、枠は min(32, FIFO の空き))|
-|ホスト|lanfs_host が AF_PACKET を直接|host_agent ← TCP → lan_bridge ← AF_PACKET (**中継が 1 つ多い**)|
+|ホスト|lanfs_host が AF_PACKET を直接|host_agent が AF_PACKET を直接 (2026-12-23 の 8d-A の値は host_agent ← TCP → lan_bridge ← AF_PACKET の形で取った)|
 |打ち方・時計|シリアルの rshell、lanbench の elapsed_us (CRC と照合を含む)|同じ打ち方、transfer_us (含まない)|
-届かない時に見る順 (縮め §2 の順の前に 0 を足す): (0) 再送・timeouts・drop、OPENED の枠数、Ra266 側の速度と全二重かどうか。0 でなければ速さの前に直す → (1) メモリまでのコピーの回数とバイト数 (測定像の bulk_probe) → (2) ホストの Python が DATA を作って出す間隔 (ノートの pcap の時刻。lan_bridge の中継と host_agent の select の待ちを分ける。host_agent は 1 周 8 枚・pread は 32 枚に 1 回) → (3) 1 巡で取れる枚数と 1 巡の長さ (装置・demux・link)。
+届かない時に見る順 (縮め §2 の順の前に 0 を足す): (0) 再送・timeouts・drop、OPENED の枠数、Ra266 側の速度と全二重かどうか。0 でなければ速さの前に直す → (1) メモリまでのコピーの回数とバイト数 (測定像の bulk_probe) → (2) ホストの Python が DATA を作って出す間隔 (ノートの pcap の時刻と host_agent の select の待ち。host_agent は 1 周 8 枚・pread は 32 枚に 1 回) → (3) 1 巡で取れる枚数と 1 巡の長さ (装置・demux・link)。
 
 常駐では requests/resent が出ないので、再送はホストで数える。
 
@@ -169,7 +169,7 @@ host_agent_service.py --config FILE と host_agent.py に --root DIR、--allow-w
 |8d|Ra266 の測定|
 |8f (測定の後)|sfs_lan.c・lan.mod の枠・sfs_stale_peer・FS_META を消す、残りの文書|
 
-8a の検査 lan_raw_sfs_agent は §3 を ListSink で照合する。変異は生の入口を return に戻す、Server の共用、peer 照合の除去、bridge の SFS 遮断、--allow-write の無視。
+8a の検査 lan_raw_sfs_agent は §3 を ListSink で照合する。変異は生の入口を return に戻す、Server の共用、peer 照合の除去、bridge の SFS 遮断、--allow-write の無視。NIC を直に持つ口は、1 回の recv が 1 枠のソケットに差し替えて照合する (1 周の読みの上限、60 B への詰め、送信の失敗の後も応える事、口が閉じた時の切断)。変異は送信の失敗で止まる形と、1 周の上限なし。
 
 8b は sfs_link_scope で未確立時の期限、再起動直後の最初の scope 成功 (変異は rel_tries の初期化、HFS_OPEN へ戻さない)、復帰後の stat 成功と旧 FD の STALE を見る。system.cfg の PEER と常駐中の OSRI も確認。sfs_deadline_cancel、lan_nic_fg、pc98_loop_mount、ppc_hfs_cancel、b04_boot_lifetime、ppc_usb_lan を回帰確認し、運び手の移動に伴う fixture と sources、登録構成を更新する。像の検査は変異なし。
 8f では acquire/release と NIC を残し、LanModuleApi の lan_init・lan_peer・lan_reset・io を消す。OPS_VERSION は 6、SLOTS は 14。FS_META の op 19・20 とホスト実装、対応する試験と文書を整理する。NET_RX_SFS の 4 枠と 82557 の DMA 配置の変更は別件。

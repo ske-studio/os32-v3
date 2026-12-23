@@ -44,9 +44,16 @@ $(HD_DIR)/KKC.CON: build/out/kkc.con
 	cp $< $@
 HD_MEDIA_FILES := $(HD_DIR)/BOOT.HFS $(KB_OUT)/root.iso $(HD_DIR)/LOADER.ELF $(HD_DIR)/PRODUCT.ELF $(HD_DIR)/FEP.DB $(HD_DIR)/KKC.DIC $(HD_DIR)/KKC.CON
 SPLASH_OSRI ?= assets/splash/splash.osri
+HD_SETTINGS := $(HD_DIR)/settings.db
+HD_DEFAULTS := assets/settings/defaults.tsv
+$(HD_SETTINGS): $(HD_DEFAULTS) tools/mk_settings_db.py ppc-source-date-force
+	@mkdir -p $(@D)
+	python3 tools/mk_settings_db.py --tsv $(HD_DEFAULTS) --out $@.tmp --epoch $(HD_SETTINGS_EPOCH)
+	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
+HD_DATA := lib/softfloat/COPYING.txt THIRD_PARTY.md assets/filetypes $(HD_DEFAULTS) $(HD_SETTINGS)
 HD_PACKAGES := $(addprefix $(HD_DIR)/,PLAN.BIN BOOT.PKG MINIMAL.PKG MINIMAL2.PKG)
-$(HD_PACKAGES) &: $(SPLASH_OSRI) $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_INSTALL_DIAG_BINS) $(KB_SND_BINS) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h
-	python3 -B tools/ppc/install_packages.py --splash $(SPLASH_OSRI) $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) $(KB_INSTALL_DIAG_BINS) LICENSES/utils.txt -- \
+$(HD_PACKAGES) &: $(HD_DATA) LICENSES/powermac-bsd.txt LICENSES/rust.txt LICENSES/newlib.txt lib/corejson/LICENSE lib/microtar/LICENSE $(SPLASH_OSRI) $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_INSTALL_DIAG_BINS) $(KB_SND_BINS) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h
+	python3 -B tools/ppc/install_packages.py --splash $(SPLASH_OSRI) $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) $(KB_INSTALL_DIAG_BINS) LICENSES/utils.txt --data $(HD_DATA) -- \
 	  $(addprefix /bin/,$(notdir $(ROOT_BINS))) $(addprefix /sys/,$(notdir $(ROOT_SYS_BIN)))
 $(BOOT_ISO): $(HD_PACKAGES) $(HD_MEDIA_FILES)
 HD_MEDIA_ARGS := $(HD_MEDIA_FILES) $(HD_PACKAGES)
@@ -68,7 +75,7 @@ install-product-packages: $(HD_PACKAGES)
 
 install-inputs: physical-install-elfs
 	@case "$(INSTALL_INPUTS_DIR)" in /*) ;; *) echo 'INSTALL_INPUTS_DIR must be absolute' >&2; exit 1;; esac
-	$(MAKE) IMAGE=powermac install-product-packages
+	$(MAKE) IMAGE=powermac HD_SETTINGS_EPOCH=$(HD_SETTINGS_EPOCH) install-product-packages
 	mkdir -p "$(INSTALL_INPUTS_DIR)"
 	cp $(PPC_PHYSICAL_OUT)/LOADER.ELF "$(INSTALL_INPUTS_DIR)/LOADER.ELF"
 	cp $(PPC_PHYSICAL_OUT)/PPCKERN.ELF "$(INSTALL_INPUTS_DIR)/PPCKERN.ELF"

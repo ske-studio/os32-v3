@@ -37,7 +37,7 @@ jobs:
       # JSON was stored under __w/_temp/results/ and collect saw no rows). Use the real path.
       - id: temp
         run: echo "dir=$RUNNER_TEMP" >> "$GITHUB_OUTPUT"
-      - run: python3 -m pip install markdown-it-py PyYAML
+      - run: python3 -m pip install markdown-it-py PyYAML lz4
         if: inputs.ci_image == ''
       - uses: actions/download-artifact@v4
         with:

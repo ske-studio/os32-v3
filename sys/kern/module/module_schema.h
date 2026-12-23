@@ -49,8 +49,9 @@
 #define MODULE_ID_PCM86 15U
 #define MODULE_ID_AWACS 16U
 #define MODULE_ID_OPNA 17U
+#define MODULE_ID_LGY98 18U
 #define MODULE_RUNTIME_SLOTS 20U
-#define MODULE_RECORD_CAP 17U
+#define MODULE_RECORD_CAP 32U
 #define MODULE_REQUIRED_PATHS { "/boot/sqlite.mod", "/boot/fep.mod" }
 
 /* Compatibility names for the existing KDEBUG contracts. */
@@ -220,7 +221,7 @@ enum module_field {
         .required_flags = 1U, \
         .allowed_flags = 1U, \
         .stop_allowed = 0U, \
-        .ops_version = 5U, \
+        .ops_version = 7U, \
         .ops_slots = 1U, \
         .image_max = 65536U, \
         .mem_max = 65536U, \
@@ -339,6 +340,20 @@ enum module_field {
         .reloc_max = 16384U, \
         .export_max = 1U, \
         .load_span_max = 327680U, \
+    }, \
+    { \
+        .module_id = 18U, \
+        .phase = 2U, \
+        .required_flags = 1U, \
+        .allowed_flags = 1U, \
+        .stop_allowed = 0U, \
+        .ops_version = 1U, \
+        .ops_slots = 1U, \
+        .image_max = 65536U, \
+        .mem_max = 65536U, \
+        .reloc_max = 2048U, \
+        .export_max = 1U, \
+        .load_span_max = 81920U, \
     }, \
 }
 

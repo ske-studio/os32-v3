@@ -21,8 +21,6 @@
 #ifdef OS32_LAN_MODULE
 #include "ktime_contract.h"
 #define tick_count (ktime_ticks())
-#define irq_register lan_module_irq_register
-#define irq_unregister lan_module_irq_unregister
 #define dma_alloc lan_module_dma_alloc
 #define dma_free lan_module_dma_free
 #endif
@@ -398,6 +396,7 @@ static int e82557_irq(unsigned int irq, void *arg)
     if (running) scb_mask(nic.base, 1);
     int handled = irq_drain(1);
     if (running) scb_mask(nic.base, 0);
+    if (handled == IRQ_HANDLED) net_rx_schedule();
     return handled;
 }
 static void mark_dma_leaked(void)
@@ -666,7 +665,7 @@ static int probe_ru(void)
 #include "e82557_probe_reset_base.inc"
 #include "e82557_probe_loopback.inc"
 
-static int e82557_probe(const struct pci_dev *dev)
+static int e82557_probe(struct nic_slot *host, const struct pci_dev *dev)
 {
     const char *why = NULL, *stage = "win";
     u16 base, status = 0, compat = 0, lb_len = 0;
@@ -703,7 +702,7 @@ static int e82557_probe(const struct pci_dev *dev)
     allocated = 1;
     stage = "irq";
     nic_trace(E82557_TRACE_IRQ);
-    if (irq_register(dev->irq_line, e82557_irq, NULL, IRQ_F_SHARED) < 0) { why = "register"; goto done; }
+    if (nic_host_irq_register(host, dev->irq_line, e82557_irq, IRQ_F_SHARED) < 0) { why = "register"; goto done; }
     registered = 1;
     u16 command = (u16)pci_cfg_read32(dev->bus, dev->dev, dev->fn, PCI_CFG_COMMAND);
     if (!(command & E82557_COMMAND_BM)) {
@@ -766,7 +765,7 @@ static int e82557_probe(const struct pci_dev *dev)
             outp(base + E82557_SCB_ACK, (u8)(status >> E82557_STAT_SHIFT));
             irq_restore(flags);
             if (stopped) {
-                if (registered) (void)irq_unregister(dev->irq_line, e82557_irq, NULL);
+                if (registered) (void)nic_host_irq_unregister(host);
                 bm_restore(dev, changed_bm);
                 (void)dma_free(&nic.dma1);
                 (void)dma_free(&nic.dma);
@@ -787,39 +786,10 @@ static int e82557_probe(const struct pci_dev *dev)
     else kprintf(E82557_LOG_ATTR, "[e82557] LB3=PASS\n");
     return result;
 }
-const struct pci_driver e82557_driver = {
-    sizeof(struct pci_driver), E82557_VENDOR, E82557_DEVICE,
-    PCI_CLASS_NETWORK, PCI_SUB_NET_ETHERNET, "e82557", e82557_probe
-};
 
-/* Boot rollback only. Reuse LB's selective-reset evidence before detaching
- * IRQ/tick; free the pool buffer only after both callbacks are detached. */
-int lan_module_quiet(void)
+int e82557_attach(struct nic_slot *host, const void *where)
 {
-    if (nic.state == E82557_OFF) return 1;
-    if (nic.state == E82557_QUARANTINED || nic.state == E82557_FAILED) return 0;
-    unsigned int flags = irq_save();
-    nic.state = E82557_STOPPING;
-    int stopped = stop_dma(nic.base, &nic.stop, E82557_STOP_ATTEMPTS);
-    if (stopped) {
-        u16 status = inpw(nic.base + E82557_SCB_STATUS);
-        outp(nic.base + E82557_SCB_ACK, (u8)(status >> E82557_STAT_SHIFT));
-    }
-    irq_restore(flags);
-    if (!stopped) {
-        bm_restore(&nic.dev, 1);
-        mark_dma_leaked();
-        nic.state = E82557_QUARANTINED;
-    }
-    return stopped;
-}
-
-int lan_module_release(void)
-{
-    if (nic.state == E82557_OFF) return 1;
-    if (nic.state != E82557_STOPPING) return 0;
-    bm_restore(&nic.dev, !(nic.dev.command & E82557_COMMAND_BM));
-    if (dma_free(&nic.dma1) || dma_free(&nic.dma)) return 0;
-    nic.state = E82557_OFF;
-    return 1;
+    int rc = e82557_probe(host, where);
+    if (rc == PCI_PROBE_OK) return NIC_UP;
+    return rc == PCI_PROBE_QUARANTINE ? NIC_QUARANTINED : NIC_NONE;
 }

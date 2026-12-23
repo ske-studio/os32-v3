@@ -110,7 +110,7 @@ FIXED_MUTATIONS = {
         "user_halt fault_extra_halt fault_moved_halt user_bswap"
     ).split(),
     ("src_owner", "local"): (
-        "owner_conflict misplaced_cpu_header"
+        "sqlite_module_owner_conflict owner_conflict misplaced_cpu_header"
     ).split(),
     ("build_sources", "pc98"): (
         ""
@@ -227,6 +227,7 @@ def verify_fixed_plans(rows, inventory):
     B = {("build_sources", "pc98")}
     Q = {("ring3_instructions", "pc98")}
     retired = {("gfx2_r1_retired", "local")}
+    licences = {("third_party_licenses", "local")}
     pcat = {("x86_pcat_common_compile", "pcat")}
     gui_client = {("gfx2_gui_client", cfg) for cfg in ("pc98", "powermac")}
     R = {("registry_fields", "local"), ("test_registration", "local")}
@@ -444,6 +445,11 @@ def verify_fixed_plans(rows, inventory):
                 "x86_early=" + json.dumps(sorted(x86 - late), separators=(",", ":")),
                 "x86_late=" + json.dumps(sorted(late), separators=(",", ":"))], "wrong x86 split")
             check(len(keys) == len(manifest["entries"]), "duplicate planned configuration")
+            # Every shipped source header is a licence input, whatever else it selects.
+            licence = next((r["sources"] for r in candidate_rows if r["id"] == "third_party_licenses"), [])
+            if any(path == source or path.startswith(source + "/")
+                   for path, kind in result["paths"].items() if kind != "registry" for source in licence):
+                wanted = wanted | {("third_party_licenses", "local")}
             check(keys == wanted, f"plan {result['paths']} {gate} rows: missing {wanted-keys}, extra {keys-wanted}")
             actual = (result["pc98"], result["powerpc"], result["userland"], result["sdk"])
             check(actual == products, f"plan {result['paths']} media {actual} != {products}")
@@ -490,11 +496,11 @@ def verify_fixed_plans(rows, inventory):
                          patch("tools.ownership_images.image_dependencies", side_effect=AssertionError("unexpected media graph")):
                         _, related = select_checks(rows, rows, {paths: "M"}, inventory, {}, result,
                                                    "main", media_paths=set())
-                    check(related[paths] == display | retired, "display functional check")
+                    check(related[paths] == display | retired | licences, "display functional check")
                 if paths == gdt + " " + iso:
                     _, related = select_checks(rows, rows, {p: "M" for p in (gdt, iso)}, inventory, {},
                                                result, "main")
-                    check(not related[iso] and related[gdt] == retired | pcat, "unexpected functional check for ISO or GDT")
+                    check(not related[iso] and related[gdt] == retired | pcat | licences, "unexpected functional check for ISO or GDT")
                 if paths == gdt:
                     plan(head, head, exhaustive, full_products)
                     plan(base, head, exhaustive, full_products, force=True)
@@ -553,7 +559,7 @@ def verify_fixed_plans(rows, inventory):
                           full_products, candidate_rows=new_rows)
             deleted, _ = select_checks(new_rows, rows, {gfx_path:"D"}, read_inventory(root, head),
                                        {gfx_path:read_inventory(root, base)}, result, "main", media_paths=set())
-            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | retired | pcat | gfx | session | bind | packed | video | layer,
+            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | retired | pcat | licences | gfx | session | bind | packed | video | layer,
                   "old source registration lost")
             reset()
             renamed = "sys/arch/x86/kernel/renamed.c"
@@ -830,12 +836,14 @@ def verify_selection():
         result = impact(rows, [path], inventory)
         return result, {tuple(entry) for entry in result["entries"]}
 
-    result, entries = plan("userland/cmds/cal.c")
+    result, entries = plan("userland/cmds/v86.c")
     check(result["pc98"] == "distribution" and result["powerpc"] == [] and result["userland"]
           and not result["sdk"], "userland products")
     expected = {(name, "pc98") for name in ("ring3_instructions", "c_dialect",
                                             "x86_media_build", "build_identity")}
-    check(entries == expected | {("gfx2_r1_retired", "local"), ("x86_pcat_common_compile", "pcat")}, "userland checks")
+    check(entries == expected | {("gfx2_r1_retired", "local"), ("x86_pcat_common_compile", "pcat"),
+                                 ("third_party_licenses", "local"), ("irq12_delivery", "pc98"),
+                                 ("v86_clock_guest", "pc98")}, "userland checks")
     result, entries = plan("userland/shell/cmd_dir.c")
     check(result["pc98"] == "distribution" and set(result["powerpc"]) == {"sh", "link-sh", "powermac"}
           and ("ppc_boot", "powermac") in entries and ("ppc_boot", "core") not in entries,

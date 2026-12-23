@@ -50,7 +50,10 @@ KB_ROOT_BINS += $(KB_SH_OUT)/gfxmodes.bin $(KB_SH_OUT)/osriview.bin $(KB_SH_OUT)
 KB_ROOT_BINS += $(KB_SH_OUT)/imgview.bin
 endif
 endif
+# The window acceptance root has no room for the composer command.
+ifneq ($(PPC_C_GUI),1)
 KB_MUCOM_BIN := $(KB_SH_OUT)/mucom-build/mucom.bin
+endif
 KB_MUCOM_FILES := $(addprefix lib/mucom88/,sampl1.muc sampl2.muc sampl3.muc voice.dat mucompcm.bin)
 KB_MUCOM_NOTICES := LICENSES/mucom88/license.txt LICENSES/mucom88/readme.txt
 # The product root uses ISO 9660 level 1 (8.3 names).
@@ -63,7 +66,10 @@ ifeq ($(IMAGE),powermac)
 KB_FEP_DIAG := $(KB_SH_OUT)/fep_meta_test.bin
 KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib sndl_test.bin)
 include build/utils-list.mk
-KB_UTIL_BINS := $(addprefix $(KB_SH_OUT)/,$(addsuffix .bin,$(UTIL_NAMES) man))
+PPC_CMD_NAMES := less grep hexdump cfg cal diff du find hclip hdate head lpr lz4 more sh sleep sort stat tail tar tee touch wc wget
+ifneq ($(PPC_FD_PROFILE),1)
+KB_UTIL_BINS := $(addprefix $(KB_SH_OUT)/,$(addsuffix .bin,$(UTIL_NAMES) man $(filter-out $(basename $(notdir $(ROOT_BINS))),$(PPC_CMD_NAMES))))
+endif
 endif
 KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin
 ROOT_OBJCOPY := $(KB_OBJCOPY)
@@ -74,6 +80,7 @@ PPC_UNICODE ?= build/out/unicode.bin
 include build/messages.mk
 ROOT_DEPS ?= assets/mozc/LICENSE assets/mozc/README.OS32 build/out/messages.db assets/fonts/shino16.kcgfont assets/fonts/JF-Dot-Shinonome16-LICENSE.txt $(PPC_UNICODE) $(KB_ROOT_SHELL) \
   docs/manpages/format.1 docs/manpages/hdprep.1 \
+  LICENSES/newlib.txt lib/corejson/LICENSE lib/microtar/LICENSE \
   lib/ubase/LICENSE docs/manpages/df.1 docs/manpages/lsblk.1 docs/manpages/dev.1
 KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
 # Set PPC_SYSTEM_CFG to a system.cfg containing KDEBUG=1 for a diagnostic root.
@@ -137,6 +144,8 @@ endif
 ifneq ($(filter-out $(KB_C),$(RAM_ROOT_C)),)
 $(error RAM root sources are not selected: $(filter-out $(KB_C),$(RAM_ROOT_C)))
 endif
+# settings.db uses the PC-98 generator default before the PowerMac media override.
+HD_SETTINGS_EPOCH := $(or $(SOURCE_DATE_EPOCH),0)
 export SOURCE_DATE_EPOCH ?= 946684800
 KB_EXTRA := $(KB_OUT)/gen/sys/kapi/kapi_generated.o $(KB_OUT)/build_id.o
 KB_GEN := $(KB_OUT)/gen
@@ -414,6 +423,11 @@ KB_KEEP_PAIR := -Wl,--undefined=platform_module_pair
 KB_PAIR_TOOL := tools/ppc/root_pair.py
 KB_PAIR_OUTPUT := $(KB_OUT)/root.iso
 include build/ppc-fep-module.mk
+ifeq ($(FEATURE_SQLITE),1)
+ifeq ($(filter 1,$(PPC_C_GUI) $(PPC_FD_PROFILE)),)
+include build/ppc-sqlite-module.mk
+endif
+endif
 include build/ppc-awacs-module.mk
 include build/ppc-root-pair.mk
 KB_LINK_PREFIX = python3 -B $(KB_PAIR_TOOL) $(ROOT_ISO) $(KB_ELF) --

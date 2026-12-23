@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "contracts": [
-    "sys/hal/block/dev.h",
     "sys/include/lan_contract.h",
+    "sys/include/nic_driver_contract.h",
     "sys/include/pci_dev_contract.h",
     "sys/include/pci_bind_contract.h",
     "sys/dev/net/e82557/lan_module.h"
   ],
   "imports": [
     {
-      "symbol": "lan_module_irq_register",
-      "source": "sys/dev/net/e82557/lan_module.h",
+      "symbol": "nic_host_irq_register",
+      "source": "sys/include/nic_driver_contract.h",
       "context": "normal",
       "irq": false
     },
     {
-      "symbol": "lan_module_irq_unregister",
-      "source": "sys/dev/net/e82557/lan_module.h",
+      "symbol": "nic_host_irq_unregister",
+      "source": "sys/include/nic_driver_contract.h",
       "context": "normal",
       "irq": false
     },
@@ -93,30 +93,6 @@
       "irq": false
     },
     {
-      "symbol": "sfs_dec_reset",
-      "source": "sys/fs/serialfs/sfs_proto.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "sfs_dec_feed",
-      "source": "sys/fs/serialfs/sfs_proto.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "sfs_get32",
-      "source": "sys/fs/serialfs/sfs_proto.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "sfs_ms_ticks",
-      "source": "sys/fs/serialfs/sfs_proto.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
       "symbol": "ktime_ticks",
       "declaration": "u32 ktime_ticks(void);",
       "context": "normal",
@@ -125,115 +101,6 @@
     {
       "symbol": "kstrcmp",
       "source": "sys/kern/kstring.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "net_adapter_register",
-      "source": "sys/net/nic.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "net_rx_take",
-      "source": "sys/net/nic.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "net_rx_reset",
-      "source": "sys/net/nic.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "net_tx",
-      "source": "sys/net/nic.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "net_mac",
-      "source": "sys/net/nic.h",
-      "context": "normal",
-      "irq": true,
-      "declaration": "int net_mac(u8 out[6]);"
-    },
-    {
-      "symbol": "lan_module_session_acquire",
-      "source": "sys/include/lan_contract.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "lan_module_session_release",
-      "source": "sys/include/lan_contract.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "sfs_ensure_session",
-      "source": "sys/fs/serialfs/serialfs.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "sfs_persistent_client",
-      "source": "sys/fs/serialfs/serialfs.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "sfs_persistent_stale",
-      "source": "sys/fs/serialfs/serialfs.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "sfs_client_call_deadline",
-      "source": "sys/fs/serialfs/sfs_client.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "sfs_put16",
-      "source": "sys/fs/serialfs/sfs_proto.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "sfs_put32",
-      "source": "sys/fs/serialfs/sfs_proto.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "host_alive_snapshot",
-      "source": "sys/net/host_mailbox.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "kstrlen",
-      "source": "sys/kern/kstring.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "kstrncpy",
-      "source": "sys/kern/kstring.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "dev_find",
-      "source": "sys/hal/block/dev.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "dev_register",
-      "source": "sys/hal/block/dev.h",
       "context": "normal",
       "irq": false
     },

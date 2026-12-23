@@ -1,0 +1,673 @@
+Third-party notices. Identical license text is printed once per group.
+Each copyright line identifies the files to which it applies.
+
+========================================================================
+Files: lib/corejson/core_json.c, lib/corejson/core_json.h
+coreJSON
+Copyright (C) 2020 Amazon.com, Inc. or its affiliates.  All Rights Reserved. [Files: lib/corejson/core_json.c, lib/corejson/core_json.h]
+
+SPDX-License-Identifier: MIT
+
+Files: sys/dev/video/geforce/display/gamma.c
+Copyright 1993-2003 NVIDIA, Corporation [Files: sys/dev/video/geforce/display/gamma.c]
+Copyright 2006 Dave Airlie [Files: sys/dev/video/geforce/display/gamma.c]
+Copyright 2007 Maarten Maathuis [Files: sys/dev/video/geforce/display/gamma.c]
+Copyright 2007-2009 Stuart Bennett [Files: sys/dev/video/geforce/display/gamma.c]
+
+License text:
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+========================================================================
+Files: sys/dev/pci/pci_barsize.c
+SPDX-License-Identifier: BSD-2-Clause
+
+Copyright (c) 1997, Stefan Esser <se@freebsd.org> [Files: sys/dev/pci/pci_barsize.c]
+Copyright (c) 2000, Michael Smith <msmith@freebsd.org> [Files: sys/dev/pci/pci_barsize.c]
+Copyright (c) 2000, BSDi [Files: sys/dev/pci/pci_barsize.c]
+All rights reserved.
+
+License text:
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice unmodified, this list of conditions, and the following
+   disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+========================================================================
+Files: sys/dev/video/geforce/accel_ifc.c
+Copyright 2003 NVIDIA, Corporation [Files: sys/dev/video/geforce/accel_ifc.c]
+
+Files: sys/dev/video/geforce/accel_m2mf.c
+M2MF packet sequence adapted from xf86-video-nouveau/src/nv04_exa.c:
+399-430 (RectM2MF), under the following license.
+Copyright 2003 NVIDIA, Corporation [Files: sys/dev/video/geforce/accel_m2mf.c]
+
+Files: sys/dev/video/geforce/accel_objects.c
+Layer 3 object setup, adapted from xf86-video-nouveau/src/
+nv_accel_common.c:185-251,313-578 (MIT). OS32 lifecycle: F3 sections 2/3.
+
+Copyright 2007 Ben Skeggs [Files: sys/dev/video/geforce/accel_objects.c]
+Copyright 2009 Ben Skeggs [Files: sys/dev/video/geforce/accel_objects.c]
+Copyright 2008 Stuart Bennett [Files: sys/dev/video/geforce/accel_objects.c]
+
+Files: sys/dev/video/geforce/accel_rop.c, sys/dev/video/geforce/diag/gf_accel_test.c
+Copyright 2003 NVIDIA, Corporation [Files: sys/dev/video/geforce/accel_rop.c, sys/dev/video/geforce/diag/gf_accel_test.c]
+Copyright 2008 Maarten Maathuis [Files: sys/dev/video/geforce/accel_rop.c, sys/dev/video/geforce/diag/gf_accel_test.c]
+
+Files: sys/dev/video/geforce/accel_transfer.c
+Copyright 2009 Nouveau Project [Files: sys/dev/video/geforce/accel_transfer.c]
+
+Files: sys/dev/video/geforce/diag/gfinit_pll.c
+Copyright 2005-2006 Erik Waling [Files: sys/dev/video/geforce/diag/gfinit_pll.c]
+Copyright 2006 Stephane Marchesin [Files: sys/dev/video/geforce/diag/gfinit_pll.c]
+Copyright 1993-2003 NVIDIA, Corporation [Files: sys/dev/video/geforce/diag/gfinit_pll.c]
+Copyright 2007-2009 Stuart Bennett [Files: sys/dev/video/geforce/diag/gfinit_pll.c]
+
+Files: sys/dev/video/geforce/display/hw_fonts.c
+Copyright 2006 Dave Airlie [Files: sys/dev/video/geforce/display/hw_fonts.c]
+Copyright 2007 Maarten Maathuis [Files: sys/dev/video/geforce/display/hw_fonts.c]
+Copyright 2007-2009 Stuart Bennett [Files: sys/dev/video/geforce/display/hw_fonts.c]
+
+Files: sys/dev/video/geforce/display/links.c
+Copyright 2005-2006 Erik Waling [Files: sys/dev/video/geforce/display/links.c]
+Copyright 2006 Stephane Marchesin [Files: sys/dev/video/geforce/display/links.c]
+Copyright 2007-2009 Stuart Bennett [Files: sys/dev/video/geforce/display/links.c]
+
+Files: sys/dev/video/geforce/display/recover.c, sys/dev/video/geforce/display/tmds.c, sys/dev/video/geforce/display/tv.c
+Copyright 2008 Stuart Bennett [Files: sys/dev/video/geforce/display/recover.c, sys/dev/video/geforce/display/tmds.c, sys/dev/video/geforce/display/tv.c]
+
+Files: sys/dev/video/geforce/gfinit_pll/parse.inc
+Copyright 2005-2006 Erik Waling [Files: sys/dev/video/geforce/gfinit_pll/parse.inc]
+Copyright 2006 Stephane Marchesin [Files: sys/dev/video/geforce/gfinit_pll/parse.inc]
+Copyright 2007-2009 Stuart Bennett [Files: sys/dev/video/geforce/gfinit_pll/parse.inc]
+
+License text:
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+========================================================================
+Files: sys/dev/video/geforce/accel_mono.c
+Copyright 2009 Ben Skeggs [Files: sys/dev/video/geforce/accel_mono.c]
+Copyright 2008 Stuart Bennett [Files: sys/dev/video/geforce/accel_mono.c]
+
+Files: sys/dev/video/geforce/backend_geforce.c, sys/dev/video/geforce/diag/gfinit_mode.c, sys/dev/video/geforce/display/cursor.c, sys/dev/video/geforce/display/dac_format.c, sys/dev/video/geforce/display/extended.c, sys/dev/video/geforce/display/fifo.c, sys/dev/video/geforce/display/format.c, sys/dev/video/geforce/display/modes.c, sys/dev/video/geforce/display/output.c, sys/dev/video/geforce/display/pitch.c, sys/dev/video/geforce/display/pll_program.c, sys/dev/video/geforce/display/recover.c, sys/dev/video/geforce/display/save.c, sys/dev/video/geforce/display/start.c, sys/dev/video/geforce/display/timing.c, sys/dev/video/geforce/gf_hook.c
+Copyright 1993-2003 NVIDIA, Corporation [Files: sys/dev/video/geforce/backend_geforce.c, sys/dev/video/geforce/diag/gfinit_mode.c, sys/dev/video/geforce/display/cursor.c, sys/dev/video/geforce/display/dac_format.c, sys/dev/video/geforce/display/extended.c, sys/dev/video/geforce/display/fifo.c, sys/dev/video/geforce/display/format.c, sys/dev/video/geforce/display/modes.c, sys/dev/video/geforce/display/output.c, sys/dev/video/geforce/display/pitch.c, sys/dev/video/geforce/display/pll_program.c, sys/dev/video/geforce/display/recover.c, sys/dev/video/geforce/display/save.c, sys/dev/video/geforce/display/start.c, sys/dev/video/geforce/display/timing.c, sys/dev/video/geforce/gf_hook.c]
+Copyright 2006 Dave Airlie [Files: sys/dev/video/geforce/backend_geforce.c, sys/dev/video/geforce/diag/gfinit_mode.c, sys/dev/video/geforce/display/cursor.c, sys/dev/video/geforce/display/dac_format.c, sys/dev/video/geforce/display/extended.c, sys/dev/video/geforce/display/fifo.c, sys/dev/video/geforce/display/format.c, sys/dev/video/geforce/display/modes.c, sys/dev/video/geforce/display/output.c, sys/dev/video/geforce/display/pitch.c, sys/dev/video/geforce/display/pll_program.c, sys/dev/video/geforce/display/recover.c, sys/dev/video/geforce/display/save.c, sys/dev/video/geforce/display/start.c, sys/dev/video/geforce/display/timing.c, sys/dev/video/geforce/gf_hook.c]
+Copyright 2007 Maarten Maathuis [Files: sys/dev/video/geforce/backend_geforce.c, sys/dev/video/geforce/diag/gfinit_mode.c, sys/dev/video/geforce/display/cursor.c, sys/dev/video/geforce/display/dac_format.c, sys/dev/video/geforce/display/extended.c, sys/dev/video/geforce/display/fifo.c, sys/dev/video/geforce/display/format.c, sys/dev/video/geforce/display/modes.c, sys/dev/video/geforce/display/output.c, sys/dev/video/geforce/display/pitch.c, sys/dev/video/geforce/display/pll_program.c, sys/dev/video/geforce/display/recover.c, sys/dev/video/geforce/display/save.c, sys/dev/video/geforce/display/start.c, sys/dev/video/geforce/display/timing.c, sys/dev/video/geforce/gf_hook.c]
+
+Files: sys/dev/video/geforce/display/modeset.c, sys/dev/video/geforce/display/transaction.c
+Copyright 1993-2003 NVIDIA, Corporation [Files: sys/dev/video/geforce/display/modeset.c, sys/dev/video/geforce/display/transaction.c]
+Copyright 2006 Dave Airlie [Files: sys/dev/video/geforce/display/modeset.c, sys/dev/video/geforce/display/transaction.c]
+Copyright 2007 Maarten Maathuis [Files: sys/dev/video/geforce/display/modeset.c, sys/dev/video/geforce/display/transaction.c]
+Copyright 2007-2009 Stuart Bennett [Files: sys/dev/video/geforce/display/modeset.c, sys/dev/video/geforce/display/transaction.c]
+
+Files: sys/dev/video/geforce/display/tmds.c, sys/dev/video/geforce/display/tv.c
+Copyright 2003 NVIDIA, Corporation [Files: sys/dev/video/geforce/display/tmds.c, sys/dev/video/geforce/display/tv.c]
+Copyright 2006 Dave Airlie [Files: sys/dev/video/geforce/display/tmds.c, sys/dev/video/geforce/display/tv.c]
+Copyright 2007 Maarten Maathuis [Files: sys/dev/video/geforce/display/tmds.c, sys/dev/video/geforce/display/tv.c]
+Copyright 2007-2009 Stuart Bennett [Files: sys/dev/video/geforce/display/tmds.c, sys/dev/video/geforce/display/tv.c]
+
+License text:
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next
+paragraph) shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+========================================================================
+Files: sys/dev/video/geforce/clock.c
+Copyright 2012 Red Hat Inc. [Files: sys/dev/video/geforce/clock.c]
+
+Authors: Ben Skeggs
+
+Files: sys/dev/video/geforce/diag/gf5_test.c
+Copyright 2012 Nouveau Community [Files: sys/dev/video/geforce/diag/gf5_test.c]
+
+Authors: Martin Peres
+
+Files: sys/dev/video/geforce/diag/gfinit_decode.c, sys/dev/video/geforce/display/dcb.c, sys/dev/video/geforce/display/heads.c, sys/dev/video/geforce/display/quiesce.c, sys/dev/video/geforce/fifo.c, sys/dev/video/geforce/gfinit_op/condition_decode.inc, sys/dev/video/geforce/gfinit_op/sub_decode.inc, sys/dev/video/geforce/gfinit_op/tmds_decode.inc, sys/dev/video/geforce/op/op/sub.c, sys/dev/video/geforce/op/op/tmds_reg.c, sys/dev/video/geforce/op/op/zm_tmds_group.c, sys/dev/video/geforce/rom.inc, sys/dev/video/geforce/runner.c, sys/dev/video/geforce/tile.c
+Copyright 2012 Red Hat Inc. [Files: sys/dev/video/geforce/diag/gfinit_decode.c, sys/dev/video/geforce/display/dcb.c, sys/dev/video/geforce/display/heads.c, sys/dev/video/geforce/display/quiesce.c, sys/dev/video/geforce/fifo.c, sys/dev/video/geforce/gfinit_op/condition_decode.inc, sys/dev/video/geforce/gfinit_op/sub_decode.inc, sys/dev/video/geforce/gfinit_op/tmds_decode.inc, sys/dev/video/geforce/op/op/sub.c, sys/dev/video/geforce/op/op/tmds_reg.c, sys/dev/video/geforce/op/op/zm_tmds_group.c, sys/dev/video/geforce/rom.inc, sys/dev/video/geforce/runner.c, sys/dev/video/geforce/tile.c]
+
+Authors: Ben Skeggs
+
+Files: sys/dev/video/geforce/display/recover.c
+Copyright 2012 Red Hat Inc. [Files: sys/dev/video/geforce/display/recover.c]
+Copyright 2021 Red Hat Inc. [Files: sys/dev/video/geforce/display/recover.c]
+
+Files: sys/dev/video/geforce/display/service.c
+Copyright 2009 Red Hat Inc. [Files: sys/dev/video/geforce/display/service.c]
+Copyright 2012 Red Hat Inc. [Files: sys/dev/video/geforce/display/service.c]
+Copyright 1993-2003 NVIDIA, Corporation [Files: sys/dev/video/geforce/display/service.c]
+Copyright 2006 Dave Airlie [Files: sys/dev/video/geforce/display/service.c]
+Copyright 2007 Maarten Maathuis [Files: sys/dev/video/geforce/display/service.c]
+Copyright 2007-2009 Stuart Bennett [Files: sys/dev/video/geforce/display/service.c]
+
+Files: sys/dev/video/geforce/fault.c
+Copyright 2012 Red Hat Inc. [Files: sys/dev/video/geforce/fault.c]
+
+Register sequences derived from MIT nouveau, Ben Skeggs,
+c03c1a14507dfaf8b856c2608f9ac216021fc222, nvkm/engine/ paths below.
+OS32 policy: foreground capture, no ACK, repair, restart or replay.
+
+Files: sys/dev/video/geforce/gr.c
+Copyright 2012 Red Hat Inc. [Files: sys/dev/video/geforce/gr.c]
+
+Authors: Ben Skeggs
+NV44A adaptation: GF_FEAT2_DESIGN section 5. References below are relative
+to nouveau/drivers/gpu/drm/nouveau at c03c1a14507dfaf8b856c2608f9ac216021fc222.
+Bare filenames below are in nvkm/engine/gr/.
+
+Files: sys/dev/video/geforce/grctx.c
+Copyright 2009 Red Hat Inc. [Files: sys/dev/video/geforce/grctx.c]
+
+Authors: Ben Skeggs
+
+Files: sys/dev/video/geforce/op/op/io_restrict_prog.c
+IO_RESTRICT_PROG: MIT nouveau nvkm/subdev/bios/init.c:621-650.
+Copyright 2012 Red Hat Inc. [Files: sys/dev/video/geforce/op/op/io_restrict_prog.c]
+
+Authors: Ben Skeggs
+
+Files: sys/dev/video/geforce/perf.c
+Copyright 2012 Nouveau Community [Files: sys/dev/video/geforce/perf.c]
+Copyright 2013 Red Hat Inc. [Files: sys/dev/video/geforce/perf.c]
+
+Authors of the reference: Martin Peres, Ben Skeggs
+
+Files: sys/dev/video/geforce/ramclock.c
+Copyright 2013 Red Hat Inc. [Files: sys/dev/video/geforce/ramclock.c]
+
+Authors: Ben Skeggs
+
+Files: sys/dev/video/geforce/service.c
+Copyright 2021 Red Hat Inc. [Files: sys/dev/video/geforce/service.c]
+
+Files: sys/dev/video/geforce/state.c
+Copyright 2009, 2012, 2013 Red Hat Inc. [Files: sys/dev/video/geforce/state.c]
+
+References (nouveau c03c1a1): nouveau_drm.c:944-991,1007-1028;
+dispnv04/disp.c:57-95,99-159. OS32 uses retained reservations and CPU
+copies instead of TTM eviction, and drains before borrowing CPU windows.
+No PCI power transition or OS suspend is performed here.
+
+Files: sys/dev/video/geforce/therm.c
+Copyright 2012 Red Hat Inc. [Files: sys/dev/video/geforce/therm.c]
+Copyright 2012 Nouveau Community [Files: sys/dev/video/geforce/therm.c]
+Copyright 2012 The Nouveau community [Files: sys/dev/video/geforce/therm.c]
+Copyright 2014 Martin Peres [Files: sys/dev/video/geforce/therm.c]
+
+Authors of the reference: Ben Skeggs, Martin Peres.
+
+Files: sys/dev/video/geforce/tv_data.c
+Copyright 2005-2006 Luc Verhaegen. [Files: sys/dev/video/geforce/tv_data.c]
+
+Files: sys/dev/video/geforce/volt.c
+Copyright 2012, 2013 Red Hat Inc. [Files: sys/dev/video/geforce/volt.c]
+Copyright 2012 Nouveau Community [Files: sys/dev/video/geforce/volt.c]
+
+Authors: Ben Skeggs
+
+License text:
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE COPYRIGHT HOLDER(S) OR AUTHOR(S) BE LIABLE FOR ANY CLAIM, DAMAGES OR
+OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+========================================================================
+Files: sys/dev/video/geforce/diag/gfinit_pll.c, sys/dev/video/geforce/fifo.c, sys/dev/video/geforce/gfinit_pll/sequence.inc, sys/dev/video/geforce/tile.c
+Copyright (C) 2010 Francisco Jerez. [Files: sys/dev/video/geforce/diag/gfinit_pll.c, sys/dev/video/geforce/fifo.c, sys/dev/video/geforce/gfinit_pll/sequence.inc, sys/dev/video/geforce/tile.c]
+All Rights Reserved.
+
+Files: sys/dev/video/geforce/display/links.c
+Copyright (C) 2009 Francisco Jerez. [Files: sys/dev/video/geforce/display/links.c]
+All Rights Reserved.
+Copyright 2011 Red Hat Inc. [Files: sys/dev/video/geforce/display/links.c]
+
+Files: sys/dev/video/geforce/display/modes.c
+Copyright (C) 2009 Francisco Jerez. [Files: sys/dev/video/geforce/display/modes.c]
+Copyright (C) 2008 Maarten Maathuis. [Files: sys/dev/video/geforce/display/modes.c]
+All Rights Reserved.
+
+Files: sys/dev/video/geforce/display/tv.c, sys/dev/video/geforce/tv_data.c, sys/dev/video/geforce/volt.c
+Copyright (C) 2009 Francisco Jerez. [Files: sys/dev/video/geforce/display/tv.c, sys/dev/video/geforce/tv_data.c, sys/dev/video/geforce/volt.c]
+All Rights Reserved.
+
+Files: sys/dev/video/geforce/push.c
+Copyright (C) 2007 Ben Skeggs. [Files: sys/dev/video/geforce/push.c]
+All Rights Reserved.
+
+License text:
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice (including the
+next paragraph) shall be included in all copies or substantial
+portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE COPYRIGHT OWNER(S) AND/OR ITS SUPPLIERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+========================================================================
+Files: sys/dev/video/geforce/display/ddc.c
+Copyright 2015 Red Hat Inc. [Files: sys/dev/video/geforce/display/ddc.c]
+Copyright 2012 Red Hat Inc. [Files: sys/dev/video/geforce/display/ddc.c]
+
+Authors: Ben Skeggs
+
+License text:
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial busions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+THE COPYRIGHT HOLDER(S) OR AUTHOR(S) BE LIABLE FOR ANY CLAIM, DAMAGES OR
+OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+========================================================================
+Files: sys/dev/video/geforce/display/scan.c
+Copyright 2007 Dave Airlied [Files: sys/dev/video/geforce/display/scan.c]
+Copyright 1993-2003 NVIDIA, Corporation [Files: sys/dev/video/geforce/display/scan.c]
+Copyright 2006 Dave Airlie [Files: sys/dev/video/geforce/display/scan.c]
+Copyright 2007 Maarten Maathuis [Files: sys/dev/video/geforce/display/scan.c]
+All Rights Reserved.
+
+License text:
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next
+paragraph) shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+VA LINUX SYSTEMS AND/OR ITS SUPPLIERS BE LIABLE FOR ANY CLAIM, DAMAGES OR
+OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+========================================================================
+Files: sys/dev/video/geforce/display/tmds.c, sys/dev/video/geforce/display/tv.c
+Copyright 1996-1997  David J. McKay [Files: sys/dev/video/geforce/display/tmds.c, sys/dev/video/geforce/display/tv.c]
+
+License text:
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+DAVID J. MCKAY BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+========================================================================
+Files: sys/dev/video/geforce/edid.c
+Copyright (c) 2006 Luc Verhaegen (quirks list) [Files: sys/dev/video/geforce/edid.c]
+Copyright (c) 2007-2008 Intel Corporation [Files: sys/dev/video/geforce/edid.c]
+  Jesse Barnes <jesse.barnes@intel.com>
+Copyright 2010 Red Hat, Inc. [Files: sys/dev/video/geforce/edid.c]
+
+DDC probing routines (drm_ddc_read & drm_do_probe_ddc_edid) originally from
+FB layer.
+  Copyright (C) 2006 Dennis Munsie <dmunsie@cecropia.com>
+
+License text:
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sub license,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the
+next paragraph) shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+========================================================================
+Files: sys/dev/video/geforce/edid.c
+Copyright © 1997-2003 by The XFree86 Project, Inc. [Files: sys/dev/video/geforce/edid.c]
+Copyright © 2007 Dave Airlie [Files: sys/dev/video/geforce/edid.c]
+Copyright © 2007-2008 Intel Corporation [Files: sys/dev/video/geforce/edid.c]
+  Jesse Barnes <jesse.barnes@intel.com>
+Copyright 2005-2006 Luc Verhaegen [Files: sys/dev/video/geforce/edid.c]
+Copyright (c) 2001, Andy Ritger  aritger@nvidia.com [Files: sys/dev/video/geforce/edid.c]
+
+Files: sys/dev/video/trident/palette.c
+Copyright (c) 1998-2001 by The XFree86 Project, Inc. [Files: sys/dev/video/trident/palette.c]
+
+License text:
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+THE COPYRIGHT HOLDER(S) OR AUTHOR(S) BE LIABLE FOR ANY CLAIM, DAMAGES OR
+OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+Except as contained in this notice, the name of the copyright holder(s)
+and author(s) shall not be used in advertising or otherwise to promote
+the sale, use or other dealings in this Software without prior written
+authorization from the copyright holder(s) and author(s).
+
+========================================================================
+Files: sys/dev/video/geforce/feature5_links.c
+Copyright 2007 Stephane Marchesin [Files: sys/dev/video/geforce/feature5_links.c]
+All Rights Reserved.
+
+License text:
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next
+paragraph) shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+PRECISION INSIGHT AND/OR ITS SUPPLIERS BE LIABLE FOR ANY CLAIM, DAMAGES OR
+OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+========================================================================
+Files: sys/dev/video/trident/accel.c
+Copyright 1992-2003 by Alan Hourihane, North Wales, UK. [Files: sys/dev/video/trident/accel.c]
+
+Authors:  Alan Hourihane, <alanh@fairlite.demon.co.uk>
+
+Trident accelerated options.
+
+Files: sys/dev/video/trident/backend_trident.c, sys/dev/video/trident/dpms.c, sys/dev/video/trident/mode_640.c, sys/dev/video/trident/pc98_init.c, sys/dev/video/trident/regs.c, sys/dev/video/trident/screen.c, sys/dev/video/trident/state_restore.c, sys/dev/video/trident/state_save.c, sys/dev/video/trident/trident.h, sys/dev/video/trident/video.c, sys/dev/video/trident/vram.c, sys/platform/pc98/video/route_ra266.c
+Copyright 1992-2003 by Alan Hourihane, North Wales, UK. [Files: sys/dev/video/trident/backend_trident.c, sys/dev/video/trident/dpms.c, sys/dev/video/trident/mode_640.c, sys/dev/video/trident/pc98_init.c, sys/dev/video/trident/regs.c, sys/dev/video/trident/screen.c, sys/dev/video/trident/state_restore.c, sys/dev/video/trident/state_save.c, sys/dev/video/trident/trident.h, sys/dev/video/trident/video.c, sys/dev/video/trident/vram.c, sys/platform/pc98/video/route_ra266.c]
+
+Files: sys/dev/video/trident/cursor.c, sys/dev/video/trident/ddc1.c, sys/dev/video/trident/palette.c
+Copyright 1992-2003 by Alan Hourihane, North Wales, UK. [Files: sys/dev/video/trident/cursor.c, sys/dev/video/trident/ddc1.c, sys/dev/video/trident/palette.c]
+
+Author:  Alan Hourihane, alanh@fairlite.demon.co.uk
+
+License text:
+Permission to use, copy, modify, distribute, and sell this software and its
+documentation for any purpose is hereby granted without fee, provided that
+the above copyright notice appear in all copies and that both that
+copyright notice and this permission notice appear in supporting
+documentation, and that the name of Alan Hourihane not be used in
+advertising or publicity pertaining to distribution of the software without
+specific, written prior permission.  Alan Hourihane makes no representations
+about the suitability of this software for any purpose.  It is provided
+"as is" without express or implied warranty.
+
+ALAN HOURIHANE DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE,
+INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS, IN NO
+EVENT SHALL ALAN HOURIHANE BE LIABLE FOR ANY SPECIAL, INDIRECT OR
+CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE,
+DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+
+========================================================================
+Files: sys/dev/video/trident/backend_trident.c, sys/dev/video/trident/dpms.c, sys/dev/video/trident/mode_640.c, sys/dev/video/trident/pc98_init.c, sys/dev/video/trident/regs.c, sys/dev/video/trident/screen.c, sys/dev/video/trident/state_restore.c, sys/dev/video/trident/state_save.c, sys/dev/video/trident/trident.h, sys/dev/video/trident/video.c, sys/dev/video/trident/vram.c, sys/platform/pc98/video/route_ra266.c
+Source notices retained from trident_mode.hwb:3–48.
+Copyright 1991-1999 by The XFree86 Project, Inc. [Files: sys/dev/video/trident/backend_trident.c, sys/dev/video/trident/dpms.c, sys/dev/video/trident/mode_640.c, sys/dev/video/trident/pc98_init.c, sys/dev/video/trident/regs.c, sys/dev/video/trident/screen.c, sys/dev/video/trident/state_restore.c, sys/dev/video/trident/state_save.c, sys/dev/video/trident/trident.h, sys/dev/video/trident/video.c, sys/dev/video/trident/vram.c, sys/platform/pc98/video/route_ra266.c]
+Copyright 1990,91 by Thomas Roell, Dinkelscherben, Germany. [Files: sys/dev/video/trident/backend_trident.c, sys/dev/video/trident/dpms.c, sys/dev/video/trident/mode_640.c, sys/dev/video/trident/pc98_init.c, sys/dev/video/trident/regs.c, sys/dev/video/trident/screen.c, sys/dev/video/trident/state_restore.c, sys/dev/video/trident/state_save.c, sys/dev/video/trident/trident.h, sys/dev/video/trident/video.c, sys/dev/video/trident/vram.c, sys/platform/pc98/video/route_ra266.c]
+vgaHW.c license: xorg-server-21.1.13 COPYING:54-76
+Copyright (C) 1994-2003 The XFree86 Project, Inc.  All Rights Reserved. [Files: sys/dev/video/trident/backend_trident.c, sys/dev/video/trident/dpms.c, sys/dev/video/trident/mode_640.c, sys/dev/video/trident/pc98_init.c, sys/dev/video/trident/regs.c, sys/dev/video/trident/screen.c, sys/dev/video/trident/state_restore.c, sys/dev/video/trident/state_save.c, sys/dev/video/trident/trident.h, sys/dev/video/trident/video.c, sys/dev/video/trident/vram.c, sys/platform/pc98/video/route_ra266.c]
+Copyright (C) Colin Harrison 2005-2008 [Files: sys/dev/video/trident/backend_trident.c, sys/dev/video/trident/dpms.c, sys/dev/video/trident/mode_640.c, sys/dev/video/trident/pc98_init.c, sys/dev/video/trident/regs.c, sys/dev/video/trident/screen.c, sys/dev/video/trident/state_restore.c, sys/dev/video/trident/state_save.c, sys/dev/video/trident/trident.h, sys/dev/video/trident/video.c, sys/dev/video/trident/vram.c, sys/platform/pc98/video/route_ra266.c]
+
+Files: sys/dev/video/trident/default_dac.c
+Default DAC, xorg-server vgaHW.c:87-156 (MIT/X11).
+Copyright 1991-1999 by The XFree86 Project, Inc. [Files: sys/dev/video/trident/default_dac.c]
+Copyright 1990,91 by Thomas Roell, Dinkelscherben, Germany. [Files: sys/dev/video/trident/default_dac.c]
+vgaHW.c license: xorg-server-21.1.13 COPYING:54-76
+Copyright (C) 1994-2003 The XFree86 Project, Inc.  All Rights Reserved. [Files: sys/dev/video/trident/default_dac.c]
+Copyright (C) Colin Harrison 2005-2008 [Files: sys/dev/video/trident/default_dac.c]
+
+Files: sys/dev/video/trident/palette.c
+Source notices retained from trident_mode.hwb:3–48.
+Copyright 1991-1999 by The XFree86 Project, Inc. [Files: sys/dev/video/trident/palette.c]
+Copyright 1990,91 by Thomas Roell, Dinkelscherben, Germany. [Files: sys/dev/video/trident/palette.c]
+vgaHW.c license: xorg-server-21.1.13 COPYING:54-76
+Copyright (C) 1994-2003 The XFree86 Project, Inc.  All Rights Reserved. [Files: sys/dev/video/trident/palette.c]
+Copyright (C) Colin Harrison 2005-2008 [Files: sys/dev/video/trident/palette.c]
+
+License text:
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FIT-
+NESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+XFREE86 PROJECT BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN
+AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Except as contained in this notice, the name of the XFree86 Project shall not
+be used in advertising or otherwise to promote the sale, use or other dealings
+in this Software without prior written authorization from the XFree86 Project.
+
+========================================================================
+Files: sys/fs/fat/fatfs/ff.c
+FatFs - Generic FAT Filesystem Module  R0.15 w/patch1
+
+Copyright (C) 2022, ChaN, all right reserved. [Files: sys/fs/fat/fatfs/ff.c]
+
+Files: sys/fs/fat/fatfs/ff.h
+FatFs - Generic FAT Filesystem module  R0.15
+
+Copyright (C) 2022, ChaN, all right reserved. [Files: sys/fs/fat/fatfs/ff.h]
+
+License text:
+FatFs module is an open source software. Redistribution and use of FatFs in
+source and binary forms, with or without modification, are permitted provided
+that the following condition is met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this condition and the following disclaimer.
+
+This software is provided by the copyright holder and contributors "AS IS"
+and any warranties related to this software are DISCLAIMED.
+The copyright owner or contributors be NOT LIABLE for any damages caused
+by use of this software.
+
+========================================================================
+Files: sys/input/keymaps/hid_jp.c
+Copyright (c) 1999,2001 The NetBSD Foundation, Inc. [Files: sys/input/keymaps/hid_jp.c]
+All rights reserved.
+
+This code is derived from software contributed to The NetBSD Foundation
+by Lennart Augustsson (lennart@augustsson.net) at
+Carlstedt Research & Technology.
+
+Files: sys/input/keymaps/hid_jp.c
+Copyright (c) 1997 The NetBSD Foundation, Inc. [Files: sys/input/keymaps/hid_jp.c]
+All rights reserved.
+
+This code is derived from software contributed to The NetBSD Foundation
+by Juergen Hannken-Illjes.
+
+License text:
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE NETBSD FOUNDATION, INC. AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+========================================================================
+Files: FreeBSD releng/10.4 kbdtables.h (sys/input/keymaps/pc98_jp.c)
+Copyright (c) 1992-1998 Sen Schmidt [Files: FreeBSD releng/10.4 kbdtables.h (sys/input/keymaps/pc98_jp.c)]
+All rights reserved.
+
+$FreeBSD$
+
+License text:
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer,
+   without modification, immediately at the beginning of the file.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. The name of the author may not be used to endorse or promote products
+   derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

@@ -1,7 +1,7 @@
 # sys/dev/block/netcd.c — ネットワーク越しの CD (ホストの ISO 像を cd0 として読む)
 
 > 状態: **現行 (2026-11-18)** — 出所: NET_HOSTSVC_DESIGN・TASK_NET_HOSTSVC (要約して移した)
-ソース: `sys/dev/block/netcd.c`・`sys/dev/block/netcd.h`・`sys/dev/net/e82557/lan_module.h` (`netcd_register` の欄)・`sys/platform/pc98/kernel_boot_memory.inc`・`sys/include/config.h` (`SYS_NETCD_CFG`)・`sys/dev/ata/cd_module.c`・`sys/hal/block/dev.h` (`dev_register_cd`・`media_check`)・`tools/fd_netcd_config.py`・`build/packages.yaml` (`fd.only`)・`userland/system/install.c` (`fd_only`)
+ソース: `sys/dev/block/netcd.c`・`sys/dev/block/netcd.h`・`sys/platform/pc98/kernel_boot_memory.inc`・`sys/include/config.h` (`SYS_NETCD_CFG`)・`sys/dev/ata/cd_module.c`・`sys/hal/block/dev.h` (`dev_register_cd`・`media_check`)・`tools/fd_netcd_config.py`・`build/packages.yaml` (`fd.only`)・`userland/system/install.c` (`fd_only`)
 
 ## 何をするか
 
@@ -14,7 +14,7 @@
 
 1. ホストで `tools/fd_netcd_config.py <入力 FD 像> --output <出力 FD 像> --netcd install --peer <MAC>`。入力の像は変えず、出力の像の `/etc/netcd.cfg` に `NETCD=install`・`SFS_LAN=1`・`SFS_LAN_PEER=<mac>` を書いて読み戻して確かめる (2HD と 1.44MB)。
 2. ホストのサービスを停止して `sudo python3 tools/host_agent_service.py --config <設定> --root <成果物>/hostdrv --iso /path/os32.iso` を起動する。設定とサービス運用は [LAN 配信の起動](../../../08_build.md#lan-配信の起動) を参照。
-3. 出力の FD で起動する。POST_ROOT (`kernel_boot_memory`) で、`NETCD` があれば: メールボックスの確保 → PCI の資源 → lan.mod の読み込み・NIC の bind (`kernel_boot_lan`、`kernel_boot_hostsvc` が常駐の /host も始める) → `lan_module_netcd_register(alias)` で cd0 を登録 → `cd_module_load()` (ATAPI は次の空き番号) → 子の mount。PCI と LAN の段は二重に行わない。NETCD が無ければ LAN の段は従来の後ろの位置。
+3. 出力の FD で起動する。POST_ROOT (`kernel_boot_memory`) で、`NETCD` があれば: メールボックスの確保 → PCI の資源 → PCI の照合・NIC の bind (82557 が一致した時だけ lan.mod を読む) (`kernel_boot_lan`、`kernel_boot_hostsvc` が常駐の /host も始める) → 常駐の `netcd_register(alias)` で cd0 を登録 → `cd_module_load()` (ATAPI は次の空き番号) → 子の mount。PCI と LAN の段は二重に行わない。NETCD が無ければ LAN の段は従来の後ろの位置。
 4. `mount /cd0 cd0 iso9660` → 従来の `cdinst`。
 
 - `/etc/netcd.cfg` は FD にだけ置く (`build/packages.yaml` の `fd.only` と `install.c` の `fd_only` の両方)。`/etc/system.cfg` に書くと install が HDD へ写し、HDD 起動でも netcd が cd0 を取ってしまう。

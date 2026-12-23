@@ -28,10 +28,8 @@ def commands(config, config_path):
                 raise ValueError('empty MAC address')
         except (OSError, ValueError) as exc:
             raise ValueError(f'cannot read MAC from {mac_path}: {exc}') from exc
-        result[0] += ['--mac', mac]
-        result.append([sys.executable, str(TOOLS / 'lan_bridge.py'), '--iface',
-                       config['iface'], '--connect', config['frame-endpoint'],
-                       '--agent-mac', mac, '--quiet'])
+        # host_agent holds the NIC itself; no relay process (lan_bridge.py stays a manual tool).
+        result[0] += ['--mac', mac, '--iface', config['iface']]
     return result
 
 

@@ -18,7 +18,7 @@ C_ORDER_LEGACY = sys/kern/boot_token.c sys/platform/pc98/boot_token_pc98.c sys/a
     sys/dev/sound/cs4231/pcm_module.c sys/dev/net/e82557/lan_module.c \
     sys/dev/video/trident/trident_module.c sys/dev/video/trident/resources.c \
     sys/dev/video/cirrus/cirrus_module.c sys/dev/video/geforce/geforce_module.c sys/dev/video/geforce/geforce_platform.c sys/dev/video/geforce/gf_wc.c sys/platform/pc98/video/pc98_route.c sys/platform/pc98/video/cirrus/cirrus_identify.c \
-    sys/net/link.c sys/net/bulk_rx.c sys/net/bulk_tx.c sys/net/link_notify.c sys/net/host_mailbox.c sys/net/nic.c sys/net/nic_rx.c sys/dev/net/ne2000/nic_lgy98.c \
+    sys/net/link.c sys/net/bulk_rx.c sys/net/bulk_tx.c sys/net/link_notify.c sys/net/host_mailbox.c sys/net/nic.c sys/net/nic_module.c sys/net/nic_irq.c sys/net/nic_rx.c sys/dev/net/ne2000/nic_lgy98.c \
     sys/hal/gfx/gfx_core.c sys/hal/gfx/pc98_display.c sys/hal/gfx/gfx_dirty.c sys/hal/gfx/gfx_present.c sys/hal/gfx/gfx_hw_submit.c sys/hal/gfx/v2/a0_weak.c sys/hal/gfx/sync/a0_weak.c $(filter-out sys/hal/gfx/v2/a0_weak.c sys/hal/gfx/sync/a0_weak.c,$(wildcard sys/hal/gfx/v2/*.c) $(wildcard sys/hal/gfx/sync/*.c)) sys/hal/gfx/gfx_policy.c sys/hal/gfx/gfx_hw_mono_cpu.c sys/kern/gfx/osri/gfx_osri.c sys/kern/gfx/osri/gfx_osri_view.c sys/platform/pc98/video/gfx_vram.c sys/hal/gfx/gfx_scroll.c sys/hal/gfx/palette.c sys/platform/pc98/video/backend_pc98.c sys/platform/pc98/video/planar_mode.c sys/platform/pc98/video/planar_rows.c sys/platform/pc98/video/planar_draw.c sys/platform/pc98/video/planar_present.c sys/platform/pc98/video/legacy_display.c sys/platform/pc98/video/backend_pc98_osri.c sys/platform/pc98/video/backend_pegc.c sys/platform/pc98/video/pegc_v2.c sys/platform/pc98/video/pegc_draw.c \
     sys/hal/gfx/gfx_emergency.c \
     sys/fs/fat/fatfs/ff.c sys/dev/block/fat_diskio.c sys/fs/fat/fatfs_vfs.c \
@@ -50,6 +50,7 @@ C_ORDER_LEGACY += sys/dev/sound/pcm86/pcm86_module.c
 
 # PC-98 の末尾 (C_DIAGNOSTICS の後ろ) に並ぶ物。
 C_ORDER_TAIL = sys/kern/kdebug/bulk_probe.c sys/platform/pc98/tsc_math.c sys/platform/pc98/tsc_clock.c sys/net/rx_work.c sys/kern/machcfg.c sys/kern/machcfg_root.c sys/dev/block/ext2_medium_loop.c sys/platform/pc98/machcfg.c sys/platform/pc98/storage/ext2_medium_ide.c sys/platform/pc98/usb_config.c sys/platform/pc98/usb_platform.c sys/dev/usb/ehci_quiesce.c sys/dev/usb/ehci_handoff.c sys/platform/pc98/usb_resident.c sys/platform/pc98/usb_load.c sys/hal/input/usb_input.c
+C_ORDER_TAIL += sys/dev/block/netcd.c sys/fs/serialfs/sfs_block.c
 
 C_KERNEL = $(filter $(C_SELECTED),$(C_ORDER_LEGACY)) $(C_DIAGNOSTICS) $(filter $(C_SELECTED),$(C_ORDER_TAIL))
 ASM_KERNEL = $(filter $(ASM_ARCH) $(ASM_FEATURES),$(ASM_ORDER_LEGACY))

@@ -287,27 +287,35 @@ def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False,
     devices = [*drive, "-nic", "none", "-usb", "-device", "usb-kbd"]
     boot = dict(machine=machine, boot_device=r"hd:2,\LOADER.ELF", elf=product / "hdd/PRODUCT.ELF")
     with guest(None, cpu, directory, devices=devices, deadline=deadline, **boot) as vm:
-        captured = False
+        shown = None
+        sent = False
 
         def startup(serial):
-            nonlocal captured
+            nonlocal shown, sent
             if "ext2_mount rc=" in serial:
                 raise Failure("ext2_mount rc=" + serial.split("ext2_mount rc=")[1].splitlines()[0])
-            if splash and not captured and "[splash] /boot/splash.osri shown" in serial:
-                from PIL import Image
+            if shown is None and "[splash] /boot/splash.osri shown" in serial:
+                shown = time.monotonic()
                 path = vm.directory / "splash.ppm"
                 vm.command("screendump", deadline, filename=str(path.resolve()))
-                with Image.open(path) as image:
-                    check_stripe(image)
-                captured = True
+                if splash:
+                    from PIL import Image
+                    with Image.open(path) as image:
+                        check_stripe(image)
+            # USB enumeration starts after the logo appears.
             if "Loading /sys/shell.bin" not in serial:
+                if shown is not None and not sent and re.search(r"\[usb\] HID .* iface=0 rc=0", serial):
+                    vm.key("esc", (), deadline)
+                    sent = True
                 return "HDD product shell"
-            if splash and (not captured or "[sqlite] static rc=0" not in serial):
-                raise Failure("missing splash or SQLite startup")
+            if splash:
+                if not sent or time.monotonic() - shown >= 7:
+                    raise Failure("splash did not end early with Esc")
+                if "[sqlite] static rc=0" not in serial:
+                    raise Failure("missing SQLite startup")
             return None
 
         try:
-            # The logo stays up only while the boot services start.
             vm.wait(startup, poll=0.02 if splash else 0.1)
         except Failure:
             elapsed(cpu, "HDD boot failure", start)

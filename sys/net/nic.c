@@ -45,11 +45,6 @@ static u32 link_due_start;
 static int link_due_clock_valid;
 #endif
 
-int net_adapter_register(enum NetNicId id, const struct NetAdapter *adapter)
-{
-    return net_adapter_register_named(0, id, adapter, 0);
-}
-
 int net_adapter_register_named(const char *name, unsigned priority, const struct NetAdapter *adapter,
                                enum NetRxState (*rx_state)(void))
 {

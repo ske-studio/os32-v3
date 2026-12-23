@@ -299,6 +299,27 @@ PPC_USER_APPS += \
 	$(PPC_USER_OUT)/memstat \
 	$(PPC_USER_OUT)/atadeny \
 	$(PPC_USER_OUT)/learnprb
+ifeq ($(IMAGE),powermac)
+PPC_CMDS := $(addprefix $(PPC_USER_OUT)/,$(filter-out sh,$(PPC_CMD_NAMES)))
+PPC_USER_APPS += $(PPC_CMDS)
+$(addsuffix .o,$(filter-out $(PPC_USER_OUT)/lz4,$(PPC_CMDS))): $(PPC_USER_OUT)/%.o: userland/cmds/%.c
+$(PPC_USER_OUT)/lz4.o: userland/system/lz4.c
+$(PPC_USER_OUT)/lz4_lib.o: lib/lz4.c
+$(PPC_USER_OUT)/microtar.o: lib/microtar/microtar.c
+PPC_CMD_LIBS := $(addprefix $(PPC_USER_OUT)/,lz4_lib.o microtar.o)
+$(addsuffix .o,$(PPC_CMDS)) $(PPC_CMD_LIBS): $(SDK_KAPI_HDR) build/ppc-user.mk | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -Iuserland/lib -Iuserland/lib/host -MMD -MP -c $(filter %.c,$^) -o $@
+-include $(PPC_CMD_LIBS:.o=.d)
+$(PPC_USER_OUT)/lz4.o $(PPC_USER_OUT)/lz4_lib.o: private PPC_USER_FLAGS += -Ilib -Isys/include -O0
+$(PPC_USER_OUT)/lz4.elf: $(PPC_USER_OUT)/lz4_lib.o
+$(PPC_USER_OUT)/tar.o $(PPC_USER_OUT)/microtar.o: private PPC_USER_FLAGS += -DMTAR_NO_STDIO -Ilib/microtar
+$(PPC_USER_OUT)/tar.elf: $(PPC_USER_OUT)/microtar.o
+$(PPC_USER_OUT)/cfg.o: $(MSG_HEADERS)
+$(PPC_USER_OUT)/cfg.o: private PPC_USER_FLAGS += -Ibuild/out/gen/i18n
+$(PPC_USER_OUT)/cfg.elf: $(filter $(PPC_CLIENT_DIR)/userland/lib/cfg/%,$(PPC_CLIENT_OBJ))
+$(addprefix $(PPC_USER_OUT)/,hclip.elf hdate.elf lpr.elf wget.elf): $(filter $(PPC_CLIENT_DIR)/userland/lib/host/%,$(PPC_CLIENT_OBJ))
+endif
+
 $(PPC_USER_OUT)/paldac.elf $(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.elf: $(PPC_USER_CRT) $(PPC_USER_OUT)/%.o $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
 	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(filter $(PPC_CLIENT_LIB) $(PPC_GFX2),$^) $(PPC_USER_LIBS)
 
@@ -381,17 +402,16 @@ $(PPC_USER_OUT)/fp_probe.bin: $(PPC_USER_OUT)/fp_probe.raw $(PPC_USER_OUT)/fp_pr
 
 # The resident shell uses the fixed break backend and the complete command set.
 PPC_RES_DIR := $(PPC_USER_OUT)/resident
-PPC_RES_SRC := \
-	$(SHELL_SRC) \
+PPC_SHELL_LIB_SRC := \
 	$(wildcard userland/lib/save/*.c) \
 	sys/dev/pci/pci_decode.c \
 	sys/fs/pc98pt.c \
 	userland/lib/filer/filer_draw.c \
-	userland/lib/filer/filer_core.c \
-	sdk/crt/syscalls.c \
-	sdk/allocator/nano_adapter.c
-PPC_RES_SRC += sys/platform/powermac/hd_drive.c
-PPC_RES_SRC += $(if $(filter 1,$(FEATURE_IDE)),sys/platform/powermac/install_target.c)
+	userland/lib/filer/filer_core.c
+PPC_SHELL_PLATFORM_SRC := sys/platform/powermac/hd_drive.c
+PPC_SHELL_PLATFORM_SRC += $(if $(filter 1,$(FEATURE_IDE)),sys/platform/powermac/install_target.c)
+PPC_RES_SRC := $(SHELL_SRC) $(PPC_SHELL_LIB_SRC) \
+	sdk/crt/syscalls.c sdk/allocator/nano_adapter.c $(PPC_SHELL_PLATFORM_SRC)
 PPC_RES_OBJ := $(addprefix $(PPC_RES_DIR)/,$(PPC_RES_SRC:.c=.o))
 $(PPC_RES_OBJ): $(PPC_RES_DIR)/%.o: %.c build/ppc-user.mk $(SDK_KAPI_HDR) $(PPC_SH_MUT_FILE) $(PPC_RES_MUT_FILE)
 	@mkdir -p $(@D)
@@ -408,6 +428,7 @@ $(PPC_RES_DIR)/app_sys.ld: sdk/link/ppc/app_sys.ld $(PPC_RES_DIR)/memmap_layout.
 shell: $(PPC_USER_OUT)/shell.bin
 
 PPC_MSG_OBJ := $(PPC_RES_DIR)/userland/lib/msg/os32_msg.o
+$(PPC_USER_OUT)/cfg.elf: $(PPC_MSG_OBJ)
 $(PPC_USER_OUT)/shell.elf: $(PPC_MSG_OBJ) $(filter-out $(PPC_USER_OUT)/syscalls.o,$(PPC_USER_CRT)) $(PPC_RES_OBJ) $(PPC_RES_DIR)/app_sys.ld sdk/link_guard.py
 	$(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) --no-undefined --gc-sections -z noexecstack -T $(PPC_RES_DIR)/app_sys.ld -Map=$(@:.elf=.map) -o $@ $(filter %.o,$^) -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) -lc -lgcc
 
@@ -453,8 +474,9 @@ $(PPC_USER_OUT)/gshell.bin: $(PPC_USER_OUT)/gshell.raw $(PPC_USER_OUT)/gshell.el
 PPC_SH_DIR := $(PPC_USER_OUT)/sh
 PPC_SH_SRC := $(filter-out userland/shell/lanbench_session.c,$(SHELL_SRC))
 PPC_SH_OBJ := $(patsubst userland/shell/%.c,$(PPC_SH_DIR)/shell/%.o,$(PPC_SH_SRC))
-PPC_SH_OBJ += $(PPC_SH_DIR)/hd_drive.o
-$(PPC_SH_DIR)/hd_drive.o: sys/platform/powermac/hd_drive.c
+PPC_SH_LIB_OBJ := $(addprefix $(PPC_SH_DIR)/,$(patsubst %.c,%.o,$(PPC_SHELL_LIB_SRC) $(PPC_SHELL_PLATFORM_SRC)))
+PPC_SH_OBJ += $(PPC_SH_LIB_OBJ)
+$(PPC_SH_LIB_OBJ): $(PPC_SH_DIR)/%.o: %.c $(PPC_SH_PROFILE) userland/ppc/sh/profile.h
 	@mkdir -p $(@D)
 	$(CC) $(PPC_SH_FLAGS) -c $< -o $@
 
@@ -465,7 +487,7 @@ PPC_SH_MUT_FILE ?=
 PPC_SH_RUNTIME_SRC ?= userland/ppc/sh/newlib_runtime.c
 PPC_SH_RT := $(addprefix $(PPC_SH_DIR)/,runtime.o)
 PPC_SH_PROFILE ?= userland/ppc/sh/profile.h
-PPC_SH_FLAGS := \
+PPC_SH_FLAGS := -DOS32_FEATURE_IDE=$(FEATURE_IDE) -Iuserland/lib/save \
 	-Iplatform/powermac \
 	-Isys/platform/powermac \
 	-include $(PPC_SH_PROFILE) \

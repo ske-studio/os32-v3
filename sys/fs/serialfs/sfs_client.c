@@ -127,7 +127,6 @@ static int sfs_accept_hello(SfsClient *c, const SfsFrame *f)
 {
     if (sfs_get16(f->payload + SFS_HELLO_RSP_VER) != SFS_VERSION ||
         sfs_get16(f->payload + SFS_HELLO_RSP_MAX) < SFS_MAX_PAYLOAD) return OS32_ERR_IO;
-    if (c->io->accept_hello) c->io->accept_hello(c->ctx);
     if (sfs_get16(f->payload + SFS_HELLO_RSP_MAX) < c->max_payload)
         /* A smaller peer falls back to the serial wire limit. */
         c->max_payload = SFS_MAX_PAYLOAD;

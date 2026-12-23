@@ -31,7 +31,7 @@
 | PIRQ0〜3 → 8259 の割り当ては C バスブリッヂの PCI コンフィギュレーションレジスタで、通常 PnP BIOS が起動時に設定 → **デバイスの Interrupt Line レジスタを読めば IRQ が分かる** | 同 315〜320 行 |
 | ハードは規格どおりの PCI (PC/AT 用ボードが挿さる) | 同 |
 | リンク層は NIC の上に載る。`sys/dev/net/ne2000/lgy98.c` が `link_init(mac)` を呼び、IRQ スタブは `irq_stub_nic_3/5/6` | `sys/dev/net/ne2000/lgy98.c` 122〜137 行 |
-| ホスト側 `tools/host_agent.py` は **TCP の FrameStream** (NP21/W の NP2NETSOCK が繋ぐ) しか話さない。実機では LAN の生フレームを FrameStream に橋渡しする道具が要る | `host_agent.py` `open_stream()` |
+| ホスト側 `tools/host_agent.py` は **TCP の FrameStream** (NP21/W の NP2NETSOCK が繋ぐ) と、実機では `--iface` で物理 NIC (AF_PACKET) を直に持つ。LAN の生フレームを FrameStream に橋渡しする道具 (L-D の `lan_bridge.py`) は手で使う時だけ | `host_agent.py` `open_stream()` |
 | WSL2 (ミラーモード) は `eth3` (物理、f0:68:e3:fa:99:06) を見るが AF_PACKET は root 要 (sudoers に python は無い)。Windows 側には **Npcap 導入済み** (`System32\Npcap`)、scapy は未導入 (uv で入る) | 2026-09-22 実測 |
 | カーネル本体の大きさと残り予算は [`docs/02_memory.md`](../../02_memory.md) §2-1 から案内する `build/out/MEMMAP.md` が実測の地図 (策定時 2026-09-22 の写しは 442.6KB / 468KB、残り 25.4KB。2026-09-30 は 583.0KB / 596KB、残り 13.0KB — KHEAP の切り直しで予算が 596KB になった)。予算は `MEM_KERNEL_IMAGE_MAX` = 帯 − KHEAP − KAPI − ガード − SHM。増やすなら SHM を 16KB 単位で削るか KHEAP を減らす | `docs/02_memory.md` §2-1、`sys/include/memmap.h` (`MEM_KERNEL_IMAGE_MAX`) |
 | v3 の順序は C11 → メモリマップ再配置 → **ドライバ動的読み込み → PCI → 82557** (「動かさない」)。理由は予算 (PCI 数 KB + 82557 十数 KB、USB は 100KB 超) | 策定時の計画 (`docs/archive/v3/PLAN.md`、経緯) |
@@ -60,6 +60,10 @@ L-A と L-D は独立 (並行できる)。**L-B の前に結線の土台** (`TAS
 - 模型・変異の契約は e82557_drv_tdd.md (旧版の Git blob `22a9ebebe89b`)、検査ログと同条件の像の比較は `~/os32-tmp/run/lb2c/`。実機での送信・原因は未確認、受入の持越しは [DEFERRED_TESTS.md](../DEFERRED_TESTS.md)。
 
 ### 2-1. L-D の使い方 (Ubuntu ノート)
+
+**常駐のサービスは橋を通さない。** `host_agent.py --iface <NIC> --mac <NIC の MAC>` が NIC を直に持ち
+([tools/host_agent](../../design/tools/host_agent.md)「NIC を直に持つ口」)、サービスがその形で起こす。
+下の橋の使い方は、手で両方向の pcap を取る時・promiscuous で受ける時のための物。
 
 AF_PACKET の raw ソケットには **root か `CAP_NET_RAW`** が要る。どちらかを選ぶ:
 

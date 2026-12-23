@@ -19,7 +19,7 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 | 切り離し | `pm_kboot_detach` → `ppc_kernel_real_start` | `TAKEOVER` の後に `KB` の行 (PVR・HID0・FB の PA/stride/高さ・HPT・image_end・ESCC の状態と戻り値) を出し、以後は OF を呼ばない。ベクタの写し、segment、HPT、paging |
 | 1 (EE=0) | `platform_boot_machine` | ログ、共通の mm、fault の実証、時計、MPIC |
 | 2 (EE=1) | `platform_boot_services` | MPIC・tick・TB の照合、PCI の列挙、root と機種設定、LAN、`/host`、loop、子の mount、FB 端末とロゴ、USB、入力 |
-| 3 | `platform_boot_run` | SQLite → FEP → `pm_exec_boot` → `shell_loop_run` |
+| 3 | `platform_boot_run` | SQLite → FEP → `pm_exec_boot` → `boot_splash_end` (ロゴが出ていれば表示から 8 秒まで待つ。Esc だけで打ち切り) → `shell_loop_run` |
 
 - **シリアル (ESCC) は任意**。OF の stdin からは外に端子があるか判らないので 1 回だけ準備と送信完了待ちを試し、駄目なら以後触らずに起動を続ける。登録の後も送信が 1 度期限切れになれば送らない。
 - シェルの像の FB の窓は 3 MiB (PowerMac3,3 の 1920×1200・8 bpp・1 行 2048 B で 0x258000 B)。
@@ -30,6 +30,8 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
   RAM root の上限は LZ4 圧縮後 1,024 KiB。`gfxdiag`・`lanbench`・`pcm_test`・`pcm_play` は
   `MINIMAL.PKG` で HDD の `/bin` に導入する。`IMAGE=powermac PPC_ROOT_DIAG=1` で組むと
   CD の RAM root にも入る。この場合は root から各 1 本を荷物に収める。
+  HDD 専用の命令 24 本（`build/targets/ppc-powermac.mk` の `PPC_CMD_NAMES`）は `MINIMAL.PKG` から `/bin` に入る。
+  同じ荷物に `/sys/sfloat.txt`・`/sys/licenses/THIRD_PARTY.md` と `/etc` の `filetypes`・`settings.tsv`・`settings.db` を収める。
   `cd0` は RAM root に使わない (CD の番号がずれる)。
 - OF の `/memory` の `reg` は空の DIMM を大きさ 0 で並べる。像の直後に OF が持つ 32 KiB は 64 KiB までの隙間として窓から外す。
 

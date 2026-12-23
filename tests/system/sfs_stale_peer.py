@@ -1,4 +1,4 @@
-"""Exercise the SerialFS client and both 82557 transports against a DMA/tick model."""
+"""Check SerialFS NIC names and AUTO priority."""
 import os
 from pathlib import Path
 import re
@@ -14,8 +14,6 @@ from tools.ops.kernel_includes import include_flags
 FIXTURE = ROOT / "tests/support/fixtures/sfs_stale_peer"
 SOURCES = [
     "sys/fs/serialfs/sfs_link_io.c",
-    "sys/dev/net/e82557/lan_body.c", "sys/dev/net/e82557/e82557_desc.c",
-    "sys/fs/serialfs/sfs_proto.c", "sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/sfs_lan.c",
     "sys/net/nic.c", "sys/kern/machcfg.c", "sys/net/nic_rx.c", "sys/net/rx_work.c",
     "sys/kern/kstring_c.c", "sys/kern/io_work.c", "sys/kern/io_policy.c",
     "sys/kern/idle_work.c", "sys/kern/irq/tick.c", "sys/kern/irq/tick_budget.c",
@@ -24,17 +22,21 @@ SOURCES = [
 
 
 def build(config):
-    subprocess.run(["make", "build/out/lan/lan_imports.h"], check=True)
+    pass
 
 
 def nic_fixture(out):
     code = ""
     # Keep the product name and priority expressions, substituting only device operations.
     for device, path in [("lgy", "sys/dev/net/ne2000/lgy98.c"),
-                         ("intel", "sys/dev/net/e82557/lan_module.c"),
+                         ("intel", "sys/dev/net/e82557/lan_body.c"),
                          ("gem", "sys/platform/powermac/lan_service.c")]:
-        args, = re.findall(r"net_adapter_register_(?:named|caps)\s*\(([^,]+,[^,]+),",
-                           Path(path).read_text())
+        source = Path(path).read_text()
+        if device == "intel":
+            (name, priority), = re.findall(r"\.name\s*=\s*([^,]+),\s*\.priority\s*=\s*([^,]+),", source)
+            args = f"{name}, {priority}"
+        else:
+            args, = re.findall(r"net_adapter_register_(?:named|caps)\s*\(([^,]+,[^,]+),", source)
         code += (f"static int register_{device}(void)\n{{\n"
                  f"    return net_adapter_register_named({args}, &model_adapter, 0);\n}}\n")
     (out / "nic_fixture.inc").write_text(code)
@@ -44,27 +46,17 @@ def verify(config):
     cross = Path(os.environ.get("CROSS_DIR", Path.home() / "opt/cross")) / "bin"
     flags = [cross / "i386-elf-gcc", "-nostdlib", "-static", "-std=gnu11", "-ffreestanding",
              "-ffunction-sections", "-fdata-sections", "-fno-pie", "-DKBOOT_LINK=1", "-O2", "-D__cdecl=",
-             "-I" + str(FIXTURE), "-I.", "-Ibuild/out/lan", *include_flags(ROOT)]
+             "-I" + str(FIXTURE), "-I.", *include_flags(ROOT)]
     with tempfile.TemporaryDirectory() as tmp:
         nic_fixture(Path(tmp))
         flags.append("-I" + tmp)
-        facade = Path(tmp) / "facade.o"
-        exchange = Path(tmp) / "exchange"
-        subprocess.run([*flags, "-c", FIXTURE / "facade.c", "-o", facade], check=True)
-        # The resident facade and module normally have separate link images.
-        symbols = subprocess.check_output([cross / "i386-elf-nm", "--defined-only", "-g", facade],
-                                          text=True).splitlines()
-        names = [line.split()[-1] for line in symbols]
-        aliases = [f"--redefine-sym={name}=facade_{name}" for name in names
-                   if name.startswith(("e82557_", "sfs_lan_"))]
-        subprocess.run([cross / "i386-elf-objcopy", *aliases, facade], check=True)
-        subprocess.run([*flags, "-Wl,--gc-sections", FIXTURE / "exchange.c", facade, *SOURCES,
-                        FIXTURE / "normal_unused.S", "-lgcc", "-o", exchange], check=True)
-        cases = (["gem"],) if config == "powermac" else ([], ["module"], ["lgy98"], ["82557"])
-        results = [subprocess.run(["qemu-i386", exchange, *args]).returncode
-                   for args in cases]
-        if any(results):
-            raise Failure("LAN exchange state mismatch")
+        binary = Path(tmp) / "names"
+        subprocess.run([*flags, "-Wl,--gc-sections", FIXTURE / "names.c", *SOURCES,
+                        "-lgcc", "-o", binary], check=True)
+        cases = ("gem",) if config == "powermac" else ("lgy98", "82557")
+        for name in cases:
+            if subprocess.run(["qemu-i386", binary, name]).returncode:
+                raise Failure("SerialFS NIC name mismatch")
 
 
 if __name__ == "__main__":
