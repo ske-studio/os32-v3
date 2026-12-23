@@ -52,6 +52,7 @@ PowerMac 固有のソースは `LICENSES/powermac-bsd.txt` に集め、PowerMac 
 
 `/sys/licenses/` の LZ4 ファイルは、例えば `lz4 d /sys/licenses/newlib.lz4` で画面に表示し、
 `lz4 d /sys/licenses/newlib.lz4 newlib.txt` でファイルに展開できる。
+ファイルにした物は `less newlib.txt` で読む (パイプは 64 KiB までなので、newlib は `| less` につながない)。
 
 microui (rxi、MIT) の移植版は userland/lib/ui とともに除去した。
 
