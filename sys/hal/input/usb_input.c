@@ -14,6 +14,11 @@ static struct usb_source *lookup(int kind, u8 handle)
     return s->src ? s : 0;
 }
 
+const KmBackend *usb_input_keymap(void)
+{
+    return &hid_jp_backend;
+}
+
 int usb_input_alloc(int kind)
 {
     if ((unsigned)kind >= 2) return -1;

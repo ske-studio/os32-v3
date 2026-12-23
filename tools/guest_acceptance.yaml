@@ -2640,7 +2640,7 @@
   gate: KPEEK
   contract: docs/POLICY_DEBUG.md
   mode: manual
-  prereq: "NP21/W (LGY-98、lan.mod は 82557 だけなので載らない); JSON の KDEBUG は整数 1、kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "NP21/W (LGY-98、82557 が無いので e82557.mod は RUNNING にならない); JSON の KDEBUG は整数 1、kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: peek -l 000F0000 40
   observe:
   - rshell の応答 1 行目と、続くシリアル版の行・ok 行
@@ -2652,7 +2652,7 @@
   gate: KPEEK
   contract: docs/POLICY_DEBUG.md
   mode: manual
-  prereq: "実機 Ra266 (82557、lan.mod RUNNING)、ノートの AF_PACKET (lan_bridge.py と同じ IF); JSON の KDEBUG は整数 1、kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "実機 Ra266 (82557、e82557.mod RUNNING)、ノートの AF_PACKET (lan_bridge.py と同じ IF); JSON の KDEBUG は整数 1、kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: rshell_serial.py --port <COM> --fast 115200 peek --lan --iface <IF> --out f.bin 000F0000 10000
   observe:
   - rshell_peek の 1 行 (addr len crc32 lines) と所要秒

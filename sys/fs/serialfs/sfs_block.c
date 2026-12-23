@@ -1,4 +1,4 @@
-/* Stateless block RPC for lan.mod; session ownership stays in vmkernel.
+/* Stateless block RPC over the LAN; session ownership stays in vmkernel.
  * NET_HOSTSVC_DESIGN §4, #7/#8/#9. Module imports are wired in stage I. */
 #include "sfs_block.h"
 #include "serialfs.h"

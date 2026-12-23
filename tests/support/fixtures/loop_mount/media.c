@@ -1,6 +1,6 @@
 /* Exercise the real CD provider with two synthetic discs. */
 #include "sys/dev/ata/atapi.h"
-#include "sys/dev/ata/cd_body.h"
+#include "sys/dev/ata/atapi_body.h"
 #include "isofs/iso9660.h"
 #include "isofs/iso9660_media.h"
 #include "endian_le.h"
@@ -80,10 +80,10 @@ static void change_during_listing(const VfsDirEntry *entry, void *data)
 
 int probe_iso_media(void)
 {
-    CdModuleApi cd;
+    AtapiModuleApi cd;
     u8 sector[ISO_SECTOR_SIZE];
-    if (cd_module_init(&cd) || !cd.device || dev_register(cd.device) ||
-        vfs_register_fs(cd.fs)) return 32;
+    if (atapi_module_init(&cd) || !cd.device || dev_register(cd.device) ||
+        vfs_register_fs(&iso9660_ops)) return 32;
     Device *dev = cd.device;
 #ifdef ISO_REGRESS
     /* The PVD and root directory fit; only the declared volume is too large. */

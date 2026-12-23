@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "contracts": [
+    "sys/include/nic_driver_contract.h",
+    "sys/dev/net/ne2000/lgy98.h"
+  ],
+  "imports": [
+    {
+      "symbol": "cpu_delay_us",
+      "source": "sys/hal/time/cpu_calibrate.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "io_register",
+      "source": "sys/kern/io_work.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "io_unregister",
+      "source": "sys/kern/io_work.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "io_request",
+      "source": "sys/kern/io_work.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "io_slice_limit",
+      "source": "sys/kern/io_work.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "io_slice_take",
+      "source": "sys/kern/io_work.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "kprintf",
+      "source": "sys/include/kprintf.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "kmemcpy",
+      "source": "sys/kern/kstring.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "kmemset",
+      "source": "sys/kern/kstring.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "ktime_ticks",
+      "source": "sys/include/ktime_contract.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "net_rx_batch_begin_slice",
+      "source": "sys/net/nic.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "net_rx_batch_demux",
+      "source": "sys/net/nic.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "net_rx_batch_end",
+      "source": "sys/net/nic.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "net_rx_schedule",
+      "source": "sys/net/nic.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "nic_host_irq_register",
+      "source": "sys/include/nic_driver_contract.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "nic_host_in_irq",
+      "source": "sys/include/nic_driver_contract.h",
+      "context": "normal",
+      "irq": true
+    }
+  ]
+}

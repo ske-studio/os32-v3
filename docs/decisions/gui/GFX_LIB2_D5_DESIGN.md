@@ -424,9 +424,9 @@ head ごとに画像を設定した時だけ cursor 最大16 KiB、動画は詳�
 各行は半日〜1日の実装単位（段の中の枝番が 1 単位）。登録の規則は今の main で次のとおり。
 
 - V（sys/hal/gfx/v2）の新しい .c は、build/sources/common.mk と build/sources/order.mk の wildcard で実行集合に入る。build/sources/ownership.mk に、今の V/draw_bind.c・V/session.c の行と同じ形の OWN_FILE の 1 行（共通実装、補助の欄は -）を足す。V は両機種で組まれるので ppc_common_compile も回す。
-- T（Trident の部品）の新しい .c は、build/trident-module.mk の TRIDENT_PARTS に名前を足す（compile の規則は一覧から出る）。ownership.mk に、今の T/trident_draw.c と同じ形の OWN_FILE と OWN_COMPILE（pc98）の各 1 行。
+- T（Trident の部品）の新しい .c は、sys/conf/modules.mk の `MOD_trident_SRCS` に名前を足す（compile の規則は一覧から出る）。ownership.mk に、今の T/trident_draw.c と同じ形の OWN_FILE と OWN_COMPILE（pc98）の各 1 行。
 - G（GeForce の部品）の新しい .c は、build/geforce-module.mk の GEFORCE_OBJS の一覧と、その下の compile の規則の一覧の 2 か所に足し、ownership.mk に今の G/gf_draw_bind.c と同じ形の OWN_COMPILE（pc98）の 1 行。
-- 部品の contracts に足すヘッダは、tools/prototypes の *_imports.def の contracts と、build の *-module.mk の *_DEF_SOURCES の 2 か所（S-R-5）。詳細5 の枝番は部品から kernel の関数を import しない。
+- 部品の contracts に足すヘッダは、tools/prototypes の *_imports.def の contracts と、build の *-module.mk の *_DEF_SOURCES の 2 か所（共通の規則で組む Trident などは contracts だけ）（S-R-5）。詳細5 の枝番は部品から kernel の関数を import しない。
 - U（userland/lib/gfx/v2）の新しい .c は、build/libs.mk の GFX2_SRC と build/ppc-user.mk の PPC_GFX2_SRC の wildcard で両 CPU の libos32gfx2.a に入る。ownership.mk に、今の U/queue.c と同じ形の OWN_COMPILE（pc98 と powermac）の 1 行。一般の PowerPC のアプリは archive を自動ではリンクしないので、記号の確かめは、Rust の宣言が gfx2_draw_abi の探針、C の実体が両機種のゲスト（5a-2 は詳細3 の gfx2ext、5f は gxlayer）のリンク。
 - sdk/ と lib/ のヘッダは置き場の規則（ownership.mk の OWN_DIRECTORY）に入るので、行を足さない。
 - host の fixture は tests/support/fixtures/gfx2/ に C、tests/gfx/ に runner、tests/registry.toml に検査。新設の検査の spec は、この文書の §5 の見出し「枝番の受入（今の main）」。V/draw_bind.c・V/draw_dirty.c を組む runner と、registry の sources にそれを持つ検査（§6 の 5b-3 の行の 16 本）には、V の新しいファイル（layer_head.c・layer_present.c・cursor_blend.c・layer_direct.c。5c から overlay.c、5d から cursor_layer.c）を、そのファイルを足す枝番で同時に足す。

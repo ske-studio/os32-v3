@@ -16,8 +16,8 @@ OF の実物: QEMU = 設計時の記録  `of-7400.txt`・`of-7450.txt` (2 つは
 | 配る順 | claim → 全登録者を呼ぶ → 嵐の勘定 (受け手なしが 1 tick に 200 回超で線を mask) → **complete (EOI) は最後** | `irq.c の irq_dispatch` |
 | 機種の境目 | topology・reserved・mask・unmask・claim・complete の 6 本。共通は PIC を知らない | `sys/include/platform_irq.h`、PC-98 の実装 `sys/platform/pc98/irq_policy.c`・`irq_complete.c` |
 | 番号の幅 | `PLATFORM_IRQ_LINES`・`PLATFORM_IRQ_DYNAMIC_COUNT` (PC-98 は 16・10) と `dynamic_lines[]` | `sys/platform/pc98/platform_irq_limits.h`、`irq_policy.c の dynamic_lines` |
-| ドライバの重さ | **OHCI の ISR は要因を集めて `isr_pending` に置くだけ** (status を読み、WDH を消し、RHSC を止める)。完了の走査・列挙・コールバックは 100 Hz の `usb_service` | `sys/platform/pc98/usb_module.c の usb_irq`、`sys/dev/usb/ohci_done.c の ohci_intr_collect`、`usb_service.c の usb_service`、`usb_resident.c の usb_tick` |
-| 同 (LAN) | 82557: SCB の要因を読んで ack・送信完了・`net_rx_schedule()`。tick も持つ | `e82557.c の irq_drain・e82557_irq`、`lan_module.c の e82557_tick・tick_target` |
+| ドライバの重さ | **OHCI の ISR は要因を集めて `isr_pending` に置くだけ** (status を読み、WDH を消し、RHSC を止める)。完了の走査・列挙・コールバックは 100 Hz の `usb_service` | `sys/dev/usb/ohci_body.c の ohci_isr`、`sys/dev/usb/ohci_done.c の ohci_intr_collect`、`usb_service.c の usb_service`、`usb_resident.c の usb_tick` |
+| 同 (LAN) | 82557: SCB の要因を読んで ack・送信完了・`net_rx_schedule()`。tick も持つ | `e82557.c の irq_drain・e82557_irq`、`e82557_module.c の e82557_tick_entry`、`sys/net/nic_module.c の nic_slot_tick` |
 | 契約 | ISR は有界・IF=0・入れ子なし。全登録者が tick の回収を持つ (IRQ は加速、tick が保証) | `sys/kern/irq/irq.h の ISR の契約` |
 
 ### 1-2. PowerMac の今
@@ -162,7 +162,7 @@ typedef int (*irq_handler_fn)(unsigned int irq, void *arg);   /* IRQ_NONE / IRQ_
 struct usb_pci_fn { u8 bus, dev, fn, irq; /* ... */ };
 ```
 - 部品の持ち主の参照 (`MODULE_REF_IRQ`) は USB では取らない (usb-split の確定設計。RUNNING の後に USB の部品を返す道が無い)。包みは両機種とも `usbp_irq_attach`・`usbp_irq_detach`。
-- usb-split までのつなぎ (今の PowerMac の USB は常駐): `usbp_irq_attach` (`usb_platform.c の usbp_irq_attach`) を PC-98 の `usb_resident_irq_attach` と同じ形にする。枠は **f のポインタ**で引く (共有の線では番号で区別できない。`&hc->pci` は静的な `controllers[]` の中)。
+- usb-split までのつなぎ (今の PowerMac の USB は常駐): `usbp_irq_attach` (`usb_platform.c の usbp_irq_attach`) を PC-98 の `sys/platform/pc98/usb_resident.c の usbp_irq_attach` と同じ形にする。枠は **f のポインタ**で引く (共有の線では番号で区別できない。`&hc->pci` は静的な `controllers[]` の中)。
 ```c
 static struct pm_usb_irq { const struct usb_pci_fn *f; int (*isr)(void *); void *arg; } irqs[PM_USB_CONTROLLERS];
 static int dispatch(unsigned irq, void *arg)   /* usb_resident.c の dispatch と同じ */
@@ -174,7 +174,7 @@ void usbp_irq_detach(const struct usb_pci_fn *f);   /* f の枠を引き、irq_u
   - 1 巡目: 全部の OHCI を見つけ、map し、takeover (全要因を禁止して reset、`usb_boot.c の takeover`) まで。**線を開く前に、同じ線に居るかもしれない全 OHCI を黙らせる**。
   - 2 巡目 (1 台ずつ): `hc->pci.irq = pm_irq_pci(...)` → `usbp_irq_attach` (中で `pm_mpic_line_add` → `irq_register`) → `hc->has_irq` = 成功。失敗は PC-98 と同じ文 `[usb] %u:%u.%u IRQ unavailable, polling` を出して**見回りで続行** → `start` (中で `has_irq` なら MIE、`ohci_init.c の ohci_start`) → `usb_hc_register`。
   - `start` か `usb_hc_register` が失敗した時は、`has_irq` なら `usbp_irq_detach` してから、今の扱い (DEAD なら枠を進める、そうでなければ枠を使い回す) に入る。装置は `start` の失敗の道・`usb_hc_dead` が先に止めている。
-  - `usb_irq` の本体は `usb_module.c の usb_irq` と同じ 6 行。
+  - 割り込みの関数の本体は `sys/dev/usb/ohci_body.c の ohci_isr` と同じ。
 - **外す時の順** (レベルの線なので 1 を先に): (1) irq_save の中で装置の側の割り込みを止める (`INTERRUPT_DISABLE = ALL`) → (2) `irq_unregister` → (3) tick を外す → (4) 装置を止めて (HC の reset) から DMA を返す。
 
 ## 8. 受け入れ

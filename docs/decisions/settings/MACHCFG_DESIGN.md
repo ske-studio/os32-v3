@@ -26,7 +26,7 @@
 |sys/arch/ppc/kernel_cpu.c|CPU 初期化で PVR 上位を調べ、7450 と 7455 に同じ HID0 操作|この設計に移す。7450 の休止選択は運用で替える必要がある。|
 |sys/platform/pc98/kernel_gfx_config.inc|起動時の VRAM 予約前に system.cfg の GFX・GUI・CONSOLE_DUAL・GFXDIAG を消費|改修項目。バックエンド指定と表示・診断の利用者設定を分ける。旧キーを今回消さない。|
 |sys/kern/init/sysconfig.h、sys/kern/init/sysconfig.c|system.cfg の KEY=VALUE を整数・文字列として取得|既存の読取・解析を共用する。|
-|sys/platform/pc98/kernel.c、boot_serial.inc、sys/platform/pc98/lan_match.c、sys/kern/kdebug/kdebug_module.c|GUI、BOOTSERIAL、E82557/E82557_PHYVENDOR、KDEBUG を各利用者が読む|表示・診断・装置設定として維持。|
+|sys/platform/pc98/kernel.c、boot_serial.inc、sys/platform/pc98/lan_match.c (今は sys/dev/net/e82557/e82557_module.c)、sys/kern/kdebug/kdebug_module.c|GUI、BOOTSERIAL、E82557/E82557_PHYVENDOR、KDEBUG を各利用者が読む|表示・診断・装置設定として維持。|
 |sys/fs/serialfs/serialfs_session.c、kernel_boot_memory.inc|SFS_LAN/SFS_LAN_PEER は system.cfg と netcd.cfg の双方で使用|接続設定の既存経路を保持。|
 |sys/include/config.h、tools/gen_deploy_set.py、sys/kern/io_policy.c|設定パス、配布セット、I/O 方針（AC-IO-2）|パスと配布は既存経路を拡張し、I/O 方針は既存所有者に残す。|
 |assets/gfx/sync.cfg|同期層の設定選択時に PCI ID・機種で照合し、転送単位、待ち ns などを選ぶ|改修項目。装置単位の表はすでに独立。機種値との所有境界だけ点検する（TASK_HAL_V2.md）。|

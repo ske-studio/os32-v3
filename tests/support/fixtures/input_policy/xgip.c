@@ -1,12 +1,8 @@
 #include "sys/dev/usb/xgip_pad.c"
 #include "sys/dev/usb/usb_internal.h"
-#include "sys/platform/pc98/usb_resident.h"
+#include "sys/include/usb_driver_contract.h"
 
-const struct usb_hc_ops ohci_ops;
-int usb_hc_register(struct usb_hc *hc) { return 0; }
-void usb_hc_dead(struct usb_hc *hc, u32 why) {}
-void usb_service(void) {}
-int pc98_usb_resident_start(struct module_handle owner, struct pc98_usb_core *core)
+static int check_classes(void)
 {
     int pad = 0, kbd = 0, mouse = 0, hub = 0;
     for (u32 i = 0; i < USB_CLASS_MAX; ++i) {
@@ -330,7 +326,14 @@ static int lifecycle(void)
                         .ddesc = {[8] = 0x5e,4,0xd1,2}};
     struct usb_iface f = {.num = 2, .class_code = 255, .subclass = 71, .protocol = 208};
     const struct usb_class *c = &xgip_pad_class;
-    if (usb_module_init((struct module_handle){0}) || !c->tick) return 46;
+    const struct usb_class *cls;
+    if (xgip_module_init(&cls)) return 46;
+    usb_class_register(cls);
+    if (usbkbd_module_init(&cls)) return 46;
+    usb_class_register(cls);
+    if (usbmouse_module_init(&cls)) return 46;
+    usb_class_register(cls);
+    if (check_classes() || !c->tick) return 46;
     const u16 excluded[] = {0x02ea, 0x0b00, 0x0b05, 0x0b12};
     for (int i = 0; i < 4; ++i) {
         d.ddesc[10] = excluded[i];

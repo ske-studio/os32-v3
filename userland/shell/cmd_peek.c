@@ -16,7 +16,7 @@
 /*  全部を読んでから整形する (要求長ぶんを heap に置く)。1 行は kprintf     */
 /*  1 回 (rshell 中は 1 文字ずつシリアルへ写る、EOT は rshell)。            */
 /*  -p は -k の別名 (カーネルは恒等写像、§1-2)。-m は -w を必須にする。     */
-/*  -l (T5、§2-8): 先に KDEBUG_OP_PEEK_LAN_PROBE で lan.mod (82557) と宛先  */
+/*  -l (T5、§2-8): 先に KDEBUG_OP_PEEK_LAN_PROBE で e82557.mod と宛先       */
 /*  (-l<mac> か SerialFS のペア) を確かめ、だめなら                         */
 /*  `peek: lan unavailable (state=..), serial` の 1 行を出してシリアル版を  */
 /*  そのまま回す。使えれば kdebug が 1 KB ごとに SFS_T_DUMP のフレームを    */
@@ -48,7 +48,7 @@ static const char *const kpeek_status_names[] = {
 #define KPEEK_STATUS_COUNT \
     (sizeof(kpeek_status_names) / sizeof(kpeek_status_names[0]))
 
-/* lan.mod の状態の名前 (sys/dev/net/e82557/e82557.h の enum e82557_state の順の写し)。
+/* e82557.mod の状態の名前 (sys/dev/net/e82557/e82557.h の enum e82557_state の順の写し)。
  * probe は fail_addr にこの値を返す。 */
 static const char *const kpeek_lan_state_names[] = {
     "OFF", "STARTING", "RUNNING", "RECOVER", "RX_WAIT", "FAILED", "STOPPING",

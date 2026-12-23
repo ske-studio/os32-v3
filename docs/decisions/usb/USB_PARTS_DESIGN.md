@@ -1,5 +1,6 @@
 # USB と CD の部品を、装置と機器の種類ごとに分ける
-> 状態: **現行 (2026-12-23)** — 起草 fable、レビュー Opus・sol・os32powerpc、採否 Opus、確定 PM。段の状態は票が持つ
+> 状態: **現行 (2026-12-23)** — 起草 fable、レビュー Opus・sol・os32powerpc、採否 Opus、確定 PM。段の状態は §8 の表と票が持つ
+> §2 は着手前の姿、§3 の大きさは見積もり。今の PC-98 は §3 の形になっている。実測のファイルの大きさ (先頭の 4 KB の領域を含む): usb.mod 18,304 B・ohci.mod 10,492 B・usbkbd.mod 6,380 B・usbmouse.mod 5,888 B・xgip.mod 6,700 B・atapi.mod 7,865 B。
 
 前提: 前景 1 本・協調切替・攻撃者なし。届かない一周と装置の故障には手当てをしない (U71)。測定を製品に入れない (U103)。動いている物の動きは、部品を読む条件のほかは変えない。新しい機器の中身はメーカー資料と BSD/MIT の実装を手本にし、GPL を写さない ([HW3])。
 大きさは x86 の組み済みの .o を `size` で測った値 (「測」) と、そこからの見積もり (「約」)。
@@ -142,16 +143,16 @@ hc_start(hc):    hc->ops = hcd.ops
 - 名前は全部 8.3 に収まる。実機の /boot/cd.mod は新しい kernel が開かない。lan.mod と同じく、次の更新の後に消す。
 
 ## 8. 段
-| 段 | 中身 | 前提 | 大きさ |
-|---|---|---|---|
-| U1 (両機種) | クラスを登録の形に、DMA の区切りを OHCI へ。部品の数は同じ | nic S0 | 1 日 |
-| U2a (PC-98) | usb.mod 1 本のまま、HC の開始を RUNNING の後へ、usbp_* を常駐へ、読む条件 | U1 | 1 日 |
-| U2b (PC-98) | 契約と ohci.mod | U2a、mod-build M1、nic S4 | 1 日 |
-| U3 (PC-98) | usbkbd.mod・usbmouse.mod・xgip.mod | U2b | 1 日 |
-| C1 (PC-98) | ISO9660 を常駐へ、atapi.mod | mod-build M1、nic S4 (U と独立) | 1 日 |
-| U4 | 文書 | U3・C1 | 半日 |
-| P1 (PowerMac) | atapi.mod | C1、N2 の C0、mod-build M1 | 半日 |
-| P2 (PowerMac) | usb・ohci・usbkbd・usbmouse を 1 段で | U3、N2 の C0、mod-build M1 | 1 日 |
+| 段 | 中身 | 前提 | 大きさ | 状態 (2026-12-23) |
+|---|---|---|---|---|
+| U1 (両機種) | クラスを登録の形に、DMA の区切りを OHCI へ。部品の数は同じ | nic S0 | 1 日 | 済み |
+| U2a (PC-98) | usb.mod 1 本のまま、HC の開始を RUNNING の後へ、usbp_* を常駐へ、読む条件 | U1 | 1 日 | 済み |
+| U2b (PC-98) | 契約と ohci.mod | U2a、mod-build M1、nic S4 | 1 日 | 済み |
+| U3 (PC-98) | usbkbd.mod・usbmouse.mod・xgip.mod | U2b | 1 日 | 済み |
+| C1 (PC-98) | ISO9660 を常駐へ、atapi.mod | mod-build M1、nic S4 (U と独立) | 1 日 | 済み |
+| U4 | 文書 | U3・C1 | 半日 | 済み |
+| P1 (PowerMac) | atapi.mod | C1、N2 の C0、mod-build M1 | 半日 | 未着手 |
+| P2 (PowerMac) | usb・ohci・usbkbd・usbmouse を 1 段で | U3、N2 の C0、mod-build M1 | 1 日 | 未着手 |
 
 全段の共通: 実装者は触った機種の `make all` と下の検査を回す。import の表は組んだ .o の `nm -u` から作り、`input_measure_*`・`tick_probe_*` が未定義に出たら止まって報告 (U103)。tests/registry.config_sources.toml は道具で作り直す。新しいソースを足す段は src_owner・build_sources・include_layers・link_layers・collection_contract・c_dialect・x86_pcat_common_compile も回す。部品を足す段は tools/module_schema.py (と生成物)・build/core.yaml・sys/include/config.h・build/sources/ownership.mk・tools/ci/replay も触る。
 

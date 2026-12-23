@@ -165,13 +165,13 @@ KERNEL_CFLAGS += -DOS32_FEATURE_USERSHELL=$(FEATURE_USERSHELL) $(KERNEL_CFLAGS_E
 
 # LAN (LGY-98)。**既定で有効** (Host Services を製品機能に、ユーザー決裁 2026-09-14)。
 #   既定 (stamp 無し) = 有効・FLAGS 0 (driver + リンク層のみ、DIAG/REFLECT 無し)。
-#   カード未装着なら lgy98_init が何もせず起動を続ける (kernel.c、CONFIG_LGY98_BASE 判定)。
+#   カード未装着なら lgy98_boot が何もせず起動を続ける (kernel.c、CONFIG_LGY98_BASE 判定)。
 #   試験カーネル: make kernel-lgy98 (反射 5, M2/M3/M4)。
 #   無効化: make kernel-nolgy98 (stamp に off = LAN を全く積まない、8MB 機や非対応環境用)。
 #   選択は $(LGY98_STAMP) に残るので以後の make kernel / deploy-nhd も同じ設定でビルドする。
 #   BASE / IRQ / FLAGS は LGY98_BASE / LGY98_IRQ / LGY98_FLAGS で上書きできる
 #   (既定は NP21/W の値。FLAGS = LGY98_FLAG_* の和。DIAG 1 / LOOPBACK 2 / REFLECT 4)。
-#   読むのは sys/dev/net/ne2000/lgy98.c だけで、設定の変化時にその .o を組み直す (build/kernel.mk)。
+#   読むのは sys/dev/net/ne2000/lgy98_module.c だけで、設定の変化時にその .o を組み直す (build/kernel.mk)。
 LGY98_STAMP = $(BUILD_OUT)/lgy98.flags
 LGY98_BASE  ?= 0x10D0
 LGY98_IRQ   ?= 5

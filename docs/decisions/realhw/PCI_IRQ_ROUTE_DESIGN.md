@@ -1,5 +1,6 @@
 > 出所: ~/os32-tmp/run/pci-irq/DESIGN.final.md (2026-11-09、Claude 起草・codex astra のレビュー)。
 > 状態: **現行 (2026-11-09)** — PCI の IRQ を機器の種類で振り直す (共通の層と PC-98・PowerMac G4 の backend) の確定設計。段の状態は票 TASK_PCI_IRQ_ROUTE が持つ。
+> 名前の注 (2026-12-23): 本文の lan_module.c は今の e82557_module.c。IRQ の中継 (`lan_module_irq_register`) は sys/net/nic_irq.c の `nic_host_irq_register` に移り、`lan_detach` は無い。段 8b はこの形に読み替える ([NIC_MODULES_DESIGN](../network/NIC_MODULES_DESIGN.md) §3)。
 
 # PCI の割込みの振り直し — 調べと設計 final (2026-11-09)
 

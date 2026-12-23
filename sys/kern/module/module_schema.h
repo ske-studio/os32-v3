@@ -35,21 +35,25 @@
 #define MODULE_ID_KDEBUG 1U
 #define MODULE_ID_SQLITE 2U
 #define MODULE_ID_FEP 3U
-#define MODULE_ID_ATAPI_ISO 4U
 #define MODULE_ID_KCG 5U
 #define MODULE_ID_FM 6U
 #define MODULE_ID_PCM 7U
 #define MODULE_ID_V86 8U
-#define MODULE_ID_LAN 9U
+#define MODULE_ID_E82557 9U
 #define MODULE_ID_CIRRUS 10U
 #define MODULE_ID_HWDEV 11U
 #define MODULE_ID_GEFORCE 12U
 #define MODULE_ID_TRIDENT 13U
 #define MODULE_ID_USB 14U
+#define MODULE_ID_OHCI 21U
+#define MODULE_ID_XGIP 25U
+#define MODULE_ID_USBMOUSE 24U
+#define MODULE_ID_USBKBD 23U
 #define MODULE_ID_PCM86 15U
 #define MODULE_ID_AWACS 16U
 #define MODULE_ID_OPNA 17U
 #define MODULE_ID_LGY98 18U
+#define MODULE_ID_ATAPI 20U
 #define MODULE_RUNTIME_SLOTS 20U
 #define MODULE_RECORD_CAP 32U
 #define MODULE_REQUIRED_PATHS { "/boot/sqlite.mod", "/boot/fep.mod" }
@@ -144,20 +148,6 @@ enum module_field {
         .reloc_max = 4096U, \
         .export_max = 1U, \
         .load_span_max = 147456U, \
-    }, \
-    { \
-        .module_id = 4U, \
-        .phase = 2U, \
-        .required_flags = 1U, \
-        .allowed_flags = 1U, \
-        .stop_allowed = 0U, \
-        .ops_version = 1U, \
-        .ops_slots = 1U, \
-        .image_max = 65536U, \
-        .mem_max = 65536U, \
-        .reloc_max = 2048U, \
-        .export_max = 1U, \
-        .load_span_max = 81920U, \
     }, \
     { \
         .module_id = 5U, \
@@ -300,6 +290,62 @@ enum module_field {
         .load_span_max = 81920U, \
     }, \
     { \
+        .module_id = 21U, \
+        .phase = 2U, \
+        .required_flags = 1U, \
+        .allowed_flags = 1U, \
+        .stop_allowed = 0U, \
+        .ops_version = 1U, \
+        .ops_slots = 1U, \
+        .image_max = 65536U, \
+        .mem_max = 65536U, \
+        .reloc_max = 2048U, \
+        .export_max = 1U, \
+        .load_span_max = 81920U, \
+    }, \
+    { \
+        .module_id = 25U, \
+        .phase = 2U, \
+        .required_flags = 1U, \
+        .allowed_flags = 1U, \
+        .stop_allowed = 0U, \
+        .ops_version = 1U, \
+        .ops_slots = 1U, \
+        .image_max = 65536U, \
+        .mem_max = 65536U, \
+        .reloc_max = 2048U, \
+        .export_max = 1U, \
+        .load_span_max = 81920U, \
+    }, \
+    { \
+        .module_id = 24U, \
+        .phase = 2U, \
+        .required_flags = 1U, \
+        .allowed_flags = 1U, \
+        .stop_allowed = 0U, \
+        .ops_version = 1U, \
+        .ops_slots = 1U, \
+        .image_max = 65536U, \
+        .mem_max = 65536U, \
+        .reloc_max = 2048U, \
+        .export_max = 1U, \
+        .load_span_max = 81920U, \
+    }, \
+    { \
+        .module_id = 23U, \
+        .phase = 2U, \
+        .required_flags = 1U, \
+        .allowed_flags = 1U, \
+        .stop_allowed = 0U, \
+        .ops_version = 1U, \
+        .ops_slots = 1U, \
+        .image_max = 65536U, \
+        .mem_max = 65536U, \
+        .reloc_max = 2048U, \
+        .export_max = 1U, \
+        .load_span_max = 81920U, \
+    }, \
+    { \
         .module_id = 15U, \
         .phase = 2U, \
         .required_flags = 1U, \
@@ -343,6 +389,20 @@ enum module_field {
     }, \
     { \
         .module_id = 18U, \
+        .phase = 2U, \
+        .required_flags = 1U, \
+        .allowed_flags = 1U, \
+        .stop_allowed = 0U, \
+        .ops_version = 1U, \
+        .ops_slots = 1U, \
+        .image_max = 65536U, \
+        .mem_max = 65536U, \
+        .reloc_max = 2048U, \
+        .export_max = 1U, \
+        .load_span_max = 81920U, \
+    }, \
+    { \
+        .module_id = 20U, \
         .phase = 2U, \
         .required_flags = 1U, \
         .allowed_flags = 1U, \

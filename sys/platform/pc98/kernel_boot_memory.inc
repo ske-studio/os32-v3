@@ -16,16 +16,16 @@ static void kernel_boot_hostsvc(struct boot_context *boot)
     kprintf(KLOG_ATTR, "[hostsvc] start rc=%d\n", pc98_sfs_start());
 }
 
-static void kernel_boot_lan(struct boot_context *boot)
+static void kernel_boot_e82557(struct boot_context *boot)
 {
     /* Allocate notification storage before either NIC can start link ticks. */
     int rc = host_mailbox_init();
     if (rc) kprintf(KLOG_ATTR, "[hostsvc] mailbox init rc=%d\n", rc);
     boot_platform_run(BOOT_PCI_RESOURCES, boot);
     if (memory_boot_dma_available()) {
-        lan_module_load();
+        e82557_boot();
     }
-    lan_module_pci_bind_fallback();
+    e82557_pci_bind_fallback();
     kernel_boot_hostsvc(boot);
 }
 
@@ -81,11 +81,12 @@ static void kernel_boot_memory(u32 mem_kb, struct boot_context *boot)
     int netcd_boot = sysconfig_get_str(SYS_NETCD_CFG, "NETCD",
                                       netcd_alias, sizeof(netcd_alias)) > 0;
     if (netcd_boot) {
-        kernel_boot_lan(boot);
+        kernel_boot_e82557(boot);
         int rc = netcd_register(netcd_alias);
         kprintf(KLOG_ATTR, "[netcd] register rc=%d\n", rc);
     }
-    cd_module_load();
+    vfs_register_fs(&iso9660_ops);
+    atapi_module_load();
     /* Page owners exist now; failure retains the TVRAM CUI. */
     kcg_module_load();
     kernel_mount_children(boot->root_dev);
@@ -96,6 +97,6 @@ static void kernel_boot_memory(u32 mem_kb, struct boot_context *boot)
     services_stage = SERVICES_UNICODE;
 
     if (!netcd_boot) {
-        kernel_boot_lan(boot);
+        kernel_boot_e82557(boot);
     }
 }

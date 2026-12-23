@@ -142,6 +142,8 @@ int pad2_map_apply(const Pad2Map *map, const Pad2Raw *raw, u8 axis_seen, IN2_Gam
 
 ### パッドの段
 
+> 今の姿 (2026-12-23): USB は 5 本の部品に分かれ、P2 の xgip_pad.c は xgip.mod に入る。pad2_map.c・pad2_table.S は製品のどの部品にも入れておらず、使うのはホストの試験だけ ([USB_PARTS_DESIGN](../usb/USB_PARTS_DESIGN.md) §1)。クラスは部品ごとの `*_body.c` が渡し、`sys/dev/usb/usb_parts.c` の `usb_parts_load` が登録する。この節と追記 §4 の「usb.mod に収録」「usb_classes.c に接続」は分ける前の計画で、P3 以降の置き場はその段の設計で決める。
+
 P1 以降と IP は PC-98 のみ。USB 段 1 の後に進める。P2〜P5 は担当範囲を示す。各段の詳細設計は未確定。
 
 | 段 | ファイル | 担当 |
@@ -153,6 +155,8 @@ P1 以降と IP は PC-98 のみ。USB 段 1 の後に進める。P2〜P5 は担
 | P3 | xusb_pad.c | Xbox 360 の XUSB（固定 20 B） |
 | P4 | hid_report.c | 一般 HID の記述子解析と本文 §3 の物理番号 |
 | P5 | hid_pad.c | P4 の配置と製品表の照合、ID 別状態の合成、P1 から N5 への接続 |
+
+(注 2026-12-23: 下の 2 段落の PC98_USB_BODY_SOURCES と build/usb-module.mk は無くなった。今の組み方は `sys/conf/modules.mk` の表、パッドの部品は xgip.mod。P1 を再開する時はそこから始める。)
 
 P1 は通常・R1 共通の PC-98 用 usb.mod 本体に表と変換を収録する。build/platform/pc98.mk の PC98_USB_BODY_SOURCES に C を追加し、.S 用の組立規則とその .o を PC98_USB_BODY_OBJECTS に加える。devices.txt と tools/gen_padmap.py → padmap.bin → .S の .o → usb_module.o の依存を張る。P1 は import と契約版を変えない。
 

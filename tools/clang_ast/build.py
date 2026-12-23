@@ -185,20 +185,6 @@ def dry_run(root):
     os.makedirs(out_dir)
     from gen_memmap import write_layout_header
     write_layout_header(root, os.path.join(out_dir, "memmap_layout.h"))
-    # make -n does not run the paired modules' C/header generator.
-    # Keep these derived inputs beside the layout header for later AST reads.
-    generator = pathlib.Path(root, "tools/gen_sqlite_imports.py")
-    if generator.is_file():
-        spec = importlib.util.spec_from_file_location("sqlite_dry_run", generator)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        module.ROOT = pathlib.Path(root)
-        module.generate(pathlib.Path(out_dir, "sqlite-proto"),
-                        pathlib.Path(root, "tools/prototypes/sqlite_imports.def"))
-        for component in ("fep", "cd", "kcg", "fm", "pcm", "v86", "usb", "lan", "cirrus", "geforce", "trident"):
-            definition = pathlib.Path(root, "tools/prototypes/" + component + "_imports.def")
-            if definition.is_file():
-                module.generate(pathlib.Path(out_dir, component), definition, module=component)
     # Pair values do not affect C syntax/types. Generate a syntax-only header
     # without requiring built images (also used by cross-free CI).
     generator = pathlib.Path(root, "tools/gen_hwdev_pair.py")
@@ -213,12 +199,13 @@ def dry_run(root):
             shutil.copyfile(str(src), os.path.join(out_dir, name))
     cmd = (["make", "ARCH=x86", "PLATFORM=pc98", "--no-print-directory", "-n", "-B"] + MAKE_TARGETS
            + ["BUILD_OUT=" + os.path.join(tmp, "out")])
+    cmd += ["-f", "Makefile"]
     if env.get("OS32_CLANG_CROSS_FREE") == "1":
         # Supply only external link inputs, keeping all C prerequisites and
         # recipes in the real make graph. Never apply these to a build.
         inputs = pathlib.Path(tmp, "cross-free.mk")
         inputs.write_text("$(CROSS_DIR)/i386-elf/lib/libc.a: ;\n")
-        cmd += ["-f", "Makefile", "-f", str(inputs)]
+        cmd += ["-f", str(inputs)]
         if shutil.which("i386-elf-gcc", path=env.get("PATH")) is None:
             # Link flags query libgcc even under -n. This shim refuses every
             # other invocation, so an accidental compilation fails closed.
@@ -233,5 +220,23 @@ def dry_run(root):
                 'fi\n')
             compiler.chmod(0o700)
             env["PATH"] = tmp + os.pathsep + env.get("PATH", os.defpath)
+    selection = pathlib.Path(tmp, "modules.mk")
+    names = pathlib.Path(tmp, "modules.list")
+    selection.write_text(f"$(file >{names},$(filter-out sqlite,$(MOD_BUILT)))\n")
+    cmd += ["-f", str(selection)]
     r = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
+    # make -n does not run the paired modules' C/header generator.
+    # Keep these derived inputs beside the layout header for later AST reads.
+    generator = pathlib.Path(root, "tools/gen_sqlite_imports.py")
+    if not r.returncode and generator.is_file():
+        spec = importlib.util.spec_from_file_location("sqlite_dry_run", generator)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.ROOT = pathlib.Path(root)
+        module.generate(pathlib.Path(out_dir, "sqlite-proto"),
+                        pathlib.Path(root, "tools/prototypes/sqlite_imports.def"))
+        for component in names.read_text().split():
+            definition = pathlib.Path(root, "tools/prototypes/" + component + "_imports.def")
+            if definition.is_file():
+                module.generate(pathlib.Path(out_dir, component), definition, module=component)
     return r.returncode, r.stdout, r.stderr

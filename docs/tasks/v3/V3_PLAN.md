@@ -33,9 +33,9 @@
 | [gui/TASK_I18N.md](../gui/TASK_I18N.md) (設計 [I18N_DESIGN](../../decisions/gui/I18N_DESIGN.md) ) | UI の文言の多言語対応。日本語・英語以外の文字体系は後 | **実装中 (段 1、2026-12-23)** |
 | [FEP の索引](../fep/00_INDEX.md) | 日本語入力。段 A (Mozc の辞書 + 今の語、`/db/fep_m.db`、[設計](../../decisions/fep/FEP_A_DESIGN.md)) と連文節変換 ([設計](../../decisions/fep/FEP_RENBUNSETSU_DESIGN.md)、本体は Rust・つなぎは C) | **段 A 実装中・連文節 設計確定 (2026-12-23)**。ユーザー 2026-12-23「それであればrustで書き直したほうが良いように思いますが。」「FEPは段Aから設計に入って」「段A以降もOK」 |
 | GUI を別の解像度・色で動かす ([設計](../../decisions/gui/GUI_MODES_DESIGN.md)) | 利用者が選んだ解像度・色の深さ・周波数で GUI を動かす | **設計確定 (2026-12-23)**。[GFX_DIRECT_DESIGN](../../decisions/gui/GFX_DIRECT_DESIGN.md) の段 1a が前提 |
-| NIC の部品を装置の名前ごとに分ける (e82557.mod・lgy98.mod、設計 [NIC_MODULES_DESIGN](../../decisions/network/NIC_MODULES_DESIGN.md)) | U104・U105。段 S0〜S5。PowerMac の GEM の部品は S2 の後 | 実装中 (S0〜S2 済み、S3・S4 は部品の組み方の共通の規則の後、2026-12-23) |
-| 部品 (.mod) の組み方を両機種で 1 つの規則にする (設計 [MODULE_BUILD_DESIGN](../../decisions/build/MODULE_BUILD_DESIGN.md)) | U112。段 M1・M2a・M2b・M4。できる物はバイト不変。命令と配る物の一覧は PowerMac 側の N2 | 実装中 (M1、2026-12-23) |
-| USB と CD の部品を装置と機器の種類ごとに分ける (usb・ohci・usbkbd・usbmouse・xgip・atapi、設計 [USB_PARTS_DESIGN](../../decisions/usb/USB_PARTS_DESIGN.md)) | U110・U111。段 U1〜U4・C1、PowerMac は P1・P2。部品を足す段は、部品の組み方の共通の規則 (U112) の後 | 実装中 (U1、2026-12-23) |
+| NIC の部品を装置の名前ごとに分ける (e82557.mod・lgy98.mod、設計 [NIC_MODULES_DESIGN](../../decisions/network/NIC_MODULES_DESIGN.md)) | U104・U105。段 S0〜S5。PowerMac の GEM の部品は S2 の後 | 実装中 (S0〜S4 は木に在る。残りは S5 と受入、2026-12-23) |
+| 部品 (.mod) の組み方を両機種で 1 つの規則にする (設計 [MODULE_BUILD_DESIGN](../../decisions/build/MODULE_BUILD_DESIGN.md)) | U112。段 M1・M2a・M2b・M4。できる物はバイト不変。命令と配る物の一覧は PowerMac 側の N2 | 実装中 (M1・M2 済み、残りは M4、2026-12-23) |
+| USB と CD の部品を装置と機器の種類ごとに分ける (usb・ohci・usbkbd・usbmouse・xgip・atapi、設計 [USB_PARTS_DESIGN](../../decisions/usb/USB_PARTS_DESIGN.md)) | U110・U111。段 U1〜U4・C1、PowerMac は P1・P2。部品を足す段は、部品の組み方の共通の規則 (U112) の後 | PC-98 は済み (U1〜U4・C1、2026-12-23)、残りは PowerMac の P1・P2 |
 | PowerMac の音の出口 (SND-SOFT-OPNA-PPC、設計 [PPC_SOUND_DESIGN](../../decisions/ppc/PPC_SOUND_DESIGN.md)、対象は PowerMac3,3 の Screamer だけ) と起動ロゴ | LAN の実装が終わったら音の出口、起動ロゴは音の後 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」「起動ロゴは音の後」、DECISIONS U94)。S1 (音の KAPI と診断を装置 0 のまま接続) は実装済み | LAN の後 |
 | [PORT_CANDIDATES.md](PORT_CANDIDATES.md) | 既存ソフトウェアの移植 (P9、難度の低いものから、ZSNES を含む) | gfx2・SND2・INPUT_HAL。外部 apps/game は H-7 |
 | [PCM の合成器](TASK_SYNTH_OPNA.md) | ソフト OPNA (fmgen の移植、ユーザー決定 2026-11-04。条件は出所と著作権の明記・改変の明示・`fmgen_readme.txt` の添付、fmgen 由来の部分は自分の条件を保つ) | 実装済み。残りは両機種の実音源での確認 (持越し台帳 SYNTH-*) |
@@ -108,5 +108,5 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | KDBG-P3 | `probe list` が 0 件の時に名前の無い行を出す、ADD・DRAIN の後の STATUS の kdebug_call の失敗で終端の行を出さずに返る (hwb_probe.c の hwb_probe_execute) | HW-BASIC の probe を次に触る段 |
 | GFX-P3 | (a) GeForce の受入の残り P3 (カーソルの hide の PUT が key=-1 で 160 画素を戻す、ウィジェットの枠の外の 2 行、HC の熱の pause 中の lost の繰り返しなど。2026-11-09 の REVIEW.wave3・wave4) (b) 実機の道具の gserial leave が cui done の前に時間切れで rc=1 になることがある | GeForce の描画・表示を次に触る段 |
 | F-9 | USER の割当器の既知の限界: 主 arena の EXACT 伸長が割当ごとに 1 回失敗する (O(N))、大塊一覧の O(N) 走査、虫食いの free で extent 表 (32 本) が満杯だと unmap が EFULL (exit で回収)、大塊 realloc の旧 unmap だけ失敗すると成功を返しつつ errno=ENOMEM と旧ブロックが残る。64KiB の確保が ENOSPC で丸め量へ再試行する経路と、生きたブロックを持ったままの trim はホストの試験だけ。主な性能の問題は T3c4 で解消 (副 arena の最小 64KiB、小割当 256 個が 1.57 秒 → 0.10 秒、`~/os32-tmp/evidence/2026-10-18/t3b3_t3c4_np21w/RESULT.md`) | 実アプリの実測で問題が出た時、または P6 の割当器の見直し。採取の手順は tools/ops/t3c3.md |
-| KPEEK-LGY98 | `peek -l` の LAN の出口は lan.mod (82557) だけ。LGY-98 には生フレームを送る口 (sys/net/link.h) が無く、NP21/W では常にシリアルへ戻る (設計どおり) | LGY-98 で LAN の出口が要る時に、送り口の設計から |
+| KPEEK-LGY98 | `peek -l` の LAN の出口は e82557.mod (82557) だけ。LGY-98 には生フレームを送る口 (sys/net/link.h) が無く、NP21/W では常にシリアルへ戻る (設計どおり) | LGY-98 で LAN の出口が要る時に、送り口の設計から |
 | EXT2DIR-FAT | FAT で非ディレクトリ経由の操作を断った時の表示が `No such file or directory` (ext2 は `Not a directory`)、リダイレクトは `cannot open` だけ。拒否の動作は両方とも正しい | エラーの表示をそろえる段 |

@@ -11,6 +11,7 @@
 #define LGY98_H
 
 #include "types.h"
+#include "nic_driver_contract.h"
 extern const struct NetAdapter net_lgy98_adapter;
 #include "ne2000_regs.h"
 
@@ -51,12 +52,16 @@ extern const struct NetAdapter net_lgy98_adapter;
 int lgy98_validate_base(unsigned int base);
 int lgy98_validate_irq(unsigned int irq);
 
-/* 起動時入口 (kernel.c)。CONFIG_LGY98_BASE が 0 なら何もせず 0 を返す。
- * カード未装着・応答不良でも負値を返して OS 起動は続く。 */
-int lgy98_init(void);
-
-/* 明示的に接続する (base / irq / LGY98_FLAG_*)。lgy98_init が使う。 */
-int lgy98_attach(unsigned int base, unsigned int irq, unsigned int flags);
+#define LGY98_MODULE_OPS_VERSION 1u
+struct Lgy98Where {
+    unsigned base, irq, flags;
+    int np2;
+};
+struct Lgy98Ops {
+    void (*mac)(u8 *mac);
+};
+void lgy98_boot(void);
+int lgy98_attach(struct nic_slot *host, const void *where);
 
 /* 100Hz タイマから呼ぶ (sys/arch/x86/kernel/isr_handlers.c timer_handler)。反射モードのときだけ
  * NIC を poll して受信フレームを送り返す。それ以外は即座に戻る。

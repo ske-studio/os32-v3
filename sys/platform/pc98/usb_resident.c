@@ -2,6 +2,11 @@
 #include "sys/kern/kdebug/input_measure_clock.h"
 #endif
 #include "usb_resident.h"
+#include "sys/dev/usb/usb_parts.h"
+#include "sys/kern/mm/dma_pool.h"
+#include "sys/kern/mm/kmalloc.h"
+#include "sys/hal/input/in2_int.h"
+#include <stdarg.h>
 #include "platform_usb_stat.h"
 #include "usb_probe.h"
 #include "kprintf.h"
@@ -20,7 +25,7 @@
 /* Provisional host model: allow 30 us per HC for completion and port scan. */
 #define USB_SCAN_RESERVE_US (PC98_USB_HCS * 30u)
 static u32 scan_reserve_cnt;
-static struct module_handle tick_owner;
+static int in_service;
 static void (*tick_target)(void);
 #ifdef USB_STAT_DIAG
 static const struct usb_hc *stat_hosts;
@@ -35,7 +40,7 @@ void platform_usb_stat_view(struct usb_stat_view *view)
 }
 #endif
 
-/* The USB tick reference pins the module while events are pending. Its
+/* The module stays loaded for the boot. Its
  * format strings are literals. Service diagnostics use at most six numeric
  * arguments, and producers run with interrupts masked on this machine. */
 #define USB_LOG_CAPACITY 32u
@@ -44,7 +49,7 @@ static struct usb_log_event {
     u32 args[6];
 } events[USB_LOG_CAPACITY];
 static unsigned head, count;
-static int first_tick, foreground_log, scan_pending;
+static int first_tick, scan_pending;
 static u32 tick_reach, tick_deny, tick_runs, idle_runs;
 
 static void print_line(const char *fmt, const u32 *args)
@@ -53,7 +58,7 @@ static void print_line(const char *fmt, const u32 *args)
     pc98_usb_tick_vprintf(KLOG_ATTR, "\n", NULL);
 }
 
-void pc98_usb_service_log(const char *fmt, const u32 *args)
+static void pc98_usb_service_log(const char *fmt, const u32 *args)
 {
     if (!tick_target) {
         print_line(fmt, args);
@@ -106,6 +111,14 @@ void pc98_usb_flush_boot_log(void)
             reach, deny, run, idle);
 }
 
+static void run_service(void (*service)(void))
+{
+    int saved = in_service;
+    in_service = 1;
+    service();
+    in_service = saved;
+}
+
 /* Both callers hold the IRQ mask through the claim and service. The OHCI
  * handler either published isr_pending already or collects after restore. */
 static void run_scan(void)
@@ -118,7 +131,7 @@ static void run_scan(void)
 #ifdef INPUT_MEASURE_DIAG
     struct input_measure_stamp stamp = input_measure_start();
 #endif
-    tick_target();
+    run_service(tick_target);
 #ifdef INPUT_MEASURE_DIAG
     input_measure_finish(stamp, INPUT_MEASURE_USB);
 #endif
@@ -148,41 +161,19 @@ static void usb_tick(void)
     run_scan();
 }
 
-int usb_resident_tick_set(void (*service)(void))
+static int usb_resident_tick_set(void (*service)(void))
 {
-    struct module_handle owner = tick_owner;
-    struct module_record *r = module_record_get(owner);
-    if (!service) {
-        if (tick_target) {
-            tick_target = NULL;
-            scan_pending = 0;
-            head = count = 0; /* Discard literals before releasing the owner. */
-            module_ref_release(owner, MODULE_REF_TICK);
-        }
-        return 0;
-    }
-    if (tick_target == service && r && r->tick_refs) return 0;
-    if (tick_target || !r ||
-        !module_ref_acquire(owner, r->owner, MODULE_REF_TICK, (uptr)service))
-        return -USB_E_HC;
-    if (tick_register(PC98_TICK_USB, usb_tick)) {
-        module_ref_release(owner, MODULE_REF_TICK);
-        return -USB_E_HC;
-    }
+    if (tick_register(PC98_TICK_USB, usb_tick)) return -USB_E_HC;
     scan_reserve_cnt = arch_tick_budget_cnt(USB_SCAN_RESERVE_US);
-    if (!foreground_log) {
-        foreground_log = idle_work_register(usb_idle) == 0;
-        if (!foreground_log) kprintf(KLOG_ATTR, "[usb] idle unavailable, budgeted tick only\n");
-    }
-    head = count = 0;
+    if (idle_work_register(usb_idle))
+        kprintf(KLOG_ATTR, "[usb] idle unavailable, budgeted tick only\n");
     first_tick = 1;
     tick_target = service;
     return 0;
 }
 
 static struct usb_irq_slot {
-    struct module_handle owner;
-    struct usb_pci_fn pci;
+    const struct usb_pci_fn *pci;
     int (*isr)(void *);
     void *arg;
 } slots[PC98_USB_HCS];
@@ -194,51 +185,38 @@ static int dispatch(unsigned irq, void *arg)
     return s->isr(s->arg) == USBP_IRQ_HANDLED ? IRQ_HANDLED : IRQ_NONE;
 }
 
-static int same_function(const struct usb_pci_fn *a, const struct usb_pci_fn *b)
+int usbp_irq_attach(const struct usb_pci_fn *f, int (*isr)(void *), void *arg)
 {
-    return a->bus == b->bus && a->dev == b->dev && a->fn == b->fn;
-}
-
-int usb_resident_irq_attach(struct module_handle owner, const struct usb_pci_fn *f,
-                            int (*isr)(void *), void *arg)
-{
-    struct module_record *r = module_record_get(owner);
     struct usb_irq_slot *slot = NULL;
     for (unsigned i = 0; i < PC98_USB_HCS; i++) {
-        if (slots[i].isr && same_function(&slots[i].pci, f)) return -1;
+        if (slots[i].isr && slots[i].pci == f) return -1;
         if (!slots[i].isr) slot = &slots[i];
     }
-    if (!slot || !r || !isr || !module_ref_acquire(owner, r->owner, MODULE_REF_IRQ, (uptr)isr))
-        return -1;
-    *slot = (struct usb_irq_slot){owner, *f, isr, arg};
+    if (!slot || !isr) return -1;
+    *slot = (struct usb_irq_slot){f, isr, arg};
     if (!irq_register(f->irq, dispatch, slot, IRQ_F_SHARED)) return 0;
     slot->isr = NULL;
-    module_ref_release(owner, MODULE_REF_IRQ);
     return -1;
 }
 
-int usb_resident_irq_detach(const struct usb_pci_fn *f)
+void usbp_irq_detach(const struct usb_pci_fn *f)
 {
     for (unsigned i = 0; i < PC98_USB_HCS; i++) {
         struct usb_irq_slot *s = &slots[i];
-        if (!s->isr || !same_function(&s->pci, f)) continue;
-        if (irq_unregister(s->pci.irq, dispatch, s)) return -1;
-        s->isr = NULL;
-        module_ref_release(s->owner, MODULE_REF_IRQ);
-        return 0;
+        if (!s->isr || s->pci != f) continue;
+        if (!irq_unregister(f->irq, dispatch, s)) s->isr = NULL;
+        return;
     }
-    return -1;
 }
 
-int pc98_usb_resident_start(struct module_handle owner, struct pc98_usb_core *core)
+void pc98_usb_resident_start(void)
 {
     struct pci_dev dev;
     unsigned used = 0;
-    int active = 0, found = 0;
-    for (u32 i = 0; used < PC98_USB_HCS && !pci_get(i, &dev); i++) {
-        struct usb_hc *hc = &core->hc[used];
+    int active = 0;
+    for (u32 i = 0; used < usb_hcd.hc_max && !pci_get(i, &dev); i++) {
+        struct usb_hc *hc = &usb_hcd.hc[used];
         if (!pc98_usb_is_ohci(&dev)) continue;
-        found = 1;
         const char *stage = NULL;
         if (!pc98_usb_ohci_quiet(i, &hc->firmware)) stage = "quiesce";
         else if (pc98_usb_ohci_function(&dev, &hc->pci)) stage = "PCI/BAR";
@@ -247,49 +225,64 @@ int pc98_usb_resident_start(struct module_handle owner, struct pc98_usb_core *co
             kprintf(KLOG_ATTR, "[usb] %u:%u.%u failed: %s\n", dev.bus, dev.dev, dev.fn, stage);
             continue;
         }
-        hc->ops = core->ops;
-        hc->has_irq = !usb_resident_irq_attach(owner, &hc->pci, core->isr, hc);
-        if (!hc->has_irq)
-            kprintf(KLOG_ATTR, "[usb] %u:%u.%u IRQ unavailable, polling\n", dev.bus, dev.dev, dev.fn);
-        if (!hc->ops->start(hc)) {
-            if (!core->register_hc(hc)) {
-                active++;
-                used++;
-                continue;
-            }
-            kprintf(KLOG_ATTR, "[usb] %u:%u.%u HC register failed\n", dev.bus, dev.dev, dev.fn);
-            core->dead(hc, USB_WHY_START);
-        }
-        if (hc->has_irq) usb_resident_irq_detach(&hc->pci);
+        if (!usb_parts_hc_start(hc)) active++;
         /* Keep failed HC storage too: quarantine or failed detach can retain it. */
         used++;
     }
-    if (!found) kprintf(KLOG_ATTR, "[usb] no OHCI candidate\n");
-    if (active && !tick_target) tick_owner = owner;
-    if (active && (owner.slot != tick_owner.slot || owner.generation != tick_owner.generation ||
-                   usb_resident_tick_set(core->service))) {
-        kprintf(KLOG_ATTR, "[usb] tick register failed\n");
-        for (unsigned i = 0; i < used; i++) {
-            struct usb_hc *hc = &core->hc[i];
-            if (hc->state == HC_RUNNING) core->dead(hc, USB_WHY_ABORT);
-        }
-        return -USB_E_HC;
-    }
+    if (!active) return;
 #ifdef USB_STAT_DIAG
-    if (active) {
-        stat_hosts = core->hc;
-        stat_count = used;
-    }
+    stat_hosts = usb_hcd.hc;
+    stat_count = used;
 #endif
-    if (active) core->service();
-    return found && !active ? -USB_E_HC : active;
+    if (usb_resident_tick_set(usb_core.service))
+        kprintf(KLOG_ATTR, "[usb] tick register failed\n");
+    run_service(usb_core.service);
 }
 
-/* module_start supplies the validated entry and its owning record. */
-int pc98_usb_module_start(struct module_record *record, u32 entry, u32 *exports)
+int usbp_dma_alloc(u32 size, u32 align, struct usb_dma *out)
 {
-    int (*init)(struct module_handle) = (int (*)(struct module_handle))(uptr)entry;
-    struct module_handle owner = {record - module_records, record->generation};
-    (void)exports;
-    return init(owner);
+    struct dma_buf buf;
+    int rc = dma_alloc(size, align, DMA_PHYS_LIMIT, &buf);
+    if (rc) return rc;
+    *out = (struct usb_dma){.bus = buf.pa, .va = buf.va, .size = buf.size};
+    return 0;
+}
+
+int usbp_dma_free(struct usb_dma *d)
+{
+    struct dma_buf buf = {.pa = d->bus, .va = d->va, .size = d->size};
+    return dma_free(&buf);
+}
+
+int usbp_dma_quarantine(struct usb_dma *d)
+{
+    struct dma_buf buf = {.pa = d->bus, .va = d->va, .size = d->size};
+    return dma_mark_leaked(&buf);
+}
+
+void usbp_dma_sync(struct usb_dma *d, u32 off, u32 len, int dir)
+{
+    (void)d; (void)off; (void)len; (void)dir;
+    __asm__ volatile("" ::: "memory"); /* PC-98 PCI snoops main memory. */
+}
+
+void *usbp_mem_alloc(u32 bytes) { return kmalloc(bytes); }
+void usbp_mem_free(void *p) { kfree(p); }
+u32 usbp_irq_save(void) { return irq_save(); }
+void usbp_irq_restore(u32 flags) { irq_restore(flags); }
+u32 usbp_ms(void) { return in2_time_ms(); }
+
+void usbp_log(const char *fmt, ...)
+{
+    /* i386 cdecl passes arguments as contiguous 32-bit stack slots,
+     * matching the resident kvprintf interface. */
+    va_list args;
+    va_start(args, fmt);
+    if (in_service) {
+        pc98_usb_service_log(fmt, (const u32 *)args);
+    } else {
+        kvprintf(KLOG_ATTR, fmt, (const u32 *)args);
+        kprintf(KLOG_ATTR, "\n");
+    }
+    va_end(args);
 }

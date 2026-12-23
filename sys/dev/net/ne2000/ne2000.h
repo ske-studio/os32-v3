@@ -51,9 +51,6 @@ struct ne2k_config {
 /* ---- 統計 (ne2k_get_stats はスナップショット) ---- */
 struct ne2k_stats {
     u32 rx_frames;       /* ホストキューに入れた数 */
-#ifdef TICK_PROBE
-    u32 rx_bytes;
-#endif
     u32 rdc_timeout;
     u32 diag_ram_errors; /* NE2K_CFG_DIAG_RAM の不一致バイト数 */
     u32 diag_dma_errors; /* NE2K_CFG_DIAG_DMA の失敗ケース数 */

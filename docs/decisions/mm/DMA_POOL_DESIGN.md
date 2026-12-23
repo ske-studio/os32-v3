@@ -8,7 +8,7 @@
 | 使い手 | ページ | 取る時機と返す時機 | 根拠 | 物理上限 |
 |---|---|---|---|---|
 | 82557 | 8 + 2 = 10 | 起動時に確保し常駐 | `sys/include/e82557_dma_layout.h` の E82557_DMA0_PAGES・E82557_DMA1_PAGES、`sys/dev/net/e82557/e82557.c` の e82557_probe | 0xFFFFFFFF |
-| OHCI | 1 枚ずつ 2 回、最大 3 台で 6 | 起動時に usb.mod が確保し常駐 | `sys/dev/usb/usb_core.h` の USB_HC_DMA_MAX、`sys/platform/pc98/usb_resident.h` の PC98_USB_HCS | 16 MiB |
+| OHCI | 1 枚ずつ 2 回、最大 3 台で 6 | 起動時に ohci.mod が確保し常駐 | `sys/dev/usb/usb_core.h` の USB_HC_DMA_MAX、`sys/platform/pc98/usb_resident.h` の PC98_USB_HCS | 16 MiB |
 | CS4231 | 連続 4 (16 KiB) | 再生開始時に確保し close で返す | `sys/dev/sound/cs4231/pcm_cs4231.h` の PCM_RING_BYTES、同じディレクトリの `pcm_cs4231.c` の pcm_codec_open・pcm_release | 16 MiB (8237) |
 | GeForce | 1 | チャネルを開く時に確保し閉じる時に返す | `sys/dev/video/geforce/command.h` の GF2_STAGING_BYTES、同じディレクトリの `command.c` の gf2_start | U32_MAX |
 

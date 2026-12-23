@@ -1,6 +1,6 @@
 # 命令・アプリの組み方と、配る物の一覧を、両機種で 1 つにする (N2、確定設計)
 出所: fable 起草、Opus・sol のレビュー、PM の採否 (2026-12-23 確定)
-> 状態: **実装中 (2026-12-23)** — C0 は PowerMac の荷物の自動分割。後続段は §7 の順で進める。
+> 状態: **実装中 (2026-12-23)** — C0 (PowerMac の荷物の自動分割)・A3 (命令表と両機種の規則) 済み。後続段は §7 の順で進める。
 
 基準は e0f3e7b71。付録 A (命令)、B (置き場)、C (root) は必要時に設計調査の台本 `gen_appendix.py` で成果物・make の記録・root.iso から作る (台本と 2026-12-23 の出力 `APPENDIX.r2.md` は、リポジトリの外の PowerPC の PM の作業置き場 `~/os32-tmp/run/ppc-n2-design/`。`sites.py` は同 `run/lanbulk-3-speed/`)。救済 FD・物理 CD・C-GUI の調査像には別の木の成果物も含む。B2 で同じ基点から取り直し、awacs.mod の有無と PPC_ROOT_DIAG=1 の構成を確認する。
 
@@ -216,7 +216,7 @@ PowerMac の .bin 規則で `APP_CONF_SH` の heap も渡す。変わるのは i
 | 段 | 中身 | 大きさ | バイト | 変異 (足す分) | 触る主なファイル |
 |---|---|---|---|---|---|
 | C0 | 荷物の自動の分け (§2) | 半日 (実装のみ) | **変わる** (PowerMac の MINIMAL*.PKG と ISO) | 1 | IP・IB・boot_media.py・tests 6 |
-| A3 | apps.mk と規則の型 2 つ、`PPC_CMD_NAMES` を消す、宣言を AC から (A1 を含む) | 1.5 日 | 両機種 不変 | 2: `APP_ONLY_v86` を消す → PowerMac が止まる、AC の imgview の gfx を消す → ヘッダが変わる | PM・PU・PMK・ownership.mk |
+| A3 | apps.mk と規則の型 2 つ、`PPC_CMD_NAMES` を消す、宣言を AC から (A1 を含む) | 1.5 日 | 両機種 不変 | 2: `APP_ONLY_v86` を消す → PowerMac の荷物に v86.bin が混ざる (週次の ppc_install_media の全件の照合が捕まえる)、AC の imgview の gfx を消す → ヘッダが変わる | PM・PU・PMK・ownership.mk |
 | A2 | PowerMac の置き場を cmds/・system/・diag/ に (mod-build の初版の後) | 1 日 | 不変 (道だけ) | 0 (付け替えだけ) | PU・PMK・IB・tests 約 15 |
 | B1 | `machines:`・置き場・`host_for`・`--machine`・`--dir` (.mod の行が出揃った後、台本で) | 1 日 | 両機種 不変 | 2: v86.mod の印を消す → PowerMac の計画が落ちる、`--dir user=userland` → problems | DY・CY・PY・mkpkg.py・deploy_manifests.py |
 | B2 | `roots:` と `--root-json`、json 2 つを消す | 1 日 | 不変 | 0 (2 本の付け替え) | PY・PMK・mkpkg.py・tests 7 |

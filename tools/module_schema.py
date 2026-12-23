@@ -103,19 +103,6 @@ COMPONENTS = (
         ops_symbol='fep_module_ops', ops_names=('initialize',),
     ),
 
-    # T5b-5: ATAPI and ISO9660 share one POST_ROOT body and registration lifetime.
-    dict(
-        name='ATAPI_ISO', path='/boot/cd.mod',
-        dependencies=(), required=False,
-        module_id=4, phase=CONSTANTS['PHASE_POST_ROOT'],
-        required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
-        stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
-        image_max=65536, mem_max=65536,
-        reloc_max=2048, export_max=1, load_span_max=81920,
-        init_symbol='cd_module_init', imports_symbol='cd_import_slots',
-        ops_symbol='cd_module_ops', ops_names=('initialize',),
-    ),
-
     # T5c-1: typed ROM glyph reader; Unicode and old font path stay core.
     dict(
         name='KCG', path='/boot/kcg.mod',
@@ -170,15 +157,15 @@ COMPONENTS = (
 
     # 82557 adapter and driver.
     dict(
-        name='LAN', path='/boot/lan.mod',
+        name='E82557', path='/boot/e82557.mod',
         dependencies=(), required=False,
         module_id=9, phase=CONSTANTS['PHASE_POST_ROOT'],
         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
         stop_allowed=0, positional_imports=0, ops_version=7, ops_slots=1,
         image_max=65536, mem_max=65536,
         reloc_max=2048, export_max=1, load_span_max=81920,
-        init_symbol='lan_module_init', imports_symbol='lan_import_slots',
-        ops_symbol='lan_module_ops', ops_names=('initialize',),
+        init_symbol='e82557_module_init', imports_symbol='e82557_import_slots',
+        ops_symbol='e82557_module_ops', ops_names=('initialize',),
     ),
 
     # T5c-5b: HAL/board/chip body; permanent windows and identify stay core.
@@ -233,6 +220,42 @@ COMPONENTS = (
          init_symbol='usb_module_init', imports_symbol='usb_import_slots',
          ops_symbol='usb_module_ops', ops_names=('initialize',)),
 
+    dict(name='OHCI', path='/boot/ohci.mod', dependencies=(14,), required=False,
+         module_id=21, phase=CONSTANTS['PHASE_POST_ROOT'],
+         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+         stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+         image_max=65536, mem_max=65536, load_span_max=81920,
+         reloc_max=2048, export_max=1,
+         init_symbol='ohci_module_init', imports_symbol='ohci_import_slots',
+         ops_symbol='ohci_module_ops', ops_names=('initialize',)),
+
+    dict(name='XGIP', path='/boot/xgip.mod', dependencies=(14,), required=False,
+         module_id=25, phase=CONSTANTS['PHASE_POST_ROOT'],
+         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+         stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+         image_max=65536, mem_max=65536, load_span_max=81920,
+         reloc_max=2048, export_max=1,
+         init_symbol='xgip_module_init', imports_symbol='xgip_import_slots',
+         ops_symbol='xgip_module_ops', ops_names=('initialize',)),
+
+    dict(name='USBMOUSE', path='/boot/usbmouse.mod', dependencies=(14,), required=False,
+         module_id=24, phase=CONSTANTS['PHASE_POST_ROOT'],
+         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+         stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+         image_max=65536, mem_max=65536, load_span_max=81920,
+         reloc_max=2048, export_max=1,
+         init_symbol='usbmouse_module_init', imports_symbol='usbmouse_import_slots',
+         ops_symbol='usbmouse_module_ops', ops_names=('initialize',)),
+
+    dict(name='USBKBD', path='/boot/usbkbd.mod', dependencies=(14,), required=False,
+         module_id=23, phase=CONSTANTS['PHASE_POST_ROOT'],
+         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+         stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+         image_max=65536, mem_max=65536, load_span_max=81920,
+         reloc_max=2048, export_max=1,
+         init_symbol='usbkbd_module_init', imports_symbol='usbkbd_import_slots',
+         ops_symbol='usbkbd_module_ops', ops_names=('initialize',)),
+
     dict(name='PCM86', path='/boot/pcm86.mod', dependencies=(), required=False,
          module_id=15, phase=CONSTANTS['PHASE_POST_ROOT'],
          required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
@@ -268,6 +291,17 @@ COMPONENTS = (
         reloc_max=2048, export_max=1, load_span_max=81920,
         init_symbol='lgy98_module_init', imports_symbol='lgy98_import_slots',
         ops_symbol='lgy98_module_ops', ops_names=('initialize',),
+    ),
+    dict(
+        name='ATAPI', path='/boot/atapi.mod',
+        dependencies=(), required=False,
+        module_id=20, phase=CONSTANTS['PHASE_POST_ROOT'],
+        required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+        stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+        image_max=65536, mem_max=65536,
+        reloc_max=2048, export_max=1, load_span_max=81920,
+        init_symbol='atapi_module_init', imports_symbol='atapi_import_slots',
+        ops_symbol='atapi_module_ops', ops_names=('initialize',),
     ),
 )
 

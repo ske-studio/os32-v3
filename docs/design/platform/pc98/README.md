@@ -83,22 +83,10 @@ int platform_ide_read_sector(int d, u32 l, void *b)
 
 - L05aのIDE KAPIはinit/present/identify/read_sector/write_sector/write_sectors/get_infoの7本。infoコピーは96B、既存ABIのvoid*を保ち内側でcast。out検査はKAPI側のまま。
 
-### lan_match
+### 82557 の結線
 
-- `sys/platform/pc98/lan_match.c` に現 e82557_driver をそのまま移す。外部名も残し既存利用者を壊さない。lan_probe は `lan_module_probe` として内部公開。
-
-> [要確認: 計画の時制?]
-
-- 機種口は表を返すだけ。bindの時期・pci_boundの更新・失敗時のunbindを常駐facadeに残す。起動で先行bindしない。
-
-```c
-/* sys/platform/pc98/lan_match.c: 静的・常駐、callbackも常駐 */
-const struct pci_driver e82557_driver = {
-    sizeof(struct pci_driver), E82557_VENDOR, E82557_DEVICE,
-    PCI_CLASS_NETWORK, PCI_SUB_NET_ETHERNET, "e82557", lan_module_probe
-};
-const struct pci_driver *platform_lan_driver(void) { return &e82557_driver; }
-```
+- PCI の表 (`struct pci_driver` 1 行) は `sys/dev/net/e82557/e82557_module.c` の `e82557_boot()` が持つ。表も callback の `pc98_e82557_probe` も常駐。
+- 呼ぶ時期は `sys/platform/pc98/kernel_boot_memory.inc` の `kernel_boot_e82557` が決める。詳細は [e82557](../../drivers/net/e82557/README.md)。
 
 ### device_loop
 

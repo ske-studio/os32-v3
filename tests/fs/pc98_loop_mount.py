@@ -32,7 +32,7 @@ def probe(flags, *, extra_sources=(), output=None):
                "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/kern/mm/kmalloc.c",
                "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
     if "-DISO_MEDIA_PROBE" in flags:
-        sources += [FIXTURE.with_name("media.c"), "sys/dev/ata/cd_body.c"]
+        sources += [FIXTURE.with_name("media.c"), "sys/dev/ata/atapi_body.c"]
         from tools.ops.kernel_includes import include_flags
         sources += ["sys/kapi/kapi_generated.c"]
         flags = [*flags, *include_flags(Path.cwd())]

@@ -1,7 +1,7 @@
-#include "lan_module.h"
+#include "e82557_module.h"
 #include "e82557.h"
 
-static int lan_rx_state(void)
+static int e82557_rx_state(void)
 {
     int state = e82557_state();
     if (state == E82557_RX_WAIT) return NET_RX_FULL;
@@ -14,11 +14,11 @@ static const struct E82557Ops ops = {
     .state = e82557_state, .stat = e82557_stat
 };
 
-int lan_module_init(struct NicDriver *out)
+int e82557_module_init(struct NicDriver *out)
 {
     *out = (struct NicDriver){
         .name = "82557", .priority = 1,
-        .attach = e82557_attach, .tick = e82557_tick, .rx_state = lan_rx_state,
+        .attach = e82557_attach, .tick = e82557_tick, .rx_state = e82557_rx_state,
         .adapter = &net_e82557_adapter, .dev = &ops
     };
     return 0;
@@ -26,4 +26,4 @@ int lan_module_init(struct NicDriver *out)
 const struct {
     u32 version;
     int (*initialize)(struct NicDriver *);
-} lan_module_ops = {LAN_MODULE_OPS_VERSION, lan_module_init};
+} e82557_module_ops = {E82557_MODULE_OPS_VERSION, e82557_module_init};

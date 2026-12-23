@@ -59,7 +59,7 @@ present_compare は byte、dword_sync、dword_wait、dword_gap の 4 方式。GA
 
 ## 5. 変更の単位
 
-段 A は機種部品・経路・試験をまとめる。build/trident-module.mk の TRIDENT_PARTS に追加し汎用規則から除外する。
+段 A は機種部品・経路・試験をまとめる。build/trident-module.mk の TRIDENT_PARTS (今は sys/conf/modules.mk の `MOD_trident_SRCS`) に追加し汎用規則から除外する。
 専用規則と route_ra266.o のヘッダ依存を置き、build/sources/ownership.mk の OWN_COMPILE は pc98。
 段 B で配布値・診断初期値・検査・文書を揃える。候補は A と B の両方を含める。
 

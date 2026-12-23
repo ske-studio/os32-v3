@@ -107,7 +107,7 @@ def query_lists(image, keys):
 
 def check_order(clocks):
     empty = ["C_PLATFORM", "C_FEATURES", "ASM_FEATURES", "C_ORDER_LEGACY",
-             "ASM_ORDER_LEGACY", "MODULE_ORDER_LEGACY", "C_ORDER_TAIL"]
+             "ASM_ORDER_LEGACY", "C_ORDER_TAIL"]
     q = query_lists("pcat", ["C_COMMON_CORE", "C_ARCH", "ASM_ARCH", "C_KERNEL", "ASM_KERNEL",
                              "ASM_EXTRA_OBJ", "KERNEL_SRC_DIRS", *empty])
     for key in ("C_ARCH", "ASM_ARCH"):

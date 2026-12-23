@@ -1,49 +1,10 @@
 {
   "schema": 1,
   "contracts": [
-    "sys/platform/pc98/usb_resident.h",
-    "sys/kern/module/module_runtime.h",
-    "sys/hal/input/in2_int.h",
-    "sdk/include/os32/os32_in2.h",
+    "sys/include/usb_driver_contract.h",
     "sys/dev/usb/usb_core.h"
   ],
   "imports": [
-    {
-      "symbol": "dma_alloc",
-      "source": "sys/kern/mm/dma_pool.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "dma_free",
-      "source": "sys/kern/mm/dma_pool.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "dma_mark_leaked",
-      "source": "sys/kern/mm/dma_pool.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "in2_time_ms",
-      "source": "sys/hal/input/in2_int.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "kfree",
-      "source": "sys/kern/mm/kmalloc.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "kmalloc",
-      "source": "sys/kern/mm/kmalloc.h",
-      "context": "normal",
-      "irq": true
-    },
     {
       "symbol": "kmemcpy",
       "source": "sys/kern/kstring.h",
@@ -57,116 +18,50 @@
       "irq": true
     },
     {
-      "symbol": "kprintf",
-      "source": "sys/include/kprintf.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "kvprintf",
-      "source": "sys/include/kprintf.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "module_record_get",
-      "source": "sys/kern/module/module_runtime.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "module_ref_acquire",
-      "source": "sys/kern/module/module_runtime.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "module_ref_release",
-      "source": "sys/kern/module/module_runtime.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "pc98_usb_resident_start",
-      "source": "sys/platform/pc98/usb_resident.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "usb_input_alloc",
-      "source": "sys/hal/input/usb_input.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "usb_input_mouse",
-      "source": "sys/hal/input/usb_input.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "usb_input_release",
-      "source": "sys/hal/input/usb_input.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "usb_input_usage",
-      "source": "sys/hal/input/usb_input.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "usbp_cfg_cmd",
+      "symbol": "usbp_dma_quarantine",
       "source": "sys/include/usb_platform.h",
       "context": "normal",
       "irq": true
     },
     {
-      "symbol": "usbp_mmio_unmap",
+      "symbol": "usbp_dma_sync",
       "source": "sys/include/usb_platform.h",
       "context": "normal",
       "irq": true
     },
     {
-      "symbol": "usbp_udelay",
+      "symbol": "usbp_irq_restore",
       "source": "sys/include/usb_platform.h",
       "context": "normal",
-      "irq": false
+      "irq": true
     },
     {
-      "symbol": "pc98_usb_service_log",
-      "source": "sys/platform/pc98/usb_resident.h",
+      "symbol": "usbp_irq_save",
+      "source": "sys/include/usb_platform.h",
       "context": "normal",
       "irq": true
     },
     {
-      "symbol": "input_src_register",
-      "source": "sys/hal/input/in2_int.h",
+      "symbol": "usbp_log",
+      "source": "sys/include/usb_platform.h",
       "context": "normal",
       "irq": true
     },
     {
-      "symbol": "input_src_release",
-      "source": "sys/hal/input/in2_int.h",
+      "symbol": "usbp_mem_alloc",
+      "source": "sys/include/usb_platform.h",
       "context": "normal",
       "irq": true
     },
     {
-      "symbol": "in2_pad_attach",
-      "source": "sys/hal/input/in2_int.h",
+      "symbol": "usbp_mem_free",
+      "source": "sys/include/usb_platform.h",
       "context": "normal",
       "irq": true
     },
     {
-      "symbol": "in2_pad_report_native",
-      "source": "sys/hal/input/in2_int.h",
-      "context": "normal",
-      "irq": true
-    },
-    {
-      "symbol": "in2_pad_detach",
-      "source": "sys/hal/input/in2_int.h",
+      "symbol": "usbp_ms",
+      "source": "sys/include/usb_platform.h",
       "context": "normal",
       "irq": true
     }

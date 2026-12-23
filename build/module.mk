@@ -11,7 +11,7 @@ mod_deps = $(mod_gen) $(MOD_STAMP) sys/conf/modules.mk build/module.mk
 mod_on = $(and $(filter $(PLATFORM),$(MOD_$(1)_ON)),$(if $(strip $(foreach f,$(MOD_$(1)_NEED),$(if $(filter 1,$(FEATURE_$(f))),,x))),,1))
 define mod_cc      # $(1) 名前、$(2) ソース。endef の前の空行は要る (foreach が規則をつなぐ)
 $(mo)/$(basename $(notdir $(2))).o: $(2) $(mod_deps)
-	$$(MOD_CC) $$(call MOD_CFLAGS,$$(MOD_$(1)_CFLAGS)) -I$$(@D) -c $$< -o $$@
+	$$(CC) $$(call MOD_CFLAGS,$$(MOD_$(1)_CFLAGS)) $$(call module_inc,$$(@D)) -c $$< -o $$@
 
 endef
 define mod_pack    # $(1) 名前、$(2) 出力の置き場
@@ -26,11 +26,11 @@ $(mod_gen) &: tools/prototypes/$(1)_imports.def $(wildcard tools/prototypes/$(1)
 	python3 -B tools/gen_sqlite_imports.py --module $(1) --target $(ARCH)-$(PLATFORM) --out-dir $$(@D) --depfile $(mn)_imports.d
 $(foreach s,$(MOD_$(1)_SRCS),$(call mod_cc,$(1),$(s)))
 $(mn)_import_slots.o $(mn)_provider_types.o $(mn)_kexports.o: $(mo)/%.o: $(mo)/%.c $(mod_deps)
-	$$(MOD_CC) $$(call MOD_CFLAGS,-Werror) -I$$(@D) -c $$< -o $$@
+	$$(CC) $$(call MOD_CFLAGS,-Werror) -I$$(@D) -c $$< -o $$@
 $(mn)_import_stubs.o: $(mn)_import_stubs.S $(mod_deps)
-	$$(MOD_CC) $$(CFLAGS_MACHINE) -c $$< -o $$@
+	$$(CC) $$(CFLAGS_MACHINE) -c $$< -o $$@
 $(mn).elf: $(mod_objs) $(MOD_LDSCRIPT) sdk/link/generations.ld
-	$$(MOD_LINK) --emit-relocs $$(MOD_$(1)_LDFLAGS) -e $(1)_module_init -T $(MOD_LDSCRIPT) $(mod_objs) $$(MOD_$(1)_LIBS) -o $$@
+	$$(MODULE_LD) $$(MODULE_LDFLAGS) -Map=$$(@:.elf=.map) --emit-relocs $$(MOD_$(1)_LDFLAGS) -e $(1)_module_init -T $(MOD_LDSCRIPT) $(mod_objs) $$(MOD_$(1)_LIBS) -o $$@
 $(foreach d,$(MOD_DEST),$(call mod_pack,$(1),$(d)))
 $(call mod_register,$(1),$(mn)_kexports.o)
 MOD_OBJS += $(mod_objs) $(mn)_provider_types.o $(mn)_kexports.o

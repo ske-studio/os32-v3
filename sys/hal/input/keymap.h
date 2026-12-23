@@ -59,6 +59,7 @@ typedef struct {
 } KmHidExtensions;
 
 extern const KmBackend hid_jp_backend;
+const KmBackend *usb_input_keymap(void);
 
 static inline int km_hid_repeatable(const KmBackend *map, u8 usage)
 {

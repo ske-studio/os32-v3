@@ -17,7 +17,7 @@ root は FD「種別」判定でなく **BOOT_DRIVE_FDD/FDD_144 との完全一�
 |CLOCK|RTC.../rtc_init/OK → paging_init|
 |FONT|paging_reclaim_conventional → kcg_init → FPU 設定。kcg_module_load は元の位置|
 |PCI_RESOURCES|memory_boot_init 後、ROOT_READY/unicode 後 → BAR 取込＋ledger ログ＋line hook → LAN load/fallback|
-|NIC_LEGACY|snd module のログ後 → lgy98_init → IRQ_EN/enable/services_boot|
+|NIC_LEGACY|snd module のログ後 → 82557 が動いていない時だけ lgy98_boot (lgy98.mod を読む) → IRQ_EN/enable/services_boot|
 
 - 表の各要素は sys/platform/pc98/boot.c の小 wrapper。FS 初期化関数は既存 VFS 登録口をそのまま使い、二重の FS レジストリを作らない。
 

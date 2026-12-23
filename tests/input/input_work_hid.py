@@ -29,7 +29,7 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
         defines.append("-Wl,--wrap=pc98_splash_raster_state,--wrap=pl_run_timing,--wrap=pl_v2_frame")
     else:
         sources.append(fixture / ("work_boot.c" if boot else "work.c"))
-        sources.append("sys/platform/" + ("powermac/usb_key_report.c" if ppc else "pc98/usb_module.c"))
+        sources.append("sys/platform/" + ("powermac/usb_key_report.c" if ppc else "pc98/usb_module_runtime.c"))
         hal = ["usb_input", "kbd_merge", "keymap_eval", "keymap_state", "keymap_registry",
                "legacy_keymap", "legacy_mode", "legacy_ring", "in2_dev"]
         # The boot-order probe also runs on the pre-6b source tree.
@@ -80,7 +80,7 @@ def verify(config, viewer=False, boot=False, occupied=False, registration=False,
                 *(usb / (name + ".c") for name in ("usb_enum", "usb_detach", "usb_cfgparse", "usb_class",
                     "usb_xfer", "ohci_done", "hid_report", "hid_kbd", "hid_mouse", "hid_kbd_map")),
                 "sys/kern/kstring_c.c", "sys/input/keymaps/hid_jp.c", "sys/hal/input/usb_input.c", "sys/hal/input/legacy_mode.c",
-                "sys/platform/pc98/usb_module.c"], exe, link_flags=["-lgcc"])
+                "sys/platform/pc98/usb_module_runtime.c"], exe, link_flags=["-lgcc"])
             result = subprocess.run(["qemu-i386", exe], timeout=10)
             if result.returncode:
                 raise Failure(f"HID enumeration probe {result.returncode}")

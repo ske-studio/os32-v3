@@ -649,19 +649,19 @@
   },
   {
     "from": "drivers/ata/cd_body.c",
-    "to": "sys/dev/ata/cd_body.c"
+    "to": "sys/dev/ata/atapi_body.c"
   },
   {
     "from": "drivers/ata/cd_body.h",
-    "to": "sys/dev/ata/cd_body.h"
+    "to": "sys/dev/ata/atapi_body.h"
   },
   {
     "from": "drivers/ata/cd_module.c",
-    "to": "sys/dev/ata/cd_module.c"
+    "to": "sys/dev/ata/atapi_module.c"
   },
   {
     "from": "drivers/ata/cd_module.h",
-    "to": "sys/dev/ata/cd_module.h"
+    "to": "sys/dev/ata/atapi_module.h"
   },
   {
     "from": "drivers/ata/ide.c",
@@ -945,15 +945,15 @@
   },
   {
     "from": "drivers/net/e82557/lan_body.c",
-    "to": "sys/dev/net/e82557/lan_body.c"
+    "to": "sys/dev/net/e82557/e82557_body.c"
   },
   {
     "from": "drivers/net/e82557/lan_module.c",
-    "to": "sys/dev/net/e82557/lan_module.c"
+    "to": "sys/dev/net/e82557/e82557_module.c"
   },
   {
     "from": "drivers/net/e82557/lan_module.h",
-    "to": "sys/dev/net/e82557/lan_module.h"
+    "to": "sys/dev/net/e82557/e82557_module.h"
   },
   {
     "from": "drivers/net/e82557/nic_e82557.c",
@@ -5524,10 +5524,6 @@
     "to": "sys/platform/pc98/kernel_shell_fdd.inc"
   },
   {
-    "from": "platform/pc98/lan_match.c",
-    "to": "sys/platform/pc98/lan_match.c"
-  },
-  {
     "from": "platform/pc98/legacy/guest.c",
     "to": "sys/platform/pc98/legacy/guest.c"
   },
@@ -5877,7 +5873,7 @@
   },
   {
     "from": "platform/pc98/usb_module.c",
-    "to": "sys/platform/pc98/usb_module.c"
+    "to": "sys/dev/usb/usb_core_body.c"
   },
   {
     "from": "platform/pc98/usb_module_runtime.c",

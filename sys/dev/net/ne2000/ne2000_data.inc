@@ -30,9 +30,6 @@ static void ring_resync(u8 curr)
 }
 
 /* リングから 1 フレーム分をホストキューへ。戻り値: 1 = 進んだ, 0 = 空, 2 = キュー満杯, -1 = 再初期化要 */
-#ifdef TICK_PROBE
-#define rx_one rx_one_impl
-#endif
 static int rx_one(u8 curr)
 {
     u8 raw[NE2K_RX_HDR_LEN];
@@ -73,9 +70,6 @@ static int rx_one(u8 curr)
         net_rx_schedule();
         if (!shared_round) net_rx_batch_demux();
         nic.st.rx_frames++;
-#ifdef TICK_PROBE
-        nic.st.rx_bytes += dlen;
-#endif
     }
 
     /* データ回収後に next を進め、BNRY はその 1 ページ前 */
@@ -84,17 +78,6 @@ static int rx_one(u8 curr)
     return 1;
 }
 
-#ifdef TICK_PROBE
-#undef rx_one
-static int rx_one(u8 curr)
-{
-    struct tp_device_mark m = tick_probe_device_start();
-    unsigned int before = nic.st.rx_bytes;
-    int rc = rx_one_impl(curr);
-    tick_probe_device_end(TP_RX, m, nic.st.rx_bytes - before);
-    return rc;
-}
-#endif
 
 static void ovw_begin(u8 isr);
 
@@ -131,7 +114,7 @@ static void ovw_begin(u8 isr)
     nic.ovw_tx_done = (u8)((isr & (NE2K_ISR_PTX | NE2K_ISR_TXE)) ? 1 : 0);
     wr(NE2K_CR, NE2K_CR_PAGE0 | NE2K_CR_RD2 | NE2K_CR_STP);
     ne2k_imr_sync(0);                           /* 復旧完了まで NIC 割り込みは止める */
-    nic.ovw_tick = tick_count;
+    nic.ovw_tick = ktime_ticks();
     nic.state = NE2K_STATE_OVW_WAIT;
     io_request(IO_SVC_NE2K_BH); /* OVW start */
 }
@@ -143,7 +126,7 @@ static void ovw_continue(struct io_slice *slice)
     u8 next;
     u8 isr;
 
-    if ((u32)(tick_count - nic.ovw_tick) < NE2K_OVW_WAIT_TICKS) return;
+    if ((u32)(ktime_ticks() - nic.ovw_tick) < NE2K_OVW_WAIT_TICKS) return;
 
     if (nic.rxq_count == NE2K_RXQ_SLOTS) {
         nic.rx_backlog = 1;
@@ -238,9 +221,6 @@ static int service(unsigned int budget, struct io_slice *slice)
 /* ====================================================================== */
 
 /* The caller may hold IF=0 or be slot4: copying to four software slots only. */
-#ifdef TICK_PROBE
-#define ne2k_send ne2k_send_impl
-#endif
 int ne2k_send(const void *frame, unsigned int length)
 {
     unsigned int f;
@@ -290,16 +270,6 @@ static void tx_dequeue(void)
     irq_restore(f);
 }
 
-#ifdef TICK_PROBE
-#undef ne2k_send
-int ne2k_send(const void *frame, unsigned int length)
-{
-    struct tp_device_mark m = tick_probe_device_start();
-    int rc = ne2k_send_impl(frame, length);
-    tick_probe_device_end(TP_TX, m, length);
-    return rc;
-}
-#endif
 
 int ne2k_recv(void *frame, unsigned int capacity, unsigned int *length)
 {

@@ -1,4 +1,4 @@
-/* Network CD, lan.mod. NET_HOSTSVC_DESIGN §4 and addenda #5/#8/#9.
+/* Network CD (resident). NET_HOSTSVC_DESIGN §4 and addenda #5/#8/#9.
  * One cooperative task; the resident SFS owner handles HELLO and sid renewal. */
 #include "netcd.h"
 #include "sys/fs/serialfs/serialfs.h"

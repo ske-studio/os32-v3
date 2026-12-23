@@ -99,10 +99,10 @@ KERNEL_EXTRA_FLAGS = ["-O2", "-D__KERNEL_BUILD__"]
 # --- ファイル -> インクルード変数の対応 (build/kernel.mk のルールを写したもの) ---
 # build/kernel.mk の CORE_KERNEL_INCLUDES と描画バックエンドの個別ルール。
 CORE_INC_KERNEL = [
-    "sys/dev/ata/cd_body.c",
-    "sys/dev/ata/cd_module.c",
-    "sys/dev/net/e82557/lan_body.c",
-    "sys/dev/net/e82557/lan_module.c",
+    "sys/dev/ata/atapi_body.c",
+    "sys/dev/ata/atapi_module.c",
+    "sys/dev/net/e82557/e82557_body.c",
+    "sys/dev/net/e82557/e82557_module.c",
     "sys/dev/sound/cs4231/pcm_body.c",
     "sys/dev/sound/cs4231/pcm_module.c",
     "sys/dev/sound/fm/fm_body.c",

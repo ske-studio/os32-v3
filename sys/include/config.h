@@ -31,8 +31,13 @@
 #define SYS_PCM86_MOD         "/boot/pcm86.mod"
 #define SYS_PCM_MOD           "/boot/pcm.mod"
 #define SYS_USB_MOD           "/boot/usb.mod"
-#define SYS_LAN_MOD           "/boot/lan.mod"
-#define SYS_CD_MOD            "/boot/cd.mod"
+#define SYS_OHCI_MOD           "/boot/ohci.mod"
+#define SYS_XGIP_MOD           "/boot/xgip.mod"
+#define SYS_USBMOUSE_MOD       "/boot/usbmouse.mod"
+#define SYS_USBKBD_MOD         "/boot/usbkbd.mod"
+#define SYS_E82557_MOD         "/boot/e82557.mod"
+#define SYS_LGY98_MOD          "/boot/lgy98.mod"
+#define SYS_ATAPI_MOD         "/boot/atapi.mod"
 #define SYS_KCG_MOD           "/boot/kcg.mod"
 #define SYS_FEP_MOD           "/boot/fep.mod"
 #define SYS_SETTINGS_DB "/etc/settings.db"
@@ -109,7 +114,7 @@
 /* ====================================================================== */
 /*  LAN (LGY-98, docs/tasks/network/PLAN.md)                                */
 /*                                                                          */
-/*  BASE 0 = 無効 (既定)。有効化はビルド時: make kernel-lgy98 (戻すのは        */
+/*  BASE 0 = 無効。製品の既定は有効 (build/config.mk)。make kernel-lgy98 (戻すのは */
 /*  kernel-nolgy98)。build/config.mk がスタンプを見て CONFIG_LGY98_* を -D で   */
 /*  渡す。広域スキャンや IRQ の                                              */
 /*  自動検出はしない。値は PIC IRQ (3 / 5 / 6)。                             */

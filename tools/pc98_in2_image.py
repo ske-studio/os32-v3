@@ -62,16 +62,18 @@ def main():
         env = dict(os.environ, OS32_BUILD_COMMIT='pc98-in2-d')
         def make(*goals):
             subprocess.run(['make', *goals], cwd=tree, env=env, check=True)
-        make('kernel', 'boot', 'userland/shell.bin', 'userland/ppc/guiprob.bin',
-             'shlib', 'fonts', 'build/out/settings.db')
         stage = work / 'root'
         for name in ['boot', 'sys/lib', 'bin', 'etc', 'data', 'tmp', 'home/user']:
             (stage / name).mkdir(parents=True, exist_ok=True)
         (stage / 'etc/system.cfg').write_text('{"GUI":1}\n')
-        for path in ['vmkernel.lz4', 'kdebug.bin', 'sqlite.mod', 'fep.mod', 'cd.mod',
-                     'kcg.mod', 'fm.mod', 'opna.mod', 'pcm.mod', 'pcm86.mod', 'v86.mod', 'lan.mod', 'cirrus.mod',
-                     'hwdev.mod', 'geforce.mod', 'trident.mod', 'usb.mod']:
-            shutil.copy2(tree / 'build/out' / path, stage / 'boot')
+        modules = work / 'modules.list'
+        query = work / 'modules.mk'
+        query.write_text(f'$(file >{modules},$(KERNEL_PAIRED_MODULES))\n')
+        make('-f', 'Makefile', '-f', str(query), 'kernel', 'boot', 'userland/shell.bin',
+             'userland/ppc/guiprob.bin', 'shlib', 'fonts', 'build/out/settings.db')
+        shutil.copy2(tree / 'build/out/vmkernel.lz4', stage / 'boot')
+        for path in modules.read_text().split():
+            shutil.copy2(tree / path, stage / 'boot')
         for src, dst in [('userland/shell.bin', 'sys'), ('userland/libos32gui.shlib', 'sys/lib'),
                          ('userland/ppc/guiprob.bin', 'bin'), ('build/out/settings.db', 'etc')]:
             shutil.copy2(tree / src, stage / dst)

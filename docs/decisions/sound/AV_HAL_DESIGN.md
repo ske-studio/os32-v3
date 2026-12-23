@@ -1,5 +1,6 @@
 > 出所: ~/os32-tmp/run/hal-av/DESIGN.final.md (2026-11-09、Claude 起草・codex astra の 6 回のレビュー、追記 2 は 3 回)。
 > 状態: **現行 (2026-11-09)** — サウンド・入力の HAL の確定設計 (確定版 + 追記 1〜3)。段の状態は票 TASK_AV_HAL が持つ。
+> 部品の組み方の注 (2026-12-23): 本文の fm-module.mk は無くなり、部品は sys/conf/modules.mk の行と共通の規則 build/module.mk で組む ([MODULE_BUILD_DESIGN](../build/MODULE_BUILD_DESIGN.md))。
 
 # サウンド・入力の HAL の詳細設計 (確定版、2026-11-09)
 
@@ -744,7 +745,7 @@ u32 snd2_fmq_drain(SND2_FmQ *q, SND2_FmEv *out, u32 max);
 | S9 | sys/dev/sound/cs4231/pcm_hw.c (SndBackend、pcm_cs4231.c の装置の列・証拠・IRQ を残し中核を S3〜S5 へ移す。pcm_body.c の表を差し替え) | — | 装置の内部 | 250 | IS | 段 B |
 | K1 | sys/kapi/kapi_snd2.c | S* | — | 200 | IS | 段 B |
 | E1 | sys/kern/exec/exec_finish.inc ((6b) を snd2_reclaim、(6c) in2_reclaim) | S5・N7 | — | 4 | IA/IS | — |
-| P0〜P5 | [パッドの段の表](PADMAP_P0_DESIGN.md#パッドの段) | P0 独立、P1 以降は USB 段 1 の後 | PC-98 の usb.mod | — | [IP](#ip-の受入条件) | [P1](#p1-の受入条件) |
+| P0〜P5 | [パッドの段の表](PADMAP_P0_DESIGN.md#パッドの段) | P0 独立、P1 以降は USB 段 1 の後 | PC-98 の usb.mod (2026-12-23 に分割、P2 は xgip.mod) | — | [IP](#ip-の受入条件) | [P1](#p1-の受入条件) |
 | L1 | userland/lib/snd/mix.c (voice の表・16.16・dB 表・飽和の足し算・stop/reset/delete) | — | voice の表 | 380 | IL | 照らし直し |
 | L2 | userland/lib/snd/fmvoice.c (コアの FFI の adapter・§7-4 の時刻・samples の読み・read/status) | lib/os32_opna | — | 300 | IL | 照らし直し・コア段 D |
 | L3 | userland/lib/snd/pump.c (scratch の再送・初回の start・完了の対応 §7-3・close) | L1・L2・snd2_stream_* | 完了の表 | 280 | IL | IS |

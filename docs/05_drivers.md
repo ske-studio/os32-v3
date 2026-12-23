@@ -328,6 +328,9 @@ IDEセカンダリバンクに接続されたATAPI CD-ROMデバイスをPIOモ�
   世代の経路は実機でしか踏まない。NP21/W の DRQ は 2048 バイトずつ
 - 試験: CD の読みの host 試験 `cd-read-host` は CI から外した (ユーザー決定 2026-11-20、持越し台帳 CI-DROP-CDREAD-1。組の C の `cd_read_host.c (旧版 9268775a530e)`・`cd_pkg_host.c` と記録 `cd_read_tdd.md (旧版 90e42b81cae2)` は戻す時のために残す)
 
+- **部品**: PC-98 ではドライブの制御だけが `/boot/atapi.mod`。常駐の `atapi_module_load` ([atapi_module.c](../sys/dev/ata/atapi_module.c)) が読み、`atapi_module_init` ([atapi_body.c](../sys/dev/ata/atapi_body.c)) がドライブを探す。
+  無ければ `[cd] no ATAPI drive; root retained` を出して部品のページを返す。ISO9660 は常駐 ([06 §6-6](06_filesystem.md))。PowerMac の ATAPI はまだ常駐
+
 ### §5-7 マウス (mouse.c / mouse.h / mouse_bus.c / mouse_seamless.c)
 
 PC-98バスマウスおよびNP21/Wシームレスマウスに対応するポーリングベースのマウスドライバ。
@@ -429,5 +432,28 @@ libos32math  (依存なし — 最も基底のライブラリ)
 **リソース使用量**: 合計約4KB (コード~1.6KB + LUTデータ~2.3KB)。
 
 関数と値の範囲は `userland/lib/math/libos32math.h` の註が正。
+
+### §5-13 USB (usb_parts.c / usb_load.c)
+
+PCI の OHCI につないだ鍵盤・マウス・Xbox の GIP のパッドを使う。PC-98 では装置と機器の種類ごとに部品を分ける。
+[部品表](../sys/conf/modules.mk) の usb・ohci・usbkbd・usbmouse・xgip はすべて [共通規則](../build/module.mk) で組む。
+usb.mod は芯の各 .o を直接リンクする。5 部品の生成物は装置 usb に属し、常駐側の usb_load.c が各 import ヘッダを使う。
+設計は [USB_PARTS_DESIGN](decisions/usb/USB_PARTS_DESIGN.md) (部品の分け方) と [USB_DESIGN](decisions/usb/USB_DESIGN.md) (列挙・転送・故障の扱い)。
+
+| 部品 (番号) | 中身 |
+|---|---|
+| `/boot/usb.mod` (14) | 芯: 列挙・転送・ハブ・HID の解析 |
+| `/boot/ohci.mod` (21) | ホスト側の装置 OHCI |
+| `/boot/usbkbd.mod` (23) | 鍵盤 |
+| `/boot/usbmouse.mod` (24) | マウス |
+| `/boot/xgip.mod` (25) | Xbox の GIP のパッド |
+
+- **読む条件**: `pc98_usb_boot` ([usb_load.c](../sys/platform/pc98/usb_load.c)) が OHCI を探し、在る時だけ読む。無ければ `[usb] no OHCI candidate` の 1 行で、USB の部品は載らない。
+- **読む順**: `usb_parts_load` ([usb_parts.c](../sys/dev/usb/usb_parts.c)) が usb・ohci・機器の種類ごとの部品の順に読み、1 本ごとに `[usb] <部品> rc=… pair=…` を出す。
+  usb か ohci が読めなければ USB なしで起動を続け、機器の種類の部品が読めなければその機器だけ動かない。読んだ部品は降ろさない。
+- **割り込み**: `ohci_isr` ([ohci_body.c](../sys/dev/usb/ohci_body.c)) は要因を `isr_pending` に置くだけ。完了・列挙・入力は 100 Hz の `usb_service` が進める。IRQ が取れない HC は見回りだけで動く。
+- **機種の口**: DMA・IRQ・時刻・ログは [usb_resident.c](../sys/platform/pc98/usb_resident.c)、入力は [usb_module_runtime.c](../sys/platform/pc98/usb_module_runtime.c)。部品との契約は [usb_driver_contract.h](../sys/include/usb_driver_contract.h)。
+- **媒体**: 5 本は NORMAL と HDD の `/boot` に入る。起動 FD と MINIMAL には入れない。
+- **PowerMac**: USB はまだ常駐で、部品にするのは設計の段 P2。
 
 ---

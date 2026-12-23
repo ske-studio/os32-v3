@@ -288,21 +288,6 @@ int vfs_resource_prepare(VfsOps *ops, void *ctx)
     return VFS_OK;
 }
 
-int vfs_unregister_fs(VfsOps *ops)
-{
-    /* Boot rollback only: the adapter must unmount its instances first.
-     * Refuse without changing the registry while a mount can still call ops. */
-    for (int i = 0; i < VFS_MAX_FS; i++)
-        if (mounts[i].in_use && mounts[i].ops == ops) return VFS_ERR_BUSY;
-    for (int i = 0; i < num_fs; i++) {
-        if (fs_registry[i] != ops) continue;
-        while (++i < num_fs) fs_registry[i - 1] = fs_registry[i];
-        fs_registry[--num_fs] = 0;
-        return VFS_OK;
-    }
-    return VFS_ERR_NOTFOUND;
-}
-
 /* ======== マウントの検索とパスの分離 ======== */
 
 /* 末尾の '/' を除いた長さ。ルートの '/' は残す。 */

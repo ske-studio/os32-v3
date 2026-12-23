@@ -3,7 +3,8 @@
 # ============================================================================
 
 # === ベースプログラム (単体ソースファイル → 自動ビルド) ===
-C_CMDS = $(wildcard userland/cmds/*.c)
+include build/apps.mk
+C_CMDS = $(addprefix userland/cmds/,$(addsuffix .c,$(filter $(APPS_cmds),$(APP_NAMES))))
 C_TESTS = \
 	$(filter-out \
 	userland/diag/mpegc.c \
@@ -253,8 +254,8 @@ userland/shell/ui.o $(SH_OBJDIR)/ui.o: userland/lib/input/libos32input_policy.h 
 $(SH_OBJDIR)/main.o:      userland/shell/sh_exec.inc userland/shell/sh_policy.inc userland/lib/input/libos32input_policy.h
 
 include build/messages.mk
-$(addprefix userland/shell/,$(SHELL_MSG_OBJ)) $(addprefix $(SH_OBJDIR)/,$(SHELL_MSG_OBJ)) userland/cmds/cfg.o: $(MSG_HEADERS) userland/lib/msg/os32_msg.h
-$(addprefix userland/shell/,$(SHELL_MSG_OBJ)) $(addprefix $(SH_OBJDIR)/,$(SHELL_MSG_OBJ)) userland/cmds/cfg.o: private PROGRAM_FLAGS += -Ibuild/out/gen/i18n
+$(addprefix userland/shell/,$(SHELL_MSG_OBJ)) $(addprefix $(SH_OBJDIR)/,$(SHELL_MSG_OBJ)): $(MSG_HEADERS) userland/lib/msg/os32_msg.h
+$(addprefix userland/shell/,$(SHELL_MSG_OBJ)) $(addprefix $(SH_OBJDIR)/,$(SHELL_MSG_OBJ)): private PROGRAM_FLAGS += -Ibuild/out/gen/i18n
 
 userland/sh.elf: sdk/link/app.ld $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(FILER_DRAW_OBJ) $(LIBMSG_OBJ)
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(LGRP_BEG) $(FILER_DRAW_OBJ) -los32save $(LIBMSG_OBJ) $(LGRP_END) -lc -lgcc
@@ -324,12 +325,6 @@ lib/utf8_prog.o: lib/utf8.c lib/utf8.h $(SDK_KAPI_HDR) | $(ABI_CONTRACT_ORDER)
 # === LZ4 Command ===
 lib/lz4_prog.o: lib/lz4.c lib/lz4.h lib/lz4_decode_core.inc | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -Ilib -Isys/kern -c $< -o $@
-
-userland/system/lz4.o: userland/system/lz4.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -Ilib -Isys/kern -c $< -o $@
-
-userland/system/lz4.elf: sdk/link/app.ld $(CRT0_OBJ) userland/system/lz4.o lib/lz4_prog.o
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/system/lz4.o lib/lz4_prog.o -lc -lgcc
 
 lz4_cmd: $(CRT0_OBJ) userland/system/lz4.bin
 
@@ -516,18 +511,17 @@ endef
 
 # --- テストプログラム登録 ---
 
-$(eval $(call DEFINE_TEST,sndl_test,userland/x86/sndl_fault.o $$(LIBDIR)/libos32sndl.a,,userland/diag))
+.PHONY: sndl_test gfxdiag gfxmodes
+sndl_test: $(CRT0_OBJ) userland/diag/sndl_test.bin
 userland/x86/sndl_fault.o: userland/x86/sndl_fault.c | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
-userland/diag/sndl_test.o: userland/diag/sndl_midi.inc
 $(eval $(call DEFINE_TEST,mmtimetest,$$(LIBMMTIME_OBJ),$$(INC_libmmtime),userland/diag))
 
-$(eval $(call DEFINE_TEST,gfxdiag,userland/system/gfxdiag_legacy.o $$(LIBDIR)/libos32pc98.a $$(GFX2_OBJ),,userland/system))
-$(eval $(call DEFINE_TEST,gfxmodes,$$(GFX2_OBJ),,userland/system))
+gfxdiag: $(CRT0_OBJ) userland/system/gfxdiag.bin
+gfxmodes: $(CRT0_OBJ) userland/system/gfxmodes.bin
 userland/system/gfxdiag_legacy.o: userland/system/gfxdiag_legacy.c sdk/include/os32/pc98.h sdk/include/os32/pc98_display_abi.h | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
 
-userland/system/gfxdiag.o: sdk/include/os32/os32_gfx2_video.h userland/system/gfxdiag_mpeg.h
 userland/system/gfxmodes.o userland/system/gfxdiag.o userland/system/gfxdiag_legacy.o \
 $(addprefix userland/diag/,asset_demo.o blit_test.o blit_test2.o demo_tile.o gfx200_test.o \
     gfx2draw.o gfx2ext.o gfx_demo200.o gxcur.o gxfull.o gxlayer.o hwscroll_probe.o \
@@ -626,14 +620,13 @@ userland/cmds/v86.elf: userland/cmds/v86.c userland/lib/snd/sndreset.h sdk/link/
 	$(CC) $(PROGRAM_FLAGS) -MT $@ -c $< -o userland/cmds/v86.o
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/v86.o -lc -lgcc
 
-# cfg — 設定レジストリの CUI (libos32cfg を静的リンク、票 S2-C)。既定の
-# cmds/%.elf パターンはライブラリを引けないので明示規則。
-userland/cmds/cfg.o: userland/cmds/cfg.c userland/lib/cfg/libos32cfg.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32cfg) -c $< -o $@
-
-userland/cmds/cfg.elf: sdk/link/app.ld $(CRT0_OBJ) userland/cmds/cfg.o $(LIBCFG_OBJ) $(LIBMSG_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/cfg.o \
-	      $(LGRP_BEG) $(LIBCFG_OBJ) $(LIBMSG_OBJ) $(LGRP_END) -lc -lgcc
+define APP_RULE
+$(2)/$(1).o: $(2)/$(1).c $$(APP_DEP_$(1).pc98) build/apps.mk | $$(ABI_CONTRACT_ORDER)
+	$$(CC) $$(PROGRAM_FLAGS) $$(APP_CF_$(1).pc98) -c $$< -o $$@
+$(2)/$(1).elf: sdk/link/app.ld $$(CRT0_OBJ) $(2)/$(1).o $$(APP_IN_$(1).pc98) $$(APP_GRP_$(1).pc98)
+	$$(LD) $$(PROGRAM_LDFLAGS) -o $$@ $$(CRT0_OBJ) $(2)/$(1).o $$(APP_IN_$(1).pc98) $$(if $$(APP_GRP_$(1).pc98),$$(LGRP_BEG) $$(APP_GRP_$(1).pc98) $$(LGRP_END)) -lc -lgcc
+endef
+$(foreach n,$(APP_NAMES),$(if $(strip $(APP_CF_$(n).pc98)$(APP_IN_$(n).pc98)$(APP_GRP_$(n).pc98)),$(eval $(call APP_RULE,$(n),$(APP_DIR_$(n))))))
 
 # cfg_bench — 設定レジストリの計測 (票 S5-C、libos32cfg を静的リンク)。明示規則は
 # 既定の tests/%.elf パターンに優先する。
@@ -700,51 +693,6 @@ kstr_bench: $(CRT0_OBJ) userland/diag/kstr_bench.bin
 lib/microtar/microtar_prog.o: lib/microtar/microtar.c lib/microtar/microtar.h | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -DMTAR_NO_STDIO -Ilib/microtar -c $< -o $@
 
-userland/cmds/tar.o: userland/cmds/tar.c lib/microtar/microtar.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -DMTAR_NO_STDIO -Ilib/microtar -c $< -o $@
-
-userland/cmds/tar.elf: sdk/link/app.ld $(CRT0_OBJ) userland/cmds/tar.o lib/microtar/microtar_prog.o
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/tar.o \
-	      lib/microtar/microtar_prog.o -lc -lgcc
-
-# Host Services のコマンド (票 N3) — libos32host を静的リンク。既定の
-# cmds/%.elf パターンはライブラリを引けないので明示規則 (cfg.elf と同じ形)。
-userland/cmds/wget.o: userland/cmds/wget.c userland/lib/host/libos32host.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32host) -c $< -o $@
-userland/cmds/wget.elf: sdk/link/app.ld $(CRT0_OBJ) userland/cmds/wget.o $(LIBHOST_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/wget.o \
-	      $(LGRP_BEG) $(LIBHOST_OBJ) $(LGRP_END) -lc -lgcc
-
-userland/cmds/imgconv.o: userland/cmds/imgconv.c userland/lib/host/libos32host.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32host) -c $< -o $@
-userland/cmds/imgconv.elf: sdk/link/app.ld $(CRT0_OBJ) userland/cmds/imgconv.o $(LIBHOST_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/imgconv.o \
-	      $(LGRP_BEG) $(LIBHOST_OBJ) $(LGRP_END) -lc -lgcc
-
-userland/cmds/imgview.o: userland/cmds/imgview.c userland/lib/host/libos32host.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32host) $(INC_libos32gfx2) -c $< -o $@
-userland/cmds/imgview.elf: sdk/link/app.ld $(CRT0_OBJ) userland/cmds/imgview.o $(LIBHOST_OBJ) $(GFX2_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/imgview.o \
-	      $(LGRP_BEG) $(LIBHOST_OBJ) $(GFX2_OBJ) $(LGRP_END) -lc -lgcc
-
-userland/cmds/lpr.o: userland/cmds/lpr.c userland/lib/host/libos32host.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32host) -c $< -o $@
-userland/cmds/lpr.elf: sdk/link/app.ld $(CRT0_OBJ) userland/cmds/lpr.o $(LIBHOST_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/lpr.o \
-	      $(LGRP_BEG) $(LIBHOST_OBJ) $(LGRP_END) -lc -lgcc
-
-userland/cmds/hclip.o: userland/cmds/hclip.c userland/lib/host/libos32host.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32host) -c $< -o $@
-userland/cmds/hclip.elf: sdk/link/app.ld $(CRT0_OBJ) userland/cmds/hclip.o $(LIBHOST_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/hclip.o \
-	      $(LGRP_BEG) $(LIBHOST_OBJ) $(LGRP_END) -lc -lgcc
-
-userland/cmds/hdate.o: userland/cmds/hdate.c userland/lib/host/libos32host.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32host) -c $< -o $@
-userland/cmds/hdate.elf: sdk/link/app.ld $(CRT0_OBJ) userland/cmds/hdate.o $(LIBHOST_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/hdate.o \
-	      $(LGRP_BEG) $(LIBHOST_OBJ) $(LGRP_END) -lc -lgcc
-
 userland/diag/%.elf: userland/diag/%.c sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -MT $@ -c $< -o userland/diag/$*.o
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/diag/$*.o -lc -lgcc
@@ -790,20 +738,12 @@ userland/%.raw: userland/%.elf
 	$(OBJCOPY) -O binary $< $@
 
 userland/%.bin: userland/%.raw userland/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py build/app.conf
-	@_api=$$(awk '$$1 == "userland/$*" { print $$2 }' build/app.conf); \
-	_heap=$$(awk '$$1 == "userland/$*" { print $$3 }' build/app.conf); \
-	_decl=$$(awk '$$1 == "userland/$*" { print $$4 }' build/app.conf); \
-	_api=$${_api:-7}; \
-	_heap=$${_heap:-0}; \
+	@$(call APP_CONF_SH,userland/$*); \
 	if [ "$*" = "shell" ] || [ "$*" = "gshell" ]; then _heap=0; fi; \
 	_opts=""; \
 	if [ "$*" = "diag/mem_stat_compat_test" ]; then _opts="$$_opts --compat-api"; fi; \
 	if [ "$$_heap" != "0" ]; then _opts="$$_opts --heap $$_heap"; fi; \
-	if [ "$$_decl" = "gfx+cui" ]; then _opts="$$_opts --gfx --cui-only"; fi; \
-	if [ "$$_decl" = "gfx" ]; then _opts="$$_opts --gfx"; fi; \
-	if [ "$$_decl" = "cui" ]; then _opts="$$_opts --cui-only"; fi; \
-	if [ "$$_decl" = "launcher" ]; then _opts="$$_opts --launcher"; fi; \
-	python3 sdk/mkos32x.py $< $@ --elf userland/$*.elf --api $$_api $$_opts
+	python3 sdk/mkos32x.py $< $@ --elf userland/$*.elf --api $$_api $$_opts $$_decl
 
 # === ヘルパーツール ===
 unicode_bin: $(BUILD_OUT)/unicode.bin

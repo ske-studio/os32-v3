@@ -85,7 +85,8 @@
 | `block/fdc.c` `block/disk.h` `block/loop_dev.c` | FDC、論理ディスク、ループバック | [05 §5-2, §5-11](05_drivers.md) |
 | `block/fdc_track.c` `block/fdc_decide.c` | FD のトラック読みと 8 セクタの LRU / 時間上限の判定 (機構の最悪値から) — v2.1 | archive/realhw_v21/TASK_FDC_REALHW (アーカイブ: `docs/archive/realhw_v21/TASK_FDC_REALHW.md`)、[POLICY_DEBUG §4-51](POLICY_DEBUG.md#4-51-fdc-の時間と-dma) |
 | `ata/ide_addr.c` (区画表の読み書きは共通の `sys/fs/pc98pt.c`。ローダ・ユーザーランドと共有) | ATA のセクタ指定の選択と範囲検査 / PC-98 の区画表 (HDD インストール) — v2.1 | archive/realhw_v21/TASK_HDD_INSTALL (アーカイブ: `docs/archive/realhw_v21/TASK_HDD_INSTALL.md`) |
-| `ata/ide.c` `ata/atapi.c` | IDE HDD、ATAPI CD-ROM | [06 §6-3](06_filesystem.md)、[05 §5-6](05_drivers.md) |
+| `ata/ide.c` `ata/atapi.c` `ata/atapi_module.c` `ata/atapi_body.c` | IDE HDD、ATAPI CD-ROM (PC-98 は部品 atapi.mod) | [06 §6-3](06_filesystem.md)、[05 §5-6](05_drivers.md) |
+| `usb/usb_parts.c` `usb/usb_core_body.c` `usb/ohci_body.c` `usb/usbkbd_body.c` `usb/usbmouse_body.c` `usb/xgip_body.c`、`sys/platform/pc98/usb_load.c` `usb_resident.c` | USB の部品の読み手 (常駐) と 5 本の部品の入口、PC-98 の口 | [05 §5-13](05_drivers.md) |
 | `dma/dma8237.c` `dma/dma8237_math.c` | 8237 DMA の共通部 (`dma_chan_setup`、auto-init) — v2.1 | 票 TASK_HAL_WIRING §1-2 |
 | `pci/pci.c` `pci/pci_decode.c` `pci/pci_bind.c` `pci/pci_bind_match.c` | PCI の列挙 (メカニズム #1)・構成空間のデコード・結線表 (ドライバとの結び付け)、`lspci -v` — v2.1 | 票 TASK_LAN_82557 (L-A)、票 TASK_HAL_WIRING §1-4 |
 | `sys/platform/pc98/input/kbd.c` | PC-98 キーボード、修飾キー、V86 への注入。GUI 中は cooked に積まず raw リング (`kbd_trygetrawkey`、`keycode\|down<<8\|mods<<9`)、CTRL+STOP → `ring3_abort_request` | [05 §5-1](05_drivers.md) |
@@ -94,7 +95,8 @@
 | `char/serial.c` | RS-232C (rshell / ai-debug の経路) | [05 §5-4](05_drivers.md) |
 | `char/serial_plan.c` | シリアルの整数分周の計画 (115200 まで、クロック判定つき) — v2.1 | archive/realhw_v21/TASK_SERIAL_VFAST (アーカイブ: `docs/archive/realhw_v21/TASK_SERIAL_VFAST.md`)、[POLICY_DEBUG §4-49](POLICY_DEBUG.md#4-49-シリアルの実効速度) |
 | `char/np2sysp.c` | NP21/W ハイパーコール | [05 §5-10](05_drivers.md) |
-| `net/ne2000/lgy98.c` `ne2000.c` `ne2000_ring.c` `ne2000_io.asm` `ne2000_regs.h` | LGY-98 (NE2000 互換 C バス LAN)。カード固有 / 8390 本体 / リング計算 (ホスト試験可) / 16bit PIO / レジスタ定数の正典。既定は有効 (カード未装着時は起動継続)。無効化は `make kernel-nolgy98` (`build/config.mk`) | 票 `tasks/network/PLAN.md` |
+| `net/e82557/e82557_module.c` `e82557_body.c` `e82557.c` | Intel 82557 (PCI の LAN)。常駐の受け口 / 部品 `/boot/e82557.mod` の体 / 本体。PCI で見つかった時だけ読む | [設計](design/drivers/net/e82557/README.md) |
+| `net/ne2000/lgy98_module.c` `lgy98_body.c` `lgy98.c` `ne2000.c` `ne2000_ring.c` `ne2000_io.asm` `ne2000_regs.h` | LGY-98 (NE2000 互換 C バス LAN)。常駐の受け口 / 部品 `/boot/lgy98.mod` の体 / カード固有 / 8390 本体 / リング計算 (ホスト試験可) / 16bit PIO / レジスタ定数の正典。既定は有効で、82557 が動いていない時だけ読む (カード未装着時は起動継続)。無効化は `make kernel-nolgy98` (`build/config.mk`) | 票 `tasks/network/PLAN.md` |
 | `sound/fm/fm.c` | OPN/OPM | [05 §5-3](05_drivers.md) |
 | `sound/fm/opn_chip.c` | FM/SSG の OPN チップへのアクセス | [05 §5-3](05_drivers.md) |
 | `sound/cs4231/pcm_cs4231.c` `pcm_cs4231_math.c` | CS4231 (MATE-X PCM) の PCM 再生 (リングは DMA プール、IRQ は動的登録) — v2.1 | [設計書](design/drivers/sound/cs4231/pcm_cs4231.md) |

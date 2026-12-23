@@ -1,5 +1,5 @@
 #include "atapi.h"
-#include "cd_body.h"
+#include "atapi_body.h"
 #include "boot_names.h"
 #include "ide_bus.h"
 #include "iso9660.h"
@@ -176,12 +176,12 @@ int probe(void)
     if (atapi_read_sectors(ISO_PVD_LBA, 1, sectors) != ATAPI_ERR_IO ||
         reads != 1 || polls || waited || sense_reads != 1 || bank) return 6;
 #else
-    CdModuleApi cd;
+    AtapiModuleApi cd;
     kmalloc_init(heap, sizeof(heap));
     dev_init();
     pc98_boot_names_bind();
-    if (cd_module_init(&cd) || !cd.device || dev_register(cd.device) ||
-        vfs_register_fs(cd.fs)) return 1;
+    if (atapi_module_init(&cd) || !cd.device || dev_register(cd.device) ||
+        vfs_register_fs(&iso9660_ops)) return 1;
     if (vfs_mount("/disc", "cd0", "iso9660") || vfs_umount_checked("/disc") ||
         reads != 1 || polls || sense_reads || waited || bank) return 2;
 

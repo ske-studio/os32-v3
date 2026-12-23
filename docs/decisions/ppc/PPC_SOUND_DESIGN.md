@@ -3,6 +3,8 @@
 > 出所: fable 起草 (2 版)、Opus・sol のレビュー、Opus の採否と確認 (2026-12-23 確定)。往復の版は PM の作業置き場にあり、この文書が正。
 >
 > 状態: **現行 (2026-12-23)** — LAN_BULK の実装の後に S1 から着手 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」)。S1 は装置 0 のまま KAPI と診断を接続。起動確認待ち。S2 は awacs 本体・host 模型・kmemset を実装。S3 は OF 捕捉・非キャッシュ写像・awacs.mod の同梱と登録を実装。試験像の起動確認と S4 の実機再生は未実施。段の状態は票 TASK_AV_HAL が持つ。
+>
+> 部品の組み方の注 (2026-12-23): 本文の ppc-awacs-module.mk は無くなり、部品は sys/conf/modules.mk の行と共通の規則 build/module.mk で組む ([MODULE_BUILD_DESIGN](../build/MODULE_BUILD_DESIGN.md))。
 
 2026-12-23、基点 main b97b327e0。設計だけ (リポジトリ不変・ビルドなし)。前提: シングルタスク・協調切替、整数演算だけ。
 手本の版 (docs/ppc/README.md): N = NetBSD 36eddebc、O = OpenBSD b907757a、F = FreeBSD 6eae951c。N・O の短い名は `sys/arch/macppc/dev/`、F の音は `sys/dev/sound/macio/`、F の dbdma.c は `sys/powerpc/powermac/`。

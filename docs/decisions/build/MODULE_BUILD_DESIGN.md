@@ -1,6 +1,7 @@
 # 部品 (.mod) の組み方を両機種で 1 つの規則にする (mod-build)
 
 > 状態: **現行 (2026-12-23)** — 起草 fable、レビュー Opus・sol・os32powerpc、採否 PM
+> 今の木 (2026-12-23): kcg・fm・opna・pcm86・pcm・v86・cirrus・trident・awacs と、lan を置き換えた e82557・lgy98 が規則の行。cd・usb はまだ手書きの mk。
 
 ## 0. 結論
 - 決定 U112 (組み方を先に揃える)・U107 (基本全部そろえる)・U104・U110・U106 に従い、部品は表 `sys/conf/modules.mk` の行で宣言し、規則 `build/module.mk` (make の define/eval、1 本) が両機種で同じ手順で組む: import の生成 → 本体 → slots・stubs・kexports・provider_types → リンク (VA 0、`--emit-relocs`) → tools/mkmod.py。機種の違いは §4 の変数 7 本 (M1 の間だけ +2) とマクロ 1 つに閉じる。
@@ -149,7 +150,7 @@ endef
 | M1 | 規則・表・`build/x86-module.ld`・mkmod の `--module`・`layer_inventory`・`OWN_COMPILE_SET` の 1 行。kcg (PC-98) と awacs (PowerMac) を移す。PC-98 の他の部品は `MK` の行。PowerMac の awacs.mod・fep.mod を置き場の直下へ。**コミット a**: 今の旗のまま移す。**コミット b** (PowerMac だけ): `$(CC)` (ccache) と `$(MODULE_LD) $(MODULE_LDFLAGS)` への切り替え、`-fno-common` | a・b それぞれで下の比較が同じ |
 | M2a | 音: pcm86・pcm・fm・opna | 同じ |
 | M2b | v86・cirrus・trident | 同じ |
-| M4 | 後片付け: 固定の所属の行、`KERNEL_PAIRED_MODULES` を `MOD_BUILT` から、docs/08_build.md §8-2・docs/05_drivers.md、診断の像の比較を 1 回 | 同じ + 診断の像 (PC-98 の `make kernel-usb-stat-diag`・`make kernel-tick-probe`・`GEFORCE_ACCEPT` の 3 値) |
+| M4 | 実装済み（受入待ち）。usb は直接リンクへ移行。後片付け: 生成物の固定の所属の行、`KERNEL_PAIRED_MODULES` を `MOD_BUILT` から、docs/08_build.md §8-2・docs/05_drivers.md、診断の像の比較を 1 回 | usb.mod の整列による 32 B 増を除き同じ + 診断の像 (PC-98 の `make kernel-usb-stat-diag`・`make kernel-tick-probe`・`GEFORCE_ACCEPT` の 3 値は基点で容量超過のため除外) |
 - fep を移す段 (M3) は無い。番号は詰めない。M1 が先で、M2a・M2b・nic S3 以降・usb-split は表の別の行を触るだけなので、1 本ずつ取り込めば並べて進められる。
 - **比較**: 基点と HEAD を別の作業木で、同じ `OS32_BUILD_COMMIT` と `SOURCE_DATE_EPOCH` を渡して組む (tools/build_compare.py と同じ渡し方)。違いが出たら理由を書いて PM へ (止まる)。b の `-fno-common` は、今の awacs の .o に COMMON が無いので変わらない見込み。
   - PC-98: `python3 -B tools/ci/sep_identity.py --work <空の置き場>` (build/out の .o .elf .bin .mod .lz4 .a を道で対にする)。.elf だけが違い .mod と kernel が同じなら可 (スクリプトを 1 本にした分)。
@@ -171,7 +172,7 @@ endef
 | M1 | awacs_boot・kkc_link | 部品の道 (tests/sound/awacs_boot.py の `MOD` と imports.json の道、tests/input/kkc_link.py の fep.mod) |
 | M1 | include_layers・link_layers・build_sources・src_owner・x86_pcat_common_compile、block_module_pairs・deploy_generation・ppc_hdd_install_7450・config_sources_current | 前の 5 つは `layer_inventory` の読み足し。後ろは mkmod と build/targets/x86-pc98.mk が入力で、registry.config_sources.toml を作り直す |
 | M2a | opna_kernel_link・opna_module | 変異 2 つ (`undefined`・`libgcc`) の目印を表の `MOD_opna_LIBS` の行に作り直す |
-| M2b | gfx2_layer_module_inputs・v86_mouse_pack | cirrus・trident の変異 3 つは、mk の一覧が無くなるので、規則の depfile を読む行 (`-include … _imports.d`) を消す変異 1 つに作り直す。geforce の 2 つはそのまま |
+| M2b | gfx2_layer_module_inputs・v86_mouse_pack | cirrus・trident の変異 3 つは、壊す所を mk の一覧から `tools/prototypes/<部品>_imports.def` の contracts へ移す (依存の元はここの 1 か所)。geforce の 2 つはそのまま |
 
 ## 11. 未確認 (実装の段で確かめる。この設計ではリポジトリのビルドも検査も回していない)
 - §3・§4 の mk は、仮の変数と空のソースを置いた別の置き場で `make -n` を通して、選び方 (AND)・順・2 つの置き場・`LIBS` の前提・空の `LIBS` の停止・両機種の `mod_register` の形を見ただけ。実物の木では通していない。

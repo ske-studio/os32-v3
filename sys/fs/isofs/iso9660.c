@@ -22,12 +22,7 @@
 /*  内部ヘルパー                                                             */
 /* ======================================================================== */
 
-#ifdef OS32_CD_MODULE
-#include "cd_imports.h"
-#define tick_count ktime_ticks()
-#else
 extern volatile u32 tick_count;
-#endif
 
 /* CD reads use the shared Device API; diskio/FatFs and IDE/FDC stay core. */
 int iso_read_device(Device *dev, u32 lba, u32 count, void *buf)

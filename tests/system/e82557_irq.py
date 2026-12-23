@@ -14,7 +14,7 @@ FIXTURES = ROOT / "tests/support/fixtures"
 
 
 def build(config):
-    subprocess.run(["make", "build/out/lan/lan_imports.h"], check=True)
+    subprocess.run(["make", "build/out/e82557/e82557_imports.h"], check=True)
 
 
 def verify(config):
@@ -23,14 +23,15 @@ def verify(config):
         binary = Path(tmp) / "irq"
         flags = ["-DE82557_LIFETIME_TEST", "-nostdlib", "-static", "-std=gnu11", "-ffreestanding", "-fno-pie",
                  "-ffunction-sections", "-fdata-sections", "-O2", "-D__cdecl=",
-                 "-I" + str(FIXTURES / "sfs_stale_peer"), "-I.", "-Ibuild/out/lan",
+                 "-I" + str(FIXTURES / "sfs_stale_peer"), "-I.", "-Ibuild/out/e82557",
                  *include_flags(ROOT)]
         facade = Path(tmp) / "facade.o"
         subprocess.run([cross / "i386-elf-gcc", *flags, "-c",
                         FIXTURES / "sfs_stale_peer/facade.c", "-o", facade], check=True)
         names = subprocess.check_output([cross / "i386-elf-nm", "--defined-only", "-g", facade],
                                         text=True).splitlines()
-        aliases = [line.split()[-1] for line in names if line.split()[-1].startswith("e82557_")]
+        aliases = [line.split()[-1] for line in names if line.split()[-1] in {
+            "e82557_send", "e82557_get_mac", "e82557_state", "e82557_stat"}]
         subprocess.run([cross / "i386-elf-objcopy",
                         "--redefine-sym=dma_alloc=pool_dma_alloc",
                         "--redefine-sym=dma_free=pool_dma_free",

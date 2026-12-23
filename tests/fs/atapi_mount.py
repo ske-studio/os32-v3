@@ -20,7 +20,7 @@ def probe(regress=False):
     sources = [FIXTURE / "mount.c", ENTRY, "sys/dev/ata/atapi.c",
                "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
     if not regress:
-        sources += ["sys/dev/ata/cd_body.c", "sys/hal/block/dev.c", "sys/fs/vfs.c",
+        sources += ["sys/dev/ata/atapi_body.c", "sys/hal/block/dev.c", "sys/fs/vfs.c",
                     "sys/platform/pc98/boot_names.c", "sys/fs/vfs_fd.c",
                     "sys/fs/isofs/iso9660.c", "sys/fs/isofs/iso9660_media.c",
                     "sys/kern/mm/kmalloc.c"]

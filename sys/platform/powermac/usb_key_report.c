@@ -1,7 +1,7 @@
 #include "sys/hal/input/in2_int.h"
 #include "sys/hal/input/usb_input.h"
 #include "usb_platform.h"
-#include "sys/dev/usb/usb_core.h"
+#include "sys/hal/input/keymap.h"
 
 #ifdef KBOOT_USB_KEY_TRACE
 #include "port_service.h"
@@ -26,9 +26,9 @@ static void key_trace(const char *prefix, u8 src, u8 sc, u8 usage, const char *s
 void usbp_input_key_trace(u8 src, u8 usage, int down, int repeat)
 {
     if (repeat)
-        key_trace("USB REPEAT src=", src, hid_kbd_sc(usage), usage, "");
+        key_trace("USB REPEAT src=", src, hid_jp_backend.compat_sc[usage], usage, "");
     else
-        key_trace("USB KEY src=", src, hid_kbd_sc(usage), usage, down ? " down=1" : " down=0");
+        key_trace("USB KEY src=", src, hid_jp_backend.compat_sc[usage], usage, down ? " down=1" : " down=0");
 }
 #endif
 

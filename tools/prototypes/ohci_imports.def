@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "contracts": [
+    "sys/include/usb_driver_contract.h",
+    "sys/dev/usb/usb_core.h"
+  ],
+  "imports": [
+    {
+      "symbol": "usb_hc_dead",
+      "source": "sys/dev/usb/usb_core.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_cfg_cmd",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_dma_alloc",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_dma_free",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_dma_sync",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_log",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_mem_alloc",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_mem_free",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_mmio_unmap",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_udelay",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": false
+    }
+  ]
+}

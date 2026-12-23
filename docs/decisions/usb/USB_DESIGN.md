@@ -1,5 +1,7 @@
 > 出所: `~/os32-tmp/run/usb/DESIGN.final.md` (Claude 起草、codex astra のレビュー 7 回 (ユーザーが毎回論点をチェック) で確定、2026-11-09)。段の状態は票 TASK_USB が持つ。
 > 状態: **現行 (2026-11-09)** — PCI の USB ホスト (NEC uPD720101: EHCI 1 + OHCI 2) の土台の確定設計。CPU に依らない共通のコード (後で PowerPC でも使う)、FreeBSD の手順を写し、シングルタスクに置き換えた。
+> 名前の注 (2026-12-23): 手本に挙げた lan_module.c は、今の e82557_module.c と sys/net/nic_module.c・nic_irq.c に分かれた ([NIC_MODULES_DESIGN](../network/NIC_MODULES_DESIGN.md) §3)。
+> 部品の注 (2026-12-23): 部品の分け方・読む順・割り込みの結び方の正は [USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)。PC-98 は usb.mod・ohci.mod・usbkbd.mod・usbmouse.mod・xgip.mod の 5 本で、RUNNING の後に部品を返す道 (この設計の「部品の abort」) は無い。PowerMac の USB はまだ常駐。今のファイルの置き場は §10 の始めの表。
 
 # USB の土台 — 詳細設計 final (uPD720101: OHCI ×2 + EHCI ×1)
 
@@ -187,6 +189,8 @@ r5 は、失敗・取り外し・番地・再試行の扱いを**独自の状態
 ## 2. 層の図と境目
 
 (図は r1 と同じ。以下を足す)
+
+> 下の置き場・import 表は 1 本の usb.mod だった時の設計。今は §10 の始めの表。
 
 - 置き場の 3 区分:
   - **共通** (`drivers/usb/` の HCD・中核・class): `usb_platform.h`・`endian_dma.h`・`endian_le.h`・`sys/kern/kstring.h`・`drivers/usb/*.h` だけを include。
@@ -706,10 +710,24 @@ void usb_service(void)
 
 ## 9. 部品の大きさ (r1 と同じ、行だけ補う)
 
+> 下は 1 本の usb.mod だった時の見積もり。5 本に分けた後の実測は [USB_PARTS_DESIGN](USB_PARTS_DESIGN.md) の冒頭。
+
 - `usb.mod` 段 1 ≈ text 24KB (EHCI の静止を含む)、BSS ≈ 4KB。段 3 まで ≈ 42KB。上限は LAN と同じ 64KB (`docs/08_build.md`)。
 - vmkernel: `usb_resident.c`・`kbd_merge.c`・`mouse_ext.c`・`pci_mmio.c`・`pci_cfg_write8`・tick slot ≈ 3KB。MINIMAL・起動 FD には `usb.mod` を入れない。kdebug.bin は触らない。
 
 ## 10. ファイルの割り当てと受入単位 (R1-24・R1-27)
+
+今の置き場 (2026-12-23、PC-98)。[USB_PARTS_DESIGN](USB_PARTS_DESIGN.md) の段 U1〜U3 の後の姿で、その下の受入単位の表は作った時の記録。
+
+| 置き場 | ファイル |
+|---|---|
+| usb.mod (芯) | `sys/dev/usb/` の `usb_core_body.c` (`usb_module_init`)・`usb_class.c`・`usb_cfgparse.c`・`usb_detach.c`・`usb_enum.c`・`usb_explore.c`・`usb_hc_dead.c`・`usb_hub.c`・`usb_req.c`・`usb_service.c`・`usb_xfer.c`・`hid_report.c` |
+| ohci.mod | `sys/dev/usb/` の `ohci_body.c` (`ohci_module_init`・`ohci_isr`)・`ohci_dmamem.c`・`ohci_done.c`・`ohci_init.c`・`ohci_roothub.c`・`ohci_sched.c`・`ohci_unlink.c` |
+| usbkbd.mod | `sys/dev/usb/` の `usbkbd_body.c`・`hid_kbd.c`・`hid_kbd_map.c` |
+| usbmouse.mod | `sys/dev/usb/` の `usbmouse_body.c`・`hid_mouse.c` |
+| xgip.mod | `sys/dev/usb/` の `xgip_body.c`・`xgip_pad.c` |
+| 常駐、共通の形 | `sys/dev/usb/usb_parts.c` (`usb_parts_load`・`usb_parts_hc_start` と、部品が芯を呼ぶ時の渡し役)、契約 `sys/include/usb_driver_contract.h`、`sys/dev/usb/ehci_handoff.c`・`ehci_quiesce.c`、`sys/hal/input/usb_input.c` |
+| 常駐、PC-98 の口 | `sys/platform/pc98/` の `usb_load.c` (`pc98_usb_boot`・`pc98_usb_load`)・`usb_resident.c` (HC を探す・IRQ・tick・DMA・遅延ログ)・`usb_module_runtime.c` (入力)・`usb_config.c`・`usb_platform.c` |
 
 段 1 は受入単位 1A〜1E。**1A (型と API) を設計レビューで固定してから** 1B〜1D を並列に出す。
 

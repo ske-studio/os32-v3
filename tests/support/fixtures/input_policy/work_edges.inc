@@ -130,7 +130,7 @@ static int check_native(void)
     native_key(src, gen, KEY_SHIFT, 0);
     km_policy_read_install(0);
     tick(2, milliseconds + 30);
-    u8 sc = hid_kbd_sc(6);
+    u8 sc = hid_jp_backend.compat_sc[6];
     u32 old = input_key_release_gen(sc);
     if (native_key(src, gen, sc, 1) || take() != 'c') return 68;
     idle_work_run();

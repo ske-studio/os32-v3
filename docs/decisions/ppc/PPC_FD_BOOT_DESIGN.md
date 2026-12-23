@@ -66,7 +66,7 @@ PM の解釈:
 |入口|IPL → LOADER.BIN|OF が LOADER.ELF のみ取得。|
 |カーネル|FAT12 の VMKRNL.LZ4|ローダが同じディレクトリの PPCKERN.ELF を取得。最小構成で既存 root_pair 形式に仕上げる。|
 |自立する root|BOOT＋MINIMAL から fd.exclude を除き fd.only を追加（mkpkg --fd-args）|第2像の小型 ISO にシェル、ver/ls、起動設定、ISO9660、GMAC、SFS/link、rshell/reboot の依存を同梱またはカーネルにリンク。起動後の FD 読出しを埋込み root が代替し、物理 CD もホスト ISO も無しで / が成立する。|
-|仮想 CD|FD 専用 netcd.cfg → lan.mod → cd0|最小 root の設定で alias=install を選び、常駐 SFS と netcd を登録。Host Agent／QEMU の link 用 SfsLink に install=<ISO> を設定し、 mount /cd0 cd0 iso9660。|
+|仮想 CD|FD 専用 netcd.cfg → lan.mod (今は e82557.mod か lgy98.mod。netcd は常駐) → cd0|最小 root の設定で alias=install を選び、常駐 SFS と netcd を登録。Host Agent／QEMU の link 用 SfsLink に install=<ISO> を設定し、 mount /cd0 cd0 iso9660。|
 |導入・残りの部品|FD の cdinst が CD のパッケージを使用|cdinst と必要な読取・導入コマンドは最小側へ。大きな辞書、追加モジュール・製品 root は仮想 CD から HDD に入れる（目的地の段）。初期 / を使用中に差し替えない。|
 
 - CD/HDD：OF open → seek(hi=0, lo=offset) → read の短い正値を累積 → close。要求完了前の 0、負値、過大応答は失敗。HDD は既存の PRODUCT.ELF と区画検証を使用。

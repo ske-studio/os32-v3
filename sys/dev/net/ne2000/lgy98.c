@@ -1,6 +1,3 @@
-#include "tick.h"
-#include "tick_order.h"
-_Static_assert(PC98_TICK_COUNT <= TICK_SLOT_COUNT, "PC98 tick slots exceed table");
 /* ======================================================================== */
 /*  LGY98.C — メルコ LGY-98 (NE2000 互換 C バス LAN) の OS32 接続             */
 /*                                                                          */
@@ -13,15 +10,12 @@ _Static_assert(PC98_TICK_COUNT <= TICK_SLOT_COUNT, "PC98 tick slots exceed table
 
 #include "lgy98.h"
 #include "ne2000.h"
-#include "../../char/np2sysp.h"
-#include "config.h"
+#include "sys/kern/io_work.h"
+#include "sys/kern/io_policy.h"
 #include "kprintf.h"
-#include "irq.h"       /* irq_register / IRQ_F_SHARED (票 TASK_HAL_WIRING §1-1) */
-#include "io.h"
+#include "irq.h"
 #include "kstring.h"
-#include "link.h"
 #include "sys/net/nic.h"
-#include "os32/os32_kapi_shared.h"
 
 #define LGY_MAC_HEX_DIGITS    2
 #define LGY_MAC_TEXT_STRIDE   (LGY_MAC_HEX_DIGITS + 1)
@@ -66,8 +60,10 @@ static void print_mac(const u8 *mac)
     kprintf(KLOG_ATTR, "%s", buf);
 }
 
-int lgy98_attach(unsigned int base, unsigned int irq, unsigned int flags)
+int lgy98_attach(struct nic_slot *host, const void *where)
 {
+    const struct Lgy98Where *w = where;
+    unsigned base = w->base, irq = w->irq, flags = w->flags;
     struct ne2k_config cfg;
     struct ne2k_stats st;
     u8 mac[ETH_ALEN];
@@ -76,15 +72,13 @@ int lgy98_attach(unsigned int base, unsigned int irq, unsigned int flags)
     rc = lgy98_validate_base(base);
     if (rc) {
         kprintf(ATTR_YELLOW, "[lgy98] invalid base 0x%x (0x00D0 + n*0x1000, n=0..7)\n", base);
-        return rc;
+        return NIC_NONE;
     }
     rc = lgy98_validate_irq(irq);
     if (rc) {
         kprintf(ATTR_YELLOW, "[lgy98] irq %d not usable (3/5/6 only; 12 is reserved)\n", (int)irq);
-        return rc;
+        return NIC_NONE;
     }
-
-    if (tick_register(PC98_TICK_LGY98, lgy98_tick) != 0) return NE2K_ERR_IO;
 
     cfg.reg_base       = (u16)(base + LGY98_OFS_REGS);
     cfg.data_port      = (u16)(base + LGY98_OFS_DATA);
@@ -95,24 +89,15 @@ int lgy98_attach(unsigned int base, unsigned int irq, unsigned int flags)
     cfg.flags          = 0;
     /* NP21/W の受信ヘッダ count は FCS を含まない (PLAN.md §8)。実カードは
      * DP8390D の定義どおり含む前提で、M0 の実機確認項目。 */
-    if (np2_detect()) cfg.flags |= NE2K_CFG_RX_COUNT_NO_FCS;
+    if (w->np2) cfg.flags |= NE2K_CFG_RX_COUNT_NO_FCS;
     if (flags & LGY98_FLAG_DIAG) cfg.flags |= NE2K_CFG_DIAG_RAM | NE2K_CFG_DIAG_DMA;
     if (flags & LGY98_FLAG_LOOPBACK) cfg.flags |= NE2K_CFG_LOOPBACK;
     lgy98_reflect_on = 0;
 
     rc = ne2k_init(&cfg);
-    if (rc) {
-        kprintf(ATTR_YELLOW, "[lgy98] init failed rc=%d (base 0x%x irq %d) -> NIC disabled\n",
-                rc, base, (int)irq);
-        return rc;
-    }
-
-    rc = irq_register(irq, ne2k_irq_shared, NULL, IRQ_F_SHARED);
-    if (rc < 0) {
-        ne2k_stop();
-        kprintf(ATTR_YELLOW, "[lgy98] irq %d registration refused rc=%d\n", (int)irq, rc);
-        return NE2K_ERR_IRQ;
-    }
+    if (rc) goto fail;
+    rc = nic_host_irq_register(host, irq, ne2k_irq_shared, IRQ_F_SHARED);
+    if (rc) goto fail;
     ne2k_irq_enable();
     ne2k_get_mac(mac);
     kprintf(KLOG_ATTR, "[lgy98] base 0x%x irq %d mac ", base, (int)irq);
@@ -124,41 +109,20 @@ int lgy98_attach(unsigned int base, unsigned int irq, unsigned int flags)
         lgy98_reflect_on = 1;
         kprintf(KLOG_ATTR, "[lgy98] reflect mode (M2 test): rx frames are sent back with MACs swapped\n");
     }
-    /* link_init と PC98_TICK_LINK は net_bind が所有する。
-     * 反射モードは RX を専有するので共有 NIC として登録しない。 */
-    if (!(flags & LGY98_FLAG_REFLECT)) {
-        rc = net_adapter_register_named("lgy98", 2, &net_lgy98_adapter, 0);
-        if (rc) {
-            kprintf(ATTR_YELLOW, "[lgy98] adapter registration failed rc=%d\n", rc);
-            ne2k_stop();
-            irq_unregister(irq, ne2k_irq_shared, NULL);
-            return NE2K_ERR_IO;
-        }
-        rc = net_start(NET_NIC_AUTO, NULL);
-        /* lan.mod starts earlier; BUSY preserves the preferred 82557. */
-        if (rc && rc != OS32_ERR_BUSY) {
-            kprintf(ATTR_YELLOW, "[lgy98] shared NIC start failed rc=%d\n", rc);
-            ne2k_stop();
-            irq_unregister(irq, ne2k_irq_shared, NULL);
-            return NE2K_ERR_IO;
-        }
-    }
     if (flags & LGY98_FLAG_DIAG) {
         ne2k_get_stats(&st);
         kprintf(st.diag_ram_errors || st.diag_dma_errors ? ATTR_YELLOW : KLOG_ATTR,
                 "[lgy98] diag: ram errors %d, dma errors %d, rdc timeouts %d\n",
                 (int)st.diag_ram_errors, (int)st.diag_dma_errors, (int)st.rdc_timeout);
     }
-    return NE2K_OK;
-}
+    return NIC_UP;
 
-int lgy98_init(void)
-{
-#if CONFIG_LGY98_BASE == 0
-    return 0;                       /* 未設定 = 無効 (既定) */
-#else
-    return lgy98_attach(CONFIG_LGY98_BASE, CONFIG_LGY98_IRQ, CONFIG_LGY98_FLAGS);
-#endif
+fail:
+    ne2k_stop();
+    io_unregister(IO_SVC_NE2K_BH);
+    kprintf(ATTR_YELLOW, "[lgy98] init failed rc=%d (base 0x%x irq %d) -> NIC disabled\n",
+            rc, base, (int)irq);
+    return NIC_NONE;
 }
 
 void lgy98_tick(void)

@@ -2,7 +2,7 @@
 #include "kernel_tick.h"   /* tick_count */
 #include "e82557.h"
 #include "sys/kern/io_work.h"
-#include "lan_module.h"
+#include "e82557_module.h"
 #include "sys/net/nic.h"
 #include "../../pci/pci_bind.h"
 #include "e82557_eeprom.h"
@@ -21,8 +21,8 @@
 #ifdef OS32_LAN_MODULE
 #include "ktime_contract.h"
 #define tick_count (ktime_ticks())
-#define dma_alloc lan_module_dma_alloc
-#define dma_free lan_module_dma_free
+#define dma_alloc e82557_dma_alloc
+#define dma_free e82557_dma_free
 #endif
 
 enum issue_result { ISSUE_OK, ISSUE_TIMEOUT };
@@ -52,7 +52,7 @@ static void nic_trace(u32 stage)
 {
     /* Normal boot context only: the module performs VFS I/O. */
 #ifdef OS32_LAN_MODULE
-    lan_module_trace(stage);
+    e82557_trace(stage);
 #else
     if (kdebug.ops.nic_trace) kdebug.ops.nic_trace(stage);
 #endif

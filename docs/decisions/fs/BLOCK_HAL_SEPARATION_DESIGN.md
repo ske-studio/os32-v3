@@ -1,5 +1,7 @@
 # 記憶装置 HAL の分離　第一波 E
 
+> 名前の注 (2026-12-23): cd.mod は atapi.mod に、sys/dev/ata/cd_body.c は atapi_body.c に、cd_imports.def は atapi_imports.def になり、ISO9660 は常駐に移った ([USB_PARTS_DESIGN](../usb/USB_PARTS_DESIGN.md) の段 C1)。下は当時の名前のまま。
+
 確定 2026-12-03、往復 3 回 (sol)。ユーザー決定は案 A。ライブ IDENTIFY が成功したら従来どおり転送の幾何を更新する。
 
 - PM 判断・取り込み 2。生 CD の公開戻り値を保ち、ISO の読取りだけで提供者のエラーを変換する。Device を持つ CD・LAN の private ABI を更新し、通常版と R1 を再梱包する。旧世代は entry 前に拒否し、公開 KAPI 版は保つ。
@@ -198,7 +200,7 @@ HDPREP 4a → HAL 段2 の順を PM に推奨。vfs_umount_checked_internal の�
 4. **checked umount と HDPREP（段順の修正）。** 段 2 は基点の mountpoint 完全一致を受入条件とする。たとえば /media に lo1 を登録したら /media でその行を選ぶ。/media/ は sync 前に NOTFOUND。末尾 / を同一視して登録行を探す変更は HDPREP 4a に残す。段 2 は 4a に先行できる。
    - sys/fs/vfs.c は管理可視性・busy・root の先行判定を保ち、sync が負の時だけ dev_find(mounts[i].dev_name) で対象を引く。dev.h の既存命令列末尾に DEV_BLOCK_BACKING_STALE を追加。ioctl(dev, DEV_BLOCK_BACKING_STALE, NULL) が厳密に 1 の時だけ既存の警告・FD 無効化・破棄へ進む。0、未登録、操作なし、照会失敗では元の sync 値を返し mount を保持する。
    - sys/dev/block/loop_dev.c は self->priv のスロットの現 backing FD を vfs_fd_is_stale で照会する。未接続で失効扱いにしない。他命令は未対応を返す。loop_dev_get_fd は PC-98 の v86_bios_fdd_read.inc に現利用者があり、契約と実体を残す。
-5. **部品の世代（PM 決定）。** CD と LAN の private ABI を更新する。lan.mod 内の sys/dev/block/netcd.c も静的 Device を resident に登録する。tools/prototypes/lan_imports.def の contracts に sys/hal/block/dev.h を加える。build/lan-module.mk の依存と import 個別の source は既にあり、これだけでは構造体本文はハッシュされない。
+5. **部品の世代（PM 決定）。** (当時の形。今は netcd.c は常駐、LAN の部品は e82557.mod と lgy98.mod。) CD と LAN の private ABI を更新する。lan.mod 内の sys/dev/block/netcd.c も静的 Device を resident に登録する。tools/prototypes/lan_imports.def の contracts に sys/hal/block/dev.h を加える。build/lan-module.mk の依存と import 個別の source は既にあり、これだけでは構造体本文はハッシュされない。
    - cd_imports.def は既に dev.h を含む。既存の gen_sqlite_imports.py と build/{cd,lan}-module.mk で各 import metadata と resident の期待値を再生成し、各部品の新ハッシュを段 1 の同部品と比較する。通常・R1 それぞれの vmkernel で CD/LAN を梱包する。公開 KAPI の版・型・番号・戻り値は維持する。PowerMac の組込み CD・netcd は同じ Device 宣言で再リンクする。
 
 ### n-1b　実装段の検査と担当

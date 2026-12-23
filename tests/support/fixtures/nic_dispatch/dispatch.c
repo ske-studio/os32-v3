@@ -7,7 +7,7 @@
 #include "sys/dev/net/gem/gem.h"
 #include "sys/dev/net/ne2000/ne2000.h"
 #include "sys/dev/net/ne2000/lgy98.h"
-#include "sys/dev/net/e82557/lan_module.h"
+#include "sys/dev/net/e82557/e82557_module.h"
 #include "io.h"
 #include "sys/platform/powermac/nic_gem.c"
 

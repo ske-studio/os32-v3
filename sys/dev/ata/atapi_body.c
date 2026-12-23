@@ -1,5 +1,4 @@
-/* ATAPI and ISO9660 are one body: no cross-module media-generation pointer. */
-#include "cd_body.h"
+#include "atapi_body.h"
 #include "atapi.h"
 #include "iso9660.h"
 #include "kprintf.h"
@@ -29,14 +28,13 @@ static Device cd_device = {
     .iso_read_error = cd_iso_read_error
 };
 
-int cd_module_init(CdModuleApi *out)
+int atapi_module_init(AtapiModuleApi *out)
 {
     AtapiCapacity cap;
-    out->fs = &iso9660_ops;
     out->device = 0;
     if (atapi_init() <= 0) {
         kprintf(KLOG_ATTR, "[cd] no ATAPI drive; root retained\n");
-        return 0;
+        return -1;
     }
     int rc = atapi_read_capacity(&cap);
     /* Keep the driver's spin-up/UA retries. NP21/W's empty tray reports
@@ -56,5 +54,5 @@ int cd_module_init(CdModuleApi *out)
 
 const struct {
     u32 version;
-    int (*initialize)(CdModuleApi *);
-} cd_module_ops = {CD_MODULE_OPS_VERSION, cd_module_init};
+    int (*initialize)(AtapiModuleApi *);
+} atapi_module_ops = {ATAPI_MODULE_OPS_VERSION, atapi_module_init};

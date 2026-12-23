@@ -13,8 +13,8 @@ from tools.mkmod import pair_crc
 from tools.module_schema import CONSTANTS, POLICIES
 
 OUT = Path("build/out")
-# Previous contracts: CD before physical writes, LAN before NIC S1.
-COMPONENTS = (("cd", 4, 0xD21431F7), ("lan", 9, 0xFB011436))
+# Previous contracts: CD before the ISO9660 split, LAN before NIC S1.
+COMPONENTS = (("atapi", 20, 0xCE23FA5D), ("e82557", 9, 0xFB011436))
 
 
 def build(config):
@@ -33,7 +33,7 @@ def verify(config):
             header = image[:CONSTANTS["HEADER_SIZE"]]
             abi = metadata["module_abi_gen"]
             contracts = json.loads(Path(f"tools/prototypes/{name}_imports.def").read_text())["contracts"]
-            if ("sys/hal/block/dev.h" in contracts) != (name == "cd") or abi == previous:
+            if ("sys/hal/block/dev.h" in contracts) != (name == "atapi") or abi == previous:
                 raise Failure("Device contract generation")
             fields = (module_id, len(image), abi, previous, pair, other_pair,
                       POLICIES[module_id]["ops_version"], len(metadata["imports"]))

@@ -53,7 +53,8 @@
 #include "../../kern/irq/irq.h"        /* irq_line_quarantined / irq_storm_masked (§1-1、結線表の line_state に差す) */
 #include "../../kern/mm/dma_pool.h"   /* DMA プール (同 §1-3) */
 #include "bootinfo.h"
-#include "../../dev/ata/cd_module.h"
+#include "../../dev/ata/atapi_module.h"
+#include "iso9660.h"
 #include "vfs.h"
 #include "../../fs/serialfs/serialfs.h"
 
@@ -75,7 +76,7 @@
 #include "../../hal/sound/snd2_int.h"
 #include "../../dev/sound/pcm86/pcm86_module.h"
 #include "../../dev/sound/cs4231/pcm_module.h"
-#include "../../dev/net/e82557/lan_module.h"
+#include "../../dev/net/e82557/e82557_module.h"
 #include "../../dev/video/cirrus/cirrus_module.h"
 #include "../../dev/video/geforce/geforce_module.h"
 #include "../../dev/video/trident/trident_module.h"

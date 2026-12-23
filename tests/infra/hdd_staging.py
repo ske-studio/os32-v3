@@ -123,7 +123,7 @@ def verify_public_limit(folder, public, address):
     if KERNEL_MAX_BYTES != public:
         raise Failure('NHD kernel limit')
     library = folder / 'install.so'
-    subprocess.run(['gcc', '-shared', '-fPIC', '-I.', '-Isys/platform/pc98',
+    subprocess.run(['gcc', '-shared', '-fPIC', '-I.', '-Isys/include', '-Isys/platform/pc98',
                     'sys/platform/pc98/install_disk.c', 'sys/fs/pc98pt.c', '-o', library], check=True)
     check = ctypes.CDLL(str(library)).inst_check_boot_files
     raw = folder / 'core.bin'
