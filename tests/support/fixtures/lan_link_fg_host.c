@@ -167,7 +167,11 @@ static int response(int h, const u8 *body, u16 len)
     u32 status;
     CHECK(link_host_status(h, &status, 0, 1) == 0 && status == 200);
     const u8 *out;
+    /* 期待の出所: LAN_OPERATOR_DESIGN §5 (2026-12-23): the reader that takes the
+     * stream offers WINDOW to the NIC itself, before any foreground round. */
+    u32 before_window = sent;
     CHECK(link_host_read_stage(h, len, &out, 1) == OS32_ERR_AGAIN);
+    CHECK(sent == before_window + 1 && last_op == LINK_OP_WINDOW);
     enqueue(LINK_OP_DATA, 0, link_epoch, link_h[h].rid, 1, 0, body, len);
     foreground();
     CHECK(link_host_read_stage(h, len, &out, 1) == len);

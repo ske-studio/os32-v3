@@ -117,8 +117,9 @@ void sfs_link_poll(void)
         /* BYE and other one-way frames complete with an empty 200. */
         if (!length) { finish(0); return; }
         phase = HFS_READ;
-        return;
     }
+        /* Taking the stream is what makes the link send WINDOW. */
+        /* fall through */
     case HFS_READ: {
         const u8 *data;
         rc = platform_host_read_stage(handle, length - received, &data, 0);

@@ -146,14 +146,14 @@ host_agent_service.py --config FILE と host_agent.py に --root DIR、--allow-w
 |運び手|生の SFS、1 KiB の要求 4098 往復|一括転送 (32 KiB ごとの OPEN、枠は min(32, FIFO の空き))|
 |ホスト|lanfs_host が AF_PACKET を直接|host_agent ← TCP → lan_bridge ← AF_PACKET (**中継が 1 つ多い**)|
 |打ち方・時計|シリアルの rshell、lanbench の elapsed_us|同じ|
-届かない時に見る順 (縮め §2 の順の前に 0 を足す): (0) 再送・timeouts・drop、OPENED の枠数、Ra266 側の速度と全二重かどうか。0 でなければ速さの前に直す → (1) メモリまでのコピーの回数とバイト数 (測定像の bulk_probe) → (2) ホストの Python が DATA を作って出す間隔 (ノートの pcap の時刻。lan_bridge の中継と host_agent の select の待ちを分ける) → (3) 1 巡で取れる枚数と 1 巡の長さ (装置・demux・link)。
+届かない時に見る順 (縮め §2 の順の前に 0 を足す): (0) 再送・timeouts・drop、OPENED の枠数、Ra266 側の速度と全二重かどうか。0 でなければ速さの前に直す → (1) メモリまでのコピーの回数とバイト数 (測定像の bulk_probe) → (2) ホストの Python が DATA を作って出す間隔 (ノートの pcap の時刻。lan_bridge の中継と host_agent の select の待ちを分ける。host_agent は 1 周 8 枚・pread は 32 枚に 1 回) → (3) 1 巡で取れる枚数と 1 巡の長さ (装置・demux・link)。
 
 常駐では requests/resent が出ないので、再送はホストで数える。
 
 ### 往復の見積り
 
 - 生の SFS は 1 往復。SFS CALL は 3 往復 (REQUEST→ACK / WDATA→ACK+RESPONSE / WINDOW→DATA×最大 3+EOF)。
-- Ra266 の実測は生で 1 往復 平均 1.9 ms。SFS CALL は中継も通り 4〜6 ms の見込み (推測)。
+- Ra266 の実測は生で 1 往復 平均 1.9 ms。SFS CALL は中継も通り 4〜6 ms の見込み (推測)。8b の後の実測は /cd0 の 4 MiB が 41.0 秒 (1 KiB あたり 10.0 ms、1 回)。往復の数ではなく、RESPONSE の後の WINDOW が次の tick を待っていた (82557 は割り込み型で前景の一巡が回らない)。読み手が WINDOW を自分で出す形に直した (link_wire §5)。直した後の実機の値は未確認。
 - **一覧・hsync は受け入れる**: 目録つきの hsync は 260 ファイルで STAT 11・LIST 0・READ 45 (TASK_HSYNC_MANIFEST)。READ は一括転送になり、残りは 0.1 秒以下。
 - **FD のネット CD は 2〜3 倍遅い見込み** (1 KiB ずつ、約 520 → 170〜250 KB/s、推測)。PC-98 だけの変化 (PowerMac は前から SFS CALL)。Ra266 の HDD に /etc/netcd.cfg を一時的に置き、/cd0 の 4 MiB のファイルを lanbench で読む時間を、8b の前後で 1 回ずつ比べる。1.4〜1.6 倍なら各 1 回足す。
 - 悪ければの最小の直しは「WDATA を REQUEST の ACK を待たずに出す」(3 → 2 往復)。8b の後の測定で 1.5 倍を超えたら、次の候補で入れる。
