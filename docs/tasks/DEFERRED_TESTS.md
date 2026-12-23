@@ -21,7 +21,7 @@
 | (iv-b) pc98emu — NP21/W | 29: NOFPU-1・NOFPU-EMU-REST・IMGVIEW-REMOTE-CLOSE・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・T5A2-GUEST・H-7・SYNTH-IL・GUI-TERM-LIVE-FONT・FEP-MISSING-STATUS・SND2-OPNA-EXIT・SND-WSS-TICK-PROBE-SIZE・GFX2-W0-DIRECT-GUEST・GFX2-K0B-STOP-KILL・SURFACE-BUNDLE-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・SHELL-BS-UTF8・T3AB-R1・LZSS-1・PRIO-1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2・WM-DRAG-START-1 |
 | (iv-c) pc98emu — QEMU の PowerMac | 5: PPC-IN2PROB-CUI・HSYNC-SAMESIZE・KAPI-V89-PPC・PPC-USB-LAN・PPC-USB-LAN-RELEASE-DUP |
 | v3 の最終段 — 搭載メモリ量と構成ごと | 2: H-4・GFX-MODES-C480 |
-| 装置・像・道具が揃うのを待つ | 13: PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-BOOT-RH・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・PPC-GUI-TERM-SH-1・H-5・GFX2-FLIP-PUBLIC |
+| 装置・像・道具が揃うのを待つ | 14: PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-BOOT-RH・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・PPC-GUI-TERM-SH-1・H-5・GFX2-FLIP-PUBLIC・USB-HID-NONBOOT |
 | その段の前に片付ける | 6: GUI-DIRECT-APPS・PC98-FD-RAMROOT・LAN-BULK-OLD-FD・UTILS-UUDECODE・DF-NOSPC-REST・GF-PLL-TOL |
 | 揺れ・検査と道具の側 | 25: PPC-P3OVF-QEMU・PPC-USB-LANQ-DEADLINE・PPC-HWB-CMD-DEADLINE・PPC-ATA-GUEST-DEADLINE・PPC-BOOT-RETRY・FLAKY-PPC-SNDL-EXEC-1・FLAKY-B04-LIFETIME-PPC-MUT-1・FLAKY-PPC-LINK-SESSION-PAR・CI-EARLY-PPC-WEEKLY・CI-WAIT-PPC20・VERIFIED-SYMBOLS-DISK・HEADER-CHECK-NAMES・GSHELL-HOST-TEST・GFX2-D12-FIXTURE-MODEL・GFX2-K1C-P3・GF2-B4-ORACLE・PPC-BUILD-ROOT-ISO・REPRO-1・X-20・SPLASH-PROBE-1・CI-DROP-TRIBURST-1・CI-DROP-CDREAD-1・CI-DROP-GFINIT-1・CI-DROP-GF5-1・FLAKY-GUI-TERM-OPEN |
 
@@ -205,6 +205,7 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/bin/term.bin`)・mem_stat・`
 | PPC-GUI-TERM-SH-1 | PowerMac の C-GUI で gshell から /bin/term.bin を開き、sh の対話 (sh → tick → exit・再入力・入れ子の復帰) を画面とシリアルで確かめる (sh_gui_terminal.md §6) / NP21/W 依頼 364 (2026-12-19、int-1219a 21c8e6dc0) | PowerMac の C-GUI の受入像は自動の probe 専用 (gshell が guiprob を exec して終わる) で、対話で端末を開けない。今は host の fixture (input_shell_policy・prompt) で代える (PM 決定 2026-12-19) | 本線 PM: PowerMac に対話の GUI が入る時に確かめて閉じる |
 | H-5 | 実機の残り: CG 窓の WB、表示の後始末 (GRCG / EGC・68h の残り)。kernel stack の high-water は **10/16 に T3 の票 §0 の表へ転記して閉じた** (86ba40c で kstack=3,544 B、10/14 は 4,348 B)。UC 化で present が遅くならないことは閉じた | 構成持越し (実機) | CG 窓の WB と 68h の後始末は実機に読む口が無い (設計票 §8 (m) で公開の物理 read は作らない) → **読む道具が要る、T7 (V86 / 表示の段) へ渡す** |
 | GFX2-FLIP-PUBLIC | 公開 `gfx2_flip` の成功・走査面の解放・Trident v1 の modeset は、M2c-6 (gfx2_i3) と M2c-7 (gfx2prob) の後は通る試験が無い。呼び手は診断だけ | ユーザー決定 (2026-12-16) で公開 gfx2_flip (並べ替え前の283) は旧23口の対象外。R1-2 でも形を変えずレガシーとして残す | 診断以外の呼び手ができる段で GX を通した試験を足す |
+| USB-HID-NONBOOT | boot を名乗らない USB の鍵盤・マウス (鍵盤とマウスの両方の用途を 1 つの interface に持つ物を含む) の実機 | 実物が無い (ユーザー 2026-12-23「3.ない」)。選び方・入力・返却はホストの検査 input_work_hid で見ている。期待の出所は [USB_HID2_DESIGN](../decisions/usb/USB_HID2_DESIGN.md) §2。両方の用途を持つ物は鍵盤だけが動く | 該当する機器が手に入った時に、挿して入力・抜き挿しを 1 回 |
 
 ## その段の前に片付ける
 
