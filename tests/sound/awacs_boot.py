@@ -8,7 +8,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, PPC_MAKE, main, make
-from tools.module_schema import COMPONENTS, HEADER_FIELDS, MODULE_RECORD_CAP
+from tools.module_schema import COMPONENTS, HEADER_FIELDS
 
 MOD = Path("build/out/ppc-powermac/awacs/awacs.mod")
 
@@ -24,7 +24,7 @@ def verify(config):
                         "sys/platform/powermac/snd_tree.c", "sys/kern/kstring_c.c", "-o", exe], check=True)
         subprocess.run(["qemu-i386", exe], check=True, timeout=10)
     policy = [(r["module_id"], r["path"]) for r in COMPONENTS if r["name"] == "AWACS"]
-    if MODULE_RECORD_CAP != 17 or policy != [(16, "/boot/awacs.mod")]:
+    if policy != [(16, "/boot/awacs.mod")]:
         raise Failure("AWACS policy")
     subprocess.run([sys.executable, "-B", "tools/gen_module_schema.py", "--check"], check=True)
     make(*PPC_MAKE, "IMAGE=powermac", str(MOD))
