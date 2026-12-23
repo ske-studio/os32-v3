@@ -4,7 +4,7 @@
 ソース: `sys/fs/serialfs/sfs_block.c`・`sys/fs/serialfs/sfs_block.h`・`sys/fs/serialfs/sfs_proto.h` (`SFS_T_BOPEN` ほか、`SFS_BOPEN_*_OFF`・`SFS_BREAD_*`)・ホストは `tools/host_image.py` ([tools/lanfs_host](../../tools/lanfs_host.md))
 
 ホストが別名 (alias) で公開した像を、512B のセクタ単位で読む。利用者は netcd だけ ([drivers/block/netcd](../../drivers/block/netcd.md))。
-このファイルは状態を持たない (lan.mod に置く)。セッションは常駐の client ([fs/serialfs/serialfs_persistent](serialfs_persistent.md)) のもの。
+この処理はカーネルに常駐し、状態を持たない。セッションは常駐の client ([fs/serialfs/serialfs_persistent](serialfs_persistent.md)) のもの。
 
 ## 通信の形式 (SFS の既存の sid/seq/CRC の上、全部 LE、構造体で読まない)
 

@@ -589,6 +589,7 @@ OWN_CONTRACT += sys/include/ide_contract.h|common
 OWN_CONTRACT += sys/include/kbd_contract.h|common
 OWN_CONTRACT += sys/include/kcg_contract.h|common
 OWN_CONTRACT += sys/include/lan_contract.h|common
+OWN_CONTRACT += sys/include/nic_driver_contract.h|common
 OWN_CONTRACT += sys/include/loop_contract.h|common
 OWN_CONTRACT += sys/include/machcfg_contract.h|common
 OWN_CONTRACT += sys/include/pci_bind_contract.h|common

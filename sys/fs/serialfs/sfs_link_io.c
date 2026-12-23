@@ -189,7 +189,7 @@ static int sfs_link_put(void *ctx, const u8 *buf, u32 n)
 }
 const SfsIo sfs_link_io = {
     sfs_link_put, sfs_link_get, sfs_link_now, sfs_link_idle,
-    sfs_link_can_wait, sfs_link_put_until, sfs_link_cancel, 0
+    sfs_link_can_wait, sfs_link_put_until, sfs_link_cancel
 };
 
 int sfs_link_describe(void *ctx, struct SfsTransportInfo *out)

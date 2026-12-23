@@ -1,19 +1,29 @@
 #include "lan_module.h"
-#include "e82557.h" /* Device probe table; moved only in L02. */
+#include "e82557.h"
 
-int lan_module_init(LanModuleApi *out)
+static int lan_rx_state(void)
 {
-    *out = (LanModuleApi){
-        .probe = e82557_driver.probe, .send = e82557_send, .recv = e82557_recv,
-        .mac = e82557_get_mac, .state = e82557_state, .rx_free = e82557_rx_free,
-        .rx_ready = e82557_rx_ready, .loopback = e82557_loopback,
-        .stat = e82557_stat, .tick = e82557_tick,
-        .quiet = lan_module_quiet, .release = lan_module_release,
-        .adapter = &net_e82557_adapter
+    int state = e82557_state();
+    if (state == E82557_RX_WAIT) return NET_RX_FULL;
+    if (state != E82557_RUNNING) return NET_RX_DOWN;
+    return e82557_rx_ready() ? NET_RX_READY : NET_RX_STARTING;
+}
+
+static const struct E82557Ops ops = {
+    .send = e82557_send, .mac = e82557_get_mac,
+    .state = e82557_state, .stat = e82557_stat
+};
+
+int lan_module_init(struct NicDriver *out)
+{
+    *out = (struct NicDriver){
+        .name = "82557", .priority = 1,
+        .attach = e82557_attach, .tick = e82557_tick, .rx_state = lan_rx_state,
+        .adapter = &net_e82557_adapter, .dev = &ops
     };
     return 0;
 }
 const struct {
     u32 version;
-    int (*initialize)(LanModuleApi *);
+    int (*initialize)(struct NicDriver *);
 } lan_module_ops = {LAN_MODULE_OPS_VERSION, lan_module_init};

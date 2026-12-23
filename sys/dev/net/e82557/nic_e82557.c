@@ -1,4 +1,3 @@
-/* The shared NIC borrows lan.mod operations while holding a task reference. */
 #include "sys/net/nic.h"
 #include "e82557.h"
 #include "sys/dev/net/e82557/lan_module.h"
@@ -33,17 +32,17 @@ static const struct NetNicOps nic_ops = {
 static int nic_acquire(const struct NetNicOps **out)
 {
     if (!out) return OS32_ERR_INVAL;
-    if (!lan_module_session_acquire()) return OS32_ERR_NOSYS;
     int state = e82557_state();
     if (state != E82557_RUNNING && state != E82557_RX_WAIT &&
         state != E82557_RECOVER) {
-        lan_module_session_release();
         return OS32_ERR_NOSYS;
     }
     *out = &nic_ops;
     return 0;
 }
 
+static void nic_release(void) { }
+
 const struct NetAdapter net_e82557_adapter = {
-    nic_acquire, lan_module_session_release
+    nic_acquire, nic_release
 };

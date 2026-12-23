@@ -59,8 +59,6 @@ u32 net_rx_queued(u16 protocol);
 /* A resident name identifies each adapter. AUTO uses the lowest priority number. */
 enum NetNicId { NET_NIC_AUTO, NET_NIC_LIMIT = 4 };
 struct NetAdapter { int (*acquire)(const struct NetNicOps **out); void (*release)(void); };
-/* Numeric registration is an existing lan.mod import. */
-int net_adapter_register(enum NetNicId id, const struct NetAdapter *adapter);
 int net_adapter_register_named(const char *name, unsigned priority, const struct NetAdapter *adapter,
                             enum NetRxState (*rx_state)(void));
 int net_start(const char *name, const u8 peer[6]); void net_unbind(void);

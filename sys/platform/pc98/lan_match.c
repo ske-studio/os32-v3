@@ -15,7 +15,7 @@ static int pc98_lan_probe(const struct pci_dev *dev)
     return lan_module_probe(dev);
 }
 
-const struct pci_driver e82557_driver = {
+static const struct pci_driver e82557_driver = {
     sizeof(struct pci_driver), E82557_VENDOR, E82557_DEVICE,
     PCI_CLASS_NETWORK, PCI_SUB_NET_ETHERNET, "e82557", pc98_lan_probe
 };

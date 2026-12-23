@@ -67,8 +67,6 @@ int link_dispatch_fg(u32 rx_limit)
     }
     return link_result;
 }
-int lan_module_session_acquire(void) { return 1; }
-void lan_module_session_release(void) {}
 int e82557_state(void) { return E82557_RUNNING; }
 static enum NetRxState test_rx_state(void) { return NET_RX_FULL; }
 void e82557_get_mac(u8 *mac) {}
@@ -361,7 +359,7 @@ int exercise(int gem)
     if (gem && (net_adapter_register_named(PM_NET_NIC_GEM, 3, &net_gem_adapter, 0) ||
                 net_start(NET_NIC_AUTO, 0))) return 14;
     if (gem) net_unbind();
-    if (net_adapter_register(2, &net_lgy98_adapter) ||
+    if (net_adapter_register_named("lgy98", 2, &net_lgy98_adapter, 0) ||
         net_adapter_register_named("lgy98", 2, &net_lgy98_adapter, 0)) return 13;
     if (net_rx_state() != NET_RX_DOWN) return 15;
     if (net_adapter_register_named("82557", 1, &net_e82557_adapter, test_rx_state) ||

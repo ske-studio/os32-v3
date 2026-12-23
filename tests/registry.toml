@@ -990,7 +990,6 @@ expect = "期限切れで同一要求を同期で一度解放し、seq 更新で
 limits = "仮想時計と模擬 transport。装置の進行は対象外"
 gates = ["push", "main"]
 mutations = [
-    { id = "keep_expired_rx", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_client.c", old = "    if (sent && c->io->cancel)", new = "    if (0 && sent && c->io->cancel)", fail = "expired exchange left pending CALL" },
     { id = "skip_expired_cancel", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_client.c", old = "    if (sent && c->io->cancel)\n        c->io->cancel(c->ctx, c->tx, flen, deadline);\n", new = "    (void)sent;\n", fail = "expired exchange left pending CALL" }]
 
 [[check]]
@@ -5540,12 +5539,12 @@ x86_seconds = { pc98 = 9 }
 spec = { path = "docs/design/drivers/net/e82557/README.md", section = "lan_module" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/net/nic.h", "sys/include/e82557_dma_layout.h", "sys/dev/pci/pci_decode.c", "lib/dma_contract.c", "sys/kern/mm/dma_pool.h", "sys/include/memmap.h", "sys/kern/mm/dma_pool_math.c", "sys/kern/machcfg.c", "sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
+sources = ["sys/net/nic_irq.c", "sys/net/nic_module.h", "sys/include/nic_driver_contract.h", "sys/net/nic.h", "sys/include/e82557_dma_layout.h", "sys/dev/pci/pci_decode.c", "lib/dma_contract.c", "sys/kern/mm/dma_pool.h", "sys/include/memmap.h", "sys/kern/mm/dma_pool_math.c", "sys/kern/machcfg.c", "sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "常駐 IRQ が観測要因を全て ACK して前景を予約する。RUNNING の tick は SCB に触れず、RFD 返却・空読みで RNR を解決し、不良 RFD の後続・復旧後の既着を io_pump で届ける。H2 の分割境界で link・EL・再開先と空き RFD 数に応じた byte credit を確認し、実 pool と wrapper で両 DMA の巻戻し・解放・隔離を確認する"
+expect = "82557 の IRQ が観測要因を全て ACK して前景を予約する。RUNNING の tick は SCB に触れず、RFD 返却・空読みで RNR を解決し、不良 RFD の後続・復旧後の既着を io_pump で届ける。H2 の分割境界で link・EL・再開先と空き RFD 数に応じた byte credit を確認し、実 pool と wrapper で両 DMA の巻戻し・解放・隔離を確認する"
 limits = "82557 の SCB・DMA・割り込み線は模型。Ra266 のブリッジ越しの再配送と実時間は対象外"
 gates = ["push", "main"]
 mutations = [
@@ -5560,7 +5559,6 @@ mutations = [
     { id = "wrong_restart_19", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "return e82557_rfd_pa(&nic.ring, nic.rx.dev);", new = "return e82557_rfd_pa(&nic.ring, nic.rx.dev == 19 ? 0 : nic.rx.dev);", fail = "82557 IRQ contract at step 55" },
     { id = "wrong_restart_0", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "return e82557_rfd_pa(&nic.ring, nic.rx.dev);", new = "return e82557_rfd_pa(&nic.ring, nic.rx.dev == 0 ? 19 : nic.rx.dev);", fail = "82557 IRQ contract at step 56" },
     { id = "second_alloc_loses_first", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "        (void)dma_free(&nic.dma);\n        why", new = "        why", fail = "82557 IRQ contract at step 60" },
-    { id = "release_omits_second", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "dma_free(&nic.dma1) || dma_free(&nic.dma)", new = "dma_free(&nic.dma)", fail = "82557 IRQ contract at step 63" },
     { id = "quarantine_omits_first", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "(void)dma_mark_leaked(&nic.dma);", new = "(void)0;", fail = "82557 IRQ contract at step 66" },
     { id = "quarantine_omits_second", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "(void)dma_mark_leaked(&nic.dma1);", new = "(void)0;", fail = "82557 IRQ contract at step 66" },
     { id = "rollback_omits_second", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "                (void)dma_free(&nic.dma1);", new = "                (void)0;", fail = "82557 IRQ contract at step 62" },
@@ -5572,7 +5570,7 @@ mutations = [
     { id = "two_ack_passes", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "int handled = IRQ_NONE;\n    for (;;)", new = "int handled = IRQ_NONE;\n    for (unsigned i = 0; i < 2; i++)", fail = "82557 IRQ contract at step 10" },
     { id = "tick_proxy_ack", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "void e82557_tick(void)\n{", new = "void e82557_tick(void)\n{\n    if (nic.state == E82557_RUNNING) (void)e82557_irq(0, NULL);", fail = "82557 IRQ contract at step 16" },
     { id = "skip_empty_restart", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "rc = OS32_ERR_AGAIN; goto restart;", new = "rc = OS32_ERR_AGAIN; goto out;", fail = "82557 IRQ contract at step 23" },
-    { id = "no_irq_schedule", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/lan_module.c", old = "if (rc == IRQ_HANDLED) net_rx_schedule();", new = "(void)rc;", fail = "82557 IRQ contract at step 10" },
+    { id = "no_irq_schedule", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "if (handled == IRQ_HANDLED) net_rx_schedule();", new = "(void)handled;", fail = "82557 IRQ contract at step 10" },
     { id = "stale_rfd", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/e82557.c", old = "rx_scan(); free =", new = "free =", fail = "82557 IRQ contract at step 69" },
 ]
 

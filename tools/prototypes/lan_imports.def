@@ -2,20 +2,21 @@
   "schema": 1,
   "contracts": [
     "sys/include/lan_contract.h",
+    "sys/include/nic_driver_contract.h",
     "sys/include/pci_dev_contract.h",
     "sys/include/pci_bind_contract.h",
     "sys/dev/net/e82557/lan_module.h"
   ],
   "imports": [
     {
-      "symbol": "lan_module_irq_register",
-      "source": "sys/dev/net/e82557/lan_module.h",
+      "symbol": "nic_host_irq_register",
+      "source": "sys/include/nic_driver_contract.h",
       "context": "normal",
       "irq": false
     },
     {
-      "symbol": "lan_module_irq_unregister",
-      "source": "sys/dev/net/e82557/lan_module.h",
+      "symbol": "nic_host_irq_unregister",
+      "source": "sys/include/nic_driver_contract.h",
       "context": "normal",
       "irq": false
     },
@@ -100,18 +101,6 @@
     {
       "symbol": "kstrcmp",
       "source": "sys/kern/kstring.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "lan_module_session_acquire",
-      "source": "sys/include/lan_contract.h",
-      "context": "normal",
-      "irq": false
-    },
-    {
-      "symbol": "lan_module_session_release",
-      "source": "sys/include/lan_contract.h",
       "context": "normal",
       "irq": false
     },
