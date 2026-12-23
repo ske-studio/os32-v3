@@ -86,7 +86,7 @@ softfloat はビッグエンディアンのヘッダ (ppc-powermac.mk の KB_SF_
 | core・link・neg1 (root 無し) | SQLite 無し | 変えない |
 | sh・link-sh (試験の RAM root) | 静的 | root に sqlite.mod (fep.mod は既に在る)。LZ4 は 452 + 297 = 約 749 KiB。辞書が無いので SQLITE_ONLY |
 | 製品の RAM root (CD で起動) | 静的 (FEP は動かない) | 載せない → MINIMAL。PC-98 の FD (2026-11-11 から sqlite.mod 無し、docs/08_build.md「起動 FD と MINIMAL」) と同じ |
-| C-GUI の受入の root | 静的 | 載せない → MINIMAL。今 950 KiB で、+297 は上限を越えてビルドが止まる (root_pair.py の MAX_FRAME・build)。日本語の GUI の受入は HDD の製品の像で見る (段 G) |
+| C-GUI の受入の root | 静的 | 載せない → MINIMAL。今 950 KiB で、+297 は上限を越えてビルドが止まる (root_pair.py の MAX_FRAME・build)。日本語の GUI の受入は HDD の製品の像で見る (段 G)。読まれない fep.mod も載せない |
 | 救済 FD・実 CD (ppc-powermac.mk の PPC_RESCUE_FLAGS) | SQLite 無し | 変えない |
 | HDD | 静的 (PRODUCT.ELF の中) | `/boot/sqlite.mod` を MINIMAL.PKG に直に入れる (上限 128 項目の内) |
 
@@ -145,7 +145,7 @@ HDD は ext2 から約 477 KiB を 1 回読み、再配置 約 3,000 件。fep.m
 | 段 | 中身 | 読む節 | 完了条件・触る検査 | 変異 (2 本まで) |
 |---|---|---|---|---|
 | S1 | sqlite.mod を組むだけ (root にも荷物にも入れない)。製品は静的のまま | §3.1・§3.3・§3.4 | リンク後の未解決参照が 0 (import 29 本は stub で解決)、image・mem・記録の数・load_span の実測を §3.3 に照らして報告、FP の命令が部品の中だけに在る事 (objdump)、PC-98 のバイト不変。ppc_media_build・include_layers・link_layers | 生成物の持ち主の取り違え 1 本 |
-| S2 | 実装済み。切替 (§6.1 の S2 の行と §6.2 の表) | §2・§3.2・§3.5・§4・§6.1・§6.2 | ppc_media_build・ppc_boot・ppc_install_media・ppc_fd_media・ppc_fd_boot・HDD の導入。id は os32-touched-checks で引く。PC-98 のバイト不変 (build_compare で関数ごと) | (1) import の名前を 1 つ変える → 契約の照合で拒まれ `[sqlite] module rc≠0` → MINIMAL (2) `arch_kernel_fp_end` を抜く → 次の engine_run が断られ、自己試験か設定の読みで rc≠0 → MINIMAL |
+| S2 | 実装済み。切替 (§6.1 の S2 の行と §6.2 の表) | §2・§3.2・§3.5・§4・§6.1・§6.2 | ppc_media_build・ppc_boot・ppc_install_media・ppc_fd_media・ppc_fd_boot・HDD の導入。id は os32-touched-checks で引く。PC-98 のバイト不変 (build_compare で関数ごと) | (1) import の名前を 1 つ変える → 契約の照合で拒まれ `[sqlite] module rc≠0` → MINIMAL (2) `arch_kernel_fp_end` を抜く → 次の engine_run が断られ、自己試験か設定の読みで rc≠0 → public=0 でシェルまで上がる。後始末も断られて回収を確かめられないので、表示は MINIMAL_QUARANTINED (PC-98 と共通の道) |
 | S3 | 静的の枝 2 本を消す、fep.mod・ime.bin を荷物へ、文書 | §3.5・§4・§5.2 | ppc_install_media・sites.py、PC-98 は fep-core-boot と NP21/W の受入 1 回 (本線に頼む) | 無し |
 ### 6.4 受入 (S2)
 - QEMU、7455 と 7400、-icount 無しを先に。(1) HDD に導入して HDD で起動: `[sqlite] module rc=0`、`ver` に stack high-water と `services: SERVICES_READY public=1`、`ime` で変換、日本語の表示。(2) 製品の CD で起動: `[services] rollback …`・`MINIMAL public=0`、導入が通る、英語の表示、`cfg`・`ime`・recover-settings の文言を PC-98 の FD の時と見比べる。(3) HDD の /boot/sqlite.mod を消して起動: (2) と同じ 2 行、shell まで上がる。(4) sh の root に dbprob と fp_probe を入れて手で回す (実数 1 件を書いて読み戻す往復を含む)。登録検査は無い (dbq は PC-98 専用、元は userland/ppc/dbprob.c・fp_probe_main.c)。
