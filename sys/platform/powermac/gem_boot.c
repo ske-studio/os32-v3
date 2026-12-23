@@ -19,6 +19,6 @@ const struct NicDriver *gem_driver_get(struct GemWhere *where)
                     GEM_IMPORT_COUNT, gem_import_contracts, gem_export_contracts, MODULE_ID_GEM },
         .imports = gem_kexports };
     int rc = nic_module_load(&slot, &request, where);
-    kprintf(KLOG_ATTR, "[gem] module rc=%d pair=%08x\r\n", -rc, pair);
+    kprintf(KLOG_ATTR, "[gem] module rc=%d pair=%08x\n", rc, pair);
     return rc ? 0 : &slot.drv;
 }
