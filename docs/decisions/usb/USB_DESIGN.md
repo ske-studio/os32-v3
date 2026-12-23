@@ -1,7 +1,7 @@
 > 出所: `~/os32-tmp/run/usb/DESIGN.final.md` (Claude 起草、codex astra のレビュー 7 回 (ユーザーが毎回論点をチェック) で確定、2026-11-09)。段の状態は票 TASK_USB が持つ。
 > 状態: **現行 (2026-11-09)** — PCI の USB ホスト (NEC uPD720101: EHCI 1 + OHCI 2) の土台の確定設計。CPU に依らない共通のコード (後で PowerPC でも使う)、FreeBSD の手順を写し、シングルタスクに置き換えた。
 > 名前の注 (2026-12-23): 手本に挙げた lan_module.c は、今の e82557_module.c と sys/net/nic_module.c・nic_irq.c に分かれた ([NIC_MODULES_DESIGN](../network/NIC_MODULES_DESIGN.md) §3)。
-> 部品の注 (2026-12-23): 部品の分け方・読む順・割り込みの結び方の正は [USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)。PC-98 は usb.mod・ohci.mod・usbkbd.mod・usbmouse.mod・xgip.mod の 5 本で、RUNNING の後に部品を返す道 (この設計の「部品の abort」) は無い。PowerMac の USB はまだ常駐。今のファイルの置き場は §10 の始めの表。
+> 部品の注 (2026-12-23): 部品の分け方・読む順・割り込みの結び方の正は [USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)。PC-98 は usb.mod・ohci.mod・usbkbd.mod・usbmouse.mod・xgip.mod・hidpad.mod の 6 本で、RUNNING の後に部品を返す道 (この設計の「部品の abort」) は無い。PowerMac の USB はまだ常駐。今のファイルの置き場は §10 の始めの表。
 
 # USB の土台 — 詳細設計 final (uPD720101: OHCI ×2 + EHCI ×1)
 
@@ -726,6 +726,7 @@ void usb_service(void)
 | usbkbd.mod | `sys/dev/usb/` の `usbkbd_body.c`・`hid_kbd.c`・`hid_kbd_map.c` |
 | usbmouse.mod | `sys/dev/usb/` の `usbmouse_body.c`・`hid_mouse.c` |
 | xgip.mod | `sys/dev/usb/` の `xgip_body.c`・`xgip_pad.c` |
+| hidpad.mod | `sys/dev/usb/` の `hidpad_body.c`・`hid_pad.c` と、パッドの割り当ての `pad2_map.c`・`pad2_table.S` |
 | 常駐、共通の形 | `sys/dev/usb/usb_parts.c` (`usb_parts_load`・`usb_parts_hc_start` と、部品が芯を呼ぶ時の渡し役)、契約 `sys/include/usb_driver_contract.h`、`sys/dev/usb/ehci_handoff.c`・`ehci_quiesce.c`、`sys/hal/input/usb_input.c` |
 | 常駐、PC-98 の口 | `sys/platform/pc98/` の `usb_load.c` (`pc98_usb_boot`・`pc98_usb_load`)・`usb_resident.c` (HC を探す・IRQ・tick・DMA・遅延ログ)・`usb_module_runtime.c` (入力)・`usb_config.c`・`usb_platform.c` |
 

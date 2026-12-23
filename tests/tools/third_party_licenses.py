@@ -63,6 +63,9 @@ def verify(config):
                         if "The Regents of the" in owner:
                             softfloat_years.update(re.findall(r"\b20\d{2}\b", owner))
 
+    if pc98_files.get("/sys/licenses/padmap/LICENSE") != Path("assets/padmap/LICENSE"):
+        errors.append("PC-98 の配布原文に SDL_GameControllerDB の LICENSE がない")
+
     ppc_available = set()
     for machine, files, names in (("PC-98", pc98_files, NAMES[:-1]),
                                   ("PowerMac", LICENSE_FILES, ("newlib", "rust", "powermac-bsd"))):
