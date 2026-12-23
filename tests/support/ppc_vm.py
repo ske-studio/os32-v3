@@ -9,6 +9,16 @@ import subprocess
 import time
 
 
+def missing_shell_marker(output, *later):
+    """RAM root staging is released before GEM starts its initial poll window."""
+    for marker in ("KBOOT ROOT rc=0 registered=1 ", "KBOOT ROOT owner_before=",
+                   "LAN STATE state=1 link=0", "Loading /sys/shell.bin", *later):
+        if marker not in output:
+            return marker
+        output = output.split(marker, 1)[1]
+    return None
+
+
 def remaining(deadline):
     seconds = deadline - time.monotonic()
     if seconds <= 0:

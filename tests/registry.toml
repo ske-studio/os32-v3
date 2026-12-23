@@ -4910,7 +4910,7 @@ environment = "qemu-ppc"
 arch = { ppc = ["powermac", "link-sh"] }
 weekly_only = ["powermac", "link-sh"]
 needs = []
-expect = "登録順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfs、媒体待ち像での FG linkを観測"
+expect = "登録・媒体 root・LAN 開始の順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfs、媒体待ち像での FG linkを観測"
 limits = "mac99 7450、起動ごと100秒"
 gates = ["push", "main"]
 mutations = [
@@ -4920,7 +4920,7 @@ mutations = [
  { id = "late_registration", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "work_rc = idle_work_register(pm_link_service_once);", new = "\n#define pm_usb_boot(hz) do { pm_usb_boot(hz); work_rc = idle_work_register(pm_link_service_once); } while (0)", fail = "missing early registration" },
  { id = "late_lan", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (lan_started) pm_link_enable_lan();", new = "\n#define pm_link_enable_usb() do { if (lan_started) pm_link_enable_lan(); pm_link_enable_usb(); } while (0)", fail = "late LAN ownership" },
  { id = "ignore_full", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (!work_rc && dev->gmac_ready", new = "if (dev->gmac_ready", fail = "unexpected LAN start" },
- { id = "direct_before_media_root", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        if (!start_media_root(info)) return;", new = "        pm_lan_poll(ppc_read_tb64());\n        if (!start_media_root(info)) return;", fail = "direct LAN poll at waiting" },
+ { id = "direct_before_media_root", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        root_ready = start_media_root(info);", new = "        pm_lan_poll(ppc_read_tb64());\n        root_ready = start_media_root(info);", fail = "LAN before root completion" },
  { id = "direct_wait", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "for (;;) idle_wait_step();", new = "for (;;) { idle_wait_step(); pm_lan_poll(ppc_read_tb64()); }", fail = "direct LAN poll at residual" }]
 
 [[check]]

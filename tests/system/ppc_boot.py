@@ -15,7 +15,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, ppc_output, ppc_build, require
 
-from tests.support.ppc_vm import guest
+from tests.support.ppc_vm import guest, missing_shell_marker
 
 PVR = {"7400": 0x000c, "7410": 0x800c}
 DOZE, NAP, SLEEP, DPM = 0x00800000, 0x00400000, 0x00200000, 0x00100000
@@ -85,7 +85,11 @@ def missing_marker(cpu, config, output):
         raise Failure("negative boot reached READY")
     markers = {"core": [READY], "link": [READY, "LAN STATE state=5 link=1", HEAP], "neg1": [TRAP]}
     remaining = output
-    for marker in markers.get(config, ["Loading /sys/shell.bin", "\x04", HEAP]):
+    if config not in markers:
+        missing = missing_shell_marker(output, "\x04", HEAP)
+        if missing:
+            return missing
+    for marker in markers.get(config, []):
         if marker not in remaining:
             return marker
         remaining = remaining.split(marker, 1)[1]
