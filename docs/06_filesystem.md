@@ -266,7 +266,7 @@ VFSのファイルディスクリプタ (FD 0=stdin, 1=stdout) に対して、�
 
 ISO 9660 Level 1 を読み取り専用で VFS 経由で提供する。ISO9660 はカーネルに常駐し、
 CD ドライブ (ATAPI) だけが部品 `/boot/atapi.mod` (ID `ATAPI`、POST_ROOT、カーネルとの PAIR 必須) になる。
-ドライブの無い機械では部品のページを返す。ネットワーク CD は部品なしで読める。loop が受ける生の像 (.img・.bin) はフロッピーの大きさだけなので、CD の ISO は loop に付けられない。
+ドライブの無い機械では部品のページを返す。ネットワーク CD は部品なしで読める。CD の .iso は losetup で loop に読み取り専用で装着し、iso9660 でマウントできる。
 FD/HDD の root・ページ台帳の成立後、サービス設定に依存せず読み込むので、MINIMAL と
 SQLITE_ONLY でも cdinst のパッケージ読取・照合に使える。CD はインストール元であり起動媒体ではない。
 

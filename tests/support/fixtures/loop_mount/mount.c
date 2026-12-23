@@ -5,7 +5,7 @@
 #include "dev.h"
 #include "ext2.h"
 #include "ext2_medium_contract.h"
-#include "loop_contract.h"
+#include "sys/dev/block/loop_dev.h"
 #include "os32_kapi_shared.h"
 #include "platform_device.h"
 #include "kstring.h"
@@ -222,6 +222,36 @@ int probe(void)
     trace_hd = 1;
 #endif
     if (ext2_init() || ext2_format(0, 4000) || vfs_mount("/hd0", "hd0", "ext2")) return 1;
+#ifdef FLAT_PROBE
+    extern const u8 disc[DISC_SIZE];
+    static u8 image[1474560];
+    u8 sector[512], heads, spt;
+    u16 cyls, bps;
+    u32 total;
+    if (vfs_write("/hd0/disc.iso", disc, sizeof(disc)) < 0 ||
+        loop_dev_attach("/hd0/disc.iso", 0) || loop_dev_is_writable(0) ||
+        loop_dev_get_format(0) != LOOP_FMT_FLAT || vfs_register_fs(&iso9660_ops) ||
+        vfs_mount("/loop", "lo0", "iso9660") ||
+        vfs_read("/loop/NOTE.TXT", sector, sizeof(sector)) != 9 ||
+        memcmp(sector, "loop disc", 9) || vfs_umount_checked("/loop")) return 44;
+    loop_dev_detach(0);
+
+    image[1048576] = 0xa5;
+    if (vfs_write(path, image, 1048576 + 512 + 1) < 0 || loop_dev_attach(path, 0) ||
+        loop_dev_get_format(0) != LOOP_FMT_FLAT || !loop_dev_is_writable(0) ||
+        loop_dev_get_geometry(0, &cyls, &heads, &spt, &bps, &total) ||
+        cyls != 1 || heads != 64 || spt != 32 || bps != 512 || total != 2049 ||
+        loop_dev_read_lba(0, 2048, 1, sector) || sector[0] != 0xa5 ||
+        loop_dev_read_lba(0, 2049, 1, sector) >= 0) return 45;
+    loop_dev_detach(0);
+
+    if (vfs_write(path, image, sizeof(image)) < 0 || loop_dev_attach(path, 0) ||
+        loop_dev_get_format(0) != LOOP_FMT_RAW ||
+        loop_dev_get_geometry(0, &cyls, &heads, &spt, &bps, &total) ||
+        cyls != 80 || heads != 2 || spt != 18 || bps != 512 || total != 2880) return 46;
+    loop_dev_detach(0);
+    return 0;
+#endif
 #ifdef HD_TRACE
     for (unsigned i = 0; i < sizeof(payload); i++) payload[i] = (u8)i;
     if (vfs_write("/hd0/data", payload, sizeof(payload)) < 0 ||

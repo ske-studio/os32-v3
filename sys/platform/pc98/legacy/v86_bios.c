@@ -181,6 +181,10 @@ static int drive_register(const char *path, int slot)
     if (loop_dev_attach(path, slot) != 0) {
         return -1;
     }
+    if (loop_dev_get_format(slot) == LOOP_FMT_FLAT) {
+        loop_dev_detach(slot);
+        return -1;
+    }
     type = loop_dev_is_hdd(slot) ? V86_DAUA_HDD : V86_DAUA_FDD;
     unit = 0;
     for (i = 0; i < V86_DRIVE_MAX; i++) {

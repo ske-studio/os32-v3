@@ -189,7 +189,7 @@ hc_start(hc):    hc->ops = hcd.ops
 - やる事: 常駐が `vfs_register_fs(&iso9660_ops)` を `atapi_module_load` の前に呼ぶ。§5 の ATAPI の形。atapi.mod は tags [core]。
 - 消す: cd.mod、`SYS_CD_MOD`、`cd_module_abort`、`.detach`、`body_contains`、登録の参照、iso9660.c の `OS32_CD_MODULE` の枝。
 - 検査: atapi_mount・atapi_mount_regress・pc98_loop_mount (+regress)・block_module_pairs・awacs_boot・input_exec_command・netcd_read_deadline・pcm_boot_order・pcm_route・gfx2_sync_package・gfx2_gf_detach・deploy_generation・ppc_ata_guest・ppc_netcd・ppc_hdd_install_7450。変異の目印は移った先へ。
-- 終わり: ドライブの無い機械は ATAPI のページが返る。NETCD は部品なしで読める (loop は CD の ISO を受けない。生の像はフロッピーの大きさだけ、2026-12-23 に確認)。
+- 終わり: ドライブの無い機械は ATAPI のページが返る。NETCD と loop に読み取り専用で装着した CD の .iso は、ATAPI 部品なしで読める。
 
 ### U4
 - 触る: docs/decisions/usb/USB_DESIGN.md (ファイルの割り当て)・docs/05_drivers.md・docs/08_build.md・docs/design/drivers/ata/atapi.md・docs/decisions/realhw/RA266.md、スキル os32-realhw-update に cd.mod を消す時期の 1 行。検査は文書の検査と lint。

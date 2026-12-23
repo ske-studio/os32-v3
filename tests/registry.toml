@@ -4013,7 +4013,7 @@ sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", 
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "容量の列挙・出力範囲・空きの減少、ext2 と FAT の満杯時の部分書きと次の NOSPC を確認。hd0 が ext2 ルートの時だけマウント時の開始 LBA を取得できる。ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の元データ保持・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。失効後の sync 失敗は通知して umount・detach・別の像の再装着が通り、有効な FD の sync 失敗は umount を断る。FAT の大小文字別名の二重装着は BUSY"
+expect = "loop の ISO 読取り専用と内容、FLAT の末尾、既知 RAW の形状を確認。容量の列挙・出力範囲・空きの減少、ext2 と FAT の満杯時の部分書きと次の NOSPC を確認。hd0 が ext2 ルートの時だけマウント時の開始 LBA を取得できる。ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の元データ保持・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。失効後の sync 失敗は通知して umount・detach・別の像の再装着が通り、有効な FD の sync 失敗は umount を断る。FAT の大小文字別名の二重装着は BUSY"
 limits = "媒体・時計・SFS の通信相手は模型。製品シェルの入口をホストで呼び、ゲスト起動と打鍵は NP21/W の受入で確認する"
 gates = ["push", "main"]
 mutations = [
@@ -4036,6 +4036,8 @@ mutations = [
     { id = "reserve_resident_bitmaps", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = "kzalloc(sizeof(Ext2WriteWork))", new = "kzalloc(sizeof(Ext2WriteWork) + 28 * EXT2_BLOCK_SIZE)", fail = "ISO heap budget" },
     { id = "extra_hd_read", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_file_read_run.inc", old = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", new = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]); if (!ret) ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", fail = "HD request sequence" },
     { id = "reuse_loop_device", config = "pc98", when = "after_build", replace = "sys/dev/block/ext2_medium_loop.c", old = "Device *dev = &devices[slot];", new = "Device *dev = &devices[0];", fail = "low heap setup" },
+    { id = "skip_iso", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev.c", old = 'if (str_ends_with(path, ".iso")) return LOOP_FMT_FLAT;', new = 'if (0) return LOOP_FMT_FLAT;', fail = "loop ISO" },
+    { id = "flat_chs_size", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_format.inc", old = "s->total_lba = sectors;", new = "s->total_lba = s->cyls * s->heads * s->spt;", fail = "flat capacity" },
 ]
 
 [[check]]
