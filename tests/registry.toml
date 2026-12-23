@@ -19304,26 +19304,19 @@ mutations = [
 
 [[check]]
 id = "lan_bulk_host_ledger"
-spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "2. 線上形式と操作の寿命" }
+spec = { path = "docs/decisions/network/LAN_STREAM_DESIGN.md", section = "2-4 状態の表" }
 subsystem = "system"
 level = "L1"
-sources = ["tools/host_bulk.py", "tests/support/fixtures/lan_bulk_vectors.txt"]
+sources = ["tools/host_bulk.py"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "OPEN と CLOSE の再提示、部分保存、選択再送と期限を偽 I/O と時計で照合"
+expect = "H0〜H9 の再提示・許可・欠け・重複・遅延・失敗と期限を照合"
 limits = "実ファイルと link の結線は lan_bulk_agent"
 gates = ["push", "main"]
 mutations = [
-    { id = "consecutive_only", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "        if self.active:\n            return BUSY", new = "        if rid != self.high + 1 or self.active:\n            return BUSY", fail = "gap refused" },
-    { id = "release_high", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "def release(self, rid):", new = "def release(self, rid):\n        self.high = max(self.high, rid)", fail = "release advanced high" },
-    { id = "close_error", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "e.closed = CLOSED_BODY.pack(status,", new = "e.closed = CLOSED_BODY.pack(0,", fail = "close error lost" },
-    { id = "read_per_frame", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "READ_FRAMES = 32 ", new = "READ_FRAMES = 1 ", fail = "read per frame" },
-    { id = "short_write", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "data = e.frames[e.base][e.count % BLOCK:]", new = "data = e.frames[e.base]", fail = "short write lost" },
-    { id = "retry_received", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "if f not in e.received]", new = "]", fail = "wrong selective retransmit" },
-    { id = "failure_written", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "before = len(e.written)", new = "if status:\n            self._fail(e, status, failed)\n            return 0\n        before = len(e.written)", fail = "failure ACK lost written" },
-    { id = "probe_missing", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "if e.received - e.written or", new = "if (not missing and e.received - e.written) or", fail = "missing mixed-window probe" },
-    { id = "opened_rejected", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "if not self.send(OPENED, e.rid, e.reply):", new = "if not self.send(OPENED, e.rid, e.reply) and False:", fail = "DATA before OPENED admission" },
+    { id = "stream_reopen", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "if rid > self.cur:", new = "if rid >= self.cur:", fail = "TRUNC replay" },
+    { id = "stream_overgrant", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = " and limit <= self.grant", new = " and True", fail = "grant exceeded" },
 ]
 
 [[check]]
@@ -19350,24 +19343,6 @@ mutations = [
     { id = "short_grant", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "grant != expected", new = "grant > expected", fail = "bulk sender trace mismatch" },
     { id = "peer_failure_no_close", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "abort_transfer(tx, now, tx->status);", new = "tx->state = BULK_FAILED;", fail = "bulk sender trace mismatch" },
     { id = "closed_overwrites_status", config = "local", when = "after_build", replace = "sys/net/bulk_tx.c", old = "if (!tx->status) tx->status = (i32)le32_rd(msg->status);", new = "tx->status = (i32)le32_rd(msg->status);", fail = "bulk sender trace mismatch" },
-]
-
-[[check]]
-id = "lan_bulk_fs_meta"
-spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "2. 線上形式と操作の寿命" }
-subsystem = "system"
-level = "L1"
-sources = ["tools/host_fs_meta.py", "tools/host_bulk.py", "tools/serialfs_host.py", "tools/host_tree_manifest.py", "tests/support/fixtures/lan_bulk_vectors.txt"]
-environment = "python"
-arch = { host = ["local"] }
-needs = []
-expect = "一時ディレクトリで全 META kind の RESULT、ページ境界、再提示と台帳回収を照合"
-limits = "ホストの処理だけを実行。常駐 owner とリンクの統合は後段"
-gates = ["push", "main"]
-mutations = [
-    { id = "page_limit", config = "local", when = "after_build", replace = "tools/host_fs_meta.py", old = "> 1400:", new = "> 2000:", fail = "page overflow" },
-    { id = "meta_replay", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "rid, entry.reply)", new = "rid, self.meta(body))", fail = "replayed mutation" },
-    { id = "generation", config = "local", when = "after_build", replace = "tools/host_fs_meta.py", old = 'pack("<I", generation)', new = 'pack("<I", 0)', fail = "vector RESOURCE_CHECK" },
 ]
 
 [[check]]
@@ -19497,46 +19472,38 @@ mutations = [
 
 [[check]]
 id = "lan_bulk_host_io"
-spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "Cw の実装で設計者が決めたこと (2026-12-20、設計者 astra)" }
+spec = { path = "docs/decisions/network/LAN_STREAM_DESIGN.md", section = "2-4 状態の表" }
 subsystem = "system"
 level = "L1"
 sources = ["tools/host_bulk_io.py", "tools/host_bulk.py", "tools/serialfs_host.py", "tools/host_tree_manifest.py"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "worker の部分書込み、エラー、順序、close、TRUNC・ROFS・失敗 ACK・仮想目録 READ と台帳経由 4 MiB の内容・CRC を照合"
-limits = "Linux ホストの実ファイルと仮想目録。リンクの結線は段 F"
+expect = "同期 I/O の種別・許可・TRUNC・部分書込み・縮小と像の単位を実ファイルで照合"
+limits = "仮想目録と link は lan_bulk_agent"
 gates = ["push", "main"]
 mutations = [
-    { id = "cw_no_virtual", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "if stat is not None:", new = "if False:", fail = "virtual worker" },
     { id = "cw_no_trunc", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "mode |= os.O_TRUNC", new = "pass", fail = "existing file not truncated" },
     { id = "cw_no_need_write", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "self.fs._need_write(comps)", new = "pass", fail = "missing ROFS" },
     { id = "cw_short_write", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "self.fs._pwrite_all(fd, data, offset)", new = "os.pwrite(fd, data, offset)", fail = "short write lost" },
-    { id = "cw_partial_error", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "return sfs._err(exc)", new = "return 0", fail = "partial error lost" },
-    { id = "cw_skip_close", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "os.close(*args)", new = "pass", fail = "fd left open" },
-    { id = "cw_read_range", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "min(size, available)", new = "size", fail = "read range" },
-    { id = "cw_new_offset", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "if offset and self.fs.manifest._route(wire)[1] == b\"new\":", new = "if False:", fail = "virtual new offset started a job" },
-    { id = "cw_short_read", config = "local", when = "after_build", replace = "tools/host_bulk_io.py", old = "return data if len(data) == length else IO", new = "return data", fail = "short read accepted" },
 ]
 
 [[check]]
 id = "lan_bulk_agent"
-spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "欠けの補い 4: 要求番号と終端の片付け (2026-12-23)" }
+spec = { path = "docs/decisions/network/LAN_STREAM_DESIGN.md", section = "2-4 状態の表" }
 subsystem = "system"
 level = "L1"
-sources = ["tools/host_agent.py", "tools/host_bulk.py", "tools/host_bulk_io.py", "tools/host_fs_meta.py", "tools/host_sfs_link.py", "tools/serialfs_host.py", "tools/host_notify.py"]
+sources = ["tools/host_agent.py", "tools/host_bulk.py", "tools/host_bulk_io.py", "tools/host_sfs_link.py", "tools/serialfs_host.py", "tools/host_notify.py"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "実ファイルの双方向転送、再送、通常要求・通知との共存、RELEASE、世代切替と切断時の排出、SFS handle の継続と終了時の回収"
+expect = "双方向転送、目録 new の再提示、通常要求・通知との共存、世代切替と切断を照合"
 limits = "Linux の一時ディレクトリとメモリ上の Ethernet 対向。ゲストと実 NIC は範囲外"
 gates = ["push", "main"]
 mutations = [
-    { id = "disconnect_close_files", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "except ConnectionError as e:\n            agent._finish_bulk()", new = "except ConnectionError as e:\n            agent.close_files()", fail = "SFS handle lost on disconnect" },
+    { id = "disconnect_close_files", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "except ConnectionError as e:\n            agent._retire_bulk()", new = "except ConnectionError as e:\n            agent.close_files()", fail = "SFS handle lost on disconnect" },
     { id = "skip_retire", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "def _switch_to(self, c):\n        self._retire_bulk()", new = "def _switch_to(self, c):", fail = "old ledger live" },
-    { id = "release_normal_only", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "self.bulk.release(rid)", new = "pass", fail = "release ignored by bulk" },
     { id = "release_bulk_only", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "self._on_release(rid, out)", new = "pass", fail = "missing RELACK" },
-    { id = "note_transfer", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "self._on_bulk(op, rid, payload)", new = "if op == bulk.ACK:\n                self.note_rid(rid)\n            self._on_bulk(op, rid, payload)", fail = "transfer id in request ledger" },
 ]
 
 [[check]]

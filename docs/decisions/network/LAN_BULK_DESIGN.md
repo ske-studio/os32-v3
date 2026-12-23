@@ -2,6 +2,7 @@
 
 > 状態: **現行 (2026-11-14)** — 確定 (astra 起草 r0〜r2、Opus 5.5 の独立レビュー 2 回、ユーザー参加の往復、残りを PM 決定で反映)。段の状態は票 TASK_LAN_BULK が持つ。PowerMac は段 7、PC-98 は[段 8b](LAN_BULK_STAGE8_DESIGN.md)で常駐 /host の読み書きを一括転送へ切り替えた。
 > 名前の注 (2026-12-23): 本文の lan_module.c・lan_body.c・lan_module_* は当時の名前。今は e82557_module.c・e82557_body.c などで、口は [NIC_MODULES_DESIGN](NIC_MODULES_DESIGN.md) §3。
+> 一括転送は [LAN_STREAM_DESIGN](LAN_STREAM_DESIGN.md) に段階的に置き換える。
 > 出所: 往復の版は `~/os32-tmp/run/lan-bulk/` (ISSUES.r0) と `~/os32-tmp/run/lan-bulk-r1/` (DESIGN.r1・r2・final、REVIEW.r1)。Tier との口は IO_TIER_DESIGN。
 
 - 2026-11-14。設計のみ。実装・配備・実測は行わない。
