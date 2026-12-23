@@ -17332,6 +17332,22 @@ mutations = [
  { id = "reload_opna", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/opna_module.c", old = "if (module_exports(handle)) return 0;", new = "(void)handle;", fail = "module reopened" }]
 
 [[check]]
+id = "gshell_se"
+spec = { path = "docs/decisions/sound/GUI_SE_DESIGN.md", section = "3. 時計と鳴り終わり (step の中身)" }
+subsystem = "sound"
+level = "L1"
+sources = ["userland/gshell/src/se.rs", "sdk/rust/os32api/src", "tests/support/media.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "§2〜5 の起動音優先、切・BUSY の無音、段の時刻・音程・減衰とソフトの先行・入れ替え・解放を Chip の呼出し列で確認する"
+limits = "ホストの偽 Chip。機器選択・実音・GUI からの呼出しは受入で確認する"
+gates = ["push", "main"]
+mutations = [
+ { id = "gshell_se_hold", config = "pc98", when = "after_build", replace = "userland/gshell/src/se.rs", old = "if elapsed >= hold", new = "if false", fail = "hold expired" },
+ { id = "gshell_se_busy", config = "pc98", when = "after_build", replace = "userland/gshell/src/se.rs", old = "Err(_) => return", new = "Err(_) => 0", fail = "write while busy" }]
+
+[[check]]
 id = "ppc_dma_pool"
 ppc_seconds = { link-sh = 300 }
 spec = { path = "docs/design/include/memmap.md", section = "3-4. P2V / V2P への集約" }

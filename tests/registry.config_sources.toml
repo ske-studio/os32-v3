@@ -9595,6 +9595,7 @@ pc98 = [
   "userland/gshell/src/screen.rs",
   "userland/gshell/src/screenmode.rs",
   "userland/gshell/src/scroll_op.rs",
+  "userland/gshell/src/se.rs",
   "userland/gshell/src/session.rs",
   "userland/gshell/src/settings.rs",
   "userland/gshell/src/slot.rs",

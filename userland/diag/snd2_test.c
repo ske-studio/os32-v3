@@ -224,9 +224,43 @@ static int chip(KernelAPI *api, u32 dev, int leave_open)
     return leave_open ? 0 : api->snd2_chip_close(h);
 }
 
-static int parse_lead(const char *arg, u32 *lead)
+static int chipopen(KernelAPI *api, u32 dev, u32 count)
 {
-    const char *prefix = "lead=";
+    /* GUI_SE_DESIGN §5, SE_NOTICE (FM1). Measure with the shell's time. */
+#define W(r, v) { .reg = (r), .val = (v) }
+    static const SND2_RegW note[] = {
+        W(0x2d,0), W(0x30,3), W(0x34,7), W(0x38,1), W(0x3c,2),
+        W(0x40,0x28), W(0x44,0x32), W(0x48,12), W(0x4c,20),
+        W(0x50,31), W(0x54,31), W(0x58,31), W(0x5c,31),
+        W(0x60,14), W(0x64,18), W(0x68,16), W(0x6c,16),
+        W(0x70,0), W(0x74,0), W(0x78,0), W(0x7c,0),
+        W(0x80,0xf8), W(0x84,0xf8), W(0x88,0xf8), W(0x8c,0xf8),
+        W(0x90,0), W(0x94,0), W(0x98,0), W(0x9c,0),
+        W(0xb0,0x1c), W(0xb4,0xc0), W(0xa4,0x2c), W(0xa0,0x10), W(0x28,0xf0)
+    };
+#undef W
+    while (count--) {
+        u32 h;
+        int rc = api->snd2_chip_open(dev, &h);
+        if (rc) {
+            api->kprintf(7, "FAIL chipopen open\n");
+            return rc;
+        }
+        rc = api->snd2_chip_write(h, note, sizeof(note) / sizeof(note[0]));
+        const char *stage = rc < 0 ? "write" : "run";
+        if (rc >= 0) rc = api->snd2_chip_run(h);
+        int reset = api->snd2_chip_reset(h);
+        int close = api->snd2_chip_close(h);
+        if (rc < 0 || reset || close) {
+            api->kprintf(7, "FAIL chipopen %s\n", rc < 0 ? stage : reset ? "reset" : "close");
+            return rc < 0 ? rc : reset ? reset : close;
+        }
+    }
+    return 0;
+}
+
+static int parse_number(const char *arg, const char *prefix, u32 *number)
+{
     while (*prefix) {
         if (*arg++ != *prefix++) return 0;
     }
@@ -237,7 +271,7 @@ static int parse_lead(const char *arg, u32 *lead)
         if (digit > 9 || value > (0xffffffffU - digit) / 10) return 0;
         value = value * 10 + digit;
     }
-    *lead = value ? value : 1;
+    *number = value;
     return 1;
 }
 
@@ -249,9 +283,12 @@ int main(int argc, char **argv, KernelAPI *api)
     u32 lead = 3;
     u32 seconds = 30;
     int have_lead = 0, have_secs = 0;
+    int opening = !strcmp(mode, "chipopen");
+    u32 repeats = 0;
     int valid = measured || !*mode || !strcmp(mode, "exit") || !strcmp(mode, "nodev");
     for (int i = 2; valid && i < argc; ++i) {
-        if (measured && !have_lead && parse_lead(argv[i], &lead)) {
+        if (measured && !have_lead && parse_number(argv[i], "lead=", &lead)) {
+            if (!lead) lead = 1;
             have_lead = 1;
         } else if (!strcmp(mode, "wave") && !have_secs &&
                    (!strcmp(argv[i], "secs=30") || !strcmp(argv[i], "secs=60"))) {
@@ -261,8 +298,9 @@ int main(int argc, char **argv, KernelAPI *api)
             valid = 0;
         }
     }
+    if (opening) valid = argc == 3 && parse_number(argv[2], "", &repeats) && repeats;
     if (!valid) {
-        api->kprintf(7, "usage: snd2_test [exit|nodev] or wave|stall|latency|epoch [lead=N] (wave: [secs=30|secs=60])\n");
+        api->kprintf(7, "usage: snd2_test chipopen N or [exit|nodev] or wave|stall|latency|epoch [lead=N] (wave: [secs=30|secs=60])\n");
         return 1;
     }
     int leave_open = !strcmp(mode, "exit");
@@ -274,10 +312,20 @@ int main(int argc, char **argv, KernelAPI *api)
         rc = api->snd2_dev_info(i, &info);
         if (rc) break;
         api->kprintf(7, "dev=%u kind=%u %s\n", info.dev, info.kind, info.name);
+        if (opening) {
+            if (info.kind != SND2_KIND_FM || !(info.flags & SND2_DEV_SOFT_CPU)) continue;
+            rc = chipopen(api, info.dev, repeats);
+            opening = 0;
+            break;
+        }
         if (info.kind == SND2_KIND_PCM_OUT) rc = playback(api, info.dev, mode, lead, seconds);
         else if (info.kind == SND2_KIND_FM || info.kind == SND2_KIND_PSG)
             rc = chip(api, info.dev, leave_open);
         else rc = 12;
+    }
+    if (opening && !rc) {
+        api->kprintf(7, "FAIL no software FM device\n");
+        return 1;
     }
     api->kprintf(7, "snd2_test %s rc=%d\n", rc ? "FAIL" : "PASS", rc);
     return rc != 0;
