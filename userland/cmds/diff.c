@@ -6,6 +6,8 @@
 /*  簡易実装: 行ハッシュによる逐次比較方式。                                   */
 /* ======================================================================== */
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_diff.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -47,7 +49,7 @@ static int read_file(const char *path, char *buf, int buf_size)
     int fd, sz;
     fd = api->sys_open(path, KAPI_O_RDONLY);
     if (fd < 0) {
-        printf("diff: %s: No such file\n", path);
+        printf(os32_msg(M_MISSING), path);
         return -1;
     }
     sz = api->sys_read(fd, buf, buf_size - 1);
@@ -63,6 +65,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     int differences = 0;
 
     api = kapi;
+    if (kapi->sys_isatty(1)) os32_msg_bind("app:diff", kapi->mem_alloc, MSG_DIFF_BUF_BYTES);
 
     if (argc < 3) {
         printf("Usage: diff FILE1 FILE2\n");

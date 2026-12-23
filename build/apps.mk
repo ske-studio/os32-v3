@@ -19,6 +19,17 @@ APP_DEP_tar.pc98 := lib/microtar/microtar.h
 APP_CF_tar.powermac := $(APP_CF_tar.pc98)
 APP_IN_tar.powermac = $(APP_ODIR)/microtar.o
 
+APP_MSG_NAMES := man less more hexdump wc grep diff df stat tar sort tee touch tail head
+define APP_MESSAGES
+APP_CF_$(1).pc98 += -Ibuild/out/gen/i18n
+APP_GRP_$(1).pc98 += $$(LIBMSG_OBJ)
+APP_DEP_$(1).pc98 = $(APP_DEP_$(1).pc98) $$(MSG_HEADERS) userland/lib/msg/os32_msg.h
+APP_CF_$(1).powermac += -Ibuild/out/gen/i18n
+APP_IN_$(1).powermac += $$(PPC_MSG_OBJ)
+APP_DEP_$(1).powermac = $$(MSG_HEADERS) userland/lib/msg/os32_msg.h
+endef
+$(foreach n,$(APP_MSG_NAMES),$(eval $(call APP_MESSAGES,$(n))))
+
 APP_CF_lz4.pc98 := -Ilib -Isys/kern
 APP_IN_lz4.pc98 := lib/lz4_prog.o
 APP_CF_lz4.powermac := -Ilib -Isys/include -O0

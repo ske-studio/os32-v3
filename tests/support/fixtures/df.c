@@ -2,6 +2,10 @@
 #include "userland/cmds/df.c"
 #undef main
 
+static int redirected(int fd) { return 0; }
+void os32_msg_bind(const char *scope, void *(*alloc)(unsigned long), unsigned long cap) {}
+const char *os32_msg(unsigned long id, const char *en) { return en; }
+
 static int lookup(const char *path, OS32_Stat *st)
 {
     return strcmp(path, "/file") ? OS32_ERR_NOTFOUND : 0;
@@ -27,6 +31,6 @@ static int info(const char *path, u32 index, OS32_FsInfo *out, u32 size)
 
 int main(int argc, char **argv)
 {
-    KernelAPI mock = {.sys_stat = lookup, .sys_fs_info = info};
+    KernelAPI mock = {.sys_isatty = redirected, .sys_stat = lookup, .sys_fs_info = info};
     return df_main(argc, argv, &mock);
 }

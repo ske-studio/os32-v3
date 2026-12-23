@@ -5,6 +5,8 @@
 /*  stdin またはファイルから全行を読み込み、ソートして出力する。                 */
 /* ======================================================================== */
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_sort.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -94,6 +96,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     int has_file = 0;
 
     api = kapi;
+    if (kapi->sys_isatty(1)) os32_msg_bind("app:sort", kapi->mem_alloc, MSG_SORT_BUF_BYTES);
 
     /* 引数なし: Usage表示して終了 (stdinブロック防止) */
     if (argc < 2) {
@@ -110,7 +113,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
                 case 'r': opt_reverse = 1; break;
                 case 'n': opt_numeric = 1; break;
                 default:
-                    printf("sort: unknown option '-%c'\n", argv[i][j]);
+                    printf(os32_msg(M_OPTION), argv[i][j]);
                     return 1;
                 }
             }
@@ -122,7 +125,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
         if (argv[i][0] != '-') {
             int fd = api->sys_open(argv[i], KAPI_O_RDONLY);
             if (fd < 0) {
-                printf("sort: %s: No such file\n", argv[i]);
+                printf(os32_msg(M_MISSING), argv[i]);
                 return 1;
             }
             sz = api->sys_read(fd, buf, BUF_SIZE - 1);

@@ -3,6 +3,8 @@
  * OS32 supplies mount entries and block counts through sys_fs_info.
  * Use one display unit per row and accept an optional existing path. */
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_df.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -56,13 +58,14 @@ static void mnt_show(const OS32_FsInfo *fs, int k)
 
 static int failure(const char *path, int rc)
 {
-    if (rc == OS32_ERR_NOMOUNT) printf("df: %s: not mounted\n", path);
-    else printf("df: %s: error %d\n", path ? path : "mounts", rc);
+    if (rc == OS32_ERR_NOMOUNT) printf(os32_msg(M_UNMOUNTED), path);
+    else printf("df: %s: %s %d\n", path ? path : "mounts", os32_msg(M_ERROR), rc);
     return 1;
 }
 
 int main(int argc, char **argv, KernelAPI *api)
 {
+    if (api->sys_isatty(1)) os32_msg_bind("app:df", api->mem_alloc, MSG_DF_BUF_BYTES);
     OS32_FsInfo fs;
     OS32_Stat st;
     int k = argc > 1 && !strcmp(argv[1], "-k");
@@ -74,7 +77,7 @@ int main(int argc, char **argv, KernelAPI *api)
     if (path) {
         int rc = api->sys_stat(path, &st);
         if (rc == OS32_ERR_NOTFOUND) {
-            printf("df: %s: No such file or directory\n", path);
+            printf(os32_msg(M_MISSING), path);
             return 1;
         }
         if (rc < 0) return failure(path, rc);

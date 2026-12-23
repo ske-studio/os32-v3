@@ -19814,7 +19814,7 @@ ppc_seconds = { core = 2 }
 spec = { path = "docs/manpages/df.1", section = "DESCRIPTION" }
 subsystem = "system"
 level = "L2"
-sources = ["userland/cmds/df.c", "sdk/include/os32", "tests/support/fixtures/df.c"]
+sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/lib/msg/os32_msg.h", "userland/cmds/df.c", "sdk/include/os32", "tests/support/fixtures/df.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core"] }
 needs = []

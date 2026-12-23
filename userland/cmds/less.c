@@ -12,6 +12,8 @@
 /*    q/ESC: 終了                                                            */
 /* ======================================================================== */
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_less.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -135,9 +137,9 @@ static void show_status(void)
 
     if (at_end) {
         if (search_active) {
-            api->kprintf(ATTR_MAGENTA, "(END) [/%s]", search_pattern);
+            api->kprintf(ATTR_MAGENTA, os32_msg(M_END_SEARCH), search_pattern);
         } else {
-            api->kprintf(ATTR_MAGENTA, "%s", "(END)");
+            api->kprintf(ATTR_MAGENTA, "%s", os32_msg(M_PAGER_END));
         }
     } else if (filename) {
         if (search_active) {
@@ -321,6 +323,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     int ch;
 
     api = kapi;
+    if (kapi->sys_isatty(1)) os32_msg_bind("app:less", kapi->mem_alloc, MSG_LESS_BUF_BYTES);
 
     /* コンソールサイズ取得 */
     api->console_get_size(&con_w, &con_h);
@@ -332,7 +335,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
         /* ファイルから読み込み */
         int fd = api->sys_open(argv[1], KAPI_O_RDONLY);
         if (fd < 0) {
-            printf("less: %s: No such file\n", argv[1]);
+            printf(os32_msg(M_MISSING), argv[1]);
             return 1;
         }
         filename = argv[1];
@@ -419,7 +422,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
                 if (found >= 0) {
                     scroll_to_line(found);
                 } else {
-                    api->kprintf(ATTR_RED, "%s", " Pattern not found");
+                    api->kprintf(ATTR_RED, "%s", os32_msg(M_MISSING_PATTERN));
                     wait_key();
                     redraw();
                 }
@@ -434,7 +437,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
                     scroll_to_line(found);
                 } else {
                     clear_status();
-                    api->kprintf(ATTR_RED, "%s", "Pattern not found (bottom)");
+                    api->kprintf(ATTR_RED, "%s", os32_msg(M_BOTTOM));
                     wait_key();
                     redraw();
                 }
@@ -450,7 +453,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
                     scroll_to_line(found);
                 } else {
                     clear_status();
-                    api->kprintf(ATTR_RED, "%s", "Pattern not found (top)");
+                    api->kprintf(ATTR_RED, "%s", os32_msg(M_TOP));
                     wait_key();
                     redraw();
                 }

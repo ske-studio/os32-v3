@@ -5,6 +5,8 @@
 /*  stdin からも読み取り可能 (パイプ対応)                                     */
 /* ======================================================================== */
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_head.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,7 +29,7 @@ static void head_file(const char *path, int max_lines)
 
     fd = api->sys_open(path, KAPI_O_RDONLY);
     if (fd < 0) {
-        printf("head: %s: No such file\n", path);
+        printf(os32_msg(M_MISSING), path);
         return;
     }
     sz = api->sys_read(fd, buf, sizeof(buf));
@@ -48,6 +50,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     int max_lines = 10;
     int i, file_start = 1;
     api = kapi;
+    if (kapi->sys_isatty(1)) os32_msg_bind("app:head", kapi->mem_alloc, MSG_HEAD_BUF_BYTES);
 
     /* オプション解析 */
     for (i = 1; i < argc; i++) {

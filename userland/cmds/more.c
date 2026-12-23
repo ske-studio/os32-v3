@@ -9,6 +9,8 @@
 /*    /: 検索 (前方)        n: 次の検索結果   q/ESC: 終了                    */
 /* ======================================================================== */
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_more.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -78,9 +80,9 @@ static void show_prompt(int current_line, int total_lines)
         pct = 100;
     }
     if (search_active) {
-        api->kprintf(ATTR_MAGENTA, "--More-- (%d%%) [/%s]", pct, search_pattern);
+        api->kprintf(ATTR_MAGENTA, "%s (%d%%) [/%s]", os32_msg(M_MORE), pct, search_pattern);
     } else {
-        api->kprintf(ATTR_MAGENTA, "--More-- (%d%%)", pct);
+        api->kprintf(ATTR_MAGENTA, "%s (%d%%)", os32_msg(M_MORE), pct);
     }
 }
 
@@ -185,6 +187,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     int ch;
 
     api = kapi;
+    if (kapi->sys_isatty(1)) os32_msg_bind("app:more", kapi->mem_alloc, MSG_MORE_BUF_BYTES);
 
     /* コンソールサイズ取得 */
     api->console_get_size(&con_w, &con_h);
@@ -196,7 +199,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
         /* ファイルから読み込み */
         int fd = api->sys_open(argv[1], KAPI_O_RDONLY);
         if (fd < 0) {
-            printf("more: %s: No such file\n", argv[1]);
+            printf(os32_msg(M_MISSING), argv[1]);
             return 1;
         }
         /* ループで読み切り */
@@ -287,7 +290,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
                     current_line += page_lines;
                     if (current_line > line_count) current_line = line_count;
                 } else {
-                    api->kprintf(ATTR_RED, "%s", "Pattern not found");
+                    api->kprintf(ATTR_RED, "%s", os32_msg(M_MISSING_PATTERN));
                     ch = wait_key();
                     clear_prompt();
                 }
@@ -302,7 +305,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
                     current_line += page_lines;
                     if (current_line > line_count) current_line = line_count;
                 } else {
-                    api->kprintf(ATTR_RED, "%s", "Pattern not found");
+                    api->kprintf(ATTR_RED, "%s", os32_msg(M_MISSING_PATTERN));
                     ch = wait_key();
                     clear_prompt();
                 }
@@ -312,7 +315,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     }
 
     /* ファイル末尾: (END) を表示して q を待つ */
-    api->kprintf(ATTR_MAGENTA, "%s", "(END)");
+    api->kprintf(ATTR_MAGENTA, "%s", os32_msg(M_PAGER_END));
     while (1) {
         ch = wait_key();
         if (ch == 'q' || ch == 'Q' || ch == 0x1B) break;

@@ -18,6 +18,8 @@
 /* ======================================================================== */
 
 #ifdef HOST_TEST
+#include "msg_tar.h"
+static const char *os32_msg(unsigned long id, const char *en) { (void)id; return en; }
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -31,6 +33,8 @@
 #define TAR_PATH_MAX       256
 #else
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_tar.h"
 #include "ls.h"
 #include <stdio.h>
 #include <string.h>
@@ -80,6 +84,7 @@ int main(int argc, char **argv
 
 #ifndef HOST_TEST
     g_api = kapi;
+    if (kapi->sys_isatty(1)) os32_msg_bind("app:tar", kapi->mem_alloc, MSG_TAR_BUF_BYTES);
 #endif
 
     if (argc < 3) {
@@ -446,7 +451,7 @@ static int add_file(const char *path, const char *name, unsigned long size)
     }
     fd = io_open_read(path);
     if (fd < 0) {
-        err_path(path, "cannot open");
+        err_path(path, os32_msg(M_OPEN));
         return -1;
     }
     while (left > 0) {
@@ -455,7 +460,7 @@ static int add_file(const char *path, const char *name, unsigned long size)
         int n = io_read(fd, g_chunk, want);
         if (n <= 0 || (unsigned)n != want) {
             io_close(fd);
-            err_path(path, "read error");
+            err_path(path, os32_msg(M_READ));
             return -1;
         }
         err = mtar_write_data(&g_tar, g_chunk, want);
@@ -480,17 +485,17 @@ static int add_path(const char *path, int depth)
     int rc = 0;
 
     if (io_stat(path, &size, &type) != 0) {
-        err_path(path, "No such file or directory");
+        err_path(path, os32_msg(M_MISSING_PATH));
         return -1;
     }
 
     name = archive_name(path);
     if (name[0] == '\0') {
-        err_path(path, "empty name in archive");
+        err_path(path, os32_msg(M_EMPTY));
         return -1;
     }
     if ((int)strlen(name) > TAR_NAME_MAX) {
-        err_path(path, "name too long for ustar (max 99 bytes)");
+        err_path(path, os32_msg(M_USTAR));
         return -1;
     }
 
@@ -505,7 +510,7 @@ static int add_path(const char *path, int depth)
         return -1;
     }
     if (depth >= TAR_MAX_DEPTH) {
-        err_path(path, "directory nesting too deep");
+        err_path(path, os32_msg(M_DEPTH));
         return -1;
     }
 
@@ -520,7 +525,7 @@ static int add_path(const char *path, int depth)
     os32_ls(path, collect_cb, 0);
 #endif
     if (g_collect_overflow) {
-        err_path(path, "too many entries");
+        err_path(path, os32_msg(M_ENTRIES));
         g_pool_used = mark_pool;
         g_ent_count = mark_ent;
         return -1;
@@ -530,7 +535,7 @@ static int add_path(const char *path, int depth)
     for (i = first; i < count; i++) {
         char child[TAR_PATH_MAX];
         if (path_join(child, (int)sizeof(child), path, &g_pool[g_ent_off[i]]) < 0) {
-            err_path(path, "path too long");
+            err_path(path, os32_msg(M_PATH));
             rc = -1;
             continue;
         }
@@ -550,7 +555,7 @@ static int cmd_create(const char *archive, int argc, char **argv, int first)
 
     g_fd = io_open_write(archive);
     if (g_fd < 0) {
-        err_path(archive, "cannot create");
+        err_path(archive, os32_msg(M_CREATE));
         return TAR_EXIT_FAIL;
     }
     mt_bind(&g_tar);
@@ -578,7 +583,7 @@ static int open_archive_for_read(const char *archive, mtar_t *tar)
 {
     g_fd = io_open_read(archive);
     if (g_fd < 0) {
-        err_path(archive, "No such file or directory");
+        err_path(archive, os32_msg(M_MISSING_PATH));
         return -1;
     }
     mt_bind(tar);
@@ -594,7 +599,7 @@ static int extract_one(const mtar_header_t *h, const char *destdir)
     unsigned long left;
 
     if (str_copy(name, (int)sizeof(name), h->name) < 0) {
-        err_path(h->name, "name too long");
+        err_path(h->name, os32_msg(M_NAME));
         return -1;
     }
     is_dir = (h->type == MTAR_TDIR);
@@ -609,19 +614,19 @@ static int extract_one(const mtar_header_t *h, const char *destdir)
             if (p[0] == '.' && p[1] == '.' &&
                 (p[2] == '/' || p[2] == '\0') &&
                 (p == name || p[-1] == '/')) {
-                err_path(name, "unsafe path");
+                err_path(name, os32_msg(M_UNSAFE));
                 return -1;
             }
             p++;
         }
     }
     if (name[0] == '/') {
-        err_path(name, "unsafe path");
+        err_path(name, os32_msg(M_UNSAFE));
         return -1;
     }
 
     if (path_join(dest, (int)sizeof(dest), destdir, name) < 0) {
-        err_path(name, "path too long");
+        err_path(name, os32_msg(M_PATH));
         return -1;
     }
 
@@ -630,14 +635,14 @@ static int extract_one(const mtar_header_t *h, const char *destdir)
         return 0;
     }
     if (h->type != MTAR_TREG && h->type != '\0') {
-        err_path(name, "unsupported entry type");
+        err_path(name, os32_msg(M_TYPE));
         return -1;
     }
 
     mkdir_parents(dest, 0);
     fd = io_open_write(dest);
     if (fd < 0) {
-        err_path(dest, "cannot create");
+        err_path(dest, os32_msg(M_CREATE));
         return -1;
     }
     left = h->size;
@@ -654,7 +659,7 @@ static int extract_one(const mtar_header_t *h, const char *destdir)
         n = io_write(fd, g_chunk, want);
         if (n < 0 || (unsigned)n != want) {
             io_close(fd);
-            err_path(dest, "write error");
+            err_path(dest, os32_msg(M_WRITE));
             return -1;
         }
         left -= want;

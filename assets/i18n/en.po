@@ -2139,3 +2139,268 @@ msgstr "this device has fixed modes"
 msgctxt "app:gshell"
 msgid "screen_missing"
 msgstr "Saved mode unavailable. Using the default."
+
+#. max-cols: 80
+msgctxt "app:man"
+msgid "pages"
+msgstr "\nAvailable manual pages:\n\n"
+
+#. max-cols: 80
+msgctxt "app:man"
+msgid "search"
+msgstr "\nSearching for '%s':\n\n"
+
+#. max-cols: 80
+msgctxt "app:man"
+msgid "none"
+msgstr "  No matches found.\n"
+
+#. max-cols: 80
+msgctxt "app:man"
+msgid "missing"
+msgstr "No manual entry for %s\n"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "missing"
+msgstr "less: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "common"
+msgid "pager_end"
+msgstr "(END)"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "end_search"
+msgstr "(END) [/%s]"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "missing_pattern"
+msgstr " Pattern not found"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "bottom"
+msgstr "Pattern not found (bottom)"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "top"
+msgstr "Pattern not found (top)"
+
+#. max-cols: 80
+msgctxt "app:more"
+msgid "missing"
+msgstr "more: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:more"
+msgid "more"
+msgstr "--More--"
+
+#. max-cols: 80
+msgctxt "app:more"
+msgid "missing_pattern"
+msgstr "Pattern not found"
+
+#. max-cols: 80
+msgctxt "app:hexdump"
+msgid "missing"
+msgstr "hexdump: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:hexdump"
+msgid "option"
+msgstr "hexdump: unknown option '%s'\n"
+
+#. max-cols: 80
+msgctxt "app:wc"
+msgid "missing"
+msgstr "wc: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:grep"
+msgid "missing"
+msgstr "grep: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:grep"
+msgid "option"
+msgstr "grep: unknown option '-%c'\n"
+
+#. max-cols: 80
+msgctxt "app:diff"
+msgid "missing"
+msgstr "diff: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:df"
+msgid "unmounted"
+msgstr "df: %s: not mounted\n"
+
+#. max-cols: 80
+msgctxt "app:df"
+msgid "missing"
+msgstr "df: %s: No such file or directory\n"
+
+#. max-cols: 80
+msgctxt "app:df"
+msgid "error"
+msgstr "error"
+
+#. max-cols: 80
+msgctxt "common"
+msgid "missing_path"
+msgstr "No such file or directory"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "io"
+msgstr "I/O error"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "unmounted"
+msgstr "Not mounted"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "space"
+msgstr "No space left on device"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "exists"
+msgstr "File exists"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "not_dir"
+msgstr "Not a directory"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "not_empty"
+msgstr "Directory not empty"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "is_dir"
+msgstr "Is a directory"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "invalid"
+msgstr "Invalid argument"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "unsupported"
+msgstr "Not supported"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "unknown"
+msgstr "Unknown error"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "open"
+msgstr "cannot open"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "read"
+msgstr "read error"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "empty"
+msgstr "empty name in archive"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "ustar"
+msgstr "name too long for ustar (max 99 bytes)"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "depth"
+msgstr "directory nesting too deep"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "entries"
+msgstr "too many entries"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "path"
+msgstr "path too long"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "create"
+msgstr "cannot create"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "name"
+msgstr "name too long"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "unsafe"
+msgstr "unsafe path"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "type"
+msgstr "unsupported entry type"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "write"
+msgstr "write error"
+
+#. max-cols: 80
+msgctxt "app:sort"
+msgid "missing"
+msgstr "sort: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:sort"
+msgid "option"
+msgstr "sort: unknown option '-%c'\n"
+
+#. max-cols: 80
+msgctxt "app:tee"
+msgid "open"
+msgstr "tee: cannot open %s\n"
+
+#. max-cols: 80
+msgctxt "app:tee"
+msgid "stdout"
+msgstr "tee: write failed stdout\n"
+
+#. max-cols: 80
+msgctxt "app:tee"
+msgid "write"
+msgstr "tee: write failed %s\n"
+
+#. max-cols: 80
+msgctxt "app:touch"
+msgid "create"
+msgstr "touch: cannot create '%s'\n"
+
+#. max-cols: 80
+msgctxt "app:tail"
+msgid "missing"
+msgstr "tail: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:head"
+msgid "missing"
+msgstr "head: %s: No such file\n"
