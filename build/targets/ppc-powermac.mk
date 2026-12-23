@@ -92,6 +92,7 @@ KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
 # Set PPC_SYSTEM_CFG to a system.cfg containing KDEBUG=1 for a diagnostic root.
 PPC_SYSTEM_CFG ?=
 # Acceptance builds use a private resident binary (including source mutants).
+KB_ROOT_GEM := $(if $(filter 1,$(FEATURE_GEM_MODULE)),$(KB_OUT)/gem.mod)
 KB_ROOT_SQLITE := $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlite.mod)
 KB_ROOT_AWACS := $(if $(KB_EXEC),$(KB_OUT)/awacs.mod)
 # C-GUI の像は sqlite.mod を持たず MINIMAL なので、fep.mod は読まれない。
@@ -107,11 +108,11 @@ $(KB_ELF): $(KB_ROOT_TEMPLATE)
 else ifeq ($(KB_ROOT_TEMPLATE),build/ppc-fd-root.json)
 ROOT_DEPS += assets/ppc-fd-netcd.cfg
 endif
-ifneq ($(filter-out build/out/ppc-user/link-sh,$(KB_SH_OUT))$(KB_ROOT_DIAG)$(KB_ROOT_FEP)$(KB_INSTALLERS)$(PPC_SYSTEM_CFG),)
+ifneq ($(filter-out build/out/ppc-user/link-sh,$(KB_SH_OUT))$(KB_ROOT_DIAG)$(KB_ROOT_FEP)$(KB_ROOT_GEM)$(KB_INSTALLERS)$(PPC_SYSTEM_CFG),)
 override ROOT_MANIFEST := $(KB_OUT)/root-manifest.json
-$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(KB_MUCOM_FILES) $(KB_MUCOM_NOTICES) $(KB_MUCOM_PORT_NOTICE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_SQLITE) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
+$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(KB_MUCOM_FILES) $(KB_MUCOM_NOTICES) $(KB_MUCOM_PORT_NOTICE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
-	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["/sys/shell.bin"]=sys.argv[2]; d.update({"/boot/kdebug.bin":sys.argv[3]} if sys.argv[3] else {}); d.update({"/etc/system.cfg":sys.argv[4]} if sys.argv[4] else {}); d.update({"/boot/fep.mod":sys.argv[5]} if sys.argv[5] else {}); d.update({"/boot/awacs.mod":sys.argv[9]} if sys.argv[9] else {}); d.update({"/boot/sqlite.mod":sys.argv[10]} if sys.argv[10] else {}); d.update({"/sbin/"+p.rsplit("/",1)[-1]:p for p in sys.argv[11:]}); d.update({"/sys/share/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[6].split()}); d.update({"/sys/licenses/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[7].split()}); d.update({"/sys/licenses/mucom88/os32.txt":sys.argv[8]} if sys.argv[8] else {}); print(json.dumps(d))' "$<" "$(KB_ROOT_SHELL)" "$(KB_ROOT_DIAG)" "$(PPC_SYSTEM_CFG)" "$(KB_ROOT_FEP)" "$(KB_MUCOM_FILES)" "$(KB_MUCOM_NOTICES)" "$(KB_MUCOM_PORT_NOTICE)" "$(KB_ROOT_AWACS)" "$(KB_ROOT_SQLITE)" $(KB_INSTALLERS) > $@.tmp
+	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["/sys/shell.bin"]=sys.argv[2]; d.update({"/boot/kdebug.bin":sys.argv[3]} if sys.argv[3] else {}); d.update({"/etc/system.cfg":sys.argv[4]} if sys.argv[4] else {}); d.update({"/boot/fep.mod":sys.argv[5]} if sys.argv[5] else {}); d.update({"/boot/awacs.mod":sys.argv[9]} if sys.argv[9] else {}); d.update({"/boot/sqlite.mod":sys.argv[10]} if sys.argv[10] else {}); d.update({"/boot/gem.mod":sys.argv[11]} if sys.argv[11] else {}); d.update({"/sbin/"+p.rsplit("/",1)[-1]:p for p in sys.argv[12:]}); d.update({"/sys/share/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[6].split()}); d.update({"/sys/licenses/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[7].split()}); d.update({"/sys/licenses/mucom88/os32.txt":sys.argv[8]} if sys.argv[8] else {}); print(json.dumps(d))' "$<" "$(KB_ROOT_SHELL)" "$(KB_ROOT_DIAG)" "$(PPC_SYSTEM_CFG)" "$(KB_ROOT_FEP)" "$(KB_MUCOM_FILES)" "$(KB_MUCOM_NOTICES)" "$(KB_MUCOM_PORT_NOTICE)" "$(KB_ROOT_AWACS)" "$(KB_ROOT_SQLITE)" "$(KB_ROOT_GEM)" $(KB_INSTALLERS) > $@.tmp
 	mv $@.tmp $@
 endif
 
@@ -136,7 +137,7 @@ $(ROOT_ISO): $(KB_ROOT_SHELL) $(KB_OUT)/root-shell.config
 .PHONY: force-root-shell-config
 $(KB_OUT)/root-shell.config: force-root-shell-config
 	@mkdir -p $(@D)
-	@printf '%s\n' '$(ROOT_MANIFEST) $(KB_ROOT_TEMPLATE) $(PPC_SYSTEM_CFG)' '$(ROOT_DEPS)' '$(KB_ROOT_SHELL) $(ROOT_BINS) $(KB_ROOT_DIAG)' > $@.tmp
+	@printf '%s\n' '$(ROOT_MANIFEST) $(KB_ROOT_TEMPLATE) $(PPC_SYSTEM_CFG)' '$(ROOT_DEPS)' '$(KB_ROOT_SHELL) $(ROOT_BINS) $(KB_ROOT_DIAG) $(KB_ROOT_GEM)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 
 # Entry objects first (kernel.ld keeps .text.entry at the image start).
@@ -347,14 +348,6 @@ $(KB_OUT)/config/usb-key-trace.flags: ppc-layout-force
 $(KB_OUT)/sys/hal/input/usb_input.o $(KB_OUT)/sys/platform/powermac/usb_key_report.o $(KB_OUT)/sys/platform/powermac/input_boot.o: $(KB_OUT)/config/usb-key-trace.flags
 ifeq ($(KBOOT_USB_KEY_TRACE),1)
 $(KB_OUT)/sys/hal/input/usb_input.o $(KB_OUT)/sys/platform/powermac/usb_key_report.o $(KB_OUT)/sys/platform/powermac/input_boot.o: private KB_TU_FLAGS += -DKBOOT_USB_KEY_TRACE=1
-endif
-$(KB_OUT)/config/gem-rx-diag.flags: ppc-layout-force
-	@mkdir -p $(@D)
-	@echo '$(filter 1,$(KBOOT_GEM_RX_DIAG))' > $@.tmp
-	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
-$(KB_OUT)/sys/platform/powermac/nic_gem.o $(KB_OUT)/sys/platform/powermac/lan_gem_io.o: $(KB_OUT)/config/gem-rx-diag.flags
-ifeq ($(KBOOT_GEM_RX_DIAG),1)
-$(KB_OUT)/sys/platform/powermac/nic_gem.o $(KB_OUT)/sys/platform/powermac/lan_gem_io.o: private KB_TU_FLAGS += -DKBOOT_GEM_RX_DIAG=1
 endif
 ifeq ($(IMAGE),powermac)
 $(KB_OUT)/sys/platform/powermac/ide_tree.o: private KB_TU_FLAGS += -DPM_INSTALL_MEDIA=1

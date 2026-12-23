@@ -1,4 +1,4 @@
-#include "sys/platform/powermac/nic_gem.h"
+#include "sys/dev/net/gem/gem.h"
 #include "sys/net/nic.h"
 #include "sys/fs/serialfs/serialfs.h"
 #include "sys/kern/kstring.h"

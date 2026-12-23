@@ -168,7 +168,8 @@ GEM の 14 件 (PPC_GEM_NEEDS.md)。os32powerpc の返事は「口は足りる�
 | 番号 | 名前 | 道 | 行を足す段 |
 |---|---|---|---|
 | 18 | LGY98 | /boot/lgy98.mod | S0 (この設計) |
-| 19・20・21 | GEM・ATAPI・OHCI | /boot/gem.mod・atapi.mod・ohci.mod | PowerMac がその部品を作る段 |
+| 19 | GEM | /boot/gem.mod | [G1 部品化](../ppc/PPC_GEM_MODULE_DESIGN.md)、割り込みは G2 |
+| 20・21 | ATAPI・OHCI | /boot/atapi.mod・ohci.mod | PowerMac がその部品を作る段 |
 - 番号や枠の数で配列を引く所は無い (確かめた): `module_records[]` は空きを前から探した添字 (`module_load`) で、番号は記録の中の値。方針は `component_policy` (sys/kern/module/module_image.c) が番号を順に探す。Python は番号を鍵にした辞書 (`POLICIES`)。CAP を回るだけの所は `has_dependents`・`sqlite_fault_address` (sys/arch/x86/kernel/isr_handlers.c)・sys/kern/module/debug_probe.c・tools/np21w_mcp/gui.py の `_module_base`。番号のビット表も無い。番号が飛んでも壊れない。
 - 行の値は段の節に書く (行 18 は S0、行 9 は S3)。行 9 の ops_version は、表の形を変える段 (S1・S2) ごとに 1 つ上げる (今 5)。
 - 媒体: build/core.yaml の lan.mod の項を e82557.mod と lgy98.mod (tags [core]) に替えると、FD・MINIMAL・導入・HDD が揃う (8.3 に収まる)。ほか build/kernel.mk の `KERNEL_PAIRED_MODULES`、tools/pc98_in2_image.py、sys/include/config.h の `SYS_LAN_MOD`。PowerMac の媒体は変えない。

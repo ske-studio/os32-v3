@@ -236,4 +236,26 @@ int gem_tx_reclaim(struct gem *, unsigned long long now, u32 budget);
 int gem_rx_some(struct gem *, void *frame, u32 cap, u32 *bytes, u32 *budget);
 int gem_rx(struct gem *, void *frame, u32 cap, u32 *bytes);
 int gem_poll(struct gem *, unsigned long long now, u32 tx_budget);
+
+#include "nic_driver_contract.h"
+#define PM_NET_NIC_GEM "gem"
+#define GEM_MODULE_OPS_VERSION 1u
+struct GemWhere {
+    struct gem *(*running)(u8 mac[6]);
+};
+struct GemOps {
+    void (*enter_reset)(struct gem *);
+    int (*reset_step)(struct gem *, unsigned long long now);
+    int (*mif_init)(struct gem *);
+    int (*phy_sample)(struct gem *, struct gem_phy_sample *);
+    int (*phy_step)(struct gem *, unsigned long long now);
+    int (*ring_prepare)(struct gem *, struct gem_dma *);
+    int (*mac_init)(struct gem *, const u8 mac[6]);
+    int (*ring_publish)(struct gem *);
+    int (*mac_enable_step)(struct gem *, unsigned long long now);
+};
+extern const struct NicDriver gem_nic_driver;
+int nic_gem_attach(struct nic_slot *host, const void *where);
+const struct NicDriver *gem_driver_get(struct GemWhere *where);
+int gem_module_init(struct NicDriver *out);
 #endif

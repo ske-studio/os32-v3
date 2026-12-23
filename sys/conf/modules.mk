@@ -122,6 +122,14 @@ MOD_awacs_SRCS := $(addprefix sys/dev/sound/awacs/,awacs_body.c awacs_codec.c aw
 MOD_awacs_LDFLAGS := --gc-sections -u awacs_module_ops
 MOD_awacs_RESIDENT := sys/platform/powermac/snd_boot.c
 
+MODULES += gem
+MOD_gem_ON := powermac
+MOD_gem_NEED := GEM_MODULE
+MOD_gem_SRCS := $(C_GEM) sys/dev/net/gem/nic_gem.c
+MOD_gem_CFLAGS := -DOS32_GEM_MODULE
+MOD_gem_LDFLAGS := --gc-sections -u gem_module_ops --defsym memcpy=kmemcpy --defsym memset=kmemset
+MOD_gem_RESIDENT := sys/platform/powermac/gem_boot.c
+
 MODULES += ohci
 MOD_ohci_ON := pc98
 MOD_ohci_OWNER := デバイス固有実装|usb

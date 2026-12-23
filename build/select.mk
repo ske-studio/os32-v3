@@ -280,6 +280,9 @@ endif
 # KNOWN_FEATURE_VARIABLES は今の 15 個のまま (build/targets/x86-pc98.mk の「0 があれば止める」が読む)。
 KNOWN_FEATURE_VARIABLES = $(addprefix FEATURE_,$(shell echo $(FEATURES) | tr 'a-z-' 'A-Z_'))
 IMAGE_FEATURE_VARIABLES = $(addprefix FEATURE_,$(IMAGE_FEATURES))
+ifeq ($(PLATFORM),powermac)
+IMAGE_FEATURE_VARIABLES += FEATURE_GEM_MODULE
+endif
 ifneq ($(filter-out $(KNOWN_FEATURE_VARIABLES) $(IMAGE_FEATURE_VARIABLES),$(filter FEATURE_%,$(.VARIABLES))),)
 $(error unknown feature variable $(filter-out $(KNOWN_FEATURE_VARIABLES) $(IMAGE_FEATURE_VARIABLES),$(filter FEATURE_%,$(.VARIABLES))))
 endif
