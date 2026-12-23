@@ -73,7 +73,7 @@ def probe(flags, *, extra_sources=(), output=None):
                        40: "registered backing lookup", 33: "CD error mapping", 34: "ISO transfer bounds", 35: "CD replacement",
                        36: "initial PVD retry", 37: "FD media identity",
                        38: "pending PVD refresh", 39: "bounded media retry",
-                       44: "loop ISO", 45: "flat capacity", 46: "RAW geometry",
+                       64: "loop ISO", 65: "flat capacity", 66: "RAW geometry",
                        41: "PVD volume bounds", 43: "mounted hd0 root LBA",
                        22: "foreground session attach", 23: "foreground pinned unmount",
                        24: "stale loop I/O", 25: "foreground session reuse",
@@ -85,7 +85,6 @@ def probe(flags, *, extra_sources=(), output=None):
 
 
 def verify(config):
-    probe(["-DFLAT_PROBE"])
     result = probe([])
     probe(["-DBACKING_PROBE"])
     probe(["-DISO_MEDIA_PROBE"])
@@ -94,6 +93,7 @@ def verify(config):
               for write, lba, count in struct.iter_unpack("<III", trace)]
     if actual != FIXTURE.with_name("hd-io.txt").read_text().splitlines():
         raise Failure("HD request sequence")
+    probe(["-DFLAT_PROBE"])
     print(f"{len(actual)} HD requests match baseline")
     print("HD + four loop mounts + ISO free heap:", int.from_bytes(result, "little"))
 
