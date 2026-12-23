@@ -366,7 +366,7 @@ def collect_frames(port, collector, frames, grace=LAN_GRACE_S):
 
 
 class LanPort(object):
-    """AF_PACKET の受け口 (NicPort、同じ IF の lan_bridge と並べてよい)。"""
+    """AF_PACKET の受け口 (NicPort、同じ IF の host_agent・lan_bridge と並べてよい)。"""
 
     def __init__(self, iface):
         lanfs, _ = _lan_modules()

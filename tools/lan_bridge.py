@@ -14,6 +14,10 @@ Agent 側は 1 行も変えずに実機へ差し替えられる。
 
 Python 標準ライブラリのみ (scapy も Npcap も要らない。Linux 専用)。
 
+**常駐のサービスはこの橋を通さない。** host_agent.py が `--iface` で NIC を直に持つ
+(口はこのファイルの NicPort)。橋は手で使う道具として残す: 両方向の pcap、
+promiscuous、Agent を別の所で動かす時。
+
 ── 使い方 (Ubuntu) ───────────────────────────────────────────────────────
 AF_PACKET の raw ソケットは root か CAP_NET_RAW が要る。どちらかを選ぶ:
 
