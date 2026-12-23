@@ -5,6 +5,7 @@ import base64
 import binascii
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -24,25 +25,37 @@ def body_without_echo(body, line):
     return body
 
 
+def guest_status(body):
+    match = re.fullmatch(rb'(-?\d+)\r?\n?', body)
+    return int(match[1]) & 0xFF if match else None
+
+
 def serial_command(args, line):
     if not args.port:
-        print('serial requires --port', file=sys.stderr)
-        return 1
+        raise ValueError('serial requires --port')
     command = [sys.executable, str(Path(__file__).with_name('rshell_serial.py')),
                '--port', args.port, '--baud', str(args.baud), '--timeout',
                str(args.timeout), 'cmd', line]
-    result = subprocess.run(command, stdout=subprocess.PIPE)
+    result = subprocess.run(command, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE if args.status else None)
     if result.returncode:
-        sys.stdout.buffer.write(result.stdout)
-        return result.returncode
+        return result.returncode, result.stdout
     # rshell_serial removes EOT itself, but retains the echo.
+    return 0, body_without_echo(result.stdout + b'\x04', line)
+
+
+def lan_body(result, line):
+    state = result.get('state')
+    if state == 'not_sent':
+        raise ValueError(NOT_SENT_MESSAGE)
+    if state == 'truncated':
+        raise ValueError('不完全 (truncated): drop=' + str(result.get('drop', 0)))
+    if state != 'done' or not result.get('complete') or not result.get('ok'):
+        raise ValueError('communication incomplete: ' + str(result.get('state', result.get('error', 'error'))))
     try:
-        body = body_without_echo(result.stdout + b'\x04', line)
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
-    sys.stdout.buffer.write(body)
-    return 0
+        return body_without_echo(base64.b64decode(result['body_b64'], validate=True), line)
+    except (KeyError, ValueError, binascii.Error) as exc:
+        raise ValueError('invalid response: ' + str(exc)) from exc
 
 
 def main(argv=None):
@@ -53,6 +66,9 @@ def main(argv=None):
     parser.add_argument('--baud', type=int, default=9600)
     parser.add_argument('--timeout', type=float, default=15.0)
     action = parser.add_mutually_exclusive_group()
+    action.add_argument('--status', action='store_true',
+                        help='return guest status via echo $? after cmd (except exit), '
+                             'or 255 with a diagnostic on failure')
     action.add_argument('--probe', action='store_true')
     action.add_argument('--resume', action='store_true')
     parser.add_argument('mode', nargs='?', choices=('cmd',))
@@ -70,38 +86,48 @@ def main(argv=None):
     if args.mode and (len(line) > 126 or any(ord(c) < 32 or ord(c) > 126 for c in line)):
         print('invalid command line', file=sys.stderr)
         return 1
-    if args.transport == 'serial':
-        return serial_command(args, line)
-    client = CommandTransport(endpoint=args.endpoint, instance=args.instance)
+    client = None
     try:
+        if args.transport != 'serial':
+            client = CommandTransport(endpoint=args.endpoint, instance=args.instance)
         if args.probe or args.resume:
             result = client.probe(args.timeout) if args.probe else client.resume(args.timeout)
             print(json.dumps(result, ensure_ascii=False))
             return 0 if result.get('ok') else 1
-        result = client.request('cui', line, args.timeout)
-        if result.get('state') == 'serial' and args.transport == 'auto':
-            return serial_command(args, line)
-        if result.get('state') == 'not_sent':
-            print(NOT_SENT_MESSAGE, file=sys.stderr)
-            return 1
-        if result.get('state') == 'truncated':
-            print('不完全 (truncated): drop=' + str(result.get('drop', 0)), file=sys.stderr)
-            return 1
-        if result.get('state') != 'done' or not result.get('complete') or not result.get('ok'):
-            print('communication incomplete: ' + str(result.get('state', result.get('error', 'error'))), file=sys.stderr)
-            return 1
+        serial = client is None
+        if not serial:
+            result = client.request('cui', line, args.timeout)
+            serial = result.get('state') == 'serial' and args.transport == 'auto'
         try:
-            body = base64.b64decode(result['body_b64'], validate=True)
-            sys.stdout.buffer.write(body_without_echo(body, line))
-        except (KeyError, ValueError, UnicodeError, binascii.Error) as exc:
-            print('invalid response: ' + str(exc), file=sys.stderr)
-            return 1
-        return 0
-    except (OSError, ValueError, UnicodeError) as exc:
+            if serial:
+                rc, body = serial_command(args, line)
+                if rc and args.status:
+                    raise ValueError('serial command failed')
+            else:
+                rc, body = 0, lan_body(result, line)
+            sys.stdout.buffer.write(body)
+            if not args.status or line == 'exit':
+                return rc
+            query = 'echo $?'
+            if serial:
+                rc, body = serial_command(args, query)
+                if rc:
+                    raise ValueError('serial status request failed')
+            else:
+                body = lan_body(client.request('cui', query, args.timeout), query)
+            status = guest_status(body)
+            if status is None:
+                raise ValueError('invalid guest status')
+            return status
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 255 if args.status else 1
+    except (OSError, ValueError) as exc:
         print('communication failed: ' + str(exc), file=sys.stderr)
-        return 1
+        return 255 if args.status else 1
     finally:
-        client.close()
+        if client is not None:
+            client.close()
 
 
 if __name__ == '__main__':
