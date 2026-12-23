@@ -86,7 +86,7 @@ preflight は HEAD 完全一致と x86 カーネル成果物の鮮度が NG。�
 
 - PPC の両 ISO は tools/ppc/boot_media.py で ELF を PPCKERN.ELF として置き、追加資材を元の basename で平置きする。
 - 同ファイルの package が呼ぶ genisoimage は HFS/ISO のハイブリッドを作る。Media.verifyはルートの ELF を抽出する。
-- tools/ppc/install_packages.py は HDD 用 plan と HFS を BOOT.PKG に、製品 root・辞書・追加のコマンドやライブラリを MINIMAL.PKG に入れる。製品 root にない説明書は MINIMAL2.PKG にまとめる。
+- tools/ppc/install_packages.py は HDD 用 plan と HFS を BOOT.PKG に、製品 root・辞書・追加のコマンドやライブラリ・製品 root にない説明書を、この順で MINIMAL 系列に入れる。128 項目ごとに MINIMAL.PKG・MINIMAL2.PKG・… と自動で分ける。
 - CD 外側の PLAN.BIN を cdinst が直接読んで HDD の設定を決める形ではない。
 - userland/system/cdinst.c は cd0 を /cd0 に iso9660 で mount し、戻り値が非ゼロでも検査に進む。
 - 同ファイルの check_cd は固定 PKG_BOOT の stat 成功かつ長さ正を判定する。mount 済みの媒体も使える。
@@ -130,7 +130,7 @@ preflight は HEAD 完全一致と x86 カーネル成果物の鮮度が NG。�
 |/PPC/PPCKERN.ELF|同じ CD から起動する最小像。§3 の物理用設定を埋め込む。|
 |/PPC/BOOT.PKG|製品 HFS と記述子を含む既存パッケージ。|
 |/PPC/MINIMAL.PKG|製品 root、辞書、追加のコマンド・ライブラリとライセンス。|
-|/PPC/MINIMAL2.PKG|docs/manpages/*.1 のうち製品 root にない全説明書を名前順に /usr/man に収録。|
+|/PPC/MINIMAL2.PKG …|MINIMAL.PKG の続き (128 項目ごと、本数は中身で決まる)。系列の末尾は docs/manpages/*.1 のうち製品 root にない全説明書で、名前順に /usr/man に収録。|
 
 - ディレクトリ名は媒体上の固定名。ISO 9660 側は大文字 8.3、ボリューム名は OS32_INSTALL。
 - HFS 側でも PPC ディレクトリと 2 本の ELF を同じ綴りで公開する。
@@ -197,7 +197,7 @@ PC-98 起動 FD／PowerMac 網用 fd.iso と導入 CD の組合せ（U49 の原�
 |---|---|
 |build/image.mk|配布用 dist-iso から PC-98 packages と PPC 専用の install-inputs を要求。後者は ARCH=ppc PLATFORM=powermac の子 make へ委譲。|
 |build/targets/ppc-powermac.mk|物理用の最小像を専用 KB_OUT・KB_SH_OUT に生成。FD profile の機能集合を再利用し、網用 fd-media と出力を分ける。|
-|build/ppc-install-boot.mk|install-inputs は物理用 ELF 2 本と HD_PACKAGES の生成に依存。製品側の子 make で製品 ROOT_MANIFEST と KB_ELF に依存して HD_PACKAGES を生成する。物理用子 make の目録・ELF は渡さない。|
+|build/ppc-install-boot.mk|install-inputs は物理用 ELF 2 本と HD_PKG_LIST (packages.list) の生成に依存。製品側の子 make で製品 ROOT_MANIFEST と KB_ELF に依存して HD_PKG_LIST と荷物を生成する。物理用子 make の目録・ELF は渡さない。|
 |tools/ppc/install_packages.py|BOOT/MINIMAL/MINIMAL2 の生成・製品組照合を再利用。外側の PLAN.BIN は中間成果物。|
 |tools/ppc/boot_media.py|統一盤用の明示モードを追加。従来の平置きモードを使う診断像とは、入力と verify の対象パスを分ける。|
 |PPC の公開 iso／deploy-iso|製品構成の公開入口は共通の配布ターゲットへ委譲。診断用の各 IMAGE は既存の private boot.iso を使用。|

@@ -79,7 +79,7 @@ if (!text_rc) boot_splash_begin();
 |大きさ|配布画像は 141,352 B (128,096 B + 色替え 1,657 件 × 8 B)、最大 179,168 B|
 
 HDD へ入れる道:
-- build/ppc-install-boot.mk: `SPLASH_OSRI ?= assets/splash/splash.osri`。`$(HD_PACKAGES)` の依存と、引数の先頭の `--splash` に渡す。統合 CD の入れ子の make にはコマンド行で指定した差し替えを引き継ぐ。
+- build/ppc-install-boot.mk: `SPLASH_OSRI ?= assets/splash/splash.osri`。`$(HD_PKG_LIST)` の依存と、引数の先頭の `--splash` に渡す。統合 CD の入れ子の make にはコマンド行で指定した差し替えを引き継ぐ。
 - tools/ppc/install_packages.py: `--splash PATH` を受け、MINIMAL.PKG に `('/boot/splash.osri', path)` を足す。root.iso の目録の照合には混ぜない。cdinst の変更は要らない。
 - tests/infra/ppc_install_media.py: 必ず MINIMAL.PKG の期待の一覧に /boot/splash.osri を足す。
 - RAM root・FD 相当・第 1 段には入れない。

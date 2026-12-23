@@ -51,12 +51,12 @@ $(HD_SETTINGS): $(HD_DEFAULTS) tools/mk_settings_db.py ppc-source-date-force
 	python3 tools/mk_settings_db.py --tsv $(HD_DEFAULTS) --out $@.tmp --epoch $(HD_SETTINGS_EPOCH)
 	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 HD_DATA := lib/softfloat/COPYING.txt THIRD_PARTY.md assets/filetypes $(HD_DEFAULTS) $(HD_SETTINGS)
-HD_PACKAGES := $(addprefix $(HD_DIR)/,PLAN.BIN BOOT.PKG MINIMAL.PKG MINIMAL2.PKG)
-$(HD_PACKAGES) &: $(HD_DATA) LICENSES/powermac-bsd.txt LICENSES/rust.txt LICENSES/newlib.txt lib/corejson/LICENSE lib/microtar/LICENSE $(SPLASH_OSRI) $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_INSTALL_DIAG_BINS) $(KB_SND_BINS) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h
+HD_PKG_LIST := $(HD_DIR)/packages.list
+$(HD_PKG_LIST): $(HD_DATA) LICENSES/powermac-bsd.txt LICENSES/rust.txt LICENSES/newlib.txt lib/corejson/LICENSE lib/microtar/LICENSE $(SPLASH_OSRI) $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_INSTALL_DIAG_BINS) $(KB_SND_BINS) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h
 	python3 -B tools/ppc/install_packages.py --splash $(SPLASH_OSRI) $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) $(KB_INSTALL_DIAG_BINS) LICENSES/utils.txt --data $(HD_DATA) -- \
 	  $(addprefix /bin/,$(notdir $(ROOT_BINS))) $(addprefix /sys/,$(notdir $(ROOT_SYS_BIN)))
-$(BOOT_ISO): $(HD_PACKAGES) $(HD_MEDIA_FILES)
-HD_MEDIA_ARGS := $(HD_MEDIA_FILES) $(HD_PACKAGES)
+$(BOOT_ISO): $(HD_PKG_LIST) $(HD_MEDIA_FILES)
+HD_MEDIA_ARGS = $(HD_MEDIA_FILES) $$(sed 's|^|$(HD_DIR)/|' $(HD_PKG_LIST))
 -include $(HD_OBJECTS:.o=.d) $(HD_LOADER:.o=.d) $(HD_DIR)/kernel.ld.d
 
 # Publish the unpatched HFS template under its distribution name.
@@ -71,14 +71,13 @@ install-fixture: iso
 	ln -sf "$(PUBLIC_INSTALL_ISO)" "$(KB_OUT)/netcd/install.iso"
 
 .PHONY: install-inputs install-product-packages
-install-product-packages: $(HD_PACKAGES)
+install-product-packages: $(HD_PKG_LIST)
 
 install-inputs: physical-install-elfs
 	@case "$(INSTALL_INPUTS_DIR)" in /*) ;; *) echo 'INSTALL_INPUTS_DIR must be absolute' >&2; exit 1;; esac
 	$(MAKE) IMAGE=powermac HD_SETTINGS_EPOCH=$(HD_SETTINGS_EPOCH) install-product-packages
 	mkdir -p "$(INSTALL_INPUTS_DIR)"
+	rm -f "$(INSTALL_INPUTS_DIR)"/*.PKG
 	cp $(PPC_PHYSICAL_OUT)/LOADER.ELF "$(INSTALL_INPUTS_DIR)/LOADER.ELF"
 	cp $(PPC_PHYSICAL_OUT)/PPCKERN.ELF "$(INSTALL_INPUTS_DIR)/PPCKERN.ELF"
-	cp $(HD_DIR)/BOOT.PKG "$(INSTALL_INPUTS_DIR)/BOOT.PKG"
-	cp $(HD_DIR)/MINIMAL.PKG "$(INSTALL_INPUTS_DIR)/MINIMAL.PKG"
-	cp $(HD_DIR)/MINIMAL2.PKG "$(INSTALL_INPUTS_DIR)/MINIMAL2.PKG"
+	for f in $$(grep '\.PKG$$' $(HD_PKG_LIST)); do cp $(HD_DIR)/$$f "$(INSTALL_INPUTS_DIR)/$$f" || exit 1; done

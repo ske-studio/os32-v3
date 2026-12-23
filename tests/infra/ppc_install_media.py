@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.infra.ppc_fd_media import FD, extract, measure, segments
-from tests.support.media import Failure, PPC_MAKE, main, make, ppc_hdd_additions, ppc_output
+from tests.support.media import Failure, PPC_MAKE, main, make, ppc_hdd_additions, ppc_output, ppc_pkg_series
 
 sys.path.insert(0, str(Path("tools").resolve()))
 from host_sfs_link import SfsLink
@@ -46,9 +46,10 @@ def verify(config):
     with patch.dict(os.environ, PPC_SYSTEM_CFG=str(diagnostic)):
         make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
     inputs = Path("build/out/install-inputs")
-    originals = [physical / "LOADER.ELF", physical / "PPCKERN.ELF",
-                 product / "hdd/BOOT.PKG", product / "hdd/MINIMAL.PKG",
-                 product / "hdd/MINIMAL2.PKG"]
+    hdd = product / "hdd"
+    packages = [name for name in (hdd / "packages.list").read_text().splitlines()
+                if name.endswith(".PKG")]
+    originals = [physical / "LOADER.ELF", physical / "PPCKERN.ELF", *(hdd / name for name in packages)]
     if {p.name for p in inputs.iterdir()} != {p.name for p in originals}:
         raise Failure("incorrect install-inputs inventory")
     for original in originals:
@@ -64,10 +65,9 @@ def verify(config):
     disc = link.adapter.image.images["install"]
     link.fs.close()
     members = files(disc)
-    for name in ("BOOT.PKG", "MINIMAL.PKG", "MINIMAL2.PKG"):
+    for name in packages:
         if "/ppc/" + name.lower() not in members:
             raise Failure(f"install alias missing {name}")
-    hdd = product / "hdd"
     root = product / "root.iso"
     _, pc98_entries = read_pkg(Path("packages/NORMAL.PKG"))
     pc98_files = {path: data for path, _, data in pc98_entries}
@@ -119,15 +119,18 @@ def verify(config):
             manuals[path] = digest(page.read_bytes())
     boot = {"/boot/plan.bin": digest((hdd / "PLAN.BIN").read_bytes()),
             "/boot/boot.hfs": digest((hdd / "BOOT.HFS").read_bytes())}
-    for name, inventory in [("BOOT", boot), ("MINIMAL", expected), ("MINIMAL2", manuals)]:
-        header, entries = read_pkg(hdd / (name + ".PKG"))
+    header, boot_entries = read_pkg(hdd / "BOOT.PKG")
+    if header["flags"] or len(boot_entries) > 128:
+        raise Failure("invalid BOOT.PKG flags or entry count")
+    for name, entries, inventory in [("BOOT", boot_entries, boot),
+                                     ("MINIMAL", ppc_pkg_series(hdd, "MINIMAL"), expected | manuals)]:
         if name == "MINIMAL" and any(path == "/etc/system.cfg" and body == diagnostic.read_bytes()
                                      for path, _, body in entries):
             raise Failure("diagnostic system.cfg in public MINIMAL.PKG")
         hashes = [(path, digest(body)) for path, _, body in entries if body is not None]
-        if name == "MINIMAL2" and [path for path, _ in hashes] != list(manuals):
-            raise Failure("MINIMAL2.PKG manual list mismatch")
-        if header["flags"] or len(hashes) != len(inventory) or dict(hashes) != inventory:
+        if name == "MINIMAL" and [path for path, _ in hashes[len(expected):]] != list(manuals):
+            raise Failure("MINIMAL series manual list mismatch")
+        if len(hashes) != len(inventory) or dict(hashes) != inventory:
             raise Failure(f"{name}.PKG inventory mismatch")
 
     from tests.support.ppc_hdd_install import hfs_root_files

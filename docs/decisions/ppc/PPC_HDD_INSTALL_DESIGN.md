@@ -45,7 +45,7 @@ PM の解釈では、OF から救援環境を起動し、仮想 CD の製品を 
 |区画作成|userland/shell/cmd_hdprep.c（cmd_hdprep） は drive・start・len で整形。userland/shell/hdprep_plan.c（hdprep_parse_mb） はサイズ引数、機種別の配置は sys/platform/powermac/install_target.c（hdprep_plan）。|
 |対象予約と整形|sys/platform/powermac/install_backend.c（validate） が計画を検査、同（pm_format_register） が媒体 ops を登録、同（format_reserved） が予約範囲で整形を開始する。|
 |段3a|docs/decisions/ppc/PPC_ROOT_MOUNT_ALIGN_X86_DESIGN.md（段3a） と tools/ppc/install_packages.py（installer_packages）。HFS にある両 ELF の plan 位置をビルド時に特定する。|
-|導入 CD|build/ppc-install-boot.mk（HD_PACKAGES） と tools/ppc/install_packages.py（installer_packages）。同じビルドから BOOT.PKG、MINIMAL.PKG、MINIMAL2.PKG が作れる。|
+|導入 CD|build/ppc-install-boot.mk（HD_PKG_LIST） と tools/ppc/install_packages.py（installer_packages）。同じビルドから BOOT.PKG と連番の MINIMAL 系列が作れる。|
 |起動|sys/platform/powermac/of_loader.c（select_file） のゼロ plan は PPCKERN、同（select_file） の HDD は PRODUCT。|
 |現行受入|tests/system/ppc_fd_boot.py（exercise） は FD 表示を確認、同（verify） は marker と big.bin の ISO、同（verify） は両 CPU。|
 
@@ -104,7 +104,7 @@ rc = api->ext2_format_at(p.drive, p.start, p.len);
 - /hd0 を付けたパスの最大長、分割パッケージの順序、後勝ちの最終サイズを展開前に確定する。
 - BOOT.PKG の /boot/boot.hfs と /boot/plan.bin は無圧縮。HFS 全体の読取り、長さ、CRC、plan 位置を確認前に検査する。
 - MINIMAL.PKG は対応する製品 ROOT.ISO のファイルと辞書を収録する。FD の shell や設定が製品を上書きしないよう製品目録から生成する。
-- MINIMAL2.PKG は docs/manpages/*.1 から製品 ROOT.ISO にある分を除き、名前順に /usr/man に収録する。cdinst は MINIMAL 系列の 2 本を順に処理する。
+- MINIMAL 系列の末尾に、docs/manpages/*.1 から製品 ROOT.ISO にある分を除いた説明書を、名前順に /usr/man に収録する。cdinst は MINIMAL 系列を連番の順に全部処理する。
 - 固定メニューの後に選択構成の欠品を検査する。製品の build ID・目録・各資材のハッシュをホスト試験で一組として照合する。
 - inst_hdd は対象検査、確認、予約、整形・区画表、mount の順を所有する。協調切替中も所有者と raw unit を予約に結ぶ。
 - pkg_extract の展開後、必須の /sys/shell.bin と /sys/unicode.bin を製品目録と照合する。必須ファイルの短い読書きは失敗。

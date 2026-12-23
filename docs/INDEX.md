@@ -213,6 +213,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | [decisions/sound/SYNTH_OPNA_DESIGN.md](decisions/sound/SYNTH_OPNA_DESIGN.md) | PCM の合成器 (ソフト OPNA、fmgen の移植) の確定設計。 |
 | [decisions/sound/OPNA_MODULE_DESIGN.md](decisions/sound/OPNA_MODULE_DESIGN.md) | ソフト OPNA の合成の核を、最初に開く時に読む部品 (opna.mod) にする確定設計 (M1 本線、M2・S6 PowerPC)。 |
 | [decisions/sound/MUCOM88_PORT_DESIGN.md](decisions/sound/MUCOM88_PORT_DESIGN.md) | MUCOM88 (MML のコンパイラとドライバ) の Rust への移植の確定設計 (CC BY-NC-SA、fmgen と同じ扱い)。 |
+| [命令・アプリと配布一覧の共通化](decisions/APP_AND_PACKAGE_UNIFY_DESIGN.md) | N2 の段階設計。PowerMac の荷物の自動分割から始める。 |
 | [インストール CD の配置とファイル名を両機種で揃える](decisions/INSTALL_CD_LAYOUT_DESIGN.md) | 1 枚の CD に PC98/・PPC/、PowerMac は CD の LOADER.ELF から起動して同じ CD から cdinst、旧い配置は断る (U49 の追記)。 |
 | [decisions/ppc/ARCH_BRINGUP_ORDER.md](decisions/ppc/ARCH_BRINGUP_ORDER.md) | 新アーキテクチャの起動から USER sh までの順と開発用 CLI の扱い。 |
 | [decisions/time/TICK_ARCH_DESIGN.md](decisions/time/TICK_ARCH_DESIGN.md) | 1kHz tick の arch に依らない tick_clock の口 (x86 の PIT・PowerPC の DEC)、PowerPC の B29 の戻し、段の順の確定設計。 |
