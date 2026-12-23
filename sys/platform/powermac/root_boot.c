@@ -1,5 +1,8 @@
 #include "root_boot.h"
 #include "loop_contract.h"
+#if OS32_FEATURE_LOOP
+#include "sys/fs/fat/fatx_module.h"
+#endif
 #include "ide_boot.h"
 #if OS32_FEATURE_IDE
 #include "kprintf.h"
@@ -56,6 +59,10 @@ int pm_root_boot(const struct boot_root_image *image, int *registered)
         if (!rc) rc = boot_root_start_registered(image, registered);
     }
     if (rc) return rc;
+#if OS32_FEATURE_LOOP
+    rc = fatx_resident_init();
+    if (rc) return rc;
+#endif
     path_init();
     path_set_device_validator(dev_name_present);
     rc = path_set_drive(vfs_devname("/"));
