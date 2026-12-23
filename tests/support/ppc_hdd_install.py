@@ -249,32 +249,66 @@ def diagnose_firmware(cpu, machine, directory, drive, product):
         vm.wait(stopped)
 
 
-def installed_sound(disk, product):
+def installed_files(disk, product, sound, splash):
     # installed() has checked the APM and the ext2 start at LBA 16448.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "root.ext2"
         with disk.open("rb") as image:
             image.seek(16448 * 512)
             root.write_bytes(image.read())
-        for name in ("/sys/lib/libos32snd.shlib", "/usr/bin/sndl_test.bin"):
+        expected = {}
+        if sound:
+            for name in ("/sys/lib/libos32snd.shlib", "/usr/bin/sndl_test.bin"):
+                expected[name] = product / "user" / Path(name).name
+        if splash:
+            expected["/boot/splash.osri"] = splash
+        for name, source in expected.items():
             data = subprocess.check_output(["debugfs", "-R", "cat " + name, root])
-            if not data or data != (product / "user" / Path(name).name).read_bytes():
+            if not data or data != source.read_bytes():
                 raise Failure("installed file differs: " + name)
 
 
-def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False):
+def check_stripe(image):
+    # QEMU VGA may truncate the low two bits of each component.
+    if image.size != (800, 600):
+        raise Failure(f"splash geometry {image.size}")
+    for y in (99, 100, 299, 300, 499, 500):
+        for x in range(79, 721):
+            color = (0, 0, 0)
+            if 100 <= y < 500 and 80 <= x < 720 and (x-80)//40 % 2 == 0:
+                color = (63, 63, 63) if y < 300 else (63, 0, 0)
+            if tuple(v >> 2 for v in image.getpixel((x, y))) != color:
+                raise Failure(f"splash stripe at {x},{y}")
+
+
+def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False, splash=None):
     start = time.monotonic()
     deadline = start + 150
     devices = [*drive, "-nic", "none", "-usb", "-device", "usb-kbd"]
     boot = dict(machine=machine, boot_device=r"hd:2,\LOADER.ELF", elf=product / "hdd/PRODUCT.ELF")
     with guest(None, cpu, directory, devices=devices, deadline=deadline, **boot) as vm:
+        captured = False
+
         def startup(serial):
+            nonlocal captured
             if "ext2_mount rc=" in serial:
                 raise Failure("ext2_mount rc=" + serial.split("ext2_mount rc=")[1].splitlines()[0])
-            return None if "Loading /sys/shell.bin" in serial else "HDD product shell"
+            if splash and not captured and "[splash] /boot/splash.osri shown" in serial:
+                from PIL import Image
+                path = vm.directory / "splash.ppm"
+                vm.command("screendump", deadline, filename=str(path.resolve()))
+                with Image.open(path) as image:
+                    check_stripe(image)
+                captured = True
+            if "Loading /sys/shell.bin" not in serial:
+                return "HDD product shell"
+            if splash and (not captured or "[sqlite] static rc=0" not in serial):
+                raise Failure("missing splash or SQLite startup")
+            return None
 
         try:
-            vm.wait(startup)
+            # The logo stays up only while the boot services start.
+            vm.wait(startup, poll=0.02 if splash else 0.1)
         except Failure:
             elapsed(cpu, "HDD boot failure", start)
             raise
@@ -284,6 +318,13 @@ def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False)
         if vm.word("pm_product_handoff", 12, deadline) != 1 or vm.word("pm_root_unit", 0, deadline) != 0:
             raise Failure("missing HDD loader handoff to hd0 product")
         observe(vm, "prompt", lambda s: s.endswith(PROMPT))
+        if splash:
+            from PIL import Image
+            with Image.open(vm.directory / "screen.ppm") as image:
+                colors = image.getcolors(2)
+                if not colors or len(colors) != 2:
+                    raise Failure("splash did not return to two text colors")
+                image.save(vm.directory / "shell.png")
         start = elapsed(cpu, "HDD boot", start)
         for line, label in [("ver", "ver"), ("ls", "ls"), ("cat /etc/motd", "motd"),
                             ("umount /hd0", "hd0")]:
@@ -318,9 +359,9 @@ def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False)
         elapsed(cpu, "ver/ls/motd/umount", start)
 
 
-def build_media(config, cpu, target):
+def build_media(config, cpu, target, *args):
     start = time.monotonic()
-    make(*PPC_MAKE, f"IMAGE={config}", target)
+    make(*PPC_MAKE, f"IMAGE={config}", target, *args)
     elapsed(cpu, f"build {target}", start)
 
 
@@ -341,7 +382,7 @@ def disk_drive(disk):
     return ["-drive", f"file={disk},format=raw,if=ide,index=0"]
 
 
-def verify_disk(config, cpu, machine, disk, directory, *, sound=False):
+def verify_disk(config, cpu, machine, disk, directory, *, sound=False, splash=None):
     start = time.monotonic()
     product = ppc_output(config)
     root = product / "root.iso"
@@ -349,13 +390,13 @@ def verify_disk(config, cpu, machine, disk, directory, *, sound=False):
     if not motd:
         raise Failure("empty reference /etc/motd")
     plan_fields = installed(disk)
-    if sound:
-        installed_sound(disk, product)
+    if sound or splash:
+        installed_files(disk, product, sound, splash)
     print(cpu, "installed plan offsets", plan_fields, flush=True)
     elapsed(cpu, "APM/HFS/ext2/ELF comparison", start)
     drive = disk_drive(disk)
     try:
-        product_shell(cpu, machine, directory / "hdd", drive, product, motd, sound=sound)
+        product_shell(cpu, machine, directory / "hdd", drive, product, motd, sound=sound, splash=splash)
     except FirmwareTimeout:
         start = time.monotonic()
         try:

@@ -72,6 +72,7 @@
 #include "text_screen.h"
 #if KBOOT_SH
 #include "shell_loop_ops.h"
+#include "sys/kern/gfx/osri/gfx_osri_boot.h"
 #include "input_boot.h"
 #include "hostfs.h"
 #if KBOOT_LINK
@@ -610,8 +611,7 @@ void platform_boot_services(void)
 #if PM_RH_BAND == 2
         pm_rh_stage(13);
 #endif
-        (void)pm_console_text_start();
-#if KBOOT_SH
+        if (!pm_console_text_start()) boot_splash_begin();
         /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */
         u32 fb_w, fb_h;
         pm_console_text_size(&fb_w, &fb_h);
@@ -627,7 +627,6 @@ void platform_boot_services(void)
         if (work_rc) kprintf(KBOOT_ATTR, "TERMINAL WORK error rc=%d\r\n", work_rc);
 #endif
         pm_input_boot();
-#endif
         root_ready = 1;
     }
 #else
@@ -652,6 +651,7 @@ void platform_boot_run(void)
 #endif
 #endif
         pm_exec_boot();
+        boot_splash_end();
         shell_loop_run(&pm_shell_loop_ops);
     }
 #endif

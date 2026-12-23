@@ -85,7 +85,7 @@ class Guest:
             return reply["return"]
         raise OSError(f"{name}: {reply}")
 
-    def wait(self, missing_marker):
+    def wait(self, missing_marker, poll=0.1):
         output = b""
         while True:
             remaining(self.deadline)
@@ -93,7 +93,7 @@ class Guest:
             missing = missing_marker(output.decode(errors="replace"))
             if missing is None:
                 return
-            seconds = min(0.1, remaining(self.deadline))
+            seconds = min(poll, remaining(self.deadline))
             if self.process.poll() is None:
                 if self.qmp_closed:
                     time.sleep(seconds)  # QMP ended but QEMU still runs: keep watching serial

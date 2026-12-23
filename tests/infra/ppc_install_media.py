@@ -87,6 +87,7 @@ def verify(config):
         raise Failure("product build ID mismatch")
     print("product build ID", kernel_id.decode())
     expected = {name: digest(extract(root, iso_name)) for name, iso_name in files(root).items()}
+    expected["/boot/splash.osri"] = digest(Path("assets/splash/splash.osri").read_bytes())
     expected["/db/fep_m.db"] = digest((hdd / "FEP.DB").read_bytes())
     _, normal2 = read_pkg(Path("packages/NORMAL2.PKG"))
     pc98 = {path: data for path, _, data in normal2}

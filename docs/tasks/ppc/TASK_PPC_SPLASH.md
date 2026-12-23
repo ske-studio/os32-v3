@@ -2,7 +2,7 @@
 
 > 上位: [TASK_PPC_SEP](TASK_PPC_SEP.md)
 
-> 状態: **計画 (2026-12-23)** — 設計は確定: [確定設計](../../decisions/ppc/PPC_SPLASH_DESIGN.md)。段 1 は絵 1 枚を出して消すだけ、演出 (§0・§1) は段 2 以降。実装は改めて指示があるまでしない (ユーザー 2026-12-22「設計だけ」)。
+> 状態: **実装中 (2026-12-23)** — ユーザー決定「起動ロゴは音の後」で段 1 の実装を開始。 [確定設計](../../decisions/ppc/PPC_SPLASH_DESIGN.md)。段 1 は絵 1 枚を出して消すだけ、演出 (§0・§1) は段 2 以降。実機の確認は [PPC-SPLASH-G4](../DEFERRED_TESTS.md#iii-実機-powermac-g4-7400)。
 >
 > 完了の基準: HDD から起動した PowerMac で /boot/splash.osri が出て、待たずにシェルの文字へ戻る (設計 §8 の A1〜A7)。
 

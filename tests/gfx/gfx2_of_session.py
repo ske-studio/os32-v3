@@ -43,6 +43,7 @@ def run_cases(cases, extra=()):
         units = [measured if unit == backend else unit for unit in SOURCES]
         units.append("userland/lib/gfx/v2/context.c")
         units.append("sys/kern/gfx/osri/gfx_osri_view.c")
+        units.append("sys/kern/gfx/osri/gfx_osri_boot.c")
         units.extend(["sys/kern/exec/shell_service.c", "sys/hal/gfx/v2/cursor_layer.c"])
         wrap = "-Wl,--wrap=layer_reeval,--wrap=layer_repaint_change,--wrap=display_provider_public_init_ok"
         wrap += ",--wrap=display_provider_raster_reset,--wrap=of_fb_unbind,--wrap=gfx_kernel_framebuffer"
@@ -60,7 +61,7 @@ def run_cases(cases, extra=()):
 
 
 def verify(config):
-    run_cases("ABCabcdefghijklmnopqrstuvwxyz")
+    run_cases("ABCDEFabcdefghijklmnopqrstuvwxyz", ["-DTEST_OF_SPLASH"])
 
 
 if __name__ == "__main__":

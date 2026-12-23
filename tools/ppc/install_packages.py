@@ -17,7 +17,7 @@ def build_commit(elf):
     return elf.section_data(section)[start:start + symbol['size']].split(b'\0')[0]
 
 
-def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag, extra_paths, cd, scratch, utilities=()):
+def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag, extra_paths, cd, scratch, splash, utilities=()):
     # Both installers consume the same paired distribution. The ELF symbols
     # are translated to offsets in the actual HFS data forks at build time.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -79,6 +79,7 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
             raise ValueError(f'empty required product root file: {dest}')
         files.append((dest, local))
     files.extend([
+        ('/boot/splash.osri', splash),
         ('/sys/lib/libos32snd.shlib', sound),
         ('/usr/bin/fep_meta_test.bin', fep_diag),
         ('/usr/bin/sndl_test.bin', diag),
@@ -100,11 +101,13 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
 
 
 if __name__ == '__main__':
-    volume, root, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag = map(Path, sys.argv[1:13])
+    if sys.argv[1:2] != ['--splash']:
+        raise SystemExit('expected --splash PATH')
+    volume, root, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag = map(Path, sys.argv[3:15])
     split = sys.argv.index('--')
     with tempfile.TemporaryDirectory(dir=volume.parent) as tmp:
         work = Path(tmp)
         installer_packages(volume, root, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag, sys.argv[split + 1:],
-                           work, work/'root', map(Path, sys.argv[13:split]))
+                           work, work/'root', Path(sys.argv[2]), map(Path, sys.argv[15:split]))
         for name in ('PLAN.BIN', 'BOOT.PKG', 'MINIMAL.PKG', 'MINIMAL2.PKG'):
             (work/name).replace(volume.parent/name)

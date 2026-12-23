@@ -44,6 +44,11 @@ MEDIA_ENV = PATH HOME TMPDIR USER LANG LC_ALL TZ CROSS_DIR PPC_CROSS_DIR \
             CCACHE_DIR CCACHE_MAXSIZE CCACHE_TEMPDIR CARGO_HOME RUSTUP_HOME LIBFAKETIME
 MEDIA_MAKE = env -i $(foreach v,$(MEDIA_ENV),$(if $(filter-out undefined,$(origin $(v))),$(v)="$($(v))")) MAKEFLAGS='$(filter -j% --jobserver%,$(MAKEFLAGS))' $(MAKE)
 
+# Carry an explicit image override through both halves of the unified CD build.
+ifeq ($(origin SPLASH_OSRI),command line)
+MEDIA_MAKE += SPLASH_OSRI="$(SPLASH_OSRI)"
+endif
+
 # === サブ Makefile のインクルード ===
 include build/config.mk
 
