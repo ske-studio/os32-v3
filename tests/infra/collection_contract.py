@@ -278,7 +278,7 @@ def verify_fixed_plans(rows, inventory):
         ("sys/platform/powermac/display_provider.c", M | I | display, H, P, False, False),
         ("sys/hal/gfx/gfx_scroll.c", M | I | L | C | K | gfx | session | bind | packed | video | layer, H, P, False, False),
         ("userland/diag/faulttest.c", {("diag_wait", "local")} | M | I | Q | C, H, [], True, False),
-        ("lib/lz4.c", M | I | Q | L | C | K, H, P, True, False),
+        ("lib/lz4.c", {("lz4_command", "local")} | M | I | Q | L | C | K, H, P, True, False),
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
         ("sys/include/ide_contract.h", M | I | Q | L | C | {(n, "pc98") for n in
          ("pc98_loop_mount", "input_exec_command", "install_replace", "stage2", "gfx2_layer_park")}, H, P, True, True),
