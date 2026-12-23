@@ -189,7 +189,7 @@ hc_start(hc):    hc->ops = hcd.ops
 - やる事: 常駐が `vfs_register_fs(&iso9660_ops)` を `atapi_module_load` の前に呼ぶ。§5 の ATAPI の形。atapi.mod は tags [core]。
 - 消す: cd.mod、`SYS_CD_MOD`、`cd_module_abort`、`.detach`、`body_contains`、登録の参照、iso9660.c の `OS32_CD_MODULE` の枝。
 - 検査: atapi_mount・atapi_mount_regress・pc98_loop_mount (+regress)・block_module_pairs・awacs_boot・input_exec_command・netcd_read_deadline・pcm_boot_order・pcm_route・gfx2_sync_package・gfx2_gf_detach・deploy_generation・ppc_ata_guest・ppc_netcd・ppc_hdd_install_7450。変異の目印は移った先へ。
-- 終わり: ドライブの無い機械は ATAPI のページが返る。NETCD と loop の ISO は部品なしで読める。
+- 終わり: ドライブの無い機械は ATAPI のページが返る。NETCD は部品なしで読める (loop は CD の ISO を受けない。生の像はフロッピーの大きさだけ、2026-12-23 に確認)。
 
 ### U4
 - 触る: docs/decisions/usb/USB_DESIGN.md (ファイルの割り当て)・docs/05_drivers.md・docs/08_build.md・docs/design/drivers/ata/atapi.md・docs/decisions/realhw/RA266.md、スキル os32-realhw-update に cd.mod を消す時期の 1 行。検査は文書の検査と lint。
@@ -201,7 +201,7 @@ hc_start(hc):    hc->ops = hcd.ops
 - 終わり: 静的な USB・ATAPI が kernel に残らない。起動の部品の行が PC-98 と同じ。
 
 ## 9. 受入 (PM、利用者の入口)
-- NP21/W (OHCI なし): `[usb] no OHCI candidate` だけで USB の部品の行が無い。CD の像を付けて `ls /cd0`・cdinst、付けずに `[cd] no ATAPI drive` の行、NETCD の /cd0、loop の ISO。
+- NP21/W (OHCI なし): `[usb] no OHCI candidate` だけで USB の部品の行が無い。CD の像を付けて `ls /cd0`・cdinst、付けずに `[cd] no ATAPI drive` の行、NETCD の /cd0。
 - 実機 Ra266 (U3・C1 の後に更新 1 回): `[usb]` の 5 行が rc=0。USB の鍵盤でシェルを打つ、GUI でマウス、パッドを起動の後に挿して使う、鍵盤を抜いて挿し直す、CD を読む。
 - PowerMac (QEMU mac99 と実機、P1・P2 の後): RAM の root と HDD の root の両方で、ロゴの間に USB の鍵盤の Esc が効く。シェルを打つ、マウス、CD からの導入。**救済 FD・物理 CD の像で USB の鍵盤が打てる。**
 - 両機種で同じ行: `[usb] <名> rc=`・芯の行・IRQ の行。`USB HC bdf=` などは PowerMac だけの行。
