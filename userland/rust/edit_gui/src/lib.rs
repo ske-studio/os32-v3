@@ -52,7 +52,7 @@ pub mod doc;
 use doc::{Doc, VRow};
 use libos32gui::gapi::proto::{
     GUI_MODAL_OK, GUI_MODAL_RESULT_NO, GUI_MODAL_RESULT_OK, GUI_MODAL_YES_NO,
-    GUI_MODAL_YES_NO_CANCEL, OS32_ERR_NOTFOUND,
+    GUI_MODAL_YES_NO_CANCEL, OS32_ERR_INVAL, OS32_ERR_NOTFOUND,
 };
 use libos32gui::gapi::types::Rect;
 use libos32gui::widget::{
@@ -445,15 +445,20 @@ impl Editor {
         self.save_path(self.path, self.path_len);
     }
 
+    /// 状態行に番号を出してから、保存できなかった事を知らせる。
+    fn save_failed(&mut self, code: i32) {
+        let mut num = [0u8; 12];
+        let n = fmt_i32(code, &mut num);
+        self.set_status(tr(m::SAVE_FAILED), &num[..n]);
+        self.message(tr(m::SAVE_ERROR));
+    }
+
     fn save_path(&mut self, path: [u8; PATH_CAP], plen: usize) {
         let next = self.after_save;
         self.after_save = AfterSave::None;
         let r = doc::save_file(doc(), &path);
         if r < 0 {
-            let mut num = [0u8; 12];
-            let n = fmt_i32(r, &mut num);
-            self.set_status(tr(m::SAVE_FAILED), &num[..n]);
-            self.message(tr(m::SAVE_ERROR));
+            self.save_failed(r);
             return;
         }
         self.path = path;
@@ -484,7 +489,7 @@ impl Editor {
         // 長い名前を切り詰めて別のファイルに書かない。
         if plen != name.len() {
             self.after_save = AfterSave::None;
-            self.message(tr(m::SAVE_ERROR));
+            self.save_failed(OS32_ERR_INVAL);
             return;
         }
         if name == &self.path[..self.path_len] {
@@ -506,9 +511,9 @@ impl Editor {
                     self.after_save = AfterSave::None;
                 }
             }
-            _ => {
+            rc => {
                 self.after_save = AfterSave::None;
-                self.message(tr(m::SAVE_ERROR));
+                self.save_failed(rc);
             }
         }
     }
