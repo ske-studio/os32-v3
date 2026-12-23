@@ -8,7 +8,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 from mkpkg import read_pkg
-from tests.support.media import Failure, PPC_MAKE, main, ppc_output
+from tests.support.media import Failure, PPC_MAKE, main, ppc_hdd_additions, ppc_output
 
 PATHS = ("/sys/lib/libos32snd.shlib", "/usr/bin/sndl_test.bin")
 
@@ -38,9 +38,11 @@ def package(product, first=False):
             if not (user / f"nano/libos32nano.{ext}").stat().st_size:
                 raise Failure("empty nano archive or receipt")
     entries = read_pkg(product / "hdd/MINIMAL.PKG")[1]
-    for dest in PATHS:
+    expected = ppc_hdd_additions(product)
+    expected.update({dest: user / Path(dest).name for dest in PATHS})
+    for dest, source in expected.items():
         matches = [data for name, _, data in entries if name == dest]
-        if matches != [(user / Path(dest).name).read_bytes()]:
+        if matches != [source.read_bytes()]:
             raise Failure("missing or stale " + dest)
         for parent in Path(dest).parents:
             if parent != Path("/") and (str(parent), None) not in [

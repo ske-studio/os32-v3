@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.infra.ppc_fd_media import FD, extract, measure, segments
-from tests.support.media import Failure, PPC_MAKE, main, make, ppc_output
+from tests.support.media import Failure, PPC_MAKE, main, make, ppc_hdd_additions, ppc_output
 
 sys.path.insert(0, str(Path("tools").resolve()))
 from host_sfs_link import SfsLink
@@ -108,6 +108,8 @@ def verify(config):
     for name in utilities + ["man"]:
         expected[f"/bin/{name}.bin"] = digest((product / "user" / (name + ".bin")).read_bytes())
     expected["/sys/licenses/utils.txt"] = digest(Path("LICENSES/utils.txt").read_bytes())
+    for dest, source in ppc_hdd_additions(product).items():
+        expected[dest] = digest(source.read_bytes())
     manuals = {}
     for page in sorted(Path("docs/manpages").glob("*.1")):
         path = "/usr/man/" + page.name

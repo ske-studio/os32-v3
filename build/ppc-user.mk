@@ -299,6 +299,27 @@ PPC_USER_APPS += \
 	$(PPC_USER_OUT)/memstat \
 	$(PPC_USER_OUT)/atadeny \
 	$(PPC_USER_OUT)/learnprb
+ifeq ($(IMAGE),powermac)
+PPC_CMDS := $(addprefix $(PPC_USER_OUT)/,$(filter-out sh,$(PPC_CMD_NAMES)))
+PPC_USER_APPS += $(PPC_CMDS)
+$(addsuffix .o,$(filter-out $(PPC_USER_OUT)/lz4,$(PPC_CMDS))): $(PPC_USER_OUT)/%.o: userland/cmds/%.c
+$(PPC_USER_OUT)/lz4.o: userland/system/lz4.c
+$(PPC_USER_OUT)/lz4_lib.o: lib/lz4.c
+$(PPC_USER_OUT)/microtar.o: lib/microtar/microtar.c
+PPC_CMD_LIBS := $(addprefix $(PPC_USER_OUT)/,lz4_lib.o microtar.o)
+$(addsuffix .o,$(PPC_CMDS)) $(PPC_CMD_LIBS): $(SDK_KAPI_HDR) build/ppc-user.mk | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -Iuserland/lib -Iuserland/lib/host -MMD -MP -c $(filter %.c,$^) -o $@
+-include $(PPC_CMD_LIBS:.o=.d)
+$(PPC_USER_OUT)/lz4.o $(PPC_USER_OUT)/lz4_lib.o: private PPC_USER_FLAGS += -Ilib -Isys/include -O0
+$(PPC_USER_OUT)/lz4.elf: $(PPC_USER_OUT)/lz4_lib.o
+$(PPC_USER_OUT)/tar.o $(PPC_USER_OUT)/microtar.o: private PPC_USER_FLAGS += -DMTAR_NO_STDIO -Ilib/microtar
+$(PPC_USER_OUT)/tar.elf: $(PPC_USER_OUT)/microtar.o
+$(PPC_USER_OUT)/cfg.o: $(MSG_HEADERS)
+$(PPC_USER_OUT)/cfg.o: private PPC_USER_FLAGS += -Ibuild/out/gen/i18n
+$(PPC_USER_OUT)/cfg.elf: $(filter $(PPC_CLIENT_DIR)/userland/lib/cfg/%,$(PPC_CLIENT_OBJ))
+$(addprefix $(PPC_USER_OUT)/,hclip.elf hdate.elf lpr.elf wget.elf): $(filter $(PPC_CLIENT_DIR)/userland/lib/host/%,$(PPC_CLIENT_OBJ))
+endif
+
 $(PPC_USER_OUT)/paldac.elf $(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.elf: $(PPC_USER_CRT) $(PPC_USER_OUT)/%.o $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
 	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(filter $(PPC_CLIENT_LIB) $(PPC_GFX2),$^) $(PPC_USER_LIBS)
 
@@ -408,6 +429,7 @@ $(PPC_RES_DIR)/app_sys.ld: sdk/link/ppc/app_sys.ld $(PPC_RES_DIR)/memmap_layout.
 shell: $(PPC_USER_OUT)/shell.bin
 
 PPC_MSG_OBJ := $(PPC_RES_DIR)/userland/lib/msg/os32_msg.o
+$(PPC_USER_OUT)/cfg.elf: $(PPC_MSG_OBJ)
 $(PPC_USER_OUT)/shell.elf: $(PPC_MSG_OBJ) $(filter-out $(PPC_USER_OUT)/syscalls.o,$(PPC_USER_CRT)) $(PPC_RES_OBJ) $(PPC_RES_DIR)/app_sys.ld sdk/link_guard.py
 	$(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) --no-undefined --gc-sections -z noexecstack -T $(PPC_RES_DIR)/app_sys.ld -Map=$(@:.elf=.map) -o $@ $(filter %.o,$^) -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) -lc -lgcc
 

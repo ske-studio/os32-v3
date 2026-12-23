@@ -19122,10 +19122,11 @@ sources = ["sdk/os32_generations.py", "sdk/os32x_hdr.py", "make:private-iso", "b
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 needs = []
-expect = "製品 USER の単一生成、音像と診断の初回と各更新後の MINIMAL.PKG 展開一致"
+expect = "製品 USER の単一生成、HDD 用の命令 24 本・文書と設定 5 件・音像と診断の初回と各更新後の MINIMAL.PKG 展開一致"
 limits = "HDD 実導入と起動は週次の ppc_hdd_install_7450"
 gates = ["push", "main"]
 mutations = [
+ { id = "hdd_cmd_missing", config = "powermac", when = "after_build", replace = "tools/ppc/install_packages.py", old = "for path in utilities:", new = "for path in utilities:\n        if path.name == 'grep.bin': continue", fail = "missing or stale /bin/grep.bin" },
  { id = "snd_pkg_lib", config = "powermac", when = "after_build", replace = "tools/ppc/install_packages.py", old = "('/sys/lib/libos32snd.shlib', sound),", new = "# omit library", fail = "missing or stale /sys/lib/libos32snd.shlib" },
  { id = "snd_pkg_diag", config = "powermac", when = "after_build", replace = "tools/ppc/install_packages.py", old = "('/usr/bin/sndl_test.bin', diag),", new = "# omit diagnostic", fail = "missing or stale /usr/bin/sndl_test.bin" },
  { id = "snd_dep_lib", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "$(KB_SND_BINS) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages", new = "$(lastword $(KB_SND_BINS)) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages", fail = "missing or stale /sys/lib/libos32snd.shlib" },
