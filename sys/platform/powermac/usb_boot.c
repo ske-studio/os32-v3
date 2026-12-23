@@ -114,6 +114,7 @@ void pm_usb_scan(void)
                     count++;
                 }
     }
+    if (!count) usbp_log("[usb] no OHCI candidate");
     /* Quiet every controller before enabling any shared interrupt line. */
     for (u32 i = 0; i < count; ++i) {
         struct usb_hc *hc = &usb_hcd.hc[i];

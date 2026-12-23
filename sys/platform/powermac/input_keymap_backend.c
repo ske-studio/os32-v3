@@ -25,7 +25,8 @@ void pm_usb_boot(u32 tb_hz)
     pm_input_keymap_boot();
     int rc_work = input_work_register();
     if (rc_work < 0) usbp_log("USB repeat uses synchronous delivery (%d)\n", rc_work);
-    if (pm_usb_root_count && !pm_usb_load()) pm_usb_scan();
+    if (!pm_usb_root_count) usbp_log("[usb] no OHCI candidate");
+    else if (!pm_usb_load()) pm_usb_scan();
 }
 
 int usbp_input_src_alloc(int kind)
