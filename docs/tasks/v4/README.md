@@ -23,6 +23,10 @@ v4 世代の長期設計に関する草案群を置く。
 ## v4 の案に回した物
 
 - **ディスクの速さ** (ユーザー 2026-12-20「現状はv4の案に回すことにする」): BSD 系 (FreeBSD(98) stable/11・stable/8・releng/4.11) と OS32 のディスクのアクセスを比べた結果 (fable の調べ、main b6f1c6e)。転送の方式 (C バスの IDE・16bit PIO・READ/WRITE MULTIPLE・LBA28) はほぼ同じで、違いは上の層 — BSD はバッファキャッシュで書き込みを後回しにまとめ先読みもし、OS32 の ext2 は write() ごとにビットマップ・間接ブロック・inode を同期で書く (sys/fs/ext2/ext2_file_write_batch.inc)。書き込みが約 1MB/s で頭打ちの原因はここという見立て (推測、内訳は未測定)。候補 (効く順): 1 生のディスクと ext2 経由の速さの内訳を測る、2 メタデータの書き込みを close・sync まで後回し (電源断で失う範囲が広がるのでユーザー判断)、3 メタデータの小さなキャッシュ (16〜64 枠)、4 続けて送る上限を 32 → 128 ブロック、5 rep insw/outsw、6 PCI の UDMA (Ra266 の HighPoint のカード、HDD のつなぎ替えが要る、1 で PIO が上限と分かった時だけ)。要らない物: 要求の並べ替え・割込みで動かす PIO・再試行・32bit PIO・48bit LBA・SCSI。
+- **SHARP Brain への移植** (ユーザー 2026-12-23「Brainは移植対象です」)。ARM への移植 ([ROADMAP](../../ROADMAP.md)、v3 の後・32 ビット) の相手先の 1 つ。v3 では作らない。
+  - Brain で動く Linux「Brainux」の公式 wiki では、PW-SH5 のデバイスツリーは i.MX28 系。CPU は機種で違うので、対象の機種を先に決める。
+  - **USB は役が逆**: Brainux は USB を「つながれる側」(peripheral) に替え、PC から USB の LAN カードに見せる。今の版は CDC-NCM、前の版は RNDIS。OS32 では USB の device 側の制御器のドライバと NCM の機能が要り、今の `sys/dev/usb` (ホスト側) とは別に作る。その上に SFS と LINK を載せれば、ホストとのファイルの同期と遠隔の操作に使える見込み。
+  - Brainux・U-Boot・Linux のソースは GPL の物を含む。写さず、メーカー資料と BSD/MIT の実装を手本にする ([HW3])。
 - **DVD の読み取り** (ユーザー 2026-12-23「将来的にDVDの読み取りに対応しようと思うとどういうふうに改修が必要か？v4にもちこすが。」)。v3 では作らない。今の作り (main c7809e9ee と losetup の ISO 対応) から見た、要る物:
   1. **ドライブ**: DVD-ROM ドライブも ATAPI で、OS32 の READ(10) は番地が 32 bit なので 2 層 (約 8.5 GB) まで届く。`sys/dev/ata/atapi.c` は読みの命令を変えずに使える見込み。実物のドライブで、容量の取得と待ちの上限だけを確かめる。
   2. **2 GB の壁 (先に直す)**: `vfs_seek` と KAPI `sys_lseek` の位置が符号付き 32 bit、`st_size` と `vfs_get_size` が符号なし 32 bit。2 GB を超えるファイル (losetup で付ける DVD の ISO を含む) は後ろが読めない。64 bit の位置の口を KAPI の末尾に足し、VFS・各 FS・loop を通す。ドライブから直に読む時は、中の 1 本ずつのファイルが 2 GB 未満なら当たらない。
