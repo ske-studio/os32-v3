@@ -2,7 +2,7 @@
 
 > 出所: fable 起草 (2 版)、Opus・sol のレビュー、Opus の採否と確認 (2026-12-23 確定)。往復の版は PM の作業置き場にあり、この文書が正。
 >
-> 状態: **現行 (2026-12-23)** — LAN_BULK の実装の後に S1 から着手 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」)。S1 は装置 0 のまま KAPI と診断を接続。起動確認待ち。S2 は awacs 本体・host 模型・kmemset を実装。S3 は OF 捕捉・非キャッシュ写像・awacs.mod の同梱と登録を実装。試験像の起動確認と S4 の実機再生は未実施。S5 は整数専用の OPNA 核を SH 構成の常駐像にリンク。装置への接続は S6。段の状態は票 TASK_AV_HAL が持つ。
+> 状態: **現行 (2026-12-23)** — LAN_BULK の実装の後に S1 から着手 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」)。S1 は装置 0 のまま KAPI と診断を接続。起動確認待ち。S2 は awacs 本体・host 模型・kmemset を実装。S3 は OF 捕捉・非キャッシュ写像・awacs.mod の同梱と登録を実装。S5 の整数専用核を M2 で opna.mod に移し、S6 で G4 全機種にソフト OPNA を登録。試験像の QEMU 7450 で両部品の起動 rc = 0。S4・S6 の実機再生は未確認。段の状態は票 TASK_AV_HAL が持つ。
 
 2026-12-23、基点 main b97b327e0。設計だけ (リポジトリ不変・ビルドなし)。前提: シングルタスク・協調切替、整数演算だけ。
 手本の版 (docs/ppc/README.md): N = NetBSD 36eddebc、O = OpenBSD b907757a、F = FreeBSD 6eae951c。N・O の短い名は `sys/arch/macppc/dev/`、F の音は `sys/dev/sound/macio/`、F の dbdma.c は `sys/powerpc/powermac/`。
@@ -15,7 +15,7 @@
 - K4: PowerMac は装置の IRQ を配っていない (mpic.c で全 source を MASK)。見回りにする。
 - K5 (直し): 100 Hz の枠のほかに tick_pcm_set がある (sys/hal/time/tick.c)。今の持ち主は PC-98 の cs4231 だけ (sys/dev/sound/cs4231/pcm_module.c) で、PowerMac では空き。PowerMac でも 1 kHz の DEC から tick_clock_step (sys/arch/ppc/kernel_dec.c) → notify_step (tick.c) で、jiffy でない回だけ呼ばれる。EE=0・IRQ の深さ 1 以上 (tick_clock.h)。
 - K6 (直し): snd2・pcm の KAPI 27 本は PowerMac で「不在」(sdk/kapi_target_ppc.py)。HAL のソースは列に在るが、今は使い手が無く gc で落ちている。S1 で HAL の増分も測る。
-- K7: Rust の核は両機種で共用。ソフト OPNA の PowerMac への結線は S6。
+- K7: Rust の核は両機種で共用。S6 は全 G4 で SND2_DEV_SOFT_CPU を立て、22.05 kHz・256 フレーム・lead 7 で出力する。
 - K8: 上の層は S16LE を明示、Screamer は BE (N:awacs.c:179-190)。BYTE_SWAP に 0 以外を書く手本は無い。
 - K9: PowerMac の .mod の mk は ppc-fep-module.mk の形で新規。 K10: QEMU に同じ装置は無い。
 
@@ -153,9 +153,9 @@ hw_stop は待たない: control に 0xA0002000 を書く。再同期 (closing =
 | HAL (今は gc で落ちている snd2_*・kapi_snd2*) | 数 KiB (推測) | S1 |
 | awacs.mod (root) | 約 4 KiB (pcm86.mod 5,268 B より小さい見込み) | S2・S3 |
 | 常駐: snd_tree.c・snd_boot.c | 約 1 KiB | S3 |
-| 常駐: Rust の核 | S5 で 2,168 → 2,352 KiB (残り 164 KiB)、リンクした .text は依存込み 85,420 B | S6 で soft_opna 3 本と追加で残る核の分を再計測 |
+| 常駐: Rust の核 | S5 で 2,168 → 2,352 KiB (残り 164 KiB)、リンクした .text は依存込み 85,420 B | M2・S6 で製品 2,172 KiB、試験像 2,176 KiB。核は opna.mod (213,403 B) |
 | 固定のメモリ | DMA 5 頁 = 20 KiB (予約済みの帯の中、増えない) | — |
-| root | awacs.mod、pcm_test、pcm_play、S6 で mucomplay。rhythm.pak は残りが有れば | S1・S3・S6 |
+| root | 製品は awacs.mod、pcm_test、pcm_play、opna.mod、mucomplay、libos32snd.shlib、rhythm.pak 込みで LZ4 後 987,695 B。試験像は 544,400 B | S1・S3・S6 |
 
 ## 8. ファイルごとの変更一覧
 | ファイル | 中身 | 行 |
@@ -205,9 +205,9 @@ hw_stop は待たない: control に 0xA0002000 を書く。再同期 (closing =
 | ヘッドホンの bit を 0x08 に | 出力の列 |
 
 ### 9-2 QEMU (7400・7450・7455 の像とも)
-- 像は今までどおり組めて起動する (ppc_media_build・ppc_boot・ppc_boot_74xx・全 6 構成)。音の装置が無いので何も登録せず、ログも増えない。
+- 像は今までどおり組めて起動する (ppc_media_build・ppc_boot・ppc_boot_74xx・全 6 構成)。音の装置が無いので PCM は登録しない。
 - S1 の後: PCM の装置 0・FM 0、pcm_open は NOSYS、`pcm_test nodev` が通る。S6 の後: FM 1 (無条件に登録)、open は NOSYS、mucom は PC-98 の PCM 無しと同じ文言。
-- S3 の後: 試験の像だけ、found = 0 でも module_load → module_start まで行い rc = 0 をログで見る (init は表の番地を返すだけで装置に触らない)。登録はしない。製品の像には入れない。
+- S3・M2 の awacs.mod・opna.mod は試験の像だけ、found = 0 でも module_load → module_start まで行い rc = 0 をログで見る (init は表の番地を返すだけで装置に触らない)。製品の像にはこの試験呼び出しを入れない。
 - 音は QEMU では確かめられない。
 
 ### 9-3 実機 (PowerMac3,3)。像を渡す前に同じ操作を QEMU で通す
@@ -218,7 +218,7 @@ hw_stop は待たない: control に 0xA0002000 を書く。再同期 (closing =
 | S4-2 | pcm_play で 60 秒 | 途切れなし、終わりが切れない |
 | S4-3 | 音量 100 → 50 → 0 → 100、ヘッドホンを差して開き直す | 小さくなる・消える・戻る、スピーカーが黙る |
 | S4-4 | 再生中に Ctrl+C | 止まり、次の再生が鳴る |
-| S6 | mucom で sampl1 を 60 秒 | underruns = 0、途切れなし |
+| S6 | mucom で sampl1 を 60 秒 | underruns = 0、途切れなし。初回 open の待ちを 1 回測る |
 
 ### 9-4 段 (1 枠・直列、各 半日〜1 日)
 | 段 | 中身 | 検査 |

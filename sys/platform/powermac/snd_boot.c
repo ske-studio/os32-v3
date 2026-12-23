@@ -10,6 +10,7 @@
 #include "os32_generations.h"
 #include "os32_kapi_shared.h"
 #include "awacs_imports.h"
+#include "opna_module_contract.h"
 #include "kprintf.h"
 
 _Static_assert(PM_SND_POOL_BASE % 0x10000 == 0 &&
@@ -79,6 +80,7 @@ void pm_snd_boot(void)
     const struct pm_snd_boot *s = &ppc_boot_info()->snd;
     if (!s->found) {
 #ifdef PM_SND_LOAD_TEST
+        kprintf(KLOG_ATTR, "[opna] module rc=%d\r\n", opna_module_need());
         kprintf(KLOG_ATTR, "[awacs] module rc=%d\r\n", load());
 #endif
         return;

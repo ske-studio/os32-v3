@@ -65,7 +65,7 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
     if actual != expected or len(actual) != len(members):
         raise ValueError(f'root ISO inventory mismatch: missing {sorted(expected - actual)}, '
                          f'unexpected {sorted(actual - expected)}')
-    required = {'/boot/awacs.mod', '/sys/shell.bin', '/sys/unicode.bin'}
+    required = {'/boot/awacs.mod', '/boot/opna.mod', '/sys/shell.bin', '/sys/unicode.bin'}
     if not required <= actual:
         raise ValueError('missing required product root file')
     for dest, path in members:
@@ -78,9 +78,10 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
         if dest in required and local.stat().st_size == 0:
             raise ValueError(f'empty required product root file: {dest}')
         files.append((dest, local))
+    if '/sys/lib/libos32snd.shlib' not in actual:
+        files.append(('/sys/lib/libos32snd.shlib', sound))
     files.extend([
         ('/boot/splash.osri', splash),
-        ('/sys/lib/libos32snd.shlib', sound),
         ('/usr/bin/fep_meta_test.bin', fep_diag),
         ('/usr/bin/sndl_test.bin', diag),
     ])

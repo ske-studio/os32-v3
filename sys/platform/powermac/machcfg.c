@@ -1,6 +1,7 @@
 #include "machcfg_contract.h"
 #include "ppc_oea.h"
 #include "platform_machcfg.h"
+#include "os32_snd2.h"
 
 int pm_machcfg_seed(u32 pvr, struct machcfg_seed *out)
 {
@@ -25,5 +26,6 @@ struct machcfg_seed platform_machcfg_seed(void)
 {
     struct machcfg_seed seed;
     pm_machcfg_seed(ppc_read_pvr(), &seed);
+    seed.defaults.snd_flags = SND2_DEV_SOFT_CPU;
     return seed;
 }

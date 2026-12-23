@@ -1,4 +1,4 @@
-# SH 構成で共用する整数専用の常駐 OPNA。
+# SH 構成で共用する整数専用のOPNA 部品用の書庫。
 PPC_OPNA_SPEC := $(abspath build/powerpc-os32-kernel.json)
 PPC_OPNA_DIR := $(abspath build/out/opna/ppc/target)
 PPC_OPNA_ARCHIVE := $(PPC_OPNA_DIR)/powerpc-os32-kernel/release/libos32_opna.a
@@ -12,7 +12,3 @@ $(PPC_OPNA_ARCHIVE): $(wildcard lib/os32_opna/src/*.rs) lib/os32_opna/Cargo.toml
 $(PPC_OPNA_DIR)/layout.ok: $(PPC_OPNA_ARCHIVE) tools/gen_opna_layout.py lib/os32_opna/opna_layout.h
 	python3 -B tools/gen_opna_layout.py "$(dir $(PPC_OPNA_ARCHIVE))deps" --target "$(PPC_OPNA_SPEC)" --objcopy "$(KB_OBJCOPY)"
 	@touch $@
-
-$(KB_ELF) $(KB_PAIR_OUTPUT): $(PPC_OPNA_DIR)/layout.ok
-KB_EXTRA += $(PPC_OPNA_ARCHIVE)
-KB_KEEP_OPNA := -Wl,--undefined=opna_render_span

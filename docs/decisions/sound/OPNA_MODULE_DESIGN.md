@@ -16,18 +16,18 @@
 ## 2. 大きさ (単位 B)
 | 物 | PC-98 kernel.elf | PowerMac PPCKERN (S5) | 部品化の後 |
 |---|---|---|---|
-| 核 .text (os32_opna) | 77,026 | 66,864 (render の道だけ。S6 で残りの口の分が増える) | 部品へ |
+| 核 .text (os32_opna) | 77,026 | 66,864 (S5 の render の道だけ) | 部品へ |
 | 核 .text (Rust の core) | 1,782 | 18,556 | 部品へ |
 | 核の表 (os32_opna) | .rodata 78,615 | .rodata 46,812 + .data.rel.ro 31,672 | 部品へ |
 | 核の表 (core) | .rodata 3,721 | .data.rel.ro 23,171 | 部品へ |
 | 核の BSS | 0 | 0 | — (状態 71,552 B と ADPCM 256 KiB は open の時の頁) |
 | **核の合計** | **161,192 (157.4 KiB)** | **187,123 (182.7 KiB、像では頁揃えで約 184 KiB)** | 常駐 0 |
-| soft_opna 3 本 | .text 2,803・.rodata 136・.bss 92 | 未リンク (S6) | 常駐に残す |
+| soft_opna 3 本 | .text 2,803・.rodata 136・.bss 92 | S5 では未リンク | 常駐に残す |
 | v86_sound_opna.c | .text 333 | 無い | 常駐に残す |
 | fm.mod の中の ADPCM-B | 4,555 | 無い | そのまま (U2) |
 
-- 減る量 (概算。新しい常駐の opna_module.c・kexports の +0.6 KiB 程度を含まない): PC-98 の常駐 約 −157 KiB、PowerMac の常駐 約 −184 KiB (残り 164 → 約 347 KiB)。
-- 部品の大きさ (概算): PC-98 約 172 KiB (本体 161 + 再配置表 11 以下)、PowerMac 236 KiB 以下 (本体 約 200 + 再配置表 36 以下)。読み込みの時の連続の確保は PC-98 45 頁以下・PowerMac 59 頁以下で、同じ open が続けて取る ADPCM の 64 頁を超えない。
+- 減る量 (概算。新しい常駐の opna_module.c・kexports の +0.6 KiB 程度を含まない): PC-98 の常駐 約 −157 KiB、PowerMac 製品の常駐は実測 −180 KiB (残り 164 → 344 KiB)。
+- 部品の大きさ (概算): PC-98 約 172 KiB (本体 161 + 再配置表 11 以下)、PowerMac 実測 213,403 B。読み込みの時の連続の確保は PC-98 45 頁以下・PowerMac 59 頁以下で、同じ open が続けて取る ADPCM の 64 頁を超えない。
 - PowerMac の core が大きい (41.7 KiB、PC-98 は 5.5 KiB) のは panic の整形の道と表が残るため。原因は未確認で、削りはこの設計の外 (§8 P3)。
 - PowerMac の再配置の種別は ADDR32・ADDR16_HA・ADDR16_LO・REL24 だけで、pack (tools/ppc/module_rela.py) が扱える物。他の種別が出れば pack が断るので、新しい受入は要らない。
 
@@ -156,14 +156,20 @@ int opna_kernel_init(void *s, unsigned n, unsigned char *ram, unsigned m, unsign
 | tests (ppc_fd_media) | 救済 FD の一覧に「OPNA.MOD が無い」を 1 行 | +2 |
 
 - **条件は 1 つ**: 常駐の opna_module.c・opna_kexports.o・synth_panic (PowerMac の起動の本体の、シェルの有る構成の中)・部品・root への収録を、全部 `FEATURE_USERSHELL=1` に揃える。awacs.mod の条件 (KB_EXEC) とは違う。
-- **先頭で測る**: opna.mod を載せる全構成の root の LZ4 後の大きさ (上限 1 MiB、sys/arch/ppc/kernel.ld の ASSERT)。超える構成には載せない (その構成では §4 の「読めない時」になる)。製品の root (HDD・CD) の必須の集合 (tools/ppc/install_packages.py) に入れるのは S6。
-- 検査: ppc_media_build、ppc_boot、ppc_boot_74xx、全 6 構成、ppc_opna (書庫どうしの PCM の照合、不変)、ppc_fd_media、ppc_install_media、awacs_boot。常駐と root の大きさを票に記録する。
-- 受入 (QEMU): 像が今までどおり起動する。S6 の前は使い手が無いので、部品は root に在るだけで読まれない。
+- LZ4 後の root の上限は 1 MiB。S5 → M2・S6 の実測は次のとおり。kboot-sh は ppc-flags.mk が kboot-link-sh に揃える。救済 FD と実 CD の導入用起動像は PPC_RESCUE_FLAGS を共用し、部品を載せない。実 CD が HDD に導入する製品には載せる。
+
+| 像 | 常駐 (KiB) | root 圧縮長 (B) | 予約枠使用量 (KiB、頁揃えと予備頁込み) |
+|---|---:|---:|---:|
+| kboot-sh・kboot-link-sh | 2,352 → 2,176 | 443,199 → 544,400 | 440 → 536 |
+| powermac | 2,352 → 2,172 | 784,099 → 987,695 | 772 → 972 |
+
+- 検査: ppc_media_build、ppc_boot、ppc_boot_74xx、全 6 構成、ppc_opna (opna.elf の整数命令検査と部品用書庫の PCM 照合)、ppc_fd_media、ppc_install_media、awacs_boot。常駐と root の大きさを票に記録する。
+- 受入 (QEMU): 像が今までどおり起動する。試験像だけ、音の装置が無い時に opna_module_need で module_load・module_start を通し、rc = 0 を調べる。
 
 ## 7. S6 (PowerPC): PowerMac でソフト OPNA を使う
 PPC_SOUND_DESIGN の S6 (soft_opna 3 本・既定・登録・mucomplay) に次を足す。
 - build/sources の列: soft_opna 3 本と opna_module.c を pc98 だけの列から共通へ (ownership.mk の OWN_COMPILE)。opna_kexports.o を常駐へ (§6 の条件)。
-- tools/ppc/install_packages.py の必須の集合に `/boot/opna.mod`。
+- tools/ppc/install_packages.py の必須の集合に `/boot/opna.mod`。製品 root は ISO 9660 Level 2 で mucomplay.bin と libos32snd.shlib の名前を保つ。rhythm.pak も含め、同じ root から HDD に導入する。
 - 受入: QEMU は音の装置が無いので soft_output が NOSYS を返し、読み込みを試さない (mucom は §4 の文言)。実機 (PowerMac3,3) で mucom の sampl1 を 60 秒 (underruns 0)、最初の open の待ちを 1 回測る。実機の受入はこの最終の形で 1 回だけ行う。
 
 ## 8. 決定と残り
@@ -176,4 +182,4 @@ PM で決められる物:
 
 ## 9. 今の実物との関係
 - docs/decisions/sound/SYNTH_OPNA_DESIGN.md の「合成器のカーネル常駐量は 0」は今の実物 (常駐に 161 KiB) と合っていない。M1 の後は「常駐は門だけ、核は opna.mod」になるので、M1 の文書の追従で 1 行直す。
-- build/sources/ownership.mk で soft_opna 3 本と v86_sound_opna.c は今 pc98 の列だけ (S6 で soft_opna の 3 本を共通へ)。
+- build/sources/ownership.mk で soft_opna 3 本と opna_module.c は両機種、v86_sound_opna.c は pc98 だけ。

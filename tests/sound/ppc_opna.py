@@ -1,4 +1,4 @@
-"""Compare the two resident OPNA archives on the same captured writes."""
+"""Compare the OPNA module input archives on the same captured writes."""
 import os
 from pathlib import Path
 import subprocess
@@ -17,10 +17,11 @@ X86 = OUT / "kernel/target"
 
 def verify(config):
     make(str((X86 / "layout.ok").resolve()))
-    make("ARCH=ppc", "PLATFORM=powermac", str((PPC / "layout.ok").resolve()))
+    elf = Path("build/out/ppc-powermac/opna/opna.elf")
+    make("ARCH=ppc", "PLATFORM=powermac", str(elf))
     cross = Path(os.environ.get("PPC_CROSS_DIR", Path.home() / "opt/cross-ppc")) / "bin"
     archive = PPC / "powerpc-os32-kernel/release/libos32_opna.a"
-    count, problems = forbidden(str(cross / "powerpc-elf-objdump"), str(archive))
+    count, problems = forbidden(str(cross / "powerpc-elf-objdump"), str(elf))
     if not count or problems:
         raise Failure(f"OPNA instructions: {count}, {problems[:3]}")
     with tempfile.TemporaryDirectory() as tmp:
