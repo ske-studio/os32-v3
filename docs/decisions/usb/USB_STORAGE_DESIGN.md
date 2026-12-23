@@ -1,6 +1,6 @@
 # USB の大容量 usbstor.mod — USB メモリ・MO・CD/DVD (TASK_USB_CLASSES の段 B1・S1〜S5)
 
-> 状態: **現行 (2026-12-24)** — 設計は確定、実装は未着手。**ユーザーの返事待ち 1 つ**: 実機の受入で上書きしてよい媒体 (§12、段 S3 が待つ)。B1・S1・S2 は待たない。段の状態は票 TASK_USB_CLASSES が持つ。
+> 状態: **現行 (2026-12-24)** — 設計は確定、実装は未着手。返事待ちは無い (上書きしてよい媒体は §12、現物の用意はユーザー)。段の状態は票 TASK_USB_CLASSES が持つ。
 > 出所: fable が起草し、Opus と sol がレビューした。確定 2026-12-24。
 
 FAT・exFAT の側は [FAT_MODULE_DESIGN](../fs/FAT_MODULE_DESIGN.md) (以下 fat-mod)、USB の芯は [USB_DESIGN](USB_DESIGN.md)・[USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)、並ぶ設計は [USB_EHCI_DESIGN](USB_EHCI_DESIGN.md)・[USB_AUDIO_DESIGN](USB_AUDIO_DESIGN.md)・[USB_MIDI_DESIGN](USB_MIDI_DESIGN.md)。「境目 N」は票 TASK_USB_CLASSES の「設計どうしの境目」の N 番、「TASK §N」は同じ票の節 (§0 の表の「計画・票」の列は、確定の前の計画の節)。
@@ -204,17 +204,17 @@ extern const struct ext2_medium_ops ext2_medium_usb_ops;
 | B1 | §2 | 無し。usb-ehci の E0 はこの後 (境目 10) | 1 日 | fat-mod X1a・usb-midi M1 と並列 |
 | S1 | §3 と食い違い 2 | B1 | 1 日 | X1a と並列 |
 | S2 | §4 (読み、512 B、`ud` だけ) | S1、fat-mod の X1a (FAT で mount するため。名前の行は先に入る方が足す)。PowerMac は部品化 P2 の後 | 1 日 | — |
-| S3 | §5 (vfs の flush の口と `sys_reboot` を含む) | S2。**書いてよい媒体の指定** (未決) | 1 日〜1 日半 | usb-ehci と並列 |
+| S3 | §5 (vfs の flush の口と `sys_reboot` を含む) | S2。書いてよい媒体は §12 | 1 日〜1 日半 | usb-ehci と並列 |
 | S4・S5 | §6 / §7 | S3 | 半日〜1 日 / 半日 | 互いに並列 |
 **受入 (両機種で同じ手順。PC-98 は Ra266 — NP21/W は OHCI が無く「USB の部品の行が出ない」事だけ見る。PowerMac は QEMU mac99 と実機)**
 1. S2: 挿す → `[usb] storage … rc=0` と `[usb] ud0: …` → `lsblk` に `ud0` → `mount /u ud0 fat` → `ls /u`・`cat` を PC で書いた中身と照合 → `umount /u` → 抜く → `lsblk` から消える。
 2. S2: mount したまま抜く → §4 の表のとおり。
-3. S3: `cp` で書く → コマンドが戻ったら (sync も umount もせずに) 抜いて PC で照合。別に `sync` → `umount` の道も。`umount` → 入れ替え → `mount` が 1 回目で通る。MO 230 MB で同じ。入れ替えて `ls` がエラー → `umount` → `mount` で新しい媒体。書き込み禁止のつまみで `cp` が失敗し媒体が変わらない。小さいファイル 100 本の `cp` と `rm` を USB メモリと MO で 1 回ずつ行い、かかった時間を見る。遅ければ `vfs_set_mtime` の後の flush を外す (失うのは時刻だけ)。
+3. S3: `cp` で書く → コマンドが戻ったら (sync も umount もせずに) 抜いて PC で照合。別に `sync` → `umount` の道も。`umount` → 入れ替え → `mount` が 1 回目で通る。512 B の MO の現物は無いので実機では見ない (ユーザー 2026-12-24)。入れ替えて `ls` がエラー → `umount` → `mount` で新しい媒体。書き込み禁止のつまみで `cp` が失敗し媒体が変わらない。小さいファイル 100 本の `cp` と `rm` を USB メモリと MO で 1 回ずつ行い、かかった時間を見る。遅ければ `vfs_set_mtime` の後の flush を外す (失うのは時刻だけ)。
 4. S4: MO 640 MB を `mount /u ud0 fat` で読み書き。USB の CD を `mount /cd1 cd1 iso9660` → `ls /cd1`。
 5. 毎回: 鍵盤・マウスが転送の間も効く。書いてすぐ `reboot` しても書いた分が残る。S5 は `format ud0` → `mount /u ud0 ext2` → 読み書き → mount 中の `format ud0` が busy → `umount`。
 
-## 12. 未決 (ユーザーの判断が要る物は 1 つ)
-- S3 の受入で上書きしてよい媒体 ([D2])。推奨: 空の USB メモリ 1 本と MO 230 MB 1 枚を指定してもらう。S4 で MO 640 MB 1 枚、S5 の `format ud0` は同じ USB メモリ。
+## 12. 上書きしてよい媒体 (ユーザー 2026-12-24)
+- 「３．用意は出来ると思います。ただ、MOは640MBしかありません。」— S3 は空の USB メモリ 1 本、S4 は MO 640 MB (2,048 B) 1 枚、S5 の `format ud0` は同じ USB メモリ。現物を受け取ってから、その物だけに書く ([D2])。
 - 決まった物 (PM): flush は書いた FD を閉じる時に 1 回 (§5)。ext2 は区画なしの全体と `format ud0`、mount 中の format は断る (§7)。
 
 ## 13. 作らない物・未確認
