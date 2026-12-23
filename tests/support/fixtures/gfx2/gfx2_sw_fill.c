@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "gfx2_sw.h"
 
 static u8 pixels[64];
@@ -30,18 +31,18 @@ static int test(void)
     op.fg.v = 7;
     ex.op = &op; ex.dv.base = pixels; ex.dv.pitch = 4; ex.dv.fmt = GFX2_FMT_INDEX8;
     ex.clip = (struct gfx2_rect){1, 1, 2, 2};
-    if (gfx2_sw_fill(&ex, &touched)) return 1;
+    if (gfx2_sw_fill(&ex, &touched)) FAIL("probe exit 1");
     for (int y = 0; y < 4; ++y)
         for (int x = 0; x < 4; ++x)
-            if (pixels[y * 4 + x] != ((x >= 1 && x < 3 && y >= 1 && y < 3) ? 7 : 0)) return 2;
-    if (touched.x != 1 || touched.y != 1 || touched.w != 2 || touched.h != 2) return 3;
+            if (pixels[y * 4 + x] != ((x >= 1 && x < 3 && y >= 1 && y < 3) ? 7 : 0)) FAIL("fill pixels");
+    if (touched.x != 1 || touched.y != 1 || touched.w != 2 || touched.h != 2) FAIL("probe exit 3");
     ex.clip.w = 0;
-    if (gfx2_sw_fill(&ex, &touched) || touched.w || touched.h) return 4;
+    if (gfx2_sw_fill(&ex, &touched) || touched.w || touched.h) FAIL("probe exit 4");
     ex.clip = (struct gfx2_rect){1, 1, 2, 1};
     ex.dv.sync = (GfxSyncCtx *)pixels; ex.dv.fmt = GFX2_FMT_RGB565; op.fg.v = 0x1234;
-    if (gfx2_sw_fill(&ex, &touched) || pixels[12] != 0x34 || pixels[13] != 0x12 || pixels[14] != 0x34 || pixels[15] != 0x12) return 5;
+    if (gfx2_sw_fill(&ex, &touched) || pixels[12] != 0x34 || pixels[13] != 0x12 || pixels[14] != 0x34 || pixels[15] != 0x12) FAIL("probe exit 5");
     fail_sync = 1;
-    if (gfx2_sw_fill(&ex, &touched) != OS32_ERR_IO || touched.w || touched.h) return 6;
+    if (gfx2_sw_fill(&ex, &touched) != OS32_ERR_IO || touched.w || touched.h) FAIL("probe exit 6");
     return 0;
 }
 void _start(void)

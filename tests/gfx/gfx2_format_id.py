@@ -8,4 +8,4 @@ from tests.support.gfx2_host import host_check
 
 if __name__ == "__main__":
     host_check('gfx2_format_id', ['sys/hal/gfx/v2/format.c'],
-               {1: 'invalid format'})
+               {})

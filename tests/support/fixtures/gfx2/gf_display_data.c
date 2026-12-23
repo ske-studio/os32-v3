@@ -1,4 +1,5 @@
 /* gf_display_data §6.1 (EDID) and §11 (recorded i386 TV output). */
+#include "../fail.h"
 #include "sys/dev/video/geforce/display/service.c"
 
 static struct gf_production production;
@@ -190,13 +191,13 @@ static int check_edid(const struct gf4_data_ops *data)
     if (data->edid_modes(base, 0, &e) || e.version != 1 || e.size != sizeof(e) ||
         !e.base_valid || e.digital || e.extensions != 1 || e.next_block != 1 ||
         e.dtd_seen != 1 || e.truncated || e.last_rc || e.ntiming != 3 ||
-        e.preferred || !equal(e.timing, edid_timings, 3 * sizeof(e.timing[0]))) return 1;
+        e.preferred || !equal(e.timing, edid_timings, 3 * sizeof(e.timing[0]))) FAIL("EDID base");
     if (data->edid_modes(cta, 1, &e) || e.ntiming != 5 || e.preferred ||
         e.next_block != 2 || e.dtd_seen != 1 || e.last_rc ||
-        !equal(e.timing, edid_timings, sizeof(edid_timings))) return 2;
-    if (data->edid_modes(cta, 1, &e) != -408 || e.ntiming != 5) return 3;
+        !equal(e.timing, edid_timings, sizeof(edid_timings))) FAIL("CTA timings");
+    if (data->edid_modes(cta, 1, &e) != -408 || e.ntiming != 5) FAIL("EDID rejection");
     ++base[127];
-    if (data->edid_modes(base, 0, &e) != -406 || e.ntiming || e.base_valid) return 3;
+    if (data->edid_modes(base, 0, &e) != -406 || e.ntiming || e.base_valid) FAIL("EDID rejection (invalid base)");
     return 0;
 }
 
@@ -222,29 +223,29 @@ static int check_tv(const struct gf4_data_ops *data)
     struct gf4_tv_state s;
     for (unsigned norm = 0; norm < 12; ++norm) {
         if (data->tv_modes(norm, &e) || !e.base_valid || e.ntiming != counts[norm])
-            return 4;
+            FAIL("TV enumeration");
         if (norm != 0 && norm != 4 && norm != 10) continue;
-        if (e.version != 1 || e.preferred) return 4;
+        if (e.version != 1 || e.preferred) FAIL("TV enumeration (version)");
         const struct sd_mode *sd = norm == 0 ? pal : ntsc;
         for (unsigned i = 0; i < e.ntiming; ++i) {
             const struct gf4_timing *want = norm == 10 ? &hd720p[i] : &sd[i].timing;
-            if (!equal(&e.timing[i], want, sizeof(*want))) return 5;
+            if (!equal(&e.timing[i], want, sizeof(*want))) FAIL("TV timing");
             seed_tv_state(&s);
             if (data->tv_state(norm, &e.timing[i], &s) || s.version != 1 ||
-                s.size != sizeof(s) || s.norm != norm) return 6;
-            if (!equal(s.hfilter2, zero_tv.hfilter2, sizeof(s.hfilter2))) return 6;
+                s.size != sizeof(s) || s.norm != norm) FAIL("TV state");
+            if (!equal(s.hfilter2, zero_tv.hfilter2, sizeof(s.hfilter2))) FAIL("TV state (horizontal filter)");
             if (norm == 10) {
-                if (!equal(s.ctv, ctv, sizeof(ctv))) return 7;
+                if (!equal(s.ctv, ctv, sizeof(ctv))) FAIL("CTV coefficients");
                 if (!equal(s.enc, zero_tv.enc, sizeof(s.enc)) ||
                     !equal(s.ptv, zero_tv.ptv, sizeof(s.ptv)) ||
                     !equal(s.hfilter, zero_tv.hfilter, sizeof(s.hfilter)) ||
-                    !equal(s.vfilter, zero_tv.vfilter, sizeof(s.vfilter))) return 6;
+                    !equal(s.vfilter, zero_tv.vfilter, sizeof(s.vfilter))) FAIL("TV state (vertical filter)");
             } else {
                 if (!equal(s.hfilter, hfilter[sd[i].hfilter - 1], sizeof(s.hfilter)) ||
-                    !equal(s.vfilter, vfilter[sd[i].vfilter - 1], sizeof(s.vfilter))) return 8;
+                    !equal(s.vfilter, vfilter[sd[i].vfilter - 1], sizeof(s.vfilter))) FAIL("TV filter coefficients");
                 if (!equal(s.ptv, ptv[norm == 4], sizeof(s.ptv)) ||
                     !equal(s.ctv, zero_tv.ctv, sizeof(s.ctv)) ||
-                    s.enc[0] != (norm == 4 ? 0x21 : 0x2a)) return 6;
+                    s.enc[0] != (norm == 4 ? 0x21 : 0x2a)) FAIL("TV state (encoder)");
             }
         }
     }
@@ -255,9 +256,9 @@ static int check_tv(const struct gf4_data_ops *data)
     struct gf4_tv_state saved_s = rejected_s;
     struct gf4_timing interlaced = pal[0].timing;
     interlaced.flags |= GF4_INTERLACE;
-    if (data->tv_modes(12, &e) != -401 || !equal(&e, &saved_e, sizeof(e))) return 9;
+    if (data->tv_modes(12, &e) != -401 || !equal(&e, &saved_e, sizeof(e))) FAIL("TV rejection");
     if (data->tv_state(0, &interlaced, &rejected_s) != -402 ||
-        !equal(&rejected_s, &saved_s, sizeof(rejected_s))) return 9;
+        !equal(&rejected_s, &saved_s, sizeof(rejected_s))) FAIL("TV rejection (TV)");
     return 0;
 }
 
@@ -265,36 +266,36 @@ static int check_service(void)
 {
     struct gf_display_context *legacy = &production.display;
     if (gf4_service_init(0, legacy) != GF4_EINVAL ||
-        gf4_service_init(&production, 0) != GF4_EINVAL) return 11;
-    if (gf4_service_init(&production, legacy)) return 11;
+        gf4_service_init(&production, 0) != GF4_EINVAL) FAIL("service wiring (missing legacy)");
+    if (gf4_service_init(&production, legacy)) FAIL("service wiring (init)");
     struct gf4_ctx *ctx = legacy->display4;
-    if (!ctx || ctx->state != &gf4_display_state || links.owner != ctx) return 11;
+    if (!ctx || ctx->state != &gf4_display_state || links.owner != ctx) FAIL("service wiring (owner)");
     struct gf4_state *state = ctx->state;
-    if (state->version != 2 || state->size != sizeof(*state) || state->nmodes) return 11;
+    if (state->version != 2 || state->size != sizeof(*state) || state->nmodes) FAIL("service wiring (state)");
     state->nmodes = 1;
     state->modes[0].id = 7;
     const struct gf4_data_ops *data = ctx->data;
     if (!data || data->version != 4 || !data->range_modes || data->size != sizeof(*data) ||
-        !data->edid_modes || !data->edid_range || !data->tv_state || !data->tv_modes) return 11;
+        !data->edid_modes || !data->edid_range || !data->tv_state || !data->tv_modes) FAIL("service wiring");
     /* A fresh ctx would reuse the same addresses but reset the mode ID. */
     const u32 next_mode_id = 42;
     ctx->next_mode_id = next_mode_id;
     if (gf4_service_init(&production, legacy) || legacy->display4 != ctx ||
         ctx->state != state || state->nmodes != 1 || state->modes[0].id != 7 ||
         ctx->data != data || ctx->next_mode_id != next_mode_id)
-        return 11;
+        FAIL("service wiring (repeat init)");
     struct gf4_edid_state e = {0};
     struct gfx_monitor_range r = {30,50,56,61,40000};
     data->range_modes(&r,&e);
     if (e.ntiming!=4 || e.timing[0].khz!=25175 || e.timing[1].khz!=36000 ||
-        e.timing[2].khz!=40000 || e.timing[3].khz!=33750) return 12;
+        e.timing[2].khz!=40000 || e.timing[3].khz!=33750) FAIL("probe exit 12");
     e.ntiming=0;
     r=(struct gfx_monitor_range){15,200,40,200,400000};
     data->range_modes(&r,&e);
-    if (e.ntiming!=28) return 12;
+    if (e.ntiming!=28) FAIL("probe exit 12 count");
     for (u32 i=0;i<e.ntiming;i++)
         if (e.timing[i].flags&(GF4_INTERLACE|GF4_DBLSCAN) || e.timing[i].khz==73250)
-            return 12;
+            FAIL("probe exit 12 flags");
     int rc = check_edid(data);
     return rc ? rc : check_tv(data);
 }

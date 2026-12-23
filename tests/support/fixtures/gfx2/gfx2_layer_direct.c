@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "gfx2_sync_lock.c"
 #include "gfx2_sw.h"
 #include "layer_private.h"
@@ -58,46 +59,46 @@ static int check(void)
     scan->role = 0;
     struct layer_direct d = {0};
     if (layer_direct_add(&d, scan, NULL, GFX2_CPU_R) || d.nheads != 1 ||
-        d.heads[0].take.w != surf.w || d.heads[0].take.h != surf.h) return 1;
+        d.heads[0].take.w != surf.w || d.heads[0].take.h != surf.h) FAIL("base read (dimensions)");
     if (gfx2_lock(1, GFX2_LOCK_READONLY, &va, &pitch) || staging_pages[0] != 37 ||
-        staging_pages[60] || staging_pages[64] != 51 || reads) return 1;
-    if (gfx2_lock(2, 0, &va, &pitch) != OS32_ERR_BUSY || allocated != 2) return 2;
-    if (gfx2_unlock(1) || writes || allocated || head.locked_surf) return 1;
-    if (gfx2_map(scan, current, &addr)) return 3;
+        staging_pages[60] || staging_pages[64] != 51 || reads) FAIL("base read");
+    if (gfx2_lock(2, 0, &va, &pitch) != OS32_ERR_BUSY || allocated != 2) FAIL("same scan busy");
+    if (gfx2_unlock(1) || writes || allocated || head.locked_surf) FAIL("base read (unlock)");
+    if (gfx2_map(scan, current, &addr)) FAIL("replace scan mapping (map)");
     adapter.head[0].scan_sid = 2;
     unmap_fail = 1;
     if (gfx2_lock(2, 0, &va, &pitch) != OS32_ERR_IO || scan->map_va != addr ||
         pages[0] != 0x100 * PAGE_SIZE || allocated || head.locked_surf ||
-        !(scan->flags & GFX2_SF_KEEP) || scan->state != GFX2_ST_IDLE) return 3;
+        !(scan->flags & GFX2_SF_KEEP) || scan->state != GFX2_ST_IDLE) FAIL("replace scan mapping");
     scan->flags = 0; /* independent successful replacement of the same mapping */
     unmap_fail = 0;
     if (gfx2_lock(2, 0, &va, &pitch) || pages[0] != (uptr)staging_pages ||
-        staging_pages[0] != 37 || head.locked_surf != scan) return 3;
+        staging_pages[0] != 37 || head.locked_surf != scan) FAIL("replace scan mapping (lock)");
     staging_pages[0] = 42;
     staging_pages[1] = 53;
     if (gfx2_unlock(2) || base[0] != 42 || display[0] || display[1] != 53 ||
-        writes != surf.h || allocated || head.locked_surf) return 4;
+        writes != surf.h || allocated || head.locked_surf) FAIL("composed write");
     writes = 0;
     map_fail = map_calls + 1;
     if (gfx2_lock(2, 0, &va, &pitch) != OS32_ERR_NOSPC || allocated || writes ||
-        head.locked_surf || scan->state != GFX2_ST_IDLE) return 5;
-    if (gfx2_lock(2, GFX2_LOCK_READONLY, &va, &pitch)) return 6;
+        head.locked_surf || scan->state != GFX2_ST_IDLE) FAIL("map failure");
+    if (gfx2_lock(2, GFX2_LOCK_READONLY, &va, &pitch)) FAIL("unmap transfer (scan lock)");
     unmap_fail = 1;
     if (gfx2_unlock(2) != OS32_ERR_IO || writes || head.locked_surf ||
-        head.locked.nheads || !(scan->flags & GFX2_SF_KEEP)) return 6;
+        head.locked.nheads || !(scan->flags & GFX2_SF_KEEP)) FAIL("unmap transfer (scan flags)");
     if (allocated != 2 || !scan->staging || scan->map_as != current ||
-        scan->map_va != (uptr)va || !pages[0] || scan->sid != 2) return 7;
+        scan->map_va != (uptr)va || !pages[0] || scan->sid != 2) FAIL("retained staging");
 
     reset();
     direct();
     surf.role = GFX2_ROLE_DISPLAY;
     surf.w = 60;
-    if (gfx2_lock(1, 0, &va, &pitch)) return 6;
+    if (gfx2_lock(1, 0, &va, &pitch)) FAIL("unmap transfer (surface lock)");
     unmap_fail = 1;
     if (gfx2_unlock(1) != OS32_ERR_IO || writes || head.locked_surf ||
-        head.locked.nheads || surf.role || !(surf.flags & GFX2_SF_KEEP)) return 6;
+        head.locked.nheads || surf.role || !(surf.flags & GFX2_SF_KEEP)) FAIL("unmap transfer");
     if (allocated != 2 || !surf.staging || surf.map_as != current ||
-        surf.map_va != (uptr)va || !pages[0] || surf.sid != 1) return 7;
+        surf.map_va != (uptr)va || !pages[0] || surf.sid != 1) FAIL("retained staging (surface)");
     return 0;
 }
 

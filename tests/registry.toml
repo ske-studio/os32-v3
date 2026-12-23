@@ -1113,7 +1113,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-2. 形式と色" }
 subsystem = "gfx"
 level = "L2"
-sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/format.c", "tests/support/fixtures/gfx2/gfx2_format_id.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/format.c", "tests/support/fixtures/gfx2/gfx2_format_id.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -1199,7 +1199,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-3. sw の op" }
 subsystem = "gfx"
 level = "L2"
-sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_fill.c", "tests/support/fixtures/gfx2/gfx2_sw_fill.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_fill.c", "tests/support/fixtures/gfx2/gfx2_sw_fill.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -1217,7 +1217,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-3. sw の op" }
 subsystem = "gfx"
 level = "L2"
-sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/types.h", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_copy.c", "tests/support/fixtures/gfx2/gfx2_sw_copy.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/types.h", "sys/hal/gfx/v2/sw_ckey.c", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_copy.c", "tests/support/fixtures/gfx2/gfx2_sw_copy.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -1236,7 +1236,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-3. sw の op" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/types.h", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_rop.c", "tests/support/fixtures/gfx2/gfx2_sw_rop.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/types.h", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_rop.c", "tests/support/fixtures/gfx2/gfx2_sw_rop.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -1254,7 +1254,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-3. sw の op" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/types.h", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_rop4.c", "tests/support/fixtures/gfx2/gfx2_sw_rop4.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/types.h", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_rop4.c", "tests/support/fixtures/gfx2/gfx2_sw_rop4.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -1308,7 +1308,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-3. sw の op" }
 subsystem = "gfx"
 level = "L2"
-sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_readback.c", "tests/support/fixtures/gfx2/gfx2_sw_readback.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_readback.c", "tests/support/fixtures/gfx2/gfx2_sw_readback.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -1344,7 +1344,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-3. sw の op" }
 subsystem = "gfx"
 level = "L2"
-sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_ckey.c", "tests/support/fixtures/gfx2/gfx2_sw_ckey.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_ckey.c", "tests/support/fixtures/gfx2/gfx2_sw_ckey.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -1380,7 +1380,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-3. sw の op" }
 subsystem = "gfx"
 level = "L2"
-sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_line.c", "tests/support/fixtures/gfx2/gfx2_sw_line.c", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["lib/gfx2_pixel.h", "sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/sw_line.c", "tests/support/fixtures/gfx2/gfx2_sw_line.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_sw.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -1457,7 +1457,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "10. CPU 直描きの同期バックエンド層" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/sync/sync_write.c", "tests/support/fixtures/gfx2/gfx2_sync_rows.c", "sys/hal/gfx/sync/sync_int.h", "sys/include/gfx_sync.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/sync/sync_write.c", "tests/support/fixtures/gfx2/gfx2_sync_rows.c", "tests/support/fixtures/fail.h", "sys/hal/gfx/sync/sync_int.h", "sys/include/gfx_sync.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -2578,7 +2578,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-2. 形式と色" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_format.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_format.c", "tests/support/fixtures/fail.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -2607,7 +2607,7 @@ sources = [
   "sdk/include/os32/os32_snd2.h", "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h",
   "sdk/include/os32/os32_ver_info.h", "sdk/include/os32/os32api.h", "sys/hal/gfx/v2/format.c",
   "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/include/callconv.h", "sys/include/types.h",
-  "tests/support/fixtures/gfx2/gfx2_user.c", "tests/support/gfx2_host.py", "tests/support/media.py",
+  "tests/support/fixtures/gfx2/gfx2_user.c", "tests/support/fixtures/fail.h", "tests/support/gfx2_host.py", "tests/support/media.py",
   "tools/ops/kernel_includes.py", "userland/lib/gfx/v2/color.c", "userland/lib/gfx/v2/os32gfx2u.h",
 ]
 environment = "linux-x86-cross"
@@ -3006,7 +3006,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/gui/HAL_V2_DESIGN.md", section = "13-1-1. 公開の型と KAPI" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_abi.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
+sources = ["sys/hal/gfx/v2/draw_bind.h", "sys/hal/gfx/gfx_hal2.h", "sdk/include/os32/os32_gfx2.h", "sys/hal/gfx/v2/gfx2_int.h", "tests/support/fixtures/gfx2/gfx2_abi.c", "tests/support/fixtures/fail.h", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -7573,7 +7573,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/platform/pc98/platform_io.h",  "sys/platform/pc98/platform_pic.h",  "sys/platform/pc98/video/pc98_kind.h",
   "sys/platform/pc98/video/pc98_route.h",  "sys/platform/pc98/video/pc98_video.h",
   "sys/platform/pc98/video/pegc_kind.h",  "sys/platform/pc98/video/splash_raster.h",
-  "tests/support/fixtures/gfx2/expected_red.h",  "tests/support/fixtures/gfx2/gfx2_planar_budget.c",
+  "tests/support/fixtures/gfx2/expected_red.h",  "tests/support/fixtures/gfx2/gfx2_planar_budget.c", "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/mode_endpoint.h",  "tests/support/gfx2_host.py",  "tools/ops/kernel_includes.py",
   "sdk/include/os32/os32_gfx2_draw.h",
   "sys/hal/gfx/v2/draw_bind.c",
@@ -7636,7 +7636,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/platform/pc98/display_bundle.c",  "sys/platform/pc98/pc98.h",
   "sys/platform/pc98/platform_display_fallback.h",  "sys/platform/pc98/platform_gfx_init.h",
   "sys/platform/pc98/platform_io.h",  "sys/platform/pc98/platform_pic.h",
-  "tests/support/fixtures/gfx2/expected_red.h",  "tests/support/fixtures/gfx2/gfx2_planar_landing.c",
+  "tests/support/fixtures/gfx2/expected_red.h",  "tests/support/fixtures/gfx2/gfx2_planar_landing.c", "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/host_irq.h",  "tests/support/fixtures/gfx2/lease_endpoint.h",
   "tests/support/fixtures/gfx2/mode_endpoint.h",  "tests/support/fixtures/gfx2/surface_endpoint.h",
   "tests/support/gfx2_host.py",  "tools/ops/kernel_includes.py",
@@ -7916,7 +7916,7 @@ sources = [
   "sys/kern/kstring.h",  "sys/kern/mm/paging.h",  "sys/kern/mm/pgalloc.h",  "sys/kern/mm/physmem.h",
   "sys/kern/module/module_image.h",  "sys/kern/module/module_runtime.h",  "sys/kern/module/module_schema.h",
   "sys/platform/pc98/platform_display_fallback.h",  "tests/support/fixtures/gfx2/expected_red.h",
-  "tests/support/fixtures/gfx2/gfx2_backend_reg.c",  "tests/support/fixtures/gfx2/gfx2_candidate_generation.c",
+  "tests/support/fixtures/gfx2/gfx2_backend_reg.c",  "tests/support/fixtures/gfx2/gfx2_candidate_generation.c", "tests/support/fixtures/fail.h",
   "tests/support/gfx2_host.py",  "tools/ops/kernel_includes.py",
 ]
 environment = "linux-x86-cross"
@@ -8215,7 +8215,7 @@ sources = [
   "sys/hal/gfx/v2/gfx2_fmt.h",
   "sys/include/types.h",
   "sys/kern/exec/shell_service.h",
-  "tests/support/fixtures/gfx2/gfx2_mpeg_predict.c",
+  "tests/support/fixtures/gfx2/gfx2_mpeg_predict.c", "tests/support/fixtures/fail.h",
   "tests/support/gfx2_host.py",
   "tests/support/media.py",
   "tools/ops/kernel_includes.py",
@@ -8268,7 +8268,7 @@ sources = [
   "sys/hal/gfx/v2/gfx2_fmt.h",
   "sys/include/types.h",
   "sys/kern/exec/shell_service.h",
-  "tests/support/fixtures/gfx2/gfx2_mpeg_iq.c",
+  "tests/support/fixtures/gfx2/gfx2_mpeg_iq.c", "tests/support/fixtures/fail.h",
   "tests/support/gfx2_host.py",
   "tests/support/media.py",
   "tools/ops/kernel_includes.py",
@@ -8707,7 +8707,7 @@ sources = ["sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v
   "sys/kern/mm/paging.h",
   "sys/kern/mm/pgalloc.h",
   "sys/kern/mm/physmem.h",
-  "tests/support/fixtures/gfx2/gfx2_layer_direct.c",
+  "tests/support/fixtures/gfx2/gfx2_layer_direct.c", "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/gfx2_sync_lock.c",
   "tests/support/gfx2_host.py",
   "tests/support/media.py",
@@ -8748,7 +8748,7 @@ sources = ["sys/hal/gfx/v2/layer_private.h", "tests/support/fixtures/gfx2/gfx2_n
   "sys/include/gfx_hal.h", "sys/include/gfx_mode.h", "sys/include/gfx_sync.h", "sys/include/memmap.h",
   "sys/include/sys.h", "sys/include/types.h", "sys/kern/exec/surface_limits.h", "sys/kern/kstring.h",
   "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h",
-  "tests/support/fixtures/gfx2/gfx2_layer_revoke.c",
+  "tests/support/fixtures/gfx2/gfx2_layer_revoke.c", "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/gfx2_v1_bridge.c", "tests/support/gfx2_host.py",
   "tests/support/media.py", "tools/ops/kernel_includes.py",
 ]
@@ -9187,7 +9187,7 @@ sources = [
   "sys/include/memmap.h", "sys/include/types.h", "sys/kern/exec/exec.h",
   "tests/support/fixtures/gfx2/Cargo.toml", "tests/support/fixtures/gfx2/Cargo.lock",
   "tests/support/fixtures/gfx2/expected_red.h",
-  "tests/support/fixtures/gfx2/gfx2_mpeg_bind.rs", "tests/support/fixtures/gfx2/gfx2_mpeg_child.c",
+  "tests/support/fixtures/gfx2/gfx2_mpeg_bind.rs", "tests/support/fixtures/gfx2/gfx2_mpeg_child.c", "tests/support/fixtures/fail.h",
   "tests/support/gfx2_host.py", "tests/support/media.py", "tools/mkshlib.py",
   "tools/ops/kernel_includes.py", "userland/rust/libos32gui/src/shlib.rs",
 ]
@@ -9979,7 +9979,7 @@ sources = [
   "sdk/include/os32/os32_snd2.h", "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h",
   "sdk/include/os32/os32_ver_info.h", "sdk/include/os32/os32api.h",
   "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/callconv.h", "sys/include/types.h", "sys/kern/exec/shell_service.h",
-  "tests/support/fixtures/gfx2/gfx2_video_gx.c", "tests/support/fixtures/gfx2/gx_heap.c",
+  "tests/support/fixtures/gfx2/gfx2_video_gx.c", "tests/support/fixtures/fail.h", "tests/support/fixtures/gfx2/gx_heap.c",
   "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py",
   "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/exclusive.c",
   "userland/lib/gfx/v2/gx_internal.h", "userland/lib/gfx/v2/os32gfx2u.h", "userland/lib/gfx/v2/queue.c",
@@ -10017,7 +10017,7 @@ sources = [
   "sdk/include/os32/os32_snd2.h", "sdk/include/os32/os32_surface.h", "sdk/include/os32/os32_v86s.h",
   "sdk/include/os32/os32_ver_info.h", "sdk/include/os32/os32api.h", "sys/hal/gfx/v2/format.c",
   "sys/hal/gfx/v2/gfx2_fmt.h", "sys/include/callconv.h", "sys/include/types.h", "sys/kern/exec/shell_service.h",
-  "tests/support/fixtures/gfx2/gfx2_draw_l0.c", "tests/support/fixtures/gfx2/gx_heap.c",
+  "tests/support/fixtures/gfx2/gfx2_draw_l0.c", "tests/support/fixtures/fail.h", "tests/support/fixtures/gfx2/gx_heap.c",
   "tests/support/gfx2_host.py", "tests/support/media.py", "tools/ops/kernel_includes.py",
   "userland/lib/gfx/v2/affine.c", "userland/lib/gfx/v2/color.c", "userland/lib/gfx/v2/context.c", "userland/lib/gfx/v2/exclusive.c",
   "userland/lib/gfx/v2/fallback.c", "userland/lib/gfx/v2/gx_internal.h", "userland/lib/gfx/v2/os32gfx2u.h", "userland/lib/gfx/v2/queue.c",
@@ -10032,13 +10032,13 @@ limits = "下位の表示・面・fence の応答は host の service 表。提�
 gates = ["push", "main"]
 mutations = [
   { id = "gx_skip_wide", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/transfer.c", old = "if (d->gx->owner->index_rgb &&", new = "if (0 &&", fail = "FAIL DRAW index colors" },
-  { id = "gx_skip_composite", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/extended.c", old = "if (g->owner->index_rgb &&", new = "if (0 &&", fail = "FAIL DRAW index colors" },
-  { id = "gx_default_index", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "table ? table[c.value] :", new = "0 ? table[c.value] :", fail = "FAIL DRAW index colors" },
-  { id = "gx_use_count", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "g->owner->session.transfer_fmt != GFX2_FMT_INDEX8", new = "!g->owner->session.colors", fail = "FAIL DRAW index colors" },
-  { id = "gx_early_palette", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "rc = GX_CALL(g, palette,", new = "gx_index_colors(g,first,n,rgb); rc = GX_CALL(g, palette,", fail = "FAIL DRAW index colors" },
+  { id = "gx_skip_composite", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/extended.c", old = "if (g->owner->index_rgb &&", new = "if (0 &&", fail = "FAIL DRAW index colors (extended)" },
+  { id = "gx_default_index", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "table ? table[c.value] :", new = "0 ? table[c.value] :", fail = "FAIL DRAW index colors (RGB fill)" },
+  { id = "gx_use_count", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "g->owner->session.transfer_fmt != GFX2_FMT_INDEX8", new = "!g->owner->session.colors", fail = "FAIL DRAW index colors (palette)" },
+  { id = "gx_early_palette", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "rc = GX_CALL(g, palette,", new = "gx_index_colors(g,first,n,rgb); rc = GX_CALL(g, palette,", fail = "FAIL DRAW index colors (index fill)" },
   { id = "gfx2_draw_l0_old_screen", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/layers.c", old = "!image || image->screen", new = "!image", fail = "FAIL fixed packed mode through USER and WM" },
   { id = "gfx2_draw_l0_check_range", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/extended.c", old = "check > 1", new = "check > 2", fail = "FAIL overlay check and execute order" },
-  { id = "gfx2_draw_l0_flush_check", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/extended.c", old = "check == 0 ? gx_sync(g) : gx_live(g)", new = "gx_sync(g)", fail = "FAIL overlay check and execute order" },
+  { id = "gfx2_draw_l0_flush_check", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/extended.c", old = "check == 0 ? gx_sync(g) : gx_live(g)", new = "gx_sync(g)", fail = "FAIL overlay check and execute order (check)" },
   { id = "gfx2_draw_l0_dispatch_failed", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/extended.c", old = "if (rc) return rc;", new = "if (rc && !overlay) return rc;", fail = "FAIL overlay failed wait stops dispatch" },
   { id = "gfx2_keep_rejected_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh) refresh = retire_candidates(g, head.scanout_sid);", new = "if (!refresh && !rc) refresh = retire_candidates(g, head.scanout_sid);", fail = "FAIL mode and borrowed lifetimes" },
   { id = "gfx2_read_lost_head", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh && ag != g->ag) refresh = OS32_ERR_STALE;", new = "(void)ag;", fail = "FAIL lost mode set reads no head and frees no candidate" },
@@ -10046,8 +10046,8 @@ mutations = [
   { id = "gfx2_draw_l0_rejected_head", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "rc = find_mode(g, &head, id, &mode);", new = "g->head = head; rc = find_mode(g, &head, id, &mode);", fail = "FAIL present changes head only on successful mode" },
   { id = "gfx2_draw_l0_lost_close", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "int discard = first != 0 || !g->owner;", new = "int discard = first != 0;", fail = "FAIL invalidated GX leaves despite VRAM free failure" },
   { id = "gfx2_draw_l0_drop_pending", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (!refresh) refresh = retire_candidates(g, head.scanout_sid);", new = "if (!refresh) refresh = retire_candidates(g, head.scanout_sid);\n    else retire_candidates(g, 0);", fail = "FAIL mode failure retires candidates only with a known scan" },
-  { id = "gfx2_draw_l0_fixed_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (scan_pool) {", new = "if (mode.fmt) {", fail = "FAIL fixed packed mode through USER and WM" },
-  { id = "gfx2_draw_l0_current_screen", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "s != s->gx->screen", new = "!s->gx->screen", fail = "FAIL mode and borrowed lifetimes" },
+  { id = "gfx2_draw_l0_fixed_candidate", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (scan_pool) {", new = "if (mode.fmt) {", fail = "FAIL fixed packed mode through USER and WM (select)" },
+  { id = "gfx2_draw_l0_current_screen", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/surface.c", old = "s != s->gx->screen", new = "!s->gx->screen", fail = "FAIL mode and borrowed lifetimes (stale borrow)" },
   { id = "gfx2_draw_l0_repeat_leave", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "if (rc && !discard) return rc;\n            s->locked = 0;", new = "if (rc) return rc;\n            s->locked = 0;", fail = "FAIL stale flush still unlocks frees and leaves" },
   { id = "gfx2_draw_l0_rebind_borrow", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "        invalidate_borrowers(g);\n        g->screen = NULL;", new = "        g->screen = NULL;", fail = "FAIL rebind preserves or invalidates GX resources by generation" },
   { id = "gfx2_draw_l0_wm_head", config = "pc98", when = "after_build", replace = "userland/lib/gfx/v2/context.c", old = "        if (g->wm) break;", new = "        /* Select any attached head. */", fail = "FAIL WM requires head zero and USER selects attached head" },
@@ -15375,7 +15375,7 @@ sources = ["sys/hal/gfx/v2/overlay.c", "sys/hal/gfx/v2/overlay.h", "sys/hal/gfx/
   "sys/kern/module/module_schema.h",
   "sys/platform/pc98/platform_display_fallback.h",
   "tests/support/fixtures/gfx2/gfx2_backing.c",
-  "tests/support/fixtures/gfx2/gfx2_overlap_save.c",
+  "tests/support/fixtures/gfx2/gfx2_overlap_save.c", "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/pixel_surface.h",
   "tests/support/gfx2_host.py",
   "tests/support/media.py",
@@ -16124,7 +16124,7 @@ sources = [
   "sys/dev/video/geforce/tv_data.c",
   "sys/include/callconv.h",
   "sys/include/types.h",
-  "tests/support/fixtures/gfx2/gf_display_data.c",
+  "tests/support/fixtures/gfx2/gf_display_data.c", "tests/support/fixtures/fail.h",
   "tests/support/gfx2_host.py",
   "tests/support/media.py",
   "tools/ops/kernel_includes.py",
@@ -16143,7 +16143,7 @@ mutations = [
   { id = "gf_data_table_unbound", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/service.c", old = ".data=&svc_display_data", new = ".data=0", fail = "FAIL service wiring" },
   { id = "gf_data_tv_state_unwired", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/service.c", old = ".tv_state = gf4_tv_state_calc,", new = "/* mutated */", fail = "FAIL service wiring" },
   { id = "gf_data_tv_modes_unwired", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/service.c", old = ".tv_modes = gf4_tv_modes", new = "/* mutated */", fail = "FAIL service wiring" },
-  { id = "gf_data_state_overwrite", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/service.c", old = "if (svc_production_ctx.legacy) {", new = "if (svc_production_ctx.legacy) { gf4_display_state.nmodes=0;", fail = "FAIL service wiring" },
+  { id = "gf_data_state_overwrite", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/display/service.c", old = "if (svc_production_ctx.legacy) {", new = "if (svc_production_ctx.legacy) { gf4_display_state.nmodes=0;", fail = "FAIL service wiring (repeat init)" },
 ]
 
 [[check]]
@@ -16158,7 +16158,7 @@ sources = [
   "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/gfx2_fmt.h", "sys/hal/gfx/v2/gfx2_int.h",
   "lib/gfx2_pixel.h", "lib/gfx2_video.h", "sdk/include/os32/os32_gfx2_video.h",
   "sdk/include/os32/os32_gfx2_draw.h", "sys/include/redir_access.h",
-  "tests/support/fixtures/gfx2/gfx2_video_sample.c", "tests/support/gfx2_host.py",
+  "tests/support/fixtures/gfx2/gfx2_video_sample.c", "tests/support/fixtures/fail.h", "tests/support/gfx2_host.py",
   "tests/support/media.py", "tools/ops/kernel_includes.py",
 ]
 environment = "linux-x86-cross"
