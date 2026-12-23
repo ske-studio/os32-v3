@@ -19468,8 +19468,8 @@ sources = ["tools/host_agent.py", "tools/host_agent_config.py", "tools/host_agen
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "旧像の生の SFS で目録とファイルを読み再送と ROFS を照合。再起動後の CALL は同じ公開木を読み、別の peer は両方無応答。CLI の公開先、書込み許可、像が設定に優先"
-limits = "一時ディレクトリとメモリ上の Ethernet。実 NIC とゲスト起動は対象外"
+expect = "旧像の生の SFS で目録とファイルを読み再送と ROFS を照合。再起動後の CALL は同じ公開木を読み、別の peer は両方無応答。CLI の公開先、書込み許可、像が設定に優先。bridge 構成の service は中継を起こさず agent に --iface を渡す。NIC を直に持つ口は 1 周の読みに上限、60 B への詰め、送信の失敗の後も応答、口が閉じたら切断"
+limits = "一時ディレクトリとメモリ上の Ethernet。NIC の口は 1 回の recv が 1 枠のソケットに差し替え。AF_PACKET の実物の口とゲスト起動は対象外"
 gates = ["push", "main"]
 mutations = [
     { id = "ignore_raw", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "reply = raw.handle(frame)", new = "return", fail = "raw response missing" },
@@ -19477,6 +19477,8 @@ mutations = [
     { id = "raw_peer", config = "local", when = "after_build", replace = "tools/host_sfs_link.py", old = "if self.peer is not None and src != self.peer:", new = "if False:", fail = "foreign peer answered" },
     { id = "drop_raw", config = "local", when = "after_build", replace = "tools/lan_bridge.py", old = "if len(frame) < ETH_HDR:", new = 'if len(frame) < ETH_HDR or frame[14:17] == b"\x05SF":', fail = "bridge dropped SFS" },
     { id = "ignore_allow", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "allow_write=tuple(args.allow_write) or ", new = "allow_write=", fail = "write override" },
+    { id = "nic_tx_fatal", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "            print(\"NIC への送信に失敗: %s\" % exc, flush=True)", new = "            raise ConnectionError(str(exc))", fail = "tx error stopped the agent" },
+    { id = "nic_turn_unbounded", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "while len(out) < NIC_TURN_FRAMES:", new = "while True:", fail = "turn cap" },
 ]
 
 [[check]]

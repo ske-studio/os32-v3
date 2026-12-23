@@ -1,9 +1,15 @@
 """LAN_BULK 段 8 §3. Old FD, then link boot on the same host."""
+import contextlib
+import errno
+import io
 import json
 from pathlib import Path
+import socket
 import struct
 import sys
 import tempfile
+import threading
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -111,6 +117,79 @@ def rescue(agent, other):
     assert reply.payload == struct.pack("<i", 3) + b"new"
 
 
+class Port:
+    """NIC の口の差し替え。AF_PACKET と同じく 1 回の recv が 1 枠。権限は要らない。"""
+    iface, mac = "test", b"nic000"
+
+    def __init__(self, sock):
+        self.sock, self.fail = sock, []
+
+    def send(self, frame):
+        if self.fail:
+            raise self.fail.pop()
+        self.sock.send(frame)
+
+
+def direct(root):
+    """host_agent.md「NIC を直に持つ口」: the agent on the NIC port, without the relay."""
+    near, far = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    stream = h.NicStream(Port(near))
+    for n in range(10):
+        far.send(bytes([n]) * 20)
+    with patch.object(h, "NIC_TURN_FRAMES", 4):
+        turns = [len(stream.recv_frames()) for _ in range(4)]
+    assert turns == [4, 4, 2, 0], "turn cap"
+    stream.send(b"x" * 20)
+    assert far.recv(100) == b"x" * 20 + bytes(40), "short frame"
+
+    agent = h.HostAgent(b"host00", peer=b"peer00", file_root=str(root), quiet=True)
+    port = Port(near)
+    polls = []
+    agent.operator_socket = SimpleNamespace(fileno_list=lambda: [], poll=polls.append)
+    args = SimpleNamespace(pcap=None, mac=h.mac_str(agent.mac), once=True, iface="test",
+                           unix=None, connect=None)
+    far.settimeout(2)
+    seen = []
+
+    def ask(frame, dst=agent.mac):
+        far.send(dst + b"peer00\x88\xb5" + frame)
+        reply = far.recv(2000)
+        assert len(reply) >= 60 and reply[:12] == b"peer00" + agent.mac
+        return sfs.try_frame(reply, 14, sfs.LAN_MAX_PAYLOAD)[2]
+
+    def guest():
+        try:
+            sid = ask(HELLO, b"\xff" * 6).sid
+            stat = sfs.encode(sfs.T_STAT, sid, 1, path(b"/boot"))
+            port.fail.append(OSError(errno.ENOBUFS, "no buffer"))
+            far.send(agent.mac + b"peer00\x88\xb5" + stat)
+            far.settimeout(0.3)
+            try:
+                far.recv(2000)
+                seen.append("reply after failed send")
+            except socket.timeout:
+                pass
+            far.settimeout(2)
+            assert ask(stat).type == sfs.T_STAT | sfs.T_RESP    # the agent went on
+            seen.append("done")
+        finally:
+            far.close()
+
+    worker = threading.Thread(target=guest)
+    text = io.StringIO()
+    try:
+        with patch.object(h, "open_nic", return_value=port), contextlib.redirect_stdout(text):
+            worker.start()
+            assert h.serve(args, agent) == 0
+    finally:
+        worker.join()
+        agent.close_files()
+    text = text.getvalue()
+    assert seen == ["done"], "tx error stopped the agent"
+    assert "NIC への送信に失敗" in text, "tx error stopped the agent"
+    assert "WARNING: --mac" in text and polls
+
+
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "root"
@@ -150,12 +229,13 @@ def verify(config):
             with patch.object(sys, "argv", argv), patch.object(service, "run_midi") as run, \
                     patch.object(Path, "read_text", return_value=h.mac_str(b"host00")):
                 service.main()
-            agent_cmd, bridge_cmd = run.call_args.args[0]
-            assert "--quiet" in bridge_cmd
+            (agent_cmd,), _ = run.call_args.args     # no relay process beside the agent
+            assert agent_cmd[agent_cmd.index("--iface") + 1] == "test"
             lock = next(Path(tmp).glob("os32-host-agent-*.lock"))
             assert lock.stat().st_mode & 0o777 == 0o666  # shared by the unit's user and root
             with patch.object(sys, "argv", agent_cmd[1:]):
                 h.main()
+        direct(root)
 
 
 if __name__ == "__main__":

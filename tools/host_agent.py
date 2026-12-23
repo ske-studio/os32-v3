@@ -13,13 +13,15 @@ v1 (16B ヘッダ・Stop-and-Wait・セッション無し) を置き換える。
   flags 0 = 業務結果 (HTTP ステータスをそのまま載せる)
   RELEASE → flags bit0 の ACK、WINDOW を受けた rid だけ DATA を流す
 
-トランスポートは 2 つ。どちらも QEMU socket と同じ枠 (4B BE 長 + フレーム):
+トランスポートは 3 つ。TCP と UNIX は QEMU socket と同じ枠 (4B BE 長 + フレーム):
   - TCP   : ai-debug のソケットバックエンド (NP2NETSOCK=127.0.0.1:8026)
   - UNIX  : --unix <path> (ホスト TDD が実 Agent を子プロセスで結ぶ)
+  - NIC   : --iface <name> (実機。物理 NIC を AF_PACKET で直に持つ。常駐のサービスの形)
 
   python3 tools/host_agent.py                            # listen 127.0.0.1:8026
   python3 tools/host_agent.py --connect 127.0.0.1:8026   # NP2NETSOCK=listen:8026
   python3 tools/host_agent.py --unix /tmp/os32.sock --state-dir /tmp/st --quiet
+  sudo python3 tools/host_agent.py --iface enp3s0 --mac "$(cat /sys/class/net/enp3s0/address)"
 """
 from collections import deque
 import argparse
@@ -55,6 +57,8 @@ from host_operator_socket import OperatorSocket
 # ---------------------------------------------------------------- ワイヤ定数
 LINK_ETHERTYPE = 0x88B5
 ETH_HDR = 14
+ETH_MIN_FRAME = 60          # Ethernet の最小フレーム (NIC へ直に送る時の詰めの下限)
+NIC_TURN_FRAMES = 32        # NIC の口から 1 周で読む枠の上限 (操作口と tick を待たせない)
 LINK_HDR = 20
 LINK_MAX_PAYLOAD = 1400
 LINK_MIN_FRAME = 60
@@ -250,6 +254,46 @@ class FrameStream:
                 break
             out.append(self.buf[4:4 + n])
             self.buf = self.buf[4 + n:]
+        return out
+
+
+class NicStream:
+    """物理 NIC を直に持つ口 (--iface)。1 回の recv が 1 枠の口 (AF_PACKET) を包む。
+
+    lan_bridge の Bridge が間でしていた事のうち、送る側の 2 つをここで行う: 60 B への
+    詰めと、送信に失敗しても続ける事。受ける側のふるい (長さ・EtherType・相手 MAC) は
+    HostAgent.handle、EtherType は口の bind が行う。口の異常は切断として上げ、serve が
+    セッションを畳んで口を開き直す。
+    """
+
+    def __init__(self, port):
+        self.port = port
+        self.sock = port.sock           # serve が select と close に使う
+        self.sock.setblocking(False)    # 送信が詰まっても操作口と tick を止めない
+
+    def send(self, frame):
+        if len(frame) < ETH_MIN_FRAME:
+            frame += b"\x00" * (ETH_MIN_FRAME - len(frame))
+        try:
+            self.port.send(frame)
+        except ConnectionError:
+            raise
+        except OSError as exc:          # 線が落ちた・送信バッファが一杯: 止めずに次へ
+            print("NIC への送信に失敗: %s" % exc, flush=True)
+
+    def recv_frames(self):
+        """溜まっている枠を 1 周の上限まで読む。残りは次の select で読む。"""
+        out = []
+        try:
+            while len(out) < NIC_TURN_FRAMES:
+                frame = self.sock.recv(65536)
+                if not frame:
+                    raise ConnectionError("NIC closed")
+                out.append(frame)
+        except BlockingIOError:
+            pass
+        except OSError as exc:
+            raise ConnectionError(str(exc)) from exc
         return out
 
 
@@ -1739,7 +1783,25 @@ class HostAgent:
 
 
 # --------------------------------------------------------------- 常駐ループ
+def open_nic(args):
+    """--iface の口。AF_PACKET は lan_bridge.py の NicPort をそのまま使う。"""
+    import lan_bridge
+    try:
+        return lan_bridge.NicPort(args.iface, LINK_ETHERTYPE)
+    except lan_bridge.BridgeError as exc:   # 権限が無い・IF が無い: serve が 1 秒おきに開き直す
+        raise OSError(str(exc)) from exc
+
+
 def open_stream(args):
+    if args.iface:
+        port = open_nic(args)
+        print("nic %s mac %s" % (port.iface, mac_str(port.mac)), flush=True)
+        if port.mac != parse_mac(args.mac):
+            # Agent は --mac を送信元に名乗り、OS32 はその MAC 宛に返す。違うと NIC が落とす
+            print("WARNING: --mac (%s) が NIC %s の MAC (%s) と違う。OS32 からの返信が "
+                  "NIC に落とされて片道になる。--mac %s で揃えること。"
+                  % (args.mac, port.iface, mac_str(port.mac), mac_str(port.mac)), flush=True)
+        return NicStream(port)
     if args.unix:
         if os.path.exists(args.unix):
             os.unlink(args.unix)
@@ -1815,6 +1877,8 @@ def main():
     ap.add_argument("--listen", default="127.0.0.1:8026", metavar="HOST:PORT")
     ap.add_argument("--connect", metavar="HOST:PORT")
     ap.add_argument("--unix", metavar="PATH", help="UNIX ソケットで待ち受ける (ホスト TDD 用)")
+    ap.add_argument("--iface", metavar="NAME",
+                    help="物理 NIC を直に持つ (AF_PACKET、root か CAP_NET_RAW が要る)。--mac は NIC の MAC")
     ap.add_argument("--state-dir", metavar="DIR", help="sess.txt (永続採番) を置く場所")
     ap.add_argument("--agent-gen", type=int, metavar="N", help="Agent 世代を固定する (試験用)")
     ap.add_argument("--mac", default="02:00:5e:00:00:01")
@@ -1907,6 +1971,7 @@ def serve(args, agent):
     pcap = Pcap(args.pcap) if args.pcap else None
     print("host_agent v2 mac %s agent-gen %d (wire v2, 3-way HELLO, rid ledger)"
           % (args.mac, agent.agent_gen), flush=True)
+    iface = getattr(args, "iface", None)
 
     while True:
         try:
@@ -1916,7 +1981,7 @@ def serve(args, agent):
             raise
         except OSError as e:
             print("connect failed: %s" % e, flush=True)
-            if args.connect:
+            if args.connect or iface:
                 retry_wait(agent.operator_socket, agent.check)
                 continue
             return 1
@@ -1955,7 +2020,7 @@ def serve(args, agent):
             print("disconnected: %s (%s)" % (e, agent.counts), flush=True)
             if args.once:
                 return 0
-            if args.connect or args.unix:
+            if args.connect or args.unix or iface:
                 if args.unix:
                     continue
                 retry_wait(agent.operator_socket, agent.check)
