@@ -11,6 +11,25 @@
 #include "work_report.h"
 #ifdef __PPC__
 #include "sys/platform/powermac/input_keymap_backend.c"
+const struct usb_class hid_mouse_class;
+/* Registering a class keeps its attach path; this fixture never enumerates. */
+void *usbp_mem_alloc(u32 bytes) { (void)bytes; return 0; }
+void usbp_mem_free(void *p) { (void)p; }
+int usb_xfer_setup(struct usb_dev *d, struct usb_iface *i, const u8 *epd, u32 size, struct usb_xfer *x)
+{ (void)d; (void)i; (void)epd; (void)size; (void)x; return -1; }
+void usb_xfer_unsetup_begin(struct usb_xfer *x) { (void)x; }
+int usb_ctrl_async(struct usb_dev *d, struct usb_iface *i, const struct usb_setup *s, struct usb_dma *b,
+                   u32 off, void (*done)(struct usb_ctrl_req *), void *ctx)
+{ (void)d; (void)i; (void)s; (void)b; (void)off; (void)done; (void)ctx; return -1; }
+void usb_ctrl_cancel_owner(struct usb_dev *d, struct usb_iface *i) { (void)d; (void)i; }
+void mouse_ext_read_legacy(i16 *x, i16 *y) { *x = *y = 0; }
+static const struct usb_class *registered[4];
+static int registrations;
+void usb_class_register(const struct usb_class *cls)
+{
+    if (registrations < 4) registered[registrations] = cls;
+    registrations++;
+}
 void pm_usb_platform_init(u32 hz) { (void)hz; }
 void usbp_log(const char *fmt, ...) { (void)fmt; }
 #else
@@ -41,7 +60,13 @@ static void first_device(void)
     early = legacy_cooked_take();
 }
 #ifdef __PPC__
-void pm_usb_scan(void) { first_device(); }
+/* Both HID classes must be known before the first controller starts. */
+void pm_usb_scan(void)
+{
+    if (registrations == 2 && registered[0] == &hid_kbd_class && registered[1] == &hid_mouse_class)
+        first_device();
+    else early = -2;
+}
 #else
 void kbd_init(void) { km_backend_register(&hid_jp_backend); first_device(); }
 #endif
