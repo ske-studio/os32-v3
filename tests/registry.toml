@@ -4954,7 +4954,7 @@ expect = "配信ローダ全長・常駐量、CD と配信 ELF の一致、最�
 limits = "OF の実行、rshell と再起動は後段の起動試験で観測"
 gates = ["push", "main"]
 mutations = [
-    { id = "rescue_gfxdiag", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "ifneq ($(PPC_FD_PROFILE),1)\nKB_GFXDIAG_BIN :=", new = "ifneq ($(PPC_FD_PROFILE),disabled)\nKB_GFXDIAG_BIN :=", fail = "unexpected rescue gfxdiag" },
+    { id = "rescue_gfxdiag", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "ROOT_BINS = $(strip $(KB_ROOT_BINS)", new = "ROOT_BINS = $(KB_SH_OUT)/gfxdiag.bin $(strip $(KB_ROOT_BINS)", fail = "unexpected rescue gfxdiag" },
     { id = "loader_tail_padding", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "cp $< $@.tmp", new = "cp $< $@.tmp && truncate -s 131073 $@.tmp", fail = "loader exceeds 128 KiB delivery budget" },
     { id = "missing_rshell_poll", config = "powermac", when = "after_build", replace = "userland/shell/rshell.c", old = "g_api->host_notice_read && rsh_lan_poll() == RSH_LAN_EXIT", new = "0", fail = "missing resident rshell link" }]
 
@@ -16900,14 +16900,16 @@ sources = [
   "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/mkos32x.py", "sdk/os32x_hdr.py", "sdk/os32_generations.py",
   "tools/gen_deploy_set.py", "tests/support/media.py",
+  "build/ppc-install-boot.mk", "tools/ppc/install_packages.py", "tools/mkpkg.py",
 ]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "両通常像の /bin/gfxdiag.bin の配備と OS32X の GFX 宣言を照合する。"
+expect = "両機種の /bin/gfxdiag.bin の配備と GFX 宣言、PowerMac の診断 4 本の MINIMAL.PKG 収録と RAM root からの除外を照合する。"
 limits = "画面の二時点の採取はゲスト受入で行う。"
 gates = ["push", "main"]
 mutations = [
+  { id = "ppc_diag_omit", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "pcm_play.bin lanbench.bin)", new = "pcm_play.bin)", fail = "missing or stale /bin/lanbench.bin" },
   { id = "gfxdiag_pc98_omit", config = "pc98", when = "after_build", replace = "build/out/deploy-set.json", old = "/bin/gfxdiag.bin", new = "/bin/omitted.bin", fail = "missing /bin/gfxdiag.bin" },
   { id = "gfxdiag_ppc_decl", config = "powermac", when = "after_build", replace = "build/ppc-user.mk", old = "gfxdiag.elf --gfx", new = "gfxdiag.elf", fail = "gfxdiag OS32X GFX missing" },
 ]

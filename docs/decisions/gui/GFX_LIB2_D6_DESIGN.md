@@ -190,7 +190,7 @@ U=userland/lib/gfx/v2。6a-1・6a-2・6b・6c・6d は基点に取り込み済�
 |6d　予測（6a-2。6b・6c と並行可）|新設 U/mpeg_predict.c 約 120 行、ownership.mk 1 行。新設検査 gfx2_mpeg_predict。|mpeg_predict(plan,x,y) は解決済みの view と §2 の tap から 1 標本を返す。単位と分担は下の「U/mpeg_int.h の内部宣言」。|
 |6e-1　復元の結線（6a-2・6b・6c・6d）|U/mpeg_block.c に約 150 行。新設検査 gfx2_mpeg_sdk（service 表の模型 約 150 行、場合 約 200 行、runner）。gfx2_draw_abi の探針に核の走行 約 40 行。§6 の prefix・shape 両 runner と登録 sources を更新。gx_mpeg.inc の借用 GX の場合の期待の入替え 約 10 行。|§2 の手順 0 の adapter_gen と手順 2〜5。この枝番から F=3..5 の通常 S の組が HOW_SW／成功 0 になる。kernel は変えない。|
 |6e-2　同期と所有（6e-1）|gfx2_mpeg_sdk、gx_mpeg.inc|§5 の同期、共有 plane、後始末。製品の変更はない。|
-|6f-1　診断（6e-2、詳細8 の M2c-1）|userland/system/gfxdiag_mpeg.h 約 170 行、gfxdiag.c に項目 mpeg 約 15 行|両機種の通常像で gfxdiag mpeg を提供する。|
+|6f-1　診断（6e-2、詳細8 の M2c-1）|userland/system/gfxdiag_mpeg.h 約 170 行、gfxdiag.c に項目 mpeg 約 15 行|両機種の /bin で gfxdiag mpeg を提供する (PowerMac は HDD に導入した後)。|
 |6f-2　PC-98（6f-1）|userland/diag/mpegc.c 約 30 行、userland/rust/mpegrs 約 150 行、下記の登録|make gfxdiag-mpeg と gfx2_mpeg_children。|
 |6f-3　PowerMac（6f-2）|build/ppc-user.mk 約 30 行|make gfxdiag-mpeg。両ゲストの受入は取り込み後に PM が行う。|
 
@@ -230,7 +230,7 @@ u8 mpeg_predict(const struct mpeg_plan *plan, u32 x, u32 y);   /* 6d。x は成�
 
 ### 6f の診断と受入用プログラム
 
-利用者の入口は通常像の `gfxdiag mpeg`。詳細4 の動画の項目の後に置く。受入用プログラムは通常像に入れず、gfxdiag から起動しない。
+利用者の入口は /bin の `gfxdiag mpeg` (置き場は詳細8 の gfxdiag の行)。詳細4 の動画の項目の後に置く。受入用プログラムは通常像に入れず、gfxdiag から起動しない。
 
 - 共有の本体は userland/system/gfxdiag_mpeg.h の static 関数 `int mpegdiag_run(GX *g, GXSurface *screen)`（0 は全部 PASS、1 は FAIL あり）。gfxdiag.c と mpegc.c が取り込む。Rust は userland/rust/mpegrs/src/body.rs に同じ場合の表を持つ。
 - 本体の順。(1) a は gfx2_adapter_count と gfx2_adapter_info で flags に GFX2_AF_ACTIVE がある番号、ag は gfx2_adapter_gen。(2) 先行描画として screen に gfx2_draw_fill（(0,0) の 8×8、番号 1）を 1 件積む（flush しない）。(3) 以下を C・Rust とも表の順に行う。

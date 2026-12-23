@@ -36,11 +36,17 @@ endif
 ifeq ($(IMAGE),powermac)
 ifneq ($(PPC_FD_PROFILE),1)
 KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
-# The C-GUI acceptance root also carries term/sh and has no room for the bench.
+# C-GUI keeps gfxdiag alongside term/sh. The product CD opts in to all four.
 ifneq ($(PPC_C_GUI),1)
 KB_ROOT_BINS += $(KB_SH_OUT)/ime.bin $(KB_SH_OUT)/df.bin
-KB_ROOT_BINS += $(KB_SH_OUT)/pcm_test.bin $(KB_SH_OUT)/pcm_play.bin
-KB_ROOT_BINS += $(KB_SH_OUT)/gfxmodes.bin $(KB_SH_OUT)/lanbench.bin $(KB_SH_OUT)/osriview.bin $(KB_SH_OUT)/imgconv.bin
+KB_DIAG_BINS := $(addprefix $(KB_SH_OUT)/,pcm_test.bin pcm_play.bin lanbench.bin)
+ifeq ($(PPC_ROOT_DIAG),1)
+KB_ROOT_BINS += $(KB_DIAG_BINS)
+else
+KB_INSTALL_DIAG_BINS := $(KB_DIAG_BINS) $(KB_GFXDIAG_BIN)
+KB_GFXDIAG_BIN :=
+endif
+KB_ROOT_BINS += $(KB_SH_OUT)/gfxmodes.bin $(KB_SH_OUT)/osriview.bin $(KB_SH_OUT)/imgconv.bin
 KB_ROOT_BINS += $(KB_SH_OUT)/imgview.bin
 endif
 endif
@@ -466,13 +472,13 @@ endif
 # 替えて同じ Makefile を呼ぶ (呼ばれた側は置き場が一致するので、そのまま組む)。
 .PHONY: kb-user
 ifeq ($(KB_SH_OUT),$(PPC_USER_OUT))
-kb-user: $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS)
+kb-user: $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) $(KB_INSTALL_DIAG_BINS)
 else
 kb-user:
-	$(MAKE) ARCH=ppc PLATFORM=powermac IMAGE=$(IMAGE) PPC_USER_OUT=$(KB_SH_OUT) $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS)
+	$(MAKE) ARCH=ppc PLATFORM=powermac IMAGE=$(IMAGE) PPC_USER_OUT=$(KB_SH_OUT) $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) $(KB_INSTALL_DIAG_BINS)
 
 # 並列時も再帰 make が更新した実ファイルの時刻を親で読み直す。
-$(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS): kb-user ;
+$(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) $(KB_INSTALL_DIAG_BINS): kb-user ;
 endif
 
 ifeq ($(IMAGE),powermac)

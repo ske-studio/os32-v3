@@ -89,14 +89,16 @@ def verify(config):
         output = ("sfs start\n> sfs run " + " ".join(command) + "\n"
                   "trial=1 op=3 offset=0 cold=0 elapsed_us=123 empty_us=0 bytes=0 crc32=0 result=0\r\n"
                   "exit 0\nsfs stats\n")
-        for options, expected in [
-            (["--port", "COM1"], ["rshell_serial.py", "--port", "COM1", "--sfs-lan",
+        for machine, options, expected in [
+            ("powermac", ["--host-lanbench"], ["rshell.py", "--transport", "lan", "--timeout", "42",
+                                               "cmd", "/host/lanbench.bin", *command[1:]]),
+            ("pc98", ["--port", "COM1"], ["rshell_serial.py", "--port", "COM1", "--sfs-lan",
                                    "--timeout", "42", "cmd", "sfs run " + " ".join(command)]),
-            (["--endpoint", "test"], ["rshell.py", "--transport", "lan", "--timeout", "42",
+            ("pc98", ["--endpoint", "test"], ["rshell.py", "--transport", "lan", "--timeout", "42",
                                       "--endpoint", "test", "cmd", *command]),
         ]:
             with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, output)) as run:
-                rc = bench.main(["--mode", "baseline", "--machine", "pc98", "--nic", "nic",
+                rc = bench.main(["--mode", "baseline", "--machine", machine, "--nic", "nic",
                                  "--sha", "abc", "--repeat", "1", "--timeout", "42", "--csv", str(path), *options])
             argv = run.call_args.args[0]
             if [Path(argv[1]).name, *argv[2:]] != expected:
@@ -109,7 +111,7 @@ def verify(config):
             for result, expected_result in ((3, "3"), (0, "-1")):
                 failed = output.replace("result=0", f"result={result}") + "READ=1 elapsed_us="
                 with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 1, failed)):
-                    rc = bench.main(["--mode", "baseline", "--machine", "pc98", "--nic", "nic",
+                    rc = bench.main(["--mode", "baseline", "--machine", machine, "--nic", "nic",
                                      "--sha", "abc", "--repeat", "1", "--timeout", "42", "--csv", str(path), *options])
                 records = list(csv.DictReader(path.read_text().splitlines()))
                 if (rc != 1 or len(records) != 1 or records[0]["kind"] != "trial"

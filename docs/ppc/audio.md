@@ -7,6 +7,9 @@ Apple と QEMU 配布文書の版も同 README の略号に従う。
 
 OS32 の出力対象は PowerMac3,3 の Screamer (device-id 5)。[音の設計 §2](../decisions/ppc/PPC_SOUND_DESIGN.md) を参照。
 スピーカーとヘッドホンの切替は次の再生から反映する。
+G4 で `pcm_test tone` や `pcm_play` を使うときは
+`make ARCH=ppc PLATFORM=powermac IMAGE=powermac PPC_ROOT_DIAG=1 all` で組んだ CD から起動する。
+HDD への導入後はどちらも `/bin` にある。
 
 ## 1. 筐体と codec を識別する
 

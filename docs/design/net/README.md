@@ -50,7 +50,11 @@ LAN の /host と netcd は両機種で link を通り、host_agent が受ける
 
 ## LAN の転送測定
 
-通常像にもある命令 `lanbench` (PC-98 は `/usr/bin`、PowerMac は `/bin` にあり、シェルが名前で探す) で測る。ホスト側の公開ディレクトリを
+`lanbench` は PC-98 では `/usr/bin`、PowerMac では HDD 導入後の `/bin` にあり、シェルが名前で探す。
+PowerMac の通常の CD で起動したときは、ホストの公開ディレクトリに
+`build/out/ppc-powermac/user/lanbench.bin` を置き、下の測定コマンドに
+`--host-lanbench` を足して `/host/lanbench.bin` を起動する。
+ホスト側の公開ディレクトリを
 `/srv/os32` とした例。legacy はその中の lanbench.dat と lanwrite.dat を測定に使い、上書きする。
 
 ```sh
