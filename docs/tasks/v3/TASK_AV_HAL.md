@@ -28,7 +28,7 @@
 | 合成時計 | MUCOM・V86 の SOFT 経路は main (`c36d99df7`・`fdf30fc5d`・`b1fd2381f`、KAPI v95)。旧 V/L/Q の各段との対応は未確認。 |
 | U53 段 1〜3 | ソフト OPNA の装置化、リズム、HAL の chip 登録と MUCOM の接続は main (`9664bb464`・`ea283704e`・`7596cf4ba`、KAPI v97)。合成・出力 22.05 kHz と lead 7 の試聴記録は [決定一覧](../restructure/DECISIONS.md) U53。転送一括化 `92aa68a98` の受入は未確認。 |
 | U55 受入 | 86+118 は NP21/W で同時オンにして PCM・FM・V86 FM を確認。Ra266 内蔵 PCM の製品 S4 と IF=0 は実機で確認する。 |
-| U53 段 4・5 | 段 4 (PC-98 の MUCOM は chip HAL の仮想装置だけ、ユーザーランドの合成を撤去、曲の終わりは装置の DRAIN) は main `b94645d20`・`adda25314`。段 5 (PowerMac の PCM の出口) は[設計済み](../../decisions/ppc/PPC_SOUND_DESIGN.md) (2026-12-23、段 S1〜S6)。対象は PowerMac3,3 の Screamer だけ (ユーザー 2026-12-23: 7450・7455 の実機は「ない（故障中）」)。LAN_BULK の実装の後に S1 から着手 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」)。S1 は装置 0 のまま KAPI と診断を接続。起動確認待ち。S2 は awacs 本体・host 模型・kmemset を実装。S3 は OF 捕捉・非キャッシュ写像・awacs.mod の同梱と登録を実装。試験像の起動確認と S4 の実機再生は未実施。 |
+| U53 段 4・5 | 段 4 (PC-98 の MUCOM は chip HAL の仮想装置だけ、ユーザーランドの合成を撤去、曲の終わりは装置の DRAIN) は main `b94645d20`・`adda25314`。段 5 (PowerMac の PCM の出口) は[設計済み](../../decisions/ppc/PPC_SOUND_DESIGN.md) (2026-12-23、段 S1〜S6)。対象は PowerMac3,3 の Screamer だけ (ユーザー 2026-12-23: 7450・7455 の実機は「ない（故障中）」)。LAN_BULK の実装の後に S1 から着手 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」)。S1 は装置 0 のまま KAPI と診断を接続。起動確認待ち。S2 は awacs 本体・host 模型・kmemset を実装。S3 は OF 捕捉・非キャッシュ写像・awacs.mod の同梱と登録を実装。試験像の起動確認と S4 の実機再生は未実施。S5 は整数専用の OPNA 核を SH 構成の常駐像にリンク。装置への接続は S6。 |
 
 - PowerMac の KAPI で提供者が無いまま残る口は音だけ: `snd2_*`・`pcm_*` は段 5 で提供する。旧 FM・SSG の 6 口は無くてよい (ユーザー決定 2026-11-18)。`buz_on`・`buz_off` は音の出口ができた後に、不在のままでよいかを再判定する (票 TASK_PPC_KAPI_FILL から、2026-12-23)。
 

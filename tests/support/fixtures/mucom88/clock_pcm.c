@@ -3,7 +3,15 @@
 #include "lib/os32_opna/opna.h"
 #include <stdint.h>
 #include <string.h>
-#ifdef GUEST
+#if defined(GUEST) && defined(__PPC__)
+static void finish(int status)
+{
+    __asm__ volatile("mr 3,%0; li 0,1; sc" :: "r"(status) : "r0", "r3", "memory");
+    __builtin_unreachable();
+}
+static void check(int ok, const char *message) { if (!ok) finish(1); }
+static void passed(void) { finish(0); }
+#elif defined(GUEST)
 #include "tests/support/fixtures/fm_control/check.h"
 #else
 #include <stdio.h>
@@ -80,8 +88,15 @@ static void run_song(void)
 #endif
     }
 #ifdef GUEST
+#ifdef __PPC__
+    register int bytes __asm__("r3") = 1;
+    register unsigned char *data __asm__("r4") = pcm;
+    register unsigned size __asm__("r5") = pos * 4;
+    __asm__ volatile("li 0,4; sc" : "+r"(bytes) : "r"(data), "r"(size) : "r0", "memory", "cc");
+#else
     int bytes;
     __asm__ volatile("int $0x80" : "=a"(bytes) : "0"(4), "b"(1), "c"(pcm), "d"(pos * 4) : "memory");
+#endif
     check(bytes == pos * 4, "PCM write");
 #else
     if (fwrite(pcm, 4, pos, stdout) != pos) abort();

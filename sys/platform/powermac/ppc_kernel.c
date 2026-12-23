@@ -114,6 +114,13 @@ static void kboot_stop(const char *why)
     arch_cpu_stop();
 }
 
+#if KBOOT_SH
+void synth_panic(void)
+{
+    kboot_stop("OPNA");
+}
+#endif
+
 #include "pci_boot_memory.inc"
 
 static void check_dec_samples(const struct ppc_dec_sample *s0,

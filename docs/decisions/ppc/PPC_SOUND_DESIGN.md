@@ -2,7 +2,7 @@
 
 > 出所: fable 起草 (2 版)、Opus・sol のレビュー、Opus の採否と確認 (2026-12-23 確定)。往復の版は PM の作業置き場にあり、この文書が正。
 >
-> 状態: **現行 (2026-12-23)** — LAN_BULK の実装の後に S1 から着手 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」)。S1 は装置 0 のまま KAPI と診断を接続。起動確認待ち。S2 は awacs 本体・host 模型・kmemset を実装。S3 は OF 捕捉・非キャッシュ写像・awacs.mod の同梱と登録を実装。試験像の起動確認と S4 の実機再生は未実施。段の状態は票 TASK_AV_HAL が持つ。
+> 状態: **現行 (2026-12-23)** — LAN_BULK の実装の後に S1 から着手 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」)。S1 は装置 0 のまま KAPI と診断を接続。起動確認待ち。S2 は awacs 本体・host 模型・kmemset を実装。S3 は OF 捕捉・非キャッシュ写像・awacs.mod の同梱と登録を実装。試験像の起動確認と S4 の実機再生は未実施。S5 は整数専用の OPNA 核を SH 構成の常駐像にリンク。装置への接続は S6。段の状態は票 TASK_AV_HAL が持つ。
 
 2026-12-23、基点 main b97b327e0。設計だけ (リポジトリ不変・ビルドなし)。前提: シングルタスク・協調切替、整数演算だけ。
 手本の版 (docs/ppc/README.md): N = NetBSD 36eddebc、O = OpenBSD b907757a、F = FreeBSD 6eae951c。N・O の短い名は `sys/arch/macppc/dev/`、F の音は `sys/dev/sound/macio/`、F の dbdma.c は `sys/powerpc/powermac/`。
@@ -15,7 +15,7 @@
 - K4: PowerMac は装置の IRQ を配っていない (mpic.c で全 source を MASK)。見回りにする。
 - K5 (直し): 100 Hz の枠のほかに tick_pcm_set がある (sys/hal/time/tick.c)。今の持ち主は PC-98 の cs4231 だけ (sys/dev/sound/cs4231/pcm_module.c) で、PowerMac では空き。PowerMac でも 1 kHz の DEC から tick_clock_step (sys/arch/ppc/kernel_dec.c) → notify_step (tick.c) で、jiffy でない回だけ呼ばれる。EE=0・IRQ の深さ 1 以上 (tick_clock.h)。
 - K6 (直し): snd2・pcm の KAPI 27 本は PowerMac で「不在」(sdk/kapi_target_ppc.py)。HAL のソースは列に在るが、今は使い手が無く gc で落ちている。S1 で HAL の増分も測る。
-- K7: ソフト OPNA と Rust の核は PC-98 専用の結線 (S5・S6 で足す)。
+- K7: Rust の核は両機種で共用。ソフト OPNA の PowerMac への結線は S6。
 - K8: 上の層は S16LE を明示、Screamer は BE (N:awacs.c:179-190)。BYTE_SWAP に 0 以外を書く手本は無い。
 - K9: PowerMac の .mod の mk は ppc-fep-module.mk の形で新規。 K10: QEMU に同じ装置は無い。
 
@@ -153,7 +153,7 @@ hw_stop は待たない: control に 0xA0002000 を書く。再同期 (closing =
 | HAL (今は gc で落ちている snd2_*・kapi_snd2*) | 数 KiB (推測) | S1 |
 | awacs.mod (root) | 約 4 KiB (pcm86.mod 5,268 B より小さい見込み) | S2・S3 |
 | 常駐: snd_tree.c・snd_boot.c | 約 1 KiB | S3 |
-| 常駐: Rust の核 + soft_opna 3 本 | 不明 (この木に成果物が無い) | S5 の最初。残りに収まらなければ S5 で止めて諮る |
+| 常駐: Rust の核 | S5 で 2,168 → 2,352 KiB (残り 164 KiB)、リンクした .text は依存込み 85,420 B | S6 で soft_opna 3 本と追加で残る核の分を再計測 |
 | 固定のメモリ | DMA 5 頁 = 20 KiB (予約済みの帯の中、増えない) | — |
 | root | awacs.mod、pcm_test、pcm_play、S6 で mucomplay。rhythm.pak は残りが有れば | S1・S3・S6 |
 
@@ -174,7 +174,7 @@ hw_stop は待たない: control に 0xA0002000 を書く。再同期 (closing =
 | module_schema.h・tools/module_schema.py・config.h | 番号 16、上限 16、道 | +5 |
 | sdk/kapi_target_ppc.py | sound 群から snd2_* 22 本、pcm 群 5 本と pcm_contract.h を外す。旧 FM/SSG 6 本と fm_contract.h・snd_engine.h は残す | −28 |
 | userland/diag の pcm_test・snd2_test、build/ppc-user.mk・ppc-powermac.mk | 標本を LE で書く (snd2_test も生の short で書いていて、口が開くと PowerMac では雑音になる)、`pcm_test tone <22050\|44100> <left\|right>` を両機種共通で足す、PPC の組みと root へ | +60 |
-| S5: build/ppc-os32-opna-kernel.json (新)、tools/opna_rustc.py、tools/gen_opna_layout.py (BE と配置)、build/os32snd.mk、ppc-powermac.mk (KB_ELF) | 核の PPC 版 | +90 |
+| S5: 既存の build/powerpc-os32-kernel.json と tools/kernel_rustc.py、tools/gen_opna_layout.py (BE と配置)、build/ppc-opna.mk、ppc-powermac.mk (KB_ELF) | 核の PPC 版 | +90 |
 | S6: build/sources/*.mk、sys/platform/powermac/machcfg.c、ppc_kernel.c、build/mucom.mk (i686 の条件を外す)、root の manifest | soft_opna 3 本・既定・登録・mucomplay | +45 |
 | docs/ppc/audio.md・TASK_AV_HAL.md・ARCH_COMPAT_CONTRACT §9・DEFERRED_TESTS.md | 機体の訂正、差の 1 行、実機待ちの行 | +40 |
 
@@ -227,7 +227,7 @@ hw_stop は待たない: control に 0xA0002000 を書く。再同期 (closing =
 | S2 | awacs の本体と模型 | 新しい検査 1 本 (変異 8 行)、PC-98 は不変 |
 | S3 | OF の捕捉・窓・番号 16・mk・root・全 6 構成、試験の像での部品の読み込み | ppc_media_build、ppc_boot、ppc_boot_74xx、PC-98 は module_schema.h を使う物だけ変わる |
 | S4 | 実機: S4-0〜S4-4 (ここで PCM の効果音が使える) | 持越し台帳の行を閉じる |
-| S5 | Rust の核の PPC 版 (target、opna_rustc.py、gen_opna_layout.py、KB_ELF、`synth_panic` の PowerMac 版 (ppc_kernel.c)、FP 命令の検査、大きさ) | ppc_media_build、mucom88_reference、PC-98 は不変 |
+| S5 | Rust の核の PPC 版 (共通の 750 用 soft-float target、kernel_rustc.py、gen_opna_layout.py、KB_ELF、`synth_panic` の PowerMac 版 (ppc_kernel.c)、FP・AltiVec 命令の検査、大きさ) | ppc_media_build、ppc_opna (sampl1 の先頭 10 秒の PCM16 LE を x86 と全バイト照合)、PC-98 は不変 |
 | S6 | soft_opna・既定・登録・mucomplay、実機で mucom | ppc_boot、mucom88_player、mucom88_pcm |
 
 ## 10. ユーザーへの依頼
