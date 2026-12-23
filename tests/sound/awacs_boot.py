@@ -16,7 +16,8 @@ MOD = Path("build/out/ppc-powermac/awacs/awacs.mod")
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "tree"
-        subprocess.run(["gcc", "-m32", "-O2", "-D__cdecl=", "-ffunction-sections",
+        subprocess.run(["gcc", "-m32", "-O2", "-D__cdecl=", "-ffunction-sections", "-ffreestanding",
+                        "-nostdlib", "-static", "-fno-pie", "-no-pie", "-fno-stack-protector",
                         "-Wl,--gc-sections", "-I.", "-Isys/platform/powermac", "-Isys/arch/ppc",
                         "-Isys/include", "-Isys/kern", "-Isdk/include/os32",
                         "tests/support/fixtures/awacs_boot/tree.c", "sys/platform/powermac/via_tree.c",

@@ -14,6 +14,7 @@ def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "awacs"
         subprocess.run(["gcc", "-m32", "-std=gnu11", "-O2", "-ffreestanding",
+                        "-nostdlib", "-static", "-fno-pie", "-no-pie", "-fno-stack-protector",
                         "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                         "-D__cdecl=", "-U__BYTE_ORDER__", "-D__BYTE_ORDER__=__ORDER_BIG_ENDIAN__",
                         "-Itests/support/fixtures/awacs", "-Itests/support/fixtures/pcm_route",

@@ -1,10 +1,10 @@
 /* PPC_SOUND_DESIGN §4, §5, §9-1. LE host, BE samples in the ring. */
-#include <stdio.h>
-#include <stdlib.h>
 #include "io.h"
 #include "snd2.h"
 #include "kstring.h"
 #include "sys/dev/sound/awacs/awacs.h"
+#include "tests/support/fixtures/fm_control/check.h"
+#define require check
 
 static u32 reg[17], dma[5], table[17][4];
 static u8 ring[16384] __attribute__((aligned(4)));
@@ -19,13 +19,17 @@ static short input[2 * 8192];
 static Snd2Stream *stream;
 unsigned model_if = 1;
 
-static void require(int ok, const char *msg)
+/* Frees are ignored: the pool holds every open of this run. */
+void *kmalloc(u32 n)
 {
-    if (!ok) { fprintf(stderr, "%s\n", msg); exit(1); }
+    static u8 pool[1 << 20] __attribute__((aligned(16)));
+    static u32 used;
+    void *p = pool + used;
+    used += (n + 15) & ~15u;
+    require(used <= sizeof(pool), "model pool");
+    return p;
 }
-
-void *kmalloc(u32 n) { return malloc(n); }
-void kfree(void *p) { free(p); }
+void kfree(void *p) { (void)p; }
 int res_owner_get(void) { return 1; }
 u32 tick_clock_ms(void) { return now; }
 void tick_pcm_set(void (*fn)(void)) { poll = fn; }
@@ -148,7 +152,7 @@ static void check_fill(void)
         }
 }
 
-int main(void)
+void _start(void)
 {
     check_fill();
     SND2_DevInfo info = {.kind = SND2_KIND_PCM_OUT, .driver = "awacs"};
@@ -208,5 +212,5 @@ int main(void)
     require(stops == 1 && stream->epoch == 1 &&
             !stream->stop_pending && table[0][0] == 0x00300400, "restart");
     abort_stream(id);
-    return 0;
+    passed();
 }
