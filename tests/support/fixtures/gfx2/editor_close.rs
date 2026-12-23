@@ -4,7 +4,7 @@ mod textcore;
 mod doc;
 use os32api::{gui::proto::*, KernelAPI};
 static mut DOC: doc::Doc = doc::Doc::NEW;
-static mut LOAD: [u8; 1024] = [0; 1024];
+static mut LOAD: [u8; LOAD_CAP] = [0; LOAD_CAP];
 fn doc() -> &'static mut doc::Doc { unsafe { &mut *core::ptr::addr_of_mut!(DOC) } }
 fn load_buf() -> &'static mut [u8] { unsafe { &mut *core::ptr::addr_of_mut!(LOAD) } }
 type WidgetId = u32;
@@ -70,10 +70,19 @@ static mut WRITTEN: Vec<u8> = Vec::new();
 unsafe extern "C" fn open(path: *const u8, mode: i32) -> i32 {
     let name = std::ffi::CStr::from_ptr(path.cast()).to_bytes();
     if name == b"missing" { return -1; }
-    if mode == doc::O_RDONLY { READS = 0; if name == b"read-error" { 2 } else { 1 } }
+    if mode == doc::O_RDONLY { READS = 0; if name == b"read-error" { 2 } else if name == b"big" { 4 } else { 1 } }
     else { WRITTEN.clear(); 3 }
 }
-unsafe extern "C" fn read(fd: i32, buf: *mut u8, _: u32) -> i32 {
+const BIG_LINES: usize = 150;
+const BIG_COLS: usize = 120;
+unsafe extern "C" fn read(fd: i32, buf: *mut u8, room: u32) -> i32 {
+    if fd == 4 {
+        let data = [[b'a'; BIG_COLS].as_slice(), b"\n"].concat().repeat(BIG_LINES);
+        let n = (data.len() - READS).min(room as usize);
+        buf.copy_from_nonoverlapping(data.as_ptr().add(READS), n);
+        READS += n;
+        return n as i32;
+    }
     READS += 1;
     if READS == 1 { buf.copy_from_nonoverlapping(b"new".as_ptr(), 3); 3 }
     else if fd == 2 { -1 } else { 0 }
@@ -189,4 +198,8 @@ fn editor_actions() {
     e.dialog_is(GUI_MODAL_FILE_OPEN);
     e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"new");
     assert!(!doc().dirty && doc().line(0) == b"new");
+    // A document that fits must not lose its tail when reopened.
+    assert!(e.open_path(b"big"));
+    assert_eq!(doc().nlines, BIG_LINES, "large document keeps every line");
+    assert!(doc().line(BIG_LINES - 1).len() == BIG_COLS && doc().truncated == 0);
 }

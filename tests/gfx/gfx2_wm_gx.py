@@ -52,7 +52,7 @@ def verify(config):
             callbacks.append(source[start:source.index("\n    }", start) + 6])
         callbacks = "impl Editor {\n" + "\n".join(callbacks) + "\n}"
         constants = [line for line in source.splitlines()
-                     if line.startswith(("const PEND_", "const PATH_CAP", "const CFG_"))]
+                     if line.startswith(("const PEND_", "const PATH_CAP", "const LOAD_CAP", "const CFG_"))]
         start = source.index("#[derive(Clone, Copy, PartialEq, Eq)]")
         constants.append(source[start:source.index("\n}", start) + 2])
         start = source.index("fn fmt_i32(")

@@ -95,8 +95,9 @@ const STATUS_H: i16 = 18;
 
 /// パスを持てる長さ (NUL 込み)。
 const PATH_CAP: usize = 128;
-/// 読み込みの一時バッファ。`Doc` に入る最大量より少し大きく取る。
-const LOAD_CAP: usize = doc::MAX_LINES * 96;
+/// 読み込みの一時バッファ。`Doc` に入る最大量 (改行は `\r\n` まで) より 1 バイト大きく
+/// 取る。ここで切れるファイルは必ず `Doc::truncated` も立ち、黙って捨てない。
+const LOAD_CAP: usize = doc::MAX_LINES * (doc::LINE_CAP + 2) + 1;
 /// クリップボードの 1 回の上限 (`host::clip_put` の契約と同じ)。
 const CLIP_CAP: usize = 1024;
 /// 状態行の文字数。
