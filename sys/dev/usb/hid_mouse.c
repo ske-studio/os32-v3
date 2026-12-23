@@ -3,14 +3,16 @@ struct hid_mouse {
     struct hid_boot boot;
     u8 held[HID_IDS], prev;
 };
-struct motion { i16 x, y; u8 buttons; };
+struct motion { i16 x, y, wheel; u8 buttons; };
 static int motion(void *out, u32 usage, long long value, u32 flags)
 {
     struct motion *m = out;
-    if (value && usage >= 0x90001 && usage <= 0x90003)
+    if (value && usage >= 0x90001 && usage <= 0x90005)
         m->buttons |= 1u << (usage - 0x90001);
+    i16 delta = value < -32768 ? -32768 : value > 32767 ? 32767 : value;
+    if (usage == 0x10038 && (flags & HID_VARIABLE) && (flags & HID_RELATIVE))
+        m->wheel = delta;
     if (flags & HID_RELATIVE) {
-        i16 delta = value < -32768 ? -32768 : value > 32767 ? 32767 : value;
         if (usage == 0x10030) m->x = delta;
         if (usage == 0x10031) m->y = delta;
     }
@@ -27,6 +29,7 @@ static void mouse_done(struct usb_xfer *x)
         for (unsigned i = 0; i < s->boot.report.ids; ++i) m.buttons |= s->held[i];
         if (m.x || m.y || m.buttons != s->prev)
             usbp_input_mouse(s->boot.iface->src, m.x, m.y, m.buttons);
+        if (m.wheel) usbp_input_wheel(s->boot.iface->src, m.wheel);
         s->prev = m.buttons;
     }
     (void)usb_xfer_start(x);

@@ -18,10 +18,12 @@ static const u8 kbd_desc[] = {
     0x85,3,0x75,8,0x95,2,0x15,1,0x25,4,0x19,1,0x29,4,0x81,0,0xc0,
 };
 static const u8 mouse_desc[] = {
-    5,1,9,2,0xa1,1,0x85,4,5,9,0x15,0,0x25,1,0x75,1,0x95,3,0x19,1,0x29,3,0x81,2,
-    0x95,5,0x81,1,5,1,0x75,8,0x95,3,0x15,129,0x25,127,9,48,9,49,9,56,0x81,6,
+    5,1,9,2,0xa1,1,0x85,4,5,9,0x15,0,0x25,1,0x75,1,0x95,6,0x19,1,0x29,6,0x81,2,
+    0x95,2,0x81,1,5,1,0x75,8,0x95,3,0x15,129,0x25,127,9,48,9,49,9,56,0x81,6,
     0x85,5,5,9,0x15,0,0x25,1,0x75,1,0x95,1,9,1,0x81,2,
-    0x85,6,5,1,0x17,0,0,0,128,0x27,255,255,255,127,0x75,32,9,48,0x81,6,0xc0
+    0x85,6,5,1,0x17,0,0,0,128,0x27,255,255,255,127,0x75,32,9,48,0x81,6,
+    0x85,7,9,56,0x81,2, /* absolute Wheel */
+    0x85,8,9,56,0x81,6,0xc0
 };
 static u8 descriptor[sizeof kbd_desc + sizeof mouse_desc];
 static int unsupported;
@@ -58,9 +60,17 @@ int input_capture_key(const KmKey *key)
     else keys[events++] = key->down ? key->keycode : -key->keycode;
     return 0;
 }
+static int wheels, delta;
+u8 pointer_buttons_locked(void) { return buttons; }
+void pointer_position_locked(i16 *x, i16 *y) { *x = *y = 0; }
 int input_capture(const InputEvent *e)
 {
     if (e->type == INPUT_EVENT_MOVE) { dx = e->x; dy = e->y; }
+    else if (e->type == INPUT_EVENT_WHEEL) {
+        bad |= e->generation != 9 || e->time_ms != frame_no;
+        delta = e->x;
+        ++wheels;
+    }
     else { buttons = e->buttons; ++events; }
     return 0;
 }
@@ -193,14 +203,26 @@ static int keyboard(struct usb_dev *d, struct usb_iface *f)
 }
 static int mouse(void)
 {
+    i16 x, y, mx, my;
+    u8 legacy;
+    wheels = 0;
     send((u8[]){4,255,255,2,1}, 5);
-    if (events != 1 || dx != -1 || dy != 2 || buttons != 7) return 21;
-    send((u8[]){4,7,0,0,1}, 5);
+    if (events != 1 || dx != -1 || dy != 2 || buttons != 31 || wheels != 1 || delta != 1) return 21;
+    mouse_legacy_snapshot(&mx, &my, &legacy, &x, &y);
+    if (legacy != 7) return 26;
+    send((u8[]){4,31,0,0,255}, 5);
+    if (wheels != 2 || delta != -1) return 27;
+    send((u8[]){7,1,0,0,0}, 5);
+    if (wheels != 2) return 28;
+    send((u8[]){8,0,0,0,128}, 5);
+    if (wheels != 3 || delta != -32768) return 29;
+    send((u8[]){8,255,255,255,127}, 5);
+    if (wheels != 4 || delta != 32767) return 30;
     send((u8[]){2,1}, 2);
     if (events != 1) return 22;
     send((u8[]){5,1}, 2);
     send((u8[]){4,0,0,0,0}, 5);
-    if (events != 2 || buttons != 1) return 23;
+    if (events != 2 || buttons != 1 || wheels != 4) return 23;
     send((u8[]){6,0,0,0,128}, 5);
     if (events != 3 || dx != -32768 || dy || buttons != 1) return 24;
     send((u8[]){6,255,255,255,127}, 5);

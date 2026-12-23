@@ -60,6 +60,12 @@
       "irq": true
     },
     {
+      "symbol": "usbp_input_wheel",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
       "symbol": "usbp_input_release",
       "source": "sys/include/usb_platform.h",
       "context": "normal",
