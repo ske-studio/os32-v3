@@ -28,6 +28,10 @@
 #endif
 #if KBOOT_SH
 #include "usb_boot.h"
+#include "platform_ppc_memmap.h"
+_Static_assert(PM_IDE_VA + PM_IDE_BANKS * PAGE_SIZE <= PM_SND_REG_VA &&
+    PM_SND_REG_VA + PAGE_SIZE <= PM_SND_ODMA_VA &&
+    PM_SND_ODMA_VA + PAGE_SIZE <= PPC_BOOT_USB_VA, "sound VA slots");
 _Static_assert(PM_VIA_VA + PM_VIA_BYTES <= PPC_BOOT_USB_VA ||
     PPC_BOOT_USB_VA + (2 + PM_USB_CONTROLLERS) * PM_USB_PAGE <= PM_VIA_VA,
     "VIA and USB VA slots must be disjoint");
@@ -74,6 +78,10 @@ int ppc_boot_alias_plan(u32 pa, u32 bytes, u32 va,
 #if OS32_FEATURE_IDE
         { PM_IDE_VA, PAGE_SIZE },
         { PM_IDE_VA + PAGE_SIZE, PAGE_SIZE },
+#endif
+#if KBOOT_SH
+        { PM_SND_REG_VA, PAGE_SIZE },
+        { PM_SND_ODMA_VA, PAGE_SIZE },
 #endif
     };
     u32 offset = pa & (PAGE_SIZE - 1), limit = 0;

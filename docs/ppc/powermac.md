@@ -33,6 +33,11 @@ PCI 装置に対応する OF ノードを探し、assigned-addresses の基底�
 [未] Cuda/PMU の QuickSilver への適用区分、USB ホストコントローラと入力の配線、
 ESCC の実配線・クロック・電源。PMU 内部の ADB 経路が存在しても外部 ADB 端子の証拠ではない。
 
+### Screamer のメモリ地図 (PowerMac3,3)
+
+[音の設計 §2・§3](../decisions/ppc/PPC_SOUND_DESIGN.md) の条件が揃うと、制御 (物理 0x80014000) と出力 DBDMA (物理 0x80008800) を仮想 0xFE3C9000 と 0xFE3CA000 の各 1 頁に非キャッシュで写す。DBDMA の先頭は頁内の +0x800。
+DMA 予約の先頭 0x7E0000–0x7E4FFF は先頭 1 頁が命令表、後続 4 頁が標本リングで、非キャッシュの恒等写像。USB は 0x7F0000 から。
+
 ## 割込みと初期化の順序
 
 NetBSD の割込み初期化は PIC 共通層 → 対応コントローラの探索と設定 →

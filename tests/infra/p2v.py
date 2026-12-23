@@ -25,7 +25,7 @@ BOOT = {
 
 PHYS_MACROS = {"MEM_BOOT_STAGING_BASE", "LOAD_BUF", "VK32_LOAD_MIN", "TVRAM_CHAR_BASE", "TVRAM_ATTR_BASE",
                "TVRAM_CG_WINDOW", "GVRAM_PLANE_B", "GVRAM_PLANE_R", "GVRAM_PLANE_G",
-               "GVRAM_PLANE_I", "MEM_PHYS_MMIO_TOP", "PM_USB_POOL_BASE", "PM_GEM_POOL_BASE",
+               "GVRAM_PLANE_I", "MEM_PHYS_MMIO_TOP", "PM_SND_POOL_BASE", "PM_USB_POOL_BASE", "PM_GEM_POOL_BASE",
                "PM_GEM_POOL_END"}
 USER = {"MEM_EXEC_LOAD_ADDR", "MEM_LEASE_BASE", "MEM_APP_BAND_BASE", "MEM_APP_STACK_TOP"}
 
@@ -88,7 +88,7 @@ def observe(source, argv, config, errors, observed):
                 issue = "raw physical cast"
             elif cast == "IntegralToPointer" and (
                     words & PHYS_MACROS or refs & {"pd_phys", "pt_phys", "paging_kernel_pd_phys", "phys_addr",
-                                                   "state_phys", "ram_phys", "pack_phys", "P2V", "P2V_IO"}
+                                                   "reg_pa", "odma_pa", "cmd_pa", "state_phys", "ram_phys", "pack_phys", "P2V", "P2V_IO"}
                     or function in ("layout_read", "pm_p2v_ram") and "pa" in refs
                     or path == Path("boot/boot_main.c") and "addr" in refs):
                 issue = "raw physical cast"

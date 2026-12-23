@@ -1,6 +1,7 @@
 #ifndef OS32_POWERMAC_KBOOT_INFO_H
 #define OS32_POWERMAC_KBOOT_INFO_H
 #include "ofw.h"
+#include "snd_boot.h"
 #include "pci_capture.h"
 #include "lan_boot.h"
 #include "ppc_pmap.h"
@@ -30,6 +31,8 @@ struct pm_kboot_device {
     enum pm_kboot_machine machine;
     struct pm_kboot_node v[PM_KBOOT_ANCESTORS];
 };
+int pm_macio_reg(int node, int macio, int root, unsigned index, u32 minimum,
+                 int min_property, u32 *pa, u32 *size);
 enum pm_via_kind { PM_VIA_NONE, PM_VIA_PMU, PM_VIA_CUDA };
 enum pm_via_capture_rc {
     PM_VIA_MISSING = -20, PM_VIA_AMBIGUOUS = -21,
@@ -54,6 +57,7 @@ struct pm_kboot_info {
     struct pm_gmac_boot gmac;
     int gmac_rc;
     struct pm_via_boot via;
+    struct pm_snd_boot snd;
 };
 /* Boot foreground, EE=0: copy CPU TB frequency before clock init. */
 void pm_clock_bind(const struct pm_kboot_info *info);

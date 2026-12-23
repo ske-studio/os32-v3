@@ -226,6 +226,7 @@ const struct pm_kboot_info *pm_kboot_capture(ppc_ci ci)
     info.pci.gmac_known |= pm_gmac_known();
     pm_via_capture(root, &info.via);
 #if KBOOT_SH
+    pm_snd_capture(root, &info.snd);
     pm_usb_capture();
 #endif
     return &info;

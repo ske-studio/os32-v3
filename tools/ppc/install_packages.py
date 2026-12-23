@@ -65,7 +65,7 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
     if actual != expected or len(actual) != len(members):
         raise ValueError(f'root ISO inventory mismatch: missing {sorted(expected - actual)}, '
                          f'unexpected {sorted(actual - expected)}')
-    required = {'/sys/shell.bin', '/sys/unicode.bin'}
+    required = {'/boot/awacs.mod', '/sys/shell.bin', '/sys/unicode.bin'}
     if not required <= actual:
         raise ValueError('missing required product root file')
     for dest, path in members:

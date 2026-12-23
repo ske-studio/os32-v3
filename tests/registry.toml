@@ -17112,6 +17112,27 @@ mutations = [
 ]
 
 [[check]]
+id = "awacs_boot"
+ppc_seconds = { powermac = 10 }
+spec = { path = "docs/decisions/ppc/PPC_SOUND_DESIGN.md", section = "3. 部品の境目" }
+subsystem = "sound"
+level = "L2"
+sources = ["sys/platform/powermac/snd_tree.c", "sys/platform/powermac/snd_boot.c", "sys/platform/powermac/snd_boot.h", "sys/platform/powermac/via_tree.c", "sys/platform/powermac/kboot_info.h", "sys/platform/powermac/platform_ppc_memmap.h", "sys/include/memmap.h", "sys/kern/kstring_c.c", "sys/dev/sound/awacs", "sys/kern/module/module_schema.h", "tools/module_schema.py", "tools/gen_module_schema.py", "tools/prototypes/awacs_imports.def", "tools/gen_sqlite_imports.py", "tools/mkmod.py", "build/ppc-awacs-module.mk", "build/targets/ppc-powermac.mk", "tests/support/fixtures/awacs_boot"]
+environment = "linux-ppc-cross"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "PowerMac3,3 の OF 模型で捕捉と不一致 3 例、窓と DMA の番地、部品番号・道・import 2 本を照合"
+limits = "実機の MMIO・再生と試験像での読み込みは対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "awacs_boot_codec", config = "powermac", when = "after_build", replace = "sys/platform/powermac/snd_tree.c", old = 'buf + i, "screamer", 8', new = 'buf + i, "screamer", 6', fail = "sound capture case 1" },
+    { id = "awacs_boot_short", config = "powermac", when = "after_build", replace = "sys/platform/powermac/snd_tree.c", old = "DAVBUS_REG_BYTES 24", new = "DAVBUS_REG_BYTES 16", fail = "sound capture case 2" },
+    { id = "awacs_boot_device", config = "powermac", when = "after_build", replace = "sys/platform/powermac/snd_tree.c", old = "id[3] != 5", new = "id[3] < 5", fail = "sound capture case 3" },
+    { id = "awacs_boot_pool", config = "powermac", when = "after_build", replace = "sys/platform/powermac/platform_ppc_memmap.h", old = "PM_SND_PAGES 5U", new = "PM_SND_PAGES 4U", fail = "sound mapping" },
+    { id = "awacs_boot_irq", config = "powermac", when = "after_build", replace = "tools/prototypes/awacs_imports.def", old = '"irq": true', new = '"irq": false', fail = "AWACS imports" },
+]
+
+[[check]]
 id = "ppc_dma_pool"
 ppc_seconds = { link-sh = 300 }
 spec = { path = "docs/design/include/memmap.md", section = "3-4. P2V / V2P への集約" }

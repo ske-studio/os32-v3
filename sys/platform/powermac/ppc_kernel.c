@@ -609,6 +609,7 @@ void platform_boot_services(void)
             pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,
                                        fb_h > 32768 ? 32767 : fb_h - 1);
         pm_usb_boot(info->tb_hz);
+        pm_snd_boot();
 #if KBOOT_LINK
         if (!work_rc) pm_link_enable_usb();
 #else
