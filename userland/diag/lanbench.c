@@ -89,10 +89,12 @@ static void report(const struct sample *s)
 static void file_trial(const struct options *o, struct sample *s)
 {
     int reading = o->mode == READ;
-    u8 *buf = malloc(CHUNK);
+    /* Reads fill the whole buffer before the check, so read-ahead gains nothing. */
+    u8 *buf = malloc(reading ? o->bytes : CHUNK);
     if (!buf) { s->result = LB_ALLOC; return; }
-    pattern(buf, CHUNK);
+    if (!reading) pattern(buf, CHUNK);
     u32 crc = initial_crc();
+    unsigned filled = 0;
     probe_begin(s);
     uint64_t start = now(s);
     int flags = KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC;
@@ -104,14 +106,24 @@ static void file_trial(const struct options *o, struct sample *s)
         if (out < 0) s->result = LB_OPEN;
     }
     while (!s->result && s->bytes < o->bytes) {
-        int got = file_transfer(bench_api, fd, reading, o->bytes - s->bytes, buf, &s->result);
-        uint64_t checking = now(s);
-        file_check(got, reading, buf, &crc, &s->bytes, &s->result);
-        s->check += now(s) - checking;
-        file_save(bench_api, out, got, buf, &s->result);
+        u8 *at = buf + (reading ? s->bytes : 0);
+        int got = file_transfer(bench_api, fd, reading, o->bytes - s->bytes, at, &s->result);
+        file_save(bench_api, out, got, at, &s->result);
+        if (reading && got > 0) s->bytes += got;
+        if (!reading) {
+            uint64_t checking = now(s);
+            file_check(got, 0, buf, &crc, &s->bytes, &s->result);
+            s->check += now(s) - checking;
+        }
         if (!s->result && s->bytes < o->bytes) bench_api->sys_yield();
     }
-    if (!s->result && reading && bench_api->sys_read(fd, buf, 1) != 0) s->result = LB_TAIL;
+    u8 tail;
+    if (!s->result && reading && bench_api->sys_read(fd, &tail, 1) != 0) s->result = LB_TAIL;
+    if (reading) {
+        uint64_t reading_done = now(s);
+        file_check(s->bytes, 1, buf, &crc, &filled, &s->result);
+        s->check = now(s) - reading_done;
+    }
     if (out >= 0) bench_api->sys_close(out);
     if (fd >= 0) bench_api->sys_close(fd);
     uint64_t end = now(s);
