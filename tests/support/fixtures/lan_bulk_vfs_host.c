@@ -32,7 +32,6 @@ int progress_fg(struct io_slice *slice)
     backlog = in[3];
     if (in[0]) {
         enqueue(in[0], in[1], in[2]);
-        frame[ETH_HLEN + LINK_OFF_FLAGS] = in[0] == LINK_OP_ACK ? LINK_F_RELACK : 0;
     }
     link_dispatch_fg(1);
     turns++;

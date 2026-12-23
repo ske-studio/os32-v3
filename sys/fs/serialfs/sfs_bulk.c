@@ -1,4 +1,4 @@
-/* LAN_BULK_DESIGN 補い 5: one foreground request per 32 KiB range. */
+/* One foreground call per requested range. */
 #include "serialfs.h"
 #include "sys/net/link.h"
 #include "sys/net/nic.h"
@@ -10,64 +10,41 @@
 #include "kstring.h"
 #include "os32_kapi_shared.h"
 
-#define SFS_BULK_MAX 32768u
-
-static int bulk_call(const struct link_bulk_req *q)
+static int bulk_call(const struct link_xs_req *q)
 {
     u32 done = 0, until = link_platform_now() + 100;
     i32 h, rc;
     if (!_irq_enabled() || kctx_irq_depth) return OS32_ERR_IO;
     for (;;) {
         (void)progress_fg(0);
-        h = link_bulk_start(q);
-        if (h != OS32_ERR_AGAIN && h != OS32_ERR_HOSTDOWN && h != OS32_ERR_FULL) break;
+        h = link_xs_begin(q);
+        if (h != OS32_ERR_AGAIN) break;
         if ((i32)(link_platform_now() - until) >= 0) return OS32_ERR_HOSTDOWN;
         idle_wait_step();
     }
     if (h < 0) return h;
     for (;;) {
         (void)progress_fg(0);
-        rc = link_bulk_poll(h, &done);
+        rc = link_xs_poll(&done, 0);
         if (rc != OS32_ERR_AGAIN) break;
         /* A polling NIC can report IO_MORE even when its FIFO is empty. */
         if (!net_link_backlog()) idle_wait_step();
     }
-    (void)link_host_close(h, 0);
+    link_xs_end();
     return rc ? rc : (int)done;
 }
 
-static int sfs_bulk_read(const char *path, void *buf, u32 size, u32 offset)
+static int sfs_stream_read(const char *path, void *buf, u32 size, u32 offset, int reopen)
 {
-    struct link_bulk_req q = { .path = path, .path_len = kstrlen(path) };
-    u32 done = 0;
-    while (done < size) {
-        q.offset = offset + done;
-        q.buf = (u8 *)buf + done;
-        q.size = size - done > SFS_BULK_MAX ? SFS_BULK_MAX : size - done;
-        int rc = bulk_call(&q);
-        if (rc < 0) return rc;
-        done += rc;
-        if ((u32)rc < q.size) break;
-    }
-    return (int)done;
+    struct link_xs_req q = { XS_FILE_R, 0, reopen, kstrlen(path), path, offset, buf, size };
+    return bulk_call(&q);
 }
 
 static int sfs_bulk_write(const char *path, const void *buf, u32 size, u32 offset, unsigned flags)
 {
-    struct link_bulk_req q = { .write = 1, .path = path, .path_len = kstrlen(path) };
-    u32 done = 0;
-    do {
-        q.offset = offset + done;
-        q.buf = size ? (u8 *)buf + done : 0;
-        q.size = size - done > SFS_BULK_MAX ? SFS_BULK_MAX : size - done;
-        q.flags = BULK_CREATE;
-        if (!done && (flags & SFS_WF_TRUNC)) q.flags |= BULK_TRUNC;
-        int rc = bulk_call(&q);
-        if (rc < 0) return rc;
-        if ((u32)rc != q.size) return OS32_ERR_IO;
-        done += rc;
-    } while (done < size);
-    return (int)done;
+    struct link_xs_req q = { XS_FILE_W, (flags & SFS_WF_TRUNC) ? XS_TRUNC : 0,
+                             0, kstrlen(path), path, offset, (u8 *)buf, size };
+    return bulk_call(&q);
 }
 
-const struct SfsBulkOps sfs_bulk_ops = { sfs_bulk_read, sfs_bulk_write };
+const struct SfsBulkOps sfs_bulk_ops = { sfs_stream_read, sfs_bulk_write, link_xs_drop };

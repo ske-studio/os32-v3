@@ -281,7 +281,7 @@ static int sfs_read_stream(void *ctx, const char *path, void *buf,
 
     if (size == 0) return 0;
     const struct SfsBulkOps *b = sfs_resident(c) ? sfs_persistent_bulk() : 0;
-    if (b) return sfs_status(b->read(path, buf, size, offset));
+    if (b) return sfs_status(b->read(path, buf, size, offset, 0));
     /* LAN data chunks keep sector boundaries; serial preserves its 508 B. */
     if (sfs_resident(c)) {
         rc = sfs_ensure_session(sfs_deadline(c));
@@ -310,6 +310,8 @@ static int sfs_read_stream(void *ctx, const char *path, void *buf,
 
 static int sfs_read_file(void *ctx, const char *path, void *buf, u32 max)
 {
+    const struct SfsBulkOps *b = sfs_resident(ctx) ? sfs_persistent_bulk() : 0;
+    if (b && max) return sfs_status(b->read(path, buf, max, 0, 1));
     return sfs_read_stream(ctx, path, buf, max, 0);
 }
 
@@ -365,23 +367,33 @@ static int sfs_write_stream(void *ctx, const char *path, const void *buf,
                         offset, 0);
 }
 
+static void sfs_drop_stream(void *ctx)
+{
+    const struct SfsBulkOps *b = sfs_resident(ctx) ? sfs_persistent_bulk() : 0;
+    if (b && b->drop) b->drop();
+}
+
 static int sfs_mkdir(void *ctx, const char *path)
 {
+    sfs_drop_stream(ctx);
     return sfs_path_op((SfsClient *)ctx, SFS_T_MKDIR, path);
 }
 
 static int sfs_rmdir(void *ctx, const char *path)
 {
+    sfs_drop_stream(ctx);
     return sfs_path_op((SfsClient *)ctx, SFS_T_RMDIR, path);
 }
 
 static int sfs_unlink(void *ctx, const char *path)
 {
+    sfs_drop_stream(ctx);
     return sfs_path_op((SfsClient *)ctx, SFS_T_UNLINK, path);
 }
 
 static int sfs_unlink_target(void *ctx, const char *path)
 {
+    sfs_drop_stream(ctx);
     return sfs_path_op((SfsClient *)ctx, SFS_T_UNLINK_TARGET, path);
 }
 
@@ -409,6 +421,7 @@ static int sfs_pair_op(void *ctx, u8 type, const char *oldp, const char *newp)
 
 static int sfs_rename(void *ctx, const char *a, const char *b)
 {
+    sfs_drop_stream(ctx);
     return sfs_pair_op(ctx, SFS_T_RENAME, a, b);
 }
 

@@ -55,7 +55,6 @@ def verify_link():
                         "-ffreestanding", "-ffunction-sections", "-Wl,--gc-sections",
                         "-D__cdecl=", "-I" + str(FIX / "sfs_stale_peer"), "-Isys/platform/powermac", *include_flags(ROOT),
                         "sys/net/nic_rx.c", "sys/net/link_notify.c", "sys/kern/kstring_c.c",
-                        "sys/net/bulk_rx.c", "sys/net/bulk_tx.c",
                         FIX / "lan_link_fg_host.c", operator,
                         "-o", exe], check=True)
         if rc := subprocess.run([exe]).returncode:

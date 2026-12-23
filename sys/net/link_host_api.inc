@@ -183,16 +183,16 @@ static i32 link_slot_pick(void)
     return busy_rel ? OS32_ERR_AGAIN : OS32_ERR_FULL;
 }
 
-static void link_slot_commit(int hh, int owner, u8 state, u16 len)
+static void link_slot_commit(int hh, int owner, u16 len)
 {
     struct link_handle *e = &link_h[hh];
-    e->state = state;
+    e->state = LINK_H_SENT;
     e->owner = owner;
     e->rid = link_next_rid++;
     e->epoch = link_epoch;
     e->req_len = (u16)len;
-    e->req_acked = state == LINK_H_BULK;
-    e->req_due = state != LINK_H_BULK;
+    e->req_acked = 0;
+    e->req_due = 1;
     e->status = e->length = e->recv_bytes = e->read_bytes = 0;
     e->ring_owner = 0;
     e->wseq = 1;
@@ -240,7 +240,7 @@ i32 link_host_open(const char *req, u32 len, int owner)
         return OS32_ERR_AGAIN;
     }
     if (link_state != LINK_S_UP) { LINK_IRQ_RESTORE(f); return OS32_ERR_HOSTDOWN; }
-    link_slot_commit(hh, owner, LINK_H_SENT, (u16)len);
+    link_slot_commit(hh, owner, (u16)len);
     link_tx_kick();
     LINK_IRQ_RESTORE(f);
     return hh;

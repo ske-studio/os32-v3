@@ -19,7 +19,7 @@ def verify(config):
                         "-Isys/platform/powermac", *include_flags(ROOT),
                         "tests/support/fixtures/lan_fg_limits.c", "sys/net/nic.c",
                         "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/net/link_notify.c",
-                        "sys/net/bulk_rx.c", "sys/net/bulk_tx.c", "sys/kern/kstring_c.c",
+                        "sys/kern/kstring_c.c",
                         "-o", exe], check=True)
         if rc := subprocess.run([exe]).returncode:
             raise Failure(f"LAN foreground limit mismatch at observation {rc}")

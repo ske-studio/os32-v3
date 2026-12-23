@@ -1,4 +1,4 @@
-"""LAN_BULK_DESIGN 補い 5. Exercise the resident shell on both G4 CPUs."""
+"""LAN_STREAM_DESIGN §2. Exercise the resident shell on both G4 CPUs."""
 from pathlib import Path
 import subprocess
 import sys
@@ -27,14 +27,14 @@ def exercise(vm, op):
         bulk = op.agent._on_bulk
         service = op.agent._service_sfs
 
-        def request(code, rid, payload):
-            if code == host_bulk.OPEN:
+        def request(code, flags, rid, seq, ack, payload):
+            if code == host_bulk.S_OPEN:
                 counts["open"] += 1
                 if pause:
                     stopped.append(tick())
                     op.enabled = False
                     return
-            bulk(code, rid, payload)
+            bulk(code, flags, rid, seq, ack, payload)
 
         def call(rid, entry, out):
             if len(entry["got"]) == entry["decl"]:
@@ -67,10 +67,10 @@ def exercise(vm, op):
         copy(name)
 
     # Stop dispatch at the first READ OPEN, after command delivery and STAT.
-    # FREEZE marks command completion before the remote shell sends its OUT.
+    # Resync can make OUT return immediately, so FREEZE may already have ended.
     pause = True
     pending = submit("cp /host/f1 /tmp/lost")
-    op.wait(lambda: stopped and vm.word("g_capture", 0, deadline) == 2,
+    op.wait(lambda: stopped and vm.word("g_capture", 0, deadline) != 1,
             deadline, "missing command completion with agent stopped")
     elapsed = (tick() - stopped[0]) % 2**32
     check(90 <= elapsed <= 120, f"timeout after {elapsed} guest ticks")

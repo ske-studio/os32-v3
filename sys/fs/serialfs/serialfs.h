@@ -90,8 +90,9 @@ int pc98_sfs_start(void);
 int sfs_mac_parse(const char *mac, u8 peer[6]);
 
 struct SfsBulkOps {
-    int (*read)(const char *path, void *buf, u32 size, u32 offset);
+    int (*read)(const char *path, void *buf, u32 size, u32 offset, int reopen);
     int (*write)(const char *path, const void *buf, u32 size, u32 offset, unsigned flags);
+    void (*drop)(void);
 };
 extern const struct SfsBulkOps sfs_bulk_ops;
 const struct SfsBulkOps *sfs_persistent_bulk(void);

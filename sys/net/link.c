@@ -225,8 +225,12 @@ int link_notify_control(u8 op, u32 ack, u16 window)
 /* ======================================================================== */
 /*  セッション                                                              */
 /* ======================================================================== */
+static u32 xs_session;
+
 static void link_drop_all(void)
 {
+    xs_session++;
+    link_xs_drop();
     int i;
     for (i = 0; i < LINK_HANDLES; i++) {
         struct link_handle *e = &link_h[i];
@@ -522,7 +526,6 @@ static int link_deadline_step(enum link_step step);
 int link_dispatch_fg(u32 rx_limit)
 {
     if (!link_ready) return IO_WAIT;
-    if (link_bulk_live()) xb_now = bulk_now();
     int worked = 0;
     while (rx_limit-- && net_rx_queued(NET_RX_LINK)) {
         u32 len;

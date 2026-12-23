@@ -137,7 +137,7 @@ static u32 fifo_free_slots(void)
 }
 static u32 credit(void) { return fifo_free_slots() * GEM_FRAME_BYTES; }
 
-static const struct NetNicOps ops = { tx, rx, mac, poll, credit, fg_service };
+static const struct NetNicOps ops = { tx, rx, mac, poll, credit, fg_service, 1 };
 static int acquire(const struct NetNicOps **out)
 {
     if (!out) return OS32_ERR_INVAL;

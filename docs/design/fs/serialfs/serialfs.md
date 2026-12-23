@@ -11,11 +11,12 @@ PowerMac の KBOOT_LINK でだけ、起動時に `SfsPersistentConfig.bulk` に 
 常駐 client の file と stream の読み書きは `sys/fs/serialfs/sfs_bulk.c` に渡す。
 メタデータ、PC-98 と UART は従来の SFS を使う。ホストは両経路で公開範囲と書込み許可を共有する。
 
-1 回の VFS 操作を 32768 B 以下に分け、短い READ は EOF とする。WRITE は毎回 CREATE を指定する。
-途中や CLOSED の失敗は負で返し、部分数を返さない。NOSYS でも SFS へ再送しない。
-割込み禁止中と IRQ 内は IO。各範囲の開始前に受信を処理し、AGAIN・HOSTDOWN・FULL は最大 100 tick 待つ。
+要求全量を一度に渡す。read_file は必ず開き直し、FD は同じ名前で先読みの範囲にあれば続きを使う。
+短い読みは EOF。write_file は空でも切り詰め、write_stream は空なら何もしない。続きの書きは確認済みの位置から同じ名前へ送る時だけ流れを再利用する。
+unlink・rename・mkdir・rmdir の入口、scope の切替、停止で流れを捨てる。メタ操作が失敗しても戻さない。
+割込み禁止中と IRQ 内は IO。開始前に受信を処理し、AGAIN は最大 100 tick 待つ。
 開始後は [link の一括転送](../../net/link_host_api.md#カーネルの一括転送) を進め、受信残件がない巡だけ待つ。
-poll の終端で成否とも枠を閉じる。無進捗の期限後も次の要求を新しい rid で開始できる。
+失敗時は負の値を返し、SFS へ再送しない。
 
 ## VFS の契約
 

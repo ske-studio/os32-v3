@@ -1486,15 +1486,12 @@ OWN_CONTRACT += sys/include/font_fault_contract.h|common
 OWN_CONTRACT += sys/include/sqlite_stack_contract.h|common
 OWN_ASM_CONTRACT += lib/sqlite3/sqlite_stack.asm|sys/include/sqlite_stack_contract.h
 OWN_ASM_CONTRACT += sys/arch/ppc/sqlite_stack_ppc.S|sys/include/sqlite_stack_contract.h
-OWN_FILE += sys/net/bulk_tx.c|共通実装|-
 # LAN_BULK B1/B2 are part of C_COMMON_LINK. VFS calls them via link from stage 7.
-OWN_FILE += tests/support/fixtures/lan_bulk_tx_host.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_bulk_host.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_link_contract.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_bulk_rx_host.c|開発・検査用実装|-
 OWN_FILE += sys/fs/serialfs/sfs_link_io.c|共通実装|-
 OWN_FILE += sys/fs/serialfs/sfs_bulk.c|共通実装|-
-OWN_FILE += sys/net/bulk_rx.c|共通実装|-
 OWN_FILE += tests/support/fixtures/lan_bulk_link_host.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_bulk_vfs_host.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/ppc_link/second.c|開発・検査用実装|-

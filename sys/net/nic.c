@@ -205,6 +205,8 @@ enum NetRxState net_rx_state(void)
     return owner && owner->rx_state ? owner->rx_state() : NET_RX_DOWN;
 }
 
+u8 net_rx_fixed_frames(void) { return bound && bound->fixed_frames; }
+
 u32 net_rx_credit_bytes(void)
 {
     unsigned int flags = link_platform_lock();

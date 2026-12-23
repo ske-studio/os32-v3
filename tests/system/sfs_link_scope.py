@@ -19,7 +19,7 @@ def verify(config):
                         "-D__cdecl=", "-I" + str(FIX / "sfs_stale_peer"), "-Isys/platform/powermac",
                         "-include", "sys/platform/pc98/platform_install_management.h",
                         *include_flags(ROOT), "sys/net/link_notify.c", "sys/kern/kstring_c.c",
-                        "sys/net/bulk_rx.c", "sys/net/bulk_tx.c", "sys/fs/vfs.c",
+                        "sys/fs/vfs.c",
                         "sys/kern/dev/device_host.c", "lib/crc32.c",
                         *["sys/fs/serialfs/" + name + ".c" for name in
                           ("sfs_session_fg", "sfs_link_io", "sfs_client", "sfs_proto",
