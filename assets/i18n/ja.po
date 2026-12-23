@@ -2092,7 +2092,7 @@ msgstr "マウントされていません"
 #. max-cols: 80
 msgctxt "app:stat"
 msgid "space"
-msgstr "空き容量が足りません"
+msgstr "空き容量がありません"
 
 #. max-cols: 80
 msgctxt "app:stat"
@@ -2147,7 +2147,7 @@ msgstr "書庫内の名前が空です"
 #. max-cols: 80
 msgctxt "app:tar"
 msgid "ustar"
-msgstr "ustar の名前が長すぎます (最大 99 バイト)"
+msgstr "名前が長すぎて ustar に入りません (最大 99 バイト)"
 
 #. max-cols: 80
 msgctxt "app:tar"

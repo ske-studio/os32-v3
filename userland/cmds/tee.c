@@ -23,7 +23,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     static char buf[TEE_BUF_SIZE];
     int sz, fd, result = 0;
     api = kapi;
-    os32_msg_bind("app:tee", kapi->mem_alloc, MSG_TEE_BUF_BYTES);
+    if (kapi->sys_isatty(2)) os32_msg_bind("app:tee", kapi->mem_alloc, MSG_TEE_BUF_BYTES);
 
     if (argc < 2) {
         printf("Usage: tee FILE\n");
