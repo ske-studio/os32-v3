@@ -221,7 +221,7 @@ int vfs_register_fs(VfsOps *ops)
 {
     if (!ops || !ops->name) return VFS_ERR_INVAL;
     for (int i = 0; i < num_fs; i++)
-        if (kstrcmp(fs_registry[i]->name, ops->name) == 0) return VFS_ERR_EXIST;
+        if (fs_registry[i] == ops) return VFS_ERR_EXIST;
     if (num_fs == VFS_MAX_FS) return VFS_ERR_FULL;
     fs_registry[num_fs++] = ops;
     return VFS_OK;
@@ -431,23 +431,9 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
     rc = vfs_dev_parse(dev_name, &dev_type, &dev_id);
     if (rc != VFS_OK) return VFS_ERR_INVAL;
 
-    for (i = 0; i < num_fs; i++) {
-        if (kstrcmp(fstype, fs_registry[i]->name) == 0) {
-            ops = fs_registry[i];
-            break;
-        }
-    }
-    if (!ops) return VFS_ERR_INVAL;
-
-    /* 同じ実デバイスを二重マウントさせない。ext2 は 1 デバイスにつき
-     * 1 コンテキストしか整合しない — 2 つ目のコンテキストはマウント時の
-     * スーパーブロックを抱えたまま vfs_sync() で書き戻し、1 つ目が書いた
-     * 正しい空き数を巻き戻す (2026-09-10)。 */
-    for (i = 0; i < VFS_MAX_FS; i++) {
-        if (mounts[i].in_use && mounts[i].ops == ops &&
-            mounts[i].dev_type == dev_type && mounts[i].dev_id == dev_id)
-            return VFS_ERR_EXIST;
-    }
+    for (i = 0; i < num_fs; i++)
+        if (!kstrcmp(fstype, fs_registry[i]->name)) break;
+    if (i == num_fs) return VFS_ERR_INVAL;
 
     /* 同じ prefix の二重登録も断る (票 TASK_SERIAL_HOSTFS §1-v2 B-4')。
      * 以前は (ops, dev) しか見ていなかったので、`/host` に HostDrv が居る
@@ -461,7 +447,23 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
     /* dev_type を dev_id の上位バイトにエンコードして渡す。FS ドライバは
      * VFS_MOUNT_DEV_TYPE() で自分が扱える種別かを必ず確かめること。 */
     if (mount_generation == U32_MAX) return VFS_ERR_FULL;
-    fs_ctx = ops->mount(VFS_MOUNT_DEV_ENCODE(dev_type, dev_id));
+
+    /* 同じ実デバイスを二重マウントさせない。ext2 は 1 デバイスにつき
+     * 1 コンテキストしか整合しない — 2 つ目のコンテキストはマウント時の
+     * スーパーブロックを抱えたまま vfs_sync() で書き戻し、1 つ目が書いた
+     * 正しい空き数を巻き戻す (2026-09-10)。 */
+    fs_ctx = 0;
+    for (i = 0; i < num_fs; i++) {
+        ops = fs_registry[i];
+        if (kstrcmp(fstype, ops->name)) continue;
+        for (int j = 0; j < VFS_MAX_FS; j++) {
+            if (mounts[j].in_use && mounts[j].ops == ops &&
+                mounts[j].dev_type == dev_type && mounts[j].dev_id == dev_id)
+                return VFS_ERR_EXIST;
+        }
+        fs_ctx = ops->mount(VFS_MOUNT_DEV_ENCODE(dev_type, dev_id));
+        if (fs_ctx) break;
+    }
     if (!fs_ctx) return VFS_ERR_IO;
 
     unsigned flags = 0;

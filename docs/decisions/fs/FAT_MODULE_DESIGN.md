@@ -1,6 +1,6 @@
 # FAT の部品 fatx.mod — 長い名前・CP932・USB と loop の FAT (TASK_USB_CLASSES の段 X1)
 
-> 状態: **現行 (2026-12-24)** — 設計は確定、実装は未着手。ユーザーの返事待ちは無い。段の状態は票 TASK_USB_CLASSES が持つ。
+> 状態: **現行 (2026-12-24)** — 設計は確定、X1a・X1b は実装済み、X1c (PowerMac) が残り。ユーザーの返事待ちは無い。段の状態は票 TASK_USB_CLASSES が持つ。
 > 出所: fable が起草し、Opus と sol がレビューした。確定 2026-12-24。
 
 略号: `FF` = FatFs R0.15 の ff.c (木の写し sys/fs/fat/fatfs、行番号はこの版の物)、`網` = 2026-12-24 に elm-chan.org を小さいモデルの要約で見た物 (一次の中身は未照合)。「境目 N」は票 TASK_USB_CLASSES の「設計どうしの境目」の N 番。usb-stor は [USB_STORAGE_DESIGN](../usb/USB_STORAGE_DESIGN.md)、fs-replace は [SAFE_REPLACE_DESIGN](SAFE_REPLACE_DESIGN.md)。節の番号の「§4」「§9」のうち §0 の表の「計画・票」の列にある物は、確定の前の計画の節を指す。
@@ -101,7 +101,7 @@ void fatx_vol_drop(int pdrv);                  /* used = ready = 0 */
 | BMP の外の字 | 一覧には出る。開く・作るは INVAL (HostDrv と同じ) | — |
 | 大文字小文字 | 区別しない・綴りは保つ。`name_fold` は ASCII だけ (sys/dev/hostdrv/hostdrvfs.c の `hdrv_name_fold` と同じ形) | — |
 | 8.3 だけの項目 | CP932 → UTF-8 で出る。小文字の印は反映 (FF:2721-2726) | FF:2699-2712 |
-| 作る時 | 8.3 に収まり CP932 に直る名前は短い名前だけ。ほかは長い名前 + 別名 (`~1`) | FF:2901-2974 |
+| 作る時 | 上流のまま。ASCII だけで、本体と拡張子がそれぞれ大文字だけか小文字だけの 8.3 は短い名前だけ (小文字は印で残す)。ASCII の外の字・大文字小文字の混ざり・8.3 に収まらない名前は長い名前も付ける (綴りを保つ)。番号の付いた別名 (`~1`) は 8.3 に直すと字が欠ける時だけで、`日本.TXT` や `ReadMe.TXT` の別名には付かない | ff.c の `create_name`・`dir_register` |
 | 255 B を超える名前 | 8.3 の別名で出て、その名で開ける。exFAT では `?` | FF:2680-2683・:2717-2727・:2660 |
 | **同じ実体か (`same_file`、vfs.h の `VfsOps`)** | fatx に置く (約 25 行)。両方を読みで開き `dir_sect`・`dir_ptr` (ff.h:211-212) を比べる。exFAT は `c_scl`・`c_ofs` (ff.h:190-192、この比べは `#if FF_FS_EXFAT` で囲む)。ディレクトリは `f_opendir` の `sclust`。片方だけディレクトリなら 0。1 = 同じ、0 = 違う・片方が無い、負 = エラー。`vfs_same_file` が呼ぶ (vfs.c) ので、別名での `cp`・`mv` が原本を空にしない | — |
 | **残る制限 (仕様)** | 8.3 の別名と ASCII の外の大文字小文字で指した時、VFS の BUSY・pinned の比べ (使用中の loop の像・開いている SQLite の DB の `rm`・`mv`) は同じ実体と分からない。docs/06_filesystem.md §6-1 の HostDrv の行に並べて 1 行 | FatFs の探しは別名でも合う |
@@ -125,7 +125,7 @@ void fatx_vol_drop(int pdrv);                  /* used = ready = 0 */
 | umount の前に挿し直す | 新しい機器は `ud1`。`/u` は I/O エラーのまま |
 | 媒体を入れ替える (MO) | `/u` は umount まで STALE |
 | umount の後に mount | 1 回目で通る |
-| USB の上の像を loop で mount したまま USB を抜く | 外側の FD が失効 → 内側の mount も次の操作で STALE。内側・外側の順に `umount` |
+| USB の上の像を loop で mount したまま USB を抜く | 外側の FD が失効した後は、内側の mount も次の操作で STALE。**抜いただけで外側に触っていない間の伝わり方は usb-stor の S2 の宿題** (USB_STORAGE_DESIGN の S2)。fatx の側は上の口の表のとおりで、直しは無い。内側・外側の順に `umount` |
 | 書いた後 | **コマンドが戻れば抜いてよい**。装置の flush は「書いた FD を閉じる時に 1 回・`vfs_sync`・umount」(境目 4)。write ごとには出さない |
 | 書きの途中で抜く | I/O エラー。媒体の FAT は崩れ得る (手当てなし) |
 - **flush の置き場**: 閉じる時の口は usb-stor §5 の `vfs_ctx_flush` で、vfs.c から装置へ直に出す (FS に依らない)。fatx の直しは無い。

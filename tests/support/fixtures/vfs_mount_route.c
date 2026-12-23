@@ -1,3 +1,4 @@
+#include "fail.h"
 #include "dev.h"
 #include "install_access.h"
 #include "kstring.h"
@@ -37,6 +38,16 @@ Device *dev_find(const char *name) { __builtin_trap(); }
 static void *mount_fs(int encoded)
 {
     return VFS_MOUNT_DEV_TYPE(encoded) == VFS_DEV_HD ? &hd_context : &fd_context;
+}
+
+static void *mount_fat(int encoded)
+{
+    return VFS_MOUNT_DEV_TYPE(encoded) == VFS_DEV_FD ? &fd_context : 0;
+}
+
+static void *mount_usb(int encoded)
+{
+    return VFS_MOUNT_DEV_TYPE(encoded) == VFS_DEV_USB ? &hd_context : 0;
 }
 
 static void unmount_fs(void *ctx) {}
@@ -123,12 +134,15 @@ int probe(void)
 {
     static const struct vfs_device_name names[] = {
         {"fd0", VFS_NAME_EXACT, VFS_DEV_FD, 0, 1},
+        {"ud", VFS_NAME_DIGIT_EXACT, VFS_DEV_USB, 0, 2},
         {"fd1", VFS_NAME_EXACT, VFS_DEV_FD, 1, 1},
         {"hd0", VFS_NAME_EXACT, VFS_DEV_HD, 0, 1},
     };
     static VfsOps fs = {.name = "ext2", .mount = mount_fs, .umount = unmount_fs,
                         .is_mounted = is_mounted, .sync = sync_fs, .mkdir = mkdir_fs};
-    static VfsOps fat = {.name = "fat", .mount = mount_fs, .umount = unmount_fs,
+    static VfsOps usb = {.name = "fat", .mount = mount_usb, .umount = unmount_fs,
+                         .is_mounted = is_mounted};
+    static VfsOps fat = {.name = "fat", .mount = mount_fat, .umount = unmount_fs,
                          .is_mounted = is_mounted, .sync = sync_fs, .mkdir = mkdir_fs};
     static KernelAPI api = {.version = KAPI_VERSION, .kprintf = kprintf,
                             .mem_alloc = stop_after_guard, .vfs_devname = device_name};
@@ -175,5 +189,12 @@ int probe(void)
         syncs != 1 || *vfs_devname("/hd0/")) return 3;
     if (vfs_mount("/a/b", "hd0", "ext2") || listing("/", 0, "") ||
         listing("/a", 0, "b") || listing("/hd00", 0, "")) return 8;
+
+    FAIL_IF(vfs_register_fs(&usb), "second fat registration");
+    FAIL_IF(vfs_register_fs(&usb) != VFS_ERR_EXIST, "duplicate fat ops");
+    FAIL_IF(vfs_mount("/u", "ud0", "fat") || !vfs_is_mounted("/u"),
+            "second fat backend not tried");
+    FAIL_IF(vfs_mount("/v", "ud0", "fat") != VFS_ERR_EXIST, "duplicate fat mount");
+    FAIL_IF(vfs_mount("/v", "hd0", "fat") != VFS_ERR_IO, "both fat backends declined");
     return 0;
 }

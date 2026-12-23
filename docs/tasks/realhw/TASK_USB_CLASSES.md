@@ -10,7 +10,7 @@
 |---|---|---|
 | [USB_MIDI_DESIGN](../../decisions/usb/USB_MIDI_DESIGN.md) | M1〜M3 | 確定、未着手。返事待ち無し |
 | [USB_AUDIO_DESIGN](../../decisions/usb/USB_AUDIO_DESIGN.md) | A1〜A4 | 確定、未着手。返事待ち無し |
-| [FAT_MODULE_DESIGN](../../decisions/fs/FAT_MODULE_DESIGN.md) | X1a〜X1c | 確定、未着手。返事待ち無し |
+| [FAT_MODULE_DESIGN](../../decisions/fs/FAT_MODULE_DESIGN.md) | X1a〜X1c | X1a・X1b (PC-98) は実装済み、受入待ち。X1c (PowerMac) は os32powerpc が次に |
 | [USB_STORAGE_DESIGN](../../decisions/usb/USB_STORAGE_DESIGN.md) | B1・S1〜S5 | 確定、未着手。返事待ち無し |
 | [USB_EHCI_DESIGN](../../decisions/usb/USB_EHCI_DESIGN.md) | E0〜E5 | 確定、未着手。E1 は 3 つの条件の待ち、E0 は待たない |
 

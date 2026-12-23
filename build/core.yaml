@@ -78,6 +78,9 @@ filesystem:
     - host: build/out/fep.mod
       guest: /boot/fep.mod
       tags: [core]
+    - host: build/out/fatx.mod
+      guest: /boot/fatx.mod
+      tags: [programs]
     # --- Paired POST_ROOT ATAPI driver (also on FD) ---
     - host: build/out/atapi.mod
       guest: /boot/atapi.mod

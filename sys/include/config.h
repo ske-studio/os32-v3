@@ -39,6 +39,7 @@
 #define SYS_E82557_MOD         "/boot/e82557.mod"
 #define SYS_GEM_MOD            "/boot/gem.mod"
 #define SYS_LGY98_MOD          "/boot/lgy98.mod"
+#define SYS_FATX_MOD          "/boot/fatx.mod"
 #define SYS_ATAPI_MOD         "/boot/atapi.mod"
 #define SYS_KCG_MOD           "/boot/kcg.mod"
 #define SYS_FEP_MOD           "/boot/fep.mod"

@@ -85,7 +85,7 @@
 | `block/fdc.c` `block/disk.h` `block/loop_dev.c` | FDC、論理ディスク、ループバック | [05 §5-2, §5-11](05_drivers.md) |
 | `block/fdc_track.c` `block/fdc_decide.c` | FD のトラック読みと 8 セクタの LRU / 時間上限の判定 (機構の最悪値から) — v2.1 | archive/realhw_v21/TASK_FDC_REALHW (アーカイブ: `docs/archive/realhw_v21/TASK_FDC_REALHW.md`)、[POLICY_DEBUG §4-51](POLICY_DEBUG.md#4-51-fdc-の時間と-dma) |
 | `ata/ide_addr.c` (区画表の読み書きは共通の `sys/fs/pc98pt.c`。ローダ・ユーザーランドと共有) | ATA のセクタ指定の選択と範囲検査 / PC-98 の区画表 (HDD インストール) — v2.1 | archive/realhw_v21/TASK_HDD_INSTALL (アーカイブ: `docs/archive/realhw_v21/TASK_HDD_INSTALL.md`) |
-| `ata/ide.c` `ata/atapi.c` `ata/atapi_module.c` `ata/atapi_body.c` | IDE HDD、ATAPI CD-ROM (PC-98 は部品 atapi.mod) | [06 §6-3](06_filesystem.md)、[05 §5-6](05_drivers.md) |
+| `ata/ide.c` `ata/atapi.c` `ata/atapi_module.c` `ata/atapi_body.c` | IDE HDD、ATAPI CD-ROM (両機種とも部品 atapi.mod) | [06 §6-3](06_filesystem.md)、[05 §5-6](05_drivers.md) |
 | `usb/usb_parts.c` `usb/usb_core_body.c` `usb/ohci_body.c` `usb/usbkbd_body.c` `usb/usbmouse_body.c` `usb/xgip_body.c` `usb/hidpad_body.c`、`sys/platform/pc98/usb_load.c` `usb_resident.c` | USB の部品の読み手 (常駐) と 6 本の部品の入口、PC-98 の口 | [05 §5-13](05_drivers.md) |
 | `dma/dma8237.c` `dma/dma8237_math.c` | 8237 DMA の共通部 (`dma_chan_setup`、auto-init) — v2.1 | 票 TASK_HAL_WIRING §1-2 |
 | `pci/pci.c` `pci/pci_decode.c` `pci/pci_bind.c` `pci/pci_bind_match.c` | PCI の列挙 (メカニズム #1)・構成空間のデコード・結線表 (ドライバとの結び付け)、`lspci -v` — v2.1 | 票 TASK_LAN_82557 (L-A)、票 TASK_HAL_WIRING §1-4 |
@@ -111,7 +111,7 @@
 | `vfs.c` `vfs_fd.c` | VFS、FD 表、所有者タグ・保護 FD | [06 §6-1](06_filesystem.md) |
 | `pipe_buffer.c` `fd_redirect.c` | パイプ・リダイレクト | [06 §6-4, §6-5](06_filesystem.md) |
 | `ext2/ext2_*.c` | ext2 読み書き (NHD の主 FS) | [06 §6-2](06_filesystem.md) |
-| `fat/fatfs/` `fat/fatfs_vfs.c` | FatFs (唯一の FAT 実装、`fatfs/` は vendor の中身のまま) | [06 §6-8](06_filesystem.md) |
+| `fat/fatfs/` `fat/fatfs_vfs.c` `fat/fatx_*.c` | FatFs (常駐と部品の設定は ffconf.h・ffconf_fatx.h、共有の操作は fatfs_vfs_ops.inc、get_fattime は fatfs_fattime.inc) | [06 §6-8](06_filesystem.md) |
 | `sys/dev/hostdrv/hostdrvfs.c` (NP21/W の I/O ポートの口なので装置の側) | HostDrv (`/host`) | [06 §6-7](06_filesystem.md) |
 | `isofs/iso9660.c` | CD-ROM | [06 §6-6](06_filesystem.md) |
 | `serialfs/serialfs.c` `serialfs_session.c` `sfs_client.c` `sfs_proto.c` | SerialFS — シリアル越しの `/host` (ホスト側は `tools/serialfs_host.py`)。`hsync --root` と組んで実機の HDD を更新する — v2.1 | archive/realhw_v21/TASK_SERIAL_HOSTFS (アーカイブ: `docs/archive/realhw_v21/TASK_SERIAL_HOSTFS.md`) |

@@ -323,6 +323,17 @@ COMPONENTS = (
         init_symbol='atapi_module_init', imports_symbol='atapi_import_slots',
         ops_symbol='atapi_module_ops', ops_names=('initialize',),
     ),
+    dict(
+        name='FATX', path='/boot/fatx.mod',
+        dependencies=(), required=False,
+        module_id=30, phase=CONSTANTS['PHASE_POST_ROOT'],
+        required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+        stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+        image_max=131072, mem_max=131072,
+        reloc_max=4096, export_max=1, load_span_max=147456,
+        init_symbol='fatx_module_init', imports_symbol='fatx_import_slots',
+        ops_symbol='fatx_module_ops', ops_names=('initialize',),
+    ),
 )
 
 

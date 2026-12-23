@@ -11,6 +11,10 @@ SRST 発行前に `ide_multiple_reset_bank(1)` で同バンクの HDD 2台を失
 SRST の失敗時も無効のままとし、次の HDD 要求で再設定する。
 ATAPI 単体 DEVICE RESET は HDD の設定へ触れない。
 
+両機種とも装置は `/boot/atapi.mod` (番号 20)、ISO9660 は常駐。
+PowerMac は CD のバンクが有効な時に、CD・HDD・網のどの起動でも部品を読む (`pm_cd_boot`)。
+初期化に成功すると常駐側が CD を登録する。部品が無くてもシェルへ進む。
+
 ## 落とし穴
 
 L2 の短い待ち 20 回×10µs、以後 100µs、SRST 保持・回復待ちを維持する。

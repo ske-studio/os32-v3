@@ -206,6 +206,7 @@ extern const struct ext2_medium_ops ext2_medium_usb_ops;
 | S2 | §4 (読み、512 B、`ud` だけ) | S1、fat-mod の X1a (FAT で mount するため。名前の行は先に入る方が足す)。PowerMac は部品化 P2 の後 | 1 日 | — |
 | S3 | §5 (vfs の flush の口と `sys_reboot` を含む) | S2。書いてよい媒体は §12 | 1 日〜1 日半 | usb-ehci と並列 |
 | S4・S5 | §6 / §7 | S3 | 半日〜1 日 / 半日 | 互いに並列 |
+- **S2 の前に設計を足す物 (2026-12-24、FAT の部品 X1b の実装者の指摘)**: USB の FAT の上の像を loop に付けて mount したまま USB を抜き、最初に内側を触った時、外側の FD がまだ失効していないので内側は STALE にならない (sys/dev/block/loop_dev.c の `loop_ioctl` は像の FD の stale だけを見る。USB の `DEV_BLOCK_BACKING_STALE` に問い合わせない)。像の FD から外側の装置の失効を調べて反映する形と、つないだ検査を S2 の設計に足す。
 **受入 (両機種で同じ手順。PC-98 は Ra266 — NP21/W は OHCI が無く「USB の部品の行が出ない」事だけ見る。PowerMac は QEMU mac99 と実機)**
 1. S2: 挿す → `[usb] storage … rc=0` と `[usb] ud0: …` → `lsblk` に `ud0` → `mount /u ud0 fat` → `ls /u`・`cat` を PC で書いた中身と照合 → `umount /u` → 抜く → `lsblk` から消える。
 2. S2: mount したまま抜く → §4 の表のとおり。

@@ -43,6 +43,7 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 
 ## LAN
 
+- `pm_cd_boot` は netcd の登録の後に、CD のバンクと窓がある時だけ `/boot/atapi.mod` を読む。CD・救済 FD・HDD のどの起動でも同じ。ISO9660 は常駐する。
 - シェル像は root の処理後に装置を確認して [/boot/gem.mod](../../../decisions/ppc/PPC_GEM_MODULE_DESIGN.md) を読む。core・neg1・link は静的な GEM を使う。link 対応時は root の前に機種の枠を登録し、起動成功時だけ READY から ALIVE まで 2 秒間直接 poll してから `pm_link_enable_lan` でその枠に渡す。媒体 root が無いと LAN を止めて媒体待ちに入る。部品だけが無い場合は LAN を止めてシェルへ進む。HDD 選択・mount の停止条件は変わらない。
 - 起動初期からのログは 64 × 256 B の輪に保存し、接続後に先頭から送る。
 

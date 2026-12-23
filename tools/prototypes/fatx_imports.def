@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "contracts": [
+    "sys/fs/fat/fatx_module.h",
+    "sys/hal/block/dev.h",
+    "sys/fs/vfs.h"
+  ],
+  "imports": [
+    {
+      "symbol": "kprintf",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/include/kprintf.h"
+    },
+    {
+      "symbol": "kzalloc",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/mm/kmalloc.h"
+    },
+    {
+      "symbol": "kfree",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/mm/kmalloc.h"
+    },
+    {
+      "symbol": "dev_find",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/hal/block/dev.h"
+    },
+    {
+      "symbol": "dev_media_check",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/hal/block/dev.h"
+    },
+    {
+      "symbol": "dev_blk_read_lba",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/hal/block/dev.h"
+    },
+    {
+      "symbol": "dev_blk_write_lba",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/hal/block/dev.h"
+    },
+    {
+      "symbol": "loop_dev_write_lba",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/include/loop_contract.h"
+    },
+    {
+      "symbol": "loop_dev_lba_writable",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/include/loop_contract.h"
+    },
+    {
+      "symbol": "vfs_fd_stale_mount",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/fs/vfs.h"
+    },
+    {
+      "symbol": "dos_time_to_epoch",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/include/os_time.h"
+    },
+    {
+      "symbol": "wall_time_date",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/time/wall_time.h"
+    },
+    {
+      "symbol": "kstrlen",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/kstring.h"
+    },
+    {
+      "symbol": "kstrncat",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/kstring.h"
+    },
+    {
+      "symbol": "kstrncpy",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/kstring.h"
+    },
+    {
+      "symbol": "kmemset",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/kstring.h"
+    },
+    {
+      "symbol": "kstrcmp",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/kstring.h"
+    },
+    {
+      "symbol": "memcpy",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/kstring.h"
+    },
+    {
+      "symbol": "memset",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/kstring.h"
+    },
+    {
+      "symbol": "memcmp",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/kstring.h"
+    },
+    {
+      "symbol": "strchr",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/kern/kstring.h"
+    }
+  ]
+}

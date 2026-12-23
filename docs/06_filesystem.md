@@ -35,7 +35,7 @@ FS ドライバは自前のエラーを**境界で翻訳**する (ext2 は `ext2
 ドライバ固有の負値を VFS の外へ漏らさない。
 **存在確認の入口 (`stat` / `get_size`) は「そのボリュームに存在しえない名前」も NOTFOUND に写す**:
 FatFs は `FF_USE_LFN 0` なので 8.3 に収まらない名前 (`settings.db-journal` など) に
-`FR_INVALID_NAME` を返すが、`fatfs_vfs.c` の `ff_stat_to_vfs` がこれを `OS32_ERR_NOTFOUND` にする
+`FR_INVALID_NAME` を返すが、`fatfs_vfs_ops.inc` の `ff_stat_to_vfs` がこれを `OS32_ERR_NOTFOUND` にする
 (`open` / `read` / `write` 系は `OS32_ERR_INVAL` のまま — 呼び手の誤りの診断を残す)。
 KAPI v50 の hot journal 検査が NOTFOUND 以外を `SQLITE_IOERR` と断じるため、
 FDD ブート (root = FAT) で `db_open_existing` が落ちていた。
@@ -91,11 +91,11 @@ BUSY / pinned (使用中の SQLite DB・loop イメージ) は、FD を開いた
 この比較をすり抜けて使用中の実体を消せるので、**入口で `OS32_ERR_INVAL` で断る**
 (`sys/fs/vfs_name_rules.inc`、FAT は `ff_make_path`、HostDrv は `hostdrv_create` と rename の宛先)。
 
-| 断るもの | FAT | HostDrv (Win32) |
+| 断るもの | 常駐 FAT | HostDrv・fatx (Win32) |
 |---|---|---|
 | `\`、制御文字 (0x01〜0x1F) | ○ | ○ |
 | 要素の末尾の空白・末尾の `.` (`.` / `..` そのものは除く) | ○ | ○ |
-| 要素の途中の空白 (FatFs はそこで名前を打ち切る) | ○ | 通す (`my file.txt` は正当) |
+| 要素の途中の空白 (常駐の FatFs はそこで名前を打ち切る) | ○ | 通す (`my file.txt` は正当) |
 | `: * ? " < > \|` (`:` は代替データストリーム `disk.img::$DATA`) | FatFs 自身が断る | ○ |
 | 最短形の正しい UTF-8 で BMP (U+0000〜U+FFFF、サロゲートを除く) の文字でないもの — 途中で切れた列 (`disk.img\xC2`)、単独の継続バイト、冗長な符号化 (`\xC1\xA4isk.img` = `disk.img`)、4 バイト列 (絵文字など BMP 外) | 見ない (0x80 以上は CP437 / SJIS のバイト) | ○ |
 
@@ -116,6 +116,8 @@ pinned の保護は**保証しない**:
 無い)。HostDrv 上のイメージを loop に載せている間は、これらの別名で消したり改名したりしないこと。
 将来 HostDrv を Host Services (ネットワーク越し) の経路でも使えるようにするときに、ホスト側の
 実体識別で保護する案を検討する (v3 PLAN の候補)。
+
+fatx でも 8.3 の別名と ASCII 以外の大小文字の違いには BUSY / pinned が効かない。使用中の像や DB を別名で消したり改名したりしないこと。
 
 #### 排他的作成 `O_EXCL` (KAPI v53、票 H2)
 
@@ -351,8 +353,11 @@ NP21/WエミュレータのHostDrv機能を利用し、ホストPC (Windows) の
 
 ### §6-8 FAT (FatFs)
 
+- PC-98 の loop 用 FAT は最初の `mount /m lo0 fat` で `/boot/fatx.mod` を読む。起動 FD には含めない。長い名前は UTF-8、短名は CP932。読み取り専用の像と D88 には書けない。2 GiB 以上は一覧・stat だけ。世代変更・像の失効後は umount が必要。USB (udN) はドライバ待ち。配布では exFAT 無効。
+- fatx の名前の制限: 長い名前のファイルを 8.3 の別名 (`LONGNA~1.TXT`) で宛先に指して置き換えると、中身は新しくなるが長い名前は失われ、短い名前だけになる。大文字小文字だけを変える `mv` は、シェルが同じファイルとして断る (HostDrv も同じ)。
+- 両方の操作は fatfs_vfs_ops.inc、get_fattime は fatfs_fattime.inc を共有する。
 - **fatfs/ + fatfs_vfs.c** — ELM FatFs (elm-chan.org) の移植 + VfsOps 統合ラッパー。ext2_vfs.c と同じマルチインスタンスパターン (FatFsCtx を kmalloc/kfree)。FDD ブート時のルートFSでもある (`root_fs = "fat"`)
-- FatFs のボリュームは pdrv 0/1 (fd0/fd1) の2つ。`fatfs_vfs_mount` は pdrv 単位の busy フラグで二重マウントを弾く (fd1 の自動マウント試行が fd0 のマウントを壊す経路があったため)
+- fatx は同時に 4 ボリュームまで。常駐の FatFs のボリュームは pdrv 0/1 (fd0/fd1) の2つ。`fatfs_vfs_mount` は pdrv 単位の busy フラグで二重マウントを弾く (fd1 の自動マウント試行が fd0 のマウントを壊す経路があったため)
 - **FD の媒体を差し替えたら umount / mount する (契約)**。FD の読みはトラックの先読みとセクタキャッシュを
   持ち (`sys/dev/block/fdc_track.c`、票 `docs/archive/realhw_v21/TASK_FDC_REALHW.md`)、FatFs も
   マウント中は FAT とディレクトリを覚えている。捨てる合図は (1) `disk_initialize` (= マウント)、(2) 書き込みと

@@ -20,9 +20,20 @@ MOD_fep_ON := pc98
 MOD_fep_NEED := FEP
 MOD_fep_MK := build/fep-module.mk
 
+MODULES += fatx
+MOD_fatx_ON := pc98 powermac
+MOD_fatx_NEED := LOOP
+MOD_fatx_OWNER := 共通実装|-
+MOD_fatx_SRCS := sys/fs/fat/fatfs/ff.c sys/fs/fat/fatfs/ffunicode.c sys/fs/fat/fatx_vfs.c sys/fs/fat/fatx_diskio.c
+MOD_fatx_CFLAGS := -DOS32_FATX -DOS32_FATX_EXFAT=$(FEATURE_EXFAT) -Isys/fs/fat/fatfs
+MOD_fatx_RESIDENT := sys/fs/fat/fatx_module.c
+ifeq ($(FEATURE_EXFAT),1)
+MOD_fatx_SRCS += lib/divdi3.c
+endif
+
 MODULES += atapi
-MOD_atapi_ON := pc98
-MOD_atapi_NEED := CD
+MOD_atapi_ON := pc98 powermac
+MOD_atapi_NEED := $(if $(filter powermac,$(PLATFORM)),IDE,CD)
 MOD_atapi_SRCS := sys/dev/ata/atapi_body.c sys/dev/ata/atapi.c
 MOD_atapi_RESIDENT := sys/dev/ata/atapi_module.c
 

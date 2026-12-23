@@ -1,12 +1,18 @@
 #include "ide_boot.h"
 #include "install_backend.h"
 #include "ide_contract.h"
-#include "sys/dev/ata/atapi_body.h"
+#include "sys/dev/ata/atapi_module.h"
 #include "dev.h"
 #include "apm.h"
 #include "sys/fs/ext2/ext2.h"
 
 u32 pm_ide_base[PM_IDE_BANKS];
+
+/* Module import slots carry functions only. */
+u32 pm_ide_window(int bank) { return pm_ide_base[bank]; }
+int pm_atapi_bank(void) { return pm_cd_bank; }
+int pm_atapi_target(void) { return pm_cd_target; }
+
 void pm_ide_boot(void)
 {
     ide_detect_devices();
@@ -16,10 +22,8 @@ void pm_ide_boot(void)
 /* root がどれでも同じ。cd0 を先に取る netcd の後に呼ぶ。 */
 void pm_cd_boot(void)
 {
-    AtapiModuleApi cd;
-    if (pm_cd_bank >= 0 && pm_ide_base[pm_cd_bank] &&
-        !atapi_module_init(&cd) && cd.device)
-        dev_register_cd(cd.device, -1);
+    if (pm_cd_bank >= 0 && pm_ide_base[pm_cd_bank])
+        (void)atapi_module_load();
 }
 
 int pm_root_select(void)

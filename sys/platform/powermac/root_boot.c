@@ -30,6 +30,7 @@ int pm_root_boot(const struct boot_root_image *image, int *registered)
         {"hd", VFS_NAME_DIGIT_PREFIX, VFS_DEV_HD, 0, VFS_DEV_UNIT_MAX},
 #endif
         {"lo", VFS_NAME_DIGIT_EXACT, VFS_DEV_LOOP, 0, LOOP_MAX_SLOTS},
+        {"ud", VFS_NAME_DIGIT_EXACT, VFS_DEV_USB, 0, 2},
         {"rd", VFS_NAME_DIGIT_PREFIX, VFS_DEV_RAM, 0, 4},
 #if KBOOT_SH
         {"COM1", VFS_NAME_EXACT, VFS_DEV_SERIAL, 0, 1},

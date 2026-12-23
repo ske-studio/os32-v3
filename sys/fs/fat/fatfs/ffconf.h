@@ -1,3 +1,6 @@
+#ifdef OS32_FATX
+#include "ffconf_fatx.h"
+#else
 /*---------------------------------------------------------------------------/
 /  FatFs Configuration for OS32 Kernel
 /  PC-9801 32-bit Bare-Metal OS — DOS/Win95 FAT16 互換ドライバ
@@ -123,3 +126,4 @@
 
 
 /*--- End of configuration options ---*/
+#endif /* OS32_FATX */

@@ -128,6 +128,14 @@ endif
 ifeq ($(FEATURE_KCG),1)
 include sys/conf/features/kcg.mk
 endif
+FEATURE_EXFAT ?= 0
+ifneq ($(filter 0 1,$(FEATURE_EXFAT)),$(FEATURE_EXFAT))
+$(error invalid FEATURE_EXFAT)
+endif
+ifneq ($(words $(FEATURE_EXFAT)),1)
+$(error invalid FEATURE_EXFAT)
+endif
+
 FEATURE_CD ?= $(DEFAULT_FEATURE_VALUE)
 ifneq ($(words $(filter 0 1,$(FEATURE_CD))),1)
 $(error invalid FEATURE_CD)
@@ -279,7 +287,7 @@ DIAGNOSTIC_TICK_PROBE_BUILD = sys/kern/time/tick_probe.c sys/platform/pc98/snd_w
 endif
 # KNOWN_FEATURE_VARIABLES は今の 15 個のまま (build/targets/x86-pc98.mk の「0 があれば止める」が読む)。
 KNOWN_FEATURE_VARIABLES = $(addprefix FEATURE_,$(shell echo $(FEATURES) | tr 'a-z-' 'A-Z_'))
-IMAGE_FEATURE_VARIABLES = $(addprefix FEATURE_,$(IMAGE_FEATURES))
+IMAGE_FEATURE_VARIABLES = $(addprefix FEATURE_,$(IMAGE_FEATURES)) FEATURE_EXFAT
 ifeq ($(PLATFORM),powermac)
 IMAGE_FEATURE_VARIABLES += FEATURE_GEM_MODULE
 endif
