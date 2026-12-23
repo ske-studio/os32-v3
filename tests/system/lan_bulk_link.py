@@ -164,6 +164,18 @@ class Pair:
                 break
         assert not self.rc and self.done == 32768 and self.buf == self.saved
 
+    def silence(self, write):
+        """§2-4 R9・W6: the same S_OPEN at 30 ms doubling, HOSTDOWN at 930 ms."""
+        self.turn(cmd="s", args=(b.FILE_W if write else b.FILE_R, 0, 1), refuse=int(write))
+        start, sent = self.now, []
+        while self.rc == AGAIN and self.now - start < 2000000:
+            sent += [(self.now - start, frame[2]) for frame in self.turn() if frame[0] == b.S_OPEN]
+            if self.rc == AGAIN:
+                self.now += 1000
+        assert self.rc == HOSTDOWN and self.now - start == 930000, (self.rc, self.now - start)
+        assert [at for at, _ in sent] == [0, 30000, 90000, 210000, 450000], sent
+        assert len({rid for _, rid in sent}) == 1, sent
+
     def prefetch(self, reset):
         self.turn(cmd="s", args=(b.FILE_R, 0, 1))
         self.host.receive(*self.turn()[0])
@@ -259,6 +271,8 @@ def verify(config):
                         pair.delayed_ack()
                     elif target == "expiry":
                         pair.expiry(write)
+                    elif target == "silence":
+                        pair.silence(write)
                     elif target == "continue":
                         pair.continuation()
                     else:
@@ -270,6 +284,7 @@ def verify(config):
 
         for write in (False, True):
             check(write, "expiry")
+            check(write, "silence")
             for action in ("lost", "duplicate", "late"):
                 check(write, "error", action)
             check(write, b.S_WANT, "lost", 1 if write else 17408)

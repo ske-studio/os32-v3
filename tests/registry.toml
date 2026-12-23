@@ -19845,6 +19845,7 @@ limits = "時計、NIC、ファイルは模型。VFS と実機は範囲外"
 gates = ["push", "main"]
 mutations = [
     { id = "bulk_spin", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "if (bulk > 0 ||", new = "if (bulk != 0 ||", fail = "bulk link mismatch" },
+    { id = "silent_tries", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "if (++xs.tries == 5)", new = "if (++xs.tries == 6)", fail = "bulk link mismatch" },
 ]
 
 [[check]]
@@ -19858,8 +19859,8 @@ environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "cp で /host の 1・1024・1025 B と 4 MiB の一致、停止後の期限と再開、OPEN と SFS の回数を照合"
-limits = "7450・7455 の QEMU、icount なし。停止は agent の処理を止め、ゲストの tick で測る"
+expect = "cp で /host の 1・1024・1025 B と 4 MiB の一致、停止後の S_OPEN 5 本・再同期 1 回とその時刻 (90〜120 tick)・再開、OPEN と SFS の回数を照合"
+limits = "7450・7455 の QEMU、icount なし。停止は agent の処理を止める。930 ms ちょうどは時計が模型の lan_bulk_link・lan_bulk_vfs が見る。諦めた後の表示と終了の時間は記録だけ"
 gates = ["push", "main"]
 mutations = [{ id = "bulk_vfs_disconnected", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/hostfs_boot.c", old = ".bulk = &sfs_bulk_ops,", new = ".bulk = 0,", fail = "legacy SFS data transfer" }]
 

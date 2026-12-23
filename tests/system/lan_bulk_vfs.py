@@ -113,6 +113,8 @@ class Files(Pair):
         assert self.call("i", 1) == -1 and not self.turns
         self.silent = True
         assert self.call("r", 1) == HOSTDOWN and 925 <= self.turns <= 940
+        # The read-only open is the same single wait (no retry while the link is down).
+        assert self.call("o", 1) == HOSTDOWN and 925 <= self.turns <= 940
         previous = self.host.cur
         self.silent = False
         self.saved[:] = b"x"
