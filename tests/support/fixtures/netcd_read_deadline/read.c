@@ -1,10 +1,11 @@
 #include "sys/dev/block/netcd.h"
 #include "sys/fs/serialfs/serialfs.h"
-#include "sys/net/host_mailbox.h"
+#include "sys/net/link.h"
+#include "sys/net/bulk_wire.h"
 #include "sys/kern/kstring.h"
 #include "os32_kapi_shared.h"
 
-enum { SECTORS = 128, ROUND_TRIP = 40 };
+enum { SECTORS = 2048 };
 static u8 medium[SECTORS * SFS_LOGICAL_BLOCK_SIZE];
 static u8 result[sizeof(medium)];
 static u32 ticks;
@@ -14,10 +15,10 @@ static u32 now(void *ctx) { return ticks; }
 static const SfsIo io = { .now = now };
 static const SfsClient client = { .io = &io, .sid = 1 };
 
-const struct SfsBulkOps *sfs_persistent_bulk(void) { return 0; }
+static u32 session, opens, calls, next, stamp;
+static int active, short_read;
 const SfsClient *sfs_persistent_client(void) { return &client; }
-int sfs_ensure_session(u32 deadline) { return 0; }
-void host_alive_snapshot(struct HostAlive *out) { *out = (struct HostAlive){0}; }
+u32 link_xs_session(void) { return session; }
 Device *dev_find(const char *name) { return device; }
 int dev_register(Device *dev)
 {
@@ -25,32 +26,41 @@ int dev_register(Device *dev)
     return 0;
 }
 
-int sfs_bopen(const char *alias, u16 len, struct SfsBlock *out, u32 deadline)
+int sfs_stream_read(u8 kind, const char *alias, u16 len, u32 pos, void *out, u32 bytes,
+                    int reopen, struct link_xs_info *info)
 {
-    *out = (struct SfsBlock){ .sid = client.sid, .handle = 1, .size = { sizeof(medium) } };
-    return 0;
-}
-
-int sfs_bclose(const struct SfsBlock *block, u32 deadline) { return 0; }
-
-int sfs_bread(const struct SfsBlock *block, u32 lba, u16 count, void *out, u32 cap, u32 deadline)
-{
-    u32 bytes = count * SFS_LOGICAL_BLOCK_SIZE;
-    ticks += ROUND_TRIP;
-    if (ticks >= deadline) return OS32_ERR_TIMEOUT;
-    if (lba >= SECTORS || count > SECTORS - lba || bytes > cap)
-        return OS32_ERR_INVAL;
-    kmemcpy(out, medium + lba * SFS_LOGICAL_BLOCK_SIZE, bytes);
-    return 0;
+    if (kind != XS_IMAGE_R || len != 7 || kstrncmp(alias, "install", len)) return OS32_ERR_IO;
+    calls++;
+    int opened = !active || reopen || pos != next;
+    opens += opened;
+    active = 1;
+    *info = (struct link_xs_info){ .opened = opened, .size_lo = sizeof(medium), .mtime_hi = stamp };
+    next = pos + bytes / 512;
+    if (bytes) kmemcpy(out, medium + pos * 512, bytes);
+    ticks += 120;
+    return short_read ? bytes - 512 : bytes;
 }
 
 int main(void)
 {
-    for (u32 i = 0; i < sizeof(medium); ++i)
-        medium[i] = (u8)(i + i / SFS_LOGICAL_BLOCK_SIZE);
-    if (netcd_register("install")) return 1;
-    int rc = netcd_read(device, 0, SECTORS, result);
-    if (rc == OS32_ERR_TIMEOUT) return 2;
-    if (rc || ticks != 64 * ROUND_TRIP) return 1;
-    return memcmp(result, medium, sizeof(result)) != 0;
+    u32 gen;
+    for (u32 i = 0; i < sizeof(medium); ++i) medium[i] = (u8)(i + i / 512);
+    if (netcd_register("install") || calls) return 1;
+    for (int i = 0; i < SECTORS; i += 128) {
+        if (netcd_media_check(device, &gen) || gen != 1 || calls != 1 + i / 128) return 2;
+        if (netcd_read(device, i, 128, result + i * 512)) return 3;
+    }
+    if (opens != 1 || memcmp(result, medium, sizeof(result))) return 4;
+    session++;
+    if (netcd_media_check(device, &gen) || opens != 2) return 5;
+    ticks += 3000;
+    if (netcd_media_check(device, &gen) || opens != 3) return 6;
+    short_read = 1;
+    if (netcd_read(device, 0, 2, result) != OS32_ERR_IO) return 7;
+    short_read = 0;
+    active = 0; /* /host took the stream. */
+    stamp++;
+    if (netcd_read(device, 2, 2, result) != OS32_ERR_STALE) return 8;
+    if (netcd_media_check(device, &gen) || gen != 2) return 9;
+    return 0;
 }

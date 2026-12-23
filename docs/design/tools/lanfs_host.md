@@ -3,7 +3,7 @@
 > 状態: **現行 (2026-12-22)** — 出所: NET_HOSTSVC_DESIGN・TASK_NET_HOSTSVC (要約して移した)
 ソース: `tools/host_sfs_link.py`・`tools/host_agent.py`・`tools/host_image.py`・`tools/serialfs_host.py` (`HostFS`・`Server`)・`tools/lan_bridge.py` (`NicPort`)
 
-ゲストの側は `docs/design/fs/serialfs/serialfs_persistent.md` と `docs/design/fs/serialfs/sfs_block.md`。
+ゲストの側は `docs/design/fs/serialfs/serialfs_persistent.md` と `docs/design/drivers/block/netcd.md`。
 
 ## 何をするか
 
@@ -20,12 +20,9 @@
 - 知らない sid の要求には `SFS_T_ERR` (ゲストは `STALE`)。ゲストはこれでホストの再起動を知るので、永続の世代やエージェントとの IPC は要らない。
 - 同じ sid/seq の重複は `Server` の応答のキャッシュで二重に実行しない (再送された write も 1 回だけ)。seq は LE16 で一周しない (1 セッション最大 65,534 要求、ゲストは 0xF000 で張り直す)。
 
-## 仮想の像 (`tools/host_image.py` の `ImageStore`)
+## 仮想の像
 
-- `--iso FILE` で install の像を公開する。BOPEN・BREAD・BCLOSE (0x30〜0x32) をここへ渡し、セッションの開始・BYE で `open_session`・`close_session` を呼ぶ。
-- sid ごとに読み取り専用の FD を持つ。handle は閉じた物を再利用しない (セッションをまたいでも)。
-- 同一性は `os.fstat` の (size, mtime_ns)。BREAD の前後で比べて違えば `STALE`。範囲外は `INVAL`、短い読みは `IO`、知らない sid・handle は `STALE`、無い alias は `NOTFOUND`。
-- size が 512 の倍数でない像、セクタ数が u32 を超える像は BOPEN で `INVAL`。
+`--iso FILE` の別名 install は [Host Agent の流れ](host_agent.md#lan-bulk-の受信と送信) で扱う。生の SFS と SFS CALL はどちらも 0x30〜0x32 を扱わない。救済 FD の HELLO・BYE とファイル・目録の操作は残る。
 
 ## 確かめ
 

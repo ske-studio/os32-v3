@@ -1,4 +1,4 @@
-"""Check the deadline of each BREAD during one large netcd read."""
+"""Check image identity and stream reuse across a long sequential read."""
 from pathlib import Path
 import subprocess
 import sys
@@ -18,9 +18,8 @@ def verify(config):
                         "sys/dev/block/netcd.c", "sys/kern/kstring_c.c", "-o", exe],
                        cwd=ROOT, check=True)
         result = subprocess.run([exe])
-        if result.returncode == 2:
-            raise Failure("BREAD deadline expired")
-        result.check_returncode()
+        if result.returncode:
+            raise Failure(f"netcd stream mismatch {result.returncode}")
 
 
 if __name__ == "__main__":

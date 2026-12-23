@@ -19,7 +19,7 @@ from tests.system.ppc_product_rshell import command
 
 BOOT_FILE = "LOADER.ELF"
 MARKER = b"OS32 host install disc\n"
-# One cp read reaches netcd_read as 128 sectors (64 BREAD round trips), past pkg's 32 KiB.
+# One cp read reaches netcd_read as 128 sectors, past pkg's 32 KiB.
 BIG = b"".join(hashlib.sha256(b"os32-netcd-%d" % i).digest() for i in range(96 * 1024 // 32))
 
 

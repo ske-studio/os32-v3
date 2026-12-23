@@ -197,6 +197,8 @@ typedef struct {
     int (*resource_refresh)(void *ctx);
     int (*unlink_target)(void *ctx, const char *path); /* follow final link for copy rollback */
     int (*same_file)(void *ctx, const char *first, const char *second);
+    /* Optional read-only probe. Return ISDIR for directories. */
+    int (*open_read)(void *ctx, const char *path, u32 *size);
 } VfsOps;
 
 /* ---- VFS API ---- */

@@ -20,7 +20,7 @@
 | `net_unbind()` | 受信の処理中なら遅らせる。`bound` を下ろしてから両方の待ち行列を捨て、最後に task で `release`。tick は登録したまま `bound` で門を閉じる |
 
 - PC-98 は AUTO で選ぶ。PCI が一致した時だけ e82557.mod を読み、82557 が動いていない時だけ lgy98.mod を読む (`sys/platform/pc98/boot.c` の `pc98_boot_nic_legacy`)。PowerMac は GEM を名前で選ぶ。
-- 部品は `NicDriver` で `adapter` と装置固有の表 (`E82557Ops`・`Lgy98Ops`) を常駐側に渡す。NETCD と `sfs_block` は常駐し、NETCD は `netcd_register` で登録する。
+- 部品は `NicDriver` で `adapter` と装置固有の表 (`E82557Ops`・`Lgy98Ops`) を常駐側に渡す。NETCD は常駐し、 `netcd_register` で登録する。
 
 ## 受信の余裕
 

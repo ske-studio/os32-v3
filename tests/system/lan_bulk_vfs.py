@@ -16,6 +16,14 @@ class Files(Pair):
     fail_at = None
     late = None
 
+    def open(self, path, *args):
+        if path == b"install":
+            self.opens.append(args[0])
+            return self.image, len(self.image), 567
+        if path == b"dir":
+            return -8
+        return super().open(path, *args)
+
     def call(self, cmd, size, offset=0, data=b""):
         self.trunc = 0
         self.opens = []
@@ -29,7 +37,8 @@ class Files(Pair):
                 waits, bad, self.turns = struct.unpack("<III", rx.read(12))
                 assert not bad, (cmd, waits, bad)
                 if cmd not in "wa" and rid > 0:
-                    assert rx.read(rid) == self.saved[offset:offset+rid]
+                    source = self.image if cmd == "c" else self.saved
+                    assert rx.read(rid) == source[offset:offset+rid]
                 return rid
             if not op:
                 self.steps += 1
@@ -56,6 +65,19 @@ class Files(Pair):
         raise Failure("bulk VFS mismatch: no completion")
 
     def exercise(self):
+        assert self.call("u", 0) == 0 and not self.opens
+        assert self.call("j", 0) == -8
+        assert self.call("b", 0) == -17 and not self.opens
+        assert self.call("o", 32768) == 0 and len(self.opens) == 1
+        assert self.call("f", 32768) == 32768 and not self.opens
+        assert self.call("o", 32768) == 0
+        assert self.call("r", 1) == 1 and len(self.opens) == 1
+        self.image = bytes(i % 239 for i in range(1 << 20))
+        for offset in range(0, len(self.image), 65536):
+            assert self.call("c", 65536, offset) == 65536
+            assert self.opens == ([b.IMAGE_R] if not offset else [])
+        assert self.call("r", 1) == 1
+        assert self.call("c", 512) == 512 and self.opens == [b.IMAGE_R]
         pattern = bytes(i % 251 for i in range(100000))
         for n in (0, 1, 1024, 1025, 32767, 32768, 32769, 100000):
             self.saved[:] = b"old"
@@ -101,7 +123,7 @@ def verify(config):
                         *include_flags(ROOT), "sys/net/link_notify.c", "sys/kern/kstring_c.c",
                         "sys/fs/serialfs/sfs_proto.c",
                         "sys/fs/serialfs/serialfs.c",
-                        "sys/fs/serialfs/sfs_bulk.c", FIX / "lan_bulk_vfs_host.c", "-o", exe], check=True)
+                        "sys/dev/block/netcd.c", "sys/fs/serialfs/sfs_bulk.c", FIX / "lan_bulk_vfs_host.c", "-o", exe], check=True)
         with subprocess.Popen(["qemu-i386", exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
             try:
                 Files(proc).exercise()

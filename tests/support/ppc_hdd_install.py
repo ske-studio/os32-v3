@@ -16,7 +16,7 @@ from tests.support.ppc_vm import guest
 from tests.system.ext2_format_shell import PROMPT, screen
 from tests.system.ppc_product_rshell import command
 from mkmod import Elf
-from host_image import SFS_T_BOPEN, SFS_T_BREAD
+import host_bulk as bulk
 
 
 def elapsed(cpu, stage, start):
@@ -81,19 +81,16 @@ def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False,
             machine=machine, boot_file="LOADER.ELF", allow_reboot=True, deadline=deadline) as vm:
         vm.network = io
         with peer(vm, directory, iso) as op:
-            store = op.agent._sfs_backend().adapter.image
-            dispatch = store.dispatch
+            queue = op.agent._queue_bulk
             operations = set()
 
-            def track(sid, opcode, payload):
-                reply = dispatch(sid, opcode, payload)
-                if reply[:4] == bytes(4) and opcode in (SFS_T_BOPEN, SFS_T_BREAD):
-                    if opcode not in operations:
-                        vm.record("netcd", "BOPEN" if opcode == SFS_T_BOPEN else "BREAD")
+            def track(opcode, flags, rid, seq, ack, body):
+                if op.agent.bulk.kind == bulk.IMAGE_R and opcode not in operations:
+                    vm.record("netcd", str(opcode))
                     operations.add(opcode)
-                return reply
+                queue(opcode, flags, rid, seq, ack, body)
 
-            store.dispatch = track
+            op.agent._queue_bulk = track
             op.wait(lambda: op.operator.ready, deadline, "missing FD READY")
             for line, label in [("ver", "ver"), ("mount /cd0 cd0 iso9660", "mount"),
                                 ("ls /cd0/PPC", "packages")]:
@@ -102,7 +99,7 @@ def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False,
                     raise Failure(f"FD {line}: {data!r}")
                 if label == "packages" and not {"BOOT.PKG", "MINIMAL.PKG"} <= set(data.decode().upper().split()):
                     raise Failure("missing packages on /cd0/PPC")
-            if operations != {SFS_T_BOPEN, SFS_T_BREAD}:
+            if not {bulk.S_OPENED, bulk.S_DATA} <= operations:
                 raise Failure("missing install alias block traffic")
             if "KBOOT FD resident=" not in (directory / "boot-serial.log").read_text(errors="replace"):
                 raise Failure("missing FD loader boot")

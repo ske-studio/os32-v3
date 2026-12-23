@@ -161,7 +161,7 @@ static void xs_receive(u8 op, u8 flags, u32 rid, u32 seq, u32 ack, const u8 *pl,
         const struct xs_opened *o = (const void *)pl;
         i32 status = le32_rd(o->status);
         if (status < 0) {
-            if (status == OS32_ERR_STALE && xs.buf && !xs.reopened && !xs_complete()) {
+            if (status == OS32_ERR_STALE && xs.buf && !xs.reopened) {
                 xs.reopened = 1;
                 xs.oflags = 0;
                 xs_open(xs.kind == XS_FILE_W ? xs.pos_rx : xs.pos_app);
@@ -189,6 +189,7 @@ static void xs_receive(u8 op, u8 flags, u32 rid, u32 seq, u32 ack, const u8 *pl,
         if (ack > xs.pos_rx) {
             xs.done += ack - xs.pos_rx;
             xs.pos_rx = ack;
+            if (xs.pos_app < ack) xs.pos_app = ack;
             xs_progress();
         }
         if (le32_rd(pl) > xs.grant) xs.grant = le32_rd(pl);

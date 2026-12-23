@@ -571,6 +571,8 @@ void link_init(const u8 my_mac[ETH_ALEN])
     kmemset(link_peer_mac, 0, ETH_ALEN);
     kmemset((void *)link_h, 0, sizeof(link_h));
     for (i = 0; i < LINK_HANDLES; i++) link_h[i].owner = -1;
+    xs_session++;
+    link_xs_drop();
     link_sess = 0;
     link_epoch = 0;
     link_agent_gen = 0;

@@ -1072,7 +1072,6 @@ OWN_COMPILE += sys/dev/video/trident/trident_draw.c|pc98
 OWN_COMPILE += sys/dev/video/trident/video.c|pc98
 OWN_COMPILE += sys/dev/video/trident/vram.c|pc98
 OWN_COMPILE += sys/fs/pc98pt.c|link-sh|sh|powermac
-OWN_COMPILE += sys/fs/serialfs/sfs_block.c|link-sh|pc98|sh|powermac
 OWN_COMPILE += sys/kern/ime/fep_body.c|link-sh|pc98|sh|powermac
 OWN_COMPILE += sys/kern/ime/ime.c|link-sh|pc98|sh|powermac
 OWN_COMPILE += sys/kern/ime/ime_conn.c|link-sh|pc98|sh|powermac

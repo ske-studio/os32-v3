@@ -10,7 +10,7 @@
 #include "kstring.h"
 #include "os32_kapi_shared.h"
 
-static int bulk_call(const struct link_xs_req *q)
+static int bulk_call(const struct link_xs_req *q, struct link_xs_info *info)
 {
     u32 done = 0, until = link_platform_now() + 100;
     i32 h, rc;
@@ -25,7 +25,7 @@ static int bulk_call(const struct link_xs_req *q)
     if (h < 0) return h;
     for (;;) {
         (void)progress_fg(0);
-        rc = link_xs_poll(&done, 0);
+        rc = link_xs_poll(&done, info);
         if (rc != OS32_ERR_AGAIN) break;
         /* A polling NIC can report IO_MORE even when its FIFO is empty. */
         if (!net_link_backlog()) idle_wait_step();
@@ -34,17 +34,24 @@ static int bulk_call(const struct link_xs_req *q)
     return rc ? rc : (int)done;
 }
 
-static int sfs_stream_read(const char *path, void *buf, u32 size, u32 offset, int reopen)
+int sfs_stream_read(u8 kind, const char *name, u16 name_len, u32 pos, void *buf, u32 size,
+                    int reopen, struct link_xs_info *info)
 {
-    struct link_xs_req q = { XS_FILE_R, 0, reopen, kstrlen(path), path, offset, buf, size };
-    return bulk_call(&q);
+    struct link_xs_req q = { kind, 0, reopen, name_len, name, pos, buf, size };
+    return bulk_call(&q, info);
+}
+
+static int sfs_bulk_read(const char *path, void *buf, u32 size, u32 offset, int reopen,
+                         struct link_xs_info *info)
+{
+    return sfs_stream_read(XS_FILE_R, path, kstrlen(path), offset, buf, size, reopen, info);
 }
 
 static int sfs_bulk_write(const char *path, const void *buf, u32 size, u32 offset, unsigned flags)
 {
     struct link_xs_req q = { XS_FILE_W, (flags & SFS_WF_TRUNC) ? XS_TRUNC : 0,
                              0, kstrlen(path), path, offset, (u8 *)buf, size };
-    return bulk_call(&q);
+    return bulk_call(&q, 0);
 }
 
-const struct SfsBulkOps sfs_bulk_ops = { sfs_stream_read, sfs_bulk_write, link_xs_drop };
+const struct SfsBulkOps sfs_bulk_ops = { sfs_bulk_read, sfs_bulk_write, link_xs_drop };

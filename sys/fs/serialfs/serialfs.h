@@ -89,8 +89,13 @@ int sfs_link_describe(void *ctx, struct SfsTransportInfo *out);
 int pc98_sfs_start(void);
 int sfs_mac_parse(const char *mac, u8 peer[6]);
 
+struct link_xs_info;
+int sfs_stream_read(u8 kind, const char *name, u16 name_len, u32 pos, void *buf, u32 size,
+                    int reopen, struct link_xs_info *info);
+
 struct SfsBulkOps {
-    int (*read)(const char *path, void *buf, u32 size, u32 offset, int reopen);
+    int (*read)(const char *path, void *buf, u32 size, u32 offset, int reopen,
+                struct link_xs_info *info);
     int (*write)(const char *path, const void *buf, u32 size, u32 offset, unsigned flags);
     void (*drop)(void);
 };

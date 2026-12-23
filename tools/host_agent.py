@@ -45,6 +45,7 @@ import host_bulk as bulk
 from host_bulk_io import BulkIO
 import host_linux
 import host_midi
+from host_image import open_image
 from host_sfs_link import SfsLink, MAX_FRAME as SFS_MAX_FRAME
 from host_sfs_link import MARK as SFS_MARK
 from host_notify import Notify, new_generation
@@ -1233,7 +1234,8 @@ class HostAgent:
         if self.bulk is None:
             if op != bulk.S_OPEN:
                 return
-            self.bulk = bulk.StreamLedger(BulkIO(None), self.now, self._queue_bulk)
+            self.bulk = bulk.StreamLedger(BulkIO(None), self.now, self._queue_bulk,
+                                          lambda alias: open_image(self.iso, alias))
         if self.bulk.io.fs is None and self.file_root is not None:
             try:
                 self.bulk.io.fs = self._sfs_backend().fs
@@ -1251,8 +1253,6 @@ class HostAgent:
         self._retire_bulk()
         link = self.sfs_link
         if link:
-            link.adapter.image.close_session(link.server.sid)
-            link.raw.image.close_session(link.raw.server.sid)
             link.fs.close()
 
     def bulk_timeout(self):
@@ -1261,11 +1261,8 @@ class HostAgent:
     def _sfs_backend(self):
         # Link rid/session changes must not erase the SFS sid/seq replay cache.
         if self.sfs_link is None or self._sfs_generation != self.host_generation:
-            if self.sfs_link is not None:
-                self.sfs_link.adapter.image.close_session(self.sfs_link.server.sid)
-                self.sfs_link.raw.image.close_session(self.sfs_link.raw.server.sid)
             self.sfs_link = SfsLink(self.file_root, allow_write=self.allow_write,
-                                    peer=self.configured_peer, iso=self.iso)
+                                    peer=self.configured_peer)
             self._sfs_generation = self.host_generation
         return self.sfs_link
 

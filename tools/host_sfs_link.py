@@ -16,7 +16,6 @@ SFS codecs are explicitly little endian; no diagnostic BE payload is decoded.
 """
 import struct
 
-from host_image import ImageStore
 import serialfs_host as sfs
 
 ETHERTYPE = 0x88B5
@@ -24,17 +23,15 @@ ETH_HDR = 14
 ETH_MIN = 60
 BROADCAST = b"\xff" * 6
 MARK = b"\x05SF"
-BLOCK_OPS = (0x30, 0x31, 0x32)
 
 
 class LanServer:
     """Ethernet envelope and one-session duplicate tracking around Server."""
 
-    def __init__(self, mac, server, peer=None, image=None):
+    def __init__(self, mac, server, peer=None):
         self.mac = mac
         self.server = server
         self.peer = peer
-        self.image = image
         self.nonce = None
         self.hello_response = None
         self.high_seq = 0
@@ -64,13 +61,7 @@ class LanServer:
             if self.server.sid and src == self.peer and nonce == self.nonce:
                 response = self.hello_response
             else:
-                old_sid = self.server.sid
                 response = self.server.handle(fr)
-                if self.image is not None and old_sid != self.server.sid:
-                    if old_sid:
-                        self.image.close_session(old_sid)
-                    if self.server.sid:
-                        self.image.open_session(self.server.sid)
                 if response is None:
                     return None
                 self.peer, self.nonce = src, nonce
@@ -86,8 +77,6 @@ class LanServer:
                 response = self.server.handle(fr)
             elif fr.type == sfs.T_BYE:
                 self.server.handle(fr)
-                if self.image is not None:
-                    self.image.close_session(fr.sid)
                 self.nonce = self.hello_response = None
                 return None
             elif not 1 <= fr.seq <= 0xfffe:
@@ -98,12 +87,7 @@ class LanServer:
                     return None
                 response = self.last_response
             else:
-                if self.image is not None and fr.type in BLOCK_OPS:
-                    payload = self.image.dispatch(fr.sid, fr.type, fr.payload)
-                    response = sfs.encode(fr.type | sfs.T_RESP, fr.sid, fr.seq, payload,
-                                          self.server.max_payload)
-                else:
-                    response = self.server.handle(fr)
+                response = self.server.handle(fr)
                 self.high_seq = fr.seq
                 self.last_request, self.last_response = request, response
         if response is None:
@@ -117,13 +101,12 @@ _LOCAL_MAC = b'\x02\x00\x00\x00\x00\x00'
 
 
 class SfsLink:
-    def __init__(self, root, allow_write=(), peer=None, iso=None):
+    def __init__(self, root, allow_write=(), peer=None):
         self.fs = sfs.HostFS(root, allow_write=allow_write)
         self.server = sfs.Server(self.fs, max_payload=sfs.LAN_MAX_PAYLOAD)
-        images = {"install": iso} if iso else {}
-        self.adapter = LanServer(_LOCAL_MAC, self.server, peer=peer, image=ImageStore(images))
+        self.adapter = LanServer(_LOCAL_MAC, self.server, peer=peer)
         self.raw = LanServer(None, sfs.Server(self.fs, max_payload=sfs.LAN_MAX_PAYLOAD),
-                             peer=peer, image=ImageStore(images))
+                             peer=peer)
 
     def call(self, frame, source):
         if len(source) != 6:

@@ -40,7 +40,9 @@ int fd_is_redirected(int fd) { return 0; }
 int fd_redirect_read(int fd, void *p, u32 n) { return -1; }
 struct VfsStdinRead *exec_stdin_state(void) { return 0; }
 int input_getchar_kapi(void) { return -1; }
-const struct SfsBulkOps sfs_bulk_ops = {0};
+static int drops;
+static void drop(void) { drops++; link_xs_drop(); }
+const struct SfsBulkOps sfs_bulk_ops = { .drop = drop };
 
 static void receive(u8 op, u8 flags, u32 rid, const u8 *body, u32 n)
 {
@@ -131,8 +133,10 @@ int probe(void)
     if (sfs_persistent_scope_begin_owned(1) != OS32_ERR_HOSTDOWN || us != 2000000) return 2;
     online = 1;
     if (sfs_persistent_scope_begin_owned(1) || sfs_persistent_scope_end_owned(1, 0)) return 3;
+    drops = 0;
     if (sfs_persistent_scope_begin_owned(1) || hellos != 2 ||
         sfs_persistent_scope_end_owned(1, 0)) return 8;
+    if (!drops) return 9;
     if (vfs_stat("/host/x", &st) || st.st_size != 1) return 4;
     open_files[VFS_FIRST_FILE_FD] = (VfsFile){ .in_use = 1, .ops = serialfs_get_ops(),
         .fs_ctx = (void *)sfs_persistent_client(), .path = "/x", .size = 1,

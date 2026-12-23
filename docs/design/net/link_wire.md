@@ -41,6 +41,8 @@ C 構造体の配置に頼らない (`LINK_OFF_*`)。payload は最大 `LINK_MAX
 | S_DATA (23) | 双方向 | 0〜1024 | seq は位置。書きの最終枠は PUSH |
 | S_WANT (24) | 双方向 | 4 | ack は次の位置、本文は排他的な許可上限。RESTART で再送 |
 
+kind はファイル読み 1、像読み 2、ファイル書き 3。読み専用 open は S_OPENED の status と size で種別と長さを確かめる。像は開くたびに size・mtime_ns (各 64 ビット) を照合する。先読みは像の開始時に 4 枚、続きとファイルで 16 枚。SFS CALL はメタデータなどに使い、像の op 0x30〜0x32 は廃止した。
+
 12〜20 は欠番。流れの rid は通常要求とは独立し、新しい S_OPEN ごとに増やす。再送は同じ rid を使う。
 ファイルの位置はバイト、像は 512 B 単位。size はいずれもバイト。PUSH と RESTART は flags の bit 0。
 読みは順に受けた範囲だけを保存する。詳しくは [LAN_STREAM_DESIGN §2](../../decisions/network/LAN_STREAM_DESIGN.md)。

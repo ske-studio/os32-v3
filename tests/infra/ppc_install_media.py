@@ -12,7 +12,7 @@ from tests.infra.ppc_fd_media import FD, extract, measure, segments
 from tests.support.media import Failure, PPC_MAKE, main, make, ppc_hdd_additions, ppc_output, ppc_pkg_series
 
 sys.path.insert(0, str(Path("tools").resolve()))
-from host_sfs_link import SfsLink
+from host_image import open_image
 from mkmod import Elf
 from mkpkg import read_pkg
 
@@ -61,9 +61,11 @@ def verify(config):
     expected_files = files(FD / "root.iso").keys() - {"/etc/netcd.cfg"}
     if files(physical / "root.iso").keys() != expected_files:
         raise Failure("incorrect physical rescue root inventory")
-    link = SfsLink(product, iso=fixture)
-    disc = link.adapter.image.images["install"]
-    link.fs.close()
+    disc = fixture
+    fd, size, mtime = open_image(disc, b"install")
+    os.close(fd)
+    if (size, mtime) != (disc.stat().st_size, disc.stat().st_mtime_ns):
+        raise Failure("wrong install alias")
     members = files(disc)
     for name in packages:
         if "/ppc/" + name.lower() not in members:

@@ -13,7 +13,6 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT)]
 from tests.support.media import main
 import host_agent as h
 import host_bulk as b
-from host_image import SFS_T_BOPEN, SFS_T_BREAD
 import serialfs_host as sfs
 
 READY = b"RSH READY " + b"a" * 32 + b" cui 1 none idle"
@@ -172,14 +171,13 @@ def sfs_reconnect(root):
 
     try:
         hello = call(sfs.T_HELLO, 0, 0, struct.pack("<HHI", 1, sfs.LAN_MAX_PAYLOAD, 7))
-        opened = call(SFS_T_BOPEN, hello.sid, 1, b"install")
-        status, handle, _, _ = struct.unpack("<iIQQ", opened.payload)
-        assert status == 0
-        disconnect(a)
-        p.connect()
-        reply = call(SFS_T_BREAD, hello.sid, 2, struct.pack("<IIH", handle, 0, 1))
-        assert reply.payload == bytes(4) + data, (
-            "SFS handle lost on disconnect", struct.unpack_from("<i", reply.payload)[0])
+        for _ in range(2):
+            assert call(0x30, hello.sid, 1, b"install").payload == struct.pack("<i", sfs.ERR_INVAL)
+            p.send(b.S_OPEN, 1, bytes([b.IMAGE_R, 0]) + b"install", ack=2)
+            assert b.OPENED.unpack(p.take(b.S_OPENED, 1)) == (0, 512, image.stat().st_mtime_ns)
+            assert p.take(b.S_DATA, 1) == data
+            disconnect(a)
+            p.connect()
     finally:
         a.close_files()
 
@@ -199,6 +197,7 @@ def verify(config):
             else:
                 raise AssertionError("read fd left open")
             p.connect()
+            assert p.agent.sfs_link.fs.root_fd >= 0, "SFS root lost on disconnect"
             assert cache and p.agent.sfs_link.server.cache_resp == cache
             manifest(p)
         finally:

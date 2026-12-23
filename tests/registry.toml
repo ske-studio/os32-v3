@@ -5087,12 +5087,12 @@ gates = ["push", "main"]
 mutations = [
  { id = "missing_iso_root_guard", config = "link-sh", when = "after_build", replace = "tools/host_agent.py", old = "if args.iso and not args.file_root:", new = "if False:", fail = "--iso requires --file-root" },
  { id = "missing_config_iso", config = "link-sh", when = "after_build", replace = "tools/host_agent.py", old = 'args.iso = args.iso or config.get("iso")', new = "pass", fail = "configured ISO missing at startup" },
- { id = "old_iso", config = "link-sh", when = "after_build", replace = "tools/host_sfs_link.py", old = '{"install": iso}', new = '{"install": "build/out/netcd/boot.iso"}', fail = "wrong mounted medium" }]
+ { id = "old_iso", config = "link-sh", when = "after_build", replace = "tools/host_agent.py", old = 'open_image(self.iso, alias)', new = 'open_image("build/out/netcd/boot.iso", alias)', fail = "wrong mounted medium" }]
 
 [[check]]
 id = "netcd_read_deadline"
 x86_seconds = { pc98 = 1 }
-spec = { path = "docs/design/drivers/block/netcd.md", section = "読みと媒体の確かめ" }
+spec = { path = "docs/decisions/network/LAN_STREAM_DESIGN.md", section = "4. CD・open・メタ情報" }
 subsystem = "system"
 level = "L2"
 sources = ["sys/dev/block/netcd.c", "sys/hal/block/dev.h", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/netcd_read_deadline"]
@@ -5100,11 +5100,12 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "128 セクタを 40 tick ずつの 64 往復で読み、全バイトが媒体と一致する"
+expect = "媒体確認と連続 1 MiB の読みで open 1 回、短い読み・セッション交代・無使用・媒体交代を照合"
 limits = "ホストの偽時計と模擬 SFS。実際の網とゲスト起動は対象外"
 gates = ["push", "main"]
 mutations = [
- { id = "single_read_deadline", config = "pc98", when = "after_build", replace = "sys/dev/block/netcd.c", old = "        deadline = client->io->now(client->ctx) + NETCD_DEADLINE_TICKS;", new = "        /* reuse the initial read deadline */", fail = "BREAD deadline expired" },
+ { id = "ignore_change", config = "pc98", when = "after_build", replace = "sys/dev/block/netcd.c", old = "int changed = ctx->identified &&", new = "int changed = 0 &&", fail = "netcd stream mismatch 8" },
+ { id = "always_open", config = "pc98", when = "after_build", replace = "sys/dev/block/netcd.c", old = "if (!ctx->identified || ctx->recheck", new = "if (1 || ctx->recheck", fail = "netcd stream mismatch 2" },
 ]
 
 [[check]]
@@ -19446,7 +19447,7 @@ id = "lan_bulk_agent"
 spec = { path = "docs/decisions/network/LAN_STREAM_DESIGN.md", section = "2-4 状態の表" }
 subsystem = "system"
 level = "L1"
-sources = ["tools/host_agent.py", "tools/host_bulk.py", "tools/host_bulk_io.py", "tools/host_sfs_link.py", "tools/serialfs_host.py", "tools/host_notify.py"]
+sources = ["tools/host_image.py", "tools/host_agent.py", "tools/host_bulk.py", "tools/host_bulk_io.py", "tools/host_sfs_link.py", "tools/serialfs_host.py", "tools/host_notify.py"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -19454,7 +19455,7 @@ expect = "双方向転送、目録 new の再提示、通常要求・通知と�
 limits = "Linux の一時ディレクトリとメモリ上の Ethernet 対向。ゲストと実 NIC は範囲外"
 gates = ["push", "main"]
 mutations = [
-    { id = "disconnect_close_files", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "except ConnectionError as e:\n            agent._retire_bulk()", new = "except ConnectionError as e:\n            agent.close_files()", fail = "SFS handle lost on disconnect" },
+    { id = "disconnect_close_files", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "except ConnectionError as e:\n            agent._retire_bulk()", new = "except ConnectionError as e:\n            agent.close_files()", fail = "SFS root lost on disconnect" },
     { id = "skip_retire", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "def _switch_to(self, c):\n        self._retire_bulk()", new = "def _switch_to(self, c):", fail = "old ledger live" },
     { id = "release_bulk_only", config = "local", when = "after_build", replace = "tools/host_agent.py", old = "self._on_release(rid, out)", new = "pass", fail = "missing RELACK" },
 ]
@@ -19865,18 +19866,20 @@ mutations = [{ id = "bulk_vfs_disconnected", config = "link-sh", when = "after_b
 
 [[check]]
 id = "lan_bulk_vfs"
-spec = { path = "docs/decisions/network/LAN_STREAM_DESIGN.md", section = "2-4 状態の表" }
+spec = { path = "docs/decisions/network/LAN_STREAM_DESIGN.md", section = "4. CD・open・メタ情報" }
 subsystem = "system"
 level = "L1"
-sources = ["tests/system/lan_bulk_link.py", "tests/support/fixtures/lan_bulk_vfs_host.c", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/serialfs.h", "sys/fs/serialfs/sfs_bulk.c", "sys/fs/serialfs/sfs_proto.c", "sys/net/link.c", "sys/net/link.h", "sys/net/link_bulk.inc", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/bulk_wire.h", "sys/net/link_notify.c", "sys/kern/kstring_c.c", "sys/include/endian_le.h", "tools/host_bulk.py", "tests/support/fixtures/lan_bulk_link_host.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+sources = ["sys/dev/block/netcd.c", "sys/dev/block/netcd.h", "tests/system/lan_bulk_link.py", "tests/support/fixtures/lan_bulk_vfs_host.c", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/serialfs.h", "sys/fs/serialfs/sfs_bulk.c", "sys/fs/serialfs/sfs_proto.c", "sys/net/link.c", "sys/net/link.h", "sys/net/link_bulk.inc", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/bulk_wire.h", "sys/net/link_notify.c", "sys/kern/kstring_c.c", "sys/include/endian_le.h", "tools/host_bulk.py", "tests/support/fixtures/lan_bulk_link_host.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 x86_seconds = { pc98 = 5 }
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "常駐 VFS の全量・EOF・切詰め・途中の失敗・期限後の再開・待機を照合"
+expect = "読み専用 open・CD 連続読みと /host の切替・常駐 VFS の全量・EOF・切詰め・途中の失敗・期限後の再開・待機を照合"
 limits = "NIC と時計、台帳のファイル IO、FD の準備は模型"
 gates = ["push", "main"]
 mutations = [
+    { id = "write_probe", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "ops->open_read && (mode & KAPI_O_ACCMODE) == O_RDONLY", new = "ops->open_read", fail = "bulk VFS mismatch" },
+    { id = "reuse_file", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/serialfs.c", old = "b->read(path, buf, max, 0, 1, 0)", new = "b->read(path, buf, max, 0, 0, 0)", fail = "bulk VFS mismatch" },
     { id = "partial_error", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "return rc ? rc : (int)done;", new = "return (int)done;", fail = "bulk VFS mismatch" },
     { id = "sleep_busy", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "if (!net_link_backlog()) idle_wait_step();", new = "idle_wait_step();", fail = "bulk VFS mismatch" },
     { id = "skip_drain", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "(void)progress_fg(0);\n        h =", new = "h =", fail = "bulk VFS mismatch" },
