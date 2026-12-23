@@ -7,6 +7,4 @@ else
 C_FEATURES += sys/kern/time/ktime_ticks.c
 C_FEATURES += lib/sqlite3/os32_sqlite_test.c
 ASM_FEATURES += lib/sqlite3/sqlite_stack.asm
-MODULE_FEATURES += sqlite
-MODULE_MK_sqlite = build/sqlite-proto.mk
 endif

@@ -17202,7 +17202,7 @@ ppc_seconds = { powermac = 10 }
 spec = { path = "docs/decisions/ppc/PPC_SOUND_DESIGN.md", section = "3. 部品の境目" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/platform/powermac/snd_tree.c", "sys/platform/powermac/snd_boot.c", "sys/platform/powermac/snd_boot.h", "sys/platform/powermac/via_tree.c", "sys/platform/powermac/kboot_info.h", "sys/platform/powermac/platform_ppc_memmap.h", "sys/include/memmap.h", "sys/kern/kstring_c.c", "sys/dev/sound/awacs", "sys/kern/module/module_schema.h", "tools/module_schema.py", "tools/gen_module_schema.py", "tools/prototypes/awacs_imports.def", "tools/gen_sqlite_imports.py", "tools/mkmod.py", "build/ppc-awacs-module.mk", "build/targets/ppc-powermac.mk", "tests/support/fixtures/awacs_boot"]
+sources = ["sys/platform/powermac/snd_tree.c", "sys/platform/powermac/snd_boot.c", "sys/platform/powermac/snd_boot.h", "sys/platform/powermac/via_tree.c", "sys/platform/powermac/kboot_info.h", "sys/platform/powermac/platform_ppc_memmap.h", "sys/include/memmap.h", "sys/kern/kstring_c.c", "sys/dev/sound/awacs", "sys/kern/module/module_schema.h", "tools/module_schema.py", "tools/gen_module_schema.py", "tools/prototypes/awacs_imports.def", "tools/gen_sqlite_imports.py", "tools/mkmod.py", "build/module.mk", "sys/conf/modules.mk", "build/targets/ppc-powermac.mk", "tests/support/fixtures/awacs_boot"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 needs = []

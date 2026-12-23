@@ -88,8 +88,8 @@ KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
 # Set PPC_SYSTEM_CFG to a system.cfg containing KDEBUG=1 for a diagnostic root.
 PPC_SYSTEM_CFG ?=
 # Acceptance builds use a private resident binary (including source mutants).
-KB_ROOT_AWACS := $(if $(KB_EXEC),$(KB_OUT)/awacs/awacs.mod)
-KB_ROOT_FEP := $(if $(KB_EXEC),$(KB_OUT)/fep/fep.mod)
+KB_ROOT_AWACS := $(if $(KB_EXEC),$(KB_OUT)/awacs.mod)
+KB_ROOT_FEP := $(if $(KB_EXEC),$(KB_OUT)/fep.mod)
 KB_ROOT_TEMPLATE := $(ROOT_MANIFEST)
 ifeq ($(INSTALL_CD_PHYSICAL),1)
 KB_ROOT_TEMPLATE := $(KB_OUT)/physical-root.json
@@ -252,7 +252,7 @@ KB_OBJ := $(addprefix $(KB_OUT)/,$(KB_ASM:.S=.o) $(KB_C:.c=.o))
 # The source lists and link order live in these files: a change there relinks the image.
 KB_SELECT_MK := build/select.mk build/sources/common.mk build/sources/order.mk build/sources/hooks.mk \
  build/arch/ppc-sources.mk build/platform/powermac.mk sys/conf/images/$(IMAGE).mk
-KB_SELECT_MK += $(PPC_FLAGS_MK) build/targets/ppc-powermac.mk
+KB_SELECT_MK += sys/conf/modules.mk build/module.mk $(PPC_FLAGS_MK) build/targets/ppc-powermac.mk
 ifeq ($(IMAGE),kboot-link-sh)
 KB_SELECT_MK += sys/conf/images/powermac.mk
 endif
@@ -430,7 +430,21 @@ ifeq ($(filter 1,$(PPC_C_GUI) $(PPC_FD_PROFILE)),)
 include build/ppc-sqlite-module.mk
 endif
 endif
-include build/ppc-awacs-module.mk
+MOD_OUT := $(KB_OUT)
+MOD_DEST := $(KB_OUT)
+MOD_CFLAGS = $(KB_FLAGS) -fno-common $(1)
+MOD_LDSCRIPT := build/ppc-module.ld
+MOD_STAMP := $(KB_GEN)/stamp build/targets/ppc-powermac.mk
+MOD_PACK_DEPS := tools/ppc/module_rela.py
+MOD_CC = $(CC)
+MOD_LINK = $(MODULE_LD) $(MODULE_LDFLAGS) -Map=$(@:.elf=.map)
+define mod_register   # ppc-powermac
+KB_EXTRA += $(2)
+$(foreach s,$(MOD_$(1)_RESIDENT),$(KB_OUT)/$(s:.c=.o)): $(mod_gen)
+$(foreach s,$(MOD_$(1)_RESIDENT),$(KB_OUT)/$(s:.c=.o)): private KB_TU_FLAGS += -I$(mo)
+endef
+include build/module.mk
+$(KB_OUT)/sys/platform/powermac/snd_boot.o: private KB_TU_FLAGS += $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),-DPM_SND_LOAD_TEST)
 include build/ppc-root-pair.mk
 KB_LINK_PREFIX = python3 -B $(KB_PAIR_TOOL) $(ROOT_ISO) $(KB_ELF) --
 else
@@ -448,7 +462,7 @@ KB_LINK_COMMAND = $(KB_LINK_PREFIX) $(KB_CC) $(KB_FLAGS) -MF $(KB_ELF).d -no-pie
 audit: $(KB_ELF)
 	@python3 -B tools/ppc/kboot_audit.py --elf $(KB_ELF) --map $(KB_ELF:.ELF=.map) --objects $(KB_OBJ) $(KB_EXTRA) $(KB_SQLITE_AUDIT) --fp-object $(KB_OUT)/sys/arch/ppc/fp_context.o --nm $(KB_NM) --objdump $(KB_OBJDUMP) \
 	 --sources $(filter-out sys/fs/isofs/iso9660.c,$(KB_C)) $(KB_ASM) $(SQLITE_HARD_C) $(if $(KB_VFS),$(KB_VFS).c sys/arch/ppc/sqlite_restore.S) $(foreach slot,$(kb_slots),$(if $($(slot)_SRC),--mutant $($(slot)_SRC) $($(slot)_FILE))) \
-	 -- $(KB_CC) $(KB_FLAGS) $(KB_SQLITE_INC) $(if $(KB_EXEC),-I$(AWACS_OUT)) $(if $(filter 1,$(FEATURE_FEP)),-I$(FEP_OUT))
+	 -- $(KB_CC) $(KB_FLAGS) $(KB_SQLITE_INC) $(MOD_INCS) $(if $(filter 1,$(FEATURE_FEP)),-I$(FEP_OUT))
 
 -include $(KB_OBJ:.o=.d)
 
@@ -516,3 +530,5 @@ physical-install-elfs:
 $(KB_OUT)/fd.iso: $(KB_ELF) $(KB_OUT)/LOADER.ELF tools/ppc/boot_media.py
 	python3 -B tools/ppc/boot_media.py $(KB_ELF) $@ $(KB_OUT)/LOADER.ELF
 endif
+
+$(mod_libs_deps)

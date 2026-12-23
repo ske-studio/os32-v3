@@ -33,7 +33,6 @@ C_ORDER_LEGACY = sys/kern/boot_token.c sys/platform/pc98/boot_token_pc98.c sys/a
     sys/platform/pc98/video/splash_raster_play.c sys/platform/pc98/video/splash_raster_run.c
 
 ASM_ORDER_LEGACY = sys/arch/x86/kernel/kentry.asm sys/arch/x86/kernel/isr_stub.asm sys/platform/pc98/legacy/v86_entry.asm sys/arch/x86/kernel/ring3_entry.asm sys/arch/x86/kernel/setjmp.asm sys/kern/kstring_asm.asm lib/sqlite3/sqlite_stack.asm sys/dev/net/ne2000/ne2000_io.asm
-MODULE_ORDER_LEGACY = kdebug hwdev sqlite fep cd kcg fm opna pcm86 pcm v86 lan cirrus geforce trident
 
 C_ORDER_LEGACY += sys/arch/x86/kernel/syscall_code.c
 

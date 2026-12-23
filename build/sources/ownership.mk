@@ -748,6 +748,7 @@ OWN_GENERATED += build/out/usb/usb_import_stubs.S|デバイス固有実装|usb
 OWN_IMPORT_PROVIDER += build/out/v86/v86_import_stubs.S|build/out/v86/v86_imports.json
 OWN_GENERATED += build/out/v86/v86_import_stubs.S|機種固有実装|pc98
 # Existing owner sets precede final ordering and link selection.
+OWN_COMPILE_SET += MOD_COMPILED|pc98|core|link|sh|link-sh|powermac|neg1
 OWN_COMPILE_SET += C_SELECTED|pc98|core|link|sh|link-sh|powermac|neg1
 OWN_COMPILE_SET += ASM_ARCH|pc98
 OWN_COMPILE_SET += ASM_FEATURES|pc98
