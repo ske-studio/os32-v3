@@ -12,7 +12,7 @@ SRST の失敗時も無効のままとし、次の HDD 要求で再設定する�
 ATAPI 単体 DEVICE RESET は HDD の設定へ触れない。
 
 両機種とも装置は `/boot/atapi.mod` (番号 20)、ISO9660 は常駐。
-PowerMac は RAM root で CD のバンクが有効な時だけ部品を読む。
+PowerMac は CD のバンクが有効な時に、CD・HDD・網のどの起動でも部品を読む (`pm_cd_boot`)。
 初期化に成功すると常駐側が CD を登録する。部品が無くてもシェルへ進む。
 
 ## 落とし穴
