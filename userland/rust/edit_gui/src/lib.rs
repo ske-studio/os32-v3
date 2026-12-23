@@ -110,9 +110,16 @@ const CFG_LAST_PATH: &[u8] = b"last_path";
 const PEND_NONE: u8 = 0;
 const PEND_OPEN: u8 = 1;
 const PEND_SAVE_AS: u8 = 2;
-const PEND_CLOSE_CONFIRM: u8 = 3;
+const PEND_CONFIRM: u8 = 3;
 /// 見せるだけ (結果は捨てる)。
 const PEND_MESSAGE: u8 = 4;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AfterSave {
+    None,
+    Close,
+    Open,
+}
 
 /* ================================================================ */
 /*  本文は static (40KB 近い。アプリの構造体を stack に積まない)      */
@@ -154,8 +161,8 @@ struct Editor {
 
     pending: u8,
     dialog: u16,
-    /// 閉じる確認で Yes だったら本当に終わる。
-    closing: bool,
+    /// 保存確認と保存後の操作。
+    after_save: AfterSave,
 
     status_buf: [u8; STATUS_CAP],
     status_len: usize,
@@ -207,7 +214,7 @@ impl Editor {
             path_len: 0,
             pending: PEND_NONE,
             dialog: 0,
-            closing: false,
+            after_save: AfterSave::None,
             status_buf: [0; STATUS_CAP],
             status_len: 0,
         };
@@ -387,37 +394,33 @@ impl Editor {
     /*  ファイル                                                     */
     /* ------------------------------------------------------------ */
 
-    fn set_path(&mut self, p: &[u8]) {
+    fn make_path(p: &[u8]) -> ([u8; PATH_CAP], usize) {
+        let mut path = [0; PATH_CAP];
         let mut n = 0usize;
         while n < p.len() && p[n] != 0 && n + 1 < PATH_CAP {
-            self.path[n] = p[n];
+            path[n] = p[n];
             n += 1;
         }
-        self.path[n] = 0;
-        self.path_len = n;
+        (path, n)
     }
 
-    fn open_path(&mut self, p: &[u8]) {
-        self.set_path(p);
-        let path = self.path;
+    fn open_path(&mut self, p: &[u8]) -> bool {
+        let (path, plen) = Self::make_path(p);
         let r = doc::load_file(doc(), &path, load_buf());
         if r < 0 {
-            self.path_len = 0;
-            self.path[0] = 0;
-            doc().reset();
-            self.top = 0;
             self.set_status(tr(m::OPEN_FAILED), p);
-            return;
+            return false;
         }
+        self.path = path;
+        self.path_len = plen;
         self.top = 0;
         if doc().truncated != 0 {
             /* [V4]: 捨てたことを黙らない。 */
             self.message(tr(m::TOO_LARGE));
         }
         /* 次に開くときのために覚える (設定レジストリ、票 §4)。 */
-        let path = self.path;
-        let plen = self.path_len;
         let _ = cfg::set_text(CFG_SCOPE, CFG_LAST_PATH, &path[..plen]);
+        true
     }
 
     /// 保存する。**書けなかったら理由を出す** (受入 E7 / [V4])。
@@ -426,7 +429,12 @@ impl Editor {
             self.ask_save_as();
             return;
         }
-        let path = self.path;
+        self.save_path(self.path, self.path_len);
+    }
+
+    fn save_path(&mut self, path: [u8; PATH_CAP], plen: usize) {
+        let next = self.after_save;
+        self.after_save = AfterSave::None;
         let r = doc::save_file(doc(), &path);
         if r < 0 {
             let mut num = [0u8; 12];
@@ -435,21 +443,44 @@ impl Editor {
             self.message(tr(m::SAVE_ERROR));
             return;
         }
+        self.path = path;
+        self.path_len = plen;
         doc().dirty = false;
         let mut num = [0u8; 12];
         let n = fmt_i32(r, &mut num);
         self.set_status(tr(m::SAVED), &num[..n]);
-        let plen = self.path_len;
         let _ = cfg::set_text(CFG_SCOPE, CFG_LAST_PATH, &path[..plen]);
-        if self.closing {
-            self.closing = false;
-            self.quit_now();
+        match next {
+            AfterSave::Close => self.quit_now(),
+            AfterSave::Open => self.ask_open(),
+            AfterSave::None => {}
         }
     }
 
     fn ask_save_as(&mut self) {
         if let Ok(id) = modal::input_open(self.win_id(), tr(m::SAVE_AS)) {
             self.pending = PEND_SAVE_AS;
+            self.dialog = id;
+        } else {
+            self.after_save = AfterSave::None;
+        }
+    }
+
+    fn ask_open(&mut self) {
+        if let Ok(id) = modal::file_open(self.win_id(), tr(m::OPEN_FILE)) {
+            self.pending = PEND_OPEN;
+            self.dialog = id;
+        }
+    }
+
+    fn confirm_save(&mut self, next: AfterSave) {
+        if let Ok(id) = modal::modal_open(
+            self.win_id(),
+            GUI_MODAL_YES_NO_CANCEL,
+            tr(m::SAVE_CHANGES),
+        ) {
+            self.after_save = next;
+            self.pending = PEND_CONFIRM;
             self.dialog = id;
         }
     }
@@ -464,14 +495,7 @@ impl Editor {
             ui.quit();
             return;
         }
-        if let Ok(id) = modal::modal_open(
-            self.win_id(),
-            GUI_MODAL_YES_NO_CANCEL,
-            tr(m::SAVE_CHANGES),
-        ) {
-            self.pending = PEND_CLOSE_CONFIRM;
-            self.dialog = id;
-        }
+        self.confirm_save(AfterSave::Close);
     }
 
     /* ------------------------------------------------------------ */
@@ -644,9 +668,10 @@ fn fmt_i32(v: i32, out: &mut [u8; 12]) -> usize {
 impl App for Editor {
     fn on_click(&mut self, ui: &mut Ui, w: WidgetId) {
         if w == self.b_open {
-            if let Ok(id) = modal::file_open(self.win_id(), tr(m::OPEN_FILE)) {
-                self.pending = PEND_OPEN;
-                self.dialog = id;
+            if doc().dirty {
+                self.confirm_save(AfterSave::Open);
+            } else {
+                self.ask_open();
             }
         } else if w == self.b_save {
             self.save_now();
@@ -658,7 +683,6 @@ impl App for Editor {
             self.print_now();
         } else if w == self.b_quit {
             self.request_close(ui);
-            return;
         }
         /* ボタンを押すとフォーカスがそこへ移り、以後の RETURN / SPACE が
          * そのボタンを再び押してしまう。編集面へ戻す。 */
@@ -720,32 +744,40 @@ impl App for Editor {
         let mut buf = [0u8; modal::MODAL_VALUE_MAX + 1];
         let r = match modal::modal_result(dialog, &mut buf) {
             Ok(r) => r,
-            Err(_) => return,
+            Err(_) => {
+                self.after_save = AfterSave::None;
+                return;
+            }
         };
         match pending {
             PEND_OPEN => {
                 if r.result == GUI_MODAL_RESULT_OK && r.copied > 0 {
-                    self.open_path(&buf[..r.copied]);
-                    self.refresh();
+                    if self.open_path(&buf[..r.copied]) {
+                        self.refresh();
+                    }
                 }
             }
             PEND_SAVE_AS => {
                 if r.result == GUI_MODAL_RESULT_OK && r.copied > 0 {
-                    self.set_path(&buf[..r.copied]);
-                    self.save_now();
-                } else if self.closing {
-                    self.closing = false;
+                    let (path, plen) = Self::make_path(&buf[..r.copied]);
+                    self.save_path(path, plen);
+                } else {
+                    self.after_save = AfterSave::None;
                 }
             }
-            PEND_CLOSE_CONFIRM => {
+            PEND_CONFIRM => {
                 if r.result == GUI_MODAL_RESULT_OK {
-                    /* Yes: 保存してから閉じる */
-                    self.closing = true;
                     self.save_now();
                 } else if r.result == GUI_MODAL_RESULT_NO {
-                    ui.quit();
+                    let next = self.after_save;
+                    self.after_save = AfterSave::None;
+                    match next {
+                        AfterSave::Close => ui.quit(),
+                        AfterSave::Open => self.ask_open(),
+                        AfterSave::None => {}
+                    }
                 } else {
-                    self.closing = false;
+                    self.after_save = AfterSave::None;
                 }
             }
             _ => {}

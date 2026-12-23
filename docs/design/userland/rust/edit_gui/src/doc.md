@@ -50,7 +50,7 @@ GUI 版エディタの本文。GUI にも描画の KAPI にも依存しない状
 
 ## ファイル
 
-- `load_file(doc, path, scratch)`: `path` は NUL 終端。読んだバイト数か、`sys_open`・`sys_read` の負の値をそのまま返す。開けなかった時と空ファイル (0) を混ぜない。`scratch` に入る分までを読む。
+- `load_file(doc, path, scratch)`: `path` は NUL 終端。読んだバイト数か、`sys_open`・`sys_read` の負の値をそのまま返す。開けなかった時と空ファイル (0) を混ぜない。`scratch` に入る分までを読み、読み込みが成功してから本文を置き換える。open・read の失敗時は元の本文と dirty を保持する。
 - `save_file(doc, path)`: `O_WRONLY | O_CREAT | O_TRUNC` で開き、各行の本文と `\n` を書く (空行は `\n` だけ)。書いたバイト数を返す。書けなかったのに成功と答えない:
   - open の失敗 → その負の値
   - write の負 → その負の値
