@@ -171,11 +171,12 @@ def exercise(vm, op, late, confirm_short):
     command("cat /host/f", b"usb-rpc\n")
     gate = {}
     op.next_call = gate
-    rid, generation = op.submit("cat /host/f", deadline)
+    # Reads use the S_OPEN stream (LAN_STREAM_DESIGN §2); STAT is still one SFS CALL.
+    rid, generation = op.submit("ls /host/f", deadline)
     wait(lambda: "wdata" in gate, "suppressed SFS CALL WDATA")
     shift_released = send_key("shift")
     wait(lambda: "release" in gate, "guest RELEASE of suppressed CALL")
-    wait(lambda: op.outputs(rid, generation), "suppressed cat completion")
+    wait(lambda: op.outputs(rid, generation), "suppressed ls completion")
     offset = (gate["rid"] % 16) * len(RPC_FIELDS) * 4
 
     def read(name):
@@ -196,8 +197,8 @@ def exercise(vm, op, late, confirm_short):
         check_timing(guest, gate, vm)
 
     def check_host():
-        result = op.expect_once(rid, generation, b"cat: /host/f: Host is down\n", deadline)
-        check(result["state"] == "done" and result["drop"] == 0, "incomplete cat failure")
+        result = op.expect_once(rid, generation, b"ls: cannot access '/host/f': Host is down\n", deadline)
+        check(result["state"] == "done" and result["drop"] == 0, "incomplete ls failure")
 
     def recovery():
         key("esc")
