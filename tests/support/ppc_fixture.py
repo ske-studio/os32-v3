@@ -275,6 +275,7 @@ def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False
     sample.write_text("ASCII ｶﾅ 日本語\n", encoding="utf-8")
     args.extend([f"ROOT_MANIFEST={template}", f"PPC_UNICODE={unicode_bin}",
                  f"KB_ROOT_BINS={user}/hello.bin {user}/fault.bin {sample}",
+                 "KB_ROOT_OPNA=",  # no sound here; the metered shell needs the room
                  "KB_KEEP_RESET=-Wl,--wrap=arch_entry_enter,--wrap=ppc_trap_dispatch,"
                  "--wrap=exec_run,--wrap=exec_run_shell"])
     hashes = {}
@@ -440,7 +441,7 @@ def palette_media(directory):
             f"BUILD_OUT={directory}/build",
             f"PPC_UNICODE={directory}/unicode.bin", f"ROOT_MANIFEST={template}",
             # The photo needs the room that the product's optional commands use.
-            "KB_ROOT_BINS=", "PPC_ROOT_DIAG=1"]  # Keep only the separate gfxdiag.
+            "KB_ROOT_BINS=", "KB_PLAYER=", "KB_SOUND=", "KB_MUCOM_BIN=", "KB_MUCOM_FILES=", "PPC_ROOT_DIAG=1"]  # Keep only the separate gfxdiag.
     subprocess.run([*args, app], check=True)
     subprocess.run([*args, "all", "private-iso"], check=True)
     return directory / "boot.iso"

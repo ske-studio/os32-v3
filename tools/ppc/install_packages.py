@@ -26,7 +26,7 @@ def build_commit(elf):
     return elf.section_data(section)[start:start + symbol['size']].split(b'\0')[0]
 
 
-def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag, extra_paths, cd, scratch, splash, utilities, data_files, sqlite_module):
+def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag, extra_paths, cd, scratch, splash, utilities, data_files, sqlite_module, fep_files):
     # Both installers consume the same paired distribution. The ELF symbols
     # are translated to offsets in the actual HFS data forks at build time.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -67,11 +67,14 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
     required = {'/boot/usb.mod', '/boot/ohci.mod', '/boot/usbkbd.mod',
                 '/boot/atapi.mod', '/boot/awacs.mod', '/boot/gem.mod', '/sys/shell.bin', '/sys/unicode.bin'}
     if sqlite_module:  # The C-GUI acceptance image omits SQLite.
-        sqlite = scratch / 'sqlite.mod'
-        sqlite.parent.mkdir(parents=True, exist_ok=True)
-        sqlite.write_bytes(bind_module(sqlite_module.read_bytes(), pair))
-        files.append(('/boot/sqlite.mod', sqlite))
-        required.add('/boot/sqlite.mod')
+        fep, messages = fep_files
+        scratch.mkdir(parents=True, exist_ok=True)
+        for module in (sqlite_module, fep):
+            target = scratch / module.name
+            target.write_bytes(bind_module(module.read_bytes(), pair))
+            files.append(('/boot/' + module.name, target))
+        files.append(('/db/messages.db', messages))
+        required.update(('/boot/sqlite.mod', '/boot/fep.mod', '/boot/opna.mod'))
     members = [(path[:-2].rstrip('.').lower(), path) for path in listing.splitlines()
                if path.endswith(';1')]
     # mkroot_image.py stores each manifest key as '/' + key.strip('/').
@@ -85,7 +88,7 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
     if not required <= actual | {dest for dest, _ in files}:
         raise ValueError('missing required product root file')
     for dest, path in members:
-        if dest in dictionaries:
+        if dest in dictionaries or dest == '/sys/lib/libos32snd.shlib':
             continue
         local = scratch / dest.lstrip('/')
         local.parent.mkdir(parents=True, exist_ok=True)
@@ -109,6 +112,8 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
     manuals = [('/usr/man/' + page.name, page)
                for page in sorted(Path('docs/manpages').glob('*.1'))
                if '/usr/man/' + page.name not in actual]
+    if len({dest.lower() for dest, _ in files + manuals}) != len(files) + len(manuals):
+        raise ValueError('duplicate install package path')
     desc = cd/'PLAN.BIN'
     crc = zlib.crc32(volume, zlib.crc32(struct.pack('>2I', *offsets)))
     desc.write_bytes(struct.pack('>5I', 0x504d4231, len(volume), crc, *offsets))
@@ -126,13 +131,15 @@ if __name__ == '__main__':
     if sys.argv[1:2] != ['--splash']:
         raise SystemExit('expected --splash PATH')
     volume, root, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag = map(Path, sys.argv[4:16])
+    fep_start = sys.argv.index('--fep')
     data_start = sys.argv.index('--data')
     split = sys.argv.index('--')
     with tempfile.TemporaryDirectory(dir=volume.parent) as tmp:
         work = Path(tmp)
         installer_packages(volume, root, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag, sys.argv[split + 1:],
-                           work, work/'root', Path(sys.argv[2]), map(Path, sys.argv[16:data_start]),
-                           map(Path, sys.argv[data_start + 1:split]), Path(sys.argv[3]) if sys.argv[3] else None)
+                           work, work/'root', Path(sys.argv[2]), map(Path, sys.argv[16:fep_start]),
+                           map(Path, sys.argv[data_start + 1:split]), Path(sys.argv[3]) if sys.argv[3] else None,
+                           map(Path, sys.argv[fep_start + 1:data_start]))
         names = (work/'packages.list').read_text().splitlines()
         for name in names:
             (work/name).replace(volume.parent/name)

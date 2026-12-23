@@ -24,16 +24,17 @@ def fd_free_bytes(geometry, iso_size, loader_size):
 
 # ISO 9660 level 1 d-characters: anything else would be renamed by the tool.
 _D_NAME = __import__('re').compile(r'[A-Z0-9_]{1,8}(\.[A-Z0-9_]{1,3})?')
+_LEVEL2_NAME = __import__('re').compile(r'[A-Z0-9_]+(\.[A-Z0-9_]+)?')
 _D_DIR = __import__('re').compile(r'[A-Z0-9_]{1,8}')  # directories: no extension
 
 
-def check_collision(target, seen):
+def check_collision(target, seen, level2=False):
     *dirs, leaf = target.split('/')
     for part in dirs:
         if not _D_DIR.fullmatch(part):
-            raise ValueError(f'not an ISO 9660 level 1 name: {target}')
-    if not _D_NAME.fullmatch(leaf):
-        raise ValueError(f'not an ISO 9660 level 1 name: {target}')
+            raise ValueError(f'not an ISO 9660 level {2 if level2 else 1} name: {target}')
+    if not _D_NAME.fullmatch(leaf) and not (level2 and len(leaf) <= 31 and _LEVEL2_NAME.fullmatch(leaf)):
+        raise ValueError(f'not an ISO 9660 level {2 if level2 else 1} name: {target}')
     if target in seen:
         raise ValueError(f'ISO name collision: {target}')
     seen.add(target)
@@ -54,6 +55,7 @@ def main():
     source.add_argument('--staging', type=Path)
     source.add_argument('--motd', type=Path)
     source.add_argument('--plan', type=Path)
+    parser.add_argument('--level2', action='store_true')
     parser.add_argument('--fd', action='store_true')
     parser.add_argument('--base', type=Path, default=Path('.'))
     parser.add_argument('--bin', type=Path, action='append', default=[])
@@ -82,7 +84,7 @@ def main():
         if args.fixed_dates:
             cmd += ['--modification-date=2000010100000000',
                     '--set_all_file_dates', '2000010100000000']
-        cmd += ['-iso-level', '1', '-no-pad', '-o', str(args.out.resolve()), str(staging)]
+        cmd += ['-iso-level', '2' if args.level2 else '1', '-no-pad', '-o', str(args.out.resolve()), str(staging)]
         env = dict(os.environ, TZ='UTC', LC_ALL='C') if args.fixed_dates else None
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env)
         size = args.out.stat().st_size
@@ -138,7 +140,7 @@ def main():
                     entries = json.loads(args.manifest.read_text(), object_pairs_hook=unique_object).items()
                     for guest, host in sorted(entries) if args.fixed_dates else entries:
                         target = guest.strip('/').upper()
-                        check_collision(target, seen)
+                        check_collision(target, seen, args.level2)
                         # Built-in directories already exist with lowercase host names.
                         # ISO9660 folds case and would rename duplicate directories.
                         parts = target.split('/')

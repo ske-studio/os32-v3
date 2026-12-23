@@ -40,6 +40,7 @@ KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
 ifneq ($(PPC_C_GUI),1)
 # The window acceptance root has no room for lz4 either.
 KB_LZ4_BIN := $(KB_SH_OUT)/lz4.bin
+KB_MINIMAL_CD := 1
 KB_ROOT_BINS += $(KB_SH_OUT)/ime.bin $(KB_SH_OUT)/df.bin
 KB_DIAG_BINS := $(addprefix $(KB_SH_OUT)/,pcm_test.bin pcm_play.bin lanbench.bin)
 ifeq ($(PPC_ROOT_DIAG),1)
@@ -52,20 +53,24 @@ KB_ROOT_BINS += $(KB_SH_OUT)/gfxmodes.bin $(KB_SH_OUT)/osriview.bin $(KB_SH_OUT)
 KB_ROOT_BINS += $(KB_SH_OUT)/imgview.bin
 endif
 endif
-# The window acceptance root has no room for the composer command.
-ifneq ($(PPC_C_GUI),1)
+# The composer, player, songs and their notices are for the product only
+# (user decision 2026-12-23: not needed on the rescue FD).
+ifeq ($(filter 1,$(PPC_C_GUI) $(PPC_FD_PROFILE)),)
+ROOT_ISO_FLAGS += --level2
+KB_PLAYER := $(KB_SH_OUT)/mucom-build/mucomplay.bin
+KB_SOUND := $(KB_SH_OUT)/libos32snd.shlib
+include build/rhythm.mk
 KB_MUCOM_BIN := $(KB_SH_OUT)/mucom-build/mucom.bin
-endif
-KB_MUCOM_FILES := $(addprefix lib/mucom88/,sampl1.muc sampl2.muc sampl3.muc voice.dat mucompcm.bin)
+KB_MUCOM_FILES := $(addprefix lib/mucom88/,sampl1.muc sampl2.muc sampl3.muc voice.dat mucompcm.bin) build/out/rhythm.pak
 KB_MUCOM_NOTICES := LICENSES/mucom88/license.txt LICENSES/mucom88/readme.txt
-# The product root uses ISO 9660 level 1 (8.3 names).
 KB_MUCOM_PORT_NOTICE := lib/mucom88/README.OS32
 endif
-ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_MUCOM_BIN) $(KB_GFXDIAG_BIN) $(KB_LZ4_BIN))
+endif
+ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_MUCOM_BIN) $(KB_PLAYER) $(KB_GFXDIAG_BIN) $(KB_LZ4_BIN))
 KB_INSTALLERS := $(if $(filter 1,$(FEATURE_IDE)),$(addprefix $(KB_SH_OUT)/,install.bin cdinst.bin))
 include build/apps.mk
 ifeq ($(IMAGE),powermac)
-# Long diagnostic name goes directly to MINIMAL.PKG (ISO root is 8.3).
+# Long diagnostic name goes directly to MINIMAL.PKG for the installed system.
 KB_FEP_DIAG := $(KB_SH_OUT)/fep_meta_test.bin
 KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib sndl_test.bin)
 include build/utils-list.mk
@@ -97,10 +102,14 @@ KB_ROOT_ATAPI := $(if $(filter 1,$(FEATURE_IDE)),$(KB_OUT)/atapi.mod)
 KB_ROOT_GEM := $(if $(filter 1,$(FEATURE_GEM_MODULE)),$(KB_OUT)/gem.mod)
 KB_ROOT_SQLITE := $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlite.mod)
 KB_ROOT_AWACS := $(if $(KB_EXEC),$(KB_OUT)/awacs.mod)
-# C-GUI の像は sqlite.mod を持たず MINIMAL なので、fep.mod は読まれない。
-KB_ROOT_FEP := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fep.mod))
+# SQLite を持つ試験像だけで FEP を起動する。
+KB_ROOT_FEP := $(if $(KB_ROOT_SQLITE),$(KB_OUT)/fep.mod)
 # C-GUI の root は容量上限のため fatx.mod も省く。
 KB_ROOT_FATX := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fatx.mod))
+ifeq ($(IMAGE)-$(PPC_ROOT_DIAG),powermac-1)
+KB_ROOT_FATX :=
+endif
+KB_ROOT_OPNA := $(if $(filter 1,$(PPC_C_GUI) $(PPC_FD_PROFILE)),,$(if $(KB_EXEC),$(KB_OUT)/opna.mod))
 KB_ROOT_TEMPLATE := $(ROOT_MANIFEST)
 ifeq ($(INSTALL_CD_PHYSICAL),1)
 KB_ROOT_TEMPLATE := $(KB_OUT)/physical-root.json
@@ -114,9 +123,9 @@ ROOT_DEPS += assets/ppc-fd-netcd.cfg
 endif
 ifneq ($(filter-out build/out/ppc-user/link-sh,$(KB_SH_OUT))$(KB_ROOT_DIAG)$(KB_ROOT_FEP)$(KB_ROOT_GEM)$(KB_ROOT_ATAPI)$(KB_ROOT_USB)$(KB_INSTALLERS)$(PPC_SYSTEM_CFG),)
 override ROOT_MANIFEST := $(KB_OUT)/root-manifest.json
-$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(KB_MUCOM_FILES) $(KB_MUCOM_NOTICES) $(KB_MUCOM_PORT_NOTICE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_ROOT_FATX) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
+$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(KB_MUCOM_FILES) $(KB_MUCOM_NOTICES) $(KB_MUCOM_PORT_NOTICE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_ROOT_FATX) $(KB_ROOT_OPNA) $(KB_SOUND) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
-	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["/sys/shell.bin"]=sys.argv[2]; d.update({"/boot/kdebug.bin":sys.argv[3]} if sys.argv[3] else {}); d.update({"/etc/system.cfg":sys.argv[4]} if sys.argv[4] else {}); d.update({"/boot/fep.mod":sys.argv[5]} if sys.argv[5] else {}); d.update({"/boot/awacs.mod":sys.argv[9]} if sys.argv[9] else {}); d.update({"/boot/sqlite.mod":sys.argv[10]} if sys.argv[10] else {}); d.update({"/boot/gem.mod":sys.argv[11]} if sys.argv[11] else {}); d.update({"/boot/atapi.mod":sys.argv[12]} if sys.argv[12] else {}); d.update({"/boot/"+p.rsplit("/",1)[-1]:p for p in sys.argv[13].split()}); d.update({"/boot/fatx.mod":sys.argv[14]} if sys.argv[14] else {}); d.update({"/sbin/"+p.rsplit("/",1)[-1]:p for p in sys.argv[15:]}); d.update({"/sys/share/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[6].split()}); d.update({"/sys/licenses/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[7].split()}); d.update({"/sys/licenses/mucom88/os32.txt":sys.argv[8]} if sys.argv[8] else {}); print(json.dumps(d))' "$<" "$(KB_ROOT_SHELL)" "$(KB_ROOT_DIAG)" "$(PPC_SYSTEM_CFG)" "$(KB_ROOT_FEP)" "$(KB_MUCOM_FILES)" "$(KB_MUCOM_NOTICES)" "$(KB_MUCOM_PORT_NOTICE)" "$(KB_ROOT_AWACS)" "$(KB_ROOT_SQLITE)" "$(KB_ROOT_GEM)" "$(KB_ROOT_ATAPI)" "$(KB_ROOT_USB)" "$(KB_ROOT_FATX)" $(KB_INSTALLERS) > $@.tmp
+	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d.pop("/db/messages.db",None) if "$(KB_MINIMAL_CD)" else None; d["/sys/shell.bin"]=sys.argv[2]; d.update({"/boot/kdebug.bin":sys.argv[3]} if sys.argv[3] else {}); d.update({"/etc/system.cfg":sys.argv[4]} if sys.argv[4] else {}); d.update({"/boot/fep.mod":sys.argv[5]} if sys.argv[5] else {}); d.update({"/boot/awacs.mod":sys.argv[9]} if sys.argv[9] else {}); d.update({"/boot/sqlite.mod":sys.argv[10]} if sys.argv[10] else {}); d.update({"/boot/gem.mod":sys.argv[11]} if sys.argv[11] else {}); d.update({"/boot/atapi.mod":sys.argv[12]} if sys.argv[12] else {}); d.update({"/boot/"+p.rsplit("/",1)[-1]:p for p in sys.argv[13].split()}); d.update({"/boot/fatx.mod":sys.argv[14]} if sys.argv[14] else {}); d.update({"/boot/opna.mod":sys.argv[15]} if sys.argv[15] else {}); d.update({"/sys/lib/libos32snd.shlib":sys.argv[16]} if sys.argv[16] else {}); d.update({"/sbin/"+p.rsplit("/",1)[-1]:p for p in sys.argv[17:]}); d.update({"/sys/share/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[6].split()}); d.update({"/sys/licenses/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[7].split()}); d.update({"/sys/licenses/mucom88/os32.txt":sys.argv[8]} if sys.argv[8] else {}); print(json.dumps(d))' "$<" "$(KB_ROOT_SHELL)" "$(KB_ROOT_DIAG)" "$(PPC_SYSTEM_CFG)" "$(KB_ROOT_FEP)" "$(KB_MUCOM_FILES)" "$(KB_MUCOM_NOTICES)" "$(KB_MUCOM_PORT_NOTICE)" "$(KB_ROOT_AWACS)" "$(KB_ROOT_SQLITE)" "$(KB_ROOT_GEM)" "$(KB_ROOT_ATAPI)" "$(KB_ROOT_USB)" "$(KB_ROOT_FATX)" "$(KB_ROOT_OPNA)" "$(KB_SOUND)" $(KB_INSTALLERS) > $@.tmp
 	mv $@.tmp $@
 endif
 
@@ -141,7 +150,7 @@ $(ROOT_ISO): $(KB_ROOT_SHELL) $(KB_OUT)/root-shell.config
 .PHONY: force-root-shell-config
 $(KB_OUT)/root-shell.config: force-root-shell-config
 	@mkdir -p $(@D)
-	@printf '%s\n' '$(ROOT_MANIFEST) $(KB_ROOT_TEMPLATE) $(PPC_SYSTEM_CFG)' '$(ROOT_DEPS)' '$(KB_ROOT_SHELL) $(ROOT_BINS) $(KB_ROOT_DIAG) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_ROOT_FATX)' > $@.tmp
+	@printf '%s\n' '$(ROOT_MANIFEST) $(KB_ROOT_TEMPLATE) $(PPC_SYSTEM_CFG)' '$(ROOT_DEPS)' '$(KB_ROOT_SHELL) $(ROOT_BINS) $(KB_ROOT_DIAG) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_ROOT_FATX) $(KB_ROOT_OPNA) $(KB_SOUND)' > $@.tmp
 	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 
 # Entry objects first (kernel.ld keeps .text.entry at the image start).
@@ -393,6 +402,7 @@ KB_EXTRA += $(2)
 $(foreach s,$(MOD_$(1)_RESIDENT),$(KB_OUT)/$(s:.c=.o)): $(mod_gen)
 $(foreach s,$(MOD_$(1)_RESIDENT),$(KB_OUT)/$(s:.c=.o)): private KB_TU_FLAGS += -I$(mo)
 endef
+include build/opna.mk
 include build/module.mk
 $(KB_OUT)/sys/platform/powermac/snd_boot.o: private KB_TU_FLAGS += $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),-DPM_SND_LOAD_TEST)
 include build/ppc-root-pair.mk
@@ -410,7 +420,7 @@ KB_LINK_COMMAND = $(KB_LINK_PREFIX) $(KB_CC) $(KB_FLAGS) -MF $(KB_ELF).d -no-pie
 # inside the PPC closure: common code uses OS32_TICK_HZ (design R7). Mutated sources are audited too.
 # ISO media tick-rate debt is documented in PPC_SHELL_DESIGN §8; RAM media is fixed.
 audit: $(KB_ELF)
-	@python3 -B tools/ppc/kboot_audit.py --elf $(KB_ELF) --map $(KB_ELF:.ELF=.map) --objects $(KB_OBJ) $(KB_EXTRA) --fp-object $(KB_OUT)/sys/arch/ppc/fp_context.o --nm $(KB_NM) --objdump $(KB_OBJDUMP) \
+	@python3 -B tools/ppc/kboot_audit.py --elf $(KB_ELF) --map $(KB_ELF:.ELF=.map) --objects $(KB_OBJ) $(KB_EXTRA) $(if $(KB_ROOT_OPNA),$(KB_OUT)/opna/opna.elf) --fp-object $(KB_OUT)/sys/arch/ppc/fp_context.o --nm $(KB_NM) --objdump $(KB_OBJDUMP) \
 	 --sources $(filter-out sys/fs/isofs/iso9660.c,$(KB_C)) $(KB_ASM) $(foreach slot,$(kb_slots),$(if $($(slot)_SRC),--mutant $($(slot)_SRC) $($(slot)_FILE))) \
 	 -- $(KB_CC) $(KB_FLAGS) $(KB_SQLITE_INC) $(MOD_INCS) $(if $(filter 1,$(FEATURE_FEP)),-I$(FEP_OUT))
 

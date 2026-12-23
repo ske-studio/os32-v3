@@ -53,8 +53,9 @@ $(HD_SETTINGS): $(HD_DEFAULTS) tools/mk_settings_db.py ppc-source-date-force
 HD_DATA := lib/softfloat/COPYING.txt THIRD_PARTY.md assets/filetypes $(HD_DEFAULTS) $(HD_SETTINGS)
 HD_PKG_LIST := $(HD_DIR)/packages.list
 HD_SQLITE := $(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/sqlite.mod)
-$(HD_PKG_LIST): $(HD_SQLITE) $(HD_DATA) build/out/licenses/powermac-bsd.lz4 build/out/licenses/rust.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE lib/microtar/LICENSE $(SPLASH_OSRI) $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_INSTALL_DIAG_BINS) $(KB_SND_BINS) $(KB_UTIL_BINS) build/out/licenses/utils.lz4 docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h
-	python3 -B tools/ppc/install_packages.py --splash $(SPLASH_OSRI) "$(HD_SQLITE)" $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) $(KB_INSTALL_DIAG_BINS) build/out/licenses/utils.lz4 --data $(HD_DATA) -- \
+HD_FEP := $(if $(HD_SQLITE),$(KB_OUT)/fep.mod build/out/messages.db)
+$(HD_PKG_LIST): $(HD_SQLITE) $(HD_FEP) $(HD_DATA) build/out/licenses/powermac-bsd.lz4 build/out/licenses/rust.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE lib/microtar/LICENSE $(SPLASH_OSRI) $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_INSTALL_DIAG_BINS) $(KB_SND_BINS) $(KB_UTIL_BINS) build/out/licenses/utils.lz4 docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h
+	python3 -B tools/ppc/install_packages.py --splash $(SPLASH_OSRI) "$(HD_SQLITE)" $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) $(KB_INSTALL_DIAG_BINS) build/out/licenses/utils.lz4 --fep $(HD_FEP) --data $(HD_DATA) -- \
 	  $(addprefix /bin/,$(notdir $(ROOT_BINS))) $(addprefix /sys/,$(notdir $(ROOT_SYS_BIN)))
 $(BOOT_ISO): $(HD_PKG_LIST) $(HD_MEDIA_FILES)
 HD_MEDIA_ARGS = $(HD_MEDIA_FILES) $$(sed 's|^|$(HD_DIR)/|' $(HD_PKG_LIST))

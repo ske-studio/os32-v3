@@ -63,6 +63,8 @@ def verify(config):
     entries = subprocess.check_output(["isoinfo", "-i", root, "-f"], text=True).splitlines()
     if "/BIN/GFXDIAG.BIN;1" in entries:
         raise Failure("unexpected rescue gfxdiag")
+    if "/BOOT/OPNA.MOD;1" in entries:
+        raise Failure("unexpected rescue OPNA")
     if "/BOOT/KDEBUG.BIN;1" in entries:
         raise Failure("unexpected rescue kdebug")
     names = {line.split()[-1] for line in subprocess.check_output([nm, kernel], text=True).splitlines()}

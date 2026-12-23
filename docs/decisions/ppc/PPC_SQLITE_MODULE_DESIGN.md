@@ -1,7 +1,7 @@
 # PowerMac の SQLite を `/boot/sqlite.mod` にする (確定設計)
 出所: ppc-sqlite-mod/DESIGN.final.md、fable 起草、Opus・sol のレビュー、PM の採否 (2026-12-23 確定)
 
-> 状態: **実装中 (2026-12-23)** — S2 まで実装済み。S3 で静的 FEP の枝を消し、FEP を荷物へ移す。
+> 状態: **実装中 (2026-12-23)** — S2 まで実装済み。S3 の荷物の部分は済み。静的 FEP の枝の削除は残る。
 
 設計時の測定対象は 6f0387c07 の build/out/ppc-powermac/。
 決定: U104・U106、ユーザー「pc98にあわせないと」。前提: シングルタスク、起きない場面の手当て無し、両機種で命令・文言・振る舞いを揃える、測定は製品に入れない、PowerMac の SQLite はハードウェアの FPU。
@@ -92,13 +92,13 @@ softfloat はビッグエンディアンのヘッダ (ppc-powermac.mk の KB_SF_
 
 - CD で起動した時: 導入 (install・cdinst) は動き、recover-settings は PC-98 の FD と同じ NOSYS の案内、表示は英語。
 - 荷物へ直に入れる部品は root の像を通らず pair が付かないので、tools/ppc/install_packages.py で `bind_module(file, pair)` (root_pair.py の bind_module) を 1 回呼んでから入れる (Opus・sol とも妥当と確認)。
-- S3 で fep.mod と ime.bin も root から荷物へ直入れにする (CD では元から動かない。PC-98 の FD にも無い)。mucom などは移さない。
+- S3 の荷物の部分は済み。製品・診断 CD の fep.mod と messages.db を HDD の荷物へ直入れする。ime.bin の移動は取り下げた。CD で命令を外すと `ime on` が `ime: could not enable Hiragana mode` から command not found に変わるため、root に残して HDD に写す。
 
 ## 5. 大きさ
 ### 5.1 読む量と、動いている時の RAM
 | | 今【実測】 | 後【見込み】 |
 |---|---|---|
-| CD の起動で読む量 | PPCKERN.ELF 2,266 KiB (カーネル 1,279 + root の枠 732) | 約 1,834 KiB (−432)。S3 の後は さらに −約 78 |
+| CD の起動で読む量 | PPCKERN.ELF 2,266 KiB (カーネル 1,279 + root の枠 732) | 約 1,834 KiB (−432)。S3 の後は さらに削減 |
 | CD の起動の RAM (SQLite の分) | 約 983 KiB (本体 435 + pool 512 + stack 36) | 0 (読まない) |
 | HDD の起動で読む量 | PRODUCT.ELF 1,534 KiB | 約 1,579 KiB (PRODUCT 約 1,102 + sqlite.mod 約 477)。+約 45 は前置き |
 | HDD の起動の RAM (SQLite の分) | 約 983 KiB | 約 1,028 KiB。前置きの約 40 KiB は開始の後も部品の持ち物として残る (module_runtime.c の module_load) |
@@ -111,7 +111,7 @@ softfloat はビッグエンディアンのヘッダ (ppc-powermac.mk の KB_SF_
 | 今 | 725 |
 | sqlite.mod | 0 (載せない) |
 | 音の枝・ドライバの部品 (与えられた見込み) | +190・+50 |
-| S3 (fep.mod・ime.bin を荷物へ) | −78 |
+| S3 (fep.mod・messages.db を荷物へ) | 再計測 |
 | 計 | 約 887 (余り 約 133) |
 ### 5.3 起動の時間
 HDD は ext2 から約 477 KiB を 1 回読み、再配置 約 3,000 件。fep.mod と辞書の読みより小さい【見込み。測るなら kdebug の側】。CD は読む量が減る。
@@ -130,7 +130,7 @@ HDD は ext2 から約 477 KiB を 1 回読み、再配置 約 3,000 件。fep.m
 | PowerMac | sys/platform/powermac/ver_backend.c | FD 以外で `services_ver_state` を集め、PC-98 の sys/platform/pc98/ver_backend.c の pc98_ver_image と同じ 2 行を出す。FD の枝 (pm_ver_image) は残す | S2 |
 | PowerMac | tools/ppc/sqlite_attributes.py・tools/ppc/kboot_audit.py の sqlite の引数 | 削除 | S2 |
 | 共通 | sys/kern/fep_boot.c・sys/kern/ime/fep_module.c | 静的の枝を消す (§3.5) | S3 |
-| PowerMac | ROOT_MANIFEST の生成・install_packages.py | fep.mod・ime.bin を荷物へ直入れ | S3 |
+| PowerMac | ROOT_MANIFEST の生成・install_packages.py | fep.mod・messages.db を荷物へ直入れ | S3 |
 ### 6.2 追従させる表 (S2 の完了条件)
 | 所 | 直し |
 |---|---|
@@ -146,7 +146,7 @@ HDD は ext2 から約 477 KiB を 1 回読み、再配置 約 3,000 件。fep.m
 |---|---|---|---|---|
 | S1 | sqlite.mod を組むだけ (root にも荷物にも入れない)。製品は静的のまま | §3.1・§3.3・§3.4 | リンク後の未解決参照が 0 (import 29 本は stub で解決)、image・mem・記録の数・load_span の実測を §3.3 に照らして報告、FP の命令が部品の中だけに在る事 (objdump)、PC-98 のバイト不変。ppc_media_build・include_layers・link_layers | 生成物の持ち主の取り違え 1 本 |
 | S2 | 実装済み。切替 (§6.1 の S2 の行と §6.2 の表) | §2・§3.2・§3.5・§4・§6.1・§6.2 | ppc_media_build・ppc_boot・ppc_install_media・ppc_fd_media・ppc_fd_boot・HDD の導入。id は os32-touched-checks で引く。PC-98 のバイト不変 (build_compare で関数ごと) | (1) import の名前を 1 つ変える → 契約の照合で拒まれ `[sqlite] module rc≠0` → MINIMAL (2) `arch_kernel_fp_end` を抜く → 次の engine_run が断られ、自己試験か設定の読みで rc≠0 → public=0 でシェルまで上がる。後始末も断られて回収を確かめられないので、表示は MINIMAL_QUARANTINED (PC-98 と共通の道) |
-| S3 | 静的の枝 2 本を消す、fep.mod・ime.bin を荷物へ、文書 | §3.5・§4・§5.2 | ppc_install_media・sites.py、PC-98 は fep-core-boot と NP21/W の受入 1 回 (本線に頼む) | 無し |
+| S3 | 静的の枝 2 本を消す、fep.mod・messages.db を荷物へ、文書 | §3.5・§4・§5.2 | ppc_install_media・sites.py、PC-98 は fep-core-boot と NP21/W の受入 1 回 (本線に頼む) | 無し |
 ### 6.4 受入 (S2)
 - QEMU、7455 と 7400、-icount 無しを先に。(1) HDD に導入して HDD で起動: `[sqlite] module rc=0`、`ver` に stack high-water と `services: SERVICES_READY public=1`、`ime` で変換、日本語の表示。(2) 製品の CD で起動: `[services] rollback …`・`MINIMAL public=0`、導入が通る、英語の表示、`cfg`・`ime`・recover-settings の文言を PC-98 の FD の時と見比べる。(3) HDD の /boot/sqlite.mod を消して起動: (2) と同じ 2 行、shell まで上がる。(4) sh の root に dbprob と fp_probe を入れて手で回す (実数 1 件を書いて読み戻す往復を含む)。登録検査は無い (dbq は PC-98 専用、元は userland/ppc/dbprob.c・fp_probe_main.c)。
 - 実機 G4: QEMU の (1)〜(3) が通った像で HDD の起動と `ver`・`ime` を実機ノートに頼む。完了条件には入れず、台帳に 1 行。

@@ -90,7 +90,9 @@ def verify(config):
     print("product build ID", kernel_id.decode())
     expected = {name: digest(extract(root, iso_name)) for name, iso_name in files(root).items()}
     pair = Elf((hdd / "PRODUCT.ELF").read_bytes(), "ppc-powermac").symbol("pm_distribution_pair")["value"]
-    expected["/boot/sqlite.mod"] = digest(bind_module((product / "sqlite.mod").read_bytes(), pair))
+    for name in ("sqlite.mod", "fep.mod"):
+        expected["/boot/" + name] = digest(bind_module((product / name).read_bytes(), pair))
+    expected["/db/messages.db"] = digest(Path("build/out/messages.db").read_bytes())
     expected["/boot/splash.osri"] = digest(Path("assets/splash/splash.osri").read_bytes())
     expected["/db/fep_m.db"] = digest((hdd / "FEP.DB").read_bytes())
     _, normal2 = read_pkg(Path("packages/NORMAL2.PKG"))
