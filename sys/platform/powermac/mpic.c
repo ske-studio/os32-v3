@@ -2,7 +2,7 @@
  * setup: openpic.c:212-299; completion: FreeBSD openpic.c:342-351.
  * No reset wait, PCI unmask, DEC registration, or common IRQ bitmap. */
 #include "mpic.h"
-#include "sys/kern/irq/irq_math.h"
+#include "sys/kern/irq/irq.h"
 #include "ppc_trap.h"
 #define FEATURE 0x1000U
 #define CONFIG 0x1020U
@@ -16,6 +16,7 @@
 #define IACK 0x200a0U
 #define EOI 0x200b0U
 #define MASK 0x80000000U
+#define LEVEL 0x00400000U /* NetBSD powerpc/include/openpicreg.h, OPENPIC_SENSE_LEVEL */
 #define PRIORITY_ONE 0x00010000U
 static u32 base, sources;
 static int order, ready, active;
@@ -47,8 +48,25 @@ static u32 read_reg(u32 offset)
 { return pm_mpic_bus_read(base + offset, order); }
 static void write_reg(u32 offset, u32 value)
 { pm_mpic_bus_write(base + offset, value, order); }
+static unsigned dynamic_lines[PLATFORM_IRQ_DYNAMIC_COUNT];
+static struct irq_topology topology = { PLATFORM_IRQ_LINES, 0, dynamic_lines };
+const struct irq_topology *platform_irq_topology(void) { return &topology; }
+int  platform_irq_reserved(unsigned line) { return irq_dyn_index_in(&topology, line) < 0; }
+void platform_irq_mask(unsigned line)   { write_reg(SRC_VECTOR(line), read_reg(SRC_VECTOR(line)) | MASK); }
+void platform_irq_unmask(unsigned line) { write_reg(SRC_VECTOR(line), read_reg(SRC_VECTOR(line)) & ~MASK); }
+
+int pm_mpic_line_add(unsigned source)
+{
+    if (source >= sources) return -1;
+    if (!platform_irq_reserved(source)) return 0;
+    if (topology.dynamic_count == PLATFORM_IRQ_DYNAMIC_COUNT) return -1;
+    write_reg(SRC_VECTOR(source), MASK | LEVEL | PRIORITY_ONE | source);
+    dynamic_lines[topology.dynamic_count++] = source;
+    return 0;
+}
 int pm_mpic_init(u32 va, u32 bytes, int mmio_order)
 {
+    topology.dynamic_count = 0;
     ready = 0;
     active = 0;
     sources = 0;
@@ -95,7 +113,7 @@ int platform_irq_claim(unsigned token, struct irq_claim *out)
 {
     if (!ready || !out || active || token == PM_MPIC_SPURIOUS ||
         (token >= sources && token != PM_MPIC_IPI_VECTOR)) return IRQ_ERR_INVAL;
-    /* No topology provider yet: logical lines retain native vector numbers. */
+    /* Logical lines retain native vector numbers. */
     *out = (struct irq_claim){token, token, 1, 1};
     active_token = token;
     active = 1;
@@ -112,15 +130,17 @@ void pm_mpic_external(struct ppc_frame *frame)
 {
     if (!ready) return;
     unsigned token = read_reg(IACK) & 255U;
-    if (token == PM_MPIC_SPURIOUS) return;
-    struct irq_claim claim;
-    if (platform_irq_claim(token, &claim) > 0) {
-        if (token == PM_MPIC_IPI_VECTOR && ipi_handler) ipi_handler(frame);
-        if (claim.needs_finish) platform_irq_complete(&claim);
-    } else {
-        /* Unexpected hardware vector still owns an IACK; release it once. */
-        write_reg(EOI, 0);
+    if (token == PM_MPIC_SPURIOUS) return;                     /* 255: EOI しない */
+    if (token == PM_MPIC_IPI_VECTOR) {                         /* 254: 今のまま、ここで claim と complete */
+        struct irq_claim claim;
+        if (platform_irq_claim(token, &claim) > 0) {
+            if (ipi_handler) ipi_handler(frame);
+            platform_irq_complete(&claim);
+        } else write_reg(EOI, 0);
+        return;
     }
+    if (token >= sources) { write_reg(EOI, 0); return; }       /* 知らない vector は 1 回 EOI */
+    irq_dispatch(token);   /* claim していない token を渡す。中で claim (active=1) → 登録者 → 嵐 → complete (EOI) */
 }
 int pm_mpic_send_self_ipi(u32 n)
 {
