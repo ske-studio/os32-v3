@@ -20,6 +20,7 @@ WORD = Struct("<I")
 CLOSED_BODY = Struct("<iI")
 IO, INVALID, STALE, BUSY, TIMEOUT = -1, -9, -11, -17, -19
 BLOCK = 1024
+READ_FRAMES = 32  # one pread fills this many frames: the worker is woken once per burst
 MAX_ID = 0xffffffff
 RTO = 200_000
 
@@ -344,14 +345,21 @@ class BulkLedger:
             e.state = "CLOSE_WAIT"
         return 0
 
-    def _read(self, e, result):
+    def _read_size(self, e):
         f = e.next_frame
-        if not isinstance(result, bytes) or len(result) != e.length(f):
-            self._fail(e, result if isinstance(result, int) else IO, e.offset + f * BLOCK)
+        return min(READ_FRAMES * BLOCK, e.size - f * BLOCK)
+
+    def _read(self, e, result):
+        first = e.next_frame
+        if not isinstance(result, bytes) or len(result) != self._read_size(e):
+            self._fail(e, result if isinstance(result, int) else IO, e.offset + first * BLOCK)
             return
-        burst, k = divmod(f, e.n)
-        e.frames[f] = DATA_BODY.pack(burst, e.offset + f * BLOCK, len(result), k,
-                                     e.burst_size(burst), result)
+        for at in range(0, len(result), BLOCK):
+            f = first + at // BLOCK
+            data = result[at:at + BLOCK]
+            burst, k = divmod(f, e.n)
+            e.frames[f] = DATA_BODY.pack(burst, e.offset + f * BLOCK, len(data), k,
+                                         e.burst_size(burst), data)
 
     def _tx(self, e):
         now = self.clock()
@@ -373,7 +381,7 @@ class BulkLedger:
         elif e.next_frame < e.grant:
             f = e.next_frame
             if f not in e.frames:
-                self._submit(e, "pread", e.handle, e.offset + f * BLOCK, e.length(f),
+                self._submit(e, "pread", e.handle, e.offset + f * BLOCK, self._read_size(e),
                              done=self._read)
                 return
         else:

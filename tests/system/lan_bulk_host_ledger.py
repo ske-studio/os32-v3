@@ -128,6 +128,8 @@ def read_path():
     def offsets():
         return [b.DATA_BODY.unpack(body)[1] for op, _, body in h.sent if op == b.DATA]
     assert offsets() == [10, 1034, 2058]
+    # host_agent.md「一括転送の送り方」: one pread fills the frames of a burst.
+    assert [args[1:] for op, args in h.calls if op == "pread"] == [(10, 4096)], "read per frame"
     def ack(base, received, written, grant):
         return h.rx(b.ACK, 1, b.ACK_BODY.pack(base, received, written, grant, 0, 0))
     assert ack(0, 8, 0, 3) == b.INVALID

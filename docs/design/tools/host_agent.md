@@ -22,7 +22,7 @@ EtherType 0x88B5 のリンクを介してクリップボードや印刷などを
 
 要求番号の飛びは許す。飛行中の別要求には返信せず、次の要求を受理するまで直前の終端を再提示する。RELEASE は要求番号で bulk の終了を開始し、通常の台帳で HOLE を埋めて RELACK を一度だけ返す。転送 ID は通常の台帳に渡さない。
 
-通常要求への返事と NOTIFY を先に送り、tick の最後で bulk を 1 枚送る。worker の完了はパイプで select に知らせる。世代の切替では旧台帳の送信を止め、残った I/O と close を poll して排出する。切断時は旧台帳を retire して転送の fd を閉じるまで排出する。stream の再接続をまたいで worker、HostFS、SFS の sid・seq の再提示用キャッシュ、目録の job と仮想 CD の handle を保持する。終了時に排出してから worker・パイプ・HostFS・仮想 CD を閉じる。
+通常要求への返事と NOTIFY を先に送り、tick の最後で bulk を 1 周に `BULK_TURN_FRAMES` (8) 枚まで送る。窓の残りは次の周で、周の間に受信 (ゲストの ACK) と操作口を見る。読みの本文は 1 回の pread で burst 1 つ (`READ_FRAMES` = 32 枚、32 KiB) を読み、枚に切って持つ。worker を起こすのは OPEN・32 KiB ごとの pread・close の時だけで、1 枚ごとには起こさない (1 枚ごとに起こすと、省電力の復帰の待ちが枚数ぶん積もる)。worker の完了はパイプで select に知らせる。世代の切替では旧台帳の送信を止め、残った I/O と close を poll して排出する。切断時は旧台帳を retire して転送の fd を閉じるまで排出する。stream の再接続をまたいで worker、HostFS、SFS の sid・seq の再提示用キャッシュ、目録の job と仮想 CD の handle を保持する。終了時に排出してから worker・パイプ・HostFS・仮想 CD を閉じる。
 
 ## リンクのセッションと rid 台帳
 
