@@ -153,7 +153,7 @@ host_agent_service.py --config FILE と host_agent.py に --root DIR、--allow-w
 ### 往復の見積り
 
 - 生の SFS は 1 往復。SFS CALL は 3 往復 (REQUEST→ACK / WDATA→ACK+RESPONSE / WINDOW→DATA×最大 3+EOF)。
-- Ra266 の実測は生で 1 往復 平均 1.9 ms。SFS CALL は中継も通り 4〜6 ms の見込み (推測)。8b の後の実測は /cd0 の 4 MiB が 41.0 秒 (1 KiB あたり 10.0 ms、1 回)。往復の数ではなく、RESPONSE の後の WINDOW が次の tick を待っていた (82557 は割り込み型で前景の一巡が回らない)。読み手が WINDOW を自分で出す形に直した (link_wire §5)。直した後の実機の値は未確認。
+- Ra266 の実測は生で 1 往復 平均 1.9 ms。SFS CALL は中継も通り 4〜6 ms の見込み (推測)。ノートの側だけで 1 KiB の CALL は中央 2.1 ms (実測 2026-12-23)。WINDOW は読み手が流れを取った時にその場で出す (link_wire §5)。一巡に任せると、82557 のような割り込み型の NIC では次の tick まで出ず、1 KiB の読みが 10.0 ms になる (実測、4 MiB で 41.0 秒)。
 - **一覧・hsync は受け入れる**: 目録つきの hsync は 260 ファイルで STAT 11・LIST 0・READ 45 (TASK_HSYNC_MANIFEST)。READ は一括転送になり、残りは 0.1 秒以下。
 - **FD のネット CD は 2〜3 倍遅い見込み** (1 KiB ずつ、約 520 → 170〜250 KB/s、推測)。PC-98 だけの変化 (PowerMac は前から SFS CALL)。Ra266 の HDD に /etc/netcd.cfg を一時的に置き、/cd0 の 4 MiB のファイルを lanbench で読む時間を、8b の前後で 1 回ずつ比べる。1.4〜1.6 倍なら各 1 回足す。
 - 悪ければの最小の直しは「WDATA を REQUEST の ACK を待たずに出す」(3 → 2 往復)。8b の後の測定で 1.5 倍を超えたら、次の候補で入れる。

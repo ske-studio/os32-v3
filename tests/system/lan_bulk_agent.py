@@ -128,12 +128,12 @@ def transfer(p, root):
     p.release(5)
     ident = p.open(6, len(data))
     # host_agent.md「一括転送の送り方」: one turn offers the granted frames, not one.
-    if a.bulk.active.future is None:
+    if not any(f[14] == b.DATA for f in p.out.frames):  # the read can finish inside open
+        if a.bulk.active.future is None:
+            a.tick(p.out)
+        a.bulk.active.future.result()
         a.tick(p.out)
-    a.bulk.active.future.result()
-    before = len(p.out.frames)
-    a.tick(p.out)
-    assert sum(f[14] == b.DATA for f in p.out.frames[before:]) == 3, "one frame per turn"
+    assert sum(f[14] == b.DATA for f in p.out.frames) == 3, "one frame per turn"
     frames = [p.take(b.DATA, ident) for _ in range(3)]
     p.send(b.ACK, ident, b.ACK_BODY.pack(1, 2, 0, 3, 0, 0))
     assert p.take(b.DATA, ident) == frames[1]
