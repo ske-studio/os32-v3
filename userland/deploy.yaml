@@ -530,11 +530,11 @@ filesystem:
     # --- LZ4 圧縮/展開コマンド → /bin/ ---
     - host: userland/system/lz4.bin
       guest: /bin/lz4.bin
-      tags: [programs]
+      tags: [base]
     # --- MINIMAL のコマンド (タグ base → CD の MINIMAL = 起動 FD) ---
     # MINIMAL は「起動して、HDD に入れて、壊れたときに直して、残りを取ってこられる」
     # レスキュー兼インストーラ (2026-09-25、ユーザー決定)。ここに挙げるのは直すときに
-    # 中身を見る less / grep / hexdump と設定を直す cfg だけ (install / cdinst / hsync は
+    # 許諾文を展開する lz4 と中身を見る less / grep / hexdump と設定を直す cfg だけ (install / cdinst / hsync は
     # /sbin の行)。more / find / sort / head / tail / wc / tee / touch / sleep / diff / du /
     # cal / man は下の glob (programs = NORMAL) に入る。2HD の起動 FD の空きのため
     # (docs/08_build.md の「起動 FD と MINIMAL」)。
@@ -558,8 +558,8 @@ filesystem:
     - host: lib/microtar/LICENSE
       guest: /sys/licenses/microtar.txt
       tags: [programs]
-    - host: LICENSES/utils.txt
-      guest: /sys/licenses/utils.txt
+    - host: build/out/licenses/utils.lz4
+      guest: /sys/licenses/utils.lz4
       tags: [programs]
     - host: "userland/cmds/*.bin"
       guest: /bin/

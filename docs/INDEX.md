@@ -72,6 +72,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | ext2 formatter の媒体解決と二入口の互換性 | [媒体解決の設計](decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md) |
 | hdprep の対象ドライブの指定 (両機種で `hdprep [DRIVE] [MB]`、拡張 HDD の口) | [HDPREP-DRIVE の設計](decisions/fs/HDPREP_DRIVE_DESIGN.md) |
 | PowerMac の root と部品の検証 | [root_pair.md](design/platform/powermac/root_pair.md) | CRC と rd0 の公開条件 |
+| PowerMac の装置割り込み | [PPC_IRQ_DESIGN.md](decisions/ppc/PPC_IRQ_DESIGN.md) | MPIC と共通 IRQ の境界、装置ごとの導入順 |
 | PowerMac の SQLite 部品化 | [PPC_SQLITE_MODULE_DESIGN.md](decisions/ppc/PPC_SQLITE_MODULE_DESIGN.md) | ビルド、起動と像ごとの収録方針 |
 | PowerPC と PowerMac のハードウェア・規約の事実 | [ppc/README.md](ppc/README.md) | 設計の採用判断は decisions/ppc/、作業の状態は tasks/ppc/ |
 | PowerPC 移植の計画 (案 D、アーキテクチャ分離の 33 件の順と受入) | [tasks/ppc/TASK_PPC_SEP.md](tasks/ppc/TASK_PPC_SEP.md) | 足し方の正典は [../arch/README.md](../arch/README.md) |
@@ -213,6 +214,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | [decisions/sound/SYNTH_OPNA_DESIGN.md](decisions/sound/SYNTH_OPNA_DESIGN.md) | PCM の合成器 (ソフト OPNA、fmgen の移植) の確定設計。 |
 | [decisions/sound/OPNA_MODULE_DESIGN.md](decisions/sound/OPNA_MODULE_DESIGN.md) | ソフト OPNA の合成の核を、最初に開く時に読む部品 (opna.mod) にする確定設計 (M1 本線、M2・S6 PowerPC)。 |
 | [decisions/sound/MUCOM88_PORT_DESIGN.md](decisions/sound/MUCOM88_PORT_DESIGN.md) | MUCOM88 (MML のコンパイラとドライバ) の Rust への移植の確定設計 (CC BY-NC-SA、fmgen と同じ扱い)。 |
+| [命令・アプリと配布一覧の共通化](decisions/APP_AND_PACKAGE_UNIFY_DESIGN.md) | N2 の段階設計。PowerMac の荷物の自動分割から始める。 |
 | [インストール CD の配置とファイル名を両機種で揃える](decisions/INSTALL_CD_LAYOUT_DESIGN.md) | 1 枚の CD に PC98/・PPC/、PowerMac は CD の LOADER.ELF から起動して同じ CD から cdinst、旧い配置は断る (U49 の追記)。 |
 | [decisions/ppc/ARCH_BRINGUP_ORDER.md](decisions/ppc/ARCH_BRINGUP_ORDER.md) | 新アーキテクチャの起動から USER sh までの順と開発用 CLI の扱い。 |
 | [decisions/time/TICK_ARCH_DESIGN.md](decisions/time/TICK_ARCH_DESIGN.md) | 1kHz tick の arch に依らない tick_clock の口 (x86 の PIT・PowerPC の DEC)、PowerPC の B29 の戻し、段の順の確定設計。 |

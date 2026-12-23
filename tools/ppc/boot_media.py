@@ -145,7 +145,9 @@ def make_hybrid(image, cd, *options):
 
 def unified(iso, pc98, ppc):
     sources = {'PC98': sorted(pc98.glob('*.PKG')),
-               'PPC': [ppc / name for name in ('BOOT.PKG', 'LOADER.ELF', 'MINIMAL.PKG', 'MINIMAL2.PKG', 'PPCKERN.ELF')]}
+               'PPC': sorted([*ppc.glob('*.PKG'), ppc/'LOADER.ELF', ppc/'PPCKERN.ELF'])}
+    if not {ppc/'BOOT.PKG', ppc/'MINIMAL.PKG'} <= set(sources['PPC']):
+        raise ValueError('missing PPC BOOT.PKG or MINIMAL.PKG')
     if not sources['PC98']:
         raise ValueError('empty PC98 package set')
     with tempfile.TemporaryDirectory(dir=iso.parent) as temp:

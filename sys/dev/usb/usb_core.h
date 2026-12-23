@@ -92,6 +92,8 @@ struct usb_explore {
     struct usb_ctrl_req *req;
 };
 struct usb_hc_ops {
+    int (*buf_alloc)(struct usb_hc *, u32 size, u32 align, struct usb_dma *);
+    void (*buf_free)(struct usb_hc *, struct usb_dma *);
     int (*start)(struct usb_hc *);
     void (*kill)(struct usb_hc *);
     u32 (*intr_collect)(struct usb_hc *);
@@ -155,6 +157,7 @@ struct usb_dev {
 /* detach begins unsetup and cancels owner control requests. gone only releases
  * upper-layer state; it must not free sc or touch xfers after HC death. */
 struct usb_class {
+    const char *log; /* Optional attach format: bus, dev, fn, addr, iface, rc. */
     int (*match)(struct usb_dev *, struct usb_iface *);
     /* Resumable (§4-4-1 A6): -USB_E_BUSY = still in progress, the core calls
      * attach again on its next explore step (progress lives in sc); 0 = done;
@@ -187,13 +190,19 @@ int usb_ctrl_async(struct usb_dev *, struct usb_iface *owner, const struct usb_s
 void usb_ctrl_cancel_owner(struct usb_dev *, struct usb_iface *owner);
 int usb_hc_register(struct usb_hc *hc); /* Add to usb_service targets (1E/1P -> 1C). */
 void usb_service(void);
-extern const struct usb_class *const usb_classes[]; /* NULL-terminated; defined in 1C. */
+void usb_class_register(const struct usb_class *cls);
+extern const struct usb_class xgip_pad_class;
 extern const struct usb_class hid_kbd_class, hid_mouse_class;
 u8 hid_kbd_sc(u8 usage);
 void usb_class_tick(u32 now_ms);
-int usb_dmamem_init(struct usb_hc *hc);
-int usb_dmamem_alloc(struct usb_hc *hc, u32 size, u32 align, struct usb_dma *out);
-void usb_dmamem_free(struct usb_hc *hc, struct usb_dma *d);
+static inline int usb_dmamem_alloc(struct usb_hc *hc, u32 size, u32 align, struct usb_dma *out)
+{
+    return hc->ops->buf_alloc(hc, size, align, out);
+}
+static inline void usb_dmamem_free(struct usb_hc *hc, struct usb_dma *d)
+{
+    hc->ops->buf_free(hc, d);
+}
 void usb_explore_step(struct usb_hc *hc);
 void usb_free_device_begin(struct usb_dev *);
 int usb_free_device_step(struct usb_dev *);

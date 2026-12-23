@@ -793,7 +793,7 @@ python3 tools/mkpkg.py --list packages/NORMAL.PKG                # 中身の一�
 | パッケージ | 中身 (タグ) | cdinst の選択肢 | 2026-09-25 の実測 |
 |---|---|---|---|
 | `BOOT.PKG` | IPL + ローダ (`type: boot`、セクタへ直接書く。分割しない、無圧縮) | 全部 | 2 本 / 6,376 B |
-| `MINIMAL.PKG` | `core` + `base` — **CUI のレスキュー兼インストーラ** (下)。カーネル、unicode.bin、shell、filetypes、settings.tsv、install / cdinst / hsync、less / grep / hexdump / cfg + 媒体だけの settings.db。FD への収録条件は下の「起動 FD と MINIMAL」 | 1. Minimal 以上 | 13 本 / 861,245 B |
+| `MINIMAL.PKG` | `core` + `base` — **CUI のレスキュー兼インストーラ** (下)。カーネル、unicode.bin、shell、filetypes、settings.tsv、install / cdinst / hsync、less / grep / hexdump / lz4 / cfg + 媒体だけの settings.db。FD への収録条件は下の「起動 FD と MINIMAL」 | 1. Minimal 以上 | 13 本 / 861,245 B |
 | `GUI.PKG` | `gui` — gshell、libos32gui.shlib、shlib を使うアプリ (filer / edit_gui / about)。shlib を使う試験アプリ (gui_demo / gdi_test / v12_api_test …) は `test` のまま DEBUG | 2. Normal 以上 | 5 本 / 430,530 B (2026-09-29、About を `ver` の中身に揃えた後) |
 | `NORMAL.PKG` | `programs` / `docs` / `data` — コマンドとアプリ (sh / more / find / sort / head / tail / wc / tee / touch / sleep / diff / du / cal / man / ime / v86 …)、man ページ、FEP 辞書 (現在は NORMAL2.PKG に `assets/fep.db` を収め、ゲストの `/db/fep_m.db` に置く)。**TTF は入れない** (2026-09-30: 日本語 OpenType は同梱しない、サブセット TTF は廃止) | 2. Normal 以上 | 95 本 / 6,569,090 B (2026-09-30、サブセット TTF 3,348,916 B と MGX 7 本を外した後。外す前は 10,130,774 B) |
 | `DEBUG.PKG` | `test` — 試験バイナリと試験用データ | 3. Full | 62 本 / 1,272,396 B |
@@ -813,7 +813,7 @@ FD が作れなくなった (`mkfat12.py` の「ディスク容量不足」)。
 | カーネル、unicode.bin、shell.bin (組み込みコマンド)、filetypes、settings.tsv / settings.db (FD は profile も) | 起動と設定 |
 | install / cdinst | HDD へ入れる |
 | hsync | 残り (NORMAL 以降) を `/host` から取ってくる。NP21/W は HostDrv、実機は SerialFS 経由で利用できる ([KAPI_SPEC.md v66](KAPI_SPEC.md#シリアル越しの-host-v66)、§8-6 の実機更新手順) |
-| less / grep / hexdump | 壊れたファイルを見る。FD への収録は下の `fd` 定義に従う |
+| less / grep / hexdump / lz4 | 壊れたファイルを見る。FD への収録は下の `fd` 定義に従う |
 | cfg | 設定を直す |
 
 NORMAL へ移した物: more / find / sort / head / tail / wc / tee / touch / sleep /
@@ -878,7 +878,7 @@ FD に旧フォントを手で置いても読まない。**install.bin (FD → H
 FD 上のパスはすべて 8.3 に収まること (mkfat12 は収まらない名前を黙って切り詰めるので、
 mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以外 FD にも入る** — 空きは 2026-09-25 に
 **2HD 359KB / 1221KB、1.44MB 568KB / 1424KB** (MINIMAL をレスキュー兼インストーラに絞った後。
-絞る前は 2HD が数 KB 溢れて作れず、1.44MB は 211KB)。2026-11-08 (アプリの .text を読み取り専用にして末尾をページの境目に揃え、2HD が 54KB に減ったので `fd.exclude` に hexdump.bin を足した後 — ユーザー決定) は **2HD 75KB、1.44MB 266KB** (1.44MB は hexdump を外す前の値)。2026-11-11 に sqlite.mod を除外した後は **2HD 443KB、1.44MB 655KB**。
+絞る前は 2HD が数 KB 溢れて作れず、1.44MB は 211KB)。2026-11-08 (アプリの .text を読み取り専用にして末尾をページの境目に揃え、2HD が 54KB に減ったので `fd.exclude` に hexdump.bin を足した後 — ユーザー決定) は **2HD 75KB、1.44MB 266KB** (1.44MB は hexdump を外す前の値)。2026-11-11 に sqlite.mod を除外した後は **2HD 443KB、1.44MB 655KB**。2026-12-23: 許諾の文を LZ4 にし、lz4 を足し、less・hexdump を戻した後は **2HD 140,288 B、1.44MB 361,984 B**。
 [mkfat12.py](../tools/mkfat12.py) は起動 FD の空きが 64 KiB 未満なら生成を失敗させる。MINIMAL を変更したら `make all` の FD の行 (`クラスタ使用: … 残り …KB`) で残量を確認する。
 以前 FD にだけあった試験用の `/bin/timetest.bin` / `/bin/pcmtest.bin` は外した (DEBUG の
 `/usr/bin/time_test.bin` / `pcm_test.bin`)。撤去前の配布試験では case 7 が

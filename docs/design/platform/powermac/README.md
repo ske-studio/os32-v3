@@ -30,7 +30,7 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
   RAM root の上限は LZ4 圧縮後 1,024 KiB。`gfxdiag`・`lanbench`・`pcm_test`・`pcm_play` は
   `MINIMAL.PKG` で HDD の `/bin` に導入する。`IMAGE=powermac PPC_ROOT_DIAG=1` で組むと
   CD の RAM root にも入る。この場合は root から各 1 本を荷物に収める。
-  HDD 専用の命令 24 本（`build/targets/ppc-powermac.mk` の `PPC_CMD_NAMES`）は `MINIMAL.PKG` から `/bin` に入る。
+  HDD 専用の命令 24 本（`build/targets/ppc-powermac.mk` の `PPC_CMD_NAMES`）は `MINIMAL.PKG` から `/bin` に入る (`lz4` だけは、許諾の文を開くために RAM root にも入る)。
   同じ荷物に `/sys/sfloat.txt`・`/sys/licenses/THIRD_PARTY.md` と `/etc` の `filetypes`・`settings.tsv`・`settings.db` を収める。
   `cd0` は RAM root に使わない (CD の番号がずれる)。
 - OF の `/memory` の `reg` は空の DIMM を大きさ 0 で並べる。像の直後に OF が持つ 32 KiB は 64 KiB までの隙間として窓から外す。

@@ -14,7 +14,7 @@ from tools.mkmod import pair_crc
 from tools.module_schema import HEADER_FIELDS
 
 OUT = Path("build/out")
-TABLE = OUT / "usb/sys/dev/usb/usb_classes.o"
+TABLE = OUT / "usb/sys/dev/usb/usb_class.o"
 
 
 def build(config):
@@ -65,7 +65,7 @@ def verify(config):
         enumeration = ["-I" + str(fixture), "-Isys/arch/x86", "sys/hal/input/pad2_core.c",
                        usb / "usb_enum.c", usb / "usb_cfgparse.c", usb / "usb_xfer.c",
                        usb / "usb_detach.c", usb / "ohci_done.c", usb / "xgip_pad.c"]
-        for name, extra in [("xgip", []), ("xusb", enumeration),
+        for name, extra in [("xgip", ["-Isys/arch/x86", "sys/platform/pc98/usb_module.c"]), ("xusb", enumeration),
                             ("usb_clock", ["-Isys/arch/x86", usb / "usb_service.c", usb / "usb_xfer.c"])]:
             exe = Path(tmp) / name
             subprocess.run([*common, fixture / (name + ".c"), *extra, "-o", exe], check=True)

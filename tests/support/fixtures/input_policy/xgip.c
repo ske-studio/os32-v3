@@ -1,4 +1,22 @@
 #include "sys/dev/usb/xgip_pad.c"
+#include "sys/dev/usb/usb_internal.h"
+#include "sys/platform/pc98/usb_resident.h"
+
+const struct usb_hc_ops ohci_ops;
+int usb_hc_register(struct usb_hc *hc) { return 0; }
+void usb_hc_dead(struct usb_hc *hc, u32 why) {}
+void usb_service(void) {}
+int pc98_usb_resident_start(struct module_handle owner, struct pc98_usb_core *core)
+{
+    int pad = 0, kbd = 0, mouse = 0, hub = 0;
+    for (u32 i = 0; i < USB_CLASS_MAX; ++i) {
+        pad += usb_class_table[i] == &xgip_pad_class;
+        kbd += usb_class_table[i] == &hid_kbd_class;
+        mouse += usb_class_table[i] == &hid_mouse_class;
+        hub += usb_class_table[i] == &usb_hub_class;
+    }
+    return pad == 1 && kbd == 1 && mouse == 1 && hub == 1 ? 0 : -1;
+}
 
 const struct usb_class hid_kbd_class, hid_mouse_class, usb_hub_class;
 
@@ -186,7 +204,7 @@ static void finish(void)
 
 static int stream(struct usb_dev *d, struct usb_iface *f)
 {
-    const struct usb_class *c = usb_classes[0];
+    const struct usb_class *c = &xgip_pad_class;
     const u8 input[] = {0x20,0x00,0x11,0x0e,0x00,0x00,0xff,0x01,0x00,0x02,
                         0x34,0x12,0xfe,0xff,0x01,0x80,0xff,0x7f};
     const u8 hello[32] = {0x02,0x20,0x12,0x1c};
@@ -311,10 +329,8 @@ static int lifecycle(void)
     struct usb_dev d = {.speed = USB_SPEED_FULL, .cfg = cfg, .cfg_len = sizeof(cfg),
                         .ddesc = {[8] = 0x5e,4,0xd1,2}};
     struct usb_iface f = {.num = 2, .class_code = 255, .subclass = 71, .protocol = 208};
-    const struct usb_class *c = usb_classes[0];
-    if (c != &xgip_pad_class || !c->tick || usb_classes[1] != &hid_kbd_class ||
-        usb_classes[2] != &hid_mouse_class || usb_classes[3] != &usb_hub_class ||
-        usb_classes[4]) return 46;
+    const struct usb_class *c = &xgip_pad_class;
+    if (usb_module_init((struct module_handle){0}) || !c->tick) return 46;
     const u16 excluded[] = {0x02ea, 0x0b00, 0x0b05, 0x0b12};
     for (int i = 0; i < 4; ++i) {
         d.ddesc[10] = excluded[i];

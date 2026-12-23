@@ -6,7 +6,7 @@
   "/fonts/shino16.txt": "assets/fonts/JF-Dot-Shinonome16-LICENSE.txt",
   "/sys/shell.bin": "build/out/ppc-user/link-sh/shell.bin",
   "/sys/unicode.bin": "build/out/unicode.bin",
-  "/sys/licenses/newlib.txt": "LICENSES/newlib.txt",
+  "/sys/licenses/newlib.lz4": "build/out/licenses/newlib.lz4",
   "/sys/licenses/corejson.txt": "lib/corejson/LICENSE",
   "/sys/licenses/microtar.txt": "lib/microtar/LICENSE",
   "/sys/licenses/ubase/LICENSE": "lib/ubase/LICENSE",

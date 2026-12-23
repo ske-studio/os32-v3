@@ -4,11 +4,12 @@ import re
 import sys
 import tomllib
 
+import lz4.frame
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.documents import report
-from tests.support.media import main
+from tests.support.media import main, make
 from tests.support.tracked import paths
 
 from tools.ppc.install_packages import LICENSE_FILES
@@ -26,36 +27,53 @@ def owners(text):
             yield match.group().split(" [Files: ", 1)[0].removesuffix("*/").strip()
 
 
+OUT = Path("build/out/licenses")
+NAMES = ("newlib", "rust", "utils", "pc98-drivers", "powermac-bsd")
+
+
+def build(config):
+    make(*(str(OUT / f"{name}.lz4") for name in NAMES))
+
+
 def verify(config):
+    errors = []
+    texts = {}
+    for name in NAMES:
+        host = OUT / f"{name}.lz4"
+        data = lz4.frame.decompress(host.read_bytes())
+        if data != Path(f"LICENSES/{name}.txt").read_bytes():
+            errors.append(f"{host}: 原文と不一致")
+        texts[host] = data.decode(errors="replace")
+
+    def notice(host):
+        return texts[host] if host in texts else host.read_text(errors="replace")
+
     available = set()
     softfloat_years = set()
     pc98_files = {}
     for manifest in ("build/core.yaml", "userland/deploy.yaml"):
         for entry in yaml.safe_load(Path(manifest).read_text())["filesystem"]["files"]:
             host = Path(entry["host"])
-            if (host.parts[0] == "LICENSES" or host.name.startswith(("LICENSE", "COPYING"))) and entry.get("tags"):
+            if (host in texts or host.parts[0] == "LICENSES" or host.name.startswith(("LICENSE", "COPYING"))) and entry.get("tags"):
                 pc98_files[entry["guest"]] = host
-                notices = set(owners(host.read_text(errors="replace")))
+                notices = set(owners(notice(host)))
                 available.update(notices)
                 if host == Path("lib/softfloat/COPYING.txt"):
                     for owner in notices:
                         if "The Regents of the" in owner:
                             softfloat_years.update(re.findall(r"\b20\d{2}\b", owner))
 
-    errors = []
     ppc_available = set()
-    if LICENSE_FILES.get("/sys/licenses/powermac-bsd.txt") != Path("LICENSES/powermac-bsd.txt"):
-        errors.append("PowerMac の配布原文に powermac-bsd.txt がない")
-    for name in ("newlib", "rust"):
-        dest = f"/sys/licenses/{name}.txt"
-        for machine, files in (("PC-98", pc98_files), ("PowerMac", LICENSE_FILES)):
-            if files.get(dest) != Path(f"LICENSES/{name}.txt"):
-                errors.append(f"{machine} の配布原文に {name}.txt がない")
+    for machine, files, names in (("PC-98", pc98_files, NAMES[:-1]),
+                                  ("PowerMac", LICENSE_FILES, ("newlib", "rust", "powermac-bsd"))):
+        for name in names:
+            if files.get(f"/sys/licenses/{name}.lz4") != OUT / f"{name}.lz4":
+                errors.append(f"{machine} の配布原文に {name}.lz4 がない")
     ppc_sources = set(tomllib.loads(Path("tests/registry.config_sources.toml").read_text())
                       ["include_layers"]["powermac"])
     for host in (*LICENSE_FILES.values(), Path("lib/softfloat/COPYING.txt"),
-                 Path("LICENSES/utils.txt"), Path("lib/ubase/LICENSE")):
-        ppc_available.update(owners(host.read_text(errors="replace")))
+                 OUT / "utils.lz4", Path("lib/ubase/LICENSE")):
+        ppc_available.update(owners(notice(host)))
 
     for name in sorted(paths(Path("."))):
         if not name.startswith(("sys/", "lib/", "userland/", "boot/")):
@@ -82,4 +100,4 @@ def verify(config):
 
 
 if __name__ == "__main__":
-    main(lambda config: None, verify)
+    main(build, verify)

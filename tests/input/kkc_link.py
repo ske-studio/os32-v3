@@ -19,7 +19,7 @@ def build(config):
     if config == "pc98":
         make("build/out/fep.mod")
     else:
-        make(*PPC_MAKE, str(PPC / "fep.mod"))
+        make(*PPC_MAKE, str(PPC.parent / "fep.mod"))
 
 
 def lint_rust():

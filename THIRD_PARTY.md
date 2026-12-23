@@ -28,7 +28,7 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 | Rust 標準部品 (core・alloc・compiler_builtins) | nightly-2026-04-29 (rustc 1.97.0-nightly) | core・alloc: MIT OR Apache-2.0 (MIT を選択)、compiler_builtins: MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0) | Rust toolchain から静的リンク | 無改変 | `LICENSES/rust.txt` |
 | FreeBSD jp.pc98.kbd | releng/10.4 d869f4ade283 | 表自体に個別条項なし。kbdtables.h は BSD-3-Clause | `sys/input/keymaps/pc98_jp.c` | OS32 の制御文字などを上書きして表を生成 | 表の出所と許諾の注は `tools/keymap/pc98_s1p_sources.json`。kbdtables.h の条件を付ける (`LICENSES/pc98-drivers.txt`) |
 | NetBSD の HID キーマップ (hidkbdmap.c の KB_US・KB_JP) | NetBSD src trunk 8a12c4d95f03 (2026-11-16 取得) | BSD 2 条項 (The NetBSD Foundation) | `sys/input/keymaps/hid_jp.c` (生成物。生成器 `tools/hid_keymap_import.py`、原本の固定は `tools/keymap/netbsd_wscons_sources.json`) | 表を OS32 の KmEntry の形に展開 (継承の解決・LANG1/2 の追加)。値は NetBSD のまま | 生成物の頭の許諾の文 (`sys/input/keymaps/hid_jp.c`) |
-| NetBSD・FreeBSD・OpenBSD の PowerPC の起動・MMU・例外・Open Firmware・ESCC | 版は各ソースの頭書き | BSD 2・3・4 条項、ISC (OpenBSD のリンカスクリプト) | `sys/arch/ppc/`・`sys/platform/powermac/` の一部 | OS32 の起動とメモリの形に合わせて書き換え | 頭書きの原文を集めた [powermac-bsd.txt](LICENSES/powermac-bsd.txt)、PowerMac の配布では `/sys/licenses/powermac-bsd.txt` |
+| NetBSD・FreeBSD・OpenBSD の PowerPC の起動・MMU・例外・Open Firmware・ESCC | 版は各ソースの頭書き | BSD 2・3・4 条項、ISC (OpenBSD のリンカスクリプト) | `sys/arch/ppc/`・`sys/platform/powermac/` の一部 | OS32 の起動とメモリの形に合わせて書き換え | 頭書きの原文を集めた [powermac-bsd.txt](LICENSES/powermac-bsd.txt)、PowerMac の配布では `/sys/licenses/powermac-bsd.lz4` |
 | IPADIC (MeCab 版 CSV 13 本) | mecab-ipadic 2.7.0-20070801 | IPADIC の配布条件 (NAIST の表示 + ICOT Free Software の条件) | 東雲 16 の先読み一覧の順に使う (`tools/g16/gen_preload16.py`) | CSV は無改変 | `assets/ipadic/COPYING`・`assets/ipadic/README.OS32` |
 | Mozc 連接表・id.def | 2026-12-23 取得 | BSD 3 条項 | `assets/mozc/connection_single_column.txt.xz` と `id.def` から `/db/kkc.con` と辞書の索引情報を生成 | 連接コストを量子化 | `/sys/licenses/mozc/license`・`os32.txt` |
 | Mozc dictionary_oss | 2026-12-23 取得 | BSD 3 条項・IPAdic (NAIST + ICOT)・沖縄辞書 (Public Domain) | `assets/mozc/*.xz` から `/db/fep_m.db` と `/db/kkc.dic` を生成 | コストと旧辞書の収録語で抽出。連接表と `assets/mozc/id.def` もホストで使用 | `assets/mozc/LICENSE`・`assets/mozc/README.OS32`、DB の license と attribution に全文 |
@@ -43,12 +43,16 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 sys・lib・userland・boot のソースの頭書きに Redistribution and use、
 Permission to use, copy または Permission is hereby granted がある場合、
 著作権者の行を収めた原文を PC-98 の core.yaml・userland/deploy.yaml または PowerMac の install_packages.py の配備対象にする。
-PowerMac 固有のソースは `LICENSES/powermac-bsd.txt` に集め、PowerMac の MINIMAL.PKG に同梱する。
+PowerMac 固有のソースは `LICENSES/powermac-bsd.txt` に集め、PowerMac の MINIMAL.PKG に `/sys/licenses/powermac-bsd.lz4` として同梱する。
 
 ドライバ・キーマップ・FatFs・coreJSON の頭書きは
-`/sys/licenses/pc98-drivers.txt` (起動 FD では `/sys/licenses/pc98drv.txt`)、
+`/sys/licenses/pc98-drivers.lz4` (起動 FD では `/sys/licenses/pc98drv.lz4`)、
 両機種で coreJSON と microtar の LICENSE は `/sys/licenses/` の `corejson.txt` と
-`microtar.txt` に置く。両機種で newlib と Rust の原文は `newlib.txt` と `rust.txt` に置く。両機種で SoftFloat は `/sys/sfloat.txt` に置く。
+`microtar.txt` に置く。両機種で newlib・Rust・コマンドの許諾文は `newlib.lz4`・`rust.lz4`・`utils.lz4` に置く。両機種で SoftFloat は `/sys/sfloat.txt` に置く。
+
+`/sys/licenses/` の LZ4 ファイルは、例えば `lz4 d /sys/licenses/newlib.lz4` で画面に表示し、
+`lz4 d /sys/licenses/newlib.lz4 newlib.txt` でファイルに展開できる。
+ファイルにした物は `less newlib.txt` で読む (パイプは 64 KiB までなので、newlib は `| less` につながない)。
 
 microui (rxi、MIT) の移植版は userland/lib/ui とともに除去した。
 

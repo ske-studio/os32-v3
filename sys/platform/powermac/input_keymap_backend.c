@@ -5,6 +5,7 @@
 #include "sys/hal/input/keymap.h"
 #include "sys/hal/input/usb_input.h"
 #include "usb_platform.h"
+#include "sys/dev/usb/usb_core.h"
 
 static int keyboard_ready;
 
@@ -21,6 +22,8 @@ void pm_input_keymap_boot(void)
 
 void pm_usb_boot(u32 tb_hz)
 {
+    usb_class_register(&hid_kbd_class);
+    usb_class_register(&hid_mouse_class);
     pm_usb_platform_init(tb_hz);
     pm_input_keymap_boot();
     int rc_work = input_work_register();

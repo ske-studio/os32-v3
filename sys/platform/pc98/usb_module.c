@@ -20,6 +20,9 @@ int usb_module_init(struct module_handle owner)
         .dead = usb_hc_dead, .service = usb_service
     };
     pc98_usb_module_owner = owner;
+    usb_class_register(&xgip_pad_class);
+    usb_class_register(&hid_kbd_class);
+    usb_class_register(&hid_mouse_class);
     int active = pc98_usb_resident_start(owner, &core);
     return active < 0 ? active : 0;
 }

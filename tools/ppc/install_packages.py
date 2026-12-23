@@ -11,9 +11,9 @@ import lz4.block
 
 
 LICENSE_FILES = {
-    "/sys/licenses/powermac-bsd.txt": Path("LICENSES/powermac-bsd.txt"),
-    "/sys/licenses/rust.txt": Path("LICENSES/rust.txt"),
-    "/sys/licenses/newlib.txt": Path("LICENSES/newlib.txt"),
+    "/sys/licenses/powermac-bsd.lz4": Path("build/out/licenses/powermac-bsd.lz4"),
+    "/sys/licenses/rust.lz4": Path("build/out/licenses/rust.lz4"),
+    "/sys/licenses/newlib.lz4": Path("build/out/licenses/newlib.lz4"),
     "/sys/licenses/corejson.txt": Path("lib/corejson/LICENSE"),
     "/sys/licenses/microtar.txt": Path("lib/microtar/LICENSE"),
 }
@@ -31,7 +31,7 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
     # are translated to offsets in the actual HFS data forks at build time.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from mkmod import Elf
-    from mkpkg import build_pkg, read_kapi_version
+    from mkpkg import build_pkg, read_kapi_version, split_files
     from root_pair import wire
 
     kernel_data = kernel.read_bytes()
@@ -97,7 +97,7 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
                       '/etc/settings.tsv', '/etc/settings.db'), data_files, strict=True))
     files.extend((dest, source) for dest, source in LICENSE_FILES.items() if dest not in actual)
     for path in utilities:
-        dest = '/sys/licenses/' if path.suffix == '.txt' else '/bin/'
+        dest = '/sys/licenses/' if path.suffix == '.lz4' else '/bin/'
         files.append((dest + path.name, path))
     manuals = [('/usr/man/' + page.name, page)
                for page in sorted(Path('docs/manpages').glob('*.1'))
@@ -108,8 +108,11 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
     version = read_kapi_version(str(Path(__file__).resolve().parents[2]))
     (cd/'BOOT.PKG').write_bytes(build_pkg('BOOT', 1, [('/boot/plan.bin', desc),
                                  ('/boot/boot.hfs', volume_path)], False, version))
-    (cd/'MINIMAL.PKG').write_bytes(build_pkg('MINIMAL', 1, files, False, version))
-    (cd/'MINIMAL2.PKG').write_bytes(build_pkg('MINIMAL2', 1, manuals, False, version))
+    names = ['PLAN.BIN', 'BOOT.PKG']
+    for name, part in split_files('MINIMAL', files + manuals):
+        (cd/f'{name}.PKG').write_bytes(build_pkg(name, 1, part, False, version))
+        names.append(f'{name}.PKG')
+    (cd/'packages.list').write_text('\n'.join(names) + '\n')
 
 
 if __name__ == '__main__':
@@ -123,5 +126,10 @@ if __name__ == '__main__':
         installer_packages(volume, root, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag, sys.argv[split + 1:],
                            work, work/'root', Path(sys.argv[2]), map(Path, sys.argv[15:data_start]),
                            map(Path, sys.argv[data_start + 1:split]))
-        for name in ('PLAN.BIN', 'BOOT.PKG', 'MINIMAL.PKG', 'MINIMAL2.PKG'):
+        names = (work/'packages.list').read_text().splitlines()
+        for name in names:
             (work/name).replace(volume.parent/name)
+        for path in volume.parent.glob('MINIMAL*.PKG'):
+            if path.name not in names:
+                path.unlink()
+        (work/'packages.list').replace(volume.parent/'packages.list')

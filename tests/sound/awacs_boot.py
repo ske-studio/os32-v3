@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, PPC_MAKE, main, make
 from tools.module_schema import COMPONENTS, HEADER_FIELDS
 
-MOD = Path("build/out/ppc-powermac/awacs/awacs.mod")
+MOD = Path("build/out/ppc-powermac/awacs.mod")
 
 
 def verify(config):
@@ -32,7 +32,7 @@ def verify(config):
     h = dict(zip(HEADER_FIELDS, struct.unpack_from("<36I", data)))
     off = h["NAMES_OFF"]
     names = data[off:off+h["NAMES_SIZE"]].split(b"\0")
-    imports = json.loads(MOD.with_name("awacs_imports.json").read_text())["imports"]
+    imports = json.loads((MOD.parent / "awacs/awacs_imports.json").read_text())["imports"]
     if (h["ID"] != 16 or h["IMPORT_COUNT"] != 2 or names[:2] != [b"snd2_advance", b"tick_pcm_set"]
             or [(r["symbol"], r["irq"]) for r in imports] != [("snd2_advance", True), ("tick_pcm_set", False)]):
         raise Failure("AWACS imports")

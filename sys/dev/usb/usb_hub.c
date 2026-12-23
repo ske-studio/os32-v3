@@ -136,5 +136,6 @@ static void hub_release(struct usb_dev *d, struct usb_iface *f)
 }
 static void hub_gone(struct usb_dev *d, struct usb_iface *f) { (void)d; (void)f; }
 const struct usb_class usb_hub_class = {
-    hub_match, hub_attach, hub_detach, hub_gone, 0, hub_release
+    .match = hub_match, .attach = hub_attach, .detach = hub_detach,
+    .gone = hub_gone, .release = hub_release
 };

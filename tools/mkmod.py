@@ -18,7 +18,7 @@ import struct
 import sys
 import zlib
 
-from module_schema import CONSTANTS, HEADER_FIELDS, KDEBUG_OPS_NAMES, MODULE_FORMATS, POLICIES
+from module_schema import COMPONENTS, CONSTANTS, HEADER_FIELDS, KDEBUG_OPS_NAMES, MODULE_FORMATS, POLICIES
 
 HEADER_SIZE = CONSTANTS['HEADER_SIZE']
 PAGE_SIZE = CONSTANTS['PAGE_SIZE']
@@ -351,12 +351,19 @@ def main():
     parser.add_argument('--elf', type=Path, required=True)
     parser.add_argument('--metadata', type=Path, required=True)
     parser.add_argument('--vmkernel', type=Path)
-    parser.add_argument('--module-id', type=int, default=CONSTANTS['ID_KDEBUG'])
+    module = parser.add_mutually_exclusive_group()
+    module.add_argument('--module')
+    module.add_argument('--module-id', type=int, default=CONSTANTS['ID_KDEBUG'])
     parser.add_argument('--kapi-abi-gen', type=lambda s: int(s, 0), required=True)
     parser.add_argument('--layout-gen', type=lambda s: int(s, 0), required=True)
     parser.add_argument('-o', '--output', type=Path, required=True)
     parser.add_argument('--target', default='x86-pc98')
     args = parser.parse_args()
+    if args.module is not None:
+        args.module_id = next((row['module_id'] for row in COMPONENTS
+                               if row['path'] == f'/boot/{args.module}.mod'), None)
+        if args.module_id is None:
+            parser.error(f'unknown module: {args.module}')
     if args.target == 'x86-pc98' and not args.vmkernel:
         parser.error('--vmkernel is required for x86-pc98')
     try:

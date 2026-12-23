@@ -1,14 +1,12 @@
-/* VA0 KCG ROM body, shared by the product and T5c-1 size/relocation checks. */
 OUTPUT_FORMAT(elf32-i386)
 OUTPUT_ARCH(i386)
-ENTRY(kcg_module_init)
 SECTIONS
 {
     . = 0;
     .text : { *(.text .text.*) }
     .rodata ALIGN(4) : { *(.rodata .rodata.*) }
     .data ALIGN(4) : {
-        KEEP(*(.data.kcg_import_slots))
+        KEEP(*(.data.*_import_slots))
         *(.data .data.*)
     }
     .bss ALIGN(4) (NOLOAD) : { *(.bss .bss.*) *(COMMON) __module_end = ALIGN(4096); }

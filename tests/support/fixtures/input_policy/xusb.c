@@ -67,12 +67,12 @@ void usbp_mem_free(void *p)
     }
     __builtin_trap();
 }
-int usb_dmamem_alloc(struct usb_hc *h, u32 n, u32 align, struct usb_dma *b)
+static int buf_alloc(struct usb_hc *h, u32 n, u32 align, struct usb_dma *b)
 {
     *b = (struct usb_dma){.size = n, .va = dma};
     return 0;
 }
-void usb_dmamem_free(struct usb_hc *h, struct usb_dma *b) {}
+static void buf_free(struct usb_hc *h, struct usb_dma *b) {}
 void usbp_dma_sync(struct usb_dma *b, u32 off, u32 len, int dir) {}
 void usbp_log(const char *fmt, ...) {}
 u32 usbp_ms(void) { return frame_no; }
@@ -143,7 +143,9 @@ void usb_dev_return(struct usb_dev *d) { bad |= hc.root_child[0] || hc.devices[1
 
 static int enumerate(void)
 {
-    static const struct usb_hc_ops ops = {.frame = frame, .xfer_alloc = alloc,
+    static const struct usb_hc_ops ops = {
+        .buf_alloc = buf_alloc, .buf_free = buf_free,
+        .frame = frame, .xfer_alloc = alloc,
         .xfer_free = release, .xfer_enter = enter, .xfer_close = close_in};
     struct usb_dev d = {.hc = &hc, .speed = USB_SPEED_FULL, .addr = 1};
     struct usb_walk w = {.hc = &hc, .scratch.va = dma};
@@ -228,6 +230,9 @@ static int enumerate(void)
 
 int probe(void)
 {
+    usb_class_register(&xgip_pad_class);
+    usb_class_register(&hid_kbd_class);
+    usb_class_register(&hid_mouse_class);
     for (failure = 5; failure >= 0; --failure) {
         config[16] = failure == 5 ? 2 : 1;
         int rc = enumerate();

@@ -37,17 +37,17 @@ filesystem:
   # ファイルデプロイ定義
   files:
     # BSD notices accompany kernel/module binaries on CD, both FDs and HDD.
-    - host: LICENSES/pc98-drivers.txt
-      guest: /sys/licenses/pc98-drivers.txt
+    - host: build/out/licenses/pc98-drivers.lz4
+      guest: /sys/licenses/pc98-drivers.lz4
       tags: [core]
     - host: lib/corejson/LICENSE
       guest: /sys/licenses/corejson.txt
       tags: [core]
-    - host: LICENSES/newlib.txt
-      guest: /sys/licenses/newlib.txt
+    - host: build/out/licenses/newlib.lz4
+      guest: /sys/licenses/newlib.lz4
       tags: [core]
-    - host: LICENSES/rust.txt
-      guest: /sys/licenses/rust.txt
+    - host: build/out/licenses/rust.lz4
+      guest: /sys/licenses/rust.lz4
       tags: [core]
     - host: lib/softfloat/COPYING.txt
       guest: /sys/sfloat.txt

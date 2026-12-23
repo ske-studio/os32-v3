@@ -51,11 +51,21 @@ int main(void)
         struct options o = {.mode=READ, .save=1, .bytes=1024};
         struct sample file = {0};
         file_trial(&o, &file);
-        /* The read and the save count as transfer. Failed reads are not saved. */
-        unsigned io = fault == NORMAL || fault == PARTIAL_WRITE ? 80 : 40;
+        /* The read and the save count as transfer. Short reads are not saved.
+         * The contents are checked after the save. */
+        unsigned io = fault == SHORT_READ ? 40 : 80;
         if (file.elapsed != 1300 + io || file.check != 100 || file.result != expected[fault]) return 4;
     }
     fault = NORMAL;
+    /* Several reads are followed by one check of all the bytes. */
+    struct options whole = {.mode=READ, .bytes=65536};
+    struct sample file = {0};
+    file_trial(&whole, &file);
+    u8 *all = malloc(65536);
+    pattern(all, 65536);
+    if (file.result || file.bytes != 65536 || file.check != 100 ||
+        file.crc != crc32_core_final(crc32_core_update(initial_crc(), all, 65536))) return 14;
+    free(all);
     if (lanbench_start(&api, "read 65537") || !lb.active) return 5;
     lanbench_step();
     if (!lb.active || lb.bytes != 32768) return 6;

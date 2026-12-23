@@ -11,17 +11,23 @@ static void pci_incomplete(int bridge)
     }
 }
 
-static int pci_property(int node, const char *name, int bridge)
+static int pci_read(int node, const char *name, u8 *buf, int cap)
 {
     cell args[3] = {(cell)node, ppc_ptr_cell(name), 0};
     if (!ofw_call("getproplen", 2, 1, args)) {
         int n = (int)args[2];
         if (n == -1) return -1;
-        if (n >= 0 && n <= (int)sizeof(property) &&
-            ofw_getprop(node, name, property, sizeof(property)) == n) return n;
+        if (n >= 0 && n <= cap &&
+            ofw_getprop(node, name, buf, cap) == n) return n;
     }
-    pci_incomplete(bridge);
     return -2;
+}
+
+static int pci_property(int node, const char *name, int bridge)
+{
+    int n = pci_read(node, name, property, sizeof(property));
+    if (n == -2) pci_incomplete(bridge);
+    return n;
 }
 
 static u32 pci_scalar(int node, const char *name, int bridge, u32 fallback)
@@ -90,6 +96,70 @@ static int pci_cpu_interval(int bus, unsigned ac, unsigned sc, u64 *base, u64 by
     return *base <= U32_MAX && bytes-1 <= U32_MAX-*base;
 }
 
+/* PPC_IRQ_DESIGN §2. Keep the map intact across reads of each parent's
+ * cell counts. Optional routing data never marks PCI capture incomplete. */
+static u8 irq_map[1024];
+
+static u32 irq_cells(int node, const char *name, u32 fallback)
+{
+    int n = pci_read(node, name, property, sizeof(property));
+    if (n == -1) return fallback;
+    return n == 4 ? be32(property) : U32_MAX;
+}
+
+static void pci_irq(int node, int host)
+{
+    u32 pin = irq_cells(node, "interrupts", 0);
+    if (!pin || pin > 4 || info.irq.count == PM_IRQ_ROWS) return;
+
+    u32 bdf = 0;
+    for (unsigned depth = 0; depth < PM_KBOOT_ANCESTORS; depth++) {
+        int parent = ofw_parent(node);
+        if (!parent || parent == -1) return;
+        int n = pci_read(parent, "interrupt-map", irq_map, sizeof(irq_map));
+        if (!depth || n != -1) {
+            if (pci_read(node, "reg", property, sizeof(property)) < 12) return;
+            if (!depth) bdf = be32(property) & 0x00ffff00;
+        }
+        if (n == -1) { node = parent; continue; }
+        if (n <= 0 || n % 4) return;
+        u32 key[4] = {be32(property), be32(property+4), be32(property+8), pin};
+        if (irq_cells(parent, "#interrupt-cells", 0) != 1 ||
+            pci_read(parent, "interrupt-map-mask", property, sizeof(property)) != 16) return;
+        u32 mask[4];
+        for (unsigned i = 0; i < 4; i++) mask[i] = be32(property + 4*i);
+
+        const u8 *row = irq_map;
+        unsigned left = n / 4;
+        while (left >= 5) {
+            int pic = (int)be32(row + 16);
+            unsigned ac = irq_cells(pic, "#address-cells", 0);
+            unsigned ic = irq_cells(pic, "#interrupt-cells", 0);
+            if (ac > left - 5 || !ic || ic > left - 5 - ac) return;
+            unsigned i = 0;
+            while (i < 4 && (key[i] & mask[i]) == (be32(row + 4*i) & mask[i])) i++;
+            if (i == 4) {
+                u32 source = be32(row + 4*(5 + ac));
+                if (source < 0xff)
+                    info.irq.row[info.irq.count++] = (struct pm_irq_row){host, pic, bdf, source};
+                return;
+            }
+            row += 4*(5 + ac + ic);
+            left -= 5 + ac + ic;
+        }
+        return;
+    }
+}
+
+static void pci_irq_finish(void)
+{
+    unsigned kept = 0;
+    for (unsigned i = 0; i < info.irq.count; i++)
+        if (info.irq.row[i].pic == info.mpic.v[0].node)
+            info.irq.row[kept++] = info.irq.row[i];
+    info.irq.count = kept;
+}
+
 static void pci_function(int node, int parent)
 {
     struct pm_pci_capture *c = &info.pci;
@@ -104,6 +174,7 @@ static void pci_function(int node, int parent)
     f->vendor = vendor;
     f->device = device_id;
     f->class_code = pci_scalar(node, "class-code", parent, U32_MAX);
+    if (f->class_code == 0x0c0310) pci_irq(node, c->bridge[c->bridge[parent].host].id);
     int n = pci_property(node, "compatible", parent);
     if (n > 0) {
         if ((unsigned)n > sizeof(f->compatible) || property[n-1]) pci_incomplete(parent);

@@ -122,12 +122,16 @@ def make_values(config, names, root=None, *, make_args=()):
 
 def layer_inventory(config):
     inventory = Inventory(Path.cwd())
+    tables = {"MOD_OWN_GENERATED": "OWN_GENERATED",
+              "MOD_OWN_IMPORT_PROVIDER": "OWN_IMPORT_PROVIDER"}
     if product_target(config)[1] == "powermac":
-        for declaration in make_values(config, ["KB_GENERATED_OWNERS"])["KB_GENERATED_OWNERS"]:
+        tables["KB_GENERATED_OWNERS"] = "OWN_GENERATED"
+    for variable, declarations in make_values(config, list(tables)).items():
+        for declaration in declarations:
             path, *owner = declaration.split("|")
-            existing = inventory.tables["OWN_GENERATED"].setdefault(path, owner)
+            existing = inventory.tables[tables[variable]].setdefault(path, owner)
             if existing != owner:
-                raise Failure(f"{config} conflicting generated owner {path}: {existing} / {owner}")
+                raise Failure(f"{config} conflicting {tables[variable]} {path}: {existing} / {owner}")
     return inventory
 
 

@@ -61,6 +61,22 @@ def distributed(config):
     return product
 
 
+def ppc_pkg_series(folder, base):
+    from mkpkg import read_pkg
+    entries = []
+    path = folder / f"{base}.PKG"
+    index = 1
+    while True:
+        header, part = read_pkg(path)
+        if header["flags"] or len(part) > 128:
+            raise Failure(f"invalid flags or entry count in {path}")
+        entries.extend(part)
+        index += 1
+        path = folder / f"{base}{index}.PKG"
+        if not path.exists():
+            return entries
+
+
 def ppc_hdd_additions(product):
     commands = ("less grep hexdump cfg cal diff du find hclip hdate head lpr lz4 more "
                 "sh sleep sort stat tail tar tee touch wc wget")
@@ -68,9 +84,9 @@ def ppc_hdd_additions(product):
         **{f"/bin/{name}.bin": product / "user" / f"{name}.bin" for name in commands.split()},
         "/sys/sfloat.txt": Path("lib/softfloat/COPYING.txt"),
         "/sys/licenses/THIRD_PARTY.md": Path("THIRD_PARTY.md"),
-        "/sys/licenses/powermac-bsd.txt": Path("LICENSES/powermac-bsd.txt"),
-        "/sys/licenses/rust.txt": Path("LICENSES/rust.txt"),
-        "/sys/licenses/newlib.txt": Path("LICENSES/newlib.txt"),
+        "/sys/licenses/powermac-bsd.lz4": Path("build/out/licenses/powermac-bsd.lz4"),
+        "/sys/licenses/rust.lz4": Path("build/out/licenses/rust.lz4"),
+        "/sys/licenses/newlib.lz4": Path("build/out/licenses/newlib.lz4"),
         "/sys/licenses/corejson.txt": Path("lib/corejson/LICENSE"),
         "/sys/licenses/microtar.txt": Path("lib/microtar/LICENSE"),
         "/etc/filetypes": Path("assets/filetypes"),
@@ -178,8 +194,13 @@ def x86_verify(config):
             raise Failure(f"{iso} root directory mismatch")
         if public:
             ppc = disc / "PPC"
-            members = {"LOADER.ELF", "PPCKERN.ELF", "BOOT.PKG", "MINIMAL.PKG", "MINIMAL2.PKG"}
-            if {p.name for p in ppc.iterdir()} != members:
+            members = {"LOADER.ELF", "PPCKERN.ELF", "BOOT.PKG", "MINIMAL.PKG"}
+            actual = {p.name for p in ppc.iterdir()}
+            index = 2
+            while f"MINIMAL{index}.PKG" in actual:
+                members.add(f"MINIMAL{index}.PKG")
+                index += 1
+            if actual != members:
                 raise Failure("PPC ISO files differ")
             for name in members:
                 require(ppc / name)

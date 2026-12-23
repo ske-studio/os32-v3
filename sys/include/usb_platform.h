@@ -24,7 +24,7 @@ enum { USBP_TO_DEV, USBP_TO_CPU };
  * cache line. Common code must not assume partial-line invalidation works.
  * Platform supplies coherent USB DMA mappings (uncached or hardware snooped),
  * with sync acting only as a barrier. Stage 1 requires such a coherent
- * mapping; non-coherent machines are out of scope (common usb_dmamem carves
+ * mapping; non-coherent machines are out of scope (ohci_dmamem carves
  * fixed 16B blocks). Architecture LE accessors own no cache policy. */
 void usbp_dma_sync(struct usb_dma *d, u32 off, u32 len, int dir);
 void *usbp_mem_alloc(u32 bytes);

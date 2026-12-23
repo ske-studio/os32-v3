@@ -7,7 +7,7 @@ import sys
 import tempfile
 import zlib
 
-from tests.support.media import Failure
+from tests.support.media import Failure, ppc_pkg_series
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -20,8 +20,8 @@ SHLIB_CHILD = "/bin/gxchild.bin"
 GUI_ORIGINAL = "/sys/lib/libos32gui.shlib"
 
 
-def unpack_root(package, root):
-    for name, _, contents in read_pkg(package)[1]:
+def unpack_root(entries, root):
+    for name, _, contents in entries:
         path = Path(name.lstrip("/"))
         if not name.startswith("/") or ".." in path.parts:
             raise Failure(f"invalid root package path {name}")
@@ -56,7 +56,7 @@ def check_partition(image, offset, partition, expected):
 
 
 def pc98_media(root, probes, output, work):
-    unpack_root(ROOT / "packages/MINIMAL.PKG", root)
+    unpack_root(read_pkg(ROOT / "packages/MINIMAL.PKG")[1], root)
     # Use the resident CUI shell so the independent probe is the only GUI client.
     (root / "etc/system.cfg").write_text('{"GUI":0}\n')
     add_file(root, STATIC_PROBE, probes / "static.bin")
@@ -82,7 +82,7 @@ def apm_entry(kind, start, sectors):
 
 def powermac_media(root, probes, output, work):
     hdd = ROOT / "build/out/ppc-powermac/hdd"
-    unpack_root(hdd / "MINIMAL.PKG", root)
+    unpack_root(ppc_pkg_series(hdd, "MINIMAL"), root)
     add_file(root, STATIC_PROBE, probes / "static.bin")
     partition = work / "partition.img"
     root_sectors = 32 * 1024 * 1024 // SECTOR_SIZE

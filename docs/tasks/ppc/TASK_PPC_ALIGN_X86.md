@@ -78,7 +78,7 @@ C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FA
 | 1b | N1b | 済み。/bin/sh.bin の内蔵命令と環境変数の既定値を PC-98 と共通化 | 小 | N1 |
 | 2 | N3 | boot.log、`sfs lan off`・`peer` が効く事、シェルの載せ替えの画面消去と失敗の表示 | 小〜中 | — |
 | 3 | N5 | 起動ロゴを最長 8 秒見せ、キーで飛ばす (ユーザー 2026-12-23「PC-98 と同じ」) | 小 | — |
-| 4 | N2 | 荷物の一覧を core.yaml・deploy.yaml・packages.yaml の 1 つに。Normal・Full の導入、試験の置き場 (/usr/bin)、`make programs`・`sdk`・`deploy` | 中 | N1、nic-split の S4 |
+| 4 | [N2](../../decisions/APP_AND_PACKAGE_UNIFY_DESIGN.md) | C0 荷物の自動分割済み。A3 命令の規則 → A2 出力先 → B1 配布一覧 → B2 root 一覧 → C1 荷物の共通化 (Normal・Full、/usr/bin) → C3 救済 root → C2 導入命令の heap | 中 | N1、nic-split の S4 |
 | 5 | G1・G2 | GUI の起動 (`GUI=1`)、gshell・filer・edit_gui・about・端末・フォント。libos32gui は shlib (ユーザー 2026-12-23「PC-98 と同じ共有」) | 大 | N3・N2 |
 | 6 | N4 | hsync での更新 | 中〜大 | N2、装置の部品 |
 | 7 | N6 | USB の鍵盤のかな入力 | 中 | N1 |
@@ -87,5 +87,6 @@ C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FA
 | 10 | B06・B12・B13・B02 | 残りの 2 重 (実物の照合から) | 中〜大 | G1 |
 | 11 | N9 | 16 MB を超えるメモリ | 大 | 設計の往復 |
 | 12 | N12・ブザー | G4 の実パレットと画面モード、ブザー | 中〜大 | G4 の HDD 起動、音の出口 |
-| 13 | N10・N11 | FAT、装置の割り込みの配送。要ると言えなければ、理由を書いて残す | 中・大 | 装置の部品 |
+| 13 | N10 | FAT。要ると言えなければ、理由を書いて残す | 中 | 装置の部品 |
+| 13 | N11 | [装置の割り込みの配送](../../decisions/ppc/PPC_IRQ_DESIGN.md) は段 1・2 済み (共通 IRQ と MPIC、OF から線の番号の採取。登録 0 本)。次は OHCI、GEM の順。音の DBDMA は、G4 で音が鳴った後の段 | 大 | 装置の部品 |
 | 最後 | 片付け | 旧い kboot-* の像、起動の骨格の共通化 (2026-11-24「実装はしないでね」なので始める前にユーザーに確かめる) | 中〜大 | 全部 |

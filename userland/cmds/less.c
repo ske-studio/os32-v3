@@ -18,7 +18,7 @@
 static KernelAPI *api;
 
 /* 入力バッファ */
-static char buf[65536];
+static char buf[128 * 1024];   /* newlib の許諾の文 (約 77 KB) が全部入る */
 
 /* 行ポインタテーブル */
 #define MAX_LINES 4096
