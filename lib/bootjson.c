@@ -18,12 +18,19 @@ enum boot_kind bootjson_kind(const char *key)
     if (!kstrcmp(key, "SFS_LAN_PEER")) return PEER;
     if (!kstrcmp(key, "LANG")) return LANGUAGE;
     if (!kstrcmp(key, "GFXMODE")) return GFX_MODE;
+    if (!kstrcmp(key, "MON_H")) return MON_HORIZONTAL;
+    if (!kstrcmp(key, "MON_V")) return MON_VERTICAL;
+    if (!kstrcmp(key, "MON_CLK")) return MON_CLOCK;
     return UNKNOWN_KEY;
 }
 
 static bool valid(enum boot_kind kind, const char *s, unsigned n)
 {
     if (kind == UNKNOWN_KEY) return false;
+    if (kind >= MON_HORIZONTAL) {
+        unsigned lo, hi;
+        return !n || bootjson_range(kind,s,n,&lo,&hi);
+    }
     if (kind == GFX_MODE) {
         unsigned w, h, bpp, hz;
         return !n || bootjson_mode(s,n,&w,&h,&bpp,&hz);

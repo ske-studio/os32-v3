@@ -14,7 +14,7 @@ static const char *expected_launch;
 static int answer(void)
 {
     asked++;
-    expected_launch = "/bin/gfxmodes.bin set 16";
+    expected_launch = count == 5 ? "/bin/gfxmodes.bin set 800x600 16 60" : "/bin/gfxmodes.bin set 16";
     result = 0;
     return 'y';
 }
@@ -49,8 +49,8 @@ static void print(u8 attr, const char *fmt, ...)
     if (!strcmp(fmt, "%s%s")) ++options;
     if (!strcmp(fmt, "%s") || !strcmp(fmt, "%s\n")) {
         const char *s = __builtin_va_arg(ap, const char *);
-        notice += !strcmp(s, "GFX が geforce でも GUI が 1 なら自動起動時は pc98") ||
-                  !strcmp(s, "この環境では GFX は表示装置の選択に使われません");
+        notice += !strcmp(s, "With GUI=1, auto-start uses pc98 even with GFX=geforce") ||
+                  !strcmp(s, "GFX does not select the display on this system");
     }
     __builtin_va_end(ap);
 }
@@ -78,6 +78,7 @@ static KernelAPI api = {
     .sys_exit = leave, .sys_switch_shell = change, .kbd_peekkey = peek, .get_tick = tick,
 };
 KernelAPI *g_api = &api;
+KernelAPI *kapi = &api;
 int execute_command(const char *line)
 {
     if (*line == 'M') { ++marker; return 0; }
@@ -143,6 +144,12 @@ int main(void)
         expected_launch = "/bin/gfxmodes.bin test 16";
         CHECK(run(cmd_gfxmode, 3, test, code, 0, 0, 0) && !expected_launch && asked == (code == 10));
     }
+    char *large[] = {"gfxmode", "test", "800x600", "16", "60"};
+    expected_launch = "/bin/gfxmodes.bin test 800x600 16 60";
+    CHECK(run(cmd_gfxmode, 5, large, 10, 0, 0, 0) && !expected_launch && asked == 2);
+    char *range[] = {"gfxmode", "monitor", "30-81", "56-76", "110"};
+    expected_launch = "/bin/gfxmodes.bin monitor 30-81 56-76 110";
+    CHECK(run(cmd_gfxmode, 5, range, 0, 0, 0, 0) && !expected_launch);
     gfx[1] = "bogus";
     CHECK(run(cmd_gfxmode, 2, gfx, 0, 2, 0, 0) && !writes);
     CHECK(run(cmd_gfxmode, 1, gfx, 0, 2, 0, 0) && !writes);

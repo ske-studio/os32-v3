@@ -7,6 +7,7 @@ use std::{cell::RefCell, ffi::c_void, ptr};
 struct Trace {
     reads: usize, sets: usize, switched: bool,
     no_gfx: bool,
+    lang_ja: bool,
     words: Vec<(Vec<u8>, Vec<u8>)>,
     ime_pending: Vec<u8>,
     ime_candidate: Option<Vec<u8>>,
@@ -42,7 +43,14 @@ extern "C" {
 }
 
 unsafe extern "C" fn read_mode(key: *const u8, out: *mut u8, cap: u32) -> i32 {
-    assert_eq!(std::ffi::CStr::from_ptr(key.cast()).to_bytes(), b"GFXMODE");
+    let name = std::ffi::CStr::from_ptr(key.cast()).to_bytes();
+    if name == b"LANG" {
+        if !trace(|t| t.lang_ja) { return 0; }
+        assert!(cap >= 3);
+        ptr::copy_nonoverlapping(b"ja\0".as_ptr(), out, 3);
+        return 1;
+    }
+    assert_eq!(name, b"GFXMODE");
     assert_eq!(cap, 32);
     trace(|t| t.reads += 1);
     let value = b"800x600-16bpp@60\0";
@@ -364,6 +372,26 @@ fn boot_page(st: &mut wm::GuiState) {
             key(st, 0);
         }
         assert!(key(st, 0));
+    }
+    // Cancel、変更を戻して OK、両方向の保存。GFX の候補なしでも選べる。
+    for (ja, flips, exit, expected) in [
+        (false, 1, 0, ""), (false, 2, 0x1c, ""),
+        (false, 1, 0x1c, "ja"), (true, 1, 0x1c, "en"),
+    ] {
+        trace(|t| { t.lang_ja = ja; t.boot_writes.clear(); });
+        boot::load();
+        assert!(modal::open_wm_settings(st, &settings::GuiCfg::NEW));
+        for _ in 0..4 { key(st, 0x3d); }
+        assert_eq!(modal::settings_values().2, 4);
+        for _ in 0..flips { key(st, 0x34); }
+        assert!(key(st, exit));
+        trace(|t| assert!(t.boot_writes.is_empty()));
+        assert_eq!(settings::pending(), !expected.is_empty());
+        settings::consume_boot(st);
+        trace(|t| {
+            if expected.is_empty() { assert!(t.boot_writes.is_empty()); }
+            else { assert_eq!(t.boot_writes, [(b"LANG".to_vec(), expected.as_bytes().to_vec(), 0)]); }
+        });
     }
 }
 

@@ -114,6 +114,17 @@ int main(int argc, char **argv)
     CHECK(bootcfg_update("LANG", "JA", 0) < 0);
     CHECK(bootcfg_update("LANG", "j", 0) < 0);
     CHECK(bootcfg_update("LANG", "jpan", 0) < 0);
+    CHECK(!bootcfg_update("MON_H","30-81",0));
+    CHECK(!bootcfg_update("MON_V","56-76",0));
+    CHECK(!bootcfg_update("MON_CLK","110",0));
+    CHECK(bootcfg_update("MON_H","81-30",0)<0);
+    CHECK(bootcfg_update("MON_H","30",0)<0);
+    CHECK(bootcfg_update("MON_H","a-b",0)<0);
+    CHECK(bootcfg_update("MON_H","14-81",0)<0);
+    CHECK(bootcfg_update("MON_V","39-76",0)<0);
+    CHECK(bootcfg_update("MON_V","56-201",0)<0);
+    CHECK(bootcfg_update("MON_CLK","401",0)<0);
+    CHECK(!bootcfg_update("MON_CLK","",0));
     const char *modes[] = {"1024x768-32bpp@60", "640x480-16bpp", ""};
     for (unsigned i = 0; i < 3; i++) {
         CHECK(!bootcfg_update("GFXMODE", modes[i], 0));

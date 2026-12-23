@@ -25,11 +25,18 @@ def verify_cli(cross):
             ('0 monitor', '* VGA    range unknown: 640x480@60 only\n'
                           '  DVI-I  KH245V  1920x1080  60Hz  30-83kHz  48-76Hz  170MHz  (EDID)\n'
                           '  TV     no EDID\nrc 0 writes 0'),
+            ('0 monitor 30-81 56-76 110', 'range [30-81 56-76 110]'),
+            ('0 monitor 30-81 56-76', 'rc 2 writes 0'),
+            ('0 monitor 30-81 76-56 110', 'rc 2 writes 0'),
+            ('0 monitor none', 'range [  ]'),
+            ('3 monitor 30-81 56-76 110', 'range [30-81 50-70 ]\ngfxmode: monitor range not saved; no range is declared\nrc 1 writes 3'),
+            ('0 test 800x600 16 60', 'selected mode 8'),
             ('0 set 16', 'rc 0 writes 1 key [640x480-16bpp@60]'),
             ('0 set 640x480', 'rc 0 writes 1 key [640x480-8bpp@60]'),
             ('0 set 640x480 32', 'rc 0 writes 1 key [640x480-32bpp]'),
             ('0 set 640x480 16 60', 'rc 0 writes 1 key [640x480-16bpp@60]'),
-            ('0 set 800x600 16', 'rc 1 writes 0'),
+            ('0 set 800x600 16', 'rc 0 writes 1 key [800x600-16bpp@60]'),
+            ('0 set 1024x768 16', 'rc 1 writes 0'),
             ('0 set 640x480 16 75', 'rc 1 writes 0'),
             ('0 set 640x480 24', 'rc 1 writes 0'),
             ('0 set default', 'rc 0 writes 1 key []'),
@@ -38,7 +45,7 @@ def verify_cli(cross):
             ('0 list', '+= 2  640x480  16bit')
         ]:
             out = subprocess.check_output(["qemu-i386", exe, *cmd.split()], text=True, timeout=5)
-            if want not in out or "live 0" not in out or ("rc 1" in out and "saved" in out):
+            if want not in out or "live 0" not in out or ("rc 1" in out and "saved" in out and "not saved" not in out):
                 raise SystemExit(f"FAIL GF user mode {cmd}: {out}")
 
 

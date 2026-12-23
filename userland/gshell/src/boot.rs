@@ -1,5 +1,5 @@
 //! Settings の起動ページ。設定ファイルに触るのは top-level の load / save だけ。
-use crate::msg::m;
+use crate::msg::{m, tr0};
 use super::*;
 use crate::settings::{self, put, put_i32, MSG_MAX};
 use os32api::KernelAPI;
@@ -24,6 +24,7 @@ enum Outcome { None, Saved, Failed(i32) }
 struct State {
     page: Page,
     usable: bool,
+    ja: bool,
     count: u8,
     base: u8,
     cursor: u8,
@@ -32,7 +33,7 @@ struct State {
 
 impl State {
     const NEW: Self = Self {
-        page: Page::Main, usable: false, count: 0, base: UNKNOWN, cursor: 0,
+        page: Page::Main, usable: false, ja: false, count: 0, base: UNKNOWN, cursor: 0,
         outcome: Outcome::None,
     };
 
@@ -41,7 +42,7 @@ impl State {
     }
 
     fn current(&self) -> &'static [u8] {
-        if self.base == UNKNOWN { b"(not set)" } else { option(self.base) }
+        if self.base == UNKNOWN { tr0(m::NOT_SET) } else { option(self.base) }
     }
 }
 
@@ -68,6 +69,8 @@ pub fn load() {
     let b = boot_state();
     *b = State::NEW;
     let mut value = [0; VALUE_CAP];
+    b.ja = unsafe { (os32api::api().bootcfg_get)(b"LANG\0".as_ptr(), value.as_mut_ptr(), VALUE_CAP as u32) } == 1
+        && value.starts_with(b"ja\0");
     let rc = unsafe { bootcfg_read_gfx(os32api::api(), value.as_mut_ptr(), VALUE_CAP as u32) };
     b.usable = rc >= 0;
     let len = value.iter().position(|&c| c == 0).unwrap_or(VALUE_CAP);
@@ -79,6 +82,15 @@ pub fn load() {
         }
         b.count += 1;
     }
+}
+
+pub(super) fn lang_ja() -> bool {
+    boot_state().ja
+}
+
+pub fn save_lang(ja: bool) -> i32 {
+    let value = if ja { b"ja\0" } else { b"en\0" };
+    unsafe { bootcfg_save(os32api::api(), b"LANG\0".as_ptr(), value.as_ptr(), 0) }
 }
 
 pub fn save(st: &mut GuiState, idx: u8) {
@@ -202,13 +214,6 @@ pub(super) fn button_label(i: usize) -> &'static [u8] {
     else { crate::msg::tr0(m::SAVE_MENU) }
 }
 
-const RECOVERY: [&str; 4] = [
-    "映らなくなった時の戻し方:",
-    " 1. インストール FD で起動して mount /hd0/ hd0 ext2",
-    " 2. rm /hd0/etc/system.cfg (起動の設定が全部既定に戻る)",
-    " 3. FD を抜いて HDD から再起動",
-];
-
 pub(super) fn draw(m: &Modal, mono: bool, face: u8) {
     let b = boot_state();
     let line = |row, sel, s: &[u8]| {
@@ -230,14 +235,14 @@ pub(super) fn draw(m: &Modal, mono: bool, face: u8) {
         put(&mut buf, &mut n, b" -> ");
         put(&mut buf, &mut n, option(b.cursor));
         line(0, false, &buf[..n]);
-        line(1, false, "次回の起動から有効です。自動では再起動しません。".as_bytes());
+        line(1, false, tr0(m::BOOT_NEXT));
         line(2, false, note);
-        for (i, s) in RECOVERY.iter().enumerate() {
-            line(i + 3, false, s.as_bytes());
+        for (i, s) in [m::RECOVER_0, m::RECOVER_1, m::RECOVER_2, m::RECOVER_3].into_iter().enumerate() {
+            line(i + 3, false, tr0(s));
         }
         return;
     }
-    put(&mut buf, &mut n, b"Graphics backend : ");
+    put(&mut buf, &mut n, tr0(m::GFX_LABEL));
     put(&mut buf, &mut n, b.current());
     line(0, false, &buf[..n]);
     for i in 0..b.count {
@@ -250,17 +255,16 @@ pub(super) fn draw(m: &Modal, mono: bool, face: u8) {
     n = 0;
     match b.outcome {
         Outcome::Saved => {
-            put(&mut buf, &mut n, b"Graphics backend = ");
-            put(&mut buf, &mut n, b.current());
-            put(&mut buf, &mut n, b" at next boot");
+            use crate::msg::{self, Arg};
+            msg::format(&mut buf, &mut n, m::GFX_NEXT_BOOT, &[Arg::Str(b.current())]);
         }
         Outcome::Failed(rc) => {
-            put(&mut buf, &mut n, b"failed to write /etc/system.cfg (");
+            put(&mut buf, &mut n, tr0(m::BOOT_FAILED));
             put_i32(&mut buf, &mut n, rc);
             put(&mut buf, &mut n, b")");
         }
         Outcome::None if !b.usable => {
-            put(&mut buf, &mut n, b"cannot use /etc/system.cfg (fix it from CUI)");
+            put(&mut buf, &mut n, tr0(m::BOOT_UNUSABLE));
         }
         Outcome::None => {}
     }

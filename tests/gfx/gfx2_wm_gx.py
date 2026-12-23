@@ -8,6 +8,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main, run
+from tools.gen_messages import emit, read_po
 
 
 def verify(config):
@@ -38,11 +39,27 @@ def verify(config):
         run("gcc", "-ffunction-sections", "-D__cdecl=", "-Isdk/include/os32", "-Isdk/include",
             "-Isys/include", "-c", "lib/utf8.c", "-o", out / "utf8.o")
         run("gcc", "-Ilib", "-c", "tests/support/fixtures/gfx2/wm_mode.c", "-o", out / "mode.o")
+        run("gcc", "-ffunction-sections", "-D__cdecl=", "-Isdk/include/os32", "-Isdk/include",
+            "-c", "userland/lib/msg/os32_msg.c", "-o", out / "msg.o")
         exe = out / "gshell-tests"
-        rustc("--test", "--cfg", 'feature="lanstim"', "-O", "-C", f"link-arg={out}/utf8.o", "-C", f"link-arg={out}/mode.o", "--extern", f"os32api={out}/libos32api.rlib",
+        args = ("--test", "--cfg", 'feature="lanstim"', "-O", "-C", f"link-arg={out}/msg.o", "-C", f"link-arg={out}/utf8.o", "-C", f"link-arg={out}/mode.o", "--extern", f"os32api={out}/libos32api.rlib",
               "--extern", f"os32_font={out}/libos32_font.rlib", lib, "-o", exe)
+        rustc(*args)
         result = subprocess.run([exe, "--test-threads=1"], stdout=subprocess.PIPE, text=True)
         if result.returncode or "wm_gx::draw_and_present ... ok" not in result.stdout:
+            raise Failure(result.stdout)
+        print(result.stdout)
+
+        # The host lookup returns the embedded string. Exercise the actual Japanese
+        # catalogue through the same row builder and layout at 640 pixels.
+        ja = read_po(Path("assets/i18n/ja.po"))
+        en = read_po(Path("assets/i18n/en.po"))
+        emit(out, {k: ja[k] if k in ja and ja[k][0] else v for k, v in en.items()}, ja, True)
+        with (shell / "modal.rs").open("a") as f:
+            f.write(Path("tests/support/fixtures/gfx2/settings_ja.rs").read_text())
+        rustc(*args)
+        result = subprocess.run([exe, "--exact", "modal::settings_ja"], stdout=subprocess.PIPE, text=True)
+        if result.returncode or "modal::settings_ja ... ok" not in result.stdout:
             raise Failure(result.stdout)
         print(result.stdout)
 

@@ -6,6 +6,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from tests.support.messages import message_include
 from tests.support.media import Failure, main
 from tools.ops.kernel_includes import include_flags
 
@@ -16,10 +17,11 @@ def verify(config):
         for machine in ("pc98", "powermac"):
             subprocess.run(["cc", "-std=gnu11", "-O2", "-ffreestanding", "-D__cdecl=",
                             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
-                            "-I.", "-Isys/include", "-Isdk/include", "-Isdk/include/os32",
+                            "-I.", message_include(tmp), "-Isys/include", "-Isdk/include", "-Isdk/include/os32",
                             "-Iuserland/lib", "-Isys/platform/" + machine,
                             *(["-DEXPECT_NO_GFX"] if machine == "powermac" else []),
                             "tests/support/fixtures/bootcfg/shell.c", "userland/shell/bootcfg.c",
+                            "userland/lib/msg/os32_msg.c",
                             "-o", exe], check=True)
             rc = subprocess.run([exe]).returncode
             if rc:

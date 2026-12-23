@@ -6,8 +6,8 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.support.media import Failure, main
-from tests.support.product import TARGETS, product_target, build, layer_inventory, private_imports, recipes
+from tests.support.media import Failure, main, make
+from tests.support.product import TARGETS, product_target, flags, build as build_kernel, layer_inventory, private_imports, recipes
 
 
 def target_wrong(config, owner):
@@ -93,6 +93,13 @@ def observe_nasm(source, cpp, intermediate, args):
                 raise OSError("unbalanced NASM include")
     if len(stack) != 1:
         raise OSError("incomplete NASM include trace")
+
+
+def build(config):
+    build_kernel(config)
+    if product_target(config)[1] == "pc98":
+        # The shells are only observed, not built: their generated headers must exist.
+        make(*flags(config), *(f"build/out/gen/i18n/msg_{n}.h" for n in ("common", "sh", "cfg")))
 
 
 def verify(config):

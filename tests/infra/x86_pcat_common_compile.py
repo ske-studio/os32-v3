@@ -41,6 +41,7 @@ HW = "sys/platform/pcat/platform_hwb_addr.h"
 GENERATED = ["sys/include/kapi_call_generated.h", "sys/kern/exec/exec_kapi_init.inc",
              *["sdk/include/os32/os32_" + n + ".h" for n in ("kapi_generated", "kapi_slots", "generations", "unit_stamp")]]
 RESIDENT = "build/out/fep/fep_resident.h"
+MESSAGES = [f"build/out/gen/i18n/msg_{n}.h" for n in ("common", "sh", "cfg")]
 CPU = {"sys/arch/x86/x86_flags.h", "sys/arch/x86/kernel/gdt.h", "sys/arch/x86/kernel/tss.h"}
 
 
@@ -216,7 +217,8 @@ def prepare():
         copy(ROOT, OUT/"compile", n)
     errors = []
     for cmd, files in [(["python3", "sdk/gen_kapi.py", "--target", "x86-pc98"], GENERATED),
-                       (["make", "-j1", "ARCH=x86", "PLATFORM=pc98", RESIDENT], [RESIDENT])]:
+                       (["make", "-j1", "ARCH=x86", "PLATFORM=pc98", RESIDENT], [RESIDENT]),
+                       (["make", "-j1", "ARCH=x86", "PLATFORM=pc98", *MESSAGES], MESSAGES)]:
         for n in files:
             (pc/n).unlink(missing_ok=True)
         if subprocess.run(cmd, cwd=pc, env=ENV).returncode:
@@ -419,8 +421,9 @@ def allowed(cwd, name, resident, option=""):
     check(not rel.startswith("sys/arch/") or rel.startswith("sys/arch/x86/") or rel == "sys/arch/x86",
           "foreign CPU "+name)
     if rel == "build/out" or rel.startswith("build/out/"):
-        check(resident and ((option == "-I" and name == "build/out/fep") or
-                           (not option and rel == RESIDENT)), "product output "+name)
+        check((option == "-I" and name == "build/out/gen/i18n") or (not option and rel in MESSAGES) or
+              resident and ((option == "-I" and name == "build/out/fep") or
+                            (not option and rel == RESIDENT)), "product output "+name)
     return rel
 
 

@@ -18,6 +18,8 @@
 
 #include "os32api.h"
 #include "cfg/libos32cfg.h"
+#include "msg/os32_msg.h"
+#include "msg_cfg.h"
 
 /* ---- 副指令 ---- */
 #define CFG_CMD_NONE    0
@@ -52,6 +54,11 @@ typedef struct {
 static KernelAPI *api;
 /* 出力の取りこぼし (溜め場の溢れ / short write)。終了コードへ持ち上げる。 */
 static int out_err;
+
+static void *msg_alloc(unsigned long bytes)
+{
+    return api->mem_alloc(bytes);
+}
 
 /* --- 純関数 (ホスト TDD が直接呼ぶ) --- */
 static int cfg_cmd_parse(int argc, char **argv, CfgArgs *out);
@@ -89,6 +96,7 @@ int main(int argc, char **argv, KernelAPI *kapi_in)
     int rc;
 
     api = kapi_in;
+    os32_msg_bind("app:cfg", msg_alloc, MSG_CFG_BUF_BYTES);
     out_reset();
     if (cfg_cmd_parse(argc, argv, &a) != 0) {
         usage();
@@ -468,6 +476,17 @@ static int out_num(int v)
     int n = fmt_int(tmp, (int)sizeof(tmp), v);
     if (n < 0) { out_err = 1; return -1; }
     return out_put(tmp, n);
+}
+
+/* Keep the export summary on the same checked output path as other cfg lines. */
+static void export_text(void *ctx, const char *p, unsigned len)
+{
+    out_put(p, len);
+}
+
+static void export_count(void *ctx, const char *spec, char conv, OS32_MsgArg a)
+{
+    out_num((int)a.i);
 }
 
 static int out_unum(u32 v)
@@ -1202,9 +1221,9 @@ static int do_export(const CfgArgs *a)
     }
     api->sys_close(x_fd);
     x_fd = -1;
-    out_str("cfg: exported ");
-    out_num(rows);
-    out_str(" records\n");
+    static const OS32_MsgSink sink = { export_text, export_count };
+    OS32_MsgArg count = { .i = rows };
+    os32_msg_walk(os32_msg(M_EXPORTED), &count, 1, &sink, 0);
     return 0;
 }
 

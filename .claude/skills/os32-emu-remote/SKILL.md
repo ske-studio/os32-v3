@@ -24,12 +24,12 @@ description: NP21/W の受入 (エミュレータの試験) を、別の機械�
 
 ```
 [os32pm → pc98emu] 依頼 <N>: <何の受入か>
-開始: ROLES §0「取り込みの順」の流れ (push と同時に対象の週次専用行、配布物が取れ次第に起動とゲスト項目、CI 完了後に VERIFIED と land_gate)。
+開始: ROLES §0「取り込みの順」の流れ (配布物が取れ次第に毎回の項目、CI 完了後に VERIFIED と land_gate。main に入れた後に手の項目と週次専用の行)。
 版: <枝> <SHA> (restructure-build の run id <id>、最新 attempt <番号>、配布物 os32-<枝>-<SHA7>-a<attempt>)。使い捨ての枠を使う。
 起動 FD だけの場合 (BUILD_INFO が (boot FD)): 候補の FD で起動し、ver だけを実行する。
 配備 (HDD 向け): 配布物の hostdrv.tar.gz を枠の HostDrv に置く → ゲストで hsync --no-backup --fep-off → "copied=0 errors=0" まで hsync → 要れば hsync sys → reset → ver。
       ブート領域 (deploy-kernel 相当) が要る時だけ: 枠の NP21/W を止める → 枠の NHD に配備 → 起動 ([D1] の順)。
-依頼は 2 つに分けて書く: **A 取り込みの条件** (毎回の項目・週次専用の行・land_gate。通り次第 ACCEPTED を返してもらう) と **B 手の項目** (条件にしない。A の後に上から、出た物はすぐ知らせてもらう、U100)。
+依頼は 2 つに分けて書く: **A 取り込みの条件** (毎回の項目 + land_gate。通り次第 ACCEPTED を返してもらう) と **B 入れた後** (手の項目 → 候補が触った週次専用の行。出た物はすぐ知らせてもらう。次の候補の A と重なったら A が先、U100・U101)。
 受入の項目: 1 行に 1 つ。何を打ち・何が出れば合格か (画面の文字・ログの行・数) と期待の出所 (設計の節・U 番号・ユーザーの言葉の日付)。変異や比べる基点があれば書く。
 繰り返す項目 (試験・測定): 内容 / 1 回の単位 / 回数と止める条件 (回数の根拠も) / 時間 (測っていなければ「未確認」) / 何を決めるか (DECISIONS U92)。
 ini の変更が要る項目: os32-emu-config の派生の操作の名前 (例 `ram-8mb`) で書き、原本の sha256 の一致を記録させる。
@@ -42,7 +42,7 @@ ini の変更が要る項目: os32-emu-config の派生の操作の名前 (例 `
 - **ini の変更が要る項目** は、向こうでユーザーの直接の承認が要る (ROLES §6)。依頼を出した返事でユーザーに知らせ、次の定期の確認 (os32-pm-tick) で ListAgents の状態を見る。派生の操作に無い構成は頼まない (os32-emu-config)。
 - **手で試す項目は候補が触った所だけ** (ユーザー 2026-12-17「とりあえず１、２、で」): STOP の 10 回の試しなどは STOP の経路を変えた候補だけに頼み、それ以外は acc.sh の毎回の受入に任せる。前の依頼の項目を引き継いで増やさない。
 - **PowerMac のキーの長押し (繰り返し) は QEMU を `-icount` 無しで起動して数える** (ユーザー 2026-12-17「はい」): `-icount shift=auto` は 7455 の NAP やホストの負荷の間に仮想時間を伸ばし、30ms ごとの繰り返しが前景の配りの前にまとまる (OS の不具合ではない、os32powerpc の調べ・候補 int-1217j)。押し方は QMP input-send-event で down → 1.5 秒 → up、合格の目安は 30 文字以上。pc98emu の台本は `~/art/lp-hold.sh ISO CPU OUTDIR [TRIAL]` (既定は -icount 無し、比べの時だけ MODE=a)。回すのは 7450・7455 を 1 回ずつ (ユーザー 2026-12-18「はい」、-icount auto の比べや 2 回目は回さない)。
-- **QEMU は週次の PowerMac の行を先に回し切り、手で試す PowerMac の項目はその後** (同じ決定): 同時 2 本の枠を手の項目が塞いで週次が待たされたため。
+- **main に入れた後の順は、手の項目 → 候補が触った週次専用の行** (U101): 手の項目は新しい機能の不具合を早く見つけるため先に。QEMU の同時 2 本の枠は、手の項目が空いた所から行に渡す。
 - land_gate を pc98emu で回す時は、依頼の run 番号と成果物名を指定して gh run download で取得し、同じ run の verified-<SHA>-a<n> の札の有無と、配布物の artifact_id・媒体名・sha256・到達点とログを報告する。
 - 文書だけで媒体の無い main の受入では、依頼元で `tools/ci_fetch.sh --sha <SHA> --media-ancestor --dry-run` を使い、表示された媒体 SHA・run・attempt を渡す。PowerMac 像を使う場合は指定 run に対象の像があることも確かめる。
 - **PowerMac の起動の記録も pc98emu に頼む** (ユーザー 2026-12-03「PPCもpc98emuで回せるはずでが。」)。同じ依頼に、選択計画にある `ppc-<image>-<SHA>-a<attempt>` の像 (core は KBOOT READY、powermac は LINK HEAP) を QEMU の 7450 と 7455 で起動する項目を入れ、媒体の sha256・artifact_id・到達点・ログの所在を返させる。PM の手元の QEMU は、pc98emu が使えない時の予備。

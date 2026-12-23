@@ -1,7 +1,31 @@
 #ifndef BOOTJSON_H
 #define BOOTJSON_H
 
-enum boot_kind { UNKNOWN_KEY, FLAG, SECONDS, GFX_NAME, DIAG_NAME, PEER, LANGUAGE, GFX_MODE };
+enum boot_kind { UNKNOWN_KEY, FLAG, SECONDS, GFX_NAME, DIAG_NAME, PEER, LANGUAGE, GFX_MODE,
+                 MON_HORIZONTAL, MON_VERTICAL, MON_CLOCK };
+
+/* JSON slices need not end in NUL. */
+static inline int bootjson_range(enum boot_kind kind, const char *s, unsigned n,
+                                 unsigned *lo, unsigned *hi)
+{
+    unsigned i = 0, v = 0;
+    unsigned min = kind == MON_HORIZONTAL ? 15 : kind == MON_VERTICAL ? 40 : 10;
+    unsigned max = kind == MON_CLOCK ? 400 : 200;
+    for (unsigned part = 0; part < 2; part++) {
+        unsigned start = i;
+        v = 0;
+        while (i < n && s[i] >= '0' && s[i] <= '9') {
+            v = v * 10 + (s[i++] - '0');
+            if (v > max) return 0;
+        }
+        if (v < min || i-start > 3) return 0;
+        if (part || kind == MON_CLOCK) break;
+        if (i == n || s[i++] != '-') return 0;
+        *lo = min = v;
+    }
+    *hi = v;
+    return i == n;
+}
 
 /* Shared by the kernel and USER without linking the JSON editor into USER. */
 inline int bootjson_mode(const char *s, unsigned n, unsigned *w, unsigned *h,

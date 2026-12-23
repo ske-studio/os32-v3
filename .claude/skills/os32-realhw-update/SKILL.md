@@ -68,6 +68,8 @@ OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユー�
 
 ## 2. 結果の受け取り (PM)
 
+- 全部通ったら `tools/ci/tag_version.sh ra266 <日付><記号> <SHA> <説明のファイル>` でタグを付ける (U102)。戻す時の版は、最後の `ra266-` のタグ。
+
 - ver の Commit と Image CRC が依頼した SHA の成果物と一致するか。services が SERVICES_READY か。
 - 起動ログの部品の PAIR と rc。`mem` の leftover・audit_fail が 0 か。
 - **画面はカメラで PM が見る** (ユーザー決定 2026-10-31、[RA266](../../../docs/decisions/realhw/RA266.md) §3-1): `curl http://hight-pc-vj24lfwz1srg:8080/api/frames` の末尾の名前で `/frames/<名前>` を取り、写った・崩れ・真っ黒を判定する。文字の照合はシリアル。

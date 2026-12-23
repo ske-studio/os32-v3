@@ -84,7 +84,16 @@ struct gf4_ctx {
     bool cleanup_pending;
     /* Optional cold-start M preparation, retained after devinit release. */
     bool memory_prepare_attempted; i32 memory_prepare_rc;
+    const struct gfx_monitor_range *declared;
+    u32 declared_routes;
+    bool analog_only[GF4_MODES];
 };
+
+static inline bool gf4_mode_on_route(const struct gf4_ctx *c,u32 i,const struct gf4_route *r)
+{
+    return c->state->mode_connector[i]==r->connector &&
+           (!c->analog_only[i] || r->type==GF4_ANALOG);
+}
 int gf4_modes(struct gf4_ctx *,u8,const struct gf4_mode **,u32 *);
 int gf4_set_mode(struct gf4_ctx *,const struct gf4_route *,u32,const struct gf3_surface *,
                  const u8 *palette,u32 deadline);

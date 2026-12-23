@@ -67,7 +67,7 @@ int gf_v2_enum_conn(void *ctx, u32 conn, GFX2_ConnectorInfo *out)
     struct gf4_ctx *c = ops->ctx;
     if (conn >= c->nroutes || conn >= ROUTE_COUNT) return OS32_ERR_INVAL;
     const struct gf4_route *r = &c->routes[conn];
-    struct gfx_monitor_range *range = &ranges[conn];
+    const struct gfx_monitor_range *range = &ranges[conn];
     struct edid_range *known = &detected[conn];
     if (known->connector != r->connector || known->i2c != r->i2c_index ||
         known->type != r->type || known->head_mask != r->head_mask)
@@ -104,12 +104,16 @@ int gf_v2_enum_conn(void *ctx, u32 conn, GFX2_ConnectorInfo *out)
                 break;
             }
             if (known->blocks && c->data && c->data->edid_range)
-                c->data->edid_range(b, range);
+                c->data->edid_range(b, &ranges[conn]);
         }
     }
     out->edid_blocks = known->blocks;
-    if (known->blocks) {
-        out->range_src = GFX2_RANGE_EDID;
+    if (known->blocks) out->range_src = GFX2_RANGE_EDID;
+    else if (c->declared_routes & (1u << conn)) {
+        out->range_src = GFX2_RANGE_DECLARED;
+        range = c->declared;
+    }
+    if (out->range_src) {
         out->h_min_khz = range->h_min_khz;
         out->h_max_khz = range->h_max_khz;
         out->v_min_hz = range->v_min_hz;
@@ -117,7 +121,7 @@ int gf_v2_enum_conn(void *ctx, u32 conn, GFX2_ConnectorInfo *out)
         out->pixclk_max_khz = range->pixclk_max_khz;
     }
     for (i = 0; i < c->state->nmodes; i++)
-        if (c->state->mode_connector[i] == r->connector) { out->preferred_mode_id = c->state->modes[i].id; break; }
+        if (gf4_mode_on_route(c,i,r)) { out->preferred_mode_id = c->state->modes[i].id; break; }
     return 0;
 }
 
@@ -134,7 +138,7 @@ int gf_v2_enum_mode(void *ctx, u32 head, u32 fmt, u32 index, GFX2_ModeInfo *out)
         if ((u32)m->fmt + 1 != fmt) continue;
         u16 mask = 0;
         for (j = 0; j < c->nroutes && j < GF_V2_CONN_BITS; j++)
-            if (c->routes[j].connector == c->state->mode_connector[i] && (c->routes[j].head_mask & (1u << head)))
+            if (gf4_mode_on_route(c,i,&c->routes[j]) && (c->routes[j].head_mask & (1u << head)))
                 mask |= 1u << j;
         if (!mask || index--) continue;
         if (!m->t.ht || !m->t.vt) return OS32_ERR_INVAL;

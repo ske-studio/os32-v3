@@ -153,7 +153,7 @@ static bool timing_fits(const struct gf4_timing *t,const struct gf4_edid_state *
         (u32)((t->he>>3)-(t->hs>>3))>GF4_HSYNC_MAX ||
         (u32)(t->vt-t->vd)>GF4_VBLANK_MAX || (u32)(t->ve-t->vs)>GF4_VSYNC_MAX ||
         (t->flags & ~(GF4_NEG_H|GF4_NEG_V|GF4_INTERLACE|GF4_DBLSCAN))) return false;
-    if (!e->range_valid) return true;
+    if (!e || !e->range_valid) return true;
     u64 pixels=(u64)t->ht*t->vt, hz=(u64)t->khz*1000U;
     /* Normalized interlace fields scan twice per frame; doublescan scans
      * twice per source row. Recover source vertical refresh for EDID. */
@@ -197,13 +197,13 @@ static bool tv_timing_fits(const struct gf4_timing *t,u32 norm)
     return twice_hz>=pixels*(2U*hz-1U) && twice_hz<pixels*(2U*hz+1U);
 }
 
-static i32 candidate_pll(struct gf4_ctx *c,u8 connector,const struct gf4_mode *m)
+static i32 candidate_pll(struct gf4_ctx *c,u8 connector,const struct gf4_mode *m,bool analog_only)
 {
     struct gfinit_mode_saved saved={0};
     struct gfinit_mode out;
     for (u32 r=0;r<c->nroutes;r++) {
         struct gf4_route route=c->routes[r];
-        if (route.connector!=connector) continue;
+        if (route.connector!=connector || (analog_only && route.type!=GF4_ANALOG)) continue;
         /* max_khz=0 means no encoder-specific ceiling (PM decision). */
         if (route.max_khz && m->t.khz>route.max_khz) continue;
         for (u32 h=0;h<GF4_HEADS;h++) {
@@ -339,7 +339,7 @@ static i32 connector_timings(struct gf4_ctx *c,u8 connector,
  * first surviving timing. Thus earlier connectors retain first claim on
  * surplus capacity without a second DDC probe or heap storage. */
 static i32 mode_append(struct gf4_ctx *c,u8 connector,struct gf4_mode m,
-                      bool required,bool pinned[GF4_MODES],u32 *n,bool *truncated)
+                      bool required,bool analog_only,bool pinned[GF4_MODES],u32 *n,bool *truncated)
 {
     if (*n==GF4_MODES) {
         if (!required) { *truncated=true; return 0; }
@@ -350,6 +350,7 @@ static i32 mode_append(struct gf4_ctx *c,u8 connector,struct gf4_mode m,
         for (u32 i=at;i+1U<*n;i++) {
             c->state->modes[i]=c->state->modes[i+1U];
             c->state->mode_connector[i]=c->state->mode_connector[i+1U];
+            c->analog_only[i]=c->analog_only[i+1U];
             pinned[i]=pinned[i+1U];
         }
         --*n;
@@ -359,6 +360,7 @@ static i32 mode_append(struct gf4_ctx *c,u8 connector,struct gf4_mode m,
     m.id=c->next_mode_id++;
     c->state->modes[*n]=m;
     c->state->mode_connector[*n]=connector;
+    c->analog_only[*n]=analog_only;
     pinned[*n]=required;
     ++*n;
     return 0;
@@ -375,6 +377,7 @@ i32 gf4_detect(struct gf4_ctx *c,u32 dl)
     if (c->accepting || c->changing || c->saved_closed) return GF4_EBUSY;
     for (u32 h=0;h<GF4_HEADS;h++)
         if (c->state->head[h].enabled || c->hold[h].pending) return GF4_EBUSY;
+    c->declared_routes=0;
     c->state->nmodes=0;
     c->state->edid_connector=GF4_CONNECTORS;
     u32 n=0;
@@ -382,9 +385,10 @@ i32 gf4_detect(struct gf4_ctx *c,u32 dl)
     i32 reason=0,rc=0;
     for (u32 connector=0;connector<GF4_CONNECTORS;connector++) {
         bool present=false,tv=false,first=true;
-        u32 tv_norm=0;
+        u32 tv_norm=0,analog=0;
         for (u32 r=0;r<c->nroutes;r++) if (c->routes[r].connector==connector) {
             present=true;
+            if (c->routes[r].type==GF4_ANALOG) analog|=1U<<r;
             if (c->routes[r].type==GF4_TV) {
                 tv=true; tv_norm=c->routes[r].tv_norm;
             }
@@ -393,6 +397,11 @@ i32 gf4_detect(struct gf4_ctx *c,u32 dl)
         struct gf4_edid_state e;
         rc=connector_timings(c,(u8)connector,&e,&reason);
         if (rc) goto fail;
+        bool declared=!tv && analog && !e.base_valid && c->declared && c->data->range_modes;
+        if (declared) {
+            c->data->range_modes(c->declared,&e);
+            c->declared_routes|=analog;
+        }
         if (e.ntiming>GF4_TIMINGS) { rc=GF4_EEDID; goto fail; }
         truncated|=e.truncated;
         if (e.last_rc) reason=e.last_rc;
@@ -406,7 +415,8 @@ i32 gf4_detect(struct gf4_ctx *c,u32 dl)
                 t=&e.timing[next_timing(&e,used,tv)];
             }
             bool fallback=t==&gf4_default_timing;
-            if (tv ? !tv_timing_fits(t,tv_norm) : !fallback && !timing_fits(t,&e)) {
+            bool analog_only=declared && !timing_equal(t,&gf4_default_timing);
+            if (tv ? !tv_timing_fits(t,tv_norm) : !timing_fits(t,fallback ? NULL : &e)) {
                 reject_timing((u8)connector,t,-1,"timing/range",GF4_ERANGE);
                 continue;
             }
@@ -430,14 +440,18 @@ i32 gf4_detect(struct gf4_ctx *c,u32 dl)
                     break;
                 }
                 if (duplicate) continue;
-                rc=candidate_pll(c,(u8)connector,&m);
+                if (!tv && !fallback && n>=GF4_MODES-GF4_DEPTHS) {
+                    truncated=true;
+                    continue;
+                }
+                rc=candidate_pll(c,(u8)connector,&m,analog_only);
                 if (rc) {
                     reject_timing((u8)connector,t,m.fmt,"PLL",rc);
                     if (rc==GF4_EPLL) continue;
                     goto fail;
                 }
                 surviving=true;
-                rc=mode_append(c,(u8)connector,m,first || fallback,pinned,&n,&truncated);
+                rc=mode_append(c,(u8)connector,m,first || fallback,analog_only,pinned,&n,&truncated);
                 if (rc) goto fail;
             }
             if (surviving) first=false;

@@ -6,6 +6,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.input.input_shell_policy import run_shell_probe
+from tests.support.messages import message_include
 from tests.support.media import Failure, main
 from tests.support.product import recipes
 
@@ -39,9 +40,9 @@ def verify(config):
             if rc:
                 raise Failure(f"keyboard diagnostic contract probe {rc}")
 
-    run_shell_probe(config, ["-I.", "-Iuserland/lib",
-                             "-Isys/platform/powermac" if not pc98 else "-Isys/platform/pc98",
-                             fixture / "kbd_diag_shell.c"], "keyboard shell command mismatch")
+        run_shell_probe(config, ["-I.", "-Iuserland/lib", message_include(tmp),
+                                 "-Isys/platform/powermac" if not pc98 else "-Isys/platform/pc98",
+                                 fixture / "kbd_diag_shell.c"], "keyboard shell command mismatch")
 
 
 if __name__ == "__main__":

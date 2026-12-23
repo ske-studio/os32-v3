@@ -1,11 +1,11 @@
 #ifndef PLATFORM_BOOTGFX_H
 #define PLATFORM_BOOTGFX_H
 
-struct bootgfx_option { const char *value, *note; };
+struct bootgfx_option { const char *value; unsigned long note_id; const char *note; };
 static const struct bootgfx_option bootgfx_options[] = {
-    {"auto", 0}, {"pc98", 0}, {"pegc", 0}, {"cirrus", 0},
-    {"geforce", "GFX が geforce でも GUI が 1 なら自動起動時は pc98"}, {"trident", 0}, {0, 0}
+    {"auto", 0, 0}, {"pc98", 0, 0}, {"pegc", 0, 0}, {"cirrus", 0, 0},
+    {"geforce", M_GFX_GEFORCE}, {"trident", 0, 0}, {0, 0, 0}
 };
-#define BOOTGFX_REASON ""
+#define BOOTGFX_REASON 0, ""
 
 #endif

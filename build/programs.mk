@@ -208,9 +208,9 @@ $(PC98PT_USER_OBJ): sys/fs/pc98pt.c sys/fs/pc98pt.h | $(ABI_CONTRACT_ORDER)
 $(BUILD_OUT)/app_sys.ld: sdk/link/app_sys.ld $(LAYOUT_HEADER)
 	$(CC) -E -P -x c -I$(BUILD_OUT) $< -o $@
 
-$(RESIDENT_OUT)/shell.elf: $(BUILD_OUT)/app_sys.ld $(CRT0_RESIDENT_OBJ) $(SHELL_OBJ) $(PCI_DECODE_USER_OBJ) $(PC98PT_USER_OBJ) $(FILER_DRAW_OBJ) $(LIBSAVE_OBJ)
+$(RESIDENT_OUT)/shell.elf: $(BUILD_OUT)/app_sys.ld $(CRT0_RESIDENT_OBJ) $(SHELL_OBJ) $(PCI_DECODE_USER_OBJ) $(PC98PT_USER_OBJ) $(FILER_DRAW_OBJ) $(LIBSAVE_OBJ) $(LIBMSG_OBJ)
 	@mkdir -p $(@D)
-	$(LD) -m elf_i386 -T $(BUILD_OUT)/app_sys.ld -nostdlib --nmagic --gc-sections -L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib -L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0 -o $@ $(CRT0_RESIDENT_OBJ) $(SHELL_OBJ) $(PCI_DECODE_USER_OBJ) $(PC98PT_USER_OBJ) $(LGRP_BEG) $(FILER_DRAW_OBJ) -los32save $(LGRP_END) -lc -lgcc
+	$(LD) -m elf_i386 -T $(BUILD_OUT)/app_sys.ld -nostdlib --nmagic --gc-sections -L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib -L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0 -o $@ $(CRT0_RESIDENT_OBJ) $(SHELL_OBJ) $(PCI_DECODE_USER_OBJ) $(PC98PT_USER_OBJ) $(LGRP_BEG) $(FILER_DRAW_OBJ) -los32save $(LIBMSG_OBJ) $(LGRP_END) -lc -lgcc
 
 # === sh — 同じシェルのソースを CPL=3 の外部アプリとして (票 T9 D1) ===
 # 常駐 shell.bin (app_sys.ld = MEM_SHELL_LOAD_ADDR) の規則は上のまま一切変えない。同じ
@@ -252,8 +252,12 @@ userland/shell/main.o:    userland/shell/sh_exec.inc userland/shell/sh_policy.in
 userland/shell/ui.o $(SH_OBJDIR)/ui.o: userland/lib/input/libos32input_policy.h userland/lib/input/libos32input_prompt.h sys/platform/pc98/platform_input_caps.h
 $(SH_OBJDIR)/main.o:      userland/shell/sh_exec.inc userland/shell/sh_policy.inc userland/lib/input/libos32input_policy.h
 
-userland/sh.elf: sdk/link/app.ld $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(FILER_DRAW_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(LGRP_BEG) $(FILER_DRAW_OBJ) -los32save $(LGRP_END) -lc -lgcc
+include build/messages.mk
+userland/shell/cmd_file.o userland/shell/bootcfg.o $(SH_OBJDIR)/cmd_file.o $(SH_OBJDIR)/bootcfg.o userland/cmds/cfg.o: $(MSG_HEADERS) userland/lib/msg/os32_msg.h
+userland/shell/cmd_file.o userland/shell/bootcfg.o $(SH_OBJDIR)/cmd_file.o $(SH_OBJDIR)/bootcfg.o userland/cmds/cfg.o: private PROGRAM_FLAGS += -Ibuild/out/gen/i18n
+
+userland/sh.elf: sdk/link/app.ld $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(FILER_DRAW_OBJ) $(LIBMSG_OBJ)
+	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(LGRP_BEG) $(FILER_DRAW_OBJ) -los32save $(LIBMSG_OBJ) $(LGRP_END) -lc -lgcc
 
 sh: $(CRT0_OBJ) userland/sh.bin
 
@@ -627,9 +631,9 @@ userland/cmds/v86.elf: userland/cmds/v86.c userland/lib/snd/sndreset.h sdk/link/
 userland/cmds/cfg.o: userland/cmds/cfg.c userland/lib/cfg/libos32cfg.h | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) $(INC_libos32cfg) -c $< -o $@
 
-userland/cmds/cfg.elf: sdk/link/app.ld $(CRT0_OBJ) userland/cmds/cfg.o $(LIBCFG_OBJ)
+userland/cmds/cfg.elf: sdk/link/app.ld $(CRT0_OBJ) userland/cmds/cfg.o $(LIBCFG_OBJ) $(LIBMSG_OBJ)
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/cmds/cfg.o \
-	      $(LGRP_BEG) $(LIBCFG_OBJ) $(LGRP_END) -lc -lgcc
+	      $(LGRP_BEG) $(LIBCFG_OBJ) $(LIBMSG_OBJ) $(LGRP_END) -lc -lgcc
 
 # cfg_bench — 設定レジストリの計測 (票 S5-C、libos32cfg を静的リンク)。明示規則は
 # 既定の tests/%.elf パターンに優先する。
@@ -877,12 +881,12 @@ $(eval $(call DEFINE_RUST_PROGRAM,v12_api_test,userland/diag,))
 $(eval $(call DEFINE_RUST_PROGRAM,t5a_display,userland/diag,))
 programs: t5a_display_rust
 # v1.2 File Manager (C5): Win3.1 風 2 ペイン、SESSION_REQUEST で起動依頼。stub のみ
-$(eval $(call DEFINE_RUST_PROGRAM,filer,userland/system,))
+$(eval $(call DEFINE_RUST_PROGRAM,filer,userland/system,$$(LIBMSG_OBJ)))
 # 票 TASK_EDIT_GUI: テキストエディタの GUI 版 (v1.4 の最後の受入試験)。
 # CUI 版 apps/edit とは別物なので名前を分ける (/usr/bin/edit_gui.bin)。
-$(eval $(call DEFINE_RUST_PROGRAM,edit_gui,userland/system,))
+$(eval $(call DEFINE_RUST_PROGRAM,edit_gui,userland/system,$$(LIBMSG_OBJ)))
 # ROADMAP v1.4 About dialog (/usr/bin/about.bin)。Start → Programs の about.bin から起動する。
-$(eval $(call DEFINE_RUST_PROGRAM,about,userland/system,))
+$(eval $(call DEFINE_RUST_PROGRAM,about,userland/system,$$(LIBMSG_OBJ)))
 $(eval $(call DEFINE_RUST_PROGRAM,gdi_test,userland/diag,$$(GFX2_OBJ),$(if $(KDEBUG_MEASURE_FLAG),--features kdebug-measure)))
 $(eval $(call DEFINE_RUST_PROGRAM,lease_test,userland/diag,))
 $(eval $(call DEFINE_RUST_PROGRAM,gui_bench,userland/diag,))

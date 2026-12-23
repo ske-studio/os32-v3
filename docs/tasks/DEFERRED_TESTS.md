@@ -16,13 +16,13 @@
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 3: USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 6: TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・TRI-320x240-RA266・DEVRES-P1 |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 2: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL |
-| (iii) 実機 PowerMac G4 (7400) | 8: PPC-PCI-MASTER-ABORT・PPC-G4-7400-REAL・PPC-G4-ATA-SETTLE・PPC-LINK-G4・PPC-USB-RH・OS32-TIME-PPC-P6・PPC-PCI-SEPARATE-ROOT・USB-PPC-MASK |
+| (iii) 実機 PowerMac G4 (7400) | 9: PPC-PCI-MASTER-ABORT・PPC-G4-7400-REAL・PPC-G4-ATA-SETTLE・PPC-LINK-G4・PPC-USB-RH・OS32-TIME-PPC-P6・PPC-PCI-SEPARATE-ROOT・USB-PPC-MASK・PPC-SPLASH-G4 |
 | (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す) | 8: E9-1・E11-9・T3C2-GUI・T5A-ACC・GUI-IMETAB-STDIN・B05-INST-AUTH-NEG-1・PPC-NEWLIB-HEAP-RECLAIM・HOSTDRV-ALIAS-SELFCOPY |
 | (iv-b) pc98emu — NP21/W | 29: NOFPU-1・NOFPU-EMU-REST・IMGVIEW-REMOTE-CLOSE・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・T5A2-GUEST・H-7・SYNTH-IL・GUI-TERM-LIVE-FONT・FEP-MISSING-STATUS・SND2-OPNA-EXIT・SND-WSS-TICK-PROBE-SIZE・GFX2-W0-DIRECT-GUEST・GFX2-K0B-STOP-KILL・SURFACE-BUNDLE-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・SHELL-BS-UTF8・T3AB-R1・LZSS-1・PRIO-1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2・WM-DRAG-START-1 |
 | (iv-c) pc98emu — QEMU の PowerMac | 5: PPC-IN2PROB-CUI・HSYNC-SAMESIZE・KAPI-V89-PPC・PPC-USB-LAN・PPC-USB-LAN-RELEASE-DUP |
 | v3 の最終段 — 搭載メモリ量と構成ごと | 2: H-4・GFX-MODES-C480 |
 | 装置・像・道具が揃うのを待つ | 13: PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-BOOT-RH・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・PPC-GUI-TERM-SH-1・H-5・GFX2-FLIP-PUBLIC |
-| その段の前に片付ける | 6: GUI-DIRECT-APPS・PC98-FD-RAMROOT・LAN-BULK-OLD-FD・UTILS-UUDECODE・PPC-MAN-BUILTIN・DF-NOSPC-REST |
+| その段の前に片付ける | 6: GUI-DIRECT-APPS・PC98-FD-RAMROOT・LAN-BULK-OLD-FD・UTILS-UUDECODE・DF-NOSPC-REST・GF-PLL-TOL |
 | 揺れ・検査と道具の側 | 25: PPC-P3OVF-QEMU・PPC-USB-LANQ-DEADLINE・PPC-HWB-CMD-DEADLINE・PPC-ATA-GUEST-DEADLINE・PPC-BOOT-RETRY・FLAKY-PPC-SNDL-EXEC-1・FLAKY-B04-LIFETIME-PPC-MUT-1・FLAKY-PPC-LINK-SESSION-PAR・CI-EARLY-PPC-WEEKLY・CI-WAIT-PPC20・VERIFIED-SYMBOLS-DISK・HEADER-CHECK-NAMES・GSHELL-HOST-TEST・GFX2-D12-FIXTURE-MODEL・GFX2-K1C-P3・GF2-B4-ORACLE・PPC-BUILD-ROOT-ISO・REPRO-1・X-20・SPLASH-PROBE-1・CI-DROP-TRIBURST-1・CI-DROP-CDREAD-1・CI-DROP-GFINIT-1・CI-DROP-GF5-1・FLAKY-GUI-TERM-OPEN |
 
 ## (i) 実機 Ra266 — rshell だけ (像はそのまま)
@@ -115,6 +115,7 @@ FD の差し替えと CD-R 1 枚。
 | OS32-TIME-PPC-P6 | os32.time の PowerMac の PMU・Cuda への時刻の書き込みを G4 実機で確かめる (出所: 確定設計 [OS32_TIME](../decisions/time/OS32_TIME_DESIGN.md) の P6、2026-12-21): 手で合わせる → 再起動して年を含めて続きか → ホストで今の時刻に戻す → もう一度再起動して確かめる | QEMU は合否にしない。書き込みの線 (PMU 0x30・Cuda 0x09) は実機でしか確かめられない | os32powerpc の G4 実機の回 |
 | PPC-PCI-SEPARATE-ROOT | PCI の着地 L・P2・P3 (cd3714e8d) で「別の root の USB は列挙の外、1 度だけ診断」を QEMU で確かめていない — QEMU mac99 の OHCI は GMAC と同じ root (0:13.0) にあり列挙に入る。合成の偽 MMIO の試験だけが裏付け | QEMU では別の root を作れない | G4 実機の受入 (PCI_COMMON_DESIGN の既定ドメイン): G4 の USB の root が GMAC と別なら、列挙に入らず 1 度だけ診断が出ること |
 | USB-PPC-MASK | PowerMac の USB サービス全体の IRQ マスク時間。6b 前（5e8af30c8）の診断像の usb_service() 呼出しだけで QEMU 7450 で最大 2,111 µs、7455 で 1,811 µs（起動を含む） | 入力配送の FG1 移行前からある。後続の機器走査・ログを含む全マスク区間と実機の内訳は未測定 | USB サービスの予算を扱う段で、HC の走査・転送完了・探索のどこで時間を使うか実機で確認 |
+| PPC-SPLASH-G4 | [起動ロゴ段 1](../decisions/ppc/PPC_SPLASH_DESIGN.md#8-受入と試験) A6 | G4 の画面幅と行の長さは異なる。実機での位置と復帰は未確認 | PM が HDD 導入後の起動で絵が中央に出てシェルの文字へ戻ることを確認する。1920×1200 なら左上は (640,400) |
 
 ## (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す)
 
@@ -212,8 +213,8 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/bin/term.bin`)・mem_stat・`
 | PC98-FD-RAMROOT | PC-98 の FD 起動を、PowerMac と共通の読み取り専用の RAM root に替える段 (W6) | 未着手の実装。決まっている事 (2026-11-12) は [platform/powermac の「残り」](../design/platform/powermac/README.md#残り) | やるかはユーザーに聞く。やらないと決まれば行を消す |
 | LAN-BULK-OLD-FD | host_agent を起こし直した時、開いたままの FD が、ALIVE の通知より先に新しいホストを 1 回だけ読み書きし得る。公開する root を替えて起こし直した瞬間に開いていた FD だけが当たる | 段 8b のレビュー (2026-12-22) で持ち越し。一括転送は SFS の sid を送らないので、古い sid で断られない | 一括転送の開始の時に、link の確立で得たホストの世代と FD の世代を照合する設計。直す時は /host のファイルを開いたまま root を替えて起こし直し、次の読みが STALE になる事を見る |
 | UTILS-UUDECODE | 取り込みを後回しにした sbase の uudecode | 既製のユーティリティの一括の取り込み (2026-12-23)。ユーザー決定「ソース本体の書き換えが必要ならそれは後回し」。uudecode は lstat・chmod・umask が無い (10〜20 行) | ユーザーが書き換えを認めた時 |
-| PPC-MAN-BUILTIN | PowerMac の `man ls`・`help cd` など、内蔵命令の説明書 (約 40 本) が配布に無い (PC-98 には有る) | 2026-12-23、man の追加のレビュー。足すと MINIMAL.PKG が 1 つの荷物の上限 128 項目を超える (今 107) | PowerMac の荷物を 2 つに分ける段で説明書を全部入れる |
 | DF-NOSPC-REST | tar・wget・install・cdinst の満杯の時の表示と、GUI の edit の保存失敗で変更の印を残す事 | df の段 (2026-12-23) は転送・tee・hsync まで。edit (apps) は H-7 で保留 | それぞれを次に改修する時に、小さい媒体で確かめる |
+| GF-PLL-TOL | GeForce の 800×600@60 (40,000 kHz)・1280×800@75・1440×900@60 の行が、PLL の許容差 ±0.5% で落ちて出ない (`sys/dev/video/geforce/display/pll_program.c`) | 実機ログ 2026-11-13 の `reject … clock=40000 … reason=PLL`、段 M4 の Opus のレビュー (2026-12-23)。得られるのは約 39.5〜39.75 MHz | 許容差を手本 (nv・nouveau の選び方) と照らして見直す。同じ段で、93 行の枠を端末ごとに分けるか (DVI-I の行が VGA に押されて減る) も決める |
 
 ## 揺れ・検査と道具の側
 

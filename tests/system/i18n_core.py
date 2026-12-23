@@ -13,9 +13,10 @@ def verify(config):
         exe = Path(tmp) / "core"
         subprocess.run(["cc", "-std=gnu11", "-D__cdecl=", "-Isdk/include/os32",
                         "-Isdk/include", "-Iuserland/lib/msg", "userland/lib/msg/os32_msg.c",
-                        "tests/support/fixtures/i18n/core.c", "-o", exe], check=True)
+                        "userland/lib/msg/os32_msg_printf.c", "tests/support/fixtures/i18n/core.c", "-o", exe], check=True)
         for case in ("yes", "english", "none", "alloc", "open", "prepare", "bind", "step", "capacity"):
-            if subprocess.run([exe, case]).returncode:
+            result = subprocess.run([exe, case], stdout=subprocess.PIPE)
+            if result.returncode or result.stdout != (b"002a% abc" if case == "yes" else b""):
                 raise Failure(f"message lookup failed for {case}")
 
 

@@ -223,5 +223,7 @@ GUI が 640×480×256 色以外で動くには、起動時の mode の指定 (gs
 - N5 (D1・D2): gfx2_ge を広げる所に装置の門 (backend_kind) を足す。32 bit の比べは下位 24 bit。D2 の 32 bit は D1 の後 (D2 の 8・16 bit は先でよい)。
 - N6 (M4): GFX= を読むのは kernel_gfx_config.inc。PowerMac の申告の読み込みは使い手が無いので作らない (命令は `this device has fixed modes`)。
 - N7 (M4): rb の印の無い reduced blanking 3 行 (1366×768 の 72 MHz、1600×900、2048×1152) も申告の表から除く。
+- N9 (M4、2026-12-23): 1 つの接続に ANALOG と TMDS の両方がある時 (DVI-I)、**申告で足した行は ANALOG の経路だけ**に付ける (列挙・推奨・設定とも)。既定の 3 行と EDID から来た行は今どおり両方で共有する。TMDS は EDID の範囲だけを使う。
+- N10 (M4): 申告の保存は、全部の引数を検査した後に MON_CLK を消し、MON_H・MON_V を書き、最後に MON_CLK を書く (3 つが揃うまで申告なし、の規則で途中の組は効かない)。途中で書けなければ `monitor range not saved; no range is declared` と出して終了 1。`none` も MON_CLK から消す。KAPI は足さない。
 - N8 (M3): conn_mask 0 の行 (98 標準) は list が必ず通す。clock の上限が未記載の時は口では 0。
 - PM 決定: 段の順は M1 → M2 → M3 → M4、D1 は M1 の後、D2 は D1 の後。M4 の実機は W1 (モニタの型番と配線) の答えの後。

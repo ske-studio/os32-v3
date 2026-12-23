@@ -47,7 +47,8 @@ def verify(config):
         make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
     inputs = Path("build/out/install-inputs")
     originals = [physical / "LOADER.ELF", physical / "PPCKERN.ELF",
-                 product / "hdd/BOOT.PKG", product / "hdd/MINIMAL.PKG"]
+                 product / "hdd/BOOT.PKG", product / "hdd/MINIMAL.PKG",
+                 product / "hdd/MINIMAL2.PKG"]
     if {p.name for p in inputs.iterdir()} != {p.name for p in originals}:
         raise Failure("incorrect install-inputs inventory")
     for original in originals:
@@ -63,7 +64,7 @@ def verify(config):
     disc = link.adapter.image.images["install"]
     link.fs.close()
     members = files(disc)
-    for name in ("BOOT.PKG", "MINIMAL.PKG"):
+    for name in ("BOOT.PKG", "MINIMAL.PKG", "MINIMAL2.PKG"):
         if "/ppc/" + name.lower() not in members:
             raise Failure(f"install alias missing {name}")
     hdd = product / "hdd"
@@ -86,6 +87,7 @@ def verify(config):
         raise Failure("product build ID mismatch")
     print("product build ID", kernel_id.decode())
     expected = {name: digest(extract(root, iso_name)) for name, iso_name in files(root).items()}
+    expected["/boot/splash.osri"] = digest(Path("assets/splash/splash.osri").read_bytes())
     expected["/db/fep_m.db"] = digest((hdd / "FEP.DB").read_bytes())
     _, normal2 = read_pkg(Path("packages/NORMAL2.PKG"))
     pc98 = {path: data for path, _, data in normal2}
@@ -101,18 +103,23 @@ def verify(config):
     for name in utilities + ["man"]:
         expected[f"/bin/{name}.bin"] = digest((product / "user" / (name + ".bin")).read_bytes())
     expected["/sys/licenses/utils.txt"] = digest(Path("LICENSES/utils.txt").read_bytes())
-    for path in [path for path in expected if path.endswith(".bin") and path.split("/")[-2] in ("bin", "sbin")]:
-        page = Path("docs/manpages") / (Path(path).stem + ".1")
-        if page.is_file():
-            expected["/usr/man/" + page.name] = digest(page.read_bytes())
+    manuals = {}
+    for page in sorted(Path("docs/manpages").glob("*.1")):
+        path = "/usr/man/" + page.name
+        if path in expected:
+            expected[path] = digest(page.read_bytes())
+        else:
+            manuals[path] = digest(page.read_bytes())
     boot = {"/boot/plan.bin": digest((hdd / "PLAN.BIN").read_bytes()),
             "/boot/boot.hfs": digest((hdd / "BOOT.HFS").read_bytes())}
-    for name, inventory in [("BOOT", boot), ("MINIMAL", expected)]:
+    for name, inventory in [("BOOT", boot), ("MINIMAL", expected), ("MINIMAL2", manuals)]:
         header, entries = read_pkg(hdd / (name + ".PKG"))
         if name == "MINIMAL" and any(path == "/etc/system.cfg" and body == diagnostic.read_bytes()
                                      for path, _, body in entries):
             raise Failure("diagnostic system.cfg in public MINIMAL.PKG")
         hashes = [(path, digest(body)) for path, _, body in entries if body is not None]
+        if name == "MINIMAL2" and [path for path, _ in hashes] != list(manuals):
+            raise Failure("MINIMAL2.PKG manual list mismatch")
         if header["flags"] or len(hashes) != len(inventory) or dict(hashes) != inventory:
             raise Failure(f"{name}.PKG inventory mismatch")
 

@@ -43,6 +43,10 @@
 extern crate libos32gui;
 extern crate os32api;
 
+#[path = "../../msg.rs"]
+mod msg;
+use msg::{m, tr};
+
 pub mod doc;
 
 use doc::{Doc, VRow};
@@ -62,6 +66,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
     if libos32gui::init(api).is_err() {
         return -1;
     }
+    msg::init();
     let mut app = match Editor::build() {
         Ok(a) => a,
         Err(e) => return e.code(),
@@ -158,19 +163,19 @@ struct Editor {
 
 impl Editor {
     fn build() -> libos32gui::GuiResult<Editor> {
-        let spec = WindowSpec::new(b"Edit", Rect::new(WIN_X, WIN_Y, WIN_W, WIN_H));
+        let spec = WindowSpec::new(tr(m::EDIT), Rect::new(WIN_X, WIN_Y, WIN_W, WIN_H));
         let win = Window::create(&spec)?;
 
         let root = widget::column(ROOT_PAD, ROOT_GAP)?;
         let bar = widget::row(0, ROOT_GAP)?;
         widget::add(root, bar, SizeSpec::Fixed(BAR_H))?;
 
-        let b_open = widget::button(b"Open")?;
-        let b_save = widget::button(b"Save")?;
-        let b_copy = widget::button(b"Copy")?;
-        let b_paste = widget::button(b"Paste")?;
-        let b_print = widget::button(b"Print")?;
-        let b_quit = widget::button(b"Quit")?;
+        let b_open = widget::button(tr(m::OPEN))?;
+        let b_save = widget::button(tr(m::SAVE))?;
+        let b_copy = widget::button(tr(m::COPY))?;
+        let b_paste = widget::button(tr(m::PASTE))?;
+        let b_print = widget::button(tr(m::PRINT))?;
+        let b_quit = widget::button(tr(m::QUIT))?;
         widget::add(bar, b_open, SizeSpec::Fixed(BTN_W))?;
         widget::add(bar, b_save, SizeSpec::Fixed(BTN_W))?;
         widget::add(bar, b_copy, SizeSpec::Fixed(BTN_W))?;
@@ -339,7 +344,7 @@ impl Editor {
             n += 2;
         }
         if trunc != 0 {
-            let m = b" (truncated)";
+            let m = tr(m::TRUNCATED);
             let mut i = 0usize;
             while i < m.len() && n < tail.len() {
                 tail[n] = m[i];
@@ -349,7 +354,7 @@ impl Editor {
         }
         let path = self.path;
         let plen = self.path_len;
-        let name: &[u8] = if plen == 0 { b"(no name)" } else { &path[..plen] };
+        let name: &[u8] = if plen == 0 { tr(m::UNTITLED) } else { &path[..plen] };
         let mut line = [0u8; STATUS_CAP];
         let mut k = 0usize;
         let mut i = 0usize;
@@ -401,13 +406,13 @@ impl Editor {
             self.path[0] = 0;
             doc().reset();
             self.top = 0;
-            self.set_status(b"open failed: ", p);
+            self.set_status(tr(m::OPEN_FAILED), p);
             return;
         }
         self.top = 0;
         if doc().truncated != 0 {
             /* [V4]: 捨てたことを黙らない。 */
-            self.message(b"File too large. Only part of it is loaded; do not save over it.");
+            self.message(tr(m::TOO_LARGE));
         }
         /* 次に開くときのために覚える (設定レジストリ、票 §4)。 */
         let path = self.path;
@@ -426,14 +431,14 @@ impl Editor {
         if r < 0 {
             let mut num = [0u8; 12];
             let n = fmt_i32(r, &mut num);
-            self.set_status(b"save failed, error ", &num[..n]);
-            self.message(b"Could not save. See the status line for the error number.");
+            self.set_status(tr(m::SAVE_FAILED), &num[..n]);
+            self.message(tr(m::SAVE_ERROR));
             return;
         }
         doc().dirty = false;
         let mut num = [0u8; 12];
         let n = fmt_i32(r, &mut num);
-        self.set_status(b"saved, bytes ", &num[..n]);
+        self.set_status(tr(m::SAVED), &num[..n]);
         let plen = self.path_len;
         let _ = cfg::set_text(CFG_SCOPE, CFG_LAST_PATH, &path[..plen]);
         if self.closing {
@@ -443,7 +448,7 @@ impl Editor {
     }
 
     fn ask_save_as(&mut self) {
-        if let Ok(id) = modal::input_open(self.win_id(), b"Save as (full path)") {
+        if let Ok(id) = modal::input_open(self.win_id(), tr(m::SAVE_AS)) {
             self.pending = PEND_SAVE_AS;
             self.dialog = id;
         }
@@ -462,7 +467,7 @@ impl Editor {
         if let Ok(id) = modal::modal_open(
             self.win_id(),
             GUI_MODAL_YES_NO,
-            b"The text has changed. Save it before closing?",
+            tr(m::SAVE_CHANGES),
         ) {
             self.pending = PEND_CLOSE_CONFIRM;
             self.dialog = id;
@@ -478,7 +483,7 @@ impl Editor {
         let d = doc();
         let line = d.line(d.cy);
         if line.is_empty() {
-            self.set_status(b"copy: empty line", b"");
+            self.set_status(tr(m::EMPTY_LINE), b"");
             return;
         }
         let n = if line.len() > CLIP_CAP { CLIP_CAP } else { line.len() };
@@ -488,9 +493,9 @@ impl Editor {
         if r < 0 {
             let mut num = [0u8; 12];
             let k = fmt_i32(r, &mut num);
-            self.set_status(b"copy failed, error ", &num[..k]);
+            self.set_status(tr(m::COPY_FAILED), &num[..k]);
         } else {
-            self.set_status(b"copied to host clipboard", b"");
+            self.set_status(tr(m::COPIED), b"");
         }
     }
 
@@ -500,20 +505,20 @@ impl Editor {
         match host::clip_get(&mut buf) {
             Ok((written, _total)) => {
                 if written == 0 {
-                    self.set_status(b"paste: clipboard is empty", b"");
+                    self.set_status(tr(m::EMPTY_CLIPBOARD), b"");
                     return;
                 }
                 if !doc().insert(&buf[..written]) {
-                    self.set_status(b"paste: the line is full", b"");
+                    self.set_status(tr(m::PASTE_FULL), b"");
                     return;
                 }
                 self.refresh();
-                self.set_status(b"pasted", b"");
+                self.set_status(tr(m::PASTED), b"");
             }
             Err(e) => {
                 let mut num = [0u8; 12];
                 let k = fmt_i32(e.code(), &mut num);
-                self.set_status(b"paste failed, error ", &num[..k]);
+                self.set_status(tr(m::PASTE_FAILED), &num[..k]);
             }
         }
     }
@@ -524,11 +529,11 @@ impl Editor {
     /// 「印刷したつもりで古いものが出る」ほうが害が大きい ([V4])。
     fn print_now(&mut self) {
         if self.path_len == 0 {
-            self.set_status(b"print: save the file first", b"");
+            self.set_status(tr(m::SAVE_FIRST), b"");
             return;
         }
         if doc().dirty {
-            self.set_status(b"print: unsaved changes, save first", b"");
+            self.set_status(tr(m::UNSAVED), b"");
             return;
         }
         let path = self.path;
@@ -544,18 +549,18 @@ impl Editor {
         if r < 0 {
             let mut num = [0u8; 12];
             let k = fmt_i32(r, &mut num);
-            self.set_status(b"print failed, error ", &num[..k]);
+            self.set_status(tr(m::PRINT_FAILED), &num[..k]);
             return;
         }
         if svc != 0 {
             let mut num = [0u8; 12];
             let k = fmt_i32(svc as i32, &mut num);
-            self.set_status(b"print rejected by host, status ", &num[..k]);
+            self.set_status(tr(m::PRINT_REJECTED), &num[..k]);
             return;
         }
         let mut num = [0u8; 12];
         let k = fmt_i32(pages as i32, &mut num);
-        self.set_status(b"printed, pages ", &num[..k]);
+        self.set_status(tr(m::PRINTED), &num[..k]);
     }
 
     /* ------------------------------------------------------------ */
@@ -639,7 +644,7 @@ fn fmt_i32(v: i32, out: &mut [u8; 12]) -> usize {
 impl App for Editor {
     fn on_click(&mut self, ui: &mut Ui, w: WidgetId) {
         if w == self.b_open {
-            if let Ok(id) = modal::file_open(self.win_id(), b"Open file") {
+            if let Ok(id) = modal::file_open(self.win_id(), tr(m::OPEN_FILE)) {
                 self.pending = PEND_OPEN;
                 self.dialog = id;
             }
@@ -675,7 +680,7 @@ impl App for Editor {
             return;
         }
         if !doc().insert(&buf[..n]) {
-            self.set_status(b"the line is full", b"");
+            self.set_status(tr(m::LINE_FULL), b"");
             return;
         }
         self.refresh();

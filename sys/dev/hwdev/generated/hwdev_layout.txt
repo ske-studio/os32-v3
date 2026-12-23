@@ -562,7 +562,7 @@ offset	GFX_Surface.planes	12
 member_size	GFX_Surface.planes	16
 offset	GFX_Surface.w	0
 member_size	GFX_Surface.w	4
-size	GeforceModuleContext	48
+size	GeforceModuleContext	52
 align	GeforceModuleContext	4
 offset	GeforceModuleContext.accel_out	24
 member_size	GeforceModuleContext.accel_out	4
@@ -570,6 +570,8 @@ offset	GeforceModuleContext.backend	0
 member_size	GeforceModuleContext.backend	4
 offset	GeforceModuleContext.counters	4
 member_size	GeforceModuleContext.counters	4
+offset	GeforceModuleContext.declared	48
+member_size	GeforceModuleContext.declared	4
 offset	GeforceModuleContext.display_out	32
 member_size	GeforceModuleContext.display_out	4
 offset	GeforceModuleContext.display_restore_out	40
@@ -3218,12 +3220,14 @@ offset	struct gf3_test_ops.unmap	44
 member_size	struct gf3_test_ops.unmap	4
 offset	struct gf3_test_ops.upload	24
 member_size	struct gf3_test_ops.upload	4
-size	struct gf4_ctx	6788
+size	struct gf4_ctx	6892
 align	struct gf4_ctx	4
 offset	struct gf4_ctx.accel	4
 member_size	struct gf4_ctx.accel	4
 offset	struct gf4_ctx.accepting	41
 member_size	struct gf4_ctx.accepting	1
+offset	struct gf4_ctx.analog_only	6796
+member_size	struct gf4_ctx.analog_only	96
 offset	struct gf4_ctx.ch	0
 member_size	struct gf4_ctx.ch	4
 offset	struct gf4_ctx.changing	742
@@ -3242,6 +3246,10 @@ offset	struct gf4_ctx.dcb	852
 member_size	struct gf4_ctx.dcb	748
 offset	struct gf4_ctx.deadline	32
 member_size	struct gf4_ctx.deadline	4
+offset	struct gf4_ctx.declared	6788
+member_size	struct gf4_ctx.declared	4
+offset	struct gf4_ctx.declared_routes	6792
+member_size	struct gf4_ctx.declared_routes	4
 offset	struct gf4_ctx.diagnostic_saved	1600
 member_size	struct gf4_ctx.diagnostic_saved	4
 offset	struct gf4_ctx.epoch	28
@@ -3312,12 +3320,14 @@ offset	struct gf4_cursor.pitch	8
 member_size	struct gf4_cursor.pitch	4
 offset	struct gf4_cursor.w	12
 member_size	struct gf4_cursor.w	4
-size	struct gf4_data_ops	24
+size	struct gf4_data_ops	28
 align	struct gf4_data_ops	4
 offset	struct gf4_data_ops.edid_modes	8
 member_size	struct gf4_data_ops.edid_modes	4
 offset	struct gf4_data_ops.edid_range	20
 member_size	struct gf4_data_ops.edid_range	4
+offset	struct gf4_data_ops.range_modes	24
+member_size	struct gf4_data_ops.range_modes	4
 offset	struct gf4_data_ops.size	4
 member_size	struct gf4_data_ops.size	4
 offset	struct gf4_data_ops.tv_modes	16

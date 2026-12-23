@@ -23,7 +23,7 @@ static void runtime_kprintf(u8 attr, const char *fmt, ...)
     va_start(args, fmt);
     vsnprintf(text, (size_t)size + 1, fmt, args);
     va_end(args);
-    for (int i = 0; i < size; ++i) runtime_api.shell_putchar(text[i], attr);
+    runtime_api.shell_print_utf8(text, attr);
     free(text);
 }
 

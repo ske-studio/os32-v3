@@ -70,7 +70,8 @@ def arguments(text, translated):
             pos += 2
             continue
         match = SPEC.match(text, pos)
-        if not match or (match[1] and not translated):
+        # The walker's 32-byte spec includes '%' and the terminating NUL.
+        if not match or (match[1] and not translated) or len(match[0]) > (33 if match[1] else 31):
             raise ValueError(f'bad format {text}')
         args.append(match.groups())
         pos = match.end()
@@ -144,7 +145,9 @@ def emit(out, en, ja, rust):
                 if scope != 'common' and ('common', key) in en:
                     lines.append(f'#undef M_{ident}')
                 lines.append(f'#define M_{ident} 0x{number(key):08X}UL, {literal}')
-            if all(t in ('s', 'd', 'u') for _, t in arguments(source, False)):
+            if all(re.fullmatch(r'%(?:[1-9]\$)?[sdu]', match[0])
+                   for text in (source, ja.get(pair if own else ('common', key), ('', {}))[0])
+                   for match in SPEC.finditer(text.replace('%%', ''))):
                 rs.append(f'pub const {ident}: Msg = Msg({number(key)}, concat!({literal}, "\\0").as_bytes());')
         (out / f'msg_{name}.h').write_text('\n'.join(lines) + '\n')
         if rust:

@@ -252,18 +252,50 @@ static int save(const GFX2_ModeInfo *m)
     return !!rc;
 }
 
+static int save_monitor(int clear, char **argv)
+{
+    int rc = api->bootcfg_update("MON_CLK","",0);
+    if (rc) {
+        printf("gfxmode: could not clear monitor clock (%d)\n",rc);
+        return 1;
+    }
+    if (api->bootcfg_update("MON_H",clear ? "" : argv[2],0) ||
+        api->bootcfg_update("MON_V",clear ? "" : argv[3],0) ||
+        (!clear && api->bootcfg_update("MON_CLK",argv[4],0))) {
+        printf("gfxmode: monitor range not saved; no range is declared\n");
+        return 1;
+    }
+    printf("gfxmode: monitor range %s (from next boot)\n",clear ? "cleared" : "saved");
+    for (int i = 0; i < noutputs; i++)
+        if (outputs[i].conn.range_src == GFX2_RANGE_DEVICE) {
+            printf("this device has fixed modes\n");
+            break;
+        }
+    return 0;
+}
+
+static int valid_monitor(char **argv)
+{
+    unsigned lo, hi;
+    return bootjson_range(MON_HORIZONTAL,argv[2],strlen(argv[2]),&lo,&hi) &&
+           bootjson_range(MON_VERTICAL,argv[3],strlen(argv[3]),&lo,&hi) &&
+           bootjson_range(MON_CLOCK,argv[4],strlen(argv[4]),&lo,&hi);
+}
+
 int main(int argc, char **argv, KernelAPI *kernel)
 {
     api = kernel;
-    int show_monitor = argc == 2 && !strcmp(argv[1], "monitor");
+    int show_monitor = argc >= 2 && !strcmp(argv[1], "monitor");
+    int clear = show_monitor && argc == 3 && !strcmp(argv[2],"none");
     int test = argc > 1 && !strcmp(argv[1], "test");
     int set = argc > 1 && !strcmp(argv[1], "set");
     int bpp = argc == 3 ? diag_decimal(argv[2],32) : 0;
     if (set && argc == 3 && !strcmp(argv[2],"default")) return save(NULL);
-    if (argc < 2 || (set ? argc < 3 || argc > 5 :
-        (argc > 3 || (!show_monitor && !test && strcmp(argv[1], "list")) ||
+    if (argc < 2 || (show_monitor ? argc != 2 && !clear && !(argc == 5 && valid_monitor(argv)) :
+        set || (test && (argc > 3 || bpp < 0)) ? argc < 3 || argc > 5 :
+        (argc > 3 || (!test && strcmp(argv[1], "list")) ||
          ((test || argc == 3) && bpp != 4 && bpp != 8 && bpp != 16 && bpp != 32)))) {
-        printf("Usage: gfxmode list [bpp] | monitor | test <bpp> | set <bpp>|<WxH> [bpp] [Hz]|default\n");
+        printf("Usage: gfxmode list [bpp] | monitor [<h-h> <v-v> <MHz>|none] | test <bpp>|<WxH> [bpp] [Hz] | set <bpp>|<WxH> [bpp] [Hz]|default\n");
         return 2;
     }
     GX *g = NULL;
@@ -280,9 +312,13 @@ int main(int argc, char **argv, KernelAPI *kernel)
             if (api->bootcfg_get("GFXMODE",saved,sizeof(saved)) == 1 && !pick(g,saved,&choice))
                 m = &choice;
         } else if (!rc && test) {
-            m = choose(bpp);
+            if (argc == 3 && bpp > 0) m = choose(bpp);
+            else if (!requested(g,argc,argv,&choice)) {
+                m = &choice;
+                bpp = bits[m->fmt];
+            }
             if (!m) {
-                stage = "no matching mode";
+                stage = "not in the mode list of this device and monitor";
                 rc = OS32_ERR_NOSYS;
             } else {
                 stage = "set mode";
@@ -299,7 +335,8 @@ int main(int argc, char **argv, KernelAPI *kernel)
         printf("gfxmode: not in the mode list of this device and monitor\n");
     else if (rc) printf("gfxmode: %s (%d), back to console (close %d)\n", stage, rc, close_rc);
     else if (show_monitor) {
-        for (int i = 0; i < noutputs; i++) monitor(i);
+        if (argc > 2) rc = save_monitor(clear,argv);
+        else for (int i = 0; i < noutputs; i++) monitor(i);
     }
     else if (set) rc = save(&choice);
     else if (!test) list(bpp,m);

@@ -1,3 +1,5 @@
+#include "gfx_monitor.h"
+
 static void kernel_gfx_config(void)
 {
     /* グラフィクスバックエンドの強制指定 (票 H2b、契約 G5)。
@@ -11,6 +13,11 @@ static void kernel_gfx_config(void)
      *   GFX=cirrus Cirrus GD54xx 強制 (probe が通らなければ 9801、票 H3)
      *   未指定     auto = probe 順 (Cirrus → PEGC → 9801)
      * K4 の GUI= と同じ流儀: ここで読み、サブシステム側の変数へ渡す。 */
+    char h[8]={0}, v[8]={0}, clk[4]={0};
+    sysconfig_get_str(SYS_SYSTEM_CFG, "MON_H", h, sizeof(h));
+    sysconfig_get_str(SYS_SYSTEM_CFG, "MON_V", v, sizeof(v));
+    sysconfig_get_str(SYS_SYSTEM_CFG, "MON_CLK", clk, sizeof(clk));
+    gfx_monitor_configure(h,v,clk);
     char gfxmode[16];
     char gfmode[16] = {0};
     (void)sysconfig_get_str(SYS_SYSTEM_CFG, "GFX", gfmode, sizeof(gfmode));

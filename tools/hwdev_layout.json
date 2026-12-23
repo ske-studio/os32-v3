@@ -314,6 +314,7 @@
       "accel_out",
       "backend",
       "counters",
+      "declared",
       "display_out",
       "display_restore_out",
       "feature5_out",
@@ -1752,6 +1753,7 @@
     "struct gf4_ctx": [
       "accel",
       "accepting",
+      "analog_only",
       "ch",
       "changing",
       "cleanup_pending",
@@ -1761,6 +1763,8 @@
       "data",
       "dcb",
       "deadline",
+      "declared",
+      "declared_routes",
       "diagnostic_saved",
       "epoch",
       "exec",
@@ -1801,6 +1805,7 @@
     "struct gf4_data_ops": [
       "edid_modes",
       "edid_range",
+      "range_modes",
       "size",
       "tv_modes",
       "tv_state",

@@ -48,7 +48,7 @@ void gfx2_quarantine_drain(struct gfx2_adapter *a) {}
 #include "sys/kern/gfx/osri/gfx_osri.h"
 #include "sys/kern/gfx/osri/gfx_osri_view.h"
 static int direct;
-void display_text_hide(void) {}
+void display_text_hide(void) { cui = 0; }
 void fixture_firmware(struct of_fb_desc *d);
 
 static u8 physical[P*H] __attribute__((aligned(4)));
@@ -174,6 +174,8 @@ static void palette_layers(void)
 #endif
 #ifndef GFX2_VIDEO_ALLOC_OF
 #include "kbd.h"
+#include "vfs.h"
+#include "sys/kern/gfx/osri/gfx_osri_boot.h"
 static int probe, loads, presents, steps, sent;
 static void (*real_present)(int, int, int, int);
 
@@ -187,9 +189,38 @@ int __wrap_gfx_kernel_framebuffer(struct gfx_kernel_fb *out)
     return rc;
 }
 
+int vfs_stat(const char *path, OS32_Stat *st)
+{
+    return probe == 'F' || kstrcmp(path, SYS_SPLASH_IMAGE) ? OS32_ERR_NOTFOUND : 0;
+}
+
+/* PPC_SPLASH_DESIGN §4, §8. W=644 rounds x down to 0, S=648, P=652. */
+static void splash_case(int which)
+{
+    setup_surfaces(S*H);
+    gui = 0;
+    check(!pm_console_text_start() && cui, "splash text start");
+    probe = which;
+    raster_reset = 0;
+    physical[4*P] = 93;
+    boot_splash_begin();
+    if (which == 'D') {
+        check(!cui && gfx_is_started() && physical[4*P]==17 && physical[4*P+639]==34 &&
+              physical[5*P]==51 && physical[5*P+639]==68, "splash center");
+    } else if (which == 'E') {
+        check(loads==1 && raster_reset && cui, "splash invalid");
+    }
+    boot_splash_end();
+    check(cui && !devres_current(), "splash return");
+    if (which == 'F')
+        check(!loads && !raster_reset && physical[4*P]==93, "splash absent");
+    passed();
+}
+
 int osri_load_checked(const char *path, struct gfx_kernel_fb *dst, struct OsriImage *img)
 {
     ++loads;
+    if (probe == 'E') return OS32_ERR_INVAL;
     kmemset(img, 0, sizeof(*img));
     for (unsigned p=0; p<4; ++p) kmemset(dst->planes[p], 0, GFX_PLANE_SZ);
     for (unsigned y=2; y<=3; ++y) {
@@ -636,6 +667,9 @@ void drive(int which)
               !source.ready, "OF console CLIENT");
         passed();
     }
+#ifdef TEST_OF_SPLASH
+    if (which >= 'D' && which <= 'F') splash_case(which);
+#endif
     setup(S*H);
 #ifndef GFX2_VIDEO_ALLOC_OF
     if (which == 'z') {

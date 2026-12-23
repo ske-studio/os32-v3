@@ -1,4 +1,5 @@
 #include "gfx_lifecycle.h"
+#include "gfx_monitor.h"
 #include "kernel_tick.h"   /* tick_count */
 #include "sys/hal/gfx/v2/gfx2_int.h"
 #include "debug_probe.h"
@@ -374,6 +375,7 @@ int geforce_module_load(void)
     display_restore_slot=0;
     feature5_slot=0;
     context.platform=geforce_platform_get();
+    context.declared=gfx_monitor_declared();
     u32 pair = 0;
     int pair_valid = platform_module_pair(&pair);
     const struct module_request request = {

@@ -135,3 +135,587 @@ msgstr "ユーザー辞書が使えません"
 msgctxt "app:gshell"
 msgid "word_write_error"
 msgstr "ユーザー辞書に書き込めません (rc="
+
+msgctxt "app:sh"
+msgid "cannot_open"
+msgstr "%1$s: '%2$s' を開けません: %3$s\n"
+
+msgctxt "app:sh"
+msgid "cannot_stat"
+msgstr "%1$s: '%2$s' の情報を取得できません: %3$s\n"
+
+msgctxt "app:sh"
+msgid "cannot_create"
+msgstr "%1$s: '%2$s' を作成できません: %3$s\n"
+
+msgctxt "app:sh"
+msgid "read_failed"
+msgstr "%1$s: '%2$s' の読み込みに失敗しました\n"
+
+msgctxt "app:sh"
+msgid "write_failed"
+msgstr "%1$s: '%2$s' の書き込みに失敗しました: %3$s\n"
+
+msgctxt "app:sh"
+msgid "verify_failed"
+msgstr "%1$s: '%2$s' のコピーを確認できません\n"
+
+msgctxt "app:sh"
+msgid "cannot_remove"
+msgstr "%1$s: '%2$s' を削除できません: %3$s\n"
+
+msgctxt "app:gshell"
+msgid "gfx_next_boot"
+msgstr "次回起動時の描画方式 = %s"
+
+msgctxt "app:cfg"
+msgid "exported"
+msgstr "cfg: %d 件を書き出しました\n"
+
+msgctxt "app:gshell"
+msgid "lang_label"
+msgstr "言語 : "
+
+msgctxt "app:gshell"
+msgid "lang_next"
+msgstr " (GUIを開き直すと反映)"
+
+msgctxt "app:gshell"
+msgid "desktop_color"
+msgstr "背景色 : "
+
+msgctxt "app:gshell"
+msgid "preview_off"
+msgstr " (他のアプリが色を使用中: 見本なし)"
+
+msgctxt "app:gshell"
+msgid "clock"
+msgstr "時計 : "
+
+msgctxt "app:gshell"
+msgid "hour24"
+msgstr "24時間制"
+
+msgctxt "app:gshell"
+msgid "hour12"
+msgstr "12時間制"
+
+msgctxt "app:gshell"
+msgid "font"
+msgstr "書体 : "
+
+msgctxt "app:gshell"
+msgid "standard"
+msgstr "標準"
+
+msgctxt "app:gshell"
+msgid "kcg_only"
+msgstr "KCGのみ"
+
+msgctxt "app:gshell"
+msgid "boot_menu"
+msgstr "起動 : GFX..."
+
+msgctxt "app:gshell"
+msgid "recover_0"
+msgstr "映らなくなった時の戻し方:"
+
+msgctxt "app:gshell"
+msgid "recover_1"
+msgstr " 1. インストール FD で起動して mount /hd0/ hd0 ext2"
+
+msgctxt "app:gshell"
+msgid "recover_2"
+msgstr " 2. rm /hd0/etc/system.cfg (起動の設定が全部既定に戻る)"
+
+msgctxt "app:gshell"
+msgid "recover_3"
+msgstr " 3. FD を抜いて HDD から再起動"
+
+msgctxt "app:gshell"
+msgid "boot_next"
+msgstr "次回の起動から有効です。自動では再起動しません。"
+
+msgctxt "app:gshell"
+msgid "not_set"
+msgstr "(未設定)"
+
+msgctxt "app:gshell"
+msgid "gfx_label"
+msgstr "描画方式 : "
+
+msgctxt "app:gshell"
+msgid "boot_failed"
+msgstr "/etc/system.cfg に書けません ("
+
+msgctxt "app:gshell"
+msgid "boot_unusable"
+msgstr "/etc/system.cfg を使えません。CUIで修正してください"
+
+msgctxt "app:gshell"
+msgid "cfg_missing"
+msgstr "設定: MISSING 既定値を使用。CUIで 'cfg init' を実行"
+
+msgctxt "app:gshell"
+msgid "cfg_corrupt"
+msgstr "設定: CORRUPT 既定値を使用"
+
+msgctxt "app:gshell"
+msgid "cfg_version"
+msgstr "設定: VERSION "
+
+msgctxt "app:gshell"
+msgid "read_only"
+msgstr " (読み取り専用)"
+
+msgctxt "app:gshell"
+msgid "cfg_sqlite"
+msgstr "設定: ERROR sqlite="
+
+msgctxt "app:gshell"
+msgid "cfg_open"
+msgstr "設定: ERROR open="
+
+msgctxt "app:gshell"
+msgid "defaults"
+msgstr " 既定値を使用"
+
+msgctxt "app:gshell"
+msgid "cfg_prefix"
+msgstr "設定: "
+
+msgctxt "app:gshell"
+msgid "close_failed"
+msgstr "DBを閉じられません ("
+
+msgctxt "app:gshell"
+msgid "cannot_save"
+msgstr "保存できません: "
+
+msgctxt "app:gshell"
+msgid "save_failed"
+msgstr "保存に失敗: "
+
+msgctxt "app:gshell"
+msgid "saved_close"
+msgstr "保存しましたが、DBを閉じられません ("
+
+msgctxt "app:gshell"
+msgid "missing_hint"
+msgstr "MISSING CUIで 'cfg init' を実行"
+
+msgctxt "app:gshell"
+msgid "load_ticks"
+msgstr "読込 "
+
+msgctxt "app:gshell"
+msgid "save_ticks"
+msgstr "t 保存 "
+
+msgctxt "common"
+msgid "gfx_geforce"
+msgstr "GFX が geforce でも GUI が 1 なら自動起動時は pc98"
+
+msgctxt "common"
+msgid "gfx_unused"
+msgstr "この環境では GFX は表示装置の選択に使われません"
+
+msgctxt "app:about"
+msgid "about"
+msgstr "OS32 について"
+
+msgctxt "app:about"
+msgid "ok"
+msgstr "OK"
+
+msgctxt "app:edit_gui"
+msgid "edit"
+msgstr "エディタ"
+
+msgctxt "app:edit_gui"
+msgid "open"
+msgstr "開く"
+
+msgctxt "app:edit_gui"
+msgid "save"
+msgstr "保存"
+
+msgctxt "app:edit_gui"
+msgid "copy"
+msgstr "コピー"
+
+msgctxt "app:edit_gui"
+msgid "paste"
+msgstr "貼付け"
+
+msgctxt "app:edit_gui"
+msgid "print"
+msgstr "印刷"
+
+msgctxt "app:edit_gui"
+msgid "quit"
+msgstr "終了"
+
+msgctxt "app:edit_gui"
+msgid "truncated"
+msgstr " (一部のみ)"
+
+msgctxt "app:edit_gui"
+msgid "untitled"
+msgstr "(無題)"
+
+msgctxt "app:edit_gui"
+msgid "open_failed"
+msgstr "開けません: "
+
+msgctxt "app:edit_gui"
+msgid "too_large"
+msgstr "大きすぎて一部だけ読み込みました。上書き保存しないでください。"
+
+msgctxt "app:edit_gui"
+msgid "save_failed"
+msgstr "保存失敗、エラー "
+
+msgctxt "app:edit_gui"
+msgid "save_error"
+msgstr "保存できません。状態行のエラー番号を確認してください。"
+
+msgctxt "app:edit_gui"
+msgid "saved"
+msgstr "保存済み、バイト数 "
+
+msgctxt "app:edit_gui"
+msgid "save_as"
+msgstr "保存先 (フルパス)"
+
+msgctxt "app:edit_gui"
+msgid "save_changes"
+msgstr "閉じる前に保存しますか？ (いいえ=変更を捨てる)"
+
+msgctxt "app:edit_gui"
+msgid "empty_line"
+msgstr "空行はコピーできません"
+
+msgctxt "app:edit_gui"
+msgid "copy_failed"
+msgstr "コピー失敗、エラー "
+
+msgctxt "app:edit_gui"
+msgid "copied"
+msgstr "ホストのクリップボードにコピーしました"
+
+msgctxt "app:edit_gui"
+msgid "empty_clipboard"
+msgstr "クリップボードが空です"
+
+msgctxt "app:edit_gui"
+msgid "paste_full"
+msgstr "行が長すぎて貼り付けられません"
+
+msgctxt "app:edit_gui"
+msgid "pasted"
+msgstr "貼り付けました"
+
+msgctxt "app:edit_gui"
+msgid "paste_failed"
+msgstr "貼り付け失敗、エラー "
+
+msgctxt "app:edit_gui"
+msgid "save_first"
+msgstr "印刷前に保存してください"
+
+msgctxt "app:edit_gui"
+msgid "unsaved"
+msgstr "印刷前に変更を保存してください"
+
+msgctxt "app:edit_gui"
+msgid "print_failed"
+msgstr "印刷失敗、エラー "
+
+msgctxt "app:edit_gui"
+msgid "print_rejected"
+msgstr "ホストが印刷を拒否、状態 "
+
+msgctxt "app:edit_gui"
+msgid "printed"
+msgstr "印刷済み、ページ数 "
+
+msgctxt "app:edit_gui"
+msgid "open_file"
+msgstr "ファイルを開く"
+
+msgctxt "app:edit_gui"
+msgid "line_full"
+msgstr "行が長すぎます"
+
+msgctxt "app:filer"
+msgid "fileman"
+msgstr "ファイル管理"
+
+msgctxt "app:filer"
+msgid "open"
+msgstr "開く"
+
+msgctxt "app:filer"
+msgid "read_dir"
+msgstr "フォルダ読込"
+
+msgctxt "app:filer"
+msgid "select_first"
+msgstr "項目を選んでください"
+
+msgctxt "app:filer"
+msgid "path"
+msgstr "パス"
+
+msgctxt "app:filer"
+msgid "not_executable"
+msgstr "実行ファイル (.bin) ではありません"
+
+msgctxt "app:filer"
+msgid "launched"
+msgstr "起動: "
+
+msgctxt "app:filer"
+msgid "run"
+msgstr "実行"
+
+msgctxt "app:filer"
+msgid "busy"
+msgstr "処理中です"
+
+msgctxt "app:filer"
+msgid "dialog"
+msgstr "ダイアログ"
+
+msgctxt "app:filer"
+msgid "folder_prompt"
+msgstr "新しいフォルダ名 ('/' は不可):"
+
+msgctxt "app:filer"
+msgid "rename_dir"
+msgstr "フォルダ名変更: "
+
+msgctxt "app:filer"
+msgid "rename_prompt"
+msgstr "新しい名前:"
+
+msgctxt "app:filer"
+msgid "remove_dir_prompt"
+msgstr "フォルダ削除: "
+
+msgctxt "app:filer"
+msgid "delete_prompt"
+msgstr "ファイル削除: "
+
+msgctxt "app:filer"
+msgid "copy"
+msgstr "コピー"
+
+msgctxt "app:filer"
+msgid "copy_prompt"
+msgstr "コピー先 (絶対パス):"
+
+msgctxt "app:filer"
+msgid "move_prompt"
+msgstr "移動: "
+
+msgctxt "app:filer"
+msgid "print"
+msgstr "印刷"
+
+msgctxt "app:filer"
+msgid "printing"
+msgstr "印刷中..."
+
+msgctxt "app:filer"
+msgid "printed"
+msgstr "印刷済み: "
+
+msgctxt "app:filer"
+msgid "pages"
+msgstr " ページ"
+
+msgctxt "app:filer"
+msgid "service"
+msgstr "印刷サービス "
+
+msgctxt "app:filer"
+msgid "new_folder"
+msgstr "新フォルダ"
+
+msgctxt "app:filer"
+msgid "created"
+msgstr "フォルダを作成しました"
+
+msgctxt "app:filer"
+msgid "rename"
+msgstr "名前変更"
+
+msgctxt "app:filer"
+msgid "renamed"
+msgstr "名前を変更しました"
+
+msgctxt "app:filer"
+msgid "move"
+msgstr "移動"
+
+msgctxt "app:filer"
+msgid "moved"
+msgstr "移動しました"
+
+msgctxt "app:filer"
+msgid "remove_dir"
+msgstr "フォルダ削除"
+
+msgctxt "app:filer"
+msgid "delete"
+msgstr "削除"
+
+msgctxt "app:filer"
+msgid "removed"
+msgstr "フォルダを削除しました"
+
+msgctxt "app:filer"
+msgid "deleted"
+msgstr "ファイルを削除しました"
+
+msgctxt "app:filer"
+msgid "overwrite"
+msgstr "上書き: "
+
+msgctxt "app:filer"
+msgid "copying"
+msgstr "コピー中..."
+
+msgctxt "app:filer"
+msgid "failed"
+msgstr ": 失敗。"
+
+msgctxt "app:filer"
+msgid "cancelled"
+msgstr "キャンセルしました"
+
+msgctxt "app:filer"
+msgid "move_dest"
+msgstr "移動先 (絶対パス):"
+
+msgctxt "app:filer"
+msgid "progress"
+msgstr "コピー中... "
+
+msgctxt "app:filer"
+msgid "done"
+msgstr "コピーしました"
+
+msgctxt "app:filer"
+msgid "name"
+msgstr "名前"
+
+msgctxt "app:filer"
+msgid "size"
+msgstr "サイズ"
+
+msgctxt "app:filer"
+msgid "type"
+msgstr "種類"
+
+msgctxt "app:filer"
+msgid "truncated"
+msgstr "  [一部のみ]"
+
+msgctxt "app:filer"
+msgid "refresh"
+msgstr "更新"
+
+msgctxt "app:filer"
+msgid "dir_kind"
+msgstr "フォルダ"
+
+msgctxt "app:filer"
+msgid "file_kind"
+msgstr "ファイル"
+
+msgctxt "app:filer"
+msgid "ok"
+msgstr "正常"
+
+msgctxt "app:filer"
+msgid "io"
+msgstr "入出力エラー"
+
+msgctxt "app:filer"
+msgid "not_found"
+msgstr "見つかりません"
+
+msgctxt "app:filer"
+msgid "no_mount"
+msgstr "未マウント"
+
+msgctxt "app:filer"
+msgid "no_space"
+msgstr "空き容量不足"
+
+msgctxt "app:filer"
+msgid "exists"
+msgstr "既にあります"
+
+msgctxt "app:filer"
+msgid "not_dir"
+msgstr "フォルダ以外です"
+
+msgctxt "app:filer"
+msgid "not_empty"
+msgstr "中身があります"
+
+msgctxt "app:filer"
+msgid "is_dir"
+msgstr "フォルダです"
+
+msgctxt "app:filer"
+msgid "invalid"
+msgstr "引数が不正です"
+
+msgctxt "app:filer"
+msgid "unsupported"
+msgstr "未対応"
+
+msgctxt "app:filer"
+msgid "stale"
+msgstr "古い情報です"
+
+msgctxt "app:filer"
+msgid "version"
+msgstr "版が違います"
+
+msgctxt "app:filer"
+msgid "full"
+msgstr "空きがありません"
+
+msgctxt "app:filer"
+msgid "path_long"
+msgstr "パス長超過 (255B)"
+
+msgctxt "app:filer"
+msgid "bad_name"
+msgstr "名前が不正です"
+
+msgctxt "app:filer"
+msgid "not_abs"
+msgstr "絶対パスが必要"
+
+msgctxt "app:filer"
+msgid "too_many"
+msgstr "項目数超過"
+
+msgctxt "app:filer"
+msgid "same_file"
+msgstr "同じファイルです"
+
+msgctxt "app:filer"
+msgid "host_down"
+msgstr "ホスト停止中"
+
+msgctxt "app:filer"
+msgid "error"
+msgstr "エラー"

@@ -107,27 +107,21 @@ static void *allocate(u32 size) { return size == sizeof(program) ? (void *)&prog
 static void release(void *ptr) {}
 static i32 yield(void) { return 0; }
 static int now(u32 *lo, u32 *hi) { *lo = ++tick; *hi = 0; return 0; }
-static int no_space;
+static char diagnostic[256];
+static unsigned used;
 static void print(u8 attr, const char *fmt, ...)
 {
     ++printed;
-    if (str_eq(fmt, "%s: write failed '%s': %s\n")) {
+    if (str_eq(fmt, "%s")) {
         __builtin_va_list args;
         __builtin_va_start(args, fmt);
-        (void)__builtin_va_arg(args, const char *);
-        (void)__builtin_va_arg(args, const char *);
-        no_space = str_eq(__builtin_va_arg(args, const char *), "No space left on device");
+        const char *part = __builtin_va_arg(args, const char *);
+        while (*part && used < sizeof(diagnostic) - 1) diagnostic[used++] = *part++;
+        diagnostic[used] = 0;
         __builtin_va_end(args);
     }
     if (str_eq(fmt, "%s: '%s' and '%s' are the same file\n")) ++same_message;
     if (str_eq(fmt, "%s  ")) ++items;
-    if (str_eq(fmt, "%s: cannot remove '%s': %s\n")) {
-        __builtin_va_list args;
-        __builtin_va_start(args, fmt);
-        (void)__builtin_va_arg(args, const char *);
-        cleanup_message = str_eq(__builtin_va_arg(args, const char *), expected_cleanup_path);
-        __builtin_va_end(args);
-    }
     if (mask && hw_session.stopped) residual |= request;
 }
 static int tty(int fd) { return 1; }
@@ -245,7 +239,7 @@ int probe(void)
             for (phase = DATA; phase <= COMPLETE; ++phase) {
                 dest_byte = existing ? 77 : -1;
                 removed_src = reads = closes = cleanup_message = verified_after_close = 0;
-                no_space = 0;
+                used = diagnostic[0] = 0;
                 int rc = i == 0 ? sh_run_builtin(cmd_mv, 3, move) :
                          i == 1 ? sh_run_builtin(cmd_cp, 3, copy) :
                          sh_run_builtin(transfer_command, 3, i == 2 ? send : recv);
@@ -253,7 +247,15 @@ int probe(void)
                                phase == COMPLETE ? 0 : SH_STATUS_ERROR;
                 int byte = phase >= OPEN_FAIL && phase < COMPLETE ? 0 : 42;
                 if (!existing && phase != COMPLETE && phase != CLEANUP_FAIL) byte = -1;
-                if (i == 1 && phase == FULL_DISK && !no_space) return 19;
+                if (i == 1 && phase == FULL_DISK &&
+                    !str_eq(diagnostic, "cp: write failed 'dest': No space left on device\n")) return 19;
+                const char *prefix = ": cannot remove '";
+                for (unsigned j = 0; j < used; j++) {
+                    if (strncmp(diagnostic + j, prefix, strlen(prefix))) continue;
+                    const char *path = diagnostic + j + strlen(prefix);
+                    unsigned len = strlen(expected_cleanup_path);
+                    cleanup_message = !strncmp(path, expected_cleanup_path, len) && path[len] == '\'';
+                }
                 if (rc != expected || dest_byte != byte ||
                     removed_src != (i == 0 && phase == COMPLETE) ||
                     closes != (phase == OPEN_FAIL ? 2 : 6) || verified_after_close ||

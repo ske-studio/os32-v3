@@ -2,6 +2,48 @@
 #include "cmd_output.h"
 #include "cmd_fs_shared.h"
 #include <stdio.h>
+#include "msg/os32_msg.h"
+#include "msg_sh.h"
+
+static void sh_text(void *ctx, const char *p, unsigned len)
+{
+    char buf[65];
+    while (len) {
+        unsigned n = len > 64 ? 64 : len;
+        while (n < len && n && (p[n] & 0xc0) == 0x80) n--;
+        if (!n) return;
+        for (unsigned i = 0; i < n; i++) buf[i] = p[i];
+        buf[n] = 0;
+        g_api->kprintf(*(u8 *)ctx, "%s", buf);
+        p += n;
+        len -= n;
+    }
+}
+
+static void sh_arg(void *ctx, const char *spec, char conv, OS32_MsgArg a)
+{
+    if (conv == 's') g_api->kprintf(*(u8 *)ctx, spec, a.s);
+    else g_api->kprintf(*(u8 *)ctx, spec, a.i);
+}
+
+static void sh_msg(u8 attr, unsigned long id, const char *en, ...)
+    __attribute__((format(printf, 3, 4)));
+
+static void sh_msg(u8 attr, unsigned long id, const char *en, ...)
+{
+    static const OS32_MsgSink sink = { sh_text, sh_arg };
+    OS32_MsgArg args[9];
+    va_list ap;
+    va_start(ap, en);
+    int n = os32_msg_collect(en, ap, args);
+    va_end(ap);
+    os32_msg_walk(os32_msg(id, en), args, n, &sink, &attr);
+}
+
+static void *sh_alloc(unsigned long bytes)
+{
+    return g_api->mem_alloc(bytes);
+}
 
 #define IO_BUF_SIZE 65536
 static u8 *io_buf = NULL;
@@ -38,7 +80,7 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
     if (refuse_same_file(cmd_name, src, dst)) return -1;
     fd_in = g_api->sys_open(src, KAPI_O_RDONLY);
     if (fd_in < 0) {
-        g_api->kprintf(ATTR_RED, "%s: cannot open '%s': %s\n",
+        sh_msg(ATTR_RED, M_CANNOT_OPEN,
                        cmd_name, src, fs_strerror(fd_in));
         return -1;
     }
@@ -52,13 +94,13 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
     int new_dst = rc == OS32_ERR_NOTFOUND;
     if ((rc && !new_dst) || exec_cmd_interrupted()) {
         if (rc && !new_dst)
-            g_api->kprintf(ATTR_RED, "%s: cannot stat '%s': %s\n", cmd_name, dst, fs_strerror(rc));
+            sh_msg(ATTR_RED, M_CANNOT_STAT, cmd_name, dst, fs_strerror(rc));
         g_api->sys_close(fd_in);
         return -1;
     }
     fd_out = g_api->sys_open(dst, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
     if (fd_out < 0) {
-        g_api->kprintf(ATTR_RED, "%s: cannot create '%s': %s\n",
+        sh_msg(ATTR_RED, M_CANNOT_CREATE,
                        cmd_name, dst, fs_strerror(fd_out));
         g_api->sys_close(fd_in);
         goto discard;
@@ -72,7 +114,7 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
         if (exec_cmd_interrupted()) { rc = -1; break; }
         sz = g_api->sys_read(fd_in, buf, capacity);
         if (sz < 0) {
-            g_api->kprintf(ATTR_RED, "%s: read failed %s\n", cmd_name, src);
+            sh_msg(ATTR_RED, M_READ_FAILED, cmd_name, src);
             rc = -1;
             break;
         }
@@ -81,7 +123,7 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
         for (int pos = 0; pos < sz; ) {
             int n = g_api->sys_write(fd_out, buf + pos, sz - pos);
             if (n <= 0) {
-                g_api->kprintf(ATTR_RED, "%s: write failed '%s': %s\n",
+                sh_msg(ATTR_RED, M_WRITE_FAILED,
                                cmd_name, dst, fs_strerror(n ? n : OS32_ERR_IO));
                 rc = -1;
                 break;
@@ -99,7 +141,7 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
                    g_api->sys_stat(dst, &copy) == 0 &&
                    original.st_size == copied && copy.st_size == copied;
     if (exec_cmd_interrupted() || !verified) {
-        if (!verified) g_api->kprintf(ATTR_RED, "%s: cannot verify copy of '%s'\n", cmd_name, src);
+        if (!verified) sh_msg(ATTR_RED, M_VERIFY_FAILED, cmd_name, src);
         goto discard;
     }
     if (total) *total = copied;
@@ -109,7 +151,7 @@ discard:
     if (!new_dst) return -1;
     rc = g_api->sys_unlink_target(dst);
     if (rc && rc != OS32_ERR_NOTFOUND)
-        g_api->kprintf(ATTR_RED, "%s: cannot remove '%s': %s\n", cmd_name, dst, fs_strerror(rc));
+        sh_msg(ATTR_RED, M_CANNOT_REMOVE, cmd_name, dst, fs_strerror(rc));
     return -1;
 }
 
@@ -646,4 +688,9 @@ static const ShellCmd file_cmds[] = {
     { "echo", cmd_echo, "[args...] [> FILE]",   "Print or redirect text" },
     { (const char *)0, 0, 0, 0 }
 };
-void shell_cmd_file_init(void) { shell_register_cmds(file_cmds); }
+void shell_cmd_file_init(void)
+{
+    os32_msg_bind("app:sh", sh_alloc, MSG_SH_BUF_BYTES);
+    os32_msg_load();
+    shell_register_cmds(file_cmds);
+}

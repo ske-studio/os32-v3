@@ -1,4 +1,6 @@
 #include "bootcfg.h"
+#include "msg/os32_msg.h"
+#include "msg_common.h"
 #include "platform_bootgfx.h"
 
 const char *bootcfg_gfx_option(unsigned i)
@@ -8,12 +10,13 @@ const char *bootcfg_gfx_option(unsigned i)
 
 const char *bootcfg_gfx_note(unsigned i)
 {
-    return bootcfg_gfx_option(i) ? bootgfx_options[i].note : 0;
+    if (!bootcfg_gfx_option(i) || !bootgfx_options[i].note) return 0;
+    return os32_msg(bootgfx_options[i].note_id, bootgfx_options[i].note);
 }
 
 const char *bootcfg_gfx_reason(void)
 {
-    return BOOTGFX_REASON;
+    return os32_msg(BOOTGFX_REASON);
 }
 
 /* KAPI returns validated decimal digits, at most eight for GSERIAL_TIMEOUT. */

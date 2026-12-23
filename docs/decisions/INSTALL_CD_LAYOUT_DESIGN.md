@@ -81,12 +81,12 @@ preflight は HEAD 完全一致と x86 カーネル成果物の鮮度が NG。�
 |---|---|---|
 |PC-98 の images/os32_install.iso|BOOT、MINIMAL、GUI、NORMAL、NORMAL2、DEBUG、DEBUG2 の各 .PKG|build/image.mk で mkpkg、iso ターゲット で packages/ を xorriso に渡す|
 |PowerMac の fd.iso|LOADER.ELF、PPCKERN.ELF（最小 RAM root 入り）|build/targets/ppc-powermac.mk の fd-media とfd-media の専用出力|
-|PowerMac の boot.iso|PPCKERN.ELF（製品）、LOADER.ELF、PRODUCT.ELF、BOOT.HFS、ROOT.ISO、FEP.DB、PLAN.BIN、BOOT.PKG、MINIMAL.PKG|build/targets/ppc-powermac.mk、build/ppc-install-boot.mk|
+|PowerMac の boot.iso|PPCKERN.ELF（製品）、LOADER.ELF、PRODUCT.ELF、BOOT.HFS、ROOT.ISO、FEP.DB、KKC.DIC、KKC.CON、PLAN.BIN、BOOT.PKG、MINIMAL.PKG、MINIMAL2.PKG|build/targets/ppc-powermac.mk、build/ppc-install-boot.mk|
 |PowerMac の netcd/install.iso|boot.iso と同一内容へのシンボリックリンク|build/ppc-install-boot.mk|
 
 - PPC の両 ISO は tools/ppc/boot_media.py で ELF を PPCKERN.ELF として置き、追加資材を元の basename で平置きする。
 - 同ファイルの package が呼ぶ genisoimage は HFS/ISO のハイブリッドを作る。Media.verifyはルートの ELF を抽出する。
-- tools/ppc/install_packages.py は HDD 用 plan と HFS を BOOT.PKG に、製品目録のファイルを MINIMAL.PKG に入れる。
+- tools/ppc/install_packages.py は HDD 用 plan と HFS を BOOT.PKG に、製品 root・辞書・追加のコマンドやライブラリを MINIMAL.PKG に入れる。製品 root にない説明書は MINIMAL2.PKG にまとめる。
 - CD 外側の PLAN.BIN を cdinst が直接読んで HDD の設定を決める形ではない。
 - userland/system/cdinst.c は cd0 を /cd0 に iso9660 で mount し、戻り値が非ゼロでも検査に進む。
 - 同ファイルの check_cd は固定 PKG_BOOT の stat 成功かつ長さ正を判定する。mount 済みの媒体も使える。
@@ -129,7 +129,8 @@ preflight は HEAD 完全一致と x86 カーネル成果物の鮮度が NG。�
 |/PPC/LOADER.ELF|OF が直接開く、HDD plan 未設定の第 1 段。|
 |/PPC/PPCKERN.ELF|同じ CD から起動する最小像。§3 の物理用設定を埋め込む。|
 |/PPC/BOOT.PKG|製品 HFS と記述子を含む既存パッケージ。|
-|/PPC/MINIMAL.PKG|対応する製品 root と辞書。提供する構成だけを収録。|
+|/PPC/MINIMAL.PKG|製品 root、辞書、追加のコマンド・ライブラリとライセンス。|
+|/PPC/MINIMAL2.PKG|docs/manpages/*.1 のうち製品 root にない全説明書を名前順に /usr/man に収録。|
 
 - ディレクトリ名は媒体上の固定名。ISO 9660 側は大文字 8.3、ボリューム名は OS32_INSTALL。
 - HFS 側でも PPC ディレクトリと 2 本の ELF を同じ綴りで公開する。
@@ -197,7 +198,7 @@ PC-98 起動 FD／PowerMac 網用 fd.iso と導入 CD の組合せ（U49 の原�
 |build/image.mk|配布用 dist-iso から PC-98 packages と PPC 専用の install-inputs を要求。後者は ARCH=ppc PLATFORM=powermac の子 make へ委譲。|
 |build/targets/ppc-powermac.mk|物理用の最小像を専用 KB_OUT・KB_SH_OUT に生成。FD profile の機能集合を再利用し、網用 fd-media と出力を分ける。|
 |build/ppc-install-boot.mk|install-inputs は物理用 ELF 2 本と HD_PACKAGES の生成に依存。製品側の子 make で製品 ROOT_MANIFEST と KB_ELF に依存して HD_PACKAGES を生成する。物理用子 make の目録・ELF は渡さない。|
-|tools/ppc/install_packages.py|BOOT/MINIMAL の生成・製品組照合を再利用。外側の PLAN.BIN は中間成果物。|
+|tools/ppc/install_packages.py|BOOT/MINIMAL/MINIMAL2 の生成・製品組照合を再利用。外側の PLAN.BIN は中間成果物。|
 |tools/ppc/boot_media.py|統一盤用の明示モードを追加。従来の平置きモードを使う診断像とは、入力と verify の対象パスを分ける。|
 |PPC の公開 iso／deploy-iso|製品構成の公開入口は共通の配布ターゲットへ委譲。診断用の各 IMAGE は既存の private boot.iso を使用。|
 |build/targets/x86-pc98.mk の all、build/image.mk の pc98-dev-iso|all から pc98-dev-iso を呼び、PC98/ だけを images/os32_install_pc98dev.iso に収録する。|
@@ -210,13 +211,13 @@ PC-98 起動 FD／PowerMac 網用 fd.iso と導入 CD の組合せ（U49 の原�
 - 製品 iso と deploy-iso は ARCH=x86 PLATFORM=pc98 のdist-iso（共通公開入口）で images/os32_install.iso を生成・配備する。PC-98 入力は同じ x86/pc98 指定、PPC 入力は ARCH=ppc PLATFORM=powermac の製品指定とし、呼出元の IMAGE・目録・出力の上書きを持ち込まない。install-fixture は同じ公開盤を要求する。公開盤を作る CI ジョブでは build-setup の i386-elf と ppc-setup の PPC 工具を両方供給する。
 - 依存方向は「公開 ISO → 両側の入力」。install-inputs は公開 iso や install-fixture を呼ばない。
 - 共通レシピが空の一時ツリーに PC98/ と PPC/ を作る。PC98/ は今回 mkpkg が生成した *.PKG を収録。
-- PPC/ は表の 4 ファイルを明示コピーする。HD_MEDIA_FILES の丸ごとコピーを廃止するのは統一盤だけ。
+- PPC/ は表の 5 ファイルを明示コピーする。HD_MEDIA_FILES の丸ごとコピーを廃止するのは統一盤だけ。
 - genisoimage 1.1.11 と libfaketime を生成環境に固定し、-hfs -r -part -no-desktop で生成し、-V OS32_INSTALL を付ける。既存の HFS 入口を保つ。
 - 配布盤は直接上書きせず、同一ファイルシステム上の一時 ISO を検査後 rename する。
 - PC-98 の既存 SOURCE_DATE_EPOCH 契約も適用する。未指定時は build/image.mk の INSTALL_ISO_EPOCH の既定値 946684800 を使う。入力日時と ISO/HFS の生成日時を固定し、独立二生成で SHA-256 を比較。
 - TZ=UTC・LC_ALL=C、固定順で配置し、ファイルとディレクトリの mtime を SOURCE_DATE_EPOCH に揃える。libfaketime で生成プロセスの時計と stat 時刻を同じ epoch に固定し、ISO 記述子・ディレクトリと HFS volume・catalog の時刻にも適用する。別々のステージングディレクトリから同じ入力と epoch で作り、完成像全体の SHA-256 一致を必須とする。
 
-|現行成果物の実測|バイト数|
+|MINIMAL 分割前の実測|バイト数|
 |---|---:|
 |PC-98 の ISO ／ PKG 合計|17,473,536 ／ 17,091,407|
 |PPC fd.iso ／ 製品 boot.iso|2,099,200 ／ 36,741,120|
@@ -260,7 +261,7 @@ PC-98 起動 FD／PowerMac 網用 fd.iso と導入 CD の組合せ（U49 の原�
 - E は世代違いも同じ初期状態から実行する。新 FD＋旧 ISO は §3 の専用文言・赤 0x41・終了値 1。旧 FD＋統一 ISO は旧 main の check_cd がルート直下を stat し、赤の NOT FOUND、続いて赤の「  BOOT.PKG not found on /cd0/」、終了値 1。各々 HDD 事前検査前に終わり、前後の HDD 全バイトが一致することを記録する。
 - E では tools/guest_acceptance.yaml の f13-f14-installer-cancel の読取先を /cd0/PC98/BOOT.PKG と同じディレクトリの MINIMAL 系列に更新し、承認取消まで通す。F では条件 6 を docs/tasks/DEFERRED_TESTS.md に記録し、実装の main 取り込み後にユーザー立会いで Ra266 の CD 導入を 1 回行う。
 - D は tests/system/ppc_hdd_install_7400.py と tests/system/ppc_hdd_install_7450.py の build から tests/support/ppc_hdd_install.py の install_disk → install を使う。install のゲスト側 ls と PKG 判定は /cd0/PPC を対象にする。HDD plan、区画、製品組の変異を引き継ぐ。
-- tests/registry.toml の ppc_install_media は tests/infra/ppc_install_media.py  の verify が公開盤から §2 の /PPC の 4 点だけを抽出し、物理用 ELF と製品 PKG の入力に照合する。抽出した BOOT.PKG の PLAN.BIN・BOOT.HFS を製品ビルドの参照物と突き合わせ、HFS 内の PRODUCT.ELF を製品 ELF と照合する。MINIMAL.PKG の目録・内容は製品 ROOT.ISO と FEP.DB に照合。別媒体の変異は install-fixture の新しい絶対パスのリンク元を欠品盤へ替える。tests/support/ppc_hdd_install.py の媒体指定を更新し、ppc_hdd_install_{7400,7450} は D、同系列の replace・failure・reinstall は既存回帰、ppc_fd_boot は網用 FD の起動を担当する。
+- tests/registry.toml の ppc_install_media は tests/infra/ppc_install_media.py  の verify が公開盤から §2 の /PPC の 5 点だけを抽出し、物理用 ELF と製品 PKG の入力に照合する。抽出した BOOT.PKG の PLAN.BIN・BOOT.HFS を製品ビルドの参照物と突き合わせ、HFS 内の PRODUCT.ELF を製品 ELF と照合する。MINIMAL.PKG の目録・内容は製品 ROOT.ISO・辞書・追加ファイルに照合。MINIMAL.PKG と MINIMAL2.PKG の説明書を docs/manpages/*.1 と照合。別媒体の変異は install-fixture の新しい絶対パスのリンク元を欠品盤へ替える。tests/support/ppc_hdd_install.py の媒体指定を更新し、ppc_hdd_install_{7400,7450} は D、同系列の replace・failure・reinstall は既存回帰、ppc_fd_boot は網用 FD の起動を担当する。
 - 変更した登録検査は最終ソースで通常と --mutate を実行。既存 FD 起動、PC-98 install/cdinst の対象検査も回す。
 - 本稿の確認範囲はコード、既存 ISO 目録とサイズ。段 A〜F は実装後の受入で、今回の実行件数は 0。
 

@@ -3,7 +3,7 @@
 #include <string.h>
 
 static int mode, pass, row, opens, closes, reads, allocations;
-static unsigned storage[16];
+static unsigned storage[24];
 
 static void *reserve(unsigned long n)
 {
@@ -43,7 +43,11 @@ static int step(int db)
 }
 
 static int number(int db, int col) { return row == 2 ? -2 : pass ? 1 : 2; }
-static const char *text(int db, int col) { return pass ? "shared" : "local"; }
+static const char *text(int db, int col)
+{
+    if (mode == 'y' && !pass && row == 1) return "%2$04x%% %1$s";
+    return pass ? "shared" : "local";
+}
 static int finish(int db) { pass++; return 0; }
 static int close_db(int db) { closes++; return 0; }
 
@@ -61,7 +65,7 @@ int main(int argc, char **argv)
     os32_msg_bind("app:demo", reserve, mode == 'c' ? 32 : sizeof(storage));
     return strcmp(os32_msg(0xfffffffeu, "en"), ok ? "local" : "en") ||
            strcmp(os32_msg(1, "en"), ok ? "shared" : "en") ||
-           strcmp(os32_msg(2, "en"), ok ? "local" : "en") ||
+           (ok && os32_msg_printf(2, "%s %x", "abc", 42u) != 9) ||
            strcmp(os32_msg(3, "en"), "en") || os32_msg_load() != ok || reads != 1 ||
            allocations != (mode != 'e' && mode != 'n') ||
            opens != (allocations && mode != 'a') || closes != (opens && mode != 'o');

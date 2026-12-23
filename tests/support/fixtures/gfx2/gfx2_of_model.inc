@@ -105,14 +105,14 @@ void pm_console_text_state(int present, int mapped, int font, u32 gen)
 }
 int gfx_console_open(u32 index, u32 head, struct gfx_console_target *out)
 {
-#ifdef TEST_OF_DAC
+#if defined(TEST_OF_DAC) || defined(TEST_OF_SPLASH)
     *out = (struct gfx_console_target){.sid=1,.head=head,.generation=1};
     return 0;
 #else
     __builtin_trap();
 #endif
 }
-#ifdef TEST_OF_DAC
+#if defined(TEST_OF_DAC) || defined(TEST_OF_SPLASH)
 void unicode_file_load(void) {}
 u32 unicode_file_debug_phys(void) { return 1; }
 int kcg_file_load(const char *path) { return 0; }
@@ -138,7 +138,7 @@ const struct pm_rh_colors *pm_rh_full_colors(void)
 }
 
 
-static void setup(unsigned bytes)
+static void setup_surfaces(unsigned bytes)
 {
     ledger_surfaces[0] = (struct ledger_surface){
         .first=V2P(draw)/PAGE_SIZE,.npages=(bytes+PAGE_SIZE-1)/PAGE_SIZE,.planes=1,
@@ -150,6 +150,11 @@ static void setup(unsigned bytes)
     ledger_surfaces[1].role = LEDGER_ROLE_DISPLAY;
     ledger_surfaces[1].first = 1;
     ledger_surfaces[1].backing = LEDGER_SB_VRAM;
+}
+
+static void setup(unsigned bytes)
+{
+    setup_surfaces(bytes);
     appslot_gui_registration(1);
     u32 a, gen;
     u32 parent_mode = 0;

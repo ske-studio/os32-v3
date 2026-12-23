@@ -274,7 +274,7 @@ static int check_service(void)
     state->nmodes = 1;
     state->modes[0].id = 7;
     const struct gf4_data_ops *data = ctx->data;
-    if (!data || data->version != 3 || data->size != sizeof(*data) ||
+    if (!data || data->version != 4 || !data->range_modes || data->size != sizeof(*data) ||
         !data->edid_modes || !data->edid_range || !data->tv_state || !data->tv_modes) return 11;
     /* A fresh ctx would reuse the same addresses but reset the mode ID. */
     const u32 next_mode_id = 42;
@@ -283,6 +283,18 @@ static int check_service(void)
         ctx->state != state || state->nmodes != 1 || state->modes[0].id != 7 ||
         ctx->data != data || ctx->next_mode_id != next_mode_id)
         return 11;
+    struct gf4_edid_state e = {0};
+    struct gfx_monitor_range r = {30,50,56,61,40000};
+    data->range_modes(&r,&e);
+    if (e.ntiming!=4 || e.timing[0].khz!=25175 || e.timing[1].khz!=36000 ||
+        e.timing[2].khz!=40000 || e.timing[3].khz!=33750) return 12;
+    e.ntiming=0;
+    r=(struct gfx_monitor_range){15,200,40,200,400000};
+    data->range_modes(&r,&e);
+    if (e.ntiming!=28) return 12;
+    for (u32 i=0;i<e.ntiming;i++)
+        if (e.timing[i].flags&(GF4_INTERLACE|GF4_DBLSCAN) || e.timing[i].khz==73250)
+            return 12;
     int rc = check_edid(data);
     return rc ? rc : check_tv(data);
 }

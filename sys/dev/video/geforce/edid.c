@@ -322,6 +322,24 @@ static bool in_range(const struct gf4_edid_state *s,const struct gf4_timing *t)
         hz>=pixels*s->min_v_hz && hz<=pixels*s->max_v_hz &&
         t->khz<=s->max_khz;
 }
+void gf4_range_modes(const struct gfx_monitor_range *r,struct gf4_edid_state *s)
+{
+    s->range_valid=true;
+    s->min_h_khz=r->h_min_khz; s->max_h_khz=r->h_max_khz;
+    s->min_v_hz=r->v_min_hz; s->max_v_hz=r->v_max_hz;
+    s->max_khz=r->pixclk_max_khz;
+    s->preferred=GF4_TIMINGS;
+    for(u32 i=0;i<COUNT(dmt) && s->ntiming<GF4_RANGE_ROWS;i++) {
+        const struct known_mode *m=&dmt[i];
+        const struct gf4_timing *t=&m->t;
+        /* N7: three reduced timings have no rb marker in the EDID table. */
+        if(m->rb || (t->flags&(GF4_INTERLACE|GF4_DBLSCAN)) ||
+           (m->w==1366 && t->khz==72000) || (m->w==1600 && m->h==900) ||
+           (m->w==2048 && m->h==1152)) continue;
+        if(in_range(s,t)) s->timing[s->ntiming++]=*t;
+    }
+}
+
 /* GTF 1.1 §7.3 steps 7-21, §7.6 sync rounding. Unlike the approximate
  * drm_modes.c:451-509 implementation, use corrected H_PERIOD (step 12)
  * for duty and clock; ns precision, clock rounded to the nearest kHz. */

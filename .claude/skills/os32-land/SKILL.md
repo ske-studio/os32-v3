@@ -14,7 +14,7 @@ description: レビューを通った段 (作業木のブランチ) を push し
 
 U65: 毎回は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の起動を確認する。PC-98 の最小一式 B1・B2・C1〜C11・S1・G1・M1 は pc98emu の週次で回す。
 
-候補で `--gate weekly` の検査 (PowerMac のインストール・UDP を使う物など) を確かめる時は、CI に出すのと並べて pc98emu に頼む (U62、ROLES §0「週次専用の登録検査は pc98emu の仕事」)。PM の手元では回さない。取り込みの条件は通常の回だけで、変異の回は候補ごとには回さず月曜の週次 (U98)。**新しい機能の手の項目も条件にしない** — VERIFIED と land_gate の ACCEPTED が揃ったらすぐ main に入れ、手の項目は並行か後追い、出た物は次の候補で直す (U100)。push の前に、QEMU も UDP も使わない安い行 (`build_sources` の全構成・`config_sources_current`・`collection_contract_regress`) だけ PM が手元で 1 回回す (U98)。**週次専用行が検査・登録の側の誤りだけで落ちた時は組み直さず**、直しを次の候補に載せて取り込む (U98。製品の誤りなら直して組み直す)。
+候補で `--gate weekly` の検査 (PowerMac のインストール・UDP を使う物など) は、**main に入れた後に** pc98emu に頼む (U101、U62、ROLES §0「週次専用の登録検査は pc98emu の仕事」)。PM の手元では回さない。変異の回は候補ごとには回さず月曜の週次 (U98)。**週次専用の行も新しい機能の手の項目も取り込みの条件にしない** — VERIFIED と land_gate の ACCEPTED が揃ったらすぐ main に入れ、行と手の項目は入れた後に回し、出た物は次の候補の先頭で直す (U100・U101)。push の前に、QEMU も UDP も使わない安い行 (`build_sources` の全構成・`config_sources_current`・`collection_contract_regress`) だけ PM が手元で 1 回回す (U98)。入れた後の行が落ちたら、検査・登録の側の誤りは次の候補に、製品の誤りは次の候補の先頭に直しを載せる (U98・U101)。
 
 次は P4 の実測例。毎回、候補の実測値と読めるログ・媒体のパスに置き換える。PC-98 配布の HDD 起動の reached には selftest の成功数と失敗数 0 を記録する。land_gate.py は HDD 起動の boots に整数の `selftest_fail` があり、値が 0 であることを確かめる (U27・U30)。
 
@@ -174,6 +174,8 @@ git -C "$main_tree" push origin main
 - 実機に入れる SHA は VERIFIED 以上のものを選ぶ (os32-realhw-update)。
 
 ## 6. 記録
+
+- **受入の結果のタグ** (U102): 入れた後の手の項目と週次専用の行が全部通ったら `tools/ci/tag_version.sh good <日付><記号> <SHA> <説明のファイル>`、製品の不具合が出たら `bad`。説明に、中身・CI の run・依頼の番号・行の合否・分かっている不具合・未確認を書く。不具合を追う時は、最後の good と最初の bad の間を `git bisect` で絞る。
 
 - 票の状態行に段の着地と受入の証拠の所在。延ばした試験は `docs/tasks/DEFERRED_TESTS.md` に 1 行。
 - 台帳の行を立てる・閉じる・消すときはスキル [os32-ledger](../os32-ledger/SKILL.md)。

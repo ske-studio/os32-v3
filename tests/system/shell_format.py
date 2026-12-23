@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.messages import message_include
 from tests.support.media import Failure, main, require
 
 FIXTURE = Path("tests/support/fixtures/shell_format/command.c")
@@ -16,7 +17,7 @@ def verify(config):
     includes = (".", "sdk/include", "sdk/include/os32", "sys/include", "sys/arch/x86",
                 "sys/platform/pc98", "sys/hal/input", "userland/lib", "userland/lib/filer")
     subprocess.run([cc, "-O2", "-ffunction-sections", "-fdata-sections", "-nostdlib",
-                    "-D__OS32_USERLAND__", *["-I" + path for path in includes],
+                    "-D__OS32_USERLAND__", message_include(exe.parent), *["-I" + path for path in includes],
                     FIXTURE, "tests/support/fixtures/input_policy/entry.S",
                     "-Wl,--gc-sections", "-o", exe], check=True)
     if subprocess.run(["qemu-i386", exe], timeout=10).returncode:

@@ -60,6 +60,7 @@ static const struct gf4_data_ops svc_display_data = {
     .size = sizeof(struct gf4_data_ops),
     .edid_modes = gf4_edid_modes,
     .edid_range = gf4_edid_range,
+    .range_modes = gf4_range_modes,
     .tv_state = gf4_tv_state_calc,
     .tv_modes = gf4_tv_modes
 };
@@ -631,6 +632,7 @@ i32 gf4_service_start(struct gf4_ctx *c,u32 dl)
         PROBE_HIT(detect_pre);
         svc_detect_diagnostic(c,g);
         rc=gf4_stage_deadline(c,f,&dl);
+        c->declared=geforce_context->declared;
         if (!rc) rc=gf4_detect(c,dl);
     }
     i32 reason=c->last_rc; /* DDC fallback can succeed with a diagnostic. */

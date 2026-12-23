@@ -48,6 +48,10 @@
 extern crate libos32gui;
 extern crate os32api;
 
+#[path = "../../msg.rs"]
+mod msg;
+use msg::{m, tr};
+
 mod fmt;
 mod icons;
 mod model;
@@ -73,6 +77,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
     if libos32gui::init(api).is_err() {
         return -1;
     }
+    msg::init();
     let mut app = match Filer::build() {
         Ok(a) => a,
         Err(e) => return e.code(),
@@ -223,7 +228,7 @@ impl Filer {
         let h = clamp(WIN_H as i32, 200, sh - 24 - 2 * WIN_Y as i32);
 
         let win = Window::create(
-            &WindowSpec::new(b"File Manager", Rect::new(WIN_X, WIN_Y, w as i16, h as i16))
+            &WindowSpec::new(tr(m::FILEMAN), Rect::new(WIN_X, WIN_Y, w as i16, h as i16))
                 .min_size(320, 200),
         )?;
 
@@ -394,7 +399,7 @@ impl Filer {
         let n = match check_abs(path) {
             Ok(n) => n,
             Err(e) => {
-                self.error(b"Open", e);
+                self.error(tr(m::OPEN), e);
                 return;
             }
         };
@@ -418,7 +423,7 @@ impl Filer {
         self.list_top = 0;
         self.last_row = -1;
         if rc < 0 {
-            self.error(b"Read directory", rc);
+            self.error(tr(m::READ_DIR), rc);
         }
         self.repaint_all();
     }
@@ -438,7 +443,7 @@ impl Filer {
             }
         };
         if name[0] == b'.' && name[1] == b'.' && name[2] == 0 {
-            self.status_msg(b"select an entry first");
+            self.status_msg(tr(m::SELECT_FIRST));
             return false;
         }
         let mut p = [0u8; PATH_CAP];
@@ -456,7 +461,7 @@ impl Filer {
                 true
             }
             Err(e) => {
-                self.error(b"Path", e);
+                self.error(tr(m::PATH), e);
                 false
             }
         }
@@ -513,7 +518,7 @@ impl Filer {
         } else {
             let rc = tree_expand(node);
             if rc < 0 {
-                self.error(b"Read directory", rc);
+                self.error(tr(m::READ_DIR), rc);
             }
         }
         self.tree_sel = node as i32;
@@ -524,7 +529,7 @@ impl Filer {
     fn tree_go(&mut self, node: usize) {
         let mut p = [0u8; PATH_CAP];
         if let Err(e) = tree_path(node, &mut p) {
-            self.error(b"Path", e);
+            self.error(tr(m::PATH), e);
             return;
         }
         let expanded = {
@@ -534,7 +539,7 @@ impl Filer {
         if !expanded {
             let rc = tree_expand(node);
             if rc < 0 {
-                self.error(b"Read directory", rc);
+                self.error(tr(m::READ_DIR), rc);
             }
         }
         self.tree_sel = node as i32;
@@ -655,7 +660,7 @@ impl Filer {
         };
         let mut p = [0u8; PATH_CAP];
         if let Err(e) = path_join(&cwd, &name, &mut p) {
-            self.error(b"Path", e);
+            self.error(tr(m::PATH), e);
             return;
         }
         if is_dir {
@@ -663,7 +668,7 @@ impl Filer {
         } else if is_bin(&name) {
             self.launch(&p);
         } else {
-            self.status_msg(b"not an executable (.bin)");
+            self.status_msg(tr(m::NOT_EXECUTABLE));
             self.repaint_path();
         }
     }
@@ -685,13 +690,13 @@ impl Filer {
         match session::session_launch(&path[..n]) {
             Ok(()) => {
                 let mut buf = [0u8; 64];
-                let k = fmt::put(&mut buf, 0, b"launched ");
+                let k = fmt::put(&mut buf, 0, tr(m::LAUNCHED));
                 let k = fmt::put(&mut buf, k, &path[basename_off(&path[..n])..n]);
                 self.status_msg(&buf[..k]);
                 self.repaint_path();
             }
             /* ERR_FULL / NOSYS / INVAL は終了せずに見せる (§4)。 */
-            Err(e) => self.error(b"Run", e.code()),
+            Err(e) => self.error(tr(m::RUN), e.code()),
         }
     }
 
@@ -828,7 +833,7 @@ impl Filer {
     /// 新しい操作を始められるか (モーダル待ち / コピー中は不可)。
     fn busy(&mut self) -> bool {
         if self.pending != PEND_NONE || self.job.active {
-            self.status_msg(b"busy");
+            self.status_msg(tr(m::BUSY));
             self.repaint_path();
             return true;
         }
@@ -841,7 +846,7 @@ impl Filer {
                 self.pending = pend;
                 self.dialog = id;
             }
-            Err(e) => self.error(b"Dialog", e.code()),
+            Err(e) => self.error(tr(m::DIALOG), e.code()),
         }
     }
 
@@ -851,7 +856,7 @@ impl Filer {
         }
         self.ask(
             GUI_MODAL_INPUT,
-            b"New folder name (no '/'):",
+            tr(m::FOLDER_PROMPT),
             PEND_MKDIR,
         );
     }
@@ -863,13 +868,13 @@ impl Filer {
         if self.target_dir {
             /* ディレクトリの改名は中身ごと動くので 1 枚挟む (§10 差し戻し 2)。 */
             let mut buf = [0u8; 96];
-            let n = self.confirm_msg(&mut buf, b"Rename directory ");
+            let n = self.confirm_msg(&mut buf, tr(m::RENAME_DIR));
             self.ask(GUI_MODAL_YES_NO, &buf[..n], PEND_RENAME_CONFIRM);
             return;
         }
         self.ask(
             GUI_MODAL_INPUT,
-            b"Rename to (name only):",
+            tr(m::RENAME_PROMPT),
             PEND_RENAME,
         );
     }
@@ -890,7 +895,7 @@ impl Filer {
          * basename だけを出す。 */
         let mut buf = [0u8; 96];
         let head: &[u8] =
-            if self.target_dir { b"Remove directory " } else { b"Delete file " };
+            if self.target_dir { tr(m::REMOVE_DIR_PROMPT) } else { tr(m::DELETE_PROMPT) };
         let n = self.confirm_msg(&mut buf, head);
         let pend = if self.target_dir { PEND_RMDIR } else { PEND_DELETE_FILE };
         self.ask(GUI_MODAL_YES_NO, &buf[..n], pend);
@@ -902,12 +907,12 @@ impl Filer {
         }
         if self.target_dir {
             /* 再帰コピーは v1.2 対象外 (§6)。 */
-            self.error(b"Copy", OS32_ERR_ISDIR);
+            self.error(tr(m::COPY), OS32_ERR_ISDIR);
             return;
         }
         self.ask(
             GUI_MODAL_INPUT,
-            b"Copy to (absolute path):",
+            tr(m::COPY_PROMPT),
             PEND_COPY_DST,
         );
     }
@@ -918,7 +923,7 @@ impl Filer {
         }
         /* 移動は元の場所から消える。まず対象を見せて確認する (§10 差し戻し 2)。 */
         let mut buf = [0u8; 96];
-        let n = self.confirm_msg(&mut buf, b"Move ");
+        let n = self.confirm_msg(&mut buf, tr(m::MOVE_PROMPT));
         self.ask(GUI_MODAL_YES_NO, &buf[..n], PEND_MOVE_CONFIRM);
     }
 
@@ -933,10 +938,10 @@ impl Filer {
         }
         if self.target_dir {
             /* ディレクトリは印刷対象外 (メニューにも出さないが念のため)。 */
-            self.error(b"Print", OS32_ERR_ISDIR);
+            self.error(tr(m::PRINT), OS32_ERR_ISDIR);
             return;
         }
-        self.status_msg(b"Printing...");
+        self.status_msg(tr(m::PRINTING));
         self.repaint_path();
 
         let off = basename_off(&self.target[..self.target_len]);
@@ -950,15 +955,15 @@ impl Filer {
         );
         if rc >= 0 {
             let mut buf = [0u8; 64];
-            let mut n = fmt::put(&mut buf, 0, b"Printed ");
+            let mut n = fmt::put(&mut buf, 0, tr(m::PRINTED));
             n = fmt::put_u32(&mut buf, n, pages);
-            n = fmt::put(&mut buf, n, b" page(s)");
+            n = fmt::put(&mut buf, n, tr(m::PAGES));
             self.status_msg(&buf[..n]);
             self.repaint_path();
         } else if rc == os32api::host::HOST_ESERVICE {
             /* 業務失敗: svc に 409 / 500 / 503 (票 §1)。数値で区別する。 */
             let mut buf = [0u8; 96];
-            let mut n = fmt::put(&mut buf, 0, b"Print service ");
+            let mut n = fmt::put(&mut buf, 0, tr(m::SERVICE));
             n = fmt::put_u32(&mut buf, n, svc);
             self.status_msg(&buf[..n]);
             self.repaint_path();
@@ -970,55 +975,55 @@ impl Filer {
             }
         } else {
             /* リンク未確立 / NIC 無し / タイムアウト / 引数不正 / IO / 中断 (HOST_E*)。 */
-            self.error(b"Print", rc);
+            self.error(tr(m::PRINT), rc);
         }
     }
 
     /// 入力された名前を現在地に足して `sys_mkdir`。
     fn do_mkdir(&mut self, name: &[u8]) {
         if let Err(e) = check_name(name) {
-            self.error(b"New Folder", e);
+            self.error(tr(m::NEW_FOLDER), e);
             return;
         }
         let cwd = self.cwd_copy();
         let mut p = [0u8; PATH_CAP];
         if let Err(e) = path_join(&cwd, name, &mut p) {
-            self.error(b"New Folder", e);
+            self.error(tr(m::NEW_FOLDER), e);
             return;
         }
         let rc = mkdir(&p);
         if rc < 0 {
-            self.error(b"New Folder", rc);
+            self.error(tr(m::NEW_FOLDER), rc);
             return;
         }
-        self.status_msg(b"folder created");
+        self.status_msg(tr(m::CREATED));
         self.reload();
     }
 
     fn do_rename(&mut self, name: &[u8]) {
         if let Err(e) = check_name(name) {
-            self.error(b"Rename", e);
+            self.error(tr(m::RENAME), e);
             return;
         }
         let cwd = self.cwd_copy();
         let mut p = [0u8; PATH_CAP];
         if let Err(e) = path_join(&cwd, name, &mut p) {
-            self.error(b"Rename", e);
+            self.error(tr(m::RENAME), e);
             return;
         }
         let src = self.target_copy();
         let rc = rename(&src, &p);
         if rc < 0 {
-            self.error(b"Rename", rc);
+            self.error(tr(m::RENAME), rc);
             return;
         }
-        self.status_msg(b"renamed");
+        self.status_msg(tr(m::RENAMED));
         self.reload();
     }
 
     fn do_move(&mut self, dstpath: &[u8]) {
         if let Err(e) = check_abs(dstpath) {
-            self.error(b"Move", e);
+            self.error(tr(m::MOVE), e);
             return;
         }
         let mut d = [0u8; PATH_CAP];
@@ -1027,10 +1032,10 @@ impl Filer {
         /* 同一 FS 内だけ。cross-FS は VFS が ERR_INVAL を返すのでそのまま出す (§5)。 */
         let rc = rename(&src, &d);
         if rc < 0 {
-            self.error(b"Move", rc);
+            self.error(tr(m::MOVE), rc);
             return;
         }
-        self.status_msg(b"moved");
+        self.status_msg(tr(m::MOVED));
         self.reload();
     }
 
@@ -1038,17 +1043,17 @@ impl Filer {
         let p = self.target_copy();
         let rc = if dir { rmdir(&p) } else { unlink(&p) };
         if rc < 0 {
-            self.error(if dir { b"Remove directory" } else { b"Delete" }, rc);
+            self.error(if dir { tr(m::REMOVE_DIR) } else { tr(m::DELETE) }, rc);
             return;
         }
-        self.status_msg(if dir { b"directory removed" } else { b"file deleted" });
+        self.status_msg(if dir { tr(m::REMOVED) } else { tr(m::DELETED) });
         self.reload();
     }
 
     /// コピー先が決まった。既存なら上書き確認 (§6)。
     fn do_copy_dst(&mut self, dstpath: &[u8]) {
         if let Err(e) = check_abs(dstpath) {
-            self.error(b"Copy", e);
+            self.error(tr(m::COPY), e);
             return;
         }
         let mut d = [0u8; PATH_CAP];
@@ -1067,14 +1072,14 @@ impl Filer {
                     dl = n;
                 }
                 Err(e) => {
-                    self.error(b"Copy", e);
+                    self.error(tr(m::COPY), e);
                     return;
                 }
             }
             stbuf = Stat::ZERO;
             exists = stat(&d, &mut stbuf) == 0;
             if exists && stbuf.is_dir() {
-                self.error(b"Copy", OS32_ERR_ISDIR);
+                self.error(tr(m::COPY), OS32_ERR_ISDIR);
                 return;
             }
         }
@@ -1110,7 +1115,7 @@ impl Filer {
                 _ => true,
             };
             if same_path || same_ino {
-                self.error(b"Copy", ERR_SAME_FILE);
+                self.error(tr(m::COPY), ERR_SAME_FILE);
                 return;
             }
         }
@@ -1119,7 +1124,7 @@ impl Filer {
         if exists {
             let mut buf = [0u8; 96];
             let off = basename_off(&self.dst[..self.dst_len]);
-            let mut n = fmt::put(&mut buf, 0, b"Overwrite ");
+            let mut n = fmt::put(&mut buf, 0, tr(m::OVERWRITE));
             n = fmt::put(&mut buf, n, fit(&self.dst[off..self.dst_len], 48));
             n = fmt::put(&mut buf, n, b" ?");
             self.ask(GUI_MODAL_YES_NO, &buf[..n], PEND_COPY_OVERWRITE);
@@ -1135,7 +1140,7 @@ impl Filer {
         d[..self.dst_len + 1].copy_from_slice(&self.dst[..self.dst_len + 1]);
         let rc = self.job.start(&src, &d, created);
         if rc < 0 {
-            self.error(b"Copy", rc);
+            self.error(tr(m::COPY), rc);
             return;
         }
         if let Some(w) = self.win.as_ref() {
@@ -1144,10 +1149,10 @@ impl Filer {
         if self.timer.is_none() {
             /* タイマが張れないなら中断する (同期で回すと UI が止まる)。 */
             self.job.abort();
-            self.error(b"Copy", -13);
+            self.error(tr(m::COPY), -13);
             return;
         }
-        self.status_msg(b"copying...");
+        self.status_msg(tr(m::COPYING));
         self.repaint_path();
     }
 
@@ -1176,7 +1181,7 @@ impl Filer {
     fn error(&mut self, op: &[u8], code: i32) {
         let mut buf = [0u8; 160];
         let mut n = fmt::put(&mut buf, 0, op);
-        n = fmt::put(&mut buf, n, b" failed: ");
+        n = fmt::put(&mut buf, n, tr(m::FAILED));
         n = fmt::put(&mut buf, n, err_name(code));
         n = fmt::put(&mut buf, n, b" (");
         n = fmt::put_num(&mut buf, n, code);
@@ -1463,7 +1468,7 @@ impl App for Filer {
             Ok(m) => m,
             Err(e) => {
                 if op != PEND_ERROR {
-                    self.error(b"Dialog", e.code());
+                    self.error(tr(m::DIALOG), e.code());
                 }
                 return;
             }
@@ -1476,7 +1481,7 @@ impl App for Filer {
             if op == PEND_MOVE_CONFIRM || op == PEND_RENAME_CONFIRM {
                 self.target_len = 0;
                 self.target_dir = false;
-                self.status_msg(b"cancelled");
+                self.status_msg(tr(m::CANCELLED));
                 self.repaint_path();
             }
             return;
@@ -1491,12 +1496,12 @@ impl App for Filer {
              * (`pending` は上で NONE に戻してあるので `ask` が使える)。 */
             PEND_MOVE_CONFIRM => self.ask(
                 GUI_MODAL_INPUT,
-                b"Move to (absolute path):",
+                tr(m::MOVE_DEST),
                 PEND_MOVE,
             ),
             PEND_RENAME_CONFIRM => self.ask(
                 GUI_MODAL_INPUT,
-                b"Rename to (name only):",
+                tr(m::RENAME_PROMPT),
                 PEND_RENAME,
             ),
             PEND_MKDIR => self.do_mkdir(&value),
@@ -1522,7 +1527,7 @@ impl App for Filer {
         let rc = self.job.step();
         if rc > 0 {
             let mut buf = [0u8; 48];
-            let k = fmt::put(&mut buf, 0, b"copying... ");
+            let k = fmt::put(&mut buf, 0, tr(m::PROGRESS));
             let k = fmt::put_u32(&mut buf, k, self.job.copied);
             let k = fmt::put(&mut buf, k, b" B");
             self.status_msg(&buf[..k]);
@@ -1532,10 +1537,10 @@ impl App for Filer {
         self.timer = None;
         if rc < 0 {
             /* 途中失敗。fd は step() が閉じ、作りかけは消してある (§6)。 */
-            self.error(b"Copy", rc);
+            self.error(tr(m::COPY), rc);
             self.reload();
         } else {
-            self.status_msg(b"copy done");
+            self.status_msg(tr(m::DONE));
             self.reload();
         }
     }
@@ -1588,9 +1593,9 @@ impl Filer {
             hdr,
         );
         let hy = r.y as i32 + 1;
-        text(surface, r.x as i32 + COL_NAME, hy, b"Name", hdr);
-        text(surface, r.x as i32 + COL_SIZE, hy, b"Size", hdr);
-        text(surface, r.x as i32 + COL_TYPE, hy, b"Type", hdr);
+        text(surface, r.x as i32 + COL_NAME, hy, tr(m::NAME), hdr);
+        text(surface, r.x as i32 + COL_SIZE, hy, tr(m::SIZE), hdr);
+        text(surface, r.x as i32 + COL_TYPE, hy, tr(m::TYPE), hdr);
         hline(
             surface,
             r.x as i32 + 1,
@@ -1646,7 +1651,7 @@ impl Filer {
             };
             text(surface, r.x as i32 + COL_SIZE, y + 1, &sbuf[..sn], style);
             /* 種別 */
-            let mut tbuf = [0u8; 8];
+            let mut tbuf = [0u8; 12];
             let tn = type_of(e, &mut tbuf);
             text(surface, r.x as i32 + COL_TYPE, y + 1, &tbuf[..tn], style);
             i += 1;
@@ -1677,7 +1682,7 @@ impl Filer {
             n = fmt::put(&mut buf, n, b"]");
         }
         if st.ent_overflow {
-            n = fmt::put(&mut buf, n, b"  [truncated list]");
+            n = fmt::put(&mut buf, n, tr(m::TRUNCATED));
         }
         if self.status_len > 0 {
             n = fmt::put(&mut buf, n, b"  |  ");
@@ -1751,9 +1756,9 @@ fn fit(s: &[u8], max: usize) -> &[u8] {
 }
 
 /// 種別欄の文字列 (`DIR` / `BIN` / 拡張子 / `FILE`)。
-fn type_of(e: &Entry, out: &mut [u8; 8]) -> usize {
+fn type_of(e: &Entry, out: &mut [u8; 12]) -> usize {
     if e.is_dir {
-        return fmt::put(out, 0, b"DIR");
+        return fmt::put(out, 0, tr(m::DIR_KIND));
     }
     let s = e.name_slice();
     let mut dot = usize::MAX;
@@ -1765,7 +1770,7 @@ fn type_of(e: &Entry, out: &mut [u8; 8]) -> usize {
         i += 1;
     }
     if dot == usize::MAX || dot + 1 >= s.len() {
-        return fmt::put(out, 0, b"FILE");
+        return fmt::put(out, 0, tr(m::FILE_KIND));
     }
     let mut n = 0usize;
     let mut k = dot + 1;
@@ -1780,15 +1785,15 @@ fn type_of(e: &Entry, out: &mut [u8; 8]) -> usize {
 
 fn item_label(item: u8) -> &'static [u8] {
     match item {
-        MI_RUN => b"Run",
-        MI_OPEN => b"Open",
-        MI_COPY => b"Copy",
-        MI_MOVE => b"Move",
-        MI_RENAME => b"Rename",
-        MI_DELETE => b"Delete",
-        MI_NEWFOLDER => b"New Folder",
-        MI_REFRESH => b"Refresh",
-        MI_PRINT => b"Print",
+        MI_RUN => tr(m::RUN),
+        MI_OPEN => tr(m::OPEN),
+        MI_COPY => tr(m::COPY),
+        MI_MOVE => tr(m::MOVE),
+        MI_RENAME => tr(m::RENAME),
+        MI_DELETE => tr(m::DELETE),
+        MI_NEWFOLDER => tr(m::NEW_FOLDER),
+        MI_REFRESH => tr(m::REFRESH),
+        MI_PRINT => tr(m::PRINT),
         _ => b"",
     }
 }

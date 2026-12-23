@@ -68,6 +68,7 @@ def verify(config):
     recipe = next(args for source, args in recipes(config)[0].values()
                   if source == "sys/kern/exec/exec.c")
     with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run([sys.executable, "tools/gen_messages.py", "--out", tmp], check=True)
         objects = []
         for source in (fixture / "pc98_stop.c", Path("sys/hal/input/legacy_mode.c"), fixture / "list_scan.c",
                        Path("sys/kapi/kapi_generated.c"), Path("sys/kern/kstring.c")):
@@ -78,6 +79,7 @@ def verify(config):
                             "-c", source, "-o", obj], check=True)
             objects.append(obj)
         run_shell_probe(config, ["-I.", "-Isys/platform/pc98", fixture / "command.c",
+                                 "-I" + tmp + "/gen/i18n", "userland/lib/msg/os32_msg.c",
                                  fixture / "stop_prompt.c", fixture / "transfer.c", "-Iuserland/lib", *objects,
                                  "userland/lib/rt/ls.c", "userland/shell/cmd_fs_shared.c", "-Wl,--wrap=ring3_call_from_user",
                                  "-Wl,--wrap=ring3_fault_kill", "-Wl,--wrap=fs_path_kind", "-Wl,--wrap=fs_join_path",

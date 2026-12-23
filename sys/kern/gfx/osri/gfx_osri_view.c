@@ -56,8 +56,8 @@ static unsigned long long elapsed_us(u32 *previous, unsigned long long elapsed)
     return elapsed;
 }
 
-static int osri_bake(const char *path, struct gfx_kernel_fb *client,
-                     struct OsriImage *image, const struct OsriViewRun *run)
+int gfx_osri_bake_pixels(const char *path, struct gfx_kernel_fb *client,
+                         struct OsriImage *image)
 {
     struct gfx_kernel_fb decoded = { .width = GFX_WIDTH, .height = GFX_HEIGHT,
                                     .pitch = GFX_BPL, .format = GFX_BB_PLANAR4 };
@@ -68,6 +68,13 @@ static int osri_bake(const char *path, struct gfx_kernel_fb *client,
     int rc = osri_load_checked(path, &decoded, image);
     if (!rc) osri_convert(image, &decoded, client);
     kfree(pixels);
+    return rc;
+}
+
+static int osri_bake(const char *path, struct gfx_kernel_fb *client,
+                     struct OsriImage *image, const struct OsriViewRun *run)
+{
+    int rc = gfx_osri_bake_pixels(path, client, image);
     if (rc) return rc;
 
     u32 previous = run->start;

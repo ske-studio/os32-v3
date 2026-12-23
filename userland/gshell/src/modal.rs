@@ -53,7 +53,7 @@
 
 #![allow(dead_code)]
 
-use crate::msg::m;
+use crate::msg::{m, tr0};
 use crate::wm::{self, GuiState, Rect};
 use crate::{chrome, damage, fep, lease, ring, session, text, visible};
 use crate::gx;
@@ -391,7 +391,8 @@ pub struct Modal {
     set_clock: bool,
     /// 字形の設定 (`FONT_SET_*`、T7b-b3)。
     set_font: u8,
-    /// 選択中の行 (0 = Desktop color、1 = Clock、2 = Font、3 = Boot)。
+    set_ja: bool,
+    /// 選択中の行 (0 = Desktop color、1 = Clock、2 = Font、3 = Boot、4 = Language)。
     set_row: usize,
     /// 状態行 (開いた周回の `load()` から組んだ本文、NUL 終端)。
     /// **最大 3 行に分ける** (実装レビュー往復 1 の B3: 1 行に連結すると
@@ -438,6 +439,7 @@ impl Modal {
         set_color: 0,
         set_clock: true,
         set_font: 0,
+        set_ja: false,
         set_row: 0,
         set_status: [[0; crate::settings::STATUS_LINE_CAP]; crate::settings::STATUS_LINES_MAX],
         set_status_len: [0; crate::settings::STATUS_LINES_MAX],
@@ -651,7 +653,7 @@ pub fn open_wm_message(st: &mut GuiState, buttons: u16, msg: &[u8], purpose: u8)
 
 /// Start → Settings... の設定ダイアログ (票 S4 §3)。開けたら `true`。
 ///
-/// 既存の部品 (list band の 4 行 + OK / Cancel) だけで組む。新しいウィジェットは
+/// 既存の部品 (list band の 5 行 + OK / Cancel) だけで組む。新しいウィジェットは
 /// 作らない。渡す `cfg` は**開ける周回で読み直した値** = 編集の起点。
 pub fn open_wm_settings(st: &mut GuiState, cfg: &crate::settings::GuiCfg) -> bool {
     if state().used {
@@ -670,6 +672,7 @@ pub fn open_wm_settings(st: &mut GuiState, cfg: &crate::settings::GuiCfg) -> boo
         m.set_color = cfg.desktop_color;
         m.set_clock = cfg.clock_24h;
         m.set_font = cfg.font_set;
+        m.set_ja = boot::lang_ja();
         m.set_row = 0;
         m.set_status = lines;
         m.set_status_n = n;
@@ -881,6 +884,9 @@ fn finish_wm(st: &mut GuiState, purpose: u8, result: i16, value: &[u8], vlen: us
             /* **ここでは DB に触らない** — 判定と予約だけ (票 §3)。編集値は
              * `finish` が `used` を落としただけなので、まだ読める。 */
             let (color, clock, _row) = settings_values();
+            if state().set_ja != boot::lang_ja() {
+                crate::settings::request_lang_save(state().set_ja);
+            }
             crate::settings::on_ok(color, clock, settings_font());
         }
         _ => {}
@@ -994,10 +1000,8 @@ fn msg_display_width(m: &Modal) -> i32 {
 /*  設定ダイアログ (票 S4 §3) の版面                                  */
 /* ================================================================ */
 
-/// 行数 (0 = Desktop color、1 = Clock、2 = Font、3 = Boot)。
-pub const SET_ROWS: usize = 4;
-/// 色見本 (16px 角) の左端を置く桁 (ANK 8px)。行の文字より右。
-const SET_SWATCH_COL: i32 = 8 * 24;
+/// 行数 (0 = Desktop color、1 = Clock、2 = Font、3 = Boot、4 = Language)。
+pub const SET_ROWS: usize = 5;
 /// 色見本の 1 辺。
 const SET_SWATCH: i32 = 16;
 /// 版面の最小幅。
@@ -1005,11 +1009,11 @@ const SET_MIN_W: i32 = 360;
 /// 行 / 状態行の文字の左端 (行矩形の中の相対位置)。
 const SET_TEXT_X: i32 = 2;
 /// 行の本文を組む一時バッファ。
-const SET_ROW_CAP: usize = 64;
+const SET_ROW_CAP: usize = 128;
 /// 幅を測るときの色の値 (**最大桁数**。開いたまま 9 → 10 でも伸びない)。
 const COLOR_WIDEST: u8 = crate::settings::COLOR_MAX;
 
-/// 本文 4 行 + 状態行 (1〜3 行) + ボタン。
+/// 本文 5 行 + 状態行 (1〜3 行) + ボタン。
 ///
 /// **幅も高さも実表示幅から出す** (実装レビュー往復 1 の B2 / B3)。
 /// `text::draw` は渡した clip の外を描かないので、版面が文字より狭いと字が
@@ -1022,32 +1026,32 @@ const COLOR_WIDEST: u8 = crate::settings::COLOR_MAX;
 ///   する**ので、常に長いほう (mono) で確保する。
 /// - 行 0 の色の**最大桁数** (0〜15 なので 2 桁) — 開いたまま 9 → 10 に
 ///   進めても伸びない。
-/// - 16 色モードの色見本の右端 (`SET_SWATCH_COL + SET_SWATCH`)。
+/// - 16 色モードの色見本の右端 (`本文の右に 1 桁空ける`)。
 /// - 状態行それぞれの幅。
 ///
 /// それでも画面 (`screen_w - 16`) に収まらない場合は [`draw_settings`] が
-/// 文字数で切る (切っても**枠の外へは出さない**)。
+/// 行矩形でクリップする (切っても**枠の外へは出さない**)。
 fn layout_settings(st: &GuiState, m: &mut Modal) {
     /* 行の実幅 — 色は最大桁 (15)、説明文は mono 版 (長いほう)。 */
     let mut body = 0i32;
     let mut row = 0usize;
     while row < SET_ROWS {
         let mut buf = [0u8; SET_ROW_CAP];
-        let n = settings_row_text(COLOR_WIDEST, m.set_clock, m.set_font, row, true, &mut buf);
-        let w = SET_TEXT_X + (n as i32) * 8;
-        if w > body {
-            body = w;
+        // 開いたまま言語名・時計・書体を切り替えても幅は変えない。
+        for alt in [false, true] {
+            let n = settings_row_text(COLOR_WIDEST, alt, u8::from(alt), alt, row, true, &mut buf);
+            body = body.max(SET_TEXT_X + crate::msg::width(&buf[..n]));
+        }
+        if row == 0 {
+            let n = settings_row_text(COLOR_WIDEST, false, 0, false, row, false, &mut buf);
+            body = body.max(swatch_x(&buf[..n]) + SET_SWATCH);
         }
         row += 1;
-    }
-    /* 16 色モードの見本 (数値の右に置く)。 */
-    if SET_SWATCH_COL + SET_SWATCH > body {
-        body = SET_SWATCH_COL + SET_SWATCH;
     }
     /* 状態行。 */
     let mut i = 0usize;
     while i < m.set_status_n {
-        let w = SET_TEXT_X + (m.set_status_len[i] as i32) * 8;
+        let w = SET_TEXT_X + crate::msg::width(&m.set_status[i]);
         if w > body {
             body = w;
         }
@@ -1428,6 +1432,8 @@ fn set_bump(st: &mut GuiState, delta: i32) {
             let n = crate::settings::FONT_SET_MAX as i32 + 1;
             let v = (m.set_font as i32 + delta + n) % n;
             m.set_font = v as u8;
+        } else if m.set_row == 4 {
+            m.set_ja = !m.set_ja;
         } else {
             if delta > 0 {
                 boot::enter(st);
@@ -2087,7 +2093,7 @@ fn draw_list(m: &Modal, mono: bool, face: u8) {
     }
 }
 
-/// 設定ダイアログ: 4 行 (色・時計・font・Boot) + 状態行。
+/// 設定ダイアログ: 5 行 (色・時計・font・Boot・言語) + 状態行。
 ///
 /// **16 色リース中 (契約 G8、`lease::mono`) は `draw_list` と同じ 2 色分岐**
 /// (票 S4 §3 の R2): 選択行は `TEXT` / `WINDOW` の反転、色見本は描かず
@@ -2101,11 +2107,11 @@ fn draw_settings(m: &Modal, mono: bool, face: u8) {
         let (fg, bg) = row_colors(sel, mono, face);
         gx::fill(rr, bg);
         let mut buf = [0u8; SET_ROW_CAP];
-        let n = settings_row_text(m.set_color, m.set_clock, m.set_font, row, mono, &mut buf);
-        draw_clipped(rr, &mut buf, n, fg, bg);
+        let n = settings_row_text(m.set_color, m.set_clock, m.set_font, m.set_ja, row, mono, &mut buf);
+        text::draw(rr, rr.x + SET_TEXT_X, rr.y + 1, &buf[..n], fg, bg);
         /* 色見本は 16 色が使えるときだけ (2 色モードでは数値表記に倒す)。 */
-        if row == 0 && !mono && rr.x + SET_SWATCH_COL + SET_SWATCH <= rr.right() {
-            let sx = rr.x + SET_SWATCH_COL;
+        if row == 0 && !mono && swatch_x(&buf[..n]) + SET_SWATCH <= rr.w {
+            let sx = rr.x + swatch_x(&buf[..n]);
             let sy = rr.y + (LINE_H - SET_SWATCH) / 2;
             gx::fill(Rect::new(sx, sy, SET_SWATCH, SET_SWATCH), m.set_color);
             gx::rect(Rect::new(sx, sy, SET_SWATCH, SET_SWATCH), GUI_COLOR_TEXT);
@@ -2117,44 +2123,14 @@ fn draw_settings(m: &Modal, mono: bool, face: u8) {
     while i < m.set_status_n {
         let sr = set_status_rect(m, i);
         gx::fill(sr, face);
-        let mut buf = [0u8; SET_ROW_CAP];
-        let n = m.set_status_len[i];
-        let mut k = 0;
-        while k < n && k < SET_ROW_CAP - 1 {
-            buf[k] = m.set_status[i][k];
-            k += 1;
-        }
-        draw_clipped(sr, &mut buf, k, GUI_COLOR_TEXT, face);
+        text::draw(sr, sr.x + SET_TEXT_X, sr.y + 1, &m.set_status[i][..m.set_status_len[i]], GUI_COLOR_TEXT, face);
         i += 1;
     }
 }
 
-/// 行矩形 `r` の中へ ANK 文字列を置く。**入り切らない分は切る**
-/// (実装レビュー往復 1 の B2 / B3)。
-///
-/// 字は行矩形で clip して描く (`text::draw`) が、ここでも文字数で切っておく —
-/// 描いた画素はモーダルの遮蔽にも損傷にも
-/// 入らない (WM はクライアント面を持たないので消せない)。版面は
-/// [`layout_settings`] が実表示幅から決めるので普通は切られないが、
-/// 画面幅 (`screen_w - 16`) に収まらない極端な状態行でも**枠の外へは 1 画素も
-/// 出さない**ための最後の砦。ここで扱うのは ANK だけ (1 文字 = 1 バイト = 8px)。
-fn draw_clipped(r: Rect, buf: &mut [u8; SET_ROW_CAP], len: usize, fg: u8, bg: u8) {
-    let avail = (r.w - SET_TEXT_X) / 8;
-    if avail <= 0 {
-        return;
-    }
-    let mut n = len;
-    if n > avail as usize {
-        n = avail as usize;
-    }
-    if n >= SET_ROW_CAP {
-        n = SET_ROW_CAP - 1;
-    }
-    buf[n] = 0;
-    if n == 0 {
-        return;
-    }
-    text::draw(r, r.x + SET_TEXT_X, r.y + 1, &buf[..], fg, bg);
+fn swatch_x(label: &[u8]) -> i32 {
+    // 英語の今までの位置 (24 桁目) を下限にする。
+    SET_TEXT_X + (crate::msg::width(label) + text::ANK_W).max(24 * text::ANK_W)
 }
 
 /// 行 `row` の本文 (NUL 終端)。戻り値は長さ。
@@ -2165,21 +2141,15 @@ fn settings_row_text(
     color: u8,
     clock: bool,
     font: u8,
+    ja: bool,
     row: usize,
     mono: bool,
     buf: &mut [u8; SET_ROW_CAP],
 ) -> usize {
     let mut n = 0usize;
-    fn put(buf: &mut [u8; SET_ROW_CAP], n: &mut usize, s: &[u8]) {
-        let mut i = 0;
-        while i < s.len() && s[i] != 0 && *n < SET_ROW_CAP - 1 {
-            buf[*n] = s[i];
-            *n += 1;
-            i += 1;
-        }
-    }
+    use crate::settings::put;
     if row == 0 {
-        put(buf, &mut n, b"Desktop color : ");
+        put(buf, &mut n, tr0(m::DESKTOP_COLOR));
         if color >= 10 {
             let c = [b'0' + color / 10];
             put(buf, &mut n, &c);
@@ -2187,17 +2157,20 @@ fn settings_row_text(
         let c = [b'0' + color % 10];
         put(buf, &mut n, &c);
         if mono {
-            put(buf, &mut n, b" (preview off: palette leased)");
+            put(buf, &mut n, tr0(m::PREVIEW_OFF));
         }
     } else if row == 1 {
-        put(buf, &mut n, b"Clock : ");
-        put(buf, &mut n, if clock { b"24h" } else { b"12h" });
+        put(buf, &mut n, tr0(m::CLOCK));
+        put(buf, &mut n, if clock { tr0(m::HOUR24) } else { tr0(m::HOUR12) });
     } else if row == 2 {
-        /* 2 つの語は同じ長さ (版面の幅を変えない)。 */
-        put(buf, &mut n, b"Font : ");
-        put(buf, &mut n, if u16::from(font) == os32_font::limits::FONT_SET_STD { b"Standard" } else { b"KCG only" });
+        put(buf, &mut n, tr0(m::FONT));
+        put(buf, &mut n, if u16::from(font) == os32_font::limits::FONT_SET_STD { tr0(m::STANDARD) } else { tr0(m::KCG_ONLY) });
+    } else if row == 3 {
+        put(buf, &mut n, tr0(m::BOOT_MENU));
     } else {
-        put(buf, &mut n, b"Boot : GFX...");
+        put(buf, &mut n, tr0(m::LANG_LABEL));
+        put(buf, &mut n, if ja { "日本語".as_bytes() } else { b"English" });
+        put(buf, &mut n, tr0(m::LANG_NEXT));
     }
     buf[n] = 0;
     n

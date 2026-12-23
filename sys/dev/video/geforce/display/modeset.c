@@ -341,7 +341,7 @@ int gf4_set_mode(struct gf4_ctx *ctx,const struct gf4_route *route,u32 id,
     int rc=gf4_route_check(ctx,route);
     const struct gf4_mode *mode=0;
     for (u32 i=0;i<ctx->state->nmodes;i++)
-        if (ctx->state->modes[i].id==id && ctx->state->mode_connector[i]==route->connector)
+        if (ctx->state->modes[i].id==id && gf4_mode_on_route(ctx,i,route))
             mode=&ctx->state->modes[i];
     if (!rc && !mode) rc=GF4_EINVAL;
     if (!rc && !ctx->limits_valid[route->head]) rc=GF4_EPLL;

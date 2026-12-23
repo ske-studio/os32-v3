@@ -407,7 +407,8 @@ $(PPC_RES_DIR)/app_sys.ld: sdk/link/ppc/app_sys.ld $(PPC_RES_DIR)/memmap_layout.
 .PHONY: shell
 shell: $(PPC_USER_OUT)/shell.bin
 
-$(PPC_USER_OUT)/shell.elf: $(filter-out $(PPC_USER_OUT)/syscalls.o,$(PPC_USER_CRT)) $(PPC_RES_OBJ) $(PPC_RES_DIR)/app_sys.ld sdk/link_guard.py
+PPC_MSG_OBJ := $(PPC_RES_DIR)/userland/lib/msg/os32_msg.o
+$(PPC_USER_OUT)/shell.elf: $(PPC_MSG_OBJ) $(filter-out $(PPC_USER_OUT)/syscalls.o,$(PPC_USER_CRT)) $(PPC_RES_OBJ) $(PPC_RES_DIR)/app_sys.ld sdk/link_guard.py
 	$(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) --no-undefined --gc-sections -z noexecstack -T $(PPC_RES_DIR)/app_sys.ld -Map=$(@:.elf=.map) -o $@ $(filter %.o,$^) -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) -lc -lgcc
 
 $(PPC_USER_OUT)/shell.raw: $(PPC_USER_OUT)/shell.elf
@@ -495,6 +496,10 @@ PPC_RSH := rshell.o rshell_lan.o
 $(addprefix $(PPC_RES_DIR)/userland/shell/,$(PPC_RSH)): private PPC_USER_FLAGS += $(if $(LANSTIM),-DLANSTIM)
 $(addprefix $(PPC_RES_DIR)/userland/shell/,$(PPC_RSH)): $(KB_OUT)/config/input-measure.flags
 
+$(PPC_RES_DIR)/userland/shell/cmd_file.o $(PPC_RES_DIR)/userland/shell/bootcfg.o $(PPC_SH_DIR)/shell/cmd_file.o $(PPC_SH_DIR)/shell/bootcfg.o: $(MSG_HEADERS)
+$(PPC_RES_DIR)/userland/shell/cmd_file.o $(PPC_RES_DIR)/userland/shell/bootcfg.o: private PPC_USER_FLAGS += -Ibuild/out/gen/i18n
+$(PPC_SH_DIR)/shell/cmd_file.o $(PPC_SH_DIR)/shell/bootcfg.o: private PPC_SH_FLAGS += -Ibuild/out/gen/i18n
+
 $(PPC_SH_DIR)/shell/%.o: userland/shell/%.c $(PPC_SH_MUT_FILE) $(PPC_SH_PROFILE) userland/ppc/sh/profile.h
 	@mkdir -p $(@D)
 	$(CC) $(PPC_SH_FLAGS) -c $(if $(filter $<,$(PPC_SH_MUT_SRC)),$(PPC_SH_MUT_FILE),$<) -o $@
@@ -503,7 +508,7 @@ $(PPC_SH_DIR)/runtime.o: $(PPC_SH_RUNTIME_SRC) $(PPC_SH_PROFILE) userland/ppc/sh
 	@mkdir -p $(@D)
 	$(CC) $(PPC_SH_FLAGS) -Iuserland/ppc/sh -c $< -o $@
 
-$(PPC_USER_OUT)/sh.elf: $(PPC_USER_CRT) $(PPC_SH_OBJ) $(PPC_SH_RT) $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
+$(PPC_USER_OUT)/sh.elf: $(PPC_MSG_OBJ) $(PPC_USER_CRT) $(PPC_SH_OBJ) $(PPC_SH_RT) $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
 	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(PPC_USER_LIBS)
 
 $(PPC_USER_OUT)/sh.raw: $(PPC_USER_OUT)/sh.elf

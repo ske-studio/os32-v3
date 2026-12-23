@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.messages import message_include
 from tests.support.media import Failure, main, require
 
 FIXTURE = Path("tests/support/fixtures/loop_mount/mount.c")
@@ -16,7 +17,7 @@ def probe(flags, *, extra_sources=(), output=None):
     exe = (output or Path(os.environ["OS32_VERIFY_OUT"])) / "loop-mount"
     shell = exe.with_suffix(".o")
     subprocess.run([cc, "-O2", "-ffunction-sections", "-fdata-sections", "-nostdlib",
-                    "-D__OS32_USERLAND__", "-I.", "-Isdk/include", "-Isdk/include/os32",
+                    "-D__OS32_USERLAND__", message_include(exe.parent), "-I.", "-Isdk/include", "-Isdk/include/os32",
                     "-Isys/include", "-Isys/arch/x86", "-Isys/platform/pc98", "-Isys/hal/input",
                     "-Iuserland/lib", "-Iuserland/lib/filer", "-c", FIXTURE.with_name("shell.c"),
                     "-o", shell], check=True)

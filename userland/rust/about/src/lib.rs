@@ -15,6 +15,10 @@
 extern crate libos32gui;
 extern crate os32api;
 
+#[path = "../../msg.rs"]
+mod msg;
+use msg::{m, tr};
+
 pub mod info;
 
 use info::VerInfo;
@@ -39,6 +43,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
     if libos32gui::init(api).is_err() {
         return -1;
     }
+    msg::init();
     let mut about = match About::build() {
         Ok(a) => a,
         Err(e) => return e.code(),
@@ -80,7 +85,7 @@ impl About {
         let wy = clamp((sh - 24 - wh) / 2, 0, sh);
 
         let win = Window::create(&WindowSpec::new(
-            b"About OS32",
+            tr(m::ABOUT),
             Rect::new(wx as i16, wy as i16, ww as i16, wh as i16),
         ))?;
 
@@ -101,7 +106,7 @@ impl About {
 
         let bar = widget::row(0, 0)?;
         let pad = widget::label(b"")?;
-        let ok = widget::button(b"OK")?;
+        let ok = widget::button(tr(m::OK))?;
         widget::add(bar, pad, SizeSpec::Flex(1))?;
         widget::add(bar, ok, SizeSpec::Fixed(OK_W))?;
         widget::add(root, bar, SizeSpec::Fixed(BAR_H))?;

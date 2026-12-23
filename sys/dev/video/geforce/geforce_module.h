@@ -88,6 +88,7 @@ typedef struct {
     const struct gf5_test_ops **feature5_out;
     const struct gf4_restore_ops **display_restore_out;
     struct geforce_heat_bridge *heat;
+    const struct gfx_monitor_range *declared;
 } GeforceModuleContext;
 extern const GeforceModuleContext *geforce_context;
 extern GfxBackend geforce_backend_ops;

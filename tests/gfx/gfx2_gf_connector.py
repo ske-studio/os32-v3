@@ -7,5 +7,5 @@ from tests.support.gfx2_host import host_check
 
 
 if __name__ == "__main__":
-    host_check("gf_v2_enum", ["sys/dev/video/geforce/gf_v2_enum.c", "sys/dev/video/geforce/edid.c"],
+    host_check("gf_v2_enum", ["sys/dev/video/geforce/gf_v2_enum.c", "sys/dev/video/geforce/edid.c", "sys/dev/video/geforce/display/modes.c"],
                {2: "paired DVI outputs report DVI-I"}, gc_sections=True)

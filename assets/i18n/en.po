@@ -135,3 +135,763 @@ msgstr "user dictionary is not available"
 msgctxt "app:gshell"
 msgid "word_write_error"
 msgstr "cannot write the user dictionary (rc="
+
+msgctxt "app:sh"
+msgid "cannot_open"
+msgstr "%s: cannot open '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "cannot_stat"
+msgstr "%s: cannot stat '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "cannot_create"
+msgstr "%s: cannot create '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "read_failed"
+msgstr "%s: read failed %s\n"
+
+msgctxt "app:sh"
+msgid "write_failed"
+msgstr "%s: write failed '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "verify_failed"
+msgstr "%s: cannot verify copy of '%s'\n"
+
+msgctxt "app:sh"
+msgid "cannot_remove"
+msgstr "%s: cannot remove '%s': %s\n"
+
+msgctxt "app:gshell"
+msgid "gfx_next_boot"
+msgstr "Graphics backend = %s at next boot"
+
+msgctxt "app:cfg"
+msgid "exported"
+msgstr "cfg: exported %d records\n"
+
+#. max-cols: 14
+#. max-bytes: 20
+msgctxt "app:gshell"
+msgid "lang_label"
+msgstr "Language : "
+
+#. max-cols: 30
+#. max-bytes: 48
+msgctxt "app:gshell"
+msgid "lang_next"
+msgstr " (reopen GUI to apply)"
+
+#. max-cols: 20
+#. max-bytes: 32
+msgctxt "app:gshell"
+msgid "desktop_color"
+msgstr "Desktop color : "
+
+#. max-cols: 38
+#. max-bytes: 64
+msgctxt "app:gshell"
+msgid "preview_off"
+msgstr " (preview off: palette leased)"
+
+#. max-cols: 24
+#. max-bytes: 36
+msgctxt "app:gshell"
+msgid "clock"
+msgstr "Clock : "
+
+#. max-cols: 18
+#. max-bytes: 30
+msgctxt "app:gshell"
+msgid "hour24"
+msgstr "24h"
+
+#. max-cols: 18
+#. max-bytes: 30
+msgctxt "app:gshell"
+msgid "hour12"
+msgstr "12h"
+
+#. max-cols: 24
+#. max-bytes: 36
+msgctxt "app:gshell"
+msgid "font"
+msgstr "Font : "
+
+#. max-cols: 24
+#. max-bytes: 36
+msgctxt "app:gshell"
+msgid "standard"
+msgstr "Standard"
+
+#. max-cols: 24
+#. max-bytes: 36
+msgctxt "app:gshell"
+msgid "kcg_only"
+msgstr "KCG only"
+
+#. max-cols: 60
+#. max-bytes: 127
+msgctxt "app:gshell"
+msgid "boot_menu"
+msgstr "Boot : GFX..."
+
+#. max-cols: 60
+#. max-bytes: 127
+msgctxt "app:gshell"
+msgid "recover_0"
+msgstr "If the screen goes blank:"
+
+#. max-cols: 60
+#. max-bytes: 127
+msgctxt "app:gshell"
+msgid "recover_1"
+msgstr " 1. Boot install FD and run mount /hd0/ hd0 ext2"
+
+#. max-cols: 60
+#. max-bytes: 127
+msgctxt "app:gshell"
+msgid "recover_2"
+msgstr " 2. rm /hd0/etc/system.cfg (resets all boot settings)"
+
+#. max-cols: 60
+#. max-bytes: 127
+msgctxt "app:gshell"
+msgid "recover_3"
+msgstr " 3. Remove FD and reboot from HDD"
+
+#. max-cols: 60
+#. max-bytes: 127
+msgctxt "app:gshell"
+msgid "boot_next"
+msgstr "Applies at next boot. No automatic restart."
+
+#. max-cols: 14
+#. max-bytes: 24
+msgctxt "app:gshell"
+msgid "not_set"
+msgstr "(not set)"
+
+#. max-cols: 36
+#. max-bytes: 60
+msgctxt "app:gshell"
+msgid "gfx_label"
+msgstr "Graphics backend : "
+
+#. max-cols: 46
+#. max-bytes: 80
+msgctxt "app:gshell"
+msgid "boot_failed"
+msgstr "failed to write /etc/system.cfg ("
+
+#. max-cols: 60
+#. max-bytes: 127
+msgctxt "app:gshell"
+msgid "boot_unusable"
+msgstr "cannot use /etc/system.cfg (fix it from CUI)"
+
+#. max-cols: 60
+#. max-bytes: 83
+msgctxt "app:gshell"
+msgid "cfg_missing"
+msgstr "Settings: MISSING - defaults in use. Run 'cfg init' in CUI."
+
+#. max-cols: 55
+#. max-bytes: 80
+msgctxt "app:gshell"
+msgid "cfg_corrupt"
+msgstr "Settings: CORRUPT - defaults in use"
+
+#. max-cols: 22
+#. max-bytes: 30
+msgctxt "app:gshell"
+msgid "cfg_version"
+msgstr "Settings: VERSION "
+
+#. max-cols: 18
+#. max-bytes: 26
+msgctxt "app:gshell"
+msgid "read_only"
+msgstr " (read only)"
+
+#. max-cols: 25
+#. max-bytes: 32
+msgctxt "app:gshell"
+msgid "cfg_sqlite"
+msgstr "Settings: ERROR sqlite="
+
+#. max-cols: 25
+#. max-bytes: 32
+msgctxt "app:gshell"
+msgid "cfg_open"
+msgstr "Settings: ERROR open="
+
+#. max-cols: 20
+#. max-bytes: 30
+msgctxt "app:gshell"
+msgid "defaults"
+msgstr " - defaults in use"
+
+#. max-cols: 18
+#. max-bytes: 24
+msgctxt "app:gshell"
+msgid "cfg_prefix"
+msgstr "Settings: "
+
+#. max-cols: 20
+#. max-bytes: 30
+msgctxt "app:gshell"
+msgid "close_failed"
+msgstr "close failed ("
+
+#. max-cols: 32
+#. max-bytes: 48
+msgctxt "app:gshell"
+msgid "cannot_save"
+msgstr "cannot save: "
+
+#. max-cols: 32
+#. max-bytes: 48
+msgctxt "app:gshell"
+msgid "save_failed"
+msgstr "save failed: "
+
+#. max-cols: 40
+#. max-bytes: 60
+msgctxt "app:gshell"
+msgid "saved_close"
+msgstr "saved, but close failed ("
+
+#. max-cols: 46
+#. max-bytes: 72
+msgctxt "app:gshell"
+msgid "missing_hint"
+msgstr "MISSING - run 'cfg init' in CUI"
+
+#. max-cols: 14
+#. max-bytes: 20
+msgctxt "app:gshell"
+msgid "load_ticks"
+msgstr "load "
+
+#. max-cols: 14
+#. max-bytes: 20
+msgctxt "app:gshell"
+msgid "save_ticks"
+msgstr "t save "
+
+#. max-cols: 60
+#. max-bytes: 127
+msgctxt "common"
+msgid "gfx_geforce"
+msgstr "With GUI=1, auto-start uses pc98 even with GFX=geforce"
+
+#. max-cols: 60
+#. max-bytes: 127
+msgctxt "common"
+msgid "gfx_unused"
+msgstr "GFX does not select the display on this system"
+
+#. max-cols: 16
+msgctxt "app:about"
+msgid "about"
+msgstr "About OS32"
+
+#. max-cols: 7
+msgctxt "app:about"
+msgid "ok"
+msgstr "OK"
+
+#. max-cols: 16
+msgctxt "app:edit_gui"
+msgid "edit"
+msgstr "Edit"
+
+#. max-cols: 6
+msgctxt "app:edit_gui"
+msgid "open"
+msgstr "Open"
+
+#. max-cols: 6
+msgctxt "app:edit_gui"
+msgid "save"
+msgstr "Save"
+
+#. max-cols: 6
+msgctxt "app:edit_gui"
+msgid "copy"
+msgstr "Copy"
+
+#. max-cols: 6
+msgctxt "app:edit_gui"
+msgid "paste"
+msgstr "Paste"
+
+#. max-cols: 6
+msgctxt "app:edit_gui"
+msgid "print"
+msgstr "Print"
+
+#. max-cols: 6
+msgctxt "app:edit_gui"
+msgid "quit"
+msgstr "Quit"
+
+#. max-cols: 12
+msgctxt "app:edit_gui"
+msgid "truncated"
+msgstr " (truncated)"
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "untitled"
+msgstr "(no name)"
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "open_failed"
+msgstr "open failed: "
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "too_large"
+msgstr "File too large. Only part of it is loaded; do not save over it."
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "save_failed"
+msgstr "save failed, error "
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "save_error"
+msgstr "Could not save. See the status line for the error number."
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "saved"
+msgstr "saved, bytes "
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "save_as"
+msgstr "Save as (full path)"
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "save_changes"
+msgstr "The text has changed. Save it before closing?"
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "empty_line"
+msgstr "copy: empty line"
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "copy_failed"
+msgstr "copy failed, error "
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "copied"
+msgstr "copied to host clipboard"
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "empty_clipboard"
+msgstr "paste: clipboard is empty"
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "paste_full"
+msgstr "paste: the line is full"
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "pasted"
+msgstr "pasted"
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "paste_failed"
+msgstr "paste failed, error "
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "save_first"
+msgstr "print: save the file first"
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "unsaved"
+msgstr "print: unsaved changes, save first"
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "print_failed"
+msgstr "print failed, error "
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "print_rejected"
+msgstr "print rejected by host, status "
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "printed"
+msgstr "printed, pages "
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "open_file"
+msgstr "Open file"
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "line_full"
+msgstr "the line is full"
+
+#. max-cols: 16
+msgctxt "app:filer"
+msgid "fileman"
+msgstr "File Manager"
+
+#. max-cols: 11
+msgctxt "app:filer"
+msgid "open"
+msgstr "Open"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "read_dir"
+msgstr "Read directory"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "select_first"
+msgstr "select an entry first"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "path"
+msgstr "Path"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "not_executable"
+msgstr "not an executable (.bin)"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "launched"
+msgstr "launched "
+
+#. max-cols: 11
+msgctxt "app:filer"
+msgid "run"
+msgstr "Run"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "busy"
+msgstr "busy"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "dialog"
+msgstr "Dialog"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "folder_prompt"
+msgstr "New folder name (no '/'):"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "rename_dir"
+msgstr "Rename directory "
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "rename_prompt"
+msgstr "Rename to (name only):"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "remove_dir_prompt"
+msgstr "Remove directory "
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "delete_prompt"
+msgstr "Delete file "
+
+#. max-cols: 11
+msgctxt "app:filer"
+msgid "copy"
+msgstr "Copy"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "copy_prompt"
+msgstr "Copy to (absolute path):"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "move_prompt"
+msgstr "Move "
+
+#. max-cols: 11
+msgctxt "app:filer"
+msgid "print"
+msgstr "Print"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "printing"
+msgstr "Printing..."
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "printed"
+msgstr "Printed "
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "pages"
+msgstr " page(s)"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "service"
+msgstr "Print service "
+
+#. max-cols: 11
+msgctxt "app:filer"
+msgid "new_folder"
+msgstr "New Folder"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "created"
+msgstr "folder created"
+
+#. max-cols: 11
+msgctxt "app:filer"
+msgid "rename"
+msgstr "Rename"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "renamed"
+msgstr "renamed"
+
+#. max-cols: 11
+msgctxt "app:filer"
+msgid "move"
+msgstr "Move"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "moved"
+msgstr "moved"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "remove_dir"
+msgstr "Remove directory"
+
+#. max-cols: 11
+msgctxt "app:filer"
+msgid "delete"
+msgstr "Delete"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "removed"
+msgstr "directory removed"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "deleted"
+msgstr "file deleted"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "overwrite"
+msgstr "Overwrite "
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "copying"
+msgstr "copying..."
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "failed"
+msgstr " failed: "
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "cancelled"
+msgstr "cancelled"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "move_dest"
+msgstr "Move to (absolute path):"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "progress"
+msgstr "copying... "
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "done"
+msgstr "copy done"
+
+#. max-cols: 26
+msgctxt "app:filer"
+msgid "name"
+msgstr "Name"
+
+#. max-cols: 12
+msgctxt "app:filer"
+msgid "size"
+msgstr "Size"
+
+#. max-cols: 4
+msgctxt "app:filer"
+msgid "type"
+msgstr "Type"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "truncated"
+msgstr "  [truncated list]"
+
+#. max-cols: 11
+msgctxt "app:filer"
+msgid "refresh"
+msgstr "Refresh"
+
+#. max-cols: 8
+#. max-bytes: 12
+msgctxt "app:filer"
+msgid "dir_kind"
+msgstr "DIR"
+
+#. max-cols: 8
+#. max-bytes: 12
+msgctxt "app:filer"
+msgid "file_kind"
+msgstr "FILE"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "ok"
+msgstr "ok"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "io"
+msgstr "I/O error"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "not_found"
+msgstr "not found"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "no_mount"
+msgstr "no mount"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "no_space"
+msgstr "no space"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "exists"
+msgstr "already exists"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "not_dir"
+msgstr "not a directory"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "not_empty"
+msgstr "directory not empty"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "is_dir"
+msgstr "is a directory"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "invalid"
+msgstr "invalid argument"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "unsupported"
+msgstr "not supported"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "stale"
+msgstr "stale"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "version"
+msgstr "version"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "full"
+msgstr "full"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "path_long"
+msgstr "path too long (max 255B)"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "bad_name"
+msgstr "bad name"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "not_abs"
+msgstr "not an absolute path"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "too_many"
+msgstr "too many entries"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "same_file"
+msgstr "same file"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "host_down"
+msgstr "host is down"
+
+#. max-cols: 64
+msgctxt "app:filer"
+msgid "error"
+msgstr "error"

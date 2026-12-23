@@ -55,6 +55,7 @@
 
 #![allow(dead_code)]
 
+use crate::msg::{m, tr0};
 use crate::wm::{GuiState, Rect};
 use crate::{modal, taskbar};
 use os32api::cfg::{
@@ -193,6 +194,8 @@ pub enum Notice {
 struct State {
     req: Option<Req>,
     boot_req: Option<u8>,
+    lang_req: Option<bool>,
+    lang_error: Option<i32>,
     notice: Option<Notice>,
     /* ---- 再読込値 = 編集の起点 (ダイアログを開いた周回の `load()`) ---- */
     base_color: u8,
@@ -212,6 +215,8 @@ impl State {
     const NEW: State = State {
         req: None,
         boot_req: None,
+        lang_req: None,
+        lang_error: None,
         notice: None,
         base_color: DEFAULT_DESKTOP_COLOR,
         base_clock: DEFAULT_CLOCK_24H,
@@ -252,6 +257,7 @@ pub fn reset() {
 pub fn pending() -> bool {
     let st = s();
     st.req.is_some() || st.notice.is_some() || st.boot_req.is_some()
+        || st.lang_req.is_some() || st.lang_error.is_some()
 }
 
 // 親の OK と同じ周回でも両方の予約を残す。
@@ -259,12 +265,24 @@ pub fn request_boot_save(idx: u8) {
     s().boot_req = Some(idx);
 }
 
+pub fn request_lang_save(ja: bool) {
+    s().lang_req = Some(ja);
+}
+
 pub fn consume_boot(st: &mut GuiState) -> bool {
+    let mut did = false;
     if let Some(idx) = s().boot_req.take() {
         modal::boot::save(st, idx);
-        return true;
+        did = true;
     }
-    false
+    if let Some(ja) = s().lang_req.take() {
+        let rc = modal::boot::save_lang(ja);
+        if rc != 0 {
+            s().lang_error = Some(rc);
+        }
+        did = true;
+    }
+    did
 }
 
 /// Start → Settings...。**DB には触らない** — 予約を立てるだけ (票 §3 の B1)。
@@ -460,6 +478,20 @@ pub fn consume(st: &mut GuiState) -> bool {
     }
 
     /* (2) 通知。開けなければ保持したまま次の周回へ。 */
+    // settings.db の通知と同時に失敗しても片方を消さない。
+    if let Some(rc) = s().lang_error {
+        if !modal::is_open() {
+            let mut buf = [0; MSG_MAX];
+            let mut len = 0;
+            put(&mut buf, &mut len, tr0(m::BOOT_FAILED));
+            put_i32(&mut buf, &mut len, rc);
+            put(&mut buf, &mut len, b")");
+            if modal::open_wm_message(st, GUI_MODAL_OK, &buf[..=len], modal::WM_PURPOSE_CFG_NOTICE) {
+                s().lang_error = None;
+                did = true;
+            }
+        }
+    }
     if s().notice.is_some() && !modal::is_open() {
         let n = s().notice.unwrap();
         let mut buf = [0u8; MSG_MAX];
@@ -666,7 +698,7 @@ pub const MSG_MAX: usize = 128;
 
 /// 状態行 1 本の最大バイト数 (NUL 込み)。最長は
 /// `settings.db: MISSING - run 'cfg init' in CUI` = 44 文字。
-pub const STATUS_LINE_CAP: usize = 64;
+pub const STATUS_LINE_CAP: usize = MSG_MAX;
 /// 状態行の最大本数 (状態 / close 診断 / 計測)。
 pub const STATUS_LINES_MAX: usize = 3;
 
@@ -738,51 +770,51 @@ pub fn notice_text(n: &Notice, buf: &mut [u8; MSG_MAX]) -> usize {
                 CFG_MISSING => put(
                     buf,
                     &mut len,
-                    b"Settings: MISSING - defaults in use. Run 'cfg init' in CUI.",
+                    tr0(m::CFG_MISSING),
                 ),
-                CFG_CORRUPT => put(buf, &mut len, b"Settings: CORRUPT - defaults in use"),
+                CFG_CORRUPT => put(buf, &mut len, tr0(m::CFG_CORRUPT)),
                 CFG_VERSION => {
-                    put(buf, &mut len, b"Settings: VERSION ");
+                    put(buf, &mut len, tr0(m::CFG_VERSION));
                     put_i32(buf, &mut len, schema);
-                    put(buf, &mut len, b" (read only)");
+                    put(buf, &mut len, tr0(m::READ_ONLY));
                 }
                 CFG_ERROR => {
-                    put(buf, &mut len, b"Settings: ERROR sqlite=");
+                    put(buf, &mut len, tr0(m::CFG_SQLITE));
                     put_i32(buf, &mut len, sqlite);
-                    put(buf, &mut len, b" - defaults in use");
+                    put(buf, &mut len, tr0(m::DEFAULTS));
                 }
                 _ => {
                     /* `cfg_open` が負。票の 5 文言には無いので専用の 1 行
                      * (sqlite コードではないものを sqlite= とは書かない)。 */
-                    put(buf, &mut len, b"Settings: ERROR open=");
+                    put(buf, &mut len, tr0(m::CFG_OPEN));
                     put_i32(buf, &mut len, sqlite);
-                    put(buf, &mut len, b" - defaults in use");
+                    put(buf, &mut len, tr0(m::DEFAULTS));
                 }
             }
             if close_error != 0 {
                 if len > 0 {
                     put(buf, &mut len, b"; ");
                 } else {
-                    put(buf, &mut len, b"Settings: ");
+                    put(buf, &mut len, tr0(m::CFG_PREFIX));
                 }
-                put(buf, &mut len, b"close failed (");
+                put(buf, &mut len, tr0(m::CLOSE_FAILED));
                 put_i32(buf, &mut len, close_error);
                 put(buf, &mut len, b")");
             }
         }
         Notice::CannotSave { status } => {
-            put(buf, &mut len, b"cannot save: ");
+            put(buf, &mut len, tr0(m::CANNOT_SAVE));
             put(buf, &mut len, status_word(status));
         }
         Notice::SaveFailed { stage, code } => {
-            put(buf, &mut len, b"save failed: ");
+            put(buf, &mut len, tr0(m::SAVE_FAILED));
             put(buf, &mut len, stage_word(stage));
             put(buf, &mut len, b" (");
             put_i32(buf, &mut len, code);
             put(buf, &mut len, b")");
         }
         Notice::SavedCloseFailed { code } => {
-            put(buf, &mut len, b"saved, but close failed (");
+            put(buf, &mut len, tr0(m::SAVED_CLOSE));
             put_i32(buf, &mut len, code);
             put(buf, &mut len, b")");
         }
@@ -809,23 +841,23 @@ pub fn status_lines(
     {
         let mut len = 0usize;
         let b = &mut out[n];
-        putn(b, &mut len, b"settings.db: ");
+        put(b, &mut len, b"settings.db: ");
         match cfg.status {
-            CFG_OK => putn(b, &mut len, b"OK"),
-            CFG_MISSING => putn(b, &mut len, b"MISSING - run 'cfg init' in CUI"),
-            CFG_CORRUPT => putn(b, &mut len, b"CORRUPT"),
+            CFG_OK => put(b, &mut len, b"OK"),
+            CFG_MISSING => put(b, &mut len, tr0(m::MISSING_HINT)),
+            CFG_CORRUPT => put(b, &mut len, b"CORRUPT"),
             CFG_VERSION => {
-                putn(b, &mut len, b"VERSION ");
-                putn_i32(b, &mut len, cfg.schema_version);
-                putn(b, &mut len, b" (read only)");
+                put(b, &mut len, b"VERSION ");
+                put_i32(b, &mut len, cfg.schema_version);
+                put(b, &mut len, tr0(m::READ_ONLY));
             }
             CFG_ERROR => {
-                putn(b, &mut len, b"ERROR sqlite=");
-                putn_i32(b, &mut len, cfg.sqlite);
+                put(b, &mut len, b"ERROR sqlite=");
+                put_i32(b, &mut len, cfg.sqlite);
             }
             _ => {
-                putn(b, &mut len, b"ERROR open=");
-                putn_i32(b, &mut len, cfg.sqlite);
+                put(b, &mut len, b"ERROR open=");
+                put_i32(b, &mut len, cfg.sqlite);
             }
         }
         b[len] = 0;
@@ -836,9 +868,9 @@ pub fn status_lines(
     if cfg.close_error != 0 {
         let mut len = 0usize;
         let b = &mut out[n];
-        putn(b, &mut len, b"close failed (");
-        putn_i32(b, &mut len, cfg.close_error);
-        putn(b, &mut len, b")");
+        put(b, &mut len, tr0(m::CLOSE_FAILED));
+        put_i32(b, &mut len, cfg.close_error);
+        put(b, &mut len, b")");
         b[len] = 0;
         n += 1;
     }
@@ -847,33 +879,15 @@ pub fn status_lines(
     {
         let mut len = 0usize;
         let b = &mut out[n];
-        putn(b, &mut len, b"load ");
-        putn_i32(b, &mut len, cfg.load_ticks as i32);
-        putn(b, &mut len, b"t save ");
-        putn_i32(b, &mut len, cfg.save_ticks as i32);
-        putn(b, &mut len, b"t");
+        put(b, &mut len, tr0(m::LOAD_TICKS));
+        put_i32(b, &mut len, cfg.load_ticks as i32);
+        put(b, &mut len, tr0(m::SAVE_TICKS));
+        put_i32(b, &mut len, cfg.save_ticks as i32);
+        put(b, &mut len, b"t");
         b[len] = 0;
         n += 1;
     }
     n
-}
-
-/* ---- 状態行用の put (幅の違う buf を扱うので MSG_MAX 版と別にする) ---- */
-
-fn putn(buf: &mut [u8; STATUS_LINE_CAP], n: &mut usize, s: &[u8]) {
-    let mut i = 0;
-    while i < s.len() && s[i] != 0 && *n < STATUS_LINE_CAP - 1 {
-        buf[*n] = s[i];
-        *n += 1;
-        i += 1;
-    }
-}
-
-fn putn_i32(buf: &mut [u8; STATUS_LINE_CAP], n: &mut usize, v: i32) {
-    let mut tmp = [0u8; MSG_MAX];
-    let mut k = 0usize;
-    put_i32(&mut tmp, &mut k, v);
-    putn(buf, n, &tmp[..k]);
 }
 
 /* ================================================================ */
