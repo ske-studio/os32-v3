@@ -5136,10 +5136,11 @@ environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "INSTALL_CD_LAYOUT_DESIGN §2–4 の物理用 root・install-inputs の 5 点、install alias の配布組、製品 ID・root とパッケージの全ファイル、MINIMAL 系列の全説明書、FD の目録・配信長・圧縮 root、および通常・FD・MINIMAL.PKG の hdprep.1 と format.1 を PC-98 の NORMAL.PKG と照合"
+expect = "INSTALL_CD_LAYOUT_DESIGN §2–4 の物理用 root・install-inputs の ELF 2 本・BOOT.PKG・連番の MINIMAL 系列 (各荷物は無圧縮で 128 項目以下、説明書は系列の末尾)、install alias の配布組、製品 ID・root とパッケージの全ファイル、MINIMAL 系列の全説明書、FD の目録・配信長・圧縮 root、および通常・FD・MINIMAL.PKG の hdprep.1 と format.1 を PC-98 の NORMAL.PKG と照合"
 limits = "ホストで起動前に読む。実導入・HDD 起動は F3 以降"
 gates = ["push", "main"]
 mutations = [
+ { id = "minimal_unsplit", config = "powermac", when = "after_build", replace = "tools/ppc/install_packages.py", old = "split_files('MINIMAL', files + manuals)", new = "split_files('MINIMAL', files + manuals, 10**6)", fail = "too many entries in package 'MINIMAL'" },
  { id = "product_format_manual_missing", config = "powermac", when = "after_build", replace = "build/ppc-ram-root.json", old = "  \"/usr/man/format.1\": \"docs/manpages/format.1\",\n  \"/usr/man/hdprep.1\": \"docs/manpages/hdprep.1\"", new = "  \"/usr/man/hdprep.1\": \"docs/manpages/hdprep.1\"", fail = "missing or changed manual format.1" },
  { id = "fd_hdprep_manual_missing", config = "powermac", when = "after_build", replace = "build/ppc-fd-root.json", old = ",\n  \"/usr/man/hdprep.1\": \"docs/manpages/hdprep.1\"\n}", new = "\n}", fail = "missing or changed manual hdprep.1" },
  { id = "environment_system_cfg", config = "powermac", when = "after_build", replace = "Makefile", old = "MEDIA_ENV = PATH", new = "MEDIA_ENV = PPC_SYSTEM_CFG PATH", fail = "diagnostic system.cfg in public MINIMAL.PKG" },

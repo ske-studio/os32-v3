@@ -6,9 +6,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "sdk"), str(ROOT / "tools")]
-from mkpkg import read_pkg
 from os32x_hdr import OS32X_MAGIC, OS32X_FLAG_GFX, parse_header
-from tests.support.media import Failure, main, make
+from tests.support.media import Failure, main, make, ppc_pkg_series
 
 PPC = ["ARCH=ppc", "PLATFORM=powermac", "IMAGE=powermac"]
 OUT = Path("build/out")
@@ -28,7 +27,7 @@ def verify(config):
         make(*PPC, "install-product-packages")
         listing = subprocess.check_output(["isoinfo", "-i", root / "root.iso", "-f"], text=True)
         bins = {p.removesuffix(";1").lower() for p in listing.splitlines()}
-        _, entries = read_pkg(root / "hdd/MINIMAL.PKG")
+        entries = ppc_pkg_series(root / "hdd", "MINIMAL")
         for name in ("gfxdiag", "lanbench", "pcm_test", "pcm_play"):
             dest = f"/bin/{name}.bin"
             if dest in bins:

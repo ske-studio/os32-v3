@@ -78,7 +78,7 @@ C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FA
 | 1b | N1b | 済み。/bin/sh.bin の内蔵命令と環境変数の既定値を PC-98 と共通化 | 小 | N1 |
 | 2 | N3 | boot.log、`sfs lan off`・`peer` が効く事、シェルの載せ替えの画面消去と失敗の表示 | 小〜中 | — |
 | 3 | N5 | 起動ロゴを最長 8 秒見せ、キーで飛ばす (ユーザー 2026-12-23「PC-98 と同じ」) | 小 | — |
-| 4 | N2 | 荷物の一覧を core.yaml・deploy.yaml・packages.yaml の 1 つに。Normal・Full の導入、試験の置き場 (/usr/bin)、`make programs`・`sdk`・`deploy` | 中 | N1、nic-split の S4 |
+| 4 | [N2](../../decisions/APP_AND_PACKAGE_UNIFY_DESIGN.md) | C0 荷物の自動分割済み。A3 命令の規則 → A2 出力先 → B1 配布一覧 → B2 root 一覧 → C1 荷物の共通化 (Normal・Full、/usr/bin) → C3 救済 root → C2 導入命令の heap | 中 | N1、nic-split の S4 |
 | 5 | G1・G2 | GUI の起動 (`GUI=1`)、gshell・filer・edit_gui・about・端末・フォント。libos32gui は shlib (ユーザー 2026-12-23「PC-98 と同じ共有」) | 大 | N3・N2 |
 | 6 | N4 | hsync での更新 | 中〜大 | N2、装置の部品 |
 | 7 | N6 | USB の鍵盤のかな入力 | 中 | N1 |

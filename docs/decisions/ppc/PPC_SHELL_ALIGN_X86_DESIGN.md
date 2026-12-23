@@ -325,7 +325,7 @@ IMAGE=powermac の common-compile が選択する各入力に対し、製品出�
 
 各検査を現行の registry に登録し、製品媒体の正常系、媒体欠落と旧旗の誤受理を検出する変異を宣言する。
 
-登録・変異は `tests/registry.toml`、無入力の起動は `tests/system/ppc_boot.py` の missing_marker を参照する。旧 CLI の os32> と自動 outprobe は今回の起動条件から外す。`build/ppc-install-boot.mk` の HD_MEDIA_FILES と HD_PACKAGES が辞書と導入媒体の入力を持ち、`tools/ppc/boot_media.py` の package が製品 CD に収録する。
+登録・変異は `tests/registry.toml`、無入力の起動は `tests/system/ppc_boot.py` の missing_marker を参照する。旧 CLI の os32> と自動 outprobe は今回の起動条件から外す。`build/ppc-install-boot.mk` の HD_MEDIA_FILES と HD_PKG_LIST が辞書と導入媒体の入力を持ち、`tools/ppc/boot_media.py` の package が製品 CD に収録する。
 
 ### 段 1 の実装で設計者が決めたこと
 
