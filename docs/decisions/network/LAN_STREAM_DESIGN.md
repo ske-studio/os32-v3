@@ -137,7 +137,7 @@ static u32 xs_window(void)   /* 前景が見ない間に NIC が持てる DATA �
 | 32 KiB を開いて読む | S_OPEN → S_OPENED + DATA 16 枚、WANT 4 本の間に DATA 16 枚 | 1 |
 | seek | S_OPEN (R1)。古い位置の DATA は rid 違いで捨てる | 1 |
 | ファイルが変わった | 流れの間は開いた時の fd の中身。open・vfs_read・seek・5 秒の後は path で開き直す (今と同じ見え方) | 1 |
-| ゲストが自分で変えた (unlink・rename・mkdir・rmdir・書き) | 成功・失敗を問わず serialfs のその口の入口で link_xs_drop。sfs の scope の切替・停止 (sfs_persistent_scope_begin_owned・_end_owned・sfs_persistent_stale) でも同じ | 0 |
+| ゲストが自分で変えた (unlink・rename・mkdir・rmdir) | 成功・失敗を問わず serialfs のその口の入口で link_xs_drop。sfs の scope の切替・停止 (sfs_persistent_scope_begin_owned・_end_owned・sfs_persistent_stale) でも同じ。書きは捨てず、§2-4 の W1・W2 が「開き直すか続けるか」を決める (0 B の write_stream は何もしない) | 0 |
 ## 3. 置き場と写し
 - **置き場は pf 1 つ (常駐 16 KiB)**。NIC と link_queue は通り道 (通知を後ろで待たせない)。**写し** (読み手が待つ時): 82557 4 → 2 回、GEM 5 → 3 回 (DMA→packet は残る)。先読み分は +1 回 (次の read の時)。
 ```c
