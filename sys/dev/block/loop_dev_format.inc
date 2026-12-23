@@ -275,7 +275,7 @@ static int attach_flat(LoopSlot *s, u32 fsize)
 {
     u32 sectors = fsize / 512;
     u32 cyls = sectors < 2048 ? sectors : sectors / 2048;
-    if (!cyls || cyls > U16_MAX) return LOOP_ERR_FORMAT;
+    if (!cyls) return LOOP_ERR_FORMAT;
 
     s->data_offset = 0;
     s->file_size = fsize;
