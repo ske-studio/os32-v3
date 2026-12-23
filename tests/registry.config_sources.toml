@@ -3386,6 +3386,7 @@ pc98 = [
   "tests/support/fixtures/input_policy/focus.c",
   "tests/support/fixtures/input_policy/gshell.rs",
   "tests/support/fixtures/input_policy/hid_enum.c",
+  "tests/support/fixtures/input_policy/hid_pad.c",
   "tests/support/fixtures/input_policy/ime_input_ops.c",
   "tests/support/fixtures/input_policy/in2_diag.c",
   "tests/support/fixtures/input_policy/include/stdio.h",

@@ -614,6 +614,7 @@ OWN_BUILD_ROLE += sys/dev/sound/cs4231/pcm_e4_diag.c|PCM_E4_DIAG_BUILD diagnosti
 OWN_BUILD_ROLE += sys/platform/pc98/kdebug/gfx_snapshot.c|GFX_MEASURE_DIAG_BUILD diagnostic
 OWN_BUILD_ROLE += sys/platform/pc98/kdebug/gfx_transfer_bench.c|GFX_MEASURE_DIAG_BUILD diagnostic
 OWN_BUILD_ROLE += sys/dev/sound/cs4231/pcm_e4_guest.c|PCM_E4_DIAG_BUILD diagnostic
+OWN_BUILD_ROLE += sys/dev/usb/hid_pad.c|hid_pad_host fixture
 OWN_BUILD_ROLE += sys/dev/usb/pad2_map.c|pad2_map_c_host fixture
 OWN_BUILD_ROLE += sys/dev/usb/pad2_table.S|pad2_map_c_host fixture
 OWN_BUILD_ROLE += sys/dev/video/geforce/gf_accept.c|GeForce acceptance build
