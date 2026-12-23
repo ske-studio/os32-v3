@@ -9,6 +9,7 @@
 #include "sys/dev/usb/usb_core.h"
 #include "sys/dev/usb/ohci_priv.h"
 #include "endian_dma.h"
+#include "sys/kern/mm/kmalloc.h"
 #include "sys/kern/mm/paging.h"
 #include "kstring.h"
 extern const struct usb_hc_ops ohci_ops;
@@ -80,6 +81,11 @@ static int takeover(struct usb_hc *hc)
     usbp_log("USB TAKEOVER quiet");
     return 0;
 }
+/* Enumeration allocates; never enter the heap the foreground is editing. */
+static void service_tick(void)
+{
+    if (!kmalloc_busy) service();
+}
 void pm_usb_scan(void)
 {
     for (u32 root = 0; root < pm_usb_root_count && count < PM_USB_CONTROLLERS; root++) {
@@ -122,7 +128,7 @@ void pm_usb_scan(void)
                 }
     }
     last_service_ms = usbp_ms();
-    if (active && usbp_tick_attach(service)) usbp_log("USB TICK error");
+    if (active && usbp_tick_attach(service_tick)) usbp_log("USB TICK error");
 }
 
 /* AC-CTX-1: USER syscalls dispatch in FG1 with EE=1.

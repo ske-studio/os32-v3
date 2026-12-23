@@ -42,6 +42,9 @@ u32   kheap_block_size(KHeap *h, void *ptr);
 /* heap_start: ヒープ開始アドレス, heap_size: バイト数 */
 void kmalloc_init(void *heap_start, u32 heap_size);
 
+/* 前景がカーネルヒープを書き換えている間だけ 1。tick から確保する処理は見送る。 */
+extern volatile u8 kmalloc_busy;
+
 /* メモリ確保 (アライメント: 4バイト) */
 void *kmalloc(u32 size);
 
