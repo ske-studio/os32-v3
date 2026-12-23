@@ -94,7 +94,8 @@ PPC_SYSTEM_CFG ?=
 # Acceptance builds use a private resident binary (including source mutants).
 KB_ROOT_SQLITE := $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlite.mod)
 KB_ROOT_AWACS := $(if $(KB_EXEC),$(KB_OUT)/awacs.mod)
-KB_ROOT_FEP := $(if $(KB_EXEC),$(KB_OUT)/fep.mod)
+# C-GUI の像は sqlite.mod を持たず MINIMAL なので、fep.mod は読まれない。
+KB_ROOT_FEP := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fep.mod))
 KB_ROOT_TEMPLATE := $(ROOT_MANIFEST)
 ifeq ($(INSTALL_CD_PHYSICAL),1)
 KB_ROOT_TEMPLATE := $(KB_OUT)/physical-root.json

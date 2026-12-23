@@ -33,7 +33,7 @@ PowerPC の CPU に依る部分。USER の ABI の表は [09_exec](../../../09_e
 - 対象は G3 以上で FPU がある前提。判定しない。保存域は FPR 32 本 + FPSCR の 264 バイト (8 バイト整列)。例外は使わない (`MSR[FE]`=00)。AltiVec の状態は保存しない。
 - カーネルは整数だけ。FP を使う区間は `arch_kernel_fp_begin`〜`end` で囲む。割り込み・例外の中と入れ子は拒否 (-1)。区間の中で exec・park・longjmp・USER の callback をしない。
 - カーネルに libgcc を入れない。USER は x86 と同じ版・無改変の newlib nano (AC-LIBC-1)、FP は 750 の hard-float (`build/arch/ppc.mk` の `PPC_USER_ABI`)。
-- SQLite は静的に結び (`sqlite_static_boot`)、専用スタックで動く。割り込み・例外の深さが 0 でない時は断る。契約は [sqlite_engine](../../kernel/sqlite_engine.md)。
+- SQLite は `services_boot` が `/boot/sqlite.mod` を読み、専用スタックで動く (無ければ MINIMAL)。割り込み・例外の深さが 0 でない時は断る。契約は [sqlite_engine](../../kernel/sqlite_engine.md)。
 
 ## DMA とキャッシュ (`dma_cache.c`)
 
