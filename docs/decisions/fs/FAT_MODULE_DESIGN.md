@@ -1,6 +1,6 @@
 # FAT の部品 fatx.mod — 長い名前・CP932・USB と loop の FAT (TASK_USB_CLASSES の段 X1)
 
-> 状態: **現行 (2026-12-24)** — 設計は確定、X1a・X1b は実装済み、X1c (PowerMac) が残り。ユーザーの返事待ちは無い。段の状態は票 TASK_USB_CLASSES が持つ。
+> 状態: **現行 (2026-12-24)** — 設計は確定、X1a〜X1c は実装済み。ユーザーの返事待ちは無い。段の状態は票 TASK_USB_CLASSES が持つ。
 > 出所: fable が起草し、Opus と sol がレビューした。確定 2026-12-24。
 
 略号: `FF` = FatFs R0.15 の ff.c (木の写し sys/fs/fat/fatfs、行番号はこの版の物)、`網` = 2026-12-24 に elm-chan.org を小さいモデルの要約で見た物 (一次の中身は未照合)。「境目 N」は票 TASK_USB_CLASSES の「設計どうしの境目」の N 番。usb-stor は [USB_STORAGE_DESIGN](../usb/USB_STORAGE_DESIGN.md)、fs-replace は [SAFE_REPLACE_DESIGN](SAFE_REPLACE_DESIGN.md)。節の番号の「§4」「§9」のうち §0 の表の「計画・票」の列にある物は、確定の前の計画の節を指す。
@@ -202,7 +202,7 @@ static void *fatx_first_mount(int dev_id)
 |---|---|---|---|
 | X1a | 常駐: vfs の直し、名前の行、橋の inc 分け、ffconf の切り替え、vfs_mount_route | 半日〜1 日 | usb-stor の B1 と並列。S2 より先 (境目 10) |
 | X1b | 部品 (PC-98): ffunicode の取り込みと許諾、fatx_vfs・diskio・代理、旗、検査 2 つ、上流の直しの確かめ | 1 日 | X1a の後 |
-| X1c | PowerMac: 同じ部品、荷物、許諾の文 | 半日 | X1b の後。os32powerpc |
+| X1c | PowerMac: 同じ部品、荷物、許諾の文 | 半日 | 実装済み。製品 CD・HDD と試験用 sh に収録。救済 FD・物理導入用の小型 root・C-GUI は除外 |
 - 受入 (両機種で同じ手順): FAT32 の像 (長い名前・日本語・DOS の 8.3) を置く → `losetup <像> 0` (cmd_mnt.c の `cmd_losetup`) → `mount /m lo0 fat` → `ls /m` → `cat` → `cp` で書く → `umount /m` → 付け直して読む → ホストで像を照合。1 回目の mount で `[fatx] module rc=0` が 1 行出る。PC-98 は NP21/W (像は /host)、PowerMac は QEMU (HDD に導入した後)。
 - USB (`udN`) の受入は usb-stor の S2・S3。fatx の側の直しは無い (flush は vfs.c から装置へ、§7)。
 
