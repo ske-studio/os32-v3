@@ -63,4 +63,7 @@ python3 tools/lan_bulk_bench.py --mode legacy --machine pc98 --nic lgy98 --sha "
 ゲストで `sfs lan on` を実行し、ホストでは `sudo python3 tools/host_agent_service.py --config <設定> --root /srv/os32 --allow-write lanwrite.dat`
 を起動する (`--root` は `--host-root` と同じディレクトリ)。
 非転送時は `--mode baseline` を使う。KDEBUG 無効時も個票と集計が出て、時計周波数と
-内部観測の欄は空になる。入力と表示の遅延は[測定像の手順](../kdebug/kdebug_module.md#lan-の転送中の応答を測る)に従う。
+内部観測の欄は空になる。
+速さ (payload_Bps) は `transfer_us` で計算する。これは開いてから閉じるまでの `elapsed_us` から、読んだ中身の CRC と
+照合の時間 `check_us` を引いた値 (ユーザー決定 2026-12-23)。照合は毎回する。`check_us` が空の行は速さに CRC の時間が
+入っている (古い像と `--stim` の測定。CRC は Ra266 の `lanbench micro` で 4 MiB につき約 0.22 秒)。入力と表示の遅延は[測定像の手順](../kdebug/kdebug_module.md#lan-の転送中の応答を測る)に従う。

@@ -14,11 +14,12 @@ PROBE = ("elapsed_us", "frames", "dispatch_cycles", "handoff_cycles", "copy_nic_
          "copy_link_cycles", "copy_save_cycles", "rx_irq", "tx_irq", "max_no_yield_us",
          "idle_us", "irq_us", "fg_us")
 FIELDS = ("kind", "machine", "nic", "sha", "direction", "dest", "N", "C", "trial",
-          "bytes", "elapsed_us", "payload_Bps", "crc32", "result", "tick_hz", "probe_elapsed_us", *PROBE[1:],
+          "bytes", "elapsed_us", "check_us", "transfer_us", "payload_Bps", "crc32", "result", "tick_hz", "probe_elapsed_us", *PROBE[1:],
           "stim", "stim_count", "stim_missing", "median_ms", "p95_ms", "max_ms", "latency_verdict")
 OPS = {"baseline": 3, "read": 4, "write": 5}
 LINE = re.compile(r"trial=(\d+) op=(\d+) offset=0 cold=0 elapsed_us=(\d+) "
-                  r"empty_us=0 bytes=(\d+) crc32=(\d+) result=(-?\d+)")
+                  r"empty_us=0 bytes=(\d+) crc32=(\d+) result=(-?\d+)"
+                  r"(?: check_us=(\d+) transfer_us=(\d+) Bps=\d+)?")
 
 
 def rows(output, count, direction, size, returncode=0):
@@ -39,7 +40,10 @@ def rows(output, count, direction, size, returncode=0):
         match = LINE.fullmatch(line.strip())
         if not match:
             continue
-        trial, op, elapsed, actual, crc, result = map(int, match.groups())
+        trial, op, elapsed, actual, crc, result = map(int, match.groups()[:6])
+        # Older images and --stim omit these: their speed includes the CRC.
+        check, transfer = (int(v) if v else "" for v in match.groups()[6:])
+        timed = transfer or elapsed
         if trial in samples or not 1 <= trial <= count or op != OPS[direction]:
             raise ValueError("unexpected trial")
         expected = 0 if direction == "baseline" else size
@@ -48,7 +52,8 @@ def rows(output, count, direction, size, returncode=0):
         if not result and (not elapsed or actual != expected):
             result = -2
         samples[trial] = dict(trial=trial, tick_hz=hz, bytes=actual, elapsed_us=elapsed,
-                              payload_Bps=actual*1000000//elapsed if elapsed else "",
+                              check_us=check, transfer_us=transfer,
+                              payload_Bps=actual*1000000//timed if timed else "",
                               crc32=crc, result=result)
     return [samples.get(i, dict(trial=i, result=-1)) for i in range(1, count+1)]
 
@@ -59,11 +64,14 @@ def write_group(writer, meta, trials):
     if any(t["result"] for t in trials):
         return False
     rank = (95 * len(trials) + 99) // 100 - 1
+    timed = ("check_us", "transfer_us") if all(t.get("transfer_us") for t in trials) else ()
     for kind, statistic in (("median", median), ("p95", lambda a: sorted(a)[rank]), ("max", max)):
         writer.writerow(dict(meta, kind=kind, result=0, **{
             name: statistic([t[name] for t in trials])
-            for name in ("elapsed_us", "payload_Bps", "bytes")}))
-    writer.writerow(dict(meta, kind="min", result=0, payload_Bps=min(t["payload_Bps"] for t in trials)))
+            for name in ("elapsed_us", *timed, "payload_Bps", "bytes")}))
+    slowest = min(trials, key=lambda t: t["payload_Bps"])
+    writer.writerow(dict(meta, kind="min", result=0, **{
+        name: slowest[name] for name in (*timed, "payload_Bps")}))
     return True
 
 

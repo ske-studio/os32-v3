@@ -134,10 +134,10 @@ host_agent_service.py --config FILE と host_agent.py に --root DIR、--allow-w
 - 内容: ホストの 4 MiB のファイルを /host からメモリへ読む。像は利用者が使う**製品像**で、合否もこれで決める。測定像 (`TICK_PROBE_BUILD=1`) は、届かない時の内訳を見る時だけ使う。
 - 用意: 中身が 00〜FF の繰り返しでちょうど 4 MiB の `lanbench.dat` を、公開する木に置く。
 - 打つ命令 (基準と同じくシリアルの rshell から): `lanbench read --repeat 5 --bytes 4194304`。/host は常駐なので `sfs run` は要らない。lanbench が中身を照合し、違えば result が 0 でなくなる。
-- 1 回の単位: 4 MiB の読み 1 回。基準は約 8.1 秒 (518,868 B/s)、目標は 0.479 秒以下。
+- 1 回の単位: 4 MiB の読み 1 回。基準は約 8.1 秒 (518,868 B/s、CRC と照合の時間を含む)、目標は `transfer_us` で 0.479 秒以下。`transfer_us` は `elapsed_us` から CRC と照合の時間 `check_us` を引いた値 (ユーザー決定 2026-12-23「OK」、CRC は Ra266 で 4 MiB につき約 0.22 秒)。
 - 回数と止める条件: 5 回の中央値 (基準と同じ回数)。result が 0 でない回があれば不合格として止める。
 - 時間: 転送は目標どおりなら 5 回で数秒。準備を含む全体は未確認。
-- 決める事: 中央値が 8,750,000 B/s 以上なら 8f へ。未満なら下の順で原因を見る。
+- 決める事: `transfer_us` で計算した中央値が 8,750,000 B/s 以上なら 8f へ。未満なら下の順で原因を見る。
 - 先に確かめる: Ra266 側の口が 100 Mbps 全二重か。
 
 |条件|基準 (M0 前、518,868 B/s)|M0 後|
@@ -145,7 +145,7 @@ host_agent_service.py --config FILE と host_agent.py に --root DIR、--allow-w
 |像|製品 b6f1c6e、KDEBUG=0|製品像 (KDEBUG=0)|
 |運び手|生の SFS、1 KiB の要求 4098 往復|一括転送 (32 KiB ごとの OPEN、枠は min(32, FIFO の空き))|
 |ホスト|lanfs_host が AF_PACKET を直接|host_agent ← TCP → lan_bridge ← AF_PACKET (**中継が 1 つ多い**)|
-|打ち方・時計|シリアルの rshell、lanbench の elapsed_us|同じ|
+|打ち方・時計|シリアルの rshell、lanbench の elapsed_us (CRC と照合を含む)|同じ打ち方、transfer_us (含まない)|
 届かない時に見る順 (縮め §2 の順の前に 0 を足す): (0) 再送・timeouts・drop、OPENED の枠数、Ra266 側の速度と全二重かどうか。0 でなければ速さの前に直す → (1) メモリまでのコピーの回数とバイト数 (測定像の bulk_probe) → (2) ホストの Python が DATA を作って出す間隔 (ノートの pcap の時刻。lan_bridge の中継と host_agent の select の待ちを分ける。host_agent は 1 周 8 枚・pread は 32 枚に 1 回) → (3) 1 巡で取れる枚数と 1 巡の長さ (装置・demux・link)。
 
 常駐では requests/resent が出ないので、再送はホストで数える。
@@ -155,7 +155,7 @@ host_agent_service.py --config FILE と host_agent.py に --root DIR、--allow-w
 - 生の SFS は 1 往復。SFS CALL は 3 往復 (REQUEST→ACK / WDATA→ACK+RESPONSE / WINDOW→DATA×最大 3+EOF)。
 - Ra266 の実測は生で 1 往復 平均 1.9 ms。SFS CALL は中継も通り 4〜6 ms の見込み (推測)。ノートの側だけで 1 KiB の CALL は中央 2.1 ms (実測 2026-12-23)。WINDOW は読み手が流れを取った時にその場で出す (link_wire §5)。一巡に任せると、82557 のような割り込み型の NIC では次の tick まで出ず、1 KiB の読みが 10.0 ms になる (実測、4 MiB で 41.0 秒)。
 - **一覧・hsync は受け入れる**: 目録つきの hsync は 260 ファイルで STAT 11・LIST 0・READ 45 (TASK_HSYNC_MANIFEST)。READ は一括転送になり、残りは 0.1 秒以下。
-- **FD のネット CD は 2〜3 倍遅い見込み** (1 KiB ずつ、約 520 → 170〜250 KB/s、推測)。PC-98 だけの変化 (PowerMac は前から SFS CALL)。Ra266 の HDD に /etc/netcd.cfg を一時的に置き、/cd0 の 4 MiB のファイルを lanbench で読む時間を、8b の前後で 1 回ずつ比べる。1.4〜1.6 倍なら各 1 回足す。
+- **FD のネット CD は 2〜3 倍遅い見込み** (1 KiB ずつ、約 520 → 170〜250 KB/s、推測)。PC-98 だけの変化 (PowerMac は前から SFS CALL)。Ra266 の HDD に /etc/netcd.cfg を一時的に置き、/cd0 の 4 MiB のファイルを lanbench で読む時間 (`elapsed_us`、CRC を含む) を、8b の前後で 1 回ずつ比べる。1.4〜1.6 倍なら各 1 回足す。
 - 悪ければの最小の直しは「WDATA を REQUEST の ACK を待たずに出す」(3 → 2 往復)。8b の後の測定で 1.5 倍を超えたら、次の候補で入れる。
 
 ## 8 段と受入

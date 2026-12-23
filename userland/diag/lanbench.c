@@ -15,7 +15,7 @@ struct options {
 };
 struct sample {
     unsigned trial, bytes, crc, op, offset, cold;
-    uint64_t elapsed, overhead;
+    uint64_t elapsed, overhead, check;
     uint64_t probe[13];
     u32 tick_hz;
     int result, started, version;
@@ -36,9 +36,17 @@ static uint64_t now(struct sample *s)
 static void report_trial(const struct sample *s)
 {
     char elapsed[21], overhead[21];
-    printf("trial=%u op=%u offset=%u cold=%u elapsed_us=%s empty_us=%s bytes=%u crc32=%u result=%d\n",
+    printf("trial=%u op=%u offset=%u cold=%u elapsed_us=%s empty_us=%s bytes=%u crc32=%u result=%d",
            s->trial, s->op, s->offset, s->cold, decimal64(elapsed, s->elapsed),
            decimal64(overhead, s->overhead), s->bytes, s->crc, s->result);
+    /* elapsed_us includes checking the contents. transfer_us and Bps do not. */
+    if (s->check && s->elapsed > s->check) {
+        uint64_t transfer = s->elapsed - s->check;
+        char rate[21];
+        printf(" check_us=%s transfer_us=%s Bps=%s", decimal64(overhead, s->check),
+               decimal64(elapsed, transfer), decimal64(rate, (uint64_t)s->bytes * 1000000 / transfer));
+    }
+    puts("");
 }
 
 static int bench_op(unsigned op, void *buf, unsigned size)
@@ -96,7 +104,11 @@ static void file_trial(const struct options *o, struct sample *s)
         if (out < 0) s->result = LB_OPEN;
     }
     while (!s->result && s->bytes < o->bytes) {
-        file_chunk(bench_api, fd, out, reading, o->bytes - s->bytes, buf, &crc, &s->bytes, &s->result);
+        int got = file_transfer(bench_api, fd, reading, o->bytes - s->bytes, buf, &s->result);
+        uint64_t checking = now(s);
+        file_check(got, reading, buf, &crc, &s->bytes, &s->result);
+        s->check += now(s) - checking;
+        file_save(bench_api, out, got, buf, &s->result);
         if (!s->result && s->bytes < o->bytes) bench_api->sys_yield();
     }
     if (!s->result && reading && bench_api->sys_read(fd, buf, 1) != 0) s->result = LB_TAIL;

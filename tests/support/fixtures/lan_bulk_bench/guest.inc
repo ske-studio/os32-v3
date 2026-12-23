@@ -20,12 +20,14 @@ static int fake_open(const char *path, int flags) { return 1; }
 static int fake_read(int fd, void *data, unsigned n)
 {
     if (n == 1) return 0;
+    clock_us += 40;
     pattern(data, n);
     if (fault == CORRUPT) ((u8 *)data)[n-1] ^= 1;
     return fault == SHORT_READ ? n-1 : n;
 }
 static int fake_write(int fd, const void *data, unsigned n)
 {
+    clock_us += 40;
     return fault == PARTIAL_WRITE ? n-1 : n;
 }
 static void fake_close(int fd) { clock_us += 500; }
@@ -49,7 +51,9 @@ int main(void)
         struct options o = {.mode=READ, .save=1, .bytes=1024};
         struct sample file = {0};
         file_trial(&o, &file);
-        if (file.elapsed != 1100 || file.result != expected[fault]) return 4;
+        /* The read and the save count as transfer. Failed reads are not saved. */
+        unsigned io = fault == NORMAL || fault == PARTIAL_WRITE ? 80 : 40;
+        if (file.elapsed != 1300 + io || file.check != 100 || file.result != expected[fault]) return 4;
     }
     fault = NORMAL;
     if (lanbench_start(&api, "read 65537") || !lb.active) return 5;
