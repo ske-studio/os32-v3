@@ -55,17 +55,17 @@ PM/log_printf.c は kprintf.h、stdarg.h、kboot_log.h、kstring.h を include�
              → memory_boot_init → shm/trampoline/heap → MEMORY 往復検査
              → 負例入口 → DSI/ISI/guard/flush → DEC/VIA/MPIC 初期化
     services（両像）: 自己 IPI 2 回 → MPIC 結果 → tick/DEC/時計検証 → CLOCK 観測
-             → PCI 列挙 → boot token → LAN start または LAN OFF
+             → PCI 列挙 → boot token → exec 像の root 処理 → LAN start または LAN OFF
              → start=tb_now(), tick0=tick_count → ready(start)
              → do { now=tb_now(); pm_lan_poll(now); } while (now-start < 2*tb_hz)
-             → alive(now,start,tick0) → exec 像の root 処理
+             → alive(now,start,tick0) → link 対応 exec 像は LAN 進行を登録済みの枠へ
     run: root_ready なら exec と共通 shell_loop、それ以外は LAN poll を継続
 
 旧 ready は kboot_ready_tb=start を公開してから READY、旧 alive は tick 差、最終 now の TB 差の µs、OF 呼出し差を ALIVE に出す。製品 ready/alive は空で、同じ位置から同じ時間だけ初回 LAN 配送を駆動する。待ち時間の短縮は B10 の効果に含めない。MEMORY の online/heap/shm、TRAP の四結果、MPIC の delivery は両像で実行し、不成功時は現行の値入り行（0/bad）を一回出して続行。旧像は成功時も同形式。memory_boot_init、trampoline、clock_init、dec_start、mpic_init、no tick、dec_rate、clock_read/rate 等の既存 kboot_stop は維持する。
 
 ## 3　合流と変更位置
 
-基点 58a8015f5 は PM/ppc_kernel.c:platform_boot_services に pm_root_image/boot/release と pm_loop_boot/pm_ide_boot がある。旧並行先 wt/ppc-root-lz4-3 (d72920cb0) と wt/ppc-ata-p1b (f5e187e6b) のファイルを再適用しない。順序は統合済み root・IDE → B10 段1の CORE と profile 更新 → 段2の reporter 選択。PCI 列挙後、LAN 窓終了後に既存の root 取得、取得成功時だけ登録、成功・失敗の両方で登録状態に応じて release、解放失敗は停止。root 成功時だけ loop → IDE → console → hostfs/USB/work/input → root_ready。root の rc・所有ページ・空きページの検証は root 担当のまま。
+基点 58a8015f5 は PM/ppc_kernel.c:platform_boot_services に pm_root_image/boot/release と pm_loop_boot/pm_ide_boot がある。旧並行先 wt/ppc-root-lz4-3 (d72920cb0) と wt/ppc-ata-p1b (f5e187e6b) のファイルを再適用しない。順序は統合済み root・IDE → B10 段1の CORE と profile 更新 → 段2の reporter 選択。PCI 列挙後、LAN 開始前に既存の root 取得、取得成功時だけ登録、成功・失敗の両方で登録状態に応じて release、解放失敗は停止。LAN 窓終了後、root 成功時だけ hostfs → 媒体用 IDE → loop → 子の mount → console → USB/work/input。root の rc・所有ページ・空きページの検証は root 担当のまま。
 
 |担当|共有位置と取り込み時の確認|
 |---|---|

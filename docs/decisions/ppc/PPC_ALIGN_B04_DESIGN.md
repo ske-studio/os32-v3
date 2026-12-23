@@ -49,18 +49,18 @@ LAN の wire、KAPI、常駐 CLI の削除はこの段の変更対象外とす�
 |順|実行文脈|呼ぶ入口と次の状態|
 |---|---|---|
 |1|早期 boot|LOG リング登録（sys/platform/powermac/ppc_kernel.c の platform_boot_machine）。PCI 列挙後に boot_token_init → boot_token_get(lan_boot.boot_id)（同ファイルの boot token 初期化）|
-|2|製品の boot 前景|LAN・USB の進行を無効にして製品 callback を一枠登録。登録成功・GEM 検出・LOG 登録成功が揃えば pm_lan_start(&lan_boot) を一度呼び、rc を保持|
+|2|製品の boot 前景|LAN・USB の進行を無効にして製品 callback を一枠登録。root の処理後、登録成功・GEM 検出・LOG 登録成功が揃えば pm_lan_start(&lan_boot) を一度呼び、rc を保持|
 |3|pre-user の 2 秒間|LAN 起動成功時は TB で直接 pm_lan_poll。callback 内の LAN はまだ無効|
 |4|RUNNING の初回|mailbox → GEM adapter 登録 → net_start → bind 内で共通前景・tick 登録|
-|5|KBOOT ALIVE 出力直後|直接 poll を終了し、LAN 起動成功時のみ登録済み callback の LAN 進行を有効化。root 判定より前|
+|5|KBOOT ALIVE 出力直後|直接 poll を終了し、LAN 起動成功時のみ登録済み callback の LAN 進行を有効化。媒体 root 失敗時の return より前|
 |6|製品シェル|段 E の枠で rshell。行頭の協調点から READY・通知を進める|
 |7|切断・復帰|既存 GEM 状態機械で unbind/reset。再び RUNNING で bind。共通 tick の登録数は一定|
 
 - 2 の成功は reset 開始まで。agent 到達や HELLO を同期的に待たない。
-- root 初期化成功後、loop・console とポインタ境界の準備に続き pm_hostfs_boot(info->tb_hz)、pm_usb_boot(info->tb_hz) の順で呼ぶ。hostfs の rc は USB の条件にしない。USB の進行は後者の復帰後に有効にする。
+- root 成功時は LAN の引き渡し後に pm_hostfs_boot(info->tb_hz)、loop・子の mount・console とポインタ境界の準備、pm_usb_boot(info->tb_hz) の順で呼ぶ。hostfs の rc は USB の条件にしない。USB の進行は後者の復帰後に有効にする。
 - callback は一回につき初期化済み USB と切替済み LAN をそれぞれ最大一回進める。root 失敗時にも LAN の進行条件は保つ。
 - 製品構成は段 E の像選択で決める。旧診断像は従来の明示 poll を使える。
-- 製品の root 失敗時も共通の前景待ちを回す。登録済みの GEM に対して末尾の直接 poll を重ねない。
+- link-sh の媒体 root 失敗時も共通の前景待ちを回す。登録済みの GEM に対して末尾の直接 poll を重ねない。
 - 登録失敗は rc を boot ログへ出し GEM 起動を見送り、ローカル起動を続ける。USB 初期化は通常どおり行い、枠不足時の USB 周期保守は利用不可と記録する。追加登録はしない。
 - 成功時だけ登録済みと扱う。PHY の復帰・シェルの再起動・再 READY は再登録の理由にならない。
 
@@ -89,7 +89,7 @@ void link_platform_idle(void);
 - pm_link_service_once は LAN 進行条件成立時に TB を上位・下位・上位の安定読みで得て pm_lan_poll を一回呼ぶ。
 - 既存の再入ガードを callback 全体に掛ける。LOG・TIME の待ちを通っても保守を二重に実行しない。
 - 同じ callback の pm_usb_poll は USB 初期化完了だけを条件とする。
-- idle_wait_step は IRQ 許可かつ割込み外で idle_work_run を呼び、最近の RX がなければ _idle する。製品の root 失敗後もこの前景待ちへ入る。
+- idle_wait_step は IRQ 許可かつ割込み外で idle_work_run を呼び、最近の RX がなければ _idle する。link-sh の媒体 root 失敗後もこの前景待ちへ入る。
 - idle_work_register の非零は失敗。§2 の順序によりこの時点で DMA は未起動。
 - net_start の peer は従来の固定 MAC または未指定の 0。登録・bind 失敗は現在の rc を記録する。
 - link_platform_tick_register は slot の登録結果を返す。net_bind は tick 登録失敗を OS32_ERR_BUSY として上へ返す。
@@ -214,7 +214,7 @@ push・main の `ppc_product_rshell` は配布用 powermac の boot.iso を mac9
 ## 段2　GEM 保守の寿命（PowerPC 担当）
 製品 C の差分は sys/platform/powermac/ の ppc_kernel.c、system.c、link_platform.c、link_platform.h。試験差分は検査の登録・台本・変異。共通 NIC、hostfs、シェル、agent の製品実装には変更を要しない。
 1. link 対応シェル像で pm_lan_start より先に pm_link_service_once を1枠登録。成功時のみ登録済みとし、LAN・USB はともに無効で始める。登録 rc を記録し、満杯ならローカル起動を続ける。
-2. 登録成功・GMAC 準備済み・LAN LOG 初期化成功が揃えば start。成功時だけ READY→ALIVE の TB 待ちで直接 poll。ALIVE 報告直後、root 選択より前に LAN を callback に渡す。以後、再 bind を含めて同じ枠を使う。
+2. root の処理後、登録成功・GMAC 準備済み・LAN LOG 初期化成功が揃えば start。成功時だけ READY→ALIVE の TB 待ちで直接 poll。ALIVE 報告直後、媒体 root 失敗時の return より前に LAN を callback に渡す。以後、再 bind を含めて同じ枠を使う。
 3. /host の登録を試みた後に USB を初期化し、初期化完了後に USB 保守を独立に許可する。既存 callback の再入防止、安定した TB 読み、HW STOP の世代照合と排他を保つ。
 4. 非製品 link-sh の媒体 root が戻る失敗枝（sys/platform/powermac/ppc_kernel.c の platform_boot_services）は共通の前景待ちを反復する。製品の HDD select・mount/path・boot path の停止理由と、シェルを持たない診断像の直接 poll は維持する。
 5. sys/platform/powermac/hostfs_boot.c の pm_hostfs_boot は clock→callback 登録→serialfs_init→persistent_start を成功時だけ進む。sys/kern/idle_work.c の idle_work_register・idle_work_compat_run は上限4、追加順に各1回。正常時は機種保守が /host より先に走る。最後の空き1枠なら機種保守のみ登録成功、/host は FULL で未公開。初めから満杯なら両登録が FULL。USB 初期化と callback からの USB poll は別に判定する。
@@ -224,11 +224,11 @@ push・main の `ppc_product_rshell` は配布用 powermac の boot.iso を mac9
 CI の通信は tests/support/ppc_peer.py の network と Peer を使う。候補 HostAgent・一時 state/file root・loopback UDP と operator TCP の動的ポートを1 VM に割り当てる。後着はその peer の配送を止めてから開始し、世代変更はその Peer.restart() で起こす。既存の ppc_product_rshell は非計装の製品 ISO で ver・ls の往復を引き続き受け持つ。
 
 ### 3A　起動と寿命（追加の起動台本、段2と同時に検証）
-試験像の呼出箇所にカウンタを置き、直接の pm_lan_poll、callback 経由の pm_lan_poll、pm_usb_poll、登録結果、dispatch 回数を別々に採る。sys/platform/powermac/lan_service.c の pm_lan_poll の poll_at 判定より手前で加算する。下表は各区間の差分。製品試験像では無出力の pm_report_alive の復帰と LAN 所有移行を計装で記録する。復帰から root 選択前の最初の dispatch 完了までを一つの窓とし、非製品 link-sh では媒体 root 不在の待ちに入ってから最初の dispatch 完了までを別に採る。両窓で直接・callback の入口を poll_at より前で数え、所有移行の順序も照合する。
+試験像の呼出箇所にカウンタを置き、直接の pm_lan_poll、callback 経由の pm_lan_poll、pm_usb_poll、登録結果、dispatch 回数を別々に採る。sys/platform/powermac/lan_service.c の pm_lan_poll の poll_at 判定より手前で加算する。下表は各区間の差分。製品試験像では無出力の pm_report_alive の復帰と LAN 所有移行を計装で記録する。復帰から /host 開始または媒体待ちの前の最初の dispatch 完了までを一つの窓とし、非製品 link-sh では媒体 root 不在の待ちに入ってから最初の dispatch 完了までを別に採る。両窓で直接・callback の入口を poll_at より前で数え、所有移行の順序も照合する。
 
 |条件|合格値・対応する RED|
 |---|---|
-|正常、start 前|機種 callback 登録済み1枠、両 poll 無効。登録を USB 後へ戻す変異はここで RED。|
+|正常、登録から媒体 root 処理完了まで|機種 callback 登録済み1枠、両 poll 無効。登録を USB 後へ戻す変異はここで RED。|
 |start 成功から ALIVE 報告まで|直接 LAN >0、callback LAN=0、USB=0。装置または LOG 不備なら start=0、start 失敗も含め直接 LAN=0。|
 |ALIVE 直後、USB 初期化前|直接 LAN=0、callback LAN は非再入 dispatch ごとに1、USB=0。LAN を USB と同時に有効化する変異は RED。|
 |root 成功・USB 完了後|機種→/host の順を呼出記録で照合。USB と LAN は各1回/dispatch、/host で許可領域に保存・再読して一致。LAN 起動失敗かつ登録成功なら USB のみ進む。|

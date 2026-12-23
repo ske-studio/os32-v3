@@ -60,7 +60,10 @@ void b04_report(const char *stage)
     int lan_started = 0;'''),
             ("    pm_report_alive(now, start, tick0, info);",
              '    b04_report("ready");\n    pm_report_alive(now, start, tick0, info);\n    meter.alive = 1;'),
-            ('    kprintf(KBOOT_ATTR, "FB full_rc=', '    idle_work_run();\n    b04_report("handoff");\n    kprintf(KBOOT_ATTR, "FB full_rc='),
+            ("        root_ready = start_media_root(info);",
+             '        root_ready = start_media_root(info);\n        b04_report("root");'),
+            ("    if (!root_ready) return;",
+             '    idle_work_run();\n    b04_report("handoff");\n    if (!root_ready) return;'),
             ("        (void)pm_hostfs_boot(info->tb_hz);", r'''        int host_rc = pm_hostfs_boot(info->tb_hz);
         kprintf(7, "B04 host %d %d\r\n", host_rc, vfs_is_mounted("/host"));'''),
             ("        pm_usb_boot(info->tb_hz);",
@@ -171,6 +174,8 @@ def observe(config, case):
                       "missing early registration")
             if before := row("before", 11):
                 check(before[:5] == [0, 0, 0, int(not full), 1], "pre-start poll")
+            if root := row("root", 11):
+                check(root[:3] == [0, 0, 0] and root[6:] == [0] * 5, "LAN before root completion")
             if ready := row("ready", 11):
                 check(ready[6] == int(start), "unexpected LAN start")
                 check((ready[0] > 0) == lan and ready[1:3] == [0, 0], "READY poll ownership")
@@ -182,6 +187,7 @@ def observe(config, case):
                 if not row("media", 11):
                     return "media wait"
                 check(row("waiting", 11), "missing media wait entry")
+                check(not any(name in stages for name in ("host", "usb_entry")), "services without root")
                 check(stages["media"][1:5] == [2, 0, 2, 2], "media dispatch")
                 if not row("link", 1):
                     return "foreground link"
@@ -217,6 +223,8 @@ def observe(config, case):
                     print(case, "USB complete=1 service", total, "DEC", dec, flush=True)
             check(all(row(stage, n) for stage, n in (("registration", 2), ("before", 11),
                                                       ("ready", 11), ("handoff", 11))), "missing boot evidence")
+            check([name for name, _ in records if name in ("before", "root", "ready", "handoff")]
+                  == ["before", "root", "ready", "handoff"] and row("root", 11), "root and LAN order")
             print(config, case, stages, flush=True)
             return None
         vm.wait(verify)
