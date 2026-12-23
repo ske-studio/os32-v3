@@ -19486,7 +19486,7 @@ gates = ["push", "main"]
 mutations = [
     { id = "long_duration", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "seconds > 120", new = "seconds > 121", fail = "121" },
     { id = "wrong_default", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "seconds = 30", new = "seconds = 31", fail = "31000" },
-    { id = "busy_message", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "display busy", new = "display unsupported", fail = "rc=-17" },
+    { id = "busy_message", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "return os32_msg(M_BUSY);", new = "return os32_msg(M_UNSUPPORTED);", fail = "rc=-17" },
     { id = "skip_enter", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "api->gfx2_display_enter(GFX2_ENTER_BUILTIN, &adapter, &gen)", new = "(adapter = 0, 0)", fail = "invalid leave" },
     { id = "skip_error_leave", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "(void)api->gfx2_display_leave(adapter);", new = "if (rc >= 0) (void)api->gfx2_display_leave(adapter);", fail = "rc=-9" },
     { id = "early_output", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = '(void)api->gfx2_display_leave(adapter);', new = 'fprintf(rc < 0 ? stderr : stdout, "osriview: %s\n", result_message(rc)); (void)api->gfx2_display_leave(adapter); return rc < 0;', fail = "rc=0" },
@@ -19641,7 +19641,7 @@ gates = ["push", "main"]
 mutations = [
     { id = "missing_convert", config = "local", when = "after_build", replace = "userland/lib/host/host_conv.c", old = "os32.conv.image CONVERT ", new = "os32.conv.image ", fail = "request line" },
     { id = "save_error_body", config = "local", when = "after_build", replace = "userland/lib/host/host_conv.c", old = "if (s->status != 200) return HOST_ESERVICE;", new = "(void)s;", fail = "file on 404" },
-    { id = "wrong_image_error", config = "local", when = "after_build", replace = "userland/cmds/imgconv.c", old = "not an image", new = "source not found", fail = "rc=422" },
+    { id = "wrong_image_error", config = "local", when = "after_build", replace = "userland/cmds/imgconv.c", old = "422) printf(os32_msg(M_IMAGE));", new = "422) printf(os32_msg(M_MISSING));", fail = "rc=422" },
 ]
 
 [[check]]
@@ -19658,7 +19658,7 @@ limits = "描画と KAPI は代役。実画面と通信は両機種の受入で�
 gates = ["push", "main"]
 mutations = [
     { id = "imgview_reject_direct", config = "local", when = "after_build", replace = "userland/cmds/imgview.c", old = "v->colors && v->colors != 16", new = "v->colors != 16", fail = "request or drawing" },
-    { id = "wrong_cancel", config = "local", when = "after_build", replace = "userland/cmds/imgview.c", old = "cancelled", new = "finished", fail = "rc=200" },
+    { id = "wrong_cancel", config = "local", when = "after_build", replace = "userland/cmds/imgview.c", old = "printf(os32_msg(M_CANCELLED));", new = "printf(os32_msg(M_DISPLAY));", fail = "rc=200" },
 ]
 
 [[check]]

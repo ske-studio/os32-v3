@@ -2307,7 +2307,7 @@ msgstr "ime: 単語は 1〜31 バイトで指定してください。\n"
 #. max-cols: 80
 msgctxt "app:ime"
 msgid "unavailable"
-msgstr "ime: ユーザー辞書を使えません。\n"
+msgstr "ime: ユーザー辞書が使えません。\n"
 
 #. max-cols: 80
 msgctxt "app:ime"
@@ -2377,7 +2377,7 @@ msgstr "エラー: ユーザー辞書の操作 '%s' は不明です。\n"
 #. max-cols: 80
 msgctxt "app:ime"
 msgid "no_fep"
-msgstr "FEP が未読込または使用不可"
+msgstr "FEP が読み込まれていないか、使えません"
 
 #. max-cols: 80
 msgctxt "app:ime"
@@ -2392,17 +2392,17 @@ msgstr "辞書情報が記録されていません"
 #. max-cols: 80
 msgctxt "app:ime"
 msgid "meta_io"
-msgstr "辞書情報の読み取り・形式エラー"
+msgstr "辞書情報を読み取れないか、形式が正しくありません"
 
 #. max-cols: 80
 msgctxt "app:ime"
 msgid "stale"
-msgstr "辞書接続が古くなっています"
+msgstr "辞書との接続が古くなっています"
 
 #. max-cols: 80
 msgctxt "app:ime"
 msgid "busy"
-msgstr "辞書接続が隔離中または使用中"
+msgstr "辞書が切り離されているか、使用中です"
 
 #. max-cols: 80
 msgctxt "app:ime"
@@ -2472,7 +2472,7 @@ msgstr "hclip: ホストに接続できません (NIC なし)\n"
 #. max-cols: 80
 msgctxt "app:hclip"
 msgid "timeout"
-msgstr "hclip: ホストの応答がタイムアウトしました\n"
+msgstr "hclip: ホストの応答が時間切れになりました\n"
 
 #. max-cols: 80
 msgctxt "app:hclip"
@@ -2492,7 +2492,7 @@ msgstr "hdate: ホストに接続できません (NIC なし)\n"
 #. max-cols: 80
 msgctxt "app:hdate"
 msgid "timeout"
-msgstr "hdate: ホストの応答がタイムアウトしました\n"
+msgstr "hdate: ホストの応答が時間切れになりました\n"
 
 #. max-cols: 80
 msgctxt "app:wget"
@@ -2522,7 +2522,7 @@ msgstr "wget: ホストに接続できません (NIC なし)\n"
 #. max-cols: 80
 msgctxt "app:wget"
 msgid "timeout"
-msgstr "wget: ホストの応答がタイムアウトしました\n"
+msgstr "wget: ホストの応答が時間切れになりました\n"
 
 #. max-cols: 80
 msgctxt "app:wget"
@@ -2557,7 +2557,7 @@ msgstr "lpr: ホストに接続できません (NIC なし)\n"
 #. max-cols: 80
 msgctxt "app:lpr"
 msgid "timeout"
-msgstr "lpr: ホストの応答がタイムアウトしました\n"
+msgstr "lpr: ホストの応答が時間切れになりました\n"
 
 #. max-cols: 80
 msgctxt "app:lpr"
@@ -2587,7 +2587,7 @@ msgstr "imgconv: ホストに接続できません (NIC なし)\n"
 #. max-cols: 80
 msgctxt "app:imgconv"
 msgid "timeout"
-msgstr "imgconv: ホストの応答がタイムアウトしました\n"
+msgstr "imgconv: ホストの応答が時間切れになりました\n"
 
 #. max-cols: 80
 msgctxt "app:imgconv"
@@ -2637,7 +2637,7 @@ msgstr "imgview: ホストに接続できません (NIC なし)\n"
 #. max-cols: 80
 msgctxt "app:imgview"
 msgid "timeout"
-msgstr "imgview: ホストの応答がタイムアウトしました\n"
+msgstr "imgview: ホストの応答が時間切れになりました\n"
 
 #. max-cols: 80
 msgctxt "app:imgview"
