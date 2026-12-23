@@ -29,6 +29,8 @@ def verify(config):
     objects, _ = recipes(config, ("all",))
     groups = defaultdict(set)
     sqlite = {"lib/sqlite3/sqlite3.c", "build/out/sqlite-proto/os32_sqlite_vfs.c",
+              "build/out/ppc-kboot/link-sh/sqlite/os32_sqlite_vfs.c",
+              "build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c",
               "userland/diag/sqlite_standalone/sqlite_user_vfs.c",
               "userland/diag/sqlite_standalone/sqlite_standalone.c"}
     cache = sqlite_directory(config, Path.cwd())

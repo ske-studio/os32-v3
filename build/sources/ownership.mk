@@ -1641,3 +1641,19 @@ OWN_CONTRACT += sys/include/kdebug_measure.h|common
 OWN_FILE += tests/support/fixtures/lan_bulk_queue_host.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_link_fg_host.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_link_ready.c|開発・検査用実装|-
+
+# PowerMac SQLite module
+OWN_FILE += build/ppc-sqlite-module.mk|ビルドの定義|-
+OWN_GENERATED += build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c|共通実装|-
+OWN_IMPORT_PROVIDER += build/out/ppc-powermac/sqlite/sqlite_import_stubs.S|build/out/ppc-powermac/sqlite/sqlite_imports.json
+OWN_COMPILE += build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c|powermac
+OWN_COMPILE += build/out/ppc-powermac/sqlite/sqlite_import_slots.c|powermac
+OWN_COMPILE += build/out/ppc-powermac/sqlite/sqlite_import_stubs.S|powermac
+OWN_COMPILE += build/out/ppc-powermac/sqlite/sqlite_provider_types.c|powermac
+OWN_COMPILE += build/out/ppc-powermac/sqlite/sqlite_kexports.c|powermac
+OWN_IMPORT_PROVIDER += build/out/ppc-kboot/link-sh/sqlite/sqlite_import_stubs.S|build/out/ppc-kboot/link-sh/sqlite/sqlite_imports.json
+OWN_COMPILE += build/out/ppc-kboot/link-sh/sqlite/os32_sqlite_vfs.c|link-sh|sh
+OWN_COMPILE += build/out/ppc-kboot/link-sh/sqlite/sqlite_import_slots.c|link-sh|sh
+OWN_COMPILE += build/out/ppc-kboot/link-sh/sqlite/sqlite_import_stubs.S|link-sh|sh
+OWN_COMPILE += build/out/ppc-kboot/link-sh/sqlite/sqlite_provider_types.c|link-sh|sh
+OWN_COMPILE += build/out/ppc-kboot/link-sh/sqlite/sqlite_kexports.c|link-sh|sh
