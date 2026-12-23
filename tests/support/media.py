@@ -61,6 +61,19 @@ def distributed(config):
     return product
 
 
+def ppc_hdd_additions(product):
+    commands = ("less grep hexdump cfg cal diff du find hclip hdate head lpr lz4 more "
+                "sh sleep sort stat tail tar tee touch wc wget")
+    return {
+        **{f"/bin/{name}.bin": product / "user" / f"{name}.bin" for name in commands.split()},
+        "/sys/sfloat.txt": Path("lib/softfloat/COPYING.txt"),
+        "/sys/licenses/THIRD_PARTY.md": Path("THIRD_PARTY.md"),
+        "/etc/filetypes": Path("assets/filetypes"),
+        "/etc/settings.tsv": Path("assets/settings/defaults.tsv"),
+        "/etc/settings.db": product / "hdd/settings.db",
+    }
+
+
 def ppc_output(config):
     return OUT / PPC[config][1]
 

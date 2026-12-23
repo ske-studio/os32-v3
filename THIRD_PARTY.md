@@ -10,6 +10,7 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 |---|---|---|---|---|---|
 | [ubase df.c](https://raw.githubusercontent.com/michaelforney/ubase/master/df.c) | master (2026-12-23 取得) | MIT/X | `userland/cmds/df.c` | OS32 のマウント列挙・単位換算・引数処理に変更 | [LICENSE](lib/ubase/LICENSE) |
 | SDL_GameControllerDB | 7593c5fe37f730b9a0dba7f60e1cb2d22ee6e4de | zlib | `assets/padmap/` | 試験用 10 行抜粋、PC-98 NORMAL の /boot/usb.mod に PMAP 変換表（P1 は 0 件）。原文 /sys/licenses/padmap/LICENSE、改変記録 /sys/licenses/padmap/README.OS32 | [LICENSE](assets/padmap/LICENSE) |
+| [coreJSON](https://github.com/FreeRTOS/coreJSON) | v3.3.1 (cffa492da18c890181d64462f8af63992a69d3b0) | MIT | `lib/corejson/` | 無改変 | [LICENSE](lib/corejson/LICENSE) |
 | SQLite | 3.53.0 | Public Domain (blessing) | `lib/sqlite3/sqlite3.{c,h}` (amalgamation) + OS32 の設定・VFS (`os32_sqlite_config.h`、`os32_sqlite_vfs.c`) | amalgamation 本体は無改変。設定と VFS は OS32 の自作 | `sqlite3.c` 冒頭の blessing |
 | [sbase](https://git.suckless.org/sbase) | `52f075d1fbaea818ae220cf90f800cde38d7fe44` | MIT/X、ISC、BSD | `lib/sbase/` | rev.c は 1 行変更 (UTF-8 の継続バイト判定)、ほかは無改変。取り込みファイルを相対パス順に連結した SHA-256 `ea76a44e368df68267aadf527249484213304f4cd29fe2fc4eeeba24baaf63d2` | [許諾文](LICENSES/utils.txt) |
 | [nkf](https://github.com/nurse/nkf) | 2.1.5 `96c33713fc32f160597eb792d97694cda082afc7` | zlib | `lib/nkf/` | 無改変。取り込みファイルを相対パス順に連結した SHA-256 `392be930a766652a0f74c0cfcd9defb4404d7c47b9f5e6cda7bfe0936c88b470` | [許諾文](LICENSES/utils.txt) |

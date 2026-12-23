@@ -63,7 +63,8 @@ ifeq ($(IMAGE),powermac)
 KB_FEP_DIAG := $(KB_SH_OUT)/fep_meta_test.bin
 KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib sndl_test.bin)
 include build/utils-list.mk
-KB_UTIL_BINS := $(addprefix $(KB_SH_OUT)/,$(addsuffix .bin,$(UTIL_NAMES) man))
+PPC_CMD_NAMES := less grep hexdump cfg cal diff du find hclip hdate head lpr lz4 more sh sleep sort stat tail tar tee touch wc wget
+KB_UTIL_BINS := $(addprefix $(KB_SH_OUT)/,$(addsuffix .bin,$(UTIL_NAMES) man $(filter-out $(basename $(notdir $(ROOT_BINS))),$(PPC_CMD_NAMES))))
 endif
 KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin
 ROOT_OBJCOPY := $(KB_OBJCOPY)
@@ -137,6 +138,8 @@ endif
 ifneq ($(filter-out $(KB_C),$(RAM_ROOT_C)),)
 $(error RAM root sources are not selected: $(filter-out $(KB_C),$(RAM_ROOT_C)))
 endif
+# settings.db uses the PC-98 generator default before the PowerMac media override.
+HD_SETTINGS_EPOCH := $(or $(SOURCE_DATE_EPOCH),0)
 export SOURCE_DATE_EPOCH ?= 946684800
 KB_EXTRA := $(KB_OUT)/gen/sys/kapi/kapi_generated.o $(KB_OUT)/build_id.o
 KB_GEN := $(KB_OUT)/gen
