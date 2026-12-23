@@ -3150,6 +3150,7 @@ link-sh = [
   "tools/module_schema.py",
   "tools/prototypes/awacs_imports.def",
   "tools/prototypes/fep_imports.def",
+  "tools/prototypes/sqlite_imports.def",
   "userland/lib/filer/filer_core.c",
   "userland/lib/filer/filer_draw.c",
   "userland/lib/filer/filer_draw.h",

@@ -314,7 +314,8 @@ needs = []
 expect = "追跡パスが一意に所属し、許された棚にある"
 limits = "候補の Git 索引"
 gates = ["push", "main"]
-mutations = [{ id = "owner_conflict", config = "local", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_FILE += Makefile|ビルドの定義|-", new = "OWN_FILE += Makefile|ビルドの定義|-\nOWN_FILE += Makefile|文書|-", fail = "conflicting OWN_FILE Makefile" },
+mutations = [{ id = "sqlite_module_owner_conflict", config = "local", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_GENERATED += build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c|共通実装|-", new = "OWN_GENERATED += build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c|共通実装|-\nOWN_GENERATED += build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c|CPU固有実装|x86", fail = "conflicting OWN_GENERATED build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c" },
+    { id = "owner_conflict", config = "local", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_FILE += Makefile|ビルドの定義|-", new = "OWN_FILE += Makefile|ビルドの定義|-\nOWN_FILE += Makefile|文書|-", fail = "conflicting OWN_FILE Makefile" },
     { id = "misplaced_cpu_header", config = "local", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_PLACEMENT += sys/include|共通実装", new = "OWN_PLACEMENT += sys/include|共通実装\nOWN_FILE += sys/include/boot_token.h|CPU固有実装|x86", fail = "misplaced sys/include/boot_token.h" }]
 
 [[check]]

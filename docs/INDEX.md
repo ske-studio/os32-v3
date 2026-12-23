@@ -72,6 +72,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | ext2 formatter の媒体解決と二入口の互換性 | [媒体解決の設計](decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md) |
 | hdprep の対象ドライブの指定 (両機種で `hdprep [DRIVE] [MB]`、拡張 HDD の口) | [HDPREP-DRIVE の設計](decisions/fs/HDPREP_DRIVE_DESIGN.md) |
 | PowerMac の root と部品の検証 | [root_pair.md](design/platform/powermac/root_pair.md) | CRC と rd0 の公開条件 |
+| PowerMac の SQLite 部品化 | [PPC_SQLITE_MODULE_DESIGN.md](decisions/ppc/PPC_SQLITE_MODULE_DESIGN.md) | ビルド、起動と像ごとの収録方針 |
 | PowerPC と PowerMac のハードウェア・規約の事実 | [ppc/README.md](ppc/README.md) | 設計の採用判断は decisions/ppc/、作業の状態は tasks/ppc/ |
 | PowerPC 移植の計画 (案 D、アーキテクチャ分離の 33 件の順と受入) | [tasks/ppc/TASK_PPC_SEP.md](tasks/ppc/TASK_PPC_SEP.md) | 足し方の正典は [../arch/README.md](../arch/README.md) |
 | PowerPC 移植 (PowerMac G4、QEMU mac99) の残っている票 | [x86 に寄せる](tasks/ppc/TASK_PPC_ALIGN_X86.md)、[FPU と newlib](tasks/ppc/TASK_PPC_FP_NEWLIB.md)、[G4 実機](tasks/ppc/TASK_PPC_REALHW.md)、[起動ロゴ](tasks/ppc/TASK_PPC_SPLASH.md) | 起動・LAN・シェルは受入完了。今の作りは次の行 |

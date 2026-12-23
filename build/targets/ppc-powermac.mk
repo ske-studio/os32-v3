@@ -422,6 +422,11 @@ KB_KEEP_PAIR := -Wl,--undefined=platform_module_pair
 KB_PAIR_TOOL := tools/ppc/root_pair.py
 KB_PAIR_OUTPUT := $(KB_OUT)/root.iso
 include build/ppc-fep-module.mk
+ifeq ($(FEATURE_SQLITE),1)
+ifeq ($(filter 1,$(PPC_C_GUI) $(PPC_FD_PROFILE)),)
+include build/ppc-sqlite-module.mk
+endif
+endif
 include build/ppc-awacs-module.mk
 include build/ppc-root-pair.mk
 KB_LINK_PREFIX = python3 -B $(KB_PAIR_TOOL) $(ROOT_ISO) $(KB_ELF) --
