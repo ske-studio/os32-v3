@@ -220,6 +220,7 @@ const struct pm_kboot_info *pm_kboot_capture(ppc_ci ci)
     tree(ofw_child(root),0,-1);
     if (!info.tb_hz || !info.mpic.count)
         fail("FAIL:KBOOT:REQUIRED-NODE\r\n");
+    pci_irq_finish();
     info.gmac_rc = pm_gmac_capture(&info.gmac);
     info.pci.gmac_known |= pm_gmac_known();
     pm_via_capture(root, &info.via);
