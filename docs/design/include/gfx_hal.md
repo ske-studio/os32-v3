@@ -34,7 +34,9 @@ int gfx_ver_state(GFX_ScreenInfo *out, u32 *kind, u32 *active);
 ### G7. カウンタ (DESIGN §8)
 
 `stats() -> {present_bytes, hw_ops, io_accesses, commits}`。診断像で kdebug が RUNNING のときに累積値を返す。
-製品像と診断停止時は OS32_ERR_NOSYS を返し、出力を保持する。commits は両像で転送完了と dirty 再試行の判定に使う。
+製品像と診断停止時は OS32_ERR_NOSYS を返し、出力を保持する。commits を含む 4 つの数えは計測の像だけが行う。
+
+`present_rect` は 0 = 写し終えた、負 = 写せていない (`OS32_ERR_*` か装置の層の負の値) を返す。非表示の時も負。画面の外だけの矩形は、写さない後端 (GeForce の DIRECT) と of_fb が 0、ほかは負。planar は常に 0。packed 表示の `gfx_present_dirty` はこの戻り値で転送の完了を判定し、負なら該当の矩形と残りを dirty に残して次の present で送り直す。この形は `cirrus.mod`・`trident.mod`・`geforce.mod` と核の間の契約で、変える時は 3 本の `*_MODULE_OPS_VERSION` と `tools/module_schema.py` の `ops_version` を上げる。版の違う部品は読み込みの照合が `MODULE_ABI_MISMATCH` で断る。
 
 **テキスト VRAM でクローム (メニューバー・ステータス行) を描くのは 9801 バックエンドの最適化に格下げ**。GUI 本体はクロームをグラフィックに描く前提
 ウィンドウアクセラレータは表示出力を 98 側から切り替えるのでテキスト面が出ない。

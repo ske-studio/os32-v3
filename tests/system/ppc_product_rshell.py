@@ -11,7 +11,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, PPC_MAKE, make, ppc_build, ppc_output
 from tests.support.ppc_peer import network, peer
-from tests.support.ppc_vm import guest
+from tests.support.ppc_vm import guest, missing_shell_marker
 
 SOURCE = Path("userland/shell/rshell_lan.c")
 BASELINE = Path("rshell-source.sha256")
@@ -49,7 +49,7 @@ def boot(cpu, prefix, iso, metadata):
     with network() as (io, devices), guest(iso, cpu, directory, devices=devices,
                                            deadline=time.monotonic() + 150) as vm:
         # Attach the operator only after the resident shell starts.
-        vm.wait(lambda text: None if "Loading /sys/shell.bin" in text else "shell startup")
+        vm.wait(missing_shell_marker)
         vm.network = io
         with peer(vm, directory) as op:
             op.wait(lambda: op.agent.established, time.monotonic() + 30, "missing HELLO")

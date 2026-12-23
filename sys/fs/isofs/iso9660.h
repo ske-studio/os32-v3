@@ -102,18 +102,6 @@ typedef struct {
     u8  data[ISO_SECTOR_SIZE];
 } IsoSectorSlot;
 
-/* 試験と調査のための数 */
-typedef struct {
-    u32 path_walks;           /* 根からたどった回数 (覚えたパスに当たらなかった) */
-    u32 path_hits;            /* 覚えたパスに当たった回数 */
-    u32 scache_hits;
-    u32 scache_fills;         /* 1 セクタ読んでキャッシュへ入れた回数 */
-    u32 bulk_reads;           /* 窓を通さず呼び手のバッファへまとめて読んだ回数 */
-    u32 ra_fills;             /* 先読みの窓を読んだ回数 */
-    u32 ra_hits;              /* 窓から写した回数 */
-    u32 drops;                /* キャッシュを捨てた回数 (世代・空き時間) */
-} IsoStats;
-
 /* マウントコンテキスト */
 typedef struct {
     int    dev_id;            /* ブロックデバイスインデックス */
@@ -145,8 +133,6 @@ typedef struct {
     u32    media_gen;         /* 覚えたときの atapi_media_gen() */
     int    touched;           /* 一度でも媒体を読んだ */
     u32    last_tick;         /* 最後に媒体を読んだ tick */
-
-    IsoStats stats;
 } Iso9660Ctx;
 
 /* VFS操作テーブル (外部公開) */

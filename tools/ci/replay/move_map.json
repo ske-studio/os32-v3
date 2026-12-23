@@ -5264,10 +5264,6 @@
     "to": "sys/net/link_rx.inc"
   },
   {
-    "from": "net/link_selftest.inc",
-    "to": "sys/net/link_selftest.inc"
-  },
-  {
     "from": "net/nic.c",
     "to": "sys/net/nic.c"
   },

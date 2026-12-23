@@ -262,7 +262,6 @@ IDEセカンダリバンクに接続されたATAPI CD-ROMデバイスをPIOモ�
 | `atapi_read_capacity(cap)` | メディア容量取得 (AtapiCapacity構造体)。UNIT ATTENTION は REQUEST SENSE で消して出し直す、NOT READY は ASC 3Ah (媒体なし) だけ `ATAPI_ERR_NO_MEDIA` で確定し、04h/02h (initializing command required) には START STOP UNIT (開始) を 1 回だけ出して待たずに出し直し、他は 250ms 置いて `ATAPI_READY_RETRIES` (20) まで出し直す (待ちの合計は 1 装置あたり最大 5 秒 — トレイを閉じた直後の準備中 2〜5 秒を待ちきる。装置が 2 台なら `atapi_init` で最大 10 秒。`cpu_delay_us` は 1 回 100ms (`CPU_DELAY_US_MAX`) で丸めるので、`atapi_delay_us` が 100ms 以下の塊に分けて回す)。準備中のまま諦めたら `[atapi] NOT READY, gave up drv= st= asc/ascq=04/01` の形で最後の ASC/ASCQ を 1 行出す |
 | `atapi_read_sectors(lba, count, buf)` | セクタ読み出し (2048B/セクタ, LBA指定)。連続する count セクタを `ATAPI_READ_MAX_SECTORS` (既定 16 = 32KB) ずつの READ(10) で読む。複数セクタが失敗したらその範囲を 1 セクタずつ読み直し、1 セクタでも落ちればそこで失敗 |
 | `atapi_media_gen()` | 媒体の世代。エラーレジスタのセンスキーが UNIT ATTENTION (6) / NOT READY (2) のたびに進む。READ(10) の UNIT ATTENTION は `ATAPI_UA_RETRIES` (3) 回まで出し直す (UA を複数積む装置がある) |
-| `atapi_get_stats(out)` | READ(10) の数・セクタ数・1 セクタずつへ落ちた数・DEVICE RESET / SRST の数・容量確認の出し直しの数・START UNIT の数・バスが死んだ印で断った数 (`dead_fails`) |
 
 - **PIO の受け取り**: byte count limit (Cylinder Low/High) には `min(バッファ, ATAPI_PIO_BCL_MAX = 0xF800)` を書き、
   データは DRQ ごとに Cylinder Low/High のバイト数だけ読む。偶数長でバッファ内に収まる DRQ は 16bit で格納し、
@@ -304,7 +303,7 @@ IDEセカンダリバンクに接続されたATAPI CD-ROMデバイスをPIOモ�
   `ATAPI_DIAG_MAX` (8) 行まで出す。
 
   **バスが死んだ印** (`s_bus_dead`): SRST が 31 秒で期限切れになったら立てる。立っているあいだ `atapi_read_sectors` /
-  `atapi_read_capacity` / `atapi_test_unit_ready` はバスに触らず即 `ATAPI_ERR_TIMEOUT` を返し (`AtapiStats.dead_fails` を数える)、
+  `atapi_read_capacity` / `atapi_test_unit_ready` はバスに触らず即 `ATAPI_ERR_TIMEOUT` を返し、
   最初の 1 回だけ `[atapi] bus dead since SRST timeout, failing at once until atapi_init drv= st= limit=31s` を出す。
   それまでは `ls /cd0` のたびに約 61 秒 (選択の前後 10 + 10、DEVICE RESET の後 10、SRST 31) 待っていた。解くのは次の
   `atapi_init` だけ (呼び直しがバスの再試行)。ホスト試験 `np2_bus_dead`
@@ -378,8 +377,8 @@ TEXTモードではTVRAM属性反転 (ビット2 XOR) によるカーソル表�
 ### §5-9 漢字キャラクタジェネレータ (kcg.c / kcg.h)
 
 PC-98内蔵フォントROMの読み出しは `kcg.mod` が担い、64KiB のキャッシュは部品の BSS に持つ (`sys/dev/video/kcg/kcg_body.c`、facade は `sys/dev/video/kcg/kcg_module.c`)。
-V86 の復帰口は部品の有無によらず core で 68h を CODE に戻し、搭載中の KCG facade の `invalidate` で ROM/CG RAM キャッシュを全失効する。失効では統計を消さず、次の読出しを miss として観測する。通常の CUI 復帰は保存済み BIOS の機能ビットで EGC/GRCG を停止し、9821 のみ 6Ah の標準・400ライン構成へ戻す。CG 窓 WB・VRAM UC は既存のページ属性を維持する。固定診断と根拠は票 TASK_T7_AND_FOLLOWUPS §1 が持つ。
-旧 `.kcgfont` の起動読込・低位 cache/scratch 参照と配布は撤去済み。`kcg_load_font` の旧 slot は起動中も NOSYS、副作用なし。部品欠落・確保失敗・init 失敗時は TVRAM の CUI を維持し、GUI シェルへ入らない。cache は満杯時も既存 slot を置換し、hit/miss は `kcg_cache_stats` で採る。
+V86 の復帰口は部品の有無によらず core で 68h を CODE に戻し、搭載中の KCG facade の `invalidate` で ROM/CG RAM キャッシュを全失効する。通常の CUI 復帰は保存済み BIOS の機能ビットで EGC/GRCG を停止し、9821 のみ 6Ah の標準・400ライン構成へ戻す。CG 窓 WB・VRAM UC は既存のページ属性を維持する。固定診断と根拠は票 TASK_T7_AND_FOLLOWUPS §1 が持つ。
+旧 `.kcgfont` の起動読込・低位 cache/scratch 参照と配布は撤去済み。`kcg_load_font` の旧 slot は起動中も NOSYS、副作用なし。部品欠落・確保失敗・init 失敗時は TVRAM の CUI を維持し、GUI シェルへ入らない。cache は満杯時も既存 slot を置換する。
 
 | 項目 | 仕様 |
 |------|------|

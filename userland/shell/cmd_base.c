@@ -1,8 +1,8 @@
 #include "shell.h"
 #include "msg_sh.h"
+#include "../lib/msg/os32_msg.h"
 #include "cmd_output.h"
 #include "../../sys/include/usb_stat_contract.h"
-#include "../../sys/include/perf_contract.h"
 #include "config.h"
 #include "../lib/snd/sndreset.h"
 #include "os32/help.h"
@@ -19,14 +19,14 @@ static int cmd_help(int argc, char **argv)
     if (argc > 1) {
         /* manページを参照 */
         if (os32_help_show(argv[1]) != 0) {
-            g_api->kprintf(ATTR_RED, "No manual entry for %s\n", argv[1]);
-            g_api->kprintf(ATTR_WHITE, "%s", "  Use 'help' to list available commands.\n");
+            sh_msg(ATTR_RED, M_MANUAL_MISSING, argv[1]);
+            sh_msg(ATTR_WHITE, M_MANUAL_HINT);
             return SH_STATUS_ERROR;
         }
         return 0;
     }
 
-    g_api->kprintf(ATTR_CYAN, "%s", "OS32 Shell Commands:\n");
+    sh_msg(ATTR_CYAN, M_COMMANDS);
     cmds = shell_get_cmds(&count);
     
     for (i = 0; i < count; i++) {
@@ -44,7 +44,7 @@ static int cmd_help(int argc, char **argv)
             g_api->kprintf(ATTR_WHITE, "%s", "\n");
         }
     }
-    g_api->kprintf(ATTR_WHITE, "%s", "\n  Use 'help <cmd>' or 'man <cmd>' for details.\n");
+    sh_msg(ATTR_WHITE, M_MANUAL_DETAILS);
     return 0;
 }
 
@@ -54,7 +54,7 @@ static int cmd_sndreset(int argc, char **argv)
     (void)argv;
     int rc = sndreset_hardware(g_api);
     if (rc == OS32_ERR_NOTFOUND)
-        g_api->kprintf(ATTR_WHITE, "%s", "sndreset: no device\n");
+        sh_msg(ATTR_WHITE, M_SND_DEVICE);
     else if (rc)
         g_api->kprintf(ATTR_RED, "sndreset: failed (rc=%d)\n", rc);
     else
@@ -66,33 +66,6 @@ static int cmd_clear(int argc, char **argv)
 {
     (void)argc; (void)argv;
     g_api->tvram_clear();
-    return 0;
-}
-
-static int cmd_perfstat(int argc, char **argv)
-{
-    static const char *const reasons[] = {
-        [PERF_COMPAT] = "compat", [PERF_OFFLINE] = "offline",
-        [PERF_NO_DMA] = "pio-or-unknown", [PERF_AUTO_UNKNOWN] = "auto-unconfirmed",
-        [PERF_STANDARD] = "standard"
-    };
-    struct perf_info s = { .version = PERF_VERSION, .size = sizeof(s) };
-    (void)argv;
-    if (argc != 1) {
-        g_api->kprintf(ATTR_RED, "%s", "Usage: perfstat\n");
-        return SH_STATUS_USAGE;
-    }
-    int rc = g_api->kdebug_call ? g_api->kdebug_call(PERF_QUERY, &s, sizeof(s)) : OS32_ERR_NOSYS;
-    if (rc) {
-        g_api->kprintf(ATTR_RED, "perfstat: %s (rc=%d)\n",
-                       rc == OS32_ERR_NOSYS ? "kdebug unavailable" : "failed", rc);
-        return SH_STATUS_ERROR;
-    }
-    g_api->kprintf(ATTR_WHITE, "perf v%u size=%u request=%u bound=%u caps=%x\n",
-                   s.version, s.size, s.request, s.bound, s.caps);
-    g_api->kprintf(ATTR_WHITE, "next=%s scan=%u rto=%u %s reason=%s\n",
-                   s.standard ? "standard" : "compat", s.scan, s.deadline.value,
-                   s.deadline.unit == PERF_TICKS ? "tick" : "?", reasons[s.reason]);
     return 0;
 }
 
@@ -171,7 +144,7 @@ static int cmd_ver(int argc, char **argv)
     (void)argc; (void)argv;
 
     if (g_api->sys_ver_info(&report, sizeof(report)) != 0) {
-        g_api->kprintf(ATTR_RED, "%s", "ver: sys_ver_info failed\n");
+        sh_msg(ATTR_RED, M_VER_FAILED);
         return SH_STATUS_ERROR;
     }
     for (i = 0; i < report.count; i++) {
@@ -218,7 +191,7 @@ static int cmd_date(int argc, char **argv)
             ok = g_api->sys_time_set(text) == 0;
         }
         if (!ok) {
-            g_api->kprintf(ATTR_RED, "%s", "date: invalid date (YYYY-MM-DD HH:MM:SS, 2000-2039)\n");
+            sh_msg(ATTR_RED, M_DATE_INVALID);
             return SH_STATUS_USAGE;
         }
     }
@@ -279,7 +252,7 @@ static int cmd_time(int argc, char **argv)
             while (*s++) need++;
         }
         if (need > TIME_CMD_MAX - 2) {
-            sh_refuse("time: command line", TIME_CMD_MAX - 2);
+            sh_refuse(os32_msg(M_TIME_COMMAND_LINE), TIME_CMD_MAX - 2);
             return SH_STATUS_USAGE;
         }
     }
@@ -332,7 +305,6 @@ static const ShellCmd base_cmds[] = {
     { "?",      cmd_help,   "[cmd]", M_HELP_QUESTION },
     { "clear",  cmd_clear,  "",      M_HELP_CLEAR },
     { "cls",    cmd_clear,  "",      M_HELP_CLS },
-    { "perfstat", cmd_perfstat, "", M_HELP_PERFSTAT },
     { "usbstat", cmd_usbstat, "", M_HELP_USBSTAT },
     { "tick",   cmd_tick,   "",      M_HELP_TICK },
 #ifndef SH_BASE_MINIMAL

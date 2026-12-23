@@ -25,7 +25,7 @@ static int draw_splash(const char *path)
     fb.planes[0] += y * fb.pitch + x;
     int rc = gfx_osri_bake_pixels(path, &fb, image);
     kfree(image);
-    if (!rc) g_backend->present_rect(x, y, GFX_WIDTH, GFX_HEIGHT);
+    if (!rc) (void)g_backend->present_rect(x, y, GFX_WIDTH, GFX_HEIGHT);
     return rc;
 }
 

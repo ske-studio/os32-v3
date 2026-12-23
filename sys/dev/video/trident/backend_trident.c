@@ -355,21 +355,22 @@ static void shutdown(void)
     finish(device.failed_step, rc, false);
     publish_mode();
 }
-static void present(int x, int y, int w, int h)
+static int present(int x, int y, int w, int h)
 {
-    if (!drawable()) return;
+    if (!drawable()) return OS32_ERR_IO;
     ACCEL_BASELINE();
     int rc = trident_present(&device, x, y, w, h);
     accel_counters(ops, accesses);
-    if (rc) { finish(TRI_STEP_ACTIVE, rc, true); publish_mode(); return; }
-    if (gfx_clip_screen(&x, &y, &w, &h, device.mode.client.width, device.mode.client.height)) {
+    if (rc) { finish(TRI_STEP_ACTIVE, rc, true); publish_mode(); return rc; }
+    if (!gfx_clip_screen(&x, &y, &w, &h, device.mode.client.width, device.mode.client.height))
+        return OS32_ERR_INVAL;
 #ifdef KDEBUG_MEASURE
-        /* F7 direct CLIENT only synchronizes: no transferred bytes. */
-        if (device.res->ram_fallback)
-            trident_context->counters->present_bytes += (u32)w * (u32)h * device.mode.client.cpp;
+    /* F7 direct CLIENT only synchronizes: no transferred bytes. */
+    if (device.res->ram_fallback)
+        trident_context->counters->present_bytes += (u32)w * (u32)h * device.mode.client.cpp;
+    ++trident_context->counters->commits;
 #endif
-        ++trident_context->counters->commits;
-    }
+    return 0;
 }
 static void set_palette(int first, int count, const u8 *rgb)
 {

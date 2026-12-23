@@ -84,20 +84,20 @@ void _start(void)
                 if (pages[page][p][i] != expected) bad = 1;
             }
     gfx_planar_present_dirty(1); /* empty */
-    if (flips != 2 || gfx_counters.commits != 2 || waits) bad = 1;
+    if (flips != 2 || waits) bad = 1;
     gfx_flip_enabled = 0;
     gfx_dirty_add(&dirty_queue, GFX_WIDTH, ROWS, 0, 0, GFX_WIDTH, ROWS);
     gfx_planar_present_dirty(1); /* full, no flip */
-    if (flips != 2 || waits != 1 || gfx_counters.commits != 3) bad = 1;
+    if (flips != 2 || waits != 1) bad = 1;
     for (unsigned p = 0; p < GVRAM_PLANES; ++p)
         for (unsigned i = 0; i < sizeof(client[0]); ++i)
             if (pages[0][p][i] != client[p][i]) bad = 1;
     unsigned rc = bad ? 1 : 0;
 #ifdef KDEBUG_MEASURE
     if (!rc && (gfx_counters.present_bytes != GVRAM_PLANES * (8 + ROWS * GFX_BPL) ||
-                gfx_counters.io_accesses != 4)) rc = 2;
+                gfx_counters.commits != 3 || gfx_counters.io_accesses != 4)) rc = 2;
 #else
-    if (!rc && (gfx_counters.present_bytes || gfx_counters.io_accesses)) rc = 3;
+    if (!rc && (gfx_counters.commits || gfx_counters.present_bytes || gfx_counters.io_accesses)) rc = 3;
 #endif
 #ifdef GFX_MEASURE_DIAG
     if (!rc && (bad_plane || planes_seen != sizeof(expected_planes) / sizeof(expected_planes[0]) ||

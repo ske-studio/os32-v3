@@ -18,12 +18,7 @@ int machcfg_load_root(void)
         return result;
     }
 
-    int x = sysconfig_get_int(SYS_MACHINE_CFG, "perf.profile", -1);
-    if (x >= 0 && x <= 2) {
-        values.perf_request = (u8)x;
-        keys |= MACHCFG_KEY_PERF;
-    }
-    x = sysconfig_get_int(SYS_MACHINE_CFG, "ppc7450.nap", -1);
+    int x = sysconfig_get_int(SYS_MACHINE_CFG, "ppc7450.nap", -1);
     if (x >= 0 && x <= 1) {
         values.nap7450 = (u8)x;
         keys |= MACHCFG_KEY_NAP;

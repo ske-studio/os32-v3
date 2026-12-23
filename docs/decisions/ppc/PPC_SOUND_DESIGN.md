@@ -155,7 +155,7 @@ hw_stop は待たない: control に 0xA0002000 を書く。再同期 (closing =
 | 常駐: snd_tree.c・snd_boot.c | 約 1 KiB | S3 |
 | 常駐: Rust の核 + soft_opna 3 本 | 不明 (この木に成果物が無い) | S5 の最初。残りに収まらなければ S5 で止めて諮る |
 | 固定のメモリ | DMA 5 頁 = 20 KiB (予約済みの帯の中、増えない) | — |
-| root | awacs.mod、pcm_test、pcm_play、S6 で mucomplay。rhythm.pak は残りが有れば | S1・S3・S6 |
+| root | awacs.mod、PPC_ROOT_DIAG=1 の CD では pcm_test・pcm_play、S6 で mucomplay。rhythm.pak は残りが有れば | S1・S3・S6 |
 
 ## 8. ファイルごとの変更一覧
 | ファイル | 中身 | 行 |
@@ -214,8 +214,8 @@ hw_stop は待たない: control に 0xA0002000 を書く。再同期 (closing =
 | 手順 | 確かめ | 合格 |
 |---|---|---|
 | S4-0 (像を入れる前、OF の telnet で読むだけ) | `80014020 rl@` をヘッドホン有り・無しで 1 回ずつ | bit 0x04 (LE で見て) が抜き差しで変わる。違えば定数 1 個を直してから先へ |
-| S4-1 | `pcm_test tone` を 4 通り (22050・44100 × left・right) | 鳴る、左右と高さが合う、underruns = 0・epoch = 0 |
-| S4-2 | pcm_play で 60 秒 | 途切れなし、終わりが切れない |
+| S4-1 | `PPC_ROOT_DIAG=1` の CD で `pcm_test tone` を 4 通り (22050・44100 × left・right) | 鳴る、左右と高さが合う、underruns = 0・epoch = 0 |
+| S4-2 | 同じ CD で pcm_play で 60 秒 | 途切れなし、終わりが切れない |
 | S4-3 | 音量 100 → 50 → 0 → 100、ヘッドホンを差して開き直す | 小さくなる・消える・戻る、スピーカーが黙る |
 | S4-4 | 再生中に Ctrl+C | 止まり、次の再生が鳴る |
 | S6 | mucom で sampl1 を 60 秒 | underruns = 0、途切れなし |

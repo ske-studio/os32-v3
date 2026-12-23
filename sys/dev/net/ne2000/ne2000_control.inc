@@ -54,7 +54,6 @@ static void reset_soft_state(void)
     nic.txq_head = nic.txq_tail = nic.txq_count = 0;
     nic.bad_hdr_run = 0;
     nic.rxq_head = nic.rxq_tail = nic.rxq_count = 0;
-    nic.irq_pending = 0;
     nic.rx_backlog = 0;
 }
 
@@ -123,7 +122,6 @@ void ne2k_stop(void)
     nic.state = NE2K_STATE_STOPPED;
     reset_soft_state();
     nic.busy = 0;
-    nic.irq_pending = 0;
 }
 
 /* 有限回の再初期化。上限を超えたら FAILED で NIC だけ止める。 */
@@ -137,7 +135,6 @@ static void reinit_or_fail(void)
         return;
     }
     nic.tx_reinit_run++;
-    nic.st.reinit++;
     rc = bring_up();
     if (rc) {
         nic.state = NE2K_STATE_FAILED;

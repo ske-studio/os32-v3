@@ -13,20 +13,17 @@ extern int loop_dev_status(int, u32 *, int *);
 extern int ext2_format(int, u32);
 
 static int busy_shown;
-static void record_message(u8 attr, const char *fmt, ...)
+static void record_message(u8 attr, const char *fmt, ...) {}
+const char *os32_msg(unsigned long id, const char *en) { return en; }
+void sh_msg(u8 attr, unsigned long id, const char *fmt, ...)
 {
+    if (!strcmp(fmt, "losetup: lo%d is busy\n")) busy_shown = 1;
     __builtin_va_list args;
     __builtin_va_start(args, fmt);
     if (!strcmp(fmt, "Format failed: %s (%d)\n"))
         busy_shown = !strcmp(__builtin_va_arg(args, const char *),
                              "device busy or reservation unavailable");
     __builtin_va_end(args);
-}
-
-const char *os32_msg(unsigned long id, const char *en) { return en; }
-void sh_msg(u8 attr, unsigned long id, const char *en, ...)
-{
-    if (!strcmp(en, "losetup: lo%d is busy\n")) busy_shown = 1;
 }
 
 static KernelAPI api = {

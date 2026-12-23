@@ -26,7 +26,6 @@ _Static_assert(PC98_TICK_COUNT <= TICK_SLOT_COUNT, "PC98 tick slots exceed table
 #define LGY_MAC_HEX_DIGITS    2
 #define LGY_MAC_TEXT_STRIDE   (LGY_MAC_HEX_DIGITS + 1)
 #define LGY_MAC_TEXT_LEN      (ETH_ALEN * LGY_MAC_TEXT_STRIDE)
-#define LGY_LINKTEST_PAYLOAD  512
 #define LGY_REFLECT_BUDGET    2
 
 /* IRQ 入口は共通スタブ (sys/arch/x86/kernel/isr_stub.asm の irq_stub_common_*) に移した。
@@ -143,12 +142,6 @@ int lgy98_attach(unsigned int base, unsigned int irq, unsigned int flags)
             irq_unregister(irq, ne2k_irq_shared, NULL);
             return NE2K_ERR_IO;
         }
-    }
-    if (flags & LGY98_FLAG_LINKTEST) {
-        link_selftest(10);          /* L0: HELLO + PING/PONG */
-        link_l1_bulk(200, LGY_LINKTEST_PAYLOAD);     /* L1: WINDOW/Credit で 200 フレームを溢れさせず受ける */
-        link_l2_stream(131072, LGY_LINKTEST_PAYLOAD, 100);  /* L2: 128KB を再結合なしで消費、seq100 で欠落→Go-Back-N 回復 */
-        link_l3_service();                 /* L3: Host Services (GET / 404 / 実HTTP / TIME) */
     }
     if (flags & LGY98_FLAG_DIAG) {
         ne2k_get_stats(&st);

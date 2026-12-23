@@ -6,6 +6,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.messages import message_include
 from tests.support.media import Failure, main
 
 
@@ -35,8 +36,9 @@ def run_shell_probe(config, sources, mismatch, *, sync=False):
 
 
 def verify(config):
-    run_shell_probe(config, ["tests/support/fixtures/input_policy/shell.c"],
-                    "shell policy dispatch mismatch", sync=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        run_shell_probe(config, [message_include(tmp), "tests/support/fixtures/input_policy/shell.c"],
+                        "shell policy dispatch mismatch", sync=True)
 
 
 if __name__ == "__main__":

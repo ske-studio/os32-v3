@@ -12,7 +12,6 @@ typedef struct { u16 tag; u8 glyph[KCG_KANJI_H * KCG_KANJI_BPL]; } KcgCacheEntry
 #define KCG_CACHE_SLOTS (KCG_ROM_CACHE_BYTES / sizeof(KcgCacheEntry))
 #define KCG_ANK_TAG 0x8000u
 static KcgCacheEntry cache[KCG_CACHE_SLOTS];
-static KcgCacheStats counters;
 static int initialized;
 static void kcg_wait(void) { io_wait(); }
 
@@ -67,10 +66,8 @@ static void read_glyph(u16 tag, u8 *buf, u32 bytes)
 {
     KcgCacheEntry *slot = &cache[tag % KCG_CACHE_SLOTS];
     if (slot->tag == tag && tag) {
-        ++counters.hits;
         kmemcpy(buf, slot->glyph, bytes);
     } else {
-        ++counters.misses;
         if (tag & KCG_ANK_TAG) rom_ank((u8)tag, buf);
         else rom_kanji(tag, buf);
         kmemcpy(slot->glyph, buf, bytes);
@@ -82,13 +79,11 @@ static void read_kanji(u16 jis, u8 *buf)
 {
     u8 hi = jis >> 8, lo = (u8)jis;
     if (hi < JIS_CODE_MIN || hi > JIS_CODE_MAX || lo < JIS_CODE_MIN || lo > JIS_CODE_MAX) {
-        ++counters.misses;
         rom_kanji(jis, buf);
         return;
     }
     read_glyph(jis, buf, KCG_KANJI_H * KCG_KANJI_BPL);
 }
-static void stats(KcgCacheStats *out) { *out = counters; }
 static void invalidate(void)
 {
     for (u32 i = 0; i < KCG_CACHE_SLOTS; i++) cache[i].tag = 0;
@@ -99,7 +94,7 @@ int kcg_module_init(KcgModuleApi *out)
     initialized = 1;
     outp(MODE_FF1_PORT, MFF1_KCG_CODE);
     kcg_wait();
-    *out = (KcgModuleApi){read_ank, read_kanji, stats, invalidate};
+    *out = (KcgModuleApi){read_ank, read_kanji, invalidate};
     return 0;
 }
 const struct {

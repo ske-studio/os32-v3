@@ -71,7 +71,6 @@ static void iso_drop_caches(Iso9660Ctx *ctx)
     ctx->pc_valid = 0;
     ctx->ra_valid = 0;
     for (i = 0; i < ISO_SCACHE_SLOTS; i++) ctx->scache[i].valid = 0;
-    ctx->stats.drops++;
 }
 
 /* 操作の入口で Device 媒体を確認する。最後の読みから ISO_IDLE_TICKS を
@@ -121,7 +120,6 @@ static int iso_read_extent(Iso9660Ctx *ctx, u32 file_lba, u32 file_secs,
             u32 chunk = ctx->ra_count * ISO_SECTOR_SIZE - pos;
             if (chunk > left) chunk = left;
             for (j = 0; j < chunk; j++) dst[done + j] = ctx->ra_buf[pos + j];
-            ctx->stats.ra_hits++;
             done += chunk;
             continue;
         }
@@ -132,7 +130,6 @@ static int iso_read_extent(Iso9660Ctx *ctx, u32 file_lba, u32 file_secs,
             u32 n = left / ISO_SECTOR_SIZE;
             rc = iso_dev_read(ctx, lba, n, dst + done);
             if (rc) return rc;
-            ctx->stats.bulk_reads++;
             done += n * ISO_SECTOR_SIZE;
             continue;
         }
@@ -155,7 +152,6 @@ static int iso_read_extent(Iso9660Ctx *ctx, u32 file_lba, u32 file_secs,
             ctx->ra_lba   = lba;
             ctx->ra_count = n;
             ctx->ra_valid = 1;
-            ctx->stats.ra_fills++;
             continue;
         }
 
@@ -307,13 +303,11 @@ static int iso_resolve_path(Iso9660Ctx *ctx, const char *path,
 
     /* 直前に解決したパスなら引き直さない */
     if (ctx->pc_valid && kstrcmp(ctx->pc_path, path) == 0) {
-        ctx->stats.path_hits++;
         *out_lba   = ctx->pc_lba;
         *out_size  = ctx->pc_size;
         *out_flags = ctx->pc_flags;
         return 0;
     }
-    ctx->stats.path_walks++;
 
     /* 先頭の "/" をスキップ */
     while (*p == '/') p++;

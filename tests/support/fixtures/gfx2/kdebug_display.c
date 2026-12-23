@@ -15,7 +15,6 @@
 
 extern i32 kdebug_call(u32 op, void *buf, u32 size);
 struct kdebug kdebug;
-struct perf_info net_perf(void) { return (struct perf_info){0}; }
 static struct trident_fake device;
 static struct trident_device driver;
 static struct trident_fake_event trace[16];

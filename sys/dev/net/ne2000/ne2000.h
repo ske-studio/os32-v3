@@ -50,36 +50,13 @@ struct ne2k_config {
 
 /* ---- 統計 (ne2k_get_stats はスナップショット) ---- */
 struct ne2k_stats {
-    u32 tx_accepted;     /* send が受け付けた数 */
-    u32 tx_bytes;
-    u32 tx_ok;           /* PTX */
-    u32 tx_err;          /* TXE または TSR に PTX 無し */
-    u32 tx_collisions;   /* TSR.COL */
-    u32 tx_aborted;      /* TSR.ABT (16 回衝突) */
-    u32 tx_underrun;     /* TSR.FU */
-    u32 tx_timeouts;
     u32 rx_frames;       /* ホストキューに入れた数 */
+#ifdef TICK_PROBE
     u32 rx_bytes;
-    u32 rx_err;          /* RXE / 受信ヘッダの status に PRX 無し */
-    u32 rx_dropped;      /* 受信フレームを捨てた数 */
-    u32 rx_missed;       /* CNTR2 */
-    u32 rx_crc;          /* CNTR1 */
-    u32 rx_align;        /* CNTR0 */
-    u32 overwrite;       /* OVW 発生 */
+#endif
     u32 rdc_timeout;
-    u32 bad_header;      /* 受信ヘッダ不整合 → 再同期 */
-    u32 resync;          /* CURR に合わせた再同期の回数 */
-    u32 reinit;          /* 再初期化の回数 */
-    u32 irq_count;
-    u32 irq_deferred;    /* busy 中に来た IRQ (M3) */
     u32 diag_ram_errors; /* NE2K_CFG_DIAG_RAM の不一致バイト数 */
     u32 diag_dma_errors; /* NE2K_CFG_DIAG_DMA の失敗ケース数 */
-    u32 irq_rechecks;    /* ACK 後の再確認で追加処理した回数 (M3) */
-    u32 rx_backlog_events; /* 受信リングに未回収が残った回数 */
-    u32 watchdog_frames; /* watchdog が印を立てた後、bh が回収したフレーム数 */
-    u32 watchdog_hits;   /* ウォッチドッグが 1 フレーム以上回収した tick 数 (M4) */
-    u32 rx_pages_total;  /* 受信フレームがリングで消費した総ページ数 (§2-3 の実測用) */
-    u32 rdc_retry;       /* Remote DMA の RDC 再発行回数 (一過性ハズレの吸収, M4/L1) */
 };
 
 /* ---- API (docs/tasks/network/PLAN.md §3) ---- */
@@ -94,7 +71,7 @@ void ne2k_stop(void);
 /* 送信。frame は Ethernet ヘッダ込み・FCS 無し、14〜1514 バイト。
  * 60 バイト未満はゼロで padding する。戻れば frame は再利用できる。
  * 成功 = 4 枠のソフト送信列へのコピー。満杯なら BUSY。
- * padding・NIC RAM への転送と送信は IF=1 の協調処理が行う。完了は統計で見る。 */
+ * padding・NIC RAM への転送と送信は IF=1 の協調処理が行う。 */
 int  ne2k_send(const void *frame, unsigned int length);
 
 /* 受信。ホストキューから 1 フレームをコピーする。

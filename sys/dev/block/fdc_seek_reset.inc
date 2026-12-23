@@ -70,7 +70,6 @@ static int fdc_wait_seek_end(int drv, u8 *st0, u8 *cyl, int want_cyl)
             s_last_seek_st0 = *st0;
             if (fdc_sis_result_bytes(*st0) < FDC_SIS_LEN_NORMAL) break;
             if (fdc_sis_is_foreign(*st0, want_ds)) {
-                s_stats.sis_foreign++;
                 continue;
             }
             return fdc_classify_seek_end(*st0, *cyl, want_cyl);
@@ -79,7 +78,6 @@ static int fdc_wait_seek_end(int drv, u8 *st0, u8 *cyl, int want_cyl)
     }
 
     /* 期限切れ。エッジの取りこぼしだけなら救う。 */
-    s_stats.seek_timeout++;
     for (i = 0; i < FDC_SIS_DRAIN_MAX; i++) {
         if (fdc_sense_interrupt(st0, cyl) != 0) return FDC_SEEK_FAIL;
         s_last_seek_st0 = *st0;
@@ -87,7 +85,6 @@ static int fdc_wait_seek_end(int drv, u8 *st0, u8 *cyl, int want_cyl)
             return FDC_SEEK_PENDING;
         }
         if (fdc_sis_is_foreign(*st0, want_ds)) {
-            s_stats.sis_foreign++;
             continue;
         }
         return fdc_classify_seek_end(*st0, *cyl, want_cyl);
@@ -204,7 +201,6 @@ static int fdc_recalibrate_st0(int drv, u8 *out_st0)
         (void)fdc_drain_interrupts();
 
         fdc_irq_fired = 0;
-        s_stats.recal_issued++;
         if (fdc_send_byte(FDC_CMD_RECALIBRATE) != 0) {
             if (out_st0) *out_st0 = st0;
             return -1;
@@ -281,13 +277,11 @@ static int fdc_seek(int drv, int cyl, int head)
      * ヘッド (表裏) の切り替えは READ / WRITE DATA の HD で選ぶので、
      * シリンダが同じなら SEEK は要らない。 */
     if (drv >= 0 && drv < FDC_MAX_DRIVES && s_known_cyl[drv] == cyl) {
-        s_stats.seek_skipped++;
         return 0;
     }
     fdc_forget_cyl(drv);
 
     fdc_irq_fired = 0;
-    s_stats.seek_issued++;
     if (fdc_send_byte(FDC_CMD_SEEK) != 0) return -1;
     if (fdc_send_byte((u8)((head << FDC_HEAD_SHIFT) | drv)) != 0) return -1;
     if (fdc_send_byte((u8)cyl) != 0) return -1;

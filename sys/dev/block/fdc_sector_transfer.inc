@@ -19,10 +19,7 @@ static int fdc_transfer_sector_geom(int drv, int cyl, int head, int sect,
          * dev.c / KAPI もここを通る。失敗しても途中まで書いたかもしれないので
          * 世代は進めたままにし、入力のコピーも再試行の前に 1 回だけ行う。 */
         fdc_bump_gen(drv);
-        s_stats.writes++;
         kmemcpy(dma_buffer, (const u8 *)write_buf, (u32)bps);
-    } else {
-        s_stats.single_reads++;
     }
 
     for (retry = 0; retry < FDC_RW_RETRIES; retry++) {
@@ -33,7 +30,6 @@ static int fdc_transfer_sector_geom(int drv, int cyl, int head, int sect,
          * 失敗し続ける。fdc_recover は先頭で ch2 をマスクする。
          * 診断は最後の試行だけを映すので results[] も消す。 */
         if (retry > 0) {
-            if (!write) s_stats.single_retries++;
             (void)fdc_recover(drv);
             dma_armed = 0;
             have_results = 0;

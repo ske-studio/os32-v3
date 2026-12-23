@@ -11,7 +11,7 @@
 | `console_printf`・`console_vprintf` | 端末 (コンソール) に必ず出す物 — ユーザープログラムの出力 (KAPI の `kprintf`)、利用者への知らせ | 常にコンソール (`console_write`・`shell_print`・`shell_print_utf8`) |
 
 新しく書くカーネルの中の出力は `kprintf`。端末に出なければ意味が無い物だけ `console_printf` にする。
-今 `console_printf` を使うのは `sys/net/nic.c`・`sys/net/link_selftest.inc`・`sys/kern/exec/exec_finish.inc`・`sys/kern/exec/exec_launch.inc`、
+今 `console_printf` を使うのは `sys/net/nic.c`・`sys/kern/exec/exec_finish.inc`・`sys/kern/exec/exec_launch.inc`、
 `console_vprintf` を使うのは `sys/kapi/kapi_print.c` (ユーザープログラムが KAPI の `kprintf` を呼ぶ道。syscall の入口が
 この口だけ特別に扱う)。KAPI の表のポインタも `console_printf` を指す (`sdk/kapi.json` の `target`)。
 

@@ -95,7 +95,7 @@ u32 net_rx_demux_budget(const struct NetNicOps *ops, const u8 local[6],
 void net_rx_demux(const struct NetNicOps *ops, const u8 local[6], const u8 peer[6])
 {
     struct rx_work_budget b;
-    rx_work_begin(&b, net_perf().scan);
+    rx_work_begin(&b, NET_RX_SCAN_MAX);
     net_rx_demux_budget(ops, local, peer, &b);
 }
 

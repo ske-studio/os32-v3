@@ -1,10 +1,12 @@
 """Check the normal installation inputs and the actual OS32X declarations."""
 from pathlib import Path
 import json
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT), str(ROOT / "sdk")]
+sys.path[:0] = [str(ROOT), str(ROOT / "sdk"), str(ROOT / "tools")]
+from mkpkg import read_pkg
 from os32x_hdr import OS32X_MAGIC, OS32X_FLAG_GFX, parse_header
 from tests.support.media import Failure, main, make
 
@@ -13,7 +15,8 @@ OUT = Path("build/out")
 
 
 def build(config):
-    make(*(PPC if config == "powermac" else []), "all")
+    if config == "pc98":
+        make("all")
 
 
 def verify(config):
@@ -22,8 +25,18 @@ def verify(config):
         paths = [Path(f["host"]) for f in files if f["guest"] == "/bin/gfxdiag.bin"]
     else:
         root = OUT / "ppc-powermac"
-        bins = (root / "root-shell.config").read_text().splitlines()[-1].split()
-        paths = [Path(p) for p in bins if Path(p).name == "gfxdiag.bin"]
+        make(*PPC, "install-product-packages")
+        listing = subprocess.check_output(["isoinfo", "-i", root / "root.iso", "-f"], text=True)
+        bins = {p.removesuffix(";1").lower() for p in listing.splitlines()}
+        _, entries = read_pkg(root / "hdd/MINIMAL.PKG")
+        for name in ("gfxdiag", "lanbench", "pcm_test", "pcm_play"):
+            dest = f"/bin/{name}.bin"
+            if dest in bins:
+                raise Failure("unexpected RAM root file " + dest)
+            matches = [data for path, _, data in entries if path == dest]
+            if len(matches) != 1 or matches[0] != (root / "user" / Path(dest).name).read_bytes():
+                raise Failure("missing or stale " + dest)
+        paths = [root / "user/gfxdiag.bin"]
     if len(paths) != 1 or not paths[0].is_file():
         raise Failure("missing /bin/gfxdiag.bin")
     check_header(paths[0])

@@ -166,7 +166,7 @@ void gfx_planar_present_dirty(int sync)
         DirtyRectQueue snapshot;
         if (dirty_queue.count == 0 && prev_dirty.count == 0) return;
         trace_planar_input();
-        gfx_counters.commits++;
+        KDEBUG_ACCOUNT(gfx_counters.commits++);
         /* 今フレームのオリジナルdirtyを保存 (マージ前) */
         snapshot = dirty_queue;
         _merge_prev_dirty();
@@ -176,7 +176,7 @@ void gfx_planar_present_dirty(int sync)
     } else {
         if (dirty_queue.count == 0) return;
         trace_planar_input();
-        gfx_counters.commits++;
+        KDEBUG_ACCOUNT(gfx_counters.commits++);
         if (sync) {
             /* VSYNC期間になるまで待つ */
             display_wait_vsync();
@@ -188,7 +188,7 @@ void gfx_planar_present_dirty(int sync)
 void gfx_planar_present_raster(GFX_RasterPalTable *table)
 {
     trace_planar_input();
-    gfx_counters.commits++;
+    KDEBUG_ACCOUNT(gfx_counters.commits++);
     if (gfx_flip_enabled) {
         if (dirty_queue.count > 0 || prev_dirty.count > 0) {
             DirtyRectQueue snapshot = dirty_queue;

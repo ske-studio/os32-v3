@@ -78,7 +78,10 @@ typedef struct GfxBackend {
                                          * 情報取得でハードを再初期化しない (レビュー ⑤) */
     void (*shutdown)(void);             /* バックエンドのハードウェア終了処理 */
 
-    void (*present_rect)(int x, int y, int w, int h); /* バックバッファ→表示面 */
+    /* バックバッファ→表示面。0 = 写し終えた、負 = 写せていない (OS32_ERR_* か
+     * 装置の層の負の値)。非表示の時も負。画面の外だけの矩形は、写さない後端
+     * (GeForce の DIRECT) と of_fb が 0、ほかは負。planar は常に 0。 */
+    int  (*present_rect)(int x, int y, int w, int h);
     void (*set_palette)(int first, int count, const u8 *rgb); /* rgb は 3B/項目 */
 
     void (*enter)(void);  /* 表示出力の切替 (フルスクリーン GFX プログラム前後) */
@@ -183,7 +186,7 @@ typedef struct GfxCounters {
     u32 present_bytes;  /* present で表示面へ書いたバイト数 (機種に依らず正確) */
     u32 hw_ops;         /* 発行したエンジン操作数 (CPU バックエンドは 0) */
     u32 io_accesses;    /* I/O ポートアクセス数 (パレット OUT / ページ切替 等) */
-    u32 commits;        /* present (commit) 回数 */
+    u32 commits;        /* present (commit) 回数。計測の像だけが数える */
 } GfxCounters;
 
 /* gfx_core.c が実体を持つ (バックエンドは加算するだけ) */

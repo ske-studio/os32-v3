@@ -441,7 +441,7 @@ def palette_media(directory):
             f"BUILD_OUT={directory}/build", f"KB_BODY_OUT={directory}/sqlite-body",
             f"PPC_UNICODE={directory}/unicode.bin", f"ROOT_MANIFEST={template}",
             # The photo needs the room that the product's optional commands use.
-            "KB_ROOT_BINS="]
+            "KB_ROOT_BINS=", "PPC_ROOT_DIAG=1"]  # Keep only the separate gfxdiag.
     subprocess.run([*args, app], check=True)
     subprocess.run([*args, "all", "private-iso"], check=True)
     return directory / "boot.iso"

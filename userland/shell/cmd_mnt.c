@@ -1,5 +1,6 @@
 #include "cmd_fs_shared.h"
 #include "msg_sh.h"
+#include "../lib/msg/os32_msg.h"
 #include "cmd_output.h"
 #include "shell.h"
 #include "config.h"
@@ -79,7 +80,7 @@ static int cmd_exec(int argc, char **argv)
             while (*s++) need++;
         }
         if (need > EXEC_CMDLINE_MAX - 1) {
-            sh_refuse("exec: command line", EXEC_CMDLINE_MAX - 1);
+            sh_refuse(os32_msg(M_EXEC_COMMAND_LINE), EXEC_CMDLINE_MAX - 1);
             return SH_STATUS_USAGE;
         }
     }

@@ -112,7 +112,6 @@ int fdc_read_sectors(int drv, int cyl, int head, int sect, int count,
         int seek_rc = fdc_seek(drv, cyl, head);
         if (seek_rc == FDC_RC_NOT_READY) {
             fdc_forget_cyl(drv);
-            s_stats.multi_nr++;
             return FDC_MULTI_ERR_NOT_READY;
         }
         if (seek_rc != 0) { seek_failed = 1; goto fail; }
@@ -152,14 +151,12 @@ int fdc_read_sectors(int drv, int cyl, int head, int sect, int count,
         /* NR は回復より前に打ち切る (単発と同じ。ラリー 2 の Codex)。 */
         if ((results[0] & FDC_ST0_NR) != 0) {
             fdc_forget_cyl(drv);
-            s_stats.multi_nr++;
             return FDC_MULTI_ERR_NOT_READY;
         }
         goto fail;
     }
 
     kmemcpy((u8 *)buf, dma_buffer, bytes);
-    s_stats.multi_ok++;
     return 0;
 
 fail:
@@ -183,8 +180,8 @@ fail:
     } else {
         fdc_forget_cyl(drv);
     }
-    s_stats.multi_fail++;
-    if (s_stats.multi_fail <= FDC_MULTI_FAIL_REPORT_MAX) {
+    multi_fail++;
+    if (multi_fail <= FDC_MULTI_FAIL_REPORT_MAX) {
         kprintf(KLOG_ATTR, "[fdc] multi-read n=%d falls back to single\n", count);
         fdc_report_fail("read-multi", drv, cyl, head, sect, phase,
                         have_results, results, failed_seek_st0);

@@ -38,7 +38,6 @@ static u8 s_present_mask = 0;
 static u8 s_last_sense = 0;
 /* 媒体の世代 (atapi_media_gen)。UNIT ATTENTION / NOT READY で進む */
 static u32 s_media_gen = 0;
-static AtapiStats s_stats;
 
 /* 最後の PACKET の終わり方 (診断の行のため)。st = 最後に読んだステータス
  * (待ちの期限切れでもその時点の値)、err = エラーレジスタ (ERR のときだけ)、
@@ -144,7 +143,6 @@ static void atapi_note_error(void)
     if (s_last_sense == ATAPI_SK_UNIT_ATTENTION
         || s_last_sense == ATAPI_SK_NOT_READY) {
         s_media_gen++;
-        s_stats.unit_attention++;
     }
 }
 
@@ -212,11 +210,10 @@ static void atapi_note(const char *what, int with_asc, u8 asc, u8 ascq)
 }
 
 /* バスが死んでいれば 1 を返す (公開の入口の最初で見る)。印を立ててから最初の
- * 1 回だけ「待たずに断る」行を出し、断った数を s_stats.dead_fails に数える */
+ * 1 回だけ「待たずに断る」行を出す。 */
 static int atapi_bus_dead_fail(void)
 {
     if (!s_bus_dead) return 0;
-    s_stats.dead_fails++;
     if (!s_dead_noted) {
         s_dead_noted = 1;
         atapi_note_ex("bus dead since SRST timeout, failing at once until atapi_init",
@@ -246,7 +243,6 @@ static int atapi_srst(void)
     atapi_bus_delay(ATAPI_SRST_HOLD_US);
     ide_bus_ctl(IDE_NIEN);
     s_cursel = 0x00;
-    s_stats.soft_resets++;
     atapi_delay_us(ATAPI_SRST_SETTLE_US);
     if (s_present_mask != 0 && !atapi_sel_present(0x00)) return ATAPI_OK;
     if (atapi_status() == ATAPI_ST_FLOAT) return ATAPI_OK;
@@ -273,7 +269,6 @@ static int atapi_recover(void)
 {
     atapi_note("DEVICE RESET (BSY/DRQ past the limit twice)", 0, 0, 0);
     ide_bus_out(IDE_REG_STATUS, ATAPI_CMD_DEVICE_RESET);
-    s_stats.dev_resets++;
     atapi_settle();
     if (atapi_wait_idle() == ATAPI_OK) return ATAPI_OK;
     if (atapi_srst() != ATAPI_OK) return ATAPI_ERR_TIMEOUT;
@@ -524,7 +519,6 @@ static int atapi_start_unit(void)
     atapi_clear_cdb(cdb);
     cdb[0] = SCSI_CMD_START_STOP_UNIT;
     cdb[ATAPI_CDB_SSU_OFF] = SCSI_SSU_START;
-    s_stats.start_units++;
     return atapi_packet_nodata(cdb);
 }
 
@@ -555,7 +549,6 @@ static int atapi_capacity_ready(AtapiCapacity *cap)
         if (ret != ATAPI_ERR_IO) return ret;
         if (s_last_sense == ATAPI_SK_UNIT_ATTENTION) {
             (void)atapi_request_sense(&sk, &asc, &ascq);
-            s_stats.ready_retries++;
             continue;
         }
         if (s_last_sense == ATAPI_SK_NOT_READY) {
@@ -565,7 +558,6 @@ static int atapi_capacity_ready(AtapiCapacity *cap)
             }
             last_asc = asc;
             last_ascq = ascq;
-            s_stats.ready_retries++;
             ret = ATAPI_ERR_NO_MEDIA;
             if (asc == ATAPI_ASC_BECOMING_READY
                 && ascq == ATAPI_ASCQ_INIT_CMD_REQUIRED && !started) {
@@ -764,11 +756,9 @@ static int atapi_read10(u32 lba, u32 n, u8 *dst)
         cdb[ATAPI_READ10_COUNT_OFF + 1] = (u8)(n & 0xFF);
 
         s_last_sense = 0;
-        s_stats.read10_cmds++;
         ret = atapi_packet_read(cdb, dst, n * ATAPI_SECTOR_SIZE, &got);
         if (ret == ATAPI_OK && got != n * ATAPI_SECTOR_SIZE) ret = ATAPI_ERR_IO;
         if (ret == ATAPI_OK) {
-            s_stats.read10_sectors += n;
             return ATAPI_OK;
         }
         /* 落ちたコマンドの引数 (診断の行は最後に落ちたコマンドとその時点の状態) */
@@ -827,9 +817,7 @@ int atapi_read_sectors(u32 lba, u32 count, void *buf)
         if (ret != ATAPI_OK && ret != ATAPI_ERR_NO_MEDIA &&
             ret != ATAPI_ERR_TIMEOUT && n > 1) {
             u32 i;
-            s_stats.multi_fail++;
             for (i = 0; i < n; i++) {
-                s_stats.single_retry++;
                 ret = atapi_read10(lba + i, 1, p + i * ATAPI_SECTOR_SIZE);
                 if (ret != ATAPI_OK) break;
             }
@@ -851,9 +839,4 @@ int atapi_read_sectors(u32 lba, u32 count, void *buf)
 u32 atapi_media_gen(void)
 {
     return s_media_gen;
-}
-
-void atapi_get_stats(AtapiStats *out)
-{
-    if (out) *out = s_stats;
 }

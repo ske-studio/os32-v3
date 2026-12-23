@@ -8,6 +8,9 @@
 #include "ls.h"
 #include <string.h>
 
+void sh_msg(u8 attr, unsigned long id, const char *en, ...)
+    __attribute__((format(printf, 3, 4)));
+
 #define str_eq(a, b) (strcmp((a), (b)) == 0)
 #define str_startswith(a, b) (strncmp((a), (b), strlen(b)) == 0)
 #define str_len(a) strlen(a)

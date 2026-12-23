@@ -428,7 +428,7 @@ static void apply_machine_config(void)
             ppc_read_pvr(), hid, (unsigned)!!(hid & PPC_HID_NAP));
 }
 
-/* 局面 2 (EE=1): MPIC の配送と時計の実証・LAN・root・コンソール・入力。 */
+/* 局面 2 (EE=1): MPIC の配送と時計の実証・root・LAN・コンソール・入力。 */
 #if KBOOT_SH
 #if !PM_PRODUCT_BOOT
 static int start_media_root(const struct pm_kboot_info *info)
@@ -525,37 +525,6 @@ void platform_boot_services(void)
 #if KBOOT_SH && KBOOT_LINK
     int lan_started = 0;
 #endif
-    if (!work_rc && dev->gmac_ready && lan_log_rc == 0) {
-#if KBOOT_SH && KBOOT_LINK
-        lan_started = pm_lan_start(&lan_boot) == LAN_OK;
-#else
-        (void)pm_lan_start(&lan_boot);
-#endif
-    } else {
-        kprintf(KBOOT_ATTR, "LAN OFF code=%d\r\n",
-                work_rc ? work_rc : dev->gmac_ready ? lan_log_rc : LAN_ENODEV);
-    }
-
-    unsigned long long start = ppc_read_tb64();
-    u32 tick0 = tick_count;
-    pm_report_ready(start);
-    unsigned long long now;
-    do {
-        now = ppc_read_tb64();
-#if KBOOT_SH && KBOOT_LINK
-        if (lan_started) pm_lan_poll(now);
-#else
-        pm_lan_poll(now);
-#endif
-#if KBOOT_LINK
-        /* GEM can bind during this direct boot poll, before the LAN callback takes over. */
-        idle_work_run();
-#endif
-    } while (now - start < 2ULL * info->tb_hz);
-    pm_report_alive(now, start, tick0, info);
-#if KBOOT_SH && KBOOT_LINK
-    if (lan_started) pm_link_enable_lan();
-#endif
 #if KBOOT_SH
     kprintf(KBOOT_ATTR, "FB full_rc=%d color_rc=%d\r\n",
             dev->fb_full_rc, dev->fb_color_rc);
@@ -592,15 +561,50 @@ void platform_boot_services(void)
 #endif
         machcfg_load_root();
         apply_machine_config();
+        root_ready = 1;
     } else
 #endif
     {
 #if PM_PRODUCT_BOOT
         kboot_stop("HDD boot path");
 #else
-        if (!start_media_root(info)) return;
+        root_ready = start_media_root(info);
 #endif
     }
+#endif
+    if (!work_rc && dev->gmac_ready && lan_log_rc == 0) {
+#if KBOOT_SH && KBOOT_LINK
+        lan_started = pm_lan_start(&lan_boot) == LAN_OK;
+#else
+        (void)pm_lan_start(&lan_boot);
+#endif
+    } else {
+        kprintf(KBOOT_ATTR, "LAN OFF code=%d\r\n",
+                work_rc ? work_rc : dev->gmac_ready ? lan_log_rc : LAN_ENODEV);
+    }
+
+    unsigned long long start = ppc_read_tb64();
+    u32 tick0 = tick_count;
+    pm_report_ready(start);
+    unsigned long long now;
+    do {
+        now = ppc_read_tb64();
+#if KBOOT_SH && KBOOT_LINK
+        if (lan_started) pm_lan_poll(now);
+#else
+        pm_lan_poll(now);
+#endif
+#if KBOOT_LINK
+        /* GEM can bind during this direct boot poll, before the LAN callback takes over. */
+        idle_work_run();
+#endif
+    } while (now - start < 2ULL * info->tb_hz);
+    pm_report_alive(now, start, tick0, info);
+#if KBOOT_SH && KBOOT_LINK
+    if (lan_started) pm_link_enable_lan();
+#endif
+#if KBOOT_SH
+    if (!root_ready) return;
     {
         (void)pm_hostfs_boot(info->tb_hz);
 #if OS32_FEATURE_IDE
@@ -627,7 +631,6 @@ void platform_boot_services(void)
         if (work_rc) kprintf(KBOOT_ATTR, "TERMINAL WORK error rc=%d\r\n", work_rc);
 #endif
         pm_input_boot();
-        root_ready = 1;
     }
 #else
     machcfg_finish(0);

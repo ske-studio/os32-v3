@@ -264,7 +264,7 @@ bulk 未実装の像とホストで M0 を完了できる。計測構成の観�
 |入口案・置き場|操作|出力・試験|
 |---|---|---|
 |両機種の userland/diag/lanbench.c、lanbench micro|1KiB/2MiB の memcpy・CRC32。整列と1Bずれ、予熱直後と測定前に作業領域を追い出した条件を分け、同じ反復数の空ループを差し引く|経過、バイト数、反復、空ループ費用、照合値。偽時計と既知 CRC、コピー後の全バイトを検査|
-|lanbench sink / baseline / read / write|保存先単体、非転送、現行 /host の順。read/write は1呼出し最大32KiBで計4MiB、呼出し間に制御をアプリへ返す|呼出結果、実バイト、先頭から close 完了まで、内容 hash。短い read、部分書込、末尾不一致を検出|
+|lanbench sink / baseline / read / write|保存先単体、非転送、現行 /host の順。read/write は1呼出し最大32KiBで計4MiB、呼出し間に制御をアプリへ返す|呼出結果、実バイト、先頭から close 完了まで (`elapsed_us`) とそのうち CRC と照合の時間 (`check_us`)、内容 hash。短い read、部分書込、末尾不一致を検出|
 |sys/kern/kdebug/bulk_probe.c（測定構成のみ）、kdebug の開始・終了・読出し|旧 RX 入口、dispatch、引渡し、各コピー、yield の境界に採番。開始時にカウンタを初期化し、測定中はメモリに集計、終了後に回収|1枚の費用、コピー別 cycle、RX/TX IRQ 数、最長非 yield、idle/IRQ/FG の排他時間。割込みを挟む偽時系列で総和と busy 比を検査。時計能力不足は欠測を明示|
 |tools/lan_bulk_bench.py --mode baseline/legacy/bulk --csv FILE（案）|まず baseline で rshell 入力と gshell 更新を20回/秒。legacy と bulk の各方向でも同じ刺激を与える。送出と応答／表示確認を同じ時計で対にし、入力 queue 到達時刻と区別|試行ごとに機種・NIC・SHA・方向・保存先・cache・budget・N/C・実バイト・経過µs・payload B/s・CPU busy・drop/再送・p95/max を CSV。未着応答や表示未確認を成功標本にしない|
 |tests/system/lan_bulk_bench.py、tests/support/fixtures/lan_bulk_bench/、tests/registry.toml|既知の遅延列、欠測、close 遅延、欠落注入0/1、偽時計と guest 出力で集計を固定|中央値・nearest-rank p95・最大・非転送との差、ms/µs 換算を検査。max 欠落、close 前終了、転送なしを0ms扱いする変異を RED にする|
@@ -331,7 +331,7 @@ int (*fg_service)(struct io_slice *slice);
 |J → L・起動結線|sys/fs/serialfs/{serialfs.c,serialfs_persistent.c,sfs_session_fg.c}、sys/platform/pc98/kernel_boot_memory.inc、sys/platform/powermac/{hostfs_boot.c,hostfs_link_io.c}|sys/dev/block/netcd.c の open・読取・再接続を PC-98 の os32.iso9660 専用 SFS CALL client に結線。常駐 mount の世代、両機種の CD、UART、sys/dev/hostdrv/hostdrvfs.c と userland/system/hsync.c の公開動作を確認|
 |F/K/L → M|tools/lanfs_host.py、tools/host_agent_service.py、tools/host_sfs_link.py|旧起動を整理。tools/host_agent.py の旧 MARK import も解消し、CD 専用 CALL と serial を試験|
 |A → Q0、B/C → Q、G/H → R、J → S|tests/support/fixtures/lan_bulk_host.c、tests/system/{lan_bulk.py,lan_bulk_capacity.py}、userland/diag/lan_bulk_test.c|§9 の実 C と Python peer の vector、偽時計/保存先の失敗、guest で通知・再起動|
-|各段の登録|build/sources/ownership.mk、対応 source set、build/programs.mk、build/ppc-user.mk、tests/registry.toml|両構成への結線、実体入力と変異を登録。nic_dispatch、perf_select、e82557_irq、ppc_netcd、work_time_diag の関係入力を更新|
+|各段の登録|build/sources/ownership.mk、対応 source set、build/programs.mk、build/ppc-user.mk、tests/registry.toml|両構成への結線、実体入力と変異を登録。nic_dispatch、e82557_irq、ppc_netcd、work_time_diag の関係入力を更新|
 
 同一ファイルの追記順と上表の追加所有先を次に示す。
 
@@ -606,7 +606,7 @@ return IO_MORE;
 #### Cw の実装で設計者が決めたこと (2026-12-20、設計者 astra)
 
 - リンク所有者が secure な HostFS を渡し、台帳を排出した後に worker を終了して HostFS を閉じる。単一 worker が投入順に fd を扱う (tools/host_bulk_io.py の BulkIO.shutdown)。
-- READ は flags の書込みビットを使わず、開始時の fd の長さから offset を引いて要求長までに限る。EOF 以降は長さ 0、以後の短い pread は IO とする (tools/host_bulk_io.py の BulkIO._open・BulkIO._run)。
+- READ は flags の書込みビットを使わず、開始時の fd の長さから offset を引いて要求長までに限る。EOF 以降は長さ 0、以後の短い pread は IO とする (tools/host_bulk_io.py の BulkIO._open・BulkIO._run)。pread は 1 回で burst 1 つ (32 枚) の範囲を読む (tools/host_bulk.py の READ_FRAMES)。
 - WRITE は HostFS の許可範囲で CREATE と TRUNC を独立に適用する。部分書込みの途中で失敗したブロックは未完了とし、SerialFS の OS32 エラーを Future の値で返す (tools/host_bulk_io.py の BulkIO._run)。 CLOSED の written_bytes は下限で、途中で失敗したブロックの書けた分は数えない。
 - 仮想目録の READ は event loop の OPEN で全内容を bytes に固定し、pread はその範囲を返す。OPEN・pread・close は同じスレッドで完了済み Future を返す。
 
@@ -707,8 +707,8 @@ if (ticking || batch_depth) { net_rx_schedule(); unlock(); return IO_MORE; }
 if (unbind_due || !bound) { unlock(); if (unbind_due) net_unbind(); return IO_DONE; }
 ticking = 1; unlock();             /* net_tx → idle_work_run の内側は上の再入出口へ */
 s = provider_slice ? provider_slice : &local;
-rc = provider_slice ? io_slice_limit(s, NET_RX_WORK_LIMIT_US, net_perf().scan)
-                    : io_slice_begin(s, NET_RX_WORK_LIMIT_US, net_perf().scan);
+rc = provider_slice ? io_slice_limit(s, NET_RX_WORK_LIMIT_US, NET_RX_SCAN_MAX)
+                    : io_slice_begin(s, NET_RX_WORK_LIMIT_US, NET_RX_SCAN_MAX);
 if (rc < 0) more = link_backlog = true;           /* pending/due を消費せず共通出口へ */
 else {
     lock(); pending = link_due = 0; unlock();
@@ -791,7 +791,6 @@ return device_more || demux_backlog || link_backlog;
 - lan_bulk_capacity の既存5変異と段別容量 fixture は削除。固定 C の検査は既存 RX／結線試験に加え、単独の全機種容量行列を作らない。
 - nic_dispatch と lan_nic_fg は 旧 retry・救済時刻の目印を削る。shared_first_strict と strict_legacy_take の旧 fixture は固定順で先頭 demux を飛ばす変異に置換。残件再要求・装置 poll 条件は新入口で検査する。
 - 旧容量専用の offline_slots/fifo_empty/legacy_slots、empty_rxq/empty_pages/merged_pages、reserve_twice/stale_rfd と local 対応は容量 API と同時に除去。旧 byte credit の境界を残す。
-- perf_select は現存する scan、PIO、DMA の設定反映を保持。rx_service 旧分岐を指す変異は固定順の同じ設定取得へ移す。
 - e82557_irq/lgy_irq は DMA 後半、IRQ ack、再開要求、OVW、PIO の有限進行を維持。lan_nic_fg の同じ装置 fixture にも同じ期待値を反映。
 - lan_bulk_bench は製品の測定命令を前提とする起動先だけ測定像に変更。lan_bulk_probe は測定像の時計とコピー観測に限定。
 - B1/B2/wire/host_ledger/host_io/fs_meta の vector、欠落・重複、保存順序、INLINE と close 失敗、300回短 read を維持。
@@ -800,7 +799,7 @@ return device_more || demux_backlog || link_backlog;
 - host 模型では偽時計で同世代 HOSTDOWN、RELACK と再送上限の両分岐、resync→HELLO 後の旧 FD の STALE、操作側の再 READY→新規 read 成功を確認。長い無 syscall 計算中の生存保証と10 jiffy 境界試験は廃止。
 - 実像は LGY/NE2K を NP21/W（本線→pc98emu）、82557 を Ra266（本線→実機ノート）、GEM を QEMU で確認する。各機で READ の OPENED を返した直後、DATA 前に host_agent を停止。J の呼出しが既存の無進捗期限で HOSTDOWN を返すことを記録する。別走行では未完了 handle を保持して syscall なしで1秒超計算し、復帰で要求が続く場合と HOSTDOWN または STALE の後に再 READY する場合の双方を受け入れる。固まらず、新規 read の内容が一致することを確認する。HOSTDOWN の走行では計算前に host_agent を停止する。PC-98 は faulttest.c の do_loop（faulttest loop 2）の較正と spin を使用し、較正後に handle を開き、同一 owner のまま計算する測定入口に結線。PPC は faulttest が pc98 専用なので、この有限 spin と前後の時計採取だけを測定像に入れる。実測の前後差が1秒超の走行を採用する。
 - R の C16/C22 比較を削除。実機受入は Ra266/82557・100Mbps の通常 /host → メモリ、4MiB を ≤32KiB ずつ読み、本文を照合。
-- 同じ測定像・時計で最初の read から最終 read 復帰までを計り、4194304 B ÷ 経過秒の5試行中央値 ≥8,750,000 B/s。各値・最悪値・実 C・drop/再送・SHA も保存。
+- 同じ測定像・時計で最初の read から最終 read 復帰までから CRC と照合の時間を引き (`transfer_us`)、4194304 B ÷ 経過秒の5試行中央値 ≥8,750,000 B/s。各値・最悪値・実 C・drop/再送・SHA も保存。
 - ディスク書込みや memcpy 単体の値は別記。NP21/W・GEM は内容・復帰を確認。非転送時と通常転送中の入力/表示も従前の p95≤50ms、最大≤100ms で測る。
 - 実機性能を通常 CI へ追加しない。変更した検査だけ --mutate、各機種 all と層4検査。weekly は PM の既存枠。今回は設計のみでビルド・実測なし。
 
@@ -811,7 +810,6 @@ return device_more || demux_backlog || link_backlog;
 |lgy_irq|sys/net/link.h、sys/net/nic.h、sys/net/rx_work.c、sys/kern/kstring_c.c、tools/ops/kernel_includes.py|empty_rxq、empty_pages、merged_pages|lgy_irq_strict_demux、ne2k_expired_backlog、restore_eight_rx_slots、count_boundary_page、ignore_ovw_during_drain、restore_nic_tick、poll_curr_on_leave、early_ovw_ack、busy_tx_poll、poll_after_refusal|—|
 |e82557_irq|sys/net/nic.h、sys/include/e82557_dma_layout.h、sys/dev/pci/pci_decode.c、sys/kern/kstring_c.c、tools/prototypes/lan_imports.def|reserve_twice、stale_rfd|e82557_irq_strict_demux、ru_without_take、rfd_without_take、linear_va、linear_pa、link_stays_in_part、reverse_full_el、reverse_nonfull_el、wrong_restart_19、wrong_restart_0、second_alloc_loses_first、release_omits_second、quarantine_omits_first、quarantine_omits_second、rollback_omits_second、unbounded_fg_scan、full_ring_loses_request、restart_eats_rnr、restart_loses_request、drop_loses_request、two_ack_passes、tick_proxy_ack、skip_empty_restart、no_irq_schedule|—|
 |nic_dispatch|sys/dev/net/gem/gem_tx.c、sys/include/e82557_dma_layout.h、sys/kern/machcfg.c、sys/kern/io_work.h、sys/dev/net/ne2000/ne2000.h|offline_slots、fifo_empty、legacy_slots、forget_used_at_retry、restore_irq_rx_rescue|four_gem_slots、wrong_fg_tail、wrong_irq_tail、lost_fifo_retained、lost_scan_retained、released_scan_retained、released_fifo_retained、irq_keeps_scan、small_tx_batch、gem_reuses_lgy_slot、lost_rx_state|repeat_idle_scan（共通出口の bound->poll を落とす）、shared_first_strict|
-|perf_select|sys/include/e82557_dma_layout.h、sys/net/nic.c、sys/net/nic.h、sys/dev/net/gem/gem.h、sys/kern/io_work.h|—|batch_fixed、demux_fixed、open_fixed、request_fixed、wdata_fixed、pio_standard、retain_caps、early_freeze、pc_missing、pm_query_missing、pm_missing、pc_dma、gem_dma|local_fixed、idle_fixed|
 |lan_bulk_bench|userland/diag/lanbench.c、userland/diag/lanbench_core.h、lib/crc32_core.inc、userland/shell/lanbench_session.h、tests/support/fixtures/lan_bulk_bench|—|serial_line、absent_clock、unsent_period、early_stop、rank、missing、crc_seed|stim_missing|
 |lan_bulk_probe|sys/kern/kdebug/bulk_probe.c、sys/include/kdebug_measure.h、sdk/include/os32/os32_kapi_shared.h、tests/support/fixtures/lan_bulk_bench/probe.inc|—|nested_irq_time、read_size|—|
 |lan_bulk_wire|sys/net/bulk_wire.h、sys/include/endian_le.h、tests/support/fixtures/lan_bulk_host.c、tests/support/fixtures/lan_bulk_vectors.txt、tests/support/fixtures/input_policy/entry.S|—|bitmap_reverse、short_prefix、short_body、base_u16、grant_u16|—|

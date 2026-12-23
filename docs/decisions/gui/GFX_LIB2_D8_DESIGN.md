@@ -599,7 +599,7 @@ gfxdiag のソースは userland/system/gfxdiag.c に置く（userland/diag の�
 |---|---|
 |共通 kernel 両像|復帰画像は必要時の pitch×高さ/head、旧参照保持で済むものは共有。MINIMAL は選択された提供者だけ。vmkernel.lz4 ≤508 KiB、FD 空き≥64 KiB、kdebug.bin image/mem 各≤256 KiB を最終像で確認。|
 |両 SDK・resident・shlib|queue=64×80+8192=13,312 B/実体、色表最大1,024 B、借用は queue 増分0。窓 S は pitch×高さ、lease bitmap 32 B＋色最大1,024 B/要求窓。rollback 用色は一時表、同時有効 lease は1件。|
-|gfxdiag|両通常像の /bin に GFX 宣言付きで収録。fixture と物理観測は host/kdebug/外部採取に置く。製品に測定器を加えない。|
+|gfxdiag|両機種の /bin に GFX 宣言付きで収録。PowerMac では HDD に導入した /bin に在り、CD だけで起こす時は PPC_ROOT_DIAG=1 で組む。fixture と物理観測は host/kdebug/外部採取に置く。製品に測定器を加えない。|
 
 ## 4　ファイルごとの変更と段分け
 
@@ -646,7 +646,7 @@ K0a/M2/6a/R1 の製品表・包装と import の照合は [境目の表 v4](GFX_
 |M2b-5　shlib の表と包装（M2b-4）|shlib.rs 約 25 行（版 3・125、欄124、欄16・47 の予約、欄0）、sdk/rust/os32api/src/gui/stub.rs 約 25 行、client.rs・draw.rs の stats を外す、tools/mkshlib.py 2 行。userland/rust/libos32gui_stub の client.rs・draw.rs の stats の包みと lib.rs の再公開を外す。userland/rust/gdi_test 約 60 行（取得・描画・確定・close を GX に、shlib は欄124、数えは kdebug_call。旧の init・確定は残さない）と build/programs.mk の gdi_test のリンク（GFX2_OBJ）。|
 |M2b-6　PowerMac の静的な client と guiprob（M2b-5）|新設 sdk/include/os32/os32_gui_client.h 約 40 行、build/ppc-user.mk 約 25 行、userland/ppc/guiprob.c 約 80 行。userland/rust/libos32gui の Cargo.toml に feature の shlib、cfgro.rs と shlib.rs の該当の定義に cfg の 2 か所、build/programs.mk の libos32gui.shlib 用の cargo に --features shlib。PC-98 の入力試験用 guiprob は sdk/gui/stub.c をリンクし、通常のアプリと同じ libos32gui.shlib の既存の表を呼ぶ。|
 |M2-統合　切替と両像の受入（M2b-6）|統合の枝を main に入れる。直す物は、直接 gui_call の探針の PAINT の数えの期待（§2.6 の表）だけ。§5 の「両像 GUI」をゲストで受け入れる。|
-|M2c-1　gfxdiag（M2-統合）|新設 userland/system/gfxdiag.c 約 170 行（display・owner・surface・mode・rotate と、同じ ELF を引数 child で起動する子）。build/programs.mk（DEFINE_TEST、C_SYSTEM の除外、programs の依存）、build/app.conf に `userland/system/gfxdiag 98 0 gfx`、userland/deploy.yaml に /bin/ と programs の札の行。build/ppc-user.mk に compile と PPC_USER_APPS、.bin の包装に --gfx を付ける専用の規則（今の gshell.bin の形）。build/targets/ppc-powermac.mk の ROOT_BINS に、KB_MUCOM_BIN と同じ置き方の gfxdiag.bin。新設検査 gfx2_gfxdiag_image。|
+|M2c-1　gfxdiag（M2-統合）|新設 userland/system/gfxdiag.c 約 170 行（display・owner・surface・mode・rotate と、同じ ELF を引数 child で起動する子）。build/programs.mk（DEFINE_TEST、C_SYSTEM の除外、programs の依存）、build/app.conf に `userland/system/gfxdiag 98 0 gfx`、userland/deploy.yaml に /bin/ と programs の札の行。build/ppc-user.mk に compile と PPC_USER_APPS、.bin の包装に --gfx を付ける専用の規則（今の gshell.bin の形）。build/targets/ppc-powermac.mk の KB_INSTALL_DIAG_BINS から MINIMAL.PKG へ gfxdiag.bin。新設検査 gfx2_gfxdiag_image。|
 |M2c-2　SDK 固有操作の golden（M2c-1）|新設 fixture gfx2_sdk_golden（affine・rotated・200 行・行ごとの色）。gfxdiag の rotate に同じ入力。|
 |M2c-3　sprite（M2-統合）|新設 userland/lib/gfx/libos32gfx2.h、userland/lib/gfx/v2/sprite.c（今の gfx_sprite.c の、呼び手が使う作成・解放・描画・下地の保存と復元）。書込みの置換えで 10〜80 行。呼び手の無い図形（円・楕円・弧・ベジェ・走査線の塗り・辺の表）は移さない。|
 |M2c-4　文字（M2c-3）|新設 userland/lib/gfx/v2/text.c（今の userland/lib/gfx/text の gfx_kcg.c と、gfx_font.c の gfx_putchar）。lconsole.c と gfx_puts・gfx_printf は呼び手が無いので移さない。|
@@ -749,7 +749,7 @@ KAPI-Break: KernelAPI.kbd_trygetchar 旧描画口の削除と分野別再配置�
 |M2b-5（既存の gfx2_mpeg_export）|製品の表は版 3・125 欄、欄124 は os32gui_shlib_borrow、欄16・47 は予約の名前で、stub.rs の定数と番号が合う。gdi_test に旧の init・確定・shutdown の呼出しが残らない。libos32gui_stub に E_CLIENT_STATS・E_GFX_STATS の参照が残らず、両機種の make all が通る。 → 今の 3 変異はそのまま。足す変異は、欄16 に別の関数を置く（packer の名前の照合で落ちる）。|
 |M2b-6|PowerMac の make all で guiprob がリンクでき、map に os32gui_poll と gfx2_draw_fill の実体が 1 本ずつ、os32_kapi_v89 の定義は CRT の 1 つだけで、.shlib_hdr の節は無い。PC-98 の libos32gui.shlib は今のとおり表と KAPI の記号を持つ（gfx2_mpeg_export が通る）。走行は M2-統合。|
 |M2-統合（ゲスト）|§5 の「両像 GUI」。PC-98 は gui_demo と lease_test と全画面の gdi_test（M2b-5 で GX に移してある）、計測の像では gui_bench が数えを読めて走る。PowerMac は guiprob で、窓の作成 → PAINT → 部分 COMMIT → resize → STOP と、単独の全画面 → CUI。|
-|M2c-1　gfx2_gfxdiag_image と §5 の gfxdiag の 2 行|両像の配備の集合に gfxdiag.bin があり、OS32X のヘッダに GFX の印がある（PC-98 は build/out/deploy-set.json と .bin、PowerMac は ROOT_BINS と .bin）。 → 一像だけ収録から外す／包装から GFX の宣言を外す。 owner の host の部は、gfx2_pc98_pixels と gfx2_of_session に「別 owner の present_draw は BUSY で front 不変 → 親の present_draw で R だけ B」の場合を 1 つずつ（既にあれば足さない）。ゲストは NP21/W と qemu の画面の採取 2 時点（子の後、親の確定の後）。|
+|M2c-1　gfx2_gfxdiag_image と §5 の gfxdiag の 2 行|両像の配備の集合に gfxdiag.bin があり、OS32X のヘッダに GFX の印がある（PC-98 は build/out/deploy-set.json と .bin、PowerMac は MINIMAL.PKG と .bin。診断 4 本は通常の RAM root から外す）。 → 一像だけ収録から外す／包装から GFX の宣言を外す。 owner の host の部は、gfx2_pc98_pixels と gfx2_of_session に「別 owner の present_draw は BUSY で front 不変 → 親の present_draw で R だけ B」の場合を 1 つずつ（既にあれば足さない）。ゲストは NP21/W と qemu の画面の採取 2 時点（子の後、親の確定の後）。|
 |M2c-2　gfx2_sdk_golden|実 SDK と実 HAL を、標準4面の host の I/O 模型（gfx2_pc98_pixels の土台）と of_fb の模型（gfx2_of_session の土台）に結ぶ（fixture の KernelAPI の gfx2 の欄に実 HAL の同名の関数）。§3 の表の入力（非対称 3×2 の 0・128・256 方向と 2 倍と端の clip、200 行の先頭・199 行目・左右端、行ごとの色の境界）を front の画素と照合する。持越し GFX2-L0-PIXEL-GOLDEN を閉じる。 → §5 の M2 SDK 固有操作の 3 変異。 ゲストは gfxdiag の rotate の画面の採取。|
 |M2c-3・M2c-4（gfx2_sdk_golden に足す）|KCG の半角と全角の 1 字ずつ（倍率 1 と 2）・sprite の描画と下地の保存と復元を、移す前の実装で作った既知の配列と照合する。 → 書込みの座標を 1 ずらす。|
 |M2c-5〜M2c-7|両機種の make all。make sdk の出力だけで sdk/example/hello が組める（M2c-6。旧 archive をリンクしない）。lib/ui・lib/md を外した後も make all と make sdk が通り、配布に 2 つの archive とヘッダが入らない（M2c-5）。各プログラムのゲストの今の受入が同じ結果になる。kdebug_display は、数えの読み方を kdebug_call の経路に付け替えて今の期待のまま通る（製品の像は出力を保持、計測の像は全欄）。|
@@ -957,7 +957,7 @@ M2・R1 の枝番ごとに触る既存の検査と、その固定。差分から
 |32|§3「利用機能別の移行」「高位の関数の形」|旧 KAPI と旧 lib の入口を分けた利用機能の表。GX と面の持ち主は画面を取るプログラムの main。移すのは呼び手が使う sprite と文字だけで、第 1 引数に宛先を足して libos32gfx2.a に置く。呼び手の無い図形・lconsole と lib/ui・lib/md は移さない（PM 決定 2026-12-11）。|
 |33|§3「診断の採取元」、§2.6「GUI wire の型」|数えは kdebug_call の GFX_STATS_QUERY（口と DRAW の確定の数えは op 6 の予約と同じ M2a-2）、所有者は session_info の owner_app、画面の情報は head_info と session_info。読み手ごとに枝番を割った。|
 |34|§5 M2c-2|golden は gfx2_sdk_golden（実 SDK と実 HAL を標準4面と of_fb の模型に結ぶ）。ゲストは gfxdiag の rotate の画面の採取。|
-|35|§4 M2c-1 と登録の規則|gfxdiag は userland/system。x86 は DEFINE_TEST・app.conf の gfx・deploy.yaml の /bin。PowerMac は compile の規則・--gfx の包装・ROOT_BINS。|
+|35|§4 M2c-1 と登録の規則|gfxdiag は userland/system。x86 は DEFINE_TEST・app.conf の gfx・deploy.yaml の /bin。PowerMac は compile の規則・--gfx の包装・MINIMAL.PKG。|
 |36|§4 M2c-1、§5 M2c-1|owner の子は同じ ELF を引数 child で起動する。両像の収録と GFX の印は新設の gfx2_gfxdiag_image が見る。|
 |37|§2.6・§4|R1-2 で旧23口を削除し、未参照の kernel 内部実体は R1-3、raw 親の枝は R1-4 で外す。|
 |38|§4 R1-2|分野順に詰め、消失・移動・署名変更を破断として記録する。|

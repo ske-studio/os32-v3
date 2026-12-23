@@ -118,14 +118,15 @@ static void initialize(void)
     dirty_queue.count = prev_dirty.count = 0;
 }
 
-static void present(int x, int y, int w, int h)
+static int present(int x, int y, int w, int h)
 {
-    if (!bound || present_fail) return;
+    if (!bound || present_fail) return OS32_ERR_IO;
     present_owner_at_transfer = appslot_gfx_owner();
     presents++;
     for (int row = y; row < y + h; ++row)
         kmemcpy(scan + row * mode.pitch + x, draw + row * mode.pitch + x, w);
-    gfx_counters.commits++;
+    KDEBUG_ACCOUNT(gfx_counters.commits++);
+    return 0;
 }
 
 static void set_palette(int first, int count, const u8 *rgb)

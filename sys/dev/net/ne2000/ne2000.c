@@ -81,7 +81,6 @@ struct ne2k_dev {
     int state;
 
     volatile u8 busy;
-    volatile u8 irq_pending;
     u8  imr_mask;            /* 復帰時に入れたい IMR (ne2k_irq_enable 後は NE2K_IMR_MASK) */
     u8  imr_written;         /* **実 IMR に最後に書いた値** (ne2k_imr_sync だけが更新)。
                               * 共有 IRQ のアダプタが「装置をマスク中か」を判定するのは
@@ -228,8 +227,6 @@ static void ne2k_leave(void)
     unsigned int f = irq_save();
     cr_page0_idle();
     if (nic.state == NE2K_STATE_RUNNING || nic.state == NE2K_STATE_OVW_WAIT) {
-        if (nic.irq_pending) nic.st.irq_rechecks++;
-        nic.irq_pending = 0;
         mark_work();
     }
     /* CNT may remain asserted until counters are read; OVW needs recovery.
@@ -288,7 +285,6 @@ static int dma_transfer(u16 addr, void *buf, u16 len, int write)
     int try_i;
     if (len == 0) return NE2K_OK;
     for (try_i = 0; try_i < NE2K_RDMA_ATTEMPTS; try_i++) {
-        if (try_i > 0) nic.st.rdc_retry++;
         wr(NE2K_P0_ISR, NE2K_ISR_RDC);      /* 古い RDC を消す */
         wr(NE2K_P0_RBCR0, (u8)(n & 0xFF));
         wr(NE2K_P0_RBCR1, (u8)(n >> 8));
@@ -546,7 +542,7 @@ static int ne2k_run(struct io_slice *slice, int shared)
         reinit_budget(slice);
     } else {
         for (round = 0; round < NE2K_BH_ROUNDS; round++) {
-            u32 rx_before = nic.st.rx_frames + nic.st.rx_dropped;
+            u32 rx_before = nic.st.rx_frames;
             int sent = 0;
             int blocked = service(NE2K_IRQ_BUDGET, slice);
             if (nic.state != NE2K_STATE_RUNNING || nic.need_reinit) break;
@@ -556,7 +552,7 @@ static int ne2k_run(struct io_slice *slice, int shared)
             }
             if (nic.need_reinit) break;
             if (blocked) break;
-            if (!sent && rx_before == nic.st.rx_frames + nic.st.rx_dropped) break;
+            if (!sent && rx_before == nic.st.rx_frames) break;
         }
     }
     ne2k_leave();

@@ -13,7 +13,6 @@ static const u8 *iso_lookup_sector(Iso9660Ctx *ctx, u32 lba)
         IsoSectorSlot *s = &ctx->scache[i];
         if (s->valid && s->lba == lba) {
             s->used = ctx->scache_clock;
-            ctx->stats.scache_hits++;
             return s->data;
         }
     }
@@ -39,7 +38,6 @@ static const u8 *iso_fill_sector(Iso9660Ctx *ctx, u32 lba, const u8 *source, int
     } else {
         int rc = iso_dev_read(ctx, lba, 1, s->data);
         if (rc) { if (error) *error = rc; return (const u8 *)0; }
-        ctx->stats.scache_fills++;
     }
     s->lba = lba;
     s->used = ctx->scache_clock;
@@ -90,14 +88,12 @@ static const u8 *iso_dir_sector(Iso9660Ctx *ctx, u32 dir_lba, u32 dir_size,
                 ctx->ra_lba = lba;
                 ctx->ra_count = n;
                 ctx->ra_valid = 1;
-                ctx->stats.ra_fills++;
             }
         }
         if (scan->use_ra) {
             u32 left = ctx->ra_count - (lba - ctx->ra_lba);
             if (left > sectors - sect_idx) left = sectors - sect_idx;
             scan->end = sect_idx + left;
-            ctx->stats.ra_hits++;
             return iso_fill_sector(ctx, lba,
                                     ctx->ra_buf + (lba - ctx->ra_lba) * ISO_SECTOR_SIZE, &scan->error);
         }

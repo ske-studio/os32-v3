@@ -961,7 +961,7 @@ ppc_seconds = { powermac = 5 }
 spec = { path = "docs/design/fs/serialfs/sfs_client.md", section = "LAN の絶対期限と peer の確定" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/include/e82557_dma_layout.h", "sys/include/platform_host.h", "sys/dev/net/ne2000/lgy98.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/hostfs_link_peer.c", "sys/platform/powermac/hostfs.h", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "build/lan-module.mk", "tests/support/fixtures/sfs_stale_peer"]
+sources = ["sys/include/e82557_dma_layout.h", "sys/include/platform_host.h", "sys/dev/net/ne2000/lgy98.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/hostfs_link_peer.c", "sys/platform/powermac/hostfs.h", "sys/kern/machcfg.c", "sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "build/lan-module.mk", "tests/support/fixtures/sfs_stale_peer"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
@@ -3676,6 +3676,8 @@ mutations = [
     { id = "accept_truncated", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "run.get('completed_groups') == len(rows)", new = "True", fail = "incomplete or failed sweep accepted" },
     { id = "ignore_previous", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "f['previous'] + f['draw']", new = "f['draw']", fail = "mixed page restoration" },
     { id = "plane_as_index8", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "transferred += 2 * size", new = "transferred += size", fail = "clipped union or plane transfer" },
+    { id = "ignore_present_result", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_present.c", old = "if (rc) {\n            /* Preserve", new = "if (0) {\n            /* Preserve", fail = "failed packed present lost dirty" },
+    { id = "product_present_commits", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_present.c", old = "KDEBUG_ACCOUNT(gfx_counters.commits = commits_before + 1);", new = "gfx_counters.commits++;", fail = "failed packed present lost dirty" },
     { id = "discard_failed_rect", config = "pc98", when = "after_build", replace = "sys/hal/gfx/gfx_present.c", old = "dirty_queue.count -= i;", new = "dirty_queue.count = 0;", fail = "failed packed present lost dirty" },
     { id = "drop_scan_scroll", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/gfx_snapshot.c", old = "e->w, e->h, e->y);", new = "e->w, e->h, 0);", fail = "scan bank, scroll or reference pixels" },
     { id = "skip_present", config = "pc98", when = "after_build", replace = "tools/gfx_measure.py", old = "frame['draw'].append(rect)", new = "pass", fail = "kernel present trace" },
@@ -3962,7 +3964,7 @@ weekly_only = ["pc98"]
 mutations = [
     { id = "format_skip_extended_lookup", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "platform_hd_drive_lookup(drv, &target);", new = "(void)target;", fail = "format drive, sector count or rejection mismatch" },
     { id = "format_skip_permission", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "drv < OS32_DRV_LOOP(0) && g_api->ide_write_sectors", new = "0 && g_api->ide_write_sectors", fail = "format drive, sector count or rejection mismatch" },
-    { id = "format_busy_reason", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "device busy or reservation unavailable", new = "device busy", fail = "format drive, sector count or rejection mismatch" },
+    { id = "format_busy_reason", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "case -17: return os32_msg(M_FORMAT_BUSY);", new = "case -17: return os32_msg(M_FORMAT_UNKNOWN);", fail = "format drive, sector count or rejection mismatch" },
     { id = "accept_drive_suffix", config = "pc98", when = "after_build", replace = "userland/shell/cmd_sys.c", old = "*p > '3' || p[1]", new = "*p > '3'", fail = "format drive, sector count or rejection mismatch" }]
 
 [[check]]
@@ -4164,7 +4166,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
 subsystem = "input"
 level = "L1"
-sources = ["userland/shell/shell.h", "tests/input/input_shell_policy.py", "userland/shell/sh_policy.inc", "userland/shell/main.c", "userland/shell/sh_exec.inc", "userland/lib/input/libos32input_policy.h", "sys/kern/kstring_c.c", "userland/shell/sh_args.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_pipe.inc", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/shell.c", "tests/support/fixtures/input_policy/entry.S"]
+sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/shell/shell.h", "tests/input/input_shell_policy.py", "userland/shell/sh_policy.inc", "userland/shell/main.c", "userland/shell/sh_exec.inc", "userland/lib/input/libos32input_policy.h", "sys/kern/kstring_c.c", "userland/shell/sh_args.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_pipe.inc", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/shell.c", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -4330,7 +4332,7 @@ gates = ["push", "main"]
 mutations = [
     { id = "hdprep_umount_before_confirm", config = "powermac", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = '''
     if (!hp_ask_yes(drive)) {
-        g_api->kprintf(ATTR_YELLOW, "%s", "hdprep: cancelled. Nothing was written.\n");
+        sh_msg(ATTR_YELLOW, M_HD_CANCEL);
         return SH_STATUS_USAGE;
     }
 
@@ -4354,7 +4356,7 @@ mutations = [
     }
 
     if (!hp_ask_yes(drive)) {
-        g_api->kprintf(ATTR_YELLOW, "%s", "hdprep: cancelled. Nothing was written.\n");
+        sh_msg(ATTR_YELLOW, M_HD_CANCEL);
         return SH_STATUS_USAGE;
     }
 
@@ -4445,7 +4447,7 @@ expect = "同じ nap=1 の像で 7400・7410 は nap=0/n-a と DOZE、7450 は n
 limits = "mac99 TCG の設定と HID0 の観測"
 gates = ["push", "main"]
 mutations = [
- { id = "configured_accept_nap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/machcfg.c", old = "*out = (struct machcfg_seed){{0, 0, 0}, 0};", new = "*out = (struct machcfg_seed){{0, 0, 0}, 1};", fail = "7400: configured NAP mismatch" },
+ { id = "configured_accept_nap", config = "powermac", when = "after_build", replace = "sys/platform/powermac/machcfg.c", old = "*out = (struct machcfg_seed){{0, 0}, 0};", new = "*out = (struct machcfg_seed){{0, 0}, 1};", fail = "7400: configured NAP mismatch" },
 ]
 
 [[check]]
@@ -4910,7 +4912,7 @@ environment = "qemu-ppc"
 arch = { ppc = ["powermac", "link-sh"] }
 weekly_only = ["powermac", "link-sh"]
 needs = []
-expect = "登録順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfs、媒体待ち像での FG linkを観測"
+expect = "登録・媒体 root・LAN 開始の順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfs、媒体待ち像での FG linkを観測"
 limits = "mac99 7450、起動ごと100秒"
 gates = ["push", "main"]
 mutations = [
@@ -4920,7 +4922,7 @@ mutations = [
  { id = "late_registration", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "work_rc = idle_work_register(pm_link_service_once);", new = "\n#define pm_usb_boot(hz) do { pm_usb_boot(hz); work_rc = idle_work_register(pm_link_service_once); } while (0)", fail = "missing early registration" },
  { id = "late_lan", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (lan_started) pm_link_enable_lan();", new = "\n#define pm_link_enable_usb() do { if (lan_started) pm_link_enable_lan(); pm_link_enable_usb(); } while (0)", fail = "late LAN ownership" },
  { id = "ignore_full", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (!work_rc && dev->gmac_ready", new = "if (dev->gmac_ready", fail = "unexpected LAN start" },
- { id = "direct_before_media_root", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        if (!start_media_root(info)) return;", new = "        pm_lan_poll(ppc_read_tb64());\n        if (!start_media_root(info)) return;", fail = "direct LAN poll at waiting" },
+ { id = "direct_before_media_root", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        root_ready = start_media_root(info);", new = "        pm_lan_poll(ppc_read_tb64());\n        root_ready = start_media_root(info);", fail = "LAN before root completion" },
  { id = "direct_wait", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "for (;;) idle_wait_step();", new = "for (;;) { idle_wait_step(); pm_lan_poll(ppc_read_tb64()); }", fail = "direct LAN poll at residual" }]
 
 [[check]]
@@ -4954,7 +4956,7 @@ expect = "配信ローダ全長・常駐量、CD と配信 ELF の一致、最�
 limits = "OF の実行、rshell と再起動は後段の起動試験で観測"
 gates = ["push", "main"]
 mutations = [
-    { id = "rescue_gfxdiag", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "ifneq ($(PPC_FD_PROFILE),1)\nKB_GFXDIAG_BIN :=", new = "ifneq ($(PPC_FD_PROFILE),disabled)\nKB_GFXDIAG_BIN :=", fail = "unexpected rescue gfxdiag" },
+    { id = "rescue_gfxdiag", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "ROOT_BINS = $(strip $(KB_ROOT_BINS)", new = "ROOT_BINS = $(KB_SH_OUT)/gfxdiag.bin $(strip $(KB_ROOT_BINS)", fail = "unexpected rescue gfxdiag" },
     { id = "loader_tail_padding", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "cp $< $@.tmp", new = "cp $< $@.tmp && truncate -s 131073 $@.tmp", fail = "loader exceeds 128 KiB delivery budget" },
     { id = "missing_rshell_poll", config = "powermac", when = "after_build", replace = "userland/shell/rshell.c", old = "g_api->host_notice_read && rsh_lan_poll() == RSH_LAN_EXIT", new = "0", fail = "missing resident rshell link" }]
 
@@ -5501,7 +5503,7 @@ x86_seconds = { pc98 = 9 }
 spec = { path = "docs/design/drivers/net/e82557/README.md", section = "lan_module" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/net/nic.h", "sys/include/e82557_dma_layout.h", "sys/dev/pci/pci_decode.c", "lib/dma_contract.c", "sys/kern/mm/dma_pool.h", "sys/include/memmap.h", "sys/kern/mm/dma_pool_math.c", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
+sources = ["sys/net/nic.h", "sys/include/e82557_dma_layout.h", "sys/dev/pci/pci_decode.c", "lib/dma_contract.c", "sys/kern/mm/dma_pool.h", "sys/include/memmap.h", "sys/kern/mm/dma_pool_math.c", "sys/kern/machcfg.c", "sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -5561,7 +5563,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/ppc/PPC_ALIGN_B04_DESIGN.md", section = "2. 起動から定常状態まで" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
+sources = ["sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/kern/machcfg.c", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -5584,38 +5586,6 @@ mutations = [
     { id = "lost_rx_state", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "owner = choice;", new = "owner = 0;", fail = "NIC dispatch mismatch at observation 17" },
     { id = "repeat_idle_scan", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "bound->poll || more ? IO_MORE", new = "more ? IO_MORE", fail = "NIC dispatch mismatch at observation 67" },
 ]
-
-[[check]]
-id = "perf_select"
-x86_seconds = { pc98 = 3 }
-ppc_seconds = { powermac = 5 }
-spec = { path = "docs/decisions/settings/MACHCFG_DESIGN.md", section = "LAN の性能要求と実効値（P1）" }
-subsystem = "system"
-level = "L2"
-sources = ["sys/include/e82557_dma_layout.h", "sys/net/nic.c", "sys/net/nic.h", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/link.c", "sys/net/link.h", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/kern/machcfg.c", "sys/kern/machcfg_root.c", "sys/include/machcfg_contract.h", "sys/include/perf_contract.h", "sys/kern/kdebug/perf.h", "sys/kern/module/kdebug_call.c", "sys/kern/kstring_c.c", "sys/dev/net/e82557/lan_module.c", "sys/dev/net/e82557/nic_e82557.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.c", "sys/platform/pc98/kdebug/kdebug_main.c", "sys/platform/powermac/module_diag.c", "tests/support/fixtures/perf_select", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h"]
-environment = "linux-cross"
-arch = { x86 = ["pc98"], ppc = ["powermac"] }
-needs = []
-expect = "両機の登録と設定確定の両順で能力・診断・解除を照合し、実 demux の 8/6 枚と要求・本文の 20/7 tick を検査"
-limits = "登録と診断の対象部分を切り出す。装置・時計・設定読取・接続確立・ACK は模型。実機起動とシェル表示は受入で確認"
-gates = ["push", "main"]
-mutations = [
-    { id = "batch_fixed", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "rx_work_begin(&batch_budget, net_perf().scan)", new = "rx_work_begin(&batch_budget, NET_RX_SCAN_MAX)", fail = "perf selection mismatch" },
-    { id = "skip_expired_handoff", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "link_dispatch_fg(direct && count ? count : 1)", new = "link_dispatch_fg(direct && count ? count : slice->units < slice->max_units)", fail = "perf selection mismatch" },
-    { id = "local_fixed", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "rx_work_begin(&b, net_perf().scan)", new = "rx_work_begin(&b, NET_RX_SCAN_MAX)", fail = "perf selection mismatch" },
-    { id = "idle_fixed", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "io_slice_limit(provider_slice, NET_RX_WORK_LIMIT_US, net_perf().scan)", new = "io_slice_limit(provider_slice, NET_RX_WORK_LIMIT_US, NET_RX_SCAN_MAX)", fail = "perf selection mismatch" },
-    { id = "demux_fixed", config = "pc98", when = "after_build", replace = "sys/net/nic_rx.c", old = "rx_work_begin(&b, net_perf().scan)", new = "rx_work_begin(&b, NET_RX_SCAN_MAX)", fail = "perf selection mismatch" },
-    { id = "open_fixed", config = "pc98", when = "after_build", replace = "sys/net/link_host_api.inc", old = "e->deadline = net_perf().deadline;", new = "e->deadline = (struct perf_deadline){ PERF_TICKS, LINK_RTO_TICKS };", fail = "perf selection mismatch" },
-    { id = "request_fixed", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "!e->req_due && since(e->last_tx_tick) >= e->deadline.value", new = "!e->req_due && since(e->last_tx_tick) >= LINK_RTO_TICKS", fail = "perf selection mismatch" },
-    { id = "wdata_fixed", config = "pc98", when = "after_build", replace = "sys/net/link.c", old = "!e->w_due && since(e->last_tx_tick) >= e->deadline.value", new = "!e->w_due && since(e->last_tx_tick) >= LINK_RTO_TICKS", fail = "perf selection mismatch" },
-    { id = "pio_standard", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "!(caps & PERF_DMA) ? PERF_NO_DMA", new = "0 ? PERF_NO_DMA", fail = "perf selection mismatch" },
-    { id = "retain_caps", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "bound_caps = 0;", new = "/* retained */", fail = "perf selection mismatch" },
-    { id = "early_freeze", config = "pc98", when = "after_build", replace = "sys/net/nic.c", old = "return perf_select(machcfg_get()->perf_request, bound != 0, bound_caps);", new = "static unsigned saved, frozen; if (!bound || !frozen) saved = machcfg_get()->perf_request; frozen = bound != 0; return perf_select(saved, bound != 0, bound_caps);", fail = "perf selection mismatch" },
-    { id = "pc_missing", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/kdebug_main.c", old = "if (op == PERF_QUERY) return perf_read(buf, size);", new = "if (op == PERF_QUERY) return OS32_ERR_NOSYS;", fail = "perf selection mismatch" },
-    { id = "pm_query_missing", config = "powermac", when = "after_build", replace = "sys/kern/module/kdebug_call.c", old = "#if !defined(PM_KDEBUG) || (PM_LOAD_KDEBUG && KBOOT_LINK)", new = "#if !defined(PM_KDEBUG)", fail = "perf selection mismatch" },
-    { id = "pm_missing", config = "powermac", when = "after_build", replace = "sys/platform/powermac/module_diag.c", old = "if (op == PERF_QUERY) return perf_read(buf, size);", new = "if (op == PERF_QUERY) return OS32_ERR_NOSYS;", fail = "perf selection mismatch" },
-    { id = "pc_dma", config = "pc98", when = "after_build", replace = "sys/dev/net/e82557/lan_module.c", old = "PERF_DMA | PERF_RFD_RECYCLE", new = "PERF_DMA", fail = "perf selection mismatch" },
-    { id = "gem_dma", config = "powermac", when = "after_build", replace = "sys/platform/powermac/lan_service.c", old = "&net_gem_adapter, 0, PERF_DMA", new = "&net_gem_adapter, 0, 0", fail = "perf selection mismatch" }]
 
 [[check]]
 id = "work_time_diag"
@@ -13497,7 +13467,7 @@ mutations = [
   { id = "gfx2_splash_center", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_boot.c", old = "y * fb.pitch + x", new = "y * fb.width + x", fail = "splash center" },
   { id = "gfx2_splash_return", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_boot.c", old = "if (!shown) return;", new = "if (shown) return;", fail = "splash return" },
   { id = "gfx2_of_osri_pitch", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "y * client->pitch + x", new = "y * GFX_WIDTH + x", fail = "OSRI pixels" },
-  { id = "gfx2_of_osri_before", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "if (image->count && elapsed >= deadline) return OS32_ERR_AGAIN;\n    g_backend", new = "g_backend", fail = "OSRI deadline" },
+  { id = "gfx2_of_osri_before", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "if (image->count && elapsed >= deadline) return OS32_ERR_AGAIN;\n    (void)g_backend", new = "(void)g_backend", fail = "OSRI deadline" },
   { id = "gfx2_of_osri_after", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "if (image->count && elapsed >= deadline) return OS32_ERR_AGAIN;\n    for (;;)", new = "for (;;)", fail = "OSRI deadline" },
   { id = "gfx2_of_osri_extend", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "if (deadline < extension) deadline = extension;", new = "deadline += GFX_OSRI_SHOW_EXTEND_MS * 1000u;", fail = "OSRI deadline" },
   { id = "gfx2_of_osri_release", config = "powermac", when = "after_build", replace = "sys/kern/gfx/osri/gfx_osri_view.c", old = "key == 1 && image->count", new = "key >= 1 && image->count", fail = "OSRI deadline" },
@@ -16561,13 +16531,15 @@ sources = ["userland/lib/msg",
   "sdk/include/os32/os32_gui_shared.h", "sdk/include/os32/os32_kapi_shared.h", "sys/kern/exec/shell_service.h",
   "sys/include/remote_control.h", "sys/net/link.h", "lib/utf8.c", "tests/support/fixtures/gfx2/wm_gx.rs",
   "tests/support/fixtures/gfx2/settings_ja.rs",
+  "tests/support/fixtures/gfx2/close_confirm.rs", "tests/support/fixtures/gfx2/editor_close.rs",
+  "userland/rust/edit_gui/src", "userland/rust/libos32gui/src/textcore.rs",
   "tests/support/fixtures/gfx2/wm_mode.c", "lib/bootjson.h",
   "tests/support/media.py",
 ]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "GUI_MODES_DESIGN §3-4 の画面選択・候補の列挙回数 (mode_get)・試験後の確認・保存と失敗、保存した行の初回適用・再入・一覧外と失敗時の警告・寸法・16 色、host 1 構成で単語登録の読みの判定・マウス OK の確定列と実 gshell の Settings の日本語の行幅・色見本・言語の変更時だけの保存と起動ページの選択・確認・保存の予約、所有 GX、PEGC 限定の px、詳細5 §5 のカーソル画像確保不足と返却数、窓複写の失敗、画面宛の色番号、カーソルの端、Run の判定で実行ファイルだけを開き引数ごと起動すること、通常起動して移動した後の旧位置の下地と表示、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
+expect = "GUI v12 CONTRACTS M4 の保存確認の 3 択・ESC・取消後の本文保持、edit_gui の終了取消後の焦点・保存失敗後の再入力と継続の解除・開く前の保存確認と読込失敗時の本文保持、GUI_MODES_DESIGN §3-4 の画面選択・候補の列挙回数 (mode_get)・試験後の確認・保存と失敗、保存した行の初回適用・再入・一覧外と失敗時の警告・寸法・16 色、host 1 構成で単語登録の読みの判定・マウス OK の確定列と実 gshell の Settings の日本語の行幅・色見本・言語の変更時だけの保存と起動ページの選択・確認・保存の予約、所有 GX、PEGC 限定の px、詳細5 §5 のカーソル画像確保不足と返却数、窓複写の失敗、画面宛の色番号、カーソルの端、Run の判定で実行ファイルだけを開き引数ごと起動すること、通常起動して移動した後の旧位置の下地と表示、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
 limits = "host の rustc --test。SDK 描画と常駐表は代替。ゲストの表示は統合時に確認する。"
 gates = ["push", "main"]
 mutations = [
@@ -16577,6 +16549,11 @@ mutations = [
   { id = "wm_reread_key", config = "pc98", when = "after_build", replace = "userland/gshell/src/screenmode.rs", old = "if fresh {", new = "if true {", fail = "boot key reads" },
   { id = "wm_hide_warning", config = "pc98", when = "after_build", replace = "userland/gshell/src/screenmode.rs", old = "if !applied {", new = "if false {", fail = "fallback warning" },
   { id = "wm_old_dimensions", config = "pc98", when = "after_build", replace = "userland/gshell/src/gx.rs", old = "let rc = refresh_info();\n    if rc < 0 { Err(rc) }", new = "let rc = 0; if rc < 0 { Err(rc) }", fail = "updated dimensions" },
+  { id = "modal_no_cancels", config = "pc98", when = "after_build", replace = "userland/gshell/src/modal.rs", old = "(GUI_MODAL_YES_NO_CANCEL, 1) => GUI_MODAL_RESULT_NO", new = "(GUI_MODAL_YES_NO_CANCEL, 1) => MODAL_RESULT_CANCEL", fail = "close dialog result" },
+  { id = "editor_cancel_quits", config = "pc98", when = "after_build", replace = "userland/rust/edit_gui/src/lib.rs", old = "else if r.result == GUI_MODAL_RESULT_NO", new = "else if r.result != GUI_MODAL_RESULT_OK", fail = "cancel keeps editor open" },
+  { id = "editor_load_cap_short", config = "pc98", when = "after_build", replace = "userland/rust/edit_gui/src/lib.rs", old = "doc::MAX_LINES * (doc::LINE_CAP + 2) + 1", new = "doc::MAX_LINES * 96", fail = "large document keeps every line" },
+  { id = "editor_failed_open_resets", config = "pc98", when = "after_build", replace = "userland/rust/edit_gui/src/lib.rs", old = "self.set_status(tr(m::OPEN_FAILED), p);", new = "doc().reset(); self.set_status(tr(m::OPEN_FAILED), p);", fail = "failed open preserves document" },
+  { id = "editor_save_continues_after_error", config = "pc98", when = "after_build", replace = "userland/rust/edit_gui/src/lib.rs", old = "let next = self.after_save;\n        self.after_save = AfterSave::None;", new = "let next = self.after_save;", fail = "failed save clears continuation" },
   { id = "mouse_ok_loses_preedit", config = "pc98", when = "after_build", replace = "userland/gshell/src/modal.rs", old = "fep::commit_input(st);", new = "// omit commit", fail = "mouse OK commit" },
   { id = "boot_save_same", config = "pc98", when = "after_build", replace = "userland/gshell/src/boot.rs", old = "b.writable() && b.cursor != b.base", new = "b.writable()", fail = "boot same value" },
   { id = "wm_drop_pending", config = "pc98", when = "after_build", replace = "userland/gshell/src/gx.rs", old = "if rc < 0 { return rc; }\n        p.len -= 1;", new = "if rc < 0 { p.clear(); return rc; }\n        p.len -= 1;", fail = "retry pending" },
@@ -16932,14 +16909,16 @@ sources = [
   "sdk/include/os32/os32_gfx2_mpeg.h",
   "sdk/mkos32x.py", "sdk/os32x_hdr.py", "sdk/os32_generations.py",
   "tools/gen_deploy_set.py", "tests/support/media.py",
+  "build/ppc-install-boot.mk", "tools/ppc/install_packages.py", "tools/mkpkg.py",
 ]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "両通常像の /bin/gfxdiag.bin の配備と OS32X の GFX 宣言を照合する。"
+expect = "両機種の /bin/gfxdiag.bin の配備と GFX 宣言、PowerMac の診断 4 本の MINIMAL.PKG 収録と RAM root からの除外を照合する。"
 limits = "画面の二時点の採取はゲスト受入で行う。"
 gates = ["push", "main"]
 mutations = [
+  { id = "ppc_diag_omit", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "pcm_play.bin lanbench.bin)", new = "pcm_play.bin)", fail = "missing or stale /bin/lanbench.bin" },
   { id = "gfxdiag_pc98_omit", config = "pc98", when = "after_build", replace = "build/out/deploy-set.json", old = "/bin/gfxdiag.bin", new = "/bin/omitted.bin", fail = "missing /bin/gfxdiag.bin" },
   { id = "gfxdiag_ppc_decl", config = "powermac", when = "after_build", replace = "build/ppc-user.mk", old = "gfxdiag.elf --gfx", new = "gfxdiag.elf", fail = "gfxdiag OS32X GFX missing" },
 ]
@@ -19187,6 +19166,8 @@ mutations = [
  { id = "failed_command", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = "rows(run.stdout, 1, direction, a.bytes, run.returncode)", new = 'rows(run.stdout if not run.returncode else "", 1, direction, a.bytes, run.returncode)', fail = "failed command result mismatch" },
  { id = "stim_missing", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = "if not missing:", new = "if delays:", fail = "missing stimulus accepted" },
  { id = "early_stop", config = "local", when = "after_build", replace = "userland/diag/lanbench.c", old = "if (out >= 0) bench_api->sys_close(out);\n    if (fd >= 0) bench_api->sys_close(fd);\n    uint64_t end = now(s);", new = "uint64_t end = now(s);\n    if (out >= 0) bench_api->sys_close(out);\n    if (fd >= 0) bench_api->sys_close(fd);", fail = "guest CRC or result code mismatch" },
+ { id = "check_covers_transfer", config = "local", when = "after_build", replace = "userland/diag/lanbench.c", old = "        int got = file_transfer(bench_api, fd, reading, o->bytes - s->bytes, buf, &s->result);\n        uint64_t checking = now(s);", new = "        uint64_t checking = now(s);\n        int got = file_transfer(bench_api, fd, reading, o->bytes - s->bytes, buf, &s->result);", fail = "guest CRC or result code mismatch" },
+ { id = "crc_timed", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = "timed = transfer or elapsed", new = "timed = elapsed", fail = "guest line mismatch" },
  { id = "rank", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = "// 100 - 1", new = "// 100 - 2", fail = "percentile mismatch" },
  { id = "missing", config = "local", when = "after_build", replace = "tools/lan_bulk_bench.py", old = "dict(trial=i, result=-1)", new = "dict(trial=i, result=0)", fail = "missing trial accepted" },
  { id = "crc_seed", config = "local", when = "after_build", replace = "userland/diag/lanbench_core.h", old = "return CRC32_INIT;", new = "return 0;", fail = "guest CRC or result code mismatch" }]
@@ -19264,6 +19245,7 @@ mutations = [
     { id = "consecutive_only", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "        if self.active:\n            return BUSY", new = "        if rid != self.high + 1 or self.active:\n            return BUSY", fail = "gap refused" },
     { id = "release_high", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "def release(self, rid):", new = "def release(self, rid):\n        self.high = max(self.high, rid)", fail = "release advanced high" },
     { id = "close_error", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "e.closed = CLOSED_BODY.pack(status,", new = "e.closed = CLOSED_BODY.pack(0,", fail = "close error lost" },
+    { id = "read_per_frame", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "READ_FRAMES = 32 ", new = "READ_FRAMES = 1 ", fail = "read per frame" },
     { id = "short_write", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "data = e.frames[e.base][e.count % BLOCK:]", new = "data = e.frames[e.base]", fail = "short write lost" },
     { id = "retry_received", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "if f not in e.received]", new = "]", fail = "wrong selective retransmit" },
     { id = "failure_written", config = "local", when = "after_build", replace = "tools/host_bulk.py", old = "before = len(e.written)", new = "if status:\n            self._fail(e, status, failed)\n            return 0\n        before = len(e.written)", fail = "failure ACK lost written" },
@@ -19357,7 +19339,7 @@ id = "lan_nic_fg"
 spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "G1 の実装で設計者が決めたこと (2026-12-19、設計者 astra)" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/net/link.c", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/nic_rx.c", "tests/support/fixtures/lan_link_fg_host.c", "tests/support/fixtures/lan_link_ready.c", "tests/support/fixtures/lan_idle_backlog.c", "sys/kern/idle_work.c", "sys/kern/idle_work.h", "userland/shell/rshell_lan.c", "sys/net/link.h", "sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/include/perf_contract.h", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
+sources = ["sys/net/link.c", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/nic_rx.c", "tests/support/fixtures/lan_link_fg_host.c", "tests/support/fixtures/lan_link_ready.c", "tests/support/fixtures/lan_idle_backlog.c", "sys/kern/idle_work.c", "sys/kern/idle_work.h", "userland/shell/rshell_lan.c", "sys/net/link.h", "sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -19374,6 +19356,7 @@ mutations = [
     { id = "refused_release_dropped", config = "local", when = "after_build", replace = "sys/net/link.c", old = "0, 0, e->rel_rid, 0, 0)) return -1;\n                e->rel_due = 0;", new = "0, 0, e->rel_rid, 0, 0)) {}\n                e->rel_due = 0;", fail = "foreground link mismatch" },
     { id = "release_slot_reused", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "if (link_h[i].rel_pending) { busy_rel = 1; continue; }", new = "if (0) { busy_rel = 1; continue; }", fail = "foreground link mismatch" },
     { id = "close_without_tx", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "link_tx_kick(); /* close: ACK then RELEASE now */", new = "(void)0;", fail = "foreground link mismatch" },
+    { id = "read_without_window", config = "local", when = "after_build", replace = "sys/net/link_host_api.inc", old = "if (n == 0) { link_window_now(e); LINK_IRQ_RESTORE(f); return OS32_ERR_AGAIN; }", new = "if (n == 0) { LINK_IRQ_RESTORE(f); return OS32_ERR_AGAIN; }", fail = "foreground link mismatch" },
     { id = "sleep_with_backlog", config = "local", when = "after_build", replace = "sys/kern/idle_work.c", old = "if (!net_rx_recent(NET_RX_ACTIVE_MS) && !net_link_backlog()) {", new = "if (!net_rx_recent(NET_RX_ACTIVE_MS)) {", fail = "idle backlog mismatch at observation 2" },
     { id = "backlog_hidden", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "int backlog = bound && link_backlog;", new = "int backlog = 0;", fail = "NIC dispatch mismatch at observation 63" },
     { id = "silent_late_agent", config = "local", when = "after_build", replace = "sys/net/link.c", old = "if (!link_hs_due && since(link_hs_tick) >=", new = "if (!link_hello_idle && !link_hs_due && since(link_hs_tick) >=", fail = "foreground link mismatch" },
@@ -19398,6 +19381,24 @@ mutations = [
     { id = "lose_fg_more", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "device_result == IO_MORE || link_backlog", new = "device_result == IO_MORE", fail = "NIC dispatch mismatch at observation 27" },
     { id = "local_empty_pages", config = "local", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "return (b + size - c) % size;", new = "return size - 1;", fail = "NE2K shared unit mismatch at observation 12" },
     { id = "provider_reentry_schedules", config = "local", when = "after_build", replace = "sys/net/nic.c", old = "if (!provider_slice) net_rx_schedule();", new = "net_rx_schedule();", fail = "NIC dispatch mismatch at observation 68" },
+]
+
+[[check]]
+id = "lan_fg_limits"
+spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "G1 の実装で設計者が決めたこと (2026-12-19、設計者 astra)" }
+subsystem = "system"
+level = "L1"
+sources = ["tests/support/fixtures/lan_fg_limits.c", "sys/net/link.c", "sys/net/link.h", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/bulk_rx.c", "sys/net/bulk_tx.c", "sys/net/nic.c", "sys/net/nic.h", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/kern/kstring_c.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "REQUEST・WDATA は NIC 受理から 19 tick で再送せず 20 tick で再送 (LAN_OPERATOR_DESIGN AC-NET-3)。前景・batch・共有 slice・単独 demux は 8 枚で止まり、装置が予算を使い切っても ACK を link へ渡してから期限切れ・RELEASE へ進む"
+limits = "実 link・NIC dispatch・demux、時刻と装置は模型"
+gates = ["push", "main"]
+mutations = [
+    { id = "retry_tick", config = "local", when = "after_build", replace = "sys/net/link.h", old = "#define LINK_RTO_TICKS      20 ", new = "#define LINK_RTO_TICKS      19 ", fail = "LAN foreground limit mismatch" },
+    { id = "scan_limit", config = "local", when = "after_build", replace = "sys/net/nic.h", old = "#define NET_RX_SCAN_MAX 8u", new = "#define NET_RX_SCAN_MAX 9u", fail = "LAN foreground limit mismatch" },
+    { id = "skip_expired_handoff", config = "local", when = "after_build", replace = "sys/net/rx_work.c", old = "!io_slice_take(b->slice) && b->used", new = "!io_slice_take(b->slice)", fail = "LAN foreground limit mismatch" },
 ]
 
 [[check]]

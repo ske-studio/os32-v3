@@ -94,16 +94,9 @@ static void capture(u8 attr, const char *fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
-    if (!strcmp(fmt, "  %s is mounted at /hd0 and will be unmounted first\n"))
-        mounted_notice += !strcmp(va_arg(args, const char *), "hd1");
     if (!strcmp(fmt, "%s")) {
         const char *message = va_arg(args, const char *);
         usage += !strcmp(message, "usage: hdprep [DRIVE] [MB]\n");
-        cancellations += !strcmp(message, "hdprep: cancelled. Nothing was written.\n");
-    }
-    if (!strcmp(fmt, "hdprep: refused: %s\n")) {
-        printed_reason = va_arg(args, const char *);
-        ++printed;
     }
     if (!strcmp(fmt, "Refused: %s (code %d). Nothing was written.\n")) {
         printed_reason = va_arg(args, const char *);
@@ -182,10 +175,18 @@ static int end_disk(u32 h, u32 outcome)
     return failure == COMPLETE ? 0 : OS32_ERR_INVAL;
 }
 
-static void capture_stage(u8 attr, const char *fmt, ...)
+const char *os32_msg(unsigned long id, const char *en) { return en; }
+void sh_msg(u8 attr, unsigned long id, const char *fmt, ...)
 {
     va_list args;
     va_start(args, fmt);
+    if (!strcmp(fmt, "  %s is mounted at /hd0 and will be unmounted first\n"))
+        mounted_notice += !strcmp(va_arg(args, const char *), "hd1");
+    if (!strcmp(fmt, "hdprep: refused: %s\n")) {
+        printed_reason = va_arg(args, const char *);
+        ++printed;
+    }
+    cancellations += !strcmp(fmt, "hdprep: cancelled. Nothing was written.\n");
     if (!strcmp(fmt, "hdprep: INCOMPLETE: hd%d: %s failed\n")) {
         printed = va_arg(args, int);
         stage = va_arg(args, const char *);
@@ -238,7 +239,6 @@ static int check_reserved_disk(void)
     api.install_rescan = rescan_disk;
     api.install_end = end_disk;
     api.ext2_format_at = format_disk;
-    api.kprintf = capture_stage;
     api.kbd_getchar = key;
     api.shell_putchar = put_char;
     api.sys_mount = mount_disk;

@@ -154,13 +154,6 @@ i32 link_bulk_poll(i32 h, u32 *done);
 #define LINK_S_CONFIRM      2       /* CONFIRM 送信済み、ESTABLISHED 待ち */
 #define LINK_S_UP           3
 
-/* ---- 旧 L0 の結果コード (自己試験が使う) -------------------------------- */
-#define LINK_OK             0
-#define LINK_ERR            -1
-#define LINK_ERR_TIMEOUT    -2
-#define LINK_ERR_NOPEER     -3
-#define LINK_ERR_TOOBIG     -4
-
 /* ======================================================================== */
 /*  API                                                                     */
 /* ======================================================================== */
@@ -221,21 +214,11 @@ void link_host_owner_exit(int owner);
 /* 要求行から宣言長を読む (ECHO / CLIP PUT / PRINT DATA / PUT)。0 = 本文無し。 */
 u32 link_decl_len(const char *req, u32 len);
 
-/* ---- 自己試験 (LGY98_FLAG_LINKTEST。非同期 API + IF=1 の hlt 待ちで書く) -- */
-void link_selftest(int rounds);
-void link_l1_bulk(unsigned int count, unsigned int payload);
-void link_l2_stream(unsigned int total, unsigned int plen, unsigned int dropseq);
-void link_l3_service(void);
-
 /* ======================================================================== */
 /*  ホストから kernel.map 経由で観測するカウンタ (static にしない)           */
 /*  既存の tools/net_l*_test.py が読む名前は v2 でも同じ意味を保つ。         */
 /* ======================================================================== */
 extern u32 link_hello_ok;       /* セッション確立 (0/1) */
-extern u32 link_rt_ok;          /* 現在の自己試験区間の成功往復数 (区間ごとに reset) */
-extern u32 link_rt_fail;        /* 現在の区間の失敗往復数 */
-extern u32 link_l0_ok;          /* L0 selftest 専用の成功往復数 (最終読み出し用) */
-extern u32 link_l0_fail;        /* L0 selftest 専用の失敗往復数 */
 extern u32 link_retransmits;    /* 再送回数 (REQUEST / WDATA / RELEASE / CONFIRM) */
 extern u32 link_rx_frames;      /* 受け取ったリンクフレーム数 */
 extern u32 link_rx_dropped;     /* 検査に落ちて捨てた数 */
@@ -250,33 +233,5 @@ extern u32 link_tombstones;     /* 制御 TOMBSTONE を受けた回数 */
 extern u32 link_no_slots;       /* 制御 NO_SLOT を受けた回数 */
 extern u32 link_processing;     /* 制御 PROCESSING を受けた回数 */
 extern u32 link_tx_deferred;    /* NIC が受けず次の周回へ持ち越した回数 */
-
-/* L1 (WINDOW/Credit の bulk 受信) 観測用 */
-extern u32 link_l1_recv;
-extern u32 link_l1_bytes;
-extern u32 link_l1_ooo;
-extern u32 link_l1_windows;
-extern u32 link_l1_max_credit;
-extern u32 link_l1_min_credit;
-extern u32 link_l1_done;
-extern u32 link_l1_meas_pages;
-
-/* L2 (ストリーミング) 観測用 */
-extern u32 link_l2_bytes;
-extern u32 link_l2_read;
-extern u32 link_l2_gaps;
-extern u32 link_l2_bad;
-extern u32 link_l2_eof;
-extern u32 link_l2_overflow;
-
-/* L3 (Host Services) 観測用 */
-extern u32 link_l3_get_status;
-extern u32 link_l3_get_len;
-extern u32 link_l3_get_read;
-extern u32 link_l3_get_bad;
-extern u32 link_l3_404;
-extern u32 link_l3_http_status;
-extern u32 link_l3_http_read;
-extern u32 link_l3_time_len;
 
 #endif /* OS32_NET_LINK_H */

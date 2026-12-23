@@ -169,8 +169,7 @@ int fdc_get_known_cyl(int drv)
     return s_known_cyl[drv];
 }
 
-/* 診断の数 (fdc_get_stats / fdc_print_stats)。 */
-static struct fdc_stats s_stats;
+static u32 multi_fail;
 
 /* ドライブの中身の世代 (fdc.h の fdc_media_gen の注記)。 */
 static u32 s_media_gen[FDC_MAX_DRIVES];
@@ -186,10 +185,6 @@ u32 fdc_media_gen(int drv)
     return s_media_gen[drv];
 }
 
-void fdc_get_stats(struct fdc_stats *out)
-{
-    if (out) *out = s_stats;
-}
 /* まとめ読みの失敗は最終失敗ではない (1 セクタずつ読み直す) ので、
  * 行は最初の数回だけ出す。**黙りはしない** — 実機で束ねた読みが毎回
  * 失敗していると、速度が元に戻ったことが画面で分からない。 */
@@ -222,25 +217,6 @@ static void fdc_motor_on(void)
 #include "fdc_seek_reset.inc"
 
 #include "fdc_transfer.inc"
-
-void fdc_print_stats(const char *tag)
-{
-    const struct fdc_stats *t = &s_stats;
-
-    if (t->seek_issued + t->seek_skipped + t->single_reads + t->multi_ok
-        + t->multi_fail + t->writes == 0) {
-        return;
-    }
-    /* 80 桁に収めるため 2 行に分ける (1 行だと画面の幅で切れた)。 */
-    kprintf(KLOG_ATTR, "[fdc] %s: seek=%u skip=%u recal=%u tmo=%u foreign=%u rdy=%u\n",
-            tag, (unsigned int)t->seek_issued, (unsigned int)t->seek_skipped,
-            (unsigned int)t->recal_issued, (unsigned int)t->seek_timeout,
-            (unsigned int)t->sis_foreign, (unsigned int)t->ready_change);
-    kprintf(KLOG_ATTR, "[fdc] %s: multi=%u/%u nr=%u single=%u retry=%u write=%u\n",
-            tag, (unsigned int)t->multi_ok, (unsigned int)t->multi_fail,
-            (unsigned int)t->multi_nr, (unsigned int)t->single_reads,
-            (unsigned int)t->single_retries, (unsigned int)t->writes);
-}
 
 /* ======================================================================== */
 /*  セクタ読み込み (ドライブの現在ジオメトリを使う — 既存API互換)            */

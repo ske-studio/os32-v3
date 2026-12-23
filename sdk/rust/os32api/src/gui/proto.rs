@@ -486,8 +486,11 @@ pub const GUI_MODAL_YES_NO: u16 = 2;
 pub const GUI_MODAL_FILE_OPEN: u16 = 3;
 /// 1 行入力 (OK / Cancel) — v1.2 M4。prompt は既存 `GuiReqModal.message`。
 pub const GUI_MODAL_INPUT: u16 = 4;
+/// Yes = 1 / No = 2 / Cancel・ESC = 0 (従来の Yes / No は No = 0)
+pub const GUI_MODAL_YES_NO_CANCEL: u16 = 5;
 pub const GUI_MODAL_RESULT_CANCEL: i16 = 0;
 pub const GUI_MODAL_RESULT_OK: i16 = 1;
+pub const GUI_MODAL_RESULT_NO: i16 = 2;
 
 /* ======================================================================== */
 /*  v1.2 追記 (K5) — MODAL_RESULT / SESSION_REQUEST                          */

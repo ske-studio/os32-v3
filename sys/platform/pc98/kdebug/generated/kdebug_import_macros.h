@@ -39,7 +39,6 @@
 #define ledger_resources (kdi_ptr_ledger_resources())
 #define irq_lines (kdi_ptr_irq_lines())
 #define paging_memmap_bad (kdi_ptr_paging_memmap_bad())
-#define time_branch_hits (kdi_ptr_time_branch_hits())
 #define time_test_feed (kdi_ptr_time_test_feed())
 #define v86_gp_cs (kdi_get_v86_gp_cs())
 #define v86_gp_ip (kdi_get_v86_gp_ip())
@@ -47,7 +46,7 @@
 #define v86_gcap_phase (*kdi_ptr_v86_gcap_phase())
 #define v86_gcap_alloc_count (*kdi_ptr_v86_gcap_alloc_count())
 #define v86_gcap_free_count (*kdi_ptr_v86_gcap_free_count())
-#define KDI_INDEX_shlib_read_page 289
+#define KDI_INDEX_shlib_read_page 286
 #define KDI_ADDR_shlib_read_page ((__typeof__(&shlib_read_page))(uptr)kdebug_import_slots[KDI_INDEX_shlib_read_page])
 #define kbd_inject_drop_count (kdi_get_kbd_inject_drop_count())
 #define ring3_ls_start (kdi_ptr_ring3_ls_start())

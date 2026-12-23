@@ -1,4 +1,6 @@
 #include "userland/shell/rshell.c"
+void sh_msg(u8 attr, unsigned long id, const char *en, ...) {}
+const char *os32_msg(unsigned long id, const char *en) { return en; }
 
 #include "sys/net/link.h"
 #include "sys/net/link_notify.h"

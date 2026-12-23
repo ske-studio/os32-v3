@@ -405,7 +405,7 @@ STATIC_ASSERT(sizeof(GuiReqTimerSet)  == 8,  gui_req_timerset_8);
 STATIC_ASSERT(sizeof(GuiReqLease)     == 52, gui_req_lease_52);
 
 /* MODAL_OPEN (op 64、契約 U4) の GuiReqModal.buttons と GuiEvtModal.result の値
- * (W2 の申し送り、2026-09-06 追記)。result は 1 = OK / Yes / Open、0 = Cancel / No / ESC。
+ * (W2 の申し送り、2026-09-06 追記)。1 = OK / Yes / Open、0 = Cancel / ESC。No は種類による。
  * 選択したパスや入力文字列をアプリへ返す経路は GUI_OP_MODAL_RESULT (op 65、v1.2 M1)。 */
 #define GUI_MODAL_OK          0   /* OK */
 #define GUI_MODAL_OK_CANCEL   1   /* OK / Cancel */
@@ -413,8 +413,10 @@ STATIC_ASSERT(sizeof(GuiReqLease)     == 52, gui_req_lease_52);
 #define GUI_MODAL_FILE_OPEN   3   /* ファイル選択 (Open / Cancel) */
 #define GUI_MODAL_INPUT       4   /* 1 行入力 (OK / Cancel) — v1.2 M4。prompt は
                                    * 既存 GuiReqModal.message。0〜3 は不変。 */
+#define GUI_MODAL_YES_NO_CANCEL 5 /* Yes = 1 / No = 2 / Cancel・ESC = 0 (従来の Yes / No は No = 0) */
 #define GUI_MODAL_RESULT_CANCEL 0
 #define GUI_MODAL_RESULT_OK     1
+#define GUI_MODAL_RESULT_NO     2
 STATIC_ASSERT(sizeof(GuiReqWinTitle)  <= GUI_SLOT_REQ_SIZE,  gui_req_wintitle_fits);
 STATIC_ASSERT(sizeof(GuiReqModal)     <= GUI_SLOT_REQ_SIZE,  gui_req_modal_fits);
 STATIC_ASSERT(sizeof(GuiRespRect)     <= GUI_SLOT_RESP_SIZE, gui_resp_rect_fits);

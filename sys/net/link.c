@@ -97,7 +97,6 @@ struct link_handle {
     u32 decl_len;
     u32 wsent_total;
     u32 last_tx_tick;
-    struct perf_deadline deadline;
     u32 retries;
     u32 last_rx_tick;
     u32 probes;
@@ -137,10 +136,6 @@ static int link_norm_next = 0;
 
 /* ---- 観測 ---- */
 u32 link_hello_ok = 0;
-u32 link_rt_ok = 0;              /* 現在の自己試験区間の成功往復数 (区間ごとに reset) */
-u32 link_rt_fail = 0;           /* 現在の区間の失敗往復数 */
-u32 link_l0_ok = 0;             /* L0 selftest 専用スナップショット (最終読み出し用) */
-u32 link_l0_fail = 0;
 u32 link_retransmits = 0;
 u32 link_rx_frames = 0;
 u32 link_rx_dropped = 0;
@@ -150,31 +145,6 @@ u32 link_tombstones = 0;
 u32 link_no_slots = 0;
 u32 link_processing = 0;
 u32 link_tx_deferred = 0;
-
-u32 link_l1_recv = 0;
-u32 link_l1_bytes = 0;
-u32 link_l1_ooo = 0;
-u32 link_l1_windows = 0;
-u32 link_l1_max_credit = 0;
-u32 link_l1_min_credit = 0;
-u32 link_l1_done = 0;
-u32 link_l1_meas_pages = 0;
-
-u32 link_l2_bytes = 0;
-u32 link_l2_read = 0;
-u32 link_l2_gaps = 0;
-u32 link_l2_bad = 0;
-u32 link_l2_eof = 0;
-u32 link_l2_overflow = 0;
-
-u32 link_l3_get_status = 0;
-u32 link_l3_get_len = 0;
-u32 link_l3_get_read = 0;
-u32 link_l3_get_bad = 0;
-u32 link_l3_404 = 0;
-u32 link_l3_http_status = 0;
-u32 link_l3_http_read = 0;
-u32 link_l3_time_len = 0;
 
 /* ======================================================================== */
 /*  リング (本文ストリーム)                                                  */
@@ -193,7 +163,6 @@ static void link_stream_push(const u8 *p, u16 n)
     kmemcpy(link_stream_buf + tail, p, first);
     if (n > first) kmemcpy(link_stream_buf, p + first, (u32)n - first);
     link_stream_count += n;
-    link_l2_bytes += n;
 }
 
 static void link_stream_reset(void)
@@ -263,7 +232,6 @@ static void link_drop_all(void)
         struct link_handle *e = &link_h[i];
         if (e->state != LINK_H_FREE && e->state != LINK_H_STALE) {
             e->state = LINK_H_STALE;
-            link_rt_fail++;
         }
         /* 保留 TX・制御・専用スロットは全部捨てる (旧 epoch のものは
          * Agent 側でも消えている。TASK_N0 §2c の再同期の行)。 */
@@ -366,7 +334,7 @@ static int link_timer_step(enum link_step step)
         }
         if (e->state == LINK_H_FREE || e->state == LINK_H_STALE) continue;
 
-        if (!e->req_acked && !e->req_due && since(e->last_tx_tick) >= e->deadline.value) {
+        if (!e->req_acked && !e->req_due && since(e->last_tx_tick) >= LINK_RTO_TICKS) {
             if (step == LINK_PROBE) return 1;
             if (e->retries >= LINK_TRIES) { link_resync(); return 1; }
             e->req_due = 1;
@@ -374,7 +342,7 @@ static int link_timer_step(enum link_step step)
             link_retransmits++;
             return 1;
         }
-        if (e->wlen && !e->w_due && since(e->last_tx_tick) >= e->deadline.value) {
+        if (e->wlen && !e->w_due && since(e->last_tx_tick) >= LINK_RTO_TICKS) {
             if (step == LINK_PROBE) return 1;
             if (e->retries >= LINK_TRIES) { link_resync(); return 1; }
             e->w_due = 1;
@@ -467,10 +435,6 @@ static int link_tx_control(void)
                 e->window_sent = 1;
                 e->window_ms = tick_clock_ms();
                 e->window_credit = credit;
-                link_l1_windows++;
-                if (credit > link_l1_max_credit) link_l1_max_credit = credit;
-                if (credit && (link_l1_min_credit == 0 || credit < link_l1_min_credit))
-                    link_l1_min_credit = credit;
             } else if (kind == LINK_CTRL_STATUS && e->want_status) {
                 if (!link_send(LINK_OP_STATUS, 0, 0, 0, e->rid, 0, 0)) return -1;
                 e->want_status = 0;
@@ -624,5 +588,3 @@ void link_init(const u8 my_mac[ETH_ALEN])
 }
 
 #include "link_host_api.inc"
-
-#include "link_selftest.inc"

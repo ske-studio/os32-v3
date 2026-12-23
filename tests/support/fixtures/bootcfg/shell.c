@@ -1,4 +1,5 @@
 #include "userland/shell/cmd_sys.c"
+void sh_msg(u8 attr, unsigned long id, const char *en, ...) {}
 #include "userland/shell/cmd_script.c"
 
 int sh_exit_flag, sh_exit_code, sh_in_sfs;

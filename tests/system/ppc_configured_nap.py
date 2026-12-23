@@ -29,7 +29,7 @@ def verify():
             vm.wait(lambda output: None if re.search(r"^MACHCFG HID0 .*\n", output, re.M)
                     else "MACHCFG HID0")
         output = (directory / "boot-serial.log").read_text(errors="replace")
-        policy = re.search(r"^MACHCFG powermac cpu=0x([\da-fA-F]+) seed=\w+ file=ok perf=\S+ nap=(\S+)$", output, re.M)
+        policy = re.search(r"^MACHCFG powermac cpu=0x([\da-fA-F]+) seed=\w+ file=ok nap=(\S+)$", output, re.M)
         hid = re.search(r"^MACHCFG HID0 pvr=0x([\da-fA-F]+) hid0=0x([\da-fA-F]+) nap=(\d+)$", output, re.M)
         enabled = cpu == "7450"
         if not policy or not hid or int(policy[1], 16) >> 16 != version or int(hid[1], 16) >> 16 != version:

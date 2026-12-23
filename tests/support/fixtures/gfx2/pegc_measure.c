@@ -213,7 +213,8 @@ static int exercise(unsigned alt)
         palette_writes != 256 || !restored) return 1;
     int x = 3, y = 2, width = 9, height = 3;
     for (u32 i = 0; i < sizeof(shadow); ++i) shadow[i] = 1 + i % 253;
-    gfx_backend_pegc.present_rect(x, y, width, height);
+    if (gfx_backend_pegc.present_rect(x, y, width, height) ||
+        gfx_backend_pegc.present_rect(-width, y, width, height) >= 0) return 1;
     for (unsigned row = 0; row < PEGC_HEIGHT_480; ++row)
         for (unsigned col = 0; col < PEGC_PITCH; ++col) {
             unsigned off = row * PEGC_PITCH + col;
@@ -224,15 +225,15 @@ static int exercise(unsigned alt)
     gfx_backend_pegc.shutdown();
     if (resets != 2 || bad_io || s_active || linear != PEGC_LINEAR_OFF || cursors != 1 ||
         gfx_current_height != GFX_HEIGHT || sync_writes != 2 ||
-        hsync_writes[0] != PEGC_HSYNC_31KHZ || hsync_writes[1] != PEGC_HSYNC_24KHZ ||
-        gfx_counters.commits != 1) return 1;
+        hsync_writes[0] != PEGC_HSYNC_31KHZ || hsync_writes[1] != PEGC_HSYNC_24KHZ) return 1;
 #ifdef KDEBUG_MEASURE
     if (bank || bank_accesses != 1 || alias_logs != 1 || enter_log != 1 || exit_log != 1 ||
-        state_selects != 16 || gfx_counters.present_bytes != width * height ||
+        state_selects != 16 || gfx_counters.commits != 1 ||
+        gfx_counters.present_bytes != width * height ||
         !gfx_counters.io_accesses || pegc_gdc_fifo_timeouts || pegc_vsync_timeouts) return 2;
 #else
     if (bank || bank_accesses || alias_logs || enter_log || exit_log || state_selects != 4 ||
-        gfx_counters.present_bytes || gfx_counters.io_accesses) return 3;
+        gfx_counters.commits || gfx_counters.present_bytes || gfx_counters.io_accesses) return 3;
 #endif
     return 0;
 }

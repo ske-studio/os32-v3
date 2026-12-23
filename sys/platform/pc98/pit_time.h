@@ -4,15 +4,6 @@
 #define TIME_DECIDE_OK     0   /* out を採用してよい */
 #define TIME_DECIDE_RETRY  1   /* 境界のどちら側か不明 → 読み直す */
 
-/* 旧分岐計数の私有 import 互換口。番号・型・保存領域・reset は保持する。
- * 判定経路では増分しない。試験は返り値・tick/count を直接検査する。 */
-#define TIME_BR_T0      0   /* p1 = 0, p2 = 0 → t をそのまま */
-#define TIME_BR_T1      1   /* p1 = 1        → t + 1 (再ロードがラッチより前) */
-#define TIME_BR_RETRY   2   /* p1 = 0, p2 = 1 → どちらか不明 → やり直し */
-#define TIME_BR_COUNT   3
-
-extern unsigned int time_branch_hits[TIME_BR_COUNT];
-
 struct time_snapshot {
     unsigned int tick;    /* 採用する tick_count */
     unsigned int count;   /* 採用する PIT ch0 のラッチ値 */
@@ -36,8 +27,6 @@ int time_decide(int p1, int p2, unsigned int t, unsigned int count,
 void time_us_from64(unsigned int raw_lo, unsigned int raw_hi,
                     unsigned int count, unsigned int reload,
                     unsigned int clk_hz, unsigned int *lo, unsigned int *hi);
-
-void time_branch_reset(void);
 
 
 #endif

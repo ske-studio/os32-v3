@@ -206,12 +206,8 @@ int of_fb_present(int x, int y, int w, int h)
     if (!live) return OS32_ERR_STALE;
     if (w <= 0 || h <= 0) return OS32_ERR_INVAL;
     int rc = of_fb_copy(fb.shadow, fb.shadow_pitch, fb.shadow_bytes, x, y, w, h);
-    if (!rc) gfx_counters.commits++;
+    KDEBUG_ACCOUNT(if (!rc) gfx_counters.commits++);
     return rc;
-}
-static void present(int x, int y, int w, int h)
-{
-    (void)of_fb_present(x, y, w, h);
 }
 static int set_mode(u32 id) { return !live ? OS32_ERR_STALE : id == 1 ? 0 : OS32_ERR_NOSYS; }
 static void noop(void) { }
@@ -270,7 +266,7 @@ static void repaint_palette(int changed)
 {
     if (changed) {
         transfer(0, 0, 0, 0, fb.width, fb.height);
-        gfx_counters.commits++;
+        KDEBUG_ACCOUNT(gfx_counters.commits++);
     }
 }
 
@@ -334,6 +330,6 @@ GfxBackend gfx_backend_of_fb = {
     .child_defaults = of_fb_child_defaults,
     .name = "of_fb", .probe = of_fb_ready, .prepare = noop, .init = noop,
     .query = query, .shutdown = of_fb_unbind, .enter = noop, .leave = noop,
-    .present_rect = present, .set_palette = palette, .set_mode = set_mode,
+    .present_rect = of_fb_present, .set_palette = palette, .set_mode = set_mode,
     .bb_format = GFX_BB_PACKED8, .modes = &mode, .v2 = &of_fb_v2,
 };

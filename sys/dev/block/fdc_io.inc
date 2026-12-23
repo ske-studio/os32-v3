@@ -135,7 +135,6 @@ static int fdc_sense_interrupt(u8 *st0, u8 *cyl)
      * 捨てる。どこの SIS (排水 / シーク完了待ち / 救済) で見ても同じ。 */
     if ((u8)(*st0 & FDC_ST0_IC_MASK) == FDC_ST0_IC_RDYCHG) {
         int d = (int)(*st0 & FDC_ST0_DS_MASK);
-        s_stats.ready_change++;
         fdc_bump_gen(d);
         s_known_cyl[d] = FDC_CYL_UNKNOWN;
     }

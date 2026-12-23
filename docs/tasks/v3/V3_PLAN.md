@@ -33,6 +33,7 @@
 | [gui/TASK_I18N.md](../gui/TASK_I18N.md) (設計 [I18N_DESIGN](../../decisions/gui/I18N_DESIGN.md) ) | UI の文言の多言語対応。日本語・英語以外の文字体系は後 | **実装中 (段 1、2026-12-23)** |
 | [FEP の索引](../fep/00_INDEX.md) | 日本語入力。段 A (Mozc の辞書 + 今の語、`/db/fep_m.db`、[設計](../../decisions/fep/FEP_A_DESIGN.md)) と連文節変換 ([設計](../../decisions/fep/FEP_RENBUNSETSU_DESIGN.md)、本体は Rust・つなぎは C) | **段 A 実装中・連文節 設計確定 (2026-12-23)**。ユーザー 2026-12-23「それであればrustで書き直したほうが良いように思いますが。」「FEPは段Aから設計に入って」「段A以降もOK」 |
 | GUI を別の解像度・色で動かす ([設計](../../decisions/gui/GUI_MODES_DESIGN.md)) | 利用者が選んだ解像度・色の深さ・周波数で GUI を動かす | **設計確定 (2026-12-23)**。[GFX_DIRECT_DESIGN](../../decisions/gui/GFX_DIRECT_DESIGN.md) の段 1a が前提 |
+| NIC の部品を装置の名前ごとに分ける (e82557.mod・lgy98.mod、設計 [NIC_MODULES_DESIGN](../../decisions/network/NIC_MODULES_DESIGN.md)) | U104・U105。段 S0〜S5。PowerMac の GEM の部品は S2 の後 | 実装中 (S0、2026-12-23) |
 | PowerMac の音の出口 (SND-SOFT-OPNA-PPC、設計 [PPC_SOUND_DESIGN](../../decisions/ppc/PPC_SOUND_DESIGN.md)、対象は PowerMac3,3 の Screamer だけ) と起動ロゴ | LAN の実装が終わったら音の出口、起動ロゴは音の後 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」「起動ロゴは音の後」、DECISIONS U94)。S1 (音の KAPI と診断を装置 0 のまま接続) は実装済み | LAN の後 |
 | [PORT_CANDIDATES.md](PORT_CANDIDATES.md) | 既存ソフトウェアの移植 (P9、難度の低いものから、ZSNES を含む) | gfx2・SND2・INPUT_HAL。外部 apps/game は H-7 |
 | [PCM の合成器](TASK_SYNTH_OPNA.md) | ソフト OPNA (fmgen の移植、ユーザー決定 2026-11-04。条件は出所と著作権の明記・改変の明示・`fmgen_readme.txt` の添付、fmgen 由来の部分は自分の条件を保つ) | 実装済み。残りは両機種の実音源での確認 (持越し台帳 SYNTH-*) |

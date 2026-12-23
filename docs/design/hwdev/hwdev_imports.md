@@ -49,28 +49,28 @@ slot は 0 始まり、追加は末尾だけ。この表を `tools/hwdev_audit.p
 | 25 | kprintf | 0 |
 | 26 | kmemset | 69 |
 | 27 | pgalloc_alloc_phys | 109 |
-| 28 | boot_image_info | 212 |
-| 29 | pgalloc_free_n_owner | 214 |
-| 30 | serial_get_setup | 245 |
-| 31 | pci_cfg_read32 | 259 |
-| 32 | pci_cfg_read16 | 260 |
-| 33 | pci_cfg_write32 | 261 |
-| 34 | pci_cfg_write16 | 262 |
-| 35 | gf_production_selected | 307 |
-| 37 | geforce_foundation_ops | 308 |
+| 28 | boot_image_info | 210 |
+| 29 | pgalloc_free_n_owner | 212 |
+| 30 | serial_get_setup | 242 |
+| 31 | pci_cfg_read32 | 256 |
+| 32 | pci_cfg_read16 | 257 |
+| 33 | pci_cfg_write32 | 258 |
+| 34 | pci_cfg_write16 | 259 |
+| 35 | gf_production_selected | 304 |
+| 37 | geforce_foundation_ops | 305 |
 | 38 | serial_puts_polled | 120 |
 | 39 | sys_time_now | 123 |
-| 40 | geforce_accel_ops | 309 |
-| 41 | gfx_present | 310 |
-| 42 | gfx_init | 311 |
-| 43 | gfx_shutdown | 312 |
-| 44 | geforce_resource_lookup | 316 |
-| 45 | paging_device_map | 317 |
-| 46 | paging_device_unmap | 318 |
-| 47 | pci_bar_get | 323 |
+| 40 | geforce_accel_ops | 306 |
+| 41 | gfx_present | 307 |
+| 42 | gfx_init | 308 |
+| 43 | gfx_shutdown | 309 |
+| 44 | geforce_resource_lookup | 313 |
+| 45 | paging_device_map | 314 |
+| 46 | paging_device_unmap | 315 |
+| 47 | pci_bar_get | 320 |
 | 48 | serial_gate_active | 119 |
 | 49 | res_owner_get | 112 |
-| 50 | input_display_restore_drain | 327 |
+| 50 | input_display_restore_drain | 324 |
 
 slot 44〜46 は GeForce production adapter 用に保持する共有宣言。HWDEV の診断オブジェクトには呼出しがないため、`tools/hwdev_audit.py` はこの 3 名だけを未使用でも保持し、それ以外の過不足は従来どおり拒否する。
 

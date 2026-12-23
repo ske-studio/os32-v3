@@ -9,9 +9,6 @@
 
 #include "shell.h"
 
-void sh_msg(u8 attr, unsigned long id, const char *en, ...)
-    __attribute__((format(printf, 3, 4)));
-
 /* 空白スキップ */
 const char *fs_skip_space(const char *s);
 

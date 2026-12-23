@@ -147,6 +147,7 @@ GET_TIMEOUT = 25.0        # GET http(s) の子プロセスの期限 (秒、§7 B
                           # ライブラリの無進捗期限 30 秒より短くして、利用者が
                           # ETIMEOUT でなく業務 503 (error timeout) を見るようにする。
 TICK_INTERVAL = 0.05      # 常駐ループの select タイムアウト (子の巡回間隔)
+BULK_TURN_FRAMES = 8      # 1 周で出す一括転送の枚数の上限。周の間に受信と操作口を見る
 DECL_RE = re.compile(r"^[0-9]+$")   # 宣言長は 10 進のみ (+5 / -5 / 5_0 を弾く)
 
 # GET http(s) を回す子プロセスの本体 (§7 B4)。urllib を主ループの外で回す。
@@ -1357,9 +1358,11 @@ class HostAgent:
             self._answer(rid, ent, status, body, None, out)
 
         self._drain_bulk()
-        if self.bulk:
-            self.bulk.poll()
-        if self.bulk_tx:
+        for _ in range(BULK_TURN_FRAMES):
+            if self.bulk:
+                self.bulk.poll()
+            if not self.bulk_tx:
+                break
             self._send(out, self.bulk_tx.popleft())
 
     def _print_failed(self, ent, message):

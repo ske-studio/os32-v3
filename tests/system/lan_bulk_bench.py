@@ -89,14 +89,16 @@ def verify(config):
         output = ("sfs start\n> sfs run " + " ".join(command) + "\n"
                   "trial=1 op=3 offset=0 cold=0 elapsed_us=123 empty_us=0 bytes=0 crc32=0 result=0\r\n"
                   "exit 0\nsfs stats\n")
-        for options, expected in [
-            (["--port", "COM1"], ["rshell_serial.py", "--port", "COM1", "--sfs-lan",
+        for machine, options, expected in [
+            ("powermac", ["--host-lanbench"], ["rshell.py", "--transport", "lan", "--timeout", "42",
+                                               "cmd", "/host/lanbench.bin", *command[1:]]),
+            ("pc98", ["--port", "COM1"], ["rshell_serial.py", "--port", "COM1", "--sfs-lan",
                                    "--timeout", "42", "cmd", "sfs run " + " ".join(command)]),
-            (["--endpoint", "test"], ["rshell.py", "--transport", "lan", "--timeout", "42",
+            ("pc98", ["--endpoint", "test"], ["rshell.py", "--transport", "lan", "--timeout", "42",
                                       "--endpoint", "test", "cmd", *command]),
         ]:
             with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, output)) as run:
-                rc = bench.main(["--mode", "baseline", "--machine", "pc98", "--nic", "nic",
+                rc = bench.main(["--mode", "baseline", "--machine", machine, "--nic", "nic",
                                  "--sha", "abc", "--repeat", "1", "--timeout", "42", "--csv", str(path), *options])
             argv = run.call_args.args[0]
             if [Path(argv[1]).name, *argv[2:]] != expected:
@@ -109,7 +111,7 @@ def verify(config):
             for result, expected_result in ((3, "3"), (0, "-1")):
                 failed = output.replace("result=0", f"result={result}") + "READ=1 elapsed_us="
                 with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 1, failed)):
-                    rc = bench.main(["--mode", "baseline", "--machine", "pc98", "--nic", "nic",
+                    rc = bench.main(["--mode", "baseline", "--machine", machine, "--nic", "nic",
                                      "--sha", "abc", "--repeat", "1", "--timeout", "42", "--csv", str(path), *options])
                 records = list(csv.DictReader(path.read_text().splitlines()))
                 if (rc != 1 or len(records) != 1 or records[0]["kind"] != "trial"
@@ -138,6 +140,12 @@ def verify(config):
         if (int(row["crc32"]) != zlib.crc32(pattern) or row["result"] != "0"
                 or row["empty_us"] != "100" or int(row["elapsed_us"]) != (250 if index % 2 else 0)):
             raise Failure("micro timing or contents mismatch")
+    printed = "\n".join(line for line in guest.stdout.splitlines() if " op=4 " in line)
+    sample = rows(printed, 1, "read", 256)[0]
+    if (sample["result"] or sample["check_us"] != 100
+            or sample["elapsed_us"] != sample["check_us"] + sample["transfer_us"]
+            or f" Bps={sample['payload_Bps']}" not in printed):
+        raise Failure("guest line mismatch")
     text = (FIX / "read.txt").read_text()
     read_line = "READ=1 " + " ".join(f"{name}={i}" for i, name in enumerate(PROBE, 21))
     text = "tick_hz=100000000\n" + text.replace("\n", "\n" + read_line + "\n", 1)
@@ -153,8 +161,17 @@ def verify(config):
     records = list(csv.DictReader(io.StringIO(output.getvalue())))
     if [r["elapsed_us"] for r in records] != ["20", "50", "10", "30", "25.0", "50", "50", ""]:
         raise Failure("percentile mismatch")
-    if [r["payload_Bps"] for r in records[:2]] != ["5000000", "2000000"]:
+    if [r["payload_Bps"] for r in records[:3]] != ["5000000", "2000000", "12500000"]:
         raise Failure("throughput mismatch")
+    if [r["transfer_us"] for r in records[:3]] != ["", "", "8"]:
+        raise Failure("transfer time mismatch")
+    if any(r["transfer_us"] for r in records[4:]):
+        raise Failure("mixed timing summarized")
+    timed = io.StringIO()
+    timed_writer = csv.DictWriter(timed, FIELDS)
+    write_group(timed_writer, meta, [trials[2], dict(trials[2], check_us=3, transfer_us=7, payload_Bps=14285714)])
+    if [r["transfer_us"] for r in csv.DictReader(io.StringIO(timed.getvalue()), FIELDS)] != ["8", "7", "7.5", "8", "8", "8"]:
+        raise Failure("transfer summary mismatch")
     if records[-1]["kind"] != "min" or records[-1]["payload_Bps"] != "2000000":
         raise Failure("minimum throughput mismatch")
     # With twenty observations the 95th percentile is the second largest.

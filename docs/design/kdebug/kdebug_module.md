@@ -31,7 +31,7 @@ KDEBUG=1 のみロード、PAIR は kernel 像 CRC。
 
 PC-98 は `make kernel-tick-probe`、PowerMac は `make ARCH=ppc PLATFORM=powermac INPUT_MEASURE_DIAG_BUILD=1 FEATURE_KDEBUG=1 all` で診断像を組む。PC-98 の既存の描画トレース像でも描画統計を採る。診断像のカーネルと対応部品を一緒に配備し、書込み可能な root で `kdebug on` を実行して再起動する。`kdebug` は両機種で設定と現在の状態を表示する。
 
-診断像は初期化時から記録し、RUNNING の公開後に `gfx_stats`、PC-98 の `kbd_diag` と `kbd_diag_log` で読み出せる。製品像と診断停止時には、有効な照会に `OS32_ERR_NOSYS` が返る。PowerMac の入力 provider は両像で同じ未提供の理由を返す。製品での描画完了・再試行には引き続き commits を使う。
+診断像は初期化時から記録し、RUNNING の公開後に `gfx_stats`、PC-98 の `kbd_diag` と `kbd_diag_log` で読み出せる。製品像と診断停止時には、有効な照会に `OS32_ERR_NOSYS` が返る。PowerMac の入力 provider は両像で同じ未提供の理由を返す。commits も診断像だけが数え、描画の完了・再試行は両像とも `present_rect` の戻り値で判定する ([gfx_hal](../include/gfx_hal.md))。
 
 ### 部品の `init` の契約
 

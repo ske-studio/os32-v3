@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, require
 from tests.support.ppc_fixture import link_media
 from tests.support.ppc_peer import network, peer
-from tests.support.ppc_vm import guest, guest_args
+from tests.support.ppc_vm import guest, guest_args, missing_shell_marker
 from host_rshell import EXECUTE, RSHELL
 
 FAULTS = {"duplicate PRINT payload", "reader retained after owner exit",
@@ -79,6 +79,9 @@ def exercise(vm, op, late):
         ticks(300)
         op.enabled = True
     wait(ready, 60, "missing initial cui READY")
+    serial = vm.directory / "boot-serial.log"
+    missing = missing_shell_marker(serial.read_text(errors="replace"))
+    check(not missing, f"boot order before cui READY: {missing}")
     resident = point(0, (1, 0, 1, 1, 0))
     check(resident[9:] == [0, vm.symbols["ppc_kapi_table"], vm.symbols["g_shell_service"]],
           "resident ABI arguments")
@@ -161,7 +164,6 @@ def exercise(vm, op, late):
         capture_end(end)
         vm.check_serial_rejection(vm.screen(vm.deadline), "echo deferred")
     old = word("g_shell_service", 8)
-    serial = vm.directory / "boot-serial.log"
     offset = serial.stat().st_size
     op.raw(RSHELL, EXECUTE, b"00001000 p3-fault\n", vm.deadline)
     wait(lambda: word("shell_flow", 4*(12*4+3)) == old, 30, "resident fault not observed")

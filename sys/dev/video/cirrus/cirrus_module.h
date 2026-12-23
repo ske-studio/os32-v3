@@ -3,7 +3,7 @@
 #define CIRRUS_MODULE_H
 #include "gfx_hal.h"
 #include "../../../kern/module/module_runtime.h"
-#define CIRRUS_MODULE_OPS_VERSION 2u
+#define CIRRUS_MODULE_OPS_VERSION 3u
 typedef struct {
     GfxBackend *backend;
     GfxCounters *counters;

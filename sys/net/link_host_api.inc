@@ -189,7 +189,6 @@ static void link_slot_commit(int hh, int owner, u8 state, u16 len)
     e->state = state;
     e->owner = owner;
     e->rid = link_next_rid++;
-    e->deadline = net_perf().deadline;
     e->epoch = link_epoch;
     e->req_len = (u16)len;
     e->req_acked = state == LINK_H_BULK;
@@ -267,6 +266,17 @@ i32 link_host_status(i32 h, u32 *status, u32 *length, int owner)
     return rc;
 }
 
+/* The reader changes the credit outside a foreground round, and an
+ * interrupt-driven NIC has no round until its next event or the tick:
+ * advertise here, as open/write/close send their own frame (cli held). */
+static void link_window_now(struct link_handle *e)
+{
+    if (e->state != LINK_H_RESP || e->recv_bytes >= e->length) return;
+    if (e->window_sent && e->window_credit == link_credit_pages()) return;
+    e->want_window = 1;
+    link_tx_kick();
+}
+
 /* host_read の**成功確定点はこの cli 区間**。ここでリング → 中継バッファへ
  * 写し、read_bytes を進め、リングを消費する。戻ったあとユーザー領域へ写す
  * 間に再同期 / close が起きても戻り値は変えない (TASK_N0 §2a、往復 4 の R4)。 */
@@ -294,14 +304,14 @@ i32 link_host_read_stage(i32 h, u32 cap, const u8 **out, int owner)
     chunk = LINK_STREAM_BUF - link_stream_head;     /* リングの連続可用 */
     if (chunk > link_stream_count) chunk = link_stream_count;
     if (n > chunk) n = chunk;
-    if (n == 0) { LINK_IRQ_RESTORE(f); return OS32_ERR_AGAIN; }
+    if (n == 0) { link_window_now(e); LINK_IRQ_RESTORE(f); return OS32_ERR_AGAIN; }
 
     kmemcpy(e->relay, link_stream_buf + link_stream_head, n);
     link_stream_head = (link_stream_head + n) % LINK_STREAM_BUF;
     link_stream_count -= n;
     e->read_bytes += n;
-    link_l2_read += n;
     if (e->read_bytes >= e->length) e->state = LINK_H_DONE;
+    link_window_now(e);
     *out = e->relay;
     rc = (i32)n;
     LINK_IRQ_RESTORE(f);

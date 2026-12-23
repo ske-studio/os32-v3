@@ -2,15 +2,6 @@
 #include "time_units.h"
 #include "types.h"
 
-/* 退役した私有 import の保存領域。判定経路では増分しない。 */
-unsigned int time_branch_hits[TIME_BR_COUNT];
-
-void time_branch_reset(void)
-{
-    int i;
-    for (i = 0; i < TIME_BR_COUNT; i++) time_branch_hits[i] = 0;
-}
-
 int time_decide(int p1, int p2, unsigned int t, unsigned int count,
                 struct time_snapshot *out)
 {

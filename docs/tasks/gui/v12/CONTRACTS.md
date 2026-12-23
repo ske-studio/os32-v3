@@ -275,7 +275,21 @@ WM は各 GUI slot につき 1 件だけ completed result を保持する。
 
 Modal event も control event なので ring full で捨てない。pending bit を保持し、空きができるまで再配送する。これにより app は `on_modal` を受けて `MODAL_RESULT` を取得できる。
 
-### M4. Input dialog
+### M4. ダイアログの種類と入力
+
+| buttons | 種類 | ボタンと result |
+|---|---|---|
+| 0 | GUI_MODAL_OK | OK = 1 |
+| 1 | GUI_MODAL_OK_CANCEL | OK = 1、Cancel = 0 |
+| 2 | GUI_MODAL_YES_NO | Yes = 1、No = 0 |
+| 3 | GUI_MODAL_FILE_OPEN | Open = 1、Cancel = 0 |
+| 4 | GUI_MODAL_INPUT | OK = 1、Cancel = 0 |
+| 5 | GUI_MODAL_YES_NO_CANCEL | Yes = 1、No = 2、Cancel = 0 |
+
+ESC とダイアログを閉じる操作は 0。3 択の No だけが `GUI_MODAL_RESULT_NO` (2) を返す。
+edit_gui の終了と開く操作では、未保存の編集があればこの保存確認を出す。1 で保存に成功してから終了またはファイル選択へ進み、2 で保存せずに進み、0 で編集に戻る。保存先の取消・保存の失敗・結果取得の失敗でも編集に戻り、後続の操作を取り消す。名前を付けて保存できた時だけ名前を更新する。ファイル選択の取消や読み込み失敗では本文・名前・dirty を保持し、読み込み成功時に置き換える。終了ボタンの取消後も本文に焦点を戻す。
+
+#### Input dialog
 
 ```c
 #define GUI_MODAL_INPUT 4

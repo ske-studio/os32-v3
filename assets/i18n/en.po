@@ -453,6 +453,590 @@ msgid "fs_unknown"
 msgstr "Unknown error"
 
 msgctxt "app:sh"
+msgid "manual_missing"
+msgstr "No manual entry for %s\n"
+
+msgctxt "app:sh"
+msgid "manual_hint"
+msgstr "  Use 'help' to list available commands.\n"
+
+msgctxt "app:sh"
+msgid "commands"
+msgstr "OS32 Shell Commands:\n"
+
+msgctxt "app:sh"
+msgid "manual_details"
+msgstr "\n  Use 'help <cmd>' or 'man <cmd>' for details.\n"
+
+msgctxt "app:sh"
+msgid "snd_device"
+msgstr "sndreset: no device\n"
+
+msgctxt "app:sh"
+msgid "ver_failed"
+msgstr "ver: sys_ver_info failed\n"
+
+msgctxt "app:sh"
+msgid "date_invalid"
+msgstr "date: invalid date (YYYY-MM-DD HH:MM:SS, 2000-2039)\n"
+
+msgctxt "app:sh"
+msgid "env_full"
+msgstr "env: table full\n"
+
+msgctxt "app:sh"
+msgid "env_invalid"
+msgstr "%s: invalid variable name '%s'\n"
+
+msgctxt "app:sh"
+msgid "env_unset"
+msgstr "%s: not set\n"
+
+msgctxt "app:sh"
+msgid "source_raw"
+msgstr "source: out of memory (raw)\n"
+
+msgctxt "app:sh"
+msgid "source_lines"
+msgstr "source: out of memory (lines)\n"
+
+msgctxt "app:sh"
+msgid "source_open"
+msgstr "source: cannot open %s\n"
+
+msgctxt "app:sh"
+msgid "source_read"
+msgstr "source: cannot read %s\n"
+
+msgctxt "app:sh"
+msgid "source_large"
+msgstr "source: %s too large to read in full\n"
+
+msgctxt "app:sh"
+msgid "source_many"
+msgstr "source: too many lines (max %d)\n"
+
+msgctxt "app:sh"
+msgid "script_cancel"
+msgstr "^C Script aborted.\n"
+
+msgctxt "app:sh"
+msgid "script_refused"
+msgstr "script: aborted (line refused)\n"
+
+msgctxt "app:sh"
+msgid "script_status"
+msgstr "script: line %d: status %d\n"
+
+msgctxt "app:sh"
+msgid "source_depth"
+msgstr "source: nesting too deep (max %d)\n"
+
+msgctxt "app:sh"
+msgid "script_defaults"
+msgstr "sh: %s aborted; continuing with defaults\n"
+
+msgctxt "app:sh"
+msgid "if_operator"
+msgstr "if: unknown operator '%s'\n"
+
+msgctxt "app:sh"
+msgid "if_syntax"
+msgstr "if: syntax error\n"
+
+msgctxt "app:sh"
+msgid "goto_script"
+msgstr "goto: not in a script\n"
+
+msgctxt "app:sh"
+msgid "goto_missing"
+msgstr "goto: label '%s' not found\n"
+
+msgctxt "app:sh"
+msgid "format_space"
+msgstr "insufficient space"
+
+msgctxt "app:sh"
+msgid "format_partition"
+msgstr "invalid partition or length"
+
+msgctxt "app:sh"
+msgid "format_approved"
+msgstr "no approved partition"
+
+msgctxt "app:sh"
+msgid "format_busy"
+msgstr "device busy or reservation unavailable"
+
+msgctxt "app:sh"
+msgid "format_unknown"
+msgstr "unknown error"
+
+msgctxt "app:sh"
+msgid "format_unsupported"
+msgstr "format: refused: drive not supported\n"
+
+msgctxt "app:sh"
+msgid "format_denied"
+msgstr "Format failed: disk write not allowed (-1)\n"
+
+msgctxt "app:sh"
+msgid "formatting"
+msgstr "Formatting %s...\n"
+
+msgctxt "app:sh"
+msgid "format_failed"
+msgstr "Format failed: %s (%d)\n"
+
+msgctxt "app:sh"
+msgid "format_done"
+msgstr "Format complete.\n"
+
+msgctxt "app:sh"
+msgid "sfs_settings"
+msgstr "sfs: settings refused inside 'sfs run'\n"
+
+msgctxt "app:sh"
+msgid "lang_write"
+msgstr "lang: failed to write /etc/system.cfg\n"
+
+msgctxt "app:sh"
+msgid "ide_absent"
+msgstr "IDE drive %d not present.\n"
+
+msgctxt "app:sh"
+msgid "gfx_set"
+msgstr "Graphics backend = %s at next boot (system.cfg GFX=%s)\n"
+
+msgctxt "app:sh"
+msgid "gui_on"
+msgstr "GUI enabled at next boot (system.cfg GUI=1)\n"
+
+msgctxt "app:sh"
+msgid "gui_write"
+msgstr "os32gui: failed to write /etc/system.cfg\n"
+
+msgctxt "app:sh"
+msgid "gui_off"
+msgstr "GUI disabled at next boot (system.cfg GUI=0)\n"
+
+msgctxt "app:sh"
+msgid "gui_sfs"
+msgstr "os32gui: refused inside 'sfs run'\n"
+
+msgctxt "app:sh"
+msgid "gui_timeout"
+msgstr "os32gui: warning: failed to clear GSERIAL_TIMEOUT\n"
+
+msgctxt "app:sh"
+msgid "gui_switch"
+msgstr "Switching to GUI shell...\n"
+
+msgctxt "app:sh"
+msgid "gfx_keep"
+msgstr "Keep this mode for the GUI? (y/N) "
+
+msgctxt "app:sh"
+msgid "gfx_abort"
+msgstr "aborted"
+
+msgctxt "app:sh"
+msgid "gfx_failed"
+msgstr "gfxmodes.bin failed"
+
+msgctxt "app:sh"
+msgid "gfx_write"
+msgstr "gfxmode: failed to write /etc/system.cfg\n"
+
+msgctxt "app:sh"
+msgid "hd_confirm"
+msgstr "Type 'yes' to write hd%d (anything else cancels): "
+
+msgctxt "app:sh"
+msgid "hd_refused"
+msgstr "hdprep: refused: %s\n"
+
+msgctxt "app:sh"
+msgid "hd_incomplete"
+msgstr "hdprep: INCOMPLETE: hd%d: %s failed\n"
+
+msgctxt "app:sh"
+msgid "hd_unmount"
+msgstr "  %s is mounted at /hd0 and will be unmounted first\n"
+
+msgctxt "app:sh"
+msgid "hd_cancel"
+msgstr "hdprep: cancelled. Nothing was written.\n"
+
+msgctxt "app:sh"
+msgid "hd_format"
+msgstr "hdprep: formatting ext2...\n"
+
+msgctxt "app:sh"
+msgid "hd_verify"
+msgstr "hdprep: verified ext2 on hd%d at LBA %u (%u sectors)\n"
+
+msgctxt "app:sh"
+msgid "exit_args"
+msgstr "exit: too many arguments\n"
+
+msgctxt "app:sh"
+msgid "exit_number"
+msgstr "exit: %s: numeric argument required\n"
+
+msgctxt "app:sh"
+msgid "exit_range"
+msgstr "exit: %s: out of range (0-255)\n"
+
+msgctxt "app:sh"
+msgid "exit_numeric"
+msgstr "exit: numeric argument required\n"
+
+msgctxt "app:sh"
+msgid "redirect_missing"
+msgstr "syntax error: missing redirect target\n"
+
+msgctxt "app:sh"
+msgid "redirect_open"
+msgstr "redirect: cannot open %s\n"
+
+msgctxt "app:sh"
+msgid "redirect_external"
+msgstr "sh: redirect to external command is not supported\n"
+
+msgctxt "app:sh"
+msgid "pipe_empty"
+msgstr "sh: empty pipeline stage\n"
+
+msgctxt "app:sh"
+msgid "too_long"
+msgstr "%s too long (max %d)\n"
+
+msgctxt "app:sh"
+msgid "expanded_long"
+msgstr "sh: line too long after expansion\n"
+
+msgctxt "app:sh"
+msgid "pipe_memory"
+msgstr "pipe: out of memory\n"
+
+msgctxt "app:sh"
+msgid "pipe_external"
+msgstr "sh: pipe to external command is not supported\n"
+
+msgctxt "app:sh"
+msgid "pipe_alloc"
+msgstr "pipe: buffer alloc failed\n"
+
+msgctxt "app:sh"
+msgid "pipe_stdin"
+msgstr "pipe: stdin buffer lost\n"
+
+msgctxt "app:sh"
+msgid "pipe_stdout"
+msgstr "pipe: stdout buffer lost\n"
+
+msgctxt "app:sh"
+msgid "glob_matches"
+msgstr "sh: glob: too many matches\n"
+
+msgctxt "app:sh"
+msgid "glob_memory"
+msgstr "sh: glob: out of memory\n"
+
+msgctxt "app:sh"
+msgid "many_args"
+msgstr "sh: too many arguments\n"
+
+msgctxt "app:sh"
+msgid "process_crash"
+msgstr "\n[Process crashed]\n"
+
+msgctxt "app:sh"
+msgid "program_missing"
+msgstr "%s: not found\n"
+
+msgctxt "app:sh"
+msgid "cui_only"
+msgstr "sh: cui only\n"
+
+msgctxt "app:sh"
+msgid "invalid_program"
+msgstr "%s: not a valid executable\n"
+
+msgctxt "app:sh"
+msgid "command_missing"
+msgstr "%s: command not found\n"
+
+msgctxt "app:sh"
+msgid "terminal_required"
+msgstr "sh: external programs need the GUI terminal\n"
+
+msgctxt "app:sh"
+msgid "launch_busy"
+msgstr "sh: %s: busy\n"
+
+msgctxt "app:sh"
+msgid "launch_request"
+msgstr "sh: %s: launch_req failed (%d)\n"
+
+msgctxt "app:sh"
+msgid "launch_poll"
+msgstr "sh: %s: launch_poll failed (%d)\n"
+
+msgctxt "app:sh"
+msgid "launch_failed"
+msgstr "sh: %s: launch failed (%d)\n"
+
+msgctxt "app:sh"
+msgid "serial_start"
+msgstr "RS-232C: not initialized ('serial 9600' to start)\n"
+
+msgctxt "app:sh"
+msgid "serial_fifo"
+msgstr "  (no FIFO: V-FAST unavailable, 8253 divisor only)\n"
+
+msgctxt "app:sh"
+msgid "serial_baud"
+msgstr "serial: bad baud\n"
+
+msgctxt "app:sh"
+msgid "serial_divisor"
+msgstr "  (V-FAST not available: fell back to 8253 divisor)\n"
+
+msgctxt "app:sh"
+msgid "serial_watch"
+msgstr "  (watchdog: revert to %ubps unless 'serial ack' arrives within %u ticks)\n"
+
+msgctxt "app:sh"
+msgid "serial_init"
+msgstr "RS-232C not initialized. Run 'serial 9600' first.\n"
+
+msgctxt "app:sh"
+msgid "terminal_mode"
+msgstr "Terminal mode (ESC to exit)\n"
+
+msgctxt "app:sh"
+msgid "terminal_closed"
+msgstr "\n[Terminal closed]\n"
+
+msgctxt "app:sh"
+msgid "sfs_mount"
+msgstr "sfs: /host is not mounted (sfs lan on, then reboot)\n"
+
+msgctxt "app:sh"
+msgid "remote_serial"
+msgstr "rshell: serial command refused over LAN\n"
+
+msgctxt "app:sh"
+msgid "remote_init"
+msgstr "Serial not initialized. Run 'serial 9600' first.\n"
+
+msgctxt "app:sh"
+msgid "remote_escape"
+msgstr "rshell: line with ESC not executed\n"
+
+msgctxt "app:sh"
+msgid "sfs_local"
+msgstr "sfs: 'sfs run' must be sent by the host (line contains local keystrokes)\n"
+
+msgctxt "app:sh"
+msgid "remote_resident"
+msgstr "rshell: resident shell only\n"
+
+msgctxt "app:sh"
+msgid "sfs_whole"
+msgstr "sfs: 'sfs run' works only as a whole line sent by the host over rshell (rshell_serial.py --serve-host or --sfs-lan)\n"
+
+msgctxt "app:sh"
+msgid "sfs_begin"
+msgstr "sfs: session not started (%d%s)\n"
+
+msgctxt "app:sh"
+msgid "sfs_busy"
+msgstr ": /host in use or session active"
+
+msgctxt "app:sh"
+msgid "sfs_agent"
+msgstr ": no answer from host_agent; start tools/host_agent_service.py on the host"
+
+msgctxt "app:sh"
+msgid "sfs_answer"
+msgstr ": no host answered"
+
+msgctxt "app:sh"
+msgid "serial_sent"
+msgstr "Sent\n"
+
+msgctxt "app:sh"
+msgid "downloading"
+msgstr "Downloading: %s -> %s\n"
+
+msgctxt "app:sh"
+msgid "push_destination"
+msgstr "push: destination must be host:path\n"
+
+msgctxt "app:sh"
+msgid "uploading"
+msgstr "Uploading: %s -> %s\n"
+
+msgctxt "app:sh"
+msgid "sh_command"
+msgstr "sh: command"
+
+msgctxt "app:sh"
+msgid "sh_pipeline"
+msgstr "sh: pipeline"
+
+msgctxt "app:sh"
+msgid "sh_pipeline_stage"
+msgstr "sh: pipeline stage"
+
+msgctxt "app:sh"
+msgid "sh_command_line"
+msgstr "sh: command line"
+
+msgctxt "app:sh"
+msgid "sh_variable_name"
+msgstr "sh: variable name"
+
+msgctxt "app:sh"
+msgid "time_command_line"
+msgstr "time: command line"
+
+msgctxt "app:sh"
+msgid "source_script_line"
+msgstr "source: script line"
+
+msgctxt "app:sh"
+msgid "ask_prompt"
+msgstr "ask: prompt"
+
+msgctxt "app:sh"
+msgid "ask_input"
+msgstr "ask: input"
+
+msgctxt "app:sh"
+msgid "if_left_value"
+msgstr "if: left value"
+
+msgctxt "app:sh"
+msgid "if_right_value"
+msgstr "if: right value"
+
+msgctxt "app:sh"
+msgid "if_command_line"
+msgstr "if: command line"
+
+msgctxt "app:sh"
+msgid "set_variable_name"
+msgstr "set: variable name"
+
+msgctxt "app:sh"
+msgid "set_variable_value"
+msgstr "set: variable value"
+
+msgctxt "app:sh"
+msgid "rshell_command_line"
+msgstr "rshell: command line"
+
+msgctxt "app:sh"
+msgid "recv_host_path"
+msgstr "recv: host path"
+
+msgctxt "app:sh"
+msgid "push_host_path"
+msgstr "push: host path"
+
+msgctxt "app:sh"
+msgid "sh_glob_pattern"
+msgstr "sh: glob pattern"
+
+msgctxt "app:sh"
+msgid "sh_glob_directory"
+msgstr "sh: glob directory"
+
+msgctxt "app:sh"
+msgid "sh_program_path"
+msgstr "sh: program path"
+
+msgctxt "app:sh"
+msgid "sh_argument_list"
+msgstr "sh: argument list"
+
+msgctxt "app:sh"
+msgid "sh_path_entry"
+msgstr "sh: PATH entry"
+
+msgctxt "app:sh"
+msgid "sh_command_path"
+msgstr "sh: command path"
+
+msgctxt "app:sh"
+msgid "sh_command_name"
+msgstr "sh: command name"
+
+msgctxt "app:sh"
+msgid "sh_launch_command_line"
+msgstr "sh: launch command line"
+
+msgctxt "app:sh"
+msgid "exec_command_line"
+msgstr "exec: command line"
+
+msgctxt "app:sh"
+msgid "hd_none"
+msgstr "no HDD found"
+
+msgctxt "app:sh"
+msgid "hd_multiple"
+msgstr "multiple HDDs found; specify a drive"
+
+msgctxt "app:sh"
+msgid "hd_unsupported"
+msgstr "drive not supported"
+
+msgctxt "app:sh"
+msgid "hd_denied"
+msgstr "disk write not allowed (-1)"
+
+msgctxt "app:sh"
+msgid "hd_busy"
+msgstr "device busy or reservation unavailable (-17)"
+
+msgctxt "app:sh"
+msgid "hd_io"
+msgstr "I/O error (-1)"
+
+msgctxt "app:sh"
+msgid "hd_geometry"
+msgstr "drive geometry unavailable"
+
+msgctxt "app:sh"
+msgid "hd_sector"
+msgstr "sector size must be 512 bytes"
+
+msgctxt "app:sh"
+msgid "hd_address"
+msgstr "unsupported addressing mode"
+
+msgctxt "app:sh"
+msgid "hd_layout"
+msgstr "disk layout is not usable"
+
+msgctxt "app:sh"
+msgid "hd_size"
+msgstr "size must be 8..256 (MiB)"
+
+msgctxt "app:sh"
+msgid "hd_capacity"
+msgstr "drive capacity unavailable"
+
+msgctxt "app:sh"
+msgid "hd_arg"
+msgstr "bad argument"
+
+msgctxt "app:sh"
 msgid "help_help"
 msgstr "Show help"
 
@@ -467,10 +1051,6 @@ msgstr "Clear the screen"
 msgctxt "app:sh"
 msgid "help_cls"
 msgstr "Alias for clear"
-
-msgctxt "app:sh"
-msgid "help_perfstat"
-msgstr "Show next LAN profile (kdebug)"
 
 msgctxt "app:sh"
 msgid "help_usbstat"

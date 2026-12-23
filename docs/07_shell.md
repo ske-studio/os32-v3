@@ -220,7 +220,7 @@ CTRL+STOP・fault は既存の owner 回収から退場する。
 | カーソル移動 | ←/→ | 行内移動 |
 | 行頭移動 | Home | カーソルを行頭に |
 | 文字削除 | Del | カーソル位置の文字を削除 |
-| 行クリア | ESC | IME の未確定が無い時に入力中の行をクリア |
+| 行クリア | PC-98: ESC、PowerMac: Ctrl+C | IME の未確定が無い時に入力中の行をクリア。PowerMac の単独の ESC は行を残す (操作は各機種の標準 OS に合わせる、POLICY_DEV §10「操作は各 arch の標準 OS」) |
 | バックスペース | BS | カーソル左の文字を削除 |
 
 **日本語入力**: 入力は `ime_getkey()` (KernelAPI) 経由で取得され、IME/FEP有効時は

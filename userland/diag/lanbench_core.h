@@ -33,24 +33,32 @@ static void pattern(u8 *buf, unsigned size)
     for (unsigned i = 0; i < size; ++i) buf[i] = (u8)i;
 }
 
-/* One foreground step for the CLI and the later shell event loops. */
-static void file_chunk(KernelAPI *api, int fd, int out, int reading, unsigned remaining,
-                       u8 *buf, u32 *crc, unsigned *bytes, int *result)
+/* One foreground step is transfer, check and save, for the CLI and the shell
+ * event loops. The CLI times the check apart from the transfer. */
+static int file_transfer(KernelAPI *api, int fd, int reading, unsigned remaining,
+                         u8 *buf, int *result)
 {
     unsigned n = remaining;
     if (n > 32768) n = 32768;
     int got = reading ? api->sys_read(fd, buf, n) : api->sys_write(fd, buf, n);
     *result = transfer_result(got, n, reading);
-    if (got > 0) {
-        *crc = crc32_core_update(*crc, buf, got);
-        *bytes += got;
-        if (reading && !*result) {
-            for (int i = 0; i < got; ++i)
-                if (buf[i] != (u8)i) { *result = LB_CONTENT; break; }
-        }
-        if (!*result && out >= 0)
-            *result = transfer_result(api->sys_write(out, buf, n), n, 0);
-    }
+    return got;
+}
+
+static void file_check(int got, int reading, const u8 *buf, u32 *crc, unsigned *bytes, int *result)
+{
+    if (got <= 0) return;
+    *crc = crc32_core_update(*crc, buf, got);
+    *bytes += got;
+    if (!reading || *result) return;
+    for (int i = 0; i < got; ++i)
+        if (buf[i] != (u8)i) { *result = LB_CONTENT; break; }
+}
+
+static void file_save(KernelAPI *api, int out, int got, const u8 *buf, int *result)
+{
+    if (got > 0 && !*result && out >= 0)
+        *result = transfer_result(api->sys_write(out, buf, got), got, 0);
 }
 
 #endif

@@ -26,7 +26,9 @@ static int same(const char *a, const char *b)
     while (*a && *a == *b) { ++a; ++b; }
     return *a == *b;
 }
-void kprintf(u8 attr, const char *fmt, ...)
+void kprintf(u8 attr, const char *fmt, ...) {}
+const char *os32_msg(unsigned long id, const char *en) { return en; }
+void sh_msg(u8 attr, unsigned long id, const char *fmt, ...)
 {
     va_list args;
     va_start(args, fmt);

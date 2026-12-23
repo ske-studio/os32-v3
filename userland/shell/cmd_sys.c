@@ -1,5 +1,6 @@
 #include "shell.h"
 #include "msg_sh.h"
+#include "../lib/msg/os32_msg.h"
 #include "cmd_output.h"
 #include "config.h"
 #include "bootcfg.h"
@@ -179,7 +180,7 @@ static int cmd_ide(int argc, char **argv)
         drv = argv[1][0] - '0';
     }
     if (!g_api->ide_drive_present(drv)) {
-        g_api->kprintf(ATTR_RED, "IDE drive %d not present.\n", drv);
+        sh_msg(ATTR_RED, M_IDE_ABSENT, drv);
         return SH_STATUS_ERROR;
     }
     if (g_api->ide_identify(drv, &info) == 0) {
@@ -198,12 +199,12 @@ static int cmd_ide(int argc, char **argv)
 static const char *format_reason(int rc)
 {
     switch (rc) {
-    case -1:  return "I/O error";
-    case -5:  return "insufficient space";
-    case -10: return "invalid partition or length";
-    case -13: return "no approved partition";
-    case -17: return "device busy or reservation unavailable";
-    default:  return "unknown error";
+    case -1:  return os32_msg(M_FS_IO);
+    case -5:  return os32_msg(M_FORMAT_SPACE);
+    case -10: return os32_msg(M_FORMAT_PARTITION);
+    case -13: return os32_msg(M_FORMAT_APPROVED);
+    case -17: return os32_msg(M_FORMAT_BUSY);
+    default:  return os32_msg(M_FORMAT_UNKNOWN);
     }
 }
 
@@ -237,20 +238,20 @@ static int cmd_format(int argc, char **argv)
     if (argv[1][0] == 'h') {
         HdDriveTarget target;
         platform_hd_drive_lookup(drv, &target);
-        g_api->kprintf(ATTR_RED, "%s", "format: refused: drive not supported\n");
+        sh_msg(ATTR_RED, M_FORMAT_UNSUPPORTED);
         return SH_STATUS_ERROR;
     }
     if (drv < OS32_DRV_LOOP(0) && g_api->ide_write_sectors(drv, 0, 0, NULL)) {
-        g_api->kprintf(ATTR_RED, "%s", "Format failed: disk write not allowed (-1)\n");
+        sh_msg(ATTR_RED, M_FORMAT_DENIED);
         return SH_STATUS_ERROR;
     }
-    g_api->kprintf(ATTR_YELLOW, "Formatting %s...\n", argv[1]);
+    sh_msg(ATTR_YELLOW, M_FORMATTING, argv[1]);
     ret = g_api->ext2_format(drv, sects);
     if (ret != 0) {
-        g_api->kprintf(ATTR_RED, "Format failed: %s (%d)\n", format_reason(ret), ret);
+        sh_msg(ATTR_RED, M_FORMAT_FAILED, format_reason(ret), ret);
         return SH_STATUS_ERROR;
     }
-    g_api->kprintf(ATTR_GREEN, "%s", "Format complete.\n");
+    sh_msg(ATTR_GREEN, M_FORMAT_DONE);
     return 0;
 
 usage:
@@ -286,7 +287,7 @@ int shell_sfs_lan(int argc, char **argv)
     const char *key, *value;
     int i;
     if (sh_in_sfs != 0) {
-        g_api->kprintf(ATTR_RED, "%s", "sfs: settings refused inside 'sfs run'\n");
+        sh_msg(ATTR_RED, M_SFS_SETTINGS);
         return SH_STATUS_ERROR;
     }
     if (argc == 3 && (!strcmp(argv[2], "on") || !strcmp(argv[2], "off"))) {
@@ -328,7 +329,7 @@ static int cmd_lang(int argc, char **argv)
     }
     if (argc == 2) {
         if (cfg_set_key("LANG", argv[1]) != 0) {
-            g_api->kprintf(ATTR_RED, "%s", "lang: failed to write /etc/system.cfg\n");
+            sh_msg(ATTR_RED, M_LANG_WRITE);
             return SH_STATUS_ERROR;
         }
         g_api->kprintf(ATTR_GREEN, "LANG=%s (system.cfg)\n", argv[1]);
@@ -379,15 +380,15 @@ static int cmd_os32gui(int argc, char **argv)
         if (str_eq(argv[1], "on")) {
             rc = cfg_set_key("GUI", "1");
             if (rc == 0)
-                g_api->kprintf(ATTR_GREEN, "%s", "GUI enabled at next boot (system.cfg GUI=1)\n");
+                sh_msg(ATTR_GREEN, M_GUI_ON);
             else
-                g_api->kprintf(ATTR_RED, "%s", "os32gui: failed to write /etc/system.cfg\n");
+                sh_msg(ATTR_RED, M_GUI_WRITE);
         } else if (str_eq(argv[1], "off")) {
             rc = cfg_set_key("GUI", "0");
             if (rc == 0)
-                g_api->kprintf(ATTR_GREEN, "%s", "GUI disabled at next boot (system.cfg GUI=0)\n");
+                sh_msg(ATTR_GREEN, M_GUI_OFF);
             else
-                g_api->kprintf(ATTR_RED, "%s", "os32gui: failed to write /etc/system.cfg\n");
+                sh_msg(ATTR_RED, M_GUI_WRITE);
         } else {
             shell_print_help(argv[0]);
             return SH_STATUS_USAGE;
@@ -414,18 +415,17 @@ static int cmd_os32gui(int argc, char **argv)
         while (*timeout == '0' && timeout[1]) ++timeout;
     }
     if (sh_in_sfs) {
-        g_api->kprintf(ATTR_RED, "%s", "os32gui: refused inside 'sfs run'\n");
+        sh_msg(ATTR_RED, M_GUI_SFS);
         return SH_STATUS_ERROR;
     }
     int rc = cfg_update_key("GSERIAL_TIMEOUT", timeout, argc == 1);
     if (rc == BOOTCFG_TOO_LONG) return SH_STATUS_ERROR;
     if (argc >= 2 && rc != 0) {
-        g_api->kprintf(ATTR_RED, "%s", "os32gui: failed to write /etc/system.cfg\n");
+        sh_msg(ATTR_RED, M_GUI_WRITE);
         return SH_STATUS_ERROR;
     }
     if (argc == 1 && rc != 0)
-        g_api->kprintf(ATTR_YELLOW, "%s",
-                       "os32gui: warning: failed to clear GSERIAL_TIMEOUT\n");
+        sh_msg(ATTR_YELLOW, M_GUI_TIMEOUT);
 
     /* 引数なし / -t: 今すぐ gshell へ切替。カーネルに次シェルを記録して自分は
      * 終了する → 起動ループが gshell を 0x300000 に載せる (契約 T9)。 */
@@ -435,7 +435,7 @@ static int cmd_os32gui(int argc, char **argv)
             g_api->kprintf(ATTR_RED, "os32gui: switch not permitted (rc=%d)\n", rc);
             return SH_STATUS_ERROR;
         }
-        g_api->kprintf(ATTR_CYAN, "%s", "Switching to GUI shell...\n");
+        sh_msg(ATTR_CYAN, M_GUI_SWITCH);
         g_api->sys_exit(0);
     }
     return 0;
@@ -489,7 +489,7 @@ static int cmd_gfxmode(int argc, char **argv)
             const char *depth = argc >= 4 ? argv[3] : argv[2];
             while (*depth == '0') depth++;
             if (code != 10 || str_eq(depth, "4")) return 0;
-            g_api->kprintf(ATTR_WHITE, "Keep this mode for the GUI? (y/N) ");
+            sh_msg(ATTR_WHITE, M_GFX_KEEP);
             int ch = g_api->kbd_getkey() & 255;
             g_api->kprintf(ATTR_WHITE, "\n");
             if (ch != 'y' && ch != 'Y') return 0;
@@ -504,7 +504,7 @@ static int cmd_gfxmode(int argc, char **argv)
         if (kind == EXEC_KIND_NONE) return SH_STATUS_USAGE;
         if (kind != EXEC_KIND_EXITED)
             g_api->kprintf(ATTR_RED, "gfxmode: %s\n",
-                           kind == EXEC_KIND_ABORTED ? "aborted" : "gfxmodes.bin failed");
+                           kind == EXEC_KIND_ABORTED ? os32_msg(M_GFX_ABORT) : os32_msg(M_GFX_FAILED));
         return sh_status_from_kind(kind, code);
     }
     if (str_eq(argv[1], "diag")) {
@@ -525,11 +525,9 @@ static int cmd_gfxmode(int argc, char **argv)
     while (bootcfg_gfx_option(i) && !str_eq(argv[1], bootcfg_gfx_option(i))) ++i;
     if (!bootcfg_gfx_option(i)) return gfx_usage(argv[0]);
     if (cfg_set_key("GFX", argv[1]) == 0)
-        g_api->kprintf(ATTR_GREEN,
-                       "Graphics backend = %s at next boot (system.cfg GFX=%s)\n",
-                       argv[1], argv[1]);
+        sh_msg(ATTR_GREEN, M_GFX_SET, argv[1], argv[1]);
     else {
-        g_api->kprintf(ATTR_RED, "%s", "gfxmode: failed to write /etc/system.cfg\n");
+        sh_msg(ATTR_RED, M_GFX_WRITE);
         return SH_STATUS_ERROR;
     }
     if (bootcfg_gfx_note(i))

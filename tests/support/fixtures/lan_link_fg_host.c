@@ -26,9 +26,8 @@ int rx_work_take(struct rx_work_budget *b) { return 1; }
 void net_rx_schedule(void) {}
 void net_rx_note(void) {}
 int net_nic_poll_once(void) { return 0; }
-u32 net_rx_credit_bytes(void) { return 0; }
+u32 net_rx_credit_bytes(void) { return LINK_STREAM_BUF; }
 int net_mac(u8 out[6]) { kmemcpy(out, local, 6); return 0; }
-struct perf_info net_perf(void) { return (struct perf_info){ .deadline = { PERF_TICKS, LINK_RTO_TICKS } }; }
 static u32 tx_refuse;        /* the NIC refuses this many frames (TX not completed yet) */
 int net_tx(const void *p, u32 len)
 {
@@ -167,11 +166,24 @@ static int response(int h, const u8 *body, u16 len)
     u32 status;
     CHECK(link_host_status(h, &status, 0, 1) == 0 && status == 200);
     const u8 *out;
+    /* 期待の出所: LAN_OPERATOR_DESIGN §5 (2026-12-23): the reader that takes the
+     * stream offers WINDOW to the NIC itself, before any foreground round. */
+    u32 before_window = sent;
     CHECK(link_host_read_stage(h, len, &out, 1) == OS32_ERR_AGAIN);
-    enqueue(LINK_OP_DATA, 0, link_epoch, link_h[h].rid, 1, 0, body, len);
+    CHECK(sent == before_window + 1 && last_op == LINK_OP_WINDOW);
+    /* Reading frees the stream, so the new credit is offered there as well. */
+    u16 half = len / 2;
+    enqueue(LINK_OP_DATA, 0, link_epoch, link_h[h].rid, 1, 0, body, half);
     foreground();
-    CHECK(link_host_read_stage(h, len, &out, 1) == len);
-    for (u16 i = 0; i < len; i++) CHECK(out[i] == body[i]);
+    foreground();
+    before_window = sent;
+    CHECK(link_host_read_stage(h, half, &out, 1) == half);
+    CHECK(sent == before_window + 1 && last_op == LINK_OP_WINDOW);
+    for (u16 i = 0; i < half; i++) CHECK(out[i] == body[i]);
+    enqueue(LINK_OP_DATA, 0, link_epoch, link_h[h].rid, 2, 0, body + half, len - half);
+    foreground();
+    CHECK(link_host_read_stage(h, len - half, &out, 1) == len - half);
+    for (u16 i = 0; i < len - half; i++) CHECK(out[i] == body[half + i]);
     /* close offers RELEASE to the NIC itself, before any foreground round */
     u32 before = sent;
     CHECK(link_host_close(h, 1) == 0);

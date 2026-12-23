@@ -43,7 +43,7 @@ static int pegc_query(GFX_ScreenInfo *info)
 /*  命令数は半分になる (票 5)。                                              */
 /*  カウンタは 1 バイト/画素で加算する = 全画面で 640*480 = 307200 (完了条件)。*/
 /* ------------------------------------------------------------------------ */
-static void pegc_present_rect(int x, int y, int w, int h)
+static int pegc_present_rect(int x, int y, int w, int h)
 {
     const GfxMode *mode = gfx_backend_mode(&gfx_backend_pegc);
     u8 *src;
@@ -51,9 +51,9 @@ static void pegc_present_rect(int x, int y, int w, int h)
     int row;
     u32 bytes;
 
-    if (!s_active || s_bb_phys == 0) return;
+    if (!s_active || s_bb_phys == 0) return OS32_ERR_STALE;
 
-    if (!gfx_clip_screen(&x, &y, &w, &h, mode->width, mode->height)) return;
+    if (!gfx_clip_screen(&x, &y, &w, &h, mode->width, mode->height)) return OS32_ERR_INVAL;
 
     src = (u8 *)P2V(s_bb_phys) + (u32)y * mode->pitch + (u32)x;
     dst = (u8 *)P2V_IO(s_window_base) + (u32)y * mode->pitch + (u32)x;
@@ -79,7 +79,8 @@ static void pegc_present_rect(int x, int y, int w, int h)
     }
 
     KDEBUG_ACCOUNT(gfx_counters.present_bytes += bytes * (u32)h);   /* 1 バイト/画素 */
-    gfx_counters.commits++;
+    KDEBUG_ACCOUNT(gfx_counters.commits++);
+    return 0;
 }
 
 /* ------------------------------------------------------------------------ */

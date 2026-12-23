@@ -14,11 +14,9 @@ struct pm_diag_slots kdebug_import_slots __attribute__((section(".data.kdebug_im
 #include "sys/dev/usb/usb_stat.h"
 #endif
 
-#include "sys/kern/kdebug/perf.h"
 
 static i32 diag_call(u32 op, void *buf, u32 size)
 {
-    if (op == PERF_QUERY) return perf_read(buf, size);
 #ifdef USB_STAT_DIAG
     if (op == USB_STAT_OP) return usb_stat_read(buf, size);
 #endif

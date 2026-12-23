@@ -4,6 +4,7 @@
 /*  MAIN.C — OS32 外部シェル エントリ・コマンドルーターロジック         */
 /* ======================================================================== */
 #include "shell.h"
+#include "msg_sh.h"
 #include "config.h"
 #include "os32/help.h"
 #include <stdio.h>
@@ -62,25 +63,25 @@ int sh_exit_arg(int argc, char **argv, int *code)
 
     if (argc < 2) { *code = sh_status_get(); return 0; }
     if (argc > 2) {
-        g_api->kprintf(ATTR_RED, "%s", "exit: too many arguments\n");
+        sh_msg(ATTR_RED, M_EXIT_ARGS);
         return -1;
     }
     for (s = argv[1]; *s; s++) {
         if (*s < '0' || *s > '9') {
-            g_api->kprintf(ATTR_RED, "exit: %s: numeric argument required\n",
+            sh_msg(ATTR_RED, M_EXIT_NUMBER,
                            argv[1]);
             return -1;
         }
         v = v * 10 + (*s - '0');
         digits++;
         if (v > 255) {
-            g_api->kprintf(ATTR_RED, "exit: %s: out of range (0-255)\n",
+            sh_msg(ATTR_RED, M_EXIT_RANGE,
                            argv[1]);
             return -1;
         }
     }
     if (digits == 0) {
-        g_api->kprintf(ATTR_RED, "%s", "exit: numeric argument required\n");
+        sh_msg(ATTR_RED, M_EXIT_NUMERIC);
         return -1;
     }
     *code = v;
@@ -201,7 +202,7 @@ void shell_print_help(const char *cmd_name)
             return;
         }
     }
-    g_api->kprintf(ATTR_RED, "No manual entry for %s\n", cmd_name);
+    sh_msg(ATTR_RED, M_MANUAL_MISSING, cmd_name);
 }
 
 /* ======================================================================== */
@@ -258,11 +259,11 @@ static int apply_redirects(int argc, char **argv)
                 /* ">> file" */
                 target = argv[++i];
             } else {
-                g_api->kprintf(ATTR_RED, "%s", "syntax error: missing redirect target\n");
+                sh_msg(ATTR_RED, M_REDIRECT_MISSING);
                 return -1;
             }
             if (g_api->sys_redirect_fd(1, target, FD_REDIR_APPEND) < 0) {
-                g_api->kprintf(ATTR_RED, "redirect: cannot open %s\n", target);
+                sh_msg(ATTR_RED, M_REDIRECT_OPEN, target);
                 return -1;
             }
             sh_redirect_mark();
@@ -277,11 +278,11 @@ static int apply_redirects(int argc, char **argv)
             } else if (i + 1 < argc) {
                 target = argv[++i];
             } else {
-                g_api->kprintf(ATTR_RED, "%s", "syntax error: missing redirect target\n");
+                sh_msg(ATTR_RED, M_REDIRECT_MISSING);
                 return -1;
             }
             if (g_api->sys_redirect_fd(1, target, FD_REDIR_WRITE) < 0) {
-                g_api->kprintf(ATTR_RED, "redirect: cannot open %s\n", target);
+                sh_msg(ATTR_RED, M_REDIRECT_OPEN, target);
                 return -1;
             }
             sh_redirect_mark();
@@ -296,11 +297,11 @@ static int apply_redirects(int argc, char **argv)
             } else if (i + 1 < argc) {
                 target = argv[++i];
             } else {
-                g_api->kprintf(ATTR_RED, "%s", "syntax error: missing redirect target\n");
+                sh_msg(ATTR_RED, M_REDIRECT_MISSING);
                 return -1;
             }
             if (g_api->sys_redirect_fd(0, target, FD_REDIR_READ) < 0) {
-                g_api->kprintf(ATTR_RED, "redirect: cannot open %s\n", target);
+                sh_msg(ATTR_RED, M_REDIRECT_OPEN, target);
                 return -1;
             }
             sh_redirect_mark();
@@ -321,11 +322,11 @@ static int apply_redirects(int argc, char **argv)
             } else if (i + 1 < argc) {
                 target = argv[++i];
             } else {
-                g_api->kprintf(ATTR_RED, "%s", "syntax error: missing redirect target\n");
+                sh_msg(ATTR_RED, M_REDIRECT_MISSING);
                 return -1;
             }
             if (g_api->sys_redirect_fd(2, target, FD_REDIR_WRITE) < 0) {
-                g_api->kprintf(ATTR_RED, "redirect: cannot open %s\n", target);
+                sh_msg(ATTR_RED, M_REDIRECT_OPEN, target);
                 return -1;
             }
             sh_redirect_mark();
@@ -442,7 +443,7 @@ static int execute_single(const char *cmd)
      * 収まらない行は **断る** (黙って消すと入力が無かったことになる)。 */
     if (strlen(cmd) == 0) return status;
     if (strlen(cmd) >= CMD_BUF_SIZE) {
-        sh_refuse("sh: command", CMD_BUF_SIZE - 1);
+        sh_refuse(os32_msg(M_SH_COMMAND), CMD_BUF_SIZE - 1);
         return SH_STATUS_USAGE;
     }
 
@@ -487,8 +488,7 @@ static int execute_single(const char *cmd)
          * ファイルへ入り、子の reset が親の FD を閉じる。リダイレクトを
          * **張る前**に断る。内蔵コマンドは sh 自身の文脈で完結するので従来どおり。 */
         if (sh_has_redirect(argc, argv) && !sh_name_is_builtin(argv[0])) {
-            g_api->kprintf(ATTR_RED, "%s",
-                           "sh: redirect to external command is not supported\n");
+            sh_msg(ATTR_RED, M_REDIRECT_EXTERNAL);
             for (j = 0; j < alloc_count; j++) {
                 g_api->mem_free(allocated_strings[j]);
             }
@@ -551,7 +551,7 @@ static int split_pipeline(const char *cmd, char *seg_buf, int seg_size, int max_
 
     for (;;) {
         if (count >= max_stages) {
-            sh_refuse("sh: pipeline", max_stages);
+            sh_refuse(os32_msg(M_SH_PIPELINE), max_stages);
             return -1;
         }
         seg = seg_buf + count * seg_size;
@@ -559,7 +559,7 @@ static int split_pipeline(const char *cmd, char *seg_buf, int seg_size, int max_
         pos = 0;
         while (*p && *p != '|') {
             if (pos >= seg_size - 1) {
-                sh_refuse("sh: pipeline stage", seg_size - 1);
+                sh_refuse(os32_msg(M_SH_PIPELINE_STAGE), seg_size - 1);
                 return -1;
             }
             seg[pos++] = *p++;
@@ -569,7 +569,7 @@ static int split_pipeline(const char *cmd, char *seg_buf, int seg_size, int max_
         if (pos == 0) {
             /* 上限ではなく「段が空」なので sh_refuse の書式には乗らない。
              * 赤字 1 行 + 印だけ立てる (env_expand の断りと同じ形)。 */
-            g_api->kprintf(ATTR_RED, "%s", "sh: empty pipeline stage\n");
+            sh_msg(ATTR_RED, M_PIPE_EMPTY);
             sh_refuse_mark();
             return -1;
         }
@@ -601,7 +601,7 @@ void sh_refuse(const char *what, int limit)
 {
     /* 「何が上限を超えたか」と「上限」を赤字 1 行で (票 §2 の 2)。
      * 上限は呼び手が定数から渡す ([C4])。 */
-    g_api->kprintf(ATTR_RED, "%s too long (max %d)\n", what, limit);
+    sh_msg(ATTR_RED, M_TOO_LONG, what, limit);
     sh_refused_flag = 1;
 }
 
@@ -634,7 +634,7 @@ static int execute_command_line(const char *cmd)
     /* T13: 空行と長大行を同じ扱いにしない (execute_single と同じ規則)。 */
     if (strlen(cmd) == 0) return status;
     if (strlen(cmd) >= CMD_BUF_SIZE) {
-        sh_refuse("sh: command line", CMD_BUF_SIZE - 1);
+        sh_refuse(os32_msg(M_SH_COMMAND_LINE), CMD_BUF_SIZE - 1);
         return SH_STATUS_USAGE;
     }
 
@@ -646,11 +646,11 @@ static int execute_command_line(const char *cmd)
     {
         int er = env_expand(cmd, expanded_buf, CMD_BUF_SIZE);
         if (er == ENV_EXPAND_ERR_NAME) {
-            sh_refuse("sh: variable name", ENV_NAME_MAX - 1);
+            sh_refuse(os32_msg(M_SH_VARIABLE_NAME), ENV_NAME_MAX - 1);
             return SH_STATUS_USAGE;
         }
         if (er < 0) {
-            g_api->kprintf(ATTR_RED, "%s", "sh: line too long after expansion\n");
+            sh_msg(ATTR_RED, M_EXPANDED_LONG);
             /* §2-1: これも「断った行」— スクリプト中なら後続行へ落とさない */
             sh_refuse_mark();
             return SH_STATUS_USAGE;
@@ -684,7 +684,7 @@ static int execute_command_line(const char *cmd)
         /* セグメントバッファを動的確保 */
         seg_buf = (char *)g_api->mem_alloc(MAX_PIPE_STAGES * CMD_BUF_SIZE);
         if (!seg_buf) {
-            g_api->kprintf(ATTR_RED, "%s", "pipe: out of memory\n");
+            sh_msg(ATTR_RED, M_PIPE_MEMORY);
             return SH_STATUS_USAGE;
         }
 
@@ -707,8 +707,7 @@ static int execute_command_line(const char *cmd)
         /* 外部段が 1 つでもあれば、その段の出力は sh の FD を通らない */
         for (i = 0; i < stage_count; i++) {
             if (!sh_stage_is_builtin(seg_buf + i * CMD_BUF_SIZE)) {
-                g_api->kprintf(ATTR_RED, "%s",
-                               "sh: pipe to external command is not supported\n");
+                sh_msg(ATTR_RED, M_PIPE_EXTERNAL);
                 g_api->mem_free(seg_buf);
                 return SH_STATUS_NOEXEC;
             }
@@ -726,7 +725,7 @@ static int execute_command_line(const char *cmd)
             for (ai = 0; ai < num_alloc; ai++) {
                 alloc_buf[ai] = sh_pipe_alloc();
                 if (alloc_buf[ai] < 0) {
-                    g_api->kprintf(ATTR_RED, "%s", "pipe: buffer alloc failed\n");
+                    sh_msg(ATTR_RED, M_PIPE_ALLOC);
                     /* 確保済みを解放 */
                     {
                         int aj;
@@ -751,7 +750,7 @@ static int execute_command_line(const char *cmd)
                      * (前段の exec_exit がパイプを回収していた) でも続行し、
                      * 次段が stdin をキーボードから読んでハングした */
                     if (!buf || g_api->sys_redirect_fd_buf(0, buf, PIPE_BUF_SIZE, saved_len) < 0) {
-                        g_api->kprintf(ATTR_RED, "%s", "pipe: stdin buffer lost\n");
+                        sh_msg(ATTR_RED, M_PIPE_STDIN);
                         status = SH_STATUS_USAGE;
                         break;
                     }
@@ -763,7 +762,7 @@ static int execute_command_line(const char *cmd)
                     {
                         u8 *buf = sh_pipe_get_buf(cur_buf);
                         if (!buf || g_api->sys_redirect_fd_buf(1, buf, PIPE_BUF_SIZE, 0) < 0) {
-                            g_api->kprintf(ATTR_RED, "%s", "pipe: stdout buffer lost\n");
+                            sh_msg(ATTR_RED, M_PIPE_STDOUT);
                             reset_all_redirects();
                             status = SH_STATUS_USAGE;
                             break;

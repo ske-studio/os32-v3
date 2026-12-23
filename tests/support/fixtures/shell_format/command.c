@@ -29,7 +29,8 @@ static int same(const char *a, const char *b)
     return *a == *b;
 }
 
-static void record_print(u8 attr, const char *fmt, ...)
+const char *os32_msg(unsigned long id, const char *en) { return en; }
+void sh_msg(u8 attr, unsigned long id, const char *fmt, ...)
 {
     __builtin_va_list args;
     __builtin_va_start(args, fmt);
@@ -38,8 +39,8 @@ static void record_print(u8 attr, const char *fmt, ...)
     else if (same(fmt, "Format failed: %s (%d)\n")) {
         reason = __builtin_va_arg(args, const char *);
         shown_rc = __builtin_va_arg(args, int);
-    } else if (same(fmt, "%s")) {
-        const char *msg = __builtin_va_arg(args, const char *);
+    } else {
+        const char *msg = fmt;
         unsupported += same(msg, "format: refused: drive not supported\n");
         complete += same(msg, "Format complete.\n");
         denied_message += same(msg, "Format failed: disk write not allowed (-1)\n");
@@ -54,7 +55,7 @@ static int permission(int drv, u32 lba, u32 count, const void *buf)
     return lba || count || buf || denied ? -1 : 0;
 }
 void shell_print_help(const char *name) { ++helps; }
-static KernelAPI api = {.ide_write_sectors = permission, .kprintf = record_print, .ext2_format = record_format};
+static KernelAPI api = {.ide_write_sectors = permission, .ext2_format = record_format};
 KernelAPI *g_api = &api;
 int exec_cmd_interrupted(void) { return 0; }
 

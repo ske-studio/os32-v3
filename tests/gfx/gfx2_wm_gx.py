@@ -23,6 +23,9 @@ def verify(config):
         lib.write_text(lib.read_text().replace("#[global_allocator]", "").replace("#[panic_handler]", ""))
         lib = shell / "lib.rs"
         lib.write_text(lib.read_text().replace("#![no_std]", "extern crate std;").replace("#[no_mangle]", ""))
+        fixtures = Path("tests/support/fixtures/gfx2")
+        with (shell / "modal.rs").open("a") as f:
+            f.write((fixtures / "close_confirm.rs").read_text())
         shutil.copy("tests/support/fixtures/gfx2/wm_gx.rs", shell)
         with (shell / "fullscreen.rs").open("a") as f:
             f.write('\n#[path = "wm_gx.rs"] mod wm_gx;\n')
@@ -38,11 +41,33 @@ def verify(config):
             rustc("--crate-type=rlib", "--crate-name", name, src, "--out-dir", out)
         run("gcc", "-ffunction-sections", "-D__cdecl=", "-Isdk/include/os32", "-Isdk/include",
             "-Isys/include", "-c", "lib/utf8.c", "-o", out / "utf8.o")
+        # Compile the actual callbacks against a host UI and file-operation stubs.
+        editor = Path("userland/rust/edit_gui/src")
+        source = (editor / "lib.rs").read_text()
+        callbacks = []
+        for name in ("message", "make_path", "open_path", "save_now", "save_path",
+                     "ask_save_as", "ask_open", "confirm_save", "quit_now", "request_close",
+                     "on_click", "on_modal"):
+            start = source.index(f"    fn {name}(")
+            callbacks.append(source[start:source.index("\n    }", start) + 6])
+        callbacks = "impl Editor {\n" + "\n".join(callbacks) + "\n}"
+        constants = [line for line in source.splitlines()
+                     if line.startswith(("const PEND_", "const PATH_CAP", "const LOAD_CAP", "const CFG_"))]
+        start = source.index("#[derive(Clone, Copy, PartialEq, Eq)]")
+        constants.append(source[start:source.index("\n}", start) + 2])
+        start = source.index("fn fmt_i32(")
+        constants.append(source[start:source.index("\n}", start) + 2])
+        (out / "editor.rs").write_text("\n".join(constants) + "\n" + (fixtures / "editor_close.rs").read_text() + callbacks)
+        shutil.copy(editor / "doc.rs", out)
+        shutil.copy("userland/rust/libos32gui/src/textcore.rs", out)
+        rustc("--test", out / "editor.rs", "--extern", f"os32api={out}/libos32api.rlib",
+              "-C", f"link-arg={out}/utf8.o", "-o", out / "editor")
+        run(str(out / "editor"), "--exact", "editor_actions")
         run("gcc", "-Ilib", "-c", "tests/support/fixtures/gfx2/wm_mode.c", "-o", out / "mode.o")
         run("gcc", "-ffunction-sections", "-D__cdecl=", "-Isdk/include/os32", "-Isdk/include",
             "-c", "userland/lib/msg/os32_msg.c", "-o", out / "msg.o")
         exe = out / "gshell-tests"
-        args = ("--test", "--cfg", 'feature="lanstim"', "-O", "-C", f"link-arg={out}/msg.o", "-C", f"link-arg={out}/utf8.o", "-C", f"link-arg={out}/mode.o", "--extern", f"os32api={out}/libos32api.rlib",
+        args = ("--test", "-C", "relocation-model=static", "--cfg", 'feature="lanstim"', "-O", "-C", f"link-arg={out}/msg.o", "-C", f"link-arg={out}/utf8.o", "-C", f"link-arg={out}/mode.o", "--extern", f"os32api={out}/libos32api.rlib",
               "--extern", f"os32_font={out}/libos32_font.rlib", lib, "-o", exe)
         rustc(*args)
         result = subprocess.run([exe, "--test-threads=1"], stdout=subprocess.PIPE, text=True)
@@ -58,8 +83,8 @@ def verify(config):
         with (shell / "modal.rs").open("a") as f:
             f.write(Path("tests/support/fixtures/gfx2/settings_ja.rs").read_text())
         rustc(*args)
-        result = subprocess.run([exe, "--exact", "modal::settings_ja"], stdout=subprocess.PIPE, text=True)
-        if result.returncode or "modal::settings_ja ... ok" not in result.stdout:
+        result = subprocess.run([exe, "--test-threads=1", "--exact", "modal::settings_ja", "modal::close_confirm"], stdout=subprocess.PIPE, text=True)
+        if result.returncode or "modal::settings_ja ... ok" not in result.stdout or "modal::close_confirm ... ok" not in result.stdout:
             raise Failure(result.stdout)
         print(result.stdout)
 
