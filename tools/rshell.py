@@ -39,6 +39,9 @@ def serial_command(args, line):
     result = subprocess.run(command, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE if args.status else None)
     if result.returncode:
+        if args.status:
+            text = (result.stderr.strip() or result.stdout.strip()).decode('utf-8', 'replace')
+            raise ValueError('serial command failed: ' + (text.splitlines() or ['no output'])[-1])
         return result.returncode, result.stdout
     # rshell_serial removes EOT itself, but retains the echo.
     return 0, body_without_echo(result.stdout + b'\x04', line)
@@ -85,7 +88,7 @@ def main(argv=None):
         return 0
     if args.mode and (len(line) > 126 or any(ord(c) < 32 or ord(c) > 126 for c in line)):
         print('invalid command line', file=sys.stderr)
-        return 1
+        return 255 if args.status else 1
     client = None
     try:
         if args.transport != 'serial':
@@ -101,8 +104,6 @@ def main(argv=None):
         try:
             if serial:
                 rc, body = serial_command(args, line)
-                if rc and args.status:
-                    raise ValueError('serial command failed')
             else:
                 rc, body = 0, lan_body(result, line)
             sys.stdout.buffer.write(body)
@@ -110,9 +111,7 @@ def main(argv=None):
                 return rc
             query = 'echo $?'
             if serial:
-                rc, body = serial_command(args, query)
-                if rc:
-                    raise ValueError('serial status request failed')
+                _, body = serial_command(args, query)
             else:
                 body = lan_body(client.request('cui', query, args.timeout), query)
             status = guest_status(body)

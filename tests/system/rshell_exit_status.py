@@ -35,7 +35,7 @@ def check(transport, reply, expected, *, line='ver', status=True, failed=False):
     def run(command, **kwargs):
         data = response(command[-1])
         rc = int(failed or (len(calls) == 2 and not reply))
-        return subprocess.CompletedProcess(command, rc, data)
+        return subprocess.CompletedProcess(command, rc, data, b'')
 
     args = ['--transport', transport, '--port', 'fake']
     if status:
@@ -45,13 +45,15 @@ def check(transport, reply, expected, *, line='ver', status=True, failed=False):
         client.return_value.request.side_effect = request
         out.buffer = io.BytesIO()
         rc = rshell.main(args + ['cmd', line])
-    lines = [line]
-    if status and not failed and line != 'exit':
+    lines = [line] if len(line) <= 126 else []
+    if lines and status and not failed and line != 'exit':
         lines.append('echo $?')
-    output = b'output\r\n'
+    output = b'output\r\n' if lines else b''
     if failed:
         output = b'> ver\r\n' + output if serial and not status else b''
-    errors = int((failed and (status or not serial)) or (len(lines) == 2 and reply in (b'bad', b'')))
+    errors = int((failed and (status or not serial)) or (len(lines) == 2 and reply in (b'bad', b'')) or not lines)
+    if serial and failed and status and 'output' not in err.getvalue():
+        raise Failure('serial failure reason lost')
     if (calls, rc, out.buffer.getvalue(), len(err.getvalue().splitlines())) != (lines, expected, output, errors):
         raise Failure('status not delivered' if status else 'default behaviour changed')
 
@@ -64,6 +66,8 @@ def verify(config):
         check(transport, b'', 255)
         check(transport, b'', 255, failed=True)
         check(transport, b'', 0, line='exit')
+        check(transport, b'', 255, line='x' * 127)
+        check(transport, b'', 1, line='x' * 127, status=False)
         check(transport, b'', 0, status=False)
         check(transport, b'', 1, status=False, failed=True)
 
