@@ -509,6 +509,15 @@ void ppc_kernel_start(ppc_ci ci)
     static const char mark[] = "TAKEOVER\r\n";
     int written = ofw_write(e.out, mark, sizeof(mark)-1);
     if (written != sizeof(mark)-1) kb_fail(e.out, "FAIL:KB:WRITE ", written);
+    (void)ofw_write(e.out, "KB ", 3);
+    kb_hex(e.out, ppc_mfpvr());
+    kb_hex(e.out, ppc_read_hid0());
+    kb_hex(e.out, fb->pa);
+    kb_hex(e.out, fb->stride);
+    kb_hex(e.out, fb->height);
+    kb_hex(e.out, boot_devices.fb_full_rc);
+    kb_hex(e.out, info->hpt_pa);
+    kb_hex(e.out, info->image_end);
     u32 rr0 = ~0U, rr1 = ~0U;
     if (!serial_rc) {
         serial_rc = pm_escc_drain(&s);
@@ -524,15 +533,6 @@ void ppc_kernel_start(ppc_ci ci)
             boot_devices.escc_data_va = escc_alias.va + (s.data - s.csr);
         }
     }
-    (void)ofw_write(e.out, "KB ", 3);
-    kb_hex(e.out, ppc_mfpvr());
-    kb_hex(e.out, ppc_read_hid0());
-    kb_hex(e.out, fb->pa);
-    kb_hex(e.out, fb->stride);
-    kb_hex(e.out, fb->height);
-    kb_hex(e.out, boot_devices.fb_full_rc);
-    kb_hex(e.out, info->hpt_pa);
-    kb_hex(e.out, info->image_end);
     kb_hex(e.out, rr0);
     kb_hex(e.out, rr1);
     kb_hex(e.out, serial_rc);

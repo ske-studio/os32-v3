@@ -506,6 +506,9 @@ void platform_boot_services(void)
         (unsigned long long)got > upper + 1)
         kboot_stop("clock_rate");
     pm_report_clock(OS32_TICK_HZ, ticks, us_lo);
+#if PM_RH_BAND == 2
+    pm_rh_stage(12);
+#endif
 
     pm_pci_enumerate();
     boot_token_init();
@@ -604,6 +607,9 @@ void platform_boot_services(void)
 #endif
         pm_loop_boot();
         kernel_mount_children(vfs_devname("/"));
+#if PM_RH_BAND == 2
+        pm_rh_stage(13);
+#endif
         (void)pm_console_text_start();
 #if KBOOT_SH
         /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */

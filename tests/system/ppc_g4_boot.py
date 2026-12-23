@@ -13,7 +13,7 @@ PM = Path("sys/platform/powermac")
 
 def verify(config):
     exe = Path(os.environ["OS32_VERIFY_OUT"]) / "g4"
-    for failure in range(4):
+    for failure in range(5):
         subprocess.run([*_compiler(True), "-fdata-sections", "-flto", "-D__cdecl=",
                         "-DPPC_CPU_HOST_TEST", "-DKBOOT_SH=1", f"-DFAILURE={failure}",
                         "-iquote", ".", "-iquote", "sys/include", "-iquote", "sys/arch/ppc",

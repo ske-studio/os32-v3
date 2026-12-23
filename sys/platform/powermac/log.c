@@ -45,9 +45,15 @@ int pm_log_get_stats(u32 slot, struct pm_log_stats *out)
     *out = stats[slot];
     return 0;
 }
+/* The first timeout ends transmission: polling again would cost the full
+ * limit per write. Reception keeps the channel. */
+static int serial_dead;
 static int serial_write(void *ctx, const char *bytes, u32 n)
 {
-    return pm_escc_write(ctx, bytes, n);
+    if (serial_dead) return -1;
+    if (pm_escc_write(ctx, bytes, n) == 0) return 0;
+    serial_dead = 1;
+    return -1;
 }
 static const struct pm_log_sink serial_sink = { serial_write, &serial };
 #if KBOOT_SH
@@ -96,7 +102,7 @@ static int escc_port_init_vfast(u32 baud)
 }
 
 static void escc_port_init(u32 baud) { (void)escc_port_init_vfast(baud); }
-static int escc_port_putchar(char c) { return pm_escc_write(&serial, &c, 1); }
+static int escc_port_putchar(char c) { return serial_write(&serial, &c, 1); }
 static int escc_port_initialized(void) { return escc_baud != 0; }
 
 static int escc_port_status(u32 *mode, u32 *baud, u32 *fifo)
@@ -137,7 +143,7 @@ int pm_log_escc_init(u32 csr_alias, u32 data_alias)
 }
 void pm_log_escc_write(const void *bytes, u32 len)
 {
-    if (serial.csr) (void)pm_escc_write(&serial, bytes, len);
+    if (serial.csr) (void)serial_write(&serial, bytes, len);
 }
 int pm_log_fatal_hex(u32 csr_alias, u32 data_alias, const u32 *words, u32 n)
 {

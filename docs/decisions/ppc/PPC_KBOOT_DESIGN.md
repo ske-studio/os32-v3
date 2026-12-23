@@ -104,7 +104,7 @@ KBOOT ALIVE tick_delta=<n> tb_us=<n> of_calls_delta=0
 ## 4. OF → init とメモリの境界
 
 - N/sys/arch/macppc/dev/zs.c:979–995 と O/sys/arch/macppc/dev/zs.c:1001–1017 の stdin 判定から外部配線は分からない。キーボード入力の QEMU でもログを取るため ch-a を試す。OF 採取に ESCC ノードは不要。
-- prepare 成功時だけ既存上限で一度 drain する。どちらか失敗なら ESCC 別名を作らず起動を続ける。変換後のログ登録失敗も続行し、いずれも sink、port、受信、端末の直接送信、致命ログから ESCC に触れない。登録失敗時の既設 PTE は使わない。
+- prepare 成功時だけ既存上限で一度 drain する。どちらか失敗なら ESCC 別名を作らず起動を続ける。変換後のログ登録失敗も続行し、いずれも sink、port、受信、端末の直接送信、致命ログから ESCC に触れない。登録後に送信が一度でも期限切れになったら以後は送らず、受信だけを残す。登録失敗時の既設 PTE は使わない。
 - 引き取り前の KB 行は PVR、HID0、FB PA、stride、高さ、fb_full_rc、HPT PA、image_end、RR0、RR1、ESCC 戻り値の順に各 8 桁の十六進。prepare 失敗時の RR は両方 ffffffff。製品の 7400 系は detach 後に dssall。FD の印つき像だけは dssall、OF の 3、detach の順（PPC_FB_BAND_DESIGN §2）。
 ```c
 /* sys/platform/powermac/kboot_info.h、native private、PC98 wireとは共有しない */
@@ -119,7 +119,7 @@ void pm_kernel_takeover(const struct pm_kboot_info *) __attribute__((noreturn));
 void ppc_kernel_main(void) __attribute__((noreturn));
 ```
 - 所有：snapshot/予約表はplatformのBSSにコピー、OFのproperty領域への借用pointerを残さない。`boot_common_set` は従来のimage情報だけ、source=NONE、CRCを実際に検証していなければimage_valid=0。x86のwire/SDK ABIを拡張しない。
-- 順：OF入口r5保存→専用32KiB stack/BSS→OF setup/ESCC→RAM reg/available＋CPU TB＋MPIC tree→固定配置検証→必要な予約→最終available再取得→TAKEOVER出力（短い書込みは FAIL:KB:WRITE と戻り値で停止）→任意の drain→KB 行→OF呼出禁止フラグ→real takeover。
+- 順：OF入口r5保存→専用32KiB stack/BSS→OF setup/ESCC→RAM reg/available＋CPU TB＋MPIC tree→固定配置検証→必要な予約→最終available再取得→TAKEOVER出力（短い書込みは FAIL:KB:WRITE と戻り値で停止）→KB 行の PVR〜image_end→任意の drain→同じ行に RR0・RR1・ESCC 戻り値→OF呼出禁止フラグ→real takeover。
 - regは総RAM、availableは利用可能RAM。セル数・MacRISCのavailable特例は `mmu_boot.c` を再利用、長さ不整合/overflow/32bit外を黙って利用しない。複数区間は正規化、上限超過は診断停止。
 - **最短の②は管理RAMを16MiBまでに制限**（QEMU搭載128MiBは維持）。S/mm/physmem.c の既存legacy modelを安全に使うため、image所有領域を除く `[1MiB,15MiB)` (legacy_end=15MiB、arena と末尾 metadata もこの中) がregかつ最終availableで覆われることを必須にする。穴があれば停止し、総容量を連続RAMとみなさない。将来の全RAM利用は別段。
 - kernel/heap/KAPI/SHM/固定PD/PT/stack/5MiB以上のarena/末尾metadataをこの検証窓へ収める。低位0..1MiBはallocatorへ渡さず、`paging_reclaim_conventional()`を呼ばない。vector専用0..0x3000はarchitected使用で別予約。
