@@ -23,7 +23,6 @@ static struct module_handle lan_handle;
 static LanModuleApi candidate;
 static int candidate_valid, quiet_done;
 static int pci_bound;
-static int netcd_registered;
 static void (*tick_target)(void);
 static irq_handler_fn irq_target;
 static unsigned int irq_line;
@@ -60,7 +59,7 @@ int e82557_recv(void *buf, u32 cap, u32 *len)
 void e82557_get_mac(u8 *mac)
 {
     if (lan_callable()) candidate.mac(mac);
-    else if (mac) kmemset(mac, 0, SFS_LAN_MAC_LEN);
+    else if (mac) kmemset(mac, 0, ETH_ALEN);
 }
 int e82557_state(void)
 { return lan_callable() ? candidate.state() : E82557_OFF; }
@@ -72,41 +71,6 @@ int e82557_loopback(int on)
 { return lan_callable() ? candidate.loopback(on) : OS32_ERR_NOSYS; }
 u32 e82557_stat(u32 idx)
 { return lan_callable() ? candidate.stat(idx) : 0; }
-void sfs_lan_init(SfsLan *lan, const SfsLanNic *nic, const SfsIo *clock, void *ctx)
-{ if (lan_callable()) candidate.lan_init(lan, nic, clock, ctx); }
-int sfs_lan_set_peer(SfsLan *lan, const char *mac)
-{ return lan_callable() ? candidate.lan_peer(lan, mac) : -1; }
-void sfs_lan_reset(SfsLan *lan)
-{ if (lan_callable()) candidate.lan_reset(lan); }
-static int lan_put(void *ctx, const u8 *buf, u32 n)
-{ return lan_callable() ? candidate.io.put(ctx, buf, n) : -1; }
-static int lan_put_until(void *ctx, const u8 *buf, u32 n, u32 deadline)
-{
-    if (!lan_callable()) return -1;
-    return candidate.io.put_until ? candidate.io.put_until(ctx, buf, n, deadline) :
-                                   candidate.io.put(ctx, buf, n);
-}
-static int lan_get(void *ctx)
-{ return lan_callable() ? candidate.io.get(ctx) : -1; }
-static u32 lan_now(void *ctx)
-{ return lan_callable() ? candidate.io.now(ctx) : 0; }
-static void lan_idle(void *ctx)
-{ if (lan_callable()) candidate.io.idle(ctx); }
-static int lan_can_wait(void *ctx)
-{ return lan_callable() ? candidate.io.can_wait(ctx) : 0; }
-static void lan_cancel(void *ctx, const u8 *buf, u32 n, u32 deadline)
-{
-    if (lan_callable()) candidate.io.cancel(ctx, buf, n, deadline);
-}
-static void lan_accept_hello(void *ctx)
-{
-    if (lan_callable()) candidate.io.accept_hello(ctx);
-}
-const SfsIo sfs_lan_io = {
-    lan_put, lan_get, lan_now, lan_idle, lan_can_wait, lan_put_until,
-    lan_cancel, lan_accept_hello
-};
-
 static int lan_irq(unsigned int irq, void *arg)
 {
     int rc = irq_target(irq, arg);
@@ -207,9 +171,6 @@ static int lan_start_module(struct module_record *r, u32 entry, u32 *exports)
     if (adapter && (adapter < r->ro || adapter - r->ro > r->ro_size ||
                     sizeof(*candidate.adapter) > r->ro_size - (adapter - r->ro)))
         return MODULE_INIT_FAILED;
-    if (candidate.netcd_register &&
-        !module_text_contains(r, (u32)(uptr)candidate.netcd_register))
-        return MODULE_INIT_FAILED;
     candidate_valid = 1;
     if (rc) return rc;
     const struct pci_driver *const drivers[] = {platform_lan_driver()};
@@ -224,7 +185,7 @@ static int lan_quiesce(struct module_record *r)
 }
 static int lan_detach(struct module_record *r)
 {
-    if (!quiet_done || r->active_refs || netcd_registered) return 0;
+    if (!quiet_done || r->active_refs) return 0;
     lan_detach_tick();
     int rc = !irq_target || !lan_module_irq_unregister(irq_line, irq_target, 0);
     if (rc && r->registration_refs)
@@ -283,18 +244,5 @@ void lan_module_pci_bind_fallback(void)
         pci_bound = 1;
         pci_bind_all(NULL, 0);
     }
-}
-/* The registered Device holds body callbacks for the rest of boot. */
-int lan_module_netcd_register(const char *alias)
-{
-    struct module_record *r = module_record_get(lan_handle);
-    if (!module_exports(lan_handle) || !candidate.netcd_register)
-        return OS32_ERR_NOSYS;
-    if (!module_ref_acquire(lan_handle, r->owner, MODULE_REF_REGISTRATION, 0))
-        return OS32_ERR_BUSY;
-    int rc = candidate.netcd_register(alias);
-    if (rc) module_ref_release(lan_handle, MODULE_REF_REGISTRATION);
-    else netcd_registered = 1;
-    return rc;
 }
 int lan_module_abort(void) { return module_abort(lan_handle); }

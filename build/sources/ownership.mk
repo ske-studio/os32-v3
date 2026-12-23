@@ -1208,7 +1208,6 @@ OWN_COMPILE += sys/fs/isofs/iso9660.c|pc98
 OWN_COMPILE += sys/fs/isofs/iso9660_media.c|pc98
 OWN_COMPILE += sys/fs/pc98pt.c|link-sh|sh|powermac
 OWN_COMPILE += sys/fs/serialfs/sfs_block.c|link-sh|pc98|sh|powermac
-OWN_COMPILE += sys/fs/serialfs/sfs_lan.c|pc98
 OWN_COMPILE += sys/kern/ime/fep_body.c|link-sh|pc98|sh|powermac
 OWN_COMPILE += sys/kern/ime/ime.c|link-sh|pc98|sh|powermac
 OWN_COMPILE += sys/kern/ime/ime_conn.c|link-sh|pc98|sh|powermac

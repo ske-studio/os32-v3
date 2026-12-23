@@ -1,5 +1,4 @@
 #include "lan_module.h"
-#include "sys/dev/block/netcd.h"
 #include "e82557.h" /* Device probe table; moved only in L02. */
 
 int lan_module_init(LanModuleApi *out)
@@ -10,9 +9,7 @@ int lan_module_init(LanModuleApi *out)
         .rx_ready = e82557_rx_ready, .loopback = e82557_loopback,
         .stat = e82557_stat, .tick = e82557_tick,
         .quiet = lan_module_quiet, .release = lan_module_release,
-        .lan_init = sfs_lan_init, .lan_peer = sfs_lan_set_peer,
-        .lan_reset = sfs_lan_reset, .io = sfs_lan_io,
-        .adapter = &net_e82557_adapter, .netcd_register = netcd_register
+        .adapter = &net_e82557_adapter
     };
     return 0;
 }

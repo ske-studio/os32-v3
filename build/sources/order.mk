@@ -50,6 +50,7 @@ C_ORDER_LEGACY += sys/dev/sound/pcm86/pcm86_module.c
 
 # PC-98 の末尾 (C_DIAGNOSTICS の後ろ) に並ぶ物。
 C_ORDER_TAIL = sys/kern/kdebug/bulk_probe.c sys/platform/pc98/tsc_math.c sys/platform/pc98/tsc_clock.c sys/net/rx_work.c sys/kern/machcfg.c sys/kern/machcfg_root.c sys/dev/block/ext2_medium_loop.c sys/platform/pc98/machcfg.c sys/platform/pc98/storage/ext2_medium_ide.c sys/platform/pc98/usb_config.c sys/platform/pc98/usb_platform.c sys/dev/usb/ehci_quiesce.c sys/dev/usb/ehci_handoff.c sys/platform/pc98/usb_resident.c sys/platform/pc98/usb_load.c sys/hal/input/usb_input.c
+C_ORDER_TAIL += sys/dev/block/netcd.c sys/fs/serialfs/sfs_block.c
 
 C_KERNEL = $(filter $(C_SELECTED),$(C_ORDER_LEGACY)) $(C_DIAGNOSTICS) $(filter $(C_SELECTED),$(C_ORDER_TAIL))
 ASM_KERNEL = $(filter $(ASM_ARCH) $(ASM_FEATURES),$(ASM_ORDER_LEGACY))

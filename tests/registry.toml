@@ -958,22 +958,20 @@ mutations = [
 id = "sfs_stale_peer"
 x86_seconds = { pc98 = 5 }
 ppc_seconds = { powermac = 5 }
-spec = { path = "docs/design/fs/serialfs/sfs_client.md", section = "LAN の絶対期限と peer の確定" }
+spec = { path = "docs/design/fs/serialfs/sfs_client.md", section = "LAN の NIC 名と優先度" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/include/e82557_dma_layout.h", "sys/include/platform_host.h", "sys/dev/net/ne2000/lgy98.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/hostfs_link_peer.c", "sys/platform/powermac/hostfs.h", "sys/kern/machcfg.c", "sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "build/lan-module.mk", "tests/support/fixtures/sfs_stale_peer"]
+sources = ["sys/include/e82557_dma_layout.h", "sys/include/platform_host.h", "sys/dev/net/ne2000/lgy98.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.h", "sys/kern/machcfg.c", "sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "HELLO の期限後は peer 未確定、CALL の期限後は未読分なし。次の交換は自分の応答を採用し、両機の常駐 SerialFS の NIC 名を照合する"
-limits = "登録名と優先度は製品から取得。NIC 操作・82557 の記述子・時計の模型。モジュールはロード済みとして接続し、PCI 探索・実機の進行は対象外"
+expect = "単独と解除後の SerialFS の NIC 名、PC-98 で両方を登録した時の AUTO の選択を照合する"
+limits = "登録名と優先度は製品から取得。NIC 操作は模型で、装置の探索と通信は対象外"
 gates = ["push", "main"]
 mutations = [
     { id = "fixed_sfs_nic", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_link_io.c", old = ".nic = net_nic_name()", new = '.nic = "82557"', fail = "FAIL SerialFS NIC" },
     { id = "fixed_pm_sfs_nic", config = "powermac", when = "after_build", replace = "sys/fs/serialfs/sfs_link_io.c", old = ".nic = net_nic_name()", new = '.nic = "link"', fail = "FAIL SerialFS NIC single" },
     { id = "lgy_priority", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/lgy98.c", old = 'net_adapter_register_named("lgy98", 2,', new = 'net_adapter_register_named("lgy98", 1,', fail = "FAIL SerialFS NIC coexistence" },
-    { id = "keep_expired_rx", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_client.c", old = "    if (sent && c->io->cancel)", new = "    if (0 && sent && c->io->cancel)", fail = "FAIL expired CALL kept unread reply" },
-    { id = "drop_accepted_peer", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_lan.c", old = "        lan->peer[i] = lan->rx[SFS_LAN_MAC_LEN + i];", new = "        lan->peer[i] = 0;", fail = "FAIL new HELLO" },
 ]
 
 [[check]]
@@ -990,7 +988,9 @@ needs = []
 expect = "期限切れで同一要求を同期で一度解放し、seq 更新では HELLO 前に BYE の所有を終える"
 limits = "仮想時計と模擬 transport。装置の進行は対象外"
 gates = ["push", "main"]
-mutations = [{ id = "skip_expired_cancel", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_client.c", old = "    if (sent && c->io->cancel)\n        c->io->cancel(c->ctx, c->tx, flen, deadline);\n", new = "    (void)sent;\n", fail = "expired exchange left pending CALL" }]
+mutations = [
+    { id = "keep_expired_rx", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_client.c", old = "    if (sent && c->io->cancel)", new = "    if (0 && sent && c->io->cancel)", fail = "expired exchange left pending CALL" },
+    { id = "skip_expired_cancel", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_client.c", old = "    if (sent && c->io->cancel)\n        c->io->cancel(c->ctx, c->tx, flen, deadline);\n", new = "    (void)sent;\n", fail = "expired exchange left pending CALL" }]
 
 [[check]]
 id = "ppc_hfs_cancel"
@@ -6012,11 +6012,11 @@ sources = ["make:all", "build/cd-module.mk", "build/lan-module.mk", "tools/proto
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "通常と R1 の CD/LAN 部品のヘッダを対応する resident 条件で受け入れ、段2の ABI は両方向で ABI_MISMATCH、別像は PAIR_MISMATCH"
+expect = "通常と R1 の CD/LAN 部品のヘッダを対応する resident 条件で受け入れ、旧 ABI (CD は段2、LAN は NIC S1 直前) は両方向で ABI_MISMATCH、別像は PAIR_MISMATCH"
 limits = "登録検査はヘッダ照合まで。段2の実部品との混在と entry・登録・CD 読取は取り込み時のロード試験で照合"
 gates = ["push", "main"]
 mutations = [
-    { id = "old_lan_contract", config = "pc98", when = "after_build", replace = "tools/prototypes/lan_imports.def", old = "\"sys/hal/block/dev.h\",\n    \"sys/include/lan_contract.h\"", new = '"sys/include/lan_contract.h"', fail = "Device contract generation" },
+    { id = "old_lan_contract", config = "pc98", when = "after_build", replace = "tools/prototypes/lan_imports.def", old = '  "contracts": [', new = '  "contracts": ["sys/hal/block/dev.h",', fail = "Device contract generation" },
     { id = "ignore_module_generation", config = "pc98", when = "after_build", replace = "sys/kern/module/module_image.c", old = "h[MI_ABI] != policy->module_abi_gen", new = "0", fail = "previous module generation" },
     { id = "ignore_image_pair", config = "pc98", when = "after_build", replace = "sys/kern/module/module_image.c", old = "h[MI_PAIR_CRC] != policy->pair_image_crc", new = "0", fail = "wrong resident pair" }]
 

@@ -7,7 +7,7 @@
 
 ## 何をするか
 
-- NIC を受信するのはここだけ。link (`sys/net/link.c`) と LAN 版 SFS (`sys/fs/serialfs/sfs_lan.c`) は NIC を直接読まず、`net_rx_take()` で自分の待ち行列から取る。
+- link は `net_rx_take()` で受信する。常駐の SerialFS は `sys/fs/serialfs/sfs_link_io.c` から link を使う。旧 SFS の受信待ち行列に読み手はいない。
 - 送信は `net_tx()` (Ethernet のフレーム全体、FCS なし)。待たない。0 = 受理、`AGAIN` = 後でもう一度、未 bind は `HOSTDOWN`。
 
 ## 装置の選択と寿命 (`sys/net/nic.c` が持つ)
