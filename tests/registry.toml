@@ -962,7 +962,7 @@ ppc_seconds = { powermac = 5 }
 spec = { path = "docs/design/fs/serialfs/sfs_client.md", section = "LAN の NIC 名と優先度" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/include/e82557_dma_layout.h", "sys/include/platform_host.h", "sys/dev/net/ne2000/lgy98.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.h", "sys/kern/machcfg.c", "sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer"]
+sources = ["sys/include/e82557_dma_layout.h", "sys/include/platform_host.h", "sys/dev/net/ne2000/lgy98_body.c", "sys/platform/powermac/lan_service.c", "sys/platform/powermac/nic_gem.h", "sys/kern/machcfg.c", "sys/fs/serialfs", "sys/dev/net/e82557", "sys/net", "sys/kern/irq", "sys/hal/time", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "lib/crc32.c", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
@@ -972,7 +972,7 @@ gates = ["push", "main"]
 mutations = [
     { id = "fixed_sfs_nic", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_link_io.c", old = ".nic = net_nic_name()", new = '.nic = "82557"', fail = "FAIL SerialFS NIC" },
     { id = "fixed_pm_sfs_nic", config = "powermac", when = "after_build", replace = "sys/fs/serialfs/sfs_link_io.c", old = ".nic = net_nic_name()", new = '.nic = "link"', fail = "FAIL SerialFS NIC single" },
-    { id = "lgy_priority", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/lgy98.c", old = 'net_adapter_register_named("lgy98", 2,', new = 'net_adapter_register_named("lgy98", 1,', fail = "FAIL SerialFS NIC coexistence" },
+    { id = "lgy_priority", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/lgy98_body.c", old = '.name = "lgy98", .priority = 2,', new = '.name = "lgy98", .priority = 1,', fail = "FAIL SerialFS NIC coexistence" },
 ]
 
 [[check]]
@@ -5539,7 +5539,7 @@ x86_seconds = { pc98 = 4 }
 spec = { path = "docs/design/drivers/net/ne2000/README.md", section = "lgy98" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/net/link.h", "sys/net/nic.h", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/dev/net/ne2000", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py"]
+sources = ["sys/net/link.h", "sys/net/nic.h", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/dev/net/ne2000", "sys/include/nic_driver_contract.h", "sys/include/ktime_contract.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "sys/kern/kstring_c.c", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -5557,7 +5557,7 @@ mutations = [
     { id = "poll_curr_on_leave", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "nic.need_rx |= isr;", new = "nic.need_rx |= isr; if (read_curr() != nic.rx_next) nic.need_rx |= NE2K_ISR_PRX;", fail = "FAIL CURR outside drain" },
     { id = "early_ovw_ack", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "u8 ack = isr & ~NE2K_ISR_OVW;", new = "u8 ack = isr;", fail = "FAIL OVW before ring release" },
     { id = "busy_tx_poll", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "(!nic.tx_busy && nic.txq_count)", new = "(nic.tx_busy || nic.txq_count)", fail = "FAIL idle TX" },
-    { id = "poll_after_refusal", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/lgy98.c", old = "return NE2K_ERR_IRQ;\n    }\n    ne2k_irq_enable();", new = "return NE2K_OK;\n    }\n    ne2k_irq_enable();", fail = "FAIL IRQ refusal" },
+    { id = "poll_after_refusal", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/lgy98.c", old = "if (rc) goto fail;\n    ne2k_irq_enable();", new = "if (rc) return NIC_UP;\n    ne2k_irq_enable();", fail = "FAIL IRQ refusal" },
     { id = "empty_pages", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000.c", old = "return (b + size - c) % size;", new = "return size - 1;", fail = "FAIL RX byte credit" },
 ]
 
@@ -5567,7 +5567,7 @@ x86_seconds = { pc98 = 9 }
 spec = { path = "docs/design/drivers/net/e82557/README.md", section = "lan_module" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/net/nic_irq.c", "sys/net/nic_module.h", "sys/include/nic_driver_contract.h", "sys/net/nic.h", "sys/include/e82557_dma_layout.h", "sys/dev/pci/pci_decode.c", "lib/dma_contract.c", "sys/kern/mm/dma_pool.h", "sys/include/memmap.h", "sys/kern/mm/dma_pool_math.c", "sys/kern/machcfg.c", "sys/dev/net/e82557", "build/lan-module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/lan_imports.def"]
+sources = ["sys/net/nic_irq.c", "sys/net/nic_module.h", "sys/include/nic_driver_contract.h", "sys/net/nic.h", "sys/include/e82557_dma_layout.h", "sys/dev/pci/pci_decode.c", "lib/dma_contract.c", "sys/kern/mm/dma_pool.h", "sys/include/memmap.h", "sys/kern/mm/dma_pool_math.c", "sys/kern/machcfg.c", "sys/dev/net/e82557", "build/module.mk", "tools/ops/kernel_includes.py", "tests/support/fixtures/sfs_stale_peer", "tests/support/fixtures/e82557_irq", "sys/net/nic.c", "sys/net/nic_rx.c", "sys/net/rx_work.c", "sys/kern/io_kapi.c", "sys/kern/io_work.c", "sys/kern/io_policy.c", "sys/kern/idle_work.c", "sys/kern/kstring_c.c", "tools/prototypes/e82557_imports.def"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -6071,7 +6071,7 @@ x86_seconds = { pc98 = 41 }
 spec = { path = "docs/design/kernel/module/module_image.md", section = "3 つの関数" }
 subsystem = "fs"
 level = "L2"
-sources = ["make:all", "build/cd-module.mk", "build/lan-module.mk", "tools/prototypes/cd_imports.def", "tools/prototypes/lan_imports.def", "tools/gen_sqlite_imports.py", "sys/hal/block/dev.h", "sys/kern/module/module_image.c", "tools/mkmod.py", "tools/module_schema.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/block_modules/header.c", "tests/support/fixtures/input_policy/entry.S"]
+sources = ["make:all", "build/cd-module.mk", "build/module.mk", "tools/prototypes/cd_imports.def", "tools/prototypes/e82557_imports.def", "tools/gen_sqlite_imports.py", "sys/hal/block/dev.h", "sys/kern/module/module_image.c", "tools/mkmod.py", "tools/module_schema.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/block_modules/header.c", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -6079,7 +6079,7 @@ expect = "通常と R1 の CD/LAN 部品のヘッダを対応する resident 条
 limits = "登録検査はヘッダ照合まで。段2の実部品との混在と entry・登録・CD 読取は取り込み時のロード試験で照合"
 gates = ["push", "main"]
 mutations = [
-    { id = "old_lan_contract", config = "pc98", when = "after_build", replace = "tools/prototypes/lan_imports.def", old = '  "contracts": [', new = '  "contracts": ["sys/hal/block/dev.h",', fail = "Device contract generation" },
+    { id = "old_lan_contract", config = "pc98", when = "after_build", replace = "tools/prototypes/e82557_imports.def", old = '  "contracts": [', new = '  "contracts": ["sys/hal/block/dev.h",', fail = "Device contract generation" },
     { id = "ignore_module_generation", config = "pc98", when = "after_build", replace = "sys/kern/module/module_image.c", old = "h[MI_ABI] != policy->module_abi_gen", new = "0", fail = "previous module generation" },
     { id = "ignore_image_pair", config = "pc98", when = "after_build", replace = "sys/kern/module/module_image.c", old = "h[MI_PAIR_CRC] != policy->pair_image_crc", new = "0", fail = "wrong resident pair" }]
 
@@ -9017,7 +9017,7 @@ sources = [
   "sys/arch/x86/arch_input_interrupt.h", "sys/arch/x86/arch_io.h", "sys/arch/x86/arch_jmp_storage.h",
   "sys/arch/x86/input_interrupt.c", "sys/arch/x86/kernel/double_fault.h", "sys/arch/x86/kernel/gdt.h",
   "sys/arch/x86/kernel/idt.h", "sys/arch/x86/kernel/tss.h", "sys/arch/x86/x86_flags.h",
-  "sys/dev/ata/cd_module.h", "sys/dev/input/kbd_status.h", "sys/dev/net/e82557/lan_module.h",
+  "sys/dev/ata/cd_module.h", "sys/dev/input/kbd_status.h", "sys/dev/net/e82557/e82557_module.h",
   "sys/dev/sound/cs4231/pcm_module.h", "sys/dev/sound/fm/fm_module.h", "sys/dev/sound/fm/opn_probe.h",
   "sys/dev/usb/usb_core.h", "sys/dev/usb/usb_desc.h", "sys/dev/video/cirrus/cirrus_module.h",
   "sys/dev/video/geforce/geforce_module.h", "sys/dev/video/geforce/stop_state.h",
@@ -19407,7 +19407,7 @@ id = "lan_nic_fg"
 spec = { path = "docs/decisions/network/LAN_BULK_DESIGN.md", section = "G1 の実装で設計者が決めたこと (2026-12-19、設計者 astra)" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/net/link.c", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/nic_rx.c", "tests/support/fixtures/lan_link_fg_host.c", "tests/support/fixtures/lan_link_ready.c", "tests/support/fixtures/lan_idle_backlog.c", "sys/kern/idle_work.c", "sys/kern/idle_work.h", "userland/shell/rshell_lan.c", "sys/net/link.h", "sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
+sources = ["sys/net/link.c", "sys/net/link_rx.inc", "sys/net/link_host_api.inc", "sys/net/link_notify.c", "sys/net/nic_rx.c", "tests/support/fixtures/lan_link_fg_host.c", "tests/support/fixtures/lan_link_ready.c", "tests/support/fixtures/lan_idle_backlog.c", "sys/kern/idle_work.c", "sys/kern/idle_work.h", "userland/shell/rshell_lan.c", "sys/net/link.h", "sys/dev/net/gem/gem_tx.c", "sys/include/e82557_dma_layout.h", "sys/dev/net/ne2000/ne2000.c", "sys/dev/net/ne2000/ne2000_regs.h", "sys/dev/net/ne2000/ne2000_ring.c", "sys/dev/net/ne2000/ne2000_ring.h", "sys/dev/net/ne2000/ne2000_control.inc", "sys/dev/net/ne2000/ne2000_data.inc", "sys/dev/net/ne2000/ne2000_irq.inc", "sys/dev/net/ne2000/lgy98.c", "sys/include/nic_driver_contract.h", "sys/include/ktime_contract.h", "sys/dev/net/ne2000/lgy98.h", "tests/support/fixtures/lgy_irq/device.c", "tests/support/fixtures/pcm_route/io.h", "tests/system/nic_dispatch.py", "sys/kern/machcfg.c", "sys/net/nic.c", "sys/net/rx_work.c", "sys/net/rx_work.h", "sys/net/nic.h", "sys/kern/kstring_c.c", "sys/dev/net/e82557/nic_e82557.c", "sys/dev/net/ne2000/nic_lgy98.c", "sys/platform/powermac/nic_gem.c", "sys/platform/powermac/nic_gem.h", "sys/platform/powermac/platform_link_inline.h", "tests/support/fixtures/nic_dispatch", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "sys/dev/net/e82557/e82557.h", "sys/dev/net/gem/gem.h", "sys/kern/io_work.h", "sys/dev/net/ne2000/ne2000.h"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []

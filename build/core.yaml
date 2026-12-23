@@ -105,8 +105,11 @@ filesystem:
       guest: /boot/v86.mod
       tags: [core]
     # --- Paired LAN/82557 and SerialFS transport (also on FD) ---
-    - host: build/out/lan.mod
-      guest: /boot/lan.mod
+    - host: build/out/e82557.mod
+      guest: /boot/e82557.mod
+      tags: [core]
+    - host: build/out/lgy98.mod
+      guest: /boot/lgy98.mod
       tags: [core]
     - host: build/out/usb.mod
       guest: /boot/usb.mod

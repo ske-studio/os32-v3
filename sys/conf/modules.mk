@@ -70,10 +70,19 @@ MOD_v86_CFLAGS := -DOS32_V86_MODULE
 MOD_v86_RESIDENT := sys/platform/pc98/legacy/v86_module.c
 MOD_v86_OWNER := 機種固有実装|pc98
 
-MODULES += lan
-MOD_lan_ON := pc98
-MOD_lan_NEED := LAN
-MOD_lan_MK := build/lan-module.mk
+MODULES += e82557
+MOD_e82557_ON := pc98
+MOD_e82557_NEED := LAN
+MOD_e82557_SRCS := $(addprefix sys/dev/net/e82557/,e82557_body.c e82557.c e82557_eeprom.c e82557_desc.c nic_e82557.c)
+MOD_e82557_CFLAGS := -DOS32_LAN_MODULE
+MOD_e82557_RESIDENT := sys/dev/net/e82557/e82557_module.c
+
+MODULES += lgy98
+MOD_lgy98_ON := pc98
+MOD_lgy98_NEED := PC98_DEVICES
+MOD_lgy98_SRCS := $(addprefix sys/dev/net/ne2000/,lgy98_body.c lgy98.c ne2000.c ne2000_ring.c nic_lgy98.c)
+MOD_lgy98_LIBS = $(BUILD_OUT)/lgy98/ne2000_io.o
+MOD_lgy98_RESIDENT := sys/dev/net/ne2000/lgy98_module.c
 
 MODULES += cirrus
 MOD_cirrus_ON := pc98

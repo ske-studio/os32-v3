@@ -5,7 +5,7 @@
     "sys/include/nic_driver_contract.h",
     "sys/include/pci_dev_contract.h",
     "sys/include/pci_bind_contract.h",
-    "sys/dev/net/e82557/lan_module.h"
+    "sys/dev/net/e82557/e82557_module.h"
   ],
   "imports": [
     {
@@ -21,20 +21,20 @@
       "irq": false
     },
     {
-      "symbol": "lan_module_dma_alloc",
-      "source": "sys/dev/net/e82557/lan_module.h",
+      "symbol": "e82557_dma_alloc",
+      "source": "sys/dev/net/e82557/e82557_module.h",
       "context": "normal",
       "irq": false
     },
     {
-      "symbol": "lan_module_dma_free",
-      "source": "sys/dev/net/e82557/lan_module.h",
+      "symbol": "e82557_dma_free",
+      "source": "sys/dev/net/e82557/e82557_module.h",
       "context": "normal",
       "irq": false
     },
     {
-      "symbol": "lan_module_trace",
-      "source": "sys/dev/net/e82557/lan_module.h",
+      "symbol": "e82557_trace",
+      "source": "sys/dev/net/e82557/e82557_module.h",
       "context": "normal",
       "irq": false
     },
@@ -82,7 +82,7 @@
     },
     {
       "symbol": "platform_lan_phy_vendor",
-      "source": "sys/dev/net/e82557/lan_module.h",
+      "source": "sys/dev/net/e82557/e82557_module.h",
       "context": "normal",
       "irq": false
     },

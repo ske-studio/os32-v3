@@ -131,7 +131,7 @@ static void ovw_begin(u8 isr)
     nic.ovw_tx_done = (u8)((isr & (NE2K_ISR_PTX | NE2K_ISR_TXE)) ? 1 : 0);
     wr(NE2K_CR, NE2K_CR_PAGE0 | NE2K_CR_RD2 | NE2K_CR_STP);
     ne2k_imr_sync(0);                           /* 復旧完了まで NIC 割り込みは止める */
-    nic.ovw_tick = tick_count;
+    nic.ovw_tick = ktime_ticks();
     nic.state = NE2K_STATE_OVW_WAIT;
     io_request(IO_SVC_NE2K_BH); /* OVW start */
 }
@@ -143,7 +143,7 @@ static void ovw_continue(struct io_slice *slice)
     u8 next;
     u8 isr;
 
-    if ((u32)(tick_count - nic.ovw_tick) < NE2K_OVW_WAIT_TICKS) return;
+    if ((u32)(ktime_ticks() - nic.ovw_tick) < NE2K_OVW_WAIT_TICKS) return;
 
     if (nic.rxq_count == NE2K_RXQ_SLOTS) {
         nic.rx_backlog = 1;

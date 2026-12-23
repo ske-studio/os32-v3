@@ -216,7 +216,7 @@ struct kdebug kdebug;
 void kprintf(u8 attr, const char *fmt, ...) {}
 void pci_bind_set_reason(u8 reason) {}
 unsigned long inpd(unsigned port) { return 0; }
-int platform_lan_phy_vendor(void) { return 0; }
+int sysconfig_get_int(const char *path, const char *key, int def) { return 0; }
 int pool_dma_alloc(u32 size, u32 align, u32 limit, struct dma_buf *out)
 {
     requests++;
@@ -226,9 +226,9 @@ int pool_dma_alloc(u32 size, u32 align, u32 limit, struct dma_buf *out)
 int pool_dma_free(const struct dma_buf *b) { return dma_pool_state_free(&pool, b->pa); }
 int dma_alloc(u32 size, u32 align, u32 limit, struct dma_buf *out)
 {
-    return lan_module_dma_alloc(size, align, limit, out);
+    return e82557_dma_alloc(size, align, limit, out);
 }
-int dma_free(const struct dma_buf *b) { return lan_module_dma_free(b); }
+int dma_free(const struct dma_buf *b) { return e82557_dma_free(b); }
 int dma_mark_leaked(const struct dma_buf *b)
 {
     return lifetime ? dma_pool_state_mark_leaked(&pool, b->pa) : 0;

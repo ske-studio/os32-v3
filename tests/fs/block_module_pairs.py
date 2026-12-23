@@ -14,7 +14,7 @@ from tools.module_schema import CONSTANTS, POLICIES
 
 OUT = Path("build/out")
 # Previous contracts: CD before physical writes, LAN before NIC S1.
-COMPONENTS = (("cd", 4, 0xD21431F7), ("lan", 9, 0xFB011436))
+COMPONENTS = (("cd", 4, 0xD21431F7), ("e82557", 9, 0xFB011436))
 
 
 def build(config):

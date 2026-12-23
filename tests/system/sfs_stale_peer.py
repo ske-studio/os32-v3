@@ -28,11 +28,11 @@ def build(config):
 def nic_fixture(out):
     code = ""
     # Keep the product name and priority expressions, substituting only device operations.
-    for device, path in [("lgy", "sys/dev/net/ne2000/lgy98.c"),
-                         ("intel", "sys/dev/net/e82557/lan_body.c"),
+    for device, path in [("lgy", "sys/dev/net/ne2000/lgy98_body.c"),
+                         ("intel", "sys/dev/net/e82557/e82557_body.c"),
                          ("gem", "sys/platform/powermac/lan_service.c")]:
         source = Path(path).read_text()
-        if device == "intel":
+        if device in ("intel", "lgy"):
             (name, priority), = re.findall(r"\.name\s*=\s*([^,]+),\s*\.priority\s*=\s*([^,]+),", source)
             args = f"{name}, {priority}"
         else:

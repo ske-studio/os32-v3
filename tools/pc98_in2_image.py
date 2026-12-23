@@ -69,7 +69,7 @@ def main():
             (stage / name).mkdir(parents=True, exist_ok=True)
         (stage / 'etc/system.cfg').write_text('{"GUI":1}\n')
         for path in ['vmkernel.lz4', 'kdebug.bin', 'sqlite.mod', 'fep.mod', 'cd.mod',
-                     'kcg.mod', 'fm.mod', 'opna.mod', 'pcm.mod', 'pcm86.mod', 'v86.mod', 'lan.mod', 'cirrus.mod',
+                     'kcg.mod', 'fm.mod', 'opna.mod', 'pcm.mod', 'pcm86.mod', 'v86.mod', 'e82557.mod', 'lgy98.mod', 'cirrus.mod',
                      'hwdev.mod', 'geforce.mod', 'trident.mod', 'usb.mod']:
             shutil.copy2(tree / 'build/out' / path, stage / 'boot')
         for src, dst in [('userland/shell.bin', 'sys'), ('userland/libos32gui.shlib', 'sys/lib'),

@@ -1,7 +1,8 @@
 #ifdef TICK_PROBE
 #include "sys/kern/time/tick_probe.h"
 #endif
-#include "kernel_tick.h"   /* tick_count */
+#include "ktime_contract.h"
+#include "nic_driver_contract.h"
 /* ======================================================================== */
 /*  NE2000.C — DP8390 (NE2000 互換) ドライバ本体                              */
 /*                                                                          */
@@ -241,7 +242,7 @@ static void ne2k_leave(void)
 /* Defensive boundary for every synchronous hardware wait. */
 static int wait_allowed(void)
 {
-    if (!eflags_if() || kctx_irq_depth != 0) {
+    if (!eflags_if() || nic_host_in_irq()) {
         nic.need_reinit = 1;
         io_request(IO_SVC_NE2K_BH); /* wait guard */
         return 0;

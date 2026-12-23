@@ -16,6 +16,7 @@
 #include "../../dev/char/rtc.h"
 #include "../../dev/video/kcg/kcg.h"
 #include "../../dev/net/ne2000/lgy98.h"
+#include "../../dev/net/e82557/e82557_module.h"
 #include "dev.h"
 #include "dev_name.h"
 #include "path.h"
@@ -228,7 +229,7 @@ static void pc98_boot_nic_legacy(const struct boot_context *ctx)
     (void)ctx;
     /* LAN (LGY-98)。CONFIG_LGY98_BASE=0 (既定) なら何もしない。
      * カード未装着・応答不良でも NIC だけ無効にして起動を続ける。 */
-    lgy98_init();
+    if (!e82557_up()) lgy98_boot();
 
 }
 

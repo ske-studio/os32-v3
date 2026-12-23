@@ -98,7 +98,7 @@ $(R1_OBJ)/build_id.o: $(R1_OUT)/build_id.c
 	$(CC) $(CFLAGS_BASE) -DOS32_R1_FIXTURE -Iinclude -Isys/include -Isys/hal/time -Isys/hal/gfx -Isys/hal/input -Isys/platform/pc98 -Isys/hal/sound -Isys/arch/x86 -c $< -o $@
 
 $(R1_OBJ)/sys/kern/exec/exec.o $(R1_OBJ)/sys/kapi/kapi_generated.o: sys/kapi/kapi_generated.c
-$(R1_OBJ)/sys/dev/net/ne2000/lgy98.o: $(BUILD_OUT)/config/lgy98.flags
+$(R1_OBJ)/sys/dev/net/ne2000/lgy98_module.o: $(BUILD_OUT)/config/lgy98.flags
 $(R1_OBJ)/sys/kapi/kapi_sysinfo.o: $(BUILD_OUT)/config/source-date.flags
 
 endif
@@ -115,7 +115,7 @@ $(KERNEL_OBJ_PREFIX)sys/kern/exec/%.o: private KERNEL_INCLUDES = $(INC_EXEC)
 $(KERNEL_OBJ_PREFIX)sys/kapi/%.o: private KERNEL_INCLUDES = $(INC_KAPI)
 $(KERNEL_OBJ_PREFIX)lib/%.o $(addprefix $(KERNEL_OBJ_PREFIX),sys/kern/kprintf.o sys/kern/kprintf_attr.o sys/kern/kstring.o sys/kern/kstring_c.o): private KERNEL_INCLUDES = $(INC_LIB)
 $(addprefix $(KERNEL_OBJ_PREFIX),sys/dev/video/cirrus/backend_cirrus.o sys/platform/pc98/video/cirrus/cirrus_identify.o sys/dev/video/geforce/backend_geforce.o sys/dev/video/geforce/gf_present.o sys/platform/pc98/video/backend_pc98.o sys/platform/pc98/video/backend_pegc.o sys/platform/pc98/video/pc98_route.o): private KERNEL_INCLUDES = $(INC_GFX)
-CORE_KERNEL_INCLUDES = sys/dev/video/trident/trident_module.o sys/dev/video/trident/resources.o sys/dev/ata/cd_body.o sys/dev/ata/cd_module.o sys/dev/net/e82557/lan_body.o sys/dev/net/e82557/lan_module.o sys/dev/sound/pcm86/pcm86_module.o sys/dev/sound/cs4231/pcm_body.o sys/dev/sound/cs4231/pcm_module.o sys/dev/sound/fm/fm_body.o sys/dev/sound/fm/fm_module.o sys/dev/video/cirrus/cirrus_body.o sys/dev/video/cirrus/cirrus_module.o sys/dev/video/geforce/geforce_body.o sys/dev/video/geforce/geforce_module.o sys/dev/video/geforce/geforce_platform.o sys/dev/video/kcg/kcg_body.o sys/dev/video/kcg/kcg_module.o sys/platform/pc98/input/mouse.o sys/dev/block/loop_dev.o sys/dev/net/ne2000/ne2000.o sys/dev/net/ne2000/lgy98.o sys/dev/block/fdc.o sys/fs/serialfs/sfs_session_fg.o lib/sqlite3/os32_sqlite_test.o
+CORE_KERNEL_INCLUDES = sys/dev/video/trident/trident_module.o sys/dev/video/trident/resources.o sys/dev/ata/cd_body.o sys/dev/ata/cd_module.o sys/dev/net/e82557/e82557_body.o sys/dev/net/e82557/e82557_module.o sys/dev/sound/pcm86/pcm86_module.o sys/dev/sound/cs4231/pcm_body.o sys/dev/sound/cs4231/pcm_module.o sys/dev/sound/fm/fm_body.o sys/dev/sound/fm/fm_module.o sys/dev/video/cirrus/cirrus_body.o sys/dev/video/cirrus/cirrus_module.o sys/dev/video/geforce/geforce_body.o sys/dev/video/geforce/geforce_module.o sys/dev/video/geforce/geforce_platform.o sys/dev/video/kcg/kcg_body.o sys/dev/video/kcg/kcg_module.o sys/platform/pc98/input/mouse.o sys/dev/block/loop_dev.o sys/dev/net/ne2000/lgy98_module.o sys/dev/block/fdc.o sys/fs/serialfs/sfs_session_fg.o lib/sqlite3/os32_sqlite_test.o
 $(addprefix $(KERNEL_OBJ_PREFIX),$(CORE_KERNEL_INCLUDES)): private KERNEL_INCLUDES = $(INC_KERNEL)
 
 $(R1_OBJ)/lib/corejson/core_json.o $(KERNEL_OBJ_PREFIX)lib/corejson/core_json.o: private CFLAGS_BASE += -DNDEBUG
@@ -130,7 +130,7 @@ $(KERNEL_OBJ_PREFIX)arch/x86/kernel/ring3_ls_shim.o: sys/arch/x86/kernel/ring3_l
 
 $(addprefix $(KERNEL_OBJ_PREFIX),sys/kern/exec/ring3_ls.o sys/kern/exec/exec.o): sys/kern/exec/ring3_ls.h
 $(addprefix $(KERNEL_OBJ_PREFIX),$(filter sys/kern/exec/%.o sys/kapi/%.o,$(C_KERNEL:.c=.o))): sys/kapi/kapi_generated.c
-$(KERNEL_OBJ_PREFIX)sys/dev/net/ne2000/lgy98.o: $(BUILD_OUT)/config/lgy98.flags
+$(KERNEL_OBJ_PREFIX)sys/dev/net/ne2000/lgy98_module.o: $(BUILD_OUT)/config/lgy98.flags
 $(KERNEL_OBJ_PREFIX)sys/kapi/kapi_sysinfo.o: $(BUILD_OUT)/config/source-date.flags
 $(KERNEL_OBJ_PREFIX)sys/fs/fat/fatfs/ff.o: sys/fs/fat/fatfs/ffconf.h sys/fs/fat/fatfs/string.h
 $(KERNEL_OBJ_PREFIX)sys/dev/block/fat_diskio.o: sys/fs/fat/fatfs/ff.h sys/fs/fat/fatfs/diskio.h

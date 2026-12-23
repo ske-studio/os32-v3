@@ -170,15 +170,15 @@ COMPONENTS = (
 
     # 82557 adapter and driver.
     dict(
-        name='LAN', path='/boot/lan.mod',
+        name='E82557', path='/boot/e82557.mod',
         dependencies=(), required=False,
         module_id=9, phase=CONSTANTS['PHASE_POST_ROOT'],
         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
         stop_allowed=0, positional_imports=0, ops_version=7, ops_slots=1,
         image_max=65536, mem_max=65536,
         reloc_max=2048, export_max=1, load_span_max=81920,
-        init_symbol='lan_module_init', imports_symbol='lan_import_slots',
-        ops_symbol='lan_module_ops', ops_names=('initialize',),
+        init_symbol='e82557_module_init', imports_symbol='e82557_import_slots',
+        ops_symbol='e82557_module_ops', ops_names=('initialize',),
     ),
 
     # T5c-5b: HAL/board/chip body; permanent windows and identify stay core.

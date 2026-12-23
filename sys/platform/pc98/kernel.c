@@ -75,7 +75,7 @@
 #include "../../hal/sound/snd2_int.h"
 #include "../../dev/sound/pcm86/pcm86_module.h"
 #include "../../dev/sound/cs4231/pcm_module.h"
-#include "../../dev/net/e82557/lan_module.h"
+#include "../../dev/net/e82557/e82557_module.h"
 #include "../../dev/video/cirrus/cirrus_module.h"
 #include "../../dev/video/geforce/geforce_module.h"
 #include "../../dev/video/trident/trident_module.h"

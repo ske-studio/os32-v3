@@ -1,5 +1,7 @@
 /* LAN_BULK_DESIGN H3: staged RX handoff on an expired shared slice. */
 #include "sys/net/rx_work.h"
+#include "tick.h"
+#include "tick_order.h"
 /* DP8390D register model for the shared IRQ and cooperative receive pass. */
 #include "sys/dev/net/ne2000/ne2000.c"
 
@@ -77,32 +79,23 @@ static int init_model(const struct ne2k_config *cfg)
 #include "sys/dev/net/ne2000/lgy98.c"
 #undef ne2k_init
 
-static int registered, published, register_rc, start_rc, timer_registered;
+static int registered, unregistered_bh, register_rc, timer_registered;
 #include "sys/dev/net/ne2000/nic_lgy98.c"
-int np2_detect(void) { return 0; }
+int nic_host_in_irq(void) { return kctx_irq_depth != 0; }
+u32 ktime_ticks(void) { return tick_count; }
+int io_unregister(u32 id) { unregistered_bh = id == IO_SVC_NE2K_BH; return 0; }
 int tick_register(unsigned int slot, tick_fn fn)
 {
     if (slot == PC98_TICK_NE2K) timer_registered++;
     return 0;
 }
 int io_register(const struct io_desc *desc) { return 0; }
-int irq_register(unsigned int irq, irq_handler_fn fn, void *arg, unsigned int flags)
+int nic_host_irq_register(struct nic_slot *host, unsigned irq, irq_handler_fn fn, unsigned flags)
 {
     if (nic.imr_written || fn != ne2k_irq_shared || flags != IRQ_F_SHARED) return -1;
     registered = !register_rc;
     return register_rc;
 }
-int irq_unregister(unsigned int irq, irq_handler_fn fn, void *arg)
-{
-    registered = 0;
-    return 0;
-}
-int net_adapter_register_named(const char *name, unsigned priority, const struct NetAdapter *ops, enum NetRxState (*rx_state)(void))
-{
-    published++;
-    return registered && nic.imr_written ? 0 : -1;
-}
-int net_start(const char *name, const u8 peer[6]) { return start_rc; }
 void kprintf(u8 attr, const char *fmt, ...) {}
 
 static int credit_matches(u8 ram_pages, unsigned int queued, unsigned int pages)
@@ -134,14 +127,12 @@ int exercise(void)
     ne2k_init(&probe);
     if (timer_registered) return 10;
     nic.cfg.reg_base = 0;
+    const struct Lgy98Where where = {LGY98_BASE_LOW, 5, 0, 0};
     register_rc = -1;
-    if (!lgy98_attach(LGY98_BASE_LOW, 5, 0) || published || nic.state != NE2K_STATE_STOPPED)
+    if (lgy98_attach(NULL, &where) != NIC_NONE || !unregistered_bh || nic.state != NE2K_STATE_STOPPED)
         return 1;
     register_rc = 0;
-    start_rc = -1;
-    if (!lgy98_attach(LGY98_BASE_LOW, 5, 0) || registered || nic.imr_written) return 2;
-    start_rc = OS32_ERR_BUSY;
-    if (lgy98_attach(LGY98_BASE_LOW, 5, 0) || !registered) return 2;
+    if (lgy98_attach(NULL, &where) != NIC_UP || !registered || !nic.imr_written) return 2;
     nic.rx_start = 0x46;
     nic.rx_stop = 0x80;
     nic.rx_next = 0x47;

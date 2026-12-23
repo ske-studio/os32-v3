@@ -945,15 +945,15 @@
   },
   {
     "from": "drivers/net/e82557/lan_body.c",
-    "to": "sys/dev/net/e82557/lan_body.c"
+    "to": "sys/dev/net/e82557/e82557_body.c"
   },
   {
     "from": "drivers/net/e82557/lan_module.c",
-    "to": "sys/dev/net/e82557/lan_module.c"
+    "to": "sys/dev/net/e82557/e82557_module.c"
   },
   {
     "from": "drivers/net/e82557/lan_module.h",
-    "to": "sys/dev/net/e82557/lan_module.h"
+    "to": "sys/dev/net/e82557/e82557_module.h"
   },
   {
     "from": "drivers/net/e82557/nic_e82557.c",
@@ -5522,10 +5522,6 @@
   {
     "from": "platform/pc98/kernel_shell_fdd.inc",
     "to": "sys/platform/pc98/kernel_shell_fdd.inc"
-  },
-  {
-    "from": "platform/pc98/lan_match.c",
-    "to": "sys/platform/pc98/lan_match.c"
   },
   {
     "from": "platform/pc98/legacy/guest.c",
