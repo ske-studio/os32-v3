@@ -1,7 +1,6 @@
 #include "sys/dev/usb/usb_internal.h"
 #include "sys/hal/input/in2_int.h"
-
-extern const struct usb_class hid_pad_class;
+#include "usb_driver_contract.h"
 
 /* USB HID 1.11 §6.2.2 に沿う F310 D 形の自作例。実物ではない。 */
 static u8 gamepad[] = {
@@ -115,7 +114,8 @@ static int exercise(u8 app, u8 *desc, int length, int rev)
     struct usb_dev d = { .hc = &hc, .cfg = cfg, .cfg_len = sizeof(cfg),
                          .ddesc = { [8] = 0x34,0x12,0x78,0x56,rev,1 } };
     struct usb_iface f = { .app = app };
-    const struct usb_class *c = &hid_pad_class;
+    const struct usb_class *c = 0;
+    if (hidpad_module_init(&c) || c != &hid_pad_class) return 23;
     if (!c->match(&d, &f) || c->attach(&d, &f) != -USB_E_BUSY || !req.buf) return 1;
     kmemcpy(req.buf->va, desc, length);
     req.actual = length;

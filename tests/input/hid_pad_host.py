@@ -20,7 +20,7 @@ def verify(config):
                         "-I.", "-Isys/include", "-Isys/kern", "-Isdk/include/os32",
                         "-Isys/arch/x86", "sys/kern/kstring_c.c", fixture / "entry.S",
                         fixture / "hid_pad.c", usb / "hid_pad.c", usb / "hid_report.c",
-                        usb / "pad2_map.c", "-o", exe], check=True)
+                        usb / "hidpad_body.c", usb / "pad2_map.c", "-o", exe], check=True)
         rc = subprocess.run(["qemu-i386", exe]).returncode
         if rc == 20:
             raise Failure("hat neutral")

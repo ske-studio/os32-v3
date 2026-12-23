@@ -9,9 +9,10 @@ mod_gen = $(addprefix $(mn)_,imports.h imports.json import_slots.c import_stubs.
 mod_objs = $(addprefix $(mo)/,$(addsuffix .o,$(basename $(notdir $(MOD_$(1)_SRCS))))) $(mn)_import_slots.o $(mn)_import_stubs.o
 mod_deps = $(mod_gen) $(MOD_STAMP) sys/conf/modules.mk build/module.mk
 mod_on = $(and $(filter $(PLATFORM),$(MOD_$(1)_ON)),$(if $(strip $(foreach f,$(MOD_$(1)_NEED),$(if $(filter 1,$(FEATURE_$(f))),,x))),,1))
+mod_asflags = $(CFLAGS_MACHINE) -Wa,-I$(@D)
 define mod_cc      # $(1) 名前、$(2) ソース。endef の前の空行は要る (foreach が規則をつなぐ)
 $(mo)/$(basename $(notdir $(2))).o: $(2) $(mod_deps)
-	$$(CC) $$(call MOD_CFLAGS,$$(MOD_$(1)_CFLAGS)) $$(call module_inc,$$(@D)) -c $$< -o $$@
+	$$(CC) $(if $(filter %.S,$(2)),$$(mod_asflags),$$(call MOD_CFLAGS,$$(MOD_$(1)_CFLAGS)) $$(call module_inc,$$(@D))) -c $$< -o $$@
 
 endef
 define mod_pack    # $(1) 名前、$(2) 出力の置き場
@@ -41,5 +42,11 @@ MOD_OWN_IMPORT_PROVIDER += $(mn)_import_stubs.S|$(mn)_imports.json
 -include $(patsubst %.o,%.d,$(mod_objs) $(mn)_provider_types.o $(mn)_kexports.o) $(wildcard $(mn)_imports.d)
 endef
 $(foreach m,$(MODULES),$(if $(call mod_on,$(m)),$(eval MOD_BUILT += $(m))$(if $(MOD_$(m)_MK),$(eval include $(MOD_$(m)_MK)),$(eval $(call mod_rule,$(m))))))
+ifneq ($(filter hidpad,$(MOD_BUILT)),)
+$(MOD_OUT)/hidpad/padmap.bin: assets/padmap/devices.txt tools/gen_padmap.py
+	@mkdir -p $(@D)
+	python3 -B tools/gen_padmap.py $< $@
+$(MOD_OUT)/hidpad/pad2_table.o: $(MOD_OUT)/hidpad/padmap.bin
+endif
 # Bind library prerequisites after the target has defined its archives.
 mod_libs_deps = $(foreach m,$(MOD_BUILT),$(if $(MOD_$(m)_MK),,$(if $(value MOD_$(m)_LIBS),$(if $(strip $(MOD_$(m)_LIBS)),$(eval $(MOD_OUT)/$(m)/$(m).elf: $(filter %.o %.a,$(MOD_$(m)_LIBS))),$(error MOD_$(m)_LIBS expands to nothing)))))

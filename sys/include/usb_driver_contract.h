@@ -41,4 +41,5 @@ int ohci_module_init(struct usb_hcd *out);
 int usbkbd_module_init(const struct usb_class **out);
 int usbmouse_module_init(const struct usb_class **out);
 int xgip_module_init(const struct usb_class **out);
+int hidpad_module_init(const struct usb_class **out);
 #endif

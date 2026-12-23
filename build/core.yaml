@@ -120,6 +120,9 @@ filesystem:
     - host: build/out/xgip.mod
       guest: /boot/xgip.mod
       tags: [programs]
+    - host: build/out/hidpad.mod
+      guest: /boot/hidpad.mod
+      tags: [programs]
     - host: build/out/usbmouse.mod
       guest: /boot/usbmouse.mod
       tags: [programs]
