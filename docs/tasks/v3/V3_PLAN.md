@@ -40,6 +40,7 @@
 | [PORT_CANDIDATES.md](PORT_CANDIDATES.md) | 既存ソフトウェアの移植 (P9、難度の低いものから、ZSNES を含む) | gfx2・SND2・INPUT_HAL。外部 apps/game は H-7 |
 | [PCM の合成器](TASK_SYNTH_OPNA.md) | ソフト OPNA (fmgen の移植、ユーザー決定 2026-11-04。条件は出所と著作権の明記・改変の明示・`fmgen_readme.txt` の添付、fmgen 由来の部分は自分の条件を保つ) | 実装済み。残りは両機種の実音源での確認 (持越し台帳 SYNTH-*) |
 | FM 音源の効果音 (GUI の操作音・起動音) | FM 音源で鳴らす。PCM だけの機械では fmgen で作った PCM を使い、その PCM はユーザーが任意で実行した時に作る (ユーザー決定 2026-11-04) | 目的は GUI の操作音と起動音、曲に重ねる物ではない (ユーザー 2026-12-24「操作音や起動音」、DECISIONS U114)。設計は確定、実装中: [GUI_SE_DESIGN](../../decisions/sound/GUI_SE_DESIGN.md) (段 E1〜E4、U115)。PowerMac は AV_HAL 段 5 の後 |
+| ext2 の大きいファイルの `rm` を速くする | 64 MiB の `rm` が実機 Ra266 で 59.8 秒。1 ブロックごとに bitmap を読み書きしている | 設計は確定 (U115): [EXT2_FREE_RUN](../../decisions/fs/EXT2_FREE_RUN_DESIGN.md)。両機種に効く |
 
 PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求をホストへ、5-3 EMS をネットワークへ) は**柱に入れていない** — 草案 §1-6 の振り分け (5-1 は v3 では捨てる、5-2 は 5-5 で置き換え (実機に無いプリンタを DOS に見せる部分だけ v3 後半の候補)、5-3 は v4 か保留) によるもので、**ユーザーの明示の決定ではない**。取り上げるときはユーザーに判断を仰ぐ。
 
