@@ -29,7 +29,7 @@
 | 24 S_WANT | 読み: ゲスト→ホスト / 書き: ホスト→ゲスト | bit0 RESTART (ack から出し直せ) | 0 | 次に欲しい位置 | grant u32 @0 (位置の絶対値、排他) |
 - hdr.rid = 流れの番号 (≠0、S_OPEN のたびに +1)。kind: 1 = ファイルを読む、2 = 像を読む (名前は別名)、3 = ファイルに書く (無ければ作る。今と同じ)。
 - **単位**: size は常にバイト。位置 (seq・ack・grant) はファイルがバイト、像が 512 B のセクタ (DATA 1 枚 = 2 セクタ、像の size は 512 の倍数)。
-- **終わり**: end = OPENED の size (像は size>>9)。0 B のファイル・始める位置 ≥ end は S_OPENED だけで終わり (DATA なし)。1024 の倍数でも短い DATA は来ない。1024 未満の DATA が end の手前で来た時だけ (開いた後に縮んだ)、end = seq + 長さ。
+- **終わり**: end = OPENED の size (像は size>>9)。0 B のファイル・始める位置 ≥ end は S_OPENED だけで終わり (DATA なし)。1024 の倍数でも短い DATA は来ない。1024 未満の DATA が end の手前で来た時だけ (開いた後に縮んだ)、end = seq + 長さ。 読んでいる途中の縮みと、その短い DATA の欠けが重なった時は HOSTDOWN になり、次の操作から戻る (手当てはしない)。
 ```c
 /* sys/net/bulk_wire.h (全部書き直し、約 30 行) */
 enum { LINK_OP_S_OPEN = 21, LINK_OP_S_OPENED, LINK_OP_S_DATA, LINK_OP_S_WANT };
