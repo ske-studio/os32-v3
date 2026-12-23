@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-23)** — 開いている行は 126。実機 Ra266 に入っている版は main 6d4f968 (2026-12-23)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-23)** — 開いている行は 125。実機 Ra266 に入っている版は main 6d4f968 (2026-12-23)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -21,7 +21,7 @@
 | (iv-b) pc98emu — NP21/W | 29: NOFPU-1・NOFPU-EMU-REST・IMGVIEW-REMOTE-CLOSE・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・T5A2-GUEST・H-7・SYNTH-IL・GUI-TERM-LIVE-FONT・FEP-MISSING-STATUS・SND2-OPNA-EXIT・SND-WSS-TICK-PROBE-SIZE・GFX2-W0-DIRECT-GUEST・GFX2-K0B-STOP-KILL・SURFACE-BUNDLE-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・SHELL-BS-UTF8・T3AB-R1・LZSS-1・PRIO-1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2・WM-DRAG-START-1 |
 | (iv-c) pc98emu — QEMU の PowerMac | 5: PPC-IN2PROB-CUI・HSYNC-SAMESIZE・KAPI-V89-PPC・PPC-USB-LAN・PPC-USB-LAN-RELEASE-DUP |
 | v3 の最終段 — 搭載メモリ量と構成ごと | 2: H-4・GFX-MODES-C480 |
-| 装置・像・道具が揃うのを待つ | 14: N11-DBDMA・PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-BOOT-RH・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・PPC-GUI-TERM-SH-1・H-5・GFX2-FLIP-PUBLIC |
+| 装置・像・道具が揃うのを待つ | 13: PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-BOOT-RH・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・PPC-GUI-TERM-SH-1・H-5・GFX2-FLIP-PUBLIC |
 | その段の前に片付ける | 6: GUI-DIRECT-APPS・PC98-FD-RAMROOT・LAN-BULK-OLD-FD・UTILS-UUDECODE・DF-NOSPC-REST・GF-PLL-TOL |
 | 揺れ・検査と道具の側 | 25: PPC-P3OVF-QEMU・PPC-USB-LANQ-DEADLINE・PPC-HWB-CMD-DEADLINE・PPC-ATA-GUEST-DEADLINE・PPC-BOOT-RETRY・FLAKY-PPC-SNDL-EXEC-1・FLAKY-B04-LIFETIME-PPC-MUT-1・FLAKY-PPC-LINK-SESSION-PAR・CI-EARLY-PPC-WEEKLY・CI-WAIT-PPC20・VERIFIED-SYMBOLS-DISK・HEADER-CHECK-NAMES・GSHELL-HOST-TEST・GFX2-D12-FIXTURE-MODEL・GFX2-K1C-P3・GF2-B4-ORACLE・PPC-BUILD-ROOT-ISO・REPRO-1・X-20・SPLASH-PROBE-1・CI-DROP-TRIBURST-1・CI-DROP-CDREAD-1・CI-DROP-GFINIT-1・CI-DROP-GF5-1・FLAKY-GUI-TERM-OPEN |
 
@@ -192,7 +192,6 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/bin/term.bin`)・mem_stat・`
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
-| N11-DBDMA | 音の DBDMA の割り込み配送を実機で確かめる ([割り込み設計](../decisions/ppc/PPC_IRQ_DESIGN.md) §6) | QEMU に davbus が無い | 音の DBDMA を割り込みに載せる段で PowerMac3,3 で確認する |
 | PPC-7450-IDLE-SPIN | PowerMac の 7450 は CUI の空のプロンプトで CPU が空回りする (QEMU で約 101%、7455 は nap で約 19%)。7450 は NAP=0 を正式とする (sys/arch/ppc/kernel_cpu.c の ppc_cpu_power_init、機種設定 nap7450 の既定 0) | QuickSilver (7450) で観測した固まり。MPC7450CE の Erratum 39 (rev ≤2.1、L3E=1) か 49 (rev 2.3) と見られる。機体の rev は未採取。今の G4 は 7400 で確かめられず、QEMU はエラッタを模さない。sys_halt は共通の idle_wait_step を通る (wt/int-ppc-idle 927c748) | PowerPC の PM: 745x の実機が手に入った時に PVR の rev と L3CR を採り、エラッタの回避を足して nap を許せるかを決める |
 | PPC-745X-NAP-ERRATA | 7450・7455 の nap の手順に、Erratum 57 (nap の前に MSSCR0 の L2PFE を 0 にし dcbf してから入り、戻りで戻す) と dssall を足す | 手本は xnu の machine_routines_asm.s と MPC7450CE (Linux は GPL で写さない)。今の G4 (7400) と QEMU では効き目を確かめられない | PowerPC の PM: 745x の実機が手に入った時に設計する |
 | PPC-BOOT-RH | ppc-boot の像 (boot.c) の実機確認の残り: ch-a の open と非ページ境界の `map` (窓 0x20) | G4 の 2026-11-13 の受入は kboot の像で ELF の受理・screen の OF 行・0x20000 の非衝突まで確かめた ([TASK_PPC_REALHW](ppc/TASK_PPC_REALHW.md) §2)。QuickSilver の ESCC は筐体の外に出ておらず観測路が無い | ESCC を観測できる機械か配線ができた時 |

@@ -145,7 +145,7 @@ void pm_mpic_external(struct ppc_frame *frame)
 |---|---|---|
 | OHCI | **載せる (N11-3)** | PC-98 と同じ形。OHCI は `OHCI_WATCH` の 4 要因だけを許し (`ohci_init.c の ohci_start`)、ISR が status に書き戻すので線は下がる |
 | GEM (LAN) | **載せる (N11-4)** | PC-98 の 82557 と同じ形。`GEM_STATUS` を読むと消えるのは bit 0〜6 だけ (O `sys/dev/ic/gemreg.h:45-58`)。中身は GEM の部品化の設計で書く。口は §7 の 2 本と `pm_irq_pci`・`pm_mpic_line_add` で足りる |
-| 音 (DBDMA) | 台帳に 1 行 | QEMU に davbus が無く実機 3,3 でしか確かめられない。macio の子は map でなく `interrupts` 直書きで、解きも別 |
+| 音 (DBDMA) | 後の段 (実機で音が鳴った後) | QEMU に davbus が無く実機 3,3 でしか確かめられない。macio の子は map でなく `interrupts` 直書きで、解きも別 |
 | IDE/ATAPI | **載せない** | PC-98 も割り込みを使わない (`irq_register` の使い手に `sys/dev/ata` は無い)。同じ形 = 見回り |
 | ESCC | **載せない** | PowerMac の ESCC は起動ログと前景の受信。PC-98 の IRQ4 は RS-232C の KAPI の受信で役目が違う |
 
