@@ -23,7 +23,7 @@ KernelAPI *kapi;
 static int ls_phase, after_verify, request, reads, closes, printed, keys;
 static u8 buffer[IO_BUF_SIZE];
 static struct hwb_program program;
-static int alias_probe, same_message;
+static int alias_probe;
 static int mask, script_read, samples, residual;
 static u32 tick;
 int start_input(void);
@@ -120,7 +120,6 @@ static void print(u8 attr, const char *fmt, ...)
         diagnostic[used] = 0;
         __builtin_va_end(args);
     }
-    if (str_eq(fmt, "%s: '%s' and '%s' are the same file\n")) ++same_message;
     if (str_eq(fmt, "%s  ")) ++items;
     if (mask && hw_session.stopped) residual |= request;
 }
@@ -222,16 +221,22 @@ int probe(void)
     api.get_tick = get_tick;
     api.sys_ls = root_list;
     api.sys_mkdir = make_copy;
-    if (do_copy_recursive("/", "/copy") || printed != 1) return 49;
+    used = diagnostic[0] = 0;
+    if (do_copy_recursive("/", "/copy") ||
+        !str_eq(diagnostic, "cp -r: skipping mount point '/host'\n")) return 49;
     printed = 0;
     api.sys_ls = wrap_sys_ls;
     mount_listing();
     mount_other_listings();
     alias_probe = 1;
     char *alias[] = {"cp", "/fat/A.TXT", "/fat/a.txt"};
-    if (sh_run_builtin(cmd_cp, 3, alias) != SH_STATUS_ERROR || same_message != 1) return 17;
+    used = diagnostic[0] = 0;
+    if (sh_run_builtin(cmd_cp, 3, alias) != SH_STATUS_ERROR ||
+        !str_eq(diagnostic, "cp: '/fat/A.TXT' and '/fat/a.txt' are the same file\n")) return 17;
     alias[0] = "mv";
-    if (sh_run_builtin(cmd_mv, 3, alias) != SH_STATUS_ERROR || same_message != 2) return 18;
+    used = diagnostic[0] = 0;
+    if (sh_run_builtin(cmd_mv, 3, alias) != SH_STATUS_ERROR ||
+        !str_eq(diagnostic, "mv: '/fat/A.TXT' and '/fat/a.txt' are the same file\n")) return 18;
     alias_probe = 0;
     for (int i = 0; i < 4; ++i) {
         expected_cleanup_path = i == 2 ? "/host/dest" : "dest";

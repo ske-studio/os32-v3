@@ -1,4 +1,5 @@
 #include "cmd_fs_shared.h"
+#include "msg_sh.h"
 #include "cmd_output.h"
 #include "shell.h"
 #include "config.h"
@@ -17,14 +18,12 @@ static int cmd_mount(int argc, char **argv)
     /* SerialFS は `sfs run` のセッションの中だけで付く。単独のマウントは
      * FS の口が断るので、理由を先に言う。 */
     if (strcmp(argv[3], "serialfs") == 0) {
-        g_api->kprintf(ATTR_RED, "%s",
-                       "mount: serialfs is mounted only by 'sfs run' "
-                       "(from rshell_serial.py --serve-host)\n");
+        sh_msg(ATTR_RED, M_MOUNT_SERIAL);
         return SH_STATUS_USAGE;
     }
     ret = g_api->sys_mount(argv[1], argv[2], argv[3]);
     if (ret != 0) {
-        g_api->kprintf(ATTR_RED, "mount: failed %d\n", ret);
+        sh_msg(ATTR_RED, M_MOUNT_FAILED, ret);
         return SH_STATUS_ERROR;
     }
     return 0;
@@ -37,7 +36,7 @@ static int cmd_umount(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
     if (!g_api->sys_is_mounted(argv[1])) {
-        g_api->kprintf(ATTR_RED, "umount: %s: not mounted\n", argv[1]);
+        sh_msg(ATTR_RED, M_UMOUNT_MISSING, argv[1]);
         return SH_STATUS_ERROR;
     }
     int rc = g_api->sys_umount_checked(argv[1]);
@@ -103,22 +102,22 @@ static int cmd_exec(int argc, char **argv)
 
     switch (kind) {
     case EXEC_KIND_EXITED:
-        g_api->kprintf(ATTR_GREEN, "exec: exited with %d\n", code);
+        sh_msg(ATTR_GREEN, M_EXEC_EXIT, code);
         break;
     case EXEC_KIND_FAULT:
-        g_api->kprintf(ATTR_RED, "%s", "exec: crashed\n");
+        sh_msg(ATTR_RED, M_EXEC_CRASH);
         break;
     case EXEC_KIND_ABORTED:
-        g_api->kprintf(ATTR_RED, "%s", "exec: aborted\n");
+        sh_msg(ATTR_RED, M_EXEC_ABORT);
         break;
     case EXEC_KIND_NOT_FOUND:
-        g_api->kprintf(ATTR_RED, "%s", "exec: file not found\n");
+        sh_msg(ATTR_RED, M_EXEC_MISSING);
         break;
     case EXEC_KIND_INVALID:
-        g_api->kprintf(ATTR_RED, "%s", "exec: invalid executable\n");
+        sh_msg(ATTR_RED, M_EXEC_INVALID);
         break;
     default:
-        g_api->kprintf(ATTR_RED, "%s", "exec: general error\n");
+        sh_msg(ATTR_RED, M_EXEC_ERROR);
         break;
     }
     return sh_status_from_kind(kind, code);
@@ -159,10 +158,10 @@ static int cmd_losetup(int argc, char **argv)
         slot = atoi(argv[2]);
         g_api->loop_detach(slot);
         if (g_api->loop_status(slot, &total, &bps)) {
-            g_api->kprintf(ATTR_RED, "losetup: lo%d is busy\n", slot);
+            sh_msg(ATTR_RED, M_LOOP_BUSY, slot);
             return SH_STATUS_ERROR;
         }
-        g_api->kprintf(ATTR_GREEN, "losetup: lo%d detached\n", slot);
+        sh_msg(ATTR_GREEN, M_LOOP_DETACH, slot);
         return 0;
     }
 
@@ -203,23 +202,22 @@ static int cmd_losetup(int argc, char **argv)
     ret  = g_api->loop_attach(argv[1], slot);
     switch (ret) {
     case 0:
-        g_api->kprintf(ATTR_GREEN, "losetup: lo%d attached: %s\n",
-                       slot, argv[1]);
+        sh_msg(ATTR_GREEN, M_LOOP_ATTACH, slot, argv[1]);
         break;
     case -1:
-        g_api->kprintf(ATTR_RED, "losetup: invalid path or slot\n");
+        sh_msg(ATTR_RED, M_LOOP_INVALID);
         return SH_STATUS_ERROR;
     case -2:
-        g_api->kprintf(ATTR_RED, "losetup: unsupported format\n");
+        sh_msg(ATTR_RED, M_LOOP_FORMAT);
         return SH_STATUS_ERROR;
     case -3:
-        g_api->kprintf(ATTR_RED, "losetup: slot %d or image already in use\n", slot);
+        sh_msg(ATTR_RED, M_LOOP_USED, slot);
         return SH_STATUS_ERROR;
     case -4:
-        g_api->kprintf(ATTR_RED, "losetup: I/O error\n");
+        sh_msg(ATTR_RED, M_LOOP_IO);
         return SH_STATUS_ERROR;
     default:
-        g_api->kprintf(ATTR_RED, "losetup: error %d\n", ret);
+        sh_msg(ATTR_RED, M_LOOP_ERROR, ret);
         return SH_STATUS_ERROR;
     }
     return 0;
@@ -281,7 +279,7 @@ static int cmd_dd(int argc, char **argv)
         }
         if (slot >= 0) {
             if (!g_api->loop_status(slot, &dummy_total, &dummy_bps)) {
-                g_api->kprintf(ATTR_RED, "dd: lo%d not attached\n", slot);
+                sh_msg(ATTR_RED, M_DD_DETACHED, slot);
                 return SH_STATUS_ERROR;
             }
             bps = (u32)dummy_bps;
@@ -301,18 +299,17 @@ static int cmd_dd(int argc, char **argv)
     }
 
     if (count <= 0) {
-        g_api->kprintf(ATTR_RED, "dd: count must be >= 1\n");
+        sh_msg(ATTR_RED, M_DD_COUNT);
         return SH_STATUS_USAGE;
     }
     if (dummy_total > 0 && (u32)(lba + count) > dummy_total) {
-        g_api->kprintf(ATTR_RED, "dd: lba+count exceeds total (%u)\n",
-                       dummy_total);
+        sh_msg(ATTR_RED, M_DD_LIMIT, (unsigned)dummy_total);
         return SH_STATUS_USAGE;
     }
 
     buf = g_api->mem_alloc(bps);
     if (!buf) {
-        g_api->kprintf(ATTR_RED, "dd: alloc failed\n");
+        sh_msg(ATTR_RED, M_DD_ALLOC);
         return SH_STATUS_ERROR;
     }
 
@@ -320,8 +317,7 @@ static int cmd_dd(int argc, char **argv)
         u32 total_bytes = 0;
         int fd = g_api->sys_open(out_path, 0x0301);
         if (fd < 0) {
-            g_api->kprintf(ATTR_RED, "dd: cannot create %s (err=%d)\n",
-                           out_path, fd);
+            sh_msg(ATTR_RED, M_DD_CREATE, out_path, fd);
             g_api->mem_free(buf);
             return SH_STATUS_ERROR;
         }
@@ -333,8 +329,7 @@ static int cmd_dd(int argc, char **argv)
             }
             if (g_api->dev_blk_read(dev_name, (u32)(lba + i), 1, buf) != 0) {
                 if (!noerr) {
-                    g_api->kprintf(ATTR_RED, "dd: read error at lba=%d\n",
-                                   lba + i);
+                    sh_msg(ATTR_RED, M_DD_READ, lba + i);
                     g_api->sys_close(fd);
                     g_api->mem_free(buf);
                     return SH_STATUS_ERROR;
@@ -347,9 +342,7 @@ static int cmd_dd(int argc, char **argv)
             {
                 int w = g_api->sys_write(fd, buf, bps);
                 if (w < 0 || (u32)w != bps) {
-                    g_api->kprintf(ATTR_RED,
-                        "dd: write failed at sector %d (wrote %u bytes)\n",
-                        lba + i, total_bytes);
+                    sh_msg(ATTR_RED, M_DD_WRITE, lba + i, (unsigned)total_bytes);
                     g_api->sys_close(fd);
                     g_api->mem_free(buf);
                     return SH_STATUS_ERROR;
@@ -359,12 +352,9 @@ static int cmd_dd(int argc, char **argv)
         }
         g_api->sys_close(fd);
         if (err_count > 0)
-            g_api->kprintf(ATTR_YELLOW,
-                "dd: wrote %u bytes -> %s (%d errors skipped)\n",
-                total_bytes, out_path, err_count);
+            sh_msg(ATTR_YELLOW, M_DD_SKIPPED, (unsigned)total_bytes, out_path, err_count);
         else
-            g_api->kprintf(ATTR_GREEN, "dd: wrote %u bytes -> %s\n",
-                           total_bytes, out_path);
+            sh_msg(ATTR_GREEN, M_DD_WROTE, (unsigned)total_bytes, out_path);
     } else {
         u32 global_off = 0;
         for (i = 0; i < count; i++) {
@@ -372,8 +362,7 @@ static int cmd_dd(int argc, char **argv)
             u32 off;
             if (g_api->dev_blk_read(dev_name, (u32)(lba + i), 1, buf) != 0) {
                 if (!noerr) {
-                    g_api->kprintf(ATTR_RED, "dd: read error at lba=%d\n",
-                                   lba + i);
+                    sh_msg(ATTR_RED, M_DD_READ, lba + i);
                     g_api->mem_free(buf);
                     return SH_STATUS_ERROR;
                 }
@@ -405,13 +394,10 @@ static int cmd_dd(int argc, char **argv)
             global_off += bps;
         }
         if (err_count > 0)
-            g_api->kprintf(ATTR_YELLOW,
-                "dd: %u bytes from %s lba=%d count=%d (%d errors)\n",
-                global_off, dev_name, lba, count, err_count);
+            sh_msg(ATTR_YELLOW, M_DD_ERRORS,
+                   (unsigned)global_off, dev_name, lba, count, err_count);
         else
-            g_api->kprintf(ATTR_GREEN,
-                "dd: %u bytes from %s lba=%d count=%d\n",
-                global_off, dev_name, lba, count);
+            sh_msg(ATTR_GREEN, M_DD_BYTES, (unsigned)global_off, dev_name, lba, count);
     }
 
     g_api->mem_free(buf);
@@ -420,12 +406,12 @@ static int cmd_dd(int argc, char **argv)
 
 
 static const ShellCmd mnt_cmds[] = {
-    { "mount",     cmd_mount,     "PREFIX DEV FS",                    "Mount a filesystem" },
-    { "umount",    cmd_umount,    "PREFIX",                           "Unmount a filesystem" },
-    { "sync",      cmd_sync,      "",                                 "Sync file buffers to disk" },
-    { "exec",      cmd_exec,      "FILE.BIN",                         "Execute a binary program" },
-    { "losetup",   cmd_losetup,   "<path> <slot> | -d <slot> | -l",   "Loop device management" },
-    { "dd",        cmd_dd,        "<dev> lba=N count=M [file=PATH]",  "Block device sector read" },
-    { (const char *)0, 0, 0, 0 }
+    { "mount",     cmd_mount,     "PREFIX DEV FS",                    M_HELP_MOUNT },
+    { "umount",    cmd_umount,    "PREFIX",                           M_HELP_UMOUNT },
+    { "sync",      cmd_sync,      "",                                 M_HELP_SYNC },
+    { "exec",      cmd_exec,      "FILE.BIN",                         M_HELP_EXEC },
+    { "losetup",   cmd_losetup,   "<path> <slot> | -d <slot> | -l",   M_HELP_LOSETUP },
+    { "dd",        cmd_dd,        "<dev> lba=N count=M [file=PATH]",  M_HELP_DD },
+    { (const char *)0, 0, 0, 0, 0 }
 };
 void shell_cmd_mnt_init(void) { shell_register_cmds(mnt_cmds); }

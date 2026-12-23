@@ -6,7 +6,10 @@ use std::{cell::RefCell, ffi::c_void, ptr};
 #[derive(Default)]
 struct Trace {
     reads: usize, sets: usize, switched: bool,
+    mode_gets: usize,
     no_gfx: bool,
+    test_exit: u32,
+    labels: Vec<u8>,
     lang_ja: bool,
     words: Vec<(Vec<u8>, Vec<u8>)>,
     ime_pending: Vec<u8>,
@@ -61,13 +64,25 @@ unsafe extern "C" fn read_mode(key: *const u8, out: *mut u8, cap: u32) -> i32 {
 #[no_mangle]
 unsafe extern "C" fn gfx2_draw_mode_pick(g: *mut GX, want: *const u16, out: *mut GFX2_ModeInfo) -> i32 {
     assert_eq!(g, OWNER);
-    assert_eq!(std::slice::from_raw_parts(want, 4), &[800, 600, 16, 60]);
+    let row = std::slice::from_raw_parts(want, 4);
+    if trace(|t| t.test_exit != 0) {
+        (*out).id = match row {
+            [640,480,8,60] => 1,
+            [800,600,16,60] => 17,
+            [800,600,16,75] => 18,
+            [800,600,8,60] => 19,
+            _ => return -1,
+        };
+        return 0;
+    }
+    assert_eq!(row, &[800, 600, 16, 60]);
     (*out).id = 17;
     if trace(|t| t.fail_op == Some("missing")) { -1 } else { 0 }
 }
 #[no_mangle]
 unsafe extern "C" fn gx_head_now(_: *mut GX, head: *mut GFX2_HeadInfo) -> i32 {
     (*head).mode_id = 1;
+    (*head).fmt_scanout = 6;
     0
 }
 #[no_mangle]
@@ -136,6 +151,19 @@ unsafe extern "C" fn service(v: u32, size: u32, out: *mut *const WmGfx) -> i32 {
     let mut t = table::<WmGfx>();
     t.version = v;
     t.size = size;
+    unsafe extern "C" fn count(_: u32, _: u32, fmt: u32) -> i32 {
+        if trace(|t| t.fail_op == Some("fixed")) { 0 } else if fmt == 1 { 4 } else { 2 }
+    }
+    unsafe extern "C" fn get(_: u32, _: u32, fmt: u32, i: u32, m: *mut GFX2_ModeInfo) -> i32 {
+        trace(|t| t.mode_gets += 1);
+        let (id,w,h,hz) = if fmt == 1 {
+            [(1,640,480,60),(2,640,350,60),(3,720,400,220),(19,800,600,60)][i as usize]
+        } else { [(17,800,600,60),(18,800,600,75)][i as usize] };
+        ((*m).id, (*m).w, (*m).h, (*m).fmt, (*m).refresh_mhz) = (id,w,h,fmt,hz*1000);
+        0
+    }
+    t.mode_count = count;
+    t.mode_get = get;
     t.handoff_arm = handoff_arm;
     t.caps = caps;
     t.surface_desc = desc;
@@ -148,7 +176,7 @@ unsafe extern "C" fn handoff_arm(a: u32, enable: u32) -> i32 {
     0
 }
 #[no_mangle]
-extern "C" fn gx_screen_rebind(_: *mut GX) -> i32 { unreachable!() }
+extern "C" fn gx_screen_rebind(_: *mut GX) -> i32 { 0 }
 #[no_mangle]
 extern "C" fn gx_quiesce(_: *mut c_void) -> i32 { 0 }
 unsafe extern "C" fn caps(a: u32, out: *mut GFX2_Caps, size: u32) -> i32 {
@@ -327,6 +355,7 @@ extern "C" fn bootcfg_gfx_reason() -> *const u8 { b"unused\0".as_ptr() }
 
 #[no_mangle]
 unsafe extern "C" fn bootcfg_read_gfx(_: *const KernelAPI, out: *mut u8, cap: u32) -> i32 {
+    if trace(|t| t.fail_op == Some("cfg")) { return -1; }
     if cap < 5 { return -1; }
     ptr::copy_nonoverlapping(b"pegc\0".as_ptr(), out, 5);
     1
@@ -336,7 +365,80 @@ unsafe extern "C" fn bootcfg_read_gfx(_: *const KernelAPI, out: *mut u8, cap: u3
 unsafe extern "C" fn bootcfg_save(_: *const KernelAPI, key: *const u8, val: *const u8, only: i32) -> i32 {
     let bytes = |p: *const u8| std::ffi::CStr::from_ptr(p.cast()).to_bytes().to_vec();
     trace(|t| t.boot_writes.push((bytes(key), bytes(val), only)));
-    0
+    if trace(|t| t.fail_op == Some("save")) { -5 } else { 0 }
+}
+
+fn screen_page(st: &mut wm::GuiState) {
+    use crate::{modal::{self, boot, screen}, settings};
+    let key = |st: &mut wm::GuiState, scan| modal::on_key(st,scan,0,0);
+    let enter = |st: &mut wm::GuiState| {
+        boot::load();
+        trace(|t| t.mode_gets = 0);
+        screen::load(st);
+        trace(|t| assert_eq!(t.mode_gets, usize::from(t.fail_op != Some("fixed")), "Settings current lookup"));
+        assert!(modal::open_wm_settings(st,&settings::GuiCfg::NEW));
+        for scan in [0x3d,0x3d,0x3d,0x3d,0x3d,0x3c] { key(st,scan); }
+        assert_eq!(wm::flush_screen_dirty(st),0);
+    };
+    let drawn = |label: &str| trace(|t| t.labels.windows(label.len()).any(|w| w == label.as_bytes()));
+    for (fail,reason) in [("fixed","fixed modes"), ("fd","not on this boot medium"), ("cfg","cannot use /etc/system.cfg")] {
+        trace(|t| { t.test_exit = 1; t.no_gfx = false; t.fail_op = Some(fail); });
+        trace(|t| t.labels.clear());
+        enter(st);
+        assert!(drawn(reason) && drawn("Back") && !drawn("Test"), "{fail} reason and Back");
+        assert!(!key(st,0x1c));
+        assert!(key(st,0));
+        assert!(!screen::pending());
+    }
+    for (code,keep) in [(12,false),(11,false),(1,false),(10,false),(10,true)] {
+        trace(|t| {
+            t.boot_writes.clear();
+            t.fail_op = None;
+            t.test_exit = (1<<31) | (code<<8) | 1;
+        });
+        enter(st);
+        assert_eq!(trace(|t| t.mode_gets), 7, "current lookup and one Screen enumeration");
+        for scan in [0x3c,0x3d,0x3c,0x3d,0x3b] { key(st,scan); }
+        assert_eq!(trace(|t| t.mode_gets), 7, "Screen bump must use cached modes");
+        assert!(key(st,0x1c));
+        assert!(!modal::is_open());
+        if code == 12 {
+            assert!(!screen::consume(st));
+            assert!(!settings::pending(), "allow polling by parked test");
+            super::child_exited(3, (10<<8) | 1);
+            assert!(!super::restore_pending());
+            super::parent_restored(2, trace(|t| t.test_exit));
+            assert!(!screen::consume(st));
+            assert!(!crate::after_exec(st));
+        }
+        assert!(screen::consume(st));
+        trace(|t| assert_eq!(t.executed,b"/bin/gfxmodes.bin test 800x600 16 75"));
+        assert!(modal::is_settings());
+        assert_eq!(wm::flush_screen_dirty(st),0);
+        assert!(trace(|t| t.shown), "screen test cursor restored");
+        assert_eq!(modal::focus_btn(),0);
+        if code != 10 || keep {
+            key(st,0x3c);
+            assert_eq!(modal::focus_btn(),usize::from(code == 10),"screen confirmation");
+        }
+        assert_eq!(key(st,0x1c), !keep);
+        trace(|t| assert!(t.boot_writes.is_empty()));
+        if keep {
+            trace(|t| { t.labels.clear(); t.fail_op = Some("save"); });
+            assert!(screen::consume(st));
+            assert_eq!(wm::flush_screen_dirty(st),0);
+            assert!(drawn("Save failed (-5)") && !drawn("Saved"));
+            key(st,0x3c);
+            assert_eq!(modal::focus_btn(),1,"Retry after save failure");
+            trace(|t| { assert_eq!(t.boot_writes.len(),1); t.boot_writes.clear(); t.fail_op = None; });
+            key(st,0x1c);
+            assert!(screen::consume(st));
+            assert!(!screen::consume(st));
+            trace(|t| assert_eq!(t.boot_writes,[(b"GFXMODE".to_vec(),b"800x600-16bpp@75".to_vec(),0)]));
+            assert!(key(st,0x1c));
+        }
+    }
+    trace(|t| t.test_exit = 0);
 }
 
 fn boot_page(st: &mut wm::GuiState) {
@@ -493,7 +595,10 @@ fn run_cursor(st: &mut wm::GuiState) {
 
 #[test]
 fn draw_and_present() {
-    unsafe extern "C" fn ank(_: u8, p: *mut u8) { p.write_bytes(0, 16); }
+    unsafe extern "C" fn ank(c: u8, p: *mut u8) {
+        trace(|t| if t.test_exit != 0 { t.labels.push(c); });
+        p.write_bytes(0, 16);
+    }
     unsafe extern "C" fn jis(_: u32) -> u16 { 0 }
     unsafe extern "C" fn kanji(_: u16, p: *mut u8) { p.write_bytes(0, 32); }
     unsafe extern "C" fn register(y: *const u8, w: *const u8) -> i32 {
@@ -522,6 +627,7 @@ fn draw_and_present() {
     unsafe extern "C" fn open(path: *const u8, _: i32) -> i32 {
         trace(|t| t.opened = std::ffi::CStr::from_ptr(path.cast()).to_bytes().to_vec());
         trace(|t| match t.opened.as_slice() {
+            b"/bin/gfxmodes.bin" if t.fail_op != Some("fd") => 3,
             b"/usr/bin/gui_busy.bin" | b"/bin/osriview.bin" => 3,
             _ => -1,
         })
@@ -535,12 +641,18 @@ fn draw_and_present() {
             let flags = crate::os32x::FLAG_GFX | crate::os32x::FLAG_CUI_ONLY;
             header[12..16].copy_from_slice(&flags.to_le_bytes());
         }
+        if trace(|t| t.opened == b"/bin/gfxmodes.bin") {
+            header[12..16].copy_from_slice(&crate::os32x::FLAG_GFX.to_le_bytes());
+        }
         buf.copy_from_nonoverlapping(header.as_ptr(), HDR_SIZE);
         HDR_SIZE as i32
     }
     unsafe extern "C" fn close(_: i32) {}
     unsafe extern "C" fn exec(path: *const u8) -> i32 {
         trace(|t| t.executed = std::ffi::CStr::from_ptr(path.cast()).to_bytes().to_vec());
+        let exit = trace(|t| t.test_exit);
+        if exit == (1<<31) | (12<<8) | 1 { return 2; }
+        if exit != 0 { super::parent_restored(2, exit); }
         0
     }
     unsafe {
@@ -721,5 +833,7 @@ fn draw_and_present() {
             assert!(win.dirty.as_slice().is_empty());
         }
     }
+    screen_page(&mut st);
+    assert!(st.windows[0].used && st.windows[0].visible);
     assert_eq!(gx::close(), 0);
 }

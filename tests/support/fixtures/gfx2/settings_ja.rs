@@ -47,4 +47,28 @@ fn settings_ja() {
                 m::BOOT_NEXT, m::GFX_GEFORCE, m::GFX_UNUSED, m::BOOT_UNUSABLE] {
         assert!(SET_TEXT_X + width(tr0(msg)) <= set_row_rect(&modal, 0).w);
     }
+
+    // Screen uses the same width as Boot. Include the longest valid mode and errors.
+    use crate::msg::{self, Arg};
+    let room = set_row_rect(&modal, 0).w - SET_TEXT_X;
+    for id in [m::SCREEN_FIXED, m::SCREEN_ABSENT, m::SCREEN_NEXT, m::SCREEN_MISSING,
+               m::SCREEN_CANCEL, m::SCREEN_TIMEOUT, m::SCREEN_SAVED, m::SCREEN_HINT] {
+        assert!(width(tr0(id)) <= room);
+    }
+    for id in [m::SCREEN_SIZE,m::SCREEN_COLORS,m::SCREEN_REFRESH] {
+        assert!(width(tr0(id)) + width(b"*= 1600x1200") <= room);
+    }
+    for id in [m::SCREEN_TEST,m::SCREEN_KEEP,m::SCREEN_RETRY,m::BACK] {
+        assert!(width(tr0(id)) + 16 <= 72);
+    }
+    let mut buf = [0; SET_ROW_CAP];
+    for (id,args) in [
+        (m::SCREEN_CONFIRM, vec![Arg::Str(b"1600x1200 32bit 200Hz")]),
+        (m::SCREEN_SAVE_FAILED, vec![Arg::Int(i32::MIN)]),
+        (m::SCREEN_FAILED, vec![Arg::Int(3),Arg::Int(i32::MIN)]),
+    ] {
+        let mut n = 0;
+        msg::format(&mut buf,&mut n,id,&args);
+        assert!(width(&buf[..n]) <= room);
+    }
 }

@@ -3,17 +3,17 @@ use crate::{gx, wm};
 use os32api::gfx2::*;
 
 #[repr(C)]
-struct ModeWant {
-    w: u16, h: u16, bpp: u16, hz: u16,
+pub(crate) struct ModeWant {
+    pub w: u16, pub h: u16, pub bpp: u16, pub hz: u16,
 }
 
 extern "C" {
     fn bootjson_mode(key: *const u8, n: u32, w: *mut u32, h: *mut u32,
                      bpp: *mut u32, hz: *mut u32) -> i32;
-    fn gfx2_draw_mode_pick(g: *mut GX, want: *const ModeWant, out: *mut GFX2_ModeInfo) -> i32;
+    pub(crate) fn gfx2_draw_mode_pick(g: *mut GX, want: *const ModeWant, out: *mut GFX2_ModeInfo) -> i32;
 }
 
-fn saved_mode(key: &[u8]) -> Option<u32> {
+pub(crate) fn saved_mode(key: &[u8]) -> Option<u32> {
     let n = key.iter().position(|&b| b == 0)?;
     let (mut w, mut h, mut bpp, mut hz) = (0, 0, 0, 0);
     unsafe {

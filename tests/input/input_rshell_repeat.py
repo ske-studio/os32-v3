@@ -6,6 +6,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.messages import message_include
 from tests.support.media import Failure, main
 
 
@@ -16,7 +17,7 @@ def check(config):
         exe = Path(tmp) / "rshell"
         subprocess.run([cc, "-std=gnu11", "-Os", "-msdata=none", "-ffreestanding",
                         "-ffunction-sections", "-fdata-sections", "-nostdlib",
-                        "-Wl,--gc-sections", "-Wno-attributes", "-D__OS32_USERLAND__",
+                        "-Wl,--gc-sections", message_include(exe.parent), "-Wno-attributes", "-D__OS32_USERLAND__",
                         "-DOS32_CRT_RESIDENT", "-I.", "-Isdk/include", "-Isdk/include/os32",
                         "-Isys/platform/powermac", "-Isys/include", "-Iuserland/lib",
                         "-Ilib", "-Iuserland/shell", "-Iuserland/lib/filer", fixture / "entry.S",

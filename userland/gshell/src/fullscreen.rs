@@ -9,6 +9,7 @@ struct Fs {
     reservation: bool,
     restored: bool,
     released: bool,
+    exit: (bool, i32, i32),
 }
 
 impl Fs {
@@ -18,6 +19,7 @@ impl Fs {
         reservation: false,
         restored: false,
         released: false,
+        exit: (false, 0, 0),
     };
 }
 
@@ -69,8 +71,15 @@ pub fn reserve(st: &mut wm::GuiState) -> Result<(), i32> {
     Ok(())
 }
 
-pub fn parent_restored() {
+pub fn take_result() -> (bool, i32, i32) {
+    core::mem::take(&mut f().exit)
+}
+
+pub fn parent_restored(owner: i32, arg: u32) {
     let fs = f();
+    // park 前は owner が未確定。親を復元した通知自体が子を特定する。
+    if !fs.active || (fs.owner != 0 && fs.owner != owner) { return; }
+    fs.exit = (true, arg as u8 as i32, (arg >> 8) as u8 as i32);
     fs.reservation = false;
     fs.restored = true;
 }
@@ -89,9 +98,10 @@ pub fn launch_returned(rc: i32) {
     }
 }
 
-pub fn child_exited(owner: i32) {
+pub fn child_exited(owner: i32, arg: u32) {
     let fs = f();
-    if fs.owner == owner {
+    if fs.active && fs.owner == owner {
+        fs.exit = (false, arg as u8 as i32, (arg >> 8) as u8 as i32);
         fs.reservation = false;
         fs.released = true;
     }
@@ -123,10 +133,10 @@ pub fn observe(quit: bool) -> Change {
     if !fs.active { return Change::None; }
     if quit { return Change::Fullscreen; }
     if fs.restored {
-        *fs = Fs::NEW;
+        *fs = Fs { exit: fs.exit, ..Fs::NEW };
         Change::Restored
     } else if fs.released {
-        *fs = Fs::NEW;
+        *fs = Fs { exit: fs.exit, ..Fs::NEW };
         Change::None
     } else {
         Change::Fullscreen

@@ -1,4 +1,6 @@
 #include "ls.h"
+#include "msg_sh.h"
+#include "msg/os32_msg.h"
 /* ======================================================================== */
 /*  CMD_FS_SHARED.C — ファイル/ディレクトリ操作コマンド 共通ユーティリティ    */
 /*                                                                          */
@@ -93,23 +95,23 @@ int fs_is_dir(const char *path)
 const char *fs_strerror(int rc)
 {
     switch (rc) {
-    case 0:                 return "Success";
-    case OS32_ERR_IO:       return "I/O error";
-    case OS32_ERR_NOTFOUND: return "No such file or directory";
-    case OS32_ERR_NOMOUNT:  return "Not mounted";
-    case OS32_ERR_NOSPC:    return "No space left on device";
-    case OS32_ERR_EXIST:    return "File exists";
-    case OS32_ERR_NOTDIR:   return "Not a directory";
-    case OS32_ERR_NOTEMPTY: return "Directory not empty";
-    case OS32_ERR_ISDIR:    return "Is a directory";
-    case OS32_ERR_INVAL:    return "Invalid argument";
-    case OS32_ERR_STALE:    return "Stale file handle";
-    case OS32_ERR_ROFS:     return "Read-only file system";
-    case OS32_ERR_HOSTDOWN: return "Host is down";
-    case OS32_ERR_TIMEOUT:  return "Operation timed out";
-    case OS32_ERR_NAMETOOLONG: return "File name too long";
-    case OS32_ERR_BUSY:     return "Device or resource busy";
-    default:                return "Unknown error";
+    case 0:                 return os32_msg(M_FS_SUCCESS);
+    case OS32_ERR_IO:       return os32_msg(M_FS_IO);
+    case OS32_ERR_NOTFOUND: return os32_msg(M_FS_NOTFOUND);
+    case OS32_ERR_NOMOUNT:  return os32_msg(M_FS_NOMOUNT);
+    case OS32_ERR_NOSPC:    return os32_msg(M_FS_NOSPC);
+    case OS32_ERR_EXIST:    return os32_msg(M_FS_EXIST);
+    case OS32_ERR_NOTDIR:   return os32_msg(M_FS_NOTDIR);
+    case OS32_ERR_NOTEMPTY: return os32_msg(M_FS_NOTEMPTY);
+    case OS32_ERR_ISDIR:    return os32_msg(M_FS_ISDIR);
+    case OS32_ERR_INVAL:    return os32_msg(M_FS_INVAL);
+    case OS32_ERR_STALE:    return os32_msg(M_FS_STALE);
+    case OS32_ERR_ROFS:     return os32_msg(M_FS_ROFS);
+    case OS32_ERR_HOSTDOWN: return os32_msg(M_FS_HOSTDOWN);
+    case OS32_ERR_TIMEOUT:  return os32_msg(M_FS_TIMEOUT);
+    case OS32_ERR_NAMETOOLONG: return os32_msg(M_FS_NAMETOOLONG);
+    case OS32_ERR_BUSY:     return os32_msg(M_FS_BUSY);
+    default:                return os32_msg(M_FS_UNKNOWN);
     }
 }
 

@@ -64,11 +64,11 @@ pub extern "C" fn gshell_gui_handler(op: u32, arg: u32, owner: i32) -> i32 {
     /* スロットを要らない (あるいは持てない) op を先に片づける。 */
     if op == GUI_OP_OWNER_EXIT {
         if arg & (1 << 31) != 0 {
-            crate::fullscreen::parent_restored();
+            crate::fullscreen::parent_restored(owner, arg);
         } else {
-            crate::fullscreen::child_exited(owner);
+            crate::fullscreen::child_exited(owner, arg);
         }
-        if arg & 0x7fff_ffff == OWNER_EXIT_ABORTED {
+        if arg & 0xff == OWNER_EXIT_ABORTED {
             input::discard_stop(st);
         }
         /* カーネルの exec_exit から。owner のウィンドウ / タイマ / スロットを回収。

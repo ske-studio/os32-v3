@@ -8,7 +8,7 @@ extern "C" {
     fn gx_enter_wm(table: *const WmGfx, mode: u32, out: *mut *mut GX) -> i32;
     fn gx_bound_identity(s: *mut GXSurface, a: *mut u32, ag: *mut u32,
                          sid: *mut u32, sg: *mut u32) -> i32;
-    fn gx_head_now(g: *mut GX, out: *mut GFX2_HeadInfo) -> i32;
+    pub(crate) fn gx_head_now(g: *mut GX, out: *mut GFX2_HeadInfo) -> i32;
     fn gx_screen_rebind(g: *mut GX) -> i32;
     fn gx_quiesce(g: *mut GX) -> i32;
 }

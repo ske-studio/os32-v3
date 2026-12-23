@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "msg_sh.h"
 #include "cmd_output.h"
 #include "config.h"
 #include "bootcfg.h"
@@ -659,29 +660,29 @@ static int cmd_kbdstat(int argc, char **argv)
 /* 登録用テーブル */
 static const ShellCmd sys_cmds[] = {
 #ifndef SH_SYS_MINIMAL
-    { "mem",    cmd_mem,    "",              "Show memory statistics" },
-    { "heap",   cmd_mem,    "",              "Alias for mem" },
+    { "mem",    cmd_mem,    "",              M_HELP_MEM },
+    { "heap",   cmd_mem,    "",              M_HELP_HEAP },
 #endif
-    { "reboot", cmd_reboot, "",              "Reboot the system" },
+    { "reboot", cmd_reboot, "",              M_HELP_REBOOT },
 #ifndef SH_SYS_MINIMAL
-    { "lsblk",  cmd_lsblk,    "",              "List block/char devices" },
-    { "dev",    cmd_lsblk,    "",              "Alias for lsblk" },
-    { "ide",    cmd_ide,    "[0-3]",         "Show IDE drive geometry" },
-    { "format", cmd_format, "<0-3|hdN|lo0-lo3> [SECTORS]", "Format a drive to ext2" },
-    { "os32gui",cmd_os32gui,"[on|off|-t seconds]", "Switch to GUI shell now, or set GUI at boot" },
-    { "gfxmode",cmd_gfxmode,"<backend>|list [bpp]|monitor [<h-h> <v-v> <MHz>|none]|test <bpp>|test <WxH> [bpp] [Hz]|set <bpp>|set <WxH> [bpp] [Hz]|set default|diag stripes|altwin|off","Choose the next graphics backend, list, test or save GUI modes" },
-    { "gfinit", shell_cmd_gfinit, "inspect <sid> | abort <sid> --allow-write", "Inspect GF ROM or release the session" },
-    { "gf2", shell_cmd_gf2, "status|start|reference|stop|recover|cycle|bad-handle|bad-method|vblank", "Observe the current GeForce layer-2 owner" },
-    { "tri", shell_cmd_tri, "all|modes|mode <n>|dpms|cursor|cpu32|poll|ge mask <n>", "Run the Trident diagnostics (kdebug)" },
-    { "hw", shell_cmd_hw, "<instruction>|reset|run|load|step|continue|abort", "Run HW-BASIC hardware observations" },
-    { "gf1", shell_cmd_gf1, "status|instmem|vblank|cycle", "Observe the current GeForce layer-1 owner" },
-    { "recover", shell_cmd_recover, "status | now <session> | virtual begin <case> | virtual step|end <session>", "Show recovery state or recover the current session" },
-    { "peek",   shell_cmd_peek, "[-k|-p|-m] [-w1|-w2|-w4] addr [len]", "Read memory via kdebug (hex, KDEBUG=1)" },
+    { "lsblk",  cmd_lsblk,    "",              M_HELP_LSBLK },
+    { "dev",    cmd_lsblk,    "",              M_HELP_DEV },
+    { "ide",    cmd_ide,    "[0-3]",         M_HELP_IDE },
+    { "format", cmd_format, "<0-3|hdN|lo0-lo3> [SECTORS]", M_HELP_FORMAT },
+    { "os32gui",cmd_os32gui,"[on|off|-t seconds]", M_HELP_OS32GUI },
+    { "gfxmode",cmd_gfxmode,"<backend>|list [bpp]|monitor [<h-h> <v-v> <MHz>|none]|test <bpp>|test <WxH> [bpp] [Hz]|set <bpp>|set <WxH> [bpp] [Hz]|set default|diag stripes|altwin|off",M_HELP_GFXMODE },
+    { "gfinit", shell_cmd_gfinit, "inspect <sid> | abort <sid> --allow-write", M_HELP_GFINIT },
+    { "gf2", shell_cmd_gf2, "status|start|reference|stop|recover|cycle|bad-handle|bad-method|vblank", M_HELP_GF2 },
+    { "tri", shell_cmd_tri, "all|modes|mode <n>|dpms|cursor|cpu32|poll|ge mask <n>", M_HELP_TRI },
+    { "hw", shell_cmd_hw, "<instruction>|reset|run|load|step|continue|abort", M_HELP_HW },
+    { "gf1", shell_cmd_gf1, "status|instmem|vblank|cycle", M_HELP_GF1 },
+    { "recover", shell_cmd_recover, "status | now <session> | virtual begin <case> | virtual step|end <session>", M_HELP_RECOVER },
+    { "peek",   shell_cmd_peek, "[-k|-p|-m] [-w1|-w2|-w4] addr [len]", M_HELP_PEEK },
 #endif
-    { "lang",   cmd_lang, "[en|ja]",           "Show or set language for newly started programs" },
-    { "kdebug", cmd_kdebug, "[on|off]",       "Show debug module state or set it at next boot" },
-    { "kbdstat",cmd_kbdstat,"[-w]",          "Show keyboard 8251 counters (-w: log each byte, ESC/30s)" },
-    { (const char *)0, 0, 0, 0 }
+    { "lang",   cmd_lang, "[en|ja]",           M_HELP_LANG },
+    { "kdebug", cmd_kdebug, "[on|off]",       M_HELP_KDEBUG },
+    { "kbdstat",cmd_kbdstat,"[-w]",          M_HELP_KBDSTAT },
+    { (const char *)0, 0, 0, 0, 0 }
 };
 
 void shell_cmd_sys_init(void)

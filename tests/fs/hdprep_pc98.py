@@ -7,6 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from tests.support.messages import message_include
 from tests.support.media import Failure, main
 
 
@@ -20,7 +21,7 @@ def verify(config):
         exe = Path(tmp) / "hdprep"
         cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
         subprocess.run([cc, "-Os", "-nostdlib", "-ffreestanding", "-ffunction-sections",
-                        "-Wl,--gc-sections", *["-I" + i for i in includes], *sources,
+                        "-Wl,--gc-sections", message_include(exe.parent), *["-I" + i for i in includes], *sources,
                         "-o", exe], cwd=ROOT, check=True)
         rc = subprocess.run(["qemu-i386", exe]).returncode
         if rc:

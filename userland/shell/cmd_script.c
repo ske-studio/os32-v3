@@ -5,6 +5,7 @@
 /*  Phase 1: source (逐次実行版) + コメント処理                             */
 /* ======================================================================== */
 #include "shell.h"
+#include "msg_sh.h"
 #include "cmd_output.h"
 
 /* ======================================================================== */
@@ -809,15 +810,15 @@ static int cmd_exit(int argc, char **argv)
 /* ======================================================================== */
 static const ShellCmd script_cmds[] = {
 #ifndef SHELL_AS_APP
-    { "exit",   cmd_exit,   "[N]",                   "Set $? / stop a script" },
+    { "exit",   cmd_exit,   "[N]",                   M_HELP_SCRIPT_EXIT },
 #endif
-    { "source", cmd_source, "FILE",                  "Execute script file" },
-    { ".",      cmd_source, "FILE",                  "Alias for source" },
-    { "ask",    cmd_ask,    "\"prompt\" VAR",         "Read user input into variable" },
-    { "if",     cmd_if,     "VAL1 == VAL2 CMD...",   "Conditional execution" },
-    { "goto",   cmd_goto,   "LABEL",                 "Jump to label in script" },
-    { "return", cmd_return, "",                      "Exit current script" },
-    { (const char *)0, 0, 0, 0 }
+    { "source", cmd_source, "FILE",                  M_HELP_SOURCE },
+    { ".",      cmd_source, "FILE",                  M_HELP_DOT },
+    { "ask",    cmd_ask,    "\"prompt\" VAR",         M_HELP_ASK },
+    { "if",     cmd_if,     "VAL1 == VAL2 CMD...",   M_HELP_IF },
+    { "goto",   cmd_goto,   "LABEL",                 M_HELP_GOTO },
+    { "return", cmd_return, "",                      M_HELP_RETURN },
+    { (const char *)0, 0, 0, 0, 0 }
 };
 
 void shell_cmd_script_init(void)

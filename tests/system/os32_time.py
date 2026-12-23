@@ -6,6 +6,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from tests.support.messages import message_include
 from tests.support.media import Failure, main
 from tools.ops.kernel_includes import include_flags
 
@@ -23,7 +24,7 @@ def verify(config):
         if rc:
             raise Failure(f"os32_time kernel failed at line {rc}")
         subprocess.run([*flags, "-DSH_BASE_MINIMAL=1", "-ffunction-sections",
-                        "-fdata-sections", "-Wl,--gc-sections", "-I.", "-Isys/include",
+                        "-fdata-sections", "-Wl,--gc-sections", message_include(exe.parent), "-I.", "-Isys/include",
                         "-Isdk/include", "-Isdk/include/os32", "-Iuserland/lib",
                         "-Isys/platform/pc98", fixture + "shell.c", "-o", exe], check=True)
         rc = subprocess.run([exe]).returncode

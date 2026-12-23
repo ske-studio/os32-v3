@@ -251,7 +251,8 @@ static void exec_notify_owned(int id, int kind, u32 exec_gen)
     restored = gfx_resume_parent(APP_ID_SHELL, id, exec_gen);
     if (restored) appslot_gfx_owner_exit(id);
 #endif
-    exec_gui_owner_exit(id, kind | (restored == 1 ? (1u << 31) : 0));
+    u32 code = kind == EXEC_KIND_EXITED ? (u32)exec_exit_status & 255u : 0;
+    exec_gui_owner_exit(id, kind | (code << 8) | (restored == 1 ? (1u << 31) : 0));
     /* (8) 打鍵の注入リング (票 K7 D5)。注ぎ手は con_sink の読み手 1 本なので、
      * 畳んだのがその 1 本なら溜まっている打鍵を捨てる。**con_sink の所有を
      * 返す前**に呼ぶこと — 照合に g_reader を使うため。 */

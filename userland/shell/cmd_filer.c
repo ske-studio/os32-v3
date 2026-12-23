@@ -1,4 +1,5 @@
 #include "ls.h"
+#include "msg_sh.h"
 /* ======================================================================== */
 /*  CMD_FILER.C — シェル内蔵TVRAMファイラ                                    */
 /*                                                                          */
@@ -549,8 +550,8 @@ static int cmd_filer(int argc, char **argv)
 
 /* 登録用テーブル */
 static const ShellCmd filer_cmds[] = {
-    { "filer", cmd_filer, "[dir]", "File manager" },
-    { (const char *)0, 0, 0, 0 }
+    { "filer", cmd_filer, "[dir]", M_HELP_FILER },
+    { (const char *)0, 0, 0, 0, 0 }
 };
 
 void shell_cmd_filer_init(void)

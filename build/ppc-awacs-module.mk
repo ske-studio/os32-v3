@@ -7,7 +7,7 @@ $(AWACS_GEN) &: tools/prototypes/awacs_imports.def tools/gen_sqlite_imports.py t
 KB_GENERATED_OWNERS += $(AWACS_OUT)/awacs_import_slots.c|デバイス固有実装|awacs
 KB_GENERATED_OWNERS += $(AWACS_OUT)/awacs_import_stubs.S|デバイス固有実装|awacs
 KB_GENERATED_OWNERS += $(AWACS_OUT)/awacs_imports.h|デバイス固有実装|awacs|module_import|$(AWACS_OUT)/awacs.elf
-KB_GENERATED_OWNERS += $(AWACS_OUT)/awacs_kexports.c|共通実装|-|kernel_exports
+KB_GENERATED_OWNERS += $(AWACS_OUT)/awacs_kexports.c|デバイス固有実装|awacs|kernel_exports
 KB_GENERATED_OWNERS += $(AWACS_OUT)/awacs_provider_types.c|デバイス固有実装|awacs
 KB_EXTRA += $(AWACS_OUT)/awacs_kexports.o
 $(KB_OUT)/sys/platform/powermac/snd_boot.o: $(AWACS_GEN)

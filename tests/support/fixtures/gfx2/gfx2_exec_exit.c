@@ -216,7 +216,7 @@ static void child(int kind, int full, int explicit_close, int parked, int broken
               "parked STOP must transfer to master");
         exec_restore_context(APP_ID_SHELL);
         exec_restore_context(APP_ID_SHELL);
-    } else exec_finish(id, 0, kind);
+    } else exec_finish(id, 0x10a, kind);
     check(unmaps == 1 && !display.lease_count && !child_as.leases[0].token &&
           !transfers && !lease_restores, "display lease cancelled once without writeback");
     if (defer_as) {
@@ -229,7 +229,7 @@ static void child(int kind, int full, int explicit_close, int parked, int broken
     check(frees == !fail_stop && closes == 1 && notifications == 1, "exit reclaim count");
     check(stops == (unsigned)(full == 1) && restores == (unsigned)(full == 1 && !fail_stop) &&
           failures == (unsigned)(broken || fail_stop) && !snapshots, "exit display count");
-    check(kind_seen == ((u32)kind | (full && !broken && !fail_stop ? 1u<<31 : 0)), "WM exit kind");
+    check(kind_seen == ((u32)kind | (kind == EXEC_KIND_EXITED ? 10u<<8 : 0) | (full && !broken && !fail_stop ? 1u<<31 : 0)), "WM exit kind");
     if (fail_stop) {
         struct gfx2_surf *s = &gfx2_surfs[1];
         check(held_exits == &child_as && !slots[id].as && child_as.pd_phys &&

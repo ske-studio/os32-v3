@@ -5,6 +5,7 @@
 /* ======================================================================== */
 
 #include "shell.h"
+#include "msg_sh.h"
 #include "sys/include/platform_hd_drive.h"
 #include "cmd_output.h"
 #include "sys/include/platform_install_boot.h"
@@ -185,8 +186,8 @@ static int cmd_hdprep(int argc, char **argv)
 
 static const ShellCmd hdprep_cmds[] = {
     { "hdprep", cmd_hdprep, "[DRIVE] [MB]",
-      "Create a temporary OS32 ext2 area on the selected HDD (8..256 MiB, default 256)" },
-    { (const char *)0, 0, 0, 0 }
+      M_HELP_HDPREP },
+    { (const char *)0, 0, 0, 0, 0 }
 };
 
 void shell_cmd_hdprep_init(void)

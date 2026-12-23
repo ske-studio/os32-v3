@@ -2,3 +2,6 @@
 MSG_HEADERS := $(addprefix build/out/gen/i18n/,msg_common.h msg_sh.h msg_cfg.h)
 build/out/messages.db $(MSG_HEADERS) &: tools/gen_messages.py assets/i18n/en.po assets/i18n/ja.po
 	python3 $< --out build/out
+
+SHELL_MSG_OBJ := cmd_base.o cmd_dir.o cmd_env.o cmd_file.o cmd_filer.o cmd_hdprep.o \
+                 cmd_mnt.o cmd_pci.o cmd_script.o cmd_sys.o rshell.o cmd_fs_shared.o bootcfg.o

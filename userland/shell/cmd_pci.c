@@ -16,6 +16,7 @@
 /* ======================================================================== */
 
 #include "shell.h"
+#include "msg_sh.h"
 #include "cmd_output.h"
 #include "sys/include/pci_decode_contract.h"   /* PROGRAM_FLAGS の -I. で引く */
 #include "pci_verbose.h"          /* `lspci -v` の行づくり (純粋関数) */
@@ -374,9 +375,9 @@ static int cmd_pcidump(int argc, char **argv)
 
 /* 登録用テーブル */
 static const ShellCmd pci_cmds[] = {
-    { "lspci",   cmd_lspci,   "[-v [b:d.f]]", "List PCI devices (-v: all fields, raw BARs)" },
-    { "pcidump", cmd_pcidump, "bus dev fn","Hex dump of a PCI config space (256 bytes)" },
-    { (const char *)0, 0, 0, 0 }
+    { "lspci",   cmd_lspci,   "[-v [b:d.f]]", M_HELP_LSPCI },
+    { "pcidump", cmd_pcidump, "bus dev fn",M_HELP_PCIDUMP },
+    { (const char *)0, 0, 0, 0, 0 }
 };
 
 void shell_cmd_pci_init(void)

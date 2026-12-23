@@ -164,6 +164,598 @@ msgctxt "app:sh"
 msgid "cannot_remove"
 msgstr "%s: cannot remove '%s': %s\n"
 
+msgctxt "app:sh"
+msgid "compare"
+msgstr "%s: cannot compare '%s' and '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "same_file"
+msgstr "%s: '%s' and '%s' are the same file\n"
+
+msgctxt "app:sh"
+msgid "no_memory"
+msgstr "%s: out of memory\n"
+
+msgctxt "app:sh"
+msgid "file_type"
+msgstr "%s: cannot determine the type of '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "cp_depth"
+msgstr "cp: max depth exceeded: %s\n"
+
+msgctxt "app:sh"
+msgid "cp_memory"
+msgstr "cp: out of memory\n"
+
+msgctxt "app:sh"
+msgid "cp_read_dir"
+msgstr "cp -r: cannot read directory '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "cp_entries"
+msgstr "cp -r: too many entries in '%s' (max %d)\n"
+
+msgctxt "app:sh"
+msgid "cp_create_dir"
+msgstr "cp -r: cannot create directory '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "cp_path"
+msgstr "cp: path too long: %s\n"
+
+msgctxt "app:sh"
+msgid "cp_mount"
+msgstr "cp -r: skipping mount point '%s'\n"
+
+msgctxt "app:sh"
+msgid "cp_multiple"
+msgstr "cp: multiple files must be copied into a directory\n"
+
+msgctxt "app:sh"
+msgid "cp_omit"
+msgstr "cp: -r not specified; omitting directory '%s'\n"
+
+msgctxt "app:sh"
+msgid "mv_to"
+msgstr "mv: cannot move '%s' to '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "mv_failed"
+msgstr "mv: cannot move '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "mv_dir"
+msgstr "mv: cannot move directory '%s' to '%s' (across filesystems or into itself)\n"
+
+msgctxt "app:sh"
+msgid "mv_remove"
+msgstr "mv: copied but cannot remove '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "mv_multiple"
+msgstr "mv: multiple files must be moved into a directory\n"
+
+msgctxt "app:sh"
+msgid "mv_path"
+msgstr "mv: path too long: %s\n"
+
+msgctxt "app:sh"
+msgid "rm_dir"
+msgstr "rm: cannot remove '%s': Is a directory (use rmdir)\n"
+
+msgctxt "app:sh"
+msgid "rm_failed"
+msgstr "rm: cannot remove '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "cat_memory"
+msgstr "cat: out of memory\n"
+
+msgctxt "app:sh"
+msgid "ls_more"
+msgstr "\n  (... %d more)\n"
+
+msgctxt "app:sh"
+msgid "ls_access"
+msgstr "ls: cannot access '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "cd_oldpwd"
+msgstr "cd: OLDPWD not set\n"
+
+msgctxt "app:sh"
+msgid "mkdir_failed"
+msgstr "mkdir: cannot create directory '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "rmdir_failed"
+msgstr "rmdir: failed to remove '%s': %s\n"
+
+msgctxt "app:sh"
+msgid "mount_serial"
+msgstr "mount: serialfs is mounted only by 'sfs run' (from rshell_serial.py --serve-host)\n"
+
+msgctxt "app:sh"
+msgid "mount_failed"
+msgstr "mount: failed %d\n"
+
+msgctxt "app:sh"
+msgid "umount_missing"
+msgstr "umount: %s: not mounted\n"
+
+msgctxt "app:sh"
+msgid "exec_exit"
+msgstr "exec: exited with %d\n"
+
+msgctxt "app:sh"
+msgid "exec_crash"
+msgstr "exec: crashed\n"
+
+msgctxt "app:sh"
+msgid "exec_abort"
+msgstr "exec: aborted\n"
+
+msgctxt "app:sh"
+msgid "exec_missing"
+msgstr "exec: file not found\n"
+
+msgctxt "app:sh"
+msgid "exec_invalid"
+msgstr "exec: invalid executable\n"
+
+msgctxt "app:sh"
+msgid "exec_error"
+msgstr "exec: general error\n"
+
+msgctxt "app:sh"
+msgid "loop_busy"
+msgstr "losetup: lo%d is busy\n"
+
+msgctxt "app:sh"
+msgid "loop_detach"
+msgstr "losetup: lo%d detached\n"
+
+msgctxt "app:sh"
+msgid "loop_attach"
+msgstr "losetup: lo%d attached: %s\n"
+
+msgctxt "app:sh"
+msgid "loop_invalid"
+msgstr "losetup: invalid path or slot\n"
+
+msgctxt "app:sh"
+msgid "loop_format"
+msgstr "losetup: unsupported format\n"
+
+msgctxt "app:sh"
+msgid "loop_used"
+msgstr "losetup: slot %d or image already in use\n"
+
+msgctxt "app:sh"
+msgid "loop_io"
+msgstr "losetup: I/O error\n"
+
+msgctxt "app:sh"
+msgid "loop_error"
+msgstr "losetup: error %d\n"
+
+msgctxt "app:sh"
+msgid "dd_detached"
+msgstr "dd: lo%d not attached\n"
+
+msgctxt "app:sh"
+msgid "dd_count"
+msgstr "dd: count must be >= 1\n"
+
+msgctxt "app:sh"
+msgid "dd_limit"
+msgstr "dd: lba+count exceeds total (%u)\n"
+
+msgctxt "app:sh"
+msgid "dd_alloc"
+msgstr "dd: alloc failed\n"
+
+msgctxt "app:sh"
+msgid "dd_create"
+msgstr "dd: cannot create %s (err=%d)\n"
+
+msgctxt "app:sh"
+msgid "dd_read"
+msgstr "dd: read error at lba=%d\n"
+
+msgctxt "app:sh"
+msgid "dd_write"
+msgstr "dd: write failed at sector %d (wrote %u bytes)\n"
+
+msgctxt "app:sh"
+msgid "dd_skipped"
+msgstr "dd: wrote %u bytes -> %s (%d errors skipped)\n"
+
+msgctxt "app:sh"
+msgid "dd_wrote"
+msgstr "dd: wrote %u bytes -> %s\n"
+
+msgctxt "app:sh"
+msgid "dd_errors"
+msgstr "dd: %u bytes from %s lba=%d count=%d (%d errors)\n"
+
+msgctxt "app:sh"
+msgid "dd_bytes"
+msgstr "dd: %u bytes from %s lba=%d count=%d\n"
+
+msgctxt "app:sh"
+msgid "fs_success"
+msgstr "Success"
+
+msgctxt "app:sh"
+msgid "fs_io"
+msgstr "I/O error"
+
+msgctxt "app:sh"
+msgid "fs_notfound"
+msgstr "No such file or directory"
+
+msgctxt "app:sh"
+msgid "fs_nomount"
+msgstr "Not mounted"
+
+msgctxt "app:sh"
+msgid "fs_nospc"
+msgstr "No space left on device"
+
+msgctxt "app:sh"
+msgid "fs_exist"
+msgstr "File exists"
+
+msgctxt "app:sh"
+msgid "fs_notdir"
+msgstr "Not a directory"
+
+msgctxt "app:sh"
+msgid "fs_notempty"
+msgstr "Directory not empty"
+
+msgctxt "app:sh"
+msgid "fs_isdir"
+msgstr "Is a directory"
+
+msgctxt "app:sh"
+msgid "fs_inval"
+msgstr "Invalid argument"
+
+msgctxt "app:sh"
+msgid "fs_stale"
+msgstr "Stale file handle"
+
+msgctxt "app:sh"
+msgid "fs_rofs"
+msgstr "Read-only file system"
+
+msgctxt "app:sh"
+msgid "fs_hostdown"
+msgstr "Host is down"
+
+msgctxt "app:sh"
+msgid "fs_timeout"
+msgstr "Operation timed out"
+
+msgctxt "app:sh"
+msgid "fs_nametoolong"
+msgstr "File name too long"
+
+msgctxt "app:sh"
+msgid "fs_busy"
+msgstr "Device or resource busy"
+
+msgctxt "app:sh"
+msgid "fs_unknown"
+msgstr "Unknown error"
+
+msgctxt "app:sh"
+msgid "help_help"
+msgstr "Show help"
+
+msgctxt "app:sh"
+msgid "help_question"
+msgstr "Alias for help"
+
+msgctxt "app:sh"
+msgid "help_clear"
+msgstr "Clear the screen"
+
+msgctxt "app:sh"
+msgid "help_cls"
+msgstr "Alias for clear"
+
+msgctxt "app:sh"
+msgid "help_perfstat"
+msgstr "Show next LAN profile (kdebug)"
+
+msgctxt "app:sh"
+msgid "help_usbstat"
+msgstr "Show OHCI status (kdebug)"
+
+msgctxt "app:sh"
+msgid "help_tick"
+msgstr "Show system uptime ticks"
+
+msgctxt "app:sh"
+msgid "help_ver"
+msgstr "Show OS version"
+
+msgctxt "app:sh"
+msgid "help_uname"
+msgstr "Alias for ver"
+
+msgctxt "app:sh"
+msgid "help_date"
+msgstr "Show or set date/time"
+
+msgctxt "app:sh"
+msgid "help_sndreset"
+msgstr "Reset sound hardware"
+
+msgctxt "app:sh"
+msgid "help_uptime"
+msgstr "Show sys uptime"
+
+msgctxt "app:sh"
+msgid "help_np2"
+msgstr "Detect NP21/W emulator"
+
+msgctxt "app:sh"
+msgid "help_time"
+msgstr "Measure command time"
+
+msgctxt "app:sh"
+msgid "help_exit"
+msgstr "Leave this shell"
+
+msgctxt "app:sh"
+msgid "help_ls"
+msgstr "List directory contents"
+
+msgctxt "app:sh"
+msgid "help_cd"
+msgstr "Change working directory"
+
+msgctxt "app:sh"
+msgid "help_pwd"
+msgstr "Print working directory"
+
+msgctxt "app:sh"
+msgid "help_mkdir"
+msgstr "Create directories"
+
+msgctxt "app:sh"
+msgid "help_rmdir"
+msgstr "Remove directories"
+
+msgctxt "app:sh"
+msgid "help_env"
+msgstr "Show all environment variables"
+
+msgctxt "app:sh"
+msgid "help_set"
+msgstr "Set variable / errexit"
+
+msgctxt "app:sh"
+msgid "help_export"
+msgstr "Set environment variable"
+
+msgctxt "app:sh"
+msgid "help_unset"
+msgstr "Unset environment variables"
+
+msgctxt "app:sh"
+msgid "help_cp"
+msgstr "Copy files"
+
+msgctxt "app:sh"
+msgid "help_mv"
+msgstr "Move files"
+
+msgctxt "app:sh"
+msgid "help_rm"
+msgstr "Remove files"
+
+msgctxt "app:sh"
+msgid "help_cat"
+msgstr "Print file contents (stdin if no FILE)"
+
+msgctxt "app:sh"
+msgid "help_cat2"
+msgstr "Alias for cat"
+
+msgctxt "app:sh"
+msgid "help_echo"
+msgstr "Print or redirect text"
+
+msgctxt "app:sh"
+msgid "help_filer"
+msgstr "File manager"
+
+msgctxt "app:sh"
+msgid "help_hdprep"
+msgstr "Create a temporary OS32 ext2 area on the selected HDD (8..256 MiB, default 256)"
+
+msgctxt "app:sh"
+msgid "help_mount"
+msgstr "Mount a filesystem"
+
+msgctxt "app:sh"
+msgid "help_umount"
+msgstr "Unmount a filesystem"
+
+msgctxt "app:sh"
+msgid "help_sync"
+msgstr "Sync file buffers to disk"
+
+msgctxt "app:sh"
+msgid "help_exec"
+msgstr "Execute a binary program"
+
+msgctxt "app:sh"
+msgid "help_losetup"
+msgstr "Loop device management"
+
+msgctxt "app:sh"
+msgid "help_dd"
+msgstr "Block device sector read"
+
+msgctxt "app:sh"
+msgid "help_lspci"
+msgstr "List PCI devices (-v: all fields, raw BARs)"
+
+msgctxt "app:sh"
+msgid "help_pcidump"
+msgstr "Hex dump of a PCI config space (256 bytes)"
+
+msgctxt "app:sh"
+msgid "help_script_exit"
+msgstr "Set $? / stop a script"
+
+msgctxt "app:sh"
+msgid "help_source"
+msgstr "Execute script file"
+
+msgctxt "app:sh"
+msgid "help_dot"
+msgstr "Alias for source"
+
+msgctxt "app:sh"
+msgid "help_ask"
+msgstr "Read user input into variable"
+
+msgctxt "app:sh"
+msgid "help_if"
+msgstr "Conditional execution"
+
+msgctxt "app:sh"
+msgid "help_goto"
+msgstr "Jump to label in script"
+
+msgctxt "app:sh"
+msgid "help_return"
+msgstr "Exit current script"
+
+msgctxt "app:sh"
+msgid "help_mem"
+msgstr "Show memory statistics"
+
+msgctxt "app:sh"
+msgid "help_heap"
+msgstr "Alias for mem"
+
+msgctxt "app:sh"
+msgid "help_reboot"
+msgstr "Reboot the system"
+
+msgctxt "app:sh"
+msgid "help_lsblk"
+msgstr "List block/char devices"
+
+msgctxt "app:sh"
+msgid "help_dev"
+msgstr "Alias for lsblk"
+
+msgctxt "app:sh"
+msgid "help_ide"
+msgstr "Show IDE drive geometry"
+
+msgctxt "app:sh"
+msgid "help_format"
+msgstr "Format a drive to ext2"
+
+msgctxt "app:sh"
+msgid "help_os32gui"
+msgstr "Switch to GUI shell now, or set GUI at boot"
+
+msgctxt "app:sh"
+msgid "help_gfxmode"
+msgstr "Choose the next graphics backend, list, test or save GUI modes"
+
+msgctxt "app:sh"
+msgid "help_gfinit"
+msgstr "Inspect GF ROM or release the session"
+
+msgctxt "app:sh"
+msgid "help_gf2"
+msgstr "Observe the current GeForce layer-2 owner"
+
+msgctxt "app:sh"
+msgid "help_tri"
+msgstr "Run the Trident diagnostics (kdebug)"
+
+msgctxt "app:sh"
+msgid "help_hw"
+msgstr "Run HW-BASIC hardware observations"
+
+msgctxt "app:sh"
+msgid "help_gf1"
+msgstr "Observe the current GeForce layer-1 owner"
+
+msgctxt "app:sh"
+msgid "help_recover"
+msgstr "Show recovery state or recover the current session"
+
+msgctxt "app:sh"
+msgid "help_peek"
+msgstr "Read memory via kdebug (hex, KDEBUG=1)"
+
+msgctxt "app:sh"
+msgid "help_lang"
+msgstr "Show or set language for newly started programs"
+
+msgctxt "app:sh"
+msgid "help_kdebug"
+msgstr "Show debug module state or set it at next boot"
+
+msgctxt "app:sh"
+msgid "help_kbdstat"
+msgstr "Show keyboard 8251 counters (-w: log each byte, ESC/30s)"
+
+msgctxt "app:sh"
+msgid "help_serial"
+msgstr "Show RS-232C status / init at baud (115200 = V-FAST)"
+
+msgctxt "app:sh"
+msgid "help_terminal"
+msgstr "Enter serial terminal mode"
+
+msgctxt "app:sh"
+msgid "help_rshell_lan"
+msgstr "Start remote shell host (LAN stimulus: lanstim begin/echo/result)"
+
+msgctxt "app:sh"
+msgid "help_rshell"
+msgstr "Start remote shell host"
+
+msgctxt "app:sh"
+msgid "help_send"
+msgstr "Send text via serial"
+
+msgctxt "app:sh"
+msgid "help_hotdeploy"
+msgstr "Write staging buffer to file (no args: report buffer address)"
+
+msgctxt "app:sh"
+msgid "help_recv"
+msgstr "Receive file (SerialFS or legacy)"
+
+msgctxt "app:sh"
+msgid "help_push"
+msgstr "Upload file to host via SerialFS"
+
+msgctxt "app:sh"
+msgid "help_tvdump"
+msgstr "Dump Text VRAM over serial"
+
+msgctxt "app:sh"
+msgid "help_sfs"
+msgstr "Run COMMAND with /host from rshell, or select LAN/serial for the next session"
+
 msgctxt "app:gshell"
 msgid "gfx_next_boot"
 msgstr "Graphics backend = %s at next boot"
@@ -895,3 +1487,75 @@ msgstr "host is down"
 msgctxt "app:filer"
 msgid "error"
 msgstr "error"
+
+msgctxt "app:gshell"
+msgid "screen_menu"
+msgstr "Screen : %s..."
+
+msgctxt "app:gshell"
+msgid "screen_size"
+msgstr "Size : "
+
+msgctxt "app:gshell"
+msgid "screen_colors"
+msgstr "Colors (bit) : "
+
+msgctxt "app:gshell"
+msgid "screen_refresh"
+msgstr "Refresh (Hz) : "
+
+msgctxt "app:gshell"
+msgid "screen_hint"
+msgstr "Press Enter if you see the color bars."
+
+msgctxt "app:gshell"
+msgid "screen_test"
+msgstr "Test"
+
+msgctxt "app:gshell"
+msgid "screen_keep"
+msgstr "Keep"
+
+msgctxt "app:gshell"
+msgid "screen_retry"
+msgstr "Retry"
+
+msgctxt "app:gshell"
+msgid "screen_confirm"
+msgstr "Keep %s for the GUI?"
+
+msgctxt "app:gshell"
+msgid "screen_next"
+msgstr "Applies the next time you start the GUI."
+
+msgctxt "app:gshell"
+msgid "screen_save_failed"
+msgstr "Save failed (%d)"
+
+msgctxt "app:gshell"
+msgid "screen_cancel"
+msgstr "Cancelled. Nothing was saved."
+
+msgctxt "app:gshell"
+msgid "screen_timeout"
+msgstr "No answer in 10 seconds. Nothing was saved."
+
+msgctxt "app:gshell"
+msgid "screen_failed"
+msgstr "The test failed (%d, %d). Nothing was saved."
+
+msgctxt "app:gshell"
+msgid "screen_saved"
+msgstr "Saved. Applies at the next GUI start."
+
+msgctxt "app:gshell"
+msgid "screen_absent"
+msgstr "The screen test is not on this boot medium"
+
+msgctxt "app:gshell"
+msgid "screen_fixed"
+msgstr "this device has fixed modes"
+
+msgctxt "app:gshell"
+msgid "screen_missing"
+msgstr "Saved mode unavailable. Using the default."

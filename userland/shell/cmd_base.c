@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "msg_sh.h"
 #include "cmd_output.h"
 #include "../../sys/include/usb_stat_contract.h"
 #include "../../sys/include/perf_contract.h"
@@ -327,28 +328,28 @@ static int cmd_exit(int argc, char **argv)
 
 /* 登録用テーブル */
 static const ShellCmd base_cmds[] = {
-    { "help",   cmd_help,   "[cmd]", "Show help" },
-    { "?",      cmd_help,   "[cmd]", "Alias for help" },
-    { "clear",  cmd_clear,  "",      "Clear the screen" },
-    { "cls",    cmd_clear,  "",      "Alias for clear" },
-    { "perfstat", cmd_perfstat, "", "Show next LAN profile (kdebug)" },
-    { "usbstat", cmd_usbstat, "", "Show OHCI status (kdebug)" },
-    { "tick",   cmd_tick,   "",      "Show system uptime ticks" },
+    { "help",   cmd_help,   "[cmd]", M_HELP_HELP },
+    { "?",      cmd_help,   "[cmd]", M_HELP_QUESTION },
+    { "clear",  cmd_clear,  "",      M_HELP_CLEAR },
+    { "cls",    cmd_clear,  "",      M_HELP_CLS },
+    { "perfstat", cmd_perfstat, "", M_HELP_PERFSTAT },
+    { "usbstat", cmd_usbstat, "", M_HELP_USBSTAT },
+    { "tick",   cmd_tick,   "",      M_HELP_TICK },
 #ifndef SH_BASE_MINIMAL
-    { "ver",    cmd_ver,    "",      "Show OS version" },
-    { "uname",  cmd_ver,    "",      "Alias for ver" },
+    { "ver",    cmd_ver,    "",      M_HELP_VER },
+    { "uname",  cmd_ver,    "",      M_HELP_UNAME },
 #endif
-    { "date", cmd_date, "[-s DATE]", "Show or set date/time" },
-    { "sndreset", cmd_sndreset, "", "Reset sound hardware" },
-    { "uptime", cmd_uptime, "",      "Show sys uptime" },
+    { "date", cmd_date, "[-s DATE]", M_HELP_DATE },
+    { "sndreset", cmd_sndreset, "", M_HELP_SNDRESET },
+    { "uptime", cmd_uptime, "",      M_HELP_UPTIME },
 #ifndef SH_BASE_MINIMAL
-    { "np2",    cmd_np2,    "",      "Detect NP21/W emulator" },
+    { "np2",    cmd_np2,    "",      M_HELP_NP2 },
 #endif
-    { "time",   cmd_time,   "CMD",   "Measure command time" },
+    { "time",   cmd_time,   "CMD",   M_HELP_TIME },
 #ifdef SHELL_AS_APP
-    { "exit",   cmd_exit,   "[N]",   "Leave this shell" },
+    { "exit",   cmd_exit,   "[N]",   M_HELP_EXIT },
 #endif
-    { (const char *)0, 0, 0, 0 }
+    { (const char *)0, 0, 0, 0, 0 }
 };
 
 void shell_cmd_base_init(void)

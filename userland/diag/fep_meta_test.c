@@ -168,17 +168,27 @@ static int frequency(void)
     return 0;
 }
 
-/* Committing a candidate learns it. Use an empty disposable user DB. */
+static int kana(const char *text)
+{
+    return !strcmp(text, "こう") || !strcmp(text, "コウ");
+}
+
+/* Committing a candidate learns it. Use an empty disposable user DB.
+ * The list always ends with the two kana forms: they are not learned, and
+ * a dictionary word may spell the same kana earlier in the list
+ * (FEP_RENBUNSETSU: kkc_cands, section 9 R8). */
 static int distinct_candidates(void)
 {
     char seen[64][32];
+    int last = 0; /* latest learned choice */
     for (int i = 0; i < 64; i++) {
         /* Earlier choices move to the front, leaving the next index intact. */
         if (!candidate("kou", i, seen[i], sizeof(seen[i]))) return 0;
+        if (kana(seen[i])) continue;
         /* One step past the last candidate wraps to the latest choice. */
-        if (i && !strcmp(seen[i], seen[i - 1])) return i > 2;
         for (int j = 0; j < i; j++)
-            if (!strcmp(seen[i], seen[j])) return 0;
+            if (!strcmp(seen[i], seen[j])) return i > 2 && j == last;
+        last = i;
     }
     return 0;
 }

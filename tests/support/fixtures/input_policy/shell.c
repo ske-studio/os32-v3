@@ -98,8 +98,8 @@ int probe(void)
 {
     char *args[] = {"time", "help"};
     static const ShellCmd commands[] = {
-        {"time", builtin, "", ""}, {"rshell", remote, "", ""}, {"help", builtin, "", ""},
-        {"exit", builtin, "", ""}, {"source", source, "", ""}, {0}
+        {"time", builtin, "", 0, ""}, {"rshell", remote, "", 0, ""}, {"help", builtin, "", 0, ""},
+        {"exit", builtin, "", 0, ""}, {"source", source, "", 0, ""}, {0}
     };
     g_api = &api;
     shell_register_cmds(commands);

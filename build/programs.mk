@@ -253,8 +253,8 @@ userland/shell/ui.o $(SH_OBJDIR)/ui.o: userland/lib/input/libos32input_policy.h 
 $(SH_OBJDIR)/main.o:      userland/shell/sh_exec.inc userland/shell/sh_policy.inc userland/lib/input/libos32input_policy.h
 
 include build/messages.mk
-userland/shell/cmd_file.o userland/shell/bootcfg.o $(SH_OBJDIR)/cmd_file.o $(SH_OBJDIR)/bootcfg.o userland/cmds/cfg.o: $(MSG_HEADERS) userland/lib/msg/os32_msg.h
-userland/shell/cmd_file.o userland/shell/bootcfg.o $(SH_OBJDIR)/cmd_file.o $(SH_OBJDIR)/bootcfg.o userland/cmds/cfg.o: private PROGRAM_FLAGS += -Ibuild/out/gen/i18n
+$(addprefix userland/shell/,$(SHELL_MSG_OBJ)) $(addprefix $(SH_OBJDIR)/,$(SHELL_MSG_OBJ)) userland/cmds/cfg.o: $(MSG_HEADERS) userland/lib/msg/os32_msg.h
+$(addprefix userland/shell/,$(SHELL_MSG_OBJ)) $(addprefix $(SH_OBJDIR)/,$(SHELL_MSG_OBJ)) userland/cmds/cfg.o: private PROGRAM_FLAGS += -Ibuild/out/gen/i18n
 
 userland/sh.elf: sdk/link/app.ld $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(FILER_DRAW_OBJ) $(LIBMSG_OBJ)
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(SH_OBJ) $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(LGRP_BEG) $(FILER_DRAW_OBJ) -los32save $(LIBMSG_OBJ) $(LGRP_END) -lc -lgcc

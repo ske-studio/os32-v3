@@ -2,6 +2,7 @@
 /*  CMD_ENV.C — OS32 シェル 環境変数管理モジュール                           */
 /* ======================================================================== */
 #include "shell.h"
+#include "msg_sh.h"
 #include "cmd_output.h"
 #include "config.h"
 
@@ -314,11 +315,11 @@ static int cmd_unset(int argc, char **argv)
 
 /* 登録用テーブル */
 static const ShellCmd env_cmds[] = {
-    { "env",    cmd_env,   "",            "Show all environment variables" },
-    { "set",    cmd_set,   "VAR=VALUE | -e | +e", "Set variable / errexit" },
-    { "export", cmd_set,   "VAR=VALUE",   "Set environment variable" },
-    { "unset",  cmd_unset, "VAR...",      "Unset environment variables" },
-    { (const char *)0, 0, 0, 0 }
+    { "env",    cmd_env,   "",            M_HELP_ENV },
+    { "set",    cmd_set,   "VAR=VALUE | -e | +e", M_HELP_SET },
+    { "export", cmd_set,   "VAR=VALUE",   M_HELP_EXPORT },
+    { "unset",  cmd_unset, "VAR...",      M_HELP_UNSET },
+    { (const char *)0, 0, 0, 0, 0 }
 };
 
 void shell_cmd_env_init(void)

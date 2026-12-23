@@ -92,6 +92,7 @@ typedef struct {
     const char *name;
     CmdHandler handler;
     const char *usage;
+    unsigned long description_id;
     const char *description;
 } ShellCmd;
 

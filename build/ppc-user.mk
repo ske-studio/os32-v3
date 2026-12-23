@@ -496,9 +496,9 @@ PPC_RSH := rshell.o rshell_lan.o
 $(addprefix $(PPC_RES_DIR)/userland/shell/,$(PPC_RSH)): private PPC_USER_FLAGS += $(if $(LANSTIM),-DLANSTIM)
 $(addprefix $(PPC_RES_DIR)/userland/shell/,$(PPC_RSH)): $(KB_OUT)/config/input-measure.flags
 
-$(PPC_RES_DIR)/userland/shell/cmd_file.o $(PPC_RES_DIR)/userland/shell/bootcfg.o $(PPC_SH_DIR)/shell/cmd_file.o $(PPC_SH_DIR)/shell/bootcfg.o: $(MSG_HEADERS)
-$(PPC_RES_DIR)/userland/shell/cmd_file.o $(PPC_RES_DIR)/userland/shell/bootcfg.o: private PPC_USER_FLAGS += -Ibuild/out/gen/i18n
-$(PPC_SH_DIR)/shell/cmd_file.o $(PPC_SH_DIR)/shell/bootcfg.o: private PPC_SH_FLAGS += -Ibuild/out/gen/i18n
+$(addprefix $(PPC_RES_DIR)/userland/shell/,$(SHELL_MSG_OBJ)) $(addprefix $(PPC_SH_DIR)/shell/,$(SHELL_MSG_OBJ)): $(MSG_HEADERS)
+$(addprefix $(PPC_RES_DIR)/userland/shell/,$(SHELL_MSG_OBJ)): private PPC_USER_FLAGS += -Ibuild/out/gen/i18n
+$(addprefix $(PPC_SH_DIR)/shell/,$(SHELL_MSG_OBJ)): private PPC_SH_FLAGS += -Ibuild/out/gen/i18n
 
 $(PPC_SH_DIR)/shell/%.o: userland/shell/%.c $(PPC_SH_MUT_FILE) $(PPC_SH_PROFILE) userland/ppc/sh/profile.h
 	@mkdir -p $(@D)

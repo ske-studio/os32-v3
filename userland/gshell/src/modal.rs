@@ -653,7 +653,7 @@ pub fn open_wm_message(st: &mut GuiState, buttons: u16, msg: &[u8], purpose: u8)
 
 /// Start → Settings... の設定ダイアログ (票 S4 §3)。開けたら `true`。
 ///
-/// 既存の部品 (list band の 5 行 + OK / Cancel) だけで組む。新しいウィジェットは
+/// 既存の部品 (list band の 6 行 + OK / Cancel) だけで組む。新しいウィジェットは
 /// 作らない。渡す `cfg` は**開ける周回で読み直した値** = 編集の起点。
 pub fn open_wm_settings(st: &mut GuiState, cfg: &crate::settings::GuiCfg) -> bool {
     if state().used {
@@ -941,11 +941,15 @@ pub fn reclaim_owner(st: &mut GuiState, owner: i32) {
 
 #[path = "boot.rs"]
 pub mod boot;
+#[path = "screen.rs"]
+pub mod screen;
 
 fn layout(st: &GuiState) {
     let m = state();
     if m.wm_owned && m.wm_purpose == WM_PURPOSE_SETTINGS {
-        if boot::page() == boot::Page::Main {
+        if screen::active() {
+            boot::layout_rows(st, m, 6);
+        } else if boot::page() == boot::Page::Main {
             layout_settings(st, m);
         } else {
             boot::layout(st, m);
@@ -1001,7 +1005,7 @@ fn msg_display_width(m: &Modal) -> i32 {
 /* ================================================================ */
 
 /// 行数 (0 = Desktop color、1 = Clock、2 = Font、3 = Boot、4 = Language)。
-pub const SET_ROWS: usize = 5;
+pub const SET_ROWS: usize = 6;
 /// 色見本の 1 辺。
 const SET_SWATCH: i32 = 16;
 /// 版面の最小幅。
@@ -1107,6 +1111,9 @@ fn set_status_rect(m: &Modal, i: usize) -> Rect {
 }
 
 fn current_label(m: &Modal, i: usize) -> &'static [u8] {
+    if m.wm_owned && m.wm_purpose == WM_PURPOSE_SETTINGS && screen::active() {
+        return screen::button_label(i);
+    }
     if m.wm_owned && m.wm_purpose == WM_PURPOSE_SETTINGS && boot::page() != boot::Page::Main {
         boot::button_label(i)
     } else {
@@ -1300,6 +1307,7 @@ pub fn on_key(st: &mut GuiState, scan: u8, ch: u8, mods: u32) -> bool {
     }
     let buttons = state().buttons;
     if is_settings() {
+        if screen::active() { return screen::on_key(st, scan); }
         if boot::page() != boot::Page::Main {
             return boot::on_key(st, scan);
         }
@@ -1436,7 +1444,7 @@ fn set_bump(st: &mut GuiState, delta: i32) {
             m.set_ja = !m.set_ja;
         } else {
             if delta > 0 {
-                boot::enter(st);
+                if m.set_row == 5 { screen::enter(st); } else { boot::enter(st); }
             }
             return;
         }
@@ -1623,6 +1631,7 @@ pub fn on_button(st: &mut GuiState, mx: i32, my: i32) -> bool {
     if !state().used {
         return false;
     }
+    if is_settings() && screen::active() { return screen::on_button(st, mx, my); }
     if is_settings() && boot::page() != boot::Page::Main {
         return boot::on_button(st, mx, my);
     }
@@ -2013,7 +2022,9 @@ pub fn draw(st: &GuiState, clip: Rect) {
     text::draw(r, tb.x + 4, tb.y + 1, title_label(m), ttxt, tcol);
 
     if m.wm_owned && m.wm_purpose == WM_PURPOSE_SETTINGS {
-        if boot::page() == boot::Page::Main {
+        if screen::active() {
+            screen::draw(m, mono, face);
+        } else if boot::page() == boot::Page::Main {
             draw_settings(m, mono, face);
         } else {
             boot::draw(m, mono, face);
@@ -2167,6 +2178,8 @@ fn settings_row_text(
         put(buf, &mut n, if u16::from(font) == os32_font::limits::FONT_SET_STD { tr0(m::STANDARD) } else { tr0(m::KCG_ONLY) });
     } else if row == 3 {
         put(buf, &mut n, tr0(m::BOOT_MENU));
+    } else if row == 5 {
+        screen::menu(buf, &mut n);
     } else {
         put(buf, &mut n, tr0(m::LANG_LABEL));
         put(buf, &mut n, if ja { "日本語".as_bytes() } else { b"English" });

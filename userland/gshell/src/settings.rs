@@ -257,7 +257,7 @@ pub fn reset() {
 pub fn pending() -> bool {
     let st = s();
     st.req.is_some() || st.notice.is_some() || st.boot_req.is_some()
-        || st.lang_req.is_some() || st.lang_error.is_some()
+        || modal::screen::pending() || st.lang_req.is_some() || st.lang_error.is_some()
 }
 
 // 親の OK と同じ周回でも両方の予約を残す。
@@ -468,6 +468,7 @@ pub fn consume(st: &mut GuiState) -> bool {
         did = true;
     }
 
+    if modal::screen::pending() { return modal::screen::consume(st); }
     did |= consume_boot(st);
 
     /* (1) 保存。枠が塞がっていても実行する (票 §3 の R1)。 */
@@ -536,6 +537,7 @@ pub fn consume(st: &mut GuiState) -> bool {
          * 通知経路と同じ形で書いておく — 将来この間に何か挟まっても、
          * 予約が残る限り `pending()` が真 = 次の周回で開き直せる。 */
         modal::boot::load();
+        modal::screen::load(st);
         if !modal::open_wm_settings(st, &cfg) {
             s().req = Some(Req::Open);
         }

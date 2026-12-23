@@ -26,10 +26,7 @@ static void sh_arg(void *ctx, const char *spec, char conv, OS32_MsgArg a)
     else g_api->kprintf(*(u8 *)ctx, spec, a.i);
 }
 
-static void sh_msg(u8 attr, unsigned long id, const char *en, ...)
-    __attribute__((format(printf, 3, 4)));
-
-static void sh_msg(u8 attr, unsigned long id, const char *en, ...)
+void sh_msg(u8 attr, unsigned long id, const char *en, ...)
 {
     static const OS32_MsgSink sink = { sh_text, sh_arg };
     OS32_MsgArg args[9];
@@ -64,10 +61,10 @@ static int refuse_same_file(const char *cmd, const char *src, const char *dst)
 {
     int rc = g_api->sys_same_file(src, dst);
     if (rc < 0)
-        g_api->kprintf(ATTR_RED, "%s: cannot compare '%s' and '%s': %s\n",
+        sh_msg(ATTR_RED, M_COMPARE,
                        cmd, src, dst, fs_strerror(rc));
     else if (rc)
-        g_api->kprintf(ATTR_RED, "%s: '%s' and '%s' are the same file\n", cmd, src, dst);
+        sh_msg(ATTR_RED, M_SAME_FILE, cmd, src, dst);
     return rc != 0;
 }
 
@@ -158,7 +155,7 @@ discard:
 static int do_copy_file(const char *cmd_name, const char *src, const char *dst, u32 *total)
 {
     if (ensure_io_buf() < 0) {
-        g_api->kprintf(ATTR_RED, "%s: out of memory\n", cmd_name);
+        sh_msg(ATTR_RED, M_NO_MEMORY, cmd_name);
         return -1;
     }
     return shell_copy_stream(cmd_name, src, dst, io_buf, IO_BUF_SIZE, total);
@@ -178,7 +175,7 @@ static int file_kind_or_refuse(const char *cmd_name, const char *path)
     int kind = fs_path_kind(path);
 
     if (kind >= 0 || kind == OS32_ERR_NOTFOUND) return kind;
-    g_api->kprintf(ATTR_RED, "%s: cannot determine the type of '%s': %s\n",
+    sh_msg(ATTR_RED, M_FILE_TYPE,
                    cmd_name, path, fs_strerror(kind));
     return kind;
 }
@@ -236,14 +233,14 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
     int status = 0;
 
     if (depth >= MAX_COPY_DEPTH) {
-        g_api->kprintf(ATTR_RED, "cp: max depth exceeded: %s\n", src);
+        sh_msg(ATTR_RED, M_CP_DEPTH, src);
         return SH_STATUS_ERROR;
     }
 
     local_entries = (struct copy_entry *)
         g_api->mem_alloc(sizeof(struct copy_entry) * MAX_COPY_ENTRIES);
     if (!local_entries) {
-        g_api->kprintf(ATTR_RED, "%s", "cp: out of memory\n");
+        sh_msg(ATTR_RED, M_CP_MEMORY);
         return SH_STATUS_ERROR;
     }
 
@@ -253,7 +250,7 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
     g_copy_over = 0;
     rc = os32_ls(src, collect_entries_cb, (void *)0);
     if (rc < 0) {
-        g_api->kprintf(ATTR_RED, "cp -r: cannot read directory '%s': %s\n",
+        sh_msg(ATTR_RED, M_CP_READ_DIR,
                        src, fs_strerror(rc));
         g_api->mem_free(local_entries);
         return SH_STATUS_ERROR;
@@ -263,7 +260,7 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
         return SH_STATUS_ABORTED;
     }
     if (g_copy_over) {
-        g_api->kprintf(ATTR_RED, "cp -r: too many entries in '%s' (max %d)\n",
+        sh_msg(ATTR_RED, M_CP_ENTRIES,
                        src, MAX_COPY_ENTRIES);
         g_api->mem_free(local_entries);
         return SH_STATUS_ERROR;
@@ -282,7 +279,7 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
      * (同名のファイルが在る / 型が分からない、なら中へ進まない)。 */
     rc = g_api->sys_mkdir(dst);
     if (rc != 0 && !(rc == OS32_ERR_EXIST && fs_path_kind(dst) == FS_KIND_DIR)) {
-        g_api->kprintf(ATTR_RED, "cp -r: cannot create directory '%s': %s\n",
+        sh_msg(ATTR_RED, M_CP_CREATE_DIR,
                        dst, fs_strerror(rc));
         g_api->mem_free(local_entries);
         return SH_STATUS_ERROR;
@@ -299,7 +296,7 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
         /* I-3: 収まらない綴りは黙って切り詰めず飛ばす (別の宛先を潰さない) */
         if (fs_join_path(src_path, src, local_entries[i].name) < 0 ||
             fs_join_path(dst_path, dst, local_entries[i].name) < 0) {
-            g_api->kprintf(ATTR_RED, "cp: path too long: %s\n",
+            sh_msg(ATTR_RED, M_CP_PATH,
                            local_entries[i].name);
             status = SH_STATUS_ERROR;
             continue;
@@ -308,7 +305,7 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
         if (local_entries[i].is_dir) {
             if ((have_dev && g_api->sys_stat(src_path, &child) == 0)
                     ? child.st_dev != parent.st_dev : *g_api->vfs_devname(src_path)) {
-                g_api->kprintf(ATTR_RED, "cp -r: skipping mount point '%s'\n", src_path);
+                sh_msg(ATTR_RED, M_CP_MOUNT, src_path);
                 continue;
             }
             if (do_copy_recursive_impl(src_path, dst_path, depth + 1) != 0)
@@ -365,7 +362,7 @@ static int cmd_cp(int argc, char **argv)
     is_dest_dir = (kind == FS_KIND_DIR);
 
     if (argc - file_start > 2 && !is_dest_dir) {
-        g_api->kprintf(ATTR_RED, "%s", "cp: multiple files must be copied into a directory\n");
+        sh_msg(ATTR_RED, M_CP_MULTIPLE);
         return SH_STATUS_USAGE;
     }
 
@@ -379,7 +376,7 @@ static int cmd_cp(int argc, char **argv)
 
         if (kind == FS_KIND_DIR) {
             if (!opt_recursive) {
-                g_api->kprintf(ATTR_RED, "cp: -r not specified; omitting directory '%s'\n", src);
+                sh_msg(ATTR_RED, M_CP_OMIT, src);
                 status = SH_STATUS_ERROR;
                 continue;
             }
@@ -387,7 +384,7 @@ static int cmd_cp(int argc, char **argv)
             if (is_dest_dir) {
                 char dpath[PATH_MAX_LEN];
                 if (fs_join_path(dpath, dst, get_basename(src)) < 0) {
-                    g_api->kprintf(ATTR_RED, "cp: path too long: %s\n", src);
+                    sh_msg(ATTR_RED, M_CP_PATH, src);
                     status = SH_STATUS_ERROR;
                     continue;
                 }
@@ -399,7 +396,7 @@ static int cmd_cp(int argc, char **argv)
             if (is_dest_dir) {
                 char dpath[PATH_MAX_LEN];
                 if (fs_join_path(dpath, dst, get_basename(src)) < 0) {
-                    g_api->kprintf(ATTR_RED, "cp: path too long: %s\n", src);
+                    sh_msg(ATTR_RED, M_CP_PATH, src);
                     status = SH_STATUS_ERROR;
                     continue;
                 }
@@ -425,7 +422,7 @@ static int do_move_one(const char *src, const char *dpath)
     if (rc == 0) return 0;
 
     if (rc != OS32_ERR_INVAL) {
-        g_api->kprintf(ATTR_RED, "mv: cannot move '%s' to '%s': %s\n",
+        sh_msg(ATTR_RED, M_MV_TO,
                        src, dpath, fs_strerror(rc));
         return SH_STATUS_ERROR;
     }
@@ -438,13 +435,12 @@ static int do_move_one(const char *src, const char *dpath)
     kind = file_kind_or_refuse("mv", src);
     if (kind < 0) {
         if (kind == OS32_ERR_NOTFOUND)
-            g_api->kprintf(ATTR_RED, "mv: cannot move '%s': %s\n",
+            sh_msg(ATTR_RED, M_MV_FAILED,
                            src, fs_strerror(kind));
         return SH_STATUS_ERROR;
     }
     if (kind == FS_KIND_DIR) {
-        g_api->kprintf(ATTR_RED,
-            "mv: cannot move directory '%s' to '%s' (across filesystems or into itself)\n",
+        sh_msg(ATTR_RED, M_MV_DIR,
             src, dpath);
         return SH_STATUS_ERROR;
     }
@@ -452,7 +448,7 @@ static int do_move_one(const char *src, const char *dpath)
         return SH_STATUS_ERROR;
     rc = g_api->sys_unlink(src);
     if (rc != 0) {
-        g_api->kprintf(ATTR_RED, "mv: copied but cannot remove '%s': %s\n",
+        sh_msg(ATTR_RED, M_MV_REMOVE,
                        src, fs_strerror(rc));
         return SH_STATUS_ERROR;
     }
@@ -476,7 +472,7 @@ static int cmd_mv(int argc, char **argv)
     is_dest_dir = (kind == FS_KIND_DIR);
 
     if (argc > 3 && !is_dest_dir) {
-        g_api->kprintf(ATTR_RED, "%s", "mv: multiple files must be moved into a directory\n");
+        sh_msg(ATTR_RED, M_MV_MULTIPLE);
         return SH_STATUS_USAGE;
     }
 
@@ -486,7 +482,7 @@ static int cmd_mv(int argc, char **argv)
         if (is_dest_dir) {
             char dpath[PATH_MAX_LEN];
             if (fs_join_path(dpath, dst, get_basename(src)) < 0) {
-                g_api->kprintf(ATTR_RED, "mv: path too long: %s\n", src);
+                sh_msg(ATTR_RED, M_MV_PATH, src);
                 status = SH_STATUS_ERROR;
                 continue;
             }
@@ -512,12 +508,12 @@ static int cmd_rm(int argc, char **argv)
         int kind = file_kind_or_refuse("rm", argv[i]);
         if (FILE_KIND_UNKNOWN(kind)) { status = SH_STATUS_ERROR; continue; }
         if (kind == FS_KIND_DIR) {
-            g_api->kprintf(ATTR_RED, "rm: cannot remove '%s': Is a directory (use rmdir)\n", argv[i]);
+            sh_msg(ATTR_RED, M_RM_DIR, argv[i]);
             status = SH_STATUS_ERROR;
         } else {
             int ret = g_api->sys_unlink(argv[i]);
             if (ret != 0) {
-                g_api->kprintf(ATTR_RED, "rm: cannot remove '%s': %s\n",
+                sh_msg(ATTR_RED, M_RM_FAILED,
                                argv[i], fs_strerror(ret));
                 status = SH_STATUS_ERROR;
             }
@@ -626,7 +622,7 @@ static int cmd_cat(int argc, char **argv)
             return SH_STATUS_USAGE;
         }
         if (ensure_io_buf() < 0) {
-            g_api->kprintf(ATTR_RED, "%s", "cat: out of memory\n");
+            sh_msg(ATTR_RED, M_CAT_MEMORY);
             return SH_STATUS_ERROR;
         }
         cat_stream(0, show_linenum);
@@ -646,7 +642,7 @@ static int cmd_cat(int argc, char **argv)
             continue;
         }
         if (ensure_io_buf() < 0) {
-            g_api->kprintf(ATTR_RED, "%s", "cat: out of memory\n");
+            sh_msg(ATTR_RED, M_CAT_MEMORY);
             g_api->sys_close(fd);
             status = SH_STATUS_ERROR;
             continue;
@@ -680,13 +676,13 @@ static int cmd_echo(int argc, char **argv)
 }
 
 static const ShellCmd file_cmds[] = {
-    { "cp",   cmd_cp,   "[-r] SRC DST / SRC... DIR", "Copy files" },
-    { "mv",   cmd_mv,   "SRC DST / SRC... DIR", "Move files" },
-    { "rm",   cmd_rm,   "FILE...",              "Remove files" },
-    { "cat",  cmd_cat,  "[-n] [FILE...]",       "Print file contents (stdin if no FILE)" },
-    { "cat2", cmd_cat2, "[-n] [FILE...]",       "Alias for cat" },
-    { "echo", cmd_echo, "[args...] [> FILE]",   "Print or redirect text" },
-    { (const char *)0, 0, 0, 0 }
+    { "cp",   cmd_cp,   "[-r] SRC DST / SRC... DIR", M_HELP_CP },
+    { "mv",   cmd_mv,   "SRC DST / SRC... DIR", M_HELP_MV },
+    { "rm",   cmd_rm,   "FILE...",              M_HELP_RM },
+    { "cat",  cmd_cat,  "[-n] [FILE...]",       M_HELP_CAT },
+    { "cat2", cmd_cat2, "[-n] [FILE...]",       M_HELP_CAT2 },
+    { "echo", cmd_echo, "[args...] [> FILE]",   M_HELP_ECHO },
+    { (const char *)0, 0, 0, 0, 0 }
 };
 void shell_cmd_file_init(void)
 {

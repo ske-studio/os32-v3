@@ -164,6 +164,598 @@ msgctxt "app:sh"
 msgid "cannot_remove"
 msgstr "%1$s: '%2$s' を削除できません: %3$s\n"
 
+msgctxt "app:sh"
+msgid "compare"
+msgstr "%1$s: '%2$s' と '%3$s' を比較できません: %4$s\n"
+
+msgctxt "app:sh"
+msgid "same_file"
+msgstr "%1$s: '%2$s' と '%3$s' は同じファイルです\n"
+
+msgctxt "app:sh"
+msgid "no_memory"
+msgstr "%s: メモリが足りません\n"
+
+msgctxt "app:sh"
+msgid "file_type"
+msgstr "%1$s: '%2$s' の種類を判定できません: %3$s\n"
+
+msgctxt "app:sh"
+msgid "cp_depth"
+msgstr "cp: フォルダが深すぎます: %s\n"
+
+msgctxt "app:sh"
+msgid "cp_memory"
+msgstr "cp: メモリが足りません\n"
+
+msgctxt "app:sh"
+msgid "cp_read_dir"
+msgstr "cp -r: フォルダ '%1$s' を読み込めません: %2$s\n"
+
+msgctxt "app:sh"
+msgid "cp_entries"
+msgstr "cp -r: '%1$s' の項目が多すぎます (上限 %2$d 件)\n"
+
+msgctxt "app:sh"
+msgid "cp_create_dir"
+msgstr "cp -r: フォルダ '%1$s' を作成できません: %2$s\n"
+
+msgctxt "app:sh"
+msgid "cp_path"
+msgstr "cp: パスが長すぎます: %s\n"
+
+msgctxt "app:sh"
+msgid "cp_mount"
+msgstr "cp -r: マウント先 '%s' を飛ばします\n"
+
+msgctxt "app:sh"
+msgid "cp_multiple"
+msgstr "cp: 複数のファイルのコピー先にはフォルダを指定してください\n"
+
+msgctxt "app:sh"
+msgid "cp_omit"
+msgstr "cp: -r がないためフォルダ '%s' を飛ばします\n"
+
+msgctxt "app:sh"
+msgid "mv_to"
+msgstr "mv: '%1$s' を '%2$s' に移動できません: %3$s\n"
+
+msgctxt "app:sh"
+msgid "mv_failed"
+msgstr "mv: '%1$s' を移動できません: %2$s\n"
+
+msgctxt "app:sh"
+msgid "mv_dir"
+msgstr "mv: フォルダ '%1$s' を '%2$s' に移動できません (移動先が別のディスクか、そのフォルダの中)\n"
+
+msgctxt "app:sh"
+msgid "mv_remove"
+msgstr "mv: コピーしましたが、元の '%1$s' を削除できません: %2$s\n"
+
+msgctxt "app:sh"
+msgid "mv_multiple"
+msgstr "mv: 複数のファイルの移動先にはフォルダを指定してください\n"
+
+msgctxt "app:sh"
+msgid "mv_path"
+msgstr "mv: パスが長すぎます: %s\n"
+
+msgctxt "app:sh"
+msgid "rm_dir"
+msgstr "rm: '%s' はフォルダです。削除には rmdir を使ってください\n"
+
+msgctxt "app:sh"
+msgid "rm_failed"
+msgstr "rm: '%1$s' を削除できません: %2$s\n"
+
+msgctxt "app:sh"
+msgid "cat_memory"
+msgstr "cat: メモリが足りません\n"
+
+msgctxt "app:sh"
+msgid "ls_more"
+msgstr "\n  (ほか %d 件)\n"
+
+msgctxt "app:sh"
+msgid "ls_access"
+msgstr "ls: '%1$s' にアクセスできません: %2$s\n"
+
+msgctxt "app:sh"
+msgid "cd_oldpwd"
+msgstr "cd: OLDPWD が設定されていません\n"
+
+msgctxt "app:sh"
+msgid "mkdir_failed"
+msgstr "mkdir: フォルダ '%1$s' を作成できません: %2$s\n"
+
+msgctxt "app:sh"
+msgid "rmdir_failed"
+msgstr "rmdir: '%1$s' を削除できません: %2$s\n"
+
+msgctxt "app:sh"
+msgid "mount_serial"
+msgstr "mount: serialfs は rshell_serial.py --serve-host からの\n'sfs run' でのみマウントできます\n"
+
+msgctxt "app:sh"
+msgid "mount_failed"
+msgstr "mount: マウントできません (エラー %d)\n"
+
+msgctxt "app:sh"
+msgid "umount_missing"
+msgstr "umount: %s はマウントされていません\n"
+
+msgctxt "app:sh"
+msgid "exec_exit"
+msgstr "exec: 終了コード %d\n"
+
+msgctxt "app:sh"
+msgid "exec_crash"
+msgstr "exec: 異常終了しました\n"
+
+msgctxt "app:sh"
+msgid "exec_abort"
+msgstr "exec: 中止しました\n"
+
+msgctxt "app:sh"
+msgid "exec_missing"
+msgstr "exec: ファイルが見つかりません\n"
+
+msgctxt "app:sh"
+msgid "exec_invalid"
+msgstr "exec: 実行ファイルの形式が正しくありません\n"
+
+msgctxt "app:sh"
+msgid "exec_error"
+msgstr "exec: エラーが発生しました\n"
+
+msgctxt "app:sh"
+msgid "loop_busy"
+msgstr "losetup: lo%d は使用中です\n"
+
+msgctxt "app:sh"
+msgid "loop_detach"
+msgstr "losetup: lo%d を切り離しました\n"
+
+msgctxt "app:sh"
+msgid "loop_attach"
+msgstr "losetup: lo%1$d に接続しました: %2$s\n"
+
+msgctxt "app:sh"
+msgid "loop_invalid"
+msgstr "losetup: パスかスロットが正しくありません\n"
+
+msgctxt "app:sh"
+msgid "loop_format"
+msgstr "losetup: この形式には対応していません\n"
+
+msgctxt "app:sh"
+msgid "loop_used"
+msgstr "losetup: スロット %d またはイメージは使用中です\n"
+
+msgctxt "app:sh"
+msgid "loop_io"
+msgstr "losetup: 入出力エラー\n"
+
+msgctxt "app:sh"
+msgid "loop_error"
+msgstr "losetup: エラー %d\n"
+
+msgctxt "app:sh"
+msgid "dd_detached"
+msgstr "dd: lo%d は接続されていません\n"
+
+msgctxt "app:sh"
+msgid "dd_count"
+msgstr "dd: count は 1 以上にしてください\n"
+
+msgctxt "app:sh"
+msgid "dd_limit"
+msgstr "dd: lba+count が総セクタ数 (%u) を超えています\n"
+
+msgctxt "app:sh"
+msgid "dd_alloc"
+msgstr "dd: メモリを確保できません\n"
+
+msgctxt "app:sh"
+msgid "dd_create"
+msgstr "dd: %1$s を作成できません (err=%2$d)\n"
+
+msgctxt "app:sh"
+msgid "dd_read"
+msgstr "dd: lba=%d で読み込みエラー\n"
+
+msgctxt "app:sh"
+msgid "dd_write"
+msgstr "dd: セクタ %1$d で書き込み失敗 (%2$u バイト書き込み済み)\n"
+
+msgctxt "app:sh"
+msgid "dd_skipped"
+msgstr "dd: %2$s に %1$u バイト書き込み (エラー %3$d 件をスキップ)\n"
+
+msgctxt "app:sh"
+msgid "dd_wrote"
+msgstr "dd: %2$s に %1$u バイト書き込み\n"
+
+msgctxt "app:sh"
+msgid "dd_errors"
+msgstr "dd: %2$s から %1$u バイト lba=%3$d count=%4$d (エラー %5$d 件)\n"
+
+msgctxt "app:sh"
+msgid "dd_bytes"
+msgstr "dd: %2$s から %1$u バイト lba=%3$d count=%4$d\n"
+
+msgctxt "app:sh"
+msgid "fs_success"
+msgstr "成功"
+
+msgctxt "app:sh"
+msgid "fs_io"
+msgstr "入出力エラー"
+
+msgctxt "app:sh"
+msgid "fs_notfound"
+msgstr "ファイルまたはフォルダがありません"
+
+msgctxt "app:sh"
+msgid "fs_nomount"
+msgstr "マウントされていません"
+
+msgctxt "app:sh"
+msgid "fs_nospc"
+msgstr "空き容量がありません"
+
+msgctxt "app:sh"
+msgid "fs_exist"
+msgstr "同じ名前のものが既にあります"
+
+msgctxt "app:sh"
+msgid "fs_notdir"
+msgstr "フォルダではありません"
+
+msgctxt "app:sh"
+msgid "fs_notempty"
+msgstr "フォルダが空ではありません"
+
+msgctxt "app:sh"
+msgid "fs_isdir"
+msgstr "フォルダです"
+
+msgctxt "app:sh"
+msgid "fs_inval"
+msgstr "引数が正しくありません"
+
+msgctxt "app:sh"
+msgid "fs_stale"
+msgstr "ファイルハンドルが無効になりました"
+
+msgctxt "app:sh"
+msgid "fs_rofs"
+msgstr "読み取り専用のファイルシステムです"
+
+msgctxt "app:sh"
+msgid "fs_hostdown"
+msgstr "ホストが停止しています"
+
+msgctxt "app:sh"
+msgid "fs_timeout"
+msgstr "時間切れです"
+
+msgctxt "app:sh"
+msgid "fs_nametoolong"
+msgstr "ファイル名が長すぎます"
+
+msgctxt "app:sh"
+msgid "fs_busy"
+msgstr "デバイスまたは資源が使用中です"
+
+msgctxt "app:sh"
+msgid "fs_unknown"
+msgstr "不明なエラー"
+
+msgctxt "app:sh"
+msgid "help_help"
+msgstr "ヘルプを表示"
+
+msgctxt "app:sh"
+msgid "help_question"
+msgstr "help の別名"
+
+msgctxt "app:sh"
+msgid "help_clear"
+msgstr "画面を消去"
+
+msgctxt "app:sh"
+msgid "help_cls"
+msgstr "clear の別名"
+
+msgctxt "app:sh"
+msgid "help_perfstat"
+msgstr "次の LAN 計測結果を表示 (kdebug)"
+
+msgctxt "app:sh"
+msgid "help_usbstat"
+msgstr "OHCI の状態を表示 (kdebug)"
+
+msgctxt "app:sh"
+msgid "help_tick"
+msgstr "起動からのティック数を表示"
+
+msgctxt "app:sh"
+msgid "help_ver"
+msgstr "OS のバージョンを表示"
+
+msgctxt "app:sh"
+msgid "help_uname"
+msgstr "ver の別名"
+
+msgctxt "app:sh"
+msgid "help_date"
+msgstr "日時を表示・設定"
+
+msgctxt "app:sh"
+msgid "help_sndreset"
+msgstr "サウンド機器をリセット"
+
+msgctxt "app:sh"
+msgid "help_uptime"
+msgstr "起動からの経過時間を表示"
+
+msgctxt "app:sh"
+msgid "help_np2"
+msgstr "NP21/W エミュレータを検出"
+
+msgctxt "app:sh"
+msgid "help_time"
+msgstr "命令の実行時間を計測"
+
+msgctxt "app:sh"
+msgid "help_exit"
+msgstr "シェルを終了"
+
+msgctxt "app:sh"
+msgid "help_ls"
+msgstr "フォルダの内容を一覧表示"
+
+msgctxt "app:sh"
+msgid "help_cd"
+msgstr "作業フォルダを変更"
+
+msgctxt "app:sh"
+msgid "help_pwd"
+msgstr "作業フォルダを表示"
+
+msgctxt "app:sh"
+msgid "help_mkdir"
+msgstr "フォルダを作成"
+
+msgctxt "app:sh"
+msgid "help_rmdir"
+msgstr "フォルダを削除"
+
+msgctxt "app:sh"
+msgid "help_env"
+msgstr "すべての環境変数を表示"
+
+msgctxt "app:sh"
+msgid "help_set"
+msgstr "変数やエラー時の終了動作を設定"
+
+msgctxt "app:sh"
+msgid "help_export"
+msgstr "環境変数を設定"
+
+msgctxt "app:sh"
+msgid "help_unset"
+msgstr "環境変数を削除"
+
+msgctxt "app:sh"
+msgid "help_cp"
+msgstr "ファイルをコピー"
+
+msgctxt "app:sh"
+msgid "help_mv"
+msgstr "ファイルを移動"
+
+msgctxt "app:sh"
+msgid "help_rm"
+msgstr "ファイルを削除"
+
+msgctxt "app:sh"
+msgid "help_cat"
+msgstr "ファイルの内容を表示 (FILE 省略時は標準入力)"
+
+msgctxt "app:sh"
+msgid "help_cat2"
+msgstr "cat の別名"
+
+msgctxt "app:sh"
+msgid "help_echo"
+msgstr "文字列を表示・出力先を変更"
+
+msgctxt "app:sh"
+msgid "help_filer"
+msgstr "ファイル管理"
+
+msgctxt "app:sh"
+msgid "help_hdprep"
+msgstr "選んだ HDD に OS32 用の一時 ext2 領域を作成 (8〜256 MiB、既定 256)"
+
+msgctxt "app:sh"
+msgid "help_mount"
+msgstr "ファイルシステムをマウント"
+
+msgctxt "app:sh"
+msgid "help_umount"
+msgstr "ファイルシステムのマウントを解除"
+
+msgctxt "app:sh"
+msgid "help_sync"
+msgstr "バッファの内容をディスクに書き込み"
+
+msgctxt "app:sh"
+msgid "help_exec"
+msgstr "バイナリプログラムを実行"
+
+msgctxt "app:sh"
+msgid "help_losetup"
+msgstr "ループデバイスを管理"
+
+msgctxt "app:sh"
+msgid "help_dd"
+msgstr "ブロックデバイスのセクタを読み込み"
+
+msgctxt "app:sh"
+msgid "help_lspci"
+msgstr "PCI 機器を一覧表示 (-v で全項目と BAR の生の値を表示)"
+
+msgctxt "app:sh"
+msgid "help_pcidump"
+msgstr "PCI 設定空間の 256 バイトを 16 進数で表示"
+
+msgctxt "app:sh"
+msgid "help_script_exit"
+msgstr "$? を設定してスクリプトを停止"
+
+msgctxt "app:sh"
+msgid "help_source"
+msgstr "スクリプトを実行"
+
+msgctxt "app:sh"
+msgid "help_dot"
+msgstr "source の別名"
+
+msgctxt "app:sh"
+msgid "help_ask"
+msgstr "入力した文字列を変数に格納"
+
+msgctxt "app:sh"
+msgid "help_if"
+msgstr "条件に応じて命令を実行"
+
+msgctxt "app:sh"
+msgid "help_goto"
+msgstr "スクリプト内のラベルへ移動"
+
+msgctxt "app:sh"
+msgid "help_return"
+msgstr "現在のスクリプトを終了"
+
+msgctxt "app:sh"
+msgid "help_mem"
+msgstr "メモリの統計を表示"
+
+msgctxt "app:sh"
+msgid "help_heap"
+msgstr "mem の別名"
+
+msgctxt "app:sh"
+msgid "help_reboot"
+msgstr "システムを再起動"
+
+msgctxt "app:sh"
+msgid "help_lsblk"
+msgstr "ブロックデバイスと文字デバイスを一覧表示"
+
+msgctxt "app:sh"
+msgid "help_dev"
+msgstr "lsblk の別名"
+
+msgctxt "app:sh"
+msgid "help_ide"
+msgstr "IDE ドライブの構成を表示"
+
+msgctxt "app:sh"
+msgid "help_format"
+msgstr "ドライブを ext2 で初期化 (データは消えます)"
+
+msgctxt "app:sh"
+msgid "help_os32gui"
+msgstr "GUI シェルへ切り替え・起動時の GUI を設定"
+
+msgctxt "app:sh"
+msgid "help_gfxmode"
+msgstr "次回の描画方式を選択・GUI モードの一覧表示、試験、保存"
+
+msgctxt "app:sh"
+msgid "help_gfinit"
+msgstr "GF ROM を調べる・セッションを解放"
+
+msgctxt "app:sh"
+msgid "help_gf2"
+msgstr "GeForce の第 2 層の現在の所有者を表示"
+
+msgctxt "app:sh"
+msgid "help_tri"
+msgstr "Trident の診断を実行 (kdebug)"
+
+msgctxt "app:sh"
+msgid "help_hw"
+msgstr "HW-BASIC でハードウェアを観測"
+
+msgctxt "app:sh"
+msgid "help_gf1"
+msgstr "GeForce の第 1 層の現在の所有者を表示"
+
+msgctxt "app:sh"
+msgid "help_recover"
+msgstr "復旧状態を表示・現在のセッションを復旧"
+
+msgctxt "app:sh"
+msgid "help_peek"
+msgstr "kdebug でメモリを読み込み (16 進数、KDEBUG=1)"
+
+msgctxt "app:sh"
+msgid "help_lang"
+msgstr "次に起動するプログラムの言語を表示・設定"
+
+msgctxt "app:sh"
+msgid "help_kdebug"
+msgstr "デバッグモジュールの状態を表示・次回起動時の動作を設定"
+
+msgctxt "app:sh"
+msgid "help_kbdstat"
+msgstr "キーボードの 8251 計数値を表示 (-w で各バイトを記録、ESC/30秒)"
+
+msgctxt "app:sh"
+msgid "help_serial"
+msgstr "RS-232C の状態を表示・指定速度で初期化 (115200 は V-FAST)"
+
+msgctxt "app:sh"
+msgid "help_terminal"
+msgstr "シリアル端末モードに移行"
+
+msgctxt "app:sh"
+msgid "help_rshell_lan"
+msgstr "リモートシェルのホストを起動 (LAN 試験は lanstim begin/echo/result)"
+
+msgctxt "app:sh"
+msgid "help_rshell"
+msgstr "リモートシェルのホストを起動"
+
+msgctxt "app:sh"
+msgid "help_send"
+msgstr "シリアルで文字列を送信"
+
+msgctxt "app:sh"
+msgid "help_hotdeploy"
+msgstr "一時バッファをファイルに保存 (引数なしでバッファのアドレスを表示)"
+
+msgctxt "app:sh"
+msgid "help_recv"
+msgstr "ファイルを受信 (SerialFS または旧方式)"
+
+msgctxt "app:sh"
+msgid "help_push"
+msgstr "SerialFS でホストへファイルを送信"
+
+msgctxt "app:sh"
+msgid "help_tvdump"
+msgstr "テキスト VRAM の内容をシリアルで送信"
+
+msgctxt "app:sh"
+msgid "help_sfs"
+msgstr "/host を使える状態で COMMAND を実行・次回の通信に LAN かシリアルを選択"
+
 msgctxt "app:gshell"
 msgid "gfx_next_boot"
 msgstr "次回起動時の描画方式 = %s"
@@ -719,3 +1311,75 @@ msgstr "ホスト停止中"
 msgctxt "app:filer"
 msgid "error"
 msgstr "エラー"
+
+msgctxt "app:gshell"
+msgid "screen_menu"
+msgstr "画面 : %s..."
+
+msgctxt "app:gshell"
+msgid "screen_size"
+msgstr "大きさ : "
+
+msgctxt "app:gshell"
+msgid "screen_colors"
+msgstr "色数 (bit) : "
+
+msgctxt "app:gshell"
+msgid "screen_refresh"
+msgstr "周波数 (Hz) : "
+
+msgctxt "app:gshell"
+msgid "screen_hint"
+msgstr "色の帯が見えたら Enter を押してください。"
+
+msgctxt "app:gshell"
+msgid "screen_test"
+msgstr "試す"
+
+msgctxt "app:gshell"
+msgid "screen_keep"
+msgstr "残す"
+
+msgctxt "app:gshell"
+msgid "screen_retry"
+msgstr "再試行"
+
+msgctxt "app:gshell"
+msgid "screen_confirm"
+msgstr "GUI に %s を使いますか？"
+
+msgctxt "app:gshell"
+msgid "screen_next"
+msgstr "次に GUI を起動したときに反映されます。"
+
+msgctxt "app:gshell"
+msgid "screen_save_failed"
+msgstr "保存に失敗しました (%d)"
+
+msgctxt "app:gshell"
+msgid "screen_cancel"
+msgstr "取り消しました。保存していません。"
+
+msgctxt "app:gshell"
+msgid "screen_timeout"
+msgstr "10 秒間応答がなく、保存していません。"
+
+msgctxt "app:gshell"
+msgid "screen_failed"
+msgstr "試験失敗 (%1$d, %2$d)。保存していません。"
+
+msgctxt "app:gshell"
+msgid "screen_saved"
+msgstr "保存しました。次の GUI 起動時に反映されます。"
+
+msgctxt "app:gshell"
+msgid "screen_absent"
+msgstr "この起動媒体には画面試験がありません。"
+
+msgctxt "app:gshell"
+msgid "screen_fixed"
+msgstr "この装置の画面モードは固定です。"
+
+msgctxt "app:gshell"
+msgid "screen_missing"
+msgstr "保存したモードを使えず、既定の画面で起動しました。"

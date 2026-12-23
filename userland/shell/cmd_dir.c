@@ -1,4 +1,5 @@
 #include "ls.h"
+#include "msg_sh.h"
 #include "cmd_output.h"
 #include "cmd_fs_shared.h"
 #include <stdio.h>
@@ -63,7 +64,7 @@ static void ls_run(const char *path, struct ls_opts *opts)
         vfs_ls_cb(&e, opts);
     }
     if (!exec_cmd_interrupted() && sh_ls_dropped() > 0)
-        g_api->kprintf(ATTR_CYAN, "\n  (... %d more)\n", sh_ls_dropped());
+        sh_msg(ATTR_CYAN, M_LS_MORE, sh_ls_dropped());
 }
 #else
 /* 常駐 (CPL=0) は helper の INVAL fallback で旧 callback 経路へ。 */
@@ -131,8 +132,7 @@ static int cmd_ls(int argc, char **argv)
                 }
             } else {
                 /* 以前は存在しないパスもファイル名として印字していた */
-                g_api->kprintf(ATTR_RED, "ls: cannot access '%s': %s\n",
-                               argv[i], fs_strerror(kind));
+                sh_msg(ATTR_RED, M_LS_ACCESS, argv[i], fs_strerror(kind));
                 status = SH_STATUS_ERROR;
             }
         }
@@ -158,7 +158,7 @@ static int cmd_cd(int argc, char **argv)
         /* 直前のディレクトリへ (以前は "-" という名前へ cd していた) */
         target = env_get("OLDPWD");
         if (!target) {
-            g_api->kprintf(ATTR_RED, "%s", "cd: OLDPWD not set\n");
+            sh_msg(ATTR_RED, M_CD_OLDPWD);
             return SH_STATUS_ERROR;
         }
         print_after = 1;
@@ -202,8 +202,7 @@ static int cmd_mkdir(int argc, char **argv)
     for (i = 1; i < argc; i++) {
         rc = g_api->sys_mkdir(argv[i]);
         if (rc != 0) {
-            g_api->kprintf(ATTR_RED, "mkdir: cannot create directory '%s': %s\n",
-                           argv[i], fs_strerror(rc));
+            sh_msg(ATTR_RED, M_MKDIR_FAILED, argv[i], fs_strerror(rc));
             status = SH_STATUS_ERROR;
         }
     }
@@ -221,8 +220,7 @@ static int cmd_rmdir(int argc, char **argv)
     for (i = 1; i < argc; i++) {
         rc = g_api->sys_rmdir(argv[i]);
         if (rc != 0) {
-            g_api->kprintf(ATTR_RED, "rmdir: failed to remove '%s': %s\n",
-                           argv[i], fs_strerror(rc));
+            sh_msg(ATTR_RED, M_RMDIR_FAILED, argv[i], fs_strerror(rc));
             status = SH_STATUS_ERROR;
         }
     }
@@ -232,12 +230,12 @@ static int cmd_rmdir(int argc, char **argv)
 
 
 static const ShellCmd dir_cmds[] = {
-    { "ls",    cmd_ls,    "[-la] [path...]", "List directory contents" },
-    { "cd",    cmd_cd,    "path",           "Change working directory" },
-    { "pwd",   cmd_pwd,   "",               "Print working directory" },
-    { "mkdir", cmd_mkdir, "dir...",         "Create directories" },
-    { "rmdir", cmd_rmdir, "dir...",         "Remove directories" },
-    { (const char *)0, 0, 0, 0 }
+    { "ls",    cmd_ls,    "[-la] [path...]", M_HELP_LS },
+    { "cd",    cmd_cd,    "path",           M_HELP_CD },
+    { "pwd",   cmd_pwd,   "",               M_HELP_PWD },
+    { "mkdir", cmd_mkdir, "dir...",         M_HELP_MKDIR },
+    { "rmdir", cmd_rmdir, "dir...",         M_HELP_RMDIR },
+    { (const char *)0, 0, 0, 0, 0 }
 };
 void shell_cmd_dir_init(void) { shell_register_cmds(dir_cmds); }
 

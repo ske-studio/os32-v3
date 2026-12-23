@@ -5,6 +5,18 @@
 /* The wire fixture runs without system.cfg. */
 const char *os32_msg(unsigned long id, const char *en) { return en; }
 
+/* Wire probes never enter Settings. Fail if a probe starts using its services. */
+void os32_msg_walk(const char *fmt, const void *args, int n, const void *sink, void *ctx)
+{
+    __builtin_trap();
+}
+int gx_head_now(void *gx, void *head) { __builtin_trap(); }
+int gfx2_draw_mode_pick(void *gx, const void *want, void *out) { __builtin_trap(); }
+int bootjson_mode(const char *key, unsigned n, unsigned *w, unsigned *h, unsigned *bpp, unsigned *hz)
+{
+    __builtin_trap();
+}
+
 int res_owner_get(void) { return 2; }
 void ring3_wm_enter(void) {}
 void ring3_wm_leave(void) {}

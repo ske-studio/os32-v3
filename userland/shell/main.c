@@ -1,4 +1,5 @@
 #include "ls.h"
+#include "../lib/msg/os32_msg.h"
 /* ======================================================================== */
 /*  MAIN.C — OS32 外部シェル エントリ・コマンドルーターロジック         */
 /* ======================================================================== */
@@ -195,7 +196,8 @@ void shell_print_help(const char *cmd_name)
     for (i = 0; i < count; i++) {
         if (str_eq(cmds[i].name, cmd_name)) {
             g_api->kprintf(ATTR_WHITE, "Usage: %s %s\n", cmds[i].name, cmds[i].usage);
-            g_api->kprintf(ATTR_WHITE, "  %s\n", cmds[i].description);
+            g_api->kprintf(ATTR_WHITE, "  %s\n",
+                           os32_msg(cmds[i].description_id, cmds[i].description));
             return;
         }
     }

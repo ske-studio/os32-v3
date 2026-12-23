@@ -9,7 +9,7 @@ extern "C" {
     fn bootcfg_gfx_note(i: u32) -> *const u8;
     fn bootcfg_gfx_reason() -> *const u8;
     fn bootcfg_read_gfx(api: *const KernelAPI, out: *mut u8, cap: u32) -> i32;
-    fn bootcfg_save(api: *const KernelAPI, key: *const u8, val: *const u8, only_existing: i32) -> i32;
+    pub(super) fn bootcfg_save(api: *const KernelAPI, key: *const u8, val: *const u8, only_existing: i32) -> i32;
 }
 
 pub const VALUE_CAP: usize = 64;
@@ -113,6 +113,10 @@ pub fn page() -> Page {
     boot_state().page
 }
 
+pub(super) fn writable() -> bool { boot_state().writable() }
+
+pub(super) const RECOVERY: [crate::msg::Msg;4] = [m::RECOVER_0, m::RECOVER_1, m::RECOVER_2, m::RECOVER_3];
+
 fn can_save() -> bool {
     let b = boot_state();
     b.writable() && b.cursor != b.base
@@ -199,6 +203,10 @@ pub(super) fn on_button(st: &mut GuiState, mx: i32, my: i32) -> bool {
 pub(super) fn layout(st: &GuiState, m: &mut Modal) {
     let b = boot_state();
     let rows = if b.count == 0 { 1 } else if b.page == Page::Confirm { 7 } else { b.count as i32 + 3 };
+    layout_rows(st, m, rows);
+}
+
+pub(super) fn layout_rows(st: &GuiState, m: &mut Modal, rows: i32) {
     let w = 504.min(st.screen_w - 16);
     let h = TITLE_H + 3 * PAD + rows * LINE_H + BTN_H;
     let wa = work_area(st);
@@ -237,7 +245,7 @@ pub(super) fn draw(m: &Modal, mono: bool, face: u8) {
         line(0, false, &buf[..n]);
         line(1, false, tr0(m::BOOT_NEXT));
         line(2, false, note);
-        for (i, s) in [m::RECOVER_0, m::RECOVER_1, m::RECOVER_2, m::RECOVER_3].into_iter().enumerate() {
+        for (i, s) in RECOVERY.into_iter().enumerate() {
             line(i + 3, false, tr0(s));
         }
         return;

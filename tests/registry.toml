@@ -3889,7 +3889,7 @@ id = "input_rshell_repeat"
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "11.3 予算と再予約" }
 subsystem = "input"
 level = "L1"
-sources = ["userland/shell/rshell.c", "userland/shell/shell.h", "userland/shell/serial_watchdog.c", "userland/shell/rshell_lan.c", "sys/net/link_notify.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/rshell_repeat.c"]
+sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/shell/rshell.c", "userland/shell/shell.h", "userland/shell/serial_watchdog.c", "userland/shell/rshell_lan.c", "sys/net/link_notify.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/rshell_repeat.c"]
 environment = "linux-x86-cross"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -4319,7 +4319,7 @@ ppc_seconds = { powermac = 1 }
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "実装段と受入" }
 subsystem = "fs"
 level = "L2"
-sources = ["userland/shell/cmd_hdprep.c", "sys/platform/powermac/install_target.c", "sys/include/platform_install_boot.h", "sys/include/hdprep_plan_contract.h", "userland/shell/hdprep_plan.c", "tests/fs/hdprep_default.c", "sys/platform/powermac/install_apm.h", "lib/crc32_core.inc", "sdk/include/os32", "sys/include/ide_contract.h", "sys/include/inst_hdd_contract.h", "sys/include/inst_target.h", "sys/include/types.h", "sys/platform/powermac/apm.h", "sys/platform/powermac/platform_install_layout.h", "userland/shell/cmd_output.h", "userland/shell/hdprep_plan.h", "userland/shell/shell.h", "userland/system/inst_disk.h", "userland/system/inst_hdd.h", "sys/include/platform_hd_drive.h"]
+sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/shell/cmd_hdprep.c", "sys/platform/powermac/install_target.c", "sys/include/platform_install_boot.h", "sys/include/hdprep_plan_contract.h", "userland/shell/hdprep_plan.c", "tests/fs/hdprep_default.c", "sys/platform/powermac/install_apm.h", "lib/crc32_core.inc", "sdk/include/os32", "sys/include/ide_contract.h", "sys/include/inst_hdd_contract.h", "sys/include/inst_target.h", "sys/include/types.h", "sys/platform/powermac/apm.h", "sys/platform/powermac/platform_install_layout.h", "userland/shell/cmd_output.h", "userland/shell/hdprep_plan.h", "userland/shell/shell.h", "userland/system/inst_disk.h", "userland/system/inst_hdd.h", "sys/include/platform_hd_drive.h"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
@@ -4553,7 +4553,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "機種が引き受ける判定" }
 subsystem = "fs"
 level = "L2"
-sources = ["tests/support/fixtures/raw_disk/pc98.c", "tests/support/fixtures/raw_disk/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/dev/ata/ide.c", "sys/dev/ata/ide_device.c", "sys/dev/ata/ide_addr.c", "sys/dev/ata/ide_request.inc", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot_disk.c", "sys/include/ide_contract.h", "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sdk/include/os32", "sys/arch/x86/arch_io.h", "sys/arch/x86/x86_flags.h", "sys/dev/ata/ide.h", "sys/dev/ata/ide_addr.h", "sys/dev/ata/ide_multiple.inc", "sys/dev/ata/ide_pio.inc", "sys/fs/ext2/ext2.h", "sys/fs/ext2/ext2_ctx.h", "sys/fs/ext2/ext2_priv.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.h", "sys/fs/vfs.h", "sys/hal/time/tick_clock.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/endian_le.h", "sys/include/ext2_medium_contract.h", "sys/include/hdprep_plan_contract.h", "sys/include/ide_bus.h", "sys/include/inst_hdd_contract.h", "sys/include/inst_target.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/io.h", "sys/include/kernel_tick.h", "sys/include/kprintf.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_install_boot.h", "sys/include/types.h", "sys/kern/init/boot_disk.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/platform/pc98/boot_disk.h", "sys/platform/pc98/bootinfo_native.h", "sys/platform/pc98/bootinfo_wire.h", "sys/platform/pc98/pc98.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/platform_io.h", "sys/platform/pc98/platform_pic.h", "tests/fs/hdprep_pc98.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/include/string.h", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_output.h", "userland/shell/hdprep_plan.c", "userland/shell/hdprep_plan.h", "userland/shell/shell.h", "userland/system/inst_disk.h", "userland/system/inst_hdd.h", "sys/include/platform_hd_drive.h", "sys/platform/pc98/hd_drive.c"]
+sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "tests/support/fixtures/raw_disk/pc98.c", "tests/support/fixtures/raw_disk/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/dev/ata/ide.c", "sys/dev/ata/ide_device.c", "sys/dev/ata/ide_addr.c", "sys/dev/ata/ide_request.inc", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot_disk.c", "sys/include/ide_contract.h", "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sdk/include/os32", "sys/arch/x86/arch_io.h", "sys/arch/x86/x86_flags.h", "sys/dev/ata/ide.h", "sys/dev/ata/ide_addr.h", "sys/dev/ata/ide_multiple.inc", "sys/dev/ata/ide_pio.inc", "sys/fs/ext2/ext2.h", "sys/fs/ext2/ext2_ctx.h", "sys/fs/ext2/ext2_priv.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.h", "sys/fs/vfs.h", "sys/hal/time/tick_clock.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/endian_le.h", "sys/include/ext2_medium_contract.h", "sys/include/hdprep_plan_contract.h", "sys/include/ide_bus.h", "sys/include/inst_hdd_contract.h", "sys/include/inst_target.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/io.h", "sys/include/kernel_tick.h", "sys/include/kprintf.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_install_boot.h", "sys/include/types.h", "sys/kern/init/boot_disk.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/platform/pc98/boot_disk.h", "sys/platform/pc98/bootinfo_native.h", "sys/platform/pc98/bootinfo_wire.h", "sys/platform/pc98/pc98.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/platform_io.h", "sys/platform/pc98/platform_pic.h", "tests/fs/hdprep_pc98.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/include/string.h", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_output.h", "userland/shell/hdprep_plan.c", "userland/shell/hdprep_plan.h", "userland/shell/shell.h", "userland/system/inst_disk.h", "userland/system/inst_hdd.h", "sys/include/platform_hd_drive.h", "sys/platform/pc98/hd_drive.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -9190,7 +9190,7 @@ mutations = [
   { id = "gfx2_wm_flush_failure", config = "pc98", when = "after_build", replace = "userland/gshell/src/fullscreen.rs", old = "let rc = wm::flush_present();\n    if rc < 0 { return Err(rc); }", new = "wm::flush_present();", fail = "FAIL WM fullscreen reservation" },
   { id = "gfx2_wm_unlock_failure", config = "pc98", when = "after_build", replace = "userland/gshell/src/fullscreen.rs", old = "let rc = gx::quiesce();\n    if rc < 0 { return Err(rc); }", new = "gx::quiesce();", fail = "FAIL WM fullscreen reservation" },
   { id = "gfx2_wm_reserve_busy", config = "pc98", when = "after_build", replace = "userland/gshell/src/fullscreen.rs", old = "if f().reservation {", new = "if false {", fail = "FAIL WM fullscreen reservation" },
-  { id = "gfx2_wm_exit_reservation", config = "pc98", when = "after_build", replace = "userland/gshell/src/fullscreen.rs", old = "if fs.owner == owner {\n        fs.reservation = false;", new = "if fs.owner == owner {", fail = "FAIL WM fullscreen reservation" },
+  { id = "gfx2_wm_exit_reservation", config = "pc98", when = "after_build", replace = "userland/gshell/src/fullscreen.rs", old = "        fs.exit = (false, arg as u8 as i32, (arg >> 8) as u8 as i32);\n        fs.reservation = false;", new = "        fs.exit = (false, arg as u8 as i32, (arg >> 8) as u8 as i32);", fail = "FAIL WM fullscreen reservation" },
   { id = "gfx2_wm_launch_owner", config = "pc98", when = "after_build", replace = "userland/gshell/src/fullscreen.rs", old = "fs.owner = rc;", new = "fs.owner = 0;", fail = "FAIL WM fullscreen reservation" },
   { id = "gfx2_wm_pending_reserved", config = "pc98", when = "after_build", replace = "userland/gshell/src/fullscreen.rs", old = "fs.active && !fs.reservation && (fs.restored || fs.released)", new = "fs.active && (fs.reservation || fs.restored || fs.released)", fail = "FAIL WM fullscreen reservation" },
   { id = "gfx2_wm_early_arm", config = "pc98", when = "after_build", replace = "userland/gshell/src/fullscreen.rs", old = "let rc = wm::flush_screen_dirty(st);\n    if rc < 0 { return Err(rc); }\n    wm::queue_present(st, wm::Rect::new(0, 0, st.screen_w, st.screen_h));\n    let rc = wm::flush_present();\n    if rc < 0 { return Err(rc); }\n    let rc = gx::quiesce();\n    if rc < 0 { return Err(rc); }\n    let rc = handoff_arm(1);\n    if rc < 0 { return Err(rc); }\n", new = "let rc = handoff_arm(1);\n    if rc < 0 { return Err(rc); }\n    let rc = wm::flush_screen_dirty(st);\n    if rc < 0 { return Err(rc); }\n    wm::queue_present(st, wm::Rect::new(0, 0, st.screen_w, st.screen_h));\n    let rc = wm::flush_present();\n    if rc < 0 { return Err(rc); }\n    let rc = gx::quiesce();\n    if rc < 0 { return Err(rc); }\n", fail = "FAIL WM fullscreen reservation" },
@@ -9379,10 +9379,11 @@ sources = ["sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/ha
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "正常・STOP・fault の通知と親または CUI の復元各1回、子の AS 保留中の親再取得と回収後の維持、別 PD の park STOP は master で回収、unmap 故障では AS と staging 保持"
+expect = "EXITED の下位 8 bit と異常終了の 0、正常・STOP・fault の通知と親または CUI の復元各1回、子の AS 保留中の親再取得と回収後の維持、別 PD の park STOP は master で回収、unmap 故障では AS と staging 保持"
 limits = "ホストの試験用 provider と qemu-user で検査する。実表示はゲストで照合する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "gfx2_exit_no_code", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "(code << 8)", new = "(code << 16)", fail = "FAIL exec display exit" },
   { id = "gfx2_exit_already_restored", config = "pc98", when = "after_build", replace = "sys/hal/gfx/v2/session.c", old = "if (suspended.restored) {", new = "if (0) {", fail = "FAIL exec display exit" },
   { id = "gfx2_exit_never_drains", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_finish.inc", old = "    exec_drain_held();", new = "    (void)exec_drain_held;", fail = "FAIL exec display exit" },
   { id = "gfx2_session_exit_surface_lease", config = "pc98", when = "after_build", replace = "sys/kern/exec/lease.c", old = "return revoke_surface(sid, 1);", new = "return revoke_surface(sid, 0);", fail = "FAIL exec display exit" },
@@ -16566,10 +16567,12 @@ sources = ["userland/lib/msg",
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "保存した行の初回適用・再入・一覧外と失敗時の警告・寸法・16 色、host 1 構成で単語登録の読みの判定・マウス OK の確定列と実 gshell の Settings の日本語の行幅・色見本・言語の変更時だけの保存と起動ページの選択・確認・保存の予約、所有 GX、PEGC 限定の px、詳細5 §5 のカーソル画像確保不足と返却数、窓複写の失敗、画面宛の色番号、カーソルの端、Run の判定で実行ファイルだけを開き引数ごと起動すること、通常起動して移動した後の旧位置の下地と表示、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
+expect = "GUI_MODES_DESIGN §3-4 の画面選択・候補の列挙回数 (mode_get)・試験後の確認・保存と失敗、保存した行の初回適用・再入・一覧外と失敗時の警告・寸法・16 色、host 1 構成で単語登録の読みの判定・マウス OK の確定列と実 gshell の Settings の日本語の行幅・色見本・言語の変更時だけの保存と起動ページの選択・確認・保存の予約、所有 GX、PEGC 限定の px、詳細5 §5 のカーソル画像確保不足と返却数、窓複写の失敗、画面宛の色番号、カーソルの端、Run の判定で実行ファイルだけを開き引数ごと起動すること、通常起動して移動した後の旧位置の下地と表示、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
 limits = "host の rustc --test。SDK 描画と常駐表は代替。ゲストの表示は統合時に確認する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "wm_screen_reenumerate", config = "pc98", when = "after_build", replace = "userland/gshell/src/screen.rs", old = "    let old = s.choice;", new = "    modes(|_, _, _| false);\n    let old = s.choice;", fail = "Screen bump must use cached modes" },
+  { id = "wm_screen_timeout", config = "pc98", when = "after_build", replace = "userland/gshell/src/screen.rs", old = "(true, 1, 10) => Page::Confirm", new = "(true, 1, 10 | 12) => Page::Confirm", fail = "screen confirmation" },
   { id = "wm_skip_key", config = "pc98", when = "after_build", replace = "userland/gshell/src/screenmode.rs", old = "if fresh {", new = "if false {", fail = "boot key reads" },
   { id = "wm_reread_key", config = "pc98", when = "after_build", replace = "userland/gshell/src/screenmode.rs", old = "if fresh {", new = "if true {", fail = "boot key reads" },
   { id = "wm_hide_warning", config = "pc98", when = "after_build", replace = "userland/gshell/src/screenmode.rs", old = "if !applied {", new = "if false {", fail = "fallback warning" },
@@ -16669,7 +16672,7 @@ mutations = [
   { id = "resume_wait", config = "powermac", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "crate::window_bind::wake_pending(st, owner)", new = "false", fail = "WM wire failed rc=8" },
   { id = "resume_generation", config = "pc98", when = "after_build", replace = "userland/gshell/src/window_bind.rs", old = "b.a != a || b.ag != ag", new = "b.a != a", fail = "WM wire failed rc=6" },
   { id = "resume_info", config = "powermac", when = "after_build", replace = "userland/gshell/src/window_bind.rs", old = "st.windows[i].bind.wake = false;", new = "// keep wake", fail = "WM wire failed rc=9" },
-  { id = "resume_exit", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "crate::fullscreen::child_exited(owner);", new = "crate::fullscreen::child_exited(owner); crate::window_bind::after_restore(st);", fail = "WM wire failed rc=3" },
+  { id = "resume_exit", config = "pc98", when = "after_build", replace = "userland/gshell/src/handler.rs", old = "crate::fullscreen::child_exited(owner, arg);", new = "crate::fullscreen::child_exited(owner, arg); crate::window_bind::after_restore(st);", fail = "WM wire failed rc=3" },
 ]
 
 [[check]]
@@ -19534,7 +19537,7 @@ id = "os32_time"
 spec = { path = "docs/decisions/time/OS32_TIME_DESIGN.md", section = "受入と試験" }
 subsystem = "system"
 level = "L1"
-sources = ["sys/kern/time/wall_time.c", "sys/kern/time/wall_time.h", "sys/kern/time/time_sync.c", "sys/hal/time/clock_service.c", "sys/hal/time/clock_service.h", "lib/os_time.c", "sys/kern/kstring_c.c", "userland/shell/cmd_base.c", "sdk/include/os32/os32_kapi_shared.h", "tests/support/fixtures/os32_time/kernel.c", "tests/support/fixtures/os32_time/shell.c", "tests/system/os32_time.py"]
+sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "sys/kern/time/wall_time.c", "sys/kern/time/wall_time.h", "sys/kern/time/time_sync.c", "sys/hal/time/clock_service.c", "sys/hal/time/clock_service.h", "lib/os_time.c", "sys/kern/kstring_c.c", "userland/shell/cmd_base.c", "sdk/include/os32/os32_kapi_shared.h", "tests/support/fixtures/os32_time/kernel.c", "tests/support/fixtures/os32_time/shell.c", "tests/system/os32_time.py"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []

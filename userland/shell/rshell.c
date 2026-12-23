@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "msg_sh.h"
 #include "cmd_output.h"
 #include "cmd_fs_shared.h"
 #include "config.h"
@@ -966,24 +967,24 @@ static int cmd_tvdump(int argc, char **argv)
 
 /* 登録用テーブル */
 static const ShellCmd rshell_cmds[] = {
-    { "serial",   cmd_serial,   "[baud]",        "Show RS-232C status / init at baud (115200 = V-FAST)" },
-    { "terminal", cmd_terminal, "",              "Enter serial terminal mode" },
+    { "serial",   cmd_serial,   "[baud]",        M_HELP_SERIAL },
+    { "terminal", cmd_terminal, "",              M_HELP_TERMINAL },
 #ifdef LANSTIM
-    { "rshell",   cmd_rshell,   "[lantrace]",              "Start remote shell host (LAN stimulus: lanstim begin/echo/result)" },
+    { "rshell",   cmd_rshell,   "[lantrace]",              M_HELP_RSHELL_LAN },
 #else
-    { "rshell",   cmd_rshell,   "[lantrace]",              "Start remote shell host" },
+    { "rshell",   cmd_rshell,   "[lantrace]",              M_HELP_RSHELL },
 #endif
-    { "send",     cmd_send,     "TEXT...",       "Send text via serial" },
+    { "send",     cmd_send,     "TEXT...",       M_HELP_SEND },
     { "hotdeploy", cmd_hotdeploy, "[PATH LEN CRC32]",
-      "Write staging buffer to file (no args: report buffer address)" },
-    { "recv",     cmd_recv,     "[host:PATH [LOCAL]]", "Receive file (SerialFS or legacy)" },
-    { "push",     cmd_push,     "LOCAL host:PATH",     "Upload file to host via SerialFS" },
-    { "tvdump",   cmd_tvdump,   "",              "Dump Text VRAM over serial" },
+      M_HELP_HOTDEPLOY },
+    { "recv",     cmd_recv,     "[host:PATH [LOCAL]]", M_HELP_RECV },
+    { "push",     cmd_push,     "LOCAL host:PATH",     M_HELP_PUSH },
+    { "tvdump",   cmd_tvdump,   "",              M_HELP_TVDUMP },
 #ifndef SHELL_AS_APP
     { "sfs",      cmd_sfs,      "run COMMAND... | lan on|off|peer MAC|peer auto",
-      "Run COMMAND with /host from rshell, or select LAN/serial for the next session" },
+      M_HELP_SFS },
 #endif
-    { (const char *)0, 0, 0, 0 }
+    { (const char *)0, 0, 0, 0, 0 }
 };
 
 void shell_rshell_init(void)
