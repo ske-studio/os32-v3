@@ -18,7 +18,7 @@ def required_files(output, boot):
             path = output / 'loader_hdd_measure.bin'
         elif path.is_relative_to('boot'):
             path = boot / path.relative_to('boot')
-        elif path.is_relative_to('build/out'):
+        elif path.is_relative_to('build/out') and not path.is_relative_to('build/out/licenses'):
             path = output / path.relative_to('build/out')
         yield guest, path
 

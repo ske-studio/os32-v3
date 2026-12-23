@@ -107,7 +107,7 @@ def verify(config):
     utilities = [word for line in make_lines for word in line.split(":=")[1].split() if word[0] != "$"]
     for name in utilities + ["man"]:
         expected[f"/bin/{name}.bin"] = digest((product / "user" / (name + ".bin")).read_bytes())
-    expected["/sys/licenses/utils.txt"] = digest(Path("LICENSES/utils.txt").read_bytes())
+    expected["/sys/licenses/utils.lz4"] = digest(Path("build/out/licenses/utils.lz4").read_bytes())
     for dest, source in ppc_hdd_additions(product).items():
         expected[dest] = digest(source.read_bytes())
     manuals = {}

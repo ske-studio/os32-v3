@@ -273,6 +273,7 @@ static const FdRename fd_renames[] = {
     { "/sys/boot_hdd.bin",     "/boot/boot_hdd.bin" },
     { "/sys/loader_h.bin",     "/boot/loader_hdd.bin" },
     { "/etc/filetype",         "/etc/filetypes" },
+    { "/sys/licenses/pc98drv.lz4", "/sys/licenses/pc98-drivers.lz4" },
     { "/sys/licenses/fmgen/os32.txt", "/sys/licenses/fmgen/README.OS32" },
     { "/sys/licenses/fmgen/fmgen.txt", "/sys/licenses/fmgen/fmgen_readme.txt" },
     { "/sys/licenses/fmgen/kai.txt", "/sys/licenses/fmgen/fmgen_readme_kai.txt" },

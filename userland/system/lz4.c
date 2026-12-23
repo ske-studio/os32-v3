@@ -6,7 +6,7 @@
 /*    lz4 t INPUT          ... INPUT の圧縮率をテスト表示                    */
 /*                                                                          */
 /*  ファイル形式: [4B orig_size LE] [LZ4ブロックデータ]                       */
-/*  Python tools/lz4_compress.py と完全互換。                                */
+/*  d は内容サイズ付き・独立ブロックの標準フレームにも対応。                */
 /* ======================================================================== */
 
 #include "os32api.h"
@@ -189,6 +189,50 @@ static int lz4_encode(const u8 *src, int src_size,
     return (int)(op - dst);
 }
 
+static u32 read_le32(const u8 *p)
+{
+    return (u32)p[0] | ((u32)p[1] << 8) |
+           ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+
+/* Standard frame with content size and independent blocks, no dictionary.
+ * Skip header, block and content checksums without verifying them. */
+static int decode_frame(u32 size)
+{
+    if (size < 15) return -1;
+    u8 flags = src_buf[4];
+    u8 bd = src_buf[5];
+    if ((flags & 0xeb) != 0x68 || (bd & 0x8f) || bd < 0x40) return -1;
+
+    u32 total = read_le32(src_buf + 6);
+    if (read_le32(src_buf + 10) || total > sizeof(dst_buf)) return -1;
+
+    u32 pos = 15;
+    u32 written = 0;
+    while (pos + 4 <= size) {
+        u32 block = read_le32(src_buf + pos);
+        pos += 4;
+        if (!block) {
+            if (flags & 0x04) pos += 4;
+            return pos == size && written == total ? (int)written : -1;
+        }
+        u32 len = block & 0x7fffffff;
+        if (len > size - pos) return -1;
+        if (block & 0x80000000u) {
+            if (len > total - written) return -1;
+            for (u32 i = 0; i < len; i++)
+                dst_buf[written++] = src_buf[pos + i];
+        } else {
+            int n = lz4_decode(src_buf + pos, len, dst_buf + written, total - written);
+            if (n < 0) return n;
+            written += n;
+        }
+        pos += len;
+        if (flags & 0x10) pos += 4;
+    }
+    return -1;
+}
+
 /* ======================================================================== */
 /*  メインエントリ                                                           */
 /* ======================================================================== */
@@ -300,24 +344,22 @@ int main(int argc, char **argv, KernelAPI *api)
         }
         output_path = argv[3];
 
-        /* ヘッダ: 先頭4バイトからオリジナルサイズ読み取り */
+        /* ヘッダ: 先頭4バイトは原寸または標準フレームのマジック */
         if (sz < 4) {
             api->kprintf(0xE1 | 0x40, "%s",
                          "lz4: file too small (no header)\n");
             return 1;
         }
-        orig_size = (u32)src_buf[0] | ((u32)src_buf[1] << 8) |
-                    ((u32)src_buf[2] << 16) | ((u32)src_buf[3] << 24);
-
-        if (orig_size > sizeof(dst_buf)) {
+        orig_size = read_le32(src_buf);
+        if (orig_size == 0x184d2204u) {
+            dec_sz = decode_frame(sz);
+        } else if (orig_size > sizeof(dst_buf)) {
             api->kprintf(0xE1 | 0x40, "%s",
                          "lz4: decompressed size too large\n");
             return 1;
+        } else {
+            dec_sz = lz4_decode(src_buf + 4, sz - 4, dst_buf, (int)orig_size);
         }
-
-        /* LZ4ブロック展開 */
-        dec_sz = lz4_decode(src_buf + 4, sz - 4,
-                            dst_buf, (int)orig_size);
         if (dec_sz < 0) {
             api->kprintf(0xE1 | 0x40,
                          "lz4: decompression failed (err=%d)\n", dec_sz);

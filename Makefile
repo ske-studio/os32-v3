@@ -76,6 +76,12 @@ TARGET_MK ?= build/targets/$(ARCH)-$(PLATFORM).mk
 include $(TARGET_MK)
 include build/abi_contract.mk
 
+# Both targets distribute the same independent-block LZ4 frames.
+build/out/licenses/%.lz4: LICENSES/%.txt Makefile
+	@mkdir -p $(@D)
+	python3 -c 'from pathlib import Path; import lz4.frame; Path("$@").write_bytes(lz4.frame.compress(Path("$<").read_bytes(), block_linked=False, store_size=True))'
+
+
 # The bootstrap remains independent; always forward its own cross directory.
 PPC_CROSS_DIR ?= /home/hight/opt/cross-ppc
 .PHONY: ppc-boot

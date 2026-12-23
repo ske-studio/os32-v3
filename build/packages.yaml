@@ -128,10 +128,6 @@ fd:
       reason: 2026-11-05 ユーザー決定 (推奨の「fm.mod と pcm.mod を外す」に「fepも。cliでは使わない。」)。HW-BASIC がシェルに入り 2HD の空きが下限 64KB ちょうどになった。FD はレスキュー兼インストーラの CUI で FEP を使わない。FD インストール後は実機の更新 (hsync boot) で入れる
     - guest: /boot/sqlite.mod
       reason: 2026-11-11 ユーザー決定 (推奨の「sqlite.mod を FD から外す」)。fep.mod を 11-05 に FD から外して以来、起動の必須の部品の確かめ (sys/kern/sqlite_engine.c:452-456) で MINIMAL に落ち、FD の sqlite.mod は読まれていなかった。HAL v2 の I3 で 2HD の空きが 56KB になり下限 64KB を割った。FD インストール後は fep.mod と同じく実機の更新 (hsync boot) で入れる。fep.mod を FD に戻すときは sqlite.mod も戻す
-    - guest: /bin/hexdump.bin
-      reason: 2026-11-08 ユーザー決定「FD から何本か外す (推奨)」、候補は PM が選んだ。アプリの .text を読み取り専用にして (ヘッダ v5) .text の末尾をページの境目に揃えた分、2HD の空きが 54KB になり下限 64KB を割った。hexdump はレスキュー兼インストーラの FD では使わない診断の道具。FD インストール後は実機の更新 (hsync) で入る
-    - guest: /bin/less.bin
-      reason: 2026-11-11 ユーザー決定 (推奨の「less.bin を FD から外す」)。HAL v2 の面の道 (I1) で圧縮した kernel が約 12KB 増え、2HD の空きが 52KB になり下限 64KB を割った。less はレスキュー兼インストーラの FD では使わない閲覧の道具。FD インストール後は実機の更新 (hsync) で入る
   rename:
     - guest: /boot/vmkernel.lz4
       fd: /VMKRNL.LZ4
@@ -145,9 +141,9 @@ fd:
     - guest: /etc/filetypes
       fd: /etc/filetype
       reason: 8.3 に収まらない。install.bin は正規名で HDD へ写す。シェルの filer は /etc/filetypes が開けず、/etc が FD のルート (FAT) のマウントにあるときだけ /etc/filetype を読む (userland/shell/cmd_filer.c)
-    - guest: /sys/licenses/pc98-drivers.txt
-      fd: /sys/licenses/pc98drv.txt
-      reason: FAT の 8.3 名。FD からのコピーでは短い名前を保つ
+    - guest: /sys/licenses/pc98-drivers.lz4
+      fd: /sys/licenses/pc98drv.lz4
+      reason: FAT の 8.3 名。install.bin が HDD では元の名前に戻す
     - guest: /sys/licenses/fmgen/README.OS32
       fd: /sys/licenses/fmgen/os32.txt
       reason: FAT の 8.3 名。install は fmgen の配布文書を正規名で HDD に写す

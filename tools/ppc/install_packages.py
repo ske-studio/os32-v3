@@ -11,9 +11,9 @@ import lz4.block
 
 
 LICENSE_FILES = {
-    "/sys/licenses/powermac-bsd.txt": Path("LICENSES/powermac-bsd.txt"),
-    "/sys/licenses/rust.txt": Path("LICENSES/rust.txt"),
-    "/sys/licenses/newlib.txt": Path("LICENSES/newlib.txt"),
+    "/sys/licenses/powermac-bsd.lz4": Path("build/out/licenses/powermac-bsd.lz4"),
+    "/sys/licenses/rust.lz4": Path("build/out/licenses/rust.lz4"),
+    "/sys/licenses/newlib.lz4": Path("build/out/licenses/newlib.lz4"),
     "/sys/licenses/corejson.txt": Path("lib/corejson/LICENSE"),
     "/sys/licenses/microtar.txt": Path("lib/microtar/LICENSE"),
 }
@@ -97,7 +97,7 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
                       '/etc/settings.tsv', '/etc/settings.db'), data_files, strict=True))
     files.extend((dest, source) for dest, source in LICENSE_FILES.items() if dest not in actual)
     for path in utilities:
-        dest = '/sys/licenses/' if path.suffix == '.txt' else '/bin/'
+        dest = '/sys/licenses/' if path.suffix == '.lz4' else '/bin/'
         files.append((dest + path.name, path))
     manuals = [('/usr/man/' + page.name, page)
                for page in sorted(Path('docs/manpages').glob('*.1'))

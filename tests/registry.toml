@@ -4689,18 +4689,35 @@ id = "third_party_licenses"
 spec = { path = "docs/CONSTRAINTS.md", section = "[L1] GPL / LGPL の物は OS の外のユーザーランドに置く" }
 subsystem = "tools"
 level = "L0"
-sources = ["sys", "lib", "userland", "boot", "LICENSES", "build/core.yaml", "tools/ppc/install_packages.py", "build/ppc-install-boot.mk", "assets/padmap/LICENSE", "assets/mozc/LICENSE", "tests/tools/third_party_licenses.py", "tests/support/tracked.py", "tests/registry.config_sources.toml"]
+sources = ["sys", "lib", "userland", "boot", "LICENSES", "Makefile", "tests/support/media.py", "build/core.yaml", "tools/ppc/install_packages.py", "build/ppc-install-boot.mk", "assets/padmap/LICENSE", "assets/mozc/LICENSE", "tests/tools/third_party_licenses.py", "tests/support/tracked.py", "tests/registry.config_sources.toml"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "許諾文を持つソース頭書きの著作権行が配備対象の原文にある"
-limits = "先頭 16384 文字の三種の許諾文。両機種の固有分を含む。頭書きの無い物・著作権行だけの物・荷物や FD の配置タグ・許諾の解釈や全文一致は扱わない"
+expect = "5 本の LZ4 展開結果が原文と一致し、許諾文を持つソース頭書きの著作権行が配備対象の原文にある"
+limits = "先頭 16384 文字の三種の許諾文。両機種の固有分を含む。頭書きの無い物・著作権行だけの物・荷物や FD の配置タグ・許諾の解釈は扱わない"
 gates = ["push", "main"]
 mutations = [
-    { id = "owner", config = "local", when = "after_build", replace = "LICENSES/pc98-drivers.txt", old = "2020 Amazon.com, Inc.", new = "2020 omitted", fail = "Amazon.com" },
-    { id = "manifest", config = "local", when = "after_build", replace = "build/core.yaml", old = "LICENSES/pc98-drivers.txt", new = "lib/corejson/LICENSE", fail = "配布原文にない著作権表示" },
-    { id = "ppc_manifest", config = "local", when = "after_build", replace = "tools/ppc/install_packages.py", old = "/sys/licenses/powermac-bsd.txt", new = "/sys/licenses/omitted.txt", fail = "PowerMac の配布原文に powermac-bsd.txt がない" },
-    { id = "ppc_newlib", config = "local", when = "after_build", replace = "tools/ppc/install_packages.py", old = "/sys/licenses/newlib.txt", new = "/sys/licenses/omitted-newlib.txt", fail = "PowerMac の配布原文に newlib.txt がない" },
+    { id = "owner", config = "local", when = "after_build", replace = "LICENSES/pc98-drivers.txt", old = "2020 Amazon.com, Inc.", new = "2020 omitted", fail = "pc98-drivers.lz4: 原文と不一致" },
+    { id = "manifest", config = "local", when = "after_build", replace = "build/core.yaml", old = "build/out/licenses/pc98-drivers.lz4", new = "lib/corejson/LICENSE", fail = "配布原文にない著作権表示" },
+    { id = "ppc_manifest", config = "local", when = "after_build", replace = "tools/ppc/install_packages.py", old = "/sys/licenses/powermac-bsd.lz4", new = "/sys/licenses/omitted.txt", fail = "PowerMac の配布原文に powermac-bsd.lz4 がない" },
+    { id = "ppc_newlib", config = "local", when = "after_build", replace = "tools/ppc/install_packages.py", old = "/sys/licenses/newlib.lz4", new = "/sys/licenses/omitted-newlib.txt", fail = "PowerMac の配布原文に newlib.lz4 がない" },
+]
+
+[[check]]
+id = "lz4_command"
+spec = { path = "docs/08_build.md", section = "起動 FD と MINIMAL" }
+subsystem = "tools"
+level = "L0"
+sources = ["userland/system/lz4.c", "lib/lz4.c", "lib/lz4.h", "lib/lz4_decode_core.inc", "LICENSES/newlib.txt", "sdk/include/os32", "sys/include/types.h", "tests/support/media.py"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "lz4 d で標準フレームと従来のサイズ付きブロックを展開し原文とバイト一致"
+limits = "ホストのファイル操作で代用。ゲスト起動とチェックサムの検証は含まない"
+gates = ["push", "main"]
+mutations = [
+    { id = "magic", config = "local", when = "after_build", replace = "userland/system/lz4.c", old = "0x184d2204u", new = "0x184d2205u", fail = "frame decode failed" },
+    { id = "legacy", config = "local", when = "after_build", replace = "userland/system/lz4.c", old = "src_buf + 4, sz - 4", new = "src_buf + 5, sz - 5", fail = "legacy decode failed" },
 ]
 
 [[check]]
@@ -19168,8 +19185,8 @@ mutations = [
  { id = "hdd_cmd_missing", config = "powermac", when = "after_build", replace = "tools/ppc/install_packages.py", old = "for path in utilities:", new = "for path in utilities:\n        if path.name == 'grep.bin': continue", fail = "missing or stale /bin/grep.bin" },
  { id = "snd_pkg_lib", config = "powermac", when = "after_build", replace = "tools/ppc/install_packages.py", old = "('/sys/lib/libos32snd.shlib', sound),", new = "# omit library", fail = "missing or stale /sys/lib/libos32snd.shlib" },
  { id = "snd_pkg_diag", config = "powermac", when = "after_build", replace = "tools/ppc/install_packages.py", old = "('/usr/bin/sndl_test.bin', diag),", new = "# omit diagnostic", fail = "missing or stale /usr/bin/sndl_test.bin" },
- { id = "snd_dep_lib", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "$(KB_SND_BINS) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages", new = "$(lastword $(KB_SND_BINS)) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages", fail = "missing or stale /sys/lib/libos32snd.shlib" },
- { id = "snd_dep_diag", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "$(KB_SND_BINS) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages", new = "$(firstword $(KB_SND_BINS)) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages", fail = "missing or stale /usr/bin/sndl_test.bin" }]
+ { id = "snd_dep_lib", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "$(KB_SND_BINS) $(KB_UTIL_BINS) build/out/licenses/utils.lz4 docs/manpages", new = "$(lastword $(KB_SND_BINS)) $(KB_UTIL_BINS) build/out/licenses/utils.lz4 docs/manpages", fail = "missing or stale /sys/lib/libos32snd.shlib" },
+ { id = "snd_dep_diag", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "$(KB_SND_BINS) $(KB_UTIL_BINS) build/out/licenses/utils.lz4 docs/manpages", new = "$(firstword $(KB_SND_BINS)) $(KB_UTIL_BINS) build/out/licenses/utils.lz4 docs/manpages", fail = "missing or stale /usr/bin/sndl_test.bin" }]
 
 [[check]]
 id = "ppc_sndl_host"
