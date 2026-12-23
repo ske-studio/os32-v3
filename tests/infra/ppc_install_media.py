@@ -69,12 +69,11 @@ def verify(config):
         if "/ppc/" + name.lower() not in members:
             raise Failure(f"install alias missing {name}")
     root = product / "root.iso"
-    _, pc98_entries = read_pkg(Path("packages/NORMAL.PKG"))
-    pc98_files = {path: data for path, _, data in pc98_entries}
+    pc98_files = {path: data for path, _, data in ppc_pkg_series(Path("packages"), "NORMAL")}
     for manual in ("format.1", "hdprep.1"):
         source = (Path("docs/manpages") / manual).read_bytes()
         if pc98_files.get("/usr/man/" + manual) != source:
-            raise Failure(f"PC-98 NORMAL.PKG: missing or changed manual {manual}")
+            raise Failure(f"PC-98 NORMAL packages: missing or changed manual {manual}")
         for image in (root, FD / "root.iso"):
             if extract(image, "USR/MAN/" + manual.upper()) != source:
                 raise Failure(f"{image}: missing or changed manual {manual}")

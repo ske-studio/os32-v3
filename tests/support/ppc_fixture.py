@@ -402,7 +402,7 @@ def hfs_cancel_media():
         ("platform_host_status(handle, &status, &length, 0)",
          "(status = 200, length = reply_len, 0)"),
         ("platform_host_read_stage(handle, length - received, &data, 0)",
-         "(data = reply, (i32)reply_len)"),
+         "(data = reply, reply_len == 1 ? OS32_ERR_AGAIN : (i32)reply_len)"),
         ("if (handle >= 0) (void)platform_host_close(handle, 0)", "if (handle >= 0) (void)probe_close(handle, 0)"),
         ("    if (same_frame(buf, n)) return result;",
          "    if (n >= SFS_HDR_LEN && buf[SFS_OFF_TYPE] == SFS_T_HELLO) ++hello_puts;\n"
