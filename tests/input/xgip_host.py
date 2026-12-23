@@ -15,6 +15,7 @@ from tools.module_schema import HEADER_FIELDS
 
 OUT = Path("build/out")
 TABLE = OUT / "usb/usb_class.o"
+KHEAP = ["-Itests/support/fixtures/input_policy", "-Isys/arch/x86", "-Isys/platform/pc98", "-Isys/kern/mm", "-Isys/kern/irq", "-Isys/hal/time"]
 
 
 def build(config):
@@ -66,7 +67,8 @@ def verify(config):
                        usb / "usb_detach.c", usb / "ohci_done.c", usb / "xgip_pad.c"]
         classes = ["-Isys/arch/x86", usb / "xgip_body.c", usb / "usbkbd_body.c", usb / "usbmouse_body.c"]
         for name, extra in [("xgip", classes), ("xusb", enumeration),
-                            ("usb_clock", ["-Isys/arch/x86", usb / "usb_service.c", usb / "usb_xfer.c"])]:
+                            ("usb_clock", ["-Isys/arch/x86", usb / "usb_service.c", usb / "usb_xfer.c"]),
+                            ("usb_kheap", KHEAP)]:
             exe = Path(tmp) / name
             subprocess.run([*common, fixture / (name + ".c"), *extra, "-o", exe], check=True)
             run = subprocess.run(["qemu-i386", exe], timeout=10)
