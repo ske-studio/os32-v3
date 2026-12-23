@@ -3410,6 +3410,7 @@ pc98 = [
   "tests/support/fixtures/input_policy/uart_irq.asm",
   "tests/support/fixtures/input_policy/uart_irq.inc",
   "tests/support/fixtures/input_policy/usb_clock.c",
+  "tests/support/fixtures/input_policy/usb_kheap.c",
   "tests/support/fixtures/input_policy/usb_stat.c",
   "tests/support/fixtures/input_policy/wire.c",
   "tests/support/fixtures/input_policy/work.c",
