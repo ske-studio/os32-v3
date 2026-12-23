@@ -191,6 +191,7 @@ def main(argv=None):
     p.add_argument("--mode", required=True, choices=("baseline", "legacy", "bulk"))
     route = p.add_mutually_exclusive_group()
     route.add_argument("--stim", choices=("rshell", "gshell"), help="測定像専用の LAN 刺激")
+    route.add_argument("--host-lanbench", action="store_true", help="run /host/lanbench.bin on a RAM-root CD")
     route.add_argument("--port", help="serial port for sfs run over LAN (default: LAN rshell with mounted /host)")
     p.add_argument("--csv", required=True, type=Path)
     p.add_argument("--machine")
@@ -225,7 +226,7 @@ def main(argv=None):
             trials = []
             dest = ""
             for trial in range(1, a.repeat + 1):
-                args = ["lanbench", direction, "--repeat", "1"]
+                args = ["/host/lanbench.bin" if a.host_lanbench else "lanbench", direction, "--repeat", "1"]
                 if direction == "baseline":
                     args += ["--seconds", str(a.seconds)]
                 else:
