@@ -453,6 +453,594 @@ msgid "fs_unknown"
 msgstr "不明なエラー"
 
 msgctxt "app:sh"
+msgid "manual_missing"
+msgstr "%s のマニュアルがありません\n"
+
+msgctxt "app:sh"
+msgid "manual_hint"
+msgstr "  'help' でコマンドの一覧を表示できます。\n"
+
+msgctxt "app:sh"
+msgid "commands"
+msgstr "OS32 シェルのコマンド一覧:\n"
+
+msgctxt "app:sh"
+msgid "manual_details"
+msgstr "\n'help <cmd>' または 'man <cmd>' で詳細を表示できます。\n"
+
+msgctxt "app:sh"
+msgid "snd_device"
+msgstr "sndreset: 装置がありません\n"
+
+msgctxt "app:sh"
+msgid "ver_failed"
+msgstr "ver: sys_ver_info でバージョンを取得できません\n"
+
+msgctxt "app:sh"
+msgid "date_invalid"
+msgstr "date: 日時が正しくありません (YYYY-MM-DD HH:MM:SS、2000-2039 年)\n"
+
+msgctxt "app:sh"
+msgid "env_full"
+msgstr "env: これ以上変数を登録できません\n"
+
+msgctxt "app:sh"
+msgid "env_invalid"
+msgstr "%1$s: 変数名 '%2$s' が正しくありません\n"
+
+msgctxt "app:sh"
+msgid "env_unset"
+msgstr "%s: 設定されていません\n"
+
+msgctxt "app:sh"
+msgid "source_raw"
+msgstr "source: スクリプトを読み込むメモリが足りません (raw)\n"
+
+msgctxt "app:sh"
+msgid "source_lines"
+msgstr "source: 行を記録するメモリが足りません (lines)\n"
+
+msgctxt "app:sh"
+msgid "source_open"
+msgstr "source: %s を開けません\n"
+
+msgctxt "app:sh"
+msgid "source_read"
+msgstr "source: %s を読み取れません\n"
+
+msgctxt "app:sh"
+msgid "source_large"
+msgstr "source: %s が大きすぎて最後まで読み取れません\n"
+
+msgctxt "app:sh"
+msgid "source_many"
+msgstr "source: 行が多すぎます (最大 %d 行)\n"
+
+msgctxt "app:sh"
+msgid "script_cancel"
+msgstr "^C スクリプトを中止しました。\n"
+
+msgctxt "app:sh"
+msgid "script_refused"
+msgstr "script: 行を受け付けられないため中止しました\n"
+
+msgctxt "app:sh"
+msgid "script_status"
+msgstr "script: %1$d 行目の終了状態は %2$d です\n"
+
+msgctxt "app:sh"
+msgid "source_depth"
+msgstr "source: 入れ子が深すぎます (最大 %d 段)\n"
+
+msgctxt "app:sh"
+msgid "script_defaults"
+msgstr "sh: %s を中止し、既定の設定で続けます\n"
+
+msgctxt "app:sh"
+msgid "if_operator"
+msgstr "if: 演算子 '%s' は使えません\n"
+
+msgctxt "app:sh"
+msgid "if_syntax"
+msgstr "if: 構文に誤りがあります\n"
+
+msgctxt "app:sh"
+msgid "goto_script"
+msgstr "goto: スクリプトの中で使ってください\n"
+
+msgctxt "app:sh"
+msgid "goto_missing"
+msgstr "goto: ラベル '%s' が見つかりません\n"
+
+msgctxt "app:sh"
+msgid "format_space"
+msgstr "空き容量が足りません"
+
+msgctxt "app:sh"
+msgid "format_partition"
+msgstr "パーティションまたは長さが正しくありません"
+
+msgctxt "app:sh"
+msgid "format_approved"
+msgstr "許可されたパーティションがありません"
+
+msgctxt "app:sh"
+msgid "format_busy"
+msgstr "装置が使用中か、予約できません"
+
+msgctxt "app:sh"
+msgid "format_unknown"
+msgstr "原因不明のエラー"
+
+msgctxt "app:sh"
+msgid "format_unsupported"
+msgstr "format: 対応していないドライブです\n"
+
+msgctxt "app:sh"
+msgid "format_denied"
+msgstr "フォーマットできません: ディスクへの書き込みは禁止されています (-1)\n"
+
+msgctxt "app:sh"
+msgid "formatting"
+msgstr "%s をフォーマットしています...\n"
+
+msgctxt "app:sh"
+msgid "format_failed"
+msgstr "フォーマットできません: %1$s (%2$d)\n"
+
+msgctxt "app:sh"
+msgid "format_done"
+msgstr "フォーマットが完了しました。\n"
+
+msgctxt "app:sh"
+msgid "sfs_settings"
+msgstr "sfs: 'sfs run' の実行中は設定を変更できません\n"
+
+msgctxt "app:sh"
+msgid "lang_write"
+msgstr "lang: /etc/system.cfg に書き込めません\n"
+
+msgctxt "app:sh"
+msgid "gui_on"
+msgstr "次回の起動時に GUI を有効にします (system.cfg GUI=1)\n"
+
+msgctxt "app:sh"
+msgid "gui_write"
+msgstr "os32gui: /etc/system.cfg に書き込めません\n"
+
+msgctxt "app:sh"
+msgid "gui_off"
+msgstr "次回の起動時に GUI を無効にします (system.cfg GUI=0)\n"
+
+msgctxt "app:sh"
+msgid "gui_sfs"
+msgstr "os32gui: 'sfs run' の実行中は切り替えられません\n"
+
+msgctxt "app:sh"
+msgid "gui_timeout"
+msgstr "os32gui: 警告: GSERIAL_TIMEOUT を解除できません\n"
+
+msgctxt "app:sh"
+msgid "gui_switch"
+msgstr "GUI シェルに切り替えています...\n"
+
+msgctxt "app:sh"
+msgid "gfx_keep"
+msgstr "GUI にこの画面モードを保存しますか? (y: 保存、n: 保存しない) "
+
+msgctxt "app:sh"
+msgid "gfx_abort"
+msgstr "中止しました"
+
+msgctxt "app:sh"
+msgid "gfx_failed"
+msgstr "gfxmodes.bin の実行に失敗しました"
+
+msgctxt "app:sh"
+msgid "gfx_write"
+msgstr "gfxmode: /etc/system.cfg に書き込めません\n"
+
+msgctxt "app:sh"
+msgid "hd_confirm"
+msgstr "hd%d を初期化するとデータが消えます。yes で実行、ほかは中止: "
+
+msgctxt "app:sh"
+msgid "hd_refused"
+msgstr "hdprep: 実行できません: %s\n"
+
+msgctxt "app:sh"
+msgid "hd_incomplete"
+msgstr "hdprep: 未完了: hd%1$d の %2$s に失敗しました\n"
+
+msgctxt "app:sh"
+msgid "hd_unmount"
+msgstr "  まず /hd0 にマウント中の %s を取り外します\n"
+
+msgctxt "app:sh"
+msgid "hd_cancel"
+msgstr "hdprep: 中止しました。何も書き込んでいません。\n"
+
+msgctxt "app:sh"
+msgid "hd_format"
+msgstr "hdprep: ext2 でフォーマットしています...\n"
+
+msgctxt "app:sh"
+msgid "hd_verify"
+msgstr "hdprep: hd%1$d の LBA %2$u から %3$u セクタの ext2 を確認しました\n"
+
+msgctxt "app:sh"
+msgid "exit_args"
+msgstr "exit: 引数が多すぎます\n"
+
+msgctxt "app:sh"
+msgid "exit_number"
+msgstr "exit: %s: 数値を指定してください\n"
+
+msgctxt "app:sh"
+msgid "exit_range"
+msgstr "exit: %s: 範囲外です (0-255)\n"
+
+msgctxt "app:sh"
+msgid "exit_numeric"
+msgstr "exit: 数値を指定してください\n"
+
+msgctxt "app:sh"
+msgid "redirect_missing"
+msgstr "構文エラー: リダイレクト先がありません\n"
+
+msgctxt "app:sh"
+msgid "redirect_open"
+msgstr "redirect: %s を開けません\n"
+
+msgctxt "app:sh"
+msgid "redirect_external"
+msgstr "sh: 外部コマンドへのリダイレクトには対応していません\n"
+
+msgctxt "app:sh"
+msgid "pipe_empty"
+msgstr "sh: パイプの途中に空のコマンドがあります\n"
+
+msgctxt "app:sh"
+msgid "too_long"
+msgstr "%1$s が長すぎます (最大 %2$d)\n"
+
+msgctxt "app:sh"
+msgid "expanded_long"
+msgstr "sh: 展開後の行が長すぎます\n"
+
+msgctxt "app:sh"
+msgid "pipe_memory"
+msgstr "pipe: メモリが足りません\n"
+
+msgctxt "app:sh"
+msgid "pipe_external"
+msgstr "sh: 外部コマンドへのパイプには対応していません\n"
+
+msgctxt "app:sh"
+msgid "pipe_alloc"
+msgstr "pipe: バッファを確保できません\n"
+
+msgctxt "app:sh"
+msgid "pipe_stdin"
+msgstr "pipe: 標準入力のバッファが失われました\n"
+
+msgctxt "app:sh"
+msgid "pipe_stdout"
+msgstr "pipe: 標準出力のバッファが失われました\n"
+
+msgctxt "app:sh"
+msgid "glob_matches"
+msgstr "sh: glob: 一致する名前が多すぎます\n"
+
+msgctxt "app:sh"
+msgid "glob_memory"
+msgstr "sh: glob: メモリが足りません\n"
+
+msgctxt "app:sh"
+msgid "many_args"
+msgstr "sh: 引数が多すぎます\n"
+
+msgctxt "app:sh"
+msgid "process_crash"
+msgstr "\n[プロセスが異常終了しました]\n"
+
+msgctxt "app:sh"
+msgid "program_missing"
+msgstr "%s: 見つかりません\n"
+
+msgctxt "app:sh"
+msgid "cui_only"
+msgstr "sh: CUI でのみ使えます\n"
+
+msgctxt "app:sh"
+msgid "invalid_program"
+msgstr "%s: 正しい実行ファイルではありません\n"
+
+msgctxt "app:sh"
+msgid "command_missing"
+msgstr "%s: コマンドが見つかりません\n"
+
+msgctxt "app:sh"
+msgid "terminal_required"
+msgstr "sh: 外部プログラムの実行には GUI 端末が必要です\n"
+
+msgctxt "app:sh"
+msgid "launch_busy"
+msgstr "sh: %s: 使用中です\n"
+
+msgctxt "app:sh"
+msgid "launch_request"
+msgstr "sh: %1$s: launch_req で起動を要求できません (%2$d)\n"
+
+msgctxt "app:sh"
+msgid "launch_poll"
+msgstr "sh: %1$s: launch_poll で起動状態を取得できません (%2$d)\n"
+
+msgctxt "app:sh"
+msgid "launch_failed"
+msgstr "sh: %1$s: 起動できません (%2$d)\n"
+
+msgctxt "app:sh"
+msgid "serial_start"
+msgstr "RS-232C: 初期化されていません ('serial 9600' で開始)\n"
+
+msgctxt "app:sh"
+msgid "serial_fifo"
+msgstr "  (FIFO がないため V-FAST は使えません。8253 の分周のみ)\n"
+
+msgctxt "app:sh"
+msgid "serial_baud"
+msgstr "serial: 通信速度が正しくありません\n"
+
+msgctxt "app:sh"
+msgid "serial_divisor"
+msgstr "  (V-FAST が使えないため 8253 の分周に切り替えました)\n"
+
+msgctxt "app:sh"
+msgid "serial_watch"
+msgstr "  (監視: %2$u ティック以内に 'serial ack' が届かないと %1$u bps に戻ります)\n"
+
+msgctxt "app:sh"
+msgid "serial_init"
+msgstr "RS-232C が未初期化です。先に 'serial 9600' を実行してください。\n"
+
+msgctxt "app:sh"
+msgid "terminal_mode"
+msgstr "端末モード (ESC で終了)\n"
+
+msgctxt "app:sh"
+msgid "terminal_closed"
+msgstr "\n[端末を閉じました]\n"
+
+msgctxt "app:sh"
+msgid "sfs_mount"
+msgstr "sfs: /host が未マウントです。sfs lan on を実行して再起動してください\n"
+
+msgctxt "app:sh"
+msgid "remote_serial"
+msgstr "rshell: LAN 経由ではシリアルコマンドを使えません\n"
+
+msgctxt "app:sh"
+msgid "remote_init"
+msgstr "シリアルが未初期化です。先に 'serial 9600' を実行してください。\n"
+
+msgctxt "app:sh"
+msgid "remote_active"
+msgstr "リモートシェルを起動しました (ESC で終了)\n"
+
+msgctxt "app:sh"
+msgid "remote_wait"
+msgstr "シリアル経由のコマンドを待っています...\n"
+
+msgctxt "app:sh"
+msgid "remote_escape"
+msgstr "rshell: ESC を含む行は実行しませんでした\n"
+
+msgctxt "app:sh"
+msgid "sfs_local"
+msgstr "sfs: キー入力が混じっています。'sfs run' はホストから送ってください\n"
+
+msgctxt "app:sh"
+msgid "remote_closed"
+msgstr "\n[リモートシェルを閉じました]\n"
+
+msgctxt "app:sh"
+msgid "remote_resident"
+msgstr "rshell: 常駐シェルでのみ使えます\n"
+
+msgctxt "app:sh"
+msgid "sfs_whole"
+msgstr "sfs: 'sfs run' はホストから rshell 経由で 1 行全体を送ってください\n(rshell_serial.py --serve-host または --sfs-lan)\n"
+
+msgctxt "app:sh"
+msgid "sfs_begin"
+msgstr "sfs: セッションを開始できません (%1$d%2$s)\n"
+
+msgctxt "app:sh"
+msgid "sfs_busy"
+msgstr ": /host が使用中か、セッションが進行中です"
+
+msgctxt "app:sh"
+msgid "sfs_agent"
+msgstr ": host_agent が応答しません。\nホストで tools/host_agent_service.py を起動してください"
+
+msgctxt "app:sh"
+msgid "sfs_answer"
+msgstr ": ホストから応答がありません"
+
+msgctxt "app:sh"
+msgid "serial_sent"
+msgstr "送信しました\n"
+
+msgctxt "app:sh"
+msgid "downloading"
+msgstr "ダウンロード中: %1$s -> %2$s\n"
+
+msgctxt "app:sh"
+msgid "push_destination"
+msgstr "push: 送り先は host:path の形で指定してください\n"
+
+msgctxt "app:sh"
+msgid "uploading"
+msgstr "アップロード中: %1$s -> %2$s\n"
+
+msgctxt "app:sh"
+msgid "sh_command"
+msgstr "sh: コマンド"
+
+msgctxt "app:sh"
+msgid "sh_pipeline"
+msgstr "sh: パイプライン"
+
+msgctxt "app:sh"
+msgid "sh_pipeline_stage"
+msgstr "sh: パイプの各コマンド"
+
+msgctxt "app:sh"
+msgid "sh_command_line"
+msgstr "sh: コマンド行"
+
+msgctxt "app:sh"
+msgid "sh_variable_name"
+msgstr "sh: 変数名"
+
+msgctxt "app:sh"
+msgid "time_command_line"
+msgstr "time: コマンド行"
+
+msgctxt "app:sh"
+msgid "source_script_line"
+msgstr "source: スクリプトの行"
+
+msgctxt "app:sh"
+msgid "ask_prompt"
+msgstr "ask: 質問文"
+
+msgctxt "app:sh"
+msgid "ask_input"
+msgstr "ask: 入力"
+
+msgctxt "app:sh"
+msgid "if_left_value"
+msgstr "if: 左辺の値"
+
+msgctxt "app:sh"
+msgid "if_right_value"
+msgstr "if: 右辺の値"
+
+msgctxt "app:sh"
+msgid "if_command_line"
+msgstr "if: コマンド行"
+
+msgctxt "app:sh"
+msgid "set_variable_name"
+msgstr "set: 変数名"
+
+msgctxt "app:sh"
+msgid "set_variable_value"
+msgstr "set: 変数の値"
+
+msgctxt "app:sh"
+msgid "rshell_command_line"
+msgstr "rshell: コマンド行"
+
+msgctxt "app:sh"
+msgid "recv_host_path"
+msgstr "recv: ホストのパス"
+
+msgctxt "app:sh"
+msgid "push_host_path"
+msgstr "push: ホストのパス"
+
+msgctxt "app:sh"
+msgid "sh_glob_pattern"
+msgstr "sh: 検索パターン"
+
+msgctxt "app:sh"
+msgid "sh_glob_directory"
+msgstr "sh: 検索先のフォルダ名"
+
+msgctxt "app:sh"
+msgid "sh_program_path"
+msgstr "sh: プログラムのパス"
+
+msgctxt "app:sh"
+msgid "sh_argument_list"
+msgstr "sh: 引数の一覧"
+
+msgctxt "app:sh"
+msgid "sh_path_entry"
+msgstr "sh: PATH の項目"
+
+msgctxt "app:sh"
+msgid "sh_command_path"
+msgstr "sh: コマンドのパス"
+
+msgctxt "app:sh"
+msgid "sh_command_name"
+msgstr "sh: コマンド名"
+
+msgctxt "app:sh"
+msgid "sh_launch_command_line"
+msgstr "sh: 起動コマンド行"
+
+msgctxt "app:sh"
+msgid "exec_command_line"
+msgstr "exec: コマンド行"
+
+msgctxt "app:sh"
+msgid "hd_none"
+msgstr "HDD が見つかりません"
+
+msgctxt "app:sh"
+msgid "hd_multiple"
+msgstr "HDD が複数あります。ドライブを指定してください"
+
+msgctxt "app:sh"
+msgid "hd_unsupported"
+msgstr "対応していないドライブです"
+
+msgctxt "app:sh"
+msgid "hd_denied"
+msgstr "ディスクへの書き込みは禁止されています (-1)"
+
+msgctxt "app:sh"
+msgid "hd_busy"
+msgstr "装置が使用中か、予約できません (-17)"
+
+msgctxt "app:sh"
+msgid "hd_io"
+msgstr "入出力エラー (-1)"
+
+msgctxt "app:sh"
+msgid "hd_geometry"
+msgstr "ドライブの構成を取得できません"
+
+msgctxt "app:sh"
+msgid "hd_sector"
+msgstr "セクタ長は 512 バイトにしてください"
+
+msgctxt "app:sh"
+msgid "hd_address"
+msgstr "対応していないアドレス方式です"
+
+msgctxt "app:sh"
+msgid "hd_layout"
+msgstr "ディスクの区画構成を使えません"
+
+msgctxt "app:sh"
+msgid "hd_size"
+msgstr "容量は 8 から 256 MiB の範囲で指定してください"
+
+msgctxt "app:sh"
+msgid "hd_capacity"
+msgstr "ドライブの容量を取得できません"
+
+msgctxt "app:sh"
+msgid "hd_arg"
+msgstr "引数が正しくありません"
+
+msgctxt "app:sh"
 msgid "help_help"
 msgstr "ヘルプを表示"
 

@@ -131,7 +131,7 @@ static int sh_glob_run(const char *dir_path, struct GlobCtx *ctx)
     sh_ls_set_filter((int (*)(const char *))0);
 
     if (sh_ls_dropped() > 0) {
-        g_api->kprintf(ATTR_RED, "%s", "sh: glob: too many matches\n");
+        sh_msg(ATTR_RED, M_GLOB_MATCHES);
         return -1;
     }
 
@@ -155,7 +155,7 @@ static int glob_copy_pattern(char *dst, const char *src)
 
     while (src[n]) {
         if (n >= GLOB_PATTERN_MAX - 1) {
-            sh_refuse("sh: glob pattern", GLOB_PATTERN_MAX - 1);
+            sh_refuse(os32_msg(M_SH_GLOB_PATTERN), GLOB_PATTERN_MAX - 1);
             return -1;
         }
         dst[n] = src[n];
@@ -240,7 +240,7 @@ int parse_args_and_glob(char *cmd_line, char **argv, int *argc_out, int max_args
                 int i;
                 /* T7: ディレクトリ部を切ると **別の場所** を照合しにいく */
                 if (dirlen > PATH_MAX_LEN - 1) {
-                    sh_refuse("sh: glob directory", PATH_MAX_LEN - 1);
+                    sh_refuse(os32_msg(M_SH_GLOB_DIRECTORY), PATH_MAX_LEN - 1);
                     *argc_out = argc;
                     return -1;
                 }
@@ -284,7 +284,7 @@ int parse_args_and_glob(char *cmd_line, char **argv, int *argc_out, int max_args
              * 文字列は呼び手 (execute_single) が allocated_strings から
              * まとめて解放する。 */
             if (ctx.alloc_failed) {
-                g_api->kprintf(ATTR_RED, "%s", "sh: glob: out of memory\n");
+                sh_msg(ATTR_RED, M_GLOB_MEMORY);
                 sh_refuse_mark();
                 *argc_out = argc;
                 return -1;
@@ -294,14 +294,14 @@ int parse_args_and_glob(char *cmd_line, char **argv, int *argc_out, int max_args
              * ので sh_refuse の書式には乗らない — 文言は据え置きで印だけ
              * 立てる (空の段 / glob の確保失敗と同じ扱い)。 */
             if (ctx.overflow) {
-                g_api->kprintf(ATTR_RED, "%s", "sh: too many arguments\n");
+                sh_msg(ATTR_RED, M_MANY_ARGS);
                 sh_refuse_mark();
                 *argc_out = argc;
                 return -1;
             }
             if (!ctx.matched_any) {
                 if (argc >= max_args - 1) {
-                    g_api->kprintf(ATTR_RED, "%s", "sh: too many arguments\n");
+                    sh_msg(ATTR_RED, M_MANY_ARGS);
                     sh_refuse_mark();
                     *argc_out = argc;
                     return -1;
@@ -310,7 +310,7 @@ int parse_args_and_glob(char *cmd_line, char **argv, int *argc_out, int max_args
             }
         } else {
             if (argc >= max_args - 1) {
-                g_api->kprintf(ATTR_RED, "%s", "sh: too many arguments\n");
+                sh_msg(ATTR_RED, M_MANY_ARGS);
                 sh_refuse_mark();
                 *argc_out = argc;
                 return -1;

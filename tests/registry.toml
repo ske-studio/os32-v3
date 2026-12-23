@@ -4164,7 +4164,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
 subsystem = "input"
 level = "L1"
-sources = ["userland/shell/shell.h", "tests/input/input_shell_policy.py", "userland/shell/sh_policy.inc", "userland/shell/main.c", "userland/shell/sh_exec.inc", "userland/lib/input/libos32input_policy.h", "sys/kern/kstring_c.c", "userland/shell/sh_args.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_pipe.inc", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/shell.c", "tests/support/fixtures/input_policy/entry.S"]
+sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/shell/shell.h", "tests/input/input_shell_policy.py", "userland/shell/sh_policy.inc", "userland/shell/main.c", "userland/shell/sh_exec.inc", "userland/lib/input/libos32input_policy.h", "sys/kern/kstring_c.c", "userland/shell/sh_args.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_pipe.inc", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/shell.c", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -4330,7 +4330,7 @@ gates = ["push", "main"]
 mutations = [
     { id = "hdprep_umount_before_confirm", config = "powermac", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = '''
     if (!hp_ask_yes(drive)) {
-        g_api->kprintf(ATTR_YELLOW, "%s", "hdprep: cancelled. Nothing was written.\n");
+        sh_msg(ATTR_YELLOW, M_HD_CANCEL);
         return SH_STATUS_USAGE;
     }
 
@@ -4354,7 +4354,7 @@ mutations = [
     }
 
     if (!hp_ask_yes(drive)) {
-        g_api->kprintf(ATTR_YELLOW, "%s", "hdprep: cancelled. Nothing was written.\n");
+        sh_msg(ATTR_YELLOW, M_HD_CANCEL);
         return SH_STATUS_USAGE;
     }
 

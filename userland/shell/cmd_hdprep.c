@@ -6,6 +6,7 @@
 
 #include "shell.h"
 #include "msg_sh.h"
+#include "../lib/msg/os32_msg.h"
 #include "sys/include/platform_hd_drive.h"
 #include "cmd_output.h"
 #include "sys/include/platform_install_boot.h"
@@ -37,7 +38,7 @@ static int hp_ask_yes(int drive)
     char ans[HDPREP_ANSWER_MAX];
     int len = 0, key, over = 0;
 
-    g_api->kprintf(ATTR_YELLOW, "Type 'yes' to write hd%d (anything else cancels): ", drive);
+    sh_msg(ATTR_YELLOW, M_HD_CONFIRM, drive);
     for (;;) {
         if (exec_cmd_interrupted()) return 0;
         key = g_api->kbd_getchar() & 0xFF;
@@ -63,9 +64,37 @@ static int hp_ask_yes(int drive)
     return (!over && hp_streq(ans, "yes")) ? 1 : 0;
 }
 
+/* インストーラと共用する hdprep_reason は英語のままにする。 */
+static const char *hp_reason(int code)
+{
+    switch (code) {
+    case HDPREP_E_NO_HDD: return os32_msg(M_HD_NONE);
+    case HDPREP_E_AMBIGUOUS: return os32_msg(M_HD_MULTIPLE);
+    case HDPREP_E_UNSUPPORTED: return os32_msg(M_HD_UNSUPPORTED);
+    case HDPREP_E_DENIED: return os32_msg(M_HD_DENIED);
+    case HDPREP_E_BUSY:
+    case HDPREP_E_ROOT:
+    case HDPREP_E_STILL_MOUNTED: return os32_msg(M_HD_BUSY);
+    case HDPREP_E_INVAL:
+    case HDPREP_E_CYL:    return os32_msg(M_FORMAT_PARTITION);
+    case HDPREP_E_IO:     return os32_msg(M_HD_IO);
+    case HDPREP_E_NO_ATA:
+    case HDPREP_E_NO_BIOS: return os32_msg(M_HD_GEOMETRY);
+    case HDPREP_E_SECLEN: return os32_msg(M_HD_SECTOR);
+    case HDPREP_E_ADDR:   return os32_msg(M_HD_ADDRESS);
+    case HDPREP_E_PT_USED:
+    case HDPREP_E_MBR_SIG: return os32_msg(M_HD_LAYOUT);
+    case HDPREP_E_SIZE:   return os32_msg(M_HD_SIZE);
+    case HDPREP_E_TOO_SMALL: return os32_msg(M_FORMAT_SPACE);
+    case HDPREP_E_NO_TOTAL: return os32_msg(M_HD_CAPACITY);
+    case HDPREP_E_ARG:    return os32_msg(M_HD_ARG);
+    default: return hdprep_reason(code);
+    }
+}
+
 static int hp_refuse(int code)
 {
-    g_api->kprintf(ATTR_RED, "hdprep: refused: %s\n", hdprep_reason(code));
+    sh_msg(ATTR_RED, M_HD_REFUSED, hp_reason(code));
     return SH_STATUS_ERROR;
 }
 
@@ -74,7 +103,7 @@ static int hp_incomplete(int drive, const char *stage)
 #ifdef PLATFORM_HDPREP_FINISH
     PLATFORM_HDPREP_FINISH(g_api, 0);
 #endif
-    g_api->kprintf(ATTR_RED, "hdprep: INCOMPLETE: hd%d: %s failed\n", drive, stage);
+    sh_msg(ATTR_RED, M_HD_INCOMPLETE, drive, stage);
     return SH_STATUS_ERROR;
 }
 
@@ -146,10 +175,10 @@ static int cmd_hdprep(int argc, char **argv)
     if (rc != HDPREP_OK) return hp_refuse(rc);
     platform_hdprep_describe(g_api, &p);
     if (mounts == 1)
-        g_api->kprintf(ATTR_YELLOW, "  %s is mounted at /hd0 and will be unmounted first\n", device);
+        sh_msg(ATTR_YELLOW, M_HD_UNMOUNT, device);
 
     if (!hp_ask_yes(drive)) {
-        g_api->kprintf(ATTR_YELLOW, "%s", "hdprep: cancelled. Nothing was written.\n");
+        sh_msg(ATTR_YELLOW, M_HD_CANCEL);
         return SH_STATUS_USAGE;
     }
 
@@ -167,7 +196,7 @@ static int cmd_hdprep(int argc, char **argv)
     if (rc) return hp_refuse(rc);
 
     /* ---- 6. ext2 (区画表を読まずに範囲だけ) ---- */
-    g_api->kprintf(ATTR_CYAN, "%s", "hdprep: formatting ext2...\n");
+    sh_msg(ATTR_CYAN, M_HD_FORMAT);
     rc = g_api->ext2_format_at(p.drive, p.start, p.len);
     if (rc) return hp_incomplete(drive, "format");
 
@@ -179,7 +208,7 @@ static int cmd_hdprep(int argc, char **argv)
 #ifdef PLATFORM_HDPREP_FINISH
     if (PLATFORM_HDPREP_FINISH(g_api, 1)) return hp_incomplete(drive, "finish");
 #endif
-    g_api->kprintf(ATTR_GREEN, "hdprep: verified ext2 on hd%d at LBA %u (%u sectors)\n",
+    sh_msg(ATTR_GREEN, M_HD_VERIFY,
                    drive, p.start, p.len);
     return SH_STATUS_OK;
 }

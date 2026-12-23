@@ -165,7 +165,7 @@ static int try_exec(const char *bin_path, int argc, char **argv,
         int path_len = 0;
         for (s = bin_path; *s; s++) path_len++;
         if (path_len > TRY_EXEC_BUF_SIZE - TRY_EXEC_MARGIN) {
-            sh_refuse("sh: program path", TRY_EXEC_BUF_SIZE - TRY_EXEC_MARGIN);
+            sh_refuse(os32_msg(M_SH_PROGRAM_PATH), TRY_EXEC_BUF_SIZE - TRY_EXEC_MARGIN);
             if (kind) *kind = k;
             if (code) *code = c;
             return EXEC_ERR_GENERAL;
@@ -175,7 +175,7 @@ static int try_exec(const char *bin_path, int argc, char **argv,
         len += strlen(terminal_arg);
 #endif
         if (len > TRY_EXEC_BUF_SIZE - 2) {
-            sh_refuse("sh: argument list", TRY_EXEC_BUF_SIZE - 2);
+            sh_refuse(os32_msg(M_SH_ARGUMENT_LIST), TRY_EXEC_BUF_SIZE - 2);
             if (kind) *kind = k;
             if (code) *code = c;
             return EXEC_ERR_GENERAL;
@@ -275,7 +275,7 @@ static int try_exec_from_path(const char *name_buf, int argc, char **argv,
          * このまま進むと残りが次の項目になり、**別のディレクトリ**の同名
          * バイナリを試してしまう。切らずに行ごと断る。 */
         if (*p && *p != ':') {
-            sh_refuse("sh: PATH entry", PATH_MAX_LEN - 2);
+            sh_refuse(os32_msg(M_SH_PATH_ENTRY), PATH_MAX_LEN - 2);
             *kind = EXEC_KIND_NONE;
             return EXEC_ERR_GENERAL;
         }
@@ -289,7 +289,7 @@ static int try_exec_from_path(const char *name_buf, int argc, char **argv,
             int need = di + (int)strlen(name_buf);
             if (di > 0 && dir_buf[di - 1] != '/') need++;   /* 補う '/' */
             if (need > PATH_MAX_LEN - 1) {
-                sh_refuse("sh: command path", PATH_MAX_LEN - 1);
+                sh_refuse(os32_msg(M_SH_COMMAND_PATH), PATH_MAX_LEN - 1);
                 *kind = EXEC_KIND_NONE;
                 return EXEC_ERR_GENERAL;
             }
@@ -358,9 +358,9 @@ static void run_cmd_report(int kind, int code, const char *name, int with_notfou
     } else if (kind == EXEC_KIND_FAULT || kind == EXEC_KIND_ABORTED) {
         /* 受入 S1b: 表示は今までどおり。分けるのは `$?` の値だけ
          * (FAULT = 139 / ABORTED = 130)。 */
-        g_api->kprintf(ATTR_RED, "%s", "\n[Process crashed]\n");
+        sh_msg(ATTR_RED, M_PROCESS_CRASH);
     } else if (with_notfound && kind == EXEC_KIND_NOT_FOUND) {
-        g_api->kprintf(ATTR_RED, "%s: not found\n", name);
+        sh_msg(ATTR_RED, M_PROGRAM_MISSING, name);
     }
 }
 
@@ -379,7 +379,7 @@ static int run_cmd_internal(int argc, char **argv) {
 
 #ifdef SHELL_AS_APP
     if (sh_is_cui_only(argc, argv)) {
-        g_api->kprintf(ATTR_RED, "%s", "sh: cui only\n");
+        sh_msg(ATTR_RED, M_CUI_ONLY);
         return SH_STATUS_NOEXEC;
     }
 #endif
@@ -411,7 +411,7 @@ static int run_cmd_internal(int argc, char **argv) {
          * 接頭辞が実在するときに **別のファイル** が起動する (`Pextra…` で
          * `P.bin` が走る)。切らずに断る。 */
         if ((int)strlen(argv[0]) > PATH_MAX_LEN - 5) {
-            sh_refuse("sh: command name", PATH_MAX_LEN - 5);
+            sh_refuse(os32_msg(M_SH_COMMAND_NAME), PATH_MAX_LEN - 5);
             return SH_STATUS_USAGE;
         }
 
@@ -460,9 +460,9 @@ static int run_cmd_internal(int argc, char **argv) {
     /* 走査を尽くした (往復 2 所見 1)。INVALID を 1 度でも見たなら
      * 「見つからない」ではなく「起こせない」— 126 で、文言も分ける。 */
     if (saw_invalid) {
-        g_api->kprintf(ATTR_RED, "%s: not a valid executable\n", argv[0]);
+        sh_msg(ATTR_RED, M_INVALID_PROGRAM, argv[0]);
         return SH_STATUS_NOEXEC;
     }
-    g_api->kprintf(ATTR_RED, "%s: command not found\n", argv[0]);
+    sh_msg(ATTR_RED, M_COMMAND_MISSING, argv[0]);
     return SH_STATUS_NOTFOUND;
 }

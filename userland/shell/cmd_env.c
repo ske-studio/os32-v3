@@ -3,6 +3,7 @@
 /* ======================================================================== */
 #include "shell.h"
 #include "msg_sh.h"
+#include "../lib/msg/os32_msg.h"
 #include "cmd_output.h"
 #include "config.h"
 
@@ -82,11 +83,11 @@ void env_set(const char *name, const char *value)
      * 入ると、その後の起動が全部別のディレクトリを見る (票 §2 の 1)。
      * 登録口はここ 1 本なので、set / export / ask / 直呼びの全部に効く。 */
     if ((int)strlen(name) > ENV_NAME_MAX - 1) {
-        sh_refuse("set: variable name", ENV_NAME_MAX - 1);
+        sh_refuse(os32_msg(M_SET_VARIABLE_NAME), ENV_NAME_MAX - 1);
         return;
     }
     if ((int)strlen(value) > ENV_VALUE_MAX - 1) {
-        sh_refuse("set: variable value", ENV_VALUE_MAX - 1);
+        sh_refuse(os32_msg(M_SET_VARIABLE_VALUE), ENV_VALUE_MAX - 1);
         return;
     }
 
@@ -107,7 +108,7 @@ void env_set(const char *name, const char *value)
             }
         }
     }
-    g_api->kprintf(ATTR_RED, "%s", "env: table full\n");
+    sh_msg(ATTR_RED, M_ENV_FULL);
 }
 
 void env_unset(const char *name)
@@ -259,7 +260,7 @@ static int cmd_set(int argc, char **argv)
          * `=` の手前が収まらなければ登録も表示もせずに断る。 */
         while (*arg && *arg != '=') {
             if (ni >= ENV_NAME_MAX - 1) {
-                sh_refuse("set: variable name", ENV_NAME_MAX - 1);
+                sh_refuse(os32_msg(M_SET_VARIABLE_NAME), ENV_NAME_MAX - 1);
                 return SH_STATUS_USAGE;
             }
             name[ni++] = *arg++;
@@ -267,7 +268,7 @@ static int cmd_set(int argc, char **argv)
         name[ni] = '\0';
 
         if (name[0] == '\0') {
-            g_api->kprintf(ATTR_RED, "%s: invalid variable name '%s'\n", argv[0], argv[1]);
+            sh_msg(ATTR_RED, M_ENV_INVALID, argv[0], argv[1]);
             return SH_STATUS_USAGE;
         }
 
@@ -284,7 +285,7 @@ static int cmd_set(int argc, char **argv)
             /* 値の表示 */
             const char *v = env_get(name);
             if (!v) {
-                g_api->kprintf(ATTR_RED, "%s: not set\n", name);
+                sh_msg(ATTR_RED, M_ENV_UNSET, name);
                 return SH_STATUS_ERROR;
             }
             g_api->kprintf(ATTR_WHITE, "%s=%s\n", name, v);

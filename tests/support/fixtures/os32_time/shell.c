@@ -23,6 +23,10 @@ static void print(u8 attr, const char *fmt, ...)
     usage += !strcmp(s, "Usage: date [-s \"YYYY-MM-DD HH:MM:SS\"]\n");
     __builtin_va_end(args);
 }
+void sh_msg(u8 attr, unsigned long id, const char *en, ...)
+{
+    print(attr, "%s", en);
+}
 static KernelAPI api = {.rtc_read = read_rtc, .sys_time_set = set_time, .kprintf = print};
 KernelAPI *g_api = &api;
 int exec_cmd_interrupted(void) { return 0; }

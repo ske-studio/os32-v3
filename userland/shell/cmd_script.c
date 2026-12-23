@@ -6,6 +6,7 @@
 /* ======================================================================== */
 #include "shell.h"
 #include "msg_sh.h"
+#include "../lib/msg/os32_msg.h"
 #include "cmd_output.h"
 
 /* ======================================================================== */
@@ -143,7 +144,7 @@ static int script_load(const char *path)
     /* raw_buf を動的確保 */
     raw_buf = (char *)g_api->mem_alloc(raw_buf_size);
     if (!raw_buf) {
-        g_api->kprintf(ATTR_RED, "%s", "source: out of memory (raw)\n");
+        sh_msg(ATTR_RED, M_SOURCE_RAW);
         return -1;
     }
 
@@ -151,13 +152,13 @@ static int script_load(const char *path)
     script_lines = (void *)g_api->mem_alloc(SCRIPT_MAX_LINES * SCRIPT_MAX_LINE);
     if (!script_lines) {
         g_api->mem_free(raw_buf);
-        g_api->kprintf(ATTR_RED, "%s", "source: out of memory (lines)\n");
+        sh_msg(ATTR_RED, M_SOURCE_LINES);
         return -1;
     }
 
     fd = g_api->sys_open(path, KAPI_O_RDONLY);
     if (fd < 0) {
-        g_api->kprintf(ATTR_RED, "source: cannot open %s\n", path);
+        sh_msg(ATTR_RED, M_SOURCE_OPEN, path);
         g_api->mem_free(raw_buf);
         g_api->mem_free(script_lines);
         script_lines = NULL;
@@ -174,7 +175,7 @@ static int script_load(const char *path)
     }
     g_api->sys_close(fd);
     if (sz < 0) {
-        g_api->kprintf(ATTR_RED, "source: cannot read %s\n", path);
+        sh_msg(ATTR_RED, M_SOURCE_READ, path);
         g_api->mem_free(raw_buf);
         g_api->mem_free(script_lines);
         script_lines = NULL;
@@ -189,7 +190,7 @@ static int script_load(const char *path)
     }
     if (more) {
         /* 上限の書式には乗らない (読み切れなかった) ので印だけ立てる。 */
-        g_api->kprintf(ATTR_RED, "source: %s too large to read in full\n", path);
+        sh_msg(ATTR_RED, M_SOURCE_LARGE, path);
         sh_refuse_mark();
         g_api->mem_free(raw_buf);
         g_api->mem_free(script_lines);
@@ -213,7 +214,7 @@ static int script_load(const char *path)
             /* T2: 行が収まらなかったら**切り詰めた行を実行しない**。
              * 以前はここで 255 バイトへ切って、切れた行がそのまま走った。 */
             if (li > SCRIPT_MAX_LINE - 1) {
-                sh_refuse("source: script line", SCRIPT_MAX_LINE - 1);
+                sh_refuse(os32_msg(M_SOURCE_SCRIPT_LINE), SCRIPT_MAX_LINE - 1);
                 refused = 1;
                 break;
             }
@@ -233,7 +234,7 @@ static int script_load(const char *path)
                     /* T2: 129 行目以降を捨てて先頭 128 行を実行すると、
                      * 捨てた行 (後始末など) が無かったことになる。
                      * 上限の書式には乗らないので印だけ立てる。 */
-                    g_api->kprintf(ATTR_RED, "source: too many lines (max %d)\n",
+                    sh_msg(ATTR_RED, M_SOURCE_MANY,
                                    SCRIPT_MAX_LINES);
                     sh_refuse_mark();
                     refused = 1;
@@ -329,7 +330,7 @@ static int script_exec(int *out_status)
             int k = g_api->kbd_peekkey();
             if (k >= 0 && (k & 0xFF) == 0x1B) {
                 (void)g_api->kbd_trygetkey();   /* ESC 自身は取り除く */
-                g_api->kprintf(ATTR_RED, "%s", "^C Script aborted.\n");
+                sh_msg(ATTR_RED, M_SCRIPT_CANCEL);
                 script_abort_flag = 1;
                 /* 票 §2-3: ESC 中断は非 0。CTRL+STOP と同じ 130。 */
                 status = SH_STATUS_ABORTED;
@@ -346,7 +347,7 @@ static int script_exec(int *out_status)
          * 見つからないときと同じ扱いにする。
          * 印は 1 行ぶんの寿命なので、ここで読んで消す。 */
         if (sh_refused_take()) {
-            g_api->kprintf(ATTR_RED, "%s", "script: aborted (line refused)\n");
+            sh_msg(ATTR_RED, M_SCRIPT_REFUSED);
             script_abort_flag = 1;
             refused = 1;
             status = SH_STATUS_USAGE;
@@ -362,7 +363,7 @@ static int script_exec(int *out_status)
          * 詰め、ラベル行 (`:label`) は残るので、ファイルの行番号とも実行した
          * コマンドの本数とも一致しない (往復 2 所見 7)。 */
         if (script_errexit && status != SH_STATUS_OK) {
-            g_api->kprintf(ATTR_RED, "script: line %d: status %d\n",
+            sh_msg(ATTR_RED, M_SCRIPT_STATUS,
                            script_current_line + 1, status);
             script_abort_flag = 1;
             break;
@@ -394,7 +395,7 @@ int script_source_file(const char *path)
 
     /* ネスト深度チェック */
     if (g_script_depth >= SCRIPT_MAX_DEPTH) {
-        g_api->kprintf(ATTR_RED, "source: nesting too deep (max %d)\n",
+        sh_msg(ATTR_RED, M_SOURCE_DEPTH,
                        SCRIPT_MAX_DEPTH);
         return -1;
     }
@@ -477,8 +478,7 @@ void script_source_profile(const char *path)
     if (r < 0) (void)sh_refused_take();
 
     if (r == SCRIPT_ERR_REFUSED) {
-        g_api->kprintf(ATTR_RED,
-                       "sh: %s aborted; continuing with defaults\n", path);
+        sh_msg(ATTR_RED, M_SCRIPT_DEFAULTS, path);
     }
 
     /* 票 §2-5-1: profile の結果を `$?` に残さない。最初のプロンプトで
@@ -516,14 +516,14 @@ static int cmd_ask(int argc, char **argv)
         for (j = 0; argv[i][j]; j++) {
             if (argv[i][j] == '"') continue;
             if (pi >= ASK_PROMPT_MAX - 2) {
-                sh_refuse("ask: prompt", ASK_PROMPT_MAX - 2);
+                sh_refuse(os32_msg(M_ASK_PROMPT), ASK_PROMPT_MAX - 2);
                 return SH_STATUS_USAGE;
             }
             prompt[pi++] = argv[i][j];
         }
         if (i < argc - 2) {
             if (pi >= ASK_PROMPT_MAX - 2) {
-                sh_refuse("ask: prompt", ASK_PROMPT_MAX - 2);
+                sh_refuse(os32_msg(M_ASK_PROMPT), ASK_PROMPT_MAX - 2);
                 return SH_STATUS_USAGE;
             }
             prompt[pi++] = ' ';
@@ -573,7 +573,7 @@ static int cmd_ask(int argc, char **argv)
     g_api->shell_putchar('\n', ATTR_WHITE);
 
     if (dropped) {
-        sh_refuse("ask: input", ASK_INPUT_MAX - 2);
+        sh_refuse(os32_msg(M_ASK_INPUT), ASK_INPUT_MAX - 2);
         return SH_STATUS_USAGE; /* 切れた値は登録しない */
     }
 
@@ -683,7 +683,8 @@ static int cmd_if(int argc, char **argv)
          * 本来実行されない枝が走る (票 T1 / U1)。断った行はここで終わり、
          * スクリプト中なら script_exec が後続行も実行しない (§2-1)。 */
         if (n1 < 0 || n2 < 0) {
-            sh_refuse(n1 < 0 ? "if: left value" : "if: right value",
+            sh_refuse(n1 < 0 ? os32_msg(M_IF_LEFT_VALUE) :
+                               os32_msg(M_IF_RIGHT_VALUE),
                       IF_VALUE_MAX - 1);
             return SH_STATUS_USAGE;
         }
@@ -693,12 +694,12 @@ static int cmd_if(int argc, char **argv)
         } else if (str_eq(argv[2], "!=")) {
             condition = !str_eq(v1, v2);
         } else {
-            g_api->kprintf(ATTR_RED, "if: unknown operator '%s'\n", argv[2]);
+            sh_msg(ATTR_RED, M_IF_OPERATOR, argv[2]);
             return SH_STATUS_USAGE;
         }
         cmd_start = 4;
     } else {
-        g_api->kprintf(ATTR_RED, "%s", "if: syntax error\n");
+        sh_msg(ATTR_RED, M_IF_SYNTAX);
         return SH_STATUS_USAGE;
     }
 
@@ -707,7 +708,7 @@ static int cmd_if(int argc, char **argv)
     if (condition && cmd_start < argc) {
         static char cmd_buf[CMD_BUF_SIZE];
         if (join_args(argc, argv, cmd_start, cmd_buf, CMD_BUF_SIZE) < 0) {
-            sh_refuse("if: command line", CMD_BUF_SIZE - 1);
+            sh_refuse(os32_msg(M_IF_COMMAND_LINE), CMD_BUF_SIZE - 1);
             return SH_STATUS_USAGE;
         }
         return execute_command(cmd_buf);
@@ -733,7 +734,7 @@ static int cmd_goto(int argc, char **argv)
 
     /* スクリプト実行中でなければ無視 */
     if (g_script_depth == 0) {
-        g_api->kprintf(ATTR_RED, "%s", "goto: not in a script\n");
+        sh_msg(ATTR_RED, M_GOTO_SCRIPT);
         return SH_STATUS_USAGE;
     }
 
@@ -757,7 +758,7 @@ static int cmd_goto(int argc, char **argv)
     }
 
     /* ラベルが見つからない (票 §2-3: 非 0) */
-    g_api->kprintf(ATTR_RED, "goto: label '%s' not found\n", argv[1]);
+    sh_msg(ATTR_RED, M_GOTO_MISSING, argv[1]);
     script_abort_flag = 1;
     return SH_STATUS_ERROR;
 }

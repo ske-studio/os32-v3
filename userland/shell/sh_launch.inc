@@ -95,7 +95,7 @@ int sh_launch(const char *cmdline)
         int len = 0;
         while (cmdline[len]) len++;
         if (len >= LAUNCH_CMDLINE_MAX) {
-            sh_refuse("sh: launch command line", LAUNCH_CMDLINE_MAX - 1);
+            sh_refuse(os32_msg(M_SH_LAUNCH_COMMAND_LINE), LAUNCH_CMDLINE_MAX - 1);
             /* 印が立つので呼び手はそちらを先に見る。種別は NONE のまま。 */
             return EXEC_ERR_GENERAL;
         }
@@ -106,8 +106,7 @@ int sh_launch(const char *cmdline)
      * 起動すると黙って出力が落ちる。先頭語の事前判定 (sh_stage_is_builtin)
      * をすり抜けた経路もここで捕まる。 */
     if (sh_pipeline_depth > 0) {
-        g_api->kprintf(ATTR_RED, "%s",
-                       "sh: pipe to external command is not supported\n");
+        sh_msg(ATTR_RED, M_PIPE_EXTERNAL);
         sh_launch_kind = EXEC_KIND_NOMEM;   /* 起こせなかった = 走査を止める */
         return EXEC_ERR_GENERAL;
     }
@@ -116,8 +115,7 @@ int sh_launch(const char *cmdline)
      * execute_single の事前判定を通った**後**にリダイレクトを張ってから
      * ここへ来る。最終起動口でもう一度見る。 */
     if (sh_redirect_active) {
-        g_api->kprintf(ATTR_RED, "%s",
-                       "sh: redirect to external command is not supported\n");
+        sh_msg(ATTR_RED, M_REDIRECT_EXTERNAL);
         sh_launch_kind = EXEC_KIND_NOMEM;
         return EXEC_ERR_GENERAL;
     }
@@ -132,8 +130,7 @@ int sh_launch(const char *cmdline)
              * (最後は run_cmd_internal の "command not found" で閉じる)。 */
             if (!sh_launch_nogui) {
                 sh_launch_nogui = 1;
-                g_api->kprintf(ATTR_RED, "%s",
-                               "sh: external programs need the GUI terminal\n");
+                sh_msg(ATTR_RED, M_TERMINAL_REQUIRED);
             }
             /* R1b: 「見つからない」ではなく「起こせなかった」。以前は
              * NOT_FOUND を返して PATH の候補ぶん繰り返していた。 */
@@ -141,9 +138,9 @@ int sh_launch(const char *cmdline)
             return EXEC_ERR_GENERAL;
         }
         if (token == OS32_ERR_FULL)
-            g_api->kprintf(ATTR_RED, "sh: %s: busy\n", name);
+            sh_msg(ATTR_RED, M_LAUNCH_BUSY, name);
         else
-            g_api->kprintf(ATTR_RED, "sh: %s: launch_req failed (%d)\n",
+            sh_msg(ATTR_RED, M_LAUNCH_REQUEST,
                            name, (int)token);
         sh_launch_kind = EXEC_KIND_NOMEM;
         return EXEC_ERR_GENERAL;
@@ -159,7 +156,7 @@ int sh_launch(const char *cmdline)
         rc = g_api->launch_poll(token, &st);
         if (rc < 0) {
             /* OS32_ERR_STALE 等。表が消えた以上これ以上の状態は来ない */
-            g_api->kprintf(ATTR_RED, "sh: %s: launch_poll failed (%d)\n",
+            sh_msg(ATTR_RED, M_LAUNCH_POLL,
                            name, (int)rc);
             sh_launch_kind = EXEC_KIND_NOMEM;
             return EXEC_ERR_GENERAL;
@@ -176,7 +173,7 @@ int sh_launch(const char *cmdline)
             int frc = (int)-(st & 0xFF);
             if (frc == 0) frc = EXEC_ERR_GENERAL;
             if (frc != EXEC_ERR_NOT_FOUND && frc != EXEC_ERR_GENERAL)
-                g_api->kprintf(ATTR_RED, "sh: %s: launch failed (%d)\n",
+                sh_msg(ATTR_RED, M_LAUNCH_FAILED,
                                name, frc);
             switch (frc) {
             case EXEC_ERR_NOT_FOUND: sh_launch_kind = EXEC_KIND_NOT_FOUND; break;

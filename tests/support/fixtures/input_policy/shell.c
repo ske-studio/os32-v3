@@ -1,4 +1,6 @@
 #include "main.c"
+const char *os32_msg(unsigned long id, const char *en) { return en; }
+void sh_msg(u8 attr, unsigned long id, const char *en, ...) {}
 static unsigned long long trace;
 static int begin_rc, end_rc, error, context_rc;
 

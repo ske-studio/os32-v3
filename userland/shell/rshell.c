@@ -1,5 +1,6 @@
 #include "shell.h"
 #include "msg_sh.h"
+#include "../lib/msg/os32_msg.h"
 #include "cmd_output.h"
 #include "cmd_fs_shared.h"
 #include "config.h"
@@ -142,8 +143,7 @@ static void serial_show_status(void)
     u32 mode = 0, baud = 0, fifo = 0;
 
     if (!g_api->serial_is_initialized()) {
-        g_api->kprintf(ATTR_YELLOW, "%s",
-                       "RS-232C: not initialized ('serial 9600' to start)\n");
+        sh_msg(ATTR_YELLOW, M_SERIAL_START);
         return;
     }
     (void)g_api->serial_get_status(&mode, &baud, &fifo);
@@ -151,8 +151,7 @@ static void serial_show_status(void)
                    mode == KAPI_SER_MODE_VFAST ? "V-FAST" : "compat",
                    baud, fifo ? "yes" : "no");
     if (!fifo) {
-        g_api->kprintf(ATTR_YELLOW, "%s",
-                       "  (no FIFO: V-FAST unavailable, 8253 divisor only)\n");
+        sh_msg(ATTR_YELLOW, M_SERIAL_FIFO);
     }
     /* 受信の誤り (KAPI v66、票 TASK_SERIAL_HOSTFS §1-v2「ISR の計数」)。
      * 実機の切り分け用 — 数が増えるなら速度かケーブルを疑う。 */
@@ -211,7 +210,7 @@ static int cmd_serial(int argc, char **argv)
     {
         int v = atoi(argv[1]);
         if (v <= 0) {
-            g_api->kprintf(ATTR_RED, "%s", "serial: bad baud\n");
+            sh_msg(ATTR_RED, M_SERIAL_BAUD);
             return SH_STATUS_ERROR;
         }
         baud = (u32)v;
@@ -246,8 +245,7 @@ static int cmd_serial(int argc, char **argv)
                                "(actual rate is in the [ser] line above)\n", baud);
     if (vfast != KAPI_SER_INIT_VFAST && baud != (u32)SYS_SERIAL_BAUD) {
         /* 頼んだのに V･FAST へ入れなかった = FIFO 非搭載か表に無い速度。 */
-        g_api->kprintf(ATTR_YELLOW, "%s",
-                       "  (V-FAST not available: fell back to 8253 divisor)\n");
+        sh_msg(ATTR_YELLOW, M_SERIAL_DIVISOR);
     }
     serial_show_status();
 
@@ -270,9 +268,7 @@ static int cmd_serial(int argc, char **argv)
             serial_watchdog_arm(&ser_wd, (unsigned long)g_api->get_tick(),
                                 (unsigned long)prev_mode,
                                 (unsigned long)prev_baud);
-            g_api->kprintf(ATTR_CYAN,
-                           "  (watchdog: revert to %ubps unless 'serial ack' "
-                           "arrives within %u ticks)\n",
+            sh_msg(ATTR_CYAN, M_SERIAL_WATCH,
                            prev_baud, (u32)SER_SWITCH_WATCHDOG_TICKS);
         }
     }
@@ -288,10 +284,10 @@ static int cmd_terminal(int argc, char **argv)
     int kch, sch;
     (void)argc; (void)argv;
     if (!g_api->serial_is_initialized()) {
-        g_api->kprintf(ATTR_RED, "%s", "RS-232C not initialized. Run 'serial 9600' first.\n");
+        sh_msg(ATTR_RED, M_SERIAL_INIT);
         return SH_STATUS_ERROR;
     }
-    g_api->kprintf(ATTR_CYAN, "%s", "Terminal mode (ESC to exit)\n");
+    sh_msg(ATTR_CYAN, M_TERMINAL_MODE);
     g_api->kprintf(ATTR_CYAN, "%s", "--------------------------------\n");
     for (;;) {
         if (exec_cmd_interrupted()) break;
@@ -318,7 +314,7 @@ static int cmd_terminal(int argc, char **argv)
             while ((u32)(g_api->get_tick() - w) < 1) g_api->sys_halt();
         }
     }
-    g_api->kprintf(ATTR_CYAN, "%s", "\n[Terminal closed]\n");
+    sh_msg(ATTR_CYAN, M_TERMINAL_CLOSED);
     return 0;
 }
 
@@ -412,14 +408,14 @@ int rsh_lan_execute(const char *line)
         return 0;
     }
     if (rsh_gui_command(line)) {
-        g_api->kprintf(ATTR_CYAN, "%s", "Switching to GUI shell...\n");
+        sh_msg(ATTR_CYAN, M_GUI_SWITCH);
         return 1;
     }
     if (child) {
         /* A resident /host makes sfs_begin select its LAN scope. Other mounted
          * filesystems fail BUSY before the UART path can open a session. */
         if (!g_api->sys_is_mounted(RSHELL_HOST_PREFIX)) {
-            g_api->kprintf(ATTR_RED, "%s", "sfs: /host is not mounted (sfs lan on, then reboot)\n");
+            sh_msg(ATTR_RED, M_SFS_MOUNT);
             sh_status_set(SH_STATUS_USAGE);
         } else sh_status_set(sfs_run_child(child));
     } else {
@@ -429,7 +425,7 @@ int rsh_lan_execute(const char *line)
         for (unsigned int i = 0; i < sizeof(uart) / sizeof(uart[0]); i++) {
             unsigned int n = strlen(uart[i]);
             if (!strncmp(p, uart[i], n) && (!p[n] || p[n] == ' ')) {
-                g_api->kprintf(ATTR_RED, "%s", "rshell: serial command refused over LAN\n");
+                sh_msg(ATTR_RED, M_REMOTE_SERIAL);
                 sh_status_set(SH_STATUS_USAGE);
                 return 0;
             }
@@ -455,16 +451,16 @@ static int __attribute__((unused)) cmd_rshell_resident(int argc, char **argv)
     rsh_uart = g_api->serial_get_status(0, 0, 0) != OS32_ERR_NOSYS &&
                g_api->serial_is_initialized();
     if (!rsh_uart && !g_api->host_notice_read) {
-        g_api->kprintf(ATTR_RED, "%s", "Serial not initialized. Run 'serial 9600' first.\n");
+        sh_msg(ATTR_RED, M_REMOTE_INIT);
         return SH_STATUS_ERROR;
     }
 
     rsh_lan_reset();
     g_api->rshell_set_active(1);
     rsh_in_rshell = 1;
-    g_api->kprintf(ATTR_GREEN, "%s", "Remote shell active (ESC to exit)\n");
+    sh_msg(ATTR_GREEN, M_REMOTE_ACTIVE);
     if (rsh_uart) {
-        g_api->kprintf(ATTR_CYAN, "%s", "Waiting for commands via serial...\n");
+        sh_msg(ATTR_CYAN, M_REMOTE_WAIT);
         g_api->serial_putchar(0x04);
     }
 
@@ -536,8 +532,7 @@ static int __attribute__((unused)) cmd_rshell_resident(int argc, char **argv)
         if (ln.junk) {
             /* ESC を含む行は**実行しない**。EOT は必ず返す (§2-2)。
              * 化けた行やセッションの断片を命令として走らせない。 */
-            g_api->kprintf(ATTR_RED, "%s",
-                           "rshell: line with ESC not executed\n");
+            sh_msg(ATTR_RED, M_REMOTE_ESCAPE);
             sh_status_set(SH_STATUS_USAGE);
             rshell_end_reply();
             continue;
@@ -545,7 +540,7 @@ static int __attribute__((unused)) cmd_rshell_resident(int argc, char **argv)
 
         if (ln.overflow) {
             /* 赤字 1 行を出して**実行しない**。EOT は必ず返す (§2-2)。 */
-            sh_refuse("rshell: command line", RSHELL_LINE_MAX - 2);
+            sh_refuse(os32_msg(M_RSHELL_COMMAND_LINE), RSHELL_LINE_MAX - 2);
             (void)sh_refused_take();   /* 対話と同じ — 次の行へ持ち越さない */
             /* 票 §2-3 の表: 断った行の `$?` は 2。 */
             sh_status_set(SH_STATUS_USAGE);
@@ -568,9 +563,7 @@ static int __attribute__((unused)) cmd_rshell_resident(int argc, char **argv)
          * 分割より前、Codex 4)。全バイトがシリアル由来の行だけ (決裁 3A)。 */
         if (rsh_sfs_child(rbuf) != (const char *)0) {
             if (ln.local) {
-                g_api->kprintf(ATTR_RED, "%s",
-                               "sfs: 'sfs run' must be sent by the host "
-                               "(line contains local keystrokes)\n");
+                sh_msg(ATTR_RED, M_SFS_LOCAL);
                 sh_status_set(SH_STATUS_USAGE);
             } else {
                 sh_status_set(sfs_run_child(rsh_sfs_child(rbuf)));
@@ -615,7 +608,7 @@ rshell_exit:
      * 忘れられて「確認の取れていない速度」のまま会話が死ぬ。 */
     ser_wd_leave();
     g_api->rshell_set_active(0);
-    g_api->kprintf(ATTR_CYAN, "%s", "\n[Remote shell closed]\n");
+    sh_msg(ATTR_CYAN, M_REMOTE_CLOSED);
     return 0;
 }
 
@@ -623,7 +616,7 @@ static int cmd_rshell(int argc, char **argv)
 {
 #ifdef SHELL_AS_APP
     (void)argc; (void)argv;
-    g_api->kprintf(ATTR_RED, "%s", "rshell: resident shell only\n");
+    sh_msg(ATTR_RED, M_REMOTE_RESIDENT);
     return SH_STATUS_ERROR;
 #else
     if (argc == 2 && str_eq(argv[1], "lantrace")) {
@@ -671,9 +664,7 @@ static int cmd_sfs(int argc, char **argv)
         shell_print_help(argv[0]);
         return SH_STATUS_USAGE;
     }
-    g_api->kprintf(ATTR_RED, "%s",
-                   "sfs: 'sfs run' works only as a whole line sent by the "
-                   "host over rshell (rshell_serial.py --serve-host or --sfs-lan)\n");
+    sh_msg(ATTR_RED, M_SFS_WHOLE);
     return SH_STATUS_USAGE;
 }
 
@@ -701,11 +692,11 @@ static int sfs_run_child(const char *child)
     sfs_restore_cwd(saved);
     if (rc != 0) {
         /* ゲートは下りている。ここの文字はそのままホストへ届く */
-        g_api->kprintf(ATTR_RED, "sfs: session not started (%d%s)\n", rc,
-                       rc == OS32_ERR_BUSY ? ": /host in use or session active" :
+        sh_msg(ATTR_RED, M_SFS_BEGIN, rc,
+                       rc == OS32_ERR_BUSY ? os32_msg(M_SFS_BUSY) :
                        rc == OS32_ERR_HOSTDOWN || rc == OS32_ERR_TIMEOUT ?
-                       ": no answer from host_agent; start tools/host_agent_service.py on the host" :
-                       rc == OS32_ERR_IO ? ": no host answered" : "");
+                       os32_msg(M_SFS_AGENT) :
+                       rc == OS32_ERR_IO ? os32_msg(M_SFS_ANSWER) : "");
         return SH_STATUS_ERROR;
     }
 
@@ -727,7 +718,7 @@ static int cmd_send(int argc, char **argv)
 {
     int i;
     if (!g_api->serial_is_initialized()) {
-        g_api->kprintf(ATTR_RED, "%s", "RS-232C not initialized. Run 'serial 9600' first.\n");
+        sh_msg(ATTR_RED, M_SERIAL_INIT);
         return SH_STATUS_ERROR;
     }
     for (i = 1; i < argc; i++) {
@@ -737,7 +728,7 @@ static int cmd_send(int argc, char **argv)
     }
     g_api->serial_putchar('\r');
     g_api->serial_putchar('\n');
-    g_api->kprintf(ATTR_YELLOW, "%s", "Sent\n");
+    sh_msg(ATTR_YELLOW, M_SERIAL_SENT);
     return 0;
 }
 
@@ -843,7 +834,7 @@ static int cmd_recv(int argc, char **argv)
     hp = (argc >= 2) ? resolve_host_path(argv[1], host_path,
                                          (int)sizeof(host_path)) : 0;
     if (hp < 0) {
-        sh_refuse("recv: host path", (int)sizeof(host_path) - 1);
+        sh_refuse(os32_msg(M_RECV_HOST_PATH), (int)sizeof(host_path) - 1);
         return SH_STATUS_USAGE;
     }
     if (hp > 0) {
@@ -862,7 +853,7 @@ static int cmd_recv(int argc, char **argv)
             local_path = last_slash;
         }
 
-        g_api->kprintf(ATTR_CYAN, "Downloading: %s -> %s\n", host_path, local_path);
+        sh_msg(ATTR_CYAN, M_DOWNLOADING, host_path, local_path);
         t0 = g_api->get_tick();
 
         if (shell_copy_stream("recv", host_path, local_path, xfer_buf, sizeof(xfer_buf), &total))
@@ -902,15 +893,15 @@ static int cmd_push(int argc, char **argv)
     /* 宛先が host: プレフィックスか確認 */
     hp = resolve_host_path(argv[2], host_path, (int)sizeof(host_path));
     if (hp < 0) {
-        sh_refuse("push: host path", (int)sizeof(host_path) - 1);
+        sh_refuse(os32_msg(M_PUSH_HOST_PATH), (int)sizeof(host_path) - 1);
         return SH_STATUS_USAGE;
     }
     if (hp == 0) {
-        g_api->kprintf(ATTR_RED, "%s", "push: destination must be host:path\n");
+        sh_msg(ATTR_RED, M_PUSH_DESTINATION);
         return SH_STATUS_ERROR;
     }
 
-    g_api->kprintf(ATTR_CYAN, "Uploading: %s -> %s\n", local_path, host_path);
+    sh_msg(ATTR_CYAN, M_UPLOADING, local_path, host_path);
     t0 = g_api->get_tick();
 
     if (shell_copy_stream("push", local_path, host_path, xfer_buf, sizeof(xfer_buf), &total))
