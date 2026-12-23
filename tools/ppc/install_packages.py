@@ -86,13 +86,9 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
     for path in utilities:
         dest = '/sys/licenses/' if path.suffix == '.txt' else '/bin/'
         files.append((dest + path.name, path))
-    commands = {Path(dest).stem for dest, _ in files
-                if dest.startswith(('/bin/', '/sbin/', '/usr/bin/')) and dest.endswith('.bin')}
-    for name in sorted(commands):
-        page = Path('docs/manpages') / (name + '.1')
-        dest = '/usr/man/' + page.name
-        if dest not in actual and page.is_file():
-            files.append((dest, page))
+    manuals = [('/usr/man/' + page.name, page)
+               for page in sorted(Path('docs/manpages').glob('*.1'))
+               if '/usr/man/' + page.name not in actual]
     desc = cd/'PLAN.BIN'
     crc = zlib.crc32(volume, zlib.crc32(struct.pack('>2I', *offsets)))
     desc.write_bytes(struct.pack('>5I', 0x504d4231, len(volume), crc, *offsets))
@@ -100,6 +96,7 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
     (cd/'BOOT.PKG').write_bytes(build_pkg('BOOT', 1, [('/boot/plan.bin', desc),
                                  ('/boot/boot.hfs', volume_path)], False, version))
     (cd/'MINIMAL.PKG').write_bytes(build_pkg('MINIMAL', 1, files, False, version))
+    (cd/'MINIMAL2.PKG').write_bytes(build_pkg('MINIMAL2', 1, manuals, False, version))
 
 
 if __name__ == '__main__':
@@ -109,5 +106,5 @@ if __name__ == '__main__':
         work = Path(tmp)
         installer_packages(volume, root, loader, product, dictionary, dic, con, kernel, manifest, fep_diag, sound, diag, sys.argv[split + 1:],
                            work, work/'root', map(Path, sys.argv[13:split]))
-        for name in ('PLAN.BIN', 'BOOT.PKG', 'MINIMAL.PKG'):
+        for name in ('PLAN.BIN', 'BOOT.PKG', 'MINIMAL.PKG', 'MINIMAL2.PKG'):
             (work/name).replace(volume.parent/name)

@@ -43,7 +43,7 @@ $(HD_DIR)/KKC.CON: build/out/kkc.con
 	@mkdir -p $(@D)
 	cp $< $@
 HD_MEDIA_FILES := $(HD_DIR)/BOOT.HFS $(KB_OUT)/root.iso $(HD_DIR)/LOADER.ELF $(HD_DIR)/PRODUCT.ELF $(HD_DIR)/FEP.DB $(HD_DIR)/KKC.DIC $(HD_DIR)/KKC.CON
-HD_PACKAGES := $(addprefix $(HD_DIR)/,PLAN.BIN BOOT.PKG MINIMAL.PKG)
+HD_PACKAGES := $(addprefix $(HD_DIR)/,PLAN.BIN BOOT.PKG MINIMAL.PKG MINIMAL2.PKG)
 $(HD_PACKAGES) &: $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) LICENSES/utils.txt docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h
 	python3 -B tools/ppc/install_packages.py $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) LICENSES/utils.txt -- \
 	  $(addprefix /bin/,$(notdir $(ROOT_BINS))) $(addprefix /sys/,$(notdir $(ROOT_SYS_BIN)))
@@ -73,3 +73,4 @@ install-inputs: physical-install-elfs
 	cp $(PPC_PHYSICAL_OUT)/PPCKERN.ELF "$(INSTALL_INPUTS_DIR)/PPCKERN.ELF"
 	cp $(HD_DIR)/BOOT.PKG "$(INSTALL_INPUTS_DIR)/BOOT.PKG"
 	cp $(HD_DIR)/MINIMAL.PKG "$(INSTALL_INPUTS_DIR)/MINIMAL.PKG"
+	cp $(HD_DIR)/MINIMAL2.PKG "$(INSTALL_INPUTS_DIR)/MINIMAL2.PKG"

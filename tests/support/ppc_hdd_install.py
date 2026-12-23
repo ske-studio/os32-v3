@@ -100,7 +100,7 @@ def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False,
                 rc, data = command(op, line, directory, label)
                 if rc or (label == "ver" and b"FD loader)" not in data):
                     raise Failure(f"FD {line}: {data!r}")
-                if label == "packages" and not {"BOOT.PKG", "MINIMAL.PKG"} <= set(data.decode().upper().split()):
+                if label == "packages" and not {"BOOT.PKG", "MINIMAL.PKG", "MINIMAL2.PKG"} <= set(data.decode().upper().split()):
                     raise Failure("missing packages on /cd0/PPC")
             if operations != {SFS_T_BOPEN, SFS_T_BREAD}:
                 raise Failure("missing install alias block traffic")

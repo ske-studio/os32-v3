@@ -160,7 +160,7 @@ def x86_verify(config):
             raise Failure(f"{iso} root directory mismatch")
         if public:
             ppc = disc / "PPC"
-            members = {"LOADER.ELF", "PPCKERN.ELF", "BOOT.PKG", "MINIMAL.PKG"}
+            members = {"LOADER.ELF", "PPCKERN.ELF", "BOOT.PKG", "MINIMAL.PKG", "MINIMAL2.PKG"}
             if {p.name for p in ppc.iterdir()} != members:
                 raise Failure("PPC ISO files differ")
             for name in members:

@@ -5066,7 +5066,7 @@ environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "INSTALL_CD_LAYOUT_DESIGN §2–4 の物理用 root・install-inputs の 4 点、install alias の配布組、製品 ID・root とパッケージの全ファイル、FD の目録・配信長・圧縮 root、および通常・FD・MINIMAL.PKG の hdprep.1 と format.1 を PC-98 の NORMAL.PKG と照合"
+expect = "INSTALL_CD_LAYOUT_DESIGN §2–4 の物理用 root・install-inputs の 5 点、install alias の配布組、製品 ID・root とパッケージの全ファイル、MINIMAL 系列の全説明書、FD の目録・配信長・圧縮 root、および通常・FD・MINIMAL.PKG の hdprep.1 と format.1 を PC-98 の NORMAL.PKG と照合"
 limits = "ホストで起動前に読む。実導入・HDD 起動は F3 以降"
 gates = ["push", "main"]
 mutations = [

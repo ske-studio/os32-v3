@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-23)** — 開いている行は 124。実機 Ra266 に入っている版は main 6d4f968 (2026-12-23)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-23)** — 開いている行は 123。実機 Ra266 に入っている版は main 6d4f968 (2026-12-23)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -22,7 +22,7 @@
 | (iv-c) pc98emu — QEMU の PowerMac | 5: PPC-IN2PROB-CUI・HSYNC-SAMESIZE・KAPI-V89-PPC・PPC-USB-LAN・PPC-USB-LAN-RELEASE-DUP |
 | v3 の最終段 — 搭載メモリ量と構成ごと | 2: H-4・GFX-MODES-C480 |
 | 装置・像・道具が揃うのを待つ | 13: PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-BOOT-RH・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・PPC-GUI-TERM-SH-1・H-5・GFX2-FLIP-PUBLIC |
-| その段の前に片付ける | 6: GUI-DIRECT-APPS・PC98-FD-RAMROOT・LAN-BULK-OLD-FD・UTILS-UUDECODE・PPC-MAN-BUILTIN・DF-NOSPC-REST |
+| その段の前に片付ける | 5: GUI-DIRECT-APPS・PC98-FD-RAMROOT・LAN-BULK-OLD-FD・UTILS-UUDECODE・DF-NOSPC-REST |
 | 揺れ・検査と道具の側 | 25: PPC-P3OVF-QEMU・PPC-USB-LANQ-DEADLINE・PPC-HWB-CMD-DEADLINE・PPC-ATA-GUEST-DEADLINE・PPC-BOOT-RETRY・FLAKY-PPC-SNDL-EXEC-1・FLAKY-B04-LIFETIME-PPC-MUT-1・FLAKY-PPC-LINK-SESSION-PAR・CI-EARLY-PPC-WEEKLY・CI-WAIT-PPC20・VERIFIED-SYMBOLS-DISK・HEADER-CHECK-NAMES・GSHELL-HOST-TEST・GFX2-D12-FIXTURE-MODEL・GFX2-K1C-P3・GF2-B4-ORACLE・PPC-BUILD-ROOT-ISO・REPRO-1・X-20・SPLASH-PROBE-1・CI-DROP-TRIBURST-1・CI-DROP-CDREAD-1・CI-DROP-GFINIT-1・CI-DROP-GF5-1・FLAKY-GUI-TERM-OPEN |
 
 ## (i) 実機 Ra266 — rshell だけ (像はそのまま)
@@ -212,7 +212,6 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/bin/term.bin`)・mem_stat・`
 | PC98-FD-RAMROOT | PC-98 の FD 起動を、PowerMac と共通の読み取り専用の RAM root に替える段 (W6) | 未着手の実装。決まっている事 (2026-11-12) は [platform/powermac の「残り」](../design/platform/powermac/README.md#残り) | やるかはユーザーに聞く。やらないと決まれば行を消す |
 | LAN-BULK-OLD-FD | host_agent を起こし直した時、開いたままの FD が、ALIVE の通知より先に新しいホストを 1 回だけ読み書きし得る。公開する root を替えて起こし直した瞬間に開いていた FD だけが当たる | 段 8b のレビュー (2026-12-22) で持ち越し。一括転送は SFS の sid を送らないので、古い sid で断られない | 一括転送の開始の時に、link の確立で得たホストの世代と FD の世代を照合する設計。直す時は /host のファイルを開いたまま root を替えて起こし直し、次の読みが STALE になる事を見る |
 | UTILS-UUDECODE | 取り込みを後回しにした sbase の uudecode | 既製のユーティリティの一括の取り込み (2026-12-23)。ユーザー決定「ソース本体の書き換えが必要ならそれは後回し」。uudecode は lstat・chmod・umask が無い (10〜20 行) | ユーザーが書き換えを認めた時 |
-| PPC-MAN-BUILTIN | PowerMac の `man ls`・`help cd` など、内蔵命令の説明書 (約 40 本) が配布に無い (PC-98 には有る) | 2026-12-23、man の追加のレビュー。足すと MINIMAL.PKG が 1 つの荷物の上限 128 項目を超える (今 107) | PowerMac の荷物を 2 つに分ける段で説明書を全部入れる |
 | DF-NOSPC-REST | tar・wget・install・cdinst の満杯の時の表示と、GUI の edit の保存失敗で変更の印を残す事 | df の段 (2026-12-23) は転送・tee・hsync まで。edit (apps) は H-7 で保留 | それぞれを次に改修する時に、小さい媒体で確かめる |
 
 ## 揺れ・検査と道具の側
