@@ -353,7 +353,7 @@ needs = []
 expect = "有効な include 直辺が所有の方向を守る"
 limits = "PC-98 のカーネル・部品・常駐シェル・sh、PowerMac core・製品構成の C と前処理アセンブリ"
 gates = ["push", "main"]
-mutations = [{ id = "sqlite_vfs_wrong_cpu", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "$(KB_VFS).c|共通実装|-", new = "$(KB_VFS).c|CPU固有実装|x86", fail = "powermac R6 build/out/ppc-kboot/sqlite-cache/" },
+mutations = [{ id = "sqlite_vfs_wrong_cpu", config = "powermac", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_GENERATED += build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c|共通実装|-", new = "OWN_GENERATED += build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c|CPU固有実装|x86", fail = "powermac R6 build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c" },
  { id = "shell_device_header", config = "pc98", when = "after_build", replace = "userland/shell/cmd_pci.c", old = "sys/include/pci_decode_contract.h", new = "sys/dev/pci/pci_decode.h", fail = "R3 userland/shell/cmd_pci.c -> sys/dev/pci/pci_decode.h" },
  { id = "generated_owner_conflict", config = "core", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_C := $(C_KERNEL)", new = "KB_C := $(C_KERNEL)\nKB_GENERATED_OWNERS += build/out/build_id.c|CPU固有実装|ppc", fail = "conflicting generated owner build/out/build_id.c" },
  { id = "new_nasm_device_edge", config = "pc98", when = "after_build", replace = "sys/dev/net/ne2000/ne2000_io.asm", old = "section .text", new = "section .text\n%include \"sys/arch/x86/kernel/cpu_flags.inc\"", fail = "R5 sys/dev/net/ne2000/ne2000_io.asm -> sys/arch/x86/kernel/cpu_flags.inc" },

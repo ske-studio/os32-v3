@@ -287,19 +287,6 @@ def candidate_path(tree, old, moves, objects):
     if old.is_relative_to(diagnostics) and any(src.is_relative_to(diagnostics)
             and dst.is_relative_to('userland/diag') for src, dst in moves.items()):
         return Path('userland/diag') / old.relative_to(diagnostics)
-    cache = Path('build/out/ppc-kboot/sqlite-cache')
-    if old.is_relative_to(cache):
-        key, *parts = old.relative_to(cache).parts
-        if re.fullmatch(r'[0-9a-f]{64}', key):
-            tail = Path(*parts)
-            relocated = objects.get(tail)
-            if relocated:
-                tail = relocated[1].with_suffix('.o')
-            candidates = [path / tail for path in (tree / cache).glob('*')
-                          if re.fullmatch(r'[0-9a-f]{64}', path.name)
-                          and (path / tail).is_file()]
-            if len(candidates) == 1:
-                return candidates[0].relative_to(tree)
     if old.suffix == '.o':
         for index in range(len(old.parts)):
             suffix = Path(*old.parts[index:])

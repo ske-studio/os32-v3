@@ -1,4 +1,6 @@
 > 出所: 本線の機械の ~/os32-tmp/run/ppc-module-align/DESIGN.final.md (設計ラリー 3 回、astra 起草・sol レビュー、2026-11-20 確定)。
+> B08 済み (2026-12-23)。[SQLite 部品化の S2](PPC_SQLITE_MODULE_DESIGN.md) で共通の services_boot に切り替えた。以下の静的 SQLite は切替前の記録。
+
 > 状態: **確定 (2026-11-20)** — PowerPC でも x86 と同じ部品 (module) の読み込みで FEP・KCG を使う (票 TASK_PPC_ALIGN_X86 の B08・C04)。末尾の「確定」の節は本文に優先する。
 > 部品の組み方の注 (2026-12-23): KCG の部品を足す時は build/ppc-kcg-module.mk を作らず、sys/conf/modules.mk の行で組む ([MODULE_BUILD_DESIGN](../build/MODULE_BUILD_DESIGN.md))。
 

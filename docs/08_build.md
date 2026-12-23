@@ -147,6 +147,7 @@ GUI アプリ      → libos32gui_stub (ジャンプ表への薄いスタブ) �
 
 [部品表](../sys/conf/modules.mk) の ON と NEED で機種と機能を選び、[共通規則](../build/module.mk) が SRCS の本体と import 用の slots・stubs をリンクする。
 RESIDENT は生成ヘッダを使う常駐側、OWNER は生成物の所属を指定する。PC-98 の kdebug・hwdev・sqlite・fep・geforce は MK で個別規則を読む。
+PowerMac の SQLite も MK で個別規則を読む。`$(KB_OUT)/sqlite.mod` は sh・link-sh の root に入れる。製品は配布用の pair を付けて MINIMAL.PKG の `/boot/sqlite.mod` に入れ、CD と C-GUI の RAM root には載せない。
 PC-98 では選択結果 MOD_BUILT を配布順に並べ、通常と R1 で同じ部品をそれぞれの VK32 に合わせて詰める。
 `make kernel` は [KERNEL_PAIRED_MODULES](../build/kernel.mk) の部品を組み、VK32 の CRC と対にする。
 SQLite は既存 VA0/module 生成器で GNU89 の engine/VFS を組み、typed facade を

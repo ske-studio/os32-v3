@@ -31,7 +31,7 @@ def diagnostic_media(case):
     template.write_text(json.dumps(manifest))
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
             "IMAGE=kboot-sh", f"KB_OUT={directory}", f"KB_SH_OUT={user}",
-            f"BUILD_OUT={directory / 'build'}", f"KB_BODY_OUT={directory.parent / 'sqlite-body'}",
+            f"BUILD_OUT={directory / 'build'}",
             f"ROOT_MANIFEST={template}", f"PPC_UNICODE={unicode_bin}"]
     copies = {}
 
@@ -256,8 +256,7 @@ def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False
     temp.mkdir()
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
             "IMAGE=kboot-link-sh", "KBOOT_SH=1", "KBOOT_LINK=1", "KBOOT_GEM_RX_DIAG=1",
-            f"KB_OUT={directory}", f"KB_SH_OUT={user}", f"BUILD_OUT={directory / 'build'}",
-            f"KB_BODY_OUT={directory / 'sqlite-body'}"]
+            f"KB_OUT={directory}", f"KB_SH_OUT={user}", f"BUILD_OUT={directory / 'build'}"]
     if usb_trace:
         args.append("KBOOT_USB_KEY_TRACE=1")
     unicode_bin = directory / "unicode.bin"
@@ -370,7 +369,7 @@ def hwb_media():
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
             "IMAGE=kboot-link-sh", "FEATURE_KDEBUG=1", f"KB_OUT={directory}",
             f"KB_SH_OUT={directory}/user", f"BUILD_OUT={directory}/build",
-            f"KB_BODY_OUT={directory}/sqlite-body", f"PPC_UNICODE={directory}/unicode.bin",
+            f"PPC_UNICODE={directory}/unicode.bin",
             f"ROOT_MANIFEST={template}", f"PPC_SYSTEM_CFG={cfg}",
             f"KB_MUT_EXTRA_SRC={source}", f"KB_MUT_EXTRA_FILE={executor}",
             f"KB_MUT_THIRD_SRC={pci}", f"KB_MUT_THIRD_FILE={meter}", "all", "private-iso"]
@@ -438,7 +437,7 @@ def palette_media(directory):
     template.write_text(json.dumps(manifest))
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE, "IMAGE=powermac",
             f"KB_OUT={directory}", f"KB_SH_OUT={user}", f"PPC_USER_OUT={user}",
-            f"BUILD_OUT={directory}/build", f"KB_BODY_OUT={directory}/sqlite-body",
+            f"BUILD_OUT={directory}/build",
             f"PPC_UNICODE={directory}/unicode.bin", f"ROOT_MANIFEST={template}",
             # The photo needs the room that the product's optional commands use.
             "KB_ROOT_BINS=", "PPC_ROOT_DIAG=1"]  # Keep only the separate gfxdiag.
