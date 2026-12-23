@@ -278,10 +278,12 @@ def check_stripe(image):
                 raise Failure(f"splash stripe at {x},{y}")
 
 
-def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False, splash=None):
+def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False, splash=None, cd=None):
     start = time.monotonic()
     deadline = start + 150
     devices = [*drive, "-nic", "none", "-usb", "-device", "usb-kbd"]
+    if cd:
+        devices += ["-cdrom", str(cd)]
     boot = dict(machine=machine, boot_device=r"hd:2,\LOADER.ELF", elf=product / "hdd/PRODUCT.ELF")
     with guest(None, cpu, directory, devices=devices, deadline=deadline, **boot) as vm:
         shown = None
@@ -332,7 +334,7 @@ def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False,
                 image.save(vm.directory / "shell.png")
         start = elapsed(cpu, "HDD boot", start)
         for line, label in [("ver", "ver"), ("ls", "ls"), ("cat /etc/motd", "motd"),
-                            ("umount /hd0", "hd0")]:
+                            ("umount /hd0", "hd0"), *([("ls /cd0/PPC", "cd0")] if cd else [])]:
             echo = PROMPT + " " + line
             vm.keys(line, deadline)
             observe(vm, label + "-input", lambda s: s.endswith(echo))
@@ -350,6 +352,8 @@ def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False,
                 raise Failure("installed /etc/motd differs from product")
             if label == "hd0" and "umount: /hd0: not mounted" not in output:
                 raise Failure("unexpected second /hd0 mount")
+            if label == "cd0" and "BOOT.PKG" not in output.upper().split():
+                raise Failure("HDD boot cannot read the physical CD")
         if sound:
             vm.keys("sndl", deadline)
             vm.key("tab", (), deadline)
@@ -387,7 +391,7 @@ def disk_drive(disk):
     return ["-drive", f"file={disk},format=raw,if=ide,index=0"]
 
 
-def verify_disk(config, cpu, machine, disk, directory, *, sound=False, splash=None):
+def verify_disk(config, cpu, machine, disk, directory, *, sound=False, splash=None, cd=None):
     start = time.monotonic()
     product = ppc_output(config)
     root = product / "root.iso"
@@ -401,7 +405,7 @@ def verify_disk(config, cpu, machine, disk, directory, *, sound=False, splash=No
     elapsed(cpu, "APM/HFS/ext2/ELF comparison", start)
     drive = disk_drive(disk)
     try:
-        product_shell(cpu, machine, directory / "hdd", drive, product, motd, sound=sound, splash=splash)
+        product_shell(cpu, machine, directory / "hdd", drive, product, motd, sound=sound, splash=splash, cd=cd)
     except FirmwareTimeout:
         start = time.monotonic()
         try:

@@ -611,6 +611,7 @@ void platform_boot_services(void)
         (void)pm_hostfs_boot(info->tb_hz);
 #if OS32_FEATURE_IDE
         if (pm_root_unit == -1) pm_ide_boot();
+        pm_cd_boot();
 #endif
         pm_loop_boot();
         kernel_mount_children(vfs_devname("/"));
