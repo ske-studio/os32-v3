@@ -4962,6 +4962,22 @@ mutations = [
     { id = "missing_rshell_poll", config = "powermac", when = "after_build", replace = "userland/shell/rshell.c", old = "g_api->host_notice_read && rsh_lan_poll() == RSH_LAN_EXIT", new = "0", fail = "missing resident rshell link" }]
 
 [[check]]
+id = "ppc_gui_media"
+ppc_seconds = { powermac = 170 }
+spec = { path = "docs/design/tools/ppc_gui_accept.md", section = "候補の ISO と pc98emu への受け渡し" }
+subsystem = "infra"
+level = "L1"
+sources = ["make:private-iso", "tests/support/media.py", "build/targets/ppc-powermac.mk", "build/ppc-user.mk", "build/ppc-root-pair.mk", "tools/ppc/root_pair.py"]
+environment = "linux-ppc-cross"
+arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
+needs = []
+expect = "受入の手順の make で C-GUI の像が root の上限に収まって組め、gshell・term・sh・guiprob が入る"
+limits = "画面の受入と GUI の操作は ppc_gui_accept.md の手の項目"
+gates = ["push", "main"]
+mutations = [{ id = "gui_missing_term", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "gshell.bin c-gui/term.bin c-gui/sh.bin", new = "gshell.bin c-gui/sh.bin", fail = "missing C-GUI file BIN/TERM.BIN" }]
+
+[[check]]
 id = "ppc_of_loader"
 ppc_seconds = { core = 129 }
 spec = { path = "docs/design/platform/powermac/root_pair.md", section = "OF ローダからの引渡し" }
