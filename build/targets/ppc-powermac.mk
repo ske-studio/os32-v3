@@ -64,7 +64,9 @@ KB_FEP_DIAG := $(KB_SH_OUT)/fep_meta_test.bin
 KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib sndl_test.bin)
 include build/utils-list.mk
 PPC_CMD_NAMES := less grep hexdump cfg cal diff du find hclip hdate head lpr lz4 more sh sleep sort stat tail tar tee touch wc wget
+ifneq ($(PPC_FD_PROFILE),1)
 KB_UTIL_BINS := $(addprefix $(KB_SH_OUT)/,$(addsuffix .bin,$(UTIL_NAMES) man $(filter-out $(basename $(notdir $(ROOT_BINS))),$(PPC_CMD_NAMES))))
+endif
 endif
 KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin
 ROOT_OBJCOPY := $(KB_OBJCOPY)
