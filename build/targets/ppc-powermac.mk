@@ -44,22 +44,25 @@ KB_ROOT_BINS += $(KB_SH_OUT)/gfxmodes.bin $(KB_SH_OUT)/lanbench.bin $(KB_SH_OUT)
 KB_ROOT_BINS += $(KB_SH_OUT)/imgview.bin
 endif
 endif
-ifneq ($(PPC_FD_PROFILE),1)
+# The rescue and C-GUI acceptance roots have no room for the player and songs.
+ifeq ($(filter 1,$(PPC_FD_PROFILE) $(PPC_C_GUI)),)
 ROOT_ISO_FLAGS += --level2
 KB_PLAYER := $(KB_SH_OUT)/mucom-build/mucomplay.bin
 KB_SOUND := $(KB_SH_OUT)/libos32snd.shlib
 KB_RHYTHM := build/out/rhythm.pak
 include build/rhythm.mk
 endif
+ifneq ($(PPC_C_GUI),1)
 KB_MUCOM_BIN := $(KB_SH_OUT)/mucom-build/mucom.bin
 KB_MUCOM_FILES := $(addprefix lib/mucom88/,sampl1.muc sampl2.muc sampl3.muc voice.dat mucompcm.bin) $(KB_RHYTHM)
+endif
 KB_MUCOM_NOTICES := LICENSES/mucom88/license.txt LICENSES/mucom88/readme.txt
 KB_MUCOM_PORT_NOTICE := lib/mucom88/README.OS32
 endif
 ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_MUCOM_BIN) $(KB_PLAYER) $(KB_GFXDIAG_BIN))
 KB_INSTALLERS := $(if $(filter 1,$(FEATURE_IDE)),$(addprefix $(KB_SH_OUT)/,install.bin cdinst.bin))
 ifeq ($(IMAGE),powermac)
-# Long diagnostic name goes directly to MINIMAL.PKG (ISO root is 8.3).
+# Long diagnostic name goes directly to MINIMAL.PKG (not in the RAM root).
 KB_FEP_DIAG := $(KB_SH_OUT)/fep_meta_test.bin
 KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib sndl_test.bin)
 include build/utils-list.mk

@@ -156,7 +156,7 @@ int opna_kernel_init(void *s, unsigned n, unsigned char *ram, unsigned m, unsign
 | tests (ppc_fd_media) | 救済 FD の一覧に「OPNA.MOD が無い」を 1 行 | +2 |
 
 - **条件は 1 つ**: 常駐の opna_module.c・opna_kexports.o・synth_panic (PowerMac の起動の本体の、シェルの有る構成の中)・部品・root への収録を、全部 `FEATURE_USERSHELL=1` に揃える。awacs.mod の条件 (KB_EXEC) とは違う。
-- LZ4 後の root の上限は 1 MiB。S5 → M2・S6 の実測は次のとおり。kboot-sh は ppc-flags.mk が kboot-link-sh に揃える。救済 FD と実 CD の導入用起動像は PPC_RESCUE_FLAGS を共用し、部品を載せない。実 CD が HDD に導入する製品には載せる。
+- LZ4 後の root の上限は 1 MiB。S5 → M2・S6 の実測は次のとおり。kboot-sh は ppc-flags.mk が kboot-link-sh に揃える。救済 FD と実 CD の導入用起動像は PPC_RESCUE_FLAGS を共用し、部品を載せない。GUI を手で受け入れる像 (PPC_C_GUI=1) と画面の色の検査の像 (ppc_palette_dac) は、上限に収めるため曲と演奏の物を外す。部品は HDD 導入のまとめが必須にするので載せる。実 CD が HDD に導入する製品には載せる。
 
 | 像 | 常駐 (KiB) | root 圧縮長 (B) | 予約枠使用量 (KiB、頁揃えと予備頁込み) |
 |---|---:|---:|---:|

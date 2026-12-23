@@ -440,8 +440,8 @@ def palette_media(directory):
             f"KB_OUT={directory}", f"KB_SH_OUT={user}", f"PPC_USER_OUT={user}",
             f"BUILD_OUT={directory}/build", f"KB_BODY_OUT={directory}/sqlite-body",
             f"PPC_UNICODE={directory}/unicode.bin", f"ROOT_MANIFEST={template}",
-            # The photo needs the room that the product's optional commands use.
-            "KB_ROOT_BINS="]
+            # The photo needs the room that the product's optional commands and songs use.
+            "KB_ROOT_BINS=", "KB_PLAYER=", "KB_SOUND=", "KB_RHYTHM=", "KB_MUCOM_BIN=", "KB_MUCOM_FILES="]
     subprocess.run([*args, app], check=True)
     subprocess.run([*args, "all", "private-iso"], check=True)
     return directory / "boot.iso"
