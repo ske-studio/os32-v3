@@ -22,7 +22,8 @@ def owners(text):
     for line in text.splitlines():
         match = OWNER.search(line)
         if match:
-            yield match.group().removesuffix("*/").strip()
+            # Grouped notices append their source-file mapping to the original line.
+            yield match.group().split(" [Files: ", 1)[0].removesuffix("*/").strip()
 
 
 def verify(config):
