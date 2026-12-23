@@ -37,6 +37,15 @@ filesystem:
   # ファイルデプロイ定義
   files:
     # BSD notices accompany kernel/module binaries on CD, both FDs and HDD.
+    - host: LICENSES/pc98-drivers.txt
+      guest: /sys/licenses/pc98-drivers.txt
+      tags: [core]
+    - host: lib/corejson/LICENSE
+      guest: /sys/licenses/corejson.txt
+      tags: [core]
+    - host: sdk/allocator/nano.LICENSE
+      guest: /sys/licenses/nano.txt
+      tags: [core]
     - host: lib/softfloat/COPYING.txt
       guest: /sys/sfloat.txt
       tags: [core]

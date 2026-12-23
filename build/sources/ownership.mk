@@ -1613,6 +1613,7 @@ OWN_HEADER += sys/arch/x86/arch_input_interrupt.h|fixed_contract
 OWN_HEADER += sys/arch/ppc/arch_input_interrupt.h|fixed_contract
 
 # MUCOM88 product commands and standalone cross-link probes.
+OWN_FILE += LICENSES/pc98-drivers.txt|第三者の物|-
 OWN_FILE += LICENSES/utils.txt|第三者の物|-
 OWN_FILE += LICENSES/powermac-bsd.txt|第三者の物|-
 OWN_DIRECTORY += LICENSES/mucom88|第三者の物|-

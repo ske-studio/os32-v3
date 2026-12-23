@@ -4686,6 +4686,23 @@ mutations = [
 ]
 
 [[check]]
+id = "pc98_licenses"
+spec = { path = "docs/CONSTRAINTS.md", section = "[L1] GPL / LGPL の物は OS の外のユーザーランドに置く" }
+subsystem = "tools"
+level = "L0"
+sources = ["sys", "lib", "userland", "boot", "LICENSES", "build/core.yaml", "sdk/allocator/nano.LICENSE", "assets/padmap/LICENSE", "assets/mozc/LICENSE", "tests/tools/pc98_licenses.py", "tests/support/tracked.py"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "許諾文を持つソース頭書きの著作権行が配備対象の原文にある"
+limits = "先頭 16384 文字の三種の許諾文。PowerMac 固有分は別の段。許諾の解釈や全文一致は扱わない"
+gates = ["push", "main"]
+mutations = [
+    { id = "owner", config = "local", when = "after_build", replace = "LICENSES/pc98-drivers.txt", old = "1997, Stefan Esser", new = "1997, omitted", fail = "Stefan Esser" },
+    { id = "manifest", config = "local", when = "after_build", replace = "build/core.yaml", old = "LICENSES/pc98-drivers.txt", new = "lib/corejson/LICENSE", fail = "配布原文にない著作権表示" },
+]
+
+[[check]]
 id = "usb_stat"
 x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/usb/USB_DESIGN.md", section = "10. ファイルの割り当てと受入単位 (R1-24・R1-27)" }

@@ -555,6 +555,9 @@ filesystem:
       tags: [base]
     # --- 一般プログラム → /bin/ ---
     # build/utils-list.mk の命令も次の programs の glob で配布する。
+    - host: lib/microtar/LICENSE
+      guest: /sys/licenses/microtar.txt
+      tags: [programs]
     - host: LICENSES/utils.txt
       guest: /sys/licenses/utils.txt
       tags: [programs]
