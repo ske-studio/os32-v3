@@ -5,6 +5,8 @@
 /*  stdin からも読み取り可能 (パイプ対応)                                     */
 /* ======================================================================== */
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_wc.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -35,7 +37,7 @@ static void wc_file(const char *path, int show_l, int show_w, int show_c)
 
     fd = api->sys_open(path, KAPI_O_RDONLY);
     if (fd < 0) {
-        printf("wc: %s: No such file\n", path);
+        printf(os32_msg(M_MISSING), path);
         return;
     }
     sz = api->sys_read(fd, buf, sizeof(buf));
@@ -72,6 +74,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     int show_l = 0, show_w = 0, show_c = 0;
     int i, file_start = 1;
     api = kapi;
+    if (kapi->sys_isatty(1)) os32_msg_bind("app:wc", kapi->mem_alloc, MSG_WC_BUF_BYTES);
 
     /* オプション解析 */
     for (i = 1; i < argc; i++) {

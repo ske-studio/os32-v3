@@ -1,4 +1,6 @@
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_imgview.h"
 #include "os32_gfx2_draw.h"
 #include "libos32host.h"
 #include <stdio.h>
@@ -63,6 +65,7 @@ static int display(void *ud, const u8 *buf, u32 n)
 
 int main(int argc, char **argv, KernelAPI *api)
 {
+    if (api->sys_isatty(1)) os32_msg_bind("app:imgview", api->mem_alloc, MSG_IMGVIEW_BUF_BYTES);
     if (argc != 2 || !argv[1][0]) {
         printf("usage: imgview src\n");
         return 3;
@@ -88,26 +91,26 @@ int main(int argc, char **argv, KernelAPI *api)
     }
     if (gfx2_draw_close(v->g) || rc == HOST_EABORT) goto display_error;
     if (rc == HOST_EINVAL) {
-        printf("imgview: source too long\n");
+        printf(os32_msg(M_LONG));
         return 3;
     }
     if (rc == HOST_ESERVICE) {
-        if (status == 403 || status == 404) printf("imgview: source not found\n");
-        else if (status == 422) printf("imgview: not an image\n");
-        else printf("imgview: host error %u\n", (unsigned)status);
+        if (status == 403 || status == 404) printf(os32_msg(M_MISSING));
+        else if (status == 422) printf(os32_msg(M_IMAGE));
+        else printf(os32_msg(M_STATUS), (unsigned)status);
         return 1;
     }
     if (rc) {
-        if (rc == HOST_ELINK) printf("imgview: host link down\n");
-        else if (rc == HOST_ENODEV) printf("imgview: no host link (no NIC)\n");
-        else if (rc == HOST_ETIMEOUT) printf("imgview: host timeout\n");
-        else printf("imgview: host error\n");
+        if (rc == HOST_ELINK) printf(os32_msg(M_LINK));
+        else if (rc == HOST_ENODEV) printf(os32_msg(M_NIC));
+        else if (rc == HOST_ETIMEOUT) printf(os32_msg(M_TIMEOUT));
+        else printf(os32_msg(M_HOST));
         return 2;
     }
-    printf("imgview: cancelled\n");
+    printf(os32_msg(M_CANCELLED));
     return 0;
 
 display_error:
-    printf("imgview: display error\n");
+    printf(os32_msg(M_DISPLAY));
     return 1;
 }

@@ -1646,6 +1646,21 @@ msgctxt "app:edit_gui"
 msgid "saved"
 msgstr "saved, bytes "
 
+#. max-cols: 7
+msgctxt "app:edit_gui"
+msgid "save_as_button"
+msgstr "Save as"
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "save_before_open"
+msgstr "Save changes before opening another file?"
+
+#. max-cols: 64
+msgctxt "app:edit_gui"
+msgid "confirm_overwrite"
+msgstr "File exists. Overwrite it?"
+
 #. max-cols: 64
 msgctxt "app:edit_gui"
 msgid "save_as"
@@ -2139,3 +2154,1927 @@ msgstr "this device has fixed modes"
 msgctxt "app:gshell"
 msgid "screen_missing"
 msgstr "Saved mode unavailable. Using the default."
+
+#. max-cols: 80
+msgctxt "app:man"
+msgid "pages"
+msgstr "\nAvailable manual pages:\n\n"
+
+#. max-cols: 80
+msgctxt "app:man"
+msgid "search"
+msgstr "\nSearching for '%s':\n\n"
+
+#. max-cols: 80
+msgctxt "app:man"
+msgid "none"
+msgstr "  No matches found.\n"
+
+#. max-cols: 80
+msgctxt "app:man"
+msgid "missing"
+msgstr "No manual entry for %s\n"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "missing"
+msgstr "less: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "common"
+msgid "pager_end"
+msgstr "(END)"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "end_search"
+msgstr "(END) [/%s]"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "missing_pattern"
+msgstr " Pattern not found"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "bottom"
+msgstr "Pattern not found (bottom)"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "top"
+msgstr "Pattern not found (top)"
+
+#. max-cols: 80
+msgctxt "app:more"
+msgid "missing"
+msgstr "more: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:more"
+msgid "more"
+msgstr "--More--"
+
+#. max-cols: 80
+msgctxt "app:more"
+msgid "missing_pattern"
+msgstr "Pattern not found"
+
+#. max-cols: 80
+msgctxt "app:hexdump"
+msgid "missing"
+msgstr "hexdump: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:hexdump"
+msgid "option"
+msgstr "hexdump: unknown option '%s'\n"
+
+#. max-cols: 80
+msgctxt "app:wc"
+msgid "missing"
+msgstr "wc: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:grep"
+msgid "missing"
+msgstr "grep: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:grep"
+msgid "option"
+msgstr "grep: unknown option '-%c'\n"
+
+#. max-cols: 80
+msgctxt "app:diff"
+msgid "missing"
+msgstr "diff: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:df"
+msgid "unmounted"
+msgstr "df: %s: not mounted\n"
+
+#. max-cols: 80
+msgctxt "app:df"
+msgid "missing"
+msgstr "df: %s: No such file or directory\n"
+
+#. max-cols: 80
+msgctxt "app:df"
+msgid "error"
+msgstr "error"
+
+#. max-cols: 80
+msgctxt "common"
+msgid "missing_path"
+msgstr "No such file or directory"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "io"
+msgstr "I/O error"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "unmounted"
+msgstr "Not mounted"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "space"
+msgstr "No space left on device"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "exists"
+msgstr "File exists"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "not_dir"
+msgstr "Not a directory"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "not_empty"
+msgstr "Directory not empty"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "is_dir"
+msgstr "Is a directory"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "invalid"
+msgstr "Invalid argument"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "unsupported"
+msgstr "Not supported"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "unknown"
+msgstr "Unknown error"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "open"
+msgstr "cannot open"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "read"
+msgstr "read error"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "empty"
+msgstr "empty name in archive"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "ustar"
+msgstr "name too long for ustar (max 99 bytes)"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "depth"
+msgstr "directory nesting too deep"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "entries"
+msgstr "too many entries"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "path"
+msgstr "path too long"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "create"
+msgstr "cannot create"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "name"
+msgstr "name too long"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "unsafe"
+msgstr "unsafe path"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "type"
+msgstr "unsupported entry type"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "write"
+msgstr "write error"
+
+#. max-cols: 80
+msgctxt "app:sort"
+msgid "missing"
+msgstr "sort: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:sort"
+msgid "option"
+msgstr "sort: unknown option '-%c'\n"
+
+#. max-cols: 80
+msgctxt "app:tee"
+msgid "open"
+msgstr "tee: cannot open %s\n"
+
+#. max-cols: 80
+msgctxt "app:tee"
+msgid "stdout"
+msgstr "tee: write failed stdout\n"
+
+#. max-cols: 80
+msgctxt "app:tee"
+msgid "write"
+msgstr "tee: write failed %s\n"
+
+#. max-cols: 80
+msgctxt "app:touch"
+msgid "create"
+msgstr "touch: cannot create '%s'\n"
+
+#. max-cols: 80
+msgctxt "app:tail"
+msgid "missing"
+msgstr "tail: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:head"
+msgid "missing"
+msgstr "head: %s: No such file\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "enable"
+msgstr "ime: could not enable Hiragana mode\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "enabled"
+msgstr "FEP enabled.\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "disabled"
+msgstr "FEP disabled.\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "mode_arg"
+msgstr "Error: Missing mode argument (hira|kata).\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "bad_mode"
+msgstr "Error: Invalid mode '%s'. Use 'hira' or 'kata'.\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "switch_mode"
+msgstr "ime: mode switch failed\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "mode"
+msgstr "Mode switched to %s.\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "dict_arg"
+msgstr "Error: Missing dictionary size (s|m|l).\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "bad_dict"
+msgstr "Error: Invalid dictionary variant '%s'. Use 's', 'm', or 'l'.\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "switched"
+msgstr "Dictionary switched successfully.\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "switch_dict"
+msgstr "Error: Failed to switch dictionary (rc=%d).\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "user_arg"
+msgstr "Error: Missing user dictionary command.\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "added"
+msgstr "Entry added.\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "reading"
+msgstr "ime: reading must be hiragana, up to 10 kana\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "word"
+msgstr "ime: word must be 1 to 31 bytes\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "unavailable"
+msgstr "ime: user dictionary is not available\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "write"
+msgstr "ime: cannot write the user dictionary (rc=%d)\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "list"
+msgstr "Error: Failed to list user entries (rc=%d).\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "narrow"
+msgstr "(first 64 by use; add a reading to narrow: ime user list <yomi>)\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "yomi"
+msgstr "Error: Missing yomi to delete.\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "deleted"
+msgstr "Entry deleted successfully.\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "delete"
+msgstr "Error: Failed to delete entry (rc=%d).\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "exported"
+msgstr "User dictionary exported to %s.\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "export"
+msgstr "Error: Failed to export user dictionary (rc=%d).\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "confirm"
+msgstr "Are you sure to clear user dict? (y/n): "
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "cleared"
+msgstr "User dictionary cleared.\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "clear"
+msgstr "Error: Failed to clear user dictionary (rc=%d).\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "cancelled"
+msgstr "Cancelled.\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "unknown"
+msgstr "Error: Unknown user command '%s'.\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "no_fep"
+msgstr "FEP is not loaded or unavailable"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "no_dict"
+msgstr "no dictionary is loaded"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "no_meta"
+msgstr "metadata is not recorded"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "meta_io"
+msgstr "metadata read or format error"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "stale"
+msgstr "dictionary connection is stale"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "busy"
+msgstr "dictionary connection is isolated or busy"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "invalid"
+msgstr "invalid metadata query"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "query"
+msgstr "metadata query failed"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "info"
+msgstr "Error"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "legacy"
+msgstr "%s: not recorded in legacy format\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "write"
+msgstr "hclip: write error\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "unavailable"
+msgstr "hclip: clipboard unavailable (%u)\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "open"
+msgstr "hclip: cannot open %s\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "read"
+msgstr "hclip: read error\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "size"
+msgstr "hclip: file too large (max %d)\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "empty"
+msgstr "hclip: nothing to put (empty)\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "rejected"
+msgstr "hclip: clipboard rejected (%u)\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "link"
+msgstr "hclip: host link down\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "nic"
+msgstr "hclip: no host link (no NIC)\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "timeout"
+msgstr "hclip: host timeout\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "host"
+msgstr "hclip: host error\n"
+
+#. max-cols: 80
+msgctxt "app:hdate"
+msgid "link"
+msgstr "hdate: host link down\n"
+
+#. max-cols: 80
+msgctxt "app:hdate"
+msgid "nic"
+msgstr "hdate: no host link (no NIC)\n"
+
+#. max-cols: 80
+msgctxt "app:hdate"
+msgid "timeout"
+msgstr "hdate: host timeout\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "write"
+msgstr "wget: write error\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "url"
+msgstr "wget: url too long\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "create"
+msgstr "wget: cannot create %s\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "link"
+msgstr "wget: host link down\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "nic"
+msgstr "wget: no host link (no NIC)\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "timeout"
+msgstr "wget: host timeout\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "host"
+msgstr "wget: host error\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "open"
+msgstr "lpr: cannot open %s\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "read"
+msgstr "lpr: read error\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "print"
+msgstr "lpr: print failed (%u)\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "link"
+msgstr "lpr: host link down\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "nic"
+msgstr "lpr: no host link (no NIC)\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "timeout"
+msgstr "lpr: host timeout\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "host"
+msgstr "lpr: host error\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "create"
+msgstr "imgconv: cannot create %s\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "write"
+msgstr "imgconv: write error\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "link"
+msgstr "imgconv: host link down\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "nic"
+msgstr "imgconv: no host link (no NIC)\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "timeout"
+msgstr "imgconv: host timeout\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "host"
+msgstr "imgconv: host error\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "long"
+msgstr "imgconv: source too long\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "missing"
+msgstr "imgconv: source not found\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "image"
+msgstr "imgconv: not an image\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "status"
+msgstr "imgconv: host error %u\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "cancelled"
+msgstr "imgview: cancelled\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "display"
+msgstr "imgview: display error\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "link"
+msgstr "imgview: host link down\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "nic"
+msgstr "imgview: no host link (no NIC)\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "timeout"
+msgstr "imgview: host timeout\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "host"
+msgstr "imgview: host error\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "long"
+msgstr "imgview: source too long\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "missing"
+msgstr "imgview: source not found\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "image"
+msgstr "imgview: not an image\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "status"
+msgstr "imgview: host error %u\n"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "finished"
+msgstr "finished"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "cancelled"
+msgstr "cancelled"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "invalid"
+msgstr "invalid path or image"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "missing"
+msgstr "file not found"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "io"
+msgstr "I/O error"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "resources"
+msgstr "insufficient resources"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "unsupported"
+msgstr "display unsupported"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "busy"
+msgstr "display busy"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "retry"
+msgstr "try again"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "playback"
+msgstr "playback failed"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "start"
+msgstr "  could not start"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "attach"
+msgstr "    -1 = image not found / attach failed\n"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "memory"
+msgstr "    -2 = no memory for the guest\n"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "ipl"
+msgstr "    -3 = could not read the IPL\n"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "exit_guest"
+msgstr "  Exit the guest with CTRL+STOP.\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "voice"
+msgstr "mucom: FM voice @0 cannot be used.\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "pcm"
+msgstr "mucom: missing PCM: "
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "input"
+msgstr "invalid MUC input\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "open"
+msgstr "mucom: cannot open %s\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "no_sound"
+msgstr "mucom: sound component unavailable\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "fault"
+msgstr "mucom: player faulted\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "launch"
+msgstr "mucom: player launch failed\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "save"
+msgstr "mucom: cannot save %s\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "adpcm"
+msgstr "mucom: hardware lacks ADPCM RAM"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "rhythm"
+msgstr "mucom: rhythm unavailable"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "driver"
+msgstr "mucom: unsupported driver"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "table"
+msgstr "mucom: invalid or missing PCM table"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "sound"
+msgstr "mucom: sound component unavailable"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "opna_rhythm"
+msgstr "mucom: hardware lacks required OPNA rhythm capabilities"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "opna"
+msgstr "mucom: required OPNA hardware unavailable"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "backend"
+msgstr "mucom: sound backend lacks required capabilities"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "play"
+msgstr "mucom: playback failed"
+
+msgctxt "app:inst"
+msgid "erase_area"
+msgstr "\nWARNING: The OS32 area on %s will be ERASED during installation!\n"
+
+msgctxt "app:inst"
+msgid "proceed"
+msgstr "Do you want to proceed? [y/N]: "
+
+msgctxt "app:inst"
+msgid "deep"
+msgstr "  [FAIL] %s: too deep\n"
+
+msgctxt "app:inst"
+msgid "list"
+msgstr "  [FAIL] list %s (code: %d)\n"
+
+msgctxt "app:inst"
+msgid "entries"
+msgstr "  [FAIL] %s: more than %d entries\n"
+
+msgctxt "app:inst"
+msgid "mkdir"
+msgstr "  [FAIL] mkdir %s\n"
+
+msgctxt "app:inst"
+msgid "copy"
+msgstr "  [FAIL] %s -> %s (code: %d)\n"
+
+msgctxt "app:inst"
+msgid "missing"
+msgstr "Error: Missing %s (stat %d)\n"
+
+msgctxt "app:inst"
+msgid "regular"
+msgstr "Error: %s is not a regular file\n"
+
+msgctxt "app:inst"
+msgid "empty"
+msgstr "Error: Empty %s\n"
+
+msgctxt "app:inst"
+msgid "stage_unavailable"
+msgstr "Stage 2 maintenance is unavailable.\n"
+
+msgctxt "app:inst"
+msgid "title"
+msgstr "      OS32 HDD Installer v5.0        \n"
+
+msgctxt "app:inst"
+msgid "memory"
+msgstr "Error: Out of memory\n"
+
+msgctxt "app:inst"
+msgid "floppy"
+msgstr "Nothing was written; use a complete install floppy.\n"
+
+msgctxt "app:inst"
+msgid "cd_media"
+msgstr "Installation media not found. Use cdinst to install from the CD.\n"
+
+msgctxt "app:inst"
+msgid "bad_media"
+msgstr "Invalid PowerMac boot media. Nothing was written.\n"
+
+msgctxt "app:inst"
+msgid "floppy_list"
+msgstr "Error: cannot list the floppy. Nothing was written.\n"
+
+msgctxt "app:inst"
+msgid "aborted"
+msgstr "Installation aborted. Nothing was written.\n"
+
+msgctxt "app:inst"
+msgid "prepare"
+msgstr "[1/3] Preparing the OS32 area on %s...\n"
+
+msgctxt "app:inst"
+msgid "copying"
+msgstr "\n[3/3] Copying files to HDD...\n"
+
+msgctxt "app:inst"
+msgid "directories"
+msgstr "  Creating directories...\n"
+
+msgctxt "app:inst"
+msgid "create"
+msgstr "Error: Failed to create %s\n"
+
+msgctxt "app:inst"
+msgid "inst_no_dirs"
+msgstr "cannot create the directories"
+
+msgctxt "app:inst"
+msgid "copy_size"
+msgstr "  [FAIL] %s -> %s (code: %d, want %u bytes)\n"
+
+msgctxt "app:inst"
+msgid "copy_kernel"
+msgstr "cannot copy vmkernel.lz4"
+
+msgctxt "app:inst"
+msgid "copy_dir"
+msgstr "  Copying %s/ ...\n"
+
+msgctxt "app:inst"
+msgid "copy_count"
+msgstr "  %d file(s) failed to copy.\n"
+
+msgctxt "app:inst"
+msgid "copy_failed"
+msgstr "files failed to copy"
+
+msgctxt "app:inst"
+msgid "wrong_size"
+msgstr "  %s is missing or has the wrong size (want %u)\n"
+
+msgctxt "app:inst"
+msgid "no_shell"
+msgstr "the shell was not installed"
+
+msgctxt "app:inst"
+msgid "boot_verify"
+msgstr "boot partition verification failed"
+
+msgctxt "app:inst"
+msgid "syncing"
+msgstr "  Syncing filesystem...\n"
+
+msgctxt "app:inst"
+msgid "sync_code"
+msgstr "  sync failed (code: %d)\n"
+
+msgctxt "app:inst"
+msgid "sync"
+msgstr "sync failed"
+
+msgctxt "app:inst"
+msgid "complete"
+msgstr " OS32 Installation complete!            \n"
+
+msgctxt "app:inst"
+msgid "reboot"
+msgstr " Remove the Floppy Disk and reboot.     \n"
+
+msgctxt "app:inst"
+msgid "incomplete"
+msgstr "\n[FAIL] Installation did not complete.\n"
+
+msgctxt "app:inst"
+msgid "new_steps"
+msgstr "REBOOT from the floppy, then: install --revert-settings hd0, rm /hd0/etc/settings.db.new, install --recover-settings hd0"
+
+msgctxt "app:inst"
+msgid "drive"
+msgstr "unsupported drive"
+
+msgctxt "app:inst"
+msgid "stat"
+msgstr "stat failed (%s)\n"
+
+msgctxt "app:inst"
+msgid "recover_fd"
+msgstr "recover-settings must run from the install floppy"
+
+msgctxt "app:inst"
+msgid "mount"
+msgstr "cannot mount %s\n"
+
+msgctxt "app:inst"
+msgid "target"
+msgstr "target /hd0 is not hd0"
+
+msgctxt "app:inst"
+msgid "inode"
+msgstr "ambiguous: %s has no inode - needs manual recovery\n"
+
+msgctxt "app:inst"
+msgid "shared_inode"
+msgstr "ambiguous: %s and %s share an inode - needs manual recovery\n"
+
+msgctxt "app:inst"
+msgid "state"
+msgstr "recover-state unreadable - needs manual recovery"
+
+msgctxt "app:inst"
+msgid "db_missing"
+msgstr "settings.db: missing"
+
+msgctxt "app:inst"
+msgid "journal"
+msgstr "hot journal present - will be backed up as .bak-journal and removed before switch"
+
+msgctxt "app:inst"
+msgid "replace"
+msgstr "%s: will replace\n"
+
+msgctxt "app:inst"
+msgid "previous"
+msgstr "previous recovery incomplete (phase=%s) - run install --revert-settings hd0 first\n"
+
+msgctxt "app:inst"
+msgid "stale"
+msgstr "stale %s present - inspect and remove manually\n"
+
+msgctxt "app:inst"
+msgid "stale_master"
+msgstr "stale settings.db.master.new(+journal) present - inspect and remove manually"
+
+msgctxt "app:inst"
+msgid "master_copy"
+msgstr "master unreadable: copy/byte verification failed"
+
+msgctxt "app:inst"
+msgid "master_close"
+msgstr "master close failed (%d) - settings.db.master.new kept; original untouched.\n"
+
+msgctxt "app:inst"
+msgid "master_steps"
+msgstr "REBOOT from the floppy, then: rm /hd0/etc/settings.db.master.new, install --recover-settings hd0"
+
+msgctxt "app:inst"
+msgid "sqlite"
+msgstr "SQLite unavailable (MINIMAL): cannot recover settings; boot from the installation FD with /boot/sqlite.mod present and run again\n"
+
+msgctxt "app:inst"
+msgid "master"
+msgstr "master unreadable"
+
+msgctxt "app:inst"
+msgid "integrity"
+msgstr "note: integrity_check is not available (OMIT) - verified meta, every row and a byte-for-byte copy only"
+
+msgctxt "app:inst"
+msgid "recover"
+msgstr "Replace /hd0/etc/settings.db with master (schema %d, %d keys)? Current db(+journal) will be copied to settings.db.bak(+.bak-journal) [Y/N]\n"
+
+msgctxt "app:inst"
+msgid "old_backup"
+msgstr "cannot remove old backup"
+
+msgctxt "app:inst"
+msgid "backup"
+msgstr "backup failed (%s)\n"
+
+msgctxt "app:inst"
+msgid "old_state"
+msgstr "cannot remove old recover-state"
+
+msgctxt "app:inst"
+msgid "write_state"
+msgstr "recover-state write failed"
+
+msgctxt "app:inst"
+msgid "copy_db"
+msgstr "copy failed (%s)\n"
+
+msgctxt "app:inst"
+msgid "verify"
+msgstr "verify failed (%s)\n"
+
+msgctxt "app:inst"
+msgid "verify_close"
+msgstr "verify close failed (%d) - settings.db.new kept; original untouched.\n"
+
+msgctxt "app:inst"
+msgid "also_verify"
+msgstr "verify failed (%s) as well\n"
+
+msgctxt "app:inst"
+msgid "hot_journal"
+msgstr "cannot remove hot journal"
+
+msgctxt "app:inst"
+msgid "rename"
+msgstr "needs manual recovery: cannot stat after rename"
+
+msgctxt "app:inst"
+msgid "both"
+msgstr "needs manual recovery: settings.db and settings.db.new both present"
+
+msgctxt "app:inst"
+msgid "restore"
+msgstr "restore failed - run install --revert-settings hd0 after reboot"
+
+msgctxt "app:inst"
+msgid "restored"
+msgstr "rename left settings.db.new only - restored from settings.db.bak; nothing was replaced"
+
+msgctxt "app:inst"
+msgid "revert_steps"
+msgstr "REBOOT from the floppy, then: install --revert-settings hd0"
+
+msgctxt "app:inst"
+msgid "remove_master"
+msgstr "cannot remove settings.db.master.new - inspect and remove manually"
+
+msgctxt "app:inst"
+msgid "revert_failed"
+msgstr "revert failed at %s (phase stays reverting)\n"
+
+msgctxt "app:inst"
+msgid "no_state"
+msgstr "nothing to revert (no recover-state)"
+
+msgctxt "app:inst"
+msgid "save_current"
+msgstr "current db(+journal) -> settings.db.failed(+.failed-journal), then restore: orig=%s journal=%s\n"
+
+msgctxt "app:inst"
+msgid "revert"
+msgstr "Revert /hd0/etc/settings.db? [Y/N]"
+
+msgctxt "app:inst"
+msgid "no_backup"
+msgstr "backup missing (%s) - needs manual recovery\n"
+
+msgctxt "app:inst"
+msgid "old_failed"
+msgstr "cannot remove old failed copy"
+
+msgctxt "app:inst"
+msgid "save"
+msgstr "save failed (%s)\n"
+
+msgctxt "app:inst"
+msgid "current_journal"
+msgstr "cannot remove current journal"
+
+msgctxt "app:inst"
+msgid "restore_at"
+msgstr "restore failed at %s - current copy is in settings.db.failed\n"
+
+msgctxt "app:inst"
+msgid "pair"
+msgstr "%s is still there - restore the pair by hand\n"
+
+msgctxt "app:inst"
+msgid "cd_title"
+msgstr "      OS32 CD Installer v3.0"
+
+msgctxt "app:inst"
+msgid "mount_cd"
+msgstr "Mounting CD-ROM... "
+
+msgctxt "app:inst"
+msgid "skipped"
+msgstr "already mounted or skipped"
+
+msgctxt "app:inst"
+msgid "check_cd"
+msgstr "Checking CD-ROM... "
+
+msgctxt "app:inst"
+msgid "packages"
+msgstr "Available packages on CD:"
+
+msgctxt "app:inst"
+msgid "type"
+msgstr "Install type:"
+
+msgctxt "app:inst"
+msgid "minimal"
+msgstr "  1. Minimal  (CUI rescue + installer, same as the boot FD)"
+
+msgctxt "app:inst"
+msgid "normal"
+msgstr "  2. Normal   (+ GUI shell, commands, apps, manpages, font, IME, data)"
+
+msgctxt "app:inst"
+msgid "full"
+msgstr "  3. Full     (+ test programs and test data)"
+
+msgctxt "app:inst"
+msgid "cancel"
+msgstr "  0. Cancel"
+
+msgctxt "app:inst"
+msgid "select"
+msgstr "Select [0-3]: "
+
+msgctxt "app:inst"
+msgid "cancelled"
+msgstr "Installation cancelled."
+
+msgctxt "app:inst"
+msgid "lacks"
+msgstr "ERROR: the CD lacks a package for this install type."
+
+msgctxt "app:inst"
+msgid "format"
+msgstr "WARNING: This will format the OS32 area of %s and install OS32.\n"
+
+msgctxt "app:inst"
+msgid "continue"
+msgstr "Continue? [y/N]: "
+
+msgctxt "app:inst"
+msgid "cancelled_clean"
+msgstr "Installation cancelled. Nothing was written."
+
+msgctxt "app:inst"
+msgid "installing"
+msgstr "=== Installing OS32 ==="
+
+msgctxt "app:inst"
+msgid "creating"
+msgstr "  Creating directories..."
+
+msgctxt "app:inst"
+msgid "mkdir_code"
+msgstr "\n    mkdir %s failed (rc=%d)\n"
+
+msgctxt "app:inst"
+msgid "package_failed"
+msgstr "package installation failed"
+
+msgctxt "app:inst"
+msgid "old_layout"
+msgstr "Refused: This installation CD uses the old layout. Use the updated installation CD. Nothing was written."
+
+msgctxt "app:inst"
+msgid "no_boot"
+msgstr "  BOOT.PKG not found on /cd0/"
+
+msgctxt "app:inst"
+msgid "no_pkg"
+msgstr "  missing on CD: %s.PKG\n"
+
+msgctxt "app:inst"
+msgid "boot_parse"
+msgstr "  BOOT.PKG parse failed (rc=%d)\n"
+
+msgctxt "app:inst"
+msgid "compressed"
+msgstr "  BOOT.PKG must not be LZSS compressed"
+
+msgctxt "app:inst"
+msgid "no_data"
+msgstr "  BOOT.PKG has no data"
+
+msgctxt "app:inst"
+msgid "boot_memory"
+msgstr "  out of memory (BOOT.PKG)"
+
+msgctxt "app:inst"
+msgid "truncated"
+msgstr "  BOOT.PKG is truncated"
+
+msgctxt "app:inst"
+msgid "mismatch"
+msgstr "  BOOT.PKG table does not match its data"
+
+msgctxt "app:inst"
+msgid "duplicate"
+msgstr "  BOOT.PKG: empty or duplicate %s\n"
+
+msgctxt "app:inst"
+msgid "lacks_file"
+msgstr "  BOOT.PKG lacks %s\n"
+
+msgctxt "app:inst"
+msgid "boot_plan"
+msgstr "could not validate the boot image and plan in BOOT.PKG"
+
+msgctxt "app:inst"
+msgid "total"
+msgstr "  %s: files add up to %u bytes, header says %u\n"
+
+msgctxt "app:inst"
+msgid "stored"
+msgstr "  %s: stored size %u != %u\n"
+
+msgctxt "app:inst"
+msgid "file_size"
+msgstr "  %s: file is %u bytes, table says %u (truncated media?)\n"
+
+msgctxt "app:inst"
+msgid "parse"
+msgstr "  %s: parse failed (rc=%d)\n"
+
+msgctxt "app:inst"
+msgid "pkg_path"
+msgstr "  %s: PATH TOO LONG: %s\n"
+
+msgctxt "app:inst"
+msgid "entry"
+msgstr "  %s: unknown entry type %u: %s\n"
+
+msgctxt "app:inst"
+msgid "required"
+msgstr "  the packages leave %s missing or empty\n"
+
+msgctxt "app:inst"
+msgid "install_pkg"
+msgstr "\n  Installing %s ..."
+
+msgctxt "app:inst"
+msgid "parse_error"
+msgstr " PARSE ERROR"
+
+msgctxt "app:inst"
+msgid "path"
+msgstr " PATH TOO LONG: %s\n"
+
+msgctxt "app:inst"
+msgid "unknown"
+msgstr " unknown entry type: %s\n"
+
+msgctxt "app:inst"
+msgid "extract"
+msgstr " EXTRACT ERROR (rc=%d)"
+
+msgctxt "app:inst"
+msgid "failed"
+msgstr "\n%s installation failed (rc=%d)!\n"
+
+msgctxt "app:inst"
+msgid "cd_aborted"
+msgstr "Installation aborted. The HDD is incomplete."
+
+msgctxt "app:inst"
+msgid "missing_cd"
+msgstr "\n%s.PKG not found on CD!\n"
+
+msgctxt "app:inst"
+msgid "size"
+msgstr "\n  %s is missing or has the wrong size (want %u)\n"
+
+msgctxt "app:inst"
+msgid "cd_syncing"
+msgstr "\n  Syncing filesystem..."
+
+msgctxt "app:inst"
+msgid "failed_rc"
+msgstr " FAILED (rc=%d)\n"
+
+msgctxt "app:inst"
+msgid "cd_complete"
+msgstr "=== Installation Complete ==="
+
+msgctxt "app:inst"
+msgid "cd_reboot"
+msgstr "Remove the installation media, then reboot from the HDD."
+
+msgctxt "app:inst"
+msgid "check"
+msgstr "Checking the packages and hd0 (nothing is written yet)..."
+
+msgctxt "app:inst"
+msgid "boot_invalid"
+msgstr "ERROR: BOOT.PKG is not usable. Nothing was written."
+
+msgctxt "app:inst"
+msgid "invalid"
+msgstr "ERROR: the packages are not usable. Nothing was written."
+
+msgctxt "app:inst"
+msgid "inst_other_mount"
+msgstr "Refused: hd0 is mounted somewhere other than /hd0 (%d mount(s)). Unmount it first. Nothing was written.\n"
+
+msgctxt "app:inst"
+msgid "inst_erase_all"
+msgstr "%s  EVERYTHING ON %s WILL BE LOST, including the partitions of other\n  systems. Type ERASE (capital letters) and press Enter to erase it.\n  Anything else leaves %s as it is.\n"
+
+msgctxt "app:inst"
+msgid "inst_erase_prompt"
+msgstr "Erase %s's partition table? Type ERASE: "
+
+msgctxt "app:inst"
+msgid "inst_not_erased"
+msgstr "Not erased. Nothing was written.\n"
+
+msgctxt "app:inst"
+msgid "inst_format_ext2"
+msgstr "  Formatting ext2 (LBA %u, %u sectors)...\n"
+
+msgctxt "app:inst"
+msgid "inst_format_fail"
+msgstr "ext2_format_at failed (partition table not written)"
+
+msgctxt "app:inst"
+msgid "inst_mount_fail"
+msgstr "mount /hd0 through the new partition table failed"
+
+msgctxt "app:inst"
+msgid "inst_mounted"
+msgstr "  Mounted /hd0.\n"
+
+msgctxt "app:inst"
+msgid "inst_foreign"
+msgstr "hd0 has a partition that OS32 did not create"
+
+msgctxt "app:inst"
+msgid "inst_multiple"
+msgstr "hd0 has two or more partitions"
+
+msgctxt "app:inst"
+msgid "inst_start"
+msgstr "the OS32 partition does not start where the installer would put it"
+
+msgctxt "app:inst"
+msgid "inst_broken"
+msgstr "the OS32 partition entry is broken"
+
+msgctxt "app:inst"
+msgid "inst_ipl"
+msgstr "IPL (boot_hdd.bin) is empty or larger than 512 bytes"
+
+msgctxt "app:inst"
+msgid "inst_loader"
+msgstr "loader (loader_hdd.bin) is empty or larger than 8192 bytes"
+
+msgctxt "app:inst"
+msgid "inst_kernel"
+msgstr "vmkernel.lz4 is empty or exceeds the loader limit"
+
+msgctxt "app:inst"
+msgid "inst_blocks"
+msgstr "the files do not fit in the OS32 area (blocks)"
+
+msgctxt "app:inst"
+msgid "inst_inodes"
+msgstr "the files do not fit in the OS32 area (inodes)"
+
+msgctxt "app:inst"
+msgid "inst_layout"
+msgstr "no ext2 layout fits in the OS32 area"
+
+msgctxt "app:inst"
+msgid "inst_argument"
+msgstr "bad argument"
+
+msgctxt "app:inst"
+msgid "inst_path"
+msgstr "a package path is not absolute or has an empty, '.' or '..' part"
+
+msgctxt "app:inst"
+msgid "inst_depth"
+msgstr "a package path is deeper than the VFS allows (32 parts with /hd0)"
+
+msgctxt "app:inst"
+msgid "inst_file_size"
+msgstr "a file is larger than ext2 can hold here (67,383,296 bytes)"
+
+msgctxt "app:inst"
+msgid "inst_geometry"
+msgstr "the kernel did not return the geometry of hd0 (hdd_geom_info)"
+
+msgctxt "app:inst"
+msgid "inst_empty"
+msgstr "empty disk: create the OS32 area"
+
+msgctxt "app:inst"
+msgid "inst_recreate"
+msgstr "re-create the existing OS32 area"
+
+msgctxt "app:inst"
+msgid "inst_old_table"
+msgstr "re-create the existing OS32 area (old table layout)"
+
+msgctxt "app:inst"
+msgid "inst_ide"
+msgstr "Initializing IDE controller...\n"
+
+msgctxt "app:inst"
+msgid "inst_no_master"
+msgstr "Error: IDE Master Drive (hd0) not found.\n"
+
+msgctxt "app:inst"
+msgid "inst_identify"
+msgstr "Error: Could not identify drive.\n"
+
+msgctxt "app:inst"
+msgid "inst_target"
+msgstr "Target Drive Found: %s\n"
+
+msgctxt "app:inst"
+msgid "inst_erased"
+msgstr "  hd0's partition table was ERASED (LBA 0 and 1 are zero). Run the\n  installer again: it installs onto hd0 as an empty disk.\n"
+
+msgctxt "app:inst"
+msgid "inst_refused"
+msgstr "Refused: %s (code %d). Nothing was written.\n"
+
+msgctxt "app:inst"
+msgid "inst_foreign_hint"
+msgstr "  hd0 holds another system's partitions or boot code. OS32 does not\n  install next to them: the only way onto this disk is to ERASE its whole\n  partition table (asked after the confirmation below).\n"
+
+msgctxt "app:inst"
+msgid "inst_repair"
+msgstr "  The installer does not repair such a table. Outside OS32 it can be\n  cleared or rebuilt: on NP21/W recreate the NHD on the host (make nhd-init\n  = tools/nhd_deploy.py init, NP21/W stopped); on real hardware use another\n  tool.\n"
+
+msgctxt "app:inst"
+msgid "inst_incomplete"
+msgstr "INCOMPLETE: %s (rc=%d)\n"
+
+msgctxt "app:inst"
+msgid "inst_retry"
+msgstr "  hd0 is not a usable OS32 disk. REBOOT, then run the installer again\n  (it re-creates the OS32 area).\n"
+
+msgctxt "app:inst"
+msgid "inst_bios"
+msgstr "BIOS geometry unavailable. No HDD write.\n"
+
+msgctxt "app:inst"
+msgid "inst_bad_ipl"
+msgstr "Invalid hd0 IPL. No HDD write.\n"
+
+msgctxt "app:inst"
+msgid "inst_mismatch"
+msgstr "IPL/BIOS geometry mismatch: %u/%u vs %u/%u. No HDD write.\n"
+
+msgctxt "app:inst"
+msgid "inst_foreground"
+msgstr "Need foreground, mounted hd0 root and safe LBA range.\n"
+
+msgctxt "app:inst"
+msgid "inst_rescue"
+msgstr "Need foreground rescue FD and OS32 hd0.\n"
+
+msgctxt "app:inst"
+msgid "inst_read_stage"
+msgstr "Cannot read current stage 2.\n"
+
+msgctxt "app:inst"
+msgid "inst_image"
+msgstr "Invalid stage 2 image.\n"
+
+msgctxt "app:inst"
+msgid "inst_preview"
+msgstr "Preview only. Nothing written.\n"
+
+msgctxt "app:inst"
+msgid "inst_identity"
+msgstr "CRC32 or drive identity mismatch.\n"
+
+msgctxt "app:inst"
+msgid "inst_backup"
+msgstr "External /host backup or identity check failed.\n"
+
+msgctxt "app:inst"
+msgid "inst_invalid_loader"
+msgstr "Invalid %s. No HDD write.\n"
+
+msgctxt "app:inst"
+msgid "inst_undo"
+msgstr "New CRC32=%08x. To undo: install --stage2 hd0 restore\n"
+
+msgctxt "app:inst"
+msgid "inst_stage_prompt"
+msgstr "%s hd0 LBA 2..17 after approval? [y/N] "
+
+msgctxt "app:inst"
+msgid "inst_cancel"
+msgstr "Cancelled. No HDD write.\n"
+
+msgctxt "app:inst"
+msgid "inst_ata_id"
+msgstr "ATA IDENTIFY failed.\n"
+
+msgctxt "app:inst"
+msgid "inst_ata_flush"
+msgstr "ATA flush failed.\n"
+
+msgctxt "app:inst"
+msgid "inst_keep_backup"
+msgstr "INCOMPLETE. No HDD write. Keep backup for restore.\n"
+
+msgctxt "app:inst"
+msgid "inst_no_write"
+msgstr "No HDD write.\n"
+
+msgctxt "app:inst"
+msgid "inst_recheck"
+msgstr "INCOMPLETE. Keep backup. Recheck CRC32 with write FILE without --confirm, then use install --stage2 hd0 restore --confirm <current CRC32> <serial> <sectors> or rescue FD.\n"
+
+msgctxt "app:inst"
+msgid "inst_keep_fd"
+msgstr "INCOMPLETE. Keep rescue FD and backup. Use --stage2 hd0 restore.\n"
+
+msgctxt "app:inst"
+msgid "inst_no_erase"
+msgstr "  Nothing was erased or formatted. (Unmounting may have flushed\n  hd0's file system data, as any umount does.)\n"
+
+msgctxt "app:inst"
+msgid "inst_changed"
+msgstr "Refused: /hd0 no longer holds hd0. Nothing was written.\n"
+
+msgctxt "app:inst"
+msgid "inst_umount"
+msgstr "Refused: umount /hd0 failed (rc=%d).\n"
+
+msgctxt "app:inst"
+msgid "inst_range"
+msgstr "       not a valid range at %u heads x %u sectors (%d)\n"
+
+msgctxt "app:inst"
+msgid "inst_erase_fail"
+msgstr "INCOMPLETE: erasing LBA 0 and 1 of hd0 failed (rc=%d)\n"
+
+msgctxt "app:inst"
+msgid "inst_partial"
+msgstr "  hd0's partition table may be partly erased. Run the installer again,\n  answer y and type ERASE again.\n"
+
+msgctxt "app:inst"
+msgid "inst_zero"
+msgstr "  LBA 0 and 1 of hd0 erased and verified (all zero). hd0 is now an empty disk.\n"
+
+msgctxt "app:inst"
+msgid "inst_authorize_cui"
+msgstr "Disk write not authorized. Nothing was written.\nCUI の前景で /sbin の install または cdinst として起動してください。\n"
+
+msgctxt "app:inst"
+msgid "inst_read_table"
+msgstr "Refused: cannot read LBA 0/1 of hd0 (rc=%d). Nothing was written.\n"
+
+msgctxt "app:inst"
+msgid "inst_unusable"
+msgstr "hd0 cannot be used as it is: %s (code %d)\n"
+
+msgctxt "app:inst"
+msgid "inst_contents"
+msgstr "Current contents of hd0:\n"
+
+msgctxt "app:inst"
+msgid "inst_erase_hint"
+msgstr "  The installer can erase the whole partition table of hd0 (LBA 0 and 1)\n  and install onto it as an empty disk. Nothing is erased unless you\n  answer y at the confirmation below and then type ERASE.\n"
+
+msgctxt "app:inst"
+msgid "inst_erase_first"
+msgstr "  hd0's whole partition table (LBA 0 and 1) will be erased first.\n"
+
+msgctxt "app:inst"
+msgid "inst_drive"
+msgstr "Target: hd0 (IDE drive 0 = BIOS DA 80h), %s\n"
+
+msgctxt "app:inst"
+msgid "inst_writes"
+msgstr "  Writes: ext2 in the area, partition table (LBA 1), loader (LBA 2..17), IPL (LBA 0)\n"
+
+msgctxt "app:inst"
+msgid "inst_foreign_disk"
+msgstr "  hd0 holds another system's partitions or a table OS32 cannot use\n  (%s, code %d).\n"
+
+msgctxt "app:inst"
+msgid "inst_erase_after"
+msgstr "  After y, type ERASE to erase the partition table (LBA 0 and 1) and\n  install onto hd0 as an empty disk. EVERYTHING ON hd0 WILL BE LOST.\n  Anything but ERASE writes nothing.\n"
+
+msgctxt "app:inst"
+msgid "inst_lose"
+msgstr "  The existing OS32 area (the temporary storage, /hd0) is re-created: ALL FILES IN IT WILL BE LOST.\n"
+
+msgctxt "app:inst"
+msgid "inst_unmount"
+msgstr "  hd0 is mounted at /hd0 and will be unmounted first.\n"
+
+msgctxt "app:inst"
+msgid "inst_refuse"
+msgstr "Refused: %s (code %d).\n"
+
+msgctxt "app:inst"
+msgid "inst_partition"
+msgstr "cannot build the partition entry"
+
+msgctxt "app:inst"
+msgid "inst_table"
+msgstr "partition table write/readback failed"
+
+msgctxt "app:inst"
+msgid "inst_clear"
+msgstr "  If the next run finds hd0's partition table unusable, answer y and\n  type ERASE at its prompt to clear it (the guest cannot repair the\n  table), or:\n"
+
+msgctxt "app:inst"
+msgid "inst_verified"
+msgstr "  Partition table written and verified.\n"
+
+msgctxt "app:inst"
+msgid "inst_files"
+msgstr "boot files are not the checked ones"
+
+msgctxt "app:inst"
+msgid "inst_write_loader"
+msgstr "loader write/readback failed"
+
+msgctxt "app:inst"
+msgid "inst_write_ipl"
+msgstr "IPL write/readback failed"
+
+msgctxt "app:inst"
+msgid "inst_sectors"
+msgstr "\n[2/3] Writing Boot Sectors...\n"
+
+msgctxt "app:inst"
+msgid "inst_read_ipl"
+msgstr "cannot read /sys/boot_hdd.bin"
+
+msgctxt "app:inst"
+msgid "inst_read_loader"
+msgstr "cannot read /sys/loader_h.bin"
+
+msgctxt "common"
+msgid "inst_new_apm"
+msgstr "IDE %d: new APM, write DDR and entries 1-3.\n"
+
+msgctxt "app:inst"
+msgid "inst_reservation"
+msgstr "install: INCOMPLETE: end reservation (%d)\n"
+
+msgctxt "app:inst"
+msgid "inst_busy"
+msgstr "the installation disk is busy"
+
+msgctxt "app:inst"
+msgid "inst_read_disk"
+msgstr "could not identify or read the installation disk"
+
+msgctxt "app:inst"
+msgid "inst_already_mounted"
+msgstr "the installation disk is mounted"
+
+msgctxt "app:inst"
+msgid "inst_many"
+msgstr "multiple HDDs found"
+
+msgctxt "app:inst"
+msgid "inst_none"
+msgstr "no HDD found"
+
+msgctxt "app:inst"
+msgid "inst_authorize"
+msgstr "Disk write not authorized. Nothing was written.\n"
+
+msgctxt "app:inst"
+msgid "inst_overwrite"
+msgstr "  The installer will replace the partition table (LBA 0-3)\n  and overwrite the Apple_HFS and root partitions shown above.\n"
+
+msgctxt "app:inst"
+msgid "inst_replace"
+msgstr "IDE %d: replace the partition table on a %u-sector disk.\n"
+
+msgctxt "app:inst"
+msgid "inst_hfs"
+msgstr "  The installer will overwrite the entire Apple_HFS boot partition.\n"
+
+msgctxt "app:inst"
+msgid "inst_pm_incomplete"
+msgstr "install: INCOMPLETE: %s (%d)\n"
+
+msgctxt "app:inst"
+msgid "inst_reserve_fail"
+msgstr "Refused: could not reserve the installation disk (code %d).\n"
+
+msgctxt "app:inst"
+msgid "inst_reserve"
+msgstr "could not reserve the installation disk"
+
+msgctxt "app:inst"
+msgid "inst_apm"
+msgstr "APM readback"
+
+msgctxt "app:inst"
+msgid "inst_invalid"
+msgstr "invalid boot image, plan descriptor or empty kernel"
+
+msgctxt "app:inst"
+msgid "inst_specify"
+msgstr "multiple HDDs found; specify a drive"
+
+msgctxt "app:inst"
+msgid "inst_unsupported"
+msgstr "drive not supported"
+
+msgctxt "app:inst"
+msgid "inst_denied"
+msgstr "disk write not allowed (-1)"
+
+msgctxt "app:inst"
+msgid "inst_unavailable"
+msgstr "device busy or reservation unavailable (-17)"
+
+msgctxt "app:inst"
+msgid "inst_partition_size"
+msgstr "invalid partition or length"
+
+msgctxt "app:inst"
+msgid "inst_io"
+msgstr "I/O error (-1)"
+
+msgctxt "app:inst"
+msgid "inst_mounted_first"
+msgstr "hd0 is mounted (will umount first)"
+
+msgctxt "app:inst"
+msgid "inst_size"
+msgstr "size must be 8..256 (MiB)"
+
+msgctxt "app:inst"
+msgid "inst_ata"
+msgstr "hd0 does not answer IDENTIFY"
+
+msgctxt "app:inst"
+msgid "inst_no_geometry"
+msgstr "no BIOS geometry (INT 1Bh AH=84h) for DA 80h"
+
+msgctxt "app:inst"
+msgid "inst_length"
+msgstr "BIOS sector length (BX) is not 512"
+
+msgctxt "app:inst"
+msgid "inst_addressing"
+msgstr "drive has neither LBA nor a current CHS translation"
+
+msgctxt "app:inst"
+msgid "inst_used"
+msgstr "LBA 1 has a partition entry (disk is not empty)"
+
+msgctxt "app:inst"
+msgid "inst_signature"
+msgstr "LBA 0 ends with 55AA (disk is not empty)"
+
+msgctxt "app:inst"
+msgid "inst_root"
+msgstr "hd0 is the root file system"
+
+msgctxt "app:inst"
+msgid "inst_small"
+msgstr "disk is too small for the area"
+
+msgctxt "app:inst"
+msgid "inst_cylinder"
+msgstr "end cylinder does not fit in 16 bits"
+
+msgctxt "app:inst"
+msgid "inst_still_mounted"
+msgstr "hd0 is still mounted after umount"
+
+msgctxt "app:inst"
+msgid "inst_total"
+msgstr "IDENTIFY reports no total sector count"
+
+msgctxt "app:inst"
+msgid "inst_update"
+msgstr "Update"
+
+msgctxt "app:inst"
+msgid "inst_restore"
+msgstr "Restore"
+
+msgctxt "common"
+msgid "inst_root_entry"
+msgstr " #3 Apple_UNIX_SVR2"
+
+msgctxt "common"
+msgid "inst_root_loss"
+msgstr "Root data will be erased."
+
+msgctxt "common"
+msgid "inst_apple_free"
+msgstr "Replace Apple_Free entry"
+
+msgctxt "common"
+msgid "inst_replace_with"
+msgstr "with"

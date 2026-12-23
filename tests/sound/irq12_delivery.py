@@ -7,6 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from tests.support.messages import message_include
 from tests.support.media import main
 from tools.ops.kernel_includes import include_flags
 
@@ -36,6 +37,7 @@ def verify(config, clock_archive=None):
     reflect_end = source.index("%endmacro", reflect_start) + len("%endmacro")
     bodies = source[reflect_start:reflect_end] + "\n" + source[start:end]
     with tempfile.TemporaryDirectory() as tmp:
+        messages = message_include(tmp)
         exe = Path(tmp) / "delivery"
         asm = Path(tmp) / "entry.asm"
         obj = Path(tmp) / "entry.o"
@@ -54,7 +56,7 @@ def verify(config, clock_archive=None):
             cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
             app = Path(tmp) / "clock_app.o"
             guest = Path(tmp) / "clock_guest.o"
-            subprocess.run([cc, "-Os", "-ffunction-sections", "-fdata-sections", "-I.",
+            subprocess.run([cc, messages, "-Itests/support/fixtures/i18n", "-Os", "-ffunction-sections", "-fdata-sections", "-I.",
                             "-Isdk/include/os32", "-Itests/support/fixtures/fm_control",
                             "-c", fixture / "clock_app.c", "-o", app], check=True)
             subprocess.run(["nasm", "-felf32", fixture / "clock_guest.asm", "-o", guest], check=True)
@@ -89,7 +91,7 @@ def verify(config, clock_archive=None):
             return
         verify_foreground(tmp, fixture)
         cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
-        subprocess.run([cc, "-nostartfiles", "-static", "-ffunction-sections", "-fdata-sections",
+        subprocess.run([cc, messages, "-Itests/support/fixtures/i18n", "-nostartfiles", "-static", "-ffunction-sections", "-fdata-sections",
                         "-Wl,--gc-sections,-e,_start", "-O2", "-I.", "-Isdk/include/os32",
                         "-Itests/support/fixtures/fm_control", fixture / "soft_app.c", "-o", exe],
                        check=True)

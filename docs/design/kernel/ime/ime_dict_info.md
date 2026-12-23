@@ -62,7 +62,7 @@ license などそれ以外は `NOTFOUND`。偽の原文や件数 0 を返さな�
 ## 表示 (`ime info`)
 
 `userland/cmds/ime_info.inc` が 20 キーを順に 256 byte ずつ取り、原文をそのまま書き出す (復号・再符号化をしない)。
-旧形式で `NOTFOUND` のキーは「旧形式に未収録」と出す。誤りは理由と rc を 1 行出して終わる。
+旧形式で `NOTFOUND` のキーは`not recorded in legacy format` (日本語の表示では「旧形式に未収録」) と出す。誤りは理由と rc を 1 行出して終わる。
 
 ## 検査
 

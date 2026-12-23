@@ -1,3 +1,4 @@
+#include "msg/os32_msg.h"
 /* Run the player against the device supply loop with a controllable PCM sink. */
 #define main pcm_player_main
 #include "userland/cmds/mucom/play.c"
@@ -144,7 +145,8 @@ int main(int argc,char **argv)
     if (!recording) return 1;
     restarting=finite && !strcmp(argv[6],"restart");
     soft_opna_register();
-    KernelAPI api={.kbd_trygetchar=key,.sys_getcwd=cwd,.sys_chdir=chdir,.sys_yield=idle,
+    KernelAPI api={.sys_isatty = redirected,
+                     .kbd_trygetchar=key,.sys_getcwd=cwd,.sys_chdir=chdir,.sys_yield=idle,
         .snd2_dev_count=count,.snd2_dev_info=snd2_chip_dev_info,.snd2_chip_caps=snd2_chip_caps,.snd2_chip_open=snd2_chip_open,
         .snd2_chip_write=snd2_chip_write,.snd2_chip_read=snd2_chip_read,.snd2_chip_run=run_chip,
         .snd2_chip_reset=reset_chip,.snd2_chip_close=close_chip};

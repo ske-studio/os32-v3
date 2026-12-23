@@ -61,7 +61,7 @@ static int leave(u32 adapter)
 
 int main(int argc, char **argv)
 {
-    KernelAPI api = { .gfx2_display_enter = enter, .osri_show = show, .gfx2_display_leave = leave };
+    KernelAPI api = {.sys_isatty = redirected, .gfx2_display_enter = enter, .osri_show = show, .gfx2_display_leave = leave };
     scenario = atoi(argv[1]);
     started = scenario != CUI;
     result = atoi(argv[2]);

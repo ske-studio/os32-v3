@@ -117,8 +117,7 @@ static const char *const rc_phase_name[RC_PH_COUNT] = {
 /* `.new` の検証 close が失敗したときの正式手順 (票 §1f 4、追加往復 non-blocker)。
  * 同じ起動のまま rm すると隔離接続が掴む inode を消すので、再起動が前提。 */
 #define RC_NEW_CLOSE_STEPS \
-    "REBOOT from the floppy, then: install --revert-settings hd0," \
-    " rm /hd0/etc/settings.db.new, install --recover-settings hd0"
+    os32_msg(M_NEW_STEPS)
 
 /* 16KB のコピー / 比較バッファ (票 §1e) */
 #define RC_BUF 16384
@@ -547,41 +546,41 @@ static int rc_check_media(const RecoverOps *ops, const char *drive)
     OS32_Stat st;
 
     if (drive && !rc_streq(drive, RC_TARGET_DEV)) {
-        ops->kprintf(ATTR_RED, "%s\n", "unsupported drive");
+        ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_DRIVE));
         return -1;
     }
     if (ops->stat("/", &st) != 0) {
-        ops->kprintf(ATTR_RED, "stat failed (%s)\n", "/");
+        ops->kprintf(ATTR_RED, os32_msg(M_STAT), "/");
         return -1;
     }
     if (st.st_dev == 0 || RC_DEV_TYPE(st.st_dev) != RC_DEV_FD) {
         ops->kprintf(ATTR_RED, "%s\n",
-                     "recover-settings must run from the install floppy");
+                     os32_msg(M_RECOVER_FD));
         return -1;
     }
 
     if (!ops->is_mounted(RC_TARGET_MOUNT)) {
         if (ops->mount(RC_TARGET_MOUNT, RC_TARGET_DEV, RC_TARGET_FS) != 0) {
-            ops->kprintf(ATTR_RED, "cannot mount %s\n", RC_TARGET_MOUNT);
+            ops->kprintf(ATTR_RED, os32_msg(M_MOUNT), RC_TARGET_MOUNT);
             return -1;
         }
     }
     if (ops->stat(RC_TARGET_MOUNT, &st) != 0) {
-        ops->kprintf(ATTR_RED, "stat failed (%s)\n", RC_TARGET_MOUNT);
+        ops->kprintf(ATTR_RED, os32_msg(M_STAT), RC_TARGET_MOUNT);
         return -1;
     }
     if (st.st_dev == 0 || RC_DEV_TYPE(st.st_dev) != RC_DEV_HD ||
         RC_DEV_UNIT(st.st_dev) != 0) {
-        ops->kprintf(ATTR_RED, "%s\n", "target /hd0 is not hd0");
+        ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_TARGET));
         return -1;
     }
     if (ops->stat(RC_TARGET_ETC, &st) != 0) {
-        ops->kprintf(ATTR_RED, "stat failed (%s)\n", RC_TARGET_ETC);
+        ops->kprintf(ATTR_RED, os32_msg(M_STAT), RC_TARGET_ETC);
         return -1;
     }
     if (st.st_dev == 0 || RC_DEV_TYPE(st.st_dev) != RC_DEV_HD ||
         RC_DEV_UNIT(st.st_dev) != 0) {
-        ops->kprintf(ATTR_RED, "%s\n", "target /hd0 is not hd0");
+        ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_TARGET));
         return -1;
     }
     return 0;
@@ -616,7 +615,7 @@ static int rc_scan(const RecoverOps *ops)
 
     for (i = 0; i < RC_NAMES; i++) {
         if (rc_state[i] == RC_UNKNOWN) {
-            ops->kprintf(ATTR_RED, "stat failed (%s)\n", rc_name[i]);
+            ops->kprintf(ATTR_RED, os32_msg(M_STAT), rc_name[i]);
             return -1;
         }
     }
@@ -624,16 +623,14 @@ static int rc_scan(const RecoverOps *ops)
         if (rc_state[i] != RC_PRESENT) continue;
         if (rc_ino[i] == 0) {
             ops->kprintf(ATTR_RED,
-                         "ambiguous: %s has no inode - needs manual recovery\n",
+                         os32_msg(M_INODE),
                          rc_name[i]);
             return -1;
         }
         for (j = 0; j < i; j++) {
             if (rc_state[j] != RC_PRESENT) continue;
             if (rc_dev[j] == rc_dev[i] && rc_ino[j] == rc_ino[i]) {
-                ops->kprintf(ATTR_RED,
-                             "ambiguous: %s and %s share an inode"
-                             " - needs manual recovery\n",
+                inst_print(ops->kprintf, ATTR_RED, M_SHARED_INODE,
                              rc_name[j], rc_name[i]);
                 return -1;
             }
@@ -655,7 +652,7 @@ static int rc_read_mark_or_stop(const RecoverOps *ops)
     }
     if (rc_mark_read(ops, &rc_mark) != 0) {
         ops->kprintf(ATTR_RED, "%s\n",
-                     "recover-state unreadable - needs manual recovery");
+                     os32_msg(M_STATE));
         return -1;
     }
     return 0;
@@ -672,25 +669,24 @@ static void rc_show(const RecoverOps *ops, const RcDbInfo *master, int revert)
         ops->kprintf(ATTR_WHITE, "settings.db: present %u B\n",
                      rc_size[RC_N_DB]);
     } else {
-        ops->kprintf(ATTR_WHITE, "%s\n", "settings.db: missing");
+        ops->kprintf(ATTR_WHITE, "%s\n", os32_msg(M_DB_MISSING));
     }
     if (rc_state[RC_N_JOURNAL] == RC_PRESENT && !revert) {
         ops->kprintf(ATTR_YELLOW, "%s\n",
-                     "hot journal present - will be backed up as"
-                     " .bak-journal and removed before switch");
+                     os32_msg(M_JOURNAL));
     }
     /* 置換を予告するのは**この経路が実際に触る世代だけ**: recover は `.bak*`、
      * revert は `.failed*` (実装レビュー往復 1 の non-blocker)。 */
     if (!revert) {
         if (rc_state[RC_N_BAK] == RC_PRESENT)
-            ops->kprintf(ATTR_YELLOW, "%s: will replace\n", rc_name[RC_N_BAK]);
+            ops->kprintf(ATTR_YELLOW, os32_msg(M_REPLACE), rc_name[RC_N_BAK]);
         if (rc_state[RC_N_BAKJ] == RC_PRESENT)
-            ops->kprintf(ATTR_YELLOW, "%s: will replace\n", rc_name[RC_N_BAKJ]);
+            ops->kprintf(ATTR_YELLOW, os32_msg(M_REPLACE), rc_name[RC_N_BAKJ]);
     } else {
         if (rc_state[RC_N_FAILED] == RC_PRESENT)
-            ops->kprintf(ATTR_YELLOW, "%s: will replace\n", rc_name[RC_N_FAILED]);
+            ops->kprintf(ATTR_YELLOW, os32_msg(M_REPLACE), rc_name[RC_N_FAILED]);
         if (rc_state[RC_N_FAILEDJ] == RC_PRESENT)
-            ops->kprintf(ATTR_YELLOW, "%s: will replace\n",
+            ops->kprintf(ATTR_YELLOW, os32_msg(M_REPLACE),
                          rc_name[RC_N_FAILEDJ]);
     }
     if (rc_mark.present) {
@@ -747,18 +743,17 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
     /* 印の phase による門 (白リスト: done か印無し) */
     if (rc_mark.present && rc_mark.phase != RC_PH_DONE) {
         ops->kprintf(ATTR_RED,
-                     "previous recovery incomplete (phase=%s)"
-                     " - run install --revert-settings hd0 first\n",
+                     os32_msg(M_PREVIOUS),
                      rc_phase_name[rc_mark.phase]);
         return 1;
     }
     if (rc_state[RC_N_NEW] == RC_PRESENT) {
-        ops->kprintf(ATTR_RED, "stale %s present - inspect and remove manually\n",
+        ops->kprintf(ATTR_RED, os32_msg(M_STALE),
                      rc_name[RC_N_NEW]);
         return 1;
     }
     if (rc_state[RC_N_NEWJ] == RC_PRESENT) {
-        ops->kprintf(ATTR_RED, "stale %s present - inspect and remove manually\n",
+        ops->kprintf(ATTR_RED, os32_msg(M_STALE),
                      rc_name[RC_N_NEWJ]);
         return 1;
     }
@@ -768,12 +763,12 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
     if (rc_state[RC_N_MASTER] == RC_PRESENT ||
         rc_state[RC_N_MASTERJ] == RC_PRESENT) {
         ops->kprintf(ATTR_RED, "%s\n",
-                     "stale settings.db.master.new(+journal) present - inspect and remove manually");
+                     os32_msg(M_STALE_MASTER));
         return 1;
     }
     rc_made[RC_N_MASTER] = 1;
     if (rc_clone(ops, RC_MASTER, rc_path[RC_N_MASTER]) != 0) {
-        ops->kprintf(ATTR_RED, "%s\n", "master unreadable: copy/byte verification failed");
+        ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_MASTER_COPY));
         return 1;
     }
     if (rc_db_check(ops, rc_path[RC_N_MASTER], &master) != 0) {
@@ -781,43 +776,39 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
             /* 隔離接続が掴む inode は消さない (.new の close 失敗と同じ)。 */
             rc_made[RC_N_MASTER] = 0;
             ops->kprintf(ATTR_RED,
-                         "master close failed (%d) - settings.db.master.new kept; original untouched.\n",
+                         os32_msg(M_MASTER_CLOSE),
                          master.close_err);
             ops->kprintf(ATTR_RED, "%s\n",
-                         "REBOOT from the floppy, then: rm /hd0/etc/settings.db.master.new, install --recover-settings hd0");
+                         os32_msg(M_MASTER_STEPS));
             return 1;
         }
         if (master.err == OS32_ERR_NOSYS) {
             ops->kprintf(ATTR_RED,
-                         "SQLite unavailable (MINIMAL): cannot recover settings; boot from the installation FD with /boot/sqlite.mod present and run again\n");
+                         os32_msg(M_SQLITE));
             return 1;
         }
-        ops->kprintf(ATTR_RED, "%s\n", "master unreadable");
+        ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_MASTER));
         return 1;
     }
     ops->kprintf(ATTR_WHITE, "%s\n",
-                 "note: integrity_check is not available (OMIT) - verified"
-                 " meta, every row and a byte-for-byte copy only");
+                 os32_msg(M_INTEGRITY));
 
     rc_show(ops, &master, 0);
-    ops->kprintf(ATTR_YELLOW,
-                 "Replace /hd0/etc/settings.db with master (schema %d, %d keys)?"
-                 " Current db(+journal) will be copied to"
-                 " settings.db.bak(+.bak-journal) [Y/N]\n",
+    inst_print(ops->kprintf, ATTR_YELLOW, M_RECOVER,
                  master.version, master.rows);
     if (!rc_confirm(ops)) return 0;
 
     /* ---- 1e. 退避 (コピー、元は不変) ---------------------------------- */
     if (rc_state[RC_N_BAK] == RC_PRESENT) {
         if (ops->unlink(rc_path[RC_N_BAK]) != 0) {
-            ops->kprintf(ATTR_RED, "%s\n", "cannot remove old backup");
+            ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_OLD_BACKUP));
             return 1;
         }
         rc_state[RC_N_BAK] = RC_ABSENT;
     }
     if (rc_state[RC_N_BAKJ] == RC_PRESENT) {
         if (ops->unlink(rc_path[RC_N_BAKJ]) != 0) {
-            ops->kprintf(ATTR_RED, "%s\n", "cannot remove old backup");
+            ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_OLD_BACKUP));
             return 1;
         }
         rc_state[RC_N_BAKJ] = RC_ABSENT;
@@ -826,7 +817,7 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
     if (rc_state[RC_N_DB] == RC_PRESENT) {
         rc_made[RC_N_BAK] = 1;
         if (rc_clone(ops, rc_path[RC_N_DB], rc_path[RC_N_BAK]) != 0) {
-            ops->kprintf(ATTR_RED, "backup failed (%s)\n", rc_name[RC_N_BAK]);
+            ops->kprintf(ATTR_RED, os32_msg(M_BACKUP), rc_name[RC_N_BAK]);
             rc_drop_made(ops);
             return 1;
         }
@@ -834,7 +825,7 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
     if (rc_state[RC_N_JOURNAL] == RC_PRESENT) {
         rc_made[RC_N_BAKJ] = 1;
         if (rc_clone(ops, rc_path[RC_N_JOURNAL], rc_path[RC_N_BAKJ]) != 0) {
-            ops->kprintf(ATTR_RED, "backup failed (%s)\n", rc_name[RC_N_BAKJ]);
+            ops->kprintf(ATTR_RED, os32_msg(M_BACKUP), rc_name[RC_N_BAKJ]);
             rc_drop_made(ops);
             return 1;
         }
@@ -842,7 +833,7 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
 
     if (rc_state[RC_N_STATE] == RC_PRESENT) {
         if (ops->unlink(rc_path[RC_N_STATE]) != 0) {
-            ops->kprintf(ATTR_RED, "%s\n", "cannot remove old recover-state");
+            ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_OLD_STATE));
             rc_drop_made(ops);
             return 1;
         }
@@ -853,7 +844,7 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
                       rc_state[RC_N_DB] == RC_PRESENT,
                       rc_state[RC_N_JOURNAL] == RC_PRESENT,
                       rc_size[RC_N_DB]) != 0) {
-        ops->kprintf(ATTR_RED, "%s\n", "recover-state write failed");
+        ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_WRITE_STATE));
         rc_drop_made(ops);
         return 1;
     }
@@ -864,14 +855,14 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
 
     /* ---- 1f. コピー・検証・切替 ---------------------------------------- */
     if (rc_copy_file(ops, rc_path[RC_N_MASTER], rc_path[RC_N_NEW]) != RC_CP_OK) {
-        ops->kprintf(ATTR_RED, "copy failed (%s)\n", rc_name[RC_N_NEW]);
+        ops->kprintf(ATTR_RED, os32_msg(M_COPY_DB), rc_name[RC_N_NEW]);
         ops->unlink(rc_path[RC_N_NEW]);
         return 1;
     }
     if (ops->stat(rc_path[RC_N_MASTER], &sa) != 0 ||
         ops->stat(rc_path[RC_N_NEW], &sb) != 0 || sa.st_size != sb.st_size ||
         rc_cmp_file(ops, rc_path[RC_N_MASTER], rc_path[RC_N_NEW]) != 0) {
-        ops->kprintf(ATTR_RED, "verify failed (%s)\n", rc_name[RC_N_NEW]);
+        ops->kprintf(ATTR_RED, os32_msg(M_VERIFY), rc_name[RC_N_NEW]);
         ops->unlink(rc_path[RC_N_NEW]);
         return 1;
     }
@@ -882,18 +873,17 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
      * 再起動を明示の前提にする (設計レビュー往復 3 の B4)。 */
     if (probe.close_err != 0) {
         ops->kprintf(ATTR_RED,
-                     "verify close failed (%d) - settings.db.new kept;"
-                     " original untouched.\n", probe.close_err);
+                     os32_msg(M_VERIFY_CLOSE), probe.close_err);
         if (probe.err != 0 || probe.version != master.version ||
             probe.rows != master.rows || probe.sum != master.sum)
-            ops->kprintf(ATTR_RED, "verify failed (%s) as well\n",
+            ops->kprintf(ATTR_RED, os32_msg(M_ALSO_VERIFY),
                          rc_name[RC_N_NEW]);
         ops->kprintf(ATTR_RED, "%s\n", RC_NEW_CLOSE_STEPS);
         return 1;
     }
     if (probe.err != 0 || probe.version != master.version ||
         probe.rows != master.rows || probe.sum != master.sum) {
-        ops->kprintf(ATTR_RED, "verify failed (%s)\n", rc_name[RC_N_NEW]);
+        ops->kprintf(ATTR_RED, os32_msg(M_VERIFY), rc_name[RC_N_NEW]);
         ops->unlink(rc_path[RC_N_NEW]);
         return 1;
     }
@@ -901,7 +891,7 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
     /* 破壊段の開始 = journal の除去 */
     if (rc_state[RC_N_JOURNAL] == RC_PRESENT) {
         if (ops->unlink(rc_path[RC_N_JOURNAL]) != 0) {
-            ops->kprintf(ATTR_RED, "%s\n", "cannot remove hot journal");
+            ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_HOT_JOURNAL));
             ops->unlink(rc_path[RC_N_NEW]);
             return 1;
         }
@@ -909,7 +899,7 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
 
     if (rc_mark_write(ops, RC_PH_SWITCHING, rc_mark.orig_present,
                       rc_mark.journal_present, rc_mark.size) != 0) {
-        ops->kprintf(ATTR_RED, "%s\n", "recover-state write failed");
+        ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_WRITE_STATE));
         return 1;
     }
     ops->rename(rc_path[RC_N_NEW], rc_path[RC_N_DB]);
@@ -919,13 +909,12 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
     if ((sa_rc != 0 && sa_rc != OS32_ERR_NOTFOUND) ||
         (sb_rc != 0 && sb_rc != OS32_ERR_NOTFOUND)) {
         ops->kprintf(ATTR_RED, "%s\n",
-                     "needs manual recovery: cannot stat after rename");
+                     os32_msg(M_RENAME));
         return 1;
     }
     if (sa_rc == 0 && sb_rc == 0) {
         ops->kprintf(ATTR_RED, "%s\n",
-                     "needs manual recovery: settings.db and"
-                     " settings.db.new both present");
+                     os32_msg(M_BOTH));
         return 1;
     }
     if (sa_rc != 0) {
@@ -942,13 +931,11 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
             rc_mark_write(ops, RC_PH_FAILED, rc_mark.orig_present,
                           rc_mark.journal_present, rc_mark.size);
             ops->kprintf(ATTR_RED, "%s\n",
-                         "restore failed - run install --revert-settings hd0"
-                         " after reboot");
+                         os32_msg(M_RESTORE));
             return 1;
         }
         ops->kprintf(ATTR_RED, "%s\n",
-                     "rename left settings.db.new only - restored from"
-                     " settings.db.bak; nothing was replaced");
+                     os32_msg(M_RESTORED));
         rc_mark_write(ops, RC_PH_DONE, rc_mark.orig_present,
                       rc_mark.journal_present, rc_mark.size);
         return 1;
@@ -957,7 +944,7 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
     /* ---- 1g(7). 記録 ---------------------------------------------------- */
     if (rc_mark_write(ops, RC_PH_SWITCHED, rc_mark.orig_present,
                       rc_mark.journal_present, rc_mark.size) != 0) {
-        ops->kprintf(ATTR_RED, "%s\n", "recover-state write failed");
+        ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_WRITE_STATE));
         return 1;
     }
     sync_rc = ops->sync();
@@ -978,16 +965,14 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
     }
     if (sync_rc != 0 || probe.err != 0 || probe.close_err != 0) {
         ops->kprintf(ATTR_RED, "%s\n",
-                     "REBOOT from the floppy, then:"
-                     " install --revert-settings hd0");
+                     os32_msg(M_REVERT_STEPS));
         return 1;
     }
     if (rc_mark_write(ops, RC_PH_DONE, rc_mark.orig_present,
                       rc_mark.journal_present, rc_mark.size) != 0) {
-        ops->kprintf(ATTR_RED, "%s\n", "recover-state write failed");
+        ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_WRITE_STATE));
         ops->kprintf(ATTR_RED, "%s\n",
-                     "REBOOT from the floppy, then:"
-                     " install --revert-settings hd0");
+                     os32_msg(M_REVERT_STEPS));
         return 1;
     }
     return 0;
@@ -1003,7 +988,7 @@ static int rc_recover(const RecoverOps *ops, const char *drive)
         drop_rc = ops->unlink(rc_path[RC_N_MASTER]);
         if (drop_rc != 0 && drop_rc != OS32_ERR_NOTFOUND) {
             ops->kprintf(ATTR_RED, "%s\n",
-                         "cannot remove settings.db.master.new - inspect and remove manually");
+                         os32_msg(M_REMOVE_MASTER));
             result = 1;
         }
         rc_made[RC_N_MASTER] = 0;
@@ -1017,7 +1002,7 @@ static int rc_recover(const RecoverOps *ops, const char *drive)
 
 static int rc_revert_fail(const RecoverOps *ops, const char *stage)
 {
-    ops->kprintf(ATTR_RED, "revert failed at %s (phase stays reverting)\n",
+    ops->kprintf(ATTR_RED, os32_msg(M_REVERT_FAILED),
                  stage);
     return 1;
 }
@@ -1030,28 +1015,26 @@ static int rc_revert(const RecoverOps *ops, const char *drive)
     if (rc_scan(ops) != 0) return 1;
     /* `.new*` の残骸では止まらない (往復 2 の R2) */
     if (rc_state[RC_N_STATE] != RC_PRESENT) {
-        ops->kprintf(ATTR_RED, "%s\n", "nothing to revert (no recover-state)");
+        ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_NO_STATE));
         return 1;
     }
     if (rc_read_mark_or_stop(ops) != 0) return 1;
 
-    ops->kprintf(ATTR_WHITE,
-                 "current db(+journal) -> settings.db.failed(+.failed-journal),"
-                 " then restore: orig=%s journal=%s\n",
+    inst_print(ops->kprintf, ATTR_WHITE, M_SAVE_CURRENT,
                  rc_mark.orig_present ? "present" : "missing",
                  rc_mark.journal_present ? "present" : "absent");
     rc_show(ops, (const RcDbInfo *)0, 1);
-    ops->kprintf(ATTR_YELLOW, "%s\n", "Revert /hd0/etc/settings.db? [Y/N]");
+    ops->kprintf(ATTR_YELLOW, "%s\n", os32_msg(M_REVERT));
     if (!rc_confirm(ops)) return 0;
 
     /* 0. 前提検査 (往復 3 の B3) */
     if (rc_mark.orig_present && rc_state[RC_N_BAK] != RC_PRESENT) {
-        ops->kprintf(ATTR_RED, "backup missing (%s) - needs manual recovery\n",
+        ops->kprintf(ATTR_RED, os32_msg(M_NO_BACKUP),
                      rc_name[RC_N_BAK]);
         return 1;
     }
     if (rc_mark.journal_present && rc_state[RC_N_BAKJ] != RC_PRESENT) {
-        ops->kprintf(ATTR_RED, "backup missing (%s) - needs manual recovery\n",
+        ops->kprintf(ATTR_RED, os32_msg(M_NO_BACKUP),
                      rc_name[RC_N_BAKJ]);
         return 1;
     }
@@ -1059,14 +1042,14 @@ static int rc_revert(const RecoverOps *ops, const char *drive)
     /* 1. 旧 .failed* を消す (承認済み 1 世代) */
     if (rc_state[RC_N_FAILED] == RC_PRESENT) {
         if (ops->unlink(rc_path[RC_N_FAILED]) != 0) {
-            ops->kprintf(ATTR_RED, "%s\n", "cannot remove old failed copy");
+            ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_OLD_FAILED));
             return 1;
         }
         rc_state[RC_N_FAILED] = RC_ABSENT;
     }
     if (rc_state[RC_N_FAILEDJ] == RC_PRESENT) {
         if (ops->unlink(rc_path[RC_N_FAILEDJ]) != 0) {
-            ops->kprintf(ATTR_RED, "%s\n", "cannot remove old failed copy");
+            ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_OLD_FAILED));
             return 1;
         }
         rc_state[RC_N_FAILEDJ] = RC_ABSENT;
@@ -1075,7 +1058,7 @@ static int rc_revert(const RecoverOps *ops, const char *drive)
     /* 1b. 破壊段より前に phase=reverting (追加往復の 1) */
     if (rc_mark_write(ops, RC_PH_REVERTING, rc_mark.orig_present,
                       rc_mark.journal_present, rc_mark.size) != 0) {
-        ops->kprintf(ATTR_RED, "%s\n", "recover-state write failed");
+        ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_WRITE_STATE));
         return 1;
     }
 
@@ -1083,7 +1066,7 @@ static int rc_revert(const RecoverOps *ops, const char *drive)
     if (rc_state[RC_N_DB] == RC_PRESENT) {
         rc_made[RC_N_FAILED] = 1;
         if (rc_clone(ops, rc_path[RC_N_DB], rc_path[RC_N_FAILED]) != 0) {
-            ops->kprintf(ATTR_RED, "save failed (%s)\n", rc_name[RC_N_FAILED]);
+            ops->kprintf(ATTR_RED, os32_msg(M_SAVE), rc_name[RC_N_FAILED]);
             rc_drop_made(ops);
             return rc_revert_fail(ops, rc_name[RC_N_FAILED]);
         }
@@ -1091,7 +1074,7 @@ static int rc_revert(const RecoverOps *ops, const char *drive)
     if (rc_state[RC_N_JOURNAL] == RC_PRESENT) {
         rc_made[RC_N_FAILEDJ] = 1;
         if (rc_clone(ops, rc_path[RC_N_JOURNAL], rc_path[RC_N_FAILEDJ]) != 0) {
-            ops->kprintf(ATTR_RED, "save failed (%s)\n", rc_name[RC_N_FAILEDJ]);
+            ops->kprintf(ATTR_RED, os32_msg(M_SAVE), rc_name[RC_N_FAILEDJ]);
             rc_drop_made(ops);
             return rc_revert_fail(ops, rc_name[RC_N_FAILEDJ]);
         }
@@ -1102,7 +1085,7 @@ static int rc_revert(const RecoverOps *ops, const char *drive)
     /* 3. 現在の journal を消す (2 で写しがある、旧 DB に新世代を付けない) */
     if (rc_state[RC_N_JOURNAL] == RC_PRESENT) {
         if (ops->unlink(rc_path[RC_N_JOURNAL]) != 0) {
-            ops->kprintf(ATTR_RED, "%s\n", "cannot remove current journal");
+            ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_CURRENT_JOURNAL));
             return rc_revert_fail(ops, rc_name[RC_N_JOURNAL]);
         }
         rc_state[RC_N_JOURNAL] = RC_ABSENT;
@@ -1112,15 +1095,13 @@ static int rc_revert(const RecoverOps *ops, const char *drive)
     if (rc_mark.orig_present) {
         if (rc_clone(ops, rc_path[RC_N_BAK], rc_path[RC_N_DB]) != 0) {
             ops->kprintf(ATTR_RED,
-                         "restore failed at %s - current copy is in"
-                         " settings.db.failed\n", rc_name[RC_N_DB]);
+                         os32_msg(M_RESTORE_AT), rc_name[RC_N_DB]);
             return rc_revert_fail(ops, rc_name[RC_N_DB]);
         }
     } else if (rc_state[RC_N_DB] == RC_PRESENT) {
         if (ops->unlink(rc_path[RC_N_DB]) != 0) {
             ops->kprintf(ATTR_RED,
-                         "restore failed at %s - current copy is in"
-                         " settings.db.failed\n", rc_name[RC_N_DB]);
+                         os32_msg(M_RESTORE_AT), rc_name[RC_N_DB]);
             return rc_revert_fail(ops, rc_name[RC_N_DB]);
         }
         rc_state[RC_N_DB] = RC_ABSENT;
@@ -1132,10 +1113,9 @@ static int rc_revert(const RecoverOps *ops, const char *drive)
              * という、票 §1g-4 が禁じている対の分離そのものになる。両世代の
              * 写し (`.bak-journal` と `.failed-journal`) を残して手動へ。 */
             ops->kprintf(ATTR_RED,
-                         "restore failed at %s - current copy is in"
-                         " settings.db.failed\n", rc_name[RC_N_JOURNAL]);
+                         os32_msg(M_RESTORE_AT), rc_name[RC_N_JOURNAL]);
             ops->kprintf(ATTR_RED,
-                         "%s is still there - restore the pair by hand\n",
+                         os32_msg(M_PAIR),
                          rc_name[RC_N_BAKJ]);
             return rc_revert_fail(ops, rc_name[RC_N_JOURNAL]);
         }
@@ -1150,7 +1130,7 @@ static int rc_revert(const RecoverOps *ops, const char *drive)
     }
     if (rc_mark_write(ops, RC_PH_DONE, rc_mark.orig_present,
                       rc_mark.journal_present, rc_mark.size) != 0) {
-        ops->kprintf(ATTR_RED, "%s\n", "recover-state write failed");
+        ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_WRITE_STATE));
         return rc_revert_fail(ops, rc_name[RC_N_STATE]);
     }
     ops->kprintf(ATTR_GREEN, "reverted: orig=%s, sync=%d\n",

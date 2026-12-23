@@ -134,7 +134,7 @@ LIBASSET_OBJ = $(LIBDIR)/libos32asset.a
 # libos32ecs — ECS ゲームオブジェクト管理
 $(eval $(call DEFINE_LIB,libos32ecs,userland/lib/ecs,,))
 
-$(eval $(call DEFINE_LIB,libos32msg,userland/lib/msg,,))
+$(eval $(call DEFINE_LIB,libos32msg,userland/lib/msg,-ffunction-sections,))
 LIBMSG_OBJ = $(LIBDIR)/libos32msg.a
 
 # libos32cfg — 設定レジストリのクライアント (票 S2-C)。cfg.bin と libos32gui.shlib がリンクする

@@ -5,6 +5,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.messages import message_include
 from tests.support.media import Failure, main, run
 
 def song_players(out):
@@ -21,7 +22,7 @@ def song_players(out):
     end = finish.index("\n}", start) + 2
     (out / "reclaim.inc").write_text(finish[start:end])
     binary = out / "player"
-    run("cc", "-O2", "-ffunction-sections", "-Wno-attributes", "-Wl,--gc-sections",
+    run("cc", message_include(out), "-Itests/support/fixtures/i18n", "-O2", "-ffunction-sections", "-Wno-attributes", "-Wl,--gc-sections",
         "-Wl,--export-dynamic-symbol=rust_eh_personality", "-Wl,--export-dynamic-symbol=synth_panic", "-I.", "-Isdk/include",
         "-Isdk/include/os32", "-Iuserland/lib/snd", "-DMUCOM_PLAYER", "-DMUCOM_COMMAND",
         "-I" + str(out), "-Wl,--wrap=soft_opna_open", "-Wl,--wrap=soft_opna_release",

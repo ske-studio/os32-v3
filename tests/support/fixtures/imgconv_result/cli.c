@@ -54,6 +54,7 @@ static int save(int fd, const void *buf, u32 n)
 static void close_file(int fd) { fclose(file); }
 
 static KernelAPI api = {
+    .sys_isatty = redirected,
     .get_tick = tick, .host_open = request, .host_status = status,
     .host_read = receive, .host_close = finish, .sys_open = create,
     .sys_write = save, .sys_close = close_file,

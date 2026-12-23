@@ -12,6 +12,8 @@
 /*  st_dev の規則は docs/06_filesystem.md §6-1。                             */
 /* ======================================================================== */
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_stat.h"
 #include <stdio.h>
 
 /* VFS の st_dev は (dev_type << 8 | unit) + 1 (sys/fs/vfs.c の vfs_mount_dev_of)。
@@ -45,6 +47,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     int errors = 0;
 
     api = kapi;
+    if (kapi->sys_isatty(1)) os32_msg_bind("app:stat", kapi->mem_alloc, MSG_STAT_BUF_BYTES);
 
     if (argc < 2) {
         printf("Usage: stat PATH...\n");
@@ -111,17 +114,17 @@ static void stat_dev_text(u32 dev, char *out)
 static const char *stat_errstr(int rc)
 {
     switch (rc) {
-    case OS32_ERR_IO:       return "I/O error";
-    case OS32_ERR_NOTFOUND: return "No such file or directory";
-    case OS32_ERR_NOMOUNT:  return "Not mounted";
-    case OS32_ERR_NOSPC:    return "No space left on device";
-    case OS32_ERR_EXIST:    return "File exists";
-    case OS32_ERR_NOTDIR:   return "Not a directory";
-    case OS32_ERR_NOTEMPTY: return "Directory not empty";
-    case OS32_ERR_ISDIR:    return "Is a directory";
-    case OS32_ERR_INVAL:    return "Invalid argument";
-    case OS32_ERR_NOSYS:    return "Not supported";
-    default:                return "Unknown error";
+    case OS32_ERR_IO:       return os32_msg(M_IO);
+    case OS32_ERR_NOTFOUND: return os32_msg(M_MISSING_PATH);
+    case OS32_ERR_NOMOUNT:  return os32_msg(M_UNMOUNTED);
+    case OS32_ERR_NOSPC:    return os32_msg(M_SPACE);
+    case OS32_ERR_EXIST:    return os32_msg(M_EXISTS);
+    case OS32_ERR_NOTDIR:   return os32_msg(M_NOT_DIR);
+    case OS32_ERR_NOTEMPTY: return os32_msg(M_NOT_EMPTY);
+    case OS32_ERR_ISDIR:    return os32_msg(M_IS_DIR);
+    case OS32_ERR_INVAL:    return os32_msg(M_INVALID);
+    case OS32_ERR_NOSYS:    return os32_msg(M_UNSUPPORTED);
+    default:                return os32_msg(M_UNKNOWN);
     }
 }
 

@@ -13,6 +13,8 @@
 /*  設計と実測データ: docs/archive/v21/v86v2/                               */
 /* ======================================================================== */
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_v86.h"
 #include "../lib/snd/sndreset.h"
 #include <string.h>
 #include <stdio.h>
@@ -180,6 +182,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     int rc;
 
     api = kapi;
+    if (api->sys_isatty(1)) os32_msg_bind("app:v86", api->mem_alloc, MSG_V86_BUF_BYTES);
 
     if (argc >= 2 && strcmp(argv[1], "-g") == 0) {
         return do_gcap(argc >= 3 && strcmp(argv[2], "-t") == 0);
@@ -199,10 +202,10 @@ int main(int argc, char **argv, KernelAPI *kapi)
         }
         rc = boot_sound(argv[2], second);
         if (rc < 0) {
-            printf("  could not start (%s rc=%d)\n", boot_stage, rc);
-            printf("    -1 = image not found / attach failed\n");
-            printf("    -2 = no memory for the guest\n");
-            printf("    -3 = could not read the IPL\n");
+            printf("%s (%s rc=%d)\n", os32_msg(M_START), boot_stage, rc);
+            printf(os32_msg(M_ATTACH));
+            printf(os32_msg(M_MEMORY));
+            printf(os32_msg(M_IPL));
             return 1;
         }
         printf("  exit   : %s\n",
@@ -221,7 +224,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
         printf("      v86_kbd_n_push (12 bytes), bios_calls\n");
         printf("    address = module load base + symbol value in build/out/v86/v86.elf\n");
         printf("    These symbols are not in kernel.map.\n");
-        printf("  Exit the guest with CTRL+STOP.\n");
+        printf(os32_msg(M_EXIT_GUEST));
         return 0;
     }
 

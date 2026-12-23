@@ -1,5 +1,7 @@
 /* Shared installer capacity estimates and destination path checks. */
 
+#include "msg_inst.h"
+#include "msg/os32_msg.h"
 #include "inst_disk.h"
 #include "sys/fs/ext2/ext2_layout.h"
 
@@ -94,31 +96,53 @@ int inst_check_path(const char *path)
 const char *inst_reason(int code)
 {
     switch (code) {
-    case INST_E_FOREIGN:     return "hd0 has a partition that OS32 did not create";
-    case INST_E_MULTI:       return "hd0 has two or more partitions";
-    case INST_E_START:       return "the OS32 partition does not start where the installer would put it";
-    case INST_E_BROKEN:      return "the OS32 partition entry is broken";
-    case INST_E_IPL_SIZE:    return "IPL (boot_hdd.bin) is empty or larger than 512 bytes";
-    case INST_E_LOADER_SIZE: return "loader (loader_hdd.bin) is empty or larger than 8192 bytes";
-    case INST_E_KERNEL_SIZE: return "vmkernel.lz4 is empty or exceeds the loader limit";
-    case INST_E_SPACE:       return "the files do not fit in the OS32 area (blocks)";
-    case INST_E_INODES:      return "the files do not fit in the OS32 area (inodes)";
-    case INST_E_LAYOUT:      return "no ext2 layout fits in the OS32 area";
-    case INST_E_ARG:         return "bad argument";
-    case INST_E_PATH:        return "a package path is not absolute or has an empty, '.' or '..' part";
-    case INST_E_DEPTH:       return "a package path is deeper than the VFS allows (32 parts with /hd0)";
-    case INST_E_FILE_SIZE:   return "a file is larger than ext2 can hold here (67,383,296 bytes)";
-    case INST_E_GEOM:        return "the kernel did not return the geometry of hd0 (hdd_geom_info)";
-    default:                 return hdprep_installer_reason(code);
+    case INST_E_FOREIGN:     return os32_msg(M_INST_FOREIGN);
+    case INST_E_MULTI:       return os32_msg(M_INST_MULTIPLE);
+    case INST_E_START:       return os32_msg(M_INST_START);
+    case INST_E_BROKEN:      return os32_msg(M_INST_BROKEN);
+    case INST_E_IPL_SIZE:    return os32_msg(M_INST_IPL);
+    case INST_E_LOADER_SIZE: return os32_msg(M_INST_LOADER);
+    case INST_E_KERNEL_SIZE: return os32_msg(M_INST_KERNEL);
+    case INST_E_SPACE:       return os32_msg(M_INST_BLOCKS);
+    case INST_E_INODES:      return os32_msg(M_INST_INODES);
+    case INST_E_LAYOUT:      return os32_msg(M_INST_LAYOUT);
+    case INST_E_ARG:         return os32_msg(M_INST_ARGUMENT);
+    case INST_E_PATH:        return os32_msg(M_INST_PATH);
+    case INST_E_DEPTH:       return os32_msg(M_INST_DEPTH);
+    case INST_E_FILE_SIZE:   return os32_msg(M_INST_FILE_SIZE);
+    case INST_E_GEOM:        return os32_msg(M_INST_GEOMETRY);
+
+    case HDPREP_E_NO_ATA:        return os32_msg(M_INST_ATA);
+    case HDPREP_E_NO_BIOS:       return os32_msg(M_INST_NO_GEOMETRY);
+    case HDPREP_E_SECLEN:        return os32_msg(M_INST_LENGTH);
+    case HDPREP_E_ADDR:          return os32_msg(M_INST_ADDRESSING);
+    case HDPREP_E_PT_USED:       return os32_msg(M_INST_USED);
+    case HDPREP_E_MBR_SIG:       return os32_msg(M_INST_SIGNATURE);
+    case HDPREP_E_ROOT:          return os32_msg(M_INST_ROOT);
+    case HDPREP_E_TOO_SMALL:     return os32_msg(M_INST_SMALL);
+    case HDPREP_E_CYL:           return os32_msg(M_INST_CYLINDER);
+    case HDPREP_E_STILL_MOUNTED: return os32_msg(M_INST_STILL_MOUNTED);
+    case HDPREP_E_NO_TOTAL:      return os32_msg(M_INST_TOTAL);
+    case HDPREP_E_NO_HDD:        return os32_msg(M_INST_NONE);
+    case HDPREP_E_AMBIGUOUS:     return os32_msg(M_INST_SPECIFY);
+    case HDPREP_E_UNSUPPORTED:   return os32_msg(M_INST_UNSUPPORTED);
+    case HDPREP_E_DENIED:        return os32_msg(M_INST_DENIED);
+    case HDPREP_E_BUSY:          return os32_msg(M_INST_UNAVAILABLE);
+    case HDPREP_E_INVAL:         return os32_msg(M_INST_PARTITION_SIZE);
+    case HDPREP_E_IO:            return os32_msg(M_INST_IO);
+    case HDPREP_OK:              return "ok";
+    case HDPREP_NEED_UMOUNT:     return os32_msg(M_INST_MOUNTED_FIRST);
+    case HDPREP_E_SIZE:          return os32_msg(M_INST_SIZE);
+    default:                 return os32_msg(M_INST_ARGUMENT);
     }
 }
 
 const char *inst_mode_name(int mode)
 {
     switch (mode) {
-    case INST_MODE_EMPTY:        return "empty disk: create the OS32 area";
-    case INST_MODE_RECREATE:     return "re-create the existing OS32 area";
-    case INST_MODE_RECREATE_OLD: return "re-create the existing OS32 area (old table layout)";
+    case INST_MODE_EMPTY:        return os32_msg(M_INST_EMPTY);
+    case INST_MODE_RECREATE:     return os32_msg(M_INST_RECREATE);
+    case INST_MODE_RECREATE_OLD: return os32_msg(M_INST_OLD_TABLE);
     default:                     return "?";
     }
 }

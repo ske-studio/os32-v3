@@ -1557,6 +1557,18 @@ msgid "saved"
 msgstr "保存済み、バイト数 "
 
 msgctxt "app:edit_gui"
+msgid "save_as_button"
+msgstr "別名"
+
+msgctxt "app:edit_gui"
+msgid "save_before_open"
+msgstr "別のファイルを開く前に保存しますか？"
+
+msgctxt "app:edit_gui"
+msgid "confirm_overwrite"
+msgstr "同名のファイルを上書きしますか？"
+
+msgctxt "app:edit_gui"
 msgid "save_as"
 msgstr "保存先 (フルパス)"
 
@@ -1963,3 +1975,1927 @@ msgstr "この装置の画面モードは固定です。"
 msgctxt "app:gshell"
 msgid "screen_missing"
 msgstr "保存したモードを使えず、既定の画面で起動しました。"
+
+#. max-cols: 80
+msgctxt "app:man"
+msgid "pages"
+msgstr "\nマニュアル一覧:\n\n"
+
+#. max-cols: 80
+msgctxt "app:man"
+msgid "search"
+msgstr "\n'%s' を検索します:\n\n"
+
+#. max-cols: 80
+msgctxt "app:man"
+msgid "none"
+msgstr "  一致する項目がありません。\n"
+
+#. max-cols: 80
+msgctxt "app:man"
+msgid "missing"
+msgstr "%s のマニュアルがありません\n"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "missing"
+msgstr "less: %s: ファイルがありません\n"
+
+#. max-cols: 80
+msgctxt "common"
+msgid "pager_end"
+msgstr "(末尾)"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "end_search"
+msgstr "(末尾) [/%s]"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "missing_pattern"
+msgstr " 一致する文字列がありません"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "bottom"
+msgstr "一致する文字列がありません (末尾)"
+
+#. max-cols: 80
+msgctxt "app:less"
+msgid "top"
+msgstr "一致する文字列がありません (先頭)"
+
+#. max-cols: 80
+msgctxt "app:more"
+msgid "missing"
+msgstr "more: %s: ファイルがありません\n"
+
+#. max-cols: 80
+msgctxt "app:more"
+msgid "more"
+msgstr "--続き--"
+
+#. max-cols: 80
+msgctxt "app:more"
+msgid "missing_pattern"
+msgstr "一致する文字列がありません"
+
+#. max-cols: 80
+msgctxt "app:hexdump"
+msgid "missing"
+msgstr "hexdump: %s: ファイルがありません\n"
+
+#. max-cols: 80
+msgctxt "app:hexdump"
+msgid "option"
+msgstr "hexdump: 不明なオプション '%s'\n"
+
+#. max-cols: 80
+msgctxt "app:wc"
+msgid "missing"
+msgstr "wc: %s: ファイルがありません\n"
+
+#. max-cols: 80
+msgctxt "app:grep"
+msgid "missing"
+msgstr "grep: %s: ファイルがありません\n"
+
+#. max-cols: 80
+msgctxt "app:grep"
+msgid "option"
+msgstr "grep: 不明なオプション '-%c'\n"
+
+#. max-cols: 80
+msgctxt "app:diff"
+msgid "missing"
+msgstr "diff: %s: ファイルがありません\n"
+
+#. max-cols: 80
+msgctxt "app:df"
+msgid "unmounted"
+msgstr "df: %s: マウントされていません\n"
+
+#. max-cols: 80
+msgctxt "app:df"
+msgid "missing"
+msgstr "df: %s: ファイルまたはフォルダがありません\n"
+
+#. max-cols: 80
+msgctxt "app:df"
+msgid "error"
+msgstr "エラー"
+
+#. max-cols: 80
+msgctxt "common"
+msgid "missing_path"
+msgstr "ファイルまたはフォルダがありません"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "io"
+msgstr "入出力エラー"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "unmounted"
+msgstr "マウントされていません"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "space"
+msgstr "空き容量がありません"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "exists"
+msgstr "同じ名前のものが既にあります"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "not_dir"
+msgstr "フォルダではありません"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "not_empty"
+msgstr "フォルダが空ではありません"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "is_dir"
+msgstr "フォルダです"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "invalid"
+msgstr "引数が正しくありません"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "unsupported"
+msgstr "対応していません"
+
+#. max-cols: 80
+msgctxt "app:stat"
+msgid "unknown"
+msgstr "不明なエラー"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "open"
+msgstr "開けません"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "read"
+msgstr "読み取りエラー"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "empty"
+msgstr "書庫内の名前が空です"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "ustar"
+msgstr "名前が長すぎて ustar に入りません (最大 99 バイト)"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "depth"
+msgstr "フォルダの階層が深すぎます"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "entries"
+msgstr "項目が多すぎます"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "path"
+msgstr "パスが長すぎます"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "create"
+msgstr "作成できません"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "name"
+msgstr "名前が長すぎます"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "unsafe"
+msgstr "安全でないパスです"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "type"
+msgstr "対応していない種類の項目です"
+
+#. max-cols: 80
+msgctxt "app:tar"
+msgid "write"
+msgstr "書き込みエラー"
+
+#. max-cols: 80
+msgctxt "app:sort"
+msgid "missing"
+msgstr "sort: %s: ファイルがありません\n"
+
+#. max-cols: 80
+msgctxt "app:sort"
+msgid "option"
+msgstr "sort: 不明なオプション '-%c'\n"
+
+#. max-cols: 80
+msgctxt "app:tee"
+msgid "open"
+msgstr "tee: %s を開けません\n"
+
+#. max-cols: 80
+msgctxt "app:tee"
+msgid "stdout"
+msgstr "tee: 標準出力に書き込めません\n"
+
+#. max-cols: 80
+msgctxt "app:tee"
+msgid "write"
+msgstr "tee: %s に書き込めません\n"
+
+#. max-cols: 80
+msgctxt "app:touch"
+msgid "create"
+msgstr "touch: '%s' を作成できません\n"
+
+#. max-cols: 80
+msgctxt "app:tail"
+msgid "missing"
+msgstr "tail: %s: ファイルがありません\n"
+
+#. max-cols: 80
+msgctxt "app:head"
+msgid "missing"
+msgstr "head: %s: ファイルがありません\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "enable"
+msgstr "ime: ひらがなモードを有効にできません。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "enabled"
+msgstr "FEP を有効にしました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "disabled"
+msgstr "FEP を無効にしました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "mode_arg"
+msgstr "エラー: モード (hira|kata) を指定してください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "bad_mode"
+msgstr "エラー: モード '%s' は無効です。'hira' か 'kata' を指定してください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "switch_mode"
+msgstr "ime: モードを切り替えられません。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "mode"
+msgstr "モードを %s に切り替えました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "dict_arg"
+msgstr "エラー: 辞書の大きさ (s|m|l) を指定してください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "bad_dict"
+msgstr "エラー: 辞書 '%s' は無効です。's'、'm'、'l' のいずれかを指定してください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "switched"
+msgstr "辞書を切り替えました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "switch_dict"
+msgstr "エラー: 辞書を切り替えられません (rc=%d)。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "user_arg"
+msgstr "エラー: ユーザー辞書の操作を指定してください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "added"
+msgstr "単語を登録しました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "reading"
+msgstr "ime: 読みはひらがなで 10 文字以内にしてください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "word"
+msgstr "ime: 単語は 1〜31 バイトで指定してください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "unavailable"
+msgstr "ime: ユーザー辞書が使えません。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "write"
+msgstr "ime: ユーザー辞書に書き込めません (rc=%d)。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "list"
+msgstr "エラー: 登録語を一覧にできません (rc=%d)。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "narrow"
+msgstr "(使用頻度順に先頭 64 件を表示。読みで絞るには ime user list <yomi>)\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "yomi"
+msgstr "エラー: 削除する読みを指定してください。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "deleted"
+msgstr "登録語を削除しました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "delete"
+msgstr "エラー: 登録語を削除できません (rc=%d)。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "exported"
+msgstr "ユーザー辞書を %s に書き出しました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "export"
+msgstr "エラー: ユーザー辞書を書き出せません (rc=%d)。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "confirm"
+msgstr "ユーザー辞書を空にしますか？ (y/n): "
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "cleared"
+msgstr "ユーザー辞書を空にしました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "clear"
+msgstr "エラー: ユーザー辞書を空にできません (rc=%d)。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "cancelled"
+msgstr "取り消しました。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "unknown"
+msgstr "エラー: ユーザー辞書の操作 '%s' は不明です。\n"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "no_fep"
+msgstr "FEP が読み込まれていないか、使えません"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "no_dict"
+msgstr "辞書が読み込まれていません"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "no_meta"
+msgstr "辞書情報が記録されていません"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "meta_io"
+msgstr "辞書情報を読み取れないか、形式が正しくありません"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "stale"
+msgstr "辞書との接続が古くなっています"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "busy"
+msgstr "辞書が切り離されているか、使用中です"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "invalid"
+msgstr "辞書情報の問い合わせが無効です"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "query"
+msgstr "辞書情報を取得できません"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "info"
+msgstr "エラー"
+
+#. max-cols: 80
+msgctxt "app:ime"
+msgid "legacy"
+msgstr "%s: 旧形式に未収録\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "write"
+msgstr "hclip: 書き込みエラー\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "unavailable"
+msgstr "hclip: クリップボードを使えません (%u)\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "open"
+msgstr "hclip: %s を開けません\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "read"
+msgstr "hclip: 読み取りエラー\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "size"
+msgstr "hclip: ファイルが大きすぎます (上限 %d)\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "empty"
+msgstr "hclip: ファイルが空のためコピーできません\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "rejected"
+msgstr "hclip: クリップボードへの書き込みを拒否されました (%u)\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "link"
+msgstr "hclip: ホストとの接続が切れています\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "nic"
+msgstr "hclip: ホストに接続できません (NIC なし)\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "timeout"
+msgstr "hclip: ホストの応答が時間切れになりました\n"
+
+#. max-cols: 80
+msgctxt "app:hclip"
+msgid "host"
+msgstr "hclip: ホストエラー\n"
+
+#. max-cols: 80
+msgctxt "app:hdate"
+msgid "link"
+msgstr "hdate: ホストとの接続が切れています\n"
+
+#. max-cols: 80
+msgctxt "app:hdate"
+msgid "nic"
+msgstr "hdate: ホストに接続できません (NIC なし)\n"
+
+#. max-cols: 80
+msgctxt "app:hdate"
+msgid "timeout"
+msgstr "hdate: ホストの応答が時間切れになりました\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "write"
+msgstr "wget: 書き込みエラー\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "url"
+msgstr "wget: URL が長すぎます\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "create"
+msgstr "wget: %s を作成できません\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "link"
+msgstr "wget: ホストとの接続が切れています\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "nic"
+msgstr "wget: ホストに接続できません (NIC なし)\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "timeout"
+msgstr "wget: ホストの応答が時間切れになりました\n"
+
+#. max-cols: 80
+msgctxt "app:wget"
+msgid "host"
+msgstr "wget: ホストエラー\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "open"
+msgstr "lpr: %s を開けません\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "read"
+msgstr "lpr: 読み取りエラー\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "print"
+msgstr "lpr: 印刷できません (%u)\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "link"
+msgstr "lpr: ホストとの接続が切れています\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "nic"
+msgstr "lpr: ホストに接続できません (NIC なし)\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "timeout"
+msgstr "lpr: ホストの応答が時間切れになりました\n"
+
+#. max-cols: 80
+msgctxt "app:lpr"
+msgid "host"
+msgstr "lpr: ホストエラー\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "create"
+msgstr "imgconv: %s を作成できません\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "write"
+msgstr "imgconv: 書き込みエラー\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "link"
+msgstr "imgconv: ホストとの接続が切れています\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "nic"
+msgstr "imgconv: ホストに接続できません (NIC なし)\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "timeout"
+msgstr "imgconv: ホストの応答が時間切れになりました\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "host"
+msgstr "imgconv: ホストエラー\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "long"
+msgstr "imgconv: 入力元の指定が長すぎます\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "missing"
+msgstr "imgconv: 入力元が見つかりません\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "image"
+msgstr "imgconv: 画像ではありません\n"
+
+#. max-cols: 80
+msgctxt "app:imgconv"
+msgid "status"
+msgstr "imgconv: ホストエラー %u\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "cancelled"
+msgstr "imgview: 取り消しました\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "display"
+msgstr "imgview: 表示エラー\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "link"
+msgstr "imgview: ホストとの接続が切れています\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "nic"
+msgstr "imgview: ホストに接続できません (NIC なし)\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "timeout"
+msgstr "imgview: ホストの応答が時間切れになりました\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "host"
+msgstr "imgview: ホストエラー\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "long"
+msgstr "imgview: 入力元の指定が長すぎます\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "missing"
+msgstr "imgview: 入力元が見つかりません\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "image"
+msgstr "imgview: 画像ではありません\n"
+
+#. max-cols: 80
+msgctxt "app:imgview"
+msgid "status"
+msgstr "imgview: ホストエラー %u\n"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "finished"
+msgstr "終了しました"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "cancelled"
+msgstr "取り消しました"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "invalid"
+msgstr "パスまたは画像が無効です"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "missing"
+msgstr "ファイルが見つかりません"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "io"
+msgstr "入出力エラー"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "resources"
+msgstr "資源が足りません"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "unsupported"
+msgstr "表示に対応していません"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "busy"
+msgstr "画面は使用中です"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "retry"
+msgstr "もう一度試してください"
+
+#. max-cols: 80
+msgctxt "app:osriview"
+msgid "playback"
+msgstr "再生できません"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "start"
+msgstr "  起動できません"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "attach"
+msgstr "    -1 = イメージが見つからないか、接続できません\n"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "memory"
+msgstr "    -2 = ゲスト用のメモリが足りません\n"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "ipl"
+msgstr "    -3 = IPL を読み取れません\n"
+
+#. max-cols: 80
+msgctxt "app:v86"
+msgid "exit_guest"
+msgstr "  CTRL+STOP でゲストを終了します。\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "voice"
+msgstr "mucom: FM 音色 @0 は使えません。\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "pcm"
+msgstr "mucom: PCM が見つかりません: "
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "input"
+msgstr "MUC の入力に誤りがあります\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "open"
+msgstr "mucom: %s を開けません\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "no_sound"
+msgstr "mucom: サウンド部品を使えません\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "fault"
+msgstr "mucom: プレーヤーが異常終了しました\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "launch"
+msgstr "mucom: プレーヤーを起動できません\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "save"
+msgstr "mucom: %s を保存できません\n"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "adpcm"
+msgstr "mucom: ハードウェアに ADPCM RAM がありません"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "rhythm"
+msgstr "mucom: リズム音源を使えません"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "driver"
+msgstr "mucom: 対応していないドライバーです"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "table"
+msgstr "mucom: PCM テーブルが無効か、見つかりません"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "sound"
+msgstr "mucom: サウンド部品を使えません"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "opna_rhythm"
+msgstr "mucom: ハードウェアに必要な OPNA リズム機能がありません"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "opna"
+msgstr "mucom: 必要な OPNA ハードウェアを使えません"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "backend"
+msgstr "mucom: 音源に必要な機能がありません"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "play"
+msgstr "mucom: 再生できません"
+
+msgctxt "app:inst"
+msgid "erase_area"
+msgstr "\n警告: インストールすると %s の OS32 領域が消去されます!\n"
+
+msgctxt "app:inst"
+msgid "proceed"
+msgstr "y/Y で続行、n/N・Enter・Esc で中止 [y/N]: "
+
+msgctxt "app:inst"
+msgid "deep"
+msgstr "  [FAIL] %s: フォルダの階層が深すぎます\n"
+
+msgctxt "app:inst"
+msgid "list"
+msgstr "  [FAIL] %1$s の一覧を取得できません (コード %2$d)\n"
+
+msgctxt "app:inst"
+msgid "entries"
+msgstr "  [FAIL] %1$s: 項目数が %2$d を超えています\n"
+
+msgctxt "app:inst"
+msgid "mkdir"
+msgstr "  [FAIL] %s を作成できません\n"
+
+msgctxt "app:inst"
+msgid "copy"
+msgstr "  [FAIL] %1$s -> %2$s (コード %3$d)\n"
+
+msgctxt "app:inst"
+msgid "missing"
+msgstr "エラー: %1$s がありません (stat %2$d)\n"
+
+msgctxt "app:inst"
+msgid "regular"
+msgstr "エラー: %s は通常ファイルではありません\n"
+
+msgctxt "app:inst"
+msgid "empty"
+msgstr "エラー: %s は空です\n"
+
+msgctxt "app:inst"
+msgid "stage_unavailable"
+msgstr "第2段の保守は利用できません。\n"
+
+msgctxt "app:inst"
+msgid "title"
+msgstr "      OS32 HDD インストーラ v5.0\n"
+
+msgctxt "app:inst"
+msgid "memory"
+msgstr "エラー: メモリが足りません\n"
+
+msgctxt "app:inst"
+msgid "floppy"
+msgstr "何も書き込んでいません。必要なファイルの揃った導入 FD を使ってください。\n"
+
+msgctxt "app:inst"
+msgid "cd_media"
+msgstr "導入メディアがありません。CD からの導入には cdinst を使ってください。\n"
+
+msgctxt "app:inst"
+msgid "bad_media"
+msgstr "PowerMac の起動メディアが不正です。何も書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "floppy_list"
+msgstr "エラー: FD の一覧を取得できません。何も書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "aborted"
+msgstr "中止しました。何も書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "prepare"
+msgstr "[1/3] %s の OS32 領域を準備しています...\n"
+
+msgctxt "app:inst"
+msgid "copying"
+msgstr "\n[3/3] HDD にファイルをコピーしています...\n"
+
+msgctxt "app:inst"
+msgid "directories"
+msgstr "  フォルダを作成しています...\n"
+
+msgctxt "app:inst"
+msgid "create"
+msgstr "エラー: %s を作成できません\n"
+
+msgctxt "app:inst"
+msgid "inst_no_dirs"
+msgstr "フォルダを作成できません"
+
+msgctxt "app:inst"
+msgid "copy_size"
+msgstr "  [FAIL] %1$s -> %2$s (コード %3$d、正しいサイズ %4$u バイト)\n"
+
+msgctxt "app:inst"
+msgid "copy_kernel"
+msgstr "vmkernel.lz4 をコピーできません"
+
+msgctxt "app:inst"
+msgid "copy_dir"
+msgstr "  %s/ をコピーしています...\n"
+
+msgctxt "app:inst"
+msgid "copy_count"
+msgstr "  %d 個のファイルをコピーできませんでした。\n"
+
+msgctxt "app:inst"
+msgid "copy_failed"
+msgstr "コピーできなかったファイルがあります"
+
+msgctxt "app:inst"
+msgid "wrong_size"
+msgstr "  %1$s がないか、サイズが違います (正しいサイズ %2$u バイト)\n"
+
+msgctxt "app:inst"
+msgid "no_shell"
+msgstr "シェルをインストールできませんでした"
+
+msgctxt "app:inst"
+msgid "boot_verify"
+msgstr "起動区画の照合に失敗しました"
+
+msgctxt "app:inst"
+msgid "syncing"
+msgstr "  ファイルシステムを同期しています...\n"
+
+msgctxt "app:inst"
+msgid "sync_code"
+msgstr "  同期に失敗しました (コード %d)\n"
+
+msgctxt "app:inst"
+msgid "sync"
+msgstr "同期に失敗しました"
+
+msgctxt "app:inst"
+msgid "complete"
+msgstr " OS32 のインストールが完了しました!\n"
+
+msgctxt "app:inst"
+msgid "reboot"
+msgstr " FD を取り出して再起動してください。\n"
+
+msgctxt "app:inst"
+msgid "incomplete"
+msgstr "\n[FAIL] インストールは完了していません。\n"
+
+msgctxt "app:inst"
+msgid "new_steps"
+msgstr "FD から再起動し、次の順に実行してください。\ninstall --revert-settings hd0\nrm /hd0/etc/settings.db.new\ninstall --recover-settings hd0"
+
+msgctxt "app:inst"
+msgid "drive"
+msgstr "対応していないドライブです"
+
+msgctxt "app:inst"
+msgid "stat"
+msgstr "stat に失敗しました (%s)\n"
+
+msgctxt "app:inst"
+msgid "recover_fd"
+msgstr "recover-settings は導入 FD から実行してください"
+
+msgctxt "app:inst"
+msgid "mount"
+msgstr "%s をマウントできません\n"
+
+msgctxt "app:inst"
+msgid "target"
+msgstr "/hd0 の接続先が hd0 ではありません"
+
+msgctxt "app:inst"
+msgid "inode"
+msgstr "%s に inode がありません。判定できないため手動で復旧してください\n"
+
+msgctxt "app:inst"
+msgid "shared_inode"
+msgstr "%1$s と %2$s が同じ inode です。判定できないため手動で復旧してください\n"
+
+msgctxt "app:inst"
+msgid "state"
+msgstr "recover-state を読めません。手動で復旧してください"
+
+msgctxt "app:inst"
+msgid "db_missing"
+msgstr "settings.db: ありません"
+
+msgctxt "app:inst"
+msgid "journal"
+msgstr "未処理のジャーナルを .bak-journal に保存し、切り替え前に削除します"
+
+msgctxt "app:inst"
+msgid "replace"
+msgstr "%s: 上書きします\n"
+
+msgctxt "app:inst"
+msgid "previous"
+msgstr "前回の復旧が未完了です (phase=%s)。\n先に install --revert-settings hd0 を実行してください\n"
+
+msgctxt "app:inst"
+msgid "stale"
+msgstr "古い %s があります。確認して手動で削除してください\n"
+
+msgctxt "app:inst"
+msgid "stale_master"
+msgstr "古い settings.db.master.new(+journal) があります。確認し手動で削除してください"
+
+msgctxt "app:inst"
+msgid "master_copy"
+msgstr "マスターを読めません。コピーまたはバイト単位の照合に失敗しました"
+
+msgctxt "app:inst"
+msgid "master_close"
+msgstr "マスターを閉じられません (%d)。settings.db.master.new を残しました。\n元のファイルは変更していません。\n"
+
+msgctxt "app:inst"
+msgid "master_steps"
+msgstr "FD から再起動し、次の順に実行してください。\nrm /hd0/etc/settings.db.master.new\ninstall --recover-settings hd0"
+
+msgctxt "app:inst"
+msgid "sqlite"
+msgstr "SQLite が使えず (MINIMAL)、設定を復旧できません。\n/boot/sqlite.mod のある導入 FD で起動して再実行してください\n"
+
+msgctxt "app:inst"
+msgid "master"
+msgstr "マスターを読めません"
+
+msgctxt "app:inst"
+msgid "integrity"
+msgstr "注意: integrity_check は使えません (OMIT)。\nmeta、全行、コピーのバイト単位の一致だけを確認しました"
+
+msgctxt "app:inst"
+msgid "recover"
+msgstr "/hd0/etc/settings.db をマスターで置き換えますか?\nスキーマ %1$d、キー %2$d 個\n現在の DB とジャーナルを settings.db.bak と settings.db.bak-journal に\nコピーします。\nY/y で続行、それ以外で中止 [Y/N]\n"
+
+msgctxt "app:inst"
+msgid "old_backup"
+msgstr "古いバックアップを削除できません"
+
+msgctxt "app:inst"
+msgid "backup"
+msgstr "バックアップに失敗しました (%s)\n"
+
+msgctxt "app:inst"
+msgid "old_state"
+msgstr "古い recover-state を削除できません"
+
+msgctxt "app:inst"
+msgid "write_state"
+msgstr "recover-state を書き込めません"
+
+msgctxt "app:inst"
+msgid "copy_db"
+msgstr "コピーに失敗しました (%s)\n"
+
+msgctxt "app:inst"
+msgid "verify"
+msgstr "照合に失敗しました (%s)\n"
+
+msgctxt "app:inst"
+msgid "verify_close"
+msgstr "照合後に閉じられません (%d)。settings.db.new を残しました。\n元のファイルは変更していません。\n"
+
+msgctxt "app:inst"
+msgid "also_verify"
+msgstr "照合にも失敗しました (%s)\n"
+
+msgctxt "app:inst"
+msgid "hot_journal"
+msgstr "未処理のジャーナルを削除できません"
+
+msgctxt "app:inst"
+msgid "rename"
+msgstr "名前の変更後に stat ができません。手動で復旧してください"
+
+msgctxt "app:inst"
+msgid "both"
+msgstr "settings.db と settings.db.new が両方あります。手動で復旧してください"
+
+msgctxt "app:inst"
+msgid "restore"
+msgstr "復元に失敗しました。再起動後に install --revert-settings hd0 を実行してください"
+
+msgctxt "app:inst"
+msgid "restored"
+msgstr "名前の変更後に settings.db.new だけが残り、settings.db.bak から復元しました。\n何も置き換えていません"
+
+msgctxt "app:inst"
+msgid "revert_steps"
+msgstr "FD から再起動し、install --revert-settings hd0 を実行してください"
+
+msgctxt "app:inst"
+msgid "remove_master"
+msgstr "settings.db.master.new を削除できません。確認して手動で削除してください"
+
+msgctxt "app:inst"
+msgid "revert_failed"
+msgstr "%s で復元に失敗しました (phase は reverting のままです)\n"
+
+msgctxt "app:inst"
+msgid "no_state"
+msgstr "復元するものがありません (recover-state なし)"
+
+msgctxt "app:inst"
+msgid "save_current"
+msgstr "現在の DB とジャーナルを settings.db.failed と settings.db.failed-journal に\n保存し、元に戻します (orig=%1$s journal=%2$s)\n"
+
+msgctxt "app:inst"
+msgid "revert"
+msgstr "/hd0/etc/settings.db を元に戻しますか? Y/y で続行、それ以外で中止 [Y/N]"
+
+msgctxt "app:inst"
+msgid "no_backup"
+msgstr "バックアップがありません (%s)。手動で復旧してください\n"
+
+msgctxt "app:inst"
+msgid "old_failed"
+msgstr "古い失敗時のコピーを削除できません"
+
+msgctxt "app:inst"
+msgid "save"
+msgstr "保存に失敗しました (%s)\n"
+
+msgctxt "app:inst"
+msgid "current_journal"
+msgstr "現在のジャーナルを削除できません"
+
+msgctxt "app:inst"
+msgid "restore_at"
+msgstr "%s で復元に失敗しました。現在のコピーは settings.db.failed にあります\n"
+
+msgctxt "app:inst"
+msgid "pair"
+msgstr "%s が残っています。手動で両方を復元してください\n"
+
+msgctxt "app:inst"
+msgid "cd_title"
+msgstr "      OS32 CD インストーラ v3.0"
+
+msgctxt "app:inst"
+msgid "mount_cd"
+msgstr "CD-ROM をマウントしています... "
+
+msgctxt "app:inst"
+msgid "skipped"
+msgstr "マウント済み、またはスキップしました"
+
+msgctxt "app:inst"
+msgid "check_cd"
+msgstr "CD-ROM を確認しています... "
+
+msgctxt "app:inst"
+msgid "packages"
+msgstr "CD にあるパッケージ:"
+
+msgctxt "app:inst"
+msgid "type"
+msgstr "インストールの種類:"
+
+msgctxt "app:inst"
+msgid "minimal"
+msgstr "  1. 最小構成 (起動 FD と同じ CUI の救済環境とインストーラ)"
+
+msgctxt "app:inst"
+msgid "normal"
+msgstr "  2. 標準 (+ GUI シェル、コマンド、アプリ、マニュアル、フォント、IME、データ)"
+
+msgctxt "app:inst"
+msgid "full"
+msgstr "  3. 全部 (+ テストプログラムとテストデータ)"
+
+msgctxt "app:inst"
+msgid "cancel"
+msgstr "  0. 中止"
+
+msgctxt "app:inst"
+msgid "select"
+msgstr "選択 [0-3]: "
+
+msgctxt "app:inst"
+msgid "cancelled"
+msgstr "インストールを中止しました。"
+
+msgctxt "app:inst"
+msgid "lacks"
+msgstr "エラー: この構成に必要なパッケージが CD にありません。"
+
+msgctxt "app:inst"
+msgid "format"
+msgstr "警告: %s の OS32 領域をフォーマットして OS32 をインストールします。\n"
+
+msgctxt "app:inst"
+msgid "continue"
+msgstr "y/Y で続行、それ以外で中止 [y/N]: "
+
+msgctxt "app:inst"
+msgid "cancelled_clean"
+msgstr "中止しました。何も書き込んでいません。"
+
+msgctxt "app:inst"
+msgid "installing"
+msgstr "=== OS32 をインストールしています ==="
+
+msgctxt "app:inst"
+msgid "creating"
+msgstr "  フォルダを作成しています..."
+
+msgctxt "app:inst"
+msgid "mkdir_code"
+msgstr "\n    mkdir %1$s に失敗しました (rc=%2$d)\n"
+
+msgctxt "app:inst"
+msgid "package_failed"
+msgstr "パッケージのインストールに失敗しました"
+
+msgctxt "app:inst"
+msgid "old_layout"
+msgstr "旧形式の導入 CD のため中止しました。新しい導入 CD を使ってください。\n何も書き込んでいません。"
+
+msgctxt "app:inst"
+msgid "no_boot"
+msgstr "  /cd0/ に BOOT.PKG がありません"
+
+msgctxt "app:inst"
+msgid "no_pkg"
+msgstr "  CD にありません: %s.PKG\n"
+
+msgctxt "app:inst"
+msgid "boot_parse"
+msgstr "  BOOT.PKG を解析できません (rc=%d)\n"
+
+msgctxt "app:inst"
+msgid "compressed"
+msgstr "  BOOT.PKG は LZSS 圧縮しないでください"
+
+msgctxt "app:inst"
+msgid "no_data"
+msgstr "  BOOT.PKG にデータがありません"
+
+msgctxt "app:inst"
+msgid "boot_memory"
+msgstr "  メモリが足りません (BOOT.PKG)"
+
+msgctxt "app:inst"
+msgid "truncated"
+msgstr "  BOOT.PKG が途中で切れています"
+
+msgctxt "app:inst"
+msgid "mismatch"
+msgstr "  BOOT.PKG の表とデータが一致しません"
+
+msgctxt "app:inst"
+msgid "duplicate"
+msgstr "  BOOT.PKG: 空または重複しています: %s\n"
+
+msgctxt "app:inst"
+msgid "lacks_file"
+msgstr "  BOOT.PKG に %s がありません\n"
+
+msgctxt "app:inst"
+msgid "boot_plan"
+msgstr "BOOT.PKG の起動イメージと計画を検証できません"
+
+msgctxt "app:inst"
+msgid "total"
+msgstr "  %1$s: ファイルの合計は %2$u バイト、ヘッダの値は %3$u です\n"
+
+msgctxt "app:inst"
+msgid "stored"
+msgstr "  %1$s: 格納サイズ %2$u != %3$u\n"
+
+msgctxt "app:inst"
+msgid "file_size"
+msgstr "  %1$s: 実際は %2$u バイト、表では %3$u です。\n  メディアの途中で切れていませんか?\n"
+
+msgctxt "app:inst"
+msgid "parse"
+msgstr "  %1$s: 解析できません (rc=%2$d)\n"
+
+msgctxt "app:inst"
+msgid "pkg_path"
+msgstr "  %1$s: パスが長すぎます: %2$s\n"
+
+msgctxt "app:inst"
+msgid "entry"
+msgstr "  %1$s: 不明な項目の種類 %2$u: %3$s\n"
+
+msgctxt "app:inst"
+msgid "required"
+msgstr "  パッケージに %s がないか、空です\n"
+
+msgctxt "app:inst"
+msgid "install_pkg"
+msgstr "\n  %s をインストールしています..."
+
+msgctxt "app:inst"
+msgid "parse_error"
+msgstr " 解析エラー"
+
+msgctxt "app:inst"
+msgid "path"
+msgstr " パスが長すぎます: %s\n"
+
+msgctxt "app:inst"
+msgid "unknown"
+msgstr " 不明な項目の種類: %s\n"
+
+msgctxt "app:inst"
+msgid "extract"
+msgstr " 展開エラー (rc=%d)"
+
+msgctxt "app:inst"
+msgid "failed"
+msgstr "\n%1$s のインストールに失敗しました (rc=%2$d)!\n"
+
+msgctxt "app:inst"
+msgid "cd_aborted"
+msgstr "インストールを中止しました。HDD は未完成です。"
+
+msgctxt "app:inst"
+msgid "missing_cd"
+msgstr "\nCD に %s.PKG がありません!\n"
+
+msgctxt "app:inst"
+msgid "size"
+msgstr "\n  %1$s がないか、サイズが違います (正しいサイズ %2$u バイト)\n"
+
+msgctxt "app:inst"
+msgid "cd_syncing"
+msgstr "\n  ファイルシステムを同期しています..."
+
+msgctxt "app:inst"
+msgid "failed_rc"
+msgstr " 失敗 (rc=%d)\n"
+
+msgctxt "app:inst"
+msgid "cd_complete"
+msgstr "=== インストールが完了しました ==="
+
+msgctxt "app:inst"
+msgid "cd_reboot"
+msgstr "導入メディアを取り出し、HDD から再起動してください。"
+
+msgctxt "app:inst"
+msgid "check"
+msgstr "パッケージと hd0 を確認しています (まだ書き込んでいません)..."
+
+msgctxt "app:inst"
+msgid "boot_invalid"
+msgstr "エラー: BOOT.PKG を使えません。何も書き込んでいません。"
+
+msgctxt "app:inst"
+msgid "invalid"
+msgstr "エラー: パッケージを使えません。何も書き込んでいません。"
+
+msgctxt "app:inst"
+msgid "inst_other_mount"
+msgstr "中止: hd0 が /hd0 以外にマウントされています (%d か所)。\n先にアンマウントしてください。何も書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "inst_erase_all"
+msgstr "%1$s  他のシステムの区画を含め、%2$s の内容がすべて失われます。\n  消去するには大文字で ERASE と入力して Enter を押してください。\n  それ以外の入力では %3$s を変更しません。\n"
+
+msgctxt "app:inst"
+msgid "inst_erase_prompt"
+msgstr "%s の区画表を消去しますか? 消去するには ERASE と入力: "
+
+msgctxt "app:inst"
+msgid "inst_not_erased"
+msgstr "消去を中止しました。何も書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "inst_format_ext2"
+msgstr "  ext2 でフォーマットしています (LBA %1$u、%2$u セクタ)...\n"
+
+msgctxt "app:inst"
+msgid "inst_format_fail"
+msgstr "ext2_format_at に失敗しました (区画表は未書き込み)"
+
+msgctxt "app:inst"
+msgid "inst_mount_fail"
+msgstr "新しい区画表で /hd0 をマウントできません"
+
+msgctxt "app:inst"
+msgid "inst_mounted"
+msgstr "  /hd0 をマウントしました。\n"
+
+msgctxt "app:inst"
+msgid "inst_foreign"
+msgstr "hd0 に OS32 が作成していない区画があります"
+
+msgctxt "app:inst"
+msgid "inst_multiple"
+msgstr "hd0 に区画が2つ以上あります"
+
+msgctxt "app:inst"
+msgid "inst_start"
+msgstr "OS32 区画の開始位置が導入予定の位置と違います"
+
+msgctxt "app:inst"
+msgid "inst_broken"
+msgstr "OS32 の区画情報が壊れています"
+
+msgctxt "app:inst"
+msgid "inst_ipl"
+msgstr "IPL (boot_hdd.bin) が空か 512 バイトを超えています"
+
+msgctxt "app:inst"
+msgid "inst_loader"
+msgstr "ローダー (loader_hdd.bin) が空か 8192 バイトを超えています"
+
+msgctxt "app:inst"
+msgid "inst_kernel"
+msgstr "vmkernel.lz4 が空かローダーの上限を超えています"
+
+msgctxt "app:inst"
+msgid "inst_blocks"
+msgstr "OS32 領域のブロックが足りません"
+
+msgctxt "app:inst"
+msgid "inst_inodes"
+msgstr "OS32 領域の inode が足りません"
+
+msgctxt "app:inst"
+msgid "inst_layout"
+msgstr "OS32 領域に ext2 を配置できません"
+
+msgctxt "app:inst"
+msgid "inst_argument"
+msgstr "引数が不正です"
+
+msgctxt "app:inst"
+msgid "inst_path"
+msgstr "パッケージのパスが絶対パスでないか、空の要素、'.'、'..' を含みます"
+
+msgctxt "app:inst"
+msgid "inst_depth"
+msgstr "パッケージのパスが VFS の上限 (/hd0 を含め32階層) を超えています"
+
+msgctxt "app:inst"
+msgid "inst_file_size"
+msgstr "ext2 のファイルサイズ上限 (67,383,296 バイト) を超えています"
+
+msgctxt "app:inst"
+msgid "inst_geometry"
+msgstr "カーネルが hd0 のジオメトリを返しませんでした (hdd_geom_info)"
+
+msgctxt "app:inst"
+msgid "inst_empty"
+msgstr "空のディスクに OS32 領域を作成"
+
+msgctxt "app:inst"
+msgid "inst_recreate"
+msgstr "既存の OS32 領域を再作成"
+
+msgctxt "app:inst"
+msgid "inst_old_table"
+msgstr "既存の OS32 領域を再作成 (旧形式の区画表)"
+
+msgctxt "app:inst"
+msgid "inst_ide"
+msgstr "IDE コントローラを初期化しています...\n"
+
+msgctxt "app:inst"
+msgid "inst_no_master"
+msgstr "エラー: IDE マスタードライブ (hd0) が見つかりません。\n"
+
+msgctxt "app:inst"
+msgid "inst_identify"
+msgstr "エラー: ドライブを識別できません。\n"
+
+msgctxt "app:inst"
+msgid "inst_target"
+msgstr "対象ドライブ: %s\n"
+
+msgctxt "app:inst"
+msgid "inst_erased"
+msgstr "  hd0 の区画表を消去しました (LBA 0 と 1 はゼロ)。\n  再実行すると hd0 を空のディスクとしてインストールします。\n"
+
+msgctxt "app:inst"
+msgid "inst_refused"
+msgstr "中止: %1$s\n(コード %2$d)\n何も書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "inst_foreign_hint"
+msgstr "  hd0 には他のシステムの区画または起動コードがあります。\n  OS32 は共存できません。このディスクに導入するには区画表全体の消去が\n  必要です (下の確認に続いて消去するかを尋ねます)。\n"
+
+msgctxt "app:inst"
+msgid "inst_repair"
+msgstr "  インストーラはこの区画表を修復できません。OS32 の外で消去または\n  再作成できます。NP21/W では停止後にホストで NHD を再作成してください\n  (make nhd-init = tools/nhd_deploy.py init)。実機では別のツールを使います。\n"
+
+msgctxt "app:inst"
+msgid "inst_incomplete"
+msgstr "未完了: %1$s (rc=%2$d)\n"
+
+msgctxt "app:inst"
+msgid "inst_retry"
+msgstr "  hd0 は OS32 用として使えない状態です。再起動してインストーラを\n  再実行してください (OS32 領域を作り直します)。\n"
+
+msgctxt "app:inst"
+msgid "inst_bios"
+msgstr "BIOS ジオメトリを取得できません。HDD には書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "inst_bad_ipl"
+msgstr "hd0 の IPL が不正です。HDD には書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "inst_mismatch"
+msgstr "IPL と BIOS のジオメトリが違います (%1$u/%2$u と %3$u/%4$u)。\nHDD には書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "inst_foreground"
+msgstr "前景で実行し、hd0 のルートをマウントしてください。安全な LBA 範囲が必要です。\n"
+
+msgctxt "app:inst"
+msgid "inst_rescue"
+msgstr "救済 FD の前景で実行してください。OS32 の hd0 が必要です。\n"
+
+msgctxt "app:inst"
+msgid "inst_read_stage"
+msgstr "現在の第2段を読み取れません。\n"
+
+msgctxt "app:inst"
+msgid "inst_image"
+msgstr "第2段のイメージが不正です。\n"
+
+msgctxt "app:inst"
+msgid "inst_preview"
+msgstr "事前確認のみです。何も書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "inst_identity"
+msgstr "CRC32 またはドライブの識別情報が一致しません。\n"
+
+msgctxt "app:inst"
+msgid "inst_backup"
+msgstr "外部の /host へのバックアップまたは識別情報の確認に失敗しました。\n"
+
+msgctxt "app:inst"
+msgid "inst_invalid_loader"
+msgstr "%s が不正です。HDD には書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "inst_undo"
+msgstr "新しい CRC32=%08x。元に戻すには install --stage2 hd0 restore\n"
+
+msgctxt "app:inst"
+msgid "inst_stage_prompt"
+msgstr "hd0 の LBA 2..17 を%sしますか? y/Y で実行、それ以外で中止 [y/N] "
+
+msgctxt "app:inst"
+msgid "inst_cancel"
+msgstr "中止しました。HDD には書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "inst_ata_id"
+msgstr "ATA IDENTIFY に失敗しました。\n"
+
+msgctxt "app:inst"
+msgid "inst_ata_flush"
+msgstr "ATA のフラッシュに失敗しました。\n"
+
+msgctxt "app:inst"
+msgid "inst_keep_backup"
+msgstr "未完了です。HDD には書き込んでいません。復元用バックアップを保管してください。\n"
+
+msgctxt "app:inst"
+msgid "inst_no_write"
+msgstr "HDD には書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "inst_recheck"
+msgstr "未完了です。バックアップを保管してください。--confirm なしの write FILE で\nCRC32 を再確認し、次のコマンドまたは救済 FD を使ってください。\ninstall --stage2 hd0 restore --confirm <current CRC32> <serial> <sectors>\n"
+
+msgctxt "app:inst"
+msgid "inst_keep_fd"
+msgstr "未完了。救済 FD とバックアップを保管し、--stage2 hd0 restore を使ってください。\n"
+
+msgctxt "app:inst"
+msgid "inst_no_erase"
+msgstr "  消去もフォーマットもしていません。ただし通常の umount と同様、\n  解除時に hd0 のファイルシステムのデータが書き出された可能性があります。\n"
+
+msgctxt "app:inst"
+msgid "inst_changed"
+msgstr "中止: /hd0 の接続先が hd0 から変わりました。何も書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "inst_umount"
+msgstr "中止: umount /hd0 に失敗しました (rc=%d)。\n"
+
+msgctxt "app:inst"
+msgid "inst_range"
+msgstr "       %1$u ヘッド x %2$u セクタでは範囲が不正です (%3$d)\n"
+
+msgctxt "app:inst"
+msgid "inst_erase_fail"
+msgstr "未完了: hd0 の LBA 0 と 1 の消去に失敗しました (rc=%d)\n"
+
+msgctxt "app:inst"
+msgid "inst_partial"
+msgstr "  hd0 の区画表が一部消えている可能性があります。\n  再実行して y と答え、もう一度 ERASE と入力してください。\n"
+
+msgctxt "app:inst"
+msgid "inst_zero"
+msgstr "  hd0 の LBA 0 と 1 を消去し、全てゼロと確認しました。hd0 は空のディスクです。\n"
+
+msgctxt "app:inst"
+msgid "inst_authorize_cui"
+msgstr "ディスクへの書き込みが許可されていません。何も書き込んでいません。\nCUI の前景で /sbin の install または cdinst として起動してください。\n"
+
+msgctxt "app:inst"
+msgid "inst_read_table"
+msgstr "中止: hd0 の LBA 0/1 を読み取れません (rc=%d)。何も書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "inst_unusable"
+msgstr "hd0 はこのままでは使えません。\n%1$s (コード %2$d)\n"
+
+msgctxt "app:inst"
+msgid "inst_contents"
+msgstr "hd0 の現在の内容:\n"
+
+msgctxt "app:inst"
+msgid "inst_erase_hint"
+msgstr "  hd0 の区画表全体 (LBA 0 と 1) を消去し、空のディスクとして導入できます。\n  下の確認で y と答え、続いて ERASE と入力しない限り消去しません。\n"
+
+msgctxt "app:inst"
+msgid "inst_erase_first"
+msgstr "  最初に hd0 の区画表全体 (LBA 0 と 1) を消去します。\n"
+
+msgctxt "app:inst"
+msgid "inst_drive"
+msgstr "対象: hd0 (IDE ドライブ 0 = BIOS DA 80h)、%s\n"
+
+msgctxt "app:inst"
+msgid "inst_writes"
+msgstr "  書き込み先: 領域内の ext2、区画表 (LBA 1)、ローダー (LBA 2..17)、IPL (LBA 0)\n"
+
+msgctxt "app:inst"
+msgid "inst_foreign_disk"
+msgstr "  hd0 に他のシステムの区画か OS32 が使えない区画表があります。\n  (%1$s、コード %2$d)\n"
+
+msgctxt "app:inst"
+msgid "inst_erase_after"
+msgstr "  y の後に ERASE と入力すると区画表 (LBA 0 と 1) を消去し、\n  hd0 を空のディスクとして導入します。hd0 の内容はすべて失われます。\n  ERASE 以外では何も書き込みません。\n"
+
+msgctxt "app:inst"
+msgid "inst_lose"
+msgstr "  既存の OS32 領域 (一時保存先 /hd0) を作り直します。\n  この領域の全ファイルが失われます。\n"
+
+msgctxt "app:inst"
+msgid "inst_unmount"
+msgstr "  hd0 は /hd0 にマウントされています。先にアンマウントします。\n"
+
+msgctxt "app:inst"
+msgid "inst_refuse"
+msgstr "中止: %1$s\n(コード %2$d)\n"
+
+msgctxt "app:inst"
+msgid "inst_partition"
+msgstr "区画情報を作成できません"
+
+msgctxt "app:inst"
+msgid "inst_table"
+msgstr "区画表の書き込みまたは読み戻しに失敗しました"
+
+msgctxt "app:inst"
+msgid "inst_clear"
+msgstr "  次回 hd0 の区画表が使えない場合は y と答え、指示に従って ERASE と入力し、\n  消去してください (ゲストでは修復できません)。または次の方法があります。\n"
+
+msgctxt "app:inst"
+msgid "inst_verified"
+msgstr "  区画表を書き込み、照合しました。\n"
+
+msgctxt "app:inst"
+msgid "inst_files"
+msgstr "起動ファイルが確認時と違います"
+
+msgctxt "app:inst"
+msgid "inst_write_loader"
+msgstr "ローダーの書き込みまたは読み戻しに失敗しました"
+
+msgctxt "app:inst"
+msgid "inst_write_ipl"
+msgstr "IPL の書き込みまたは読み戻しに失敗しました"
+
+msgctxt "app:inst"
+msgid "inst_sectors"
+msgstr "\n[2/3] ブートセクタを書き込んでいます...\n"
+
+msgctxt "app:inst"
+msgid "inst_read_ipl"
+msgstr "/sys/boot_hdd.bin を読み取れません"
+
+msgctxt "app:inst"
+msgid "inst_read_loader"
+msgstr "/sys/loader_h.bin を読み取れません"
+
+msgctxt "common"
+msgid "inst_new_apm"
+msgstr "IDE %d: APM を新規作成し、DDR と項目 1-3 を書き込みます。\n"
+
+msgctxt "app:inst"
+msgid "inst_reservation"
+msgstr "install: 未完了: 予約終了 (%d)\n"
+
+msgctxt "app:inst"
+msgid "inst_busy"
+msgstr "導入先ディスクは使用中です"
+
+msgctxt "app:inst"
+msgid "inst_read_disk"
+msgstr "導入先ディスクを識別または読み取りできません"
+
+msgctxt "app:inst"
+msgid "inst_already_mounted"
+msgstr "導入先ディスクはマウントされています"
+
+msgctxt "app:inst"
+msgid "inst_many"
+msgstr "HDD が複数見つかりました"
+
+msgctxt "app:inst"
+msgid "inst_none"
+msgstr "HDD が見つかりません"
+
+msgctxt "app:inst"
+msgid "inst_authorize"
+msgstr "ディスクへの書き込みが許可されていません。何も書き込んでいません。\n"
+
+msgctxt "app:inst"
+msgid "inst_overwrite"
+msgstr "  区画表 (LBA 0-3) を置き換え、上記の Apple_HFS 区画と\n  ルート区画を上書きします。\n"
+
+msgctxt "app:inst"
+msgid "inst_replace"
+msgstr "IDE %1$d: %2$u セクタのディスクの区画表を置き換えます。\n"
+
+msgctxt "app:inst"
+msgid "inst_hfs"
+msgstr "  Apple_HFS 起動区画全体を上書きします。\n"
+
+msgctxt "app:inst"
+msgid "inst_pm_incomplete"
+msgstr "install: 未完了: %1$s (%2$d)\n"
+
+msgctxt "app:inst"
+msgid "inst_reserve_fail"
+msgstr "中止: 導入先ディスクを予約できません (コード %d)。\n"
+
+msgctxt "app:inst"
+msgid "inst_reserve"
+msgstr "導入先ディスクを予約できません"
+
+msgctxt "app:inst"
+msgid "inst_apm"
+msgstr "APM の読み戻し"
+
+msgctxt "app:inst"
+msgid "inst_invalid"
+msgstr "起動イメージまたは計画記述子が不正か、カーネルが空です"
+
+msgctxt "app:inst"
+msgid "inst_specify"
+msgstr "HDD が複数あります。ドライブを指定してください"
+
+msgctxt "app:inst"
+msgid "inst_unsupported"
+msgstr "対応していないドライブです"
+
+msgctxt "app:inst"
+msgid "inst_denied"
+msgstr "ディスクへの書き込みが許可されていません (-1)"
+
+msgctxt "app:inst"
+msgid "inst_unavailable"
+msgstr "装置が使用中か予約できません (-17)"
+
+msgctxt "app:inst"
+msgid "inst_partition_size"
+msgstr "区画または長さが不正です"
+
+msgctxt "app:inst"
+msgid "inst_io"
+msgstr "入出力エラー (-1)"
+
+msgctxt "app:inst"
+msgid "inst_mounted_first"
+msgstr "hd0 はマウント済みです (先にアンマウントします)"
+
+msgctxt "app:inst"
+msgid "inst_size"
+msgstr "サイズは 8..256 (MiB) で指定してください"
+
+msgctxt "app:inst"
+msgid "inst_ata"
+msgstr "hd0 が IDENTIFY に応答しません"
+
+msgctxt "app:inst"
+msgid "inst_no_geometry"
+msgstr "DA 80h の BIOS ジオメトリ (INT 1Bh AH=84h) がありません"
+
+msgctxt "app:inst"
+msgid "inst_length"
+msgstr "BIOS セクタ長 (BX) が 512 ではありません"
+
+msgctxt "app:inst"
+msgid "inst_addressing"
+msgstr "このドライブには LBA も現在の CHS 変換もありません"
+
+msgctxt "app:inst"
+msgid "inst_used"
+msgstr "LBA 1 に区画情報があります (空のディスクではありません)"
+
+msgctxt "app:inst"
+msgid "inst_signature"
+msgstr "LBA 0 が 55AA で終わっています (空のディスクではありません)"
+
+msgctxt "app:inst"
+msgid "inst_root"
+msgstr "hd0 はルートファイルシステムです"
+
+msgctxt "app:inst"
+msgid "inst_small"
+msgstr "ディスクが小さく領域を作成できません"
+
+msgctxt "app:inst"
+msgid "inst_cylinder"
+msgstr "終了シリンダが 16 ビットに収まりません"
+
+msgctxt "app:inst"
+msgid "inst_still_mounted"
+msgstr "umount 後も hd0 がマウントされています"
+
+msgctxt "app:inst"
+msgid "inst_total"
+msgstr "IDENTIFY が総セクタ数を返しません"
+
+msgctxt "app:inst"
+msgid "inst_update"
+msgstr "更新"
+
+msgctxt "app:inst"
+msgid "inst_restore"
+msgstr "復元"
+
+msgctxt "common"
+msgid "inst_root_entry"
+msgstr "\n  #3 Apple_UNIX_SVR2"
+
+msgctxt "common"
+msgid "inst_root_loss"
+msgstr "\n  ルートのデータは消去されます。"
+
+msgctxt "common"
+msgid "inst_apple_free"
+msgstr "Apple_Free 項目"
+
+msgctxt "common"
+msgid "inst_replace_with"
+msgstr "の置換先:"

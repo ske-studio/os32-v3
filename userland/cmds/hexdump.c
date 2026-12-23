@@ -6,6 +6,8 @@
 /*  stdin からも読み取り可能 (パイプ対応)                                      */
 /* ======================================================================== */
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_hexdump.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -61,6 +63,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     const char *filepath = NULL;
 
     api = kapi;
+    if (kapi->sys_isatty(1)) os32_msg_bind("app:hexdump", kapi->mem_alloc, MSG_HEXDUMP_BUF_BYTES);
 
     /* オプション解析 */
     for (i = 1; i < argc; i++) {
@@ -78,7 +81,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
                     }
                 }
             } else {
-                printf("hexdump: unknown option '%s'\n", argv[i]);
+                printf(os32_msg(M_OPTION), argv[i]);
                 return 1;
             }
         } else {
@@ -89,7 +92,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     if (filepath) {
         fd = api->sys_open(filepath, KAPI_O_RDONLY);
         if (fd < 0) {
-            printf("hexdump: %s: No such file\n", filepath);
+            printf(os32_msg(M_MISSING), filepath);
             return 1;
         }
     } else {

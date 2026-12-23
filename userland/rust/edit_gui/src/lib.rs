@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! ┌ Edit ───────────────────────────────────────────────┐
-//! │ [Open] [Save] [Copy] [Paste] [Print] [Quit]         │  ボタン列 (メニューの代わり)
+//! │ [Open] [Save] [Save as] [Copy] [Paste] [Print] [Quit]│  ボタン列 (メニューの代わり)
 //! │ ┌─────────────────────────────────────────────────┐ │
 //! │ │ WK_TEXTAREA — **見えている行だけ**が入っている    │ │
 //! │ └─────────────────────────────────────────────────┘ │
@@ -51,7 +51,8 @@ pub mod doc;
 
 use doc::{Doc, VRow};
 use libos32gui::gapi::proto::{
-    GUI_MODAL_OK, GUI_MODAL_RESULT_NO, GUI_MODAL_RESULT_OK, GUI_MODAL_YES_NO_CANCEL,
+    GUI_MODAL_OK, GUI_MODAL_RESULT_NO, GUI_MODAL_RESULT_OK, GUI_MODAL_YES_NO,
+    GUI_MODAL_YES_NO_CANCEL, OS32_ERR_INVAL, OS32_ERR_NOTFOUND,
 };
 use libos32gui::gapi::types::Rect;
 use libos32gui::widget::{
@@ -90,6 +91,9 @@ const ROOT_GAP: i16 = 4;
 const BAR_H: i16 = 20;
 /// ボタン 1 個の幅。
 const BTN_W: i16 = 60;
+const SAVE_AS_W: i16 = 72;
+/// 左右の枠 (各 2px)、余白、ボタン 7 個とその間隔。
+const MIN_W: i16 = 4 + ROOT_PAD * 2 + BTN_W * 6 + SAVE_AS_W + ROOT_GAP * 6;
 /// 状態行の高さ。
 const STATUS_H: i16 = 18;
 
@@ -114,6 +118,7 @@ const PEND_SAVE_AS: u8 = 2;
 const PEND_CONFIRM: u8 = 3;
 /// 見せるだけ (結果は捨てる)。
 const PEND_MESSAGE: u8 = 4;
+const PEND_OVERWRITE: u8 = 5;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AfterSave {
@@ -149,6 +154,7 @@ struct Editor {
     status: WidgetId,
     b_open: WidgetId,
     b_save: WidgetId,
+    b_save_as: WidgetId,
     b_copy: WidgetId,
     b_paste: WidgetId,
     b_print: WidgetId,
@@ -159,6 +165,7 @@ struct Editor {
     /// 開いているファイル (NUL 終端)。空 = 名前なし。
     path: [u8; PATH_CAP],
     path_len: usize,
+    overwrite: ([u8; PATH_CAP], usize),
 
     pending: u8,
     dialog: u16,
@@ -171,7 +178,8 @@ struct Editor {
 
 impl Editor {
     fn build() -> libos32gui::GuiResult<Editor> {
-        let spec = WindowSpec::new(tr(m::EDIT), Rect::new(WIN_X, WIN_Y, WIN_W, WIN_H));
+        let spec = WindowSpec::new(tr(m::EDIT), Rect::new(WIN_X, WIN_Y, WIN_W, WIN_H))
+            .min_size(MIN_W, 0);
         let win = Window::create(&spec)?;
 
         let root = widget::column(ROOT_PAD, ROOT_GAP)?;
@@ -180,12 +188,14 @@ impl Editor {
 
         let b_open = widget::button(tr(m::OPEN))?;
         let b_save = widget::button(tr(m::SAVE))?;
+        let b_save_as = widget::button(tr(m::SAVE_AS_BUTTON))?;
         let b_copy = widget::button(tr(m::COPY))?;
         let b_paste = widget::button(tr(m::PASTE))?;
         let b_print = widget::button(tr(m::PRINT))?;
         let b_quit = widget::button(tr(m::QUIT))?;
         widget::add(bar, b_open, SizeSpec::Fixed(BTN_W))?;
         widget::add(bar, b_save, SizeSpec::Fixed(BTN_W))?;
+        widget::add(bar, b_save_as, SizeSpec::Fixed(SAVE_AS_W))?;
         widget::add(bar, b_copy, SizeSpec::Fixed(BTN_W))?;
         widget::add(bar, b_paste, SizeSpec::Fixed(BTN_W))?;
         widget::add(bar, b_print, SizeSpec::Fixed(BTN_W))?;
@@ -206,6 +216,7 @@ impl Editor {
             status,
             b_open,
             b_save,
+            b_save_as,
             b_copy,
             b_paste,
             b_print,
@@ -213,6 +224,7 @@ impl Editor {
             top: 0,
             path: [0; PATH_CAP],
             path_len: 0,
+            overwrite: ([0; PATH_CAP], 0),
             pending: PEND_NONE,
             dialog: 0,
             after_save: AfterSave::None,
@@ -433,15 +445,20 @@ impl Editor {
         self.save_path(self.path, self.path_len);
     }
 
+    /// 状態行に番号を出してから、保存できなかった事を知らせる。
+    fn save_failed(&mut self, code: i32) {
+        let mut num = [0u8; 12];
+        let n = fmt_i32(code, &mut num);
+        self.set_status(tr(m::SAVE_FAILED), &num[..n]);
+        self.message(tr(m::SAVE_ERROR));
+    }
+
     fn save_path(&mut self, path: [u8; PATH_CAP], plen: usize) {
         let next = self.after_save;
         self.after_save = AfterSave::None;
         let r = doc::save_file(doc(), &path);
         if r < 0 {
-            let mut num = [0u8; 12];
-            let n = fmt_i32(r, &mut num);
-            self.set_status(tr(m::SAVE_FAILED), &num[..n]);
-            self.message(tr(m::SAVE_ERROR));
+            self.save_failed(r);
             return;
         }
         self.path = path;
@@ -467,6 +484,40 @@ impl Editor {
         }
     }
 
+    fn save_as(&mut self, name: &[u8]) {
+        let (path, plen) = Self::make_path(name);
+        // 長い名前を切り詰めて別のファイルに書かない。
+        if plen != name.len() {
+            self.after_save = AfterSave::None;
+            self.save_failed(OS32_ERR_INVAL);
+            return;
+        }
+        if name == &self.path[..self.path_len] {
+            self.save_path(path, plen);
+            return;
+        }
+        // OS32_Stat (32 バイト)。存在の有無だけを使う。
+        let mut stat = [0u32; 8];
+        match unsafe { (os32api::api().sys_stat)(path.as_ptr(), stat.as_mut_ptr().cast()) } {
+            OS32_ERR_NOTFOUND => self.save_path(path, plen),
+            0 => {
+                if let Ok(id) = modal::modal_open(
+                    self.win_id(), GUI_MODAL_YES_NO, tr(m::CONFIRM_OVERWRITE),
+                ) {
+                    self.overwrite = (path, plen);
+                    self.pending = PEND_OVERWRITE;
+                    self.dialog = id;
+                } else {
+                    self.after_save = AfterSave::None;
+                }
+            }
+            rc => {
+                self.after_save = AfterSave::None;
+                self.save_failed(rc);
+            }
+        }
+    }
+
     fn ask_open(&mut self) {
         if let Ok(id) = modal::file_open(self.win_id(), tr(m::OPEN_FILE)) {
             self.pending = PEND_OPEN;
@@ -478,7 +529,7 @@ impl Editor {
         if let Ok(id) = modal::modal_open(
             self.win_id(),
             GUI_MODAL_YES_NO_CANCEL,
-            tr(m::SAVE_CHANGES),
+            tr(if next == AfterSave::Open { m::SAVE_BEFORE_OPEN } else { m::SAVE_CHANGES }),
         ) {
             self.after_save = next;
             self.pending = PEND_CONFIRM;
@@ -676,6 +727,8 @@ impl App for Editor {
             }
         } else if w == self.b_save {
             self.save_now();
+        } else if w == self.b_save_as {
+            self.ask_save_as();
         } else if w == self.b_copy {
             self.clip_copy();
         } else if w == self.b_paste {
@@ -760,8 +813,14 @@ impl App for Editor {
             }
             PEND_SAVE_AS => {
                 if r.result == GUI_MODAL_RESULT_OK && r.copied > 0 {
-                    let (path, plen) = Self::make_path(&buf[..r.copied]);
-                    self.save_path(path, plen);
+                    self.save_as(&buf[..r.copied]);
+                } else {
+                    self.after_save = AfterSave::None;
+                }
+            }
+            PEND_OVERWRITE => {
+                if r.result == GUI_MODAL_RESULT_OK {
+                    self.save_path(self.overwrite.0, self.overwrite.1);
                 } else {
                     self.after_save = AfterSave::None;
                 }

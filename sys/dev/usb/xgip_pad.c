@@ -302,5 +302,6 @@ fail:
 
 const struct usb_class xgip_pad_class = {
     .match = xgip_match, .attach = xgip_attach, .detach = xgip_detach,
-    .tick = xgip_tick, .gone = xgip_gone, .release = xgip_release
+    .tick = xgip_tick, .gone = xgip_gone, .release = xgip_release,
+    .log = "[usb] pad %u:%u.%u addr=%u iface=%u rc=%d",
 };

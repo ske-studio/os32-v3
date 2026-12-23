@@ -11,6 +11,7 @@ type WidgetId = u32;
 struct Ui(bool);
 impl Ui { fn quit(&mut self) { self.0 = true; } }
 mod m {
+    pub const SAVE_BEFORE_OPEN: () = (); pub const CONFIRM_OVERWRITE: () = ();
     pub const SAVE_CHANGES: () = (); pub const OPEN_FAILED: () = ();
     pub const TOO_LARGE: () = (); pub const SAVE_FAILED: () = ();
     pub const SAVE_ERROR: () = (); pub const SAVED: () = ();
@@ -44,6 +45,8 @@ mod modal {
     }
 }
 struct Editor {
+    overwrite: ([u8; PATH_CAP], usize),
+    b_save_as: WidgetId,
     pending: u8, dialog: u16, after_save: AfterSave,
     path: [u8; PATH_CAP], path_len: usize, top: usize, win: Option<u32>,
     area: WidgetId, b_open: WidgetId, b_save: WidgetId, b_copy: WidgetId,
@@ -67,11 +70,15 @@ impl Editor {
 static mut FAIL_WRITE: bool = false;
 static mut READS: usize = 0;
 static mut WRITTEN: Vec<u8> = Vec::new();
+unsafe extern "C" fn stat(path: *const u8, _: *mut u8) -> i32 {
+    if std::ffi::CStr::from_ptr(path.cast()).to_bytes() == b"existing" { 0 } else { OS32_ERR_NOTFOUND }
+}
+static mut DEST: Vec<u8> = Vec::new();
 unsafe extern "C" fn open(path: *const u8, mode: i32) -> i32 {
     let name = std::ffi::CStr::from_ptr(path.cast()).to_bytes();
     if name == b"missing" { return -1; }
     if mode == doc::O_RDONLY { READS = 0; if name == b"read-error" { 2 } else if name == b"big" { 4 } else { 1 } }
-    else { WRITTEN.clear(); 3 }
+    else { DEST = name.to_vec(); WRITTEN.clear(); 3 }
 }
 const BIG_LINES: usize = 150;
 const BIG_COLS: usize = 120;
@@ -101,6 +108,7 @@ fn install_api() {
             words.add(i).write(unexpected as *const ());
         }
         let mut api = t.assume_init();
+        api.sys_stat = stat;
         api.sys_open = open; api.sys_read = read; api.sys_write = write; api.sys_close = close;
         os32api::os32_init(Box::leak(api));
     }
@@ -111,6 +119,7 @@ fn editor_actions() {
     let mut ui = Ui(false);
     let mut e = Editor { pending: PEND_NONE, dialog: 0, after_save: AfterSave::None,
         path: [0; PATH_CAP], path_len: 0, top: 0, win: Some(1), area: 1,
+        overwrite: ([0; PATH_CAP], 0), b_save_as: 8,
         b_open: 2, b_save: 3, b_copy: 4, b_paste: 5, b_print: 6, b_quit: 7 };
     doc().reset();
     let text = "書きかけ".as_bytes();
@@ -138,7 +147,19 @@ fn editor_actions() {
 
     doc().insert(b"!");
     let edited = doc().line(0).to_vec();
-    e.ask_save_as();
+    for overwrite in [false, true] {
+        e.on_click(&mut ui, e.b_save_as);
+        e.dialog_is(GUI_MODAL_INPUT);
+        if overwrite {
+            e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"existing");
+            e.dialog_is(GUI_MODAL_YES_NO);
+        }
+        // A two-button No returns CANCEL, as does ESC.
+        e.answer(&mut ui, GUI_MODAL_RESULT_CANCEL, b"");
+        assert_eq!(unsafe { DEST.clone() }, b"old", "declined overwrite must not write");
+        assert!(e.pending == PEND_NONE && doc().dirty && doc().line(0) == edited && e.name() == b"old");
+    }
+    e.on_click(&mut ui, e.b_save_as);
     e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"missing");
     assert!(doc().dirty && doc().line(0) == edited && e.name() == b"old");
     e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"");
@@ -188,7 +209,11 @@ fn editor_actions() {
     }
     e.on_click(&mut ui, e.b_open);
     e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"");
-    e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"saved");
+    e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"existing");
+    e.dialog_is(GUI_MODAL_YES_NO);
+    e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"");
+    assert_eq!(unsafe { DEST.clone() }, b"existing");
+    assert!(!doc().dirty && e.name() == b"existing");
     e.dialog_is(GUI_MODAL_FILE_OPEN);
     e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"new");
     assert!(!doc().dirty && e.name() == b"new" && doc().line(0) == b"new");
@@ -198,6 +223,13 @@ fn editor_actions() {
     e.dialog_is(GUI_MODAL_FILE_OPEN);
     e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"new");
     assert!(!doc().dirty && doc().line(0) == b"new");
+    doc().insert(b"!");
+    e.on_click(&mut ui, e.b_save_as);
+    e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"existing");
+    e.dialog_is(GUI_MODAL_YES_NO);
+    e.answer(&mut ui, GUI_MODAL_RESULT_OK, b"");
+    assert!(!doc().dirty && e.name() == b"existing");
+    assert_eq!(unsafe { WRITTEN.clone() }, [doc().line(0), b"\n"].concat());
     // A document that fits must not lose its tail when reopened.
     assert!(e.open_path(b"big"));
     assert_eq!(doc().nlines, BIG_LINES, "large document keeps every line");

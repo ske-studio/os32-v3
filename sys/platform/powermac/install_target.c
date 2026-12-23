@@ -1,3 +1,5 @@
+#include "msg_inst.h"
+#include "msg/os32_msg.h"
 #include "sys/include/platform_install_boot.h"
 #include "sys/include/ide_contract.h"
 #include "install_apm.h"
@@ -186,18 +188,20 @@ void platform_hdprep_describe(KernelAPI *api, const HdprepPlan *p)
 {
     const InstallPlanV1 *m = &p->media;
     if (m->lba0_sectors) {
-        api->kprintf(0xe1, "IDE %d: new APM, write DDR and entries 1-3.\n", p->drive);
+        api->kprintf(0xe1, os32_msg(M_INST_NEW_APM), p->drive);
     } else {
         api->kprintf(0xe1, "IDE %d: existing APM (%u entries), original table CRC %08x.\n",
                      p->drive, m->original_table_sectors-1, m->original_table_crc);
         for (unsigned i = 2; i <= 3; ++i)
             if (p->table_writes & (1u << i))
-                api->kprintf(0xe1, "  Replace Apple_Free entry #%u with %s.\n", i, pm_types[i-1]);
+                api->kprintf(0xe1, "  %s #%u %s %s.\n", os32_msg(M_INST_APPLE_FREE),
+                             i, os32_msg(M_INST_REPLACE_WITH), pm_types[i-1]);
     }
-    api->kprintf(0xe1, "  #1 Apple_partition_map %u+%u, #2 Apple_HFS %u+%u, "
-                 "#3 Apple_UNIX_SVR2 %u+%u sectors. Root data will be erased.\n",
+    api->kprintf(0xe1, "  #1 Apple_partition_map %u+%u, #2 Apple_HFS %u+%u,"
+                 "%s %u+%u sectors. %s\n",
                  m->map.start_lba, m->map.sectors, m->boot_hfs.start_lba,
-                 m->boot_hfs.sectors, p->start, p->len);
+                 m->boot_hfs.sectors, os32_msg(M_INST_ROOT_ENTRY),
+                 p->start, p->len, os32_msg(M_INST_ROOT_LOSS));
 }
 
 static int reserve(KernelAPI *api, const HdprepPlan *p, int replace)
@@ -236,7 +240,7 @@ int pm_install_finish(KernelAPI *api, int success)
 {
     int rc = pm_hdprep_finish(api, success);
     if (rc && success) {
-        api->kprintf(ATTR_RED, "install: INCOMPLETE: end reservation (%d)\n", rc);
+        api->kprintf(ATTR_RED, os32_msg(M_INST_RESERVATION), rc);
         commit_failure_reported = 1;
     }
     return rc;
@@ -268,17 +272,17 @@ int platform_hdprep_partition(KernelAPI *api, const HdprepPlan *p)
 static int target_refused(KernelAPI *api, int rc)
 {
     if (rc == HDPREP_E_BUSY)
-        return inst_hdd_refused(api, "the installation disk is busy", OS32_ERR_BUSY);
+        return inst_hdd_refused(api, os32_msg(M_INST_BUSY), OS32_ERR_BUSY);
     if (rc == HDPREP_E_IO || rc == HDPREP_E_SECLEN) rc = OS32_ERR_IO;
-    const char *reason = rc == OS32_ERR_IO ? "could not identify or read the installation disk" :
-                         rc == OS32_ERR_BUSY ? "the installation disk is mounted" : hdprep_installer_reason(rc);
+    const char *reason = rc == OS32_ERR_IO ? os32_msg(M_INST_READ_DISK) :
+                         rc == OS32_ERR_BUSY ? os32_msg(M_INST_ALREADY_MOUNTED) : inst_reason(rc);
     return inst_hdd_refused(api, reason, rc);
 }
 
 static int install_select(KernelAPI *api, int *drive)
 {
     int rc = platform_hdprep_select_default(api, drive);
-    if (rc) return inst_hdd_refused(api, rc == OS32_ERR_BUSY ? "multiple HDDs found" : "no HDD found", rc);
+    if (rc) return inst_hdd_refused(api, rc == OS32_ERR_BUSY ? os32_msg(M_INST_MANY) : os32_msg(M_INST_NONE), rc);
     return 0;
 }
 
@@ -303,7 +307,7 @@ int platform_install_target(KernelAPI *api, InstTarget *t)
     identified_drive = -1;
     if (rc) return target_refused(api, rc);
     if (api->ide_write_sectors(g.drive, 0, 0, 0)) {
-        api->kprintf(0x41, "%s", "Disk write not authorized. Nothing was written.\n");
+        api->kprintf(0x41, "%s", os32_msg(M_INST_AUTHORIZE));
         return OS32_ERR_INVAL;
     }
     rc = hdprep_plan(&g, INST_PART_MB, &t->plan);
@@ -311,8 +315,7 @@ int platform_install_target(KernelAPI *api, InstTarget *t)
     if (g.replace) {
         t->erase_code = HDPREP_E_PT_USED;
         t->erase_needed = 1;
-        t->erase_description = "  The installer will replace the partition table (LBA 0-3)\n"
-                               "  and overwrite the Apple_HFS and root partitions shown above.\n";
+        t->erase_description = os32_msg(M_INST_OVERWRITE);
     }
     return rc;
 }
@@ -320,37 +323,36 @@ int platform_install_target(KernelAPI *api, InstTarget *t)
 void inst_hdd_describe(KernelAPI *api, const InstTarget *t)
 {
     if (t->erase_needed)
-        api->kprintf(0xe1, "IDE %d: replace the partition table on a %u-sector disk.\n",
+        inst_print(api->kprintf, 0xe1, M_INST_REPLACE,
                      t->plan.drive, t->plan.media.capacity);
     platform_hdprep_describe(api, &t->plan);
-    api->kprintf(0xe1, "%s", "  The installer will overwrite the entire Apple_HFS boot partition.\n");
+    api->kprintf(0xe1, "%s", os32_msg(M_INST_HFS));
 }
 
 void inst_hdd_incomplete(KernelAPI *api, const char *what, int rc)
 {
     if (commit_failure_reported) return;
     pm_hdprep_finish(api, 0);
-    api->kprintf(0x41, "install: INCOMPLETE: %s (%d)\n", what, rc);
+    inst_print(api->kprintf, 0x41, M_INST_PM_INCOMPLETE, what, rc);
 }
 
 int inst_hdd_release(KernelAPI *api, InstTarget *t)
 {
     int rc = reserve(api, &t->plan, t->erase_needed);
     if (rc && t->umount_hd0) {
-        api->kprintf(ATTR_RED, "Refused: could not reserve the installation disk (code %d).\n", rc);
+        api->kprintf(ATTR_RED, os32_msg(M_INST_RESERVE_FAIL), rc);
         api->kprintf(ATTR_RED, "%s",
-                     "  Nothing was erased or formatted. (Unmounting may have flushed\n"
-                     "  hd0's file system data, as any umount does.)\n");
+                     os32_msg(M_INST_NO_ERASE));
         return rc;
     }
-    if (rc) return inst_hdd_refused(api, "could not reserve the installation disk", rc);
+    if (rc) return inst_hdd_refused(api, os32_msg(M_INST_RESERVE), rc);
     return rc;
 }
 
 int platform_install_partition(KernelAPI *api, const InstTarget *t)
 {
     int rc = platform_hdprep_partition(api, &t->plan);
-    if (rc) inst_hdd_incomplete(api, "APM readback", rc);
+    if (rc) inst_hdd_incomplete(api, os32_msg(M_INST_APM), rc);
     return rc;
 }
 
@@ -368,7 +370,7 @@ static int same(const u8 *a, const u8 *b, u32 bytes)
 int platform_install_check_media(KernelAPI *api, const u32 *sizes, u32 kernel_len)
 {
     if (sizes[0] != PM_HFS_SECTORS * 512 || sizes[1] != 20 || !kernel_len)
-        return inst_hdd_refused(api, "invalid boot image, plan descriptor or empty kernel", OS32_ERR_INVAL);
+        return inst_hdd_refused(api, os32_msg(M_INST_INVALID), OS32_ERR_INVAL);
     return 0;
 }
 

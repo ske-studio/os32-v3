@@ -13,11 +13,11 @@
 ## OPTIONS
 
 - `PREFIX` — マウントポイント (例: `/mnt`)
-- `DEVICE` — デバイス名 (例: `hd0`, `fd0`, `cd0`, `COM1`, `hostdrv`)
+- `DEVICE` — デバイス名 (例: `hd0`, `fd0`, `cd0`, `lo0`, `COM1`, `hostdrv`)
 - `FS_TYPE` — ファイルシステム種別:
   - `ext2` — ext2ファイルシステム (HDD)
   - `fat` — FAT12/FAT16/FAT32 (FDD/HDD汎用)
-  - `iso9660` — CD-ROM
+  - `iso9660` — CD-ROM、`losetup` で付けた `.iso`
   - `hostdrv` — NP21/W HostDrv
   - `serialfs` — **単独ではマウントできない**。シリアル越しの `/host` は `sfs run`
     のセッションの中だけで付く (`sfs` を参照)
@@ -31,6 +31,7 @@
 - `mount /mnt hd0 ext2` — HDD#0のext2をマウント
 - `mount /mnt hd0 fat` — HDD#0のFATパーティションをマウント
 - `mount /cd0 cd0 iso9660` — CD-ROMをマウント
+- `mount /loop lo0 iso9660` — `losetup /disc.iso 0` で付けた ISO をマウント
 - `mount /host hostdrv hostdrv` — HostDrvをマウント
 
 ## SEE ALSO

@@ -7,6 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from tests.support.messages import message_include
 from tests.support.media import Failure, main, run
 
 
@@ -28,7 +29,7 @@ def verify(config):
                        env=dict(os.environ, RUSTFLAGS=flags), check=True)
         elf = out / "probe"
         cli = Path("userland/cmds/mucom")
-        run(tool + "gcc", "-Os", "-I.", "-nostdlib", "-static", "-ffreestanding",
+        run(tool + "gcc", message_include(tmp), "-Itests/support/fixtures/i18n", "-Os", "-I.", "-nostdlib", "-static", "-ffreestanding",
             *(["-march=i386"] if pc else ["-mcpu=750", "-msdata=none"]),
             "-ffunction-sections", "-Wl,--gc-sections,-e,_start,-u,mucom_abort",
             "-Wl,-u,layout,-u,MUCOM_RUST_LAYOUT,-u,info_layout,-u,MUCOM_INFO_LAYOUT,-z,noexecstack",

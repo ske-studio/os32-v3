@@ -1,4 +1,6 @@
 #include "compile.h"
+#include "msg/os32_msg.h"
+#include "msg_mucom.h"
 #include <unistd.h>
 
 #include <fcntl.h>
@@ -75,10 +77,18 @@ static const uint8_t *source_bank(const uint8_t *src, uint32_t len, const char *
     return bank;
 }
 
+static int stderr_tty;
+static int stdout_tty;
+
+const char *mucom_stderr(unsigned long id, const char *en)
+{
+    return stderr_tty ? os32_msg(id, en) : en;
+}
+
 static int32_t bad_voice(void)
 {
-    static const char message[] = "mucom: FM voice @0 cannot be used.\n";
-    write(2, message, sizeof(message) - 1);
+    const char *message = mucom_stderr(M_VOICE);
+    write(2, message, strlen(message));
     return MUCOM_INVALID;
 }
 
@@ -149,7 +159,8 @@ static int32_t compile_buffer(const uint8_t *src, uint32_t len, const char *voic
             fd = open("/sys/share/mucom88/mucompcm.bin", O_RDONLY);
 #endif
         if (fd < 0) {
-            write(2, "mucom: missing PCM: ", 20);
+            const char *prefix = mucom_stderr(M_PCM);
+            write(2, prefix, strlen(prefix));
             write(2, info.pcm_name, strlen((char *)info.pcm_name));
             write(2, "\n", 1);
             return MUCOM_INVALID;
@@ -197,6 +208,19 @@ int32_t mucom_compile_mub(const uint8_t *src, uint32_t len, const char *voice_fi
 #undef st_ctime
 #include "os32api.h"
 
+void mucom_bind(KernelAPI *api)
+{
+    stdout_tty = api->sys_isatty(1);
+    stderr_tty = api->sys_isatty(2);
+    if (stdout_tty || stderr_tty)
+        os32_msg_bind("app:mucom", api->mem_alloc, MSG_MUCOM_BUF_BYTES);
+}
+
+const char *mucom_stdout(unsigned long id, const char *en)
+{
+    return stdout_tty ? os32_msg(id, en) : en;
+}
+
 static uint8_t *reserve_pcm(uint8_t *out, uint32_t offset, int fd, uint32_t *cap)
 {
     struct stat st;
@@ -222,15 +246,15 @@ static const char *diagnostic_path;
 static void compile_error(int32_t code, uint32_t line, uint32_t byte)
 {
     (void)code;
-    printf("mucom: %s:%lu:%lu: invalid MUC input\n", diagnostic_path,
-           (unsigned long)line, (unsigned long)byte);
+    printf("mucom: %s:%lu:%lu: %s", diagnostic_path,
+           (unsigned long)line, (unsigned long)byte, mucom_stdout(M_INPUT));
 }
 
 int mucom_load_song(const char *path, int binary, KernelAPI *api, uint8_t **song, uint32_t *length)
 {
     struct stat st;
     int fd = open(path, O_RDONLY);
-    if (fd < 0) { printf("mucom: cannot open %s\n", path); return 1; }
+    if (fd < 0) { printf(mucom_stdout(M_OPEN), path); return 1; }
     int rc = 1;
     uint8_t *source = NULL, *out = NULL, *tags = NULL;
     if (fstat(fd, &st) || st.st_size <= 0 || st.st_size > (INT32_MAX - 65743) / 2)
@@ -284,8 +308,8 @@ static int play_child(const char *path, KernelAPI *api)
     char command[2 * OS32_MAX_PATH + 32] = "/bin/mucomplay.bin \"";
     OS32_Stat entry;
     if (api->sys_stat("/sys/lib/libos32snd.shlib", &entry) < 0) {
-        static const char msg[] = "mucom: sound component unavailable\n";
-        write(2, msg, sizeof(msg)-1);
+        const char *msg = mucom_stderr(M_NO_SOUND);
+        write(2, msg, strlen(msg));
         return 1;
     }
     size_t used = strlen(command);
@@ -303,18 +327,19 @@ static int play_child(const char *path, KernelAPI *api)
         // Match the shell's status for an interrupted or faulted foreground job.
         if (kind == EXEC_KIND_ABORTED) return 130;
         if (kind == EXEC_KIND_FAULT) {
-            static const char msg[] = "mucom: player faulted\n";
-            write(2, msg, sizeof(msg)-1);
+            const char *msg = mucom_stderr(M_FAULT);
+            write(2, msg, strlen(msg));
             return 139;
         }
     }
-    static const char msg[] = "mucom: player launch failed\n";
-    write(2, msg, sizeof(msg)-1);
+    const char *msg = mucom_stderr(M_LAUNCH);
+    write(2, msg, strlen(msg));
     return 1;
 }
 
 int main(int argc, char **argv, KernelAPI *api)
 {
+    mucom_bind(api);
     if (argc == 3 && !strcmp(argv[1], "play")) return play_child(argv[2], api);
     if (argc != 5 || strcmp(argv[1], "compile") || strcmp(argv[3], "-o")) {
         static const char usage[] = "mucom compile file.muc -o file.mub\nmucom play file.muc|file.mub\n";
@@ -331,7 +356,7 @@ int main(int argc, char **argv, KernelAPI *api)
         if (close(fd)) rc = 1;
         if (rc) api->sys_unlink(argv[4]);
     }
-    if (rc) printf("mucom: cannot save %s\n", argv[4]);
+    if (rc) printf(mucom_stdout(M_SAVE), argv[4]);
     free(out);
     return rc;
 }

@@ -308,13 +308,13 @@ PPC_INST_EXTRA := \
 	userland/lib/rt/pkg.c \
 	userland/lib/rt/dbgserial.c
 $(PPC_INST_DIR)/userland/system/install.o $(PPC_INST_DIR)/userland/lib/rt/pkg.o: private PPC_USER_FLAGS += -DOS32_VERIFY_INSTALLED_FILES
-$(PPC_INST_COMMON) $(addprefix $(PPC_INST_DIR)/,$(PPC_INST_EXTRA:.c=.o)): $(PPC_INST_DIR)/%.o: %.c build/ppc-user.mk $(PPC_INST_MUT_FILE)
+$(PPC_INST_COMMON) $(addprefix $(PPC_INST_DIR)/,$(PPC_INST_EXTRA:.c=.o)): $(PPC_INST_DIR)/%.o: %.c build/ppc-user.mk $(PPC_INST_MUT_FILE) $(MSG_HEADERS)
 	@mkdir -p $(@D)
-	$(CC) $(PPC_USER_FLAGS) -DOS32_FEATURE_IDE=1 -Iplatform/powermac -Isys/platform/powermac -I. -Iinclude -Isys/include -Isys/hal/time -Isys/hal/gfx -Isys/hal/input -Isys/platform/pc98 -Isys/hal/sound -Isys/arch/x86 -Iuserland/lib -Iuserland/lib/rt -Iuserland/system -c $(if $(filter $<,$(PPC_INST_MUT_SRC)),$(PPC_INST_MUT_FILE),$<) -o $@
+	$(CC) $(PPC_USER_FLAGS) -ffunction-sections -fdata-sections -Ibuild/out/gen/i18n -DOS32_FEATURE_IDE=1 -Iplatform/powermac -Isys/platform/powermac -I. -Iinclude -Isys/include -Isys/hal/time -Isys/hal/gfx -Isys/hal/input -Isys/platform/pc98 -Isys/hal/sound -Isys/arch/x86 -Iuserland/lib -Iuserland/lib/rt -Iuserland/system -c $(if $(filter $<,$(PPC_INST_MUT_SRC)),$(PPC_INST_MUT_FILE),$<) -o $@
 
 $(PPC_USER_OUT)/install.elf: $(PPC_INST_DIR)/userland/system/install.o
 $(PPC_USER_OUT)/cdinst.elf: $(PPC_INST_DIR)/userland/system/cdinst.o $(PPC_INST_DIR)/userland/lib/rt/pkg.o $(PPC_INST_DIR)/userland/lib/rt/dbgserial.o
-$(addprefix $(PPC_USER_OUT)/,install.elf cdinst.elf): $(PPC_USER_CRT) $(PPC_INST_COMMON) $(SDK_TARGET_APP_LINK) $(PPC_USER_NANO)
+$(addprefix $(PPC_USER_OUT)/,install.elf cdinst.elf): $(PPC_USER_CRT) $(PPC_INST_COMMON) $(PPC_MSG_OBJ) $(SDK_TARGET_APP_LINK) $(PPC_USER_NANO)
 	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(PPC_USER_LIBS)
 
 $(addprefix $(PPC_USER_OUT)/,install.raw cdinst.raw): $(PPC_USER_OUT)/%.raw: $(PPC_USER_OUT)/%.elf
@@ -456,6 +456,11 @@ sh: $(PPC_USER_OUT)/sh.bin
 PPC_RSH := rshell.o rshell_lan.o
 $(addprefix $(PPC_RES_DIR)/userland/shell/,$(PPC_RSH)): private PPC_USER_FLAGS += $(if $(LANSTIM),-DLANSTIM)
 $(addprefix $(PPC_RES_DIR)/userland/shell/,$(PPC_RSH)): $(KB_OUT)/config/input-measure.flags
+
+# Discard installer-only code and its jump tables in shell and sh.
+$(PPC_RES_DIR)/sys/platform/powermac/install_target.o $(PPC_SH_DIR)/sys/platform/powermac/install_target.o: $(MSG_HEADERS)
+$(PPC_RES_DIR)/sys/platform/powermac/install_target.o: private PPC_USER_FLAGS += -ffunction-sections -fdata-sections -Ibuild/out/gen/i18n -Iuserland/lib
+$(PPC_SH_DIR)/sys/platform/powermac/install_target.o: private PPC_SH_FLAGS += -ffunction-sections -fdata-sections -Ibuild/out/gen/i18n -Iuserland/lib
 
 $(addprefix $(PPC_RES_DIR)/userland/shell/,$(SHELL_MSG_OBJ)) $(addprefix $(PPC_SH_DIR)/shell/,$(SHELL_MSG_OBJ)): $(MSG_HEADERS)
 $(addprefix $(PPC_RES_DIR)/userland/shell/,$(SHELL_MSG_OBJ)): private PPC_USER_FLAGS += -Ibuild/out/gen/i18n

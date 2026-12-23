@@ -7,6 +7,8 @@
 /*         man -k KEYWORD  キーワード検索 (NAME行)                          */
 /* ======================================================================== */
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_man.h"
 #include "os32/help.h"
 #include <string.h>
 #include <stdio.h>
@@ -188,6 +190,7 @@ static void search_cb(const DirEntry_Ext *entry, void *ctx)
 int main(int argc, char **argv, KernelAPI *kapi)
 {
     api = kapi;
+    if (kapi->sys_isatty(1)) os32_msg_bind("app:man", kapi->mem_alloc, MSG_MAN_BUF_BYTES);
 
     if (argc < 2) {
         printf("Usage: man [COMMAND]\n");
@@ -199,9 +202,9 @@ int main(int argc, char **argv, KernelAPI *kapi)
     /* -l: 一覧表示 */
     if (strcmp(argv[1], "-l") == 0) {
         if (api->sys_isatty(1)) {
-            api->kprintf(ATTR_YELLOW, "%s", "\nAvailable manual pages:\n\n");
+            api->kprintf(ATTR_YELLOW, "%s", os32_msg(M_PAGES));
         } else {
-            printf("\nAvailable manual pages:\n\n");
+            printf(os32_msg(M_PAGES));
         }
         os32_ls(OS32_MAN_DIR, list_cb, (void *)0);
         printf("\n");
@@ -218,13 +221,13 @@ int main(int argc, char **argv, KernelAPI *kapi)
         ctx.keyword = argv[2];
         ctx.found = 0;
         if (api->sys_isatty(1)) {
-            api->kprintf(ATTR_YELLOW, "\nSearching for '%s':\n\n", argv[2]);
+            api->kprintf(ATTR_YELLOW, os32_msg(M_SEARCH), argv[2]);
         } else {
-            printf("\nSearching for '%s':\n\n", argv[2]);
+            printf(os32_msg(M_SEARCH), argv[2]);
         }
         os32_ls(OS32_MAN_DIR, search_cb, &ctx);
         if (ctx.found == 0) {
-            printf("  No matches found.\n");
+            printf(os32_msg(M_NONE));
         }
         printf("\n");
         return 0;
@@ -233,9 +236,9 @@ int main(int argc, char **argv, KernelAPI *kapi)
     /* 通常: マニュアル表示 */
     if (os32_help_show(argv[1]) != 0) {
         if (api->sys_isatty(1)) {
-            api->kprintf(ATTR_RED, "No manual entry for %s\n", argv[1]);
+            api->kprintf(ATTR_RED, os32_msg(M_MISSING), argv[1]);
         } else {
-            printf("No manual entry for %s\n", argv[1]);
+            printf(os32_msg(M_MISSING), argv[1]);
         }
         return 1;
     }

@@ -5,6 +5,9 @@
 #include "ide_contract.h"
 #include "userland/system/inst_hdd.h"
 
+KernelAPI *kapi;
+static int not_tty(int fd) { return 0; }
+
 enum { SECTORS = 40960, FILE_BYTES = 512 };
 static u8 image[SECTORS][512];
 static const char *scenario, *keys;
@@ -153,7 +156,7 @@ int main(int argc, char **argv)
     if (argc == 5) keys = argv[4];
     image[0][510] = 0x55;
     image[0][511] = 0xaa;
-    KernelAPI api = {.version=KAPI_VERSION, .sys_lseek=seek_file, .kprintf=capture, .kbd_trygetchar=key, .mem_alloc=allocate,
+    KernelAPI api = {.version=KAPI_VERSION, .sys_lseek=seek_file, .sys_isatty=not_tty, .kprintf=capture, .kbd_trygetchar=key, .mem_alloc=allocate,
         .mem_free=release, .ide_init=init, .ide_drive_present=present, .ide_identify=identify,
         .ide_read_sector=read_sector, .ide_write_sector=write_sector, .ide_write_sectors=probe,
         .hdd_geom_info=geom, .ext2_format_at=format, .sys_stat=stat_file, .sys_open=open_file,

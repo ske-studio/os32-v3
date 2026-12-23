@@ -269,10 +269,31 @@ static int attach_nhd(LoopSlot *s, int fd, u32 fsize)
 }
 
 /* ======================================================================== */
+/* NetBSD sys/dev/vnd.c の VNDIOCSET と同じ仮の形状。
+ * 最後のシリンダに満たない分も LBA で読める。 */
+static int attach_flat(LoopSlot *s, u32 fsize)
+{
+    u32 sectors = fsize / 512;
+    u32 cyls = sectors < 2048 ? sectors : sectors / 2048;
+    if (!cyls) return LOOP_ERR_FORMAT;
+
+    s->data_offset = 0;
+    s->file_size = fsize;
+    s->cyls = (u16)cyls;
+    s->heads = sectors < 2048 ? 1 : 64;
+    s->spt = sectors < 2048 ? 1 : 32;
+    s->lba_sect_size = 512;
+    s->total_lba = sectors;
+    s->fmt = LOOP_FMT_FLAT;
+    s->dev.blk_read = raw_blk_read;
+    return 0;
+}
+
+/* ======================================================================== */
 /*  attach_raw — RAW ディスクイメージのアタッチ処理                              */
 /*                                                                          */
 /*  ヘッダなし。ファイルサイズの完全一致で既知容量テーブルから C/H/S/BPS を決定。 */
-/*  未知サイズの場合は拒否する (誤判定防止)。                              */
+/*  既知容量以外は FLAT として扱う。                              */
 /* ======================================================================== */
 static int attach_raw(LoopSlot *s, u32 fsize)
 {
@@ -308,6 +329,6 @@ static int attach_raw(LoopSlot *s, u32 fsize)
             return 0;
         }
     }
-    return LOOP_ERR_FORMAT;  /* 未知サイズ: 拒否 */
+    return attach_flat(s, fsize);
 }
 

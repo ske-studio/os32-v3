@@ -36,6 +36,16 @@ def probe(flags, *, extra_sources=(), output=None):
         from tools.ops.kernel_includes import include_flags
         sources += ["sys/kapi/kapi_generated.c"]
         flags = [*flags, *include_flags(Path.cwd())]
+    if "-DFLAT_PROBE" in flags:
+        directory = exe.parent
+        note = directory / "NOTE.TXT"
+        note.write_bytes(b"loop disc")
+        iso = directory / "disc.iso"
+        subprocess.run(["genisoimage", "-quiet", "-o", iso, note], check=True)
+        asm = directory / "disc.S"
+        asm.write_text('.section .rodata\n.globl disc\ndisc:\n.incbin "disc.iso"\n')
+        sources.append(asm)
+        flags = [*flags, f"-Wa,-I{directory}", f"-DDISC_SIZE={iso.stat().st_size}"]
     if "-DBACKING_PROBE" in flags:
         directory = exe.parent
         image = directory / "a.img"
@@ -63,6 +73,7 @@ def probe(flags, *, extra_sources=(), output=None):
                        40: "registered backing lookup", 33: "CD error mapping", 34: "ISO transfer bounds", 35: "CD replacement",
                        36: "initial PVD retry", 37: "FD media identity",
                        38: "pending PVD refresh", 39: "bounded media retry",
+                       64: "loop ISO", 65: "flat capacity", 66: "RAW geometry",
                        41: "PVD volume bounds", 43: "mounted hd0 root LBA",
                        22: "foreground session attach", 23: "foreground pinned unmount",
                        24: "stale loop I/O", 25: "foreground session reuse",
@@ -82,6 +93,7 @@ def verify(config):
               for write, lba, count in struct.iter_unpack("<III", trace)]
     if actual != FIXTURE.with_name("hd-io.txt").read_text().splitlines():
         raise Failure("HD request sequence")
+    probe(["-DFLAT_PROBE"])
     print(f"{len(actual)} HD requests match baseline")
     print("HD + four loop mounts + ISO free heap:", int.from_bytes(result, "little"))
 

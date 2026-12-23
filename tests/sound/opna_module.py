@@ -8,6 +8,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.sound.mucom88_pcm import reference_pcm
+from tests.support.messages import message_include
 from tests.support.media import Failure, main, make
 from tools.ops.kernel_includes import include_flags
 
@@ -32,7 +33,7 @@ def verify(config):
             subprocess.run(["nasm", "-felf32", src, "-o", out / name], check=True)
         cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
         dev = Path("sys/dev/sound/soft_opna")
-        subprocess.run([cc, "-m32", "-nostdlib", "-static", "-ffreestanding", "-O2",
+        subprocess.run([cc, message_include(tmp), "-m32", "-nostdlib", "-static", "-ffreestanding", "-O2",
                         "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                         "-Ibuild/out/opna", "-Isdk/include", "-Iuserland/lib/snd", *include_flags(ROOT),
                         FIXTURE / "module.c", FIXTURE / "module_player.c",

@@ -5,10 +5,19 @@
 /* ======================================================================== */
 
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_ime.h"
 #include <stdio.h>
 #include <string.h>
 
 #include "ime_info.inc"
+
+static const char *ime_error(KernelAPI *api, unsigned long id, const char *en)
+{
+    if (!api->sys_isatty(2)) return en;
+    os32_msg_bind("app:ime", api->mem_alloc, MSG_IME_BUF_BYTES);
+    return os32_msg(id, en);
+}
 
 static void print_usage(void)
 {
@@ -56,6 +65,7 @@ int main(int argc, char **argv, KernelAPI *api)
     const char *path;
     char confirm[16];
 
+    if (api->sys_isatty(1)) os32_msg_bind("app:ime", api->mem_alloc, MSG_IME_BUF_BYTES);
     if (argc < 2) {
         /* FEPの現在の状態を表示 */
         active = api->ime_is_active();
@@ -81,22 +91,22 @@ int main(int argc, char **argv, KernelAPI *api)
     if (strcmp(argv[1], "on") == 0) {
         api->ime_set_mode(IME_MODE_HIRAGANA);
         if (!api->ime_is_active() || api->ime_get_mode() != IME_MODE_HIRAGANA) {
-            fprintf(stderr, "ime: could not enable Hiragana mode\n");
+            fprintf(stderr, ime_error(api, M_ENABLE));
             return 1;
         }
-        printf("FEP enabled.\n");
+        printf(os32_msg(M_ENABLED));
         return 0;
     }
 
     if (strcmp(argv[1], "off") == 0) {
         api->ime_set_mode(IME_MODE_OFF);
-        printf("FEP disabled.\n");
+        printf(os32_msg(M_DISABLED));
         return 0;
     }
 
     if (strcmp(argv[1], "mode") == 0) {
         if (argc < 3) {
-            printf("Error: Missing mode argument (hira|kata).\n");
+            printf(os32_msg(M_MODE_ARG));
             return 1;
         }
         if (strcmp(argv[2], "hira") == 0) {
@@ -106,21 +116,21 @@ int main(int argc, char **argv, KernelAPI *api)
             mode = IME_MODE_KATAKANA;
             mode_str = "Katakana";
         } else {
-            printf("Error: Invalid mode '%s'. Use 'hira' or 'kata'.\n", argv[2]);
+            printf(os32_msg(M_BAD_MODE), argv[2]);
             return 1;
         }
         api->ime_set_mode(mode);
         if (api->ime_get_mode() != mode) {
-            fprintf(stderr, "ime: mode switch failed\n");
+            fprintf(stderr, ime_error(api, M_SWITCH_MODE));
             return 1;
         }
-        printf("Mode switched to %s.\n", mode_str);
+        printf(os32_msg(M_MODE), mode_str);
         return 0;
     }
 
     if (strcmp(argv[1], "dict") == 0) {
         if (argc < 3) {
-            printf("Error: Missing dictionary size (s|m|l).\n");
+            printf(os32_msg(M_DICT_ARG));
             return 1;
         }
         if (strcmp(argv[2], "s") == 0) {
@@ -130,14 +140,14 @@ int main(int argc, char **argv, KernelAPI *api)
         } else if (strcmp(argv[2], "l") == 0) {
             variant = 2;
         } else {
-            printf("Error: Invalid dictionary variant '%s'. Use 's', 'm', or 'l'.\n", argv[2]);
+            printf(os32_msg(M_BAD_DICT), argv[2]);
             return 1;
         }
         rc = api->ime_switch_dict(variant);
         if (rc == 0) {
-            printf("Dictionary switched successfully.\n");
+            printf(os32_msg(M_SWITCHED));
         } else {
-            printf("Error: Failed to switch dictionary (rc=%d).\n", rc);
+            printf(os32_msg(M_SWITCH_DICT), rc);
             return 1;
         }
         return 0;
@@ -145,7 +155,7 @@ int main(int argc, char **argv, KernelAPI *api)
 
     if (strcmp(argv[1], "user") == 0) {
         if (argc < 3) {
-            printf("Error: Missing user dictionary command.\n");
+            printf(os32_msg(M_USER_ARG));
             return 1;
         }
 
@@ -156,18 +166,18 @@ int main(int argc, char **argv, KernelAPI *api)
             }
             rc = api->ime_user_add(argv[3], argv[4]);
             if (rc == 0) {
-                printf("Entry added.\n");
+                printf(os32_msg(M_ADDED));
                 return 0;
             }
             if (rc == OS32_ERR_INVAL) {
                 if (!valid_reading(argv[3]))
-                    printf("ime: reading must be hiragana, up to 10 kana\n");
+                    printf(os32_msg(M_READING));
                 else
-                    printf("ime: word must be 1 to 31 bytes\n");
+                    printf(os32_msg(M_WORD));
             } else if (rc == OS32_ERR_NOSYS) {
-                printf("ime: user dictionary is not available\n");
+                printf(os32_msg(M_UNAVAILABLE));
             } else {
-                printf("ime: cannot write the user dictionary (rc=%d)\n", rc);
+                printf(os32_msg(M_WRITE), rc);
             }
             return 1;
         }
@@ -180,7 +190,7 @@ int main(int argc, char **argv, KernelAPI *api)
 
             count = api->ime_user_list(prefix, entries, 64);
             if (count < 0) {
-                printf("Error: Failed to list user entries (rc=%d).\n", count);
+                printf(os32_msg(M_LIST), count);
                 return 1;
             }
 
@@ -188,14 +198,14 @@ int main(int argc, char **argv, KernelAPI *api)
                 printf("%s,%s,%d\n", entries[i].yomi, entries[i].kanji, entries[i].freq);
             }
             if (count == 64)
-                printf("(first 64 by use; add a reading to narrow: ime user list <yomi>)\n");
+                printf(os32_msg(M_NARROW));
             return 0;
         }
 
         if (strcmp(argv[2], "delete") == 0) {
             kanji = "";
             if (argc < 4) {
-                printf("Error: Missing yomi to delete.\n");
+                printf(os32_msg(M_YOMI));
                 return 1;
             }
             yomi = argv[3];
@@ -205,9 +215,9 @@ int main(int argc, char **argv, KernelAPI *api)
 
             rc = api->ime_user_delete(yomi, kanji);
             if (rc == 0) {
-                printf("Entry deleted successfully.\n");
+                printf(os32_msg(M_DELETED));
             } else {
-                printf("Error: Failed to delete entry (rc=%d).\n", rc);
+                printf(os32_msg(M_DELETE), rc);
                 return 1;
             }
             return 0;
@@ -221,35 +231,35 @@ int main(int argc, char **argv, KernelAPI *api)
 
             rc = api->ime_user_export(path);
             if (rc == 0) {
-                printf("User dictionary exported to %s.\n", path);
+                printf(os32_msg(M_EXPORTED), path);
             } else {
-                printf("Error: Failed to export user dictionary (rc=%d).\n", rc);
+                printf(os32_msg(M_EXPORT), rc);
                 return 1;
             }
             return 0;
         }
 
         if (strcmp(argv[2], "clear") == 0) {
-            printf("Are you sure to clear user dict? (y/n): ");
+            printf(os32_msg(M_CONFIRM));
             fflush(stdout);
 
             if (fgets(confirm, sizeof(confirm), stdin)) {
                 if (confirm[0] == 'y' || confirm[0] == 'Y') {
                     rc = api->ime_user_clear();
                     if (rc == 0) {
-                        printf("User dictionary cleared.\n");
+                        printf(os32_msg(M_CLEARED));
                     } else {
-                        printf("Error: Failed to clear user dictionary (rc=%d).\n", rc);
+                        printf(os32_msg(M_CLEAR), rc);
                         return 1;
                     }
                 } else {
-                    printf("Cancelled.\n");
+                    printf(os32_msg(M_CANCELLED));
                 }
             }
             return 0;
         }
 
-        printf("Error: Unknown user command '%s'.\n", argv[2]);
+        printf(os32_msg(M_UNKNOWN), argv[2]);
         return 1;
     }
 

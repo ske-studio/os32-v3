@@ -145,7 +145,7 @@ FIXED_MUTATIONS = {
         "keep_stale_loop discard_live_loop raw_cd_conversion pvd_raw_error fd_generation_role "
         "missing_loop_name count_loop_as_hd allow_mounted_format allow_mounted_detach ignore_backing_pin "
         "block_forced_unmount allow_duplicate_path allow_duplicate_image truncate_before_workspace "
-        "reserve_resident_bitmaps extra_hd_read reuse_loop_device"
+        "reserve_resident_bitmaps extra_hd_read reuse_loop_device skip_iso flat_chs_size"
     ).split(),
     ("install_replace", "pc98"): (
         "flush_denied installer_repeat_commit_failure installer_ignore_partition view_offset_twice "

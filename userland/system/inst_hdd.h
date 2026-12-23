@@ -78,12 +78,19 @@ int  inst_hdd_getkey(KernelAPI *api);
 int  inst_hdd_getkey_after_key(KernelAPI *api);
 
 /* 書く前に断る (umount も呼んでいないので「何も書いていない」と言える) */
-static inline int inst_hdd_refused(KernelAPI *api, const char *reason, int code)
-{
-    api->kprintf(ATTR_RED, "Refused: %s (code %d). Nothing was written.\n",
-                 reason, code);
-    return code;
-}
+int inst_hdd_refused(KernelAPI *api, const char *reason, int code);
+
+/* Keep one kprintf call in English. Translated multi-argument formats
+ * use the numbered argument walker, with the same terminal attribute. */
+typedef void (__cdecl *InstPrint)(u8, const char *, ...);
+void inst_print_args(InstPrint out, u8 attr, const char *fmt, const char *en, ...);
+#define inst_print(...) inst_print_impl(__VA_ARGS__)
+#define inst_print_impl(out, attr, id, en, ...) do { \
+    const char *original = (en); \
+    const char *translated = os32_msg(id, original); \
+    if (translated == original) (out)(attr, en, __VA_ARGS__); \
+    else inst_print_args(out, attr, translated, en, __VA_ARGS__); \
+} while (0)
 
 int inst_hdd_identify(KernelAPI *api);
 int  inst_hdd_check(KernelAPI *api, InstTarget *t);

@@ -152,6 +152,10 @@ static void usb_tick(void)
 {
     if (!tick_target) return;
     tick_reach++;
+    if (kmalloc_busy) {
+        scan_pending = 1;
+        return;
+    }
     if (!tick_budget_peek(tick_budget_cnt(IRQ0_SLOT_BUDGET_US), scan_reserve_cnt)) {
         tick_deny++;
         scan_pending = 1;

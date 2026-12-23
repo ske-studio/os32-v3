@@ -10,6 +10,8 @@
 /*  stdin からも読み取り可能 (パイプ対応)                                     */
 /* ======================================================================== */
 #include "os32api.h"
+#include "msg/os32_msg.h"
+#include "msg_grep.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -103,7 +105,7 @@ static void grep_file(const char *path, const char *pattern, int show_filename)
 
     fd = api->sys_open(path, KAPI_O_RDONLY);
     if (fd < 0) {
-        printf("grep: %s: No such file\n", path);
+        printf(os32_msg(M_MISSING), path);
         return;
     }
     sz = api->sys_read(fd, buf, sizeof(buf) - 1);
@@ -133,6 +135,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     int file_count;
 
     api = kapi;
+    if (kapi->sys_isatty(1)) os32_msg_bind("app:grep", kapi->mem_alloc, MSG_GREP_BUF_BYTES);
 
     /* オプション解析 */
     for (i = 1; i < argc; i++) {
@@ -146,7 +149,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
                 case 'v': opt_invert = 1; break;
                 case 'c': opt_count_only = 1; break;
                 default:
-                    printf("grep: unknown option '-%c'\n", argv[i][j]);
+                    printf(os32_msg(M_OPTION), argv[i][j]);
                     return 2;
                 }
             }

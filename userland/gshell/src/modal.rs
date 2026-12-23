@@ -2152,7 +2152,7 @@ fn draw_settings(m: &Modal, mono: bool, face: u8) {
 
 fn swatch_x(label: &[u8]) -> i32 {
     // 英語の今までの位置 (24 桁目) を下限にする。
-    SET_TEXT_X + (crate::msg::width(label) + text::ANK_W).max(24 * text::ANK_W)
+    (SET_TEXT_X + crate::msg::width(label) + text::ANK_W).max(24 * text::ANK_W)
 }
 
 /// 行 `row` の本文 (NUL 終端)。戻り値は長さ。

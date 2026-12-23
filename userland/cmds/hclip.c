@@ -9,13 +9,16 @@
 /*  ホスト TDD は -DHOST_TEST (host_cmd_host.c (旧版 72755fc95850))。                 */
 /* ======================================================================== */
 
+#include "msg_hclip.h"
 #ifdef HOST_TEST
+static const char *os32_msg(unsigned long id, const char *en) { (void)id; return en; }
 #include <stdio.h>
 #include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
 #else
 #include "os32api.h"
+#include "msg/os32_msg.h"
 #include <stdio.h>
 #include <string.h>
 #endif
@@ -51,6 +54,7 @@ int main(int argc, char **argv
 {
 #ifndef HOST_TEST
     g_api = api;
+    if (api->sys_isatty(1)) os32_msg_bind("app:hclip", api->mem_alloc, MSG_HCLIP_BUF_BYTES);
 #endif
 
     if (argc == 2 && strcmp(argv[1], "get") == 0)
@@ -71,12 +75,12 @@ static int do_get(void)
     s.ioerr = 0;
     rc = host_clip_get(hclip_sink, &s, &nb, &svc);
 
-    if (s.ioerr || rc == HOST_EABORT) { printf("hclip: write error\n"); return HCLIP_LOCAL; }
-    if (rc == HOST_ESERVICE) { printf("hclip: clipboard unavailable (%u)\n", (unsigned)svc); return HCLIP_BIZ; }
-    if (rc == HOST_ELINK) { printf("hclip: host link down\n"); return HCLIP_LINK; }
-    if (rc == HOST_ENODEV) { printf("hclip: no host link (no NIC)\n"); return HCLIP_LINK; }
-    if (rc == HOST_ETIMEOUT) { printf("hclip: host timeout\n"); return HCLIP_LINK; }
-    if (rc != 0) { printf("hclip: host error\n"); return HCLIP_LINK; }
+    if (s.ioerr || rc == HOST_EABORT) { printf(os32_msg(M_WRITE)); return HCLIP_LOCAL; }
+    if (rc == HOST_ESERVICE) { printf(os32_msg(M_UNAVAILABLE), (unsigned)svc); return HCLIP_BIZ; }
+    if (rc == HOST_ELINK) { printf(os32_msg(M_LINK)); return HCLIP_LINK; }
+    if (rc == HOST_ENODEV) { printf(os32_msg(M_NIC)); return HCLIP_LINK; }
+    if (rc == HOST_ETIMEOUT) { printf(os32_msg(M_TIMEOUT)); return HCLIP_LINK; }
+    if (rc != 0) { printf(os32_msg(M_HOST)); return HCLIP_LINK; }
     return HCLIP_OK;
 }
 
@@ -87,7 +91,7 @@ static int do_put(const char *path)
     int fd, rc, too_large = 0;
 
     fd = io_open_read(path);
-    if (fd < 0) { printf("hclip: cannot open %s\n", path); return HCLIP_LOCAL; }
+    if (fd < 0) { printf(os32_msg(M_OPEN), path); return HCLIP_LOCAL; }
 
     for (;;) {
         int n;
@@ -98,21 +102,21 @@ static int do_put(const char *path)
             break;
         }
         n = io_read(fd, buf + total, (unsigned)(HOST_CLIP_MAX - total));
-        if (n < 0) { io_close(fd); printf("hclip: read error\n"); return HCLIP_LOCAL; }
+        if (n < 0) { io_close(fd); printf(os32_msg(M_READ)); return HCLIP_LOCAL; }
         if (n == 0) break;
         total += (u32)n;
     }
     io_close(fd);
 
-    if (too_large) { printf("hclip: file too large (max %d)\n", HOST_CLIP_MAX); return HCLIP_USAGE; }
+    if (too_large) { printf(os32_msg(M_SIZE), HOST_CLIP_MAX); return HCLIP_USAGE; }
 
     rc = host_clip_put(buf, total, &svc);
-    if (rc == HOST_EINVAL) { printf("hclip: nothing to put (empty)\n"); return HCLIP_USAGE; }
-    if (rc == HOST_ESERVICE) { printf("hclip: clipboard rejected (%u)\n", (unsigned)svc); return HCLIP_BIZ; }
-    if (rc == HOST_ELINK) { printf("hclip: host link down\n"); return HCLIP_LINK; }
-    if (rc == HOST_ENODEV) { printf("hclip: no host link (no NIC)\n"); return HCLIP_LINK; }
-    if (rc == HOST_ETIMEOUT) { printf("hclip: host timeout\n"); return HCLIP_LINK; }
-    if (rc != 0) { printf("hclip: host error\n"); return HCLIP_LINK; }
+    if (rc == HOST_EINVAL) { printf(os32_msg(M_EMPTY)); return HCLIP_USAGE; }
+    if (rc == HOST_ESERVICE) { printf(os32_msg(M_REJECTED), (unsigned)svc); return HCLIP_BIZ; }
+    if (rc == HOST_ELINK) { printf(os32_msg(M_LINK)); return HCLIP_LINK; }
+    if (rc == HOST_ENODEV) { printf(os32_msg(M_NIC)); return HCLIP_LINK; }
+    if (rc == HOST_ETIMEOUT) { printf(os32_msg(M_TIMEOUT)); return HCLIP_LINK; }
+    if (rc != 0) { printf(os32_msg(M_HOST)); return HCLIP_LINK; }
 
     printf("%u bytes\n", (unsigned)total);
     return HCLIP_OK;

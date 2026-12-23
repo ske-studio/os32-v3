@@ -14,7 +14,7 @@ static int probe_open(void)
 
 static int probe_write(const u8 *buf, u32 n)
 {
-    reply_len = 1; /* Nonempty status permits stopping before READ. */
+    reply_len = 1; /* Nonempty status enters READ; the stub then answers AGAIN. */
     if (n < SFS_HDR_LEN) return n;
     if (buf[SFS_OFF_TYPE] == SFS_T_BYE) ++bye_writes;
     if (buf[SFS_OFF_TYPE] == SFS_T_HELLO) {

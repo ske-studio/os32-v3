@@ -54,7 +54,9 @@ APP_GRP_imgview.pc98 = $(LIBHOST_OBJ) $(GFX2_OBJ)
 APP_DEP_imgview.pc98 := userland/lib/host/libos32host.h
 APP_IN_imgview.powermac = $(PPC_CLIENT_OBJ) $(PPC_GFX2)
 
-APP_DEP_ime.powermac := userland/cmds/ime_info.inc
+APP_DEP_v86.pc98 := userland/lib/snd/sndreset.h
+APP_DEP_ime.pc98 := userland/cmds/ime_info.inc
+APP_DEP_ime.powermac := $(APP_DEP_ime.pc98)
 APP_DEP_lanbench.powermac := userland/diag/lanbench_core.h lib/crc32_core.inc
 
 APP_GRP_sndl_test.pc98 = userland/x86/sndl_fault.o $(LIBDIR)/libos32sndl.a
@@ -70,6 +72,17 @@ APP_GRP_gfxdiag.pc98 = userland/system/gfxdiag_legacy.o $(LIBDIR)/libos32pc98.a 
 APP_DEP_gfxdiag.pc98 := sdk/include/os32/os32_gfx2_video.h userland/system/gfxdiag_mpeg.h
 APP_IN_gfxdiag.powermac = $(APP_ODIR)/gfxdiag_legacy_nosys.o $(PPC_GFX2)
 APP_DEP_gfxdiag.powermac := $(APP_DEP_gfxdiag.pc98) sdk/include/os32/os32_gfx2_mpeg.h
+
+APP_MSG_NAMES := man less more hexdump wc grep diff df stat tar sort tee touch tail head ime hclip imgconv imgview osriview wget lpr hdate v86
+define APP_MESSAGES
+APP_CF_$(1).pc98 += -Ibuild/out/gen/i18n
+APP_GRP_$(1).pc98 += $$(LIBMSG_OBJ)
+APP_DEP_$(1).pc98 = $(APP_DEP_$(1).pc98) $$(MSG_HEADERS) userland/lib/msg/os32_msg.h
+APP_CF_$(1).powermac += -Ibuild/out/gen/i18n
+APP_IN_$(1).powermac += $$(PPC_MSG_OBJ)
+APP_DEP_$(1).powermac = $(APP_DEP_$(1).powermac) $$(MSG_HEADERS) userland/lib/msg/os32_msg.h
+endef
+$(foreach n,$(APP_MSG_NAMES),$(eval $(call APP_MESSAGES,$(n))))
 
 APP_MK_sh.powermac := --stack 65536 --heap 131072
 

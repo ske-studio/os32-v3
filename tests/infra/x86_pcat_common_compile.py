@@ -41,7 +41,8 @@ HW = "sys/platform/pcat/platform_hwb_addr.h"
 GENERATED = ["sys/include/kapi_call_generated.h", "sys/kern/exec/exec_kapi_init.inc",
              *["sdk/include/os32/os32_" + n + ".h" for n in ("kapi_generated", "kapi_slots", "generations", "unit_stamp")]]
 RESIDENT = "build/out/fep/fep_resident.h"
-MESSAGES = [f"build/out/gen/i18n/msg_{n}.h" for n in ("common", "sh", "cfg")]
+MESSAGES = re.findall(r"^OWN_GENERATED \+= (build/out/gen/i18n/msg_\w+\.h)\|",
+                      Path("build/sources/ownership.mk").read_text(), re.M)
 CPU = {"sys/arch/x86/x86_flags.h", "sys/arch/x86/kernel/gdt.h", "sys/arch/x86/kernel/tss.h"}
 
 

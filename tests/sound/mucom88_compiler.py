@@ -6,6 +6,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.messages import message_include
 from tests.support.media import Failure, main, run
 
 
@@ -17,7 +18,7 @@ def verify(config):
         fixtures = Path("tests/support/fixtures/mucom88")
         run("cargo", "rustc", "--locked", "--manifest-path", "lib/mucom88/Cargo.toml",
             "--target-dir", tmp, "--release", "--features", "guest", "--crate-type", "staticlib")
-        flags = ["-Wno-attributes", "-Isdk/include", "-Isdk/include/os32"]
+        flags = [message_include(tmp), "-Itests/support/fixtures/i18n", "-Wno-attributes", "-Isdk/include", "-Isdk/include/os32"]
         run("cc", *flags, "-DMUCOM_COMMAND", "-Dmain=command_main", "-c",
             "userland/cmds/mucom/compile.c", "-o", out / "command.o")
         run("cc", *flags, "-Wl,--gc-sections,--wrap=open", fixtures / "host_command.c",

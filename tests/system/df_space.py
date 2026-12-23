@@ -6,6 +6,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.messages import message_include
 from tests.support.media import Failure, main
 
 
@@ -27,7 +28,7 @@ _Static_assert(__builtin_offsetof(KernelAPI, sys_fs_info) == 0x578, "entry");
                    input=layout, text=True, check=True)
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "df"
-        subprocess.run(["gcc", "-I.", "-D__cdecl=", "-Isdk/include/os32",
+        subprocess.run(["gcc", "-I.", "-Iuserland/lib", message_include(tmp), "-D__cdecl=", "-Isdk/include/os32",
                         "tests/support/fixtures/df.c", "-o", exe], check=True)
         rows = subprocess.check_output([exe], text=True).splitlines()
         if rows[:4] != [

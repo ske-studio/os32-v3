@@ -7,8 +7,8 @@
 /*    .fdi           → FDI (4096B ヘッダ + RAW データ, FDD用)               */
 /*    .hdi           → HDI (4096B ヘッダ + RAW データ, HDD用)               */
 /*    .nhd           → NHD (T98-Next r0, 512B ヘッダ + RAW データ, HDD用)   */
-/*    .img/.bin       → RAW (ヘッダなし, 既知容量テーブルで判定)            */
-/*    その他         → 将来: ISO 等                                        */
+/*    .img/.bin       → 既知の FD 容量は RAW、それ以外は FLAT              */
+/*    .iso           → FLAT (読取り専用)                                   */
 /*                                                                          */
 /*  D88 部分の実装根拠: docs/D88_FORMAT_SPEC.md                             */
 /*  FDI 部分の実装根拠: Anex86 FDI header specification                     */
@@ -139,6 +139,7 @@ static int detect_format(const char *path)
         str_ends_with(path, ".d77") ||
         str_ends_with(path, ".88d"))
         return LOOP_FMT_D88;
+    if (str_ends_with(path, ".iso")) return LOOP_FMT_FLAT;
     if (str_ends_with(path, ".nfd")) return LOOP_FMT_NFD;
     if (str_ends_with(path, ".fdi"))
         return LOOP_FMT_FDI;
@@ -251,7 +252,11 @@ int loop_dev_attach_fd(int fd, int slot, int fmt)
         break;
     case LOOP_FMT_RAW:
         ret = attach_raw(s, fsize);
-        fmt_name = "RAW";
+        fmt_name = s->fmt == LOOP_FMT_FLAT ? "FLAT" : "RAW";
+        break;
+    case LOOP_FMT_FLAT:
+        ret = attach_flat(s, fsize);
+        fmt_name = "FLAT";
         break;
     default:
         ret = LOOP_ERR_FORMAT;
@@ -307,7 +312,7 @@ int loop_dev_attach(const char *vfs_path, int slot)
      * フォールバックして読み取り専用フラグを立てる。
      * (vfs_fd.c は O_RDONLY fd への write を拒否する — 「成功と答えて
      *  書いていない」状態を作らないため、可否はここで確定させる) */
-    fd = fmt == LOOP_FMT_NFD ? -1 : vfs_open(vfs_path, O_RDWR);
+    fd = (fmt == LOOP_FMT_NFD || fmt == LOOP_FMT_FLAT) ? -1 : vfs_open(vfs_path, O_RDWR);
     if (fd >= 0) {
         s->writable = 1;
     } else {

@@ -20,6 +20,8 @@
 /*   2. **アロケータは再入不可**。内部の走査と h->used の更新は割り込みで    */
 /*      保護していないので、ISR から kmalloc/kfree を呼んではならない。      */
 /*      (保護すると O(n) の走査中ずっと割り込み禁止になり遅延が跳ねる)       */
+/*      tick から動く USB の処理は確保を行うので、kmalloc_busy の間は       */
+/*      その回を見送る。                                                     */
 /* ======================================================================== */
 
 #include "kmalloc.h"
@@ -261,9 +263,15 @@ void kmalloc_init(void *heap_start, u32 heap_size)
     kheap_init(&kernel_heap, heap_start, heap_size, "kheap");
 }
 
+volatile u8 kmalloc_busy;
+
 void *kmalloc(u32 size)
 {
+    kmalloc_busy = 1;
+    __asm__ volatile("" ::: "memory");
     void *p = kheap_alloc(&kernel_heap, size);
+    __asm__ volatile("" ::: "memory");
+    kmalloc_busy = 0;
     if (p && kernel_heap.used > kmalloc_peak_bytes)
         kmalloc_peak_bytes = kernel_heap.used;
     return p;
@@ -284,7 +292,11 @@ void *kzalloc(u32 size)
 
 void kfree(void *ptr)
 {
+    kmalloc_busy = 1;
+    __asm__ volatile("" ::: "memory");
     kheap_free(&kernel_heap, ptr);
+    __asm__ volatile("" ::: "memory");
+    kmalloc_busy = 0;
 }
 
 u32 kmalloc_block_size(void *ptr)
