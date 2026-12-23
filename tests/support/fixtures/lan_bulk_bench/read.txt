@@ -1,4 +1,4 @@
 trial=1 op=4 offset=0 cold=0 elapsed_us=20 empty_us=0 bytes=100 crc32=1489580789 result=0
 trial=2 op=4 offset=0 cold=0 elapsed_us=50 empty_us=0 bytes=100 crc32=1489580789 result=0
-trial=3 op=4 offset=0 cold=0 elapsed_us=10 empty_us=0 bytes=100 crc32=1489580789 result=0
+trial=3 op=4 offset=0 cold=0 elapsed_us=10 empty_us=0 bytes=100 crc32=1489580789 result=0 check_us=2 transfer_us=8 Bps=12500000
 trial=4 op=4 offset=0 cold=0 elapsed_us=30 empty_us=0 bytes=100 crc32=1489580789 result=0

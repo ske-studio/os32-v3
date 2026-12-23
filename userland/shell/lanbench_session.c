@@ -40,8 +40,10 @@ void lanbench_step(void)
         uint64_t elapsed = lb_now() - lb.start;
         if (!lb.result && elapsed < (uint64_t)lb.seconds * 1000000) return;
     } else if (!lb.result) {
-        file_chunk(lb.api, lb.fd, lb.out, lb.reading, lb.limit - lb.bytes,
-                   lb.buf, &lb.crc, &lb.bytes, &lb.result);
+        int got = file_transfer(lb.api, lb.fd, lb.reading, lb.limit - lb.bytes,
+                                lb.buf, &lb.result);
+        file_check(got, lb.reading, lb.buf, &lb.crc, &lb.bytes, &lb.result);
+        file_save(lb.api, lb.out, got, lb.buf, &lb.result);
         if (!lb.result && lb.bytes < lb.limit) return;
         if (!lb.result && lb.reading && lb.api->sys_read(lb.fd, lb.buf, 1) != 0)
             lb.result = LB_TAIL;
