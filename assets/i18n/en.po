@@ -4247,6 +4247,10 @@ msgid "new"
 msgstr "(new)"
 
 msgctxt "app:fdisk"
+msgid "boot_label"
+msgstr "boot"
+
+msgctxt "app:fdisk"
 msgid "readonly"
 msgstr "fdisk: refused: hd%d is not in a format fdisk can change"
 

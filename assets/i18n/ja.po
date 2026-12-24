@@ -4062,6 +4062,10 @@ msgid "new"
 msgstr "(新規)"
 
 msgctxt "app:fdisk"
+msgid "boot_label"
+msgstr "起動"
+
+msgctxt "app:fdisk"
 msgid "readonly"
 msgstr "fdisk: 拒否: hd%d の形式は変更できません"
 

@@ -129,7 +129,7 @@ static void cmd_print(void)
         int old = locate(p, original);
         const char *use = old >= 0 ? mounts[old] : changed(i) ? os32_msg(M_NEW) : mounts[i];
         if (p->space) use = "";
-        else if (p->protected && !*use) use = "boot";
+        else if ((i == disk.boot || p->protected) && !*use) use = os32_msg(M_BOOT_LABEL);
         printf(disk.numbered ? "%c%2d %10u %10u %6u  %-20s %s\n" :
                "%c%2d %10u %10u %6u  %-8s %s\n", p->invalid ? '!' : ' ', i + 1,
                p->start, p->length, p->length / disk.sectors_per_mib,

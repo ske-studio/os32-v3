@@ -82,6 +82,7 @@ def ppc_hdd_additions(product):
                 "sh sleep sort stat tail tar tee touch wc wget")
     return {
         **{f"/bin/{name}.bin": product / "user" / f"{name}.bin" for name in commands.split()},
+        "/sbin/fdisk.bin": product / "user/fdisk.bin",
         "/sys/sfloat.txt": Path("lib/softfloat/COPYING.txt"),
         "/sys/licenses/THIRD_PARTY.md": Path("THIRD_PARTY.md"),
         "/sys/licenses/powermac-bsd.lz4": Path("build/out/licenses/powermac-bsd.lz4"),

@@ -71,13 +71,15 @@ KB_FEP_DIAG := $(KB_SH_OUT)/fep_meta_test.bin
 KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib sndl_test.bin)
 include build/utils-list.mk
 ifneq ($(PPC_FD_PROFILE),1)
+ifneq ($(PPC_C_GUI),1)
 KB_INSTALLERS += $(KB_SH_OUT)/fsck.bin
-KB_INSTALLERS += $(KB_SH_OUT)/fdisk.bin
+endif
 # MINIMAL.PKG の収録順を維持する。先頭 5 本の後は sh・lz4 も含めて名前順。
 KB_UTIL_FIRST := $(filter $(APP_NAMES),man less grep hexdump cfg)
 KB_UTIL_REST := $(filter-out $(KB_UTIL_FIRST),$(filter $(APP_NAMES),$(APPS_cmds) lz4) sh)
 KB_UTIL_BINS := $(addprefix $(KB_SH_OUT)/,$(addsuffix .bin,$(UTIL_NAMES) \
   $(filter-out $(basename $(notdir $(ROOT_BINS))),$(KB_UTIL_FIRST) $(sort $(KB_UTIL_REST)))))
+KB_UTIL_BINS += $(KB_SH_OUT)/fdisk.bin
 endif
 endif
 KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin
@@ -88,7 +90,6 @@ ROOT_MANIFEST ?= build/ppc-ram-root.json
 PPC_UNICODE ?= build/out/unicode.bin
 include build/messages.mk
 ROOT_DEPS ?= assets/mozc/LICENSE assets/mozc/README.OS32 build/out/messages.db assets/fonts/shino16.kcgfont assets/fonts/JF-Dot-Shinonome16-LICENSE.txt $(PPC_UNICODE) $(KB_ROOT_SHELL) \
-  docs/manpages/fdisk.1 LICENSES/fdisk.txt \
   docs/manpages/format.1 docs/manpages/hdprep.1 docs/manpages/fsck.1 \
   build/out/licenses/utils.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE lib/microtar/LICENSE \
   lib/ubase/LICENSE docs/manpages/df.1 docs/manpages/lsblk.1 docs/manpages/dev.1
