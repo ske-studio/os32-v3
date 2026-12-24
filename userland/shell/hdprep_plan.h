@@ -3,7 +3,7 @@
 /*                                                                          */
 /*  票 docs/archive/realhw_v21/TASK_HDD_INSTALL.md 段 1-7 / §1-v3 N4・N6・R3-1。   */
 /*  `hdprep` は**空のディスク専用**の一時置き場づくり: hd0 (= DA 80h) の     */
-/*  LBA 1632 以上の最初の BIOS シリンダ境界から、既定 256MiB 以下の OS32 の  */
+/*  LBA 1632 以上の最初の BIOS シリンダ境界から、既定は置ける限りの OS32 の  */
 /*  ext2 区画を 1 つ作る。書く前に下の条件を全部見て、1 つでも欠けたら       */
 /*  1 バイトも書かない。                                                     */
 /*                                                                          */
@@ -14,8 +14,8 @@
 #ifndef HDPREP_PLAN_H
 #define HDPREP_PLAN_H
 
-/* 置き場の既定と上限 (ext2 32 グループ = 256MiB、F11)。2GB は別票。 */
-#define HDPREP_DEFAULT_MB       256UL
+/* 指定を省略したら置けるだけ使う。 */
+#define HDPREP_DEFAULT_MB       HDPREP_MAX_MB
 /* ブート予約の下限 (IPL + 区画表 + ローダ + 余白。インストーラの
  * HDD_PARTITION_LBA と同じ 1632 = 8/17 の 12 シリンダ)。区画はここ以上の
  * 最初の BIOS シリンダ境界から (8/17 なら 1632、16/63 なら 2016)。 */
@@ -41,7 +41,7 @@
 #define HDPREP_E_PT_USED      (-5)  /* LBA 1 に空でない区画項目がある */
 #define HDPREP_E_MBR_SIG      (-6)  /* LBA 0 の末尾が 55AA (何かの起動域がある) */
 #define HDPREP_E_ROOT         (-7)  /* hd0 がルート (/) にマウントされている */
-#define HDPREP_E_SIZE         (-8)  /* 大きさの指定が範囲外 (8〜256MiB) */
+#define HDPREP_E_SIZE         (-8)  /* 大きさの指定が範囲外 (8〜131072MiB) */
 #define HDPREP_E_TOO_SMALL    (-9)  /* ディスクに置き場が収まらない */
 #define HDPREP_E_CYL          (-10) /* 終了シリンダが 16 ビットを超える */
 #define HDPREP_E_STILL_MOUNTED (-11) /* umount の後もまだ hd0 がマウントされている */
@@ -66,7 +66,7 @@ int hdprep_check_disk(const unsigned char *lba0, const unsigned char *lba1);
  * デバイスが hd0 か。OK / NEED_UMOUNT / E_ROOT。 */
 int hdprep_check_mounts(int mount_count, int root_is_hd0);
 
-/* 大きさの指定 ("" / NULL = 既定)。10 進の MiB、8〜256。 */
+/* 大きさの指定 ("" / NULL = 既定)。10 進の MiB、8〜131072。 */
 int hdprep_parse_mb(const char *s, unsigned long *out_mb);
 
 /* 判定の短い説明 (英語 1 行、画面に出す)。 */

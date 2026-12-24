@@ -1,6 +1,5 @@
 #include "ext2_priv.h"
 #include "kprintf.h"
-#include "kmalloc.h"
 
 /* Shared range reader for file and stream entry points. */
 #include "ext2_file_read_cache.inc"
@@ -129,8 +128,7 @@ int ext2_write(Ext2Ctx *ctx, u32 ino, const void *data, u32 size)
     if (ret != 0) return ret;
     if ((inode.mode & EXT2_S_IFMT) != EXT2_S_IFREG) return EXT2_ERR_ISDIR;
     inode.mtime = ext2_current_time(); inode.ctime = inode.mtime;
-    ret = ext2_write_prepare(ctx);
-    if (ret != 0) return ret;
+    ext2_write_prepare(ctx);
     /* The old references are removed before freeing or building new data. */
     ret = ext2_truncate_blocks(ctx, ino, &inode, &leaked);
     if (ret != 0 || ctx->fs_error) {

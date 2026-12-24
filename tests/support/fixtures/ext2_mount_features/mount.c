@@ -89,8 +89,10 @@ int probe(void)
     FAIL_IF(reject(100, 8) != EXT2_ERR_MAGIC, "huge_file mounted");
     FAIL_IF(reject(24, 2) != EXT2_ERR_MAGIC, "block 4096 mounted");
     FAIL_IF(reject(76, 0) != EXT2_ERR_MAGIC, "revision zero mounted");
-    /* 24559 data blocks split into groups of 752. */
-    FAIL_IF(reject(32, 752) != EXT2_ERR_IO, "33 groups mounted");
+    u32 original = le32_rd(sb + EXT2_SB_BLOCKS_COUNT_OFF);
+    le32_wr(sb + EXT2_SB_BLOCKS_COUNT_OFF, 16386);
+    FAIL_IF(reject(EXT2_SB_BLOCKS_PER_GROUP_OFF, 1) != EXT2_ERR_IO, "16385 groups mounted");
+    le32_wr(sb + EXT2_SB_BLOCKS_COUNT_OFF, original);
 
     le32_wr(sb + 92, 0x3c);
     le32_wr(sb + 100, 3);

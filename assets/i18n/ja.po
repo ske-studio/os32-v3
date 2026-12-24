@@ -1026,7 +1026,7 @@ msgstr "ディスクの区画構成を使えません"
 
 msgctxt "app:sh"
 msgid "hd_size"
-msgstr "容量は 8 から 256 MiB の範囲で指定してください"
+msgstr "容量は 8 から 131072 MiB の範囲で指定してください"
 
 msgctxt "app:sh"
 msgid "hd_capacity"
@@ -1158,7 +1158,7 @@ msgstr "ファイル管理"
 
 msgctxt "app:sh"
 msgid "help_hdprep"
-msgstr "選んだ HDD に OS32 用の一時 ext2 領域を作成 (8〜256 MiB、既定 256)"
+msgstr "選んだ HDD に OS32 用の一時 ext2 領域を作成 (8〜131072 MiB、省略時は置けるだけ)"
 
 msgctxt "app:sh"
 msgid "help_mount"
@@ -1343,6 +1343,18 @@ msgstr "次回起動時の描画方式 = %s"
 msgctxt "app:cfg"
 msgid "exported"
 msgstr "cfg: %d 件を書き出しました\n"
+
+msgctxt "app:gshell"
+msgid "sound_label"
+msgstr "操作音 : "
+
+msgctxt "app:gshell"
+msgid "sound_on"
+msgstr "入"
+
+msgctxt "app:gshell"
+msgid "sound_off"
+msgstr "切"
 
 msgctxt "app:gshell"
 msgid "lang_label"
@@ -3830,7 +3842,7 @@ msgstr "hd0 はマウント済みです (先にアンマウントします)"
 
 msgctxt "app:inst"
 msgid "inst_size"
-msgstr "サイズは 8..256 (MiB) で指定してください"
+msgstr "サイズは 8..131072 (MiB) で指定してください"
 
 msgctxt "app:inst"
 msgid "inst_ata"

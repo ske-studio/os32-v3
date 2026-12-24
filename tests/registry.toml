@@ -4029,7 +4029,7 @@ sources = ["tests/support/fixtures/fail.h", "tests/support/messages.py", "assets
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "loop の ISO 読取り専用と内容、FLAT の末尾、既知 RAW の形状を確認。容量の列挙・出力範囲・空きの減少、ext2 と FAT の満杯時の部分書きと次の NOSPC を確認。hd0 が ext2 ルートの時だけマウント時の開始 LBA を取得できる。ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の元データ保持・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。失効後の sync 失敗は通知して umount・detach・別の像の再装着が通り、有効な FD の sync 失敗は umount を断る。FAT の大小文字別名の二重装着は BUSY"
+expect = "loop の ISO 読取り専用と内容、FLAT の末尾、既知 RAW の形状を確認。容量の列挙・出力範囲・空きの減少、ext2 と FAT の満杯時の部分書きと次の NOSPC を確認。hd0 が ext2 ルートの時だけマウント時の開始 LBA を取得できる。ext2 上の像を lo0〜lo3 に装着して format・mount・書込み・umount・再 mount・読戻しが通り、HD と各 loop の mount 数・使用中の拒否・ISO との共存・低ヒープ時の切り詰め・書込み・作成・HD 正常系の全要求を照合する。前景 SFS の終了で /host が外れ、再開後も旧 loop の I/O は失敗する。失効後の sync 失敗は通知して umount・detach・別の像の再装着が通り、有効な FD の sync 失敗は umount を断る。FAT の大小文字別名の二重装着は BUSY"
 limits = "媒体・時計・SFS の通信相手は模型。製品シェルの入口をホストで呼び、ゲスト起動と打鍵は NP21/W の受入で確認する"
 gates = ["push", "main"]
 mutations = [
@@ -4048,7 +4048,7 @@ mutations = [
     { id = "block_forced_unmount", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "            vfs_fd_invalidate_mount(mounts[i].fs_ctx);", new = "            if (vfs_fd_mount_busy(mounts[i].fs_ctx, 1)) return;\n            vfs_fd_invalidate_mount(mounts[i].fs_ctx);", fail = "foreground pinned unmount" },
     { id = "allow_duplicate_path", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "rel_covers(f->ops, f->path, other->path)) return VFS_ERR_BUSY;", new = "0) return VFS_ERR_BUSY;", fail = "duplicate FAT image" },
     { id = "allow_duplicate_image", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "other->has_ino && f->ino == other->ino", new = "0", fail = "duplicate image" },
-    { id = "truncate_before_workspace", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_file.c", old = "    ret = ext2_write_prepare(ctx);\n    if (ret != 0) return ret;\n    /* The old references are removed before freeing or building new data. */\n    ret = ext2_truncate_blocks(ctx, ino, &inode, &leaked);\n", new = "    ret = ext2_truncate_blocks(ctx, ino, &inode, &leaked);\n    if (ret == 0) ret = ext2_write_prepare(ctx);\n", fail = "low heap truncate" },
+    { id = "loop_write_heap", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = 'return ext2_to_vfs_err(ext2_write((Ext2Ctx *)ctx, ino, "", 0));', new = 'void *tmp = kzalloc(EXT2_BLOCK_SIZE); if (!tmp) return VFS_ERR_NOSPC; kfree(tmp); return ext2_to_vfs_err(ext2_write((Ext2Ctx *)ctx, ino, "", 0));', fail = "low heap truncate" },
     { id = "reserve_resident_bitmaps", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = "kzalloc(sizeof(Ext2WriteWork))", new = "kzalloc(sizeof(Ext2WriteWork) + 28 * EXT2_BLOCK_SIZE)", fail = "ISO heap budget" },
     { id = "extra_hd_read", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_file_read_run.inc", old = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", new = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]); if (!ret) ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", fail = "HD request sequence" },
     { id = "reuse_loop_device", config = "pc98", when = "after_build", replace = "sys/dev/block/ext2_medium_loop.c", old = "Device *dev = &devices[slot];", new = "Device *dev = &devices[0];", fail = "low heap setup" },
@@ -4980,7 +4980,7 @@ environment = "qemu-ppc"
 arch = { ppc = ["powermac", "link-sh"] }
 weekly_only = ["powermac", "link-sh"]
 needs = []
-expect = "USB 4 部品の順と鍵盤部品欠落時の列挙、root 無しで LAN 停止、gem.mod 欠落でもシェル起動、登録・媒体 root・LAN 開始の順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfsを観測"
+expect = "USB 5 部品の順と鍵盤部品欠落時の列挙、root 無しで LAN 停止、gem.mod 欠落でもシェル起動、登録・媒体 root・LAN 開始の順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfsを観測"
 limits = "mac99 7450、起動ごと100秒"
 gates = ["push", "main"]
 mutations = [
@@ -5041,10 +5041,10 @@ environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "受入の手順の make で C-GUI の像が root の上限に収まって組め、gshell・term・sh・guiprob が入る"
+expect = "受入の手順の make で C-GUI の像が root の上限に収まって組め、gshell・guiprob が入る"
 limits = "画面の受入と GUI の操作は ppc_gui_accept.md の手の項目"
 gates = ["push", "main"]
-mutations = [{ id = "gui_missing_term", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "gshell.bin c-gui/term.bin c-gui/sh.bin", new = "gshell.bin c-gui/sh.bin", fail = "missing C-GUI file BIN/TERM.BIN" }]
+mutations = [{ id = "gui_missing_gshell", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_GUI_BINS ?= $(KB_SH_OUT)/gshell.bin", new = "KB_GUI_BINS ?=", fail = "missing C-GUI file BIN/GSHELL.BIN" }]
 
 [[check]]
 id = "ppc_of_loader"
@@ -5335,7 +5335,7 @@ environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "PowerMac の root 長 min(256 MiB, 残容量)、両入口の置換確認と取消時の媒体全体、cdinst の予約失敗時のマウント有無別の全文・終了値、PC-98 の基点版の表示・終了値と非対応 wrapper、フラッシュの授権と戻り値、両 installer の区画失敗、COMMIT 失敗時の即時復旧・再予約、両機種の CD 配置・旧盤拒否・分割・欠品の順と承認取消を照合"
+expect = "PowerMac の root 長 min(容量, 2^28) − 16,448 セクタ、小さい root の ERASE 確認、両入口の置換確認と取消時の媒体全体、cdinst の予約失敗時のマウント有無別の全文・終了値、PC-98 の基点版の表示・終了値と非対応 wrapper、フラッシュの授権と戻り値、両 installer の区画失敗、COMMIT 失敗時の即時復旧・再予約、両機種の CD 配置・旧盤拒否・分割・欠品の順と承認取消を照合"
 limits = "qemu-i386 で両入口、qemu-ppc で FD 収録の cdinst を実行。IDE と VFS は模擬。"
 gates = ["push", "main"]
 mutations = [
@@ -5410,11 +5410,11 @@ x86_seconds = { pc98 = 64 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "カーネル V86 へ移した標本クロックの受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "build/os32snd.mk", "sys/hal/sound/snd2_stream.c", "userland/cmds/v86.c", "userland/lib/snd", "lib/os32_opna", "sys/platform/pc98/legacy", "tests/sound/irq12_delivery.py", "tests/support/fixtures/irq12_delivery"]
+sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "build/os32snd.mk", "sys/hal/sound/snd2_stream.c", "userland/cmds/v86.c", "userland/lib/snd", "lib/os32_opna", "sys/platform/pc98/legacy", "tests/sound/irq12_delivery.py", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fail.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "装置 open 時のパックの各声・欠落・破損時の無音、短い読み取り・STOP・fault 時の解放、および旧バッチとカーネルの IRQ12 マスク・CLI 中の保留、STI 後の配送・音程書込み位置、部分受理と末尾を含む PCM 全バイト・IN と IRQ 順、ゲストの写像を保った前景の合成中・パック読み中の例外後の解放、STOP と再起動を照合。22.05 kHz で無 I/O と status ポーリングから B ISR に入り、音程変更、ack、両 EOI、IRET、256 フレーム提出と DRAIN を通す。NB=210 で往復 796 µs を含む模型の実時間あたり約 22050 標本・B 約 75 回、定常時 underrun 0"
+expect = "装置 open 時のパックの各声・欠落・破損時の無音、短い読み取り・STOP・fault 時の解放、および旧バッチとカーネルの IRQ12 マスク・CLI 中の保留、STI 後の配送・音程書込み位置、部分受理と末尾を含む PCM 全バイト・IN と IRQ 順、ゲストの写像を保った前景の合成中・パック読み中の例外後の解放、STOP と再起動を照合。22.05 kHz で無 I/O と status ポーリングから B ISR に入り、音程変更、ack、両 EOI、IRET、256 フレーム提出と DRAIN を通す。NB=210 で往復 796 µs を含む模型の実時間あたり約 22050 標本・B 約 75 回、定常時 underrun 0。IRQ0 と IRQ12 を開いた無 I/O ゲストで 10 秒間の両 ISR 回数を測り、毎秒 IRQ0 99〜101 回、IRQ12 98〜100 回、満了消失と定常 underrun 0。flag を消さないゲストでも 1 秒間約 22050 標本、定常 underrun 0"
 limits = "往復 796 µs と内部標本あたり合成 14.705 µs は Ys の diag2 実測平均。通常命令・IRET・PCM 受理と実時間 IRQ0 は模型。FM は製品 OPNA、ポート捕捉・IRQ 配送は製品 C 本体。実出力の時間は測らない"
 gates = ["push", "main"]
 mutations = [
@@ -5426,7 +5426,9 @@ mutations = [
  { id = "lose_render_level", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "*samples = *frames = used;", new = "fm->irq_level = 0; *samples = *frames = used;", fail = "current OPNA IRQ level" },
  { id = "leak_sound_on_fault", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "soft_opna_release(&soft->fm.device);", new = "(void)soft->fm;", fail = "exception release once" },
  { id = "full_slice_after_sound", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (v86_session.sound_refill)", new = "if (0)", fail = "PCM refill missed intermediate PIT" },
- { id = "omit_slice_supply", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "int edge = soft_opna_supply(fm);", new = "int edge = 0;", fail = "B ISR did not return" },
+ { id = "omit_irq_hold", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "hold = !late;", new = "hold = 0;", fail = "FAIL dual IRQ12 rate" },
+ { id = "omit_hold_limit", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "late = room >= 3 * FM_FRAMES;", new = "late = 0;", fail = "FAIL no ack sample rate" },
+ { id = "omit_slice_supply", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "int edge = hold ? 0 : soft_opna_supply(fm);", new = "int edge = 0;", fail = "B ISR did not return" },
  { id = "drop_render_edge", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "in.irq_edge = edge;", new = "in.irq_edge = 0;", fail = "kernel PCM bytes differ from batch client" },
  { id = "mask_ack_bits", config = "pc98", when = "after_build", replace = "sys/dev/sound/soft_opna/soft_opna.c", old = "opna_kernel_write(fm->state, reg, data, &fm->irq_level)", new = "opna_kernel_write(fm->state, reg, reg == 0x27 ? data & ~0x20u : data, &fm->irq_level)", fail = "guest IN and IRQ order" },
  { id = "omit_demand_refill", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_call.c", old = "if (room >= FM_FRAMES) v86_session.sound_refill = 1;", new = "if (room >= FM_FRAMES) v86_session.sound_refill = 0;", fail = "PCM refill missed intermediate PIT" },
@@ -6183,7 +6185,7 @@ id = "ext2_free_run"
 spec = { path = "docs/design/fs/ext2/ext2_inode.md", section = "解放のまとめ書き" }
 subsystem = "fs"
 level = "L2"
-sources = ["sdk/include/os32", "sys/dev/ata/ide.h", "sys/fs/ext2", "sys/fs/fd_redirect.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_stdin.inc", "sys/fs/vfs_stdin.h", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/hal/input/input_service.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/console.h", "sys/include/endian_le.h", "sys/include/exec_caller_contract.h", "sys/include/ext2_medium_contract.h", "sys/include/ide_contract.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/kbd.h", "sys/include/kprintf.h", "sys/include/loop_contract.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_hd_drive.h", "sys/include/redir_access.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/kern/exec/exec.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/platform/pc98/boot_names.c", "sys/platform/pc98/boot_names.h", "sys/platform/pc98/hd_drive.c", "sys/platform/pc98/platform_console.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/storage/ext2_medium_ide.c", "tests/support/fixtures/ext2_free_run/free.c", "tests/support/fixtures/fail.h", "tests/support/fixtures/input_policy/entry.S"]
+sources = ["sdk/include/os32", "sys/dev/ata/ide.h", "sys/fs/ext2", "sys/fs/fd_redirect.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_stdin.inc", "sys/fs/vfs_stdin.h", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/hal/input/input_service.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/console.h", "sys/include/endian_le.h", "sys/include/exec_caller_contract.h", "sys/include/ext2_medium_contract.h", "sys/include/ide_contract.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/kbd.h", "sys/include/kprintf.h", "sys/include/loop_contract.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_hd_drive.h", "sys/include/redir_access.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/kern/exec/exec.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/platform/pc98/boot_names.c", "sys/platform/pc98/boot_names.h", "sys/platform/pc98/hd_drive.c", "sys/platform/pc98/platform_console.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/storage/ext2_medium_ide.c", "tests/support/fixtures/ext2_free_run/disk.h", "tests/support/fixtures/ext2_free_run/free.c", "tests/support/fixtures/fail.h", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -6196,6 +6198,23 @@ mutations = [
 ]
 
 [[check]]
+id = "ext2_big"
+spec = { path = "docs/design/fs/ext2/ext2_file_write_batch.md", section = "sys/fs/ext2/ext2_file_write_batch.inc — 同期書込みの64ブロック窓" }
+subsystem = "fs"
+level = "L2"
+sources = ["sdk/include/os32", "sys/dev/ata/ide.h", "sys/fs/ext2", "sys/fs/fd_redirect.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_stdin.inc", "sys/fs/vfs_stdin.h", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/hal/input/input_service.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/console.h", "sys/include/endian_le.h", "sys/include/exec_caller_contract.h", "sys/include/ext2_medium_contract.h", "sys/include/ide_contract.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/kbd.h", "sys/include/kprintf.h", "sys/include/loop_contract.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_hd_drive.h", "sys/include/redir_access.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/kern/exec/exec.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/platform/pc98/boot_names.c", "sys/platform/pc98/boot_names.h", "sys/platform/pc98/hd_drive.c", "sys/platform/pc98/platform_console.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/storage/ext2_medium_ide.c", "tests/support/fixtures/ext2_free_run/disk.h", "tests/fs/ext2_free_run.py", "tests/support/fixtures/ext2_free_run/big.c", "tests/support/fixtures/ext2_free_run/large.c", "tests/support/fixtures/fail.h", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "空きが各群1個でも作成・全置換・範囲書込みと間接表の境目で内容が残り、確定した bitmap と空き数が削除で戻る。128 GiB までの配置と GDT の窓の追い出し後の再マウントを照合"
+limits = "疎な模型円盤。実機の起動は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "big_gd_window_drop_dirty", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_super.c", old = "if (ext2_gd_flush(ctx, w) != 0 ||", new = "ctx->gd_dirty[w] = 0; if (", fail = "FAIL gd block after remount" },
+    { id = "big_slot_evict_dirty", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_inode_write_bitmap.inc", old = "if (!slot) return EXT2_WRITE_AGAIN;", new = "if (!slot) { slot = &w->block_bitmap[0]; slot->reserved = 0; }", fail = "FAIL bitmap after slot window" },
+]
+
+[[check]]
 id = "ext2_mount_features"
 spec = { path = "docs/decisions/fs/EXT2_FEATURES_DESIGN.md", section = "4 媒体と検査" }
 subsystem = "fs"
@@ -6204,7 +6223,7 @@ sources = ["sdk/include/os32", "sys/dev/ata/ide.h", "sys/fs/ext2", "sys/fs/fd_re
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "format と NHD 相当を許可し、非対応の印・サイズ・33 グループは書かずに拒否。追加時に INDEX_FL だけを落とし、切り詰め時に属性分の blocks を残す"
+expect = "format と NHD 相当を許可し、非対応の印・サイズ・16385 グループは書かずに拒否。追加時に INDEX_FL だけを落とし、切り詰め時に属性分の blocks を残す"
 limits = "模型円盤の SB と inode を変更する。実媒体の索引・属性の内容と端末表示は両機種の受入で確認する"
 gates = ["push", "main"]
 mutations = [
@@ -6219,7 +6238,7 @@ id = "gfx_powermac_shell"
 spec = { path = "docs/design/kernel/console/console.md", section = "内部設計と契約 (D1)" }
 subsystem = "gfx"
 level = "L1"
-sources = ["sys/platform/powermac/shell_loop_ops.c", "sys/platform/powermac/shell_loop_ops.h", "sys/platform/powermac/rh_observe.h", "sys/include/shell_loop.h", "sys/dev/video/of_fb/backend_of_fb.h", "sys/kern/console/font_source_kcg.h", "tests/support/gfx_powermac_shell.c"]
+sources = ["sys/platform/powermac/shell_loop_ops.c", "sys/platform/powermac/shell_loop_ops.h", "sys/platform/powermac/rh_observe.h", "sys/include/shell_loop.h", "sys/dev/video/of_fb/backend_of_fb.h", "sys/kern/console/font_source_kcg.h", "tests/support/gfx_powermac_shell.c", "tests/support/fixtures/fail.h", "sys/kern/init/gui_fallback.c", "sys/include/gui_fallback.h", "sys/kern/mm/shlib.h", "sys/kern/init/sysconfig.h", "sys/kern/exec/exec.h", "sys/include/config.h"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -6227,8 +6246,8 @@ expect = "GUI 実行失敗時は準備だけの取得を返す。PC-98 と同じ
 limits = "console と表示装置を模擬し、全画面の子の終了後の実表示は QEMU で確認する"
 gates = ["push", "main"]
 mutations = [
-    { id = "pm_shell_no_sink", config = "local", when = "after_build", replace = "sys/platform/powermac/shell_loop_ops.c", old = "            console_text_gdc_stop();", new = "    (void)0;", fail = "PowerMac console switch 1" },
-    { id = "pm_shell_keep_sink", config = "local", when = "after_build", replace = "sys/platform/powermac/shell_loop_ops.c", old = "    console_text_gdc_start();", new = "    (void)0;", fail = "PowerMac console switch 2" },
+    { id = "pm_shell_no_sink", config = "local", when = "after_build", replace = "sys/platform/powermac/shell_loop_ops.c", old = "                console_text_gdc_stop();", new = "    (void)0;", fail = "PowerMac console switch 1" },
+    { id = "pm_shell_keep_sink", config = "local", when = "after_build", replace = "sys/platform/powermac/shell_loop_ops.c", old = "        console_text_gdc_start();", new = "    (void)0;", fail = "PowerMac console switch 2" },
 ]
 
 [[check]]
@@ -16736,10 +16755,12 @@ sources = ["userland/lib/msg",
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "GUI_SE_DESIGN §1・§8 E2 の起動音・通知音・確認音・単独アプリのメニューでの譲渡と発音・起動と CUI 切替前の解放・全画面中の無音、GUI v12 CONTRACTS M4 の保存確認の 3 択・ESC・取消後の本文保持、edit_gui の別名取消・容量不足時と書き込み失敗時の保存失敗表示と原本保持・上書きの可否・終了取消後の焦点・保存失敗後の再入力と継続の解除・開く前の保存確認と読込失敗時の本文保持、GUI_MODES_DESIGN §3-4 の画面選択・候補の列挙回数 (mode_get)・試験後の確認・保存と失敗、保存した行の初回適用・再入・一覧外と失敗時の警告・寸法・16 色、host 1 構成で単語登録の読みの判定・マウス OK の確定列と実 gshell の Settings の日本語の行幅・色見本・言語の変更時だけの保存と起動ページの選択・確認・保存の予約、所有 GX、PEGC 限定の px、詳細5 §5 のカーソル画像確保不足と返却数、窓複写の失敗、画面宛の色番号、カーソルの端、Run の判定で実行ファイルだけを開き引数ごと起動すること、通常起動して移動した後の旧位置の下地と表示、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
+expect = "GUI_SE_DESIGN §6・§8 E3 の UISND の既定・保存・切での停止と無音、§1・§8 E2 の起動音・通知音・確認音・単独アプリのメニューでの譲渡と発音・起動と CUI 切替前の解放・全画面中の無音、GUI v12 CONTRACTS M4 の保存確認の 3 択・ESC・取消後の本文保持、edit_gui の別名取消・容量不足時と書き込み失敗時の保存失敗表示と原本保持・上書きの可否・終了取消後の焦点・保存失敗後の再入力と継続の解除・開く前の保存確認と読込失敗時の本文保持、GUI_MODES_DESIGN §3-4 の画面選択・候補の列挙回数 (mode_get)・試験後の確認・保存と失敗、保存した行の初回適用・再入・一覧外と失敗時の警告・寸法・16 色、host 1 構成で単語登録の読みの判定・マウス OK の確定列と実 gshell の Settings の日本語の行幅・色見本・言語の変更時だけの保存と起動ページの選択・確認・保存の予約、所有 GX、PEGC 限定の px、詳細5 §5 のカーソル画像確保不足と返却数、窓複写の失敗、画面宛の色番号、カーソルの端、Run の判定で実行ファイルだけを開き引数ごと起動すること、通常起動して移動した後の旧位置の下地と表示、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
 limits = "host の rustc --test。SDK 描画と常駐表は代替。ゲストの表示は統合時に確認する。"
 gates = ["push", "main"]
 mutations = [
+  { id = "wm_se_off_open", config = "pc98", when = "after_build", replace = "userland/gshell/src/se.rs", old = "ON = on;", new = "ON = true;", fail = "sound off silent" },
+  { id = "wm_se_off_stop", config = "pc98", when = "after_build", replace = "userland/gshell/src/se.rs", old = "if !on { stop(c); }", new = "if false { stop(c); }", fail = "sound off stops" },
   { id = "wm_se_cui", config = "pc98", when = "after_build", replace = "userland/gshell/src/lib.rs", old = "    se::stop(&mut se::Api);\n    if !fullscreen::active() { cursor::hide(st); }", new = "    if !fullscreen::active() { cursor::hide(st); }", fail = "startup close before cui" },
   { id = "wm_se_fullscreen", config = "pc98", when = "after_build", replace = "userland/gshell/src/lib.rs", old = "if fullscreen::active() {\n                se::stop(&mut se::Api);", new = "if false {\n                se::stop(&mut se::Api);", fail = "fullscreen silent" },
   { id = "wm_screen_reenumerate", config = "pc98", when = "after_build", replace = "userland/gshell/src/screen.rs", old = "    let old = s.choice;", new = "    modes(|_, _, _| false);\n    let old = s.choice;", fail = "Screen bump must use cached modes" },
@@ -19265,6 +19286,39 @@ mutations = [
 ]
 
 [[check]]
+id = "ppc_gui_shlib_image"
+spec = { path = "docs/decisions/ppc/PPC_GUI_SHLIB_DESIGN.md", section = "4. PPC の生成物" }
+subsystem = "gfx"
+level = "L2"
+sources = ["build/ppc-user.mk", "build/arch/ppc.mk", "sdk/link/ppc/shlib.ld", "tools/mkshlib.py", "sdk/os32x_hdr.py", "sdk/rust/powerpc-os32-none.json", "sdk/rust/os32api", "userland/rust/libos32gui", "userland/lib/gfx/v2", "sys/hal/gfx/v2/format.c", "userland/lib/math/trig.c", "userland/lib/cfg", "userland/lib/host", "lib/utf8.c", "sdk/link_guard.py", "sdk/target_profile.py", "sdk/os32_generations.py", "sdk/rustc_stamp.py", "userland/lib/font", "tests/gfx/ppc_gui_shlib_image.py", "tests/support/media.py"]
+environment = "linux-ppc-cross"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "GUI の共有像に PPC32 の印があり、入力の SDAREL 再配置が 0 で、bss 込みで 128 ページ以内"
+limits = "ホストでリンク入力と生成物を確認。命令の検査とゲスト実行は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "gui_no_ppc32", config = "powermac", when = "after_build", replace = "tools/mkshlib.py", old = "flags |= H.OS32X_FLAG_PPC32", new = "flags |= 0", fail = "GUI PPC32 missing" },
+    { id = "gui_context_sda", config = "powermac", when = "after_build", replace = "build/ppc-user.mk", old = "-DGX_SHLIB -MMD", new = "-DGX_SHLIB -msdata=sysv -MMD", fail = "GUI SDAREL relocation" },
+]
+
+[[check]]
+id = "gui_fallback_host"
+spec = { path = "docs/decisions/ppc/PPC_GUI_SHLIB_DESIGN.md", section = "3. 部品の境目" }
+subsystem = "gfx"
+level = "L1"
+sources = ["sys/kern/init/gui_fallback.c", "sys/include/gui_fallback.h", "sys/kern/mm/shlib.h", "sys/kern/exec/exec.h", "tests/support/gui_fallback_host.c", "tests/support/fixtures/fail.h"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "未ロードは許可し、shlib 拒否と gshell 失敗の 6 通りで警告と補足が一致する"
+limits = "拒否理由は模擬し、実画面は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "gui_swap_reasons", config = "local", when = "after_build", replace = "sys/kern/init/gui_fallback.c", old = "    case SHLIB_REJECT_LAYOUT:\n        *out = (struct gui_fallback){\n            .warning = \"GUI shlib: rebuild required (KAPI data layout) -> CUI shell\",\n        };\n        return 1;\n    case SHLIB_REJECT_MIN_API:", new = "    case SHLIB_REJECT_MIN_API:\n        *out = (struct gui_fallback){\n            .warning = \"GUI shlib: rebuild required (KAPI data layout) -> CUI shell\",\n        };\n        return 1;\n    case SHLIB_REJECT_LAYOUT:", fail = "FAIL kernel update" },
+]
+
+[[check]]
 id = "pad2_map_c_host"
 x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/sound/PADMAP_P0_DESIGN.md", section = "段 P0 の詳細 (2026-12-13)" }
@@ -19674,11 +19728,11 @@ spec = { path = "docs/KAPI_SPEC.md", section = "起動設定の取得と更新 (
 subsystem = "system"
 level = "L1"
 sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/lib/msg",
-  "userland/shell/bootcfg.c", "userland/shell/bootcfg.h", "sys/platform/pc98/platform_bootgfx.h", "sys/platform/powermac/platform_bootgfx.h", "userland/shell/cmd_sys.c", "userland/shell/cmd_script.c", "userland/shell/shell.h", "userland/gshell/src/lib.rs", "userland/gshell/src/gserial.rs", "tests/support/fixtures/bootcfg/shell.c", "tests/system/bootcfg.py", "tests/support/fixtures/bootcfg/main.c", "tools/ops/kernel_includes.py", "assets/ppc-fd-system.cfg", "lib/bootjson.c", "lib/bootjson.h", "lib/corejson/core_json.c", "lib/corejson/core_json.h", "sys/kern/init/sysconfig.c", "sys/kern/init/sysconfig.h", "sys/include/config.h", "sys/kern/kstring_c.c", "sys/kapi/kapi_strings.c", "sdk/kapi.json"]
+  "userland/shell/bootcfg.c", "userland/shell/bootcfg.h", "sys/platform/pc98/platform_bootgfx.h", "sys/platform/powermac/platform_bootgfx.h", "userland/shell/cmd_sys.c", "userland/shell/cmd_script.c", "userland/shell/shell.h", "userland/gshell/src/lib.rs", "userland/gshell/src/gserial.rs", "tests/support/fixtures/bootcfg/shell.c", "tests/system/bootcfg.py", "tests/support/fixtures/bootcfg/main.c", "tests/support/fixtures/fail.h", "tools/ops/kernel_includes.py", "assets/ppc-fd-system.cfg", "lib/bootjson.c", "lib/bootjson.h", "lib/corejson/core_json.c", "lib/corejson/core_json.h", "sys/kern/init/sysconfig.c", "sys/kern/init/sysconfig.h", "sys/include/config.h", "sys/kern/kstring_c.c", "sys/kapi/kapi_strings.c", "sdk/kapi.json"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "GFXMODE の書式・範囲・空と試験終了時の保存確認を検査。配布 FD の KDEBUG は 0。既知の初出だけを直し、文書不正と過長で保存しない。引数なしの os32gui は更新を 1 回だけ試みる"
+expect = "UISND の 0・1 の保存と 2 の拒否、GFXMODE の書式・範囲・空と試験終了時の保存確認を検査。配布 FD の KDEBUG は 0。既知の初出だけを直し、文書不正と過長で保存しない。引数なしの os32gui は更新を 1 回だけ試みる"
 limits = "ホストの代替 VFS とページ確保。両機種のコマンドと source 実行ループは偽 KAPI で確認。実媒体への書込みは含まない"
 gates = ["push", "main"]
 mutations = [
@@ -20168,12 +20222,13 @@ mutations = [
 [[check]]
 id = "hid_pad_host"
 x86_seconds = { pc98 = 1 }
+ppc_seconds = { powermac = 1 }
 spec = { path = "docs/decisions/usb/USB_HID2_DESIGN.md", section = "4. hid_pad.c と hidpad.mod (H4・H5、番号 28)" }
 subsystem = "input"
 level = "L1"
 sources = ["sys/dev/usb/hidpad_body.c", "sys/include/usb_driver_contract.h", "sys/dev/usb/hid_pad.c", "sys/dev/usb/hid_boot.h", "sys/dev/usb/hid_iface.h", "sys/dev/usb/hid_report.c", "sys/dev/usb/hid_report.h", "sys/dev/usb/pad2_map.c", "sys/dev/usb/pad2_map.h", "sys/dev/usb/usb_core.h", "sys/dev/usb/usb_internal.h", "sys/hal/input/in2_int.h", "sys/include/endian_le.h", "sdk/include/os32/os32_in2.h", "sys/kern/kstring_c.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/hid_pad.c"]
 environment = "linux-cross"
-arch = { x86 = ["pc98"] }
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
 expect = "部品初期化で返すクラス、表の版一致と既定の能力・押下・符号付き軸・hat 中立、ID 間の保持、抜去の返却順を照合"
 limits = "F310 D 形と 2 ID の記述子は自作。実機と部品の組みは対象外"

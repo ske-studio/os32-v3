@@ -827,6 +827,12 @@ void _start(void)
         }
     }
     interrupted_boots();
+    clock_polling = 3;
+    compare_trace = trace_count = clock_irets = clock_demand = clock_traps = clock_ms = 0;
+    require(clock_boot(22050, 1) == V86_EXIT_HLT, "dual clock guest completion");
+    clock_polling = 4;
+    compare_trace = trace_count = clock_irets = clock_demand = clock_traps = clock_ms = 0;
+    require(clock_boot(22050, 1) == V86_EXIT_HLT, "no ack clock guest completion");
 #endif
     __asm__ volatile("int $0x80" :: "a"(1), "b"(0));
 }
@@ -931,6 +937,8 @@ int clock_command_boot2(const char *path, const char *second)
     require(second && second[0] == 's', "command second disk");
     return checked_boot(path, second, 1);
 }
+int clock_level(void) { return v86_sound_current()->device.irq_level; }
+int clock_dual_mode(void) { return clock_polling >= 3; }
 int clock_partial_output(void) { return clock_polling == 2; }
 int clock_command_mode(void) { return clock_polling == 1; }
 

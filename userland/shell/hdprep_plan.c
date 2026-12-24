@@ -72,7 +72,7 @@ const char *hdprep_reason(int code)
     case HDPREP_E_PT_USED:       return "disk layout is not usable";
     case HDPREP_E_MBR_SIG:       return "disk layout is not usable";
     case HDPREP_E_ROOT:          return "device busy or reservation unavailable (-17)";
-    case HDPREP_E_SIZE:          return "size must be 8..256 (MiB)";
+    case HDPREP_E_SIZE:          return "size must be 8..131072 (MiB)";
     case HDPREP_E_TOO_SMALL:     return "insufficient space";
     case HDPREP_E_CYL:           return "invalid partition or length";
     case HDPREP_E_STILL_MOUNTED: return "device busy or reservation unavailable (-17)";

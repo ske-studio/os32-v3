@@ -25,7 +25,7 @@ U37 の対象は PMD 等の通常の BGM、タイマ周期 ≥10 ms、入力か�
 ## IRQ12 と期限起床
 
 - 線は (flagA & 許可A) OR (flagB & 許可B)。拡張 flag mask が効く場合は許可に反映する。各操作の後に源ビットを既存 v86_pic_soft_sound に渡す。0→1 だけ IRR にラッチ。片方を ack して他方が残れば線は high のまま。両方解除後の次の満了、または残存フラグの出力再許可で新しい立上りが生じる。マスク中の IRR は入力解除でも保持する。
-- 共通 v86_pic_candidate/commit と仮想 IRQ0 のフレーム注入を使う。slave IR4、master IR7、現在の slave ICW2＋4（既定 INT 14h）。VM、仮想 IF、STI shadow、両 IMR・ISR を判定し、一復帰一件、同時に配送可能なら IRQ0 を先に通す。stack/IVT・フレーム確定成功後にだけ IRR→両 ISR。音源 ack と両 PIC の EOI は独立。片側 EOI では再配送しない。両 EOI 時の残存源は段 0 の結果に従う。IRQ0 の既存の繰越配送制限も維持する。
+- 共通 v86_pic_candidate/commit と仮想 IRQ0 のフレーム注入を使う。slave IR4、master IR7、現在の slave ICW2＋4（既定 INT 14h）。VM、仮想 IF、STI shadow、両 IMR・ISR を判定し、一復帰一件、同時に配送可能なら IRQ0 を先に通す。stack/IVT・フレーム確定成功後にだけ IRR→両 ISR。音源 ack と両 PIC の EOI は独立。片側 EOI では再配送しない。両 EOI 時の残存源は段 0 の結果に従う。IRQ0 の既存の繰越配送制限も維持する。 IRQ12 と cascade が開き音源の線が high の間は合成を待ち、1 ms の中間 PIT でゲストを進める。PCM の空きが 768 標本に達したら線が下がるまで待たずに供給する。
 - V0 は先に測る。I/O のないループで予定期限→検出→run 復帰→VM 再入→IRQ 注入を採時。CS4231 I20/I21 の TI を第一候補とし、PI 単独では要求ゼロ、TI＋PI 同時は両要因を ack して PCM 補充を完了する。物理 EOI 後の復帰境界で VM なら SLICE、非 VM なら次回 run が起床印を消費。IRQ 内は要因処理と印だけで、周期計算・合成は通常文脈に置く。
 - TI が共存できなければ PIT one-shot で既存 jiffy と単調時計を維持できるか同じ窓で測る。成立した源だけ V4 に結線する。双方不成立なら U37 に従い通常100 Hz slice で検出・配送する。タイマ設定値を10 ms単位に丸めず、最長ほぼ1 tick＋復帰処理の遅れと併合を記録する。100 Hz でも40 ms・供給予算・曲速は同じ条件で判定する。 100 Hz の PIT IRQ では期限起床用の印と VM の SLICE 離脱だけを追加し、満了判定・経過周期の計算・源の反映は次の run の通常文脈で VM 再入前に実行する。IRQ 内の v86_deliver_pending に周期計算を置かず、追加した PIT 経路を含め IRQ0 最大 ≤200 µs を測る。
 

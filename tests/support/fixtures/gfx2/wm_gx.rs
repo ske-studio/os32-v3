@@ -13,6 +13,7 @@ struct Trace {
     test_exit: u32,
     labels: Vec<u8>,
     lang_ja: bool,
+    uisnd: Option<&'static [u8]>,
     words: Vec<(Vec<u8>, Vec<u8>)>,
     ime_pending: Vec<u8>,
     ime_candidate: Option<Vec<u8>>,
@@ -49,6 +50,12 @@ extern "C" {
 
 unsafe extern "C" fn read_mode(key: *const u8, out: *mut u8, cap: u32) -> i32 {
     let name = std::ffi::CStr::from_ptr(key.cast()).to_bytes();
+    if name == b"UISND" {
+        let Some(value) = trace(|t| t.uisnd) else { return 0; };
+        assert!(cap as usize >= value.len(), "UISND capacity");
+        ptr::copy_nonoverlapping(value.as_ptr(), out, value.len());
+        return 1;
+    }
     if name == b"LANG" {
         if !trace(|t| t.lang_ja) { return 0; }
         assert!(cap >= 3);
@@ -708,6 +715,31 @@ fn sound_handoffs() {
             modal::reset();
             se::stop(&mut se::Api);
             assert_eq!(sound_events(), ["open", "notice", "ask", "close"], "successful dialogs only");
+
+            for value in [None, Some(&b"1\0"[..]), Some(b"00\0"), Some(b"0\0")] {
+                trace(|t| t.uisnd = value);
+                assert_eq!(modal::boot::sound_on(), value != Some(b"0\0"), "UISND default");
+            }
+            se::request(se::SE_NOTICE);
+            se::step(&mut se::Api);
+            assert_eq!(sound_events(), ["open", "notice"], "sound before Settings");
+            for value in [b"0", b"1"] {
+                trace(|t| t.boot_writes.clear());
+                assert!(modal::open_wm_settings(&mut st, &crate::settings::GuiCfg::NEW), "sound Settings");
+                for _ in 0..6 { modal::on_key(&mut st, 0x3d, 0, 0); }
+                modal::on_key(&mut st, 0x34, 0, 0);
+                assert!(modal::on_key(&mut st, 0x1c, 0, 0), "sound OK");
+                assert!(crate::settings::pending() && trace(|t| t.boot_writes.is_empty())
+                    && sound_events().is_empty(), "sound save deferred");
+                assert!(crate::settings::consume_boot(&mut st), "sound save consumed");
+                trace(|t| assert_eq!(t.boot_writes, [(b"UISND".to_vec(), value.to_vec(), 0)], "UISND saved"));
+                if value == b"0" {
+                    assert_eq!(sound_events(), ["close"], "sound off stops");
+                    se::request(se::SE_MENU);
+                    se::step(&mut se::Api);
+                    assert!(sound_events().is_empty(), "sound off silent");
+                }
+            }
 
             multiapp::adopt_running(2);
             assert!(!multiapp::should_park(&st, 2), "idle app");

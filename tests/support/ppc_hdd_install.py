@@ -200,7 +200,7 @@ def installed(disk):
                 raise Failure("invalid installed APM")
             parts.append(struct.unpack_from(">II", block, 8))
         (hfs, sectors), (root, length) = parts[1:]
-        expected_length = min(256 * 2048, disk.stat().st_size // 512 - 16448)
+        expected_length = min(1 << 28, disk.stat().st_size // 512) - 16448
         if (parts[:2] != [(1, 63), (64, 16384)] or root != hfs + sectors
                 or length != expected_length or length <= 0):
             raise Failure("invalid installed partition extents")

@@ -9,9 +9,9 @@ f9afb3a920cec920b1f6e1183dab21808ea5b8933af600878391f7c7cc7612c2  README.md
 PM 取得の zlib 条件を P0 実装担当が照合。ユーザーが同日、抜粋収録と変換物配布を承認。
 1. 原作者 Sam Lantinga と上流の出所を LICENSE・DB 冒頭・本書・THIRD_PARTY.md に保持。
 2. OS32 抜粋を先頭に明記し、表示と該当 platform 注記を残した。データは LF、枠順。
-   tools/gen_padmap.py は割当てを PMAP v1 へ変換。PC-98 の hidpad.mod に製品用の padmap.bin を収録。
+   tools/gen_padmap.py は割当てを PMAP v1 へ変換。両機種の hidpad.mod に製品用の padmap.bin を収録。
 3. LICENSE は通知全文を無改変で保持。PC-98 NORMAL の /sys/licenses/THIRD_PARTY.md から /sys/licenses/padmap/ の
-   LICENSE と README.OS32 を参照する。試験用の変換物は配布しない。
+   LICENSE と README.OS32 を参照する。PowerMac は同じ所に license と os32.txt の名前で置く。試験用の変換物は配布しない。
 
 H5 は照合済み機器がなく devices.txt は 0 件。試験用 10 行は製品表に含めない。
 

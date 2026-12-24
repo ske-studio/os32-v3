@@ -1,29 +1,18 @@
 /* One synchronous owner, separate from D1's read slots. */
 Ext2WriteWork ext2_write_work;
-static Ext2WriteBitmap hd_block_bitmap[EXT2_MAX_GROUPS];
 
 void ext2_write_abort(Ext2Ctx *ctx)
 {
     Ext2WriteWork *w = ext2_write_workspace(ctx);
     if (w->ctx != ctx) return;
-    if (ctx->private_write) kfree(w->block_bitmap);
     ext2_mem_zero(w, sizeof(Ext2WriteWork));
 }
 
-static int ext2_write_prepare(Ext2Ctx *ctx)
+static void ext2_write_prepare(Ext2Ctx *ctx)
 {
     Ext2WriteWork *w = ext2_write_workspace(ctx);
-    u32 bytes = ctx->num_groups * sizeof(Ext2WriteBitmap);
     ext2_mem_zero(w, sizeof(*w));
-    if (ctx->private_write) {
-        w->block_bitmap = kzalloc(bytes);
-        if (!w->block_bitmap) return EXT2_ERR_NOSPC;
-    } else {
-        w->block_bitmap = hd_block_bitmap;
-        ext2_mem_zero(hd_block_bitmap, bytes);
-    }
     w->ctx = ctx;
-    return EXT2_OK;
 }
 
 static int ext2_write_begin_prepared(Ext2Ctx *ctx, u32 ino, const Ext2Inode *initial)
@@ -45,8 +34,7 @@ static int ext2_write_begin_prepared(Ext2Ctx *ctx, u32 ino, const Ext2Inode *ini
 
 int ext2_write_begin(Ext2Ctx *ctx, u32 ino, const Ext2Inode *initial)
 {
-    int ret = ext2_write_prepare(ctx);
-    if (ret != 0) return ret;
+    ext2_write_prepare(ctx);
     return ext2_write_begin_prepared(ctx, ino, initial);
 }
 

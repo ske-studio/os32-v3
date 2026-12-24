@@ -14,6 +14,7 @@
  * ============================================================ */
 
 #include "shell_loop.h"
+#include "gui_fallback.h"
 #include "serial_diag.h"
 #include "boot_cpu.h"
 #include "platform_boot.h"
@@ -451,16 +452,14 @@ static void pc98_shell_failure(int gui, int rc, int streak)
     (void)streak;
     if (!gui) {
         kernel_shell_fdd_fallback(exec_layout_rejected());
-    } else if (rc == EXEC_ERR_FAULT) {
-        gshell_warning = "gshell crashed 3x -> CUI shell";
     } else {
-        console_text_gdc_start();
-        tvram_clear();
-        gshell_warning = exec_layout_rejected() == EXEC_REJECT_MIN_API
-                    ? "gshell requires newer kernel -> CUI shell"
-                    : exec_layout_rejected()
-                    ? "gshell: rebuild required (KAPI data layout) -> CUI shell"
-                    : "gshell load failed -> CUI shell";
+        struct gui_fallback notice;
+        if (rc != EXEC_ERR_FAULT) {
+            console_text_gdc_start();
+            tvram_clear();
+        }
+        gui_fallback_exec(rc, exec_layout_rejected(), &notice);
+        gshell_warning = notice.warning;
     }
 }
 

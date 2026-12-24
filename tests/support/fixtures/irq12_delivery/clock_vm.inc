@@ -1,6 +1,22 @@
+#include "tests/support/fixtures/fail.h"
 extern const u8 clock_start[], clock_busy[], clock_poll[], clock_poll_resume[], clock_isr[];
 extern const u8 clock_wait_mask[], clock_unmasked[], clock_pitch_write[];
 extern int clock_boot(unsigned rate, int kernel);
+extern const u8 clock_dual_start[], clock_dual_busy[], clock_dual_timer[], clock_dual_sound[];
+extern const u8 clock_no_ack_sound[];
+extern void clock_guest_turn(void);
+extern void clock_no_ack_report(unsigned, unsigned, unsigned);
+static unsigned dual_start_underruns;
+static unsigned dual_irq0, dual_irq12, dual_start_samples, dual_start_irq0, dual_start_irq12;
+static unsigned dual_start_ms, dual_start_edges, dual_start_missed, dual_start_blocked;
+static u32 dual_exit_flags;
+extern unsigned clock_dual_edges, clock_dual_missed, clock_dual_blocked;
+int clock_dual_pending_if0(void)
+{
+    return !(dual_exit_flags & EFLAGS_IF) && (v86_pic_state(1) & 0x1000);
+}
+extern void clock_dual_report(unsigned ms, unsigned samples, unsigned irq0, unsigned irq12,
+                              unsigned edges, unsigned missed, unsigned blocked, unsigned underruns);
 static int clock_mode, clock_polling, clock_irets, compare_trace;
 static u32 bus_trace[200000], trace_count, reference_count;
 
@@ -40,17 +56,65 @@ static void clock_vm_prepare(struct v86_context *c)
     guest_ivt[0x14*2+1] = (u32)clock_isr >> 4;
     v86_pic_set_imr(0, 0x7f);
     v86_pic_set_imr(1, 0xef);
+    if (clock_polling >= 3) {
+        c->cs = (u32)clock_dual_start >> 4;
+        c->eip = (u32)clock_dual_start & 15;
+        guest_ivt[8*2] = (u32)clock_dual_timer & 15;
+        guest_ivt[8*2+1] = (u32)clock_dual_timer >> 4;
+        const u8 *sound = clock_polling == 4 ? clock_no_ack_sound : clock_dual_sound;
+        guest_ivt[0x14*2] = (u32)sound & 15;
+        guest_ivt[0x14*2+1] = (u32)sound >> 4;
+        v86_pic_set_imr(0, 0x7e);
+        dual_irq0 = dual_irq12 = dual_start_ms = 0;
+        dual_exit_flags = EFLAGS_IF;
+    }
 }
 
 static void clock_vm_enter(const struct v86_context *c)
 {
+    if (clock_polling >= 3) clock_guest_turn();
     u32 f[V86F_GS+1] = {0};
     f[V86F_CS] = c->cs; f[V86F_EIP] = c->eip; f[V86F_EFLAGS] = c->eflags;
     f[V86F_SS] = c->ss; f[V86F_ESP] = c->esp;
     f[V86F_EAX] = c->eax; f[V86F_EBX] = c->ebx; f[V86F_EDX] = c->edx;
-    require(++clock_traps < (clock_irets + 1u) * 100 + 1000, "B ISR did not return");
+    if (clock_polling < 3) require(++clock_traps < (clock_irets + 1u) * 100 + 1000, "B ISR did not return");
     for (;;) {
         const u8 *pc = (const u8 *)((f[V86F_CS] << 4) + f[V86F_EIP]);
+        if (pc == clock_dual_timer) ++dual_irq0;
+        if (pc == clock_dual_sound) ++dual_irq12;
+        if (pc == clock_dual_busy && clock_ms >= 1000) {
+            if (!dual_start_ms) {
+                dual_start_ms = clock_ms;
+                dual_start_samples = clock_samples;
+                dual_start_underruns = clock_underruns;
+                dual_start_irq0 = dual_irq0;
+                dual_start_irq12 = dual_irq12;
+                dual_start_edges = clock_dual_edges;
+                dual_start_missed = clock_dual_missed;
+                dual_start_blocked = clock_dual_blocked;
+            } else if (clock_ms - dual_start_ms >= (clock_polling == 4 ? 1000u : 10000u)) {
+                unsigned ms = clock_ms - dual_start_ms;
+                unsigned irq0 = dual_irq0 - dual_start_irq0;
+                unsigned irq12 = dual_irq12 - dual_start_irq12;
+                if (clock_polling == 4) {
+                    unsigned samples = clock_samples - dual_start_samples;
+                    clock_no_ack_report(ms, samples, clock_underruns - dual_start_underruns);
+                    FAIL_IF(samples * 1000 < 21800 * ms || samples * 1000 > 22300 * ms, "no ack sample rate");
+                    FAIL_IF(clock_underruns != dual_start_underruns, "no ack underrun");
+                } else {
+                    clock_dual_report(ms, clock_samples - dual_start_samples, irq0, irq12,
+                                      clock_dual_edges - dual_start_edges, clock_dual_missed - dual_start_missed,
+                                      clock_dual_blocked - dual_start_blocked, clock_underruns - dual_start_underruns);
+                    FAIL_IF(irq0 * 1000 < 99 * ms || irq0 * 1000 > 101 * ms, "dual IRQ0 rate");
+                    FAIL_IF(irq12 * 1000 < 98 * ms || irq12 * 1000 > 100 * ms, "dual IRQ12 rate");
+                    FAIL_IF(clock_dual_missed != dual_start_missed, "dual missed expiry");
+                    FAIL_IF(clock_underruns != dual_start_underruns, "dual underrun");
+                }
+                f[V86F_EIP] += 2; /* HLT after the measured busy loop. */
+                FAIL_IF(!v86_gp_handler(f), "dual guest HLT");
+                return;
+            }
+        }
         if (pc == clock_isr) {
             unsigned long long due = (clock_irets + 1ull) * 46 * 2304 * 22050;
             unsigned long long now = clock_samples * 7987200ull;
@@ -61,7 +125,7 @@ static void clock_vm_enter(const struct v86_context *c)
         }
         if (pc == clock_pitch_write) record_bus(0x40000000 | clock_samples);
         /* Wait for the first Timer B period with IRQ12 masked and IF set. */
-        if ((pc == clock_wait_mask && clock_samples * 7987200ull < 46ull * 2304 * 22050) ||
+        if (pc == clock_dual_busy || (pc == clock_wait_mask && clock_samples * 7987200ull < 46ull * 2304 * 22050) ||
             (!(f[V86F_EBX] & 255) && (pc == clock_busy || pc == clock_poll_resume))) {
             clock_demand = 1;
             u32 irq[V86I_GS+1];
@@ -70,11 +134,17 @@ static void clock_vm_enter(const struct v86_context *c)
             ++clock_ms;
             clock_millisecond();
             if (clock_ms % 10) {
-                if (v86_refill_timer_irq(irq)) return;
+                if (v86_refill_timer_irq(irq)) {
+                    if (clock_polling >= 3) dual_exit_flags = irq[V86I_EFLAGS];
+                    return;
+                }
+                for (unsigned i = 0; i < V86I_EIP; ++i) f[i] = irq[i];
+                for (unsigned i = V86I_EIP; i <= V86I_GS; ++i) f[i+1] = irq[i];
                 continue;
             }
             ++tick_count;
             __real_v86_reflect_irq(irq, 0);
+            if (clock_polling >= 3) dual_exit_flags = irq[V86I_EFLAGS];
             require(v86_tick_and_check_timeout(), "no IO slice");
             return;
         }
@@ -114,6 +184,12 @@ static void clock_vm_enter(const struct v86_context *c)
             const u16 *sp = (const u16 *)((f[V86F_SS] << 4) + f[V86F_ESP]);
             require(!(v86_pic_state(0) >> 16) && !(v86_pic_state(1) >> 16), "both guest EOI");
             const u8 *resume = (const u8 *)(((u32)sp[1] << 4) + sp[0]);
+            if (clock_polling >= 3) {
+                FAIL_IF(resume != clock_dual_busy, "dual IRET address");
+                f[V86F_EIP] = sp[0]; f[V86F_CS] = sp[1]; f[V86F_EFLAGS] = EFLAGS_VM | sp[2];
+                f[V86F_ESP] += 6;
+                continue;
+            }
             require(resume == (clock_polling == 2 && !clock_irets ? clock_unmasked : clock_polling ? clock_poll_resume : clock_busy), "IRET address");
             f[V86F_EIP] = sp[0]; f[V86F_CS] = sp[1]; f[V86F_EFLAGS] = EFLAGS_VM | sp[2];
             f[V86F_ESP] += 6;

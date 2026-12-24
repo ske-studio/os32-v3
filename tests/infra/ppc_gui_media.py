@@ -7,8 +7,7 @@ from tests.infra.ppc_fd_media import extract
 from tests.support.media import Failure, PPC_MAKE, main, make
 
 GUI = Path("build/out/ppc-gui")
-FILES = {"BIN/GSHELL.BIN": "gshell.bin", "BIN/TERM.BIN": "c-gui/term.bin",
-         "BIN/SH.BIN": "c-gui/sh.bin", "BIN/GUIPROB.BIN": "c-gui/guiprob.bin"}
+FILES = {"BIN/GSHELL.BIN": "gshell.bin", "BIN/GUIPROB.BIN": "c-gui/guiprob.bin"}
 
 
 def build(config):

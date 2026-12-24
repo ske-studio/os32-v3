@@ -94,8 +94,8 @@ int platform_hdprep_check(KernelAPI *api, int drive, HdprepGeom *geometry)
 void platform_hdprep_describe(KernelAPI *api, const HdprepPlan *plan)
 {
     api->kprintf(ATTR_WHITE,
-                   "  area: LBA %u..%u (%u sectors = %u KiB), cyl %u..%u of %u/%u\n",
-                   plan->start, plan->start + plan->len - 1UL, plan->len, plan->len / 2UL,
+                   "  area: LBA %u..%u (%u sectors = %u MiB), cyl %u..%u of %u/%u\n",
+                   plan->start, plan->start + plan->len - 1UL, plan->len, plan->len / HDPREP_SECTORS_PER_MB,
                    plan->start / plan->cyl_sectors, plan->end_cyl, plan->heads, plan->spt);
     api->kprintf(ATTR_WHITE,
                    "  writes: probe LBA %u, ext2 in the area, partition table LBA 1\n",

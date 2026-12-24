@@ -123,10 +123,14 @@ static int inspect(KernelAPI *api, int selected, HdprepGeom *g, int installer)
         if (!rc && installer) {
             HdprepPlan reusable;
             foreign = hdprep_plan(g, INST_PART_MB, &reusable) == HDPREP_E_TOO_SMALL;
+            if (!foreign && g->media.original_table_sectors == 4 && !g->table_writes &&
+                fresh.capacity > PM_ROOT_START &&
+                reusable.len < pm_partition_limit(fresh.capacity) - PM_ROOT_START)
+                foreign = 1;
         }
     } else {
         g->table_writes = 0xf;
-        u32 limit = installer ? fresh.capacity : 2;
+        u32 limit = fresh.capacity < PM_HFS_START ? fresh.capacity : PM_HFS_START;
         for (u32 i = 0; i < limit && !foreign; ++i) {
             if (i) {
                 rc = read_table(api, selected, i, block);
@@ -164,10 +168,11 @@ int hdprep_plan(const HdprepGeom *g, unsigned long mb, HdprepPlan *out)
 {
     u32 start = g->media.boot_hfs.start_lba + g->media.boot_hfs.sectors;
     if (g->media.root_ext2.entry) start = g->media.root_ext2.start_lba;
+    u32 limit = pm_partition_limit(g->media.capacity);
     if (mb < HDPREP_MIN_MB || mb > HDPREP_MAX_MB ||
-        start >= g->media.capacity) return HDPREP_E_TOO_SMALL;
+        start >= limit) return HDPREP_E_TOO_SMALL;
     u32 length = mb * HDPREP_SECTORS_PER_MB;
-    if (length > g->media.capacity-start) length = g->media.capacity-start;
+    if (length > limit-start) length = limit-start;
     if (g->media.root_ext2.entry) {
         if (g->media.root_ext2.sectors > length) return HDPREP_E_TOO_SMALL;
         length = g->media.root_ext2.sectors;
@@ -198,10 +203,10 @@ void platform_hdprep_describe(KernelAPI *api, const HdprepPlan *p)
                              i, os32_msg(M_INST_REPLACE_WITH), pm_types[i-1]);
     }
     api->kprintf(0xe1, "  #1 Apple_partition_map %u+%u, #2 Apple_HFS %u+%u,"
-                 "%s %u+%u sectors. %s\n",
+                 "%s %u+%u sectors (%u MiB). %s\n",
                  m->map.start_lba, m->map.sectors, m->boot_hfs.start_lba,
                  m->boot_hfs.sectors, os32_msg(M_INST_ROOT_ENTRY),
-                 p->start, p->len, os32_msg(M_INST_ROOT_LOSS));
+                 p->start, p->len, p->len / HDPREP_SECTORS_PER_MB, os32_msg(M_INST_ROOT_LOSS));
 }
 
 static int reserve(KernelAPI *api, const HdprepPlan *p, int replace)

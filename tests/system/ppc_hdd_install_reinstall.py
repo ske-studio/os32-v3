@@ -24,7 +24,7 @@ def verify(config):
     disk = directory / "hdd.raw"
     with disk.open("xb") as image:
         image.truncate(48 * 1024**2)
-        image.seek(4096 * 512)
+        image.seek(63 * 512)
         image.write(b"previous filesystem")
     drive = disk_drive(disk)
     install(CPU, "mac99", directory / "interrupted", drive, iso, erase=True, interrupt=True)

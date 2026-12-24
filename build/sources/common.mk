@@ -16,11 +16,9 @@ C_COMMON_EXEC += sys/dev/pci/pci.c sys/dev/pci/pci_barsize.c sys/dev/pci/pci_dec
 C_EXT2_FORMATTER := sys/fs/ext2/ext2_fmt.c sys/fs/ext2/ext2_layout.c sys/fs/ext2/ext2_time.c
 ifeq ($(PLATFORM),pc98)
 C_COMMON_PC98_PENDING += $(C_EXT2_FORMATTER)
-C_COMMON_PC98_PENDING += sys/hal/input/pad2_core.c
-else
-C_COMMON_EXEC += sys/hal/input/pad2_absent.c
 endif
-C_COMMON_EXEC += sys/kern/init/shell_loop.c sys/kern/gui.c sys/kern/module/module_image.c sys/kern/module/module_runtime.c
+C_COMMON_EXEC += sys/hal/input/pad2_core.c
+C_COMMON_EXEC += sys/kern/init/shell_loop.c sys/kern/init/gui_fallback.c sys/kern/gui.c sys/kern/module/module_image.c sys/kern/module/module_runtime.c
 C_COMMON_COMPILE_ONLY_PPC := sys/kern/fep_boot.c sys/kern/sqlite_engine.c $(C_EXT2_FORMATTER) sys/dev/ide/device_ide.c sys/dev/ata/ide_addr.c
 C_COMMON_IDE = sys/dev/ata/ide_device.c sys/dev/ide/device_ide.c sys/dev/ata/ide.c sys/dev/ata/ide_addr.c
 C_COMMON_LOOP = sys/dev/loop/device_loop.c sys/dev/block/loop_dev.c

@@ -195,7 +195,8 @@ struct State {
     req: Option<Req>,
     boot_req: Option<u8>,
     lang_req: Option<bool>,
-    lang_error: Option<i32>,
+    sound_req: Option<bool>,
+    boot_error: Option<i32>,
     notice: Option<Notice>,
     /* ---- 再読込値 = 編集の起点 (ダイアログを開いた周回の `load()`) ---- */
     base_color: u8,
@@ -216,7 +217,8 @@ impl State {
         req: None,
         boot_req: None,
         lang_req: None,
-        lang_error: None,
+        sound_req: None,
+        boot_error: None,
         notice: None,
         base_color: DEFAULT_DESKTOP_COLOR,
         base_clock: DEFAULT_CLOCK_24H,
@@ -257,7 +259,8 @@ pub fn reset() {
 pub fn pending() -> bool {
     let st = s();
     st.req.is_some() || st.notice.is_some() || st.boot_req.is_some()
-        || modal::screen::pending() || st.lang_req.is_some() || st.lang_error.is_some()
+        || modal::screen::pending() || st.lang_req.is_some() || st.sound_req.is_some()
+        || st.boot_error.is_some()
 }
 
 // 親の OK と同じ周回でも両方の予約を残す。
@@ -269,6 +272,10 @@ pub fn request_lang_save(ja: bool) {
     s().lang_req = Some(ja);
 }
 
+pub fn request_sound_save(on: bool) {
+    s().sound_req = Some(on);
+}
+
 pub fn consume_boot(st: &mut GuiState) -> bool {
     let mut did = false;
     if let Some(idx) = s().boot_req.take() {
@@ -278,7 +285,16 @@ pub fn consume_boot(st: &mut GuiState) -> bool {
     if let Some(ja) = s().lang_req.take() {
         let rc = modal::boot::save_lang(ja);
         if rc != 0 {
-            s().lang_error = Some(rc);
+            s().boot_error = Some(rc);
+        }
+        did = true;
+    }
+    if let Some(on) = s().sound_req.take() {
+        let rc = modal::boot::save_sound(on);
+        if rc == 0 {
+            crate::se::set_on(&mut crate::se::Api, on);
+        } else {
+            s().boot_error = Some(rc);
         }
         did = true;
     }
@@ -480,7 +496,7 @@ pub fn consume(st: &mut GuiState) -> bool {
 
     /* (2) 通知。開けなければ保持したまま次の周回へ。 */
     // settings.db の通知と同時に失敗しても片方を消さない。
-    if let Some(rc) = s().lang_error {
+    if let Some(rc) = s().boot_error {
         if !modal::is_open() {
             let mut buf = [0; MSG_MAX];
             let mut len = 0;
@@ -488,7 +504,7 @@ pub fn consume(st: &mut GuiState) -> bool {
             put_i32(&mut buf, &mut len, rc);
             put(&mut buf, &mut len, b")");
             if modal::open_wm_message(st, GUI_MODAL_OK, &buf[..=len], modal::WM_PURPOSE_CFG_NOTICE) {
-                s().lang_error = None;
+                s().boot_error = None;
                 did = true;
             }
         }

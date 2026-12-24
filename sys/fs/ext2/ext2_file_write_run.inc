@@ -8,6 +8,7 @@ static int ext2_write_run_window(Ext2Ctx *ctx, const u8 *src, u32 size,
     u32 edge = offset % EXT2_BLOCK_SIZE;
     int ret = EXT2_OK;
     *completed = 0;
+    w->scan_group = ctx->first_free_group;
     while (planned < size && w->data_count < EXT2_WRITE_WINDOW_BLOCKS) {
         Ext2WriteRecord *r;
         u32 bytes = EXT2_BLOCK_SIZE - edge;
@@ -49,5 +50,6 @@ static int ext2_write_run_window(Ext2Ctx *ctx, const u8 *src, u32 size,
             w->inode.current.size = offset + *completed;
         w->inode.dirty = 1;
     }
+    if (ret == EXT2_WRITE_AGAIN) return *completed ? EXT2_OK : EXT2_ERR_NOSPC;
     return ret;
 }

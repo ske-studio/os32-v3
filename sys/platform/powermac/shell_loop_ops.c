@@ -6,44 +6,77 @@
 #include "sys/kern/idle_work.h"
 #include "kprintf.h"
 
-#ifdef OS32_C_GUI
+#include "config.h"
+#include "gui_fallback.h"
+#include "sys/kern/init/sysconfig.h"
 #include "sys/dev/video/of_fb/backend_of_fb.h"
 #include "sys/kern/console/font_source_kcg.h"
 #include "rh_observe.h"
 extern void console_text_gdc_stop(void);
 extern void console_text_gdc_start(void);
-#endif
+
+static struct gui_fallback pending;
 
 static int gui_default(void)
 {
 #ifdef OS32_C_GUI
     return 1;
 #else
-    return 0;
+    return sysconfig_get_int(SYS_SYSTEM_CFG, "GUI", 0) == 1;
 #endif
 }
 
 static int prepare(int gui)
 {
-#ifdef OS32_C_GUI
-    if (gui && pm_rh_full_colors()->clut && kcg_file_ready()) {
-        gfx_prepare_backend();
-        if (of_fb_ready() && g_backend == &gfx_backend_of_fb) {
-            gfx_client_to_gshell();
-            /* PC-98 と同じく con_sink を有効にし、全画面の子に親の表示を退避させる。 */
-            console_text_gdc_stop();
-            return 0;
+    int why = 0;
+    if (gui) {
+        if (!kcg_file_ready()) why = 1;
+        else if (gui_fallback_shlib(&pending)) why = 2;
+        else if (!pm_rh_full_colors()->clut) why = 3;
+        else {
+            gfx_prepare_backend();
+            if (of_fb_ready() && g_backend == &gfx_backend_of_fb) {
+                gfx_client_to_gshell();
+                shell_print("Loading gshell...\n", ATTR_WHITE);
+                console_text_gdc_stop();
+            } else {
+                why = 3;
+            }
+        }
+        if (why == 3) {
+            pending = (struct gui_fallback){
+                .warning = "GUI: display mode not supported -> CUI shell",
+            };
+            why = 2;
         }
     }
-    console_text_gdc_start();
-#endif
-    return gui ? 2 : 0;
+    /* 拒否後は prepare(0) を経ずに CUI に入る。 */
+    if (!gui || why)
+        console_text_gdc_start();
+    return why;
 }
 
 static void loading(const char *path, int gui)
 {
-    (void)gui;
     kprintf(0x07, "Loading %s\n", path);
+    /* GUI の行は、文字の画面を止める前に prepare が出す。 */
+    if (gui) return;
+    if (pending.warning) {
+        shell_print(pending.warning, ATTR_RED);
+        shell_print("\n", ATTR_RED);
+        if (pending.help) {
+            shell_print(pending.help, ATTR_RED);
+            shell_print("\n", ATTR_RED);
+        }
+        pending = (struct gui_fallback){0};
+    }
+    shell_print("Loading shell...\n", ATTR_WHITE);
+}
+
+static void delay_clear(void)
+{
+    idle_wait_step();
+    console_session_clear();
 }
 
 static void result(const char *path, int rc, int gui, int streak)
@@ -57,9 +90,11 @@ static void result(const char *path, int rc, int gui, int streak)
 
 static void failure(int gui, int rc, int streak)
 {
-    (void)rc;
     (void)streak;
-    if (gui) return;
+    if (gui) {
+        gui_fallback_exec(rc, exec_layout_rejected(), &pending);
+        return;
+    }
     shell_print("Cannot load /sys/shell.bin\n", 1);
     for (;;) idle_wait_step();
 }
@@ -71,5 +106,5 @@ const struct shell_loop_ops pm_shell_loop_ops = {
     .loading = loading,
     .result = result,
     .failure = failure,
-    .delay_clear = idle_wait_step,
+    .delay_clear = delay_clear,
 };

@@ -257,8 +257,6 @@ def main():
     flags = OS32X_FLAG_SHLIB
     ppc = target == "ppc-powermac"
     if ppc:
-        if not entries:
-            die("PowerMac requires --entries")
         from target_profile import PROFILES, check_elf_identity
         try:
             check_elf_identity(elf_path, PROFILES[target])

@@ -123,8 +123,10 @@ int ext2_mkdir(Ext2Ctx *ctx, u32 parent_ino, const char *name)
     {
         u32 dir_group = ((u32)new_ino - 1) / ctx->sb_info.inodes_per_group;
         if (dir_group < ctx->num_groups) {
-            ctx->gd_table[dir_group].used_dirs++;
-            ext2_meta_touch(ctx);
+            Ext2GroupDesc *gd = ext2_gd(ctx, dir_group);
+            if (!gd) return EXT2_ERR_IO;
+            gd->used_dirs++;
+            ext2_meta_touch(ctx, dir_group);
         }
     }
     /* write-through の約束 (戻った時点でディスクが正しい) を守れたかを返す */
@@ -257,8 +259,10 @@ int ext2_rmdir(Ext2Ctx *ctx, u32 parent_ino, const char *name)
     if (dropped) {
         u32 dir_group = (ino - 1) / ctx->sb_info.inodes_per_group;
         if (dir_group < ctx->num_groups) {
-            ctx->gd_table[dir_group].used_dirs--;
-            ext2_meta_touch(ctx);
+            Ext2GroupDesc *gd = ext2_gd(ctx, dir_group);
+            if (!gd) return EXT2_ERR_IO;
+            gd->used_dirs--;
+            ext2_meta_touch(ctx, dir_group);
         }
     }
     ret = ext2_sync(ctx);

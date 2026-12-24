@@ -1,4 +1,5 @@
 #include "install_access.h"
+#include "kprintf.h"
 #include "ext2_priv.h"
 #include "ext2_layout.h"   /* 大きさの固定点 (票 TASK_HDD_INSTALL N7) */
 #include "ext2_medium_contract.h"
@@ -219,7 +220,7 @@ int ext2_format_range(const struct ext2_medium_ops *ops, int ide_drive, u32 base
         return EXT2_ERR_NOSPC;
     /* 書く範囲 (固定点で決まった大きさ) を ATA の指定の方式の上限と照合する。
      * 入口 (ext2_format / ext2_format_at) に関係なく、最初の書き込みの前に
-     * **この 1 か所**で見る (Codex ラリー 2 の 3: ext2_format は 32 グループへの
+     * **この 1 か所**で見る (Codex ラリー 2 の 3: ext2_format は グループ上限への
      * 頭打ちで、以前は大きすぎて断っていた入力もここへ来る)。 */
     if (!ops->range_ok(ide_drive, base_lba, lay.total_blocks * (unsigned long)EXT2_SECTORS_PER_BLOCK))
         return EXT2_ERR_INVAL;
@@ -230,6 +231,9 @@ int ext2_format_range(const struct ext2_medium_ops *ops, int ide_drive, u32 base
     if (!fmt_ctx.dev) return EXT2_ERR_IO;
     fmt_ctx.base_lba = base_lba;
     fmt_ctx.part_len = part_len;
+
+    if (lay.num_groups > 32)
+        console_printf(KLOG_ATTR, "[EXT2] formatting %u MiB", lay.total_blocks / 1024);
 
     /* ===== Block 0: ブートブロック (ゼロクリア) ===== */
     ext2_mem_zero(fmt_blk, EXT2_BLOCK_SIZE);
@@ -307,7 +311,7 @@ int ext2_format(int ide_drive, u32 total_sectors)
      * 「総数 - 1632」を渡すが、区画はシリンダ単位で切り下げてある。 */
     ret = ops->find_part(ide_drive, &start, &len);
     if (ret != EXT2_OK) return ret;
-    /* 区画が 32 グループ (256MiB) より大きければ、上限の大きさへ頭打ちにする
+    /* 区画が 16384 グループ (128 GiB) より大きければ、上限の大きさへ頭打ちにする
      * (m2)。format_at は大きすぎる範囲を断る (hdprep は上限の内側で計画する)。 */
     if (total_sectors > EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS))
         total_sectors = EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS);

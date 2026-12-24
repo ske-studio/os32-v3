@@ -144,7 +144,7 @@ FIXED_MUTATIONS = {
         "wrong_root_base wrong_root_drive "
         "keep_stale_loop discard_live_loop raw_cd_conversion pvd_raw_error fd_generation_role "
         "missing_loop_name count_loop_as_hd allow_mounted_format allow_mounted_detach ignore_backing_pin "
-        "block_forced_unmount allow_duplicate_path allow_duplicate_image truncate_before_workspace "
+        "block_forced_unmount allow_duplicate_path allow_duplicate_image loop_write_heap "
         "reserve_resident_bitmaps extra_hd_read reuse_loop_device loop_fd_reclaimed skip_iso flat_chs_size"
     ).split(),
     ("install_replace", "pc98"): (
@@ -229,7 +229,7 @@ def verify_fixed_plans(rows, inventory):
     retired = {("gfx2_r1_retired", "local")}
     licences = {("third_party_licenses", "local")}
     pcat = {("x86_pcat_common_compile", "pcat")}
-    gui_client = {("gfx2_gui_client", cfg) for cfg in ("pc98", "powermac")}
+    gui_client = {("gfx2_gui_client", cfg) for cfg in ("pc98", "powermac")} | {("ppc_gui_shlib_image", "powermac")}
     R = {("registry_fields", "local"), ("test_registration", "local")}
     G = R | {("collection_contract", "local"), ("landing_evidence", "local")}
     trial = {("landing_trial_workflow", "pc98")}
@@ -282,7 +282,7 @@ def verify_fixed_plans(rows, inventory):
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
         ("sys/include/ide_contract.h", M | I | Q | L | C | {(n, "pc98") for n in
          ("pc98_loop_mount", "input_exec_command", "install_replace", "stage2", "gfx2_layer_park",
-          "fat_notdir", "fs_rename_replace", "ext2_free_run", "ext2_mount_features", "hwb_iotime")}, H, P, True, True),
+          "fat_notdir", "fs_rename_replace", "ext2_big", "ext2_free_run", "ext2_mount_features", "hwb_iotime")}, H, P, True, True),
         ("build/sources/ownership.mk", M | I | S, H, P, True, True),
         ("docs/manpages/ver.1", M | I, H, P, True, True),
         ("docs/manpages/format.1", install | M | I, H, P, True, True),

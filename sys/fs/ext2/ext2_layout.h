@@ -15,7 +15,7 @@
 /*    + block bitmap 1 + inode bitmap 1 + inode 表                           */
 /*    + g = 0 ならルートディレクトリのデータ 1 (sys/fs/ext2/ext2_fmt.c が作るのは       */
 /*      ルートだけ。lost+found は作らない — e2fsck -n は「無い」を報告する)   */
-/*  上限は EXT2_MAX_GROUPS (32 グループ = 256MiB)。                          */
+/*  上限は EXT2_MAX_GROUPS (16384 グループ = 128GiB)。                          */
 /*                                                                          */
 /*  試験: test_hdd_stage1.py (旧版 6201b26bccf0) (記録 hdd_stage1_tdd.md (旧版 b895f780947c)) */
 /* ======================================================================== */
@@ -26,11 +26,12 @@
 #include "types.h"
 #include "ext2.h"
 
-/* 1KB ブロック、1 グループ 8192 ブロック、inode 128 B、4 ブロックに 1 inode */
+/* 1KB ブロック、1 グループ 8192 ブロック、inode 128 B、最大密度は 4 ブロックに 1 inode */
 #define EXT2L_BLOCK_SIZE        ((unsigned long)EXT2_BLOCK_SIZE)
 #define EXT2L_BLOCKS_PER_GROUP  ((unsigned long)EXT2_BLOCKS_PER_GROUP_MAX)
 #define EXT2L_BLOCKS_PER_INODE  4UL
-#define EXT2L_MIN_INODES        16UL
+#define EXT2L_LARGE_BLOCKS_PER_INODE 16UL
+#define EXT2L_INODE_FLOOR       65536UL
 #define EXT2L_MIN_BLOCKS        64UL    /* 旧 ext2_format と同じ下限 */
 #define EXT2L_FIRST_DATA_BLOCK  1UL     /* 1KB ブロックでは 1 */
 #define EXT2L_ROOT_DATA_BLOCKS  1UL     /* グループ 0 のルートのデータ */

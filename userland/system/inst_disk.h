@@ -7,7 +7,7 @@
 /*    幾何と区画   hdprep と同じ (userland/shell/hdprep_plan.c)。区画表と    */
 /*                 IPL の [8]/[9] は BIOS 幾何 (INT 1Bh AH=84h)、開始は      */
 /*                 LBA 1632 以上の最初の BIOS シリンダ境界 (8/17 → 1632、    */
-/*                 16/63 → 2016)、長さは 256MiB (ext2 32 グループ) まで。    */
+/*                 16/63 → 2016)、長さは 置けるだけ。    */
 /*    モード       空のディスク (区画項目 0、LBA 0 に 55AA 無し) か、        */
 /*                 **再作成** (項目がちょうど 1 つで、OS32 が作ったもの =   */
 /*                 sid 0xE2・名前 "OS32"・開始 = 期待値)。旧配置 (2026-09-23 */
@@ -30,10 +30,10 @@
 #include "userland/shell/hdprep_plan.h"   /* HdprepGeom / HdprepPlan / HDPREP_E_* */
 
 /* ---- 媒体の上限 ---------------------------------------------------------- */
-/* 区画の大きさ (hdprep の上限と同じ 256MiB = ext2 32 グループ) */
+/* 区画の大きさ (hdprep の上限と同じ 128 GiB = ext2 16,384 グループ) */
 #define INST_PART_MB        HDPREP_MAX_MB
 /* sys/fs/ext2/ext2_ctx.h EXT2_MAX_GROUPS。試験が突き合わせる */
-#define INST_EXT2_MAX_GROUPS 32UL
+#define INST_EXT2_MAX_GROUPS 16384UL
 /* 展開の後にも要る余白 (settings.db の更新・/tmp など、ブロック = 1KiB) */
 #define INST_SPACE_MARGIN_BLOCKS 256UL
 /* ext2 の予約 inode (1〜10。ルートは 2 で予約の内側) */

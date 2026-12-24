@@ -780,7 +780,7 @@ OS32_ERR_NOSYS、書き込み失敗は OS32_ERR_IO。
 
 - `bootcfg_get` は直下の指定名の初出を引用符なしで返す。cap は正、cap−1 バイトまでと NUL。成功 1、ファイルやキーの欠落・個別不正 0、文書不正・過長・読取や確保の失敗 −1。成功以外は空文字列。
 - `bootcfg_update` は検証後に初出の値だけを交換する。未知名・後続の重複・空白は維持する。不在なら追加し、ファイルがなければ作る。only_existing が非ゼロなら不在時は何もしない。成功 0、入力文書または更新結果の過長 +1023、その他の失敗は負。文書不正なら保存しない。切詰め後の短い書込みも失敗で、原状は保証しない。
-- key と val はそれぞれ NUL 込み 256 バイトまで。GUI、KDEBUG、BOOTSERIAL、CONSOLE_DUAL、E82557、E82557_PHYVENDOR、USBDIAG、SFS_LAN は 0 または 1。GSERIAL_TIMEOUT は 0〜21474836 秒。SHELL_IDLE_REBOOT は 0〜21474836 分 (常駐シェルが読む、[07_shell](07_shell.md) §7-7)。整数は数字だけで、更新時に秒の先頭ゼロを除く。
+- key と val はそれぞれ NUL 込み 256 バイトまで。GUI、UISND (GUI の操作音・起動音、既定 1)、KDEBUG、BOOTSERIAL、CONSOLE_DUAL、E82557、E82557_PHYVENDOR、USBDIAG、SFS_LAN は 0 または 1。GSERIAL_TIMEOUT は 0〜21474836 秒。SHELL_IDLE_REBOOT は 0〜21474836 分 (常駐シェルが読む、[07_shell](07_shell.md) §7-7)。整数は数字だけで、更新時に秒の先頭ゼロを除く。
 - 文字列はエスケープなしの印字 ASCII。GFX と GFXDIAG は未知語も取得可。更新は順に auto/pc98/pegc/cirrus/geforce/trident と stripes/altwin/off に限る。SFS_LAN_PEER は空かコロン区切りの 16 進 2 桁 6 組。 [LANG](design/lib/os32_msg.md) は英小文字 2〜3 字。
 
 ## §4 KernelAPI 構造体レイアウト
@@ -1496,9 +1496,9 @@ CPL=3 の出力範囲検査と PC-98 入力・共通表示の直接入口の引�
   (LBA28 の上限 2^28・現在の CHS の容量、`ide_range_ok`) は **1 バイトも書かずに**
   `EXT2_ERR_INVAL` (-10)。ドライブが無ければ `EXT2_ERR_IO`。大きさは
   `sys/fs/ext2/ext2_layout.c` の固定点で決まる (最終グループに SB・GDT・bitmap 2・inode 表・
-  グループ 0 のルートが収まる長さへ切り下げ、上限 32 グループ = 256MiB、超えれば
+  グループ 0 のルートが収まる長さへ切り下げ、上限 16,384 グループ、超えれば
   `EXT2_ERR_NOSPC`)。既存の `ext2_format` は区画表の OS32 区画を探し (無ければ
-  `EXT2_ERR_NOPART` = -13)、区画の長さと 32 グループ (524,290 セクタ) で頭打ちにする
+  `EXT2_ERR_NOPART` = -13)、区画の長さと 16,384 グループ (268,435,458 セクタ) で頭打ちにする
   (断らない)。区画の位置を **BIOS 幾何で**決められなかった (IDENTIFY に落ちた)・旧配置・OS32 区画なしは
   書かずに `EXT2_ERR_NOPART`、OS32 区画の範囲が壊れていれば `EXT2_ERR_INVAL` (読むだけのマウントは IDENTIFY でも通る)。
   正規の HD 0〜3 が mount 中 (ルート・別名も数える) なら区画表を読む前に `EXT2_ERR_BUSY` (-17)。

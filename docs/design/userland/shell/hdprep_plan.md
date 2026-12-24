@@ -18,7 +18,7 @@ hd0 (DA 80h) に OS32 の置き場 (区画 + ext2) を作るときの「断る�
 | | LBA 0 の末尾が 55AA | `E_MBR_SIG` |
 | `hdprep_check_mounts` | hd0 がルート | `E_ROOT` |
 | | hd0 がどこかにマウント中 | `NEED_UMOUNT` (1、外してから進む) |
-| `hdprep_parse_mb` | 大きさが 8〜256 (MiB) の外・数字以外 | `E_SIZE` (空なら既定 256) |
+| `hdprep_parse_mb` | 大きさが 8〜131072 (MiB) の外・数字以外 | `E_SIZE` (空なら置けるだけ) |
 
 hdprep は**空のディスク専用**で、`--force` は無い。
 
@@ -26,7 +26,7 @@ hdprep は**空のディスク専用**で、`--force` は無い。
 
 - 幾何は BIOS 幾何 (区画表と IPL の CHS)。cyl = heads × spt。
 - 開始 = LBA 1632 (`HDPREP_BOOT_RESERVE_LBA`) 以上の最初のシリンダ境界 (8/17 なら 1632、16/63 なら 2016)。
-- 上限 = BIOS の CX × cyl、IDENTIFY の総数、ATA の方式で指せる範囲 (LBA28 なら 2^28、現在の CHS ならその容量) の最小
+- 上限 = BIOS 使用時の CX × cyl、65536 × cyl、2^28、IDENTIFY の総数、ATA の方式で指せる範囲 (LBA28 なら 2^28、現在の CHS ならその容量) の最小
   (`sys/dev/ata/ide_addr.c` と同じ規則)。上限 ≤ 開始なら `E_TOO_SMALL`。
 - 長さ = min(mb MiB, 上限 - 開始) をシリンダへ切り下げ。8MiB 未満になれば `E_TOO_SMALL`。終了シリンダが 16 ビットを
   超えれば `E_CYL`。

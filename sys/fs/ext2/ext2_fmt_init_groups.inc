@@ -4,6 +4,7 @@ static int fmt_init_groups(const FormatIO *ctx, const Ext2Layout *lay)
     u32 g, i;
     int ret;
     GroupLayout gl;
+    u32 next_dot = 1;
 
     /* ===== 各グループのビットマップとinodeテーブルを初期化 ===== */
     for (g = 0; g < lay->num_groups; g++) {
@@ -70,7 +71,12 @@ static int fmt_init_groups(const FormatIO *ctx, const Ext2Layout *lay)
             ret = fmt_wr(ctx, itable_blk + i, fmt_blk);
             if (ret != 0) return EXT2_ERR_IO;
         }
+        if (lay->num_groups > 32 && (g + 1) * 32 >= next_dot * lay->num_groups) {
+            console_printf(KLOG_ATTR, ".");
+            next_dot++;
+        }
     }
+    if (lay->num_groups > 32) console_printf(KLOG_ATTR, "\n");
 
     return EXT2_OK;
 }

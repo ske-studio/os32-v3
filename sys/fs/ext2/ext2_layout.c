@@ -31,7 +31,7 @@ u32 ext2_layout_group_overhead(const Ext2Layout *l, u32 g)
     return n;
 }
 
-/* total_blocks から残りの値を決める (旧 ext2_format と同じ式) */
+/* total_blocks から残りの値を決める */
 static int layout_fill(u32 total_blocks, u32 max_groups, Ext2Layout *l)
 {
     u32 inodes, last;
@@ -45,7 +45,10 @@ static int layout_fill(u32 total_blocks, u32 max_groups, Ext2Layout *l)
     if (l->num_groups > max_groups) return EXT2L_ERR_GROUPS;
 
     inodes = total_blocks / EXT2L_BLOCKS_PER_INODE;
-    if (inodes < EXT2L_MIN_INODES) inodes = EXT2L_MIN_INODES;
+    if (inodes > EXT2L_INODE_FLOOR) {
+        inodes = total_blocks / EXT2L_LARGE_BLOCKS_PER_INODE;
+        if (inodes < EXT2L_INODE_FLOOR) inodes = EXT2L_INODE_FLOOR;
+    }
     l->inodes_per_group = (inodes + l->num_groups - 1UL) / l->num_groups;
     l->inodes_per_group = (l->inodes_per_group + BITS_PER_BYTE - 1UL) & ~(BITS_PER_BYTE - 1UL);
     l->inodes_count = l->inodes_per_group * l->num_groups;

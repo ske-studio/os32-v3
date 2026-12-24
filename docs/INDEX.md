@@ -75,6 +75,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | PowerMac の root と部品の検証 | [root_pair.md](design/platform/powermac/root_pair.md) | CRC と rd0 の公開条件 |
 | PowerMac の LAN | [PPC_GEM_MODULE_DESIGN.md](decisions/ppc/PPC_GEM_MODULE_DESIGN.md) | gem.mod の境界と起動順、割り込みの導入計画 |
 | PowerMac の装置割り込み | [PPC_IRQ_DESIGN.md](decisions/ppc/PPC_IRQ_DESIGN.md) | MPIC と共通 IRQ の境界、装置ごとの導入順 |
+| PowerMac の GUI 共有ライブラリ | [PPC_GUI_SHLIB_DESIGN.md](decisions/ppc/PPC_GUI_SHLIB_DESIGN.md) | 生成、読み込み、GUI の起動と配布の段取り |
 | PowerMac の SQLite 部品化 | [PPC_SQLITE_MODULE_DESIGN.md](decisions/ppc/PPC_SQLITE_MODULE_DESIGN.md) | ビルド、起動と像ごとの収録方針 |
 | PowerPC と PowerMac のハードウェア・規約の事実 | [ppc/README.md](ppc/README.md) | 設計の採用判断は decisions/ppc/、作業の状態は tasks/ppc/ |
 | PowerPC 移植の計画 (案 D、アーキテクチャ分離の 33 件の順と受入) | [tasks/ppc/TASK_PPC_SEP.md](tasks/ppc/TASK_PPC_SEP.md) | 足し方の正典は [../arch/README.md](../arch/README.md) |

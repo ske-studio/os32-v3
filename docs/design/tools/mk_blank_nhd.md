@@ -7,13 +7,13 @@
 
 ## 形
 
-- ヘッダは 512 byte の `NHDHDR`: 署名 `T98HDDIMAGE.R0` (NUL 込み 15 byte を NP21/W が比べる)、offset 0x110 から little endian で headersize = 512・シリンダ数 C (4 byte)・ヘッド 8 (2 byte)・セクタ 17 (2 byte)・セクタ長 512 (2 byte)。他のバイトは 0。
-- 幾何は H = 8、S = 17、セクタ長 512 で固定 (`tools/nhd_deploy.py` の定数と同じ値)。`C = floor(size_mb × 1MiB / (8 × 17 × 512))`。NP21/W は C = 0 と 65536 以上を拒否するので 1 ≤ C ≤ 65535 だけ受ける。
-- ファイル長は 512 + C × 8 × 17 × 512。NP21/W は C × H × S を全セクタ数として読むので、実ファイル長と一致させる。本体は `ftruncate` で伸ばす (疎ファイル、読めば 0)。
+- ヘッダは 512 byte の `NHDHDR`: 署名 `T98HDDIMAGE.R0` (NUL 込み 15 byte を NP21/W が比べる)、offset 0x110 から little endian で headersize = 512・シリンダ数 C (4 byte)・ヘッド H (2 byte)・セクタ S (2 byte)・セクタ長 512 (2 byte)。他のバイトは 0。
+- 既定は H = 8、S = 17、セクタ長は 512 固定 (`tools/nhd_deploy.py` の定数と同じ値)。`C = floor(size_mb × 1MiB / (H × S × 512))`。NP21/W は C = 0 と 65536 以上を拒否するので 1 ≤ C ≤ 65535 だけ受ける。
+- ファイル長は 512 + C × H × S × 512。NP21/W は C × H × S を全セクタ数として読むので、実ファイル長と一致させる。本体は `ftruncate` で伸ばす (疎ファイル、読めば 0)。
 
 ## 使い方と失敗
 
-- `--out <path>` (必須)・`--size-mb <n>` (既定 200)・`--force`。成功は `C=<n> capacity=<bytes>` で終了 0 (200MB なら C = 3011)。
+- `--out <path>` (必須)・`--size-mb <n>` (既定 200)・`--force`。`--heads`・`--sectors` は各 1〜255。`--size-mb` の代わりに `--cylinders` で C を直接指定できる。成功は `C=<n> capacity=<bytes>` で終了 0 (200MB なら C = 3011)。
 - 既にある宛先は `--force` が無ければ上書きしない (`O_EXCL`)。symlink は `O_NOFOLLOW` で拒否する。範囲外の大きさ・既存・書けない宛先は `error: …` で終了 2。
 - 書き込みの途中の失敗では、書きかけの像を調べるために残す。
 

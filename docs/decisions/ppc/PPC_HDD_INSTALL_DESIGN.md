@@ -61,7 +61,7 @@ POLICY_DEV §1 の判断は次の 3 点。
 |---|---|
 |1|inst_hdd.md（導入契約） は PowerMac 実装を将来形で記すが、同（PowerMac の導入媒体と完了条件） は導入契約を記載。cdinst.c（main・install_packages） から install_target.c（platform_install_target・platform_install_package_boot） の対象準備・HFS 配備へ到達する実装はある。実導入から HDD 単独起動までの通し受入は未検証。|
 |2|FD 用テンプレート単体は 4 項目だが、生成目録には導入コマンドがある。build/ppc-fd-root.json（FD 目録）、build/targets/ppc-powermac.mk（ROOT_MANIFEST）。重複収録を避ける。|
-|3|U49 は現在のディスク全体の使用を認めるが、install_target.c（inspect_map・inspect） と install_backend.c（validate） は外来表を拒否し、先頭 2 sector がゼロでも全域走査で残存データを拒否する。確認付き再初期化を追加する。|
+|3|U49 は現在のディスク全体の使用を認めるが、install_target.c（inspect_map・inspect） と install_backend.c（validate） は外来表を拒否し、空の判定は DDR と表 (LBA 0〜63) だけで行う。表の外の残存データは保護しない。|
 |4|U49 の終点は HDD 単独起動。ppc_fd_boot.py（exercise・verify） の受入は仮想 CD の読取りと FD 再起動まで。別の登録試験で実導入する。|
 |5|G4 の入口は網から第 2 像を読む。of_loader.c（select_file） は network を拒否する。この作業木で実機試験を通すには確定設計の段 C の合流が必要。|
 
@@ -117,14 +117,14 @@ rc = api->ext2_format_at(p.drive, p.start, p.len);
 |LBA 0|ドライバ記述ブロック。対象容量を反映する。|
 |APM #1|LBA 1 から 63 sectors。表のエントリ数・型・範囲を検読する。|
 |Apple_HFS #2|LBA 64 から 16,384 sectors。BOOT.HFS が区画をちょうど満たす。|
-|Apple_UNIX_SVR2 #3|LBA 16,448 から。最大 256 MiB、残容量で切り詰める既存 hdprep_plan の容量規則で ext2 の長さを選び、製品が入ることを先に確かめる。|
+|Apple_UNIX_SVR2 #3|LBA 16,448 から。min(容量, 2^28) − 16,448 セクタを上限に ext2 の長さを選び、製品が入ることを先に確かめる。|
 |残容量|U49 の全体使用は旧区画の廃棄を許す。root の既定サイズと HDPREP の引数範囲は既存規則を用いる。|
 
 - 諸元の出典は sys/platform/powermac/install_apm.h（PM_HFS_SECTORS）、install_target.c（hdprep_plan）。全体再初期化は新表で旧配置を置換する操作で、全 sector のゼロ埋めは不要。
 - 空媒体、再利用可能な OS32 表は既存経路。異種・既存表を置換する場合だけ PC-98 と同じ分類・確認経路へ渡す。
 - D2 の対象準備は二段に分ける。install は file_buf 確保成功直後（旧 install.c（main））に共通関数 int inst_hdd_identify(KernelAPI *api) を呼ぶ。これは platform_install_identify(api) の戻り値をそのまま返す。PC-98 は従来関数を使い、初期化表示 → ide_init → hd0 存在確認 → IDENTIFY → モデル・容量表示の順。失敗はその場で旧 goto end に戻る。成功時のみ precheck_media → 機種別媒体検査（該当時）→ measure_need → inst_hdd_check → inst_hdd_check_media → 対象表示・確認へ進む。後段の共通 inst_hdd_check は幾何・区画・mount を判定し、先行識別を繰り返さない。cdinst は従来の選択・媒体検査位置と後段の対象判定を使う。
 - KAPI 末尾に install_begin_replace(const InstallPlanV1 *plan, u32 *handle) を 1 枠追加する。入口が意図を表し、版 1・固定長・予約語全ゼロ、既存番号と通常 begin の検証は維持する。hdprep は常に通常 begin。PC-98 の導入も既存経路のみで、新入口は未対応を返す。
-- inspect は読取りのみ。唯一の未使用の対象で読取りに成功し、OS32 配置を再利用できず、外来表または全域走査で残存データを認めた場合に限り erase_needed を立てる。I/O エラーを残存データと区別する。ERASE 成功後だけ置換入口へ渡す。
+- inspect は読取りのみ。唯一の未使用の対象で読取りに成功し、OS32 配置を再利用できず、外来表か表領域の残存データを認めた場合、または OS32 の 3 項目だけで root が新規計画より小さい場合に限り erase_needed を立てる。I/O エラーを残存データと区別する。ERASE 成功後だけ置換入口へ渡す。
 - 置換計画は fresh 配置、raw unit、容量、512 B、serial_crc、original_table_sectors=4、LBA 0–3 の順の連結 CRC を持つ。予約下で同一性・CRC・使用状況・配置を再検査し、管理側が同じ 4 sector の旧内容を退避してから書込みを許す。旧表の件数に依存しない。通常 begin の 2 sector 計画には従来の blank_media 判定を残す。
 - 内部の予約と medium の承認処理に置換区分を渡し、再試行の一致条件にも含める。置換時は fresh の許容内容と変更 LBA 0–3 を生成する。通常の再利用は読み取った APM の番号・開始・長さから plan を作る。
 

@@ -21,7 +21,7 @@ Checking the packages and hd0 (nothing is written yet)...
   space: need 272 KiB / 143 inodes, the area has 15862 KiB / 4086 inodes free
 
 IDE 1: existing APM (3 entries), original table CRC 52016f4f.
-  #1 Apple_partition_map 1+63, #2 Apple_HFS 64+16384, #3 Apple_UNIX_SVR2 16448+32768 sectors. Root data will be erased.
+  #1 Apple_partition_map 1+63, #2 Apple_HFS 64+16384, #3 Apple_UNIX_SVR2 16448+32768 sectors (16 MiB). Root data will be erased.
   The installer will overwrite the entire Apple_HFS boot partition.
 WARNING: This will format the OS32 area of hd1 and install OS32.
 Continue? [y/N]: y

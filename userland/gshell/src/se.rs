@@ -122,6 +122,8 @@ static mut ON: bool = false;
 static mut REQUEST: u8 = 0;
 static mut PLAYING: Option<Playing> = None;
 
+pub fn is_on() -> bool { unsafe { ON } }
+
 pub fn set_on(c: &mut impl Chip, on: bool) {
     unsafe { ON = on; }
     if !on { stop(c); }
@@ -159,7 +161,7 @@ pub fn step(c: &mut impl Chip) {
     }
     let id = unsafe { let id = REQUEST; REQUEST = 0; id };
     let current = unsafe { PLAYING };
-    if id != 0 && !(id == SE_MENU && current.is_some_and(|p| p.soft)) {
+    if id != 0 {
         let (h, soft) = if let Some(p) = current {
             if c.write(p.h, &[reg(0x28, 0), reg(0x28, 1), reg(0x28, 2)]) < 0 {
                 stop(c);
@@ -168,7 +170,6 @@ pub fn step(c: &mut impl Chip) {
             (p.h, p.soft)
         } else {
             let Some((dev, soft)) = c.pick() else { return; };
-            if soft && id == SE_MENU { return; }
             let h = match c.open(dev) { Ok(h) => h, Err(_) => return };
             (h, soft)
         };
@@ -321,7 +322,8 @@ mod tests {
         c.soft = true;
         request(SE_MENU);
         c.at(0);
-        assert_eq!(c.calls, ["pick"]);
+        assert_eq!(c.calls, ["pick", "open", "write", "run", "now"], "soft menu opens");
+        c.at(100);
         request(SE_START);
         c.at(100);
         assert_eq!(c.calls, ["pick", "open", "write", "run", "now"]);
@@ -342,13 +344,15 @@ mod tests {
         assert_eq!(c.calls, ["now", "write", "write", "run", "now"]);
         let off = &c.writes[c.writes.len() - 2];
         assert!(off.len() == 3 && off.iter().enumerate().all(|(i, w)| (w.reg, w.val) == (0x28, i as u8)));
-        request(SE_MENU);
         c.at(310);
         assert_eq!(c.calls, ["now", "run"]);
         c.at(311);
         assert_eq!(c.calls, ["now", "write", "run"]);
-        c.run_error = true;
+        request(SE_MENU);
         c.at(312);
+        assert_eq!(c.calls, ["now", "write", "write", "run", "now"], "soft menu replaces");
+        c.run_error = true;
+        c.at(313);
         assert_eq!(c.calls, ["now", "run", "reset", "close"]);
         c.run_error = false;
         c.write_error = true;

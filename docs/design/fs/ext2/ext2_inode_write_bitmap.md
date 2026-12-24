@@ -2,8 +2,9 @@
 
 > 状態: **現行 (2026-10-31)**
 
-[書込み窓](ext2_file_write_batch.md) の所有者だけが使う。block bitmap は群ごとに最大32枚、
-inode bitmap は create の1枚を保持する。既存の群・bitの探索順と最終群の端数を守る。
+[書込み窓](ext2_file_write_batch.md) の所有者だけが使う。block bitmap は群番号付きの 4 枠で、
+inode bitmap は create の1枚を保持する。未確定の枠は追い出さず、枠が足りなければ
+`EXT2_WRITE_AGAIN` で窓を区切り、予約できた分を書いて確定する。既存の群・bitの探索順と最終群の端数を守る。
 予約は保持配列の bit と reserved だけを変え、二重予約を防ぐ。ctx の空き数から
 未確定の reserved を引いて満杯を判定する。
 

@@ -150,6 +150,28 @@ clock_pitch_write:
 bad_status:
     ud2
 
+; Both IRQs enabled: Timer B runs continuously, with no foreground I/O.
+global clock_dual_start, clock_dual_busy, clock_dual_timer, clock_dual_sound
+clock_dual_start:
+    write_reg 029h, 31
+    write_reg 026h, 221
+    write_reg 027h, 02ah
+clock_dual_busy:
+    jmp short clock_dual_busy
+    hlt
+clock_dual_timer:
+    mov al, 020h
+    out 00h, al
+    iret
+clock_dual_sound:
+    write_reg 027h, 02ah
+global clock_no_ack_sound
+clock_no_ack_sound:
+    mov al, 020h
+    out 08h, al
+    out 00h, al
+    iret
+
 ; Unused services reached only by physical boot or a different KAPI slot.
 section .text
 %macro unused_service 1

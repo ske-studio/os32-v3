@@ -1026,7 +1026,7 @@ msgstr "disk layout is not usable"
 
 msgctxt "app:sh"
 msgid "hd_size"
-msgstr "size must be 8..256 (MiB)"
+msgstr "size must be 8..131072 (MiB)"
 
 msgctxt "app:sh"
 msgid "hd_capacity"
@@ -1158,7 +1158,7 @@ msgstr "File manager"
 
 msgctxt "app:sh"
 msgid "help_hdprep"
-msgstr "Create a temporary OS32 ext2 area on the selected HDD (8..256 MiB, default 256)"
+msgstr "Create a temporary OS32 ext2 area on the selected HDD (8..131072 MiB, default maximum available)"
 
 msgctxt "app:sh"
 msgid "help_mount"
@@ -1343,6 +1343,24 @@ msgstr "Graphics backend = %s at next boot"
 msgctxt "app:cfg"
 msgid "exported"
 msgstr "cfg: exported %d records\n"
+
+#. max-cols: 14
+#. max-bytes: 20
+msgctxt "app:gshell"
+msgid "sound_label"
+msgstr "UI sounds : "
+
+#. max-cols: 14
+#. max-bytes: 20
+msgctxt "app:gshell"
+msgid "sound_on"
+msgstr "On"
+
+#. max-cols: 14
+#. max-bytes: 20
+msgctxt "app:gshell"
+msgid "sound_off"
+msgstr "Off"
 
 #. max-cols: 14
 #. max-bytes: 20
@@ -4009,7 +4027,7 @@ msgstr "hd0 is mounted (will umount first)"
 
 msgctxt "app:inst"
 msgid "inst_size"
-msgstr "size must be 8..256 (MiB)"
+msgstr "size must be 8..131072 (MiB)"
 
 msgctxt "app:inst"
 msgid "inst_ata"

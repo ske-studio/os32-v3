@@ -32,6 +32,21 @@ int hdprep_check_disk(const unsigned char *lba0, const unsigned char *lba1)
     return HDPREP_OK;
 }
 
+unsigned long pc98_partition_limit(const HdprepGeom *g, int boot)
+{
+    unsigned long cyl = g->table_heads * g->table_spt;
+    unsigned long limit = (PC98PT_MAX_CYL + 1UL) * cyl;
+    if (boot && !g->cached_table && g->bios_cyl * cyl < limit)
+        limit = g->bios_cyl * cyl;
+    if (g->ata_total < limit) limit = g->ata_total;
+    if (limit > HDPREP_LBA28_LIMIT) limit = HDPREP_LBA28_LIMIT;
+    if (g->addr_mode == HDPREP_AMODE_CHS_CUR) {
+        unsigned long chs = g->ata_cur_cyl * g->ata_cur_heads * g->ata_cur_spt;
+        if (chs < limit) limit = chs;
+    }
+    return limit;
+}
+
 int hdprep_plan(const HdprepGeom *g, unsigned long mb, HdprepPlan *out)
 {
     unsigned long cyl, start, limit, room, want, len, ncyl;
@@ -51,23 +66,12 @@ int hdprep_plan(const HdprepGeom *g, unsigned long mb, HdprepPlan *out)
     /* 開始 = 1632 以上の最初のシリンダ境界 */
     start = ((HDPREP_BOOT_RESERVE_LBA + cyl - 1UL) / cyl) * cyl;
 
-    /* 上限 = BIOS が指せる範囲 (CX シリンダ) と IDENTIFY の総数の小さい方。
-     * CX がシリンダ数でも最大番号でも、ここは小さめ (安全側) に出る。
-     * bios_cyl ≤ 65535 なので積は 2^32 未満。 */
-    limit = g->cached_table ? g->ata_total : g->bios_cyl * cyl;
-    if (g->ata_total < limit) limit = g->ata_total;
-    /* ATA の指定の方式で指せる上限 (sys/dev/ata/ide_addr.c と同じ規則。Codex C4) */
-    if (g->addr_mode == HDPREP_AMODE_LBA28) {
-        if (limit > HDPREP_LBA28_LIMIT) limit = HDPREP_LBA28_LIMIT;
-    } else {
-        unsigned long chs = g->ata_cur_cyl * g->ata_cur_heads * g->ata_cur_spt;
-        if (chs < limit) limit = chs;
-    }
+    limit = pc98_partition_limit(g, 1);
     out->disk_limit = limit;
     if (limit <= start) return HDPREP_E_TOO_SMALL;
     room = limit - start;
 
-    want = mb * HDPREP_SECTORS_PER_MB;                 /* ≤ 524288 */
+    want = mb * HDPREP_SECTORS_PER_MB;
     if (want > room) want = room;
     ncyl = want / cyl;                                 /* シリンダ単位へ切り下げ */
     len = ncyl * cyl;

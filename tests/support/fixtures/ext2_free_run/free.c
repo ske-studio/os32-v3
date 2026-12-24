@@ -1,26 +1,9 @@
-#include "../fail.h"
-#include "boot_names.h"
-#include "bootinfo.h"
-#include "dev.h"
-#include "ext2_priv.h"
-#include "ext2_medium_contract.h"
-#include "os32_kapi_shared.h"
-#include "platform_device.h"
-#include "kstring.h"
-#include "kmalloc.h"
-#include "memmap.h"
-#include "vfs.h"
-#include "vfs_stdin.h"
-#include "fd_redirect.h"
-#include "pc98pt.h"
-
 #define SECTORS (24 * 2048)
-#define BASE 32
+#include "disk.h"
+
 #define GROUPS 3
 #define PATH "/hd0/data"
-static u8 disk[SECTORS][512], payload[9 * 1024 * 1024];
-static u32 heap[KHEAP_SIZE / sizeof(u32)];
-volatile u32 tick_count;
+static u8 payload[9 * 1024 * 1024];
 extern void write_gui_raw(const u32 *value);
 
 static u8 saved[GROUPS][EXT2_BLOCK_SIZE], sb[EXT2_BLOCK_SIZE], gd[EXT2_BLOCK_SIZE];
@@ -44,49 +27,6 @@ static void observe(int lba, int n, const u8 *src)
         if (cleared > largest) largest = cleared;
     }
 }
-
-static int disk_read(Device *d, int lba, int n, void *dst)
-{
-    if (lba < 0 || n < 0 || n > SECTORS - lba) return -1;
-    observe(lba, n, NULL);
-    kmemcpy(dst, disk[lba], n * 512);
-    return 0;
-}
-
-static int disk_write(Device *d, int lba, int n, const void *src)
-{
-    if (lba < 0 || n < 0 || n > SECTORS - lba) return -1;
-    observe(lba, n, src);
-    kmemcpy(disk[lba], src, n * 512);
-    return 0;
-}
-
-static int disk_ioctl(Device *dev, int cmd, void *arg)
-{
-    if (cmd == DEV_BLOCK_RANGE) {
-        struct dev_range *r = arg;
-        return r->lba < SECTORS && r->count <= SECTORS - r->lba;
-    }
-    if (cmd != DEV_BLOCK_GEOMETRY) return -1;
-    ((struct platform_disk_geometry *)arg)->total_sectors = SECTORS;
-    return 0;
-}
-int bootinfo_part_geom(int drv, u16 *heads, u16 *spt)
-{
-    *heads = 4;
-    *spt = 8;
-    return BOOTINFO_GEOM_BIOS;
-}
-u32 ext2_current_time(void) { return 12345; }
-void kprintf(u8 attr, const char *fmt, ...) {}
-void console_printf(u8 attr, const char *fmt, ...) {}
-int res_owner_get(void) { return 1; }
-int input_getchar_kapi(void) { __builtin_trap(); }
-int fd_is_redirected(int fd) { __builtin_trap(); }
-int fd_redirect_read(int fd, void *buf, u32 size) { __builtin_trap(); }
-int fd_redirect_write(int fd, const void *buf, u32 size) { __builtin_trap(); }
-void console_write(const char *buf, u32 size, u8 color) { __builtin_trap(); }
-VfsStdinRead *exec_stdin_state(void) { __builtin_trap(); }
 
 /* Count data and completed indirect tables before the first group crossing. */
 static void check_layout(void)
@@ -116,18 +56,8 @@ static void check_layout(void)
 
 int probe(void)
 {
-    static Device hd = {.name = "hd0", .ioctl = disk_ioctl, .blk_read = disk_read, .blk_write = disk_write};
-    kmalloc_init(heap, sizeof(heap));
-    disk[1][PC98PT_OFF_MID] = PC98PT_MID_BOOTABLE;
-    disk[1][PC98PT_OFF_SID] = PC98PT_SID_OS32;
-    le16_wr(disk[1] + PC98PT_OFF_SCYL, 1);
-    le16_wr(disk[1] + PC98PT_OFF_ECYL, SECTORS / BASE - 1);
-    pc98_boot_names_bind();
-    dev_bind_raw_disk(0, &hd);
-    dev_register(&hd);
-    ext2_medium_register(EXT2_MEDIUM_HD, &ext2_medium_ide_ops);
-    FAIL_IF(ext2_init() || ext2_format(0, SECTORS - BASE) ||
-            vfs_mount("/hd0", "hd0", "ext2"), "format and mount");
+    setup_disk();
+    FAIL_IF(vfs_mount("/hd0", "hd0", "ext2"), "mount");
     kmemcpy(sb, disk[BASE + 2], sizeof(sb));
     kmemcpy(gd, disk[BASE + 4], sizeof(gd));
     for (int g = 0; g < GROUPS; g++) {

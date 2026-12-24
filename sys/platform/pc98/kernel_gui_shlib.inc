@@ -7,14 +7,15 @@
  *              gshell の読み込み失敗としか出なかった) */
 static int kernel_gui_shlib_ready(void)
 {
+    struct gui_fallback notice;
+    if (!gui_fallback_shlib(&notice)) return 1;
+    gshell_warning = notice.warning;
+    gshell_warning_help = notice.help;
     if (shlib_reject_reason() == SHLIB_REJECT_LAYOUT) {
-        gshell_warning = "GUI shlib: rebuild required (KAPI data layout) -> CUI shell";
         if (!serial_gate_active())
             serial_puts_polled("[boot] " SYS_SHLIB_GUI ": rebuild required (KAPI data layout)"
                                " -> CUI shell. rebuild /sys and deploy\n");
-    } else if (shlib_reject_reason() == SHLIB_REJECT_MIN_API) {
-        gshell_warning = "GUI shlib: needs a newer kernel -> CUI shell";
-        gshell_warning_help = "  update the kernel first (hsync boot / deploy-kernel)";
+    } else {
         if (!serial_gate_active()) {
             serial_puts_polled("[boot] " SYS_SHLIB_GUI ": needs KAPI v");
             serial_diag_u32(shlib_reject_min_api());
@@ -24,8 +25,6 @@ static int kernel_gui_shlib_ready(void)
             serial_puts_polled(gshell_warning_help);
             serial_puts_polled("\n");
         }
-    } else {
-        return 1;
     }
     console_text_gdc_start();
     tvram_clear();

@@ -10,18 +10,21 @@ from tests.support.media import Failure, main
 
 
 def verify(config):
-    cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
+    ppc = config == "powermac"
+    prefix = "powerpc" if ppc else "i386"
+    cc = Path(os.environ["PPC_CROSS_DIR" if ppc else "CROSS_DIR"]) / "bin" / (prefix + "-elf-gcc")
     fixture = Path("tests/support/fixtures/input_policy")
     usb = Path("sys/dev/usb")
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "probe"
-        subprocess.run([cc, "-Os", "-Wall", "-Werror", "-ffreestanding", "-nostdlib",
+        subprocess.run([cc, "-O2" if ppc else "-Os", "-Wall", "-Werror", "-ffreestanding", "-nostdlib",
                         "-static", "-D__cdecl=", "-ffunction-sections", "-Wl,--gc-sections",
                         "-I.", "-Isys/include", "-Isys/kern", "-Isdk/include/os32",
-                        "-Isys/arch/x86", "sys/kern/kstring_c.c", fixture / "entry.S",
+                        *(["-msdata=none", "-msoft-float", "-Isys/arch/ppc"] if ppc else ["-Isys/arch/x86"]),
+                        "sys/kern/kstring_c.c", fixture / "entry.S",
                         fixture / "hid_pad.c", usb / "hid_pad.c", usb / "hid_report.c",
                         usb / "hidpad_body.c", usb / "pad2_map.c", "-o", exe], check=True)
-        rc = subprocess.run(["qemu-i386", exe]).returncode
+        rc = subprocess.run(["qemu-ppc" if ppc else "qemu-i386", exe]).returncode
         if rc == 20:
             raise Failure("hat neutral")
         if rc in (21, 22):

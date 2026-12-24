@@ -88,6 +88,17 @@ pub(super) fn lang_ja() -> bool {
     boot_state().ja
 }
 
+pub fn sound_on() -> bool {
+    let mut value = [0; VALUE_CAP];
+    let rc = unsafe { (os32api::api().bootcfg_get)(b"UISND\0".as_ptr(), value.as_mut_ptr(), VALUE_CAP as u32) };
+    rc != 1 || !value.starts_with(b"0\0")
+}
+
+pub fn save_sound(on: bool) -> i32 {
+    let value = if on { b"1\0" } else { b"0\0" };
+    unsafe { bootcfg_save(os32api::api(), b"UISND\0".as_ptr(), value.as_ptr(), 0) }
+}
+
 pub fn save_lang(ja: bool) -> i32 {
     let value = if ja { b"ja\0" } else { b"en\0" };
     unsafe { bootcfg_save(os32api::api(), b"LANG\0".as_ptr(), value.as_ptr(), 0) }

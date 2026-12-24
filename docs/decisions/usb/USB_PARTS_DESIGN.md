@@ -43,7 +43,7 @@
 | **usbkbd.mod** | 23 | hid_kbd.c・hid_kbd_map.c・usbkbd_body.c (新) | 2,081 B (測) | 1 |
 | **usbmouse.mod** | 24 | hid_mouse.c・usbmouse_body.c (新) | 1,606 B (測) | 1 |
 | **xgip.mod** (PC-98 だけ) | 25 | xgip_pad.c・xgip_body.c (新) | 2,469 B (測) | 1 |
-| **hidpad.mod** (PC-98 だけ) | 28 | hid_pad.c・hidpad_body.c・pad2_map.c・pad2_table.S (製品表 0 件) | 4,232 B (測) | 2 |
+| **hidpad.mod** (PowerMac は H7 から) | 28 | hid_pad.c・hidpad_body.c・pad2_map.c・pad2_table.S (製品表 0 件) | PC-98 4,232 B、PowerMac 10,904 B (測) | 2 |
 | **atapi.mod** | 20 | atapi.c・atapi_body.c (旧 cd_body.c) | 約 3.8 KB | 1 |
 
 - 行は 1 つの表 (tools/module_schema.py) に両機種で 1 本ずつ。上限の値は今の行 14 と同じ、ops_version は 1 (kernel と同じ像で組むので段ごとに上げない)。行 21・23〜25・28 は `dependencies=(14,)`。行 4 (`ATAPI_ISO`、cd.mod) は C1 で消して欠番にする。
@@ -136,7 +136,7 @@ hc_start(hc):    hc->ops = hcd.ops
 |---|---|
 | PC-98 の起動 FD・MINIMAL | cd.mod 13,168 B → atapi.mod 約 5 KB。kernel に ISO9660 が増える。USB は今も後も無い |
 | PC-98 の NORMAL・HDD の /boot | usb.mod 1 本 → 5 本 (usb・ohci・usbkbd・usbmouse・xgip) |
-| PowerMac の普段の root と MINIMAL | +5 本 (usb・ohci・usbkbd・usbmouse・atapi)。一覧は build/targets/ppc-powermac.mk の `ROOT_MANIFEST` |
+| PowerMac の普段の root と MINIMAL | 6 本 (usb・ohci・usbkbd・usbmouse・hidpad・atapi)。一覧は build/targets/ppc-powermac.mk の `ROOT_MANIFEST` |
 | PowerMac の救済 FD・物理 CD の root | build/ppc-fd-root.json を元に同じ規則で 5 本を足す |
 
 - 荷物: PowerMac の MINIMAL は 118 → 133 項目 (USB・ATAPI 5、GEM 1、sqlite 1、音 8) で、上限 128 (userland/lib/rt/pkg.h の `PKG_MAX_ENTRIES`) を越える。N2 の C0 で自動で分ける。上限は変えない。

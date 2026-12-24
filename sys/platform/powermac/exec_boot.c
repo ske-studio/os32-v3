@@ -2,6 +2,7 @@
 #include "fd_redirect.h"
 #include "pipe_buffer.h"
 #include "exec.h"
+#include "sys/kern/mm/shlib.h"
 #include "sys/kern/exec/appslot.h"
 #include "sys/kern/exec/shell_service.h"
 #include "ppc_trap.h"
@@ -28,5 +29,6 @@ void pm_exec_boot(void)
     fd_redirect_init();
     pipe_buffer_init();
     exec_init();
+    shlib_init();
     ppc_trap_set_resident_fault(resident_fault);
 }

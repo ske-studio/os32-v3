@@ -147,10 +147,10 @@ int os32_ls(const char *path, DirCallback cb, void *ctx)
 /* HDD installation design §3: sectors on either side of the root cap. */
 static int check_root_capacity(void)
 {
-    enum { root_cap = 256 * 2048, boundary = 16448 + root_cap };
+    enum { boundary = 1 << 28, root_cap = boundary - PM_ROOT_START };
     const struct { u32 capacity, expected; } cases[] = {
         {boundary - 1, root_cap - 1}, {boundary, root_cap},
-        {boundary + 1, root_cap}, {1024 * 2048, root_cap},
+        {boundary + 1, root_cap}, {1024 * 2048, 1024 * 2048 - PM_ROOT_START},
     };
     KernelAPI api = {.ide_drive_present=present, .ide_identify=identify,
         .ide_read_sector=read_sector, .ide_write_sectors=probe, .dev_mount_count=count};
@@ -162,6 +162,16 @@ static int check_root_capacity(void)
             target.plan.media.root_ext2.sectors != cases[i].expected)
             return 1;
     }
+    reported_capacity = CAPACITY;
+    const InstallPlanPartitionV1 parts[] = {
+        {1, 1, PM_MAP_SECTORS, 1}, {2, PM_HFS_START, PM_HFS_SECTORS, 2},
+        {3, PM_ROOT_START, 8 * 2048, 3}
+    };
+    pm_apm_header(disk[0], CAPACITY);
+    for (unsigned i = 0; i < 3; ++i) pm_apm_entry(disk[i+1], 3, &parts[i]);
+    InstTarget target = {0};
+    if (platform_install_target(&api, &target) || !target.erase_needed ||
+        target.plan.len != CAPACITY - PM_ROOT_START) return 2;
     return 0;
 }
 int main(int argc, char **argv)

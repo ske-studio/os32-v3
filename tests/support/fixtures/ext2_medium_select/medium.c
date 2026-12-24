@@ -26,6 +26,7 @@ int vfs_dev_mount_count(int drv)
     return mode("mounted");
 }
 void kprintf(u8 attr, const char *fmt, ...) {}
+void console_printf(u8 attr, const char *fmt, ...) {}
 void *kmemset(void *p, int c, u32 n) { return memset(p, c, n); }
 void *kmemcpy(void *p, const void *q, u32 n) { return memcpy(p, q, n); }
 u32 ext2_current_time(void) { return 12345; }

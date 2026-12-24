@@ -261,7 +261,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
      * (DESIGN §5 の fallback)。 */
     unsafe { LANTRACE_GS.mark("config_start"); }
     st.cfg = settings::load(0);
-    se::set_on(&mut se::Api, false);
+    se::set_on(&mut se::Api, modal::boot::sound_on());
     unsafe { LANTRACE_GS.mark("config_done"); }
 
     /* 字形 engine (T7b-b3)。lease の open は段 B の open 文脈 (WM 外の通常

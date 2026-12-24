@@ -154,6 +154,12 @@ int v86_kbd_pending(void)
     return 0;
 }
 
+u32 v86_pic_state(int slave)
+{
+    if (body_callable()) return candidate.v86_pic_state(slave);
+    return 0;
+}
+
 int v86_module_session_acquire(void)
 {
     struct module_record *r = module_record_get(v86_handle);

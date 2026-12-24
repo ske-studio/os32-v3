@@ -455,6 +455,6 @@ usb.mod は芯の各 .o を直接リンクする。6 部品の生成物は装置
 - **割り込み**: `ohci_isr` ([ohci_body.c](../sys/dev/usb/ohci_body.c)) は要因を `isr_pending` に置くだけ。完了・列挙・入力は 100 Hz の `usb_service` が進める。IRQ が取れない HC は見回りだけで動く。
 - **機種の口**: DMA・IRQ・時刻・ログは [usb_resident.c](../sys/platform/pc98/usb_resident.c)、入力は [usb_module_runtime.c](../sys/platform/pc98/usb_module_runtime.c)。部品との契約は [usb_driver_contract.h](../sys/include/usb_driver_contract.h)。
 - **媒体**: 6 本は NORMAL と HDD の `/boot` に入る。起動 FD と MINIMAL には入れない。
-- **PowerMac**: 対応表の登録後、USB の根がある時に usb・ohci・usbkbd・usbmouse を読む。救済 FD と物理 CD にも 4 本を収める。全 OHCI を静めてから 1 台ずつ IRQ を登録して開始する。
+- **PowerMac**: 対応表の登録後、USB の根がある時に usb・ohci・usbkbd・usbmouse・hidpad を読む。救済 FD と物理 CD にも 5 本を収める。xgip は PC-98 だけ。全 OHCI を静めてから 1 台ずつ IRQ を登録して開始する。
 
 ---

@@ -108,16 +108,19 @@ static int low_heap_writes(void)
     if (fd < 0) return 16;
     void *held = kmalloc(kmalloc_free() - 128);
     if (!held || kmalloc_free() >= EXT2_BLOCK_SIZE) return 16;
-    if (vfs_open(path, O_WRONLY | O_TRUNC) != VFS_ERR_NOSPC ||
-        vfs_read(path, readback, sizeof(readback)) != sizeof(payload) ||
-        memcmp(readback, payload, sizeof(payload))) return 17;
-    if (vfs_write(path, "new", 3) != VFS_ERR_NOSPC ||
-        vfs_write_fd(fd, "new", 3) != VFS_ERR_NOSPC ||
-        vfs_open(new_path, O_WRONLY | O_CREAT | O_EXCL) != VFS_ERR_NOSPC ||
-        vfs_write(new_path, "new", 3) != VFS_ERR_NOSPC ||
-        vfs_stat(new_path, &st) != VFS_ERR_NOTFOUND) return 18;
+    int trunc = vfs_open(path, O_WRONLY | O_TRUNC);
+    if (trunc < 0) return 17;
+    vfs_close(trunc);
+    if (vfs_stat(path, &st) || st.st_size != 0) return 17;
+    if (vfs_write_fd(fd, "new", 3) != 3 ||
+        vfs_read(path, readback, 3) != 3 || memcmp(readback, "new", 3)) return 18;
     vfs_close(fd);
-    /* Neither directory operation needs the file writer's bitmap. */
+    int created = vfs_open(new_path, O_WRONLY | O_CREAT | O_EXCL);
+    if (created < 0) return 18;
+    vfs_close(created);
+    if (vfs_rm(new_path) || vfs_write(new_path, "new", 3) < 0 ||
+        vfs_read(new_path, readback, 3) != 3 || memcmp(readback, "new", 3) ||
+        vfs_rm(new_path) || vfs_write(path, payload, sizeof(payload)) < 0) return 18;
     if (vfs_rename(spare, renamed) || vfs_read(renamed, readback, 1) != 1 ||
         readback[0] != 'x' || vfs_rm(renamed) ||
         vfs_stat(renamed, &st) != VFS_ERR_NOTFOUND) return 19;

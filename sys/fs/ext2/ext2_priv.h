@@ -38,6 +38,7 @@
 
 typedef struct {
     u8 data[EXT2_BLOCK_SIZE];
+    u32 group;
     u32 reserved; /* 未確定の予約数。ctx の空き数はまだ減らさない */
     u8 valid;
     u8 dirty;
@@ -79,10 +80,14 @@ typedef struct {
     u8 published; /* inode 書込み後は abort で再利用しない */
 } Ext2WriteInodeReservation;
 
+#define EXT2_WRITE_BITMAP_SLOTS 4
+#define EXT2_WRITE_AGAIN 1 /* 予約済みの分を確定して次の窓へ */
+
 typedef struct Ext2WriteWork {
     Ext2Ctx *ctx;
     u32 ino; /* inode 予約前だけ EXT2_WRITE_NEW_INO */
-    Ext2WriteBitmap *block_bitmap; /* 添字が group */
+    Ext2WriteBitmap block_bitmap[EXT2_WRITE_BITMAP_SLOTS];
+    u32 scan_group;
     Ext2WriteBitmap inode_bitmap;
     Ext2WriteInodeReservation inode_reservation;
     Ext2WriteTable table[EXT2_WRITE_TABLE_SLOTS];
@@ -99,7 +104,7 @@ typedef struct Ext2WriteWork {
  * 製品の ILP32 配置を検査し、模型へ 32bit の配置を強制しない。 */
 STATIC_ASSERT(sizeof(u32) != 4 || sizeof(Ext2WriteRecord) == 16,
               ext2_write_record_size);
-STATIC_ASSERT(sizeof(u32) != 4 || sizeof(Ext2WriteWork) + sizeof(Ext2WriteBitmap) * EXT2_MAX_GROUPS <= EXT2_WRITE_WORK_MAX_BYTES,
+STATIC_ASSERT(sizeof(u32) != 4 || sizeof(Ext2WriteWork) <= EXT2_WRITE_WORK_MAX_BYTES,
               ext2_write_work_size);
 
 /* HD mounts share this workspace. Each loop mount has its own because its
@@ -195,7 +200,9 @@ u32 ext2_current_time(void);
 int ext2_write_super_raw(Ext2Ctx *ctx);
 int ext2_write_gd_raw(Ext2Ctx *ctx);
 /* SB / GD を動かしたら必ず呼ぶ。次の ext2_sync() が書き戻す。 */
-void ext2_meta_touch(Ext2Ctx *ctx);
+/* 戻りは次の ext2_gd まで有効。 */
+Ext2GroupDesc *ext2_gd(Ext2Ctx *ctx, u32 group);
+void ext2_meta_touch(Ext2Ctx *ctx, u32 group);
 /* 名前空間 (ディレクトリエントリ) を動かしたら必ず呼ぶ。
  * 解決済み経路の記憶が全部無効になる。 */
 void ext2_ns_touch(Ext2Ctx *ctx);

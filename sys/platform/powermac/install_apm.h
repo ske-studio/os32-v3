@@ -7,6 +7,11 @@
 enum { PM_MAP_SECTORS = 63, PM_HFS_START = 1 + PM_MAP_SECTORS,
        PM_HFS_SECTORS = 8 * 2048, PM_ROOT_START = PM_HFS_START + PM_HFS_SECTORS };
 
+static inline u32 pm_partition_limit(u32 capacity)
+{
+    return capacity < (1u << 28) ? capacity : (1u << 28);
+}
+
 static inline void pm_put_word(u8 *p, u32 v)
 {
     p[0] = v >> 24;

@@ -6,6 +6,7 @@
 #include "v86_mem.h"
 #include "v86_io.h"
 #include "v86_pic.h"
+#include "platform_pic.h"
 #include "v86.h"
 #include "v86_sound.h"
 #include "io.h"
@@ -428,16 +429,27 @@ int v86_sound_boot(const char *path, const char *second)
     if (!rc && !fm->stop) rc = soft_opna_open(fm);
     V86_RunIn in = {0};
     V86_Exit ex = {0};
+    int late = 0;
     while (!rc && !fm->stop) {
         run_soft_slice(&in, &ex);
         if (ex.reason != V86S_SLICE || fm->stop) break;
-        int edge = soft_opna_supply(fm);
+        int hold = 0;
+        if (!fm->irq_level) late = 0;
+        else if (!late && !(v86_pic_state(1) & (1u << (V86_IRQ_SOUND & PIC_IRQ_MASK))) &&
+                 !(v86_pic_state(0) & (1u << ICU_SLAVEID))) {
+            int room = soft_opna_room(fm);
+            if (room < 0) { rc = room; break; }
+            late = room >= 3 * FM_FRAMES;
+            hold = !late;
+        }
+        int edge = hold ? 0 : soft_opna_supply(fm);
         if (edge < 0) { rc = edge; break; }
         in.irq_edge = edge;
         if (!edge && !fm->stop) {
             int room = soft_opna_room(fm);
             if (room < 0) { rc = room; break; }
             if (room >= FM_FRAMES) v86_session.sound_refill = 1;
+            if (hold) v86_session.sound_refill = 1;
         }
     }
     if (v86_session.open) v86_session_end();

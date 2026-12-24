@@ -87,29 +87,16 @@ static const InstallPlanPartitionV1 *partition(const InstallPlanV1 *p, u32 i)
     return 0;
 }
 
-static int blank_media(const InstallPlanV1 *p, int retry)
+static int blank_media(const InstallPlanV1 *p)
 {
-    Device *parent = dev_raw_disk(p->raw_unit);
-    if (!parent) return IDE_ERR_NO_DRIVE;
-    const u32 chunk = 32;
-    u8 *block = kmalloc(chunk * 512);
-    if (!block) return OS32_ERR_NOSPC;
-    int rc = 0;
-    for (u32 i = 0; !rc && i < p->capacity;) {
-        u32 n = p->capacity-i < chunk ? p->capacity-i : chunk;
-        rc = parent->blk_read_u32(parent, i, n, block);
-        for (u32 j = 0; !rc && j < n; ++j) {
-            u32 lba = i+j;
-            if (retry && ((lba >= p->root_ext2.start_lba && lba-p->root_ext2.start_lba < p->root_ext2.sectors) ||
-                          (lba >= p->boot_hfs.start_lba && lba-p->boot_hfs.start_lba < p->boot_hfs.sectors)))
-                continue;
-            for (unsigned k = 0; k < 512; ++k)
-                if (block[j*512+k]) { rc = OS32_ERR_INVAL; break; }
-        }
-        i += n;
+    u8 sector[512];
+    for (u32 i = 0; i < PM_HFS_START; ++i) {
+        int rc = read_one(p->raw_unit, i, sector);
+        if (rc) return rc;
+        for (unsigned k = 0; k < sizeof(sector); ++k)
+            if (sector[k]) return OS32_ERR_INVAL;
     }
-    kfree(block);
-    return rc;
+    return 0;
 }
 
 static int approve_entry(struct approved_table *t, const InstallPlanV1 *p, u32 i, int fresh)
@@ -142,18 +129,21 @@ static int validate(const InstallPlanV1 *p, int replace, int retry, u32 *changed
     struct install_identity id;
     int rc = identify(p->raw_unit, &id);
     if (rc) return rc;
+    u32 limit = pm_partition_limit(p->capacity);
     if (id.capacity != p->capacity || id.serial_crc != p->serial_crc ||
         p->map.entry != 1 || p->original_table_sectors > PM_APM_MAX_ENTRIES+1 ||
-        !range_ok(p->raw_unit, 0, p->capacity)) return OS32_ERR_INVAL;
+        !range_ok(p->raw_unit, 0, limit)) return OS32_ERR_INVAL;
+    (void)retry; /* Fresh writes before publication are outside the map. */
+    if (p->boot_hfs.start_lba >= limit || p->boot_hfs.sectors > limit - p->boot_hfs.start_lba ||
+        p->root_ext2.start_lba >= limit || p->root_ext2.sectors > limit - p->root_ext2.start_lba)
+        return OS32_ERR_INVAL;
     if (replace) {
         for (int unit = 0; unit < IDE_MAX_DRIVES; ++unit)
             if ((u32)unit != p->raw_unit && present(unit)) return OS32_ERR_BUSY;
         if (vfs_dev_mount_count(p->raw_unit)) return OS32_ERR_BUSY;
         if (p->original_table_sectors != 4 || p->capacity <= PM_ROOT_START)
             return OS32_ERR_INVAL;
-        u32 root = p->capacity - PM_ROOT_START;
-        u32 maximum = HDPREP_MAX_MB * HDPREP_SECTORS_PER_MB;
-        if (root > maximum) root = maximum;
+        u32 root = limit - PM_ROOT_START;
         if (root < HDPREP_MIN_MB * HDPREP_SECTORS_PER_MB || p->root_ext2.sectors != root)
             return OS32_ERR_INVAL;
     }
@@ -185,7 +175,7 @@ static int validate(const InstallPlanV1 *p, int replace, int retry, u32 *changed
     u8 *ddr = t->sector[0];
     if (fresh) {
         if (!replace) {
-            rc = blank_media(p, retry);
+            rc = blank_media(p);
             if (rc) return rc;
         }
         pm_apm_header(ddr, p->capacity);

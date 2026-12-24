@@ -187,7 +187,7 @@ ext2 は走査ブロックの私有バッファで対策済み。FatFs / HostDrv
 
 | 媒体の条件 | mount |
 |---|---|
-| 1024 B、rev 1、INCOMPAT が FILETYPE (2) のみ、RO_COMPAT は sparse_super・large_file の範囲、32 グループ以内 | 許可。COMPAT は問わない |
+| 1024 B、rev 1、INCOMPAT が FILETYPE (2) のみ、RO_COMPAT は sparse_super・large_file の範囲、16,384 グループ以内 | 許可。COMPAT は問わない |
 | その他 (再生待ち、extents、未知の RO_COMPAT など) | 拒否。端末に [EXT2] not mounted と理由を表示 |
 
 2026-04-13 より前の OS32 が作った印の無い HDD は断る。inode 256 B の媒体で新しく作ったファイルには前の持ち主の拡張欄 (作成時刻など) が残る。
@@ -200,10 +200,12 @@ IDE HDD上のLinux ext2ファイルシステムを読み書きする。パーテ
 |------|-----|
 | ブロックサイズ | 1024バイト |
 | inodeサイズ | 128バイト |
-| inode数 | 動的 (ブロック数/4、最小 16。グループ数で均等割りし 8 の倍数へ切り上げ) |
+| inode数 | 動的 (ブロック数を B として min(B/4, max(65536, B/16))。グループ数で均等割りし 8 の倍数へ切り上げ) |
 | 対応ブロック | ダイレクト(12) + 間接(1) + 二重間接(1) |
 | ルートinode | 2 (`EXT2_ROOT_INO`) |
-| ブロックグループ | マルチグループ対応。1 グループ最大 8192 ブロック (`EXT2_BLOCKS_PER_GROUP_MAX`)、グループ数上限 32 (`EXT2_MAX_GROUPS`) |
+| ブロックグループ | マルチグループ対応。1 グループ最大 8192 ブロック (`EXT2_BLOCKS_PER_GROUP_MAX`)、グループ数上限 16,384 (`EXT2_MAX_GROUPS`) |
+
+`hdprep [DRIVE] [MB]` は 8〜131072 MiB。省略時は PC-98 の表と幾何、PowerMac の APM 配置、媒体容量、LBA28 の範囲で置けるだけ使う。
 
 **API** (引数名の要約): `ctx` はマウントごとの `Ext2Ctx *`。正確な宣言は [sys/fs/ext2/ext2.h](../sys/fs/ext2/ext2.h) と [sys/fs/ext2/ext2_priv.h](../sys/fs/ext2/ext2_priv.h) を参照。`ext2_format` は内部で一時コンテキストを使う。
 

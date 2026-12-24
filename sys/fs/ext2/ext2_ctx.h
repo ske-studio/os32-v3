@@ -14,8 +14,9 @@
 /* 前方宣言 (dev.h の循環 include 回避) */
 struct _Device;
 
-/* マルチグループ対応: 200MBディスクで最大25グループ */
-#define EXT2_MAX_GROUPS  32
+/* マルチグループ対応: 1 KiB ブロックで 128 GiB */
+#define EXT2_MAX_GROUPS  16384
+#define EXT2_GD_PER_BLOCK (EXT2_BLOCK_SIZE / EXT2L_GD_SIZE)
 
 /* 解決済み経路の記憶 (パス → inode 番号)。
  *
@@ -55,7 +56,13 @@ typedef struct Ext2Ctx_tag {
     u32 num_groups;
     struct _Device *dev;     /* Device API ポインタ */
     Ext2Super sb_info;
-    Ext2GroupDesc gd_table[EXT2_MAX_GROUPS];
+    Ext2GroupDesc gd_win[2][EXT2_GD_PER_BLOCK];
+    u32 gd_win_block[2];
+    u8 gd_dirty[2];
+    u8 gd_recent;
+    u8 gd_io[EXT2_BLOCK_SIZE];
+    u32 first_free_group;
+    u32 first_free_inode_group;
 
     /* スーパーブロック / グループ記述子がディスクと食い違っているか。
      * 0 なら ext2_sync() は書くものが無いので I/O を出さない。 */

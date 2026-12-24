@@ -1,4 +1,5 @@
 #include "types.h"
+#include "../fail.h"
 #include "lib/bootjson.h"
 #include "config.h"
 #include "memmap.h"
@@ -150,6 +151,10 @@ int main(int argc, char **argv)
     file[SYS_CFG_BYTES - 1] = ' ';
     CHECK(bootcfg_get("GUI", out, 4) == -1);
     CHECK(bootcfg_update("GUI", "1", 0) == 1023);
+    load("{}");
+    FAIL_IF(bootcfg_update("UISND", "0", 0) || bootcfg_get("UISND", out, 4) != 1 || kstrcmp(out, "0"), "UISND off");
+    FAIL_IF(bootcfg_update("UISND", "1", 0) || bootcfg_get("UISND", out, 4) != 1 || kstrcmp(out, "1"), "UISND on");
+    FAIL_IF(bootcfg_update("UISND", "2", 0) >= 0, "UISND invalid");
     load("{}");
     readonly = 1;
     CHECK(bootcfg_update("GUI", "1", 0) < 0 && !kstrcmp(file, "{}"));

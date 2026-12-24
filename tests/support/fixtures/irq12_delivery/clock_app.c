@@ -12,7 +12,7 @@
 extern int v86s_begin(const V86_Begin *, u32 *);
 extern int v86s_run_batch(u32, const void *, void *);
 extern int v86s_end(u32);
-unsigned clock_samples;
+unsigned clock_samples, clock_dual_missed, clock_dual_edges, clock_dual_blocked;
 static unsigned foreground_ns;
 extern void clock_foreground_ms(void);
 static void foreground_time(unsigned ns)
@@ -40,7 +40,18 @@ static unsigned reference_frames, kernel_run;
 static unsigned output_rate, accepted, played, fraction;
 unsigned clock_underruns;
 extern unsigned clock_ms;
+extern int clock_dual_mode(void);
 static unsigned retry_ms;
+static unsigned late_entries;
+static int waiting_turn, observed_late;
+extern int clock_level(void);
+static unsigned clock_capacity(void) { return clock_dual_mode() ? 2048 : 1024; }
+void clock_guest_turn(void)
+{
+    if (waiting_turn) foreground_time(796000);
+    waiting_turn = 1;
+}
+
 static int retry_checked;
 void clock_millisecond(void)
 {
@@ -66,7 +77,7 @@ int sndl_chip_open(const SNDL_ChipReq *req, u32 *handle, SNDL_ChipGot *got)
     got->backend = SNDL_SOFT;
     return opna_init(chip_voice.state, sizeof chip_voice.state, chip_voice.ram, sizeof chip_voice.ram);
 }
-int sndl_clock_room(u32 h) { return clock_demand ? 1024 - (accepted - played) : 0; }
+int sndl_clock_room(u32 h) { return clock_demand ? clock_capacity() - (accepted - played) : 0; }
 extern int clock_partial_output(void);
 int sndl_pcm_submit(const unsigned char *pcm, u32 frames)
 {
@@ -84,9 +95,9 @@ int sndl_pcm_submit(const unsigned char *pcm, u32 frames)
     }
     if (clock_partial_output() && frames == 256) frames = 93;
     check((accepted + frames) * 4 <= sizeof reference_pcm, "reference capacity");
-    if (kernel_run)
+    if (!kernel_run) memcpy(reference_pcm + accepted * 4, pcm, frames * 4);
+    else if (!clock_dual_mode())
         check(!memcmp(reference_pcm + accepted * 4, pcm, frames * 4), "kernel PCM bytes differ from batch client");
-    else memcpy(reference_pcm + accepted * 4, pcm, frames * 4);
     accepted += frames;
     return frames;
 }
@@ -102,6 +113,26 @@ static void metric(const char *name, unsigned value)
     int result;
     __asm__ volatile("int $0x80" : "=a"(result) : "0"(4), "b"(1), "c"(name), "d"(strlen(name)) : "memory");
     __asm__ volatile("int $0x80" : "=a"(result) : "0"(4), "b"(1), "c"(digits+i), "d"(sizeof digits-i) : "memory");
+}
+void clock_dual_report(unsigned ms, unsigned samples, unsigned irq0, unsigned irq12,
+                       unsigned edges, unsigned missed, unsigned blocked, unsigned underruns)
+{
+    metric("dual_ms=", ms);
+    metric("dual_samples=", samples);
+    metric("dual_irq0=", irq0);
+    metric("dual_irq12=", irq12);
+    metric("dual_edges=", edges);
+    metric("dual_missed=", missed);
+    metric("dual_missed_pending_IF0=", blocked);
+    metric("dual_underruns=", underruns);
+    metric("late_entries=", late_entries);
+}
+void clock_no_ack_report(unsigned ms, unsigned samples, unsigned underruns)
+{
+    metric("no_ack_ms=", ms);
+    metric("no_ack_samples=", samples);
+    metric("no_ack_underruns=", underruns);
+    metric("late_entries=", late_entries);
 }
 static unsigned io_exits, full_exits, start_io, start_full;
 void clock_measure_start(void)
@@ -153,8 +184,10 @@ int clock_boot(unsigned rate, int kernel)
     static KernelAPI table = {.v86_boot2 = clock_command_boot2, .v86s_begin = v86s_begin, .v86s_run_batch = timed_run, .v86s_end = v86s_end};
     foreground_ns = io_exits = full_exits = 0;
     retry_ms = retry_checked = 0;
+    late_entries = waiting_turn = observed_late = 0;
     output_rate = rate;
     accepted = played = fraction = clock_samples = clock_underruns = 0;
+    clock_dual_missed = clock_dual_edges = clock_dual_blocked = 0;
     api = &table;
     kernel_run = kernel;
     int reason;
@@ -164,8 +197,8 @@ int clock_boot(unsigned rate, int kernel)
     else rc = kernel_clock_boot();
     if (clock_device_failure) return rc;
     if (clock_abort_expected()) check(!accepted, "STOP without PCM");
-    else if (kernel) check(accepted == reference_frames, "kernel PCM frame count");
-    else reference_frames = accepted;
+    else if (!kernel) reference_frames = accepted;
+    else if (!clock_dual_mode()) check(accepted == reference_frames, "kernel PCM frame count");
     return rc;
 }
 
@@ -204,7 +237,7 @@ int snd2_stream_write(u32 id, const void *pcm, u32 bytes)
 int snd2_stream_start(u32 id) { return clock_device_failure == 4 ? OS32_ERR_IO : 0; }
 int snd2_stream_pos(u32 id, SND2_Pos *pos)
 {
-    *pos = (SND2_Pos){.cap = clock_demand ? 1024 : 0, .written = accepted, .played = played,
+    *pos = (SND2_Pos){.cap = clock_demand ? clock_capacity() : 0, .written = accepted, .played = played,
                       .state = SND2_ST_RUN};
     return 0;
 }
@@ -228,17 +261,39 @@ int snd2_stream_close(u32 id, u32 how)
 int exec_sys_yield(void) { return 0; }
 u32 tick_clock_ms(void) { return 0; }
 struct kernel_fm;
+extern int clock_dual_pending_if0(void);
 int __real_soft_opna_render(struct kernel_fm *, u8 *, u32, u32 *, u32 *);
 int __wrap_soft_opna_render(struct kernel_fm *fm, u8 *pcm, u32 room, u32 *samples, u32 *frames) {
     clock_foreground_fault();
     int edge = __real_soft_opna_render(fm, pcm, room, samples, frames);
     clock_check_level();
+    if (clock_dual_mode()) {
+        /* Timer B is loaded before the first sample. It keeps counting while
+         * the flag is set, so each crossed period without an edge is lost. */
+        const unsigned long long period = 35ull * 2304 * 22050;
+        unsigned expired = (clock_samples + *samples) * 7987200ull / period -
+                           clock_samples * 7987200ull / period;
+        if (edge > 0) ++clock_dual_edges;
+        if (expired > (unsigned)(edge > 0)) {
+            unsigned missed = expired - (edge > 0);
+            clock_dual_missed += missed;
+            if (clock_dual_pending_if0()) clock_dual_blocked += missed;
+        }
+    }
     clock_samples += *samples;
     foreground_time(*samples * 14705u);
     return edge;
 }
 int __real_soft_opna_supply(struct kernel_fm *);
 int __wrap_soft_opna_supply(struct kernel_fm *fm) {
+    waiting_turn = 0;
+    if (clock_dual_mode()) {
+        if (!clock_level()) observed_late = 0;
+        else if (!observed_late && sndl_clock_room(1) >= 768) {
+            ++late_entries;
+            observed_late = 1;
+        }
+    }
     foreground_time(796000);
     return __real_soft_opna_supply(fm);
 }

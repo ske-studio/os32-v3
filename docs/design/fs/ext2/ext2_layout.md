@@ -8,7 +8,7 @@ ext2 を一括で作るときの配置 (ブロック数・グループ数・inod
 
 ## 前提
 
-1KiB ブロック、1 グループ最大 `EXT2_BLOCKS_PER_GROUP_MAX` (8192) ブロック、inode 128B、4 ブロックに 1 inode (最少 16)、
+1KiB ブロック、1 グループ最大 `EXT2_BLOCKS_PER_GROUP_MAX` (8192) ブロック、inode 128B、inode 数はブロック数 B に対し min(B/4, max(65536, B/16)) (最少 16)、
 最少 64 ブロック。最初のデータブロックは 1。sparse superblock: グループ 0・1 と 3・5・7 の累乗のグループだけが
 SB と GDT の写しを持つ。
 

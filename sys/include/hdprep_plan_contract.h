@@ -3,7 +3,7 @@
 
 #include "platform_install_layout.h"
 
-#define HDPREP_MAX_MB           256UL
+#define HDPREP_MAX_MB           131072UL
 #define HDPREP_MIN_MB           8UL
 #define HDPREP_SECTORS_PER_MB   2048UL     /* 1MiB / 512B */
 

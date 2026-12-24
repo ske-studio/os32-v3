@@ -31,12 +31,12 @@ ROOT_MOTD := $(KB_OUT)/motd.txt
 # Only the C-GUI acceptance root boots the resident window manager.
 ifeq ($(PPC_C_GUI),1)
 $(KB_OUT)/sys/platform/powermac/shell_loop_ops.o: private KB_TU_FLAGS += -DOS32_C_GUI=1
-KB_GUI_BINS ?= $(addprefix $(KB_SH_OUT)/,gshell.bin c-gui/term.bin c-gui/sh.bin)
+KB_GUI_BINS ?= $(KB_SH_OUT)/gshell.bin
 endif
 ifeq ($(IMAGE),powermac)
 ifneq ($(PPC_FD_PROFILE),1)
 KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
-# C-GUI keeps gfxdiag alongside term/sh. The product CD opts in to all four.
+# The product CD opts in to all four; the C-GUI root has no room for them.
 ifneq ($(PPC_C_GUI),1)
 # The window acceptance root has no room for lz4 either.
 KB_LZ4_BIN := $(KB_SH_OUT)/lz4.bin
@@ -48,6 +48,7 @@ else
 KB_INSTALL_DIAG_BINS := $(KB_DIAG_BINS) $(KB_GFXDIAG_BIN)
 KB_GFXDIAG_BIN :=
 endif
+KB_INSTALL_DIAG_BINS += $(KB_SH_OUT)/in2_test.bin
 KB_ROOT_BINS += $(KB_SH_OUT)/gfxmodes.bin $(KB_SH_OUT)/osriview.bin $(KB_SH_OUT)/imgconv.bin
 KB_ROOT_BINS += $(KB_SH_OUT)/imgview.bin
 endif
@@ -93,6 +94,13 @@ KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
 PPC_SYSTEM_CFG ?=
 # Acceptance builds use a private resident binary (including source mutants).
 KB_ROOT_USB := $(if $(filter 1,$(FEATURE_USB)),$(addprefix $(KB_OUT)/,usb.mod ohci.mod usbkbd.mod usbmouse.mod))
+# The C-GUI acceptance root already fills the 1 MiB frame.
+ifneq ($(PPC_C_GUI),1)
+KB_ROOT_USB += $(if $(filter 1,$(FEATURE_USB)),$(KB_OUT)/hidpad.mod)
+endif
+ifneq ($(filter %/hidpad.mod,$(KB_ROOT_USB)),)
+KB_PADMAP_NOTICES := assets/padmap/LICENSE assets/padmap/README.OS32
+endif
 KB_ROOT_ATAPI := $(if $(filter 1,$(FEATURE_IDE)),$(KB_OUT)/atapi.mod)
 KB_ROOT_GEM := $(if $(filter 1,$(FEATURE_GEM_MODULE)),$(KB_OUT)/gem.mod)
 KB_ROOT_SQLITE := $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlite.mod)
@@ -114,9 +122,9 @@ ROOT_DEPS += assets/ppc-fd-netcd.cfg
 endif
 ifneq ($(filter-out build/out/ppc-user/link-sh,$(KB_SH_OUT))$(KB_ROOT_DIAG)$(KB_ROOT_FEP)$(KB_ROOT_GEM)$(KB_ROOT_ATAPI)$(KB_ROOT_USB)$(KB_INSTALLERS)$(PPC_SYSTEM_CFG),)
 override ROOT_MANIFEST := $(KB_OUT)/root-manifest.json
-$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(KB_MUCOM_FILES) $(KB_MUCOM_NOTICES) $(KB_MUCOM_PORT_NOTICE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_ROOT_FATX) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
+$(ROOT_MANIFEST): $(KB_ROOT_TEMPLATE) $(KB_MUCOM_FILES) $(KB_MUCOM_NOTICES) $(KB_MUCOM_PORT_NOTICE) $(PPC_SYSTEM_CFG) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_ROOT_DIAG) $(KB_ROOT_FEP) $(KB_ROOT_AWACS) $(KB_ROOT_SQLITE) $(KB_ROOT_GEM) $(KB_ROOT_ATAPI) $(KB_ROOT_USB) $(KB_PADMAP_NOTICES) $(KB_ROOT_FATX) $(KB_OUT)/root-shell.config build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
-	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["/sys/shell.bin"]=sys.argv[2]; d.update({"/boot/kdebug.bin":sys.argv[3]} if sys.argv[3] else {}); d.update({"/etc/system.cfg":sys.argv[4]} if sys.argv[4] else {}); d.update({"/boot/fep.mod":sys.argv[5]} if sys.argv[5] else {}); d.update({"/boot/awacs.mod":sys.argv[9]} if sys.argv[9] else {}); d.update({"/boot/sqlite.mod":sys.argv[10]} if sys.argv[10] else {}); d.update({"/boot/gem.mod":sys.argv[11]} if sys.argv[11] else {}); d.update({"/boot/atapi.mod":sys.argv[12]} if sys.argv[12] else {}); d.update({"/boot/"+p.rsplit("/",1)[-1]:p for p in sys.argv[13].split()}); d.update({"/boot/fatx.mod":sys.argv[14]} if sys.argv[14] else {}); d.update({"/sbin/"+p.rsplit("/",1)[-1]:p for p in sys.argv[15:]}); d.update({"/sys/share/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[6].split()}); d.update({"/sys/licenses/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[7].split()}); d.update({"/sys/licenses/mucom88/os32.txt":sys.argv[8]} if sys.argv[8] else {}); print(json.dumps(d))' "$<" "$(KB_ROOT_SHELL)" "$(KB_ROOT_DIAG)" "$(PPC_SYSTEM_CFG)" "$(KB_ROOT_FEP)" "$(KB_MUCOM_FILES)" "$(KB_MUCOM_NOTICES)" "$(KB_MUCOM_PORT_NOTICE)" "$(KB_ROOT_AWACS)" "$(KB_ROOT_SQLITE)" "$(KB_ROOT_GEM)" "$(KB_ROOT_ATAPI)" "$(KB_ROOT_USB)" "$(KB_ROOT_FATX)" $(KB_INSTALLERS) > $@.tmp
+	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["/sys/shell.bin"]=sys.argv[2]; d.update({"/boot/kdebug.bin":sys.argv[3]} if sys.argv[3] else {}); d.update({"/etc/system.cfg":sys.argv[4]} if sys.argv[4] else {}); d.update({"/boot/fep.mod":sys.argv[5]} if sys.argv[5] else {}); d.update({"/boot/awacs.mod":sys.argv[9]} if sys.argv[9] else {}); d.update({"/boot/sqlite.mod":sys.argv[10]} if sys.argv[10] else {}); d.update({"/boot/gem.mod":sys.argv[11]} if sys.argv[11] else {}); d.update({"/boot/atapi.mod":sys.argv[12]} if sys.argv[12] else {}); d.update({"/boot/"+p.rsplit("/",1)[-1]:p for p in sys.argv[13].split()}); d.update({"/boot/fatx.mod":sys.argv[14]} if sys.argv[14] else {}); d.update({"/sbin/"+p.rsplit("/",1)[-1]:p for p in sys.argv[16:]}); d.update({"/sys/share/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[6].split()}); d.update({"/sys/licenses/mucom88/"+p.rsplit("/",1)[-1]:p for p in sys.argv[7].split()}); d.update({"/sys/licenses/mucom88/os32.txt":sys.argv[8]} if sys.argv[8] else {}); d.update(dict(zip(("/sys/licenses/padmap/license","/sys/licenses/padmap/os32.txt"),sys.argv[15].split()))); print(json.dumps(d))' "$<" "$(KB_ROOT_SHELL)" "$(KB_ROOT_DIAG)" "$(PPC_SYSTEM_CFG)" "$(KB_ROOT_FEP)" "$(KB_MUCOM_FILES)" "$(KB_MUCOM_NOTICES)" "$(KB_MUCOM_PORT_NOTICE)" "$(KB_ROOT_AWACS)" "$(KB_ROOT_SQLITE)" "$(KB_ROOT_GEM)" "$(KB_ROOT_ATAPI)" "$(KB_ROOT_USB)" "$(KB_ROOT_FATX)" "$(KB_PADMAP_NOTICES)" $(KB_INSTALLERS) > $@.tmp
 	mv $@.tmp $@
 endif
 

@@ -38,9 +38,10 @@ HD は batch の静的領域 `ext2_write_work` を使う。loop は backing フ�
 begin は D1 を全失効し、begin/finish/abort は D6 の全 valid を落とす。
 inode・ディレクトリ・データの scratch は各 Ext2Ctx に置く。loop の端数読取と間接表読取も自分の scratch を使い、backing 側の D1 キャッシュへの転送先と分ける。
 
-保持する型はブロック bitmap 32 枚、inode bitmap 1 枚、間接表 3 枚、
+保持する型は群番号付きのブロック bitmap 4 枠、inode bitmap 1 枚、間接表 3 枚、
 生 inode 表 1 枚とデコード値・窓開始値、予約/進捗 67 件、inode 予約 1 件。
-表の slot 0 は上位、slot 1〜2 は単間接/下位。bitmap の群は配列添字、
+表の slot 0 は上位、slot 1〜2 は単間接/下位。bitmap の枠が足りなければ
+`EXT2_WRITE_AGAIN` で予約を区切り、書けた窓を確定して続ける。
 inode bitmap の群は `inode_reservation.group`、表のキーは `physical`。
 各 valid は所有者が一致する間だけ有効。生 inode 表の隣接 inode・未知欄を保つ。
 製品の ILP32 配置は `STATIC_ASSERT` で記録 16B と作業領域 40KiB 以下を固定する。

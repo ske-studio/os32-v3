@@ -7,7 +7,7 @@ extern int bootjson_mode(const char *, unsigned, unsigned *, unsigned *, unsigne
 enum boot_kind bootjson_kind(const char *key)
 {
     static const char *const flags[] = {
-        "GUI", "KDEBUG", "BOOTSERIAL", "CONSOLE_DUAL", "E82557",
+        "GUI", "UISND", "KDEBUG", "BOOTSERIAL", "CONSOLE_DUAL", "E82557",
         "E82557_PHYVENDOR", "USBDIAG", "SFS_LAN"
     };
     for (unsigned i = 0; i < sizeof(flags) / sizeof(flags[0]); i++)

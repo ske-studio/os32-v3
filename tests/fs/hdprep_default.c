@@ -14,7 +14,7 @@ static const char *printed_reason;
 static int read_error, fail_read, reads, begin_rc, begins, root_unit = -1;
 static int mounts, mount_queries, umounts, permission, inquiries, identifies;
 static const char *mount_device = "";
-static u8 sectors[4][512];
+static u8 sectors[PM_HFS_START][512];
 enum { CAPACITY = PM_ROOT_START + 32768 };
 
 /* 入力 E (E-x) の中断の問い合わせ — ホストの試験では中断しない (他の shell の fixture と同じ stub) */
@@ -44,7 +44,7 @@ static int identify(int unit, void *buf)
 
 static int read_sector(int unit, u32 lba, void *buf)
 {
-    if (unit != expected_unit || lba >= 4) __builtin_trap();
+    if (unit != expected_unit || lba >= PM_HFS_START) __builtin_trap();
     if (++reads == fail_read) return read_error;
     __builtin_memcpy(buf, sectors[lba], 512);
     return 0;
@@ -388,13 +388,13 @@ int main(void)
     if (platform_hdprep_check(&api, 1, &g) != HDPREP_E_SECLEN) return 9;
     sector_size = 512;
 
-    /* Read order: blank 0,1; APM 0,1,2,3; foreign 0 then replacement 0..3. */
+    /* Read order: blank 0..63; APM 0,1,2,3; foreign 0 then replacement 0..3. */
     const InstallPlanPartitionV1 parts[] = {
         {1, 1, PM_MAP_SECTORS, 1}, {2, PM_HFS_START, PM_HFS_SECTORS, 2},
         {3, PM_ROOT_START, CAPACITY - PM_ROOT_START, 3}
     };
     for (int medium = 0; medium < 3; ++medium) {
-        int total = medium == 0 ? 2 : medium == 1 ? 4 : 5;
+        int total = medium == 0 ? PM_HFS_START : medium == 1 ? 4 : 5;
         if (medium == 1) {
             pm_apm_header(sectors[0], CAPACITY);
             for (int i = 0; i < 3; ++i) pm_apm_entry(sectors[i+1], 3, &parts[i]);

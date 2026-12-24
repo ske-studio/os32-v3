@@ -26,7 +26,9 @@ static int ext2_read_inode_block(Ext2Ctx *ctx, u32 ino, u32 *block_num, u8 **dat
     group = (ino - 1) / ctx->sb_info.inodes_per_group;
     index = (ino - 1) % ctx->sb_info.inodes_per_group;
     if (group >= ctx->num_groups) return EXT2_ERR_NOTFOUND;
-    *block_num = ctx->gd_table[group].inode_table + (index * ctx->sb_info.inode_size) / EXT2_BLOCK_SIZE;
+    Ext2GroupDesc *gd = ext2_gd(ctx, group);
+    if (!gd) return EXT2_ERR_IO;
+    *block_num = gd->inode_table + (index * ctx->sb_info.inode_size) / EXT2_BLOCK_SIZE;
     offset_in_block = (index * ctx->sb_info.inode_size) % EXT2_BLOCK_SIZE;
 
     if (ext2_read_block(ctx, *block_num, ctx->block_buf) != 0) return EXT2_ERR_IO;
@@ -90,10 +92,15 @@ int ext2_alloc_block(Ext2Ctx *ctx)
     if (!ctx->mounted) return EXT2_ERR_NOMOUNT;
 
     /* 全グループを走査して空きブロックを探す */
-    for (g = 0; g < ctx->num_groups; g++) {
-        if (ctx->gd_table[g].free_blocks == 0) continue;
+    for (g = ctx->first_free_group; g < ctx->num_groups; g++) {
+        Ext2GroupDesc *gd = ext2_gd(ctx, g);
+        if (!gd) return EXT2_ERR_IO;
+        if (gd->free_blocks == 0) {
+            if (g == ctx->first_free_group) ctx->first_free_group++;
+            continue;
+        }
 
-        ret = ext2_read_block(ctx, ctx->gd_table[g].block_bitmap, ctx->aux_buf);
+        ret = ext2_read_block(ctx, gd->block_bitmap, ctx->aux_buf);
         if (ret != 0) return EXT2_ERR_IO;   /* 次のグループへ進まない */
 
         /* 最終グループはブロック数が端数になる場合がある */
@@ -115,11 +122,11 @@ int ext2_alloc_block(Ext2Ctx *ctx)
                                 + (u32)(byte_idx * BITS_PER_BYTE + bit_idx);
                     if (block_num >= ctx->sb_info.total_blocks) return EXT2_ERR_NOSPC;
                     ctx->aux_buf[byte_idx] |= (u8)(1 << bit_idx);
-                    ret = ext2_write_block(ctx, ctx->gd_table[g].block_bitmap, ctx->aux_buf);
+                    ret = ext2_write_block(ctx, gd->block_bitmap, ctx->aux_buf);
                     if (ret != 0) return EXT2_ERR_IO;
-                    ctx->gd_table[g].free_blocks--;
+                    gd->free_blocks--;
                     ctx->sb_info.free_blocks_count--;
-                    ext2_meta_touch(ctx);
+                    ext2_meta_touch(ctx, g);
                     return (int)block_num;
                 }
             }
@@ -143,11 +150,14 @@ static int ext2_free_run_flush(Ext2Ctx *ctx, Ext2FreeRun *run, int stop)
     if (n == 0) return EXT2_OK;
     run->loaded = 0;  /* 書けなければ媒体と異なる aux_buf を捨てる */
     if (stop && ctx->fs_error) return EXT2_ERR_IO;
-    if (ext2_write_block(ctx, ctx->gd_table[g].block_bitmap, ctx->aux_buf) != 0)
+    Ext2GroupDesc *gd = ext2_gd(ctx, g);
+    if (!gd) return EXT2_ERR_IO;
+    if (ext2_write_block(ctx, gd->block_bitmap, ctx->aux_buf) != 0)
         return EXT2_ERR_IO;
-    ctx->gd_table[g].free_blocks = (u16)(ctx->gd_table[g].free_blocks + n);
+    gd->free_blocks = (u16)(gd->free_blocks + n);
     ctx->sb_info.free_blocks_count += n;
-    ext2_meta_touch(ctx);
+    if (g < ctx->first_free_group) ctx->first_free_group = g;
+    ext2_meta_touch(ctx, g);
     run->loaded = 1;
     return EXT2_OK;
 }
@@ -174,7 +184,9 @@ static int ext2_free_run_add(Ext2Ctx *ctx, Ext2FreeRun *run, u32 block_num, int 
     if (!run->loaded || run->group != group) {
         ret = ext2_free_run_flush(ctx, run, stop);
         run->loaded = 0;
-        if (ext2_read_block(ctx, ctx->gd_table[group].block_bitmap, ctx->aux_buf) != 0)
+        Ext2GroupDesc *gd = ext2_gd(ctx, group);
+        if (!gd) return EXT2_ERR_IO;
+        if (ext2_read_block(ctx, gd->block_bitmap, ctx->aux_buf) != 0)
             return EXT2_ERR_IO;
         run->group = group;
         run->loaded = 1;
@@ -204,10 +216,15 @@ int ext2_alloc_inode(Ext2Ctx *ctx)
     if (!ctx->mounted) return EXT2_ERR_NOMOUNT;
 
     /* 全グループを走査して空きinodeを探す */
-    for (g = 0; g < ctx->num_groups; g++) {
-        if (ctx->gd_table[g].free_inodes == 0) continue;
+    for (g = ctx->first_free_inode_group; g < ctx->num_groups; g++) {
+        Ext2GroupDesc *gd = ext2_gd(ctx, g);
+        if (!gd) return EXT2_ERR_IO;
+        if (gd->free_inodes == 0) {
+            if (g == ctx->first_free_inode_group) ctx->first_free_inode_group++;
+            continue;
+        }
 
-        ret = ext2_read_block(ctx, ctx->gd_table[g].inode_bitmap, ctx->aux_buf);
+        ret = ext2_read_block(ctx, gd->inode_bitmap, ctx->aux_buf);
         if (ret != 0) return EXT2_ERR_IO;   /* 次のグループへ進まない */
 
         max_bits = ctx->sb_info.inodes_per_group;
@@ -221,11 +238,11 @@ int ext2_alloc_inode(Ext2Ctx *ctx)
                           + (u32)(byte_idx * BITS_PER_BYTE + bit_idx) + 1;
                     if (ino > ctx->sb_info.total_inodes) return EXT2_ERR_NOSPC;
                     ctx->aux_buf[byte_idx] |= (u8)(1 << bit_idx);
-                    ret = ext2_write_block(ctx, ctx->gd_table[g].inode_bitmap, ctx->aux_buf);
+                    ret = ext2_write_block(ctx, gd->inode_bitmap, ctx->aux_buf);
                     if (ret != 0) return EXT2_ERR_IO;
-                    ctx->gd_table[g].free_inodes--;
+                    gd->free_inodes--;
                     ctx->sb_info.free_inodes_count--;
-                    ext2_meta_touch(ctx);
+                    ext2_meta_touch(ctx, g);
                     return (int)ino;
                 }
             }
@@ -252,15 +269,18 @@ int ext2_free_inode(Ext2Ctx *ctx, u32 ino)
     byte_idx = rel_bit / BITS_PER_BYTE;
     bit_idx  = rel_bit % BITS_PER_BYTE;
 
-    ret = ext2_read_block(ctx, ctx->gd_table[group].inode_bitmap, ctx->aux_buf);
+    Ext2GroupDesc *gd = ext2_gd(ctx, group);
+    if (!gd) return EXT2_ERR_IO;
+    ret = ext2_read_block(ctx, gd->inode_bitmap, ctx->aux_buf);
     if (ret != 0) return EXT2_ERR_IO;
     if (!(ctx->aux_buf[byte_idx] & (1 << bit_idx))) return EXT2_OK;
     ctx->aux_buf[byte_idx] &= (u8)~(1 << bit_idx);
-    ret = ext2_write_block(ctx, ctx->gd_table[group].inode_bitmap, ctx->aux_buf);
+    ret = ext2_write_block(ctx, gd->inode_bitmap, ctx->aux_buf);
     if (ret != 0) return EXT2_ERR_IO;
-    ctx->gd_table[group].free_inodes++;
+    gd->free_inodes++;
     ctx->sb_info.free_inodes_count++;
-    ext2_meta_touch(ctx);
+    if (group < ctx->first_free_inode_group) ctx->first_free_inode_group = group;
+    ext2_meta_touch(ctx, group);
     return EXT2_OK;
 }
 

@@ -18,14 +18,14 @@ def verify(config):
     policy = mkmod.POLICIES[8]
     if policy["ops_slots"] != 1:
         raise Failure("outer V86 ops")
-    policy["ops_slots"] = 23
+    policy["ops_slots"] = 24
     try:
         mkmod.build(elf_data, metadata, Path("build/out/vmkernel.lz4").read_bytes(), 0, 0, module_id=8)
     except ValueError as exc:
         if str(exc) != "invalid module ops size":
             raise
     else:
-        raise Failure("accepted outer V86 ops with 23 slots")
+        raise Failure("accepted outer V86 ops with 24 slots")
     finally:
         policy["ops_slots"] = 1
 

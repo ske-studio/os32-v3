@@ -20,6 +20,9 @@ typedef struct {
     unsigned long bios_seclen;     /* BX */
 } HdprepGeom;
 
+/* 検査済みの幾何から末尾の次の LBA を返す。起動用なら BIOS の範囲にも収める。 */
+unsigned long pc98_partition_limit(const HdprepGeom *g, int boot);
+
 typedef struct {
     int drive;
     unsigned long heads, spt;      /* 区画表の CHS に使う BIOS 幾何 */

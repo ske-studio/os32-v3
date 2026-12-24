@@ -6,13 +6,13 @@
 
 ## 利用者の書式
 
-両機種とも `hdprep [DRIVE] [MB]`。DRIVE は format と共通で、内蔵は ASCII 1 字の 0〜3、拡張は hd4 以降（下記）。物理 HDD 全体を選ぶ操作なので lo0〜lo3、hd1、/hd1 は受け付けない。MB は従来の十進 MiB（8〜256、先頭ゼロ可）。省略は 256。
+両機種とも `hdprep [DRIVE] [MB]`。DRIVE は format と共通で、内蔵は ASCII 1 字の 0〜3、拡張は hd4 以降（下記）。物理 HDD 全体を選ぶ操作なので lo0〜lo3、hd1、/hd1 は受け付けない。MB は従来の十進 MiB（8〜131072、先頭ゼロ可）。省略は置けるだけ。
 
 | コマンド名に続く語 | 要求ドライブ | 容量 |
 |---|---|---|
-| なし | DEFAULT | 256 |
-| 有効な DRIVE 1 語 | 指定値 | 256 |
-| 上記以外の十進数 1 語で値が 8〜256 | DEFAULT | 指定値 |
+| なし | DEFAULT | 131072 |
+| 有効な DRIVE 1 語 | 指定値 | 131072 |
+| 上記以外の十進数 1 語で値が 8〜131072 | DEFAULT | 指定値 |
 | DRIVE MB の 2 語 | 指定値 | 指定値 |
 
 ドライブと容量の値域は交わらず曖昧さはない。`1` は hd1、`32` と `032` は既定 HDD に 32 MiB、`1 32` は hd1 に 32 MiB。`01` はどちらにも該当しない。空文字の明示、符号、接尾辞、順序逆転、余分な語は拒否。省略と空文字を argc で区別し、MB は hdprep_parse_mb の桁ごとの上限検査を使う（userland/shell/hdprep_plan.c）。
@@ -32,13 +32,13 @@
 **PC-98**　DEFAULT→0。N は OS32 の IDE バンク×2＋master(0)/slave(1)。hdd_geom_info(N) は 0〜3 の ATA 情報を DA と独立に取得する（sys/platform/pc98/boot_disk.c、bootinfo_geom.c 以下）。欠番・ATAPI は NO_HDD、指定先を振り替えない。
 - 区画表の CHS と ATA 転送方式を別々に決める。0/1 は DA 80h/81h の有効な BIOS C/H/S、BX=512 を従来どおり要求する。通常 mount との一致条件は同じ表用 H/S を得ること。別の起動で BIOS 情報が得られず IDENTIFY に落ちた場合は H/S が変わり得る。hdprep 自体は IPL や起動ファイルを書かない。
 - DA のない 2/3 は通常 mount の bootinfo_part_geom → pc98_disk_default_geom と同じ IDENTIFY の既定 heads/sectors を採る（bootinfo_geom.c、storage/ext2_medium_ide.c）。書き手は g_api->ide_get_info(N, &info) で起動時の drive_info[N] を読み、info.heads・info.sectors が各 1〜255、info.phys_sector_size が 512 であることを検査する。ライブ ide_identify の結果はこのキャッシュを更新しない。転送方式・現在 CHS は hdd_geom_info(N) から取る。全 unit で ATA 総数が正、実際の転送方式が LBA28 または有効な現在 CHS であること。既定 CHS のみで転送する装置は拒否。
-- 表用 H/S の積を 1 シリンダとする。開始は LBA 1632 以上の最初の境界。上限は mount・format_at が見るキャッシュ総数、ATA 総数、転送方式の上限（LBA28 なら 2^28、現在 CHS ならその積）の最小値。BIOS 使用時だけ BIOS の C×H×S でも制限する。現行 install_plan.c と同じ切下げ・8 MiB 下限・終了シリンダ 16 bit を検査する。hdprep 用に幾何の出所を明示し、installer の BIOS 必須判定を緩めない。
+- 表用 H/S の積を 1 シリンダとする。開始は LBA 1632 以上の最初の境界。上限は mount・format_at が見るキャッシュ総数、ATA 総数、65536×H×S、2^28、転送方式の上限（LBA28 なら 2^28、現在 CHS ならその積）の最小値。表の上限は 8×17 で 4.25 GiB、16×63 で 31.5 GiB、16×255 で約 127.5 GiB。起動用で BIOS 使用時だけ BIOS の C×H×S でも制限する。現行 install_plan.c と同じ切下げ・8 MiB 下限・終了シリンダ 16 bit を検査する。hdprep 用に幾何の出所を明示し、installer の BIOS 必須判定を緩めない。
 - LBA 0 末尾 55AA または LBA 1 に使用項目があれば拒否。inst_build_pt と pc98pt_make_os32 で LBA 1 の第 0 項目を同じ H/S で符号化する。既存形式のまま、LBA 0 は保存。対象 N で表・探りを読戻し、通常 mount でも同じ開始・長さに戻ることを検証する。通常 mount は start = scyl × H × S、len = (ecyl + 1) × H × S − start と復号する。表の sector は 0 起点、現在 CHS の転送は ATA 層で 1 起点へ変換する（sys/fs/pc98pt.c、sys/dev/ata/ide_addr.c）。暗黙の format 2/3 は BIOS 幾何がなく NOPART。hdprep は検査済み範囲を ext2_format_at に明示し、区画探索を経ず範囲と転送可否を検査する。
 
 **PowerMac**　DEFAULT のみ unit 0〜3 の HDD present を数え、0 台は NO_HDD、複数は AMBIGUOUS、1 台はその番号。指定時はその unit のみ。欠番・ATAPI/CD は NO_HDD、他の HDD への振替なし。ATA 検出と IDENTIFY は sys/dev/ata/ide.c、現自動選択は sys/platform/powermac/install_target.c。選択後の IDENTIFY 通信失敗は IO、512 B 以外は SECLEN。
-マウント検査は物理 unit N に対応する hdN（起動ビューも同じ番号）。空の媒体と既存 DDR/APM は従来の検証を通す。g.drive、media.raw_unit、p.drive を一致させ、その unit の identity・容量・表 CRC と予約 handle で begin → format_at → APM 更新・rescan → 検証 → commit。開始後の失敗では自身の有効な handle を既存の abort 経路で終了する（同ファイル:24–63,86–123,155–199）。予約不能は BUSY。別 unit の表・view・mount を変更しない。
+マウント検査は物理 unit N に対応する hdN（起動ビューも同じ番号）。新規の長さは min(指定 MiB × 2048, min(容量, 2^28) − 開始 LBA)。既存 APM の root は指定内ならその長さを使う。g.drive、media.raw_unit、p.drive を一致させ、その unit の identity・容量・表 CRC と予約 handle で begin → format_at → APM 更新・rescan → 検証 → commit。開始後の失敗では自身の有効な handle を既存の abort 経路で終了する（同ファイル:24–63,86–123,155–199）。予約不能は BUSY。別 unit の表・view・mount を変更しない。
 
-inspect と inspect_map は LBA 0、空媒体の LBA 1、各 APM entry の read ごとに BUSY と IO を区別する。PowerMac の probe は install_begin であり、BUSY/FULL は予約拒否、I/O は書込み前の I/O 拒否とする。予約成功後、format_at の書込み試行からは INCOMPLETE を返す。PC-98 は probe の最初の書込み試行から INCOMPLETE/probe とする。
+inspect と inspect_map は LBA 0、空媒体の LBA 1〜63、各 APM entry の read ごとに BUSY と IO を区別する。PowerMac の probe は install_begin であり、BUSY/FULL は予約拒否、I/O は書込み前の I/O 拒否とする。予約成功後、format_at の書込み試行からは INCOMPLETE を返す。PC-98 は probe の最初の書込み試行から INCOMPLETE/probe とする。
 提供者は理由と失敗段を返し、既存の機種別エラー表示は共通シェルへ移す。COMMIT が失敗したら同じ handle で ABORT を一度試してからローカルの handle を消す。内部 restore 済みの STALE、復旧 I/O 失敗とも、元の finish 失敗を一度だけ表示して終了値 1。他段の失敗でも後始末が元の段を上書きしない（sys/kern/dev/install_management.c）。
 
 ## 拡張 HDD の問い合わせ（今版）
@@ -80,7 +80,7 @@ STEP は両機種共通の段名 probe / format / partition / verify / finish。
 
 | 段・担当 | 変更と検査 |
 |---|---|
-| 1 本線 | 要求値・理由・純粋解析、拡張問い合わせ契約・両機種のスタブ、固定名の選択口・両機種の既定経路を結線。既存シェルはまだ DEFAULT を渡す。ホスト表で省略、0〜3、8/256、032、1 32、4/7/257、01、lo0、空語、符号、巨大数、逆順、余分な語を検査。 |
+| 1 本線 | 要求値・理由・純粋解析、拡張問い合わせ契約・両機種のスタブ、固定名の選択口・両機種の既定経路を結線。既存シェルはまだ DEFAULT を渡す。ホスト表で省略、0〜3、8/256/131072、032、1 32、4/7/131073、01、lo0、空語、符号、巨大数、逆順、余分な語を検査。 |
 | 2 本線 | PC-98 の実番号化と表の幾何。偽 KAPI で 0/1 の BIOS 回帰、2/3 の DA なし成功、H/S 不正、非 512、使用中の表を試験。hd2・hd3 それぞれでキャッシュ既定 H/S、ライブ IDENTIFY H/S、現在 CHS の三組を異ならせ、実際の表符号化と現行 mount の復号を通し、計画 start/len と全 I/O の unit を照合。表にライブ H/S または現在 CHS を使う各変異を RED にする。 |
 | 3 PPC | §11（EXT2_MEDIUM_RESOLVE_DESIGN）の起動ビュー hdN＝物理 unit N を前提に、指定・自動選択、表読取りの理由変換、予約終了。2 HDD の明示、自動複数、0 台、ATAPI、root が hd1、各 read の BUSY、begin BUSY/FULL と IO、COMMIT 失敗で handle が残る枝・内部復旧済みの枝を試験。installer の既定選択も回帰確認。 |
 | 4a 本線 | VFS の登録行照会・checked umount と末尾 / の回帰（約 50 行）。 |

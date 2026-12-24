@@ -36,7 +36,7 @@ def replace(config, iso, kind):
         image.seek(4096 * 512)
         image.write(b"previous filesystem")
     drive = disk_drive(disk)
-    install(CPU, "mac99", directory / "fd", drive, iso, erase=True)
+    install(CPU, "mac99", directory / "fd", drive, iso, erase=kind == "mbr")
     verify_disk(config, CPU, "mac99", disk, directory)
 
 

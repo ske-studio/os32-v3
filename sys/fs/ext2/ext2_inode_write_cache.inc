@@ -57,7 +57,9 @@ int ext2_write_inode_load(Ext2Ctx *ctx, u32 ino, const Ext2Inode *initial)
     u32 group = (ino - 1) / ctx->sb_info.inodes_per_group;
     u32 index = (ino - 1) % ctx->sb_info.inodes_per_group;
     if (ino == 0 || group >= ctx->num_groups) return EXT2_ERR_NOTFOUND;
-    slot->physical = ctx->gd_table[group].inode_table +
+    Ext2GroupDesc *gd = ext2_gd(ctx, group);
+    if (!gd) return EXT2_ERR_IO;
+    slot->physical = gd->inode_table +
                      index * ctx->sb_info.inode_size / EXT2_BLOCK_SIZE;
     slot->offset = index * ctx->sb_info.inode_size % EXT2_BLOCK_SIZE;
     if (ext2_read_block(ctx, slot->physical, slot->raw) != 0) return EXT2_ERR_IO;

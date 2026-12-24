@@ -77,8 +77,10 @@ int ext2_check_writable(Ext2Ctx *ctx)
 
 /* スーパーブロックかグループ記述子を動かした側が呼ぶ。
  * 次の ext2_sync() が実際にディスクへ書く。 */
-void ext2_meta_touch(Ext2Ctx *ctx)
+void ext2_meta_touch(Ext2Ctx *ctx, u32 group)
 {
+    u32 window = ctx->gd_win_block[0] == group / EXT2_GD_PER_BLOCK ? 0 : 1;
+    ctx->gd_dirty[window] = 1;
     if (platform_install_medium())
         install_dirty_begin(ctx, ctx->dev, ctx->base_lba, ctx->part_len);
     ctx->meta_dirty = 1;
@@ -153,38 +155,62 @@ int ext2_write_super_raw(Ext2Ctx *ctx)
     return ext2_write_block(ctx, 1, ctx->block_buf);
 }
 
+static int ext2_gd_flush(Ext2Ctx *ctx, u32 w)
+{
+    if (!ctx->gd_dirty[w]) return EXT2_OK;
+    u32 block = ctx->gd_win_block[w];
+    u32 physical = EXT2_GDT_FIRST_BLOCK + block;
+    /* 未使用の欄と末尾の記述子を残す。 */
+    if (ext2_read_block(ctx, physical, ctx->gd_io) != 0) return EXT2_ERR_IO;
+    u32 count = ctx->num_groups - block * EXT2_GD_PER_BLOCK;
+    for (u32 i = 0; i < EXT2_GD_PER_BLOCK && i < count; i++) {
+        Ext2GroupDesc *gd = &ctx->gd_win[w][i];
+        u32 offset = i * EXT2L_GD_SIZE;
+        le32_wr(&ctx->gd_io[offset + EXT2_GD_BLOCK_BITMAP_OFF], gd->block_bitmap);
+        le32_wr(&ctx->gd_io[offset + EXT2_GD_INODE_BITMAP_OFF], gd->inode_bitmap);
+        le32_wr(&ctx->gd_io[offset + EXT2_GD_INODE_TABLE_OFF], gd->inode_table);
+        le16_wr(&ctx->gd_io[offset + EXT2_GD_FREE_BLOCKS_OFF], gd->free_blocks);
+        le16_wr(&ctx->gd_io[offset + EXT2_GD_FREE_INODES_OFF], gd->free_inodes);
+        le16_wr(&ctx->gd_io[offset + EXT2_GD_USED_DIRS_OFF], gd->used_dirs);
+    }
+    if (ext2_write_block(ctx, physical, ctx->gd_io) != 0) return EXT2_ERR_IO;
+    ctx->gd_dirty[w] = 0;
+    return EXT2_OK;
+}
+
 int ext2_write_gd_raw(Ext2Ctx *ctx)
 {
-    /* GDTはブロック2から連続配置。1エントリ32バイト。
-     * 1KBブロックに32エントリ収まる → MAX_GROUPS=32なら1ブロックで足りる */
-    int ret;
-    u32 g, gd_block, offset;
+    if (ext2_gd_flush(ctx, 0) != 0) return EXT2_ERR_IO;
+    return ext2_gd_flush(ctx, 1);
+}
 
-    /* GDTが占めるブロック数を計算 (32B × num_groups) */
-    for (g = 0; g < ctx->num_groups; g++) {
-        gd_block = EXT2_GDT_FIRST_BLOCK + (g * EXT2L_GD_SIZE) / EXT2_BLOCK_SIZE;
-        offset = (g * EXT2L_GD_SIZE) % EXT2_BLOCK_SIZE;
-
-        /* ブロックの先頭エントリの場合のみ読み込み */
-        if (offset == 0) {
-            ret = ext2_read_block(ctx, gd_block, ctx->block_buf);
-            if (ret != 0) return EXT2_ERR_IO;
-        }
-
-        le32_wr(&ctx->block_buf[offset + EXT2_GD_BLOCK_BITMAP_OFF], ctx->gd_table[g].block_bitmap);
-        le32_wr(&ctx->block_buf[offset + EXT2_GD_INODE_BITMAP_OFF], ctx->gd_table[g].inode_bitmap);
-        le32_wr(&ctx->block_buf[offset + EXT2_GD_INODE_TABLE_OFF], ctx->gd_table[g].inode_table);
-        le16_wr(&ctx->block_buf[offset + EXT2_GD_FREE_BLOCKS_OFF], ctx->gd_table[g].free_blocks);
-        le16_wr(&ctx->block_buf[offset + EXT2_GD_FREE_INODES_OFF], ctx->gd_table[g].free_inodes);
-        le16_wr(&ctx->block_buf[offset + EXT2_GD_USED_DIRS_OFF], ctx->gd_table[g].used_dirs);
-
-        /* ブロック末尾のエントリ or 最後のグループの場合に書き込み */
-        if (offset + EXT2L_GD_SIZE >= EXT2_BLOCK_SIZE || g == ctx->num_groups - 1) {
-            ret = ext2_write_block(ctx, gd_block, ctx->block_buf);
-            if (ret != 0) return EXT2_ERR_IO;
+Ext2GroupDesc *ext2_gd(Ext2Ctx *ctx, u32 group)
+{
+    u32 block = group / EXT2_GD_PER_BLOCK;
+    u32 index = group % EXT2_GD_PER_BLOCK;
+    for (u32 w = 0; w < 2; w++) {
+        if (ctx->gd_win_block[w] == block) {
+            ctx->gd_recent = w;
+            return &ctx->gd_win[w][index];
         }
     }
-    return EXT2_OK;
+    u32 w = 1 - ctx->gd_recent;
+    if (ext2_gd_flush(ctx, w) != 0 ||
+        ext2_read_block(ctx, EXT2_GDT_FIRST_BLOCK + block, ctx->gd_io) != 0)
+        return NULL;
+    for (u32 i = 0; i < EXT2_GD_PER_BLOCK; i++) {
+        Ext2GroupDesc *gd = &ctx->gd_win[w][i];
+        u32 offset = i * EXT2L_GD_SIZE;
+        gd->block_bitmap = le32_rd(&ctx->gd_io[offset + EXT2_GD_BLOCK_BITMAP_OFF]);
+        gd->inode_bitmap = le32_rd(&ctx->gd_io[offset + EXT2_GD_INODE_BITMAP_OFF]);
+        gd->inode_table  = le32_rd(&ctx->gd_io[offset + EXT2_GD_INODE_TABLE_OFF]);
+        gd->free_blocks  = le16_rd(&ctx->gd_io[offset + EXT2_GD_FREE_BLOCKS_OFF]);
+        gd->free_inodes  = le16_rd(&ctx->gd_io[offset + EXT2_GD_FREE_INODES_OFF]);
+        gd->used_dirs    = le16_rd(&ctx->gd_io[offset + EXT2_GD_USED_DIRS_OFF]);
+    }
+    ctx->gd_win_block[w] = block;
+    ctx->gd_recent = w;
+    return &ctx->gd_win[w][index];
 }
 
 /* ======================================================================== */
@@ -284,32 +310,16 @@ int ext2_mount(Ext2Ctx *ctx, int ide_drive)
                       / ctx->sb_info.blocks_per_group;
     if (ctx->num_groups == 0) ctx->num_groups = 1;
     if (ctx->num_groups > EXT2_MAX_GROUPS) {
-        console_printf(KLOG_LEGACY_LIGHT_RED, "[EXT2] not mounted: too large (%u groups, max 32)\n",
-                       ctx->num_groups);
+        console_printf(KLOG_LEGACY_LIGHT_RED, "[EXT2] not mounted: too large (%u groups, max %u)\n",
+                       ctx->num_groups, EXT2_MAX_GROUPS);
         return EXT2_ERR_IO;
     }
 
-    /* グループディスクリプタテーブル全体を読み込み — g_blk再利用 */
-    {
-        u32 g, gd_block, offset;
-        for (g = 0; g < ctx->num_groups; g++) {
-            gd_block = EXT2_GDT_FIRST_BLOCK + (g * EXT2L_GD_SIZE) / EXT2_BLOCK_SIZE;
-            offset = (g * EXT2L_GD_SIZE) % EXT2_BLOCK_SIZE;
-
-            /* ブロックの先頭エントリの場合のみ読み込み */
-            if (offset == 0) {
-                ret = ext2_read_block(ctx, gd_block, ctx->block_buf);
-                if (ret != 0) return EXT2_ERR_IO;
-            }
-
-            ctx->gd_table[g].block_bitmap = le32_rd(&ctx->block_buf[offset + EXT2_GD_BLOCK_BITMAP_OFF]);
-            ctx->gd_table[g].inode_bitmap = le32_rd(&ctx->block_buf[offset + EXT2_GD_INODE_BITMAP_OFF]);
-            ctx->gd_table[g].inode_table  = le32_rd(&ctx->block_buf[offset + EXT2_GD_INODE_TABLE_OFF]);
-            ctx->gd_table[g].free_blocks  = le16_rd(&ctx->block_buf[offset + EXT2_GD_FREE_BLOCKS_OFF]);
-            ctx->gd_table[g].free_inodes  = le16_rd(&ctx->block_buf[offset + EXT2_GD_FREE_INODES_OFF]);
-            ctx->gd_table[g].used_dirs    = le16_rd(&ctx->block_buf[offset + EXT2_GD_USED_DIRS_OFF]);
-        }
-    }
+    ctx->gd_win_block[0] = ctx->gd_win_block[1] = ~(u32)0;
+    ctx->gd_dirty[0] = ctx->gd_dirty[1] = 0;
+    ctx->gd_recent = 1;
+    ctx->first_free_group = ctx->first_free_inode_group = 0;
+    if (!ext2_gd(ctx, 0)) return EXT2_ERR_IO;
 
     ctx->mounted = 1;
     /* 読み込んだばかり = ディスクと一致。経路の記憶も持ち越さない

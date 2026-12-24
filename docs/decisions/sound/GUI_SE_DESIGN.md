@@ -1,6 +1,6 @@
 # GUI の操作音と起動音を FM 音源で鳴らす
 
-> 状態: **現行 (2026-12-24)** — 設計は確定、段 E1 は実装済み (製品では音は出ない)。次は M と E2。ユーザーの返事待ちは無い。段の状態は計画 V3_PLAN §8 が持つ。
+> 状態: **現行 (2026-12-24)** — 段 E1〜E3 は実装済み、受入待ち。M の決定も反映済み。ユーザーの返事待ちは無い。段の状態は計画 V3_PLAN §8 が持つ。
 > 出所: fable が起草し、Opus と sol がレビューした。確定 2026-12-24。
 
 **何を作る物か**
@@ -56,7 +56,7 @@ pub fn stop(c: &mut impl Chip);              // top-level だけ。持ってい�
 
 ## 3. 時計と鳴り終わり (step の中身)
 1. 持っている時は、まず終わりを見る: now − 始め ≥ 持つ時間 (ソフトは +10 tick) なら閉じて、この音を終える。
-2. 要求が在る時: 番号を取り出す。「ソフトでは鳴らさない」音なら、持っているかどうかに関わらずここで捨てる (鳴っている音は切らない)。持っていなければ pick → open。装置が無い・open の失敗 (BUSY・NOSYS・NOSPC) なら、捨てて戻る (黙って飛ばし、再試行しない)。持っていれば (入れ替え) 開き直さず、28h に 3 声の key off を書く。続けて 1 回の write で 2Dh・使う声の音色・0 tick 目の段を書き (100 個未満。上限は 256: snd2_chip.c)、ソフトなら run を 1 回。**その後で** 始め = now() と読む。
+2. 要求が在る時: 番号を取り出す。ソフトでも全 4 音を鳴らす。持っていなければ pick → open。装置が無い・open の失敗 (BUSY・NOSYS・NOSPC) なら、捨てて戻る (黙って飛ばし、再試行しない)。持っていれば (入れ替え) 開き直さず、28h に 3 声の key off を書く。続けて 1 回の write で 2Dh・使う声の音色・0 tick 目の段を書き (100 個未満。上限は 256: snd2_chip.c)、ソフトなら run を 1 回。**その後で** 始め = now() と読む。
 3. それ以外の周で持っている時: 期限 (段の tick。ソフトで新しく開いた音だけ 9 tick 早く。入れ替えた音は早めない — 0 tick 目の段も作り置きの後ろに付いて同じだけ遅れるため) を過ぎた段が在れば、**最後の 1 つだけ**書く (A4h → A0h → 28h に F0h + 声)。ソフトは、段を書いたかどうかに関わらず、持っている間の毎周 run を 1 回。どの周でも write・run が負なら stop。
 - key on のあと自分で消える音色 (§5) にするので、1 音は書き込み 1 回で済み、Timer A/B・IRQ・新しい時計は使わない。待ちは無く、重いのはソフトの open と最初の run だけ (§8 の M で測る)。
 - **ソフトの遅れ**: run は空き (2048 フレーム = 93 ms: snd2_caps.c、soft_opna.c) を全部埋める (soft_opna_run.c) ので、後から書いた key on は約 9 tick 後に鳴る。2 段目以降を 9 tick 早く書けば、どの機械でも段の間隔が同じに聞こえる。reset は鳴り残しを捨てる (soft_opna_run.c) ので、持つ時間に 10 tick 足して鳴り切ってから閉じる。入れ替えの時は前の音の作り置きが先に鳴り、新しい音は約 0.09 秒遅れる (受け入れる)。
@@ -90,7 +90,7 @@ pub fn stop(c: &mut impl Chip);              // top-level だけ。持ってい�
 - 「入」の大きさは搬送波の TL の 1 つだけ。耳で直してよいのは 30h・40h と変調の DR。搬送波の DR と持つ時間は、上の条件の式ごと直す。
 
 ## 6. 設定
-- 置き場: /etc/system.cfg の鍵 `UISND` (0 切・1 入)。GUI などと同じ 0・1 の鍵で (lib/bootjson.c)、カーネルが 0・1 以外の書き込みを断る。gshell は bootcfg_get (boot.rs と同じ口) で読み、"0"・"1" 以外と鍵なしは既定 (未決 A) にする。settings.db の無い機械でも効く。
+- 置き場: /etc/system.cfg の鍵 `UISND` (0 切・1 入)。GUI などと同じ 0・1 の鍵で (lib/bootjson.c)、カーネルが 0・1 以外の書き込みを断る。gshell は bootcfg_get (boot.rs と同じ口) で読み、"0"・"1" 以外と鍵なしは既定の入 (§10 A) にする。settings.db の無い機械でも効く。
 - 画面: Start → Settings… の今の 1 枚に 7 行目「操作音 : 入 / 切」を足す (modal.rs SET_ROWS を 7 に、set_bump、settings_row_text に bool 1 つ。幅の計算 は 2 値のまま通る。高さは 252 で 640×400 に収まる)。
 - 保存: OK の時は予約だけ (modal.rs、LANG と同じく on_ok の前)。予約は settings::pending() (settings.rs) に含め、top-level の consume_boot で bootcfg_save。書けたら set_on (切なら鳴っている音も止まる)、書けなければ今の通知。
 
@@ -102,7 +102,7 @@ pub fn stop(c: &mut impl Chip);              // top-level だけ。持ってい�
 | lib.rs・multiapp.rs・startmenu.rs・modal.rs・settings.rs・boot.rs、assets/i18n/en.po・ja.po (app:gshell) | §2 の呼び出し、Settings の行、保存の予約と枝、UISND の読み書き、文言「操作音 : 」「入」「切」 | 約 90 行 |
 | userland/diag/snd2_test.c (診断の荷物: deploy.yaml:456) | mode `chipopen N` (新設): ソフトの装置を「開く → 1 音書く → run 1 回 → reset → close」N 回。計時は入れない | 約 30 行 |
 | tests/support/fixtures/gfx2/wm_gx.rs、fixtures/bootcfg/main.c、tests/registry.toml、新しい検査の台本 | 偽の KAPI に snd2 の 7 本、UISND の 0・1・2、検査 gshell_se | 約 90 行 |
-| 文書 | V3_PLAN、KAPI_SPEC と 07_shell の鍵の一覧、docs/design/userland/gshell/src/se.md (新設) | — |
+| 文書 | V3_PLAN、KAPI_SPEC と 07_shell の鍵の一覧、[gshell の操作音と起動音](../../design/userland/gshell/src/se.md) | — |
 
 ## 8. 段・検査・変異
 各段で両機種の make all と層の検査 (gshell は PowerMac でも組む: build/ppc-user.mk)。回す登録検査は os32-touched-checks で引く — userland/gshell/src を入力に持つ gfx2_wm_* 6 本、gfx2_session_handoff、gfx2_gf_user_mode、bootcfg、input_work_context (週次)、assets/i18n を読む物。mucom・opna・fm のソースと検査には触らない。E1 と E2 は同じファイルなので並べない。M は E2 と並べられる。
@@ -118,13 +118,14 @@ pub fn stop(c: &mut impl Chip);              // top-level だけ。持ってい�
 **M の結果 (実機 Ra266、像 177aefb4e、2026-12-24)**: 再起動の直後の `chipopen 1` は 0.570 秒 (opna.mod とプログラムの読み込みを含む)、続けた `chipopen 20` は 0.880 秒 (プログラムの起動を含む)。1 回の開閉は 44 ms 以下なので、PM の決定でソフトの機械でもメニューの音を鳴らす。最初の 1 回の重さは起動音が払う。
 
 ## 9. 受入 (pc98emu、利用者の入口から)
-NP21/W の 86 の構成 (実チップ) と WSS だけの構成 (ソフト) の 2 つで、同じ手順 (ソフトでメニューの音を鳴らさないと決まった時は、2 のクリックだけ無音が正しい)。
+NP21/W の 86 の構成 (実チップ) と WSS だけの構成 (ソフト) の 2 つで、同じ手順。
 1. Start → Settings… →「操作音」を 入 → OK。再起動して GUI に入る → 起動音が 1 回、ド・ミ・ソ の間隔が 2 つの構成で同じ。
 2. Start を押す → クリック。Start → CUI mode → 確認の音 (No で戻る)。Run… に `/x` → お知らせの音。
 3. 端末 (sh) で `mucom play /sys/share/mucom88/sampl1.muc` → 曲の間に Start を開いても曲は乱れず、操作音は鳴らない。曲の後はまた鳴る。
 4. Start を開いてすぐ Programs から端末を起動 → 起動でき、端末の mucom が鳴る (音源が使用中の文言が出ない)。
-5. Start → CUI mode → Yes。CUI で `mucom play …` が鳴る。`os32gui` で戻る → 起動音。最後に「操作音」を 切 → OK → その場で無音。再起動しても無音。
-- 見方: NP21/W の音の観測 (emu_sound) か PCM の取り込みで、key on・段の間隔・閉じる時の大きさを見る。Ra266 (WSS) は耳で 1〜5 と引っ掛かり。PowerMac3,3 は S6 の後に同じ 1〜5。
+5. WSS だけの構成で、GUI の端末から PCM を使う曲を鳴らしている間に Start を続けて 10 回開く → 曲が途切れない (開くたびに音源を開きかけて BUSY で戻るため)。
+6. Start → CUI mode → Yes。CUI で `mucom play …` が鳴る。`os32gui` で戻る → 起動音。最後に「操作音」を 切 → OK → その場で無音。再起動しても無音。
+- 見方: NP21/W の音の観測 (emu_sound) か PCM の取り込みで、key on・段の間隔・閉じる時の大きさを見る。Ra266 (WSS) は耳で 1〜6 と引っ掛かり。PowerMac3,3 は S6 の後に同じ 1〜6。
 
 ## 10. ユーザーが決めた物 (2026-12-24、DECISIONS U115)
 | # | 問い | 決定 |
@@ -135,5 +136,5 @@ NP21/W の 86 の構成 (実チップ) と WSS だけの構成 (ソフト) の 2
 
 ## 11. 作らない物・未確認・反論
 作らない物: HAL・部品・KAPI・libos32snd・mucom の変更 / chip の明け渡し / 開いたままの保持 / 音のファイル化と差し替え / 待ち行列・優先度・期限 / 音量の段 / 終了音・CUI の音 / アプリから鳴らす口 / SSG・RHYTHM・ADPCM・Timer / 作り置きの PCM (後の段) / 曲に重ねる仕組み (対象外) / 製品の中の計測 (U103)。
-- 未確認: ソフトの open と最初の run の所要 (M で測る)。−48 dB の計算は実チップの EG の式で、ソフト (fmgen の移植) が同じ傾きかは E3 の受入の PCM で見る。音の良し悪しは耳。実物の YM2203 が B4h を無視する事 (26K の実物は無い。NP21/W の 26K の構成で見る)。emu_sound でどこまで見えるか。シェルの切替でカーネルが owner 1 の chip を回収するか (回収の呼び出しは exec_finish.inc しか見つからなかった。明示して閉じるので頼らない)。2026-11-04 のユーザーの原文 (現行の棚には要約だけ)。
+- 未確認: −48 dB の計算は実チップの EG の式で、ソフト (fmgen の移植) が同じ傾きかは E3 の受入の PCM で見る。音の良し悪しは耳。実物の YM2203 が B4h を無視する事 (26K の実物は無い。NP21/W の 26K の構成で見る)。emu_sound でどこまで見えるか。シェルの切替でカーネルが owner 1 の chip を回収するか (回収の呼び出しは exec_finish.inc しか見つからなかった。明示して閉じるので頼らない)。2026-11-04 のユーザーの原文 (現行の棚には要約だけ)。
 - 反論: 無し (1〜13 を全部入れた。5 は「定数 1 つで早く書く」、8 は「最後の 1 つだけ書く」、11 は「caps ごと消す」を選んだ)。
