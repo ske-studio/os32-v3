@@ -333,8 +333,16 @@ checkfilesys(const char *filesys, char *mntpt, long auxdata, int child)
 			printf("\n");
 		}
 	}
-	zlnhead = (struct zlncnt *)0;
-	duplist = (struct dups *)0;
+	while (zlnhead) {
+		zlnp = zlnhead;
+		zlnhead = zlnp->next;
+		free(zlnp);
+	}
+	while (duplist) {
+		dp = duplist;
+		duplist = dp->next;
+		free(dp);
+	}
 	muldup = (struct dups *)0;
 	inocleanup();
 	if (fsmodified) {
@@ -346,6 +354,10 @@ checkfilesys(const char *filesys, char *mntpt, long auxdata, int child)
 	}
 	ckfini(1);
 	free(blockmap);
+	free(typemap);
+	free(sblock.e2fs_gd);
+	free(sblk.b_un.b_buf);
+	free(asblk.b_un.b_buf);
 	free(statemap);
 	free((char *)lncntp);
 	if (!fsmodified)

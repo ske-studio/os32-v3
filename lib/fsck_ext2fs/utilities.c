@@ -265,14 +265,17 @@ ckfini(int markclean)
 		return;
 	}
 	flush(fswritefd, &sblk);
-	if (havesb && sblk.b_bno != SBOFF / dev_bsize &&
-	    !preen && reply("UPDATE STANDARD SUPERBLOCKS")) {
+	if (havesb && sblk.b_bno != SBOFF / dev_bsize && !preen &&
+	    (fsck_recheck || reply("UPDATE STANDARD SUPERBLOCKS"))) {
+		/* -b restores the primary once. Commit the final state there. */
 		sblk.b_bno = SBOFF / dev_bsize;
-		sbdirty();
-		flush(fswritefd, &sblk);
-		copyback_sb(&asblk);
-		asblk.b_dirty = 1;
-		flush(fswritefd, &asblk);
+		if (!fsck_recheck) {
+			sbdirty();
+			flush(fswritefd, &sblk);
+			copyback_sb(&asblk);
+			asblk.b_dirty = 1;
+			flush(fswritefd, &asblk);
+		}
 	}
 	for (bp = bufhead.b_prev; bp && bp != &bufhead; bp = nbp) {
 		cnt++;
@@ -284,8 +287,17 @@ ckfini(int markclean)
 	if (bufhead.b_size != cnt)
 		errexit("Panic: lost %d buffers", bufhead.b_size - cnt);
 	pbp = pdirbp = (struct bufarea *)0;
-	if (fsck_no || rerun)
+	/* Include repairs written only when the last buffers were flushed. */
+	if (fsck_recheck && fsmodified)
+		rerun = 1;
+	if (fsck_no || rerun || fsmodified) {
 		markclean = 0;
+		if (sblock.e2fs.e2fs_state & E2FS_ISCLEAN) {
+			sblock.e2fs.e2fs_state &= ~E2FS_ISCLEAN;
+			sbdirty();
+			flush(fswritefd, &sblk);
+		}
+	}
 	if (markclean && sblock.e2fs.e2fs_state != E2FS_ISCLEAN) {
 		/*
 		 * Mark the file system as clean, and sync the superblock.

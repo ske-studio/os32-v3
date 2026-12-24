@@ -6277,15 +6277,17 @@ sources = ["build/fsck.mk", "lib/fsck_ext2fs", "userland/cmds/fsck", "sys/fs/ext
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "読み取り時の SHA 不変、修復不能は 8 で clean を立てない。-p と -y の修復、孤立ディレクトリの再接続後のリンク数と中の木、消した inode の隣、予備 SB 復元後の内容、256 バイト inode、共有属性、4 GiB 超、確保失敗を確認"
+expect = "読み取り時の SHA 不変、修復不能は 8 で clean を立てない。-p と -y の修復、再検査の終了値、迷子 100 個の内容と満杯時の保全、壊れた根と子の回収、範囲外のグループ記述子の拒否、主だけの large_file、孤立ディレクトリの再接続後のリンク数と中の木、消した inode の隣、予備 SB 復元後の内容、256 バイト inode、共有属性、4 GiB 超、確保失敗を確認"
 limits = "qemu のファイルが対象"
 gates = ["push", "main"]
 mutations = [
     { id = "fsck_ignore_acl", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/pass1.c", old = "if (acl && acl < maxfsblock)", new = "if (0)", fail = "FAIL xattr image not clean" },
     { id = "fsck_ignored_unrepairable", config = "pc98", when = "after_build", replace = "userland/cmds/fsck/fsck_util.c", old = "        fsck_no++;", new = "        (void)0;", fail = "FAIL missing-dot" },
-    { id = "fsck_orphan_parent_links", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/dir.c", old = "lncntp[parentdir]++;", new = "(void)parentdir;", fail = "FAIL orphan directory link count" },
-    { id = "fsck_partial_propagate", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/dir.c", old = "				change = 1;", new = "				(void)change;", fail = "FAIL orphan-tree" },
-    { id = "fsck_clear_neighbor", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/fsck.h", old = "memset((dp), 0, EXT2_DINODE_SIZE(&sblock))", new = "(*(dp) = zino)", fail = "FAIL clear-neighbor-128" },
+    { id = "fsck_orphan_parent_links", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/dir.c", old = "lncntp[parentdir]++;", new = "(void)parentdir;", fail = "FAIL orphan-dir-False" },
+    { id = "fsck_partial_propagate", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/dir.c", old = "				change = 1;", new = "				(void)change;", fail = "FAIL orphan-dir-False" },
+    { id = "fsck_clear_neighbor", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/fsck.h", old = "memset((dp), 0, EXT2_DINODE_SIZE(&sblock))", new = "(*(dp) = zino)", fail = "FAIL orphan-dir-parent-removed-True" },
+    { id = "fsck_clear_full", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/dir.c", old = "linkup(idesc->id_number, (ino_t)0) == 0", new = "linkup(idesc->id_number, (ino_t)0) <= 0", fail = "FAIL full" },
+    { id = "fsck_group_table", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/setup.c", old = "table < first || table > end - sblock.e2fs_itpg", new = "table > end - sblock.e2fs_itpg", fail = "FAIL modified bad-group" },
     { id = "fsck_short_seek", config = "powermac", when = "after_build", replace = "tests/support/fixtures/fsck_ext2_host/device.c", old = "unsigned high = (uint64_t)pos >> 32;", new = "unsigned high = 0;", fail = "FAIL image over 4 GiB" },
 ]
 

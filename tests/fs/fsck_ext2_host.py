@@ -38,6 +38,11 @@ def edit(path, command):
     subprocess.run(["debugfs", "-w", "-R", command, path], check=True)
 
 
+def batch_edit(path, commands):
+    subprocess.run(["debugfs", "-w", "-f", "-", path], input="\n".join(commands) + "\n",
+                   text=True, check=True, stdout=subprocess.DEVNULL)
+
+
 def inspect(path, command):
     return subprocess.check_output(["debugfs", "-R", command, path])
 
@@ -138,12 +143,15 @@ def exercise(command):
                 content(path, "/b")
 
     path = create("preen")
-    run(path, "-p", 0, unchanged=True)
+    if "checking again" in run(path, "-p", 0, unchanged=True):
+        raise Failure("FAIL clean preen recheck")
     edit(path, "write data /a")
     ino = inode(path, "/a")
     edit(path, "unlink /a")
     damage_bitmap(path, field(path, 2048), field(path, 1024 + 12))
-    run(path, "-p", 0, "SALVAGED")
+    result = run(path, "-p", 0, "SALVAGED")
+    if result.count("checking again after repairs") != 1:
+        raise Failure("FAIL preen recheck")
     verify_clean(path)
     content(path, recovered(path, ino))
 
@@ -248,6 +256,87 @@ def exercise(command):
     run(path, "-n", 0)
     verify_clean(path)
     content(path, "/a")
+
+    path = create("lost-name")
+    root = int(inspect(path, "blocks /"))
+    # The 10-byte name in the last record has two padding bytes.
+    field(path, root * 1024 + 24 + 8 + len("lost+found"), "B", ord("x"))
+    edit(path, "write data /a")
+    orphan = inode(path, "/a")
+    edit(path, "unlink /a")
+    run(path, "-y", 0)
+    verify_clean(path)
+    content(path, recovered(path, orphan))
+
+    path = create("many-orphans")
+    commands = ["rmdir /lost+found"]
+    samples = []
+    for i in range(100):
+        sample = Path(f"sample{i}")
+        sample.write_bytes(f"orphan {i}".encode())
+        samples.append(sample.read_bytes())
+        commands.extend([f"write {sample} /a", "unlink /a"])
+    batch_edit(path, commands)
+    run(path, "-y", 0)
+    verify_clean(path)
+    subprocess.run(["debugfs", "-R", "rdump /lost+found .", path], check=True)
+    if sorted(p.read_bytes() for p in Path("lost+found").iterdir()) != sorted(samples):
+        raise Failure("FAIL many-orphans contents")
+
+    path = create("full")
+    # Fill the twelve direct blocks, including the space after . and ..
+    names = [str(i).ljust(245, "x") for i in range(47)] + ["y" * 221]
+    commands = [f"write data /lost+found/{name}" for name in names]
+    edit(path, "write data /a")
+    orphan = inode(path, "/a")
+    edit(path, "unlink /a")
+    batch_edit(path, commands)
+    run(path, "-p", 8, "NO SPACE")
+    run(path, "-y", 8, "NO SPACE", unchanged=False)
+    content(path, f"<{orphan}>")
+    edit(path, "mkdir /child")
+    edit(path, "write data /child/a")
+    child = inode(path, "/child")
+    inside = inode(path, "/child/a")
+    edit(path, "unlink /child")
+    for mode in ("-p", "-y"):
+        run(path, mode, 8, "NO SPACE", unchanged=False)
+        if f"/{inside}/".encode() not in inspect(path, f"ls -p <{child}>"):
+            raise Failure("FAIL full lost directory entry")
+        content(path, f"<{inside}>")
+
+    for directory, status in (("/d", 8), ("", 0)):
+        path = create("bad-dir" if directory else "bad-root")
+        if directory:
+            edit(path, "mkdir /d")
+        edit(path, f"write data {directory}/a")
+        edit(path, f"mkdir {directory}/child")
+        edit(path, f"write data {directory}/child/b")
+        file_ino = inode(path, f"{directory}/a")
+        child = inode(path, f"{directory}/child")
+        for _ in range(2):
+            edit(path, f"expand_dir {directory or '/'}")
+        edit(path, f"sif {directory or '/'} block[1] 9000")
+        result = run(path, "-y", status, unchanged=False)
+        clean = field(path, 1024 + 58, "H") & 1
+        if result.count("checking again after repairs") != 1 or clean != (status == 0):
+            raise Failure("FAIL " + path.name + " recheck")
+        content(path, recovered(path, file_ino))
+        content(path, recovered(path, child) + "/b")
+        if status:
+            run(path, "-y", 0)
+        verify_clean(path)
+
+    path = create("bad-group", groups=2)
+    for offset, address in ((8, 0), (0, 0xffffffff), (4, 8193), (32 + 8, 16383)):
+        original = field(path, 2048 + offset)
+        field(path, 2048 + offset, value=address)
+        run(path, "-y", 8)
+        field(path, 2048 + offset, value=original)
+
+    path = create("large-file", groups=2)
+    field(path, 1024 + 100, value=field(path, 1024 + 100) | 2)
+    run(path, "-n", 0, "Phase 5")
 
     for groups in (1, 2, 17, 33, 513):
         path = create(f"groups-{groups}", groups)
