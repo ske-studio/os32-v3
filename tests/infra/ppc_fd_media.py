@@ -48,7 +48,8 @@ def verify(config):
     if not measure(kernel, nm)["frame"]:
         raise Failure("missing embedded rescue root")
     root = FD / "root.iso"
-    for name in ("SYS/SHELL.BIN", "SBIN/INSTALL.BIN", "SBIN/CDINST.BIN", "SBIN/FSCK.BIN",
+    for name in ("SYS/SHELL.BIN", "SBIN/INSTALL.BIN", "SBIN/CDINST.BIN", "SBIN/FSCK.BIN", "SBIN/FDISK.BIN",
+                 "SYS/LICENSES/FDISK.TXT",
                  "SYS/LICENSES/UTILS.LZ4", "ETC/SYSTEM.CFG"):
         if not extract(root, name):
             raise Failure(f"missing rescue dependency {name}")

@@ -72,6 +72,10 @@ KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib diag/sndl_test.bin)
 ifneq ($(PPC_C_GUI),1)
 KB_INSTALLERS += $(KB_SH_OUT)/cmds/fsck.bin
 endif
+ifeq ($(PPC_FD_PROFILE),1)
+# Partition an HDD, or read its partition numbers, before installing.
+KB_INSTALLERS += $(KB_SH_OUT)/cmds/fdisk.bin
+endif
 endif
 KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin
 ROOT_OBJCOPY := $(KB_OBJCOPY)
