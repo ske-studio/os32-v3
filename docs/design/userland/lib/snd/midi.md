@@ -41,8 +41,8 @@ PPC 用の配布 SDK は提供しない。製品 HDD 用の収録は ppc_sndl_pr
 ## ppc_sndl_exec
 
 PowerMac の通常アプリで音 stub の依存印があれば RING3・SND と現 protocol を付ける。
-CUI_ONLY と GFX は許し、GUI 共有依存の併記、常駐 shell、compat probe、SHLIB への音依存は拒否する。
-読込み側でも PPC32 の SND に WITH_GUI がある場合、RING3 がない場合、protocol が 0 の場合を拒否する。
+CUI_ONLY と GFX は許し、GUI 共有依存の併記も許す。常駐 shell、compat probe、SHLIB への音依存は拒否する。
+読込み側でも PPC32 の SND に WITH_GUI を併記できる。RING3 がない場合、protocol が 0 の場合を拒否する。
 通常の非依存アプリでも非ゼロの protocol 不一致は拒否する。
 
 7450 の HDD 単独起動で製品 shell から音像の直接実行は拒否し、音アプリを 2 回、非依存アプリを 1 回起動する。
