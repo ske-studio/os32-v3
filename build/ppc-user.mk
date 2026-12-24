@@ -139,7 +139,7 @@ hello: $(PPC_USER_OUT)/hello.bin
 ppc-fault: $(PPC_USER_OUT)/fault.bin
 ppc-nest: $(PPC_USER_OUT)/nest.bin
 
-$(PPC_USER_OUT):
+$(PPC_USER_OUT) $(addprefix $(PPC_USER_OUT)/,cmds system diag):
 	mkdir -p $@
 
 # Assembly has no C unit stamp; emit the same generation note alongside it.
@@ -211,15 +211,15 @@ $(PPC_GUISH_IMAGE).shlib: $(PPC_GUISH_IMAGE).raw $(PPC_GUISH_IMAGE).elf $(PPC_GU
 
 $(PPC_GUIPROB).elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(PPC_GFX2)
 $(PPC_GUIPROB).elf: private PPC_USER_LINK += -Map=$(@:.elf=.map)
-$(PPC_GUIPROB).o $(addprefix $(PPC_USER_OUT)/,dispprb.o gfx2prob.o in2prob.o mousprob.o portprob.o gfxdiag.o mpegcs.o): userland/lib/rt/diag_wait.h
+$(PPC_GUIPROB).o $(addprefix $(PPC_USER_OUT)/,dispprb.o gfx2prob.o in2prob.o mousprob.o portprob.o system/gfxdiag.o mpegcs.o): userland/lib/rt/diag_wait.h
 $(PPC_GUIPROB).o: userland/ppc/guiprob.c userland/ppc/guiprob_exclusive.h build/ppc-user.mk | $(PPC_USER_OUT)
 	@mkdir -p $(@D)
 	$(CC) $(PPC_USER_FLAGS) $(if $(filter 1,$(PPC_C_GUI)),-DC_GUI_ACCEPT) -c $< -o $@
 
-$(PPC_USER_OUT)/in2_test.o: userland/diag/in2_test.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+$(PPC_USER_OUT)/diag/in2_test.o: userland/diag/in2_test.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)/diag
 	$(CC) $(PPC_USER_FLAGS) -Ilib -c $< -o $@
 
-$(PPC_USER_OUT)/in2_test.elf: $(PPC_CLIENT_DIR)/lib/utf8.o
+$(PPC_USER_OUT)/diag/in2_test.elf: $(PPC_CLIENT_DIR)/lib/utf8.o
 
 # ISO 9660 level 1 uses the eight-character guest name snd2test.
 $(PPC_USER_OUT)/snd2test.o: userland/diag/snd2_test.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
@@ -273,7 +273,7 @@ PPC_USER_APPS += \
 	$(PPC_USER_OUT)/gxlayer \
 	$(PPC_USER_OUT)/gxcur \
 	$(PPC_USER_OUT)/gxfull \
-	$(PPC_USER_OUT)/in2_test \
+	$(PPC_USER_OUT)/diag/in2_test \
 	$(PPC_USER_OUT)/snd2test \
 	$(PPC_GUIPROB) \
 	$(PPC_USER_OUT)/memstat \
@@ -283,12 +283,12 @@ PPC_USER_APPS += \
 PPC_RES_DIR := $(PPC_USER_OUT)/resident
 PPC_MSG_OBJ := $(PPC_RES_DIR)/userland/lib/msg/os32_msg.o
 ifeq ($(IMAGE),powermac)
-APP_ODIR = $(PPC_USER_OUT)
+APP_ODIR = $(PPC_USER_OUT)/$(notdir $(2))
 define APP_RULE
-$$(APP_ODIR)/$(1).o: $(2)/$(1).c $$(APP_DEP_$(1).powermac) $$(SDK_KAPI_HDR) build/ppc-user.mk build/apps.mk | $$(APP_ODIR)
+$(APP_ODIR)/$(1).o: $(2)/$(1).c $$(APP_DEP_$(1).powermac) $$(SDK_KAPI_HDR) build/ppc-user.mk build/apps.mk | $(APP_ODIR)
 	$$(CC) $$(PPC_USER_FLAGS) $$(APP_CF_$(1).powermac) -Iuserland/lib -Iuserland/lib/host -MMD -MP -c $$< -o $$@
-$$(APP_ODIR)/$(1).elf: $$(APP_IN_$(1).powermac)
-PPC_USER_APPS += $$(APP_ODIR)/$(1)
+$(APP_ODIR)/$(1).elf: $$(APP_IN_$(1).powermac)
+PPC_USER_APPS += $(APP_ODIR)/$(1)
 endef
 $(foreach n,$(APP_NAMES),$(eval $(call APP_RULE,$(n),$(APP_DIR_$(n)))))
 
@@ -306,7 +306,7 @@ $(PPC_USER_OUT)/paldac.elf $(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%
 	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(filter $(PPC_CLIENT_LIB) $(PPC_GFX2) %/libos32sndl.a,$^) $(PPC_USER_LIBS)
 
 ifeq ($(IMAGE),powermac)
-UTIL_DEST := $(PPC_USER_OUT)
+UTIL_DEST := $(PPC_USER_OUT)/cmds
 UTIL_CFLAGS = $(PPC_USER_FLAGS)
 UTIL_CRT := $(PPC_USER_CRT)
 UTIL_LINK = $(PPC_USER_LINK)
@@ -323,7 +323,7 @@ $(addsuffix .bin,$(PPC_MPEG_APPS)): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf --gfx
 
 $(PPC_USER_OUT)/paldac.bin $(addsuffix .bin,$(filter-out $(PPC_MPEG_APPS),$(PPC_USER_APPS))): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py build/app.conf
-	@$(call APP_CONF_SH,$(APP_DIR_$*)/$*); \
+	@$(call APP_CONF_SH,$(APP_DIR_$(notdir $*))/$(notdir $*)); \
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf $$_decl $(if $(filter paldac gxfull,$*),--gfx)
 
 PPC_INST_DIR := $(PPC_USER_OUT)/installer

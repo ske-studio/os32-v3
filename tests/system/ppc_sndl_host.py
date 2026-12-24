@@ -123,10 +123,10 @@ def verify(config):
     product = ppc_output(config)
     make(*PPC_MAKE, "IMAGE=" + config, *(str(product / name) for name in (
         "hdd/LOADER.ELF", "hdd/PRODUCT.ELF", "root-manifest.json",
-        "user/libos32snd.shlib", "user/sndl_test.bin")))
+        "user/libos32snd.shlib", "user/diag/sndl_test.bin")))
     with tempfile.TemporaryDirectory(dir=".") as tmp:
         directory = Path(tmp)
-        app = product / "user/sndl_test.bin"
+        app = product / "user/diag/sndl_test.bin"
         disk = sound_disk(product, directory, product / "user/libos32snd.shlib", app, app)
         devices = [*disk_drive(disk), "-nic", "none", "-usb", "-device", "usb-kbd",
                    "-device", "sungem,netdev=lan,mac=52:54:00:12:34:56",

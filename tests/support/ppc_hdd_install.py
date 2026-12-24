@@ -256,7 +256,7 @@ def installed_files(disk, product, sound, splash):
         expected = {}
         if sound:
             for name in ("/sys/lib/libos32snd.shlib", "/usr/bin/sndl_test.bin"):
-                expected[name] = product / "user" / Path(name).name
+                expected[name] = product / "user" / ("diag" if name.endswith(".bin") else "") / Path(name).name
         if splash:
             expected["/boot/splash.osri"] = splash
         for name, source in expected.items():

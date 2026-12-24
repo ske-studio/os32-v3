@@ -101,16 +101,16 @@ def verify(config):
             raise Failure(f"dictionary differs between distributions: {name}")
         expected["/db/" + name] = digest(data)
     for path in ("/sys/lib/libos32snd.shlib", "/usr/bin/sndl_test.bin", "/usr/bin/fep_meta_test.bin"):
-        expected[path] = digest((product / "user" / Path(path).name).read_bytes())
-    for name in ("gfxdiag", "lanbench", "pcm_test", "pcm_play"):
+        expected[path] = digest((product / "user" / ("diag" if path.endswith(".bin") else "") / Path(path).name).read_bytes())
+    for name in ("gfxdiag", "lanbench", "pcm_test", "pcm_play", "in2_test"):
         path = f"/bin/{name}.bin"
         if path in expected:
             raise Failure(f"unexpected product RAM root file: {path}")
-        expected[path] = digest((product / "user" / (name + ".bin")).read_bytes())
+        expected[path] = digest((product / "user" / ("system" if name == "gfxdiag" else "diag") / (name + ".bin")).read_bytes())
     make_lines = Path("build/utils-list.mk").read_text().splitlines()
     utilities = [word for line in make_lines for word in line.split(":=")[1].split() if word[0] != "$"]
     for name in utilities + ["man"]:
-        expected[f"/bin/{name}.bin"] = digest((product / "user" / (name + ".bin")).read_bytes())
+        expected[f"/bin/{name}.bin"] = digest((product / "user/cmds" / (name + ".bin")).read_bytes())
     expected["/sys/licenses/utils.lz4"] = digest(Path("build/out/licenses/utils.lz4").read_bytes())
     for dest, source in ppc_hdd_additions(product).items():
         expected[dest] = digest(source.read_bytes())

@@ -35,22 +35,22 @@ KB_GUI_BINS ?= $(KB_SH_OUT)/gshell.bin
 endif
 ifeq ($(IMAGE),powermac)
 ifneq ($(PPC_FD_PROFILE),1)
-KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
+KB_GFXDIAG_BIN := $(KB_SH_OUT)/system/gfxdiag.bin
 # The product CD opts in to all four; the C-GUI root has no room for them.
 ifneq ($(PPC_C_GUI),1)
 # The window acceptance root has no room for lz4 either.
-KB_LZ4_BIN := $(KB_SH_OUT)/lz4.bin
-KB_ROOT_BINS += $(KB_SH_OUT)/ime.bin $(KB_SH_OUT)/df.bin
-KB_DIAG_BINS := $(addprefix $(KB_SH_OUT)/,pcm_test.bin pcm_play.bin lanbench.bin)
+KB_LZ4_BIN := $(KB_SH_OUT)/system/lz4.bin
+KB_ROOT_BINS += $(KB_SH_OUT)/cmds/ime.bin $(KB_SH_OUT)/cmds/df.bin
+KB_DIAG_BINS := $(addprefix $(KB_SH_OUT)/diag/,pcm_test.bin pcm_play.bin lanbench.bin)
 ifeq ($(PPC_ROOT_DIAG),1)
 KB_ROOT_BINS += $(KB_DIAG_BINS)
 else
 KB_INSTALL_DIAG_BINS := $(KB_DIAG_BINS) $(KB_GFXDIAG_BIN)
 KB_GFXDIAG_BIN :=
 endif
-KB_INSTALL_DIAG_BINS += $(KB_SH_OUT)/in2_test.bin
-KB_ROOT_BINS += $(KB_SH_OUT)/gfxmodes.bin $(KB_SH_OUT)/osriview.bin $(KB_SH_OUT)/imgconv.bin
-KB_ROOT_BINS += $(KB_SH_OUT)/imgview.bin
+KB_INSTALL_DIAG_BINS += $(KB_SH_OUT)/diag/in2_test.bin
+KB_ROOT_BINS += $(KB_SH_OUT)/system/gfxmodes.bin $(KB_SH_OUT)/cmds/osriview.bin $(KB_SH_OUT)/cmds/imgconv.bin
+KB_ROOT_BINS += $(KB_SH_OUT)/cmds/imgview.bin
 endif
 endif
 # The window acceptance root has no room for the composer command.
@@ -67,15 +67,15 @@ KB_INSTALLERS := $(if $(filter 1,$(FEATURE_IDE)),$(addprefix $(KB_SH_OUT)/,insta
 include build/apps.mk
 ifeq ($(IMAGE),powermac)
 # Long diagnostic name goes directly to MINIMAL.PKG (ISO root is 8.3).
-KB_FEP_DIAG := $(KB_SH_OUT)/fep_meta_test.bin
-KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib sndl_test.bin)
+KB_FEP_DIAG := $(KB_SH_OUT)/diag/fep_meta_test.bin
+KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib diag/sndl_test.bin)
 include build/utils-list.mk
 ifneq ($(PPC_FD_PROFILE),1)
 # MINIMAL.PKG の収録順を維持する。先頭 5 本の後は sh・lz4 も含めて名前順。
 KB_UTIL_FIRST := $(filter $(APP_NAMES),man less grep hexdump cfg)
 KB_UTIL_REST := $(filter-out $(KB_UTIL_FIRST),$(filter $(APP_NAMES),$(APPS_cmds) lz4) sh)
-KB_UTIL_BINS := $(addprefix $(KB_SH_OUT)/,$(addsuffix .bin,$(UTIL_NAMES) \
-  $(filter-out $(basename $(notdir $(ROOT_BINS))),$(KB_UTIL_FIRST) $(sort $(KB_UTIL_REST)))))
+KB_UTIL_NAMES := $(UTIL_NAMES) $(filter-out $(basename $(notdir $(ROOT_BINS))),$(KB_UTIL_FIRST) $(sort $(KB_UTIL_REST)))
+KB_UTIL_BINS := $(foreach n,$(KB_UTIL_NAMES),$(KB_SH_OUT)/$(if $(filter sh,$(n)),,$(if $(filter lz4,$(n)),system,cmds)/)$(n).bin)
 endif
 endif
 KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin
