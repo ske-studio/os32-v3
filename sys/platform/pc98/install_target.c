@@ -120,7 +120,7 @@ static u32 stage2_crc(const u8 *data)
     return crc32_core_final(crc32_core_update(CRC32_INIT, data, INST_LOADER_MAX));
 }
 
-static int stage2_other_layout(int root, unsigned long heads, unsigned long spt, u32 total)
+static int stage2_other_layout(int root, unsigned long heads, unsigned long spt)
 {
     const u32 end = INST_LOADER_LBA + INST_LOADER_MAX / IH_SECT;
     unsigned long start, len;
@@ -129,7 +129,7 @@ static int stage2_other_layout(int root, unsigned long heads, unsigned long spt,
         if (i == root) continue;
         if (pc98pt_get(ih_lba1, i, &entry) != PC98PT_OK) return -1;
         if (pc98pt_entry_empty(&entry)) continue;
-        if (pc98pt_entry_range(&entry, heads, spt, total, &start, &len) != PC98PT_OK)
+        if (pc98pt_entry_range(&entry, heads, spt, 0, &start, &len) != PC98PT_OK)
             return -1;
         if (start < end && start + len > INST_LOADER_LBA)
             return -1;
@@ -168,7 +168,7 @@ static int stage2_fd_layout(KernelAPI *api, const IdeInfo *info)
                          info->total_sectors, &root, &start, &len) != PC98PT_OK ||
         start < INST_LOADER_LBA + INST_LOADER_MAX / IH_SECT)
         return -1;
-    return stage2_other_layout(root, hg.bios_heads, hg.bios_spt, 0);
+    return stage2_other_layout(root, hg.bios_heads, hg.bios_spt);
 }
 
 static int stage2_hdd_layout(KernelAPI *api, u32 total)
@@ -200,7 +200,7 @@ static int stage2_hdd_layout(KernelAPI *api, u32 total)
         start != base)
         return -1;
 
-    return stage2_other_layout(root, heads, spt, 0);
+    return stage2_other_layout(root, heads, spt);
 }
 
 static int stage2_target(KernelAPI *api, IdeInfo *info, int hdd)

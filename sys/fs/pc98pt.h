@@ -120,12 +120,14 @@ int  pc98pt_entry_range(const PC98PartEntry *e,
                         unsigned long disk_total,
                         unsigned long *out_start, unsigned long *out_len);
 
-/* 後ろの E2h は名前 OS32 END hhhhhh に実際の終了シリンダを記録する。
- * cyl は検証済みの H×S。bios と limit はシリンダ境界の排他端。 */
+/* ヘッド・セクタは 1 バイトの欄なので 1〜255。0 は割り算を壊す。 */
+static inline int pc98pt_geom_ok(unsigned long heads, unsigned long spt)
+{
+    return (heads >= 1 && heads <= 255 && spt >= 1 && spt <= 255) ? 1 : 0;
+}
+
+/* cyl は検証済みの H×S。 */
 unsigned long pc98pt_os32_limit(unsigned long total, unsigned long cyl);
-int pc98pt_make_ext(PC98PartEntry *e, unsigned long start, unsigned long len,
-                    unsigned long heads, unsigned long spt,
-                    unsigned long bios, unsigned long limit);
 
 /* IDENTIFY 容量と表の CHS、LBA28 で表せる末尾の次。 */
 unsigned long hdprep_disk_limit(unsigned long total, unsigned long heads, unsigned long spt);

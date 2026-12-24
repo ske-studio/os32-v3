@@ -5,6 +5,27 @@
 #include <stdio.h>
 #include <string.h>
 
+int pc98pt_make_ext(PC98PartEntry *e, unsigned long start, unsigned long len,
+                    unsigned long heads, unsigned long spt,
+                    unsigned long bios, unsigned long limit)
+{
+    if (!pc98pt_geom_ok(heads, spt)) return PC98PT_ERR_GEOM;
+    unsigned long cyl = heads * spt;
+    if (limit > 0x10000000UL) limit = 0x10000000UL;
+    if (start >= bios || start > limit || !len || len > limit - start)
+        return PC98PT_ERR_RANGE;
+    if (len % cyl) return PC98PT_ERR_ALIGN;
+    unsigned long last = (start + len) / cyl - 1;
+    if (last > 0xffffffUL) return PC98PT_ERR_CYL;
+    unsigned long visible = len > bios - start ? bios - start : len;
+    int rc = pc98pt_make(e, start, visible, heads, spt, 0x62, PC98PT_SID_OS32,
+                         visible < len ? "OS32 END " : PC98PT_NAME_OS32);
+    if (rc || visible == len) return rc;
+    for (int i = 14; i >= 9; i--, last >>= 4)
+        e->name[i] = "0123456789ABCDEF"[last & 15];
+    return PC98PT_OK;
+}
+
 static unsigned pc98pt_align(unsigned sector, unsigned cylinder)
 {
     return sector - sector % cylinder;

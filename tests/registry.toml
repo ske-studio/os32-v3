@@ -5301,7 +5301,6 @@ mutations = [
     { id = "stage2_root_overlap", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "base < end", new = "base < 17", fail = "stage2 write hdd-overlap" },
     { id = "stage2_stale", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "start != base", new = "0", fail = "stage2 write hdd-stale" },
     { id = "stage2_other", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "start < end && start + len > INST_LOADER_LBA", new = "start < end - 1 && start + len > INST_LOADER_LBA", fail = "stage2 write hdd-other" },
-    { id = "stage2_other_range", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (start < end && start + len > INST_LOADER_LBA)", new = "if (0)", fail = "stage2 write hdd-other" },
     { id = "stage2_ata", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "spt = cached.sectors;", new = "spt = hg.bios_spt;", fail = "stage2 write hdd-invalid" },
     { id = "stage2_image", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (stage2_read_file(api, image, data, INST_LOADER_MAX, STAGE2_HDD_IMAGE))", new = "if (stage2_read_file(api, image, data, INST_LOADER_MAX, STAGE2_HDD_IMAGE) && 0)", fail = "stage2 write hdd-size-8193" },
     { id = "stage2_open_size", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "kind == STAGE2_HDD_IMAGE &&", new = "0 &&", fail = "stage2 write hdd-grew" },
@@ -6196,7 +6195,7 @@ expect = "偽の KAPI で編集し tools/pc98pt.py・tools/apm_dump.py で境界
 limits = "ファイル上の PC-98 表と APM。実機の BIOS と端末入力は対象外"
 gates = ["push", "main"]
 mutations = [
-    { id = "fdisk_visible_end", config = "pc98", when = "after_build", replace = "sys/fs/pc98pt.c", old = "len > bios - start ? bios - start : len", new = "len", fail = "FAIL visible end" },
+    { id = "fdisk_visible_end", config = "pc98", when = "after_build", replace = "sys/fs/pc98pt_edit.c", old = "len > bios - start ? bios - start : len", new = "len", fail = "FAIL visible end" },
     { id = "fdisk_hidden_gap", config = "pc98", when = "after_build", replace = "sys/fs/pc98pt_edit.c", old = "if (first >= t->bios)", new = "if (0)", fail = "FAIL hidden gap" },
     { id = "fdisk_drop_raw", config = "powermac", when = "after_build", replace = "userland/cmds/fdisk/pdisk_media.c", old = "memcpy(buf, raw[i], 512);", new = "(void)0;", fail = "FAIL preserved APM bytes" },
     { id = "fdisk_skip_mount", config = "pc98", when = "after_build", replace = "userland/cmds/fdisk/fdisk.c", old = "if (commit_check()) return 1;", new = "if (0) return 1;", fail = "FAIL mounted partition" },

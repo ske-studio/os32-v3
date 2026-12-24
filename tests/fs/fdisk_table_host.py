@@ -114,6 +114,11 @@ def verify(config):
                 tail[16:] != b"OS32 END 041040 " or
                 pc98pt.entry_range(tail, 16, 63) != (start, size)):
             raise Failure("LBA28 end")
+        smaller = pc98pt.make_os32(2016, 65 * 1008, 16, 63)
+        for image in (large, front[:576] + pc98pt.make_ext(start, 1008, 16, 63, 512) + front[608:]):
+            rebuilt = run(image, "d\n1\nn\n\n\n32\nw\nyes\n", 0, LARGE="1")
+            if rebuilt != image[:512] + smaller + image[544:]:
+                raise Failure("recreate boot before FAT and second OS32")
         previous = 0
         for off in (512, 544, 576):
             mid, sid, reserved, ss, sh, sc, es, eh, ec = struct.unpack_from(

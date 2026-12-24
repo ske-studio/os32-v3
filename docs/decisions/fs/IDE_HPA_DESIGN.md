@@ -25,14 +25,14 @@
 
 手本 [確]: FreeBSD `camcontrol.c` ata_read_native_max()・atahpa_set_max() (非データ、features 0、lba = 総数 − 1、count = persist)、`ata-disk.c` ad_set_geometry() (総数 ≥ native なら何もしない。count = 1 の不揮発はここでは採らない)。NetBSD・OpenBSD の wd.c は外さない。GPL は写していない。
 
-## 2 命令の列 — 1 関数 `static int ide_set_max(int drive, u32 last_lba)` (sys/dev/ata/ide_hpa.inc、ide.c が取り込む)
+## 2 命令の列 — 1 関数 `static int ide_set_max(int drive)` (sys/dev/ata/ide_hpa.inc、ide.c が取り込む)
 
-`last_lba` = `IDE_HPA_NATIVE` (0xFFFFFFFF) は「外す」、それ以外は「その LBA に置く」(§6 の hook 用。今回の呼び手は外すだけ)。Device Control (HOB・nIEN) には触らない。
+容量制限を外す。Device Control (HOB・nIEN) には触らない。
 
 | 順 | する事 | 待ち・誤り |
 |---|---|---|
 | 1 | `ide_select_drive` → `ide_wait_bsy(IDE_IO_TIMEOUT_MS)` → Device に `IDE_DRVHEAD_BASE \| IDE_DRVHEAD_LBA \| スレーブ` を書く → F8h → `ide_pio_settle` → `ide_pio_finish(IDE_IO_TIMEOUT_MS)` | 失敗 (ERR・期限) → 何もせず戻る (HPA 非対応と同じ扱い) |
-| 2 | LBA Low・Mid・High と Device の下 4 bit を読み R とする。狙い T = `last_lba` が NATIVE なら min(R, 0FFFFFFEh)、でなければ `last_lba` | — |
+| 2 | LBA Low・Mid・High と Device の下 4 bit を読み R とする。狙い T = min(R, 0FFFFFFEh) | — |
 | 3 | **外す時、今の総数 (drive_geom.total) ≥ T + 1 なら戻る** (F9h も 37h も出さない) | §4 (a) |
 | 4 | Features 0、Count 0、LBA 3 本、Device (上と同じ + T の bit 27:24) → F9h → settle → finish。**手順 1 との間に I/O を 1 つも挟まない** (kprintf・表の読み・`ide_multiple_prepare` も) | OK → 6 へ |
 | 5 | F9h が**完了して ERR、Error レジスタの ABRT (bit 2) が 1、BSY も DRQ も 0** の時だけ: Device → 27h → finish (戻りの値は読まない) → Features・Count・LBA 3 本を「上位、下位」の順に 2 回ずつ書く (Low: T の bit 31:24 → 7:0、Mid: 0 → 15:8、High: 0 → 23:16、Features と Count は 0 → 0) → Device (LBA ビットだけ、番地の bit は 0) → 37h → finish | 期限・ABRT 以外の ERR・27h の失敗では切り替えない。37h の失敗 → 「断られた」 |
@@ -49,7 +49,7 @@
 
 | ファイル | 中身 | 行 |
 |---|---|---|
-| `sys/dev/ata/ide_hpa.inc` (新)、`ide.c` | `ide_set_max`、`ide_hpa_lift(drive)` (検査 → `ide_set_max(drive, IDE_HPA_NATIVE)` → 起動の記録の 1 行、戻り 1 = 外した)、取り込み。機種の定数 `PLATFORM_IDE_HPA_LIFT` は `ide_hpa_lift` の中で見る (ide.c は ide_bus.h を取り込み済み) | +62 |
+| `sys/dev/ata/ide_hpa.inc` (新)、`ide.c` | `ide_set_max`、`ide_hpa_lift(drive)` (検査 → `ide_set_max(drive)` → 起動の記録の 1 行、戻り 1 = 外した)、取り込み。機種の定数 `PLATFORM_IDE_HPA_LIFT` は `ide_hpa_lift` の中で見る (ide.c は ide_bus.h を取り込み済み) | +62 |
 | `sys/dev/ata/ide.h` | F8h・F9h・27h・37h、ABRT、語 82 の番号と bit、`IdeGeom.w82`、宣言 | +12 |
 | `sys/dev/ata/ide_device.c` | 上の 1 文と `hpa_boot_done` | +7 |
 | `sys/platform/pc98/platform_ide_bus.h`・`sys/platform/powermac/platform_ide_bus.h`、検査の偽バス 2 つ | `#define PLATFORM_IDE_HPA_LIFT 1` / `0` | +4 |
@@ -77,7 +77,7 @@
 | man ide.1・fdisk.1 | 「HDD の中の容量制限は起動のたびに外れ、電源を切ると戻る。起動用と FAT の区画は BIOS の範囲まで」 |
 
 - `ide 0` には行を足さない (総数と起動の記録で分かる。利用者から見える文は両機種で同じ)。外せなかった起動では、後ろの区画は使えず `d` も断られる (man に 1 行)。
-- lsblk・fdisk・df は総数が増えるだけで文は変えない (fdisk は確定設計 §4 の例 `BIOS sees …; the table reaches …`・`(free, beyond BIOS)` のまま)。HPA の無い HDD は何も出ない。
+- lsblk・df は総数の増加を反映する。fdisk は [大区画の設計 §4](PC98_LARGE_PART_DESIGN.md) に従い、追加の OS32 専用の空きを `(free, additional OS32 only)` と表示し、BIOS の範囲外から始まる空きは一覧から省いて理由を示す。
 - 外せない時: 総数は前のまま、根は BIOS の範囲の中なので今までどおり起動する。
 - **クリーンインストールの順**: FD 起動 → fdisk で起動用・FAT・後ろの OS32 を作成 → 表を残して導入 → HDD から起動 → 後ろを 4 KiB で format → `mount --usr`。
 

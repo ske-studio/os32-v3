@@ -88,10 +88,14 @@ int platform_fdisk_open(KernelAPI *api, int requested, FdiskTable *t)
 
 int platform_fdisk_add(FdiskTable *t, unsigned start, unsigned length, int fat)
 {
+    /* The loader takes the first OS32 entry in table order. */
     int i = t->boot + 1;
+    if (!fat && t->boot >= 0 && start < parts[t->boot].start)
+        i = 0;
     while (i < t->count && parts[i].type) i++;
     if (i == t->count || t->readonly) return -1;
-    unsigned end = fat || t->boot < 0 ? t->split : t->limit;
+    int secondary = !fat && t->boot >= 0 && i > t->boot;
+    unsigned end = secondary ? t->limit : t->split;
     if (start >= t->bios || start > end || length > end - start)
         return FDISK_ERR_LIMIT;
     unsigned mid = PC98PT_MID_BOOTABLE;
@@ -102,7 +106,7 @@ int platform_fdisk_add(FdiskTable *t, unsigned start, unsigned length, int fat)
         sid = length <= 4193280 ? 0xa1 : 0xe1;
     }
     PC98PartEntry e;
-    if (!fat && t->boot >= 0) {
+    if (secondary) {
         if (pc98pt_make_ext(&e, start, length, t->heads, t->spt, t->bios, t->limit))
             return -1;
     } else if (pc98pt_make(&e, start, length, t->heads, t->spt, mid, sid,
@@ -112,7 +116,7 @@ int platform_fdisk_add(FdiskTable *t, unsigned start, unsigned length, int fat)
     PC98PartEntry old;
     unsigned long first, len;
     pc98pt_get(saved, i, &old);
-    int legacy_mid = !fat && t->boot >= 0 && !old.bootable;
+    int legacy_mid = secondary && !old.bootable;
     if ((old.bootable == e.bootable || legacy_mid) && old.sys_id == sid &&
         !pc98pt_entry_range(&old, t->heads, t->spt, 0, &first, &len) &&
         first == start && len == length)
