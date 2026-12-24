@@ -1,4 +1,5 @@
 """Exercise both newlib builds against sparse ext2 files under qemu."""
+import errno
 import hashlib
 import os
 from pathlib import Path
@@ -13,8 +14,32 @@ from tests.support.media import Failure, main
 
 
 def digest(path):
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").digest()
+    # Read-ahead can change SEEK_HOLE boundaries. Hash nonzero pages with
+    # their offsets so allocated zero pages and holes compare equally.
+    size = path.stat().st_size
+    with path.open("rb", buffering=0) as f:
+        if size < 1 << 30:
+            return hashlib.file_digest(f, "sha256").digest()
+        result = hashlib.sha256(struct.pack("<Q", size))
+        end = 0
+        while end < size:
+            try:
+                start = f.seek(end, os.SEEK_DATA)
+            except OSError as exc:
+                if exc.errno == errno.ENXIO:
+                    break
+                if exc.errno == errno.EINVAL:
+                    f.seek(0)
+                    return hashlib.file_digest(f, "sha256").digest()
+                raise
+            offset = start & ~4095
+            f.seek(offset)
+            page = f.read(4096)
+            if page.strip(b"\0"):
+                result.update(struct.pack("<Q", offset))
+                result.update(page)
+            end = offset + len(page)
+        return result.digest()
 
 
 def field(path, offset, fmt="I", value=None):
@@ -360,6 +385,14 @@ def exercise(command):
 
     path = create("large-file", groups=2)
     field(path, 1024 + 100, value=field(path, 1024 + 100) | 2)
+    run(path, "-n", 0, "Phase 5")
+
+    # A single allocated block at the end of a sparse 10 GiB file.
+    batch_edit(path, ["write /dev/null /wide", "bmap -a /wide 10485759",
+                      "sif /wide size 10737418240"])
+    if b"(TIND)" not in inspect(path, "stat /wide"):
+        raise Failure("FAIL missing triple indirect block")
+    verify_clean(path)
     run(path, "-n", 0, "Phase 5")
 
     for groups in (1, 2, 17, 33, 513):

@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import main
 
 
-def run_disk(fixture):
+def run_disk(fixture, *, extra_sources=(), include_file=False):
     cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
     exe = Path(os.environ["OS32_VERIFY_OUT"]) / "free-run"
     includes = (".", "sys/include", "sys/arch/x86", "sys/fs", "sys/fs/ext2",
@@ -20,7 +20,8 @@ def run_disk(fixture):
                     "-D__cdecl=", "-nostdlib", *["-I" + path for path in includes],
                     f"tests/support/fixtures/ext2_free_run/{fixture}",
                     "tests/support/fixtures/input_policy/entry.S",
-                    *[f"sys/fs/ext2/ext2_{unit}.c" for unit in ext2],
+                    *[f"sys/fs/ext2/ext2_{unit}.c" for unit in ext2 if not (include_file and unit == "file")],
+                    *extra_sources,
                     "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/platform/pc98/hd_drive.c",
                     "sys/fs/pc98pt.c", "sys/hal/block/dev.c", "sys/platform/pc98/boot_names.c",
                     "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/kern/mm/kmalloc.c",

@@ -29,11 +29,35 @@
  * 載せたまま内側の表の読み取りが落ちた瞬間) に呼ばれるので、共有バッファを
  * 潰すと呼び手が走査中の表が化ける (gotcha §4-24 と同じ壊れ方)。 */
 
+static int ext2_super_set_flag(Ext2Ctx *ctx, int large)
+{
+    u32 sector = ctx->base_lba + EXT2_SUPER_LBA;
+    u8 *buf = ctx->error_sector;
+    if (dev_blk_read_lba(ctx->dev, sector, 1, buf) != 0) return EXT2_ERR_IO;
+    if (large) {
+        u8 *field = buf + EXT2_SB_FEATURE_RO_COMPAT_OFF;
+        le32_wr(field, le32_rd(field) | EXT2_FEATURE_RO_COMPAT_LARGE_FILE);
+    } else {
+        u8 *field = buf + EXT2_SB_STATE_OFF;
+        if (le16_rd(field) & EXT2_ERROR_FS) return EXT2_OK;
+        le16_wr(field, le16_rd(field) | EXT2_ERROR_FS);
+    }
+    return dev_blk_write_lba(ctx->dev, sector, 1, buf) ? EXT2_ERR_IO : EXT2_OK;
+}
+
+int ext2_mark_large_file(Ext2Ctx *ctx)
+{
+    if (ctx->sb_info.large_file) return EXT2_OK;
+    if (ext2_super_set_flag(ctx, 1)) {
+        ext2_fs_error(ctx);
+        return EXT2_ERR_IO;
+    }
+    ctx->sb_info.large_file = 1;
+    return EXT2_OK;
+}
+
 void ext2_fs_error(Ext2Ctx *ctx)
 {
-    u32 sector;
-    u16 state;
-
     ext2_read_cache_reset();
     if (!ctx) return;
     if (ctx->fs_error) return;          /* 2 回目以降は何もしない */
@@ -49,12 +73,7 @@ void ext2_fs_error(Ext2Ctx *ctx)
      * **そのセクタだけ**を読み直して 1 フィールドだけ変えて書く。空き数などの
      * メモリ上の値は書かない (操作の途中で、ビットマップと合っている保証が無い)。
      * 失敗しても何もしない — メモリ上のエラー状態は立っている。 */
-    sector = ctx->base_lba + EXT2_SUPER_LBA;
-    if (dev_blk_read_lba(ctx->dev, sector, 1, ctx->error_sector) != 0) return;
-    state = le16_rd(&ctx->error_sector[EXT2_SB_STATE_OFF]);
-    if (state & EXT2_ERROR_FS) return;  /* 既に立っている */
-    le16_wr(&ctx->error_sector[EXT2_SB_STATE_OFF], (u16)(state | EXT2_ERROR_FS));
-    (void)dev_blk_write_lba(ctx->dev, sector, 1, ctx->error_sector);
+    (void)ext2_super_set_flag(ctx, 0);
 }
 
 int ext2_check_writable(Ext2Ctx *ctx)
@@ -269,6 +288,8 @@ int ext2_mount(Ext2Ctx *ctx, int ide_drive)
     ret = ext2_mount_supported(ctx->block_buf);
     if (ret != EXT2_OK) return ret;
 
+    ctx->sb_info.large_file = !!(le32_rd(ctx->block_buf + EXT2_SB_FEATURE_RO_COMPAT_OFF) &
+                                 EXT2_FEATURE_RO_COMPAT_LARGE_FILE);
     ctx->sb_info.total_inodes     = le32_rd(&ctx->block_buf[EXT2_SB_INODES_COUNT_OFF]);
     ctx->sb_info.total_blocks     = le32_rd(&ctx->block_buf[EXT2_SB_BLOCKS_COUNT_OFF]);
     ctx->sb_info.free_blocks_count = le32_rd(&ctx->block_buf[EXT2_SB_FREE_BLOCKS_COUNT_OFF]);

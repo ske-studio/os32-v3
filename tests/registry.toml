@@ -6251,6 +6251,23 @@ mutations = [
 ]
 
 [[check]]
+id = "ext2_bigfile"
+spec = { path = "docs/decisions/fs/EXT2_FEATURES_DESIGN.md", section = "1 媒体の判定" }
+subsystem = "fs"
+level = "L2"
+sources = ["sdk/include/os32", "sys/dev/ata/ide.h", "sys/fs/ext2", "sys/fs/fd_redirect.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_stdin.inc", "sys/fs/vfs_stdin.h", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/hal/input/input_service.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/console.h", "sys/include/endian_le.h", "sys/include/exec_caller_contract.h", "sys/include/ext2_medium_contract.h", "sys/include/ide_contract.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/kbd.h", "sys/include/kprintf.h", "sys/include/loop_contract.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_hd_drive.h", "sys/include/redir_access.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/kern/exec/exec.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/platform/pc98/boot_names.c", "sys/platform/pc98/boot_names.h", "sys/platform/pc98/hd_drive.c", "sys/platform/pc98/platform_console.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/storage/ext2_medium_ide.c", "tests/support/fixtures/ext2_free_run/disk.h", "tests/fs/ext2_free_run.py", "tests/support/fixtures/ext2_free_run/bigfile.c", "lib/le_internal.h", "sys/dev/block/loop_dev_block_io.inc", "sys/dev/block/loop_dev_format.inc", "sys/dev/block/loop_dev_chs_io.inc", "sys/dev/block/loop_dev.c", "sys/dev/block/loop_dev.h", "sys/dev/block/ext2_medium_loop.c", "tests/support/fixtures/fail.h", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "三重間接の境界をまたぐ書き込みと穴、10 GiB の大きさと印を確認し、削除・作成破棄・予約失敗で空きが戻り loop の切り詰めで上位も消える"
+limits = "模型円盤に境界だけを書く。実機と密な大容量転送は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "bigfile_leak_root", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_inode.c", old = "if (ext2_release_free(ctx, &run, root, stop_on_error) != 0)", new = "if (0)", fail = "FAIL free count after rm" },
+    { id = "bigfile_keep_high", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_inode.c", old = "ext2_isize_set(inode, 0);", new = "inode->size = 0;", fail = "FAIL size after truncate" },
+]
+
+[[check]]
 id = "ext2_mount_features"
 spec = { path = "docs/decisions/fs/EXT2_FEATURES_DESIGN.md", section = "4 媒体と検査" }
 subsystem = "fs"

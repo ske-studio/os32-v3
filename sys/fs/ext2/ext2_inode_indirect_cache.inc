@@ -1,4 +1,3 @@
-/* Upper double-indirect table and single/lower table have separate slots. */
 typedef struct {
     Ext2Ctx *ctx;
     u32 block;
@@ -6,18 +5,17 @@ typedef struct {
     u8 data[EXT2_BLOCK_SIZE];
 } Ext2IndirectCache;
 
-static Ext2IndirectCache ext2_indirect_upper, ext2_indirect_lower;
+static Ext2IndirectCache ext2_indirect[3];
 
 static void ext2_indirect_cache_reset(void)
 {
-    ext2_indirect_upper.valid = 0;
-    ext2_indirect_lower.valid = 0;
+    for (int i = 0; i < 3; i++) ext2_indirect[i].valid = 0;
 }
 
 static int ext2_indirect_cache_read(Ext2Ctx *ctx, u32 block, u32 index,
-                                   int upper, u32 *value)
+                                   int level, u32 *value)
 {
-    Ext2IndirectCache *slot = upper ? &ext2_indirect_upper : &ext2_indirect_lower;
+    Ext2IndirectCache *slot = &ext2_indirect[level];
     if (ctx->private_write) {
         if (ext2_read_block(ctx, block, ctx->data_buf) != 0) return EXT2_ERR_IO;
         *value = le32_rd(ctx->data_buf + index * EXT2_BLOCK_PTR_SIZE);

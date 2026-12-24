@@ -1583,3 +1583,4 @@ OWN_FILE += tests/fs/ext2_commit.py|開発・検査用実装|-
 OWN_FILE += tests/system/exec_heap.py|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/exec_heap.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/ext2_free_run/commit.c|開発・検査用実装|-
+OWN_FILE += tests/support/fixtures/ext2_free_run/bigfile.c|開発・検査用実装|-

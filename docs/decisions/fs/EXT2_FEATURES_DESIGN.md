@@ -15,7 +15,7 @@ sys/fs/ext2/ext2_super.c の ext2_mount は魔法の数を確かめた直後に 
 | rev が 1 以外、INCOMPAT が FILETYPE (0x2) と完全一致しない、または RO_COMPAT に 0x3 以外のビットがある | 拒否。rev 0、filetype 無し、recover、meta_bg、extents、64bit、flex_bg、huge_file、gdt_csum、dir_nlink、extra_isize、metadata_csum など |
 | グループが 16,384 を超える | 拒否。LBA28 の上限は 128 GiB |
 | inode 128 / 256 B | 許可。sys/fs/ext2/ext2_inode.c の ext2_read_inode は SB の歩幅を使い、書き戻しは先頭 128 B だけを更新する。256 B では再利用時に以前の作成時刻などが残る |
-| RO_COMPAT sparse_super (1)、large_file (2) | 許可。主 SB/GDT のみ更新。サイズは下位 32 ビットのみ。三重間接の手前 (約 64 MiB) まで読み、削除時に三重間接分が漏れる。2 GiB 以上の穴あきファイルは対象外 |
+| RO_COMPAT sparse_super (1)、large_file (2) | 許可。主 SB/GDT のみ更新。通常ファイルは三重間接まで (1 KiB × 16,843,020 ブロック)。穴は 0 として読み、削除・切り詰めで表も返す。2 GiB 以上の inode の書き込み前に主 SB の large_file を立て、以後残す。fsck は控えとのこの差を許す。復旧用 FD も三重間接対応版を使う |
 | COMPAT | 判定しない。再生不要の has_journal、resize_inode の予約ブロックは使用中。ext_attr と dir_index は §2 の扱い |
 
 sys/fs/ext2/ext2_file.c の ext2_unlink と rmdir は dirent の型を使う。型の無い媒体では rm がディレクトリ名を消せてしまい、追加時に型を書くと名前長の上位バイトを壊す。2026-04-13 より前の OS32 が作った印の無い HDD も拒否し、移行ツールは作らない。

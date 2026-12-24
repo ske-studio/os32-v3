@@ -105,6 +105,7 @@ static int ext2_to_vfs_err(int rc)
     case EXT2_ERR_MAGIC:    return VFS_ERR_IO;
     case EXT2_ERR_NOTFOUND: return VFS_ERR_NOTFOUND;
     case EXT2_ERR_NOMOUNT:  return VFS_ERR_NOMOUNT;
+    case EXT2_ERR_FBIG:     return OS32_ERR_OVERFLOW;
     case EXT2_ERR_NOSPC:    return VFS_ERR_NOSPC;
     case EXT2_ERR_EXIST:    return VFS_ERR_EXIST;
     case EXT2_ERR_NOTDIR:   return VFS_ERR_NOTDIR;
@@ -424,8 +425,7 @@ static int ext2_vfs_size_ino(void *ctx, u32 ino, u64 *size, u32 *blocks512)
 static void ext2_vfs_limit(void *ctx, u64 *max)
 {
     (void)ctx;
-    *max = (EXT2_NDIR_BLOCKS + EXT2_ADDR_PER_BLOCK +
-            EXT2_ADDR_PER_BLOCK * EXT2_ADDR_PER_BLOCK) * EXT2_BLOCK_SIZE;
+    *max = EXT2_FILE_LIMIT;
 }
 
 static const VfsInoOps ext2_ino_ops = {
