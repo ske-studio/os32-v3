@@ -16,6 +16,7 @@ LICENSE_FILES = {
     "/sys/licenses/newlib.lz4": Path("build/out/licenses/newlib.lz4"),
     "/sys/licenses/corejson.txt": Path("lib/corejson/LICENSE"),
     "/sys/licenses/microtar.txt": Path("lib/microtar/LICENSE"),
+    "/sys/licenses/fdisk.txt": Path("LICENSES/fdisk.txt"),
 }
 
 
@@ -104,7 +105,10 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
                       '/etc/settings.tsv', '/etc/settings.db'), data_files, strict=True))
     files.extend((dest, source) for dest, source in LICENSE_FILES.items() if dest not in actual)
     for path in utilities:
-        dest = '/sys/licenses/' if path.suffix == '.lz4' else '/bin/'
+        if path.name == 'fdisk.bin':
+            dest = '/sbin/'
+        else:
+            dest = '/sys/licenses/' if path.suffix == '.lz4' else '/bin/'
         if dest + path.name not in actual:
             files.append((dest + path.name, path))
     manuals = [('/usr/man/' + page.name, page)

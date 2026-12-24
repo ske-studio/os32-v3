@@ -79,14 +79,14 @@ static void ext2_to_vfs_cb(const Ext2DirEntry *e, void *ctx)
     for (i = 0; i < e->name_len && i < VFS_MAX_PATH - 1; i++) ve.name[i] = e->name[i];
     ve.name[i] = '\0';
 
-    ve.type = (e->file_type == EXT2_FT_DIR) ? VFS_TYPE_DIR : VFS_TYPE_FILE;
-
     /* ext2ディレクトリエントリにはサイズ情報がないためinodeから取得 */
-    ve.size = 0;
+    u64 size = 0;
     if (e->file_type != EXT2_FT_DIR &&
         vfs_dir_needs_metadata(lc->user_cb, lc->user_ctx)) {
-        ext2_get_size_ino(lc->ec, e->inode, &ve.size);
+        ext2_get_size_ino(lc->ec, e->inode, &size);
     }
+    vfs_dirent_set(&ve, ve.name, size,
+                   e->file_type == EXT2_FT_DIR ? VFS_TYPE_DIR : VFS_TYPE_FILE);
 
     if (lc->stop && lc->stop()) return;
     lc->user_cb(&ve, lc->user_ctx);
@@ -105,6 +105,7 @@ static int ext2_to_vfs_err(int rc)
     case EXT2_ERR_MAGIC:    return VFS_ERR_IO;
     case EXT2_ERR_NOTFOUND: return VFS_ERR_NOTFOUND;
     case EXT2_ERR_NOMOUNT:  return VFS_ERR_NOMOUNT;
+    case EXT2_ERR_FBIG:     return OS32_ERR_OVERFLOW;
     case EXT2_ERR_NOSPC:    return VFS_ERR_NOSPC;
     case EXT2_ERR_EXIST:    return VFS_ERR_EXIST;
     case EXT2_ERR_NOTDIR:   return VFS_ERR_NOTDIR;
@@ -281,7 +282,7 @@ static int ext2_vfs_write_stream(void *ctx, const char *path, const void *data, 
     return ext2_to_vfs_err(ext2_write_stream(ec, ino, data, size, offset));
 }
 
-static int ext2_vfs_get_size(void *ctx, const char *path, u32 *size)
+static int ext2_vfs_get_size(void *ctx, const char *path, u64 *size)
 {
     Ext2Ctx *ec = (Ext2Ctx *)ctx;
     u32 ino;
@@ -292,24 +293,25 @@ static int ext2_vfs_get_size(void *ctx, const char *path, u32 *size)
 }
 
 /* stat とFD の fstat (inode) で同じ値を返すための 1 か所 */
-static void ext2_fill_stat(u32 ino, const Ext2Inode *inode, OS32_Stat *buf)
+static void ext2_fill_stat(u32 ino, const Ext2Inode *inode, VfsStat *buf)
 {
-    kmemset(buf, 0, sizeof(OS32_Stat));
+    kmemset(buf, 0, sizeof(VfsStat));
 
     buf->st_dev = 0;
     buf->st_ino = ino;
-    /* ext2とOS32_StatのフラグはPOSIX互換のため直接代入可能 */
+    /* ext2とVfsStatのフラグはPOSIX互換のため直接代入可能 */
     buf->st_mode = inode->mode;
     buf->st_nlink = inode->links_count;
     buf->st_uid = inode->uid;
     buf->st_gid = inode->gid;
-    buf->st_size = inode->size;
+    buf->st_size = ext2_isize(inode);
+    buf->st_blocks = inode->blocks;
     buf->st_atime = inode->atime;
     buf->st_mtime = inode->mtime;
     buf->st_ctime = inode->ctime;
 }
 
-static int ext2_vfs_stat(void *ctx, const char *path, OS32_Stat *buf)
+static int ext2_vfs_stat(void *ctx, const char *path, VfsStat *buf)
 {
     Ext2Ctx *ec = (Ext2Ctx *)ctx;
     u32 ino;
@@ -385,17 +387,17 @@ static int ext2_vfs_lookup_ino(void *ctx, const char *path, u32 *ino)
     return ext2_resolve_path(ec, path, ino);
 }
 
-static int ext2_vfs_read_ino(void *ctx, u32 ino, void *buf, u32 size, u32 offset)
+static int ext2_vfs_read_ino(void *ctx, u32 ino, void *buf, u32 size, u64 offset)
 {
     return ext2_to_vfs_err(ext2_read_stream((Ext2Ctx *)ctx, ino, buf, size, offset));
 }
 
-static int ext2_vfs_write_ino(void *ctx, u32 ino, const void *buf, u32 size, u32 offset)
+static int ext2_vfs_write_ino(void *ctx, u32 ino, const void *buf, u32 size, u64 offset)
 {
     return ext2_to_vfs_err(ext2_write_stream((Ext2Ctx *)ctx, ino, buf, size, offset));
 }
 
-static int ext2_vfs_stat_ino(void *ctx, u32 ino, OS32_Stat *buf)
+static int ext2_vfs_stat_ino(void *ctx, u32 ino, VfsStat *buf)
 {
     Ext2Inode inode;
     if (!buf) return VFS_ERR_INVAL;
@@ -410,9 +412,25 @@ static int ext2_vfs_truncate_ino(void *ctx, u32 ino)
     return ext2_to_vfs_err(ext2_write((Ext2Ctx *)ctx, ino, "", 0));
 }
 
+static int ext2_vfs_size_ino(void *ctx, u32 ino, u64 *size, u32 *blocks512)
+{
+    VfsStat st;
+    int rc = ext2_vfs_stat_ino(ctx, ino, &st);
+    if (rc) return rc;
+    *size = st.st_size;
+    *blocks512 = st.st_blocks;
+    return VFS_OK;
+}
+
+static void ext2_vfs_limit(void *ctx, u64 *max)
+{
+    (void)ctx;
+    *max = EXT2_FILE_LIMIT;
+}
+
 static const VfsInoOps ext2_ino_ops = {
     ext2_vfs_lookup_ino, ext2_vfs_read_ino, ext2_vfs_write_ino,
-    ext2_vfs_stat_ino, ext2_vfs_truncate_ino
+    ext2_vfs_stat_ino, ext2_vfs_truncate_ino, ext2_vfs_size_ino, ext2_vfs_limit
 };
 
 /* ---- マウント/アンマウント (kmalloc/kfree) ---- */
@@ -482,7 +500,7 @@ static u32 ext2_vfs_block_size(void *ctx) {
  * SQLite DELETE journals use zero; equal-size requests need no change. */
 static int ext2_sqlite_resize(void *ctx, u32 ino, u32 size)
 {
-    OS32_Stat st;
+    VfsStat st;
     int rc = ext2_vfs_stat_ino(ctx, ino, &st);
     if (rc != VFS_OK) return rc;
     if (size == st.st_size) return VFS_OK;

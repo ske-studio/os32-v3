@@ -217,7 +217,8 @@ extern int	lfmode;		/* lost & found directory creation mode */
 extern daddr_t	n_blks;		/* number of blocks in use */
 extern daddr_t	n_files;	/* number of files in use */
 
-#define	clearinode(dp)	(*(dp) = zino)
+/* The structure is larger than a 128-byte on-disk inode. */
+#define	clearinode(dp)	memset((dp), 0, EXT2_DINODE_SIZE(&sblock))
 extern struct	ext2fs_dinode zino;
 
 #define	setbmap(blkno)	setbit(blockmap, blkno)

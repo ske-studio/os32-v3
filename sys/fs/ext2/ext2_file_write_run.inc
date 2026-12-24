@@ -1,11 +1,11 @@
 /* Reserve just this window before issuing data, so new allocations can join
  * existing blocks in a run. No data copy is retained beside the caller's buf. */
 static int ext2_write_run_window(Ext2Ctx *ctx, const u8 *src, u32 size,
-                                  u32 offset, u32 *completed)
+                                  u64 offset, u32 *completed)
 {
     Ext2WriteWork *w = ext2_write_workspace(ctx);
-    u32 planned = 0, logical = offset / EXT2_BLOCK_SIZE;
-    u32 edge = offset % EXT2_BLOCK_SIZE;
+    u32 planned = 0, logical = (u32)(offset >> 10);
+    u32 edge = (u32)offset & (EXT2_BLOCK_SIZE - 1);
     int ret = EXT2_OK;
     *completed = 0;
     w->scan_group = ctx->first_free_group;
@@ -20,7 +20,7 @@ static int ext2_write_run_window(Ext2Ctx *ctx, const u8 *src, u32 size,
     }
     /* A metadata read failure forbids all subsequent writes, including data. */
     if (ctx->fs_error) return EXT2_ERR_IO;
-    edge = offset % EXT2_BLOCK_SIZE;
+    edge = (u32)offset & (EXT2_BLOCK_SIZE - 1);
     while (*completed < planned) {
         Ext2WriteRecord *r = &w->record[w->data_done];
         const u8 *data = src + *completed;
@@ -45,10 +45,9 @@ static int ext2_write_run_window(Ext2Ctx *ctx, const u8 *src, u32 size,
         ext2_write_data_done(ctx, blocks);
         *completed += bytes;
         edge = 0;
-        if (offset + *completed > w->inode.current.size)
-            w->inode.current.size = offset + *completed;
+        if (offset + *completed > ext2_isize(&w->inode.current))
+            ext2_isize_set(&w->inode.current, offset + *completed);
         w->inode.dirty = 1;
     }
-    if (ret == EXT2_WRITE_AGAIN) return *completed ? EXT2_OK : EXT2_ERR_NOSPC;
     return ret;
 }

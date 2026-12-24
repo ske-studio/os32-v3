@@ -34,7 +34,7 @@ void vfs_fd_stale_mount(void *ctx) { __builtin_trap(); }
 int __wrap_ring3_call_from_user(void) { return 0; }
 void __wrap_ring3_fault_kill(void) { __builtin_trap(); }
 
-int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u32 *size)
+int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u64 *size)
 {
     /* Arrives inside enumeration, immediately before the resident callback. */
     if (cancel_listing) interrupt_listing();
@@ -82,7 +82,7 @@ int dev_blk_read_lba(Device *dev, u32 lba, int count, void *buf)
     return 0;
 }
 
-static int alias_stat(void *ctx, const char *path, OS32_Stat *st)
+static int alias_stat(void *ctx, const char *path, VfsStat *st)
 {
     kmemset(st, 0, sizeof(*st));
     st->st_mode = OS_S_IFREG;

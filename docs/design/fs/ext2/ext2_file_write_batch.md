@@ -10,7 +10,11 @@ begin/finish/abortでD6保持を破棄する。D1 resetはD6を変更しない�
 
 reserveは最大64件を昇順で記録し、data_done(n)は要求全体の成功後だけ進める。
 data発行は[write_run](ext2_file_write_run.md)が担当し、全1KiBは呼出元buf、端数だけg_datを使う。
-新規端数は0埋め、既存端数はdata RMW。窓境界でもclean表/bitmap/rawを保持する。
+新規端数は0埋め、既存端数はdata RMW。stream は窓末で未完了予約と空の新規表を取り消し、
+記録を消して窓開始値を更新する。表・bitmap・inode は write の最後にまとめて確定する。
+枠不足 (AGAIN) では前回の確定以降に進んだ分を確定し、未完了位置から再開する。
+最初または確定直後で進みがなければ NOSPC。実際の空き不足でも書けた累計を返す。
+1 MiB の連続追記は枠に収まれば確定 1 回。電源断で bitmap だけが残る範囲も確定単位になる。
 
 公開はdata成功→bitmap→下位表→上位表→inode。streamは失敗したdataの予約を
 RAMで取り消して成功prefixを公開する。metadata IOはfs_errorに従い即abort、

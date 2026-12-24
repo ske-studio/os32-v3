@@ -69,6 +69,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | アプリ帯の広さ・私有量 (v3) | [現行目標](decisions/MEMMAP_V3.md) D9 と [配置・容量の契約](design/include/memmap.md)・[池の運用](design/kernel/module/module_runtime.md)、実装の契約は [09_exec](09_exec.md)・[02_memory §2-1](02_memory.md)・[KAPI_SPEC](KAPI_SPEC.md) | 02_memory.md は地図の説明。旧 v2.1 の帯と未記録ゲスト受入は現行の契約と区別 |
 | 登録検査の一覧と実行方法 | [TESTS.md](TESTS.md)、[検査の登録](../tests/registry.toml) | [08_build.md](08_build.md) はビルド手順 |
 | 移植性 (CPU / 機種の 2 軸、ARM 計測、順序 1〜4 の経過) | [tasks/portability/ARM_GAUGE.md](tasks/portability/ARM_GAUGE.md) (計測と経過)、[../arch/README.md](../arch/README.md) (足し方) | 他アーキテクチャの調査は**別リポジトリ `pw-sh4-research`** (正典はそちら。本リポジトリでは更新しない)。kstring の速度実測 **完了 2026-09-17** — x86 は asm 維持、C 版は他 32 ビットアーキ向け。数字は ARM_GAUGE §9、語長の前提は §10 |
+| PC-98 の HDD の容量制限 | [起動時の揮発解除](decisions/fs/IDE_HPA_DESIGN.md) |
 | ext2 の mount 条件と更新時の制限 | [媒体の判定](decisions/fs/EXT2_FEATURES_DESIGN.md) |
 | ext2 formatter の媒体解決と二入口の互換性 | [媒体解決の設計](decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md) |
 | hdprep の対象ドライブの指定 (両機種で `hdprep [DRIVE] [MB]`、拡張 HDD の口) | [HDPREP-DRIVE の設計](decisions/fs/HDPREP_DRIVE_DESIGN.md) |
@@ -151,7 +152,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | [POLICY_CI.md](POLICY_CI.md) | **CI ポリシー** — CI を作る時の決まり (G1〜G13)、既存の CI を改修する時の決まり (R1〜R8)、入れる前の確かめ |
 | [POLICY_PCIDEV.md](POLICY_PCIDEV.md) | **PCI デバイス開発の注意点** — 手本のある移植で守る装置の扱い |
 | [REALHW_FORMAT_UPDATE.md](REALHW_FORMAT_UPDATE.md) | **世代 (`kapi_abi`・`shlib_protocol`)・実行形式が変わる版を Ra266 に入れる** — 古い cp で /boot・shell.bin・libos32gui.shlib を写して再起動、新しい hsync を配備元から動かす |
-| [KAPI_SPEC.md](KAPI_SPEC.md) | KernelAPI v107 仕様書 — 388 エントリの表 (ヘッダ 2 + 関数表の容量 384 (使用 348 (うち予約 1)、空き 36) + データフィールド 2、データ欄は 0x608 に固定) + API追加手順 |
+| [KAPI_SPEC.md](KAPI_SPEC.md) | KernelAPI v112 仕様書 — 388 エントリの表 (ヘッダ 2 + 関数表の容量 384 (使用 355 (うち予約 1)、空き 29) + データフィールド 2、データ欄は 0x608 に固定) + API追加手順 |
 | [WORK_GUIDE.md](WORK_GUIDE.md) | **作業別の入口** (索引) — やりたいことから読む所 / 触る所 / 検証へ。2026-10-23 に DEVELOPMENT §1 から切り出した |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | **開発案内** — ファイル → 役割 → 仕様のファイル地図 (§2)。仕様本文は持たない |
 | [ROADMAP.md](ROADMAP.md) | リリースロードマップ — §0 は版数の対応表と fork の決定 ([decisions/VERSIONS.md](decisions/VERSIONS.md) §1・§2) への案内、v1.x GUI の記録、v3 以降の長期項目 |

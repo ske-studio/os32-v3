@@ -4,7 +4,7 @@
 /*  カーネルヒープ(kmalloc)とは完全に独立した領域。                          */
 /*  バグプログラムがバッファオーバーランしてもカーネルヒープを破壊しない。    */
 /*                                                                          */
-/*  resident は単一 KHeap、USER は AS extent から検証付き一時 view を作る。  */
+/*  resident は KHeap と連続ページ 1 件、USER は AS extent を使う。        */
 /* ======================================================================== */
 
 #include "exec_heap.h"
@@ -12,9 +12,11 @@
 #include "appmem.h"
 #include "paging.h"
 #include "pgalloc.h"
+#include "memmap.h"
 #include "io.h"
 
 static KHeap exec_heap;
+static u32 loan_phys, loan_pages;
 u32 resident_heap_peak, resident_heap_fail;
 
 static int user_arena(const struct appmem_extent *e)
@@ -201,6 +203,14 @@ void exec_heap_init_at(u32 base, u32 size)
 void *exec_heap_alloc(u32 size)
 {
     if (kctx_irq_depth || kctx_exc_depth) return 0;
+    if (size >= MEM_SHELL_EXEC_HEAP_SIZE) {
+        if (loan_pages || size > ~(u32)0 - (PAGE_SIZE - 1)) return 0;
+        u32 pages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
+        loan_phys = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, pages);
+        if (!loan_phys) return 0;
+        loan_pages = pages;
+        return P2V(loan_phys);
+    }
     void *p = kheap_alloc(&exec_heap, size);
     if (!p) resident_heap_fail++;
     if (exec_heap.used > resident_heap_peak) resident_heap_peak = exec_heap.used;
@@ -210,6 +220,11 @@ void *exec_heap_alloc(u32 size)
 void exec_heap_free(void *ptr)
 {
     if (kctx_irq_depth || kctx_exc_depth) return;
+    if (loan_pages && ptr == P2V(loan_phys)) {
+        pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, loan_phys / PAGE_SIZE, loan_pages);
+        loan_pages = loan_phys = 0;
+        return;
+    }
     kheap_free(&exec_heap, ptr);
 }
 

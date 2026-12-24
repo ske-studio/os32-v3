@@ -85,7 +85,7 @@ static char resolve_tmp[VFS_MAX_PATH * 2 + 1];
 static int vfs_check_dot_prefix(const char **parts, const int *lengths, int count)
 {
     char prefix[sizeof(resolve_tmp)], rel[sizeof(resolve_tmp)];
-    OS32_Stat st;
+    VfsStat st;
     VfsOps *ops;
     void *ctx;
     int i, j, n = 0, rc;
@@ -837,7 +837,7 @@ int vfs_ls(const char *path, vfs_dir_cb cb, void *ctx, int (*stop)(void))
     for (int i = 0; i < VFS_MAX_FS; i++) {
         static VfsDirEntry entry = { .type = VFS_TYPE_DIR };
         static char child[VFS_MAX_PATH];
-        OS32_Stat st;
+        VfsStat st;
         MountPoint *m = &mounts[i];
         if (stop && stop()) return VFS_ERR_IO;
         if (!m->in_use || !vfs_mount_child(m, resolved, entry.name)) continue;
@@ -1098,7 +1098,7 @@ int vfs_same_file(const char *first, const char *second)
     char a[VFS_MAX_PATH], b[VFS_MAX_PATH];
     char ra[VFS_MAX_PATH], rb[VFS_MAX_PATH];
     void *ca, *cb;
-    OS32_Stat sa, sb;
+    VfsStat sa, sb;
     int rc = vfs_resolve_path(first, a, sizeof(a));
     if (rc != VFS_OK) return rc;
     rc = vfs_resolve_path(second, b, sizeof(b));
@@ -1110,10 +1110,10 @@ int vfs_same_file(const char *first, const char *second)
     if (!ops || !other) return VFS_ERR_NOMOUNT;
     if (ops != other || vfs_dev_of_resolved(a) != vfs_dev_of_resolved(b)) return 0;
     if (ops->stat) {
-        rc = vfs_stat(a, &sa);
+        rc = vfs_stat_wide(a, &sa);
         if (rc == VFS_ERR_NOTFOUND) return 0;
         if (rc != VFS_OK) return rc;
-        rc = vfs_stat(b, &sb);
+        rc = vfs_stat_wide(b, &sb);
         if (rc == VFS_ERR_NOTFOUND) return 0;
         if (rc != VFS_OK) return rc;
         if (sa.st_ino && sb.st_ino)
@@ -1134,14 +1134,14 @@ int vfs_same_file(const char *first, const char *second)
 
 /* マウントルート ("/") の stat 合成。FatFs の f_stat はルートに
  * FR_INVALID_NAME を返すなど、FS ドライバはルートを stat できないことがある */
-static void vfs_synth_root_stat(OS32_Stat *buf)
+static void vfs_synth_root_stat(VfsStat *buf)
 {
-    kmemset(buf, 0, sizeof(OS32_Stat));
+    kmemset(buf, 0, sizeof(VfsStat));
     buf->st_mode  = OS_S_IFDIR | OS_S_IRWXU;
     buf->st_nlink = 2;
 }
 
-int vfs_stat(const char *path, OS32_Stat *buf)
+int vfs_stat_wide(const char *path, VfsStat *buf)
 {
     char resolved[VFS_MAX_PATH], rel_path[VFS_MAX_PATH];
     void *fs_ctx;
@@ -1176,7 +1176,10 @@ int vfs_stat(const char *path, OS32_Stat *buf)
     }
     /* FS が入れた st_dev (どれも 0) は VFS が上書きする。別デバイスで
      * inode 番号が一致しても (st_dev, st_ino) が衝突しないようにするため */
-    if (rc == VFS_OK) buf->st_dev = dev;
+    if (rc == VFS_OK) {
+        buf->st_dev = dev;
+        vfs_stat_blocks(ops, fs_ctx, buf);
+    }
     return rc;
 }
 
@@ -1187,7 +1190,7 @@ int vfs_stat(const char *path, OS32_Stat *buf)
 /*  — これは失敗ではなく「この FS には無い」という答えで、呼び手 (hsync) は  */
 /*  内容の同期を続けたまま「時刻の保存を省略した」と表示する。              */
 /*                                                                          */
-/*  mtime == 0 は現行 ABI で「不明」の印 (OS32_Stat に有効性ビットが無い)。  */
+/*  mtime == 0 は現行 ABI で「不明」の印 (VfsStat に有効性ビットが無い)。  */
 /*  不明を書き込めてしまうと、次の同期で「証拠が無い」状態を自分で作る       */
 /*  ことになるので、ここで断る。                                            */
 /* ======================================================================== */
@@ -1222,7 +1225,7 @@ int vfs_path_kind(const char *path)
     char resolved[VFS_MAX_PATH], rel_path[VFS_MAX_PATH];
     void *fs_ctx;
     VfsOps *ops;
-    OS32_Stat st;
+    VfsStat st;
     int rc;
 
     rc = vfs_resolve_path(path, resolved, VFS_MAX_PATH);
@@ -1261,7 +1264,7 @@ int vfs_path_kind(const char *path)
         if (rc != VFS_ERR_NOTDIR && rc != VFS_ERR_NOTFOUND) return rc;
     }
     if (ops->get_file_size) {
-        u32 sz;
+        u64 sz;
         rc = ops->get_file_size(fs_ctx, rel_path, &sz);
         if (rc == VFS_OK) return VFS_KIND_FILE;
         /* サイズ取得がディレクトリを断ったなら、それは種別が**分かった**と
@@ -1282,4 +1285,49 @@ u32 vfs_path_mount_generation(const char *path)
     if (vfs_resolve_path(path, resolved, sizeof(resolved)) != VFS_OK) return 0;
     mnt = vfs_find_mount(resolved, (const char **)0);
     return mnt ? mnt->generation : 0;
+}
+
+void vfs_stat_blocks(VfsOps *ops, void *ctx, VfsStat *st)
+{
+    /* ext2 は inode の実割当を返す。 */
+    if (ops->ino && ops->ino->size) return;
+    u32 unit = ops->block_size ? ops->block_size(ctx) : 0;
+    if (!unit) unit = 512;
+    st->st_blocks = (st->st_size / unit + !!(st->st_size % unit)) * unit / 512;
+}
+
+int vfs_stat_narrow(const VfsStat *st, OS32_Stat *buf)
+{
+    if (!buf) return VFS_ERR_INVAL;
+    if (st->st_size > U32_MAX) return OS32_ERR_OVERFLOW;
+    *buf = (OS32_Stat){st->st_dev, st->st_ino, st->st_mode, st->st_nlink,
+        st->st_uid, st->st_gid, (u32)st->st_size, st->st_atime, st->st_mtime, st->st_ctime};
+    return VFS_OK;
+}
+
+int vfs_stat_copy64(const VfsStat *st, OS32_Stat64 *buf, u32 size)
+{
+    OS32_Stat64 result = {
+        size < sizeof(result) ? size : sizeof(result), st->st_dev, st->st_ino,
+        st->st_mode, st->st_nlink, st->st_uid, st->st_gid,
+        (u32)st->st_size, (u32)(st->st_size >> 32), (u32)st->st_blocks,
+        st->st_atime, st->st_mtime, st->st_ctime
+    };
+    if (!buf || size < sizeof(result.size)) return VFS_ERR_INVAL;
+    kmemcpy(buf, &result, result.size);
+    return VFS_OK;
+}
+
+int vfs_stat(const char *path, OS32_Stat *buf)
+{
+    VfsStat st;
+    int rc = vfs_stat_wide(path, &st);
+    return rc ? rc : vfs_stat_narrow(&st, buf);
+}
+
+int vfs_stat64(const char *path, OS32_Stat64 *buf, u32 size)
+{
+    VfsStat st;
+    int rc = vfs_stat_wide(path, &st);
+    return rc ? rc : vfs_stat_copy64(&st, buf, size);
 }

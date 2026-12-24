@@ -155,7 +155,7 @@ static int sfs_stat_raw(SfsClient *c, const char *path, u8 *kind,
     return 0;
 }
 
-static int sfs_stat(void *ctx, const char *path, OS32_Stat *buf)
+static int sfs_stat(void *ctx, const char *path, VfsStat *buf)
 {
     u8 kind = 0;
     u32 size = 0, mtime = 0;
@@ -186,7 +186,7 @@ static void sfs_drop_stream(void *ctx)
     if (b && b->drop) b->drop();
 }
 
-static int sfs_get_file_size(void *ctx, const char *path, u32 *size)
+static int sfs_get_file_size(void *ctx, const char *path, u64 *size)
 {
     u8 kind = 0;
     u32 sz = 0, mtime = 0;
@@ -201,7 +201,7 @@ static int sfs_get_file_size(void *ctx, const char *path, u32 *size)
     return 0;
 }
 
-static int sfs_open_read(void *ctx, const char *path, u32 *size)
+static int sfs_open_read(void *ctx, const char *path, u64 *size)
 {
     if (!path[0] || (path[0] == '/' && !path[1])) return OS32_ERR_ISDIR;
     const struct SfsBulkOps *b = sfs_resident(ctx) ? sfs_persistent_bulk() : 0;
@@ -273,9 +273,9 @@ static int sfs_list_dir(void *ctx, const char *path, vfs_dir_cb cb,
             u16 k;
             for (k = 0; k < nl; k++) e.name[k] = (char)page[pos + SFS_LIST_ENTRY_NAME_OFF + k];
             e.name[nl] = '\0';
-            e.size = sfs_get32(page + pos + 1);
             /* OTHER はファイル扱いで見せる (開けば stat が種別不明を返す) */
-            e.type = (page[pos] == SFS_KIND_DIR) ? VFS_TYPE_DIR : VFS_TYPE_FILE;
+            vfs_dirent_set(&e, e.name, sfs_get32(page + pos + 1),
+                           page[pos] == SFS_KIND_DIR ? VFS_TYPE_DIR : VFS_TYPE_FILE);
             if (stop && stop()) return OS32_ERR_IO;
             cb(&e, user_ctx);
             pos = (u16)(pos + SFS_LIST_ENTRY_NAME_OFF + nl);

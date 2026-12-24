@@ -111,7 +111,7 @@ static int list(void *ctx, const char *path, vfs_dir_cb cb, void *arg, int (*sto
     return 0;
 }
 
-static int lookup(void *ctx, const char *path, OS32_Stat *st)
+static int lookup(void *ctx, const char *path, VfsStat *st)
 {
     if (ctx != &fd_context) __builtin_trap();
     return real && !kstrcmp(path, "/hd0") ? 0 : VFS_ERR_NOTFOUND;

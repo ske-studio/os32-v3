@@ -1,4 +1,4 @@
-# KernelAPI v111 仕様書
+# KernelAPI v112 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **111** |
-| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 352 (うち予約 1)・空き 32) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
+| 現在のバージョン | **112** |
+| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 355 (うち予約 1)・空き 29) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
 
@@ -157,6 +157,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v108 | 実装 | GFX2_ModeInfo の conn_mask と GFX2_ConnectorInfo のモニタ範囲・出所。予約領域を使用しサイズと関数数は維持。 | [M3](decisions/gui/GFX_MODESET_DESIGN.md) |
 | v109 | 実装 | 容量とマウント一覧 sys_fs_info (slot 348)。 | §4 |
 | v110 | 実装 | GUI のイベントに GuiEvtWheel と GUI_EV_WHEEL を追加 (int-1224h で型を入れた時の版上げの漏れを、ここで上げる)。GuiEvent の大きさと関数数は維持。 | [GUI_SCROLL](decisions/gui/GUI_SCROLL_DESIGN.md) §1-3 |
+| v112 | 実装 | 64 ビットの位置と属性 (slot 352〜354)、KAPI_O_LARGEFILE、OS32_ERR_OVERFLOW、一覧の size_hi。 | [ファイルシステム](06_filesystem.md) §6-1 |
 | v111 | 実装 | fdisk 用に OS32_FsInfo の末尾へ HDD 区画の物理開始 LBA と長さを追加 (受ける大きさの下限は 288)。fsck 用に ext2_raw_open、ext2_raw_io、ext2_check_request (slot 349〜351) を追加。S2 の予約要求は OS32_ERR_NOSYS。 | [fsck](design/fs/ext2/fsck.md)、§4 |
 | v105 | 実装 | system.cfg の JSON 取得と更新 (slot 344, 345)。 | §3-5 |
 | v103 | 実装 | 旧描画23口を削除し、残る344口を分野順に再配置。ABI 世代 5。 | [gfx-lib2 R1-2](decisions/gui/GFX_LIB2_D8_DESIGN.md) |
@@ -747,8 +748,21 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 | 0x57C | ext2_raw_open | `int(const char *dev, int write, u32 *sectors)` |
 | 0x580 | ext2_raw_io | `int(int write, u32 sector, u32 count, void *buf)` |
 | 0x584 | ext2_check_request | `int(const char *dev, int mode)` |
+| 0x588 | sys_lseek64 | `int(int fd, const OS32_Off64 *off, int whence, OS32_Off64 *out)` |
+| 0x58C | sys_stat64 | `int(const char *path, OS32_Stat64 *buf, u32 size)` |
+| 0x590 | sys_fstat64 | `int(int fd, OS32_Stat64 *buf, u32 size)` |
 
 <!-- KAPI functions end -->
+
+v112 の `sys_lseek64` は `OS32_Off64` の lo、hi (各 u32) を 2 の補数の
+相対量として受け、成功時だけ絶対位置を out に書いて 0 を返す。
+`sys_stat64` と `sys_fstat64` は `OS32_Stat64` (44 バイト) の先頭から
+指定長と構造体長の小さい方までを書き、先頭の size に書いた長さを返す。
+size 欄を収められないときは INVAL。st_size_lo と st_size_hi はバイト数の下位・上位各 32 ビット。
+st_blocks は 512 バイト単位の u32。旧 OS32_Stat の配置は変わらない。
+一覧の 264 バイトのうち末尾 3 バイトは size_hi (下位の桁から順)。
+C では `OS32_LS_SIZE_HI(entry)` で上位を、Rust では `entry.size64()` で全体を読む。
+open と seek の上限は [大きいファイルと FD](06_filesystem.md#大きいファイルと-fd) に従う。
 
 `ext2_raw_open` は装置名 (hdU、hdUpN、loU) または / で始まるマウント先と
 write (0 読み、1 修復) を受け、区画長をセクタ数で返す。

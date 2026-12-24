@@ -18,7 +18,7 @@ int ext2_read_file(Ext2Ctx *ctx, u32 ino, void *buf, u32 max_size)
     return ext2_read_inode_range(ctx, &inode, buf, max_size, 0);
 }
 
-int ext2_read_stream(Ext2Ctx *ctx, u32 ino, void *buf, u32 size, u32 offset)
+int ext2_read_stream(Ext2Ctx *ctx, u32 ino, void *buf, u32 size, u64 offset)
 {
     Ext2Inode inode;
     int ret;
@@ -31,7 +31,7 @@ int ext2_read_stream(Ext2Ctx *ctx, u32 ino, void *buf, u32 size, u32 offset)
      * ディレクトリのブロックをファイルの中身として返さない。 */
     if ((inode.mode & EXT2_S_IFMT) != EXT2_S_IFREG) return EXT2_ERR_ISDIR;
 
-    if (offset >= inode.size) return 0;
+    if (offset >= ext2_isize(&inode)) return 0;
     return ext2_read_inode_range(ctx, &inode, buf, size, offset);
 }
 
@@ -88,7 +88,6 @@ int ext2_create(Ext2Ctx *ctx, u32 dir_ino, const char *name, const void *data, u
         return ret;
     }
     /* finish closed the child workspace before parent directory RMW. */
-    inode.size = size;
     ret = ext2_add_entry(ctx, dir_ino, name, (u32)new_ino, EXT2_FT_REG_FILE);
     if (ret != 0) {
         /* add_entry の失敗が NOSPC 以外なら、名前が媒体に載ったかどうか区別
@@ -146,7 +145,7 @@ int ext2_write(Ext2Ctx *ctx, u32 ino, const void *data, u32 size)
     return leaked ? EXT2_ERR_IO : EXT2_OK;
 }
 
-int ext2_write_stream(Ext2Ctx *ctx, u32 ino, const void *buf, u32 size, u32 offset)
+int ext2_write_stream(Ext2Ctx *ctx, u32 ino, const void *buf, u32 size, u64 offset)
 {
     Ext2WriteWork *w = ext2_write_workspace(ctx);
     int ret;
@@ -171,7 +170,7 @@ int ext2_write_stream(Ext2Ctx *ctx, u32 ino, const void *buf, u32 size, u32 offs
  * size はあるので、以前はここが成功し、open の受け手がそれを「通常ファイル」
  * の根拠にできてしまった (`cat /etc` がディレクトリの生データを吐く)。
  * サイズ取得は「ファイルであること」も含めて答える。 */
-int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u32 *size)
+int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u64 *size)
 {
     Ext2Inode inode;
     int ret;
@@ -179,7 +178,7 @@ int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u32 *size)
     ret = ext2_read_inode(ctx, ino, &inode);
     if (ret != 0) return ret;
     if ((inode.mode & EXT2_S_IFMT) == EXT2_S_IFDIR) return EXT2_ERR_ISDIR;
-    if (size) *size = inode.size;
+    if (size) *size = ext2_isize(&inode);
     return EXT2_OK;
 }
 

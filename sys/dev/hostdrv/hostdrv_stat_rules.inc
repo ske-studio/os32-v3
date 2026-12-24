@@ -10,7 +10,7 @@
  *       **実在する空ファイル / 種別不明** と見分けが付かず、hsync の同一判定
  *       (サイズ 0 同士) をすり抜ける。取れなければ I/O エラーを返す。
  *    2. NT の EndOfFile は 64bit。u32 の st_size へ**黙って切り詰めない**。
- *       4GiB を越えるものは表現できないと言って断る (設計書 §4.3)。
+ *       旧 stat への変換時に VFS が上限を判定する。
  *
  *  票 H3 で LastWriteTime -> st_mtime の変換を足した (下の
  *  hdrv_filetime_to_unix)。**判定は純関数のまま**なので、境界 (1970 年より
@@ -82,7 +82,7 @@ hdrv_filetime_to_unix(unsigned long long ft, u32 *out)
     return 1;
 }
 
-/* 問い合わせ結果から OS32_Stat を組む。
+/* 問い合わせ結果から VfsStat を組む。
  *
  *   basic_rc / std_rc … hostdrv_query_info() の戻り値 (0 = 成功)
  *   attributes        … Np2FileBasicInfo.FileAttributes
@@ -93,7 +93,7 @@ hdrv_filetime_to_unix(unsigned long long ft, u32 *out)
 static HDRV_STAT_MAYBE_UNUSED int
 hdrv_stat_fill(int basic_rc, u32 attributes,
                int std_rc, unsigned long long end_of_file,
-               OS32_Stat *buf)
+               VfsStat *buf)
 {
     if (!buf) return OS32_ERR_IO;
 
@@ -101,15 +101,12 @@ hdrv_stat_fill(int basic_rc, u32 attributes,
     if (basic_rc != 0) return OS32_ERR_IO;
     /* サイズが分からない。ゼロを「空ファイル」と読ませない */
     if (std_rc != 0) return OS32_ERR_IO;
-    /* 64bit -> u32 の切り詰めは検出して断る (設計書 §4.3) */
-    if (end_of_file > ((unsigned long long)U32_MAX)) return OS32_ERR_IO;
-
     if (attributes & NP2_FILE_ATTRIBUTE_DIRECTORY) {
         buf->st_mode = (u16)(OS_S_IFDIR | OS32_DEFAULT_DIR_PERM);
     } else {
         buf->st_mode = (u16)(OS_S_IFREG | OS32_DEFAULT_FILE_PERM);
     }
-    buf->st_size = (u32)end_of_file;
+    buf->st_size = end_of_file;
     return 0;
 }
 

@@ -9,7 +9,13 @@ pub struct LsEntry {
     pub name: [u8; OS32_LS_NAME_SIZE],
     pub size: u32,
     pub ftype: u8,
-    reserved: [u8; 3],
+    size_hi: [u8; 3],
+}
+impl LsEntry {
+    pub fn size64(&self) -> u64 {
+        let [a, b, c] = self.size_hi;
+        self.size as u64 | ((u32::from_le_bytes([a, b, c, 0]) as u64) << 32)
+    }
 }
 #[repr(C)]
 struct LsPacket {

@@ -56,25 +56,28 @@ int fd_redirect_to_file(int fd, const char *path, int mode)
     if (fd < 0 || fd >= FD_REDIRECT_SLOTS) return -1;
     if (!path) return -1;
 
-    /* 既存のリダイレクトを解除 */
-    fd_redirect_reset(fd);
-
     /* オープンモードを決定 */
     if (mode == FD_REDIR_READ) {
         open_mode = O_RDONLY;
     } else if (mode == FD_REDIR_APPEND) {
         open_mode = O_WRONLY | O_CREAT;
-    } else {
+    } else if (mode == FD_REDIR_WRITE) {
         /* FD_REDIR_WRITE: 上書き */
         open_mode = O_WRONLY | O_CREAT | O_TRUNC;
-    }
+    } else return VFS_ERR_INVAL;
 
-    file_fd = vfs_open(path, open_mode);
+    fd_redirect_reset(fd);
+    file_fd = vfs_open(path, open_mode | KAPI_O_LARGEFILE);
     if (file_fd < 0) return file_fd;
 
     /* 追記モードの場合、末尾にシーク */
     if (mode == FD_REDIR_APPEND) {
-        vfs_seek(file_fd, 0, SEEK_END);
+        u64 end;
+        int rc = vfs_seek64(file_fd, 0, SEEK_END, &end);
+        if (rc < 0) {
+            vfs_close(file_fd);
+            return rc;
+        }
     }
 
     redir_table[fd].target_type = FD_TARGET_FILE;

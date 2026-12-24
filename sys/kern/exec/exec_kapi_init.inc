@@ -350,9 +350,12 @@ extern int __cdecl wrap_sys_fs_info(const char *path, u32 index, OS32_FsInfo *ou
 extern int __cdecl wrap_ext2_raw_open(const char *dev, int write, u32 *sectors);
 extern int __cdecl wrap_ext2_raw_io(int write, u32 sector, u32 count, void *buf);
 extern int __cdecl wrap_ext2_check_request(const char *dev, int mode);
+extern int __cdecl wrap_sys_lseek64(int fd, const OS32_Off64 *off, int whence, OS32_Off64 *out);
+extern int __cdecl wrap_sys_stat64(const char *path, OS32_Stat64 *buf, u32 size);
+extern int __cdecl wrap_sys_fstat64(int fd, OS32_Stat64 *buf, u32 size);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 111;
+kapi->version = 112;
 
     kapi->get_tick = wrap_get_tick;
     kapi->kprintf = (void *)console_printf;
@@ -706,6 +709,9 @@ kapi->version = 111;
     kapi->ext2_raw_open = wrap_ext2_raw_open;
     kapi->ext2_raw_io = wrap_ext2_raw_io;
     kapi->ext2_check_request = wrap_ext2_check_request;
+    kapi->sys_lseek64 = wrap_sys_lseek64;
+    kapi->sys_stat64 = wrap_sys_stat64;
+    kapi->sys_fstat64 = wrap_sys_fstat64;
     {
         u32 _kr;
         for (_kr = 0; _kr < (u32)KAPI_FUNC_RESERVED; _kr++)

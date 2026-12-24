@@ -4050,7 +4050,7 @@ mutations = [
     { id = "allow_duplicate_path", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "rel_covers(f->ops, f->path, other->path)) return VFS_ERR_BUSY;", new = "0) return VFS_ERR_BUSY;", fail = "duplicate FAT image" },
     { id = "allow_duplicate_image", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "other->has_ino && f->ino == other->ino", new = "0", fail = "duplicate image" },
     { id = "loop_write_heap", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = 'return ext2_to_vfs_err(ext2_write((Ext2Ctx *)ctx, ino, "", 0));', new = 'void *tmp = kzalloc(EXT2_BLOCK_SIZE); if (!tmp) return VFS_ERR_NOSPC; kfree(tmp); return ext2_to_vfs_err(ext2_write((Ext2Ctx *)ctx, ino, "", 0));', fail = "low heap truncate" },
-    { id = "reserve_resident_bitmaps", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = "kzalloc(sizeof(Ext2WriteWork))", new = "kzalloc(sizeof(Ext2WriteWork) + 28 * EXT2_BLOCK_SIZE)", fail = "ISO heap budget" },
+    { id = "reserve_resident_bitmaps", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_vfs.c", old = "kzalloc(sizeof(Ext2WriteWork))", new = "kzalloc(sizeof(Ext2WriteWork) + 16 * EXT2_BLOCK_SIZE)", fail = "ISO heap budget" },
     { id = "extra_hd_read", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_file_read_run.inc", old = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", new = "ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]); if (!ret) ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);", fail = "HD request sequence" },
     { id = "reuse_loop_device", config = "pc98", when = "after_build", replace = "sys/dev/block/ext2_medium_loop.c", old = "Device *dev = &devices[slot];", new = "Device *dev = &devices[0];", fail = "low heap setup" },
     { id = "loop_fd_reclaimed", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev.c", old = "(void)vfs_fd_set_protect(fd, 1);", new = "(void)0;", fail = "FAIL loop after shell exit" },
@@ -4541,7 +4541,7 @@ mutations = [
     { id = "ex_move_bad_size", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "original.st_size == copied && copy.st_size == copied", new = "original.st_size == copied", fail = "builtin interrupt mismatch" },
     { id = "ex_stop_eats_key", config = "pc98", when = "after_build", replace = "sys/hal/input/legacy_mode.c", old = "!consume()) ring3_abort_request();", new = "!consume()) { (void)legacy_cooked_take(); ring3_abort_request(); }", fail = "builtin interrupt mismatch" },
     { id = "ex_omit_output", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "    if (exec_cmd_interrupted()) return;", new = "    (void)0;", fail = "builtin interrupt mismatch" },
-    { id = "ex_omit_copy", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (exec_cmd_interrupted()) return -1;\n        sz =", new = "sz =", fail = "builtin interrupt mismatch" },
+    { id = "ex_omit_copy", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (exec_cmd_interrupted()) return -1;\n        u32 room =", new = "u32 room =", fail = "builtin interrupt mismatch" },
     { id = "ex_omit_wait", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "if (exec_cmd_interrupted()) return 0;", new = "(void)0;", fail = "builtin interrupt mismatch" },
     { id = "ex_skip_rescue", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/kbd.c", old = "!(scancode & SCANCODE_BREAK), held, legacy_consume_stop", new = "0, held, legacy_consume_stop", fail = "builtin interrupt mismatch" },
     { id = "ex_skip_stop_display", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "(void)input_display_restore_capture(APP_ID_SHELL);", new = "(void)0;", fail = "builtin interrupt mismatch" },
@@ -4587,7 +4587,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "機種が引き受ける判定" }
 subsystem = "fs"
 level = "L2"
-sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "tests/support/fixtures/raw_disk/pc98.c", "tests/support/fixtures/raw_disk/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/dev/ata/ide.c", "sys/dev/ata/ide_device.c", "sys/dev/ata/ide_addr.c", "sys/dev/ata/ide_request.inc", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot_disk.c", "sys/include/ide_contract.h", "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sdk/include/os32", "sys/arch/x86/arch_io.h", "sys/arch/x86/x86_flags.h", "sys/dev/ata/ide.h", "sys/dev/ata/ide_addr.h", "sys/dev/ata/ide_multiple.inc", "sys/dev/ata/ide_pio.inc", "sys/fs/ext2/ext2.h", "sys/fs/ext2/ext2_ctx.h", "sys/fs/ext2/ext2_priv.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.h", "sys/fs/vfs.h", "sys/hal/time/tick_clock.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/endian_le.h", "sys/include/ext2_medium_contract.h", "sys/include/hdprep_plan_contract.h", "sys/include/ide_bus.h", "sys/include/inst_hdd_contract.h", "sys/include/inst_target.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/io.h", "sys/include/kernel_tick.h", "sys/include/kprintf.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_install_boot.h", "sys/include/types.h", "sys/kern/init/boot_disk.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/platform/pc98/boot_disk.h", "sys/platform/pc98/bootinfo_native.h", "sys/platform/pc98/bootinfo_wire.h", "sys/platform/pc98/pc98.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/platform_io.h", "sys/platform/pc98/platform_pic.h", "tests/fs/hdprep_pc98.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/include/string.h", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_output.h", "userland/shell/hdprep_plan.c", "userland/shell/hdprep_plan.h", "userland/shell/shell.h", "userland/system/inst_disk.h", "userland/system/inst_hdd.h", "sys/include/platform_hd_drive.h", "sys/platform/pc98/hd_drive.c"]
+sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "tests/support/fixtures/raw_disk/pc98.c", "tests/support/fixtures/raw_disk/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/dev/ata/ide.c", "sys/dev/ata/ide_hpa.inc", "sys/dev/ata/ide_device.c", "sys/dev/ata/ide_addr.c", "sys/dev/ata/ide_request.inc", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot_disk.c", "sys/include/ide_contract.h", "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sdk/include/os32", "sys/arch/x86/arch_io.h", "sys/arch/x86/x86_flags.h", "sys/dev/ata/ide.h", "sys/dev/ata/ide_addr.h", "sys/dev/ata/ide_multiple.inc", "sys/dev/ata/ide_pio.inc", "sys/fs/ext2/ext2.h", "sys/fs/ext2/ext2_ctx.h", "sys/fs/ext2/ext2_priv.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.h", "sys/fs/vfs.h", "sys/hal/time/tick_clock.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/endian_le.h", "sys/include/ext2_medium_contract.h", "sys/include/hdprep_plan_contract.h", "sys/include/ide_bus.h", "sys/include/inst_hdd_contract.h", "sys/include/inst_target.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/io.h", "sys/include/kernel_tick.h", "sys/include/kprintf.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_install_boot.h", "sys/include/types.h", "sys/kern/init/boot_disk.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/platform/pc98/boot_disk.h", "sys/platform/pc98/bootinfo_native.h", "sys/platform/pc98/bootinfo_wire.h", "sys/platform/pc98/pc98.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/platform_io.h", "sys/platform/pc98/platform_pic.h", "tests/fs/hdprep_pc98.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/include/string.h", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_output.h", "userland/shell/hdprep_plan.c", "userland/shell/hdprep_plan.h", "userland/shell/shell.h", "userland/system/inst_disk.h", "userland/system/inst_hdd.h", "sys/include/platform_hd_drive.h", "sys/platform/pc98/hd_drive.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -5527,14 +5527,14 @@ limits = "VFS は模型。実物の起動は PM の受入"
 gates = ["push", "main"]
 mutations = [
  { id = "fixed_header", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_format.inc", old = "u32 start = pos, seen = 0;", new = "if (!t) pos = NFD_FIXED_SIZE;\n        u32 start = pos, seen = 0;", fail = "attach failure" },
- { id = "data_extent", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_format.inc", old = "len > fsize - pos || ", new = "0 || ", fail = "attach failure" },
+ { id = "data_extent", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_format.inc", old = "len > fsize - pos", new = "0", fail = "attach failure" },
  { id = "empty_slot", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_chs_io.inc", old = "if (id[0] == 0xff) continue;", new = "if (id[0] == 0xff) { reader->next += 128; pos += 128; continue; }", fail = "IPL bytes" },
  { id = "fixed_bps", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_chs_io.inc", old = "reader->length = 128u << id[3];", new = "reader->length = s->lba_sect_size;", fail = "zero padding" },
  { id = "read_length", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_bios_fdd_read.inc", old = " || data_len != seclen", new = " || 0", fail = "length mismatch" },
  { id = "normal_mfm", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_format.inc", old = "id[4] != 1", new = "id[4] > 2", fail = "attach failure" },
  { id = "physical_row", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_chs_io.inc", old = "track = 2u * cyl + head;", new = "track = s->heads * cyl + head;", fail = "single-sided physical track" },
  { id = "request_n", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_bios_fdd_read.inc", old = "fmt == LOOP_FMT_NFD && n > 3", new = "0", fail = "invalid request N" },
- { id = "release_pin", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev.c", old = "        vfs_fd_set_pinned(fd, 0);", new = "        (void)fd;", fail = "failed attach releases pin" },
+ { id = "release_pin", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev.c", old = "        vfs_fd_set_pinned(fd, 0);\n        return ret;", new = "        return ret;", fail = "failed attach releases pin" },
  { id = "chs_write", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_chs_io.inc", old = "if (s->fmt == LOOP_FMT_NFD) return LOOP_ERR_WRITE_PROTECTED;", new = "if (0) return LOOP_ERR_WRITE_PROTECTED;", fail = "readonly fd" },
 ]
 
@@ -6156,7 +6156,7 @@ sources = ["lib/os_time.c", "lib/utf8.h", "sdk/include/os32/os32_generations.h",
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "模型の USB と loop で FAT16/32 の長名・短名・読み書き・別名・失効・保護と exFAT の 5 GiB の表示上限と開く時の拒否を確かめる"
+expect = "模型の USB と loop で FAT16/32 の長名・短名・読み書き・別名・失効・保護と exFAT の 5 GiB の一覧・stat・大きさ取得を確かめる"
 limits = "QEMU ユーザーモードで Device 以下を模型化。USB の抜去伝播と部品のロードは対象外"
 gates = ["push", "main"]
 mutations = [
@@ -6179,6 +6179,24 @@ limits = "部品のバイト列と設定を検査。変異が落とすのは旗�
 gates = ["push", "main"]
 mutations = [
     { id = "exfat_default_on", config = "pc98", when = "after_build", replace = "build/select.mk", old = "FEATURE_EXFAT ?= 0", new = "FEATURE_EXFAT ?= 1", fail = "exFAT in distribution module" },
+]
+
+[[check]]
+id = "fdisk_table_host"
+spec = { path = "docs/manpages/fdisk.1", section = "COMMANDS" }
+subsystem = "fs"
+level = "L2"
+sources = ["userland/cmds/fdisk", "lib/pdisk", "sys/platform/powermac/fdisk_backend.c", "sys/platform/powermac/install_apm.h", "sys/platform/powermac/install_target.c", "sys/platform/powermac/apm.h", "sys/platform/powermac/platform_install_layout.h", "lib/crc32_core.inc", "tools/apm_dump.py", "sys/include/platform_fdisk.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/pc98pt_edit.c", "sys/fs/pc98pt_edit.h", "sys/platform/pc98/fdisk_backend.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/include/ide_contract.h", "sys/include/hdprep_plan_contract.h", "sys/include/platform_install_boot.h", "sys/include/inst_hdd_contract.h", "sys/include/inst_target.h", "sys/include/types.h", "userland/system/inst_hdd.h", "userland/system/inst_disk.h", "userland/shell/hdprep_plan.h", "userland/lib/msg/os32_msg.h", "sdk/include/os32", "tools/pc98pt.py", "tools/gen_messages.py", "assets/i18n", "tests/support/fixtures/fdisk_table.c", "tests/support/fixtures/fail.h"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "偽の KAPI で編集し tools/pc98pt.py・tools/apm_dump.py で境界と番号を照合する。既存区画・表外を保ち、使用中と確認中止は書かない"
+limits = "ファイル上の PC-98 表と APM。実機の BIOS と端末入力は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "fdisk_drop_raw", config = "powermac", when = "after_build", replace = "userland/cmds/fdisk/pdisk_media.c", old = "memcpy(buf, raw[i], 512);", new = "(void)0;", fail = "FAIL preserved APM bytes" },
+    { id = "fdisk_skip_mount", config = "pc98", when = "after_build", replace = "userland/cmds/fdisk/fdisk.c", old = "if (commit_check()) return 1;", new = "if (0) return 1;", fail = "FAIL mounted partition" },
+    { id = "fdisk_skip_yes", config = "pc98", when = "after_build", replace = "userland/cmds/fdisk/fdisk.c", old = 'if (!answer() || strcmp(line, "yes"))', new = "if (!answer())", fail = "FAIL confirmation" },
 ]
 
 [[check]]
@@ -6233,6 +6251,23 @@ mutations = [
 ]
 
 [[check]]
+id = "ext2_bigfile"
+spec = { path = "docs/decisions/fs/EXT2_FEATURES_DESIGN.md", section = "1 媒体の判定" }
+subsystem = "fs"
+level = "L2"
+sources = ["sdk/include/os32", "sys/dev/ata/ide.h", "sys/fs/ext2", "sys/fs/fd_redirect.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_stdin.inc", "sys/fs/vfs_stdin.h", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/hal/input/input_service.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/console.h", "sys/include/endian_le.h", "sys/include/exec_caller_contract.h", "sys/include/ext2_medium_contract.h", "sys/include/ide_contract.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/kbd.h", "sys/include/kprintf.h", "sys/include/loop_contract.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_hd_drive.h", "sys/include/redir_access.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/kern/exec/exec.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/platform/pc98/boot_names.c", "sys/platform/pc98/boot_names.h", "sys/platform/pc98/hd_drive.c", "sys/platform/pc98/platform_console.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/storage/ext2_medium_ide.c", "tests/support/fixtures/ext2_free_run/disk.h", "tests/fs/ext2_free_run.py", "tests/support/fixtures/ext2_free_run/bigfile.c", "lib/le_internal.h", "sys/dev/block/loop_dev_block_io.inc", "sys/dev/block/loop_dev_format.inc", "sys/dev/block/loop_dev_chs_io.inc", "sys/dev/block/loop_dev.c", "sys/dev/block/loop_dev.h", "sys/dev/block/ext2_medium_loop.c", "tests/support/fixtures/fail.h", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "三重間接の境界をまたぐ書き込みと穴、10 GiB の大きさと印を確認し、削除・作成破棄・予約失敗で空きが戻り loop の切り詰めで上位も消える"
+limits = "模型円盤に境界だけを書く。実機と密な大容量転送は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "bigfile_leak_root", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_inode.c", old = "if (ext2_release_free(ctx, &run, root, stop_on_error) != 0)", new = "if (0)", fail = "FAIL free count after rm" },
+    { id = "bigfile_keep_high", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_inode.c", old = "ext2_isize_set(inode, 0);", new = "inode->size = 0;", fail = "FAIL size after truncate" },
+]
+
+[[check]]
 id = "ext2_mount_features"
 spec = { path = "docs/decisions/fs/EXT2_FEATURES_DESIGN.md", section = "4 媒体と検査" }
 subsystem = "fs"
@@ -6260,13 +6295,17 @@ sources = ["build/fsck.mk", "lib/fsck_ext2fs", "userland/cmds/fsck", "sys/fs/ext
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "読み取り時の SHA 不変、修復不能は 8 で clean を立てない。-p と -y の修復、孤立ディレクトリの再接続後のリンク数、予備 SB 復元後の内容、256 バイト inode、共有属性、4 GiB 超、確保失敗を確認"
+expect = "読み取り時の SHA 不変、修復不能は 8 で clean を立てない。-p と -y の修復、再検査の終了値、迷子 100 個の内容と満杯時の保全、壊れた根と子の回収、範囲外のグループ記述子の拒否、主だけの large_file、孤立ディレクトリの再接続後のリンク数と中の木、消した inode の隣、予備 SB 復元後の内容、256 バイト inode、共有属性、4 GiB 超、確保失敗を確認"
 limits = "qemu のファイルが対象"
 gates = ["push", "main"]
 mutations = [
     { id = "fsck_ignore_acl", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/pass1.c", old = "if (acl && acl < maxfsblock)", new = "if (0)", fail = "FAIL xattr image not clean" },
     { id = "fsck_ignored_unrepairable", config = "pc98", when = "after_build", replace = "userland/cmds/fsck/fsck_util.c", old = "        fsck_no++;", new = "        (void)0;", fail = "FAIL missing-dot" },
-    { id = "fsck_orphan_parent_links", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/dir.c", old = "lncntp[parentdir]++;", new = "(void)parentdir;", fail = "FAIL orphan directory link count" },
+    { id = "fsck_orphan_parent_links", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/dir.c", old = "lncntp[parentdir]++;", new = "(void)parentdir;", fail = "FAIL orphan-dir-False" },
+    { id = "fsck_partial_propagate", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/dir.c", old = "				change = 1;", new = "				(void)change;", fail = "FAIL orphan-dir-False" },
+    { id = "fsck_clear_neighbor", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/fsck.h", old = "memset((dp), 0, EXT2_DINODE_SIZE(&sblock))", new = "(*(dp) = zino)", fail = "FAIL orphan-dir-parent-removed-True" },
+    { id = "fsck_clear_full", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/dir.c", old = "linkup(idesc->id_number, (ino_t)0) == 0", new = "linkup(idesc->id_number, (ino_t)0) <= 0", fail = "FAIL full" },
+    { id = "fsck_group_table", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/setup.c", old = "table < first || table > end - sblock.e2fs_itpg", new = "table > end - sblock.e2fs_itpg", fail = "FAIL modified bad-group" },
     { id = "fsck_short_seek", config = "powermac", when = "after_build", replace = "tests/support/fixtures/fsck_ext2_host/device.c", old = "unsigned high = (uint64_t)pos >> 32;", new = "unsigned high = 0;", fail = "FAIL image over 4 GiB" },
 ]
 
@@ -6284,6 +6323,67 @@ limits = "装置は模型、VFS は製品のコード。起動時の修復は含
 gates = ["push", "main"]
 mutations = [
     { id = "fsck_mounted_write", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_raw.c", old = "writable = write && !state;", new = "writable = write;", fail = "FAIL mounted device accepted write" },
+]
+
+[[check]]
+id = "vfs_large_fd"
+spec = { path = "docs/06_filesystem.md", section = "大きいファイルと FD" }
+subsystem = "fs"
+level = "L2"
+sources = ["sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_stdin.inc", "sys/fs/vfs_stdin.h", "sys/fs/vfs_name_rules.inc", "sys/fs/vfs_device.h", "sys/fs/fd_redirect.c", "sys/fs/fd_redirect.h", "sys/kern/exec/ring3_ls.c", "sys/kern/exec/ring3_ls.h", "sys/dev/hostdrv/hostdrv_stat_rules.inc", "sys/dev/hostdrv/hostdrvfs_proto.h", "sys/kern/kstring.c", "sys/kern/kstring_c.c", "sys/kern/kstring.h", "sys/include/types.h", "sdk/include/os32", "tests/support/product.py", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/vfs_large_fd.c", "userland/lib/rt/decimal64.h", "tests/support/fixtures/fail.h"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "拒否した open は切り詰めず、2 GiB の手前で書き止め、4 GiB 超の seek・追記と stat64 の長さ、一覧の上位を保つ"
+limits = "FS と媒体は模型。HostDrv は属性変換だけを通し、実機の転送は扱わない"
+gates = ["push", "main"]
+mutations = [
+    { id = "late_size_guard", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "if (*out_size > limit) return OS32_ERR_OVERFLOW;", new = "if (!(mode & O_TRUNC) && *out_size > limit) return OS32_ERR_OVERFLOW;", fail = "FAIL refused open truncated the file" },
+    { id = "seek_low_word", config = "powermac", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "pos = base + (u64)offset;", new = "pos = (u32)(base + (u64)offset);", fail = "FAIL position above 4 GiB" },
+]
+
+[[check]]
+id = "ext2_commit"
+spec = { path = "docs/design/fs/ext2/ext2_file_write_batch.md", section = "sys/fs/ext2/ext2_file_write_batch.inc — 同期書込みの64ブロック窓" }
+subsystem = "fs"
+level = "L2"
+sources = ["sdk/include/os32", "sys/dev/ata/ide.h", "sys/fs/ext2", "sys/fs/fd_redirect.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_stdin.inc", "sys/fs/vfs_stdin.h", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/hal/input/input_service.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/console.h", "sys/include/endian_le.h", "sys/include/exec_caller_contract.h", "sys/include/ext2_medium_contract.h", "sys/include/ide_contract.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/kbd.h", "sys/include/kprintf.h", "sys/include/loop_contract.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_hd_drive.h", "sys/include/redir_access.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/kern/exec/exec.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/platform/pc98/boot_names.c", "sys/platform/pc98/boot_names.h", "sys/platform/pc98/hd_drive.c", "sys/platform/pc98/platform_console.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/storage/ext2_medium_ide.c", "tests/support/fixtures/ext2_free_run/disk.h", "tests/fs/ext2_free_run.py", "tests/support/fixtures/ext2_free_run/commit.c", "tests/support/fixtures/fail.h", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "1 MiB の連続追記で inode 確定 1 回、4 群の枠切れで再開、空き不足で累計と未使用予約の返却を再マウントで確認"
+limits = "模型円盤。電源断は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "commit_stop_early", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_file_write_batch.inc", old = "again && done == committed", new = "again && !bytes", fail = "FAIL stream prefix" },
+]
+
+[[check]]
+id = "ata_hpa"
+x86_seconds = { pc98 = 3 }
+spec = { path = "docs/decisions/fs/IDE_HPA_DESIGN.md", section = "7 検査" }
+subsystem = "fs"
+level = "L2"
+sources = [
+    "tests/support/fixtures/ata_hpa", "tests/support/fixtures/fail.h",
+    "tests/support/fixtures/input_policy/entry.S", "tools/ops/kernel_includes.py",
+    "sys/dev/ata/ide.c", "sys/dev/ata/ide.h", "sys/dev/ata/ide_hpa.inc",
+    "sys/dev/ata/ide_addr.c", "sys/dev/ata/ide_addr.h", "sys/dev/ata/ide_device.c",
+    "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_multiple.inc", "sys/dev/ata/ide_pio.inc",
+    "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/kern/kstring.c", "sys/kern/kstring_c.c",
+    "sys/include/ide_bus.h", "sys/include/ide_contract.h", "sys/include/platform_device.h",
+    "sys/include/types.h", "sys/include/config.h", "sys/include/io.h", "sys/include/kprintf.h",
+    "sys/include/memmap.h", "sys/hal/time/tick_clock.h", "sdk/include/os32",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "検出から再識別までの命令順、揮発指定、EXT の上位と下位、縮小防止、拒否後の I/O、非対応と再検出時の I/O を偽バスで照合"
+limits = "実機の電源断・リセットと BIOS の動作は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "hpa_persist", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide_hpa.inc", old = "ide_set_addr(&addr, 0);\n    int rc", new = "ide_set_addr(&addr, 1);\n    int rc", fail = "FAIL volatile-only" },
+    { id = "hpa_shrink", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide_hpa.inc", old = "if (before >= last_lba + 1) return 0;", new = "/* no guard */", fail = "FAIL no-shrink" },
 ]
 
 [[check]]
@@ -20375,3 +20475,17 @@ mutations = [
     { id = "it_dest_bounds", config = "pc98", when = "after_build", replace = "userland/shell/hwb_exec.c", old = "if (i->op == HWB_IOTIME && v->array_count - r->index < 4) return HWB_ARG;", new = "/* omitted */", fail = "FAIL dest_bounds" },
     { id = "it_ident_finish", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/hwb_iotime.c", old = "    ide_bus_in(IDE_REG_STATUS);\n    st = hwb_wait(0);\n    if (st < 0 || (st & (IDE_ST_DRQ | IDE_ST_ERR))) return HW_IO_ERROR;", new = "/* omitted */", fail = "FAIL ident_finish" },
 ]
+
+[[check]]
+id = "exec_heap"
+spec = { path = "docs/02_memory.md", section = "動的レイアウト (番地が実行時に決まるので生成できない部分)" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/kern/kstring_c.c", "tests/support/fixtures/exec_heap.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/fail.h", "sdk/include/os32", "sys/kern/exec/exec_heap.c", "sys/kern/exec/exec_heap.h", "sys/include/types.h", "sys/include/callconv.h", "sys/include/memmap.h", "sys/kern/mm/kmalloc.h", "sys/kern/exec/appmem.h", "sys/include/appmem_types.h", "sys/kern/mm/paging.h", "sys/kern/mm/physmem.h", "sys/kern/mm/pgalloc.h", "sys/kern/exec/surface_limits.h", "sys/include/sys.h", "sys/include/io.h", "sys/arch/x86/arch_io.h", "sys/arch/x86/x86_flags.h", "sys/platform/pc98/platform_io.h", "sys/platform/pc98/pc98.h", "sys/platform/pc98/platform_pic.h", "sys/kern/mm/kmalloc.c", "sys/kern/kstring.h", "sys/include/kprintf.h", "sys/kern/kstring.c"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "常駐の 128 KiB は固定枠、256 KiB 以上は連続ページ 1 件だけ。返却後に空きが戻る"
+limits = "ページ供給を模型化。実機の断片化と USER は対象外"
+gates = ["push", "main"]
+mutations = [{ id = "heap_skip_threshold", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_heap.c", old = "size >= MEM_SHELL_EXEC_HEAP_SIZE", new = "size > MEM_SHELL_EXEC_HEAP_SIZE", fail = "FAIL one loan" }]

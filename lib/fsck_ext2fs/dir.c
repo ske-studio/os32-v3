@@ -109,39 +109,30 @@ static int mkentry(struct inodesc *);
 static int chgino(struct  inodesc *);
 
 /*
- * Propagate connected state through the tree.
+ * Propagate connected state through the tree.  Also called after each
+ * reconnection, when part of the tree has already been found.
  */
 void
 propagate(void)
 {
-	struct inoinfo **inpp, *inp, *pinp;
+	struct inoinfo **inpp, *inp;
 	struct inoinfo **inpend;
+	int change;
 
-	/*
-	 * Create a list of children for each directory.
-	 */
+	statemap[EXT2_ROOTINO] = DFOUND;
 	inpend = &inpsort[inplast];
-	for (inpp = inpsort; inpp < inpend; inpp++) {
-		inp = *inpp;
-		if (inp->i_parent == 0 ||
-		    inp->i_number == EXT2_ROOTINO)
-			continue;
-		pinp = getinoinfo(inp->i_parent);
-		inp->i_parentp = pinp;
-		inp->i_sibling = pinp->i_child;
-		pinp->i_child = inp;
-	}
-	inp = getinoinfo(EXT2_ROOTINO);
-	while (inp) {
-		statemap[inp->i_number] = DFOUND;
-		if (inp->i_child &&
-		    statemap[inp->i_child->i_number] == DSTATE)
-			inp = inp->i_child;
-		else if (inp->i_sibling)
-			inp = inp->i_sibling;
-		else
-			inp = inp->i_parentp;
-	}
+	do {
+		change = 0;
+		for (inpp = inpsort; inpp < inpend; inpp++) {
+			inp = *inpp;
+			if (inp->i_parent != 0 &&
+			    statemap[inp->i_number] == DSTATE &&
+			    statemap[inp->i_parent] == DFOUND) {
+				statemap[inp->i_number] = DFOUND;
+				change = 1;
+			}
+		}
+	} while (change);
 }
 
 /*
@@ -322,6 +313,7 @@ adjust(struct inodesc *idesc, short lcnt)
 
 	dp = ginode(idesc->id_number);
 	if (fs2h16(dp->e2di_nlink) == lcnt) {
+		/* A failed recovery (-1) must leave the orphan allocated. */
 		if (linkup(idesc->id_number, (ino_t)0) == 0)
 			clri(idesc, "UNREF", 0);
 	} else {
@@ -445,22 +437,22 @@ linkup(ino_t orphan, ino_t parentdir)
 		if (lfdir == 0) {
 			pfatal("SORRY. CANNOT CREATE lost+found DIRECTORY");
 			printf("\n\n");
-			return (0);
+			return (-1);
 		}
 	}
 	dp = ginode(lfdir);
 	if ((fs2h16(dp->e2di_mode) & IFMT) != IFDIR) {
 		pfatal("lost+found IS NOT A DIRECTORY");
 		if (reply("REALLOCATE") == 0)
-			return (0);
+			return (-1);
 		oldlfdir = lfdir;
 		if ((lfdir = allocdir(EXT2_ROOTINO, (ino_t)0, lfmode)) == 0) {
 			pfatal("SORRY. CANNOT CREATE lost+found DIRECTORY\n\n");
-			return (0);
+			return (-1);
 		}
 		if ((changeino(EXT2_ROOTINO, lfname, lfdir) & ALTERED) == 0) {
 			pfatal("SORRY. CANNOT CREATE lost+found DIRECTORY\n\n");
-			return (0);
+			return (-1);
 		}
 		inodirty();
 		idesc.id_type = ADDR;
@@ -472,13 +464,13 @@ linkup(ino_t orphan, ino_t parentdir)
 	}
 	if (statemap[lfdir] != DFOUND) {
 		pfatal("SORRY. NO lost+found DIRECTORY\n\n");
-		return (0);
+		return (-1);
 	}
 	(void)lftempname(tempname, orphan);
 	if (makeentry(lfdir, orphan, tempname) == 0) {
 		pfatal("SORRY. NO SPACE IN lost+found DIRECTORY");
 		printf("\n\n");
-		return (0);
+		return (-1);
 	}
 	lncntp[orphan]--;
 	if (lostdir) {
@@ -560,56 +552,33 @@ makeentry(ino_t parent, ino_t ino, const char *name)
 static int
 expanddir(struct ext2fs_dinode *dp, char *name)
 {
-	daddr_t lastbn, newblk;
+	daddr_t nextbn, newblk;
 	struct bufarea *bp;
-	char *firstblk;
+	struct ext2fs_direct *entry;
 
-	lastbn = ext2_lblkno(&sblock, inosize(dp));
-	if (lastbn >= EXT2FS_NDADDR - 1 || fs2h32(dp->e2di_blocks[lastbn]) == 0 ||
-		inosize(dp) == 0) {
+	nextbn = ext2_lblkno(&sblock, inosize(dp));
+	if (nextbn == 0 || nextbn >= EXT2FS_NDADDR || dp->e2di_blocks[nextbn])
 		return (0);
-	}
-	if ((newblk = allocblk()) == 0) {
+	if ((newblk = allocblk()) == 0)
 		return (0);
-	}
-	dp->e2di_blocks[lastbn + 1] = dp->e2di_blocks[lastbn];
-	dp->e2di_blocks[lastbn] = h2fs32(newblk);
-	inossize(dp, inosize(dp) + sblock.e2fs_bsize);
-	inosnblock(dp, inonblock(dp) + btodb(sblock.e2fs_bsize));
-	bp = getdirblk(fs2h32(dp->e2di_blocks[lastbn + 1]),
-		sblock.e2fs_bsize);
-	if (bp->b_errs)
-		goto bad;
-	if ((firstblk = malloc(sblock.e2fs_bsize)) == NULL)
-		err(8, "cannot allocate first block");
-	memcpy(firstblk, bp->b_un.b_buf, sblock.e2fs_bsize);
 	bp = getdirblk(newblk, sblock.e2fs_bsize);
-	if (bp->b_errs) {
-		free(firstblk);
-		goto bad;
-	}
-	memcpy(bp->b_un.b_buf, firstblk, sblock.e2fs_bsize);
-	free(firstblk);
-	dirty(bp);
-	bp = getdirblk(fs2h32(dp->e2di_blocks[lastbn + 1]),
-		sblock.e2fs_bsize);
 	if (bp->b_errs)
 		goto bad;
-	emptydir.dot_reclen = h2fs16(sblock.e2fs_bsize);
-	memcpy(bp->b_un.b_buf, &emptydir, sizeof emptydir);
 	pwarn("NO SPACE LEFT IN %s", name);
 	if (preen)
 		printf(" (EXPANDED)\n");
 	else if (reply("EXPAND") == 0)
 		goto bad;
+	memset(bp->b_un.b_buf, 0, sblock.e2fs_bsize);
+	entry = (struct ext2fs_direct *)bp->b_un.b_buf;
+	entry->e2d_reclen = h2fs16(sblock.e2fs_bsize);
 	dirty(bp);
+	dp->e2di_blocks[nextbn] = h2fs32(newblk);
+	inossize(dp, inosize(dp) + sblock.e2fs_bsize);
+	inosnblock(dp, inonblock(dp) + btodb(sblock.e2fs_bsize));
 	inodirty();
 	return (1);
 bad:
-	dp->e2di_blocks[lastbn] = dp->e2di_blocks[lastbn + 1];
-	dp->e2di_blocks[lastbn + 1] = 0;
-	inossize(dp, inosize(dp) - sblock.e2fs_bsize);
-	inosnblock(dp, inonblock(dp) - btodb(sblock.e2fs_bsize));
 	freeblk(newblk);
 	return (0);
 }
@@ -626,6 +595,8 @@ allocdir(ino_t parent, ino_t request, int mode)
 	struct ext2fs_dirtemplate *dirp;
 
 	ino = allocino(request, IFDIR|mode);
+	if (ino == 0)
+		return (0);
 	dirhead.dot_reclen = h2fs16(12); /* XXX */
 	dirhead.dotdot_reclen = h2fs16(sblock.e2fs_bsize - 12); /* XXX */
 	dirhead.dot_namlen = 1;

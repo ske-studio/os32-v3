@@ -204,14 +204,21 @@ FIXED_MUTATIONS = {
     ("input_exec_boundary", "link-sh"): (
         "ppc_ignore_child"
     ).split(),
+    ("vfs_large_fd", "pc98"): ["late_size_guard"],
+    ("vfs_large_fd", "powermac"): ["seek_low_word"],
     ("vfs_mount_route", "pc98"): (
         "route_slash_pc98 mount_hd00_prefix mount_duplicate mount_next_same_name"
     ).split(),
     ("vfs_mount_route", "powermac"): (
         "route_slash_powermac install_exact_root mount_grandchild"
     ).split(),
+    ("fdisk_table_host", "powermac"): ["fdisk_drop_raw"],
+    ("fdisk_table_host", "pc98"): ["fdisk_skip_mount", "fdisk_skip_yes"],
+    ("exec_heap", "pc98"): ["heap_skip_threshold"],
+    ("ext2_bigfile", "pc98"): ["bigfile_leak_root", "bigfile_keep_high"],
+    ("ext2_commit", "pc98"): ["commit_stop_early"],
     ("part_name_host", "pc98"): ["part_drop_number", "part_allow_overlap"],
-    ("fsck_ext2_host", "pc98"): ["fsck_ignore_acl", "fsck_ignored_unrepairable", "fsck_orphan_parent_links"],
+    ("fsck_ext2_host", "pc98"): ["fsck_ignore_acl", "fsck_ignored_unrepairable", "fsck_orphan_parent_links", "fsck_partial_propagate", "fsck_clear_neighbor", "fsck_clear_full", "fsck_group_table"],
     ("fsck_ext2_host", "powermac"): ["fsck_short_seek"],
     ("fsck_root_gate", "pc98"): ["fsck_mounted_write"],
     ("fsck_root_gate", "powermac"): [],
@@ -287,9 +294,9 @@ def verify_fixed_plans(rows, inventory):
         ("userland/diag/faulttest.c", {("diag_wait", "local")} | M | I | Q | C, H, [], True, False),
         ("lib/lz4.c", {("lz4_command", "local")} | M | I | Q | L | C | K, H, P, True, False),
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
-        ("sys/include/ide_contract.h", M | I | Q | L | C | {(n, "pc98") for n in
+        ("sys/include/ide_contract.h", {("fdisk_table_host", "powermac")} | M | I | Q | L | C | {(n, "pc98") for n in
          ("pc98_loop_mount", "input_exec_command", "install_replace", "stage2", "gfx2_layer_park",
-          "fat_notdir", "fs_rename_replace", "ext2_big", "ext2_free_run", "part_name_host", "ext2_mount_features", "hwb_iotime")}, H, P, True, True),
+          "fat_notdir", "fs_rename_replace", "ext2_big", "ext2_bigfile", "ext2_commit", "ext2_free_run", "part_name_host", "fdisk_table_host", "ext2_mount_features", "hwb_iotime", "ata_hpa")}, H, P, True, True),
         ("build/sources/ownership.mk", M | I | S, H, P, True, True),
         ("docs/manpages/ver.1", M | I, H, P, True, True),
         ("docs/manpages/format.1", install | M | I, H, P, True, True),
@@ -300,9 +307,11 @@ def verify_fixed_plans(rows, inventory):
         (gdt + " " + iso, M | I | L | C | K, H, [], False, False),
         ("tools/ci/image/Dockerfile", G, H, P, True, True),
         ("docs/INDEX.md tools/ci/land_gate.py", D | G | trial, "fd", ["core"], False, False),
+        ("tests/fs/vfs_large_fd.py", {("vfs_large_fd", c) for c in ("pc98", "powermac")}, "none", [], False, False),
         ("tests/fs/vfs_mount_route.py", {("vfs_mount_route", c) for c in ("pc98", "powermac")}, "none", [], False, False),
         ("tests/support/fixtures/ext2_free_run/part.c", {("part_name_host", "pc98")} | retired, H, P, True, True),
         ("tests/fs/fsck_ext2_host.py", {("fsck_ext2_host", c) for c in ("pc98", "powermac")}, "none", [], False, False),
+        ("tests/fs/fdisk_table_host.py", {("fdisk_table_host", c) for c in ("pc98", "powermac")}, "none", [], False, False),
         ("tests/fs/fsck_root_gate.py", {("fsck_root_gate", c) for c in ("pc98", "powermac")}, "none", [], False, False),
         ("tests/input/input_exec_boundary.py", {("input_exec_boundary", c) for c in ("pc98", "link-sh")}, "none", [], False, False),
     ]

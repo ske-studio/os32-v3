@@ -19,7 +19,8 @@ static int loop_blk_read_chs(Device *self, u16 cyl, u8 head, u8 sect,
 static int raw_blk_read(Device *self, int lba, int count, void *buf)
 {
     LoopSlot *s;
-    u32 offset, total_bytes;
+    u64 offset;
+    u32 total_bytes;
     int rd;
 
     s = (LoopSlot *)self->priv;
@@ -28,10 +29,10 @@ static int raw_blk_read(Device *self, int lba, int count, void *buf)
     if (count <= 0) return -1;
     if ((u32)(lba + count) > s->total_lba) return -1;
 
-    offset = s->data_offset + (u32)lba * (u32)s->lba_sect_size;
+    offset = (u64)s->data_offset + (u32)lba * (u64)s->lba_sect_size;
     total_bytes = (u32)count * (u32)s->lba_sect_size;
 
-    if (vfs_seek(s->fd, (int)offset, 0) < 0) return -1;
+    if (loop_seek(s->fd, offset) < 0) return -1;
     rd = vfs_read_fd(s->fd, buf, total_bytes);
     if (rd < (int)total_bytes) return -1;
 

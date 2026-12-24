@@ -74,12 +74,12 @@ void ext2_write_data_done(Ext2Ctx *ctx, u32 n)
     for (i = 0; i < n; i++) w->record[w->data_done++].flags |= EXT2_WRITE_REC_DATA_DONE;
 }
 
-int ext2_write_commit_window(Ext2Ctx *ctx)
+static int ext2_write_close_window(Ext2Ctx *ctx, int commit)
 {
     Ext2WriteWork *w = ext2_write_workspace(ctx);
     ext2_write_bmap_trim(ctx);
-    if (ext2_write_bitmap_commit(ctx) != 0 || ext2_write_bmap_commit(ctx) != 0 ||
-        (!w->defer_inode && ext2_write_inode_commit(ctx) != 0)) {
+    if (commit && (ext2_write_bitmap_commit(ctx) != 0 || ext2_write_bmap_commit(ctx) != 0 ||
+        (!w->defer_inode && ext2_write_inode_commit(ctx) != 0))) {
         ext2_write_abort(ctx);
         return EXT2_ERR_IO;
     }
@@ -87,6 +87,11 @@ int ext2_write_commit_window(Ext2Ctx *ctx)
     ext2_mem_zero(w->record, sizeof(w->record));
     w->inode.window_start = w->inode.current;
     return EXT2_OK;
+}
+
+int ext2_write_commit_window(Ext2Ctx *ctx)
+{
+    return ext2_write_close_window(ctx, 1);
 }
 
 int ext2_write_finish(Ext2Ctx *ctx)
@@ -99,19 +104,31 @@ int ext2_write_finish(Ext2Ctx *ctx)
 
 /* The range issuer prepares and completes one window at a time. */
 static int ext2_write_batch_transfer(Ext2Ctx *ctx, const void *buf, u32 size,
-                                     u32 offset, int complete)
+                                     u64 offset, int complete)
 {
     Ext2WriteWork *w = ext2_write_workspace(ctx);
     const u8 *src = (const u8 *)buf;
-    u32 done = 0;
+    u32 done = 0, committed = 0;
     int ret = EXT2_OK;
+    if (offset > EXT2_FILE_LIMIT || size > EXT2_FILE_LIMIT - offset) {
+        if (!complete) ext2_write_abort(ctx);
+        return EXT2_ERR_FBIG;
+    }
     while (done < size) {
         u32 bytes;
         ret = ext2_write_run_window(ctx, src + done, size - done, offset + done, &bytes);
         done += bytes;
-        if (ret != 0) break;
+        if (ctx->fs_error) break;
+        int again = ret == EXT2_WRITE_AGAIN;
+        if (again && done == committed) {
+            ret = EXT2_ERR_NOSPC;
+            break;
+        }
+        if (ret != 0 && !again) break;
         if (done < size) {
-            ret = ext2_write_commit_window(ctx);
+            int commit = complete || again;
+            ret = ext2_write_close_window(ctx, commit);
+            if (commit) committed = done;
             if (ret != 0) return ret;
         }
     }
@@ -121,7 +138,7 @@ static int ext2_write_batch_transfer(Ext2Ctx *ctx, const void *buf, u32 size,
          * caller aborts the workspace and releases earlier unreferenced data. */
         w->data_done = 0;
         ext2_write_bmap_trim(ctx);
-        w->inode.current.size = w->inode.window_start.size;
+        ext2_isize_set(&w->inode.current, ext2_isize(&w->inode.window_start));
         return ret;
     }
     if (ext2_write_finish(ctx) != 0) return EXT2_ERR_IO;

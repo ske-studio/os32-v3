@@ -28,8 +28,9 @@
 typedef struct {
     int in_use;
     char path[VFS_MAX_PATH];
-    u32 offset;
-    u32 size;
+    u64 offset;
+    u64 size;
+    unsigned large : 1;
     int mode;
     VfsOps *ops;
     void *fs_ctx;       /* FSドライバ固有のインスタンスコンテキスト */
@@ -54,6 +55,13 @@ typedef struct {
 } VfsFile;
 
 static VfsFile open_files[VFS_MAX_OPEN_FILES];
+
+static u64 vfs_fd_limit(const VfsFile *f)
+{
+    u64 max = U32_MAX;
+    if (f->ops->ino && f->ops->ino->limit) f->ops->ino->limit(f->fs_ctx, &max);
+    return !f->large && max > S32_MAX ? S32_MAX : max;
+}
 
 int vfs_fd_mount_busy(void *ctx, int pinned_only)
 {
@@ -106,7 +114,7 @@ static int fd_resource_check(VfsFile *f)
 
 /* backend から明示 offset で 1 回読む (位置 f->offset は触らない)。
  * vfs_read_fd と vfs_font_read_at の共通部。戻り = 実読込長 / 負値 */
-static int fd_read_backend(VfsFile *f, u32 off, void *dst, u32 len)
+static int fd_read_backend(VfsFile *f, u64 off, void *dst, u32 len)
 {
     if (f->has_ino) return f->ops->ino->read(f->fs_ctx, f->ino, dst, len, off);
     if (f->ops->read_stream)
@@ -118,14 +126,18 @@ static int fd_read_backend(VfsFile *f, u32 off, void *dst, u32 len)
  * O_EXCL が付いていない open はここを通る。*out_size に開いた時点の長さ。
  * 戻り値 VFS_OK / 負値 = VFS_ERR_*。 */
 static int vfs_open_probe(VfsOps *ops, void *fs_ctx, const char *resolved,
-                          const char *rel_path, int mode, u32 *out_size,
+                          const char *rel_path, int mode, u64 limit, u64 *out_size,
                           int *created)
 {
     int rc, kind;
 
     *created = 0;
-    if (ops->open_read && (mode & KAPI_O_ACCMODE) == O_RDONLY && !(mode & (O_CREAT | O_TRUNC)))
-        return ops->open_read(fs_ctx, rel_path, out_size);
+    if (ops->open_read && (mode & KAPI_O_ACCMODE) == O_RDONLY &&
+        !(mode & (O_CREAT | O_TRUNC))) {
+        rc = ops->open_read(fs_ctx, rel_path, out_size);
+        if (!rc && *out_size > limit) return OS32_ERR_OVERFLOW;
+        return rc;
+    }
 
     /* ディレクトリは open できない。以前は get_file_size がディレクトリの
      * inode サイズを返すため open が通り、`cat /etc` が生のディレクトリ
@@ -169,6 +181,8 @@ static int vfs_open_probe(VfsOps *ops, void *fs_ctx, const char *resolved,
         return VFS_OK;
     }
 
+    if (*out_size > limit) return OS32_ERR_OVERFLOW;
+
     /* inode を持つ FS は inode を取ってから inode で切り詰める
      * (vfs_open_internal)。ここでパスで切り詰めない。 */
     if (ops->ino) return VFS_OK;
@@ -192,7 +206,8 @@ static int vfs_open_internal(const char *path, int mode, int owner,
 {
     int i, fd = -1;
     char resolved[VFS_MAX_PATH], rel_path[VFS_MAX_PATH];
-    u32 file_size = 0, resource_generation = 0;
+    u64 file_size = 0;
+    u32 resource_generation = 0;
     u32 ino = 0;
     int rc, created = 0, retried = 0;
     void *fs_ctx;
@@ -231,6 +246,10 @@ static int vfs_open_internal(const char *path, int mode, int owner,
      *
      *   O_EXCL 単独 (O_CREAT なし)  … VFS_ERR_INVAL
      *   create_excl を持たない FS   … VFS_ERR_NOSYS */
+    VfsFile *file = &open_files[fd];
+    file->ops = ops;
+    file->fs_ctx = fs_ctx;
+    file->large = !!(mode & KAPI_O_LARGEFILE);
 open_probe:
     if ((mode & O_EXCL) && !created) {
         if (!(mode & O_CREAT)) return VFS_ERR_INVAL;
@@ -257,7 +276,7 @@ open_probe:
         int probe_mode = retried ? mode & ~(O_TRUNC | (created ? O_CREAT : 0))
                                  : mode;
         rc = vfs_open_probe(ops, fs_ctx, resolved, rel_path, probe_mode,
-                            &file_size, &probe_created);
+                            vfs_fd_limit(file), &file_size, &probe_created);
         if (rc != VFS_OK) return rc;
         created |= probe_created;
     }
@@ -300,8 +319,6 @@ open_probe:
     open_files[fd].offset = 0;
     open_files[fd].size = file_size;
     open_files[fd].mode = mode;
-    open_files[fd].ops = ops;
-    open_files[fd].fs_ctx = fs_ctx;
     open_files[fd].dev = vfs_path_dev(resolved);
     open_files[fd].mount_generation = vfs_path_mount_generation(resolved);
     open_files[fd].resource_generation = resource_generation;
@@ -520,7 +537,7 @@ int vfs_read_fd(int fd, void *buf, u32 size)
     if ((f->mode & KAPI_O_ACCMODE) == O_WRONLY) return VFS_ERR_INVAL; /* 書き込み専用 */
 
     if (f->offset >= f->size) return 0; /* EOF */
-    if (f->offset + size > f->size) {
+    if (size > f->size - f->offset) {
         size = f->size - f->offset;
     }
 
@@ -553,6 +570,10 @@ int vfs_write_fd(int fd, const void *buf, u32 size)
     if (rc != VFS_OK) return rc;
     if ((f->mode & KAPI_O_ACCMODE) == O_RDONLY) return VFS_ERR_INVAL; /* 読み込み専用 */
 
+    u64 limit = vfs_fd_limit(f);
+    if (size && f->offset >= limit) return OS32_ERR_OVERFLOW;
+    if (size > limit - f->offset) size = limit - f->offset;
+
     if (f->has_ino || f->ops->write_stream) {
         /* inode を持つ FS はパスを引き直さない (票 TASK_VFS_FD_PATH 欠陥 1:
          * 同じ名前に作り直したディレクトリを上書きした) */
@@ -571,11 +592,12 @@ int vfs_write_fd(int fd, const void *buf, u32 size)
     return VFS_ERR_INVAL;
 }
 
-int vfs_seek(int fd, int offset, int whence)
+static int seek_checked(int fd, i64 offset, int whence, u64 *out, int narrow)
 {
     VfsFile *f;
-    int new_pos, rc;
-
+    u64 base, pos;
+    int rc;
+    if (!out) return VFS_ERR_INVAL;
     if (fd < 0 || fd >= VFS_MAX_OPEN_FILES) return VFS_ERR_INVAL;
     f = &open_files[fd];
     if (!f->in_use) return VFS_ERR_INVAL;
@@ -583,34 +605,79 @@ int vfs_seek(int fd, int offset, int whence)
     rc = fd_resource_check(f);
     if (rc != VFS_OK) return rc;
 
-    if (whence == SEEK_SET) {
-        new_pos = offset;
-    } else if (whence == SEEK_CUR) {
-        new_pos = (int)f->offset + offset;
-    } else if (whence == SEEK_END) {
-        new_pos = (int)f->size + offset;
-    } else {
-        return VFS_ERR_INVAL;
-    }
+    if (whence == SEEK_SET) base = 0;
+    else if (whence == SEEK_CUR) base = f->offset;
+    else if (whence == SEEK_END) base = f->size;
+    else return VFS_ERR_INVAL;
 
-    if (new_pos < 0) return VFS_ERR_INVAL;
-    f->offset = (u32)new_pos;
-    return new_pos;
+    if (offset < 0 && 0 - (u64)offset > base) return VFS_ERR_INVAL;
+    pos = base + (u64)offset;
+    if ((offset >= 0 && pos < base) || pos > vfs_fd_limit(f) ||
+        (narrow && pos > S32_MAX)) return OS32_ERR_OVERFLOW;
+    f->offset = pos;
+    *out = pos;
+    return VFS_OK;
+}
+
+int vfs_seek64(int fd, i64 offset, int whence, u64 *out)
+{
+    return seek_checked(fd, offset, whence, out, 0);
+}
+
+int vfs_lseek64(int fd, const OS32_Off64 *off, int whence, OS32_Off64 *out)
+{
+    u64 pos;
+    if (!off || !out) return VFS_ERR_INVAL;
+    int rc = vfs_seek64(fd, (i64)(((u64)off->hi << 32) | off->lo), whence, &pos);
+    if (!rc) *out = (OS32_Off64){(u32)pos, (u32)(pos >> 32)};
+    return rc;
+}
+
+int vfs_seek(int fd, int offset, int whence)
+{
+    u64 pos;
+    int rc = seek_checked(fd, offset, whence, &pos, 1);
+    return rc ? rc : (int)pos;
 }
 
 int vfs_tell(int fd)
 {
-    if (fd < 0 || fd >= VFS_MAX_OPEN_FILES) return VFS_ERR_INVAL;
-    if (!open_files[fd].in_use) return VFS_ERR_INVAL;
-    if (open_files[fd].lifetime == VFS_FD_FONT) return VFS_ERR_INVAL;
-    return (int)open_files[fd].offset;
+    return vfs_seek(fd, 0, SEEK_CUR);
+}
+
+int vfs_get_size64(int fd, u64 *out)
+{
+    if (!out || fd < 0 || fd >= VFS_MAX_OPEN_FILES || !open_files[fd].in_use)
+        return VFS_ERR_INVAL;
+    int rc = fd_resource_check(&open_files[fd]);
+    if (rc) return rc;
+    VfsFile *f = &open_files[fd];
+    if (f->has_ino && f->ops->ino->size) {
+        u32 blocks;
+        return f->ops->ino->size(f->fs_ctx, f->ino, out, &blocks);
+    }
+    *out = f->size;
+    return VFS_OK;
 }
 
 u32 vfs_get_size(int fd)
 {
-    if (fd < 0 || fd >= VFS_MAX_OPEN_FILES) return 0;
-    if (!open_files[fd].in_use) return 0;
-    return open_files[fd].size;
+    if (fd < 0 || fd >= VFS_MAX_OPEN_FILES || !open_files[fd].in_use) return 0;
+    return (u32)open_files[fd].size;
+}
+
+int vfs_fstat(int fd, OS32_Stat *buf)
+{
+    VfsStat st;
+    int rc = vfs_fstat_wide(fd, &st);
+    return rc ? rc : vfs_stat_narrow(&st, buf);
+}
+
+int vfs_fstat64(int fd, OS32_Stat64 *buf, u32 size)
+{
+    VfsStat st;
+    int rc = vfs_fstat_wide(fd, &st);
+    return rc ? rc : vfs_stat_copy64(&st, buf, size);
 }
 
 int vfs_isatty(int fd)
@@ -627,7 +694,7 @@ int vfs_isatty(int fd)
     return 0;
 }
 
-int vfs_fstat(int fd, OS32_Stat *buf)
+int vfs_fstat_wide(int fd, VfsStat *buf)
 {
     if (!buf) return VFS_ERR_INVAL;
 
@@ -650,12 +717,12 @@ int vfs_fstat(int fd, OS32_Stat *buf)
                  * 来たら「答えられない」— 作り話をしない。 */
                 return VFS_ERR_INVAL;
             }
-            return vfs_fstat(file_fd, buf);
+            return vfs_fstat_wide(file_fd, buf);
         }
 
         /* コンソール (S_IFCHR) とパイプ (S_IFIFO)。どちらも実体を持たない */
         p = (u8 *)buf;
-        for (i = 0; i < (int)sizeof(OS32_Stat); i++) p[i] = 0;
+        for (i = 0; i < (int)sizeof(VfsStat); i++) p[i] = 0;
 
         buf->st_dev = 0;
         buf->st_ino = (u32)(fd + 1); /* Dummy inode */
@@ -676,25 +743,16 @@ int vfs_fstat(int fd, OS32_Stat *buf)
         if (rc != VFS_OK) return rc;
     }
 
-    if (open_files[fd].has_ino) {
-        int rc = open_files[fd].ops->ino->stat(open_files[fd].fs_ctx,
-                                               open_files[fd].ino, buf);
-        if (rc == VFS_OK) buf->st_dev = open_files[fd].dev;
-        return rc;
+    VfsFile *f = &open_files[fd];
+    int rc;
+    if (f->has_ino) rc = f->ops->ino->stat(f->fs_ctx, f->ino, buf);
+    else if (f->ops->stat) rc = f->ops->stat(f->fs_ctx, f->path, buf);
+    else return VFS_ERR_NOMOUNT;
+    if (rc == VFS_OK) {
+        buf->st_dev = f->dev;
+        vfs_stat_blocks(f->ops, f->fs_ctx, buf);
     }
-
-    if (!open_files[fd].ops || !open_files[fd].ops->stat) {
-        return VFS_ERR_NOMOUNT;
-    }
-
-    {
-        /* vfs_stat と同じ規則で st_dev を上書きする (FS 側は 0 固定)。
-         * stat と fstat で値が食い違うと同一ファイル判定が壊れる */
-        int rc = open_files[fd].ops->stat(open_files[fd].fs_ctx,
-                                          open_files[fd].path, buf);
-        if (rc == VFS_OK) buf->st_dev = open_files[fd].dev;
-        return rc;
-    }
+    return rc;
 }
 
 /* ======================================================================== */

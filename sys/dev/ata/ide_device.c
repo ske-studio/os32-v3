@@ -74,6 +74,7 @@ Device *ide_probe_device(unsigned unit)
 
 int ide_detect_devices(void)
 {
+    static int hpa_boot_done;
     int found = ide_init();
     for (unsigned i = 0; i < IDE_MAX_DRIVES; ++i) {
         Device *d = ide_probe_device(i);
@@ -85,7 +86,13 @@ int ide_detect_devices(void)
             .cyls = info.cylinders, .heads = info.heads, .spt = info.sectors,
             .blk_read_u32 = read_many, .blk_write_u32 = write_many, .ioctl = disk_ioctl};
         dev_bind_raw_disk(i, d);
+        if (!hpa_boot_done && ide_hpa_lift(i)) {
+            ide_get_info(i, &info);
+            d->total_sects = info.total_sectors;
+            d->cyls = info.cylinders;
+        }
     }
+    hpa_boot_done = 1;
     return found;
 }
 

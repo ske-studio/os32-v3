@@ -148,6 +148,9 @@ int  pc98pt_os32_is_legacy(const unsigned char *sect,
 /* 書き手: [start, start+len) を覆う OS32 の項目を作る。start と len は
  * シリンダ (heads × spt) の倍数、終了シリンダは 16 ビット以内。
  * IPL アドレスは開始と同じ。名前は "OS32" + 空白。 */
+int  pc98pt_make(PC98PartEntry *e, unsigned long start, unsigned long len,
+                 unsigned long heads, unsigned long spt,
+                 unsigned char mid, unsigned char sid, const char *nm);
 int  pc98pt_make_os32(PC98PartEntry *e, unsigned long start, unsigned long len,
                       unsigned long heads, unsigned long spt);
 

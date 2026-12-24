@@ -22,14 +22,21 @@ void vfs_close(int fd) {}
 int vfs_fd_set_protect(int fd, int on) { return VFS_OK; }
 int vfs_fd_set_pinned(int fd, int on) { return VFS_OK; }
 int vfs_dev_mount_count(int drive) { return 0; }
-u32 vfs_get_size(int fd) { return sizeof image; }
+int vfs_get_size64(int fd, u64 *out) { *out = sizeof image; return 0; }
 u32 vfs_path_dev(const char *path) { return VFS_MOUNT_DEV_ENCODE(device, 0) + 1; }
 static u8 destination[4096] __attribute__((section(".guest")));
 
-int vfs_seek(int fd, int offset, int whence)
+int vfs_seek64(int fd, i64 offset, int whence, u64 *out)
 {
     cursor = offset;
-    return offset;
+    *out = offset;
+    return 0;
+}
+
+int vfs_seek(int fd, int offset, int whence)
+{
+    u64 out;
+    return vfs_seek64(fd, offset, whence, &out) ? -1 : (int)out;
 }
 
 int vfs_read_fd(int fd, void *buf, u32 size)

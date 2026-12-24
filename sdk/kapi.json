@@ -1,6 +1,6 @@
 {
   "generations": {"os32x_format": 5, "kapi_abi": 5, "memory_layout": 4, "shlib_protocol": 3},
-  "version": 111,
+  "version": 112,
   "func_capacity": 384,
   "crt_kapi_symbol": "os32_kapi_v89",
   "data_fields": [
@@ -1959,6 +1959,15 @@
      "args": ["int write", "u32 sector", "u32 count", "void *buf"],
      "out": [{"arg": "buf", "size": "kapi_out_mul(count, 512u)"}]},
     {"name": "ext2_check_request", "target": "ext2_check_request", "ret": "int",
-     "args": ["const char *dev", "int mode"]}
+     "args": ["const char *dev", "int mode"]},
+    {"name": "sys_lseek64", "target": "vfs_lseek64", "ret": "int",
+     "args": ["int fd", "const OS32_Off64 *off", "int whence", "OS32_Off64 *out"],
+     "out": [{"arg": "out", "size": "sizeof(OS32_Off64)"}]},
+    {"name": "sys_stat64", "target": "vfs_stat64", "ret": "int",
+     "args": ["const char *path", "OS32_Stat64 *buf", "u32 size"],
+     "out": [{"arg": "buf", "size": "size"}]},
+    {"name": "sys_fstat64", "target": "vfs_fstat64", "ret": "int",
+     "args": ["int fd", "OS32_Stat64 *buf", "u32 size"],
+     "out": [{"arg": "buf", "size": "size"}]}
   ]
 }

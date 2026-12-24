@@ -44,7 +44,7 @@ v3 の最低条件は **8MB 機で GUI + 私有 2MB のアプリ** (目標、[V3
   - **ドライバ・部品の動的読み込み** — SQLite・FEP・CD・漢字 ROM・FM・PCM・V86・LAN・Cirrus を `/boot/*.mod` に分け、像と部品の世代を照合して読み込む
   - 低位 640KB を V86 に渡す、OpenType フォント (字形の整数化・先読みで、実機の 40 字の描画が 300 → 100ms)
 - **KernelAPI v96** — 診断が未提供の構成では kbd_diag・kbd_diag_log・gfx_stats が OS32_ERR_NOSYS を返す。
-- **KernelAPI v95** — V86 のソフト FM を音源の標本時計に接続 (slot 352 に v86s_run_batch を追加)
+- **KernelAPI v112** — ファイル位置と大きさの 64 ビット対応 (slot 352〜354)
 - **KernelAPI v94** — PowerMac の HDD 全体置換を予約する `install_begin_replace` を末尾に追加
 - **実機 (PC-9821Ra266)**
   - 内蔵 **Intel 82557** の LAN ドライバ (OS32 で初めての PCI 装置)。LAN 版 SerialFS で、HDD 起動のままの更新 (`hsync`) がシリアルの約 4 倍に

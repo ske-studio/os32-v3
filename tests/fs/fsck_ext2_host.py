@@ -1,4 +1,5 @@
 """Exercise both newlib builds against sparse ext2 files under qemu."""
+import errno
 import hashlib
 import os
 from pathlib import Path
@@ -13,8 +14,32 @@ from tests.support.media import Failure, main
 
 
 def digest(path):
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").digest()
+    # Read-ahead can change SEEK_HOLE boundaries. Hash nonzero pages with
+    # their offsets so allocated zero pages and holes compare equally.
+    size = path.stat().st_size
+    with path.open("rb", buffering=0) as f:
+        if size < 1 << 30:
+            return hashlib.file_digest(f, "sha256").digest()
+        result = hashlib.sha256(struct.pack("<Q", size))
+        end = 0
+        while end < size:
+            try:
+                start = f.seek(end, os.SEEK_DATA)
+            except OSError as exc:
+                if exc.errno == errno.ENXIO:
+                    break
+                if exc.errno == errno.EINVAL:
+                    f.seek(0)
+                    return hashlib.file_digest(f, "sha256").digest()
+                raise
+            offset = start & ~4095
+            f.seek(offset)
+            page = f.read(4096)
+            if page.strip(b"\0"):
+                result.update(struct.pack("<Q", offset))
+                result.update(page)
+            end = offset + len(page)
+        return result.digest()
 
 
 def field(path, offset, fmt="I", value=None):
@@ -36,6 +61,11 @@ def create(name, groups=1, extra="", inode_size=128):
 
 def edit(path, command):
     subprocess.run(["debugfs", "-w", "-R", command, path], check=True)
+
+
+def batch_edit(path, commands):
+    subprocess.run(["debugfs", "-w", "-f", "-", path], input="\n".join(commands) + "\n",
+                   text=True, check=True, stdout=subprocess.DEVNULL)
 
 
 def inspect(path, command):
@@ -138,12 +168,15 @@ def exercise(command):
                 content(path, "/b")
 
     path = create("preen")
-    run(path, "-p", 0, unchanged=True)
+    if "checking again" in run(path, "-p", 0, unchanged=True):
+        raise Failure("FAIL clean preen recheck")
     edit(path, "write data /a")
     ino = inode(path, "/a")
     edit(path, "unlink /a")
     damage_bitmap(path, field(path, 2048), field(path, 1024 + 12))
-    run(path, "-p", 0, "SALVAGED")
+    result = run(path, "-p", 0, "SALVAGED")
+    if result.count("checking again after repairs") != 1:
+        raise Failure("FAIL preen recheck")
     verify_clean(path)
     content(path, recovered(path, ino))
 
@@ -178,6 +211,41 @@ def exercise(command):
         verify_clean(path, "orphan directory link count")
         content(path, recovered(path, ino) + "/a")
 
+    path = create("orphan-tree")
+    # Give the deepest directory a lower block than its ancestors: fsck
+    # visits directories in block order.
+    for step in ("mkdir /pad", "mkdir /lost", "mkdir /lost/inner", "mkdir /lost/other",
+                 "rmdir /pad", "mkdir /lost/inner/deep"):
+        edit(path, step)
+    if int(inspect(path, "blocks /lost/inner/deep")) > int(inspect(path, "blocks /lost")):
+        raise Failure("FAIL orphan-tree block order")
+    edit(path, "write data /lost/other/a")
+    edit(path, "write data /lost/inner/deep/a")
+    ino = inode(path, "/lost")
+    edit(path, "unlink /lost")
+    result = run(path, "-y", 0, f"DIR I={ino} CONNECTED")
+    if "CLEAR?" in result:
+        raise Failure("FAIL cleared a reconnected subdirectory")
+    verify_clean(path)
+    for name in ("/other/a", "/inner/deep/a"):
+        content(path, recovered(path, ino) + name)
+
+    for inode_size in (128, 256):
+        path = create(f"clear-neighbor-{inode_size}", inode_size=inode_size)
+        names = [f"/f{i}" for i in range(9)]
+        for name in names:
+            edit(path, f"write data {name}")
+        # Undefined file type: cleared in pass 1; its neighbor is healthy.
+        # The last one ends an inode table block.
+        victims = [name for name in names if inode(path, name) in (13, 16)]
+        for name in victims:
+            edit(path, f"sif {name} mode 030000")
+        run(path, "-y", 0, "UNKNOWN FILE TYPE")
+        verify_clean(path, "neighbor of a cleared inode")
+        for name in names:
+            if name not in victims:
+                content(path, name)
+
     path = create("missing-dot")
     edit(path, "mkdir /d")
     edit(path, "write data /a")
@@ -210,9 +278,122 @@ def exercise(command):
     field(path, 1024 + 56, "H", 0)
     run(path, "-n", 8, "MAGIC NUMBER WRONG")
     run(path, "-y -b 16386", 0, "UPDATE STANDARD SUPERBLOCKS")
+    if field(path, 1024 + 58, "H") != 1:
+        raise Failure("FAIL primary not marked clean")
     run(path, "-n", 0)
     verify_clean(path)
     content(path, "/a")
+
+    path = create("lost-name")
+    root = int(inspect(path, "blocks /"))
+    # The 10-byte name in the last record has two padding bytes.
+    field(path, root * 1024 + 24 + 8 + len("lost+found"), "B", ord("x"))
+    edit(path, "write data /a")
+    orphan = inode(path, "/a")
+    edit(path, "unlink /a")
+    run(path, "-y", 0)
+    verify_clean(path)
+    content(path, recovered(path, orphan))
+
+    path = create("many-orphans")
+    commands = ["rmdir /lost+found"]
+    samples = []
+    for i in range(100):
+        sample = Path(f"sample{i}")
+        sample.write_bytes(f"orphan {i}".encode())
+        samples.append(sample.read_bytes())
+        commands.extend([f"write {sample} /a", "unlink /a"])
+    batch_edit(path, commands)
+    run(path, "-y", 0)
+    verify_clean(path)
+    subprocess.run(["debugfs", "-R", "rdump /lost+found .", path], check=True)
+    if sorted(p.read_bytes() for p in Path("lost+found").iterdir()) != sorted(samples):
+        raise Failure("FAIL many-orphans contents")
+
+    path = create("full")
+    # Fill the twelve direct blocks, including the space after . and ..
+    names = [str(i).ljust(245, "x") for i in range(47)] + ["y" * 221]
+    commands = [f"write data /lost+found/{name}" for name in names]
+    edit(path, "write data /a")
+    orphan = inode(path, "/a")
+    edit(path, "unlink /a")
+    batch_edit(path, commands)
+    run(path, "-p", 8, "NO SPACE")
+    run(path, "-y", 8, "NO SPACE", unchanged=False)
+    content(path, f"<{orphan}>")
+    edit(path, "mkdir /child")
+    edit(path, "write data /child/a")
+    child = inode(path, "/child")
+    inside = inode(path, "/child/a")
+    edit(path, "unlink /child")
+    block = int(inspect(path, f"blocks <{inside}>"))
+    for mode in ("-p", "-y"):
+        field(path, 1024 + 58, "H", 1)
+        edit(path, f"freeb {block}")
+        if mode == "-y":
+            # Pass 4 clears unreferenced directories whose link count was already zero.
+            edit(path, f"sif <{child}> links_count 0")
+        before = digest(path)
+        run(path, mode, 8, "NO SPACE" if mode == "-y" else "", unchanged=False)
+        # -p may stop before its first write; once anything is written the mark must go.
+        if before != digest(path) and field(path, 1024 + 58, "H") & 1:
+            raise Failure("FAIL full " + mode + " marked clean")
+        if mode == "-y" and b"marked in use" not in inspect(path, f"testb {block}"):
+            raise Failure("FAIL full bitmap")
+        if f"/{inside}/".encode() not in inspect(path, f"ls -p <{child}>"):
+            raise Failure("FAIL full lost directory entry")
+        content(path, f"<{inside}>")
+
+    for directory, status in (("/d", 8), ("", 0)):
+        path = create("bad-dir" if directory else "bad-root")
+        if directory:
+            edit(path, "mkdir /d")
+        edit(path, f"write data {directory}/a")
+        edit(path, f"mkdir {directory}/child")
+        edit(path, f"write data {directory}/child/b")
+        file_ino = inode(path, f"{directory}/a")
+        child = inode(path, f"{directory}/child")
+        for _ in range(2):
+            edit(path, f"expand_dir {directory or '/'}")
+        edit(path, f"sif {directory or '/'} block[1] 9000")
+        result = run(path, "-y", status, unchanged=False)
+        clean = field(path, 1024 + 58, "H") & 1
+        if result.count("checking again after repairs") != 1 or clean != (status == 0):
+            raise Failure("FAIL " + path.name + " recheck")
+        content(path, recovered(path, file_ino))
+        content(path, recovered(path, child) + "/b")
+        if status:
+            run(path, "-y", 0)
+        verify_clean(path)
+
+    path = create("bad-group", groups=2)
+    for offset, address in ((8, 0), (0, 0xffffffff), (4, 8193), (32 + 8, 16383)):
+        original = field(path, 2048 + offset)
+        field(path, 2048 + offset, value=address)
+        run(path, "-y", 8)
+        field(path, 2048 + offset, value=original)
+
+    path = create("no-dir-count")
+    field(path, 2048 + 16, "H", 0)
+    run(path, "-y", 0)
+    verify_clean(path)
+
+    path = create("unmarked")
+    field(path, 1024 + 58, "H", 0)
+    if "checking again" in run(path, "-y", 0) or field(path, 1024 + 58, "H") != 1:
+        raise Failure("FAIL unmarked recheck")
+
+    path = create("large-file", groups=2)
+    field(path, 1024 + 100, value=field(path, 1024 + 100) | 2)
+    run(path, "-n", 0, "Phase 5")
+
+    # A single allocated block at the end of a sparse 10 GiB file.
+    batch_edit(path, ["write /dev/null /wide", "bmap -a /wide 10485759",
+                      "sif /wide size 10737418240"])
+    if b"(TIND)" not in inspect(path, "stat /wide"):
+        raise Failure("FAIL missing triple indirect block")
+    verify_clean(path)
+    run(path, "-n", 0, "Phase 5")
 
     for groups in (1, 2, 17, 33, 513):
         path = create(f"groups-{groups}", groups)

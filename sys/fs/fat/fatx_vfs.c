@@ -76,12 +76,6 @@ static void fatx_write_recover(FatFsCtx *fc)
 }
 
 #define FAT_VFS_NAME_RULE VFS_NAME_RULE_WIN32
-#if FF_FS_EXFAT
-#define FAT_VFS_SIZE32(x) ((x) > 0xffffffffu ? 0xffffffffu : (u32)(x))
-#else
-#define FAT_VFS_SIZE32(x) (x)
-#endif
-#define FAT_VFS_OPEN_SIZE_OK(x) ((x) <= 0x7fffffffu)
 #define FAT_VFS_WRITE_RECOVER(fc) fatx_write_recover(fc)
 #include "fatfs_vfs_ops.inc"
 

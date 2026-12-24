@@ -10,8 +10,8 @@ static FatFsCtx fat = {.vol = "0:"};
 int probe(void)
 {
     char byte;
-    u32 size;
-    OS32_Stat st;
+    u64 size;
+    VfsStat st;
     if (f_mount(&fat.fatfs, fat.vol, 1) != FR_OK ||
         fatfs_vfs_read(&fat, "/F/x", &byte, 1) != VFS_ERR_NOTDIR ||
         fatfs_vfs_read(&fat, "/NODIR/x", &byte, 1) != VFS_ERR_NOTFOUND ||
@@ -33,7 +33,7 @@ int probe(void)
 int probe(void)
 {
     char buf[4];
-    u32 size;
+    u64 size;
     if (f_mount(&fat.fatfs, fat.vol, 1) != FR_OK ||
         fatfs_vfs_mkdir(&fat, "/D") != VFS_OK ||
         fatfs_vfs_rename(&fat, "/F", "/D") != VFS_ERR_EXIST ||

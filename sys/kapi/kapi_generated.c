@@ -70,7 +70,7 @@ extern int kapi_osri_show(const char *path, u32 duration_ms);
 #include "kapi_profile.h"
 
 #ifdef KAPI_PROFILE
-volatile u32 kapi_hits[352];
+volatile u32 kapi_hits[355];
 #endif
 
 /* 各スロットの cdecl 引数バイト数 (固定分)。int 0x80 ディスパッチャが
@@ -428,6 +428,9 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     12,  /* ext2_raw_open */
     16,  /* ext2_raw_io */
     8,  /* ext2_check_request */
+    16,  /* sys_lseek64 */
+    12,  /* sys_stat64 */
+    12,  /* sys_fstat64 */
 };
 
 /* 各スロットの固定引数のうち早期検査するポインタのビットマスク (bit k = 引数 k)。
@@ -785,6 +788,9 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0001,  /* ext2_raw_open: dev,sectors */
     0x0000,  /* ext2_raw_io */
     0x0001,  /* ext2_check_request: dev */
+    0x0002,  /* sys_lseek64: off,out */
+    0x0001,  /* sys_stat64: path,buf */
+    0x0000,  /* sys_fstat64 */
 };
 
 /* ---- 出力ポインタの書き込み可検査 (票 TASK_KAPI_OUTPUT_GUARD) --------
@@ -3601,5 +3607,38 @@ int __cdecl wrap_ext2_check_request(const char *dev, int mode)
 {
     KAPI_HIT(351);
     return ext2_check_request(dev, mode);
+}
+
+int __cdecl wrap_sys_lseek64(int fd, const OS32_Off64 *off, int whence, OS32_Off64 *out)
+{
+    KAPI_HIT(352);
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, sizeof(OS32_Off64)),
+                                    (u32)0, 0u)) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    return vfs_lseek64(fd, off, whence, out);
+}
+
+int __cdecl wrap_sys_stat64(const char *path, OS32_Stat64 *buf, u32 size)
+{
+    KAPI_HIT(353);
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)buf, KAPI_OUT_LEN(buf, size),
+                                    (u32)0, 0u)) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    return vfs_stat64(path, buf, size);
+}
+
+int __cdecl wrap_sys_fstat64(int fd, OS32_Stat64 *buf, u32 size)
+{
+    KAPI_HIT(354);
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)buf, KAPI_OUT_LEN(buf, size),
+                                    (u32)0, 0u)) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    return vfs_fstat64(fd, buf, size);
 }
 
