@@ -73,7 +73,7 @@ APP_DEP_gfxdiag.pc98 := sdk/include/os32/os32_gfx2_video.h userland/system/gfxdi
 APP_IN_gfxdiag.powermac = $(APP_ODIR)/gfxdiag_legacy_nosys.o $(PPC_GFX2)
 APP_DEP_gfxdiag.powermac := $(APP_DEP_gfxdiag.pc98) sdk/include/os32/os32_gfx2_mpeg.h
 
-APP_MSG_NAMES := man less more hexdump wc grep diff df fsck stat tar sort tee touch tail head ime hclip imgconv imgview osriview wget lpr hdate v86
+APP_MSG_NAMES := man less more hexdump wc grep diff df fsck fdisk stat tar sort tee touch tail head ime hclip imgconv imgview osriview wget lpr hdate v86
 define APP_MESSAGES
 APP_CF_$(1).pc98 += -Ibuild/out/gen/i18n
 APP_GRP_$(1).pc98 += $$(LIBMSG_OBJ)

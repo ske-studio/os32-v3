@@ -4201,3 +4201,123 @@ msgstr "fsck: %s: errors remain (run: fsck -y %s)\n"
 msgctxt "app:fsck"
 msgid "root_remain"
 msgstr "fsck: %s: errors remain\n"
+
+msgctxt "app:fdisk"
+msgid "usage"
+msgstr "Usage: fdisk [-l] [0-3]"
+
+msgctxt "app:fdisk"
+msgid "io"
+msgstr "fdisk: refused: cannot read the drive or its geometry"
+
+msgctxt "app:fdisk"
+msgid "header"
+msgstr "hd%d: %u sectors (%u MiB), %s table"
+
+msgctxt "app:fdisk"
+msgid "geometry"
+msgstr ", %u heads x %u sectors"
+
+msgctxt "app:fdisk"
+msgid "limits"
+msgstr "BIOS sees %u sectors; the table reaches %u sectors"
+
+msgctxt "app:fdisk"
+msgid "columns"
+msgstr " No      Start       Size    MiB  Type     Use"
+
+msgctxt "app:fdisk"
+msgid "free"
+msgstr "(free)"
+
+msgctxt "app:fdisk"
+msgid "beyond"
+msgstr "(free, beyond BIOS)"
+
+msgctxt "app:fdisk"
+msgid "new"
+msgstr "(new)"
+
+msgctxt "app:fdisk"
+msgid "readonly"
+msgstr "fdisk: refused: hd%d is not in a format fdisk can change"
+
+msgctxt "app:fdisk"
+msgid "help"
+msgstr "Commands: p print, n new, d delete, w write, q quit, ? help"
+
+msgctxt "app:fdisk"
+msgid "type"
+msgstr "Type (os32, fat) [os32]: "
+
+msgctxt "app:fdisk"
+msgid "start"
+msgstr "Start sector [%u]: "
+
+msgctxt "app:fdisk"
+msgid "size"
+msgstr "Size in MiB [%u]: "
+
+msgctxt "app:fdisk"
+msgid "number"
+msgstr "Partition number: "
+
+msgctxt "app:fdisk"
+msgid "invalid"
+msgstr "fdisk: refused: invalid partition, type or range, or no space"
+
+msgctxt "app:fdisk"
+msgid "warning"
+msgstr "Warning: deleting boot partition %d"
+
+msgctxt "app:fdisk"
+msgid "boot"
+msgstr "fdisk: refused: the boot partition cannot be changed here"
+
+msgctxt "app:fdisk"
+msgid "busy"
+msgstr "fdisk: refused: partition %d is in use (mounted on %s)"
+
+msgctxt "app:fdisk"
+msgid "rewrite"
+msgstr "hd%d: the partition table will be rewritten."
+
+msgctxt "app:fdisk"
+msgid "add"
+msgstr "add"
+
+msgctxt "app:fdisk"
+msgid "remove"
+msgstr "remove"
+
+msgctxt "app:fdisk"
+msgid "change"
+msgstr "  %s %d: %s, start %u, %u sectors (%u MiB)"
+
+msgctxt "app:fdisk"
+msgid "confirm"
+msgstr "Type 'yes' to write hd%d (anything else cancels): "
+
+msgctxt "app:fdisk"
+msgid "discard"
+msgstr "Discard changes? [y/N] "
+
+msgctxt "app:fdisk"
+msgid "cancel"
+msgstr "fdisk: cancelled. Nothing was written."
+
+msgctxt "app:fdisk"
+msgid "failed"
+msgstr "fdisk: write failed"
+
+msgctxt "app:fdisk"
+msgid "written"
+msgstr "fdisk: hd%d: partition table written."
+
+msgctxt "app:fdisk"
+msgid "fat"
+msgstr "FAT formatting is not supported yet."
+
+msgctxt "app:fdisk"
+msgid "denied"
+msgstr "fdisk: refused: disk write permission denied"

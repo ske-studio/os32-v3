@@ -6182,6 +6182,23 @@ mutations = [
 ]
 
 [[check]]
+id = "fdisk_table_host"
+spec = { path = "docs/manpages/fdisk.1", section = "COMMANDS" }
+subsystem = "fs"
+level = "L2"
+sources = ["userland/cmds/fdisk/fdisk.c", "sys/include/platform_fdisk.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/pc98pt_edit.c", "sys/fs/pc98pt_edit.h", "sys/platform/pc98/fdisk_backend.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/include/ide_contract.h", "sys/include/hdprep_plan_contract.h", "sys/include/platform_install_boot.h", "sys/include/inst_hdd_contract.h", "sys/include/inst_target.h", "sys/include/types.h", "userland/system/inst_hdd.h", "userland/system/inst_disk.h", "userland/shell/hdprep_plan.h", "userland/lib/msg/os32_msg.h", "sdk/include/os32", "tools/pc98pt.py", "tools/gen_messages.py", "assets/i18n", "tests/support/fixtures/fdisk_table.c", "tests/support/fixtures/fail.h"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "偽の KAPI で編集し tools/pc98pt.py で境界と番号を照合する。既存区画・表外を保ち、使用中と確認中止は書かない"
+limits = "ファイル上の PC-98 表。実機の BIOS と端末入力は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "fdisk_skip_mount", config = "pc98", when = "after_build", replace = "userland/cmds/fdisk/fdisk.c", old = "if (commit_check()) return 1;", new = "if (0) return 1;", fail = "FAIL mounted partition" },
+    { id = "fdisk_skip_yes", config = "pc98", when = "after_build", replace = "userland/cmds/fdisk/fdisk.c", old = 'if (!answer() || strcmp(line, "yes"))', new = "if (!answer())", fail = "FAIL confirmation" },
+]
+
+[[check]]
 id = "part_name_host"
 spec = { path = "docs/design/fs/README.md", section = "vfs" }
 subsystem = "fs"

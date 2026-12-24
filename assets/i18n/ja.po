@@ -4016,3 +4016,123 @@ msgstr "fsck: %1$s: エラーが残っています。fsck -y %2$s を実行し�
 msgctxt "app:fsck"
 msgid "root_remain"
 msgstr "fsck: %s: エラーが残っています\n"
+
+msgctxt "app:fdisk"
+msgid "usage"
+msgstr "使い方: fdisk [-l] [0-3]"
+
+msgctxt "app:fdisk"
+msgid "io"
+msgstr "fdisk: 拒否: ドライブまたは形状を読み取れません"
+
+msgctxt "app:fdisk"
+msgid "header"
+msgstr "hd%1$d: %2$u セクタ (%3$u MiB)、%4$s 区画表"
+
+msgctxt "app:fdisk"
+msgid "geometry"
+msgstr "、%1$u ヘッド × %2$u セクタ"
+
+msgctxt "app:fdisk"
+msgid "limits"
+msgstr "BIOS の範囲 %1$u セクタ、表の上限 %2$u セクタ"
+
+msgctxt "app:fdisk"
+msgid "columns"
+msgstr " 番       開始       長さ    MiB  種類     用途"
+
+msgctxt "app:fdisk"
+msgid "free"
+msgstr "(空き)"
+
+msgctxt "app:fdisk"
+msgid "beyond"
+msgstr "(空き、BIOS 範囲外)"
+
+msgctxt "app:fdisk"
+msgid "new"
+msgstr "(新規)"
+
+msgctxt "app:fdisk"
+msgid "readonly"
+msgstr "fdisk: 拒否: hd%d の形式は変更できません"
+
+msgctxt "app:fdisk"
+msgid "help"
+msgstr "コマンド: p 表示、n 作成、d 削除、w 書込、q 終了、? ヘルプ"
+
+msgctxt "app:fdisk"
+msgid "type"
+msgstr "種類 (os32, fat) [os32]: "
+
+msgctxt "app:fdisk"
+msgid "start"
+msgstr "開始セクタ [%u]: "
+
+msgctxt "app:fdisk"
+msgid "size"
+msgstr "大きさ MiB [%u]: "
+
+msgctxt "app:fdisk"
+msgid "number"
+msgstr "区画番号: "
+
+msgctxt "app:fdisk"
+msgid "invalid"
+msgstr "fdisk: 拒否: 区画・種類・範囲が不正か空きがありません"
+
+msgctxt "app:fdisk"
+msgid "warning"
+msgstr "警告: 起動区画 %d を削除します"
+
+msgctxt "app:fdisk"
+msgid "boot"
+msgstr "fdisk: 拒否: ここでは起動区画を変更できません"
+
+msgctxt "app:fdisk"
+msgid "busy"
+msgstr "fdisk: 拒否: 区画 %1$d は使用中です (%2$s にマウント中)"
+
+msgctxt "app:fdisk"
+msgid "rewrite"
+msgstr "hd%d: 区画表を書き換えます。"
+
+msgctxt "app:fdisk"
+msgid "add"
+msgstr "追加"
+
+msgctxt "app:fdisk"
+msgid "remove"
+msgstr "削除"
+
+msgctxt "app:fdisk"
+msgid "change"
+msgstr "  %1$s %2$d: %3$s、開始 %4$u、%5$u セクタ (%6$u MiB)"
+
+msgctxt "app:fdisk"
+msgid "confirm"
+msgstr "hd%d に書くには yes と入力してください (ほかは中止): "
+
+msgctxt "app:fdisk"
+msgid "discard"
+msgstr "変更を捨てますか? [y/N] "
+
+msgctxt "app:fdisk"
+msgid "cancel"
+msgstr "fdisk: 中止しました。書き込みはありません。"
+
+msgctxt "app:fdisk"
+msgid "failed"
+msgstr "fdisk: 書き込み失敗"
+
+msgctxt "app:fdisk"
+msgid "written"
+msgstr "fdisk: hd%d: 区画表を書き込みました。"
+
+msgctxt "app:fdisk"
+msgid "fat"
+msgstr "FAT の初期化は未対応です。"
+
+msgctxt "app:fdisk"
+msgid "denied"
+msgstr "fdisk: 拒否: ディスク書き込み権限がありません"

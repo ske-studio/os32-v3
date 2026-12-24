@@ -210,6 +210,7 @@ FIXED_MUTATIONS = {
     ("vfs_mount_route", "powermac"): (
         "route_slash_powermac install_exact_root mount_grandchild"
     ).split(),
+    ("fdisk_table_host", "pc98"): ["fdisk_skip_mount", "fdisk_skip_yes"],
     ("part_name_host", "pc98"): ["part_drop_number", "part_allow_overlap"],
     ("fsck_ext2_host", "pc98"): ["fsck_ignore_acl", "fsck_ignored_unrepairable", "fsck_orphan_parent_links"],
     ("fsck_ext2_host", "powermac"): ["fsck_short_seek"],
@@ -289,7 +290,7 @@ def verify_fixed_plans(rows, inventory):
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
         ("sys/include/ide_contract.h", M | I | Q | L | C | {(n, "pc98") for n in
          ("pc98_loop_mount", "input_exec_command", "install_replace", "stage2", "gfx2_layer_park",
-          "fat_notdir", "fs_rename_replace", "ext2_big", "ext2_free_run", "part_name_host", "ext2_mount_features", "hwb_iotime")}, H, P, True, True),
+          "fat_notdir", "fs_rename_replace", "ext2_big", "ext2_free_run", "part_name_host", "fdisk_table_host", "ext2_mount_features", "hwb_iotime")}, H, P, True, True),
         ("build/sources/ownership.mk", M | I | S, H, P, True, True),
         ("docs/manpages/ver.1", M | I, H, P, True, True),
         ("docs/manpages/format.1", install | M | I, H, P, True, True),
@@ -303,6 +304,7 @@ def verify_fixed_plans(rows, inventory):
         ("tests/fs/vfs_mount_route.py", {("vfs_mount_route", c) for c in ("pc98", "powermac")}, "none", [], False, False),
         ("tests/support/fixtures/ext2_free_run/part.c", {("part_name_host", "pc98")} | retired, H, P, True, True),
         ("tests/fs/fsck_ext2_host.py", {("fsck_ext2_host", c) for c in ("pc98", "powermac")}, "none", [], False, False),
+        ("tests/fs/fdisk_table_host.py", {("fdisk_table_host", "pc98")}, "none", [], False, False),
         ("tests/fs/fsck_root_gate.py", {("fsck_root_gate", c) for c in ("pc98", "powermac")}, "none", [], False, False),
         ("tests/input/input_exec_boundary.py", {("input_exec_boundary", c) for c in ("pc98", "link-sh")}, "none", [], False, False),
     ]
