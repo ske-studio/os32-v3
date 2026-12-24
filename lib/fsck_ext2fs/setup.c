@@ -219,10 +219,6 @@ setup(const char *dev)
 		    sblock.e2fs.e2fs_fpg, sblock.e2fs.e2fs_bpg);
 		return 0;
 	}
-	if (asblk.b_dirty && !bflag) {
-		copyback_sb(&asblk);
-		flush(fswritefd, &asblk);
-	}
 	/*
 	 * read in the summary info.
 	 */
@@ -243,6 +239,27 @@ setup(const char *dev)
 				exit(FSCK_EXIT_CHECK_FAILED);
 			asked++;
 		}
+	}
+	for (cg = 0; cg < sblock.e2fs_ncg; cg++) {
+		const struct ext2_gd *gd = &sblock.e2fs_gd[cg];
+		daddr_t first = sblock.e2fs.e2fs_first_dblock +
+		    cg * sblock.e2fs.e2fs_bpg;
+		daddr_t end = first + sblock.e2fs.e2fs_bpg;
+		daddr_t bb = fs2h32(gd->ext2bgd_b_bitmap);
+		daddr_t ib = fs2h32(gd->ext2bgd_i_bitmap);
+		daddr_t table = fs2h32(gd->ext2bgd_i_tables);
+
+		if (end > maxfsblock)
+			end = maxfsblock;
+		if (bb < first || bb >= end || ib < first || ib >= end ||
+		    table < first || table > end - sblock.e2fs_itpg) {
+			pfatal("BAD GROUP DESCRIPTOR %ld\n", cg);
+			return 0;
+		}
+	}
+	if (asblk.b_dirty && !bflag) {
+		copyback_sb(&asblk);
+		flush(fswritefd, &asblk);
 	}
 	/*
 	 * allocate and initialize the necessary maps
@@ -387,9 +404,9 @@ readsb(int listerr)
 	asblk.b_un.b_fs->e2fs_rgid = sblk.b_un.b_fs->e2fs_rgid;
 	asblk.b_un.b_fs->e2fs_block_group_nr =
 	    sblk.b_un.b_fs->e2fs_block_group_nr;
-	asblk.b_un.b_fs->e2fs_features_rocompat &= ~EXT2F_ROCOMPAT_LARGEFILE;
+	asblk.b_un.b_fs->e2fs_features_rocompat &= ~h2fs32(EXT2F_ROCOMPAT_LARGEFILE);
 	asblk.b_un.b_fs->e2fs_features_rocompat |=
-	    sblk.b_un.b_fs->e2fs_features_rocompat & EXT2F_ROCOMPAT_LARGEFILE;
+	    sblk.b_un.b_fs->e2fs_features_rocompat & h2fs32(EXT2F_ROCOMPAT_LARGEFILE);
 	memcpy(asblk.b_un.b_fs->e2fs_fsmnt, sblk.b_un.b_fs->e2fs_fsmnt,
 	    sizeof(asblk.b_un.b_fs->e2fs_fsmnt));
 	asblk.b_un.b_fs->e4fs_kbytes_written =
@@ -475,6 +492,7 @@ copyback_sb(struct bufarea *bp)
 	bp->b_un.b_fs->e2fs_max_mnt_count =
 	    h2fs16(sblock.e2fs.e2fs_max_mnt_count);
 	bp->b_un.b_fs->e2fs_magic = h2fs16(sblock.e2fs.e2fs_magic);
+	bp->b_un.b_fs->e2fs_features_rocompat = h2fs32(sblock.e2fs.e2fs_features_rocompat);
 	bp->b_un.b_fs->e2fs_state = h2fs16(sblock.e2fs.e2fs_state);
 	bp->b_un.b_fs->e2fs_beh = h2fs16(sblock.e2fs.e2fs_beh);
 	bp->b_un.b_fs->e2fs_ruid = h2fs16(sblock.e2fs.e2fs_ruid);

@@ -4017,6 +4017,11 @@ msgstr "fsck: メモリ不足です (%u KiB 必要)。変更はありません\n
 
 #. max-cols: 80
 msgctxt "app:fsck"
+msgid "recheck"
+msgstr "fsck: %s: 修復後にもう一度検査します\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
 msgid "remain"
 msgstr "fsck: %1$s: エラーが残っています。fsck -y %2$s を実行してください\n"
 

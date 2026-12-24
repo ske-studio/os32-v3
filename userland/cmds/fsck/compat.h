@@ -88,6 +88,7 @@ int fsck_snprintf(char *, size_t, const char *, ...);
 #define printf fsck_printf
 #define snprintf fsck_snprintf
 extern unsigned fsck_no;
+extern int fsck_recheck;
 void err(int, const char *, ...) __dead;
 void errx(int, const char *, ...) __dead;
 void *fsck_must_malloc(size_t);

@@ -4202,6 +4202,11 @@ msgstr "fsck: not enough memory (need %u KiB); nothing was changed\n"
 
 #. max-cols: 80
 msgctxt "app:fsck"
+msgid "recheck"
+msgstr "fsck: %s: checking again after repairs\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
 msgid "remain"
 msgstr "fsck: %s: errors remain (run: fsck -y %s)\n"
 

@@ -107,6 +107,7 @@ pass2(void)
 	case DCLEAR:
 		pfatal("DUPS/BAD IN ROOT INODE");
 		if (reply("REALLOCATE")) {
+			getinoinfo(EXT2_ROOTINO)->i_isize = 0;
 			freeino(EXT2_ROOTINO);
 			if (allocdir(EXT2_ROOTINO, EXT2_ROOTINO, 0755) != EXT2_ROOTINO)
 				errexit("CANNOT ALLOCATE ROOT INODE");

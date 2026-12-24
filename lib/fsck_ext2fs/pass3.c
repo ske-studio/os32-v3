@@ -68,6 +68,7 @@ __RCSID("$NetBSD: pass3.c,v 1.7 2009/10/19 18:41:08 bouyer Exp $");
 #include <ufs/ext2fs/ext2fs.h>
 #include "fsck.h"
 #include "extern.h"
+#include "exitvalues.h"
 
 void
 pass3(void)
@@ -91,7 +92,8 @@ pass3(void)
 				break;
 			inp = getinoinfo(inp->i_parent);
 		}
-		(void)linkup(orphan, inp->i_dotdot);
+		if (linkup(orphan, inp->i_dotdot) < 0)
+			exit(FSCK_EXIT_CHECK_FAILED);
 		inp->i_parent = inp->i_dotdot = lfdir;
 		lncntp[lfdir]--;
 		statemap[orphan] = DFOUND;

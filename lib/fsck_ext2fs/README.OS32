@@ -8,6 +8,15 @@ P4 ufs/ext2fs/ext2fs.h: omit the unsupported 64bit extension and assert a 32-byt
 P5 dir.c: undo the old parent's counted reference when reconnecting an orphan directory.
 P6 dir.c: iterate propagate() to a fixed point (as FreeBSD fsck_ffs does); the tree walk stopped at children already found, so pass 4 cleared the subdirectories of a reconnected directory.
 P7 fsck.h: clearinode() clears one on-disk inode; the 160-byte structure assignment wiped the first 32 bytes of the next 128-byte inode.
+P8 dir.c: append a zeroed ext2 directory block with one free record, update size and sector count, and stop at twelve direct blocks.
+P9 dir.c, pass3.c: distinguish failed reconnection from a declined one so lack of space cannot clear a file or directory.
+P10 inode.c: request another check after clearing a populated directory or dropping an external attribute block.
+P11 pass2.c: discard the cached root directory contents before reallocating a damaged root.
+P12 setup.c: validate both bitmap addresses and the whole inode table against their group before writing.
+P13 setup.c: compare the large-file bit in disk byte order and copy read-only compatible features back to disk.
+P14 inode.c, dir.c: clear reused inodes, handle allocation failure and match directory names by length and bytes.
+P15 main.c: free remaining lists, type map, group descriptors and superblock buffers before rechecking.
+P16 utilities.c: defer clean after writes, report further repairs on recheck and restore the primary superblock only once with -b.
 Only inode.c and pass1.c use mandatory allocation via the forced compatibility header.
 
 sbin/fsck_ext2fs/dir.c NetBSD: dir.c,v 1.28 2013/06/23 07:28:36 dholland Exp  18d04a8feb328c3142b48ce5185c7c198748c5e9998c284690398caf0ac8e7cf
