@@ -253,6 +253,8 @@ def exercise(command):
     field(path, 1024 + 56, "H", 0)
     run(path, "-n", 8, "MAGIC NUMBER WRONG")
     run(path, "-y -b 16386", 0, "UPDATE STANDARD SUPERBLOCKS")
+    if field(path, 1024 + 58, "H") != 1:
+        raise Failure("FAIL primary not marked clean")
     run(path, "-n", 0)
     verify_clean(path)
     content(path, "/a")
@@ -299,8 +301,17 @@ def exercise(command):
     child = inode(path, "/child")
     inside = inode(path, "/child/a")
     edit(path, "unlink /child")
+    block = int(inspect(path, f"blocks <{inside}>"))
     for mode in ("-p", "-y"):
-        run(path, mode, 8, "NO SPACE", unchanged=False)
+        field(path, 1024 + 58, "H", 1)
+        edit(path, f"freeb {block}")
+        before = digest(path)
+        run(path, mode, 8, "NO SPACE" if mode == "-y" else "", unchanged=False)
+        # -p may stop before its first write; once anything is written the mark must go.
+        if before != digest(path) and field(path, 1024 + 58, "H") & 1:
+            raise Failure("FAIL full " + mode + " marked clean")
+        if mode == "-y" and b"marked in use" not in inspect(path, f"testb {block}"):
+            raise Failure("FAIL full bitmap")
         if f"/{inside}/".encode() not in inspect(path, f"ls -p <{child}>"):
             raise Failure("FAIL full lost directory entry")
         content(path, f"<{inside}>")
@@ -333,6 +344,16 @@ def exercise(command):
         field(path, 2048 + offset, value=address)
         run(path, "-y", 8)
         field(path, 2048 + offset, value=original)
+
+    path = create("no-dir-count")
+    field(path, 2048 + 16, "H", 0)
+    run(path, "-y", 0)
+    verify_clean(path)
+
+    path = create("unmarked")
+    field(path, 1024 + 58, "H", 0)
+    if "checking again" in run(path, "-y", 0) or field(path, 1024 + 58, "H") != 1:
+        raise Failure("FAIL unmarked recheck")
 
     path = create("large-file", groups=2)
     field(path, 1024 + 100, value=field(path, 1024 + 100) | 2)

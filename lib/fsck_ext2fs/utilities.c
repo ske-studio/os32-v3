@@ -255,6 +255,16 @@ rwerror(const char *mesg, daddr_t blk)
 }
 
 void
+dropclean(void)
+{
+	if (sblock.e2fs.e2fs_state & E2FS_ISCLEAN) {
+		sblock.e2fs.e2fs_state &= ~E2FS_ISCLEAN;
+		sbdirty();
+		flush(fswritefd, &sblk);
+	}
+}
+
+void
 ckfini(int markclean)
 {
 	struct bufarea *bp, *nbp;
@@ -265,17 +275,14 @@ ckfini(int markclean)
 		return;
 	}
 	flush(fswritefd, &sblk);
-	if (havesb && sblk.b_bno != SBOFF / dev_bsize && !preen &&
-	    (fsck_recheck || reply("UPDATE STANDARD SUPERBLOCKS"))) {
-		/* -b restores the primary once. Commit the final state there. */
+	if (havesb && sblk.b_bno != SBOFF / dev_bsize &&
+	    !preen && reply("UPDATE STANDARD SUPERBLOCKS")) {
 		sblk.b_bno = SBOFF / dev_bsize;
-		if (!fsck_recheck) {
-			sbdirty();
-			flush(fswritefd, &sblk);
-			copyback_sb(&asblk);
-			asblk.b_dirty = 1;
-			flush(fswritefd, &asblk);
-		}
+		sbdirty();
+		flush(fswritefd, &sblk);
+		copyback_sb(&asblk);
+		asblk.b_dirty = 1;
+		flush(fswritefd, &asblk);
 	}
 	for (bp = bufhead.b_prev; bp && bp != &bufhead; bp = nbp) {
 		cnt++;
@@ -292,11 +299,7 @@ ckfini(int markclean)
 		rerun = 1;
 	if (fsck_no || rerun || fsmodified) {
 		markclean = 0;
-		if (sblock.e2fs.e2fs_state & E2FS_ISCLEAN) {
-			sblock.e2fs.e2fs_state &= ~E2FS_ISCLEAN;
-			sbdirty();
-			flush(fswritefd, &sblk);
-		}
+		dropclean();
 	}
 	if (markclean && sblock.e2fs.e2fs_state != E2FS_ISCLEAN) {
 		/*
@@ -307,9 +310,12 @@ ckfini(int markclean)
 		else if (!reply("MARK FILE SYSTEM CLEAN"))
 			markclean = 0;
 		if (markclean) {
+			/* The mark alone is not a repair and needs no recheck. */
+			int modified = fsmodified;
 			sblock.e2fs.e2fs_state = E2FS_ISCLEAN;
 			sbdirty();
 			flush(fswritefd, &sblk);
+			fsmodified = modified;
 		}
 	}
 	if (debug)

@@ -68,17 +68,18 @@ __RCSID("$NetBSD: pass3.c,v 1.7 2009/10/19 18:41:08 bouyer Exp $");
 #include <ufs/ext2fs/ext2fs.h>
 #include "fsck.h"
 #include "extern.h"
-#include "exitvalues.h"
 
 void
 pass3(void)
 {
-	struct inoinfo **inpp, *inp;
+	struct inoinfo *inp;
 	ino_t orphan;
+	long i;
 	int loopcnt;
 
-	for (inpp = &inpsort[inplast - 1]; inpp >= inpsort; inpp--) {
-		inp = *inpp;
+	/* Creating lost+found can move inpsort, so walk it by index. */
+	for (i = inplast - 1; i >= 0; i--) {
+		inp = inpsort[i];
 		if (inp->i_number == EXT2_ROOTINO ||
 		    !(inp->i_parent == 0 || statemap[inp->i_number] == DSTATE))
 			continue;
@@ -92,8 +93,12 @@ pass3(void)
 				break;
 			inp = getinoinfo(inp->i_parent);
 		}
-		if (linkup(orphan, inp->i_dotdot) < 0)
-			exit(FSCK_EXIT_CHECK_FAILED);
+		if (linkup(orphan, inp->i_dotdot) < 0) {
+			/* Keep the tree allocated and let passes 4 and 5 finish. */
+			statemap[orphan] = DFOUND;
+			propagate();
+			continue;
+		}
 		inp->i_parent = inp->i_dotdot = lfdir;
 		lncntp[lfdir]--;
 		statemap[orphan] = DFOUND;
