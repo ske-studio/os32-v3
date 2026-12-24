@@ -17,7 +17,7 @@ P13 setup.c: compare the large-file bit in disk byte order and copy read-only co
 P14 inode.c, dir.c: clear reused inodes, handle allocation failure and match directory names by length and bytes.
 P15 main.c: free remaining lists, type map, group descriptors and superblock buffers before rechecking.
 P16 utilities.c: defer clean after writes and report further repairs on recheck.
-P17 pass3.c: when an orphan directory cannot be reconnected, keep it and finish passes 4 and 5; walk inpsort by index.
+P17 pass3.c: when an orphan directory cannot be reconnected, keep it and finish passes 4 and 5; walk inpsort by index and bound the parent walk by the directories found, not by the group counts.
 P18 utilities.c, setup.c: drop the clean mark in one place, also when leaving early; setting it is not a repair; a zero directory count is not a divisor.
 Only inode.c and pass1.c use mandatory allocation via the forced compatibility header.
 

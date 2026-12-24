@@ -89,7 +89,7 @@ pass3(void)
 			orphan = inp->i_number;
 			if (inp->i_parent == 0 ||
 			    statemap[inp->i_parent] != DSTATE ||
-			    loopcnt > numdirs)
+			    loopcnt > inplast)
 				break;
 			inp = getinoinfo(inp->i_parent);
 		}
