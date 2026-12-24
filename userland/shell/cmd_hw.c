@@ -45,6 +45,7 @@ static int hw_access(void *ctx, struct hw_req *req)
 {
     (void)ctx;
     int rc = g_api->kdebug_call(HW_OP, req,
+        req->action == HW_IOTIME ? HW_TIME_REQ_BYTES :
         HW_IS_BLOCK(req->action) ? HW_BLOCK_REQ_BYTES : HW_REQ_BYTES);
     if (rc == OS32_ERR_NOSYS) hw_unavailable = 1;
     return rc;

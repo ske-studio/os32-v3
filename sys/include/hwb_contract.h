@@ -20,7 +20,7 @@
 #define HW_BDF_DEV(bdf) (((u32)(bdf) >> HW_BDF_DEV_SHIFT) & HW_BDF_DEV_MASK)
 #define HW_BDF_FN(bdf) ((u32)(bdf) & HW_BDF_FN_MASK)
 
-enum hw_action { HW_READ = 1, HW_WRITE = 2, HW_POINT = 3, HW_BLOCK32 = 4, HW_BLOCK8 = 5, HW_BLOCK16 = 6, HW_PHYS_CHECK = 8 };
+enum hw_action { HW_READ = 1, HW_WRITE = 2, HW_POINT = 3, HW_BLOCK32 = 4, HW_BLOCK8 = 5, HW_BLOCK16 = 6, HW_PHYS_CHECK = 8, HW_IOTIME = 9 };
 #define HW_IS_BLOCK(action) ((action) == HW_BLOCK32 || (action) == HW_BLOCK8 || (action) == HW_BLOCK16)
 #define HW_BLOCK_WIDTH(action) ((action) == HW_BLOCK8 ? 1U : (action) == HW_BLOCK16 ? 2U : 4U)
 enum hw_space { HW_PCI = 1, HW_IO = 2, HW_PHYS = 3 };
@@ -47,6 +47,14 @@ struct hw_range_req {
     u32 bar, offset, bytes;
 };
 STATIC_ASSERT(sizeof(struct hw_range_req) == HW_RANGE_REQ_BYTES, hw_range_is_44);
+#define HW_TIME_MAX 256U
+#define HW_TIME_REQ_BYTES 52U
+enum hw_time_kind { HW_TIME_PORT, HW_TIME_IDENT, HW_TIME_REP };
+struct hw_time_req {
+    struct hw_req req;
+    u32 kind, arg, cycles, base, sum;
+};
+STATIC_ASSERT(sizeof(struct hw_time_req) == HW_TIME_REQ_BYTES, hw_time_is_52);
 /* width is bytes (1/2/4). Input status=0. READ input value=0; failure value=0.
  * WRITE preserves input value, never reads back. POINT has zero unused fields,
  * returns consumed abort flag 0/1. Outputs valid only if call returns zero.

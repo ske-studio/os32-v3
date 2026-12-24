@@ -34,6 +34,7 @@ pub enum Movement {
     First,
     Up,
     Down,
+    By(i32),
     Last,
 }
 /// `Display::feed_live` の結果。`error` が立っているときだけ `rest` /
@@ -97,15 +98,22 @@ impl<'a> Display<'a> {
         state.finish();
         Ok(state)
     }
-    pub fn move_top(&mut self, movement: Movement, visible: usize) {
-        let last = self
+    fn last_top(&self, visible: usize) -> usize {
+        self
             .terminal
             .model()
             .state()
             .retained_rows
             .end
-            .saturating_sub(visible.max(1));
+            .saturating_sub(visible.max(1))
+    }
+    pub fn at_last(&self, visible: usize) -> bool {
+        self.top == self.last_top(visible)
+    }
+    pub fn move_top(&mut self, movement: Movement, visible: usize) {
+        let last = self.last_top(visible);
         self.top = match movement {
+            Movement::By(n) => self.top.saturating_add_signed(n as isize).min(last),
             Movement::First => 0,
             Movement::Last => last,
             Movement::Up => self.top.saturating_sub(1).min(last),
@@ -233,6 +241,25 @@ mod tests {
         assert_eq!(s.consumed, CAPACITY + 2);
         assert_eq!(s.total, s.consumed);
         assert_eq!(s.terminal.pending(), [Some('\u{fffd}'), None]);
+    }
+
+    #[test]
+    fn wheel_bounds_and_follow() {
+        let mut cells = [BLANK; CAPACITY];
+        let mut s = Display::load(&mut cells, Fixture::Normal).unwrap();
+        s.move_top(Movement::Last, 10);
+        let last = s.top;
+        s.move_top(Movement::First, 10);
+        s.move_top(Movement::By(3), 10);
+        assert_eq!(s.top, 3, "terminal missed wheel distance");
+        s.move_top(Movement::By(i32::MAX), 10);
+        assert_eq!(s.top, last, "terminal scrolled past end");
+        assert!(s.at_last(10), "terminal missed last page");
+        s.move_top(Movement::By(-1), 10);
+        assert!(!s.at_last(10), "terminal followed above last page");
+        s.move_top(Movement::By(i32::MIN), 10);
+        assert_eq!(s.top, 0, "terminal scrolled before start");
+        assert!(s.at_last(usize::MAX), "short terminal lost follow");
     }
 
     #[test]

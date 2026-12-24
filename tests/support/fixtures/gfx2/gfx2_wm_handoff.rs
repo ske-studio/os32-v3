@@ -39,6 +39,10 @@ unsafe extern "C" fn get_tick() -> u32 { 0 }
 
 pub fn api() -> &'static Api { &Api { exec_start, get_tick } }
 
+mod wheel {
+    pub fn discard(st: &mut super::wm::GuiState) { st.wheel_acc = 0; }
+}
+
 mod wm {
     use super::gx;
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,9 +56,9 @@ mod wm {
     pub fn flush_screen_dirty(_: &mut GuiState) -> i32 { super::test_event(4) }
     pub fn composite_full(_: &mut GuiState) { super::record("composite"); }
 
-    pub struct GuiState { pub screen_w: i32, pub screen_h: i32, pub inited: bool, pub now: u32, pub quit: bool, pub abort_seen: bool, pub suppress_repeat: [bool; 256] }
+    pub struct GuiState { pub screen_w: i32, pub screen_h: i32, pub inited: bool, pub now: u32, pub quit: bool, pub abort_seen: bool, pub wheel_acc: i32, pub suppress_repeat: [bool; 256] }
     pub fn g() -> &'static mut GuiState {
-        static mut STATE: GuiState = GuiState { screen_w: 640, screen_h: 480, inited: true, now: 0, quit: false, abort_seen: false, suppress_repeat: [false; 256] };
+        static mut STATE: GuiState = GuiState { screen_w: 640, screen_h: 480, inited: true, now: 0, quit: false, abort_seen: false, wheel_acc: 0, suppress_repeat: [false; 256] };
         unsafe { &mut *core::ptr::addr_of_mut!(STATE) }
     }
     impl GuiState {
@@ -228,9 +232,11 @@ fn main() {
     assert_eq!(trace(), ["visible"]);
     assert!(after_exec(wm::g()));
     assert!(!wm::g().suppress_repeat[0]);
+    wm::g().wheel_acc = 2;
     drawing(false);
     exit(0);
     assert!(!after_exec(wm::g()));
+    assert_eq!(wm::g().wheel_acc, 0, "wheel after fullscreen");
     assert!(wm::g().suppress_repeat[0]);
     assert_eq!(trace(), ["show"]);
     drawing(true);

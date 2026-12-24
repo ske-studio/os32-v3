@@ -55,7 +55,7 @@ struct Editor {
 impl Editor {
     fn win_id(&self) -> u32 { 1 }
     fn repaint_all(&self) {}
-    fn refresh(&self) {}
+    fn refresh(&mut self, _top: Option<usize>) {}
     fn set_status(&self, _: &[u8], _: &[u8]) {}
     fn clip_copy(&self) { unreachable!() }
     fn clip_paste(&self) { unreachable!() }

@@ -22,6 +22,7 @@ import time
 
 from tests.support.tracked import paths
 from tests.support.registry import BUNDLE_SECONDS, config_component, exemption, legacy_codes, load
+from tests.support.registry_lint import host_modules, mutation_targets
 from tests.support.impact import comparison, impact, pc98_consumers, weekly_configurations
 from tools.ownership import Inventory, OwnershipError, git
 
@@ -737,6 +738,8 @@ def main():
         raise ValueError("no matching check configuration")
     if args.command == "lint":
         legacy_codes(ROOT, rows, args.update_legacy_codes)
+        mutation_targets(ROOT, rows)
+        host_modules(ROOT, rows)
         print(f"PASS registry {len(rows)} checks")
         return 0
     args.output.mkdir(parents=True, exist_ok=True)

@@ -231,6 +231,8 @@ pub struct WinEnt {
     pub surface: SurfaceId,
     /// クライアント矩形。原点は**画面絶対**、大きさはクライアント面 (W1 の規約)。
     pub client: Rect,
+    /// アプリへまだ通知していない寸法の変化。
+    pub size_changed: bool,
     /// 根コンテナ (index + 1。0 = 無し)。
     pub root: u16,
     /// キーボードフォーカス中のウィジェット (index + 1。0 = 無し)。
@@ -247,6 +249,7 @@ impl WinEnt {
         id: 0,
         surface: SurfaceId::NULL,
         client: Rect::EMPTY,
+        size_changed: false,
         root: 0,
         focus: 0,
         armed: 0,

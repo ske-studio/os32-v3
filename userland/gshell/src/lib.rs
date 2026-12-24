@@ -101,6 +101,7 @@ mod gserial_link;
 mod visible;
 mod window_bind;
 mod wm;
+mod wheel;
 
 use os32api::gui::proto::{
     GUI_MODAL_OK, GUI_SESSION_LAUNCH, GUI_SESSION_SHUTDOWN, GUI_SESSION_SWITCH_CUI, OS32_ERR_FULL,
@@ -239,6 +240,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
             return -1;
         }
     }
+    wheel::discard(st);
     #[cfg(feature = "c_gui_accept")]
     unsafe {
         let a = os32api::api();
@@ -482,6 +484,8 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
      * 往復は要らない。生成物は手で触らない ([ABI])。 */
     let rc = unsafe { (os32api::api().exec_start)(path.as_ptr()) };
     multiapp::end_start(rc);
+    // 起動待ちの間に溜まった分で、戻った周に窓が一度に動かないようにする。
+    wheel::discard(st);
     if matches!(kind, os32x::Kind::FullScreen) {
         fullscreen::launch_returned(rc);
         if rc < 0 && !fullscreen::active() { cursor::show(st); }
@@ -512,6 +516,7 @@ pub(crate) fn after_exec(st: &mut wm::GuiState) -> bool {
     let pending = fullscreen::restore_pending();
     let change = fullscreen::observe(st.quit);
     if pending && !fullscreen::active() {
+        wheel::discard(st);
         st.suppress_repeat.fill(true);
     }
     match change {
@@ -682,6 +687,7 @@ fn drain_launch_requests(st: &mut wm::GuiState) -> bool {
 /// cfg 更新に失敗したら**切替を実行せず**
 /// デスクトップへ戻し、エラーを表示する (永続設定と実 shell の不一致を作らない)。
 fn switch_cui(st: &mut wm::GuiState) -> bool {
+    se::stop(&mut se::Api);
     if !fullscreen::active() { cursor::hide(st); }
     st.inited = false;
     unsafe {
@@ -744,6 +750,7 @@ fn switch_cui(st: &mut wm::GuiState) -> bool {
 /// system halt (契約 S7)。`sys_halt()` は 1 回の `hlt` で IRQ 後に戻るので、
 /// **必ず無限ループで呼ぶ**。通常コードへは二度と戻らない。
 fn shutdown(st: &mut wm::GuiState) -> ! {
+    se::stop(&mut se::Api);
     cursor::hide(st);
     st.inited = false;
     font::close_all();

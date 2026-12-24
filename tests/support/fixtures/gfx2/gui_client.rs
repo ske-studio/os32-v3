@@ -374,7 +374,10 @@ pub unsafe extern "C" fn probe() -> i32 {
     if !trace(&[17, 102, 3]) || !window::surface_of(10).is_null() {
         return 19;
     }
-    common_poll()
+    let rc = common_poll();
+    if rc != 0 { return rc; }
+    configure_callbacks();
+    0
 }
 static mut APP: Empty = Empty;
 
@@ -465,6 +468,8 @@ extern "C" fn cfg_get_int(_: *mut CfgDb, _: *const u8, _: *const u8, d: i32) -> 
 extern "C" {
     fn poll_from_c(out: *mut GuiEvent, cap: u32) -> i32;
     fn resize_from_c(window: u32) -> i32;
+    fn configure_move_ok(ok: i32);
+    fn configure_resize_ok(ok: i32);
     fn quiet_print(attr: u8, fmt: *const u8, ...);
 }
 
@@ -793,4 +798,42 @@ unsafe fn common_poll() -> i32 {
         return 37;
     }
     0
+}
+
+struct ConfigureCount(u32);
+impl App for ConfigureCount {
+    fn on_configure(&mut self, _: &mut Ui, _: u32) {
+        self.0 += 1;
+    }
+}
+
+unsafe fn configure_callbacks() {
+    COMMIT = 0;
+    window::drop_window(8);
+    WIN = 8;
+    configure_move_ok((window::create_raw(&core::mem::zeroed()) == Ok(8)) as i32);
+    let configure = |sub, x: i16, w: i16, h: i16| {
+        let mut ev = GuiEvent { kind: GUI_EV_CONFIGURE, sub, window: 8, serial: 0, payload: [0; 8] };
+        ev.payload[..2].copy_from_slice(&x.to_ne_bytes());
+        ev.payload[4..6].copy_from_slice(&w.to_ne_bytes());
+        ev.payload[6..].copy_from_slice(&h.to_ne_bytes());
+        ev
+    };
+    let mut cb = ConfigureCount(0);
+    let run = |cb: &mut ConfigureCount| {
+        N = 0;
+        crate::shlib::os32gui_run(&vtable_of::<ConfigureCount>(), (cb as *mut ConfigureCount).cast(), &mut Ui::new())
+    };
+    batch(&[configure(0, 15, 80, 60), configure(0, 20, 80, 60)], false);
+    configure_move_ok((run(&mut cb) == -20 && cb.0 == 0) as i32);
+
+    // 共通 POLL が提案に応答し、未読の CONFIGURE を確定通知に置き換える。
+    batch(&[configure(1, 20, 90, 72), configure(0, 20, 80, 60)], false);
+    let mut out = [configure(0, 0, 0, 0)];
+    N = 0;
+    configure_resize_ok((client::poll(&mut out).map(|p| p.count) == Ok(0)
+        && window::client_size_of(8) == (90, 72)) as i32);
+    configure_resize_ok((run(&mut cb) == -20 && cb.0 == 1) as i32);
+    batch(&[configure(0, 25, 90, 72)], false);
+    configure_resize_ok((run(&mut cb) == -20 && cb.0 == 1) as i32);
 }

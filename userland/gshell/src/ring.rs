@@ -3,14 +3,14 @@
 //! WM は `ring_tail` だけを進め (生産者)、アプリのライブラリが `ring_head` を
 //! 進める (消費者)。空きが無ければ `append` は false を返す (呼び出し側が
 //! Pointer を落とす / カーネル待ち行列から取り込まない、を決める)。連続する
-//! `Pointer` は最新 1 件へ畳む。
+//! `Pointer` は最新 1 件へ畳み、同じ位置の `Wheel` は行数を合算する。
 
 use core::ptr;
 
 use crate::slot;
 use crate::wm::GuiState;
 use os32api::gui::proto::{
-    GuiEvent, GuiRect16, GUI_EV_CONFIGURE, GUI_EV_PAINT, GUI_EV_POINTER, GUI_HDR_FLAG_OVERFLOW, GUI_RING_CAPACITY,
+    GuiEvent, GuiRect16, GUI_EV_CONFIGURE, GUI_EV_PAINT, GUI_EV_POINTER, GUI_EV_WHEEL, GUI_HDR_FLAG_OVERFLOW, GUI_RING_CAPACITY,
 };
 
 #[inline]
@@ -52,13 +52,22 @@ pub fn append(st: &GuiState, slot: usize, ev: &GuiEvent) -> bool {
     let mut h = slot::read_header(st, slot);
     let cnt = count(h.ring_head, h.ring_tail);
 
-    /* Pointer の畳み込み: 末尾が同じ窓の Pointer なら上書き。 */
-    if ev.kind == GUI_EV_POINTER && cnt > 0 {
+    /* 末尾と同じ窓・同じ種類だけを畳む。 */
+    if matches!(ev.kind, GUI_EV_POINTER | GUI_EV_WHEEL) && cnt > 0 {
         let last_idx = h.ring_tail.wrapping_sub(1) % (GUI_RING_CAPACITY as u16);
         let last = read_entry(st, slot, last_idx);
-        if last.kind == GUI_EV_POINTER && last.window == ev.window {
-            write_entry(st, slot, last_idx, ev);
-            return true;
+        if last.kind == ev.kind && last.window == ev.window {
+            if ev.kind == GUI_EV_POINTER {
+                write_entry(st, slot, last_idx, ev);
+                return true;
+            }
+            let a = last.wheel();
+            let b = ev.wheel();
+            if a.x == b.x && a.y == b.y {
+                let sum = ev_wheel(ev.window, b.x, b.y, a.lines + b.lines, ev.serial);
+                write_entry(st, slot, last_idx, &sum);
+                return true;
+            }
         }
     }
 
@@ -177,6 +186,14 @@ pub fn ev_pointer(window: u32, x: i16, y: i16, buttons: u8, serial: u16) -> GuiE
     p[0..2].copy_from_slice(&x.to_ne_bytes());
     p[2..4].copy_from_slice(&y.to_ne_bytes());
     GuiEvent { kind: GUI_EV_POINTER, sub: buttons, serial, window, payload: p }
+}
+
+pub fn ev_wheel(window: u32, x: i16, y: i16, lines: i16, serial: u16) -> GuiEvent {
+    let mut p = [0u8; 8];
+    p[0..2].copy_from_slice(&x.to_ne_bytes());
+    p[2..4].copy_from_slice(&y.to_ne_bytes());
+    p[4..6].copy_from_slice(&lines.to_ne_bytes());
+    GuiEvent { kind: GUI_EV_WHEEL, sub: 0, serial, window, payload: p }
 }
 
 pub fn ev_button(down: bool, window: u32, x: i16, y: i16, button: u8, serial: u16) -> GuiEvent {

@@ -985,6 +985,7 @@ pub fn should_park(st: &GuiState, cur: i32) -> bool {
         || fullscreen_restore_pending()
         || launch_work_pending()
         || crate::settings::pending()
+        || crate::se::pending()
     {
         return true;
     }

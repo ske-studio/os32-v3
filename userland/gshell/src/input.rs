@@ -533,6 +533,7 @@ fn capture_mouse(st: &mut GuiState, ctx: Ctx, end_batch: bool) {
     unsafe {
         (os32api::api().mouse_poll)(&mut mi as *mut MouseInfo as *mut u8);
     }
+    crate::wheel::read(st);
     // Observe physical edges in Pump too.
     if mi.buttons & !st.stop_mouse_buttons != 0 {
         st.stop_suppressed = false;
@@ -551,6 +552,7 @@ fn capture_mouse(st: &mut GuiState, ctx: Ctx, end_batch: bool) {
         st.prev_buttons = 0;
         st.click_button = 0;
         st.delivered_button = 0;
+        crate::wheel::dispatch(st, ctx, st.mouse_x, st.mouse_y, true);
         return;
     }
     /* 位置は**実マウスが動いたときだけ**実マウスの値へ (最後に動いた方が勝つ)。
@@ -603,6 +605,7 @@ fn capture_mouse(st: &mut GuiState, ctx: Ctx, end_batch: bool) {
             }
             st.delivered_button = click_button;
         }
+        crate::wheel::dispatch(st, ctx, mx, my, false);
         return;
     }
 
@@ -627,6 +630,7 @@ fn capture_mouse(st: &mut GuiState, ctx: Ctx, end_batch: bool) {
         }
         if front != st.front_id() {
             st.prev_buttons = 0;
+            st.wheel_acc = 0;
             st.excl.mouse_baseline = true;
             return;
         }
@@ -668,6 +672,7 @@ fn capture_mouse(st: &mut GuiState, ctx: Ctx, end_batch: bool) {
             forward_pointer(st, mx, my, pbtn);
         }
     }
+    crate::wheel::dispatch(st, ctx, mx, my, false);
     st.delivered_button = click_button;
 }
 

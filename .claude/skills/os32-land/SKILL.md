@@ -95,7 +95,7 @@ cd /home/hight/os32-v3 && git fetch origin main && base=$(git rev-parse origin/m
 candidate=/home/hight/wt/os32-v3/int-<日付><記号>
 git worktree add --detach "$candidate" "$base" && cd "$candidate"
 CANDIDATE_MSG=<コミット文のファイル> TMPDIR=/home/hight/os32-tmp/run/<名>/tmp \
-  ~/os32-tmp/bin/build_candidate.py "$candidate" "$base" "A=$sha_a" "B=$sha_b"
+  tools/ci/build_candidate.py "$candidate" "$base" "A=$sha_a" "B=$sha_b"
 ```
 
 - `CANDIDATE_MSG` はコミット文の**ファイルのパス** (道具が `git commit -F` に渡す。無いとエディタが開いて止まる)。
@@ -118,12 +118,12 @@ GitHub の CI (ユーザー決定 2026-11-05、メインストリームを含む
 | 何を入れたか | 検査 |
 |---|---|
 | 文書だけ | push 前に docs_* 4 本を回す。両機種の make all は回さない (U75)。取り込みには候補の VERIFIED と空の boots を使う。手順は os32-land-docs。 |
-| コードを含む | push 前に両機種の make all (`omake -j10 all`・`omake -j10 ARCH=ppc PLATFORM=powermac all`)。 |
+| コードを含む | `tools/ci/push_candidate.sh <候補の名>` で push する (前提は `~/os32-tmp/run/<名>/base.txt`)。両機種と link 構成の make all、CI の host の束と同じ選び方の検査を変異なしで 1 回回し、通った時だけ push して run の番号を書く。手で push しない (U116)。 |
 | すべての取り込み | 候補 SHA を `wt/int-*` に push し、計画で媒体を作る各機種の今回の起動記録を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` の成功を確かめる。 |
 
 - 待ちには上限を付ける。取り込み直しは PARALLEL_BRANCHES §3 の G と M の手順に従う。
 - 並列の枝が先に main に入ったら、新しい基点から §2 の全段を組み直して同じ枝に push し、CI を通し直す。
-- PM は候補作業木で `git push -f origin <SHA>:refs/heads/wt/int-<日付><記号>` を実行する。その直前に `git fetch origin main && test "$(git rev-parse origin/main)" = "$base"` で基点を確かめる。違えば §2 から組み直す。
+- 文書だけの候補は、PM が候補作業木で `git push -f origin <SHA>:refs/heads/wt/int-<日付><記号>` を実行する。その直前に `git fetch origin main && test "$(git rev-parse origin/main)" = "$base"` で基点を確かめる。違えば §2 から組み直す。
 - **候補の枝は候補ごとに `wt/int-<日付><記号>`** (DECISIONS U74、2026-11-28 の「記号を増やさない」を撤回): 受入を通った候補は main に入れて枝を消し、次の候補は新しい記号で作る。同じ候補の載せ直し・回し直しだけ同じ枝に force-push する。**揃っている段は 1 本の候補にまとめ**、CI と毎回の項目を 1 回で済ませる (U100)。前の候補の受入を待つ間は、まとめた枝 (`wt/int-<日付><記号>-stack`) を先に push して CI を回し、落ちた物を候補にする前に直す。
 
 ## 3-1. ゲストの受入と実機は CI の成果物から

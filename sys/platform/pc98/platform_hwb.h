@@ -8,6 +8,8 @@
 
 #include "sys/kern/exec/exec_hwb.h"
 
+u32 platform_hwb_iotime(struct hw_time_req *t);
+
 static inline u32 platform_hwb_abort_take(void)
 {
     return exec_hwb_abort_take();

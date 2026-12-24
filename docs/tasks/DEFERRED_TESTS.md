@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-23)** — 開いている行は 125。実機 Ra266 に入っている版は main 6d4f968 (2026-12-23)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-24)** — 開いている行は 126。実機 Ra266 に入っている版は main 6d4f968 (2026-12-23)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -11,7 +11,7 @@
 | 組 | 行 |
 |---|---|
 | (i) 実機 Ra266 — rshell だけ (像はそのまま) | 14: USB-STAT-1・PCI-MECH1-REALHW・GF-DATA-RA266・DISKPERF-1・V86-D88-OVER-SFS・SNDL-PUMP-REALHW・HWB-REALHW・R7FIX2-1・TRI-VIDEO-RESET-RA266・LAN-4MB-SLOW-1・HOSTSVC-ACK-PC98・USB-IDLE-LATENCY-1・TRI-P3・DF-RA266 |
-| (i') 実機 Ra266 — 診断像への入れ替えか実装が先 | 5: KSTK-DF・SND-IRQ10-RA266・SND-IRQ0-RA266・SND-HAL-RA266-IF0・SND-S9-SIDE |
+| (i') 実機 Ra266 — 診断像への入れ替えか実装が先 | 6: HWB-IOTIME・KSTK-DF・SND-IRQ10-RA266・SND-IRQ0-RA266・SND-HAL-RA266-IF0・SND-S9-SIDE |
 | (ii-a) 実機 Ra266 立会い — 鍵盤 | 4: FEP-A-REALHW・TRI-TEXT-STOP-RA266・INPUT-REPEAT・INPUT-S4-CANCEL |
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 3: USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 6: TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・TRI-320x240-RA266・DEVRES-P1 |
@@ -52,6 +52,7 @@ KSTK-DF は診断像 2 つ。SND-* は「製品 S4」の実装の後。
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
+| HWB-IOTIME | Ra266 の次の更新で kdebug on、HDD 起動後に `hw run -o /host/logs/ide_time.log /host/hw/ide_time.hwb mode=1` | 2026-12-24 追加。実機のバス応答は模型で測れない | PM がログの op=end rc=OK・log_rc=0、終了値 0、続く ls /・ide 0 が従来通り通ることを確認 (iotime・identtime 確定設計 §9) |
 | KSTK-DF | カーネル・SQLite engine のスタックがガード頁に当たると、#PF の例外フレームも NP 頁に書くので #DF → トリプルフォルト (リセット) になり、診断の 1 行が出ない。#DF を専用 TSS の task gate で受ければ止まる前に診断を出せる (T4c-1 の直しの astra レビュー P1) | T4c-1 以前の固定ガード・カーネルのスタックと同じ振る舞い (`sys/arch/x86/kernel/isr_stub.asm`)。黙った破壊ではなく停止なので T4c-1 の範囲外 | NP21/W で受入 (2026-10-18、dcfe5b1: kernel/engine とも診断の 1 行を出して停止)。残りは実機の回 (T4T7-RH の T5-0b の項目) だけ。L18 の固定障害口移設後も、DF_GUARD_TEST=1/2 の各像で診断文字・属性面・停止後にリセットしないことを確認する (未実施)。NP21/Wの根拠は `~/os32-tmp/evidence/2026-10-18/t5-0b_np21w/RESULT.md` |
 | SND-IRQ10-RA266 | Ra266 の PCM は INT5 配線と確定（11-27 診断 30 秒 IRQ12=5,138、IRQ10 経路=0）。記録: `~/os32-tmp/run/snd-irq10-cause2/ev/`、`~/os32-tmp/run/irq12-diag/REALHW_STEPS.md` | 初段 S2/S3 と受動判定の修正は main | 製品 S4 で IRQ12・IRQ 側 PI・wave・復元を確認して閉じる |
 | SND-IRQ0-RA266 | 実機 Ra266 で音を流している間の IRQ0 の最悪 211 µs が TICK 段 B のゲート (≤200 µs) を越えた (main 574a09a の診断像、~/os32-tmp/run/snd-accept3/RA266.md) | PI が来ないので 1 kHz の補充が全部 IRQ0 で走る疑い — SND-IRQ10-RA266 で下がるか | SND-IRQ10-RA266 の後に同じ測りで ≤200 µs |

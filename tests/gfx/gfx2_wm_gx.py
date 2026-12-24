@@ -28,7 +28,7 @@ def verify(config):
             f.write((fixtures / "close_confirm.rs").read_text())
         shutil.copy("tests/support/fixtures/gfx2/wm_gx.rs", shell)
         with (shell / "fullscreen.rs").open("a") as f:
-            f.write('\n#[path = "wm_gx.rs"] mod wm_gx;\n')
+            f.write('\n#[path = "wm_gx.rs"] pub(crate) mod wm_gx;\n')
         env = dict(os.environ, OS32_SOURCE_ROOT=str(Path.cwd()), OUT_DIR=str(out),
                    CARGO_MANIFEST_DIR=str(Path("userland/gshell").resolve()))
 

@@ -118,6 +118,12 @@ pub fn button_origin(st: &wm::GuiState, window: u32, button: u8) -> Option<(i32,
     }
 }
 
+pub fn retry_pending(st: &wm::GuiState, index: usize) -> bool {
+    let rec = &st.excl.delivered[index];
+    let w = &st.windows[index];
+    rec.window == w.id(index) && rec.owner == w.owner && rec.retry_buttons != 0
+}
+
 pub fn append(st: &mut wm::GuiState, slot: usize, ev: &GuiEvent) -> bool {
     // Some synthetic mouse events enter directly through the WM.
     if st.excl.sample.is_none() { observe(st); }
@@ -132,7 +138,7 @@ pub fn append(st: &mut wm::GuiState, slot: usize, ev: &GuiEvent) -> bool {
         (rec.window != ev.window || rec.owner != owner || rec.keys[scan / 8] & (1 << (scan % 8)) == 0) {
         return false;
     }
-    if rec.window == ev.window && rec.owner == owner && rec.retry_buttons != 0 && device == MOUSE && !(ev.kind == GUI_EV_BUTTON && ev.sub == 0) {
+    if device == MOUSE && retry_pending(st, index) && !(ev.kind == GUI_EV_BUTTON && ev.sub == 0) {
         return false;
     }
     let accepted = append_delivery(st, slot, ev);

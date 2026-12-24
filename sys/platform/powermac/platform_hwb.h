@@ -5,6 +5,12 @@
 
 #include "diag_slots.h"
 
+static inline u32 platform_hwb_iotime(struct hw_time_req *t)
+{
+    (void)t;
+    return HW_NOSYS;
+}
+
 static inline u32 platform_hwb_abort_take(void)
 {
     return kdebug_import_slots.abort_take();

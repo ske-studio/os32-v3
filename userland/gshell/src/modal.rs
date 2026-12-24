@@ -629,7 +629,17 @@ pub fn open(
     if buttons == GUI_MODAL_INPUT {
         fep::mark_redraw(); /* 未確定行の原点が field の caret へ移る */
     }
+    message_sound(buttons);
     state().id as i32
+}
+
+fn message_sound(buttons: u16) {
+    use crate::se;
+    match buttons {
+        GUI_MODAL_OK => se::request(se::SE_NOTICE),
+        GUI_MODAL_OK_CANCEL | GUI_MODAL_YES_NO | GUI_MODAL_YES_NO_CANCEL => se::request(se::SE_ASK),
+        _ => {}
+    }
 }
 
 /// WM 自身がファイル選択を開く (デスクトップからプログラムを起動する)。
@@ -649,7 +659,11 @@ pub fn open_wm_file(st: &mut GuiState, start_dir: &[u8]) {
 /// これを必ず見て、開けなければ `notice` を保持したまま次の周回へ回す
 /// (票 S4 §3 の R1)。
 pub fn open_wm_message(st: &mut GuiState, buttons: u16, msg: &[u8], purpose: u8) -> bool {
-    open_wm(st, buttons, msg, purpose)
+    if !open_wm(st, buttons, msg, purpose) {
+        return false;
+    }
+    message_sound(buttons);
+    true
 }
 
 /// Start → Settings... の設定ダイアログ (票 S4 §3)。開けたら `true`。
@@ -771,6 +785,7 @@ fn finish(st: &mut GuiState, result: i16) {
         fep::cancel_input();
     }
     state().used = false;
+    crate::wheel::discard(st);
 
     if wm_owned {
         finish_wm(st, purpose, result, &value, vlen);
@@ -925,6 +940,7 @@ pub fn reclaim_owner(st: &mut GuiState, owner: i32) {
     {
         let m = state();
         m.used = false;
+        crate::wheel::discard(st);
         m.text_len = 0;
         m.caret = 0;
         m.view_off = 0;
@@ -1784,6 +1800,21 @@ fn activate(st: &mut GuiState) -> bool {
     };
     finish(st, result);
     true
+}
+
+pub fn over_list(mx: i32, my: i32) -> bool {
+    let m = state();
+    m.buttons == GUI_MODAL_FILE_OPEN && list_band(m).contains(mx, my)
+}
+
+pub fn on_wheel(st: &mut GuiState, mx: i32, my: i32, lines: i32) {
+    if !over_list(mx, my) { return; }
+    let m = state();
+    let top = os32api::gui::wheel::view_top(m.scroll as i32, lines, m.nentries as i32, LIST_ROWS as i32);
+    if m.scroll != top as usize {
+        m.scroll = top as usize;
+        st.dirty_screen(list_band(m));
+    }
 }
 
 fn move_cursor(st: &mut GuiState, delta: i32) {

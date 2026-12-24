@@ -405,6 +405,7 @@ pub(crate) fn on_configure(id: u32, screen_rect: Rect) {
     let same_size = old.w == screen_rect.w && old.h == screen_rect.h;
     s().windows[slot].client = screen_rect;
     if !same_size {
+        s().windows[slot].size_changed = true;
         let root = s().windows[slot].root;
         crate::layout::layout_window(root, screen_rect);
     }

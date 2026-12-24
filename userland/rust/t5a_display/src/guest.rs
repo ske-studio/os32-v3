@@ -19,7 +19,7 @@ use crate::{
 };
 use libos32gui::gapi::{
     self,
-    proto::{GuiEvent, GUI_COLOR_EDIT_BG, GUI_COLOR_TEXT, GUI_EV_TEXT},
+    proto::{GuiEvent, GUI_COLOR_EDIT_BG, GUI_COLOR_TEXT, GUI_EV_TEXT, GUI_EV_WHEEL},
     types::{Rect, Style, SurfaceId},
 };
 use libos32gui::{App, GuiErr, GuiResult, Timer, Ui, Window, WindowSpec};
@@ -474,9 +474,16 @@ impl DisplayApp<'_> {
             Action::Select(_) => {}
             Action::Move(movement) => {
                 if let Some(layout) = self.layout() {
-                    self.follow = matches!(movement, Movement::Last);
-                    self.session.move_top(movement, layout.body_rows());
-                    self.repaint(ui);
+                    let rows = layout.body_rows();
+                    let old_top = self.session.display().top;
+                    self.session.move_top(movement, rows);
+                    self.follow = match movement {
+                        Movement::By(_) => self.session.display().at_last(rows),
+                        _ => matches!(movement, Movement::Last),
+                    };
+                    if !matches!(movement, Movement::By(_)) || self.session.display().top != old_top {
+                        self.repaint(ui);
+                    }
                 }
             }
             Action::None => {}
@@ -773,10 +780,18 @@ impl App for DisplayApp<'_> {
     /// 注入リングへ渡す (票 §1 D4)。**ローカルエコーはしない** — CUI
     /// プログラム側の出力が con_sink 経由で戻ってくる。
     fn on_raw(&mut self, ui: &mut Ui, ev: &GuiEvent) {
-        if ev.kind != GUI_EV_TEXT || ui.is_quitting() {
+        if ui.is_quitting() {
             return;
         }
         if self.window.as_ref().map(Window::id) != Some(ev.window) {
+            return;
+        }
+        if ev.kind == GUI_EV_WHEEL {
+            let lines = ev.wheel().lines as i32;
+            self.navigate(ui, Action::Move(Movement::By(-lines)));
+            return;
+        }
+        if ev.kind != GUI_EV_TEXT {
             return;
         }
         let text = ev.text();

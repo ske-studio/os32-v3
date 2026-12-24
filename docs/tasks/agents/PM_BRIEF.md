@@ -27,7 +27,7 @@
 ## 5. 候補と受入 (ROLES §4-2、スキル os32-land・os32-emu-remote)
 - main に入れる条件は VERIFIED と、毎回の項目 + land_gate の ACCEPTED だけ。週次専用の行と手の項目は入れた後 (U100・U101)。それが全部通ったら `good-`、製品の不具合なら `bad-`、実機で通ったら `ra266-` のタグ (`tools/ci/tag_version.sh`、U102)。揃った段は 1 本にまとめ、待ちの間に枝を push して CI を先回り。
 - 束ねる → `python3 -B -m tools.ci.config_sources --check` (古ければ作り直す) → docs_* と lint → push。
-- コードを含む候補は push の前に両機種の make all (`omake -j10 all`・`omake -j10 ARCH=ppc PLATFORM=powermac all`)。
+- コードを含む候補の push は `tools/ci/push_candidate.sh <名>` だけ (両機種の make all・CI の host の束の検査・run の番号まで。U116)。
 - 文書だけの候補は make all を回さない (U75)。手順はスキル os32-land-docs。
 - pc98emu へ: 条件 = 毎回の項目 + land_gate。入れた後 = 手の項目と、**候補が触った週次専用の行だけ**
   (`python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <main> --weekly-rows`)。

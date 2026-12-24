@@ -1,8 +1,10 @@
 from pathlib import Path
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.registry import FIELDS, joined, legacy_codes, load, validate
+from tests.support.registry_lint import WORKFLOW, host_modules, mutation_targets
 from tests.support.media import Failure, main
 
 
@@ -24,8 +26,38 @@ def verify_configs(root, row):
         raise Failure("unsafe configuration accepted")
 
 
+def rejects(function, rows, text):
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        for path, body in {WORKFLOW: "- run: python3 -m pip install PyYAML\n", "tools/deep.py": "import numpy\n",
+                           "tests/infra/direct.py": "import yaml, tools.deep\n",
+                           "tests/infra/guarded.py": "try:\n    import numpy\nexcept ImportError:\n    numpy = None\n",
+                           "twice.c": "a a"}.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(body)
+        try:
+            function(root, rows)
+        except ValueError as exc:
+            return text in str(exc)
+        return False
+
+
+def verify_lint():
+    def row(name, old="a", path="twice.c"):
+        return dict(id=name, subsystem="infra", arch={"host": ["local"]},
+                    mutations=[dict(id="m", replace=path, old=old)])
+    if not (rejects(mutation_targets, [row("x")], "x/m: mutation text occurs 2 times in twice.c")
+            and rejects(mutation_targets, [row("x", path="gone.c")], "occurs 0 times in gone.c")
+            and not rejects(mutation_targets, [row("x", "a a"), row("y", path="build/out/later.c")], "")):
+        raise Failure("stale mutation text accepted")
+    if not (rejects(host_modules, [row("direct")], "direct: tools/deep.py needs numpy")
+            and not rejects(host_modules, [row("guarded")], "")):
+        raise Failure("module absent on the host runner accepted")
+
+
 def verify(config):
     root = Path.cwd()
+    verify_lint()
     rows = load(root)
     try:
         legacy_codes(root, rows)

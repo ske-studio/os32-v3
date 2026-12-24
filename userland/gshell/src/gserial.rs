@@ -166,6 +166,7 @@ pub fn load_timeout() -> u32 {
 #[derive(Debug, PartialEq)]
 pub enum Cmd<'a> {
     Ping, State, Px, Dump, Key(&'a [u8]), Type(&'a [u8]), Cui, Wd(u32), Flush,
+    Wheel(i32),
     #[cfg(feature = "gf_accel_accept")]
     Ops(u8, u16),
     Invalid, Unknown,
@@ -184,6 +185,17 @@ pub fn parse(body: &[u8]) -> Cmd<'_> {
                 #[cfg(feature = "gf_accel_accept")]
                 b"ops" => crate::typical_ops::parse(arg).map_or(Cmd::Invalid, |(op, n)| Cmd::Ops(op, n)),
                 b"wd" => decimal(arg).map_or(Cmd::Invalid, Cmd::Wd),
+                b"wheel" => {
+                    let (sign, digits) = match arg {
+                        [b'-', rest @ ..] => (-1, rest),
+                        [b'+', rest @ ..] => (1, rest),
+                        _ => (1, arg),
+                    };
+                    match decimal(digits) {
+                        Some(n @ 1..=20) => Cmd::Wheel(sign * n as i32),
+                        _ => Cmd::Invalid,
+                    }
+                }
                 b"ping" | b"state" | b"px" | b"dump" | b"cui" | b"flush" | b"key" | b"type" | b"" => Cmd::Invalid,
                 _ => Cmd::Unknown,
             }
@@ -311,6 +323,7 @@ fn execute(st: &mut GuiState, id: &[u8], body: &[u8]) {
         }
     }
     match parse(body) {
+        Cmd::Wheel(n) => st.wheel_acc += n,
         Cmd::Ping => reply(id, format_args!("pong tick={}", st.now)),
         Cmd::State => reply(id, format_args!(
             "state tick={} win={} front={}/{} modal={} menu={} fs={} fep={} act={} mouse={},{} q={} sent={} lost={} drop={} wd={}",

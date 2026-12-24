@@ -1,0 +1,59 @@
+dim t 4
+dim wn 12
+let wn[0] = 47
+let wn[1] = 49
+let wn[2] = 51
+let wn[3] = 53
+let wn[4] = 59
+let wn[5] = 63
+let wn[6] = 64
+let wn[7] = 67
+let wn[8] = 68
+let wn[9] = 1
+let wn[10] = 3
+let wn[11] = 6
+
+let k = 0
+label ports
+iotime8 port 0x74C 256 -> t[0]
+iotime8 port 0x432 256 -> t[0]
+iotime32 port 0xCF8 256 -> t[0]
+let k = k + 1
+if k != 3 goto ports
+
+if mode != 1 goto identify
+device lan = bdf 0:11.0
+pciread32 lan 0 -> id
+if id != 0x12298086 goto identify
+pciread16 lan 4 -> cmd
+if (cmd & 1) == 0 goto identify
+pciread32 lan 0x14 -> io
+if (io & 0xFFFF001F) != 1 goto identify
+if (io & 0xFFE0) == 0 goto identify
+let k = 0
+label csr
+iotime8 bar lan 1 + 0 256 -> t[0]
+let k = k + 1
+if k != 3 goto csr
+
+label identify
+let k = 0
+label word
+identtime 0 wn[k] -> t[0]
+print "ID_WORD" wn[k]
+print "ID_VALUE" t[2]
+let v = t[2]
+if k != 0 goto compare
+let total = t[3]
+label compare
+if total != t[3] goto mismatch
+identtime 0 wn[k] rep -> t[0]
+if v != t[2] goto mismatch
+if total != t[3] goto mismatch
+let k = k + 1
+if k != 12 goto word
+print "IDE_TIME_OK" 1
+end
+label mismatch
+print "IDE_TIME_OK" 0
+end

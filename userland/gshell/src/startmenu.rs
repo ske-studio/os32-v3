@@ -289,6 +289,7 @@ fn set_kind(st: &mut GuiState, kind: u8) {
 }
 
 fn set_open(st: &mut GuiState, kind: u8, r: Rect, nitems: usize) {
+    crate::se::request(crate::se::SE_MENU);
     let old = rect();
     set_kind(st, kind);
     {
@@ -312,6 +313,7 @@ pub fn close(st: &mut GuiState) {
         return;
     }
     set_kind(st, KIND_NONE);
+    crate::wheel::discard(st);
     {
         let mm = m();
         mm.rect = Rect::EMPTY;
@@ -452,6 +454,16 @@ pub fn on_key(st: &mut GuiState, scan: u8) -> bool {
         _ => {}
     }
     false
+}
+
+pub fn on_wheel(st: &mut GuiState, lines: i32) {
+    let mm = m();
+    if mm.kind != KIND_PROGS { return; }
+    let top = os32api::gui::wheel::view_top(mm.scroll as i32, lines, mm.nitems as i32, PROG_ROWS as i32);
+    if mm.scroll != top as usize {
+        mm.scroll = top as usize;
+        st.dirty_screen(mm.rect);
+    }
 }
 
 fn move_cursor(st: &mut GuiState, delta: i32) {

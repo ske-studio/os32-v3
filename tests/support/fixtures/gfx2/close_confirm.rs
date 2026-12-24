@@ -1,6 +1,7 @@
 
 #[test]
 fn close_confirm() {
+    crate::fullscreen::wm_gx::install_mouse_api();
     let mut st = GuiState::NEW;
     st.screen_w = 640;
     st.screen_h = 400;

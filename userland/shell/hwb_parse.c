@@ -257,6 +257,19 @@ static int hp_decode(const struct hwb_program *g, u32 pc, struct hwb_instruction
     } else if (CMD("window")) {
         i->op = HWB_WINDOW_BAR; i->name = hp_name(&p); hp_need(&p, "="); hp_word(&p, "bar");
         i->address.kind = HWB_ADDR_BAR; i->address.device = hp_name(&p); i->address.bar = hp_operand(&p, 0);
+    } else if (CMD("iotime8") || CMD("iotime16") || CMD("iotime32")) {
+        i->op = HWB_IOTIME; i->space = HW_IO;
+        i->width = CMD("iotime8") ? 1 : CMD("iotime16") ? 2 : 4;
+        hp_address(&p, i, 0);
+        if (i->address.kind != HWB_ADDR_PORT && i->address.kind != HWB_ADDR_BAR &&
+            i->address.kind != HWB_ADDR_WINDOW) p.bad = 1;
+        i->count = hp_operand(&p, 0);
+        hp_need(&p, "->"); hp_destination(&p, i);
+    } else if (CMD("identtime")) {
+        i->op = HWB_IOTIME; i->space = HW_IO; i->width = 2;
+        i->value = hp_operand(&p, 0); i->count = hp_operand(&p, 0);
+        i->increment = hp_take(&p, "rep") ? HW_TIME_REP : HW_TIME_IDENT;
+        hp_need(&p, "->"); hp_destination(&p, i);
     } else if (CMD("mmioblock32") || CMD("mmioblock8") || CMD("mmioblock16")) {
         i->op = HWB_BLOCK32; i->width = CMD("mmioblock8") ? 1 : CMD("mmioblock16") ? 2 : 4; i->space = HW_PHYS;
         hp_address(&p, i, 0);

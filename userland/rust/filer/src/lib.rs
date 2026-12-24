@@ -58,7 +58,7 @@ mod model;
 
 use libos32gui::gapi::proto::{
     GuiEvent, GUI_COLOR_DISABLED, GUI_COLOR_EDIT_BG, GUI_COLOR_FACE, GUI_COLOR_LIGHT,
-    GUI_COLOR_SEL_BG, GUI_COLOR_SEL_TEXT, GUI_COLOR_SHADOW, GUI_COLOR_TEXT, GUI_EV_BUTTON,
+    GUI_COLOR_SEL_BG, GUI_COLOR_SEL_TEXT, GUI_COLOR_SHADOW, GUI_COLOR_TEXT, GUI_EV_BUTTON, GUI_EV_WHEEL,
     GUI_MODAL_INPUT, GUI_MODAL_OK, GUI_MODAL_RESULT_OK, GUI_MODAL_YES_NO,
 };
 use libos32gui::gapi::types::{Rect, Style, SurfaceId};
@@ -1214,6 +1214,21 @@ impl App for Filer {
     fn on_raw(&mut self, _ui: &mut Ui, ev: &GuiEvent) {
         self.swallow = false;
         self.cur_button = 0;
+        if ev.kind == GUI_EV_WHEEL {
+            self.close_menu();
+            let w = ev.wheel();
+            let r = widget::rect(self.right_pad);
+            if r.contains(w.x as i32, w.y as i32) {
+                let old_top = self.list_top;
+                self.list_top = os32api::gui::wheel::view_top(
+                    old_top as i32, w.lines as i32, fs().nent as i32, self.visible_rows(&r) as i32,
+                ) as usize;
+                if self.list_top != old_top {
+                    self.repaint_sel(self.list_sel, old_top);
+                }
+            }
+            return;
+        }
         if ev.kind != GUI_EV_BUTTON || ev.sub == 0 {
             return;
         }

@@ -59,6 +59,7 @@ static enum hwb_rc he_destination(struct hwb_state *s, const struct hwb_instruct
                                   struct hwb_log_record *r, u32 **element)
 {
     if (i->index.begin == i->index.end) {
+        if (i->op == HWB_IOTIME) return HWB_ARG;
         int slot = he_slot(s, i->name);
         if (slot < 0) return s->var_count == HWB_VARIABLES ? HWB_ARG : HWB_OK;
         return s->vars[slot].kind == HWB_ARRAY ? HWB_ARG : HWB_OK;
@@ -69,6 +70,7 @@ static enum hwb_rc he_destination(struct hwb_state *s, const struct hwb_instruct
     if (slot < 0 || s->vars[slot].kind != HWB_ARRAY) return HWB_ARG;
     struct hwb_variable *v = &s->vars[slot];
     if (r->index >= v->array_count) return HWB_ARG;
+    if (i->op == HWB_IOTIME && v->array_count - r->index < 4) return HWB_ARG;
     *element = &s->array_values[v->array_start + r->index];
     return HWB_OK;
 }
@@ -287,6 +289,21 @@ static enum hwb_rc he_execute(struct hwb_state *s, const struct hwb_instruction 
             return HWB_ARG;
         return he_assign(s, i->name, HWB_WINDOW_REF, 0, (u32)slot, a);
     }
+    case HWB_IOTIME: {
+        struct hw_time_req t = {
+            .req = {.version=HW_VERSION, .action=HW_IOTIME, .space=HW_IO,
+                    .width=i->width, .addr=r->addr},
+            .kind=i->increment, .arg=r->count
+        };
+        if (s->backend->access(s->backend->ctx, &t.req) || t.req.status > HW_IO_ERROR)
+            return HWB_IO;
+        if (t.req.status) return (enum hwb_rc)t.req.status;
+        element[0] = r->cycles = t.cycles;
+        element[1] = r->base = t.base;
+        element[2] = r->value = t.req.value;
+        element[3] = r->sum = t.sum;
+        return HWB_OK;
+    }
     case HWB_BLOCK32: {
         struct hw_block_req block = {
             .req = {.version=HW_VERSION, .action=i->width == 1 ? HW_BLOCK8 : i->width == 2 ? HW_BLOCK16 : HW_BLOCK32, .space=HW_PHYS,
@@ -421,7 +438,7 @@ enum hwb_rc hwb_step(struct hwb_state *s)
                                .space=i.space, .width=i.width};
     u32 *element = 0;
     char destination[HWB_NAME_CHARS + 1U];
-    if (i.op == HWB_LET || i.op == HWB_READ || i.op == HWB_POLL) {
+    if (i.op == HWB_IOTIME || i.op == HWB_LET || i.op == HWB_READ || i.op == HWB_POLL) {
         he_name(s, i.name, destination); r.destination = destination;
         rc = he_destination(s, &i, &r, &element);
     }
@@ -429,6 +446,11 @@ enum hwb_rc hwb_step(struct hwb_state *s)
     char target[HWB_NAME_CHARS + 1U];
     if (i.address.device.end > i.address.device.begin) {
         he_name(s, i.address.device, target); r.target = target;
+    }
+    if (!rc && i.op == HWB_IOTIME) {
+        rc = hwb_eval(s, i.count, &r.count);
+        if (!rc) rc = i.increment ? hwb_eval(s, i.value, &r.addr) : he_address(s, &i, &r, i.width);
+        if (rc) r.bdf = U32_MAX;
     }
     if (i.op == HWB_READ || i.op == HWB_WRITE || i.op == HWB_FILL || i.op == HWB_BLOCK32 || i.op == HWB_POLL) {
         u32 bytes = i.width;

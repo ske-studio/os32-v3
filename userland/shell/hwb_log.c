@@ -59,6 +59,9 @@ static void op(struct logbuf *b, const struct hwb_log_record *r)
     if (r->op == HWB_READ || r->op == HWB_WRITE || r->op == HWB_FILL) {
         str(b, r->space == HW_PCI ? "pci" : r->space == HW_IO ? "io" : "mmio");
         str(b, r->op == HWB_READ ? "read" : r->op == HWB_FILL ? "fill" : "write"); dec(b, r->width * 8U);
+    } else if (r->op == HWB_IOTIME) {
+        if (r->increment) str(b, "identtime");
+        else { str(b, "iotime"); dec(b, r->width * 8U); }
     } else if (r->op == HWB_BLOCK32) { str(b, "mmioblock"); dec(b, r->width * 8U); }
     else if (r->op == HWB_DIM) str(b, "dim");
     else if (r->op == HWB_LET) str(b, "let");
@@ -105,10 +108,23 @@ static void destination(struct logbuf *b, const struct hwb_log_record *r)
     str(b, " index="); dec(b, r->index);
     if (r->op == HWB_LET) { str(b, " val="); hex(b, r->value, 1); }
 }
+static void time_args(struct logbuf *b, const struct hwb_log_record *r)
+{
+    if (r->increment) {
+        str(b, " drive="); dec(b, r->addr);
+        str(b, " word="); dec(b, r->count);
+        str(b, " rep="); dec(b, r->increment == HW_TIME_REP);
+        str(b, " val="); hex(b, r->value, 4);
+    } else {
+        address(b, r, 0);
+        str(b, " count="); dec(b, r->count);
+    }
+}
 void hwb_log_begin(const struct hwb_backend *backend, const struct hwb_log_record *r)
 {
     if (r->op == HWB_BLOCK32 || r->op == HWB_PROBE) return; /* one completed record per block */
     struct logbuf b; prefix(&b, r, "begin");
+    if (r->op == HWB_IOTIME) time_args(&b, r);
     if (r->op == HWB_READ || r->op == HWB_WRITE || r->op == HWB_FILL || r->op == HWB_POLL) address(&b, r, 1);
     if (r->op == HWB_FILL) { str(&b, " count="); dec(&b, r->count); }
     if (r->op == HWB_WAIT) { str(&b, " requested_us="); dec(&b, r->requested_us); }
@@ -119,6 +135,12 @@ void hwb_log_end(const struct hwb_backend *backend, const struct hwb_log_record 
 {
     struct logbuf b; prefix(&b, r, "end");
     if (r->op == HWB_READ || r->op == HWB_WRITE || r->op == HWB_FILL) address(&b, r, 0);
+    if (r->op == HWB_IOTIME) {
+        time_args(&b, r);
+        str(&b, " cyc="); dec(&b, r->cycles);
+        str(&b, " base="); dec(&b, r->base);
+        str(&b, " sum="); hex(&b, r->sum, 8);
+    }
     if (r->op == HWB_BLOCK32) {
         address(&b, r, 1);
         str(&b, " count="); dec(&b, r->count);

@@ -190,7 +190,7 @@ FIXED_MUTATIONS = {
         "trial_paths trial_blob trial_mode trial_record trial_digest trial_log trial_ordinary trial_image trial_b_core trial_c_core trial_b_failure trial_plan trial_red"
     ).split(),
     ("registry_fields", "local"): (
-        "extra_loop_code allow_unsafe_config allow_oversized_weight lint_accepts_missing partial_config_sources "
+        "extra_loop_code lint_stale_mutation lint_foreign_module allow_unsafe_config allow_oversized_weight lint_accepts_missing partial_config_sources "
         "logical_config_source "
         "parallel_without_name parallel_without_weekly parallel_without_environment parallel_on_cross extra_generated_id"
     ).split(),
@@ -282,7 +282,7 @@ def verify_fixed_plans(rows, inventory):
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
         ("sys/include/ide_contract.h", M | I | Q | L | C | {(n, "pc98") for n in
          ("pc98_loop_mount", "input_exec_command", "install_replace", "stage2", "gfx2_layer_park",
-          "fat_notdir", "fs_rename_replace", "ext2_free_run")}, H, P, True, True),
+          "fat_notdir", "fs_rename_replace", "ext2_free_run", "hwb_iotime")}, H, P, True, True),
         ("build/sources/ownership.mk", M | I | S, H, P, True, True),
         ("docs/manpages/ver.1", M | I, H, P, True, True),
         ("docs/manpages/format.1", install | M | I, H, P, True, True),

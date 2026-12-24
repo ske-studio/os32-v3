@@ -49,6 +49,11 @@ pub unsafe extern "C" fn probe() -> i32 {
     let mut k = MaybeUninit::<KernelAPI>::uninit();
     let api = table(&mut k);
     api.get_tick = tick;
+    unsafe extern "C" fn mouse_state(out: *mut os32api::av::IN2_MouseState) -> i32 {
+        (*out).wheel = 0;
+        0
+    }
+    api.in2_mouse_state = mouse_state;
     extern "C" fn feed(_: i32) -> i32 {
         0
     }

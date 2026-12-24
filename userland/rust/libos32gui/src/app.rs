@@ -22,7 +22,7 @@ use crate::widget::{self, WEV_CLICK, WEV_FOCUS, WEV_SELECT, WEV_TEXT_CHANGED, WE
 use crate::window;
 use os32api::gui::proto::{
     GuiEvent, GUI_COLOR_TEXT, GUI_COLOR_WINDOW, GUI_EV_BUTTON, GUI_EV_CLOSE, GUI_EV_CONFIGURE,
-    GUI_EV_FOCUS, GUI_EV_KEY, GUI_EV_MODAL, GUI_EV_PAINT, GUI_EV_PALETTE, GUI_EV_POINTER,
+    GUI_EV_FOCUS, GUI_EV_KEY, GUI_EV_MODAL, GUI_EV_PAINT, GUI_EV_PALETTE, GUI_EV_POINTER, GUI_EV_WHEEL,
     GUI_EV_FONT, GUI_EV_QUIT, GUI_EV_TEXT, GUI_EV_TIMER, GUI_EV_TRIM, GUI_OP_TRIM_DONE,
     GUI_RING_CAPACITY,
 };
@@ -296,7 +296,10 @@ fn dispatch(app: &VApp, ui: &mut Ui, ev: &GuiEvent) {
         GUI_EV_PAINT | os32api::gui::proto::GUI_EV_RESIZE_FAILED => {}
         GUI_EV_CONFIGURE => {
             window::on_configure(win, to_rect(ev.rect()));
-            app.on_configure(ui, win);
+            let i = slot.unwrap();
+            if core::mem::take(&mut s().windows[i].size_changed) {
+                app.on_configure(ui, win);
+            }
         }
         GUI_EV_CLOSE => app.on_close(ui, win),
         GUI_EV_FOCUS => {
@@ -336,6 +339,10 @@ fn dispatch(app: &VApp, ui: &mut Ui, ev: &GuiEvent) {
             s().ptr_x = p.x;
             s().ptr_y = p.y;
             widget::on_pointer(slot.unwrap(), p.x as i32, p.y as i32);
+        }
+        GUI_EV_WHEEL => {
+            let w = ev.wheel();
+            widget::on_wheel(slot.unwrap(), w.x as i32, w.y as i32, w.lines as i32);
         }
         GUI_EV_BUTTON => {
             let b = ev.button();

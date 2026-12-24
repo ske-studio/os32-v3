@@ -85,6 +85,7 @@ pub fn dispatch(st: &mut GuiState, ctx: Ctx, mx: i32, my: i32, gated: bool);
 - Hold = `st.wheel_acc` を残して次の X3 で決める (WM の画面は Pump で動かさない、契約 T8)。ほかは処理の後に 0。
 - Hold の行き先が無くなった時: モーダルが閉じる所 (gshell/src/modal.rs の `used = false` の 2 か所) と Start が閉じる所 (startmenu.rs の `close`) に `crate::wheel::discard(st)` を 1 行ずつ (カーネル側の溜まりも捨てる)。閉じた後の X3 で後ろの窓へ漏れない。行き先を覚える仕組みは足さない。
 - 全画面から戻った時: after_exec の `if pending && !fullscreen::active()` の中に `wheel::discard(st)` を 1 行。全画面の間に取り込みが 1 回も走らなかった時 (KAPI を呼ばない子、pump.rs の頭の註) でも、戻った直後に古い分が出ない。
+- アプリの起動待ち (`exec_start` は最初の park まで戻らない) から戻った時: `end_start` の直後に `wheel::discard(st)` を 1 行 (W2 のレビュー、2026-12-24)。待ちの間に回した分で、下の窓が一度に動かない。
 - 前面でない窓の持ち主は、リングに物があれば起きる (multiapp.rs の `input_ready`)。Paint と同じ道。
 - 積む: `ring::ev_wheel(window, x, y, lines, serial)` (新設、ev_pointer ring.rs の隣)。`lines = 目盛り × GUI_WHEEL_LINES` (i16)。座標は target_of (gshell/src/input.rs) のクライアント原点から。演算はふつうの加算と乗算で、検査もしない (実機は 1 回の取り込みに数目盛り、gserial は ±20 まで)。
 - 畳み込み: ring::append (ring.rs) に、末尾が**同じ窓で x・y も同じ** WHEEL なら lines を足す枝 (Pointer の畳み込みと同じ形)。理由: 描き直しの遅いアプリで、回した分が後から 1 目盛りずつ遅れて再生されるのを防ぐ。座標が違えば別の 1 件 (filer の左で回してすぐ右で回した分が、右に集まらない)。
@@ -123,6 +124,8 @@ pub fn view_top(top: i32, lines: i32, count: i32, vis: i32) -> i32   // (top - l
 | 端末 (t5a_display) | on_raw (guest.rs) に枝。プロンプトでも接続でも同じ、注入しない | `Movement::By(i32)` を足し (t5a_display/src/state.rs)、move_top の枝で `top + n` を 0..=last に。navigate (guest.rs) を通し repaint は 1 回。追従は `By` の後に末尾に居れば戻す (`Display::at_last(visible) -> bool` 新設 4 行) |
 
 - 注: 「メニュー中は目盛りごと捨てる」にするなら、on_raw から「この生イベントをウィジェットへ渡さない」と言う口 (shlib の末尾に 1 本、約 20 行) が要る。足さない。
+
+- `on_configure` は寸法が変わった時だけ確定の通知で 1 回呼ぶ (窓ごとの印 1 つ)。先行する共通 POLL の寸法更新を保ち、題字の押下・移動で表示が選択やキャレットへ戻るのを防ぐ。
 
 ### 1-5. 行数・向き・ボタン
 
@@ -193,9 +196,9 @@ pub fn view_top(top: i32, lines: i32, count: i32, vis: i32) -> i32   // (top - l
 | 受入 (利用者の入口) | PC-98 (NP21/W) | PC-98 実機 Ra266 | PowerMac (QEMU) |
 |---|---|---|---|
 | 回し方 | emu_mouse で位置、gserial `wheel ±n` (F6) | USB のホイール付きマウス | usb-mouse のホイール (モニタの mouse_move の 3 つ目) |
-| (a) filer の右の一覧の上で手前へ 1 目盛り → 3 行進む。選択の行は変わらない。奥へで戻る。端で止まる。左の木も同じ。木の選択が隠れた状態で HOME・先頭での ↑ → 表示が選択へ戻る | ○ | ○ | ○ |
+| (a) filer の右の一覧の上で手前へ 1 目盛り → 3 行進む。選択の行は変わらない。奥へで戻る。端で止まる。左の木も同じ。木の選択が隠れた状態で HOME・先頭での ↑ → 表示が選択へ戻る。送った後に題字を押す・窓を動かす → 表示が変わらず、押した行が選ばれる | ○ | ○ | ○ |
 | (b) 前面でない窓の上で回す → その窓だけ動き、前面と焦点は変わらない | ○ | ○ | ○ |
-| (c) edit_gui の本文が 3 行動き、キャレットの位置 (行・桁の表示) は変わらない。次の打鍵でキャレットの所へ戻る | ○ | ○ | ○ |
+| (c) edit_gui の本文が 3 行動き、キャレットの位置 (行・桁の表示) は変わらない。次の打鍵でキャレットの所へ戻る。送った後に題字を押す・窓を動かす → 表示が変わらない。窓の大きさを変えると折り返し直す | ○ | ○ | ○ |
 | (d) 端末で長い出力の後に奥へ → 前の行。手前へ末尾まで → 新しい出力に追従 | ○ | ○ | ○ |
 | (e) デスクトップ・タスクバー・題字の上 → 何も起きない。ファイル選択の間は一覧だけ動き、後ろの窓は動かない。Start の Programs が動く | ○ | ○ | ○ |
 | (f) 全画面アプリの間は GUI に何も起きず、戻った直後に勝手に動かない。クリック・ドラッグは今と同じ | ○ | ○ | ○ |

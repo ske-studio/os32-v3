@@ -28,7 +28,7 @@ git worktree add --detach "$candidate" "$base"
 ```bash
 cd "$candidate"
 CANDIDATE_MSG=<コミット文のファイルの絶対パス> TMPDIR=/home/hight/os32-tmp/run/<名>/tmp \
-  ~/os32-tmp/bin/build_candidate.py "$candidate" "$base" "docs=<完全SHA>" ...
+  tools/ci/build_candidate.py "$candidate" "$base" "docs=<完全SHA>" ...
 ```
 
 - 段は親が 1 つのコミットごとに 1 つ (`段名=完全SHA`)。適用の順に並べる。帰属の 2 行もコミット文のファイルに書く。

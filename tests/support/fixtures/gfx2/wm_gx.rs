@@ -5,6 +5,8 @@ use std::{cell::RefCell, ffi::c_void, ptr};
 
 #[derive(Default)]
 struct Trace {
+    sound: Vec<&'static str>,
+    wheel: i32,
     reads: usize, sets: usize, switched: bool,
     mode_gets: usize,
     no_gfx: bool,
@@ -409,7 +411,9 @@ fn screen_page(st: &mut wm::GuiState) {
             assert!(!super::restore_pending());
             super::parent_restored(2, trace(|t| t.test_exit));
             assert!(!screen::consume(st));
+            pending_wheel(st);
             assert!(!crate::after_exec(st));
+            assert_eq!((st.wheel_acc, trace(|t| t.wheel)), (0, 0), "wheel after fullscreen");
         }
         assert!(screen::consume(st));
         trace(|t| assert_eq!(t.executed,b"/bin/gfxmodes.bin test 800x600 16 75"));
@@ -561,17 +565,38 @@ fn mouse_word(st: &mut wm::GuiState) {
     }
 }
 
+unsafe extern "C" fn mouse_state(out: *mut os32api::av::IN2_MouseState) -> i32 {
+    (*out).wheel = trace(|t| std::mem::take(&mut t.wheel));
+    0
+}
+
+// The Japanese dialog tests run separately, without draw_and_present.
+pub(crate) fn install_mouse_api() {
+    let mut api = unsafe { table::<KernelAPI>() };
+    api.in2_mouse_state = mouse_state;
+    os32api::os32_init(Box::leak(api));
+}
+
+fn pending_wheel(st: &mut wm::GuiState) {
+    st.wheel_acc = 2;
+    trace(|t| t.wheel = 1);
+}
+
 fn run_cursor(st: &mut wm::GuiState) {
     use crate::{modal, session, startmenu};
     startmenu::toggle_start(st);
     assert_eq!(wm::flush_screen_dirty(st), 0);
     cursor::move_to(st, RUN.0, RUN.1);
+    pending_wheel(st);
     assert!(startmenu::on_button(st, RUN.0, RUN.1));
+    assert_eq!((st.wheel_acc, trace(|t| t.wheel)), (0, 0), "wheel after Start");
     startmenu::take_swallow_up();
     assert!(modal::is_input());
     assert_eq!(wm::flush_screen_dirty(st), 0);
     modal::insert_commit(st, b"/usr/bin/gui_busy.bin /dir/file");
+    pending_wheel(st);
     assert!(modal::on_key(st, 0x1c, 0, 0)); // Return
+    assert_eq!((st.wheel_acc, trace(|t| t.wheel)), (0, 0), "wheel after modal");
     assert_eq!(wm::flush_screen_dirty(st), 0);
     let mut path = [0; 256];
     assert!(session::copy_path(&mut path) > 0);
@@ -591,6 +616,123 @@ fn run_cursor(st: &mut wm::GuiState) {
         cursor::move_to(st, x, y);
         trace(|t| assert_eq!((t.draw_tip, t.front_tip), (bg, bg), "Run cursor residue"));
     }
+}
+
+// GUI_SE_DESIGN §8 E2. Record device and handoff order on the same bus.
+fn sound_api(api: &mut KernelAPI) {
+    use os32api::av::*;
+    unsafe extern "C" fn zero() -> u32 { 0 }
+    unsafe extern "C" fn none() -> i32 { 0 }
+    unsafe extern "C" fn focus(_: i32) -> i32 { 0 }
+    unsafe extern "C" fn state(_: *mut IN2_WmState) -> i32 { 0 }
+    unsafe extern "C" fn status(_: *mut IN2_Status) -> i32 { 0 }
+    unsafe extern "C" fn key(_: *mut os32api::kbd_policy::KbdPolicyKey, _: u32) -> i32 { 0 }
+    unsafe extern "C" fn noop(_: *mut u8) {}
+    unsafe extern "C" fn clear() {}
+    unsafe extern "C" fn active(_: i32) {}
+    unsafe extern "C" fn switch(_: *const u8) -> i32 { trace(|t| t.sound.push("cui")); 0 }
+    unsafe extern "C" fn count() -> i32 { 1 }
+    unsafe extern "C" fn info(_: u32, d: *mut SND2_DevInfo) -> i32 { (*d).kind = 2; 0 }
+    unsafe extern "C" fn open(_: u32, h: *mut u32) -> i32 {
+        *h = 1;
+        trace(|t| t.sound.push("open"));
+        0
+    }
+    unsafe extern "C" fn write(_: u32, w: *const SND2_RegW, n: u32) -> i32 {
+        let mut pitch = 0;
+        for r in std::slice::from_raw_parts(w, n as usize) {
+            match r.reg {
+                0xa4 => pitch = (r.val as u16) << 8,
+                0xa0 => pitch |= r.val as u16,
+                0x28 if r.val == 0xf0 => trace(|t| t.sound.push(match pitch {
+                    0x326a => "menu",
+                    0x2a6a => "startup",
+                    0x2c10 => "notice",
+                    0x2b0b => "ask",
+                    _ => "other",
+                })),
+                _ => {}
+            }
+        }
+        0
+    }
+    unsafe extern "C" fn close(_: u32) -> i32 { trace(|t| t.sound.push("close")); 0 }
+    unsafe extern "C" fn stat(_: i32, _: *mut u8, _: u32) -> i32 { -1 }
+    api.mem_stat = stat;
+    api.get_tick = zero;
+    api.sys_time = zero;
+    api.host_notice_serial = zero;
+    api.kbd_dropped_count = zero;
+    api.kbd_policy_key_read = key;
+    api.in2_wm_state = state;
+    api.in2_status = status;
+    api.mouse_poll = noop;
+    api.av_focus_set = focus;
+    api.exec_stop_culprit = none;
+    api.launch_pending = none;
+    api.ime_set_render = noop;
+    api.tvram_clear = clear;
+    api.rshell_set_active = active;
+    api.sys_switch_shell = switch;
+    api.snd2_dev_count = count;
+    api.snd2_dev_info = info;
+    api.snd2_chip_open = open;
+    api.snd2_chip_write = write;
+    api.snd2_chip_close = close;
+}
+
+fn sound_events() -> Vec<&'static str> {
+    trace(|t| std::mem::take(&mut t.sound))
+}
+
+fn sound_handoffs() {
+    use crate::{modal, multiapp, se, session, startmenu};
+    use os32api::gui::proto::{GUI_MODAL_OK, GUI_MODAL_YES_NO, GUI_SESSION_SWITCH_CUI};
+    se::set_on(&mut se::Api, true);
+    multiapp::reset();
+    assert!(sound_events().iter().all(|e| *e == "exec"), "off silent");
+    for fullscreen in [false, true] {
+        let mut st = wm::GuiState::NEW;
+        assert_eq!(gx::enter(), 0);
+        wm::read_screen_info(&mut st);
+        st.inited = true;
+        if fullscreen {
+            super::reserve(&mut st).unwrap();
+        } else {
+            assert!(modal::open(&mut st, 0, 2, 0, GUI_MODAL_OK, b"OK", 2) > 0);
+            assert!(!modal::open_wm_message(&mut st, GUI_MODAL_YES_NO, b"?\0", modal::WM_PURPOSE_NOTIFY));
+            se::step(&mut se::Api);
+            modal::reset();
+            assert!(modal::open_wm_message(&mut st, GUI_MODAL_YES_NO, b"?\0", modal::WM_PURPOSE_NOTIFY));
+            se::step(&mut se::Api);
+            modal::reset();
+            se::stop(&mut se::Api);
+            assert_eq!(sound_events(), ["open", "notice", "ask", "close"], "successful dialogs only");
+
+            multiapp::adopt_running(2);
+            assert!(!multiapp::should_park(&st, 2), "idle app");
+            startmenu::toggle_start(&mut st);
+            assert!(multiapp::should_park(&st, 2), "menu yields");
+            assert!(sound_events().is_empty(), "menu deferred");
+            multiapp::note_parked(2, None);
+            se::step(&mut se::Api);
+            startmenu::close(&mut st);
+            multiapp::on_owner_exit(2);
+            assert_eq!(session::set_wm_launch(&mut st, b"/usr/bin/gui_busy.bin"), 0);
+            assert!(crate::session_handoff(&mut st));
+            assert_eq!(sound_events(), ["open", "menu", "close", "exec"], "menu close before exec");
+        }
+        assert_eq!(session::set_wm(&mut st, GUI_SESSION_SWITCH_CUI, b""), 0);
+        crate::run_standalone(&mut st);
+        if fullscreen {
+            assert_eq!(sound_events(), ["cui"], "fullscreen silent");
+            super::launch_returned(0);
+            assert_eq!(super::observe(false), super::Change::None);
+        } else {
+            assert_eq!(sound_events(), ["open", "startup", "close", "cui"], "startup close before cui");
+        }
+    }
+    se::set_on(&mut se::Api, false);
 }
 
 #[test]
@@ -649,6 +791,7 @@ fn draw_and_present() {
     }
     unsafe extern "C" fn close(_: i32) {}
     unsafe extern "C" fn exec(path: *const u8) -> i32 {
+        trace(|t| t.sound.push("exec"));
         trace(|t| t.executed = std::ffi::CStr::from_ptr(path.cast()).to_bytes().to_vec());
         let exit = trace(|t| t.test_exit);
         if exit == (1<<31) | (12<<8) | 1 { return 2; }
@@ -657,6 +800,7 @@ fn draw_and_present() {
     }
     unsafe {
         let mut api = table::<KernelAPI>();
+        api.in2_mouse_state = mouse_state;
         api.kcg_read_ank = ank;
         api.unicode_to_jis = jis;
         api.kcg_read_kanji = kanji;
@@ -666,6 +810,7 @@ fn draw_and_present() {
         api.sys_open = open;
         api.sys_read = read;
         api.sys_close = close;
+        sound_api(&mut api);
         api.exec_start = exec;
         api.bootcfg_get = read_mode;
         api.kprintf = mode_message;
@@ -776,6 +921,10 @@ fn draw_and_present() {
     trace(|t| t.format = gx::INDEX8);
     assert_eq!(gx::refresh_info(), 0);
     run_cursor(&mut st);
+    assert!(crate::modal::open(&mut st, 0, 7, 0, os32api::gui::proto::GUI_MODAL_OK, b"x", 1) > 0);
+    pending_wheel(&mut st);
+    crate::modal::reclaim_owner(&mut st, 7);
+    assert_eq!((st.wheel_acc, trace(|t| t.wheel)), (0, 0), "wheel after reclaim");
     add_word(&mut st);
     mouse_word(&mut st);
     boot_page(&mut st);
@@ -836,4 +985,32 @@ fn draw_and_present() {
     screen_page(&mut st);
     assert!(st.windows[0].used && st.windows[0].visible);
     assert_eq!(gx::close(), 0);
+    sound_handoffs();
 }
+
+// standalone_loop links Settings and LAN commands even in an idle cycle.
+use os32api::cfg::CfgDb;
+macro_rules! unused_service {
+    ($name:ident($($arg:ty),*) $(-> $ret:ty)?) => {
+        #[no_mangle]
+        extern "C" fn $name($(_: $arg),*) $(-> $ret)? { panic!(stringify!($name)) }
+    };
+}
+unused_service!(cfg_open(*mut *mut CfgDb, i32) -> i32);
+unused_service!(cfg_close(*mut CfgDb) -> i32);
+unused_service!(cfg_last_close_error() -> i32);
+unused_service!(cfg_schema_version(*const CfgDb) -> i32);
+unused_service!(cfg_status(*const CfgDb) -> i32);
+unused_service!(cfg_last_sqlite(*const CfgDb) -> i32);
+unused_service!(cfg_get_int(*mut CfgDb, *const u8, *const u8, i32) -> i32);
+unused_service!(cfg_begin(*mut CfgDb) -> i32);
+unused_service!(cfg_set_int(*mut CfgDb, *const u8, *const u8, i32) -> i32);
+unused_service!(cfg_commit(*mut CfgDb) -> i32);
+unused_service!(lanbench_start(*const c_void, *const u8) -> i32);
+unused_service!(lanbench_step());
+unused_service!(lanbench_active() -> i32);
+unused_service!(lanbench_report(*mut u8, u32) -> i32);
+#[no_mangle]
+extern "C" fn lanbench_cancel() {}
+#[no_mangle]
+extern "C" fn gfx2_draw_flush(_: *mut GX) -> i32 { 0 }

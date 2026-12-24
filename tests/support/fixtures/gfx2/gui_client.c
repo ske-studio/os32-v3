@@ -1,5 +1,6 @@
 #include "os32_gui_shared.h"
 #include "os32api.h"
+#include "../fail.h"
 
 /* 静的 client のために CRT の KAPI ポインタを用意する。 */
 KernelAPI *kapi;
@@ -21,4 +22,14 @@ void quiet_print(unsigned char attr, const unsigned char *fmt, ...)
 {
     (void)attr;
     (void)fmt;
+}
+
+void configure_move_ok(int ok)
+{
+    FAIL_IF(!ok, "same size configure called app");
+}
+
+void configure_resize_ok(int ok)
+{
+    FAIL_IF(!ok, "resize configure must call app once");
 }

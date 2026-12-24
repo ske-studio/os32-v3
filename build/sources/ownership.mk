@@ -1096,6 +1096,7 @@ OWN_COMPILE += sys/platform/pc98/kdebug/generated/kdebug_kexports.c|pc98
 OWN_COMPILE += sys/platform/pc98/kdebug/kdebug_main.c|pc98
 OWN_COMPILE += sys/platform/pc98/kdebug/kpeek.c|pc98
 OWN_COMPILE += sys/platform/pc98/kdebug/kselftest.c|pc98
+OWN_COMPILE += sys/platform/pc98/kdebug/hwb_iotime.c|pc98
 OWN_COMPILE += sys/platform/pc98/kdebug/nic_trace.c|pc98
 OWN_COMPILE += sys/platform/pc98/kdebug/recover.c|pc98
 OWN_COMPILE += sys/platform/pc98/kdebug/recover_profile.c|pc98

@@ -1,0 +1,20 @@
+#!/bin/bash
+# 候補を手元で確かめて push し、restructure-build の run 番号を run.txt に書く (PM、2026-12-22)。落ちたら先へ進まない。
+# 使い方: tools/ci/push_candidate.sh <候補の名>   前提: ~/os32-tmp/run/<名>/base.txt
+set -euo pipefail
+n=$1; r=$HOME/os32-tmp/run/$n; base=$(cat $r/base.txt); cd $HOME/wt/os32-v3/$n
+export CROSS_DIR=/home/hight/opt/cross PPC_CROSS_DIR=/home/hight/opt/cross-ppc CCACHE_DIR=/home/hight/os32-tmp/ccache-shared
+sha=$(git rev-parse HEAD); echo $sha > $r/sha.txt
+~/os32-tmp/bin/omake -j10 all > $r/make98.log 2>&1; echo "pc98 ok"
+~/os32-tmp/bin/omake -j10 ARCH=ppc PLATFORM=powermac all > $r/makeppc.log 2>&1; echo "ppc ok"
+~/os32-tmp/bin/omake -j10 ARCH=ppc PLATFORM=powermac IMAGE=kboot-link all > $r/makelink.log 2>&1; echo "link ok"
+# CI の host の束と同じ選び方・同じ関門で、変異なしに 1 回 (検査の表・文書の漏れはここで落ちる)。
+mkdir -p $r/tmp; TMPDIR=$r/tmp OS32_CI_BASE=$base python3 -B -m tests.infra.ci run --bundle host --gate main --output $r/host > $r/host.log 2>&1 || { { grep -E ' (FAIL|ERROR) ' $r/host.log || tail -n 5 $r/host.log; } >&2; exit 1; }; echo "host ok"
+python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base $base --weekly-rows > $r/weekly.txt
+[ -z "$(git status --porcelain --untracked-files=no)" ]
+git fetch -q origin main; [ "$(git rev-parse origin/main)" = "$base" ]
+git push -q -f origin $sha:refs/heads/wt/$n
+id=""; for i in $(seq 1 20); do
+  id=$(gh run list --workflow restructure-build --branch wt/$n --limit 5 --json databaseId,headSha -q ".[]|select(.headSha==\"$sha\")|.databaseId" | head -1); [ -n "$id" ] && break; sleep 10; done
+[ -n "$id" ] || { echo "restructure-build の run が見つからない" >&2; exit 1; }
+echo $id > $r/run.txt; echo "PUSHED $sha run=$id weekly=$(grep -c . $r/weekly.txt)"

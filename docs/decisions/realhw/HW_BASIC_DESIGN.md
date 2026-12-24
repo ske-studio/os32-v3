@@ -335,3 +335,18 @@ countの評価失敗はcount=0を記録する。
 - `mmioblock8 address count value [inc]` / `mmioblock16 address count value [inc]`。count は要素数で、それぞれ 1..4096 / 1..2048 (最大4KiB)。アドレス指定・自然整列・全範囲検査・一括写像・1命令1行の記録・後始末は32ビット版と同じ。入力値は幅に収まること、inc の値はその幅で折り返す。
 - private wire の末尾に `HW_BLOCK8=5` / `HW_BLOCK16=6` を追加し、既存の40バイト拡張要求を使う。width=1/2、それ以外の入力・出力契約は BLOCK32 と共通。固定値は `rep stosb` / `rep stosw`、inc は連続の `stosb` / `stosw` を1回の特権呼出しで実行する。
 - `tri_burst2.hwb` は CR39=01 で32ビット4KiBを異なるB値で3回、8/16ビット4KiB、32ビット1KiB/512B/256B、CR39=07で8ビット4KiBを比較する (上位ビットは保存)。各試行は単発32ビット書きでAを初期化し、一致の連続範囲 (バイト単位・両端含む) と不一致件数・先頭8件を記録する。8/16ビットのBは固定値。最後にVRAM・CR39/CR55を含む既存状態を復元する。異常停止時の自動復元は既存同様なし。
+
+## iotime・identtime 拡張
+
+Ra266 のポートと内蔵 IDE の応答を比較する。計時・割り込み禁止・IDENTIFY は kdebug.bin 内に閉じる。HDD のデータ・設定と PCI 構成空間には書かない。
+
+- `iotime8|16|32 番地 回数 -> 配列[i]`。番地は ioread と同じ port・I/O BAR・window。回数は数・変数・括弧式で 1..256。幅の末尾まで 16 bit に収める。
+- `identtime ドライブ 語 [rep] -> 配列[i]`。バンク 0 の 0・1 だけを選ぶ。1 回の IDENTIFY で 256 語を IN の反復または REP INSW で読み、語 0..255 の指定位置を返す。
+- シェルは呼出し前に連続 4 要素が入る配列かを検査し、不足なら ARG。成功時は順に cyc・base・val (最後の値または指定語)・sum (全値の u32 和)。begin は PENDING、end は番地と count または drive・word・rep、結果、dest・index、rc を記録する。
+- `sys/include/hwb_contract.h` の HW_IOTIME=9 は 52 バイトの hw_time_req。hw_req の後に kind・arg・cycles・base・sum、val は value。IO、bdf・value・status は 0。kind=0 は addr がポート、width=1/2/4、arg が回数。kind=1/2 は IN/REP、addr がドライブ、width=2、arg が語。大きさ違いは INVAL、欄違いは ARG。PowerMac と TSC のない CPU は計時対象に触れず NOSYS (終了値 3)。
+
+`sys/platform/pc98/kdebug/hwb_iotime.c` の hwb_identify は `sys/dev/ata/ide.c` の ide_identify と同じ順に選択・4 回の Alt Status 読み・BSY 解除を経て、DRQ が残れば発行しない。ECh 発行後も 4 回読み、BSY 解除と DRQ または ERR を待つ。ERR・期限切れなら Status を読んで IO。転送後は Status を読み、BSY 解除後の DRQ・ERR も IO。待ちは各 1 秒、IF=1。STOP は命令間の POINT で扱い、次の IDE 命令は選択し直す。
+
+空回りと本体だけ IF=0。各区間を CPUID・RDTSC、EAX のクリア、対象処理、CPUID・RDTSC の順で測る。64 bit 差が u32 を超えれば IO。静的な 1 KiB に保存し、復元後に集計する。base は IN を除いた保存ループ、REP では計時だけ。開始側 RDTSC は後続を直列化しないため空回りが短く出得る。266.67 MHz では 256 回の (cyc − base) × 3.75 / 256 が 1 回の ns。0432h・074Ch で差が 266,000 を超えたら 128 回に減らして再測定する。IDENTIFY は分割できず IRQ0 の tick を失い得る。
+
+`userland/diag/hw/ide_time.hwb` は 074Ch・0432h・0CF8h を各 3 回測る。mode=1 では 0:11.0 の ID・I/O 許可・BAR1 を確認して 82557 も測る。cyc と base の最小を別々に採って差を比べ (1 回目はキャッシュが空の分が先に測る base に載り得る)、装置応答や幅の差を含むためブリッジ単体の時間とは断定しない。12 語について IN と REP の値と全 24 回の和を照合し IDE_TIME_OK に一致なら 1、不一致なら 0 を出す。語 67・68 は語 53 の bit1 が立つ時だけ使う。ホスト模型は wire・台本・ポート順と IF を検査し、命令の実時間は実機で確かめる。

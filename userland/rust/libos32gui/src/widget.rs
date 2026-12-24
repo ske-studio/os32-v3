@@ -885,6 +885,25 @@ pub fn first_focusable(root: u16) -> u16 {
 /*  入力 → ウィジェットイベントの合成 (契約 U6)                       */
 /* ================================================================ */
 
+/// ポインタの下の一覧だけを送り、選択とフォーカスは保つ。
+pub fn on_wheel(win: usize, x: i32, y: i32, lines: i32) {
+    let root = s().windows[win].root;
+    let Some(idx) = hit(root, x, y) else { return };
+    if s().widgets[idx].kind != WK_LISTBOX {
+        return;
+    }
+    let old_top = s().widgets[idx].top;
+    let sel = s().widgets[idx].sel;
+    let count = s().widgets[idx].item_count;
+    let top = os32api::gui::wheel::view_top(
+        old_top as i32, lines, count as i32, visible_rows(idx) as i32,
+    ) as i16;
+    if top != old_top {
+        s().widgets[idx].top = top;
+        scrolling::list_damage(idx, old_top, sel);
+    }
+}
+
 /// マウス押下 (クライアントローカル)。フォーカス移動と押下状態の更新。
 pub fn on_button_down(win: usize, x: i32, y: i32) -> WidgetOut {
     let mut out = WidgetOut::EMPTY;
@@ -1598,12 +1617,14 @@ fn key_listbox(idx: usize, scan: u8, out: &mut WidgetOut) {
         SCAN_HOME => sel = 0,
         _ => return,
     }
-    if sel != s().widgets[idx].sel {
-        let old_sel = s().widgets[idx].sel;
-        let old_top = s().widgets[idx].top;
-        s().widgets[idx].sel = sel;
-        ensure_visible(idx);
+    let old_sel = s().widgets[idx].sel;
+    let old_top = s().widgets[idx].top;
+    s().widgets[idx].sel = sel;
+    ensure_visible(idx);
+    if sel != old_sel || old_top != s().widgets[idx].top {
         scrolling::list_damage(idx, old_top, old_sel);
+    }
+    if sel != old_sel {
         out.push(WEV_SELECT, id_of(idx), sel as i32);
     }
 }

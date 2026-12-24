@@ -1180,7 +1180,7 @@ GitHub Actionsでの新規構築はf1a作業中は未実施、PMがCI runで確�
 移行後は PM が最新の origin/main の完全 SHA を基点に、清潔な detached HEAD の候補作業木を用意する。両クロス環境を設定し、候補ルート、基点の完全 SHA、適用順の `段名=完全SHA`（親が一つのコミットごとに一つ）を渡す。
 
 ```bash
-~/os32-tmp/bin/build_candidate.py "$candidate" "$base" "A=$sha_a" "B=$sha_b"
+tools/ci/build_candidate.py "$candidate" "$base" "A=$sha_a" "B=$sha_b"
 ```
 
 1. 道具は段の通常コミットを順に適用する。各親との差分から `tests/registry.config_sources.toml` だけを除き、`git apply --3way --index` を使う。

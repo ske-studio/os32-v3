@@ -15,10 +15,28 @@ static u32 hwb_block(struct hw_block_req *block)
     return platform_hwb_block(block);
 }
 
+static u32 hwb_time(struct hw_time_req *t)
+{
+    struct hw_req *r = &t->req;
+    if (r->space != HW_IO || r->bdf || r->value || r->status || t->kind > HW_TIME_REP)
+        return HW_ARG;
+    if (t->kind == HW_TIME_PORT) {
+        if (!t->arg || t->arg > HW_TIME_MAX ||
+            (r->width != 1 && r->width != 2 && r->width != 4) ||
+            r->addr > U16_MAX || r->width - 1U > U16_MAX - r->addr) return HW_ARG;
+    } else if (r->addr > 1 || r->width != 2 || t->arg >= HW_TIME_MAX) return HW_ARG;
+    return platform_hwb_iotime(t);
+}
+
 i32 hwb_access(void *buf, u32 size)
 {
     struct hw_req *req = buf;
     if (!req || size < HW_REQ_BYTES || req->version != HW_VERSION) return OS32_ERR_INVAL;
+    if (req->action == HW_IOTIME) {
+        if (size != HW_TIME_REQ_BYTES) return OS32_ERR_INVAL;
+        req->status = hwb_time(buf);
+        return 0;
+    }
     if (req->action == HW_PHYS_CHECK) {
         if (size != HW_RANGE_REQ_BYTES) return OS32_ERR_INVAL;
         struct hw_range_req *range = buf;

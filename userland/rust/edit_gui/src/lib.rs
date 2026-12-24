@@ -51,6 +51,7 @@ pub mod doc;
 
 use doc::{Doc, VRow};
 use libos32gui::gapi::proto::{
+    GuiEvent, GUI_EV_WHEEL,
     GUI_MODAL_OK, GUI_MODAL_RESULT_NO, GUI_MODAL_RESULT_OK, GUI_MODAL_YES_NO,
     GUI_MODAL_YES_NO_CANCEL, OS32_ERR_INVAL, OS32_ERR_NOTFOUND,
 };
@@ -243,7 +244,7 @@ impl Editor {
                 e.open_path(&last[..n]);
             }
         }
-        e.refresh();
+        e.refresh(None);
         Ok(e)
     }
 
@@ -275,11 +276,11 @@ impl Editor {
     }
 
     /// 本文を折り返して、見えている行だけを部品へ写す。
-    fn refresh(&mut self) {
+    fn refresh(&mut self, top: Option<usize>) {
         let (cols, height) = self.view_geom();
         let d = doc();
         let old_top = self.top;
-        self.top = d.scroll_to_caret(cols, height, self.top);
+        self.top = top.unwrap_or_else(|| d.scroll_to_caret(cols, height, self.top));
 
         let mut rows = [VRow::EMPTY; doc::MAX_VIEW_ROWS];
         let n = d.fill_view(cols, self.top, &mut rows[..height]);
@@ -588,7 +589,7 @@ impl Editor {
                     self.set_status(tr(m::PASTE_FULL), b"");
                     return;
                 }
-                self.refresh();
+                self.refresh(None);
                 self.set_status(tr(m::PASTED), b"");
             }
             Err(e) => {
@@ -718,6 +719,22 @@ fn fmt_i32(v: i32, out: &mut [u8; 12]) -> usize {
 /* ================================================================ */
 
 impl App for Editor {
+    fn on_raw(&mut self, _ui: &mut Ui, ev: &GuiEvent) {
+        if ev.kind != GUI_EV_WHEEL {
+            return;
+        }
+        let w = ev.wheel();
+        if widget::rect(self.area).contains(w.x as i32, w.y as i32) {
+            let (cols, height) = self.view_geom();
+            let top = os32api::gui::wheel::view_top(
+                self.top as i32, w.lines as i32, doc().vrow_total(cols) as i32, height as i32,
+            ) as usize;
+            if top != self.top {
+                self.refresh(Some(top));
+            }
+        }
+    }
+
     fn on_click(&mut self, ui: &mut Ui, w: WidgetId) {
         if w == self.b_open {
             if doc().dirty {
@@ -761,7 +778,7 @@ impl App for Editor {
             self.set_status(tr(m::LINE_FULL), b"");
             return;
         }
-        self.refresh();
+        self.refresh(None);
     }
 
     fn on_key(&mut self, ui: &mut Ui, _window: u32, scan: u8, _ch: u8, _mods: u8, down: bool) {
@@ -779,7 +796,7 @@ impl App for Editor {
          * ボタンを押した後に編集面へ戻したことを知る口が無く、**文字は入るのに
          * カーソルキーだけが死んだ** (穴 H13)。持たなければずれない。 */
         if widget::focused_in(self.win_id()) == self.area && self.edit_key(scan) {
-            self.refresh();
+            self.refresh(None);
         }
     }
 
@@ -807,7 +824,7 @@ impl App for Editor {
             PEND_OPEN => {
                 if r.result == GUI_MODAL_RESULT_OK && r.copied > 0 {
                     if self.open_path(&buf[..r.copied]) {
-                        self.refresh();
+                        self.refresh(None);
                     }
                 }
             }
@@ -847,7 +864,7 @@ impl App for Editor {
 
     fn on_configure(&mut self, _ui: &mut Ui, _window: u32) {
         /* 窓の大きさが変わると入る桁も行も変わる。折り返し直す。 */
-        self.refresh();
+        self.refresh(None);
     }
 
     fn on_quit(&mut self, ui: &mut Ui, _reason: u8) {
