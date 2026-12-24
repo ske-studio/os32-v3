@@ -89,6 +89,7 @@ def ppc_hdd_additions(product):
         "/sys/licenses/newlib.lz4": Path("build/out/licenses/newlib.lz4"),
         "/sys/licenses/corejson.txt": Path("lib/corejson/LICENSE"),
         "/sys/licenses/microtar.txt": Path("lib/microtar/LICENSE"),
+        "/sys/licenses/fdisk.txt": Path("LICENSES/fdisk.txt"),
         "/etc/filetypes": Path("assets/filetypes"),
         "/etc/settings.tsv": Path("assets/settings/defaults.tsv"),
         "/etc/settings.db": product / "hdd/settings.db",

@@ -1,13 +1,14 @@
-"""Run the interactive command on a file and decode LBA 1 independently."""
+"""Run the interactive command on a file and decode the table independently."""
 import os
 from pathlib import Path
 import subprocess
 import sys
+import struct
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main
-from tools import pc98pt
+from tools import pc98pt, apm_dump
 
 
 def verify(config):
@@ -15,13 +16,25 @@ def verify(config):
         tmp = Path(directory)
         exe = tmp / "fdisk"
         subprocess.run([sys.executable, "tools/gen_messages.py", "--out", tmp], check=True)
-        subprocess.run(["cc", "-Wno-attributes", "-ffunction-sections", "-I.",
-                        "-Isdk/include/os32", "-Isdk/include", "-Isys/include",
-                        "-Isys/platform/pc98", "-Iuserland/lib", "-I" + str(tmp / "gen/i18n"),
-                        "tests/support/fixtures/fdisk_table.c", "userland/cmds/fdisk/fdisk.c",
-                        "sys/fs/pc98pt.c", "sys/fs/pc98pt_edit.c", "sys/platform/pc98/install_plan.c",
-                        "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/fdisk_backend.c",
-                        "-Wl,--gc-sections,--wrap=main", "-o", exe], check=True)
+        cc = ["cc", "-Wno-attributes", "-ffunction-sections", "-I.",
+              "-Isdk/include/os32", "-Isdk/include", "-Isys/include",
+              "-Iuserland/lib", "-I" + str(tmp / "gen/i18n")]
+        if config == "powermac":
+            bridge = "userland/cmds/fdisk/"
+            cc.insert(1, "-iquote" + bridge + "compat")
+            cc += ["-Isys/platform/powermac", "-Ilib/pdisk", "-I" + bridge,
+                   "-I" + bridge + "compat"]
+            obj = tmp / "pdisk.o"
+            subprocess.run(cc + ["-include", bridge + "pdisk_compat.h", "-c",
+                                 "lib/pdisk/partition_map.c", "-o", obj], check=True)
+            cc += ["-DTEST_APM", obj, bridge + "pdisk_media.c", bridge + "pdisk_shim.c",
+                   "sys/platform/powermac/fdisk_backend.c", "sys/platform/powermac/install_target.c"]
+        else:
+            cc += ["-Isys/platform/pc98", "sys/fs/pc98pt.c", "sys/fs/pc98pt_edit.c",
+                   "sys/platform/pc98/install_plan.c", "sys/platform/pc98/install_hdprep.c",
+                   "sys/platform/pc98/fdisk_backend.c"]
+        subprocess.run(cc + ["tests/support/fixtures/fdisk_table.c", "userland/cmds/fdisk/fdisk.c",
+                             "-Wl,--gc-sections,--wrap=main", "-o", exe], check=True)
         disk = tmp / "disk"
         empty = bytes(1024) + b"payload"
         root = pc98pt.make_os32(2016, 130 * 1008, 16, 63)
@@ -37,6 +50,10 @@ def verify(config):
             return after
 
         add = "n\n\n\n64\nw\n"
+        if config == "powermac":
+            image = subprocess.check_output([exe], env={**os.environ, "INSTALL_MAP": "1"})
+            verify_apm(run, image + bytes(60 * 512) + b"payload", add)
+            return
         if run(empty, add + "yes\n", 0) != base:
             raise Failure("first partition")
         run(base, "", 0, "-l", "0")
@@ -87,6 +104,52 @@ def verify(config):
             full[512 + 32 * i:544 + 32 * i] = pc98pt.make_os32(2016 + i * 1008, 1008, 16, 63)
         if run(full, add, 0) != full:
             raise Failure("full table")
+
+
+def verify_apm(run, base, add):
+    run(base, "", 0, "-l", "0")
+    run(base, add + "no\n", 2, CANCEL_WRITE="1")
+    run(base, "d\n2\nw\nyes\n", 1, MOUNTED="1")
+    run(base, "d\n3\nw\nyes\n", 1, MOUNTED="1")
+    run(bytes(len(base)), "w\n", 1)
+    run(base, "n\n\n\n64\nq\ny\n", 2)
+    offline = run(base, "d\n2\nw\nyes\n", 0)
+    if list(apm_dump.entries(offline))[1][2] != "Apple_Free":
+        raise Failure("explicit offline deletion")
+    # Splitting free entry 2 must not silently move the boot root at 3.
+    run(offline, "n\n\n\n4\nw\nyes\n", 1)
+    changed = run(base, add + "yes\n", 0)
+    rows = list(apm_dump.entries(changed))
+    if rows[3:] != [(540736, 131072, "Apple_UNIX_SVR2", b"OS32"),
+                    (671808, 360384, "Apple_Free", b"")]:
+        raise Failure("installer gap")
+    removed = run(changed, "d\n4\nw\nyes\n", 0)
+    if list(apm_dump.entries(removed))[3:] != [(540736, 491456, "Apple_Free", b"")]:
+        raise Failure("free merge")
+    fat = run(base, "n\nfat\n\n64\nw\nyes\n", 0)
+    if list(apm_dump.entries(fat))[3][2] != "DOS_FAT_16":
+        raise Failure("APM FAT")
+    driver = bytearray(base)
+    struct.pack_into(">HIHH", driver, 16, 1, 540736, 16, 1)
+    for i in range(1, 4):
+        struct.pack_into(">I", driver, 512*i + 4, 4)
+    struct.pack_into(">H2xIII32s32s", driver, 2048, 0x504d, 4, 540736, 16,
+                     b"Mac", b"Apple_Driver43")
+    driver[2148:2152] = bytes.fromhex("12345678")
+    driver[2559] = 0xab
+    if run(driver, "d\n4\nw\nyes\n", 0) != driver:
+        raise Failure("driver deletion")
+    described = bytearray(driver)
+    described[2096:2128] = b"Vendor".ljust(32, b"\0")
+    if run(described, "d\n4\nw\nyes\n", 0) != described:
+        raise Failure("descriptor-only driver deletion")
+    after = run(driver, add + "yes\n", 0)
+    for i in range(1, 5):
+        struct.pack_into(">I", driver, 512*i + 4, 6)
+    if after[:2560] != driver[:2560] or after[3584:] != driver[3584:]:
+        raise Failure("FAIL preserved APM bytes")
+    if list(apm_dump.entries(after))[4][0] != 540752:
+        raise Failure("driver extent")
 
 
 if __name__ == "__main__":

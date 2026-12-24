@@ -4144,3 +4144,23 @@ msgstr "FAT の初期化は未対応です。"
 msgctxt "app:fdisk"
 msgid "denied"
 msgstr "fdisk: 拒否: ディスク書き込み権限がありません"
+
+msgctxt "app:fdisk"
+msgid "entries"
+msgstr "、%1$d / %2$d 項目"
+
+msgctxt "app:fdisk"
+msgid "wide"
+msgstr " No       開始       長さ    MiB  種類                 使用先"
+
+msgctxt "app:fdisk"
+msgid "boot"
+msgstr "fdisk: 拒否: 起動区画はここでは変更できません"
+
+msgctxt "app:fdisk"
+msgid "renumber"
+msgstr "  番号変更 %1$d -> %2$d: %3$s"
+
+msgctxt "app:fdisk"
+msgid "blank"
+msgstr "fdisk: 拒否: hd%d に区画表がありません。先に hdprep を実行してください。"

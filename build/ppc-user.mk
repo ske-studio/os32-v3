@@ -313,6 +313,19 @@ UTIL_LINK = $(PPC_USER_LINK)
 UTIL_LIBS = $(PPC_USER_LIBS)
 include build/utils.mk
 include build/fsck.mk
+APP_DIR_fdisk := userland/cmds
+UTIL_APPS += $(UTIL_DEST)/fdisk
+FDISK_DIR := $(UTIL_OBJ)/fdisk
+FDISK_SRC := lib/pdisk/partition_map.c sys/platform/powermac/fdisk_backend.c sys/platform/powermac/install_target.c userland/lib/msg/os32_msg_printf.c $(wildcard userland/cmds/fdisk/*.c)
+FDISK_OBJ := $(addprefix $(FDISK_DIR)/,$(FDISK_SRC:.c=.o))
+UTIL_OBJECTS += $(FDISK_OBJ)
+$(FDISK_DIR)/lib/pdisk/partition_map.o: private FDISK_FLAGS += -include userland/cmds/fdisk/pdisk_compat.h
+$(FDISK_OBJ): $(FDISK_DIR)/%.o: %.c build/ppc-user.mk build/out/gen/i18n/msg_inst.h build/out/gen/i18n/msg_fdisk.h | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(UTIL_CFLAGS) $(UTIL_FLAGS) -Ilib/pdisk -Iuserland/cmds/fdisk -Iuserland/cmds/fdisk/compat -Iuserland/lib -Ibuild/out/gen/i18n -Isys/include -Isys/platform/powermac $(FDISK_FLAGS) -c $< -o $@
+-include $(FDISK_OBJ:.o=.d)
+$(UTIL_DEST)/fdisk.elf: $(FDISK_OBJ) $(UTIL_CRT) $(SDK_TARGET_APP_LINK) $(PPC_MSG_OBJ)
+	$(UTIL_LINK) -o $@ $(UTIL_CRT) $(FDISK_OBJ) $(PPC_MSG_OBJ) $(UTIL_LIBS)
 $(addsuffix .elf,$(UTIL_APPS)): $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
 PPC_USER_APPS += $(UTIL_APPS)
 endif

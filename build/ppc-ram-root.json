@@ -12,6 +12,8 @@
   "/sys/licenses/ubase/LICENSE": "lib/ubase/LICENSE",
   "/usr/man/df.1": "docs/manpages/df.1",
   "/usr/man/fsck.1": "docs/manpages/fsck.1",
+  "/usr/man/fdisk.1": "docs/manpages/fdisk.1",
+  "/sys/licenses/fdisk.txt": "LICENSES/fdisk.txt",
   "/sys/licenses/utils.lz4": "build/out/licenses/utils.lz4",
   "/usr/man/lsblk.1": "docs/manpages/lsblk.1",
   "/usr/man/dev.1": "docs/manpages/dev.1",

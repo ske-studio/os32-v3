@@ -5,7 +5,8 @@
 
 typedef struct {
     unsigned start, length, type;
-    char label[24];
+    char label[33];
+    unsigned char space, locked, protected;
     int invalid, os32;
 } FdiskPart;
 
@@ -19,7 +20,7 @@ typedef struct {
     unsigned total, limit, bios, heads, spt, alignment, sectors_per_mib;
     FdiskPart *parts;
     FdiskRun *runs;
-    int nruns;
+    int nruns, numbered, used, blank;
 } FdiskTable;
 
 int platform_fdisk_open(KernelAPI *api, int requested, FdiskTable *table);

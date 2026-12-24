@@ -16,6 +16,7 @@ LICENSE_FILES = {
     "/sys/licenses/newlib.lz4": Path("build/out/licenses/newlib.lz4"),
     "/sys/licenses/corejson.txt": Path("lib/corejson/LICENSE"),
     "/sys/licenses/microtar.txt": Path("lib/microtar/LICENSE"),
+    "/sys/licenses/fdisk.txt": Path("LICENSES/fdisk.txt"),
 }
 
 
@@ -109,8 +110,7 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
             files.append((dest + path.name, path))
     manuals = [('/usr/man/' + page.name, page)
                for page in sorted(Path('docs/manpages').glob('*.1'))
-               if '/usr/man/' + page.name not in actual
-               and page.name != 'fdisk.1']  # PC-98 command until the APM backend exists
+               if '/usr/man/' + page.name not in actual]
     desc = cd/'PLAN.BIN'
     crc = zlib.crc32(volume, zlib.crc32(struct.pack('>2I', *offsets)))
     desc.write_bytes(struct.pack('>5I', 0x504d4231, len(volume), crc, *offsets))

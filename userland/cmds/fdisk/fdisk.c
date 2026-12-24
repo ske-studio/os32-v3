@@ -9,6 +9,7 @@ static KernelAPI *kernel;
 static FdiskTable disk;
 static FdiskPart original[63];
 static int boot, root;
+static int deleted[63];
 static char line[64];
 
 static int answer(void)
@@ -60,10 +61,24 @@ static int number(unsigned *out)
     return 1;
 }
 
+static int same(const FdiskPart *p, const FdiskPart *q)
+{
+    return p->start == q->start && p->length == q->length && p->type == q->type &&
+           !strcmp(p->label, q->label);
+}
+
+static int locate(const FdiskPart *p, const FdiskPart *table)
+{
+    if (disk.numbered && p->type && !p->space)
+        for (int i = 0; i < disk.count; ++i)
+            if (same(p, &table[i])) return i;
+    return -1;
+}
+
 static int changed(int i)
 {
     FdiskPart *p = &disk.parts[i], *o = &original[i];
-    return p->start != o->start || p->length != o->length || p->type != o->type;
+    return !same(p, o);
 }
 
 static int dirty(void)
@@ -100,20 +115,27 @@ static int in_use_scan(void)
 static void cmd_print(void)
 {
     os32_msg_printf(M_HEADER, disk.unit, disk.total, disk.total / disk.sectors_per_mib, disk.format);
+    if (disk.numbered) os32_msg_printf(M_ENTRIES, disk.used, disk.count);
     if (disk.heads) os32_msg_printf(M_GEOMETRY, disk.heads, disk.spt);
     putchar('\n');
-    if (!disk.readonly) {
+    if (!disk.readonly && !disk.numbered) {
         os32_msg_printf(M_LIMITS, disk.bios, disk.limit);
         putchar('\n');
     }
-    puts(os32_msg(M_COLUMNS));
+    puts(disk.numbered ? os32_msg(M_WIDE) : os32_msg(M_COLUMNS));
     for (int i = 0; i < disk.count; i++) {
         FdiskPart *p = &disk.parts[i];
         if (!p->type) continue;
-        printf("%c%2d %10u %10u %6u  %-8s %s\n", p->invalid ? '!' : ' ', i + 1,
+        int old = locate(p, original);
+        const char *use = old >= 0 ? mounts[old] : changed(i) ? os32_msg(M_NEW) : mounts[i];
+        if (p->space) use = "";
+        else if (p->protected && !*use) use = "boot";
+        printf(disk.numbered ? "%c%2d %10u %10u %6u  %-20s %s\n" :
+               "%c%2d %10u %10u %6u  %-8s %s\n", p->invalid ? '!' : ' ', i + 1,
                p->start, p->length, p->length / disk.sectors_per_mib,
-               p->label, changed(i) ? os32_msg(M_NEW) : mounts[i]);
+               p->space ? os32_msg(M_FREE) : p->label, use);
     }
+    if (disk.numbered) return;
     for (int i = 0; i < disk.nruns; i++) {
         FdiskRun r = disk.runs[i];
         printf("  - %10u %10u %6u  %s\n", r.start, r.length, r.length / MIB,
@@ -143,7 +165,7 @@ static int cmd_new(void)
             if (!mb || mb > ~0u / MIB) return -1;
             length = mb * MIB;
             length -= length % disk.alignment;
-            if (i + 1 < disk.nruns && disk.runs[i + 1].start == end)
+            if (!disk.numbered && i + 1 < disk.nruns && disk.runs[i + 1].start == end)
                 end += disk.runs[i + 1].length;
         }
         if (!length || length > end - start) return -1;
@@ -159,7 +181,10 @@ static int cmd_delete(void)
     if (!number(&n) || !n || n > (unsigned)disk.count) return -1;
     int i = n - 1;
     if (!disk.parts[i].type || disk.parts[i].invalid) return -1;
-    if (i == boot && !root) {
+    if (disk.parts[i].locked) return -1;
+    int old = locate(&disk.parts[i], original);
+    if (old >= 0) deleted[old] = 1;
+    if ((i == boot || (old >= 0 && original[old].protected)) && !root) {
         os32_msg_printf(M_WARNING, i + 1);
         putchar('\n');
     }
@@ -170,6 +195,10 @@ static int cmd_delete(void)
 static int commit_check(void)
 {
     for (int i = 0; i < disk.count; i++) {
+        if (original[i].protected && changed(i) && (root || !deleted[i])) {
+            puts(os32_msg(M_BOOT));
+            return 1;
+        }
         if (*mounts[i] && changed(i)) {
             os32_msg_printf(M_BUSY, i + 1, mounts[i]);
             putchar('\n');
@@ -199,7 +228,15 @@ static int cmd_write(void)
         if (!changed(i)) continue;
         for (int add = 0; add <= 1; add++) {
             FdiskPart *p = add ? &disk.parts[i] : &original[i];
-            if (!p->type) continue;
+            if (!p->type || p->space) continue;
+            int other = locate(p, add ? original : disk.parts);
+            if (other >= 0) {
+                if (add) {
+                    os32_msg_printf(M_RENUMBER, other + 1, i + 1, p->label);
+                    putchar('\n');
+                }
+                continue;
+            }
             os32_msg_printf(M_CHANGE, add ? os32_msg(M_ADD) : os32_msg(M_REMOVE),
                             i + 1, p->label, p->start, p->length, p->length / MIB);
             putchar('\n');
@@ -215,6 +252,7 @@ static int cmd_write(void)
     putchar('\n');
     for (int i = 0; i < disk.count; i++) {
         if (!changed(i) || !disk.parts[i].type) continue;
+        if (disk.parts[i].space || locate(&disk.parts[i], original) >= 0) continue;
         if (disk.parts[i].os32) printf("  format hd%dp%d\n", disk.unit, i + 1);
         else puts(os32_msg(M_FAT));
     }
@@ -246,7 +284,8 @@ int main(int argc, char **argv, KernelAPI *api)
     cmd_print();
     if (list) return 0;
     if (disk.readonly) {
-        os32_msg_printf(M_READONLY, disk.unit);
+        if (disk.blank) os32_msg_printf(M_BLANK, disk.unit);
+        else os32_msg_printf(M_READONLY, disk.unit);
         putchar('\n');
         return 1;
     }

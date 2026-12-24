@@ -3,6 +3,24 @@
 #include "msg/os32_msg.h"
 #include "fail.h"
 #include <stdio.h>
+#ifdef TEST_APM
+#include "install_apm.h"
+
+static void installer(void)
+{
+    unsigned char sector[512];
+    InstallPlanPartitionV1 parts[] = {
+        {1, 1, PM_MAP_SECTORS, 1}, {2, PM_HFS_START, PM_HFS_SECTORS, 2},
+        {3, PM_ROOT_START, 524288, 3}
+    };
+    pm_apm_header(sector, 1008 * 1024);
+    fwrite(sector, 512, 1, stdout);
+    for (int i = 0; i < 3; i++) {
+        pm_apm_entry(sector, 3, &parts[i]);
+        fwrite(sector, 512, 1, stdout);
+    }
+}
+#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -49,10 +67,14 @@ static int permission(int unit, u32 lba, u32 count, const void *buf)
 
 static int write_sector(int unit, u32 lba, const void *buf)
 {
+#ifdef TEST_APM
+    FAIL_IF(unit || !lba || lba > 63, "write outside map");
+#else
     FAIL_IF(unit || lba != 1, "write outside table");
+#endif
     FAIL_IF(mounted, "mounted partition");
     FAIL_IF(getenv("CANCEL_WRITE"), "confirmation");
-    return fseek(image, 512, SEEK_SET) || fwrite(buf, 512, 1, image) != 1;
+    return fseek(image, 512 * lba, SEEK_SET) || fwrite(buf, 512, 1, image) != 1;
 }
 
 static int fs_info(const char *path, u32 index, OS32_FsInfo *f, u32 size)
@@ -60,16 +82,27 @@ static int fs_info(const char *path, u32 index, OS32_FsInfo *f, u32 size)
     if (index || !mounted) return OS32_ERR_NOTFOUND;
     *f = (OS32_FsInfo){.dev = "hd0p2", .prefix = "/mnt",
         .part_start = 132 * 1008, .part_sectors = 130 * 1008};
+#ifdef TEST_APM
+    *f = (OS32_FsInfo){.dev = "hd0p3", .prefix = "/", .part_start = PM_ROOT_START,
+                      .part_sectors = 524288};
+#else
     if (getenv("ROOT")) {
         *f = (OS32_FsInfo){.dev = "hd0", .prefix = "/",
             .part_start = 2016, .part_sectors = 130 * 1008};
     }
+#endif
     return 0;
 }
 
 int __real_main(int, char **, KernelAPI *);
 int __wrap_main(int argc, char **argv)
 {
+#ifdef TEST_APM
+    if (getenv("INSTALL_MAP")) {
+        installer();
+        return 0;
+    }
+#endif
     KernelAPI api = {.sys_isatty = is_terminal, .ide_drive_present = present, .ide_get_info = info,
         .hdd_geom_info = geometry, .ide_read_sector = read_sector,
         .ide_write_sectors = permission, .ide_write_sector = write_sector,

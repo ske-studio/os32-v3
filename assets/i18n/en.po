@@ -4329,3 +4329,23 @@ msgstr "FAT formatting is not supported yet."
 msgctxt "app:fdisk"
 msgid "denied"
 msgstr "fdisk: refused: disk write permission denied"
+
+msgctxt "app:fdisk"
+msgid "entries"
+msgstr ", %d of %d entries"
+
+msgctxt "app:fdisk"
+msgid "wide"
+msgstr " No      Start       Size    MiB  Type                 Use"
+
+msgctxt "app:fdisk"
+msgid "boot"
+msgstr "fdisk: refused: the boot partition cannot be changed here"
+
+msgctxt "app:fdisk"
+msgid "renumber"
+msgstr "  renumber %d -> %d: %s"
+
+msgctxt "app:fdisk"
+msgid "blank"
+msgstr "fdisk: refused: hd%d has no partition table. Run hdprep first."
