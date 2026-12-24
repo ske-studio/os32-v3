@@ -1,0 +1,123 @@
+# PC-9821Ra266 hd0 only. Console output. Never log to the target disk.
+# CMD is the last command issued. OK requires a successful SET.
+let ok = 0
+let f9_error = 0
+let cmd = 0
+let t = 0
+iowrite8 port 0x432 0
+let stage = 1
+call select_hd0
+call clear_task
+let cmd = 0xF8
+iowrite8 port 0x64E 0xF8
+call complete
+if (st & 0xE9) != 0x40 goto report
+ioread8 port 0x64C -> dev
+let r = low | ((dev & 0x0F) << 24)
+# Original 16,514,063 sectors, last LBA = count - 1.
+let t = 0x00FBFC0E
+
+call current
+iowrite8 port 0x64C (0xE0 | (t >> 24))
+let cmd = 0xF9
+iowrite8 port 0x64E 0xF9
+call complete
+if (st & 0xE9) == 0x40 goto success
+if (st & 0xE9) != 0x41 goto report
+if (err & 4) == 0 goto report
+let f9_error = err
+
+let stage = 5
+call select_hd0
+call clear_task
+call clear_task
+let cmd = 0x27
+iowrite8 port 0x64E 0x27
+call complete
+if (st & 0xE9) != 0x40 goto report
+# Previous task file before current. T fits in 28 bits.
+iowrite8 port 0x642 0
+iowrite8 port 0x644 0
+iowrite8 port 0x646 (t >> 24)
+iowrite8 port 0x648 0
+iowrite8 port 0x64A 0
+call current
+iowrite8 port 0x64C 0xE0
+let cmd = 0x37
+iowrite8 port 0x64E 0x37
+call complete
+if (st & 0xE9) != 0x40 goto report
+label success
+let ok = 1
+label report
+if f9_error == 0 goto last
+print "F9_ERROR" f9_error
+label last
+print "CMD" cmd
+print "STATUS" st
+print "ERROR" err
+print "T" t
+print "BACK_OK" ok
+end
+
+label current
+iowrite8 port 0x642 0
+iowrite8 port 0x644 0
+iowrite8 port 0x646 (t & 0xFF)
+iowrite8 port 0x648 ((t >> 8) & 0xFF)
+iowrite8 port 0x64A ((t >> 16) & 0xFF)
+return
+
+label select_hd0
+let mask = 0x88
+let wanted = 0
+call bounded
+iowrite8 port 0x64C 0xE0
+wait us 1
+let stage = stage + 1
+let mask = 0xE8
+let wanted = 0x40
+call bounded
+return
+
+label clear_task
+iowrite8 port 0x642 0
+iowrite8 port 0x644 0
+iowrite8 port 0x646 0
+iowrite8 port 0x648 0
+iowrite8 port 0x64A 0
+return
+
+label complete
+wait us 1
+let stage = stage + 1
+let mask = 0x80
+let wanted = 0
+call bounded
+ioread8 port 0x64E -> st
+ioread8 port 0x642 -> err
+ioread8 port 0x646 -> a
+ioread8 port 0x648 -> b
+ioread8 port 0x64A -> c
+let low = a | (b << 8) | (c << 16)
+return
+
+# At most 101 samples per stage.
+label bounded
+let left = 100
+label sample
+ioread8 port 0x74C -> alt
+if (alt & mask) == wanted goto matched
+if left == 0 goto timeout
+let left = left - 1
+wait us 100000
+goto sample
+label matched
+return
+
+label timeout
+# Only alternate status is available. Error is invalid.
+let st = alt
+let err = 0
+print "TIMEOUT_STAGE" stage
+goto report
