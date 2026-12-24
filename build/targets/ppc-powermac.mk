@@ -68,10 +68,9 @@ include build/apps.mk
 ifeq ($(IMAGE),powermac)
 include build/utils-list.mk
 KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib diag/sndl_test.bin)
-ifneq ($(PPC_FD_PROFILE),1)
+# The burned CD boots the rescue root; an HDD root can only be repaired from there.
 ifneq ($(PPC_C_GUI),1)
 KB_INSTALLERS += $(KB_SH_OUT)/cmds/fsck.bin
-endif
 endif
 endif
 KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin

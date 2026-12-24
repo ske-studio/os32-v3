@@ -212,5 +212,7 @@ roots:
       - /fonts/shino16.kcg
       - /fonts/shino16.txt
       - /sys/unicode.bin
+      - /sys/licenses/utils.lz4
+      - /usr/man/fsck.1
       - /usr/man/format.1
       - /usr/man/hdprep.1
