@@ -12,6 +12,12 @@ ATA = Path("sys/dev/ata")
 PM = Path("sys/platform/powermac")
 
 
+def ram_root():
+    return json.loads(subprocess.check_output([
+        "python3", "-B", "tools/mkpkg.py", "--plan", "build/packages.yaml",
+        "--machine", "powermac", "--root-json", "ramroot"]))
+
+
 def edit(source, old, new):
     if source.count(old) != 1:
         raise OSError(f"expected one instrumentation site for {old!r}")
@@ -25,7 +31,7 @@ def diagnostic_media(case):
     staging = directory / "tmp"
     staging.mkdir()
     unicode_bin = directory / "unicode.bin"
-    manifest = json.loads(Path("build/ppc-ram-root.json").read_text())
+    manifest = ram_root()
     manifest["/sys/unicode.bin"] = str(unicode_bin)
     template = directory / "root-template.json"
     template.write_text(json.dumps(manifest))
@@ -260,7 +266,7 @@ def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False
     if usb_trace:
         args.append("KBOOT_USB_KEY_TRACE=1")
     unicode_bin = directory / "unicode.bin"
-    manifest = json.loads(Path("build/ppc-ram-root.json").read_text())
+    manifest = ram_root()
     manifest["/sys/unicode.bin"] = str(unicode_bin)
     if switch:
         second = directory / "second"
@@ -330,7 +336,7 @@ HWB = Path("tests/support/fixtures/ppc_hwb")
 def hwb_media():
     directory = Path(os.environ["OS32_VERIFY_OUT"]).resolve() / "ppc_hwb"
     directory.mkdir()
-    manifest = json.loads(Path("build/ppc-ram-root.json").read_text())
+    manifest = ram_root()
     scripts = Path("userland/diag/hw")
     manifest["/hw/ohci.hwb"] = str(scripts / "mac99/ohci.hwb")
     manifest["/hw/wait.hwb"] = str(scripts / "np21w_wait.hwb")
@@ -430,7 +436,7 @@ def palette_media(directory):
     """Add only the acceptance program and the two generated INDEX8 files."""
     user = directory / "user"
     app = user / "paldac.bin"
-    manifest = json.loads(Path("build/ppc-ram-root.json").read_text())
+    manifest = ram_root()
     # Manuals and notices are not shown here, and the photo needs their room.
     manifest = {name: source for name, source in manifest.items()
                 if not name.startswith(("/usr/man/", "/sys/licenses/"))}

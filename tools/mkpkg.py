@@ -850,6 +850,7 @@ def main():
     parser = argparse.ArgumentParser(description='OS32 Package (.pkg) Builder')
     parser.add_argument('--plan',
                         help='CD 媒体の構成 (build/packages.yaml)。中身は配備マニフェストのタグから決める')
+    parser.add_argument('--root-json', choices=('ramroot', 'fdroot'))
     parser.add_argument('--check-plan', action='store_true',
                         help='--plan の振り分けだけ検査する (ファイルは読まない)')
     parser.add_argument('--fd-inputs', action='store_true',
@@ -883,7 +884,18 @@ def main():
             parser.error(f'--dir: {override!r}')
         dirs[key] = value
 
-    if args.list:
+    if args.root_json:
+        import json
+        import deploy_manifests as dm
+        if not args.plan:
+            parser.error('--root-json requires --plan')
+        plan = load_plan(args.plan)
+        dirs.setdefault('user', 'build/out/ppc-user/link-sh')
+        dirs = dm.machine_dirs(args.machine, dirs, plan)
+        manifest = dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=args.machine, dirs=dirs)
+        files = dm.root_files(plan, args.root_json, manifest['filesystem']['files'], args.machine, dirs)
+        print(json.dumps(files, indent=2))
+    elif args.list:
         for path in args.list:
             hdr, entries = read_pkg(path)
             nfile = sum(1 for _, t, _ in entries if t == PKG_TYPE_FILE)

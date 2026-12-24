@@ -52,8 +52,7 @@ def verify_deleted_paths(rows):
         write("build/sdk.mk", "")
         for path in ("build/core.yaml", "userland/deploy.yaml"):
             write(path, "filesystem: {files: [{host: docs/product.md}]}\n")
-        for path in ("build/ppc-fd-root.json", "build/ppc-ram-root.json"):
-            write(path, "{}")
+        write("build/packages.yaml", "roots: {fdroot: {add: []}}")
         for path in ("docs/readme.md", "docs/product.md", "unknown/file",
                      ".claude/skills/guide.md", ".claude/skills/tool.py"):
             write(path, "initial\n")
@@ -371,7 +370,7 @@ def verify_fixed_plans(rows, inventory):
         for path in fixture_files:
             write(path, "")
         for path in (registry_path, GENERATED, "build/sources/ownership.mk", "build/sdk.mk", declaration,
-                     "build/core.yaml", "build/ppc-fd-root.json", "build/ppc-ram-root.json"):
+                     "build/core.yaml", "build/packages.yaml"):
             write(path, Path(path).read_text())
         write(header, "/* unused */")
         base = commit()

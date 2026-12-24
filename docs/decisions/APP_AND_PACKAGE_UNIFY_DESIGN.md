@@ -179,6 +179,10 @@ roots:
 - root.iso・fd.iso・boot.iso・PPCKERN.ELF は不変 (cmp)。消えるのは json 2 つ。
 - json を読んでいる 7 ファイルの追従: tests/support/ppc_fixture.py の diagnostic_media・link_media・hwb_media・palette_media、tests/system/ppc_configured_nap.py の verify、tests/system/ext2_format_shell.py の product、tests/system/ppc_netcd.py の media は tests/support に置く 1 つの関数 (`--root-json` を呼ぶ) に替える。tests/support/impact.py の revision_media_inputs、tests/infra/collection_contract.py の verify_deleted_paths・verify_fixed_plans、tests/infra/landing_evidence.py の verify_media_ancestor・verify_candidate_fetch は入力の一覧を PY に替え、impact.py は基点の木に json が在れば今どおり読む (古い基点との差分を引けるように)。変異 2 本 (json を書き換える物) は PY の `roots:` に付け替える。
 
+**B2 で決めた事 (PM、2026-12-24)**
+- `roots.*.add` の host は、配備の行 → 荷物の `files:` → `fd.only` の順に guest (fd.only は fd 名) で引く。/etc/netcd.cfg は `fd.only` の行の host を機種別の表にして引く (HDD には配らない)。
+- 起動 root の一覧は今の json (ramroot 16 行・fdroot 6 行) から写す。
+
 ## 5. 荷物と root を揃える (段 C1・C3・C2)
 ### 5-1. C1 — PowerMac の荷物を計画から作る
 - IB の `$(HD_PKG_LIST)` のレシピを 2 行にする: `mkpkg.py --plan build/packages.yaml --machine powermac --dir user=$(KB_SH_OUT) --dir out=$(KB_OUT) --output $(HD_DIR)` (古い *.PKG を消す) → IP (BOOT.PKG・PLAN.BIN を書き、`packages.list` を置き場の *.PKG から作る)。IP は「root.iso = カーネルに埋めた root」「PRODUCT.ELF の pair・build ID」の確かめと BOOT だけになる。PY の `boot` は `machines: [pc98]`。
@@ -200,7 +204,7 @@ PowerMac の .bin 規則で `APP_CONF_SH` の heap も渡す。変わるのは i
 ## 6. 検査
 期待を一覧から引く所で、製品と同じ誤りをしないために試験に手で残す見方は 3 つ:
 
-1. 荷物ごとの「必ず在る」「在ってはならない」の短い表 (MINIMAL に /sys/shell.bin・/sbin/cdinst.bin、NORMAL に /bin/sh.bin・/bin/less.bin、PowerMac のどの荷物にも /boot/vmkernel.lz4・/bin/v86.bin が無い)。
+1. 荷物ごとの「必ず在る」「在ってはならない」の短い表 (MINIMAL に /sys/shell.bin・/sbin/cdinst.bin、/bin/less.bin (base、両機種とも)、NORMAL に /bin/sh.bin、PowerMac のどの荷物にも /boot/vmkernel.lz4・/bin/v86.bin が無い)。
 2. 中身の機種: PowerMac の荷物と root の**実行像 (/bin・/sbin・/usr/bin の .bin、shell.bin) と .shlib** のヘッダに `OS32X_FLAG_PPC32` が立ち、PC-98 の荷物には 1 本も無い。データの .bin (unicode.bin・mucompcm.bin・kdebug.bin) と .mod は見ない。
 3. `userland/cmds/*.c` − v86 の名前が、PowerMac の荷物の /bin に全部在る (一覧を通らずに木の glob から)。
 

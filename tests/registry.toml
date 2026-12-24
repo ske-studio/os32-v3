@@ -4475,7 +4475,7 @@ ppc_seconds = { powermac = 90 }
 spec = { path = "docs/decisions/ppc/PPC_7400_DESIGN.md", section = "6. 受入・試験・変異" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/system/ppc_boot.py", "build/ppc-ram-root.json", "sys/platform/powermac/machcfg.c", "sys/kern/machcfg.c", "sys/kern/machcfg_root.c", "sys/platform/powermac/ppc_kernel.c", "sys/arch/ppc/kernel_cpu.c"]
+sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/system/ppc_boot.py", "build/packages.yaml", "sys/platform/powermac/machcfg.c", "sys/kern/machcfg.c", "sys/kern/machcfg_root.c", "sys/platform/powermac/ppc_kernel.c", "sys/arch/ppc/kernel_cpu.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
@@ -5042,7 +5042,7 @@ ppc_seconds = { powermac = 33 }
 spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md", section = "6. サイズと起動受入" }
 subsystem = "infra"
 level = "L1"
-sources = ["make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/ppc-fd-root.json", "userland/shell/rshell.c", "assets/ppc-fd-netcd.cfg", "assets/ppc-fd-system.cfg"]
+sources = ["make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/packages.yaml", "userland/shell/rshell.c", "assets/ppc-fd-netcd.cfg", "assets/ppc-fd-system.cfg"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
@@ -5180,7 +5180,7 @@ id = "ppc_install_media"
 spec = { path = "docs/decisions/ppc/PPC_HDD_INSTALL_DESIGN.md", section = "6. 受入試験と実装順" }
 subsystem = "infra"
 level = "L1"
-sources = ["assets/splash/splash.osri", "make:iso", "make:private-iso", "build/packages.yaml", "userland/deploy.yaml", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/ppc-ram-root.json", "build/ppc-fd-root.json", "build/utils-list.mk", "docs/manpages/format.1", "docs/manpages/hdprep.1", "tools/ppc/install_packages.py", "tools/ppc/root_pair.py", "tools/ppc/boot_media.py", "tools/mkpkg.py", "tools/host_sfs_link.py", "tests/infra/ppc_fd_media.py"]
+sources = ["assets/splash/splash.osri", "make:iso", "make:private-iso", "build/packages.yaml", "userland/deploy.yaml", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/utils-list.mk", "docs/manpages/format.1", "docs/manpages/hdprep.1", "tools/ppc/install_packages.py", "tools/ppc/root_pair.py", "tools/ppc/boot_media.py", "tools/mkpkg.py", "tools/host_sfs_link.py", "tests/infra/ppc_fd_media.py"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
@@ -5190,8 +5190,8 @@ limits = "ホストで起動前に読む。実導入・HDD 起動は F3 以降"
 gates = ["push", "main"]
 mutations = [
  { id = "minimal_unsplit", config = "powermac", when = "after_build", replace = "tools/ppc/install_packages.py", old = "split_files('MINIMAL', files + manuals)", new = "split_files('MINIMAL', files + manuals, 10**6)", fail = "too many entries in package 'MINIMAL'" },
- { id = "product_format_manual_missing", config = "powermac", when = "after_build", replace = "build/ppc-ram-root.json", old = "  \"/usr/man/format.1\": \"docs/manpages/format.1\",\n  \"/usr/man/hdprep.1\": \"docs/manpages/hdprep.1\"", new = "  \"/usr/man/hdprep.1\": \"docs/manpages/hdprep.1\"", fail = "missing or changed manual format.1" },
- { id = "fd_hdprep_manual_missing", config = "powermac", when = "after_build", replace = "build/ppc-fd-root.json", old = ",\n  \"/usr/man/hdprep.1\": \"docs/manpages/hdprep.1\"\n}", new = "\n}", fail = "missing or changed manual hdprep.1" },
+ { id = "product_format_manual_missing", config = "powermac", when = "after_build", replace = "build/packages.yaml", old = "      - /usr/man/dev.1\n      - /usr/man/format.1", new = "      - /usr/man/dev.1", fail = "missing or changed manual format.1" },
+ { id = "fd_hdprep_manual_missing", config = "powermac", when = "after_build", replace = "build/packages.yaml", old = "      - /sys/unicode.bin\n      - /usr/man/format.1\n      - /usr/man/hdprep.1", new = "      - /sys/unicode.bin\n      - /usr/man/format.1", fail = "missing or changed manual hdprep.1" },
  { id = "environment_system_cfg", config = "powermac", when = "after_build", replace = "Makefile", old = "MEDIA_ENV = PATH", new = "MEDIA_ENV = PPC_SYSTEM_CFG PATH", fail = "diagnostic system.cfg in public MINIMAL.PKG" },
  { id = "physical_netcd", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = 'del d["/etc/netcd.cfg"]; ', new = "pass; ", fail = "incorrect physical rescue root inventory" },
  { id = "product_install_kernel", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "cp $(PPC_PHYSICAL_OUT)/PPCKERN.ELF", new = "cp $(KB_ELF)", fail = "install-inputs differs at PPCKERN.ELF" },
@@ -5222,7 +5222,7 @@ ppc_seconds = { powermac = 600 }
 spec = { path = "docs/decisions/ppc/PPC_HDD_INSTALL_DESIGN.md", section = "6. 受入試験と実装順" }
 subsystem = "system"
 level = "L4"
-sources = ["assets/splash/splash.osri", "tools/ppc/boot_media.py", "build/image.mk", "build/packages.yaml", "userland/deploy.yaml", "build/core.yaml", "build/ppc-ram-root.json", "build/ppc-fd-root.json", "assets/ppc-fd-system.cfg", "tools/ppc/product_media.py", "tools/ppc/root_pair.py", "tools/ppc/root_lz4_layout.py", "tools/mkpkg.py", "tools/module_schema.py", "tools/mkroot_image.py", "tools/host_sfs_link.py", "tools/fep_to_sqlite.py", "sys/platform/powermac/install_apm.h", "sys/platform/powermac/apm.c", "sys/platform/powermac/apm.h", "sys/kern/dev/install_management.c", "sys/include/install_management.h", "sys/platform/powermac/of_loader_entry.S", "tests/support/ext2_format_shell.py", "userland/lib/snd", "sdk/sndl/stub.c", "lib/divdi3.c", "userland/diag/sndl_test.c", "userland/diag/sndl_midi.inc", "userland/ppc/sndl_fault.c", "tools/ppc/install_packages.py", "build/ppc-user.mk", "make:iso", "tests/support/ppc_hdd_install.py", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_linux.py", "tools/lan_bridge.py", "tools/serialfs_host.py"]
+sources = ["assets/splash/splash.osri", "tools/ppc/boot_media.py", "build/image.mk", "build/packages.yaml", "userland/deploy.yaml", "build/core.yaml", "assets/ppc-fd-system.cfg", "tools/ppc/product_media.py", "tools/ppc/root_pair.py", "tools/ppc/root_lz4_layout.py", "tools/mkpkg.py", "tools/module_schema.py", "tools/mkroot_image.py", "tools/host_sfs_link.py", "tools/fep_to_sqlite.py", "sys/platform/powermac/install_apm.h", "sys/platform/powermac/apm.c", "sys/platform/powermac/apm.h", "sys/kern/dev/install_management.c", "sys/include/install_management.h", "sys/platform/powermac/of_loader_entry.S", "tests/support/ext2_format_shell.py", "userland/lib/snd", "sdk/sndl/stub.c", "lib/divdi3.c", "userland/diag/sndl_test.c", "userland/diag/sndl_midi.inc", "userland/ppc/sndl_fault.c", "tools/ppc/install_packages.py", "build/ppc-user.mk", "make:iso", "tests/support/ppc_hdd_install.py", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "tests/infra/ppc_install_media.py", "tests/infra/ppc_fd_media.py", "tests/support/media.py", "tests/support/ppc_peer.py", "tests/support/ppc_vm.py", "tests/system/ext2_format_shell.py", "tests/system/ppc_product_rshell.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_image.py", "tools/mkmod.py", "userland/system/cdinst.c", "userland/system/inst_hdd.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/install_backend.c", "sys/platform/powermac/of_loader.c", "sys/platform/powermac/product_boot.c", "sys/platform/powermac/partition_view.c", "sys/platform/powermac/root_boot.c", "tools/host_midi.py", "tools/host_notify.py", "tools/host_services.py", "tools/host_linux.py", "tools/lan_bridge.py", "tools/serialfs_host.py"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
 needs = []
@@ -20032,7 +20032,7 @@ id = "ppc_palette_dac"
 spec = { path = "docs/decisions/ppc/PPC_PALETTE_DESIGN.md", section = "7. 検査" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "build/ppc-user.mk", "build/ppc-ram-root.json",
+sources = ["make:all", "make:private-iso", "build/ppc-user.mk", "build/packages.yaml",
     "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "userland/diag/paldac.c", "userland/lib/rt/diag_wait.h",
     "lib/gfx2_pixel.h", "assets/pc98splash.png", "sys/dev/video/of_fb/backend_of_fb.c"]
 environment = "qemu-ppc"

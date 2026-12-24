@@ -22,13 +22,14 @@ def weekly_configurations(rows):
 
 
 def revision_media_inputs(root, revision, fd_inputs=None):
-    from tools.deploy_manifests import CORE_MANIFEST_RELPATHS
+    from tools.deploy_manifests import CORE_MANIFEST_RELPATHS, machine_dirs, root_files
 
     inputs = ["docs/design/hwdev/hwdev_imports.md", "assets/ppc-fd-system.cfg",
               "assets/ipadic/*", "assets/mozc/*", "lib/mucom88/*", "LICENSES/mucom88/*"]
     def read(path):
         return git(root, "show", f"{revision}:{path}") if revision else (root / path).read_bytes()
 
+    rows = []
     try:
         for path in CORE_MANIFEST_RELPATHS:
             entries = yaml.safe_load(read(path))["filesystem"]["files"]
@@ -43,6 +44,19 @@ def revision_media_inputs(root, revision, fd_inputs=None):
                     raise ValueError("invalid host")
                 if not entry.get("host_only"):
                     inputs.extend(hosts)
+                    rows.append(entry)
+        legacy = "build/ppc-fd-root.json"
+        if not (git(root, "ls-tree", revision, "--", legacy) if revision else (root / legacy).exists()):
+            path = "build/packages.yaml"
+            plan = yaml.safe_load(read(path))
+            inputs.append(path)
+            dirs = machine_dirs("powermac", {"user": "build/out/ppc-user/link-sh"}, plan)
+            for name in plan["roots"]:
+                entries = root_files(plan, name, rows, "powermac", dirs)
+                inputs.extend(entries.values())
+                if name == "fdroot" and fd_inputs is not None:
+                    fd_inputs.update(entries.values())
+            return inputs
         for path in ("build/ppc-fd-root.json", "build/ppc-ram-root.json"):
             entries = json.loads(read(path))
             if not isinstance(entries, dict) or not all(isinstance(v, str) and v for v in entries.values()):

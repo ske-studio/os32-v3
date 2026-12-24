@@ -86,7 +86,14 @@ KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin
 ROOT_OBJCOPY := $(KB_OBJCOPY)
 ROOT_ELF_FORMAT := elf32-powerpc
 ROOT_CPU := powerpc
-ROOT_MANIFEST ?= build/ppc-ram-root.json
+PPC_ROOT_NAME ?= ramroot
+ifeq ($(origin ROOT_MANIFEST),undefined)
+ROOT_MANIFEST := $(KB_OUT)/root-template.json
+$(KB_OUT)/root-template.json: build/packages.yaml build/core.yaml userland/deploy.yaml tools/mkpkg.py tools/deploy_manifests.py build/targets/ppc-powermac.mk
+	@mkdir -p $(@D)
+	python3 -B tools/mkpkg.py --plan build/packages.yaml --machine powermac --root-json $(PPC_ROOT_NAME) > $@.tmp
+	mv $@.tmp $@
+endif
 PPC_UNICODE ?= build/out/unicode.bin
 include build/messages.mk
 ROOT_DEPS ?= assets/mozc/LICENSE assets/mozc/README.OS32 build/out/messages.db assets/fonts/shino16.kcgfont assets/fonts/JF-Dot-Shinonome16-LICENSE.txt $(PPC_UNICODE) $(KB_ROOT_SHELL) \
@@ -116,12 +123,12 @@ KB_ROOT_FATX := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fatx.mo
 KB_ROOT_TEMPLATE := $(ROOT_MANIFEST)
 ifeq ($(INSTALL_CD_PHYSICAL),1)
 KB_ROOT_TEMPLATE := $(KB_OUT)/physical-root.json
-$(KB_ROOT_TEMPLATE): build/ppc-fd-root.json build/targets/ppc-powermac.mk
+$(KB_ROOT_TEMPLATE): $(KB_OUT)/root-template.json build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
 	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); del d["/etc/netcd.cfg"]; print(json.dumps(d))' $< > $@.tmp
 	mv $@.tmp $@
 $(KB_ELF): $(KB_ROOT_TEMPLATE)
-else ifeq ($(KB_ROOT_TEMPLATE),build/ppc-fd-root.json)
+else ifeq ($(PPC_ROOT_NAME),fdroot)
 ROOT_DEPS += assets/ppc-fd-netcd.cfg
 endif
 ifneq ($(filter-out build/out/ppc-user/link-sh,$(KB_SH_OUT))$(KB_ROOT_DIAG)$(KB_ROOT_FEP)$(KB_ROOT_GEM)$(KB_ROOT_ATAPI)$(KB_ROOT_USB)$(KB_INSTALLERS)$(PPC_SYSTEM_CFG),)
@@ -480,7 +487,7 @@ endif
 PPC_FD_OUT ?= $(KB_OUT)-fd
 PPC_PHYSICAL_OUT ?= $(KB_OUT)-physical
 PPC_RESCUE_FLAGS := IMAGE=powermac PPC_FD_PROFILE=1 FEATURE_SQLITE=0 FEATURE_FEP=0 FEATURE_KDEBUG=0 KB_ROOT_FEP= KB_ROOT_FATX= \
-  ROOT_MANIFEST=build/ppc-fd-root.json PPC_SYSTEM_CFG=assets/ppc-fd-system.cfg
+  PPC_ROOT_NAME=fdroot PPC_SYSTEM_CFG=assets/ppc-fd-system.cfg
 .PHONY: fd-media physical-install-elfs
 fd-media:
 	$(MAKE) $(PPC_RESCUE_FLAGS) KB_OUT=$(PPC_FD_OUT) KB_SH_OUT=$(PPC_FD_OUT)/user kernel $(PPC_FD_OUT)/fd.iso

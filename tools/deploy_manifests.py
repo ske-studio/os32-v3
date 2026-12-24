@@ -138,6 +138,33 @@ def is_glob_entry(entry):
     return entry.get('type') == 'glob' or '*' in entry['host']
 
 
+def root_files(plan, name, entries, machine, dirs):
+    """起動一覧を指定順に解決。過去の版の入力も扱うので作業木の glob に頼らない。"""
+    from fnmatch import fnmatchcase
+
+    guests = plan['roots'][name]['add']
+    rows = list(entries)
+    for package in plan.get('packages', {}).values():
+        if machine in package.get('machines', [machine]):
+            rows.extend(package.get('files', []))
+    rows.extend(plan.get('fd', {}).get('only', []))
+    hosts = {}
+    for row in rows:
+        guest = row.get('guest', row.get('fd'))
+        if not guest or machine not in row.get('machines', [machine]):
+            continue
+        if guest in guests:
+            hosts.setdefault(guest, host_for(row, machine, dirs))
+        elif guest.endswith('/'):
+            pattern = host_for(row, machine, dirs)
+            for dest in guests:
+                base = os.path.basename(dest)
+                if (dest == guest + base and base not in row.get('exclude', [])
+                        and fnmatchcase(base, os.path.basename(pattern))):
+                    hosts.setdefault(dest, os.path.join(os.path.dirname(pattern), base))
+    return {guest: hosts[guest] for guest in guests}
+
+
 def host_only_paths():
     """Guest paths excluded even when copying the already populated HostDrv."""
     merged = load_merged(include_host_only=True)
