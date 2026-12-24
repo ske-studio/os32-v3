@@ -848,6 +848,8 @@ fn replace_open(path: &[u8], dst: &Stat, size: u32, info: &FsInfo, tmp: &mut [u8
 pub struct CopyJob {
     large_buf: *mut u8,
     capacity: usize,
+    /// 1 周の読みの単位 (FD が絡む時は小さい方)。
+    chunk: usize,
     filled: usize,
     sent: usize,
     eof: bool,
@@ -867,6 +869,7 @@ impl CopyJob {
     pub const NEW: CopyJob = CopyJob {
         large_buf: core::ptr::null_mut(),
         capacity: SMALL_CHUNK,
+        chunk: SMALL_CHUNK,
         filled: 0,
         sent: 0,
         eof: false,
@@ -939,8 +942,8 @@ impl CopyJob {
         self.sent = 0;
         self.eof = false;
         self.capacity = SMALL_CHUNK;
-        if hd
-            && self.expected > COPY_CHUNK as u32 && can_borrow()
+        self.chunk = if large { COPY_CHUNK } else { SMALL_CHUNK };
+        if hd && self.expected > self.chunk as u32 && can_borrow()
         {
             self.large_buf = unsafe { (os32api::api().mem_alloc)(COPY_LOAN as u32) };
             if !self.large_buf.is_null() {
@@ -970,7 +973,7 @@ impl CopyJob {
             self.large_buf
         };
         if !self.eof && self.filled < self.capacity {
-            let len = COPY_CHUNK.min(self.capacity - self.filled);
+            let len = self.chunk.min(self.capacity - self.filled);
             let n = read(self.src_fd, unsafe { buf.add(self.filled) }, len as u32);
             if n < 0 {
                 self.fail();
