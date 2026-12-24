@@ -357,8 +357,10 @@ static int usr_guard(const char *target)
     for (int i = 0; usr_ready && names[i]; i++) {
         OS32_FsInfo fs;
         str_ncpy(path, g_root, sizeof(path));
-        usr_ready = str_ncat(path, names[i], sizeof(path)) &&
-                    !api->sys_fs_info(path, 0, &fs, sizeof(fs)) && !str_cmp(fs.dev, usr_dev);
+        if (!str_ncat(path, names[i], sizeof(path))) return -1;
+        /* Another file system mounted over an entry point is OTHER, not a missing /usr. */
+        if (i && *api->vfs_devname(path)) continue;
+        usr_ready = !api->sys_fs_info(path, 0, &fs, sizeof(fs)) && !str_cmp(fs.dev, usr_dev);
     }
     if (target) {
         str_ncpy(path, g_root, sizeof(path));

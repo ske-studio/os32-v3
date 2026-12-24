@@ -47,6 +47,7 @@ static void usr_hidden(void)
 static int cmd_usr(const char *arg)
 {
     char dev[16], skip[2];
+    int rc = 0;
     if (usr_config(dev, skip)) goto config_error;
     const char *mounted = g_api->vfs_devname("/usr");
     int active = *dev && !strcmp(dev, mounted);
@@ -82,7 +83,7 @@ static int cmd_usr(const char *arg)
     }
     if (g_api->bootcfg_update("USRSKIP", "0", 0)) goto restore;
     if (active && !strcmp(next, dev)) return 0;
-    int rc = rebind ? g_api->sys_umount_checked("/usr") : 0;
+    rc = rebind ? g_api->sys_umount_checked("/usr") : 0;
     if (!rc && rebind) usr_hidden();
     if (!rc) rc = usr_attach(next, g_api->vfs_devname, g_api->sys_umount_checked, g_api->sys_mount);
     if (!rc) return 0;
@@ -93,8 +94,9 @@ restore:
         if (g_api->bootcfg_get("USRDEV", dev, sizeof(dev)) < 0) strcpy(dev, "?");
         if (g_api->bootcfg_get("USRSKIP", skip, sizeof(skip)) < 0) strcpy(skip, "?");
         sh_msg(ATTR_RED, M_USR_RESTORE, dev, skip);
+        return SH_STATUS_ERROR;
     }
-    return SH_STATUS_ERROR;
+    if (rc) return SH_STATUS_ERROR;   /* The mount failure is already on screen. */
 config_error:
     sh_msg(ATTR_RED, M_USR_CONFIG);
     return SH_STATUS_ERROR;

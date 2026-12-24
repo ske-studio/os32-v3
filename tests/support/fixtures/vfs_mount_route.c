@@ -242,6 +242,12 @@ static void split_test(KernelAPI *calls, VfsOps *fs)
     FAIL_IF(usr_guard(0) || dest_kind("/hd0/usr") != REAR ||
             dest_kind("/hd0/home/a") != REAR || dest_kind("/u") != OTHER,
             "usr destination");
+    const char *covered[] = {"usr", "db", "home", "test", "data"};
+    rows = 0;
+    FAIL_IF(vfs_mount("/hd0/data", "fd1", "fat") || usr_guard(0) || usr_guard("/db") ||
+            dest_kind("/hd0/data") != OTHER || vfs_ls("/hd0", count_entry, covered, 0) ||
+            rows != 5, "usr covered entry");
+    vfs_umount("/hd0/data");
 }
 
 static void boot_split(VfsOps *fs)

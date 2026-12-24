@@ -884,6 +884,19 @@ static int vfs_mount_child(const MountPoint *m, const char *dir, char *out)
     return 1;
 }
 
+/* 入口の名前と同じ場所に、別の通常の mount があるか (名前はその mount が出す)。 */
+static int vfs_entry_covered(const MountPoint *usr, const char *name)
+{
+    int n = vfs_prefix_length(usr->prefix) - kstrlen(usr_names[0]);
+    int len = kstrlen(name);
+    for (int i = 0; i < VFS_MAX_FS; i++) {
+        const MountPoint *m = &mounts[i];
+        if (m->in_use && !m->usr && !kstrncmp(m->prefix, usr->prefix, n) &&
+            vfs_prefix_length(m->prefix) == n + len && !kstrncmp(m->prefix + n, name, len)) return 1;
+    }
+    return 0;
+}
+
 int vfs_ls(const char *path, vfs_dir_cb cb, void *ctx, int (*stop)(void))
 {
     char resolved[VFS_MAX_PATH], rel_path[VFS_MAX_PATH];
@@ -910,7 +923,10 @@ int vfs_ls(const char *path, vfs_dir_cb cb, void *ctx, int (*stop)(void))
         int n = vfs_prefix_length(rel_path);
         if (n == 1) n = 0;
         for (int j = 0; !j || (m->usr && usr_names[j]); j++) {
-            if (j) kstrncpy(entry.name, usr_names[j] + 1, sizeof(entry.name));
+            if (j) {
+                if (vfs_entry_covered(m, usr_names[j])) continue;
+                kstrncpy(entry.name, usr_names[j] + 1, sizeof(entry.name));
+            }
             if (n + 1 + kstrlen(entry.name) >= sizeof(child)) continue;
             kmemcpy(child, rel_path, n);
             child[n] = '/';
