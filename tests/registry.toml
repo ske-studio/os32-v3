@@ -5034,7 +5034,7 @@ expect = "配信ローダ全長・常駐量、CD と配信 ELF の一致、最�
 limits = "OF の実行、rshell と再起動は後段の起動試験で観測"
 gates = ["push", "main"]
 mutations = [
-    { id = "rescue_gfxdiag", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "ROOT_BINS = $(strip $(KB_ROOT_BINS)", new = "ROOT_BINS = $(KB_SH_OUT)/gfxdiag.bin $(strip $(KB_ROOT_BINS)", fail = "unexpected rescue gfxdiag" },
+    { id = "rescue_gfxdiag", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "ROOT_BINS = $(strip $(KB_ROOT_BINS)", new = "ROOT_BINS = $(KB_SH_OUT)/system/gfxdiag.bin $(strip $(KB_ROOT_BINS)", fail = "unexpected rescue gfxdiag" },
     { id = "loader_tail_padding", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "cp $< $@.tmp", new = "cp $< $@.tmp && truncate -s 131073 $@.tmp", fail = "loader exceeds 128 KiB delivery budget" },
     { id = "missing_rshell_poll", config = "powermac", when = "after_build", replace = "userland/shell/rshell.c", old = "g_api->host_notice_read && rsh_lan_poll() == RSH_LAN_EXIT", new = "0", fail = "missing resident rshell link" }]
 

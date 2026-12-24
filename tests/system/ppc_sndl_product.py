@@ -38,7 +38,7 @@ def package(product, first=False):
                 raise Failure("empty nano archive or receipt")
     entries = ppc_pkg_series(product / "hdd", "MINIMAL")
     expected = ppc_hdd_additions(product)
-    expected.update({dest: user / Path(dest).name for dest in PATHS})
+    expected.update({dest: user / ("diag" if dest == PATHS[1] else "") / Path(dest).name for dest in PATHS})
     for dest, source in expected.items():
         matches = [data for name, _, data in entries if name == dest]
         if matches != [source.read_bytes()]:
@@ -61,12 +61,12 @@ def verify(config):
                 (PATHS[1], "userland/diag/sndl_test.c", "sndl_test PASS", "sndl_test TEST")]:
             path = Path(src)
             original = path.read_text()
-            before = [(user / Path(p).name).read_bytes() for p in PATHS]
+            before = [(user / ("diag" if p == PATHS[1] else "") / Path(p).name).read_bytes() for p in PATHS]
             restore.callback(path.write_text, original)
             path.write_text(original.replace(old, new))
             package(product)
             for p, data in zip(PATHS, before):
-                if ((user / Path(p).name).read_bytes() != data) != (p == dest):
+                if ((user / ("diag" if p == PATHS[1] else "") / Path(p).name).read_bytes() != data) != (p == dest):
                     raise Failure("unexpected input change for " + p)
 
 

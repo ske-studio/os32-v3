@@ -78,11 +78,13 @@ def ppc_pkg_series(folder, base):
 
 
 def ppc_hdd_additions(product):
-    commands = ("less grep hexdump cfg cal diff du find hclip hdate head lpr lz4 more "
-                "sh sleep sort stat tail tar tee touch wc wget")
+    commands = ("less grep hexdump cfg cal diff du find hclip hdate head lpr more "
+                "sleep sort stat tail tar tee touch wc wget")
     return {
-        **{f"/bin/{name}.bin": product / "user" / f"{name}.bin" for name in commands.split()},
-        "/sbin/fdisk.bin": product / "user/fdisk.bin",
+        **{f"/bin/{name}.bin": product / "user/cmds" / f"{name}.bin" for name in commands.split()},
+        "/bin/lz4.bin": product / "user/system/lz4.bin",
+        "/bin/sh.bin": product / "user/sh.bin",
+        "/sbin/fdisk.bin": product / "user/cmds/fdisk.bin",
         "/sys/sfloat.txt": Path("lib/softfloat/COPYING.txt"),
         "/sys/licenses/THIRD_PARTY.md": Path("THIRD_PARTY.md"),
         "/sys/licenses/powermac-bsd.lz4": Path("build/out/licenses/powermac-bsd.lz4"),

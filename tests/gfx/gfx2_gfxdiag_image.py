@@ -33,15 +33,15 @@ def verify(config):
             if dest in bins:
                 raise Failure("unexpected RAM root file " + dest)
             matches = [data for path, _, data in entries if path == dest]
-            if len(matches) != 1 or matches[0] != (root / "user" / Path(dest).name).read_bytes():
+            if len(matches) != 1 or matches[0] != (root / "user" / ("system" if name == "gfxdiag" else "diag") / Path(dest).name).read_bytes():
                 raise Failure("missing or stale " + dest)
-        paths = [root / "user/gfxdiag.bin"]
+        paths = [root / "user/system/gfxdiag.bin"]
     if len(paths) != 1 or not paths[0].is_file():
         raise Failure("missing /bin/gfxdiag.bin")
     check_header(paths[0])
     if config == "powermac":
         # Exercise the packaging recipe again after a declaration mutation.
-        make(*PPC, "PPC_USER_OUT=" + str(paths[0].parent), "-W", "sdk/mkos32x.py",
+        make(*PPC, "PPC_USER_OUT=" + str(root / "user"), "-W", "sdk/mkos32x.py",
              str(paths[0]))
         check_header(paths[0])
 
