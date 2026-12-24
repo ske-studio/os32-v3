@@ -77,6 +77,7 @@ int platform_ext2_resolve(int logical_drive, Device **dev, u32 *base, u32 *len)
 }
 
 #if OS32_FEATURE_IDE
+#include "ide_boot.h"
 #include "install_backend.h"
 #include "kmalloc.h"
 
@@ -126,6 +127,26 @@ void pm_install_invalidate(u32 unit)
     v->writable = 0;
 }
 
+static int publish_view(u32 unit, u32 first, u32 sectors, u32 generation, int writable)
+{
+    struct partition_view *v = &views[unit];
+    Device *next = kmalloc(sizeof(*next));
+    if (!next) return OS32_ERR_NOSPC;
+    *next = view;
+    next->priv = dev_raw_disk(unit);
+    next->name = names[unit];
+    next->bus_id = unit;
+    next->total_sects = sectors;
+    if (dev_register(next)) {
+        kfree(next);
+        return OS32_ERR_BUSY;
+    }
+    if (v->retired) kfree(v->retired);
+    *v = (struct partition_view){.current = next, .generation = generation,
+                                 .first = first, .writable = writable};
+    return 0;
+}
+
 int pm_install_bind(const InstallPlanV1 *p, u32 generation)
 {
     u32 unit = p->raw_unit;
@@ -133,22 +154,25 @@ int pm_install_bind(const InstallPlanV1 *p, u32 generation)
     Device *registered = dev_find(names[unit]);
     if (registered)
         return registered == v->current && v->generation == generation ? 0 : OS32_ERR_BUSY;
-    Device *next = kmalloc(sizeof(*next));
-    if (!next) return OS32_ERR_NOSPC;
-    *next = view;
-    next->priv = dev_raw_disk(unit);
-    next->name = names[unit];
-    next->bus_id = unit;
-    next->total_sects = p->root_ext2.sectors;
-    if (dev_register(next)) {
-        kfree(next);
-        return OS32_ERR_BUSY;
-    }
-    if (v->retired) kfree(v->retired);
-    *v = (struct partition_view){.current = next, .generation = generation,
-                                 .first = p->root_ext2.start_lba};
-    return 0;
+    return publish_view(unit, p->root_ext2.start_lba, p->root_ext2.sectors, generation, 0);
 }
+
+#if !PM_PRODUCT_BOOT
+/* RAM root: hdN is the first OS32 partition of each disk, as on PC-98. It is
+ * not mounted here, because the installers refuse a disk in use. */
+void pm_media_disks(void)
+{
+    for (int unit = 0; unit < IDE_MAX_DRIVES; ++unit) {
+        Device *raw = dev_raw_disk(unit);
+        struct pm_partition part;
+        for (u32 number = 2; raw && number <= PM_APM_MAX_ENTRIES; ++number) {
+            if (pm_apm_root(unit, raw->total_sects, number, &part)) continue;
+            (void)publish_view(unit, part.start, part.sectors, 0, 1);
+            break;
+        }
+    }
+}
+#endif
 
 void pm_install_publish(u32 unit)
 {

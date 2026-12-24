@@ -614,6 +614,9 @@ void platform_boot_services(void)
 #endif
         pm_loop_boot();
         kernel_mount_children(vfs_devname("/"));
+#if OS32_FEATURE_IDE && !PM_PRODUCT_BOOT
+        if (pm_root_unit == -1) pm_media_disks();
+#endif
 #if PM_RH_BAND == 2
         pm_rh_stage(13);
 #endif
