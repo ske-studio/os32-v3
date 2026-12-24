@@ -59,8 +59,7 @@ static int load_image(struct shlib_image *image, int (*cancelled)(void))
         image->reject = SHLIB_REJECT_LAYOUT;
         goto fail;
     }
-    u32 flags = oh.flags;
-    if (image->base == MEM_SHLIB_SND_BASE) flags &= ~OS32X_FLAG_PPC32;
+    u32 flags = oh.flags & ~OS32X_FLAG_PPC32;
     if (flags != OS32X_FLAG_SHLIB || oh.load_addr != image->base ||
         oh.entry_offset != 0 || oh.text_size < PAGE_SIZE ||
         !oh.code_size || (oh.code_size & (PAGE_SIZE - 1)) || oh.code_size > oh.text_size ||

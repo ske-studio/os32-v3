@@ -46,7 +46,7 @@ MUTATIONS = {
     'command-group': ('userland/shell/main.c', '    shell_cmd_pci_init();', '', 'resident command groups'),
     'line-buffer': ('userland/shell/main.c', '    setvbuf(stdout, (char *)0, _IOLBF, BUFSIZ);',
                     '    setvbuf(stdout, (char *)0, _IOFBF, BUFSIZ);', 'line buffering'),
-    'term-wait': (BOOT, '    return gui ? 2 : 0;', '    if (!gui) { for (;;) idle_wait_step(); } return 2;', 'autostart'),
+    'term-wait': (BOOT, '    return why;', '    if (!gui) { for (;;) idle_wait_step(); } return why;', 'autostart'),
     'ready-retry': (USER, 'if (!attempted || (u32)(g_api->get_tick() - ready_tick) >= RSH_READY_TICKS)',
                     'if (!attempted)', 'ready-retry'),
     'duplicate': (USER, 'if (have_id && id <= last_id) return OS32_ERR_EXIST;',

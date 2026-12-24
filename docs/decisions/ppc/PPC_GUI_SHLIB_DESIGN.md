@@ -1,7 +1,7 @@
 # 段 G: PowerMac の GUI の部品 (libos32gui) を shlib にして GUI のアプリを動かす — 設計 r2
 出所: ppc-gui-shlib/DESIGN.final.md、Fable r2 に Opus・sol のレビューを反映、PM 確定 (2026-12-24)
 
-> 状態: **実装中 (2026-12-24)** — G0 は単独の生成目標まで。以下の現状と未確認の印は設計時点。
+> 状態: **実装中 (2026-12-24)** — G0 (単独の生成目標) と G1 (起動の時の読み込み・案内) まで。以下の現状と未確認の印は設計時点。
 
 > 読んだ木: gui-shlib-read (main 177aefb4e)。大きさは ppc-hidpad-h7 の作業木 (1c4a8f124、12-24 に組んだ PC-98 と PowerMac の実物) を ls・size・nm・readelf で読んだ。ビルド・試験・QEMU は回していない。
 > 印: **[確]** = 実物で確かめた、**[推]** = 推測、**[未]** = 組んだ事・動かした事が無い。
@@ -115,7 +115,7 @@ static int prepare(int gui) {                       /* 0 進める / 1 KCG 無�
         else {
             gfx_prepare_backend();
             if (of_fb_ready() && g_backend == &gfx_backend_of_fb) {
-                gfx_client_to_gshell(); console_text_gdc_stop(); return 0;
+                gfx_client_to_gshell(); shell_print("Loading gshell...\n", ATTR_WHITE); console_text_gdc_stop(); return 0;
             }
             why = 3;
         }
@@ -126,10 +126,10 @@ static int prepare(int gui) {                       /* 0 進める / 1 KCG 無�
 }
 /* failure: gui なら gui_fallback_exec(rc, exec_layout_rejected(), &pending) だけ。CUI は今のまま停止 */
 static void loading(const char *path, int gui) {
-    if (gui) { shell_print("Loading gshell...\n", 0x07); return; }
+    if (gui) return;                            /* 行は prepare が画面を止める前に出す */
     if (pending.warning) { shell_print(pending.warning, 赤); 改行;
                            if (pending.help) { shell_print(pending.help, 赤); 改行; } pending = (struct gui_fallback){0}; }
-    shell_print("Loading shell...\n", 0x07);        /* 案内 → 補足 → Loading の順 (PC-98 の画面の並びと同じ) */
+    shell_print("Loading shell...\n", ATTR_WHITE);        /* 案内 → 補足 → Loading の順 (PC-98 の画面の並びと同じ) */
 }
 ```
 

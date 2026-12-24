@@ -6219,7 +6219,7 @@ id = "gfx_powermac_shell"
 spec = { path = "docs/design/kernel/console/console.md", section = "内部設計と契約 (D1)" }
 subsystem = "gfx"
 level = "L1"
-sources = ["sys/platform/powermac/shell_loop_ops.c", "sys/platform/powermac/shell_loop_ops.h", "sys/platform/powermac/rh_observe.h", "sys/include/shell_loop.h", "sys/dev/video/of_fb/backend_of_fb.h", "sys/kern/console/font_source_kcg.h", "tests/support/gfx_powermac_shell.c"]
+sources = ["sys/platform/powermac/shell_loop_ops.c", "sys/platform/powermac/shell_loop_ops.h", "sys/platform/powermac/rh_observe.h", "sys/include/shell_loop.h", "sys/dev/video/of_fb/backend_of_fb.h", "sys/kern/console/font_source_kcg.h", "tests/support/gfx_powermac_shell.c", "tests/support/fixtures/fail.h", "sys/kern/init/gui_fallback.c", "sys/include/gui_fallback.h", "sys/kern/mm/shlib.h", "sys/kern/init/sysconfig.h", "sys/kern/exec/exec.h", "sys/include/config.h"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -6227,8 +6227,8 @@ expect = "GUI 実行失敗時は準備だけの取得を返す。PC-98 と同じ
 limits = "console と表示装置を模擬し、全画面の子の終了後の実表示は QEMU で確認する"
 gates = ["push", "main"]
 mutations = [
-    { id = "pm_shell_no_sink", config = "local", when = "after_build", replace = "sys/platform/powermac/shell_loop_ops.c", old = "            console_text_gdc_stop();", new = "    (void)0;", fail = "PowerMac console switch 1" },
-    { id = "pm_shell_keep_sink", config = "local", when = "after_build", replace = "sys/platform/powermac/shell_loop_ops.c", old = "    console_text_gdc_start();", new = "    (void)0;", fail = "PowerMac console switch 2" },
+    { id = "pm_shell_no_sink", config = "local", when = "after_build", replace = "sys/platform/powermac/shell_loop_ops.c", old = "                console_text_gdc_stop();", new = "    (void)0;", fail = "PowerMac console switch 1" },
+    { id = "pm_shell_keep_sink", config = "local", when = "after_build", replace = "sys/platform/powermac/shell_loop_ops.c", old = "        console_text_gdc_start();", new = "    (void)0;", fail = "PowerMac console switch 2" },
 ]
 
 [[check]]
@@ -19279,6 +19279,22 @@ gates = ["push", "main"]
 mutations = [
     { id = "gui_no_ppc32", config = "powermac", when = "after_build", replace = "tools/mkshlib.py", old = "flags |= H.OS32X_FLAG_PPC32", new = "flags |= 0", fail = "GUI PPC32 missing" },
     { id = "gui_context_sda", config = "powermac", when = "after_build", replace = "build/ppc-user.mk", old = "-DGX_SHLIB -MMD", new = "-DGX_SHLIB -msdata=sysv -MMD", fail = "GUI SDAREL relocation" },
+]
+
+[[check]]
+id = "gui_fallback_host"
+spec = { path = "docs/decisions/ppc/PPC_GUI_SHLIB_DESIGN.md", section = "3. 部品の境目" }
+subsystem = "gfx"
+level = "L1"
+sources = ["sys/kern/init/gui_fallback.c", "sys/include/gui_fallback.h", "sys/kern/mm/shlib.h", "sys/kern/exec/exec.h", "tests/support/gui_fallback_host.c", "tests/support/fixtures/fail.h"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "未ロードは許可し、shlib 拒否と gshell 失敗の 6 通りで警告と補足が一致する"
+limits = "拒否理由は模擬し、実画面は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "gui_swap_reasons", config = "local", when = "after_build", replace = "sys/kern/init/gui_fallback.c", old = "    case SHLIB_REJECT_LAYOUT:\n        *out = (struct gui_fallback){\n            .warning = \"GUI shlib: rebuild required (KAPI data layout) -> CUI shell\",\n        };\n        return 1;\n    case SHLIB_REJECT_MIN_API:", new = "    case SHLIB_REJECT_MIN_API:\n        *out = (struct gui_fallback){\n            .warning = \"GUI shlib: rebuild required (KAPI data layout) -> CUI shell\",\n        };\n        return 1;\n    case SHLIB_REJECT_LAYOUT:", fail = "FAIL kernel update" },
 ]
 
 [[check]]
