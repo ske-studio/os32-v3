@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-24)** — 開いている行は 126。実機 Ra266 に入っている版は main 6d4f968 (2026-12-23)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-24)** — 開いている行は 127。実機 Ra266 に入っている版は main 6d4f968 (2026-12-23)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -12,7 +12,7 @@
 |---|---|
 | (i) 実機 Ra266 — rshell だけ (像はそのまま) | 14: USB-STAT-1・PCI-MECH1-REALHW・GF-DATA-RA266・DISKPERF-1・V86-D88-OVER-SFS・SNDL-PUMP-REALHW・HWB-REALHW・R7FIX2-1・TRI-VIDEO-RESET-RA266・LAN-4MB-SLOW-1・HOSTSVC-ACK-PC98・USB-IDLE-LATENCY-1・TRI-P3・DF-RA266 |
 | (i') 実機 Ra266 — 診断像への入れ替えか実装が先 | 6: HWB-IOTIME・KSTK-DF・SND-IRQ10-RA266・SND-IRQ0-RA266・SND-HAL-RA266-IF0・SND-S9-SIDE |
-| (ii-a) 実機 Ra266 立会い — 鍵盤 | 4: FEP-A-REALHW・TRI-TEXT-STOP-RA266・INPUT-REPEAT・INPUT-S4-CANCEL |
+| (ii-a) 実機 Ra266 立会い — 鍵盤 | 5: FEP-A-REALHW・TRI-TEXT-STOP-RA266・INPUT-REPEAT・INPUT-S4-CANCEL・HPA-RESET-RA266 |
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 3: USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 6: TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・TRI-320x240-RA266・DEVRES-P1 |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 2: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL |
@@ -68,6 +68,7 @@ KSTK-DF は診断像 2 つ。SND-* は「製品 S4」の実装の後。
 | TRI-TEXT-STOP-RA266 | Trident の画面のアプリを CUI から流し、CTRL+STOP で強制終了した時も、流す前の文字が残る (設計の close の順)。[TRIDENT_GE_DESIGN](../decisions/realhw/TRIDENT_GE_DESIGN.md) §7-1 | 通常の終了は Ra266 で化け 0 (2026-12-22)。CTRL+STOP は離れた所から送れず未確認 | キーの物理の操作なのでユーザーが実機の前に来た時 |
 | INPUT-REPEAT | 押し続けたキーのリピート配送 | NP21/W の hold はメイクを繰り返さない | TASK_INPUT_HAL。メイクを反復する鍵盤で確認 |
 | INPUT-S4-CANCEL | 実機で S4 の取消が届くことを確認 | 実機の配送確認は U2-x0 に依る | TASK_INPUT_HAL の U2-x0 の後 |
+| HPA-RESET-RA266 | HDD の容量制限を揮発で外したまま、(1) `reboot` (2) リセットのボタン (3) 電源を切って入れ直し、のどれでも OS32 が HDD から起動し、`[hdd] bios` の C/H/S が前と同じ。(3) の後は総数が 16,514,063 に戻り、起動で再び外れる。[IDE_HPA_DESIGN](../decisions/fs/IDE_HPA_DESIGN.md) §7 | 外して戻す試しだけ合格 (2026-12-24、F9h)。外したままの再起動は、起動しない時に手で戻す必要があるので遠隔ではしていない | ユーザーが機械の前に居る時。(1)(2) で C/H/S が変わるか起動しなければ、再起動の前に元へ戻す処理 (設計 §6) を足す |
 
 ## (ii-b) 実機 Ra266 立会い — USB の抜き挿し
 
