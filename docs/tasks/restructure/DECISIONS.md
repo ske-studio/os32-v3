@@ -129,6 +129,7 @@
 | U120 | ユーザー 2026-12-24「１０GBのテストはしなくて良い。やるならqemuで通ったらPC98系も大丈夫とする。」 | 10 GB 級のファイルの実物を書く試験はしない。境目を確かめる試験は QEMU の PowerMac で行い、通れば PC-98 (NP21/W・Ra266) も合格とみなす。PC-98 の通常の大きさの読み書きと起動の受入は今までどおり |
 | U121 | ユーザー 2026-12-24 (os32powerpc のセッションに直接)「CDRは１枚で行ける段取りで。HDDインストール」「してからならHDDインストールでPC98の実機と同じ流れを取れるはず」 | 実機 G4 は統一盤 os32_install.iso を CD-R 1 枚に焼き、HDD に Full で導入し、OF から HDD を起動して、音・ロゴ・USB・ゲームパッド・LAN を HDD から確かめる。NVRAM は変えない。その後の更新は Ra266 と同じ hsync の流れ (PowerMac の hsync は段 N4)。確かめ用の像と音の診断 CD の 2 枚の計画はやめる |
 | U122 | ユーザー 2026-12-24「拡張方向で考えるとしてファイルコピー中はユーザー側のメモリ領域を使っては？ シングルタスクOSの利点を使わないと。」、FD の cp の Ctrl+C が約 4 秒に伸びる事について「ここが伸びるのは仕方がない」 | コピーの間だけ、空いている RAM を大きい作業領域に借りる。シェルの固定枠は広げない。管理情報をまとめて書く設計と 1 つにする (設計中) |
+| U123 | ユーザー 2026-12-24「HDD の中に、容量を小さく見せる設定が入っている これ」「いつも自動」(PC-98 の内蔵 HDD の容量制限を起動のたびに自動で外す形への返事) | PC-98 は起動のたびに、HDD の容量制限 (HPA) を揮発の指定で外す。HDD に残る設定は変えず、電源で元に戻る。隠れた所に前のデータがあっても、ただの空きに見える。外せない時は今までどおり動く。PowerMac は当面対象外 (設計中) |
 
 
 「push ごとに全部を変異込み」と書いていた所 (2026-11-25 に直した。P7-3 で但し書きを消す): `docs/POLICY_CI.md` G1・R4、`docs/tasks/agents/ROLES.md` §0「検査」、`docs/tasks/agents/PARALLEL_BRANCHES.md` §3、`docs/tasks/agents/PORT_FLOW.md` の段 8、`docs/tasks/agents/HANDOVER_2026-10-25.md` §1 の 2 行、`docs/08_build.md` (§8-1 の CI の段落・木の図・`make check` の表・§8-6)、`docs/POLICY_DEV.md` §6 の 1 行、`docs/design/tools/ci/gate.md` (F1・§2)・`sep_identity.md` §4、`CLAUDE.md` の Build Commands、スキル `os32-ci-read`・`os32-delegate`・`os32-test-basis`・`os32-arch-sep`。
