@@ -1,6 +1,6 @@
 /* offset は inode.size 以下。stream の EOF 判定は入口で行う。 */
 static int ext2_read_inode_range(Ext2Ctx *ctx, const Ext2Inode *inode,
-                                void *buf, u32 size, u32 offset)
+                                void *buf, u32 size, u64 offset)
 {
     int ret;
     u32 bi, remaining, to_copy, total_read, phys;
@@ -13,8 +13,9 @@ static int ext2_read_inode_range(Ext2Ctx *ctx, const Ext2Inode *inode,
     total_read = 0;
     dst = (u8 *)buf;
 
-    bi = offset / EXT2_BLOCK_SIZE;
-    byte_in_blk = offset % EXT2_BLOCK_SIZE;
+    if (offset >= EXT2_FILE_LIMIT || remaining > EXT2_FILE_LIMIT - offset) return EXT2_ERR_FBIG;
+    bi = (u32)(offset >> 10);
+    byte_in_blk = (u32)offset & (EXT2_BLOCK_SIZE - 1);
 
     for (; remaining > 0; bi += blocks) {
         blocks = 1;
@@ -26,9 +27,6 @@ static int ext2_read_inode_range(Ext2Ctx *ctx, const Ext2Inode *inode,
         if (to_copy > remaining) to_copy = remaining;
 
         if (phys == 0) {
-            /* bmap also returns zero beyond the supported double-indirect range. */
-            if (bi >= EXT2_NDIR_BLOCKS + EXT2_ADDR_PER_BLOCK +
-                      EXT2_ADDR_PER_BLOCK * EXT2_ADDR_PER_BLOCK) break;
             ext2_mem_zero(&dst[total_read], to_copy);
         } else if (byte_in_blk == 0 && to_copy == EXT2_BLOCK_SIZE) {
             /* EOF, holes and partial blocks never enter a run. */

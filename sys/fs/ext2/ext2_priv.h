@@ -21,9 +21,11 @@
 /* D6: 同期 write 1 回だけが所有する作業領域。bitmap/表/inode と窓の進捗を保持する。
  * 実体は ext2_file_write_batch.inc。D1 の読取枠とは共有しない。 */
 #define EXT2_WRITE_WINDOW_BLOCKS 64u
-#define EXT2_WRITE_TABLE_SLOTS 6u /* 上位 1 枚 + 単間接/下位 5 枚 */
-#define EXT2_WRITE_UPPER_SLOT 0u
-#define EXT2_WRITE_LOWER_FIRST 1u
+#define EXT2_WRITE_TABLE_SLOTS 6u /* 葉・中・上で共用 */
+#define EXT2_DOUBLE_SPAN (EXT2_ADDR_PER_BLOCK * EXT2_ADDR_PER_BLOCK)
+#define EXT2_FILE_BLOCKS (EXT2_NDIR_BLOCKS + EXT2_ADDR_PER_BLOCK + EXT2_DOUBLE_SPAN + \
+                          EXT2_DOUBLE_SPAN * EXT2_ADDR_PER_BLOCK)
+#define EXT2_FILE_LIMIT ((u64)EXT2_FILE_BLOCKS << 10)
 #define EXT2_WRITE_RECORDS (EXT2_WRITE_WINDOW_BLOCKS + EXT2_WRITE_TABLE_SLOTS)
 #define EXT2_WRITE_WORK_MAX_BYTES (40u * EXT2_BLOCK_SIZE)
 #define EXT2_WRITE_NEW_INO 0u
@@ -49,6 +51,7 @@ typedef struct {
     u32 physical;
     u8 valid;
     u8 dirty;
+    u8 level;
 } Ext2WriteTable;
 
 /* data は先頭 64 件、表は末尾 6 件。parent == 0 は inode.block[index]、
@@ -303,16 +306,24 @@ int ext2_rmdir(Ext2Ctx *ctx, u32 parent_ino, const char *name);
 /* -- ext2_file.c -- */
 int ext2_create(Ext2Ctx *ctx, u32 dir_ino, const char *name, const void *data, u32 size);
 int ext2_write(Ext2Ctx *ctx, u32 ino, const void *data, u32 size);
-int ext2_write_stream(Ext2Ctx *ctx, u32 ino, const void *buf, u32 size, u32 offset);
+int ext2_write_stream(Ext2Ctx *ctx, u32 ino, const void *buf, u32 size, u64 offset);
 static inline u64 ext2_isize(const Ext2Inode *inode)
 {
     if ((inode->mode & EXT2_S_IFMT) != EXT2_S_IFREG) return inode->size;
     return ((u64)inode->dir_acl << 32) | inode->size;
 }
 
+static inline void ext2_isize_set(Ext2Inode *inode, u64 size)
+{
+    inode->size = (u32)size;
+    if ((inode->mode & EXT2_S_IFMT) == EXT2_S_IFREG)
+        inode->dir_acl = (u32)(size >> 32);
+}
+
+int ext2_mark_large_file(Ext2Ctx *ctx);
 int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u64 *size);
 int ext2_unlink(Ext2Ctx *ctx, u32 dir_ino, const char *name);
 int ext2_read_file(Ext2Ctx *ctx, u32 ino, void *buf, u32 max_size);
-int ext2_read_stream(Ext2Ctx *ctx, u32 ino, void *buf, u32 size, u32 offset);
+int ext2_read_stream(Ext2Ctx *ctx, u32 ino, void *buf, u32 size, u64 offset);
 
 #endif

@@ -152,6 +152,7 @@ typedef struct {
     u32 free_blocks_count;
     u32 free_inodes_count;
     char volume_name[EXT2_VOLUME_NAME_LEN + 1];
+    u8 large_file;
 } Ext2Super;
 
 /* グループディスクリプタ */
@@ -217,6 +218,7 @@ typedef struct {
 /* 区画表に OS32 の区画が無い / 項目の範囲が壊れている (票 TASK_HDD_INSTALL
  * 段 1-5)。以前は LBA 1088 へフォールバックしてそこを読み書きした。 */
 #define EXT2_ERR_NOPART  -13
+#define EXT2_ERR_FBIG    -19
 #define EXT2_ERR_FAT     -18
 #define EXT2_ERR_BUSY    -17
 

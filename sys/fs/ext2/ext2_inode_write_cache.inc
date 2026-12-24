@@ -76,6 +76,7 @@ int ext2_write_inode_commit(Ext2Ctx *ctx)
     Ext2WriteWork *w = ext2_write_workspace(ctx);
     Ext2WriteInode *slot = &w->inode;
     if (!slot->dirty) return EXT2_OK;
+    if (ext2_isize(&slot->current) > 0x7fffffff && ext2_mark_large_file(ctx)) return EXT2_ERR_IO;
     ext2_inode_encode(slot->raw + slot->offset, &slot->current);
     if (ext2_write_block(ctx, slot->physical, slot->raw) != 0) return EXT2_ERR_IO;
     slot->dirty = 0;

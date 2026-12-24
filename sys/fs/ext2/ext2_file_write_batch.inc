@@ -104,12 +104,16 @@ int ext2_write_finish(Ext2Ctx *ctx)
 
 /* The range issuer prepares and completes one window at a time. */
 static int ext2_write_batch_transfer(Ext2Ctx *ctx, const void *buf, u32 size,
-                                     u32 offset, int complete)
+                                     u64 offset, int complete)
 {
     Ext2WriteWork *w = ext2_write_workspace(ctx);
     const u8 *src = (const u8 *)buf;
     u32 done = 0, committed = 0;
     int ret = EXT2_OK;
+    if (offset > EXT2_FILE_LIMIT || size > EXT2_FILE_LIMIT - offset) {
+        if (!complete) ext2_write_abort(ctx);
+        return EXT2_ERR_FBIG;
+    }
     while (done < size) {
         u32 bytes;
         ret = ext2_write_run_window(ctx, src + done, size - done, offset + done, &bytes);
@@ -128,13 +132,13 @@ static int ext2_write_batch_transfer(Ext2Ctx *ctx, const void *buf, u32 size,
             if (ret != 0) return ret;
         }
     }
-    if (ctx->fs_error) { ext2_write_abort(ctx); return EXT2_ERR_IO; }
+    if (ctx->fs_error) { ext2_write_bmap_trim(ctx); ext2_write_abort(ctx); return EXT2_ERR_IO; }
     if (complete && ret != 0) {
         /* The current window's metadata has never been issued. Discard it before the
          * caller aborts the workspace and releases earlier unreferenced data. */
         w->data_done = 0;
         ext2_write_bmap_trim(ctx);
-        w->inode.current.size = w->inode.window_start.size;
+        ext2_isize_set(&w->inode.current, ext2_isize(&w->inode.window_start));
         return ret;
     }
     if (ext2_write_finish(ctx) != 0) return EXT2_ERR_IO;

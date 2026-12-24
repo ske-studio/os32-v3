@@ -8,33 +8,29 @@ static Ext2WriteTable *ext2_write_table_find(Ext2Ctx *ctx, u32 physical)
     return (Ext2WriteTable *)0;
 }
 
-/* Forward-only windows touch at most two lower tables. Dirty slots cannot be
- * evicted: their children and allocation bits must precede any parent write. */
-static int ext2_write_table_load(Ext2Ctx *ctx, u32 physical, int upper,
-                                 int fresh, Ext2WriteTable **out)
+/* A fresh child must not evict its parent before the link is installed. */
+static int ext2_write_table_load(Ext2Ctx *ctx, u32 physical, int level,
+                                 int fresh, u32 parent, Ext2WriteTable **out)
 {
     Ext2WriteTable *slot = ext2_write_table_find(ctx, physical);
-    u32 i, first = upper ? EXT2_WRITE_UPPER_SLOT : EXT2_WRITE_LOWER_FIRST;
-    u32 end = upper ? EXT2_WRITE_LOWER_FIRST : EXT2_WRITE_TABLE_SLOTS;
     if (slot) { *out = slot; return EXT2_OK; }
-    for (i = first; i < end; i++) {
-        slot = &ext2_write_workspace(ctx)->table[i];
-        if (slot->valid && slot->dirty) continue;
-        slot->valid = 0;
-        if (fresh) ext2_mem_zero(slot->data, EXT2_BLOCK_SIZE);
-        else if (ext2_read_block(ctx, physical, slot->data) != 0) return EXT2_ERR_IO;
-        slot->physical = physical;
-        slot->valid = 1;
-        slot->dirty = fresh;
-        *out = slot;
-        return EXT2_OK;
+    for (u32 i = 0; i < EXT2_WRITE_TABLE_SLOTS; i++) {
+        Ext2WriteTable *candidate = &ext2_write_workspace(ctx)->table[i];
+        if (candidate->valid && (candidate->dirty || candidate->physical == parent)) continue;
+        slot = candidate;
+        if (!slot->valid || slot->level == level) break;
     }
-    return EXT2_WRITE_AGAIN;
+    if (!slot) return EXT2_WRITE_AGAIN;
+    slot->level = level;
+    slot->valid = 0;
+    if (fresh) ext2_mem_zero(slot->data, EXT2_BLOCK_SIZE);
+    else if (ext2_read_block(ctx, physical, slot->data) != 0) return EXT2_ERR_IO;
+    slot->physical = physical;
+    slot->valid = 1;
+    slot->dirty = fresh;
+    *out = slot;
+    return EXT2_OK;
 }
-
-/* Locate the leaf pointer; create only zero entries. parent == 0 is inode. */
-static int ext2_write_leaf(Ext2Ctx *ctx, u32 logical, int create,
-                            u32 *parent, u16 *index);
 
 static void ext2_write_link(Ext2Ctx *ctx, u32 parent, u16 index, u32 physical)
 {
@@ -49,65 +45,59 @@ static void ext2_write_link(Ext2Ctx *ctx, u32 parent, u16 index, u32 physical)
 }
 
 static int ext2_write_new_table(Ext2Ctx *ctx, u32 parent, u16 index,
-                                int upper, u32 *physical)
+                                int level, u32 *physical)
 {
     Ext2WriteWork *w = ext2_write_workspace(ctx);
     Ext2WriteTable *slot;
     Ext2WriteRecord *r;
+    if (w->inode.current.blocks > 0xffffffffu - EXT2_SECTORS_PER_BLOCK) return EXT2_ERR_FBIG;
     int ret = ext2_write_bitmap_reserve(ctx, physical);
     if (ret != 0) return ret;
-    ret = ext2_write_table_load(ctx, *physical, upper, 1, &slot);
+    ret = ext2_write_table_load(ctx, *physical, level, 1, parent, &slot);
     if (ret != 0) { ext2_write_bitmap_cancel(ctx, *physical); return ret; }
     r = &w->record[EXT2_WRITE_WINDOW_BLOCKS + w->table_count++];
     r->physical = *physical; r->parent = parent; r->index = index;
-    r->kind = upper ? EXT2_WRITE_KIND_UPPER : EXT2_WRITE_KIND_LOWER;
+    r->kind = level ? EXT2_WRITE_KIND_UPPER : EXT2_WRITE_KIND_LOWER;
     r->flags = EXT2_WRITE_REC_NEW | EXT2_WRITE_REC_LINKED;
     ext2_write_link(ctx, parent, index, *physical);
     w->inode.current.blocks += EXT2_SECTORS_PER_BLOCK;
     return EXT2_OK;
 }
 
+/* Locate the leaf pointer; parent == 0 denotes the inode. */
 static int ext2_write_leaf(Ext2Ctx *ctx, u32 logical, int create,
                             u32 *parent, u16 *index)
 {
     Ext2Inode *inode = &ext2_write_workspace(ctx)->inode.current;
     Ext2WriteTable *slot;
-    u32 physical, upper_index;
-    int ret;
+    u32 physical, span = EXT2_ADDR_PER_BLOCK;
+    int level = 0;
     *parent = 0;
+    if (logical >= EXT2_FILE_BLOCKS) return EXT2_ERR_FBIG;
     if (logical < EXT2_NDIR_BLOCKS) { *index = (u16)logical; return EXT2_OK; }
     logical -= EXT2_NDIR_BLOCKS;
-    if (logical < EXT2_ADDR_PER_BLOCK) {
-        physical = inode->block[EXT2_IND_BLOCK];
-        if (!physical && create) {
-            ret = ext2_write_new_table(ctx, 0, EXT2_IND_BLOCK, 0, &physical);
+    while (logical >= span) {
+        logical -= span;
+        span *= EXT2_ADDR_PER_BLOCK;
+        level++;
+    }
+    *index = EXT2_IND_BLOCK + level;
+    physical = inode->block[*index];
+    for (; level >= 0; level--) {
+        int ret;
+        if (!physical) {
+            if (!create) { *parent = 0; return EXT2_OK; }
+            ret = ext2_write_new_table(ctx, *parent, *index, level, &physical);
             if (ret != 0) return ret;
         }
-        if (physical) {
-            ret = ext2_write_table_load(ctx, physical, 0, 0, &slot);
-            if (ret != 0) return ret;
-        }
-        *parent = physical; *index = (u16)logical;
-        return EXT2_OK;
-    }
-    logical -= EXT2_ADDR_PER_BLOCK;
-    if (logical >= EXT2_ADDR_PER_BLOCK * EXT2_ADDR_PER_BLOCK) return EXT2_ERR_NOSPC;
-    physical = inode->block[EXT2_DIND_BLOCK];
-    if (!physical && create) {
-        ret = ext2_write_new_table(ctx, 0, EXT2_DIND_BLOCK, 1, &physical);
+        ret = ext2_write_table_load(ctx, physical, level, 0, 0, &slot);
         if (ret != 0) return ret;
+        span /= EXT2_ADDR_PER_BLOCK;
+        *parent = physical;
+        *index = (u16)(logical / span);
+        logical %= span;
+        if (level) physical = le32_rd(slot->data + *index * EXT2_BLOCK_PTR_SIZE);
     }
-    *index = (u16)(logical % EXT2_ADDR_PER_BLOCK);
-    if (!physical) return EXT2_OK;
-    ret = ext2_write_table_load(ctx, physical, 1, 0, &slot);
-    if (ret != 0) return ret;
-    upper_index = logical / EXT2_ADDR_PER_BLOCK;
-    *parent = le32_rd(slot->data + upper_index * EXT2_BLOCK_PTR_SIZE);
-    if (!*parent && create) {
-        ret = ext2_write_new_table(ctx, physical, (u16)upper_index, 0, parent);
-        if (ret != 0) return ret;
-    }
-    if (*parent) return ext2_write_table_load(ctx, *parent, 0, 0, &slot);
     return EXT2_OK;
 }
 
@@ -133,6 +123,7 @@ int ext2_write_bmap_set(Ext2Ctx *ctx, u32 logical, u32 physical)
     Ext2WriteRecord *r = &w->record[w->data_count - 1];
     int ret = ext2_write_leaf(ctx, logical, 1, &parent, &index);
     if (ret != 0) return ret;
+    if (w->inode.current.blocks > 0xffffffffu - EXT2_SECTORS_PER_BLOCK) return EXT2_ERR_FBIG;
     r->parent = parent; r->index = index;
     ext2_write_link(ctx, parent, index, physical);
     r->flags |= EXT2_WRITE_REC_LINKED;
@@ -173,13 +164,13 @@ void ext2_write_bmap_trim(Ext2Ctx *ctx)
 
 int ext2_write_bmap_commit(Ext2Ctx *ctx)
 {
-    u32 i;
-    /* slots 1..5 are children of slot 0; unchanged upper tables stay clean. */
-    for (i = EXT2_WRITE_LOWER_FIRST; i < EXT2_WRITE_TABLE_SLOTS + 1; i++) {
-        Ext2WriteTable *slot = &ext2_write_workspace(ctx)->table[i % EXT2_WRITE_TABLE_SLOTS];
-        if (!slot->valid || !slot->dirty) continue;
-        if (ext2_write_block(ctx, slot->physical, slot->data) != 0) return EXT2_ERR_IO;
-        slot->dirty = 0;
+    for (int level = 0; level < 3; level++) {
+        for (u32 i = 0; i < EXT2_WRITE_TABLE_SLOTS; i++) {
+            Ext2WriteTable *slot = &ext2_write_workspace(ctx)->table[i];
+            if (!slot->valid || !slot->dirty || slot->level != level) continue;
+            if (ext2_write_block(ctx, slot->physical, slot->data) != 0) return EXT2_ERR_IO;
+            slot->dirty = 0;
+        }
     }
     return EXT2_OK;
 }

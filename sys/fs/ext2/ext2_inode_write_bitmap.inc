@@ -46,6 +46,10 @@ int ext2_write_bitmap_reserve(Ext2Ctx *ctx, u32 *out_phys)
             if (limit > remaining) limit = remaining;
         }
         for (bit = 0; bit < limit; bit++) {
+            if (!(bit % BITS_PER_BYTE) && slot->data[bit / BITS_PER_BYTE] == 0xff) {
+                bit += BITS_PER_BYTE - 1;
+                continue;
+            }
             if (slot->data[bit / BITS_PER_BYTE] & (1u << (bit % BITS_PER_BYTE))) continue;
             slot->data[bit / BITS_PER_BYTE] |= (u8)(1u << (bit % BITS_PER_BYTE));
             slot->reserved++;

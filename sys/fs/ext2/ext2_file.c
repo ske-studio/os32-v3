@@ -18,7 +18,7 @@ int ext2_read_file(Ext2Ctx *ctx, u32 ino, void *buf, u32 max_size)
     return ext2_read_inode_range(ctx, &inode, buf, max_size, 0);
 }
 
-int ext2_read_stream(Ext2Ctx *ctx, u32 ino, void *buf, u32 size, u32 offset)
+int ext2_read_stream(Ext2Ctx *ctx, u32 ino, void *buf, u32 size, u64 offset)
 {
     Ext2Inode inode;
     int ret;
@@ -88,7 +88,6 @@ int ext2_create(Ext2Ctx *ctx, u32 dir_ino, const char *name, const void *data, u
         return ret;
     }
     /* finish closed the child workspace before parent directory RMW. */
-    inode.size = size;
     ret = ext2_add_entry(ctx, dir_ino, name, (u32)new_ino, EXT2_FT_REG_FILE);
     if (ret != 0) {
         /* add_entry の失敗が NOSPC 以外なら、名前が媒体に載ったかどうか区別
@@ -146,7 +145,7 @@ int ext2_write(Ext2Ctx *ctx, u32 ino, const void *data, u32 size)
     return leaked ? EXT2_ERR_IO : EXT2_OK;
 }
 
-int ext2_write_stream(Ext2Ctx *ctx, u32 ino, const void *buf, u32 size, u32 offset)
+int ext2_write_stream(Ext2Ctx *ctx, u32 ino, const void *buf, u32 size, u64 offset)
 {
     Ext2WriteWork *w = ext2_write_workspace(ctx);
     int ret;
