@@ -401,6 +401,7 @@ HostDrv 状態確認を行う。
 
 ### §5-11 デバイス抽象化層 (dev.c / disk.c)
 
+- PC-98 の IDE は起動時に [HDD の容量制限](decisions/fs/IDE_HPA_DESIGN.md) を電源断まで外す。新規導入は FD 起動 → `hdprep 0 64` → install → HDD 起動 → fdisk で BIOS 内に FAT、その後ろに OS32 → format → `mount --usr` の順。
 - `dev.c` — ブロック/キャラクタデバイスの登録・列挙 (`dev_count`, `dev_get_info`)。初期登録: `fdd0` (2HD), `con` (コンソール)。IDE 検出時に `hd0`〜 が追加される
 - `disk.c` — FDD セクタI/Oユーティリティ (`disk_read_lba` / `disk_write_lba`)。FDC ドライバ経由で BIOS 不使用 (PM PIO)
 

@@ -36,6 +36,9 @@
 #define IDE_ID_MULTI_CURRENT_WORD  59
 #define IDE_ID_MULTI_COUNT_MASK    0x00FF
 #define IDE_ID_MULTI_VALID         0x0100
+#define IDE_ID_HPA_WORD            82
+#define IDE_ID_HPA                 0x0400
+#define IDE_ER_ABRT                0x04
 #define IDE_ID_COMMANDS_WORD       83
 #define IDE_ID_COMMANDS_VALID_MASK 0xC000
 #define IDE_ID_COMMANDS_VALID      0x4000
@@ -57,6 +60,10 @@
 #define IDE_CMD_WRITE_MULTIPLE 0xC5
 #define IDE_CMD_SET_MULTIPLE   0xC6
 #define IDE_CMD_FLUSH_CACHE 0xE7
+#define IDE_CMD_NATIVE         0xF8
+#define IDE_CMD_SET_MAX        0xF9
+#define IDE_CMD_NATIVE_EXT     0x27
+#define IDE_CMD_SET_MAX_EXT    0x37
 #define IDE_CMD_IDENTIFY   0xEC   /* IDENTIFY DEVICE */
 
 #define IDE_SPINUP_MS          31000
@@ -89,11 +96,13 @@ typedef struct {
     u16 cur_spt;        /* word 56 現在のセクタ数/トラック */
     u32 total;          /* word 60-61 LBA 総セクタ数 */
     u8  valid;          /* 1 = IDENTIFY が成功して値を持っている */
+    u16 w82;            /* word 82 (bit10 = HPA) */
 } IdeGeom;
 
 /* 最後に成功した IDENTIFY の幾何 (ide_init が drive 0-3 を埋める)。
  * 0 = 値あり、負 = そのドライブは IDENTIFY に答えていない。 */
 int ide_get_geom(int drive, IdeGeom *out);
+int ide_hpa_lift(int drive);
 
 /* Internal reset notification: invalidate the bank's two HDD settings before SRST. */
 void ide_multiple_reset_bank(int bank);

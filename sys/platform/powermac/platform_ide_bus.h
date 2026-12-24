@@ -1,4 +1,5 @@
 #pragma once
+#define PLATFORM_IDE_HPA_LIFT 0
 #include "ide_boot.h"
 #include "arch_io.h"
 #include "ppc_mmio16.h"
