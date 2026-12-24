@@ -50,10 +50,16 @@ def verify(config):
     available = set()
     softfloat_years = set()
     pc98_files = {}
+
+    def distributed(entry):
+        host = Path(entry["host"])
+        return entry.get("tags") and (host in texts or host.parts[0] == "LICENSES"
+                                      or host.name.startswith(("LICENSE", "COPYING")))
+
     manifest = load_merged(CORE_MANIFEST_RELPATHS)
     for entry in manifest["filesystem"]["files"]:
         host = Path(entry["host"])
-        if (host in texts or host.parts[0] == "LICENSES" or host.name.startswith(("LICENSE", "COPYING"))) and entry.get("tags"):
+        if distributed(entry):
             pc98_files[entry["guest"]] = host
             notices = set(owners(notice(host)))
             available.update(notices)
@@ -68,8 +74,7 @@ def verify(config):
     ppc_available = set()
     ppc = load_merged(CORE_MANIFEST_RELPATHS, machine="powermac")
     ppc_files = {e["guest"]: Path(e["host"]) for e in ppc["filesystem"]["files"]
-                 if e.get("tags") and e["guest"].startswith("/sys/licenses/")
-                 and (Path(e["host"]) in texts or Path(e["host"]).name == "LICENSE")}
+                 if distributed(e)}
     for machine, files, names in (("PC-98", pc98_files, NAMES[:-1]),
                                   ("PowerMac", ppc_files, ("newlib", "rust", "powermac-bsd"))):
         for name in names:

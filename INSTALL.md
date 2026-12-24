@@ -122,7 +122,7 @@ NHDに比べて搭載できるプログラムが限られます。
 ### 起動区画とデータ区画に分けて入れる (PC-98)
 
 起動区画は `/`、後ろの OS32 区画は `/usr`・`/db`・`/home`・`/data`・`/test` になる
-([設計](docs/decisions/fs/ROOT_SPLIT_DESIGN.md))。PowerMac は `cdinst -u` が入るまで後ろの区画を使わない。
+([設計](docs/decisions/fs/ROOT_SPLIT_DESIGN.md))。
 
 1. 起動 FD から起動し、`umount /hd0`。
 2. `fdisk` で起動用 (os32、64 MiB)、fat、後ろの os32 の順に 3 つ作り、`w` で書く。

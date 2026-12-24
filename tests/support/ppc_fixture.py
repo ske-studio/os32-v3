@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 
 from tests.support.media import PPC_MAKE
 
@@ -452,5 +453,8 @@ def palette_media(directory):
             "KB_ROOT_BINS=", "KB_MUCOM_BIN=", "KB_MUCOM_FILES=", "KB_MUCOM_NOTICES=",
             "KB_MUCOM_PORT_NOTICE=", "KB_LZ4_BIN=", "PPC_ROOT_DIAG=1"]  # Keep only the separate gfxdiag.
     subprocess.run([*args, app], check=True)
-    subprocess.run([*args, "all", "private-iso"], check=True)
+    # The RAM root is enough; the HDD packages are not shown here.
+    subprocess.run([*args, "kernel"], check=True)
+    subprocess.run([sys.executable, "-B", "tools/ppc/boot_media.py",
+                    directory / "PPCKERN.ELF", directory / "boot.iso"], check=True)
     return directory / "boot.iso"
