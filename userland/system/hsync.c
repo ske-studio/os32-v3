@@ -1,3 +1,5 @@
+#include "config.h"
+#include "lib/bootjson.h"
 #include "ls.h"
 #include "ext2_need.h"
 #include "hsync_manifest.h"
@@ -305,6 +307,69 @@ static const char *hs_rel(const char *dst)
     if (r[0] == '\0') return "/";
     if (r[0] != '/') return dst;              /* /hd0x は /hd0 の下ではない */
     return r;
+}
+
+enum destination { FRONT, REAR, MISSING, OTHER };
+static char usr_dev[16], usr_path[OS32_MAX_PATH];
+static int usr_ready;
+
+static enum destination dest_kind(const char *path)
+{
+    const char *rel = hs_rel(path);
+    const char *dev = api->vfs_devname(path);
+    if (dev && *dev && str_cmp(rel, "/") &&
+        (!*usr_dev || str_cmp(rel, "/usr") || str_cmp(dev, usr_dev))) return OTHER;
+    if (*usr_dev) {
+        static const char *const names[] = { SYS_USR_NAMES, 0 };
+        for (int i = 0; names[i]; i++) {
+            int n = str_len(names[i]);
+            if (str_has_prefix(rel, names[i]) && (!rel[n] || rel[n] == '/'))
+                return usr_ready ? REAR : MISSING;
+        }
+    }
+    return FRONT;
+}
+
+/* Check all entry points before the first write, including single-file sync. */
+static int usr_guard(const char *target)
+{
+    char path[OS32_MAX_PATH];
+    *usr_dev = usr_ready = 0;
+    if (!str_ncpy(path, g_root, sizeof(path)) ||
+        !str_ncat(path, SYS_SYSTEM_CFG, sizeof(path))) return -1;
+    int fd = api->sys_open(path, KAPI_O_RDONLY);
+    if (fd == OS32_ERR_NOTFOUND) return 0;
+    if (fd < 0) return -1;
+    int n = 0, rc;
+    do {
+        rc = api->sys_read(fd, file_buf + n, FILE_BUF_SIZE - n);
+        if (rc > 0) n += rc;
+    } while (rc > 0 && n < FILE_BUF_SIZE);
+    api->sys_close(fd);
+    if (rc || bootjson_get((char *)file_buf, n, "USRDEV", usr_dev, sizeof(usr_dev)) < 0)
+        return -1;
+    if (!*usr_dev) return 0;
+    str_ncpy(usr_path, g_root, sizeof(usr_path));
+    if (!str_ncat(usr_path, "/usr", sizeof(usr_path))) return -1;
+    const char *dev = api->vfs_devname(usr_path);
+    usr_ready = dev && !str_cmp(dev, usr_dev) && api->version >= 109;
+    static const char *const names[] = { SYS_USR_NAMES, 0 };
+    for (int i = 0; usr_ready && names[i]; i++) {
+        OS32_FsInfo fs;
+        str_ncpy(path, g_root, sizeof(path));
+        usr_ready = str_ncat(path, names[i], sizeof(path)) &&
+                    !api->sys_fs_info(path, 0, &fs, sizeof(fs)) && !str_cmp(fs.dev, usr_dev);
+    }
+    if (target) {
+        str_ncpy(path, g_root, sizeof(path));
+        if (!str_ncat(path, target, sizeof(path))) return -1;
+        if (dest_kind(path) == FRONT) return 0;
+    }
+    if (usr_ready) return 0;
+    api->kprintf(ATTR_RED, "Error: reason=usr_not_mounted; 0 files written\n");
+    if (g_root_len) api->kprintf(ATTR_YELLOW, "  mount %s %s ext2\n", usr_path, usr_dev);
+    else api->kprintf(ATTR_YELLOW, "  mount --usr on\n");
+    return 1;
 }
 
 /* ======== ファイルリスト ======== */
@@ -1469,6 +1534,7 @@ static int dst_protected(const char *dst_path)
 {
     /* 名前規則は**根からの相対**で見る (--root /hd0 の /hd0/etc/settings.db も
      * /etc/settings.db として守る)。実体規則は完全パスで stat する。 */
+    if (*usr_dev && !str_cmp(hs_rel(dst_path), SYS_SYSTEM_CFG)) return 1;
     int cls = hsp_path_classify(hs_rel(dst_path));
 
     if (cls != 0) return cls;                  /* 1 = 保護 / -1 = 判定不能 */
@@ -1891,12 +1957,12 @@ static void count_replace(const char *path, int blocks, int old, int *run, int *
     *run += blocks - old;
 }
 
-static int inventory_room(const char *dst)
+static int volume_room(const char *dst, enum destination volume)
 {
     OS32_FsInfo fs;
     int run = 0, peak = 0;
     /* The root sync passes "", which the VFS resolves to the current directory. */
-    if (!g_inventory_active || !space_info(*dst ? dst : "/", &fs)) return 1;
+    if (!g_inventory_active || !space_info(volume == REAR ? usr_path : (*dst ? dst : "/"), &fs)) return 1;
     for (u32 i = 0; i < g_inventory.count; i++) {
         const u8 *r = g_inventory.data + g_inventory.offsets[i];
         int n = hsi_get16(r + 2), pos = str_len(dst);
@@ -1910,15 +1976,14 @@ static int inventory_room(const char *dst)
             char ch = j == n ? 0 : r[HSI_RECORD_SIZE + j];
             if (!ch || ch == '/') {
                 path[pos] = 0;
-                const char *dev = api->vfs_devname(path);
-                if ((dev && *dev) || hs_is_temp_name(path + base) ||
+                if (dest_kind(path) == OTHER || hs_is_temp_name(path + base) ||
                     (g_root_sync && !g_recovery && !str_cmp(hs_rel(path), "/sys")) ||
                     dst_protected(path)) { skip = 1; break; }
                 base = pos + 1;
             }
             path[pos++] = ch;
         }
-        if (skip) continue;
+        if (skip || dest_kind(path) != volume) continue;
         int exists = api->sys_stat(path, &st) == 0;
         if (r[0] == 2) {
             if (!exists && ++run > peak) peak = run;
@@ -1940,6 +2005,11 @@ static int inventory_room(const char *dst)
     api->kprintf(ATTR_RED, "Error: SPACE reason=no_space need_kb=%u free_kb=%u short_kb=%u (dev %s)%s\n",
                  need, fs.free_blocks, need - fs.free_blocks, fs.dev, g_dry_run ? " (dry-run)" : "");
     return 0;
+}
+
+static int inventory_room(const char *dst)
+{
+    return volume_room(dst, FRONT) && (!usr_ready || volume_room(dst, REAR));
 }
 
 /* path の VK32 の CRC (image_crc 欄を 0 として) と、欄に書いてある値。0 / -1 */
@@ -2580,8 +2650,8 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
          * 既定の sys 除外より**前**に見る — /sys が別マウントのとき、理由が
          * default_sys_exclusion (-v でしか出ない) に隠れないように (Codex 3 回目)。 */
         {
-            const char *mdev = api->vfs_devname(dst_path);
-            if (mdev && mdev[0]) {
+            if (dest_kind(dst_path) == OTHER) {
+                const char *mdev = api->vfs_devname(dst_path);
                 g_excluded++;
                 api->kprintf(ATTR_YELLOW, "  EXCLUDE %s reason=%s (dev %s)\n",
                              dst_path, HR_OTHER_MOUNT, mdev);
@@ -3099,6 +3169,13 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
     }
     cmp_a = file_buf;
     cmp_b = file_buf + CMP_BUF_SIZE;
+
+    int guard = usr_guard(subdir ? norm : NULL);
+    if (guard) {
+        if (guard < 0) api->kprintf(ATTR_RED, "Error: cannot read %s%s\n", g_root, SYS_SYSTEM_CFG);
+        api->mem_free(file_buf);
+        return 1;
+    }
 
     /* /host がマウントされているか確認 */
     if (!api->sys_is_mounted("/host")) {

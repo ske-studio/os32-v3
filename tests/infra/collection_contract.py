@@ -207,10 +207,10 @@ FIXED_MUTATIONS = {
     ("vfs_large_fd", "pc98"): ["late_size_guard"],
     ("vfs_large_fd", "powermac"): ["seek_low_word"],
     ("vfs_mount_route", "pc98"): (
-        "route_slash_pc98 mount_hd00_prefix mount_duplicate mount_next_same_name"
+        "route_slash_pc98 mount_hd00_prefix mount_duplicate mount_next_same_name usr_relative"
     ).split(),
     ("vfs_mount_route", "powermac"): (
-        "route_slash_powermac install_exact_root mount_grandchild"
+        "route_slash_powermac install_exact_root mount_grandchild usr_unmounted"
     ).split(),
     ("fdisk_table_host", "powermac"): ["fdisk_drop_raw"],
     ("fdisk_table_host", "pc98"): ["fdisk_skip_mount", "fdisk_skip_yes"],

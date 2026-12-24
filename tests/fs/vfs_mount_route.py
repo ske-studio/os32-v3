@@ -14,12 +14,12 @@ def verify(config):
                      if source == "sys/fs/vfs.c")
     flags = [arg for arg in args if arg.startswith(("-I", "-D", "-m"))]
     exe = Path(os.environ["OS32_VERIFY_OUT"]) / "vfs-mount-route"
-    subprocess.run([cc, *flags, "-I.", "-D__cdecl=", "-O2", "-ffreestanding",
+    subprocess.run([cc, *flags, "-I.", "-D__cdecl=", "-DNDEBUG", "-O2", "-ffreestanding",
                     "-ffunction-sections", "-fdata-sections", "-nostdlib", "-static",
                     "-Wl,--gc-sections", "tests/support/fixtures/input_policy/entry.S",
-                    "tests/support/fixtures/vfs_mount_route.c", "userland/system/hsync.c",
+                    "tests/support/fixtures/vfs_mount_route.c",
                     "sys/fs/vfs.c", "sys/kern/kstring.c", "sys/kern/kstring_c.c",
-                    "-lgcc", "-o", exe], check=True)
+                    "-lgcc", "lib/bootjson.c", "lib/corejson/core_json.c", "-o", exe], check=True)
     runner = "qemu-i386" if config == "pc98" else "qemu-ppc"
     rc = subprocess.run([runner, exe], timeout=30).returncode
     if rc:

@@ -713,6 +713,10 @@ U3 の予行・実機更新の準備は `make deploy-u3 HOSTDRV_DIR=<空の作�
 
 #### hsync に配信する全量の木を公開する
 
+分割時も配備パスは同じ。同期前に `mount --usr` と `df` で /usr を確認する。
+付いていなければ `mount --usr on`、FD からの復旧では `mount /hd0/usr DEV ext2` の後に
+`hsync --root /hd0` を使う。[分割時の同期](manpages/hsync.1)を参照。
+
 対象構成で `make all` を完走する。設定 fixture と GUI の G16 を含む全量を揃え、
 次の配備までソースと構成を保つ。以下はリポジトリの根から実行する Bash の例。
 `releases` には配信中の木の外にあるディレクトリを指定する。

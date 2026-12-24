@@ -6,7 +6,18 @@
 
 `mount PREFIX DEVICE FS_TYPE`
 
+`mount --usr [DEV|off|on|none]`
+
 ## DESCRIPTION
+
+`mount --usr` は USRDEV・USRSKIP と現在の /usr の装置を表示する。
+`mount --usr DEV` は既存の ext2 区画（例 hd1）を記録して付ける。
+/usr /db /home /data /test はその区画の同名の場所を指す。元の内容は隠れ、移動しない。
+起動区画を入れ直した後も、残した区画を同じコマンドで付け直せる。
+
+- off は分けたまま付けない。使用中なら再起動で外れる。
+- on は再び付ける。辞書は on の後の再起動で戻る。
+- none は分けるのをやめる。使用中なら off、再起動、none の順に実行する。
 
 指定されたデバイスのファイルシステムを指定のプレフィックスにマウントする。
 

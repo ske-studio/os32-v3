@@ -2,7 +2,7 @@
 #define BOOTJSON_H
 
 enum boot_kind { UNKNOWN_KEY, FLAG, SECONDS, GFX_NAME, DIAG_NAME, PEER, LANGUAGE, GFX_MODE,
-                 MON_HORIZONTAL, MON_VERTICAL, MON_CLOCK };
+                 USR_DEVICE, MON_HORIZONTAL, MON_VERTICAL, MON_CLOCK };
 
 /* JSON slices need not end in NUL. */
 static inline int bootjson_range(enum boot_kind kind, const char *s, unsigned n,

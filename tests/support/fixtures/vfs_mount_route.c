@@ -6,7 +6,41 @@
 #include "os32api.h"
 #include "vfs_device.h"
 
-int main(int argc, char **argv, KernelAPI *api);
+#include "userland/system/hsync.c"
+
+void vfs_fd_invalidate_ino(void *ctx, u32 ino) {}
+int vfs_fd_rename_busy(void *ctx, const char *a, const char *b) { return 0; }
+int vfs_fd_pinned_busy(void *ctx, int has, u32 ino, const char *p) { return 0; }
+
+static int bind_usr(const char *prefix, int root, const char *dev)
+{
+    return root == 4 && !kstrncmp(prefix, "/hd0", 4) && !kstrcmp(dev, "hd0");
+}
+
+static int directory(void *ctx, const char *path, VfsStat *st)
+{
+    st->st_mode = OS_S_IFDIR;
+    return 0;
+}
+
+static int move(void *ctx, const char *a, const char *b)
+{
+    return kstrcmp(a, "/usr/a") || kstrcmp(b, "/data/a");
+}
+
+static int cfg_open(const char *path, int mode)
+{
+    FAIL_IF(kstrcmp(path, "/hd0/etc/system.cfg"), "usr config path");
+    return 1;
+}
+static int cfg_read(int fd, void *buf, u32 size)
+{
+    const char json[] = "{\"USRDEV\":\"hd0\"}";
+    if (size != FILE_BUF_SIZE) return 0;
+    kmemcpy(buf, json, sizeof(json)-1);
+    return sizeof(json)-1;
+}
+static void cfg_close(int fd) {}
 
 static int fd_context, hd_context;
 static int allocations, syncs;
@@ -106,6 +140,7 @@ static int list(void *ctx, const char *path, vfs_dir_cb cb, void *arg, int (*sto
     if (failed) return VFS_ERR_IO;
     if (real) {
         VfsDirEntry e = { .name = "hd0", .type = VFS_TYPE_DIR };
+        if (real == 2) kstrncpy(e.name, "db", sizeof(e.name));
         cb(&e, arg);
     }
     return 0;
@@ -114,6 +149,7 @@ static int list(void *ctx, const char *path, vfs_dir_cb cb, void *arg, int (*sto
 static int lookup(void *ctx, const char *path, VfsStat *st)
 {
     if (ctx != &fd_context) __builtin_trap();
+    if (real == 2 && !kstrcmp(path, "/hd0/db")) return 0;
     return real && !kstrcmp(path, "/hd0") ? 0 : VFS_ERR_NOTFOUND;
 }
 
@@ -128,6 +164,57 @@ static int listing(const char *path, int skip, const char *name)
     rows = 0;
     expected = name;
     return vfs_ls_window(path, skip, 1, count, 0, 0) || rows != !!*name;
+}
+
+static void count_entry(const VfsDirEntry *entry, void *arg)
+{
+    const char *const *names = arg;
+    FAIL_IF(rows >= 5 || kstrcmp(entry->name, names[rows]), "usr listing");
+    rows++;
+}
+
+static void split_test(KernelAPI *calls, VfsOps *fs)
+{
+    char rel[VFS_MAX_PATH];
+    static u8 buffer[FILE_BUF_SIZE];
+    api = calls;
+    api->sys_open = cfg_open;
+    api->sys_read = cfg_read;
+    api->sys_close = cfg_close;
+    api->sys_fs_info = vfs_fs_info;
+    file_buf = buffer;
+    str_ncpy(g_root, "/hd0", sizeof(g_root));
+    g_root_len = 4;
+    fs->stat = directory;
+    fs->unlink = fs->rmdir = mkdir_fs;
+    fs->rename = move;
+    FAIL_IF(vfs_mount("/hd0/usr", "hd0", "ext2") ||
+            vfs_route("/hd0/usr/a", rel, sizeof(rel), 0) != fs || kstrcmp(rel, "/a") ||
+            vfs_route("/hd0/db/a", rel, sizeof(rel), 0) == fs, "ordinary usr");
+    vfs_umount("/hd0/usr");
+    FAIL_IF(usr_guard(0) != 1 || usr_guard("/db") != 1 || usr_guard("/db/a") != 1 ||
+            usr_guard("/boot") || dest_kind("/hd0/db/a") != MISSING ||
+            dest_kind("/hd0/db2") != FRONT, "usr missing guard");
+    vfs_set_usr_rule(bind_usr);
+    FAIL_IF(vfs_mount("/hd0/usr/", "hd0", "ext2"), "usr attach");
+    FAIL_IF(vfs_route("/hd0/db/a", rel, sizeof(rel), 0) != fs || kstrcmp(rel, "/db/a") ||
+            vfs_route("/hd0/usr/a", rel, sizeof(rel), 0) != fs || kstrcmp(rel, "/usr/a"),
+            "usr relative path");
+    FAIL_IF(vfs_rm("/hd0/db") != VFS_ERR_ISDIR || vfs_rmdir("/hd0/data") != VFS_ERR_INVAL ||
+            vfs_rename("/hd0/usr", "/hd0/db/x") != VFS_ERR_INVAL ||
+            vfs_rename("/hd0/usr/a", "/hd0/data/a"), "usr entry protection");
+    const char *names[] = {"usr", "db", "home", "data", "test"};
+    rows = 0;
+    FAIL_IF(vfs_ls("/hd0", count_entry, names, 0) || rows != 5, "usr listing");
+    real = 2;
+    rows = 0;
+    names[0] = "db";
+    names[1] = "usr";
+    FAIL_IF(vfs_ls("/hd0", count_entry, names, 0) || rows != 5, "usr duplicate");
+    real = 0;
+    FAIL_IF(usr_guard(0) || dest_kind("/hd0/usr") != REAR ||
+            dest_kind("/hd0/home/a") != REAR || dest_kind("/u") != OTHER,
+            "usr destination");
 }
 
 int probe(void)
@@ -196,5 +283,7 @@ int probe(void)
             "second fat backend not tried");
     FAIL_IF(vfs_mount("/v", "ud0", "fat") != VFS_ERR_EXIST, "duplicate fat mount");
     FAIL_IF(vfs_mount("/v", "hd0", "fat") != VFS_ERR_IO, "both fat backends declined");
+    vfs_umount("/a/b");
+    split_test(&api, &fs);
     return 0;
 }

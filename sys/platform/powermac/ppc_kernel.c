@@ -1,3 +1,4 @@
+#include "boot_usr.h"
 #include "platform_trap_sink.h"
 #include "arch_io.h"
 #include "platform_machcfg.h"
@@ -636,6 +637,7 @@ void platform_boot_run(void)
 {
 #if KBOOT_SH
     if (root_ready) {
+        boot_usr_mount();
 #if OS32_HOOK_KAPI_DB && !PPC_FD_PROFILE
         services_stage = SERVICES_UNICODE;
         services_boot();

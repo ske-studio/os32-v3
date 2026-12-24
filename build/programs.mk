@@ -736,7 +736,14 @@ userland/system/install.elf: userland/system/install.c $(INST_HDRS) $(INST_OBJ) 
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/system/install.o $(INST_OBJ) $(LIBMSG_OBJ) -lc -lgcc
 userland/system/hsync.elf userland/system/inst_disk.o: userland/system/ext2_need.h
 userland/system/hsync.elf: userland/system/hsync_protect.inc userland/system/hsync_fep.inc
-userland/system/hsync.elf: PROGRAM_FLAGS += -Isys/arch/$(ARCH)
+userland/system/bootjson.o: lib/bootjson.c lib/bootjson.h lib/corejson/core_json.h sys/kern/kstring.h
+userland/system/core_json.o: lib/corejson/core_json.c lib/corejson/core_json.h
+userland/system/kstring_c.o: sys/kern/kstring_c.c sys/kern/kstring.h
+userland/system/bootjson.o userland/system/core_json.o userland/system/kstring_c.o: | $(ABI_CONTRACT_ORDER)
+	$(CC) $(PROGRAM_FLAGS) -Isys/kern -c $< -o $@
+userland/system/hsync.elf: userland/system/hsync.c userland/system/bootjson.o userland/system/core_json.o userland/system/kstring_c.o sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)
+	$(CC) $(PROGRAM_FLAGS) -Isys/arch/$(ARCH) -MT $@ -c userland/system/hsync.c -o userland/system/hsync.o
+	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/system/hsync.o $(filter userland/system/%.o,$^) -lc -lgcc
 userland/system/hsync.elf: lib/crc32_core.inc sys/kern/exec/os32x_hdr.c sys/kern/exec/os32x_hdr.h sys/include/endian_le.h sys/arch/$(ARCH)/arch_exec_image.h
 
 # === ELF → RAW → OS32X BIN 変換 ===

@@ -36,13 +36,14 @@ static u8 inventory_data[HSI_HEADER_SIZE + HSI_RECORD_SIZE + 1] = {'H','M','T','
 static int length = 1, pos[3], fault, nosys, sets;
 static u32 times[3];
 static int temp_exists, wrote_temp, write_error, suspends, attempts;
+static u32 rear_available;
 static u32 available = 10000;
 
 static int capacity(const char *path, u32 index, OS32_FsInfo *fs, u32 size)
 {
     if (!*path) return -1; /* the current directory, on another volume */
     fs->total_blocks = 10000;
-    fs->free_blocks = available;
+    fs->free_blocks = !str_cmp(path, "/usr") ? rear_available : available;
     fs->block_size = 1024;
     fs->dev[0] = 0;
     return 0;

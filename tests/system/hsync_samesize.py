@@ -18,9 +18,9 @@ def run_probe(*flags):
         exe = Path(tmp) / "hsync-copy"
         subprocess.run([gcc, *flags, "-ffreestanding", "-nostdlib", "-static", "-fno-pie",
                         "-fno-stack-protector", "-std=gnu11", "-O2", "-ffunction-sections",
-                        "-fdata-sections", "-Wl,--gc-sections", "-D__cdecl=", "-I.",
+                        "-fdata-sections", "-Wl,--gc-sections", "-D__cdecl=", "-DNDEBUG", "-I.",
                         *include_flags(ROOT), "tests/support/fixtures/hsync_samesize/copy.c",
-                        "sys/kern/kprintf.c", "sys/kern/kprintf_attr.c", "-o", exe], check=True)
+                        "sys/kern/kprintf.c", "sys/kern/kprintf_attr.c", "lib/bootjson.c", "lib/corejson/core_json.c", "sys/kern/kstring_c.c", "-o", exe], check=True)
         return subprocess.check_output(["qemu-i386", exe], text=True)
 
 

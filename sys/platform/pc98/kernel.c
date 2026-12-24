@@ -1,3 +1,4 @@
+#include "boot_usr.h"
 #include "gfx_config.h"
 #include "soft_opna_contract.h"
 #include "platform_kernel_entry.h"
@@ -293,6 +294,7 @@ void display_provider_post_init(void)
 
 void platform_boot_services(void)
 {
+    boot_usr_mount();
     services_boot();
     double_fault_test();
 

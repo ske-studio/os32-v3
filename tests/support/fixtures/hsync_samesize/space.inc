@@ -23,7 +23,23 @@ static int estimates(void)
     if (inventory_room("/")) return 4;
     temp_exists = 1;
     if (!inventory_room("/")) return 5;
-    temp_exists = g_force = g_inventory_active = 0;
+    temp_exists = g_force = 0;
+    /* /a shrinks on the front. Its released blocks cannot fund /db/b. */
+    u8 split[] = {1,0,1,0,0,8,[16]='a',1,0,4,0,0,40,[33]='d','b','/','b'};
+    g_inventory.data = split;
+    g_inventory.count = 2;
+    str_ncpy(usr_dev, "hd1", sizeof(usr_dev));
+    str_ncpy(usr_path, "/usr", sizeof(usr_path));
+    usr_ready = 1;
+    available = 18;
+    rear_available = 26;
+    if (!inventory_room("/")) return 7;
+    rear_available--;
+    if (inventory_room("/")) return 8;
+    rear_available++;
+    available--;
+    if (inventory_room("/")) return 9;
+    usr_ready = *usr_dev = g_inventory_active = 0;
     g_inventory = (HsInventory){0};
     return !inventory_room("/");
 }

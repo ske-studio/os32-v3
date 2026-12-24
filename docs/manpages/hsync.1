@@ -8,6 +8,11 @@ HostDrv同期コマンド
 
 ## DESCRIPTION
 
+分割時は同期先の /etc/system.cfg を保持し、空きは区画ごとに確認する。
+後ろの区画が付いていないと、全体同期と /usr /db /home /data /test 以下の同期は
+usr_not_mounted で書き込み前に止まる。hsync boot は実行できる。
+`mount --usr on` で付ける。--root /hd0 なら `mount /hd0/usr DEV ext2` を使う。
+
 KAPI v109 以降では ext2 の空きを確認する。目録があれば同じ大きさのファイル（-f を除く）を省き、一時ファイルを含む最大使用量に 16 KiB を加えて見積もる。不足なら -n でも辞書を閉じる前に SPACE reason=no_space と不足量を表示して終了値 1 で止まる。疎なファイルやディレクトリの伸びにより実際の量は変わる。目録のない同期や同サイズの変更も、置換の直前に確認する。不足したファイルは飛ばし、既に済んだ変更は残る。
 
 /host (HostDrv または SerialFS) の内容を ext2 ルート (/) に**一方向**で同期する。

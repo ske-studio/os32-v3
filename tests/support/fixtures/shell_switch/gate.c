@@ -5,6 +5,9 @@
 #include "shell_loop.h"
 #include <setjmp.h>
 
+static int missing, checks;
+int boot_usr_missing(void) { checks++; return missing; }
+
 static int owner = GUI_SHELL_OWNER;
 static int fallback, runs, gui_prepares;
 static jmp_buf done;
@@ -28,6 +31,8 @@ static int run(const char *path, int line_edit)
     if (!line_edit || kstrcmp(path, fallback ? SYS_SHELL_BIN : second)) {
         FAIL("selected shell changed");
     }
+    if (missing && !runs)
+        FAIL_IF(sys_switch_shell(SYS_GSHELL_BIN), "second gui request");
     ++runs;
     return 0;
 }
@@ -65,5 +70,10 @@ int probe(void)
     if (sys_switch_shell(SYS_GSHELL_BIN)) FAIL("shell owner request rejected");
     two_runs();
     FAIL_IF(gui_prepares != 1, "switch request consumed twice");
+    checks = 0;
+    missing = 1;
+    FAIL_IF(sys_switch_shell(SYS_GSHELL_BIN), "missing gui request");
+    two_runs();
+    FAIL_IF(checks != 2 || gui_prepares != 1, "missing volume on repeated switch");
     return 0;
 }

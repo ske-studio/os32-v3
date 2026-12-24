@@ -49,6 +49,7 @@
 #define SYS_SPLASH_IMAGE      "/boot/splash.osri"
 #define SYS_SPLASH_USER_IMAGE "/boot/user.osri"
 #define SYS_NETCD_CFG         "/etc/netcd.cfg"     /* FD-only network CD boot settings */
+#define SYS_USR_NAMES         "/usr", "/db", "/home", "/data", "/test"
 #define SYS_SYSTEM_CFG        "/etc/system.cfg"    /* 起動設定 (JSON) */
 #define SYS_CFG_PAGES         1
 #define SYS_MACHINE_CFG       "/etc/machine.cfg"

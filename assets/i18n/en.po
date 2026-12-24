@@ -281,6 +281,34 @@ msgid "mount_failed"
 msgstr "mount: failed %d\n"
 
 msgctxt "app:sh"
+msgid "usr_off"
+msgstr "usr volume %s is off (mount --usr on)\n"
+
+msgctxt "app:sh"
+msgid "usr_missing"
+msgstr "usr volume %s is not mounted: /usr /db /home /data /test are unavailable.\n  check: fdisk -l / fsck %s / mount --usr on\n"
+
+msgctxt "app:sh"
+msgid "usr_hidden"
+msgstr "note: %s on %s will be hidden\n"
+
+msgctxt "app:sh"
+msgid "usr_busy"
+msgstr "run: mount --usr off, reboot, then none\n"
+
+msgctxt "app:sh"
+msgid "usr_reboot"
+msgstr "takes effect after reboot\n"
+
+msgctxt "app:sh"
+msgid "usr_config"
+msgstr "mount: check USRDEV and /etc/system.cfg\n"
+
+msgctxt "app:sh"
+msgid "usr_restore"
+msgstr "mount: failed to restore settings (USRDEV=%s USRSKIP=%s) - mount --usr\n"
+
+msgctxt "app:sh"
 msgid "umount_missing"
 msgstr "umount: %s: not mounted\n"
 

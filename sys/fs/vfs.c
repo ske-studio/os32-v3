@@ -8,6 +8,7 @@
 /*  各ディスパッチ関数がFSドライバにコンテキストを渡す。                     */
 /* ======================================================================== */
 
+#include "config.h"
 #include "install_access.h"
 #include "dev.h"
 #include "loop_contract.h"    /* LOOP_MAX_SLOTS */
@@ -234,6 +235,7 @@ int vfs_register_fs(VfsOps *ops)
 
 typedef struct {
     int in_use;
+    int usr;
     char prefix[VFS_MAX_PATH];
     VfsOps *ops;
     void *fs_ctx;           /* FSドライバ固有のインスタンスコンテキスト */
@@ -300,16 +302,45 @@ static int vfs_prefix_length(const char *prefix)
     return len;
 }
 
+static const char *const usr_names[] = { SYS_USR_NAMES, 0 };
+static vfs_usr_rule usr_rule;
+
+void vfs_set_usr_rule(vfs_usr_rule rule)
+{
+    usr_rule = rule;
+}
+
+static int usr_match(const char *path)
+{
+    for (int i = 0; usr_names[i]; i++) {
+        int n = kstrlen(usr_names[i]);
+        if (!kstrncmp(path, usr_names[i], n) && (!path[n] || path[n] == '/'))
+            return n;
+    }
+    return 0;
+}
+
 static MountPoint *vfs_find_mount(const char *path, const char **out_relpath)
 {
     int i, match_len;
     int best_idx = -1;
-    int best_len = -1;
+    int best_len = -1, offset = 0;
 
     for (i = 0; i < VFS_MAX_FS; i++) {
         if (!mounts[i].in_use) continue;
         
         match_len = vfs_prefix_length(mounts[i].prefix);
+        if (mounts[i].usr) {
+            int root = match_len - 4;
+            if (kstrncmp(path, mounts[i].prefix, root)) continue;
+            int n = usr_match(path + root);
+            if (n && root + n > best_len) {
+                best_len = root + n;
+                best_idx = i;
+                offset = root;
+            }
+            continue;
+        }
         if (match_len == 1 && mounts[i].prefix[0] == '/') {
             if (best_len < 1) { best_len = 1; best_idx = i; }
         } else {
@@ -328,7 +359,7 @@ static MountPoint *vfs_find_mount(const char *path, const char **out_relpath)
             medium->view_unit(mounts[best_idx].dev_id, &unit) &&
             !install_mount_visible(unit)) return 0;
         if (out_relpath) {
-            *out_relpath = path + best_len;
+            *out_relpath = path + (mounts[best_idx].usr ? offset : best_len);
             if (**out_relpath == '/') (*out_relpath)++; 
         }
         return &mounts[best_idx];
@@ -369,6 +400,16 @@ VfsOps *vfs_route(const char *path, char *rel_out, int max_rel, void **ctx_out)
 static int vfs_rel_is_root(const char *rel_path)
 {
     return rel_path[0] == '/' && rel_path[1] == '\0';
+}
+
+static int vfs_entry(void *ctx, const char *rel)
+{
+    if (vfs_rel_is_root(rel)) return 1;
+    int n = usr_match(rel);
+    if (!n || rel[n]) return 0;
+    for (int i = 0; i < VFS_MAX_FS; i++)
+        if (mounts[i].in_use && mounts[i].fs_ctx == ctx) return mounts[i].usr;
+    return 0;
 }
 
 /* ======== デバイス名パース ======== */
@@ -436,7 +477,7 @@ int vfs_part_busy(int unit, u32 start, u32 sectors)
 }
 
 static int vfs_register_mount(const char *prefix, const char *dev_name, const char *fstype,
-                              const struct install_access *access)
+                              const struct install_access *access, int usr)
 {
     int dev_type, dev_id, rc, i, slot;
     VfsOps *ops = (VfsOps *)0;
@@ -509,6 +550,22 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
         return VFS_ERR_NOSPC;
     }
 
+    if (usr) {
+        VfsStat st;
+        for (i = 0; usr_names[i]; i++) {
+            rc = ops->stat(fs_ctx, usr_names[i], &st);
+            if (rc == VFS_ERR_NOTFOUND)
+                rc = ops->mkdir(fs_ctx, usr_names[i]);
+            else if (!rc && (st.st_mode & OS_S_IFMT) != OS_S_IFDIR)
+                rc = VFS_ERR_NOTDIR;
+            if (rc) {
+                if (platform_install_medium() && access) install_mount_unlock(flags);
+                ops->umount(fs_ctx);
+                return rc;
+            }
+        }
+    }
+    mounts[slot].usr = usr;
     mounts[slot].refresh_pending = 0;
     mounts[slot].resource_valid = 0;
     mounts[slot].generation = ++mount_generation;
@@ -533,9 +590,17 @@ int vfs_mount(const char *prefix, const char *dev_name, const char *fstype)
     struct install_access access;
     int type, id, rc;
     u32 unit;
+    int usr = 0;
+    if (usr_rule && prefix && dev_name && fstype && !kstrcmp(fstype, "ext2")) {
+        int n = vfs_prefix_length(prefix);
+        if (n >= 4 && n < VFS_MAX_PATH && !kstrncmp(prefix + n - 4, "/usr", 4)) {
+            usr = usr_rule(prefix, n - 4, dev_name);
+            if (usr < 0) return usr;
+        }
+    }
     if (!platform_install_medium() || !dev_name || vfs_dev_parse(dev_name, &type, &id) ||
         type != VFS_DEV_HD || !medium->view_unit(id, &unit))
-        return vfs_register_mount(prefix, dev_name, fstype, 0);
+        return vfs_register_mount(prefix, dev_name, fstype, 0, usr);
     rc = install_admit(&access, unit, INSTALL_MOUNT, 0, 0, 0);
     if (rc) return rc;
     const char target[] = {'h', 'd', (char)('0' + unit), 0};
@@ -544,7 +609,7 @@ int vfs_mount(const char *prefix, const char *dev_name, const char *fstype)
         install_complete(&access);
         return VFS_ERR_INVAL;
     }
-    rc = vfs_register_mount(prefix, dev_name, fstype, access.generation ? &access : 0);
+    rc = vfs_register_mount(prefix, dev_name, fstype, access.generation ? &access : 0, usr);
     install_complete(&access);
     return rc;
 }
@@ -844,12 +909,15 @@ int vfs_ls(const char *path, vfs_dir_cb cb, void *ctx, int (*stop)(void))
         if (platform_install_medium() && !vfs_install_visible(m->fs_ctx)) continue;
         int n = vfs_prefix_length(rel_path);
         if (n == 1) n = 0;
-        if (n + 1 + kstrlen(entry.name) >= sizeof(child)) continue;
-        kmemcpy(child, rel_path, n);
-        child[n] = '/';
-        kstrncpy(child + n + 1, entry.name, sizeof(child) - n - 1);
-        if (ops->stat && ops->stat(fs_ctx, child, &st) == VFS_OK) continue;
-        cb(&entry, ctx);
+        for (int j = 0; !j || (m->usr && usr_names[j]); j++) {
+            if (j) kstrncpy(entry.name, usr_names[j] + 1, sizeof(entry.name));
+            if (n + 1 + kstrlen(entry.name) >= sizeof(child)) continue;
+            kmemcpy(child, rel_path, n);
+            child[n] = '/';
+            kstrncpy(child + n + 1, entry.name, sizeof(child) - n - 1);
+            if (ops->stat && ops->stat(fs_ctx, child, &st) == VFS_OK) continue;
+            cb(&entry, ctx);
+        }
     }
     return VFS_OK;
 }
@@ -879,7 +947,7 @@ int vfs_write(const char *path, const void *data, u32 size)
     if (!ops || !ops->write_file) return VFS_ERR_NOMOUNT;
     rc = vfs_resource_prepare(ops, fs_ctx);
     if (rc != VFS_OK) return rc;
-    if (vfs_rel_is_root(rel_path)) return VFS_ERR_ISDIR;
+    if (vfs_entry(fs_ctx, rel_path)) return VFS_ERR_ISDIR;
     return ops->write_file(fs_ctx, rel_path, data, size);
 }
 
@@ -916,7 +984,7 @@ static int vfs_rm_impl(const char *path, int follow)
     if (!ops || !ops->unlink) return VFS_ERR_NOMOUNT;
     rc = vfs_resource_prepare(ops, fs_ctx);
     if (rc != VFS_OK) return rc;
-    if (vfs_rel_is_root(rel_path)) return VFS_ERR_ISDIR;
+    if (vfs_entry(fs_ctx, rel_path)) return VFS_ERR_ISDIR;
 
     rc = vfs_target_ino(ops, fs_ctx, rel_path, &has_ino, &ino);
     if (rc != VFS_OK) return rc;
@@ -975,7 +1043,7 @@ int vfs_rename(const char *oldpath, const char *newpath)
 
     if (!old_ops->rename) return VFS_ERR_INVAL;
     /* マウント点そのものは付け替えられないし、付け替え先にもならない */
-    if (vfs_rel_is_root(old_rel) || vfs_rel_is_root(new_rel)) return VFS_ERR_INVAL;
+    if (vfs_entry(old_ctx, old_rel) || vfs_entry(new_ctx, new_rel)) return VFS_ERR_INVAL;
 
     /* ユーザー決裁 ① (ラリー 3、A-R3-1): 開いている SQLite DB とその
      * ジャーナル、およびそれらの祖先ディレクトリは付け替えさせない。SQLite は
@@ -1022,7 +1090,7 @@ int vfs_mkdir(const char *path)
      * (票 TASK_EXT2_EMPTY_NAME: pkg 展開の ensure_parent_dirs が呼ぶ
      * mkdir("/hd0") が cdinst の NHD のルートに inode 23 を作った)。
      * mkdir -p 型の呼び手 (pkg.c / tar.c) は EXIST を「在る」と読む。 */
-    if (vfs_rel_is_root(rel_path)) return VFS_ERR_EXIST;   /* mkdir */
+    if (vfs_entry(fs_ctx, rel_path)) return VFS_ERR_EXIST;   /* mkdir */
     return ops->mkdir(fs_ctx, rel_path);
 }
 
@@ -1040,7 +1108,7 @@ int vfs_rmdir(const char *path)
     if (!ops || !ops->rmdir) return VFS_ERR_NOMOUNT;
     rc = vfs_resource_prepare(ops, fs_ctx);
     if (rc != VFS_OK) return rc;
-    if (vfs_rel_is_root(rel_path)) return VFS_ERR_INVAL;   /* マウント中のルート */
+    if (vfs_entry(fs_ctx, rel_path)) return VFS_ERR_INVAL;   /* マウント中のルート */
     /* inode を持たない FS (FAT / HostDrv) の pinned FD はパスで動く。FS の
      * rmdir がファイルを消す実装 (FatFs の f_unlink) だと使用中の実体を
      * 失うので、名前か祖先が pinned の FD に当たれば断る (二重の防御、

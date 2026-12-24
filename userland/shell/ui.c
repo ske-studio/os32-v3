@@ -615,6 +615,8 @@ void shell_run(const char *startup_notice) {
     g_api->kprintf(ATTR_CYAN, "%s", " OS32 External Shell Started\n");
     g_api->kprintf(ATTR_CYAN, "%s", "================================\n");
 
+    shell_usr_notice();
+
     /* === スタートアップスクリプト === */
     /* 1. /etc/profile — システム全体の初期化 (旧autoexec.binの後継) */
     {

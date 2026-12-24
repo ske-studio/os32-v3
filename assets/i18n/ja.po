@@ -281,6 +281,34 @@ msgid "mount_failed"
 msgstr "mount: マウントできません (エラー %d)\n"
 
 msgctxt "app:sh"
+msgid "usr_off"
+msgstr "usr 区画 %s は停止中です (mount --usr on)\n"
+
+msgctxt "app:sh"
+msgid "usr_missing"
+msgstr "usr 区画 %1$s が付いていません。/usr /db /home /data /test は使えません。\n  確認: fdisk -l / fsck %2$s / mount --usr on\n"
+
+msgctxt "app:sh"
+msgid "usr_hidden"
+msgstr "注意: %1$s (%2$s 上) は隠れます\n"
+
+msgctxt "app:sh"
+msgid "usr_busy"
+msgstr "mount --usr off の後に再起動し、mount --usr none を実行してください\n"
+
+msgctxt "app:sh"
+msgid "usr_reboot"
+msgstr "再起動後に有効になります\n"
+
+msgctxt "app:sh"
+msgid "usr_config"
+msgstr "mount: USRDEV と /etc/system.cfg を確認してください\n"
+
+msgctxt "app:sh"
+msgid "usr_restore"
+msgstr "mount: 設定を復元できませんでした (USRDEV=%1$s USRSKIP=%2$s) - mount --usr\n"
+
+msgctxt "app:sh"
 msgid "umount_missing"
 msgstr "umount: %s はマウントされていません\n"
 
