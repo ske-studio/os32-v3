@@ -2,7 +2,7 @@
 
 > 上位: [実機の票の索引](PLAN.md)
 
-> 状態: **実装中 (2026-11-07)** — 層 1〜5 は main。実機 Ra266 (main 44ae21bc) で hello_gfx が 640×480・INDEX8 で映り、終了も leftover=0。層 5 の診断 (scale の trial 5・save の拒否・boot_target・RAM の CRC) は合格。DDC は enter の detect でもモード設定の後でも -405 — 出力が PC-98 本体のアナログ入力を経てモニターへ出る配線 ([RA266](../../decisions/realhw/RA266.md) §1-1) で DDC の線が届かない見込みで、別のモニターを直接つなぐ回 (ユーザー予定 2026-11-08) で確かめる。次は層 2・層 4 の実機受入 ([DEFERRED_TESTS](../DEFERRED_TESTS.md) の GF-L2-Ra266・GF-L4-Ra266-*)。設計と段の状態は §4、機能の比較は [GF_FEATURE_COMPARE](../../decisions/realhw/GF_FEATURE_COMPARE.md)。
+> 状態: **実装中 (2026-11-07)** — 層 1〜5 は main。実機 Ra266 (main 44ae21bc) で hello_gfx が 640×480・INDEX8 で映り、終了も leftover=0。層 5 の診断 (scale の trial 5・save の拒否・boot_target・RAM の CRC) は合格。DDC は enter の detect でもモード設定の後でも -405 — 出力が PC-98 本体のアナログ入力を経てモニターへ出る配線 ([RA266](../../decisions/realhw/RA266.md) §1-1) で DDC の線が届かない見込みで、別のモニターを直接つなぐ回 (ユーザー予定 2026-11-08) で確かめる。層 4・層 5 の実機受入は合格 (§4 の表、[TASK_GEFORCE6200](TASK_GEFORCE6200.md))。残りは層 1〜3 の実機受入の記録の照合 (合格の記録をこの票からは辿れない)。設計と段の状態は §4、機能の比較は [GF_FEATURE_COMPARE](../../decisions/realhw/GF_FEATURE_COMPARE.md)。
 
 ## 0. ユーザーの決定 (2026-11-02、原文)
 

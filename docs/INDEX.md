@@ -84,6 +84,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | PowerMac の GUI 共有ライブラリ | [PPC_GUI_SHLIB_DESIGN.md](decisions/ppc/PPC_GUI_SHLIB_DESIGN.md) | 生成、読み込み、GUI の起動と配布の段取り |
 | PowerMac の SQLite 部品化 | [PPC_SQLITE_MODULE_DESIGN.md](decisions/ppc/PPC_SQLITE_MODULE_DESIGN.md) | ビルド、起動と像ごとの収録方針 |
 | PowerPC と PowerMac のハードウェア・規約の事実 | [ppc/README.md](ppc/README.md) | 設計の採用判断は decisions/ppc/、作業の状態は tasks/ppc/ |
+| PC/AT のハードウェアの事実と、PC-98・PowerMac との違いで要る実装 (資料だけ、未着手) | [pcat/README.md](pcat/README.md) | 章は起動・割り込み・画面など 16 本。計画の行は V3_PLAN の PCAT-1 |
 | PowerPC 移植の計画 (案 D、アーキテクチャ分離の 33 件の順と受入) | [tasks/ppc/TASK_PPC_SEP.md](tasks/ppc/TASK_PPC_SEP.md) | 足し方の正典は [../arch/README.md](../arch/README.md) |
 | PowerPC 移植 (PowerMac G4、QEMU mac99) の残っている票 | [x86 に寄せる](tasks/ppc/TASK_PPC_ALIGN_X86.md)、[FPU と newlib](tasks/ppc/TASK_PPC_FP_NEWLIB.md)、[G4 実機](tasks/ppc/TASK_PPC_REALHW.md)、[起動ロゴ](tasks/ppc/TASK_PPC_SPLASH.md) | 今の作りは次の行 |
 | PowerPC・PowerMac の今の作り | [arch/ppc](design/arch/ppc/README.md)・[platform/powermac](design/platform/powermac/README.md) | 変換・例外・FP、起動の順・窓・LAN・画面・入力 |

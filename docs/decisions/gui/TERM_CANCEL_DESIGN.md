@@ -1,6 +1,6 @@
 # GUI の端末: コピーの間も画面を動かし、Ctrl+C・ESC でコマンドだけを止める (確定)
 
-> 状態: **現行 (2026-12-24)** — 段 1 は実装済み、受入待ち。段 2 (cmp・tar・hsync の譲り) は未着手。段の状態は票 TASK_INPUT_HAL §3 が持つ。
+> 状態: **現行 (2026-12-24)** — 段 1 は main 93e9b23fd、NP21/W で合格 (req442)。残りは PowerMac の GUI と Ra266。段 2 (cmp・tar・hsync の譲り) は未着手。段の状態は票 TASK_INPUT_HAL §3 が持つ。
 > 出所: fable が起草し、Opus と sol がレビューした。U-1 はユーザーが (a) と決めた (DECISIONS U128)。
 
 ## 1. 実物の確認

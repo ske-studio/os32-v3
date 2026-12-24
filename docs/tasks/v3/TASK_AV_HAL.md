@@ -1,6 +1,6 @@
 # サウンド・入力の HAL (DirectSound・XInput 相当の土台)
 
-> 状態: **実装中 (2026-12-13)** — A0・AV0・R0a/b/c・F1 と IS は main。合成時計は KAPI v95、ソフト OPNA の装置化の段1〜4と snd2_chip_run は KAPI v97 として main。ソフト OPNA は lead 7、合成・出力は 22.05 kHz (U53)。段5の PowerMac PCM は別票。欠音 (SND-SOFT-GAP) は追加の採取を打ち切って閉じた (94249a41c)。IRQ は S2/S3 が実装済みで、86 と 118 の同時オンは NP21/W の受入、内蔵 PCM の製品 S4・IF=0・IRQ0 は Ra266 の受入が残る (持越し台帳)。パッドの [P0 の設計](../../decisions/sound/PADMAP_P0_DESIGN.md) は確定。N5・P0〜P5 の実装は未着手。IS の NP21/W 測定条件は §0 の決定を参照。
+> 状態: **実装中 (2026-12-13)** — A0・AV0・R0a/b/c・F1 と IS は main。合成時計は KAPI v95、ソフト OPNA の装置化の段1〜4と snd2_chip_run は KAPI v97 として main。ソフト OPNA は lead 7、合成・出力は 22.05 kHz (U53)。段5の PowerMac PCM は別票。欠音 (SND-SOFT-GAP) は追加の採取を打ち切って閉じた (94249a41c)。IRQ は S2/S3 が実装済みで、86 と 118 の同時オンは NP21/W の受入、内蔵 PCM の製品 S4・IF=0・IRQ0 は Ra266 の受入が残る (持越し台帳)。パッドの [P0 の設計](../../decisions/sound/PADMAP_P0_DESIGN.md) は確定。P0〜P2 (P2e まで) と一般の HID (hidpad.mod、P4・P5 に当たる) は main、P3 (Xbox 360) は未着手。IS の NP21/W 測定条件は §0 の決定を参照。
 
 ## 0. ユーザー決定 (原文)
 - IS 受入 (2026-11-25):「実機で測ってから決める (推奨)」。選択肢の説明「実機で 0 なら NP21/W の DMA の粗さによるものとして、NP21/W の受入は lead を 1 増やす等で扱う」。

@@ -74,10 +74,10 @@ C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FA
 | 順 | 段 | 揃える物 | 大きさ | 先に要る物 |
 |---|---|---|---|---|
 | 進行中 | U104・U106・音 | 装置の部品 ([gem.mod は G1](../../decisions/ppc/PPC_GEM_MODULE_DESIGN.md)・[atapi.mod は P1 済み](../../decisions/usb/USB_PARTS_DESIGN.md)・USB 4 本は P2、一般の HID パッドは [H7](../../decisions/usb/USB_HID2_DESIGN.md) 済み)、sqlite.mod、PCM と mucom | — | — |
-| 1 | N1 | /bin の命令 24 本、許諾の文書、settings・filetypes の初期値 | 中 | — |
+| 1 | N1 | 済み (bdf4c0375、QEMU で合格 req423)。/bin の命令 24 本、許諾の文書、settings・filetypes の初期値 | 中 | — |
 | 1b | N1b | 済み。/bin/sh.bin の内蔵命令と環境変数の既定値を PC-98 と共通化 | 小 | N1 |
 | 2 | N3 | boot.log、`sfs lan off`・`peer` が効く事、シェルの載せ替えの画面消去と失敗の表示 | 小〜中 | — |
-| 3 | N5 | 起動ロゴを最長 8 秒見せ、キーで飛ばす (ユーザー 2026-12-23「PC-98 と同じ」) | 小 | — |
+| 3 | N5 | 済み (bdf4c0375、QEMU で合格 req423)。起動ロゴを最長 8 秒見せ、キーで飛ばす (ユーザー 2026-12-23「PC-98 と同じ」) | 小 | — |
 | 4 | [N2](../../decisions/APP_AND_PACKAGE_UNIFY_DESIGN.md) | C0 荷物の自動分割済み。A3 命令表と両機種の規則済み。A2 出力先 → B1 配布一覧 → B2 root 一覧 → C1 荷物の共通化 (Normal・Full、/usr/bin) → C3 救済 root → C2 導入命令の heap | 中 | N1、nic-split の S4 |
 | 5 | G1・G2 | GUI の起動 (`GUI=1`)、gshell・filer・edit_gui・about・端末・フォント。libos32gui は shlib (ユーザー 2026-12-23「PC-98 と同じ共有」) | 大 | N3・N2 |
 | 6 | N4 | hsync での更新 | 中〜大 | N2、装置の部品 |

@@ -103,7 +103,7 @@
 - 持越しは [DEFERRED_TESTS](../DEFERRED_TESTS.md) の gfx2 の行を今の設計に書き換えた。GFX2-K1C-P3 は K1a-統合が引き受ける。
 - ゲストの観測（詳細1 §5 の手順 1〜3）はプログラム gfx2draw で回す。仕様は詳細1 §5 の「ゲストの観測プログラム」、段は詳細1 §4 の K1a-ゲスト（2026-12-08。実装者は NP21/W を操作せず、走行は取り込みの後に PM が pc98emu に頼む）。
 
-波 0、各詳細の host fixture・変異、K0a・K0b、L0、詳細4〜6 の本体と M2 は main に入っている。次は L1 → L2。未実装の D7a・D7b は R1-1 の前に入れる。
+波 0、各詳細の host fixture・変異、K0a・K0b、L0、詳細4〜6 の本体と M2 は main に入っている。L1・L2 も main に入った。未実装の D7a・D7b は R1-1 の前に入れる。
 
 2026-12-16 に GFX2-D4-PROXY-TO-PRODUCT を閉鎖。[詳細4](../../decisions/gui/GFX_LIB2_D4_DESIGN.md) §5 のとおり、gfx2_video_order は製品の video_plan・video_snapshot（be23d5bf3・094a740df）、gfx2_upload_copy は製品の video_ext・video_upload（61e179624）に結線した。転送経路と画素は gfx2_video_upload（4c35601d8）が検査する。
 

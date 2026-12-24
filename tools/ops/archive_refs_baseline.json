@@ -57,7 +57,6 @@
  "tools/kstr_bench_report.py": 1,
  "tools/mk_settings_db.py": 1,
  "tools/np21w_ini.py": 1,
- "tools/ops/check_docs_links.py": 31,
  "tools/pc98pt.py": 1,
  "tools/rshell_serial.py": 1,
  "userland/cmds/stat.c": 1,

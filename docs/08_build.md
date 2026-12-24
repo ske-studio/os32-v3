@@ -976,20 +976,9 @@ tools/audit_cast_align.sh all
 旧5本 (正規表現版) は比較のあと撤去した (ユーザー決定 2026-10-01、git の履歴 `8612b06` 以前とリポジトリ外のバックアップに残る)。
 重複していた `create_fat12_d88.py` は撤去。FD生成は `tools/mkfat12.py` を使う。
 
-#### `tools/ops/check_docs_links.py`
-文書移動後の手動リンク検査。`lychee` (Rust 製のリンク検査器) を
-`--offline --include-fragments` で呼ぶ薄い包みで、**相対パスの実在**と**見出しアンカーの実在**の
-両方を見る。日本語の見出し (`08_build.md#配備3経路`) も GitHub と同じ規則で判定できる。
-対象は `docs/**/*.md` (gitignore されたミラーの `docs/hw/` だけ除く) と `CLAUDE.md` /
-`README.md` / `arch/README.md` / `platform/README.md`。
-**`docs/archive/` は除外しない** — 完了した票を archive へ移したあとも相対パスが生きていることを
-見るのが目的の 1 つで、移動で 1 段ずれるのはいちばん起きやすい壊し方だから。外部 URL は
-見ない (`--offline`)。900 リンクで 0.03 秒。`lychee` が無い環境では `SKIP` と出して終了コード 0
-(`cargo install lychee` で `~/.cargo/bin` に入り、包みが PATH に無くても探す)。
-
 #### 索引からの到達
 
-`python3 -B -m tests.infra.ci run --check docs_navigation` で現行の文書を確かめる。
+`python3 -B -m tests.infra.ci run --check docs_navigation` で現行の文書を確かめる。相対パスと見出しの実在は `docs_links` が見る。
 
 #### `tools/move_docs.py`
 

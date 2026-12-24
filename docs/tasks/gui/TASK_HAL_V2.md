@@ -41,12 +41,12 @@
 | 段 | 状態 |
 |---|---|
 | A0 (宣言だけ) | main (e00f3ce2、NP21/W 40/40) |
-| I1 の材料 C1・C3〜C7・C15〜C18・M1〜M3・X1・G5・G9 | 実装・host 試験済み (wt/halv2-i1) |
-| I2 の材料 C2・C8〜C10・C14・S1〜S11・G1・G4・G7・G8・U1 (G3・G6 は廃止、色鍵と α は sw) | 実装中 |
-| I3 の材料 C11〜C13・G2・P1・T1・Y1〜Y4・D1 | 未着手 (G2・D1 は設計の往復が先) |
+| I1 の材料 C1・C3〜C7・C15〜C18・M1〜M3・X1・G5・G9 | main (f3a2f5792) |
+| I2 の材料 C2・C8〜C10・C14・S1〜S11・G1・G4・G7・G8・U1 (G3・G6 は廃止、色鍵と α は sw) | main (e9af44d7e) |
+| I3 の材料 C11〜C13・G2・P1・T1・Y1〜Y4・D1 | main (acb507ab5) |
 | K1 (CONSOLE_DUAL の gf_outputs の差し替え) | CONSOLE_DUAL の D2 に吸収 (2026-11-12、gf_outputs は作らない、CONSOLE_DUAL_DESIGN の末尾の追記) |
-| I1 (面の道) | 結線済み・NP21/W の一括受入は合。ゲスト試験 gfx2_i1 が FAIL で調べ中 |
-| I2 (描画の道)・I3 (表示の道) | 未着手 |
+| I1 (面の道) | main (f3a2f5792)。NP21/W の一括受入は合。ゲスト試験 gfx2_i1 の FAIL の決着の記録は未照合 |
+| I2 (描画の道)・I3 (表示の道) | main (e9af44d7e・acb507ab5) |
 | CONSOLE_DUAL (決定 C) | 確定設計あり ([CONSOLE_DUAL_DESIGN](../../decisions/gui/CONSOLE_DUAL_DESIGN.md)、段は TASK_CONSOLE_DUAL) |
 
 注意: TASK_PPC_SEP の予定の段 3 番 (sys/hal/gfx/gfx_core.c の `g_backend == &gfx_backend_geforce/trident` の分岐を provider へ移す) と 1 番 (sys/platform/pc98/video/gfx_vram.c)、TASK_GFX_ACCEL_HAL の S1 (sys/platform/pc98/video/gfx_vram.c) は、C1・C14 と同じ所に触る。これらと C1・C14 を同時に走らせない。

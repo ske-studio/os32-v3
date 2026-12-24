@@ -4,6 +4,10 @@
 #include "sys/net/rx_work.h"
 #include "io.h"
 #include "fail.h"
+#include "app_ids.h"
+#include "exec_caller_contract.h"
+#include "user_read_contract.h"
+#include "kapi_host.h"
 
 unsigned model_if = 1;
 static u32 now, sent, mailbox;
@@ -94,6 +98,59 @@ static void fresh_session(void)
     link_epoch = EPOCH;
     link_hs_due = 0;
     kmemcpy(link_peer_mac, peer, ETH_ALEN);
+}
+
+static int current_owner;
+static int from_user;
+volatile int ring3_wm_depth;
+
+int res_owner_get(void) { return current_owner; }
+int ring3_call_from_user(void) { return from_user; }
+int ring3_user_range_ok(u32 p, u32 len) { return 1; }
+
+/* WM の要求はアプリ切替・終了をまたぐ。直呼びはアプリごとに回収する。 */
+static void host_owner_calls(void)
+{
+    char byte;
+    fresh_session();
+    current_owner = APP_ID_MIN;
+    ring3_wm_depth = 1;
+    int h = kapi_host_open("ECHO 1", 6);
+    CHECK(h >= 0);
+
+    ring3_wm_depth = 0;
+    current_owner = APP_ID_MIN + 1;
+    from_user = 1;
+    CHECK(kapi_host_close(h) == OS32_ERR_INVAL);
+    from_user = 0;
+    ring3_wm_depth = 1;
+    CHECK(kapi_host_status(h, 0, 0) == OS32_ERR_AGAIN);
+    CHECK(kapi_host_write(h, "x", 1) == OS32_ERR_AGAIN);
+    CHECK(kapi_host_read(h, &byte, 1) == OS32_ERR_AGAIN);
+    CHECK(kapi_host_close(h) == 0);
+    CHECK(last_op == LINK_OP_RELEASE);
+
+    current_owner = APP_ID_MIN;
+    h = kapi_host_open("READ", 4);
+    CHECK(h >= 0);
+    host_owner_exit(current_owner);
+    ring3_wm_depth = 0;
+    current_owner = APP_ID_SHELL;
+    CHECK(kapi_host_close(h) == 0);
+
+    from_user = 1;
+    current_owner = APP_ID_MIN;
+    h = kapi_host_open("READ", 4);
+    CHECK(h >= 0);
+    current_owner = APP_ID_MIN + 1;
+    CHECK(kapi_host_close(h) == OS32_ERR_INVAL);
+    current_owner = APP_ID_MIN;
+    CHECK(kapi_host_close(h) == 0);
+    from_user = 0;
+    h = kapi_host_open("READ", 4);
+    CHECK(h >= 0);
+    host_owner_exit(current_owner);
+    CHECK(kapi_host_close(h) == OS32_ERR_INVAL);
 }
 
 static int expiry(enum delivery delivery, int relack)
@@ -376,5 +433,7 @@ int main(void)
     foreground();
     foreground();
     if ((rc = slow_host())) return rc;
-    return dead_host();
+    if ((rc = dead_host())) return rc;
+    host_owner_calls();
+    return 0;
 }

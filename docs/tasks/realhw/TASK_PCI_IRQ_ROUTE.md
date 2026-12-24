@@ -1,6 +1,6 @@
 # PCI の IRQ を機器の種類で振り直す (共通の層と PC-98・PowerMac G4 の backend)
 
-> 状態: **設計中 (2026-11-09)** — 設計は確定、実装を待つ ([PCI_IRQ_ROUTE_DESIGN](../../decisions/realhw/PCI_IRQ_ROUTE_DESIGN.md))。前提の GeForce の位置の直し (設計書 `docs/design/kdebug/recover_gf_locate.md`) は受入完了 (2026-11-10)。
+> 状態: **計画 (2026-12-25、PC-98 では作らない)** — 小さい形で設計したが、今の Ra266 と §2 の 5 つの構成のどれでも BIOS が線を分けていて、書き換える物が無い (DECISIONS U133)。割り振りの考え方は PC/AT の資料集 [04 章](../../pcat/04-pci-irq.md) へ移した。線が重なる構成が出た時に見直す。2026-11-09 の大きい設計は [PCI_IRQ_ROUTE_DESIGN](../../decisions/realhw/PCI_IRQ_ROUTE_DESIGN.md)。
 
 ## 0. ユーザー決定 (原文)
 - 2026-11-09 (実機ノート経由):「デバイスの種類で IRQ を振り直す実装があったほうが良い」

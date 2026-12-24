@@ -1,6 +1,6 @@
 # 入力の HAL の段 E (実行中の仕事の中断) — E-x / E-p の細目
 
-> 状態: **設計中 (2026-11-29)** — 設計は確定 (起草 astra r1・r2、レビュー claude-opus-5-5 2 回、r2 で「確定してよい」、PM が P3 を反映)。実装を待つ。親の設計は [INPUT_HAL_DESIGN](INPUT_HAL_DESIGN.md) §10.4 の E-x / E-p の行、キーの割り当ては [INPUT_BIND_DESIGN](INPUT_BIND_DESIGN.md) §3 の F3 (ユーザー決定 2026-11-29) と「中断の前の先打ち」(同)。
+> 状態: **現行 (2026-12-24)** — E-x1〜3 と E-p は main (票 TASK_INPUT_HAL)。 設計は確定 (起草 astra r1・r2、レビュー claude-opus-5-5 2 回、r2 で「確定してよい」、PM が P3 を反映)。親の設計は [INPUT_HAL_DESIGN](INPUT_HAL_DESIGN.md) §10.4 の E-x / E-p の行、キーの割り当ては [INPUT_BIND_DESIGN](INPUT_BIND_DESIGN.md) §3 の F3 (ユーザー決定 2026-11-29) と「中断の前の先打ち」(同)。
 
 実装の依頼では「長い無出力ループ」の対象の組込 (例: copy・hw run の poll) を列挙する (レビューの補足)。
 

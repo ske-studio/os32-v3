@@ -1,7 +1,7 @@
 # インストール CD の配置とファイル名を両機種で揃える (PC-98・PowerMac)
 
 > 出所: ~/os32-tmp/run/cd-unify/DESIGN.final.md (astra 起草、PowerPC の sol 2 往復で確定、2026-12-01)。
-> 状態: **現行 (2026-12-01)** — 本線 sol 3 回で確定、段 A (59c8498cf)・段 B (a30e320a0) は main。残りは持越し台帳の RA266-CD-UNIFY-INSTALL。
+> 状態: **受入待ち (2026-12-24)** — 段 A・B・D・E は main と受入済み (PC-98 は req152)。残りは段 C (統一盤から PowerMac を起動する検査、V3_PLAN の PPC-CD-UNIFY-BOOT) と、持越し台帳の RA266-CD-UNIFY-INSTALL。
 
 ## 本線 sol 1 回目→ の変更
 

@@ -1,6 +1,6 @@
 # TASK_INPUT_HAL — 入力の HAL と USB HID の共通化
 
-> 状態: **受入待ち (2026-12-18)** — 本票の実装の段は全部 main (W[1]〜W[4]・S3x、M5〜M7・S4・S4i、7b・A0y・7c・7d、A0z (KAPI v92)、G の初段、U2-x0/p0 と U2 第1/2段、6b、E-x1〜3、A、E-p 26bcd3cab、L 2461355de・2c0659a34、UART 404783b99)。PowerMac の USB は共通 in2 に接続済みで独占も公開済み。残りは G/R の受入の照合、PC-98 の S4 取消と G4 の実機の確認 (受入記録へ追記)、端末の Ctrl+C の受入 (§3)。後続のパッドは P2e (in2_test、958f6a353・b30101ea7) まで main で、P3〜P5 は本票の受入と別に続ける。詳細は [INPUT_HAL_DESIGN](../../decisions/INPUT_HAL_DESIGN.md)。
+> 状態: **受入待ち (2026-12-18)** — 本票の実装の段は全部 main (W[1]〜W[4]・S3x、M5〜M7・S4・S4i、7b・A0y・7c・7d、A0z (KAPI v92)、G の初段、U2-x0/p0 と U2 第1/2段、6b、E-x1〜3、A、E-p 26bcd3cab、L 2461355de・2c0659a34、UART 404783b99)。PowerMac の USB は共通 in2 に接続済みで独占も公開済み。残りは G/R の受入の照合、PC-98 の S4 取消と G4 の実機の確認 (受入記録へ追記)、端末の Ctrl+C の PowerMac と Ra266 (§3)。後続のパッドは P2e (in2_test、958f6a353・b30101ea7) と一般の HID (P4・P5 に当たる hidpad.mod、250cc5d2f) まで main で、P3 (Xbox 360) は本票の受入と別に続ける。詳細は [INPUT_HAL_DESIGN](../../decisions/INPUT_HAL_DESIGN.md)。
 > 関係: 票 TASK_AV_HAL (入力の in2・XInput)、票 TASK_ARCH_CTX (実行文脈)、PowerPC の P3 (LAN の SH) はこの票の 1p・1a・1b・4c を前提にする。
 
 ## 0. ユーザー決定 (2026-11-14〜15)
@@ -43,4 +43,4 @@
 | ID | 残り | いつ・条件 |
 |---|---|---|
 | INPUT-KM-DEAD | 完了。JIS の 2 配列では dead key を合成せず、登録時の拒否を input_work_hid で確認する ([INPUT_KEYMAP_DESIGN](../../decisions/INPUT_KEYMAP_DESIGN.md) H0b) | 合成が必要な配列の追加時にその票で扱う ([GUI_SCROLL_DESIGN](../../decisions/gui/GUI_SCROLL_DESIGN.md) §2-1、D1) |
-| GUI-TERM-CTRL | 受入待ち。端末の Ctrl+C・ESC は、接続中の sh を残して実行中のコマンドか打ちかけの行だけを取消、プロンプトでは Ctrl+C で行消去 | 両機種で ROLL DOWN との区別、協調切替と CTRL+STOP の違いを含めて確認する ([GUI_SCROLL_DESIGN](../../decisions/gui/GUI_SCROLL_DESIGN.md) §2-2・§5 (g)、T1)。sh の中の取消と cp の間の譲りは [TERM_CANCEL_DESIGN](../../decisions/gui/TERM_CANCEL_DESIGN.md) §8。cmp・tar・hsync の譲り (段 2) は未着手 |
+| GUI-TERM-CTRL | main 93e9b23fd (U128)。NP21/W は合格 (req442、2026-12-25)、残りは PowerMac の GUI と Ra266。端末の Ctrl+C・ESC は、接続中の sh を残して実行中のコマンドか打ちかけの行だけを取消、プロンプトでは Ctrl+C で行消去 | 残りの機械で ROLL DOWN との区別、協調切替と CTRL+STOP の違いを含めて確認する ([GUI_SCROLL_DESIGN](../../decisions/gui/GUI_SCROLL_DESIGN.md) §2-2・§5 (g)、T1)。sh の中の取消と cp の間の譲りは [TERM_CANCEL_DESIGN](../../decisions/gui/TERM_CANCEL_DESIGN.md) §8。cmp・tar・hsync の譲り (段 2) は未着手 |
