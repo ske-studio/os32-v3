@@ -49,8 +49,8 @@ def cd_images():
                         "-o", directory.with_suffix(".iso"), directory], check=True)
 
 
-def boot_cd(image, first, last, failure):
-    args = ["qemu-system-ppc", "-M", "mac99,via=pmu", "-cpu", "7400", "-m", "128M",
+def boot_cd(image, first, last, failure, memory="128M"):
+    args = ["qemu-system-ppc", "-M", "mac99,via=pmu", "-cpu", "7400", "-m", memory,
             "-nographic", "-monitor", "none", "-serial", "stdio", "-nic", "none",
             "-cdrom", image, "-boot", "d", "-prom-env", r"boot-device=cd:,\LOADER.ELF"]
     with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

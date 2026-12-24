@@ -76,6 +76,7 @@ void kfree(void *p)
 
 }
 u32 pgalloc_arena_end(void) { return ~0u; }
+u32 pgalloc_limit_pfn(void) { return ~0u; }
 static u8 store[8][160*PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 static unsigned used[8], refuse_pages;
 int pgalloc_alloc_n_owner(u32 who, int n, u32 first, u32 end, u32 flags, u32 *pfn)

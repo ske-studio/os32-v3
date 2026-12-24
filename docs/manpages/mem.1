@@ -17,7 +17,9 @@
 `Memory Info:` の下に次の行を表示する。
 
 - `Physical` — RAM 上端アドレスから求めた容量 (KB/MB)。15–16MB のシステム空間を含む。
+  PowerMac では、使う RAM の末尾の番地まで (その後ろのファームウェアの分は含まない)。
 - `RAM` — 起動時に登録した利用可能 RAM の合計 (KB/MB)。15–16MB のシステム空間を除く。
+  PowerMac では、ファームウェアとページ表の分も除く。
 - `Paging` — ページング有効 (`ENABLED`) / 無効 (`DISABLED`)。
 - `Heap Tot / Used / Free` — カーネルヒープの合計 / 使用中 / 空き (B)。
 - `実測: phys pages total / free; resident heap total / used` — 物理ページの総数 / 空き数と、常駐 exec_heap の総量 / 使用量 (B)。アプリのヒープ使用量とは別。

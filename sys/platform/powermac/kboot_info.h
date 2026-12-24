@@ -7,6 +7,7 @@
 #include "ppc_pmap.h"
 #include "ppc_trap.h"   /* PM_DEC_HZ */
 /* Native platform-owned snapshot. Raw properties below retain BE encoding. */
+#define PM_HIGH_HOLES 16
 #define PM_KBOOT_PROP_BYTES 512
 #define PM_KBOOT_ANCESTORS 8
 #define PM_KBOOT_TREE_LIMIT 1024
@@ -49,6 +50,8 @@ void pm_via_capture(int root, struct pm_via_boot *out);
 struct pm_kboot_info {
     struct pm_regions ram, available;
     u32 admitted_end, image_first, image_end, hpt_pa, hpt_bytes;
+    u32 high_end, hole_count;
+    struct pm_region hole[PM_HIGH_HOLES];
     u32 tb_hz, escc_pa, mpic_pa, mpic_bytes;
     u32 root_frame_bytes;
     u32 of_calls_at_detach;

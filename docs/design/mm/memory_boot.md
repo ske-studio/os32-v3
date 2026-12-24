@@ -32,6 +32,7 @@ u32 memory_boot_detect(u32 mem_kb)
 - 高位 RAM (`MEM_HIGH_RAM_BASE` = 16MB より上) の量は `memory_boot_detect` が確かめた量 (`boot_high_end`) だけ。ローダの申告 `mem_kb` はヒントで、それだけでは 1 ページも高位 RAM に上げない (`mem_kb = 0xFFFFFFFF` でも昇格しない)。`physmem_add_trusted` を呼ぶ製品のソースは `sys/kern/mm/memory_boot.c` の 1 か所 (`PHYSMEM_SOURCE_MACHINE`) だけ。
 - 登録の上限は `MEM_PHYS_RAM_CEILING` (2GB) だけで、それ以外に RAM の量を切り詰める定数を置かない。引くのは名前の付いた予約だけ:
   - `[MEM_SYSTEM_SPACE_BASE, MEM_SYSTEM_SPACE_END)` (15〜16MB のシステム空間) → RESERVED。RAM として 1 ページも配らない。
+  - 機種が `platform_memory_high_hole` で挙げる高位の穴 (PowerMac の HPT と Open Firmware が握った所) → RESERVED。上限で切った端が穴の中なら、手前の RAM の末尾まで戻す。登録した末尾は `boot_high_used` に残し、表・合計・勘定はこれから計算する。
   - `[MEM_PHYS_RAM_CEILING, 4GB)` → MMIO (デバイス窓の帯 `MEM_DEVICE_APERTURE_*` と最上位の ROM・PCI の帯 `[MEM_PHYS_MMIO_TOP, 4GB)` を含む)。
 - 表 (L1 の bitmap・owner・pin・恒等 PT と窓の PT の workspace) の大きさは検出量から出す (`memory_boot_table_pages`)。置ける場所は `[MEM_PHYS_WORKSPACE_FLOOR, 低位のアリーナの上端)` の低位 RAM だけで、`memory_boot_high_fit` は入る量まで PDE 1 枚 (`PTE_COUNT` ページ) 刻みで丸める:
   - 32MB・128MB 相当は丸めずに通す。
@@ -39,7 +40,7 @@ u32 memory_boot_detect(u32 mem_kb)
   - 置き場が無い構成は 0 を返し、高位 RAM を登録しない (量をでっち上げない)。
 - 高位 RAM があっても低位の連続アリーナ (`physmem_legacy_end`、exec のレイアウト) は変わらない。`sys_usable_mem_end()` は workspace の下端のまま。workspace と metadata は `[MEM_PHYS_WORKSPACE_FLOOR, MEM_SYSTEM_SPACE_BASE)` の内側。ブート窓より上の恒等 PT は全部 workspace から取る。
 - 検出量の最終ページまで確保・解放できる (`pgalloc_limit_pfn()` は検出量ちょうど、2GB を超える申告では丸めた量)。
-- `memory_boot_ram_kb()` は登録した span の合計 (低位 + 高位)。上端 `sys_mem_kb` とは別で、高位 RAM のある構成では差が 15〜16MB の穴の 1MB になる。8MB 構成では一致する。
+- `memory_boot_ram_kb()` は登録した span の合計 (低位 + 高位)。上端 `sys_mem_kb` とは別で、高位 RAM のある構成では差が 15〜16MB の穴の 1MB (PowerMac は高位の穴の分も) になる。8MB 構成では一致する。
 - デバイス窓を張れるかは「RAM の上端」でなく「窓に RAM が登録されているか」(`pgalloc_range_has_ram`、`docs/design/mm/pgalloc.md`) で決める。15MB・32MB 構成では上端が窓より上でも、システム空間は穴なので窓を張れる。
 
 検査: `test_memory_boot.py (旧版 61b2b8039959)` (`memory_boot_host.c`)・`test_physmem.py (旧版 e8cb10046c4d)` (`test_high_ram_has_no_artificial_ceiling`)・`test_pgalloc_range.py (旧版 7c17bcf37682)`。`memory_boot_detect` の実ハードの動き (0594h の読み・書き込みの確認) はホストで確かめられない。

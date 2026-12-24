@@ -46,6 +46,25 @@ static struct physmem boot_memory;
  * MEM_HIGH_RAM_BASE; 0 until then. The loader's mem_kb is a hint and on its
  * own never promotes a single high page — only a verified attestation does. */
 static u32 boot_high_end;
+static u32 boot_high_used, boot_hole_pages;
+
+u32 memory_boot_high_end(void)
+{
+    return boot_high_used;
+}
+
+static u32 memory_boot_high_trim(u32 end)
+{
+    struct platform_memory_span h;
+    u32 before;
+    do {
+        before = end;
+        for (u32 i = 0; platform_memory_high_hole(i, &h) && h.first < end; i++)
+            if (end <= h.end) end = h.first;
+    } while (end != before);
+    return end > platform_memory_geometry.high_first / PAGE_SIZE ? end : 0;
+}
+
 /* 実 RAM の合計 (KB)。memory_boot_init が最後に確定させる。0 = 未初期化。
  * 上端 (sys_mem_kb) との差が「RAM にならない番地」= 15-16MB システム空間。 */
 static u32 boot_ram_kb;
@@ -106,12 +125,18 @@ static u32 memory_boot_high_fit(u32 high_end, u32 top)
  * 0 = モデル不変の失敗 (呼び出し側は fail-stop)。 */
 static int memory_boot_add_high(u32 high_end)
 {
-    return physmem_exclude(&boot_memory, platform_memory_geometry.system_first / PAGE_SIZE,
+    if (!(physmem_exclude(&boot_memory, platform_memory_geometry.system_first / PAGE_SIZE,
                            platform_memory_geometry.system_end / PAGE_SIZE, PHYSMEM_RESERVED) &&
            physmem_exclude(&boot_memory, platform_memory_geometry.ram_ceiling / PAGE_SIZE,
                            PHYSMEM_MAX_PFN, PHYSMEM_MMIO) &&
            physmem_add_trusted(&boot_memory, platform_memory_geometry.high_first / PAGE_SIZE,
-                               high_end, PHYSMEM_SOURCE_MACHINE);
+                               high_end, PHYSMEM_SOURCE_MACHINE))) return 0;
+    struct platform_memory_span h;
+    for (u32 i = 0; platform_memory_high_hole(i, &h) && h.first < high_end; i++) {
+        if (!physmem_exclude(&boot_memory, h.first, h.end, PHYSMEM_RESERVED)) return 0;
+        boot_hole_pages += h.end - h.first;
+    }
+    return 1;
 }
 
 /* 登録した span の合計 (KB)。低位は [0, admitted_kb)、高位は
@@ -123,7 +148,7 @@ static u32 memory_boot_sum_kb(u32 admitted_kb, u32 high_end)
     u32 base;
     base = platform_memory_geometry.high_first / PAGE_SIZE;
     if (high_end <= base) return admitted_kb;
-    return admitted_kb + (high_end - base) * (PAGE_SIZE / KIB);
+    return admitted_kb + (high_end - base - boot_hole_pages) * (PAGE_SIZE / KIB);
 }
 
 u32 memory_boot_ram_kb(void)
@@ -259,7 +284,9 @@ int memory_boot_init(u32 mem_kb)
     if (high_end > platform_memory_geometry.ram_ceiling / PAGE_SIZE)
         high_end = platform_memory_geometry.ram_ceiling / PAGE_SIZE;
     high_end = high_end > platform_memory_geometry.high_first / PAGE_SIZE ?
-               memory_boot_high_fit(high_end, top) : 0;
+               memory_boot_high_trim(memory_boot_high_fit(high_end, top)) : 0;
+    boot_hole_pages = 0;
+    boot_high_used = high_end;
     if (high_end && !memory_boot_add_high(high_end)) return 0;
     boot_ram_kb = memory_boot_sum_kb(admitted_kb, high_end);
     layout.capacity = pgalloc_metadata_bytes(&boot_memory);
@@ -377,7 +404,7 @@ void memory_boot_page_counts(u32 kdebug_first, u32 kdebug_pages,
     in.low_end = in.phys_pages;
     if (in.low_end > platform_memory_geometry.legacy_end / PAGE_SIZE)
         in.low_end = platform_memory_geometry.legacy_end / PAGE_SIZE;
-    in.high_end = platform_memory_geometry.high_first / PAGE_SIZE + in.phys_pages - in.low_end;
+    in.high_end = boot_high_used;
     in.meta_first = boot_meta_first;
     in.meta_end = boot_meta_end;
     for (u32 i = 0; i < LEDGER_MAX_SURFACES; i++)

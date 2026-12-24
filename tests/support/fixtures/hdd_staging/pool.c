@@ -22,6 +22,7 @@ int sys_memory_bootstrap_model(struct physmem *model, const struct pgalloc_layou
     return pgalloc_init_layout(model, layout, verify);
 }
 int sys_memory_stage_online(void) { return pgalloc_stage_online(); }
+int platform_memory_high_hole(u32 i, struct platform_memory_span *out) { (void)i; (void)out; return 0; }
 
 u32 handoff_free_pages(void)
 {

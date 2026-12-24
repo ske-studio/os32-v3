@@ -21,7 +21,9 @@
 - 32bit フラットアドレス空間の設計対象は 4GiB（0x00000000〜0xFFFFFFFF）。
   これは全域が利用可能 RAM、単一アプリの利用可能領域、または実装済み容量を意味しない。
   ROM・MMIO・予約帯・ガード・カーネル領域を区別し、物理 RAM の利用可能範囲を管理する。
-- K6-RAM (2026-09-11) で旧 16 MiB 制限を撤廃した。起動時の静的な恒等写像は 32 MiB までで、それより上は検出量に応じて動的に張る。現在の RAM 登録上端は 2 GiB (`MEM_PHYS_RAM_CEILING`、[memmap.h](../sys/include/memmap.h))。v4 でこの上端を見直す (ROADMAP「他アーキテクチャへの移植」)。
+- K6-RAM (2026-09-11) で旧 16 MiB 制限を撤廃した。PC-98 の起動時の静的な恒等写像は 32 MiB までで、それより上は検出量に応じて動的に張る。現在の RAM 登録上端は 2 GiB (`MEM_PHYS_RAM_CEILING`、[memmap.h](../sys/include/memmap.h))。v4 でこの上端を見直す (ROADMAP「他アーキテクチャへの移植」)。
+- PowerMac は起動時の恒等写像を 16 MiB に保つ。高位は OF の reg と available の共通部分を頁単位で内側へ丸め、HPT を除いて恒等写像する。末尾は両機種とも 2 GiB と低位の管理表に収まる量で制限する。mem の Physical は登録した末尾 (高位なしなら 16 MiB)、RAM は穴と 15–16 MiB を除く登録量。
+- PowerMac で装置に渡す番地は AWACS・OHCI・GEM の低位固定プールだけ。高位に置ける端末ヒープや画面の影・退避・描画の面は CPU だけで読み書きする。詳細は [高位 RAM 設計](decisions/ppc/PPC_HIGH_RAM_DESIGN.md) §3–5。
   大容量対応には RAM 検出、ページ割当、ページ表、exec 配置、デバイス窓、媒体・転送用予約、
   境界演算を一貫して拡張し、検証する。定数だけの拡大で対応済みとは扱わない。
 - 4GiB の exclusive end は u32 に格納できない。上端・長さの計算は広い整数または

@@ -11,6 +11,7 @@ struct platform_memory_geometry {
 /* geometryの実体は下記の固定名ヘッダで定義 */
 u32 platform_memory_probe_high(void); /* 確認済み高位RAMの終端PFN、無し=0 */
 struct platform_memory_span { u32 first, end; };
+int platform_memory_high_hole(u32 i, struct platform_memory_span *out); /* 高位の中で RAM にしない i 番目の区間、無し=0。PC-98 は常に 0 */
 struct platform_memory_attributes {
     struct platform_memory_span native_uc[3];
     struct platform_memory_span bios_rom;

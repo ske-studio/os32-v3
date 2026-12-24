@@ -53,7 +53,7 @@ static int cmd_mem(int argc, char **argv)
     g_api->kprintf(ATTR_WHITE, "  Physical : %u KB (%u MB)\n", pmem_kb, pmem_kb / 1024);
     g_api->kprintf(ATTR_WHITE,
                    legacy ? "  RAM      : %u KB (%u MB)  usable (15-16MB system space excluded)\n" :
-                   "  RAM      : %u KB (%u MB)  usable\n",
+                   "  RAM      : %u KB (%u MB)  usable (firmware and page-table areas excluded)\n",
                    ram_kb, ram_kb / 1024);
     g_api->kprintf(ATTR_WHITE, "  Paging   : %s\n",
                    g_api->paging_enabled() ? "ENABLED" : "DISABLED");

@@ -19,6 +19,8 @@ struct platform_memory_attributes {
 /* Confirmed high RAM end PFN; zero when no high RAM was confirmed.
  * Called once before paging, with IF=0. */
 u32 platform_memory_probe_high(void);
+/* Ascending high RAM exclusions, half-open PFNs. Zero ends the list. */
+int platform_memory_high_hole(u32 i, struct platform_memory_span *out);
 
 #include "platform_memory_desc.h"
 
