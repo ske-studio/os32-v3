@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -58,6 +59,19 @@ def verify(config):
         make(*PPC_MAKE, f"IMAGE={config}", "install-fixture")
     inputs = Path("build/out/install-inputs")
     hdd = product / "hdd"
+    if (hdd / "LOADER.ELF").stat().st_size > 128 * 1024:
+        raise Failure("HDD loader exceeds 128 KiB")
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp) / "hostdrv-powermac"
+        subprocess.run([sys.executable, "-B", "tools/hostdrv_deploy.py", "sync",
+                        "--machine", "powermac"], check=True,
+                       env=dict(os.environ, HOSTDRV_POWERMAC_DIR=str(tree)))
+        if ((tree / "boot/vmkernel.elf").read_bytes() != (hdd / "PRODUCT.ELF").read_bytes()
+                or not (tree / ".deploy/manifest.txt").is_file()):
+            raise Failure("PowerMac host kernel or manifest missing")
+        for module in (hdd / "bound").glob("*.mod"):
+            if (tree / "boot" / module.name).read_bytes() != module.read_bytes():
+                raise Failure(f"unpaired host module {module.name}")
     packages = [name for name in (hdd / "packages.list").read_text().splitlines()
                 if name.endswith(".PKG")]
     originals = [physical / "LOADER.ELF", physical / "PPCKERN.ELF", *(hdd / name for name in packages)]
@@ -70,6 +84,8 @@ def verify(config):
     if not measure(physical / "PPCKERN.ELF", cross / "bin/powerpc-elf-nm")["frame"]:
         raise Failure("missing physical rescue root")
     expected_files = files(FD / "root.iso").keys() - {"/etc/netcd.cfg"}
+    if "/sbin/hsync.bin" in expected_files:
+        raise Failure("hsync in rescue root")
     if files(physical / "root.iso").keys() != expected_files:
         raise Failure("incorrect physical rescue root inventory")
     disc = fixture
@@ -130,7 +146,7 @@ def verify(config):
             if body is None:
                 continue
             check_cpu(path, body, True)
-            if path in installed or path in ("/boot/vmkernel.lz4", "/bin/v86.bin"):
+            if path in installed or path in ("/boot/vmkernel.lz4", "/boot/vmkernel.elf", "/bin/v86.bin"):
                 raise Failure(f"unexpected PowerMac file {path}")
             if path == "/etc/system.cfg" and body == diagnostic.read_bytes():
                 raise Failure("diagnostic system.cfg in public MINIMAL.PKG")
@@ -148,7 +164,7 @@ def verify(config):
     required = {"minimal": ["/sys/shell.bin", "/sys/unicode.bin", "/sbin/cdinst.bin", "/bin/less.bin",
                             "/boot/usb.mod", "/boot/ohci.mod", "/boot/usbkbd.mod", "/boot/usbmouse.mod",
                             "/boot/gem.mod", "/boot/atapi.mod"],
-                "normal": ["/bin/sh.bin", "/sys/lib/libos32snd.shlib", "/usr/bin/in2_test.bin"],
+                "normal": ["/sbin/hsync.bin", "/bin/sh.bin", "/sys/lib/libos32snd.shlib", "/usr/bin/in2_test.bin"],
                 "debug": ["/usr/bin/sndl_test.bin"]}
     for series, paths in required.items():
         for path in paths:

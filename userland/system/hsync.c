@@ -1,6 +1,7 @@
 #include "config.h"
 #include "lib/bootjson.h"
 #include "ls.h"
+#include "platform_hsync.h"
 #include "ext2_need.h"
 #include "hsync_manifest.h"
 #ifndef __cdecl
@@ -1048,7 +1049,11 @@ static int man_kapi_gate(const char *target)
     api->kprintf(ATTR_RED,
                  "  配備元のユーザーランドがこのカーネルと合うか確かめられない。"
                  "**1 件も書かない**。\n"
-                 "  配置違いは全部作り直し (make clean && make all) + NHD 一式か FD。\n"
+                 "  配置違いは全部作り直し (make clean && make all) + "
+#if PLATFORM_HSYNC_HAS_SFS
+                 "NHD 一式か "
+#endif
+                 PLATFORM_HSYNC_RESCUE "。\n"
                  "  版が新しいならカーネルを先に: hsync boot → 再起動 → ver → hsync。\n"
                  "  承知の上なら --force-kapi\n");
     return 1;
@@ -1915,7 +1920,7 @@ static int apply_mtime(const char *target, const char *label, u32 src_mtime)
 
 /* ======== /boot/vmkernel.old (票 TASK_SERIAL_HOSTFS §1-v3) ======== */
 
-#define HS_KERNEL_PATH  "/boot/vmkernel.lz4"
+#define HS_KERNEL_PATH  PLATFORM_HSYNC_KERNEL
 #define HS_KERNEL_OLD   "/boot/vmkernel.old"
 
 /* Estimate ext2 allocations in blocks of the target volume, including temporary replacement files.
@@ -2031,7 +2036,7 @@ static int kernel_disk_crc(const char *path, u32 *out, u32 *stored)
     for (;;) {
         got = read_fill(fd, file_buf, FILE_BUF_SIZE);
         if (got < 0) { api->sys_close(fd); return -1; }
-        if (first) {
+        if (PLATFORM_HSYNC_KERNEL_VK32 && first) {
             if (hbo_crc_offset(file_buf, (u32)got, &off) != 0) {
                 api->sys_close(fd);
                 return -1;
@@ -2039,6 +2044,10 @@ static int kernel_disk_crc(const char *path, u32 *out, u32 *stored)
             first = 0;
         }
         if (got == 0) break;
+        if (!PLATFORM_HSYNC_KERNEL_VK32) {
+            state = crc32_core_update(state, file_buf, (u32)got);
+            continue;
+        }
         /* 欄に書いてある値を拾う (欄がチャンクをまたいでも 1 バイトずつ) */
         for (k = 0; k < 4; k++) {
             if (off + k >= pos && off + k < pos + (u32)got)
@@ -2050,26 +2059,24 @@ static int kernel_disk_crc(const char *path, u32 *out, u32 *stored)
     }
     api->sys_close(fd);
     *out = crc32_core_final(state);
+    if (!PLATFORM_HSYNC_KERNEL_VK32) *stored = *out;
     return 0;
 }
 
 /* 置き換える前の門。0 = 進んでよい / -1 = 断った (表示と errors は済み)。
  * **断るのは置き換えの前** — 旧宛先はそのまま残る。 */
-static int kernel_backup(const char *dst_path, const OS32_Stat *ds)
+static int kernel_backup_decide(const char *dst_path, char *old, u32 *boot_crc)
 {
     BootImageInfo bi;
-    char tmp[OS32_MAX_PATH];
-    char old[OS32_MAX_PATH];          /* <根>/boot/vmkernel.old */
-    const char *reason = HR_IO;
-    u32 disk_crc = 0, stored = 0, crc = 0, total = 0;
-    int have = 0, disk_ok, dec, fd, rc;
+    u32 disk_crc = 0, stored = 0;
+    int have = 0, disk_ok, dec;
 
     /* .old は置き換える vmkernel と**同じ根**に作る (--root /hd0 なら
      * /hd0/boot/vmkernel.old)。起動した版との照合 (boot_image_info) は
      * 走っているカーネルの記録なので、FD で起動して --root /hd0 を更新する
      * ときは HDD の vmkernel と一致せず断る (not_booted_image) — 下の案内。 */
-    if (!str_ncpy(old, g_root, (int)sizeof(old)) ||
-        !str_ncat(old, HS_KERNEL_OLD, (int)sizeof(old))) {
+    if (!str_ncpy(old, g_root, OS32_MAX_PATH) ||
+        !str_ncat(old, HS_KERNEL_OLD, OS32_MAX_PATH)) {
         /* 組めなかった名前も根付きで出す (--root /hd0 なら /hd0/boot/vmkernel.old) */
         api->kprintf(ATTR_RED, "  FAIL %s%s reason=%s err=0\n", g_root,
                      HS_KERNEL_OLD, HR_NAME_TOO_LONG);
@@ -2088,7 +2095,7 @@ static int kernel_backup(const char *dst_path, const OS32_Stat *ds)
     if (dec == HBO_NO_BACKUP) {
         api->kprintf(ATTR_YELLOW, "  NOTE %s: --no-backup なので %s は作らない\n",
                      dst_path, old);
-        return 0;
+        return HBO_NO_BACKUP;
     }
     if (dec != HBO_MAKE) {
         const char *why = (dec == HBO_REFUSE_INFO) ? HR_OLD_NO_INFO :
@@ -2097,7 +2104,7 @@ static int kernel_backup(const char *dst_path, const OS32_Stat *ds)
         api->kprintf(ATTR_RED,
                      "  FAIL %s reason=%s (booted crc=%08X disk crc=%08X%s)\n"
                      "       起動した版と確かめられないので %s を作れず、置き換えない。\n"
-                     "       (FD 起動・前回の更新の後に未起動など。承知の上なら --no-backup)\n",
+                     "       (" PLATFORM_HSYNC_RESCUE " 起動・前回の更新の後に未起動など。承知の上なら --no-backup)\n",
                      dst_path, why, have ? bi.image_crc : 0, disk_crc,
                      have ? "" : ", no boot record", old);
         if (g_root_len > 0)
@@ -2108,6 +2115,18 @@ static int kernel_backup(const char *dst_path, const OS32_Stat *ds)
         g_errors++;
         return -1;
     }
+    *boot_crc = disk_crc;
+    return HBO_MAKE;
+}
+
+static int kernel_backup(const char *dst_path, const OS32_Stat *ds)
+{
+    char tmp[OS32_MAX_PATH], old[OS32_MAX_PATH];
+    const char *reason = HR_IO;
+    u32 disk_crc, crc = 0, total = 0;
+    int fd, rc;
+    int dec = kernel_backup_decide(dst_path, old, &disk_crc);
+    if (dec != HBO_MAKE) return dec == HBO_NO_BACKUP ? 0 : -1;
     if (g_dry_run) {
         api->kprintf(ATTR_CYAN, "  PLAN %s reason=backup (booted crc=%08X)\n",
                      old, disk_crc);
@@ -2140,7 +2159,7 @@ static int kernel_backup(const char *dst_path, const OS32_Stat *ds)
     {
         u32 tcrc = 0, tstored = 0;
         int tok = (kernel_disk_crc(tmp, &tcrc, &tstored) == 0);
-        if (hbo_decide(0, 1, bi.image_crc, tok, tcrc, tstored) != HBO_MAKE) {
+        if (hbo_decide(0, 1, disk_crc, tok, tcrc, tstored) != HBO_MAKE) {
             fail_before_publish(old, tmp, HR_OLD_FAILED, 0);
             return -1;
         }
@@ -2529,8 +2548,54 @@ static int start_point_ok(const char *src_path, const char *dst_path)
 
 /* ======== ディレクトリ再帰同期 ======== */
 
+static int boot_pass(const char *name)
+{
+    if (!str_cmp(name, HS_KERNEL_PATH + sizeof("/boot/") - 1)) return 2;
+    if (!str_cmp(name, PLATFORM_HSYNC_LAN_MODULE)) return 1;
+#ifdef PLATFORM_HSYNC_LAN_SECOND
+    if (!str_cmp(name, PLATFORM_HSYNC_LAN_SECOND)) return 1;
+#endif
+    return 0;
+}
+
+static int boot_precheck(void)
+{
+    char dst[OS32_MAX_PATH], old[OS32_MAX_PATH];
+    OS32_Stat ss, ds;
+    u32 crc;
+    if (g_no_backup) return 0;
+    if (!str_ncpy(dst, g_root, sizeof(dst)) || !str_ncat(dst, HS_KERNEL_PATH, sizeof(dst))) {
+        fail_file(dst, HR_NAME_TOO_LONG, 0);
+        return 1;
+    }
+    int rc = api->sys_stat(dst, &ds);
+    if (rc == OS32_ERR_NOTFOUND) return 0;
+    if (!rc) rc = api->sys_stat("/host" HS_KERNEL_PATH, &ss);
+    if (rc) { fail_file(dst, HR_IO, rc); return 1; }
+    if ((ds.st_mode & OS_S_IFMT) != OS_S_IFREG || (ss.st_mode & OS_S_IFMT) != OS_S_IFREG) {
+        fail_file(dst, HR_TYPE, 0);
+        return 1;
+    }
+    if (!g_force && ds.st_size == ss.st_size) {
+        const u8 *entry = inventory_entry("/host" HS_KERNEL_PATH);
+        int cmp;
+        if (entry) {    /* sync_file と同じく、目録があれば手元だけ読む */
+            u32 bytes = 0;
+            rc = hsi_local_crc(dst, ss.st_size, &crc, &bytes);
+            cmp = rc ? -1 : crc != hsi_get32(entry + 12);
+        } else {
+            cmp = compare_files("/host" HS_KERNEL_PATH, dst, ss.st_size);
+        }
+        if (cmp < 0) { fail_file(dst, HR_IO, 0); return 1; }
+        if (!cmp) return 0;
+    }
+    return kernel_backup_decide(dst, old, &crc) != HBO_MAKE;
+}
+
 static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
 {
+    int boot = !str_cmp(hs_rel(dst_dir), "/boot");
+    int before = g_errors, remaining = 0;
     FileList *fl;
     int i;
     int rc;
@@ -2592,24 +2657,39 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
         g_errors++;
     }
 
+    if (boot) {
+        int kernel = 0;
+        for (i = 0; i < fl->count; ++i) {
+            if (!str_cmp(fl->names[i], ".") || !str_cmp(fl->names[i], "..")) continue;
+            ++remaining;
+            if (boot_pass(fl->names[i]) == 2) kernel = 1;
+        }
+        if (g_errors != before) goto out;
+        if (kernel && boot_precheck()) goto out;
+    }
+
     /* 予約名 `.hs~` の掃除は**この実行が一時ファイルを作る前**に行う
      * (票 H2 §2-4)。前の実行が電源断などで残したものを片づけてから同期に
      * 入るので、手順 2 の EXIST 経路に落ちる回数が減る。 */
     if (!g_direct) clean_temps(dst_dir);
-    if (g_abort) goto out;
 
+    for (int pass = 0; pass < (boot ? 3 : 1); ++pass)
     for (i = 0; i < fl->count; i++) {
         char src_path[OS32_MAX_PATH];
         char dst_path[OS32_MAX_PATH];
 
+        if (boot && g_errors != before) goto incomplete;
+        if (boot && boot_pass(fl->names[i]) != pass) continue;
         /* 判定できない stat 失敗を踏んだら、それ以上は書かない */
-        if (g_abort) goto out;
+        if (g_abort) goto incomplete;
 
         /* "." と ".." をスキップ */
         if (fl->names[i][0] == '.') {
             if (fl->names[i][1] == '\0') continue;
             if (fl->names[i][1] == '.' && fl->names[i][2] == '\0') continue;
         }
+
+        if (boot) --remaining;
 
         /* パス構築。dst_dir は全体同期のとき "" なので、空文字列で
          * [-1] を読まないように長さを先に見る。連結は必ず容量付きで行い、
@@ -2704,7 +2784,7 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
                 continue;
             }
         }
-        if (g_abort) goto out;
+        if (g_abort) goto incomplete;
 
         if (fl->types[i] == OS32_FILE_TYPE_DIR) {
             /* ディレクトリ: 作成して再帰。mkdir の失敗を無視すると
@@ -2733,6 +2813,10 @@ static void sync_directory(const char *src_dir, const char *dst_dir, int depth)
         }
     }
 
+incomplete:
+    if (boot && remaining && g_errors != before)
+        api->kprintf(ATTR_YELLOW, "  SKIP %s reason=boot_incomplete remaining=%d\n",
+                     dst_dir, remaining);
 out:
     api->mem_free(fl);
 }
@@ -2787,16 +2871,14 @@ static int dst_on_floppy(const char *dst, const char **devout)
 /* FDRECOV-1: 稼働ルートへは、boot だけでも一式の世代を先に確かめる。
  * min_api_ver は比較しない。同じ世代でカーネルだけ先行する経路を残す。 */
 #define HS_SOURCE_SHELL "/host/sys/shell.bin"
-#define HS_SOURCE_KERNEL "/host/boot/vmkernel.lz4"
+#define HS_SOURCE_KERNEL "/host" HS_KERNEL_PATH
 
-static int running_generation_gate(void)
+static int source_machine_gate(OS32Header *shell)
 {
-    OS32Header hdr;
     u8 wire[OS32X_HDR_SIZE];
-    const char *why = "shell_header_unconfirmed";
-    u32 host = 0, running = 0;
+    OS32Header hdr;
     u32 known = OS32X_FLAG_GFX | OS32X_FLAG_RING3 | OS32X_FLAG_SHLIB |
-                OS32X_FLAG_CUI_ONLY | OS32X_FLAG_LAUNCHER;
+                OS32X_FLAG_CUI_ONLY | OS32X_FLAG_LAUNCHER | OS32X_FLAG_PPC32;
     int fd = api->sys_open(HS_SOURCE_SHELL, KAPI_O_RDONLY);
     int n = -1;
     if (fd >= 0) {
@@ -2807,6 +2889,21 @@ static int running_generation_gate(void)
         os32x_decode(&hdr, wire, (u32)n) == OS32X_LAYOUT_OK && hdr.magic == OS32X_MAGIC &&
         hdr.header_size == OS32X_HDR_SIZE && hdr.version == OS32X_HDR_VERSION &&
         !(hdr.flags & ~known)) {
+        if (!arch_exec_image_accept(hdr.flags)) {
+            api->kprintf(ATTR_RED, "Error: reason=machine_mismatch; 0 files written\n"
+                         "  配備元の shell.bin は別の機種用です。\n");
+            return 1;
+        }
+        *shell = hdr;
+    }
+    return 0;
+}
+
+static int running_generation_gate(OS32Header hdr)
+{
+    const char *why = "shell_header_unconfirmed";
+    u32 host = 0, running = 0;
+    if (hdr.magic == OS32X_MAGIC) {
         if (hdr.memory_layout_generation != OS32_MEMORY_LAYOUT_GENERATION) {
             why = "memory_layout_mismatch";
             host = hdr.memory_layout_generation;
@@ -2831,7 +2928,11 @@ static int running_generation_gate(void)
                  why, host, running);
     api->kprintf(ATTR_RED,
                  "  配備元と稼働 OS の世代の一致を確かめられない。\n"
+#if PLATFORM_HSYNC_HAS_SFS
                  "  FD 起動 → sfs lan on → sfs run hsync --root /hd0 --verify --no-backup\n"
+#else
+                 "  CD 起動 → losetup → cdinst (HDD を作り直す)\n"
+#endif
                  "  終了成功かつ errors=0 の後だけ HDD から再起動する。\n");
     return 1;
 }
@@ -2894,8 +2995,12 @@ static int root_guard(const char *root)
         api->kprintf(ATTR_RED, "Error: --root %s は同期先にできない reason=%s%s%s%s\n",
                      root, why, dev[0] ? " (dev " : "", dev, dev[0] ? ")" : "");
     api->kprintf(ATTR_RED,
-                 "  --root に渡せるのはマウントの根そのもので、FD でない ext2 だけ\n"
+                 "  --root に渡せるのはマウントの根そのもので、" PLATFORM_HSYNC_RESCUE " でない ext2 だけ\n"
+#if PLATFORM_HSYNC_HAS_SFS
                  "  (例: FD 起動のとき HDD は /hd0)。**1 件も書かない**\n");
+#else
+                 "  CD 起動からの --root 復旧には未対応。**1 件も書かない**\n");
+#endif
     return 1;
 }
 
@@ -2917,9 +3022,13 @@ static void usage(void)
     api->kprintf(ATTR_WHITE, "      --force-kapi 配備物の KAPI 配置・版を確かめられなくても続ける\n");
     api->kprintf(ATTR_WHITE, "                  (既定は名札の kapi= がカーネルと違う/新しい/無いなら断る)\n");
     api->kprintf(ATTR_WHITE, "      --fep-off   同期の間だけ FEP 辞書を閉じ、終了時に開き直す (-n は閉じない)\n");
-    api->kprintf(ATTR_WHITE, "      --no-backup /boot/vmkernel.lz4 を置き換える前に vmkernel.old を作らない\n");
-    api->kprintf(ATTR_WHITE, "      --root <根>  同期先の根を / から替える (マウントの根・FD でない ext2 だけ)\n");
+    api->kprintf(ATTR_WHITE, "      --no-backup " HS_KERNEL_PATH " を置き換える前に vmkernel.old を作らない\n");
+    api->kprintf(ATTR_WHITE, "      --root <根>  同期先の根を / から替える (マウントの根・" PLATFORM_HSYNC_RESCUE " でない ext2 だけ)\n");
+#if PLATFORM_HSYNC_HAS_SFS
     api->kprintf(ATTR_WHITE, "                  例: FD 起動で hsync --root /hd0 boot = /host/boot -> /hd0/boot\n");
+#else
+    api->kprintf(ATTR_WHITE, "                  CD 起動からの --root 復旧には未対応\n");
+#endif
     api->kprintf(ATTR_WHITE, "  -h, --help      この表示\n");
     api->kprintf(ATTR_WHITE, "  path            ファイルまたはディレクトリを 1 つ指定 (例: bin, bin/gshell.bin)\n");
     api->kprintf(ATTR_WHITE, "  既定: 同サイズなら日時が一致しても内容を比較し、違えばコピーする\n");
@@ -3144,7 +3253,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
     g_recovery = g_other_root && g_root_sync;
     if (g_recovery && g_direct) {
         api->kprintf(ATTR_RED, "Error: reason=%s; 0 files written\n"
-                     "  全体復旧には一時ファイル方式に対応した FD が必要\n",
+                     "  全体復旧には一時ファイル方式に対応した " PLATFORM_HSYNC_RESCUE " が必要\n",
                      HR_KERNEL_TOO_OLD);
         return 1;
     }
@@ -3169,7 +3278,11 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
                          "  hsync は HDD へ入れるもの。install / cdinst で HDD に入れ、"
                          "HDD から起動して実行すること\n"
                          "  (残りを取るなら `hsync` の後に `hsync sys` + リセット)\n"
+#if PLATFORM_HSYNC_HAS_SFS
                          "  FD で起動して HDD を更新するなら --root /hd0\n");
+#else
+                         "  CD からの再導入は HDD を作り直す\n");
+#endif
             return 1;
         }
     }
@@ -3207,7 +3320,9 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
         return 1;
     }
     /* 票 TASK_KAPI_DATA_FIELDS: 配備物の KAPI 配置と版 (1 件も書く前) */
-    if ((!g_other_root && running_generation_gate() != 0) ||
+    OS32Header shell = {0};
+    if (source_machine_gate(&shell) ||
+        (!g_other_root && running_generation_gate(shell) != 0) ||
         (g_recovery ? recovery_source_gate()
                     : man_kapi_gate(subdir ? norm : 0)) != 0) {
         api->mem_free(file_buf);

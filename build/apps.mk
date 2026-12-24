@@ -1,6 +1,6 @@
 # 両機種で使う命令。補助オブジェクトの作り方は機種ごとの規則に残す。
 APPS_cmds := $(basename $(notdir $(wildcard userland/cmds/*.c)))
-APPS_system := lz4 gfxmodes gfxdiag
+APPS_system := lz4 gfxmodes gfxdiag hsync
 APPS_diag := sndl_test fep_meta_test pcm_test pcm_play lanbench
 APP_ONLY_v86 := pc98
 APP_NAMES := $(strip $(foreach g,cmds system diag,$(foreach n,$(APPS_$(g)),$(if $(filter-out $(PLATFORM),$(APP_ONLY_$(n))),,$(n)))))
@@ -18,6 +18,9 @@ APP_IN_tar.pc98 := lib/microtar/microtar_prog.o
 APP_DEP_tar.pc98 := lib/microtar/microtar.h
 APP_CF_tar.powermac := $(APP_CF_tar.pc98)
 APP_IN_tar.powermac = $(PPC_USER_OUT)/microtar.o
+
+APP_CF_hsync.powermac := -I. -Isys/arch/$(INC_CPU) -Isys/platform/$(INC_MACHINE) -Isys/include
+APP_IN_hsync.powermac = $(PPC_HSYNC_OBJ)
 
 APP_CF_lz4.pc98 := -Ilib -Isys/kern
 APP_IN_lz4.pc98 := lib/lz4_prog.o

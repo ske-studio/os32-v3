@@ -1,0 +1,131 @@
+# PowerMac を HDD 起動のまま LAN の hsync で更新する（段 N4）
+
+> 出所　PowerMac PM 確定設計 DESIGN.final.md（r2、2026-12-24）と同日の確定事項。
+> 状態　確定。実機の Open Firmware での読み出しと再起動は未確認。
+
+## 1. 同期の入口
+
+前景は 1 本で協調切替。攻撃者、装置の故障は想定しない。KAPI と NVRAM を変えない。
+`userland/system/hsync.c` は根を root_guard で確かめ、64 KiB の作業域を確保する。
+man_load、man_gate で /host/.deploy/manifest.txt（format=2）を読み、機種、稼働根の世代、
+man_kapi_gate の順に確かめる。新しい KAPI の時は boot だけを先に通す。
+scan_protected_entities、inventory_room の後で sync_directory が列挙し、
+sync_file がサイズと内容を比べる。replace_file は .hs~ に書き、sync、読戻し、
+mtime、rename、sync の順で公開する。errors があれば終了値 1。boot と sys は再起動を案内する。
+
+## 2. 導入と起動の境界
+
+APM の #1 は map、#2 は LBA 64 から 8 MiB の Apple_HFS、#3 は Apple_UNIX_SVR2 の ext2。
+cdinst は /PPC/BOOT.PKG の HFS 像にある LOADER.ELF と PRODUCT.ELF の 20 バイトの plan を
+埋めて書き、読み戻す。稼働中の生書きの門は維持する。HFS に更新用の書き手を足さない。
+物理 CD の root に netcd.cfg は無い。CD 起動では既存 HDD の root を登録しない。
+
+## 3. PC-98 との対応
+
+|項目|PC-98|PowerMac|
+|---|---|---|
+|ext2 のカーネル|/boot/vmkernel.lz4|/boot/vmkernel.elf|
+|初回|導入時から ext2|ext2 に無い間だけ HFS|
+|控え|VK32 の CRC 欄を 0 として計算|ELF 全体の CRC32|
+|復旧|FD から hsync --root /hd0 --no-backup|CD から入れ直す。HDD は作り直し|
+|遠隔|シリアルの sfs run hsync|LAN の hsync|
+
+両機種とも控えは /boot/vmkernel.old。ローダは控えを選ばない。PowerMac の CD からの
+hsync --root は段 C3 に送る。ローダは導入時だけ更新する。
+
+## 4. 設計
+
+### 4-1. ローダとカーネル
+
+`sys/platform/powermac/of_loader.c` の select_file が plan とブート区画を確かめ、
+powermac_boot が盤全体を :0 で開く。of_loader_ext2.c の ext2_load は LE の ext2 で
+/boot/vmkernel.elf を探す。無い時と、OF が :0 を開けない時 (1 行表示する) は HFS の `\PRODUCT.ELF`。読めない、壊れた、
+ELF が不正の時は停止する。古いローダ用の警告は出さない。
+
+位置は root_start × 512 + block × 1024。区画の中に収まることを見てから 64 ビットの
+上位、下位を seek に渡す。単一・二重間接を覚え、連続ブロックをまとめて claim した域に
+一巡で読み、同時に CRC32 を計算する。of_loader_elf.c の read_at と load_image が
+メモリまたは OF ファイルから BE の ELF を検査し、LOAD に写す。作業域は release する。
+HDD ローダの全長は 128 KiB 以下、常駐は 64 KiB 未満。
+
+|+256 の handoff|version|kind|長さ|plan|
+|---|---|---|---|---|
+|HFS|1|1|296|pm_expected_plan と一致|
+|ext2|2|2|312|pm_expected_plan は全欄 0、引渡しの plan を使う|
+
+path はどちらも 256 バイト（最長 255 文字）。v2 は v1 と同じ並びに image_crc、
+image_size、予約 2 語を足す。LOAD の下限は 256 + 引渡しの長さ。
+`sys/arch/ppc/kernel_entry.S` の ppc_kernel_entry は引数の長さとヘッダを照合する。
+`sys/platform/powermac/product_boot.c` の pm_validate_product は両方を受け続ける。
+pm_boot_plan を介して partition_view.c の pm_partition_register と apm.c の apm_entry
+が実際の APM の番号、開始、長さ、種別と照合する。v2 のみ boot_common に CRC とサイズを
+渡し、boot_image_info と ver の Image CRC が控えの判定に使える。v1 は crc_valid=0。
+組の印 pm_distribution_pair は root 入りの CD カーネル由来で、控えの CRC と別。
+
+### 4-2. 機種の門
+
+`sys/platform/pc98/platform_hsync.h` と `sys/platform/powermac/platform_hsync.h` が
+カーネル、VK32、LAN 部品、FD/CD、sfs の有無を決める。
+`userland/system/hsync.c` の source_machine_gate は man_gate 直後に /host/sys/shell.bin の
+flags を arch_exec_image_accept で確かめる。--root でも異機種は machine_mismatch、0 件、終了値 1。
+ヘッダが読めない、不正な場合は従来どおり稼働根の running_generation_gate が
+shell_header_unconfirmed で断る。別根では sys の無い木も使える。
+判定したヘッダを世代照合にも渡し、同じファイルを開き直さない。
+
+### 4-3. /boot の順
+
+sync_directory で同期先の根直下の boot だけ、掃除より先に boot_precheck する。
+宛先にカーネルがあり、サイズか内容が違う（-f を含む）時は kernel_backup_decide で
+起動記録と照合する。同じ、宛先に無い、--no-backup の時は省く。
+kernel_backup が控えを作るのはカーネルを置き換える直前だけ。
+PC-98 の LAN は e82557.mod と lgy98.mod の両方を同じ巡に置く。PowerMac は gem.mod。
+
+|場面|打ち直した結果|
+|---|---|
+|a 部品の途中で切れた|旧版が起動版なので続行。同じ部品を飛ばし、控えを作って更新|
+|b 全部書けた後、未再起動で同じ木|同じカーネルを判定せず正常終了|
+|c 未再起動で別の新しい木|not_booted_image で boot に書かず終了値 1|
+|d rename 後の sync 前後で切れた|一時ファイルは sync・読戻し済み。旧版なら a、新版なら b。残る .hs~ は掃除|
+
+#### PC-98 で変わる場面
+
+|場面|表示・結果|
+|---|---|
+|控えを拒否|従来の FAIL、終了値 1。部品も書かない|
+|boot の 1 件が失敗|FAIL、終了値 1。以降を書かず SKIP ＜根＞/boot reason=boot_incomplete remaining=件数|
+|列挙順|通常の部品、LAN、カーネル。-n、-v も同じ順|
+|同じカーネル|判定なし|
+|別機種|稼働根、別根とも machine_mismatch で拒否|
+|boot 以外|今までどおり|
+
+### 4-4. 配布木
+
+`tools/hostdrv_deploy.py` の do_sync は既定 pc98。--machine powermac は hostdrv-powermac/
+に同一ビルドの {out}/hdd/PRODUCT.ELF、{bound} の部品、シェル、名札を置く。
+verify_powermac がビルド ID と全 KMOD の PAIR_CRC を照合する。CI は PowerMac の
+成果物に hostdrv-powermac.tar.gz を同梱する。ELF は荷物に入れない。
+PowerMac の hsync は NORMAL だけに入れる。PC-98 は救済 FD の base を保つ。
+
+### 4-5. ローダの入れ替えと復旧
+
+N4 より前の HDD は先に入れ直す。CD 起動後、/host に新しい ISO を公開し、
+`losetup /host/install.iso 0` → `umount /cd0` → `mount /cd0 lo0 iso9660` →
+`ls /cd0/PPC` → `cdinst`。HDD の内容は消える。再起動後は OF で
+`boot hd:2,\LOADER.ELF`。自動起動は実機の boot-device を読んでから別に決める。
+
+## 5. 受入
+
+1. 7450 と 7400 で CD から導入し、HDD の v1 起動を確認。対の部品と ELF を cp で置き、
+   v2 起動、ver の CRC、部品の組と rc を確認。代役で 255 文字、二重間接、4 GiB 超、
+   短読と不正 ELF、解放を検査。HFS への切替と plan 選択を外す変異を使う。
+2. A から B へ hsync -n boot、hsync boot、reboot、ver、hsync、hsync sys、reboot、
+   ver、SERVICES_READY、mem。A に戻す時は BACKUP を確かめる。
+3. 両機種とも部品を 1 件書いた時に配布を止め、非 0 と SKIP を確認。再開後は同じ木で
+   打ち直し、上表の a〜d と異機種拒否を確認。機種と事前判定を外す変異を使う。
+4. §4-5 の再導入。PC-98 は NP21/W、PowerMac は QEMU で確認する。
+
+## 6. 確定事項
+
+CD の作成は N4 を待たない。bless、tbxi、TFTP、dest_kind への変更は範囲外。
+mac99 7450 と mac99,via=pmu 7400 では 20 GiB の盤の :0 と :3 で 4.5 GiB の位置を確認済み。
+Apple OF 3.4f1 の生読み、64 ビット seek、読出し時間、再起動先、PowerMac3,3 起動は実機で確認する。

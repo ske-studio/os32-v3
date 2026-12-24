@@ -12,9 +12,15 @@ struct loader_image {
     unsigned entry, count, claimed, claim_end[2];
 };
 
-static int read_at(int file, unsigned offset, void *data, unsigned bytes)
+struct loader_source {
+    int ih;
+    unsigned char *mem;
+    unsigned size;
+};
+
+static int disk_read(int file, unsigned long long offset, void *data, unsigned bytes)
 {
-    cell pos[4] = {file, 0, offset};
+    cell pos[4] = {file, offset >> 32, (unsigned)offset};
     if (ofw_call("seek", 3, 1, pos) || pos[3]) return 0;
     while (bytes) {
         cell read[4] = {file, (cell)data, bytes};
@@ -25,7 +31,15 @@ static int read_at(int file, unsigned offset, void *data, unsigned bytes)
     return 1;
 }
 
-static const char *load_image(int file, int mmu, int hdd, struct loader_image *im)
+static int read_at(const struct loader_source *s, unsigned offset, void *data, unsigned bytes)
+{
+    if (!s->mem) return disk_read(s->ih, offset, data, bytes);
+    if (offset > s->size || bytes > s->size - offset) return 0;
+    kmemcpy(data, s->mem + offset, bytes);
+    return 1;
+}
+
+static const char *load_image(const struct loader_source *file, int mmu, int hdd, struct loader_image *im)
 {
     struct {
         unsigned char ident[16];
@@ -55,7 +69,8 @@ static const char *load_image(int file, int mmu, int hdd, struct loader_image *i
             p.offset > ~0u - p.filesz || p.flags != (root ? 4u : 7u) ||
             !p.align || (p.align & (p.align-1)) || ((p.va-p.offset) & (p.align-1)) ||
             (root && p.filesz != p.memsz) ||
-            (hdd && p.filesz < PM_HANDOFF_OFFSET + sizeof(struct pm_product_boot)))
+            (hdd && p.filesz < PM_HANDOFF_OFFSET +
+             (file->mem ? PM_HANDOFF_BYTES_V2 : PM_HANDOFF_BYTES)))
             return "invalid LOAD";
         im->load[root] = p;
         seen |= 1u << root;

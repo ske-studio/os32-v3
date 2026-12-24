@@ -1,4 +1,5 @@
 #include "platform_ver.h"
+#include "bootinfo.h"
 #if PPC_FD_PROFILE
 #include "kapi_table.h"
 #endif
@@ -68,7 +69,8 @@ static void pm_ver_image(const VerSnapshot *s, OS32_VerInfo *out)
 {
     VerLineBuilder b;
     if (s->boot.crc_valid) {
-        b = ver_line(out, OS32_VER_IDENTITY | OS32_VER_INDENT, "Root image CRC");
+        b = ver_line(out, OS32_VER_IDENTITY | OS32_VER_INDENT,
+                     s->boot.source == BOOTINFO_SRC_HDD ? "Image CRC" : "Root image CRC");
         ver_number(&b, s->boot.image_crc, HEX32_DIGITS);
         ver_text(&b, " (");
         ver_number(&b, s->boot.image_size, 0);

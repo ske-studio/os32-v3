@@ -283,6 +283,7 @@ PPC_USER_APPS += \
 PPC_RES_DIR := $(PPC_USER_OUT)/resident
 PPC_MSG_OBJ := $(PPC_RES_DIR)/userland/lib/msg/os32_msg.o
 ifeq ($(IMAGE),powermac)
+PPC_HSYNC_OBJ := $(addprefix $(PPC_USER_OUT)/hsync/,lib/bootjson.o lib/corejson/core_json.o sys/kern/kstring_c.o)
 APP_ODIR = $(PPC_USER_OUT)/$(notdir $(2))
 define APP_RULE
 $(APP_ODIR)/$(1).o: $(2)/$(1).c $$(APP_DEP_$(1).powermac) $$(SDK_KAPI_HDR) build/ppc-user.mk build/apps.mk | $(APP_ODIR)
@@ -300,6 +301,12 @@ $(PPC_CMD_LIBS): $(SDK_KAPI_HDR) build/ppc-user.mk | $(PPC_USER_OUT)
 -include $(PPC_CMD_LIBS:.o=.d)
 $(PPC_USER_OUT)/lz4_lib.o: private PPC_USER_FLAGS += -Ilib -Isys/include -O0
 $(PPC_USER_OUT)/microtar.o: private PPC_USER_FLAGS += -DMTAR_NO_STDIO -Ilib/microtar
+
+$(PPC_USER_OUT)/hsync/lib/corejson/core_json.o: private PPC_USER_FLAGS += -DNDEBUG
+$(PPC_HSYNC_OBJ): $(PPC_USER_OUT)/hsync/%.o: %.c $(SDK_KAPI_HDR) build/ppc-user.mk
+	@mkdir -p $(@D)
+	$(CC) $(PPC_USER_FLAGS) -Isys/kern -Isys/include -MMD -MP -c $< -o $@
+-include $(PPC_HSYNC_OBJ:.o=.d)
 endif
 
 $(PPC_USER_OUT)/paldac.elf $(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.elf: $(PPC_USER_CRT) $(PPC_USER_OUT)/%.o $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)

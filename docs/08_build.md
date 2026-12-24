@@ -277,6 +277,8 @@ os32-v3/
 
 ### §8-4 ホスト側イメージ生成ツール
 
+PowerMac の製品ビルド後に `python3 -B tools/hostdrv_deploy.py sync --machine powermac` で hostdrv-powermac/ を作る。出力先は HOSTDRV_POWERMAC_DIR で変更できる。CI では PowerMac の成果物に hostdrv-powermac.tar.gz を同梱する。[HDD の更新と復旧](decisions/ppc/PPC_HSYNC_DESIGN.md) を参照。
+
 > **ゲストを止めた後の NHD (2026-11-15)**: 変異の像などでゲストを hlt で止めたまま NP21/W を停止した後は、次を配備する前に `nhd_deploy.py pull` → `e2fsck -fn` で調べ、エラーがあれば `e2fsck -fy` で直す (W4e の変異の後に本 NHD の ext2 に書きかけが残った)。
 
 #### `tools/nhd_deploy.py` (現行の標準デプロイツール)

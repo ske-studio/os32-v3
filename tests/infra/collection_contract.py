@@ -99,6 +99,7 @@ def verify_deleted_paths(rows):
 
 # Required REDs for the ordinary configurations in the fixed comparison cases.
 FIXED_MUTATIONS = {
+    ("hsync_boot", "pc98"): ["omit_machine_gate", "omit_boot_precheck"],
     ("ppc_sndl_product", "powermac"): (
         "hdd_cmd_missing snd_pkg_lib snd_pkg_diag snd_dep_lib snd_dep_diag"
     ).split(),
@@ -287,6 +288,7 @@ def verify_fixed_plans(rows, inventory):
     gdt = "sys/arch/x86/kernel/gdt.c"
     iso = "tools/ci/compare_install_iso.py"
     cases = [
+        ("tests/system/hsync_boot.py", {("hsync_boot", "pc98")}, "none", [], False, False),
         ("tests/system/ppc_sndl_product.py", {("ppc_sndl_product", "powermac")}, "none", [], False, False),
         ("tests/tools/package_machines.py", {("package_machines", "local")}, "none", [], False, False),
         ("tests/infra/x86_media_build.py", M, H, [], False, False),

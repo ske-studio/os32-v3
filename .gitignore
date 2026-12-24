@@ -138,3 +138,6 @@ tools/emu_agent/logs/
 
 # graphify の出力 (ローカルの知識グラフ)
 /graphify-out/
+
+# PowerMac の配布の木 (tools/hostdrv_deploy.py sync --machine powermac)
+/hostdrv-powermac/

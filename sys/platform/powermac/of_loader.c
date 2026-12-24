@@ -1,6 +1,7 @@
 /* The installer patches the zero plan only for HDD deployment. */
 #include "apm.h"
 #include "of_loader_elf.c"
+#include "of_loader_ext2.c"
 
 const volatile struct pm_boot_plan pm_loader_plan __attribute__((section(".data.plan"))) = {0};
 
@@ -99,6 +100,8 @@ void powermac_boot(ppc_ci ci)
 {
     struct pm_product_boot h = { .magic = PM_BOOT_MAGIC, .version = 1,
         .size = sizeof(h), .plan = pm_loader_plan };
+    struct pm_product_boot_v2 v2 = {0};
+    struct loader_source src = {0};
     struct loader_image im = {0};
     char path[sizeof(h.path)] = {0};
     ofw_init(ci);
@@ -117,20 +120,50 @@ void powermac_boot(ppc_ci ci)
     error = "missing MMU";
     if (ofw_getprop(chosen, "mmu", &mmu, sizeof(mmu)) != sizeof(mmu)) goto fail;
     error = "cannot open";
-    int file = ofw_open(path);
-    if (file == -1) goto fail;
-    error = load_image(file, mmu, h.kind, &im);
-    cell close[1] = {file};
-    ofw_call("close", 1, 0, close);
+    if (h.kind) {
+        char raw[sizeof(h.path) + 2];
+        kstrcpy(raw, h.path);
+        kstrcpy(raw + h.path_bytes, ":0");
+        int disk = ofw_open(raw), rc = 1;
+        if (disk != -1) {
+            rc = ext2_load(disk, &h.plan, &src, &v2.image_crc);
+            cell close[1] = {disk};
+            ofw_call("close", 1, 0, close);
+        } else if (console) {
+            /* Firmware without a whole-disk open still boots the installed kernel. */
+            static const char line[] = "OS32 HDD loader: no whole-disk open, using HFS\r\n";
+            ofw_write(output, line, sizeof(line) - 1);
+        }
+        if (rc < 0) { error = "cannot read ext2 kernel"; goto release; }
+        if (!rc) {
+            h.version = h.kind = 2;
+            h.size = sizeof(v2);
+            v2.image_size = src.size;
+        }
+    }
+    if (!src.mem) {
+        src.ih = ofw_open(path);
+        if (src.ih == -1) goto fail;
+    }
+    error = load_image(&src, mmu, h.kind, &im);
+release:
+    if (src.mem) {
+        cell args[2] = {(cell)src.mem, (src.size + 1023) & ~1023u};
+        ofw_call("release", 2, 0, args);
+    } else if (src.ih) {
+        cell close[1] = {src.ih};
+        ofw_call("close", 1, 0, close);
+    }
     if (error) goto fail;
     if (console && !h.kind) report_cd_map(output, &im);
     struct pm_product_boot *handoff = 0;
     if (h.kind) {
         handoff = (void *)(KERNEL_LOAD_ADDR + PM_HANDOFF_OFFSET);
-        *handoff = h;
+        v2.v1 = h;
+        kmemcpy(handoff, &v2, h.size);
     }
     publish(&im);
-    ((void (*)(void *, unsigned, ppc_ci))im.entry)(handoff, h.kind ? sizeof(h) : 0, ci);
+    ((void (*)(void *, unsigned, ppc_ci))im.entry)(handoff, h.kind ? h.size : 0, ci);
     return;
 fail:
     release_image(&im);

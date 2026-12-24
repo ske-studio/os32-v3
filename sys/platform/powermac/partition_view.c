@@ -31,8 +31,8 @@ int pm_partition_register(int unit, u32 capacity, u32 number)
     int rc = pm_apm_root(unit, capacity, number, &part);
     if (rc) return rc;
 #if PM_PRODUCT_BOOT
-    if (number != pm_expected_plan.root_partition || part.start != pm_expected_plan.root_start ||
-        part.sectors != pm_expected_plan.root_sectors) return EXT2_ERR_INVAL;
+    if (number != pm_boot_plan()->root_partition || part.start != pm_boot_plan()->root_start ||
+        part.sectors != pm_boot_plan()->root_sectors) return EXT2_ERR_INVAL;
 #endif
     view.priv = dev_raw_disk(unit);
     view.name = name;

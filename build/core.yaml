@@ -66,6 +66,11 @@ filesystem:
       guest: /boot/splash.osri
       tags: [data]
     # --- カーネルイメージ (LZ4圧縮) ---
+    - host: "{out}/hdd/PRODUCT.ELF"
+      machines: [powermac]
+      guest: /boot/vmkernel.elf
+      host_only: true
+      tags: [core]
     - host: build/out/vmkernel.lz4
       machines: [pc98]
       guest: /boot/vmkernel.lz4

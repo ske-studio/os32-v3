@@ -163,6 +163,8 @@ boot_partition, root_partition, root_start, root_sectors, root_type
 
 ## 4. HDD からの起動
 
+導入直後は以下の HFS 起動。LAN 更新後の ext2 優先と引渡し v2 は [PowerMac の HDD 更新](PPC_HSYNC_DESIGN.md) を参照。
+
 1. OF の device alias を実ディスクに照合する。fresh 配置で hd が対象なら一時指定は `boot hd:2,\LOADER.ELF`。
 2. alias が別装置なら同じ構文で実際の device path を使う。再利用配置では実 APM から作った plan の検読済み HFS 番号を使う。
 3. LOADER は /chosen/bootpath の block 装置と明示区画を解釈し、記入済み plan の boot_partition と比較する。

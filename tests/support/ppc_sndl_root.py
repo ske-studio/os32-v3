@@ -14,6 +14,11 @@ from root_pair import bind_module
 
 
 def sound_disk(product, directory, library, app, plain):
+    return product_disk(product, directory, {"/sys/lib/libos32snd.shlib": library,
+                        "/usr/bin/sndl_test.bin": app, "/usr/bin/plain.bin": plain})
+
+
+def product_disk(product, directory, extras):
     directory.mkdir(parents=True, exist_ok=True)
     for name, plan in (("LOADER.ELF", "pm_loader_plan"), ("PRODUCT.ELF", "pm_expected_plan")):
         data = bytearray((product / "hdd" / name).read_bytes())
@@ -28,8 +33,7 @@ def sound_disk(product, directory, library, app, plain):
     build_volume(hfs, directory / "LOADER.ELF", directory / "PRODUCT.ELF")
     tree = directory / "root"
     files = json.loads((product / "root-manifest.json").read_text())
-    files.update({"/sys/lib/libos32snd.shlib": library, "/usr/bin/sndl_test.bin": app,
-                  "/usr/bin/plain.bin": plain})
+    files.update(extras)
     for name, source in files.items():
         dest = tree / name.lstrip("/")
         dest.parent.mkdir(parents=True, exist_ok=True)

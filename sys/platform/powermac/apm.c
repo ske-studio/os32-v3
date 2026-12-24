@@ -38,9 +38,9 @@ static int apm_entry(int unit, u32 capacity, u32 number, struct pm_partition *ro
         if (!start || !sectors || start >= capacity || sectors > capacity - start)
             return EXT2_ERR_NOPART;
 #if PM_PRODUCT_BOOT
-        if (boot && pm_expected_plan.boot_partition == i+1 &&
+        if (boot && pm_boot_plan()->boot_partition == i+1 &&
             kstrncmp((char *)block+48, "Apple_HFS", 32)) return EXT2_ERR_NOPART;
-        if (boot && pm_expected_plan.boot_partition > count) return EXT2_ERR_NOPART;
+        if (boot && pm_boot_plan()->boot_partition > count) return EXT2_ERR_NOPART;
 #endif
         int is_map = !kstrncmp((char *)block + 48, "Apple_partition_map", 32);
         if (is_map != (i == 0) || (is_map && (start != 1 || sectors < count)))

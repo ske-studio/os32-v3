@@ -14,6 +14,12 @@ struct pm_product_boot {
     char path[256];
 };
 _Static_assert(sizeof(struct pm_product_boot) == PM_HANDOFF_BYTES, "handoff size");
-extern struct pm_product_boot pm_product_handoff;
+struct pm_product_boot_v2 {
+    struct pm_product_boot v1;
+    unsigned image_crc, image_size, reserved[2];
+};
+_Static_assert(sizeof(struct pm_product_boot_v2) == PM_HANDOFF_BYTES_V2, "handoff v2 size");
+extern struct pm_product_boot_v2 pm_product_handoff;
+const volatile struct pm_boot_plan *pm_boot_plan(void);
 extern const volatile struct pm_boot_plan pm_expected_plan;
 #endif
