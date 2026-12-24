@@ -368,6 +368,15 @@ int ime_feed_key(int keydata)
         return -1;
     }
 
+    if ((keydata & (1 << 17)) && ((keydata >> 8) & SCANCODE_KEY) == 0x2B) {
+        if (g_ime.mode != IME_MODE_OFF &&
+            (g_ime.rk.preedit[0] || g_ime.kana_len || g_ime.converting)) {
+            ime_cancel_input();
+            return -1;
+        }
+        return keydata & 0xffff;
+    }
+
     g_ime.key_shift = (keydata >> 16) & 1;
     keydata &= 0xffff;
     /* FEP OFF: 素通り */

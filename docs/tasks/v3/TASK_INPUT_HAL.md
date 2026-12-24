@@ -1,6 +1,6 @@
 # TASK_INPUT_HAL — 入力の HAL と USB HID の共通化
 
-> 状態: **受入待ち (2026-12-18)** — 本票の実装の段は全部 main (W[1]〜W[4]・S3x、M5〜M7・S4・S4i、7b・A0y・7c・7d、A0z (KAPI v92)、G の初段、U2-x0/p0 と U2 第1/2段、6b、E-x1〜3、A、E-p 26bcd3cab、L 2461355de・2c0659a34、UART 404783b99)。PowerMac の USB は共通 in2 に接続済みで独占も公開済み。残りは G/R の受入の照合、PC-98 の S4 取消と G4 の実機の確認 (受入記録へ追記)、dead key の仕様と試験の確定 (§3)。後続のパッドは P2e (in2_test、958f6a353・b30101ea7) まで main で、P3〜P5 は本票の受入と別に続ける。詳細は [INPUT_HAL_DESIGN](../../decisions/INPUT_HAL_DESIGN.md)。
+> 状態: **受入待ち (2026-12-18)** — 本票の実装の段は全部 main (W[1]〜W[4]・S3x、M5〜M7・S4・S4i、7b・A0y・7c・7d、A0z (KAPI v92)、G の初段、U2-x0/p0 と U2 第1/2段、6b、E-x1〜3、A、E-p 26bcd3cab、L 2461355de・2c0659a34、UART 404783b99)。PowerMac の USB は共通 in2 に接続済みで独占も公開済み。残りは G/R の受入の照合、PC-98 の S4 取消と G4 の実機の確認 (受入記録へ追記)、端末の Ctrl+C の受入 (§3)。後続のパッドは P2e (in2_test、958f6a353・b30101ea7) まで main で、P3〜P5 は本票の受入と別に続ける。詳細は [INPUT_HAL_DESIGN](../../decisions/INPUT_HAL_DESIGN.md)。
 > 関係: 票 TASK_AV_HAL (入力の in2・XInput)、票 TASK_ARCH_CTX (実行文脈)、PowerPC の P3 (LAN の SH) はこの票の 1p・1a・1b・4c を前提にする。
 
 ## 0. ユーザー決定 (2026-11-14〜15)
@@ -42,5 +42,5 @@
 
 | ID | 残り | いつ・条件 |
 |---|---|---|
-| INPUT-KM-DEAD | accent/dead key の保留状態と合成の実装・試験。既定の PC-98 の表に accent は無く、延期中は dead/accent を登録・交換で拒否する (PM 決定) | [INPUT_KEYMAP_DESIGN](../../decisions/INPUT_KEYMAP_DESIGN.md) H0b の W/S3 で所有者・世代・flush と試験を確定し、拒否を解く前に確かめる。JIS の 2 本の間は作らず、登録での拒否を仕様として確定する (PM 決定 2026-12-24、[GUI_SCROLL_DESIGN](../../decisions/gui/GUI_SCROLL_DESIGN.md) §2-1、段 D1) |
-| GUI-TERM-CTRL | GUI の端末 (t5a_display の inject.rs の from_key) は制御キーのうち RETURN・BS・TAB だけを子へ注ぐ。Ctrl+C は窓までは KEY で届く (pc98emu req103) が、端末で走る子を止められなかった | 端末の入力の段。§2 の L の「GUI の注入」が入った後の動きを見てから直し、端末で走る子が Ctrl+C で止まる事を確かめる。設計は [GUI_SCROLL_DESIGN](../../decisions/gui/GUI_SCROLL_DESIGN.md) §2-2 (段 T1。端末の sh ごと止まる形でよい、ユーザー 2026-12-24) |
+| INPUT-KM-DEAD | 完了。JIS の 2 配列では dead key を合成せず、登録時の拒否を input_work_hid で確認する ([INPUT_KEYMAP_DESIGN](../../decisions/INPUT_KEYMAP_DESIGN.md) H0b) | 合成が必要な配列の追加時にその票で扱う ([GUI_SCROLL_DESIGN](../../decisions/gui/GUI_SCROLL_DESIGN.md) §2-1、D1) |
+| GUI-TERM-CTRL | 受入待ち。端末の Ctrl+C は接続中は sh ごと取消、プロンプトでは行消去 | 両機種で ROLL DOWN との区別、協調切替と CTRL+STOP の違いを含めて確認する ([GUI_SCROLL_DESIGN](../../decisions/gui/GUI_SCROLL_DESIGN.md) §2-2・§5 (g)、T1) |

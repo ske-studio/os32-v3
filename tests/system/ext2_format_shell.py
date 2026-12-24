@@ -54,7 +54,7 @@ def create_seed(folder):
     (files / "old.txt").write_text(shared.OLD + "\n")
     seed = folder / "seed.ext2"
     subprocess.run(["mke2fs", "-q", "-t", "ext2", "-F", "-b", "1024", "-I", "128",
-                    "-O", "none", "-d", files, seed, "1200"], check=True)
+                    "-O", "none,filetype", "-d", files, seed, "1200"], check=True)
     return seed
 
 
@@ -184,7 +184,7 @@ def prepare_unit_media(folder, iso, seed):
     length = 65536
     fs = folder / "root.ext2"
     subprocess.run(["mke2fs", "-q", "-F", "-t", "ext2", "-b", "1024", "-I", "128",
-                    "-O", "none", "-d", root, fs, str(length // 2)], check=True)
+                    "-O", "none,filetype", "-d", root, fs, str(length // 2)], check=True)
     disk = folder / "hd1.raw"
     create_disk(disk, "short", fs, length=length)
     hdd = iso.parent / "hdd"

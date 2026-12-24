@@ -255,12 +255,6 @@ impl Editor {
         }
     }
 
-    fn repaint_all(&self) {
-        if let Some(w) = self.win.as_ref() {
-            let _ = w.invalidate_all();
-        }
-    }
-
     /* ------------------------------------------------------------ */
     /*  部品へ「見えている行」を渡す (票 §2 の中心)                   */
     /* ------------------------------------------------------------ */
@@ -758,7 +752,6 @@ impl App for Editor {
         /* ボタンを押すとフォーカスがそこへ移り、以後の RETURN / SPACE が
          * そのボタンを再び押してしまう。編集面へ戻す。 */
         let _ = widget::set_focus(self.area);
-        self.repaint_all();
     }
 
     /// 確定文字列 (印字可能 ASCII も FEP の日本語も) はここへ来る。
@@ -859,7 +852,6 @@ impl App for Editor {
             }
             _ => {}
         }
-        self.repaint_all();
     }
 
     fn on_configure(&mut self, _ui: &mut Ui, _window: u32) {

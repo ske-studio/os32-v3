@@ -368,13 +368,13 @@ int km_eval(const KmBackend *map, u16 keycode, const KmState *state,
   失敗時out不変。成功時全フィールドを初期化、commandはcommandセル、compat_scは表の値。
   kind/opは由来を保持、effectは選択された修飾作用、actionはHIDの0/1/2。
   no_keydata/is_modifierは§4の条件。repeat/down/消費/raw_dueと物理modsはS0d/出口の責務。
-  accent/deadの保留合成はWとS3まで延期する (PM決定、REVIEW 3)。
-  それまでは登録/交換の検証で、command/group1/group2/両exact bankの全セルについて
+  JIS の 2 配列の間は dead key の合成を行わない ([GUI_SCROLL_DESIGN](gui/GUI_SCROLL_DESIGN.md) §2-1、D1)。
+  登録/交換の検証で、command/group1/group2/両exact bankの全セルについて
   NetBSD Dead群 (0x0300..0x036f) とBSD_SPECIAL op=0x89..0x97を拒否し、
   accent_count非0もOS32_ERR_INVALにする。active/保存表を変えず全体失敗とする。
   既定jp.pc98.kbdにaccentはなく、この制限が届くのは利用者の表だけ。
   KmAccentは将来のデータ形式だけを予約し、S0cに合成待ち状態を暗黙に持たせない。
-  W/S3で待ち状態の持ち手・source/owner世代・flush条件・試験を確定してから拒否を解除する。
+  dead key を使う配列を追加する票で待ち状態の持ち手・source/owner世代・flush条件・試験を確定してから拒否を解除する。
   KS_Multi_keyはdead群とは別。既定HID表の値を保ち、当面effect=0・合成開始なしとする。
 
 ### 修飾作用と合成状態 (S0b → S0c → S0d)

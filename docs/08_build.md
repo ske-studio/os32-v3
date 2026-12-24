@@ -813,9 +813,9 @@ python3 tools/mkpkg.py --list packages/NORMAL.PKG                # 中身の一�
 |---|---|---|---|
 | `BOOT.PKG` | IPL + ローダ (`type: boot`、セクタへ直接書く。分割しない、無圧縮) | 全部 | 2 本 / 6,376 B |
 | `MINIMAL.PKG` | `core` + `base` — **CUI のレスキュー兼インストーラ** (下)。カーネル、unicode.bin、shell、filetypes、settings.tsv、install / cdinst / hsync、less / grep / hexdump / lz4 / cfg + 媒体だけの settings.db。FD への収録条件は下の「起動 FD と MINIMAL」 | 1. Minimal 以上 | 13 本 / 861,245 B |
-| `GUI.PKG` | `gui` — gshell、libos32gui.shlib、shlib を使うアプリ (filer / edit_gui / about)。shlib を使う試験アプリ (gui_demo / gdi_test / v12_api_test …) は `test` のまま DEBUG | 2. Normal 以上 | 5 本 / 430,530 B (2026-09-29、About を `ver` の中身に揃えた後) |
+| `GUI.PKG` | `gui` — gshell、libos32gui.shlib、shlib を使うアプリ (filer / edit_gui / about / 端末 t5a_display)。shlib を使う試験アプリ (gui_demo / gdi_test / v12_api_test …) は `test` のまま DEBUG | 2. Normal 以上 | 13 本 / 3,139,217 B (2026-12-24) |
 | `NORMAL.PKG` | `programs` / `docs` / `data` — コマンドとアプリ (sh / more / find / sort / head / tail / wc / tee / touch / sleep / diff / du / cal / man / ime / v86 …)、man ページ、FEP 辞書 (現在は NORMAL2.PKG に `assets/fep.db` を収め、ゲストの `/db/fep_m.db` に置く)。**TTF は入れない** (2026-09-30: 日本語 OpenType は同梱しない、サブセット TTF は廃止) | 2. Normal 以上 | 95 本 / 6,569,090 B (2026-09-30、サブセット TTF 3,348,916 B と MGX 7 本を外した後。外す前は 10,130,774 B) |
-| `DEBUG.PKG` | `test` — 試験バイナリと試験用データ | 3. Full | 62 本 / 1,272,396 B |
+| `DEBUG.PKG` | `test` — 試験バイナリと試験用データ | 3. Full | 123 本 / 4,468,565 B、続きの `DEBUG2.PKG` は 23 本 / 944,108 B (2026-12-24、端末は GUI に移動) |
 
 cdinst の展開は依存の順 BOOT → MINIMAL → GUI → NORMAL → DEBUG。Minimal だけの HDD で
 `/etc/system.cfg` が `GUI=1` でも、gshell が無いのでカーネルは `gshell load failed -> CUI shell`
@@ -944,7 +944,7 @@ mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以�
 
 `launcher` は「このプログラムは `launch_req` で WM に外部プログラムの起動を頼む」という宣言
 (票 T9 D1a)。カーネルの要求表はこの宣言を持たない CPL=3 からの `launch_req` を `OS32_ERR_INVAL`
-で断る (認証ではなく協調的な宣言)。端末 (`userland/tests/t5a_display`) と
+で断る (認証ではなく協調的な宣言)。端末 (`userland/diag/t5a_display`) と
 `userland/sh` — 常駐シェルと同じソースを `-DSHELL_AS_APP` で app.ld の 0x80100000 (私有 VA) にリンクした CPL=3 版 — に
 立てる。GUI アプリの通常の起動経路 (`session_launch`) はこの宣言と無関係。
 

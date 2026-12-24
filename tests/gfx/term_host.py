@@ -18,6 +18,10 @@ def verify(config):
             subprocess.run(rustc + ["--crate-type=rlib", "--crate-name", lib,
                                     f"userland/{lib}/src/lib.rs"], check=True)
             rustc.extend(["--extern", f"{lib}={tmp}/lib{lib}.rlib"])
+        renderer = Path(tmp) / "renderer"
+        subprocess.run(rustc + ["--test", "userland/libos32term_render/src/lib.rs",
+                                "-o", renderer], check=True)
+        subprocess.run([renderer], check=True)
         exe = Path(tmp) / "term"
         subprocess.run(rustc + ["--test", "-Adead_code", "-", "-o", exe],
                        input=probe, text=True, check=True)

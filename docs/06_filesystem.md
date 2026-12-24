@@ -167,13 +167,7 @@ fatx でも 8.3 の別名と ASCII 以外の大小文字の違いには BUSY / p
 ディレクトリが食い違う組み合わせも断る。通常ファイル以外 (特殊ファイル) 同士は
 従来の unlink + add 経路のままで、上の保証は付かない。
 
-**例外**: 上の経路に入る条件は dirent の `file_type` が**両側とも
-`EXT2_FT_REG_FILE`** であること (`sys/fs/ext2/ext2_dir.c`)。**FILETYPE 機能
-(`s_feature_incompat` の 0x0002) を持たない ext2 では `file_type` が常に 0** な
-ので条件が成立せず、**従来の経路 (宛先の名前を先に消す) に落ちる** — 途中で
-落ちると宛先の名前が消えた瞬間が存在する。OS32 の `sys/fs/ext2/ext2_fmt.c` は
-FILETYPE を立てて作るので手元の NHD では起きないが、他所で作った媒体を
-マウントするときは付かない保証だと思うこと。
+通常ファイル同士の置換は両方の dirent の file_type が EXT2_FT_REG_FILE の時に行う。FILETYPE の無い媒体は mount で断る。
 
 `rename` は inode の `mtime` を変えない。一時ファイルへ `sys_set_mtime` して
 から置き換えれば、本名に現れた時点で日時が揃う。
@@ -190,6 +184,15 @@ ext2 は走査ブロックの私有バッファで対策済み。FatFs / HostDrv
 注意は [ext2_dir「落とし穴」](design/fs/ext2/ext2_dir.md#落とし穴) を参照。
 
 ### §6-2 ext2 ファイルシステム (ext2_super.c / ext2_inode.c / ext2_dir.c / ext2_file.c / ext2_fmt.c / ext2_vfs.c)
+
+| 媒体の条件 | mount |
+|---|---|
+| 1024 B、rev 1、INCOMPAT が FILETYPE (2) のみ、RO_COMPAT は sparse_super・large_file の範囲、32 グループ以内 | 許可。COMPAT は問わない |
+| その他 (再生待ち、extents、未知の RO_COMPAT など) | 拒否。端末に [EXT2] not mounted と理由を表示 |
+
+2026-04-13 より前の OS32 が作った印の無い HDD は断る。inode 256 B の媒体で新しく作ったファイルには前の持ち主の拡張欄 (作成時刻など) が残る。
+名前を追加すると親の INDEX_FL を落とす。切り詰め時は外部属性の 1 ブロックを数に残すが、削除時に属性ブロックは解放しない。
+詳しくは [mount の判定と受入](decisions/fs/EXT2_FEATURES_DESIGN.md) を参照。
 
 IDE HDD上のLinux ext2ファイルシステムを読み書きする。パーティション開始位置は PC-98 パーティションテーブル (LBA 1) を `ext2_find_partition()` で解釈して動的に決定する (現行 NHD イメージではシリンダ12 = LBA 1632 開始。詳細は [NHD_FORMAT.md](NHD_FORMAT.md))。マルチインスタンス方式 (Ext2Ctx) により、複数デバイスの同時ext2マウントが可能。ext2フォーマット (`ext2_format`) によるmkfs相当の機能も備える。
 

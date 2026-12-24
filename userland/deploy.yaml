@@ -682,7 +682,7 @@ filesystem:
     # --- 端末アプリ (K6C-A: con_sink を吸って端末窓に描く) ---
     - host: userland/diag/t5a_display.bin
       guest: /usr/bin/
-      tags: [test]
+      tags: [gui]
     # --- GUI v1.2 File Manager (C5、Start → File Manager が起動する) ---
     - host: userland/system/filer.bin
       guest: /usr/bin/

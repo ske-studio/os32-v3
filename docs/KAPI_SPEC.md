@@ -1,4 +1,4 @@
-# KernelAPI v109 仕様書
+# KernelAPI v110 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,7 +16,7 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **109** |
+| 現在のバージョン | **110** |
 | 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 349 (うち予約 1)・空き 35) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
@@ -62,7 +62,8 @@ make programs
    - `out` — **非 const のポインタ引数があるときは必須** (書式は §3-3)。
      書き忘れは [生成器](../sdk/gen_kapi.py) が拒否する。[生成定義と仕様の同期](../tests/registry.toml) は `python3 -B -m tests.infra.ci run --check kapi_sync` で照合する。
 2. `sdk/kapi.json` の `"version"` と `sdk/include/os32/os32_kapi_shared.h` の
-   `KAPI_VERSION` を**両方**インクリメントする (一致必須)。
+   `KAPI_VERSION` を**両方**インクリメントする (一致必須)。関数を足さず、公開ヘッダに型・欄・定数だけを
+   足す時も同じ。**足すのと同じコミットで上げる** (検査 `kapi_abi` は 1 コミットずつ比べる)。
 3. 再生成して差分が意図した追加のみであることを確認する:
    ```bash
    python3 sdk/gen_kapi.py && python3 sdk/kapi_rust_gen.py
@@ -155,6 +156,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v107 | 実装 | 単語登録 ime_user_add (slot 347)。 | §3-5 |
 | v108 | 実装 | GFX2_ModeInfo の conn_mask と GFX2_ConnectorInfo のモニタ範囲・出所。予約領域を使用しサイズと関数数は維持。 | [M3](decisions/gui/GFX_MODESET_DESIGN.md) |
 | v109 | 実装 | 容量とマウント一覧 sys_fs_info (slot 348)。 | §4 |
+| v110 | 実装 | GUI のイベントに GuiEvtWheel と GUI_EV_WHEEL を追加 (int-1224h で型を入れた時の版上げの漏れを、ここで上げる)。GuiEvent の大きさと関数数は維持。 | [GUI_SCROLL](decisions/gui/GUI_SCROLL_DESIGN.md) §1-3 |
 | v105 | 実装 | system.cfg の JSON 取得と更新 (slot 344, 345)。 | §3-5 |
 | v103 | 実装 | 旧描画23口を削除し、残る344口を分野順に再配置。ABI 世代 5。 | [gfx-lib2 R1-2](decisions/gui/GFX_LIB2_D8_DESIGN.md) |
 | v102 | 実装 | 標準4面の専用表示 pc98_display を slot 366 に追加。ABI 世代 4。 | [PC-98 専用表示](decisions/gui/PC98_LEGACY_DESIGN.md) |
@@ -1015,7 +1017,7 @@ V86 ゲストを起動する。MS-DOS 5.00A の起動確認に使う。
 同じく `kernel.map` の番地を `emu_read_mem` で読む。
 
 - `kbd_trygetrawkey`: 戻り値 `keycode | down<<8 | mods<<9` (mods = そのイベント時点の `SHIFT_*`、GUI モード中のみ記録)、無ければ -1。WM (gshell) が Key down/up を作る。
-- `ime_feed_key(keydata)`: WM が打鍵 `(scancode<<8)|ascii` (bit 16 は SHIFT、透過時は下位 16 bit だけ返す) を FEP に通す (GUI 中はカーネルが cooked に積まないため)。負 = 確定文字列の続きだけ。STOP (`scan=0x60`) は未確定/候補/未読確定列を取消し −1 (モード/辞書保持、X1可)。戻り値: <0 消費 / >=0x100 素通り / 0x1B ESC 素通り / 1..0xFF 確定 UTF-8 の 1 バイト (W2)。
+- `ime_feed_key(keydata)`: WM が打鍵 `(scancode<<8)|ascii` (bit 16 は SHIFT、bit 17 は Ctrl (打鍵時)、透過時は下位 16 bit だけ返す) を FEP に通す (GUI 中はカーネルが cooked に積まないため)。負 = 確定文字列の続きだけ。STOP (`scan=0x60`) は未確定/候補/未読確定列を取消し −1 (モード/辞書保持、X1可)。戻り値: <0 消費 / >=0x100 素通り / 0x1B ESC 素通り / 1..0xFF 確定 UTF-8 の 1 バイト (W2)。
 - `ime_set_render(table)`: FEP の描画バックエンド (`IME_Render` 関数表) を差し替える。NULL で TVRAM 版へ戻す。gshell が GFX 版を渡す (W2)。**常駐側だけ** (2026-09-26): 実体は `sys/kern/gui.c` の `gui_ime_set_render` で、shell 帯 (owner 1) の CPL=0 の直呼びだけを通し、アプリ (CPL=3 の syscall 由来、`ring3_call_from_user()` が真) の呼び出しは NULL も含めて黙って無視する (戻りは void のまま、`gui_ime_render_rejected` が数える)。カーネルは表の関数を以後 CPL=0 で呼ぶため。gshell が終わると `gui_owner_exit(1)` が TVRAM 版へ戻す。描画先が変わると未確定/候補/未読確定列を確定せず取消す (GUI/CUI の入力寿命境界)。モード/辞書は保持し、同じ表の再設定では入力を消さず有効モードの表示を復元する。
 
 `gfx_screen_info` の `out` は `GFX_ScreenInfo` (`os32_kapi_shared.h`): 画面サイズ・bpp・

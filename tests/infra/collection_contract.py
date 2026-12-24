@@ -282,7 +282,7 @@ def verify_fixed_plans(rows, inventory):
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
         ("sys/include/ide_contract.h", M | I | Q | L | C | {(n, "pc98") for n in
          ("pc98_loop_mount", "input_exec_command", "install_replace", "stage2", "gfx2_layer_park",
-          "fat_notdir", "fs_rename_replace", "ext2_free_run", "hwb_iotime")}, H, P, True, True),
+          "fat_notdir", "fs_rename_replace", "ext2_free_run", "ext2_mount_features", "hwb_iotime")}, H, P, True, True),
         ("build/sources/ownership.mk", M | I | S, H, P, True, True),
         ("docs/manpages/ver.1", M | I, H, P, True, True),
         ("docs/manpages/format.1", install | M | I, H, P, True, True),

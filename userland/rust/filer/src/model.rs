@@ -10,7 +10,7 @@
 //!   黙って切り詰めない (§2)。
 //! - c3 の `os32_ls` はユーザー空間でコールバックを呼び、KAPI/FS を呼べる。
 //!   filer は収集と処理を分けるため、名前を自前のバッファへ写すだけ。
-//! - コピーは 4096B バッファで、1 周につき最大 4 チャンク (16KB)。short write を
+//! - コピーは 64KB バッファで、1 周につき 1 回。short write を
 //!   進め、失敗時は両 fd を閉じ、自分が作った出力は消す (§6)。
 
 use core::cell::UnsafeCell;
@@ -31,10 +31,9 @@ pub const MAX_ENTRIES: usize = 96;
 pub const MAX_TREE: usize = 64;
 /// ツリーノード名のバイト数上限。
 pub const TREE_NAME_CAP: usize = 48;
-/// コピーの 1 チャンク (§6)。
-pub const COPY_CHUNK: usize = 4096;
-/// 1 イベントループ周あたりのチャンク数 (= 16KB)。
-pub const COPY_CHUNKS_PER_TICK: usize = 4;
+/// コピーの 1 チャンク = 1 イベントループ周の量 (§6)。ext2 は write のたびに
+/// メタデータまで書くので、`cp` と同じ 64KB をまとめて渡す。
+pub const COPY_CHUNK: usize = 64 * 1024;
 
 /* ================================================================ */
 /*  エラー番号                                                       */
@@ -45,15 +44,15 @@ pub const OS32_ERR_NOTFOUND: i32 = -2;
 pub const OS32_ERR_EXIST: i32 = -5;
 pub const OS32_ERR_ISDIR: i32 = -8;
 
-/// filer 内で作る番号 (VFS の -1..-13 と重ならない範囲)。
-pub const ERR_PATH_LONG: i32 = -100;
-pub const ERR_BAD_NAME: i32 = -101;
-pub const ERR_NOT_ABS: i32 = -102;
-pub const ERR_TOO_MANY: i32 = -103;
+/// filer 内で作る番号 (KAPI の -1〜 と、印刷が返す HOST_* の -100〜 と重ならない範囲)。
+pub const ERR_PATH_LONG: i32 = -200;
+pub const ERR_BAD_NAME: i32 = -201;
+pub const ERR_NOT_ABS: i32 = -202;
+pub const ERR_TOO_MANY: i32 = -203;
 /// コピー元とコピー先が同じ実体を指している。
 /// 先に弾かないと、`CopyJob::start` の `O_TRUNC` が**読む前に元を空にする**
 /// (2026-09-10 のレビュー指摘 P1)。判定は st_dev / st_ino で行う。
-pub const ERR_SAME_FILE: i32 = -104;
+pub const ERR_SAME_FILE: i32 = -204;
 
 /// エラー番号 → 短い名前 (MessageBox に数値と一緒に出す、§9)。
 pub fn err_name(code: i32) -> &'static [u8] {
@@ -78,7 +77,7 @@ pub fn err_name(code: i32) -> &'static [u8] {
         ERR_NOT_ABS => tr(m::NOT_ABS),
         ERR_TOO_MANY => tr(m::TOO_MANY),
         ERR_SAME_FILE => tr(m::SAME_FILE),
-        -18 => tr(m::HOST_DOWN),
+        -18 | os32api::host::HOST_ELINK => tr(m::HOST_DOWN),
         _ => tr(m::ERROR),
     }
 }
@@ -753,7 +752,7 @@ fn sort_tmp() {
 }
 
 /* ================================================================ */
-/*  コピー (§6) — 1 周 16KB まで。fd は必ず閉じる                     */
+/*  コピー (§6) — 1 周 64KB まで。fd は必ず閉じる                     */
 /* ================================================================ */
 
 const S_IFREG: u16 = 0x8000;
@@ -891,7 +890,7 @@ impl CopyJob {
         0
     }
 
-    /// 1 周分 (最大 16KB) 進める。
+    /// 1 周分 (最大 COPY_CHUNK) 進める。
     ///
     /// 戻り値: `1` = 継続中、`0` = 完了、負値 = エラー番号。
     pub fn step(&mut self) -> i32 {
@@ -899,35 +898,31 @@ impl CopyJob {
             return 0;
         }
         let st = fs();
-        let mut chunk = 0;
-        while chunk < COPY_CHUNKS_PER_TICK {
-            let n = read(self.src_fd, st.copy_buf.as_mut_ptr(), COPY_CHUNK as u32);
-            if n < 0 {
-                self.fail();
-                return n;
-            }
-            if n == 0 {
-                return self.finish();
-            }
-            /* short write を進める (§6)。 */
-            let total = n as usize;
-            let mut off = 0usize;
-            while off < total {
-                let w = write(
-                    self.dst_fd,
-                    unsafe { st.copy_buf.as_ptr().add(off) },
-                    (total - off) as u32,
-                );
-                if w <= 0 {
-                    let e = if w < 0 { w } else { -1 };
-                    self.fail();
-                    return e;
-                }
-                off += w as usize;
-            }
-            self.copied = self.copied.wrapping_add(total as u32);
-            chunk += 1;
+        let n = read(self.src_fd, st.copy_buf.as_mut_ptr(), COPY_CHUNK as u32);
+        if n < 0 {
+            self.fail();
+            return n;
         }
+        if n == 0 {
+            return self.finish();
+        }
+        /* short write を進める (§6)。 */
+        let total = n as usize;
+        let mut off = 0usize;
+        while off < total {
+            let w = write(
+                self.dst_fd,
+                unsafe { st.copy_buf.as_ptr().add(off) },
+                (total - off) as u32,
+            );
+            if w <= 0 {
+                let e = if w < 0 { w } else { -1 };
+                self.fail();
+                return e;
+            }
+            off += w as usize;
+        }
+        self.copied = self.copied.wrapping_add(total as u32);
         1
     }
 

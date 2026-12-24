@@ -349,7 +349,7 @@ extern int __cdecl wrap_ime_user_add(const char *yomi, const char *kanji);
 extern int __cdecl wrap_sys_fs_info(const char *path, u32 index, OS32_FsInfo *out, u32 size);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 109;
+kapi->version = 110;
 
     kapi->get_tick = wrap_get_tick;
     kapi->kprintf = (void *)console_printf;

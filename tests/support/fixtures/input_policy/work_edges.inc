@@ -105,8 +105,38 @@ static int native_key(u8 src, u16 generation, u8 code, int down)
     return input_capture_key(&key);
 }
 
+#include "../fail.h"
+#include "os32/os32_kapi_shared.h"
+
+static void check_dead_keys(void)
+{
+    KmBackend map = pc98_jp_backend;
+    KmExactExtensions ext = *(const KmExactExtensions *)map.extensions;
+    static KmEntry entries[128];
+    static KmExactCell bank[128][8];
+    for (unsigned i = 0; i < 128; ++i) {
+        entries[i] = map.entries[i];
+        for (unsigned j = 0; j < 8; ++j) bank[i][j] = ext.bank0[i][j];
+    }
+    map.entries = entries;
+    map.extensions = &ext;
+    ext.bank0 = bank;
+    entries[0].group1[0] = 0x0300;
+    FAIL_IF(km_backend_register(&map) != OS32_ERR_INVAL, "dead keysym accepted");
+    entries[0] = pc98_jp_backend.entries[0];
+    KmExactCell saved = bank[0][0];
+    bank[0][0] = (KmExactCell){.sym = 0x036f, .kind = KM_CHAR};
+    FAIL_IF(km_backend_register(&map) != OS32_ERR_INVAL, "dead exact cell accepted");
+    bank[0][0] = (KmExactCell){.sym = 0xf500, .kind = KM_BSD_SPECIAL, .op = 0x89};
+    FAIL_IF(km_backend_register(&map) != OS32_ERR_INVAL, "dead special accepted");
+    bank[0][0] = saved;
+    ext.accent_count = 1;
+    FAIL_IF(km_backend_register(&map) != OS32_ERR_INVAL, "accent count accepted");
+}
+
 static int check_native(void)
 {
+    check_dead_keys();
     u16 gen;
     int src = input_src_register(INPUT_KIND_KBD, INPUT_ORIGIN_NATIVE, &gen);
     if (src < 0 || km_backend_register(&pc98_jp_backend) ||

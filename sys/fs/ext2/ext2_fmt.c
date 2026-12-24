@@ -92,8 +92,6 @@ typedef struct {
     u32 inode_tbl_blocks;/* inodeテーブルのブロック数 */
 } GroupLayout;
 
-#define EXT2_FEATURE_RO_COMPAT_SPARSE_SUPER  0x0001
-
 /* SPARSE_SUPER規則: 0, 1, 3^n, 5^n, 7^n のグループにSBバックアップを配置
  * (規則の正典は sys/fs/ext2/ext2_layout.c — 必要量の計算と同じ関数を使う) */
 #define is_sparse_group(g)  ext2_layout_is_sparse(g)
@@ -137,7 +135,7 @@ static inline int fmt_write_super(const FormatIO *ctx, const Ext2Layout *lay)
     le32_wr(&fmt_blk[EXT2_SB_FIRST_INO_OFF], EXT2_FIRST_NONRESERVED_INO);                       /* s_first_ino */
     le16_wr(&fmt_blk[EXT2_SB_INODE_SIZE_OFF], EXT2L_INODE_SIZE);                      /* s_inode_size */
     le16_wr(&fmt_blk[EXT2_SB_BLOCK_GROUP_NR_OFF], 0);                        /* s_block_group_nr */
-    le32_wr(&fmt_blk[EXT2_SB_FEATURE_INCOMPAT_OFF], 0x0002);                   /* s_feature_incompat = FILETYPE */
+    le32_wr(&fmt_blk[EXT2_SB_FEATURE_INCOMPAT_OFF], EXT2_FEATURE_INCOMPAT_FILETYPE);
     le32_wr(&fmt_blk[EXT2_SB_FEATURE_RO_COMPAT_OFF], EXT2_FEATURE_RO_COMPAT_SPARSE_SUPER);
     /* s_volume_name at offset 120 */
     fmt_blk[EXT2_SB_VOLUME_NAME_OFF] = 'O'; fmt_blk[EXT2_SB_VOLUME_NAME_OFF + 1] = 'S'; fmt_blk[EXT2_SB_VOLUME_NAME_OFF + 2] = '3'; fmt_blk[EXT2_SB_VOLUME_NAME_OFF + 3] = '2';

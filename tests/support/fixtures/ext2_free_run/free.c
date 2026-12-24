@@ -79,6 +79,7 @@ int bootinfo_part_geom(int drv, u16 *heads, u16 *spt)
 }
 u32 ext2_current_time(void) { return 12345; }
 void kprintf(u8 attr, const char *fmt, ...) {}
+void console_printf(u8 attr, const char *fmt, ...) {}
 int res_owner_get(void) { return 1; }
 int input_getchar_kapi(void) { __builtin_trap(); }
 int fd_is_redirected(int fd) { __builtin_trap(); }

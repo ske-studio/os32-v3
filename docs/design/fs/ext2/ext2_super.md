@@ -1,6 +1,8 @@
 # sys/fs/ext2/ext2_super.c — ext2 スーパーブロックと I/O
 
-> 状態: **現行 (2026-10-31)**
+> 状態: **現行 (2026-12-24)**
+
+ext2_mount は魔法の数の直後に 1024 B、rev 1、INCOMPAT が FILETYPE だけ、RO_COMPAT が sparse_super と large_file の範囲であることを要求する。COMPAT は問わない。不適合は EXT2_ERR_MAGIC、32 グループ超は EXT2_ERR_IO を返し、console_printf で赤く [EXT2] not mounted と理由を表示する。 [確定設計](../../../decisions/fs/EXT2_FEATURES_DESIGN.md)
 
 ext2 の媒体アクセスとマウント状態を管理する。
 メタデータの I/O 失敗時にはファイルシステムをエラー状態にする。

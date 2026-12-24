@@ -20,7 +20,7 @@ void free(void *p) {}
 
 static GFX2_SurfaceDesc desc[5];
 static u8 pixels[5][80 * 60 * 4];
-static u32 last, ops;
+static u32 last, ops, monos;
 
 static int identity(u32 *app, u32 *owner, u32 *gen)
 {
@@ -55,6 +55,7 @@ static int submit(u32 a, const GFX2_Op *list, u32 n, u32 gen, u32 *done, u32 *fe
     for (*done = 0; *done < n; ++*done) {
         const GFX2_Op *o = list + *done;
         ops++;
+        if (o->op == GFX2_OP_MONO) monos++;
         int put = o->op == GFX2_OP_HOSTDATA;
         if (!put && o->op != GFX2_OP_READBACK) return OS32_ERR_NOSYS;
         u32 sid = put ? o->dst : o->src;
@@ -80,8 +81,21 @@ u32 pixel(u32 sid, u32 x, u32 y)
     return p[0] | p[1]<<8 | p[2]<<16;
 }
 /* 半角 1 字は 1 命令。代役の装置では、断る MONO と代わりの HOSTDATA の 2 つになる。 */
-void ops_begin(void) { ops = 0; }
+void ops_begin(void) { ops = monos = 0; }
 void ops_one_glyph(void) { FAIL_IF(ops != 2, "narrow glyph is one command"); }
+void run_flush_failed(void) { FAIL("mixed text flush"); }
+void check_run(int width, int left, int right, int top, int bottom)
+{
+    FAIL_IF(width != 32, "mixed text advance");
+    FAIL_IF(monos != 1, "mixed text is one command");
+    for (int y = 0; y < 16; y++) {
+        for (int x = 0; x < 32; x++) {
+            int inside = left <= x && x < right && top <= y && y < bottom;
+            u32 expected = pixel(1, inside ? x + 40 : 39, 40 + y);
+            FAIL_IF(pixel(1, x, 40 + y) != expected, "mixed text clipped pixels");
+        }
+    }
+}
 void install_gx(KernelAPI *api)
 {
     api->caller_identity = identity;

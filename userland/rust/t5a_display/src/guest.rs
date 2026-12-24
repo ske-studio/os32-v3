@@ -23,7 +23,7 @@ use libos32gui::gapi::{
     types::{Rect, Style, SurfaceId},
 };
 use libos32gui::{App, GuiErr, GuiResult, Timer, Ui, Window, WindowSpec};
-use libos32term_render::{Glyphs, Rect as PixelRect, Sink, CELL_HEIGHT, CELL_WIDTH};
+use libos32term_render::{Rect as PixelRect, Sink, CELL_HEIGHT, CELL_WIDTH};
 use os32api::KernelAPI;
 
 static STORAGE: Storage = Storage::new();
@@ -811,13 +811,19 @@ impl App for DisplayApp<'_> {
         }
     }
 
-    fn on_key(&mut self, ui: &mut Ui, _window: u32, scan: u8, ch: u8, _mods: u8, down: bool) {
-        if down && scan == libos32gui::widget::SCAN_ESC {
+    fn on_key(&mut self, ui: &mut Ui, _window: u32, scan: u8, ch: u8, mods: u8, down: bool) {
+        let interrupt = prompt::is_interrupt(scan, mods, down);
+        if interrupt || (down && scan == libos32gui::widget::SCAN_ESC) {
             /* 票 E4 / T9 D9: プロンプトの ESC は従来どおり自分の終了 (子が
              * 生きていても取消は出さない — 要求者の退場はカーネルが孤児回収
              * する)。接続モードの ESC は `launch_cancel` で、子には注がない。
              * プロンプトへは取消の `DONE` を poll で見てから戻る。 */
-            match prompt::step(self.mode, Event::Escape) {
+            let event = if interrupt { Event::Interrupt } else { Event::Escape };
+            match prompt::step(self.mode, event) {
+                Next::ClearLine => {
+                    self.line.clear();
+                    self.repaint_prompt(ui);
+                }
                 Next::Quit => self.fail(ui),
                 Next::Cancel => self.escape(ui),
                 _ => {}
@@ -914,30 +920,35 @@ impl App for DisplayApp<'_> {
             return;
         };
         // This sink can only be constructed in this callback and never escapes.
-        // paint::body preflights the full view/write extent before either trait
-        // callback. hline itself takes i32; client/Rect coordinates fit i16.
         struct PaintSink {
             surface: SurfaceId,
+            pushed: bool,
+            failed: bool,
         }
         impl Sink for PaintSink {
-            fn run(&mut self, x: i32, y: i32, length: i32, foreground: bool) {
-                let color = if foreground {
-                    GUI_COLOR_TEXT
-                } else {
-                    GUI_COLOR_EDIT_BG
-                };
-                gapi::hline(self.surface, x, y, length, Style::pen(color));
+            fn clear(&mut self, r: PixelRect) {
+                let rect = Rect::new(r.x0 as i16, r.y0 as i16,
+                                     (r.x1 - r.x0) as i16, (r.y1 - r.y0) as i16);
+                self.pushed = gapi::push_clip(rect) >= 0;
+                self.failed = !self.pushed;
+                if self.pushed {
+                    gapi::fill_rect(self.surface, rect, Style::new(GUI_COLOR_TEXT, GUI_COLOR_EDIT_BG));
+                }
+            }
+            fn text(&mut self, x: i32, y: i32, utf8: &[u8]) {
+                if self.pushed {
+                    gapi::text(self.surface, x, y, utf8,
+                               Style::new(GUI_COLOR_TEXT, GUI_COLOR_EDIT_BG));
+                }
             }
         }
-        let mut sink = PaintSink { surface };
-        match paint::body(
-            self.session.display(),
-            layout,
-            clip,
-            &mut GuestGlyphs,
-            &mut sink,
-        ) {
-            Ok(stats) => {
+        let mut sink = PaintSink { surface, pushed: false, failed: false };
+        let result = paint::body(self.session.display(), layout, clip, &mut sink);
+        if sink.pushed {
+            gapi::pop_clip();
+        }
+        match result {
+            Ok(stats) if !sink.failed => {
                 let lines = status::lines(
                     self.session.display(),
                     self.runs,
@@ -978,39 +989,10 @@ impl App for DisplayApp<'_> {
                 );
                 self.runs = stats.runs;
             }
-            Err(_) => {
+            _ => {
                 self.paint_error = true;
                 let _ = owner.set_title(b"Terminal: PAINT RANGE/RENDER ERROR");
             }
         }
-    }
-}
-
-struct GuestGlyphs;
-impl Glyphs for GuestGlyphs {
-    fn jis(&mut self, c: char) -> Option<u16> {
-        // SAFETY: libos32gui::init initialized the KAPI table.
-        boundary::valid_jis(unsafe { (os32api::api().unicode_to_jis)(c as u32) })
-    }
-    fn ank(&mut self, code: u8) -> [u8; 16] {
-        let mut out = [0; 16];
-        // SAFETY: libos32gui::init initialized os32api; writable 16-byte buffer
-        // matches kapi_generated.rs. Void API cannot report missing glyphs.
-        unsafe {
-            (os32api::api().kcg_read_ank)(code, out.as_mut_ptr());
-        }
-        out
-    }
-    fn kanji(&mut self, code: u16) -> [u8; 32] {
-        let mut out = [0; 32];
-        if boundary::valid_jis(code).is_some() {
-            // SAFETY: initialized KAPI, independently checked JIS bytes, writable
-            // 32-byte buffer. [row*2]=left, [+1]=right; both MSB-left.
-            unsafe {
-                (os32api::api().kcg_read_kanji)(code, out.as_mut_ptr());
-            }
-        }
-        // All-zero patterns are retained; the void API has no missing indicator.
-        out
     }
 }

@@ -30,7 +30,7 @@
 | SE_START 1 | デスクトップが出た時 | lib.rs run_standalone の頭 | ベルで ド 0・ミ 12・ソ 24 | 鳴る |
 | SE_NOTICE 2 | OK だけのダイアログが開いた時 (お知らせ・エラー) | modal.rs open (アプリの依頼)、open_wm_message (gshell 自身)。buttons が GUI_MODAL_OK (proto.rs) | ベルで ラ 0 | 鳴る |
 | SE_ASK 3 | 選ばせるダイアログが開いた時 | 同じ 2 か所。buttons が OK_CANCEL・YES_NO・YES_NO_CANCEL (proto.rs) | ベルで ミ 0・ラ 10 | 鳴る |
-| SE_MENU 4 | メニューが開いた時 (Start・Programs・右クリック・窓のメニュー) | startmenu.rs set_open | クリックで 高いド 0 | 測るまで鳴らさない (§8 の M) |
+| SE_MENU 4 | メニューが開いた時 (Start・Programs・右クリック・窓のメニュー) | startmenu.rs set_open | クリックで 高いド 0 | 鳴らす (M の結果、2026-12-24) |
 
 ## 2. se.rs の口 (全部 新設)
 覚える要求は 1 つで、後から来た物が勝つ。起動音だけは先勝ち (起動の時のお知らせと重なっても起動音が残る)。待ち行列・優先度・期限は作らない。pick_poll (multiapp.rs) には足さない — 足すと、鳴っている間ポーリングのアプリ (端末の sh) が止まる。
@@ -70,7 +70,7 @@ pub fn stop(c: &mut impl Chip);              // top-level だけ。持ってい�
 |---|---|---|---|
 | 86・73 (YM2608)、86 と WSS の両方 | 実チップ (fm.mod) | 鳴る。遅れなし。PCM のアプリと同時でも鳴る | 無し (86 で ADPCM の RAM を補う構成は、持つ間だけ 256 KiB と状態) |
 | 26K (YM2203、FM 3 声) | 実チップ | 鳴る (同じ列) | 無し |
-| WSS だけ・Pentium 以上 (Ra266) | ソフト OPNA | 鳴る (メニューの音は M の後に決める)。遅れは open の所要 + 1 周期 12 ms | 最初の音から opna.mod が載ったまま (約 172 KiB)。持つ間だけ 98 ページ (392 KiB) と合成の CPU |
+| WSS だけ・Pentium 以上 (Ra266) | ソフト OPNA | 鳴る (メニューの音も)。遅れは open の所要 + 1 周期 12 ms | 最初の音から opna.mod が載ったまま (約 172 KiB)。持つ間だけ 98 ページ (392 KiB) と合成の CPU |
 | WSS だけ・Pentium 未満、音源なし、snd.fm=none | 無い (部品を読む前に NOSYS: soft_opna.c) | 鳴らない | 無し (作り置きの PCM は後の段) |
 | PowerMac | S6 までは FM の装置が無い | S6 の後、同じコードと同じ手順で鳴る | S6 の後は WSS だけの行と同じ |
 
@@ -114,6 +114,8 @@ pub fn stop(c: &mut impl Chip);              // top-level だけ。持ってい�
 | E2 | 操作音 3 つの入口、should_park、CUI 切替・停止の前の stop | 無し | gfx2_wm_gx (gshell 全体 + 偽の KAPI): run_standalone を通して起動音が書かれる、アプリ 1 本が待つ間のメニューで譲って書く、起動・CUI 切替の前に close、全画面の間は開かない | 「CUI 切替の前に閉じない」「全画面の間も開く」 |
 | E3 | 設定 (鍵・Settings の行・文言)、既定を決定どおりに、M の決定を表に入れる。se.md (新設) を書く。E1 の版では切が固定なので、最適化で se.rs の本体は gshell.bin に入っていない。ここで初めて入るので、両機種の大きさの前後と se の記号が在る事を報告する | 音が鳴る | bootcfg (UISND の 0・1 を受け 2 を断る)、gfx2_wm_gx (UISND の書き込み、切で止まる)、i18n_gen | 「切でも開く」「切にしても止めない」 |
 | E4 | PowerMac: S6 の後に §9 と同じ受入 (コードは無い) | — | — | — |
+
+**M の結果 (実機 Ra266、像 177aefb4e、2026-12-24)**: 再起動の直後の `chipopen 1` は 0.570 秒 (opna.mod とプログラムの読み込みを含む)、続けた `chipopen 20` は 0.880 秒 (プログラムの起動を含む)。1 回の開閉は 44 ms 以下なので、PM の決定でソフトの機械でもメニューの音を鳴らす。最初の 1 回の重さは起動音が払う。
 
 ## 9. 受入 (pc98emu、利用者の入口から)
 NP21/W の 86 の構成 (実チップ) と WSS だけの構成 (ソフト) の 2 つで、同じ手順 (ソフトでメニューの音を鳴らさないと決まった時は、2 のクリックだけ無音が正しい)。

@@ -545,8 +545,10 @@ int ext2_write_release_blocks(Ext2Ctx *ctx, const u32 *blocks)
 /* inode ino のブロックを全部外して返す (上の順序 1〜3)。
  *
  * inode は呼び手がメモリ上で用意したもの (dtime / links_count / mtime など
- * 他の欄は呼び手が決めて渡す)。ここではブロックポインタ・blocks・size を
- * 0 にして書き、その後で返す。
+ * 他の欄は呼び手が決めて渡す)。ここではブロックポインタと size を 0 に、
+ * blocks を拡張属性の分だけにして書き、その後で返す。通常のファイルと
+ * ディレクトリの外で、blocks が属性の分しか無い物 (短いシンボリックリンク・
+ * デバイス) の block[] はブロック番号ではないので返さない。
  *
  * 戻り値:
  *   EXT2_OK   … 媒体上の inode はもうブロックを指していない。
@@ -562,6 +564,8 @@ int ext2_truncate_blocks(Ext2Ctx *ctx, u32 ino, Ext2Inode *inode, int *leaked)
 {
     u32 saved[EXT2_N_BLOCKS];
     u32 saved_blocks, saved_size;
+    u32 acl_blocks = inode->file_acl ? EXT2_SECTORS_PER_BLOCK : 0;
+    u16 type = inode->mode & EXT2_S_IFMT;
     int i, ret;
 
     if (leaked) *leaked = 0;
@@ -571,7 +575,7 @@ int ext2_truncate_blocks(Ext2Ctx *ctx, u32 ino, Ext2Inode *inode, int *leaked)
     saved_size = inode->size;
 
     for (i = 0; i < EXT2_N_BLOCKS; i++) inode->block[i] = 0;
-    inode->blocks = 0;
+    inode->blocks = acl_blocks;
     inode->size = 0;
 
     /* 2. 参照を先に外す */
@@ -582,6 +586,9 @@ int ext2_truncate_blocks(Ext2Ctx *ctx, u32 ino, Ext2Inode *inode, int *leaked)
         inode->size = saved_size;
         return EXT2_ERR_IO;
     }
+
+    if (type != EXT2_S_IFREG && type != EXT2_S_IFDIR && saved_blocks <= acl_blocks)
+        return EXT2_OK;
 
     /* 3. 参照が無くなってから返す */
     if (ext2_release_blocks(ctx, saved) != 0) {

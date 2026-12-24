@@ -402,7 +402,7 @@ KAPI v42 既存の `sys_ls/stat/mkdir/rename/unlink/rmdir/open/read/write/close`
 
 ### F3. Copy
 
-file のみ。4096B buffer で copy し、大きい file は 1 event-loop 周につき最大 16KB 程度へ分割して UI / Quit を生存させる。short write を扱う。
+file のみ。64KB buffer で copy し、大きい file は 1 event-loop 周につき最大 64KB 程度へ分割して UI / Quit を生存させる。short write を扱う。
 
 partial destination は error を表示し、可能なら cleanup する。overwrite は confirmation 必須。
 

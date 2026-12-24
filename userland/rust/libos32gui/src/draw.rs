@@ -582,17 +582,30 @@ fn engine_cell(e: &mut AppEngine, cp: u32, cell: FontCell, w: i32) -> Option<Cel
     }
 }
 
-/// 1 cell を置く: 不透過は cell∩clip を `bg` で塗り、`fg` の画素を Painter の clip で。
-fn put_cell(p: &Painter, penx: i32, ly: i32, w: i32, rows: &CellRows, fg: u8, bg: Option<u8>) {
-    let rc = Rect::new(penx as i16, ly as i16, w as i16, CELL_H as i16).intersect(&p.clip);
-    if rc.is_empty() { return; }
-    let mut bits = [0u8; CELL_H as usize * 2];
-    let start = (rc.y as i32 - ly) as usize;
-    /* 行を詰めて渡す。幅より広い pitch だと gfx2 が 1 行 1 命令に割る (1 字 16 命令)。 */
+const RUN_PITCH: usize = 640 / 8;
+type RunBits = [u8; RUN_PITCH * CELL_H as usize];
+
+/// 先頭と末尾は clip に掛かる cell。左で切るのは先頭の 16px 未満。
+fn put_run(p: &Painter, x: i32, y: i32, width: usize, bits: &mut RunBits, fg: u8, bg: Option<u8>) {
+    let rect = Rect::new(x as i16, y as i16, (width * 8) as i16, CELL_H as i16);
+    let rc = rect.intersect(&p.clip);
+    let top = (rc.y - rect.y) as usize;
+    let left = (rc.x - rect.x) as usize;
+    let shift = left % 8;
+    /* gfx2 は pitch が実幅より広いと 1 行 1 命令に割る。
+     * 出力位置は常に読取位置以下なので、先頭から同じ配列に詰められる。 */
     let pitch = (rc.w as usize).div_ceil(8);
     for i in 0..rc.h as usize {
-        let row = rows[start + i] << (rc.x as i32 - penx);
-        bits[pitch*i..pitch*(i+1)].copy_from_slice(&row.to_be_bytes()[..pitch]);
+        let src = (top + i) * RUN_PITCH + left / 8;
+        let dst = i * pitch;
+        if shift == 0 {
+            bits.copy_within(src..src + pitch, dst);
+        } else {
+            for j in 0..pitch {
+                let next = if j * 8 + 8 < rc.w as usize + shift { bits[src + j + 1] } else { 0 };
+                bits[dst + j] = (bits[src + j] << shift) | (next >> (8 - shift));
+            }
+        }
     }
     let bg = bg.map(index);
     unsafe { gfx2_draw_mono(p.dst, gx_rect(rc), bits.as_ptr().cast(), pitch as u32,
@@ -617,6 +630,9 @@ pub fn text(surface: SurfaceId, x: i32, y: i32, utf8: &[u8], style: Style) -> i3
         None => false,
     };
 
+    let mut bits = [0; RUN_PITCH * CELL_H as usize];
+    let mut width = 0;
+    let mut start = x;
     let ly = y;
     let mut penx = x;
     let mut i = 0usize;
@@ -645,10 +661,24 @@ pub fn text(surface: SurfaceId, x: i32, y: i32, utf8: &[u8], style: Style) -> i3
                     }
                 }
             };
-            put_cell(&p, penx, ly, cw, &rows, style.fg, bg);
+            let bytes = cw as usize / 8;
+            if width + bytes > RUN_PITCH || (width != 0 && penx != start + (width * 8) as i32) {
+                put_run(&p, start, ly, width, &mut bits, style.fg, bg);
+                width = 0;
+            }
+            if width == 0 {
+                start = penx;
+            }
+            for (line, row) in bits.chunks_exact_mut(RUN_PITCH).zip(rows) {
+                line[width..width + bytes].copy_from_slice(&row.to_be_bytes()[..bytes]);
+            }
+            width += bytes;
         }
         penx += cw;
         i += len;
+    }
+    if width != 0 {
+        put_run(&p, start, ly, width, &mut bits, style.fg, bg);
     }
     if let Some(e) = eng {
         e.end();

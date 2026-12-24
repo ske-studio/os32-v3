@@ -516,7 +516,6 @@ level = "L0"
 sources = ["sdk/kapi.json", "sdk/include/os32", "tests/support/kapi_layout.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core"] }
-weekly_only = ["core", "pc98"]
 needs = []
 expect = "公開スロットと欄が明示基点と互換"
 limits = "公開定義の比較"
@@ -3764,10 +3763,11 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "WM とアプリが独立に wheel を読み切る (GUI_SCROLL_DESIGN §1-1)。低速複合 HID の記述子・boot の Protocol 1・非 boot の用途選択と Protocol 省略 (USB_HID2_DESIGN §2)・相対 Wheel と 5 ボタン、旧口の 3 ボタン (§3)・独自 Collection の除外・抜去時の取消と返却・最大長 IN と HAL の鍵盤・マウス、両 CPU の報告と tick から、登録前は同期、登録後は協調点の前0・後1。4源の期限と再予約、修飾・境界の破棄、IRQ禁止時は配送0、公開表は80 byte"
+expect = "dead key・特殊 op・accent 付き配列の登録を拒否する (GUI_SCROLL_DESIGN §2-1)。WM とアプリが独立に wheel を読み切る (GUI_SCROLL_DESIGN §1-1)。低速複合 HID の記述子・boot の Protocol 1・非 boot の用途選択と Protocol 省略 (USB_HID2_DESIGN §2)・相対 Wheel と 5 ボタン、旧口の 3 ボタン (§3)・独自 Collection の除外・抜去時の取消と返却・最大長 IN と HAL の鍵盤・マウス、両 CPU の報告と tick から、登録前は同期、登録後は協調点の前0・後1。4源の期限と再予約、修飾・境界の破棄、IRQ禁止時は配送0、公開表は80 byte"
 limits = "PC-98 の列挙は制御応答・OHCI TD を模擬。両 CPU の repeat は転送完了と整数時計を供給"
 gates = ["push", "main"]
 mutations = [
+    { id = "allow_dead_keysym", config = "pc98", when = "after_build", replace = "sys/hal/input/keymap_registry.c", old = "return sym >= 0x0300 && sym <= 0x036f;", new = "return 0;", fail = "FAIL dead keysym accepted" },
     { id = "wm_drop_wheel", config = "pc98", when = "after_build", replace = "sys/hal/input/mouse_ext.c", old = "wm_wheel = add32(wm_wheel, delta);", new = "(void)delta;", fail = "FAIL wm wheel not accumulated" },
 
     { id = "hid_wheel_relative", config = "pc98", when = "after_build", replace = "sys/dev/usb/hid_mouse.c", old = "(flags & HID_VARIABLE) && (flags & HID_RELATIVE)", new = "(flags & HID_VARIABLE)", fail = "HID enumeration probe 28" },
@@ -6193,6 +6193,25 @@ gates = ["push", "main"]
 mutations = [
     { id = "free_run_drop_on_switch", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_inode.c", old = "ret = ext2_free_run_flush(ctx, run, stop);", new = "run->pending = 0;", fail = "FAIL bitmap after rm" },
     { id = "free_run_flush_each", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_inode.c", old = "++run->pending == EXT2_ADDR_PER_BLOCK", new = "++run->pending == 1", fail = "FAIL bitmap write count" },
+]
+
+[[check]]
+id = "ext2_mount_features"
+spec = { path = "docs/decisions/fs/EXT2_FEATURES_DESIGN.md", section = "4 媒体と検査" }
+subsystem = "fs"
+level = "L2"
+sources = ["sdk/include/os32", "sys/dev/ata/ide.h", "sys/fs/ext2", "sys/fs/fd_redirect.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_stdin.inc", "sys/fs/vfs_stdin.h", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/hal/input/input_service.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/console.h", "sys/include/endian_le.h", "sys/include/exec_caller_contract.h", "sys/include/ext2_medium_contract.h", "sys/include/ide_contract.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/kbd.h", "sys/include/kprintf.h", "sys/include/loop_contract.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_hd_drive.h", "sys/include/redir_access.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/kern/exec/exec.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/platform/pc98/boot_names.c", "sys/platform/pc98/boot_names.h", "sys/platform/pc98/hd_drive.c", "sys/platform/pc98/platform_console.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/storage/ext2_medium_ide.c", "tests/support/fixtures/ext2_mount_features/mount.c", "tests/support/fixtures/fail.h", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "format と NHD 相当を許可し、非対応の印・サイズ・33 グループは書かずに拒否。追加時に INDEX_FL だけを落とし、切り詰め時に属性分の blocks を残す"
+limits = "模型円盤の SB と inode を変更する。実媒体の索引・属性の内容と端末表示は両機種の受入で確認する"
+gates = ["push", "main"]
+mutations = [
+    { id = "mount_ignore_incompat", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_super.c", old = "incompat != EXT2_FEATURE_INCOMPAT_FILETYPE", new = "0", fail = "FAIL recover mounted" },
+    { id = "mount_ignore_block_size", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_super.c", old = "if (log_size != 0)", new = "if (0)", fail = "FAIL block 4096 mounted" },
+    { id = "mount_keep_index", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_dir.c", old = "dir_inode.flags &= ~EXT2_INDEX_FL;", new = "(void)dir_inode;", fail = "FAIL index flags" },
+    { id = "unlink_short_link_blocks", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_inode.c", old = "saved_blocks <= acl_blocks", new = "0", fail = "FAIL short link target freed" },
 ]
 
 [[check]]
@@ -16975,12 +16994,13 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "詳細8 §2.6 の client の INIT と再 BIND 後の直接色の FACE と鍵付き画像・文字の色、INDEX8 で表を入れないこと、C/Rust 共通 POLL の提案応答・確定 CONFIGURE の寸法変更通知 (移動では呼ばず提案応答後に 1 回)・窓別失敗・短い出力・再 BIND、窓の BIND・交換・回収、COMMIT の順と再送、SCROLL の失敗時の再描画・PAINT と損傷の保持、GX の PUT・MONO・鍵付き COPY の画素と、半角 1 字が 1 命令で出る事を両 endian で観測する。"
+expect = "詳細8 §2.6 の client の INIT と再 BIND 後の直接色の FACE と鍵付き画像・文字の色、INDEX8 で表を入れないこと、C/Rust 共通 POLL の提案応答・確定 CONFIGURE の寸法変更通知 (移動では呼ばず提案応答後に 1 回)・窓別失敗・短い出力・再 BIND、窓の BIND・交換・回収、COMMIT の順と再送、SCROLL の失敗時の再描画・PAINT と損傷の保持、GX の PUT・MONO・鍵付き COPY の画素と、半角 1 字と半角・全角の混在行が各 1 命令で出て透過・不透過とも clip 内で個別描画と一致する事を両 endian で観測する。"
 limits = "GUI スロットと KAPI は模型。順序試験の GX は模型、画素試験は実 GX。ゲスト表示と WM 内の提案の保持は対象外。"
 gates = ["push", "main"]
 mutations = [
   { id = "client_configure_always", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/app.rs", old = "if core::mem::take(&mut s().windows[i].size_changed) {", new = "if { core::mem::take(&mut s().windows[i].size_changed); true } {", fail = "FAIL same size configure called app" },
   { id = "rebind_no_palette", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/window.rs", old = "client::attach(info.a, info.fmt)?", new = "client::attach(info.a, 1)?", fail = "GUI client failed rc=31" },
+  { id = "client_run_shift", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/draw.rs", old = "let shift = left % 8;", new = "let shift = 0usize;", fail = "FAIL mixed text clipped pixels" },
   { id = "client_loose_glyph", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/draw.rs", old = "let pitch = (rc.w as usize).div_ceil(8);", new = "let pitch = 2;", fail = "FAIL narrow glyph is one command" },
   { id = "client_no_palette", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/client.rs", old = "if fmt != INDEX8 {", new = "if false {", fail = "GUI client failed rc=22" },
   { id = "client_keep_destroyed", config = "pc98", when = "after_build", replace = "userland/rust/libos32gui/src/surface.rs", old = "win.surface = SurfaceId::NULL;", new = "// retain stale id", fail = "GUI client failed rc=37" },
@@ -19234,11 +19254,14 @@ sources = ["userland/libos32term/src/clip.rs", "userland/libos32term/src/lib.rs"
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "端末の表示を指定行数だけ送り、先頭と最終ページで止め、末尾を判別する"
+expect = "端末の表示を指定行数だけ送り、先頭と最終ページで止め、末尾を判別する。Ctrl+C は接続中に取消、プロンプトでは行消去を選び、ROLL DOWN と区別する (§2-2)。本文の UTF-8 の区切り、桁座標、部分描画を照合する"
 limits = "ホストで端末モデルの単体試験を実行。窓への配送と実画面の追従は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "interrupt_roll_down", config = "pc98", when = "after_build", replace = "userland/rust/t5a_display/src/prompt.rs", old = "down && (scan & 0x7F) == 0x2B && (mods & 0x10) != 0", new = "down && ((scan & 0x7F) == 0x2B || (scan & 0x7F) == 0x37) && (mods & 0x10) != 0", fail = "roll down treated as interrupt" },
     { id = "terminal_past_end", config = "pc98", when = "after_build", replace = "userland/rust/t5a_display/src/state.rs", old = "saturating_add_signed(n as isize).min(last)", new = "saturating_add_signed(n as isize)", fail = "terminal scrolled past end" },
+    { id = "term_join", config = "pc98", when = "after_build", replace = "userland/libos32term_render/src/lib.rs", old = "if !join {", new = "if false {", fail = "terminal text boundaries" },
+    { id = "term_origin", config = "pc98", when = "after_build", replace = "userland/libos32term_render/src/lib.rs", old = "start = x as i32;", new = "start = view.origin.0 as i32 + row[..col].iter().map(|cell| match cell { Cell::Continuation => 0, Cell::Single(c) if c.is_ascii() => 8, _ => 16 }).sum::<i32>();", fail = "terminal column origin" },
 ]
 
 [[check]]
@@ -19978,11 +20001,11 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/kernel/ime/ime_dict.md", section = "候補の次の入力" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/kern/ime/ime_dict_api.inc", "sys/include/redir_access.h", "sys/fs/vfs.h", "sys/kern/sqlite_engine.h", "sys/kern/ime/ime_post.inc", "userland/gshell/src/fep.rs", "sys/kern/ime/ime_convert.inc", "sys/kern/ime/ime_candidate_commit.inc", "sys/kern/ime/ime_commit_take.inc", "sys/kern/ime/ime_delivery.inc", "sys/kern/ime/ime_cui_process.inc", "sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_store.h", "sys/kern/kstring_c.c", "lib/utf8.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/ime_convert_keys/keys.c", "sys/kern/ime/kkc.h", "sys/kern/ime/ime_bunsetsu.inc"]
+sources = ["sys/kern/ime/ime_dict_api.inc", "sys/include/redir_access.h", "sys/fs/vfs.h", "sys/kern/sqlite_engine.h", "sys/kern/ime/ime_post.inc", "userland/gshell/src/fep.rs", "sys/kern/ime/ime_convert.inc", "sys/kern/ime/ime_candidate_commit.inc", "sys/kern/ime/ime_commit_take.inc", "sys/kern/ime/ime_delivery.inc", "sys/kern/ime/ime_cui_process.inc", "sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_store.h", "sys/kern/kstring_c.c", "lib/utf8.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/ime_convert_keys/keys.c", "tests/support/fixtures/fail.h", "sys/kern/ime/kkc.h", "sys/kern/ime/ime_bunsetsu.inc"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "CUI と WM で候補確定列、次のかな、句点、数字、後変換と取消、WM の長い確定列、単語登録 facade の USER・WM・常駐シェルの呼出しと拒否を照合"
+expect = "CUI と WM で候補確定列、次のかな、句点、数字、後変換と取消、WM の長い確定列、GUI の Ctrl+C の未確定取消と素通り、単語登録 facade の USER・WM・常駐シェルの呼出しと拒否を照合"
 limits = "固定辞書と学習呼出数で検査。単語登録の呼び手検査と保存先は代替。描画・実鍵・アプリ配送は受入で確認"
 gates = ["push", "main"]
 mutations = [
@@ -19991,6 +20014,7 @@ mutations = [
     { id = "no_xfer", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_convert.inc", old = "(scancode == KEY_SPACE || scancode == KEY_XFER) &&", new = "(scancode == KEY_SPACE) &&", fail = "IME conversion mismatch" },
     { id = "learn_post", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime_post.inc", old = "kstrcpy(g_ime.commit_buf, g_ime.post_buf);", new = "fep_store_learn(&g_ime.store, g_ime.kana_buf, g_ime.post_buf); kstrcpy(g_ime.commit_buf, g_ime.post_buf);", fail = "IME conversion mismatch" },
     { id = "stale_raw", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime.c", old = "ime_delivery_clear();\n    ime_spell_reset();", new = "ime_delivery_clear();", fail = "IME conversion mismatch" },
+    { id = "ctrl_c_passthrough", config = "pc98", when = "after_build", replace = "sys/kern/ime/ime.c", old = "if ((keydata & (1 << 17)) && ((keydata >> 8) & SCANCODE_KEY) == 0x2B)", new = "if (0)", fail = "FAIL Ctrl+C did not cancel composition" },
     { id = "short_commit", config = "pc98", when = "after_build", replace = "userland/gshell/src/fep.rs", old = "const COMMIT_MAX: usize = 256;", new = "const COMMIT_MAX: usize = 128;", fail = "WM commit truncated" },
 ]
 
@@ -20092,7 +20116,7 @@ x86_seconds = { pc98 = 35 }
 spec = { path = "docs/design/kernel/ime/ime_kkc.md", section = "連文節辞書の読み込み" }
 subsystem = "input"
 level = "L1"
-sources = ["build/kkc.mk", "sys/kern/ime", "lib/os32_kkc/src", "lib/os32_kkc/Cargo.toml", "lib/os32_kkc/Cargo.lock", "tools/kkc_build.py", "tools/fep_to_sqlite.py", "assets/mozc", "tests/input/ime_convert_keys.py", "tests/support/fixtures/ime_convert_keys", "tests/support/fixtures/kkc/host.c", "tests/support/fixtures/input_policy/entry.S", "sys/kern/kstring_c.c", "lib/utf8.c"]
+sources = ["build/kkc.mk", "sys/kern/ime", "lib/os32_kkc/src", "lib/os32_kkc/Cargo.toml", "lib/os32_kkc/Cargo.lock", "tools/kkc_build.py", "tools/fep_to_sqlite.py", "assets/mozc", "tests/input/ime_convert_keys.py", "tests/support/fixtures/ime_convert_keys", "tests/support/fixtures/fail.h", "tests/support/fixtures/kkc/host.c", "tests/support/fixtures/input_policy/entry.S", "sys/kern/kstring_c.c", "lib/utf8.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -20111,7 +20135,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/design/kernel/ime/ime_bunsetsu.md", section = "連文節の操作" }
 subsystem = "input"
 level = "L1"
-sources = ["sys/kern/ime/ime_bunsetsu_render.inc", "tests/input/ime_convert_keys.py", "tests/support/fixtures/ime_convert_keys/bun.c", "sys/kern/ime/kkc.h", "sys/kern/ime/ime_bunsetsu.inc", "sys/kern/ime/ime_post.inc", "userland/gshell/src/fep.rs", "sys/kern/ime/ime_convert.inc", "sys/kern/ime/ime_candidate_commit.inc", "sys/kern/ime/ime_commit_take.inc", "sys/kern/ime/ime_delivery.inc", "sys/kern/ime/ime_cui_process.inc", "sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_store.h", "sys/kern/kstring_c.c", "lib/utf8.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/ime_convert_keys/keys.c"]
+sources = ["sys/kern/ime/ime_bunsetsu_render.inc", "tests/input/ime_convert_keys.py", "tests/support/fixtures/ime_convert_keys/bun.c", "sys/kern/ime/kkc.h", "sys/kern/ime/ime_bunsetsu.inc", "sys/kern/ime/ime_post.inc", "userland/gshell/src/fep.rs", "sys/kern/ime/ime_convert.inc", "sys/kern/ime/ime_candidate_commit.inc", "sys/kern/ime/ime_commit_take.inc", "sys/kern/ime/ime_delivery.inc", "sys/kern/ime/ime_cui_process.inc", "sys/kern/ime/ime.c", "sys/kern/ime/ime_romkana.c", "sys/kern/ime/ime.h", "sys/kern/ime/ime_store.h", "sys/kern/kstring_c.c", "lib/utf8.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/ime_convert_keys/keys.c", "tests/support/fixtures/fail.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []

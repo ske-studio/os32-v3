@@ -220,8 +220,12 @@
 |---|---|---|
 |PC98 CUI (DOS)|jp.pc98基底+§2a案Bの全差分。RUNNINGのCtrl+C/STOPは中断、IME変換中はIME取消優先。編集中ETX/ESC/STOPは行取消。SUB+EnterはEOF、画面消去はCLS|裸STOPは従来cookedのIME取消キー (`sys/kern/ime/ime.c` の `ime_feed_key`) から、非変換RUNNINGでは中断へ。Ctrl+Cも実行停止/行取消へ変わる。CTRL+STOPは維持|
 |Mac CUI (OS X)|USB JIS/US基底、Ctrl+C=03/Cmd+.はSIGINT相当、編集中Ctrl+Cは取消、ESC取消なし。Ctrl+DはEOF、Ctrl+U/Kは編集、Ctrl+L再描画、Cmd+K表示消去|`platform/powermac/input_keymap.c` の `pm_input_keymap()`のCtrl+C→27を廃止。Apple鍵盤に専用Break/Pauseを要求しない|
-|PC98 GUI (Windows)|Ctrl+X/C/V/Z/Y/A、GRPH+Tab/F4は対応操作通知|Ctrl+Cはコピーであって通常中断ではない。既存救済は残す。未提供操作の実装追加はしない|
-|Mac GUI (OS X)|Cmd+X/C/V/Z/A、Shift+Cmd+Z、Cmd+Tab/Wは対応操作通知|CommandをControl/GRPHと区別、独占中のWMショートカットは配送しない|
+|PC98 GUI (Windows)|Ctrl+X/C/V/Z/Y/A、GRPH+Tab/F4は対応操作通知|Ctrl+Cはコピーであって通常中断ではない。端末は下記の例外を適用。既存救済は残す。未提供操作の実装追加はしない|
+|Mac GUI (OS X)|Cmd+X/C/V/Z/A、Shift+Cmd+Z、Cmd+Tab/Wは対応操作通知|CommandをControl/GRPHと区別、独占中のWMショートカットは配送しない。端末は下記の例外を適用|
+
+両機種の GUI の窓では IME の未確定がある時の Ctrl+C は変換の取消で消費し、次の打鍵から通常の操作に戻る。
+
+両機種の端末では Ctrl+C で編集中のプロンプト行を消し、接続中は ESC と同じ取消を要求する。端末から起動した sh は子も含めて止まる。sh の子だけを止める時や、協調切替に戻らない子には CTRL+STOP を使う。コピーと貼り付けは専用キーのまま ([GUI_SCROLL_DESIGN](gui/GUI_SCROLL_DESIGN.md) §2-2)。
 
 - N2はユーザー決定 2026-11-15「文字は BSD、操作は DOS」として案Bで確定。F3 は **ユーザー決定 (2026-11-29)**、F4 は **PM 推奨 (ユーザーに提示済み、反論なし)**。Ctrl+数字/記号が旧byte利用側で取消/移動等として働く差も「文字は BSD」の意図した差として受け入れる。U3の文字値=03は決定済み、操作のplatform差を共通化で消さない。
 

@@ -2,6 +2,7 @@
 #include "kbd.h"
 #include "kstring.h"
 #include "utf8.h"
+#include "tests/support/fixtures/fail.h"
 
 static IME_State g_ime;
 static int services_public = 1;
@@ -227,6 +228,34 @@ static int post_tests(void)
     return 0;
 }
 
+static void ctrl_c_tests(void)
+{
+    const int ctrl_c = (1 << 17) | (0x2B << 8);
+    const char *readings[] = {"k", "kyou", "kyou ", "kyou "};
+    for (unsigned i = 0; i < sizeof(readings) / sizeof(readings[0]); i++) {
+        FAIL_IF(!type_keys(readings[i]), "Ctrl+C setup");
+        if (i == 3) FAIL_IF(!key(KEY_XFER), "Ctrl+C setup");
+        if (i >= 2)
+            FAIL_IF(g_ime.state != (i == 2 ? IME_ST_CONVERT : IME_ST_CANDLIST),
+                    "Ctrl+C setup");
+        int learned = learns;
+        int ch = i % 2 ? 'C' : 3;
+        FAIL_IF(ime_feed_key(ctrl_c | ch) != -1 ||
+                g_ime.kana_len || g_ime.rk.preedit[0] || g_ime.converting ||
+                g_ime.state != IME_ST_INPUT || learns != learned ||
+                ime_feed_key(-1) != -1, "Ctrl+C did not cancel composition");
+        FAIL_IF(ime_feed_key(ctrl_c | ch) != ((0x2B << 8) | ch),
+                "Ctrl+C did not pass without composition");
+    }
+    FAIL_IF(!type_keys("kyou"), "Ctrl+C setup");
+    FAIL_IF(ime_feed_key((1 << 17) | (0x37 << 8) | 3) != ((0x37 << 8) | 3) ||
+            !g_ime.kana_len, "ROLL DOWN cancelled composition");
+    ime_cancel_input();
+    FAIL_IF(ime_feed_key((0x2B << 8) | 'c') != -1 ||
+            !g_ime.rk.preedit[0], "plain C did not compose");
+    ime_cancel_input();
+}
+
 int check_keys(void)
 {
     int facade = facade_tests();
@@ -235,6 +264,7 @@ int check_keys(void)
         g_ime.mode = IME_MODE_HIRAGANA;
         g_ime.state = IME_ST_INPUT;
         g_ime.per_page = 9;
+        if (gui) ctrl_c_tests();
         int rc = post_tests();
         if (rc) return rc;
         if (!type_keys("kyou ") || !send_key(0x22 << 8 | 'h', "今日")) return 1;

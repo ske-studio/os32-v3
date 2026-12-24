@@ -395,7 +395,8 @@ pub fn feed(st: &mut GuiState, scan: u8, ch: u8, mods: u32) -> Fed {
         return Fed::Pass;
     }
     let shift = (mods & input::MOD_SHIFT != 0) as i32;
-    let keydata = (shift << 16) | ((scan as i32) << 8) | (ch as i32);
+    let ctrl = (mods & 0x10 != 0) as i32; // SHIFT_CTRL
+    let keydata = (ctrl << 17) | (shift << 16) | ((scan as i32) << 8) | (ch as i32);
     let v = match feed_kernel(keydata) {
         Some(v) => v,
         /* KAPI 未実装: FEP は関与できないので素通りさせる。 */

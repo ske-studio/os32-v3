@@ -1,9 +1,10 @@
 # t5a_display — GUI 端末アプリ
 
 `con_sink` の出力を表示し、起動要求表を通じてコマンドを実行する端末。
-現行の登録は `build/app.conf` の `userland/tests/t5a_display` (launcher 宣言)。
+現行の登録は `build/app.conf` の `userland/diag/t5a_display` (launcher 宣言)。
 Rust workspace・ビルド・配備にも登録済み (`userland/rust/Cargo.toml`、
 `build/programs.mk`、`userland/deploy.yaml`)。
+PC-98 では Normal 以上の GUI.PKG から `/usr/bin/t5a_display.bin` に導入する。
 旧提出報告・段別差分・二窓の操作台本は [TDD_LOG の過去記録](TDD_LOG.md#旧-readme-の提出記録-2026-10-17-保存) に分けた。
 
 ## 現在の操作と起動要求
@@ -17,6 +18,8 @@ Rust workspace・ビルド・配備にも登録済み (`userland/rust/Cargo.toml
 - 接続中の ESC は `launch_cancel` を一度送り、接続モードのまま `DONE` を待ってから
   プロンプトへ戻る (`src/guest.rs:424`)。子へ ESC を注入しない。
   プロンプトの ESC と `exit` は端末自身の終了。
+- Ctrl+C は接続中なら ESC と同じ取消を要求し、プロンプトでは入力行を消す。
+  IME の未確定がある時は先にその取消に使う。
 - 表示移動は UP/DOWN/ROLLUP/ROLLDOWN/HOME。F9 はコピー、F10 は貼り付け。
   読み手権限が取れない場合は busy を表示し、打鍵を注入しない。
 
@@ -43,7 +46,7 @@ Session::newの容量検査、Model::newの寸法/容量検査を使う。既存
 一時stack配列も避けるため、`static STORAGE: Storage`内の
 `UnsafeCell<MaybeUninit<[Cell; CAPACITY]>>`を採用した。const初期化し、貸出時に各Cellを
 ポインタ先へ直接writeする。ゲスト経路で`[Cell; CAPACITY]`のローカル生成はない。
-大配列を使うテストは`cfg(test)`内だけ。実行中のglyph配列は16/32B、状態行は5×64B。
+大配列を使うテストは`cfg(test)`内だけ。本文の UTF-8 バッファは160B、状態行は5×64B。
 
 AtomicBoolのclaimはプロセス寿命中に一度だけ成功し、解除しない。再入/二回目mainは
 GUI/KAPI initより前に拒否される。初期化が失敗した後も同じプロセス内で再貸出ししない。
@@ -67,36 +70,25 @@ runの再呼出しでは解除されない。したがってfixture切替ではq
 窓は一枚。client 寸法から `Layout` を作り、本文と最下行のプロンプトを分ける。
 on_paintで所有WindowとSurfaceIdを照合し、イベントRectとその時点のcurrent_clipを交差。
 その後pure Layoutでclient/本文との交差とGUI範囲を検査し、renderer自身のGrid交差・
-全座標/長さ/モデル幅のpreflightが完了してからGlyphs/Sinkを呼ぶ。
-GUI Rectはi16、hline引数はi32。原点・最後の画素・run長はこの範囲を満たす。
+全座標/長さ/モデル幅のpreflightが完了してからSinkを呼ぶ。
+GUI Rect は i16、文字の原点は i32。
 状態欄もclient幅に合わせてASCII長を切り、固定5行の高さをLayoutで事前確保する。
 GUIループ自身の下地描画は既存ライブラリの責務。
 
 PaintSink型はon_paintのローカルでのみ生成し、ハンドラ外に保存しない。
 Rect値を保持しただけではPaint権限にはしない。base clipの設定/解除はGUIループが行い、
-アプリは操作しない。背景/前景とも既存GUI色定数を使うhlineへ送る。
+アプリは操作しない。本文の write だけを push_clip し、fill_rect で背景を一度塗る。
+本文は gapi::text で GUI の字形を背景ごと描く (不透過。続く字が左から順に上書きするので、幅の広い字の余りは残らない)。幅が違い得る文字の後は
+次の桁から描き直す。保存された C0 と DEL は半角の ? で表示する。
+本文の描画後はエラー時も pop_clip してから状態行とプロンプトの処理に戻る。
+prev_runs は前回の本文の clear と text の合計。
 物理VRAM、gfx_init、独自present経路はない。
 Paintごとにモデルから再描画しdirtyセルには依存しない。モデルは共有参照だけ。
 保存行不足はrendererによる背景のみ。範囲/rendererエラーはタイトルにASCIIで通知する。
 
-FFIの根拠:
-
-- `lib/utf8.h`: `u16 unicode_to_jis(u32)`。アプリは`lib/utf8_prog.o`へ最終リンク。
-  `lib/utf8.c`の既知4組probeを使用しready強制設定を呼ばない。
-- `sdk/rust/os32api/src/kapi_generated.rs`: 既存のunsafe extern C
-  kcg_read_ank(u8,*mut u8)、kcg_read_kanji(u16,*mut u8)。libos32gui::init後のみ使用。
-- `sys/dev/video/kcg/kcg.c`と`userland/lib/gfx/text/gfx_kcg.c`: ANK=16B、漢字=32B、
-  row*2が左、+1が右、MSB-left。上位/下位を各0x21..0x7Eと検査してから漢字読出し。
-  void APIには欠落通知がなく、全ゼロを勝手に未収録と見なさない。
-- gui_demo/v12_api_test/filerとstubの実宣言・使用例から、init/run、WindowのDrop、
-  client_size、on_key/on_close/on_paint、hline/textの経路を照合した。
-
-unsafeは静的保存領域のclaim後初期化、Sessionの外部領域再借用、実C変換/KAPI読出しに限定。
-ホスト試験は前二者も含むが、Miri/ゲストKAPI/共有ライブラリの実行ではない。
-
 ## 検証の範囲と未確認
 
 ホスト試験は本体の純粋モジュールを `#[path]` で参照し、コピーは持たない。
-実行入口は `make check-t5a-host`。RED/GREEN と提出時点の結果は [TDD_LOG](TDD_LOG.md) にある。
+実行入口は `python3 -B -m tests.infra.ci run --check term_host`。RED/GREEN と提出時点の結果は [TDD_LOG](TDD_LOG.md) にある。
 ホスト試験だけでは guest.rs の実行、CPL3 KAPI、実字形、WM のイベント配送、
 clip の寿命、再露出、終了後の復元、性能を保証しない。

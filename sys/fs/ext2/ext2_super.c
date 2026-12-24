@@ -191,6 +191,28 @@ int ext2_write_gd_raw(Ext2Ctx *ctx)
 /*  マウント / アンマウント                                                  */
 /* ======================================================================== */
 
+static int ext2_mount_supported(const u8 *sb)
+{
+    u32 log_size = le32_rd(sb + EXT2_SB_LOG_BLOCK_SIZE_OFF);
+    if (log_size != 0) {
+        console_printf(KLOG_LEGACY_LIGHT_RED,
+                       "[EXT2] not mounted: block size %u (only 1024 is supported)\n",
+                       (u32)EXT2_BLOCK_SIZE << log_size);
+        return EXT2_ERR_MAGIC;
+    }
+    u32 rev = le32_rd(sb + EXT2_SB_REV_LEVEL_OFF);
+    u32 incompat = le32_rd(sb + EXT2_SB_FEATURE_INCOMPAT_OFF);
+    u32 ro_compat = le32_rd(sb + EXT2_SB_FEATURE_RO_COMPAT_OFF);
+    if (rev != 1 || incompat != EXT2_FEATURE_INCOMPAT_FILETYPE ||
+        (ro_compat & ~(EXT2_FEATURE_RO_COMPAT_SPARSE_SUPER | EXT2_FEATURE_RO_COMPAT_LARGE_FILE))) {
+        console_printf(KLOG_LEGACY_LIGHT_RED,
+                       "[EXT2] not mounted: unsupported features (rev %u, incompat 0x%x, ro_compat 0x%x)\n",
+                       rev, incompat, ro_compat);
+        return EXT2_ERR_MAGIC;
+    }
+    return EXT2_OK;
+}
+
 int ext2_mount(Ext2Ctx *ctx, int ide_drive)
 {
     int ret, i;
@@ -219,12 +241,15 @@ int ext2_mount(Ext2Ctx *ctx, int ide_drive)
         if (magic != EXT2_SUPER_MAGIC) return EXT2_ERR_MAGIC;
     }
 
+    ret = ext2_mount_supported(ctx->block_buf);
+    if (ret != EXT2_OK) return ret;
+
     ctx->sb_info.total_inodes     = le32_rd(&ctx->block_buf[EXT2_SB_INODES_COUNT_OFF]);
     ctx->sb_info.total_blocks     = le32_rd(&ctx->block_buf[EXT2_SB_BLOCKS_COUNT_OFF]);
     ctx->sb_info.free_blocks_count = le32_rd(&ctx->block_buf[EXT2_SB_FREE_BLOCKS_COUNT_OFF]);
     ctx->sb_info.free_inodes_count = le32_rd(&ctx->block_buf[EXT2_SB_FREE_INODES_COUNT_OFF]);
     ctx->sb_info.first_data_block = le32_rd(&ctx->block_buf[EXT2_SB_FIRST_DATA_BLOCK_OFF]);
-    ctx->sb_info.block_size       = (unsigned int)EXT2_BLOCK_SIZE << le32_rd(&ctx->block_buf[EXT2_SB_LOG_BLOCK_SIZE_OFF]);
+    ctx->sb_info.block_size       = EXT2_BLOCK_SIZE;
     ctx->sb_info.blocks_per_group = le32_rd(&ctx->block_buf[EXT2_SB_BLOCKS_PER_GROUP_OFF]);
     ctx->sb_info.inodes_per_group = le32_rd(&ctx->block_buf[EXT2_SB_INODES_PER_GROUP_OFF]);
     ctx->sb_info.magic            = le16_rd(&ctx->block_buf[EXT2_SB_MAGIC_OFF]);
@@ -258,7 +283,11 @@ int ext2_mount(Ext2Ctx *ctx, int ide_drive)
                        + ctx->sb_info.blocks_per_group - 1)
                       / ctx->sb_info.blocks_per_group;
     if (ctx->num_groups == 0) ctx->num_groups = 1;
-    if (ctx->num_groups > EXT2_MAX_GROUPS) return EXT2_ERR_IO;
+    if (ctx->num_groups > EXT2_MAX_GROUPS) {
+        console_printf(KLOG_LEGACY_LIGHT_RED, "[EXT2] not mounted: too large (%u groups, max 32)\n",
+                       ctx->num_groups);
+        return EXT2_ERR_IO;
+    }
 
     /* グループディスクリプタテーブル全体を読み込み — g_blk再利用 */
     {

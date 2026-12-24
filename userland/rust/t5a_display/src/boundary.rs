@@ -1,7 +1,4 @@
 use libos32term_render::Rect;
-pub fn valid_jis(code: u16) -> Option<u16> {
-    ((0x21..=0x7e).contains(&(code >> 8)) && (0x21..=0x7e).contains(&(code & 255))).then_some(code)
-}
 pub fn windows(sw: i64, sh: i64) -> Option<[Rect; 2]> {
     const BORDER_MARGIN: i64 = 8;
     const MAIN_WIDTH: i64 = 352;
@@ -32,15 +29,6 @@ pub fn windows(sw: i64, sh: i64) -> Option<[Rect; 2]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn jis_checks_both_bytes() {
-        for code in [0x2121, 0x467c, 0x7e7e] {
-            assert_eq!(valid_jis(code), Some(code));
-        }
-        for code in [0, 0x217f, 0x2200, 0x207e, 0x7f21] {
-            assert_eq!(valid_jis(code), None);
-        }
-    }
     #[test]
     fn two_windows_fit_supported_screens() {
         for (sw, sh) in [(640, 400), (640, 480), (1024, 768), (256, 176)] {

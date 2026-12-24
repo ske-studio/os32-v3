@@ -26,7 +26,7 @@
 //!   `open → on_modal → modal_result` の 1 往復で、続きは [`PEND_*`] の状態機械。
 //! - **起動は `session_launch`**。`exec_run` は呼ばない (契約 F1)。v1.3 では
 //!   受理後も動き続け、次の起動・ファイル操作を受け付ける (K5b-W)。
-//! - **大きいコピーはタイマ駆動**で 1 周 16KB (4 チャンク) まで。カーソル・時計・
+//! - **大きいコピーはタイマ駆動**で 1 周 64KB まで。カーソル・時計・
 //!   Quit が生き続ける (契約 F3 / V12-P)。
 //!
 //! # キー割り当て
@@ -1134,7 +1134,7 @@ impl Filer {
         self.ask(GUI_MODAL_YES_NO, &buf[..n], pend);
     }
 
-    /// コピーを開始してタイマを張る (§6: 1 周 16KB)。
+    /// コピーを開始してタイマを張る (§6: 1 周 64KB)。
     fn start_copy(&mut self, created: bool) {
         let src = self.target_copy();
         let mut d = [0u8; PATH_CAP];

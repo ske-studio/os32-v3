@@ -3,7 +3,7 @@
 > 状態: **現行 (2026-12-24)** — 設計は確定、段 W0・W1 は実装済み、W2・W3 を実装中。ホイールは表示だけを送る (U1)、端末の Ctrl+C は T-a (U3)、どちらもユーザーが 2026-12-24 に決めた (DECISIONS U114)。返事待ちは無い。段の状態は、題 1 は票 TASK_USB、題 2 は票 TASK_INPUT_HAL §3 が持つ。
 > 出所: fable が起草し、Opus と sol がレビューした。確定 2026-12-24。
 
-題 1 (ホイール、§1) と題 2 (入力の残り 2 件、§2) は別々に実装できる。KAPI は足さない。部品の番号は使わない。
+題 1 (ホイール、§1) と題 2 (入力の残り 2 件、§2) は別々に実装できる。KAPI の口は足さない。公開の型 (GuiEvtWheel) を足すので KAPI の版は v110 に上げる ([ABI])。部品の番号は使わない。
 
 ## 0. 実物の確認と、計画・票との食い違い
 
@@ -146,7 +146,8 @@ pub fn view_top(top: i32, lines: i32, count: i32, vis: i32) -> i32   // (top - l
 - 今の動き: gshell は Ctrl+C を `ch = 0x03` の KEY で窓へ配る (gshell/src/input.rs の translate)。端末の on_key (guest.rs) は mods を見ず、接続モードで注ぐのは RETURN・BS・TAB だけ (inject.rs の from_key)。TEXT は印字できる字だけ。→ 何も注がれない。カーネルも、GUI の文脈では端末の操作を評価せず (input_policy.c の `capture_terminal`)、kbd_inject は中身を見ない (kbd_inject.c)。
 - 今ある止め方: ESC = 端末が起動した子を取り消す (F10)。CTRL+STOP = WM が連鎖の末尾を畳む (stop_dispatch.rs の `top_level_abort`・`abort_at_top_level`)。
 - 境目: ふつうの GUI の窓では Ctrl+C はコピー (INPUT_BIND_DESIGN §5)。端末の窓は CUI の文脈 (§3) なので、Ctrl+C は CUI と同じ「実行中は中断、行の編集中は行の取消」。端末のコピーと貼り付けは今の専用キー (guest.rs の `SCAN_COPY`・`SCAN_PASTE`・`on_key`) のまま。U3 が決まったら §5 の GUI の 2 行にこの注を足す (T1)。
-- 判定は純粋な関数 `fn is_interrupt(scan, ch, mods, down) -> bool`: `down && (scan & 0x7F) == 0x2B && (mods & 0x10) != 0` の 1 つ。ch は見ない (ROLL DOWN の scan 0x37 も ch = 0x03、Caps Lock 中の C は 0x03 にならない、translate)。
+- 両機種の GUI の窓では Ctrl+C は IME の未確定を先に取り消して消費し、未確定が無ければ通常の操作へ渡す。
+- 判定は純粋な関数 `fn is_interrupt(scan, mods, down) -> bool`: `down && (scan & 0x7F) == 0x2B && (mods & 0x10) != 0` の 1 つ。ch は見ない (ROLL DOWN の scan 0x37 も ch = 0x03、Caps Lock 中の C は 0x03 にならない、translate)。
 
 | 案 | 中身 | 利用者から見た動き | 費用 |
 |---|---|---|---|
@@ -165,7 +166,7 @@ pub fn view_top(top: i32, lines: i32, count: i32, vis: i32) -> i32   // (top - l
 | T1 (題 2、U3 が T-a の時) | t5a guest.rs +12、prompt.rs +8 と試験 4 本、INPUT_BIND_DESIGN §5 の注 | 45 |
 | D1 (題 2) | 拒否の検査 30、TASK_INPUT_HAL §3 と INPUT_KEYMAP_DESIGN の書き直し | 30 |
 
-- 大きさ: 常駐 +約 80 B (text) と +4 B (bss)、両機種。部品は変わらない。gshell +約 1 KB、libos32gui +約 0.3 KB、filer・edit_gui・端末は各 +約 0.2 KB。起動 FD の空き (c7809e9ee の記録で 140 KB) に対して合計 2 KB 未満。実寸は測っていない。 KAPI: 追加なし、版はそのまま。`in2_mouse_state` の意味の追加 (WM が呼んだ時) を KAPI_SPEC に書く。
+- 大きさ: 常駐 +約 80 B (text) と +4 B (bss)、両機種。部品は変わらない。gshell +約 1 KB、libos32gui +約 0.3 KB、filer・edit_gui・端末は各 +約 0.2 KB。起動 FD の空き (c7809e9ee の記録で 140 KB) に対して合計 2 KB 未満。実寸は測っていない。 KAPI: 口の追加なし。公開の型を足すので版は v110。`in2_mouse_state` の意味の追加 (WM が呼んだ時) を KAPI_SPEC に書く。
 
 ## 4. 触る既存の検査と新しい検査
 
@@ -175,7 +176,7 @@ pub fn view_top(top: i32, lines: i32, count: i32, vis: i32) -> i32   // (top - l
 | input_focus (既存、台 focus.c は av_focus_is_wm = 1) | WM が呼んだ in2_mouse_state が dx = dy = 0 と WM 用の wheel を返し、アプリ用の溜まりが減らない。失敗名 `wm read stole app wheel`。loader.c・focus.c に mouse_ext_read_wm_wheel の代替 | `mouse_ext_read_wm_wheel()` を `mouse_ext_read_wheel()` に |
 | gshell_wheel (新設、gshell_excl と同じ rustc の台。wheel.rs と ring の畳み込み) | §1-2 の表の 7 行、Pump の Hold、行数、座標が同じ時だけ畳む・違えば 2 件。失敗名 `wheel routed past modal`・`wheel line count`・`wheel folded across positions` | `if s.modal.is_some()` の枝を外す / 畳み込みの座標の条件を外す |
 | gui_wheel_view (新設、W0。os32api gui/wheel.rs を rustc で) | view_top の端: 先頭・末尾で止まる、全部見えている時は動かない。失敗名 `view scrolled past end` | 上限の `count - vis` を `count` に |
-| term_host(新設。t5a_display の今の #[test] 70 本余りと新しい分をホストで回す。回し方は cargo test か、純粋なモジュールを #[path] で引く rustc --test の台かを、段の最初に実物で決める) | `Movement::By` の端と at_last。T1: Ctrl+C が接続で取消・プロンプトで行の取消、ROLL DOWN (scan 0x37・ch 0x03) では修飾なし・Ctrl 付き (mods 0 と 0x10) の 2 通りとも起きない、Caps Lock 中でも起きる。失敗名 `terminal scrolled past end`・`roll down treated as interrupt` | `By` の上限の clamp を外す / 判定を `down && ch == 0x03` に替える |
+| term_host(新設。t5a_display の今の #[test] 70 本余りと新しい分をホストで回す。回し方は cargo test か、純粋なモジュールを #[path] で引く rustc --test の台かを、段の最初に実物で決める) | `Movement::By` の端と at_last。T1: Ctrl+C が接続で取消・プロンプトで行の取消、ROLL DOWN (scan 0x37・ch 0x03) では修飾なし・Ctrl 付き (mods 0 と 0x10) の 2 通りとも起きない、Caps Lock 中でも起きる。失敗名 `terminal scrolled past end`・`roll down treated as interrupt` | `By` の上限の clamp を外す / 判定で scan 0x37 も受ける |
 | gshell_excl (既存) | 変異の目印の文 (`rec.buttons = ev.sub;` など 16 本) を動かさない。input.rs・excl.rs は足すだけ | — |
 | kapi_layout・gfx2_gui_client 等 (os32_gui_shared.h を源にする 45 本) | ヘッダは末尾に足すだけ。GuiEvent の 16 B は変わらない | — |
 
@@ -191,7 +192,7 @@ pub fn view_top(top: i32, lines: i32, count: i32, vis: i32) -> i32   // (top - l
 | W3 | libos32gui と 3 アプリ (§1-4) | 1 日 | W0 の後 |
 | T1・D1 | 題 2 (T1 は U3 が決まった後、D1 はいつでも) | 各半日未満 | 題 1 と独立。W のどの段とも並列 |
 
-- ほかの設計との境目: KAPI・部品の番号・sys/conf/modules.mk に触らないので、usb-audio・usb-midi・usb-stor・usb-ehci・fat-mod・fm-se・fs-replace のどれが先でも成り立つ。hid_mouse.c と usb_input.c は変えない。fs-replace が rshell・sh を触っても、T1 は t5a_display だけ。
+- ほかの設計との境目: KAPI の口・部品の番号・sys/conf/modules.mk に触らないので (版だけ v110 に上げる)、usb-audio・usb-midi・usb-stor・usb-ehci・fat-mod・fm-se・fs-replace のどれが先でも成り立つ。hid_mouse.c と usb_input.c は変えない。fs-replace が rshell・sh を触っても、T1 は t5a_display だけ。
 
 | 受入 (利用者の入口) | PC-98 (NP21/W) | PC-98 実機 Ra266 | PowerMac (QEMU) |
 |---|---|---|---|

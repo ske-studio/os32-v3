@@ -2,27 +2,16 @@
 #![forbid(unsafe_code)]
 
 //! Pure fixed-cell renderer. Model storage stays owned by the caller.
-//! See README.md for coordinate, glyph and callback contracts.
+//! See README.md for coordinate, text and callback contracts.
 
 use libos32term::model::Width;
-/// T4-compatible width callback; fullwidth ANK fallback remains Wide.
+/// T4-compatible cell width.
 pub fn width(c: char) -> Width {
     match c as u32 {
         0..=0x7f | 0xa5 | 0xff61..=0xff9f => Width::Single,
         _ => Width::Wide,
     }
 }
-/// Arithmetic ANK mapping, including fullwidth ASCII for centered rendering.
-pub fn ank(c: char) -> Option<u8> {
-    match c as u32 {
-        n @ 0x20..=0x7e => Some(n as u8),
-        0xa5 => Some(0x5c),
-        n @ 0xff61..=0xff9f => Some((n - 0xff61 + 0xa1) as u8),
-        n @ 0xff01..=0xff5e => Some((n - 0xff01 + 0x21) as u8),
-        _ => None,
-    }
-}
-
 pub use libos32term::clip::Rect;
 use libos32term::{
     clip::{ClipError, Grid},
@@ -51,27 +40,15 @@ pub enum Error {
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq)]
 pub struct Stats {
     pub runs: u64,
-    pub glyph_reads: u64,
 }
-/// Infallible injected conversion and fixed-size glyph supply.
-/// Bitmap bytes have their most significant bit on the left.
-pub trait Glyphs {
-    fn jis(&mut self, c: char) -> Option<u16>;
-    fn ank(&mut self, code: u8) -> [u8; 16];
-    fn kanji(&mut self, jis: u16) -> [u8; 32];
-}
-/// Infallible horizontal run output; true is foreground, false is background.
+/// The caller clips opaque text, left to right, to the rectangle supplied to clear.
 pub trait Sink {
-    fn run(&mut self, x: i32, y: i32, length: i32, foreground: bool);
+    fn clear(&mut self, rect: Rect);
+    fn text(&mut self, x: i32, y: i32, utf8: &[u8]);
 }
-/// Preflight all detectable input errors before invoking either callback trait.
+/// Preflight all detectable input errors before calling the sink.
 /// Only visible rows and the T4 column halo are inspected.
-pub fn render(
-    model: &Model<'_>,
-    view: View,
-    glyphs: &mut impl Glyphs,
-    sink: &mut impl Sink,
-) -> Result<Stats, Error> {
+pub fn render(model: &Model<'_>, view: View, sink: &mut impl Sink) -> Result<Stats, Error> {
     if view.height == 0 {
         return Err(Error::InvalidDimensions);
     }
@@ -101,7 +78,7 @@ pub fn render(
         return Ok(Stats::default());
     };
     let write = clip.write;
-    let length = i32::try_from(write.x1 - write.x0).map_err(|_| Error::CoordinateRange)?;
+    i32::try_from(write.x1 - write.x0).map_err(|_| Error::CoordinateRange)?;
     let (first_row, saved) = saved_rows(model, view.top, clip.rows.clone())?;
     for row in saved.chunks_exact(cols) {
         for col in clip.columns.clone() {
@@ -115,19 +92,46 @@ pub fn render(
             }
         }
     }
-    let mut stats = Stats::default();
-    for y in write.y0..write.y1 {
-        sink.run(write.x0 as i32, y as i32, length, false);
-        stats.runs += 1;
-    }
+    sink.clear(write);
+    let mut stats = Stats { runs: 1 };
+    let mut buf = [0u8; 40 * 4];
     for (offset, row) in saved.chunks_exact(cols).enumerate() {
         let y = view.origin.1 + (first_row + offset) as i64 * CELL_HEIGHT;
+        let mut start = 0;
+        let mut len = 0;
+        let mut flush = |x, bytes: &[u8]| {
+            if let Some(last) = bytes.iter().rposition(|&b| b != b' ') {
+                sink.text(x, y as i32, &bytes[..=last]);
+                stats.runs += 1;
+            }
+        };
         for col in clip.columns.clone() {
             let x = view.origin.0 + col as i64 * CELL_WIDTH;
-            if let Some((c, frame_width)) = visible_head(row[col], x, write) {
-                let bits = glyph_bits(c, frame_width, glyphs, &mut stats);
-                draw(&bits, x, y, frame_width, write, sink, &mut stats);
+            let Some((c, frame_width)) = visible_head(row[col], x, write) else {
+                continue;
+            };
+            let c = if c.is_ascii_control() { '?' } else { c };
+            if len + c.len_utf8() > buf.len() {
+                flush(start, &buf[..len]);
+                len = 0;
             }
+            if len == 0 {
+                if c == ' ' {
+                    continue;
+                }
+                start = x as i32;
+            }
+            len += c.encode_utf8(&mut buf[len..]).len();
+            // GUI text may advance by a different width after this character.
+            let join = (frame_width == CELL_WIDTH && c.is_ascii())
+                || (frame_width == 2 * CELL_WIDTH && c as u32 >= 0x3000);
+            if !join {
+                flush(start, &buf[..len]);
+                len = 0;
+            }
+        }
+        if len > 0 {
+            flush(start, &buf[..len]);
         }
     }
     Ok(stats)
@@ -143,38 +147,6 @@ fn checked_axis(origin: i64, cells: usize, pixels: i64) -> Result<(), Error> {
     i32::try_from(origin).map_err(|_| Error::CoordinateRange)?;
     i32::try_from(end - 1).map_err(|_| Error::CoordinateRange)?;
     Ok(())
-}
-
-// Retained pure bitmap operations: no glyph dispatch or clipping here.
-fn ank_bits(data: [u8; 16], wide: bool) -> [u16; 16] {
-    let mut bits = [0; 16];
-    for (dst, src) in bits.iter_mut().zip(data) {
-        *dst = (src as u16) << if wide { 4 } else { 8 };
-    }
-    bits
-}
-fn kanji_bits(data: [u8; 32]) -> [u16; 16] {
-    let mut bits = [0; 16];
-    for (dst, pair) in bits.iter_mut().zip(data.chunks_exact(2)) {
-        *dst = u16::from_be_bytes([pair[0], pair[1]]);
-    }
-    bits
-}
-fn mark_bits(width: i64) -> [u16; 16] {
-    let mut bits = [0; 16];
-    for py in 0..CELL_HEIGHT {
-        for px in 0..width {
-            if px == 0
-                || px == width - 1
-                || py == 0
-                || py == CELL_HEIGHT - 1
-                || px == py * (width - 1) / (CELL_HEIGHT - 1)
-            {
-                bits[py as usize] |= 0x8000 >> px;
-            }
-        }
-    }
-    bits
 }
 
 fn saved_rows<'a>(
@@ -203,48 +175,79 @@ fn visible_head(cell: Cell, x: i64, write: Rect) -> Option<(char, i64)> {
     };
     (x < write.x1 && x + head.1 > write.x0).then_some(head)
 }
-fn glyph_bits(c: char, width: i64, glyphs: &mut impl Glyphs, stats: &mut Stats) -> [u16; 16] {
-    if let Some(code) = ank(c) {
-        let data = glyphs.ank(code);
-        stats.glyph_reads += 1;
-        return ank_bits(data, width == CELL_WIDTH * 2);
-    }
-    if c > '\u{7f}' && c != '\u{fffd}' {
-        if let Some(code) = glyphs.jis(c).filter(|code| {
-            (0x21..=0x7e).contains(&(code >> 8)) && (0x21..=0x7e).contains(&(code & 255))
-        }) {
-            let data = glyphs.kanji(code);
-            stats.glyph_reads += 1;
-            return kanji_bits(data);
+
+#[cfg(test)]
+extern crate std;
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::vec::Vec;
+    #[derive(Default)]
+    struct Output(Vec<(i32, i32, Vec<u8>)>, usize);
+    impl Sink for Output {
+        fn clear(&mut self, _: Rect) {
+            self.1 += 1;
+        }
+        fn text(&mut self, x: i32, y: i32, bytes: &[u8]) {
+            assert_eq!(self.1, 1, "clear before text");
+            self.0.push((x, y, bytes.to_vec()));
         }
     }
-    mark_bits(width)
-}
-fn draw(
-    bits: &[u16; 16],
-    x: i64,
-    y: i64,
-    width: i64,
-    write: Rect,
-    sink: &mut impl Sink,
-    stats: &mut Stats,
-) {
-    let left = x.max(write.x0);
-    let right = (x + width).min(write.x1);
-    for py in y.max(write.y0)..(y + CELL_HEIGHT).min(write.y1) {
-        let bits = bits[(py - y) as usize];
-        let mut start = None;
-        // The exclusive right edge is a sentinel that flushes a pending run.
-        for px in left..=right {
-            let foreground = px < right && bits & (0x8000 >> (px - x)) != 0;
-            if foreground {
-                if start.is_none() {
-                    start = Some(px);
-                }
-            } else if let Some(first) = start.take() {
-                sink.run(first as i32, py as i32, (px - first) as i32, true);
-                stats.runs += 1;
-            }
+    fn line(input: &str) -> Vec<(i32, i32, Vec<u8>)> {
+        let mut cells = [libos32term::model::BLANK; 180];
+        let mut model = Model::new(&mut cells, 180, 1, width).unwrap();
+        for c in input.chars() {
+            model.write_char(c).unwrap();
         }
+        let view = View {
+            top: 0,
+            height: 1,
+            origin: (5, 7),
+            clip: Rect {
+                x0: 0,
+                y0: 0,
+                x1: 1500,
+                y1: 23,
+            },
+        };
+        let mut out = Output::default();
+        let stats = render(&model, view, &mut out).unwrap();
+        assert_eq!(stats.runs, 1 + out.0.len() as u64, "command count");
+        out.0
+    }
+    #[test]
+    fn mixed_text() {
+        assert_eq!(
+            line(" A日 B\0\x7f"),
+            [(13, 7, "A日 B??".as_bytes().to_vec())],
+            "mixed row"
+        );
+    }
+    #[test]
+    fn cell_origins() {
+        let runs = line("A¥BｱCéD");
+        assert_eq!(runs.len(), 4, "terminal text boundaries");
+        for ((x, y, bytes), (left, text)) in
+            runs.iter()
+                .zip([(5, "A¥"), (21, "Bｱ"), (37, "Cé"), (61, "D")])
+        {
+            assert_eq!(
+                (*x, *y, bytes.as_slice()),
+                (left, 7, text.as_bytes()),
+                "terminal column origin"
+            );
+        }
+    }
+    #[test]
+    fn buffer_boundary() {
+        let prefix = "a".repeat(159);
+        assert_eq!(
+            line(&(prefix.clone() + "日")),
+            [
+                (5, 7, prefix.into_bytes()),
+                (1277, 7, "日".as_bytes().to_vec())
+            ],
+            "flush before utf8"
+        );
     }
 }

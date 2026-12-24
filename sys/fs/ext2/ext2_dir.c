@@ -192,6 +192,7 @@ int ext2_add_entry(Ext2Ctx *ctx, u32 dir_ino, const char *name, u32 ino, u8 file
     ret = ext2_read_inode(ctx, dir_ino, &dir_inode);
     if (ret != 0) return ret;
     if ((dir_inode.mode & EXT2_S_IFMT) != EXT2_S_IFDIR) return EXT2_ERR_NOTDIR; /* ext2_add_entry */
+    dir_inode.flags &= ~EXT2_INDEX_FL;
 
     for (bi = 0; ; bi++) {
         /* 読めなかったまま抜けると下の「新ブロック割り当て」へ落ちて、

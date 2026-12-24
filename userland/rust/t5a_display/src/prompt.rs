@@ -491,6 +491,7 @@ pub enum Event {
     CancelRequested,
     /// プロンプトで ESC を受けた (端末自身の終了)。
     Escape,
+    Interrupt,
 }
 
 /// 遷移の答え。副作用 (行の消去・注入・終了・`launch_cancel`) は呼ぶ側の仕事。
@@ -503,8 +504,14 @@ pub enum Next {
     /// `launch_cancel(token)` を出す。**接続モードのまま**で、プロンプトへは
     /// `DONE` を見てから戻る (票 T9 D9)。
     Cancel,
+    ClearLine,
     /// 端末自身の終了。
     Quit,
+}
+
+/// ROLL DOWN も 0x03 を返す。Caps Lock 中も物理キーで判定する。
+pub fn is_interrupt(scan: u8, mods: u8, down: bool) -> bool {
+    down && (scan & 0x7F) == 0x2B && (mods & 0x10) != 0
 }
 
 /// 票 E4 + T9 D4 / D9 の遷移表。
@@ -518,8 +525,9 @@ pub fn step(mode: Mode, event: Event) -> Next {
     match (mode, event) {
         (Mode::Prompt, Event::Launched) => Next::Attached,
         (Mode::Prompt, Event::Escape) => Next::Quit,
+        (Mode::Prompt, Event::Interrupt) => Next::ClearLine,
         (Mode::Prompt, _) => Next::Stay,
-        (Mode::Attached, Event::Escape) => Next::Cancel,
+        (Mode::Attached, Event::Escape | Event::Interrupt) => Next::Cancel,
         (Mode::Attached, Event::CancelRequested) => Next::Stay,
         (Mode::Attached, Event::Done) => Next::Prompt,
         (Mode::Attached, Event::Failed) => Next::Prompt,
@@ -598,6 +606,31 @@ pub fn classify(hdr: &[u8]) -> Kind {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interrupt_cancels_attached_launch() {
+        assert!(is_interrupt(0x2b, 0x10, true));
+        assert!(!is_interrupt(0x2b, 0x10, false));
+        assert!(!is_interrupt(0x2b, 0, true));
+        assert_eq!(step(Mode::Attached, Event::Interrupt), Next::Cancel);
+    }
+
+    #[test]
+    fn interrupt_clears_prompt_line() {
+        assert_eq!(step(Mode::Prompt, Event::Interrupt), Next::ClearLine);
+    }
+
+    #[test]
+    fn roll_down_is_not_interrupt() {
+        for mods in [0, 0x10] {
+            assert!(!is_interrupt(0x37, mods, true), "roll down treated as interrupt");
+        }
+    }
+
+    #[test]
+    fn interrupt_with_caps_lock() {
+        assert!(is_interrupt(0x2b, 0x12, true));
+    }
 
     fn os32x_header(flags: u32) -> [u8; OS32X_HDR_SIZE] {
         let mut h = [0u8; OS32X_HDR_SIZE];

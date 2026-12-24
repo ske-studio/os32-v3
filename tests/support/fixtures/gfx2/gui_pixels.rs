@@ -15,6 +15,8 @@ extern "C" {
     fn pixel(sid: u32, x: u32, y: u32) -> u32;
     fn ops_begin();
     fn ops_one_glyph();
+    fn run_flush_failed() -> !;
+    fn check_run(width: i32, left: i32, right: i32, top: i32, bottom: i32);
 }
 static mut SLOT: [u8; GUI_SLOT_SIZE] = [0; GUI_SLOT_SIZE];
 static mut ISSUED: bool = false;
@@ -151,6 +153,14 @@ unsafe extern "C" fn ank(_: u8, out: *mut u8) {
     out.write_bytes(0x80, 16);
 }
 
+unsafe extern "C" fn jis(_: u32) -> u16 { 0x467c }
+unsafe extern "C" fn kanji(_: u16, out: *mut u8) {
+    for y in 0..16 {
+        out.add(2 * y).write(0x55 ^ y as u8);
+        out.add(2 * y + 1).write(0xa3 ^ y as u8);
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn probe() -> i32 {
     extern "C" fn unexpected() {
@@ -169,6 +179,8 @@ pub unsafe extern "C" fn probe() -> i32 {
     api.shm_base = ((&raw mut SLOT) as u32).wrapping_sub(GUI_SHM_OFFSET);
     api.mem_alloc = no_font;
     api.kcg_read_ank = ank;
+    api.unicode_to_jis = jis;
+    api.kcg_read_kanji = kanji;
     install_gx(api);
     if os32gui_shlib_init(api) != 0
         || os32gui_client_init() != 0
@@ -205,6 +217,26 @@ pub unsafe extern "C" fn probe() -> i32 {
     }
     if (pixel(1, 0, 20), pixel(1, 1, 20)) != (0x000088, 0x666666) {
         return 23;
+    }
+
+    // 右側に 1 字ずつ置いた見本を作り、左側の一括描画と比較する。
+    let line = "A日B".as_bytes();
+    for style in [0x201, 0x201 | ((GUI_STYLE_TRANSPARENT_BG as u32) << 16)] {
+        for (l, r, t, b) in [(0, 32, 0, 16), (3, 29, 2, 15), (19, 23, 0, 16)] {
+            os32gui_set_base_clip(dst, bounds);
+            os32gui_fill_rect(dst, Rect::new(0, 40, 80, 16), 4 << 8);
+            for (x, ch) in [(40, &line[..1]), (48, &line[1..4]), (64, &line[4..])] {
+                os32gui_text(dst, x, 40, ch.as_ptr(), ch.len() as u32, style);
+            }
+            os32gui_clear_base_clip();
+            if client::flush().is_err() { run_flush_failed(); }
+            ops_begin();
+            os32gui_set_base_clip(dst, Rect::new(l, 40 + t, r - l, b - t));
+            let width = os32gui_text(dst, 0, 40, line.as_ptr(), line.len() as u32, style);
+            os32gui_clear_base_clip();
+            if client::flush().is_err() { run_flush_failed(); }
+            check_run(width, l.into(), r.into(), t.into(), b.into());
+        }
     }
 
     let Ok(id) = widget::textarea() else {

@@ -105,7 +105,7 @@ def create_pc98(case, path):
             (seed / "old.txt").write_text(OLD + "\n")
             fs = folder / "root"
             subprocess.run(["mke2fs", "-q", "-t", "ext2", "-F", "-b", "1024", "-I", "128",
-                            "-O", "none", "-d", seed, fs, "1200"], check=True)
+                            "-O", "none,filetype", "-d", seed, fs, "1200"], check=True)
             image.seek((1 + start) * 512)
             with fs.open("rb") as source:
                 shutil.copyfileobj(source, image)

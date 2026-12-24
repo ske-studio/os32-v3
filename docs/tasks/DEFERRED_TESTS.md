@@ -52,7 +52,6 @@ KSTK-DF は診断像 2 つ。SND-* は「製品 S4」の実装の後。
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
-| HWB-IOTIME | Ra266 の次の更新で kdebug on、HDD 起動後に `hw run -o /host/logs/ide_time.log /host/hw/ide_time.hwb mode=1` | 2026-12-24 追加。実機のバス応答は模型で測れない | PM がログの op=end rc=OK・log_rc=0、終了値 0、続く ls /・ide 0 が従来通り通ることを確認 (iotime・identtime 確定設計 §9) |
 | KSTK-DF | カーネル・SQLite engine のスタックがガード頁に当たると、#PF の例外フレームも NP 頁に書くので #DF → トリプルフォルト (リセット) になり、診断の 1 行が出ない。#DF を専用 TSS の task gate で受ければ止まる前に診断を出せる (T4c-1 の直しの astra レビュー P1) | T4c-1 以前の固定ガード・カーネルのスタックと同じ振る舞い (`sys/arch/x86/kernel/isr_stub.asm`)。黙った破壊ではなく停止なので T4c-1 の範囲外 | NP21/W で受入 (2026-10-18、dcfe5b1: kernel/engine とも診断の 1 行を出して停止)。残りは実機の回 (T4T7-RH の T5-0b の項目) だけ。L18 の固定障害口移設後も、DF_GUARD_TEST=1/2 の各像で診断文字・属性面・停止後にリセットしないことを確認する (未実施)。NP21/Wの根拠は `~/os32-tmp/evidence/2026-10-18/t5-0b_np21w/RESULT.md` |
 | SND-IRQ10-RA266 | Ra266 の PCM は INT5 配線と確定（11-27 診断 30 秒 IRQ12=5,138、IRQ10 経路=0）。記録: `~/os32-tmp/run/snd-irq10-cause2/ev/`、`~/os32-tmp/run/irq12-diag/REALHW_STEPS.md` | 初段 S2/S3 と受動判定の修正は main | 製品 S4 で IRQ12・IRQ 側 PI・wave・復元を確認して閉じる |
 | SND-IRQ0-RA266 | 実機 Ra266 で音を流している間の IRQ0 の最悪 211 µs が TICK 段 B のゲート (≤200 µs) を越えた (main 574a09a の診断像、~/os32-tmp/run/snd-accept3/RA266.md) | PI が来ないので 1 kHz の補充が全部 IRQ0 で走る疑い — SND-IRQ10-RA266 で下がるか | SND-IRQ10-RA266 の後に同じ測りで ≤200 µs |
