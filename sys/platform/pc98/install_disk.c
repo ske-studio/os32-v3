@@ -41,24 +41,33 @@ int inst_classify(const unsigned char *lba0, const unsigned char *lba1,
         *out_mode = INST_MODE_EMPTY;
         return 0;
     }
-    if (used != 1) return INST_E_MULTI;
 
-    for (i = 0; i < PC98PT_MAX_ENTRIES; i++) {
-        (void)pc98pt_get(lba1, i, &e);
-        if (!pc98pt_entry_empty(&e)) { idx = i; break; }
-    }
-    if (idx < 0) return INST_E_ARG;               /* count_used と食い違う (来ない) */
+    int rc = pc98pt_find_os32(lba1, heads, spt, disk_total, &idx, &st, &ln);
+    if (idx < 0) return used > 1 ? INST_E_MULTI : INST_E_FOREIGN;
     raw = lba1 + idx * PC98PT_ENTRY_SIZE;
 
     /* OS32 が作ったもの = sid 0xE2 かつ名前 "OS32" */
-    if (e.sys_id != PC98PT_SID_OS32 || !name_is_os32(raw)) return INST_E_FOREIGN;
+    if (!name_is_os32(raw)) return used > 1 ? INST_E_MULTI : INST_E_FOREIGN;
 
     /* 標準配置で読めるなら開始を比べる */
-    if (pc98pt_entry_range(&e, heads, spt, disk_total, &st, &ln) == PC98PT_OK) {
-        if (st != expect_start) return INST_E_START;
+    if (rc == PC98PT_OK) {
+        if (st < HDPREP_BOOT_RESERVE_LBA || st % (heads * spt))
+            return used > 1 ? INST_E_MULTI : INST_E_START;
+        for (i = 0; i < PC98PT_MAX_ENTRIES; i++) {
+            unsigned long other, len;
+            if (i == idx) continue;
+            (void)pc98pt_get(lba1, i, &e);
+            if (pc98pt_entry_empty(&e)) continue;
+            /* 容量制限で見えない後続区画も、重なりだけは調べる。 */
+            if (pc98pt_entry_range(&e, heads, spt, 0, &other, &len) != PC98PT_OK ||
+                other < HDPREP_BOOT_RESERVE_LBA || (other < st + ln && st < other + len))
+                return INST_E_MULTI;
+        }
         *out_mode = INST_MODE_RECREATE;
         return 0;
     }
+
+    if (used > 1) return INST_E_MULTI;
 
     /* 旧配置 (+6 開始セクタ / +7 開始ヘッド / +8-9 開始シリンダ)。旧 cdinst と
      * 旧 install は 8/17 でシリンダ 12 (= LBA 1632) を書いた。BIOS 幾何で同じ
