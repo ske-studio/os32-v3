@@ -3,6 +3,7 @@
  * Use a writable raw disk. Final P1-2 requires COMMIT failure at both command entries. */
 #include "ls.h"
 #include "host.h"
+#include "../fail.h"
 #include "ide_contract.h"
 #include "install_apm.h"
 #include "platform_install_boot.h"
@@ -13,7 +14,7 @@ static int not_tty(int fd) { return 0; }
 enum { CAPACITY = PM_ROOT_START + 32768 };
 static u32 reported_capacity = CAPACITY;
 static u8 disk[CAPACITY][512], original[sizeof(disk)];
-static int media_test, success;
+static int media_test, success, reuse;
 static int read_error, residue, ordinary, replace, writes;
 static int partition_failure, partition_writes;
 static int reserve_failure, hd0_mounted;
@@ -77,7 +78,7 @@ static int begin_replace(const InstallPlanV1 *p, u32 *h)
 }
 static int format(int unit, u32 start, u32 n)
 {
-    if (unit != 1 || start != PM_ROOT_START || n != CAPACITY-start) abort();
+    if (unit != 1 || start != PM_ROOT_START || n != CAPACITY-start-(reuse ? 4096 : 0)) abort();
     ++writes;
     disk[start][0] ^= 0xdb;
     return success || commit_failure || rescan_failure || partition_failure ? 0 : OS32_ERR_IO;
@@ -170,8 +171,8 @@ static int check_root_capacity(void)
     pm_apm_header(disk[0], CAPACITY);
     for (unsigned i = 0; i < 3; ++i) pm_apm_entry(disk[i+1], 3, &parts[i]);
     InstTarget target = {0};
-    if (platform_install_target(&api, &target) || !target.erase_needed ||
-        target.plan.len != CAPACITY - PM_ROOT_START) return 2;
+    FAIL_IF(platform_install_target(&api, &target) || target.erase_needed ||
+            target.plan.len != 8 * 2048, "pm-keep-short-root");
     return 0;
 }
 int main(int argc, char **argv)
@@ -180,7 +181,8 @@ int main(int argc, char **argv)
     if (argc != 4 && argc != 5) return 2;
     int cd = !strcmp(argv[1],"cdinst");
     medium = argv[2];
-    success = !strcmp(medium, "success");
+    reuse = !strcmp(medium, "reuse");
+    success = reuse || !strcmp(medium, "success");
     if (!strcmp(medium, "small")) reported_capacity = 3;
     int foreign = !strcmp(medium,"foreign") || !strcmp(medium, "mounted");
     residue = !strcmp(argv[2],"residue");
@@ -199,6 +201,15 @@ int main(int argc, char **argv)
         };
         pm_apm_header(disk[0], CAPACITY);
         for (unsigned i = 0; i < 3; ++i) pm_apm_entry(disk[i+1], 3, &parts[i]);
+    } else if (reuse) {
+        const InstallPlanPartitionV1 parts[] = {
+            {1, 1, PM_MAP_SECTORS, 1}, {2, PM_HFS_START, PM_HFS_SECTORS, 2},
+            {3, PM_ROOT_START, CAPACITY-PM_ROOT_START-4096, 3},
+            {4, CAPACITY-4096, 2048, 2}, {5, CAPACITY-2048, 2048, 3}
+        };
+        pm_apm_header(disk[0], CAPACITY);
+        for (unsigned i = 0; i < 5; ++i) pm_apm_entry(disk[i+1], 5, &parts[i]);
+        memset(disk[CAPACITY-4096], 0x75, 4096*512);
     } else if (foreign) {
         pm_apm_header(disk[0], CAPACITY);
         memcpy(disk[1], "PM", 2);
@@ -219,6 +230,10 @@ int main(int argc, char **argv)
         .install_begin=begin, .install_begin_replace=begin_replace, .ext2_format_at=format, .install_end=end};
     int rc = cd ? cdinst(0,NULL,&api) : install(0,NULL,&api);
     if (media_test) {
+        if (reuse)
+            FAIL_IF(memcmp(disk, original, PM_HFS_START*512) ||
+                    memcmp(disk[CAPACITY-4096], original+(CAPACITY-4096)*512, 4096*512) ||
+                    partition_writes != PM_HFS_SECTORS, "pm-preserved-partitions");
         if (success) return rc || ordinary != 1 || writes != 1 || commits != 1;
         if (memcmp(disk, original, sizeof(disk)) || ordinary || replace || writes) return 3;
         return rc;

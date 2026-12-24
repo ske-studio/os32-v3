@@ -3713,6 +3713,18 @@ msgid "inst_drive"
 msgstr "対象: hd0 (IDE ドライブ 0 = BIOS DA 80h)、%s\n"
 
 msgctxt "app:inst"
+msgid "inst_keep_writes"
+msgstr "  書き込み先: OS32 区画内の ext2、ローダー (LBA 2..17)、IPL (LBA 0)\n"
+
+msgctxt "app:inst"
+msgid "inst_kept"
+msgstr "  残す区画の数: %u\n"
+
+msgctxt "app:inst"
+msgid "inst_boot_menu"
+msgstr "  HDD の先頭の起動部分を書き替えるため、ほかの OS の起動メニューは消えます。\n"
+
+msgctxt "app:inst"
 msgid "inst_writes"
 msgstr "  書き込み先: 領域内の ext2、区画表 (LBA 1)、ローダー (LBA 2..17)、IPL (LBA 0)\n"
 

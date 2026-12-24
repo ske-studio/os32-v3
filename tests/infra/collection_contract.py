@@ -150,7 +150,7 @@ FIXED_MUTATIONS = {
     ("install_replace", "pc98"): (
         "flush_denied installer_repeat_commit_failure installer_ignore_partition view_offset_twice "
         "view_write_before_admission restore_public_write cd_skip_old_layout skip_replace_confirmation "
-        "powermac_root_cap"
+        "rewrite_kept_pt reject_duplicate_types powermac_root_cap"
     ).split(),
     ("docs_links", "local"): (
         "docs_links_invalid docs_links_arch_missing"

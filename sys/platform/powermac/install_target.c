@@ -121,12 +121,9 @@ static int inspect(KernelAPI *api, int selected, HdprepGeom *g, int installer)
         if (rc && (rc != HDPREP_E_PT_USED || !installer)) return rc;
         foreign = rc != 0;
         if (!rc && installer) {
+            if (g->table_writes) return HDPREP_E_PT_USED;
             HdprepPlan reusable;
             foreign = hdprep_plan(g, INST_PART_MB, &reusable) == HDPREP_E_TOO_SMALL;
-            if (!foreign && g->media.original_table_sectors == 4 && !g->table_writes &&
-                fresh.capacity > PM_ROOT_START &&
-                reusable.len < pm_partition_limit(fresh.capacity) - PM_ROOT_START)
-                foreign = 1;
         }
     } else {
         g->table_writes = 0xf;
@@ -331,6 +328,8 @@ void inst_hdd_describe(KernelAPI *api, const InstTarget *t)
         inst_print(api->kprintf, 0xe1, M_INST_REPLACE,
                      t->plan.drive, t->plan.media.capacity);
     platform_hdprep_describe(api, &t->plan);
+    if (t->plan.media.original_table_sectors > 4)
+        api->kprintf(0xe1, os32_msg(M_INST_KEPT), t->plan.media.original_table_sectors - 4);
     api->kprintf(0xe1, "%s", os32_msg(M_INST_HFS));
 }
 

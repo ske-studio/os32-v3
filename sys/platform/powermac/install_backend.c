@@ -131,7 +131,8 @@ static int validate(const InstallPlanV1 *p, int replace, int retry, u32 *changed
     if (rc) return rc;
     u32 limit = pm_partition_limit(p->capacity);
     if (id.capacity != p->capacity || id.serial_crc != p->serial_crc ||
-        p->map.entry != 1 || p->original_table_sectors > PM_APM_MAX_ENTRIES+1 ||
+        p->map.entry != 1 || p->boot_hfs.entry != 2 || p->root_ext2.entry != 3 ||
+        p->original_table_sectors > PM_APM_MAX_ENTRIES+1 ||
         !range_ok(p->raw_unit, 0, limit)) return OS32_ERR_INVAL;
     (void)retry; /* Fresh writes before publication are outside the map. */
     if (p->boot_hfs.start_lba >= limit || p->boot_hfs.sectors > limit - p->boot_hfs.start_lba ||
@@ -156,9 +157,9 @@ static int validate(const InstallPlanV1 *p, int replace, int retry, u32 *changed
     if (t->sector) kfree(t->sector);
     *t = (struct approved_table){0};
     int fresh = replace || p->original_table_sectors == 2;
-    if (fresh && (p->map.sectors != PM_MAP_SECTORS || p->boot_hfs.entry != 2 ||
+    if (fresh && (p->map.sectors != PM_MAP_SECTORS ||
                   p->boot_hfs.start_lba != PM_HFS_START || p->boot_hfs.sectors != PM_HFS_SECTORS ||
-                  p->root_ext2.start_lba != PM_ROOT_START || p->root_ext2.entry != 3))
+                  p->root_ext2.start_lba != PM_ROOT_START))
         return OS32_ERR_INVAL;
     t->count = fresh ? 4 : p->original_table_sectors;
     if (p->boot_hfs.entry >= t->count || p->root_ext2.entry >= t->count ||
@@ -282,7 +283,6 @@ static int existing_plan(int unit, InstallPlanV1 *p)
     struct pm_partition seen[PM_APM_MAX_ENTRIES];
     InstallPlanPartitionV1 *parts[] = {&p->map, &p->boot_hfs, &p->root_ext2};
     u32 count = 1;
-    int ambiguous = 0;
     for (u32 i = 0; i < count; ++i) {
         if (read_one(unit, i+1, s)) return EXT2_ERR_IO;
         crc = crc32_core_update(crc, s, sizeof(s));
@@ -299,15 +299,12 @@ static int existing_plan(int unit, InstallPlanV1 *p)
         seen[i] = (struct pm_partition){start, len};
         int map = !kstrncmp((char *)s+48, pm_types[0], 32);
         if (map != (i == 0) || (map && (start != 1 || len < count))) return EXT2_ERR_INVAL;
-        for (unsigned j = 0; j < 3; ++j) {
-            if (kstrncmp((char *)s+48, pm_types[j], 32)) continue;
-            if (parts[j]->entry) ambiguous = 1;
-            *parts[j] = (InstallPlanPartitionV1){i+1, start, len, j+1};
-        }
+        if (i < 3 && !kstrncmp((char *)s+48, pm_types[i], 32))
+            *parts[i] = (InstallPlanPartitionV1){i+1, start, len, i+1};
     }
     p->original_table_crc = crc32_core_final(crc);
     p->original_table_sectors = count+1;
-    return ambiguous || !p->boot_hfs.entry || !p->root_ext2.entry ? EXT2_ERR_NOPART : 0;
+    return !p->boot_hfs.entry || !p->root_ext2.entry ? EXT2_ERR_NOPART : 0;
 }
 
 static int format_reserved(int drv, InstallPlanPartitionV1 root, u32 sectors)
