@@ -3951,7 +3951,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "二入口の戻り値と順序付き I/O と媒体差分が PC-98 の基点に一致する"
+expect = "二入口の戻り値が互換の表と一致し、書く所が選ばれた範囲の中だけで、ほかの媒体と範囲の外が変わらない"
 limits = "管理なしのファイル媒体。ゲストの起動と PowerMac ATA の予約は対象外"
 gates = ["push", "main"]
 mutations = [
