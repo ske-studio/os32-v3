@@ -144,6 +144,7 @@ static void ide_pio_settle(void);
 static int ide_pio_finish(u32 limit_ms);
 #include "ide_multiple.inc"
 #include "ide_pio.inc"
+#include "ide_hpa.inc"
 
 /* ============================================================ */
 /*  公開API                                                      */
@@ -263,6 +264,7 @@ int ide_identify(int drive, IdeInfo *info)
         g->def_spt   = buf[IDE_ID_DEF_SPT_WORD];
         g->w49       = buf[IDE_ID_CAP_WORD];
         g->w53       = buf[IDE_ID_VALID_WORD];
+        g->w82       = buf[IDE_ID_HPA_WORD];
         g->cur_cyl   = buf[IDE_ID_CUR_CYL_WORD];
         g->cur_heads = buf[IDE_ID_CUR_HEADS_WORD];
         g->cur_spt   = buf[IDE_ID_CUR_SPT_WORD];

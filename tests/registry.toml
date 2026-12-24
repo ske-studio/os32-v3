@@ -4587,7 +4587,7 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/fs/HDPREP_DRIVE_DESIGN.md", section = "機種が引き受ける判定" }
 subsystem = "fs"
 level = "L2"
-sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "tests/support/fixtures/raw_disk/pc98.c", "tests/support/fixtures/raw_disk/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/dev/ata/ide.c", "sys/dev/ata/ide_device.c", "sys/dev/ata/ide_addr.c", "sys/dev/ata/ide_request.inc", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot_disk.c", "sys/include/ide_contract.h", "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sdk/include/os32", "sys/arch/x86/arch_io.h", "sys/arch/x86/x86_flags.h", "sys/dev/ata/ide.h", "sys/dev/ata/ide_addr.h", "sys/dev/ata/ide_multiple.inc", "sys/dev/ata/ide_pio.inc", "sys/fs/ext2/ext2.h", "sys/fs/ext2/ext2_ctx.h", "sys/fs/ext2/ext2_priv.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.h", "sys/fs/vfs.h", "sys/hal/time/tick_clock.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/endian_le.h", "sys/include/ext2_medium_contract.h", "sys/include/hdprep_plan_contract.h", "sys/include/ide_bus.h", "sys/include/inst_hdd_contract.h", "sys/include/inst_target.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/io.h", "sys/include/kernel_tick.h", "sys/include/kprintf.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_install_boot.h", "sys/include/types.h", "sys/kern/init/boot_disk.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/platform/pc98/boot_disk.h", "sys/platform/pc98/bootinfo_native.h", "sys/platform/pc98/bootinfo_wire.h", "sys/platform/pc98/pc98.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/platform_io.h", "sys/platform/pc98/platform_pic.h", "tests/fs/hdprep_pc98.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/include/string.h", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_output.h", "userland/shell/hdprep_plan.c", "userland/shell/hdprep_plan.h", "userland/shell/shell.h", "userland/system/inst_disk.h", "userland/system/inst_hdd.h", "sys/include/platform_hd_drive.h", "sys/platform/pc98/hd_drive.c"]
+sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "tests/support/fixtures/raw_disk/pc98.c", "tests/support/fixtures/raw_disk/platform_ide_bus.h", "sys/dev/ide/device_ide.c", "sys/dev/ata/ide.c", "sys/dev/ata/ide_hpa.inc", "sys/dev/ata/ide_device.c", "sys/dev/ata/ide_addr.c", "sys/dev/ata/ide_request.inc", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/platform/pc98/boot_disk.c", "sys/include/ide_contract.h", "sys/platform/pc98/install_hdprep.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_layout.h", "sys/fs/pc98pt.c", "sys/platform/pc98/storage/ext2_medium_ide.c", "sdk/include/os32", "sys/arch/x86/arch_io.h", "sys/arch/x86/x86_flags.h", "sys/dev/ata/ide.h", "sys/dev/ata/ide_addr.h", "sys/dev/ata/ide_multiple.inc", "sys/dev/ata/ide_pio.inc", "sys/fs/ext2/ext2.h", "sys/fs/ext2/ext2_ctx.h", "sys/fs/ext2/ext2_priv.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.h", "sys/fs/vfs.h", "sys/hal/time/tick_clock.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/endian_le.h", "sys/include/ext2_medium_contract.h", "sys/include/hdprep_plan_contract.h", "sys/include/ide_bus.h", "sys/include/inst_hdd_contract.h", "sys/include/inst_target.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/io.h", "sys/include/kernel_tick.h", "sys/include/kprintf.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_install_boot.h", "sys/include/types.h", "sys/kern/init/boot_disk.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/platform/pc98/boot_disk.h", "sys/platform/pc98/bootinfo_native.h", "sys/platform/pc98/bootinfo_wire.h", "sys/platform/pc98/pc98.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/platform_io.h", "sys/platform/pc98/platform_pic.h", "tests/fs/hdprep_pc98.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/include/string.h", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_output.h", "userland/shell/hdprep_plan.c", "userland/shell/hdprep_plan.h", "userland/shell/shell.h", "userland/system/inst_disk.h", "userland/system/inst_hdd.h", "sys/include/platform_hd_drive.h", "sys/platform/pc98/hd_drive.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -6339,6 +6339,34 @@ limits = "模型円盤。電源断は対象外"
 gates = ["push", "main"]
 mutations = [
     { id = "commit_stop_early", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_file_write_batch.inc", old = "again && done == committed", new = "again && !bytes", fail = "FAIL stream prefix" },
+]
+
+[[check]]
+id = "ata_hpa"
+x86_seconds = { pc98 = 3 }
+spec = { path = "docs/decisions/fs/IDE_HPA_DESIGN.md", section = "7 検査" }
+subsystem = "fs"
+level = "L2"
+sources = [
+    "tests/support/fixtures/ata_hpa", "tests/support/fixtures/fail.h",
+    "tests/support/fixtures/input_policy/entry.S", "tools/ops/kernel_includes.py",
+    "sys/dev/ata/ide.c", "sys/dev/ata/ide.h", "sys/dev/ata/ide_hpa.inc",
+    "sys/dev/ata/ide_addr.c", "sys/dev/ata/ide_addr.h", "sys/dev/ata/ide_device.c",
+    "sys/dev/ata/ide_request.inc", "sys/dev/ata/ide_multiple.inc", "sys/dev/ata/ide_pio.inc",
+    "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/kern/kstring.c", "sys/kern/kstring_c.c",
+    "sys/include/ide_bus.h", "sys/include/ide_contract.h", "sys/include/platform_device.h",
+    "sys/include/types.h", "sys/include/config.h", "sys/include/io.h", "sys/include/kprintf.h",
+    "sys/include/memmap.h", "sys/hal/time/tick_clock.h", "sdk/include/os32",
+]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "検出から再識別までの命令順、揮発指定、EXT の上位と下位、縮小防止、拒否後の I/O、非対応と再検出時の I/O を偽バスで照合"
+limits = "実機の電源断・リセットと BIOS の動作は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "hpa_persist", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide_hpa.inc", old = "ide_set_addr(&addr, 0);\n    int rc", new = "ide_set_addr(&addr, 1);\n    int rc", fail = "FAIL volatile-only" },
+    { id = "hpa_shrink", config = "pc98", when = "after_build", replace = "sys/dev/ata/ide_hpa.inc", old = "if (before >= last_lba + 1) return 0;", new = "/* no guard */", fail = "FAIL no-shrink" },
 ]
 
 [[check]]

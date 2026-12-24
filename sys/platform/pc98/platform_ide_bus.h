@@ -1,5 +1,6 @@
 #ifndef PLATFORM_IDE_BUS_H
 #define PLATFORM_IDE_BUS_H
+#define PLATFORM_IDE_HPA_LIFT 1
 
 #include "io.h"
 #include "config.h"

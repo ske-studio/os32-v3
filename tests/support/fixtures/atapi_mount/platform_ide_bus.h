@@ -1,3 +1,4 @@
+#define PLATFORM_IDE_HPA_LIFT 1
 u8 atapi_fake_in(int reg);
 void atapi_fake_out(int reg, u8 value);
 void atapi_fake_read(void *dst, u32 words);

@@ -95,6 +95,7 @@ int platform_fdisk_add(FdiskTable *t, unsigned start, unsigned length, int fat)
     unsigned sid = PC98PT_SID_OS32;
     if (fat) {
         if (length < 32 * 2048) return -1;
+        if (start + length > t->bios) return -1;
         mid = length <= 4193280 ? 0xa1 : 0x20;
         sid = length <= 4193280 ? 0xa1 : 0xe1;
     } else if (t->boot < 0 && start + length > t->bios) return -1;

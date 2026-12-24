@@ -1,3 +1,4 @@
+#define PLATFORM_IDE_HPA_LIFT 1
 void disk_select(int bank);
 u8 disk_status(void);
 void disk_register(int reg, u8 value);
