@@ -24,7 +24,7 @@ def verify(config):
                         *["sys/fs/serialfs/" + name + ".c" for name in
                           ("sfs_session_fg", "sfs_link_io", "sfs_client", "sfs_proto",
                            "serialfs", "serialfs_persistent")],
-                        FIX / "sfs_link_scope.c", "-o", exe], check=True)
+                        FIX / "sfs_link_scope.c", "-lgcc", "-o", exe], check=True)
         for args in ([], ["netcd"]):
             rc = subprocess.run(["qemu-i386", exe, *args], timeout=10).returncode
             if rc:
