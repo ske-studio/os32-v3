@@ -44,7 +44,7 @@ int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u64 *size)
 
 void mount_listing(void)
 {
-    static Ext2Ctx ctx = {.mounted = 1};
+    static Ext2Ctx ctx = {.mounted = 1, .sb_info.block_size = EXT2_BLOCK_SIZE};
     static VfsOps ops = {.list_dir = ext2_vfs_list};
     mounts[0] = (MountPoint){.in_use = 1, .prefix = "/a", .fs_ctx = &ctx, .ops = &ops};
 }

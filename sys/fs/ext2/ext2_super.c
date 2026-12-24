@@ -67,7 +67,7 @@ void ext2_fs_error(Ext2Ctx *ctx)
     kprintf(KLOG_LEGACY_LIGHT_RED, "[EXT2] I/O error on metadata: writes disabled until remount "
                   "(run e2fsck)\n");
 
-    /* スーパーブロック = ブロック 1 = セクタ base+2 の先頭 512B に s_state が居る。
+    /* スーパーブロック (区画の先頭 + 2 セクタ) の先頭 512B に s_state が居る。
      * **そのセクタだけ**を読み直して 1 フィールドだけ変えて書く。空き数などの
      * メモリ上の値は書かない (操作の途中で、ビットマップと合っている保証が無い)。
      * 失敗しても何もしない — メモリ上のエラー状態は立っている。 */
@@ -166,11 +166,6 @@ int ext2_write_super_raw(Ext2Ctx *ctx)
 {
     int ret;
     u32 sector = ext2_super_lba(ctx->base_lba);
-    if (sector < ctx->base_lba || sector > U32_MAX - (EXT2_SUPER_SECTORS - 1) ||
-        ctx->part_len < EXT2_MIN_PART_SECTORS) {
-        ext2_fs_error(ctx);
-        return EXT2_ERR_IO;
-    }
     ret = ext2_device_transfer(ctx, sector, EXT2_SUPER_SECTORS, ctx->block_buf, 0);
     if (ret != 0) {
         ext2_fs_error(ctx);
