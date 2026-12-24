@@ -55,6 +55,19 @@ static void boundaries(void)
     FAIL_IF(ext2_unlink(&ctx, 2, "wide"), "rm");
     check_free();
 
+    /* One 1 MiB write crosses into the triple range and needs more tables than one commit window holds. */
+    static u8 dense[1024 * 1024], back[sizeof(dense)];
+    for (u32 i = 0; i < sizeof(dense); i++) dense[i] = (u8)(i / 1024 * 7 + i);
+    FAIL_IF(ext2_create(&ctx, 2, "dense", NULL, 0) || ext2_lookup(&ctx, "/dense", &ino) ||
+            ext2_write_stream(&ctx, ino, dense, sizeof(dense), (TRIPLE - 512) * 1024) != sizeof(dense),
+            "dense write");
+    ext2_unmount(&ctx);
+    FAIL_IF(ext2_mount(&ctx, 0) ||
+            ext2_read_stream(&ctx, ino, back, sizeof(back), (TRIPLE - 512) * 1024) != sizeof(back) ||
+            memcmp(back, dense, sizeof(back)), "dense read");
+    FAIL_IF(ext2_unlink(&ctx, 2, "dense"), "dense rm");
+    check_free();
+
     Ext2Inode initial = {.mode = EXT2_S_IFREG | 0644};
     Ext2WriteRecord *record;
     FAIL_IF(ext2_write_begin(&ctx, EXT2_WRITE_NEW_INO, &initial) ||

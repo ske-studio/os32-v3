@@ -132,7 +132,7 @@ static int ext2_write_batch_transfer(Ext2Ctx *ctx, const void *buf, u32 size,
             if (ret != 0) return ret;
         }
     }
-    if (ctx->fs_error) { ext2_write_bmap_trim(ctx); ext2_write_abort(ctx); return EXT2_ERR_IO; }
+    if (ctx->fs_error) { ext2_write_abort(ctx); return EXT2_ERR_IO; }
     if (complete && ret != 0) {
         /* The current window's metadata has never been issued. Discard it before the
          * caller aborts the workspace and releases earlier unreferenced data. */
