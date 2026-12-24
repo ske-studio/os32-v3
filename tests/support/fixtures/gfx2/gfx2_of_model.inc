@@ -3,6 +3,7 @@
 #include "sys/dev/video/of_fb/of_fb_kind.h"
 #include "sys/fs/fd_redirect.h"
 #include "tests/support/fixtures/fm_control/check.h"
+#include "tests/support/fixtures/fail.h"
 
 
 #ifdef BIG_WIDTH
@@ -79,13 +80,14 @@ void kfree(void *p)
 {
 
 }
-u32 pgalloc_arena_end(void) { return ~0u; }
+u32 pgalloc_arena_end(void) { return 4096; }
 u32 pgalloc_limit_pfn(void) { return ~0u; }
 enum { SLOTS = 16, CAPACITY = 2 + 2 * S * H / PAGE_SIZE };
 static u8 store[SLOTS][CAPACITY*PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 static unsigned used[SLOTS], refuse_pages;
 int pgalloc_alloc_n_owner(u32 who, int n, u32 first, u32 end, u32 flags, u32 *pfn)
 {
+    FAIL_IF(end != pgalloc_limit_pfn(), "surface end");
     if (refuse_pages && !--refuse_pages) return 0;
     for (unsigned i=0; i<SLOTS; i++) if (!used[i] && n>0 && n<=CAPACITY) {
         used[i]=n; *pfn=V2P(store[i])/PAGE_SIZE; return 1;

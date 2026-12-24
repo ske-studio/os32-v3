@@ -13,6 +13,10 @@ int main(int argc, char **argv, KernelAPI *api)
     if (rc) return rc;
     rc = gfx2_draw_screen(g, &draw);
     if (!rc) rc = gfx2_draw_fill(draw, (GXRect){100, 100, 320, 160}, (GXColor){GX_COLOR_INDEX, 7});
+    int w, h;
+    unsigned long colors;
+    if (!rc) rc = gfx2_draw_screen_info(g, &w, &h, &colors);
+    if (!rc) rc = gfx2_draw_fill(draw, (GXRect){w - 16, h - 16, 16, 16}, (GXColor){GX_COLOR_INDEX, 7});
     if (!rc) rc = gfx2_draw_present(g, NULL);
     if (!rc) diag_wait(api, seconds, api->kbd_trygetkey, 27);
     int close_rc = gfx2_draw_close(g);
