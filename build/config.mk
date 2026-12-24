@@ -220,7 +220,9 @@ LDFLAGS = -m $(ELF_EMULATION) -T $(BUILD_OUT)/os32.ld -Map=$(BUILD_OUT)/kernel.m
 # ソースが 1 本も無い (2026-09-15 に確認)。将来ユーザーランドが io.h を引くように
 # なったら、それは特権命令を呼ぼうとしている印なので、-I を足す前に
 # 「なぜ CPL=3 のコードが原始命令を要るのか」を先に疑うこと。
-PROGRAM_FLAGS = $(USER_CFLAGS) $(call inc_base,$(INC_CPU),$(INC_MACHINE)) $(SDK_INC) -Iuserland/lib -I$(CROSS_DIR)/i386-elf/include
+# 使わない関数とデータを下の --gc-sections が落とせるよう、1 つずつ節に分ける (PowerMac の
+# アプリと同じ)。起動 FD の空きが 43 KiB 増える (2026-12-24)。
+PROGRAM_FLAGS = $(USER_CFLAGS) -ffunction-sections -fdata-sections $(call inc_base,$(INC_CPU),$(INC_MACHINE)) $(SDK_INC) -Iuserland/lib -I$(CROSS_DIR)/i386-elf/include
 PROGRAM_LDFLAGS = -m $(ELF_EMULATION) -T $(SDK_TARGET_APP_LINK) -nostdlib --nmagic --gc-sections \
 	-L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib -L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0
 
