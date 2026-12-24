@@ -18,7 +18,7 @@ int platform_fdisk_open(KernelAPI *api, int requested, FdiskTable *t)
     HddGeom hg;
     HdprepGeom g;
     IdeInfo info;
-    int unit;
+    int unit, foreign = 0;
     if (platform_hdprep_select(api, requested, &unit) ||
         api->ide_get_info(unit, &info) || api->ide_read_sector(unit, 0, sector))
         return -1;
@@ -53,6 +53,10 @@ int platform_fdisk_open(KernelAPI *api, int requested, FdiskTable *t)
             g.table_heads = info.heads;
             g.table_spt = info.sectors;
         }
+        /* A clipped or full-size IBM PC table fails the range test above,
+         * and its LBA 1 is blank. Never offer that disk as empty. */
+        foreign = sector[510] == 0x55 && sector[511] == 0xaa &&
+                  memcmp(sector + 4, "IPL1", 4);
         if (g.ata_total > t->total) g.ata_total = t->total;
         if (hdprep_check_geom(&g)) return -1;
         if (api->ide_read_sector(unit, PC98PT_LBA, sector)) return -1;
@@ -70,6 +74,14 @@ int platform_fdisk_open(KernelAPI *api, int requested, FdiskTable *t)
     t->alignment = t->heads * t->spt;
     t->bios -= t->bios % t->alignment;
     pc98pt_free_runs(t, sector, HDPREP_BOOT_RESERVE_LBA);
+    if (foreign) {
+        int used = 0;
+        for (int i = 0; i < t->count; i++) used += parts[i].type != 0;
+        if (!used) {
+            t->readonly = 1;
+            t->format = "IBM PC";
+        }
+    }
     if (t->readonly) t->nruns = 0;
     return 0;
 }

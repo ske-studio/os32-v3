@@ -4086,8 +4086,8 @@ msgid "warning"
 msgstr "警告: 起動区画 %d を削除します"
 
 msgctxt "app:fdisk"
-msgid "boot"
-msgstr "fdisk: 拒否: ここでは起動区画を変更できません"
+msgid "unlisted"
+msgstr "fdisk: 拒否: マウント中の範囲が区画表にありません"
 
 msgctxt "app:fdisk"
 msgid "busy"

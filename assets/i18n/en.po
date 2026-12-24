@@ -4271,8 +4271,8 @@ msgid "warning"
 msgstr "Warning: deleting boot partition %d"
 
 msgctxt "app:fdisk"
-msgid "boot"
-msgstr "fdisk: refused: the boot partition cannot be changed here"
+msgid "unlisted"
+msgstr "fdisk: refused: a mounted area is not in the partition table"
 
 msgctxt "app:fdisk"
 msgid "busy"

@@ -8,7 +8,7 @@
 static KernelAPI *kernel;
 static FdiskTable disk;
 static FdiskPart original[63];
-static int boot, root, deleted_boot;
+static int boot, root;
 static char line[64];
 
 static int answer(void)
@@ -29,8 +29,11 @@ static int answer(void)
             continue;
         }
         if (n == sizeof line - 1 || c < ' ' || c > '~') {
+            if (echo) continue;
             while ((c = getchar()) != EOF && c != '\n') {}
-            return 0;
+            /* No prompt accepts "?" as a value. */
+            strcpy(line, "?");
+            return 1;
         }
         line[n++] = c;
         if (echo) {
@@ -90,7 +93,7 @@ static int in_use_scan(void)
                 found = 1;
             }
         }
-        if (!found && !disk.readonly) return -1;
+        if (!found && !disk.readonly) return 1;
     }
 }
 
@@ -159,7 +162,6 @@ static int cmd_delete(void)
     if (i == boot && !root) {
         os32_msg_printf(M_WARNING, i + 1);
         putchar('\n');
-        deleted_boot = 1;
     }
     platform_fdisk_delete(&disk, i);
     return 0;
@@ -173,10 +175,6 @@ static int commit_check(void)
             putchar('\n');
             return 1;
         }
-    }
-    if (boot >= 0 && (root || !deleted_boot) && (changed(boot) || disk.boot != boot)) {
-        puts(os32_msg(M_BOOT));
-        return 1;
     }
     return 0;
 }
@@ -253,7 +251,7 @@ int main(int argc, char **argv, KernelAPI *api)
         return 1;
     }
     if (scan) {
-        puts(os32_msg(M_IO));
+        puts(scan < 0 ? os32_msg(M_IO) : os32_msg(M_UNLISTED));
         return 1;
     }
     for (;;) {

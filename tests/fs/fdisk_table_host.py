@@ -75,6 +75,18 @@ def verify(config):
         mbr[510:512] = b"\x55\xaa"
         run(mbr, "", 0, "-l")
         run(mbr, add + "yes\n", 1)
+        mbr[458:462] = b"\xff" * 4
+        run(mbr, add + "yes\n", 1)
+        for bad in ("0", "4294967295", "99999999999"):
+            if run(base, f"n\n\n\n{bad}\nw\n", 0) != base:
+                raise Failure("size " + bad)
+        run(base, add, 2, CANCEL_WRITE="1")
+        run(base, "\x1b[A\n" + add, 2, CANCEL_WRITE="1")
+        full = bytearray(empty)
+        for i in range(16):
+            full[512 + 32 * i:544 + 32 * i] = pc98pt.make_os32(2016 + i * 1008, 1008, 16, 63)
+        if run(full, add, 0) != full:
+            raise Failure("full table")
 
 
 if __name__ == "__main__":
