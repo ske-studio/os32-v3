@@ -537,25 +537,28 @@ $(PPC_USER_OUT)/sh.raw: $(PPC_USER_OUT)/sh.elf
 $(PPC_USER_OUT)/sh.bin: $(PPC_USER_OUT)/sh.raw $(PPC_USER_OUT)/sh.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py build/apps.mk
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/sh.elf $(APP_MK_sh.powermac)
 
-# C-GUI 受入用。通常の sh.bin には起動権限を付けない。
-PPC_TERM_DIR := $(PPC_USER_OUT)/c-gui
-PPC_TERM_LIB := $(PPC_TERM_DIR)/cargo/powerpc-os32-none/release/libt5a_display.a
-.PHONY: ppc-term-cargo
-$(PPC_TERM_LIB): ppc-term-cargo
-	cd userland/rust && PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p t5a_display --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_TERM_DIR)/cargo)
+$(PPC_USER_OUT)/libos32gui.shlib: $(PPC_GUISH_IMAGE).shlib
+	@cmp -s $< $@ || cp $< $@
 
-$(PPC_TERM_DIR)/term.elf: $(PPC_USER_CRT) $(PPC_TERM_LIB) $(PPC_MSG_OBJ) $(PPC_GFX2) $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
-	$(PPC_USER_LINK) -o $@ $(PPC_USER_CRT) $(PPC_TERM_LIB) $(PPC_MSG_OBJ) $(PPC_GFX2) $(PPC_USER_LIBS)
+PPC_GUI_CARGO := $(PPC_USER_OUT)/gui-apps
+PPC_GUI_NAMES := filer edit_gui about t5a_display
+.PHONY: ppc-gui-apps
+ppc-gui-apps:
+	cd userland/rust && PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release $(addprefix -p ,$(PPC_GUI_NAMES)) --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_GUI_CARGO))
 
-$(PPC_TERM_DIR)/term.raw: $(PPC_TERM_DIR)/term.elf
-	$(OBJCOPY) -O binary $< $@
-
-$(PPC_TERM_DIR)/term.bin: $(PPC_TERM_DIR)/term.raw $(PPC_TERM_DIR)/term.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
-	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_TERM_DIR)/term.elf --launcher
-
-$(PPC_TERM_DIR)/sh.bin: $(PPC_USER_OUT)/sh.raw $(PPC_USER_OUT)/sh.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py build/apps.mk
-	@mkdir -p $(@D)
-	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/sh.elf $(APP_MK_sh.powermac) --launcher
+define PPC_RUST_APP
+PPC_GUI_BINS += $(PPC_USER_OUT)/$(2)/$(1).bin
+$(PPC_GUI_CARGO)/powerpc-os32-none/release/lib$(1).a: ppc-gui-apps ;
+$(PPC_USER_OUT)/$(2)/$(1).elf: $(PPC_USER_CRT) $(PPC_GUI_CARGO)/powerpc-os32-none/release/lib$(1).a $(PPC_MSG_OBJ) $(PPC_GFX2) $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json) build/ppc-user.mk
+	@mkdir -p $$(@D)
+	$$(PPC_USER_LINK) -o $$@ $$(PPC_USER_CRT) $(PPC_GUI_CARGO)/powerpc-os32-none/release/lib$(1).a $$(PPC_MSG_OBJ) $$(PPC_GFX2) $$(PPC_USER_LIBS)
+$(PPC_USER_OUT)/$(2)/$(1).raw: $(PPC_USER_OUT)/$(2)/$(1).elf
+	$$(OBJCOPY) -O binary $$< $$@
+$(PPC_USER_OUT)/$(2)/$(1).bin: $(PPC_USER_OUT)/$(2)/$(1).raw $(PPC_USER_OUT)/$(2)/$(1).elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py build/app.conf build/apps.mk
+	@$$(call APP_CONF_SH,userland/$(2)/$(1)); \
+	python3 sdk/mkos32x.py $$< $$@ --target $$(SDK_TARGET) --elf $$(@:.bin=.elf) $$$$_decl
+endef
+$(foreach n,$(PPC_GUI_NAMES),$(eval $(call PPC_RUST_APP,$(n),$(if $(filter t5a_display,$(n)),diag,system))))
 
 -include $(PPC_SH_OBJ:.o=.d) $(PPC_SH_RT:.o=.d)
 -include $(PPC_USER_OUT)/paldac.d $(PPC_USER_OUT)/fp_probe.d $(PPC_USER_OUT)/fp_probe_asm.d

@@ -87,7 +87,7 @@ APP_DEP_$(1).powermac = $(APP_DEP_$(1).powermac) $$(MSG_HEADERS) userland/lib/ms
 endef
 $(foreach n,$(APP_MSG_NAMES),$(eval $(call APP_MESSAGES,$(n))))
 
-APP_MK_sh.powermac := --stack 65536 --heap 131072
+APP_MK_sh.powermac := --stack 65536 --heap 131072 --launcher
 
 # $(1) は拡張子なしのパス。PowerMac は宣言だけを使う。
 define APP_CONF_SH
@@ -100,7 +100,7 @@ case "$$_decl" in \
     gfx+cui) _decl="--gfx --cui-only" ;; \
     gfx) _decl="--gfx" ;; \
     cui) _decl="--cui-only" ;; \
-    launcher) _decl="$(if $(filter pc98,$(PLATFORM)),--launcher)" ;; \
+    launcher) _decl="--launcher" ;; \
     *) _decl="" ;; \
 esac
 endef

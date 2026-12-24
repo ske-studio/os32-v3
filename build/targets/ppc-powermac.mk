@@ -453,11 +453,12 @@ $(KB_OUT)/kdebug.bin: $(KB_OUT)/kdebug.elf $(KB_DIAG_METADATA) tools/mkmod.py to
 include build/ppc-user.mk
 include build/mucom.mk
 ifeq ($(IMAGE),powermac)
-ifneq ($(PPC_FD_PROFILE),1)
+ifneq ($(filter 1,$(PPC_FD_PROFILE) $(PPC_C_GUI)),1)
 # What the package plan takes from the tables, plus the files named only by a deploy row.
 HD_APPS := $(foreach n,$(APP_NAMES),$(KB_SH_OUT)/$(notdir $(APP_DIR_$(n)))/$(n).bin)
 HD_APPS += $(patsubst %,$(KB_SH_OUT)/cmds/%.bin,$(UTIL_NAMES)) $(KB_SH_OUT)/cmds/fsck.bin $(KB_SH_OUT)/cmds/fdisk.bin $(KB_SH_OUT)/diag/in2_test.bin
 HD_APPS += $(KB_SH_OUT)/sh.bin $(KB_SH_OUT)/mucom-build/mucom.bin
+HD_APPS += $(KB_SH_OUT)/gshell.bin $(KB_SH_OUT)/libos32gui.shlib $(PPC_GUI_BINS:$(PPC_USER_OUT)/%=$(KB_SH_OUT)/%)
 HD_USER := $(filter-out $(KB_SND_BINS),$(HD_APPS))
 HD_MODULES := $(addsuffix .mod,$(MOD_BUILT) fep) kdebug.bin
 $(HD_PKG_LIST): $(HD_USER) $(addprefix $(HD_DIR)/bound/,$(HD_MODULES))

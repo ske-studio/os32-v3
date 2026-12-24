@@ -1216,6 +1216,11 @@ build-setup が時間切れになった時や、runner イメージの更新で 
 
 ### CPU・機種のビルド選択
 
+PowerMac の製品 CD で Normal 以上を選ぶと、GUI.PKG から gshell・共有ライブラリ・
+フォント・端末・ファイラ・エディタ・About が HDD に入る。HDD 起動後に `os32gui` で切り替える。
+[GUI の受入](design/tools/ppc_gui_accept.md) の `PPC_C_GUI=1` は guiprob 専用で、導入用の荷物を作らない。
+
+
 既定は `ARCH=x86 PLATFORM=pc98`。`build/arch/*.mk` がツールと機械旗、
 `build/select.mk` と所有者別の mk が順序を保ったソース/include 集合を選ぶ。
 製品規則は `build/targets/`、共有コンパイル規則は `build/kernel-objects.mk` にある。

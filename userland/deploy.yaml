@@ -153,12 +153,10 @@ filesystem:
     #     GUI.PKG (タグ gui)。Minimal だけの導入では無く、system.cfg の GUI=1 でも
     #     カーネルが "gshell load failed -> CUI shell" で CUI に落ちる
     - host: "{user}/gshell.bin"
-      machines: [pc98]
       guest: /bin/gshell.bin
       tags: [gui]
     # --- GUI 共有ライブラリ (0x400000 常駐、config.h SYS_SHLIB_GUI、K3 のローダが起動時に読む) ---
     - host: "{user}/libos32gui.shlib"
-      machines: [pc98]
       guest: /sys/lib/libos32gui.shlib
       tags: [gui]
     - host: "{user}/libos32snd.shlib"
@@ -828,22 +826,18 @@ filesystem:
       tags: [test]
     # --- 端末アプリ (K6C-A: con_sink を吸って端末窓に描く) ---
     - host: "{user}/diag/t5a_display.bin"
-      machines: [pc98]
       guest: /usr/bin/
       tags: [gui]
     # --- GUI v1.2 File Manager (C5、Start → File Manager が起動する) ---
     - host: "{user}/system/filer.bin"
-      machines: [pc98]
       guest: /usr/bin/
       tags: [gui]
     # --- GUI v1.4 テキストエディタ (票 TASK_EDIT_GUI)。CUI 版 edit とは別物 ---
     - host: "{user}/system/edit_gui.bin"
-      machines: [pc98]
       guest: /usr/bin/
       tags: [gui]
     # --- GUI v1.4 About OS32 (Start → Programs の about.bin) ---
     - host: "{user}/system/about.bin"
-      machines: [pc98]
       guest: /usr/bin/
       tags: [gui]
     # --- GUI G1 ゲート描画テスト (libos32gui) ---

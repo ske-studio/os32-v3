@@ -197,7 +197,7 @@ POLICY_DEV §10「x86 に揃える」(ユーザー決定 2026-11-20、動作実�
 
 | 項目 | x86 (PC-98) | PowerPC (PowerMac) | 状態 | 揃える段・残す理由 |
 |---|---|---|---|---|
-| シェルの切替 | 共通ループが切替要求を消費し、次の常駐シェルを枠 1 で起動する | 製品 root の常駐シェルは同じループから枠 1・PR=0 で起動。製品に第 2 のシェルが無い | 未揃え (U107) | 共通の部分は検査済み (shell_switch_gate)。gshell が製品に入る段 G1 で CUI → GUI → CUI の往復を受け入れる |
+| シェルの切替 | 共通ループが切替要求を消費し、次の常駐シェルを枠 1 で起動する | Normal 以上の HDD で同じループから gshell を起動する | 揃った | ppc_gui_product で CUI → GUI → CUI を確認する |
 | 部品の読み込み | 装置・loop 用 FAT・SQLite・FEP・字形は module | loop 用 FAT・SQLite・FEP・AWACS・LAN (GEM)・ATAPI・USB (芯・OHCI・鍵盤・マウス・一般の HID パッド) は module。ATAPI は OF の木に CD がある時に読む (起動の媒体によらない)。字形は静的 | 未揃え (U107) | 装置は U104 で装置の名前ごとの部品に、SQLite は U106 で対応済み、字形は段 N7 |
 | root と /host | ディスクと共通 VFS | 製品は HDD の ext2 root。導入の CD の root は RAM の読み取り専用の像、/host は link の SFS CALL | 製品は揃った。導入の媒体の root だけ違う (ユーザー決定) | PC-98 の FD も RAM の像に寄せるかは台帳 PC98-FD-RAMROOT で決める |
 | HDD の区画と起動の区画 | PC-98 の区画表と IPL・ローダ (`platform/pc98/`) | APM の区画表と、Open Firmware が読む起動用の小さな HFS の区画 (ローダとカーネル) | 残す (物理)。**最終の形はユーザー決定 (2026-11-21「最終的にはそうなって」、B05 の案 A)**。途中の段 (TFTP のカーネル + HDD の ext2 の root など) を経てよい | Open Firmware は ext2 を読めず HFS/HFS+・ISO9660・TFTP だけを読む。ext2 の root と hdprep・install の流れは共通 (PPC_ROOT_MOUNT_ALIGN_X86_DESIGN)。G4 の HDD への書き込みと NVRAM の boot-device の書き換えは、その時に中身を確かめて別に承認 ([D2]) |
@@ -206,7 +206,7 @@ POLICY_DEV §10「x86 に揃える」(ユーザー決定 2026-11-20、動作実�
 | ATA Data のバイト順 (D8) | LE の 16 bit ポート | BE の窓。IDENTIFY の語はバイト交換し、セクタは媒体の並びを保つ | 残す (物理) | CPU のバイト順が違う。語の値とセクタのバイト列を別の窓口で渡す |
 | BIOS 由来のディスク幾何 (D9) | BIOS の幾何を区画表の位置の決定に使う | BIOS 由来の幾何が無く、`hdd_geom_info` は不在 | 残す (物理) | ファームウェアが違う。PowerMac の ATA はこの幾何による区画探索を行わない |
 | 旧 FM・SSG の 6 欄 | PC-98 の OPN で FM・SSG を操作する | PowerMac では不在 | 残す (物理) | [AV0・v90 の決定](sound/AV0_V90_ADDENDUM.md) は旧 6 欄を ABI に維持する。PowerMac でその機能を提供しないことは本節の機種別方針。両機種共通の FM・SSG 合成は新しい音声 API で提供する予定。 |
-| GUI の端末からの format の受入 | GUI の端末で `format 0` を打ち、書込み許可なしの表示と媒体不変を照合 (HDD 起動の受入) | GUI の端末は受入専用の像にだけ在り、製品には無い。検査 ext2_format_shell の gui の case は対象外 | 未揃え (U107) | 製品に GUI のアプリが入る段 G2 で case を戻す |
+| GUI の端末からの format の受入 | GUI の端末で `format 0` を打ち、書込み許可なしの表示と媒体不変を照合 (HDD 起動の受入) | Normal の HDD から端末で別の試験用 HDD に format を要求し、拒否と媒体不変を照合する | 揃った | ppc_gui_product が ext2_format_shell の gui の手順を使う |
 | KAPI の不在 | 全部ある | 不在 (`sdk/kapi_target_ppc.py`) は V86・NP21/W の口・BIOS 幾何・旧 FM と SSG・ブザー | ブザーだけ未揃え、ほかは残す (物理、旧 FM・SSG は上の行) | ブザーは音の出口 (PPC_SOUND_DESIGN) の後に提供する |
 | 行の編集のキー | ESC で行を消す | Ctrl+C・Ctrl+U | 残す (ユーザー決定 2026-11-15「操作は各 arch の標準 OS」) | POLICY_DEV §10 |
 | 既定の起動先 (NVRAM) | BIOS の設定のまま | 導入の後も OF の既定の起動先を書き換えない | 残す (ユーザー決定 U49)。HDD の起動が安定した後にユーザーへ確かめる | G4 の HDD 起動の受入の後 |

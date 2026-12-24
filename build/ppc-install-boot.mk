@@ -65,8 +65,10 @@ $(HD_PKG_LIST): $(HD_DATA) build/out/licenses/powermac-bsd.lz4 build/out/license
   build/packages.yaml build/core.yaml userland/deploy.yaml tools/deploy_manifests.py $(GUI_FONT_FILES) $(GUI_FONT_G16) build/ppc-install-boot.mk
 	python3 -B tools/mkpkg.py --plan build/packages.yaml --machine powermac --dir user=$(KB_SH_OUT) --dir out=$(KB_OUT) --dir bound=$(HD_DIR)/bound --output $(HD_DIR)
 	python3 -B tools/ppc/install_packages.py $(wordlist 1,4,$(HD_MEDIA_FILES)) $(KB_ELF)
+ifneq ($(PPC_C_GUI),1)
 $(BOOT_ISO): $(HD_PKG_LIST) $(HD_MEDIA_FILES)
 HD_MEDIA_ARGS = $(HD_MEDIA_FILES) $$(sed 's|^|$(HD_DIR)/|' $(HD_PKG_LIST))
+endif
 -include $(HD_OBJECTS:.o=.d) $(HD_LOADER:.o=.d) $(HD_DIR)/kernel.ld.d
 
 # Publish the unpatched HFS template under its distribution name.
