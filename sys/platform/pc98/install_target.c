@@ -200,7 +200,7 @@ static int stage2_hdd_layout(KernelAPI *api, u32 total)
         start != base)
         return -1;
 
-    return stage2_other_layout(root, heads, spt, total);
+    return stage2_other_layout(root, heads, spt, 0);
 }
 
 static int stage2_target(KernelAPI *api, IdeInfo *info, int hdd)

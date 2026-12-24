@@ -5285,7 +5285,7 @@ sources = ["userland/lib/msg", "tests/support/messages.py", "assets/i18n", "tool
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "HDD 起動は照会での個体・旧新 CRC32 の表示、末尾ゼロ埋めした像の CRC32・現物 CRC32・ATA シリアル・総セクタ数の承認、マウント開始 LBA 18 以上と同じ幾何での全使用区画の非重複、像 1〜8192 B でのキーなし書込みを検証する。救済 FD と HDD で install の更新・復元は LBA 2〜17 だけを書き、外部の退避物と識別記録を再読する。未知の引数・IPL 識別失敗・BIOS 幾何不明や不一致・区画重複・退避失敗なら書かない。各セクタの照合後に ide_flush を一度呼び、IDENTIFY またはフラッシュの失敗で停止し、成功と未対応は全域一致で完了する。途中失敗からも元の全バイトに戻る"
+expect = "HDD 起動は照会での個体・旧新 CRC32 の表示、末尾ゼロ埋めした像の CRC32・現物 CRC32・ATA シリアル・総セクタ数の承認、マウント開始 LBA 18 以上と同じ幾何での全使用区画とローダ域の非重複 (後続区画の総数超過を許す)、像 1〜8192 B でのキーなし書込みを検証する。救済 FD と HDD で install の更新・復元は LBA 2〜17 だけを書き、外部の退避物と識別記録を再読する。未知の引数・IPL 識別失敗・BIOS 幾何不明や不一致・区画重複・退避失敗なら書かない。各セクタの照合後に ide_flush を一度呼び、IDENTIFY またはフラッシュの失敗で停止し、成功と未対応は全域一致で完了する。途中失敗からも元の全バイトに戻る"
 limits = "qemu-i386 で IDE・VFS・キー入力は模擬。実媒体での起動と転送は NP21/W と Ra266 で受入"
 gates = ["push", "main"]
 mutations = [
@@ -5301,7 +5301,7 @@ mutations = [
     { id = "stage2_root_overlap", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "base < end", new = "base < 17", fail = "stage2 write hdd-overlap" },
     { id = "stage2_stale", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "start != base", new = "0", fail = "stage2 write hdd-stale" },
     { id = "stage2_other", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "start < end && start + len > INST_LOADER_LBA", new = "start < end - 1 && start + len > INST_LOADER_LBA", fail = "stage2 write hdd-other" },
-    { id = "stage2_other_range", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "pc98pt_entry_range(&entry, heads, spt, total,", new = "pc98pt_entry_range(&entry, heads, spt, 0,", fail = "stage2 write hdd-past-end" },
+    { id = "stage2_other_range", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (start < end && start + len > INST_LOADER_LBA)", new = "if (0)", fail = "stage2 write hdd-other" },
     { id = "stage2_ata", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "spt = cached.sectors;", new = "spt = hg.bios_spt;", fail = "stage2 write hdd-invalid" },
     { id = "stage2_image", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (stage2_read_file(api, image, data, INST_LOADER_MAX, STAGE2_HDD_IMAGE))", new = "if (stage2_read_file(api, image, data, INST_LOADER_MAX, STAGE2_HDD_IMAGE) && 0)", fail = "stage2 write hdd-size-8193" },
     { id = "stage2_open_size", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "kind == STAGE2_HDD_IMAGE &&", new = "0 &&", fail = "stage2 write hdd-grew" },
@@ -6192,10 +6192,12 @@ sources = ["userland/cmds/fdisk", "lib/pdisk", "sys/platform/powermac/fdisk_back
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "偽の KAPI で編集し tools/pc98pt.py・tools/apm_dump.py で境界と番号を照合する。既存区画・表外を保ち、使用中と確認中止は書かない"
+expect = "偽の KAPI で編集し tools/pc98pt.py・tools/apm_dump.py で境界と番号を照合する。PC-98 は BIOS 内の CHS と名前の終了値・制限時の扱いを確認する。既存区画・表外を保ち、使用中と確認中止は書かない"
 limits = "ファイル上の PC-98 表と APM。実機の BIOS と端末入力は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "fdisk_visible_end", config = "pc98", when = "after_build", replace = "sys/fs/pc98pt.c", old = "len > bios - start ? bios - start : len", new = "len", fail = "FAIL visible end" },
+    { id = "fdisk_hidden_gap", config = "pc98", when = "after_build", replace = "sys/fs/pc98pt_edit.c", old = "if (first >= t->bios)", new = "if (0)", fail = "FAIL hidden gap" },
     { id = "fdisk_drop_raw", config = "powermac", when = "after_build", replace = "userland/cmds/fdisk/pdisk_media.c", old = "memcpy(buf, raw[i], 512);", new = "(void)0;", fail = "FAIL preserved APM bytes" },
     { id = "fdisk_skip_mount", config = "pc98", when = "after_build", replace = "userland/cmds/fdisk/fdisk.c", old = "if (commit_check()) return 1;", new = "if (0) return 1;", fail = "FAIL mounted partition" },
     { id = "fdisk_skip_yes", config = "pc98", when = "after_build", replace = "userland/cmds/fdisk/fdisk.c", old = 'if (!answer() || strcmp(line, "yes"))', new = "if (!answer())", fail = "FAIL confirmation" },

@@ -53,7 +53,7 @@
 | `sys/dev/ata/ide.h` | F8h・F9h・27h・37h、ABRT、語 82 の番号と bit、`IdeGeom.w82`、宣言 | +12 |
 | `sys/dev/ata/ide_device.c` | 上の 1 文と `hpa_boot_done` | +7 |
 | `sys/platform/pc98/platform_ide_bus.h`・`sys/platform/powermac/platform_ide_bus.h`、検査の偽バス 2 つ | `#define PLATFORM_IDE_HPA_LIFT 1` / `0` | +4 |
-| `sys/platform/pc98/fdisk_backend.c` platform_fdisk_add の `if (fat) {` の中、32 MiB の下限の隣 | `if (fat && start + length > t->bios) return -1;` (§4 (f)) | +1 |
+| `sys/platform/pc98/fdisk_backend.c` platform_fdisk_add | 起動用と FAT の終端を split までに制限する (§4 (f)) | 後続の設計に統合 |
 | `docs/manpages/ide.1`・`fdisk.1`、`docs/05_drivers.md`、RA266.md | 1 行ずつと、§5 の手順 | +14 |
 | 検査 `tests/support/fixtures/ata_hpa/` (新) と登録 | §7 | +230 |
 | `userland/diag/hw/hpa_read.hwb`・`hpa_try.hwb` (検査用の像だけ) | 実機の回 1・2 | +70 |
@@ -64,9 +64,9 @@
 
 - **(a) 縮めない**: 手順 3 で足りる。制限の無い 137 GB 超の HDD は語 60-61 = 268,435,455、F8h = 268,435,454 → T + 1 = 今の総数 → 命令を出さない。137 GB 以下で制限の無い HDD も R + 1 = 総数。EXT で 128 GiB より上に制限を置いた HDD も 60-61 は 268,435,455 で同じ。**F9h は LBA48 の HDD の語 100-103 を 60-61 と同じ値に書き換える** [確: §8.47.1.8]。だから制限の無い 300 GB に F9h を出すと 100-103 が 586 M → 268 M に縮む — 手順 3 がこの 1 通りを止める。Ra266 (100-103 = 16,514,063) は F9h でも 37h でも 268,435,455 に増える。
 - **(b)** 切り替えは手順 5 の条件だけ。**(c)** Device Control は書かない (同じ線のもう 1 台にも届くため)。
-- **(d) install_target.c**: コードは変えない。更新の本人確認 (`stage2_sectors`、platform_install_stage2) は、同じ起動の preview が出す `sectors=` を写して打つので 268,435,455 どうしで合う。`stage2_hdd_layout` は表の全項目を総数で確かめる → 外した総数なら後ろの区画も通る [確]。**前に採った控え (stage2.id、16,514,063 で記録) は新しい核では復元を断る** (`stage2_backup` が総数ごと比べる) → 新しい核に替えた後の最初の更新で控えを採り直す (更新のたびに採る今の流れのまま。古い stage2.bin・stage2.id はホストの側で退ける)。古い控えを戻す時は、外さない版の起動 FD から。install の画面の大きさは 131071 MB と出る。
+- **(d) install_target.c**: 更新の本人確認 (`stage2_sectors`、platform_install_stage2) は、同じ起動の preview が出す `sectors=` を写して打つので 268,435,455 どうしで合う。`stage2_hdd_layout` は最初の OS32 だけを総数と照合する。後続の区画は制限が戻ってもローダ域と重ならなければ更新を妨げない。**前に採った控え (stage2.id、16,514,063 で記録) は新しい核では復元を断る** (`stage2_backup` が総数ごと比べる) → 新しい核に替えた後の最初の更新で控えを採り直す (更新のたびに採る今の流れのまま。古い stage2.bin・stage2.id はホストの側で退ける)。古い控えを戻す時は、外さない版の起動 FD から。install の画面の大きさは 131071 MB と出る。
 - **(e) pc98pt_disk_kind**: 今使えている HDD の判定は変わらない。`IPL1` が在る (OS32 の IPL は持つ [確: boot/boot_hdd.asm の boot_main 直前])・55AA が無い HDD は総数を見ずに PC-98 と決まる。変わるのは「IBM PC の表の項目が、制限より後ろまで伸びている HDD」だけで、今は PC-98 扱い (fdisk は読み取りだけ、FAT は付かない) → IBM PC と正しく判定される。
-- **(f) 上限**: 起動用は `pc98_partition_limit(g, 1)` = BIOS の C×H×S で頭打ち (hdprep・installer・fdisk の `t->bios`) [確]、変えない。BIOS の幾何は核の前にローダが採るので外しても同じ。FAT は今は「総数 ≒ BIOS の範囲」で偶然守られているだけで、外した後は `n` で大きさを打つと越えられる → §3 の 1 行で BIOS の範囲までに。起動用でない OS32 の区画は min(総数, 65,536×H×S) = Ra266 で 66,060,288 まで (今の式のまま)。
+- **(f) 上限**: hdprep と installer の起動用は BIOS の範囲まで。fdisk の起動用と FAT は split まで。追加の OS32 は [後ろの区画の設計](PC98_LARGE_PART_DESIGN.md) に従い、Ra266 で排他端 268,435,440 まで。
 
 ## 5 利用者から見える物と手順
 
@@ -79,7 +79,7 @@
 - `ide 0` には行を足さない (総数と起動の記録で分かる。利用者から見える文は両機種で同じ)。外せなかった起動では、後ろの区画は使えず `d` も断られる (man に 1 行)。
 - lsblk・fdisk・df は総数が増えるだけで文は変えない (fdisk は確定設計 §4 の例 `BIOS sees …; the table reaches …`・`(free, beyond BIOS)` のまま)。HPA の無い HDD は何も出ない。
 - 外せない時: 総数は前のまま、根は BIOS の範囲の中なので今までどおり起動する。
-- **クリーンインストールの順** (fdisk 段 4 = I1 が入るまで): FD 起動 → `hdprep 0 64` → install → HDD から起動 → fdisk で FAT (BIOS の範囲の中) と後ろの OS32 (66,060,288 まで) → format → `mount --usr`。先に 3 区画を作ると installer が全消去の確認へ進む [確: sol の指摘、inst_classify]。
+- **クリーンインストールの順**: FD 起動 → fdisk で起動用・FAT・後ろの OS32 を作成 → 表を残して導入 → HDD から起動 → 後ろを 4 KiB で format → `mount --usr`。
 
 ## 6 reboot の前に戻す hook — 今回は入れない。実機の回 2 で決める
 

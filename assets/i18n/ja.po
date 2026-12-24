@@ -4072,7 +4072,15 @@ msgstr "(空き)"
 
 msgctxt "app:fdisk"
 msgid "beyond"
-msgstr "(空き、BIOS 範囲外)"
+msgstr "(空き、追加の OS32 用)"
+
+msgctxt "app:fdisk"
+msgid "hidden_free"
+msgstr "BIOS 範囲外の空きは、範囲内から始まる区画でだけ使えます。"
+
+msgctxt "app:fdisk"
+msgid "range_limit"
+msgstr "fdisk: 起動用と FAT は後ろの OS32 用の空きに入れません。"
 
 msgctxt "app:fdisk"
 msgid "new"

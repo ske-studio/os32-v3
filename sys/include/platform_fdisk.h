@@ -17,13 +17,14 @@ typedef struct {
 typedef struct {
     int unit, count, boot, readonly;
     const char *format;
-    unsigned total, limit, bios, heads, spt, alignment, sectors_per_mib;
+    unsigned total, limit, bios, split, heads, spt, alignment, sectors_per_mib;
     FdiskPart *parts;
     FdiskRun *runs;
-    int nruns, numbered, used, blank;
+    int nruns, hidden_free, numbered, used, blank;
 } FdiskTable;
 
 int platform_fdisk_open(KernelAPI *api, int requested, FdiskTable *table);
+#define FDISK_ERR_LIMIT (-2)
 int platform_fdisk_add(FdiskTable *table, unsigned start, unsigned length, int fat);
 void platform_fdisk_delete(FdiskTable *table, int index);
 int platform_fdisk_write(KernelAPI *api, FdiskTable *table);

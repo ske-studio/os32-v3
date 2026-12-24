@@ -113,6 +113,22 @@ int pc98pt_chs_to_lba(unsigned long cyl, unsigned long head, unsigned long sect,
     return PC98PT_OK;
 }
 
+/* The name stores an absolute cylinder, independent of the current HPA. */
+static unsigned long end_cylinder(const PC98PartEntry *e)
+{
+    unsigned long value = 0;
+    if (e->sys_id != PC98PT_SID_OS32 || e->name[15] != ' ') return e->end_cyl;
+    for (int i = 0; i < 9; i++)
+        if (e->name[i] != "OS32 END "[i]) return e->end_cyl;
+    for (int i = 9; i < 15; i++) {
+        char c = e->name[i];
+        if (c >= '0' && c <= '9') value = value * 16 + c - '0';
+        else if (c >= 'A' && c <= 'F') value = value * 16 + c - 'A' + 10;
+        else return e->end_cyl;
+    }
+    return value > e->end_cyl ? value : e->end_cyl;
+}
+
 int pc98pt_entry_range(const PC98PartEntry *e,
                        unsigned long heads, unsigned long spt,
                        unsigned long disk_total,
@@ -131,7 +147,10 @@ int pc98pt_entry_range(const PC98PartEntry *e,
     /* 終わり (排他) = 終了シリンダの次のシリンダの先頭。
      * (65535 + 1) × 255 × 255 = 4,261,478,400 < 2^32 */
     cylsz = heads * spt;
-    end_excl = ((unsigned long)e->end_cyl + 1UL) * cylsz;
+    unsigned long last = end_cylinder(e);
+    if (last > e->end_cyl && last + 1 > 0x10000000UL / cylsz)
+        return PC98PT_ERR_RANGE;
+    end_excl = (last + 1) * cylsz;
 
     if (end_excl <= start) return PC98PT_ERR_RANGE;
     if (disk_total != 0 && end_excl > disk_total) return PC98PT_ERR_RANGE;
@@ -232,6 +251,33 @@ int pc98pt_make(PC98PartEntry *e, unsigned long start, unsigned long len,
         e->name[i] = nm[i];
     }
     for (; i < PC98PT_NAME_LEN; i++) e->name[i] = ' ';
+    return PC98PT_OK;
+}
+
+unsigned long pc98pt_os32_limit(unsigned long total, unsigned long cyl)
+{
+    if (total > 0x10000000UL) total = 0x10000000UL;
+    return total - total % cyl;
+}
+
+int pc98pt_make_ext(PC98PartEntry *e, unsigned long start, unsigned long len,
+                    unsigned long heads, unsigned long spt,
+                    unsigned long bios, unsigned long limit)
+{
+    if (!geom_ok(heads, spt)) return PC98PT_ERR_GEOM;
+    unsigned long cyl = heads * spt;
+    if (limit > 0x10000000UL) limit = 0x10000000UL;
+    if (start >= bios || start > limit || !len || len > limit - start)
+        return PC98PT_ERR_RANGE;
+    if (len % cyl) return PC98PT_ERR_ALIGN;
+    unsigned long last = (start + len) / cyl - 1;
+    if (last > 0xffffffUL) return PC98PT_ERR_CYL;
+    unsigned long visible = len > bios - start ? bios - start : len;
+    int rc = pc98pt_make(e, start, visible, heads, spt, 0x62, PC98PT_SID_OS32,
+                         visible < len ? "OS32 END " : PC98PT_NAME_OS32);
+    if (rc || visible == len) return rc;
+    for (int i = 14; i >= 9; i--, last >>= 4)
+        e->name[i] = "0123456789ABCDEF"[last & 15];
     return PC98PT_OK;
 }
 

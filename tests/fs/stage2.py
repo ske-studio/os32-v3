@@ -218,11 +218,14 @@ def exercise(folder, exe):
         struct.pack_into("<H", table, entry+14, last)
         return table
 
-    for fault, source in (("other", other(image)), ("bad-head", other(image, head=8)),
-                          ("past-end", other(image, sector=1, last=30))):
+    for fault, source in (("other", other(image)), ("bad-head", other(image, head=8))):
         disk.write_bytes(source)
         write(fault, source)
         no_backup()
+    reset()
+    disk.write_bytes(other(image, sector=1, last=30))
+    write("past-end", other(updated, sector=1, last=30), 0)
+    restore("past-end", other(image, sector=1, last=30), 0)
     for fault, sector in (("safe", 1), ("invalid", 0), ("unqueried", 0)):
         reset()
         disk.write_bytes(other(image, sector))

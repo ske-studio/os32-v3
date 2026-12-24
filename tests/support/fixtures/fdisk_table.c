@@ -40,17 +40,22 @@ int os32_msg_printf(unsigned long id, const char *en, ...)
 
 static int is_terminal(int fd) { return 0; }
 static int present(int unit) { return unit == 0; }
+static unsigned capacity(void)
+{
+    return getenv("LARGE") ? 268435455 : 1008 * 1024;
+}
+
 static int info(int unit, void *out)
 {
-    *(IdeInfo *)out = (IdeInfo){.total_sectors = 1008 * 1024, .phys_sector_size = getenv("SASI") ? 256 : 512,
+    *(IdeInfo *)out = (IdeInfo){.total_sectors = capacity(), .phys_sector_size = getenv("SASI") ? 256 : 512,
                                .heads = 16, .sectors = 63};
     return 0;
 }
 
 static int geometry(int unit, HddGeom *g)
 {
-    *g = (HddGeom){.ata_present = 1, .ata_total = 1008 * 1024, .addr_mode = 1,
-        .bios_valid = 1, .bios_queried = 1, .bios_cyl = 512, .bios_seclen = 512,
+    *g = (HddGeom){.ata_present = 1, .ata_total = capacity(), .addr_mode = 1,
+        .bios_valid = 1, .bios_queried = 1, .bios_cyl = getenv("FULL_BIOS") ? 1024 : 512, .bios_seclen = 512,
         .bios_heads = 16, .bios_spt = 63};
     return 0;
 }

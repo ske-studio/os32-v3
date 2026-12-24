@@ -139,8 +139,9 @@ static void cmd_print(void)
     for (int i = 0; i < disk.nruns; i++) {
         FdiskRun r = disk.runs[i];
         printf("  - %10u %10u %6u  %s\n", r.start, r.length, r.length / MIB,
-               r.start >= disk.bios ? os32_msg(M_BEYOND) : os32_msg(M_FREE));
+               r.start >= disk.split ? os32_msg(M_BEYOND) : os32_msg(M_FREE));
     }
+    if (disk.hidden_free && !disk.readonly) puts(os32_msg(M_HIDDEN_FREE));
 }
 
 static int cmd_new(void)
@@ -304,7 +305,8 @@ int main(int argc, char **argv, KernelAPI *api)
         } else if (!strcmp(line, "p")) cmd_print();
         else if (!strcmp(line, "n") || !strcmp(line, "d")) {
             int result = line[0] == 'n' ? cmd_new() : cmd_delete();
-            if (result < 0) puts(os32_msg(M_INVALID));
+            if (result == FDISK_ERR_LIMIT) puts(os32_msg(M_RANGE_LIMIT));
+            else if (result < 0) puts(os32_msg(M_INVALID));
             else cmd_print();
         } else puts(os32_msg(M_HELP));
     }

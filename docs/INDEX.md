@@ -70,6 +70,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 登録検査の一覧と実行方法 | [TESTS.md](TESTS.md)、[検査の登録](../tests/registry.toml) | [08_build.md](08_build.md) はビルド手順 |
 | 移植性 (CPU / 機種の 2 軸、ARM 計測、順序 1〜4 の経過) | [tasks/portability/ARM_GAUGE.md](tasks/portability/ARM_GAUGE.md) (計測と経過)、[../arch/README.md](../arch/README.md) (足し方) | 他アーキテクチャの調査は**別リポジトリ `pw-sh4-research`** (正典はそちら。本リポジトリでは更新しない)。kstring の速度実測 **完了 2026-09-17** — x86 は asm 維持、C 版は他 32 ビットアーキ向け。数字は ARM_GAUGE §9、語長の前提は §10 |
 | PC-98 の HDD の容量制限 | [起動時の揮発解除](decisions/fs/IDE_HPA_DESIGN.md) |
+| PC-98 の後ろの OS32 区画 | [LBA28 と他 OS から見える範囲](decisions/fs/PC98_LARGE_PART_DESIGN.md) |
 | ext2 の mount 条件と更新時の制限 | [媒体の判定](decisions/fs/EXT2_FEATURES_DESIGN.md) |
 | ext2 formatter の媒体解決と二入口の互換性 | [媒体解決の設計](decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md) |
 | hdprep の対象ドライブの指定 (両機種で `hdprep [DRIVE] [MB]`、拡張 HDD の口) | [HDPREP-DRIVE の設計](decisions/fs/HDPREP_DRIVE_DESIGN.md) |

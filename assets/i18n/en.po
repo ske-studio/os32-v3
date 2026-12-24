@@ -4257,7 +4257,15 @@ msgstr "(free)"
 
 msgctxt "app:fdisk"
 msgid "beyond"
-msgstr "(free, beyond BIOS)"
+msgstr "(free, additional OS32 only)"
+
+msgctxt "app:fdisk"
+msgid "hidden_free"
+msgstr "Only partitions starting inside the BIOS range can use space beyond it."
+
+msgctxt "app:fdisk"
+msgid "range_limit"
+msgstr "fdisk: Boot and FAT partitions cannot use space reserved for additional OS32."
 
 msgctxt "app:fdisk"
 msgid "new"

@@ -24,11 +24,16 @@ void pc98pt_type_name(FdiskPart *p, const PC98PartEntry *e)
 
 static void gap(FdiskTable *t, unsigned first, unsigned end)
 {
-    if (first < t->bios && t->bios < end) {
-        t->runs[t->nruns++] = (FdiskRun){first, t->bios - first};
-        first = t->bios;
+    if (first >= end) return;
+    if (first >= t->bios) {
+        t->hidden_free = 1;
+        return;
     }
-    if (first < end) t->runs[t->nruns++] = (FdiskRun){first, end - first};
+    if (first < t->split && t->split < end) {
+        t->runs[t->nruns++] = (FdiskRun){first, t->split - first};
+        first = t->split;
+    }
+    t->runs[t->nruns++] = (FdiskRun){first, end - first};
 }
 
 void pc98pt_free_runs(FdiskTable *t, const unsigned char *sector, unsigned reserve)
@@ -36,6 +41,8 @@ void pc98pt_free_runs(FdiskTable *t, const unsigned char *sector, unsigned reser
     unsigned order[PC98PT_MAX_ENTRIES], n = 0, cyl = t->alignment;
     unsigned next = pc98pt_align(reserve + cyl - 1, cyl);
     t->nruns = 0;
+    t->hidden_free = 0;
+    t->split = t->limit > t->bios && t->bios ? t->bios - cyl : t->limit;
     t->boot = -1;
     for (int i = 0; i < t->count; i++) {
         PC98PartEntry e;

@@ -213,7 +213,7 @@ FIXED_MUTATIONS = {
         "route_slash_powermac install_exact_root mount_grandchild"
     ).split(),
     ("fdisk_table_host", "powermac"): ["fdisk_drop_raw"],
-    ("fdisk_table_host", "pc98"): ["fdisk_skip_mount", "fdisk_skip_yes"],
+    ("fdisk_table_host", "pc98"): ["fdisk_visible_end", "fdisk_hidden_gap", "fdisk_skip_mount", "fdisk_skip_yes"],
     ("exec_heap", "pc98"): ["heap_skip_threshold"],
     ("ext2_bigfile", "pc98"): ["bigfile_leak_root", "bigfile_keep_high"],
     ("ext2_commit", "pc98"): ["commit_stop_early"],

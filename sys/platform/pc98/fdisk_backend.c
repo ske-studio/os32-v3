@@ -91,23 +91,29 @@ int platform_fdisk_add(FdiskTable *t, unsigned start, unsigned length, int fat)
     int i = t->boot + 1;
     while (i < t->count && parts[i].type) i++;
     if (i == t->count || t->readonly) return -1;
-    unsigned mid = t->boot < 0 ? PC98PT_MID_BOOTABLE : 0;
+    unsigned end = fat || t->boot < 0 ? t->split : t->limit;
+    if (start >= t->bios || start > end || length > end - start)
+        return FDISK_ERR_LIMIT;
+    unsigned mid = PC98PT_MID_BOOTABLE;
     unsigned sid = PC98PT_SID_OS32;
     if (fat) {
         if (length < 32 * 2048) return -1;
-        if (start + length > t->bios) return -1;
         mid = length <= 4193280 ? 0xa1 : 0x20;
         sid = length <= 4193280 ? 0xa1 : 0xe1;
-    } else if (t->boot < 0 && start + length > t->bios) return -1;
+    }
     PC98PartEntry e;
-    if (pc98pt_make(&e, start, length, t->heads, t->spt, mid, sid,
-                    fat ? "FAT" : PC98PT_NAME_OS32)) return -1;
+    if (!fat && t->boot >= 0) {
+        if (pc98pt_make_ext(&e, start, length, t->heads, t->spt, t->bios, t->limit))
+            return -1;
+    } else if (pc98pt_make(&e, start, length, t->heads, t->spt, mid, sid,
+                           fat ? "FAT" : PC98PT_NAME_OS32)) return -1;
     /* Recreating an identical range and type is a no-op, even when
      * another edit is committed. Preserve the name, IPL and reserved bytes. */
     PC98PartEntry old;
     unsigned long first, len;
     pc98pt_get(saved, i, &old);
-    if (old.bootable == mid && old.sys_id == sid &&
+    int legacy_mid = !fat && t->boot >= 0 && !old.bootable;
+    if ((old.bootable == e.bootable || legacy_mid) && old.sys_id == sid &&
         !pc98pt_entry_range(&old, t->heads, t->spt, 0, &first, &len) &&
         first == start && len == length)
         e = old;

@@ -146,7 +146,7 @@ static int check(void)
     large.ata_total = 1UL << 28;
     large.addr_mode = HDPREP_AMODE_LBA28;
     HdprepPlan full;
-    if (pc98_partition_limit(&large, 0) != 65536UL * cyl ||
+    if (pc98_partition_limit(&large, 0) != (1UL << 28) / cyl * cyl ||
         hdprep_plan(&large, HDPREP_DEFAULT_MB, &full) ||
         full.end_cyl != (unit < 2 ? 499 : 65535)) return 11;
     probe_lba = plan.start + plan.len - 1;

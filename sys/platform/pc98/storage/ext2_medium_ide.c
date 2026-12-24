@@ -55,7 +55,7 @@ static int platform_part_resolve(int unit, unsigned number, u32 *base, u32 *len,
         return EXT2_ERR_NOPART;
     }
     if (first < EXT2_FMT_MIN_LBA ||
-        first + sectors > hdprep_disk_limit(info.total_sectors, heads, spt))
+        first + sectors > pc98pt_os32_limit(info.total_sectors, heads * spt))
         return EXT2_ERR_INVAL;
     *base = first;
     *len = sectors;
