@@ -210,7 +210,7 @@ class Guest:
 
 
 def guest_args(iso, cpu, directory, devices, interactive=False, allow_reboot=False,
-               machine="mac99", boot_file="PPCKERN.ELF", boot_device=None):
+               machine="mac99", boot_file="PPCKERN.ELF", boot_device=None, memory="128M"):
     serial = directory / "boot-serial.log"
     uart = ["-serial", f"file:{serial}"]
     event = "escc_mem_writeb_data"
@@ -220,7 +220,7 @@ def guest_args(iso, cpu, directory, devices, interactive=False, allow_reboot=Fal
         event = "escc_mem_readb_data"
     media = ["-cdrom", str(iso), "-boot", "d"] if iso is not None else []
     device = boot_device or rf"cd:,\{boot_file}"
-    return ["qemu-system-ppc", "-M", machine, "-cpu", cpu, "-m", "128M",
+    return ["qemu-system-ppc", "-M", machine, "-cpu", cpu, "-m", memory,
             "-accel", "tcg", *media, "-prom-env", f"boot-device={device}", "-g", "800x600x8", "-display", "none",
             *uart, "-serial", f"file:{directory}/serial1.log",
             "-trace", f"enable={event},file={directory}/uart.trace",
@@ -229,11 +229,11 @@ def guest_args(iso, cpu, directory, devices, interactive=False, allow_reboot=Fal
 
 @contextmanager
 def guest(iso, cpu, directory, *, devices, deadline, stderr=None, interactive=False, allow_reboot=False,
-               machine="mac99", boot_file="PPCKERN.ELF", boot_device=None, elf=None):
+               machine="mac99", boot_file="PPCKERN.ELF", boot_device=None, elf=None, memory="128M"):
     directory.mkdir(parents=True, exist_ok=True)
     serial = directory / "boot-serial.log"
     serial.touch()
-    args = guest_args(iso, cpu, directory, devices, interactive, allow_reboot, machine, boot_file, boot_device)
+    args = guest_args(iso, cpu, directory, devices, interactive, allow_reboot, machine, boot_file, boot_device, memory)
     with ExitStack() as stack:
         if interactive:
             ends = []

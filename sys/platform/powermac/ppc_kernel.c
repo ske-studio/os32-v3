@@ -272,6 +272,23 @@ static void shell_layout_report(const struct pm_kboot_info *info)
 {
     u32 root = arch_mmu_current_root();
     u32 resident_end = (u32)&__kernel_resident_end;
+    for (u32 i = 0; i < info->hole_count; i++) {
+        const struct pm_region *h = &info->hole[i];
+        for (u32 off = 0; off < h->size; off += PAGE_SIZE)
+            if (paging_is_present(h->start + off)) kboot_stop("mapped_hole");
+    }
+    u32 pfn;
+    if (info->high_end) {
+        if (!pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, 1, MEM_HIGH_RAM_BASE / PAGE_SIZE,
+                                   pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &pfn))
+            kboot_stop("high_alloc");
+        volatile u32 *page = (volatile u32 *)P2V(pfn * PAGE_SIZE);
+        for (u32 i = 0; i < PAGE_SIZE / sizeof(u32); i++) page[i] = pfn ^ i;
+        for (u32 i = 0; i < PAGE_SIZE / sizeof(u32); i++)
+            if (page[i] != (pfn ^ i)) kboot_stop("high_read");
+        if (!pgalloc_free_n_owner(LEDGER_OWNER_BOOT, pfn, 1)) kboot_stop("high_free");
+        kprintf(KBOOT_ATTR, "KBOOT HIGH checked=%u holes=%u\r\n", pfn, info->hole_count);
+    }
     report_regions("reg", &info->ram);
     report_regions("available", &info->available);
     kprintf(KBOOT_ATTR, "KBOOT OF-IMAGE end=%u reserved=%u reg=%u available=%u\r\n",
@@ -351,7 +368,7 @@ void platform_boot_machine(void)
      * zero page stands in until exec/ provides the real one (milestone 3). */
 #if KBOOT_SH
     /* S-B: the shared USER page is exec's KAPI trampoline, as on x86. */
-    sys_mem_kb = KBOOT_MEM_KB;
+    sys_mem_kb = memory_boot_high_end() ? memory_boot_high_end() * (PAGE_SIZE / 1024) : KBOOT_MEM_KB;
     exec_kapi_init();
     int shared_user = ring3_trampoline_init() == 0 &&
                       paging_boot_user_shared(exec_tramp_page_addr(), 2) == 0;
@@ -365,7 +382,7 @@ void platform_boot_machine(void)
      * fixed layout intact. Allocation failure retains the stream-only path. */
     u32 heap_pfn;
     if (pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, PM_CONSOLE_HEAP_BYTES / PAGE_SIZE,
-            MEM_POOL_BASE / PAGE_SIZE, pgalloc_arena_end(), LEDGER_TOP_DOWN, &heap_pfn))
+            MEM_POOL_BASE / PAGE_SIZE, pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &heap_pfn))
         kmalloc_init(P2V(heap_pfn * PAGE_SIZE), PM_CONSOLE_HEAP_BYTES);
     else
 #endif

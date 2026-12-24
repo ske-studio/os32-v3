@@ -114,6 +114,8 @@ FIXED_MUTATIONS = {
         "oversized_2048 cd_as_ud usb_cached_open oversized_read cached_stale"
     ).split(),
     ("usbstor_bbb_host", "pc98"): ["ignore_csw_tag", "skip_data_clear"],
+    ("ppc_ram_sizes", "powermac"): ["wrong_low_map", "fixed_physical"],
+    ("high_ram", "host"): ["omit_exclude", "omit_trim", "omit_hpt", "zero_probe"],
     ("hsync_boot", "pc98"): ["omit_machine_gate", "omit_boot_precheck"],
     ("ppc_sndl_product", "powermac"): (
         "hdd_cmd_missing snd_pkg_lib snd_pkg_diag snd_dep_lib snd_dep_diag"
@@ -322,6 +324,8 @@ def verify_fixed_plans(rows, inventory):
     gdt = "sys/arch/x86/kernel/gdt.c"
     iso = "tools/ci/compare_install_iso.py"
     cases = [
+        ("tests/system/ppc_ram_sizes.py", set(), "none", ["powermac"], False, False),
+        ("tests/system/high_ram.py", {("high_ram", "host")}, "none", [], False, False),
         ("tests/system/hsync_boot.py", {("hsync_boot", "pc98")}, "none", [], False, False),
         ("tests/system/ppc_sndl_product.py", {("ppc_sndl_product", "powermac")}, "none", [], False, False),
         ("tests/tools/package_machines.py", {("package_machines", "local")}, "none", [], False, False),

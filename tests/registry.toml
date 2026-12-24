@@ -131,6 +131,28 @@ gates = ["push", "main"]
 mutations = [{ id = "boot_wrong_config", config = "core", when = "after_build", replace = "7450/boot-serial.log", old = "KBOOT READY stage=pre-user", new = "KBOOT HALTED", fail = "boot did not reach KBOOT READY" }, { id = "missing_7455", config = "core", when = "after_build", remove = "7455/boot-serial.log", fail = "missing 7455 boot serial" }]
 
 [[check]]
+id = "ppc_ram_sizes"
+ppc_seconds = { powermac = 240 }
+spec = { path = "docs/decisions/ppc/PPC_HIGH_RAM_DESIGN.md", section = "7. 受入 (期待の出所 = この設計の節。変異は段ごと 2 本まで)" }
+subsystem = "system"
+level = "L4"
+sources = ["make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/support/ppc_hdd_install.py",
+    "sys/platform/powermac/platform_mem_stat.h", "sys/kapi/kapi_sysinfo.c",
+    "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/memory.c", "sys/platform/powermac/kboot_reserve.c",
+    "sys/platform/powermac/pci_boot_memory.inc", "sys/kern/mm/memory_boot.c", "userland/shell/cmd_sys.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
+needs = []
+expect = "7400・7450 各4容量で高位頁を読み書きし、OF と mem の上端・登録量が一致"
+limits = "mac99、64〜1536 MiB。表が低位に収まる容量のみ"
+gates = ["push", "main"]
+mutations = [
+    { id = "wrong_low_map", config = "powermac", when = "after_build", replace = "sys/platform/powermac/platform_mem_stat.h", old = "snap->kdebug_state = kdebug.state;", new = "snap->flags |= MEMSTAT_LEGACY_LOW; snap->kdebug_state = kdebug.state;", fail = "mem missing usable (firmware and page-table areas excluded)" },
+    { id = "fixed_physical", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "sys_mem_kb = memory_boot_high_end() ?", new = "sys_mem_kb = 0 ?", fail = "Physical expected" },
+]
+
+[[check]]
 id = "ppc_boot_74xx"
 class = "boot"
 ppc_seconds = { core = 10, powermac = 49 }
@@ -4544,6 +4566,30 @@ limits = "mac99 の使い捨て IDE 像。物理 unit 1 の対象外 unit の mo
 gates = ["push", "main"]
 mutations = [
   { id = "ppc_fmt_skip_loop", config = "powermac", when = "after_build", replace = "sys/platform/powermac/loop_boot.c", old = "    ext2_medium_register(EXT2_MEDIUM_LOOP, &ext2_medium_loop_ops);", new = "    (void)0;", fail = "format lo0: missing Format complete." },
+]
+
+[[check]]
+id = "high_ram"
+ppc_seconds = { host = 2 }
+spec = { path = "docs/decisions/ppc/PPC_HIGH_RAM_DESIGN.md", section = "7. 受入 (期待の出所 = この設計の節。変異は段ごと 2 本まで)" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/kern/mm/memory_boot.c", "sys/kern/mm/memory_boot.h", "sys/kern/mm/physmem.c",
+    "sys/platform/powermac/kboot_reserve.c", "sys/platform/powermac/kboot_info.h", "tests/support/fixtures/ppc_high.c",
+    "sys/platform/powermac/memory.c", "sys/platform/powermac/platform_memory_desc.h",
+    "sys/include/platform_memory.h", "tests/support/fixtures/high_ram.c", "tests/support/fixtures/fail.h",
+    "tests/support/gfx2_host.py", "tests/support/media.py"]
+environment = "linux-ppc-cross"
+arch = { ppc = ["host"] }
+needs = []
+expect = "高位の穴の除外、表の上端の切り下げと頁の勘定"
+limits = "ホスト上の合成区間。実機の写像は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "omit_exclude", config = "host", when = "after_build", replace = "sys/kern/mm/memory_boot.c", old = "if (!physmem_exclude(&boot_memory, h.first", new = "if (0 && !physmem_exclude(&boot_memory, h.first", fail = "FAIL exclude" },
+    { id = "omit_trim", config = "host", when = "after_build", replace = "sys/kern/mm/memory_boot.c", old = "if (end <= h.end) end = h.first;", new = "(void)h;", fail = "FAIL trim" },
+    { id = "omit_hpt", config = "host", when = "after_build", replace = "sys/platform/powermac/kboot_reserve.c", old = "a > hpt + PM_HPT_BYTES ? a : hpt + PM_HPT_BYTES", new = "a", fail = "FAIL hpt_coverage" },
+    { id = "zero_probe", config = "host", when = "after_build", replace = "sys/platform/powermac/memory.c", old = "return ppc_boot_info()->high_end / MEM_PAGE_SIZE;", new = "return 0;", fail = "FAIL probe" },
 ]
 
 [[check]]

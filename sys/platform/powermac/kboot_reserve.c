@@ -2,7 +2,7 @@
  * OF-time allocations require claim. This path writes neither vectors nor HPT
  * until detach, and never reclaims the loader's PT_LOAD (including BSS/stack).
  * Separate RAM/available: OpenBSD macppc/macppc/ofw_machdep.c:136-153.
- * Unlike BSD's general memory adapter, admit only the design's fixed window. */
+ * High RAM comes only from page-aligned intersections minus the HPT. */
 #include "kboot_info.h"
 #include "platform_kboot_layout.h"
 #define PM_ADMITTED_END 0x01000000U
@@ -36,6 +36,42 @@ static int covered(const struct pm_regions *r, u32 first, u32 end)
     }
     return first>=end;
 }
+/* Record gaps only when the next usable page is known. This coalesces
+ * adjacent exclusions (including the HPT) and drops any trailing gap. */
+static int high_span(struct pm_kboot_info *info, u32 a, u32 b)
+{
+    if (a >= b) return 1;
+    u32 pos = info->high_end ? info->high_end : PM_ADMITTED_END;
+    if (a > pos) {
+        if (info->hole_count == PM_HIGH_HOLES) return 0;
+        info->hole[info->hole_count++] = (struct pm_region){pos, a - pos};
+    }
+    info->high_end = b;
+    return 1;
+}
+
+static void high_plan(struct pm_kboot_info *info, u32 hpt)
+{
+    unsigned i = 0, j = 0;
+    info->high_end = info->hole_count = 0;
+    while (i < info->ram.count && j < info->available.count) {
+        const struct pm_region *r = &info->ram.v[i], *v = &info->available.v[j];
+        u32 re = r->start + r->size, ve = v->start + v->size;
+        u32 a = r->start > v->start ? r->start : v->start;
+        u32 b = re < ve ? re : ve;
+        if (a >= MEM_PHYS_RAM_CEILING) break;
+        if (a < PM_ADMITTED_END) a = PM_ADMITTED_END;
+        if (b > MEM_PHYS_RAM_CEILING) b = MEM_PHYS_RAM_CEILING;
+        a = (a + PM_KERNEL_PAGE_SIZE - 1) & ~(PM_KERNEL_PAGE_SIZE - 1);
+        b &= ~(PM_KERNEL_PAGE_SIZE - 1);
+        if (!high_span(info, a, b < hpt ? b : hpt) ||
+            !high_span(info, a > hpt + PM_HPT_BYTES ? a : hpt + PM_HPT_BYTES, b))
+            break;
+        if (re <= ve) i++;
+        if (ve <= re) j++;
+    }
+}
+
 int pm_kboot_reserve(struct pm_kboot_info *info)
 {
     info->admitted_end=info->image_first=info->image_end=0;
@@ -94,5 +130,6 @@ int pm_kboot_reserve(struct pm_kboot_info *info)
     info->admitted_end=PM_ADMITTED_END;
     info->image_first=first; info->image_end=window;
     info->hpt_pa=hpt; info->hpt_bytes=PM_HPT_BYTES;
+    high_plan(info, hpt);
     return PM_KBOOT_RESERVE_OK;
 }
