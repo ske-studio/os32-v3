@@ -21,7 +21,7 @@
 /* D6: 同期 write 1 回だけが所有する作業領域。bitmap/表/inode と窓の進捗を保持する。
  * 実体は ext2_file_write_batch.inc。D1 の読取枠とは共有しない。 */
 #define EXT2_WRITE_WINDOW_BLOCKS 64u
-#define EXT2_WRITE_TABLE_SLOTS 3u /* 上位 1 枚 + 単間接/下位 2 枚 */
+#define EXT2_WRITE_TABLE_SLOTS 6u /* 上位 1 枚 + 単間接/下位 5 枚 */
 #define EXT2_WRITE_UPPER_SLOT 0u
 #define EXT2_WRITE_LOWER_FIRST 1u
 #define EXT2_WRITE_RECORDS (EXT2_WRITE_WINDOW_BLOCKS + EXT2_WRITE_TABLE_SLOTS)
@@ -51,7 +51,7 @@ typedef struct {
     u8 dirty;
 } Ext2WriteTable;
 
-/* data は先頭 64 件、表は末尾 3 件。parent == 0 は inode.block[index]、
+/* data は先頭 64 件、表は末尾 6 件。parent == 0 は inode.block[index]、
  * それ以外は物理ブロック parent の LE32 項目 index。既存参照は上書きしない。 */
 typedef struct {
     u32 logical;

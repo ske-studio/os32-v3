@@ -132,6 +132,10 @@ stack_top-stack_size - stack_top   可変 stack 全量 RW
 実行中の libc EXACT 伸長・副 arena・大塊と exec_heap の追加領域は `mem_map` を使う。
 固定初期域と extent の回収を分け、終了後の leftover は0。
 resident shell/gshell は sbrk 上限0x4B5000、exec_heap 256KiB (小さい明示値のみ縮小) を維持する。
+常駐の mem_alloc は 256 KiB 未満をこの枠から、256 KiB 以上をカーネル所有の連続ページから出す。
+後者は同時に 1 件だけで、2 件目や確保失敗は NULL。mem_free で全ページを返す。
+HDD 宛てのコピーは元が読み単位を超え、空きが 5 MiB 以上なら 1 MiB を借りる。
+確保できない場合は元のバッファを使う。
 像の上限は `MEM_SHELL_MAX_SIZE` (660KiB) で、像の末尾から sbrk 用に `MEM_SHELL_IMAGE_HEADROOM` (64KiB) を
 必ず残す (`sdk/link/app_sys.ld` の ASSERT と `exec_shell_layout`)。FONTPERF F3b (2026-10-20) で余裕を
 128→64KiB に下げ、像の上限を 596→660KiB に広げた: sbrk の実測 peak は gshell 0 B (Rust の割り当ては

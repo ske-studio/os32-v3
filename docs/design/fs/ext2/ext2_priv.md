@@ -38,21 +38,21 @@ HD は batch の静的領域 `ext2_write_work` を使う。loop は backing フ�
 begin は D1 を全失効し、begin/finish/abort は D6 の全 valid を落とす。
 inode・ディレクトリ・データの scratch は各 Ext2Ctx に置く。loop の端数読取と間接表読取も自分の scratch を使い、backing 側の D1 キャッシュへの転送先と分ける。
 
-保持する型は群番号付きのブロック bitmap 4 枠、inode bitmap 1 枚、間接表 3 枚、
-生 inode 表 1 枚とデコード値・窓開始値、予約/進捗 67 件、inode 予約 1 件。
-表の slot 0 は上位、slot 1〜2 は単間接/下位。bitmap の枠が足りなければ
+保持する型は群番号付きのブロック bitmap 4 枠、inode bitmap 1 枚、間接表 6 枚 (上位 1、葉 5)、
+生 inode 表 1 枚とデコード値・窓開始値、予約/進捗 70 件、inode 予約 1 件。
+表の slot 0 は上位、slot 1〜5 は単間接/下位。表または bitmap の枠が足りなければ
 `EXT2_WRITE_AGAIN` で予約を区切り、書けた窓を確定して続ける。
 inode bitmap の群は `inode_reservation.group`、表のキーは `physical`。
 各 valid は所有者が一致する間だけ有効。生 inode 表の隣接 inode・未知欄を保つ。
 製品の ILP32 配置は `STATIC_ASSERT` で記録 16B と作業領域 40KiB 以下を固定する。
 既存 native host 模型の LP64 の u32 では、この配置検査を適用しない。
 
-窓は最大 `EXT2_WRITE_WINDOW_BLOCKS` (64) data 件、表予約は最大 3 件。
+窓は最大 `EXT2_WRITE_WINDOW_BLOCKS` (64) data 件、表予約は最大 6 件。
 data 記録は `record[0..data_count)`、表記録は `record[64..64+table_count)`。
 記録は logical/physical、親の物理番号、項目 index、種別、状態を持つ。
 親 0 は inode.block、他は保持する LE32 表。追加は既存の 0 項目だけに限る。
 NEW は当窓の予約、DATA_DONE は要求全体の成功、BITMAP_DONE は媒体の bit 確定、
-LINKED は RAM の親への追加を表す。過去の窓で確定した予約は取消対象にしない。
+LINKED は RAM の親への追加を表す。閉じた窓の書込み済み予約は取消対象にしない。
 
 | 担当 | 口と受渡し |
 |---|---|
@@ -66,8 +66,9 @@ begin の initial は既存なら NULL、create なら初期 inode。create は�
 data 記録を追加し、そのポインタを返す。map は検索のみで窓へ追加しない。
 data_done(n) は成功 prefix を n 件前進させる。失敗した範囲要求は全件未計上。
 段 2 はこの記録列を使い、buf の連続性と物理番号 +1 を満たす全 1KiB 部分を
-最大 32 件で切る。データの大きなコピーや次窓の先読みは追加しない。
+最大 64 件で切る。データの大きなコピーや次窓の先読みは追加しない。
 
+stream は枠が足りる間、窓末で記録を消し dirty 枠を次窓に保持する。
 commit_window は未完了 suffix を trim し、data 成功→bitmap→下位表→上位表→
 inode の順で公開。create/全置換はdefer_inodeにより最終finishまでinodeを保留する。clean 枠は次窓へ保持し、窓開始 inode と件数を更新する。
 finish は残りの窓/inode を排出して閉じ、従来の sync は呼び手が完了する。

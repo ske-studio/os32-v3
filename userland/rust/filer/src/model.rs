@@ -31,9 +31,18 @@ pub const MAX_ENTRIES: usize = 96;
 pub const MAX_TREE: usize = 64;
 /// ツリーノード名のバイト数上限。
 pub const TREE_NAME_CAP: usize = 48;
-/// コピーの 1 チャンク = 1 イベントループ周の量 (§6)。ext2 は write のたびに
-/// メタデータまで書くので、`cp` と同じ 128 KiB までをまとめて渡す。
+/// 1 周の読みは最大 128 KiB。借用時は最大 1 MiB をためて別の周で書く。
 pub const COPY_CHUNK: usize = 128 * 1024;
+// userland/shell/cmd_file.c と共通の借用条件。
+const COPY_LOAN: usize = 1024 * 1024;
+const COPY_FREE_PAGES: u32 = 5 * COPY_LOAN as u32 / 4096;
+
+fn can_borrow() -> bool {
+    // MemStat の先頭 44 バイト (MEMSTAT_MIN)、phys_free_pages は第 9 語。
+    let mut stat = [0u32; 11];
+    let rc = unsafe { (os32api::api().mem_stat)(0, stat.as_mut_ptr().cast(), 44) };
+    rc >= 0 && stat[8] >= COPY_FREE_PAGES
+}
 const SMALL_CHUNK: usize = 64 * 1024;
 
 /* ================================================================ */
@@ -761,7 +770,7 @@ fn sort_tmp() {
 }
 
 /* ================================================================ */
-/*  コピー (§6) — 1 周 128 KiB まで。fd は必ず閉じる                     */
+/*  コピー (§6) — 1 周に読みか書きを 1 回。fd は必ず閉じる                     */
 /* ================================================================ */
 
 const S_IFREG: u16 = 0x8000;
@@ -838,6 +847,10 @@ fn replace_open(path: &[u8], dst: &Stat, size: u32, info: &FsInfo, tmp: &mut [u8
 /// 進行中のコピー 1 本。
 pub struct CopyJob {
     large_buf: *mut u8,
+    capacity: usize,
+    filled: usize,
+    sent: usize,
+    eof: bool,
     pub active: bool,
     pub src_fd: i32,
     pub dst_fd: i32,
@@ -853,6 +866,10 @@ pub struct CopyJob {
 impl CopyJob {
     pub const NEW: CopyJob = CopyJob {
         large_buf: core::ptr::null_mut(),
+        capacity: SMALL_CHUNK,
+        filled: 0,
+        sent: 0,
+        eof: false,
         active: false,
         src_fd: -1,
         dst_fd: -1,
@@ -887,12 +904,14 @@ impl CopyJob {
         let mut info: FsInfo = unsafe { core::mem::zeroed() };
         let mut large = self.expected > SMALL_CHUNK as u32
             && fs_info(src, &mut info) && !info.dev.starts_with(b"fd");
-        if fs_info(dst, &mut info) {
+        let hd = if fs_info(dst, &mut info) {
             large = large && !info.dev.starts_with(b"fd");
+            info.dev.starts_with(b"hd")
         } else {
             info.total_blocks = 0;
             large = false;
-        }
+            false
+        };
         let dfd = match replace_open(dst, &target, self.expected, &info, &mut self.tmp) {
             Ok(Some(fd)) => fd,
             Ok(None) => {
@@ -916,50 +935,68 @@ impl CopyJob {
         self.created = created;
         self.copied = 0;
         // FD (元・先)・媒体不明・確保失敗時は既存の固定バッファで進める。
-        if large {
+        self.filled = 0;
+        self.sent = 0;
+        self.eof = false;
+        self.capacity = SMALL_CHUNK;
+        if hd
+            && self.expected > COPY_CHUNK as u32 && can_borrow()
+        {
+            self.large_buf = unsafe { (os32api::api().mem_alloc)(COPY_LOAN as u32) };
+            if !self.large_buf.is_null() {
+                self.capacity = COPY_LOAN;
+            }
+        }
+        if large && self.large_buf.is_null() {
             self.large_buf = unsafe { (os32api::api().mem_alloc)(COPY_CHUNK as u32) };
+            if !self.large_buf.is_null() {
+                self.capacity = COPY_CHUNK;
+            }
         }
         self.active = true;
         0
     }
 
-    /// 1 周分 (最大 COPY_CHUNK) 進める。
+    /// 1 周に読みか書きを 1 回だけ進める。
     ///
     /// 戻り値: `1` = 継続中、`0` = 完了、負値 = エラー番号。
     pub fn step(&mut self) -> i32 {
         if !self.active {
             return 0;
         }
-        let (buf, capacity) = if self.large_buf.is_null() {
-            (fs().copy_buf.as_mut_ptr(), SMALL_CHUNK)
+        let buf = if self.large_buf.is_null() {
+            fs().copy_buf.as_mut_ptr()
         } else {
-            (self.large_buf, COPY_CHUNK)
+            self.large_buf
         };
-        let n = read(self.src_fd, buf, capacity as u32);
-        if n < 0 {
-            self.fail();
-            return n;
-        }
-        if n == 0 {
-            return self.finish();
-        }
-        /* short write を進める (§6)。 */
-        let total = n as usize;
-        let mut off = 0usize;
-        while off < total {
-            let w = write(
-                self.dst_fd,
-                unsafe { buf.add(off) },
-                (total - off) as u32,
-            );
-            if w <= 0 {
-                let e = if w < 0 { w } else { -1 };
+        if !self.eof && self.filled < self.capacity {
+            let len = COPY_CHUNK.min(self.capacity - self.filled);
+            let n = read(self.src_fd, unsafe { buf.add(self.filled) }, len as u32);
+            if n < 0 {
                 self.fail();
-                return e;
+                return n;
             }
-            off += w as usize;
+            self.filled += n as usize;
+            self.eof = n == 0;
+            if self.filled == 0 {
+                return self.finish();
+            }
+            return 1;
         }
-        self.copied = self.copied.wrapping_add(total as u32);
+        let w = write(self.dst_fd, unsafe { buf.add(self.sent) }, (self.filled - self.sent) as u32);
+        if w <= 0 {
+            self.fail();
+            return if w < 0 { w } else { -1 };
+        }
+        self.sent += w as usize;
+        self.copied = self.copied.wrapping_add(w as u32);
+        if self.sent == self.filled {
+            if self.eof {
+                return self.finish();
+            }
+            self.sent = 0;
+            self.filled = 0;
+        }
         1
     }
 

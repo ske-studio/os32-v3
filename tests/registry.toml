@@ -4541,7 +4541,7 @@ mutations = [
     { id = "ex_move_bad_size", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "original.st_size == copied && copy.st_size == copied", new = "original.st_size == copied", fail = "builtin interrupt mismatch" },
     { id = "ex_stop_eats_key", config = "pc98", when = "after_build", replace = "sys/hal/input/legacy_mode.c", old = "!consume()) ring3_abort_request();", new = "!consume()) { (void)legacy_cooked_take(); ring3_abort_request(); }", fail = "builtin interrupt mismatch" },
     { id = "ex_omit_output", config = "pc98", when = "after_build", replace = "userland/shell/cmd_dir.c", old = "    if (exec_cmd_interrupted()) return;", new = "    (void)0;", fail = "builtin interrupt mismatch" },
-    { id = "ex_omit_copy", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (exec_cmd_interrupted()) return -1;\n        sz =", new = "sz =", fail = "builtin interrupt mismatch" },
+    { id = "ex_omit_copy", config = "pc98", when = "after_build", replace = "userland/shell/cmd_file.c", old = "if (exec_cmd_interrupted()) return -1;\n        u32 room =", new = "u32 room =", fail = "builtin interrupt mismatch" },
     { id = "ex_omit_wait", config = "pc98", when = "after_build", replace = "userland/shell/cmd_hdprep.c", old = "if (exec_cmd_interrupted()) return 0;", new = "(void)0;", fail = "builtin interrupt mismatch" },
     { id = "ex_skip_rescue", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/kbd.c", old = "!(scancode & SCANCODE_BREAK), held, legacy_consume_stop", new = "0, held, legacy_consume_stop", fail = "builtin interrupt mismatch" },
     { id = "ex_skip_stop_display", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "(void)input_display_restore_capture(APP_ID_SHELL);", new = "(void)0;", fail = "builtin interrupt mismatch" },
@@ -6320,6 +6320,22 @@ gates = ["push", "main"]
 mutations = [
     { id = "late_size_guard", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "if (*out_size > limit) return OS32_ERR_OVERFLOW;", new = "if (!(mode & O_TRUNC) && *out_size > limit) return OS32_ERR_OVERFLOW;", fail = "FAIL refused open truncated the file" },
     { id = "seek_low_word", config = "powermac", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "pos = base + (u64)offset;", new = "pos = (u32)(base + (u64)offset);", fail = "FAIL position above 4 GiB" },
+]
+
+[[check]]
+id = "ext2_commit"
+spec = { path = "docs/design/fs/ext2/ext2_file_write_batch.md", section = "sys/fs/ext2/ext2_file_write_batch.inc — 同期書込みの64ブロック窓" }
+subsystem = "fs"
+level = "L2"
+sources = ["sdk/include/os32", "sys/dev/ata/ide.h", "sys/fs/ext2", "sys/fs/fd_redirect.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_stdin.inc", "sys/fs/vfs_stdin.h", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/hal/input/input_service.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/console.h", "sys/include/endian_le.h", "sys/include/exec_caller_contract.h", "sys/include/ext2_medium_contract.h", "sys/include/ide_contract.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/kbd.h", "sys/include/kprintf.h", "sys/include/loop_contract.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_hd_drive.h", "sys/include/redir_access.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/kern/exec/exec.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/platform/pc98/boot_names.c", "sys/platform/pc98/boot_names.h", "sys/platform/pc98/hd_drive.c", "sys/platform/pc98/platform_console.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/storage/ext2_medium_ide.c", "tests/support/fixtures/ext2_free_run/disk.h", "tests/fs/ext2_free_run.py", "tests/support/fixtures/ext2_free_run/commit.c", "tests/support/fixtures/fail.h", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "1 MiB の連続追記で inode 確定 1 回、4 群の枠切れで再開、空き不足で累計と未使用予約の返却を再マウントで確認"
+limits = "模型円盤。電源断は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "commit_stop_early", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_file_write_batch.inc", old = "again && done == committed", new = "again && !bytes", fail = "FAIL stream prefix" },
 ]
 
 [[check]]
@@ -20411,3 +20427,17 @@ mutations = [
     { id = "it_dest_bounds", config = "pc98", when = "after_build", replace = "userland/shell/hwb_exec.c", old = "if (i->op == HWB_IOTIME && v->array_count - r->index < 4) return HWB_ARG;", new = "/* omitted */", fail = "FAIL dest_bounds" },
     { id = "it_ident_finish", config = "pc98", when = "after_build", replace = "sys/platform/pc98/kdebug/hwb_iotime.c", old = "    ide_bus_in(IDE_REG_STATUS);\n    st = hwb_wait(0);\n    if (st < 0 || (st & (IDE_ST_DRQ | IDE_ST_ERR))) return HW_IO_ERROR;", new = "/* omitted */", fail = "FAIL ident_finish" },
 ]
+
+[[check]]
+id = "exec_heap"
+spec = { path = "docs/02_memory.md", section = "動的レイアウト (番地が実行時に決まるので生成できない部分)" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/kern/kstring_c.c", "tests/support/fixtures/exec_heap.c", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/fail.h", "sdk/include/os32", "sys/kern/exec/exec_heap.c", "sys/kern/exec/exec_heap.h", "sys/include/types.h", "sys/include/callconv.h", "sys/include/memmap.h", "sys/kern/mm/kmalloc.h", "sys/kern/exec/appmem.h", "sys/include/appmem_types.h", "sys/kern/mm/paging.h", "sys/kern/mm/physmem.h", "sys/kern/mm/pgalloc.h", "sys/kern/exec/surface_limits.h", "sys/include/sys.h", "sys/include/io.h", "sys/arch/x86/arch_io.h", "sys/arch/x86/x86_flags.h", "sys/platform/pc98/platform_io.h", "sys/platform/pc98/pc98.h", "sys/platform/pc98/platform_pic.h", "sys/kern/mm/kmalloc.c", "sys/kern/kstring.h", "sys/include/kprintf.h", "sys/kern/kstring.c"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "常駐の 128 KiB は固定枠、256 KiB 以上は連続ページ 1 件だけ。返却後に空きが戻る"
+limits = "ページ供給を模型化。実機の断片化と USER は対象外"
+gates = ["push", "main"]
+mutations = [{ id = "heap_skip_threshold", config = "pc98", when = "after_build", replace = "sys/kern/exec/exec_heap.c", old = "size >= MEM_SHELL_EXEC_HEAP_SIZE", new = "size > MEM_SHELL_EXEC_HEAP_SIZE", fail = "FAIL one loan" }]

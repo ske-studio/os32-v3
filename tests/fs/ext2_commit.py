@@ -1,0 +1,15 @@
+"""Check stream metadata commits and partial allocation on the model disk."""
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.fs.ext2_free_run import run_disk
+from tests.support.media import main
+
+
+def verify(config):
+    run_disk("commit.c")
+
+
+if __name__ == "__main__":
+    main(lambda config: None, verify)

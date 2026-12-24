@@ -1573,3 +1573,7 @@ OWN_COMPILE += build/out/ppc-kboot/link-sh/sqlite/os32_sqlite_vfs.c|link-sh|sh
 OWN_COMPILE += build/out/ppc-kboot/link-sh/sqlite/sqlite_import_slots.c|link-sh|sh
 OWN_COMPILE += build/out/ppc-kboot/link-sh/sqlite/sqlite_import_stubs.S|link-sh|sh
 OWN_COMPILE += build/out/ppc-kboot/link-sh/sqlite/sqlite_provider_types.c|link-sh|sh
+OWN_FILE += tests/fs/ext2_commit.py|開発・検査用実装|-
+OWN_FILE += tests/system/exec_heap.py|開発・検査用実装|-
+OWN_FILE += tests/support/fixtures/exec_heap.c|開発・検査用実装|-
+OWN_FILE += tests/support/fixtures/ext2_free_run/commit.c|開発・検査用実装|-

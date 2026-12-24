@@ -42,7 +42,7 @@ static void *sh_alloc(unsigned long bytes)
     return g_api->mem_alloc(bytes);
 }
 
-/* 常駐シェルの exec_heap は全体で 256 KiB。その半分までにする。 */
+/* 常駐シェルの固定枠 256 KiB の半分までを先に取る。 */
 #define IO_BUF_SIZE (128 * 1024)
 #define IO_BUF_SMALL (64 * 1024)
 static u32 io_capacity;
@@ -123,25 +123,43 @@ static void replace_discard(const char *cmd, const char *tmp)
         sh_msg(ATTR_RED, M_CANNOT_REMOVE, cmd, tmp, fs_strerror(rc));
 }
 
-static int copy_body(const char *cmd_name, int fd_in, const char *src, int fd_out,
-                     const char *dst, u8 *buf, u32 capacity, u32 *copied)
+/* userland/rust/filer/src/model.rs と共通の借用条件。 */
+#define COPY_LOAN (1024u * 1024u)
+#define COPY_FREE_PAGES (5u * COPY_LOAN / 4096u)
+
+static u8 *copy_loan(const char *dst, u32 size, u32 capacity)
 {
-    int sz, rc = 0;
+    OS32_FsInfo fs;
+    MemStat mem;
+    if (size <= capacity || g_api->sys_fs_info(dst, 0, &fs, sizeof(fs)) ||
+        fs.dev[0] != 'h' || fs.dev[1] != 'd' ||
+        g_api->mem_stat(0, &mem, sizeof(mem)) < 0 ||
+        mem.phys_free_pages < COPY_FREE_PAGES) return NULL;
+    return g_api->mem_alloc(COPY_LOAN);
+}
+
+static int copy_body(const char *cmd_name, int fd_in, const char *src, int fd_out,
+                     const char *dst, u8 *buf, u32 capacity, u32 limit, u32 *copied)
+{
+    int rc = 0;
+    u32 used = 0;
     /* R6: read / write の失敗をここで拾って**負**を返す。0 を返していたころ、
      * 別 FS への mv (do_move_file) が「コピーできた」と読んで sys_unlink(src)
      * まで走り、中途半端な複製だけを残して原本を消していた。 */
     while (1) {
         if (exec_cmd_interrupted()) return -1;
-        sz = g_api->sys_read(fd_in, buf, capacity);
+        u32 room = limit - used;
+        int sz = g_api->sys_read(fd_in, buf + used, room < capacity ? room : capacity);
         if (sz < 0) {
             sh_msg(ATTR_RED, M_READ_FAILED, cmd_name, src);
             rc = -1;
             break;
         }
-        if (sz == 0) break; /* EOF */
-
-        for (int pos = 0; pos < sz; ) {
-            int n = g_api->sys_write(fd_out, buf + pos, sz - pos);
+        used += (u32)sz;
+        if (sz && limit > capacity && used < limit) continue;
+        for (u32 pos = 0; pos < used; ) {
+            if (pos && exec_cmd_interrupted()) return -1;
+            int n = g_api->sys_write(fd_out, buf + pos, used - pos);
             if (n <= 0) {
                 sh_msg(ATTR_RED, M_WRITE_FAILED,
                                cmd_name, dst, fs_strerror(n ? n : OS32_ERR_IO));
@@ -151,7 +169,9 @@ static int copy_body(const char *cmd_name, int fd_in, const char *src, int fd_ou
             pos += n;
         }
         if (rc) break;
-        *copied += (u32)sz;
+        *copied += used;
+        if (!sz) break;
+        used = 0;
     }
     return rc;
 }
@@ -191,15 +211,17 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
     }
 
     char tmp[PATH_MAX_LEN];
+    int plan = RP_DIRECT;
     if (!new_dst && (copy.st_mode & OS_S_IFMT) == OS_S_IFREG) {
-        int plan = replace_plan(&copy, dst, original.st_size);
+        plan = replace_plan(&copy, dst, original.st_size);
         if (plan == RP_REFUSE) {
             sh_msg(ATTR_RED, M_WRITE_FAILED, cmd_name, dst, fs_strerror(OS32_ERR_NOSPC));
             g_api->sys_close(fd_in);
             return -1;
         }
-        if (plan == RP_TMP) fd_out = replace_tmp_open(tmp, sizeof(tmp), dst);
     }
+    u8 *loan = copy_loan(dst, original.st_size, capacity);
+    if (plan == RP_TMP) fd_out = replace_tmp_open(tmp, sizeof(tmp), dst);
     int temporary = fd_out >= 0;
     if (!temporary)
         fd_out = g_api->sys_open(dst, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
@@ -211,7 +233,8 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
     }
 
     const char *out_path = temporary ? tmp : dst;
-    rc = copy_body(cmd_name, fd_in, src, fd_out, dst, buf, capacity, &copied);
+    rc = copy_body(cmd_name, fd_in, src, fd_out, dst, loan ? loan : buf,
+                   capacity, loan ? COPY_LOAN : capacity, &copied);
     g_api->sys_close(fd_in);
     g_api->sys_close(fd_out);
     if (rc || exec_cmd_interrupted()) goto discard;
@@ -225,10 +248,12 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
         sh_msg(ATTR_RED, M_CANNOT_CREATE, cmd_name, dst, fs_strerror(rc));
         goto discard;
     }
+    if (loan) g_api->mem_free(loan);
     if (total) *total = copied;
     return 0;
 
 discard:
+    if (loan) g_api->mem_free(loan);
     if (temporary) replace_discard(cmd_name, tmp);
     if (new_dst) {
         rc = g_api->sys_unlink_target(dst);

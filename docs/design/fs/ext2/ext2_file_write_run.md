@@ -25,6 +25,7 @@ commitした後に開始する。作業領域の寿命・公開順序・後始�
 inodeサイズを更新する。要求途中・最終完了の失敗はいずれも要求全体を未完了とし、
 後続data要求を発行しない。旧サイズ内の既存dataが部分的に変わることは許容する。
 
+表・bitmap の枠不足は進みが 0 でも AGAIN のまま batch に返す。
 予約/NOSPCでは既に予約できたprefixを発行できる。予約中のmetadata読取り失敗は
 fs_errorに従いdataも発行しない。data失敗時はbatchが未完了予約をRAMでtrimし、
 成功prefixをdata→bitmap→下位表→上位表→inodeの順で公開する。
