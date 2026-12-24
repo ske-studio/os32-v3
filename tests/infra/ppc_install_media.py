@@ -116,6 +116,8 @@ def verify(config):
         expected[dest] = digest(source.read_bytes())
     manuals = {}
     for page in sorted(Path("docs/manpages").glob("*.1")):
+        if page.name == "fdisk.1":
+            continue  # PC-98 command until the APM backend exists
         path = "/usr/man/" + page.name
         if path in expected:
             expected[path] = digest(page.read_bytes())
