@@ -21,6 +21,7 @@
 /* ======================================================================== */
 
 #include "launch.h"
+#include "kbd_inject.h"
 #include "appslot.h"
 #include "con_sink.h"          /* con_sink_is_enabled: GUI 中かどうか */
 #include "kstring.h"
@@ -66,6 +67,17 @@ static int id_ok(int id)
     return (id >= APP_ID_MIN && id <= APP_ID_MAX);
 }
 
+static u8 g_intr_receiver[APP_SLOT_COUNT], g_intr_pending[APP_SLOT_COUNT];
+
+int launch_intr_read(int id)
+{
+    if (!id_ok(id) || !con_sink_is_enabled()) return 0;
+    g_intr_receiver[id] = 1;
+    if (!g_intr_pending[id]) return 0;
+    g_intr_pending[id] = 0;
+    return 1;
+}
+
 static void row_clear(LaunchReq *r)
 {
     r->requester = 0;
@@ -109,7 +121,10 @@ static void row_finish(LaunchReq *r, int phase, i32 rc)
 void launch_init(void)
 {
     int i;
-    for (i = 0; i < APP_SLOT_COUNT; i++) row_clear(&g_req[i]);
+    for (i = 0; i < APP_SLOT_COUNT; i++) {
+        row_clear(&g_req[i]);
+        g_intr_receiver[i] = g_intr_pending[i] = 0;
+    }
     /* token の種は戻さない — exec_init が再度呼ばれても、生きている
      * 要求者の手元にある古い token と衝突させないため。 */
 }
@@ -276,7 +291,7 @@ i32 launch_poll(i32 token, i32 *status)
 }
 
 /* ------------------------------------------------------------------------ */
-/*  launch_cancel — 要求者だけが取り消す (RUNNING → KILL の PENDING)         */
+/*  launch_cancel — 要求者だけが取り消す (受け手に通知、居なければ KILL)         */
 /* ------------------------------------------------------------------------ */
 i32 launch_cancel(i32 token)
 {
@@ -290,6 +305,20 @@ i32 launch_cancel(i32 token)
     if (r->requester != res_owner_get()) return OS32_ERR_STALE;
 
     if (r->phase == LAUNCH_PHASE_RUNNING) {
+        int chain[APP_SLOT_COUNT];
+        int n = launch_chain(r->child, chain, APP_SLOT_COUNT);
+        for (int i = n - 1; i >= 0; --i) {
+            if (g_intr_receiver[chain[i]]) {
+                int t = chain[i];
+                g_intr_pending[t] = 1;
+                kbd_inject_discard();
+                if (appslot_state(t) == APP_STATE_WAIT_KEY) {
+                    const u8 esc = 0x1b;
+                    kbd_inject(&esc, 1);
+                }
+                return 0;
+            }
+        }
         /* child は保持したまま「畳んでくれ」に置き換える (I3)。 */
         r->kind = LAUNCH_KIND_KILL;
         r->arg = r->child;
@@ -342,6 +371,7 @@ void launch_owner_exit(int id)
     int i;
 
     if (!id_ok(id)) return;
+    g_intr_receiver[id] = g_intr_pending[id] = 0;
 
     /* (a) この ID を子として持っていた表 — 子は畳まれた。 */
     for (i = APP_ID_MIN; i <= APP_ID_MAX; i++) {

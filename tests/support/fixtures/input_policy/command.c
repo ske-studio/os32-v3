@@ -57,6 +57,17 @@ static i32 access(u32 op, void *buf, u32 bytes)
 static const char *expected_cleanup_path;
 static char temp_path[PATH_MAX_LEN];
 static int temp_byte = -1, writing_temp, collision, info_calls, renamed, busy;
+static int big, fat, listed;
+static unsigned long long remaining;
+static unsigned progress_mib;
+static int progress_line;
+static int big_window(const char *path, u32 skip, OS32_LsPacket *out)
+{
+    *out = (OS32_LsPacket){.count = 1, .done = 1,
+        .entries = {{.name = "big", .size = 0x80000000, .size_hi = {2}}}};
+    return 0;
+}
+
 static u32 available = 8, old_size = 1, new_size = 1, links = 1;
 static i32 mem_stat(i32 id, void *out, u32 size)
 {
@@ -70,7 +81,7 @@ static int fs_info(const char *path, u32 index, OS32_FsInfo *fs, u32 size)
     fs->dev[0] = 'h'; fs->dev[1] = 'd';
     fs->total_blocks = busy ? 0 : 64;
     fs->free_blocks = available;
-    fs->block_size = 1;
+    fs->block_size = 1024;
     return 0;
 }
 
@@ -82,6 +93,8 @@ static int is_temp(const char *path)
 static int is_dest(const char *path) { return str_eq(get_basename(path), "dest"); }
 static int open_file(const char *path, int mode)
 {
+    if (!mask && !(mode & KAPI_O_LARGEFILE)) FAIL("large open");
+    mode &= ~KAPI_O_LARGEFILE;
     if (!mode) return 1;
     writing_temp = is_temp(path);
     if (writing_temp) {
@@ -91,7 +104,9 @@ static int open_file(const char *path, int mode)
         memcpy(temp_path, path, strlen(path) + 1);
         temp_byte = 0;
     } else {
-        if (!is_dest(path) || !(mode & KAPI_O_TRUNC)) FAIL("replace plan mismatch");
+        if (!is_dest(path)) FAIL("replace plan mismatch");
+        if (dest_byte >= 0 && !(mode & KAPI_O_TRUNC))
+            return phase == OPEN_FAIL ? OS32_ERR_IO : 2;
         if (phase != OPEN_FAIL || dest_byte < 0) dest_byte = 0;
     }
     return phase == OPEN_FAIL ? OS32_ERR_IO : 2;
@@ -107,8 +122,14 @@ static int read_file(int fd, void *buf, u32 size)
     }
     ++reads;
     if (phase == DATA || (phase == EOF_READ && reads == 2)) request = 1;
-    if (phase == READ_FAIL || phase == CLEANUP_FAIL) return OS32_ERR_IO;
+    if ((phase == READ_FAIL && (!big || progress_mib)) || phase == CLEANUP_FAIL)
+        return OS32_ERR_IO;
     *(u8 *)buf = 42;
+    if (big) {
+        u32 n = remaining < size ? (u32)remaining : size;
+        remaining -= n;
+        return n;
+    }
     return reads == 1 ? new_size : 0;
 }
 static char echo_out[4];
@@ -120,7 +141,7 @@ static int write_file(int fd, const void *buf, u32 size)
         echo_size += size;
     }
     if (fd == 2) {
-        if (phase == FULL_DISK) return OS32_ERR_NOSPC;
+        if (phase == FULL_DISK && (!big || progress_mib)) return OS32_ERR_NOSPC;
         if (phase == SHORT_WRITE) return 0;
         if (writing_temp) temp_byte = *(const u8 *)buf;
         else dest_byte = *(const u8 *)buf;
@@ -147,7 +168,27 @@ static unsigned used;
 static void print(u8 attr, const char *fmt, ...)
 {
     ++printed;
+    if (str_eq(fmt, "\r  %s: %u / %u MiB")) {
+        __builtin_va_list args;
+        __builtin_va_start(args, fmt);
+        const char *cmd = __builtin_va_arg(args, const char *);
+        unsigned done = __builtin_va_arg(args, unsigned);
+        unsigned total = __builtin_va_arg(args, unsigned);
+        __builtin_va_end(args);
+        progress_line = 1;
+        progress_mib += 8;
+        if (!str_eq(cmd, "cp") || done != progress_mib || total != 10240)
+            FAIL("large progress");
+    }
+    if (str_eq(fmt, "  %s B  FILE  %s\n")) {
+        __builtin_va_list args;
+        __builtin_va_start(args, fmt);
+        listed = str_eq(__builtin_va_arg(args, const char *), "10737418240");
+        __builtin_va_end(args);
+    }
+    if (str_eq(fmt, "\n")) progress_line = 0;
     if (str_eq(fmt, "%s")) {
+        if (progress_line) FAIL("diagnostic on progress line");
         __builtin_va_list args;
         __builtin_va_start(args, fmt);
         const char *part = __builtin_va_arg(args, const char *);
@@ -197,7 +238,14 @@ static int rename_file(const char *old, const char *next)
     if (!str_eq(old, "source") || !is_dest(next)) __builtin_trap();
     return OS32_ERR_INVAL;
 }
-static int stat_file(const char *path, OS32_Stat *st)
+static int seek_file(int fd, const OS32_Off64 *off, int whence, OS32_Off64 *out)
+{
+    if (fat && off->hi) return OS32_ERR_OVERFLOW;
+    *out = *off;
+    return 0;
+}
+
+static int stat_file(const char *path, OS32_Stat64 *st, u32 size)
 {
     if (ls_phase == 2) request = 1;
     if (is_temp(path)) {
@@ -209,9 +257,12 @@ static int stat_file(const char *path, OS32_Stat *st)
     st->st_dev = str_eq(path, "/host") ? 2 : 1;
     st->st_mode = OS_S_IFREG;
     st->st_nlink = links;
-    st->st_size = is_dest(path) && !closes ? old_size : new_size;
+    st->st_ino = !fat;
+    st->st_blocks = 2 * old_size;
+    st->st_size_hi = big && (!is_dest(path) || closes == 6) ? 2 : 0;
+    st->st_size_lo = is_dest(path) && !closes ? old_size : new_size;
     if ((is_dest(path) || is_temp(path)) && closes == 6) {
-        if (phase == BAD_SIZE) st->st_size = 0;
+        if (phase == BAD_SIZE) st->st_size_lo = 0;
         if (phase == VERIFY) request = 1;
         if (phase == COMPLETE && after_verify == -1) after_verify = 2;
     }
@@ -260,7 +311,7 @@ int probe(void)
 {
     static KernelAPI api = {.version = KAPI_VERSION, .mem_stat = mem_stat, .mem_free = release, .sys_time_now = now, .sys_yield = yield, .kbd_policy_command_begin = begin_command, .kbd_policy_command_end = end_command,
         .kbd_policy_action_read = take, .kdebug_call = access, .sys_open = open_file,
-        .sys_fs_info = fs_info, .sys_rename = rename_file, .sys_unlink = unlink_file, .sys_unlink_target = unlink_target, .sys_same_file = compare_files, .sys_stat = stat_file,
+        .sys_fs_info = fs_info, .sys_rename = rename_file, .sys_unlink = unlink_file, .sys_unlink_target = unlink_target, .sys_same_file = compare_files, .sys_stat64 = stat_file, .sys_lseek64 = seek_file,
         .sys_close = close_file, .sys_read = read_file, .sys_write = write_file, .mem_alloc = allocate,
         .kprintf = print, .sys_isatty = tty, .kbd_getchar = key, .shell_putchar = put};
     char *args[] = {"cp"};
@@ -270,6 +321,9 @@ int probe(void)
     char *recv[] = {"recv", "host:source", "dest"};
     if (start_input()) return 10;
     g_api = kapi = &api;
+    api.sys_ls_window = big_window;
+    if (sh_run_builtin(cmd_ls, 3, (char *[]){"ls", "-l", "/"}) || !listed)
+        FAIL("large listing");
     api.sys_ls_window = no_window;
     api.get_tick = get_tick;
     api.sys_ls = root_list;
@@ -331,8 +385,8 @@ int probe(void)
     }
     phase = COMPLETE;
     static const struct { int old, size, free, nlink, replace, refuse; } cases[] = {
-        {1, 1, 3, 1, 1, 0}, {1, 1, 3, 2, 0, 0}, {1, 1, 0, 1, 0, 0},
-        {2, 3, 3, 1, 0, 0}, {12, 13, 1, 1, 0, 1}, {1, 5, 1, 2, 0, 1},
+        {1, 1, 4, 1, 1, 0}, {1, 1, 4, 2, 0, 0}, {1, 1, 0, 1, 0, 1},
+        {2, 3072, 4, 1, 0, 0}, {12, 13312, 1, 1, 0, 1}, {1, 5120, 1, 2, 0, 1},
     };
     for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         old_size = cases[i].old;
@@ -348,7 +402,40 @@ int probe(void)
             (cases[i].refuse && (reads || !str_eq(diagnostic,
              "cp: write failed 'dest': No space left on device\n")))) FAIL("replace plan mismatch");
     }
+    // 10 GiB on a 32-bit destination. Even a direct overwrite must
+    // preserve the original before the first read.
+    fat = big = 1;
+    new_size = 0x80000000u;
+    reads = closes = used = 0;
+    if (sh_run_builtin(cmd_cp, 3, copy) != SH_STATUS_ERROR || reads ||
+        dest_byte != 77 || closes != 6 ||
+        !str_eq(diagnostic, "cp: source: too large for dest\n"))
+        FAIL("large destination limit");
+    // The fixture returns chunk lengths and touches only the first byte.
+    fat = 0;
+    dest_byte = -1;
+    reads = closes = 0;
+    remaining = 10ULL << 30;
+    if (sh_run_builtin(cmd_cp, 3, copy) || remaining || progress_mib != 10240 ||
+        dest_byte != 42 || closes != 6) FAIL("large copy");
+    for (int i = 0; i < 2; i++) {
+        dest_byte = -1;
+        phase = i ? FULL_DISK : READ_FAIL;
+        progress_mib = reads = closes = used = 0;
+        remaining = 10ULL << 30;
+        if (sh_run_builtin(cmd_cp, 3, copy) != SH_STATUS_ERROR) FAIL("copy error status");
+        if (progress_mib != 8) FAIL("copy error progress");
+        if (!used) FAIL("copy error message");
+    }
+    phase = COMPLETE;
+    dest_byte = 42;
+    big = 0;
+    fat = 1;
     links = old_size = new_size = 1;
+    reads = closes = renamed = 0;
+    if (sh_run_builtin(cmd_cp, 3, copy) || !renamed) FAIL("FAT table cost");
+    fat = 0;
+    dest_byte = 77;
     busy = 1;
     available = 0;
     reads = closes = renamed = 0;

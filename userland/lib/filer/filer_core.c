@@ -1,4 +1,5 @@
 #include "ls.h"
+#include "../rt/decimal64.h"
 /* ======================================================================== */
 /*  FILER_CORE.C - GFXファイラー コアロジック + GFX描画                      */
 /*                                                                          */
@@ -106,7 +107,7 @@ static void dir_callback(const DirEntry_Ext *entry, void *ctx)
         e->name[i] = entry->name[i];
     }
     e->name[i] = '\0';
-    e->size = entry->size;
+    e->size = ((unsigned long long)OS32_LS_SIZE_HI(*entry) << 32 | entry->size);
     e->is_dir = (entry->type == OS32_FILE_TYPE_DIR);
     filer.entry_count++;
 }
@@ -155,10 +156,11 @@ static int build_full_path(char *out, int out_sz,
 /* ======================================================================== */
 
 /* 数値を右寄せ文字列に変換 */
-static void format_size(char *buf, u32 size)
+static void format_size(char *buf, unsigned long long size)
 {
     if (size >= 1048576) {
-        sprintf(buf, "%dMB", (int)(size / 1048576));
+        char digits[21];
+        sprintf(buf, "%sMB", os32_decimal64(digits, size >> 20));
     } else if (size >= 1024) {
         sprintf(buf, "%dKB", (int)(size / 1024));
     } else {

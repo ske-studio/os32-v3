@@ -26,12 +26,12 @@ static void vfs_ls_cb(const DirEntry_Ext *entry, void *ctx)
     }
 
     if (opts->format_long) {
-        char size_buf[16];
+        char size_buf[21];
         if (entry->type == OS32_FILE_TYPE_DIR) {
             if (is_tty) (g_api->kprintf)(ATTR_CYAN, "  <DIR>    DIR   %s\n", entry->name);
             else printf("  <DIR>    DIR   %s\n", entry->name);
         } else {
-            format_size(entry->size, size_buf, 10);
+            format_size(((unsigned long long)OS32_LS_SIZE_HI(*entry) << 32 | entry->size), size_buf, 10);
             if (is_tty) (g_api->kprintf)(ATTR_WHITE, "  %s B  FILE  %s\n", size_buf, entry->name);
             else printf("  %s B  FILE  %s\n", size_buf, entry->name);
         }
@@ -120,9 +120,10 @@ static int cmd_ls(int argc, char **argv)
                 if (!opts.format_long && !exec_cmd_interrupted()) printf("\n");
             } else if (kind == FS_KIND_FILE) {
                 if (opts.format_long) {
-                    OS32_Stat st;
-                    char size_buf[16];
-                    u32 sz = (g_api->sys_stat(argv[i], &st) == 0) ? st.st_size : 0;
+                    OS32_Stat64 st;
+                    char size_buf[21];
+                    unsigned long long sz = g_api->sys_stat64(argv[i], &st, sizeof(st)) == 0
+                        ? ((unsigned long long)st.st_size_hi << 32 | st.st_size_lo) : 0;
                     if (exec_cmd_interrupted()) break;
                     format_size(sz, size_buf, 10);
                     printf("  %s B  FILE  %s\n", size_buf, argv[i]);

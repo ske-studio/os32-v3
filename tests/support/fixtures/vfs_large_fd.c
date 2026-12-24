@@ -115,6 +115,10 @@ int probe(void)
             vfs_seek(fd, 0, SEEK_END) != OS32_ERR_OVERFLOW ||
             vfs_seek64(fd, 0, SEEK_CUR, &pos) || pos != BIG - 1, "failed seek moved position");
     vfs_close(fd);
+    FAIL_IF(fd_redirect_to_file(0, "/x", FD_REDIR_READ) ||
+            vfs_lseek64(0, &off, SEEK_SET, &result) || result.hi != 1 ||
+            result.lo != off.lo, "redirected input seek");
+    fd_redirect_reset(0);
     FAIL_IF(fd_redirect_to_file(1, "/x", FD_REDIR_APPEND) ||
             vfs_fstat64(1, &st, sizeof(st)) || st.st_size_hi != 1 ||
             vfs_fstat(1, &old) != OS32_ERR_OVERFLOW ||

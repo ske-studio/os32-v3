@@ -246,14 +246,12 @@ static int fl_is_bin_file(const char *name)
 static void fl_ls_callback(const DirEntry_Ext *entry, void *ctx)
 {
     const char *name = entry->name;
-    u32 size;
     u8 type;
     FL_Entry *e;
     int i;
 
     (void)ctx;
 
-    size = entry->size;
     type = entry->type;
 
     if (name[0] == '.') {
@@ -272,7 +270,7 @@ static void fl_ls_callback(const DirEntry_Ext *entry, void *ctx)
     e = &fl_state.entries[fl_state.count];
     for (i = 0; name[i]; i++) e->name[i] = name[i];
     e->name[i] = '\0';
-    e->size = size;
+    e->size = (unsigned long long)OS32_LS_SIZE_HI(*entry) << 32 | entry->size;
     e->is_dir = (type == OS32_FILE_TYPE_DIR) ? 1 : 0;
     e->is_exe = 0;
     if (type == OS32_FILE_TYPE_FILE && fl_is_bin_file(name))

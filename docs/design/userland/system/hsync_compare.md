@@ -20,11 +20,11 @@ settings.db などの保護は `hsync_protect.md` にある。HostDrv が返す 
 
 | 順 | 条件 | 結果 |
 |---|---|---|
-| 1 | コピー元の stat が失敗 | `io_error` |
+| 1 | コピー元の stat が失敗 | サイズの桁あふれなら `too large (max 2047 MiB)`、ほかは `io_error` |
 | 2 | コピー元の種別が 0 / 通常ファイル以外 | `type_unknown` / `type_conflict` (特殊ファイルを通常ファイルとして読まない) |
-| 3 | コピー元が `HS_MAX_FILE_SIZE` (0x7FFFFFFF) を超える | `size_unsupported` (切り詰めない) |
+| 3 | コピー元が `HS_MAX_FILE_SIZE` (0x7FFFFFFF) を超える | `too large (max 2047 MiB)` (切り詰めない) |
 | 4 | 宛先の stat が NOTFOUND | コピー (`new_file`) |
-| 5 | 宛先の stat がそれ以外で失敗 | `io_error` |
+| 5 | 宛先の stat がそれ以外で失敗 | サイズの桁あふれなら `too large (max 2047 MiB)`、ほかは `io_error` |
 | 6 | 宛先が通常ファイルでない | `type_conflict` (消さない・切り詰めない) |
 | 7 | `-f` | コピー (`forced`)。省くのは比較だけで、保護・型検査・コピー後の検証は省かない |
 | 8 | サイズが違う | コピー (`size_changed`) |

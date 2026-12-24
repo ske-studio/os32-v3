@@ -1,3 +1,4 @@
+#include "../lib/rt/decimal64.h"
 #include "ls.h"
 #include "msg_sh.h"
 #include "msg/os32_msg.h"
@@ -195,19 +196,11 @@ int fs_parse_two_args(const char *cmd, int skip, char *arg1, char *arg2)
 /* ======================================================================== */
 /*  format_size — 数値をサイズ文字列に変換 (右寄せなし、素の数字)             */
 /* ======================================================================== */
-void format_size(u32 size, char *buf, int max_len)
+
+void format_size(unsigned long long size, char *buf, int max_len)
 {
-    int pos = 0, i;
-    char temp[16];
-    u32 s = size;
+    char digits[21];
     (void)max_len;
-    if (s == 0) temp[pos++] = '0';
-    while (s > 0) { temp[pos++] = '0' + (s % 10); s /= 10; }
-    for (i = 0; i < pos / 2; i++) {
-        char t = temp[i];
-        temp[i] = temp[pos - 1 - i];
-        temp[pos - 1 - i] = t;
-    }
-    for (i = 0; i < pos; i++) buf[i] = temp[i];
-    buf[pos] = '\0';
+    const char *text = os32_decimal64(digits, size);
+    memcpy(buf, text, strlen(text) + 1);
 }

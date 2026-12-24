@@ -35,14 +35,14 @@ static void report_trial(const struct sample *s)
 {
     char elapsed[21], overhead[21];
     printf("trial=%u op=%u offset=%u cold=%u elapsed_us=%s empty_us=%s bytes=%u crc32=%u result=%d",
-           s->trial, s->op, s->offset, s->cold, decimal64(elapsed, s->elapsed),
-           decimal64(overhead, s->overhead), s->bytes, s->crc, s->result);
+           s->trial, s->op, s->offset, s->cold, os32_decimal64(elapsed, s->elapsed),
+           os32_decimal64(overhead, s->overhead), s->bytes, s->crc, s->result);
     /* elapsed_us includes checking the contents. transfer_us and Bps do not. */
     if (s->check && s->elapsed > s->check) {
         uint64_t transfer = s->elapsed - s->check;
         char rate[21];
-        printf(" check_us=%s transfer_us=%s Bps=%s", decimal64(overhead, s->check),
-               decimal64(elapsed, transfer), decimal64(rate, (uint64_t)s->bytes * 1000000 / transfer));
+        printf(" check_us=%s transfer_us=%s Bps=%s", os32_decimal64(overhead, s->check),
+               os32_decimal64(elapsed, transfer), os32_decimal64(rate, (uint64_t)s->bytes * 1000000 / transfer));
     }
     puts("");
 }

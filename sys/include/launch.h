@@ -48,6 +48,8 @@
 /* ---- 入退場 ------------------------------------------------------------ */
 /* 表を空にする (exec_init から 1 回。token の種は 1 に戻さない)。 */
 void launch_init(void);
+/* GUI の受け手を登録し、未読の取消を一度だけ返す。 */
+int launch_intr_read(int id);
 
 /* ---- KAPI v49 の実体 (§1a の ABI 表がそのまま仕様) --------------------- */
 
@@ -83,7 +85,8 @@ i32 launch_report(i32 token, i32 rc);
  * DONE / FAILED を返した時点で表は IDLE に戻る (再 poll は STALE)。 */
 i32 launch_poll(i32 token, i32 *status);
 
-/* 要求者だけが取り消す。RUNNING → KILL(child) の PENDING (child は保持)。
+/* 要求者だけが取り消す。RUNNING なら最深の受け手に通知して 0。
+ * 受け手なしなら KILL(child) の PENDING (child は保持) にして 0。
  * PENDING / TAKEN → OS32_ERR_AGAIN、DONE / FAILED / **要求者の不一致**
  * (別 ID からの cancel、孤児回収中の表を再利用 ID が指した旧 token) →
  * OS32_ERR_STALE。AGAIN だけが「次のタイマで再試行」の合図。 */

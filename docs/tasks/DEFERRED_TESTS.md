@@ -215,6 +215,7 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/bin/term.bin`)・mem_stat・`
 | PC98-FD-RAMROOT | PC-98 の FD 起動を、PowerMac と共通の読み取り専用の RAM root に替える段 (W6) | 未着手の実装。決まっている事 (2026-11-12) は [platform/powermac の「残り」](../design/platform/powermac/README.md#残り) | やるかはユーザーに聞く。やらないと決まれば行を消す |
 | LAN-BULK-OLD-FD | host_agent を起こし直した時、開いたままの FD が、ALIVE の通知より先に新しいホストを 1 回だけ読み書きし得る。公開する root を替えて起こし直した瞬間に開いていた FD だけが当たる | 段 8b のレビュー (2026-12-22) で持ち越し。一括転送は SFS の sid を送らないので、古い sid で断られない | 一括転送の開始の時に、link の確立で得たホストの世代と FD の世代を照合する設計。直す時は /host のファイルを開いたまま root を替えて起こし直し、次の読みが STALE になる事を見る |
 | UTILS-UUDECODE | 取り込みを後回しにした sbase の uudecode | 既製のユーティリティの一括の取り込み (2026-12-23)。ユーザー決定「ソース本体の書き換えが必要ならそれは後回し」。uudecode は lstat・chmod・umask が無い (10〜20 行) | ユーザーが書き換えを認めた時 |
+| SH-PIPE-64K | シェルのパイプは 64 KiB まで。超えた分は次のコマンドへ渡らず、`cat 大きいファイル \| wc` などが先頭 64 KiB だけの答えになる (PIPE_BUF_SIZE、fd_redirect_write) | big-file B4 のレビュー (2026-12-24)。前からの作り。man には書いた。直し方 (足りない分を一時ファイルへ、または理由を出して止める) は設計が要る | パイプの設計の段で、200 KB を `cat \| wc -c` して同じ数が出る事 |
 | DF-NOSPC-REST | tar・wget・install・cdinst の満杯の時の表示と、GUI の edit の保存失敗で変更の印を残す事 | df の段 (2026-12-23) は転送・tee・hsync まで。edit (apps) は H-7 で保留 | それぞれを次に改修する時に、小さい媒体で確かめる |
 | GF-PLL-TOL | GeForce の 800×600@60 (40,000 kHz)・1280×800@75・1440×900@60 の行が、PLL の許容差 ±0.5% で落ちて出ない (`sys/dev/video/geforce/display/pll_program.c`) | 実機ログ 2026-11-13 の `reject … clock=40000 … reason=PLL`、段 M4 の Opus のレビュー (2026-12-23)。得られるのは約 39.5〜39.75 MHz | 許容差を手本 (nv・nouveau の選び方) と照らして見直す。同じ段で、93 行の枠を端末ごとに分けるか (DVI-I の行が VGA に押されて減る) も決める |
 

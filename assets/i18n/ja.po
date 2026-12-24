@@ -137,6 +137,14 @@ msgid "word_write_error"
 msgstr "ユーザー辞書に書き込めません (rc="
 
 msgctxt "app:sh"
+msgid "copy_stop"
+msgstr "%1$s: 中断しました。%2$s を削除します\n"
+
+msgctxt "app:sh"
+msgid "copy_limit"
+msgstr "%1$s: %2$s: %3$s には大きすぎます\n"
+
+msgctxt "app:sh"
 msgid "cannot_open"
 msgstr "%1$s: '%2$s' を開けません: %3$s\n"
 
@@ -394,15 +402,15 @@ msgstr "dd: lba=%d で読み込みエラー\n"
 
 msgctxt "app:sh"
 msgid "dd_write"
-msgstr "dd: セクタ %1$d で書き込み失敗 (%2$u バイト書き込み済み)\n"
+msgstr "dd: セクタ %1$d で書き込み失敗 (%2$s バイト書き込み済み)\n"
 
 msgctxt "app:sh"
 msgid "dd_skipped"
-msgstr "dd: %2$s に %1$u バイト書き込み (エラー %3$d 件をスキップ)\n"
+msgstr "dd: %2$s に %1$s バイト書き込み (エラー %3$d 件をスキップ)\n"
 
 msgctxt "app:sh"
 msgid "dd_wrote"
-msgstr "dd: %2$s に %1$u バイト書き込み\n"
+msgstr "dd: %2$s に %1$s バイト書き込み\n"
 
 msgctxt "app:sh"
 msgid "dd_errors"
@@ -2109,6 +2117,14 @@ msgctxt "app:more"
 msgid "missing_pattern"
 msgstr "一致する文字列がありません"
 
+msgctxt "app:hexdump"
+msgid "read_failed"
+msgstr "hexdump: %s: 読み取りに失敗しました\n"
+
+msgctxt "app:hexdump"
+msgid "too_large"
+msgstr "hexdump: %s: ファイルが大きすぎます\n"
+
 #. max-cols: 80
 msgctxt "app:hexdump"
 msgid "missing"
@@ -2119,10 +2135,26 @@ msgctxt "app:hexdump"
 msgid "option"
 msgstr "hexdump: 不明なオプション '%s'\n"
 
+msgctxt "app:wc"
+msgid "read_failed"
+msgstr "wc: %s: 読み取りに失敗しました\n"
+
+msgctxt "app:wc"
+msgid "too_large"
+msgstr "wc: %s: ファイルが大きすぎます\n"
+
 #. max-cols: 80
 msgctxt "app:wc"
 msgid "missing"
 msgstr "wc: %s: ファイルがありません\n"
+
+msgctxt "app:grep"
+msgid "read_failed"
+msgstr "grep: %s: 読み取りに失敗しました\n"
+
+msgctxt "app:grep"
+msgid "too_large"
+msgstr "grep: %s: ファイルが大きすぎます\n"
 
 #. max-cols: 80
 msgctxt "app:grep"
@@ -2208,6 +2240,10 @@ msgstr "対応していません"
 msgctxt "app:stat"
 msgid "unknown"
 msgstr "不明なエラー"
+
+msgctxt "app:tar"
+msgid "too_large"
+msgstr "大きすぎます (最大 2047 MiB)"
 
 #. max-cols: 80
 msgctxt "app:tar"
@@ -2299,10 +2335,26 @@ msgctxt "app:touch"
 msgid "create"
 msgstr "touch: '%s' を作成できません\n"
 
+msgctxt "app:tail"
+msgid "read_failed"
+msgstr "tail: %s: 読み取りに失敗しました\n"
+
+msgctxt "app:tail"
+msgid "truncated"
+msgstr "tail: 指定行数がパイプ入力の末尾 64 KiB に収まりません\n"
+
+msgctxt "app:tail"
+msgid "too_large"
+msgstr "tail: %s: ファイルが大きすぎます\n"
+
 #. max-cols: 80
 msgctxt "app:tail"
 msgid "missing"
 msgstr "tail: %s: ファイルがありません\n"
+
+msgctxt "app:head"
+msgid "too_large"
+msgstr "head: %s: ファイルが大きすぎます\n"
 
 #. max-cols: 80
 msgctxt "app:head"

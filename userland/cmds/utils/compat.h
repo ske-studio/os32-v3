@@ -1,5 +1,16 @@
 #include <stdio.h>
 #include <limits.h>
+#include <errno.h>
+
+// sbase uses perror(NULL) after printing the command and path.
+static inline void command_perror(const char *prefix)
+{
+    if (!prefix && errno == EOVERFLOW)
+        fputs("file too large\n", stderr);
+    else
+        perror(prefix);
+}
+#define perror command_perror
 #ifndef SSIZE_MAX
 #define SSIZE_MAX INT_MAX
 #endif

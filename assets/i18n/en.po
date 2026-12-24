@@ -137,6 +137,14 @@ msgid "word_write_error"
 msgstr "cannot write the user dictionary (rc="
 
 msgctxt "app:sh"
+msgid "copy_stop"
+msgstr "%s: interrupted, removing %s\n"
+
+msgctxt "app:sh"
+msgid "copy_limit"
+msgstr "%s: %s: too large for %s\n"
+
+msgctxt "app:sh"
 msgid "cannot_open"
 msgstr "%s: cannot open '%s': %s\n"
 
@@ -394,15 +402,15 @@ msgstr "dd: read error at lba=%d\n"
 
 msgctxt "app:sh"
 msgid "dd_write"
-msgstr "dd: write failed at sector %d (wrote %u bytes)\n"
+msgstr "dd: write failed at sector %d (wrote %s bytes)\n"
 
 msgctxt "app:sh"
 msgid "dd_skipped"
-msgstr "dd: wrote %u bytes -> %s (%d errors skipped)\n"
+msgstr "dd: wrote %s bytes -> %s (%d errors skipped)\n"
 
 msgctxt "app:sh"
 msgid "dd_wrote"
-msgstr "dd: wrote %u bytes -> %s\n"
+msgstr "dd: wrote %s bytes -> %s\n"
 
 msgctxt "app:sh"
 msgid "dd_errors"
@@ -2294,6 +2302,14 @@ msgctxt "app:more"
 msgid "missing_pattern"
 msgstr "Pattern not found"
 
+msgctxt "app:hexdump"
+msgid "read_failed"
+msgstr "hexdump: %s: read failed\n"
+
+msgctxt "app:hexdump"
+msgid "too_large"
+msgstr "hexdump: %s: file too large\n"
+
 #. max-cols: 80
 msgctxt "app:hexdump"
 msgid "missing"
@@ -2304,10 +2320,26 @@ msgctxt "app:hexdump"
 msgid "option"
 msgstr "hexdump: unknown option '%s'\n"
 
+msgctxt "app:wc"
+msgid "read_failed"
+msgstr "wc: %s: read failed\n"
+
+msgctxt "app:wc"
+msgid "too_large"
+msgstr "wc: %s: file too large\n"
+
 #. max-cols: 80
 msgctxt "app:wc"
 msgid "missing"
 msgstr "wc: %s: No such file\n"
+
+msgctxt "app:grep"
+msgid "read_failed"
+msgstr "grep: %s: read failed\n"
+
+msgctxt "app:grep"
+msgid "too_large"
+msgstr "grep: %s: file too large\n"
 
 #. max-cols: 80
 msgctxt "app:grep"
@@ -2393,6 +2425,10 @@ msgstr "Not supported"
 msgctxt "app:stat"
 msgid "unknown"
 msgstr "Unknown error"
+
+msgctxt "app:tar"
+msgid "too_large"
+msgstr "too large (max 2047 MiB)"
 
 #. max-cols: 80
 msgctxt "app:tar"
@@ -2484,10 +2520,26 @@ msgctxt "app:touch"
 msgid "create"
 msgstr "touch: cannot create '%s'\n"
 
+msgctxt "app:tail"
+msgid "read_failed"
+msgstr "tail: %s: read failed\n"
+
+msgctxt "app:tail"
+msgid "truncated"
+msgstr "tail: requested lines exceed the last 64 KiB of pipe input\n"
+
+msgctxt "app:tail"
+msgid "too_large"
+msgstr "tail: %s: file too large\n"
+
 #. max-cols: 80
 msgctxt "app:tail"
 msgid "missing"
 msgstr "tail: %s: No such file\n"
+
+msgctxt "app:head"
+msgid "too_large"
+msgstr "head: %s: file too large\n"
 
 #. max-cols: 80
 msgctxt "app:head"

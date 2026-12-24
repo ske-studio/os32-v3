@@ -24,7 +24,7 @@ int fs_is_dir(const char *path);
 int fs_path_kind(const char *path);
 
 int shell_copy_stream(const char *cmd, const char *src, const char *dst,
-                      u8 *buf, u32 capacity, u32 *total);
+                      u8 *buf, u32 capacity, unsigned long long *total);
 
 /* OS32_ERR_* → 人間向けメッセージ */
 const char *fs_strerror(int rc);
@@ -46,6 +46,6 @@ int fs_join_path(char *dst_path, const char *dir_path, const char *name);
 int fs_parse_two_args(const char *cmd, int skip, char *arg1, char *arg2);
 
 /* 数値をサイズ文字列に変換 */
-void format_size(u32 size, char *buf, int max_len);
+void format_size(unsigned long long size, char *buf, int max_len);
 
 #endif /* CMD_FS_SHARED_H */

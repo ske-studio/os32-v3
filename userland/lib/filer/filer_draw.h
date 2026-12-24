@@ -52,7 +52,7 @@
 
 typedef struct {
     char name[FL_MAX_NAME_LEN];
-    u32  size;
+    unsigned long long size;
     u8   is_dir;
     u8   is_exe;
 } FL_Entry;
@@ -86,7 +86,7 @@ void fldraw_str(int x, int y, const char *s, int max_len, u8 attr);
 void fldraw_number(int x, int y, u32 val, u8 attr);
 
 /* サイズ文字列描画 (KB/MB自動変換) */
-void fldraw_size_str(int x, int y, u32 size, u8 attr);
+void fldraw_size_str(int x, int y, unsigned long long size, u8 attr);
 
 /* ヘッダ行描画 */
 void fldraw_header(const FL_State *st);

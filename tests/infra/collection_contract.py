@@ -138,7 +138,7 @@ FIXED_MUTATIONS = {
         "ex_open_leak ex_print_interrupted ex_unlink_link_name ex_keep_partial ex_copy_close "
         "ex_move_unlink ex_move_after_publish ex_move_bad_size ex_stop_eats_key ex_omit_output "
         "ex_omit_copy ex_omit_wait ex_skip_rescue ex_skip_stop_display ex_only_hw ex_only_normal "
-        "ex_short_circuit ex_exit_shell"
+        "ex_short_circuit ex_exit_shell ex_large_limit ex_large_listing"
     ).split(),
     ("pc98_loop_mount", "pc98"): (
         "wrong_root_base wrong_root_drive "

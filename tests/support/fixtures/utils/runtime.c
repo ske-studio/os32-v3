@@ -1,11 +1,18 @@
 // Minimal Linux user-mode ABI for running the newlib command sources under qemu.
 #include <errno.h>
-#include <fcntl.h>
 #include <stdlib.h>
+#ifdef LARGE_COMMAND
+#include "large.inc"
+#endif
+#include <fcntl.h>
+#include <string.h>
+int os32_crt_open_flags __attribute__((weak));
 #include <sys/stat.h>
 
+#ifndef LARGE_COMMAND
 extern int main(int, char **);
 void run(int argc, char **argv) { exit(main(argc, argv)); }
+#endif
 
 #ifdef __PPC__
 __asm__(".text\n.globl _start\n_start:\n lwz 3,0(1)\n addi 4,1,4\n stwu 1,-32(1)\n bl run");
@@ -37,6 +44,10 @@ int _write(int fd, void *p, int n)
 }
 int _open(const char *path, int flags, ...)
 {
+    if (!strcmp(path, "overflow") && !os32_crt_open_flags) {
+        errno = EOVERFLOW;
+        return -1;
+    }
     int mode = flags & 3;
     if (flags & O_CREAT) mode |= 64;
     if (flags & O_TRUNC) mode |= 512;

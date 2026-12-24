@@ -6,6 +6,7 @@
 /*  ディレクトリ内のファイルサイズを再帰的に合計して表示する。                   */
 /* ======================================================================== */
 #include "os32api.h"
+#include "../lib/rt/decimal64.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -24,14 +25,14 @@ static void join_path(char *dst, int dst_size, const char *dir, const char *name
 
 struct du_ctx {
     char basepath[256];
-    unsigned long total;
+    unsigned long long total;
     int depth;
 };
 
 static void du_cb(const DirEntry_Ext *entry, void *ctx)
 {
     struct du_ctx *dc = (struct du_ctx *)ctx;
-    char fullpath[256];
+    char fullpath[256], digits[21];
 
     /* . と .. をスキップ */
     if (entry->name[0] == '.') {
@@ -53,17 +54,18 @@ static void du_cb(const DirEntry_Ext *entry, void *ctx)
             os32_ls(fullpath, du_cb, &sub);
             dc->total += sub.total;
             if (!opt_summary) {
-                printf("%8lu  %s\n", sub.total, fullpath);
+                printf("%8s  %s\n", os32_decimal64(digits, sub.total), fullpath);
             }
         }
     } else {
-        dc->total += entry->size;
+        dc->total += ((unsigned long long)OS32_LS_SIZE_HI(*entry) << 32 | entry->size);
     }
 }
 
 int main(int argc, char **argv, KernelAPI *kapi)
 {
     struct du_ctx ctx;
+    char digits[21];
     const char *target = ".";
     int i;
 
@@ -86,7 +88,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     ctx.depth = 0;
 
     os32_ls(target, du_cb, &ctx);
-    printf("%8lu  %s\n", ctx.total, target);
+    printf("%8s  %s\n", os32_decimal64(digits, ctx.total), target);
 
     return 0;
 }

@@ -12,11 +12,13 @@
 #include "os32api.h"
 #include "msg/os32_msg.h"
 #include "msg_grep.h"
+#include "../lib/rt/decimal64.h"
 #include <string.h>
 #include <stdio.h>
 
 static KernelAPI *api;
-static int match_count = 0;
+static int failed;
+static int any_match;
 
 /* オプションフラグ */
 static int opt_ignore_case = 0;
@@ -55,76 +57,59 @@ static int str_contains(const char *haystack, const char *needle)
     return 0;
 }
 
-/* バッファ内の各行を検索してマッチした行を出力 */
-static void grep_buffer(const char *buf, int len, const char *pattern,
-                         const char *filename, int show_filename)
+#define LINE_LIMIT 65536
+
+static int grep_line(char *line, int len, const char *pattern, const char *filename,
+                     unsigned long long number)
 {
-    char line[1024];
-    int li = 0;
-    int i;
-    int line_num = 0;
-    int local_count = 0;
-
-    for (i = 0; i <= len; i++) {
-        if (i == len || buf[i] == '\n') {
-            int matched;
-            line[li] = '\0';
-            line_num++;
-            matched = str_contains(line, pattern);
-
-            /* -v: マッチを反転 */
-            if (opt_invert) matched = !matched;
-
-            if (matched) {
-                local_count++;
-                match_count++;
-                if (!opt_count_only) {
-                    if (show_filename) printf("%s:", filename);
-                    if (opt_line_number) printf("%d:", line_num);
-                    printf("%s\n", line);
-                }
-            }
-            li = 0;
-        } else if (li < 1022) {
-            line[li++] = buf[i];
-        }
+    line[len] = '\0';
+    if (str_contains(line, pattern) == opt_invert) return 0;
+    if (!opt_count_only) {
+        char digits[21];
+        if (filename) printf("%s:", filename);
+        if (opt_line_number) printf("%s:", os32_decimal64(digits, number));
+        printf("%s\n", line);
     }
-
-    /* -c: ファイルごとのマッチ数を表示 */
-    if (opt_count_only) {
-        if (show_filename) printf("%s:", filename);
-        printf("%d\n", local_count);
-    }
+    return 1;
 }
 
-/* ファイルを読み取って grep */
 static void grep_file(const char *path, const char *pattern, int show_filename)
 {
-    static char buf[65536];
-    int fd, sz;
-
-    fd = api->sys_open(path, KAPI_O_RDONLY);
+    static char buf[65536], line[LINE_LIMIT + 1];
+    const char *filename = show_filename ? path : NULL;
+    unsigned long long number = 0, count = 0, bytes = 0;
+    int used = 0, sz;
+    int fd = path ? api->sys_open(path, KAPI_O_RDONLY | KAPI_O_LARGEFILE) : 0;
     if (fd < 0) {
-        printf(os32_msg(M_MISSING), path);
+        if (fd == OS32_ERR_OVERFLOW) failed = 1;
+        printf(fd == OS32_ERR_OVERFLOW ? os32_msg(M_TOO_LARGE) : os32_msg(M_MISSING), path);
         return;
     }
-    sz = api->sys_read(fd, buf, sizeof(buf) - 1);
-    api->sys_close(fd);
-    if (sz <= 0) return;
-    buf[sz] = '\0';
-    grep_buffer(buf, sz, pattern, path, show_filename);
-}
-
-/* stdin から読み取って grep */
-static void grep_stdin(const char *pattern)
-{
-    static char buf[65536];
-    int sz;
-
-    sz = api->sys_read(0, buf, sizeof(buf) - 1);
-    if (sz <= 0) return;
-    buf[sz] = '\0';
-    grep_buffer(buf, sz, pattern, "(stdin)", 0);
+    while ((sz = api->sys_read(fd, buf, sizeof(buf))) > 0) {
+        bytes += sz;
+        for (int i = 0; i < sz; i++) {
+            if (buf[i] == '\n' || used == LINE_LIMIT) {
+                count += grep_line(line, used, pattern, filename, ++number);
+                used = 0;
+            }
+            if (buf[i] != '\n') line[used++] = buf[i];
+        }
+    }
+    if (path) api->sys_close(fd);
+    if (sz < 0) {
+        printf(os32_msg(M_READ_FAILED), path ? path : "(stdin)");
+        failed = 1;
+        return;
+    }
+    if (!bytes) return;
+    if (used) /* the last line without a newline */
+        count += grep_line(line, used, pattern, filename, ++number);
+    if (count) any_match = 1;
+    if (opt_count_only) {
+        char digits[21];
+        if (filename) printf("%s:", filename);
+        printf("%s\n", os32_decimal64(digits, count));
+    }
 }
 
 int main(int argc, char **argv, KernelAPI *kapi)
@@ -174,7 +159,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
             printf("Usage: grep [-invc] PATTERN [FILE...]\n");
             return 2;
         }
-        grep_stdin(argv[pattern_idx]);
+        grep_file(NULL, argv[pattern_idx], 0);
     } else {
         /* ファイル数をカウント */
         file_count = 0;
@@ -188,5 +173,5 @@ int main(int argc, char **argv, KernelAPI *kapi)
         }
     }
 
-    return (match_count > 0) ? 0 : 1;
+    return failed || !any_match;
 }

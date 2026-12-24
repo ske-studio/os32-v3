@@ -431,6 +431,9 @@ def palette_media(directory):
     user = directory / "user"
     app = user / "paldac.bin"
     manifest = json.loads(Path("build/ppc-ram-root.json").read_text())
+    # Manuals and notices are not shown here, and the photo needs their room.
+    manifest = {name: source for name, source in manifest.items()
+                if not name.startswith(("/usr/man/", "/sys/licenses/"))}
     manifest.update({"/bin/paldac.bin": str(app), "/sys/unicode.bin": str(directory / "unicode.bin"),
                      "/stripe": str(directory / "stripe"), "/photo": str(directory / "photo")})
     template = directory / "template.json"
@@ -440,7 +443,8 @@ def palette_media(directory):
             f"BUILD_OUT={directory}/build",
             f"PPC_UNICODE={directory}/unicode.bin", f"ROOT_MANIFEST={template}",
             # The photo needs the room that the product's optional commands use.
-            "KB_ROOT_BINS=", "PPC_ROOT_DIAG=1"]  # Keep only the separate gfxdiag.
+            "KB_ROOT_BINS=", "KB_MUCOM_BIN=", "KB_MUCOM_FILES=", "KB_MUCOM_NOTICES=",
+            "KB_MUCOM_PORT_NOTICE=", "KB_LZ4_BIN=", "PPC_ROOT_DIAG=1"]  # Keep only the separate gfxdiag.
     subprocess.run([*args, app], check=True)
     subprocess.run([*args, "all", "private-iso"], check=True)
     return directory / "boot.iso"

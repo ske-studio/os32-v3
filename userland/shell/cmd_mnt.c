@@ -1,3 +1,4 @@
+#include "../lib/rt/decimal64.h"
 #include "cmd_fs_shared.h"
 #include "msg_sh.h"
 #include "../lib/msg/os32_msg.h"
@@ -415,8 +416,9 @@ static int cmd_dd(int argc, char **argv)
     }
 
     if (out_path) {
-        u32 total_bytes = 0;
-        int fd = g_api->sys_open(out_path, 0x0301);
+        unsigned long long total_bytes = 0;
+        char digits[21];
+        int fd = g_api->sys_open(out_path, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC | KAPI_O_LARGEFILE);
         if (fd < 0) {
             sh_msg(ATTR_RED, M_DD_CREATE, out_path, fd);
             g_api->mem_free(buf);
@@ -443,7 +445,7 @@ static int cmd_dd(int argc, char **argv)
             {
                 int w = g_api->sys_write(fd, buf, bps);
                 if (w < 0 || (u32)w != bps) {
-                    sh_msg(ATTR_RED, M_DD_WRITE, lba + i, (unsigned)total_bytes);
+                    sh_msg(ATTR_RED, M_DD_WRITE, lba + i, os32_decimal64(digits, total_bytes));
                     g_api->sys_close(fd);
                     g_api->mem_free(buf);
                     return SH_STATUS_ERROR;
@@ -453,9 +455,9 @@ static int cmd_dd(int argc, char **argv)
         }
         g_api->sys_close(fd);
         if (err_count > 0)
-            sh_msg(ATTR_YELLOW, M_DD_SKIPPED, (unsigned)total_bytes, out_path, err_count);
+            sh_msg(ATTR_YELLOW, M_DD_SKIPPED, os32_decimal64(digits, total_bytes), out_path, err_count);
         else
-            sh_msg(ATTR_GREEN, M_DD_WROTE, (unsigned)total_bytes, out_path);
+            sh_msg(ATTR_GREEN, M_DD_WROTE, os32_decimal64(digits, total_bytes), out_path);
     } else {
         u32 global_off = 0;
         for (i = 0; i < count; i++) {

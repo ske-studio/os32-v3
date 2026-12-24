@@ -98,7 +98,7 @@ int lanbench_report(char *buf, unsigned cap)
     if (lb.active || !lb.mode) return snprintf(buf, cap, "pending");
     char value[21];
     return snprintf(buf, cap, "trial=1 op=%u offset=0 cold=0 elapsed_us=%s empty_us=0 bytes=%u crc32=%u result=%d",
-                     (unsigned)lb.mode, decimal64(value, lb.elapsed), lb.bytes,
+                     (unsigned)lb.mode, os32_decimal64(value, lb.elapsed), lb.bytes,
                      (unsigned)crc32_core_final(lb.crc), lb.result);
 }
 

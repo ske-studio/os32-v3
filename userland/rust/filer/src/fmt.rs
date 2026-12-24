@@ -31,7 +31,11 @@ pub fn put_num(dst: &mut [u8], at: usize, v: i32) -> usize {
 /// `dst[at..]` へ符号なし 10 進数を詰める。
 #[inline(never)]
 pub fn put_u32(dst: &mut [u8], at: usize, v: u32) -> usize {
-    let mut tmp = [0u8; 12];
+    put_u64(dst, at, v as u64)
+}
+
+pub fn put_u64(dst: &mut [u8], at: usize, v: u64) -> usize {
+    let mut tmp = [0u8; 20];
     let mut k = 0usize;
     let mut u = v;
     if u == 0 {

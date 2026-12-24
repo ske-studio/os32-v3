@@ -146,6 +146,14 @@ int main(int argc, char **argv
 /* アーカイブの fd (同時に 1 本しか開かない) */
 static int g_fd = -1;
 
+static const char *open_error(int fd, const char *fallback)
+{
+#ifndef HOST_TEST
+    if (fd == OS32_ERR_OVERFLOW) return os32_msg(M_TOO_LARGE);
+#endif
+    return fallback;
+}
+
 static int io_open_read(const char *path)
 {
 #ifdef HOST_TEST
@@ -220,7 +228,10 @@ static int io_stat(const char *path, unsigned long *size, int *type)
     return 0;
 #else
     OS32_Stat st;
-    if (g_api->sys_stat(path, &st) != 0) return -1;
+    int rc = g_api->sys_stat(path, &st);
+    if (rc == OS32_ERR_OVERFLOW) return -2;
+    if (rc != 0) return -1;
+    if (st.st_size > 0x7fffffffUL) return -2;
     *size = (unsigned long)st.st_size;
     /* st_mode の種別ビットは FS ごとに違うので、ディレクトリかどうかは
      * sys_open で確かめる (vfs_open はディレクトリを断る、06_filesystem §6-1)。 */
@@ -484,7 +495,12 @@ static int add_path(const char *path, int depth)
     int mark_pool, mark_ent, first, i, count;
     int rc = 0;
 
-    if (io_stat(path, &size, &type) != 0) {
+    rc = io_stat(path, &size, &type);
+    if (rc == -2 || (!rc && size > 0x7fffffffUL)) {
+        err_path(path, os32_msg(M_TOO_LARGE));
+        return -1;
+    }
+    if (rc != 0) {
         err_path(path, os32_msg(M_MISSING_PATH));
         return -1;
     }
@@ -555,7 +571,7 @@ static int cmd_create(const char *archive, int argc, char **argv, int first)
 
     g_fd = io_open_write(archive);
     if (g_fd < 0) {
-        err_path(archive, os32_msg(M_CREATE));
+        err_path(archive, open_error(g_fd, os32_msg(M_CREATE)));
         return TAR_EXIT_FAIL;
     }
     mt_bind(&g_tar);
@@ -583,7 +599,7 @@ static int open_archive_for_read(const char *archive, mtar_t *tar)
 {
     g_fd = io_open_read(archive);
     if (g_fd < 0) {
-        err_path(archive, os32_msg(M_MISSING_PATH));
+        err_path(archive, open_error(g_fd, os32_msg(M_MISSING_PATH)));
         return -1;
     }
     mt_bind(tar);
@@ -642,7 +658,7 @@ static int extract_one(const mtar_header_t *h, const char *destdir)
     mkdir_parents(dest, 0);
     fd = io_open_write(dest);
     if (fd < 0) {
-        err_path(dest, os32_msg(M_CREATE));
+        err_path(dest, open_error(fd, os32_msg(M_CREATE)));
         return -1;
     }
     left = h->size;

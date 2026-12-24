@@ -140,6 +140,10 @@ int  sh_status_from_kind(int kind, int code);
 #ifdef SHELL_AS_APP
 extern int sh_terminal_input;
 #define SH_TERMINAL_ARG "--gui-terminal"
+void sh_yield_gui(void);
+#else
+#define sh_terminal_input 0
+#define sh_yield_gui() ((void)0)
 #endif
 extern int sh_exit_flag;   /* 終了要求が立ったか */
 extern int sh_exit_code;   /* そのときの終了値 */

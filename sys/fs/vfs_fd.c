@@ -628,6 +628,7 @@ int vfs_lseek64(int fd, const OS32_Off64 *off, int whence, OS32_Off64 *out)
 {
     u64 pos;
     if (!off || !out) return VFS_ERR_INVAL;
+    if (fd == 0 && fd_redirect_ifmt(0, &fd) != OS_S_IFREG) return VFS_ERR_INVAL;
     int rc = vfs_seek64(fd, (i64)(((u64)off->hi << 32) | off->lo), whence, &pos);
     if (!rc) *out = (OS32_Off64){(u32)pos, (u32)(pos >> 32)};
     return rc;

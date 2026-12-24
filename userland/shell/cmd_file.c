@@ -1,3 +1,4 @@
+#include "../lib/rt/decimal64.h"
 #include "ls.h"
 #include "cmd_output.h"
 #include "cmd_fs_shared.h"
@@ -76,19 +77,28 @@ static int refuse_same_file(const char *cmd, const char *src, const char *dst)
     return rc != 0;
 }
 
+static unsigned long long stat_size(const OS32_Stat64 *st)
+{
+    return (unsigned long long)st->st_size_hi << 32 | st->st_size_lo;
+}
+
 enum { RP_DIRECT, RP_TMP, RP_REFUSE };
 
-static int replace_plan(const OS32_Stat *dst, const char *dst_path, u32 new_size)
+static int replace_plan(const OS32_Stat64 *dst, const char *dst_path, unsigned long long new_size)
 {
     OS32_FsInfo fs;
     if (g_api->sys_fs_info(dst_path, 0, &fs, sizeof(fs)) == 0 && fs.total_blocks) {
-        u32 unit = fs.block_size;
-        u32 need = new_size / unit + (new_size % unit != 0);
-        u32 old = dst->st_size / unit + (dst->st_size % unit != 0);
-        u32 cost = need + need / 256 + 2;
+        /* Block sizes are powers of two. FAT has no inode number.
+         * ramfs (rd) has inodes but no indirect blocks. */
+        unsigned shift = __builtin_ctz(fs.block_size);
+        unsigned long long cost = (new_size + fs.block_size - 1) >> shift;
+        if (dst->st_ino && !(fs.dev[0] == 'r' && fs.dev[1] == 'd')) {
+            unsigned a = shift - 2;
+            cost += (cost >> a) + (cost >> (2 * a)) + 3;
+        }
         if (cost > fs.free_blocks) {
-            int fits = need <= old || cost - fs.free_blocks <= old;
-            return fits ? RP_DIRECT : RP_REFUSE;
+            u32 old = dst->st_blocks >> (shift - 9);
+            return cost - fs.free_blocks <= old ? RP_DIRECT : RP_REFUSE;
         }
     }
     return dst->st_nlink >= 2 ? RP_DIRECT : RP_TMP;
@@ -107,10 +117,10 @@ static int replace_tmp_open(char *tmp, u32 cap, const char *dst_path)
         u32 n = (tick + i) & 0xffffff;
         for (int j = 7; j >= 2; --j, n >>= 4)
             tmp[dir + j] = "0123456789ABCDEF"[n & 15];
-        OS32_Stat st;
-        int rc = g_api->sys_stat(tmp, &st);
+        OS32_Stat64 st;
+        int rc = g_api->sys_stat64(tmp, &st, sizeof(st));
         if (rc == OS32_ERR_NOTFOUND)
-            return g_api->sys_open(tmp, KAPI_O_WRONLY | KAPI_O_CREAT);
+            return g_api->sys_open(tmp, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_LARGEFILE);
         if (rc) return -1;
     }
     return -1;
@@ -127,7 +137,7 @@ static void replace_discard(const char *cmd, const char *tmp)
 #define COPY_LOAN (1024u * 1024u)
 #define COPY_FREE_PAGES (5u * COPY_LOAN / 4096u)
 
-static u8 *copy_loan(const char *dst, u32 size, u32 capacity)
+static u8 *copy_loan(const char *dst, unsigned long long size, u32 capacity)
 {
     OS32_FsInfo fs;
     MemStat mem;
@@ -139,51 +149,67 @@ static u8 *copy_loan(const char *dst, u32 size, u32 capacity)
 }
 
 static int copy_body(const char *cmd_name, int fd_in, const char *src, int fd_out,
-                     const char *dst, u8 *buf, u32 capacity, u32 limit, u32 *copied)
+                     const char *dst, u8 *buf, u32 capacity, u32 limit,
+                     unsigned long long expected, unsigned long long *copied)
 {
-    int rc = 0;
     u32 used = 0;
+    int result = -1;
+    int shown = 0;
+    int progress = expected >= (16u << 20) && g_api->sys_isatty(1);
     /* R6: read / write の失敗をここで拾って**負**を返す。0 を返していたころ、
      * 別 FS への mv (do_move_file) が「コピーできた」と読んで sys_unlink(src)
      * まで走り、中途半端な複製だけを残して原本を消していた。 */
     while (1) {
-        if (exec_cmd_interrupted()) return -1;
+        if (sh_terminal_input) sh_yield_gui();
+        if (exec_cmd_interrupted()) break;
         u32 room = limit - used;
         int sz = g_api->sys_read(fd_in, buf + used, room < capacity ? room : capacity);
         if (sz < 0) {
+            if (shown) g_api->kprintf(ATTR_WHITE, "\n");
             sh_msg(ATTR_RED, M_READ_FAILED, cmd_name, src);
-            rc = -1;
-            break;
+            return -1;
         }
         used += (u32)sz;
         if (sz && limit > capacity && used < limit) continue;
         for (u32 pos = 0; pos < used; ) {
-            if (pos && exec_cmd_interrupted()) return -1;
-            int n = g_api->sys_write(fd_out, buf + pos, used - pos);
+            if (pos && sh_terminal_input) sh_yield_gui();
+            if (pos && exec_cmd_interrupted()) goto done;
+            u32 part = used - pos;
+            if (sh_terminal_input && part > capacity) part = capacity;
+            int n = g_api->sys_write(fd_out, buf + pos, part);
             if (n <= 0) {
+                if (shown) g_api->kprintf(ATTR_WHITE, "\n");
                 sh_msg(ATTR_RED, M_WRITE_FAILED,
                                cmd_name, dst, fs_strerror(n ? n : OS32_ERR_IO));
-                rc = -1;
-                break;
+                return -1;
             }
             pos += n;
         }
-        if (rc) break;
         *copied += used;
-        if (!sz) break;
+        if (progress && (*copied >> 23) != ((*copied - used) >> 23)) {
+            shown = 1;
+            g_api->kprintf(ATTR_WHITE, "\r  %s: %u / %u MiB", cmd_name,
+                           (u32)(*copied >> 20), (u32)(expected >> 20));
+        }
+        if (!sz) {
+            result = 0;
+            break;
+        }
         used = 0;
     }
-    return rc;
+done:
+    if (shown) g_api->kprintf(ATTR_WHITE, "\n");
+    return result;
 }
 
 int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
-                      u8 *buf, u32 capacity, u32 *total)
+                      u8 *buf, u32 capacity, unsigned long long *total)
 {
     int fd_in, fd_out = -1, rc;
 
-    u32 copied = 0;
+    unsigned long long copied = 0;
     if (refuse_same_file(cmd_name, src, dst)) return -1;
-    fd_in = g_api->sys_open(src, KAPI_O_RDONLY);
+    fd_in = g_api->sys_open(src, KAPI_O_RDONLY | KAPI_O_LARGEFILE);
     if (fd_in < 0) {
         sh_msg(ATTR_RED, M_CANNOT_OPEN,
                        cmd_name, src, fs_strerror(fd_in));
@@ -194,8 +220,8 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
         g_api->sys_close(fd_in);
         return -1;
     }
-    OS32_Stat original, copy;
-    rc = g_api->sys_stat(dst, &copy);
+    OS32_Stat64 original, copy;
+    rc = g_api->sys_stat64(dst, &copy, sizeof(copy));
     int new_dst = rc == OS32_ERR_NOTFOUND;
     if ((rc && !new_dst) || exec_cmd_interrupted()) {
         if (rc && !new_dst)
@@ -203,28 +229,44 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
         g_api->sys_close(fd_in);
         return -1;
     }
-    rc = g_api->sys_stat(src, &original);
+    rc = g_api->sys_stat64(src, &original, sizeof(original));
     if (rc || exec_cmd_interrupted()) {
         g_api->sys_close(fd_in);
         if (rc) sh_msg(ATTR_RED, M_VERIFY_FAILED, cmd_name, src);
         return -1;
     }
 
+    unsigned long long expected = stat_size(&original);
     char tmp[PATH_MAX_LEN];
     int plan = RP_DIRECT;
     if (!new_dst && (copy.st_mode & OS_S_IFMT) == OS_S_IFREG) {
-        plan = replace_plan(&copy, dst, original.st_size);
-        if (plan == RP_REFUSE) {
-            sh_msg(ATTR_RED, M_WRITE_FAILED, cmd_name, dst, fs_strerror(OS32_ERR_NOSPC));
-            g_api->sys_close(fd_in);
-            return -1;
-        }
+        plan = replace_plan(&copy, dst, expected);
     }
-    u8 *loan = copy_loan(dst, original.st_size, capacity);
+    u8 *loan = copy_loan(dst, expected, capacity);
     if (plan == RP_TMP) fd_out = replace_tmp_open(tmp, sizeof(tmp), dst);
     int temporary = fd_out >= 0;
+    int flags = KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_LARGEFILE;
     if (!temporary)
-        fd_out = g_api->sys_open(dst, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
+        fd_out = g_api->sys_open(dst, flags);
+    if (fd_out >= 0) {
+        OS32_Off64 end = {original.st_size_lo, original.st_size_hi}, zero = {0}, pos;
+        rc = g_api->sys_lseek64(fd_out, &end, 0, &pos);
+        if (!rc) rc = g_api->sys_lseek64(fd_out, &zero, 0, &pos);
+        if (rc || plan == RP_REFUSE || exec_cmd_interrupted()) {
+            g_api->sys_close(fd_out);
+            g_api->sys_close(fd_in);
+            if (rc == OS32_ERR_OVERFLOW)
+                sh_msg(ATTR_RED, M_COPY_LIMIT, cmd_name, src, dst);
+            else if (rc || plan == RP_REFUSE)
+                sh_msg(ATTR_RED, M_WRITE_FAILED, cmd_name, dst,
+                       fs_strerror(rc ? rc : OS32_ERR_NOSPC));
+            goto discard;
+        }
+        if (!temporary && !new_dst) {
+            g_api->sys_close(fd_out);
+            fd_out = g_api->sys_open(dst, flags | KAPI_O_TRUNC);
+        }
+    }
     if (fd_out < 0) {
         sh_msg(ATTR_RED, M_CANNOT_CREATE,
                        cmd_name, dst, fs_strerror(fd_out));
@@ -234,12 +276,12 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
 
     const char *out_path = temporary ? tmp : dst;
     rc = copy_body(cmd_name, fd_in, src, fd_out, dst, loan ? loan : buf,
-                   capacity, loan ? COPY_LOAN : capacity, &copied);
+                   capacity, loan ? COPY_LOAN : capacity, expected, &copied);
     g_api->sys_close(fd_in);
     g_api->sys_close(fd_out);
     if (rc || exec_cmd_interrupted()) goto discard;
-    int verified = g_api->sys_stat(out_path, &copy) == 0 &&
-                   original.st_size == copied && copy.st_size == copied;
+    int verified = g_api->sys_stat64(out_path, &copy, sizeof(copy)) == 0 &&
+                   expected == copied && stat_size(&copy) == copied;
     if (exec_cmd_interrupted() || !verified) {
         if (!verified) sh_msg(ATTR_RED, M_VERIFY_FAILED, cmd_name, src);
         goto discard;
@@ -253,6 +295,8 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
     return 0;
 
 discard:
+    if ((temporary || new_dst) && exec_cmd_interrupted())
+        sh_msg(ATTR_RED, M_COPY_STOP, cmd_name, temporary ? tmp : dst);
     if (loan) g_api->mem_free(loan);
     if (temporary) replace_discard(cmd_name, tmp);
     if (new_dst) {
@@ -263,7 +307,7 @@ discard:
     return -1;
 }
 
-static int do_copy_file(const char *cmd_name, const char *src, const char *dst, u32 *total)
+static int do_copy_file(const char *cmd_name, const char *src, const char *dst, unsigned long long *total)
 {
     if (ensure_io_buf(IO_BUF_SIZE) < 0) {
         sh_msg(ATTR_RED, M_NO_MEMORY, cmd_name);
@@ -396,8 +440,8 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
         return SH_STATUS_ERROR;
     }
 
-    OS32_Stat parent, child;
-    int have_dev = g_api->sys_stat(src, &parent) == 0;
+    OS32_Stat64 parent, child;
+    int have_dev = g_api->sys_stat64(src, &parent, sizeof(parent)) == 0;
     /* 収集後にコピーを実行 */
     for (i = 0; i < local_count; i++) {
         if (exec_cmd_interrupted()) { status = SH_STATUS_ABORTED; break; }
@@ -414,7 +458,7 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
         }
 
         if (local_entries[i].is_dir) {
-            if ((have_dev && g_api->sys_stat(src_path, &child) == 0)
+            if ((have_dev && g_api->sys_stat64(src_path, &child, sizeof(child)) == 0)
                     ? child.st_dev != parent.st_dev : *g_api->vfs_devname(src_path)) {
                 sh_msg(ATTR_RED, M_CP_MOUNT, src_path);
                 continue;
@@ -643,27 +687,21 @@ static int cmd_rm(int argc, char **argv)
  *   - 改行で終わるバッファの後ろで行番号を出さない (行がまだ始まっていない)
  *   - sys_read の切れ目が行の途中でも、そこで 1 行終わったことにしない
  * 改行で終わらないまま入力が尽きたときの行末の改行は cmd_cat が足す。 */
-static void cat_with_linenum(const u8 *data, int len, int *line_num, int *at_bol)
+static void cat_with_linenum(const u8 *data, int len, unsigned long long *line_num, int *at_bol)
 {
     int i, start;
-    char num_buf[12];
+    char num_buf[22];
     int nlen, j;
 
     i = 0;
     while (i < len && !exec_cmd_interrupted()) {
         if (*at_bol) {
             /* 行番号を出力 */
+            char digits[21];
+            const char *n = os32_decimal64(digits, *line_num);
             nlen = 0;
-            {
-                int n = *line_num;
-                char tmp[12];
-                int ti = 0;
-                if (n == 0) tmp[ti++] = '0';
-                while (n > 0) { tmp[ti++] = '0' + (n % 10); n /= 10; }
-                /* 6桁右寄せ */
-                for (j = 0; j < 6 - ti; j++) num_buf[nlen++] = ' ';
-                while (ti > 0) num_buf[nlen++] = tmp[--ti];
-            }
+            for (j = (int)strlen(n); j < 6; j++) num_buf[nlen++] = ' ';
+            while (*n) num_buf[nlen++] = *n++;
             num_buf[nlen++] = ' ';
             num_buf[nlen++] = ' ';
             g_api->sys_write(1, num_buf, nlen);
@@ -690,7 +728,7 @@ static void cat_with_linenum(const u8 *data, int len, int *line_num, int *at_bol
  * 行が終わったことにしないため)。終わりは sys_read が 0 以下を返したところ。 */
 static void cat_stream(int fd, int show_linenum)
 {
-    int line_num = 1;
+    unsigned long long line_num = 1;
     int at_bol = 1;
     int r;
 
@@ -748,7 +786,7 @@ static int cmd_cat(int argc, char **argv)
     for (i = file_start; i < argc && !exec_cmd_interrupted(); i++) {
         int fd;
 
-        fd = g_api->sys_open(argv[i], KAPI_O_RDONLY);
+        fd = g_api->sys_open(argv[i], KAPI_O_RDONLY | KAPI_O_LARGEFILE);
         if (fd < 0) {
             /* ディレクトリは open が OS32_ERR_ISDIR を返す (以前は生の
              * ディレクトリブロックを吐いていた) */

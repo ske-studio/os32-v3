@@ -619,6 +619,8 @@ int sh_refused_peek(void)
 /* ======================================================================== */
 static int execute_command_line(const char *cmd)
 {
+    if (sh_terminal_input && g_exec_depth > 1 && exec_cmd_interrupted())
+        return SH_STATUS_ABORTED;
     static char expanded_buf[CMD_BUF_SIZE];
     const char *src;
     int has_pipe = 0;
@@ -805,6 +807,10 @@ static int execute_command_line(const char *cmd)
                  * 上書きしておけば、段ループを抜けた後もその値が残る。 */
                 if (sh_exit_flag) { status = sh_exit_code; break; }
 
+                if (sh_terminal_input && exec_cmd_interrupted()) {
+                    status = SH_STATUS_ABORTED;
+                    break;
+                }
                 if (sh_refused_peek()) { status = SH_STATUS_USAGE; break; }
             }
 
@@ -832,6 +838,7 @@ int execute_command(const char *cmd)
     int status;
 
     if (g_exec_depth == 0) sh_refused_flag = 0;
+    if (g_exec_depth == 0) sh_interrupt_reset();
     g_exec_depth++;
     status = execute_command_line(cmd);
     g_exec_depth--;

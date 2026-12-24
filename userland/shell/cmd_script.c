@@ -37,57 +37,6 @@ static int g_script_depth = 0;
 int script_in_script(void) { return g_script_depth > 0; }
 
 /* ======================================================================== */
-/*  行ごとの譲り (GUI 端末だけ)                                              */
-/*                                                                          */
-/*  sh.bin (SHELL_AS_APP) は協調型 GUI の中を走る CPL=3 アプリなので、譲ら   */
-/*  ないかぎり WM は 1 度も回らない — スクリプトが長いあいだ画面も打鍵も     */
-/*  止まる。2026-09-16 まで、この譲りは **行ごとの ESC 監視の副作用** で     */
-/*  出ていた: kbd_trygetkey が空振りすると sys/platform/pc98/input/kbd.c が exec_park_poll  */
-/*  を呼び、PIT tick 1 回に 1 度だけ WM へ park していた。監視を覗くだけの   */
-/*  kbd_peekkey に替えたときその副作用ごと消えたので、ここで明示的に譲り     */
-/*  直す (KAPI v49 sys_yield = 票 T9 D5 の第 4 の park 点)。                 */
-/*                                                                          */
-/*  間引きは消えた側と同じ **PIT tick 1 回に 1 度**。sys_yield はカーネルで  */
-/*  間引かない (明示的な譲りなので) から、間引くならここで間引く — 譲りは    */
-/*  park / resume の往復なので、`goto` で回る軽い行のループでは往復のほうが  */
-/*  行そのものより重くなる。exec_park_poll の g_poll_last_tick と同じ考え方。*/
-/*                                                                          */
-/*  常駐シェル (CUI) には譲る相手が居ないので、この行ごとの譲りは省く。   */
-/* ======================================================================== */
-#ifdef SHELL_AS_APP
-static u32 g_script_yield_tick = 0;
-
-static void script_yield_gui(void)
-{
-    u32 now = g_api->get_tick();
-
-    if (now == g_script_yield_tick) return;   /* 同じ tick の中では譲らない */
-    g_script_yield_tick = now;
-    g_api->sys_yield();
-}
-#else
-#define script_yield_gui() ((void)0)
-#endif
-
-/* ======================================================================== */
-/*  行ごとの譲り (GUI 端末だけ)                                              */
-/*                                                                          */
-/*  sh.bin (SHELL_AS_APP) は協調型 GUI の中を走る CPL=3 アプリなので、譲ら   */
-/*  ないかぎり WM は 1 度も回らない — スクリプトが長いあいだ画面も打鍵も     */
-/*  止まる。2026-09-16 まで、この譲りは **行ごとの ESC 監視の副作用** で     */
-/*  出ていた: kbd_trygetkey が空振りすると sys/platform/pc98/input/kbd.c が exec_park_poll  */
-/*  を呼び、PIT tick 1 回に 1 度だけ WM へ park していた。監視を覗くだけの   */
-/*  kbd_peekkey に替えたときその副作用ごと消えたので、ここで明示的に譲り     */
-/*  直す (KAPI v49 sys_yield = 票 T9 D5 の第 4 の park 点)。                 */
-/*                                                                          */
-/*  間引きは消えた側と同じ **PIT tick 1 回に 1 度**。sys_yield はカーネルで  */
-/*  間引かない (明示的な譲りなので) から、間引くならここで間引く — 譲りは    */
-/*  park / resume の往復なので、`goto` で回る軽い行のループでは往復のほうが  */
-/*  行そのものより重くなる。exec_park_poll の g_poll_last_tick と同じ考え方。*/
-/*                                                                          */
-/*  常駐シェル (CUI) には譲る相手が居ないので、この行ごとの譲りは省く。   */
-
-/* ======================================================================== */
 /*  内部ヘルパー: 行の先頭空白をスキップ                                     */
 /* ======================================================================== */
 static const char *skip_spaces(const char *s)
@@ -316,7 +265,11 @@ static int script_exec(int *out_status)
          * 監視より前に置くのは、GUI 中の打鍵が「WM が動いて注入リングへ
          * 入れる」ことでしか届かないため — 先に譲れば、この行の手前に
          * 打たれた ESC がその場で見える。常駐 (CUI) では消える。 */
-        script_yield_gui();
+        sh_yield_gui();
+        if (sh_terminal_input && exec_cmd_interrupted()) {
+            status = SH_STATUS_ABORTED;
+            break;
+        }
 
         /* ESC キーブレーク: **覗くだけ** でキューを確認する (KAPI v54)。
          *

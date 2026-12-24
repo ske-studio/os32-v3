@@ -13,14 +13,14 @@
 
 static KernelAPI *api;
 
-static void dump_buffer(const unsigned char *buf, int len)
+static void dump_buffer(const unsigned char *buf, int len, u32 base)
 {
     int i, j;
     int offset = 0;
 
     while (offset < len) {
         /* オフセット表示 */
-        printf("%08x  ", offset);
+        printf("%08x  ", base + offset);
 
         /* 16進数表示 */
         for (j = 0; j < 16; j++) {
@@ -48,17 +48,14 @@ static void dump_buffer(const unsigned char *buf, int len)
 
         offset += 16;
     }
-
-    /* 終端のオフセット */
-    printf("%08x\n", len);
 }
 
 int main(int argc, char **argv, KernelAPI *kapi)
 {
     static unsigned char buf[65536];
-    int max_bytes = -1;
+    u32 max_bytes = 0xffffffffu;
     int fd;
-    int sz;
+    int sz = 0;
     int i;
     const char *filepath = NULL;
 
@@ -92,7 +89,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     if (filepath) {
         fd = api->sys_open(filepath, KAPI_O_RDONLY);
         if (fd < 0) {
-            printf(os32_msg(M_MISSING), filepath);
+            printf(fd == OS32_ERR_OVERFLOW ? os32_msg(M_TOO_LARGE) : os32_msg(M_MISSING), filepath);
             return 1;
         }
     } else {
@@ -104,20 +101,25 @@ int main(int argc, char **argv, KernelAPI *kapi)
         fd = 0;
     }
 
-    sz = api->sys_read(fd, buf, sizeof(buf));
-    if (filepath) {
-        api->sys_close(fd);
+    u32 offset = 0, used = 0;
+    while (offset + used < max_bytes) {
+        u32 room = sizeof(buf) - used;
+        u32 left = max_bytes - offset - used;
+        sz = api->sys_read(fd, buf + used, left < room ? left : room);
+        if (sz <= 0) break;
+        used += sz;
+        if (used == sizeof(buf)) {
+            dump_buffer(buf, used, offset);
+            offset += used;
+            used = 0;
+        }
     }
-
-    if (sz <= 0) {
-        return 0;
+    if (filepath) api->sys_close(fd);
+    if (sz < 0) {
+        printf(os32_msg(M_READ_FAILED), filepath ? filepath : "(stdin)");
+        return 1;
     }
-
-    if (max_bytes >= 0 && max_bytes < sz) {
-        sz = max_bytes;
-    }
-
-    dump_buffer(buf, sz);
-
+    if (used) dump_buffer(buf, used, offset);
+    if (offset || used || !max_bytes) printf("%08x\n", offset + used);
     return 0;
 }

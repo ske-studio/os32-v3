@@ -22,19 +22,20 @@ static void head_buffer(const char *buf, int len, int max_lines)
     }
 }
 
-static void head_file(const char *path, int max_lines)
+static int head_file(const char *path, int max_lines)
 {
     static char buf[65536];
     int fd, sz;
 
-    fd = api->sys_open(path, KAPI_O_RDONLY);
+    fd = api->sys_open(path, KAPI_O_RDONLY | KAPI_O_LARGEFILE);
     if (fd < 0) {
-        printf(os32_msg(M_MISSING), path);
-        return;
+        printf(fd == OS32_ERR_OVERFLOW ? os32_msg(M_TOO_LARGE) : os32_msg(M_MISSING), path);
+        return fd == OS32_ERR_OVERFLOW;
     }
     sz = api->sys_read(fd, buf, sizeof(buf));
     api->sys_close(fd);
     if (sz > 0) head_buffer(buf, sz, max_lines);
+    return 0;
 }
 
 static void head_stdin(int max_lines)
@@ -47,7 +48,7 @@ static void head_stdin(int max_lines)
 
 int main(int argc, char **argv, KernelAPI *kapi)
 {
-    int max_lines = 10;
+    int max_lines = 10, status = 0;
     int i, file_start = 1;
     api = kapi;
     if (kapi->sys_isatty(1)) os32_msg_bind("app:head", kapi->mem_alloc, MSG_HEAD_BUF_BYTES);
@@ -73,9 +74,9 @@ int main(int argc, char **argv, KernelAPI *kapi)
     } else {
         for (i = file_start; i < argc; i++) {
             if (argc - file_start > 1) printf("==> %s <==\n", argv[i]);
-            head_file(argv[i], max_lines);
+            status |= head_file(argv[i], max_lines);
         }
     }
 
-    return 0;
+    return status;
 }

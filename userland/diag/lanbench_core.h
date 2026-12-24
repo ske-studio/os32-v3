@@ -16,17 +16,7 @@ static u32 initial_crc(void)
 {
     return CRC32_INIT;
 }
-static char *decimal64(char buf[21], uint64_t value)
-{
-    char *p = buf + 20;
-    *p = 0;
-    do {
-        *--p = '0' + value % 10;
-        value /= 10;
-    } while (value);
-    return p;
-}
-
+#include "../lib/rt/decimal64.h"
 
 static void pattern(u8 *buf, unsigned size)
 {

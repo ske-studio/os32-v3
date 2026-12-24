@@ -10,7 +10,7 @@ use msg::m;
 use crate::{
     boundary, clipboard, inject,
     input::{self, Action},
-    launch::{self, Attach, Outcome, Step},
+    launch::{self, Attach, Outcome, Paste, Step},
     paint,
     prompt::{self, Decision, Event, Mode, Next},
     session::Session,
@@ -89,6 +89,7 @@ pub fn run(api: *mut KernelAPI) -> i32 {
         mode: Mode::Prompt,
         line: prompt::Line::new(),
         attach: None,
+        paste_buf: [0; clipboard::CLIP_MAX],
         paste: Paste::new(),
     };
     /* 票 §5 R2: **イベントループ (とタイマ) に入る前に** con_sink_read を 1 回
@@ -144,32 +145,6 @@ fn pixels(r: Rect) -> PixelRect {
     }
 }
 
-/// 接続モードの保留貼り付け (票 N4b §2)。`os32gui_clip_get` で取り、`attach_transform`
-/// で子へ注ぐ形に直した後のバイト列を、100ms タイマごとに注入リングへ小分けする。
-/// プロンプト貼り付けは行編集なので保留は持たない (この構造体は使わない)。
-struct Paste {
-    buf: [u8; clipboard::CLIP_MAX],
-    len: usize,
-    pos: usize,
-}
-
-impl Paste {
-    const fn new() -> Self {
-        Self {
-            buf: [0; clipboard::CLIP_MAX],
-            len: 0,
-            pos: 0,
-        }
-    }
-    fn clear(&mut self) {
-        self.len = 0;
-        self.pos = 0;
-    }
-    fn active(&self) -> bool {
-        self.pos < self.len
-    }
-}
-
 struct DisplayApp<'a> {
     window: Option<Window>,
     /// 持っているだけ。`Drop` が `kill_timer` を出す。
@@ -191,6 +166,7 @@ struct DisplayApp<'a> {
     /// con_sink の `EXIT` ではなく `launch_poll` で問い合わせる。
     attach: Option<Attach>,
     /// 接続モードの保留貼り付け (票 N4b §2)。
+    paste_buf: [u8; clipboard::CLIP_MAX],
     paste: Paste,
 }
 
@@ -435,7 +411,7 @@ impl DisplayApp<'_> {
             self.repaint(ui);
             return;
         };
-        if !attach.escape() {
+        if !attach.escape(&mut self.paste) {
             /* もう出してある。二重に出しても `AGAIN` / `STALE` が返るだけだが、
              * 呼ぶ回数は 1 回にまとめる (票 D9)。 */
             return;
@@ -687,7 +663,7 @@ impl DisplayApp<'_> {
                     }
                     return;
                 }
-                self.paste.len = clipboard::attach_transform(&raw[..written], &mut self.paste.buf);
+                self.paste.len = clipboard::attach_transform(&raw[..written], &mut self.paste_buf);
                 self.paste.pos = 0;
                 if changed {
                     self.repaint(ui);
@@ -722,7 +698,7 @@ impl DisplayApp<'_> {
         // SAFETY: libos32gui::init initialized os32api. The pointer is to a
         // private buffer with exactly `n` readable bytes (start + n <= len <=
         // buf.len()); the kernel only reads it.
-        let rc = unsafe { (os32api::api().kbd_inject)(self.paste.buf[start..].as_ptr(), n as u32) };
+        let rc = unsafe { (os32api::api().kbd_inject)(self.paste_buf[start..].as_ptr(), n as u32) };
         if rc < 0 {
             /* 読み手拒否などの失敗。残りは捨て、理由を状態行に出す ([V4])。 */
             self.paste.clear();

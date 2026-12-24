@@ -7,6 +7,7 @@ UTIL_SRC := $(UTIL_SBASE) $(UTIL_ZLIB) $(wildcard lib/nkf/*.c) lib/zlib/test/min
 UTIL_OBJECTS := $(addprefix $(UTIL_OBJ)/,$(UTIL_SRC:.c=.o))
 $(UTIL_OBJ)/lib/sbase/%.o: private UTIL_FLAGS += -include userland/cmds/utils/compat.h
 $(addprefix $(UTIL_OBJ)/lib/sbase/,cmp.o cksum.o printf.o od.o): private UTIL_FLAGS += -include userland/cmds/utils/format.h
+$(addprefix $(UTIL_OBJ)/lib/sbase/,md5sum.o sha256sum.o) $(UTIL_OBJ)/lib/zlib/test/minigzip.o: private UTIL_FLAGS += -include userland/cmds/utils/largefile.h
 $(UTIL_OBJ)/lib/sbase/uuencode.o: private UTIL_FLAGS += -include userland/cmds/utils/uuencode.h
 $(UTIL_OBJ)/lib/nkf/%.o: private UTIL_FLAGS += -include userland/cmds/utils/nkf.h
 $(UTIL_OBJ)/lib/zlib/%.o: private UTIL_FLAGS += -Ilib/zlib -DHAVE_UNISTD_H

@@ -99,6 +99,27 @@ pub fn phase(status: i32) -> Phase {
 /*  接続中の 1 件                                                    */
 /* ================================================================ */
 
+/// 接続モードの保留貼り付け (票 N4b §2)。`os32gui_clip_get` で取り、`attach_transform`
+/// で子へ注ぐ形に直した後のバイト列を、100ms タイマごとに注入リングへ小分けする。
+/// プロンプト貼り付けは行編集なので保留は持たない (この構造体は使わない)。
+pub(crate) struct Paste {
+    pub len: usize,
+    pub pos: usize,
+}
+
+impl Paste {
+    pub const fn new() -> Self {
+        Self { len: 0, pos: 0 }
+    }
+    pub fn clear(&mut self) {
+        self.len = 0;
+        self.pos = 0;
+    }
+    pub fn active(&self) -> bool {
+        self.pos < self.len
+    }
+}
+
 /// 取消 (D9) の進み具合。ESC 連打で二重に `launch_cancel` を出さないための印。
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Cancel {
@@ -107,7 +128,7 @@ pub enum Cancel {
     /// ESC を受けたが `OS32_ERR_AGAIN` だった (WM がまだ取っていない)。
     /// 次のタイマでもう一度出す。
     Retry,
-    /// `launch_cancel` が 0 を返した = 取消が積まれた。`DONE` を待つだけ。
+    /// `launch_cancel` が 0 を返した = 取消が通った。次の poll で継続か終了かを調べる。
     Armed,
 }
 
@@ -177,9 +198,12 @@ impl Attach {
                 let changed = self.child != child;
                 self.child = child;
                 /* 取消が AGAIN で止まっていたなら、RUNNING になった今こそ
-                 * 通る (D9: RUNNING → KILL(child) の PENDING)。 */
+                 * 通る。 */
                 if self.cancel == Cancel::Retry {
                     Step::Retry
+                } else if self.cancel == Cancel::Armed {
+                    self.cancel = Cancel::No;
+                    Step::Redraw
                 } else if changed {
                     Step::Redraw
                 } else {
@@ -201,7 +225,8 @@ impl Attach {
     ///
     /// 既に出してある (`Retry` / `Armed`) なら何もしない — 連打しても表には
     /// `AGAIN` / `STALE` が返るだけで害は無いが、呼ぶ回数は 1 回にまとめる。
-    pub fn escape(&mut self) -> bool {
+    pub fn escape(&mut self, paste: &mut Paste) -> bool {
+        paste.clear();
         if self.cancel == Cancel::No {
             self.cancel = Cancel::Retry;
             true
@@ -212,7 +237,7 @@ impl Attach {
 
     /// `launch_cancel(token)` の戻り値を読む (D9)。
     ///
-    /// - `0`: 取消が積まれた。接続モードのまま `DONE` を待つ (子には注がない)。
+    /// - `0`: 取消を受理。次の poll が RUNNING なら次の取消を受け付ける。
     /// - `OS32_ERR_AGAIN`: WM がまだ取っていない。次のタイマで再試行。
     /// - それ以外 (`OS32_ERR_STALE` = **もう `DONE` / `FAILED` になっている**、
     ///   または不一致): **token は捨てない**。K の契約 (`sys/include/launch.h`) では
@@ -226,8 +251,7 @@ impl Attach {
             /* WM がまだ取っていない。次の poll でもう一度出す。 */
             self.cancel = Cancel::Retry;
         } else {
-            /* 0 (取消が積まれた) も STALE (もう完了している) も、あとは
-             * `launch_poll` が `DONE` / `FAILED` を渡すのを待つだけ。 */
+            /* 0 でも STALE でも token を保持して次の poll で状態を確かめる。 */
             self.cancel = Cancel::Armed;
         }
         Step::Redraw
@@ -299,14 +323,20 @@ mod tests {
         /* D9: ESC → cancel 0 → 接続モードのまま DONE を待つ。 */
         let mut a = Attach::new(21);
         assert_eq!(a.poll(0, ST_RUNNING + 4), Step::Redraw);
-        assert!(a.escape());
+        assert!(a.escape(&mut Paste::new()));
         assert!(a.cancelling());
         assert_eq!(a.cancelled(0), Step::Redraw);
         assert_eq!(a.cancel, Cancel::Armed);
         /* 2 度目の ESC は `launch_cancel` を出さない (1 回にまとめる)。 */
-        assert!(!a.escape());
+        assert!(!a.escape(&mut Paste::new()));
         /* 取消を積んだ後の poll は再試行を出さない。 */
-        assert_eq!(a.poll(0, ST_RUNNING + 4), Step::Idle);
+        assert_eq!(a.poll(0, ST_RUNNING + 4), Step::Redraw);
+        let mut paste = Paste::new();
+        paste.len = 8;
+        paste.pos = 3;
+        assert!(a.escape(&mut paste));
+        assert!(!paste.active());
+        assert_eq!(a.cancelled(0), Step::Redraw);
         assert_eq!(a.poll(0, ST_PENDING), Step::Idle);
         assert_eq!(a.poll(0, ST_DONE), Step::Finish(Outcome::Done));
     }
@@ -315,7 +345,7 @@ mod tests {
     fn again_retries_the_cancel_on_the_next_timer() {
         /* D9: PENDING / TAKEN への取消は AGAIN。次のタイマで自動再試行する。 */
         let mut a = Attach::new(33);
-        assert!(a.escape());
+        assert!(a.escape(&mut Paste::new()));
         assert_eq!(a.cancelled(ERR_AGAIN), Step::Redraw);
         assert_eq!(a.cancel, Cancel::Retry);
         /* 取られていない間は poll のたびに再試行を促す。 */
@@ -326,7 +356,7 @@ mod tests {
         assert_eq!(a.poll(0, ST_RUNNING + 6), Step::Retry);
         assert_eq!(a.child, 6);
         assert_eq!(a.cancelled(0), Step::Redraw);
-        assert_eq!(a.poll(0, ST_RUNNING + 6), Step::Idle);
+        assert_eq!(a.poll(0, ST_RUNNING + 6), Step::Redraw);
         assert_eq!(a.poll(0, ST_DONE), Step::Finish(Outcome::Done));
     }
 
@@ -336,14 +366,14 @@ mod tests {
          * であって「表が空いた」ではない。token を捨てず、取消待ちのまま
          * 次の poll で `DONE` を消費する。 */
         let mut a = Attach::new(44);
-        assert!(a.escape());
+        assert!(a.escape(&mut Paste::new()));
         assert_eq!(a.cancelled(ERR_STALE), Step::Redraw);
         assert_eq!(a.cancel, Cancel::Armed);
         assert_eq!(a.token, 44, "token は捨てない");
         assert_eq!(a.poll(0, ST_DONE), Step::Finish(Outcome::Done));
         /* 不一致の token なら poll が負を返すので、そこで戻る。 */
         let mut a = Attach::new(45);
-        assert!(a.escape());
+        assert!(a.escape(&mut Paste::new()));
         assert_eq!(a.cancelled(ERR_STALE), Step::Redraw);
         assert_eq!(a.poll(ERR_STALE, 0), Step::Finish(Outcome::Lost(ERR_STALE)));
     }
@@ -419,7 +449,8 @@ mod tests {
             match self.row {
                 Row::Pending => (0, ST_PENDING),
                 Row::Taken => (0, ST_TAKEN),
-                Row::Running(c) | Row::Killing(c) => (0, ST_RUNNING + c),
+                Row::Running(c) => (0, ST_RUNNING + c),
+                Row::Killing(_) => (0, ST_PENDING),
                 Row::Done => {
                     self.row = Row::Idle;
                     (0, ST_DONE)
@@ -471,7 +502,7 @@ mod tests {
         /* 子が終了。まだ誰も poll していないので表は DONE のまま。 */
         t.child_exit();
         /* ここで ESC。`launch_cancel` は STALE を返す。 */
-        assert!(a.escape());
+        assert!(a.escape(&mut Paste::new()));
         assert_eq!(a.cancelled(t.cancel(a.token)), Step::Redraw);
         /* この時点で表はまだ空いていない — token を捨てていたら誰も消費せず、
          * 次の `launch_req` は永久に FULL (Codex の blocker)。 */
@@ -502,7 +533,7 @@ mod tests {
         let mut t = Table::new();
         let token = t.req();
         let mut a = Attach::new(token);
-        assert!(a.escape());
+        assert!(a.escape(&mut Paste::new()));
         assert_eq!(a.cancelled(t.cancel(token)), Step::Redraw);
         assert_eq!(a.cancel, Cancel::Retry);
         /* PENDING のあいだは毎周やり直す (表はまだ取られていない)。 */
@@ -513,7 +544,7 @@ mod tests {
         assert_eq!(tick(&mut t, &mut a), Step::Redraw);
         assert_eq!(a.cancel, Cancel::Armed);
         assert_eq!(a.child, 4);
-        /* WM が畳むまでは RUNNING のまま (何も起きない)。 */
+        /* KILL の受付待ちは PENDING (何も起きない)。 */
         assert_eq!(tick(&mut t, &mut a), Step::Idle);
         t.child_exit();
         assert_eq!(tick(&mut t, &mut a), Step::Finish(Outcome::Done));

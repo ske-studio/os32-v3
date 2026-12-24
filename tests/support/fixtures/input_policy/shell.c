@@ -129,9 +129,9 @@ int probe(void)
     if (main(3, gui, &api) || !at_context || !at_run || !notice ||
         profile_status != 17 || trace != 2) return 15;
     if (groups != (1u << 10) - 1) return 40;
-    if (run_cmd_internal(2, args) != 17 || trace != 222 || reads) return 16;
+    if (run_cmd_internal(2, args) != 17 || trace != 222 || !reads) return 16;
     if (run_cmd_internal(1, quit) != 7 || !sh_exit_flag || sh_exit_code != 7 ||
-        trace != 2222 || reads) return 17;
+        trace != 2222 || !reads) return 17;
     sh_exit_flag = sh_exit_code = 0;
     int kind, code;
     if (try_exec("/bin/Sh.BIN", 2, child, &kind, &code) != EXEC_SUCCESS ||

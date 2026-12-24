@@ -1,6 +1,7 @@
 #include "input_policy_provider.h"
 #include "../input/input_policy.h"
 #include "appslot.h"
+#include "launch.h"
 #include "exec_caller_contract.h"
 #include "exec_gui.h"
 #include "io.h"
@@ -100,6 +101,10 @@ int input_provider_action_read(KbdPolicyAction *out, u32 max)
     PolicyCaller caller;
     int rc = current_caller(&caller);
     if (!rc && caller.owner != (u32)appslot_cur()) return OS32_ERR_BUSY;
+    if (!rc && max && launch_intr_read((int)caller.owner)) {
+        *out = (KbdPolicyAction){ .action = KBD_POLICY_ACTION_INTERRUPT };
+        return 1;
+    }
     return rc ? rc : ikm_policy_action_read(caller.owner, caller.gen, out, max);
 }
 

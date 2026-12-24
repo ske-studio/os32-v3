@@ -43,4 +43,4 @@
 | ID | 残り | いつ・条件 |
 |---|---|---|
 | INPUT-KM-DEAD | 完了。JIS の 2 配列では dead key を合成せず、登録時の拒否を input_work_hid で確認する ([INPUT_KEYMAP_DESIGN](../../decisions/INPUT_KEYMAP_DESIGN.md) H0b) | 合成が必要な配列の追加時にその票で扱う ([GUI_SCROLL_DESIGN](../../decisions/gui/GUI_SCROLL_DESIGN.md) §2-1、D1) |
-| GUI-TERM-CTRL | 受入待ち。端末の Ctrl+C は接続中は sh ごと取消、プロンプトでは行消去 | 両機種で ROLL DOWN との区別、協調切替と CTRL+STOP の違いを含めて確認する ([GUI_SCROLL_DESIGN](../../decisions/gui/GUI_SCROLL_DESIGN.md) §2-2・§5 (g)、T1) |
+| GUI-TERM-CTRL | 受入待ち。端末の Ctrl+C・ESC は、接続中の sh を残して実行中のコマンドか打ちかけの行だけを取消、プロンプトでは Ctrl+C で行消去 | 両機種で ROLL DOWN との区別、協調切替と CTRL+STOP の違いを含めて確認する ([GUI_SCROLL_DESIGN](../../decisions/gui/GUI_SCROLL_DESIGN.md) §2-2・§5 (g)、T1)。sh の中の取消と cp の間の譲りは [TERM_CANCEL_DESIGN](../../decisions/gui/TERM_CANCEL_DESIGN.md) §8。cmp・tar・hsync の譲り (段 2) は未着手 |

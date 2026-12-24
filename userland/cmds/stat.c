@@ -14,6 +14,7 @@
 #include "os32api.h"
 #include "msg/os32_msg.h"
 #include "msg_stat.h"
+#include "../lib/rt/decimal64.h"
 #include <stdio.h>
 
 /* VFS の st_dev は (dev_type << 8 | unit) + 1 (sys/fs/vfs.c の vfs_mount_dev_of)。
@@ -133,11 +134,12 @@ static const char *stat_errstr(int rc)
 /* 戻り: 0 = 出力した / 1 = エラー行を出した */
 static int stat_one(const char *path)
 {
-    OS32_Stat st;
+    OS32_Stat64 st;
+    char digits[21];
     char dev[STAT_DEV_TEXT_MAX];
     int rc;
 
-    rc = api->sys_stat(path, &st);
+    rc = api->sys_stat64(path, &st, sizeof(st));
     if (rc != 0) {
         printf("stat: %s: %s\n", path, stat_errstr(rc));
         return 1;
@@ -145,10 +147,10 @@ static int stat_one(const char *path)
 
     stat_dev_text(st.st_dev, dev);
 
-    printf("%s: %s size=%lu dev=%lu(%s) ino=%lu mode=0%o nlink=%u"
+    printf("%s: %s size=%s dev=%lu(%s) ino=%lu mode=0%o nlink=%u"
            " uid=%u gid=%u atime=%lu mtime=%lu ctime=%lu\n",
            path, stat_type_name(st.st_mode),
-           (unsigned long)st.st_size,
+           os32_decimal64(digits, (unsigned long long)st.st_size_hi << 32 | st.st_size_lo),
            (unsigned long)st.st_dev, dev,
            (unsigned long)st.st_ino,
            (unsigned int)st.st_mode,

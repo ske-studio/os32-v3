@@ -147,10 +147,13 @@ int sh_launch(const char *cmdline)
     }
     sh_launch_nogui = 0;   /* 通った — 次に GUI 外へ落ちたらまた報せる */
 
+    int sent = 0;
     for (;;) {
         /* 明示的な譲り。GUI 中は必ず WAIT_POLL へ park し、その間に WM が
          * 要求を取って起動し、子の回収を表へ返す (票 D5)。 */
         g_api->sys_yield();
+        if (sh_terminal_input && !sent && exec_cmd_interrupted() &&
+            g_api->launch_cancel(token) == 0) sent = 1;
 
         st = 0;
         rc = g_api->launch_poll(token, &st);
@@ -165,7 +168,8 @@ int sh_launch(const char *cmdline)
         if ((st & 0xF00) == LAUNCH_ST_DONE) {
             /* §2-6: この票では終了コードが表に載らないので、DONE は
              * 「起動できて終わった」までしか分からない (EXITED 0)。 */
-            sh_launch_kind = EXEC_KIND_EXITED;
+            sh_launch_kind = sh_terminal_input && exec_cmd_interrupted()
+                           ? EXEC_KIND_ABORTED : EXEC_KIND_EXITED;
             return EXEC_SUCCESS;
         }
 

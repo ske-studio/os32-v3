@@ -10,7 +10,7 @@ from tests.support.messages import message_include
 from tests.support.media import Failure, main
 
 
-def run_shell_probe(config, sources, mismatch, *, sync=False):
+def run_shell_probe(config, sources, mismatch, *, sync=False, app_only=False):
     ppc = config == "link-sh"
     arch = "powerpc" if ppc else "i386"
     cross = Path(os.environ["PPC_CROSS_DIR" if ppc else "CROSS_DIR"])
@@ -19,6 +19,8 @@ def run_shell_probe(config, sources, mismatch, *, sync=False):
     with tempfile.TemporaryDirectory() as tmp:
         roles = ("resident", "sh", "sync") if sync else ("resident", "sh")
         for role in roles:
+            if app_only and role != "sh":
+                continue
             exe = Path(tmp) / role
             subprocess.run([cc, "-std=gnu11", "-Os", "-Werror", "-ffreestanding",
                             "-fno-builtin", "-fno-pie", "-nostdlib", "-static",
@@ -37,8 +39,13 @@ def run_shell_probe(config, sources, mismatch, *, sync=False):
 
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
-        run_shell_probe(config, [message_include(tmp), "tests/support/fixtures/input_policy/shell.c"],
+        messages = message_include(tmp)
+        run_shell_probe(config, [messages, "tests/support/fixtures/input_policy/shell.c"],
                         "shell policy dispatch mismatch", sync=True)
+        platform = "powermac" if config == "link-sh" else "pc98"
+        run_shell_probe(config, [messages, "-I.", "-Isys/platform/" + platform,
+                                 "tests/support/fixtures/input_policy/terminal.c"],
+                        "terminal interrupt mismatch", app_only=True)
 
 
 if __name__ == "__main__":

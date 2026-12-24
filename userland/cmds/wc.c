@@ -7,65 +7,54 @@
 #include "os32api.h"
 #include "msg/os32_msg.h"
 #include "msg_wc.h"
-#include <string.h>
+#include "../lib/rt/decimal64.h"
 #include <stdio.h>
 
 static KernelAPI *api;
-
-static void count_buffer(const char *buf, int len, int *lines, int *words, int *bytes)
-{
-    int i, in_word = 0;
-    *lines = 0;
-    *words = 0;
-    *bytes = len;
-
-    for (i = 0; i < len; i++) {
-        if (buf[i] == '\n') (*lines)++;
-        if (buf[i] == ' ' || buf[i] == '\t' || buf[i] == '\n' || buf[i] == '\r') {
-            in_word = 0;
-        } else {
-            if (!in_word) { (*words)++; in_word = 1; }
-        }
-    }
-}
+static int failed;
 
 static void wc_file(const char *path, int show_l, int show_w, int show_c)
 {
     static char buf[65536];
-    int fd, sz;
-    int lines, words, bytes;
-
-    fd = api->sys_open(path, KAPI_O_RDONLY);
+    unsigned long long lines = 0, words = 0, bytes = 0;
+    int in_word = 0;
+    int fd = path ? api->sys_open(path, KAPI_O_RDONLY | KAPI_O_LARGEFILE) : 0;
     if (fd < 0) {
-        printf(os32_msg(M_MISSING), path);
+        if (fd == OS32_ERR_OVERFLOW) failed = 1;
+        printf(fd == OS32_ERR_OVERFLOW ? os32_msg(M_TOO_LARGE) : os32_msg(M_MISSING), path);
         return;
     }
-    sz = api->sys_read(fd, buf, sizeof(buf));
-    api->sys_close(fd);
-    if (sz <= 0) { printf("      0 %s\n", path); return; }
-
-    count_buffer(buf, sz, &lines, &words, &bytes);
-
-    if (show_l) printf(" %d", lines);
-    if (show_w) printf(" %d", words);
-    if (show_c) printf(" %d", bytes);
-    printf(" %s\n", path);
-}
-
-static void wc_stdin(int show_l, int show_w, int show_c)
-{
-    static char buf[65536];
     int sz;
-    int lines, words, bytes;
-
-    sz = api->sys_read(0, buf, sizeof(buf));
-    if (sz <= 0) { printf("      0\n"); return; }
-
-    count_buffer(buf, sz, &lines, &words, &bytes);
-
-    if (show_l) printf(" %d", lines);
-    if (show_w) printf(" %d", words);
-    if (show_c) printf(" %d", bytes);
+    while ((sz = api->sys_read(fd, buf, sizeof(buf))) > 0) {
+        bytes += sz;
+        for (int i = 0; i < sz; i++) {
+            char c = buf[i];
+            if (c == '\n') lines++;
+            if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+                in_word = 0;
+            } else if (!in_word) {
+                words++;
+                in_word = 1;
+            }
+        }
+        /* The keyboard has no end of input: count the one line. */
+        if (!path && api->sys_isatty(0)) break;
+    }
+    if (path) api->sys_close(fd);
+    if (sz < 0) {
+        printf(os32_msg(M_READ_FAILED), path ? path : "(stdin)");
+        failed = 1;
+        return;
+    }
+    char digits[21];
+    if (!bytes) {
+        printf("      0");
+    } else {
+        if (show_l) printf(" %s", os32_decimal64(digits, lines));
+        if (show_w) printf(" %s", os32_decimal64(digits, words));
+        if (show_c) printf(" %s", os32_decimal64(digits, bytes));
+    }
+    if (path) printf(" %s", path);
     printf("\n");
 }
 
@@ -98,12 +87,12 @@ int main(int argc, char **argv, KernelAPI *kapi)
 
     if (file_start >= argc) {
         /* ファイル引数なし: stdin から読む */
-        wc_stdin(show_l, show_w, show_c);
+        wc_file(NULL, show_l, show_w, show_c);
     } else {
         for (i = file_start; i < argc; i++) {
             wc_file(argv[i], show_l, show_w, show_c);
         }
     }
 
-    return 0;
+    return failed;
 }

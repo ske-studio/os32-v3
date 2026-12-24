@@ -96,6 +96,7 @@ pub fn err_name(code: i32) -> &'static [u8] {
 /* sys_open の mode (os32_kapi_shared.h KAPI_O_*)。数値を散らさない。 */
 pub const O_RDONLY: i32 = 0x00;
 pub const O_WRONLY: i32 = 0x01;
+const O_LARGEFILE: i32 = 0x0800;
 pub const O_CREAT: i32 = 0x0100;
 pub const O_TRUNC: i32 = 0x0200;
 
@@ -131,6 +132,10 @@ pub struct Stat {
 }
 
 impl Stat {
+    fn size64(&self) -> u64 {
+        (self.st_size_hi as u64) << 32 | self.st_size as u64
+    }
+
     pub const ZERO: Stat = Stat {
         size: 0,
         st_dev: 0,
@@ -162,7 +167,7 @@ impl Stat {
 pub struct Entry {
     pub name: [u8; NAME_CAP],
     pub nlen: u8,
-    pub size: u32,
+    pub size: u64,
     pub is_dir: bool,
 }
 
@@ -436,6 +441,13 @@ pub fn close(fd: i32) {
     }
 }
 
+// OS32_Off64 stores the low word first on both machines.
+fn seek_set(fd: i32, offset: u64) -> i32 {
+    let off = [offset as u32, (offset >> 32) as u32];
+    let mut pos = [0u32; 2];
+    unsafe { (os32api::api().sys_lseek64)(fd, off.as_ptr().cast(), 0, pos.as_mut_ptr().cast()) }
+}
+
 fn read(fd: i32, buf: *mut u8, size: u32) -> i32 {
     unsafe { (os32api::api().sys_read)(fd, buf, size) }
 }
@@ -492,7 +504,7 @@ extern "C" fn ls_cb(entry: *const DirEntryExt, _ctx: *mut u8) {
         i += 1;
     }
     st.entries[k].nlen = n as u8;
-    st.entries[k].size = e.size;
+    st.entries[k].size = e.size64();
     st.entries[k].is_dir = is_dir;
     st.nent = k + 1;
 }
@@ -795,19 +807,21 @@ fn fs_info(path: &[u8], info: &mut FsInfo) -> bool {
 }
 
 /// SAFE_REPLACE_DESIGN §1-4。Ok(None) は従来の直接上書き。
-fn replace_open(path: &[u8], dst: &Stat, size: u32, info: &FsInfo, tmp: &mut [u8]) -> Result<Option<i32>, i32> {
+fn replace_open(path: &[u8], dst: &Stat, size: u64, info: &FsInfo, tmp: &mut [u8]) -> Result<Option<i32>, i32> {
     if dst.st_mode & S_IFMT != S_IFREG {
         return Ok(None);
     }
     let api = unsafe { os32api::api() };
     if info.total_blocks != 0 {
-        let need = size.div_ceil(info.block_size);
-        let old = dst.st_blocks / (info.block_size / 512);
-        let cost = need + need / 256 + 2;
-        if cost > info.free_blocks {
-            // 同じか小さい大きさなら、今のブロックに収まる (FAT は間接表の余裕も要らない)。
-            let fits = dst.st_size_hi != 0 || need <= dst.st_size.div_ceil(info.block_size);
-            if fits || cost - info.free_blocks <= old {
+        // Same estimate as cmd_file.c. FAT has no inode, ramfs no tables.
+        let mut cost = size.div_ceil(info.block_size as u64);
+        if dst.st_ino != 0 && !info.dev.starts_with(b"rd") {
+            let a = (info.block_size / 4) as u64;
+            cost += cost / a + cost / (a * a) + 3;
+        }
+        if cost > info.free_blocks as u64 {
+            let old = dst.st_blocks / (info.block_size / 512);
+            if cost <= info.free_blocks as u64 + old as u64 {
                 return Ok(None);
             }
             return Err(OS32_ERR_NOSPC);
@@ -837,7 +851,7 @@ fn replace_open(path: &[u8], dst: &Stat, size: u32, info: &FsInfo, tmp: &mut [u8
             return Err(rc);
         }
         if rc == OS32_ERR_NOTFOUND {
-            let fd = unsafe { (api.sys_open)(tmp.as_ptr(), O_WRONLY | O_CREAT) };
+            let fd = unsafe { (api.sys_open)(tmp.as_ptr(), O_WRONLY | O_CREAT | O_LARGEFILE) };
             return Ok((fd >= 0).then_some(fd));
         }
     }
@@ -858,9 +872,9 @@ pub struct CopyJob {
     pub dst_fd: i32,
     /// 出力を filer が新規作成したか (途中失敗で消す対象)。
     pub created: bool,
-    pub copied: u32,
+    pub copied: u64,
     tmp: [u8; PATH_CAP],
-    expected: u32,
+    expected: u64,
     pub dst: [u8; PATH_CAP],
     pub dst_len: usize,
 }
@@ -887,7 +901,7 @@ impl CopyJob {
     /// コピーを開始する。`created` は「出力が存在しなかった」= 失敗時に消してよい。
     pub fn start(&mut self, src: &[u8], dst: &[u8], created: bool) -> i32 {
         self.abort();
-        let sfd = open(src, O_RDONLY);
+        let sfd = open(src, O_RDONLY | O_LARGEFILE);
         if sfd < 0 {
             return sfd;
         }
@@ -898,14 +912,14 @@ impl CopyJob {
             close(sfd);
             return rc;
         }
-        self.expected = source.st_size;
+        self.expected = source.size64();
         let rc = stat(dst, &mut target);
         if rc < 0 && rc != OS32_ERR_NOTFOUND {
             close(sfd);
             return rc;
         }
         let mut info: FsInfo = unsafe { core::mem::zeroed() };
-        let mut large = self.expected > SMALL_CHUNK as u32
+        let mut large = self.expected > SMALL_CHUNK as u64
             && fs_info(src, &mut info) && !info.dev.starts_with(b"fd");
         let hd = if fs_info(dst, &mut info) {
             large = large && !info.dev.starts_with(b"fd");
@@ -915,11 +929,12 @@ impl CopyJob {
             large = false;
             false
         };
-        let dfd = match replace_open(dst, &target, self.expected, &info, &mut self.tmp) {
+        let flags = O_WRONLY | O_CREAT | O_LARGEFILE;
+        let mut dfd = match replace_open(dst, &target, self.expected, &info, &mut self.tmp) {
             Ok(Some(fd)) => fd,
             Ok(None) => {
                 self.tmp[0] = 0;
-                open(dst, O_WRONLY | O_CREAT | O_TRUNC)
+                open(dst, flags)
             }
             Err(e) => {
                 close(sfd);
@@ -929,6 +944,27 @@ impl CopyJob {
         if dfd < 0 {
             close(sfd);
             return dfd;
+        }
+        let direct = self.tmp[0] == 0;
+        let mut rc = seek_set(dfd, self.expected);
+        if rc == 0 {
+            rc = seek_set(dfd, 0);
+        }
+        if rc < 0 {
+            close(sfd);
+            close(dfd);
+            if !direct || created {
+                let _ = unlink(if direct { dst } else { &self.tmp });
+            }
+            return rc;
+        }
+        if direct && !created {
+            close(dfd);
+            dfd = open(dst, flags | O_TRUNC);
+            if dfd < 0 {
+                close(sfd);
+                return dfd;
+            }
         }
         let n = cstr_len(dst);
         self.dst[..n + 1].copy_from_slice(&dst[..n + 1]);
@@ -943,7 +979,7 @@ impl CopyJob {
         self.eof = false;
         self.capacity = SMALL_CHUNK;
         self.chunk = if large { COPY_CHUNK } else { SMALL_CHUNK };
-        if hd && self.expected > self.chunk as u32 && can_borrow()
+        if hd && self.expected > self.chunk as u64 && can_borrow()
         {
             self.large_buf = unsafe { (os32api::api().mem_alloc)(COPY_LOAN as u32) };
             if !self.large_buf.is_null() {
@@ -992,7 +1028,7 @@ impl CopyJob {
             return if w < 0 { w } else { -1 };
         }
         self.sent += w as usize;
-        self.copied = self.copied.wrapping_add(w as u32);
+        self.copied += w as u64;
         if self.sent == self.filled {
             if self.eof {
                 return self.finish();
@@ -1017,17 +1053,18 @@ impl CopyJob {
 
     fn finish(&mut self) -> i32 {
         self.close_files();
-        if self.tmp[0] == 0 {
-            return 0;
-        }
         let mut st = Stat::ZERO;
-        let rc = if stat(&self.tmp, &mut st) < 0 || st.st_size_hi != 0 || st.st_size != self.copied || self.copied != self.expected {
+        let direct = self.tmp[0] == 0;
+        let path = if direct { &self.dst } else { &self.tmp };
+        let rc = if stat(path, &mut st) < 0 || st.size64() != self.copied || self.copied != self.expected {
             -1
+        } else if direct {
+            return 0;
         } else {
             rename(&self.tmp, &self.dst)
         };
-        if rc < 0 {
-            let _ = unlink(&self.tmp);
+        if rc < 0 && (!direct || self.created) {
+            let _ = unlink(path);
         }
         rc
     }

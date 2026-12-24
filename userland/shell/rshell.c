@@ -1,3 +1,4 @@
+#include "../lib/rt/decimal64.h"
 #include "shell.h"
 #include "msg_sh.h"
 #include "../lib/msg/os32_msg.h"
@@ -840,7 +841,8 @@ static int cmd_recv(int argc, char **argv)
     }
     if (hp > 0) {
         const char *local_path;
-        u32 total;
+        unsigned long long total;
+        char digits[21];
         u32 t0, t1, elapsed;
 
         /* ローカルパスの決定 */
@@ -863,11 +865,11 @@ static int cmd_recv(int argc, char **argv)
         t1 = g_api->get_tick();
         elapsed = t1 - t0;
         if (elapsed == 0) elapsed = 1;
-        g_api->kprintf(ATTR_GREEN, "Received %u bytes", total);
+        g_api->kprintf(ATTR_GREEN, "Received %s bytes", os32_decimal64(digits, total));
         g_api->kprintf(ATTR_GREEN, " (%u.%02us, ",
                        elapsed / 100, elapsed % 100);
         g_api->kprintf(ATTR_GREEN, "%u B/s)\n",
-                       total * 100 / elapsed);
+                       (u32)(total * 100 / elapsed));
         return 0;
     }
 
@@ -881,7 +883,8 @@ static int cmd_push(int argc, char **argv)
     char host_path[RSHELL_HOST_PATH_MAX];
     const char *local_path;
     int hp;
-    u32 total;
+    unsigned long long total;
+    char digits[21];
     u32 t0, t1, elapsed;
 
     if (argc < 3) {
@@ -911,11 +914,11 @@ static int cmd_push(int argc, char **argv)
     t1 = g_api->get_tick();
     elapsed = t1 - t0;
     if (elapsed == 0) elapsed = 1;
-    g_api->kprintf(ATTR_GREEN, "Sent %u bytes", total);
+    g_api->kprintf(ATTR_GREEN, "Sent %s bytes", os32_decimal64(digits, total));
     g_api->kprintf(ATTR_GREEN, " (%u.%02us, ",
                    elapsed / 100, elapsed % 100);
     g_api->kprintf(ATTR_GREEN, "%u B/s)\n",
-                   total * 100 / elapsed);
+                   (u32)(total * 100 / elapsed));
     return 0;
 }
 

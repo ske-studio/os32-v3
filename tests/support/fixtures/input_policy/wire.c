@@ -342,6 +342,8 @@ static int interrupt_on_terminal;
 #endif
 int appslot_gfx_owner(void) { return bridge_gui ? 2 : 0; }
 int con_sink_reader_get(void) { return CON_SINK_NO_READER; }
+static int launch_intr;
+int launch_intr_read(int id) { (void)id; int hit = launch_intr; launch_intr = 0; return hit; }
 i32 launch_child(i32 owner) { (void)owner; return 0; }
 static int terminal_peek(void) { return terminal_head; }
 static int inject_peek(void) { u8 byte; return kbd_inject_peek(&byte) ? byte : -1; }
@@ -542,6 +544,11 @@ static int running_capture(void)
         api.kbd_policy_action_read(&event, 1) != 1 ||
         event.action != KBD_POLICY_ACTION_INTERRUPT || event.command_gen != dst.command_gen)
         return 1;
+    launch_intr = 1; /* max=0 では通知を降ろさない */
+    api.kbd_policy_action_read(&event, 0);
+    event = (KbdPolicyAction){0};
+    if (!launch_intr || api.kbd_policy_action_read(&event, 1) != 1 ||
+        event.action != KBD_POLICY_ACTION_INTERRUPT || launch_intr) return 1;
     /* No request at entry: the provider publishes it just before dequeue. */
     if (input_legacy_wait(IL_CHAR, 1) != -1 || api.kbd_policy_action_read(&event, 1) != 1) return 1;
     input_legacy_register(0);

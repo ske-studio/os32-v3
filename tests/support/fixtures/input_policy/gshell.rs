@@ -524,7 +524,7 @@ fn escape_delivery() {
         for e in st.events.take() {
             assert_eq!(e.window, 10);
             trace.push((e.kind, e.sub, e.payload[0]));
-            if e.kind == GUI_EV_KEY && e.sub == 1 && e.payload[0] == 0 && attach.escape() {
+            if e.kind == GUI_EV_KEY && e.sub == 1 && e.payload[0] == 0 && attach.escape(&mut launch::Paste::new()) {
                 cancels += 1;
             }
         }

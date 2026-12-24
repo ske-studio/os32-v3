@@ -1566,7 +1566,7 @@ impl App for Filer {
         if rc > 0 {
             let mut buf = [0u8; 48];
             let k = fmt::put(&mut buf, 0, tr(m::PROGRESS));
-            let k = fmt::put_u32(&mut buf, k, self.job.copied);
+            let k = fmt::put_u64(&mut buf, k, self.job.copied);
             let k = fmt::put(&mut buf, k, b" B");
             self.status_msg(&buf[..k]);
             self.repaint_path();
@@ -1681,11 +1681,11 @@ impl Filer {
             let name = fit(e.name_slice(), NAME_CHARS);
             text(surface, r.x as i32 + COL_NAME, y + 1, name, style);
             /* サイズ */
-            let mut sbuf = [0u8; 16];
+            let mut sbuf = [0u8; 21];
             let sn = if e.is_dir {
                 fmt::put(&mut sbuf, 0, b"-")
             } else {
-                fmt::put_u32(&mut sbuf, 0, e.size)
+                fmt::put_u64(&mut sbuf, 0, e.size)
             };
             text(surface, r.x as i32 + COL_SIZE, y + 1, &sbuf[..sn], style);
             /* 種別 */

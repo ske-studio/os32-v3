@@ -96,6 +96,7 @@
 
 /* ---- 理由コード。**固定文字列**で出す (設計書 §7.2) ------------------- */
 /* テスターが文言の雰囲気で判定しないよう、ここ以外で組み立てないこと。 */
+#define HR_TOO_LARGE    "too large (max 2047 MiB)"
 #define HR_NEW          "new_file"          /* 宛先が無い */
 #define HR_SIZE         "size_changed"      /* サイズが違う */
 #define HR_CONTENT      "content_changed"   /* サイズ同じ・内容が違う */
@@ -105,7 +106,6 @@
 #define HR_TYPE         "type_conflict"     /* 通常ファイルでない */
 #define HR_TYPE_UNKNOWN "type_unknown"      /* 種別が取れない */
 #define HR_IO           "io_error"          /* stat / read / write の失敗 */
-#define HR_TOO_LARGE    "size_unsupported"  /* 32bit / int で扱えない長さ */
 /* ---- 票 H3 (日時) ---- */
 #define HR_MTIME_ONLY   "mtime_only"        /* 内容同じ・日時だけ違う */
 #define HR_SAME_CONTENT "content_same"      /* 読み比べて全内容一致 */
@@ -191,6 +191,7 @@
 #define HS_MAX_PATH_DEPTH 32
 
 static KernelAPI *api;
+
 static u8 *file_buf;                 /* 64KB。コピーと読戻しで使う */
 static u8 *cmp_a;                    /* file_buf[0 .. 32KB) */
 static u8 *cmp_b;                    /* file_buf[32KB .. 64KB) */
@@ -2180,7 +2181,10 @@ static void sync_file(const char *src_path, const char *dst_path, const u8 *entr
     } else {
         rc = api->sys_stat(src_path, &ss);
     }
-    if (rc != 0) { fail_file(dst_path, HR_IO, rc); return; }
+    if (rc != 0) {
+        fail_file(dst_path, rc == OS32_ERR_OVERFLOW ? HR_TOO_LARGE : HR_IO, rc);
+        return;
+    }
     if (entry && entry[0] == 3) { fail_file(dst_path, HR_TYPE_UNKNOWN, 0); return; }
     if ((ss.st_mode & OS_S_IFMT) == 0) {
         /* 種別が取れない。特殊ファイルを通常ファイルとして読まない */
@@ -2203,7 +2207,7 @@ static void sync_file(const char *src_path, const char *dst_path, const u8 *entr
     if (rc == OS32_ERR_NOTFOUND) {
         reason = HR_NEW;
     } else if (rc != 0) {
-        fail_file(dst_path, HR_IO, rc);
+        fail_file(dst_path, rc == OS32_ERR_OVERFLOW ? HR_TOO_LARGE : HR_IO, rc);
         return;
     } else if ((ds.st_mode & OS_S_IFMT) != OS_S_IFREG) {
         /* ディレクトリ等。勝手に削除・切り詰めしない */
@@ -2506,7 +2510,10 @@ static int start_point_ok(const char *src_path, const char *dst_path)
      * 「存在しない」と区別が付かないし、通常ファイルに空の列挙を成功として
      * 返す FS が 1 つでもあれば同じ穴がそのまま開く。 */
     rc = api->sys_stat(src_path, &ss);
-    if (rc != 0) { fail_file(src_path, HR_IO, rc); return -1; }
+    if (rc != 0) {
+        fail_file(src_path, rc == OS32_ERR_OVERFLOW ? HR_TOO_LARGE : HR_IO, rc);
+        return -1;
+    }
     if ((ss.st_mode & OS_S_IFMT) == 0) {
         fail_file(src_path, HR_TYPE_UNKNOWN, 0);
         return -1;

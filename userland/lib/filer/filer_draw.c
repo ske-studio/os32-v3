@@ -7,6 +7,7 @@
 
 #include <string.h>
 #include "filer_draw.h"
+#include "../rt/decimal64.h"
 
 static KernelAPI *fd_api;
 
@@ -64,32 +65,13 @@ void fldraw_number(int x, int y, u32 val, u8 attr)
     }
 }
 
-void fldraw_size_str(int x, int y, u32 size, u8 attr)
+void fldraw_size_str(int x, int y, unsigned long long size, u8 attr)
 {
-    char buf[16];
-    int len = 0;
-    u32 val;
-
-    if (size >= 1048576) {
-        val = size / 1048576;
-        while (val > 0 && len < 10) { buf[len++] = '0' + (val % 10); val /= 10; }
-        { int i; for (i = len - 1; i >= 0; i--) fd_api->tvram_putchar_at(x++, y, buf[i], attr); }
-        fldraw_str(x, y, " MB", 3, attr);
-    } else if (size >= 1024) {
-        val = size / 1024;
-        while (val > 0 && len < 10) { buf[len++] = '0' + (val % 10); val /= 10; }
-        { int i; for (i = len - 1; i >= 0; i--) fd_api->tvram_putchar_at(x++, y, buf[i], attr); }
-        fldraw_str(x, y, " KB", 3, attr);
-    } else {
-        val = size;
-        if (val == 0) {
-            fd_api->tvram_putchar_at(x++, y, '0', attr);
-        } else {
-            while (val > 0 && len < 10) { buf[len++] = '0' + (val % 10); val /= 10; }
-            { int i; for (i = len - 1; i >= 0; i--) fd_api->tvram_putchar_at(x++, y, buf[i], attr); }
-        }
-        fldraw_str(x, y, " B", 2, attr);
-    }
+    char digits[21];
+    int shift = size >= 1048576 ? 20 : size >= 1024 ? 10 : 0;
+    const char *n = os32_decimal64(digits, size >> shift);
+    while (*n) fd_api->tvram_putchar_at(x++, y, *n++, attr);
+    fldraw_str(x, y, shift == 20 ? " MB" : shift ? " KB" : " B", 3, attr);
 }
 
 /* ======================================================================== */

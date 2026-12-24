@@ -24,7 +24,7 @@
 /* ファイルエントリ */
 typedef struct {
     char name[FILER_NAME_LEN];
-    u32  size;
+    unsigned long long size;
     u8   is_dir;
 } FilerEntry;
 
