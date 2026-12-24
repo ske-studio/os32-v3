@@ -6,19 +6,19 @@ OUTPUT_ARCH(powerpc:common)
 ENTRY(__os32_shlib_header)
 SECTIONS
 {
-    . = 0x80080000;
+    . = DEFINED(__os32_sound_image) ? 0x80080000 : 0x80000000;
     __shlib_base = .;
     .shlib_hdr : {
         KEEP(*(.shlib_hdr))
         . = ALIGN(4096);
     }
-    ASSERT(SIZEOF(.shlib_hdr) == 4096, "invalid sound table page")
+    ASSERT(SIZEOF(.shlib_hdr) == 4096, "invalid table page")
     .text : { *(.text*) }
     .rodata : { *(.rodata*) *(.sdata2*) . = ALIGN(4096); }
 
     . = ALIGN(4096);
     __shlib_data_start = .;
-    .data : { *(.data*) *(.sdata*) }
+    .data : { *(.data*) *(.sdata*) *(.got .got.* .got2 .fixup) }
     .bss (NOLOAD) : {
         __bss_start = .;
         *(.bss*) *(.sbss*) *(COMMON)

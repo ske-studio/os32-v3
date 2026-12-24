@@ -85,7 +85,7 @@ $(PPC_SND)/header.o: userland/lib/snd/header_ppc.S userland/lib/snd/entries.inc 
 	$(CC) $(PPC_USER_MACHINE) -c $(@D)/header-stamped.S -o $@
 
 $(PPC_SND)/%.elf $(PPC_SND)/%.inputs.json $(PPC_SND)/%.map &: $(PPC_SND_OBJ) $(PPC_USER_LIBC) sdk/link/ppc/shlib.ld sdk/link_guard.py sdk/allocator/check_link_target.py sdk/target_profile.py build/ppc-user.mk
-	$(PPC_GUARDED_LD) -m elf32ppc --no-undefined --gc-sections -z noexecstack -T sdk/link/ppc/shlib.ld \
+	$(PPC_GUARDED_LD) -m elf32ppc --no-undefined --gc-sections -z noexecstack --defsym=__os32_sound_image=1 -T sdk/link/ppc/shlib.ld \
 	    -Map=$(PPC_SND)/$*.map -o $(PPC_SND)/$*.elf $(addprefix -u ,$(PPC_SND_INTERNAL)) $(PPC_SND_OBJ) -L$(dir $(PPC_USER_LIBC)) -lc
 
 $(PPC_SND_LIB).raw: $(PPC_SND_LIB).elf
@@ -182,6 +182,32 @@ $(PPC_CLIENT_OBJ): $(PPC_CLIENT_DIR)/%.o: %.c build/ppc-user.mk
 	@mkdir -p $(@D)
 	$(CC) $(PPC_USER_FLAGS) -ffunction-sections -fdata-sections -I. -Iinclude -Isys/include -Iuserland/lib -Iuserland/lib/cfg -Iuserland/lib/host -c $< -o $@
 -include $(PPC_CLIENT_OBJ:.o=.d)
+
+# Build separately from product images and packages.
+PPC_GUISH := $(PPC_USER_OUT)/gui-shlib
+PPC_GUISH_IMAGE := $(PPC_GUISH)/libos32gui
+PPC_GUISH_LIB := $(PPC_GUISH)/cargo/powerpc-os32-none/release/liblibos32gui.a
+
+.PHONY: ppc-guish-cargo ppc-gui-shlib
+ppc-gui-shlib: $(PPC_GUISH_IMAGE).shlib
+
+$(PPC_GUISH_LIB): ppc-guish-cargo
+	cd userland/rust && PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p libos32gui --features shlib --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_GUISH)/cargo)
+
+$(PPC_GUISH)/context.o: userland/lib/gfx/v2/context.c build/ppc-user.mk
+	@mkdir -p $(@D)
+	$(CC) $(PPC_USER_FLAGS) -I. -Isys/include -DGX_SHLIB -MMD -MP -c $< -o $@
+-include $(PPC_GUISH)/context.d
+
+$(PPC_GUISH)/%.elf $(PPC_GUISH)/%.inputs.json $(PPC_GUISH)/%.map &: $(PPC_GUISH)/context.o $(PPC_GFX2) $(PPC_CLIENT_OBJ) $(PPC_GUISH_LIB) $(PPC_USER_LIBC) $(PPC_USER_LIBGCC) sdk/link/ppc/shlib.ld sdk/link_guard.py sdk/allocator/check_link_target.py sdk/target_profile.py build/ppc-user.mk
+	$(PPC_GUARDED_LD) -m elf32ppc --no-undefined --gc-sections -z noexecstack -T sdk/link/ppc/shlib.ld -Map=$(PPC_GUISH)/$*.map -o $(PPC_GUISH)/$*.elf \
+	  $(PPC_GUISH)/context.o --start-group $(PPC_GFX2) $(PPC_CLIENT_OBJ) $(PPC_GUISH_LIB) --end-group -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) -lc -lgcc
+
+$(PPC_GUISH_IMAGE).raw: $(PPC_GUISH_IMAGE).elf
+	$(OBJCOPY) -O binary $< $@
+
+$(PPC_GUISH_IMAGE).shlib: $(PPC_GUISH_IMAGE).raw $(PPC_GUISH_IMAGE).elf $(PPC_GUISH_IMAGE).inputs.json $(PPC_GUISH_IMAGE).map tools/mkshlib.py sdk/os32x_hdr.py sdk/os32_generations.py userland/rust/libos32gui/src/shlib.rs sdk/rust/os32api/src/gui/stub.rs
+	python3 -B tools/mkshlib.py $< $@ --elf $(PPC_GUISH_IMAGE).elf --api 51 --target $(SDK_TARGET)
 
 $(PPC_GUIPROB).elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(PPC_GFX2)
 $(PPC_GUIPROB).elf: private PPC_USER_LINK += -Map=$(@:.elf=.map)

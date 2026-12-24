@@ -19265,6 +19265,23 @@ mutations = [
 ]
 
 [[check]]
+id = "ppc_gui_shlib_image"
+spec = { path = "docs/decisions/ppc/PPC_GUI_SHLIB_DESIGN.md", section = "4. PPC の生成物" }
+subsystem = "gfx"
+level = "L2"
+sources = ["build/ppc-user.mk", "build/arch/ppc.mk", "sdk/link/ppc/shlib.ld", "tools/mkshlib.py", "sdk/os32x_hdr.py", "sdk/rust/powerpc-os32-none.json", "sdk/rust/os32api", "userland/rust/libos32gui", "userland/lib/gfx/v2", "sys/hal/gfx/v2/format.c", "userland/lib/math/trig.c", "userland/lib/cfg", "userland/lib/host", "lib/utf8.c", "sdk/link_guard.py", "sdk/target_profile.py", "sdk/os32_generations.py", "sdk/rustc_stamp.py", "userland/lib/font", "tests/gfx/ppc_gui_shlib_image.py", "tests/support/media.py"]
+environment = "linux-ppc-cross"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "GUI の共有像に PPC32 の印があり、入力の SDAREL 再配置が 0 で、bss 込みで 128 ページ以内"
+limits = "ホストでリンク入力と生成物を確認。命令の検査とゲスト実行は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "gui_no_ppc32", config = "powermac", when = "after_build", replace = "tools/mkshlib.py", old = "flags |= H.OS32X_FLAG_PPC32", new = "flags |= 0", fail = "GUI PPC32 missing" },
+    { id = "gui_context_sda", config = "powermac", when = "after_build", replace = "build/ppc-user.mk", old = "-DGX_SHLIB -MMD", new = "-DGX_SHLIB -msdata=sysv -MMD", fail = "GUI SDAREL relocation" },
+]
+
+[[check]]
 id = "pad2_map_c_host"
 x86_seconds = { pc98 = 1 }
 spec = { path = "docs/decisions/sound/PADMAP_P0_DESIGN.md", section = "段 P0 の詳細 (2026-12-13)" }
