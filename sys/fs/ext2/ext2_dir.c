@@ -33,7 +33,7 @@ int ext2_list_dir(Ext2Ctx *ctx, u32 dir_ino, ext2_dir_callback cb, void *user_ct
         if (ret != 0) return EXT2_ERR_IO;
 
         pos = 0;
-        while (pos < EXT2_BLOCK_SIZE) {
+        while (pos < ctx->sb_info.block_size) {
             u32 de_inode  = le32_rd(&blk[pos]);
             u16 de_reclen = le16_rd(&blk[pos + EXT2_DIRENT_RECLEN_OFF]);
             u8  de_namelen = blk[pos + EXT2_DIRENT_NAMELEN_OFF];
@@ -118,7 +118,7 @@ int ext2_find_entry_loc(Ext2Ctx *ctx, u32 dir_ino, const char *name,
         if (ret != 0) return EXT2_ERR_IO;
 
         pos = 0;
-        while (pos < EXT2_BLOCK_SIZE) {
+        while (pos < ctx->sb_info.block_size) {
             u32 de_inode  = le32_rd(&ctx->aux_buf[pos]);
             u16 de_reclen = le16_rd(&ctx->aux_buf[pos + EXT2_DIRENT_RECLEN_OFF]);
             u8  de_namelen = ctx->aux_buf[pos + EXT2_DIRENT_NAMELEN_OFF];
@@ -205,7 +205,7 @@ int ext2_add_entry(Ext2Ctx *ctx, u32 dir_ino, const char *name, u32 ino, u8 file
         if (ret != 0) return EXT2_ERR_IO;
 
         pos = 0;
-        while (pos < EXT2_BLOCK_SIZE) {
+        while (pos < ctx->sb_info.block_size) {
             u32 de_inode  = le32_rd(&ctx->aux_buf[pos]);
             u16 de_reclen = le16_rd(&ctx->aux_buf[pos + EXT2_DIRENT_RECLEN_OFF]);
             u8  de_namelen = ctx->aux_buf[pos + EXT2_DIRENT_NAMELEN_OFF];
@@ -294,9 +294,9 @@ int ext2_add_entry(Ext2Ctx *ctx, u32 dir_ino, const char *name, u32 ino, u8 file
 
         /* alloc_block が g_aux を使った後で組む。bmap_set も g_aux を潰すので
          * 中身はその前に書き終える (gotcha §4-24) */
-        ext2_mem_zero(ctx->aux_buf, EXT2_BLOCK_SIZE);
+        ext2_mem_zero(ctx->aux_buf, ctx->sb_info.block_size);
         le32_wr(&ctx->aux_buf[0], ino);
-        le16_wr(&ctx->aux_buf[EXT2_DIRENT_RECLEN_OFF], (u16)EXT2_BLOCK_SIZE);
+        le16_wr(&ctx->aux_buf[EXT2_DIRENT_RECLEN_OFF], (u16)ctx->sb_info.block_size);
         ctx->aux_buf[EXT2_DIRENT_NAMELEN_OFF] = (u8)name_len;
         ctx->aux_buf[EXT2_DIRENT_TYPE_OFF] = file_type;
         ext2_mem_copy(&ctx->aux_buf[EXT2_DIRENT_NAME_OFF], name, (u32)name_len);
@@ -308,7 +308,7 @@ int ext2_add_entry(Ext2Ctx *ctx, u32 dir_ino, const char *name, u32 ino, u8 file
         }
 
         now = ext2_current_time();
-        new_size = (bi + 1) * EXT2_BLOCK_SIZE;
+        new_size = (bi + 1) * ctx->sb_info.block_size;
         if (dir_inode.size < new_size) dir_inode.size = new_size;
         dir_inode.mtime = now;
         ret = ext2_write_inode(ctx, dir_ino, &dir_inode);
@@ -333,7 +333,7 @@ int ext2_add_entry(Ext2Ctx *ctx, u32 dir_ino, const char *name, u32 ino, u8 file
             return ret;
         }
 
-        dir_inode.blocks += EXT2_SECTORS_PER_BLOCK;
+        dir_inode.blocks += ext2_sectors(ctx);
         /* ここは**新しいブロックへの参照そのもの**を運ぶことがある (往復 3、
          * 段 C の掃引で発見)。書けなければ名前は辿れないかもしれないので
          * 成功と言わない。書けたか区別できないので、ブロックは返さない。 */
@@ -367,7 +367,7 @@ int ext2_delete_entry(Ext2Ctx *ctx, u32 dir_ino, const char *name)
         if (ret != 0) return EXT2_ERR_IO;
 
         pos = 0; prev_pos = 0;
-        while (pos < EXT2_BLOCK_SIZE) {
+        while (pos < ctx->sb_info.block_size) {
             u32 de_inode  = le32_rd(&ctx->aux_buf[pos]);
             u16 de_reclen = le16_rd(&ctx->aux_buf[pos + EXT2_DIRENT_RECLEN_OFF]);
             u8  de_namelen = ctx->aux_buf[pos + EXT2_DIRENT_NAMELEN_OFF];

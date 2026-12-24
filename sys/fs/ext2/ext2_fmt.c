@@ -41,6 +41,12 @@ typedef struct {
     const struct install_access *access;
 } FormatIO;
 
+/* format の I/O は 1 KiB ブロック単位。主 SB の位置は区画相対 LBA から引く。 */
+static u32 fmt_super_block(void)
+{
+    return ext2_super_lba(0) / EXT2_SECTORS_PER_BLOCK;
+}
+
 static int fmt_sector(const FormatIO *ctx, u32 block, u32 *sector)
 {
     if (block >= ctx->part_len / EXT2_SECTORS_PER_BLOCK) return 0;
@@ -110,7 +116,7 @@ static inline int fmt_write_super(const FormatIO *ctx, const Ext2Layout *lay)
     /* s_free_blocks_count は後で計算 (仮値) */
     le32_wr(&fmt_blk[EXT2_SB_FREE_BLOCKS_COUNT_OFF], 0);
     le32_wr(&fmt_blk[EXT2_SB_FREE_INODES_COUNT_OFF], lay->inodes_count - EXT2_RESERVED_INODES);   /* s_free_inodes_count (予約inode 1-10) */
-    le32_wr(&fmt_blk[EXT2_SB_FIRST_DATA_BLOCK_OFF], 1);                        /* s_first_data_block (1 for 1KB block) */
+    le32_wr(&fmt_blk[EXT2_SB_FIRST_DATA_BLOCK_OFF], EXT2L_FIRST_DATA_BLOCK);                        /* s_first_data_block (1 for 1KB block) */
     le32_wr(&fmt_blk[EXT2_SB_LOG_BLOCK_SIZE_OFF], 0);                        /* s_log_block_size (0 = 1KB) */
     le32_wr(&fmt_blk[EXT2_SB_LOG_FRAG_SIZE_OFF], 0);                        /* s_log_frag_size */
     le32_wr(&fmt_blk[EXT2_SB_BLOCKS_PER_GROUP_OFF], EXT2_BLOCKS_PER_GROUP_MAX); /* s_blocks_per_group */
@@ -142,7 +148,7 @@ static inline int fmt_write_super(const FormatIO *ctx, const Ext2Layout *lay)
     fmt_blk[EXT2_SB_VOLUME_NAME_OFF] = 'O'; fmt_blk[EXT2_SB_VOLUME_NAME_OFF + 1] = 'S'; fmt_blk[EXT2_SB_VOLUME_NAME_OFF + 2] = '3'; fmt_blk[EXT2_SB_VOLUME_NAME_OFF + 3] = '2';
     fmt_blk[EXT2_SB_VOLUME_NAME_OFF + 4] = '_'; fmt_blk[EXT2_SB_VOLUME_NAME_OFF + 5] = 'H'; fmt_blk[EXT2_SB_VOLUME_NAME_OFF + 6] = 'D'; fmt_blk[EXT2_SB_VOLUME_NAME_OFF + 7] = 'D';
 
-    return fmt_wr(ctx, 1, fmt_blk);
+    return fmt_wr(ctx, fmt_super_block(), fmt_blk);
 }
 
 /* ===== グループ0: inode 2 (ルートディレクトリ) =====
@@ -155,7 +161,7 @@ static inline int fmt_write_root(const FormatIO *ctx, u32 gdt_blocks,
     int ret;
     u32 itable_g0, ino_block, ino_offset, root_data_blk;
 
-    itable_g0 = 1 + 1 + gdt_blocks + 1 + 1; /* boot+SB+GDT+bmap+imap */
+    itable_g0 = ext2_gdt_start(EXT2L_FIRST_DATA_BLOCK) + gdt_blocks + 1 + 1; /* boot+SB+GDT+bmap+imap */
     ino_block = itable_g0 + (1 * EXT2L_INODE_SIZE) / EXT2_BLOCK_SIZE;  /* inode 2 = index 1 */
     ino_offset = (1 * EXT2L_INODE_SIZE) % EXT2_BLOCK_SIZE;
     root_data_blk = itable_g0 + inode_tbl_blocks_per_group; /* オーバーヘッド直後 */

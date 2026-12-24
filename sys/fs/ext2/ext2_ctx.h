@@ -45,7 +45,12 @@ typedef struct Ext2Ctx_tag {
     u8 block_buf[EXT2_BLOCK_SIZE];
     u8 aux_buf[EXT2_BLOCK_SIZE];
     u8 data_buf[EXT2_BLOCK_SIZE];
-    struct Ext2WriteWork *private_write;
+    struct Ext2WriteWork *work;
+    struct Ext2ReadCache *cache;
+    u8 block_shift;
+    u8 addr_shift;
+    u8 gd_shift;
+    u8 sector_shift;
     int mounted;
     int drive_num;           /* 後方互換 (format等で使用) */
     u32 base_lba;

@@ -1,22 +1,13 @@
-typedef struct {
-    Ext2Ctx *ctx;
-    u32 block;
-    int valid;
-    u8 data[EXT2_BLOCK_SIZE];
-} Ext2IndirectCache;
-
-static Ext2IndirectCache ext2_indirect[3];
-
 static void ext2_indirect_cache_reset(void)
 {
-    for (int i = 0; i < 3; i++) ext2_indirect[i].valid = 0;
+    for (int i = 0; i < 3; i++) ext2_read_cache.indirect[i].valid = 0;
 }
 
 static int ext2_indirect_cache_read(Ext2Ctx *ctx, u32 block, u32 index,
                                    int level, u32 *value)
 {
-    Ext2IndirectCache *slot = &ext2_indirect[level];
-    if (ctx->private_write) {
+    Ext2CacheSlot *slot = ctx->cache ? &ctx->cache->indirect[level] : NULL;
+    if (!slot) {
         if (ext2_read_block(ctx, block, ctx->data_buf) != 0) return EXT2_ERR_IO;
         *value = le32_rd(ctx->data_buf + index * EXT2_BLOCK_PTR_SIZE);
         return EXT2_OK;

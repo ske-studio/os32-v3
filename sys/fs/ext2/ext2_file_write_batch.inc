@@ -110,7 +110,7 @@ static int ext2_write_batch_transfer(Ext2Ctx *ctx, const void *buf, u32 size,
     const u8 *src = (const u8 *)buf;
     u32 done = 0, committed = 0;
     int ret = EXT2_OK;
-    if (offset > EXT2_FILE_LIMIT || size > EXT2_FILE_LIMIT - offset) {
+    if (offset > ext2_file_limit(ctx) || size > ext2_file_limit(ctx) - offset) {
         if (!complete) ext2_write_abort(ctx);
         return EXT2_ERR_FBIG;
     }

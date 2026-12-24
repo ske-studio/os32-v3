@@ -21,15 +21,29 @@
 #define EXT2_TIND_BLOCK   14     /* 三重間接ブロック */
 #define EXT2_N_BLOCKS     15     /* ブロックポインタ総数 */
 
-/* 1KBブロックの場合、間接ブロック内のポインタ数 */
-#define EXT2_ADDR_PER_BLOCK  (EXT2_BLOCK_SIZE / EXT2_BLOCK_PTR_SIZE)  /* 256 */
-
 /* Fixed OS32 ext2 geometry and wire layouts (1 KiB blocks). */
 #define EXT2_SECTOR_SIZE 512
 #define EXT2_SECTORS_PER_BLOCK (EXT2_BLOCK_SIZE / EXT2_SECTOR_SIZE)
-#define EXT2_SUPER_LBA EXT2_SECTORS_PER_BLOCK
-#define EXT2_MIN_PART_SECTORS (EXT2_SUPER_LBA + EXT2_SECTORS_PER_BLOCK)
-#define EXT2_GDT_FIRST_BLOCK 2
+/* The primary superblock starts at byte 1024 and occupies 1024 bytes. */
+#define EXT2_SUPER_LBA 2u
+#define EXT2_SUPER_SECTORS 2u
+#define EXT2_MIN_PART_SECTORS (EXT2_SUPER_LBA + EXT2_SUPER_SECTORS)
+
+static inline u32 ext2_super_lba(u32 base)
+{
+    return base + EXT2_SUPER_LBA;
+}
+
+static inline u32 ext2_gdt_start(u32 group_start)
+{
+    return group_start + 1;
+}
+
+static inline u32 ext2_group_start(u32 first, u32 per_group, u32 group)
+{
+    return first + group * per_group;
+}
+
 #define EXT2_BLOCKS_PER_GROUP_MAX (EXT2_BLOCK_SIZE * BITS_PER_BYTE)
 #define EXT2L_INODE_SIZE 128UL
 #define EXT2L_GD_SIZE 32UL

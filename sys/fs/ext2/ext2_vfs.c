@@ -424,8 +424,7 @@ static int ext2_vfs_size_ino(void *ctx, u32 ino, u64 *size, u32 *blocks512)
 
 static void ext2_vfs_limit(void *ctx, u64 *max)
 {
-    (void)ctx;
-    *max = EXT2_FILE_LIMIT;
+    *max = ext2_file_limit(ctx);
 }
 
 static const VfsInoOps ext2_ino_ops = {
@@ -445,15 +444,15 @@ static void *ext2_vfs_mount(int dev_id)
     ec = (Ext2Ctx *)kzalloc(sizeof(Ext2Ctx));
     if (!ec) return (void *)0;
     if (type == VFS_DEV_LOOP) {
-        ec->private_write = kzalloc(sizeof(Ext2WriteWork));
-        if (!ec->private_write) {
+        ec->work = kzalloc(sizeof(Ext2WriteWork));
+        if (!ec->work) {
             kfree(ec);
             return (void *)0;
         }
     }
     ext2_raw_reset();
     if (platform_ext2_vfs_mount(ec, dev_id) != EXT2_OK) {
-        kfree(ec->private_write);
+        if (ec->work != &ext2_write_work) kfree(ec->work);
         kfree(ec);
         return (void *)0;
     }
@@ -466,7 +465,7 @@ static void ext2_vfs_umount(void *ctx)
     if (ec) {
         ext2_raw_reset();
         ext2_unmount(ec);
-        kfree(ec->private_write);
+        if (ec->work != &ext2_write_work) kfree(ec->work);
         kfree(ec);
     }
 }

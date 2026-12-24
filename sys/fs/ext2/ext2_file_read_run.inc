@@ -13,9 +13,9 @@ static int ext2_read_inode_range(Ext2Ctx *ctx, const Ext2Inode *inode,
     total_read = 0;
     dst = (u8 *)buf;
 
-    if (offset >= EXT2_FILE_LIMIT || remaining > EXT2_FILE_LIMIT - offset) return EXT2_ERR_FBIG;
-    bi = (u32)(offset >> 10);
-    byte_in_blk = (u32)offset & (EXT2_BLOCK_SIZE - 1);
+    if (offset >= ext2_file_limit(ctx) || remaining > ext2_file_limit(ctx) - offset) return EXT2_ERR_FBIG;
+    bi = (u32)(offset >> ctx->block_shift);
+    byte_in_blk = (u32)offset & (ctx->sb_info.block_size - 1);
 
     for (; remaining > 0; bi += blocks) {
         blocks = 1;
@@ -23,15 +23,15 @@ static int ext2_read_inode_range(Ext2Ctx *ctx, const Ext2Inode *inode,
         ret = ext2_bmap(ctx, inode, bi, &phys);
         if (ret != 0) return EXT2_ERR_IO;
 
-        to_copy = EXT2_BLOCK_SIZE - byte_in_blk;
+        to_copy = ctx->sb_info.block_size - byte_in_blk;
         if (to_copy > remaining) to_copy = remaining;
 
         if (phys == 0) {
             ext2_mem_zero(&dst[total_read], to_copy);
-        } else if (byte_in_blk == 0 && to_copy == EXT2_BLOCK_SIZE) {
+        } else if (byte_in_blk == 0 && to_copy == ctx->sb_info.block_size) {
             /* EOF, holes and partial blocks never enter a run. */
-            while (blocks < remaining / EXT2_BLOCK_SIZE &&
-                   blocks < EXT2_DATA_RUN_MAX_BLOCKS) {
+            while (blocks < (remaining >> ctx->block_shift) &&
+                   blocks < (EXT2_READ_SECTORS >> ctx->sector_shift)) {
                 u32 next;
                 ret = ext2_bmap(ctx, inode, bi + blocks, &next);
                 if (ret != 0) return EXT2_ERR_IO;
@@ -39,7 +39,7 @@ static int ext2_read_inode_range(Ext2Ctx *ctx, const Ext2Inode *inode,
                 blocks++;
             }
             ret = ext2_read_data_blocks(ctx, phys, blocks, &dst[total_read]);
-            to_copy = blocks * EXT2_BLOCK_SIZE;
+            to_copy = blocks * ctx->sb_info.block_size;
         } else {
             ret = ext2_read_partial(ctx, phys, &dst[total_read], byte_in_blk, to_copy);
         }

@@ -6,7 +6,7 @@
 #include "dev.h"
 #include "../vfs.h"
 #include "kstring.h"
-/* 媒体の上の欄 (superblock / group descriptor / inode / dirent / 間接表) は
+/* 媒体の上の欄 (group descriptor / inode / dirent / 間接表) は
  * すべて LE のバイト列。`*(u32 *)&buf[off]` は x86 の非アラインアクセスと
  * バイト順に寄りかかるので使わず、le16_rd / le16_wr / le32_rd / le32_wr を通す。
  * ビットマップは 1 バイトずつ触るので対象外。番人は check_le_access.py (旧版 18506c2136e0)。 */
@@ -18,14 +18,35 @@
 #define ext2_str_len(s)       ((int)kstrlen(s))
 #define ext2_str_ncmp(a,b,n)  kstrncmp((a),(b),(u32)(n))
 
+/* Preserve the separate read and write request sizes. */
+#define EXT2_READ_SECTORS 64u
+#define EXT2_WRITE_SECTORS 128u
+
+static inline u32 ext2_sectors(const Ext2Ctx *ctx)
+{
+    return 1u << ctx->sector_shift;
+}
+
+static inline u32 ext2_addresses(const Ext2Ctx *ctx)
+{
+    return 1u << ctx->addr_shift;
+}
+
+static inline u32 ext2_file_blocks(const Ext2Ctx *ctx)
+{
+    u32 n = ext2_addresses(ctx);
+    return EXT2_NDIR_BLOCKS + n + n * n + n * n * n;
+}
+
+static inline u64 ext2_file_limit(const Ext2Ctx *ctx)
+{
+    return (u64)ext2_file_blocks(ctx) << ctx->block_shift;
+}
+
 /* D6: 同期 write 1 回だけが所有する作業領域。bitmap/表/inode と窓の進捗を保持する。
  * 実体は ext2_file_write_batch.inc。D1 の読取枠とは共有しない。 */
 #define EXT2_WRITE_WINDOW_BLOCKS 64u
 #define EXT2_WRITE_TABLE_SLOTS 6u /* 葉・中・上で共用 */
-#define EXT2_DOUBLE_SPAN (EXT2_ADDR_PER_BLOCK * EXT2_ADDR_PER_BLOCK)
-#define EXT2_FILE_BLOCKS (EXT2_NDIR_BLOCKS + EXT2_ADDR_PER_BLOCK + EXT2_DOUBLE_SPAN + \
-                          EXT2_DOUBLE_SPAN * EXT2_ADDR_PER_BLOCK)
-#define EXT2_FILE_LIMIT ((u64)EXT2_FILE_BLOCKS << 10)
 #define EXT2_WRITE_RECORDS (EXT2_WRITE_WINDOW_BLOCKS + EXT2_WRITE_TABLE_SLOTS)
 #define EXT2_WRITE_WORK_MAX_BYTES (40u * EXT2_BLOCK_SIZE)
 #define EXT2_WRITE_NEW_INO 0u
@@ -110,12 +131,25 @@ STATIC_ASSERT(sizeof(u32) != 4 || sizeof(Ext2WriteRecord) == 16,
 STATIC_ASSERT(sizeof(u32) != 4 || sizeof(Ext2WriteWork) <= EXT2_WRITE_WORK_MAX_BYTES,
               ext2_write_work_size);
 
-/* HD mounts share this workspace. Each loop mount has its own because its
- * synchronous backing-file I/O can enter the HD or another loop mount. */
+/* HD mounts share both buffers. Loop mounts own their write workspace
+ * and bypass the block cache during synchronous backing-file I/O. */
+typedef struct {
+    Ext2Ctx *ctx;
+    u32 block;
+    int valid;
+    u8 data[EXT2_BLOCK_SIZE];
+} Ext2CacheSlot;
+
+struct Ext2ReadCache {
+    Ext2CacheSlot data;
+    Ext2CacheSlot indirect[3];
+};
+
+extern struct Ext2ReadCache ext2_read_cache;
 extern Ext2WriteWork ext2_write_work;
 static inline Ext2WriteWork *ext2_write_workspace(Ext2Ctx *ctx)
 {
-    return ctx->private_write ? ctx->private_write : &ext2_write_work;
+    return ctx->work;
 }
 
 /* -- ext2_inode_write_bitmap.inc (ext2_inode.c 内) -- */
@@ -170,7 +204,7 @@ void ext2_write_abort(Ext2Ctx *ctx);
 /* ======================================================================== */
 
 /* -- ext2_super.c -- */
-/* **メタデータ**のブロック I/O (superblock / group descriptor / ビットマップ /
+/* **メタデータ**のブロック I/O (group descriptor / ビットマップ /
  * inode 表 / ディレクトリブロック / 間接表)。失敗すると**マウントをエラー状態に
  * する** (ext2_fs_error)。票 B8 往復 5 / ユーザー決裁 2。
  * ファイルの中身 (データブロック) は下の _data 版を使うこと。 */
@@ -185,11 +219,9 @@ int ext2_write_data_block(Ext2Ctx *ctx, u32 block_num, const void *buf);
  * Validate the whole range before I/O. One Device request on valid input.
  * Success 0 / negative Device error; failed read destination is undefined,
  * failed writes may be partial. Neither entry calls ext2_fs_error. */
-/* Reads only. Contiguous writes can span the full EXT2_WRITE_WINDOW_BLOCKS. */
-#define EXT2_DATA_RUN_MAX_BLOCKS 32u
 int ext2_read_data_blocks(Ext2Ctx *ctx, u32 first, u32 blocks, void *dst);
 int ext2_write_data_blocks(Ext2Ctx *ctx, u32 first, u32 blocks, const void *src);
-/* **セクタ 1 本だけ**の I/O (票 H2 §2-2-1)。sect は 0 か 1。エラー状態は
+/* **セクタ 1 本だけ**の I/O (票 H2 §2-2-1)。sect はブロック内のセクタ番号。エラー状態は
  * 立てない — 呼び手が読み直して 3 値を決める。 */
 int ext2_read_sector(Ext2Ctx *ctx, u32 block_num, u32 sect, void *buf);
 int ext2_write_sector(Ext2Ctx *ctx, u32 block_num, u32 sect, const void *buf);
@@ -260,9 +292,8 @@ int ext2_bmap(Ext2Ctx *ctx, const Ext2Inode *inode, u32 file_block,
  * 呼び手は phys_block を返してはいけない。詳細は定義の上のコメント。 */
 int ext2_bmap_set(Ext2Ctx *ctx, Ext2Inode *inode, u32 file_block, u32 phys_block);
 
-/* ext2_write_block は 1KB ブロックを**セクタ 0 -> セクタ 1 の順**に 2 回に分けて
- * 書く (sys/fs/ext2/ext2_super.c)。1 回の書き込みが途中で落ちると「前半だけ届いた」
- * 状態が媒体に残る。ディレクトリの更新はこの境界を意識して順序を決める
+/* ブロックの書き込みは途中のセクタまでしか届かないことがある。
+ * ディレクトリの更新はセクタ境界を意識して順序を決める
  * (票 B8 往復 4、sys/fs/ext2/ext2_dir.c の ext2_add_entry)。 */
 
 /* ---- ブロックの解放 (票 B8 往復 3) ----

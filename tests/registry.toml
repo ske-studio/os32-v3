@@ -6233,7 +6233,7 @@ limits = "PC-98 の模型円盤で VFS から観測。実機の時間、電源�
 gates = ["push", "main"]
 mutations = [
     { id = "free_run_drop_on_switch", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_inode.c", old = "ret = ext2_free_run_flush(ctx, run, stop);", new = "run->pending = 0;", fail = "FAIL bitmap after rm" },
-    { id = "free_run_flush_each", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_inode.c", old = "++run->pending == EXT2_ADDR_PER_BLOCK", new = "++run->pending == 1", fail = "FAIL bitmap write count" },
+    { id = "free_run_flush_each", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_inode.c", old = "++run->pending == ext2_addresses(ctx)", new = "++run->pending == 1", fail = "FAIL bitmap write count" },
 ]
 
 [[check]]

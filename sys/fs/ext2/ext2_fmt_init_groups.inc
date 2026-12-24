@@ -11,7 +11,7 @@ static int fmt_init_groups(const FormatIO *ctx, const Ext2Layout *lay)
         u32 overhead, bmap_blk, imap_blk, itable_blk;
 
         /* レイアウトを再計算 */
-        gl.group_start = 1 + g * EXT2_BLOCKS_PER_GROUP_MAX;
+        gl.group_start = ext2_group_start(EXT2L_FIRST_DATA_BLOCK, EXT2L_BLOCKS_PER_GROUP, g);
         gl.blocks_in_group = EXT2_BLOCKS_PER_GROUP_MAX;
         if (g == lay->num_groups - 1) {
             gl.blocks_in_group = lay->total_blocks - gl.group_start;
@@ -19,7 +19,7 @@ static int fmt_init_groups(const FormatIO *ctx, const Ext2Layout *lay)
 
         if (is_sparse_group(g)) {
             /* スパースグループ: SB + GDT + bmap + imap + itable */
-            bmap_blk   = gl.group_start + 1 + lay->gdt_blocks;
+            bmap_blk   = ext2_gdt_start(gl.group_start) + lay->gdt_blocks;
             imap_blk   = bmap_blk + 1;
             itable_blk = imap_blk + 1;
             overhead = (itable_blk + lay->itable_blocks) - gl.group_start;

@@ -15,7 +15,7 @@ static int fmt_write_groups(const FormatIO *ctx, const Ext2Layout *lay)
         u32 overhead;
 
         /* このグループのブロック範囲 */
-        gl.group_start = 1 + g * EXT2_BLOCKS_PER_GROUP_MAX; /* first_data_block=1 */
+        gl.group_start = ext2_group_start(EXT2L_FIRST_DATA_BLOCK, EXT2L_BLOCKS_PER_GROUP, g); /* first_data_block=1 */
         gl.blocks_in_group = EXT2_BLOCKS_PER_GROUP_MAX;
         if (g == lay->num_groups - 1) {
             /* 最終グループ: 残りブロック */
@@ -26,7 +26,7 @@ static int fmt_write_groups(const FormatIO *ctx, const Ext2Layout *lay)
 
         if (is_sparse_group(g)) {
             /* スパースグループ: SB(1) + GDT(gdt_blocks) + bmap + imap + itable */
-            gl.block_bitmap = gl.group_start + 1 + lay->gdt_blocks;
+            gl.block_bitmap = ext2_gdt_start(gl.group_start) + lay->gdt_blocks;
             gl.inode_bitmap = gl.block_bitmap + 1;
             gl.inode_table  = gl.inode_bitmap + 1;
             gl.data_start   = gl.inode_table + gl.inode_tbl_blocks;
@@ -65,17 +65,17 @@ static int fmt_write_groups(const FormatIO *ctx, const Ext2Layout *lay)
 
         /* GDTブロック末尾 or 最後のグループ → 書き込み */
         if (gd_offset + EXT2L_GD_SIZE >= EXT2_BLOCK_SIZE || g == lay->num_groups - 1) {
-            u32 gd_block = EXT2_GDT_FIRST_BLOCK + (g * EXT2L_GD_SIZE) / EXT2_BLOCK_SIZE;
+            u32 gd_block = ext2_gdt_start(EXT2L_FIRST_DATA_BLOCK) + (g * EXT2L_GD_SIZE) / EXT2_BLOCK_SIZE;
             ret = fmt_wr(ctx, gd_block, fmt_blk);
             if (ret != 0) return EXT2_ERR_IO;
         }
     }
 
     /* スーパーブロックのfree_blocks_countを更新 */
-    ret = fmt_rd(ctx, 1, fmt_blk);
+    ret = fmt_rd(ctx, fmt_super_block(), fmt_blk);
     if (ret != 0) return EXT2_ERR_IO;
     le32_wr(&fmt_blk[EXT2_SB_FREE_BLOCKS_COUNT_OFF], total_free_blocks);
-    ret = fmt_wr(ctx, 1, fmt_blk);
+    ret = fmt_wr(ctx, fmt_super_block(), fmt_blk);
     if (ret != 0) return EXT2_ERR_IO;
 
     return EXT2_OK;

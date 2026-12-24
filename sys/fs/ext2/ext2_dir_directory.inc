@@ -62,14 +62,14 @@ int ext2_mkdir(Ext2Ctx *ctx, u32 parent_ino, const char *name)
     now = ext2_current_time();
     ext2_mem_zero(&inode, sizeof(inode));
     inode.mode = (u16)(EXT2_S_IFDIR | OS32_DEFAULT_DIR_PERM);
-    inode.size = EXT2_BLOCK_SIZE;
+    inode.size = ctx->sb_info.block_size;
     inode.atime = now; inode.ctime = now; inode.mtime = now;
     inode.links_count = EXT2_EMPTY_DIR_LINKS;
-    inode.blocks = EXT2_SECTORS_PER_BLOCK;
+    inode.blocks = ext2_sectors(ctx);
     inode.block[0] = (u32)new_blk;
 
     /* "." と ".." */
-    ext2_mem_zero(ctx->aux_buf, EXT2_BLOCK_SIZE);
+    ext2_mem_zero(ctx->aux_buf, ctx->sb_info.block_size);
     pos = 0;
     le32_wr(&ctx->aux_buf[pos], (u32)new_ino);
     le16_wr(&ctx->aux_buf[pos + EXT2_DIRENT_RECLEN_OFF], EXT2_DOT_RECLEN);
@@ -77,7 +77,7 @@ int ext2_mkdir(Ext2Ctx *ctx, u32 parent_ino, const char *name)
     ctx->aux_buf[pos + EXT2_DIRENT_NAME_OFF] = '.';
     pos = EXT2_DOT_RECLEN;
     le32_wr(&ctx->aux_buf[pos], parent_ino);
-    le16_wr(&ctx->aux_buf[pos + EXT2_DIRENT_RECLEN_OFF], (u16)(EXT2_BLOCK_SIZE - EXT2_DOT_RECLEN));
+    le16_wr(&ctx->aux_buf[pos + EXT2_DIRENT_RECLEN_OFF], (u16)(ctx->sb_info.block_size - EXT2_DOT_RECLEN));
     ctx->aux_buf[pos + EXT2_DIRENT_NAMELEN_OFF] = 2; ctx->aux_buf[pos + EXT2_DIRENT_TYPE_OFF] = EXT2_FT_DIR;
     ctx->aux_buf[pos + EXT2_DIRENT_NAME_OFF] = '.'; ctx->aux_buf[pos + EXT2_DIRENT_NAME_OFF + 1] = '.';
 
@@ -154,7 +154,7 @@ static int ext2_is_dir_empty(Ext2Ctx *ctx, u32 dir_ino)
         if (ret != 0) return EXT2_ERR_IO;
 
         pos = 0;
-        while (pos < EXT2_BLOCK_SIZE) {
+        while (pos < ctx->sb_info.block_size) {
             u32 de_inode  = le32_rd(&ctx->aux_buf[pos]);
             u16 de_reclen = le16_rd(&ctx->aux_buf[pos + EXT2_DIRENT_RECLEN_OFF]);
             u8  de_namelen = ctx->aux_buf[pos + EXT2_DIRENT_NAMELEN_OFF];
