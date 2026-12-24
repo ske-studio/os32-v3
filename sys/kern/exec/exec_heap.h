@@ -28,13 +28,11 @@ void exec_heap_user_free(struct addrspace *as, void *ptr);
 /* Active USER AS only; returns pages released, never shrinks INITIAL. */
 u32 exec_heap_user_trim(struct addrspace *as);
 
-/* resident ヒープからメモリ確保 (8バイトアラインメント)
- * best-fit 方式で空きブロックを検索・分割
- * 戻り値: ポインタ, NULL=空き不足 */
+/* 256 KiB 未満は固定枠の best-fit、以上は連続ページ 1 件。失敗は NULL。
+ * 借りたページはヒープのリセット対象外。呼び手が必ず free する。 */
 void *exec_heap_alloc(u32 size);
 
-/* メモリ解放
- * ブロックをフリーに戻し、前後のフリーブロックと結合（マージ）する */
+/* 連続ページは全数を返し、固定枠は隣接する空きブロックを結合する。 */
 void exec_heap_free(void *ptr);
 
 /* ヒープ全域破棄 (exec_run終了時に呼ぶ)

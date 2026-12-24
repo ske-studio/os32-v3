@@ -165,9 +165,8 @@ static int fatfs_vfs_list(void *ctx, const char *path, vfs_dir_cb cb, void *user
         }
         if (fno.fname[0] == '\0') break;
 
-        kstrncpy(ve.name, fno.fname, VFS_MAX_PATH);
-        ve.type = (fno.fattrib & AM_DIR) ? VFS_TYPE_DIR : VFS_TYPE_FILE;
-        ve.size = FAT_VFS_SIZE32(fno.fsize);
+        vfs_dirent_set(&ve, fno.fname, fno.fsize,
+                       (fno.fattrib & AM_DIR) ? VFS_TYPE_DIR : VFS_TYPE_FILE);
         if (stop && stop()) { rc = VFS_ERR_IO; break; }
         cb(&ve, user_ctx);
     }
@@ -336,7 +335,7 @@ static int fatfs_vfs_rename(void *ctx, const char *old_path, const char *new_pat
 
 
 /* ======== ファイルサイズ取得 ======== */
-static int fatfs_vfs_get_size(void *ctx, const char *path, u32 *size)
+static int fatfs_vfs_get_size(void *ctx, const char *path, u64 *size)
 {
     FatFsCtx *fc = (FatFsCtx *)ctx;
     int rc_path;
@@ -348,7 +347,6 @@ static int fatfs_vfs_get_size(void *ctx, const char *path, u32 *size)
     if (rc_path != VFS_OK) return rc_path;
     fr = f_stat(fpath, &fno);
     if (fr != FR_OK) return fr == FR_NO_PATH ? ff_no_path_to_vfs(fpath) : ff_stat_to_vfs(fr);
-    if (!FAT_VFS_OPEN_SIZE_OK(fno.fsize)) return OS32_ERR_NOSYS;
     *size = fno.fsize;
     return VFS_OK;
 }
@@ -369,7 +367,7 @@ static int fatfs_vfs_write_stream(void *ctx, const char *path, const void *data,
 
 
 /* ======== stat ======== */
-static int fatfs_vfs_stat(void *ctx, const char *path, OS32_Stat *buf)
+static int fatfs_vfs_stat(void *ctx, const char *path, VfsStat *buf)
 {
     FatFsCtx *fc = (FatFsCtx *)ctx;
     int rc_path;
@@ -384,8 +382,8 @@ static int fatfs_vfs_stat(void *ctx, const char *path, OS32_Stat *buf)
     fr = f_stat(fpath, &fno);
     if (fr != FR_OK) return fr == FR_NO_PATH ? ff_no_path_to_vfs(fpath) : ff_stat_to_vfs(fr);
 
-    kmemset(buf, 0, sizeof(OS32_Stat));
-    buf->st_size = FAT_VFS_SIZE32(fno.fsize);
+    kmemset(buf, 0, sizeof(VfsStat));
+    buf->st_size = fno.fsize;
     /* FAT属性 → POSIXモードへの簡易変換 */
     if (fno.fattrib & AM_DIR) {
         buf->st_mode = (OS_S_IFDIR | OS32_DEFAULT_DIR_PERM); /* drwxr-xr-x */

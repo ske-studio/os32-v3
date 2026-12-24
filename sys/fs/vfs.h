@@ -81,7 +81,32 @@ typedef struct {
     char name[VFS_MAX_PATH];
     u32  size;
     u8   type;    /* VFS_TYPE_FILE or VFS_TYPE_DIR */
+    u8   size_hi[3];
 } VfsDirEntry;
+
+static inline void vfs_dirent_set(VfsDirEntry *e, const char *name, u64 size, u8 type)
+{
+    if (name != e->name) {
+        u32 i = 0;
+        while (i < sizeof(e->name) - 1 && name[i]) {
+            e->name[i] = name[i];
+            i++;
+        }
+        e->name[i] = 0;
+    }
+    e->size = (u32)size;
+    e->type = type;
+    e->size_hi[0] = (u8)(size >> 32);
+    e->size_hi[1] = (u8)(size >> 40);
+    e->size_hi[2] = (u8)(size >> 48);
+}
+
+typedef struct {
+    u32 st_dev, st_ino;
+    u16 st_mode, st_nlink, st_uid, st_gid;
+    u64 st_size, st_blocks;
+    os_time_t st_atime, st_mtime, st_ctime;
+} VfsStat;
 
 /* ディレクトリ列挙コールバック */
 typedef void (*vfs_dir_cb)(const VfsDirEntry *entry, void *ctx);
@@ -95,10 +120,12 @@ typedef void (*vfs_dir_cb)(const VfsDirEntry *entry, void *ctx);
  * 戻り値は VFS 番号体系 (read / write は正ならバイト数)。 */
 typedef struct {
     int (*lookup)(void *ctx, const char *path, u32 *ino);
-    int (*read)(void *ctx, u32 ino, void *buf, u32 size, u32 offset);
-    int (*write)(void *ctx, u32 ino, const void *buf, u32 size, u32 offset);
-    int (*stat)(void *ctx, u32 ino, OS32_Stat *buf);
+    int (*read)(void *ctx, u32 ino, void *buf, u32 size, u64 offset);
+    int (*write)(void *ctx, u32 ino, const void *buf, u32 size, u64 offset);
+    int (*stat)(void *ctx, u32 ino, VfsStat *buf);
     int (*truncate)(void *ctx, u32 ino);
+    int (*size)(void *ctx, u32 ino, u64 *size, u32 *blocks512);
+    void (*limit)(void *ctx, u64 *max);
 } VfsInoOps;
 
 /* Internal SQLite capabilities, explicitly supplied by the backend. A name,
@@ -144,7 +171,7 @@ typedef struct {
     int  (*rename)(void *ctx, const char *oldpath, const char *newpath);
 
     /* ストリーム操作 (シーク・部分読み書き対応用) */
-    int  (*get_file_size)(void *ctx, const char *path, u32 *size);
+    int  (*get_file_size)(void *ctx, const char *path, u64 *size);
     int  (*read_stream)(void *ctx, const char *path, void *buf, u32 size, u32 offset);
     int  (*write_stream)(void *ctx, const char *path, const void *buf, u32 size, u32 offset);
 
@@ -157,7 +184,7 @@ typedef struct {
     u32  (*block_size)(void *ctx);
 
     /* 追加: ファイル属性・状態 */
-    int  (*stat)(void *ctx, const char *path, OS32_Stat *buf);
+    int  (*stat)(void *ctx, const char *path, VfsStat *buf);
 
     /* 更新日時の設定 (票 H3)。**任意実装** — 埋めない FS ドライバは
      * ここが NULL のままになり (C89 の集成体初期化で残りはゼロ)、
@@ -201,7 +228,7 @@ typedef struct {
     int (*unlink_target)(void *ctx, const char *path); /* follow final link for copy rollback */
     int (*same_file)(void *ctx, const char *first, const char *second);
     /* Optional read-only probe. Return ISDIR for directories. */
-    int (*open_read)(void *ctx, const char *path, u32 *size);
+    int (*open_read)(void *ctx, const char *path, u64 *size);
     void (*part_range)(void *ctx, u32 *start, u32 *sectors);
 } VfsOps;
 
@@ -274,6 +301,16 @@ void vfs_close(int fd);
 void vfs_close_owned(int owner);
 int  vfs_read_fd(int fd, void *buf, u32 size);
 int  vfs_write_fd(int fd, const void *buf, u32 size);
+int vfs_seek64(int fd, i64 offset, int whence, u64 *out);
+int vfs_get_size64(int fd, u64 *out);
+int vfs_lseek64(int fd, const OS32_Off64 *off, int whence, OS32_Off64 *out);
+int vfs_stat64(const char *path, OS32_Stat64 *buf, u32 size);
+int vfs_fstat64(int fd, OS32_Stat64 *buf, u32 size);
+int vfs_stat_wide(const char *path, VfsStat *buf);
+int vfs_fstat_wide(int fd, VfsStat *buf);
+int vfs_stat_narrow(const VfsStat *st, OS32_Stat *buf);
+int vfs_stat_copy64(const VfsStat *st, OS32_Stat64 *buf, u32 size);
+void vfs_stat_blocks(VfsOps *ops, void *ctx, VfsStat *st);
 int  vfs_seek(int fd, int offset, int whence);
 int  vfs_tell(int fd);
 u32  vfs_get_size(int fd);

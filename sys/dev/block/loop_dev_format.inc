@@ -12,7 +12,7 @@ static int attach_d88(LoopSlot *s, int fd, u32 fsize)
 
     if (fsize < D88_HDR_SIZE) return LOOP_ERR_FORMAT;
 
-    vfs_seek(fd, 0, 0);
+    if (loop_seek(fd, 0) < 0) return -1;
     rd = vfs_read_fd(fd, hdr_small, D88_FIXED_HDR_BYTES);
     if (rd < D88_FIXED_HDR_BYTES) return LOOP_ERR_IO;
 
@@ -22,7 +22,7 @@ static int attach_d88(LoopSlot *s, int fd, u32 fsize)
         s->file_size = fsize;
 
     /* トラックオフセットテーブル */
-    vfs_seek(fd, D88_OFF_TRACKS, 0);
+    if (loop_seek(fd, D88_OFF_TRACKS) < 0) return -1;
     rd = vfs_read_fd(fd, tbl_buf, D88_MAX_TRACKS * D88_TRACK_ENTRY_BYTES);
     if (rd < (int)(D88_MAX_TRACKS * D88_TRACK_ENTRY_BYTES)) return LOOP_ERR_IO;
     for (i = 0; i < D88_MAX_TRACKS; i++)
@@ -41,7 +41,7 @@ static int attach_d88(LoopSlot *s, int fd, u32 fsize)
     /* トラック0のセクタヘッダから N/SPT を取得 */
     if (s->track_offset[0] == 0 || s->track_offset[0] >= s->file_size)
         return LOOP_ERR_FORMAT;
-    vfs_seek(fd, (int)s->track_offset[0], 0);
+    if (loop_seek(fd, s->track_offset[0]) < 0) return -1;
     rd = vfs_read_fd(fd, sec0, D88_SECT_HDR_SIZE);
     if (rd < D88_SECT_HDR_SIZE) return LOOP_ERR_IO;
 
@@ -69,7 +69,7 @@ typedef u8 NfdRow[NFD_SLOTS][16];
 
 static int nfd_read_row(int fd, unsigned track, NfdRow row)
 {
-    if (vfs_seek(fd, NFD_TABLE + track * sizeof(NfdRow), 0) < 0 ||
+    if (loop_seek(fd, NFD_TABLE + track * sizeof(NfdRow)) < 0 ||
         vfs_read_fd(fd, row, sizeof(NfdRow)) != sizeof(NfdRow))
         return LOOP_ERR_IO;
     return 0;
@@ -79,13 +79,13 @@ static int attach_nfd(LoopSlot *s, int fd, u32 fsize)
 {
     u8 hdr[NFD_TABLE];
     if (fsize < sizeof hdr) return LOOP_ERR_FORMAT;
-    if (vfs_seek(fd, 0, 0) < 0 || vfs_read_fd(fd, hdr, sizeof hdr) != sizeof hdr)
+    if (loop_seek(fd, 0) < 0 || vfs_read_fd(fd, hdr, sizeof hdr) != sizeof hdr)
         return LOOP_ERR_IO;
     if (!memcmp(hdr, "T98FDDIMAGE.R1", 15)) return LOOP_ERR_UNSUPPORTED;
     if (memcmp(hdr, "T98FDDIMAGE.R0", 15)) return LOOP_ERR_FORMAT;
     u32 pos = le_read32(hdr + 0x110);
     s->heads = hdr[0x115];
-    if (pos < NFD_FIXED_SIZE || pos > fsize || pos > S32_MAX ||
+    if (pos < NFD_FIXED_SIZE || pos > fsize ||
         (s->heads != 1 && s->heads != 2)) return LOOP_ERR_FORMAT;
     s->lba_sect_size = 0;
     for (unsigned t = 0; t < NFD_TRACKS; ++t) {
@@ -105,7 +105,7 @@ static int attach_nfd(LoopSlot *s, int fd, u32 fsize)
             seen |= 1u << r;
             ++count;
             unsigned len = 128u << n;
-            if (len > fsize - pos || len > S32_MAX - pos) return LOOP_ERR_FORMAT;
+            if (len > fsize - pos) return LOOP_ERR_FORMAT;
             if (!t && !id[0] && !id[1] && r == 1) s->lba_sect_size = len;
             pos += len;
         }
@@ -134,7 +134,7 @@ static int attach_fdi(LoopSlot *s, int fd, u32 fsize)
 
     if (fsize < FDI_HDR_SIZE) return LOOP_ERR_FORMAT;
 
-    vfs_seek(fd, 0, 0);
+    if (loop_seek(fd, 0) < 0) return -1;
     rd = vfs_read_fd(fd, hdr, FDI_HDR_FIELDS);
     if (rd < FDI_HDR_FIELDS) return LOOP_ERR_IO;
 
@@ -180,7 +180,7 @@ static int attach_hdi(LoopSlot *s, int fd, u32 fsize)
 
     if (fsize < FDI_HDR_SIZE) return LOOP_ERR_FORMAT;
 
-    vfs_seek(fd, 0, 0);
+    if (loop_seek(fd, 0) < 0) return -1;
     rd = vfs_read_fd(fd, hdr, FDI_HDR_FIELDS);
     if (rd < FDI_HDR_FIELDS) return LOOP_ERR_IO;
 
@@ -227,7 +227,7 @@ static int attach_nhd(LoopSlot *s, int fd, u32 fsize)
 
     if (fsize < NHD_HDR_SIZE) return LOOP_ERR_FORMAT;
 
-    vfs_seek(fd, 0, 0);
+    if (loop_seek(fd, 0) < 0) return -1;
     rd = vfs_read_fd(fd, hdr, sizeof(hdr));
     if (rd < (int)sizeof(hdr)) return LOOP_ERR_IO;
 
@@ -271,9 +271,9 @@ static int attach_nhd(LoopSlot *s, int fd, u32 fsize)
 /* ======================================================================== */
 /* NetBSD sys/dev/vnd.c の VNDIOCSET と同じ仮の形状。
  * 最後のシリンダに満たない分も LBA で読める。 */
-static int attach_flat(LoopSlot *s, u32 fsize)
+static int attach_flat(LoopSlot *s, u64 fsize)
 {
-    u32 sectors = fsize / 512;
+    u32 sectors = fsize >> 9;
     u32 cyls = sectors < 2048 ? sectors : sectors / 2048;
     if (!cyls) return LOOP_ERR_FORMAT;
 
@@ -295,7 +295,7 @@ static int attach_flat(LoopSlot *s, u32 fsize)
 /*  ヘッダなし。ファイルサイズの完全一致で既知容量テーブルから C/H/S/BPS を決定。 */
 /*  既知容量以外は FLAT として扱う。                              */
 /* ======================================================================== */
-static int attach_raw(LoopSlot *s, u32 fsize)
+static int attach_raw(LoopSlot *s, u64 fsize)
 {
     /* 既知容量テーブル */
     static const struct {

@@ -53,7 +53,7 @@ static u32 d88_track_next(D88TrackReader *reader)
         return 0;
     }
     if ((reader->spt && !reader->remaining) || pos > s->file_size ||
-        s->file_size - pos < D88_SECT_HDR_SIZE || vfs_seek(s->fd, pos, 0) < 0 ||
+        s->file_size - pos < D88_SECT_HDR_SIZE || loop_seek(s->fd, pos) < 0 ||
         vfs_read_fd(s->fd, reader->header, D88_SECT_HDR_SIZE) != D88_SECT_HDR_SIZE)
         return 0;
     if (!reader->spt) {
@@ -198,7 +198,7 @@ int loop_dev_read_chs(int slot, u16 cyl, u8 head, u8 sect, void *buf)
         to_read = data_len;
         if (to_read > (u32)s->lba_sect_size)
             to_read = (u32)s->lba_sect_size;
-        if (vfs_seek(s->fd, (int)off, 0) < 0) return -1;
+        if (loop_seek(s->fd, off) < 0) return -1;
         rd = vfs_read_fd(s->fd, buf, to_read);
         if (rd < (int)to_read) return -1;
         /* BPS に満たない場合はゼロ埋め */
@@ -208,17 +208,17 @@ int loop_dev_read_chs(int slot, u16 cyl, u8 head, u8 sect, void *buf)
         return 0;
     } else {
         /* FDI/HDI/RAW: オフセット計算 */
-        u32 offset;
+        u64 offset;
 
         if (!raw_chs_ok(s, cyl, head, sect)) return -1;
 
         offset = s->data_offset
-            + (((u32)cyl * (u32)s->heads + (u32)head)
+            + (((u64)cyl * (u32)s->heads + (u32)head)
                * (u32)s->spt + (u32)(sect - 1))
             * (u32)s->lba_sect_size;
         if (offset + (u32)s->lba_sect_size > s->file_size)
             return -1;
-        if (vfs_seek(s->fd, (int)offset, 0) < 0) return -1;
+        if (loop_seek(s->fd, offset) < 0) return -1;
         rd = vfs_read_fd(s->fd, buf, (u32)s->lba_sect_size);
         if (rd < (int)s->lba_sect_size) return -1;
         return 0;
@@ -256,23 +256,23 @@ int loop_dev_write_chs(int slot, u16 cyl, u8 head, u8 sect,
         to_write = data_len;
         if (to_write > (u32)s->lba_sect_size)
             to_write = (u32)s->lba_sect_size;
-        vfs_seek(s->fd, (int)off, 0);
+        if (loop_seek(s->fd, off) < 0) return -1;
         wr = vfs_write_fd(s->fd, buf, to_write);
         if (wr < (int)to_write) return -1;
         return 0;
     } else {
         /* FDI/HDI/RAW: オフセット計算 */
-        u32 offset;
+        u64 offset;
 
         if (!raw_chs_ok(s, cyl, head, sect)) return -1;
 
         offset = s->data_offset
-            + (((u32)cyl * (u32)s->heads + (u32)head)
+            + (((u64)cyl * (u32)s->heads + (u32)head)
                * (u32)s->spt + (u32)(sect - 1))
             * (u32)s->lba_sect_size;
         if (offset + (u32)s->lba_sect_size > s->file_size)
             return -1;
-        if (vfs_seek(s->fd, (int)offset, 0) < 0) return -1;
+        if (loop_seek(s->fd, offset) < 0) return -1;
         wr = vfs_write_fd(s->fd, buf, (u32)s->lba_sect_size);
         if (wr < (int)s->lba_sect_size) return -1;
         return 0;

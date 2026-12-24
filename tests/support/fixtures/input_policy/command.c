@@ -58,9 +58,16 @@ static const char *expected_cleanup_path;
 static char temp_path[PATH_MAX_LEN];
 static int temp_byte = -1, writing_temp, collision, info_calls, renamed, busy;
 static u32 available = 8, old_size = 1, new_size = 1, links = 1;
+static i32 mem_stat(i32 id, void *out, u32 size)
+{
+    ((MemStat *)out)->phys_free_pages = 0;
+    return 0;
+}
+
 static int fs_info(const char *path, u32 index, OS32_FsInfo *fs, u32 size)
 {
     ++info_calls;
+    fs->dev[0] = 'h'; fs->dev[1] = 'd';
     fs->total_blocks = busy ? 0 : 64;
     fs->free_blocks = available;
     fs->block_size = 1;
@@ -251,7 +258,7 @@ static int command(int argc, char **argv)
 
 int probe(void)
 {
-    static KernelAPI api = {.version = KAPI_VERSION, .mem_free = release, .sys_time_now = now, .sys_yield = yield, .kbd_policy_command_begin = begin_command, .kbd_policy_command_end = end_command,
+    static KernelAPI api = {.version = KAPI_VERSION, .mem_stat = mem_stat, .mem_free = release, .sys_time_now = now, .sys_yield = yield, .kbd_policy_command_begin = begin_command, .kbd_policy_command_end = end_command,
         .kbd_policy_action_read = take, .kdebug_call = access, .sys_open = open_file,
         .sys_fs_info = fs_info, .sys_rename = rename_file, .sys_unlink = unlink_file, .sys_unlink_target = unlink_target, .sys_same_file = compare_files, .sys_stat = stat_file,
         .sys_close = close_file, .sys_read = read_file, .sys_write = write_file, .mem_alloc = allocate,

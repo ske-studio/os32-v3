@@ -29,7 +29,7 @@ static int ext2_write_table_load(Ext2Ctx *ctx, u32 physical, int upper,
         *out = slot;
         return EXT2_OK;
     }
-    return EXT2_ERR_NOSPC; /* caller commits before advancing beyond 64 data */
+    return EXT2_WRITE_AGAIN;
 }
 
 /* Locate the leaf pointer; create only zero entries. parent == 0 is inode. */
@@ -174,7 +174,7 @@ void ext2_write_bmap_trim(Ext2Ctx *ctx)
 int ext2_write_bmap_commit(Ext2Ctx *ctx)
 {
     u32 i;
-    /* slots 1,2 are children of slot 0; unchanged upper tables stay clean. */
+    /* slots 1..5 are children of slot 0; unchanged upper tables stay clean. */
     for (i = EXT2_WRITE_LOWER_FIRST; i < EXT2_WRITE_TABLE_SLOTS + 1; i++) {
         Ext2WriteTable *slot = &ext2_write_workspace(ctx)->table[i % EXT2_WRITE_TABLE_SLOTS];
         if (!slot->valid || !slot->dirty) continue;

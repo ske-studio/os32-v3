@@ -255,6 +255,16 @@ rwerror(const char *mesg, daddr_t blk)
 }
 
 void
+dropclean(void)
+{
+	if (sblock.e2fs.e2fs_state & E2FS_ISCLEAN) {
+		sblock.e2fs.e2fs_state &= ~E2FS_ISCLEAN;
+		sbdirty();
+		flush(fswritefd, &sblk);
+	}
+}
+
+void
 ckfini(int markclean)
 {
 	struct bufarea *bp, *nbp;
@@ -284,8 +294,13 @@ ckfini(int markclean)
 	if (bufhead.b_size != cnt)
 		errexit("Panic: lost %d buffers", bufhead.b_size - cnt);
 	pbp = pdirbp = (struct bufarea *)0;
-	if (fsck_no || rerun)
+	/* Include repairs written only when the last buffers were flushed. */
+	if (fsck_recheck && fsmodified)
+		rerun = 1;
+	if (fsck_no || rerun || fsmodified) {
 		markclean = 0;
+		dropclean();
+	}
 	if (markclean && sblock.e2fs.e2fs_state != E2FS_ISCLEAN) {
 		/*
 		 * Mark the file system as clean, and sync the superblock.
@@ -295,9 +310,12 @@ ckfini(int markclean)
 		else if (!reply("MARK FILE SYSTEM CLEAN"))
 			markclean = 0;
 		if (markclean) {
+			/* The mark alone is not a repair and needs no recheck. */
+			int modified = fsmodified;
 			sblock.e2fs.e2fs_state = E2FS_ISCLEAN;
 			sbdirty();
 			flush(fswritefd, &sblk);
+			fsmodified = modified;
 		}
 	}
 	if (debug)

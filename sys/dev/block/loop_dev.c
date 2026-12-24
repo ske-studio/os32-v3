@@ -80,7 +80,7 @@ typedef struct {
     int      owns_fd;          /* 1=detach時にclose, 0=呼び出し側が管理 */
     int      writable;         /* 1=O_RDWR で開けた (loop_dev_attach 経由のみ) */
     u8       fmt;              /* LOOP_FMT_D88 / LOOP_FMT_FDI / LOOP_FMT_HDI */
-    u32      file_size;
+    u64      file_size;
     u32      data_offset;      /* RAW データ開始位置 (FDI:4096, D88:未使用) */
 
     /* D88 専用フィールド */
@@ -153,6 +153,12 @@ static int detect_format(const char *path)
     return LOOP_FMT_NONE;
 }
 
+static int loop_seek(int fd, u64 offset)
+{
+    u64 pos;
+    return vfs_seek64(fd, offset, SEEK_SET, &pos);
+}
+
 #include "loop_dev_block_io.inc"
 
 #include "loop_dev_format.inc"
@@ -211,7 +217,7 @@ void loop_dev_init(void)
 int loop_dev_attach_fd(int fd, int slot, int fmt)
 {
     LoopSlot *s;
-    u32 fsize;
+    u64 fsize;
     int ret;
     const char *fmt_name;
 
@@ -226,7 +232,11 @@ int loop_dev_attach_fd(int fd, int slot, int fmt)
      * 方針 v3 の 6)。幾何や D88 索引を持つので、開き直しでは続けられない */
     ret = vfs_fd_set_pinned(fd, 1);
     if (ret != VFS_OK) return ret == VFS_ERR_BUSY ? LOOP_ERR_BUSY : -1;
-    fsize = vfs_get_size(fd);
+    if (vfs_get_size64(fd, &fsize) < 0 ||
+        (fsize > U32_MAX && fmt != LOOP_FMT_FLAT && fmt != LOOP_FMT_RAW)) {
+        vfs_fd_set_pinned(fd, 0);
+        return LOOP_ERR_FORMAT;
+    }
 
     /* フォーマット別アタッチ処理 */
     switch (fmt) {
@@ -312,11 +322,11 @@ int loop_dev_attach(const char *vfs_path, int slot)
      * フォールバックして読み取り専用フラグを立てる。
      * (vfs_fd.c は O_RDONLY fd への write を拒否する — 「成功と答えて
      *  書いていない」状態を作らないため、可否はここで確定させる) */
-    fd = (fmt == LOOP_FMT_NFD || fmt == LOOP_FMT_FLAT) ? -1 : vfs_open(vfs_path, O_RDWR);
+    fd = (fmt == LOOP_FMT_NFD || fmt == LOOP_FMT_FLAT) ? -1 : vfs_open(vfs_path, O_RDWR | KAPI_O_LARGEFILE);
     if (fd >= 0) {
         s->writable = 1;
     } else {
-        fd = vfs_open(vfs_path, 0);
+        fd = vfs_open(vfs_path, KAPI_O_LARGEFILE);
         if (fd < 0)
             return -1;
         s->writable = 0;
@@ -388,17 +398,18 @@ static LoopSlot *lba_slot_ok(int slot, u32 lba, u32 count)
 int loop_dev_read_lba(int slot, u32 lba, u32 count, void *buf)
 {
     LoopSlot *s;
-    u32 offset, total_bytes;
+    u64 offset;
+    u32 total_bytes;
     int rd;
 
     s = lba_slot_ok(slot, lba, count);
     if (!s) return -1;
     if (loop_fmt_has_ids(s->fmt)) return LOOP_ERR_UNSUPPORTED;
 
-    offset = s->data_offset + lba * (u32)s->lba_sect_size;
+    offset = (u64)s->data_offset + lba * (u64)s->lba_sect_size;
     total_bytes = count * (u32)s->lba_sect_size;
 
-    if (vfs_seek(s->fd, (int)offset, 0) < 0) return -1;
+    if (loop_seek(s->fd, offset) < 0) return -1;
     rd = vfs_read_fd(s->fd, buf, total_bytes);
     if (rd < (int)total_bytes) return -1;
     return 0;
@@ -407,7 +418,8 @@ int loop_dev_read_lba(int slot, u32 lba, u32 count, void *buf)
 int loop_dev_write_lba(int slot, u32 lba, u32 count, const void *buf)
 {
     LoopSlot *s;
-    u32 offset, total_bytes;
+    u64 offset;
+    u32 total_bytes;
     int wr;
 
     s = lba_slot_ok(slot, lba, count);
@@ -415,10 +427,10 @@ int loop_dev_write_lba(int slot, u32 lba, u32 count, const void *buf)
     if (s->fmt == LOOP_FMT_D88) return LOOP_ERR_UNSUPPORTED;
     if (!s->writable) return LOOP_ERR_WRITE_PROTECTED;
 
-    offset = s->data_offset + lba * (u32)s->lba_sect_size;
+    offset = (u64)s->data_offset + lba * (u64)s->lba_sect_size;
     total_bytes = count * (u32)s->lba_sect_size;
 
-    if (vfs_seek(s->fd, (int)offset, 0) < 0) return -1;
+    if (loop_seek(s->fd, offset) < 0) return -1;
     wr = vfs_write_fd(s->fd, buf, total_bytes);
     if (wr < (int)total_bytes) return -1;
     return 0;

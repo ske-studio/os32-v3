@@ -585,6 +585,9 @@ clri(struct inodesc *idesc, const char *type, int flag)
 		if (preen)
 			printf(" (CLEARED)\n");
 		n_files--;
+		if (((fs2h16(dp->e2di_mode) & IFMT) == IFDIR && inosize(dp)) ||
+		    dp->e2di_facl)
+			rerun = 1;
 		(void)ckinode(dp, idesc);
 		clearinode(dp);
 		statemap[idesc->id_number] = USTATE;
@@ -619,7 +622,8 @@ findino(struct inodesc *idesc)
 
 	if (ino == 0)
 		return (KEEPON);
-	if (strcmp(dirp->e2d_name, idesc->id_name) == 0 &&
+	if (strlen(idesc->id_name) == dirp->e2d_namlen &&
+	    memcmp(dirp->e2d_name, idesc->id_name, dirp->e2d_namlen) == 0 &&
 	    (ino == EXT2_ROOTINO || ino >= EXT2_FIRSTINO) 
 		&& ino <= maxino) {
 		idesc->id_parent = ino;
@@ -716,6 +720,7 @@ allocino(ino_t request, int type)
 		return (0);
 	}
 	dp = ginode(ino);
+	clearinode(dp);
 	dp->e2di_blocks[0] = h2fs32(allocblk());
 	if (dp->e2di_blocks[0] == 0) {
 		statemap[ino] = USTATE;
@@ -748,6 +753,8 @@ freeino(ino_t ino)
 	idesc.id_func = pass4check;
 	idesc.id_number = ino;
 	dp = ginode(ino);
+	if (dp->e2di_facl)
+		rerun = 1;
 	(void)ckinode(dp, &idesc);
 	clearinode(dp);
 	inodirty();

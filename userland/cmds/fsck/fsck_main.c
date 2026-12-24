@@ -9,10 +9,11 @@ void fsck_done(const char *);
 #include "sys/fs/ext2/ext2_features.h"
 #include "lib/fsck_ext2fs/ufs/ext2fs/ext2fs.h"
 
-extern int rerun;
+extern int rerun, preen, fsmodified, bflag;
 extern int __real_main(int, char **);
 extern void __real_pass1(void);
 unsigned fsck_no;
+int fsck_recheck;
 static int entered;
 
 void __wrap_pass1(void)
@@ -109,7 +110,20 @@ int __wrap_main(int argc, char **argv)
         args[count++] = backup;
     }
     args[count++] = dev;
-    if (__real_main(count, args) || !entered || fsck_no || rerun) {
+    int result = __real_main(count, args);
+    if (!result && entered && fsmodified && (!mode || strcmp(mode, "-n"))) {
+        FSCK_MSG(M_RECHECK, "fsck: %s: checking again after repairs\n", dev);
+        fsck_recheck = 1;
+        entered = 0;
+        fsck_no = 0;
+        rerun = preen = optind = bflag = 0;
+        count = 2;  /* the primary superblock is good again: drop -b */
+        if (mode)
+            args[count++] = mode;
+        args[count++] = dev;
+        result = __real_main(count, args);
+    }
+    if (result || !entered || fsck_no || rerun) {
 #ifdef FSCK_OS32
         if (state == 2)
             FSCK_MSG(M_ROOT_REMAIN, "fsck: %s: errors remain\n", dev);

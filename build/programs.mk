@@ -61,6 +61,21 @@ UTIL_LINK = $(LD) $(PROGRAM_LDFLAGS)
 UTIL_LIBS := -lc -lgcc
 include build/utils.mk
 include build/fsck.mk
+
+APP_DIR_fdisk := userland/cmds
+UTIL_APPS += $(UTIL_DEST)/fdisk
+FDISK_DIR := $(UTIL_OBJ)/fdisk
+FDISK_SRC := userland/cmds/fdisk/fdisk.c sys/fs/pc98pt.c sys/fs/pc98pt_edit.c \
+             sys/platform/pc98/fdisk_backend.c sys/platform/pc98/install_plan.c \
+             sys/platform/pc98/install_hdprep.c
+FDISK_OBJ := $(addprefix $(FDISK_DIR)/,$(FDISK_SRC:.c=.o))
+UTIL_OBJECTS += $(FDISK_OBJ)
+$(FDISK_OBJ): $(FDISK_DIR)/%.o: %.c build/out/gen/i18n/msg_fdisk.h | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(UTIL_CFLAGS) $(UTIL_FLAGS) -Isys/include -Isys/platform/pc98 -Iuserland/lib -Ibuild/out/gen/i18n -c $< -o $@
+-include $(FDISK_OBJ:.o=.d)
+$(UTIL_DEST)/fdisk.elf: $(FDISK_OBJ) $(UTIL_CRT) $(SDK_TARGET_APP_LINK) $(LIBMSG_OBJ)
+	$(UTIL_LINK) --gc-sections -o $@ $(UTIL_CRT) $(FDISK_OBJ) $(LIBMSG_OBJ) $(UTIL_LIBS)
 C_BASE_PROGRAMS = $(C_CMDS) $(C_TESTS) $(C_SYSTEM)
 BASE_PROGRAMS_BIN = $(addsuffix .bin,$(UTIL_APPS)) $(C_BASE_PROGRAMS:.c=.bin) userland/shell.bin userland/diag/h2_stack512.bin
 

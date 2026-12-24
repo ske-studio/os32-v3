@@ -500,9 +500,8 @@ static int iso9660_list_dir(void *ctx_raw, const char *path,
         if (!(name_len == 1 && (rec[ISO_DR_NAME] == 0x00 || rec[ISO_DR_NAME] == 0x01))) {
             VfsDirEntry ent;
             iso_clean_name(rec + ISO_DR_NAME, name_len, ent.name, VFS_MAX_PATH);
-            ent.size = iso_read_le32(rec + ISO_DR_DATA_LEN);
-            ent.type = (rec[ISO_DR_FLAGS] & ISO_FLAG_DIRECTORY)
-                     ? VFS_TYPE_DIR : VFS_TYPE_FILE;
+            vfs_dirent_set(&ent, ent.name, iso_read_le32(rec + ISO_DR_DATA_LEN),
+                           (rec[ISO_DR_FLAGS] & ISO_FLAG_DIRECTORY) ? VFS_TYPE_DIR : VFS_TYPE_FILE);
             if (stop && stop()) return VFS_ERR_IO;
             cb(&ent, user_ctx);
             /* cb がこの FS を読んで媒体の交換を踏んだかもしれない */
@@ -563,7 +562,7 @@ static int iso9660_read_stream(void *ctx_raw, const char *path,
 }
 
 /* --- get_file_size --- */
-static int iso9660_get_file_size(void *ctx_raw, const char *path, u32 *size)
+static int iso9660_get_file_size(void *ctx_raw, const char *path, u64 *size)
 {
     Iso9660Ctx *ctx = (Iso9660Ctx *)ctx_raw;
     u32 lba, fsize;
@@ -573,12 +572,13 @@ static int iso9660_get_file_size(void *ctx_raw, const char *path, u32 *size)
     if (!ctx) return VFS_ERR_NOMOUNT;
     ret = iso_resolve_checked(ctx, path, &lba, &fsize, &flags, (u32 *)0);
     if (ret != 0) return ret;
+    if (flags & 0x80) return OS32_ERR_OVERFLOW; /* multi-extent */
     if (size) *size = fsize;
     return VFS_OK;
 }
 
 /* --- stat --- */
-static int iso9660_stat(void *ctx_raw, const char *path, OS32_Stat *st)
+static int iso9660_stat(void *ctx_raw, const char *path, VfsStat *st)
 {
     Iso9660Ctx *ctx = (Iso9660Ctx *)ctx_raw;
     u32 lba, fsize;

@@ -83,8 +83,8 @@ void _start(void)
         if (cmd == 'u') {
             SfsClient serial = {0};
             int created;
-            u32 length;
-            rc = vfs_open_probe(ops, &serial, "/x", "/x", O_RDONLY, &length, &created);
+            u64 length;
+            rc = vfs_open_probe(ops, &serial, "/x", "/x", O_RDONLY, S32_MAX, &length, &created);
             if (!rc && (stats != 1 || length != 42 || created)) rc = OS32_ERR_IO;
         } else if (cmd == 'c') {
             u32 gen;
@@ -94,10 +94,10 @@ void _start(void)
             if (!rc) rc = size;
         } else if (cmd == 'o' || cmd == 'b' || cmd == 'j') {
             int created;
-            u32 length;
+            u64 length;
             const char *path = cmd == 'j' ? "dir" : "x";
             rc = vfs_open_probe(ops, &client, path, path, cmd == 'b' ? O_WRONLY : O_RDONLY,
-                                &length, &created);
+                                S32_MAX, &length, &created);
             if (!rc && (length != size || created)) rc = OS32_ERR_IO;
         } else if (cmd == 'p') {
             /* Reuse the destination after read returned, then deliver the old DATA. */
@@ -113,7 +113,7 @@ void _start(void)
             VfsFile *f = &open_files[VFS_FIRST_FILE_FD];
             *f = (VfsFile){ .in_use = 1, .ops = ops, .fs_ctx = &client,
                             .path = "x", .mode = O_RDWR };
-            rc = vfs_open_probe(ops, &client, "/x", "x", O_RDWR, &f->size, &created);
+            rc = vfs_open_probe(ops, &client, "/x", "x", O_RDWR, S32_MAX, &f->size, &created);
             if (!rc) rc = vfs_read_fd(VFS_FIRST_FILE_FD, data, size);
         } else if (cmd == 'f') {
             open_files[VFS_FIRST_FILE_FD] = (VfsFile){

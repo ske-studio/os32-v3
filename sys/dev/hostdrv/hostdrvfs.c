@@ -583,11 +583,9 @@ static void hdrv_list_emit(void *ctx)
     }
 
     /* VfsDirEntryに変換 */
-    kstrncpy(entry.name, namebuf, VFS_MAX_PATH);
-    entry.size = (u32)info->EndOfFile;  /* 下位32bitのみ */
-    entry.type = (info->FileAttributes & NP2_FILE_ATTRIBUTE_DIRECTORY)
-                 ? VFS_TYPE_DIR : VFS_TYPE_FILE;
-
+    vfs_dirent_set(&entry, namebuf, info->EndOfFile,
+                   (info->FileAttributes & NP2_FILE_ATTRIBUTE_DIRECTORY)
+                   ? VFS_TYPE_DIR : VFS_TYPE_FILE);
     lc->cb(&entry, lc->user_ctx);
 }
 
@@ -657,7 +655,7 @@ static int hdrv_read_file(void *ctx, const char *path,
  * hsync は何千回も呼ぶ。NP21/W 側はどちらも同じ GetFileAttributesEx から
  * 埋めている (np21w-src/src/generic/hostdrvnt.c)。
  * 判定そのものは sys/dev/hostdrv/hostdrv_stat_rules.inc の純関数 hdrv_size_result。 */
-static int hdrv_get_file_size(void *ctx, const char *path, u32 *size)
+static int hdrv_get_file_size(void *ctx, const char *path, u64 *size)
 {
     int rc;
     int is_dir = 0;
@@ -677,7 +675,7 @@ static int hdrv_get_file_size(void *ctx, const char *path, u32 *size)
 
     if (rc == 0) {
         info = (Np2FileStandardInfo *)g_databuf;
-        *size = (u32)info->EndOfFile;
+        *size = info->EndOfFile;
         is_dir = info->Directory ? 1 : 0;
     }
 
@@ -722,7 +720,7 @@ static int hdrv_read_stream(void *ctx, const char *path,
  * 票 H3 で LastWriteTime -> st_mtime を足した。FILETIME (1601 起点・100ns)
  * から Unix 秒への変換も同じ .inc の純関数 (hdrv_filetime_to_unix) が持つ。
  * ホスト試験は hsync_h3_host.c (旧版 09444cd93ad3) (A16)。 */
-static int hdrv_stat(void *ctx, const char *path, OS32_Stat *buf)
+static int hdrv_stat(void *ctx, const char *path, VfsStat *buf)
 {
     int rc;
     int basic_rc;
@@ -734,7 +732,7 @@ static int hdrv_stat(void *ctx, const char *path, OS32_Stat *buf)
     Np2FileStandardInfo *std_info;
     (void)ctx;
 
-    kmemset(buf, 0, sizeof(OS32_Stat));
+    kmemset(buf, 0, sizeof(VfsStat));
 
     session_begin();
     rc = hostdrv_create(path, NP2_FILE_OPEN,
@@ -768,7 +766,7 @@ static int hdrv_stat(void *ctx, const char *path, OS32_Stat *buf)
                         (unsigned long long)end_of_file, buf);
     if (rc != 0) {
         /* 途中まで埋まった値を呼び手に読ませない */
-        kmemset(buf, 0, sizeof(OS32_Stat));
+        kmemset(buf, 0, sizeof(VfsStat));
         return VFS_ERR_IO;
     }
     /* 更新日時 (票 H3)。判定できない値は 0 = 不明のまま返す。

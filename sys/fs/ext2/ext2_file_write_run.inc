@@ -49,6 +49,5 @@ static int ext2_write_run_window(Ext2Ctx *ctx, const u8 *src, u32 size,
             w->inode.current.size = offset + *completed;
         w->inode.dirty = 1;
     }
-    if (ret == EXT2_WRITE_AGAIN) return *completed ? EXT2_OK : EXT2_ERR_NOSPC;
     return ret;
 }

@@ -192,11 +192,18 @@ int pc98pt_os32_is_legacy(const unsigned char *sect,
 int pc98pt_make_os32(PC98PartEntry *e, unsigned long start, unsigned long len,
                      unsigned long heads, unsigned long spt)
 {
+    return pc98pt_make(e, start, len, heads, spt, PC98PT_MID_BOOTABLE,
+                       PC98PT_SID_OS32, PC98PT_NAME_OS32);
+}
+
+int pc98pt_make(PC98PartEntry *e, unsigned long start, unsigned long len,
+                unsigned long heads, unsigned long spt,
+                unsigned char mid, unsigned char sid, const char *nm)
+{
     unsigned long cylsz, scyl, ecyl;
-    const char *nm = PC98PT_NAME_OS32;
     int i;
 
-    if (!e) return PC98PT_ERR_ARG;
+    if (!e || !nm) return PC98PT_ERR_ARG;
     if (!geom_ok(heads, spt)) return PC98PT_ERR_GEOM;
     if (len == 0) return PC98PT_ERR_RANGE;
     cylsz = heads * spt;
@@ -209,8 +216,8 @@ int pc98pt_make_os32(PC98PartEntry *e, unsigned long start, unsigned long len,
         return PC98PT_ERR_CYL;
 
     for (i = 0; i < (int)sizeof(*e); i++) ((unsigned char *)e)[i] = 0;
-    e->bootable     = PC98PT_MID_BOOTABLE;
-    e->sys_id       = PC98PT_SID_OS32;
+    e->bootable     = mid;
+    e->sys_id       = sid;
     e->ipl_sector   = 0;
     e->ipl_head     = 0;
     e->ipl_cyl      = (unsigned short)scyl;

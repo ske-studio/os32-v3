@@ -33,6 +33,7 @@ static __attribute__((noinline)) int ls_windows(const char *path, DirCallback cb
                 entry.name[j] = packet.entries[i].name[j];
             entry.size = packet.entries[i].size;
             entry.type = packet.entries[i].type;
+            for (j = 0; j < 3; j++) entry.size_hi[j] = packet.entries[i].size_hi[j];
             cb(&entry, ctx);
         }
         /* A backend error can accompany a full window: deliver the

@@ -58,8 +58,8 @@ static int fs_ls_says_dir(const char *path)
 /* ======================================================================== */
 int fs_path_kind(const char *path)
 {
-    OS32_Stat st;
-    int rc = g_api->sys_stat(path, &st);
+    OS32_Stat64 st;
+    int rc = g_api->sys_stat64(path, &st, sizeof(st));
     if (rc == 0) {
         return ((st.st_mode & OS_S_IFMT) == OS_S_IFDIR) ? FS_KIND_DIR : FS_KIND_FILE;
     }
@@ -108,6 +108,7 @@ const char *fs_strerror(int rc)
     case OS32_ERR_STALE:    return os32_msg(M_FS_STALE);
     case OS32_ERR_ROFS:     return os32_msg(M_FS_ROFS);
     case OS32_ERR_HOSTDOWN: return os32_msg(M_FS_HOSTDOWN);
+    case OS32_ERR_OVERFLOW: return os32_msg(M_FS_OVERFLOW);
     case OS32_ERR_TIMEOUT:  return os32_msg(M_FS_TIMEOUT);
     case OS32_ERR_NAMETOOLONG: return os32_msg(M_FS_NAMETOOLONG);
     case OS32_ERR_BUSY:     return os32_msg(M_FS_BUSY);

@@ -31,9 +31,18 @@ pub const MAX_ENTRIES: usize = 96;
 pub const MAX_TREE: usize = 64;
 /// ツリーノード名のバイト数上限。
 pub const TREE_NAME_CAP: usize = 48;
-/// コピーの 1 チャンク = 1 イベントループ周の量 (§6)。ext2 は write のたびに
-/// メタデータまで書くので、`cp` と同じ 128 KiB までをまとめて渡す。
+/// 1 周の読みは最大 128 KiB。借用時は最大 1 MiB をためて別の周で書く。
 pub const COPY_CHUNK: usize = 128 * 1024;
+// userland/shell/cmd_file.c と共通の借用条件。
+const COPY_LOAN: usize = 1024 * 1024;
+const COPY_FREE_PAGES: u32 = 5 * COPY_LOAN as u32 / 4096;
+
+fn can_borrow() -> bool {
+    // MemStat の先頭 44 バイト (MEMSTAT_MIN)、phys_free_pages は第 9 語。
+    let mut stat = [0u32; 11];
+    let rc = unsafe { (os32api::api().mem_stat)(0, stat.as_mut_ptr().cast(), 44) };
+    rc >= 0 && stat[8] >= COPY_FREE_PAGES
+}
 const SMALL_CHUNK: usize = 64 * 1024;
 
 /* ================================================================ */
@@ -60,6 +69,7 @@ pub fn err_name(code: i32) -> &'static [u8] {
     use crate::msg::{m, tr};
     match code {
         0 => tr(m::OK),
+        -20 => tr(m::FS_OVERFLOW),
         -1 => tr(m::IO),
         OS32_ERR_NOTFOUND => tr(m::NOT_FOUND),
         -3 => tr(m::NO_MOUNT),
@@ -101,10 +111,11 @@ const S_IFDIR: u16 = 0x4000;
 
 type DirEntryExt = os32api::ls::LsEntry;
 
-/// `sys_stat` が書く `OS32_Stat` (32B)。
+/// `sys_stat64` が書く `OS32_Stat64` (44B)。
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Stat {
+    pub size: u32,
     pub st_dev: u32,
     pub st_ino: u32,
     pub st_mode: u16,
@@ -112,6 +123,8 @@ pub struct Stat {
     pub st_uid: u16,
     pub st_gid: u16,
     pub st_size: u32,
+    pub st_size_hi: u32,
+    pub st_blocks: u32,
     pub st_atime: u32,
     pub st_mtime: u32,
     pub st_ctime: u32,
@@ -119,6 +132,7 @@ pub struct Stat {
 
 impl Stat {
     pub const ZERO: Stat = Stat {
+        size: 0,
         st_dev: 0,
         st_ino: 0,
         st_mode: 0,
@@ -126,6 +140,8 @@ impl Stat {
         st_uid: 0,
         st_gid: 0,
         st_size: 0,
+        st_size_hi: 0,
+        st_blocks: 0,
         st_atime: 0,
         st_mtime: 0,
         st_ctime: 0,
@@ -389,7 +405,8 @@ pub fn is_bin(name: &[u8]) -> bool {
 /// `path` (NUL 終端) を stat する。0 で成功。
 pub fn stat(path: &[u8], out: &mut Stat) -> i32 {
     unsafe {
-        (os32api::api().sys_stat)(path.as_ptr(), out as *mut Stat as *mut u8)
+        (os32api::api().sys_stat64)(path.as_ptr(), out as *mut Stat as *mut u8,
+                                    core::mem::size_of::<Stat>() as u32)
     }
 }
 
@@ -753,7 +770,7 @@ fn sort_tmp() {
 }
 
 /* ================================================================ */
-/*  コピー (§6) — 1 周 128 KiB まで。fd は必ず閉じる                     */
+/*  コピー (§6) — 1 周に読みか書きを 1 回。fd は必ず閉じる                     */
 /* ================================================================ */
 
 const S_IFREG: u16 = 0x8000;
@@ -785,10 +802,12 @@ fn replace_open(path: &[u8], dst: &Stat, size: u32, info: &FsInfo, tmp: &mut [u8
     let api = unsafe { os32api::api() };
     if info.total_blocks != 0 {
         let need = size.div_ceil(info.block_size);
-        let old = dst.st_size.div_ceil(info.block_size);
+        let old = dst.st_blocks / (info.block_size / 512);
         let cost = need + need / 256 + 2;
         if cost > info.free_blocks {
-            if need <= old || cost - info.free_blocks <= old {
+            // 同じか小さい大きさなら、今のブロックに収まる (FAT は間接表の余裕も要らない)。
+            let fits = dst.st_size_hi != 0 || need <= dst.st_size.div_ceil(info.block_size);
+            if fits || cost - info.free_blocks <= old {
                 return Ok(None);
             }
             return Err(OS32_ERR_NOSPC);
@@ -813,7 +832,11 @@ fn replace_open(path: &[u8], dst: &Stat, size: u32, info: &FsInfo, tmp: &mut [u8
             *digit = b"0123456789ABCDEF"[(number & 15) as usize];
             number >>= 4;
         }
-        if stat(tmp, &mut probe) == OS32_ERR_NOTFOUND {
+        let rc = stat(tmp, &mut probe);
+        if rc < 0 && rc != OS32_ERR_NOTFOUND {
+            return Err(rc);
+        }
+        if rc == OS32_ERR_NOTFOUND {
             let fd = unsafe { (api.sys_open)(tmp.as_ptr(), O_WRONLY | O_CREAT) };
             return Ok((fd >= 0).then_some(fd));
         }
@@ -824,6 +847,12 @@ fn replace_open(path: &[u8], dst: &Stat, size: u32, info: &FsInfo, tmp: &mut [u8
 /// 進行中のコピー 1 本。
 pub struct CopyJob {
     large_buf: *mut u8,
+    capacity: usize,
+    /// 1 周の読みの単位 (FD が絡む時は小さい方)。
+    chunk: usize,
+    filled: usize,
+    sent: usize,
+    eof: bool,
     pub active: bool,
     pub src_fd: i32,
     pub dst_fd: i32,
@@ -839,6 +868,11 @@ pub struct CopyJob {
 impl CopyJob {
     pub const NEW: CopyJob = CopyJob {
         large_buf: core::ptr::null_mut(),
+        capacity: SMALL_CHUNK,
+        chunk: SMALL_CHUNK,
+        filled: 0,
+        sent: 0,
+        eof: false,
         active: false,
         src_fd: -1,
         dst_fd: -1,
@@ -873,12 +907,14 @@ impl CopyJob {
         let mut info: FsInfo = unsafe { core::mem::zeroed() };
         let mut large = self.expected > SMALL_CHUNK as u32
             && fs_info(src, &mut info) && !info.dev.starts_with(b"fd");
-        if fs_info(dst, &mut info) {
+        let hd = if fs_info(dst, &mut info) {
             large = large && !info.dev.starts_with(b"fd");
+            info.dev.starts_with(b"hd")
         } else {
             info.total_blocks = 0;
             large = false;
-        }
+            false
+        };
         let dfd = match replace_open(dst, &target, self.expected, &info, &mut self.tmp) {
             Ok(Some(fd)) => fd,
             Ok(None) => {
@@ -902,50 +938,68 @@ impl CopyJob {
         self.created = created;
         self.copied = 0;
         // FD (元・先)・媒体不明・確保失敗時は既存の固定バッファで進める。
-        if large {
+        self.filled = 0;
+        self.sent = 0;
+        self.eof = false;
+        self.capacity = SMALL_CHUNK;
+        self.chunk = if large { COPY_CHUNK } else { SMALL_CHUNK };
+        if hd && self.expected > self.chunk as u32 && can_borrow()
+        {
+            self.large_buf = unsafe { (os32api::api().mem_alloc)(COPY_LOAN as u32) };
+            if !self.large_buf.is_null() {
+                self.capacity = COPY_LOAN;
+            }
+        }
+        if large && self.large_buf.is_null() {
             self.large_buf = unsafe { (os32api::api().mem_alloc)(COPY_CHUNK as u32) };
+            if !self.large_buf.is_null() {
+                self.capacity = COPY_CHUNK;
+            }
         }
         self.active = true;
         0
     }
 
-    /// 1 周分 (最大 COPY_CHUNK) 進める。
+    /// 1 周に読みか書きを 1 回だけ進める。
     ///
     /// 戻り値: `1` = 継続中、`0` = 完了、負値 = エラー番号。
     pub fn step(&mut self) -> i32 {
         if !self.active {
             return 0;
         }
-        let (buf, capacity) = if self.large_buf.is_null() {
-            (fs().copy_buf.as_mut_ptr(), SMALL_CHUNK)
+        let buf = if self.large_buf.is_null() {
+            fs().copy_buf.as_mut_ptr()
         } else {
-            (self.large_buf, COPY_CHUNK)
+            self.large_buf
         };
-        let n = read(self.src_fd, buf, capacity as u32);
-        if n < 0 {
-            self.fail();
-            return n;
-        }
-        if n == 0 {
-            return self.finish();
-        }
-        /* short write を進める (§6)。 */
-        let total = n as usize;
-        let mut off = 0usize;
-        while off < total {
-            let w = write(
-                self.dst_fd,
-                unsafe { buf.add(off) },
-                (total - off) as u32,
-            );
-            if w <= 0 {
-                let e = if w < 0 { w } else { -1 };
+        if !self.eof && self.filled < self.capacity {
+            let len = self.chunk.min(self.capacity - self.filled);
+            let n = read(self.src_fd, unsafe { buf.add(self.filled) }, len as u32);
+            if n < 0 {
                 self.fail();
-                return e;
+                return n;
             }
-            off += w as usize;
+            self.filled += n as usize;
+            self.eof = n == 0;
+            if self.filled == 0 {
+                return self.finish();
+            }
+            return 1;
         }
-        self.copied = self.copied.wrapping_add(total as u32);
+        let w = write(self.dst_fd, unsafe { buf.add(self.sent) }, (self.filled - self.sent) as u32);
+        if w <= 0 {
+            self.fail();
+            return if w < 0 { w } else { -1 };
+        }
+        self.sent += w as usize;
+        self.copied = self.copied.wrapping_add(w as u32);
+        if self.sent == self.filled {
+            if self.eof {
+                return self.finish();
+            }
+            self.sent = 0;
+            self.filled = 0;
+        }
         1
     }
 
@@ -967,7 +1021,7 @@ impl CopyJob {
             return 0;
         }
         let mut st = Stat::ZERO;
-        let rc = if stat(&self.tmp, &mut st) < 0 || st.st_size != self.copied || self.copied != self.expected {
+        let rc = if stat(&self.tmp, &mut st) < 0 || st.st_size_hi != 0 || st.st_size != self.copied || self.copied != self.expected {
             -1
         } else {
             rename(&self.tmp, &self.dst)

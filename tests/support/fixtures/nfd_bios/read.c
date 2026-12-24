@@ -23,13 +23,14 @@ int vfs_fd_set_protect(int fd, int on) { return VFS_OK; }
 int vfs_fd_set_pinned(int fd, int on) { pins += on ? 1 : -1; return VFS_OK; }
 int vfs_fd_is_stale(int fd) { return 0; }
 int vfs_dev_mount_count(int drive) { return 0; }
-u32 vfs_get_size(int fd) { return size; }
+int vfs_get_size64(int fd, u64 *out) { *out = size; return 0; }
 u32 vfs_path_dev(const char *p) { return VFS_MOUNT_DEV_ENCODE(VFS_DEV_SERIAL, 0) + 1; }
-int vfs_seek(int fd, int offset, int whence)
+int vfs_seek64(int fd, i64 offset, int whence, u64 *out)
 {
     if (offset == bad_seek) return -1;
     cursor = offset;
-    return offset;
+    *out = offset;
+    return 0;
 }
 int vfs_read_fd(int fd, void *buf, u32 n)
 {
@@ -133,7 +134,7 @@ void _start(void)
     }
     memcpy(original, image, sizeof image);
     check(!v86_bios_attach_disk("/host/fixture.NfD") && pins == 1 &&
-          opens == 1 && opened_mode == 0, "readonly path attach");
+          opens == 1 && opened_mode == KAPI_O_LARGEFILE, "readonly path attach");
     Device *d = &loop_slots[0].dev;
     check(d->total_sects == 8 && d->sect_size == 256 && d->blk_read &&
           !d->blk_write && !d->blk_write_chs, "device geometry");

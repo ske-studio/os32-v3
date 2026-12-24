@@ -48,6 +48,26 @@ FDD ブート (root = FAT) で `db_open_existing` が落ちていた。
 **型の検査は VFS 側で行う**: `vfs_open` はディレクトリを開くことを拒否し、
 `vfs_chdir` はディレクトリ以外を拒否する。これは FS ドライバ内部の型検査を禁止するものではない。
 
+#### 大きいファイルと FD
+
+KAPI v112 では、通常ファイルを開く前に大きさを全幅で調べる。
+旗なしの上限は 2 GiB−1。`KAPI_O_LARGEFILE` (0x0800) を付けると FS の上限まで使える。
+パスで読み書きする FS は 4 GiB−1。ext2 は二重間接の末尾 (67,383,296 バイト) までで、
+通常ファイルの大きさは inode の dir_acl と size から読む。媒体の形式は変わらない。
+上限を超える open は O_TRUNC でも内容を保ち、`OS32_ERR_OVERFLOW` (−20) を返す。
+分割 ISO の項目も同じエラーで断る。書き込みは上限までの長さを返し、次の書き込みを断る。
+
+`sys_lseek64` は先頭、現在位置、末尾を基準にする。負の位置や未知の基準は INVAL、
+上限超過は OVERFLOW。失敗時は現在位置を保つ。旧 seek で返せるのは 2 GiB−1 まで。
+リダイレクトは核が旗を付け、追記は末尾への移動が成功してから登録する。
+loop は平らな像を 512 バイト単位で数え、32 ビットの位置欄を持つ形式は 4 GiB 以上を断る。
+
+旧 stat と fstat は 4 GiB 以上で OVERFLOW。stat64 と fstat64 は大きさを上下に分けて返す。
+割当は ext2 では inode の blocks、ほかは大きさを FS のブロックに切り上げた 512 バイト単位の数。
+一覧は size とその後の type を維持し、最後の 3 バイトに上位 24 ビットを入れる。
+newlib の stat は 2 GiB 以上で EOVERFLOW。CRT の open に旗を足すときは
+プログラムで `int os32_crt_open_flags = KAPI_O_LARGEFILE;` を定義する。
+
 #### FD の同一性と失効 (票 TASK_VFS_FD_PATH)
 
 - **ext2 の FD は open 時の inode で読み書きする** (`VfsOps.ino`、任意実装で ext2 だけ)。

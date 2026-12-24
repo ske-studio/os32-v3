@@ -21,7 +21,7 @@
 /* D6: 同期 write 1 回だけが所有する作業領域。bitmap/表/inode と窓の進捗を保持する。
  * 実体は ext2_file_write_batch.inc。D1 の読取枠とは共有しない。 */
 #define EXT2_WRITE_WINDOW_BLOCKS 64u
-#define EXT2_WRITE_TABLE_SLOTS 3u /* 上位 1 枚 + 単間接/下位 2 枚 */
+#define EXT2_WRITE_TABLE_SLOTS 6u /* 上位 1 枚 + 単間接/下位 5 枚 */
 #define EXT2_WRITE_UPPER_SLOT 0u
 #define EXT2_WRITE_LOWER_FIRST 1u
 #define EXT2_WRITE_RECORDS (EXT2_WRITE_WINDOW_BLOCKS + EXT2_WRITE_TABLE_SLOTS)
@@ -51,7 +51,7 @@ typedef struct {
     u8 dirty;
 } Ext2WriteTable;
 
-/* data は先頭 64 件、表は末尾 3 件。parent == 0 は inode.block[index]、
+/* data は先頭 64 件、表は末尾 6 件。parent == 0 は inode.block[index]、
  * それ以外は物理ブロック parent の LE32 項目 index。既存参照は上書きしない。 */
 typedef struct {
     u32 logical;
@@ -304,7 +304,13 @@ int ext2_rmdir(Ext2Ctx *ctx, u32 parent_ino, const char *name);
 int ext2_create(Ext2Ctx *ctx, u32 dir_ino, const char *name, const void *data, u32 size);
 int ext2_write(Ext2Ctx *ctx, u32 ino, const void *data, u32 size);
 int ext2_write_stream(Ext2Ctx *ctx, u32 ino, const void *buf, u32 size, u32 offset);
-int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u32 *size);
+static inline u64 ext2_isize(const Ext2Inode *inode)
+{
+    if ((inode->mode & EXT2_S_IFMT) != EXT2_S_IFREG) return inode->size;
+    return ((u64)inode->dir_acl << 32) | inode->size;
+}
+
+int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u64 *size);
 int ext2_unlink(Ext2Ctx *ctx, u32 dir_ino, const char *name);
 int ext2_read_file(Ext2Ctx *ctx, u32 ino, void *buf, u32 max_size);
 int ext2_read_stream(Ext2Ctx *ctx, u32 ino, void *buf, u32 size, u32 offset);

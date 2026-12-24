@@ -26,6 +26,7 @@
     "DirEntry_Ext": [
       "name",
       "size",
+      "size_hi",
       "type"
     ],
     "FdRedirect": [
@@ -853,6 +854,7 @@
       "sys_exit",
       "sys_fs_info",
       "sys_fstat",
+      "sys_fstat64",
       "sys_get_build_info",
       "sys_get_mem_kb",
       "sys_getcwd",
@@ -863,6 +865,7 @@
       "sys_ls",
       "sys_ls_window",
       "sys_lseek",
+      "sys_lseek64",
       "sys_mkdir",
       "sys_mount",
       "sys_open",
@@ -886,6 +889,7 @@
       "sys_shm_free",
       "sys_shm_lock",
       "sys_stat",
+      "sys_stat64",
       "sys_switch_shell",
       "sys_time",
       "sys_time_now",
@@ -1028,8 +1032,8 @@
     ],
     "OS32_LsEntry": [
       "name",
-      "reserved",
       "size",
+      "size_hi",
       "type"
     ],
     "OS32_LsPacket": [
@@ -1037,6 +1041,10 @@
       "done",
       "entries",
       "result"
+    ],
+    "OS32_Off64": [
+      "hi",
+      "lo"
     ],
     "OS32_OpnaSnapshot": [
       "address",
@@ -1059,6 +1067,21 @@
       "st_mtime",
       "st_nlink",
       "st_size",
+      "st_uid"
+    ],
+    "OS32_Stat64": [
+      "size",
+      "st_atime",
+      "st_blocks",
+      "st_ctime",
+      "st_dev",
+      "st_gid",
+      "st_ino",
+      "st_mode",
+      "st_mtime",
+      "st_nlink",
+      "st_size_hi",
+      "st_size_lo",
       "st_uid"
     ],
     "OS32_SurfaceDesc": [
