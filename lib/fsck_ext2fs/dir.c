@@ -109,39 +109,30 @@ static int mkentry(struct inodesc *);
 static int chgino(struct  inodesc *);
 
 /*
- * Propagate connected state through the tree.
+ * Propagate connected state through the tree.  Also called after each
+ * reconnection, when part of the tree has already been found.
  */
 void
 propagate(void)
 {
-	struct inoinfo **inpp, *inp, *pinp;
+	struct inoinfo **inpp, *inp;
 	struct inoinfo **inpend;
+	int change;
 
-	/*
-	 * Create a list of children for each directory.
-	 */
+	statemap[EXT2_ROOTINO] = DFOUND;
 	inpend = &inpsort[inplast];
-	for (inpp = inpsort; inpp < inpend; inpp++) {
-		inp = *inpp;
-		if (inp->i_parent == 0 ||
-		    inp->i_number == EXT2_ROOTINO)
-			continue;
-		pinp = getinoinfo(inp->i_parent);
-		inp->i_parentp = pinp;
-		inp->i_sibling = pinp->i_child;
-		pinp->i_child = inp;
-	}
-	inp = getinoinfo(EXT2_ROOTINO);
-	while (inp) {
-		statemap[inp->i_number] = DFOUND;
-		if (inp->i_child &&
-		    statemap[inp->i_child->i_number] == DSTATE)
-			inp = inp->i_child;
-		else if (inp->i_sibling)
-			inp = inp->i_sibling;
-		else
-			inp = inp->i_parentp;
-	}
+	do {
+		change = 0;
+		for (inpp = inpsort; inpp < inpend; inpp++) {
+			inp = *inpp;
+			if (inp->i_parent != 0 &&
+			    statemap[inp->i_number] == DSTATE &&
+			    statemap[inp->i_parent] == DFOUND) {
+				statemap[inp->i_number] = DFOUND;
+				change = 1;
+			}
+		}
+	} while (change);
 }
 
 /*

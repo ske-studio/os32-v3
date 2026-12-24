@@ -6,6 +6,8 @@ P2 utilities.c: count negative answers, including EOF.
 P3 utilities.c: inhibit clean on refusal/rerun and clear ERROR even with VALID.
 P4 ufs/ext2fs/ext2fs.h: omit the unsupported 64bit extension and assert a 32-byte group descriptor. Remove the unused half-size macro.
 P5 dir.c: undo the old parent's counted reference when reconnecting an orphan directory.
+P6 dir.c: iterate propagate() to a fixed point (as FreeBSD fsck_ffs does); the tree walk stopped at children already found, so pass 4 cleared the subdirectories of a reconnected directory.
+P7 fsck.h: clearinode() clears one on-disk inode; the 160-byte structure assignment wiped the first 32 bytes of the next 128-byte inode.
 Only inode.c and pass1.c use mandatory allocation via the forced compatibility header.
 
 sbin/fsck_ext2fs/dir.c NetBSD: dir.c,v 1.28 2013/06/23 07:28:36 dholland Exp  18d04a8feb328c3142b48ce5185c7c198748c5e9998c284690398caf0ac8e7cf
