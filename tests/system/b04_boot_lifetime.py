@@ -157,7 +157,7 @@ def observe(config, case):
     with instrument(case):
         options = ["KB_ROOT_GEM="] if case == "no_gem" else []
         if case == "device":
-            options.append("KB_ROOT_USB=$(addprefix $(KB_OUT)/,usb.mod ohci.mod usbmouse.mod)")
+            options.append("KB_ROOT_USB=$(addprefix $(KB_OUT)/,usb.mod ohci.mod usbmouse.mod hidpad.mod)")
             # The HDD packager requires usbkbd.mod. Boot the RAM root alone.
             make(*PPC_MAKE, f"IMAGE={image}", *options, "kernel")
             out = ppc_output(config)
@@ -235,8 +235,8 @@ def observe(config, case):
                 # USB_PARTS_DESIGN §5. Even without the keyboard class the HC starts.
                 window = text.partition("B04 usb_entry")[2].partition("B04 usb_done")[0]
                 parts = re.findall(r"\[usb\] (\w+) rc=(-?\d+) pair=[0-9a-fA-F]{8}", window)
-                check([name for name, _ in parts] == ["usb", "ohci", "usbkbd", "usbmouse"]
-                      and window.find("USB HC bdf=") > window.find("[usb] usbmouse rc=")
+                check([name for name, _ in parts] == ["usb", "ohci", "usbkbd", "usbmouse", "hidpad"]
+                      and window.find("USB HC bdf=") > window.find("[usb] hidpad rc=")
                       and all((int(rc) != 0) == (case == "device" and name == "usbkbd")
                               for name, rc in parts), "USB module order or status")
                 if case == "device" and "unsupported class=03 subclass=01 protocol=01" not in text:

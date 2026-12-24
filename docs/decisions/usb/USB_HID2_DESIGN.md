@@ -147,16 +147,16 @@ const struct usb_class hid_pad_class = { .log = "[usb] hidpad %u:%u.%u addr=%u i
 | H4 | hid_pad.c をホストの検査 `hid_pad_host` まで (xgip_host と同じ台の形。記述子は F310 の D 形と ID 2 つの自作例。表に在る key と版違いは正常例で見る) | H1。H2 と並列にできる | hat の中立を上にする / ID 別の保持を外す |
 | H5 | hidpad.mod (PC-98) と文書・許諾。報告に mem_size と実ページ数 | H4 | hidpad の登録を外す |
 | H6 | F310 の D 形を表の最初の行に (PM) | H5 の実機とノートでの採取 | — |
-| H7 | PowerMac の hidpad (os32powerpc) | H5 と P2 | — |
-- H1・H2 は共通のソースで、PowerMac はクラスが静的なまま効く (FD・CD の像の鍵盤も同じ)。段ごとに両機種で組む。H7 の条件: (1) P2 が済み、クラスを `usb_parts_load` で読む (2) pad2_core.c を PowerMac の常駐へ (pad2_absent.c を消す) (3) modules.mk の `MOD_hidpad_ON` に powermac を足すだけにする (padmap.bin の規則は共通の mk) (4) import の表は両機種で同じ名前だけ (5) common.mk の `hid_*.c` を明示の列に (H1 で済ませる) (6) root の一覧と許諾の文を PowerMac の配布物へ。全段の共通は USB_PARTS §8 と同じ。回す検査は os32-touched-checks で引く。要の物: H1・H2 は input_work_hid・xgip_host・b04_boot_lifetime・ppc_fd_boot、H5 は block_module_pairs・third_party_licenses。
+| H7 | PowerMac の hidpad (os32powerpc) | H5 と P2 | 実装済み。実機は PPC-USB-RH |
+- H1・H2 は共通のソースで、PowerMac はクラスが静的なまま効く (FD・CD の像の鍵盤も同じ)。段ごとに両機種で組む。H7 の条件: (1) P2 が済み、クラスを `usb_parts_load` で読む (2) pad2_core.c を PowerMac の常駐へ (pad2_absent.c を消す) (3) modules.mk の `MOD_hidpad_ON` に powermac を足し、既存の USB の 4 本と同じ形で NEED・LDFLAGS (memset)・RESIDENT も持たせる (padmap.bin の規則は共通の mk) (4) import の表は両機種で同じ名前だけ (5) common.mk の `hid_*.c` を明示の列に (H1 で済ませる) (6) root の一覧と許諾の文を PowerMac の配布物へ。全段の共通は USB_PARTS §8 と同じ。回す検査は os32-touched-checks で引く。要の物: H1・H2 は input_work_hid・xgip_host・b04_boot_lifetime・ppc_fd_boot、H5 は block_module_pairs・third_party_licenses。
 ## 8. 受入 (利用者の入口)
 | 場 | 単位 | 手順と期待 |
 |---|---|---|
 | NP21/W | 回帰 | `[usb] no OHCI candidate` の 1 行だけ。GUI のマウスは今と同じ |
-| QEMU の PowerMac | H1・H2 の後 | シェルの打鍵と GUI のマウス (クリック・ドラッグ) が今と同じ。in2_test は PowerMac の像に無いので、ホイールと 4・5 番目のボタンの表示は実機 Ra266 の (f) で見る (PM 決定 2026-12-24、H2 の点検) |
+| QEMU の PowerMac | H1・H2 の後 | シェルの打鍵と GUI のマウス (クリック・ドラッグ) が今と同じ。H2 時点では in2_test が PowerMac の像に無いため、ホイールと 4・5 番目のボタンの表示は実機 Ra266 の (f) で見る (PM 決定 2026-12-24、H2 の点検) |
 | 実機 Ra266、1 回目 | H1・H2・H5 をまとめて更新 1 回 | (a) `[usb]` の部品の 6 行が rc=0 (b) 今の鍵盤・マウスがシェルと GUI で今と同じ (c) F310 を X で挿す → `[usb] pad … rc=0`、D で挿し直す → `[usb] hidpad … rc=0`、in2_test に `HID pad vid=046D … map_src=2` (d) 左スティックの右いっぱいで lx=32767、上いっぱいで ly=32767、十字の上で bit 0、ボタンを順に押して bit が 1 つずつ出る (動作の確かめ) (e) 押したまま抜く → PADBTN の離しと NOTFOUND、挿し直して同じ slot (f) ホイールを回す → `WHEEL delta=±1`。4・5 番目のボタンが在れば押して離す → `changed=08`・`10`。GUI のクリックとドラッグは今と同じ |
 | ノートの Ubuntu → 実機 Ra266、2 回目 | H6 の前に採取 1 回、H6 の像で 1 回 | D の F310 を挿し、bcdDevice・報告記述子・操作ごとの生の報告を採る (P0 §1 の採録の材料)。H6 の像では D の F310 が `map_src=1`、A・B・X・Y が刻印どおりの bit |
-| PowerMac | H7 の後 | 部品の行が PC-98 と同じ。パッドを挿して in2_test が同じ表示 |
+| PowerMac | H7 の後 | 部品の行が PC-98 と同じ。導入した HDD でパッドを挿し、/bin/in2_test.bin の能力・ボタン・軸と抜去時の表示を PC-98 と照合する |
 ## 9. 未決
 無し (ユーザー 2026-12-23「1.2.OK 3.ない」)。
 - 報告に書く 2 つ: 今回は in2_test とゲームの入口までで、GUI の画面はまだスクロールしない。鍵盤とマウスを 1 つの interface に同居させた機器は、鍵盤だけが動く。

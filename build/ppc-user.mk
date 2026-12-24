@@ -190,6 +190,11 @@ $(PPC_GUIPROB).o: userland/ppc/guiprob.c userland/ppc/guiprob_exclusive.h build/
 	@mkdir -p $(@D)
 	$(CC) $(PPC_USER_FLAGS) $(if $(filter 1,$(PPC_C_GUI)),-DC_GUI_ACCEPT) -c $< -o $@
 
+$(PPC_USER_OUT)/in2_test.o: userland/diag/in2_test.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
+	$(CC) $(PPC_USER_FLAGS) -Ilib -c $< -o $@
+
+$(PPC_USER_OUT)/in2_test.elf: $(PPC_CLIENT_DIR)/lib/utf8.o
+
 # ISO 9660 level 1 uses the eight-character guest name snd2test.
 $(PPC_USER_OUT)/snd2test.o: userland/diag/snd2_test.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
@@ -242,6 +247,7 @@ PPC_USER_APPS += \
 	$(PPC_USER_OUT)/gxlayer \
 	$(PPC_USER_OUT)/gxcur \
 	$(PPC_USER_OUT)/gxfull \
+	$(PPC_USER_OUT)/in2_test \
 	$(PPC_USER_OUT)/snd2test \
 	$(PPC_GUIPROB) \
 	$(PPC_USER_OUT)/memstat \

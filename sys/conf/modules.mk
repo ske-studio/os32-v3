@@ -157,10 +157,12 @@ MOD_xgip_SRCS := $(addprefix sys/dev/usb/,xgip_body.c xgip_pad.c)
 MOD_xgip_RESIDENT := sys/platform/pc98/usb_load.c
 
 MODULES += hidpad
-MOD_hidpad_ON := pc98
+MOD_hidpad_ON := pc98 powermac
+MOD_hidpad_NEED := $(if $(filter powermac,$(PLATFORM)),USB EXEC)
+MOD_hidpad_LDFLAGS := $(if $(filter powermac,$(PLATFORM)),--defsym memset=kmemset)
 MOD_hidpad_OWNER := デバイス固有実装|usb
 MOD_hidpad_SRCS := $(addprefix sys/dev/usb/,hidpad_body.c hid_pad.c pad2_map.c pad2_table.S)
-MOD_hidpad_RESIDENT := sys/platform/pc98/usb_load.c
+MOD_hidpad_RESIDENT := sys/platform/$(PLATFORM)/usb_load.c
 
 MODULES += usbmouse
 MOD_usbmouse_ON := pc98 powermac
