@@ -292,6 +292,8 @@ setup(const char *dev)
 	for (numdirs = 0, cg = 0; cg < sblock.e2fs_ncg; cg++) {
 		numdirs += fs2h16(sblock.e2fs_gd[cg].ext2bgd_ndirs);
 	}
+	if (numdirs == 0)
+		numdirs = 1;	/* a damaged count must not become a zero divisor */
 	inplast = 0;
 	listmax = numdirs + 10;
 	inpsort = calloc((unsigned int)listmax, sizeof(struct inoinfo *));

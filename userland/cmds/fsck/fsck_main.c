@@ -9,7 +9,7 @@ void fsck_done(const char *);
 #include "sys/fs/ext2/ext2_features.h"
 #include "lib/fsck_ext2fs/ufs/ext2fs/ext2fs.h"
 
-extern int rerun, preen, fsmodified;
+extern int rerun, preen, fsmodified, bflag;
 extern int __real_main(int, char **);
 extern void __real_pass1(void);
 unsigned fsck_no;
@@ -116,7 +116,11 @@ int __wrap_main(int argc, char **argv)
         fsck_recheck = 1;
         entered = 0;
         fsck_no = 0;
-        rerun = preen = optind = 0;
+        rerun = preen = optind = bflag = 0;
+        count = 2;  /* the primary superblock is good again: drop -b */
+        if (mode)
+            args[count++] = mode;
+        args[count++] = dev;
         result = __real_main(count, args);
     }
     if (result || !entered || fsck_no || rerun) {

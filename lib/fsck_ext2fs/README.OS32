@@ -16,7 +16,9 @@ P12 setup.c: validate both bitmap addresses and the whole inode table against th
 P13 setup.c: compare the large-file bit in disk byte order and copy read-only compatible features back to disk.
 P14 inode.c, dir.c: clear reused inodes, handle allocation failure and match directory names by length and bytes.
 P15 main.c: free remaining lists, type map, group descriptors and superblock buffers before rechecking.
-P16 utilities.c: defer clean after writes, report further repairs on recheck and restore the primary superblock only once with -b.
+P16 utilities.c: defer clean after writes and report further repairs on recheck.
+P17 pass3.c: when an orphan directory cannot be reconnected, keep it and finish passes 4 and 5; walk inpsort by index.
+P18 utilities.c, setup.c: drop the clean mark in one place, also when leaving early; setting it is not a repair; a zero directory count is not a divisor.
 Only inode.c and pass1.c use mandatory allocation via the forced compatibility header.
 
 sbin/fsck_ext2fs/dir.c NetBSD: dir.c,v 1.28 2013/06/23 07:28:36 dholland Exp  18d04a8feb328c3142b48ce5185c7c198748c5e9998c284690398caf0ac8e7cf

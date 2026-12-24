@@ -132,6 +132,14 @@ void pwarn(const char *fmt, ...)
     va_end(ap);
 }
 
+/* Leaving early after some repairs were written: the mark must not say clean. */
+static __dead void leave(void)
+{
+    if (fsmodified)
+        dropclean();
+    exit(8);
+}
+
 void pfatal(const char *fmt, ...)
 {
     if (!strncmp(fmt, "CANNOT FIX", sizeof("CANNOT FIX") - 1) ||
@@ -144,7 +152,7 @@ void pfatal(const char *fmt, ...)
     if (automatic) {
         puts("\nUNEXPECTED INCONSISTENCY; RUN fsck MANUALLY.");
         FSCK_MSG(M_REMAIN, "fsck: %s: errors remain (run: fsck -y %s)\n", device, device);
-        exit(8);
+        leave();
     }
 }
 
@@ -155,7 +163,7 @@ void errexit(const char *fmt, ...)
     fsck_vprintf(fmt, ap);
     va_end(ap);
     putchar('\n');
-    exit(8);
+    leave();
 }
 
 void panic(const char *fmt, ...)
