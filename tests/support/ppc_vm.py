@@ -19,6 +19,11 @@ def missing_shell_marker(output, *later):
     return None
 
 
+def whole_lines(log):
+    """Move a line printed by the USB interrupt out of the line that it split."""
+    return re.sub(r"([^\n]+)(\[usb\] [^\n]*\n)", r"\2\1", log)
+
+
 def remaining(deadline):
     seconds = deadline - time.monotonic()
     if seconds <= 0:
@@ -100,7 +105,7 @@ class Guest:
         while True:
             remaining(self.deadline)
             output += self.serial.read()
-            missing = missing_marker(output.decode(errors="replace"))
+            missing = missing_marker(whole_lines(output.decode(errors="replace")))
             if missing is None:
                 return
             seconds = min(poll, remaining(self.deadline))
@@ -117,7 +122,7 @@ class Guest:
                 continue
             # QEMU ended: the guest may have written the marker just before.
             output += self.serial.read()
-            missing = missing_marker(output.decode(errors="replace"))
+            missing = missing_marker(whole_lines(output.decode(errors="replace")))
             if missing is None:
                 return
             raise OSError(f"QEMU exited {self.process.poll()} waiting for {missing!r}")

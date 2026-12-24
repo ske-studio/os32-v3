@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, PPC_MAKE, make
 from tests.support.ppc_fixture import edit, ram_root
 from tests.support.ppc_peer import network, peer
-from tests.support.ppc_vm import guest
+from tests.support.ppc_vm import guest, whole_lines
 from tests.system.ext2_format_shell import screen, wait_shell
 from tools.ppc.boot_media import package
 
@@ -86,7 +86,7 @@ def offline(case, iso):
             raise Failure("missing physical medium or unexpected CD")
         if case in ("configured", "unset") and "mount: failed" not in display:
             raise Failure("missing offline mount failure")
-        log = (vm.directory / "boot-serial.log").read_text()
+        log = whole_lines((vm.directory / "boot-serial.log").read_text())
         # USB_PARTS_DESIGN §5. The profile reads cd0 (cd1 with NETCD) after shell load.
         lines = [line for line in log.splitlines() if "[atapi]" in line]
         rc = 2 if case == "unset" else 0
