@@ -93,8 +93,8 @@ restore:
         if (g_api->bootcfg_get("USRDEV", dev, sizeof(dev)) < 0) strcpy(dev, "?");
         if (g_api->bootcfg_get("USRSKIP", skip, sizeof(skip)) < 0) strcpy(skip, "?");
         sh_msg(ATTR_RED, M_USR_RESTORE, dev, skip);
-        return SH_STATUS_ERROR;
     }
+    return SH_STATUS_ERROR;
 config_error:
     sh_msg(ATTR_RED, M_USR_CONFIG);
     return SH_STATUS_ERROR;

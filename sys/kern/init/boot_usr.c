@@ -21,9 +21,13 @@ void boot_usr_mount(void)
 {
     char dev[VFS_MAX_DEVNAME], skip[2];
     vfs_set_usr_rule(usr_rule);
-    if (bootcfg_get("USRDEV", dev, sizeof(dev)) != 1 || !*dev ||
-        bootcfg_get("USRSKIP", skip, sizeof(skip)) < 0 || *skip == '1') return;
-    int rc = usr_attach(dev, vfs_devname, vfs_umount_checked, vfs_mount);
+    int rc = bootcfg_get("USRDEV", dev, sizeof(dev));
+    if (rc < 0 || (*dev && bootcfg_get("USRSKIP", skip, sizeof(skip)) < 0)) {
+        kprintf(KLOG_ATTR, "[usr] " SYS_CFG_ERROR, SYS_SYSTEM_CFG);
+        return;
+    }
+    if (!*dev || *skip == '1') return;
+    rc = usr_attach(dev, vfs_devname, vfs_umount_checked, vfs_mount);
     if (rc) kprintf(KLOG_ATTR, "[usr] %s: mount failed rc=%d\n", dev, rc);
     else kprintf(KLOG_ATTR, "[usr] %s mounted\n", dev);
 }

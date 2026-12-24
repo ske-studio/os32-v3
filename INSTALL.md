@@ -123,6 +123,7 @@ NHDに比べて搭載できるプログラムが限られます。
 
 後ろの ext2 区画が残っていれば、HDD 起動後に `mount --usr DEV`（DEV は残した装置名）で再登録する。
 後ろをフォーマットしない。新規の分割導入は fdisk の段 4・5 が揃うまで待つ。
+PowerMac では R2 の cdinst -u が入るまで、後ろの区画は使わない。
 [分割設計の受入手順](docs/decisions/fs/ROOT_SPLIT_DESIGN.md)を参照。
 
 ## 6. トラブルシューティング

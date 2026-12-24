@@ -737,6 +737,7 @@ userland/system/install.elf: userland/system/install.c $(INST_HDRS) $(INST_OBJ) 
 userland/system/hsync.elf userland/system/inst_disk.o: userland/system/ext2_need.h
 userland/system/hsync.elf: userland/system/hsync_protect.inc userland/system/hsync_fep.inc
 userland/system/bootjson.o: lib/bootjson.c lib/bootjson.h lib/corejson/core_json.h sys/kern/kstring.h
+userland/system/core_json.o: private PROGRAM_FLAGS += -DNDEBUG
 userland/system/core_json.o: lib/corejson/core_json.c lib/corejson/core_json.h
 userland/system/kstring_c.o: sys/kern/kstring_c.c sys/kern/kstring.h
 userland/system/bootjson.o userland/system/core_json.o userland/system/kstring_c.o: | $(ABI_CONTRACT_ORDER)

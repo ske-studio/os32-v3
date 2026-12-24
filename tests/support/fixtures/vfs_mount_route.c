@@ -7,10 +7,25 @@
 #include "vfs_device.h"
 
 #include "userland/system/hsync.c"
+#include "sys/kern/init/boot_usr.c"
 
 void vfs_fd_invalidate_ino(void *ctx, u32 ino) {}
 int vfs_fd_rename_busy(void *ctx, const char *a, const char *b) { return 0; }
 int vfs_fd_pinned_busy(void *ctx, int has, u32 ino, const char *p) { return 0; }
+
+static const char *configured = "hd1p1";
+
+int bootcfg_get_path(const char *path, const char *key, char *out, unsigned cap)
+{
+    FAIL_IF(kstrcmp(path, SYS_SYSTEM_CFG), "boot config path");
+    kstrncpy(out, !kstrcmp(key, "USRDEV") ? configured : "0", cap);
+    return 1;
+}
+
+int bootcfg_get(const char *key, char *out, unsigned cap)
+{
+    return bootcfg_get_path(SYS_SYSTEM_CFG, key, out, cap);
+}
 
 static int bind_usr(const char *prefix, int root, const char *dev)
 {
@@ -69,8 +84,19 @@ void vfs_fd_invalidate_mount(void *ctx) {}
 void vfs_fd_stale_mount(void *ctx) { __builtin_trap(); }
 Device *dev_find(const char *name) { __builtin_trap(); }
 
+static int hd1_start[] = {100, 100, 200};
+
+static void part_range(void *ctx, u32 *start, u32 *sectors)
+{
+    *start = ctx == &hd_context ? 0 : *(int *)ctx;
+    *sectors = 100;
+}
+
 static void *mount_fs(int encoded)
 {
+    int id = VFS_MOUNT_DEV_ID(encoded);
+    if (VFS_MOUNT_DEV_TYPE(encoded) == VFS_DEV_HD && VFS_HD_UNIT(id) == 1)
+        return &hd1_start[VFS_HD_PART(id)];
     return VFS_MOUNT_DEV_TYPE(encoded) == VFS_DEV_HD ? &hd_context : &fd_context;
 }
 
@@ -100,6 +126,7 @@ static int mkdir_fs(void *ctx, const char *path)
         hd_context++;
         return VFS_OK;
     }
+    if (ctx == &fd_context && !kstrcmp(path, "/written")) return VFS_OK;
     if (ctx == &fd_context) fd_context++;
     return VFS_ERR_IO;
 }
@@ -217,13 +244,36 @@ static void split_test(KernelAPI *calls, VfsOps *fs)
             "usr destination");
 }
 
+static void boot_split(VfsOps *fs)
+{
+    fs->part_range = part_range;
+    FAIL_IF(vfs_mount("/hd1", "hd1", "ext2"), "automatic hd1");
+    boot_usr_mount();
+    FAIL_IF(*vfs_devname("/hd1") || kstrcmp(vfs_devname("/usr"), "hd1p1"),
+            "usr boot alias");
+    FAIL_IF(vfs_mount("/data", "fd1", "fat") || vfs_mkdir("/data/written"),
+            "usr fat write");
+    vfs_umount("/data");
+    vfs_umount("/usr");
+
+    configured = "hd1p2";
+    FAIL_IF(vfs_mount("/hd1", "hd1", "ext2"), "automatic hd1 again");
+    boot_usr_mount();
+    FAIL_IF(kstrcmp(vfs_devname("/hd1"), "hd1") || kstrcmp(vfs_devname("/usr"), "hd1p2"),
+            "usr separate partition");
+    vfs_umount("/usr");
+    FAIL_IF(vfs_mount("/other", "hd1p2", "ext2"), "occupied partition");
+    boot_usr_mount();
+    FAIL_IF(kstrcmp(vfs_devname("/hd1"), "hd1") || *vfs_devname("/usr"), "usr restore child");
+}
+
 int probe(void)
 {
     static const struct vfs_device_name names[] = {
         {"fd0", VFS_NAME_EXACT, VFS_DEV_FD, 0, 1},
         {"ud", VFS_NAME_DIGIT_EXACT, VFS_DEV_USB, 0, 2},
         {"fd1", VFS_NAME_EXACT, VFS_DEV_FD, 1, 1},
-        {"hd0", VFS_NAME_EXACT, VFS_DEV_HD, 0, 1},
+        {"hd", VFS_NAME_DIGIT_PREFIX, VFS_DEV_HD, 0, 2},
     };
     static VfsOps fs = {.name = "ext2", .mount = mount_fs, .umount = unmount_fs,
                         .is_mounted = is_mounted, .sync = sync_fs, .mkdir = mkdir_fs};
@@ -285,5 +335,7 @@ int probe(void)
     FAIL_IF(vfs_mount("/v", "hd0", "fat") != VFS_ERR_IO, "both fat backends declined");
     vfs_umount("/a/b");
     split_test(&api, &fs);
+    vfs_umount("/hd0/usr");
+    boot_split(&fs);
     return 0;
 }

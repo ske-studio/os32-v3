@@ -3172,7 +3172,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
 
     int guard = usr_guard(subdir ? norm : NULL);
     if (guard) {
-        if (guard < 0) api->kprintf(ATTR_RED, "Error: cannot read %s%s\n", g_root, SYS_SYSTEM_CFG);
+        if (guard < 0) api->kprintf(ATTR_RED, "Error: %s" SYS_CFG_ERROR, g_root, SYS_SYSTEM_CFG);
         api->mem_free(file_buf);
         return 1;
     }

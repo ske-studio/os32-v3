@@ -347,7 +347,7 @@ static MountPoint *vfs_find_mount(const char *path, const char **out_relpath)
             int j = 0;
             while (j < match_len && path[j] == mounts[i].prefix[j]) j++;
             if (j == match_len && (path[j] == '/' || path[j] == '\0')) {
-                if (match_len > best_len) { best_len = match_len; best_idx = i; }
+                if (match_len >= best_len) { best_len = match_len; best_idx = i; }
             }
         }
     }

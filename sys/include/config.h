@@ -51,6 +51,7 @@
 #define SYS_NETCD_CFG         "/etc/netcd.cfg"     /* FD-only network CD boot settings */
 #define SYS_USR_NAMES         "/usr", "/db", "/home", "/data", "/test"
 #define SYS_SYSTEM_CFG        "/etc/system.cfg"    /* 起動設定 (JSON) */
+#define SYS_CFG_ERROR         "%s: cannot read or invalid JSON; fix or remove the file.\n"
 #define SYS_CFG_PAGES         1
 #define SYS_MACHINE_CFG       "/etc/machine.cfg"
 #define SYS_GFXSYNC_CFG       "/etc/gfx/sync.cfg"

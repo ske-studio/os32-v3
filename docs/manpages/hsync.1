@@ -8,6 +8,7 @@ HostDrv同期コマンド
 
 ## DESCRIPTION
 
+PowerMac では R2 の cdinst -u が入るまで、後ろの区画は使わない。
 分割時は同期先の /etc/system.cfg を保持し、空きは区画ごとに確認する。
 後ろの区画が付いていないと、全体同期と /usr /db /home /data /test 以下の同期は
 usr_not_mounted で書き込み前に止まる。hsync boot は実行できる。

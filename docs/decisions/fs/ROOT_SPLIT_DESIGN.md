@@ -163,3 +163,9 @@ man に「off = 分けたまま付けない、none = 分けるのをやめる」
 8. 起動 FD の空き: PC-98 のアプリを -ffunction-sections -fdata-sections で組む形を先に入れた (空き 71 → 114 KiB)。hsync 専用の JSON の組み方・-Os は要らない。64 KiB の下限は同じ。
 9. 鍵 2 つの更新の途中で書けなかった時: 元の 2 つを書き戻す。書き戻しも失敗したら、今の値と `mount --usr` で確かめる事を 1 行出して 1 で終わる。それ以上の復旧 (控え・印) は作らない。
 10. 鍵が無く、手で `mount /usr DEV ext2` してある所へ `mount --usr DEV`: 確定 1 のとおり、いったん外して結び付きの形で付け直す。使用中で外せなければ鍵を元に戻して断る。
+
+## R1 レビュー後の確定と R2 への申し送り
+
+- 起動と `mount --usr DEV`・`mount --usr on` は共通の usr_attach でまず /usr に付ける。EXIST で /usr が空き、同じ番号の /hdN に hdN が自動で付いている時だけ、それを外して 1 回付け直す。再試行に失敗したら /hdN を元に戻す。hd1p2 が別区画なら /hd1 は付いたまま。
+- 入口と同じ長さの通常の mount は通常の方を優先する。例えば分割後に /data に FAT を付けると /data 以下の書き込みは FAT に届く。
+- R2 で /hd0/usr を通す時は vfs_register_mount の 5 入口の stat・mkdir を install_mount_lock の前へ移し、失敗時の unlock の分岐も消す。
