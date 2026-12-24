@@ -17,8 +17,8 @@ from tests.support.ppc_vm import guest
 
 ROOT_START = 64 + 16384
 PROMPT = "OS32:/$"
-# "gui" is out of scope until the PowerMac product root has a GUI terminal
-# (ARCH_COMPAT_CONTRACT §9; os32pm 2026-11-28). PC-98 runs it in the mainline ledger.
+# ppc_gui_product runs shared.commands("gui") against a second disposable
+# disk from the installed desktop and uses compare() below on the entire image.
 MORE_CASES = ("long", "empty", "broken", "tiny", "busy", "spelling")
 
 

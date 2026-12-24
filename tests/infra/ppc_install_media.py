@@ -18,7 +18,7 @@ from mkmod import Elf
 from mkpkg import read_pkg
 from root_pair import bind_module
 sys.path.insert(0, str(Path("sdk").resolve()))
-from os32x_hdr import OS32X_FLAG_PPC32, OS32X_MAGIC, parse_header
+from os32x_hdr import OS32X_FLAG_LAUNCHER, OS32X_FLAG_PPC32, OS32X_MAGIC, parse_header
 
 
 def files(image):
@@ -146,6 +146,9 @@ def verify(config):
             if body is None:
                 continue
             check_cpu(path, body, True)
+            if path in ("/bin/sh.bin", "/usr/bin/t5a_display.bin") and not (
+                    parse_header(body)["flags"] & OS32X_FLAG_LAUNCHER):
+                raise Failure(f"missing launcher {path}")
             if path in installed or path in ("/boot/vmkernel.lz4", "/boot/vmkernel.elf", "/bin/v86.bin"):
                 raise Failure(f"unexpected PowerMac file {path}")
             if path == "/etc/system.cfg" and body == diagnostic.read_bytes():
@@ -164,6 +167,8 @@ def verify(config):
     required = {"minimal": ["/sys/shell.bin", "/sys/unicode.bin", "/sbin/cdinst.bin", "/bin/less.bin",
                             "/boot/usb.mod", "/boot/ohci.mod", "/boot/usbkbd.mod", "/boot/usbmouse.mod",
                             "/boot/gem.mod", "/boot/atapi.mod"],
+                "gui": ["/bin/gshell.bin", "/sys/lib/libos32gui.shlib", "/usr/bin/filer.bin",
+                        "/usr/bin/edit_gui.bin", "/usr/bin/about.bin", "/usr/bin/t5a_display.bin"],
                 "normal": ["/sbin/hsync.bin", "/bin/sh.bin", "/sys/lib/libos32snd.shlib", "/usr/bin/in2_test.bin"],
                 "debug": ["/usr/bin/sndl_test.bin"]}
     for series, paths in required.items():

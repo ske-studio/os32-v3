@@ -104,7 +104,7 @@ FIXED_MUTATIONS = {
         "hdd_cmd_missing snd_pkg_lib snd_pkg_diag snd_dep_lib snd_dep_diag"
     ).split(),
     ("ppc_install_media", "powermac"): (
-        "normal_unsplit missing_sndl_test missing_gui_fonts product_format_manual_missing "
+        "missing_gui_library missing_sh_launcher normal_unsplit missing_sndl_test missing_gui_fonts product_format_manual_missing "
         "fd_hdprep_manual_missing environment_system_cfg physical_netcd product_install_kernel "
         "marker_install_alias foreign_install_product"
     ).split(),

@@ -236,6 +236,8 @@ PM は C-GUI の gshell から /bin/term.bin を開き、§5b の sh → tick �
 - O-3 (Opus S3、PM 決定で削る): 「前景の本人なら内部引数を無視する」(caller_identity・av_focus_get の確かめ、その試験の組み合わせと変異、§5b の「CUI は内部引数付きでも比較」) を削る。利用者が CUI で内部引数を自分で打った時の害は「組み込みが CTRL+STOP で止まらない」だけで、U79 のシンプルさを採る。
 - O-4 (Opus S4): §2 末尾の言い回しを「印なしは従来どおり begin/end の対」にする。
 - PM 決定 (r1 の未決): PowerMac は C-GUI の受入像に端末と sh を収録し、同じ操作で受け入れる。製品の像には足さない。
-- PM 決定 (2026-12-19、NP21/W 依頼 364): §6 の「PM は C-GUI の gshell から /bin/term.bin を開き」は今の C-GUI の受入像 (自動の probe 専用) ではできない。PowerMac の GUI の実操作は持越し台帳の PPC-GUI-TERM-SH-1 に回し、今は host の fixture (input_shell_policy・prompt) で代える。収録 (term.bin・sh.bin) はそのまま残す。
-- PM 決定 (2026-12-24): 試しの像から term.bin と sh.bin を外した。端末は GUI の共有ライブラリが要り、PowerMac にまだ無いので起動できず、像も 1 MiB の枠を越えたため。§6 の収録はこれで置き換える。端末は製品の HDD の荷物に入れる (PowerMac の GUI の共有ライブラリの段 G2)。
+- PM 決定 (2026-12-19、NP21/W 依頼 364): §6 の「PM は C-GUI の gshell から /bin/term.bin を開き」は今の C-GUI の受入像 (自動の probe 専用) ではできない。PowerMac の GUI の実操作は製品 HDD まで持ち越した。
+- PM 決定 (2026-12-24): 試しの像から term.bin と sh.bin を外した。端末は GUI の共有ライブラリが要り、当時の PowerMac には無くて起動できず、像も 1 MiB の枠を越えたため。§6 の収録はこれで置き換える。端末は製品の HDD の荷物に入れる (PowerMac の GUI の共有ライブラリの段 G2)。
 - 前提外: caller_identity の失敗、印のない古い端末と新しい sh の混在配備、gshell の Run から窓なしで起こした sh (今のまま -17、対象外)。
+
+2026-12-24、製品 CD の Normal を導入した mac99 7450・7400 の端末で §5b の sh・tick・exit、再入力、入れ子からの復帰を確認した。証拠は `~/os32-tmp/run/ppc-gui-g2/work/final/{7450,7400}/hd/` の return・resumed・end の PNG と端末出力。

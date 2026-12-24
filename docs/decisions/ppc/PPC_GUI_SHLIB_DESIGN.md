@@ -174,17 +174,17 @@ $(PPC_GUISH)/libos32gui.elf: ...        # 音 (ppc-user.mk の PPC_SND) と同�
 
 | 物 | 置き場 (HDD) | 荷物 | 大きさ | 出所 |
 |---|---|---|---|---|
-| libos32gui.shlib | /sys/lib/ | GUI | 226,195 B | G0 実測 (OS32X ヘッダ 64 B 込み) |
-| gshell.bin (features 無しの製品版) | /bin/ | GUI | 約 372 KB | 試しの像 371,568 B [確] (c_gui_accept 付き) |
-| filer.bin・edit_gui.bin・about.bin | /usr/bin/ | GUI | 約 71・61・23 KB [推] | PC-98 63,424・54,592・20,896 B × 1.12 |
+| libos32gui.shlib | /sys/lib/ | GUI | 230,359 B | G2 実測 (OS32X ヘッダ 64 B 込み) |
+| gshell.bin (features 無しの製品版) | /bin/ | GUI | 375,728 B | G2 製品版実測 |
+| filer.bin・edit_gui.bin・about.bin | /usr/bin/ | GUI | 69,824・59,872・25,392 B | G2 実測 |
 | フォント 5 本 (東雲 TTF・g16、Inconsolata、許諾 2) | /usr/share/fonts/ | GUI | 2,358 KB [確] | C1 が既に GUI.PKG に入れる (§5-1)。G2 では足さない |
-| 端末 t5a_display.bin | /usr/bin/ | GUI | 60,528 B [確] | 今の c-gui/term.bin と同じ中身 (既に stub 経由)。PM 決定 9-2 |
+| 端末 t5a_display.bin | /usr/bin/ | GUI | 64,976 B | G2 実測。PM 決定 9-2 |
 
 - **G2 で deploy.yaml にする事**: gshell・shlib・filer・edit_gui・about・t5a_display の 6 行を PowerMac にも出す (B1 が付けた `machines: [pc98]` の印があれば外す。tags は 6 行とも gui、端末も gui (§10))。host の道は B1 の `host_for`・`--dir user=` の決まりに従う (A2 の後の置き場 system/・diag/)。§4-1 は読んでいないので行の書き方は実装者が B1 の実物に合わせる [未]。
-- **項目の数** (ファイル + ディレクトリ、mkpkg.py の split_files・entry_dirs): GUI.PKG = ファイル 10 (実行像 5 + フォント 5) + ディレクトリ 7 (/bin・/sys・/sys/lib・/usr・/usr/bin・/usr/share・/usr/share/fonts) (端末で +1) = **18 項目**。128 に遠く、分かれない。展開の順は BOOT → MINIMAL → GUI → NORMAL → DEBUG (packages.yaml の 展開順)。
+- **項目の数** (ファイル + ディレクトリ、mkpkg.py の split_files・entry_dirs): GUI.PKG = ファイル 11 (実行像 5 + 共有ライブラリ 1 + フォント 5) + ディレクトリ 7 (/bin・/sys・/sys/lib・/usr・/usr/bin・/usr/share・/usr/share/fonts) = **18 項目、3,184,448 B**。128 に遠く、分かれない。展開の順は BOOT → MINIMAL → GUI → NORMAL → DEBUG (packages.yaml の 展開順)。
 - **試しの像との 2 重**: PPC_C_GUI=1 の像は gshell (c_gui_accept 付き) を root に持つ。C1 の後は同じ出力先の gshell が GUI.PKG にも入り、root と荷物で 2 重になる。避け方: 試しの像は root だけで使う物なので、PPC_C_GUI=1 の時は荷物の計画から tags gui・test の行を外す (計画に絞りの口が無ければ、試しの像では荷物を組まない)。term・sh は試しの像の root から外す (PM 決定 9-5)。
 - **CD 起動の利用者に見える事**: CUI で起動する (今と同じ)。`os32gui` を打つと "gshell load failed -> CUI shell" が出て CUI に戻る。system.cfg に書けない旨の黄色の行 (M_GUI_TIMEOUT) も出る [推: cmd_sys.c の os32gui]。GUI は HDD に Normal 以上で入れた後だけ。PC-98 の起動 FD と同じ。
-- **常駐のメモリ**: HDD 起動で shlib が在れば常に + 60 ページ (240 KiB、表 1 + text・rodata 46 + data と bss の原本 13) [G0 実測、PC-98 は 55 ページ]。Minimal の導入と CD 起動は 0。GUI のアプリ 1 本あたり shlib の data と bss 13 ページ (52 KiB) + 自分の像。gshell は GUI の間だけ 662 KB [確]。
+- **常駐のメモリ**: HDD 起動で shlib が在れば常に + 61 ページ (244 KiB、表 1 + text・rodata 47 + data と bss の原本 13) [G2 実測、PC-98 は 55 ページ]。Minimal の導入と CD 起動は 0。GUI のアプリ 1 本あたり shlib の data と bss 13 ページ (52 KiB) + 自分の像。gshell は GUI の間だけ 669,776 B (text + bss、G2 実測)。
 
 ## 6. 製品で GUI を起動できるようにするか
 
@@ -234,7 +234,7 @@ G4 実機は範囲外 (画面 1920x1200 と CLUT の条件、U41)。受入は QE
 | **G1** 1 日 | §3 の全部 (PPC32 の印、shlib_init、文言の共通化、prepare・failure・loading・delay_clear、Loading の文言) | gfx_powermac_shell、src_owner、gui_fallback_host、include_layers・link_layers の powermac。PC-98 は `make all` | shell_switch_gate、input_exec_entry、ppc_link_session、pcm_boot_order、gfx2_ext2d_entry、build_sources、ppc_boot・ppc_boot_74xx、ring3_instructions | `gui_fallback_host` (host): 理由 → 文言の表。変異 2: MIN_API と LAYOUT の文言を入れ替え、prepare の出口の console_text_gdc_start を消す (gfx_powermac_shell が落ちる) | PC-98 の文言がバイト列で前と同じ (strings の差分)。CD 起動の PowerMac で `os32gui` → "gshell load failed -> CUI shell" の後に "Loading shell..." (rshell で 1 回、NOICOUNT)。root の増分 0 |
 | (N2) | A2 → B1 → B2 → C1 | — | — | — | 別の設計。G2 は C1 が main に入ってから |
 | **G2** 1 日 | deploy.yaml の 6 行、`PPC_RUST_APP` の型、起動権限、.g16 の規則の移動、試しの像から term・sh | 触った週次専用でない検査、ppc_hdd_install_7450 (名指しの 1 本) | ppc_install_media、ppc_media_build、ppc_fd_media、build_identity、third_party_licenses、ppc_sndl_product、ppc_gui_media、ほかの ppc_hdd_install_* | 新規なし。変異 2: deploy.yaml の shlib の行に `machines: [pc98]` → GUI.PKG に無い、`APP_MK_sh.powermac` の --launcher を消す → sh.bin のヘッダ | GUI.PKG 18 項目、実行像と .shlib の全部に PPC32、PC-98 の荷物は不変。root.iso の差は sh.bin のヘッダの 1 ビットと試しの像だけ。PC-98 の .g16 がバイト不変 |
-| **G3** 1 日 | 受入、自動の検査、文書。台帳 **PPC-GUI-TERM-SH-1 を閉じる** | ext2_format_shell (gui の case を PowerMac に戻す)、文書の検査 | ppc_gui_product | `ppc_gui_product` (weekly_only、mac99 7450・7400): Normal の導入 → HDD 起動 → rshell で `os32gui` → 端末を起動して `ver` → CUI へ戻る。変異 1: pm_exec_boot の shlib_init を消す → "required shared library is not loaded" | 下の受入が 7450・7400 で通る。icount 無しで先に数える。ARCH_COMPAT §9 の 2 行を「揃った」に |
+| **G3** 1 日 | 受入、自動の検査、文書。端末の確認済み記録は `~/os32-tmp/run/ppc-gui-g2/work/final/{7450,7400}/hd/` | ext2_format_shell (gui の case を PowerMac に戻す)、文書の検査 | ppc_gui_product | `ppc_gui_product` (weekly_only、mac99 7450・7400): Normal の導入 → HDD 起動 → USB キーで `os32gui` → 端末を起動して `ver` → CUI へ戻る。変異 1: pm_exec_boot の shlib_init を消す → "required shared library is not loaded" | 下の受入が 7450・7400 で通る。icount 無しで先に数える。ARCH_COMPAT §9 の 2 行を「揃った」に |
 | **G5** 半日 | PowerMac の「音 + GUI」の禁止を外す (os32x_hdr.c の os32x_layout_check、mkos32x.py の main) | 触った週次専用でない検査 (ppc_sndl_exec ほか) | midi_abi、ppc_sndl_image・host・product | 変異 2 (既存の「断る」の変異の付け替え) | 音と GUI の両方を使う小さい試験のアプリ 1 本を gshell から開いて閉じ、空きページが開く前と同じに戻る (QEMU、HDD 起動)。音だけのアプリの生成物が不変 |
 
 受入 (G3、利用者の入口、PC-98 と同じ手順。pc98emu に依頼、HDD 起動が主):
@@ -260,6 +260,6 @@ G4 実機は範囲外 (画面 1920x1200 と CLUT の条件、U41)。受入は QE
 - **Loading の文言 (採否 8)**: 画面に出す行だけ PC-98 の文言 (Loading gshell... / Loading shell...) にする。直列の記録の行 "Loading /sys/shell.bin"・"Loading /bin/gshell.bin"・"... returned N" は、試験と道具が待つ目印なので直列だけに残す (PC-98 の boot_diag_exec に当たる)。PowerMac の kprintf は console_printf と別の実体で記録 (pm_log_write) だけに出て、画面は shell_print なので、今の kprintf の行はそのまま残し、shell_print の行を足すだけで済む (製品の PPCKERN.ELF の nm で別の番地と確認)。14 本の追従はしない。
 - **G1 の追従**: (a) gfx_powermac_shell の変異 pm_shell_no_sink・pm_shell_keep_sink は old が字下げ込みの行。模擬の C に sysconfig_get_int・gui_fallback_*・exec_layout_rejected が要る。試験は今 -DOS32_C_GUI の側だけを組むので、製品の側も見る。(b) tools/ppc/link_sh_run.py の MUTATIONS 'term-wait' は `return gui ? 2 : 0;` が目印。(c) tests/gfx/gfx2_pegc_draw.py は PC-98 の kernel.c の pc98_shell_loading〜pc98_shell_failure を切り出し、fixtures/gfx2/pc98_boot_display.c が gshell_warning を自前で持つ。
 - **G2 の週次**: ppc_hdd_install_{7450,7400,replace,failure,reinstall}。手元は 7450 の 1 本だけ。
-- **G5 の追従**: tests/registry.toml の snd_ppc_all・snd_ppc_gui は os32x_hdr.c の禁止の行が目印で、行ごと消える。2 本を新しい判定へ付け替える。
+- **G5 の追従**: tests/registry.toml の snd_gui_flag・snd_ppc_gui は os32x_hdr.c の禁止の行が目印で、行ごと消える。2 本を新しい判定へ付け替える。
 - **端末は GUI.PKG (Normal 以上)**: ユーザー 2026-12-24「OK」(問い「GUI の端末を、両機種とも「Normal」の導入に入れてよいですか？」、os32pm の中継)。名前と置き場は /usr/bin/t5a_display.bin のまま。PC-98 の userland/deploy.yaml の行は本線が tags: [gui] に変える。本文の DEBUG・Full の記述 (§5・§6・§8・§9-2) はこれで置き換える: GUI.PKG は 18 項目、受入は Normal の導入で行う。
 - 常駐のページ数などの概算は、G0 の実測で置き換える。

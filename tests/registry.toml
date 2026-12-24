@@ -4246,7 +4246,7 @@ arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
 expect = "製品シェルで HD と LOOP の初期化・再マウント・内容・初期化の範囲を照合し、区画表と範囲外を保つ"
-limits = "mac99 の使い捨て IDE 像。既定長・明示長・グループ上限の単一 HD を対象とする。GUI 端末の case は PowerMac の製品 root に GUI 端末が入るまで対象外 (ARCH_COMPAT_CONTRACT §9)"
+limits = "mac99 の使い捨て IDE 像。既定長・明示長・グループ上限の単一 HD を対象とする。GUI 端末の case は ppc_gui_product が担当 (ARCH_COMPAT_CONTRACT §9)"
 gates = ["push", "main"]
 mutations = [
   { id = "ppc_fmt_deny_approved", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_backend.c", old = "if (state != AVAILABLE && state != RAW_ONLY) return EXT2_ERR_BUSY;", new = "if (state != RAW_ONLY) return EXT2_ERR_BUSY;", fail = "format 0: missing Format complete." },
@@ -4266,7 +4266,7 @@ arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
 expect = "製品シェルで HD と LOOP の初期化・再マウント・内容、未承認区画・長さ・使用中・綴りの拒否と物理 unit の選択を照合し、区画表と範囲外を保つ"
-limits = "mac99 の使い捨て IDE 像。物理 unit 1 の対象外 unit の mount、別名 mount、HDD 起動を含む。GUI 端末の case は PowerMac の製品 root に GUI 端末が入るまで対象外 (ARCH_COMPAT_CONTRACT §9)"
+limits = "mac99 の使い捨て IDE 像。物理 unit 1 の対象外 unit の mount、別名 mount、HDD 起動を含む。GUI 端末の case は ppc_gui_product が担当 (ARCH_COMPAT_CONTRACT §9)"
 gates = ["push", "main"]
 mutations = [
   { id = "ppc_fmt_skip_loop", config = "powermac", when = "after_build", replace = "sys/platform/powermac/loop_boot.c", old = "    ext2_medium_register(EXT2_MEDIUM_LOOP, &ext2_medium_loop_ops);", new = "    (void)0;", fail = "format lo0: missing Format complete." },
@@ -5079,12 +5079,12 @@ ppc_seconds = { powermac = 170 }
 spec = { path = "docs/design/tools/ppc_gui_accept.md", section = "候補の ISO と pc98emu への受け渡し" }
 subsystem = "infra"
 level = "L1"
-sources = ["make:private-iso", "tests/support/media.py", "build/targets/ppc-powermac.mk", "build/ppc-user.mk", "build/ppc-root-pair.mk", "tools/ppc/root_pair.py"]
+sources = ["make:private-iso", "tests/support/media.py", "build/targets/ppc-powermac.mk", "build/ppc-user.mk", "build/ppc-install-boot.mk", "build/ppc-root-pair.mk", "tools/ppc/root_pair.py"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "受入の手順の make で C-GUI の像が root の上限に収まって組め、gshell・guiprob が入る"
+expect = "受入の手順の make で C-GUI の像が root の上限に収まって組め、gshell・guiprob が入り、荷物・端末・sh は含まない"
 limits = "画面の受入と GUI の操作は ppc_gui_accept.md の手の項目"
 gates = ["push", "main"]
 mutations = [{ id = "gui_missing_gshell", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_GUI_BINS ?= $(KB_SH_OUT)/gshell.bin", new = "KB_GUI_BINS ?=", fail = "missing C-GUI file BIN/GSHELL.BIN" }]
@@ -5209,6 +5209,8 @@ expect = "物理用 root・install-inputs・配布 CD・製品 ID・FD の内容
 limits = "ホストで起動前に読む。実導入・HDD 起動は F3 以降"
 gates = ["push", "main"]
 mutations = [
+ { id = "missing_gui_library", config = "powermac", when = "after_build", replace = "userland/deploy.yaml", old = "      guest: /sys/lib/libos32gui.shlib", new = "      machines: [pc98]\n      guest: /sys/lib/libos32gui.shlib", fail = "missing gui file /sys/lib/libos32gui.shlib" },
+ { id = "missing_sh_launcher", config = "powermac", when = "after_build", replace = "build/apps.mk", old = "APP_MK_sh.powermac := --stack 65536 --heap 131072 --launcher", new = "APP_MK_sh.powermac := --stack 65536 --heap 131072", fail = "missing launcher /bin/sh.bin" },
  { id = "normal_unsplit", config = "powermac", when = "after_build", replace = "tools/mkpkg.py", old = "parts = split_files(name, files)", new = "parts = split_files(name, files, 10**6) if machine == 'powermac' else split_files(name, files)", fail = "too many entries in package 'normal'" },
  { id = "missing_sndl_test", config = "powermac", when = "after_build", replace = "userland/deploy.yaml", old = "    - host: \"{user}/diag/sndl_test.bin\"\n      guest: /usr/bin/\n      tags: [test]", new = "    # omitted", fail = "missing debug file /usr/bin/sndl_test.bin" },
  { id = "missing_gui_fonts", config = "powermac", when = "after_build", replace = "userland/deploy.yaml", old = "    - host: assets/fonts/JF-Dot-Shinonome16.ttf\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/JF-Dot-Shinonome16-LICENSE.txt\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/Inconsolata-Regular.ttf\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/Inconsolata-OFL.txt\n      guest: /usr/share/fonts/\n      tags: [gui]\n    # 東雲 16 の描き済みの字形の束 (TASK_FONTPERF ⓐ)。取得した TTF の EBDT 16px から\n    # ホストで作る派生物 (build/assets.mk の GUI_FONT_G16、tools/gen_g16.py)。gshell と\n    # libos32gui が TTF と head の照合をしてから読む (外れたら TTF 経路)。\n    - host: assets/fonts/JF-Dot-Shinonome16.g16\n      guest: /usr/share/fonts/\n      tags: [gui]", new = "    - host: assets/fonts/JF-Dot-Shinonome16.ttf\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/JF-Dot-Shinonome16-LICENSE.txt\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/Inconsolata-Regular.ttf\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/Inconsolata-OFL.txt\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]\n    # 東雲 16 の描き済みの字形の束 (TASK_FONTPERF ⓐ)。取得した TTF の EBDT 16px から\n    # ホストで作る派生物 (build/assets.mk の GUI_FONT_G16、tools/gen_g16.py)。gshell と\n    # libos32gui が TTF と head の照合をしてから読む (外れたら TTF 経路)。\n    - host: assets/fonts/JF-Dot-Shinonome16.g16\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]", fail = "gui: 中身が 0 件" },
@@ -5237,6 +5239,23 @@ gates = ["push", "main"]
 mutations = [
  { id = "installed_loader_partition", config = "powermac", when = "after_build", replace = "tests/support/ppc_hdd_install.py", old = '    print(cpu, "installed plan offsets", plan_fields, flush=True)', new = '    with disk.open("r+b") as image: image.seek(plan_fields["LOADER.ELF"]); image.write(struct.pack(">I", 1))', fail = "invalid HDD plan" },
  { id = "installed_product_root", config = "powermac", when = "after_build", replace = "tests/support/ppc_hdd_install.py", old = '    print(cpu, "installed plan offsets", plan_fields, flush=True)', new = '    with disk.open("r+b") as image: image.seek(plan_fields["PRODUCT.ELF"]); image.write(struct.pack(">I", 4))', fail = "HDD root partition number mismatch" }]
+
+[[check]]
+id = "ppc_gui_product"
+spec = { path = "docs/decisions/ppc/PPC_GUI_SHLIB_DESIGN.md", section = "8. 段の分け方" }
+subsystem = "system"
+level = "L4"
+sources = ["make:iso", "sys/platform/powermac/exec_boot.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/mm/shlib.c", "userland/deploy.yaml", "build/ppc-user.mk", "build/apps.mk", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/media.py", "tests/system/ext2_format_shell.py"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
+needs = []
+expect = "製品 CD から Normal 導入、7450 と 7400 の HDD 起動、os32gui、端末の sh と CUI への復帰"
+limits = "mac99 の USB 入力。窓の表示・ホイール・日本語は PNG で別途確認"
+gates = ["push", "main"]
+mutations = [
+ { id = "no_gui_init", config = "powermac", when = "after_build", replace = "sys/platform/powermac/exec_boot.c", old = "    shlib_init();", new = "    /* omitted */", fail = "required shared library is not loaded" },
+]
 
 [[check]]
 id = "ppc_hdd_install_7450"
@@ -19571,8 +19590,8 @@ expect = "音依存の包装と読込み判定、7450 HDD での直接実行拒�
 limits = "実音、全媒体からの導入は対象外"
 gates = ["push", "main"]
 mutations = [
- { id = "snd_ppc_all", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = " && (hdr->flags & OS32X_FLAG_WITH_GUI)", new = " && 1", fail = "sound layout case 1" },
- { id = "snd_ppc_gui", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = "((hdr->flags & OS32X_FLAG_PPC32) && (hdr->flags & OS32X_FLAG_WITH_GUI)) ||", new = "0 ||", fail = "sound layout case 2" },
+ { id = "snd_gui_flag", config = "powermac", when = "after_build", replace = "sdk/mkos32x.py", old = "flags |= H.OS32X_FLAG_WITH_GUI", new = "pass", fail = "sound flags" },
+ { id = "snd_ppc_gui", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = "if ((hdr->flags & OS32X_FLAG_SND) &&", new = "if (hdr->flags & OS32X_FLAG_WITH_GUI) return OS32X_LAYOUT_PROTOCOL; if ((hdr->flags & OS32X_FLAG_SND) &&", fail = "sound layout case 2" },
  { id = "snd_ppc_ring", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = "!(hdr->flags & OS32X_FLAG_RING3) ||", new = "0 ||", fail = "sound layout case 3" },
  { id = "snd_ppc_zero", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = "         hdr->shlib_protocol != OS32_SHLIB_PROTOCOL))", new = "         0))", fail = "sound layout case 4" },
  { id = "snd_ppc_mismatch", config = "powermac", when = "after_build", replace = "sys/kern/exec/os32x_hdr.c", old = "(hdr->shlib_protocol && hdr->shlib_protocol != OS32_SHLIB_PROTOCOL) ||", new = "0 ||", fail = "sound layout case 5" },

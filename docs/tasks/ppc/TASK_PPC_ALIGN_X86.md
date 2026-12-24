@@ -69,6 +69,9 @@ C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FA
 
 ## 6. 揃える段 (U107、2026-12-23 の棚卸し)
 
+G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入](../../design/tools/ppc_gui_accept.md) は HDD 起動で行う。G4 の実機は別段。
+
+
 残してよい違いは [ARCH_COMPAT_CONTRACT §9](../../decisions/ARCH_COMPAT_CONTRACT.md#9-機種の作りの違いの一覧-x86-に揃える前提の例外) の「残す」の行だけ。大きさは見込み (小 = 半日、中 = 1〜3 日、大 = それ以上)。
 
 | 順 | 段 | 揃える物 | 大きさ | 先に要る物 |
