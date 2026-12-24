@@ -22,8 +22,8 @@ rm・O_TRUNC・rename で旧ファイルを返す間の bitmap は読み 8 回�
 
 ## 落とし穴
 
-- **解放中の scratch**: 歩きの間は `ctx->aux_buf` に bitmap を持ち越す。単間接と二重間接の外側は
-  `ctx->block_buf`、内側は `ctx->data_buf` に置く。aux を使う割当・単独解放・bmap 更新を挟まない。
+- **解放中の scratch**: 歩きの間は `ctx->aux_buf` に bitmap を持ち越す。三重間接の根は閉じた書き込みの作業域の
+  枠 0、単間接と二重間接の外側は `ctx->block_buf`、内側は `ctx->data_buf` に置く。aux を使う割当・単独解放・bmap 更新を挟まない。
 
 - **参照を外してから解放**: inode が指すブロックを先に再利用すると、失敗時に別ファイルと共有される。
   inode のポインタをゼロにして媒体へ書いてから解放し、失敗時は漏れを許して参照を守る (`sys/fs/ext2/ext2_inode.c`, `sys/fs/ext2/ext2_inode.c`)。

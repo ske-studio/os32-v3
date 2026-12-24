@@ -502,7 +502,7 @@ int ext2_bmap_set(Ext2Ctx *ctx, Ext2Inode *inode, u32 file_block, u32 phys_block
  * 残りは返し続ける — 参照はもう無いので、途中で止める理由が無い。
  * D6 の未公開 builder 専用口だけは metadata IO 後の返却を止める。
  *
- * 単間接と二重間接の外側は block_buf、内側は data_buf に置く。
+ * 三重間接の根は閉じた書き込みの作業域の枠 0、単間接と二重間接の外側は block_buf、内側は data_buf に置く。
  * 歩きの間、aux_buf は bitmap を持ち越す ext2_free_run_add / flush が専用する。
  * aux_buf を使う ext2_alloc_block・ext2_free_inode・ext2_bmap_set・ext2_free_block は呼ばない。 */
 /* Deferred D6 builders stop cleanup writes after metadata IO. Other release
