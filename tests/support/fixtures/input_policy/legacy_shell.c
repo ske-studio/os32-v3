@@ -34,6 +34,7 @@ static KernelAPI api = {.kbd_policy_delivery_set = no_delivery, .ime_getkey = ge
 KernelAPI *g_api = &api;
 const char *env_get(const char *name) { (void)name; return "/"; }
 const char *shell_get_path(void) { __builtin_trap(); }
+void shell_usr_notice(void) {}
 void script_source_profile(const char *path) { (void)path; __builtin_trap(); }
 void sh_refuse(const char *what, int limit) { (void)what; (void)limit; __builtin_trap(); }
 int sh_refused_take(void) { __builtin_trap(); }

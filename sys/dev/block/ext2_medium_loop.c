@@ -19,8 +19,9 @@ static int loop_total(int drv, u32 *out)
     return loop_dev_status(drv - OS32_DRV_LOOP(0), out, 0) ? EXT2_OK : EXT2_ERR_IO;
 }
 
-static int loop_extent(int drv, u32 *start, u32 *len)
+static int loop_extent(int drv, u32 *start, u32 *len, int *later)
 {
+    if (later) *later = 0;
     int bps;
     int slot = drv - OS32_DRV_LOOP(0);
     if (!loop_dev_status(slot, len, &bps)) return EXT2_ERR_IO;
@@ -32,7 +33,7 @@ static int loop_extent(int drv, u32 *start, u32 *len)
 static int loop_range(int drv, u32 lba, u32 count)
 {
     u32 start, len;
-    return loop_extent(drv, &start, &len) == EXT2_OK &&
+    return loop_extent(drv, &start, &len, NULL) == EXT2_OK &&
            lba < len && count <= len - lba;
 }
 

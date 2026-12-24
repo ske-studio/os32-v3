@@ -11,15 +11,15 @@ static int fmt_init_groups(const FormatIO *ctx, const Ext2Layout *lay)
         u32 overhead, bmap_blk, imap_blk, itable_blk;
 
         /* レイアウトを再計算 */
-        gl.group_start = 1 + g * EXT2_BLOCKS_PER_GROUP_MAX;
-        gl.blocks_in_group = EXT2_BLOCKS_PER_GROUP_MAX;
+        gl.group_start = ext2_group_start(ctx->layout->first_data, lay->blocks_per_group, g);
+        gl.blocks_in_group = lay->blocks_per_group;
         if (g == lay->num_groups - 1) {
             gl.blocks_in_group = lay->total_blocks - gl.group_start;
         }
 
         if (is_sparse_group(g)) {
             /* スパースグループ: SB + GDT + bmap + imap + itable */
-            bmap_blk   = gl.group_start + 1 + lay->gdt_blocks;
+            bmap_blk   = ext2_gdt_start(gl.group_start) + lay->gdt_blocks;
             imap_blk   = bmap_blk + 1;
             itable_blk = imap_blk + 1;
             overhead = (itable_blk + lay->itable_blocks) - gl.group_start;
@@ -32,43 +32,43 @@ static int fmt_init_groups(const FormatIO *ctx, const Ext2Layout *lay)
         }
 
         /* ブロックビットマップ */
-        ext2_mem_zero(fmt_blk, EXT2_BLOCK_SIZE);
+        ext2_mem_zero(ctx->buf, ctx->layout->block_size);
         /* オーバーヘッドブロックをマーク */
         for (i = 0; i < overhead; i++) {
-            fmt_blk[i / BITS_PER_BYTE] |= (u8)(1 << (i % BITS_PER_BYTE));
+            ctx->buf[i / BITS_PER_BYTE] |= (u8)(1 << (i % BITS_PER_BYTE));
         }
         /* グループ0: ルートディレクトリ用データブロック1つ */
         if (g == 0) {
-            fmt_blk[overhead / BITS_PER_BYTE] |= (u8)(1 << (overhead % BITS_PER_BYTE));
+            ctx->buf[overhead / BITS_PER_BYTE] |= (u8)(1 << (overhead % BITS_PER_BYTE));
         }
         /* グループ内のブロック数以降のビットを全て使用不可にマーク
          * (ext2仕様: ビットマップのパディング部分は1) */
-        for (i = gl.blocks_in_group; i < EXT2_BLOCKS_PER_GROUP_MAX; i++) {
-            fmt_blk[i / BITS_PER_BYTE] |= (u8)(1 << (i % BITS_PER_BYTE));
+        for (i = gl.blocks_in_group; i < lay->blocks_per_group; i++) {
+            ctx->buf[i / BITS_PER_BYTE] |= (u8)(1 << (i % BITS_PER_BYTE));
         }
-        ret = fmt_wr(ctx, bmap_blk, fmt_blk);
+        ret = fmt_wr(ctx, bmap_blk, ctx->buf);
         if (ret != 0) return EXT2_ERR_IO;
 
         /* inodeビットマップ */
-        ext2_mem_zero(fmt_blk, EXT2_BLOCK_SIZE);
+        ext2_mem_zero(ctx->buf, ctx->layout->block_size);
         if (g == 0) {
             /* inode 1-10は予約 (ビット0-9) */
             for (i = 0; i < EXT2_RESERVED_INODES; i++) {
-                fmt_blk[i / BITS_PER_BYTE] |= (u8)(1 << (i % BITS_PER_BYTE));
+                ctx->buf[i / BITS_PER_BYTE] |= (u8)(1 << (i % BITS_PER_BYTE));
             }
         }
         /* inodes_per_group以降のビットを全て使用不可にマーク
          * (ext2仕様: ビットマップのパディング部分は1) */
-        for (i = lay->inodes_per_group; i < EXT2_BLOCKS_PER_GROUP_MAX; i++) {
-            fmt_blk[i / BITS_PER_BYTE] |= (u8)(1 << (i % BITS_PER_BYTE));
+        for (i = lay->inodes_per_group; i < lay->blocks_per_group; i++) {
+            ctx->buf[i / BITS_PER_BYTE] |= (u8)(1 << (i % BITS_PER_BYTE));
         }
-        ret = fmt_wr(ctx, imap_blk, fmt_blk);
+        ret = fmt_wr(ctx, imap_blk, ctx->buf);
         if (ret != 0) return EXT2_ERR_IO;
 
         /* inodeテーブル (ゼロクリア) */
-        ext2_mem_zero(fmt_blk, EXT2_BLOCK_SIZE);
+        ext2_mem_zero(ctx->buf, ctx->layout->block_size);
         for (i = 0; i < lay->itable_blocks; i++) {
-            ret = fmt_wr(ctx, itable_blk + i, fmt_blk);
+            ret = fmt_wr(ctx, itable_blk + i, ctx->buf);
             if (ret != 0) return EXT2_ERR_IO;
         }
         if (lay->num_groups > 32 && (g + 1) * 32 >= next_dot * lay->num_groups) {

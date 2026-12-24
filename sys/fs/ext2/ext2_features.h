@@ -7,7 +7,7 @@
 
 static inline int ext2_bad_block_size(unsigned log_size)
 {
-    return log_size != 0;
+    return log_size != 0 && log_size != 2;
 }
 
 static inline int ext2_bad_features(unsigned rev, unsigned incompat, unsigned ro_compat)

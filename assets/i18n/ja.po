@@ -281,6 +281,34 @@ msgid "mount_failed"
 msgstr "mount: マウントできません (エラー %d)\n"
 
 msgctxt "app:sh"
+msgid "usr_off"
+msgstr "usr 区画 %s は停止中です (mount --usr on)\n"
+
+msgctxt "app:sh"
+msgid "usr_missing"
+msgstr "usr 区画 %1$s が付いていません。/usr /db /home /data /test は使えません。\n  確認: fdisk -l / fsck %2$s / mount --usr on\n"
+
+msgctxt "app:sh"
+msgid "usr_hidden"
+msgstr "注意: %1$s (%2$s 上) は隠れます\n"
+
+msgctxt "app:sh"
+msgid "usr_busy"
+msgstr "mount --usr off の後に再起動し、mount --usr none を実行してください\n"
+
+msgctxt "app:sh"
+msgid "usr_reboot"
+msgstr "再起動後に有効になります\n"
+
+msgctxt "app:sh"
+msgid "usr_config"
+msgstr "mount: USRDEV と /etc/system.cfg を確認してください\n"
+
+msgctxt "app:sh"
+msgid "usr_restore"
+msgstr "mount: 設定を復元できませんでした (USRDEV=%1$s USRSKIP=%2$s) - mount --usr\n"
+
+msgctxt "app:sh"
 msgid "umount_missing"
 msgstr "umount: %s はマウントされていません\n"
 
@@ -3562,7 +3590,7 @@ msgstr "中止: %1$s\n(コード %2$d)\n何も書き込んでいません。\n"
 
 msgctxt "app:inst"
 msgid "inst_foreign_hint"
-msgstr "  hd0 には他のシステムの区画または起動コードがあります。\n  OS32 は共存できません。このディスクに導入するには区画表全体の消去が\n  必要です (下の確認に続いて消去するかを尋ねます)。\n"
+msgstr "  hd0 には他のシステムの区画または起動コードがあります。\n  この区画表のままでは、ほかの区画を残して導入できません。このディスクに\n  導入するには区画表全体の消去が必要です (下の確認に続いて尋ねます)。\n  ほかの区画を残すなら、ここで中止してください。\n"
 
 msgctxt "app:inst"
 msgid "inst_repair"
@@ -3711,6 +3739,22 @@ msgstr "  最初に hd0 の区画表全体 (LBA 0 と 1) を消去します。\n
 msgctxt "app:inst"
 msgid "inst_drive"
 msgstr "対象: hd0 (IDE ドライブ 0 = BIOS DA 80h)、%s\n"
+
+msgctxt "app:inst"
+msgid "inst_keep_writes"
+msgstr "  書き込み先: OS32 区画内の ext2、ローダー (LBA 2..17)、IPL (LBA 0)\n"
+
+msgctxt "app:inst"
+msgid "inst_run_hdprep"
+msgstr "  このディスクには OS32 の区画がまだありません。先に hdprep を実行してください。\n"
+
+msgctxt "app:inst"
+msgid "inst_kept"
+msgstr "  残す区画の数: %u\n"
+
+msgctxt "app:inst"
+msgid "inst_boot_menu"
+msgstr "  HDD の先頭の起動部分を書き替えるため、ほかの OS の起動メニューは消えます。\n"
 
 msgctxt "app:inst"
 msgid "inst_writes"
@@ -4008,7 +4052,7 @@ msgstr "fsck: %s: ext3 ジャーナルには未対応です。変更はありま
 #. max-cols: 80
 msgctxt "app:fsck"
 msgid "features"
-msgstr "fsck: %s: 未対応です。変更はありません\n"
+msgstr "fsck: %s: 未対応です (ext2、1・4 KiB)。変更はありません\n"
 
 #. max-cols: 80
 msgctxt "app:fsck"
@@ -4060,7 +4104,15 @@ msgstr "(空き)"
 
 msgctxt "app:fdisk"
 msgid "beyond"
-msgstr "(空き、BIOS 範囲外)"
+msgstr "(空き、追加の OS32 用)"
+
+msgctxt "app:fdisk"
+msgid "hidden_free"
+msgstr "BIOS 範囲外の空きは、範囲内から始まる区画でだけ使えます。"
+
+msgctxt "app:fdisk"
+msgid "range_limit"
+msgstr "fdisk: 起動用と FAT は後ろの OS32 用の空きに入れません。"
 
 msgctxt "app:fdisk"
 msgid "new"

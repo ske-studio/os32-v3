@@ -226,6 +226,22 @@ int probe(void)
     trace_hd = 1;
 #endif
     if (ext2_init() || ext2_format(0, 4000) || vfs_mount("/hd0", "hd0", "ext2")) return 1;
+#ifdef BLOCK4_PROBE
+    extern const u8 loop4[1048576];
+    if (vfs_write(path, loop4, sizeof(loop4)) < 0 || loop_dev_attach(path, 0)) return 49;
+    extern unsigned pages_used;
+    u32 used = kmalloc_used();
+    for (int i = 0; i < 2; i++) {
+        /* The kernel heap holds only the context; the blocks are in pages. */
+        if (vfs_mount(prefix, name, "ext2") || kmalloc_used() - used > 8 * 1024 || !pages_used) return 50;
+        if (!i && vfs_write(file, value, sizeof(value)) < 0) return 51;
+        if (vfs_read(file, result, sizeof(result)) != sizeof(value) ||
+            memcmp(value, result, sizeof(value)) || vfs_umount_checked(prefix) ||
+            kmalloc_used() != used || pages_used) return 52;
+    }
+    loop_dev_detach(0);
+    return 0;
+#endif
 #ifdef FLAT_PROBE
     extern const u8 disc[DISC_SIZE];
     static u8 image[1474560];

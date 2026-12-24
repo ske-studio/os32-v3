@@ -14,9 +14,9 @@
 #define CFG_TOO_LONG 1023
 
 /* Return zero for a loaded document, one only for a missing file. */
-static int cfg_read(char *buf, unsigned *size)
+static int cfg_read(const char *path, char *buf, unsigned *size)
 {
-    int fd = vfs_open(SYS_SYSTEM_CFG, O_RDONLY);
+    int fd = vfs_open(path, O_RDONLY);
     if (fd < 0) return fd == VFS_ERR_NOTFOUND ? 1 : -1;
     unsigned n = 0;
     int r = 0;
@@ -38,13 +38,18 @@ static void cfg_free(u32 phys)
 
 int bootcfg_get(const char *key, char *out, unsigned cap)
 {
+    return bootcfg_get_path(SYS_SYSTEM_CFG, key, out, cap);
+}
+
+int bootcfg_get_path(const char *path, const char *key, char *out, unsigned cap)
+{
     unsigned n;
     if (cap) out[0] = 0;
     if (kstrlen(key) >= SYS_CFG_ARG_BYTES) return -1;
     u32 phys = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, SYS_CFG_PAGES);
     if (!phys) return -1;
     char *buf = P2V(phys);
-    int rc = cfg_read(buf, &n);
+    int rc = cfg_read(path, buf, &n);
     rc = rc == 0 ? bootjson_get(buf, n, key, out, cap) : (rc == 1 ? 0 : -1);
     cfg_free(phys);
     return rc;
@@ -60,7 +65,7 @@ int bootcfg_update(const char *key, const char *val, int only_existing)
     if (!phys) return -1;
     unsigned n;
     char *src = P2V(phys);
-    int rc = cfg_read(src, &n);
+    int rc = cfg_read(SYS_SYSTEM_CFG, src, &n);
     if (rc == 1) {
         if (only_existing) {
             rc = 0;

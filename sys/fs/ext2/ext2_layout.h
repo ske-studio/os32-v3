@@ -47,9 +47,10 @@
 #define EXT2L_ERR_GROUPS      (-2)   /* グループ上限を超える */
 
 typedef struct {
+    u32 block_size, first_data, blocks_per_group;
     u32 total_blocks;       /* ファイルシステムのブロック数 (≤ 長さ / 2) */
     u32 num_groups;
-    u32 inodes_per_group;   /* 8 の倍数 */
+    u32 inodes_per_group;   /* 1 ブロックに入る inode 数の倍数 */
     u32 inodes_count;       /* inodes_per_group × num_groups */
     u32 itable_blocks;      /* 1 グループの inode 表のブロック数 */
     u32 gdt_blocks;         /* グループ記述子表のブロック数 */
@@ -65,6 +66,7 @@ u32 ext2_layout_group_overhead(const Ext2Layout *l, u32 g);
 
 /* sectors (512 B) の範囲に収まる配置を求める。max_groups は上限
  * (通常 EXT2_MAX_GROUPS)。戻り値 EXT2L_OK / EXT2L_ERR_*。 */
+int ext2_layout_format(u32 sectors, u32 max_groups, int later, Ext2Layout *out);
 int ext2_layout_plan(u32 sectors, u32 max_groups, Ext2Layout *out);
 
 #endif /* EXT2_LAYOUT_H */

@@ -42,13 +42,14 @@ static void check_layout(void)
         FAIL_IF(ext2_bmap(&ctx, &inode, i, &phys) || !phys, "layout block");
         if (phys >= boundary) break;
     }
-    FAIL_IF(i <= EXT2_NDIR_BLOCKS + EXT2_ADDR_PER_BLOCK ||
+    const u32 addresses = EXT2_BLOCK_SIZE / EXT2_BLOCK_PTR_SIZE;
+    FAIL_IF(i <= EXT2_NDIR_BLOCKS + addresses ||
             i == sizeof(payload) / EXT2_BLOCK_SIZE ||
-            (i + (i - EXT2_NDIR_BLOCKS) / EXT2_ADDR_PER_BLOCK) % 256 == 0,
+            (i + (i - EXT2_NDIR_BLOCKS) / addresses) % 256 == 0,
             "partial group crossing");
     FAIL_IF(inode.block[EXT2_IND_BLOCK] >= boundary, "single table group");
     const u8 *outer = disk[BASE + 2 * inode.block[EXT2_DIND_BLOCK]];
-    u32 complete = (i - EXT2_NDIR_BLOCKS) / EXT2_ADDR_PER_BLOCK - 1;
+    u32 complete = (i - EXT2_NDIR_BLOCKS) / addresses - 1;
     for (u32 j = 0; j < complete; j++)
         FAIL_IF(le32_rd(outer + j * EXT2_BLOCK_PTR_SIZE) >= boundary, "inner table group");
     ext2_unmount(&ctx);

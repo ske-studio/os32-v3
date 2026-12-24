@@ -39,8 +39,8 @@ static int layout_fill(u32 total_blocks, u32 max_groups, Ext2Layout *l)
     if (total_blocks < EXT2L_MIN_BLOCKS) return EXT2L_ERR_SMALL;
 
     l->total_blocks = total_blocks;
-    l->num_groups = (total_blocks - EXT2L_FIRST_DATA_BLOCK
-                     + EXT2L_BLOCKS_PER_GROUP - 1UL) / EXT2L_BLOCKS_PER_GROUP;
+    l->num_groups = (total_blocks - l->first_data
+                     + l->blocks_per_group - 1UL) / l->blocks_per_group;
     if (l->num_groups == 0) l->num_groups = 1;
     if (l->num_groups > max_groups) return EXT2L_ERR_GROUPS;
 
@@ -50,16 +50,17 @@ static int layout_fill(u32 total_blocks, u32 max_groups, Ext2Layout *l)
         if (inodes < EXT2L_INODE_FLOOR) inodes = EXT2L_INODE_FLOOR;
     }
     l->inodes_per_group = (inodes + l->num_groups - 1UL) / l->num_groups;
-    l->inodes_per_group = (l->inodes_per_group + BITS_PER_BYTE - 1UL) & ~(BITS_PER_BYTE - 1UL);
+    u32 unit = l->block_size / EXT2L_INODE_SIZE;
+    l->inodes_per_group = (l->inodes_per_group + unit - 1) & ~(unit - 1);
     l->inodes_count = l->inodes_per_group * l->num_groups;
     l->itable_blocks = (l->inodes_per_group * EXT2L_INODE_SIZE
-                        + EXT2L_BLOCK_SIZE - 1UL) / EXT2L_BLOCK_SIZE;
-    l->gdt_blocks = (l->num_groups * EXT2L_GD_SIZE + EXT2L_BLOCK_SIZE - 1UL)
-                    / EXT2L_BLOCK_SIZE;
+                        + l->block_size - 1UL) / l->block_size;
+    l->gdt_blocks = (l->num_groups * EXT2L_GD_SIZE + l->block_size - 1UL)
+                    / l->block_size;
 
     last = l->num_groups - 1UL;
     l->last_group_blocks = total_blocks
-                           - (EXT2L_FIRST_DATA_BLOCK + last * EXT2L_BLOCKS_PER_GROUP);
+                           - (l->first_data + last * l->blocks_per_group);
     l->last_group_need = ext2_layout_group_overhead(l, last);
     if (last == 0) l->last_group_need += EXT2L_ROOT_DATA_BLOCKS;
     return EXT2L_OK;
@@ -67,12 +68,20 @@ static int layout_fill(u32 total_blocks, u32 max_groups, Ext2Layout *l)
 
 int ext2_layout_plan(u32 sectors, u32 max_groups, Ext2Layout *out)
 {
+    return ext2_layout_format(sectors, max_groups, 0, out);
+}
+
+int ext2_layout_format(u32 sectors, u32 max_groups, int later, Ext2Layout *out)
+{
     Ext2Layout l;
     u32 tb;
     int rc, iter;
 
     if (!out) return EXT2L_ERR_SMALL;
-    tb = sectors / (unsigned long)EXT2_SECTORS_PER_BLOCK;                           /* 512 B → 1 KB */
+    l.block_size = later && sectors > 512u * 2048 ? 4096 : 1024;
+    l.first_data = l.block_size == 1024;
+    l.blocks_per_group = l.block_size * BITS_PER_BYTE;
+    tb = sectors / (l.block_size / EXT2_SECTOR_SIZE);
 
     for (iter = 0; iter < EXT2L_MAX_ITER; iter++) {
         rc = layout_fill(tb, max_groups, &l);
@@ -84,8 +93,8 @@ int ext2_layout_plan(u32 sectors, u32 max_groups, Ext2Layout *out)
         /* 最終グループに全メタデータが入らない → そのグループを落とす。
          * グループ数・inode 数が変わるので、次の周で全部を計算し直す。 */
         if (l.num_groups <= 1) return EXT2L_ERR_SMALL;
-        tb = EXT2L_FIRST_DATA_BLOCK
-             + (l.num_groups - 1UL) * EXT2L_BLOCKS_PER_GROUP;
+        tb = l.first_data
+             + (l.num_groups - 1UL) * l.blocks_per_group;
     }
     return EXT2L_ERR_SMALL;
 }

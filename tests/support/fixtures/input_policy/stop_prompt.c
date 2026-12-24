@@ -29,6 +29,7 @@ static int no_serial(u32 *mode, u32 *baud, u32 *fifo) { return OS32_ERR_NOSYS; }
 static int no_setting(const char *key, char *out, u32 cap) { return 0; }
 static const char *cwd(void) { return "/"; }
 const char *env_get(const char *name) { return "/"; }
+void shell_usr_notice(void) {}
 void script_source_profile(const char *path) { __builtin_trap(); }
 
 int stop_prompt(void)

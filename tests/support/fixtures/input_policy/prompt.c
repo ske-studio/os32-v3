@@ -188,6 +188,7 @@ static int serial(u32 *a, u32 *b, u32 *c) { return OS32_ERR_NOSYS; }
 static int no_setting(const char *key, char *out, u32 cap) { return 0; }
 const char *env_get(const char *name) { return "/"; }
 const char *shell_get_path(void) { __builtin_trap(); }
+void shell_usr_notice(void) {}
 void script_source_profile(const char *path) { sh_exit_flag = 1; }
 void sh_refuse(const char *what, int limit) { __builtin_trap(); }
 int sh_refused_take(void) { __builtin_trap(); }

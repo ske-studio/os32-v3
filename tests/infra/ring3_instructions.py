@@ -106,6 +106,9 @@ def verify(config):
         proc = subprocess.run([dump, "-dw", elf], text=True, capture_output=True)
         if proc.returncode:
             raise OSError(proc.stderr)
+        # Strings follow the last function inside .text.
+        symbols = subprocess.check_output([dump.with_name("i386-elf-nm"), elf], text=True)
+        end = int(re.search(r"^(\w+) \w __instructions_end$", symbols, re.M)[1], 16)
         symbol = ""
         fault_address = None
         count = faults = 0
@@ -117,6 +120,8 @@ def verify(config):
                     fault_address = line.split()[0].lstrip("0")
             fields = line.strip().split("\t")
             if len(fields) < 3 or not fields[0].endswith(":"):
+                continue
+            if int(fields[0][:-1], 16) >= end:
                 continue
             count += 1
             asm = fields[2].strip()

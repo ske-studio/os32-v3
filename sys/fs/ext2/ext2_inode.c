@@ -5,11 +5,22 @@
 #include "ext2_inode_write_bitmap.inc"
 #include "ext2_inode_write_bmap.inc"
 
-void ext2_read_cache_reset(void)
+static void reset_cache(struct Ext2ReadCache *cache)
 {
     ext2_inode_cache_reset();
-    ext2_indirect_cache_reset();
-    ext2_data_cache_reset();
+    if (!cache) return;
+    cache->data.valid = 0;
+    for (int i = 0; i < 3; i++) cache->indirect[i].valid = 0;
+}
+
+void ext2_reset_mount_cache(Ext2Ctx *ctx)
+{
+    reset_cache(ctx->cache);
+}
+
+void ext2_read_cache_reset(void)
+{
+    reset_cache(&ext2_shared_cache.cache);
 }
 
 /*  iノード読み書き — g_blk使用                                             */
@@ -28,12 +39,12 @@ static int ext2_read_inode_block(Ext2Ctx *ctx, u32 ino, u32 *block_num, u8 **dat
     if (group >= ctx->num_groups) return EXT2_ERR_NOTFOUND;
     Ext2GroupDesc *gd = ext2_gd(ctx, group);
     if (!gd) return EXT2_ERR_IO;
-    *block_num = gd->inode_table + (index * ctx->sb_info.inode_size) / EXT2_BLOCK_SIZE;
-    offset_in_block = (index * ctx->sb_info.inode_size) % EXT2_BLOCK_SIZE;
+    *block_num = gd->inode_table + ((index * ctx->sb_info.inode_size) >> ctx->block_shift);
+    offset_in_block = (index * ctx->sb_info.inode_size) & (ctx->sb_info.block_size - 1);
 
-    if (ext2_read_block(ctx, *block_num, ctx->block_buf) != 0) return EXT2_ERR_IO;
+    if (ext2_read_block(ctx, *block_num, ext2_block_buf(ctx)) != 0) return EXT2_ERR_IO;
 
-    *data = &ctx->block_buf[offset_in_block];
+    *data = &ext2_block_buf(ctx)[offset_in_block];
     return EXT2_OK;
 }
 
@@ -65,7 +76,7 @@ int ext2_write_inode(Ext2Ctx *ctx, u32 ino, const Ext2Inode *inode)
     if (ext2_isize(inode) > 0x7fffffff && ext2_mark_large_file(ctx)) return EXT2_ERR_IO;
     ext2_inode_encode(dst, inode);
 
-    return ext2_write_block(ctx, block_num, ctx->block_buf);
+    return ext2_write_block(ctx, block_num, ext2_block_buf(ctx));
 }
 
 /* ======================================================================== */
@@ -101,7 +112,7 @@ int ext2_alloc_block(Ext2Ctx *ctx)
             continue;
         }
 
-        ret = ext2_read_block(ctx, gd->block_bitmap, ctx->aux_buf);
+        ret = ext2_read_block(ctx, gd->block_bitmap, ext2_aux_buf(ctx));
         if (ret != 0) return EXT2_ERR_IO;   /* 次のグループへ進まない */
 
         /* 最終グループはブロック数が端数になる場合がある */
@@ -114,16 +125,16 @@ int ext2_alloc_block(Ext2Ctx *ctx)
         }
 
         for (byte_idx = 0; (u32)byte_idx < BITMAP_BYTES(max_bits); byte_idx++) {
-            if (ctx->aux_buf[byte_idx] == 0xFF) continue;
+            if (ext2_aux_buf(ctx)[byte_idx] == 0xFF) continue;
             for (bit_idx = 0; bit_idx < BITS_PER_BYTE; bit_idx++) {
                 if ((u32)(byte_idx * BITS_PER_BYTE + bit_idx) >= max_bits) break;
-                if (!(ctx->aux_buf[byte_idx] & (1 << bit_idx))) {
+                if (!(ext2_aux_buf(ctx)[byte_idx] & (1 << bit_idx))) {
                     block_num = ctx->sb_info.first_data_block
                                 + g * ctx->sb_info.blocks_per_group
                                 + (u32)(byte_idx * BITS_PER_BYTE + bit_idx);
                     if (block_num >= ctx->sb_info.total_blocks) return EXT2_ERR_NOSPC;
-                    ctx->aux_buf[byte_idx] |= (u8)(1 << bit_idx);
-                    ret = ext2_write_block(ctx, gd->block_bitmap, ctx->aux_buf);
+                    ext2_aux_buf(ctx)[byte_idx] |= (u8)(1 << bit_idx);
+                    ret = ext2_write_block(ctx, gd->block_bitmap, ext2_aux_buf(ctx));
                     if (ret != 0) return EXT2_ERR_IO;
                     gd->free_blocks--;
                     ctx->sb_info.free_blocks_count--;
@@ -153,7 +164,7 @@ static int ext2_free_run_flush(Ext2Ctx *ctx, Ext2FreeRun *run, int stop)
     if (stop && ctx->fs_error) return EXT2_ERR_IO;
     Ext2GroupDesc *gd = ext2_gd(ctx, g);
     if (!gd) return EXT2_ERR_IO;
-    if (ext2_write_block(ctx, gd->block_bitmap, ctx->aux_buf) != 0)
+    if (ext2_write_block(ctx, gd->block_bitmap, ext2_aux_buf(ctx)) != 0)
         return EXT2_ERR_IO;
     gd->free_blocks = (u16)(gd->free_blocks + n);
     ctx->sb_info.free_blocks_count += n;
@@ -187,15 +198,15 @@ static int ext2_free_run_add(Ext2Ctx *ctx, Ext2FreeRun *run, u32 block_num, int 
         run->loaded = 0;
         Ext2GroupDesc *gd = ext2_gd(ctx, group);
         if (!gd) return EXT2_ERR_IO;
-        if (ext2_read_block(ctx, gd->block_bitmap, ctx->aux_buf) != 0)
+        if (ext2_read_block(ctx, gd->block_bitmap, ext2_aux_buf(ctx)) != 0)
             return EXT2_ERR_IO;
         run->group = group;
         run->loaded = 1;
     }
     /* 二重解放は数えず、前のグループの書き込み失敗は伝える。 */
-    if (!(ctx->aux_buf[byte_idx] & (1 << bit_idx))) return ret;
-    ctx->aux_buf[byte_idx] &= (u8)~(1 << bit_idx);
-    if (++run->pending == EXT2_ADDR_PER_BLOCK && ext2_free_run_flush(ctx, run, stop) != 0)
+    if (!(ext2_aux_buf(ctx)[byte_idx] & (1 << bit_idx))) return ret;
+    ext2_aux_buf(ctx)[byte_idx] &= (u8)~(1 << bit_idx);
+    if (++run->pending == ext2_addresses(ctx) && ext2_free_run_flush(ctx, run, stop) != 0)
         ret = EXT2_ERR_IO;
     return ret;
 }
@@ -225,21 +236,21 @@ int ext2_alloc_inode(Ext2Ctx *ctx)
             continue;
         }
 
-        ret = ext2_read_block(ctx, gd->inode_bitmap, ctx->aux_buf);
+        ret = ext2_read_block(ctx, gd->inode_bitmap, ext2_aux_buf(ctx));
         if (ret != 0) return EXT2_ERR_IO;   /* 次のグループへ進まない */
 
         max_bits = ctx->sb_info.inodes_per_group;
 
         for (byte_idx = 0; (u32)byte_idx < BITMAP_BYTES(max_bits); byte_idx++) {
-            if (ctx->aux_buf[byte_idx] == 0xFF) continue;
+            if (ext2_aux_buf(ctx)[byte_idx] == 0xFF) continue;
             for (bit_idx = 0; bit_idx < BITS_PER_BYTE; bit_idx++) {
                 if ((u32)(byte_idx * BITS_PER_BYTE + bit_idx) >= max_bits) break;
-                if (!(ctx->aux_buf[byte_idx] & (1 << bit_idx))) {
+                if (!(ext2_aux_buf(ctx)[byte_idx] & (1 << bit_idx))) {
                     ino = g * ctx->sb_info.inodes_per_group
                           + (u32)(byte_idx * BITS_PER_BYTE + bit_idx) + 1;
                     if (ino > ctx->sb_info.total_inodes) return EXT2_ERR_NOSPC;
-                    ctx->aux_buf[byte_idx] |= (u8)(1 << bit_idx);
-                    ret = ext2_write_block(ctx, gd->inode_bitmap, ctx->aux_buf);
+                    ext2_aux_buf(ctx)[byte_idx] |= (u8)(1 << bit_idx);
+                    ret = ext2_write_block(ctx, gd->inode_bitmap, ext2_aux_buf(ctx));
                     if (ret != 0) return EXT2_ERR_IO;
                     gd->free_inodes--;
                     ctx->sb_info.free_inodes_count--;
@@ -272,11 +283,11 @@ int ext2_free_inode(Ext2Ctx *ctx, u32 ino)
 
     Ext2GroupDesc *gd = ext2_gd(ctx, group);
     if (!gd) return EXT2_ERR_IO;
-    ret = ext2_read_block(ctx, gd->inode_bitmap, ctx->aux_buf);
+    ret = ext2_read_block(ctx, gd->inode_bitmap, ext2_aux_buf(ctx));
     if (ret != 0) return EXT2_ERR_IO;
-    if (!(ctx->aux_buf[byte_idx] & (1 << bit_idx))) return EXT2_OK;
-    ctx->aux_buf[byte_idx] &= (u8)~(1 << bit_idx);
-    ret = ext2_write_block(ctx, gd->inode_bitmap, ctx->aux_buf);
+    if (!(ext2_aux_buf(ctx)[byte_idx] & (1 << bit_idx))) return EXT2_OK;
+    ext2_aux_buf(ctx)[byte_idx] &= (u8)~(1 << bit_idx);
+    ret = ext2_write_block(ctx, gd->inode_bitmap, ext2_aux_buf(ctx));
     if (ret != 0) return EXT2_ERR_IO;
     gd->free_inodes++;
     ctx->sb_info.free_inodes_count++;
@@ -305,16 +316,16 @@ int ext2_bmap(Ext2Ctx *ctx, const Ext2Inode *inode, u32 file_block,
     }
 
     file_block -= EXT2_NDIR_BLOCKS;
-    if (file_block < EXT2_ADDR_PER_BLOCK) {
+    if (file_block < ext2_addresses(ctx)) {
         if (inode->block[EXT2_IND_BLOCK] == 0) return EXT2_OK;
         return ext2_indirect_cache_read(ctx, inode->block[EXT2_IND_BLOCK],
                                          file_block, 0, out_phys);
     }
 
-    file_block -= EXT2_ADDR_PER_BLOCK;
-    if (file_block < EXT2_ADDR_PER_BLOCK * EXT2_ADDR_PER_BLOCK) {
-        u32 ind1_idx = file_block / EXT2_ADDR_PER_BLOCK;
-        u32 ind2_idx = file_block % EXT2_ADDR_PER_BLOCK;
+    file_block -= ext2_addresses(ctx);
+    if (file_block < (1u << (2 * ctx->addr_shift))) {
+        u32 ind1_idx = file_block >> ctx->addr_shift;
+        u32 ind2_idx = file_block & (ext2_addresses(ctx) - 1);
         u32 ind1_block;
 
         if (inode->block[EXT2_DIND_BLOCK] == 0) return EXT2_OK;
@@ -324,11 +335,11 @@ int ext2_bmap(Ext2Ctx *ctx, const Ext2Inode *inode, u32 file_block,
         if (ind1_block == 0) return EXT2_OK;
         return ext2_indirect_cache_read(ctx, ind1_block, ind2_idx, 0, out_phys);
     }
-    file_block -= EXT2_DOUBLE_SPAN;
-    if (file_block >= EXT2_DOUBLE_SPAN * EXT2_ADDR_PER_BLOCK) return EXT2_ERR_FBIG;
+    file_block -= (1u << (2 * ctx->addr_shift));
+    if (file_block >= (1u << (3 * ctx->addr_shift))) return EXT2_ERR_FBIG;
     u32 block = inode->block[EXT2_TIND_BLOCK];
     for (int level = 2; level >= 0 && block; level--) {
-        u32 index = (file_block >> (level * 8)) & (EXT2_ADDR_PER_BLOCK - 1);
+        u32 index = (file_block >> (level * ctx->addr_shift)) & (ext2_addresses(ctx) - 1);
         ret = ext2_indirect_cache_read(ctx, block, index, level, &block);
         if (ret != 0) return ret;
     }
@@ -363,86 +374,86 @@ int ext2_bmap_set(Ext2Ctx *ctx, Ext2Inode *inode, u32 file_block, u32 phys_block
     }
 
     file_block -= EXT2_NDIR_BLOCKS;
-    if (file_block < EXT2_ADDR_PER_BLOCK) {
+    if (file_block < ext2_addresses(ctx)) {
         if (inode->block[EXT2_IND_BLOCK] == 0) {
             int ind_blk = ext2_alloc_block(ctx);
             if (ind_blk < 0) return ind_blk;   /* NOSPC / IO をそのまま (往復 6) */
             /* alloc_block は g_aux を使うので、表はその後で組む */
-            ext2_mem_zero(ctx->aux_buf, EXT2_BLOCK_SIZE);
-            le32_wr(&ctx->aux_buf[file_block * EXT2_BLOCK_PTR_SIZE], phys_block);
-            ret = ext2_write_block(ctx, (u32)ind_blk, ctx->aux_buf);
+            ext2_mem_zero(ext2_aux_buf(ctx), ctx->sb_info.block_size);
+            le32_wr(&ext2_aux_buf(ctx)[file_block * EXT2_BLOCK_PTR_SIZE], phys_block);
+            ret = ext2_write_block(ctx, (u32)ind_blk, ext2_aux_buf(ctx));
             if (ret != 0) {
                 /* まだ誰も指していない。返せなければ漏れるだけ */
                 if (ext2_free_block(ctx, (u32)ind_blk) != 0) { /* 漏れ */ }
                 return EXT2_ERR_IO;
             }
             inode->block[EXT2_IND_BLOCK] = (u32)ind_blk;
-            inode->blocks += EXT2_SECTORS_PER_BLOCK;
+            inode->blocks += ext2_sectors(ctx);
             return EXT2_OK;
         }
-        ret = ext2_read_block(ctx, inode->block[EXT2_IND_BLOCK], ctx->aux_buf);
+        ret = ext2_read_block(ctx, inode->block[EXT2_IND_BLOCK], ext2_aux_buf(ctx));
         if (ret != 0) return EXT2_ERR_IO;
-        le32_wr(&ctx->aux_buf[file_block * EXT2_BLOCK_PTR_SIZE], phys_block);
-        return ext2_write_block(ctx, inode->block[EXT2_IND_BLOCK], ctx->aux_buf) == 0
+        le32_wr(&ext2_aux_buf(ctx)[file_block * EXT2_BLOCK_PTR_SIZE], phys_block);
+        return ext2_write_block(ctx, inode->block[EXT2_IND_BLOCK], ext2_aux_buf(ctx)) == 0
                ? EXT2_OK : EXT2_ERR_IO;
     }
 
-    file_block -= EXT2_ADDR_PER_BLOCK;
-    if (file_block < EXT2_ADDR_PER_BLOCK * EXT2_ADDR_PER_BLOCK) {
-        u32 ind1_idx = file_block / EXT2_ADDR_PER_BLOCK;
-        u32 ind2_idx = file_block % EXT2_ADDR_PER_BLOCK;
+    file_block -= ext2_addresses(ctx);
+    if (file_block < (1u << (2 * ctx->addr_shift))) {
+        u32 ind1_idx = file_block >> ctx->addr_shift;
+        u32 ind2_idx = file_block & (ext2_addresses(ctx) - 1);
         u32 ind1_block;
 
         if (inode->block[EXT2_DIND_BLOCK] == 0) {
             int dind_blk = ext2_alloc_block(ctx);
             if (dind_blk < 0) return dind_blk; /* NOSPC / IO をそのまま (往復 6) */
-            ext2_mem_zero(ctx->aux_buf, EXT2_BLOCK_SIZE);
-            ret = ext2_write_block(ctx, (u32)dind_blk, ctx->aux_buf);
+            ext2_mem_zero(ext2_aux_buf(ctx), ctx->sb_info.block_size);
+            ret = ext2_write_block(ctx, (u32)dind_blk, ext2_aux_buf(ctx));
             if (ret != 0) {
                 if (ext2_free_block(ctx, (u32)dind_blk) != 0) { /* 漏れ */ }
                 return EXT2_ERR_IO;
             }
             /* 空の表 (全 0) なので、この先で失敗しても指したままでよい */
             inode->block[EXT2_DIND_BLOCK] = (u32)dind_blk;
-            inode->blocks += EXT2_SECTORS_PER_BLOCK;
+            inode->blocks += ext2_sectors(ctx);
         }
 
-        ret = ext2_read_block(ctx, inode->block[EXT2_DIND_BLOCK], ctx->aux_buf);
+        ret = ext2_read_block(ctx, inode->block[EXT2_DIND_BLOCK], ext2_aux_buf(ctx));
         if (ret != 0) return EXT2_ERR_IO;
 
-        ind1_block = le32_rd(&ctx->aux_buf[ind1_idx * EXT2_BLOCK_PTR_SIZE]);
+        ind1_block = le32_rd(&ext2_aux_buf(ctx)[ind1_idx * EXT2_BLOCK_PTR_SIZE]);
         if (ind1_block == 0) {
             int ind_blk = ext2_alloc_block(ctx);      /* g_aux を上書きする */
             if (ind_blk < 0) return ind_blk;   /* NOSPC / IO をそのまま (往復 6) */
 
             /* 1) 中身を書く (まだ誰も指していない) */
-            ext2_mem_zero(ctx->block_buf, EXT2_BLOCK_SIZE);
-            le32_wr(&ctx->block_buf[ind2_idx * EXT2_BLOCK_PTR_SIZE], phys_block);
-            ret = ext2_write_block(ctx, (u32)ind_blk, ctx->block_buf);
+            ext2_mem_zero(ext2_block_buf(ctx), ctx->sb_info.block_size);
+            le32_wr(&ext2_block_buf(ctx)[ind2_idx * EXT2_BLOCK_PTR_SIZE], phys_block);
+            ret = ext2_write_block(ctx, (u32)ind_blk, ext2_block_buf(ctx));
             if (ret != 0) {
                 if (ext2_free_block(ctx, (u32)ind_blk) != 0) { /* 漏れ */ }
                 return EXT2_ERR_IO;
             }
 
             /* 2) 二重間接表から指させる。alloc_block が g_aux を潰したので読み直す */
-            ret = ext2_read_block(ctx, inode->block[EXT2_DIND_BLOCK], ctx->aux_buf);
+            ret = ext2_read_block(ctx, inode->block[EXT2_DIND_BLOCK], ext2_aux_buf(ctx));
             if (ret != 0) {
                 if (ext2_free_block(ctx, (u32)ind_blk) != 0) { /* 漏れ */ }
                 return EXT2_ERR_IO;
             }
-            le32_wr(&ctx->aux_buf[ind1_idx * EXT2_BLOCK_PTR_SIZE], (u32)ind_blk);
-            ret = ext2_write_block(ctx, inode->block[EXT2_DIND_BLOCK], ctx->aux_buf);
+            le32_wr(&ext2_aux_buf(ctx)[ind1_idx * EXT2_BLOCK_PTR_SIZE], (u32)ind_blk);
+            ret = ext2_write_block(ctx, inode->block[EXT2_DIND_BLOCK], ext2_aux_buf(ctx));
             /* 失敗したら指されたかもしれない。**返さない** (漏れで止める) */
             if (ret != 0) return EXT2_ERR_IO;
 
-            inode->blocks += EXT2_SECTORS_PER_BLOCK;
+            inode->blocks += ext2_sectors(ctx);
             return EXT2_OK;
         }
 
-        ret = ext2_read_block(ctx, ind1_block, ctx->block_buf);
+        ret = ext2_read_block(ctx, ind1_block, ext2_block_buf(ctx));
         if (ret != 0) return EXT2_ERR_IO;
-        le32_wr(&ctx->block_buf[ind2_idx * EXT2_BLOCK_PTR_SIZE], phys_block);
-        return ext2_write_block(ctx, ind1_block, ctx->block_buf) == 0 ? EXT2_OK : EXT2_ERR_IO;
+        le32_wr(&ext2_block_buf(ctx)[ind2_idx * EXT2_BLOCK_PTR_SIZE], phys_block);
+        return ext2_write_block(ctx, ind1_block, ext2_block_buf(ctx)) == 0 ? EXT2_OK : EXT2_ERR_IO;
     }
     return EXT2_ERR_NOSPC;
 }
@@ -518,18 +529,18 @@ static int ext2_release_double(Ext2Ctx *ctx, Ext2FreeRun *run, u32 middle, int s
     int leaked = 0;
     u32 j, k;
     if (middle != 0) {
-        if (ext2_read_block(ctx, middle, ctx->block_buf) != 0) {
+        if (ext2_read_block(ctx, middle, ext2_block_buf(ctx)) != 0) {
             leaked = 1;
         } else {
-            for (j = 0; j < EXT2_ADDR_PER_BLOCK; j++) {
-                u32 ind1 = le32_rd(&ctx->block_buf[j * EXT2_BLOCK_PTR_SIZE]);
+            for (j = 0; j < ext2_addresses(ctx); j++) {
+                u32 ind1 = le32_rd(&ext2_block_buf(ctx)[j * EXT2_BLOCK_PTR_SIZE]);
                 if (ind1 == 0) continue;
-                if (ext2_read_block(ctx, ind1, ctx->data_buf) != 0) {
+                if (ext2_read_block(ctx, ind1, ext2_data_buf(ctx)) != 0) {
                     leaked = 1;                 /* 表ごと漏らす */
                     continue;
                 }
-                for (k = 0; k < EXT2_ADDR_PER_BLOCK; k++) {
-                    u32 blk = le32_rd(&ctx->data_buf[k * EXT2_BLOCK_PTR_SIZE]);
+                for (k = 0; k < ext2_addresses(ctx); k++) {
+                    u32 blk = le32_rd(&ext2_data_buf(ctx)[k * EXT2_BLOCK_PTR_SIZE]);
                     if (blk != 0 && ext2_release_free(ctx, run, blk, stop_on_error) != 0) leaked = 1;
                 }
                 if (ext2_release_free(ctx, run, ind1, stop_on_error) != 0) leaked = 1;
@@ -555,11 +566,11 @@ static int ext2_release_blocks_mode(Ext2Ctx *ctx, const u32 *blocks, int stop_on
     }
 
     if (blocks[EXT2_IND_BLOCK] != 0) {
-        if (ext2_read_block(ctx, blocks[EXT2_IND_BLOCK], ctx->block_buf) != 0) {
+        if (ext2_read_block(ctx, blocks[EXT2_IND_BLOCK], ext2_block_buf(ctx)) != 0) {
             leaked = 1;                         /* 表ごと漏らす */
         } else {
-            for (j = 0; j < EXT2_ADDR_PER_BLOCK; j++) {
-                u32 blk = le32_rd(&ctx->block_buf[j * EXT2_BLOCK_PTR_SIZE]);
+            for (j = 0; j < ext2_addresses(ctx); j++) {
+                u32 blk = le32_rd(&ext2_block_buf(ctx)[j * EXT2_BLOCK_PTR_SIZE]);
                 if (blk != 0 && ext2_release_free(ctx, &run, blk, stop_on_error) != 0) leaked = 1;
             }
             if (ext2_release_free(ctx, &run, blocks[EXT2_IND_BLOCK], stop_on_error) != 0) leaked = 1;
@@ -571,11 +582,11 @@ static int ext2_release_blocks_mode(Ext2Ctx *ctx, const u32 *blocks, int stop_on
     if (root) {
         Ext2WriteTable *top = &w->table[0];
         top->valid = 0;
-        if (ext2_read_block(ctx, root, top->data) != 0) {
+        if (ext2_read_block(ctx, root, ext2_table_data(ctx, top)) != 0) {
             leaked = 1;
         } else {
-            for (j = 0; j < EXT2_ADDR_PER_BLOCK; j++) {
-                u32 middle = le32_rd(top->data + j * EXT2_BLOCK_PTR_SIZE);
+            for (j = 0; j < ext2_addresses(ctx); j++) {
+                u32 middle = le32_rd(ext2_table_data(ctx, top) + j * EXT2_BLOCK_PTR_SIZE);
                 if (middle) leaked |= ext2_release_double(ctx, &run, middle, stop_on_error);
             }
             if (ext2_release_free(ctx, &run, root, stop_on_error) != 0) leaked = 1;
@@ -620,7 +631,7 @@ int ext2_truncate_blocks(Ext2Ctx *ctx, u32 ino, Ext2Inode *inode, int *leaked)
     u32 saved[EXT2_N_BLOCKS];
     u32 saved_blocks;
     u64 saved_size;
-    u32 acl_blocks = inode->file_acl ? EXT2_SECTORS_PER_BLOCK : 0;
+    u32 acl_blocks = inode->file_acl ? ext2_sectors(ctx) : 0;
     u16 type = inode->mode & EXT2_S_IFMT;
     int i, ret;
 

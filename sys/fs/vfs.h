@@ -245,6 +245,8 @@ int vfs_register_fs(VfsOps *ops);
 int vfs_dev_parse(const char *name, int *dev_type, int *dev_id);
 
 /* マウント/アンマウント */
+typedef int (*vfs_usr_rule)(const char *prefix, int root_len, const char *dev);
+void vfs_set_usr_rule(vfs_usr_rule rule);
 int  vfs_mount(const char *prefix, const char *dev_name, const char *fstype);
 void vfs_umount(const char *prefix);
 /* 戻り値つきのアンマウント (KAPI sys_umount_checked、v64、票 TASK_HDD_INSTALL

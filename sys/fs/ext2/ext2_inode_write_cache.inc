@@ -60,11 +60,12 @@ int ext2_write_inode_load(Ext2Ctx *ctx, u32 ino, const Ext2Inode *initial)
     Ext2GroupDesc *gd = ext2_gd(ctx, group);
     if (!gd) return EXT2_ERR_IO;
     slot->physical = gd->inode_table +
-                     index * ctx->sb_info.inode_size / EXT2_BLOCK_SIZE;
-    slot->offset = index * ctx->sb_info.inode_size % EXT2_BLOCK_SIZE;
-    if (ext2_read_block(ctx, slot->physical, slot->raw) != 0) return EXT2_ERR_IO;
+                     (index * ctx->sb_info.inode_size >> ctx->block_shift);
+    slot->offset = index * ctx->sb_info.inode_size & (ctx->sb_info.block_size - 1);
+    u8 *raw = ext2_write_buffer(ctx, EXT2_WRITE_BUFFERS - 1);
+    if (ext2_read_block(ctx, slot->physical, raw) != 0) return EXT2_ERR_IO;
     if (initial) slot->current = *initial;
-    else ext2_inode_decode(slot->raw + slot->offset, &slot->current);
+    else ext2_inode_decode(raw + slot->offset, &slot->current);
     slot->window_start = slot->current;
     slot->valid = 1;
     slot->dirty = initial != 0;
@@ -77,8 +78,9 @@ int ext2_write_inode_commit(Ext2Ctx *ctx)
     Ext2WriteInode *slot = &w->inode;
     if (!slot->dirty) return EXT2_OK;
     if (ext2_isize(&slot->current) > 0x7fffffff && ext2_mark_large_file(ctx)) return EXT2_ERR_IO;
-    ext2_inode_encode(slot->raw + slot->offset, &slot->current);
-    if (ext2_write_block(ctx, slot->physical, slot->raw) != 0) return EXT2_ERR_IO;
+    u8 *raw = ext2_write_buffer(ctx, EXT2_WRITE_BUFFERS - 1);
+    ext2_inode_encode(raw + slot->offset, &slot->current);
+    if (ext2_write_block(ctx, slot->physical, raw) != 0) return EXT2_ERR_IO;
     slot->dirty = 0;
     if (w->inode_reservation.reserved)
         w->inode_reservation.published = 1;

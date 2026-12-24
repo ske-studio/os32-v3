@@ -4,14 +4,14 @@
 
 GDT は 1 ブロックずつ 2 枚の窓に保持し、古い窓が汚れていれば書いてから入れ替える。ブロックと inode の空き探索はそれぞれ先頭の候補群を覚え、解放時に手前へ戻す。
 
-ext2_mount は魔法の数の直後に 1024 B、rev 1、INCOMPAT が FILETYPE だけ、RO_COMPAT が sparse_super と large_file の範囲であることを要求する。COMPAT は問わない。不適合は EXT2_ERR_MAGIC、16,384 グループ超は EXT2_ERR_IO を返し、console_printf で赤く [EXT2] not mounted と理由を表示する。 [確定設計](../../../decisions/fs/EXT2_FEATURES_DESIGN.md)
+ext2_mount は魔法の数の直後に 1024 B または 4096 B、rev 1、INCOMPAT が FILETYPE だけ、RO_COMPAT が sparse_super と large_file の範囲であることを要求する。COMPAT は問わない。不適合は EXT2_ERR_MAGIC、16,384 グループ超は EXT2_ERR_IO を返し、console_printf で赤く [EXT2] not mounted と理由を表示する。 [確定設計](../../../decisions/fs/EXT2_FEATURES_DESIGN.md)
 
 ext2 の媒体アクセスとマウント状態を管理する。
 メタデータの I/O 失敗時にはファイルシステムをエラー状態にする。
 
 ブロック／セクタの生 I/O は [ext2_super_block_io](ext2_super_block_io.md)
 を include し、範囲検査と Device 発行を集約する。
-`ext2_priv.h` が範囲読み書きの内部宣言と最大 32 ブロック定数を持つ。
+`ext2_priv.h` が範囲読み書きの内部宣言と読み 64・書き 128 セクタの上限を持つ。
 このファイルの追加常駐領域・ヒープは 0B、既存共有 3×1KiB バッファは増やさない。
 [共通失効](ext2_priv.md) を fs_error 入口、mount の早期失敗より前、
 unmount の sync 後かつ ctx 解放前に呼ぶ。sync の失敗でも失効する。

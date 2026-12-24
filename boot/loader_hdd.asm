@@ -77,8 +77,9 @@ loader_entry:
         ;; ============================================================
         ;; ブート情報域 (票 TASK_HDD_INSTALL 段 0 / N2)。
         ;; **まず無効 (magic 0) にしてから** IPL から受けた DA に
-        ;; INT 1Bh AH=84h。記録は DA の下位 1 ビットの位置
-        ;; (80h → drive[0]、81h → drive[1])。問い合わせない方は queried 0。
+        ;; INT 1Bh AH=84h、続けてもう 1 台にも (2 台目に fdisk・format を使うため。
+        ;; FD のローダと同じく両方)。記録は DA の下位 1 ビットの位置
+        ;; (80h → drive[0]、81h → drive[1])。SI は起動したドライブの記録。
         ;; ============================================================
         sti
         mov     al, BOOTINFO_SRC_HDD
@@ -89,7 +90,11 @@ loader_entry:
         jz      .bi_slot
         add     si, BI_DRIVE_SIZE
 .bi_slot:
+        call    bi_sense
         push    si
+        mov     al, [PARAM_AREA + PARAM_DA_OFF]
+        xor     al, 1
+        xor     si, (MEM_BOOTINFO_BASE + BI_OFF_DRIVE0) ^ (MEM_BOOTINFO_BASE + BI_OFF_DRIVE0 + BI_DRIVE_SIZE)
         call    bi_sense
         pop     si
         call    bi_seal

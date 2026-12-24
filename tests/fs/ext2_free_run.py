@@ -19,7 +19,7 @@ def run_disk(fixture, *, extra_sources=(), include_file=False):
     subprocess.run([cc, "-O2", "-ffreestanding", "-ffunction-sections", "-fdata-sections",
                     "-D__cdecl=", "-nostdlib", *["-I" + path for path in includes],
                     f"tests/support/fixtures/ext2_free_run/{fixture}",
-                    "tests/support/fixtures/input_policy/entry.S",
+                    "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/ext2_pages.c",
                     *[f"sys/fs/ext2/ext2_{unit}.c" for unit in ext2 if not (include_file and unit == "file")],
                     *extra_sources,
                     "sys/fs/vfs.c", "sys/fs/vfs_fd.c", "sys/platform/pc98/hd_drive.c",

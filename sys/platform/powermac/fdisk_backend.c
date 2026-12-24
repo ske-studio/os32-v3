@@ -73,6 +73,7 @@ int platform_fdisk_open(KernelAPI *api, int requested, FdiskTable *t)
     if (!map) {
         t->readonly = 1;
         t->blank = pdisk_blank;
+        if (pdisk_ibm) t->format = "IBM PC";
         return pdisk_error;
     }
     if (map->maximum_in_map > MAX_PARTS) map->maximum_in_map = MAX_PARTS;

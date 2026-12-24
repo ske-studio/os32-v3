@@ -1,7 +1,6 @@
 """PC-98 formatter observations from the compatibility table in the FS decision."""
 from dataclasses import dataclass, replace
 from pathlib import Path
-import hashlib
 import struct
 import subprocess
 import sys
@@ -12,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 from tests.support.media import Failure, main
 
 FIXTURE = ROOT / "tests/support/fixtures/ext2_medium_select/medium.c"
-LIMIT = 524290
+GROUPS_32 = 524290
 IO, NOSPC, INVAL, NOPART = -1, -5, -10, -13
 
 
@@ -51,9 +50,9 @@ def cases():
             providers = 1 if 0x600 <= drv < 0x604 else 3
             rc = IO if implicit and (drv & 255) > 3 else INVAL
             yield replace(hd, drv=drv, providers=providers, rc=rc)
-        for length in (LIMIT-2, LIMIT, LIMIT+2):
-            yield replace(hd, length=length, capacity=LIMIT+64,
-                          rc=NOSPC if length > LIMIT and not implicit else 0)
+        # The group count no longer ends here (ext2 up to 128 GiB). Cross the old boundary.
+        for length in (GROUPS_32-2, GROUPS_32, GROUPS_32+2):
+            yield replace(hd, length=length, capacity=GROUPS_32+64)
         yield replace(hd, length=126, rc=NOSPC)
         yield replace(hd, length=400, rc=0 if implicit else INVAL)
         for slot in range(4):
@@ -76,7 +75,7 @@ def cases():
 
 
 def compile_fixture(root, exe):
-    includes = ("sys/include", "sys/fs", "sys/fs/ext2", "sys/kern", "sys/hal/block",
+    includes = ("sys/include", "sys/fs", "sys/fs/ext2", "sys/kern", "sys/kern/mm", "sys/hal/block",
                 "sys/platform/pc98", "lib", "sdk/include/os32")
     sources = ("sys/fs/ext2/ext2_fmt.c", "sys/fs/ext2/ext2_layout.c", "sys/fs/pc98pt.c",
                "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/dev/block/loop_dev.c",
@@ -165,38 +164,56 @@ def observe(exe, case, folder):
             raise Failure(f"sentinel changed {name} {c}")
         if (name != target or c.rc) and after != before:
             raise Failure(f"inactive image changed {name} {c}")
-    # Digest every resulting medium for the one-time base/candidate comparison.
-    digests = {}
-    for name in [hd, *images]:
-        with (folder/name).open("rb") as f:
-            digests[name] = hashlib.file_digest(f, "sha256").hexdigest()
-    if expected != c.rc:
-        # Keep the original baseline for all other observations, including I/O.
-        trace = "\n".join([*lines[:-1], f"result {c.rc}"]) + "\n"
-    trace = "\n".join(line for line in trace.splitlines()
-                      if not line.startswith(("present ", "lookup ", "geometry "))) + "\n"
-    return trace, digests
+
+
+def numbered(exe, folder):
+    # The BIOS never reports the third and fourth drives; fdisk writes their tables with IDENTIFY's geometry too.
+    for unit, number, mib, state, log_size in ((0, 1, 513, "ok", 0), (0, 2, 512, "ok", 0), (0, 2, 513, "ok", 2),
+                                               (0, 2, 513, "no-memory", None), (0, 1, 512, "identify", None),
+                                               (3, 1, 512, "identify", 0)):
+        disk = folder / f"hd{unit}"
+        sectors = mib * 2048
+        table = bytearray(512)
+        for i in range(2):
+            table[i*32:i*32+2] = bytes([0x80, 0xe2])
+            struct.pack_into("<H", table, i*32+10, 1+i*sectors//64)
+            struct.pack_into("<H", table, i*32+14, (i+1)*sectors//64)
+        capacity = 64 + 2*sectors
+        with disk.open("wb") as f:
+            f.truncate(capacity*512)
+            f.seek(512)
+            f.write(table)
+        lines = subprocess.check_output(["qemu-x86_64", exe, str(unit | number << 2), "1", state,
+                                         str(capacity), "-1", "0", "-"], cwd=folder, text=True).splitlines()
+        writes = [i for i, line in enumerate(lines) if line.startswith("W ")]
+        if log_size is None:
+            wanted = "result -10" if state == "identify" else "format: not enough memory"
+            if writes or wanted not in lines or lines[-1] == "result 0":
+                raise Failure(f"FAIL {state} before format")
+            continue
+        message = "[EXT2] format: 4096-byte blocks"
+        with disk.open("rb") as f:
+            f.seek((64 + (number-1)*sectors)*512 + 1024)
+            sb = f.read(1024)
+        if (not writes or lines[-1] != "result 0" or sb[56:58] != b"\x53\xef" or
+                struct.unpack_from("<I", sb, 24)[0] != log_size or
+                (message in lines[:writes[0]]) != bool(log_size)):
+            raise Failure(f"FAIL numbered format hd{unit}p{number} {mib} {lines[-1]}")
 
 
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp)/"format"
         compile_fixture(ROOT, exe)
+        numbered(exe, Path(tmp))
         subprocess.run(["qemu-x86_64", exe, "registration"], check=True)
         for case in (Case(state="mounted", rc=-17), Case(state="range", rc=INVAL),
                      Case(state="legacy", rc=NOPART)):
             with tempfile.TemporaryDirectory(dir=tmp) as folder:
                 observe(exe, case, Path(folder))
-        observations = hashlib.sha256()
         for case in cases():
             with tempfile.TemporaryDirectory(dir=tmp) as folder:
-                trace, media = observe(exe, case, Path(folder))
-                observations.update(hashlib.sha256(trace.encode()).digest())
-                for name, digest in sorted(media.items()):
-                    observations.update(name.encode() + bytes.fromhex(digest))
-        # Ordered I/O, return values and final file bytes observed on the PC-98 base.
-        if observations.hexdigest() != "c35f6854b6c1fa7ba99f4e2e1dc5e499ed8890f0f583c5f89ef0be81744a46ca":
-            raise Failure("PC-98 formatter trace or medium differs from baseline")
+                observe(exe, case, Path(folder))
 
 
 if __name__ == "__main__":

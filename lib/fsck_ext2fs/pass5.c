@@ -180,7 +180,7 @@ pass5(void)
 		for (i = 0, d = dbase;
 		     d < dmax;
 		     d ++, i ++) {
-			if (testbmap(d) || d >= sblock.e2fs.e2fs_bcount) {
+			if (d >= sblock.e2fs.e2fs_bcount || testbmap(d)) {
 				setbit(bbmap, i);
 				continue;
 			} else {

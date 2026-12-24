@@ -1,3 +1,4 @@
+#include "boot_usr.h"
 #include "shell_loop.h"
 #include "config.h"
 #include "exec.h"
@@ -19,6 +20,10 @@ void shell_loop_run(const struct shell_loop_ops *ops)
         }
 
         int is_gui = kstrcmp(cur_shell, SYS_GSHELL_BIN) == 0;
+        if (is_gui && boot_usr_missing()) {
+            cur_shell = SYS_SHELL_BIN;
+            is_gui = 0;
+        }
         int reason = ops->prepare(is_gui);
         if (reason) {
             cur_shell = SYS_SHELL_BIN;

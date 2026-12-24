@@ -5,8 +5,8 @@
 `ext2_super.c` 内のブロック／セクタ I/O を持つ。
 `ext2_read_data_blocks(ctx, first, blocks, dst)` と
 `ext2_write_data_blocks(ctx, first, blocks, src)` は区画内の物理連続範囲を受ける。
-blocks は、読みが 1〜`EXT2_DATA_RUN_MAX_BLOCKS` (32)、書きが 1〜`EXT2_WRITE_WINDOW_BLOCKS` (64)、宛先／入力は blocks×1024B。
-全範囲を検査し、有効なら Device へ count=blocks×2 の要求を 1 回だけ出す。
+読みは 64 セクタ、書きは 128 セクタまで。4 KiB なら 8・16 ブロック。
+全範囲を検査し、有効なら Device へ count=blocks×ブロック当たりセクタ数 の要求を 1 回だけ出す。
 
 検査は乗算前に `limit=part_len/2`、`first<limit`、`blocks<=limit-first` を確認し、
 base と開始・末尾 LBA の 32bit overflow を拒否する。
@@ -22,7 +22,7 @@ sector の公開操作も count=1 のまま。mount 途中でも使うため mou
 
 ## D1 への受渡し
 
-D1 の `ext2_file_read_run.inc` が同じ ctx 内の物理連続全 1KiB 区間を探し、
+D1 の `ext2_file_read_run.inc` が同じ ctx 内の物理連続の完全なブロック区間を探し、
 最大 32 ブロックごとに範囲読みを呼ぶ。全区間は保持枠を迂回し、登録もしない。
 EOF・穴・端数・不連続を越えないループは D1 が担当する。
 

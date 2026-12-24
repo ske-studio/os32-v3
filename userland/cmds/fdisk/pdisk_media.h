@@ -6,7 +6,7 @@
 #include "partition_map.h"
 
 enum { MAX_PARTS = 63 };
-extern int pdisk_error, pdisk_blank;
+extern int pdisk_error, pdisk_blank, pdisk_ibm;
 struct partition_map *pdisk_open(KernelAPI *api, int unit, unsigned sectors);
 int pdisk_driver(unsigned start, unsigned length);
 struct entry *create_entry(struct partition_map *, long, const char *, const char *,

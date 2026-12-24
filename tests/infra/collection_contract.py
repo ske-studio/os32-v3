@@ -150,7 +150,7 @@ FIXED_MUTATIONS = {
     ("install_replace", "pc98"): (
         "flush_denied installer_repeat_commit_failure installer_ignore_partition view_offset_twice "
         "view_write_before_admission restore_public_write cd_skip_old_layout skip_replace_confirmation "
-        "powermac_root_cap"
+        "rewrite_kept_pt reject_duplicate_types powermac_root_cap"
     ).split(),
     ("docs_links", "local"): (
         "docs_links_invalid docs_links_arch_missing"
@@ -207,15 +207,15 @@ FIXED_MUTATIONS = {
     ("vfs_large_fd", "pc98"): ["late_size_guard"],
     ("vfs_large_fd", "powermac"): ["seek_low_word"],
     ("vfs_mount_route", "pc98"): (
-        "route_slash_pc98 mount_hd00_prefix mount_duplicate mount_next_same_name"
+        "route_slash_pc98 mount_hd00_prefix mount_duplicate mount_next_same_name usr_relative usr_retry"
     ).split(),
     ("vfs_mount_route", "powermac"): (
-        "route_slash_powermac install_exact_root mount_grandchild"
+        "route_slash_powermac install_exact_root mount_grandchild usr_unmounted usr_fat"
     ).split(),
     ("fdisk_table_host", "powermac"): ["fdisk_drop_raw"],
-    ("fdisk_table_host", "pc98"): ["fdisk_skip_mount", "fdisk_skip_yes"],
+    ("fdisk_table_host", "pc98"): ["fdisk_visible_end", "fdisk_hidden_gap", "fdisk_skip_mount", "fdisk_skip_yes"],
     ("exec_heap", "pc98"): ["heap_skip_threshold"],
-    ("ext2_bigfile", "pc98"): ["bigfile_leak_root", "bigfile_keep_high"],
+    ("ext2_bigfile", "pc98"): ["super_block_one", "private_cache_stale", "bigfile_leak_root", "bigfile_keep_high"],
     ("ext2_commit", "pc98"): ["commit_stop_early"],
     ("part_name_host", "pc98"): ["part_drop_number", "part_allow_overlap"],
     ("fsck_ext2_host", "pc98"): ["fsck_ignore_acl", "fsck_ignored_unrepairable", "fsck_orphan_parent_links", "fsck_partial_propagate", "fsck_clear_neighbor", "fsck_clear_full", "fsck_group_table"],

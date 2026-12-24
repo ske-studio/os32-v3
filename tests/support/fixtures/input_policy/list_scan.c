@@ -6,6 +6,10 @@
 extern void interrupt_listing(void);
 int blocks_read, cancel_listing;
 
+static u8 listing_block[EXT2_BLOCK_SIZE];
+void *kmalloc(u32 bytes) { return bytes == sizeof(listing_block) ? listing_block : NULL; }
+void kfree(void *p) { if (p != listing_block) __builtin_trap(); }
+
 int ext2_read_inode(Ext2Ctx *ctx, u32 ino, Ext2Inode *out)
 {
     out->mode = EXT2_S_IFDIR;
@@ -44,7 +48,7 @@ int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u64 *size)
 
 void mount_listing(void)
 {
-    static Ext2Ctx ctx = {.mounted = 1};
+    static Ext2Ctx ctx = {.mounted = 1, .sb_info.block_size = EXT2_BLOCK_SIZE};
     static VfsOps ops = {.list_dir = ext2_vfs_list};
     mounts[0] = (MountPoint){.in_use = 1, .prefix = "/a", .fs_ctx = &ctx, .ops = &ops};
 }

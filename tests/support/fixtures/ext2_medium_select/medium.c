@@ -29,8 +29,13 @@ int vfs_dev_mount_count(int drv)
     if (drv < 0 || drv > 3) abort();
     return mode("mounted");
 }
+void *kmalloc(u32 n) { return mode("no-memory") ? NULL : malloc(n); }
+void kfree(void *p) { free(p); }
 void kprintf(u8 attr, const char *fmt, ...) {}
-void console_printf(u8 attr, const char *fmt, ...) {}
+void console_printf(u8 attr, const char *fmt, ...)
+{
+    if (strstr(fmt, "4096-byte blocks") || strstr(fmt, "not enough memory")) fputs(fmt, stdout);
+}
 void *kmemset(void *p, int c, u32 n) { return memset(p, c, n); }
 void *kmemcpy(void *p, const void *q, u32 n) { return memcpy(p, q, n); }
 u32 ext2_current_time(void) { return 12345; }
@@ -59,7 +64,7 @@ int bootinfo_part_geom(int drv, u16 *heads, u16 *spt)
 {
     printf("partition-geometry %d\n", drv);
     *heads = 1;
-    *spt = 17;
+    *spt = capacity > 1000000 ? 64 : 17;
     if (mode("no-bios")) return -1;
     return mode("identify") ? BOOTINFO_GEOM_IDENTIFY : BOOTINFO_GEOM_BIOS;
 }

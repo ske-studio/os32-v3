@@ -62,6 +62,7 @@ static int no_file(const char *path, int mode) { return OS32_ERR_NOTFOUND; }
 static int no_serial(u32 *mode, u32 *baud, u32 *fifo) { return OS32_ERR_NOSYS; }
 const char *env_get(const char *name) { return "/"; }
 const char *shell_get_path(void) { __builtin_trap(); }
+void shell_usr_notice(void) {}
 void script_source_profile(const char *path) { __builtin_trap(); }
 void sh_refuse(const char *what, int limit) { __builtin_trap(); }
 int sh_refused_take(void) { __builtin_trap(); }

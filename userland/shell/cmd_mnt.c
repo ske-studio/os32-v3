@@ -7,11 +7,111 @@
 #include <string.h>
 #include <stdlib.h>
 
+#include "usr_mount.h"
+
+static int usr_config(char *dev, char *skip)
+{
+    if (g_api->bootcfg_get("USRDEV", dev, 16) < 0 ||
+        g_api->bootcfg_get("USRSKIP", skip, 2) < 0) return -1;
+    if (!*skip) strcpy(skip, "0");
+    return 0;
+}
+
+void shell_usr_notice(void)
+{
+    char dev[16], skip[2];
+    if (usr_config(dev, skip) || !*dev || !strcmp(dev, g_api->vfs_devname("/usr"))) return;
+    if (*skip == '1') sh_msg(ATTR_YELLOW, M_USR_OFF, dev);
+    else sh_msg(ATTR_YELLOW, M_USR_MISSING, dev, dev);
+}
+
+static int usr_save(const char *dev, const char *skip)
+{
+    int rc = g_api->bootcfg_update("USRDEV", dev, 0);
+    return g_api->bootcfg_update("USRSKIP", skip, 0) || rc;
+}
+
+static void usr_hidden(void)
+{
+    static const char *const names[] = { SYS_USR_NAMES, 0 };
+    char hidden[40] = "";
+    OS32_Stat st;
+    for (int i = 0; names[i]; i++) {
+        if (g_api->sys_stat(names[i], &st)) continue;
+        if (*hidden) strcat(hidden, " ");
+        strcat(hidden, names[i]);
+    }
+    if (*hidden) sh_msg(ATTR_YELLOW, M_USR_HIDDEN, hidden, g_api->vfs_devname("/"));
+}
+
+static int cmd_usr(const char *arg)
+{
+    char dev[16], skip[2];
+    int rc = 0;
+    if (usr_config(dev, skip)) goto config_error;
+    const char *mounted = g_api->vfs_devname("/usr");
+    int active = *dev && !strcmp(dev, mounted);
+    if (!arg) {
+        g_api->kprintf(ATTR_WHITE, "USRDEV=%s USRSKIP=%s /usr=%s\n", dev, skip, mounted);
+        return 0;
+    }
+    int none = !strcmp(arg, "none"), off = !strcmp(arg, "off"), on = !strcmp(arg, "on");
+    if (none) {
+        if (active && g_api->sys_umount_checked("/usr")) {
+            sh_msg(ATTR_RED, M_USR_BUSY);
+            return SH_STATUS_ERROR;
+        }
+        if (usr_save("", "0")) goto restore;
+        return 0;
+    }
+    if ((off || on) && !*dev) goto config_error;
+    if (off) {
+        if (g_api->bootcfg_update("USRSKIP", "1", 0)) goto config_error;
+        if (active && g_api->sys_umount_checked("/usr"))
+            sh_msg(ATTR_YELLOW, M_USR_REBOOT);
+        return 0;
+    }
+    const char *next = on ? dev : arg;
+    int rebind = !*dev && *next && !strcmp(next, mounted);
+    if (!on && !*mounted) usr_hidden();
+    if (!*next) goto config_error;
+    if (!on && g_api->bootcfg_update("USRDEV", next, 0)) {
+        char current[16];
+        if (g_api->bootcfg_get("USRDEV", current, sizeof(current)) < 0 ||
+            strcmp(current, dev)) goto restore;
+        goto config_error;
+    }
+    if (g_api->bootcfg_update("USRSKIP", "0", 0)) goto restore;
+    if (active && !strcmp(next, dev)) return 0;
+    rc = rebind ? g_api->sys_umount_checked("/usr") : 0;
+    if (!rc && rebind) usr_hidden();
+    if (!rc) rc = usr_attach(next, g_api->vfs_devname, g_api->sys_umount_checked, g_api->sys_mount);
+    if (!rc) return 0;
+    sh_msg(ATTR_RED, M_MOUNT_FAILED, rc);
+    if (on) return SH_STATUS_ERROR;
+restore:
+    if (usr_save(dev, skip)) {
+        if (g_api->bootcfg_get("USRDEV", dev, sizeof(dev)) < 0) strcpy(dev, "?");
+        if (g_api->bootcfg_get("USRSKIP", skip, sizeof(skip)) < 0) strcpy(skip, "?");
+        sh_msg(ATTR_RED, M_USR_RESTORE, dev, skip);
+        return SH_STATUS_ERROR;
+    }
+    if (rc) return SH_STATUS_ERROR;   /* The mount failure is already on screen. */
+config_error:
+    sh_msg(ATTR_RED, M_USR_CONFIG);
+    return SH_STATUS_ERROR;
+}
+
 static int cmd_mount(int argc, char **argv)
 {
     int ret;
     /* 余分な引数も断る (票 TASK_SERIAL_HOSTFS §1-v3)。黙って捨てると
      * `mount /host COM1 serialfs extra` が意図と違う形で通る。 */
+    if (argc >= 2 && !strcmp(argv[1], "--usr")) {
+        if (argc <= 3) return cmd_usr(argc == 3 ? argv[2] : 0);
+        shell_print_help(argv[0]);
+        return SH_STATUS_USAGE;
+    }
     if (argc != 4) {
         shell_print_help(argv[0]);
         return SH_STATUS_USAGE;

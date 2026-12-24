@@ -58,14 +58,14 @@ int platform_ext2_resolve(int logical_drive, Device **dev, u32 *base, u32 *len)
 {
     const struct ext2_medium_ops *loop = ext2_loop_medium(logical_drive);
     if (loop) {
-        int rc = loop->find_part(logical_drive, base, len);
+        int rc = loop->find_part(logical_drive, base, len, NULL);
         if (!rc) *dev = loop->dev(logical_drive);
         return rc;
     }
     if ((unsigned)logical_drive <= 255 && VFS_HD_PART(logical_drive)) {
         int unit = VFS_HD_UNIT(logical_drive);
         *dev = dev_raw_disk(unit);
-        return platform_part_resolve(unit, VFS_HD_PART(logical_drive), base, len);
+        return platform_part_resolve(unit, VFS_HD_PART(logical_drive), base, len, NULL);
     }
     if ((unsigned)logical_drive >= IDE_MAX_DRIVES) return EXT2_ERR_NOPART;
     Device *current = views[logical_drive].current;

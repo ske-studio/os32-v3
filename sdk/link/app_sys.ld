@@ -14,6 +14,7 @@ SECTIONS
         /* crt0.asm の _start を必ず先頭に配置 */
         *(.text.startup)
         *(.text*)
+        __instructions_end = .;
         *(.rodata*)
         __text_used_end = .;
         . = ALIGN(4096);

@@ -25,7 +25,7 @@ void __wrap_pass1(void)
 static uint64_t need_kib(const struct ext2fs *sb)
 {
     uint64_t blocks = sb->e2fs_bcount;
-    uint64_t groups = howmany(blocks - 1, sb->e2fs_bpg);
+    uint64_t groups = howmany(blocks - sb->e2fs_first_dblock, sb->e2fs_bpg);
     uint64_t bytes = howmany(blocks, 8) + 4ULL * sb->e2fs_icount + 32 * groups;
     return 308 + howmany(bytes, 1024);
 }
@@ -51,7 +51,7 @@ static int sb_precheck(const char *dev, int sector)
     if (ext2_bad_block_size(sb.e2fs_log_bsize) ||
         ext2_bad_features(sb.e2fs_rev, sb.e2fs_features_incompat, sb.e2fs_features_rocompat) ||
         !sb.e2fs_bpg || !sb.e2fs_bcount) {
-        FSCK_MSG(M_FEATURES, "fsck: %s: not supported; nothing was changed\n", dev);
+        FSCK_MSG(M_FEATURES, "fsck: %s: not supported (ext2, 1 or 4 KiB blocks). No changes\n", dev);
         return 8;
     }
     uint64_t kib = need_kib(&sb);

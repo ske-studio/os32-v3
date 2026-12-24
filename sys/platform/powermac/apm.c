@@ -14,13 +14,14 @@ static u32 apm_word(const u8 *p)
     return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | p[3];
 }
 
-static int apm_entry(int unit, u32 capacity, u32 number, struct pm_partition *root, int boot)
+static int apm_entry(int unit, u32 capacity, u32 number, struct pm_partition *root, int boot, int *later)
 {
     /* The firmware map normally reserves 63 sectors. Bound boot storage. */
     struct pm_partition parts[PM_APM_MAX_ENTRIES];
     u8 block[512];
     u32 count = 1;
     int fat = 0;
+    u32 first = 0;
     if (!number || capacity < 2) return EXT2_ERR_NOPART;
     if (dev_raw_read_one(unit, 0, block)) return EXT2_ERR_IO;
     if (block[0] != 'E' || block[1] != 'R' || block[2] != 2 || block[3] ||
@@ -44,7 +45,9 @@ static int apm_entry(int unit, u32 capacity, u32 number, struct pm_partition *ro
         int is_map = !kstrncmp((char *)block + 48, "Apple_partition_map", 32);
         if (is_map != (i == 0) || (is_map && (start != 1 || sectors < count)))
             return EXT2_ERR_NOPART;
-        if (i + 1 == number && kstrncmp((char *)block + 48, "Apple_UNIX_SVR2", 32)) {
+        int unix_part = !kstrncmp((char *)block + 48, "Apple_UNIX_SVR2", 32);
+        if (!first && unix_part) first = i + 1;
+        if (i + 1 == number && !unix_part) {
             fat = !kstrncmp((char *)block + 48, "DOS_FAT_16", 32) ||
                   !kstrncmp((char *)block + 48, "DOS_FAT_32", 32);
             if (boot || !fat) return EXT2_ERR_NOPART;
@@ -57,6 +60,7 @@ static int apm_entry(int unit, u32 capacity, u32 number, struct pm_partition *ro
     if (fat) return EXT2_ERR_FAT;
     struct pm_partition selected = parts[number - 1];
     if (selected.sectors < EXT2_MIN_PART_SECTORS) return EXT2_ERR_NOPART;
+    if (later) *later = number != first;
     if (!boot) {
         *root = selected;
         return EXT2_OK;
@@ -70,15 +74,15 @@ static int apm_entry(int unit, u32 capacity, u32 number, struct pm_partition *ro
 
 int pm_apm_root(int unit, u32 capacity, u32 number, struct pm_partition *root)
 {
-    return apm_entry(unit, capacity, number, root, 1);
+    return apm_entry(unit, capacity, number, root, 1, NULL);
 }
 
-int platform_part_resolve(int unit, u32 number, u32 *start, u32 *len)
+int platform_part_resolve(int unit, u32 number, u32 *start, u32 *len, int *later)
 {
     struct pm_partition part;
     Device *raw = dev_raw_disk(unit);
     if (!raw || !number || number > 63) return EXT2_ERR_NOPART;
-    int rc = apm_entry(unit, raw->total_sects, number, &part, 0);
+    int rc = apm_entry(unit, raw->total_sects, number, &part, 0, later);
     if (rc) return rc;
     *start = part.start;
     *len = part.sectors;

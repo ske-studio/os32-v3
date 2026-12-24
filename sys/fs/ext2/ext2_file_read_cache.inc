@@ -1,35 +1,25 @@
-/* Only partial reads use this slot; full blocks transfer to the destination. */
-static struct {
-    Ext2Ctx *ctx;
-    u32 block;
-    int valid;
-    u8 data[EXT2_BLOCK_SIZE];
-} ext2_data_cache;
-
-void ext2_data_cache_reset(void)
-{
-    ext2_data_cache.valid = 0;
-}
+Ext2SmallCache ext2_shared_cache;
 
 static int ext2_read_partial(Ext2Ctx *ctx, u32 block, void *dst,
                              u32 offset, u32 size)
 {
-    if (ctx->private_write) {
-        if (ext2_read_data_block(ctx, block, ctx->data_buf) != 0) return EXT2_ERR_IO;
-        ext2_mem_copy(dst, ctx->data_buf + offset, size);
+    Ext2CacheSlot *slot = ctx->cache ? &ctx->cache->data : NULL;
+    if (!slot) {
+        if (ext2_read_data_block(ctx, block, ext2_data_buf(ctx)) != 0) return EXT2_ERR_IO;
+        ext2_mem_copy(dst, ext2_data_buf(ctx) + offset, size);
         return EXT2_OK;
     }
-    if (!(ctx->mounted && !ctx->fs_error && ext2_data_cache.valid &&
-          ext2_data_cache.ctx == ctx && ext2_data_cache.block == block)) {
-        ext2_data_cache.valid = 0;
-        if (ext2_read_data_block(ctx, block, ext2_data_cache.data) != 0)
+    if (!(ctx->mounted && !ctx->fs_error && slot->valid &&
+          slot->ctx == ctx && slot->block == block)) {
+        slot->valid = 0;
+        if (ext2_read_data_block(ctx, block, ext2_cache_data(ctx, 3)) != 0)
             return EXT2_ERR_IO;
         if (ctx->mounted && !ctx->fs_error && block != 0) {
-            ext2_data_cache.ctx = ctx;
-            ext2_data_cache.block = block;
-            ext2_data_cache.valid = 1;
+            slot->ctx = ctx;
+            slot->block = block;
+            slot->valid = 1;
         }
     }
-    ext2_mem_copy(dst, &ext2_data_cache.data[offset], size);
+    ext2_mem_copy(dst, &ext2_cache_data(ctx, 3)[offset], size);
     return EXT2_OK;
 }

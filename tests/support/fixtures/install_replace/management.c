@@ -1,6 +1,8 @@
 /* HDD installation design §3 and §6 P1-2. Keep the real begin/format/table/
  * COMMIT path, replacing the IDE medium, mount table and deferred I/O only. */
 #include "host.h"
+#include "../fail.h"
+#include "ext2_medium_contract.h"
 #include "sys/kern/dev/install_management.c"
 #include "install_backend.h"
 #include "install_apm.h"
@@ -10,7 +12,7 @@
 #include "lib/crc32_core.inc"
 
 enum { CAPACITY = PM_ROOT_START + (HDPREP_MIN_MB * HDPREP_SECTORS_PER_MB) };
-static u8 table[4][512], saved[4][512], super[512];
+static u8 table[6][512], saved[4][512], super[512];
 static unsigned restores;
 unsigned input_test_irq;
 static u32 last_lba, single_reads, bulk_reads, bulk_writes, raw_entries;
@@ -29,7 +31,7 @@ static int read_one(u32 unit, u32 lba, void *dst)
 {
     last_lba = lba;
     if (unit) return -1;
-    if (lba < 4) __builtin_memcpy(dst, table[lba], 512);
+    if (lba < 6) __builtin_memcpy(dst, table[lba], 512);
     else if (lba == PM_ROOT_START + 2) {
         if (bad_verify) return OS32_ERR_IO;
         __builtin_memcpy(dst, super, 512);
@@ -100,6 +102,16 @@ static int prepare(const InstallPlanV1 *p, u32 *handle)
         if (install_raw_io(&io, 0, i, 1, 0, next[i], 1, &handled) || !handled) return 3;
     return memcmp(table, next, sizeof(next)) ? 4 : 0;
 }
+void ext2_read_cache_reset(void) {}
+int platform_part_resolve(int unit, u32 number, u32 *start, u32 *len, int *later) { abort(); }
+int ext2_format_range(const struct ext2_medium_ops *ops, int drv, u32 base, u32 length,
+                      u32 sectors, const struct install_access *access)
+{
+    FAIL_IF(drv || base != PM_ROOT_START || length != CAPACITY-base || sectors != length,
+            "pm-format-range");
+    return 0;
+}
+
 int main(void)
 {
     dev_init();
@@ -175,5 +187,16 @@ int main(void)
         last_lba != PM_ROOT_START || bulk_reads != before+1) return 20;
     if (dev_blk_read_lba(&parent, 0, 1, bytes) || bytes[0] != 'E' ||
         last_lba || bulk_reads != before+2) return 21;
+    /* fdisk §7 S. Put another HFS and UNIX partition before #2 on disk. */
+    const InstallPlanPartitionV1 parts[] = {
+        {1, 1, 31, 1}, p.boot_hfs, p.root_ext2, {4, 32, 16, 2}, {5, 48, 16, 3}
+    };
+    for (int i = 0; i < 5; ++i) pm_apm_entry(table[i+1], 5, &parts[i]);
+    table[4][300] = 0xab;
+    u8 original[sizeof(table)];
+    memcpy(original, table, sizeof(table));
+    before = bulk_writes;
+    FAIL_IF(platform_install_format_hd(0, p.root_ext2.sectors) ||
+            bulk_writes != before || memcmp(original, table, sizeof(table)), "pm-duplicate-types");
     return 0;
 }

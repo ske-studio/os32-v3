@@ -82,12 +82,17 @@ int probe(void)
     FAIL_IF(ext2_mount(&ctx, 0), "format mount");
     ext2_unmount(&ctx);
 
+    le32_wr(sb + 4, (SECTORS - BASE) / 8);
+    le32_wr(sb + 20, 0);
+    FAIL_IF(reject(24, 2) || ctx.sb_info.block_size != 4096, "4096 rejected");
+    ext2_unmount(&ctx);
+    FAIL_IF(ext2_format(0, SECTORS - BASE), "restore");
     FAIL_IF(reject(96, 6) != EXT2_ERR_MAGIC, "recover mounted");
     FAIL_IF(reject(96, 0x42) != EXT2_ERR_MAGIC, "extents mounted");
     FAIL_IF(reject(96, 0x82) != EXT2_ERR_MAGIC, "64bit mounted");
     FAIL_IF(reject(96, 0) != EXT2_ERR_MAGIC, "missing filetype mounted");
     FAIL_IF(reject(100, 8) != EXT2_ERR_MAGIC, "huge_file mounted");
-    FAIL_IF(reject(24, 2) != EXT2_ERR_MAGIC, "block 4096 mounted");
+    FAIL_IF(reject(24, 1) != EXT2_ERR_MAGIC, "block 2048 mounted");
     FAIL_IF(reject(76, 0) != EXT2_ERR_MAGIC, "revision zero mounted");
     u32 original = le32_rd(sb + EXT2_SB_BLOCKS_COUNT_OFF);
     le32_wr(sb + EXT2_SB_BLOCKS_COUNT_OFF, 16386);

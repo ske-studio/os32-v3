@@ -22,10 +22,12 @@ LBA を仮定して書き始めない。区画の位置を BIOS 幾何で決め�
 (`EXT2_ERR_NOPART`)。旧配置は NOPART、対象区画の範囲破損は INVAL。total_sectors は 16,384 グループ (`EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS)`)
 で頭打ち (断らない) し、さらに区画の長さで頭打ちにする。
 
-## 共通部 (`ext2_format_range`)
+番号付きの後続区画だけが 512 MiB 超で 4 KiB になる。判定と固定点は `ext2_layout_format` に集める。[配置と作業域](../../../decisions/fs/EXT2_FEATURES_DESIGN.md) を参照。
+
+## 共通部 (`format_range`)
 
 固定点で決まった大きさを、入口に関係なく**この 1 か所で**ATA の範囲と照合してから書き始める。書き込みの文脈は
-`part_len` を持つので、ブロック I/O の層でも区画の外は断る (×2 の桁あふれを含む)。
+`part_len` を持つので、ブロック I/O の層でも区画の外は断る (セクタ換算時の桁あふれを含む)。
 
 インストーラ・hdprep の容量の見積もり (`inst_check_space`) は同じ固定点を使い、作った像の `dumpe2fs` の空きと一致する。
 

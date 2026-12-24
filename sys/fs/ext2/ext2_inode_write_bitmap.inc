@@ -35,7 +35,7 @@ int ext2_write_bitmap_reserve(Ext2Ctx *ctx, u32 *out_phys)
             if (!slot) return EXT2_WRITE_AGAIN;
             slot->valid = 0;
             slot->group = g;
-            if (ext2_read_block(ctx, gd->block_bitmap, slot->data) != 0)
+            if (ext2_read_block(ctx, gd->block_bitmap, ext2_bitmap_data(ctx, slot)) != 0)
                 return EXT2_ERR_IO;
             slot->valid = 1;
         }
@@ -46,12 +46,12 @@ int ext2_write_bitmap_reserve(Ext2Ctx *ctx, u32 *out_phys)
             if (limit > remaining) limit = remaining;
         }
         for (bit = 0; bit < limit; bit++) {
-            if (!(bit % BITS_PER_BYTE) && slot->data[bit / BITS_PER_BYTE] == 0xff) {
+            if (!(bit % BITS_PER_BYTE) && ext2_bitmap_data(ctx, slot)[bit / BITS_PER_BYTE] == 0xff) {
                 bit += BITS_PER_BYTE - 1;
                 continue;
             }
-            if (slot->data[bit / BITS_PER_BYTE] & (1u << (bit % BITS_PER_BYTE))) continue;
-            slot->data[bit / BITS_PER_BYTE] |= (u8)(1u << (bit % BITS_PER_BYTE));
+            if (ext2_bitmap_data(ctx, slot)[bit / BITS_PER_BYTE] & (1u << (bit % BITS_PER_BYTE))) continue;
+            ext2_bitmap_data(ctx, slot)[bit / BITS_PER_BYTE] |= (u8)(1u << (bit % BITS_PER_BYTE));
             slot->reserved++;
             slot->dirty = 1;
             *out_phys = ctx->sb_info.first_data_block + g * ctx->sb_info.blocks_per_group + bit;
@@ -75,14 +75,14 @@ int ext2_write_bitmap_reserve_inode(Ext2Ctx *ctx, u32 *out_ino)
             continue;
         }
         slot->valid = 0;
-        if (ext2_read_block(ctx, gd->inode_bitmap, slot->data) != 0)
+        if (ext2_read_block(ctx, gd->inode_bitmap, ext2_bitmap_data(ctx, slot)) != 0)
             return EXT2_ERR_IO;
         slot->valid = 1;
         for (bit = 0; bit < ctx->sb_info.inodes_per_group; bit++) {
             u32 ino = g * ctx->sb_info.inodes_per_group + bit + 1;
             if (ino > ctx->sb_info.total_inodes) break;
-            if (slot->data[bit / BITS_PER_BYTE] & (1u << (bit % BITS_PER_BYTE))) continue;
-            slot->data[bit / BITS_PER_BYTE] |= (u8)(1u << (bit % BITS_PER_BYTE));
+            if (ext2_bitmap_data(ctx, slot)[bit / BITS_PER_BYTE] & (1u << (bit % BITS_PER_BYTE))) continue;
+            ext2_bitmap_data(ctx, slot)[bit / BITS_PER_BYTE] |= (u8)(1u << (bit % BITS_PER_BYTE));
             slot->reserved = 1;
             slot->dirty = 1;
             r->group = g; r->bit = bit; r->reserved = 1;
@@ -101,7 +101,7 @@ void ext2_write_bitmap_cancel(Ext2Ctx *ctx, u32 physical)
     Ext2WriteWork *w = ext2_write_workspace(ctx);
     Ext2WriteBitmap *slot = ext2_bitmap_find(w, group);
     if (group < w->scan_group) w->scan_group = group;
-    slot->data[bit / BITS_PER_BYTE] &= (u8)~(1u << (bit % BITS_PER_BYTE));
+    ext2_bitmap_data(ctx, slot)[bit / BITS_PER_BYTE] &= (u8)~(1u << (bit % BITS_PER_BYTE));
     slot->reserved--;
     slot->dirty = slot->reserved != 0;
 }
@@ -117,7 +117,7 @@ int ext2_write_bitmap_commit(Ext2Ctx *ctx)
         if (!slot->dirty) continue;
         Ext2GroupDesc *gd = ext2_gd(ctx, g);
         if (!gd) return EXT2_ERR_IO;
-        if (ext2_write_block(ctx, gd->block_bitmap, slot->data) != 0)
+        if (ext2_write_block(ctx, gd->block_bitmap, ext2_bitmap_data(ctx, slot)) != 0)
             return EXT2_ERR_IO;
         gd->free_blocks -= slot->reserved;
         ctx->sb_info.free_blocks_count -= slot->reserved;
@@ -137,7 +137,7 @@ int ext2_write_bitmap_commit(Ext2Ctx *ctx)
         g = w->inode_reservation.group;
         Ext2GroupDesc *gd = ext2_gd(ctx, g);
         if (!gd) return EXT2_ERR_IO;
-        if (ext2_write_block(ctx, gd->inode_bitmap, slot->data) != 0)
+        if (ext2_write_block(ctx, gd->inode_bitmap, ext2_bitmap_data(ctx, slot)) != 0)
             return EXT2_ERR_IO;
         gd->free_inodes--;
         ctx->sb_info.free_inodes_count--;

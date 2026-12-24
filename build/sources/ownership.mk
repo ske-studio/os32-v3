@@ -304,6 +304,7 @@ OWN_PLACEMENT += sys/kern/dev|共通実装
 OWN_PLACEMENT += sys/kern/exec|共通実装
 OWN_PLACEMENT += sys/kern/gfx|共通実装
 OWN_FILE += sys/include/gui_fallback.h|共通実装|-
+OWN_FILE += sys/kern/init/boot_usr.c|共通実装|-
 OWN_FILE += sys/kern/init/gui_fallback.c|共通実装|-
 OWN_FILE += sys/kern/gfx/osri/gfx_osri_boot.c|共通実装|-
 OWN_PLACEMENT += sys/kern/ime|共通実装

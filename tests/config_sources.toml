@@ -64,6 +64,15 @@ common = [
 # Inputs of the cross-compiled VFS and hsync fixture.
 [vfs_mount_route]
 common = [
+  "lib/bootjson.c",
+  "lib/bootjson.h",
+  "lib/corejson/core_json.c",
+  "lib/corejson/core_json.h",
+  "sys/include/config.h",
+  "sys/include/usr_mount.h",
+  "sys/kern/init/boot_usr.c",
+  "sys/kern/init/boot_usr.h",
+  "sys/kern/init/sysconfig.h",
   "lib/crc32_core.inc",
   "sdk/include/os32",
   "sys/fs/ext2/ext2.h",

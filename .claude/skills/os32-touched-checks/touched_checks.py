@@ -6,6 +6,7 @@
 """
 import argparse
 import os
+import re
 import subprocess
 import sys
 from collections import defaultdict
@@ -27,6 +28,12 @@ def build_entry(path):
     return path.startswith("build/") or path.endswith(".mk") or Path(path).name == "Makefile" or path == "userland/deploy.yaml"
 
 
+def rule_added(base):
+    """-I かコンパイルの行を、組み立ての規則に足したか (U126)。"""
+    diff = os.fsdecode(git("diff", "--no-renames", "-U0", base, "--", "Makefile", "*.mk"))
+    return re.search(r"^\+(?!\+\+ ).*(\s-I|\$\(CC\))", diff, re.M)
+
+
 def git(*args):
     return subprocess.check_output(["git", "-C", str(ROOT), *args])
 
@@ -39,6 +46,12 @@ def changed(base):
     changes = dict(zip(fields[1::2], fields[::2]))
     changes.update(dict.fromkeys(os.fsdecode(added).split("\0")[:-1], "A"))
     return base, changes
+
+
+def flags_changed(base):
+    diff = git("diff", "-U0", base, "--", "build", "Makefile", "sdk/link").decode(errors="replace")
+    return any(line[:1] in "+-" and line[:3] not in ("+++", "---") and re.search(r"FLAGS\w*\s*[:+?]?=|--gc-sections|\*\(\.", line)
+               for line in diff.splitlines())
 
 
 def main():
@@ -78,9 +91,18 @@ def main():
     if ci_only:
         print(f"■ CI に任せる (手元で回さない): {' '.join(ci_only)}")
         print("  新しいソースを足した段だけ src_owner と build_sources を 1 回")
+        if base and "x86_pcat_common_compile" in ci_only and rule_added(base):
+            print("  規則に -I かコンパイルの行を足している: 完了の前に 1 回 (約 1 分、U126)")
+            print("python3 -B -m tests.infra.ci run --check x86_pcat_common_compile")
+        if "include_layers" in ci_only and any(status == "A" and path.startswith("sys/platform/powermac/") for path, status in changes.items()):
+            print("  PowerMac にソースを足している: 完了の前に 1 回 (約 1 分、U126)")
+            print("python3 -B -m tests.infra.ci run --gate weekly --check include_layers --config powermac")
     if entry_only:
         print(f"■ 組み立ての入口だけが理由 (CI に任せる): {' '.join(entry_only)}")
         print("  旗・リンク・順の規則を変えた段だけ、関係する物を名指しで回す")
+        if base and flags_changed(base):
+            print("  組み立ての旗かリンクの規則が変わっている: make clean の後に、push の前に全部を 1 回 (U127)")
+            print("python3 -B -m tests.infra.ci run" + "".join(f" --check {key}" for key in sorted({*entry_only, "ring3_instructions"})))
     print(f"■ 週次専用 (直接の構成がすべて週次専用): {len(weekly_only)} 件")
     for check_id in weekly_only:
         print(f"  {check_id} ({', '.join(sorted(direct[check_id]))})")

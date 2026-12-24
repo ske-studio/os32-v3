@@ -322,6 +322,7 @@ void shell_print_utf8(const char *utf8_str, u8 color)
             continue;
         }
         if (*p == '\r') { cursor_x = 0; p++; continue; }
+        if (*p == ASCII_BS) { if (cursor_x > 0) cursor_x--; p++; continue; }
         if (*p == '\t') { cursor_x = (cursor_x + CONSOLE_TAB_COLS) & ~(CONSOLE_TAB_COLS - 1); p++; continue; }
 
         dec = utf8_decode(p);
@@ -364,6 +365,7 @@ void console_write(const char *buf, u32 size, u8 color)
             continue;
         }
         if (*p == '\r') { cursor_x = 0; p++; remaining--; continue; }
+        if (*p == ASCII_BS) { if (cursor_x > 0) cursor_x--; p++; remaining--; continue; }
         if (*p == '\t') { cursor_x = (cursor_x + CONSOLE_TAB_COLS) & ~(CONSOLE_TAB_COLS - 1); p++; remaining--; continue; }
 
         if (remaining < UTF8_MAX_BYTES) {

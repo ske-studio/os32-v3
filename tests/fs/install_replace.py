@@ -63,6 +63,26 @@ def pc98(folder):
         if case != "success" and image.read_bytes() != original:
             raise Failure(f"PC-98 rejected installation changed image: {case}")
 
+    # fdisk §7, O–Q. 64 sectors/cylinder. Keep non-default IPL and reserved bytes.
+    for first, last in ((416, 639), (416, 720), (0, 639), (415, 639)):
+        disk = bytearray(original)
+        for slot, sid, lo, hi in ((0, 0xe2, 32, 415), (1, 0x21, first, 511), (2, 0xe2, 512, last)):
+            off = 512 + slot*32
+            struct.pack_into("<BBH2xH2xH2xH16s", disk, off, 0x80, sid, 0x1234, 7, lo, hi,
+                             b"OS32" if sid == 0xe2 else b"DATA")
+        tail = 416*64*512
+        disk[tail:] = b"X" * (len(disk)-tail)
+        image.write_bytes(disk)
+        result = subprocess.run(["qemu-i386", exe, "reuse", image], capture_output=True, timeout=30)
+        after = image.read_bytes()
+        if first == 416:
+            if (result.returncode or b"Type ERASE:" in result.stdout or b"Partitions kept: 2" not in result.stdout
+                    or after[512:1024] != disk[512:1024] or after[18*512:32*64*512] != disk[18*512:32*64*512]
+                    or after[32*64*512] != 0xfa or after[tail:] != disk[tail:]):
+                raise Failure(f"PC-98 partition preservation mismatch: {last} {result.stdout!r}")
+        elif result.returncode or b"Type ERASE:" not in result.stdout or after != disk:
+            raise Failure(f"PC-98 unsafe reuse: {first}")
+
     pc98_packages(folder)
     cd_records = json.loads((FIX / "pc98_cdinst.json").read_text())
     for case, expected in cd_records.items():
@@ -329,6 +349,9 @@ def media_cases(folder, exe, machine, original=None):
         if (folder / "tail.bin").read_bytes() != tail.read_bytes():
             raise Failure("PC98: split package tail mismatch")
     else:
+        kept = run("reuse", "1\ny", 0, changed=True)
+        if "Partitions kept: 2" not in kept or "Type ERASE:" in kept:
+            raise Failure("PowerMac reuse confirmation mismatch")
         output = run("success", "1\ny", 0, changed=True)
         expected = json.loads((FIX / "pc98_cdinst.json").read_text())["success"]["output"]
         if not output.endswith(expected[expected.index("[81]=== Installation Complete"):]):

@@ -27,7 +27,7 @@ Device *ext2_dev_for(int ide_drive)
 }
 
 static int platform_part_resolve(int unit, unsigned number, u32 *base, u32 *len,
-                                 int formatting)
+                                 int formatting, int *later)
 {
     struct platform_disk_geometry info = {0};
     Device *dev = dev_raw_disk(unit);
@@ -44,7 +44,8 @@ static int platform_part_resolve(int unit, unsigned number, u32 *base, u32 *len,
     if (pc98pt_get(table, number - 1, &entry) ||
         pc98pt_entry_empty(&entry)) return EXT2_ERR_NOTFOUND;
     int src = bootinfo_part_geom(unit, &heads, &spt);
-    if (formatting && src != BOOTINFO_GEOM_BIOS) return EXT2_ERR_INVAL;
+    /* BIOS から見えない 3・4 台目は、fdisk も IDENTIFY の幾何で表を書く。 */
+    if (formatting && src != BOOTINFO_GEOM_BIOS && unit < IDE_DRIVES_PER_BANK) return EXT2_ERR_INVAL;
     if (src < 0 || !info.total_sectors ||
         (info.phys_sector_size && info.phys_sector_size != 512) ||
         pc98pt_entry_range(&entry, heads, spt, info.total_sectors, &first, &sectors))
@@ -55,8 +56,15 @@ static int platform_part_resolve(int unit, unsigned number, u32 *base, u32 *len,
         return EXT2_ERR_NOPART;
     }
     if (first < EXT2_FMT_MIN_LBA ||
-        first + sectors > hdprep_disk_limit(info.total_sectors, heads, spt))
+        first + sectors > pc98pt_os32_limit(info.total_sectors, heads * spt))
         return EXT2_ERR_INVAL;
+    if (later) {
+        int index;
+        unsigned long start, length;
+        if (pc98pt_find_os32(table, heads, spt, info.total_sectors, &index,
+                             &start, &length) != PC98PT_OK) return EXT2_ERR_NOPART;
+        *later = number != (unsigned)index + 1;
+    }
     *base = first;
     *len = sectors;
     return EXT2_OK;
@@ -125,14 +133,14 @@ int platform_ext2_resolve(int ide_drive, Device **dev, u32 *base, u32 *len)
     int ret;
     const struct ext2_medium_ops *loop = ext2_loop_medium(ide_drive);
     if (loop) {
-        ret = loop->find_part(ide_drive, base, len);
+        ret = loop->find_part(ide_drive, base, len, NULL);
         if (ret == EXT2_OK) *dev = loop->dev(ide_drive);
         return ret;
     }
     if ((unsigned)ide_drive <= 255 && VFS_HD_PART(ide_drive)) {
         *dev = ext2_dev_for(ide_drive);
         if (!*dev) return EXT2_ERR_IO;
-        return platform_part_resolve(VFS_HD_UNIT(ide_drive), VFS_HD_PART(ide_drive), base, len, 0);
+        return platform_part_resolve(VFS_HD_UNIT(ide_drive), VFS_HD_PART(ide_drive), base, len, 0, NULL);
     }
     if (ide_drive < 0 || ide_drive >= VFS_DEV_UNIT_MAX) return EXT2_ERR_IO;
     if (!dev_raw_disk(ide_drive)) return EXT2_ERR_IO;
@@ -170,11 +178,11 @@ static int ide_total_sectors(int drv, u32 *out)
     return EXT2_OK;
 }
 
-static int ide_find_part(int ide_drive, u32 *start, u32 *len)
+static int ide_find_part(int ide_drive, u32 *start, u32 *len, int *later)
 {
     int src = 0;
     if ((unsigned)ide_drive <= 255 && VFS_HD_PART(ide_drive))
-        return platform_part_resolve(VFS_HD_UNIT(ide_drive), VFS_HD_PART(ide_drive), start, len, 1);
+        return platform_part_resolve(VFS_HD_UNIT(ide_drive), VFS_HD_PART(ide_drive), start, len, 1, later);
     int ret = ext2_find_partition_ex(ide_drive, start, len, &src, NULL,
                                      (unsigned)ide_drive < VFS_DEV_UNIT_MAX);
     if (ret != EXT2_OK) return ret;

@@ -8,7 +8,7 @@ enum boot_kind bootjson_kind(const char *key)
 {
     static const char *const flags[] = {
         "GUI", "UISND", "KDEBUG", "BOOTSERIAL", "CONSOLE_DUAL", "E82557",
-        "E82557_PHYVENDOR", "USBDIAG", "SFS_LAN"
+        "E82557_PHYVENDOR", "USBDIAG", "SFS_LAN", "USRSKIP"
     };
     for (unsigned i = 0; i < sizeof(flags) / sizeof(flags[0]); i++)
         if (!kstrcmp(key, flags[i])) return FLAG;
@@ -18,6 +18,7 @@ enum boot_kind bootjson_kind(const char *key)
     if (!kstrcmp(key, "SFS_LAN_PEER")) return PEER;
     if (!kstrcmp(key, "LANG")) return LANGUAGE;
     if (!kstrcmp(key, "GFXMODE")) return GFX_MODE;
+    if (!kstrcmp(key, "USRDEV")) return USR_DEVICE;
     if (!kstrcmp(key, "MON_H")) return MON_HORIZONTAL;
     if (!kstrcmp(key, "MON_V")) return MON_VERTICAL;
     if (!kstrcmp(key, "MON_CLK")) return MON_CLOCK;
@@ -34,6 +35,16 @@ static bool valid(enum boot_kind kind, const char *s, unsigned n)
     if (kind == GFX_MODE) {
         unsigned w, h, bpp, hz;
         return !n || bootjson_mode(s,n,&w,&h,&bpp,&hz);
+    }
+    if (kind == USR_DEVICE) {
+        if (!n) return true;
+        if (n < 3 || s[0] != 'h' || s[1] != 'd' || s[2] < '0' || s[2] > '9')
+            return false;
+        if (n == 3) return true;
+        if ((n != 5 && n != 6) || s[3] != 'p' || s[4] < '1' || s[4] > '9')
+            return false;
+        return n == 5 || (s[5] >= '0' && s[5] <= '9' &&
+                          (s[4] - '0') * 10 + s[5] - '0' <= 63);
     }
     if (kind == FLAG) return n == 1 && (*s == '0' || *s == '1');
     if (kind == SECONDS) {

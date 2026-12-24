@@ -273,6 +273,34 @@ def exercise(command):
     verify_clean(path)
     content(path, "/a", data[:retained])
 
+    # Start slightly larger so mke2fs retains group five. e2fsck rebuilds its padding.
+    path = Path("blocks4")
+    subprocess.run(["mke2fs", "-qFt", "ext2", "-b", "4096", "-I", "128",
+                    "-N", "32960", "-O", "none,filetype,sparse_super,large_file",
+                    path, "131400"], check=True)
+    edit(path, "ssv blocks_count 131328")
+    os.truncate(path, 513 << 20)
+    if field(path, 1024 + 40) != 6592:
+        raise Failure("FAIL 513 MiB inode stride")
+    batch_edit(path, ["write data /second", "copy_inode /second <6593>", "unlink /second",
+                      "freei <12>", "seti <6593>", "link <6593> /second"])
+    if subprocess.run(["e2fsck", "-fy", path], stdout=subprocess.DEVNULL).returncode != 1:
+        raise Failure("FAIL prepare last group")
+    if inode(path, "/second") != 6593:
+        raise Failure("FAIL second group fixture")
+    batch_edit(path, ["write /dev/null /wide", "bmap -a /wide 1049612",
+                      "sif /wide size 4299214848"])
+    verify_clean(path)
+    run(path, "-n", 0, "Phase 5")
+    path = Path("backup4")
+    subprocess.run(["mke2fs", "-qFt", "ext2", "-b", "4096", "-O",
+                    "none,filetype,sparse_super", path, "196608"], check=True)
+    edit(path, "write data /second")
+    field(path, 1024 + 56, "H", 0)
+    run(path, "-y -b 262144", 0, "UPDATE STANDARD SUPERBLOCKS")
+    verify_clean(path)
+    content(path, "/second")
+
     path = create("backup", groups=2)
     edit(path, "write data /a")
     field(path, 1024 + 56, "H", 0)

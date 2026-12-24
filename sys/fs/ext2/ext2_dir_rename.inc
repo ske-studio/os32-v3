@@ -21,16 +21,16 @@ static int ext2_parent_of(Ext2Ctx *ctx, u32 dir_ino, u32 *out)
     ret = ext2_bmap(ctx, &inode, 0, &phys);
     if (ret != 0) return EXT2_ERR_IO;
     if (phys == 0) return EXT2_ERR_IO;   /* ディレクトリに先頭ブロックが無い */
-    if (ext2_read_block(ctx, phys, ctx->aux_buf) != 0) return EXT2_ERR_IO;
+    if (ext2_read_block(ctx, phys, ext2_aux_buf(ctx)) != 0) return EXT2_ERR_IO;
 
     pos = 0;
-    while (pos < EXT2_BLOCK_SIZE) {
-        u32 de_inode   = le32_rd(&ctx->aux_buf[pos]);
-        u16 de_reclen  = le16_rd(&ctx->aux_buf[pos + EXT2_DIRENT_RECLEN_OFF]);
-        u8  de_namelen = ctx->aux_buf[pos + EXT2_DIRENT_NAMELEN_OFF];
+    while (pos < ctx->sb_info.block_size) {
+        u32 de_inode   = le32_rd(&ext2_aux_buf(ctx)[pos]);
+        u16 de_reclen  = le16_rd(&ext2_aux_buf(ctx)[pos + EXT2_DIRENT_RECLEN_OFF]);
+        u8  de_namelen = ext2_aux_buf(ctx)[pos + EXT2_DIRENT_NAMELEN_OFF];
         if (de_reclen == 0) break;
         if (de_inode != 0 && de_namelen == 2 &&
-            ctx->aux_buf[pos + EXT2_DIRENT_NAME_OFF] == '.' && ctx->aux_buf[pos + EXT2_DIRENT_NAME_OFF + 1] == '.') {
+            ext2_aux_buf(ctx)[pos + EXT2_DIRENT_NAME_OFF] == '.' && ext2_aux_buf(ctx)[pos + EXT2_DIRENT_NAME_OFF + 1] == '.') {
             *out = de_inode;
             return EXT2_OK;
         }
@@ -54,19 +54,19 @@ static int ext2_set_dotdot(Ext2Ctx *ctx, u32 dir_ino, u32 new_parent)
     ret = ext2_bmap(ctx, &inode, 0, &phys);
     if (ret != 0) return EXT2_ERR_IO;
     if (phys == 0) return EXT2_ERR_IO;
-    ret = ext2_read_block(ctx, phys, ctx->aux_buf);
+    ret = ext2_read_block(ctx, phys, ext2_aux_buf(ctx));
     if (ret != 0) return EXT2_ERR_IO;
 
     pos = 0;
-    while (pos < EXT2_BLOCK_SIZE) {
-        u32 de_inode   = le32_rd(&ctx->aux_buf[pos]);
-        u16 de_reclen  = le16_rd(&ctx->aux_buf[pos + EXT2_DIRENT_RECLEN_OFF]);
-        u8  de_namelen = ctx->aux_buf[pos + EXT2_DIRENT_NAMELEN_OFF];
+    while (pos < ctx->sb_info.block_size) {
+        u32 de_inode   = le32_rd(&ext2_aux_buf(ctx)[pos]);
+        u16 de_reclen  = le16_rd(&ext2_aux_buf(ctx)[pos + EXT2_DIRENT_RECLEN_OFF]);
+        u8  de_namelen = ext2_aux_buf(ctx)[pos + EXT2_DIRENT_NAMELEN_OFF];
         if (de_reclen == 0) break;
         if (de_inode != 0 && de_namelen == 2 &&
-            ctx->aux_buf[pos + EXT2_DIRENT_NAME_OFF] == '.' && ctx->aux_buf[pos + EXT2_DIRENT_NAME_OFF + 1] == '.') {
-            le32_wr(&ctx->aux_buf[pos], new_parent);
-            ret = ext2_write_block(ctx, phys, ctx->aux_buf);
+            ext2_aux_buf(ctx)[pos + EXT2_DIRENT_NAME_OFF] == '.' && ext2_aux_buf(ctx)[pos + EXT2_DIRENT_NAME_OFF + 1] == '.') {
+            le32_wr(&ext2_aux_buf(ctx)[pos], new_parent);
+            ret = ext2_write_block(ctx, phys, ext2_aux_buf(ctx));
             return (ret != 0) ? EXT2_ERR_IO : EXT2_OK;
         }
         pos += de_reclen;
@@ -242,8 +242,8 @@ static u8 ext2_g_pub[EXT2_SECTOR_SIZE];
  *         0 … **未公開** (old_ino のまま。何も壊れていない)
  *        -1 … **不明**。呼び手は D を解放してはいけない
  *
- * 「書き込みが失敗した = 未変更」とは**言えない**。1KB を 512B ずつ書く経路
- * なので、フィールドがブロックの後半にある配置では前半だけ届くこともある。
+ * 「書き込みが失敗した = 未変更」とは**言えない**。セクタが届いた後で
+ * 完了の通知に失敗することもある。
  * だから失敗したら必ず読み直す。 */
 static int ext2_publish_entry(Ext2Ctx *ctx, u32 phys, u32 pos,
                               u32 old_ino, u32 new_ino)

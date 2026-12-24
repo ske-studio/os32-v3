@@ -94,23 +94,33 @@ int pc98pt_count_used(const unsigned char *sect)
     return n;
 }
 
-/* ヘッド・セクタは 1 バイトの欄なので 1〜255。0 は割り算を壊す。 */
-static int geom_ok(unsigned long heads, unsigned long spt)
-{
-    return (heads >= 1 && heads <= 255 && spt >= 1 && spt <= 255) ? 1 : 0;
-}
-
 int pc98pt_chs_to_lba(unsigned long cyl, unsigned long head, unsigned long sect,
                       unsigned long heads, unsigned long spt,
                       unsigned long *out_lba)
 {
     if (!out_lba) return PC98PT_ERR_ARG;
-    if (!geom_ok(heads, spt)) return PC98PT_ERR_GEOM;
+    if (!pc98pt_geom_ok(heads, spt)) return PC98PT_ERR_GEOM;
     if (head >= heads || sect >= spt || cyl > PC98PT_MAX_CYL)
         return PC98PT_ERR_RANGE;
     /* 最大 65535 × 255 × 255 + … < 2^32 — 32 ビットに収まる */
     *out_lba = (cyl * heads + head) * spt + sect;
     return PC98PT_OK;
+}
+
+/* The name stores an absolute cylinder, independent of the current HPA. */
+static unsigned long end_cylinder(const PC98PartEntry *e)
+{
+    unsigned long value = 0;
+    if (e->sys_id != PC98PT_SID_OS32 || e->name[15] != ' ') return e->end_cyl;
+    for (int i = 0; i < 9; i++)
+        if (e->name[i] != "OS32 END "[i]) return e->end_cyl;
+    for (int i = 9; i < 15; i++) {
+        char c = e->name[i];
+        if (c >= '0' && c <= '9') value = value * 16 + c - '0';
+        else if (c >= 'A' && c <= 'F') value = value * 16 + c - 'A' + 10;
+        else return e->end_cyl;
+    }
+    return value > e->end_cyl ? value : e->end_cyl;
 }
 
 int pc98pt_entry_range(const PC98PartEntry *e,
@@ -122,7 +132,7 @@ int pc98pt_entry_range(const PC98PartEntry *e,
     int rc;
 
     if (!e || !out_start || !out_len) return PC98PT_ERR_ARG;
-    if (!geom_ok(heads, spt)) return PC98PT_ERR_GEOM;
+    if (!pc98pt_geom_ok(heads, spt)) return PC98PT_ERR_GEOM;
 
     rc = pc98pt_chs_to_lba(e->start_cyl, e->start_head, e->start_sector,
                            heads, spt, &start);
@@ -131,7 +141,10 @@ int pc98pt_entry_range(const PC98PartEntry *e,
     /* 終わり (排他) = 終了シリンダの次のシリンダの先頭。
      * (65535 + 1) × 255 × 255 = 4,261,478,400 < 2^32 */
     cylsz = heads * spt;
-    end_excl = ((unsigned long)e->end_cyl + 1UL) * cylsz;
+    unsigned long last = end_cylinder(e);
+    if (last > e->end_cyl && last + 1 > 0x10000000UL / cylsz)
+        return PC98PT_ERR_RANGE;
+    end_excl = (last + 1) * cylsz;
 
     if (end_excl <= start) return PC98PT_ERR_RANGE;
     if (disk_total != 0 && end_excl > disk_total) return PC98PT_ERR_RANGE;
@@ -204,7 +217,7 @@ int pc98pt_make(PC98PartEntry *e, unsigned long start, unsigned long len,
     int i;
 
     if (!e || !nm) return PC98PT_ERR_ARG;
-    if (!geom_ok(heads, spt)) return PC98PT_ERR_GEOM;
+    if (!pc98pt_geom_ok(heads, spt)) return PC98PT_ERR_GEOM;
     if (len == 0) return PC98PT_ERR_RANGE;
     cylsz = heads * spt;
     if ((start % cylsz) != 0 || (len % cylsz) != 0) return PC98PT_ERR_ALIGN;
@@ -233,6 +246,12 @@ int pc98pt_make(PC98PartEntry *e, unsigned long start, unsigned long len,
     }
     for (; i < PC98PT_NAME_LEN; i++) e->name[i] = ' ';
     return PC98PT_OK;
+}
+
+unsigned long pc98pt_os32_limit(unsigned long total, unsigned long cyl)
+{
+    if (total > 0x10000000UL) total = 0x10000000UL;
+    return total - total % cyl;
 }
 
 unsigned long hdprep_disk_limit(unsigned long total, unsigned long heads, unsigned long spt)

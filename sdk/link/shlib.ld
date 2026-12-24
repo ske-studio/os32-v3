@@ -36,6 +36,7 @@ SECTIONS
     }
 
     .rodata : {
+        __instructions_end = .;
         *(.rodata*)
     }
 

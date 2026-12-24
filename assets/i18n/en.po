@@ -281,6 +281,34 @@ msgid "mount_failed"
 msgstr "mount: failed %d\n"
 
 msgctxt "app:sh"
+msgid "usr_off"
+msgstr "usr volume %s is off (mount --usr on)\n"
+
+msgctxt "app:sh"
+msgid "usr_missing"
+msgstr "usr volume %s is not mounted: /usr /db /home /data /test are unavailable.\n  check: fdisk -l / fsck %s / mount --usr on\n"
+
+msgctxt "app:sh"
+msgid "usr_hidden"
+msgstr "note: %s on %s will be hidden\n"
+
+msgctxt "app:sh"
+msgid "usr_busy"
+msgstr "run: mount --usr off, reboot, then none\n"
+
+msgctxt "app:sh"
+msgid "usr_reboot"
+msgstr "takes effect after reboot\n"
+
+msgctxt "app:sh"
+msgid "usr_config"
+msgstr "mount: check USRDEV and /etc/system.cfg\n"
+
+msgctxt "app:sh"
+msgid "usr_restore"
+msgstr "mount: failed to restore settings (USRDEV=%s USRSKIP=%s) - mount --usr\n"
+
+msgctxt "app:sh"
 msgid "umount_missing"
 msgstr "umount: %s: not mounted\n"
 
@@ -3747,7 +3775,7 @@ msgstr "Refused: %s (code %d). Nothing was written.\n"
 
 msgctxt "app:inst"
 msgid "inst_foreign_hint"
-msgstr "  hd0 holds another system's partitions or boot code. OS32 does not\n  install next to them: the only way onto this disk is to ERASE its whole\n  partition table (asked after the confirmation below).\n"
+msgstr "  hd0 holds another system's partitions or boot code. This partition\n  table cannot be kept: the only way onto this disk is to ERASE the whole\n  table (asked after the confirmation below). To keep the other\n  partitions, stop here.\n"
 
 msgctxt "app:inst"
 msgid "inst_repair"
@@ -3896,6 +3924,22 @@ msgstr "  hd0's whole partition table (LBA 0 and 1) will be erased first.\n"
 msgctxt "app:inst"
 msgid "inst_drive"
 msgstr "Target: hd0 (IDE drive 0 = BIOS DA 80h), %s\n"
+
+msgctxt "app:inst"
+msgid "inst_keep_writes"
+msgstr "  Writes: ext2 in the OS32 partition, loader (LBA 2..17), IPL (LBA 0)\n"
+
+msgctxt "app:inst"
+msgid "inst_run_hdprep"
+msgstr "  OS32 has no partition on this disk yet. Run hdprep first.\n"
+
+msgctxt "app:inst"
+msgid "inst_kept"
+msgstr "  Partitions kept: %u\n"
+
+msgctxt "app:inst"
+msgid "inst_boot_menu"
+msgstr "  Rewriting the boot code at the start of the disk removes other OS boot menus.\n"
 
 msgctxt "app:inst"
 msgid "inst_writes"
@@ -4193,7 +4237,7 @@ msgstr "fsck: %s: not supported (ext3 journal); nothing was changed\n"
 #. max-cols: 80
 msgctxt "app:fsck"
 msgid "features"
-msgstr "fsck: %s: not supported; nothing was changed\n"
+msgstr "fsck: %s: not supported (ext2, 1 or 4 KiB blocks). No changes\n"
 
 #. max-cols: 80
 msgctxt "app:fsck"
@@ -4245,7 +4289,15 @@ msgstr "(free)"
 
 msgctxt "app:fdisk"
 msgid "beyond"
-msgstr "(free, beyond BIOS)"
+msgstr "(free, additional OS32 only)"
+
+msgctxt "app:fdisk"
+msgid "hidden_free"
+msgstr "Only partitions starting inside the BIOS range can use space beyond it."
+
+msgctxt "app:fdisk"
+msgid "range_limit"
+msgstr "fdisk: Boot and FAT partitions cannot use space reserved for additional OS32."
 
 msgctxt "app:fdisk"
 msgid "new"

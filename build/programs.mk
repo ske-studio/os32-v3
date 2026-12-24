@@ -737,7 +737,15 @@ userland/system/install.elf: userland/system/install.c $(INST_HDRS) $(INST_OBJ) 
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/system/install.o $(INST_OBJ) $(LIBMSG_OBJ) -lc -lgcc
 userland/system/hsync.elf userland/system/inst_disk.o: userland/system/ext2_need.h
 userland/system/hsync.elf: userland/system/hsync_protect.inc userland/system/hsync_fep.inc
-userland/system/hsync.elf: PROGRAM_FLAGS += -Isys/arch/$(ARCH)
+userland/system/bootjson.o: lib/bootjson.c lib/bootjson.h lib/corejson/core_json.h sys/kern/kstring.h
+userland/system/core_json.o: private PROGRAM_FLAGS += -DNDEBUG
+userland/system/core_json.o: lib/corejson/core_json.c lib/corejson/core_json.h
+userland/system/kstring_c.o: sys/kern/kstring_c.c sys/kern/kstring.h
+userland/system/bootjson.o userland/system/core_json.o userland/system/kstring_c.o: | $(ABI_CONTRACT_ORDER)
+	$(CC) $(PROGRAM_FLAGS) -Isys/kern -c $< -o $@
+userland/system/hsync.elf: userland/system/hsync.c userland/system/bootjson.o userland/system/core_json.o userland/system/kstring_c.o sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)
+	$(CC) $(PROGRAM_FLAGS) -Isys/arch/$(ARCH) -MT $@ -c userland/system/hsync.c -o userland/system/hsync.o
+	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/system/hsync.o $(filter userland/system/%.o,$^) -lc -lgcc
 userland/system/hsync.elf: lib/crc32_core.inc sys/kern/exec/os32x_hdr.c sys/kern/exec/os32x_hdr.h sys/include/endian_le.h sys/arch/$(ARCH)/arch_exec_image.h
 
 # === ELF → RAW → OS32X BIN 変換 ===
@@ -873,7 +881,7 @@ $(BUILD_OUT)/gx_shlib_context.o: userland/lib/gfx/v2/context.c userland/lib/gfx/
 	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx) -Ilib -Isys/kern -DGX_SHLIB -c $< -o $@
 
 userland/libos32gui.elf: sdk/link/shlib.ld $(BUILD_OUT)/gx_shlib_context.o $(SHLIB_GUI_LIB) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ)
-	$(LD) -m elf_i386 -T sdk/link/shlib.ld -nostdlib --nmagic --gc-sections \
+	$(LD) -m elf_i386 -T sdk/link/shlib.ld -nostdlib --nmagic --gc-sections -u gfx2_draw_enter \
 		--allow-multiple-definition -L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib \
 		-L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0 -o $@ \
 		$(BUILD_OUT)/gx_shlib_context.o $(LGRP_BEG) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ) $(SHLIB_GUI_LIB) $(LGRP_END) -lc -lgcc

@@ -156,6 +156,14 @@ int main(int argc, char **argv)
     FAIL_IF(bootcfg_update("UISND", "1", 0) || bootcfg_get("UISND", out, 4) != 1 || kstrcmp(out, "1"), "UISND on");
     FAIL_IF(bootcfg_update("UISND", "2", 0) >= 0, "UISND invalid");
     load("{}");
+    FAIL_IF(bootcfg_update("USRDEV", "hd0p3", 0) || bootcfg_update("USRSKIP", "1", 0) ||
+            bootcfg_get("USRDEV", out, sizeof(out)) != 1 || kstrcmp(out, "hd0p3") ||
+            bootcfg_get("USRSKIP", out, sizeof(out)) != 1 || kstrcmp(out, "1"), "usr settings");
+    FAIL_IF(bootcfg_update("USRDEV", "hd0p0", 0) >= 0 ||
+            bootcfg_update("USRSKIP", "2", 0) >= 0, "usr invalid");
+    FAIL_IF(bootcfg_update("USRDEV", "hd1", 0) || bootcfg_update("USRDEV", "", 0) ||
+            bootcfg_get("USRDEV", out, sizeof(out)) != 1 || *out, "usr clear");
+    load("{}");
     readonly = 1;
     CHECK(bootcfg_update("GUI", "1", 0) < 0 && !kstrcmp(file, "{}"));
     CHECK(!allocated && !opens);

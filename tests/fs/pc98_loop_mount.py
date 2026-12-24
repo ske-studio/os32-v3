@@ -31,11 +31,20 @@ def probe(flags, *, extra_sources=(), output=None):
                "sys/dev/block/ext2_medium_loop.c", "sys/platform/pc98/boot_names.c",
                "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/kern/mm/kmalloc.c",
                "sys/kern/kstring.c", "sys/kern/kstring_c.c"]
+    if "-DGFX2_ABI_PROBE" not in flags:  # its loader has its own page allocator
+        sources.append("tests/support/fixtures/ext2_pages.c")
     if "-DISO_MEDIA_PROBE" in flags:
         sources += [FIXTURE.with_name("media.c"), "sys/dev/ata/atapi_body.c"]
         from tools.ops.kernel_includes import include_flags
         sources += ["sys/kapi/kapi_generated.c"]
         flags = [*flags, *include_flags(Path.cwd())]
+    if "-DBLOCK4_PROBE" in flags:
+        image = exe.parent / "loop4.img"
+        subprocess.run(["mke2fs", "-qFt", "ext2", "-b", "4096", "-I", "128",
+                        "-O", "none,filetype,sparse_super", "-N", "64", image, "256"], check=True)
+        asm = exe.parent / "loop4.S"
+        asm.write_text(f'.section .rodata\n.globl loop4\nloop4:\n.incbin "{image}"\n')
+        sources.append(asm)
     if "-DFLAT_PROBE" in flags:
         directory = exe.parent
         note = directory / "NOTE.TXT"
@@ -85,6 +94,7 @@ def probe(flags, *, extra_sources=(), output=None):
 
 def verify(config):
     result = probe([])
+    probe(["-DBLOCK4_PROBE"])
     probe(["-DBACKING_PROBE"])
     probe(["-DISO_MEDIA_PROBE"])
     trace = probe(["-DHD_TRACE"])

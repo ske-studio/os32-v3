@@ -120,10 +120,28 @@ static u32 stage2_crc(const u8 *data)
     return crc32_core_final(crc32_core_update(CRC32_INIT, data, INST_LOADER_MAX));
 }
 
+static int stage2_other_layout(int root, unsigned long heads, unsigned long spt)
+{
+    const u32 end = INST_LOADER_LBA + INST_LOADER_MAX / IH_SECT;
+    unsigned long start, len;
+    for (int i = 0; i < PC98PT_MAX_ENTRIES; i++) {
+        PC98PartEntry entry;
+        if (i == root) continue;
+        if (pc98pt_get(ih_lba1, i, &entry) != PC98PT_OK) return -1;
+        if (pc98pt_entry_empty(&entry)) continue;
+        if (pc98pt_entry_range(&entry, heads, spt, 0, &start, &len) != PC98PT_OK)
+            return -1;
+        if (start < end && start + len > INST_LOADER_LBA)
+            return -1;
+    }
+    return 0;
+}
+
 static int stage2_fd_layout(KernelAPI *api, const IdeInfo *info)
 {
     HddGeom hg;
     unsigned long start, len;
+    int root;
 
     /* 救済 FD が測った BIOS 幾何だけで区画の範囲を判定する。 */
     if (api->hdd_geom_info(INST_DRIVE, &hg) || !hg.bios_queried || !hg.bios_valid ||
@@ -146,12 +164,11 @@ static int stage2_fd_layout(KernelAPI *api, const IdeInfo *info)
         return -1;
     }
     if (api->ide_read_sector(INST_DRIVE, PC98PT_LBA, ih_lba1) != 0 ||
-        pc98pt_count_used(ih_lba1) != 1 ||
         pc98pt_find_os32(ih_lba1, hg.bios_heads, hg.bios_spt,
-                         info->total_sectors, NULL, &start, &len) != PC98PT_OK ||
+                         info->total_sectors, &root, &start, &len) != PC98PT_OK ||
         start < INST_LOADER_LBA + INST_LOADER_MAX / IH_SECT)
         return -1;
-    return 0;
+    return stage2_other_layout(root, hg.bios_heads, hg.bios_spt);
 }
 
 static int stage2_hdd_layout(KernelAPI *api, u32 total)
@@ -183,17 +200,7 @@ static int stage2_hdd_layout(KernelAPI *api, u32 total)
         start != base)
         return -1;
 
-    for (int i = 0; i < PC98PT_MAX_ENTRIES; i++) {
-        PC98PartEntry entry;
-        if (i == root) continue;
-        if (pc98pt_get(ih_lba1, i, &entry) != PC98PT_OK) return -1;
-        if (pc98pt_entry_empty(&entry)) continue;
-        if (pc98pt_entry_range(&entry, heads, spt, total, &start, &len) != PC98PT_OK)
-            return -1;
-        if (start < end && start + len > INST_LOADER_LBA)
-            return -1;
-    }
-    return 0;
+    return stage2_other_layout(root, heads, spt);
 }
 
 static int stage2_target(KernelAPI *api, IdeInfo *info, int hdd)
@@ -550,6 +557,16 @@ int platform_install_target(KernelAPI *api, InstTarget *t)
     }
     rc = inst_classify(ih_lba0, ih_lba1, t->plan.heads, t->plan.spt,
                        geometry.ata_total, t->plan.start, &t->mode);
+    if (!rc && t->mode == INST_MODE_RECREATE) {
+        HdprepPlan *p = &t->plan;
+        if (pc98pt_find_os32(ih_lba1, p->heads, p->spt, p->disk_limit,
+                             NULL, &p->start, &p->len) != PC98PT_OK) {
+            rc = pc98pt_count_used(ih_lba1) > 1 ? INST_E_MULTI : INST_E_BROKEN;
+        } else {
+            p->probe_lba = p->start + p->len - 1;
+            p->end_cyl = p->probe_lba / p->cyl_sectors;
+        }
+    }
     if (rc != 0) {
         if (!ih_erasable(rc)) { target_refuse(api, rc); return rc; }
         /* 消す道 (N4 の例外): まだ消さない。要約を出し、消した後の空のディスクと
@@ -596,8 +613,16 @@ void inst_hdd_describe(KernelAPI *api, const InstTarget *t)
                  "  OS32 area: LBA %u..%u (%u MB), cyl %u..%u at %u heads x %u sectors\n",
                  p->start, p->start + p->len - 1UL, p->len / HDPREP_SECTORS_PER_MB,
                  p->start / p->cyl_sectors, p->end_cyl, p->heads, p->spt);
-    api->kprintf(ATTR_WHITE, "%s",
-                 os32_msg(M_INST_WRITES));
+    if (t->mode == INST_MODE_RECREATE) {
+        int kept = pc98pt_count_used(ih_lba1) - 1;
+        api->kprintf(ATTR_WHITE, "%s", os32_msg(M_INST_KEEP_WRITES));
+        if (kept) {
+            api->kprintf(ATTR_CYAN, os32_msg(M_INST_KEPT), kept);
+            api->kprintf(ATTR_YELLOW, "%s", os32_msg(M_INST_BOOT_MENU));
+        }
+    } else {
+        api->kprintf(ATTR_WHITE, "%s", os32_msg(M_INST_WRITES));
+    }
     if (t->erase_needed) {
         inst_print(api->kprintf, ATTR_RED, M_INST_FOREIGN_DISK, inst_reason(t->erase_code), t->erase_code);
         api->kprintf(ATTR_RED, "%s",
@@ -644,6 +669,8 @@ int inst_hdd_release(KernelAPI *api, InstTarget *t)
 int platform_install_partition(KernelAPI *api, const InstTarget *t)
 {
     int rc;
+
+    if (t->mode == INST_MODE_RECREATE) return 0;
 
     /* ---- 区画表 → 読み戻し比較 ---- */
     rc = inst_build_pt(ih_sect, &t->plan);

@@ -4,11 +4,11 @@
 /*  マルチインスタンス対応: 全関数が Ext2Ctx* を受け取り、                   */
 /*  グローバル状態ではなくコンテキスト経由でインスタンスを識別する。          */
 /*                                                                          */
-/*  ブロック→セクタ変換:                                                    */
-/*    1 ext2ブロック (1024B) = 2 IDEセクタ (512B)                           */
-/*    ext2ブロックN → IDEセクタ (N*2)                                      */
+/*  ブロック番号を sector_shift で区画相対のセクタ番号に変換する。          */
 /* ======================================================================== */
 
+#include "kmalloc.h"
+#include "../../kern/mm/pgalloc.h"
 #include "install_access.h"
 #include "ext2_priv.h"
 #include "platform_ext2.h"
@@ -31,7 +31,7 @@
 
 static int ext2_super_set_flag(Ext2Ctx *ctx, int large)
 {
-    u32 sector = ctx->base_lba + EXT2_SUPER_LBA;
+    u32 sector = ext2_super_lba(ctx->base_lba);
     u8 *buf = ctx->error_sector;
     if (dev_blk_read_lba(ctx->dev, sector, 1, buf) != 0) return EXT2_ERR_IO;
     if (large) {
@@ -58,8 +58,8 @@ int ext2_mark_large_file(Ext2Ctx *ctx)
 
 void ext2_fs_error(Ext2Ctx *ctx)
 {
-    ext2_read_cache_reset();
     if (!ctx) return;
+    ext2_reset_mount_cache(ctx);
     if (ctx->fs_error) return;          /* 2 回目以降は何もしない */
     ctx->fs_error = 1;                  /* **先に**立てる (下の I/O の失敗で再入しない) */
 
@@ -69,7 +69,7 @@ void ext2_fs_error(Ext2Ctx *ctx)
     kprintf(KLOG_LEGACY_LIGHT_RED, "[EXT2] I/O error on metadata: writes disabled until remount "
                   "(run e2fsck)\n");
 
-    /* スーパーブロック = ブロック 1 = セクタ base+2 の先頭 512B に s_state が居る。
+    /* スーパーブロック (区画の先頭 + 2 セクタ) の先頭 512B に s_state が居る。
      * **そのセクタだけ**を読み直して 1 フィールドだけ変えて書く。空き数などの
      * メモリ上の値は書かない (操作の途中で、ビットマップと合っている保証が無い)。
      * 失敗しても何もしない — メモリ上のエラー状態は立っている。 */
@@ -98,7 +98,7 @@ int ext2_check_writable(Ext2Ctx *ctx)
  * 次の ext2_sync() が実際にディスクへ書く。 */
 void ext2_meta_touch(Ext2Ctx *ctx, u32 group)
 {
-    u32 window = ctx->gd_win_block[0] == group / EXT2_GD_PER_BLOCK ? 0 : 1;
+    u32 window = ctx->gd_win_block[0] == (group >> ctx->gd_shift) ? 0 : 1;
     ctx->gd_dirty[window] = 1;
     if (platform_install_medium())
         install_dirty_begin(ctx, ctx->dev, ctx->base_lba, ctx->part_len);
@@ -167,32 +167,39 @@ void ext2_path_memo_put(Ext2Ctx *ctx, const char *path, u32 ino)
 int ext2_write_super_raw(Ext2Ctx *ctx)
 {
     int ret;
-    ret = ext2_read_block(ctx, 1, ctx->block_buf);
-    if (ret != 0) return EXT2_ERR_IO;
-    le32_wr(&ctx->block_buf[EXT2_SB_FREE_BLOCKS_COUNT_OFF], ctx->sb_info.free_blocks_count);
-    le32_wr(&ctx->block_buf[EXT2_SB_FREE_INODES_COUNT_OFF], ctx->sb_info.free_inodes_count);
-    return ext2_write_block(ctx, 1, ctx->block_buf);
+    u32 sector = ext2_super_lba(ctx->base_lba);
+    ret = ext2_device_transfer(ctx, sector, EXT2_SUPER_SECTORS, ext2_block_buf(ctx), 0);
+    if (ret != 0) {
+        ext2_fs_error(ctx);
+        return EXT2_ERR_IO;
+    }
+    le32_wr(&ext2_block_buf(ctx)[EXT2_SB_FREE_BLOCKS_COUNT_OFF], ctx->sb_info.free_blocks_count);
+    le32_wr(&ext2_block_buf(ctx)[EXT2_SB_FREE_INODES_COUNT_OFF], ctx->sb_info.free_inodes_count);
+    ext2_reset_mount_cache(ctx);
+    ret = ext2_device_transfer(ctx, sector, EXT2_SUPER_SECTORS, 0, ext2_block_buf(ctx));
+    if (ret != 0) ext2_fs_error(ctx);
+    return ret;
 }
 
 static int ext2_gd_flush(Ext2Ctx *ctx, u32 w)
 {
     if (!ctx->gd_dirty[w]) return EXT2_OK;
     u32 block = ctx->gd_win_block[w];
-    u32 physical = EXT2_GDT_FIRST_BLOCK + block;
+    u32 physical = ext2_gdt_start(ctx->sb_info.first_data_block) + block;
     /* 未使用の欄と末尾の記述子を残す。 */
-    if (ext2_read_block(ctx, physical, ctx->gd_io) != 0) return EXT2_ERR_IO;
-    u32 count = ctx->num_groups - block * EXT2_GD_PER_BLOCK;
-    for (u32 i = 0; i < EXT2_GD_PER_BLOCK && i < count; i++) {
-        Ext2GroupDesc *gd = &ctx->gd_win[w][i];
+    if (ext2_read_block(ctx, physical, ext2_gd_io(ctx)) != 0) return EXT2_ERR_IO;
+    u32 count = ctx->num_groups - (block << ctx->gd_shift);
+    for (u32 i = 0; i < (1u << ctx->gd_shift) && i < count; i++) {
+        Ext2GroupDesc *gd = &ext2_window(ctx, w)[i];
         u32 offset = i * EXT2L_GD_SIZE;
-        le32_wr(&ctx->gd_io[offset + EXT2_GD_BLOCK_BITMAP_OFF], gd->block_bitmap);
-        le32_wr(&ctx->gd_io[offset + EXT2_GD_INODE_BITMAP_OFF], gd->inode_bitmap);
-        le32_wr(&ctx->gd_io[offset + EXT2_GD_INODE_TABLE_OFF], gd->inode_table);
-        le16_wr(&ctx->gd_io[offset + EXT2_GD_FREE_BLOCKS_OFF], gd->free_blocks);
-        le16_wr(&ctx->gd_io[offset + EXT2_GD_FREE_INODES_OFF], gd->free_inodes);
-        le16_wr(&ctx->gd_io[offset + EXT2_GD_USED_DIRS_OFF], gd->used_dirs);
+        le32_wr(&ext2_gd_io(ctx)[offset + EXT2_GD_BLOCK_BITMAP_OFF], gd->block_bitmap);
+        le32_wr(&ext2_gd_io(ctx)[offset + EXT2_GD_INODE_BITMAP_OFF], gd->inode_bitmap);
+        le32_wr(&ext2_gd_io(ctx)[offset + EXT2_GD_INODE_TABLE_OFF], gd->inode_table);
+        le16_wr(&ext2_gd_io(ctx)[offset + EXT2_GD_FREE_BLOCKS_OFF], gd->free_blocks);
+        le16_wr(&ext2_gd_io(ctx)[offset + EXT2_GD_FREE_INODES_OFF], gd->free_inodes);
+        le16_wr(&ext2_gd_io(ctx)[offset + EXT2_GD_USED_DIRS_OFF], gd->used_dirs);
     }
-    if (ext2_write_block(ctx, physical, ctx->gd_io) != 0) return EXT2_ERR_IO;
+    if (ext2_write_block(ctx, physical, ext2_gd_io(ctx)) != 0) return EXT2_ERR_IO;
     ctx->gd_dirty[w] = 0;
     return EXT2_OK;
 }
@@ -205,31 +212,31 @@ int ext2_write_gd_raw(Ext2Ctx *ctx)
 
 Ext2GroupDesc *ext2_gd(Ext2Ctx *ctx, u32 group)
 {
-    u32 block = group / EXT2_GD_PER_BLOCK;
-    u32 index = group % EXT2_GD_PER_BLOCK;
+    u32 block = group >> ctx->gd_shift;
+    u32 index = group & ((1u << ctx->gd_shift) - 1);
     for (u32 w = 0; w < 2; w++) {
         if (ctx->gd_win_block[w] == block) {
             ctx->gd_recent = w;
-            return &ctx->gd_win[w][index];
+            return &ext2_window(ctx, w)[index];
         }
     }
     u32 w = 1 - ctx->gd_recent;
     if (ext2_gd_flush(ctx, w) != 0 ||
-        ext2_read_block(ctx, EXT2_GDT_FIRST_BLOCK + block, ctx->gd_io) != 0)
+        ext2_read_block(ctx, ext2_gdt_start(ctx->sb_info.first_data_block) + block, ext2_gd_io(ctx)) != 0)
         return NULL;
-    for (u32 i = 0; i < EXT2_GD_PER_BLOCK; i++) {
-        Ext2GroupDesc *gd = &ctx->gd_win[w][i];
+    for (u32 i = 0; i < (1u << ctx->gd_shift); i++) {
+        Ext2GroupDesc *gd = &ext2_window(ctx, w)[i];
         u32 offset = i * EXT2L_GD_SIZE;
-        gd->block_bitmap = le32_rd(&ctx->gd_io[offset + EXT2_GD_BLOCK_BITMAP_OFF]);
-        gd->inode_bitmap = le32_rd(&ctx->gd_io[offset + EXT2_GD_INODE_BITMAP_OFF]);
-        gd->inode_table  = le32_rd(&ctx->gd_io[offset + EXT2_GD_INODE_TABLE_OFF]);
-        gd->free_blocks  = le16_rd(&ctx->gd_io[offset + EXT2_GD_FREE_BLOCKS_OFF]);
-        gd->free_inodes  = le16_rd(&ctx->gd_io[offset + EXT2_GD_FREE_INODES_OFF]);
-        gd->used_dirs    = le16_rd(&ctx->gd_io[offset + EXT2_GD_USED_DIRS_OFF]);
+        gd->block_bitmap = le32_rd(&ext2_gd_io(ctx)[offset + EXT2_GD_BLOCK_BITMAP_OFF]);
+        gd->inode_bitmap = le32_rd(&ext2_gd_io(ctx)[offset + EXT2_GD_INODE_BITMAP_OFF]);
+        gd->inode_table  = le32_rd(&ext2_gd_io(ctx)[offset + EXT2_GD_INODE_TABLE_OFF]);
+        gd->free_blocks  = le16_rd(&ext2_gd_io(ctx)[offset + EXT2_GD_FREE_BLOCKS_OFF]);
+        gd->free_inodes  = le16_rd(&ext2_gd_io(ctx)[offset + EXT2_GD_FREE_INODES_OFF]);
+        gd->used_dirs    = le16_rd(&ext2_gd_io(ctx)[offset + EXT2_GD_USED_DIRS_OFF]);
     }
     ctx->gd_win_block[w] = block;
     ctx->gd_recent = w;
-    return &ctx->gd_win[w][index];
+    return &ext2_window(ctx, w)[index];
 }
 
 /* ======================================================================== */
@@ -241,7 +248,7 @@ static int ext2_mount_supported(const u8 *sb)
     u32 log_size = le32_rd(sb + EXT2_SB_LOG_BLOCK_SIZE_OFF);
     if (ext2_bad_block_size(log_size)) {
         console_printf(KLOG_LEGACY_LIGHT_RED,
-                       "[EXT2] not mounted: block size %u (only 1024 is supported)\n",
+                       "[EXT2] not mounted: block size %u (supported: 1024, 4096)\n",
                        (u32)EXT2_BLOCK_SIZE << log_size);
         return EXT2_ERR_MAGIC;
     }
@@ -266,16 +273,16 @@ int ext2_mount(Ext2Ctx *ctx, int ide_drive)
     ret = platform_ext2_resolve(ide_drive, &ctx->dev, &ctx->base_lba, &ctx->part_len);
     if (ret != EXT2_OK) return ret;
     ctx->drive_num = ide_drive;
-    if (ctx->part_len < EXT2_MIN_PART_SECTORS) return EXT2_ERR_NOPART;   /* ブロック 0〜1 も無い */
+    if (ctx->part_len < EXT2_MIN_PART_SECTORS) return EXT2_ERR_NOPART;   /* 主 SB が収まらない */
 
     /* スーパーブロック読み込み: Device API 経由 */
     {
         u8 sb_sect[EXT2_SECTOR_SIZE];
-        ret = dev_blk_read_lba(ctx->dev, ctx->base_lba + EXT2_SUPER_LBA, 1, sb_sect);
+        ret = dev_blk_read_lba(ctx->dev, ext2_super_lba(ctx->base_lba), 1, sb_sect);
         if (ret != 0) return EXT2_ERR_IO;
         kmemcpy(ctx->block_buf, sb_sect, EXT2_SECTOR_SIZE);
         
-        ret = dev_blk_read_lba(ctx->dev, ctx->base_lba + EXT2_SUPER_LBA + 1, 1, sb_sect);
+        ret = dev_blk_read_lba(ctx->dev, ext2_super_lba(ctx->base_lba) + 1, 1, sb_sect);
         if (ret != 0) return EXT2_ERR_IO;
         kmemcpy(ctx->block_buf + EXT2_SECTOR_SIZE, sb_sect, EXT2_SECTOR_SIZE);
     }
@@ -295,14 +302,18 @@ int ext2_mount(Ext2Ctx *ctx, int ide_drive)
     ctx->sb_info.free_blocks_count = le32_rd(&ctx->block_buf[EXT2_SB_FREE_BLOCKS_COUNT_OFF]);
     ctx->sb_info.free_inodes_count = le32_rd(&ctx->block_buf[EXT2_SB_FREE_INODES_COUNT_OFF]);
     ctx->sb_info.first_data_block = le32_rd(&ctx->block_buf[EXT2_SB_FIRST_DATA_BLOCK_OFF]);
-    ctx->sb_info.block_size       = EXT2_BLOCK_SIZE;
+    ctx->block_shift = 10 + le32_rd(ctx->block_buf + EXT2_SB_LOG_BLOCK_SIZE_OFF);
+    ctx->addr_shift = ctx->block_shift - 2;   /* 4-byte pointers */
+    ctx->gd_shift = ctx->block_shift - 5;     /* 32-byte descriptors */
+    ctx->sector_shift = ctx->block_shift - 9; /* 512-byte sectors */
+    ctx->sb_info.block_size = 1u << ctx->block_shift;
     ctx->sb_info.blocks_per_group = le32_rd(&ctx->block_buf[EXT2_SB_BLOCKS_PER_GROUP_OFF]);
     ctx->sb_info.inodes_per_group = le32_rd(&ctx->block_buf[EXT2_SB_INODES_PER_GROUP_OFF]);
     ctx->sb_info.magic            = le16_rd(&ctx->block_buf[EXT2_SB_MAGIC_OFF]);
     ctx->sb_info.first_ino        = le32_rd(&ctx->block_buf[EXT2_SB_FIRST_INO_OFF]);
     /* ファイルシステムが区画より大きい = 区画表と中身が食い違っている。
      * マウントすると区画の外 (次の区画・ディスクの外) を割り当てに使う。 */
-    if (ctx->sb_info.total_blocks > ctx->part_len / (unsigned int)EXT2_SECTORS_PER_BLOCK) {
+    if (ctx->sb_info.total_blocks > (ctx->part_len >> ctx->sector_shift)) {
         kprintf(KLOG_LEGACY_LIGHT_RED, "[EXT2] fs (%u blocks) exceeds partition (%u sectors)\n",
                 ctx->sb_info.total_blocks, ctx->part_len);
         return EXT2_ERR_NOPART;
@@ -335,11 +346,33 @@ int ext2_mount(Ext2Ctx *ctx, int ide_drive)
         return EXT2_ERR_IO;
     }
 
+    if (ctx->block_shift == 12) {
+        /* About 87 KiB for as long as it stays mounted: too much of the 192 KiB kernel heap. */
+        u32 phys = pgalloc_alloc_phys(LEDGER_OWNER_KERNEL, EXT2_LARGE_PAGES);
+        if (!phys) {
+            console_printf(KLOG_LEGACY_LIGHT_RED, "[EXT2] not mounted: not enough memory for 4096-byte blocks\n");
+            return EXT2_ERR_IO;
+        }
+        Ext2LargeWork *large = P2V(phys);
+        kmemset(large, 0, sizeof(*large));
+        ctx->work = &large->work;
+        ctx->cache = &large->cache;
+    } else if (VFS_MOUNT_DEV_TYPE(ide_drive) == VFS_DEV_LOOP) {
+        ctx->work = kzalloc(sizeof(Ext2SmallWork));
+        if (!ctx->work) return EXT2_ERR_IO;
+        ctx->cache = NULL;
+    } else {
+        ctx->work = &ext2_shared_work.work;
+        ctx->cache = &ext2_shared_cache.cache;
+    }
     ctx->gd_win_block[0] = ctx->gd_win_block[1] = ~(u32)0;
     ctx->gd_dirty[0] = ctx->gd_dirty[1] = 0;
     ctx->gd_recent = 1;
     ctx->first_free_group = ctx->first_free_inode_group = 0;
-    if (!ext2_gd(ctx, 0)) return EXT2_ERR_IO;
+    if (!ext2_gd(ctx, 0)) {
+        ext2_unmount(ctx);
+        return EXT2_ERR_IO;
+    }
 
     ctx->mounted = 1;
     /* 読み込んだばかり = ディスクと一致。経路の記憶も持ち越さない
@@ -355,7 +388,12 @@ void ext2_unmount(Ext2Ctx *ctx)
 {
     if (ctx->mounted) ext2_sync(ctx);
     if (platform_install_medium()) install_dirty_finish(ctx);
-    ext2_read_cache_reset();
+    ext2_reset_mount_cache(ctx);
+    if (ext2_large(ctx))
+        pgalloc_free_n_owner(LEDGER_OWNER_KERNEL, V2P(ctx->work) / MEM_PAGE_SIZE, EXT2_LARGE_PAGES);
+    else if (ctx->work && ctx->work != &ext2_shared_work.work) kfree(ctx->work);
+    ctx->work = NULL;
+    ctx->cache = NULL;
     ctx->mounted = 0;
 }
 

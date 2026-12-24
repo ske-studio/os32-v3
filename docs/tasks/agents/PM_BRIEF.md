@@ -34,7 +34,7 @@
 - push と同時に受入を始める流れの正典は ROLES §0「取り込みの順」。
 - plan が full でも全 235 行は候補で回さない。
 - KAPI・CRT・newlib を変えた候補の受入に、ユーティリティの 3 項目 (`printf abc > a.txt` → `sha256sum a.txt`、`gzip -c a.txt > a.gz` → `gunzip -c a.gz`、`seq 1 3`) を足す (U99)。
-- 週次専用は手元で回さない (U62)。例外は push の前に PM が 1 回: `build_sources` 全構成ほか安い 3 本 (U98)。
+- 週次専用は手元で回さない (U62)。例外の `build_sources` 全構成・`ppc_common_compile`・pcat は push の道具が自動で回す (U126)。
 - 週次専用行の変異の回は月曜の週次だけ (U98)。検査の側の誤りだけで落ちたら組み直さず、直しを次の候補へ。
 - 受入の進みと結果は pc98emu から SendMessage で受ける。ssh・scp は git を通せない物 (権利物のデータ・手元で組んだ exe) を置く時だけ (U83)。
 - 受入中の候補があるあいだは、文書だけのコミットを main に入れない (次の候補に載せる)。

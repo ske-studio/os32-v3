@@ -1,5 +1,5 @@
 /* One synchronous owner, separate from D1's read slots. */
-Ext2WriteWork ext2_write_work;
+Ext2SmallWork ext2_shared_work;
 
 void ext2_write_abort(Ext2Ctx *ctx)
 {
@@ -19,7 +19,7 @@ static int ext2_write_begin_prepared(Ext2Ctx *ctx, u32 ino, const Ext2Inode *ini
 {
     Ext2WriteWork *w = ext2_write_workspace(ctx);
     int ret;
-    ext2_read_cache_reset();
+    ext2_reset_mount_cache(ctx);
     w->active = 1;
     w->defer_inode = initial != 0;
     if (ino == EXT2_WRITE_NEW_INO) {
@@ -110,7 +110,7 @@ static int ext2_write_batch_transfer(Ext2Ctx *ctx, const void *buf, u32 size,
     const u8 *src = (const u8 *)buf;
     u32 done = 0, committed = 0;
     int ret = EXT2_OK;
-    if (offset > EXT2_FILE_LIMIT || size > EXT2_FILE_LIMIT - offset) {
+    if (offset > ext2_file_limit(ctx) || size > ext2_file_limit(ctx) - offset) {
         if (!complete) ext2_write_abort(ctx);
         return EXT2_ERR_FBIG;
     }

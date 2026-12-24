@@ -2,6 +2,7 @@
  * raw image, keys and installation files for the baseline and candidate. */
 #include "ls.h"
 #include "host.h"
+#include "../fail.h"
 #include "ide_contract.h"
 #include "userland/system/inst_hdd.h"
 
@@ -67,6 +68,7 @@ static int probe(int unit, u32 lba, u32 count, const void *p)
 static int format(int unit, u32 lba, u32 n)
 {
     if (unit || lba >= SECTORS || n > SECTORS-lba) abort();
+    FAIL_IF(!strcmp(scenario, "reuse") && (lba != 32*64 || n != 384*64), "pc98-root-range");
     memset(image[lba], 0xfa, 512);
     return 0;
 }
@@ -156,6 +158,11 @@ int main(int argc, char **argv)
     if (argc == 5) keys = argv[4];
     image[0][510] = 0x55;
     image[0][511] = 0xaa;
+    if (!strcmp(scenario, "reuse")) {
+        int fd = open_file_host(argv[2], HOST_RDONLY);
+        if (fd < 0 || read(fd, image, sizeof(image)) != sizeof(image) || close(fd)) abort();
+        keys = "y\nno\n";
+    }
     KernelAPI api = {.version=KAPI_VERSION, .sys_lseek=seek_file, .sys_isatty=not_tty, .kprintf=capture, .kbd_trygetchar=key, .mem_alloc=allocate,
         .mem_free=release, .ide_init=init, .ide_drive_present=present, .ide_identify=identify,
         .ide_read_sector=read_sector, .ide_write_sector=write_sector, .ide_write_sectors=probe,

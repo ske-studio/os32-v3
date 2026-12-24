@@ -2,12 +2,12 @@
 
 > 状態: **現行 (2026-10-31)**
 
-ext2 内部の宣言と範囲 I/O の最大 32 ブロック定数を共有する。
-読取保持は全 mount 共用の inode 1 件・間接表 2 枚・端数データ 1 枚。
-単一利用者・単一タスク・協調切替と既存同期 I/O の非再入前提を継承する。
+範囲 I/O の上限は読み 64、書き 128 セクタ。復号した inode 1 件は ctx と番号で照合する。
+間接表 3 枚・端数データ 1 枚は 1 KiB の HD 間で共有し、1 KiB の loop は使わない。
+4 KiB の HD と loop はそれぞれ私有する。[配置と作業域](../../../decisions/fs/EXT2_FEATURES_DESIGN.md) に従う。
 
-`ext2_read_cache_reset()` は 4 枠の valid だけを落とし、I/O・割当・ゼロ消去をしない。
-`ext2_inode`（ext2_inode.md） が inode／表の失効と `ext2_data_cache_reset()` を束ねる。
+`ext2_reset_mount_cache(ctx)` は inode とその mount が使う枠の valid を消す。
+`ext2_read_cache_reset()` は mount 入口と format 時に共有枠を無効にする。
 全枠の照合・登録は mounted かつ fs_error なしの場合に限る。
 
 - [生 I/O](ext2_super_block_io.md) の全書込みは Device 発行前に全失効する。
@@ -21,19 +21,13 @@ ext2 内部の宣言と範囲 I/O の最大 32 ブロック定数を共有する
 mount 中の無通知媒体交換や ext2 外の直書きは検知しない。
 媒体交換は unmount→交換→mount の運用に従う。
 
-保持内容は 3×1024＋128=3200B、キーと valid は 4×12=48B。
-i386 の保持オブジェクトの合計は 3248B（host ILP32 sizeof と kernel.elf の nm -S で検証）。
-実ビルドの map では inode.o の .bss が 2252B、file.o が 1036B で合計 3288B。
-オブジェクト間のアラインメント 40B を含み、基点の両 .bss はともに 0B。
-ヒープ・mount／FD 数に応じた増加・1KiB のスタック配列はない。
-
 ## D6 の共有契約
 
 実体と既存 write の接続は [batch](ext2_file_write_batch.md) が所有する。
-D2 の `EXT2_DATA_RUN_MAX_BLOCKS` と範囲 I/O の宣言は変更しない。
+管理欄とブロック本体を分け、開始と破棄では管理欄だけを初期化する。
 
 `Ext2WriteWork` は同期 write 1 回につき `(ctx, ino)` 1 組が所有する固定領域。
-HD は batch の静的領域 `ext2_write_work` を使う。loop は backing ファイルの書込みで別の ext2 に同期的に再入するため、mount ごとに同型の領域を確保し、umount で解放する。create の inode 予約前は
+1 KiB の HD は batch の静的領域 `ext2_shared_work` を使う。loop は backing ファイルの書込みで別の ext2 に同期的に再入するため、mount ごとに専用の領域を確保し、umount で解放する。create の inode 予約前は
 `ino == EXT2_WRITE_NEW_INO` (0)。D1 とは別配列で、D1 reset は D6 を捨てない。
 begin は D1 を全失効し、begin/finish/abort は D6 の全 valid を落とす。
 inode・ディレクトリ・データの scratch は各 Ext2Ctx に置く。loop の端数読取と間接表読取も自分の scratch を使い、backing 側の D1 キャッシュへの転送先と分ける。
@@ -65,8 +59,8 @@ begin の initial は既存なら NULL、create なら初期 inode。create は�
 全置換は既存 truncate 成功後に begin する。reserve は logical 昇順で既存/新規の
 data 記録を追加し、そのポインタを返す。map は検索のみで窓へ追加しない。
 data_done(n) は成功 prefix を n 件前進させる。失敗した範囲要求は全件未計上。
-段 2 はこの記録列を使い、buf の連続性と物理番号 +1 を満たす全 1KiB 部分を
-最大 64 件で切る。データの大きなコピーや次窓の先読みは追加しない。
+段 2 はこの記録列を使い、buf の連続性と物理番号 +1 を満たす完全なブロックを
+最大 128 セクタで切る。データの大きなコピーや次窓の先読みは追加しない。
 
 stream は枠が足りる間、窓末で記録を消し dirty 枠を次窓に保持する。
 commit_window は未完了 suffix を trim し、data 成功→bitmap→下位表→上位表→

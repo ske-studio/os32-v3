@@ -146,7 +146,7 @@ static int check(void)
     large.ata_total = 1UL << 28;
     large.addr_mode = HDPREP_AMODE_LBA28;
     HdprepPlan full;
-    if (pc98_partition_limit(&large, 0) != 65536UL * cyl ||
+    if (pc98_partition_limit(&large, 0) != (1UL << 28) / cyl * cyl ||
         hdprep_plan(&large, HDPREP_DEFAULT_MB, &full) ||
         full.end_cyl != (unit < 2 ? 499 : 65535)) return 11;
     probe_lba = plan.start + plan.len - 1;
@@ -155,7 +155,7 @@ static int check(void)
     if (ext2_find_partition(unit, &start, &len) || start != plan.start || len != plan.len)
         return 4;
     if (plan.start != expected || plan.len != (limit-expected)/cyl*cyl) return 2;
-    if (unit >= 2 && ext2_medium_ide_ops.find_part(unit, &start, &len) != EXT2_ERR_NOPART)
+    if (unit >= 2 && ext2_medium_ide_ops.find_part(unit, &start, &len, 0) != EXT2_ERR_NOPART)
         return 5;
     if (platform_hdprep_check(&api, unit, &g) != HDPREP_E_PT_USED) return 6;
     __builtin_memset(sectors[1], 0, 512);

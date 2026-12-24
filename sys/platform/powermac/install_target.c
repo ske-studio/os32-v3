@@ -35,11 +35,15 @@ static int read_table(KernelAPI *api, int unit, u32 lba, u8 *block)
 
 /* Reuse the two OS32 slots in an existing map. Other entries, including
  * their table bytes, are left alone. begin independently checks this plan. */
+/* Other partitions in the map that a reinstall leaves alone. Free space does not count. */
+static u32 kept_parts;
+
 static int inspect_map(KernelAPI *api, HdprepGeom *g, u8 *block, u32 *crc)
 {
     InstallPlanV1 *p = &g->media;
     struct pm_partition seen[PM_APM_MAX_ENTRIES];
     u32 count = 1;
+    kept_parts = 0;
     if (block[0] != 'E' || block[1] != 'R' || block[2] != 2 || block[3] ||
         map_word(block+4) != p->capacity) return HDPREP_E_PT_USED;
     for (u32 i = 0; i < count; ++i) {
@@ -70,7 +74,7 @@ static int inspect_map(KernelAPI *api, HdprepGeom *g, u8 *block, u32 *crc)
                 if (n != PM_HFS_SECTORS) return HDPREP_E_PT_USED;
                 p->boot_hfs = part;
             } else p->root_ext2 = part;
-        }
+        } else if (!has_type(block, "Apple_Free")) ++kept_parts;
     }
     p->original_table_sectors = count+1;
     p->lba0_sectors = 0;
@@ -121,12 +125,12 @@ static int inspect(KernelAPI *api, int selected, HdprepGeom *g, int installer)
         if (rc && (rc != HDPREP_E_PT_USED || !installer)) return rc;
         foreign = rc != 0;
         if (!rc && installer) {
+            if (g->table_writes) {
+                api->kprintf(ATTR_YELLOW, "%s", os32_msg(M_INST_RUN_HDPREP));
+                return HDPREP_E_PT_USED;
+            }
             HdprepPlan reusable;
             foreign = hdprep_plan(g, INST_PART_MB, &reusable) == HDPREP_E_TOO_SMALL;
-            if (!foreign && g->media.original_table_sectors == 4 && !g->table_writes &&
-                fresh.capacity > PM_ROOT_START &&
-                reusable.len < pm_partition_limit(fresh.capacity) - PM_ROOT_START)
-                foreign = 1;
         }
     } else {
         g->table_writes = 0xf;
@@ -331,6 +335,8 @@ void inst_hdd_describe(KernelAPI *api, const InstTarget *t)
         inst_print(api->kprintf, 0xe1, M_INST_REPLACE,
                      t->plan.drive, t->plan.media.capacity);
     platform_hdprep_describe(api, &t->plan);
+    if (!t->erase_needed && kept_parts)
+        api->kprintf(0xe1, os32_msg(M_INST_KEPT), kept_parts);
     api->kprintf(0xe1, "%s", os32_msg(M_INST_HFS));
 }
 

@@ -4,6 +4,7 @@
 
 #define SYS_CFG_BYTES (SYS_CFG_PAGES * MEM_PAGE_SIZE)
 #define SYS_CFG_ARG_BYTES 256u
+int bootcfg_get_path(const char *path, const char *key, char *out, unsigned cap);
 int bootcfg_get(const char *key, char *out, unsigned cap);
 int bootcfg_update(const char *key, const char *val, int only_existing);
 

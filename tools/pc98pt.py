@@ -82,6 +82,24 @@ def make_os32(start, length, heads, spt):
     return bytes(e)
 
 
+def make_ext(start, length, heads, spt, cb):
+    """起動用でない OS32。cb は BIOS に見えるシリンダ数。"""
+    _geom_ok(heads, spt)
+    cyl = heads * spt
+    bios = min(cb, 65536) * cyl
+    end = start + length
+    if not 0 <= start < bios or length <= 0 or end > 1 << 28 or end % cyl:
+        raise PtError("区画の範囲または境界が不正")
+    entry = bytearray(make_os32(start, min(end, bios) - start, heads, spt))
+    entry[OFF_MID] = 0x62
+    if end > bios:
+        last = end // cyl - 1
+        if last > 0xffffff:
+            raise PtError("終了シリンダが 6 桁を超える")
+        entry[OFF_NAME:] = f"OS32 END {last:06X} ".encode("ascii")
+    return bytes(entry)
+
+
 def entry_at(sector, idx):
     return bytes(sector[idx * ENTRY_SIZE:(idx + 1) * ENTRY_SIZE])
 
@@ -100,6 +118,14 @@ def entry_range(ent, heads, spt, disk_total=0):
     scyl = struct.unpack_from("<H", ent, OFF_SCYL)[0]
     start = chs_to_lba(scyl, ent[OFF_SHEAD], ent[OFF_SSECT], heads, spt)
     ecyl = struct.unpack_from("<H", ent, OFF_ECYL)[0]
+    name = ent[OFF_NAME:OFF_NAME + NAME_LEN]
+    if (ent[OFF_SID] == SID_OS32 and name.startswith(b"OS32 END ") and name[15:] == b" " and
+            all(c in b"0123456789ABCDEF" for c in name[9:15])):
+        last = int(name[9:15], 16)
+        if last > ecyl:
+            if last + 1 > (1 << 28) // (heads * spt):
+                raise PtError("終了シリンダが LBA28 の範囲外")
+            ecyl = last
     end = (ecyl + 1) * heads * spt
     if end <= start:
         raise PtError("終わり {} <= 開始 {}".format(end, start))

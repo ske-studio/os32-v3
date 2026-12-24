@@ -1,8 +1,10 @@
 """Registry declarations that CI would only reject after running a bundle. Called by `ci lint`, never by load():
 mutated trees must still load."""
 import ast
+import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 WORKFLOW = ".github/workflows/restructure-check-bundle.yml"
@@ -24,6 +26,33 @@ def mutation_targets(root, rows):
                 texts[path] = target.read_text(errors="replace") if target.is_file() else ""
             if (count := texts[path].count(mutation["old"])) != 1:
                 errors.append(f"{row['id']}/{mutation['id']}: mutation text occurs {count} times in {path}")
+    if errors:
+        raise ValueError("\n".join(errors))
+
+
+def machine_includes(root):
+    """A build rule added since the base must not name one machine in -I: shared sources would see it on every other
+    machine. Rules whose own targets are that machine's files (.../sys/platform/%.o:) may."""
+    base = os.getenv("OS32_CI_BASE") or "origin/main"
+    try:
+        base = subprocess.check_output(["git", "merge-base", base, "HEAD"], cwd=root, text=True,
+                                       stderr=subprocess.DEVNULL).strip()
+        diff = subprocess.check_output(["git", "diff", "--no-renames", "-U0", base, "--", "Makefile", "*.mk"],
+                                       cwd=root, text=True)
+    except subprocess.CalledProcessError:
+        return  # a shallow checkout has no base; the push tool runs the full checks
+    names = "|".join(re.escape(path.name) for kind in ("platform", "arch")
+                     for path in (root / "sys" / kind).iterdir() if path.is_dir())
+    named = re.compile(rf"-I\S*sys/(?:(?:platform|arch)/(?:{names})\b|platform/\$\(PLATFORM\))")
+    path, errors = "", []
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            path = line[6:]
+        elif line.startswith("+") and (found := named.search(line)):
+            text = line[1:]
+            if not text.lstrip().startswith("#") and not re.match(r"[^\t:]*sys/(?:platform|arch)/[^:]*:", text):
+                errors.append(f"{path}: {found[0]} names a machine; use $(INC_MACHINE) / $(INC_CPU), or give it only "
+                              f"to targets under sys/platform/ or sys/arch/: {text.strip()[:80]}")
     if errors:
         raise ValueError("\n".join(errors))
 

@@ -6,7 +6,7 @@
 static KernelAPI *kernel;
 static unsigned char ddr[512], raw[MAX_PARTS][512];
 static int entries;
-int pdisk_error, pdisk_blank;
+int pdisk_error, pdisk_blank, pdisk_ibm;
 
 static unsigned half(const unsigned char *p)
 {
@@ -39,6 +39,7 @@ int read_block0(int unit, struct partition_map *m)
         return 0;
     }
     pdisk_blank = !memcmp(ddr, (unsigned char[512]){0}, 512);
+    pdisk_ibm = half(ddr + 510) == 0x55aa;
     m->sbSig = half(ddr);
     m->sbBlkSize = half(ddr + 2);
     m->sbBlkCount = word(ddr + 4);
