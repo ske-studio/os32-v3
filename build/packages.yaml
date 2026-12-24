@@ -53,9 +53,15 @@
 #  では作られず CI では空なので、CD には入れない (hsync / make deploy で配る)。
 # ============================================================================
 
+# machines: [pc98] / [powermac] で行を限定する。省略した行は両機種に配る。
+# 命令は "{user}/cmds/名前.bin"、機種別の生成物は "{out}/名前" と書く。
+# 部品と kdebug.bin は "{bound}/名前" (PowerMac はカーネルとの組の印を付けた写し)。
+# 置き場が違うときは host: {pc98: 道, powermac: 道} と書く。
+# PowerMac で組む物のうち build/apps.mk・utils-list.mk・modules.mk の表に無い物は、make の依存
+# (build/targets/ppc-powermac.mk の HD_APPS) にも書く。忘れると古い成果物が黙って入る。
 machines:
   pc98: {user: userland, out: build/out, bound: build/out}
-  powermac: {user: build/out/ppc-powermac/user, out: build/out/ppc-powermac, bound: build/out/ppc-powermac}
+  powermac: {user: build/out/ppc-powermac/user, out: build/out/ppc-powermac, bound: build/out/ppc-powermac/hdd/bound}
 
 packages:
   # --- ブートセクタ (cdinst がセクタへ直接書く。配備マニフェストの boot: と同じ物) ---

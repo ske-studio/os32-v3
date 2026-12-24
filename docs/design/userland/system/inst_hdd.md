@@ -65,9 +65,9 @@ cdinst (CD) と install (FD) が共有する、KAPI で hd0 (= DA 80h だけ、H
 
 ディレクトリ導入は媒体起動時の `/` から製品ファイルを取り、`/cd0` から
 `BOOT.HFS` と `PLAN.BIN` を読む。パッケージ導入では同じ組を `BOOT.PKG` から、
-製品ファイルを選択したパッケージから読む。PowerMac の `MINIMAL.PKG` は
-対応する `ROOT.ISO` のファイルに加えて、HDD 用の [起動ロゴ](../../../decisions/ppc/PPC_SPLASH_DESIGN.md#4-絵)
-`/boot/splash.osri` を必ず収める。HDD 起動時は初期化を含めて表示から 8 秒まで見せ、Esc で打ち切れる。RAM root には絵を入れず待たない。追加のマニュアルは MINIMAL 系列の末尾に収める。
+製品ファイルを選択したパッケージから読む。PowerMac の荷物は
+PC-98 と同じ計画から作り、HDD 用の [起動ロゴ](../../../decisions/ppc/PPC_SPLASH_DESIGN.md#4-絵)
+`/boot/splash.osri` を必ず収める。HDD 起動時は初期化を含めて表示から 8 秒まで見せ、Esc で打ち切れる。RAM root には絵を入れず待たない。マニュアルは NORMAL に収める。
 
 両入口は確認の前に HFS 全体を検査する。予約取得後は hdprep と同じ計画で
 ext2 を整形し、変更対象の APM エントリを書いて再認識する。`/hd0` の

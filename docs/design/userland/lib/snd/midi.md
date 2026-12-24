@@ -57,7 +57,7 @@ CUI_ONLY と GFX は許し、GUI 共有依存の併記、常駐 shell、compat p
 
 ## ppc_sndl_product
 
-PowerMac 製品の HDD 用 MINIMAL.PKG に /sys/lib/libos32snd.shlib と
+PowerMac 製品の HDD の荷物 (NORMAL と DEBUG) に /sys/lib/libos32snd.shlib と
 /usr/bin/sndl_test.bin を収録する。空の出力先から -j4 で製品 USER を一度だけ呼び、
 共用 CRT と nano の archive・receipt を一度だけ生成する。片方ずつ更新しても
 両方の展開内容が入力と一致すること。7450 の週次導入では ext2 上の両ファイルと

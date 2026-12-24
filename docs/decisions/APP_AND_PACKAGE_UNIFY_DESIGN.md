@@ -186,10 +186,14 @@ roots:
 ## 5. 荷物と root を揃える (段 C1・C3・C2)
 ### 5-1. C1 — PowerMac の荷物を計画から作る
 - IB の `$(HD_PKG_LIST)` のレシピを 2 行にする: `mkpkg.py --plan build/packages.yaml --machine powermac --dir user=$(KB_SH_OUT) --dir out=$(KB_OUT) --output $(HD_DIR)` (古い *.PKG を消す) → IP (BOOT.PKG・PLAN.BIN を書き、`packages.list` を置き場の *.PKG から作る)。IP は「root.iso = カーネルに埋めた root」「PRODUCT.ELF の pair・build ID」の確かめと BOOT だけになる。PY の `boot` は `machines: [pc98]`。
-- 依存: 荷物は `$(addsuffix .bin,$(PPC_USER_APPS))` の全部と `$(UTIL_APPS)`・`$(KB_ELF)` に依る (glob の行が指す物を先に組む)。`mkpkg.py --fd-inputs` と同じ役の出力は作らない。
+- 依存: 荷物は `APP_NAMES`・`UTIL_NAMES` の .bin と、配備の行だけに名前がある物・`$(KB_ELF)` に依る (glob の行が指す物を先に組む)。`mkpkg.py --fd-inputs` と同じ役の出力は作らない。
 - **GUI.PKG**: DY の標準フォント 5 本 (`/usr/share/fonts/`、機種に依らない) に印を付けないので、PowerMac にも GUI.PKG が出来、cdinst の Normal・Full が通る (userland/system/cdinst.c の report_missing_packages は変えない)。
 - tests/support/media.py の ppc_hdd_additions の写し (`ppc_hdd_additions`) を消し、期待は `expand_plan(machine='powermac')` から引く。
-- HDD に入る道が変わる物: `/bin/{lanbench,pcm_test,pcm_play}.bin` → `/usr/bin/` (DEBUG)、`/sys/licenses/ubase/license` → `LICENSE`、`/sys/licenses/mucom88/os32.txt` → `README.OS32`、`/bin/in2_test.bin` → `/usr/bin/` (DEBUG)、`/sys/licenses/padmap/{license,os32.txt}` → `{LICENSE,README.OS32}`、`/fonts/shino16.txt` は今のまま + `/usr/share/fonts/` の 5 本 (GUI)。Minimal で入る物は PC-98 と同じ集合 (core・base) になり、今 Minimal で入っている命令・説明書は Normal に移る。
+- HDD に入る道が変わる物: `/bin/{lanbench,pcm_test,pcm_play}.bin` → `/usr/bin/` (DEBUG)、`/sys/licenses/ubase/license` → `LICENSE`、`/sys/licenses/mucom88/os32.txt` → `README.OS32`、`/bin/in2_test.bin` → `/usr/bin/` (NORMAL)、`/sys/licenses/padmap/{license,os32.txt}` → `{LICENSE,README.OS32}`、`/fonts/shino16.txt` は今のまま + `/usr/share/fonts/` の 5 本 (GUI)。Minimal で入る物は PC-98 と同じ集合 (core・base) になり、今 Minimal で入っている命令・説明書は Normal に移る。PowerMac は鍵盤が USB だけなので、例外として usb・ohci・usbkbd・usbmouse は core に入れる (PC-98 は programs)。
+
+**C1 で決めた事**
+- C-GUI の試験像も HDD の荷物は製品と同じ計画から作る。sqlite.mod と fep.mod の生成規則を起動 root の収録条件から分け、root には従来どおり入れない。
+- GUI の字形の束は PC-98 と同じ生成規則を両機種から読む。荷物の作成時は部品と kdebug.bin の印を PPCKERN.ELF と照合する。
 
 ### 5-2. C3 — 配る CD の起動 root を PC-98 の起動 FD に揃える
 - `roots.fdroot` を `{from: [minimal], exclude: <fd: と同じ並び>, rename: <fd: と同じ並び>, add: [/fonts/shino16.kcg, /fonts/shino16.txt]}` にする。exclude・rename は PY の `fd:` (PY の `fd`) の並びを YAML の参照で共用し、`/boot/awacs.mod` (音、PC-98 の opna.mod と同じ理由) を足す。フォント 2 つは PowerMac に ROM の字形が無いので残す。/etc/netcd.cfg・/etc/system.cfg・motd は今の make の足し引きのまま。

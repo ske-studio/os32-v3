@@ -47,11 +47,11 @@ def observe(vm, label, predicate, op=None):
             time.sleep(.2)
 
 
-def confirm_install(vm, op, existing, erase):
+def confirm_install(vm, op, existing, erase, choice="3"):
     deadline = vm.deadline
     vm.keys("cdinst\n", deadline)
     observe(vm, "select", lambda s: s.endswith("Select [0-3]:"), op)
-    vm.keys("1", deadline)
+    vm.keys(choice, deadline)  # 1 Minimal, 2 Normal, 3 Full
     table = "existing APM" if existing else "new APM"
     observe(vm, "target", lambda s: "IDE 0: " + table in s and s.endswith("Continue? [y/N]:"), op)
     vm.keys("y", deadline)
@@ -73,7 +73,7 @@ def exit_status(vm, op, expected):
 
 
 def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False, interrupt=False,
-            recovery_disk=None):
+            recovery_disk=None, choice="3"):
     start = time.monotonic()
     deadline = start + 900
     with network(icount=False) as (io, devices), guest(
@@ -108,7 +108,7 @@ def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False,
             if recovery_disk is not None:
                 with recovery_disk.open("rb") as image:
                     original = image.read(4 * 512)
-                confirm_install(vm, op, existing, erase)
+                confirm_install(vm, op, existing, erase, choice)
 
                 def failed(display):
                     if "=== Installation Complete ===" in display:
@@ -129,7 +129,7 @@ def install(cpu, machine, directory, drive, iso, *, existing=False, erase=False,
                                  for line in log)
                 if errors != 1:
                     raise Failure("expected one failed HDD write")
-            confirm_install(vm, op, existing, erase)
+            confirm_install(vm, op, existing, erase, choice)
             if interrupt:
                 observe(vm, "writing", lambda s: "Mounted /hd0." in s and
                         "Syncing filesystem" not in s, op)
@@ -278,7 +278,7 @@ def check_stripe(image):
                 raise Failure(f"splash stripe at {x},{y}")
 
 
-def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False, splash=None, cd=None):
+def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False, splash=None, cd=None, minimal=False):
     start = time.monotonic()
     deadline = start + 150
     devices = [*drive, "-nic", "none", "-usb", "-device", "usb-kbd"]
@@ -346,7 +346,7 @@ def product_shell(cpu, machine, directory, drive, product, motd, *, sound=False,
                 if ("FD loader" in output or "PowerMac OS32" not in output
                         or not re.search("PVR=" + pvr + "[0-9a-f]{4}", output, re.I)):
                     raise Failure("wrong HDD product version or CPU")
-            if label == "ls" and not {"etc/", "db/", "sys/"} <= set(output.lower().split()):
+            if label == "ls" and not ({"etc/", "sys/"} | (set() if minimal else {"db/"})) <= set(output.lower().split()):
                 raise Failure("missing installed directories")
             if label == "motd" and output.encode() != motd:
                 raise Failure("installed /etc/motd differs from product")
@@ -374,7 +374,7 @@ def build_media(config, cpu, target, *args):
     elapsed(cpu, f"build {target}", start)
 
 
-def install_disk(config, cpu, machine, disk, directory):
+def install_disk(config, cpu, machine, disk, directory, choice="3"):
     product = ppc_output(config)
     iso = product / "netcd/install.iso"
     for medium in (FD / "fd.iso", FD / "root.iso"):
@@ -384,14 +384,14 @@ def install_disk(config, cpu, machine, disk, directory):
         image.truncate(48 * 1024**2)
     for medium in (iso, FD / "fd.iso"):
         print(cpu, medium, hashlib.sha256(medium.read_bytes()).hexdigest(), flush=True)
-    install(cpu, machine, directory, disk_drive(disk), iso.resolve())
+    install(cpu, machine, directory, disk_drive(disk), iso.resolve(), choice=choice)
 
 
 def disk_drive(disk):
     return ["-drive", f"file={disk},format=raw,if=ide,index=0"]
 
 
-def verify_disk(config, cpu, machine, disk, directory, *, sound=False, splash=None, cd=None):
+def verify_disk(config, cpu, machine, disk, directory, *, sound=False, splash=None, cd=None, minimal=False):
     start = time.monotonic()
     product = ppc_output(config)
     root = product / "root.iso"
@@ -405,7 +405,7 @@ def verify_disk(config, cpu, machine, disk, directory, *, sound=False, splash=No
     elapsed(cpu, "APM/HFS/ext2/ELF comparison", start)
     drive = disk_drive(disk)
     try:
-        product_shell(cpu, machine, directory / "hdd", drive, product, motd, sound=sound, splash=splash, cd=cd)
+        product_shell(cpu, machine, directory / "hdd", drive, product, motd, sound=sound, splash=splash, cd=cd, minimal=minimal)
     except FirmwareTimeout:
         start = time.monotonic()
         try:

@@ -62,7 +62,7 @@ filesystem:
       guest: /etc/gfx/sync.cfg
       tags: [gui]
     # The boot picture (assets/pc98splash.png); user.osri is never deployed.
-    - host: assets/splash/splash.osri
+    - host: {pc98: assets/splash/splash.osri, powermac: "{out}/splash.osri"}
       guest: /boot/splash.osri
       tags: [data]
     # --- カーネルイメージ (LZ4圧縮) ---
@@ -128,10 +128,20 @@ filesystem:
       tags: [core]
     - host: "{bound}/usb.mod"
       guest: /boot/usb.mod
+      machines: [pc98]
+      tags: [programs]
+    - host: "{bound}/usb.mod"
+      guest: /boot/usb.mod
+      machines: [powermac]
+      tags: [core]
+    - host: "{bound}/ohci.mod"
+      guest: /boot/ohci.mod
+      machines: [pc98]
       tags: [programs]
     - host: "{bound}/ohci.mod"
       guest: /boot/ohci.mod
-      tags: [programs]
+      machines: [powermac]
+      tags: [core]
     - host: "{bound}/xgip.mod"
       machines: [pc98]
       guest: /boot/xgip.mod
@@ -141,10 +151,20 @@ filesystem:
       tags: [programs]
     - host: "{bound}/usbmouse.mod"
       guest: /boot/usbmouse.mod
+      machines: [pc98]
+      tags: [programs]
+    - host: "{bound}/usbmouse.mod"
+      guest: /boot/usbmouse.mod
+      machines: [powermac]
+      tags: [core]
+    - host: "{bound}/usbkbd.mod"
+      guest: /boot/usbkbd.mod
+      machines: [pc98]
       tags: [programs]
     - host: "{bound}/usbkbd.mod"
       guest: /boot/usbkbd.mod
-      tags: [programs]
+      machines: [powermac]
+      tags: [core]
     - host: THIRD_PARTY.md
       guest: /sys/licenses/THIRD_PARTY.md
       tags: [docs]

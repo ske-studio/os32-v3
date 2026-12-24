@@ -7,7 +7,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
-from tests.support.media import Failure, PPC_MAKE, main, ppc_hdd_additions, ppc_output, ppc_pkg_series
+from tests.support.media import Failure, PPC_MAKE, main, ppc_packages, ppc_output, ppc_pkg_series
 
 PATHS = ("/sys/lib/libos32snd.shlib", "/usr/bin/sndl_test.bin")
 
@@ -36,10 +36,15 @@ def package(product, first=False):
         for ext in ("a", "json"):
             if not (user / f"nano/libos32nano.{ext}").stat().st_size:
                 raise Failure("empty nano archive or receipt")
-    entries = ppc_pkg_series(product / "hdd", "MINIMAL")
-    expected = ppc_hdd_additions(product)
-    expected.update({dest: user / ("diag" if dest == PATHS[1] else "") / Path(dest).name for dest in PATHS})
-    for dest, source in expected.items():
+    expected = {dest: (name.upper().rstrip("0123456789"), Path(host))
+                for name, _, _, files in ppc_packages() for dest, host in files}
+    expected["/bin/grep.bin"] = ("MINIMAL", user / "cmds/grep.bin")
+    expected[PATHS[0]] = ("NORMAL", user / "libos32snd.shlib")
+    expected[PATHS[1]] = ("DEBUG", user / "diag/sndl_test.bin")
+    series = {base: ppc_pkg_series(product / "hdd", base)
+              for base in ("MINIMAL", "GUI", "NORMAL", "DEBUG")}
+    for dest, (base, source) in expected.items():
+        entries = series[base]
         matches = [data for name, _, data in entries if name == dest]
         if matches != [source.read_bytes()]:
             raise Failure("missing or stale " + dest)

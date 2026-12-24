@@ -43,7 +43,11 @@ $(HD_DIR)/KKC.CON: build/out/kkc.con
 	@mkdir -p $(@D)
 	cp $< $@
 HD_MEDIA_FILES := $(HD_DIR)/BOOT.HFS $(KB_OUT)/root.iso $(HD_DIR)/LOADER.ELF $(HD_DIR)/PRODUCT.ELF $(HD_DIR)/FEP.DB $(HD_DIR)/KKC.DIC $(HD_DIR)/KKC.CON
+# Copied, so that an acceptance build can package another picture.
 SPLASH_OSRI ?= assets/splash/splash.osri
+$(KB_OUT)/splash.osri: $(SPLASH_OSRI) ppc-source-date-force
+	@mkdir -p $(@D)
+	@cmp -s $< $@ || cp $< $@
 HD_SETTINGS := $(KB_OUT)/settings.db
 HD_DEFAULTS := assets/settings/defaults.tsv
 $(HD_SETTINGS): $(HD_DEFAULTS) tools/mk_settings_db.py ppc-source-date-force
@@ -52,11 +56,14 @@ $(HD_SETTINGS): $(HD_DEFAULTS) tools/mk_settings_db.py ppc-source-date-force
 	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 HD_DATA := lib/softfloat/COPYING.txt THIRD_PARTY.md assets/filetypes $(HD_DEFAULTS) $(HD_SETTINGS)
 HD_PKG_LIST := $(HD_DIR)/packages.list
-$(HD_PKG_LIST): LICENSES/fdisk.txt
-HD_SQLITE := $(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/sqlite.mod)
-$(HD_PKG_LIST): $(HD_SQLITE) $(HD_DATA) build/out/licenses/powermac-bsd.lz4 build/out/licenses/rust.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE lib/microtar/LICENSE $(SPLASH_OSRI) $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_INSTALL_DIAG_BINS) $(KB_SND_BINS) $(KB_UTIL_BINS) build/out/licenses/utils.lz4 docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h
-	python3 -B tools/ppc/install_packages.py --splash $(SPLASH_OSRI) "$(HD_SQLITE)" $(HD_MEDIA_FILES) $(KB_ELF) $(ROOT_MANIFEST) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) $(KB_INSTALL_DIAG_BINS) build/out/licenses/utils.lz4 --data $(HD_DATA) -- \
-	  $(addprefix /bin/,$(notdir $(ROOT_BINS))) $(addprefix /sys/,$(notdir $(ROOT_SYS_BIN)))
+$(HD_DIR)/bound/%: $(KB_OUT)/% $(KB_ELF) tools/ppc/root_pair.py tools/module_schema.py
+	@mkdir -p $(@D)
+	python3 -B tools/ppc/root_pair.py --bind-module $(KB_ELF) $< $@
+
+$(HD_PKG_LIST): $(HD_DATA) build/out/licenses/powermac-bsd.lz4 build/out/licenses/rust.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE lib/microtar/LICENSE $(KB_OUT)/splash.osri $(HD_MEDIA_FILES) $(KB_ELF) $(KB_SND_BINS) build/out/licenses/utils.lz4 docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h \
+  build/packages.yaml build/core.yaml userland/deploy.yaml tools/deploy_manifests.py $(GUI_FONT_FILES) $(GUI_FONT_G16) build/ppc-install-boot.mk
+	python3 -B tools/mkpkg.py --plan build/packages.yaml --machine powermac --dir user=$(KB_SH_OUT) --dir out=$(KB_OUT) --dir bound=$(HD_DIR)/bound --output $(HD_DIR)
+	python3 -B tools/ppc/install_packages.py $(wordlist 1,4,$(HD_MEDIA_FILES)) $(KB_ELF)
 $(BOOT_ISO): $(HD_PKG_LIST) $(HD_MEDIA_FILES)
 HD_MEDIA_ARGS = $(HD_MEDIA_FILES) $$(sed 's|^|$(HD_DIR)/|' $(HD_PKG_LIST))
 -include $(HD_OBJECTS:.o=.d) $(HD_LOADER:.o=.d) $(HD_DIR)/kernel.ld.d

@@ -12,7 +12,6 @@ from tests.support.media import main, make
 from tests.support.tracked import paths
 
 from tools.deploy_manifests import CORE_MANIFEST_RELPATHS, load_merged
-from tools.ppc.install_packages import LICENSE_FILES
 
 PPC = ("sys/arch/ppc/", "sys/platform/powermac/")
 GRANT = re.compile(r"Redistribution and use|Permission to use, copy|Permission is hereby granted", re.I)
@@ -67,14 +66,18 @@ def verify(config):
         errors.append("PC-98 の配布原文に SDL_GameControllerDB の LICENSE がない")
 
     ppc_available = set()
+    ppc = load_merged(CORE_MANIFEST_RELPATHS, machine="powermac")
+    ppc_files = {e["guest"]: Path(e["host"]) for e in ppc["filesystem"]["files"]
+                 if e.get("tags") and e["guest"].startswith("/sys/licenses/")
+                 and (Path(e["host"]) in texts or Path(e["host"]).name == "LICENSE")}
     for machine, files, names in (("PC-98", pc98_files, NAMES[:-1]),
-                                  ("PowerMac", LICENSE_FILES, ("newlib", "rust", "powermac-bsd"))):
+                                  ("PowerMac", ppc_files, ("newlib", "rust", "powermac-bsd"))):
         for name in names:
             if files.get(f"/sys/licenses/{name}.lz4") != OUT / f"{name}.lz4":
                 errors.append(f"{machine} の配布原文に {name}.lz4 がない")
     ppc_sources = set(tomllib.loads(Path("tests/registry.config_sources.toml").read_text())
                       ["include_layers"]["powermac"])
-    for host in (*LICENSE_FILES.values(), Path("lib/softfloat/COPYING.txt"),
+    for host in (*ppc_files.values(), Path("lib/softfloat/COPYING.txt"),
                  OUT / "utils.lz4", Path("lib/ubase/LICENSE")):
         ppc_available.update(owners(notice(host)))
 

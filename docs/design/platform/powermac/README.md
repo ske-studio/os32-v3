@@ -28,10 +28,10 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 - **allocator が RAM を持つ前に GMAC の bus master を止める** (`pci_boot_memory`)。ファームウェアの DMA が残ると RAM が壊れる。止まった事を読み戻せなければ起動を止める。
 - root は、OF から HDD の引渡し (`pm_root_unit`) があればその区画の ext2、無ければ同梱の RAM root (`rd0`、ISO9660)。製品の像は HDD だけ。
   RAM root の上限は LZ4 圧縮後 1,024 KiB。`gfxdiag`・`lanbench`・`pcm_test`・`pcm_play` は
-  `MINIMAL.PKG` で HDD の `/bin` に導入する。`IMAGE=powermac PPC_ROOT_DIAG=1` で組むと
+  HDD の荷物から導入する (試験用の 3 本は `/usr/bin`)。`IMAGE=powermac PPC_ROOT_DIAG=1` で組むと
   CD の RAM root にも入る。この場合は root から各 1 本を荷物に収める。
-  HDD 専用の命令 24 本（`build/apps.mk` の表）は `MINIMAL.PKG` から `/bin` に入る (`lz4` だけは、許諾の文を開くために RAM root にも入る)。
-  同じ荷物に `/sys/sfloat.txt`・`/sys/licenses/THIRD_PARTY.md` と `/etc` の `filetypes`・`settings.tsv`・`settings.db` を収める。
+  HDD の荷物は PC-98 と同じ計画 (`build/packages.yaml` と `userland/deploy.yaml`) から作り、Minimal・Normal・Full の入り方も同じ。
+  違いは、USB の部品 4 本が Minimal に入る事だけ (鍵盤が USB しか無い)。
   `cd0` は RAM root に使わない (CD の番号がずれる)。
 - OF の `/memory` の `reg` は空の DIMM を大きさ 0 で並べる。像の直後に OF が持つ 32 KiB は 64 KiB までの隙間として窓から外す。
 

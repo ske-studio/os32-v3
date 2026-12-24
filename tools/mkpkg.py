@@ -440,8 +440,6 @@ def plan_packages(plan, base_dir, manifest=None, machine='pc98', dirs=None, glob
 
     exclude = {}
     for ex in plan.get('exclude') or []:
-        if machine not in ex.get('machines', [machine]):
-            continue
         g = ex.get('guest', '')
         if not (ex.get('reason') or '').strip():
             problems.append(f"除外 {g!r} に理由 (reason:) が無い")
@@ -616,8 +614,6 @@ def fd_plan(plan, base_dir, loader=None, manifest=None, machine='pc98', dirs=Non
     import deploy_manifests as dm
     dirs = dm.machine_dirs(machine, dirs, plan)
     for o in fd.get('only') or []:
-        if machine not in o.get('machines', [machine]):
-            continue
         if not (o.get('reason') or '').strip():
             problems.append(f"fd.only {o.get('fd')!r} に理由 (reason:) が無い")
         host = o['host']
@@ -668,6 +664,14 @@ def build_from_plan(plan_path, output_dir, base_dir, machine='pc98', dirs=None):
         for p in problems:
             print(f"ERROR: {p}", file=sys.stderr)
         raise SystemExit(1)
+    if machine == 'powermac':
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'ppc'))
+        from pathlib import Path
+        from root_pair import check_modules
+        import deploy_manifests as dm
+        out = dm.machine_dirs(machine, dirs, plan)['out']
+        check_modules(Path(base_dir) / out / 'PPCKERN.ELF',
+                      {guest: Path(host) for _, _, _, files in resolved for guest, host in files})
     write_packages(resolved, output_dir, base_dir, prune=True)
 
 
@@ -852,7 +856,7 @@ def main():
                         help='CD 媒体の構成 (build/packages.yaml)。中身は配備マニフェストのタグから決める')
     parser.add_argument('--root-json', choices=('ramroot', 'fdroot'))
     parser.add_argument('--check-plan', action='store_true',
-                        help='--plan の振り分けだけ検査する (ファイルは読まない)')
+                        help='組んだ後に --plan の振り分けを検査する (glob が 0 件なら誤り)')
     parser.add_argument('--fd-inputs', action='store_true',
                         help='起動 FD に必要な Make 入力をビルド前に列挙する')
     parser.add_argument('--fd-args', action='store_true',

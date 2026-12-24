@@ -112,7 +112,7 @@ def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=Non
         found = True
         with open(path, 'r', encoding='utf-8') as f:
             d = yaml.safe_load(f) or {}
-        if 'boot' in d and machine in d['boot'].get('machines', [machine]):
+        if 'boot' in d:
             merged['boot'] = d['boot']
         fs = d.get('filesystem') or {}
         merged['filesystem']['directories'].extend(fs.get('directories') or [])

@@ -77,26 +77,12 @@ def ppc_pkg_series(folder, base):
             return entries
 
 
-def ppc_hdd_additions(product):
-    commands = ("less grep hexdump cfg cal diff du find hclip hdate head lpr more "
-                "sleep sort stat tail tar tee touch wc wget")
-    return {
-        **{f"/bin/{name}.bin": product / "user/cmds" / f"{name}.bin" for name in commands.split()},
-        "/bin/lz4.bin": product / "user/system/lz4.bin",
-        "/bin/sh.bin": product / "user/sh.bin",
-        "/sbin/fdisk.bin": product / "user/cmds/fdisk.bin",
-        "/sys/sfloat.txt": Path("lib/softfloat/COPYING.txt"),
-        "/sys/licenses/THIRD_PARTY.md": Path("THIRD_PARTY.md"),
-        "/sys/licenses/powermac-bsd.lz4": Path("build/out/licenses/powermac-bsd.lz4"),
-        "/sys/licenses/rust.lz4": Path("build/out/licenses/rust.lz4"),
-        "/sys/licenses/newlib.lz4": Path("build/out/licenses/newlib.lz4"),
-        "/sys/licenses/corejson.txt": Path("lib/corejson/LICENSE"),
-        "/sys/licenses/microtar.txt": Path("lib/microtar/LICENSE"),
-        "/sys/licenses/fdisk.txt": Path("LICENSES/fdisk.txt"),
-        "/etc/filetypes": Path("assets/filetypes"),
-        "/etc/settings.tsv": Path("assets/settings/defaults.tsv"),
-        "/etc/settings.db": product / "settings.db",
-    }
+def ppc_packages():
+    from mkpkg import expand_plan, load_plan
+    packages, problems = expand_plan(load_plan("build/packages.yaml"), ".", machine="powermac")
+    if problems:
+        raise Failure(f"invalid PowerMac plan: {problems}")
+    return packages
 
 
 def ppc_output(config):
@@ -198,12 +184,14 @@ def x86_verify(config):
             raise Failure(f"{iso} root directory mismatch")
         if public:
             ppc = disc / "PPC"
-            members = {"LOADER.ELF", "PPCKERN.ELF", "BOOT.PKG", "MINIMAL.PKG"}
+            members = {"LOADER.ELF", "PPCKERN.ELF", "BOOT.PKG"}
             actual = {p.name for p in ppc.iterdir()}
-            index = 2
-            while f"MINIMAL{index}.PKG" in actual:
-                members.add(f"MINIMAL{index}.PKG")
-                index += 1
+            for base in ("MINIMAL", "GUI", "NORMAL", "DEBUG"):
+                members.add(f"{base}.PKG")
+                index = 2
+                while f"{base}{index}.PKG" in actual:
+                    members.add(f"{base}{index}.PKG")
+                    index += 1
             if actual != members:
                 raise Failure("PPC ISO files differ")
             for name in members:

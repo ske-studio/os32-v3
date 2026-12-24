@@ -9,13 +9,15 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.infra.ppc_fd_media import FD, extract, measure, segments
-from tests.support.media import Failure, PPC_MAKE, main, make, ppc_hdd_additions, ppc_output, ppc_pkg_series
+from tests.support.media import Failure, PPC_MAKE, main, make, ppc_packages, ppc_output, ppc_pkg_series
 
 sys.path.insert(0, str(Path("tools").resolve()))
 from host_image import open_image
 from mkmod import Elf
 from mkpkg import read_pkg
 from root_pair import bind_module
+sys.path.insert(0, str(Path("sdk").resolve()))
+from os32x_hdr import OS32X_FLAG_PPC32, OS32X_MAGIC, parse_header
 
 
 def files(image):
@@ -33,6 +35,14 @@ def build_id(data):
     section = elf.sections[symbol["shndx"]]
     start = symbol["value"] - section["addr"]
     return elf.section_data(section)[start:start + symbol["size"]].split(b"\0")[0]
+
+
+def check_cpu(path, body, ppc):
+    if path.endswith(".shlib") or path == "/sys/shell.bin" or (
+            path.startswith(("/bin/", "/sbin/", "/usr/bin/")) and path.endswith(".bin")):
+        header = parse_header(body)
+        if header["magic"] != OS32X_MAGIC or bool(header["flags"] & OS32X_FLAG_PPC32) != ppc:
+            raise Failure(f"wrong OS32X target: {path}")
 
 
 def verify(config):
@@ -88,54 +98,73 @@ def verify(config):
     if not kernel_id or build_id((hdd / "PRODUCT.ELF").read_bytes()) != kernel_id:
         raise Failure("product build ID mismatch")
     print("product build ID", kernel_id.decode())
-    expected = {name: digest(extract(root, iso_name)) for name, iso_name in files(root).items()}
+    for path, iso_name in files(root).items():
+        body = extract(root, iso_name)
+        check_cpu(path, body, True)
+        if path == "/etc/system.cfg" and body == diagnostic.read_bytes():
+            raise Failure("diagnostic system.cfg in public root")
+    for pkg in Path("packages").glob("*.PKG"):
+        for path, _, body in read_pkg(pkg)[1]:
+            if body is not None:
+                check_cpu(path, body, False)
     pair = Elf((hdd / "PRODUCT.ELF").read_bytes(), "ppc-powermac").symbol("pm_distribution_pair")["value"]
-    expected["/boot/sqlite.mod"] = digest(bind_module((product / "sqlite.mod").read_bytes(), pair))
-    expected["/boot/splash.osri"] = digest(Path("assets/splash/splash.osri").read_bytes())
-    expected["/db/fep_m.db"] = digest((hdd / "FEP.DB").read_bytes())
     _, normal2 = read_pkg(Path("packages/NORMAL2.PKG"))
     pc98 = {path: data for path, _, data in normal2}
     for name in ("kkc.dic", "kkc.con"):
         data = (hdd / name.upper()).read_bytes()
         if pc98.get("/db/" + name) != data or data != (Path("build/out") / name).read_bytes():
             raise Failure(f"dictionary differs between distributions: {name}")
-        expected["/db/" + name] = digest(data)
-    for path in ("/sys/lib/libos32snd.shlib", "/usr/bin/sndl_test.bin", "/usr/bin/fep_meta_test.bin"):
-        expected[path] = digest((product / "user" / ("diag" if path.endswith(".bin") else "") / Path(path).name).read_bytes())
-    for name in ("gfxdiag", "lanbench", "pcm_test", "pcm_play", "in2_test"):
-        path = f"/bin/{name}.bin"
-        if path in expected:
-            raise Failure(f"unexpected product RAM root file: {path}")
-        expected[path] = digest((product / "user" / ("system" if name == "gfxdiag" else "diag") / (name + ".bin")).read_bytes())
-    make_lines = Path("build/utils-list.mk").read_text().splitlines()
-    utilities = [word for line in make_lines for word in line.split(":=")[1].split() if word[0] != "$"]
-    for name in utilities + ["man"]:
-        expected[f"/bin/{name}.bin"] = digest((product / "user/cmds" / (name + ".bin")).read_bytes())
-    expected["/sys/licenses/utils.lz4"] = digest(Path("build/out/licenses/utils.lz4").read_bytes())
-    for dest, source in ppc_hdd_additions(product).items():
-        expected[dest] = digest(source.read_bytes())
-    manuals = {}
-    for page in sorted(Path("docs/manpages").glob("*.1")):
-        path = "/usr/man/" + page.name
-        if path in expected:
-            expected[path] = digest(page.read_bytes())
-        else:
-            manuals[path] = digest(page.read_bytes())
-    boot = {"/boot/plan.bin": digest((hdd / "PLAN.BIN").read_bytes()),
-            "/boot/boot.hfs": digest((hdd / "BOOT.HFS").read_bytes())}
-    header, boot_entries = read_pkg(hdd / "BOOT.PKG")
-    if header["flags"] or len(boot_entries) > 128:
-        raise Failure("invalid BOOT.PKG flags or entry count")
-    for name, entries, inventory in [("BOOT", boot_entries, boot),
-                                     ("MINIMAL", ppc_pkg_series(hdd, "MINIMAL"), expected | manuals)]:
-        if name == "MINIMAL" and any(path == "/etc/system.cfg" and body == diagnostic.read_bytes()
-                                     for path, _, body in entries):
-            raise Failure("diagnostic system.cfg in public MINIMAL.PKG")
-        hashes = [(path, digest(body)) for path, _, body in entries if body is not None]
-        if name == "MINIMAL" and [path for path, _ in hashes[len(expected):]] != list(manuals):
-            raise Failure("MINIMAL series manual list mismatch")
-        if len(hashes) != len(inventory) or dict(hashes) != inventory:
+    plan = ppc_packages()
+    names = {"BOOT.PKG"} | {name.upper() + ".PKG" for name, *_ in plan}
+    if set(packages) != names or len(packages) != len(names):
+        raise Failure("PowerMac package list mismatch")
+    plan.append(("boot", 1, False, [("/boot/plan.bin", hdd / "PLAN.BIN"),
+                                   ("/boot/boot.hfs", hdd / "BOOT.HFS")]))
+    installed = {}
+    for name, version, _, sources in plan:
+        header, entries = read_pkg(hdd / (name.upper() + ".PKG"))
+        if header["flags"] or header["version"] != version or len(entries) > 128:
+            raise Failure(f"invalid {name} package")
+        actual = []
+        for path, _, body in entries:
+            if body is None:
+                continue
+            check_cpu(path, body, True)
+            if path in installed or path in ("/boot/vmkernel.lz4", "/bin/v86.bin"):
+                raise Failure(f"unexpected PowerMac file {path}")
+            if path == "/etc/system.cfg" and body == diagnostic.read_bytes():
+                raise Failure("diagnostic system.cfg in public MINIMAL.PKG")
+            installed[path] = name.rstrip("0123456789")
+            actual.append((path, digest(body)))
+        expected = []
+        for path, source in sources:
+            if path.endswith(".mod") or path == "/boot/kdebug.bin":
+                data = bind_module((product / Path(path).name).read_bytes(), pair)
+            else:
+                data = Path(source).read_bytes()
+            expected.append((path, digest(data)))
+        if actual != expected:
             raise Failure(f"{name}.PKG inventory mismatch")
+    required = {"minimal": ["/sys/shell.bin", "/sys/unicode.bin", "/sbin/cdinst.bin", "/bin/less.bin",
+                            "/boot/usb.mod", "/boot/ohci.mod", "/boot/usbkbd.mod", "/boot/usbmouse.mod",
+                            "/boot/gem.mod", "/boot/atapi.mod"],
+                "normal": ["/bin/sh.bin", "/sys/lib/libos32snd.shlib", "/usr/bin/in2_test.bin"],
+                "debug": ["/usr/bin/sndl_test.bin"]}
+    for series, paths in required.items():
+        for path in paths:
+            if installed.get(path) != series:
+                raise Failure(f"missing {series} file {path}")
+    for command in Path("userland/cmds").glob("*.c"):
+        if command.stem != "v86" and f"/bin/{command.stem}.bin" not in installed:
+            raise Failure(f"missing command {command.stem}")
+    for page in Path("docs/manpages").glob("*.1"):
+        if installed.get("/usr/man/" + page.name) != "normal":
+            raise Failure(f"missing NORMAL manual {page.name}")
+    modules = subprocess.check_output(["make", "-s", *PPC_MAKE, "IMAGE=powermac",
+                                       "--eval=print-modules: ; @echo $(MOD_BUILT)", "print-modules"], text=True)
+    for module in modules.split():
+        if f"/boot/{module}.mod" not in installed:
+            raise Failure(f"missing built module {module}")
 
     from tests.support.ppc_hdd_install import hfs_root_files
     product_fork = hfs_root_files((hdd / "BOOT.HFS").read_bytes()).get(b"PRODUCT.ELF")

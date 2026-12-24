@@ -25,20 +25,6 @@
 
 include build/font-fetch.mk
 IPADIC_DIR = assets/ipadic
-GUI_FONT_G16 = $(FONT_DIR)/JF-Dot-Shinonome16.g16
-PRELOAD16 = $(BUILD_OUT)/preload16.txt
-
-# 先読み一覧 (設計 §4): JIS 1〜8 区 + UI の字 (tools/g16/ui_chars.txt、手で更新して
-# コミット) + IPADIC のコスト順。
-$(PRELOAD16): $(FONT_DIR)/JF-Dot-Shinonome16.ttf tools/g16/gen_preload16.py tools/gen_g16.py \
-              tools/g16/ui_chars.txt $(wildcard $(IPADIC_DIR)/*.csv)
-	@mkdir -p $(dir $@)
-	python3 tools/g16/gen_preload16.py --ttf $< -o $@
-
-# 束 (設計 §2)。EBDT が無い (rc 3)・fontTools が無い (rc 4)・cell に収まらない字 (rc 5) は止める。
-$(GUI_FONT_G16): $(FONT_DIR)/JF-Dot-Shinonome16.ttf tools/gen_g16.py $(PRELOAD16)
-	python3 tools/gen_g16.py --ttf $< --preload $(PRELOAD16) -o $@
-
 fonts: $(FONT_TTFS) $(GUI_FONT_FILES) $(GUI_FONT_G16)
 	@echo "=== フォント (IPAex 2 本 + GUI 標準 set、$(FONT_DIR)/) ==="
 

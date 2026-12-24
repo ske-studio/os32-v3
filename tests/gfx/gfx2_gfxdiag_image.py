@@ -27,11 +27,14 @@ def verify(config):
         make(*PPC, "install-product-packages")
         listing = subprocess.check_output(["isoinfo", "-i", root / "root.iso", "-f"], text=True)
         bins = {p.removesuffix(";1").lower() for p in listing.splitlines()}
-        entries = ppc_pkg_series(root / "hdd", "MINIMAL")
+        series = {name: ppc_pkg_series(root / "hdd", name) for name in ("NORMAL", "DEBUG")}
         for name in ("gfxdiag", "lanbench", "pcm_test", "pcm_play"):
             dest = f"/bin/{name}.bin"
             if dest in bins:
                 raise Failure("unexpected RAM root file " + dest)
+            entries = series["NORMAL" if name == "gfxdiag" else "DEBUG"]
+            if name != "gfxdiag":
+                dest = "/usr" + dest
             matches = [data for path, _, data in entries if path == dest]
             if len(matches) != 1 or matches[0] != (root / "user" / ("system" if name == "gfxdiag" else "diag") / Path(dest).name).read_bytes():
                 raise Failure("missing or stale " + dest)

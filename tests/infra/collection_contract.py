@@ -99,6 +99,14 @@ def verify_deleted_paths(rows):
 
 # Required REDs for the ordinary configurations in the fixed comparison cases.
 FIXED_MUTATIONS = {
+    ("ppc_sndl_product", "powermac"): (
+        "hdd_cmd_missing snd_pkg_lib snd_pkg_diag snd_dep_lib snd_dep_diag"
+    ).split(),
+    ("ppc_install_media", "powermac"): (
+        "normal_unsplit missing_sndl_test missing_gui_fonts product_format_manual_missing "
+        "fd_hdprep_manual_missing environment_system_cfg physical_netcd product_install_kernel "
+        "marker_install_alias foreign_install_product"
+    ).split(),
     ("package_machines", "local"): ["unmark_v86", "x86_user"],
     ("x86_media_build", "pc98"): (
         "changed_fmgen_notice x86_missing_iso"
@@ -279,6 +287,7 @@ def verify_fixed_plans(rows, inventory):
     gdt = "sys/arch/x86/kernel/gdt.c"
     iso = "tools/ci/compare_install_iso.py"
     cases = [
+        ("tests/system/ppc_sndl_product.py", {("ppc_sndl_product", "powermac")}, "none", [], False, False),
         ("tests/tools/package_machines.py", {("package_machines", "local")}, "none", [], False, False),
         ("tests/infra/x86_media_build.py", M, H, [], False, False),
         ("tests/infra/ci.py docs/INDEX.md", structural | trial, H, ["core"], False, False),
@@ -486,7 +495,7 @@ def verify_fixed_plans(rows, inventory):
                 key = entry["id"], entry["config"]
                 row = by_id[key[0]]
                 required = FIXED_MUTATIONS.get(key)
-                if gate == "weekly" or required is None:
+                if required is None or (gate == "weekly" and key not in weekly):
                     required = [m["id"] for m in row["mutations"] if m["config"] == key[1]]
                 if ci.exemption(row, key[1], gate):
                     required = []
