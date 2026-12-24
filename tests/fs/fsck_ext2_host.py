@@ -178,6 +178,41 @@ def exercise(command):
         verify_clean(path, "orphan directory link count")
         content(path, recovered(path, ino) + "/a")
 
+    path = create("orphan-tree")
+    # Give the deepest directory a lower block than its ancestors: fsck
+    # visits directories in block order.
+    for step in ("mkdir /pad", "mkdir /lost", "mkdir /lost/inner", "mkdir /lost/other",
+                 "rmdir /pad", "mkdir /lost/inner/deep"):
+        edit(path, step)
+    if int(inspect(path, "blocks /lost/inner/deep")) > int(inspect(path, "blocks /lost")):
+        raise Failure("FAIL orphan-tree block order")
+    edit(path, "write data /lost/other/a")
+    edit(path, "write data /lost/inner/deep/a")
+    ino = inode(path, "/lost")
+    edit(path, "unlink /lost")
+    result = run(path, "-y", 0, f"DIR I={ino} CONNECTED")
+    if "CLEAR?" in result:
+        raise Failure("FAIL cleared a reconnected subdirectory")
+    verify_clean(path)
+    for name in ("/other/a", "/inner/deep/a"):
+        content(path, recovered(path, ino) + name)
+
+    for inode_size in (128, 256):
+        path = create(f"clear-neighbor-{inode_size}", inode_size=inode_size)
+        names = [f"/f{i}" for i in range(9)]
+        for name in names:
+            edit(path, f"write data {name}")
+        # Undefined file type: cleared in pass 1; its neighbor is healthy.
+        # The last one ends an inode table block.
+        victims = [name for name in names if inode(path, name) in (13, 16)]
+        for name in victims:
+            edit(path, f"sif {name} mode 030000")
+        run(path, "-y", 0, "UNKNOWN FILE TYPE")
+        verify_clean(path, "neighbor of a cleared inode")
+        for name in names:
+            if name not in victims:
+                content(path, name)
+
     path = create("missing-dot")
     edit(path, "mkdir /d")
     edit(path, "write data /a")
