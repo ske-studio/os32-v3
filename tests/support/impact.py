@@ -32,10 +32,17 @@ def revision_media_inputs(root, revision, fd_inputs=None):
     try:
         for path in CORE_MANIFEST_RELPATHS:
             entries = yaml.safe_load(read(path))["filesystem"]["files"]
-            if not isinstance(entries, list) or not all(isinstance(e, dict) and isinstance(e.get("host"), str)
-                    and e["host"] and type(e.get("host_only", False)) is bool for e in entries):
+            if not isinstance(entries, list):
                 raise ValueError("invalid files")
-            inputs.extend(entry["host"] for entry in entries if not entry.get("host_only"))
+            for entry in entries:
+                if not isinstance(entry, dict) or type(entry.get("host_only", False)) is not bool:
+                    raise ValueError("invalid files")
+                host = entry["host"]
+                hosts = host.values() if isinstance(host, dict) else [host]
+                if not hosts or not all(isinstance(h, str) and h for h in hosts):
+                    raise ValueError("invalid host")
+                if not entry.get("host_only"):
+                    inputs.extend(hosts)
         for path in ("build/ppc-fd-root.json", "build/ppc-ram-root.json"):
             entries = json.loads(read(path))
             if not isinstance(entries, dict) or not all(isinstance(v, str) and v for v in entries.values()):

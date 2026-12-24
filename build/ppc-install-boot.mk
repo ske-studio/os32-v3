@@ -44,7 +44,7 @@ $(HD_DIR)/KKC.CON: build/out/kkc.con
 	cp $< $@
 HD_MEDIA_FILES := $(HD_DIR)/BOOT.HFS $(KB_OUT)/root.iso $(HD_DIR)/LOADER.ELF $(HD_DIR)/PRODUCT.ELF $(HD_DIR)/FEP.DB $(HD_DIR)/KKC.DIC $(HD_DIR)/KKC.CON
 SPLASH_OSRI ?= assets/splash/splash.osri
-HD_SETTINGS := $(HD_DIR)/settings.db
+HD_SETTINGS := $(KB_OUT)/settings.db
 HD_DEFAULTS := assets/settings/defaults.tsv
 $(HD_SETTINGS): $(HD_DEFAULTS) tools/mk_settings_db.py ppc-source-date-force
 	@mkdir -p $(@D)

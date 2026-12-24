@@ -81,12 +81,27 @@ def deploy_paths(root, warn=False):
     return [os.path.join(root, p) for p in layers]
 
 
-def load_merged(relpaths=None, include_host_only=False):
+def machine_dirs(machine, dirs=None, plan=None):
+    if plan is None:
+        with open(os.path.join(PROJ_DIR, 'build/packages.yaml'), encoding='utf-8') as f:
+            plan = yaml.safe_load(f)
+    return {**plan.get('machines', {}).get(machine, {}), **(dirs or {})}
+
+
+def host_for(entry, machine, dirs):
+    host = entry['host']
+    if isinstance(host, dict):
+        host = host[machine]
+    return host.format_map(dirs)
+
+
+def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=None):
     """層ごとの配備定義をマージして返す。1 つも無ければ None。
 
     boot: と filesystem.directories: はカーネル層 (build/core.yaml) が持つ。
     filesystem.files: は全マニフェストを読み込み順に連結する。
     """
+    dirs = machine_dirs(machine, dirs)
     merged = {'filesystem': {'directories': [], 'files': []}}
     found = False
     paths = DEPLOY_MANIFESTS if relpaths is None else \
@@ -97,7 +112,7 @@ def load_merged(relpaths=None, include_host_only=False):
         found = True
         with open(path, 'r', encoding='utf-8') as f:
             d = yaml.safe_load(f) or {}
-        if 'boot' in d:
+        if 'boot' in d and machine in d['boot'].get('machines', [machine]):
             merged['boot'] = d['boot']
         fs = d.get('filesystem') or {}
         merged['filesystem']['directories'].extend(fs.get('directories') or [])
@@ -106,7 +121,9 @@ def load_merged(relpaths=None, include_host_only=False):
             # Boot probes are exposed under /host/test only, never installed.
             if e.get('host_only') and not include_host_only:
                 continue
-            e = dict(e)
+            if machine not in e.get('machines', [machine]):
+                continue
+            e = dict(e, host=host_for(e, machine, dirs))
             e['_manifest'] = rel    # どの層の行か (検査の報告用)
             merged['filesystem']['files'].append(e)
     if not found:

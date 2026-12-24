@@ -5,13 +5,13 @@ import sys
 import tomllib
 
 import lz4.frame
-import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.documents import report
 from tests.support.media import main, make
 from tests.support.tracked import paths
 
+from tools.deploy_manifests import CORE_MANIFEST_RELPATHS, load_merged
 from tools.ppc.install_packages import LICENSE_FILES
 
 PPC = ("sys/arch/ppc/", "sys/platform/powermac/")
@@ -51,17 +51,17 @@ def verify(config):
     available = set()
     softfloat_years = set()
     pc98_files = {}
-    for manifest in ("build/core.yaml", "userland/deploy.yaml"):
-        for entry in yaml.safe_load(Path(manifest).read_text())["filesystem"]["files"]:
-            host = Path(entry["host"])
-            if (host in texts or host.parts[0] == "LICENSES" or host.name.startswith(("LICENSE", "COPYING"))) and entry.get("tags"):
-                pc98_files[entry["guest"]] = host
-                notices = set(owners(notice(host)))
-                available.update(notices)
-                if host == Path("lib/softfloat/COPYING.txt"):
-                    for owner in notices:
-                        if "The Regents of the" in owner:
-                            softfloat_years.update(re.findall(r"\b20\d{2}\b", owner))
+    manifest = load_merged(CORE_MANIFEST_RELPATHS)
+    for entry in manifest["filesystem"]["files"]:
+        host = Path(entry["host"])
+        if (host in texts or host.parts[0] == "LICENSES" or host.name.startswith(("LICENSE", "COPYING"))) and entry.get("tags"):
+            pc98_files[entry["guest"]] = host
+            notices = set(owners(notice(host)))
+            available.update(notices)
+            if host == Path("lib/softfloat/COPYING.txt"):
+                for owner in notices:
+                    if "The Regents of the" in owner:
+                        softfloat_years.update(re.findall(r"\b20\d{2}\b", owner))
 
     if pc98_files.get("/sys/licenses/padmap/LICENSE") != Path("assets/padmap/LICENSE"):
         errors.append("PC-98 の配布原文に SDL_GameControllerDB の LICENSE がない")

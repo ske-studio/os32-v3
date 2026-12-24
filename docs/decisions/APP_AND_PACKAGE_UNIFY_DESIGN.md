@@ -163,6 +163,11 @@ cfg の os32_msg.o は今 `$(PPC_USER_OUT)/cfg.elf` の依存に別の行で足�
 - mkpkg.py に足す引数は 3 つ: `--machine <名>`、`--dir <鍵>=<道>`、`--root-json <root の名前>`。`--plan`・`--check-plan`・`--fd-args`・`--fd-inputs` はそのまま。
 - 計画の problems に足す行は 2 つ: 「glob が 0 件」(今は mkpkg.py の `if not live: continue` で通る)、「machine が powermac なのに host が userland/ の .bin・.shlib」(x86 の成果物が PowerMac の荷物に入るのを止める)。
 
+**B1 で決めた事 (PM、2026-12-24、実装前の照合から)**
+- **`{bound}` を足す**: PowerMac の部品 (.mod) と kdebug.bin は、`{out}` の物をそのまま入れると荷物の中身と違う。カーネルとの組の印 (tools/ppc/root_pair.py の bind_module) を付けた物が入るため。行は両機種とも `{bound}/<名>` と書く。pc98 = `build/out`。powermac は B1 では `build/out/ppc-powermac` (まだ使わない)、C1 で印を付けた写しの置き場 `$(HD_DIR)/bound` に替え、写しを作る make の規則を 1 本足す (KB_ELF に依る)。IP の sqlite.mod の印付けはこれに吸収する。
+- 計画に足す行は awacs.mod・gem.mod・/etc/motd・shino16.kcg・shino16.txt・powermac-bsd.lz4 (`machines: [powermac]`)。boot.hfs・plan.bin は IP が作るので行にしない。
+- tests/support/impact.py の revision_media_inputs は host の表を読めるようにし、表の時は全部の機種の値を入力に数える。`{…}` で始まる物は生成物なので、今 build/out の行を扱っているのと同じに扱う。
+
 ### 4-2. root (B2)
 PY に `roots:` を足す。中身は**今の root.iso の一覧 (付録 C) から写す**。
 ```yaml
@@ -180,7 +185,7 @@ roots:
 - 依存: 荷物は `$(addsuffix .bin,$(PPC_USER_APPS))` の全部と `$(UTIL_APPS)`・`$(KB_ELF)` に依る (glob の行が指す物を先に組む)。`mkpkg.py --fd-inputs` と同じ役の出力は作らない。
 - **GUI.PKG**: DY の標準フォント 5 本 (`/usr/share/fonts/`、機種に依らない) に印を付けないので、PowerMac にも GUI.PKG が出来、cdinst の Normal・Full が通る (userland/system/cdinst.c の report_missing_packages は変えない)。
 - tests/support/media.py の ppc_hdd_additions の写し (`ppc_hdd_additions`) を消し、期待は `expand_plan(machine='powermac')` から引く。
-- HDD に入る道が変わる物: `/bin/{lanbench,pcm_test,pcm_play}.bin` → `/usr/bin/` (DEBUG)、`/sys/licenses/ubase/license` → `LICENSE`、`/sys/licenses/mucom88/os32.txt` → `README.OS32`、`/fonts/shino16.txt` は今のまま + `/usr/share/fonts/` の 5 本 (GUI)。Minimal で入る物は PC-98 と同じ集合 (core・base) になり、今 Minimal で入っている命令・説明書は Normal に移る。
+- HDD に入る道が変わる物: `/bin/{lanbench,pcm_test,pcm_play}.bin` → `/usr/bin/` (DEBUG)、`/sys/licenses/ubase/license` → `LICENSE`、`/sys/licenses/mucom88/os32.txt` → `README.OS32`、`/bin/in2_test.bin` → `/usr/bin/` (DEBUG)、`/sys/licenses/padmap/{license,os32.txt}` → `{LICENSE,README.OS32}`、`/fonts/shino16.txt` は今のまま + `/usr/share/fonts/` の 5 本 (GUI)。Minimal で入る物は PC-98 と同じ集合 (core・base) になり、今 Minimal で入っている命令・説明書は Normal に移る。
 
 ### 5-2. C3 — 配る CD の起動 root を PC-98 の起動 FD に揃える
 - `roots.fdroot` を `{from: [minimal], exclude: <fd: と同じ並び>, rename: <fd: と同じ並び>, add: [/fonts/shino16.kcg, /fonts/shino16.txt]}` にする。exclude・rename は PY の `fd:` (PY の `fd`) の並びを YAML の参照で共用し、`/boot/awacs.mod` (音、PC-98 の opna.mod と同じ理由) を足す。フォント 2 つは PowerMac に ROM の字形が無いので残す。/etc/netcd.cfg・/etc/system.cfg・motd は今の make の足し引きのまま。

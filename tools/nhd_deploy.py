@@ -79,7 +79,7 @@ NHD_LOCAL = os.environ.get("OS32_NHD_LOCAL") or os.path.join(PROJ_DIR, "build", 
 # 配備定義は所有する層ごとに分かれている。リストとマージ処理の実体は
 # tools/deploy_manifests.py。二重に持つと食い違うので参照だけにすること。
 # 各マニフェストは自層の成果物しか参照しない (make check-manifests で検査)。
-from deploy_manifests import DEPLOY_MANIFESTS, load_merged as _load_merged, host_only_paths
+from deploy_manifests import DEPLOY_MANIFESTS, load_merged as _load_merged, resolve_entry, host_only_paths
 
 # === ext2パーティション オフセット ===
 # NHDヘッダ(512B) + ブート領域(LBA 0-1631) = 1633セクタ
@@ -1280,35 +1280,13 @@ def resolve_files_from_entry(entry):
 
     Returns: list of (host_abs_path, guest_path)
     """
-    host_pattern = entry['host']
-    guest = entry['guest']
-    entry_type = entry.get('type', 'file')
-    exclude = entry.get('exclude', [])
-
     results = []
-
-    if entry_type == 'glob':
-        pattern = os.path.join(PROJ_DIR, host_pattern)
-        matched = sorted(globmod.glob(pattern))
-        for fpath in matched:
-            basename = os.path.basename(fpath)
-            if basename in exclude:
-                continue
-            if not os.path.isfile(fpath):
-                continue
-            # ゲストパスがディレクトリ ('/bin/' 等) ならファイル名を追加
-            if guest.endswith('/'):
-                g = guest + basename
-            else:
-                g = guest
-            results.append((fpath, g))
-    else:
-        fpath = os.path.join(PROJ_DIR, host_pattern)
-        if os.path.isfile(fpath):
-            results.append((fpath, guest))
+    for host, guest in resolve_entry(entry, PROJ_DIR):
+        path = os.path.join(PROJ_DIR, host)
+        if os.path.isfile(path):
+            results.append((path, guest))
         else:
-            print("  Warning: {} not found".format(host_pattern))
-
+            print("  Warning: {} not found".format(host))
     return results
 
 
@@ -1651,10 +1629,9 @@ def resolve_guest_path(host_file):
     files = (cfg.get('filesystem') or {}).get('files') or []
 
     def _guest_for(entry):
-        guest = entry['guest']
         if basename in (entry.get('exclude') or []):
             return None
-        return guest + basename if guest.endswith('/') else guest
+        return resolve_entry({'host': relpath, 'guest': entry['guest']}, PROJ_DIR)[0][1]
 
     # 1. 完全一致
     for entry in files:

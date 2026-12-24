@@ -95,7 +95,7 @@ def ppc_hdd_additions(product):
         "/sys/licenses/fdisk.txt": Path("LICENSES/fdisk.txt"),
         "/etc/filetypes": Path("assets/filetypes"),
         "/etc/settings.tsv": Path("assets/settings/defaults.tsv"),
-        "/etc/settings.db": product / "hdd/settings.db",
+        "/etc/settings.db": product / "settings.db",
     }
 
 

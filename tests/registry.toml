@@ -4665,6 +4665,23 @@ mutations = [{ id = "ignore_sdk", config = "local", when = "after_build", replac
     { id = "reuse_first_generation", config = "local", when = "after_build", replace = "tools/prepare_hostdrv_tree.py", old = "os.fsencode(destination)", new = "os.fsencode(destination.with_name('A'))", fail = "B publication failed" }]
 
 [[check]]
+id = "package_machines"
+spec = { path = "docs/decisions/APP_AND_PACKAGE_UNIFY_DESIGN.md", section = "4-1. 行の形と置き場 (B1)" }
+subsystem = "tools"
+level = "L2"
+sources = ["tools/deploy_manifests.py", "tools/mkpkg.py", "build/packages.yaml", "build/core.yaml", "userland/deploy.yaml"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "PowerMac の計画に cat が入り v86.mod、v86.bin、vmkernel.lz4 と PC-98 の実行像が入らない"
+limits = "glob は仮の木で展開。荷物の生成と実行像の検査は含まない"
+gates = ["push", "main"]
+mutations = [
+ { id = "unmark_v86", config = "local", when = "after_build", replace = "build/core.yaml", old = "host: \"{bound}/v86.mod\"\n      machines: [pc98]", new = 'host: "{bound}/v86.mod"', fail = "PowerMac includes v86.mod" },
+ { id = "x86_user", config = "local", when = "after_build", replace = "tools/mkpkg.py", old = "dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=machine, dirs=dirs)", new = "dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=machine, dirs=dict(dirs, user='userland'))", fail = "PowerMac plan: x86 user directory" },
+]
+
+[[check]]
 id = "host_conv_image"
 x86_seconds = { pc98 = 5 }
 spec = { path = "docs/design/tools/host_services.md", section = "画像変換" }
@@ -4727,7 +4744,7 @@ id = "third_party_licenses"
 spec = { path = "docs/CONSTRAINTS.md", section = "[L1] GPL / LGPL の物は OS の外のユーザーランドに置く" }
 subsystem = "tools"
 level = "L0"
-sources = ["sys", "lib", "userland", "boot", "LICENSES", "Makefile", "tests/support/media.py", "build/core.yaml", "tools/ppc/install_packages.py", "build/ppc-install-boot.mk", "assets/padmap/LICENSE", "assets/mozc/LICENSE", "tests/tools/third_party_licenses.py", "tests/support/tracked.py", "tests/registry.config_sources.toml"]
+sources = ["sys", "lib", "userland", "boot", "LICENSES", "Makefile", "tests/support/media.py", "build/core.yaml", "build/packages.yaml", "tools/deploy_manifests.py", "tools/ppc/install_packages.py", "build/ppc-install-boot.mk", "assets/padmap/LICENSE", "assets/mozc/LICENSE", "tests/tools/third_party_licenses.py", "tests/support/tracked.py", "tests/registry.config_sources.toml"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []

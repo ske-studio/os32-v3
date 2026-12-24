@@ -29,7 +29,6 @@ import datetime
 import errno
 import stat
 import shutil
-import glob as globmod
 import yaml
 import filecmp
 import zlib
@@ -49,7 +48,7 @@ PROJ_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 配備定義は層別 (build/core.yaml, userland/, apps/, game/)。実体は
 # tools/deploy_manifests.py。以前はここが削除済みの tools/deploy.yaml を
 # 単独で見ており、`make deploy` が無言で何もしない状態だった。
-from deploy_manifests import DEPLOY_MANIFESTS, load_merged as _load_merged
+from deploy_manifests import DEPLOY_MANIFESTS, load_merged as _load_merged, resolve_entry
 
 
 def _resolve_hostdrv_dir():
@@ -409,35 +408,13 @@ def resolve_files_from_entry(entry):
 
     Returns: list of (host_abs_path, guest_path)
     """
-    host_pattern = entry['host']
-    guest = entry['guest']
-    entry_type = entry.get('type', 'file')
-    exclude = entry.get('exclude', [])
-
     results = []
-
-    if entry_type == 'glob':
-        pattern = os.path.join(PROJ_DIR, host_pattern)
-        matched = sorted(globmod.glob(pattern))
-        for fpath in matched:
-            basename = os.path.basename(fpath)
-            if basename in exclude:
-                continue
-            if not os.path.isfile(fpath):
-                continue
-            if guest.endswith('/'):
-                g = guest + basename
-            else:
-                g = guest
-            results.append((fpath, g))
-    else:
-        fpath = os.path.join(PROJ_DIR, host_pattern)
-        if os.path.isfile(fpath):
-            g = guest + os.path.basename(fpath) if guest.endswith('/') else guest
-            results.append((fpath, g))
+    for host, guest in resolve_entry(entry, PROJ_DIR):
+        path = os.path.join(PROJ_DIR, host)
+        if os.path.isfile(path):
+            results.append((path, guest))
         else:
-            print("  Warning: {} not found".format(host_pattern))
-
+            print("  Warning: {} not found".format(host))
     return results
 
 

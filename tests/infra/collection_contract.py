@@ -100,6 +100,7 @@ def verify_deleted_paths(rows):
 
 # Required REDs for the ordinary configurations in the fixed comparison cases.
 FIXED_MUTATIONS = {
+    ("package_machines", "local"): ["unmark_v86", "x86_user"],
     ("x86_media_build", "pc98"): (
         "changed_fmgen_notice x86_missing_iso"
     ).split(),
@@ -279,6 +280,7 @@ def verify_fixed_plans(rows, inventory):
     gdt = "sys/arch/x86/kernel/gdt.c"
     iso = "tools/ci/compare_install_iso.py"
     cases = [
+        ("tests/tools/package_machines.py", {("package_machines", "local")}, "none", [], False, False),
         ("tests/infra/x86_media_build.py", M, H, [], False, False),
         ("tests/infra/ci.py docs/INDEX.md", structural | trial, H, ["core"], False, False),
         ("userland/rust/libos32gui/src/lib.rs", M | I | Q | gui_client, H, P, True, True),
