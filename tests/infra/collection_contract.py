@@ -99,6 +99,7 @@ def verify_deleted_paths(rows):
 
 # Required REDs for the ordinary configurations in the fixed comparison cases.
 FIXED_MUTATIONS = {
+    ("ppc_mcheck", "powermac"): ["wrong_vector", "include_end"],
     ("ppc_ram_sizes", "powermac"): ["wrong_low_map", "fixed_physical"],
     ("high_ram", "host"): ["omit_exclude", "omit_trim", "omit_hpt", "zero_probe"],
     ("hsync_boot", "pc98"): ["omit_machine_gate", "omit_boot_precheck"],
@@ -290,6 +291,7 @@ def verify_fixed_plans(rows, inventory):
     gdt = "sys/arch/x86/kernel/gdt.c"
     iso = "tools/ci/compare_install_iso.py"
     cases = [
+        ("tests/system/ppc_mcheck.py", {("ppc_mcheck", "powermac")}, "none", [], False, False),
         ("tests/system/ppc_ram_sizes.py", set(), "none", ["powermac"], False, False),
         ("tests/system/high_ram.py", {("high_ram", "host")}, "none", [], False, False),
         ("tests/system/hsync_boot.py", {("hsync_boot", "pc98")}, "none", [], False, False),

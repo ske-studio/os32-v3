@@ -645,6 +645,8 @@ void platform_boot_services(void)
             pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,
                                        fb_h > 32768 ? 32767 : fb_h - 1);
         pm_usb_boot(info->tb_hz);
+        kprintf(KBOOT_ATTR, "[pci] empty slots by machine check: %u\r\n",
+                ppc_pci_machine_checks());
         pm_snd_boot();
         soft_opna_register();
 #if KBOOT_LINK

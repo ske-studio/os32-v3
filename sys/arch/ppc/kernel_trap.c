@@ -22,7 +22,7 @@ static int fatal_ready;
 enum { PROBE_TRANSFER = 2 };
 static struct {
     u32 pc, va, reason, resume, last, width;
-    int active, data, store;
+    int active, data, store, pci;
 } probe;
 #ifdef PPC_TRAP_HOST_TEST
 u32 ppc_trap_msr(void);
@@ -60,6 +60,7 @@ int ppc_trap_onfault(u32 pc, u32 va, u32 reason, u32 resume)
          reason != PPC_TRAP_ISI_PROTECT && reason != PPC_TRAP_ISI_NOEXEC)) return 0;
     probe.pc = pc; probe.va = va; probe.reason = reason; probe.resume = resume;
     probe.data = 0;
+    probe.pci = 0;
     probe.active = 1;
     return 1;
 }
@@ -68,6 +69,7 @@ int ppc_trap_onfault_data(u32 pc, u32 va, u32 resume)
     if (probe.active || ((pc | resume) & 3)) return 0;
     probe.pc = pc; probe.va = va; probe.resume = resume;
     probe.data = 1;
+    probe.pci = 0;
     probe.active = 1;
     return 1;
 }
@@ -84,6 +86,16 @@ int ppc_trap_onfault_transfer(u32 pc, u32 first, u32 last, u32 width,
     probe.data = PROBE_TRANSFER;
     return 1;
 }
+
+int ppc_trap_onfault_pci_read(u32 pc, u32 va, u32 width, u32 resume)
+{
+    if (!ppc_trap_onfault_transfer(pc, va, va, width, 0, resume)) return 0;
+    probe.pci = 1;
+    return 1;
+}
+
+static u32 pci_machine_checks;
+u32 ppc_pci_machine_checks(void) { return pci_machine_checks; }
 
 static int probe_address_matches(const struct ppc_frame *f)
 {
@@ -124,6 +136,22 @@ void ppc_trap_dispatch(struct ppc_frame *f)
     int translated = (msr & (PPC_MSR_IR | PPC_MSR_DR | PPC_MSR_EE)) ==
                      (PPC_MSR_IR | PPC_MSR_DR);
     if (!f || !translated) goto fatal;
+    if (f->vector == 0x200) {
+        /* NetBSD's onfault takes any cause. Here only the bus answers of an empty
+         * slot do: TEA, or the bridge's MCP. Parity (7450 includes L1) stops.
+         * MPC7450UM table 4-9: SRR0 is a best effort, so accept up to resume. */
+        const u32 bus = 0x000c0000u, causes = 0x601f0000u;
+        u32 s = f->srr1;
+        if (!probe.active || !probe.pci || !(s & PPC_MSR_RI) ||
+            !(s & bus) || (s & causes & ~bus) ||
+            f->srr0 < probe.pc || f->srr0 >= probe.resume)
+            goto fatal;
+        probe.active = 0;
+        f->srr0 = probe.resume;
+        f->srr1 = s & ~causes;
+        ++pci_machine_checks;
+        return;
+    }
     /* Assembly has already tried the HPT spill. Only the supervisor probe
      * may consume its registered continuation before ordinary dispatch. */
     int storage_fault = f->vector == PPC_VECTOR_DSI || f->vector == PPC_VECTOR_ISI;

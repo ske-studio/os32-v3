@@ -498,7 +498,7 @@ endif
 
 ifeq ($(IMAGE),powermac)
 ifeq ($(PPC_FD_PROFILE),1)
-$(KB_OUT)/sys/platform/powermac/ver_backend.o $(KB_OUT)/sys/platform/powermac/ppc_kernel.o: private KB_TU_FLAGS += -DPPC_FD_PROFILE=1
+$(KB_OUT)/sys/platform/powermac/ver_backend.o $(KB_OUT)/sys/platform/powermac/shell_loop_ops.o $(KB_OUT)/sys/platform/powermac/ppc_kernel.o: private KB_TU_FLAGS += -DPPC_FD_PROFILE=1
 endif
 PPC_FD_OUT ?= $(KB_OUT)-fd
 PPC_PHYSICAL_OUT ?= $(KB_OUT)-physical
