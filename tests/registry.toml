@@ -20545,6 +20545,24 @@ mutations = [
 ]
 
 [[check]]
+id = "ppc_mcheck"
+spec = { path = "docs/design/platform/powermac/README.md", section = "PCI と物理の窓" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/arch/ppc/kernel_trap.c", "sys/arch/ppc/ppc_trap.h", "sys/arch/ppc/ppc_oea.h", "sys/platform/powermac/pci_config.c", "sys/arch/ppc/hwb_transfer.S",
+    "tests/support/fixtures/ppc_mcheck.c", "tests/support/fixtures/fail.h", "tests/system/ppc_mcheck.py"]
+environment = "linux-x86-cross"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "登録した構成データ読みの TEA・MCP だけ一度回復し、再登録できる。選択解除後に次の装置が読め、解除失敗時は橋を隔離する"
+limits = "例外フレームと MMIO は模型。実機での到着時期と同期命令は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "wrong_vector", config = "powermac", when = "after_build", replace = "sys/arch/ppc/kernel_trap.c", old = "f->vector == 0x200", new = "f->vector == 0x100", fail = "FAIL recover" },
+    { id = "include_end", config = "powermac", when = "after_build", replace = "sys/arch/ppc/kernel_trap.c", old = "f->srr0 >= probe.resume", new = "f->srr0 > probe.resume", fail = "FAIL unexpected-return" },
+]
+
+[[check]]
 id = "ppc_dac_window"
 class = "device"
 spec = { path = "docs/decisions/ppc/PPC_PALETTE_DESIGN.md", section = "3. 窓の捕捉" }

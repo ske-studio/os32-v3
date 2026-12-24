@@ -38,7 +38,8 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 ## PCI と物理の窓
 
 - 共通の `pci_init` の列挙に、機種は `pci_config_*` (pci_backend.c) で答える。root は 1 つ (UniNorth の最初の対応 bridge)、**BAR の大きさは測らない** (`pci_config_bar_measure` = 0、割り当ては OF のまま)。
-- 別の root の装置は列挙に入らない。master-abort の守りは無い (台帳 PPC-PCI-SEPARATE-ROOT・PPC-PCI-MASTER-ABORT)。
+- 別の root の装置は列挙に入らない。(台帳 PPC-PCI-SEPARATE-ROOT)
+- PCI 構成データの読みの間に machine check (0x200) が届いたら、一度だけ回復して空き (全ビット 1) として返す。条件は RI=1、原因が TEA か MCP (パリティの類が混ざれば停止)、SRR0 が load から resume の手前まで。選択は必ず解除し、解除に失敗した橋は隔離する。選択レジスタ・書き込み・HWB の MMIO の 0x200 は停止する。回復した回数は USB 探索の後の `[pci] empty slots by machine check: N` (記録) と、CD・救済 FD では画面にも出す。同じ slot の再読も数える (台帳 PPC-PCI-MASTER-ABORT)。
 - `hw` の操作 (HW_OP) は、OF が割り当てた BAR の中の登録済みのレジスタだけを、2 ページの一時窓 `PPC_HWB_WINDOW_VA` で読む (hwb_resource.c・hwb_window.c)。窓は使うたびに元へ戻し、戻せなければ以後使わない。
 
 ## LAN
