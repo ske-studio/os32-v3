@@ -1,0 +1,91 @@
+# Ra266 hd0, ATA-6 8.32 / 8.33. Use the console or a remote log.
+# Each command has three stages: idle, selected and ready, complete.
+iowrite8 port 0x432 0
+let stage = 1
+call select_hd0
+call clear_task
+iowrite8 port 0x64E 0xF8
+call complete
+ioread8 port 0x64C -> dev
+let f8 = low | ((dev & 0x0F) << 24)
+print "F8_STATUS" st
+print "F8_ERROR" err
+print "F8_LBA" f8
+# A ready drive may reject F8. Still collect EXT when safe to select.
+if (st & 0xE8) != 0x40 goto failed
+let first = st
+
+let stage = 4
+call select_hd0
+# Previous then current task file (both reserved sets zero).
+call clear_task
+call clear_task
+iowrite8 port 0x64E 0x27
+call complete
+iowrite8 port 0x74C 0x82
+ioread8 port 0x646 -> a
+ioread8 port 0x648 -> b
+ioread8 port 0x64A -> c
+iowrite8 port 0x74C 0x02
+let high = a | (b << 8) | (c << 16)
+print "27_STATUS" st
+print "27_ERROR" err
+print "27_LBA_LO24" low
+print "27_LBA_HI24" high
+if (first & 1) != 0 goto failed
+if (st & 0xE9) != 0x40 goto failed
+print "HPA_READ_OK" 1
+end
+
+label select_hd0
+let mask = 0x88
+let wanted = 0
+call bounded
+iowrite8 port 0x64C 0xE0
+wait us 1
+let stage = stage + 1
+let mask = 0xE8
+let wanted = 0x40
+call bounded
+return
+
+label clear_task
+iowrite8 port 0x642 0
+iowrite8 port 0x644 0
+iowrite8 port 0x646 0
+iowrite8 port 0x648 0
+iowrite8 port 0x64A 0
+return
+
+label complete
+wait us 1
+let stage = stage + 1
+let mask = 0x80
+let wanted = 0
+call bounded
+ioread8 port 0x64E -> st
+ioread8 port 0x642 -> err
+ioread8 port 0x646 -> a
+ioread8 port 0x648 -> b
+ioread8 port 0x64A -> c
+let low = a | (b << 8) | (c << 16)
+return
+
+# 101 samples at most. No wait or branch while HOB is set.
+label bounded
+let left = 100
+label sample
+ioread8 port 0x74C -> alt
+if (alt & mask) == wanted goto matched
+if left == 0 goto timeout
+let left = left - 1
+wait us 100000
+goto sample
+label matched
+return
+
+label timeout
+print "TIMEOUT_STAGE" stage
+label failed
+print "HPA_READ_OK" 0
+end
