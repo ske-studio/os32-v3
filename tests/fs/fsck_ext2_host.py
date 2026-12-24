@@ -305,6 +305,9 @@ def exercise(command):
     for mode in ("-p", "-y"):
         field(path, 1024 + 58, "H", 1)
         edit(path, f"freeb {block}")
+        if mode == "-y":
+            # Pass 4 clears unreferenced directories whose link count was already zero.
+            edit(path, f"sif <{child}> links_count 0")
         before = digest(path)
         run(path, mode, 8, "NO SPACE" if mode == "-y" else "", unchanged=False)
         # -p may stop before its first write; once anything is written the mark must go.
