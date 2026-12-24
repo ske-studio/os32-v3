@@ -201,10 +201,6 @@ msgid "cp_read_dir"
 msgstr "cp -r: cannot read directory '%s': %s\n"
 
 msgctxt "app:sh"
-msgid "cp_entries"
-msgstr "cp -r: too many entries in '%s' (max %d)\n"
-
-msgctxt "app:sh"
 msgid "cp_create_dir"
 msgstr "cp -r: cannot create directory '%s': %s\n"
 

@@ -93,7 +93,6 @@ API は Win16 の再現ではなく、その欠点を 386 で払える範囲の�
 
 **ゴール**: mouse / window / event / drawing / FEP / modal / 3 backend を含む GUI 基盤を完成する。
 
-作業分担・検証履歴: [tasks/gui/TASKS.md](tasks/gui/TASKS.md)。
 
 > **2026-09-06: main にマージ (`8e184e2`)**。G1〜G5 を NP21/W で通過、レビュー 6 回反映、KAPI v42。
 > 9801 planar / PEGC / Cirrus Xe10 の3 backend、Ring3 display isolation、shared lib、FEP、palette lease、modal を実機確認。
@@ -128,7 +127,7 @@ API は Win16 の再現ではなく、その欠点を 386 で払える範囲の�
 
 正式設計:
 
-- [tasks/gui/v12/CONTRACTS.md](tasks/gui/v12/CONTRACTS.md)
+- [os32_gui_shared.md](design/sdk/include/os32/os32_gui_shared.md)「セッション要求とモーダルの結果」
 - `docs/archive/gui_v12/TASKS.md`
 
 **KAPI v42 は維持。v43 は network / Host Services 用予約。** GUI wire protocol と shlib jump table の末尾追記で進める。
@@ -174,7 +173,7 @@ API は Win16 の再現ではなく、その欠点を 386 で払える範囲の�
 
 全項目受入済み・main にマージ済み (`fac0d89`)。残件の小物 4 件 (タスクバー経路の試験、`stat`、S6 `tar`、試験の棚卸し文書) も 2026-09-14 に feat/gui へ着地。持ち越し: S6-P (ext2 の小書き込み性能、`docs/archive/settings/TASK_S6.md`)、F3a〜c 等の保留 5 件 (`docs/archive/agents/HANDOVER_v14.md` §3) は **2026-09-30 に v3 の U6 で決裁「一部」** (`docs/archive/v3/U6_PENDING_REVIEW.md`、(記録はアーカイブ) D29〜D34): F3a / F3c・F2・FEP_BOUNDARY は v3 P1 の T2 / T4 / T5a の要件、DEVICE_RESERVATION は改訂して P4、F3b は TASK_DICT_META の後、MEMORY_RAM_INTEGRATION は撤回 (archive/settings/ (アーカイブ: `docs/archive/settings/MEMORY_RAM_INTEGRATION.md`))。
 
-着手計画: [tasks/gui/v13/PLAN.md](tasks/gui/v13/PLAN.md)、監査と決裁: AUDIT_2026-09-10 (アーカイブ: `docs/archive/gui_v13/AUDIT_2026-09-10.md`)。
+監査と決裁: AUDIT_2026-09-10 (アーカイブ: `docs/archive/gui_v13/AUDIT_2026-09-10.md`)。
 2026-09-10 決裁: **GUI アプリ 4 本の同時実行 (契約 T2a) を v1.3 の最初に置く** (K5 (アーカイブ: `docs/archive/gui_v13/TASK_K5_multiapp.md`))。
 端末は外部アプリ。hermes 期の T5b (常駐パネル) は撤去、T6a (有限実行) は破棄。
 
@@ -190,7 +189,7 @@ API は Win16 の再現ではなく、その欠点を 386 で払える範囲の�
 | full-screen GFX program | GUI | exec_run後にGUI全体再描画 |
 | shell script | terminal | terminal内 script engine |
 | CUI/GUI abstraction | API | console/GUI window の I/O 抽象化 |
-| 設定レジストリ | system/API | `/etc/settings.db` (SQLite) + `libos32cfg`、初期値はインストール媒体のみ (リカバリモードで復元)。設計: [tasks/settings/DESIGN.md](tasks/settings/DESIGN.md)。v1.4 の設定アプリの下敷き |
+| 設定レジストリ | system/API | `/etc/settings.db` (SQLite) + `libos32cfg`、初期値はインストール媒体のみ (リカバリモードで復元)。設計: [libos32cfg](design/userland/lib/cfg/libos32cfg.md)。v1.4 の設定アプリの下敷き |
 
 #### CUI/GUI 抽象化レイヤー
 
@@ -211,7 +210,7 @@ API は Win16 の再現ではなく、その欠点を 386 で払える範囲の�
 
 ### v1.4 — 「ホストサービスと最小のアプリ」 ✅ 完了 (2026-09-29、v2.1 に同梱。GUI の版はここで閉じた)
 
-**ゴール**: Host Services (LGY-98 経由の GET / 印刷 / クリップボード、[tasks/network/HOST_SERVICES_PLAN.md](tasks/network/HOST_SERVICES_PLAN.md)) を
+**ゴール**: Host Services (LGY-98 経由の GET / 印刷 / クリップボード、[設計](design/net/README.md)) を
 コマンドと GUI から使えるようにし、GUI アプリは **About とテキストエディタの 2 本だけ**に絞る
 (ユーザー決裁 2026-09-14: アプリ群は葉なので後回し、エディタは libos32gui / 設定 / ホストサービスを
 通しで使う受入試験として 1 本残す)。
@@ -362,7 +361,7 @@ T0 の C11 移行は受入完了。現在の順序・決定は [V3_PLAN.md](task
 - **OS が IRQ の振り分けを調整する仕組み (v4 で設計、ユーザー決定 2026-12-01)**: 今の v3 は、CS4231 (WSS) の PCM を、FM の probe が 0188h/0288h の両方 ABSENT を確かめた時は BIOS の INT5 (IRQ12)、そうでない (FM のチップが見える — NP21/W の 86+WSS・118 等) 時は IRQ10 (INT41、0F40h=0x1A) へ、他の音源の割り込みとの分離を確かめずに自動で結ぶ (設計 docs/design/kernel/irq/irq.md:17 の「分離を確認した場合だけ」に届いていない)。C バスの 86・118・SB16/98 を IRQ10 に設定した構成や、PCI の音源 (ES1371・YMF7x4 等) の legacy を有効にした構成では同じ線で衝突し得る (調査 sol 2026-12-01、カード別の表は ~/os32-tmp/run/snd-irq/REPORT.md)。ユーザー「OSがIRQ振り分けを調整する仕組みをv4で設計する予定にします」— v3 では今の自動の切替を変えず (IRQ10 の撤去・PCM の見送り・NP21/W の例外のどれも採らない)、v4 で装置の IRQ の割り当て・照合・調整を OS の仕組みとして設計する。
 - **V86 の音源 (仮想 86 のボードと整数 OPNA) のカーネルの部品化 (v4、ユーザー決定 2026-12-01)**: v3 では fmgen 由来の整数 OPNA を PC-98 のカーネルに静的にリンクして V86 の側で合成する (DECISIONS U50 の追記、設計 ~/os32-tmp/run/v86-86board/DESIGN.md)。ユーザー「カーネルの部品化はv4で」— v4 で .mod にし、使わない構成では載せない形にする。
 - **kdebug に CPU の使用率を測る道具 (v4、ユーザー決定 2026-12-01)**: ユーザー「V4 で K デバッグに CPU 使用率を測るための道具を用意します」。v3 の測り方は、実機では計測アプリ v86lite (ゲストのループの前後の時刻と終わりの数えだけ — 実時間に追いついているかは分かるが、出力が満杯で待つ作りなので CPU の空きは分からない。Ra266 42cb122 の Ys で 5 分 99.9%・underrun 10)、NP21/W ではエミュレータ側のレジスタの採取 (CPL・VM・EIP — 段 0 の版でカーネル 95%・V86 5%、カーネルの中は FM 37%・SSG 36%)。v4 で、kdebug on の時だけ載る対の部品として、待ち (idle・HLT)・カーネル・ユーザー・V86 の時間の内訳を実機でも採れる道具を作る (POLICY_DEV §10 — 観測は kdebug の側、製品に足さない)。
-- PC-98 NIC (C-bus LAN) / network: [tasks/network/PLAN.md](tasks/network/PLAN.md) — LGY-98 は**エミュレータで回帰を取る経路**として残る (実機は内蔵 82557)
+- PC-98 NIC (C-bus LAN) / network: [NE2000・LGY-98](design/drivers/net/ne2000/README.md) — LGY-98 は**エミュレータで回帰を取る経路**として残る (実機は内蔵 82557)
 
 ---
 

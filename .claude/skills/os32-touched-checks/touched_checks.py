@@ -23,6 +23,14 @@ CI_ONLY = {"link_layers", "include_layers", "c_dialect", "ring3_instructions", "
            "gfx_provider_boundary", "build_identity", "build_sources", "collection_contract"}
 
 
+# sdk/gen_kapi.py が書く物。これだけが理由の検査は、候補の push の前に道具が 1 回回す (DECISIONS U130)。
+KAPI_GENERATED = {"sys/include/kapi_call_generated.h", "sys/include/ppc_kapi_adapter_generated.h", "sys/kapi/kapi_generated.c",
+                  "sys/kern/exec/exec_kapi_init.inc", "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_slots.h",
+                  "sdk/include/os32/os32_generations.h", "sdk/include/os32/os32_unit_stamp.h", "sdk/os32_generations.py",
+                  "sdk/crt/generations.inc", "sdk/link/generations.ld", "sdk/rust/os32api/src/generations.rs",
+                  "sdk/rust/os32api/src/kapi_generated.rs"}
+
+
 def build_entry(path):
     """命令やソースの名前を足すだけでも触る、組み立ての一覧と規則。"""
     return path.startswith("build/") or path.endswith(".mk") or Path(path).name == "Makefile" or path == "userland/deploy.yaml"
@@ -59,12 +67,14 @@ def main():
     ap.add_argument("--base")
     ap.add_argument("--all", action="store_true", help="CI の影響選択の全件も出す")
     ap.add_argument("--weekly-rows", action="store_true", help="直接の行のうち週次専用 (weekly_only) の「<id> <構成>」だけを出す (候補の受入で pc98emu に渡す一覧、ROLES §0)")
+    ap.add_argument("--push", action="store_true", help="候補の push の前に回す検査の id だけを 1 行に 1 つ出す (KAPI の生成物だけが理由の物も含む。push_candidate.sh が使う)")
     ap.add_argument("paths", nargs="*")
     args = ap.parse_args()
     base, changes = (None, dict.fromkeys(args.paths)) if args.paths else changed(args.base)
     paths = args.paths or list(changes)
     if not paths:
-        print("変更なし")
+        if not args.push:
+            print("変更なし")
         return 0
     rows = load(ROOT)
     direct = defaultdict(set)
@@ -79,15 +89,22 @@ def main():
     # 組み立ての入口だけが理由の検査は CI に任せる (DECISIONS U99)。入口だけの変更なら全部を手元に出す。
     others = {path: status for path, status in changes.items() if not build_entry(path)}
     own = {check_id for check_id, _ in candidate_direct(rows, ROOT, base, others)} if others else set(direct)
-    regular, weekly_only, ci_only, entry_only = [], [], [], []
+    hand = {path: status for path, status in others.items() if path not in KAPI_GENERATED}
+    by_hand = {check_id for check_id, _ in candidate_direct(rows, ROOT, base, hand)} if hand else own
+    regular, kapi_only, weekly_only, ci_only, entry_only = [], [], [], [], []
     for check_id in sorted(direct):
         if direct[check_id] - weekly.get(check_id, set()):
-            (ci_only if check_id in CI_ONLY else regular if check_id in own else entry_only).append(check_id)
+            (ci_only if check_id in CI_ONLY else regular if check_id in by_hand else kapi_only if check_id in own else entry_only).append(check_id)
         else:
             weekly_only.append(check_id)
+    if args.push:
+        print("\n".join(sorted(regular + kapi_only)))
+        return 0
     print(f"■ 直接 (通常の回で実行): {len(regular)} 件")
     if regular:
         print("python3 -B -m tests.infra.ci run" + "".join(f" --check {key}" for key in regular))
+    if kapi_only:
+        print(f"■ KAPI の生成物だけが理由 (手元で回さない。候補の push の前に道具が 1 回、U130): {len(kapi_only)} 件")
     if ci_only:
         print(f"■ CI に任せる (手元で回さない): {' '.join(ci_only)}")
         print("  新しいソースを足した段だけ src_owner と build_sources を 1 回")

@@ -2,7 +2,7 @@
 
 > 状態: **受入完了 (2026-11-08)** — 今の仕様は [docs/design/net/README.md](../../design/net/README.md) (Host Services の LAN の経路) から辿る。段 A・B・C・D・H・I・S は main。実機 Ra266 (82557、main 61bf3518) で host の時刻・クリップボード (表示の環境が無いノートでは 503)・通知・ネットワーク越しの CD・LAN の SerialFS の読み書き・ホストの停止と再開・常駐の /host がある間の `sfs run hsync` まで全項目合格。実機受入で見つかった不具合 (再起動の後の ESTALE・SYN の連打と起動の 2 回・誤りの表示・Un10) は 48f57bb3・22f95279 で直して実機で確かめた。往復の版は `~/os32-tmp/run/net-hostsvc/`。
 > os32.time の状態: **受入完了・実機確認待ち (2026-12-22)** — 起動時に RTC を基点にし (PC-98 は起動ロゴの後に読み直す)、ホストの時刻に 5 分ごとに合わせて RTC に書き込む。切断中は基点と tick で時刻を進める。両機種で同じ `date` を使い、`date -s` で手動設定する (KAPI `sys_time_set`、v106)。ゲストの受入と実機 Ra266 の R1〜R3・R5 は合格 (main 5891106)。R4 は 2026-12-22 に main 1a950e2 で電源を切って入れ直し (ユーザーの操作、切った長さは未計測)、年月日が続き最初の `date` はノートと約 −2 秒。残り: PowerMac 実機の P6。
-> 上位: [V3_PLAN](../v3/V3_PLAN.md) §8 P5。土台: [HOST_SERVICES_PLAN](HOST_SERVICES_PLAN.md) (リンク層の Host Services、KAPI v51)、[TASK_LAN_82557](../realhw/TASK_LAN_82557.md) (82557・LAN 版 SerialFS、L-C・L-D2・L-E)。
+> 上位: [V3_PLAN](../v3/V3_PLAN.md) §8 P5。土台: [Host Services](../../design/net/README.md) (リンク層の Host Services、KAPI v51)、[TASK_LAN_82557](../realhw/TASK_LAN_82557.md) (82557・LAN 版 SerialFS、L-C・L-D2・L-E)。
 
 ## 0. ユーザー決定 (2026-11-05、要旨。原文は往復の置き場の USER_DECISIONS)
 
@@ -46,7 +46,7 @@
 
 順序: 契約 (A1・B1・D1) → adapter と H 群を並列 → C・D の結線 → I ([ABI] の clean・all) → NP21/W → 82557 実機。試験は `旧ホスト試験 test_hostsvc_<項目>.py` (nic・deadline・persistent・write・image・isocache・mailbox・gui・linux・bootcd・seq・alive・race・handles・list・sdk・abi)。
 
-## 3. os32.conv.image — 実装中 ([CONV_IMAGE_DESIGN](../../decisions/network/CONV_IMAGE_DESIGN.md))
+## 3. os32.conv.image — main ([CONV_IMAGE_DESIGN](../../decisions/network/CONV_IMAGE_DESIGN.md))
 
 ユーザー決定「リソースごとに送り返すデータの形式をリニアに変えれなければホストサービスとしてはあまり価値がない」— ホストで変換した画像を gfx2 の面に表示する。静的な OSRI は `imgconv` で保存して `osriview` で出す。
 

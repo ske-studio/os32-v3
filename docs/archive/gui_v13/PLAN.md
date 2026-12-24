@@ -1,6 +1,6 @@
 # GUI v1.3 — 着手計画
 
-> 上位: [ROADMAP](../../../ROADMAP.md)
+> 上位: [ROADMAP](../../ROADMAP.md)
 
 > 発行: PM (2026-09-09) / 状態: **受入完了 (2026-09-14)**
 
@@ -36,7 +36,7 @@ T5b 撤去 (2026-09-10、`1c98613`) で消えた被覆: 「上位 UI (メニュ�
 旧 T5a 未受入・T5b/T6a の次ゲートという記述は、決裁 B と受入完了により失効。
 現在の段ごとの判定は §6 を参照する。
 
-親計画: [ROADMAP](../../../ROADMAP.md)。現行契約: v1.2 の `v12/CONTRACTS`。
+親計画: [ROADMAP](../../ROADMAP.md)。現行契約: v1.2 の `v12/CONTRACTS`。
 設定レジストリの仕様案は `settings/DESIGN` を正典とし、ここには進行条件だけを置く。
 
 ## 1. 範囲と進め方
@@ -57,7 +57,7 @@ KAPI の追加が必要なら予約番号を KAPI_SPEC §3-2 と調停する。v
 
 ### ターミナル
 
-- `docs/tasks/gui/v12/CONTRACTS.md` S1/S2: 外部アプリは1本。handler/X3/X4から直接execは禁止。
+- `docs/archive/gui_v12/CONTRACTS.md` S1/S2: 外部アプリは1本。handler/X3/X4から直接execは禁止。
 - `sys/fs/fd_redirect.c`: バッファ入力は空でEOF、出力は固定容量のshort write。対話ストリームではない。
 - 調査指摘: GUI中はraw入力で、既存CUIのcooked待機へ直接は届かない (`sys/platform/pc98/input/kbd.c`)。
 - 調査指摘: FD捕捉だけでは直接コンソール出力を拾えない (`sys/kern/console/console.c` の `putchar_raw()`)。
@@ -132,7 +132,7 @@ T0とS0を同一エージェントへ同時発注しない。共有ファイル�
 
 ## 6. 進捗
 
-v1.3 は 2026-09-14 受入完了。最終状態と後続段は [ROADMAP の v1.3](../../../ROADMAP.md#v13--ターミナル統合とcui抽象化--完了-2026-09-14) を参照。
+v1.3 は 2026-09-14 受入完了。最終状態と後続段は [ROADMAP の v1.3](../../ROADMAP.md#v13--ターミナル統合とcui抽象化--完了-2026-09-14) を参照。
 
 | 段 | 判定・証拠 |
 |---|---|
@@ -145,4 +145,4 @@ v1.3 は 2026-09-14 受入完了。最終状態と後続段は [ROADMAP の v1.3
 旧設計からの調査・作業経緯は 完了記録 (アーカイブ: `docs/archive/gui/GUI_V13_PROGRESS_LOG.md`)。
 試験棚卸し・stat 等の小物は ROADMAP の 2026-09-14 着地記録で閉鎖済み。
 後続の保留事項は同節の S6-P と U6 決裁先へ引き継ぐ。v3 の外部端末に依る未実施は
-[DEFERRED_TESTS の H-7](../../DEFERRED_TESTS.md) に残る。
+[DEFERRED_TESTS の H-7](../../tasks/DEFERRED_TESTS.md) に残る。

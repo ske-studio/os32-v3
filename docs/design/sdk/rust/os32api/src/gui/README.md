@@ -4,7 +4,7 @@
 
 ### stub
 
-shlib protocol は2、SHM の `GUI_PROTO_VERSION` は2。ジャンプ表は124本。
+shlib protocol は2、SHM の `GUI_PROTO_VERSION` は3。ジャンプ表は125本。
 既存の0..=121を保ち、122・123にスクロールの口を末尾追記した。
 契約と互換規則は [共有ライブラリ設計](../../../../../userland/rust/libos32gui/src/shlib.md) を参照。
 旧 protocol 1 は両方向で拒否する。

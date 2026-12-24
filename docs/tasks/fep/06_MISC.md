@@ -3,7 +3,7 @@
 > 上位: [`00_INDEX.md`](00_INDEX.md)
 > 優先度: **低**
 
-`FEP_FUTURE.md`「その他」のうち、変換キー対応と kprintf va_args 調査。
+「その他」のうち、変換キー対応と kprintf va_args 調査。
 
 ---
 
@@ -37,7 +37,7 @@ STOP・入力先変更で未確定と控えを捨てる。シェルが ESC を�
 
 ## 2. kprintf va_args 問題の調査
 
-`FEP_FUTURE.md`「`.sqlite_text` セクションからの `kprintf` 呼び出しで Page Fault」。
+「`.sqlite_text` セクションからの `kprintf` 呼び出しで Page Fault」。
 
 調査タスク (設計というより原因究明):
 1. `ime_dict.c` の `kprintf(ATTR_RED, "... %s ...", path, rc)` 等が

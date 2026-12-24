@@ -1,7 +1,7 @@
 # TASK_LAN_OPERATOR — 操作口を LAN が既定・serial が退避先に、PowerPC の PLN1 を link に統合
 
 > 状態: **実装中 (2026-12-13)** — 設計は確定 ([LAN_OPERATOR_DESIGN](../../decisions/network/LAN_OPERATOR_DESIGN.md))。X (c7bade1ff〜3cf0bf06b)・G (e836ca4c4・1022a721b)・U5 (81dedc6bc・3512eb226 ほか)・P4b とその直し (07871922f・97b2bd0b5)・lo-perf (86fccb025) は main。PowerPC の P1〜P5 は os32powerpc の担当で、READY・保存・G4 の受入の記録の照合が残る。
-> 上位: [HOST_SERVICES_PLAN](HOST_SERVICES_PLAN.md)、[TASK_NET_HOSTSVC](TASK_NET_HOSTSVC.md) (§0 の「link と SFS の 2 本を共存し、最後は 1 本を目指す」)。
+> 上位: [Host Services](../../design/net/README.md)、[TASK_NET_HOSTSVC](TASK_NET_HOSTSVC.md) (§0 の「link と SFS の 2 本を共存し、最後は 1 本を目指す」)。
 
 ## 0. ユーザー決定 (2026-11-14)
 | 項目 | 決定 (原文の要旨) |

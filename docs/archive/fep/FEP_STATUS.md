@@ -1,13 +1,13 @@
 # FEP 実装状態 (2026-04-27 時点のスナップショット)
 
-> 上位: [FEP の索引](00_INDEX.md)
+> 上位: [FEP の索引](../../tasks/fep/00_INDEX.md)
 >
 > **2026-12-23 の再開**: 日本語入力は段 A (単文節のまま直す、実装中、[FEP_A_DESIGN](../../decisions/fep/FEP_A_DESIGN.md)) → 連文節変換 (設計確定、[FEP_RENBUNSETSU_DESIGN](../../decisions/fep/FEP_RENBUNSETSU_DESIGN.md)、本体は Rust・つなぎは C) の順に進む (ユーザー 2026-12-23「FEPは段Aから設計に入って」「段A以降もOK」)。以下の快照より設計が新しい。
 
 OS32 カーネル常駐型 FEP (日本語入力フロントエンドプロセッサ) のアーキテクチャ説明。
 **2026-04-27 時点の記述で、その後の進捗 (候補操作、スクロール保護、`ime` コマンド、
 描画バックエンド抽象化 `ime_render`、辞書切替、XFER) は反映していない。** 進捗は
-[00_INDEX.md](00_INDEX.md) の表が正典。現行の SQLite プール容量は `lib/sqlite3/os32_sqlite_vfs.c` を参照 (以下の快照とは別)。
+[00_INDEX.md](../../tasks/fep/00_INDEX.md) の表が正典。現行の SQLite プール容量は `lib/sqlite3/os32_sqlite_vfs.c` を参照 (以下の快照とは別)。
 
 ## アーキテクチャ概要
 

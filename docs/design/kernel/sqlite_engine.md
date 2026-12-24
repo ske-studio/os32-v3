@@ -29,6 +29,16 @@ APP+SYSTEM上限 (既定319,488B、予約の増減に追従) を守り、FEP取�
 - sys/kern/sqlite_engine.h に内部型 `ServicesVerState { u32 stack_used, stack_size, public; char state[24]; }` と `void services_ver_state(ServicesVerState *out);` を宣言する。
 - sys/kern/sqlite_engine.c が high_water、SQLITE_ENGINE_STACK_SIZE、services_public、既存 services_state_name() をコピー。getter は出力・I/O・割当なし。collector が一回呼ぶ。
 
+## 実行の門と、実行中の故障 (`sqlite_engine_run`)
+
+- SQLite への外側の呼出しは、起動の試験・診断の口も含めて全部 `sqlite_engine_run` を通る。`sqlite_engine_active` を立ててから専用スタックへ移り、戻ってから下ろす。SQLite から VFS への callback はこの内側で走り、入り直さない。
+- `active` は「途中で止めてよいか」の印で、FD や接続の持ち主とは関係が無い。
+- 断る条件: 部品が無い・実行中 (再入)・IRQ か例外の中・I/O を伴う口 (`io=1`) を割り込み禁止で呼んだ時。どれも SQLite に入る前に断り、割り込みを勝手に許可しない。
+- x86 の #PF と一般例外は、アプリを終わらせる判定 (`ring3_in_syscall`) より **先に** `active` を見る。立っていれば `sqlite_engine_fault` が番号・EIP・CR2 をシリアルと画面に出して停止する。アプリの終了・接続の close・rollback・FD の回収はしない (途中で止まった SQLite の状態は、接続の隔離だけでは安全に続けられない)。EIP が SQLite の中かでは判定しない (VFS や割り込みの中でも途中である事は同じ)。
+- この判定が在るのは x86 の例外処理だけ。PowerMac の例外処理は `active` を見ない。
+- CTRL+STOP は要求だけを残し、SQLite を抜けた後の syscall の境目で処理する。
+- 普通の不正な引数はここに来ない。文字列と SQL は、SQLite に入る前にカーネルへ写して断る。
+
 ## 辞書の probe と起動の予約 (DICT_META)
 
 > 出所: DICT_META_DESIGN・TASK_DICT_META (2026-11-18 に要約して移した)。関係するソース: `sys/kern/sqlite_engine.c` (`services_boot`)・`sys/kern/fep_boot.c` (`services_settings`・`fep_meta_probe`・`fep_boot_config_get`・`fep_boot_user_path_get`)・`lib/sqlite3/os32_sqlite_vfs.c` (`os32_sqlite_boot_check`)

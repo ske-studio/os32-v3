@@ -1,7 +1,7 @@
 name: restructure-build
 on:
   push:
-    branches: [main, "wt/**"]
+    branches: [main, "wt/int-*"]
   workflow_dispatch:
     inputs:
       diag_tick_s1:

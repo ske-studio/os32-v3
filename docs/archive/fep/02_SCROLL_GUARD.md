@@ -1,6 +1,6 @@
 # [P2] TVRAM スクロール保護
 
-> 上位: [`00_INDEX.md`](00_INDEX.md)
+> 上位: [`00_INDEX.md`](../../tasks/fep/00_INDEX.md)
 > 優先度: **高**
 
 `FEP_FUTURE.md`「TVRAM スクロール保護」。FEP 表示行 (25 行目 = 行 24) を
@@ -129,4 +129,4 @@ void ime_toggle(void) {
 
 ---
 
-*前: `01_UI_CANDIDATE.md` ／ 次: `03_DICT_COMMAND.md` ／ 索引: [`00_INDEX.md`](00_INDEX.md)*
+*前: `01_UI_CANDIDATE.md` ／ 次: `03_DICT_COMMAND.md` ／ 索引: [`00_INDEX.md`](../../tasks/fep/00_INDEX.md)*

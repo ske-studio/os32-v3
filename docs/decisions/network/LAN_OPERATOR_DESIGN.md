@@ -27,7 +27,7 @@
 - PM-LOG: PLOGを共通LOG/_service_logに変更、x86 bootlogも送れる契約にしos32.予約名を使わない。
 
 ## 1. 実物の確認（r1 の有効な確認を保持）
-- 統合判断1（wt/int-1114cのPOLICY_DEV §1）: 同じ役目は本線のlink/host_agent、HOST_SERVICES_PLAN §§2–3、docs/design/net/README.md (Host Services の LAN の経路)・docs/design/net/nic.md・docs/design/net/host_mailbox.md・docs/design/tools/host_notify.md・docs/design/net/link_host_api.md・docs/design/tools/host_agent.mdとPPCのPLN1診断・LOG・端末・HostFSにある（r3の確認を継承、§5の対応表）。新しい独立プロトコルは作らない。
+- 統合判断1（wt/int-1114cのPOLICY_DEV §1）: 同じ役目は本線のlink/host_agent、docs/design/net/README.md (Host Services の LAN の経路)・docs/design/net/nic.md・docs/design/net/host_mailbox.md・docs/design/tools/host_notify.md・docs/design/net/link_host_api.md・docs/design/tools/host_agent.mdとPPCのPLN1診断・LOG・端末・HostFSにある（r3の確認を継承、§5の対応表）。新しい独立プロトコルは作らない。
 - 統合判断2: link/通知/LOG/SFS backendとホスト操作口は1つの実装に統合する。tick・IRQ・idle・NICはlink_platform/NetNicOpsのHALへ分離し、PC98/GEMと既存CLIのadapterだけをplatformに残す。PPC専用GSERIALは作らない。
 - 統合判断3: 共通link v2・共通tick・既存VFS/常駐mount・既存shellの実行経路を維持するため計画の向きと一致。PPCからSFS on linkを実証しx86 raw SFS廃止は§9の後続関門とする。レビューにもこの3点を渡す。
 |確認|現在の根拠・含意（作業木相対 file:line）|
@@ -85,7 +85,7 @@ class CommandTransport:
 - unit原本は `tools/systemd/os32-host-agent@.service`、ExecStartは `/usr/bin/python3 /opt/os32/tools/host_agent_service.py --config /etc/os32/host-agent/%i.json`、Type=simple、Restart=on-failure、RestartSec=2、WantedBy=multi-user.target。専用os32-hostユーザー、永続状態は `/var/lib/os32-host-agent/%i`。必要なraw権限はunitのCAP_NET_RAWに限定する。
 - インストールは管理者が一度、専用ユーザーと設定/状態ディレクトリを作成→tools一式を `/opt/os32/tools` に配置→設定を編集しrootへの必要な読書き権限を付与→unitを `/etc/systemd/system/` へ配置→`systemctl daemon-reload`→`systemctl enable --now os32-host-agent@<instance>`。Ubuntuノート・systemd有効のWSLは同じunitを使う。WSLはWindowsログオン時のタスクで対象ディストリビューションを起動・維持する。systemd無効環境では同タスクが `wsl.exe -d <distro> --exec /usr/bin/python3 /opt/os32/tools/host_agent_service.py --config <設定>` を監視再起動し、ゲスト/台本と独立して常駐させる。
 - Ubuntuの物理NICはagentがAF_PACKETで直に持つ (`--iface`、口は lan_bridge.py の NicPort。docs/design/tools/host_agent.md「NIC を直に持つ口」)。raw SFSは既存Server/HostFSをagentの中で使う。サービスrunnerはagentだけを同じ設定で常駐管理し、root/allow-write/peer と NIC の名前・MAC を渡す。lan_bridge.py は手で使う道具として残す。SFS MARK全3Bで分離し二重応答を防ぎ、NIC送信MACを揃える。PPCのSFS CALLは同じbackend実装をagent内で使う。raw SFS自体はCLI用8027へ載せ替えない。
-- WSL→Windows NP21/W は既存の NP2NETSOCK (4B BE 長＋Ethernet) の 8026 経路を今の向きのまま使う: WSL の agent が 127.0.0.1:8026 で listen し、NP21/W が NP2NETSOCK=127.0.0.1:8026 で接続しに来る (`host_agent.py:17`、`docs/tasks/network/PLAN.md`)。Windows 側に listen の口を開かない (A3)。NP21/W が切断の後に再接続するかは NP21/W の試験の項目に入れる。WSL の NAT を raw Ethernet の橋とみなさない。NP21 の raw SFS もこの frame 経路で MARK を demux する。
+- WSL→Windows NP21/W は既存の NP2NETSOCK (4B BE 長＋Ethernet) の 8026 経路を今の向きのまま使う: WSL の agent が 127.0.0.1:8026 で listen し、NP21/W が NP2NETSOCK=127.0.0.1:8026 で接続しに来る (`host_agent.py:17`、`docs/design/tools/host_agent.md`)。Windows 側に listen の口を開かない (A3)。NP21/W が切断の後に再接続するかは NP21/W の試験の項目に入れる。WSL の NAT を raw Ethernet の橋とみなさない。NP21 の raw SFS もこの frame 経路で MARK を demux する。
 
 ## 3. CUI の境目・出力・寿命
 ```c

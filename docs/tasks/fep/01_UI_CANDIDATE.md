@@ -3,7 +3,7 @@
 > 上位: [`00_INDEX.md`](00_INDEX.md) ／ 前提: [`00_INDEX.md` §1 描画抽象化](00_INDEX.md#1-全体アーキテクチャ方針-共通設計基盤)
 > 優先度: **高**
 
-`FEP_FUTURE.md`「候補操作の拡充」3 項目 (↑↓リスト送り / 数字ダイレクト選択 / ページング) の実装済み設計。
+「候補操作の拡充」3 項目 (↑↓リスト送り / 数字ダイレクト選択 / ページング) の実装済み設計。
 共通の描画抽象と状態機械も本書にまとめる。コードスケッチは設計の説明であり、現行実装は参照先のソースを読む。
 
 ---
@@ -221,7 +221,7 @@ TVRAM ではリスト展開前に `candlist_save()` が候補領域の文字と�
 畳む / 確定する際に `candlist_clear()` → `candlist_restore()` で復元する
 (`sys/kern/ime/ime.c`、`sys/kern/ime/ime.c`、`sys/kern/ime/ime.c`)。退避済みフラグで二重退避を防ぐ。
 退避バッファが無い場合は保存しないため、その場合の復元は保証されない。
-スクロールの予約行制御は P2 §4 (`02_SCROLL_GUARD.md`)、
+スクロールの予約行制御は P2 (`docs/design/kernel/ime/README.md`「末尾の行の保護」)、
 未実装の GVRAM 退避・復元案は P5 §3 (`05_GFX_MODE.md`) を参照。
 
 ---
@@ -246,4 +246,4 @@ TVRAM ではリスト展開前に `candlist_save()` が候補領域の文字と�
 
 ---
 
-*前: (なし) ／ 次: `02_SCROLL_GUARD.md` ／ 索引: [`00_INDEX.md`](00_INDEX.md)*
+*前: (なし) ／ 次: `03_DICT_COMMAND.md` ／ 索引: [`00_INDEX.md`](00_INDEX.md)*

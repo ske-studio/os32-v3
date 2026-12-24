@@ -9,7 +9,7 @@
 
 (旧) 状態: T5b display-only は下記PM決裁で実装発注。T6aは設計案。独立レビュー・受入・ゲスト検証は別ゲート。
 PM: Hermes。実装担当予定: Codex。独立レビュー: 実装担当とは別の担当者。
-親: [PLAN.md](../../tasks/gui/v13/PLAN.md)、[T5表示分離](TASK_T5_DISPLAY.md)、[T0/T1判定](../gui_v13_reviews/REVIEW_T0_T1.md)。
+親: [PLAN.md](PLAN.md)、[T5表示分離](TASK_T5_DISPLAY.md)、[T0/T1判定](../gui_v13_reviews/REVIEW_T0_T1.md)。
 ファイル名の `T5B_FINITE` は指定された格納名であり、有限実行をT5bへ改称するものではない。
 
 ## 1. 到達点と依存関係
@@ -35,7 +35,7 @@ PM: Hermes。実装担当予定: Codex。独立レビュー: 実装担当とは�
 | 接点 | 根拠と設計への拘束 |
 |---|---|
 | top-level | `userland/gshell/src/lib.rs:152-167,221-241,255-290`。現行run_programは同期execとGFX復帰。handler/X3/X4からの直接execは禁止 |
-| セッション | `userland/gshell/src/session.rs:84-106,117-169`、[v1.2 S1–S8](../../tasks/gui/v12/CONTRACTS.md)。pendingは1件、受理は完了ではない。slotのないCUIの実行中判定をowner_activeだけに依存できない |
+| セッション | `userland/gshell/src/session.rs:84-106,117-169`、[v1.2 S1–S8](../gui_v12/CONTRACTS.md)。pendingは1件、受理は完了ではない。slotのないCUIの実行中判定をowner_activeだけに依存できない |
 | WM描画 | `userland/gshell/src/wm.rs:781-844`。desktop/chrome/modal/taskbar/menuを合成する。T5aのapp用Window/Paintをそのまま常駐WMへ移植する設計にはしない |
 | buffer FD | `fs/fd_redirect.c:86-103,109-147,166-179,197-224`。設定成功時に旧redirectをreset、空stdinはEOF、満杯outputはshort write、resetで長さ消失 |
 | 親所有 | `exec/exec.c:448-510,933-939,990-1019`。子ownerだけのFD回収と親heap復元。`exec_exit_status`をそのまま返すため負のmain returnとexecエラーが衝突する |

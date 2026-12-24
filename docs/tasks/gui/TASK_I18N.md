@@ -1,8 +1,8 @@
 # TASK_I18N — UI メッセージの多言語対応 (SQLite のメッセージ表)
 
-> 状態: **実装中 (2026-12-23)** — ユーザー発案 (2026-09-30「v4 か v3 の後半に多言語対応。テキスト表示の UI メッセージを SQLite で管理し、メッセージ ID ごとに翻訳を持つ」)。§2 の 5 点はユーザーと決めた。**設計は確定し (2026-12-23)、段 1 を実装中**。全文は [I18N_DESIGN](../../decisions/gui/I18N_DESIGN.md)。日本語・英語以外の文字体系の表示は OpenType 層 (MEMMAP_V3 の T7b) の後 = v3 の終わりか v4。
+> 状態: **受入待ち (2026-12-24)** — ユーザー発案 (2026-09-30「v4 か v3 の後半に多言語対応。テキスト表示の UI メッセージを SQLite で管理し、メッセージ ID ごとに翻訳を持つ」)。§2 の 5 点はユーザーと決めた。**段 1〜9 は main (3ab70fe67・25b3bcc16・67bcbac67・cd557e7b1・981c073fc)、残りは受入**。全文は [I18N_DESIGN](../../decisions/gui/I18N_DESIGN.md)。日本語・英語以外の文字体系の表示は OpenType 層 (MEMMAP_V3 の T7b) の後 = v3 の終わりか v4。
 >
-> 発行: PM (Claude Code `claude-opus-5-5`、2026-09-30)。関係: `docs/archive/v3/V3_PLAN_DRAFT.md` §3 P8、`settings/DESIGN` (TSV → SQLite の生成と「開いて読んで閉じる」作法の手本)、[MEMMAP_V3.md](../../decisions/MEMMAP_V3.md) D21・D27 (SQLite の常時読み込みと MEMSYS5 の予算)。
+> 発行: PM (Claude Code `claude-opus-5-5`、2026-09-30)。関係: `docs/archive/v3/V3_PLAN_DRAFT.md` §3 P8、`docs/design/userland/lib/cfg/libos32cfg.md` (TSV → SQLite の生成と「開いて読んで閉じる」作法の手本)、[MEMMAP_V3.md](../../decisions/MEMMAP_V3.md) D21・D27 (SQLite の常時読み込みと MEMSYS5 の予算)。
 
 ## 1. 目的と範囲
 

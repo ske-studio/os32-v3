@@ -24,20 +24,17 @@
 - ビルド・検査を伴う実装は 2 本まで (codex_run.sh が 3 本目を断る)、substream は 1 本 (U89)。make は omake の鍵。
 - 設計・レビュー・文書は出せるだけ並べてよい (ユーザー 2026-12-16)。
 
-## 5. 候補と受入 (ROLES §4-2、スキル os32-land・os32-emu-remote)
-- main に入れる条件は VERIFIED と、毎回の項目 + land_gate の ACCEPTED だけ。週次専用の行と手の項目は入れた後 (U100・U101)。それが全部通ったら `good-`、製品の不具合なら `bad-`、実機で通ったら `ra266-` のタグ (`tools/ci/tag_version.sh`、U102)。揃った段は 1 本にまとめ、待ちの間に枝を push して CI を先回り。
+## 5. 候補と受入 (ROLES §0「取り込みの順」・§4-2、スキル os32-land・os32-emu-remote)
+- main に入れる条件は VERIFIED と、毎回の項目 + land_gate の ACCEPTED だけ。週次専用の行と手の項目は入れた後 (U100・U101)。週次専用の行は 1 日 2 回、main の先端でまとめて回し、全部通ったその版だけに `good-` (U130)、製品の不具合なら `bad-`、実機で通ったら `ra266-` のタグ (`tools/ci/tag_version.sh`、U102)。揃った段は 1 本にまとめる。CI は main と `wt/int-*` だけで走る (先回りはしない、U130)。
 - 束ねる → `python3 -B -m tools.ci.config_sources --check` (古ければ作り直す) → docs_* と lint → push。
-- コードを含む候補の push は `tools/ci/push_candidate.sh <名>` だけ (両機種の make all・CI の host の束の検査・run の番号まで。U116)。
-- 文書だけの候補は make all を回さない (U75)。手順はスキル os32-land-docs。
-- pc98emu へ: 条件 = 毎回の項目 + land_gate。入れた後 = 手の項目と、**候補が触った週次専用の行だけ**
-  (`python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <main> --weekly-rows`)。
-- push と同時に受入を始める流れの正典は ROLES §0「取り込みの順」。
-- plan が full でも全 235 行は候補で回さない。
+- コードを含む候補の push は `tools/ci/push_candidate.sh <名>` だけ (両機種の make all・触った検査を 1 回・CI の host の束の検査・run の番号まで。U116)。
+- pc98emu へ: 条件 = 毎回の項目 + land_gate。A を必ず先頭に並べる。入れた後 = 手の項目。**週次専用の行は 1 日 2 回**、前にまとめて回した版からの和集合
+  (`python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <前に回した版> --weekly-rows`、U130)。
 - KAPI・CRT・newlib を変えた候補の受入に、ユーティリティの 3 項目 (`printf abc > a.txt` → `sha256sum a.txt`、`gzip -c a.txt > a.gz` → `gunzip -c a.gz`、`seq 1 3`) を足す (U99)。
 - 週次専用は手元で回さない (U62)。例外の `build_sources` 全構成・`ppc_common_compile`・pcat は push の道具が自動で回す (U126)。
 - 週次専用行の変異の回は月曜の週次だけ (U98)。検査の側の誤りだけで落ちたら組み直さず、直しを次の候補へ。
 - 受入の進みと結果は pc98emu から SendMessage で受ける。ssh・scp は git を通せない物 (権利物のデータ・手元で組んだ exe) を置く時だけ (U83)。
-- 受入中の候補があるあいだは、文書だけのコミットを main に入れない (次の候補に載せる)。
+- 受入中の候補があるあいだは、文書だけのコミットを main に入れない (次の候補に載せる)。文書だけの候補は make all を回さない (U75、os32-land-docs)。
 
 ## 6. 承認 (ROLES §6)
 - NP21/W の試験・NHD の配備の承認済みの範囲は [D1]/[D2]。実機の物理操作・不可逆な操作は個別に承認。
@@ -58,6 +55,6 @@
 - ユーザーが決めた = os32-decision-fold、触った検査 = os32-touched-checks、CI を読む = os32-ci-read。
 
 ## 10. os32powerpc (substream の PM) の読み替え
-- ビルドを伴う依頼は 1 本 (U89)。NP21/W・実機は触らず、要る項目は PR に書いて os32pm へ。main が進んだら作業木を載せ直す。
+- ビルドを伴う依頼は 1 本 (U89)。NP21/W・実機は触らず、要る項目は PR に書いて os32pm へ。main への取り込みを待たず枝に続きを積み、載せ直しは PR の直前の 1 回だけ。PR は「1 つの事ができる」大きさ (U129)。
 - 手元は 6 構成 (core・link・sh・link-sh・powermac・neg1) を組む事と週次専用でない触った検査まで。週次は `--weekly-rows` を PR に付ける。
 - 渡すのは main の上の一直線の枝の PR まで。候補の組み立て・pc98emu への依頼・取り込みは os32pm。

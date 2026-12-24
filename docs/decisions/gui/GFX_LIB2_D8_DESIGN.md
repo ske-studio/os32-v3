@@ -811,11 +811,11 @@ M2・R1 の枝番ごとに触る既存の検査と、その固定。差分から
 |M2a-1|gshell_excl・input_focus・input_policy_abi・input_work_context（gshell の cursor.rs・input.rs・kbdnav.rs・multiapp.rs を取り込む fixture tests/support/fixtures/input_policy/gshell.rs の、旧 lib の代わりの定義を gx の物に替える。変異 skip_hidden_stationary_cursor の目印の行は動かさない）、gfx2_session_handoff（lib.rs の run_program はこの枝番では変えない）。wm.rs の計測の枝（gf_accept）は今の位置のまま残す。|
 |M2a-2|os32_gui_shared.h を入力に持つ gfx2_draw_abi・gfx2_pc98_window・pc98_present_measure、gfx2_mpeg_export（製品の表の版の期待を 3 に）、gfx2_owner_release（shell の交代の片付けの場合を足す）、kdebug_display（DRAW の確定の数えと GFX_STATS_QUERY の場合を足す。今の変異はそのまま）。|
 |M2a-4|gfx2_poll_order を外し、変異 4 件を gfx2_wm_propose に移す。input.rs・kbdnav.rs・multiapp.rs を入力に持つ input_focus・input_policy_abi・input_work_context を回す。|
-|M2b-1|gfx2_session_handoff（runner が取り込む lib.rs の run_program・after_exec、multiapp.rs の関数名、fixture の gfx2_wm_suspend.c を gx の口の代わりの定義に替える。§5）。docs/tasks/DEFERRED_TESTS.md の GFX2-K0B-WM-MUTATIONS を閉じる。|
+|M2b-1|gfx2_session_handoff（runner が取り込む lib.rs の run_program・after_exec、multiapp.rs の関数名、fixture の gfx2_wm_suspend.c を gx の口の代わりの定義に替える。§5）。GFX2-K0B-WM-MUTATIONS は閉鎖済み。|
 |M2b-5|gfx2_mpeg_export（版 3・125 欄）、kdebug_display（userland/rust/gdi_test を入力に持つ。変異 product_gdi_stats の置換先を kdebug_call の読みに）。|
-|M2-統合|DEFERRED_TESTS.md の GFX2-L0-MODE-STALE（M2-準で閉じた分の記録）。|
+|M2-統合|GFX2-L0-MODE-STALE（M2-準で閉じた）。|
 |M2c-1|c_dialect・ring3_instructions のプログラムの一覧、配備の定義の検査（make check-manifests・make check-packages-host）。|
-|M2c-2|DEFERRED_TESTS.md の GFX2-L0-PIXEL-GOLDEN を閉じる。|
+|M2c-2|GFX2-L0-PIXEL-GOLDEN は閉鎖済み。|
 |M2c-6・M2c-7|kdebug_display（変異 product_hal_test_stats・product_gfx2prob_stats・product_dispprb_stats・read_unpublished_gfx_stats の置換先を kdebug_call の経路に）、gfx_measure（typical_ops.rs）、c_dialect・ring3_instructions。|
 |R1-0|下記の名前への移行。変更した検査は登録の sources・basis・失敗文・変異を一緒に更新。|
 |R1-1|ring3_guard.c の旧 framebuffer 専用 l/f と ring3_marker.h・受入側の対応行を外し、他の保護試験を残す。gfx_accel_hal.c の旧2口の位置検査を除く。gfx2_draw_abi.py の旧 OSRI の symbols.remove と -u、slots.c の旧口比較を外し osri_show 単独の引数・回数・戻りを照合。display_readers.c、gfx2_exit_guest.c、gfx2_mpeg_child.c の旧欄を除き、必要な観測を kdebug・GX・session 情報に移す。|

@@ -13,10 +13,10 @@
 5. GUI に入れるかの判定は shell_loop_run の輪の中、シェルを差し替えた直後の 1 か所 (§4)。
 6. 入口の名前 (/usr・/db…) 自体の rename・rm・rmdir は、マウント点と同じに断る (§3)。
 7. 起動の順は fsck の段 S3 に合わせた。S3 の前でも、後ろの mount は services_boot の直前に置ける (§4)。
-8. 実機の導入の前に fdisk の段 4 (I1) を必須にした。R2 はその後。入れ直した機械は `mount --usr DEV` で戻る (§5・§6)。
+8. 導入は区画を残す入れ直し ([fdisk の段 4](FDISK_DESIGN.md)、実装済み) を使う。R2 はその後。入れ直した機械は `mount --usr DEV` で戻る (§5・§6)。
 9. 更新の順は今の hsync のまま。途中で止めて起動できる事を受入に足した。核の .old への自動の戻しは足さない (§6)。
 10. `--root` の鍵は hsync に bootjson_get を組み込んで読む。両機種の受入はシェルの知らせと df で見る (PowerMac は boot.log を保存しない [確])。
-11. 後ろは 31.5 GiB まで (Ra266 は約 23.6 GiB)。128 GiB・512 KiB の記述を削った (ext2-big は GDT を窓 2 枚で読み、大きさに比例する RAM は無い)。64 MiB は受入の実割当で確かめる。
+11. 後ろは [LBA28 の上限 (約 137 GB)](PC98_LARGE_PART_DESIGN.md) まで (ext2-big は GDT を窓 2 枚で読み、大きさに比例する RAM は無い)。64 MiB は受入の実割当で確かめる。
 12. 受入に、配備 → 再起動 → CUI・IME・GUI、辞書の fd が開いている時の `fsck /usr` の断り、「後ろだけ付けられない像」を足した。
 - 削った: 後ろ専用の fsck の予約の提案、`mount --usr DEV ROOT` (普通の `mount /hd0/usr DEV ext2` で足りる)、汎用の並びの prefix。
 - 反論: 0。採否 1 の「並びの prefix」は、決定 (名前は /usr、一覧に出る、umount /usr) を満たす一番小さい形として上の 1 に替えた。
@@ -71,7 +71,7 @@
 - **付ける時にカーネルが揃える**: 登録の直後に、区画の根の 5 つを `ops->stat`、無ければ `ops->mkdir`。作れなければ外して失敗を返す (= 付けられない)。これで `ls` に出る名前は必ず stat できる。
 - `vfs_ls`: 親の一覧に、4 つの名前を /usr と同じ今の道 (親に同じ名前が在れば足さない) で足す。先頭に同じ名前のディレクトリが残っていても 1 回だけ出て、中身と stat は後ろを指す。
 - 守り: 相対パスが入口そのもの (`/usr`・`/db`…) の時、`vfs_rename`・`vfs_rm_impl`・`vfs_rmdir`・`vfs_mkdir` は `vfs_rel_is_root` と同じ戻りにする。`/usr/a` → `/data/a` の rename は同じ区画なので通る。先頭との間は今どおり断る (別の ctx)。
-- 一覧と名前: mount の表では prefix `/usr` の普通の 1 行。`vfs_fs_info` の全件の列挙・`df`・`lsblk`・fdisk の `vfs_part_busy` と commit_check (fdisk 確定 D) にそのまま出る。`umount /usr` で 5 つとも外れる。
+- 一覧と名前: mount の表では prefix `/usr` の普通の 1 行。`vfs_fs_info` の全件の列挙・`df`・`lsblk`・fdisk の `vfs_part_busy` と commit_check ([FDISK_DESIGN](FDISK_DESIGN.md) §3) にそのまま出る。`umount /usr` で 5 つとも外れる。
 - /tmp と /var、GUI の本体 (0.56 MiB)、/sys/share (0.13 MiB) は先頭に残す (PM の決定 #3)。
 
 ## 4 起動時の mount とシェルの口
@@ -101,7 +101,7 @@
 | 道具 | 追従 |
 |---|---|
 | hsync | 1 関数 `dest_kind(パス)` = 先頭 / 後ろ (付いている) / 後ろ (付いていない) / 別の mount。鍵は <根>/etc/system.cfg を bootjson_get で読む (動いている根も `--root` も同じ道)。(a) 同期の範囲 (全体、指定のディレクトリ、指定のファイル) が後ろの名前を含み、付いていない時は、書く前に `Error: reason=usr_not_mounted; 0 files written` で 1 を返す。`hsync boot`・`sys`・`bin`・`sbin`・`etc` は通す。(b) 別の mount を飛ばす今の規則 (other_mount) は、鍵の装置が付いた <根>/usr だけ通す。(c) inventory_room の要る量を装置ごとに数える (今は全部を根の空きと比べる [確])。(d) 分けてある時は /etc/system.cfg を飛ばす |
-| hdprep・install (FD)・pkg.c・packages.yaml・mkpkg.py | 変更なし。先頭の大きさは installer の前の `hdprep 0 64` で決め、installer は今の OS32 の項目の長さを保つ (**fdisk 段 4 = I1 が必須**。今は INST_PART_MB で計画し直し、項目が複数だと全消去の道へ行く [sol]) |
+| hdprep・install (FD)・pkg.c・packages.yaml・mkpkg.py | 変更なし。先頭の大きさは installer の前の fdisk で決め、installer は今の OS32 の項目の長さを保つ |
 | cdinst (R2) | `cdinst -u DEV`: 後ろは初期化しない。MINIMAL の後に /hd0/etc/system.cfg へ鍵を書き、`/hd0/usr` に付けてから残りを展開する (パスで分かれる)。要る量の事前検査を 2 つに分ける。導入中の mount の関門 (vfs_mount の install_admit、今は /hd0 だけ [確]) に、同じ装置の別の区画を /hd0/usr に付ける形を足す |
 
 - 入れ直した機械 (先頭を作り直すと鍵が消える): `mount --usr DEV` で後ろが元のまま戻る。man (mount.1) と INSTALL.md に書く。
@@ -115,7 +115,7 @@
 | R1 核 | vfs.c・vfs.h 90 / config.h・bootjson 16 / sysconfig.c 12 / boot_usr.c と両機種の呼び出し・ビルドの表 67 / shell_loop.c 6 / シェルの知らせ 14 / cmd_mnt.c 85 / hsync.c とビルド 73 / 文言 (assets/i18n)・man (mount・hsync)・docs/06_filesystem・08_build・INSTALL.md 62 | 約 425 + 検査 180 |
 | R2 CD の導入 | cdinst.c 107 / vfs_mount の関門 25 / 文言・cdinst.1・INSTALL.md 28 | 約 160 + 検査 70 |
 
-- 依存: R1 は fdisk を待たない (`USRDEV` に `hd1` を書けば今の名前で動く)。`hd0p3` は fdisk 段 1。**実機の導入は fdisk 段 4 と段 5 (FAT) の後**。R2 は fdisk 段 4 の後。根の検査との順の受入 (8) は fsck S3 の後。
+- 依存: R1 は fdisk を待たない (`USRDEV` に `hd1` を書けば今の名前で動く)。R2 は未着手。根の検査との順の受入 (8) は fsck S3 の後。
 - 触る既存の検査 (新しい検査は足さない): `vfs_mount_route` (入口の振り分け・相対パス・ls が 2 重にならない・入口の rename と rm の断り・印の無い mount が不変・hsync の dest_kind の 4 つ。変異: 相対パスを名前の後ろから取る / 4 つの名前を見ない / 付いていないのに書く)、`bootcfg` (鍵 2 つ)、`hsync_space` (装置ごと)、`shell_switch_gate` (切替のたびの判定)、R2 で `install_replace`・`ppc_hdd_install_replace`。層の検査 `src_owner`・`build_sources`。
 - **受入** (NP21/W と PowerMac、利用者の入口から同じ手順。見る物はシェルの知らせと df):
   1. 鍵なしの今の像: 起動・`df`・`ls /`・hsync -n・`os32gui` の切替・mount と umount が前と同じ。
@@ -128,12 +128,12 @@
   8. `fsck /` の予約 → 再起動 → 検査 → 後ろが付く。
   9. (fdisk 段 4 の後) 先頭を入れ直す → `mount --usr DEV` → /home の印のファイルが残る。
   10. (R2) `cdinst -u DEV` で Normal → 3 と同じ。
-- 実機の手順: FD 起動 → `hdprep 0 64` → install → HDD 起動 → fdisk で FAT と後ろ → format → `mount --usr hd0p3` → 再起動 → hsync boot → 再起動 → hsync → 再起動 (PC-98 の起動 FD は sqlite.mod・fep.mod を持たないので、日本語入力は hsync と再起動の後)。
+- 実機の手順は [INSTALL](../../../INSTALL.md#起動区画とデータ区画に分けて入れる-pc-98)。PC-98 の起動 FD は sqlite.mod・fep.mod を持たないので、日本語入力は最後の再起動の後。
 
 ## 7 並行する設計との境目
 
 - fdisk (確定): 名前 hdUpN、先頭 = 表の最初の OS32 の項目。後ろは `n` (os32) + `format hd0pN`。範囲の外の項目 (HPA を外せなかった時) は mount が断り、§4 の「付けられない時」になる。後ろは普通の mount なので、使用中の判定は追加なしで効く。
-- ext2-big (確定): 後ろは 16×63 の表で 31.5 GiB まで、Ra266 の例では約 23.6 GiB。mount は GDT の先頭 1 ブロックを読むだけ。
+- ext2-big (確定): mount は GDT の先頭 1 ブロックを読むだけ。
 - fsck (確定): 根の印は根だけ。後ろは §4 の手順。提案は無い。
 
 ## 8 前提で扱わない場合 (U71)
@@ -143,10 +143,9 @@
 - 既存の 1 区画の機械を、中身を保ったまま 2 区画に作り替える道具。
 - 後ろの装置の故障、起動中に後ろを抜く事、鍵の書き込みの途中の電源断。
 
-## 9 決まった事と、ユーザーの判断が要る物
+## 9 決まった事
 
 - PM の決定: #1 A2 (パスは変えない)。#2 先頭 64 MiB。#3 GUI の本体と /sys/share は移さない。#4 FD で Minimal → `mount --usr` → hsync。
-- **ユーザーの判断が要る物 (1)**: HPA を外す段が入る前に入れ直すか。推奨は**待つ** (先に入れると後ろを 7.9 GiB の内側に置く形になり、FAT の範囲を後で作り直す)。実機の IDENTIFY の語を次の更新で採った後に聞く。
 
 ## 確定 (2026-12-24、PM。Opus の r2 の確かめ 7 件を全部採る。本文と違う所はこの節が正)
 1. シェルの `mount --usr DEV` と `on` は、DEV が /hdN に付いていれば先に外す (起動時の boot_usr_mount と同じ処理を共用)。
@@ -157,7 +156,6 @@
 6. 受入 6 は、空の `/data` への `rmdir /data` が断られる事に替える。
 7. hsync が usr_not_mounted で止まる時は、次に打つ物を 1 行出す (稼働中の根は `mount --usr on`、--root の時は `mount <根>/usr DEV ext2`)。
 man に「off = 分けたまま付けない、none = 分けるのをやめる」、辞書は on の後の再起動で戻る、と書く。system.cfg を読むのは ext2 を R/usr に付ける時だけ。
-段 R1 は fdisk を待たずに実装できる。着手は fdisk の段 1 の後 (どちらも vfs.c を触る)。
 
 ## 段 R1 の途中の PM の追記 (2026-12-24、欠けの答え)
 8. 起動 FD の空き: PC-98 のアプリを -ffunction-sections -fdata-sections で組む形を先に入れた (空き 71 → 114 KiB)。hsync 専用の JSON の組み方・-Os は要らない。64 KiB の下限は同じ。

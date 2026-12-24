@@ -23,7 +23,7 @@
 - **T1b を足した**: 27 種の実 opcode の引数配置とアクセス方向の表は 4a S2 の成果物。T1b は合成の opcode (2〜3 種) で表の形と検査の入口を作り、host 試験で契約を確かめる。
 - **A1 で GPU 書込みが 0 件なら、①の省略だけでは FAILED にしない** (ADDENDUM r4 の変更 I、PM 推奨)。
 - **e18 (PBUS 1850 への 0 書き、出力停止) は REC_LITERAL のまま** (他の RMW は REC_EXPR へ移す。決まった値で縛るのがいちばん簡単で安全、[許可表の契約](../../design/kdebug/recover_gf.md))。
-- **T4 を T4a / T4b に分けた (2026-10-21)**: T4a は今すぐ見られる部分 (status・KDEBUG=0 の拒否・peek の回帰・シリアル 1 命令・reboot→ver)、T4b は試行の op が結線される 4a の S6 の後 (台帳 [DEFERRED_TESTS.md](../DEFERRED_TESTS.md) の RECOVER-T4B)。
+- **T4 を T4a / T4b に分けた (2026-10-21)**: T4a は今すぐ見られる部分 (status・KDEBUG=0 の拒否・peek の回帰・シリアル 1 命令・reboot→ver)、T4b は試行の op が結線される 4a の S6 の後 (RECOVER-T4B、閉鎖済み)。
 - 0FACh を Ra266 で初めて書くのは T5 の中の明示承認の 1 回。それまでは読むだけで、bit1..0≠00b なら書かずに FAILED で止める。4a は 0FACh を読み書きしない。
 
 ## 2. 段

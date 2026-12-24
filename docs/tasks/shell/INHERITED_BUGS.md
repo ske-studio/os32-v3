@@ -14,7 +14,6 @@ T9 (sh.bin = 常駐シェルの CPL=3 ビルド) の実装レビュー (Codex、
 - `ask` が ASCII しか格納しない (日本語を捨てる)。
 - 入れ子 glob (`source /tmp/s*.sh` の内側で glob) の解放一覧が共有され解放漏れ / 二重 free 診断。
 - 引用付き builtin (`"echo" a | echo b`) をパイプ事前判定が誤拒否。引用内の `|` も分割。`exec` は空白入り引数の引用を復元しない。
-- `cp -r` の収集表 64 件上限で切る (断りは出るが、途中まで写した子は残る)。
 - symlink の型が DIR 以外 FILE (`ext2_vfs.c` の `ext2_resolve_path()`)。
 - glob の `mem_alloc` 失敗が行の失敗に伝わらない (`sh_args.inc`)。
 - `?` は照合では 1 バイトに一致するが glob の開始条件は `*` だけ。

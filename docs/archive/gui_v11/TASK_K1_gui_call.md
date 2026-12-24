@@ -2,7 +2,7 @@
 
 > 発行: PM (2026-09-05) / 状態: **受入完了 (2026-09-06)**
 > レーン: K (C, カーネル背骨) / 前提: なし (今すぐ着手可)
-> 親: [TASKS.md](../../tasks/gui/TASKS.md) §4 / 契約: T1, T2, T2a, T4, T5, T7 / 設計: [DESIGN.md](../../decisions/gui/DESIGN.md) §9.2
+> 親: [TASKS.md](../gui/TASKS_v1.md) §4 / 契約: T1, T2, T2a, T4, T5, T7 / 設計: [DESIGN.md](../../decisions/gui/DESIGN.md) §9.2
 > 排他: `kernel/**` `exec/**` `include/memmap.h` `sdk/kapi.json` + 生成物、`os32_kapi_shared.h`、`os32_gui_shared.h` (新規)
 
 ## ゴール
@@ -50,7 +50,7 @@
    `make clean && make all` ([ABI3])。
 
 > **版番号 (2026-09-06 調停、同日改訂)**: GUI は最終的に **v42** として確定 (ime_* の追記後、ユーザー承諾)。開発中の記述は v41 のまま残す。ネットワークは v43。ネットワークの Host Services
-> ([../network/LINK_PLAN.md](../../tasks/network/LINK_PLAN.md)) も KAPI を足すが、そちらは v42 に
+> ([../network/LINK_PLAN.md](../network/LINK_PLAN.md)) も KAPI を足すが、そちらは v42 に
 > ずらした ([KAPI_SPEC §3-2 の予約表](../../KAPI_SPEC.md) が版番号割り当ての正典)。GUI (K1) を
 > 先に実装するので v41、ネットワークが後発で v42。KAPI は append-only なので実体は衝突しない。
 

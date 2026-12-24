@@ -5,12 +5,10 @@
 > 発行: PM (2026-08-07) / 状態: **実装中 (2026-09-05)**
 
 OS32 カーネル常駐型 FEP (日本語入力フロントエンドプロセッサ) の拡張・改善に関する
-**実装レベルの詳細設計**。[`FEP_FUTURE.md`](FEP_FUTURE.md) の各タスクを、データ構造変更・
+**実装レベルの詳細設計**。今後の拡張の各タスクを、データ構造変更・
 関数シグネチャ・アルゴリズム・コードスケッチ・影響範囲・テスト計画まで落とし込んだ設計書群。
 
-- 実装状態の正典は**下表** (フェーズ別)。[`FEP_STATUS.md`](FEP_STATUS.md) は 2026-04-27 時点の
-  アーキテクチャ説明 (辞書スキーマ / 入力フロー / 公開 API) で、進捗の判断には使わない
-- 元タスク一覧: [`FEP_FUTURE.md`](FEP_FUTURE.md)
+- 実装状態の正典は**下表** (フェーズ別)
 - SQLite カーネル統合: `docs/archive/v21/sqlite/00_INDEX.md`
 - 対象ソース: `sys/kern/ime/ime.c` / `sys/kern/ime/ime.h` / `sys/kern/ime/ime_dict.c` / `sys/kern/ime/ime_romkana.c`
 
@@ -26,13 +24,13 @@ OS32 カーネル常駐型 FEP (日本語入力フロントエンドプロセッ
 | Phase | ドキュメント | 内容 | 状態 | 優先度 | 依存 |
 |-------|-------------|------|------|--------|------|
 | P1 | [`01_UI_CANDIDATE.md`](01_UI_CANDIDATE.md) | 候補操作の拡充 (↑↓ / 数字 / ページング) | **実装済** | 高 | §1 描画抽象化 |
-| P2 | [`02_SCROLL_GUARD.md`](02_SCROLL_GUARD.md) | TVRAM スクロール保護 | **実装済** | 高 | なし |
+| P2 | [末尾の行の保護](../../design/kernel/ime/README.md) | TVRAM スクロール保護 | **実装済** | 高 | なし |
 | P3 | [`03_DICT_COMMAND.md`](03_DICT_COMMAND.md) | 辞書管理シェルコマンド `ime` | **実装済** | 中 | KAPI 公開済 |
 | P4 | [`04_DICT_QUALITY.md`](04_DICT_QUALITY.md) | 辞書品質向上 (PRAGMA / 頻度 / 動的切替) | 一部 (動的切替のみ) | 中 | P3 (切替 UI) |
 | P5 | [`05_GFX_MODE.md`](05_GFX_MODE.md) | GFX モード対応 | 未着手 | 高(大規模) | §1 描画抽象化 |
-| P6 | [`06_MISC.md`](06_MISC.md) | その他 (XFER / kprintf va_args) | 一部 (XFER の候補操作。入力中の変換開始は未対応) | 低 | なし |
-| P7 | [`07_BUNSETSU.md`](07_BUNSETSU.md) | 連文節変換 (再開 2026-12-23、設計確定: [FEP_RENBUNSETSU_DESIGN](../../decisions/fep/FEP_RENBUNSETSU_DESIGN.md)。本体は Rust、つなぎは C) | **設計確定** (実装は段 A の後) | 再開 | 段 A |
-| 段 A | [FEP_A_DESIGN](../../decisions/fep/FEP_A_DESIGN.md) | 単文節のまま直す: Mozc の辞書 + 今の語 (`/db/fep_m.db`)、単語登録 | **実装中** (2026-12-23、設計確定) | 高 | なし |
+| P6 | [`06_MISC.md`](06_MISC.md) | その他 (XFER / kprintf va_args) | 一部: XFER・NFER・F6〜F10 は**実装済** (段 A、`6d4f96856`)。残りは §2 の kprintf の調査 | 低 | なし |
+| P7 | [`07_BUNSETSU.md`](07_BUNSETSU.md) | 連文節変換 ([FEP_RENBUNSETSU_DESIGN](../../decisions/fep/FEP_RENBUNSETSU_DESIGN.md)。本体は Rust、つなぎは C)。今の仕様は [kernel/ime の設計](../../design/kernel/ime/README.md) | **実装済** (`f7167b1bd`、2026-12-23)。残りは設計の段 B8a・B8b (単文節の引く先を kkc.dic に替え、`fep_m.db` をやめる) | 中 | 段 A |
+| 段 A | [FEP_A_DESIGN](../../decisions/fep/FEP_A_DESIGN.md) | 単文節のまま直す: Mozc の辞書 + 今の語 (`/db/fep_m.db`)、単語登録 | **実装済** (`6d4f96856`、2026-12-23)。残りは実機の鍵の確かめ FEP-A-REALHW ([DEFERRED_TESTS](../DEFERRED_TESTS.md)) | 高 | なし |
 | — | `TASK_DICT_META` (アーカイブ) | 辞書のメタ情報 (形式の版・dict_id・license・`mem_reserve_kb` 等) と学習データの別ファイル化 (`/etc/fep_user.db`)。今の仕様は [kernel/ime の設計](../../design/kernel/ime/README.md) と [辞書の形式](../../design/tools/fep_to_sqlite.md) | **受入完了 (2026-11-07)**。残りはゲストの受入 FEPLEARN-1・FEPLEARN-2 ([DEFERRED_TESTS](../DEFERRED_TESTS.md)) | 中 | v3 T4 (SQLite モジュール化)・T5a (FEP モジュール化) |
 
 P1→P2→P3 は独立して着手可能。P5 は描画バックエンド抽象化を伴う最大の変更で、
@@ -111,7 +109,7 @@ M3 (辞書管理)      : P3 ime コマンド + P4 PRAGMA            → 運用�
 M4 (辞書品質)      : P4 頻度データ + 永続化検証             → DB 再生成中心
 M5 (GFX 対応)      : P5 GVRAM オーバーレイ                  → 大規模・独立
 M6 (仕上げ)        : P6 XFER / kprintf 調査                → 細部
-(保留) P7 連文節
+M7 (連文節)        : P7                                     → 実装済 (残りは上の表)
 ```
 
 各マイルストーン完了時は [ビルド・検証手順](../../08_build.md#ビルドターゲット) (§8-4) に従って確認する。
@@ -119,4 +117,4 @@ M6 (仕上げ)        : P6 XFER / kprintf 調査                → 細部
 
 ---
 
-*FEP 詳細設計 索引 — 2026-05-30 / 対応タスク: [FEP_FUTURE.md](FEP_FUTURE.md)*
+*FEP 詳細設計 索引 — 2026-05-30*

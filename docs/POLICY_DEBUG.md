@@ -122,10 +122,10 @@ PC-98 の USB を追うには、`/etc/system.cfg` に `USBDIAG=1` を設定し�
 - cfg の巻戻りと hotdeploy が届く文脈に注意する。→ [4-23](#4-23-gui-検証の実行環境)
 - `key(text=)` の英大文字は検証の制限として扱う。→ [4-43](#4-43-keytext-の英大文字)
 - Host Services の `-100` は常駐と実状態を確認する。→ [4-45](#4-45-host-services-の常駐)
-- 入力の消費と WM への配送順。
-  → [libos32ui_core](design/userland/lib/ui/libos32ui_core.md#落とし穴)、[input](design/userland/gshell/src/input.md#落とし穴)
-- 描画形式・attach・Cirrus の窓・カーソル。
-  → [libos32gfx_core](design/userland/lib/gfx/libos32gfx_core.md#落とし穴)、[backend_cirrus](design/drivers/video/cirrus/backend_cirrus.md#落とし穴)、[console](design/kernel/console/console.md#落とし穴)
+- 1 周の中でキーを 2 か所が読むと、先に読んだ側がキーを消費して他方に届かない。読むのは 1 か所にし、値を渡す。
+- 入力の消費と WM への配送順。→ [input](design/userland/gshell/src/input.md#落とし穴)
+- Cirrus の窓・カーソル。
+  → [backend_cirrus](design/drivers/video/cirrus/backend_cirrus.md#落とし穴)、[console](design/kernel/console/console.md#落とし穴)
 - GUI の描画と計測。→ [draw](design/userland/rust/libos32gui/src/draw.md#落とし穴)
 - PowerPC の QEMU の受入の台本 (撮影の時・キー・変異の目印・CI の重み)。→ [ppc_qemu](design/tools/accept/ppc_qemu.md)
 

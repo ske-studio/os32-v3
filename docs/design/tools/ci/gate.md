@@ -1,6 +1,6 @@
 # 旧 CI の設計と計測記録 (CI_GATE_DESIGN)
 
-> 状態: **現行 (2026-11-17)** — 出所: ユーザーの指示 (2026-11-17「既存の物の作りには欠点がありそうなので…そちらを改修するためのモデル的な ci を組んで」)。機種依存の分離の枝 (`wt/sep-*`) の workflow `sep` をこの形で組み、既存の workflow (check・build・full-check) を直す時の手本にする。既存の workflow はこの段では変えない。
+> 状態: **完了記録 (2026-12-24)** — ここに出る workflow (check・build・full-check・sep) と `.github/actions/static-setup` は撤去済み。出所: ユーザーの指示 (2026-11-17「既存の物の作りには欠点がありそうなので…そちらを改修するためのモデル的な ci を組んで」)。機種依存の分離の枝 (`wt/sep-*`) の workflow `sep` をこの形で組み、当時の workflow を直す時の手本にした。
 旧実行器は P7-2 で撤去した。実行時の仕様は `git show dafe81642:docs/design/tools/ci/gate.md`、現行の関門は [CI 設計](ci_v2.md)、生成物の一致は [sep_identity.md](sep_identity.md) を参照する。
 
 ## P7-4 全件の取り込みにかかった時間と登録数

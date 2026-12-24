@@ -201,10 +201,6 @@ msgid "cp_read_dir"
 msgstr "cp -r: フォルダ '%1$s' を読み込めません: %2$s\n"
 
 msgctxt "app:sh"
-msgid "cp_entries"
-msgstr "cp -r: '%1$s' の項目が多すぎます (上限 %2$d 件)\n"
-
-msgctxt "app:sh"
 msgid "cp_create_dir"
 msgstr "cp -r: フォルダ '%1$s' を作成できません: %2$s\n"
 

@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, 'wt/**']
+    branches: [main, 'wt/int-*']
     paths:
       - .github/workflows/ci-image.yml
       - requirements.txt

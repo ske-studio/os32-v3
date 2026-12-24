@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-24)** — 開いている行は 126。実機 Ra266 に入っている版は main 6d4f968 (2026-12-23)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-24)** — 開いている行は 134。実機 Ra266 に入っている版は main 276af37 (2026-12-24)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -10,19 +10,19 @@
 
 | 組 | 行 |
 |---|---|
-| (i) 実機 Ra266 — rshell だけ (像はそのまま) | 14: USB-STAT-1・PCI-MECH1-REALHW・GF-DATA-RA266・DISKPERF-1・V86-D88-OVER-SFS・SNDL-PUMP-REALHW・HWB-REALHW・R7FIX2-1・TRI-VIDEO-RESET-RA266・LAN-4MB-SLOW-1・HOSTSVC-ACK-PC98・USB-IDLE-LATENCY-1・TRI-P3・DF-RA266 |
-| (i') 実機 Ra266 — 診断像への入れ替えか実装が先 | 6: HWB-IOTIME・KSTK-DF・SND-IRQ10-RA266・SND-IRQ0-RA266・SND-HAL-RA266-IF0・SND-S9-SIDE |
+| (i) 実機 Ra266 — rshell だけ (像はそのまま) | 13: USB-STAT-1・PCI-MECH1-REALHW・GF-DATA-RA266・DISKPERF-1・V86-D88-OVER-SFS・SNDL-PUMP-REALHW・HWB-REALHW・R7FIX2-1・TRI-VIDEO-RESET-RA266・HOSTSVC-ACK-PC98・USB-IDLE-LATENCY-1・TRI-P3・DF-RA266 |
+| (i') 実機 Ra266 — 診断像への入れ替えか実装が先 | 5: KSTK-DF・SND-IRQ10-RA266・SND-IRQ0-RA266・SND-HAL-RA266-IF0・SND-S9-SIDE |
 | (ii-a) 実機 Ra266 立会い — 鍵盤 | 4: FEP-A-REALHW・TRI-TEXT-STOP-RA266・INPUT-REPEAT・INPUT-S4-CANCEL |
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 3: USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 6: TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・TRI-320x240-RA266・DEVRES-P1 |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 2: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL |
 | (iii) 実機 PowerMac G4 (7400) | 10: N11-RH・PPC-PCI-MASTER-ABORT・PPC-G4-7400-REAL・PPC-G4-ATA-SETTLE・PPC-LINK-G4・PPC-USB-RH・OS32-TIME-PPC-P6・PPC-PCI-SEPARATE-ROOT・USB-PPC-MASK・PPC-SPLASH-G4 |
 | (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す) | 8: E9-1・E11-9・T3C2-GUI・T5A-ACC・GUI-IMETAB-STDIN・B05-INST-AUTH-NEG-1・PPC-NEWLIB-HEAP-RECLAIM・HOSTDRV-ALIAS-SELFCOPY |
-| (iv-b) pc98emu — NP21/W | 29: NOFPU-1・NOFPU-EMU-REST・IMGVIEW-REMOTE-CLOSE・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・T5A2-GUEST・H-7・SYNTH-IL・GUI-TERM-LIVE-FONT・FEP-MISSING-STATUS・SND2-OPNA-EXIT・SND-WSS-TICK-PROBE-SIZE・GFX2-W0-DIRECT-GUEST・GFX2-K0B-STOP-KILL・SURFACE-BUNDLE-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・SHELL-BS-UTF8・T3AB-R1・LZSS-1・PRIO-1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2・WM-DRAG-START-1 |
+| (iv-b) pc98emu — NP21/W | 30: GUI-BUSY-STOP・NOFPU-1・NOFPU-EMU-REST・IMGVIEW-REMOTE-CLOSE・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・T5A2-GUEST・H-7・SYNTH-IL・GUI-TERM-LIVE-FONT・FEP-MISSING-STATUS・SND2-OPNA-EXIT・SND-WSS-TICK-PROBE-SIZE・GFX2-W0-DIRECT-GUEST・GFX2-K0B-STOP-KILL・SURFACE-BUNDLE-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・SHELL-BS-UTF8・T3AB-R1・LZSS-1・PRIO-1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2・WM-DRAG-START-1 |
 | (iv-c) pc98emu — QEMU の PowerMac | 5: PPC-IN2PROB-CUI・HSYNC-SAMESIZE・KAPI-V89-PPC・PPC-USB-LAN・PPC-USB-LAN-RELEASE-DUP |
 | v3 の最終段 — 搭載メモリ量と構成ごと | 2: H-4・GFX-MODES-C480 |
 | 装置・像・道具が揃うのを待つ | 14: PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-BOOT-RH・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・PPC-GUI-TERM-SH-1・H-5・GFX2-FLIP-PUBLIC・USB-HID-NONBOOT |
-| その段の前に片付ける | 6: GUI-DIRECT-APPS・PC98-FD-RAMROOT・LAN-BULK-OLD-FD・UTILS-UUDECODE・DF-NOSPC-REST・GF-PLL-TOL |
+| その段の前に片付ける | 7: GUI-DIRECT-APPS・PC98-FD-RAMROOT・LAN-BULK-OLD-FD・UTILS-UUDECODE・SH-PIPE-64K・DF-NOSPC-REST・GF-PLL-TOL |
 | 揺れ・検査と道具の側 | 25: PPC-P3OVF-QEMU・PPC-USB-LANQ-DEADLINE・PPC-HWB-CMD-DEADLINE・PPC-ATA-GUEST-DEADLINE・PPC-BOOT-RETRY・FLAKY-PPC-SNDL-EXEC-1・FLAKY-B04-LIFETIME-PPC-MUT-1・FLAKY-PPC-LINK-SESSION-PAR・CI-EARLY-PPC-WEEKLY・CI-WAIT-PPC20・VERIFIED-SYMBOLS-DISK・HEADER-CHECK-NAMES・GSHELL-HOST-TEST・GFX2-D12-FIXTURE-MODEL・GFX2-K1C-P3・GF2-B4-ORACLE・PPC-BUILD-ROOT-ISO・REPRO-1・X-20・SPLASH-PROBE-1・CI-DROP-TRIBURST-1・CI-DROP-CDREAD-1・CI-DROP-GFINIT-1・CI-DROP-GF5-1・FLAKY-GUI-TERM-OPEN |
 
 ## (i) 実機 Ra266 — rshell だけ (像はそのまま)
@@ -40,7 +40,6 @@
 | HWB-REALHW | HW-BASIC 実機受入 (§7) / Ra266 で lspci/pcidump → SR09 → Enable → Disable と窓の連続 read、シリアルと映像往復・PTE/IF 復元を照合 | 実装段は host のみ、実機未実施 | HW-BASIC 機能 PM: 実機の記録と映像往復・連続 read の成功確認で解除 |
 | R7FIX2-1 | R7FIX2 段 1 の受入 (6) のうち、CTRL+ESC の後にカーネル側の `[gfx] px` 行 (n>n0) が a の bb/vr を新値で出すこと (GUI 中のシリアルを NP21/W で読めず未確認。gserial の px は変化を確認済み) | 試験の未実施 (道具) | 実機の段 2 の採取 (シリアルで読める) |
 | TRI-VIDEO-RESET-RA266 | ホストの `trident_sync` で、深度変更後の DAC 書込み拒否で旧キーを保持し、同じ新キーの put で DAC 設定と画素の色キーが一致することを確認 | 模擬 I/O では物理 DAC と動画の表示を観測できない | Ra266 の Trident で 8→16 bpp 切替後、診断入口の reset と put でキー比較と動画の表示を確認する |
-| LAN-4MB-SLOW-1 | 実機 Ra266 の LAN の 4MB の転送が 9.63〜9.69 秒 (resent・timeouts 0) で、2026-11-13 の 8.72〜8.95 秒より約 0.8 秒 (約 9%) 遅い / Ra266 で main aa32e914a、`tick/nic4m.bin` (2026-11-22、証拠はノートの ~/os32-tmp/evidence/2026-11-22/realhw-aa32e91/) | 1 kHz 化は原因でない (11-13 の版 bad8f4e6 も物理 1 kHz)。調べ (2026-11-23、~/os32-tmp/run/lan-4mb-inspect/progress.md) の最有力は NIC の空振りの後の待ちと再 poll (77ea4021e・b0efafd74・167c505d6 で前景の poll と再要求が変わった。余分な 1 ms の待ちが約 800 回で 0.8 秒)、host の READ の処理の差は +0.02 秒、TICK S1 は無視できる。実測の裏付けは未。**2026-12-18 (Ra266 d952d33)**: `sfs run cp /host/tick/nic4m.bin` (4 MiB) が 9.86 s・9.79 s、resent=0 timeouts=0 (rshell の往復込み) — 残りは旧い 1 kHz 像 C (bad8f4e6) との並べての比べ **2026-12-23 (Ra266 6d4f968)**: /host の別の 4 MiB の cp が 10.8〜13.8 秒 (速くなっていない。同じ台本での比べではない) | 本線 PM: 次の実機の測りで 11-13 の版と今の版を同じ台本で並べて測り、差が残れば NIC の受信の道 (T2 の net_rx_idle・e82557) の計測点で切り分ける。差が測りの誤差なら行を消す |
 | HOSTSVC-ACK-PC98 | host_agent が通常の累積 ACK を配送の acked に入れる直し (565e08263) を、PC-98 の実の LAN で確かめていない。2026-11-19 に pc98emu (main 1f0deee) で試したが、行の手順 (SerialFS LAN の cp の再送の数) は NP21/W では取れない: SerialFS LAN の生の SFS は lanfs_host.py (AF_PACKET) 宛てで、NP21/W の唯一の出口 NP2NETSOCK は host_agent につながり、host_agent は生の SFS を捨てる (tools/host_agent.py の「Raw SFS belongs to lanfs_host」)。再送の数も host_agent のログ・統計に出ていない。代わりに host_agent 経由の配送 (ゲストの wget 64KB×20・256KB×5) で失敗 0 を確かめた (直しの前後とも 25/25、再送の数は /api/net の差分からの推定で直接の数ではない) | 減ったことを示す手段が無い (直しの前も再送はほぼ 0) | 本線 PM の判断待ち: (a) host_agent の再送の数を統計に出す小さな段を足して代わりの試験で数える、または (b) 実機 Ra266 の LAN で確かめる。どちらかで閉じる |
 | USB-IDLE-LATENCY-1 | CPU を使い切る処理が協調点に戻らない間の HID 配送の遅れと IRQ の無い HC の見回り（sol レビュー 2026-11-23） | tick の予算拒否が続くと次の協調点まで配送が待たされ、遅れの上限がない。IRQ の無い HC の見回りも止まる | Ra266 で測定後、予算付きの実行点を設けるか、許容する遅れと条件を設計で決める |
 | TRI-P3 | Trident の退避の構成で、起動時の P→B の作り直しが割込み停止の中で 1.2MB の kmemset (resources.c:173-174、P100 で数十 ms と推定、未計測) | 計測と軽い直し (P3) | Trident の次の段か、起動時間の計測の回 |
@@ -64,7 +63,7 @@ KSTK-DF は診断像 2 つ。SND-* は「製品 S4」の実装の後。
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
-| FEP-A-REALHW | 日本語入力 段 A の実機の残り: CUI の鍵 (`ime on` と変換)、F6〜F10・XFER・NFER、GUI の単語登録 (アプリ 0 本の時も)。[FEP_A_DESIGN](../decisions/fep/FEP_A_DESIGN.md) | Ra266 main 6d4f968 の GUI の端末で、第 1 候補 3 語・変換の待ち 0.25〜0.5 秒・学習の引き継ぎは合格 (2026-12-23)。残りは遠隔から鍵を打てない | ユーザーが実機の前に来た時 |
+| FEP-A-REALHW | 日本語入力 段 A と連文節変換の実機の残り: 文のままの変換 (文節の区切り・候補・確定)、 CUI の鍵 (`ime on` と変換)、F6〜F10・XFER・NFER、GUI の単語登録 (アプリ 0 本の時も)。[FEP_A_DESIGN](../decisions/fep/FEP_A_DESIGN.md) | Ra266 main 6d4f968 の GUI の端末で、第 1 候補 3 語・変換の待ち 0.25〜0.5 秒・学習の引き継ぎは合格 (2026-12-23)。残りは遠隔から鍵を打てない | ユーザーが実機の前に来た時 |
 | TRI-TEXT-STOP-RA266 | Trident の画面のアプリを CUI から流し、CTRL+STOP で強制終了した時も、流す前の文字が残る (設計の close の順)。[TRIDENT_GE_DESIGN](../decisions/realhw/TRIDENT_GE_DESIGN.md) §7-1 | 通常の終了は Ra266 で化け 0 (2026-12-22)。CTRL+STOP は離れた所から送れず未確認 | キーの物理の操作なのでユーザーが実機の前に来た時 |
 | INPUT-REPEAT | 押し続けたキーのリピート配送 | NP21/W の hold はメイクを繰り返さない | TASK_INPUT_HAL。メイクを反復する鍵盤で確認 |
 | INPUT-S4-CANCEL | 実機で S4 の取消が届くことを確認 | 実機の配送確認は U2-x0 に依る | TASK_INPUT_HAL の U2-x0 の後 |
@@ -145,7 +144,8 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/bin/term.bin`)・mem_stat・`
 | NETCD-LGY98-NP21W | PC-98 のネット CD を LGY-98 (NP21/W) で動かした記録が無い | HostDrv が /host を先に取るので LAN の道を通らない。82557 は Ra266 main 6d4f968 で合格 (2026-12-23)。期待の出所: [netcd の設計](../design/drivers/block/netcd.md) の「起動の手順と設定」 | HostDrv を外す ini の操作 (HOSTSVC-3 と同じ、ini の変更は承認の範囲で) ができてから、ISO の 4 MiB を読み crc32 を照合する |
 | HOSTSVC-3 | 常駐の LAN 版 SerialFS の開始の表示 `sfs: transport=lan nic=` の NIC 名。PC-98 の boot_sfs_describe が固定の "82557" を返し LGY-98 だけでも 82557 と出ていた不具合は 7c142eb42 (int-1218c) で直した (結合中の登録名 net_nic_name、host 試験 sfs_stale_peer で 82557 だけ・LGY-98 だけ・併設・未結合を照合) | ゲストでの表示は未確認: pc98emu req350 (2026-12-18) で、枠 2 は LGY-98 だけの構成だが HostDrv が /host を持つと常駐 SerialFS が始まらず (hostsvc start rc=-17)、HostDrv を切る・82557 を足す ini の操作が derive に無い | 本線 PM: derive に HostDrv を外す操作 (と 82557 を足す操作) を足してから、LGY-98 だけで nic=lgy98、併設で nic=82557 を NP21/W で見る |
 | HOSTSVC-4 | ホスト側の同時受付は 2 本 (`tools/host_agent.py` の `ACTIVE_MAX`)、ゲストのハンドルは 8 本 (`sys/net/link.h` の `LINK_HANDLES`)。3 本目からの要求は NO_SLOT を受けて送り直す作りだが、3 本以上を同時に開いた時の動き (送り直しの頻度、呼び出し全体の 30 秒の期限で止まる事) を試験でも NP21/W でも確かめていない | 2026-11-18 の設計書の要約で見つかった (上限を 8 に揃えるかは設計の判断) | Host Services を触る次の段。NP21/W で 3 本以上を同時に開き、`link_no_slots` の増え方と、枠が空いた後に 3 本目が通る事を確かめる |
-| T4C1-GUEST | T4c-1のゲスト項目のうち未照合: 欠落/混在拒否・対更新・KDEBUG ON/OFF・監査、注入/QUARANTINED | 通常DB 9/9・42/42とservices順/diff0、部品なしMINIMALはT4c-2受入記録あり (`~/os32-tmp/evidence/2026-10-18/t4c2_np21w/RESULT.md`)。項目別に突合し、T4全体の状態行だけで一括閉鎖しない | T7着手時点の残件: 注入/QUARANTINED・欠落/混在拒否・同/異世代更新/別root復旧・KDEBUG ON/OFFの項目別照合は証拠未確認。通常起動・MINIMAL・監査diff0は `~/os32-tmp/evidence/2026-10-19/t5_milestone_np21w/RESULT.md` で確認済み |
+| T4C1-GUEST | T4c-1のゲスト項目のうち未照合: 欠落/混在拒否・対更新・KDEBUG ON/OFF・監査、注入/QUARANTINED・SQL の実行中の STOP の保留 | 通常DB 9/9・42/42とservices順/diff0、部品なしMINIMALはT4c-2受入記録あり (`~/os32-tmp/evidence/2026-10-18/t4c2_np21w/RESULT.md`)。項目別に突合し、T4全体の状態行だけで一括閉鎖しない | T7着手時点の残件: 注入/QUARANTINED・欠落/混在拒否・同/異世代更新/別root復旧・KDEBUG ON/OFFの項目別照合は証拠未確認。通常起動・MINIMAL・監査diff0は `~/os32-tmp/evidence/2026-10-19/t5_milestone_np21w/RESULT.md` で確認済み |
+| GUI-BUSY-STOP | GUI の中で、KAPI を呼ばず返事をしないアプリ (`gui_busy --nokapi`) を CTRL+STOP で止められ、GUI に戻る / NP21/W で GUI から起動 → 窓が固まる → CTRL+STOP → ほかの窓が動く | 2026-09-06 の GUI v1.1 の計画書の未確認事項から移した | pc98emu が空いた時 |
 | T4B-EXT2 | 実ゲストの同一DB排他 (親子/park/RESIDENT/別名) の証拠照合 | T4b-4/4cのhost成功やCD接続取消でゲスト完了にはしない | T7着手時点も親子/park/RESIDENT/別名の同一DB排他は未受入。`~/os32-tmp/evidence/2026-10-18/t4b_np21w/RESULT.md` §5はfixture無しで未実施、T5節目にも該当証拠なし |
 | T5A2-GUEST | fep.mod 分離後のNP21/W: 正常/MINIMALのGUI textbox・CUI英数編集、IMECAND/IMEIND/IMEDUPとGUIRUNKEY-1、RESIDENT学習の子終了後保持、Unicode7頁・guard込み実監査diff0、#DF回帰 | NP21/Wの実施済み分は右欄のRESULTで照合。RESIDENT保持・guard込み監査の全項目の証拠は未確認 | T7着手時点の残件: RESIDENT学習の子終了後保持とUnicode7頁・guard込み実監査の項目別証拠。`~/os32-tmp/evidence/2026-10-18/t5a2_ext2dir_np21w/RESULT.md` と `~/os32-tmp/evidence/2026-10-19/t5_milestone_np21w/RESULT.md` で入力・IME・MINIMAL・diff0を確認、#DFは `~/os32-tmp/evidence/2026-10-18/t5-0b_np21w/RESULT.md`。host fixtureは代用しない |
 | H-7 | ユーザー決定 (2026-12-17) により R1 (main `003a0dcbb`) 後に apps / game を再開。S4 までの apps 10 本・game 16 本 (音なし) と DB 13 本を S5 で配備集合に追加。実媒体への配備と通し受入が残る | [再開時ゲート](v3/T2H_EXTERNAL_GATE.md) | 今の apps に端末アプリがないため、E9-1・E11-5 (端末の子・隠れた sh)・E11-9・T3C2-GUI・T5A-ACC・GUI-IMETAB-STDIN の GUI 端末分は今回の再開では閉じず、端末アプリを作る段 (未定)に渡す |

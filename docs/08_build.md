@@ -1201,9 +1201,9 @@ GHCR イメージの公開は [CI イメージ設計](decisions/tools/CI_IMAGE_D
 
 main への push では、同じ SHA・基点の `wt/int-*` の最新 attempt で計画と集計の成功を確認できれば、plan に候補の run ID を記録して残りを省く。`tools/ci_fetch.sh --sha <SHA>` はその候補から VERIFIED の媒体を取る。確認できなければ通常どおり実行する。
 
-[restructure-build.yml](../.github/workflows/restructure-build.yml) が変更の所属から媒体・検査・変異を選ぶ。文書だけの変更では文書に関わる検査を回し、媒体のビルドを省く。公開契約は構成別入力、登録更新は変更 ID と登録検査を選ぶ。共有機構・ABI・一般ビルド規則・影響不明は週次専用を除く全候補、週次・手動全件では週次専用を含める。選び方は ci_v2 §10、取り込み条件は [ci_v2 §0](design/tools/ci/ci_v2.md)。選択計画の集計は同文書 §4 に従う。
+[restructure-build.yml](../.github/workflows/restructure-build.yml) が変更の所属から媒体・検査・変異を選ぶ。文書だけの変更では文書に関わる検査を回し、媒体のビルドを省く。公開契約は構成別入力、登録更新は変更 ID と登録検査を選ぶ。共有機構・ABI・一般ビルド規則・影響不明は直接の行と構造の行、週次・手動全件では週次専用を含める。選び方は ci_v2 §10、取り込み条件は [ci_v2 §0](design/tools/ci/ci_v2.md)。選択計画の集計は同文書 §4 に従う。
 
-build-setup が時間切れになった時や、runner イメージの更新で apt のキャッシュが外れ始めた時は、PM が `gh workflow run cache-warm --ref main` を実行する。手動起動は workflow が既定枝の main に入ってから使える。main を指定すると、同じキーを使う `wt/**` のジョブから再利用できる。既定では `ubuntu-24.04` と `ubuntu-latest` の apt と、24.04 で構築する i386 を準備する。PPC のコンパイラも準備する場合は `-f warm_ppc=true` を付ける。
+build-setup が時間切れになった時や、runner イメージの更新で apt のキャッシュが外れ始めた時は、PM が `gh workflow run cache-warm --ref main` を実行する。手動起動は workflow が既定枝の main に入ってから使える。main を指定すると、同じキーを使う `wt/int-*` のジョブから再利用できる。既定では `ubuntu-24.04` と `ubuntu-latest` の apt と、24.04 で構築する i386 を準備する。PPC のコンパイラも準備する場合は `-f warm_ppc=true` を付ける。
 
 1. 手動実行の各 runner のログで、ジョブ末尾の `Cache saved with key: apt-debs-v1-…` を確認し、キー全体を控える。既にヒットしていた場合は `Cache apt archives` の `Cache restored from key:` で確認する。
 2. 次の候補 CI で、対応する runner の `Cache apt archives` に同じキーの `Cache restored from key:` が出ることを確認する。キーには ImageVersion が入るため、イメージ更新で違うキーになった場合は対象のイメージで再度準備する。

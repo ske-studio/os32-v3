@@ -1,7 +1,7 @@
 # I18N (表示の多言語化) 詳細設計 r2
 
 > 出所: PM の作業置き場 `~/os32-tmp/run/i18n/DESIGN.final.md` (2026-12-23 確定)
-> 状態: **現行 (2026-12-23)** — 表示の多言語化の設計 (確定、段 1 を実装中)。段の状態は票 TASK_I18N が持つ
+> 状態: **現行 (2026-12-23)** — 表示の多言語化の設計 (確定)。段の状態は票 TASK_I18N が持つ
 
 > 基点 main b97b327 (KAPI v106)。票 `docs/tasks/gui/TASK_I18N.md` の §2 の決定はそのまま使う。この 1 枚で通じるように書いた。読み取りだけで、ビルド・試験はしていない。大きさと時間は仮の数で、段 1 の終わりに実測して決め直す。未決は無い (r1 の U1〜U3 は PM が決めた: system.cfg の `LANG`・既定は英語・hsync は触らない)。
 
@@ -164,7 +164,7 @@ int         os32_msg_printf(unsigned long id, const char *en, ...);         /* �
 | 9 | install・cdinst (約 150 件) | `userland/system` ±200、台 2 本 | FD では英語、HDD では日本語 |
 
 - 順は 1 → 2 → 対象ごと。並べられるのは「4 と 3」「4 と 5」だけ (4 は別のバイナリで common に足さない)。common に足す段 (3・5〜9) どうしは並べない。
-- 文書は段 1 と一緒に: 票 §3・§4 を確定に、`settings/DESIGN.md` §1 の表に `LANG`、`08_build.md` に生成器、`docs/manpages/lang.1`。
+- 文書は段 1 と一緒に: 票 §3・§4 を確定に、KAPI_SPEC「起動設定の取得と更新 (v105)」の表に `LANG`、`08_build.md` に生成器、`docs/manpages/lang.1`。
 
 ## 7. 検査
 

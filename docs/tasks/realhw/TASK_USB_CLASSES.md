@@ -1,6 +1,6 @@
 # USB のほかの種類の機器 (音・MIDI・大容量・MO・CD/DVD・EHCI)
 
-> 状態: **設計中 (2026-12-24)** — 設計は 5 本とも確定 (下の表)、実装は未着手。残る条件は §9 の 1 つ (EHCI)。段 R1 (調べ) だけは設計が無い。
+> 状態: **設計中 (2026-12-24)** — 設計は 5 本とも確定 (下の表)。実装は FAT の部品 (X1a〜X1c) が main、ほかは未着手。残る条件は §9 の 1 つ (EHCI)。段 R1 (調べ) だけは設計が無い。
 > 完了の基準: 音 (A1〜A4)・MIDI (M1〜M3)・FAT の部品 (X1)・USB メモリの読み書き (B1・S1〜S5)・EHCI (E0〜E5) が両機種の受入を通り、段 R1 の報告が出る。
 
 ユーザー (2026-12-23)「他のクラスの汎用ドライバーの実装計画を立てておいてください。」「4はMOも含めて。ドライブがあります。個人的にはUSBメモリより5のほうが早いほうが良いが。」「MIDIはSC-8820があります。」。HID は [TASK_USB](TASK_USB.md)。
@@ -19,7 +19,7 @@
 ## 0. 確かめた事
 - isochronous は無い (sys/dev/usb/ohci_sched.c)。bulk は道が在るが使うクラスが無い。
 - **起動 FD の FAT を読むのは 2 か所**: ローダが自前で読み (boot/boot_fat.asm・loader_fat_new.asm)、カーネルは root を `fd0` の `fat` で mount する (sys/platform/pc98/boot.c)。部品 (/boot/*.mod) はその後に読むので、**FD を読む FatFs は常駐から動かせない**。
-- **PowerMac は FAT を持っていない**: `fatfs_init` を呼ぶのは PC-98 の boot.c だけ。
+- 常駐の FatFs は PC-98 だけ (`fatfs_init` を呼ぶのは PC-98 の boot.c)。loop の FAT は両機種とも部品 fatx.mod が読む。
 - **OS32 の名前は UTF-8**: シェルの表示 (docs/07_shell.md)、HostDrv は UTF-8 を UTF-16 にして渡し BMP だけ (docs/06_filesystem.md)。今の FAT は 0x80 以上を「CP437 / SJIS のバイト」のまま通す (同じ文書)。FAT の名前の規則と畳み方は「CP437・長い名前なし」に結ばれている (sys/fs/vfs_name_rules.inc、sys/fs/fat/fatfs_vfs.c の `#error`)。
 - ユーザーランドの C ライブラリは newlib (build/mucom.mk の `-lc`)。アプリの x87 は使える (docs/09_exec.md)。64 bit の割り算の補助は在る (lib/divdi3.c)。
 - QEMU 10.2.1 に USB の MIDI と SCSI の種類 07h の機器は無い → SC-8820 と MO は host の偽 HC と実機。
@@ -46,7 +46,7 @@
 | 抜き挿し | 自動 mount はしない。Device を登録し利用者が `mount` | S2 の中 | USB_STORAGE_DESIGN §4 |
 | FAT と VFS の側 | §4 | X1 | FAT_MODULE_DESIGN |
 | EHCI | 静止だけ。usb_service.c、usb_parts.c | 部品 約 800 行 + 芯と常駐。速さ・DVD が待つ | USB_EHCI_DESIGN |
-| 部品の行 | 上限 32 (sys/kern/module/module_schema.h)、今 23 | 5 本を足して 28 | §11 の 8 |
+| 部品の行 | 上限 32 (sys/kern/module/module_schema.h)、今 25 | 4 本を足して 29 | §11 の 8 |
 
 ## 3. 順
 **MIDI・音・FAT の部品 (3 つ並列) → USB メモリの読み → EHCI と「書き・MO・CD/DVD」(並列) → R1**。段の中身・検査・受入は各設計が持つ。

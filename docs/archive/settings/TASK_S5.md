@@ -3,7 +3,7 @@
 > 発行: PM (2026-09-13) / 状態: **受入完了 (2026-09-13)**
 
 R2 (PEGC / Cirrus) はユーザー決裁 (1.b) で未実施 = v1.4 の描画系の票でまとめて行う — S5-C `5ccf6b8` + `e1b4828` (Codex 往復 1 で 4 件 → 往復 2 で Approve)、S5-W `7a8ad16` (指摘なし)、M1〜M6 / R1 / R3 / R4 は §6。前提: S0 / S2 / S4 完了 (main `9d455e0`)。
-正典: [DESIGN.md](../../tasks/settings/DESIGN.md) §6 (実測項目)、[S0_PLAN_2026-09-13.md](S0_PLAN_2026-09-13.md) §2 (S5 = 実測と受入、PM / テスター)、[TASK_S2.md](TASK_S2.md) §8 (C7 の pool 復帰が未計測: `db_test` が継承バグで落ちる)、[TASK_S4.md](TASK_S4.md) 状態行の残件 4 件。
+正典: [DESIGN.md](DESIGN.md) §6 (実測項目)、[S0_PLAN_2026-09-13.md](S0_PLAN_2026-09-13.md) §2 (S5 = 実測と受入、PM / テスター)、[TASK_S2.md](TASK_S2.md) §8 (C7 の pool 復帰が未計測: `db_test` が継承バグで落ちる)、[TASK_S4.md](TASK_S4.md) 状態行の残件 4 件。
 規約: コーダーは worktree + ホスト TDD のみ。PM は測定の観測と判定、テスターが make / 配備。ini は [D2] (§3 R2 参照)。
 
 ## 0. 分担

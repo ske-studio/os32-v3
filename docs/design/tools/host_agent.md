@@ -16,6 +16,19 @@ EtherType 0x88B5 のリンクを介してクリップボードや印刷などを
 - agent と service の `--root DIR` (agent では --file-root も可)、`--allow-write PATH` (複数可)、`--iso FILE` はそれぞれ設定に優先する。info の root と allow_write は実効の公開先と書込み許可の有無。
 - 確かめ: `test_hostsvc_linux.py (旧版 7588119d5f26)` (Linux の CLIP・PRINT、依存の無い時の 503)・`test_hostsvc_services.py`。
 
+## 印刷のジョブ
+
+1 ジョブ = 1 文書。`PRINT OPEN <名前> <text|raw>` → `PRINT DATA <番号> <長さ>` と本文 (1 回 65536 B まで、繰り返せる) → `PRINT CLOSE <番号>`。
+
+- 番号はホストが振り、`--state-dir` の `job.txt` に残すので再起動をまたいで重ならない (`--state-dir` が無ければ起動ごとの一時ディレクトリ)。ジョブの状態はメモリだけに在り、再起動の後の古い番号は 409。
+- 本文は `--spool-dir` (既定は `<state-dir>/spool`) の `<UNIX 時刻>-<番号>.txt` に足す。名前はファイル名に使わない。
+- CLOSE の出口: `--printer` があれば既定のプリンタ、無ければファイル (`--print-dir` があればそこへ移し、無ければスプールに残す)。Windows の `--printer` は win32print で中身をそのまま送るだけで、文字の描画はしない。
+- CLOSE の 200 の本文は `pages <n>`。`\f` があればその数 + 1、無ければ行数 ÷ `--lines-per-page` (既定 60) の切り上げ、空なら 0。終わったジョブの CLOSE は同じ結果を返す。
+- 409 は未知の番号、開いていないジョブへの DATA、本文を受けている途中の DATA・CLOSE。400 は引数か長さの誤り。スプールか出力の失敗は 500 (Linux の `lp` は 503) で、`error …` の本文を返す。
+- `PRINT STATUS <番号>` は 200 で `queued`・`done`・`error …` を返す。CLOSE の前も `queued`。
+
+ほかの要求: `PING` は本文なしの 200、`ECHO <長さ>` は受けた本文を返す。`PUT` は本文を受けてから 501。
+
 ## NIC を直に持つ口
 
 `--iface NAME` の時、口は `tools/lan_bridge.py` の `NicPort` (AF_PACKET SOCK_RAW、EtherType 0x88B5 で bind) で、`NicStream` が包む。root か CAP_NET_RAW が要る (unit はサービス全体に CAP_NET_RAW を与えている)。間に別のプロセスも TCP も無い。

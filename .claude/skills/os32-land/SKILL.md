@@ -10,11 +10,11 @@ description: レビューを通った段 (作業木のブランチ) を push し
 
 > 候補を push する前に [ビルド §8-6](../../../docs/08_build.md#候補の-push-前の照合) に従い、確定 SHA の構成別入力を全件照合する。文書だけ・載せ直しも対象。失敗時は push しない。
 
-> **作り直し票の取り込み**は `wt/int-*` の候補 SHA を push し、`restructure-build` の同じ run の最新 attempt の plan で選んだジョブと検査の集計（変異込み）の成功で VERIFIED を確認する。起動受入を照合した媒体の状態は ACCEPTED。`python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` に候補の sha・run_id・attempt・boots を渡す。boots は計画で選んだ機種の今回の媒体・sha256・artifact_id・到達点・ログ。文書だけなら文書検査の VERIFIED を確認し、`"boots": []` を渡す。再生成の一致は登録の build_identity が確かめる。[CI 設計 §4・§8](../../../docs/design/tools/ci/ci_v2.md)
+> **取り込み**は `wt/int-*` の候補 SHA を push し、`restructure-build` の同じ run の最新 attempt の plan で選んだジョブと検査の集計（変異込み）の成功で VERIFIED を確認する。起動受入を照合した媒体の状態は ACCEPTED。`python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` に候補の sha・run_id・attempt・boots を渡す。boots は計画で選んだ機種の今回の媒体・sha256・artifact_id・到達点・ログ。文書だけなら文書検査の VERIFIED を確認し、`"boots": []` を渡す。再生成の一致は登録の build_identity が確かめる。[CI 設計 §4・§8](../../../docs/design/tools/ci/ci_v2.md)
 
 U65: 毎回は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の起動を確認する。PC-98 の最小一式 B1・B2・C1〜C11・S1・G1・M1 は pc98emu の週次で回す。
 
-候補で `--gate weekly` の検査 (PowerMac のインストール・UDP を使う物など) は、**main に入れた後に** pc98emu に頼む (U101、U62、ROLES §0「週次専用の登録検査は pc98emu の仕事」)。PM の手元では回さない。変異の回は候補ごとには回さず月曜の週次 (U98)。**週次専用の行も新しい機能の手の項目も取り込みの条件にしない** — VERIFIED と land_gate の ACCEPTED が揃ったらすぐ main に入れ、行と手の項目は入れた後に回し、出た物は次の候補の先頭で直す (U100・U101)。push の前に、QEMU も UDP も使わない安い行 (`build_sources` の全構成・`config_sources_current`・`collection_contract_regress`) だけ PM が手元で 1 回回す (U98)。入れた後の行が落ちたら、検査・登録の側の誤りは次の候補に、製品の誤りは次の候補の先頭に直しを載せる (U98・U101)。
+候補で `--gate weekly` の検査 (PowerMac のインストール・UDP を使う物など) は、**main に入れた後に**、1 日 2 回にまとめて pc98emu に頼む (U130、U101、U62、ROLES §0「週次専用の登録検査は pc98emu の仕事」)。PM の手元では回さない。変異の回は候補ごとには回さず月曜の週次 (U98)。**週次専用の行も新しい機能の手の項目も取り込みの条件にしない** — VERIFIED と land_gate の ACCEPTED が揃ったらすぐ main に入れ、行と手の項目は入れた後に回し、出た物は次の候補の先頭で直す (U100・U101)。push の前に、QEMU も UDP も使わない安い行を手元で 1 回回す (U98): `build_sources` の全構成は `push_candidate.sh` が、`config_sources_current`・`collection_contract_regress` は PM が回す。入れた後の行が落ちたら、検査・登録の側の誤りは次の候補に、製品の誤りは次の候補の先頭に直しを載せる (U98・U101)。
 
 次は P4 の実測例。毎回、候補の実測値と読めるログ・媒体のパスに置き換える。PC-98 配布の HDD 起動の reached には selftest の成功数と失敗数 0 を記録する。land_gate.py は HDD 起動の boots に整数の `selftest_fail` があり、値が 0 であることを確かめる (U27・U30)。
 
@@ -118,13 +118,13 @@ GitHub の CI (ユーザー決定 2026-11-05、メインストリームを含む
 | 何を入れたか | 検査 |
 |---|---|
 | 文書だけ | push 前に docs_* 4 本を回す。両機種の make all は回さない (U75)。取り込みには候補の VERIFIED と空の boots を使う。手順は os32-land-docs。 |
-| コードを含む | `tools/ci/push_candidate.sh <候補の名>` で push する (前提は `~/os32-tmp/run/<名>/base.txt`)。両機種と link 構成の make all、CI の host の束と同じ選び方の検査を変異なしで 1 回回し、通った時だけ push して run の番号を書く。手で push しない (U116)。 |
+| コードを含む | `tools/ci/push_candidate.sh <候補の名>` で push する (前提は `~/os32-tmp/run/<名>/base.txt`)。両機種と link 構成の make all、CI の host の束と同じ選び方の検査と、`x86_pcat_common_compile`・`build_sources` 全構成・`ppc_common_compile` (U126) を変異なしで 1 回回し、通った時だけ push して run の番号を書く。手で push しない (U116)。 |
 | すべての取り込み | 候補 SHA を `wt/int-*` に push し、計画で媒体を作る各機種の今回の起動記録を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` の成功を確かめる。 |
 
 - 待ちには上限を付ける。取り込み直しは PARALLEL_BRANCHES §3 の G と M の手順に従う。
 - 並列の枝が先に main に入ったら、新しい基点から §2 の全段を組み直して同じ枝に push し、CI を通し直す。
 - 文書だけの候補は、PM が候補作業木で `git push -f origin <SHA>:refs/heads/wt/int-<日付><記号>` を実行する。その直前に `git fetch origin main && test "$(git rev-parse origin/main)" = "$base"` で基点を確かめる。違えば §2 から組み直す。
-- **候補の枝は候補ごとに `wt/int-<日付><記号>`** (DECISIONS U74、2026-11-28 の「記号を増やさない」を撤回): 受入を通った候補は main に入れて枝を消し、次の候補は新しい記号で作る。同じ候補の載せ直し・回し直しだけ同じ枝に force-push する。**揃っている段は 1 本の候補にまとめ**、CI と毎回の項目を 1 回で済ませる (U100)。前の候補の受入を待つ間は、まとめた枝 (`wt/int-<日付><記号>-stack`) を先に push して CI を回し、落ちた物を候補にする前に直す。
+- **候補の枝は候補ごとに `wt/int-<日付><記号>`** (DECISIONS U74、2026-11-28 の「記号を増やさない」を撤回): 受入を通った候補は main に入れて枝を消し、次の候補は新しい記号で作る。同じ候補の載せ直し・回し直しだけ同じ枝に force-push する。**揃っている段は 1 本の候補にまとめ**、CI と毎回の項目を 1 回で済ませる (U100)。CI は `main` と `wt/int-*` の push だけで走る。まとめた枝を先に push して CI を回す事はしない (U130)。落ちる物は `push_candidate.sh` が手元で止める。
 
 ## 3-1. ゲストの受入と実機は CI の成果物から
 
@@ -175,7 +175,7 @@ git -C "$main_tree" push origin main
 
 ## 6. 記録
 
-- **受入の結果のタグ** (U102): 入れた後の手の項目と週次専用の行が全部通ったら `tools/ci/tag_version.sh good <日付><記号> <SHA> <説明のファイル>`、製品の不具合が出たら `bad`。説明に、中身・CI の run・依頼の番号・行の合否・分かっている不具合・未確認を書く。不具合を追う時は、最後の good と最初の bad の間を `git bisect` で絞る。
+- **受入の結果のタグ** (U102・U130): `good-` は週次専用の行をまとめて回した版だけに付ける。その版までの手の項目と行が全部通ったら `tools/ci/tag_version.sh good <日付><記号> <SHA> <説明のファイル>`、製品の不具合が出たら `bad`。説明に、中身・CI の run・依頼の番号・行の合否・分かっている不具合・未確認を書く。不具合を追う時は、最後の good と最初の bad の間を `git bisect` で絞る。
 
 - 票の状態行に段の着地と受入の証拠の所在。延ばした試験は `docs/tasks/DEFERRED_TESTS.md` に 1 行。
 - 台帳の行を立てる・閉じる・消すときはスキル [os32-ledger](../os32-ledger/SKILL.md)。

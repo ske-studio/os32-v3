@@ -3,7 +3,7 @@
 > 発行: PM (2026-09-09) / 状態: **完了記録 (2026-09-10)**
 
 修正版でR1〜R5の記述修正を確認・統合契約は未凍結。実装・ゲスト試験は未実施。
-親: [PLAN.md](../../tasks/gui/v13/PLAN.md)。T0は claude-opus-5、T1はCodexの静的設計報告。
+親: [PLAN.md](../gui_v13/PLAN.md)。T0は claude-opus-5、T1はCodexの静的設計報告。
 T0は35ターン上限で停止後、同一セッションで追加調査なしの報告を作成し exit 0。
 原報告はローカル一時ファイル `/tmp/os32-v13-t0-design-final.txt` と `/tmp/os32-v13-t1-design.txt`。
 本書はPMの判定を記録する。原報告にある案をそのまま凍結仕様とは扱わない。

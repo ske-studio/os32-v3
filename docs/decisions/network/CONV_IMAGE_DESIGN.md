@@ -1,6 +1,6 @@
 # CONV_IMAGE_DESIGN — os32.conv.image の画像変換と保存
 
-> 状態は **実装中** (2026-12-22)。基点 1a950e2。conv-image2 の確定設計と採否、PM 決定を反映。段の状態は票 TASK_NET_HOSTSVC が持つ。
+> 状態: **現行 (2026-12-24)** — 実装済み (59f73b7a5・3ab70fe67)。基点 1a950e2。conv-image2 の確定設計と採否、PM 決定を反映。段の状態は票 TASK_NET_HOSTSVC が持つ。
 
 ## 1. 1 巡目の範囲
 

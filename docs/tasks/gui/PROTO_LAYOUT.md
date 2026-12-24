@@ -1,8 +1,8 @@
 # GUI プロトコル レイアウト参考 (PROTO_LAYOUT)
 
-> 上位: [GUI v1.1 の作業票](TASKS.md)・[GUI の API 契約](../../design/sdk/include/os32/os32_gui_shared.md)
+> 上位: [GUI の API 契約](../../design/sdk/include/os32/os32_gui_shared.md)
 
-> 発行: K1 (2026-09-06) / 親: [TASKS.md](TASKS.md) §4 / 契約: [memmap.md](../../design/include/memmap.md) T2 / U2
+> 発行: K1 (2026-09-06) / 契約: [memmap.md](../../design/include/memmap.md) T2 / U2
 > C 側正典: `sdk/include/os32/os32_gui_shared.h` (STATIC_ASSERT で固定)
 > Rust 側: `sdk/rust/os32api/src/gui/proto.rs` (C レーンが写す)
 

@@ -42,7 +42,7 @@
 | `docs/archive/ppc/PPC_SQLITE_STACK_DESIGN.md` | 途中 | 寄せている | S-a/S-b と追記 A1〜A4。SQLite 別スタックを x86 と同じ契約へ、例外入口・レジスタ保存は CPU 固有。 | 段 7b の配置・module の判断と切り離して受け入れる。 |
 | `docs/decisions/realhw/PCI_IRQ_ROUTE_DESIGN.md` | 未着手 | 寄せている | HAL・PCI IRQ の段表。描画・所有とルーティングの共通契約に、装置別の VRAM・レジスタ・配線を接続する。 | — |
 | `docs/decisions/sdk/CRT_EXIT_DESIGN.md` | 未着手 | 寄せている | CRT の後始末と共有 libc を既存 x86 の ABI・newlib に置く。ISA の CRT 差と shlib の共通化は別。 | — |
-| `docs/decisions/sdk/LIBC_SHLIB_DESIGN.md` | 未着手 | 寄せている | CRT の後始末と共有 libc を既存 x86 の ABI・newlib に置く。ISA の CRT 差と shlib の共通化は別。 | — |
+| `docs/archive/decisions/LIBC_SHLIB_DESIGN.md` | 未着手 | 寄せている | CRT の後始末と共有 libc を既存 x86 の ABI・newlib に置く。ISA の CRT 差と shlib の共通化は別。 | — |
 | `docs/decisions/settings/MACHCFG_DESIGN.md` | 途中 | 寄せている | §6 D〜L の共通設定と起動での確定。HID0/NAP と機種の既定値を後端に置く。 | — |
 | `docs/decisions/sound/AV_HAL_DESIGN.md` | 未着手 | 寄せている | AV HAL と OPNA 共通整数合成。OPNA/PCM の実装の差は装置能力。専用 PPC 合成器を作る段は無い。 | — |
 | `docs/decisions/sound/SYNTH_OPNA_DESIGN.md` | 未着手 | 寄せている | AV HAL と OPNA 共通整数合成。OPNA/PCM の実装の差は装置能力。専用 PPC 合成器を作る段は無い。 | — |
@@ -140,12 +140,12 @@
 | `docs/tasks/realhw/TASK_REALHW_RECOVER.md` | 途中 | 対象外 | 対象装置・PC-98 の観測、手順または実装の残り。PowerMac に同一サービスの別経路を追加する段は見当たらない。 | — |
 | `docs/tasks/realhw/TASK_TRIDENT_DRIVER.md` | 途中 | 対象外 | 対象装置・PC-98 の観測、手順または実装の残り。PowerMac に同一サービスの別経路を追加する段は見当たらない。 | — |
 | `docs/tasks/settings/DEVICE_RESERVATION.md` | 未着手 | 対象外 | GUI/SDK 利用側・予約の機能。PPC 専用の製品シェルやバックエンドを追加する段は見当たらない。 | — |
-| `docs/tasks/settings/F2_OWNERSHIP.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |
+| `docs/archive/settings/F2_OWNERSHIP.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |
 | 性能計画 (監査時点。残りは LAN_BULK に統合) | 未着手 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/tasks/v3/PORT_CANDIDATES.md` | 未着手 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/tasks/v3/RUST_VS_C11.md` | — | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/tasks/v3/T2H_EXTERNAL_GATE.md` | — | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
-| `docs/tasks/v3/TASK_CI_REWORK.md` | 途中 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
+| `docs/archive/v3/TASK_CI_REWORK.md` | 途中 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | 開発方針の軽量化 (監査時点。現在は完了記録) | 途中 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/archive/v3/TASK_REDUNDANCY.md` | 途中 | 対象外 | 進行管理・規定・調査または上位計画。具体的な機種別実装は参照先の票で判定。 | — |
 | `docs/tasks/v3/TASK_T7_AND_FOLLOWUPS.md` | 実装済み | 対象外 | 現在の実装範囲は済み。受入の持越し、または別票で扱う拡張は各票を参照。 | — |

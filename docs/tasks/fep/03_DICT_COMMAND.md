@@ -3,7 +3,7 @@
 > 上位: [`00_INDEX.md`](00_INDEX.md)
 > 優先度: **中** ／ 依存: KAPI 公開済 (`ime_*`)
 
-`FEP_FUTURE.md`「ユーザー辞書管理コマンド」「辞書バリアント動的切り替え」をまとめた
+「ユーザー辞書管理コマンド」「辞書バリアント動的切り替え」をまとめた
 外部プログラム `userland/cmds/ime.c` (シェルコマンド) の実装済み設計記録。
 
 ---
@@ -115,4 +115,4 @@ int  ime_switch_dict(int variant);   /* 0=S,1=M,2=L → reopen */
 
 ---
 
-*前: `02_SCROLL_GUARD.md` ／ 次: `04_DICT_QUALITY.md` ／ 索引: [`00_INDEX.md`](00_INDEX.md)*
+*前: `01_UI_CANDIDATE.md` ／ 次: `04_DICT_QUALITY.md` ／ 索引: [`00_INDEX.md`](00_INDEX.md)*

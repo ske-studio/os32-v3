@@ -3,7 +3,7 @@
 > 発行: PM (2026-09-09) / 状態: **完了記録 (2026-09-10)**
 
 設計受領・方向性採用・実装未発注。
-PM: Hermes。設計: Codex。親: [PLAN.md](../../tasks/gui/v13/PLAN.md)。
+PM: Hermes。設計: Codex。親: [PLAN.md](PLAN.md)。
 原報告: `/tmp/os32-v13-t5-design.txt`（一時ファイル）。
 
 ## 採用する範囲

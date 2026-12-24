@@ -65,6 +65,11 @@ CUI と WM とも「kyou Space ha Enter」で「今日は」、「kyou Space .�
 - `fep_store_learn`: `INSERT … ON CONFLICT(yomi,kanji) DO UPDATE SET freq=freq+excluded.freq, last_ts=excluded.last_ts`。確定時に同じ読みの最大の `last_ts` に 1 を足し、確定順として保存する。64 ビット整数の上限に達した場合は、同じ読みの順位を同じ書き込みで詰め直す。学習が止まっていれば何もしない。
 - `fep_store_user_list`・`_delete`・`_export`・`_clear` (KAPI `ime_user_*`) は学習接続だけに送る。学習が止まっていれば -1。
 - KAPI の入口 (`ime_dict_api.inc`) は呼び手の番地を検査し、結果を内部の staging に置いてから写す (`copy_to_caller`)。
+  上限と戻り値は `docs/KAPI_SPEC.md` の公開 NUL 入力の担当表。
+  - 全部の入力を写し終えてから SQL を選ぶ。`kanji` の写しの失敗を NULL や空に読み替えない (「同じ読みの全候補の削除」に化けるため)。
+  - `list` は staging に集め、finalize で SQLite を抜けてから出力先を検査し直して写す。途中の失敗で部分的な一覧を返さない。staging の使用中の印は、どの失敗でも下ろす。
+  - `list` の yomi・kanji は 32 byte の表示欄で、長い語は UTF-8 の境目で切る。切れた語はそのまま `delete` の鍵には使えない。入力の上限 (256 byte) とは別。
+  - `export` の出力の FD は呼び手の物で、常駐の group には入れない。
 
 ## 停止と再開 (`ime_dict_suspend`、KAPI、`hsync --fep-off`)
 

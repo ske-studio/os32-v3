@@ -31,14 +31,18 @@ OS32カーネルは内蔵シェルを持たず、起動時に外部プログラ�
 | `reboot` | `reboot` | システム再起動 |
 | `lsblk` / `dev` | `lsblk` | ブロック・キャラクタデバイス一覧 |
 | `ide` | `ide [0-3]` | IDEドライブのCH/S・LBA情報 |
-| `format` | `format DRIVE [SECTORS]`。DRIVE は内蔵 0〜3、loop lo0〜lo3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。SECTORS は正の 32 ビット符号なし十進数、省略時 2880。不正な引数は使い方を表示して書き込み前に戻る | HD は書込み許可のある端末で、対象の全マウントを解除して実行する。既存の OS32 区画先頭に ext2 を作る (区画が無ければ断る。長さは区画長と群上限で頭打ち)。loop は losetup で装着した像に作る。対象がマウント中なら EXT2_ERR_BUSY (-17) を表示し、シェル終了値は 1。 |
+| `format` | `format hdUpN [ext2]` (区画の全部に作る。`yes` で進む) か `format DRIVE [SECTORS]`。DRIVE は内蔵 0〜3、loop lo0〜lo3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。SECTORS は正の 32 ビット符号なし十進数、省略時 2880。不正な引数は使い方を表示して書き込み前に戻る | HD は書込み許可のある端末で、対象の全マウントを解除して実行する。既存の OS32 区画先頭に ext2 を作る (区画が無ければ断る。長さは区画長と群上限で頭打ち)。loop は losetup で装着した像に作る。対象がマウント中なら EXT2_ERR_BUSY (-17) を表示し、シェル終了値は 1。 |
 | `hdprep` | `hdprep [DRIVE] [MB]`。DRIVE は内蔵 0〜3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。MB は 8〜131072 MiB、省略時は置けるだけ。1 語の拡張番号 `hdN` もドライブ指定で容量は既定。1 語の `1` は hd1 に置けるだけ、`032` は既定の HDD に 32 MiB を要求する | HDD に ext2 の一時置き場を作る。ドライブを省くと PC-98 は hd0、PowerMac は ATA unit 0〜3 中の HDD 1 台を自動選択。対象と範囲を見て `yes` で進む。詳しくは `help hdprep`。 |
+| `usbstat` | `usbstat` | OHCI の状態を表示 (kdebug) |
+| `sndreset` | `sndreset` | 音源のリセット。詳細は [sndreset.1](manpages/sndreset.1) |
 | `os32gui` | `os32gui [on\|off\|-t 秒]` | GUI シェル (/bin/gshell.bin) へ切り替え / 起動時 GUI の既定を `/etc/system.cfg` に書く (GUI v1.1 K4) |
 | `gfxmode` | `gfxmode [候補]` | 引数なしで Settings の起動ページと同じ表から一覧または理由を表示。候補を指定すると次回起動のグラフィクスバックエンドを `/etc/system.cfg` の `GFX`（文字列） に書く (GUI v1.1 H2b) |
 | `lang` | `lang [en\|ja]` | 表示の言語を見る / `/etc/system.cfg` の `LANG`（文字列）に書く。次に始めるプログラムから効く。未設定と辞書の無い時は英語 ([os32_msg](design/lib/os32_msg.md)) |
 | `kdebug` | `kdebug [on\|off]` | 設定値と部品の実状態を表示 / 次回起動の `KDEBUG`（整数 1・0） を `/etc/system.cfg` に書く (KAPI v75) |
 | `peek` | `peek [-k\|-p\|-m] [-w1\|-w2\|-w4] [-l[<mac>]\|--lan] addr [len]` | kdebug 部品でメモリを読んで 16 進で出す (`KDEBUG=1` のときだけ、読むだけ、KAPI v78 `kdebug_call`)。番地空間・拒否は [kpeek.c](../sys/platform/pc98/kdebug/kpeek.c)、ホストの採取・照合は [rshell_peek.py](../tools/rshell_peek.py) 冒頭 |
 | `kbdstat` | `kbdstat [-w]` | キーボード 8251 の診断カウンタ (IRQ1 回数・空 IRQ・エラー・オーバーラン・起動時の 0043h・書いたコマンド語・直近のステータスとスキャンコード・いまの 0043h) を 1 行で。KAPI v62 `kbd_diag`。**`-w`** は受信 1 バイトごとの行 (`seq` / 生の `code` と make・break / 処理後の修飾) を ESC か 30 秒まで出し続ける (KAPI v67 `kbd_diag_log`、seq が飛べば `LOST` 行)。rshell から読める。読み方は [POLICY_DEBUG §4-57](POLICY_DEBUG.md#4-57-キーボード-8251-の信号線) |
+
+HDD の区画と ext2 の検査は `/sbin` の外部コマンド: [`fdisk [-l] [DRIVE]`](manpages/fdisk.1)、[`fsck [-n\|-p\|-y] [-b sector] target`](manpages/fsck.1)。
 
 **GeForce の CUI 受入** (`cmd_gf1.c` / `cmd_gf2.c`、`kdebug_call`):
 
@@ -97,7 +101,7 @@ CTRL+STOP・fault は既存の owner 回収から退場する。
 
 | コマンド | 書式 | 説明 |
 |---------|------|------|
-| `mount` | `mount PREFIX DEV FS` | マウント (例: `mount /hd0/ hd0 ext2`) |
+| `mount` | `mount PREFIX DEV FS` / `mount --usr [DEV\|off\|on\|none]` | マウント (例: `mount /data hd0p2 ext2`)。`--usr` は後ろの区画を `/usr` などに付ける。詳細は [mount.1](manpages/mount.1) |
 | `umount`| `umount PREFIX` | アンマウント |
 | `sync` | `sync` | メタデータ書き戻し |
 | `exec` | `exec FILE.BIN` | OS32Xバイナリを明示的に実行 |
@@ -118,7 +122,7 @@ CTRL+STOP・fault は既存の owner 回収から退場する。
 | `terminal` | `terminal` | ターミナルモード (ESCで終了) |
 | `rshell` | `rshell` | リモートシェルモード開始 (ESCで終了) |
 | `send` | `send TEXT...` | RS-232C文字列送信 |
-| `hotdeploy` | `hotdeploy [PATH LEN CRC32]` | ステージング領域の内容をファイル化 (引数なしで領域の番地を報告)。ホスト側は `tools/hotdeploy.py` から使う |
+| `hotdeploy` | `hotdeploy [PATH LEN CRC32]` | ステージング領域の内容をファイル化 (引数なしで領域の番地を報告) |
 | `sfs` | `sfs run COMMAND...` / `sfs lan on\|off\|peer MAC\|peer auto` | 常駐シェルの rshell から 1 行で実行する。シリアルでは実行中だけ /host が付く。PC-98 の LAN は on/off の次の起動から切り替わり、on 直後のシリアル経由の `sfs run` でも常駐を始める。更新の順は [08_build](08_build.md#lan-配信の起動)。詳細は `man sfs` |
 | `recv` | `recv [host:PATH [LOCAL]]` | ファイル受信 (SerialFS または旧プロトコル) |
 | `push` | `push LOCAL host:PATH` | SerialFS 経由でホストへファイル送信 |

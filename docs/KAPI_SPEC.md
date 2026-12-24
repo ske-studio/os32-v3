@@ -282,7 +282,7 @@ PM が選んだ別イメージ上の未使用・無害な LBA (18 以上、512-b
 SHM ブロック (`sys_shm_lock` / `sys_shm_free`)、パイプ (`sys_pipe_free` / `sys_pipe_clear` / `sys_pipe_get_buf`)、DB の接続 (`db_*` のハンドル) は、
 呼び手のアプリ (`res_owner_get()`) が確保したものだけを操作できる。**他のアプリの資源を渡すと、不正な引数と同じ値**
 (int の口は -1、`get_buf` は NULL、`column_int` は 0、`column_text` は `""`、void の口は何もしない) を返し、状態は変わらない。
-常駐シェル・WM・終了時の回収 (信頼側の文脈) は今どおり操作できる。v70 では `pipe_get_buf` は CPL3 なら自分の資源でも NULL。`pipe_get_len` は CPL3 の別 owner なら 0、自分なら長さを返す。TRUSTED は従来どおり。台帳 E11-8 の意味変更。
+常駐シェル・WM・終了時の回収 (信頼側の文脈) は今どおり操作できる。v70 では `pipe_get_buf` は CPL3 なら自分の資源でも NULL。`pipe_get_len` は CPL3 の別 owner なら 0、自分なら長さを返す。TRUSTED は従来どおり。
 
 ### 共有サービス12口の契約 (X-11 / T4b-5)
 
@@ -982,7 +982,7 @@ FD 起動の辞書なしは `SQLITE_ONLY` とし、recover-settings のため `d
 - group は固定の表で、EXEC が `DB_MAX_CONNECTIONS` (8)、RESIDENT が 3。状態は FREE → OPENING → LIVE → CLOSING → FREE。open に失敗した group も OPENING から CLOSING へ進めて同じ後始末をし、close と FD の回収が済めば FREE に戻る。QUARANTINED になるのは資源を回収できなかったときだけ (下)。各 group は専用の非 default VFS (`os32-g0`〜`g7`、`os32-resident`・`os32-resident1`・`os32-resident2`) を起動中ずっと持ち、cookie `{group_index, generation}` を値で渡す (generation は acquire ごとに進み、上限に達した group は使わない)。
 - **1 group = 1 接続 = 1 回の open**。開くのは `os32_sqlite_group_open` だけで、URI (`SQLITE_OPEN_URI`・`file:`) による VFS の差し替えは SQLite に渡す前に断る。default VFS からの所属無しの file open は fail-closed (`SQLITE_CANTOPEN`)。main / journal / 一時ファイルなど、実際に開いた FD は全部その group に属し、open の途中 (OPENING) から所属する。
 - SQLITE の FD は通常の `vfs_close`・`vfs_close_owned`・`vfs_fd_set_protect` では閉じない・外さない。閉じるのは xClose の lease 経由だけ。
-- `db_*` (KAPI) は EXEC group を呼び手の owner で取り、`exec_cleanup_owned_resources` (`db_cleanup_owned`) はその owner の EXEC group だけを閉じる。FEP・settings など常駐側は RESIDENT group を使い、アプリの終了で触られない。
+- `db_*` (KAPI) は EXEC group を呼び手の owner で取り、`exec_reclaim_resources` (`db_cleanup_owned`) はその owner の EXEC group だけを閉じる。FEP・settings など常駐側は RESIDENT group を使い、アプリの終了で触られない。
 - `os32_sqlite_group_finish` が FREE に戻すのは「`sqlite3_close` OK・その group の FD が 0・xClose / lease の sticky な失敗無し」のときだけで、どれかが外れたら QUARANTINED にして再起動まで残す。KAPI の `db_close` では未 commit の ROLLBACK の失敗も QUARANTINED にする。`sqlite3_finalize` が評価エラー (制約違反など) を返しても statement は消えているので、それだけでは隔離しない (エラーは `db_last_error` に残り、close と回収が済めば FREE、`sys/kapi/kapi_db.c`・`sys/kern/ime/ime_dict.c`)。RESIDENT のいずれかが QUARANTINED の間は RESIDENT の新しい acquire を `SQLITE_BUSY` で断る (残る slot を借りて標準起動を続けない)。
 - 起動時は settings が RESIDENT 1 本を acquire → open (RO) → close → finish で返してから FEP を始める。FEP は辞書 RO と学習 RW に RESIDENT 2 本を使う (学習無効時は辞書の 1 本)。3 本目は切り替え時の一時 probe に使う (`sys/kern/ime/ime_dict.c`)。
 

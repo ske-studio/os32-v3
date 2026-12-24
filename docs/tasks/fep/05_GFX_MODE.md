@@ -3,7 +3,7 @@
 > 上位: [`00_INDEX.md`](00_INDEX.md) ／ 前提: [`00_INDEX.md` §1 描画抽象化](00_INDEX.md#11-描画バックエンドの抽象化-p1--p5-の土台)
 > 優先度: **高(大規模)** ／ 他フェーズと切り離して最後に実施
 
-`FEP_FUTURE.md`「GFX モード対応」。最大規模の変更。グラフィックモードアプリ
+「GFX モード対応」。最大規模の変更。グラフィックモードアプリ
 (`gfx_demo` 等) で FEP プリエディットを表示する。
 
 ---
@@ -43,7 +43,7 @@ FEP 表示開始時にオーバーレイ領域 (Y=384〜399, 16 ライン × 4 �
 #define OVL_LINES   16
 #define OVL_BPL     80                       /* bytes/line/plane (GFX_BPL) */
 #define OVL_PLANE   (OVL_BPL * OVL_LINES)    /* 1280 bytes/plane */
-#define OVL_SAVE_SZ (OVL_PLANE * 4)          /* 5120 bytes (FEP_FUTURE 記載値と一致) */
+#define OVL_SAVE_SZ (OVL_PLANE * 4)          /* 5120 bytes */
 
 static u8 *g_ovl_save = 0;   /* mem_alloc(5120) */
 
@@ -140,7 +140,7 @@ static void ovl_draw_glyph(int px, int py, const u8 *pat, int wb, int h, u8 colo
 
 ## 5. テキスト/グラフィック混在制御 (任意・将来)
 
-`FEP_FUTURE.md` はテキスト VRAM とグラフィック VRAM の同時表示
+元の案はテキスト VRAM とグラフィック VRAM の同時表示
 (GDC 画面モード `0x68` 系) も挙げている。これにより GFX 画面の上に
 **テキスト VRAM のプリエディット行をそのまま重ねる**選択肢がある。
 

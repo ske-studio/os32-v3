@@ -1,10 +1,10 @@
 # GUI シェル v1.2 — 追加契約
 
-> 上位: [GUI の API 契約](../../../design/sdk/include/os32/os32_gui_shared.md)・[GUI の設計](../../../design/include/gfx_hal.md)
+> 上位: [GUI の API 契約](../../design/sdk/include/os32/os32_gui_shared.md)・[GUI の設計](../../design/include/gfx_hal.md)
 
 > 発行: PM (2026-09-06)
-> 親契約: [os32_gui_shared.md](../../../design/sdk/include/os32/os32_gui_shared.md)
-> 親設計: [gfx_hal.md](../../../design/include/gfx_hal.md)
+> 親契約: [os32_gui_shared.md](../../design/sdk/include/os32/os32_gui_shared.md)
+> 親設計: [gfx_hal.md](../../design/include/gfx_hal.md)
 > 作業分担: `docs/archive/gui_v12/TASKS.md`
 >
 > v1.1 の G / T / U 契約は変更しない。本書は v1.2 で必要な事項だけを追加する。
@@ -13,8 +13,8 @@
 ---
 
 本書は **v1.2 当時の追加契約**。単一アプリ方式や版・関数数は当時の記録である。
-現在の利用には [GUI 契約](../../../design/exec/appslot.md#park-origins) と
-[shlib ABI 世代](../../../KAPI_SPEC.md#t2c-os32x-v4-と生成する世代-kapi-v69) を参照する。
+現在の利用には [GUI 契約](../../design/exec/appslot.md#park-origins) と
+[shlib ABI 世代](../../KAPI_SPEC.md#t2c-os32x-v4-と生成する世代-kapi-v69) を参照する。
 
 ## 0. v1.2 の範囲
 
@@ -329,7 +329,7 @@ KAPI v42 / `GUI_PROTO_VERSION=1` / AppVTable 既存 layout を維持する。
 
 `modal_result` は **event 到着後だけ呼ぶ API** とする。未完成状態をポーリングする口は公開しない。
 この呼出制約はエラー名の有無とは独立であり、現行の `OS32_ERR_AGAIN` は
-[`os32_kapi_shared.h`](../../../../sdk/include/os32/os32_kapi_shared.h) に定義されている。
+[`os32_kapi_shared.h`](../../../sdk/include/os32/os32_kapi_shared.h) に定義されている。
 
 互換条件:
 

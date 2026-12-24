@@ -338,53 +338,42 @@ static int file_kind_or_refuse(const char *cmd_name, const char *path)
 #define FILE_KIND_UNKNOWN(k) ((k) < 0 && (k) != OS32_ERR_NOTFOUND)
 
 /* 再帰コピー: エントリ収集方式 */
-#define MAX_COPY_ENTRIES 64
 #define MAX_COPY_DEPTH   8
 
-/* I-4: 名前幅は DirEntry_Ext.name と同じ。31B で切っていたころは 32 文字
- * 以上のファイルがコピーされず、切り詰めが衝突すると別ファイルを繰り返し
- * コピーしていた。1 段ぶん 64 × 260B ≈ 16.6KB になるので、**スタックには
- * 置かず** mem_alloc から取る (常駐シェルのスタックは 40KB で、深さ 8 の
- * 再帰に積むと溢れる)。 */
-struct copy_entry {
-    char name[OS32_MAX_PATH];
-    int  is_dir;   /* 1=ディレクトリ, 0=ファイル */
+/* 1 段の一覧。名前を詰めて並べる: 種類 1 バイト ('d' か 'f') + 名前 + NUL。
+ * 先に大きさを数えて要る分だけ取るので、件数の上限は無い。再帰の段ごとに
+ * 1 つ持つ (スタックには置かない)。 */
+struct copy_list {
+    char *data;     /* NULL の間は数えるだけ */
+    u32 size, used;
 };
 
-/* 収集用バッファ (スタック節約のため static) */
-static struct copy_entry g_copy_entries[MAX_COPY_ENTRIES];
-static int g_copy_count;
-static int g_copy_over;    /* I-4: 上限を超えた (中止する) */
-
-/* sys_ls コールバック: エントリを収集するだけ */
 static void collect_entries_cb(const DirEntry_Ext *entry, void *ctx)
 {
-    int nlen;
-    (void)ctx;
+    struct copy_list *list = ctx;
+    u32 need;
 
     /* . と .. をスキップ */
     if (entry->name[0] == '.' &&
         (entry->name[1] == '\0' || (entry->name[1] == '.' && entry->name[2] == '\0')))
         return;
 
-    if (g_copy_count >= MAX_COPY_ENTRIES) { g_copy_over = 1; return; }
-
-    nlen = strlen(entry->name);
-    if (nlen >= OS32_MAX_PATH - 1) nlen = OS32_MAX_PATH - 1;
-    memcpy(g_copy_entries[g_copy_count].name, entry->name, nlen);
-    g_copy_entries[g_copy_count].name[nlen] = '\0';
-    g_copy_entries[g_copy_count].is_dir = (entry->type == OS32_FILE_TYPE_DIR) ? 1 : 0;
-    g_copy_count++;
+    need = strlen(entry->name) + 2;
+    if (list->data) {
+        if (need > list->size - list->used) return;
+        list->data[list->used] = entry->type == OS32_FILE_TYPE_DIR ? 'd' : 'f';
+        memcpy(list->data + list->used + 1, entry->name, need - 1);
+    }
+    list->used += need;
 }
 
 /* ディレクトリの再帰コピー (collect-then-copy)。
  * 戻り値: 0 = 全部通った / 非 0 = 1 件でも失敗した (票 §2-3「赤字 = 非 0」)。*/
 static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
 {
-    /* 収集表の写し。再帰で g_copy_entries が上書きされるので 1 段ごとに
-     * 自分のぶんを持つ。I-4 で 1 段 16.6KB になったのでヒープから取る。 */
-    struct copy_entry *local_entries;
-    int local_count, i, rc;
+    struct copy_list list = {0};
+    u32 at;
+    int rc;
     int status = 0;
 
     if (depth >= MAX_COPY_DEPTH) {
@@ -392,38 +381,28 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
         return SH_STATUS_ERROR;
     }
 
-    local_entries = (struct copy_entry *)
-        g_api->mem_alloc(sizeof(struct copy_entry) * MAX_COPY_ENTRIES);
-    if (!local_entries) {
-        sh_msg(ATTR_RED, M_CP_MEMORY);
-        return SH_STATUS_ERROR;
+    /* **収集が先、mkdir は後**。列挙の失敗で引き返す経路が mkdir の後ろに
+     * あったので、宛先に**空のディレクトリだけ**が残っていた。 */
+    rc = os32_ls(src, collect_entries_cb, &list);
+    if (rc >= 0) {
+        list.size = list.used;
+        list.used = 0;
+        list.data = g_api->mem_alloc(list.size + 1);
+        if (!list.data) {
+            sh_msg(ATTR_RED, M_CP_MEMORY);
+            return SH_STATUS_ERROR;
+        }
+        rc = os32_ls(src, collect_entries_cb, &list);
     }
-
-    /* **収集が先、mkdir は後**。上限超過や列挙の失敗で引き返す経路が
-     * mkdir の後ろにあったので、宛先に**空のディレクトリだけ**が残っていた。 */
-    g_copy_count = 0;
-    g_copy_over = 0;
-    rc = os32_ls(src, collect_entries_cb, (void *)0);
     if (rc < 0) {
         sh_msg(ATTR_RED, M_CP_READ_DIR,
                        src, fs_strerror(rc));
-        g_api->mem_free(local_entries);
+        if (list.data) g_api->mem_free(list.data);
         return SH_STATUS_ERROR;
     }
     if (exec_cmd_interrupted()) {
-        g_api->mem_free(local_entries);
+        g_api->mem_free(list.data);
         return SH_STATUS_ABORTED;
-    }
-    if (g_copy_over) {
-        sh_msg(ATTR_RED, M_CP_ENTRIES,
-                       src, MAX_COPY_ENTRIES);
-        g_api->mem_free(local_entries);
-        return SH_STATUS_ERROR;
-    }
-
-    local_count = g_copy_count;
-    for (i = 0; i < local_count; i++) {
-        local_entries[i] = g_copy_entries[i];
     }
 
     /* 宛先ディレクトリを作成。**戻り値を見る** — 作れていないのに中へ進むと
@@ -436,28 +415,29 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
     if (rc != 0 && !(rc == OS32_ERR_EXIST && fs_path_kind(dst) == FS_KIND_DIR)) {
         sh_msg(ATTR_RED, M_CP_CREATE_DIR,
                        dst, fs_strerror(rc));
-        g_api->mem_free(local_entries);
+        g_api->mem_free(list.data);
         return SH_STATUS_ERROR;
     }
 
     OS32_Stat64 parent, child;
     int have_dev = g_api->sys_stat64(src, &parent, sizeof(parent)) == 0;
     /* 収集後にコピーを実行 */
-    for (i = 0; i < local_count; i++) {
+    for (at = 0; at < list.used; at += strlen(list.data + at) + 1) {
+        const char *name = list.data + at + 1;
+        int is_dir = list.data[at] == 'd';
         if (exec_cmd_interrupted()) { status = SH_STATUS_ABORTED; break; }
         char src_path[PATH_MAX_LEN];
         char dst_path[PATH_MAX_LEN];
 
         /* I-3: 収まらない綴りは黙って切り詰めず飛ばす (別の宛先を潰さない) */
-        if (fs_join_path(src_path, src, local_entries[i].name) < 0 ||
-            fs_join_path(dst_path, dst, local_entries[i].name) < 0) {
-            sh_msg(ATTR_RED, M_CP_PATH,
-                           local_entries[i].name);
+        if (fs_join_path(src_path, src, name) < 0 ||
+            fs_join_path(dst_path, dst, name) < 0) {
+            sh_msg(ATTR_RED, M_CP_PATH, name);
             status = SH_STATUS_ERROR;
             continue;
         }
 
-        if (local_entries[i].is_dir) {
+        if (is_dir) {
             if ((have_dev && g_api->sys_stat64(src_path, &child, sizeof(child)) == 0)
                     ? child.st_dev != parent.st_dev : *g_api->vfs_devname(src_path)) {
                 sh_msg(ATTR_RED, M_CP_MOUNT, src_path);
@@ -470,7 +450,7 @@ static int do_copy_recursive_impl(const char *src, const char *dst, int depth)
                 status = SH_STATUS_ERROR;
         }
     }
-    g_api->mem_free(local_entries);
+    g_api->mem_free(list.data);
     return status;
 }
 
@@ -521,7 +501,7 @@ static int cmd_cp(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
 
-    /* 階層ごとの一覧表 (約 16 KiB) に常駐シェルのヒープを残す。
+    /* 階層ごとの一覧に常駐シェルのヒープを残す。
      * 取れなければ、ファイルごとの確保が報告する。 */
     if (opt_recursive) (void)ensure_io_buf(IO_BUF_SMALL);
 

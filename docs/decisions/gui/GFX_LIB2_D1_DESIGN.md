@@ -563,7 +563,7 @@ PC-98 の期待（プログラムの出力から作らない値。番号の色�
 
 記録の先。
 
-- 手順 1〜3 の合格は、pc98emu の返事（PASS の行、P・stale の行と画面写真・/api/gdc の対応、leave の後の文字画面）で PM が決め、取り込みのコミット本文か票の状態行に書く。持越しの台帳（docs/tasks/DEFERRED_TESTS.md）の行は 2 つで、手順 1〜3 の NP21/W の走行が GFX2-K1A-GUEST、手順 4 の Ra266 の着地が GFX2-K1A-RA266（NP21/W の成功では閉じない。実機 Ra266 で各点の図柄が表示されれば閉じる。2026-12-10 のユーザー決定、下の「観測手順 4 の実機の採り方」）。
+- 手順 1〜3 の合格は、pc98emu の返事（PASS の行、P・stale の行と画面写真・/api/gdc の対応、leave の後の文字画面）で PM が決め、取り込みのコミット本文か票の状態行に書く。持越しの台帳（docs/tasks/DEFERRED_TESTS.md）の行は 2 つで、手順 1〜3 の NP21/W の走行が GFX2-K1A-GUEST、手順 4 の Ra266 の着地が GFX2-K1A-RA266（どちらも閉鎖済み。NP21/W の成功では閉じない。実機 Ra266 で各点の図柄が表示されれば閉じる。2026-12-10 のユーザー決定、下の「観測手順 4 の実機の採り方」）。
 - GFX2-K1C-P3 の 3 点は K1a-統合の host の fixture（gfx2_pc98_bind・gfx2_draw_abi）の物で、このプログラムの走行を閉じる条件にしない。番号 8 の 0x555555 は、その 1 点目の入力（色の番号も、丸めの掛かる値も）とは別の物で、GFX2-K1C-P3 の照合の代わりにならない。
 - このプログラムで閉じない行。GFX2-K0B-ORIGIN-FOLLOWUP（原点が 0 でない実機の SAD）、GFX2-L0-MODE-STALE（SDK の旧 screen。M2）、SURFACE-BUNDLE-GUEST（v1 の束の lease。専有の間は BUSY なので同じ走行に混ぜない）。
 
@@ -895,5 +895,5 @@ static int read_hold(int argc, char **argv)
 
 ### 後で削る候補（実装済みの試験）
 - sys/hal/gfx/gfx_core.c の capture_parent・restore_parent の、binding を持たない親の枝（確定画素の退避の session_read_scan、旧原点・SAD の復帰）と、その試験（tests/registry.toml の gfx2_session_switch の原点・未確定 2 画素の場合）。M2 の後は親が常に binding を持つ WM で、譲る前に全部確定するので要らなくなる。外すのは M2 の受入の後。
-- docs/tasks/DEFERRED_TESTS.md の GFX2-D12-FIXTURE-MODEL と GFX2-K0B-SCAN-PROVIDER（packed の分）。設計から外した仕組み（alias の期限、候補表、DRAW と確定画素の別々の退避）を名指ししている。2026-12-08 に持越しの行を今の設計に書き換えた（4面の期限と now の期待は K1a では触らず、この候補の段で削る。専有親の R は K1a-統合、packed は K1b）。
+- docs/tasks/DEFERRED_TESTS.md の GFX2-D12-FIXTURE-MODEL と、閉鎖済みの GFX2-K0B-SCAN-PROVIDER（packed の分）。設計から外した仕組み（alias の期限、候補表、DRAW と確定画素の別々の退避）を名指ししている。2026-12-08 に持越しの行を今の設計に書き換えた（4面の期限と now の期待は K1a では触らず、この候補の段で削る。専有親の R は K1a-統合、packed は K1b）。
 - tests/registry.toml の gfx2_planar_reserve・gfx2_planar_landing・gfx2_planar_budget のうち、予約の tx・仮切替・期限の停止再開という順序に固有の期待だけ。旧表示・色・参照（sid の失効、DP/WP、両 bank の画素）の観測は残す。

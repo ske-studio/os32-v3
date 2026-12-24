@@ -4,7 +4,7 @@
 
 受入済み（独立ホストモデル）。レビュー担当: claude5 (claude-opus-5)。
 修正契約と残作業: [REVIEW_T4.md](../gui_v13_reviews/REVIEW_T4.md)。
-親: [PLAN.md](../../tasks/gui/v13/PLAN.md)。T0修正で統合から分離できると判定した部分のみを対象にする。
+親: [PLAN.md](PLAN.md)。T0修正で統合から分離できると判定した部分のみを対象にする。
 この票はgshellからCUIを起動する許可ではない。
 
 ## 1. 目的と境界

@@ -143,7 +143,7 @@ WAB OFF 後の PEGC/9801 回帰も通過。詳しい条件と出力は 受入記
 ### 未確認事項の扱い
 
 当時の未実行を完了扱いにしない。shlib 版不一致拒否は現行 ABI の
-[H-7](../DEFERRED_TESTS.md) の旧 shlib 拒否証拠を参照する (旧 GUI_PROTO_VERSION 手順とは別)。
+[H-7](../../tasks/DEFERRED_TESTS.md) の旧 shlib 拒否証拠を参照する (旧 GUI_PROTO_VERSION 手順とは別)。
 commit 前描画の目視、起動失敗時の巻戻し全経路、Cirrus setup 失敗からの 9801 フォールバック、
 `gui_busy --nokapi` + CTRL+STOP、P2 の syscall/転送量測定は、この票の旧記録だけでは完了を証明できない。
 対象経路は現行コードにもあるため、後続受入との対応確認が済むまで未確認として保持する。

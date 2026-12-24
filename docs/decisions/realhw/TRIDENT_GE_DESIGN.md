@@ -1,6 +1,6 @@
 # Trident TGUI9682 の描画機能 (GE) を機能ごとに段で入れる — 設計 確定稿 (r3)
 
-> 状態: **実装中 (2026-12-22)**
+> 状態: **現行 (2026-12-24)** — 段の状態は票 `docs/tasks/realhw/TASK_TRIDENT_DRIVER.md` が持つ。
 > 出所: ~/os32-tmp/run/tri-ge/DESIGN.final.md (r3、TASK_TRIDENT_DRIVER)。
 > 基点 main bd100813f (2026-12-22)。起草 fable。r2 と採否 (Opus、36 項) を畳んだ 1 枚で、実装者はこれだけで書ける。設計だけ (製品・試験・実機に触っていない、ビルドもしていない)。
 > 略号: T=sys/dev/video/trident、H=sys/hal/gfx/v2、手本 (MIT/X、~/os32-tmp/refs/trident/xf86-video-trident-1.3.8/xf86-video-trident-xf86-video-trident-1.3.8/src) の A=trident_accel.c・D=trident_driver.c・G=trident_dga.c・X=trident.h。[推] は手本と XAA の約束からの推定で、実機で決める所。

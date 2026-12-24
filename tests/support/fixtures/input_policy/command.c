@@ -159,7 +159,8 @@ int run_echo(char *line)
     return !sh_run_builtin(cmd_echo, argc, argv) && echo_size == 3 &&
            echo_out[0] == 'o' && echo_out[1] == 'k' && echo_out[2] == '\n';
 }
-static void *allocate(u32 size) { return size == sizeof(program) ? (void *)&program : buffer; }
+static u32 list_size;
+static void *allocate(u32 size) { list_size = size; return size == sizeof(program) ? (void *)&program : buffer; }
 static void release(void *ptr) {}
 static i32 yield(void) { return 0; }
 static int now(u32 *lo, u32 *hi) { *lo = ++tick; *hi = 0; return 0; }
@@ -245,6 +246,7 @@ static int seek_file(int fd, const OS32_Off64 *off, int whence, OS32_Off64 *out)
     return 0;
 }
 
+static int host_stats, longer_stats;
 static int stat_file(const char *path, OS32_Stat64 *st, u32 size)
 {
     if (ls_phase == 2) request = 1;
@@ -254,7 +256,10 @@ static int stat_file(const char *path, OS32_Stat64 *st, u32 size)
     }
     if (is_dest(path) && dest_byte < 0) return OS32_ERR_NOTFOUND;
     if (phase == CLOSE_OUT && closes == 6) ++verified_after_close;
-    st->st_dev = str_eq(path, "/host") ? 2 : 1;
+    int host = str_eq(path, "/host"), longer = str_eq(path, "/a-longer-name");
+    st->st_dev = host || longer ? 2 : 1;
+    host_stats += host;
+    longer_stats += longer;
     st->st_mode = OS_S_IFREG;
     st->st_nlink = links;
     st->st_ino = !fat;
@@ -278,16 +283,20 @@ int __wrap_fs_path_kind(const char *path)
 
 int __wrap_fs_join_path(char *out, const char *dir, const char *name)
 {
-    if (!str_eq(name, "host")) __builtin_trap();
-    memcpy(out, "/host", 6);
+    if (!str_eq(name, "host") && !str_eq(name, "a-longer-name")) __builtin_trap();
+    out[0] = '/';
+    memcpy(out + 1, name, strlen(name) + 1);
     return 0;
 }
 
+static int root_entries = 1;
 static int root_list(const char *path, void *cb, void *ctx)
 {
     DirEntry_Ext e = { .name = "host", .type = OS32_FILE_TYPE_DIR };
     if (!str_eq(path, "/")) __builtin_trap();
-    ((DirCallback)cb)(&e, ctx);
+    static const DirEntry_Ext longer = { .name = "a-longer-name", .type = OS32_FILE_TYPE_DIR };
+    for (int i = 0; i < root_entries; ++i)
+        ((DirCallback)cb)(i & 1 ? &longer : &e, ctx);
     return 0;
 }
 static int make_copy(const char *path) { return str_eq(path, "/copy") ? 0 : -1; }
@@ -331,6 +340,10 @@ int probe(void)
     used = diagnostic[0] = 0;
     if (do_copy_recursive("/", "/copy") ||
         !str_eq(diagnostic, "cp -r: skipping mount point '/host'\n")) return 49;
+    host_stats = longer_stats = 0;
+    root_entries = 300; /* 件数の上限は無い */
+    if (do_copy_recursive("/", "/copy") || host_stats != 150 || longer_stats != 150 ||
+        list_size != 150 * (sizeof("dhost") + sizeof("da-longer-name")) + 1) FAIL("cp -r entry count");
     printed = 0;
     api.sys_ls = wrap_sys_ls;
     mount_listing();

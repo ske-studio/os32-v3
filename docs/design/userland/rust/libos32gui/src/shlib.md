@@ -2,7 +2,7 @@
 > 状態: **現行 (2026-10-31)** — 出所: API_CONTRACTS (D1 で移した)
 ソース: `userland/rust/libos32gui/src/shlib.rs`
 
-shlib protocol は2、SHM の `GUI_PROTO_VERSION` は2。ジャンプ表は124本。
+shlib protocol は2、SHM の `GUI_PROTO_VERSION` は3。ジャンプ表は125本。
 既存の0..=121の順序・意味を保ち、末尾122に `os32gui_scroll`、123に
 `os32gui_w_textarea_scroll` を追加した。旧 protocol 1 は両方向で拒否する。
 末尾追記なので版は据え置き、新しいアプリは `nfunc` の照合で古い表を拒否する。

@@ -96,7 +96,7 @@
 | `char/serial_plan.c` | シリアルの整数分周の計画 (115200 まで、クロック判定つき) — v2.1 | archive/realhw_v21/TASK_SERIAL_VFAST (アーカイブ: `docs/archive/realhw_v21/TASK_SERIAL_VFAST.md`)、[POLICY_DEBUG §4-49](POLICY_DEBUG.md#4-49-シリアルの実効速度) |
 | `char/np2sysp.c` | NP21/W ハイパーコール | [05 §5-10](05_drivers.md) |
 | `net/e82557/e82557_module.c` `e82557_body.c` `e82557.c` | Intel 82557 (PCI の LAN)。常駐の受け口 / 部品 `/boot/e82557.mod` の体 / 本体。PCI で見つかった時だけ読む | [設計](design/drivers/net/e82557/README.md) |
-| `net/ne2000/lgy98_module.c` `lgy98_body.c` `lgy98.c` `ne2000.c` `ne2000_ring.c` `ne2000_io.asm` `ne2000_regs.h` | LGY-98 (NE2000 互換 C バス LAN)。常駐の受け口 / 部品 `/boot/lgy98.mod` の体 / カード固有 / 8390 本体 / リング計算 (ホスト試験可) / 16bit PIO / レジスタ定数の正典。既定は有効で、82557 が動いていない時だけ読む (カード未装着時は起動継続)。無効化は `make kernel-nolgy98` (`build/config.mk`) | 票 `tasks/network/PLAN.md` |
+| `net/ne2000/lgy98_module.c` `lgy98_body.c` `lgy98.c` `ne2000.c` `ne2000_ring.c` `ne2000_io.asm` `ne2000_regs.h` | LGY-98 (NE2000 互換 C バス LAN)。常駐の受け口 / 部品 `/boot/lgy98.mod` の体 / カード固有 / 8390 本体 / リング計算 (ホスト試験可) / 16bit PIO / レジスタ定数の正典。既定は有効で、82557 が動いていない時だけ読む (カード未装着時は起動継続)。無効化は `make kernel-nolgy98` (`build/config.mk`) | 票 `design/drivers/net/ne2000/README.md` |
 | `sound/fm/fm.c` | OPN/OPM | [05 §5-3](05_drivers.md) |
 | `sound/fm/opn_chip.c` | FM/SSG の OPN チップへのアクセス | [05 §5-3](05_drivers.md) |
 | `sound/cs4231/pcm_cs4231.c` `pcm_cs4231_math.c` | CS4231 (MATE-X PCM) の PCM 再生 (リングは DMA プール、IRQ は動的登録) — v2.1 | [設計書](design/drivers/sound/cs4231/pcm_cs4231.md) |

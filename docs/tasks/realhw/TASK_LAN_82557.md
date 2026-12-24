@@ -11,7 +11,7 @@
 > 実機の事実: Ra266 の 82557 は `0:11.0`、IRQ 3 / PIN A、I/O 0x6000。PHY は DP83840A で PCR 0x17 を `old | 0x0562` に初期化する。この票は外部装置の実装のモデルの前例 ([ROADMAP](../../ROADMAP.md) の長期テーマ)。
 
 正典: [`RA266.md`](../../decisions/realhw/RA266.md) §5 (82557 を狙う理由)・§6 (PCI の土台)、`docs/archive/v3/PLAN.md` §1 (順序) ・§3 (ドライバの動的読み込み)、
-リンク層と Host Services は `LINK_PLAN` / `HOST_SERVICES_PLAN`。
+リンク層と Host Services は `docs/design/net/link_wire.md` / `docs/design/net/README.md`。
 資料: `docs/hw/undocumented/io_pci.md` (PC-98 の PCI)、**`docs/hw/intel/8255x_open_source_sdm.pdf`** (Intel 8255x Open Source Software Developer Manual、
 341 ページ、2026-09-22 に Intel の公開 URL から取得。`docs/hw/` は著作権物のミラーで gitignore)。テキスト版 `8255x_open_source_sdm.txt` (9,133 行、`pdftotext -layout`) も同じ場所 — grep で引く。要点の所在: SCB = §6.3.2 (34 ページ)、EEPROM = §5/§6.3.4、Configure = 62 ページ、RFD = 100 ページ、PCI Interrupt Line = §4.1.15。
 
@@ -127,7 +127,7 @@ AF_PACKET の bind と `sendto` は実機の回で確かめる (§5-2)。
 | L-B 82557 | SCB コマンド語・CB/RFD の直列化 (LE、C 構造体の padding に依存しない)、EEPROM の読み出しビット列 (opcode 6、アドレス幅の自動判定)、RFD リングの前後処理 (EL/S ビット、RU の再開判定)、Configure の 22 バイト | 純粋関数 + ホスト試験。**動作はエミュレータで一切見られない** |
 | L-C NIC 境界 | `sys/net/nic.h` の関数表に LGY-98 を載せ替えて **L0〜L3 の回帰が NP21/W で通る**こと | NP21/W |
 | L-D 橋 | AF_PACKET ↔ FrameStream の中継 (フレームの往復、EtherType のフィルタ、MAC の照合)、FrameStream の枠付け | **済 (2026-09-22)**: `make check-lan-bridge-host`。橋の `--fake-nic` (NIC の差し替え口) に贋 OS32 を繋ぎ、対向は **実物の `host_agent.py`** を `--unix` で子プロセス起動。root も `veth` も要らない。記録 `lan_bridge_tdd.md` (旧版の Git blob `fe1d7287820c`) |
-| L-E Host Services | プロトコルそのもの | 既に NP21/W で受入済み (LINK_PLAN §5-1)。実機では **経路が変わるだけ** |
+| L-E Host Services | プロトコルそのもの | 既に NP21/W で受入済み。実機では **経路が変わるだけ** |
 
 ### 5-2. 実機でしか分からないこと — 最初の 1 回で全部まとめて取る
 

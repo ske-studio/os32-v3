@@ -3,7 +3,7 @@
 > 発行: PM (2026-09-09) / 状態: **完了記録 (2026-09-10)**
 
 限定リンク検査成功・ゲスト実行なし。
-親: [PLAN.md](../../tasks/gui/v13/PLAN.md)、[REVIEW_T4.md](REVIEW_T4.md)。
+親: [PLAN.md](../gui_v13/PLAN.md)、[REVIEW_T4.md](REVIEW_T4.md)。
 
 ## 対象と結果
 

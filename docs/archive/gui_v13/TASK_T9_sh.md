@@ -3,7 +3,7 @@
 > 発行: PM (2026-09-12) / 状態: **受入完了 (2026-09-13)**
 
 独立レビュー通過 (第 6 版、Codex 3 往復目で Approve、2026-09-12、§10)。non-blocker 4 件は実装要件に取り込み済み。K / ビルド系 → S / W / A の順で発注。
-親: [PLAN.md](../../tasks/gui/v13/PLAN.md) §1 (決裁 B: … → T7 → T8 → **shell script** → 設定 S0〜)。
+親: [PLAN.md](PLAN.md) §1 (決裁 B: … → T7 → T8 → **shell script** → 設定 S0〜)。
 前提: K6C / K7 / T7 / T8 (端末、con_sink、kbd 待ちと poll の park、全画面)。すべて main `a9aa0e4`。
 
 ## 0. いま起きること (確認済み)

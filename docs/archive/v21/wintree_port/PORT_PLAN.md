@@ -262,7 +262,7 @@ board_test は `/db/board_test.db` を読むよう1行変更。
 - `docs/tasks/fep/` 8本 (00_INDEX / 01_UI_CANDIDATE / 02_SCROLL_GUARD / 03_DICT_COMMAND /
   04_DICT_QUALITY / 05_GFX_MODE / 06_MISC / 07_BUNSETSU) を取り込み。
   フェーズ6 の設計書にあたる。実装済み (P1/P2/P3) と未実装 (P4/P5/P6/P7) を明示
-- `docs/tasks/fep/FEP_FUTURE.md` の更新差分を適用
+- `docs/archive/fep/FEP_FUTURE.md` の更新差分を適用
 - **`docs/*.md` 本体6本 (06_filesystem / 08_build / BOOT_ARCHITECTURE / DEVELOPMENT /
   INDEX / POLICY_DEV) の移植元差分は取らない** — main 側が Phase A/G/H で先行して
   更新済みのため。代わりに **既存タスク #9 (ドキュメント同期)** の中で

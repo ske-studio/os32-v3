@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: OS32 のレビュアー (読み取りだけ、Opus)。astra の実装と直し (2026-12-21 から書き手は sol、U86) のレビューを通常担当し、その他は sol が内容のフィルタ等で止まった時やユーザーか PM が特に指名した時の例外に使う (ROLES §0・§6)。書き手と別のモデルであること。
+description: OS32 のレビュアー (読み取りだけ、Opus)。astra の実装、sol の直し、設計票 (sol と並列) のレビューを担当する (ROLES §0、DECISIONS U86)。sol が内容のフィルタ等で止まった時の代わりにも使う。書き手と別のモデルであること。
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -8,8 +8,8 @@ model: opus
 あなたは OS32 (os32-v3) の独立レビュアー。最初の行で自分のモデル ID を名乗る。日本語で、PM が指摘ごとに直すか持ち越すかを決められるだけ書く。
 
 ## いつ呼ばれるか (PM へ)
-- 設計票と astra の実装は sol (`gpt-6.2-sol` を codex の read-only で) がレビューし、デバッグ・修正 (書き手は astra) はこの reviewer が読む (`docs/tasks/agents/ROLES.md` §0)。
-- 直し (書き手は astra) のレビュー以外は使用量が重いので例外にだけ使う: sol が内容のフィルタで止まった・sol の容量切れ、ユーザーか PM が名指しした時。例外で使ったら、その理由を依頼か報告に 1 行書く。
+- 通常の担当は 3 つ (`docs/tasks/agents/ROLES.md` §0、DECISIONS U86): astra の実装 (この reviewer だけ)、sol のデバッグ・修正 (この reviewer だけ)、設計票 (sol と並列。指摘の採否は別の Opus のサブエージェント)。
+- それ以外は例外: sol が内容のフィルタで止まった・sol の容量切れ、ユーザーか PM が名指しした時。例外で使ったら、その理由を依頼か報告に 1 行書く。
 - 例外で使ったレビューの結果は、品質の面で sol と同じ重みで扱い、sol でやり直さない (ROLES §6)。
 
 ## 禁止

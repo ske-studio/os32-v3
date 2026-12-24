@@ -119,12 +119,26 @@ A:> man grep          # grepのマニュアルを表示
 ※ FDDイメージは容量制約 (1,232KB) のため、
 NHDに比べて搭載できるプログラムが限られます。
 
+### 起動区画とデータ区画に分けて入れる (PC-98)
+
+起動区画は `/`、後ろの OS32 区画は `/usr`・`/db`・`/home`・`/data`・`/test` になる
+([設計](docs/decisions/fs/ROOT_SPLIT_DESIGN.md))。PowerMac は `cdinst -u` が入るまで後ろの区画を使わない。
+
+1. 起動 FD から起動し、`umount /hd0`。
+2. `fdisk` で起動用 (os32、64 MiB)、fat、後ろの os32 の順に 3 つ作り、`w` で書く。
+3. `install`。区画は残る (`ERASE` を求められたら中止して表を確かめる)。
+4. HDD から起動し、`format hd0p3`、`mount --usr hd0p3`、`sfs lan on`。再起動する。
+5. `hsync boot` → 再起動 → `hsync` → `hsync sys` → 再起動。
+
+- `umount /hd0` を忘れると、`fdisk` の `w` が使用中として断る。
+- 起動用の大きさは必ず打つ。Enter だけだと空き全部を使う。
+- FAT の区画の初期化は未対応。ほかの OS で行う。
+- `hsync` は `/sys` を替えない。シェルと共有ライブラリには `hsync sys` が要る。
+
 ### 分割した HDD の起動区画を入れ直した後
 
 後ろの ext2 区画が残っていれば、HDD 起動後に `mount --usr DEV`（DEV は残した装置名）で再登録する。
-後ろをフォーマットしない。新規の分割導入は fdisk の段 4・5 が揃うまで待つ。
-PowerMac では R2 の cdinst -u が入るまで、後ろの区画は使わない。
-[分割設計の受入手順](docs/decisions/fs/ROOT_SPLIT_DESIGN.md)を参照。
+後ろをフォーマットしない。
 
 ## 6. トラブルシューティング
 

@@ -633,7 +633,7 @@ GAPS の外で、照合の途中に見つけて直した物。
 ユーザーへの問い: 0 件。
 
 PM へ送る物。
-- docs/tasks/DEFERRED_TESTS.md の GFX2-D4-PROXY-TO-PRODUCT: 4b-1・4b-2・4c-1 の載せ替えで閉じる。代理が持っていた層の走査（S-O-1）と SET・OFF の返却の観測は 5c の fixture へ送ったので、台帳の行を 5c の側に分けるかは PM が決める。
+- GFX2-D4-PROXY-TO-PRODUCT（閉鎖済み）: 4b-1・4b-2・4c-1 の載せ替えで閉じる。代理が持っていた層の走査（S-O-1）と SET・OFF の返却の観測は 5c の fixture へ送ったので、台帳の行を 5c の側に分けるかは PM が決める。
 - 通常 S の寸法の上限は提供者の caps の値のまま（shim の提供者は今の mode の幅と高さ、GeForce は 4096）。画面より大きいフレームは、shim の提供者では gfx2_video_create が INVAL を返す。詳細6（MPEG-2）の再開の時に、要る大きさと合わせて見直す。
 - 実機 Ra266 の GeForce 6200 での gfxdiag video（caps の行が hw=9）は受入に入れていない。回すなら個別承認。
 

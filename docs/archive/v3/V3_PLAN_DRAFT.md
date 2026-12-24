@@ -38,11 +38,11 @@
 
 | 文書 | 状態 | 要旨 | 提案 |
 |---|---|---|---|
-| [DESIGN.md](../../tasks/settings/DESIGN.md) | 受入完了 (2026-09-14) | 設定レジストリ (`system.cfg` + `settings.db`) の置き場の正典。§7 対象外 (アクセス制御・通知) | **記録** (現行仕様)。v3 で触るなら §7 の対象外だけ |
+| [DESIGN.md](../settings/DESIGN.md) | 受入完了 (2026-09-14) | 設定レジストリ (`system.cfg` + `settings.db`) の置き場の正典。§7 対象外 (アクセス制御・通知) | **記録** (現行仕様)。v3 で触るなら §7 の対象外だけ |
 | [DEVICE_RESERVATION.md](../../tasks/settings/DEVICE_RESERVATION.md) | 計画 (2026-09-30、U6 決定を注記) | 任意デバイス窓の予約 broker: PFN 半開区間の一括 transaction、owner 台帳、GUI 境界 (master CR3・live AS=0・exec 不在) での初回予約、exec arena 全域を将来用途として禁止、mapping と公開順 T1〜T5 | **v3 P4 — 改訂して拾う (U6 決定 2026-09-30、TASK_MEMMAP_V3 D33)**: 核と owner 台帳は P1 T1 の台帳の MMIO 登録へ、時期は識別 + 予約 = 起動時 / probe + enable = GUI 境界、許可範囲を検証済みの実測 BAR へ (X4 を Codex へ)。§5 と exec arena の禁止は削除。改訂本文は P4 着手時 |
 | [MEMORY_RAM_INTEGRATION.md](../settings/MEMORY_RAM_INTEGRATION.md) | **撤回 (2026-09-30)、archive へ** | RAM 統合 Phase 2: physmem → 起動時配置 → pgalloc → RAM mapping → sys/exec → activation を一緒に接続する | **撤回 (U6 決定 2026-09-30、TASK_MEMMAP_V3 D32)**: A / B の大半は K6 で着地済み、残り (A3 / C / D) は D3 で撤去と決めた機構の完成形。残る 2 点 (8MB もモデル経路 = legacy fallback 撤去、0594h の機種照合 U24) は P1 T1 の受入へ |
-| [FEP_BOUNDARY.md](../../tasks/settings/FEP_BOUNDARY.md) | 設計中 (2026-09-30、U6 決定を注記) | FEP の KAPI 境界で未検証ポインタを SQLite に渡さない (bounded kernel copy、checked copyout)。上限表 §3 | **v3 P10 — 独立票にせず P1 の T2 / T4 / T5a の要件として (U6 決定 2026-09-30、TASK_MEMMAP_V3 D31)**: B1 → T2、B3 / B4 → T4、B2 → T5a。旧 `db_exec` / `db_prepare` の 1024B 超は失敗に |
-| [F2_OWNERSHIP.md](../../tasks/settings/F2_OWNERSHIP.md) | 設計中 (2026-09-30、U6 決定を注記。F2b の内部基盤だけ着地、呼び出し側は未接続) | SQLite 接続単位の VFS FD 所有・失敗隔離・exec 終了統合。接続専用 VFS instance + FD lease | **v3 P10 — 残り全部 (F2b 呼び出し側・F2c・F2d 隔離・R0 / R1) を P1 の T4 + T5a の受入に畳む (U6 決定 2026-09-30、TASK_MEMMAP_V3 D30)**。RESIDENT group は 2 本 |
+| [FEP_BOUNDARY.md](../settings/FEP_BOUNDARY.md) | 設計中 (2026-09-30、U6 決定を注記) | FEP の KAPI 境界で未検証ポインタを SQLite に渡さない (bounded kernel copy、checked copyout)。上限表 §3 | **v3 P10 — 独立票にせず P1 の T2 / T4 / T5a の要件として (U6 決定 2026-09-30、TASK_MEMMAP_V3 D31)**: B1 → T2、B3 / B4 → T4、B2 → T5a。旧 `db_exec` / `db_prepare` の 1024B 超は失敗に |
+| [F2_OWNERSHIP.md](../settings/F2_OWNERSHIP.md) | 設計中 (2026-09-30、U6 決定を注記。F2b の内部基盤だけ着地、呼び出し側は未接続) | SQLite 接続単位の VFS FD 所有・失敗隔離・exec 終了統合。接続専用 VFS instance + FD lease | **v3 P10 — 残り全部 (F2b 呼び出し側・F2c・F2d 隔離・R0 / R1) を P1 の T4 + T5a の受入に畳む (U6 決定 2026-09-30、TASK_MEMMAP_V3 D30)**。RESIDENT group は 2 本 |
 
 ### 1-4. 実機 (`docs/tasks/realhw/`) と GUI・メモリの残件
 
@@ -87,7 +87,7 @@
 | [KAPI_SPEC.md](../../KAPI_SPEC.md) | v68、関数表の容量 R = 300 (実装 240 = スロット 0〜239。v63 で予約した 230〜299 のうち 230〜239 は v64〜v68 で使用済み、残り 60)、データ欄 0x4B8 固定、OS32X ヘッダ v3。規則: **残りが 16 本を切ったら次の R を決める票** (ROADMAP §0) |
 | [tasks/gui/DESIGN.md §6](../../decisions/gui/DESIGN.md) | HAL の下の 2 層 (チップドライバ + ボードグルー)。Trident はこの形に載る |
 | [archive/agents/HANDOVER_v14.md §3](../agents/HANDOVER_v14.md) | 保留 5 件 (F3a〜c / F2c / FEP_BOUNDARY / MEMORY_RAM_INTEGRATION / DEVICE_RESERVATION) — 「v3 本案の段で拾うかを決める」(ROADMAP §1 v1.3)。**2026-09-30 に U6 で決定「一部」** ([U6_PENDING_REVIEW](U6_PENDING_REVIEW.md)、TASK_MEMMAP_V3 D29〜D34) |
-| [tasks/network/PLAN.md](../../tasks/network/PLAN.md) / [LINK_PLAN.md](../../tasks/network/LINK_PLAN.md) / [HOST_SERVICES_PLAN.md](../../tasks/network/HOST_SERVICES_PLAN.md) | リンク層と Host Services は NIC の上に載る (LGY-98 は回帰用に残す)。N5 は 82557 L-B に吸収 |
+| [tasks/network/PLAN.md](../network/PLAN.md) / [LINK_PLAN.md](../network/LINK_PLAN.md) / [HOST_SERVICES_PLAN.md](../network/HOST_SERVICES_PLAN.md) | リンク層と Host Services は NIC の上に載る (LGY-98 は回帰用に残す)。N5 は 82557 L-B に吸収 |
 | [tasks/hotdeploy/DESIGN.md](../hotdeploy/DESIGN.md) / [boot_reform](../v21/boot_reform/00_OVERVIEW.md) / [v86v2](../v21/v86v2/README.md) | 完了済みの領域。hotdeploy 窓は 2026-09-09 に撤去 (文書は archive 候補、HANDOVER の「文書の整理の第 2 陣」) |
 
 ---
