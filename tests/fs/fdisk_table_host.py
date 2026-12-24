@@ -83,6 +83,9 @@ def verify(config):
         fat = run(base, "n\nfat\n\n64\nw\nyes\n", 0)
         if fat[544:546] != b"\xa1\xa1":
             raise Failure("FAT16")
+        # Other systems only see what the BIOS shows, so a FAT partition must end inside it.
+        if run(base, "n\nfat\n516097\n64\nw\nyes\n", 0) != base:
+            raise Failure("FAT beyond BIOS")
         beyond = run(fat, "n\n\n516097\n\nw\nyes\n", 0)
         if beyond[:576] != fat[:576] or pc98pt.entry_range(beyond[576:608], 16, 63) != (516096, 516096):
             raise Failure("BIOS split or DOS preservation")
