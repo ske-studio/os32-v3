@@ -204,6 +204,8 @@ FIXED_MUTATIONS = {
     ("input_exec_boundary", "link-sh"): (
         "ppc_ignore_child"
     ).split(),
+    ("vfs_large_fd", "pc98"): ["late_size_guard"],
+    ("vfs_large_fd", "powermac"): ["seek_low_word"],
     ("vfs_mount_route", "pc98"): (
         "route_slash_pc98 mount_hd00_prefix mount_duplicate mount_next_same_name"
     ).split(),
@@ -301,6 +303,7 @@ def verify_fixed_plans(rows, inventory):
         (gdt + " " + iso, M | I | L | C | K, H, [], False, False),
         ("tools/ci/image/Dockerfile", G, H, P, True, True),
         ("docs/INDEX.md tools/ci/land_gate.py", D | G | trial, "fd", ["core"], False, False),
+        ("tests/fs/vfs_large_fd.py", {("vfs_large_fd", c) for c in ("pc98", "powermac")}, "none", [], False, False),
         ("tests/fs/vfs_mount_route.py", {("vfs_mount_route", c) for c in ("pc98", "powermac")}, "none", [], False, False),
         ("tests/support/fixtures/ext2_free_run/part.c", {("part_name_host", "pc98")} | retired, H, P, True, True),
         ("tests/fs/fsck_ext2_host.py", {("fsck_ext2_host", c) for c in ("pc98", "powermac")}, "none", [], False, False),

@@ -31,7 +31,7 @@ int ext2_read_stream(Ext2Ctx *ctx, u32 ino, void *buf, u32 size, u32 offset)
      * ディレクトリのブロックをファイルの中身として返さない。 */
     if ((inode.mode & EXT2_S_IFMT) != EXT2_S_IFREG) return EXT2_ERR_ISDIR;
 
-    if (offset >= inode.size) return 0;
+    if (offset >= ext2_isize(&inode)) return 0;
     return ext2_read_inode_range(ctx, &inode, buf, size, offset);
 }
 
@@ -171,7 +171,7 @@ int ext2_write_stream(Ext2Ctx *ctx, u32 ino, const void *buf, u32 size, u32 offs
  * size はあるので、以前はここが成功し、open の受け手がそれを「通常ファイル」
  * の根拠にできてしまった (`cat /etc` がディレクトリの生データを吐く)。
  * サイズ取得は「ファイルであること」も含めて答える。 */
-int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u32 *size)
+int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u64 *size)
 {
     Ext2Inode inode;
     int ret;
@@ -179,7 +179,7 @@ int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u32 *size)
     ret = ext2_read_inode(ctx, ino, &inode);
     if (ret != 0) return ret;
     if ((inode.mode & EXT2_S_IFMT) == EXT2_S_IFDIR) return EXT2_ERR_ISDIR;
-    if (size) *size = inode.size;
+    if (size) *size = ext2_isize(&inode);
     return EXT2_OK;
 }
 

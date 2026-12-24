@@ -437,6 +437,10 @@ msgid "fs_hostdown"
 msgstr "Host is down"
 
 msgctxt "app:sh"
+msgid "fs_overflow"
+msgstr "file too large"
+
+msgctxt "app:sh"
 msgid "fs_timeout"
 msgstr "Operation timed out"
 
@@ -2037,6 +2041,10 @@ msgid "no_mount"
 msgstr "no mount"
 
 #. max-cols: 64
+msgctxt "app:filer"
+msgid "fs_overflow"
+msgstr "file too large"
+
 msgctxt "app:filer"
 msgid "no_space"
 msgstr "no space"

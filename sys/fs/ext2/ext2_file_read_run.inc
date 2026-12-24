@@ -7,8 +7,8 @@ static int ext2_read_inode_range(Ext2Ctx *ctx, const Ext2Inode *inode,
     u32 byte_in_blk, blocks;
     u8 *dst;
 
-    remaining = inode->size - offset;
-    if (remaining > size) remaining = size;
+    u64 available = ext2_isize(inode) - offset;
+    remaining = available > size ? size : (u32)available;
 
     total_read = 0;
     dst = (u8 *)buf;

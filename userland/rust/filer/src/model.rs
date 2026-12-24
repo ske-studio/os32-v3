@@ -60,6 +60,7 @@ pub fn err_name(code: i32) -> &'static [u8] {
     use crate::msg::{m, tr};
     match code {
         0 => tr(m::OK),
+        -20 => tr(m::FS_OVERFLOW),
         -1 => tr(m::IO),
         OS32_ERR_NOTFOUND => tr(m::NOT_FOUND),
         -3 => tr(m::NO_MOUNT),
@@ -101,10 +102,11 @@ const S_IFDIR: u16 = 0x4000;
 
 type DirEntryExt = os32api::ls::LsEntry;
 
-/// `sys_stat` が書く `OS32_Stat` (32B)。
+/// `sys_stat64` が書く `OS32_Stat64` (44B)。
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Stat {
+    pub size: u32,
     pub st_dev: u32,
     pub st_ino: u32,
     pub st_mode: u16,
@@ -112,6 +114,8 @@ pub struct Stat {
     pub st_uid: u16,
     pub st_gid: u16,
     pub st_size: u32,
+    pub st_size_hi: u32,
+    pub st_blocks: u32,
     pub st_atime: u32,
     pub st_mtime: u32,
     pub st_ctime: u32,
@@ -119,6 +123,7 @@ pub struct Stat {
 
 impl Stat {
     pub const ZERO: Stat = Stat {
+        size: 0,
         st_dev: 0,
         st_ino: 0,
         st_mode: 0,
@@ -126,6 +131,8 @@ impl Stat {
         st_uid: 0,
         st_gid: 0,
         st_size: 0,
+        st_size_hi: 0,
+        st_blocks: 0,
         st_atime: 0,
         st_mtime: 0,
         st_ctime: 0,
@@ -389,7 +396,8 @@ pub fn is_bin(name: &[u8]) -> bool {
 /// `path` (NUL 終端) を stat する。0 で成功。
 pub fn stat(path: &[u8], out: &mut Stat) -> i32 {
     unsafe {
-        (os32api::api().sys_stat)(path.as_ptr(), out as *mut Stat as *mut u8)
+        (os32api::api().sys_stat64)(path.as_ptr(), out as *mut Stat as *mut u8,
+                                    core::mem::size_of::<Stat>() as u32)
     }
 }
 
@@ -785,10 +793,10 @@ fn replace_open(path: &[u8], dst: &Stat, size: u32, info: &FsInfo, tmp: &mut [u8
     let api = unsafe { os32api::api() };
     if info.total_blocks != 0 {
         let need = size.div_ceil(info.block_size);
-        let old = dst.st_size.div_ceil(info.block_size);
+        let old = dst.st_blocks / (info.block_size / 512);
         let cost = need + need / 256 + 2;
         if cost > info.free_blocks {
-            if need <= old || cost - info.free_blocks <= old {
+            if cost - info.free_blocks <= old {
                 return Ok(None);
             }
             return Err(OS32_ERR_NOSPC);
@@ -813,7 +821,11 @@ fn replace_open(path: &[u8], dst: &Stat, size: u32, info: &FsInfo, tmp: &mut [u8
             *digit = b"0123456789ABCDEF"[(number & 15) as usize];
             number >>= 4;
         }
-        if stat(tmp, &mut probe) == OS32_ERR_NOTFOUND {
+        let rc = stat(tmp, &mut probe);
+        if rc < 0 && rc != OS32_ERR_NOTFOUND {
+            return Err(rc);
+        }
+        if rc == OS32_ERR_NOTFOUND {
             let fd = unsafe { (api.sys_open)(tmp.as_ptr(), O_WRONLY | O_CREAT) };
             return Ok((fd >= 0).then_some(fd));
         }
@@ -967,7 +979,7 @@ impl CopyJob {
             return 0;
         }
         let mut st = Stat::ZERO;
-        let rc = if stat(&self.tmp, &mut st) < 0 || st.st_size != self.copied || self.copied != self.expected {
+        let rc = if stat(&self.tmp, &mut st) < 0 || st.st_size_hi != 0 || st.st_size != self.copied || self.copied != self.expected {
             -1
         } else {
             rename(&self.tmp, &self.dst)

@@ -7,8 +7,10 @@ typedef struct {
     char name[OS32_LS_NAME_SIZE];
     unsigned long size;
     unsigned char type;
-    unsigned char reserved[3];
+    unsigned char size_hi[3];
 } OS32_LsEntry;
+#define OS32_LS_SIZE_HI(e) ((unsigned long)(e).size_hi[0] | \
+    ((unsigned long)(e).size_hi[1] << 8) | ((unsigned long)(e).size_hi[2] << 16))
 typedef struct {
     unsigned long count;
     int result;

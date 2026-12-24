@@ -25,6 +25,7 @@ void __attribute__((weak)) _init(void) {}
 static int os32_errno(int rc)
 {
     switch (rc) {
+    case OS32_ERR_OVERFLOW: return EOVERFLOW;
     case OS32_ERR_NOTFOUND:    return ENOENT;
     case OS32_ERR_EXIST:       return EEXIST;
     case OS32_ERR_NOSPC:       return ENOSPC;
@@ -58,8 +59,10 @@ int _write(int fd, char *ptr, int len) {
 }
 int write(int fd, char *ptr, int len) ALIAS(_write);
 
+int os32_crt_open_flags __attribute__((weak)) = 0;
+
 int _open(const char *name, int flags, ...) {
-    int os32_flags = 0;
+    int os32_flags = os32_crt_open_flags;
     if (flags & O_WRONLY) os32_flags |= KAPI_O_WRONLY;
     else if (flags & O_RDWR) os32_flags |= KAPI_O_RDWR;
     else os32_flags |= KAPI_O_RDONLY;
@@ -86,6 +89,7 @@ int _fstat(int fd, struct stat *st) {
     OS32_Stat os_st;
     int rc = kapi->sys_fstat(fd, &os_st);
     if (rc < 0) return os32_ret(rc);
+    if (os_st.st_size > 0x7fffffffUL) return os32_ret(OS32_ERR_OVERFLOW);
     st->st_mode = os_st.st_mode;
     st->st_size = os_st.st_size;
     return 0;
@@ -96,6 +100,7 @@ int _stat(const char *name, struct stat *st) {
     OS32_Stat os_st;
     int rc = kapi->sys_stat(name, &os_st);
     if (rc < 0) return os32_ret(rc);
+    if (os_st.st_size > 0x7fffffffUL) return os32_ret(OS32_ERR_OVERFLOW);
     st->st_mode = os_st.st_mode;
     st->st_size = os_st.st_size;
     return 0;

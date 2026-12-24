@@ -1,8 +1,8 @@
 //! filer — GUI シェル v1.2 のファイルマネージャ (票 C5、契約 V12-F)
 //!
 //! gshell (WM) の下で動く**普通のアプリ**。Win3.1 風の 2 ペインで、GUI だけで
-//! 基本ファイル操作とアプリ起動を完結させる。KAPI は v42 のまま
-//! (`sys_ls/stat/mkdir/rename/unlink/rmdir/open/read/write/close` だけ)。
+//! 基本ファイル操作とアプリ起動を完結させる。KAPI v112
+//! (`sys_ls/stat64/mkdir/rename/unlink/rmdir/open/read/write/close` だけ)。
 //!
 //! ```text
 //! ┌ File Manager ───────────────────────────────────────┐
@@ -1019,7 +1019,12 @@ impl Filer {
     /// 宛先が在る通常ファイルなら、コピーと同じ上書き確認を通す。
     fn rename_to(&mut self, dst: [u8; PATH_CAP], len: usize, pend: u8) {
         let mut st = Stat::ZERO;
-        let ask = !self.target_dir && stat(&dst, &mut st) == 0 && !st.is_dir()
+        let rc = stat(&dst, &mut st);
+        if rc < 0 && rc != OS32_ERR_NOTFOUND {
+            self.error(if pend == PEND_MOVE_OVERWRITE { tr(m::MOVE) } else { tr(m::RENAME) }, rc);
+            return;
+        }
+        let ask = !self.target_dir && rc == 0 && !st.is_dir()
             && self.same_file(&dst) != 1;
         self.dst = dst;
         self.dst_len = len;
@@ -1078,7 +1083,12 @@ impl Filer {
         let mut dl = copy_path(&mut d, dstpath);
 
         let mut stbuf = Stat::ZERO;
-        let mut exists = stat(&d, &mut stbuf) == 0;
+        let rc = stat(&d, &mut stbuf);
+        if rc < 0 && rc != OS32_ERR_NOTFOUND {
+            self.error(tr(m::COPY), rc);
+            return;
+        }
+        let mut exists = rc == 0;
         if exists && stbuf.is_dir() {
             /* ディレクトリを指されたら元の名前で中へ入れる。 */
             let src = self.target_copy();
@@ -1095,7 +1105,12 @@ impl Filer {
                 }
             }
             stbuf = Stat::ZERO;
-            exists = stat(&d, &mut stbuf) == 0;
+            let rc = stat(&d, &mut stbuf);
+            if rc < 0 && rc != OS32_ERR_NOTFOUND {
+                self.error(tr(m::COPY), rc);
+                return;
+            }
+            exists = rc == 0;
             if exists && stbuf.is_dir() {
                 self.error(tr(m::COPY), OS32_ERR_ISDIR);
                 return;

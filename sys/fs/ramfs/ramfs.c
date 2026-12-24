@@ -99,7 +99,7 @@ static int ramfs_write(void *ctx, const char *path, const void *buf, u32 size)
     return (int)size;
 }
 
-static int ramfs_size(void *ctx, const char *path, u32 *size)
+static int ramfs_size(void *ctx, const char *path, u64 *size)
 {
     RamFile *file = at_path(ctx, path);
     if (!file) return VFS_ERR_NOTFOUND;
@@ -149,16 +149,13 @@ static int ramfs_list(void *ctx, const char *path, vfs_dir_cb cb, void *user, in
     for (i = 0; i < fs->count; i++) {
         if (stop && stop()) return VFS_ERR_IO;
         VfsDirEntry entry;
-        kmemset(&entry, 0, sizeof(entry));
-        kstrncpy(entry.name, fs->files[i].name, sizeof(entry.name));
-        entry.size = fs->files[i].size;
-        entry.type = VFS_TYPE_FILE;
+        vfs_dirent_set(&entry, fs->files[i].name, fs->files[i].size, VFS_TYPE_FILE);
         cb(&entry, user);
     }
     return VFS_OK;
 }
 
-static int file_stat(RamFile *file, OS32_Stat *out)
+static int file_stat(RamFile *file, VfsStat *out)
 {
     kmemset(out, 0, sizeof(*out));
     if (!file) return VFS_ERR_NOTFOUND;
@@ -169,7 +166,7 @@ static int file_stat(RamFile *file, OS32_Stat *out)
     return VFS_OK;
 }
 
-static int ramfs_stat(void *ctx, const char *path, OS32_Stat *out)
+static int ramfs_stat(void *ctx, const char *path, VfsStat *out)
 {
     if (kstrcmp(path, "/") == 0) {
         kmemset(out, 0, sizeof(*out));
@@ -288,17 +285,17 @@ static int ramfs_writable(void *ctx)
     return VFS_OK;
 }
 
-static int ramfs_ino_read(void *ctx, u32 ino, void *buf, u32 size, u32 offset)
+static int ramfs_ino_read(void *ctx, u32 ino, void *buf, u32 size, u64 offset)
 {
     return read_bytes(at_ino(ctx, ino), buf, size, offset);
 }
 
-static int ramfs_ino_write(void *ctx, u32 ino, const void *buf, u32 size, u32 offset)
+static int ramfs_ino_write(void *ctx, u32 ino, const void *buf, u32 size, u64 offset)
 {
     return write_bytes(ctx, at_ino(ctx, ino), buf, size, offset);
 }
 
-static int ramfs_ino_stat(void *ctx, u32 ino, OS32_Stat *out)
+static int ramfs_ino_stat(void *ctx, u32 ino, VfsStat *out)
 {
     return file_stat(at_ino(ctx, ino), out);
 }
@@ -309,7 +306,7 @@ static int ramfs_read(void *ctx, const char *path, void *buf, u32 size)
 }
 
 static const VfsInoOps ramfs_ino_ops = {
-    ramfs_lookup, ramfs_ino_read, ramfs_ino_write, ramfs_ino_stat, ramfs_truncate
+    ramfs_lookup, ramfs_ino_read, ramfs_ino_write, ramfs_ino_stat, ramfs_truncate, 0, 0
 };
 static const VfsSqliteOps ramfs_sqlite_ops = {
     VFS_SQLITE_RAMFS, ramfs_resize, ramfs_writable

@@ -8,6 +8,9 @@
 #ifndef TYPES_H
 #define TYPES_H
 
+typedef unsigned long long u64;
+typedef signed long long i64;
+
 #define U8_MAX 0xFFu
 #define BITS_PER_BYTE 8
 #define U32_MAX 0xFFFFFFFFUL

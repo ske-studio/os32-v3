@@ -90,17 +90,23 @@ int dev_register(Device *dev) { return 0; }
 
 int vfs_open(const char *path, int flags)
 {
+    flags &= ~KAPI_O_LARGEFILE;
     if (flags && mode("readonly")) return -1;
     backing = fopen(path, flags ? "r+b" : "rb");
     opened = path;
     return backing ? 1 : -1;
 }
 void vfs_close(int fd) { fclose(backing); }
-u32 vfs_get_size(int fd) { fseek(backing, 0, SEEK_END); return ftell(backing); }
+int vfs_get_size64(int fd, u64 *out) { fseek(backing, 0, SEEK_END); *out = ftell(backing); return 0; }
 int vfs_fd_is_stale(int fd) { return 0; }
 int vfs_fd_set_pinned(int fd, int on) { return 0; }
 int vfs_fd_set_protect(int fd, int on) { return 0; }
-int vfs_seek(int fd, int off, int whence) { return fseek(backing, off, whence); }
+int vfs_seek64(int fd, i64 off, int whence, u64 *out)
+{
+    if (fseek(backing, off, whence)) return -1;
+    *out = ftell(backing);
+    return 0;
+}
 int vfs_read_fd(int fd, void *buf, u32 n)
 {
     if (recording) printf("R %s %ld %lu\n", opened, ftell(backing), n);

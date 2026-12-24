@@ -86,7 +86,8 @@ static void visit(const VfsDirEntry *e, void *unused)
     if (!kstrcmp(e->name, "Long Name.txt")) listed |= 1;
     if (!kstrcmp(e->name, "東京.TXT")) listed |= 2;
     if (!kstrcmp(e->name, "日本.TXT")) listed |= 4;
-    if (!kstrcmp(e->name, "HUGE.BIN") && e->size == (FF_FS_EXFAT ? 0xffffffffu : 0x80000000u))
+    if (!kstrcmp(e->name, "HUGE.BIN") && e->size == (FF_FS_EXFAT ? 0x40000000u : 0x80000000u) &&
+        e->size_hi[0] == FF_FS_EXFAT)
         listed |= 8;
 }
 
@@ -132,11 +133,12 @@ int probe(void)
     void *c = v->mount(usb);
     FAIL_IF(!c || v->block_size(c) < (u32)ss, "mount after media check");
     char buf[16];
-    u32 gen, size;
-    OS32_Stat st;
+    u32 gen;
+    u64 size;
+    VfsStat st;
     FAIL_IF(v->stat(c, "HUGE.BIN", &st) ||
-            st.st_size != (FF_FS_EXFAT ? 0xffffffffu : 0x80000000u) ||
-            v->get_file_size(c, "HUGE.BIN", &size) != OS32_ERR_NOSYS, "large file");
+            st.st_size != (FF_FS_EXFAT ? 5ULL << 30 : 0x80000000u) ||
+            v->get_file_size(c, "HUGE.BIN", &size) || size != st.st_size, "large file");
 #if !FF_FS_EXFAT
     FAIL_IF(v->read_file(c, "東京.TXT", buf, 16) != 3 || memcmp(buf, "dos", 3) ||
             v->read_file(c, "Long Name.txt", buf, 16) != 4 || memcmp(buf, "long", 4),

@@ -54,8 +54,6 @@ typedef struct {
 static int pdrv_busy[FF_VOLUMES];
 
 #define FAT_VFS_NAME_RULE VFS_NAME_RULE_FAT
-#define FAT_VFS_SIZE32(x) (x)
-#define FAT_VFS_OPEN_SIZE_OK(x) 1
 #define FAT_VFS_WRITE_RECOVER(fc) do { \
     rc_invalidate_all(&(fc)->read_cache); \
     f_mount(0, (fc)->vol, 0); \

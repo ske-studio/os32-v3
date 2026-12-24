@@ -32,6 +32,11 @@ STATIC_ASSERT(__builtin_offsetof(OS32_LsPacket, result) == __builtin_offsetof(st
 STATIC_ASSERT(__builtin_offsetof(OS32_LsPacket, done) == __builtin_offsetof(struct ring3_ls_packet, done), abi_LsPacket_done);
 STATIC_ASSERT(__builtin_offsetof(OS32_LsPacket, entries) == __builtin_offsetof(struct ring3_ls_packet, entries), abi_LsPacket_entries);
 
+STATIC_ASSERT(sizeof(DirEntry_Ext) == 264, abi_DirEntry_size);
+STATIC_ASSERT(__builtin_offsetof(DirEntry_Ext, size_hi) == 261, abi_DirEntry_hi);
+STATIC_ASSERT(__builtin_offsetof(OS32_LsEntry, size_hi) == 261, abi_LsEntry_hi);
+STATIC_ASSERT(__builtin_offsetof(VfsDirEntry, size_hi) == 261, vfs_entry_hi);
+
 struct ls_collect {
     struct ring3_ls_packet packet;
 };
@@ -57,6 +62,7 @@ static void ls_collect_entry(const VfsDirEntry *entry, void *opaque)
     kstrncpy(out->name, entry->name, sizeof(out->name));
     out->size = entry->size;
     out->type = entry->type;
+    for (int i = 0; i < 3; i++) out->size_hi[i] = entry->size_hi[i];
 }
 
 int ring3_ls_window(const char *user_path, u32 skip, OS32_LsPacket *out)

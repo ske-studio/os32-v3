@@ -5527,14 +5527,14 @@ limits = "VFS は模型。実物の起動は PM の受入"
 gates = ["push", "main"]
 mutations = [
  { id = "fixed_header", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_format.inc", old = "u32 start = pos, seen = 0;", new = "if (!t) pos = NFD_FIXED_SIZE;\n        u32 start = pos, seen = 0;", fail = "attach failure" },
- { id = "data_extent", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_format.inc", old = "len > fsize - pos || ", new = "0 || ", fail = "attach failure" },
+ { id = "data_extent", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_format.inc", old = "len > fsize - pos", new = "0", fail = "attach failure" },
  { id = "empty_slot", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_chs_io.inc", old = "if (id[0] == 0xff) continue;", new = "if (id[0] == 0xff) { reader->next += 128; pos += 128; continue; }", fail = "IPL bytes" },
  { id = "fixed_bps", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_chs_io.inc", old = "reader->length = 128u << id[3];", new = "reader->length = s->lba_sect_size;", fail = "zero padding" },
  { id = "read_length", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_bios_fdd_read.inc", old = " || data_len != seclen", new = " || 0", fail = "length mismatch" },
  { id = "normal_mfm", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_format.inc", old = "id[4] != 1", new = "id[4] > 2", fail = "attach failure" },
  { id = "physical_row", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_chs_io.inc", old = "track = 2u * cyl + head;", new = "track = s->heads * cyl + head;", fail = "single-sided physical track" },
  { id = "request_n", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_bios_fdd_read.inc", old = "fmt == LOOP_FMT_NFD && n > 3", new = "0", fail = "invalid request N" },
- { id = "release_pin", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev.c", old = "        vfs_fd_set_pinned(fd, 0);", new = "        (void)fd;", fail = "failed attach releases pin" },
+ { id = "release_pin", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev.c", old = "        vfs_fd_set_pinned(fd, 0);\n        return ret;", new = "        return ret;", fail = "failed attach releases pin" },
  { id = "chs_write", config = "pc98", when = "after_build", replace = "sys/dev/block/loop_dev_chs_io.inc", old = "if (s->fmt == LOOP_FMT_NFD) return LOOP_ERR_WRITE_PROTECTED;", new = "if (0) return LOOP_ERR_WRITE_PROTECTED;", fail = "readonly fd" },
 ]
 
@@ -6156,7 +6156,7 @@ sources = ["lib/os_time.c", "lib/utf8.h", "sdk/include/os32/os32_generations.h",
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "模型の USB と loop で FAT16/32 の長名・短名・読み書き・別名・失効・保護と exFAT の 5 GiB の表示上限と開く時の拒否を確かめる"
+expect = "模型の USB と loop で FAT16/32 の長名・短名・読み書き・別名・失効・保護と exFAT の 5 GiB の一覧・stat・大きさ取得を確かめる"
 limits = "QEMU ユーザーモードで Device 以下を模型化。USB の抜去伝播と部品のロードは対象外"
 gates = ["push", "main"]
 mutations = [
@@ -6301,6 +6301,23 @@ limits = "装置は模型、VFS は製品のコード。起動時の修復は含
 gates = ["push", "main"]
 mutations = [
     { id = "fsck_mounted_write", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_raw.c", old = "writable = write && !state;", new = "writable = write;", fail = "FAIL mounted device accepted write" },
+]
+
+[[check]]
+id = "vfs_large_fd"
+spec = { path = "docs/06_filesystem.md", section = "大きいファイルと FD" }
+subsystem = "fs"
+level = "L2"
+sources = ["sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_stdin.inc", "sys/fs/vfs_stdin.h", "sys/fs/vfs_name_rules.inc", "sys/fs/vfs_device.h", "sys/fs/fd_redirect.c", "sys/fs/fd_redirect.h", "sys/kern/exec/ring3_ls.c", "sys/kern/exec/ring3_ls.h", "sys/dev/hostdrv/hostdrv_stat_rules.inc", "sys/dev/hostdrv/hostdrvfs_proto.h", "sys/kern/kstring.c", "sys/kern/kstring_c.c", "sys/kern/kstring.h", "sys/include/types.h", "sdk/include/os32", "tests/support/product.py", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/vfs_large_fd.c", "userland/lib/rt/decimal64.h", "tests/support/fixtures/fail.h"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "拒否した open は切り詰めず、2 GiB の手前で書き止め、4 GiB 超の seek・追記と stat64 の長さ、一覧の上位を保つ"
+limits = "FS と媒体は模型。HostDrv は属性変換だけを通し、実機の転送は扱わない"
+gates = ["push", "main"]
+mutations = [
+    { id = "late_size_guard", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "if (*out_size > limit) return OS32_ERR_OVERFLOW;", new = "if (!(mode & O_TRUNC) && *out_size > limit) return OS32_ERR_OVERFLOW;", fail = "FAIL refused open truncated the file" },
+    { id = "seek_low_word", config = "powermac", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "pos = base + (u64)offset;", new = "pos = (u32)(base + (u64)offset);", fail = "FAIL position above 4 GiB" },
 ]
 
 [[check]]

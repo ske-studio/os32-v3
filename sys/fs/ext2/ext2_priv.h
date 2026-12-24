@@ -304,7 +304,13 @@ int ext2_rmdir(Ext2Ctx *ctx, u32 parent_ino, const char *name);
 int ext2_create(Ext2Ctx *ctx, u32 dir_ino, const char *name, const void *data, u32 size);
 int ext2_write(Ext2Ctx *ctx, u32 ino, const void *data, u32 size);
 int ext2_write_stream(Ext2Ctx *ctx, u32 ino, const void *buf, u32 size, u32 offset);
-int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u32 *size);
+static inline u64 ext2_isize(const Ext2Inode *inode)
+{
+    if ((inode->mode & EXT2_S_IFMT) != EXT2_S_IFREG) return inode->size;
+    return ((u64)inode->dir_acl << 32) | inode->size;
+}
+
+int ext2_get_size_ino(Ext2Ctx *ctx, u32 ino, u64 *size);
 int ext2_unlink(Ext2Ctx *ctx, u32 dir_ino, const char *name);
 int ext2_read_file(Ext2Ctx *ctx, u32 ino, void *buf, u32 max_size);
 int ext2_read_stream(Ext2Ctx *ctx, u32 ino, void *buf, u32 size, u32 offset);

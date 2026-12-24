@@ -437,6 +437,10 @@ msgid "fs_hostdown"
 msgstr "ホストが停止しています"
 
 msgctxt "app:sh"
+msgid "fs_overflow"
+msgstr "ファイルが大きすぎます"
+
+msgctxt "app:sh"
 msgid "fs_timeout"
 msgstr "時間切れです"
 
@@ -1867,6 +1871,10 @@ msgstr "見つかりません"
 msgctxt "app:filer"
 msgid "no_mount"
 msgstr "未マウント"
+
+msgctxt "app:filer"
+msgid "fs_overflow"
+msgstr "ファイルが大きすぎます"
 
 msgctxt "app:filer"
 msgid "no_space"
