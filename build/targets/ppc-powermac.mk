@@ -31,7 +31,7 @@ ROOT_MOTD := $(KB_OUT)/motd.txt
 # Only the C-GUI acceptance root boots the resident window manager.
 ifeq ($(PPC_C_GUI),1)
 $(KB_OUT)/sys/platform/powermac/shell_loop_ops.o: private KB_TU_FLAGS += -DOS32_C_GUI=1
-KB_GUI_BINS ?= $(addprefix $(KB_SH_OUT)/,gshell.bin c-gui/term.bin c-gui/sh.bin)
+KB_GUI_BINS ?= $(KB_SH_OUT)/gshell.bin
 endif
 ifeq ($(IMAGE),powermac)
 ifneq ($(PPC_FD_PROFILE),1)

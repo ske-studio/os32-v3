@@ -237,4 +237,5 @@ PM は C-GUI の gshell から /bin/term.bin を開き、§5b の sh → tick �
 - O-4 (Opus S4): §2 末尾の言い回しを「印なしは従来どおり begin/end の対」にする。
 - PM 決定 (r1 の未決): PowerMac は C-GUI の受入像に端末と sh を収録し、同じ操作で受け入れる。製品の像には足さない。
 - PM 決定 (2026-12-19、NP21/W 依頼 364): §6 の「PM は C-GUI の gshell から /bin/term.bin を開き」は今の C-GUI の受入像 (自動の probe 専用) ではできない。PowerMac の GUI の実操作は持越し台帳の PPC-GUI-TERM-SH-1 に回し、今は host の fixture (input_shell_policy・prompt) で代える。収録 (term.bin・sh.bin) はそのまま残す。
+- PM 決定 (2026-12-24): 試しの像から term.bin と sh.bin を外した。端末は GUI の共有ライブラリが要り、PowerMac にまだ無いので起動できず、像も 1 MiB の枠を越えたため。§6 の収録はこれで置き換える。端末は製品の HDD の荷物に入れる (PowerMac の GUI の共有ライブラリの段 G2)。
 - 前提外: caller_identity の失敗、印のない古い端末と新しい sh の混在配備、gshell の Run から窓なしで起こした sh (今のまま -17、対象外)。

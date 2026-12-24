@@ -5044,7 +5044,7 @@ needs = []
 expect = "受入の手順の make で C-GUI の像が root の上限に収まって組め、gshell・term・sh・guiprob が入る"
 limits = "画面の受入と GUI の操作は ppc_gui_accept.md の手の項目"
 gates = ["push", "main"]
-mutations = [{ id = "gui_missing_term", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "gshell.bin c-gui/term.bin c-gui/sh.bin", new = "gshell.bin c-gui/sh.bin", fail = "missing C-GUI file BIN/TERM.BIN" }]
+mutations = [{ id = "gui_missing_gshell", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "KB_GUI_BINS ?= $(KB_SH_OUT)/gshell.bin", new = "KB_GUI_BINS ?=", fail = "missing C-GUI file BIN/GSHELL.BIN" }]
 
 [[check]]
 id = "ppc_of_loader"
