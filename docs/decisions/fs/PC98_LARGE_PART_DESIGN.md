@@ -59,7 +59,7 @@ platform_part_resolve も E2h の終端を pc98pt_os32_limit と照合する。
   p の下に理由を表示する。全体が見える HDD では取り置かない。
 - `sys/platform/pc98/fdisk_backend.c` の platform_fdisk_add は手入力で隣の空きを結合しても、
   FAT と最初の OS32 の排他端を split まで、追加の OS32 は limit までにする。
-  後ろの OS32 より手前に OS32 を作り直すとき、その項目より前の番号に空きがあれば、そこに起動用 (先頭の E2h、mid 80h、split まで、続きなし) を入れる。
+  最初の E2h が起動用 (mid 80h) でない時に、それより手前へ OS32 を作り、その項目より前の番号に空きがあれば、そこに起動用 (先頭の E2h、mid 80h、split まで、続きなし) を入れる。
   開始は常に bios 未満なので、越えられる区画は一つだけ。
 - 空の HDD に直接導入するか hdprep でサイズを省くと bios まで使い切る。
   分けるときは先に fdisk で起動用、FAT、後ろの順に作り、表を残して導入する。

@@ -119,6 +119,11 @@ def verify(config):
             rebuilt = run(image, "d\n1\nn\n\n\n32\nw\nyes\n", 0, LARGE="1")
             if rebuilt != image[:512] + smaller + image[544:]:
                 raise Failure("recreate boot before FAT and second OS32")
+        kept = pc98pt.make_os32(67 * 1008, 65 * 1008, 16, 63)
+        image = empty[:512] + b"\xa1\xa1" + smaller[2:] + kept + empty[576:]
+        added = run(image, "d\n1\nn\n\n\n32\nw\nyes\n", 0)
+        if any(added[512:544]) or added[544:576] != kept or added[576:578] != b"\x62\xe2":
+            raise Failure("existing boot partition lost its place")
         previous = 0
         for off in (512, 544, 576):
             mid, sid, reserved, ss, sh, sc, es, eh, ec = struct.unpack_from(

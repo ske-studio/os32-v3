@@ -88,9 +88,11 @@ int platform_fdisk_open(KernelAPI *api, int requested, FdiskTable *t)
 
 int platform_fdisk_add(FdiskTable *t, unsigned start, unsigned length, int fat)
 {
-    /* The loader takes the first OS32 entry in table order. */
+    /* The loader takes the first OS32 entry in table order. A bootable one stays
+     * first. Only the rear partition gives way to a recreated boot partition. */
     int i = t->boot + 1;
-    if (!fat && t->boot >= 0 && start < parts[t->boot].start)
+    if (!fat && t->boot >= 0 && start < parts[t->boot].start &&
+        !(parts[t->boot].type & (PC98PT_MID_BOOTABLE << 8)))
         i = 0;
     while (i < t->count && parts[i].type) i++;
     if (i == t->count || t->readonly) return -1;
