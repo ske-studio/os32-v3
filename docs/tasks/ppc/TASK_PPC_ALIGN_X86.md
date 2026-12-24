@@ -88,7 +88,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 8 | N7 | 字形の部品 (kcg.mod)。USB の一般の HID パッドは H7 済み | 中 | — |
 | 9 | N8 | 診断の部品 (peek・自己試験・監査) | 中〜大 | N2 |
 | 10 | B06・B12・B13・B02 | 残りの 2 重 (実物の照合から) | 中〜大 | G1 |
-| 次 | N9 | 16 MB を超えるメモリと、1920x1200 の GUI の面。この 2 つで「G4 の画面で GUI が始まる」 | 大 | — |
+| 11 | N9 | 16 MB を超えるメモリと、1920x1200 の GUI の面 | 大 | 済み ([RAM](../../decisions/ppc/PPC_HIGH_RAM_DESIGN.md)、[面](../../decisions/ppc/GFX_HIGH_SURFACE_DESIGN.md))。G4 の確かめ待ち |
 | 12 | N12・ブザー | G4 の実パレットと画面モード、ブザー | 中〜大 | G4 の HDD 起動、音の出口 |
 | 13 | N10 | [loop 用 FAT (X1c)](../../decisions/fs/FAT_MODULE_DESIGN.md) は実装済み。USB は usbstor 待ち | 中 | 装置の部品 |
 | 13 | N11 | [装置の割り込みの配送](../../decisions/ppc/PPC_IRQ_DESIGN.md) は段 1〜3 済み (共通 IRQ と MPIC、OF の線番号採取、OHCI 登録)。次は GEM。音の DBDMA は、G4 で音が鳴った後の段 | 大 | 装置の部品 |
