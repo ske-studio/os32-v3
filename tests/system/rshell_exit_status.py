@@ -12,7 +12,7 @@ from tests.support.media import Failure, main
 import rshell
 
 
-def check(transport, reply, expected, *, line='ver', status=True, failed=False):
+def check(transport, reply, expected, *, line='ver', status=True, failed=False, tail=False):
     calls = []
     serial = transport != 'lan'
 
@@ -27,6 +27,8 @@ def check(transport, reply, expected, *, line='ver', status=True, failed=False):
         if transport == 'auto':
             return dict(state='serial')
         data = response(cmd)
+        if tail and len(calls) == 1:    # the oldest lines, with the echo, are gone
+            return dict(state='truncated', drop=3, body_b64=base64.b64encode(b'output\r\n\x04'))
         if failed or (len(calls) == 2 and not reply):
             return dict(state='truncated')
         return dict(state='done', complete=True, ok=True,
@@ -51,7 +53,7 @@ def check(transport, reply, expected, *, line='ver', status=True, failed=False):
     output = b'output\r\n' if lines else b''
     if failed:
         output = b'> ver\r\n' + output if serial and not status else b''
-    errors = int((failed and (status or not serial)) or (len(lines) == 2 and reply in (b'bad', b'')) or not lines)
+    errors = int((failed and (status or not serial)) or (len(lines) == 2 and reply in (b'bad', b'')) or not lines or tail)
     if serial and failed and status and 'output' not in err.getvalue():
         raise Failure('serial failure reason lost')
     if (calls, rc, out.buffer.getvalue(), len(err.getvalue().splitlines())) != (lines, expected, output, errors):
@@ -70,6 +72,9 @@ def verify(config):
         check(transport, b'', 1, line='x' * 127, status=False)
         check(transport, b'', 0, status=False)
         check(transport, b'', 1, status=False, failed=True)
+    check('lan', b'0\n', 0, tail=True)
+    check('lan', b'1\n', 1, tail=True)
+    check('lan', b'', 1, tail=True, status=False)
 
 
 if __name__ == '__main__':

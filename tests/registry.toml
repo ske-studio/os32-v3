@@ -20515,7 +20515,7 @@ expect = "LAN とシリアルで --status の送信順・本文・終了値・�
 limits = "通信相手とシリアル子プロセスは模型。ゲストの終了値の保持は起動後の受入で確認"
 gates = ["push", "main"]
 mutations = [
-    { id = "query_after_failure", config = "local", when = "after_build", replace = "tools/rshell.py", old = "rc, body = 0, lan_body(result, line)", new = "if args.status and result.get('state') == 'truncated':\n                    client.request('cui', 'echo $?', args.timeout)\n                rc, body = 0, lan_body(result, line)", fail = "status not delivered" },
+    { id = "query_after_failure", config = "local", when = "after_build", replace = "tools/rshell.py", old = "rc, body = int(result.get('state') == 'truncated'), lan_body(result, line)", new = "if args.status and result.get('state') == 'truncated':\n                    client.request('cui', 'echo $?', args.timeout)\n                rc, body = 0, lan_body(result, line)", fail = "status not delivered" },
     { id = "bad_status_zero", config = "local", when = "after_build", replace = "tools/rshell.py", old = "if match else None", new = "if match else 0", fail = "status not delivered" },
 ]
 
