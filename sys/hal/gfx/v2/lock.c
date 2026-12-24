@@ -1,5 +1,6 @@
 /* HAL v2 C7: CPU mappings and DIRECT alias staging (§7-4, §7-5). */
 #include "gfx2_int.h"
+#include "platform_gfx_init.h"
 #include "layer_private.h"
 #include "paging.h"
 #include "kstring.h"
@@ -225,7 +226,7 @@ int gfx2_lock(u32 sid, u32 flags, void **va, u32 *pitch)
     if (ctx || h) {
         n = s->bytes / PAGE_SIZE + !!(s->bytes % PAGE_SIZE);
         if (!pgalloc_alloc_n_owner(c.owner, (int)n, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
-                                  pgalloc_arena_end(), 0, &pfn)) return OS32_ERR_NOSPC;
+                                  platform_gfx_surface_end(), 0, &pfn)) return OS32_ERR_NOSPC;
         s->staging = P2V(pfn * PAGE_SIZE); s->staging_pitch = s->pitch;
         s->staging_pfn = pfn; s->staging_n = n; s->staging_owner = c.owner;
         kmemset(s->staging, 0, n * PAGE_SIZE); /* DISCARD and page tail never expose old data. */

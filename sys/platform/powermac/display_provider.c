@@ -1,4 +1,5 @@
 #include "sys/dev/video/of_fb/of_fb_kind.h"
+#include "platform_gfx_init.h"
 #include "display_provider.h"
 #include "device_reservation.h"
 #include "gfx_lifecycle.h"
@@ -150,7 +151,7 @@ void display_provider_boot_reserve(int pref, void (*bind_client)(void))
     if (ledger_device_commit(DEVRES_GROUP_FIXED, &r, 1, &owner, &rid) ||
         !ledger_resource_set_map(rid, r.decode_first, r.decode_end)) return;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, (int)pages,
-            MEM_POOL_BASE / PAGE_SIZE, pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &pfn)) return;
+            MEM_POOL_BASE / PAGE_SIZE, platform_gfx_surface_end(), LEDGER_TOP_DOWN, &pfn)) return;
     kmemset(P2V(pfn * PAGE_SIZE), 0, pages * PAGE_SIZE);
     sf = (struct ledger_surface){.first = pfn, .npages = pages,
         .width = fb->width, .height = fb->height, .pitch = fb->stride,

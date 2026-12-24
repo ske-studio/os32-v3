@@ -1,5 +1,6 @@
 /* D4 S-I-4. Only the packed copy survives the synchronous read. */
 #include "video.h"
+#include "platform_gfx_init.h"
 #include "paging.h"
 
 /* The caller has resolved the frame and waited for all preceding writes. */
@@ -16,7 +17,7 @@ int video_snapshot_fill(const struct video_plan *p, const GFX2_VideoFrame *f,
     u32 pfn;
     if (pages > S32_MAX ||
         !pgalloc_alloc_n_owner(layer_owner, (int)pages, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
-                               pgalloc_arena_end(), LEDGER_BOTTOM_UP, &pfn))
+                               platform_gfx_surface_end(), LEDGER_BOTTOM_UP, &pfn))
         return OS32_ERR_NOSPC;
 
     u8 *dst = (u8 *)P2V(pfn * PAGE_SIZE);

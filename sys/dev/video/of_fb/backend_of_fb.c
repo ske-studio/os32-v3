@@ -1,4 +1,5 @@
 #include "kdebug_measure.h"
+#include "platform_gfx_init.h"
 #include "backend_of_fb.h"
 #include "kstring.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"
@@ -92,7 +93,7 @@ int of_fb_bind(const struct of_fb_desc *d)
     u32 pfn;
     saved_pages = 1 + (d->width * d->height - 1) / PAGE_SIZE;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, saved_pages, MEM_POOL_BASE / PAGE_SIZE,
-            pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &pfn)) return OS32_ERR_NOSPC;
+            platform_gfx_surface_end(), LEDGER_TOP_DOWN, &pfn)) return OS32_ERR_NOSPC;
     saved = P2V(pfn * PAGE_SIZE);
     fb = *d;
     for (int i = 0; i < 256; i++) scan_index[i] = i;

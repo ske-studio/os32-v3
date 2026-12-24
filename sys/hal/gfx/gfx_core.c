@@ -468,7 +468,7 @@ static int capture_parent(void **out)
     u32 pages = 1 + (header + bytes + extra - 1) / PAGE_SIZE;
     u32 pfn;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, pages, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
-                               pgalloc_arena_end(), 0, &pfn)) return OS32_ERR_NOSPC;
+                               platform_gfx_surface_end(), 0, &pfn)) return OS32_ERR_NOSPC;
     struct parent_display *image = P2V(pfn * PAGE_SIZE);
     image->packed = packed;
     image->indexed = gfx_backend_mode(g_backend)->format == GFX_FMT_PACKED8;

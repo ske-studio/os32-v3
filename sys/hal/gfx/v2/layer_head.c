@@ -1,4 +1,5 @@
 #include "overlay.h"
+#include "platform_gfx_init.h"
 #include "gfx2_int.h"
 #include "gfx2_exec.h"
 #include "gfx2_fmt.h"
@@ -19,7 +20,7 @@ int pages_alloc(struct layer_pages *p, u32 bytes)
 {
     u32 n = (bytes + PAGE_SIZE - 1) / PAGE_SIZE, pfn;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, (int)n, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
-                               pgalloc_arena_end(), 0, &pfn))
+                               platform_gfx_surface_end(), 0, &pfn))
         return OS32_ERR_NOSPC;
     *p = (struct layer_pages){LEDGER_OWNER_KERNEL, pfn, n, bytes};
     kmemset((void *)P2V(pfn << 12), 0, n * PAGE_SIZE);

@@ -197,6 +197,7 @@ POLICY_DEV §10「x86 に揃える」(ユーザー決定 2026-11-20、動作実�
 
 | 項目 | x86 (PC-98) | PowerPC (PowerMac) | 状態 | 揃える段・残す理由 |
 |---|---|---|---|---|
+| 共通の描画面の上端 | `pgalloc_arena_end()` | `pgalloc_limit_pfn()` | 違いを残す (物理) | [OF の大画面と親画面の退避に必要な連続頁](ppc/GFX_HIGH_SURFACE_DESIGN.md) §3 |
 | 高位 RAM | BIOS の申告を 1 MiB ごとに検証 | OF の reg と available の交差から HPT を除く | 違いを残す (物理) | [ファームウェアの違いと共通の登録上限](ppc/PPC_HIGH_RAM_DESIGN.md) |
 | シェルの切替 | 共通ループが切替要求を消費し、次の常駐シェルを枠 1 で起動する | Normal 以上の HDD で同じループから gshell を起動する | 揃った | ppc_gui_product で CUI → GUI → CUI を確認する |
 | 部品の読み込み | 装置・loop 用 FAT・SQLite・FEP・字形は module | loop 用 FAT・SQLite・FEP・AWACS・LAN (GEM)・ATAPI・USB (芯・OHCI・鍵盤・マウス・一般の HID パッド) は module。ATAPI は OF の木に CD がある時に読む (起動の媒体によらない)。字形は静的 | 未揃え (U107) | 装置は U104 で装置の名前ごとの部品に、SQLite は U106 で対応済み、字形は段 N7 |

@@ -1,5 +1,6 @@
 /* HAL v2 SYSMEM backing, owned by the surface's ledger owner. */
 #include "gfx2_int.h"
+#include "platform_gfx_init.h"
 #include "paging.h"
 #include "kstring.h"
 
@@ -8,7 +9,7 @@ int gfx2_sysmem_alloc(struct gfx2_surf *s, u32 owner)
     u32 n = (s->bytes + PAGE_SIZE - 1) / PAGE_SIZE, pfn;
 
     if (!pgalloc_alloc_n_owner(owner, (int)n, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
-                               pgalloc_arena_end(), 0, &pfn))
+                               platform_gfx_surface_end(), 0, &pfn))
         return OS32_ERR_NOSPC;
     s->sys_pfn = pfn;
     s->sys_n = n;

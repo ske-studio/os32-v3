@@ -1,4 +1,5 @@
 #include "backend_of_fb.h"
+#include "platform_gfx_init.h"
 #include "sys/hal/gfx/v2/gfx2_int.h"
 #include "kstring.h"
 
@@ -24,7 +25,7 @@ static int bind_screen(void *provider, u32 head, const GFX2_ModeInfo *m, struct 
     (void)head;
     u32 bytes = (u32)m->w * m->h, pfn;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, pages(bytes), MEM_POOL_BASE / PAGE_SIZE,
-                               pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &pfn)) return OS32_ERR_NOSPC;
+                               platform_gfx_surface_end(), LEDGER_TOP_DOWN, &pfn)) return OS32_ERR_NOSPC;
     struct of_draw *d = P2V(pfn * PAGE_SIZE);
     d->width = m->w;
     d->height = m->h;

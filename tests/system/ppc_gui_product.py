@@ -7,11 +7,11 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, PPC_MAKE, main, make, ppc_output
 from tests.support.ppc_hdd_install import PROMPT, confirm_install, disk_drive, guest, observe
-from tests.system.ext2_format_shell import compare, create_disk, create_seed, shared, snapshot
+from tests.system.ext2_format_shell import command, compare, create_disk, create_seed, shared, snapshot
 
 
 def build(config):
-    make(*PPC_MAKE, "IMAGE=" + config, "iso")
+    make(*PPC_MAKE, "IMAGE=" + config, "iso", "build/out/ppc-user/gxfull.bin")
 
 
 def capture(vm, name):
@@ -137,6 +137,78 @@ def desktop(vm):
     capture(vm, "cui")
 
 
+def pages(vm, name):
+    capture(vm, name)
+    free = vm.word("total_pages", 0, vm.deadline) - vm.word("used_pages", 0, vm.deadline)
+    print(f"{name}: {free} free pages", flush=True)
+    return free
+
+
+def high_pixels(vm):
+    path = vm.directory / "high.ppm"
+    vm.command("screendump", vm.deadline, filename=str(path.resolve()))
+    magic, size, limit, data = path.read_bytes().split(b"\n", 3)
+    if (magic, size, limit, len(data)) != (b"P6", b"1920 1200", b"255", 1920 * 1200 * 3):
+        raise Failure("expected a 1920x1200 RGB dump")
+    return bytearray(data)
+
+
+def parent_pixels(vm):
+    data = high_pixels(vm)
+    # t5a_display::boundary::windows and gshell::taskbar::clock_rect (HH:MM).
+    for x, y, w, h in ((8, 8, 352, 352), (1870, 1178, 48, 20)):
+        for row in range(y, y + h):
+            pos = (row * 1920 + x) * 3
+            data[pos:pos + 3*w] = bytes(3*w)
+    return data
+
+
+def high_desktop(vm, name):
+    vm.keys("os32gui\n", vm.deadline)
+    vm.wait(lambda log: None if "[gshell] loop" in log else "gshell")
+    time.sleep(2)
+    return pages(vm, name)
+
+
+def high_session(vm):
+    prompt(vm)
+    command(vm, "mount /hd1 hd1p3 ext2", ())
+    command(vm, "ls /hd1", ("gxfull",))
+    pages(vm, "boot")
+    initial = high_desktop(vm, "desktop")
+    start(vm, 0)
+    time.sleep(1)
+    vm.keys("\n", vm.deadline)
+    time.sleep(2)
+    terminal(vm, "shell", "sh", b"External Shell Started")
+    terminal(vm, "return", "exit", b"<exit>")
+    time.sleep(1)
+    before = pages(vm, "before")
+    parent = parent_pixels(vm)
+    vm.keys("/hd1/gxfull.bin\n", vm.deadline)
+    time.sleep(2)
+    pages(vm, "full")
+    data = high_pixels(vm)
+    pos = (100 * 1920 + 100) * 3
+    color = data[pos:pos+3]
+    if color == data[:3] or data[-3:] != color or data[-48:] != color * 16:
+        raise Failure("gxfull bottom-right marker")
+    vm.key("esc", (), vm.deadline)
+    time.sleep(2)
+    after = pages(vm, "after")
+    if parent_pixels(vm) != parent or before != after:
+        raise Failure("parent pixels or page count changed")
+    vm.key("esc", (), vm.deadline)
+    time.sleep(1)
+    start(vm, 5)
+    vm.keys("\n", vm.deadline)
+    prompt(vm)
+    pages(vm, "cui")
+    if high_desktop(vm, "again") != initial:
+        raise Failure("desktop page count changed")
+    print("kmalloc_peak_bytes", vm.word("kmalloc_peak_bytes", 0, vm.deadline))
+
+
 def exercise(product, cpu, machine, disk, evidence):
     with disk.open("xb") as image:
         image.truncate(128 * 1024**2)
@@ -158,6 +230,17 @@ def exercise(product, cpu, machine, disk, evidence):
         prompt(vm)
         desktop(vm)
     compare(before, target, "gui")
+    if cpu == "7400":
+        folder = disk.parent / "high"
+        folder.mkdir()
+        seed = create_seed(folder, Path("build/out/ppc-user/gxfull.bin"))
+        high = folder / "test.img"
+        create_disk(high, "gui", seed)
+        devices[-1] = f"file={high},format=raw,if=ide,index=1"
+        with guest(None, cpu, evidence / "high", devices=devices, machine=machine,
+                   boot_device=r"hd:2,\LOADER.ELF", elf=product / "hdd/PRODUCT.ELF",
+                   geometry="1920x1200x8", deadline=time.monotonic() + 180) as vm:
+            high_session(vm)
 
 
 def verify(config):

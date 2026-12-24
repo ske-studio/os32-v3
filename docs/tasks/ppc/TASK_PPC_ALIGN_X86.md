@@ -82,7 +82,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 2 | N3 | boot.log、`sfs lan off`・`peer` が効く事、シェルの載せ替えの画面消去と失敗の表示 | 小〜中 | — |
 | 3 | N5 | 済み (bdf4c0375、QEMU で合格 req423)。起動ロゴを最長 8 秒見せ、キーで飛ばす (ユーザー 2026-12-23「PC-98 と同じ」) | 小 | — |
 | 4 | [N2](../../decisions/APP_AND_PACKAGE_UNIFY_DESIGN.md) | C0・A3・A2・B1・B2・C1 は済み (HDD の荷物は PC-98 と同じ計画から、Normal・Full、/usr/bin)。残り: C3 救済 root → C2 導入命令の heap | 中 | — |
-| 5 | G0〜G3・G5 | 済み。GUI の起動 (`GUI=1`)、gshell・filer・edit_gui・about・端末・フォント。libos32gui は shlib (ユーザー 2026-12-23「PC-98 と同じ共有」)。大きい画面 (1920x1200) は N9 の後 | 大 | — |
+| 5 | G0〜G3・G5 | 済み。GUI の起動 (`GUI=1`)、gshell・filer・edit_gui・about・端末・フォント。libos32gui は shlib (ユーザー 2026-12-23「PC-98 と同じ共有」)。大きい画面 (1920x1200) は N9 で済み | 大 | — |
 | 6 | N4 | 済み。hsync での更新 (`hsync boot` → 再起動 → `hsync`) | 中〜大 | — |
 | 7 | N6 | USB の鍵盤のかな入力 | 中 | N1 |
 | 8 | N7 | 字形の部品 (kcg.mod)。USB の一般の HID パッドは H7 済み | 中 | — |

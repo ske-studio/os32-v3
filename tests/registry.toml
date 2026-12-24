@@ -5291,12 +5291,12 @@ id = "ppc_gui_product"
 spec = { path = "docs/decisions/ppc/PPC_GUI_SHLIB_DESIGN.md", section = "8. 段の分け方" }
 subsystem = "system"
 level = "L4"
-sources = ["make:iso", "sys/platform/powermac/exec_boot.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/mm/shlib.c", "userland/deploy.yaml", "build/ppc-user.mk", "build/apps.mk", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/media.py", "tests/system/ext2_format_shell.py"]
+sources = ["userland/diag/gxfull.c", "make:iso", "sys/platform/powermac/exec_boot.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/mm/shlib.c", "userland/deploy.yaml", "build/ppc-user.mk", "build/apps.mk", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/media.py", "tests/system/ext2_format_shell.py"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "製品 CD から Normal 導入、7450 と 7400 の HDD 起動、os32gui、端末の sh と CUI への復帰"
+expect = "製品 CD から Normal 導入、7450 と 7400 の HDD 起動、os32gui、端末の sh と CUI への復帰。7400 の 1920x1200 で gxfull の右下、親の復元と空き頁の一致"
 limits = "mac99 の USB 入力。窓の表示・ホイール・日本語は PNG で別途確認"
 gates = ["push", "main"]
 mutations = [
@@ -7434,6 +7434,7 @@ sources = [
   "tests/gfx/gfx2_pixel_ops.py",
   "tests/support/fixtures/fm_control/check.h",
   "tests/support/fixtures/gfx2/gfx2_backing.c",
+  "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/gfx2_of_model.inc",
   "tests/support/fixtures/gfx2/gfx2_of_platform.c",
   "tests/support/fixtures/gfx2/gfx2_of_session.c",
@@ -10227,6 +10228,7 @@ sources = [
   "sys/platform/powermac/platform_kernel_entry.h", "sys/platform/powermac/pm_console.h",
   "sys/platform/powermac/rh_observe.h", "tests/gfx/gfx2_of_session.py", "tests/gfx/gfx2_pc98_bind.py",
   "tests/support/fixtures/fm_control/check.h",
+  "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/gfx2_of_model.inc", "tests/support/fixtures/gfx2/gfx2_of_platform.c",
   "tests/support/fixtures/gfx2/gfx2_pc98_base.inc", "tests/support/fixtures/gfx2/gfx2_sdk_display.inc",
   "tests/support/fixtures/gfx2/gfx2_sdk_golden.c",
@@ -10356,6 +10358,7 @@ sources = [
   "sys/platform/powermac/platform_kernel_entry.h", "sys/platform/powermac/pm_console.h",
   "sys/platform/powermac/rh_observe.h", "tests/gfx/gfx2_of_session.py", "tests/gfx/gfx2_pc98_bind.py",
   "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/gfx2/gfx2_backing.c",
+  "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/gfx2_of_model.inc", "tests/support/fixtures/gfx2/gfx2_of_platform.c",
   "tests/support/fixtures/gfx2/gfx2_pc98_base.inc", "tests/support/fixtures/gfx2/gfx2_sdk_display.inc",
   "tests/support/fixtures/gfx2/gfx2_video_sdk.c", "tests/support/fixtures/gfx2/gfx2_video_sdk_wm.c",
@@ -13902,6 +13905,7 @@ sources = [
   "sys/platform/powermac/pm_console.h",
   "sys/platform/powermac/rh_observe.h",
   "tests/support/fixtures/fm_control/check.h",
+  "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/gfx2_of_model.inc",
   "tests/support/fixtures/gfx2/gfx2_of_platform.c",
   "tests/support/fixtures/gfx2/gfx2_of_session.c",
@@ -13917,6 +13921,8 @@ expect = "PPC_SPLASH_DESIGN §8 の中央画素・初期化込み 8 秒・Esc �
 limits = "host の RAM 上の引渡しと CPU。鍵 COPY の通常 S の pitch は製品が返す値。WM と SDK・実画面は別段"
 gates = ["push", "main"]
 mutations = [
+  { id = "of_surface_low", config = "powermac", when = "after_build", replace = "sys/platform/powermac/platform_gfx_init.h", old = "return pgalloc_limit_pfn();", new = "return pgalloc_arena_end();", fail = "FAIL surface end" },
+  { id = "of_parent_low", config = "powermac", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "platform_gfx_surface_end()", new = "pgalloc_arena_end()", fail = "FAIL surface end" },
   { id = "gd1a_format", config = "powermac", when = "after_build", replace = "sys/include/gfx_format.h", old = "case GFX_FMT_XRGB8888:\n        *out", new = "case 254:\n        *out", fail = "failed cases" },
   { id = "gd1a_cpp", config = "powermac", when = "after_build", replace = "sys/include/gfx_format.h", old = "fmt == GFX_FMT_RGB565 ? 2 : 4", new = "fmt == GFX_FMT_RGB565 ? 1 : 4", fail = "failed cases" },
   { id = "gd1a_width", config = "powermac", when = "after_build", replace = "sys/include/gfx_format.h", old = "if (width > U32_MAX / cpp) return 0;", new = "(void)width;", fail = "failed cases" },
@@ -19241,6 +19247,7 @@ sources = [
   "sys/dev/video/of_fb/of_fb_v2.c", "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/gfx_core_shutdown.inc",
   "tests/gfx/gfx2_of_dac.py", "tests/gfx/gfx2_of_session.py",
   "tests/support/fixtures/gfx2/gfx2_of_dac.c", "tests/support/fixtures/gfx2/gfx2_of_session.c",
+  "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/gfx2_of_model.inc", "tests/support/fixtures/gfx2/gfx2_of_platform.c",
   "tests/support/fixtures/gfx2/of_host/arch_cpu.h", "tests/support/fixtures/gfx2/of_io.h",
 ]

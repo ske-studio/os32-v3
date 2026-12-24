@@ -160,7 +160,7 @@ class Guest:
         self.command("stop", deadline)
         try:
             cells, cols, rows = (self.word("terminal", n, deadline) for n in (8, 16, 20))
-            if not (0 < cols <= 200 and 0 < rows <= 100):
+            if not (0 < cols <= 240 and 0 < rows <= 100):
                 raise ValueError(f"invalid terminal geometry {cols} x {rows}")
             self.screen_generation += 1
             self.record("screen", {"generation": self.screen_generation})
@@ -210,7 +210,7 @@ class Guest:
 
 
 def guest_args(iso, cpu, directory, devices, interactive=False, allow_reboot=False,
-               machine="mac99", boot_file="PPCKERN.ELF", boot_device=None, memory="128M"):
+               machine="mac99", boot_file="PPCKERN.ELF", boot_device=None, memory="128M", geometry="800x600x8"):
     serial = directory / "boot-serial.log"
     uart = ["-serial", f"file:{serial}"]
     event = "escc_mem_writeb_data"
@@ -221,7 +221,7 @@ def guest_args(iso, cpu, directory, devices, interactive=False, allow_reboot=Fal
     media = ["-cdrom", str(iso), "-boot", "d"] if iso is not None else []
     device = boot_device or rf"cd:,\{boot_file}"
     return ["qemu-system-ppc", "-M", machine, "-cpu", cpu, "-m", memory,
-            "-accel", "tcg", *media, "-prom-env", f"boot-device={device}", "-g", "800x600x8", "-display", "none",
+            "-accel", "tcg", *media, "-prom-env", f"boot-device={device}", "-g", geometry, "-display", "none",
             *uart, "-serial", f"file:{directory}/serial1.log",
             "-trace", f"enable={event},file={directory}/uart.trace",
             *devices, "-monitor", "none", "-qmp", "stdio", *([] if allow_reboot else ["-no-reboot"])]
@@ -229,11 +229,11 @@ def guest_args(iso, cpu, directory, devices, interactive=False, allow_reboot=Fal
 
 @contextmanager
 def guest(iso, cpu, directory, *, devices, deadline, stderr=None, interactive=False, allow_reboot=False,
-               machine="mac99", boot_file="PPCKERN.ELF", boot_device=None, elf=None, memory="128M"):
+               machine="mac99", boot_file="PPCKERN.ELF", boot_device=None, elf=None, memory="128M", geometry="800x600x8"):
     directory.mkdir(parents=True, exist_ok=True)
     serial = directory / "boot-serial.log"
     serial.touch()
-    args = guest_args(iso, cpu, directory, devices, interactive, allow_reboot, machine, boot_file, boot_device, memory)
+    args = guest_args(iso, cpu, directory, devices, interactive, allow_reboot, machine, boot_file, boot_device, memory, geometry)
     with ExitStack() as stack:
         if interactive:
             ends = []

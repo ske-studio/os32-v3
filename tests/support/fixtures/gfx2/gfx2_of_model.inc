@@ -3,6 +3,7 @@
 #include "sys/dev/video/of_fb/of_fb_kind.h"
 #include "sys/fs/fd_redirect.h"
 #include "tests/support/fixtures/fm_control/check.h"
+#include "tests/support/fixtures/fail.h"
 
 
 enum { W = 644, H = 404, P = 652, S = 648, HEAP_BYTES = 1024 * 1024 };
@@ -75,12 +76,13 @@ void kfree(void *p)
 {
 
 }
-u32 pgalloc_arena_end(void) { return ~0u; }
+u32 pgalloc_arena_end(void) { return 4096; }
 u32 pgalloc_limit_pfn(void) { return ~0u; }
 static u8 store[8][160*PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 static unsigned used[8], refuse_pages;
 int pgalloc_alloc_n_owner(u32 who, int n, u32 first, u32 end, u32 flags, u32 *pfn)
 {
+    FAIL_IF(end != pgalloc_limit_pfn(), "surface end");
     for (unsigned i=0; i<8; i++) if (!used[i] && !refuse_pages && n>0 && n<=160) {
         used[i]=n; *pfn=V2P(store[i])/PAGE_SIZE; return 1;
     }
