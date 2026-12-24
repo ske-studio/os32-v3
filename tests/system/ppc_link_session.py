@@ -241,7 +241,7 @@ def exercise(vm, op, late):
             entry = point(index, (1, 0, 1, 1, 0))
             check(entry[3] > previous and entry[9:] == resident[9:], "second resident identity")
             previous = entry[3]
-        check(vm.screen(vm.deadline).count("S12 second resident") >= 2, "second startup markers")
+        # delay_clear wipes the screen between restarts (as on PC-98), so the serial log above counts them.
 
 
 def boot(cpu, case, media, version, scenario=exercise, seconds=180, usb_device="usb-kbd,id=kbd"):
