@@ -38,6 +38,15 @@ static inline void outpw(unsigned int port, unsigned int value) {
     __asm__ volatile("outw %w0, %w1" : : "a"((unsigned short)value), "Nd"(port));
 }
 
+/* 連続する 16-bit ポート転送。メモリの先頭は奇数番地でもよい。 */
+static inline void pc98_insw(unsigned int port, void *dst, unsigned int words) {
+    __asm__ volatile("cld; rep insw" : "+D"(dst), "+c"(words) : "d"(port) : "memory");
+}
+
+static inline void pc98_outsw(unsigned int port, const void *src, unsigned int words) {
+    __asm__ volatile("cld; rep outsw" : "+S"(src), "+c"(words) : "d"(port) : "memory");
+}
+
 /* ---- I/Oポート操作 (32-bit) ---- */
 /* PCI コンフィギュレーション (0CF8h) が **DWORD アクセス必須**
  * (io_pci.md 456 行: 0CF8h〜0CFBh へのバイト/ワードアクセスは通常の

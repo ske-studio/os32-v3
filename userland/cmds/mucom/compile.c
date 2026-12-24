@@ -320,6 +320,27 @@ static int play_child(const char *path, KernelAPI *api)
     }
     command[used++] = '"';
     command[used] = 0;
+    /* CUI rejects launch_req with INVAL. A GUI command over the request
+     * limit is also rejected by exec_run (no nested GUI execution). */
+    int token = api->launch_req(command);
+    if (token != OS32_ERR_INVAL) {
+        int rc = token;
+        while (token > 0) {
+            i32 status = 0;
+            api->sys_yield();
+            rc = api->launch_poll(token, &status);
+            if (rc < 0) break;
+            if ((status & 0xF00) == LAUNCH_ST_DONE) return 0;
+            if ((status & 0xF00) == LAUNCH_ST_FAILED) {
+                rc = -(status & 0xFF);
+                break;
+            }
+        }
+        const char *msg = rc == OS32_ERR_FULL ? mucom_stderr(M_SLOTS_FULL)
+                                               : mucom_stderr(M_LAUNCH);
+        write(2, msg, strlen(msg));
+        return 1;
+    }
     int kind = EXEC_KIND_NONE, code;
     api->exec_run(command);
     if (!api->exec_last_result(&kind, &code)) {

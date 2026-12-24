@@ -19,6 +19,10 @@ static u32 capacity;
 static int recording;
 
 static int mode(const char *value) { return strcmp(state, value) == 0; }
+int vfs_part_busy(int unit, u32 start, u32 sectors)
+{
+    return mode("mounted") ? 0 : -1;
+}
 int vfs_dev_mount_count(int drv)
 {
     if (drv >= OS32_DRV_LOOP(0) && drv < OS32_DRV_LOOP(4)) return 0;

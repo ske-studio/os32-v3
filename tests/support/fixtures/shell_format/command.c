@@ -1,5 +1,6 @@
 #include "userland/shell/bootcfg.c"
 #include "userland/shell/cmd_sys.c"
+#include "userland/shell/cmd_hdprep.c"
 
 static unsigned calls, helps;
 static int drive, denied, permission_calls, permission_drive, format_rc;
@@ -7,6 +8,8 @@ static const char *target, *reason;
 static int shown_rc, complete, denied_message;
 static u32 sectors;
 static int lookup_unit, lookups, unsupported;
+static int cancelled, missing;
+static const char *keys, *prompt_target;
 int platform_hd_drive_lookup(int number, HdDriveTarget *out)
 {
     ++lookups;
@@ -39,11 +42,16 @@ void sh_msg(u8 attr, unsigned long id, const char *fmt, ...)
     else if (same(fmt, "Format failed: %s (%d)\n")) {
         reason = __builtin_va_arg(args, const char *);
         shown_rc = __builtin_va_arg(args, int);
+    } else if (same(fmt, "Type 'yes' to format %s (anything else cancels): ")) {
+        prompt_target = __builtin_va_arg(args, const char *);
+    } else if (same(fmt, "format: refused: partition %d not found\n")) {
+        missing = __builtin_va_arg(args, int);
     } else {
         const char *msg = fmt;
         unsupported += same(msg, "format: refused: drive not supported\n");
         complete += same(msg, "Format complete.\n");
         denied_message += same(msg, "Format failed: disk write not allowed (-1)\n");
+        cancelled += same(msg, "cancelled\n");
     }
     __builtin_va_end(args);
 }
@@ -55,7 +63,12 @@ static int permission(int drv, u32 lba, u32 count, const void *buf)
     return lba || count || buf || denied ? -1 : 0;
 }
 void shell_print_help(const char *name) { ++helps; }
-static KernelAPI api = {.ide_write_sectors = permission, .ext2_format = record_format};
+static int next_key(void) { return *keys ? *keys++ : '\n'; }
+static void echo_key(char key, u8 attr) { (void)key; (void)attr; }
+static KernelAPI api = {
+    .ide_write_sectors = permission, .ext2_format = record_format,
+    .kbd_getchar = next_key, .shell_putchar = echo_key,
+};
 KernelAPI *g_api = &api;
 int exec_cmd_interrupted(void) { return 0; }
 
@@ -114,5 +127,18 @@ int probe(void)
     }
     char *extra[] = {"format", "0", "128", "extra", 0};
     calls = helps = 0;
-    return cmd_format(4, extra) != SH_STATUS_USAGE || calls || helps != 1;
+    if (cmd_format(4, extra) != SH_STATUS_USAGE || calls || helps != 1) return 7;
+
+    char *part[] = {"format", "hd1p2", "ext2", 0};
+    keys = "no\n";
+    if (cmd_format(3, part) != SH_STATUS_ERROR || calls || cancelled != 1) return 8;
+    keys = "yex\bs\n";
+    format_rc = 0;
+    complete = 0;
+    if (cmd_format(3, part) || calls != 1 || drive != OS32_DRV_HDPART(1, 2) ||
+        sectors || complete != 1 || !same(prompt_target, part[1])) return 9;
+    keys = "yes\n";
+    format_rc = -3;
+    if (cmd_format(3, part) != SH_STATUS_ERROR || calls != 2 || missing != 2) return 10;
+    return 0;
 }

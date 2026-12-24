@@ -120,6 +120,15 @@ int  pc98pt_entry_range(const PC98PartEntry *e,
                         unsigned long disk_total,
                         unsigned long *out_start, unsigned long *out_len);
 
+/* IDENTIFY 容量と表の CHS、LBA28 で表せる末尾の次。 */
+unsigned long hdprep_disk_limit(unsigned long total, unsigned long heads, unsigned long spt);
+enum pc98pt_kind { PC98PT_NATIVE, PC98PT_IBM, PC98PT_SASI };
+enum pc98pt_kind pc98pt_disk_kind(const unsigned char *boot, unsigned long total,
+                                  unsigned sector_size);
+int pc98pt_is_fat(unsigned char sid);
+int pc98pt_find_fat(const unsigned char *table, int entries, unsigned long heads,
+                    unsigned long spt, unsigned long *first, unsigned long *length);
+
 /* OS32 の区画 (sid = PC98PT_SID_OS32 の最初の項目) を探して範囲を返す。
  * out_idx は NULL 可。見つからなければ NOTFOUND、範囲が壊れていれば RANGE。 */
 int  pc98pt_find_os32(const unsigned char *sect,

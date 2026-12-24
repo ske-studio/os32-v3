@@ -182,6 +182,7 @@ int ext2_write_data_block(Ext2Ctx *ctx, u32 block_num, const void *buf);
  * Validate the whole range before I/O. One Device request on valid input.
  * Success 0 / negative Device error; failed read destination is undefined,
  * failed writes may be partial. Neither entry calls ext2_fs_error. */
+/* Reads only. Contiguous writes can span the full EXT2_WRITE_WINDOW_BLOCKS. */
 #define EXT2_DATA_RUN_MAX_BLOCKS 32u
 int ext2_read_data_blocks(Ext2Ctx *ctx, u32 first, u32 blocks, void *dst);
 int ext2_write_data_blocks(Ext2Ctx *ctx, u32 first, u32 blocks, const void *src);

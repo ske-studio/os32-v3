@@ -593,6 +593,26 @@ msgid "format_done"
 msgstr "フォーマットが完了しました。\n"
 
 msgctxt "app:sh"
+msgid "format_confirm"
+msgstr "%s をフォーマットします。yes で実行、ほかは中止: "
+
+msgctxt "app:sh"
+msgid "format_cancel"
+msgstr "中止しました。\n"
+
+msgctxt "app:sh"
+msgid "format_part_fat"
+msgstr "format: 区画 %d は FAT です。ext2 でフォーマットできません。\n"
+
+msgctxt "app:sh"
+msgid "format_part_unknown"
+msgstr "format: 区画 %d の種類が不明です。ext2 でフォーマットできません。\n"
+
+msgctxt "app:sh"
+msgid "format_part_missing"
+msgstr "format: 区画 %d がありません。\n"
+
+msgctxt "app:sh"
 msgid "sfs_settings"
 msgstr "sfs: 'sfs run' の実行中は設定を変更できません\n"
 
@@ -650,7 +670,7 @@ msgstr "gfxmode: /etc/system.cfg に書き込めません\n"
 
 msgctxt "app:sh"
 msgid "hd_confirm"
-msgstr "hd%d に書き込みます。書いた範囲のデータは消えます。yes で実行、ほかは中止: "
+msgstr "%s に書き込みます。書いた範囲のデータは消えます。yes で実行、ほかは中止: "
 
 msgctxt "app:sh"
 msgid "hd_refused"
@@ -3911,3 +3931,88 @@ msgstr "Apple_Free 項目"
 msgctxt "common"
 msgid "inst_replace_with"
 msgstr "の置換先:"
+
+#. max-cols: 40
+msgctxt "app:t5a_display"
+msgid "reader_busy"
+msgstr "別の端末が出力を読んでいます"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "slots_full"
+msgstr "mucom: アプリの起動枠が満杯です（上限 4 本）\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "remount_failed"
+msgstr "fsck: %1$s: 再マウント失敗 (rc=%2$d) 次を実行してください: mount %3$s %4$s ext2\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "remount"
+msgstr "fsck: %s: 再マウントしました\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "not_ext2"
+msgstr "fsck: %s: ext2 ではありません\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "busy"
+msgstr "fsck: %s: 使用中です。ファイルを閉じるか umount して再実行してください\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "console"
+msgstr "fsck: 修復にはテキスト端末が必要です (ここでは -n のみ)\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "unsupported"
+msgstr "fsck: %s: 未対応です\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "checking"
+msgstr "fsck: %1$s (%2$s) 検査中。中断後は mount %3$s %4$s ext2\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "repaired"
+msgstr "fsck: %s: 修復しました\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "clean"
+msgstr "fsck: %s: 異常なし\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "magic"
+msgstr "fsck: %s: MAGIC NUMBER WRONG。-b で予備を指定してください\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "journal"
+msgstr "fsck: %s: ext3 ジャーナルには未対応です。変更はありません\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "features"
+msgstr "fsck: %s: 未対応です。変更はありません\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "memory"
+msgstr "fsck: メモリ不足です (%u KiB 必要)。変更はありません\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "remain"
+msgstr "fsck: %1$s: エラーが残っています。fsck -y %2$s を実行してください\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "root_remain"
+msgstr "fsck: %s: エラーが残っています\n"

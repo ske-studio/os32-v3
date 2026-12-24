@@ -93,7 +93,9 @@ static int sh_char_columns(const char *s)
         cp = ((u32)(p[0] & 0x0F) << 12) | ((u32)(p[1] & 0x3F) << 6) | (p[2] & 0x3F);
     else return 2;
     if (cp == 0xA5 || (cp >= 0xFF61 && cp <= 0xFF9F)) return 1;
-#ifndef SHELL_AS_APP
+#ifdef SHELL_AS_APP
+    if (sh_terminal_input && cp >= 0xA0 && cp <= 0x24F) return 1;
+#else
     if (cp >= 0xFF01 && cp <= 0xFF5E) return 1;
 #endif
     return 2;

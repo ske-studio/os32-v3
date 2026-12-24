@@ -25,7 +25,7 @@
 #define VFS_DEV_UNIT_MAX   4 /* Lexical units; independent of device presence. */
 #define VFS_MAX_FS         8
 #define VFS_FIRST_FILE_FD 3 /* stdin, stdout and stderr occupy 0..2. */
-#define VFS_MAX_OPEN_FILES 16
+#define VFS_MAX_OPEN_FILES 25
 #define VFS_MNTPATH_MAX    16
 
 /* デバイス種別と、ops->mount() へ渡すデバイス指定のエンコード。
@@ -33,6 +33,8 @@
  * VFS_MOUNT_DEV_ID() を使うこと。下位バイトだけを見ると、別種別の
  * 同一 unit 番号 (fd0 と hd0 等) を取り違えて同じ実デバイスを
  * 二重マウントする (2026-09-10 の ext2 スーパーブロック巻き戻し)。 */
+#define VFS_HD_UNIT(id) ((id) & 3)
+#define VFS_HD_PART(id) (((id) >> 2) & 63)
 #define VFS_DEV_HD      0
 #define VFS_DEV_FD      1
 #define VFS_DEV_SERIAL  2
@@ -200,7 +202,11 @@ typedef struct {
     int (*same_file)(void *ctx, const char *first, const char *second);
     /* Optional read-only probe. Return ISDIR for directories. */
     int (*open_read)(void *ctx, const char *path, u32 *size);
+    void (*part_range)(void *ctx, u32 *start, u32 *sectors);
 } VfsOps;
+
+/* Physical half-open sector ranges. Slot zero is busy too, -1 means free. */
+int vfs_part_busy(int unit, u32 start, u32 sectors);
 
 /* ---- VFS API ---- */
 
@@ -228,6 +234,7 @@ int  vfs_umount_checked(const char *prefix);
  * 対象外の番号は VFS_ERR_INVAL。KAPI dev_mount_count。 */
 int  vfs_dev_mount_count(int drive);
 int  vfs_is_mounted(const char *prefix);
+const char *vfs_fsck_prefix(const char *path, int type, int id, void **ctx);
 const char *vfs_fstype(const char *prefix);
 int vfs_fs_info(const char *path, u32 index, OS32_FsInfo *out, u32 size);
 const char *vfs_devname(const char *prefix);
@@ -317,10 +324,8 @@ int vfs_quarantine_sqlite(const VfsSqliteCookie *cookie);
 #define VFS_FONT_OPEN_PROTECT 1u  /* vfs_close_owned の安全網から外す */
 #define VFS_FONT_OPEN_PIN     2u  /* 実体の unlink・置き換え rename を BUSY に */
 /* font FD の予算 (T7 票の状態行 T7b-a6 の実測で決めた値)。
- * TASK_FONTPERF F3 (fontperf 設計 §1#5・F-6): 束 (.g16) の 3 本目の lease で
- * SHELL / APP / APP_TOTAL を +1 (2→3)。合計を VFS_MAX_OPEN_FILES - 3 = 13 に
- * 収めるため RESERVED を 9→7 (a6 の実測 peak 3 の 2 倍余りの元の提案値) に戻した。
- * a6 の PM 決定で足した app の平文 open 2 本ぶんの余裕はここで無くなる (PM 判断)。
+ * GUI アプリ 4 本が各 3 本 (face 2 本と .g16) を同時に開けるよう、
+ * APP_TOTAL と FD 表を各 9 枠増やし、一般用の予約は保つ。
  *   RESERVED      … FEP 辞書・SQLite DB+journal・標準 redirect・pipe・loader の peak
  *   MAX_SHELL     … 常駐 shell の lease
  *   MAX_APP       … app の lease (owner ごと)
@@ -330,7 +335,7 @@ int vfs_quarantine_sqlite(const VfsSqliteCookie *cookie);
 #define VFS_FONT_FD_RESERVED      7
 #define VFS_FONT_FD_MAX_SHELL     3
 #define VFS_FONT_FD_MAX_APP       3
-#define VFS_FONT_FD_MAX_APP_TOTAL 3
+#define VFS_FONT_FD_MAX_APP_TOTAL 12
 typedef struct {
     int fd;
     u32 generation;   /* open_files[fd].generation */

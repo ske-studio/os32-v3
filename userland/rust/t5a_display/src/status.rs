@@ -56,7 +56,7 @@ pub struct SinkStatus {
 }
 
 /// Live (con_sink) 用の状態行。fixture 用とは別物なので分けてある。
-fn live_lines(s: &Display<'_>, runs: u64, paint_error: bool, k: &SinkStatus) -> [Line; LINE_COUNT] {
+fn live_lines(s: &Display<'_>, paint_error: bool, k: &SinkStatus) -> [Line; LINE_COUNT] {
     let mut out: [Line; LINE_COUNT] = core::array::from_fn(|_| Line::new());
     if paint_error {
         write!(out[0], "PAINT ERROR").unwrap();
@@ -95,10 +95,9 @@ fn live_lines(s: &Display<'_>, runs: u64, paint_error: bool, k: &SinkStatus) -> 
     .unwrap();
     write!(
         out[4],
-        "top={} rows={} prev_runs={}",
+        "top={} rows={}",
         s.top,
-        s.terminal.model().state().retained_rows.end,
-        runs
+        s.terminal.model().state().retained_rows.end
     )
     .unwrap();
     out
@@ -106,12 +105,11 @@ fn live_lines(s: &Display<'_>, runs: u64, paint_error: bool, k: &SinkStatus) -> 
 
 pub fn lines(
     s: &Display<'_>,
-    runs: u64,
     paint_error: bool,
     sink: &SinkStatus,
 ) -> [Line; LINE_COUNT] {
     if s.fixture == Fixture::Live {
-        return live_lines(s, runs, paint_error, sink);
+        return live_lines(s, paint_error, sink);
     }
     let mut out: [Line; LINE_COUNT] = core::array::from_fn(|_| Line::new());
     let fixture = match s.fixture {
@@ -149,10 +147,9 @@ pub fn lines(
     }
     write!(
         out[4],
-        "top={} rows={} prev_runs={}",
+        "top={} rows={}",
         s.top,
-        s.terminal.model().state().retained_rows.end,
-        runs
+        s.terminal.model().state().retained_rows.end
     )
     .unwrap();
     out
@@ -167,16 +164,16 @@ mod tests {
         let mut cells = [BLANK; CAPACITY];
         let s = Display::load(&mut cells, Fixture::Full).unwrap();
         let k = SinkStatus::default();
-        let l = lines(&s, 42, false, &k);
+        let l = lines(&s, false, &k);
         assert_eq!(l[0].bytes(), b"3 FULL feed:Full");
         assert_eq!(l[1].bytes(), b"consumed=2561 bytes");
         assert_eq!(l[2].bytes(), b"unconsumed=1 bytes");
         assert_eq!(l[3].bytes(), b"pending=0058,----");
-        assert_eq!(l[4].bytes(), b"top=0 rows=64 prev_runs=42");
+        assert_eq!(l[4].bytes(), b"top=0 rows=64");
         drop(s);
         let s = Display::load(&mut cells, Fixture::Finish).unwrap();
-        assert_eq!(lines(&s, 0, false, &k)[0].bytes(), b"5 FINISH finish:Full");
-        assert_eq!(lines(&s, 0, true, &k)[0].bytes(), b"PAINT ERROR");
+        assert_eq!(lines(&s, false, &k)[0].bytes(), b"5 FINISH finish:Full");
+        assert_eq!(lines(&s, true, &k)[0].bytes(), b"PAINT ERROR");
     }
 
     #[test]
@@ -197,25 +194,25 @@ mod tests {
             inject_short: 0,
             clip_error: None,
         };
-        let l = lines(&s, 9, false, &k);
+        let l = lines(&s, false, &k);
         assert_eq!(l[0].bytes(), b"LIVE reading");
         assert_eq!(l[1].bytes(), b"in=4096B rec=37");
         assert_eq!(l[2].bytes(), b"dropped=5 ring=128B");
         assert_eq!(l[3].bytes(), b"bad=2B wrap=1 lost=3");
-        assert_eq!(l[4].bytes(), b"top=0 rows=1 prev_runs=9");
+        assert_eq!(l[4].bytes(), b"top=0 rows=1");
 
         /* 読み手拒否は「busy」で出し、まだ諦めていないことも分かる。 */
         k.error = Some(crate::sink::ERR_EXIST);
-        assert_eq!(lines(&s, 0, false, &k)[0].bytes(), b"LIVE busy rc=-5");
+        assert_eq!(lines(&s, false, &k)[0].bytes(), b"LIVE busy rc=-5");
         /* 直らない失敗は stopped まで出す。 */
         k.error = Some(crate::sink::ERR_INVAL);
         k.stopped = true;
         assert_eq!(
-            lines(&s, 0, false, &k)[0].bytes(),
+            lines(&s, false, &k)[0].bytes(),
             b"LIVE err rc=-9 stopped"
         );
         /* Paint の失敗はすべてに優先する。 */
-        assert_eq!(lines(&s, 0, true, &k)[0].bytes(), b"PAINT ERROR");
+        assert_eq!(lines(&s, true, &k)[0].bytes(), b"PAINT ERROR");
     }
 
     #[test]
@@ -224,29 +221,29 @@ mod tests {
         let s = Display::load(&mut cells, Fixture::Live).unwrap();
         let mut k = SinkStatus::default();
         /* 何も起きていなければ読み出し側の行はそのまま。 */
-        assert_eq!(lines(&s, 0, false, &k)[0].bytes(), b"LIVE reading");
+        assert_eq!(lines(&s, false, &k)[0].bytes(), b"LIVE reading");
         /* 負の戻り値は必ず出す (票 §6 K7-A)。 */
         k.inject_error = Some(crate::sink::ERR_EXIST);
         assert_eq!(
-            lines(&s, 0, false, &k)[0].bytes(),
+            lines(&s, false, &k)[0].bytes(),
             b"LIVE reading inject rc=-5"
         );
         /* あふれで消えた打鍵も出す。 */
         k.inject_short = 12;
         assert_eq!(
-            lines(&s, 0, false, &k)[0].bytes(),
+            lines(&s, false, &k)[0].bytes(),
             b"LIVE reading inject rc=-5 injdrop=12"
         );
         /* 読めていない理由と同居できる。 */
         k.error = Some(crate::sink::ERR_EXIST);
         assert_eq!(
-            lines(&s, 0, false, &k)[0].bytes(),
+            lines(&s, false, &k)[0].bytes(),
             b"LIVE busy rc=-5 inject rc=-5 injdrop=12"
         );
         /* クリップボードの失敗も同じ行に足す (票 N4b、[V4])。 */
         k.clip_error = Some(-103);
         assert_eq!(
-            lines(&s, 0, false, &k)[0].bytes(),
+            lines(&s, false, &k)[0].bytes(),
             b"LIVE busy rc=-5 inject rc=-5 injdrop=12 clip rc=-103"
         );
     }

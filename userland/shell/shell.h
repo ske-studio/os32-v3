@@ -10,6 +10,7 @@
 
 void sh_msg(u8 attr, unsigned long id, const char *en, ...)
     __attribute__((format(printf, 3, 4)));
+int sh_ask_yes(unsigned long id, const char *prompt, const char *target);
 
 #define str_eq(a, b) (strcmp((a), (b)) == 0)
 #define str_startswith(a, b) (strncmp((a), (b), strlen(b)) == 0)

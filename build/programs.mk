@@ -60,6 +60,7 @@ UTIL_CRT := $(CRT0_OBJ)
 UTIL_LINK = $(LD) $(PROGRAM_LDFLAGS)
 UTIL_LIBS := -lc -lgcc
 include build/utils.mk
+include build/fsck.mk
 C_BASE_PROGRAMS = $(C_CMDS) $(C_TESTS) $(C_SYSTEM)
 BASE_PROGRAMS_BIN = $(addsuffix .bin,$(UTIL_APPS)) $(C_BASE_PROGRAMS:.c=.bin) userland/shell.bin userland/diag/h2_stack512.bin
 
@@ -822,7 +823,7 @@ $(eval $(call DEFINE_RUST_PROGRAM,gui_demo,userland/diag,))
 # v1.2 の client API 試験 (C4): MessageBox/File/Input の modal_result、session_launch、icon16。stub のみ
 $(eval $(call DEFINE_RUST_PROGRAM,v12_api_test,userland/diag,))
 # T5a: 静的 Unicode consumer も gfx の v76 KAPI stub を使う。
-$(eval $(call DEFINE_RUST_PROGRAM,t5a_display,userland/diag,))
+$(eval $(call DEFINE_RUST_PROGRAM,t5a_display,userland/diag,$$(LIBMSG_OBJ)))
 programs: t5a_display_rust
 # v1.2 File Manager (C5): Win3.1 風 2 ペイン、SESSION_REQUEST で起動依頼。stub のみ
 $(eval $(call DEFINE_RUST_PROGRAM,filer,userland/system,$$(LIBMSG_OBJ)))

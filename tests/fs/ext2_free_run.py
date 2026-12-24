@@ -15,7 +15,7 @@ def run_disk(fixture):
     includes = (".", "sys/include", "sys/arch/x86", "sys/fs", "sys/fs/ext2",
                 "sys/kern", "sys/kern/mm", "sys/hal/block", "sys/hal/input",
                 "sys/platform/pc98", "sdk/include/os32", "lib")
-    ext2 = ("dir", "file", "fmt", "inode", "layout", "super", "vfs")
+    ext2 = ("dir", "file", "fmt", "inode", "layout", "raw", "super", "vfs")
     subprocess.run([cc, "-O2", "-ffreestanding", "-ffunction-sections", "-fdata-sections",
                     "-D__cdecl=", "-nostdlib", *["-I" + path for path in includes],
                     f"tests/support/fixtures/ext2_free_run/{fixture}",

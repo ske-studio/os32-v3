@@ -1,0 +1,246 @@
+"""Exercise both newlib builds against sparse ext2 files under qemu."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.media import Failure, main
+
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").digest()
+
+
+def field(path, offset, fmt="I", value=None):
+    with path.open("r+b") as f:
+        f.seek(offset)
+        if value is not None:
+            f.write(struct.pack("<" + fmt, value))
+        else:
+            return struct.unpack("<" + fmt, f.read(struct.calcsize("<" + fmt)))[0]
+
+
+def create(name, groups=1, extra="", inode_size=128):
+    path = Path(name)
+    subprocess.run(["mke2fs", "-qFt", "ext2", "-b", "1024", "-I", str(inode_size),
+                    "-N", str(groups * 256), "-O", "none,filetype,sparse_super" + extra,
+                    path, str(groups * 8192)], check=True)
+    return path
+
+
+def edit(path, command):
+    subprocess.run(["debugfs", "-w", "-R", command, path], check=True)
+
+
+def inspect(path, command):
+    return subprocess.check_output(["debugfs", "-R", command, path])
+
+
+def inode(path, name):
+    match = re.search(rb"Inode: (\d+)", inspect(path, f"stat {name}"))
+    if not match:
+        raise Failure(f"FAIL {path} missing inode for {name}")
+    return int(match[1])
+
+
+def recovered(path, ino):
+    match = re.search(rb"^/" + str(ino).encode() + rb"/[^/]*/[^/]*/[^/]*/(#\d+)/",
+                      inspect(path, "ls -p /lost+found"), re.M)
+    if not match:
+        raise Failure(f"FAIL {path} missing recovered inode {ino}")
+    return f"/lost+found/{match[1].decode()}"
+
+
+def content(path, name, expected=b"sample"):
+    if inspect(path, f"cat {name}") != expected:
+        raise Failure(f"FAIL {path} lost contents of {name}")
+
+
+def damage_bitmap(path, bitmap, free):
+    field(path, bitmap * 1024 + 900, "B", 1)
+    field(path, 1024 + 12, "I", free - 1)
+
+
+def exercise(command):
+    def run(path, args, status, message="", failure=None, unchanged=None):
+        if unchanged is None:
+            unchanged = "-n" in args or status != 0
+        before = digest(path) if unchanged else None
+        result = subprocess.run([*command, *args.split(), path], stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, timeout=60, text=True, errors="replace")
+        print(path, args, result.returncode, result.stdout, flush=True)
+        if result.returncode != status or message not in result.stdout:
+            raise Failure("FAIL " + (failure or path.name))
+        if before and before != digest(path):
+            raise Failure("FAIL modified " + path.name)
+        return result.stdout
+
+    def verify_clean(path, failure=None):
+        if subprocess.run(["e2fsck", "-fn", path]).returncode:
+            raise Failure("FAIL " + (failure or path.name))
+
+    def repair(path, failure=None):
+        run(path, "-n", 8, failure=failure)
+        run(path, "-y", 0, failure=failure)
+        verify_clean(path, failure)
+
+    Path("data").write_text("sample")
+    for name in ("cache", "trial"):
+        path = create(name)
+        run(path, "-y", 8, "cannot allocate memory" if name == "cache" else "not enough memory")
+
+    for name, features in (("journal", ",has_journal"), ("extent", ",extent")):
+        path = create(name, extra=features)
+        for mode in ("-n", "-y"):
+            run(path, mode, 8, "not supported")
+
+    path = create("state")
+    field(path, 1024 + 58, "H", 3)
+    run(path, "-y", 0)
+    if field(path, 1024 + 58, "H") != 1:
+        raise Failure("FAIL state")
+
+    for name, change in (("orphan", "unlink /a"), ("stale", "clri /a"),
+                         ("links", "sif /a links_count 3"),
+                         ("xattr", "sif /a links_count 3"),
+                         ("shared", "sif /a links_count 3")):
+        path = create(name, extra=",ext_attr" if name in ("xattr", "shared") else "")
+        edit(path, "write data /a")
+        if name == "orphan":
+            ino = inode(path, "/a")
+        if name in ("xattr", "shared"):
+            edit(path, "ea_set /a user.test value")
+            table = field(path, 2048 + 8) * 1024
+            acl = field(path, table + 11 * 128 + 104)
+            if not acl:
+                raise Failure("FAIL missing external attribute")
+            if name == "shared":
+                edit(path, "write data /b")
+                edit(path, f"sif /b file_acl {acl}")
+                edit(path, "sif /b blocks 4")
+                field(path, acl * 1024 + 4, "I", 2)
+            run(path, "-n", 0, failure="xattr image not clean")
+        edit(path, change)
+        if name == "stale":
+            run(path, "-p", 8, "UNEXPECTED INCONSISTENCY")
+        repair(path)
+        if name == "orphan":
+            content(path, recovered(path, ino))
+        elif name != "stale":
+            content(path, "/a")
+            if name == "shared":
+                content(path, "/b")
+
+    path = create("preen")
+    run(path, "-p", 0, unchanged=True)
+    edit(path, "write data /a")
+    ino = inode(path, "/a")
+    edit(path, "unlink /a")
+    damage_bitmap(path, field(path, 2048), field(path, 1024 + 12))
+    run(path, "-p", 0, "SALVAGED")
+    verify_clean(path)
+    content(path, recovered(path, ino))
+
+    for adjust in (False, True):
+        path = create(f"orphan-dir-{adjust}")
+        edit(path, "rmdir /lost+found")
+        edit(path, "mkdir /orphan")
+        edit(path, "write data /orphan/a")
+        ino = inode(path, "/orphan")
+        edit(path, "unlink /orphan")
+        if adjust:
+            # debugfs unlink leaves the parent's link count unchanged.
+            edit(path, "sif / links_count 2")
+        run(path, "-n", 8)
+        run(path, "-y", 0, f"DIR I={ino} CONNECTED")
+        verify_clean(path, "orphan directory link count")
+        content(path, recovered(path, ino) + "/a")
+
+    for parent_removed in (False, True):
+        path = create(f"orphan-dir-parent-removed-{parent_removed}")
+        if parent_removed:
+            edit(path, "rmdir /lost+found")
+        edit(path, "mkdir /parent")
+        edit(path, "mkdir /parent/orphan")
+        edit(path, "write data /parent/orphan/a")
+        ino = inode(path, "/parent/orphan")
+        edit(path, "unlink /parent/orphan")
+        if parent_removed:
+            edit(path, "rmdir /parent")
+        run(path, "-n", 8)
+        run(path, "-y", 0, f"DIR I={ino} CONNECTED")
+        verify_clean(path, "orphan directory link count")
+        content(path, recovered(path, ino) + "/a")
+
+    path = create("missing-dot")
+    edit(path, "mkdir /d")
+    edit(path, "write data /a")
+    edit(path, "sif /a links_count 2")
+    block = int(inspect(path, "blocks /d").split()[0])
+    # Replace '.' with a second name for /a, leaving no slot to insert '.'.
+    field(path, block * 1024, "I", inode(path, "/a"))
+    field(path, block * 1024 + 7, "B", 1)  # regular file
+    field(path, block * 1024 + 8, "B", ord("b"))
+    field(path, 1024 + 58, "H", 2)
+    run(path, "-y", 8, "CANNOT FIX, FIRST ENTRY", unchanged=False)
+    if field(path, 1024 + 58, "H") & 1:
+        raise Failure("FAIL missing-dot marked clean")
+
+    path = create("inode-256", inode_size=256)
+    run(path, "-n", 0)
+    data = b"x" * (14 * 1024)
+    Path("indirect").write_bytes(data)
+    edit(path, "write indirect /a")
+    ino = inode(path, "/a")
+    retained = 13 * 1024
+    edit(path, f"sif /a size {retained}")
+    run(path, "-n", 8, f"PARTIALLY TRUNCATED INODE I={ino}")
+    run(path, "-y", 0)
+    verify_clean(path)
+    content(path, "/a", data[:retained])
+
+    path = create("backup", groups=2)
+    edit(path, "write data /a")
+    field(path, 1024 + 56, "H", 0)
+    run(path, "-n", 8, "MAGIC NUMBER WRONG")
+    run(path, "-y -b 16386", 0, "UPDATE STANDARD SUPERBLOCKS")
+    run(path, "-n", 0)
+    verify_clean(path)
+    content(path, "/a")
+
+    for groups in (1, 2, 17, 33, 513):
+        path = create(f"groups-{groups}", groups)
+        failure = "image over 4 GiB" if groups == 513 else path.name
+        free = field(path, 1024 + 12)
+        summary = run(path, "-n", 0, "Phase 5", failure)
+        if not re.search(rf"\d+ files, \d+ used, {free} free", summary):
+            raise Failure("FAIL summary " + path.name)
+        if groups == 2:
+            run(path, "-p -b 16386", 1)
+            run(path, "-n -b 16386", 0, "Alternate super block location: 16386")
+        # Mark a free block in the last group and distort the SB total.
+        bitmap = field(path, 2048 + (groups - 1) * 32)
+        if groups == 513 and f"seek {bitmap * 1024} sector {bitmap * 2}" not in summary:
+            raise Failure("FAIL image over 4 GiB")
+        print("last bitmap", bitmap, "byte offset", bitmap * 1024)
+        damage_bitmap(path, bitmap, free)
+        repair(path, failure)
+
+
+def verify(config):
+    out = Path(os.environ["OS32_VERIFY_OUT"]).resolve()
+    subprocess.run(["make", "-j10", "-B", "-f", "build/fsck.mk", f"out={out}",
+                    f"config={config}"], check=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        os.chdir(tmp)
+        exercise(["qemu-i386" if config == "pc98" else "qemu-ppc", out / "fsck.elf"])
+
+
+if __name__ == "__main__":
+    main(lambda config: None, verify)

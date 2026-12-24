@@ -30,13 +30,13 @@ static u32 word(const u8 *p)
 
 static int present(int unit)
 {
-    return (unsigned)unit < IDE_MAX_DRIVES && dev_raw_disk(unit);
+    return (unsigned)unit <= 255 && dev_raw_disk(VFS_HD_UNIT(unit));
 }
 
 static int capacity(int unit, u32 *size)
 {
     IdeInfo info;
-    if (!present(unit) || dev_block_ioctl(dev_raw_disk(unit), DEV_BLOCK_INFO, &info) || info.phys_sector_size != 512)
+    if (!present(unit) || dev_block_ioctl(dev_raw_disk(VFS_HD_UNIT(unit)), DEV_BLOCK_INFO, &info) || info.phys_sector_size != 512)
         return OS32_ERR_INVAL;
     *size = info.total_sectors;
     return 0;
@@ -76,7 +76,7 @@ static int flush(u32 unit)
 static int range_ok(int unit, u32 lba, u32 count)
 {
     struct dev_range r = {lba, count};
-    return dev_block_ioctl(dev_raw_disk(unit), DEV_BLOCK_RANGE, &r) == 1;
+    return dev_block_ioctl(dev_raw_disk(VFS_HD_UNIT(unit)), DEV_BLOCK_RANGE, &r) == 1;
 }
 
 static const InstallPlanPartitionV1 *partition(const InstallPlanV1 *p, u32 i)
@@ -237,14 +237,13 @@ static int rescan(const InstallPlanV1 *p, u32 generation)
 
 static int find_part(int unit, u32 *start, u32 *len)
 {
-    (void)unit; (void)start; (void)len;
-    return EXT2_ERR_INVAL;
+    return platform_part_resolve(VFS_HD_UNIT(unit), VFS_HD_PART(unit), start, len);
 }
 
 static Device *format_device(int unit)
 {
     u32 size;
-    return capacity(unit, &size) ? 0 : dev_raw_disk(unit);
+    return capacity(unit, &size) ? 0 : dev_raw_disk(VFS_HD_UNIT(unit));
 }
 
 static const struct ext2_medium_ops ops = {
@@ -368,7 +367,7 @@ int platform_install_format_hd(int drv, u32 sectors)
 const struct install_medium *platform_install_medium(void)
 {
     static const struct install_medium ops = {
-        .requires_raw_reservation = 1, .is_view = pm_install_is_view,
+        .is_view = pm_install_is_view,
         .identify = identify, .validate = validate, .changed_lba = changed_lba,
         .check_table = check_table, .view_unit = pm_install_view_unit,
         .resolve = pm_install_resolve, .read = read_one, .write = write_many,

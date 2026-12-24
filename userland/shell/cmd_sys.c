@@ -205,6 +205,33 @@ static const char *format_reason(int rc)
     }
 }
 
+static int format_partition(const char *name, const char *fs)
+{
+    int part = hd_partition_number(name + 3);
+    if (part < 0 || (fs && strcmp(fs, "fat") && strcmp(fs, "ext2"))) return -1;
+    if (fs && !strcmp(fs, "fat")) {
+        sh_msg(ATTR_RED, M_FORMAT_UNSUPPORTED);
+        return SH_STATUS_ERROR;
+    }
+    int unit = name[2] - '0';
+    if (g_api->ide_write_sectors(unit, 0, 0, NULL)) {
+        sh_msg(ATTR_RED, M_FORMAT_DENIED);
+        return SH_STATUS_ERROR;
+    }
+    if (!sh_ask_yes(M_FORMAT_CONFIRM, name)) {
+        sh_msg(ATTR_WHITE, M_FORMAT_CANCEL);
+        return SH_STATUS_ERROR;
+    }
+    int rc = g_api->ext2_format(OS32_DRV_HDPART(unit, part), 0);
+    if (!rc) sh_msg(ATTR_GREEN, M_FORMAT_DONE);
+    else if (rc == -18 && !fs) sh_msg(ATTR_RED, M_FORMAT_UNSUPPORTED);
+    else if (rc == -18) sh_msg(ATTR_RED, M_FORMAT_PART_FAT, part);
+    else if (rc == -13) sh_msg(ATTR_RED, M_FORMAT_PART_UNKNOWN, part);
+    else if (rc == -3) sh_msg(ATTR_RED, M_FORMAT_PART_MISSING, part);
+    else sh_msg(ATTR_RED, M_FORMAT_FAILED, format_reason(rc), rc);
+    return rc ? SH_STATUS_ERROR : 0;
+}
+
 static int cmd_format(int argc, char **argv)
 {
     int drv = 0;
@@ -214,6 +241,11 @@ static int cmd_format(int argc, char **argv)
 
     if (argc < 2 || argc > 3) goto usage;
     p = argv[1];
+    if (p[0] == 'h' && p[1] == 'd' && p[2] >= '0' && p[2] <= '3' && p[3] == 'p') {
+        ret = format_partition(p, argc == 3 ? argv[2] : NULL);
+        if (ret < 0) goto usage;
+        return ret;
+    }
     if (p[0] == 'l' && p[1] == 'o') {
         p += 2;
         if (*p < '0' || *p > '3' || p[1]) goto usage;

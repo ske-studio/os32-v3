@@ -20,9 +20,46 @@ Device *ext2_dev_for(int ide_drive)
     char devname[EXT2_DEVICE_NAME_CAP];
     devname[0] = 'h';
     devname[1] = 'd';
-    devname[2] = (char)('0' + (ide_drive & 0xFF));
+    int unit = (unsigned)ide_drive <= 255 ? VFS_HD_UNIT(ide_drive) : VFS_MOUNT_DEV_ID(ide_drive);
+    devname[2] = (char)('0' + unit);
     devname[3] = '\0';
     return dev_find(devname);
+}
+
+static int platform_part_resolve(int unit, unsigned number, u32 *base, u32 *len,
+                                 int formatting)
+{
+    struct platform_disk_geometry info = {0};
+    Device *dev = dev_raw_disk(unit);
+    u8 table[PC98PT_SECTOR_SIZE];
+    PC98PartEntry entry;
+    unsigned long first, sectors;
+    u16 heads, spt;
+    if (!number || number > PC98PT_MAX_ENTRIES) return EXT2_ERR_NOTFOUND;
+    if (!dev || dev_block_ioctl(dev, DEV_BLOCK_GEOMETRY, &info) ||
+        dev_blk_read_lba(dev, 0, 1, table)) return EXT2_ERR_IO;
+    if (pc98pt_disk_kind(table, info.total_sectors, info.phys_sector_size) != PC98PT_NATIVE)
+        return EXT2_ERR_NOPART;
+    if (dev_blk_read_lba(dev, PC98PT_LBA, 1, table)) return EXT2_ERR_IO;
+    if (pc98pt_get(table, number - 1, &entry) ||
+        pc98pt_entry_empty(&entry)) return EXT2_ERR_NOTFOUND;
+    int src = bootinfo_part_geom(unit, &heads, &spt);
+    if (formatting && src != BOOTINFO_GEOM_BIOS) return EXT2_ERR_INVAL;
+    if (src < 0 || !info.total_sectors ||
+        (info.phys_sector_size && info.phys_sector_size != 512) ||
+        pc98pt_entry_range(&entry, heads, spt, info.total_sectors, &first, &sectors))
+        return EXT2_ERR_NOPART;
+    if (entry.sys_id != PC98PT_SID_OS32) {
+        if (formatting && pc98pt_is_fat(entry.sys_id))
+            return EXT2_ERR_FAT;
+        return EXT2_ERR_NOPART;
+    }
+    if (first < EXT2_FMT_MIN_LBA ||
+        first + sectors > hdprep_disk_limit(info.total_sectors, heads, spt))
+        return EXT2_ERR_INVAL;
+    *base = first;
+    *len = sectors;
+    return EXT2_OK;
 }
 
 /* 区画表を読む共通部。geom_src (NULL 可) にどちらの幾何で CHS を LBA にしたか
@@ -92,6 +129,11 @@ int platform_ext2_resolve(int ide_drive, Device **dev, u32 *base, u32 *len)
         if (ret == EXT2_OK) *dev = loop->dev(ide_drive);
         return ret;
     }
+    if ((unsigned)ide_drive <= 255 && VFS_HD_PART(ide_drive)) {
+        *dev = ext2_dev_for(ide_drive);
+        if (!*dev) return EXT2_ERR_IO;
+        return platform_part_resolve(VFS_HD_UNIT(ide_drive), VFS_HD_PART(ide_drive), base, len, 0);
+    }
     if (ide_drive < 0 || ide_drive >= VFS_DEV_UNIT_MAX) return EXT2_ERR_IO;
     if (!dev_raw_disk(ide_drive)) return EXT2_ERR_IO;
 
@@ -131,6 +173,8 @@ static int ide_total_sectors(int drv, u32 *out)
 static int ide_find_part(int ide_drive, u32 *start, u32 *len)
 {
     int src = 0;
+    if ((unsigned)ide_drive <= 255 && VFS_HD_PART(ide_drive))
+        return platform_part_resolve(VFS_HD_UNIT(ide_drive), VFS_HD_PART(ide_drive), start, len, 1);
     int ret = ext2_find_partition_ex(ide_drive, start, len, &src, NULL,
                                      (unsigned)ide_drive < VFS_DEV_UNIT_MAX);
     if (ret != EXT2_OK) return ret;
@@ -152,7 +196,7 @@ static int disk_present(int unit)
 static int disk_range_ok(int unit, u32 lba, u32 count)
 {
     struct dev_range r = {lba, count};
-    return dev_block_ioctl(dev_raw_disk(unit), DEV_BLOCK_RANGE, &r) == 1;
+    return dev_block_ioctl(dev_raw_disk((unsigned)unit <= 255 ? VFS_HD_UNIT(unit) : unit), DEV_BLOCK_RANGE, &r) == 1;
 }
 
 const struct ext2_medium_ops ext2_medium_ide_ops = {

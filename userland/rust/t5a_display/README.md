@@ -21,15 +21,15 @@ PC-98 では Normal 以上の GUI.PKG から `/usr/bin/t5a_display.bin` に導�
 - Ctrl+C は接続中なら ESC と同じ取消を要求し、プロンプトでは入力行を消す。
   IME の未確定がある時は先にその取消に使う。
 - 表示移動は UP/DOWN/ROLLUP/ROLLDOWN/HOME。F9 はコピー、F10 は貼り付け。
-  読み手権限が取れない場合は busy を表示し、打鍵を注入しない。
+  別の端末が出力を読んでいる間は起動と打鍵の注入を止める。その端末を閉じると次の読み出しから使える。
 
 ## 表示と入力の境界
 
 `sink.rs` は `con_sink` のレコード列を解く純パーサ。EXIT の共有定義は
 `sdk/include/os32/os32_kapi_shared.h` (`CON_SINK_REC_EXIT`) と
 同 `:697` (`CON_SINK_HDR_EXIT`) にある。
-`session.rs` は CLEAR と容量満杯時の再初期化を `Fixture::Live` にまとめ、
-畳んだ回数・捨てた文字・無視した CURSOR を状態行へ渡す。履歴を黙って消さない。
+`session.rs` は CLEAR で画面を初期化する。
+Live は満杯になると先頭16行を捨て、残り48行を詰める。表示位置も16行戻し、先頭で止める。
 読み出しは反復タイマで行い、待ちは GUI の GetMessage 経路を使う。
 最下行は端末のプロンプト行で、本文の描画・clip に含めない。
 
@@ -81,7 +81,6 @@ Rect値を保持しただけではPaint権限にはしない。base clipの設�
 本文は gapi::text で GUI の字形を背景ごと描く (不透過。続く字が左から順に上書きするので、幅の広い字の余りは残らない)。幅が違い得る文字の後は
 次の桁から描き直す。保存された C0 と DEL は半角の ? で表示する。
 本文の描画後はエラー時も pop_clip してから状態行とプロンプトの処理に戻る。
-prev_runs は前回の本文の clear と text の合計。
 物理VRAM、gfx_init、独自present経路はない。
 Paintごとにモデルから再描画しdirtyセルには依存しない。モデルは共有参照だけ。
 保存行不足はrendererによる背景のみ。範囲/rendererエラーはタイトルにASCIIで通知する。

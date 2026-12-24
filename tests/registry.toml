@@ -650,7 +650,7 @@ environment = "qemu-ppc"
 arch = { ppc = ["sh"] }
 weekly_only = ["sh"]
 needs = []
-expect = "読出し・再検出時の物理表と公開区画・親への区画転送・媒体なし・予約書込み・未予約/長さ/owner 拒否時の書込数・RAW_ONLY 再試行・旧ビュー拒否・反復後のヒープ使用量・unit 1 の管理 mount・本人 ACTIVE の復旧 STALE→IO・置換 COMMIT 失敗3種と再導入"
+expect = "読出し・再検出時の物理表と公開区画・親への区画転送・媒体なし・予約書込み・未予約かつ未マウント時の変更範囲・権限なしの子の拒否・マウント中/長さ/owner 拒否時の書込数・RAW_ONLY 再試行・旧ビュー拒否・反復後のヒープ使用量・unit 1 の管理 mount・本人 ACTIVE の復旧 STALE→IO・置換 COMMIT 失敗3種と再導入"
 limits = "mac99 IDE 専用 raw"
 gates = ["push", "main"]
 mutations = [{ id = "ata_read_lba", config = "sh", when = "after_build", replace = "sys/dev/ata/ide_device.c", old = "return ide_install_read(unit, r->lba, r->dst);", new = "return ide_install_read(unit, r->lba == 2047 ? 2046 : r->lba, r->dst);", fail = "read 2047 returned sector 2046" }, { id = "ata_write_count", config = "sh", when = "after_build", replace = "sys/dev/ata/ide.c", old = "return ide_request(unit, lba, count, 0, sectors);", new = "for (u32 i=0; i<count; ++i) { int rc=ide_request(unit,lba+i,1,0,(const u8 *)sectors+i*512); if (rc) return rc; } return 0;", fail = "correct payload used two write commands" },
@@ -3955,7 +3955,7 @@ expect = "二入口の戻り値と順序付き I/O と媒体差分が PC-98 の�
 limits = "管理なしのファイル媒体。ゲストの起動と PowerMac ATA の予約は対象外"
 gates = ["push", "main"]
 mutations = [
-    { id = "ext2_format_mounted", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_fmt.c", old = "vfs_dev_mount_count(ide_drive) > 0", new = "vfs_dev_mount_count(ide_drive) > 1", fail = "mounted HD reached partition discovery" },
+    { id = "ext2_format_mounted", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_fmt.c", old = "vfs_part_busy(VFS_HD_UNIT(ide_drive), start, len) >= 0", new = "0", fail = "mounted HD written" },
     { id = "ext2_format_bad_range", config = "pc98", when = "after_build", replace = "sys/platform/pc98/storage/ext2_medium_ide.c", old = "formatting && rc == PC98PT_ERR_RANGE", new = "0 && rc == PC98PT_ERR_RANGE", fail = "medium result" },
     { id = "ext2_select_attached", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_fmt.c", old = "loop && loop->claims(drv)", new = "loop && loop->claims(drv) && loop->present(drv)", fail = "unattached loop performed HD I/O" },
     { id = "ext2_select_early_reject", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_fmt.c", old = "u32 disk_sectors;", new = "u32 disk_sectors; if (ide_drive == 0x0604) return EXT2_ERR_INVAL;", fail = "explicit invalid drive probe sequence differs" },
@@ -3969,11 +3969,12 @@ spec = { path = "docs/07_shell.md", section = "§7-1 コマンド一覧" }
 subsystem = "system"
 level = "L1"
 sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/lib/msg",
+  "userland/shell/cmd_hdprep.c", "userland/shell/hdprep_plan.h", "sys/include/platform_install_boot.h",
   "userland/shell/bootcfg.c", "userland/shell/bootcfg.h", "sys/platform/pc98/platform_bootgfx.h", "sys/platform/powermac/platform_bootgfx.h", "sys/kern/init/sysconfig.h", "userland/shell/cmd_sys.c", "tests/support/fixtures/shell_format/command.c", "tests/support/fixtures/input_policy/entry.S", "sdk/include/os32", "sys/include/config.h", "sys/include/memmap.h", "sys/include/platform_hd_drive.h", "sys/include/types.h", "userland/shell/cmd_output.h", "userland/shell/kbd_watch.h", "userland/shell/shell.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "拡張番号は問い合わせ 1 回のみで未対応を返す。HD と loop の 8 種を正しい番号で format し、不正な引数では使い方を表示して formatter を呼ばない"
+expect = "拡張番号は問い合わせ 1 回のみで未対応を返す。HD と loop の 8 種を正しい番号で format し、不正な引数では使い方を表示して formatter を呼ばない。番号付き区画は中止・BS で訂正した yes・区画が無い場合を確認する"
 limits = "KAPI 呼び出しまでを観測する。媒体への書き込みは ext2_medium_select_host が扱う"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
@@ -6181,6 +6182,23 @@ mutations = [
 ]
 
 [[check]]
+id = "part_name_host"
+spec = { path = "docs/design/fs/README.md", section = "vfs" }
+subsystem = "fs"
+level = "L2"
+sources = ["sdk/include/os32", "sys/dev/ata/ide.h", "sys/fs/ext2", "sys/fs/fd_redirect.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_stdin.inc", "sys/fs/vfs_stdin.h", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/hal/input/input_service.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/console.h", "sys/include/endian_le.h", "sys/include/exec_caller_contract.h", "sys/include/ext2_medium_contract.h", "sys/include/ide_contract.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/kbd.h", "sys/include/kprintf.h", "sys/include/loop_contract.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_hd_drive.h", "sys/include/redir_access.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/kern/exec/exec.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/platform/pc98/boot_names.c", "sys/platform/pc98/boot_names.h", "sys/platform/pc98/hd_drive.c", "sys/platform/pc98/platform_console.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/storage/ext2_medium_ide.c", "tests/support/fixtures/ext2_free_run/disk.h", "tests/fs/ext2_free_run.py", "tests/support/fixtures/ext2_free_run/part.c", "tests/support/fixtures/fail.h", "tests/support/fixtures/input_policy/entry.S"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "hd0p2 と hd3p63 を復号し、物理範囲の重複と使用中の初期化を拒み、FsInfo を指定長以内で返す"
+limits = "PC-98 模型円盤。生の書き込みは共通の区間判定まで"
+gates = ["push", "main"]
+mutations = [
+    { id = "part_drop_number", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "id = OS32_DRV_HDPART(id, part);", new = "id = OS32_DRV_HDPART(id, 0);", fail = "FAIL partition id" },
+    { id = "part_allow_overlap", config = "pc98", when = "after_build", replace = "sys/fs/vfs.c", old = "if (!sectors) return -1;", new = "return -1;", fail = "FAIL raw overlap" },
+]
+
+[[check]]
 id = "ext2_free_run"
 spec = { path = "docs/design/fs/ext2/ext2_inode.md", section = "解放のまとめ書き" }
 subsystem = "fs"
@@ -6227,10 +6245,45 @@ expect = "format と NHD 相当を許可し、非対応の印・サイズ・1638
 limits = "模型円盤の SB と inode を変更する。実媒体の索引・属性の内容と端末表示は両機種の受入で確認する"
 gates = ["push", "main"]
 mutations = [
-    { id = "mount_ignore_incompat", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_super.c", old = "incompat != EXT2_FEATURE_INCOMPAT_FILETYPE", new = "0", fail = "FAIL recover mounted" },
-    { id = "mount_ignore_block_size", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_super.c", old = "if (log_size != 0)", new = "if (0)", fail = "FAIL block 4096 mounted" },
+    { id = "mount_ignore_incompat", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_features.h", old = "incompat != EXT2_FEATURE_INCOMPAT_FILETYPE", new = "0", fail = "FAIL recover mounted" },
+    { id = "mount_ignore_block_size", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_features.h", old = "return log_size != 0;", new = "return 0;", fail = "FAIL block 4096 mounted" },
     { id = "mount_keep_index", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_dir.c", old = "dir_inode.flags &= ~EXT2_INDEX_FL;", new = "(void)dir_inode;", fail = "FAIL index flags" },
     { id = "unlink_short_link_blocks", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_inode.c", old = "saved_blocks <= acl_blocks", new = "0", fail = "FAIL short link target freed" },
+]
+
+[[check]]
+id = "fsck_ext2_host"
+spec = { path = "docs/design/fs/ext2/fsck.md", section = "ホストでの検査" }
+subsystem = "fs"
+level = "L2"
+sources = ["build/fsck.mk", "lib/fsck_ext2fs", "userland/cmds/fsck", "sys/fs/ext2/ext2_features.h", "tests/support/fixtures/fsck_ext2_host", "tests/support/fixtures/utils/runtime.c"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "読み取り時の SHA 不変、修復不能は 8 で clean を立てない。-p と -y の修復、孤立ディレクトリの再接続後のリンク数、予備 SB 復元後の内容、256 バイト inode、共有属性、4 GiB 超、確保失敗を確認"
+limits = "qemu のファイルが対象"
+gates = ["push", "main"]
+mutations = [
+    { id = "fsck_ignore_acl", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/pass1.c", old = "if (acl && acl < maxfsblock)", new = "if (0)", fail = "FAIL xattr image not clean" },
+    { id = "fsck_ignored_unrepairable", config = "pc98", when = "after_build", replace = "userland/cmds/fsck/fsck_util.c", old = "        fsck_no++;", new = "        (void)0;", fail = "FAIL missing-dot" },
+    { id = "fsck_orphan_parent_links", config = "pc98", when = "after_build", replace = "lib/fsck_ext2fs/dir.c", old = "lncntp[parentdir]++;", new = "(void)parentdir;", fail = "FAIL orphan directory link count" },
+    { id = "fsck_short_seek", config = "powermac", when = "after_build", replace = "tests/support/fixtures/fsck_ext2_host/device.c", old = "unsigned high = (uint64_t)pos >> 32;", new = "unsigned high = 0;", fail = "FAIL image over 4 GiB" },
+]
+
+[[check]]
+id = "fsck_root_gate"
+spec = { path = "docs/design/fs/ext2/fsck.md", section = "媒体の保護" }
+subsystem = "fs"
+level = "L2"
+sources = ["sys/fs/ext2", "sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/powermac/platform_ext2.h", "sys/kern/kstring.c", "sys/kern/kstring_c.c", "tests/support/fixtures/fsck_root_gate", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/fail.h"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "FAT と根が同じ装置名でもマウント先を特定し、マウント中や重複区画への書き込みを拒否し、hd0p2 の区画内に書ける"
+limits = "装置は模型、VFS は製品のコード。起動時の修復は含まない"
+gates = ["push", "main"]
+mutations = [
+    { id = "fsck_mounted_write", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_raw.c", old = "writable = write && !state;", new = "writable = write;", fail = "FAIL mounted device accepted write" },
 ]
 
 [[check]]

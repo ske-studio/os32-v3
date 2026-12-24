@@ -155,6 +155,9 @@ filesystem:
       guest: /sys/licenses/fmgen/fmgen_readme_np21w.txt
       tags: [core]
     # --- システム管理プログラム → /sbin/ ---
+    - host: userland/cmds/fsck.bin
+      guest: /sbin/
+      tags: [base]
     - host: userland/system/install.bin
       guest: /sbin/
       tags: [base]
@@ -560,11 +563,12 @@ filesystem:
       tags: [programs]
     - host: build/out/licenses/utils.lz4
       guest: /sys/licenses/utils.lz4
-      tags: [programs]
+      tags: [base]
     - host: "userland/cmds/*.bin"
       guest: /bin/
       type: glob
       exclude:
+        - fsck.bin
         - less.bin  # base (上で個別)
         - grep.bin  # base (上で個別)
         - hexdump.bin  # base (上で個別)

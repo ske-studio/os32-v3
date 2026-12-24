@@ -31,4 +31,4 @@ C_PLATFORM_LOOP = sys/platform/powermac/loop_boot.c
 C_PLATFORM_IDE = sys/platform/powermac/ide_tree.c sys/platform/powermac/ide_boot.c
 C_PLATFORM_IDE += sys/dev/ata/atapi_module.c
 C_PLATFORM_IDE += sys/platform/powermac/apm.c sys/platform/powermac/partition_view.c sys/platform/powermac/install_backend.c
-C_PLATFORM_IDE += sys/fs/ext2/ext2_super.c sys/fs/ext2/ext2_inode.c sys/fs/ext2/ext2_dir.c sys/fs/ext2/ext2_file.c sys/fs/ext2/ext2_vfs.c $(C_EXT2_FORMATTER)
+C_PLATFORM_IDE += sys/fs/ext2/ext2_raw.c sys/fs/ext2/ext2_super.c sys/fs/ext2/ext2_inode.c sys/fs/ext2/ext2_dir.c sys/fs/ext2/ext2_file.c sys/fs/ext2/ext2_vfs.c $(C_EXT2_FORMATTER)

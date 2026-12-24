@@ -42,13 +42,21 @@ static void *sh_alloc(unsigned long bytes)
     return g_api->mem_alloc(bytes);
 }
 
-#define IO_BUF_SIZE 65536
+/* 常駐シェルの exec_heap は全体で 256 KiB。その半分までにする。 */
+#define IO_BUF_SIZE (128 * 1024)
+#define IO_BUF_SMALL (64 * 1024)
+static u32 io_capacity;
 static u8 *io_buf = NULL;
 
-static int ensure_io_buf(void)
+static int ensure_io_buf(u32 capacity)
 {
     if (io_buf) return 0;
-    io_buf = (u8 *)g_api->mem_alloc(IO_BUF_SIZE);
+    io_capacity = capacity;
+    io_buf = (u8 *)g_api->mem_alloc(io_capacity);
+    if (!io_buf && capacity > IO_BUF_SMALL) {
+        io_capacity = IO_BUF_SMALL;
+        io_buf = (u8 *)g_api->mem_alloc(io_capacity);
+    }
     return io_buf ? 0 : -1;
 }
 
@@ -232,11 +240,11 @@ discard:
 
 static int do_copy_file(const char *cmd_name, const char *src, const char *dst, u32 *total)
 {
-    if (ensure_io_buf() < 0) {
+    if (ensure_io_buf(IO_BUF_SIZE) < 0) {
         sh_msg(ATTR_RED, M_NO_MEMORY, cmd_name);
         return -1;
     }
-    return shell_copy_stream(cmd_name, src, dst, io_buf, IO_BUF_SIZE, total);
+    return shell_copy_stream(cmd_name, src, dst, io_buf, io_capacity, total);
 }
 
 /* 種別を問う。**分からなければ断る** (TASK_FS_TYPE §3、docs/design/fs/ext2/ext2_super.md#落とし穴)。
@@ -444,6 +452,10 @@ static int cmd_cp(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
 
+    /* 階層ごとの一覧表 (約 16 KiB) に常駐シェルのヒープを残す。
+     * 取れなければ、ファイルごとの確保が報告する。 */
+    if (opt_recursive) (void)ensure_io_buf(IO_BUF_SMALL);
+
     for (i = file_start; i < argc - 1 && !exec_cmd_interrupted(); i++) {
         const char *src = argv[i];
         if (argv[i][0] == '-') continue; /* オプションをスキップ */
@@ -649,7 +661,7 @@ static void cat_with_linenum(const u8 *data, int len, int *line_num, int *at_bol
 
 /* 開いた FD を 1 本ぶん流す。**FD は閉じない** — 持ち主 (呼び手) が閉じる。
  * io_buf は呼び手が ensure_io_buf() で用意しておくこと。
- * 行頭かどうかは**読み取りをまたいで**持ち回る (IO_BUF_SIZE の切れ目で
+ * 行頭かどうかは**読み取りをまたいで**持ち回る (io_capacity の切れ目で
  * 行が終わったことにしないため)。終わりは sys_read が 0 以下を返したところ。 */
 static void cat_stream(int fd, int show_linenum)
 {
@@ -659,7 +671,7 @@ static void cat_stream(int fd, int show_linenum)
 
     while (1) {
         if (exec_cmd_interrupted()) break;
-        r = g_api->sys_read(fd, io_buf, IO_BUF_SIZE);
+        r = g_api->sys_read(fd, io_buf, io_capacity);
         if (r <= 0) break;
 
         if (show_linenum) {
@@ -699,7 +711,7 @@ static int cmd_cat(int argc, char **argv)
             shell_print_help(argv[0]);
             return SH_STATUS_USAGE;
         }
-        if (ensure_io_buf() < 0) {
+        if (ensure_io_buf(IO_BUF_SMALL) < 0) {
             sh_msg(ATTR_RED, M_CAT_MEMORY);
             return SH_STATUS_ERROR;
         }
@@ -719,7 +731,7 @@ static int cmd_cat(int argc, char **argv)
             status = SH_STATUS_ERROR;
             continue;
         }
-        if (ensure_io_buf() < 0) {
+        if (ensure_io_buf(IO_BUF_SMALL) < 0) {
             sh_msg(ATTR_RED, M_CAT_MEMORY);
             g_api->sys_close(fd);
             status = SH_STATUS_ERROR;

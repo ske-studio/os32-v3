@@ -57,14 +57,14 @@ class Ledger:
         self.read = lambda name, offset=0: vm.word(name, offset, deadline)
         elf = Elf(vm.elf.read_bytes(), "ppc-powermac")
         size, = [s["size"] for table in elf.symtabs.values() for s in table if s["name"] == "open_files"]
-        self.stride = size // 16  # VFS_MAX_OPEN_FILES
+        self.stride = size // 25  # VFS_MAX_OPEN_FILES
         self.count = sum(struct.unpack_from(">2I", library, 80))
         self.left = self.read("exec_as_leftover_pages")
         self.fds = self.open_files()
         self.before = self.pages()
 
     def open_files(self):
-        return [self.read("open_files", i * self.stride) for i in range(16)]
+        return [self.read("open_files", i * self.stride) for i in range(25)]
 
     def pages(self):
         # pgalloc.h: ledger_owner.pages at +12, 64 records of 24 bytes.

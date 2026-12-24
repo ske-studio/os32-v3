@@ -70,7 +70,7 @@ extern int kapi_osri_show(const char *path, u32 duration_ms);
 #include "kapi_profile.h"
 
 #ifdef KAPI_PROFILE
-volatile u32 kapi_hits[349];
+volatile u32 kapi_hits[352];
 #endif
 
 /* 各スロットの cdecl 引数バイト数 (固定分)。int 0x80 ディスパッチャが
@@ -425,6 +425,9 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     4,  /* sys_time_set */
     8,  /* ime_user_add */
     16,  /* sys_fs_info */
+    12,  /* ext2_raw_open */
+    16,  /* ext2_raw_io */
+    8,  /* ext2_check_request */
 };
 
 /* 各スロットの固定引数のうち早期検査するポインタのビットマスク (bit k = 引数 k)。
@@ -779,6 +782,9 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0001,  /* sys_time_set: text */
     0x0003,  /* ime_user_add: yomi,kanji */
     0x0001,  /* sys_fs_info: path,out */
+    0x0001,  /* ext2_raw_open: dev,sectors */
+    0x0000,  /* ext2_raw_io */
+    0x0001,  /* ext2_check_request: dev */
 };
 
 /* ---- 出力ポインタの書き込み可検査 (票 TASK_KAPI_OUTPUT_GUARD) --------
@@ -1581,6 +1587,7 @@ int __cdecl wrap_ide_write_sector(int drv, u32 lba, const void *buf)
     KAPI_HIT(97);
     if (!exec_disk_write_allowed()) return -1;
     if (!kapi_in_range((u32)buf, 512u)) ring3_fault_kill();
+    if (vfs_part_busy(VFS_HD_UNIT(drv), lba, 1) >= 0) return OS32_ERR_BUSY;
     return platform_ide_write_sector(drv, lba, buf);
 }
 
@@ -1590,6 +1597,7 @@ int __cdecl wrap_ide_write_sectors(int drv, u32 lba, u32 cnt, const void *buf)
     if (!exec_disk_write_allowed()) return -1;
     if (cnt == 0) return 0;
     if (!kapi_in_range((u32)buf, kapi_out_mul((u32)cnt, 512u))) ring3_fault_kill();
+    if (vfs_part_busy(VFS_HD_UNIT(drv), lba, cnt) >= 0) return OS32_ERR_BUSY;
     return platform_ide_write_sectors(drv, lba, cnt, buf);
 }
 
@@ -1637,7 +1645,7 @@ int __cdecl wrap_dev_blk_write(const char *dev_name, u32 lba, int count, const v
 {
     KAPI_HIT(104);
     if (!exec_disk_write_allowed()) return -1;
-    { Device *d = dev_find(dev_name); if (!d) return -1; if (count < 0) return -1; if (count > 0) { if (d->sect_size <= 0) return -1; if ((u32)count > 0xFFFFFFFFu / (u32)d->sect_size) return -1; if (!ring3_user_range_ok((u32)buf, (u32)count * (u32)d->sect_size)) ring3_fault_kill(); } return dev_blk_write_lba(d, lba, count, buf); }
+    { Device *d = dev_find(dev_name); if (!d) return -1; if (count < 0) return -1; if (count > 0) { if (d->sect_size <= 0) return -1; if ((u32)count > 0xFFFFFFFFu / (u32)d->sect_size) return -1; if (!ring3_user_range_ok((u32)buf, (u32)count * (u32)d->sect_size)) ring3_fault_kill(); } if (platform_block_busy(d, lba, count)) return OS32_ERR_BUSY; return dev_blk_write_lba(d, lba, count, buf); }
 }
 
 int __cdecl wrap_pci_count(void)
@@ -3565,5 +3573,33 @@ int __cdecl wrap_sys_fs_info(const char *path, u32 index, OS32_FsInfo *out, u32 
         ring3_fault_kill();   /* 戻らない */
     }
     return vfs_fs_info(path, index, out, size);
+}
+
+int __cdecl wrap_ext2_raw_open(const char *dev, int write, u32 *sectors)
+{
+    KAPI_HIT(349);
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)sectors, KAPI_OUT_LEN(sectors, sizeof(u32)),
+                                    (u32)0, 0u)) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    return ext2_raw_open(dev, write, sectors);
+}
+
+int __cdecl wrap_ext2_raw_io(int write, u32 sector, u32 count, void *buf)
+{
+    KAPI_HIT(350);
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)buf, KAPI_OUT_LEN(buf, kapi_out_mul(count, 512u)),
+                                    (u32)0, 0u)) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    return ext2_raw_io(write, sector, count, buf);
+}
+
+int __cdecl wrap_ext2_check_request(const char *dev, int mode)
+{
+    KAPI_HIT(351);
+    return ext2_check_request(dev, mode);
 }
 

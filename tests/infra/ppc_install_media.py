@@ -102,7 +102,7 @@ def verify(config):
         expected["/db/" + name] = digest(data)
     for path in ("/sys/lib/libos32snd.shlib", "/usr/bin/sndl_test.bin", "/usr/bin/fep_meta_test.bin"):
         expected[path] = digest((product / "user" / Path(path).name).read_bytes())
-    for name in ("gfxdiag", "lanbench", "pcm_test", "pcm_play"):
+    for name in ("gfxdiag", "lanbench", "pcm_test", "pcm_play", "in2_test"):
         path = f"/bin/{name}.bin"
         if path in expected:
             raise Failure(f"unexpected product RAM root file: {path}")

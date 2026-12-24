@@ -593,6 +593,26 @@ msgid "format_done"
 msgstr "Format complete.\n"
 
 msgctxt "app:sh"
+msgid "format_confirm"
+msgstr "Type 'yes' to format %s (anything else cancels): "
+
+msgctxt "app:sh"
+msgid "format_cancel"
+msgstr "cancelled\n"
+
+msgctxt "app:sh"
+msgid "format_part_fat"
+msgstr "format: refused: partition %d is fat, not ext2\n"
+
+msgctxt "app:sh"
+msgid "format_part_unknown"
+msgstr "format: refused: partition %d is unknown, not ext2\n"
+
+msgctxt "app:sh"
+msgid "format_part_missing"
+msgstr "format: refused: partition %d not found\n"
+
+msgctxt "app:sh"
 msgid "sfs_settings"
 msgstr "sfs: settings refused inside 'sfs run'\n"
 
@@ -650,7 +670,7 @@ msgstr "gfxmode: failed to write /etc/system.cfg\n"
 
 msgctxt "app:sh"
 msgid "hd_confirm"
-msgstr "Type 'yes' to write hd%d (anything else cancels): "
+msgstr "Type 'yes' to write %s (anything else cancels): "
 
 msgctxt "app:sh"
 msgid "hd_refused"
@@ -4096,3 +4116,88 @@ msgstr "Replace Apple_Free entry"
 msgctxt "common"
 msgid "inst_replace_with"
 msgstr "with"
+
+#. max-cols: 40
+msgctxt "app:t5a_display"
+msgid "reader_busy"
+msgstr "Another terminal is reading output"
+
+#. max-cols: 80
+msgctxt "app:mucom"
+msgid "slots_full"
+msgstr "mucom: all 4 application slots are in use\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "remount_failed"
+msgstr "fsck: %s: could not mount again (rc=%d); type: mount %s %s ext2\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "remount"
+msgstr "fsck: %s: mounted again\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "not_ext2"
+msgstr "fsck: %s: not ext2\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "busy"
+msgstr "fsck: %s: in use (close its files or umount it, then try again)\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "console"
+msgstr "fsck: repairing needs the text console (here only -n works)\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "unsupported"
+msgstr "fsck: %s: not supported\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "checking"
+msgstr "fsck: checking %s (%s). After Ctrl+C, type: mount %s %s ext2\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "repaired"
+msgstr "fsck: %s: repaired\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "clean"
+msgstr "fsck: %s: clean\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "magic"
+msgstr "fsck: %s: MAGIC NUMBER WRONG; try -b with an alternate superblock\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "journal"
+msgstr "fsck: %s: not supported (ext3 journal); nothing was changed\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "features"
+msgstr "fsck: %s: not supported; nothing was changed\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "memory"
+msgstr "fsck: not enough memory (need %u KiB); nothing was changed\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "remain"
+msgstr "fsck: %s: errors remain (run: fsck -y %s)\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "root_remain"
+msgstr "fsck: %s: errors remain\n"

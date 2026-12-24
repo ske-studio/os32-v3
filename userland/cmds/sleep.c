@@ -41,6 +41,7 @@ int main(int argc, char **argv, KernelAPI *api)
 
     /* sys_halt で次の割り込みまでCPUをスリープさせつつ待機 */
     while (api->get_tick() - start < wait_ticks) {
+        api->sys_yield();
         api->sys_halt();
     }
 

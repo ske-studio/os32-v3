@@ -10,6 +10,15 @@ typedef struct {
     unsigned capabilities;
 } HdDriveTarget;
 
+/* A partition suffix is canonical decimal, p1 through p63. */
+static inline int hd_partition_number(const char *s)
+{
+    if (*s++ != 'p' || *s < '1' || *s > '9') return -1;
+    int n = *s++ - '0';
+    if (*s >= '0' && *s <= '9') n = n * 10 + *s++ - '0';
+    return !*s && n <= 63 ? n : -1;
+}
+
 static inline int hd_drive_number(const char *s)
 {
     if (s[0] >= '0' && s[0] <= '3' && !s[1]) return s[0] - '0';

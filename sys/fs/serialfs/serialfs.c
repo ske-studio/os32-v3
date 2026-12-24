@@ -504,7 +504,7 @@ static VfsOps g_serialfs_ops = {
     sfs_resource_refresh,
     sfs_unlink_target,
     sfs_same_file,
-    sfs_open_read
+    .open_read = sfs_open_read
 };
 
 VfsOps *serialfs_get_ops(void)

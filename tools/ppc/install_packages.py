@@ -105,7 +105,8 @@ def installer_packages(volume_path, root_iso, loader, product, dictionary, dic, 
     files.extend((dest, source) for dest, source in LICENSE_FILES.items() if dest not in actual)
     for path in utilities:
         dest = '/sys/licenses/' if path.suffix == '.lz4' else '/bin/'
-        files.append((dest + path.name, path))
+        if dest + path.name not in actual:
+            files.append((dest + path.name, path))
     manuals = [('/usr/man/' + page.name, page)
                for page in sorted(Path('docs/manpages').glob('*.1'))
                if '/usr/man/' + page.name not in actual]

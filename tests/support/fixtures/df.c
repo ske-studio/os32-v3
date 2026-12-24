@@ -19,7 +19,7 @@ static int info(const char *path, u32 index, OS32_FsInfo *out, u32 size)
         {sizeof(*out), 0, 0, 0, "host", "/host"},
         {sizeof(*out), 1024, 1023, 0, "lo0", "/a"},
         {sizeof(*out), 1024, 1024, 0, "lo1", "/b"},
-        {sizeof(*out), 1024, 10239, 0, "lo2", "/c"},
+        {sizeof(*out), 1024, 10239, 0, "hd0p2", "/c"},
         {sizeof(*out), 1024, 10240, 0, "lo3", "/d"},
     };
     if (index >= sizeof(rows)/sizeof(rows[0])) return OS32_ERR_NOTFOUND;

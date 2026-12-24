@@ -191,8 +191,8 @@ void sh_msg(u8 attr, unsigned long id, const char *fmt, ...)
         printed = va_arg(args, int);
         stage = va_arg(args, const char *);
         ++messages;
-    } else if (!strcmp(fmt, "Type 'yes' to write hd%d (anything else cancels): ")) {
-        prompts += va_arg(args, int) == expected_unit;
+    } else if (!strcmp(fmt, "Type 'yes' to write %s (anything else cancels): ")) {
+        prompts += !strcmp(va_arg(args, const char *), hdprep_device_name(expected_unit));
     } else if (!strcmp(fmt, "hdprep: verified ext2 on hd%d at LBA %u (%u sectors)\n")) {
         successes += va_arg(args, int) == expected_unit && va_arg(args, u32) == PM_ROOT_START &&
                      va_arg(args, u32) == 8 * HDPREP_SECTORS_PER_MB;

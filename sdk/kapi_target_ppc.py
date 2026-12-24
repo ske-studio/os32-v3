@@ -39,6 +39,9 @@ PROVIDER_GROUPS = {
     'ide': (frozenset({
         'ext2_format',
         'ext2_format_at',
+        'ext2_raw_open',
+        'ext2_raw_io',
+        'ext2_check_request',
         'ide_init',
         'ide_drive_present',
         'ide_identify',

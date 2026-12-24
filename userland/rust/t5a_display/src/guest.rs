@@ -4,6 +4,9 @@
 //! GetMessage 方式 (`libos32gui::run` の U3 ループ) のままで、吸い出しは
 //! 反復タイマの中だけで行う。ここに busy loop は無い — 協調型なので回し
 //! 続けると他のアプリが飢える。
+#[path = "../../msg.rs"]
+mod msg;
+use msg::m;
 use crate::{
     boundary, clipboard, inject,
     input::{self, Action},
@@ -63,6 +66,7 @@ pub fn run(api: *mut KernelAPI) -> i32 {
     if let Err(e) = libos32gui::init(api) {
         return e.code();
     }
+    msg::init();
     let window = match build_window() {
         Ok(w) => w,
         Err(e) => return e.code(),
@@ -79,7 +83,6 @@ pub fn run(api: *mut KernelAPI) -> i32 {
         buf: [0; SINK_BUF],
         sink: SinkStatus::default(),
         follow: true,
-        runs: 0,
         paint_error: false,
         reader: false,
         /* 端末はプロンプトから始まる (子はまだいない)。 */
@@ -91,10 +94,9 @@ pub fn run(api: *mut KernelAPI) -> i32 {
     /* 票 §5 R2: **イベントループ (とタイマ) に入る前に** con_sink_read を 1 回
      * 呼び、読み手権限を確立する。`kbd_inject` はこれを済ませた者しか受け付け
      * ない (sys/kern/kbd_inject.c の con_sink_reader_get 照合)。先客がいれば
-     * OS32_ERR_EXIST が返り、以後この端末は**注入しない** — 打鍵は捨て、
+     * OS32_ERR_EXIST が返り、読めるまで起動と注入を止め、
      * 状態行は busy のままにする。ここで読めたレコードは捨てずに画面へ入れる。 */
     let _ = app.pump();
-    app.reader = app.sink.error.is_none();
 
     /* タイマが張れなければ何も吸えない。同期で回す代案は取らない
      * (協調型なので他のアプリが止まる)。 */
@@ -178,11 +180,8 @@ struct DisplayApp<'a> {
     sink: SinkStatus,
     /// 末尾追従。スクロール操作で切れ、末尾へ戻る操作で復活する。
     follow: bool,
-    runs: u64,
     paint_error: bool,
-    /// 票 §5 R2 の読み手権限を起動時に取れたか。**一度きりの判定**で、
-    /// 後から反転させない (票 §6「失敗は状態行 busy のまま注入もしない」)。
-    /// 偽なら打鍵は捨てる。
+    /// 直近の con_sink_read で読み手になれたか。
     reader: bool,
     /// 打鍵の行き先 (票 T7 E4)。`Prompt` のあいだは 1 バイトも注入しない。
     mode: Mode,
@@ -305,6 +304,11 @@ impl DisplayApp<'_> {
         /* 打った行は出力領域に残す — 接続モードではプロンプトが消えるので、
          * 何を走らせたのか分からなくなる。 */
         self.echo(&prompt::message(prompt::PREFIX, echo.as_bytes()));
+        if !self.reader {
+            self.echo(&prompt::message(b"", msg::tr(m::READER_BUSY)));
+            self.line.clear();
+            return;
+        }
         let candidates = prompt::candidates(name);
         let Some(path) = candidates.as_slice().iter().find(|p| Self::exists(p)) else {
             /* ローカル出力。con_sink は通らない (票 E3)。 */
@@ -500,6 +504,7 @@ impl DisplayApp<'_> {
             // writable SINK_BUF-byte array and cap matches its true length.
             let rc =
                 unsafe { (os32api::api().con_sink_read)(self.buf.as_mut_ptr(), SINK_BUF as u32) };
+            self.reader = rc >= 0;
             if rc < 0 {
                 /* 黙って諦めない: 理由を状態行に出す。読み手拒否だけは先客が
                  * 畳めば直るので次の周も試す (票 §3 A4)。
@@ -948,10 +953,9 @@ impl App for DisplayApp<'_> {
             gapi::pop_clip();
         }
         match result {
-            Ok(stats) if !sink.failed => {
+            Ok(_) if !sink.failed => {
                 let lines = status::lines(
                     self.session.display(),
-                    self.runs,
                     self.paint_error,
                     &self.sink,
                 );
@@ -987,7 +991,6 @@ impl App for DisplayApp<'_> {
                     row.bytes(),
                     Style::new(GUI_COLOR_TEXT, GUI_COLOR_EDIT_BG),
                 );
-                self.runs = stats.runs;
             }
             _ => {
                 self.paint_error = true;

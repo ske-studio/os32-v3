@@ -35,11 +35,9 @@ int hdprep_check_disk(const unsigned char *lba0, const unsigned char *lba1)
 unsigned long pc98_partition_limit(const HdprepGeom *g, int boot)
 {
     unsigned long cyl = g->table_heads * g->table_spt;
-    unsigned long limit = (PC98PT_MAX_CYL + 1UL) * cyl;
+    unsigned long limit = hdprep_disk_limit(g->ata_total, g->table_heads, g->table_spt);
     if (boot && !g->cached_table && g->bios_cyl * cyl < limit)
         limit = g->bios_cyl * cyl;
-    if (g->ata_total < limit) limit = g->ata_total;
-    if (limit > HDPREP_LBA28_LIMIT) limit = HDPREP_LBA28_LIMIT;
     if (g->addr_mode == HDPREP_AMODE_CHS_CUR) {
         unsigned long chs = g->ata_cur_cyl * g->ata_cur_heads * g->ata_cur_spt;
         if (chs < limit) limit = chs;

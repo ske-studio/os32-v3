@@ -1,0 +1,30 @@
+NetBSD src (trunk) — upstream revisions and SHA-256 before OS32 changes
+https://github.com/NetBSD/src/tree/trunk/
+
+P1 pass1.c: count external attributes per inode and reserve shared blocks once.
+P2 utilities.c: count negative answers, including EOF.
+P3 utilities.c: inhibit clean on refusal/rerun and clear ERROR even with VALID.
+P4 ufs/ext2fs/ext2fs.h: omit the unsupported 64bit extension and assert a 32-byte group descriptor. Remove the unused half-size macro.
+P5 dir.c: undo the old parent's counted reference when reconnecting an orphan directory.
+Only inode.c and pass1.c use mandatory allocation via the forced compatibility header.
+
+sbin/fsck_ext2fs/dir.c NetBSD: dir.c,v 1.28 2013/06/23 07:28:36 dholland Exp  18d04a8feb328c3142b48ce5185c7c198748c5e9998c284690398caf0ac8e7cf
+sbin/fsck/exitvalues.h NetBSD: exitvalues.h,v 1.3 2015/06/21 03:33:22 dholland Exp  6f0252f28413e8ddbad0ca3517d558868c873a689542ad196286c5dffa1b526a
+sbin/fsck_ext2fs/extern.h NetBSD: extern.h,v 1.8 2012/11/25 19:42:14 jakllsch Exp  7d7f7a2d877742509454ae1e161570df050c997f88acd679899e5e5d05e534f5
+sbin/fsck_ext2fs/fsck.h NetBSD: fsck.h,v 1.17 2020/04/05 15:25:39 joerg Exp  1e579c51e5a8b2de68d82834cc08fb4e53912cdcfe3ca7fe6a43885b5245e83b
+sbin/fsck/fsutil.h NetBSD: fsutil.h,v 1.21 2020/04/03 19:36:32 joerg Exp  0543546db89eeb86fb7b47b1965c136d71a5976785ad695c241845aa6e9734ab
+sbin/fsck_ext2fs/inode.c NetBSD: inode.c,v 1.37 2016/08/04 17:43:47 jdolecek Exp  70abf4620a97eeb62f454f134125578bf687b725736742e5fc3f5b38262d712c
+sbin/fsck_ext2fs/main.c NetBSD: main.c,v 1.41 2020/04/05 15:25:39 joerg Exp  9279145d630319888235e3a01b142de729b706be290fb721fa9e81e484e2ec62
+sbin/fsck_ext2fs/pass1.c NetBSD: pass1.c,v 1.26 2017/04/21 19:33:56 christos Exp  d2ba8e4a339f7890f31f5d701b97f1545304ccb73430b04f7d21d175e7bcbd48
+sbin/fsck_ext2fs/pass1b.c NetBSD: pass1b.c,v 1.8 2009/10/19 18:41:08 bouyer Exp  401890c22aa243dd771517f8328425276f1aac49406317b9ad5d03dd4472bf68
+sbin/fsck_ext2fs/pass2.c NetBSD: pass2.c,v 1.15 2009/10/19 18:41:08 bouyer Exp  42b6bb1db39120ec8a9cccf9ddadbbb471c9a4813dbbb68552337ecf3781edda
+sbin/fsck_ext2fs/pass3.c NetBSD: pass3.c,v 1.7 2009/10/19 18:41:08 bouyer Exp  9e10241908f13034f1f2e715419e75b62b5761d297dfecbc8919dc05d29c3dcd
+sbin/fsck_ext2fs/pass4.c NetBSD: pass4.c,v 1.10 2009/10/19 18:41:08 bouyer Exp  4aca8d4527aeed8bb4dff3814bd716d2fb39b729508a76da0af0686050edbd80
+sbin/fsck_ext2fs/pass5.c NetBSD: pass5.c,v 1.20 2012/08/26 09:33:18 dholland Exp  0d0c94b793d781fd29a2d6557cac0bd3a81fc2179bcd25861feae45f4bbb3fc1
+sbin/fsck_ext2fs/setup.c NetBSD: setup.c,v 1.39 2019/03/31 13:16:52 mlelstv Exp  b91047e04cce758c65d48483a884e34d87fd51887eefd3df54cead3b96d6992c
+sys/ufs/ext2fs/ext2fs.h NetBSD: ext2fs.h,v 1.53 2025/05/04 20:26:56 rillig Exp  a276954eef6420ee8043ac11830e71354a6c6b32261325a284f1a10cc65322e4
+sys/ufs/ext2fs/ext2fs_bswap.c NetBSD: ext2fs_bswap.c,v 1.26 2025/12/24 15:06:59 nia Exp  178f46b0c9f1d217ce293a4e2ef572cf64ce6609e75e02cc3ebd4810e2039aac
+sys/ufs/ext2fs/ext2fs_dinode.h NetBSD: ext2fs_dinode.h,v 1.37 2017/01/13 18:04:36 christos Exp  6894aca34ca4c0b2e42c89494c16677f46f3ce45ffb7d6441e558f64a3ef0898
+sys/ufs/ext2fs/ext2fs_dir.h NetBSD: ext2fs_dir.h,v 1.23 2024/03/10 17:36:33 christos Exp  7f6d889ce06653d060a1a18b9978838d2ac92db0543ff97e06d2be2c024fb727
+sys/ufs/ext2fs/ext2fs_extern.h NetBSD: ext2fs_extern.h,v 1.57 2023/08/26 05:22:50 riastradh Exp  e27504a609dea10f290e8a9fbbcea8d20a95d7ae784ad6486d63491e3a453ceb
+sbin/fsck_ext2fs/utilities.c NetBSD: utilities.c,v 1.23 2013/06/23 02:06:04 dholland Exp  dfa37d15ff25624cfa1e810b31bd4bac7158ae0cd55356b03cde7ec36d32be9d

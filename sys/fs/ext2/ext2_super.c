@@ -220,7 +220,7 @@ Ext2GroupDesc *ext2_gd(Ext2Ctx *ctx, u32 group)
 static int ext2_mount_supported(const u8 *sb)
 {
     u32 log_size = le32_rd(sb + EXT2_SB_LOG_BLOCK_SIZE_OFF);
-    if (log_size != 0) {
+    if (ext2_bad_block_size(log_size)) {
         console_printf(KLOG_LEGACY_LIGHT_RED,
                        "[EXT2] not mounted: block size %u (only 1024 is supported)\n",
                        (u32)EXT2_BLOCK_SIZE << log_size);
@@ -229,8 +229,7 @@ static int ext2_mount_supported(const u8 *sb)
     u32 rev = le32_rd(sb + EXT2_SB_REV_LEVEL_OFF);
     u32 incompat = le32_rd(sb + EXT2_SB_FEATURE_INCOMPAT_OFF);
     u32 ro_compat = le32_rd(sb + EXT2_SB_FEATURE_RO_COMPAT_OFF);
-    if (rev != 1 || incompat != EXT2_FEATURE_INCOMPAT_FILETYPE ||
-        (ro_compat & ~(EXT2_FEATURE_RO_COMPAT_SPARSE_SUPER | EXT2_FEATURE_RO_COMPAT_LARGE_FILE))) {
+    if (ext2_bad_features(rev, incompat, ro_compat)) {
         console_printf(KLOG_LEGACY_LIGHT_RED,
                        "[EXT2] not mounted: unsupported features (rev %u, incompat 0x%x, ro_compat 0x%x)\n",
                        rev, incompat, ro_compat);

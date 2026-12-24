@@ -33,7 +33,7 @@ $(MUCOM_DIR)/mucom.elf: $(MUCOM_CRT) $(MUCOM_DIR)/compile.o $(MUCOM_LIB) $(MUCOM
 
 $(MUCOM_DIR)/mucom.bin: $(MUCOM_DIR)/mucom.elf sdk/mkos32x.py
 	$(OBJCOPY) -O binary $< $(@:.bin=.raw)
-	python3 sdk/mkos32x.py $(@:.bin=.raw) $@ --elf $< --api 105 --target $(SDK_TARGET)
+	python3 sdk/mkos32x.py $(@:.bin=.raw) $@ --elf $< --api 105 --launcher --target $(SDK_TARGET)
 
 .PHONY: mucom
 mucom: $(MUCOM_DIR)/mucom.bin

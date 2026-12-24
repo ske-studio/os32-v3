@@ -10,7 +10,7 @@
 //!   黙って切り詰めない (§2)。
 //! - c3 の `os32_ls` はユーザー空間でコールバックを呼び、KAPI/FS を呼べる。
 //!   filer は収集と処理を分けるため、名前を自前のバッファへ写すだけ。
-//! - コピーは 64KB バッファで、1 周につき 1 回。short write を
+//! - コピーは 1 周につき 1 回。short write を
 //!   進め、失敗時は両 fd を閉じ、自分が作った出力は消す (§6)。
 
 use core::cell::UnsafeCell;
@@ -32,8 +32,9 @@ pub const MAX_TREE: usize = 64;
 /// ツリーノード名のバイト数上限。
 pub const TREE_NAME_CAP: usize = 48;
 /// コピーの 1 チャンク = 1 イベントループ周の量 (§6)。ext2 は write のたびに
-/// メタデータまで書くので、`cp` と同じ 64KB をまとめて渡す。
-pub const COPY_CHUNK: usize = 64 * 1024;
+/// メタデータまで書くので、`cp` と同じ 128 KiB までをまとめて渡す。
+pub const COPY_CHUNK: usize = 128 * 1024;
+const SMALL_CHUNK: usize = 64 * 1024;
 
 /* ================================================================ */
 /*  エラー番号                                                       */
@@ -207,7 +208,7 @@ pub struct FsState {
     ls_mode: u8,
 
     /// コピーの読み書きバッファ (§6)。
-    pub copy_buf: [u8; COPY_CHUNK],
+    pub copy_buf: [u8; SMALL_CHUNK],
 }
 
 impl FsState {
@@ -225,7 +226,7 @@ impl FsState {
         tmp_len: [0; MAX_TREE],
         tmp_n: 0,
         ls_mode: LS_ENTRIES,
-        copy_buf: [0; COPY_CHUNK],
+        copy_buf: [0; SMALL_CHUNK],
     };
 
     #[inline]
@@ -752,7 +753,7 @@ fn sort_tmp() {
 }
 
 /* ================================================================ */
-/*  コピー (§6) — 1 周 64KB まで。fd は必ず閉じる                     */
+/*  コピー (§6) — 1 周 128 KiB まで。fd は必ず閉じる                     */
 /* ================================================================ */
 
 const S_IFREG: u16 = 0x8000;
@@ -768,18 +769,21 @@ struct FsInfo {
     prefix: [u8; PATH_CAP],
 }
 
+fn fs_info(path: &[u8], info: &mut FsInfo) -> bool {
+    let api = unsafe { os32api::api() };
+    unsafe {
+        (api.sys_fs_info)(path.as_ptr(), 0, (info as *mut FsInfo).cast(),
+                          core::mem::size_of::<FsInfo>() as u32) >= 0
+    }
+}
+
 /// SAFE_REPLACE_DESIGN §1-4。Ok(None) は従来の直接上書き。
-fn replace_open(path: &[u8], dst: &Stat, size: u32, tmp: &mut [u8]) -> Result<Option<i32>, i32> {
+fn replace_open(path: &[u8], dst: &Stat, size: u32, info: &FsInfo, tmp: &mut [u8]) -> Result<Option<i32>, i32> {
     if dst.st_mode & S_IFMT != S_IFREG {
         return Ok(None);
     }
-    let mut info: FsInfo = unsafe { core::mem::zeroed() };
     let api = unsafe { os32api::api() };
-    let rc = unsafe {
-        (api.sys_fs_info)(path.as_ptr(), 0, (&mut info as *mut FsInfo).cast(),
-                          core::mem::size_of::<FsInfo>() as u32)
-    };
-    if rc >= 0 && info.total_blocks != 0 {
+    if info.total_blocks != 0 {
         let need = size.div_ceil(info.block_size);
         let old = dst.st_size.div_ceil(info.block_size);
         let cost = need + need / 256 + 2;
@@ -819,6 +823,7 @@ fn replace_open(path: &[u8], dst: &Stat, size: u32, tmp: &mut [u8]) -> Result<Op
 
 /// 進行中のコピー 1 本。
 pub struct CopyJob {
+    large_buf: *mut u8,
     pub active: bool,
     pub src_fd: i32,
     pub dst_fd: i32,
@@ -833,6 +838,7 @@ pub struct CopyJob {
 
 impl CopyJob {
     pub const NEW: CopyJob = CopyJob {
+        large_buf: core::ptr::null_mut(),
         active: false,
         src_fd: -1,
         dst_fd: -1,
@@ -864,7 +870,16 @@ impl CopyJob {
             close(sfd);
             return rc;
         }
-        let dfd = match replace_open(dst, &target, self.expected, &mut self.tmp) {
+        let mut info: FsInfo = unsafe { core::mem::zeroed() };
+        let mut large = self.expected > SMALL_CHUNK as u32
+            && fs_info(src, &mut info) && !info.dev.starts_with(b"fd");
+        if fs_info(dst, &mut info) {
+            large = large && !info.dev.starts_with(b"fd");
+        } else {
+            info.total_blocks = 0;
+            large = false;
+        }
+        let dfd = match replace_open(dst, &target, self.expected, &info, &mut self.tmp) {
             Ok(Some(fd)) => fd,
             Ok(None) => {
                 self.tmp[0] = 0;
@@ -886,6 +901,10 @@ impl CopyJob {
         self.dst_fd = dfd;
         self.created = created;
         self.copied = 0;
+        // FD (元・先)・媒体不明・確保失敗時は既存の固定バッファで進める。
+        if large {
+            self.large_buf = unsafe { (os32api::api().mem_alloc)(COPY_CHUNK as u32) };
+        }
         self.active = true;
         0
     }
@@ -897,8 +916,12 @@ impl CopyJob {
         if !self.active {
             return 0;
         }
-        let st = fs();
-        let n = read(self.src_fd, st.copy_buf.as_mut_ptr(), COPY_CHUNK as u32);
+        let (buf, capacity) = if self.large_buf.is_null() {
+            (fs().copy_buf.as_mut_ptr(), SMALL_CHUNK)
+        } else {
+            (self.large_buf, COPY_CHUNK)
+        };
+        let n = read(self.src_fd, buf, capacity as u32);
         if n < 0 {
             self.fail();
             return n;
@@ -912,7 +935,7 @@ impl CopyJob {
         while off < total {
             let w = write(
                 self.dst_fd,
-                unsafe { st.copy_buf.as_ptr().add(off) },
+                unsafe { buf.add(off) },
                 (total - off) as u32,
             );
             if w <= 0 {
@@ -931,6 +954,10 @@ impl CopyJob {
         close(self.dst_fd);
         self.src_fd = -1;
         self.dst_fd = -1;
+        if !self.large_buf.is_null() {
+            unsafe { (os32api::api().mem_free)(self.large_buf) };
+            self.large_buf = core::ptr::null_mut();
+        }
         self.active = false;
     }
 

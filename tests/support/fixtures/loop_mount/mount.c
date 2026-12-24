@@ -329,7 +329,7 @@ int probe(void)
     OS32_FsInfo info;
     struct { OS32_FsInfo value; u32 guard; } extended = {.guard = 0xfeed};
     if (vfs_fs_info(NULL, 0, NULL, sizeof(info)) != VFS_ERR_INVAL ||
-        vfs_fs_info(NULL, 0, &info, sizeof(info) - 1) != VFS_ERR_INVAL ||
+        vfs_fs_info(NULL, 0, &info, 287) != VFS_ERR_INVAL ||
         vfs_fs_info(NULL, 0, &extended.value, sizeof(extended)) ||
         extended.value.size != sizeof(info) || extended.guard != 0xfeed) return 49;
     for (int i = 0; i < 6; i++)
@@ -337,7 +337,8 @@ int probe(void)
     if (vfs_fs_info(NULL, 6, &info, sizeof(info)) != VFS_ERR_NOTFOUND ||
         vfs_fs_info("/cd", 0, &info, sizeof(info)) || info.free_blocks ||
         vfs_fs_info("/lo0/fill", 0, &info, sizeof(info)) || kstrcmp(info.dev, "lo0") ||
-        info.block_size != 1024 || info.total_blocks <= info.free_blocks) return 46;
+        info.part_start || info.part_sectors || info.block_size != 1024 ||
+        info.total_blocks <= info.free_blocks) return 46;
     static u8 fill[100 * 1024];
     int out = vfs_open("/lo0/fill", O_CREAT | O_WRONLY);
     u32 free_before = info.free_blocks;

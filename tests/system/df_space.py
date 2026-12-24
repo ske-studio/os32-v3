@@ -14,12 +14,12 @@ def verify(config):
     layout = """
 #include "os32api.h"
 #include "os32_kapi_slots.h"
-_Static_assert(sizeof(OS32_FsInfo) == 288, "size");
+_Static_assert(sizeof(OS32_FsInfo) == 296, "size");
 _Static_assert(KAPI_SLOT_SYS_FS_INFO == 348, "slot");
 _Static_assert(__builtin_offsetof(KernelAPI, sys_fs_info) == 0x578, "entry");
 """
-    for field, offset in zip("size block_size total_blocks free_blocks dev prefix".split(),
-                             (0, 4, 8, 12, 16, 32)):
+    for field, offset in zip("size block_size total_blocks free_blocks dev prefix part_start part_sectors".split(),
+                             (0, 4, 8, 12, 16, 32, 288, 292)):
         layout += f'_Static_assert(__builtin_offsetof(OS32_FsInfo, {field}) == {offset}, "{field}");\n'
     ppc = config == "core"
     env, cpu = ("PPC_CROSS_DIR", "powerpc") if ppc else ("CROSS_DIR", "i386")
@@ -37,6 +37,8 @@ _Static_assert(__builtin_offsetof(KernelAPI, sys_fs_info) == 0x578, "entry");
                 "fd0         1.2M   0.8M   0.4M   67%  /fd",
                 "host           -      -      -     -  /host"]:
             raise Failure(f"wrong df table {rows}")
+        if rows[6].split()[0] != "hd0p2":
+            raise Failure("partition name missing from df")
         if [line.split()[1] for line in rows[4:]] != ["1023K", "1.0M", "9.9M", "10M"]:
             raise Failure("wrong df units")
         if subprocess.check_output([exe, "-k", "/file"], text=True).splitlines() != [

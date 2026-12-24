@@ -301,16 +301,18 @@ int ext2_format(int ide_drive, u32 total_sectors)
     const struct ext2_medium_ops *ops = format_medium(ide_drive);
     if (!ops || !ops->present(ide_drive)) return EXT2_ERR_IO;
     if (mounted_loop(ops, ide_drive)) return EXT2_ERR_BUSY;
-    if (ops == media[EXT2_MEDIUM_HD] && (unsigned)ide_drive < VFS_DEV_UNIT_MAX) {
-        if (vfs_dev_mount_count(ide_drive) > 0) return EXT2_ERR_BUSY;
-        if (platform_install_medium())
-            return platform_install_format_hd(ide_drive, total_sectors);
-    }
+    if (ops == media[EXT2_MEDIUM_HD] && (unsigned)ide_drive < VFS_DEV_UNIT_MAX &&
+        platform_install_medium())
+        return platform_install_format_hd(ide_drive, total_sectors);
     /* 区画表の OS32 区画に作る。区画が無ければ作らない (以前は LBA 1088 を
      * 仮定して書き始めた、F12)。長さは区画で頭打ち — インストーラは
      * 「総数 - 1632」を渡すが、区画はシリンダ単位で切り下げてある。 */
     ret = ops->find_part(ide_drive, &start, &len);
     if (ret != EXT2_OK) return ret;
+    if (ops == media[EXT2_MEDIUM_HD]) {
+        if (vfs_part_busy(VFS_HD_UNIT(ide_drive), start, len) >= 0) return EXT2_ERR_BUSY;
+        if ((unsigned)ide_drive <= 255 && VFS_HD_PART(ide_drive)) total_sectors = len;
+    }
     /* 区画が 16384 グループ (128 GiB) より大きければ、上限の大きさへ頭打ちにする
      * (m2)。format_at は大きすぎる範囲を断る (hdprep は上限の内側で計画する)。 */
     if (total_sectors > EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS))
@@ -338,6 +340,10 @@ int ext2_format_at(int ide_drive, u32 start_lba, u32 length)
      * 現在の CHS の容量・シリンダ 16 ビット)。最初の書き込みの前に範囲全体で
      * 照合する (Codex C4)。 */
     if (!ops->range_ok(ide_drive, start_lba, length)) return EXT2_ERR_INVAL;
+    if (ops == media[EXT2_MEDIUM_HD]) {
+        if ((unsigned)ide_drive >= VFS_DEV_UNIT_MAX) return EXT2_ERR_INVAL;
+        if (vfs_part_busy(ide_drive, start_lba, length) >= 0) return EXT2_ERR_BUSY;
+    }
     if (platform_install_medium() && (unsigned)ide_drive < VFS_DEV_UNIT_MAX) {
         struct install_access access;
         int rc = install_format_begin(&access, ide_drive, start_lba, length);

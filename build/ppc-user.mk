@@ -312,6 +312,7 @@ UTIL_CRT := $(PPC_USER_CRT)
 UTIL_LINK = $(PPC_USER_LINK)
 UTIL_LIBS = $(PPC_USER_LIBS)
 include build/utils.mk
+include build/fsck.mk
 $(addsuffix .elf,$(UTIL_APPS)): $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
 PPC_USER_APPS += $(UTIL_APPS)
 endif
@@ -522,8 +523,8 @@ PPC_TERM_LIB := $(PPC_TERM_DIR)/cargo/powerpc-os32-none/release/libt5a_display.a
 $(PPC_TERM_LIB): ppc-term-cargo
 	cd userland/rust && PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p t5a_display --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_TERM_DIR)/cargo)
 
-$(PPC_TERM_DIR)/term.elf: $(PPC_USER_CRT) $(PPC_TERM_LIB) $(PPC_GFX2) $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
-	$(PPC_USER_LINK) -o $@ $(PPC_USER_CRT) $(PPC_TERM_LIB) $(PPC_GFX2) $(PPC_USER_LIBS)
+$(PPC_TERM_DIR)/term.elf: $(PPC_USER_CRT) $(PPC_TERM_LIB) $(PPC_MSG_OBJ) $(PPC_GFX2) $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
+	$(PPC_USER_LINK) -o $@ $(PPC_USER_CRT) $(PPC_TERM_LIB) $(PPC_MSG_OBJ) $(PPC_GFX2) $(PPC_USER_LIBS)
 
 $(PPC_TERM_DIR)/term.raw: $(PPC_TERM_DIR)/term.elf
 	$(OBJCOPY) -O binary $< $@

@@ -12,6 +12,7 @@
 #include "../vfs.h"
 #include "kmalloc.h"
 #include "kstring.h"
+#include "endian_le.h"
 #include "kprintf.h"
 #include "ide_contract.h"
 #include "platform_device.h"
@@ -26,9 +27,6 @@
 #define FAT_VOLUME_PREFIX_LEN 2
 #define FAT_VOLUME_NAME_CAP 4 /* prefix, optional root slash, NUL */
 #define FAT_RESERVED_CLUSTERS 2
-#define MBR_SIGNATURE_OFF 510
-#define MBR_SIGNATURE_LO 0x55
-#define MBR_SIGNATURE_HI 0xAA
 #define MBR_PART_TABLE_OFF 446
 #define MBR_PART_ENTRY_SIZE 16
 #define MBR_PART_COUNT 4
@@ -43,6 +41,7 @@
 /* ======== FatFs VFSコンテキスト ======== */
 typedef struct {
     FATFS  fatfs;     /* FatFsワークエリア */
+    u32 part_start, part_sectors;
     int    dev_id;    /* OS32デバイスID */
     BYTE   pdrv;      /* FatFs物理ドライブ番号 */
     char   vol[FAT_VOLUME_NAME_CAP];    /* ボリューム文字列 "0:" or "1:" */
@@ -72,35 +71,10 @@ static int pdrv_busy[FF_VOLUMES];
  * PC98PartEntry (標準配置、ext2 / ローダ / hdprep / nhd_deploy.py と共有)。
  * バイト列からは pc98pt_get で取り出す (構造体を重ねない)。 */
 
-/* FAT系パーティションかどうかの判定 (sys_id) */
-static int pc98_is_fat_sysid(u8 id)
-{
-    /* PC-98 DOS パーティションタイプ:
-     * 0x01/0x11/0x21: FAT12
-     * 0x04/0x14/0x24: FAT16 (<32MB)
-     * 0x06/0x16/0x26: FAT16 (>32MB)
-     * 0x0B/0x1B/0x2B: FAT32
-     * 0x81/0xA1: アクティブ+FAT12
-     * 上位ニブルのフラグ部分を無視してチェック */
-    u8 base = id & 0x7F;
-    if (base == 0x01 || base == 0x11 || base == 0x21) return 1; /* FAT12 */
-    if (base == 0x04 || base == 0x14 || base == 0x24) return 1; /* FAT16 */
-    if (base == 0x06 || base == 0x16 || base == 0x26) return 1; /* FAT16B */
-    if (base == 0x0B || base == 0x1B || base == 0x2B) return 1; /* FAT32 */
-    return 0;
-}
-
-/* CHS→LBA変換 (ジオメトリ情報使用) */
-static u32 chs_to_lba(u16 cyl, u8 head, u8 sector, u16 nheads, u16 nspt)
-{
-    if (nheads == 0 || nspt == 0) return 0;
-    return ((u32)cyl * nheads + head) * nspt + sector;
-}
-
 /* HDD のパーティションテーブルをスキャンしてFATパーティションのLBAを返す
  * 見つからなければ 0 を返す
  * phys_sec_size: IDE物理セクタサイズ (256=SASI, 512=IDE) */
-static u32 pc98_find_fat_partition(int drv, u16 phys_sec_size)
+static u32 pc98_find_fat_partition(int drv, u16 phys_sec_size, u32 *length)
 {
     u8 buf[SYS_HDD_SECTOR_SIZE];
     struct platform_disk_geometry info;
@@ -143,37 +117,15 @@ static u32 pc98_find_fat_partition(int drv, u16 phys_sec_size)
         pt_max = PC98PT_MAX_ENTRIES;  /* 512/32 = 16エントリ */
     }
 
-    /* パーティションエントリをスキャン */
-    for (i = 0; i < pt_max; i++) {
-        PC98PartEntry ent;
-        PC98PartEntry *pe = &ent;
-        u32 lba;
-
-        (void)pc98pt_get(buf + pt_offset, i, &ent);
-
-        /* 空エントリの検出: sys_idとbootableが共に0なら終了 */
-        if (pe->sys_id == 0 && pe->bootable == 0) break;
-
-        kprintf(KLOG_ATTR, "[pc98pt] entry %d: sys=%02x boot=%02x "
-                "chs=%d/%d/%d\n",
-                i, pe->sys_id, pe->bootable,
-                pe->start_cyl, pe->start_head, pe->start_sector);
-
-        /* FAT系パーティションを探す */
-        if (pc98_is_fat_sysid(pe->sys_id)) {
-            lba = chs_to_lba(pe->start_cyl, pe->start_head,
-                             pe->start_sector, heads, spt);
-            kprintf(KLOG_ATTR, "[pc98pt] FAT partition at LBA %lu "
-                    "(C=%d H=%d S=%d)\n",
-                    (unsigned long)lba, pe->start_cyl,
-                    pe->start_head, pe->start_sector);
-            return lba;
-        }
+    unsigned long first, sectors;
+    if (!pc98pt_find_fat(buf + pt_offset, pt_max, heads, spt, &first, &sectors)) {
+        *length = sectors;
+        return first;
     }
 
     /* PC-98形式で見つからなかった場合、IBM PC MBRも試す */
     if (dev_blk_read_lba(dev, 0, 1, buf) != 0) return 0;
-    if (buf[MBR_SIGNATURE_OFF] == MBR_SIGNATURE_LO && buf[MBR_SIGNATURE_OFF + 1] == MBR_SIGNATURE_HI) {
+    if (pc98pt_disk_kind(buf, info.total_sectors, phys_sec_size) == PC98PT_IBM) {
         /* 標準MBRパーティションテーブル (offset 446) */
         for (i = 0; i < MBR_PART_COUNT; i++) {
             u8 *pe = buf + MBR_PART_TABLE_OFF + i * MBR_PART_ENTRY_SIZE;
@@ -187,6 +139,8 @@ static u32 pc98_find_fat_partition(int drv, u16 phys_sec_size)
                       ((u32)pe[MBR_PART_LBA_OFF + 2] << 16) | ((u32)pe[MBR_PART_LBA_OFF + 3] << 24);
                 kprintf(KLOG_ATTR, "[mbr] FAT partition at LBA %lu "
                         "(type=%02x)\n", (unsigned long)lba, type);
+                *length = (u32)pe[12] | ((u32)pe[13] << 8) |
+                          ((u32)pe[14] << 16) | ((u32)pe[15] << 24);
                 return lba;
             }
         }
@@ -212,6 +166,7 @@ static void *fatfs_vfs_mount(int dev_id)
     /* FDD/HDD 以外 (CD, hostdrv等) は対象外 */
     if (dev_type != VFS_DEV_HD && dev_type != VFS_DEV_FD) return (void *)0;
 
+    if (dev_type == VFS_DEV_HD && VFS_HD_PART(drv_num)) return 0;
     /* pdrv 占有チェック: diskio のドライブ選択を書き換える前に判定する */
     if (pdrv_busy[dev_type == 1 ? 0 : 1]) return (void *)0;
 
@@ -258,7 +213,8 @@ static void *fatfs_vfs_mount(int dev_id)
             blkdev = dev_find(dname);
         }
 
-        part_lba = pc98_find_fat_partition(drv_num, phys_sec_size);
+        part_lba = pc98_find_fat_partition(drv_num, phys_sec_size, &fc->part_sectors);
+        fc->part_start = part_lba;
         if (part_lba > 0) {
             u8 dbg[SYS_HDD_SECTOR_SIZE];
             u16 bps = SYS_HDD_SECTOR_SIZE;
@@ -296,6 +252,23 @@ static void *fatfs_vfs_mount(int dev_id)
         return (void *)0;
     }
 
+    if (dev_type == VFS_DEV_HD && !fc->part_sectors) {
+        Device *raw = dev_raw_disk(drv_num);
+        if (raw) {
+            fc->part_start = fc->fatfs.volbase;
+            fc->part_sectors = raw->total_sects - fc->part_start;
+            if (fc->part_start) {
+                u8 boot[512];
+                if (!dev_blk_read_lba(raw, 0, 1, boot) &&
+                    pc98pt_disk_kind(boot, raw->total_sects, 512) == PC98PT_IBM) {
+                    for (int i = 0; i < MBR_PART_COUNT; ++i) {
+                        const u8 *pe = boot + MBR_PART_TABLE_OFF + i * MBR_PART_ENTRY_SIZE;
+                        if (le32_rd(pe + 8) == fc->part_start) fc->part_sectors = le32_rd(pe + 12);
+                    }
+                }
+            }
+        }
+    }
     pdrv_busy[fc->pdrv] = 1;
 
     kprintf(KLOG_ATTR, "[fatfs] mounted: type=%d drv=%d pdrv=%d FAT%s\n",
@@ -366,6 +339,13 @@ static u8 fat_name_fold(u8 c)
 }
 
 /* ======== VfsOps テーブル ======== */
+static void fatfs_part_range(void *ctx, u32 *start, u32 *sectors)
+{
+    FatFsCtx *fc = ctx;
+    *start = fc->part_start;
+    *sectors = fc->part_sectors;
+}
+
 static VfsOps fatfs_ops = {
     "fat",
     fatfs_vfs_mount,       fatfs_vfs_umount,      fatfs_vfs_is_mounted,
@@ -391,7 +371,8 @@ static VfsOps fatfs_ops = {
     fat_name_fold,
     0, /* SQLite capability is not implied by filesystem permissions. */
     0, /* resource_check */
-    .resource_refresh = 0
+    .resource_refresh = 0,
+    .part_range = fatfs_part_range
 };
 
 

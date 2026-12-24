@@ -353,8 +353,11 @@
 #define KAPI_SLOT_SYS_TIME_SET 346
 #define KAPI_SLOT_IME_USER_ADD 347
 #define KAPI_SLOT_SYS_FS_INFO 348
+#define KAPI_SLOT_EXT2_RAW_OPEN 349
+#define KAPI_SLOT_EXT2_RAW_IO 350
+#define KAPI_SLOT_EXT2_CHECK_REQUEST 351
 
-#define KAPI_SLOT_COUNT 349
+#define KAPI_SLOT_COUNT 352
 #define KAPI_FUNC_CAPACITY 384
 #define KAPI_DATA_FIELDS_OFF 0x608
 #define OS32_KAPI_LAYOUT_STAMP() __asm__(".pushsection .os32_kapi_layout,\"\",@progbits\n\t.p2align 2\n\t.long 0x608\n\t.popsection")

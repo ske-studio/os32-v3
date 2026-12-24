@@ -11,7 +11,7 @@
 #include "cmd_output.h"
 #include "sys/include/platform_install_boot.h"
 
-#define HDPREP_ANSWER_MAX    8
+#define SH_YES_ANSWER_MAX    8
 #define HDPREP_CHECK_FILE    "/hd0/.hdprep"
 #define HDPREP_CHECK_BYTES   1024
 #define HDPREP_MOUNT_POINT   "/hd0"
@@ -33,12 +33,12 @@ static int hp_streq(const char *a, const char *b)
 }
 
 /* `yes` の入力。Enter までの 1 行を読み、"yes" ちょうどなら 1。 */
-static int hp_ask_yes(int drive)
+int sh_ask_yes(unsigned long id, const char *prompt, const char *target)
 {
-    char ans[HDPREP_ANSWER_MAX];
+    char ans[SH_YES_ANSWER_MAX];
     int len = 0, key, over = 0;
 
-    sh_msg(ATTR_YELLOW, M_HD_CONFIRM, drive);
+    sh_msg(ATTR_YELLOW, id, prompt, target);
     for (;;) {
         if (exec_cmd_interrupted()) return 0;
         key = g_api->kbd_getchar() & 0xFF;
@@ -55,13 +55,18 @@ static int hp_ask_yes(int drive)
             continue;
         }
         if (key < 0x20 || key >= 0x7F) continue;
-        if (len >= HDPREP_ANSWER_MAX - 1) { over = 1; continue; }
+        if (len >= SH_YES_ANSWER_MAX - 1) { over = 1; continue; }
         ans[len++] = (char)key;
         g_api->shell_putchar((char)key, ATTR_WHITE);
     }
     ans[len] = '\0';
     g_api->shell_putchar('\n', ATTR_WHITE);
     return (!over && hp_streq(ans, "yes")) ? 1 : 0;
+}
+
+static int hp_ask_yes(int drive)
+{
+    return sh_ask_yes(M_HD_CONFIRM, hdprep_device_name(drive));
 }
 
 /* インストーラと共用する hdprep_reason は英語のままにする。 */

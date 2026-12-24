@@ -4,14 +4,10 @@ use crate::state::{Display, Fixture, Movement};
 use core::{marker::PhantomData, ptr::NonNull};
 use libos32term::model::{Cell, Error};
 
-/// 1 画面ぶんを畳んでもなお入らないときの打ち切り。`Error::TooWide` のように
-/// 畳んでも直らない失敗で無限に回らないための保険 (通常は 0 か 1 回)。
-const WRAP_LIMIT: u32 = 4;
-
 /// `Session::apply` が 1 本のレコードで起こしたこと。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Applied {
-    /// 画面が埋まって畳んだ回数 (履歴が 1 画面ぶん消えた)。
+    /// 履歴を詰めた回数。
     pub wraps: u32,
     /// 畳んでも置けずに捨てた文字数。
     pub lost: u32,
@@ -45,11 +41,6 @@ impl<'a> Session<'a> {
         self.display.as_mut().unwrap().move_top(movement, rows);
     }
     /// con_sink のレコード 1 本を画面へ適用する (票 K6C-A §2-1)。
-    ///
-    /// T4 モデルは固定 64 行でスクロールしない。端末として使う以上、画面が
-    /// 埋まったところで黙って止まるわけにはいかないので、**埋まったら畳んで
-    /// 続きを入れる** (CLEAR と同じ経路)。畳んだ回数は呼び側へ返して状態行に
-    /// 出す — 消えた履歴を黙って無かったことにはしない。
     pub fn apply(&mut self, record: Record<'_>) -> Result<Applied, Error> {
         let mut out = Applied::default();
         match record {
@@ -72,7 +63,14 @@ impl<'a> Session<'a> {
                     if feed.error.is_none() {
                         break;
                     }
-                    if out.wraps >= WRAP_LIMIT {
+                    if feed.error == Some(Error::Full) && self.display().fixture == Fixture::Live {
+                        self.live_mut().compact()?;
+                        out.wraps += 1;
+                        rest = feed.rest;
+                        // feed retries pending output even when rest is empty.
+                        continue;
+                    }
+                    if out.wraps != 0 {
                         /* 畳んでも直らない失敗。残りは捨てて前へ進む。 */
                         out.lost +=
                             feed.rest.len() as u32 + feed.pending.iter().flatten().count() as u32;
@@ -234,28 +232,34 @@ mod tests {
     fn a_full_screen_wraps_instead_of_freezing() {
         let mut cells = [BLANK; CAPACITY];
         let mut session = Session::new(&mut cells, Fixture::Live).unwrap();
-        /* ROWS 本の改行でちょうど底を突く。畳んで続きを入れること。 */
-        let feed: Vec<u8> = core::iter::repeat(b'\n').take(crate::state::ROWS).collect();
-        let a = session.apply(print(&feed)).unwrap();
+        session.apply(print(&[b'\n'; 16])).unwrap();
+        session.apply(print("日".as_bytes())).unwrap();
+        session.apply(print(&[b'\n'; 47])).unwrap();
+        session.move_top(Movement::By(20), 10);
+        let a = session.apply(print(b"\n")).unwrap();
         assert_eq!(a.wraps, 1);
-        assert_eq!(a.lost, 0);
-        /* 畳んだあと、書けなかった改行が戻っているので 2 行目に居る。 */
-        assert_eq!(session.display().terminal.model().state().cursor, (0, 1));
-        assert_eq!(
-            session.display().terminal.model().state().retained_rows.end,
-            2
-        );
-        session.apply(print(b"AFTER")).unwrap();
-        assert_eq!(row(&session, 1)[0], Cell::Single('A'));
-        /* 止まっていない: さらに流し込んでも進み続ける。 */
-        let mut wraps = 0;
-        for _ in 0..4 {
-            wraps += session.apply(print(&feed)).unwrap().wraps;
-        }
-        assert_eq!(wraps, 4);
-        let y = session.display().terminal.model().state().cursor.1;
-        session.apply(print(b"LAST")).unwrap();
-        assert_eq!(row(&session, y)[0], Cell::Single('L'));
+        assert_eq!(session.display().top, 4);
+        assert_eq!(row(&session, 0)[..2], [Cell::Wide('日'), Cell::Continuation]);
+        assert_eq!(session.display().terminal.model().state().cursor, (0, 48));
+        assert_eq!(session.display().terminal.model().state().retained_rows.end, 49);
+        let a = session.apply(print(&[b'\n'; crate::sink::PRINT_MAX])).unwrap();
+        assert_eq!((a.wraps, a.lost), (12, 0));
+        assert_eq!(session.display().top, 0);
+        assert_eq!(session.display().terminal.model().state().cursor, (0, 56));
+        assert!(session.display().terminal.model().cells().iter().all(|c| *c == BLANK));
+    }
+
+    #[test]
+    fn pending_wrap_keeps_the_last_row_and_retries_the_wide_char_once() {
+        let mut cells = [BLANK; CAPACITY];
+        let mut session = Session::new(&mut cells, Fixture::Live).unwrap();
+        session.apply(print(&[b'\n'; 63])).unwrap();
+        session.apply(print(&[b'x'; 39])).unwrap();
+        let a = session.apply(print("é日".as_bytes())).unwrap();
+        assert_eq!((a.wraps, a.lost), (1, 0));
+        assert_eq!(row(&session, 47)[39], Cell::Single('é'));
+        assert_eq!(row(&session, 48)[..2], [Cell::Wide('日'), Cell::Continuation]);
+        assert_eq!(session.display().terminal.model().state().cursor, (2, 48));
     }
 
     #[test]
@@ -281,8 +285,5 @@ mod tests {
                 Cell::Continuation,
             ]
         );
-        /* WRAP_LIMIT は「畳んでも直らない」ときの保険。1 本のレコードで
-         * それを超えて回ることはない。 */
-        assert!(a.wraps < WRAP_LIMIT);
     }
 }

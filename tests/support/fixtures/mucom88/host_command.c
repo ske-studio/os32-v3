@@ -20,6 +20,29 @@ static int launch(const char *command)
     return 0;
 }
 
+static int yields, polls;
+
+static i32 request(const char *command)
+{
+    if (!getenv("GUI_PLAY")) return OS32_ERR_INVAL;
+    puts(command);
+    return 17;
+}
+
+static i32 yield_cpu(void)
+{
+    ++yields;
+    return 0;
+}
+
+static i32 poll_child(i32 token, i32 *status)
+{
+    if (token != 17 || ++polls != yields || polls > 2) abort();
+    *status = polls == 1 ? LAUNCH_ST_PENDING :
+        getenv("NO_SLOT") ? LAUNCH_ST_FAILED | (-OS32_ERR_FULL) : LAUNCH_ST_DONE;
+    return 0;
+}
+
 static int result(int *kind, int *code)
 {
     *kind = getenv("LOAD_FAILED") ? EXEC_KIND_NOT_FOUND : EXEC_KIND_EXITED;
@@ -44,6 +67,9 @@ int main(int argc, char **argv)
         .sys_getcwd = current_directory,
         .sys_chdir = chdir,
         .sys_unlink = unlink,
+        .launch_req = request,
+        .launch_poll = poll_child,
+        .sys_yield = yield_cpu,
         .exec_run = launch,
         .exec_last_result = result,
         .sys_stat = file_status,

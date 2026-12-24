@@ -2,9 +2,10 @@
 #include "product_boot.h"
 #endif
 #include "apm.h"
+#include "sys/fs/vfs.h"
 #include "platform_ext2.h"
 #include "ide_contract.h"
-#include "sys/fs/ext2/ext2.h"
+#include "sys/fs/ext2/ext2_priv.h"
 #include "ext2_medium_contract.h"
 
 static const char *const names[IDE_MAX_DRIVES] = {"hd0", "hd1", "hd2", "hd3"};
@@ -48,6 +49,11 @@ void pm_partition_enable_writes(void)
     views[view.bus_id].writable = views[view.bus_id].current == &view && dev_find(view.name) == &view;
 }
 
+u32 platform_ext2_physical(int drive, u32 base)
+{
+    return VFS_HD_PART(drive) ? base : views[drive].first + base;
+}
+
 int platform_ext2_resolve(int logical_drive, Device **dev, u32 *base, u32 *len)
 {
     const struct ext2_medium_ops *loop = ext2_loop_medium(logical_drive);
@@ -55,6 +61,11 @@ int platform_ext2_resolve(int logical_drive, Device **dev, u32 *base, u32 *len)
         int rc = loop->find_part(logical_drive, base, len);
         if (!rc) *dev = loop->dev(logical_drive);
         return rc;
+    }
+    if ((unsigned)logical_drive <= 255 && VFS_HD_PART(logical_drive)) {
+        int unit = VFS_HD_UNIT(logical_drive);
+        *dev = dev_raw_disk(unit);
+        return platform_part_resolve(unit, VFS_HD_PART(logical_drive), base, len);
     }
     if ((unsigned)logical_drive >= IDE_MAX_DRIVES) return EXT2_ERR_NOPART;
     Device *current = views[logical_drive].current;
@@ -71,6 +82,10 @@ int platform_ext2_resolve(int logical_drive, Device **dev, u32 *base, u32 *len)
 
 int pm_install_view_unit(unsigned logical, u32 *unit)
 {
+    if (logical <= 255 && VFS_HD_PART(logical)) {
+        *unit = VFS_HD_UNIT(logical);
+        return dev_raw_disk(*unit) != 0;
+    }
     if (logical >= IDE_MAX_DRIVES) return 0;
     Device *current = views[logical].current;
     if (!current || dev_find(names[logical]) != current) return 0;

@@ -119,11 +119,14 @@ def observe(case, directory, initial):
     else:
         expect("shell=0")
         if case == "deny":
-            expect("unreserved=-17,-17 child=73 provider_calls=0")
+            expect("unreserved=0,0 child=73 provider_calls=0")
+            expected[32*512:33*512] = bytes(512)
+            expected[64*512:66*512] = bytes(1024)
         else:
             expect("free=-17 writes=0")
             expect("active=-17,-10 other=-17,-17 writes=0")
             expect("stale=1 writes=0")
+            expect("mounted=-17 writes=0")
             expect("retry=0 heap=stable")
             if case == "write1":
                 identity_fault = alternate("identity=-1", "identity=-11", "owner leaked STALE")

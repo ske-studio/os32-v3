@@ -126,8 +126,8 @@ impl<'a> Display<'a> {
     /// 画面が埋まった (`Error::Full`) ときは未消費の残りと未描画の文字を
     /// 返し、呼び側 (`Session::apply`) が画面を畳んでから続きを入れる。
     pub fn feed_live<'b>(&mut self, bytes: &'b [u8]) -> LiveFeed<'b> {
-        self.total += bytes.len();
         let report = self.terminal.feed(bytes);
+        self.total += report.consumed;
         self.consumed += report.consumed;
         match report.error {
             None => {
@@ -150,6 +150,13 @@ impl<'a> Display<'a> {
                 }
             }
         }
+    }
+
+    pub fn compact(&mut self) -> Result<(), Error> {
+        const DROP: usize = 16;
+        self.terminal.model_mut().discard_rows(DROP)?;
+        self.top = self.top.saturating_sub(DROP);
+        Ok(())
     }
 
     /// 復号を経由せずに 1 文字だけ置く (畳んだ直後の pending の戻し用)。

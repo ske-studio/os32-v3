@@ -10,7 +10,7 @@
 //! ```text
 //!   Start (root)          Programs / File Manager / Run... / Settings... / Add Word... /
 //!                         CUI mode / Shut Down
-//!   Start (programs)      /usr/bin/*.bin を最大 96 件 (超過は "..." 行)
+//!   Start (programs)      /usr/bin/*.bin を最大 192 件 (超過は "..." 行)
 //!   Context (右クリック)  File Manager / Run... / Refresh Programs
 //!   Window (GRPH+SPACE)   Restore / Move / Size / Minimize / Maximize / Close
 //! ```
@@ -54,7 +54,7 @@ const CTX_W: i32 = 160;
 const WIN_W: i32 = 120;
 
 /// `/usr/bin` から拾う最大件数 (契約 D2)。超過は "..." 行で示す。
-pub const MAX_PROGS: usize = 96;
+pub const MAX_PROGS: usize = 192;
 /// 実行ファイル名の最大長。
 const NAME_LEN: usize = 40;
 /// 起動パスの組み立て先。

@@ -5,7 +5,7 @@
 `ext2_super.c` 内のブロック／セクタ I/O を持つ。
 `ext2_read_data_blocks(ctx, first, blocks, dst)` と
 `ext2_write_data_blocks(ctx, first, blocks, src)` は区画内の物理連続範囲を受ける。
-blocks は 1〜`EXT2_DATA_RUN_MAX_BLOCKS` (32)、宛先／入力は blocks×1024B。
+blocks は、読みが 1〜`EXT2_DATA_RUN_MAX_BLOCKS` (32)、書きが 1〜`EXT2_WRITE_WINDOW_BLOCKS` (64)、宛先／入力は blocks×1024B。
 全範囲を検査し、有効なら Device へ count=blocks×2 の要求を 1 回だけ出す。
 
 検査は乗算前に `limit=part_len/2`、`first<limit`、`blocks<=limit-first` を確認し、

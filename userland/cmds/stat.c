@@ -103,7 +103,9 @@ static void stat_dev_text(u32 dev, char *out)
     unit = STAT_DEV_UNIT(dev);
     prefix = stat_dev_prefix(type);
 
-    if (prefix) {
+    if (type == STAT_DEV_HD && unit >= 4) {
+        sprintf(out, "hd%dp%d", unit & 3, unit >> 2);
+    } else if (prefix) {
         sprintf(out, "%s%d", prefix, unit);
     } else {
         sprintf(out, "type%d unit%d", type, unit);

@@ -47,7 +47,7 @@ def cases():
             yield replace(hd, state=state, rc=rc)
         for providers in (0, 2):
             yield replace(hd, providers=providers, rc=IO)
-        for drv in (-1, 4, 0x604, 0x100, 0x10000, *range(0x600, 0x604)):
+        for drv in (-1, 0x104, 0x604, 0x100, 0x10000, *range(0x600, 0x604)):
             providers = 1 if 0x600 <= drv < 0x604 else 3
             rc = IO if implicit and (drv & 255) > 3 else INVAL
             yield replace(hd, drv=drv, providers=providers, rc=rc)
@@ -134,8 +134,8 @@ def observe(exe, case, folder):
         raise Failure("masked drive wrote hd0")
     if c.drv == 0x604 and c.start == 18 and lines[:-1] != ["lookup 0", "lookup 0", "geometry 0", "lookup 1540"]:
         raise Failure("explicit invalid drive probe sequence differs")
-    if c.state == "mounted" and lines[:-1] != [f"lookup {c.drv}"]:
-        raise Failure("mounted HD reached partition discovery")
+    if c.state == "mounted" and any(line.startswith("W ") for line in lines):
+        raise Failure("mounted HD written")
     expected = NOPART if c.state == "identify" and c.start < 0 and 0 <= c.drv < 4 else c.rc
     if lines[-1] != f"result {expected}":
         raise Failure(f"medium result {c}: {lines[-1]}")

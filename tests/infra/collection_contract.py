@@ -210,6 +210,13 @@ FIXED_MUTATIONS = {
     ("vfs_mount_route", "powermac"): (
         "route_slash_powermac install_exact_root mount_grandchild"
     ).split(),
+    ("part_name_host", "pc98"): ["part_drop_number", "part_allow_overlap"],
+    ("fsck_ext2_host", "pc98"): ["fsck_ignore_acl", "fsck_ignored_unrepairable", "fsck_orphan_parent_links"],
+    ("fsck_ext2_host", "powermac"): ["fsck_short_seek"],
+    ("fsck_root_gate", "pc98"): ["fsck_mounted_write"],
+    ("fsck_root_gate", "powermac"): [],
+    ("kapi_abi", "pc98"): ["changed_slot", "reserve_grows"],
+    ("kapi_abi", "core"): [],
 }
 
 
@@ -282,7 +289,7 @@ def verify_fixed_plans(rows, inventory):
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
         ("sys/include/ide_contract.h", M | I | Q | L | C | {(n, "pc98") for n in
          ("pc98_loop_mount", "input_exec_command", "install_replace", "stage2", "gfx2_layer_park",
-          "fat_notdir", "fs_rename_replace", "ext2_big", "ext2_free_run", "ext2_mount_features", "hwb_iotime")}, H, P, True, True),
+          "fat_notdir", "fs_rename_replace", "ext2_big", "ext2_free_run", "part_name_host", "ext2_mount_features", "hwb_iotime")}, H, P, True, True),
         ("build/sources/ownership.mk", M | I | S, H, P, True, True),
         ("docs/manpages/ver.1", M | I, H, P, True, True),
         ("docs/manpages/format.1", install | M | I, H, P, True, True),
@@ -294,6 +301,9 @@ def verify_fixed_plans(rows, inventory):
         ("tools/ci/image/Dockerfile", G, H, P, True, True),
         ("docs/INDEX.md tools/ci/land_gate.py", D | G | trial, "fd", ["core"], False, False),
         ("tests/fs/vfs_mount_route.py", {("vfs_mount_route", c) for c in ("pc98", "powermac")}, "none", [], False, False),
+        ("tests/support/fixtures/ext2_free_run/part.c", {("part_name_host", "pc98")} | retired, H, P, True, True),
+        ("tests/fs/fsck_ext2_host.py", {("fsck_ext2_host", c) for c in ("pc98", "powermac")}, "none", [], False, False),
+        ("tests/fs/fsck_root_gate.py", {("fsck_root_gate", c) for c in ("pc98", "powermac")}, "none", [], False, False),
         ("tests/input/input_exec_boundary.py", {("input_exec_boundary", c) for c in ("pc98", "link-sh")}, "none", [], False, False),
     ]
     for path in ("tests/registry.toml", GENERATED):
@@ -369,13 +379,14 @@ def verify_fixed_plans(rows, inventory):
         write(spec, json.dumps(original))
         write(shared, "#define KAPI_VERSION 104\n#define OS32_ERR_INVAL -1\n")
         generator = "sdk/kapi_abi_x86.py"
+        ppc_generator = "sdk/kapi_target_ppc.py"
         sys_outputs = {"call": "sys/include/kapi_call_generated.h",
                        "table": "sys/kapi/kapi_generated.c",
                        "init": "sys/kern/exec/exec_kapi_init.inc"}
         # Give each generated file a distinct consumer even when real checks overlap.
         consumers = [dict(id=name, subsystem="infra", arch={"x86": ["pc98"]}, sources=[path], mutations=[])
                      for name, path in dict(sys_outputs, sdk=shared, generator=generator).items()]
-        for path in (generator, *sys_outputs.values()):
+        for path in (generator, ppc_generator, *sys_outputs.values()):
             write(path, "old")
         write(output, "old")
         write(fixture, "old")
@@ -383,14 +394,18 @@ def verify_fixed_plans(rows, inventory):
         verify = {("kapi_abi", "pc98"), ("kapi_abi", "core"), ("kapi_sync", "pc98"), ("kapi_sync", "link-sh")}
         other = direct_checks(rows, fixture)
         full = set().union(*(direct_checks(rows, path) for path in (spec, shared, output, fixture)))
-        for case in ("append", "edit", "constant", "generator", "sys"):
+        for case in ("append", "edit", "constant", "generator", "sys", "fsck"):
             reset(previous)
             api = [dict(name="get_tick"), dict(name="bootcfg_get"), dict(name="bootcfg_update")]
             if case == "edit":
                 api[0]["ret"] = "int"
             write(spec, json.dumps(dict(original, version=105, includes=["sysconfig.h", "gui.h"], api=api)))
             error = -2 if case == "constant" else -1
-            write(shared, f"#define KAPI_VERSION 105 /* added */\n#define OS32_ERR_INVAL {error}\n")
+            constants = f"#define OS32_ERR_INVAL {error}\n"
+            if case == "fsck":
+                constants += "#define OS32_EXT2_NOT_EXT2 (-1001)\n"
+                write(ppc_generator, "new")
+            write(shared, f"#define KAPI_VERSION 105 /* added */\n" + constants)
             if case == "generator":
                 write(generator, "new")
             elif case == "sys":
@@ -412,6 +427,8 @@ def verify_fixed_plans(rows, inventory):
             if case == "append":
                 check(other <= actual, "KAPI lost fixture")
                 check(actual == verify | other, "KAPI append selection")
+            elif case == "fsck":
+                check(actual == full | direct_checks(rows, ppc_generator), "KAPI fsck selection")
             else:
                 check(actual == full, f"KAPI fallback {case}")
         reset()

@@ -25,11 +25,11 @@
 enum { FONT_LEASE_FREE = 0, FONT_LEASE_APP = 1, FONT_LEASE_SHELL = 2, FONT_LEASE_RESIDENT = 3 };
 
 /* 公開 id の下位 FONT_LEASE_IDX_BITS ビットが枠番号、残りが id_gen。 */
-#define FONT_LEASE_IDX_BITS 4u
+#define FONT_LEASE_IDX_BITS 5u
 #define FONT_LEASE_IDX_MASK ((1u << FONT_LEASE_IDX_BITS) - 1u)
 /* 枠の数 = VFS の FD 表の大きさ (font FD より多くは要らない)。 */
 #define FONT_LEASE_SLOTS    VFS_MAX_OPEN_FILES
-/* id_gen は 28 ビット。ここに達した枠は retire (再利用しない)。 */
+/* id_gen は 27 ビット。ここに達した枠は retire (再利用しない)。 */
 #define FONT_LEASE_GEN_MAX  (0xffffffffu >> FONT_LEASE_IDX_BITS)
 
 STATIC_ASSERT(FONT_LEASE_SLOTS <= (1u << FONT_LEASE_IDX_BITS), font_lease_slots_fit);
@@ -62,7 +62,7 @@ extern volatile u32 font_lease_reject_last;
  * res_owner_get() (lease の owner は app_id、AS の札 caller.owner ではない)。
  * 外れたら OS32_ERR_INVAL。
  * open: owner ごとの上限 VFS_FONT_FD_MAX_APP・合計 VFS_FONT_FD_MAX_APP_TOTAL
- *   (ともに 3 = face 2 本 + 描き済みの字形の束 .g16 1 本、TASK_FONTPERF F3)・
+ *   (合計 12、owner ごとに 3 = face 2 本 + 描き済みの字形の束 .g16 1 本、TASK_FONTPERF F3)・
  *   枠 / FD 枯渇は OS32_ERR_NOSPC。成功で 0 と *out_id / *out_size。
  *   FPU の有無は見ない (ラスタは整数だけ、TASK_FONTPERF F6 で x87 無しの NOSYS を撤去)。
  * read_at: 戻り = 実読込長 (短読はそのまま) / 負。範囲外は INVAL。

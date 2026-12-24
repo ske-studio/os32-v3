@@ -1,4 +1,4 @@
-# KernelAPI v110 仕様書
+# KernelAPI v111 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **110** |
-| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 349 (うち予約 1)・空き 35) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
+| 現在のバージョン | **111** |
+| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 352 (うち予約 1)・空き 32) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
 
@@ -157,6 +157,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v108 | 実装 | GFX2_ModeInfo の conn_mask と GFX2_ConnectorInfo のモニタ範囲・出所。予約領域を使用しサイズと関数数は維持。 | [M3](decisions/gui/GFX_MODESET_DESIGN.md) |
 | v109 | 実装 | 容量とマウント一覧 sys_fs_info (slot 348)。 | §4 |
 | v110 | 実装 | GUI のイベントに GuiEvtWheel と GUI_EV_WHEEL を追加 (int-1224h で型を入れた時の版上げの漏れを、ここで上げる)。GuiEvent の大きさと関数数は維持。 | [GUI_SCROLL](decisions/gui/GUI_SCROLL_DESIGN.md) §1-3 |
+| v111 | 実装 | fdisk 用に OS32_FsInfo の末尾へ HDD 区画の物理開始 LBA と長さを追加 (受ける大きさの下限は 288)。fsck 用に ext2_raw_open、ext2_raw_io、ext2_check_request (slot 349〜351) を追加。S2 の予約要求は OS32_ERR_NOSYS。 | [fsck](design/fs/ext2/fsck.md)、§4 |
 | v105 | 実装 | system.cfg の JSON 取得と更新 (slot 344, 345)。 | §3-5 |
 | v103 | 実装 | 旧描画23口を削除し、残る344口を分野順に再配置。ABI 世代 5。 | [gfx-lib2 R1-2](decisions/gui/GFX_LIB2_D8_DESIGN.md) |
 | v102 | 実装 | 標準4面の専用表示 pc98_display を slot 366 に追加。ABI 世代 4。 | [PC-98 専用表示](decisions/gui/PC98_LEGACY_DESIGN.md) |
@@ -743,8 +744,20 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 | 0x570 | sys_time_set | `int(const char *text)` |
 | 0x574 | ime_user_add | `int(const char *yomi, const char *kanji)` |
 | 0x578 | sys_fs_info | `int(const char *path, u32 index, OS32_FsInfo *out, u32 size)` |
+| 0x57C | ext2_raw_open | `int(const char *dev, int write, u32 *sectors)` |
+| 0x580 | ext2_raw_io | `int(int write, u32 sector, u32 count, void *buf)` |
+| 0x584 | ext2_check_request | `int(const char *dev, int mode)` |
 
 <!-- KAPI functions end -->
+
+`ext2_raw_open` は装置名 (hdU、hdUpN、loU) または / で始まるマウント先と
+write (0 読み、1 修復) を受け、区画長をセクタ数で返す。
+マウント先の末尾の / は umount と同様に扱う。HDD の装置名は同じ名前で付いた ext2 を選ぶ。
+戻り値は 0 未マウント、1 マウント中、2 根。非 ext2 のマウントは OS32_EXT2_NOT_EXT2、
+修復用に開く区画が別名でマウント中の HDD 区画と物理的に重なる場合や、
+根以外のマウントを FD が使用中の場合は OS32_ERR_BUSY。失敗と ext2 の着脱で選択を捨てる。
+`ext2_raw_io` は区画内の 512 バイト単位で転送し、成功は 0。書き込みには未マウント、
+修復用 open と前景の書き込み許可が必要。S2 の `ext2_check_request` は OS32_ERR_NOSYS を返す。
 
 `in2_mouse_state` を WM が呼ぶと dx = dy = 0、現在の 5 ボタン、WM 専用の wheel (正は奥へ) を返す。
 WM の wheel だけを消し、前景アプリの dx・dy・wheel は残す。
@@ -757,9 +770,10 @@ WM の wheel だけを消し、前景アプリの dx・dy・wheel は残す。
 0 から列挙し、末尾は OS32_ERR_NOTFOUND。指定時は index を無視してパスを解決し、
 最長一致のマウントを返す。存在確認はしない。解決エラーはそのまま、該当なしは OS32_ERR_NOMOUNT。
 成功は 0。size が 288 未満または CPL0 で out が NULL なら OS32_ERR_INVAL。
-CPL3 は通常の出力範囲検査を通す。大きい領域でも v109 が書くのは先頭 288 バイトだけ。
+CPL3 は通常の出力範囲検査を通す。書く長さは min(size, 296)。v109 の 288 バイトも受ける。
 OS32_FsInfo は size (書いた長さ)、block_size (バイト)、total_blocks、free_blocks
-の u32 が順に続き、オフセット 16 に dev[16]、32 に prefix[256]。拡張は末尾追加。
+の u32 が順に続き、オフセット 16 に dev[16]、32 に prefix[256]。
+v111 から 288 に part_start、292 に part_sectors (各 u32、HDD の物理 LBA とセクタ数。HDD 以外は両方 0)。
 total_blocks が 0 なら容量不明。ext2 は予約を引かず、FAT はマウント時の媒体の値を使う。
 
 ### 単語登録 (v107)
@@ -2310,7 +2324,7 @@ open は O_RDONLY で開き、実体の unlink・置き換え rename を `OS32_E
 明示 offset で 1 回読み、実読込長 (短読はそのまま) を返す。`offset > size`・`len > size - offset`
 は `OS32_ERR_INVAL`。close 済みの id (再 close を含む) と、同じ owner 番号の別の app から
 来た id は `OS32_ERR_STALE`、他 owner の id は `OS32_ERR_INVAL`。owner あたり・app 全体の
-上限 (`VFS_FONT_FD_MAX_APP` / `_TOTAL`、ともに 3 — face 2 本と描き済みの字形の束 `.g16` 1 本、
+上限 (`VFS_FONT_FD_MAX_APP` / `_TOTAL`、owner ごとに 3、合計 12 — 1 アプリにつき face 2 本と描き済みの字形の束 `.g16` 1 本、
 TASK_FONTPERF F3。常駐 shell の内部入口の上限 `VFS_FONT_FD_MAX_SHELL` も 3) と FD 枯渇は `OS32_ERR_NOSPC`。
 open は FPU の有無を見ない (字形のラスタは整数だけ。T7b-b3 S2 の「x87 の無い機械では
 `OS32_ERR_NOSYS`」は TASK_FONTPERF F6 で撤去、常駐 shell の内部入口の open も同じ)。

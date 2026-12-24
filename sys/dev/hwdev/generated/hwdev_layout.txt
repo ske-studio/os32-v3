@@ -1096,10 +1096,16 @@ offset	KernelAPI.exec_start	148
 member_size	KernelAPI.exec_start	4
 offset	KernelAPI.exec_stop_culprit	204
 member_size	KernelAPI.exec_stop_culprit	4
+offset	KernelAPI.ext2_check_request	1412
+member_size	KernelAPI.ext2_check_request	4
 offset	KernelAPI.ext2_format	392
 member_size	KernelAPI.ext2_format	4
 offset	KernelAPI.ext2_format_at	444
 member_size	KernelAPI.ext2_format_at	4
+offset	KernelAPI.ext2_raw_io	1408
+member_size	KernelAPI.ext2_raw_io	4
+offset	KernelAPI.ext2_raw_open	1404
+member_size	KernelAPI.ext2_raw_open	4
 offset	KernelAPI.fm_note_off	1024
 member_size	KernelAPI.fm_note_off	4
 offset	KernelAPI.fm_note_on	1020
@@ -1308,8 +1314,8 @@ offset	KernelAPI.io_policy_set	60
 member_size	KernelAPI.io_policy_set	4
 offset	KernelAPI.io_pump	72
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1404
-member_size	KernelAPI.kapi_reserved	140
+offset	KernelAPI.kapi_reserved	1416
+member_size	KernelAPI.kapi_reserved	128
 offset	KernelAPI.kbd_diag	876
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	880
@@ -1878,7 +1884,7 @@ offset	OS32ShlibHeader.text_pages	20
 member_size	OS32ShlibHeader.text_pages	4
 offset	OS32ShlibHeader.version	4
 member_size	OS32ShlibHeader.version	4
-size	OS32_FsInfo	288
+size	OS32_FsInfo	296
 align	OS32_FsInfo	4
 offset	OS32_FsInfo.block_size	4
 member_size	OS32_FsInfo.block_size	4
@@ -1886,6 +1892,10 @@ offset	OS32_FsInfo.dev	16
 member_size	OS32_FsInfo.dev	16
 offset	OS32_FsInfo.free_blocks	12
 member_size	OS32_FsInfo.free_blocks	4
+offset	OS32_FsInfo.part_sectors	292
+member_size	OS32_FsInfo.part_sectors	4
+offset	OS32_FsInfo.part_start	288
+member_size	OS32_FsInfo.part_start	4
 offset	OS32_FsInfo.prefix	32
 member_size	OS32_FsInfo.prefix	256
 offset	OS32_FsInfo.size	0

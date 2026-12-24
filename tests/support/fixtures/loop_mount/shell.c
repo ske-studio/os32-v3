@@ -12,6 +12,9 @@ extern void loop_dev_detach(int);
 extern int loop_dev_status(int, u32 *, int *);
 extern int ext2_format(int, u32);
 
+/* Unit numbers never ask; only the hdUpN form of format reaches this. */
+int sh_ask_yes(unsigned long id, const char *prompt, const char *target) { __builtin_trap(); }
+
 static int busy_shown;
 static void record_message(u8 attr, const char *fmt, ...) {}
 const char *os32_msg(unsigned long id, const char *en) { return en; }

@@ -100,6 +100,19 @@ impl<'a> Model<'a> {
         self.state.cursor = (x, y);
         Ok(())
     }
+    /// Drop whole rows above the cursor, preserving a pending right-edge wrap.
+    pub fn discard_rows(&mut self, count: usize) -> Result<(), Error> {
+        if count > self.state.cursor.1 {
+            return Err(Error::OutOfBounds);
+        }
+        let keep = (self.state.retained_rows.end - count) * self.cols;
+        self.cells
+            .copy_within(count * self.cols..count * self.cols + keep, 0);
+        self.cells[keep..].fill(BLANK);
+        self.state.cursor.1 -= count;
+        self.state.retained_rows.end -= count;
+        Ok(())
+    }
     /// Apply one scalar/control atomically. Failure only changes state.limit.
     /// TAB at pending wrap succeeds without changing any state or cells.
     pub fn write_char(&mut self, ch: char) -> Result<(), Error> {

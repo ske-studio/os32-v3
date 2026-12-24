@@ -354,6 +354,9 @@ static const u8 kapi_fixed_count[] = {
     1, /* sys_time_set */
     2, /* ime_user_add */
     4, /* sys_fs_info */
+    3, /* ext2_raw_open */
+    4, /* ext2_raw_io */
+    2, /* ext2_check_request */
 };
 static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* get_tick */
@@ -705,5 +708,8 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_POINTER }, /* sys_time_set */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* ime_user_add */
     { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* sys_fs_info */
+    { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* ext2_raw_open */
+    { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* ext2_raw_io */
+    { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* ext2_check_request */
 };
 #endif

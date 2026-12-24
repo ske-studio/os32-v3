@@ -22,6 +22,11 @@ int main(int argc, char **argv, KernelAPI *api)
     if (!*argv[1] || *end || drv >= sizeof(devices) / sizeof(devices[0])) return 2;
     lba = strtoul(argv[2], &end, 10);
     if (!*argv[2] || *end || lba < TEST_FIRST_SAFE_LBA || lba == 0xffffffffUL) return 2;
+    u32 sectors;
+    if (api->ext2_raw_open(devices[drv], 1, &sectors) >= 0) {
+        api->kprintf(0xE1, "unexpected fsck write authorization\n");
+        return 1;
+    }
     for (int i = 0; i < 3; i++) {
         rc = i == 2 ? api->dev_blk_read(devices[drv], lba, 1, before) :
                       api->ide_read_sector(drv, lba, before);

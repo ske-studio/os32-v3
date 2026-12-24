@@ -433,6 +433,7 @@ static void *ext2_vfs_mount(int dev_id)
             return (void *)0;
         }
     }
+    ext2_raw_reset();
     if (platform_ext2_vfs_mount(ec, dev_id) != EXT2_OK) {
         kfree(ec->private_write);
         kfree(ec);
@@ -445,6 +446,7 @@ static void ext2_vfs_umount(void *ctx)
 {
     Ext2Ctx *ec = (Ext2Ctx *)ctx;
     if (ec) {
+        ext2_raw_reset();
         ext2_unmount(ec);
         kfree(ec->private_write);
         kfree(ec);
@@ -498,6 +500,13 @@ static const VfsSqliteOps ext2_sqlite_ops = {
 };
 
 /* ext2操作テーブル */
+static void ext2_part_range(void *ctx, u32 *start, u32 *sectors)
+{
+    Ext2Ctx *ec = ctx;
+    *start = platform_ext2_physical(ec->drive_num, ec->base_lba);
+    *sectors = ec->part_len;
+}
+
 static VfsOps ext2_ops = {
     "ext2",
     ext2_vfs_mount, ext2_vfs_umount, ext2_vfs_is_mounted,
@@ -514,7 +523,8 @@ static VfsOps ext2_ops = {
     0,                          /* name_fold なし = 名前はバイトで区別する */
     &ext2_sqlite_ops,
     0, /* resource_check */
-    .resource_refresh = 0
+    .resource_refresh = 0,
+    .part_range = ext2_part_range
 };
 
 

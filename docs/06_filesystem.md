@@ -381,3 +381,10 @@ NP21/WエミュレータのHostDrv機能を利用し、ホストPC (Windows) の
 
 ---
 
+
+## ext2 の検査
+
+`fsck -n /` は根をマウントしたまま読み取り専用で検査する。
+根以外は対象のファイルを閉じ、テキスト端末から `fsck /m` や `fsck lo0` で修復できる。
+操作と中断時の復帰は [fsck(1)](manpages/fsck.1)、媒体の扱いは
+[ext2 の検査と修復](design/fs/ext2/fsck.md) を参照。

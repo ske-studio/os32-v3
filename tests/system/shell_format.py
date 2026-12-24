@@ -19,7 +19,7 @@ def verify(config):
     subprocess.run([cc, "-O2", "-ffunction-sections", "-fdata-sections", "-nostdlib",
                     "-D__OS32_USERLAND__", message_include(exe.parent), *["-I" + path for path in includes],
                     FIXTURE, "tests/support/fixtures/input_policy/entry.S",
-                    "-Wl,--gc-sections", "-o", exe], check=True)
+                    "-Wl,--gc-sections", "-lc", "-o", exe], check=True)
     if subprocess.run(["qemu-i386", exe], timeout=10).returncode:
         raise Failure("format drive, sector count or rejection mismatch")
 

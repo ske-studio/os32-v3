@@ -24,7 +24,7 @@ def probe(flags, *, extra_sources=(), output=None):
     includes = (".", "sys/include", "sys/arch/x86", "sys/fs", "sys/fs/ext2",
                 "sys/kern", "sys/kern/mm", "sys/hal/block", "sys/hal/input",
                 "sys/platform/pc98", "sdk/include/os32", "lib")
-    ext2 = ("dir", "file", "fmt", "inode", "layout", "super", "vfs")
+    ext2 = ("dir", "file", "fmt", "inode", "layout", "raw", "super", "vfs")
     sources = [*[f"sys/fs/ext2/ext2_{unit}.c" for unit in ext2], "sys/fs/vfs.c", "sys/fs/vfs_fd.c",
                "sys/fs/isofs/iso9660.c", "sys/fs/isofs/iso9660_media.c",
                "sys/platform/pc98/hd_drive.c", "sys/fs/pc98pt.c", "sys/hal/block/dev.c", "sys/dev/block/loop_dev.c",

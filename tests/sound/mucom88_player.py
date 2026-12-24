@@ -39,7 +39,9 @@ def verify(config):
         run(*flags, "-Wl,--gc-sections", fixtures/"host_command.c", out/"command.o",
             out/"release/libmucom88.a", "-o", parent)
         path = 'my "song".mub'
-        for env, code, message in [({}, 7, ""), ({"ABORTED":"1"}, 130, ""),
+        for env, code, message in [({}, 7, ""), ({"GUI_PLAY":"1"}, 0, ""),
+                                   ({"GUI_PLAY":"1","NO_SLOT":"1"}, 1, "mucom: all 4 application slots are in use"),
+                                   ({"ABORTED":"1"}, 130, ""),
                                    ({"FAULT":"1"}, 139, "mucom: player faulted"),
                                    ({"INVALID":"1"}, 1, "mucom: player launch failed"), ({"NO_SOUND":"1"}, 1, "mucom: sound component unavailable"),
                                    ({"NO_SOUND":"1","NO_PLAYER":"1"}, 1, "mucom: sound component unavailable"),

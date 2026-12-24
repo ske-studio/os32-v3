@@ -166,6 +166,12 @@ void ata_write_report(int deny)
     for (int i = 0; i < 3; ++i) {
         rc = api->ext2_format(unit, ROOT_BLOCKS);
         if (!rc) rc = api->sys_mount("/hd0", device, "ext2");
+        if (!rc && i == 0) {
+            /* The reservation has ended. Only the mounted range blocks this write. */
+            before = ata_commands;
+            int busy = api->ide_write_sector(unit, PM_ROOT_START, payload);
+            kprintf(7, "ATA mounted=%d writes=%u\r\n", busy, ata_commands-before);
+        }
         if (!rc) rc = api->sys_umount_checked("/hd0");
         if (rc) { ata_failed("repeat", rc); return; }
         int now = live_allocations();

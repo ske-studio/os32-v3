@@ -12,6 +12,7 @@
 #include "dev.h"
 #include "loop_contract.h"    /* LOOP_MAX_SLOTS */
 #include "vfs_device.h"
+#include "platform_hd_drive.h"
 #include "vfs.h"
 #include "os32_kapi_shared.h" /* O_RDONLY, SEEK_SET 等 */
 #include "kstring.h"
@@ -238,6 +239,7 @@ typedef struct {
     void *fs_ctx;           /* FSドライバ固有のインスタンスコンテキスト */
     int dev_type;
     int dev_id;
+    u32 part_start, part_sectors;
     u32 generation;
     int refresh_pending;
     u32 resource_generation;
@@ -397,6 +399,11 @@ int vfs_dev_parse(const char *name, int *dev_type, int *dev_id)
         } else if (row->mode == VFS_NAME_EXACT && name[len]) {
             continue;
         }
+        if (row->type == VFS_DEV_HD && row->mode == VFS_NAME_DIGIT_PREFIX && name[len + 1]) {
+            int part = hd_partition_number(name + len + 1);
+            if (part < 0) return VFS_ERR_INVAL;
+            id = OS32_DRV_HDPART(id, part);
+        }
         *dev_type = row->type;
         *dev_id = id;
         return VFS_OK;
@@ -413,6 +420,19 @@ static int vfs_prefix_same(const char *a, const char *b)
     if (la != lb) return 0;
     for (i = 0; i < la; i++) if (a[i] != b[i]) return 0;
     return 1;
+}
+
+int vfs_part_busy(int unit, u32 start, u32 sectors)
+{
+    if (!sectors) return -1;
+    for (int i = 0; i < VFS_MAX_FS; i++) {
+        const MountPoint *m = &mounts[i];
+        if (!m->in_use || m->dev_type != VFS_DEV_HD || !m->part_sectors ||
+            VFS_HD_UNIT(m->dev_id) != unit) continue;
+        if (start < m->part_start ? m->part_start - start < sectors :
+            start - m->part_start < m->part_sectors) return i;
+    }
+    return -1;
 }
 
 static int vfs_register_mount(const char *prefix, const char *dev_name, const char *fstype,
@@ -465,6 +485,14 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
         if (fs_ctx) break;
     }
     if (!fs_ctx) return VFS_ERR_IO;
+    u32 start = 0, sectors = 0;
+    if (dev_type == VFS_DEV_HD && ops->part_range) {
+        ops->part_range(fs_ctx, &start, &sectors);
+        if (vfs_part_busy(VFS_HD_UNIT(dev_id), start, sectors) >= 0) {
+            ops->umount(fs_ctx);
+            return VFS_ERR_EXIST;
+        }
+    }
 
     unsigned flags = 0;
     if (platform_install_medium() && access && install_mount_lock(access, &flags)) {
@@ -490,6 +518,8 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
     mounts[slot].fs_ctx = fs_ctx;
     mounts[slot].dev_type = dev_type;
     mounts[slot].dev_id = dev_id;
+    mounts[slot].part_start = start;
+    mounts[slot].part_sectors = sectors;
     kstrncpy(mounts[slot].dev_name, dev_name, VFS_MAX_DEVNAME);
 
     kstrncpy(cwd, "/", VFS_MAX_PATH);
@@ -654,7 +684,7 @@ int vfs_dev_mount_count(int drive)
     } else if (drive < 0 || drive >= VFS_DEV_UNIT_MAX) return VFS_ERR_INVAL;
     for (i = 0; i < VFS_MAX_FS; i++) {
         if (mounts[i].in_use && mounts[i].dev_type == type &&
-            mounts[i].dev_id == drive)
+            (type == VFS_DEV_HD ? VFS_HD_UNIT(mounts[i].dev_id) : mounts[i].dev_id) == drive)
             n++;
     }
     return n;
@@ -670,6 +700,25 @@ int vfs_is_mounted(const char *prefix)
     return 0;
 }
 
+/* Match an explicit mount point, or the parsed device used by fsck. */
+const char *vfs_fsck_prefix(const char *path, int type, int id, void **ctx)
+{
+    *ctx = 0;
+    for (int i = 0; i < VFS_MAX_FS; i++) {
+        MountPoint *m = &mounts[i];
+        if (!m->in_use) continue;
+        if (path) {
+            if (!vfs_prefix_same(m->prefix, path)) continue;
+        } else {
+            if (m->dev_type != type || m->dev_id != id) continue;
+            if (type == VFS_DEV_HD && kstrcmp(m->ops->name, "ext2")) continue;
+        }
+        *ctx = m->fs_ctx;
+        return m->prefix;
+    }
+    return 0;
+}
+
 const char *vfs_fstype(const char *prefix)
 {
     int i;
@@ -679,10 +728,11 @@ const char *vfs_fstype(const char *prefix)
     return "";
 }
 
-int vfs_fs_info(const char *path, u32 index, OS32_FsInfo *out, u32 size)
+int vfs_fs_info(const char *path, u32 index, OS32_FsInfo *dest, u32 size)
 {
+    OS32_FsInfo info, *out = &info;
     MountPoint *m = 0;
-    if (!out || size < sizeof(*out)) return VFS_ERR_INVAL;
+    if (!dest || size < 288) return VFS_ERR_INVAL;
     if (path) {
         char resolved[VFS_MAX_PATH];
         int rc = vfs_resolve_path(path, resolved, sizeof(resolved));
@@ -702,7 +752,9 @@ int vfs_fs_info(const char *path, u32 index, OS32_FsInfo *out, u32 size)
     VfsOps *ops = m->ops;
     void *ctx = m->fs_ctx;
     kmemset(out, 0, sizeof(*out));
-    out->size = sizeof(*out);
+    out->size = size < sizeof(info) ? size : sizeof(info);
+    out->part_start = m->part_start;
+    out->part_sectors = m->part_sectors;
     kstrncpy(out->dev, m->dev_name, sizeof(out->dev));
     kstrncpy(out->prefix, m->prefix, sizeof(out->prefix));
     if (ops->total_blocks && ops->free_blocks && ops->block_size &&
@@ -713,6 +765,7 @@ int vfs_fs_info(const char *path, u32 index, OS32_FsInfo *out, u32 size)
             out->free_blocks = ops->free_blocks(ctx);
         }
     }
+    kmemcpy(dest, out, out->size);
     return 0;
 }
 
@@ -1014,15 +1067,11 @@ int vfs_sync(void)
  * (ext2/iso9660 は 0 固定、hostdrv/fatfs は kmemset のまま) ので、VFS が
  * 正典として上書きする。値は VFS_MOUNT_DEV_ENCODE() + 1 — +1 は「不明」を
  * 表す 0 と衝突させないため。vfs_mount() が断る二重マウントの鍵は
- * (FS, 種別, unit) で、この値は (種別, unit) だけから作るので、**同じ unit を
+ * (FS, 種別, dev_id) で、この値は (種別, dev_id) だけから作るので、**同じ dev_id を
  * 別の FS ドライバで**マウントした 2 つ (例: 同じ hd の ext2 と FAT) は同じ
  * st_dev になる。一意なのは「同じ FS ドライバのマウント同士」の間。filer の
  * 同一判定は st_ino != 0 のときだけ st_dev/st_ino を見るので、st_ino を
- * 埋めない FAT/hostdrv とは衝突しない (独立レビュー 2026-09-10 の訂正)。
- *
- * 限界: 同じ物理ディスク上の別パーティションは区別しない。ext2 は
- * ext2_find_partition() が最初のブート可能エントリしか選ばず、同じ
- * hd0 を 2 度マウントすることもできないため、そもそも同時に見えない。 */
+ * 埋めない FAT/hostdrv とは衝突しない (独立レビュー 2026-09-10 の訂正)。 */
 static u32 vfs_mount_dev_of(const MountPoint *mnt)
 {
     return (u32)VFS_MOUNT_DEV_ENCODE(mnt->dev_type, mnt->dev_id) + 1U;

@@ -227,3 +227,64 @@ int pc98pt_make_os32(PC98PartEntry *e, unsigned long start, unsigned long len,
     for (; i < PC98PT_NAME_LEN; i++) e->name[i] = ' ';
     return PC98PT_OK;
 }
+
+unsigned long hdprep_disk_limit(unsigned long total, unsigned long heads, unsigned long spt)
+{
+    unsigned long limit = (PC98PT_MAX_CYL + 1UL) * heads * spt;
+    if (limit > 0x10000000UL) limit = 0x10000000UL;
+    return total < limit ? total : limit;
+}
+
+/* FAT系パーティションかどうかの判定 (sys_id) */
+int pc98pt_is_fat(unsigned char id)
+{
+    /* DOS の 81 (FAT12) と A1 (FAT16) は実媒体で確認済み。
+     * 従来の読み手が受けていた他の SID も残す。 */
+    unsigned char base = id & 0x7F;
+    if (base == 0x01 || base == 0x11 || base == 0x21) return 1;
+    if (base == 0x04 || base == 0x14 || base == 0x24) return 1; /* FAT16 */
+    if (base == 0x06 || base == 0x16 || base == 0x26) return 1; /* FAT16B */
+    if (base == 0x0B || base == 0x1B || base == 0x2B || base == 0x61) return 1; /* FAT32 */
+    return 0;
+}
+
+int pc98pt_find_fat(const unsigned char *table, int entries, unsigned long heads,
+                    unsigned long spt, unsigned long *first, unsigned long *length)
+{
+    PC98PartEntry entry;
+    for (int i = 0; i < entries; ++i) {
+        if (!pc98pt_get(table, i, &entry) && pc98pt_is_fat(entry.sys_id) &&
+            !pc98pt_entry_range(&entry, heads, spt, 0, first, length))
+            return PC98PT_OK;
+    }
+    return PC98PT_ERR_NOTFOUND;
+}
+
+static unsigned long mbr_word(const unsigned char *p)
+{
+    return rd16(p) | ((unsigned long)rd16(p + 2) << 16);
+}
+
+enum pc98pt_kind pc98pt_disk_kind(const unsigned char *boot, unsigned long total,
+                                  unsigned sector_size)
+{
+    if (sector_size == 256) return PC98PT_SASI;
+    if (rd16(boot + 510) != 0xaa55 ||
+        (boot[4] == 'I' && boot[5] == 'P' && boot[6] == 'L' && boot[7] == '1'))
+        return PC98PT_NATIVE;
+    unsigned long starts[4], ends[4];
+    int used = 0;
+    for (int i = 0; i < 4; ++i) {
+        const unsigned char *p = boot + 446 + 16 * i;
+        unsigned long first = mbr_word(p + 8), length = mbr_word(p + 12);
+        if (p[0] && p[0] != 0x80) return PC98PT_NATIVE;
+        if (!p[4] && !first && !length) continue;
+        if (!p[4] || !first || first >= total || !length || length > total - first)
+            return PC98PT_NATIVE;
+        for (int j = 0; j < used; ++j)
+            if (first < ends[j] && starts[j] < first + length) return PC98PT_NATIVE;
+        starts[used] = first;
+        ends[used++] = first + length;
+    }
+    return used ? PC98PT_IBM : PC98PT_NATIVE;
+}

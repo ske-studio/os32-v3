@@ -93,9 +93,7 @@
 #define EXT2_SB_FEATURE_INCOMPAT_OFF 96
 #define EXT2_SB_FEATURE_RO_COMPAT_OFF 100
 
-#define EXT2_FEATURE_INCOMPAT_FILETYPE       0x0002
-#define EXT2_FEATURE_RO_COMPAT_SPARSE_SUPER  0x0001
-#define EXT2_FEATURE_RO_COMPAT_LARGE_FILE    0x0002
+#include "ext2_features.h"
 #define EXT2_INDEX_FL                        0x1000
 
 #define EXT2_SB_VOLUME_NAME_OFF 120
@@ -219,6 +217,7 @@ typedef struct {
 /* 区画表に OS32 の区画が無い / 項目の範囲が壊れている (票 TASK_HDD_INSTALL
  * 段 1-5)。以前は LBA 1088 へフォールバックしてそこを読み書きした。 */
 #define EXT2_ERR_NOPART  -13
+#define EXT2_ERR_FAT     -18
 #define EXT2_ERR_BUSY    -17
 
 /* スーパーブロックの s_state / s_errors (ext2 の仕様どおり、offset 58 / 60)。
@@ -275,6 +274,10 @@ int ext2_format_at(int ide_drive, u32 start_lba, u32 length);
 
 /* ---- VFS登録 ---- */
 int ext2_init(void);
+int ext2_raw_open(const char *dev, int write, u32 *sectors);
+int ext2_raw_io(int write, u32 sector, u32 count, void *buf);
+int ext2_check_request(const char *dev, int mode);
+void ext2_raw_reset(void);
 int ext2_hd0_root_lba(u32 *out);
 
 #endif /* EXT2_H */

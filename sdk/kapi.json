@@ -1,6 +1,6 @@
 {
   "generations": {"os32x_format": 5, "kapi_abi": 5, "memory_layout": 4, "shlib_protocol": 3},
-  "version": 110,
+  "version": 111,
   "func_capacity": 384,
   "crt_kapi_symbol": "os32_kapi_v89",
   "data_fields": [
@@ -797,7 +797,7 @@
     {
       "name": "ide_write_sector",
       "in": [{"arg": "buf", "size": 512, "target": true}],
-      "body": "if (!exec_disk_write_allowed()) return -1;\nif (!kapi_in_range((u32)buf, 512u)) ring3_fault_kill();\nreturn platform_ide_write_sector(drv, lba, buf);",
+      "body": "if (!exec_disk_write_allowed()) return -1;\nif (!kapi_in_range((u32)buf, 512u)) ring3_fault_kill();\nif (vfs_part_busy(VFS_HD_UNIT(drv), lba, 1) >= 0) return OS32_ERR_BUSY;\nreturn platform_ide_write_sector(drv, lba, buf);",
       "ret": "int",
       "args": [
         "int drv",
@@ -808,7 +808,7 @@
     {
       "name": "ide_write_sectors",
       "in": [{"arg": "buf", "len": "cnt", "unit": 512, "target": true}],
-      "body": "if (!exec_disk_write_allowed()) return -1;\nif (cnt == 0) return 0;\nif (!kapi_in_range((u32)buf, kapi_out_mul((u32)cnt, 512u))) ring3_fault_kill();\nreturn platform_ide_write_sectors(drv, lba, cnt, buf);",
+      "body": "if (!exec_disk_write_allowed()) return -1;\nif (cnt == 0) return 0;\nif (!kapi_in_range((u32)buf, kapi_out_mul((u32)cnt, 512u))) ring3_fault_kill();\nif (vfs_part_busy(VFS_HD_UNIT(drv), lba, cnt) >= 0) return OS32_ERR_BUSY;\nreturn platform_ide_write_sectors(drv, lba, cnt, buf);",
       "ret": "int",
       "args": [
         "int drv",
@@ -855,7 +855,7 @@
       "in": [{"arg": "buf", "target": true}],
       "ret": "int",
       "args": ["const char *dev_name", "u32 lba", "int count", "const void *buf"],
-      "body": "if (!exec_disk_write_allowed()) return -1;\n{ Device *d = dev_find(dev_name); if (!d) return -1; if (count < 0) return -1; if (count > 0) { if (d->sect_size <= 0) return -1; if ((u32)count > 0xFFFFFFFFu / (u32)d->sect_size) return -1; if (!ring3_user_range_ok((u32)buf, (u32)count * (u32)d->sect_size)) ring3_fault_kill(); } return dev_blk_write_lba(d, lba, count, buf); }"
+      "body": "if (!exec_disk_write_allowed()) return -1;\n{ Device *d = dev_find(dev_name); if (!d) return -1; if (count < 0) return -1; if (count > 0) { if (d->sect_size <= 0) return -1; if ((u32)count > 0xFFFFFFFFu / (u32)d->sect_size) return -1; if (!ring3_user_range_ok((u32)buf, (u32)count * (u32)d->sect_size)) ring3_fault_kill(); } if (platform_block_busy(d, lba, count)) return OS32_ERR_BUSY; return dev_blk_write_lba(d, lba, count, buf); }"
     },
     {
       "name": "pci_count",
@@ -1951,6 +1951,14 @@
     {"name": "ime_user_add", "ret": "int", "args": ["const char *yomi", "const char *kanji"], "target": "ime_user_add_facade"},
     {"name": "sys_fs_info", "target": "vfs_fs_info", "ret": "int",
      "args": ["const char *path", "u32 index", "OS32_FsInfo *out", "u32 size"],
-     "out": [{"arg": "out", "size": "size"}]}
+     "out": [{"arg": "out", "size": "size"}]},
+    {"name": "ext2_raw_open", "target": "ext2_raw_open", "ret": "int",
+     "args": ["const char *dev", "int write", "u32 *sectors"],
+     "out": [{"arg": "sectors", "size": "sizeof(u32)"}]},
+    {"name": "ext2_raw_io", "target": "ext2_raw_io", "ret": "int",
+     "args": ["int write", "u32 sector", "u32 count", "void *buf"],
+     "out": [{"arg": "buf", "size": "kapi_out_mul(count, 512u)"}]},
+    {"name": "ext2_check_request", "target": "ext2_check_request", "ret": "int",
+     "args": ["const char *dev", "int mode"]}
   ]
 }

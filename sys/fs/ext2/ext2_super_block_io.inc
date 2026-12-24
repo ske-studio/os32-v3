@@ -6,7 +6,7 @@ static int ext2_block_range_lba(const Ext2Ctx *ctx, u32 first, u32 blocks,
 {
     u32 limit = ctx->part_len / EXT2_SECTORS_PER_BLOCK;
     u32 relative, sectors;
-    if (blocks == 0 || blocks > EXT2_DATA_RUN_MAX_BLOCKS) return 0;
+    if (blocks == 0 || blocks > EXT2_WRITE_WINDOW_BLOCKS) return 0;
     if (first >= limit || blocks > limit - first) return 0;
     relative = first * EXT2_SECTORS_PER_BLOCK;
     sectors = blocks * EXT2_SECTORS_PER_BLOCK;
@@ -34,7 +34,8 @@ static int ext2_raw_read_blocks(Ext2Ctx *ctx, u32 first, u32 blocks, void *buf)
 {
     u32 sector;
     int ret = EXT2_ERR_IO;
-    if (ext2_block_range_lba(ctx, first, blocks, &sector))
+    if (blocks <= EXT2_DATA_RUN_MAX_BLOCKS &&
+        ext2_block_range_lba(ctx, first, blocks, &sector))
         ret = ext2_device_transfer(ctx, sector, blocks * EXT2_SECTORS_PER_BLOCK, buf, 0);
     if (ret != 0) ext2_read_cache_reset();
     return ret;

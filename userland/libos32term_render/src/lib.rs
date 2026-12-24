@@ -8,7 +8,7 @@ use libos32term::model::Width;
 /// T4-compatible cell width.
 pub fn width(c: char) -> Width {
     match c as u32 {
-        0..=0x7f | 0xa5 | 0xff61..=0xff9f => Width::Single,
+        0..=0x7f | 0xa0..=0x24f | 0xff61..=0xff9f => Width::Single,
         _ => Width::Wide,
     }
 }
@@ -229,7 +229,7 @@ mod tests {
         assert_eq!(runs.len(), 4, "terminal text boundaries");
         for ((x, y, bytes), (left, text)) in
             runs.iter()
-                .zip([(5, "A¥"), (21, "Bｱ"), (37, "Cé"), (61, "D")])
+                .zip([(5, "A¥"), (21, "Bｱ"), (37, "Cé"), (53, "D")])
         {
             assert_eq!(
                 (*x, *y, bytes.as_slice()),
