@@ -3747,7 +3747,7 @@ msgstr "Refused: %s (code %d). Nothing was written.\n"
 
 msgctxt "app:inst"
 msgid "inst_foreign_hint"
-msgstr "  hd0 holds another system's partitions or boot code. OS32 does not\n  install next to them: the only way onto this disk is to ERASE its whole\n  partition table (asked after the confirmation below).\n"
+msgstr "  hd0 holds another system's partitions or boot code. This partition\n  table cannot be kept: the only way onto this disk is to ERASE the whole\n  table (asked after the confirmation below). To keep the other\n  partitions, stop here.\n"
 
 msgctxt "app:inst"
 msgid "inst_repair"
@@ -3900,6 +3900,10 @@ msgstr "Target: hd0 (IDE drive 0 = BIOS DA 80h), %s\n"
 msgctxt "app:inst"
 msgid "inst_keep_writes"
 msgstr "  Writes: ext2 in the OS32 partition, loader (LBA 2..17), IPL (LBA 0)\n"
+
+msgctxt "app:inst"
+msgid "inst_run_hdprep"
+msgstr "  OS32 has no partition on this disk yet. Run hdprep first.\n"
 
 msgctxt "app:inst"
 msgid "inst_kept"

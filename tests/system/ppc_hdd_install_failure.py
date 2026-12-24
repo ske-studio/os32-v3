@@ -22,7 +22,8 @@ def verify(config):
     disk = (directory / "hdd.raw").resolve()
     with disk.open("xb") as image:
         image.truncate(48 * 1024**2)
-        image.seek(4096 * 512)
+        # Only the first 64 sectors decide whether a disk without a map is blank.
+        image.seek(32 * 512)
         image.write(b"previous filesystem")
     # The primary HFS header at LBA 66 reaches disk before this one-shot error.
     rules = (directory / "blkdebug.conf").resolve()
