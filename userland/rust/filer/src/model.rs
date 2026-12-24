@@ -796,7 +796,9 @@ fn replace_open(path: &[u8], dst: &Stat, size: u32, info: &FsInfo, tmp: &mut [u8
         let old = dst.st_blocks / (info.block_size / 512);
         let cost = need + need / 256 + 2;
         if cost > info.free_blocks {
-            if cost - info.free_blocks <= old {
+            // 同じか小さい大きさなら、今のブロックに収まる (FAT は間接表の余裕も要らない)。
+            let fits = dst.st_size_hi != 0 || need <= dst.st_size.div_ceil(info.block_size);
+            if fits || cost - info.free_blocks <= old {
                 return Ok(None);
             }
             return Err(OS32_ERR_NOSPC);
