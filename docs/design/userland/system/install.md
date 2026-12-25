@@ -21,7 +21,7 @@ FDD (FAT12) から起動して hd0 にシステムを入れる `install` (無印
 
 ## 承認の前の検査 (`precheck_media`)
 
-`/VMKRNL.LZ4`・`/sys/boot_hdd.bin`・`/sys/loader_h.bin`・`/sys/shell.bin` が在り、通常のファイルで、空でないことを `sys_stat` で見る。1 つでも欠ければ **1 バイトも書かず** (ERASE の確認も出さず) `Error: Missing <path>` などで終了 1。
+`/VMKRNL.LZ4`・`/sys/boot_hdd.bin`・`/sys/loader_h.bin`・`/sys/shell.bin` が在り、通常のファイルで、空でないことを `sys_stat64` で見る。1 つでも欠ければ **1 バイトも書かず** (ERASE の確認も出さず) `Error: Missing <path>` などで終了 1。
 
 ## 失敗の伝播
 

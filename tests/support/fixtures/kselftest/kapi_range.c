@@ -1,4 +1,8 @@
 #include "exec.h"
+#include "dev.h"
+#include "kapi_strings.h"
+#include "os32_kapi_slots.h"
+#include "../fail.h"
 #include "appslot.h"
 #include "exec_arch.h"
 #include "kapi_call.h"
@@ -52,6 +56,38 @@ int sys_time_now(u32 *lo, u32 *hi)
 
 void __wrap_ring3_fault_kill(void) { killed++; }
 
+u32 kapi_invoke(void *target, const void *args, u32 bytes) { FAIL("unexpected_invoke"); }
+static char path[4096];
+void *kmalloc(u32 size) { return size <= sizeof(path) ? path : 0; }
+void kfree(void *ptr) { }
+
+static int probe(Device *disk, u32 *generation)
+{
+    FAIL_IF(input_test_irq, "probe_irq");
+    disk->sect_size = 512;
+    *generation = 1;
+    return 0;
+}
+
+static void device_info(void)
+{
+    Device disk = {.name = "ud0", .type = DEV_BLOCK, .total_sects = 123, .media_check = probe};
+    OS32_DevInfo info = {.type = 99};
+    dev_init();
+    FAIL_IF(dev_register(&disk) || dev_api_info(0, &info, 4) ||
+            info.size != 4 || info.type != 99, "dev_info_prefix");
+    FAIL_IF(dev_api_info(0, &info, 3) != OS32_ERR_INVAL ||
+            dev_api_info(1, &info, sizeof(info)) != OS32_ERR_NOTFOUND ||
+            info.size != 4 || info.type != 99, "dev_info_reject");
+    FAIL_IF(dev_api_info(0, &info, sizeof(info)) || info.size != 52 ||
+            info.type != DEV_BLOCK || info.sect_size || info.total_sects_lo != 123 ||
+            info.total_sects_hi || __builtin_memcmp(info.name, "ud0", 4), "dev_info_full");
+    u32 generation;
+    FAIL_IF(disk.sect_size || dev_media_check(&disk, &generation) ||
+            dev_api_info(0, &info, sizeof(info)) || info.sect_size != 512, "format_probe");
+    dev_unregister(&disk);
+}
+
 int main(void)
 {
     const u32 rw = PAGE_RW | PTE_USER;
@@ -90,6 +126,19 @@ int main(void)
     check(arch_kapi_read_block(&source, 0, 2, &values) &&
           values.value[0] == 17 && values.value[1] == 19 && !input_test_irq,
           "single-page stack args");
+    device_info();
+    /* Last mapped byte is nonzero, with no accessible terminator. */
+    u32 result;
+    user[2][PAGE_SIZE / 4 - 1] = 0xffffffffu;
+    user[0][2] = V2P(user[2]) + PAGE_SIZE - 1;
+    user[0][3] = 0;
+    FAIL_IF(kapi_strings_from_source(KAPI_SLOT_SYS_STAT64, 0, &source, 3, 3,
+                                     &result) != -1, "stat64_path");
+    FAIL_IF(kapi_strings_from_source(KAPI_SLOT_SYS_SET_MTIME, 0, &source, 2, 1,
+                                     &result) != -1,
+            "mtime_path");
+    user[0][2] = 17;
+    user[0][3] = 19;
     root = 0;
     check(!arch_kapi_read_block(&source, 0, 1, &values), "stale caller refused");
     root = as.pd_phys;

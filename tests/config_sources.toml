@@ -104,6 +104,7 @@ common = [
   "userland/system/hsync_fep.inc",
   "userland/system/hsync_inventory.inc",
   "userland/system/hsync_protect.inc",
+  "userland/system/install_stat.h",
 ]
 pc98 = [
   "sys/arch/x86/arch_exec_image.h",
@@ -242,7 +243,6 @@ pc98 = [
   "sys/hal/gfx/gfx.h",
   "sys/hal/gfx/gfx_core.c",
   "sys/hal/gfx/gfx_core_api.inc",
-  "sys/hal/gfx/gfx_core_bridge.inc",
   "sys/hal/gfx/gfx_core_framebuffer.inc",
   "sys/hal/gfx/gfx_core_init.inc",
   "sys/hal/gfx/gfx_core_shutdown.inc",

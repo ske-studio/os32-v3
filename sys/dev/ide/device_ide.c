@@ -94,15 +94,3 @@ int ide_read_sectors(int drv, u32 lba, u32 count, void *dst)
 {
     return raw_request(unit_of(drv), lba, count, dst, 0, 0, 0);
 }
-
-int platform_ide_range_ok(int drv, u32 lba, u32 count)
-{
-    struct dev_range r = {lba, count};
-    return dev_block_ioctl(dev_raw_disk(drv), DEV_BLOCK_RANGE, &r) == 1;
-}
-
-int platform_disk_geometry_get(int drv, struct platform_disk_geometry *out)
-{
-    Device *d = dev_raw_disk(unit_of(drv));
-    return d ? dev_block_ioctl(d, DEV_BLOCK_GEOMETRY, out) : IDE_ERR_NO_DRIVE;
-}

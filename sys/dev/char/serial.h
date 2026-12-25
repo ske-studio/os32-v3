@@ -292,7 +292,6 @@ void serial_irq_handler(void);
 
 int serial_getchar_kapi(void);
 int serial_putchar_kapi(char c);
-void serial_puts_kapi(const char *str);
 
 /* Private module TX ownership. Nonblocking: begin/put 0 or -1;
  * ready/empty 1, 0, or -1 (no ownership). Caller budgets all polling,

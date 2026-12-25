@@ -45,20 +45,6 @@ int gfx_kernel_framebuffer(struct gfx_kernel_fb *out)
     return gfx_client_framebuffer(out, gfx_started);
 }
 
-/* USER gets a revocable lease VA; frame-less TRUSTED calls keep the alias. */
-void __cdecl gfx_get_framebuffer(GFX_Framebuffer *fb)
-{
-    struct gfx_kernel_fb kernel;
-    int i;
-    if (ring3_call_from_user()) { gfx_framebuffer_bridge(fb); return; }
-    if (!fb) return;
-    (void)gfx_client_framebuffer(&kernel, 1);
-    fb->width = kernel.width;
-    fb->height = kernel.height;
-    fb->pitch = kernel.pitch;
-    for (i = 0; i < SURFACE_QUERY_MAX; i++) fb->planes[i] = kernel.planes[i];
-}
-
 /* All legacy planar pointers and the selected backend descriptor share one
  * binding point. Missing CLIENT must erase pointers from the previous mode. */
 static void gfx_bind_client(void)
@@ -79,4 +65,3 @@ static void gfx_bind_client(void)
         backend->bb_format = sf->format;
     }
 }
-

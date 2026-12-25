@@ -80,4 +80,3 @@ int kcg_module_load(void)
     if (rc) kprintf(KLOG_ATTR, "[KCG] ROM stub; TVRAM CUI retained\n");
     return rc;
 }
-int kcg_module_abort(void) { return module_abort(kcg_handle); }

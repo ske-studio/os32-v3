@@ -27,7 +27,7 @@
 |ヘッダ|主な関数|判定|中身|
 |---|---|---|---|
 |`platform_boot.h`|`platform_boot_capture`・`_irq_controller`・`_clock_detect`・`_irq_start`|PM の形|MBI・E820 の写しを取る。残りは 8259・8254 の初期化|
-|`platform_device.h`|`platform_ide_*`・`platform_loop_*`・`platform_pci_*`・`platform_disk_geometry_get`・`platform_block_busy`・`platform_ext2_format`・`_format_at`・`platform_serialfs_session_begin`・`_end`・`platform_kcg_*`・`platform_np2_*`|共有|`sys/dev/{ide,loop,pci,kcg}/device_*.c` と `sys/kern/dev/device_fs.c`。`platform_np2_*` は無し|
+|`platform_device.h`|`platform_ide_*`・`platform_loop_*`・`platform_pci_*`・`platform_block_busy`・`platform_ext2_format`・`_format_at`・`platform_serialfs_session_begin`・`_end`・`platform_kcg_*`・`platform_np2_*`|共有|`sys/dev/{ide,loop,pci,kcg}/device_*.c` と `sys/kern/dev/device_fs.c`。`platform_np2_*` は無し|
 |`platform_display.h`|`platform_display_kcg_code`|PM の形|KCG の番号は無い|
 |`platform_emergency.h`|`platform_boot_puts`・`platform_fault_cell`|新規|COM1 と VGA テキストか線形 FB|
 |`platform_fdisk.h`|`platform_fdisk_open`・`_add`・`_delete`・`_write`|新規|MBR の表 (見積りの後に増えた口)|

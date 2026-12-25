@@ -15,7 +15,6 @@ typedef struct {
 #define PCM_MODULE_API_SLOTS 4u
 void pcm_module_refill_tick(int dev);
 int pcm_module_load(void);
-int pcm_module_abort(void);
 int pcm_module_quiet(void);
 int pcm_module_irq_register(unsigned int irq, irq_handler_fn fn, void *arg, unsigned int flags);
 int pcm_module_irq_unregister(unsigned int irq, irq_handler_fn fn, void *arg);

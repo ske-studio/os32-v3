@@ -341,6 +341,25 @@ static int cmd_losetup(int argc, char **argv)
 /*  使い方: dd <devname> lba=<N> count=<M> [file=<vfs_path>] [noerr]       */
 /*           noerr: 読み取りエラーをゼロ埋めしてスキップ                    */
 /* ======================================================================== */
+static int dd_sector_size(const char *name, u32 *bps)
+{
+    int n = g_api->dev_count();
+    for (int i = 0; i < n; i++) {
+        OS32_DevInfo info;
+        if (!g_api->dev_info(i, &info, sizeof(info)) && !strcmp(info.name, name)) {
+            *bps = info.sect_size;
+            return 0;
+        }
+    }
+    return OS32_ERR_NOTFOUND;
+}
+
+/* 媒体が替わった・無くなった後は、長さが違い得るので noerr でも続けない。 */
+static int dd_can_skip(int noerr, int rc)
+{
+    return noerr && rc != OS32_ERR_STALE && rc != OS32_ERR_NOTFOUND;
+}
+
 static int cmd_dd(int argc, char **argv)
 {
     const char *dev_name;
@@ -365,12 +384,6 @@ static int cmd_dd(int argc, char **argv)
     }
 
     dev_name  = argv[1];
-    /* KAPI がセクタ長を返せるようになったら、その値で確保してこの制限を外す。 */
-    if (strncmp(dev_name, "ud", 2) == 0) {
-        sh_msg(ATTR_RED, M_DD_USB, dev_name);
-        return SH_STATUS_ERROR;
-    }
-
     lba       = 0;
     count     = 1;
     out_path  = (char *)0;
@@ -403,18 +416,24 @@ static int cmd_dd(int argc, char **argv)
             }
             bps = (u32)dummy_bps;
         } else {
-            /* I3 / I-5: dev_blk_read が 1 セクタで書く長さはデバイス種別ごとに
-             * 違う (cd = ATAPI 2048B、hd = IDE の物理 512B、fd = FDC 1024B)。
-             * `dev_get_info` はセクタ長を返さないので**名前の先頭で見分ける**
-             * — KAPI がセクタ長を返すようになったらそちらへ寄せること。
-             * 足りない確保のまま読むと dev_blk_read がヒープを踏む。 */
-            if (dev_name[0] == 'c' && dev_name[1] == 'd')
-                bps = SYS_CDROM_SECTOR_SIZE;
-            else if (dev_name[0] == 'h' && dev_name[1] == 'd')
-                bps = SYS_HDD_SECTOR_SIZE;
-            else
-                bps = SYS_BLOCK_SECTOR_SIZE;
+            int rc = dd_sector_size(dev_name, &bps);
+            /* ud は umount 後に媒体を替えても前の長さが残るので、毎回確かめる。 */
+            if (!rc && (!bps || !strncmp(dev_name, "ud", 2))) {
+                /* 媒体確認でセクタ長が変わると STALE が返る。 */
+                rc = g_api->dev_blk_read(dev_name, 0, 0, NULL);
+                if (rc == OS32_ERR_STALE)
+                    rc = g_api->dev_blk_read(dev_name, 0, 0, NULL);
+                if (!rc) rc = dd_sector_size(dev_name, &bps);
+            }
+            if (rc) {
+                g_api->kprintf(ATTR_RED, "dd: %s: %s\n", dev_name, fs_strerror(rc));
+                return SH_STATUS_ERROR;
+            }
         }
+    }
+    if (!bps) {
+        sh_msg(ATTR_RED, M_DD_USB, dev_name);
+        return SH_STATUS_ERROR;
     }
 
     if (count <= 0) {
@@ -426,7 +445,8 @@ static int cmd_dd(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
 
-    buf = g_api->mem_alloc(bps);
+    /* 読む間に媒体が替わっても越えないよう、一番長いセクタで確保する。 */
+    buf = g_api->mem_alloc(bps > SYS_CDROM_SECTOR_SIZE ? bps : SYS_CDROM_SECTOR_SIZE);
     if (!buf) {
         sh_msg(ATTR_RED, M_DD_ALLOC);
         return SH_STATUS_ERROR;
@@ -447,8 +467,9 @@ static int cmd_dd(int argc, char **argv)
                 g_api->mem_free(buf);
                 return SH_STATUS_ABORTED;
             }
-            if (g_api->dev_blk_read(dev_name, (u32)(lba + i), 1, buf) != 0) {
-                if (!noerr) {
+            int rc = g_api->dev_blk_read(dev_name, (u32)(lba + i), 1, buf);
+            if (rc) {
+                if (!dd_can_skip(noerr, rc)) {
                     sh_msg(ATTR_RED, M_DD_READ, lba + i);
                     g_api->sys_close(fd);
                     g_api->mem_free(buf);
@@ -480,8 +501,9 @@ static int cmd_dd(int argc, char **argv)
         for (i = 0; i < count; i++) {
             u8 *p;
             u32 off;
-            if (g_api->dev_blk_read(dev_name, (u32)(lba + i), 1, buf) != 0) {
-                if (!noerr) {
+            int rc = g_api->dev_blk_read(dev_name, (u32)(lba + i), 1, buf);
+            if (rc) {
+                if (!dd_can_skip(noerr, rc)) {
                     sh_msg(ATTR_RED, M_DD_READ, lba + i);
                     g_api->mem_free(buf);
                     return SH_STATUS_ERROR;

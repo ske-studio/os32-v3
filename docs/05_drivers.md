@@ -134,7 +134,6 @@ GUI もアプリも 400 ライン / 16 色 / プレーンを決め打ちしな�
 選択時に CLIENT / DISPLAY の予約容量と照合し、不足する候補はハード設定前に標準 planar へ戻す。
 起動予約と SURFACE の型板は固定で、planar 200 でも面間隔は 32,000 bytes のまま。
 開始後の FB は選択行の幅・pitch と現在高さを使い、未開始の内部 FB は起動時の planar 400 を返す。
-KAPI の `gfx_get_framebuffer()`（従来の CPL0 呼出し）は開始前から選択行の幅・pitch と既定の高さを返す。
 `gfx_screen_info()` の高さは描画中は現在高さ、開始前・終了後は既定行 (planar 400 / packed 480)。
 高解像度の予約拡大・ハード設定は対象外。詳細は [モードの表](design/include/gfx_mode.md) と [容量の照合](design/gfx/gfx_core.md)。
 
@@ -211,7 +210,6 @@ PC-9801 の VRAM は各プレーンに物理 2 バンク (64KB) あり、A4h (�
 | `gfx_present_rect(x,y,w,h)` | 矩形領域のみVRAM転送 |
 | `gfx_present_dirty()` | ダーティ矩形のみVRAM転送 (KernelAPI経由) |
 | `gfx_add_dirty_rect(x,y,w,h)` | ダーティ矩形の登録 (KernelAPI経由) |
-| `gfx_get_framebuffer(fb)` | バックバッファ情報取得 (KernelAPI経由)。パックド系は `planes[0]` だけ、`planes[1..3]=NULL` |
 | `gfx_screen_info(si)` / `gfx_hw_fill_rect` / `gfx_hw_blit` / `gfx_stats` / `gfx_lease_palette` | HAL の問い合わせ / HW 塗り・転送 (無いバックエンドは `OS32_ERR_NOSYS`、`gfx_init` 前も NOSYS) / カウンタ / パレットリース (KernelAPI v40〜v42) |
 | `gfx_hardware_scroll(lines)` | GDCハードウェアスクロール |
 | `gfx_clear(color)` | 画面クリア (カーネル内部用) |

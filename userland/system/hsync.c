@@ -66,6 +66,7 @@
 /* ======================================================================== */
 
 #include "os32api.h"
+#include "install_stat.h"
 #include "os32_generations.h"
 
 /* コピー先が /etc/settings.db* かを字句で見る純関数 (票 S0-D / D0)。
@@ -1353,8 +1354,8 @@ static int register_fep_user_path(const char **stage)
         !str_ncat(settings, "/etc/settings.db", (int)sizeof(settings))) return OS32_ERR_INVAL;
     db = api->db_open_existing(settings, 0);
     if (db < 0) {
-        OS32_Stat st;
-        if (api->sys_stat(settings, &st) == OS32_ERR_NOTFOUND)
+        OS32_Stat64 st;
+        if (install_stat(api, settings, &st) == OS32_ERR_NOTFOUND)
             return hsp_set_fep_user_path(HSP_FEP_USER_PATH);
         return db;
     }
@@ -1460,7 +1461,7 @@ static void prot_scan_cb(const DirEntry_Ext *entry, void *ctx)
 /* 0 = ok / -1 = 判定できないので同期を中止 */
 static int scan_protected_entities(void)
 {
-    OS32_Stat st;
+    OS32_Stat64 st;
     char buf[OS32_MAX_PATH];
     int i;
     int rc;
@@ -1498,7 +1499,7 @@ static int scan_protected_entities(void)
                          etc, g_prot_name[i]);
             return -1;
         }
-        rc = api->sys_stat(buf, &st);
+        rc = install_stat(api, buf, &st);
         if (rc == 0) {
             g_prot_dev[g_prot_count] = st.st_dev;
             g_prot_ino[g_prot_count] = st.st_ino;
@@ -1519,12 +1520,12 @@ static int scan_protected_entities(void)
  * 読めないまま open すると O_TRUNC で切り詰めてしまう。 */
 static int is_same_as_protected(const char *dst_path)
 {
-    OS32_Stat here;
+    OS32_Stat64 here;
     int i;
     int rc;
 
     if (g_prot_count == 0) return 0;                  /* 守る実体が無い */
-    rc = api->sys_stat(dst_path, &here);
+    rc = install_stat(api, dst_path, &here);
     if (rc != 0) {
         if (rc != OS32_ERR_NOTFOUND) {
             api->kprintf(ATTR_RED, "Error: stat %s 失敗 (%d)。中止する\n",
@@ -1636,8 +1637,8 @@ static int build_temp_path(const char *dst_path, char *out, int cap)
  * 戻り値 0 = 消えた / もう無い、-1 = 残った (STALE を表示済み)。 */
 static int drop_temp(const char *tmp)
 {
-    OS32_Stat st;
-    int rc = api->sys_stat(tmp, &st);
+    OS32_Stat64 st;
+    int rc = install_stat(api, tmp, &st);
 
     if (rc == OS32_ERR_NOTFOUND) return 0;    /* もう無い (置換で本名になった等) */
     if (rc == 0) {
@@ -1666,9 +1667,9 @@ static void fail_before_publish(const char *dst, const char *tmp,
  * ものだけ消す。戻り値 0 = 消した / -1 = 消さなかった。 */
 static int remove_stale_temp(const char *tmp)
 {
-    OS32_Stat st;
+    OS32_Stat64 st;
 
-    if (api->sys_stat(tmp, &st) != 0) return -1;
+    if (install_stat(api, tmp, &st) != 0) return -1;
     if ((st.st_mode & OS_S_IFMT) != OS_S_IFREG) return -1;  /* ディレクトリ等 */
     if (dst_protected(tmp) != 0) return -1;                 /* 保護 > 予約 (R5) */
     return api->sys_unlink(tmp) == 0 ? 0 : -1;
@@ -1689,11 +1690,11 @@ static int remove_stale_temp(const char *tmp)
  * 「/sys を更新した -> シェル再起動が必要」が消えるのは誤報になる。
  * copied に数えないのは今までどおり (errors にも入っている)。 */
 static int replace_file(const char *src_path, const char *dst_path, u32 size,
-                        const OS32_Stat *ss0, const OS32_Stat *ds0,
+                        const OS32_Stat64 *ss0, const OS32_Stat64 *ds0,
                         int dst_exists, int *published)
 {
     char tmp[OS32_MAX_PATH];
-    OS32_Stat ss1, ds1, ts;
+    OS32_Stat64 ss1, ds1, ts;
     const char *reason = HR_IO;
     u32 crc = 0, total = 0;
     u32 tmp_ino = 0, old_ino = 0;
@@ -1750,21 +1751,21 @@ static int replace_file(const char *src_path, const char *dst_path, u32 size,
     }
 
     /* 手順 5: 再確認 (コピー元・宛先・保護判定) と ino の控え */
-    rc = api->sys_stat(src_path, &ss1);
+    rc = install_stat(api, src_path, &ss1);
     if (rc != 0) { fail_before_publish(dst_path, tmp, HR_IO, rc); return -1; }
-    if (ss1.st_size != ss0->st_size || ss1.st_mtime != ss0->st_mtime) {
+    if (ss1.st_size_lo != ss0->st_size_lo || ss1.st_mtime != ss0->st_mtime) {
         fail_before_publish(dst_path, tmp, HR_SOURCE, 0);
         return -1;
     }
 
-    rc = api->sys_stat(dst_path, &ds1);
+    rc = install_stat(api, dst_path, &ds1);
     if (dst_exists) {
         if (rc != 0) {
             fail_before_publish(dst_path, tmp, HR_DEST_CHANGED, rc);
             return -1;
         }
         if ((ds1.st_mode & OS_S_IFMT) != OS_S_IFREG ||
-            ds1.st_size != ds0->st_size || ds1.st_mtime != ds0->st_mtime) {
+            ds1.st_size_lo != ds0->st_size_lo || ds1.st_mtime != ds0->st_mtime) {
             fail_before_publish(dst_path, tmp, HR_DEST_CHANGED, 0);
             return -1;
         }
@@ -1792,7 +1793,7 @@ static int replace_file(const char *src_path, const char *dst_path, u32 size,
         return -1;
     }
 
-    rc = api->sys_stat(tmp, &ts);
+    rc = install_stat(api, tmp, &ts);
     if (rc != 0) { fail_before_publish(dst_path, tmp, HR_IO, rc); return -1; }
     tmp_ino = ts.st_ino;
 
@@ -1824,8 +1825,8 @@ static int replace_file(const char *src_path, const char *dst_path, u32 size,
          * 未公開を公開と誤るし、CRC 不一致は「旧内容のまま」の証明にもならない。 */
         const char *why = HR_REPLACE_UNKNOWN;
         const char *note = " (公開したか判定できない)";
-        OS32_Stat now;
-        int srr = api->sys_stat(dst_path, &now);
+        OS32_Stat64 now;
+        int srr = install_stat(api, dst_path, &now);
         int unpublished = 0;    /* 1 = 旧内容のまま (why = replace_failed) */
 
         if (srr == 0) {
@@ -1948,9 +1949,9 @@ static int space_info(const char *dst, OS32_FsInfo *fs)
 
 static int existing_blocks(const char *path)
 {
-    OS32_Stat st;
-    return api->sys_stat(path, &st) == 0 && (st.st_mode & OS_S_IFMT) == OS_S_IFREG
-           ? (int)ext2_file_blocks(st.st_size, space_block) : 0;
+    OS32_Stat64 st;
+    return install_stat(api, path, &st) == 0 && (st.st_mode & OS_S_IFMT) == OS_S_IFREG
+           ? (int)ext2_file_blocks(st.st_size_lo, space_block) : 0;
 }
 
 static int stale_blocks(const char *path)
@@ -1988,7 +1989,7 @@ static int volume_room(const char *dst, enum destination volume)
         const u8 *r = g_inventory.data + g_inventory.offsets[i];
         int n = hsi_get16(r + 2), pos = str_len(dst);
         char path[OS32_MAX_PATH];
-        OS32_Stat st;
+        OS32_Stat64 st;
         str_ncpy(path, dst, sizeof(path));
         if (!pos || path[pos - 1] != '/') path[pos++] = '/';
         /* inventory_prepare checked the full length. Check excluded parents too. */
@@ -2005,14 +2006,14 @@ static int volume_room(const char *dst, enum destination volume)
             path[pos++] = ch;
         }
         if (skip || dest_kind(path) != volume) continue;
-        int exists = api->sys_stat(path, &st) == 0;
+        int exists = install_stat(api, path, &st) == 0;
         if (r[0] == 2) {
             if (!exists && ++run > peak) peak = run;
             continue;
         }
         u32 size = hsi_get32(r + 4);
-        if (exists && !g_force && st.st_size == size) continue;
-        int old = exists ? (int)ext2_file_blocks(st.st_size, space_block) : 0;
+        if (exists && !g_force && st.st_size_lo == size) continue;
+        int old = exists ? (int)ext2_file_blocks(st.st_size_lo, space_block) : 0;
         if (exists && !g_no_backup && !str_cmp(hs_rel(path), HS_KERNEL_PATH)) {
             char backup[OS32_MAX_PATH];
             if (str_ncpy(backup, g_root, sizeof(backup)) &&
@@ -2129,7 +2130,7 @@ static int kernel_backup_decide(const char *dst_path, char *old, u32 *boot_crc)
     return HBO_MAKE;
 }
 
-static int kernel_backup(const char *dst_path, const OS32_Stat *ds)
+static int kernel_backup(const char *dst_path, const OS32_Stat64 *ds)
 {
     char tmp[OS32_MAX_PATH], old[OS32_MAX_PATH];
     const char *reason = HR_IO;
@@ -2144,7 +2145,7 @@ static int kernel_backup(const char *dst_path, const OS32_Stat *ds)
     }
 
     /* 複製 → 検証 → rename。本名 (.old) が存在しない時間を作らない */
-    if (!file_room(old, ds->st_size)) return -1;
+    if (!file_room(old, ds->st_size_lo)) return -1;
     if (!build_temp_path(old, tmp, (int)sizeof(tmp))) {
         fail_file(old, HR_NAME_TOO_LONG, 0);
         return -1;
@@ -2158,7 +2159,7 @@ static int kernel_backup(const char *dst_path, const OS32_Stat *ds)
     }
     rc = copy_body(dst_path, fd, &crc, &total, &reason);
     api->sys_close(fd);
-    if (rc != 0 || total != ds->st_size || api->vfs_sync() != 0 ||
+    if (rc != 0 || total != ds->st_size_lo || api->vfs_sync() != 0 ||
         verify_readback(tmp, crc, total) != 0) {
         fail_before_publish(old, tmp, rc ? reason : HR_OLD_FAILED, rc);
         return -1;
@@ -2186,8 +2187,8 @@ static int kernel_backup(const char *dst_path, const OS32_Stat *ds)
 
 static void sync_file(const char *src_path, const char *dst_path, const u8 *entry)
 {
-    OS32_Stat ss;
-    OS32_Stat ds;
+    OS32_Stat64 ss;
+    OS32_Stat64 ds;
     const char *reason = HR_NEW;
     const char *vreason = HR_IO;
     u32 size;
@@ -2202,13 +2203,13 @@ static void sync_file(const char *src_path, const char *dst_path, const u8 *entr
     /* Inventory metadata replaces the per-file source STAT. Copies still
      * recheck source metadata and the inventory CRC before publication. */
     if (entry) {
-        ss = (OS32_Stat){0};
+        ss = (OS32_Stat64){0};
         ss.st_mode = entry[0] == 1 ? OS_S_IFREG : 0;
-        ss.st_size = hsi_get32(entry + 4);
+        ss.st_size_lo = hsi_get32(entry + 4);
         ss.st_mtime = hsi_get32(entry + 8);
         rc = 0;
     } else {
-        rc = api->sys_stat(src_path, &ss);
+        rc = install_stat(api, src_path, &ss);
     }
     if (rc != 0) {
         fail_file(dst_path, rc == OS32_ERR_OVERFLOW ? HR_TOO_LARGE : HR_IO, rc);
@@ -2224,14 +2225,14 @@ static void sync_file(const char *src_path, const char *dst_path, const u8 *entr
         fail_file(dst_path, HR_TYPE, 0);
         return;
     }
-    if (ss.st_size > HS_MAX_FILE_SIZE) {
+    if (ss.st_size_lo > HS_MAX_FILE_SIZE) {
         fail_file(dst_path, HR_TOO_LARGE, 0);
         return;
     }
-    size = ss.st_size;
+    size = ss.st_size_lo;
 
     /* 宛先 */
-    rc = api->sys_stat(dst_path, &ds);
+    rc = install_stat(api, dst_path, &ds);
     if (rc == 0) dst_exists = 1;
     if (rc == OS32_ERR_NOTFOUND) {
         reason = HR_NEW;
@@ -2245,7 +2246,7 @@ static void sync_file(const char *src_path, const char *dst_path, const u8 *entr
     } else if (g_force) {
         /* 比較だけ省く。保護・型検査・コピー後検証は省略しない */
         reason = HR_FORCED;
-    } else if (ds.st_size != size) {
+    } else if (ds.st_size_lo != size) {
         /* サイズが違う = 内容も必ず違う。読み比べる意味が無い */
         reason = HR_SIZE;
     } else {
@@ -2421,7 +2422,7 @@ static void clean_temps(const char *dst_dir)
     TempList tl;
     char dir[OS32_MAX_PATH];
     char path[OS32_MAX_PATH];
-    OS32_Stat st;
+    OS32_Stat64 st;
     int i, rc;
 
     if (!str_ncpy(dir, dst_dir[0] ? dst_dir : "/", (int)sizeof(dir))) return;
@@ -2478,7 +2479,7 @@ static void clean_temps(const char *dst_dir)
         }
         if (g_abort) return;
 
-        rc = api->sys_stat(path, &st);
+        rc = install_stat(api, path, &st);
         if (rc == OS32_ERR_NOTFOUND) continue;
         if (rc != 0) { fail_file(path, HR_IO, rc); continue; }
         /* 通常ファイルだけ。`st_nlink` は見ない (§2-2-4 の復旧表) */
@@ -2508,8 +2509,8 @@ static void clean_temps(const char *dst_dir)
  * ディレクトリ側に無かった。 */
 static int dst_dir_type_ok(const char *dst_path)
 {
-    OS32_Stat ds;
-    int rc = api->sys_stat(dst_path, &ds);
+    OS32_Stat64 ds;
+    int rc = install_stat(api, dst_path, &ds);
 
     if (rc == OS32_ERR_NOTFOUND) return 0;
     if (rc != 0) { fail_file(dst_path, HR_IO, rc); return -1; }
@@ -2530,7 +2531,7 @@ static int dst_dir_type_ok(const char *dst_path)
  * 戻り値 0 = 始めてよい / -1 = 型衝突等 (errors に数え済み)。 */
 static int start_point_ok(const char *src_path, const char *dst_path)
 {
-    OS32_Stat ss;
+    OS32_Stat64 ss;
     int rc;
 
     /* コピー元: dir として渡された以上ディレクトリであること。
@@ -2538,7 +2539,7 @@ static int start_point_ok(const char *src_path, const char *dst_path)
      * 開くので通常ファイルなら失敗するが、返るのは VFS_ERR_NOTFOUND で
      * 「存在しない」と区別が付かないし、通常ファイルに空の列挙を成功として
      * 返す FS が 1 つでもあれば同じ穴がそのまま開く。 */
-    rc = api->sys_stat(src_path, &ss);
+    rc = install_stat(api, src_path, &ss);
     if (rc != 0) {
         fail_file(src_path, rc == OS32_ERR_OVERFLOW ? HR_TOO_LARGE : HR_IO, rc);
         return -1;
@@ -2571,30 +2572,30 @@ static int boot_pass(const char *name)
 static int boot_precheck(void)
 {
     char dst[OS32_MAX_PATH], old[OS32_MAX_PATH];
-    OS32_Stat ss, ds;
+    OS32_Stat64 ss, ds;
     u32 crc;
     if (g_no_backup) return 0;
     if (!str_ncpy(dst, g_root, sizeof(dst)) || !str_ncat(dst, HS_KERNEL_PATH, sizeof(dst))) {
         fail_file(dst, HR_NAME_TOO_LONG, 0);
         return 1;
     }
-    int rc = api->sys_stat(dst, &ds);
+    int rc = install_stat(api, dst, &ds);
     if (rc == OS32_ERR_NOTFOUND) return 0;
-    if (!rc) rc = api->sys_stat("/host" HS_KERNEL_PATH, &ss);
+    if (!rc) rc = install_stat(api, "/host" HS_KERNEL_PATH, &ss);
     if (rc) { fail_file(dst, HR_IO, rc); return 1; }
     if ((ds.st_mode & OS_S_IFMT) != OS_S_IFREG || (ss.st_mode & OS_S_IFMT) != OS_S_IFREG) {
         fail_file(dst, HR_TYPE, 0);
         return 1;
     }
-    if (!g_force && ds.st_size == ss.st_size) {
+    if (!g_force && ds.st_size_lo == ss.st_size_lo) {
         const u8 *entry = inventory_entry("/host" HS_KERNEL_PATH);
         int cmp;
         if (entry) {    /* sync_file と同じく、目録があれば手元だけ読む */
             u32 bytes = 0;
-            rc = hsi_local_crc(dst, ss.st_size, &crc, &bytes);
+            rc = hsi_local_crc(dst, ss.st_size_lo, &crc, &bytes);
             cmp = rc ? -1 : crc != hsi_get32(entry + 12);
         } else {
-            cmp = compare_files("/host" HS_KERNEL_PATH, dst, ss.st_size);
+            cmp = compare_files("/host" HS_KERNEL_PATH, dst, ss.st_size_lo);
         }
         if (cmp < 0) { fail_file(dst, HR_IO, 0); return 1; }
         if (!cmp) return 0;
@@ -2950,15 +2951,15 @@ static int running_generation_gate(OS32Header hdr)
 /* 別根全体は形式を解釈しない。名札と起動に必要な 2 ファイルの存在だけ見る。 */
 static int recovery_source_gate(void)
 {
-    OS32_Stat st;
+    OS32_Stat64 st;
     const char *missing = 0;
     if (!g_man_valid) {
         api->kprintf(ATTR_RED, "Error: reason=%s; 0 files written\n",
                      g_man_present ? HR_MANIFEST_INVALID : HR_MANIFEST_ABSENT);
         return 1;
     }
-    if (api->sys_stat(HS_SOURCE_KERNEL, &st) != 0) missing = HS_SOURCE_KERNEL;
-    else if (api->sys_stat(HS_SOURCE_SHELL, &st) != 0) missing = HS_SOURCE_SHELL;
+    if (install_stat(api, HS_SOURCE_KERNEL, &st) != 0) missing = HS_SOURCE_KERNEL;
+    else if (install_stat(api, HS_SOURCE_SHELL, &st) != 0) missing = HS_SOURCE_SHELL;
     if (!missing) return 0;
     api->kprintf(ATTR_RED, "Error: reason=recovery_source_missing %s; 0 files written\n",
                  missing);
@@ -2967,7 +2968,7 @@ static int recovery_source_gate(void)
 
 static int root_guard(const char *root)
 {
-    OS32_Stat st, running;
+    OS32_Stat64 st, running;
     const char *dev;
     const char *why = 0;
     int rc = 0;
@@ -2983,14 +2984,14 @@ static int root_guard(const char *root)
         } else if (dev[0] == HS_FD_DEV_PREFIX0 && dev[1] == HS_FD_DEV_PREFIX1) {
             why = HR_DST_ON_FD;
         } else {
-            rc = api->sys_stat(root, &st);
+            rc = install_stat(api, root, &st);
             if (rc != 0)
                 why = HR_ROOT_STAT_FAIL;
             else if ((st.st_mode & OS_S_IFMT) != OS_S_IFDIR ||
                      st.st_ino != HS_EXT2_ROOT_INO)
                 why = HR_ROOT_NOT_EXT2;
             else {
-                rc = api->sys_stat("/", &running);
+                rc = install_stat(api, "/", &running);
                 if (rc != 0) why = HR_ROOT_STAT_FAIL;
                 else g_other_root = (st.st_dev != running.st_dev);
             }
@@ -3430,8 +3431,8 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
     /* A single-file start keeps the legacy type/error path and never asks
      * for a tree. Whole-tree sync needs no extra root STAT. */
     if (subdir) {
-        OS32_Stat st;
-        rc = api->sys_stat(src, &st);
+        OS32_Stat64 st;
+        rc = install_stat(api, src, &st);
         if (rc == 0 && (st.st_mode & OS_S_IFMT) == OS_S_IFDIR)
             rc = inventory_prepare(src, dst);
         else {

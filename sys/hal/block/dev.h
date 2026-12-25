@@ -47,9 +47,6 @@ struct _Device {
     int       (*blk_read)(Device *self, int lba, int count, void *buf);
     int       (*blk_write)(Device *self, int lba, int count, const void *buf);
 
-    /* キャラクタデバイス用: バイト単位 */
-    int       (*chr_read)(Device *self, void *buf, int len);
-    int       (*chr_write)(Device *self, const void *buf, int len);
 
     /* デバイス固有制御 */
     int       (*ioctl)(Device *self, int cmd, void *arg);
@@ -129,6 +126,8 @@ int dev_count(void);
 int dev_get_names(const char **names, int max);
 
 /* API用デバイス情報取得 (構造体を隠蔽) */
+struct OS32_DevInfo;
+int dev_api_info(int idx, struct OS32_DevInfo *out, u32 size);
 int dev_api_get_info(int idx, char *name, int name_max, int *type, u32 *total_sects);
 
 /* ======== 汎用 LBA ラッパー ======== */

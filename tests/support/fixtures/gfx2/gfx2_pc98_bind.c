@@ -504,14 +504,6 @@ void _start(void)
     else if (gfx_leave_for(owner, adapter)) pc98_host_exit(10);
     if (dp || wp || gfx_display_page || dp_writes != flips+1 || wp_writes != selects+1 ||
         output_count != start+3 || outputs[start+2].port != GDC_GFX_CMD) pc98_host_exit(10);
-    shell_user();
-    GFX_Framebuffer *fb = (void *)user_ok, empty = {0};
-    kmemset(fb, 0xaa, sizeof(*fb));
-    unsigned before_maps = maps;
-    gfx_get_framebuffer(fb);
-    if (memcmp(fb, &empty, sizeof(empty)) || maps != before_maps || ledger_surfaces[0].lease_count)
-        pc98_host_exit(10);
-    ring3_in_syscall = 0;
     if (page_frees != frees+2 || heap_frees != dirty_frees+2 ||
         gfx2_head_info(adapter, 0, &head) || head.mode_id || head.connector_mask != 1)
         pc98_host_exit(10);

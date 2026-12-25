@@ -62,11 +62,12 @@ static int file(const char *path)
     if (!strcmp(path, "/cd0/PPC/MINIMAL.PKG")) return 1;
     return -1;
 }
-static int stat_file(const char *path, OS32_Stat *st)
+static int stat_file(const char *path, OS32_Stat64 *st, u32 bytes)
 {
+    if (bytes != sizeof(OS32_Stat64)) return OS32_ERR_INVAL;
     int i = file(path);
     if (i < 0) return OS32_ERR_NOTFOUND;
-    *st = (OS32_Stat){.st_mode = OS_S_IFREG, .st_size = size[i]};
+    *st = (OS32_Stat64){.size = sizeof(OS32_Stat64), .st_mode = OS_S_IFREG, .st_size_lo = size[i]};
     return 0;
 }
 static int open_file(const char *p, int flags)
@@ -93,7 +94,7 @@ void _start(void)
 {
     static KernelAPI api = {.version=KAPI_VERSION, .sys_isatty=not_tty, .kprintf=print, .kbd_trygetchar=key,
         .serial_is_initialized=ready, .serial_putchar=put_serial, .serial_puts=puts_serial,
-        .sys_stat=stat_file, .sys_open=open_file, .sys_close=close_file,
+        .sys_stat64=stat_file, .sys_open=open_file, .sys_close=close_file,
         .sys_read=read_file, .sys_lseek=seek_file, .sys_mount=mount_cd,
         .ide_drive_present=present, .ide_identify=identify, .ide_read_sector=read_sector,
         .ide_write_sectors=probe, .vfs_devname=device, .dev_mount_count=mounts,

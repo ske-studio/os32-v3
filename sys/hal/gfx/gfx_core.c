@@ -872,5 +872,3 @@ void gfx_display_failed(void)
     gfx_display_stopped();
     notify_display_failure();
 }
-
-#include "gfx_core_bridge.inc"

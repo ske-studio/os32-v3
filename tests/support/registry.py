@@ -19,7 +19,7 @@ CLASS_PATHS = {
     "lib": ("userland/lib", "sdk"),
     "device": ("sys/dev", "sys/hal/gfx", "sys/hal/sound", "sys/hal/input", "sys/kern/gfx", "sys/kern/ime",
                "lib/os32_opna", "lib/os32_kkc", "sys/platform/pc98/geforce", "sys/platform/pc98/input",
-               "sys/platform/pc98/video", "sys/platform/pc98/scsi.h", "sys/platform/pc98/kdebug/kselftest/gfx_ledger.inc",
+               "sys/platform/pc98/video", "sys/platform/pc98/kdebug/kselftest/gfx_ledger.inc",
                "sys/include/geforce_contract.h", "sys/include/gfinit_contract.h",
                "sdk/include/os32/os32_snd2.h", "sys/include/display_provider.h",
                "sys/platform/powermac/usb_platform.c", "sys/platform/powermac/dac_window.c"),

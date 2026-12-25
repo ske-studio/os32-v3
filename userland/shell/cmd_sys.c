@@ -38,34 +38,29 @@ typedef struct {
 
 static int cmd_mem(int argc, char **argv)
 {
-    u32 pmem_kb;
-    u32 ram_kb;
     (void)argc; (void)argv;
-    pmem_kb = g_api->sys_get_mem_kb();
-    /* sys_get_mem_kb は RAM 上端アドレス / 1024 なので、PC-98 の 15-16MB
-     * システム空間を RAM として数えてしまう (15MB 機が 17408 KB を名乗る)。
-     * sys_ram_kb (KAPI v46) は起動時に実際に登録した span の合計。RAM が
-     * 15MB より下で止まる機械では両者が一致する。 */
     MemStat stat;
     int rc = g_api->mem_stat(0, &stat, sizeof(stat));
-    int legacy = rc >= (int)MEMSTAT_MIN && (stat.flags & MEMSTAT_LEGACY_LOW);
-    ram_kb = g_api->sys_ram_kb();
+    if (rc < (int)sizeof(stat)) {
+        g_api->kprintf(ATTR_RED, "  mem_stat system: error=%d\n", rc);
+        return SH_STATUS_ERROR;
+    }
+    int legacy = stat.flags & MEMSTAT_LEGACY_LOW;
+    u32 pmem_kb = stat.phys_top_kb;
+    u32 ram_kb = stat.ram_kb;
     g_api->kprintf(ATTR_CYAN, "%s", "Memory Info:\n");
     g_api->kprintf(ATTR_WHITE, "  Physical : %u KB (%u MB)\n", pmem_kb, pmem_kb / 1024);
     g_api->kprintf(ATTR_WHITE,
                    legacy ? "  RAM      : %u KB (%u MB)  usable (15-16MB system space excluded)\n" :
                    "  RAM      : %u KB (%u MB)  usable\n",
                    ram_kb, ram_kb / 1024);
-    g_api->kprintf(ATTR_WHITE, "  Paging   : %s\n",
-                   g_api->paging_enabled() ? "ENABLED" : "DISABLED");
     g_api->kprintf(ATTR_WHITE, "  Heap Tot : %u B, Used: %u B, Free: %u B\n",
-                   g_api->kmalloc_total(), g_api->kmalloc_used(), g_api->kmalloc_free());
-    if (rc < 0) g_api->kprintf(ATTR_WHITE, "  mem_stat system: error=%d\n", rc);
-    else g_api->kprintf(ATTR_WHITE,
+                   stat.kheap_total, stat.kheap_used, stat.kheap_free);
+    g_api->kprintf(ATTR_WHITE,
         "  実測: phys pages total=%u free=%u; resident heap total=%u used=%u B\n",
         stat.phys_total_pages, stat.phys_free_pages,
         stat.resident_heap_total, stat.resident_heap_used);
-    if (rc >= (int)sizeof(stat)) {
+    {
 #ifndef SHELL_AS_APP
         u32 sbrk[3];
         os32_resident_sbrk_stats(sbrk);
@@ -170,10 +165,10 @@ static int cmd_lsblk(int argc, char **argv)
     (void)argc; (void)argv;
     g_api->kprintf(ATTR_CYAN, "%s", "Devices:\n");
     for (i=0; i<n; i++) {
-        char name[32]; int type; u32 sects;
-        if (g_api->dev_get_info(i, name, 32, &type, &sects) == 0) {
-            if (type == 1) g_api->kprintf(ATTR_WHITE, "  %s: block %u sects\n", name, sects);
-            else g_api->kprintf(ATTR_WHITE, "  %s: char\n", name);
+        OS32_DevInfo info;
+        if (g_api->dev_info(i, &info, sizeof(info)) == 0) {
+            if (info.type == 1) g_api->kprintf(ATTR_WHITE, "  %s: block %u sects\n", info.name, info.total_sects_lo);
+            else g_api->kprintf(ATTR_WHITE, "  %s: char\n", info.name);
         }
     }
     return 0;

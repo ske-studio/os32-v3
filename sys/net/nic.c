@@ -230,10 +230,6 @@ int net_rx_defer_reset(u16 protocol)
     return 1;
 }
 
-void net_rx_batch_begin(void)
-{
-    if (!batch_depth++) rx_work_begin(&batch_budget, NET_RX_SCAN_MAX);
-}
 int net_rx_batch_begin_slice(struct io_slice *slice)
 {
     if (batch_depth) return 0;

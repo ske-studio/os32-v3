@@ -125,6 +125,11 @@ def verify(config):
                 if (name == "KernelAPI" and field == "(sizeof)" and new_value is not None
                         and new_value > old_value and len(new["data_fields"]) > len(previous["data_fields"])):
                     continue
+                # mem_stat copies at most the caller's size (§4-12).
+                if (name == "MemStat" and field == "(sizeof)" and old_value == 220
+                        and new["version"] >= 116 and layout[name] == {
+                            **fields, "(sizeof)": 228, "ram_kb": 220, "phys_top_kb": 224}):
+                    continue
                 # sys_fs_info has an explicit byte count. Only the two v111
                 # tail fields are new. Compare every old offset and alignment.
                 if (name == "OS32_FsInfo" and field == "(sizeof)" and old_value == 288

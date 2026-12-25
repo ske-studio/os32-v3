@@ -56,12 +56,3 @@ u32 display_provider_ver_kind(const GfxBackend *backend)
            backend == &gfx_backend_geforce ? GFX_VER_GEFORCE :
            backend == &gfx_backend_trident ? GFX_VER_TRIDENT : GFX_VER_UNKNOWN;
 }
-
-void display_provider_prepare_failed(GfxBackend *backend)
-{
-    if (backend == &gfx_backend_trident) {
-        GFX_ScreenInfo info;
-        int rc = backend->query ? backend->query(&info) : OS32_ERR_NOSYS;
-        kprintf(KLOG_ATTR, "[gfx] trident stage=prepare rc=%d -> pc98\n", rc);
-    }
-}

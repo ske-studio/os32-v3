@@ -1,4 +1,5 @@
 #include "dev.h"
+#include "os32_kapi_shared.h"
 #include "ide.h"
 #include "ide_addr.h"
 #include "ide_bus.h"
@@ -64,8 +65,21 @@ static int geometry(unsigned unit)
     return 0;
 }
 
+static int writes;
+
+static int legacy_write(Device *dev, int lba, int count, const void *buf)
+{
+    ++writes;
+    return 0;
+}
+
 int probe(void)
 {
+    Device legacy = {.blk_write = legacy_write};
+    if (dev_blk_write_lba(&legacy, S32_MAX, 1, sector) || writes != 1 ||
+        dev_blk_write_lba(&legacy, S32_MAX, 2, sector) != OS32_ERR_INVAL ||
+        dev_blk_write_lba(&legacy, S32_MAX + 1U, 1, sector) != OS32_ERR_INVAL ||
+        writes != 1) return 17;
     dev_init();
     pc98_boot_disk_bind();
     words[1] = 12;

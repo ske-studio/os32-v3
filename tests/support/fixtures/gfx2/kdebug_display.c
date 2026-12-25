@@ -14,7 +14,18 @@
 #include "sys/platform/pc98/video/planar_present.c"
 
 extern i32 kdebug_call(u32 op, void *buf, u32 size);
+#include "../fail.h"
 struct kdebug kdebug;
+
+static int detected;
+int platform_np2_detect(void) { return detected; }
+int platform_np2_get_version(char *buf, int size)
+{
+    if (size != 2) FAIL("version_capacity");
+    buf[0] = 'v';
+    buf[1] = 0;
+    return 1;
+}
 static struct trident_fake device;
 static struct trident_device driver;
 static struct trident_fake_event trace[16];
@@ -218,6 +229,12 @@ static int query_draw(void)
 
 void _start(void)
 {
+    char version[3] = "??";
+    version[2] = '!';
+    FAIL_IF(kdebug_call(KDEBUG_OP_HOST_EMU, version, 2) || version[0], "host_absent");
+    detected = 1;
+    FAIL_IF(kdebug_call(KDEBUG_OP_HOST_EMU, version, 2) != 1 ||
+            version[0] != 'v' || version[1] || version[2] != '!', "host_version");
     int rc = snapshot();
     if (!rc) rc = query_draw();
     if (!rc) rc = fill();

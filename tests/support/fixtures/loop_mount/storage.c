@@ -230,7 +230,7 @@ extern KernelAPI *g_api;
 extern int shell_copy_stream(const char *, const char *, const char *, u8 *, u32, unsigned long long *);
 
 extern int shell_sync_retry(void);
-extern int shell_dd_rejects_ud(void);
+extern int shell_dd_sector_size(void);
 extern int usb_discard_messages, sync_failures;
 
 static void file_tests(void)
@@ -483,7 +483,7 @@ int probe_storage(void)
     plug(&a);
     FAIL_IF(vfs_mount("/u", "ud0", "fat"), "outer_mount");
     file_tests();
-    FAIL_IF(!shell_dd_rejects_ud(), "dd_rejects_ud");
+    FAIL_IF(!shell_dd_sector_size(), "dd_sector_size");
     FAIL_IF(loop_dev_attach("/u/A.IMG", 0), "attach_loop");
     FAIL_IF(vfs_mount("/i", "lo0", "fat"), "inner_mount");
     disk = dev_find("ud0");

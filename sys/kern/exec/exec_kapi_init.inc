@@ -354,9 +354,10 @@ extern int __cdecl wrap_sys_lseek64(int fd, const OS32_Off64 *off, int whence, O
 extern int __cdecl wrap_sys_stat64(const char *path, OS32_Stat64 *buf, u32 size);
 extern int __cdecl wrap_sys_fstat64(int fd, OS32_Stat64 *buf, u32 size);
 extern int __cdecl wrap_fat_format(int drv);
+extern int __cdecl wrap_dev_info(int idx, OS32_DevInfo *out, u32 size);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 115;
+kapi->version = 116;
 
     kapi->get_tick = wrap_get_tick;
     kapi->kprintf = (void *)console_printf;
@@ -714,6 +715,7 @@ kapi->version = 115;
     kapi->sys_stat64 = wrap_sys_stat64;
     kapi->sys_fstat64 = wrap_sys_fstat64;
     kapi->fat_format = wrap_fat_format;
+    kapi->dev_info = wrap_dev_info;
     {
         u32 _kr;
         for (_kr = 0; _kr < (u32)KAPI_FUNC_RESERVED; _kr++)

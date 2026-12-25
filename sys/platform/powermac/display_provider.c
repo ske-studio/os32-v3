@@ -206,7 +206,6 @@ int display_provider_register_selected(const struct gfx_provider *device)
 int display_provider_client_before_init(const GfxBackend *b) { return b == &gfx_backend_of_fb; }
 int display_provider_init_failed(GfxBackend *b) { (void)b; shutdown(); return -1; }
 int display_provider_idle_safe(int pref) { (void)pref; return 0; }
-void display_provider_prepare_failed(GfxBackend *b) { (void)b; shutdown(); }
 /* App IDs start at one. Only a successful public init grants permission. */
 static int present_owner;
 static u32 present_generation;

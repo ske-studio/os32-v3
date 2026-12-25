@@ -195,8 +195,6 @@ void loop_dev_init(void)
         s->dev.total_sects = 0;
         s->dev.blk_read    = 0;
         s->dev.blk_write   = 0;
-        s->dev.chr_read    = 0;
-        s->dev.chr_write   = 0;
         s->dev.ioctl       = loop_ioctl;
         s->dev.priv        = (void *)s;
         s->dev.blk_read_chs  = 0;
@@ -503,32 +501,6 @@ int loop_dev_is_hdd(int slot)
     if (slot < 0 || slot >= LOOP_MAX_SLOTS) return 0;
     fmt = loop_slots[slot].fmt;
     return (fmt == LOOP_FMT_HDI || fmt == LOOP_FMT_NHD) ? 1 : 0;
-}
-
-/* ------------------------------------------------------------------------ */
-/*  loop_dev_get_media — メディア種別取得 (DA/UA 上位ニブル)                 */
-/* ------------------------------------------------------------------------ */
-int loop_dev_get_media(int slot)
-{
-    LoopSlot *s;
-    if (slot < 0 || slot >= LOOP_MAX_SLOTS) return 0;
-    s = &loop_slots[slot];
-    if (!s->in_use) return 0;
-
-    if (s->fmt == LOOP_FMT_HDI || s->fmt == LOOP_FMT_NHD)
-        return LOOP_MEDIA_HDD;
-
-    if (s->fmt == LOOP_FMT_NFD) return LOOP_MEDIA_2HD_1232;
-
-    /* FDD: セクタサイズで判定 */
-    if (s->lba_sect_size == LOOP_BIOS_HD_BPS)
-        return LOOP_MEDIA_2HD_1232;
-    if (s->lba_sect_size == LOOP_BIOS_DD_BPS) {
-        if (s->spt >= LOOP_BIOS_144_SPT)
-            return LOOP_MEDIA_2HD_144;
-        return LOOP_MEDIA_2DD;
-    }
-    return LOOP_MEDIA_2HD_1232;  /* デフォルト */
 }
 
 /* ------------------------------------------------------------------------ */

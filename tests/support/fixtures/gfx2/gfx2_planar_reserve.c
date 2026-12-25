@@ -6,14 +6,6 @@ int gfx2_planar_bound(void) { return 0; }
 #include "expected_red.h"
 
 struct gfx2_adapter *gfx2_active(void) { return &adapter; }
-int ring3_call_from_user(void) { return 1; }
-int appslot_cur(void) { return 1; }
-int gfx_kernel_framebuffer(struct gfx_kernel_fb *fb)
-{
-    *fb = (struct gfx_kernel_fb){.width = 640, .height = 400, .pitch = 80};
-    return 0;
-}
-#include "sys/hal/gfx/gfx_core_bridge.inc"
 
 static const struct surface_ref client = {0, 7}, expired_client = {0, 6};
 static const struct surface_ref display[] = {{1, 7}, {2, 7}, {3, 7}, {4, 7}};
@@ -25,7 +17,6 @@ static int pending_probe(const GFX2_ModeInfo *mode, const struct gfx2_surf *scan
     /* Run valid USER calls before the device accepts the new scan. */
     struct lease_view view = {0};
     struct surface_lease_result bundle = {0};
-    GFX_Framebuffer old_fb = {0};
     const u32 prior_sources = sources, prior_maps = maps;
     int one = surface_api_lease(LEDGER_ROLE_CLIENT, &client, LEDGER_PERM_RW, &view);
     int four = surface_api_bundle(LEDGER_ROLE_DISPLAY, display, 4, LEDGER_PERM_RW, &bundle);
@@ -33,16 +24,14 @@ static int pending_probe(const GFX2_ModeInfo *mode, const struct gfx2_surf *scan
     int wrong_four = surface_api_bundle(LEDGER_ROLE_CLIENT, &client, 1, LEDGER_PERM_RW, &bundle);
     int stale_one = surface_api_lease(LEDGER_ROLE_CLIENT, &expired_client, LEDGER_PERM_RW, &view);
     int stale_four = surface_api_bundle(LEDGER_ROLE_DISPLAY, expired_display, 4, LEDGER_PERM_RW, &bundle);
-    gfx_framebuffer_bridge(&old_fb);
     if (one || four || wrong_one != OS32_ERR_INVAL || wrong_four != OS32_ERR_INVAL ||
         stale_one != OS32_ERR_STALE || stale_four != OS32_ERR_STALE ||
-        sources != prior_sources + 7 || maps != prior_maps + 6 ||
-        bundle.count != 4 || !view.token || !old_fb.planes[0] ||
-        old_fb.height != 400 || old_fb.width != 640) {
+        sources != prior_sources + 6 || maps != prior_maps + 5 ||
+        bundle.count != 4 || !view.token) {
         pending_result = 4;
         return OS32_ERR_INVAL;
     }
-    EXPECTED_RED("K1c pending: public single/bundle enter source and map; old framebuffer is still exported");
+    EXPECTED_RED("K1c pending: public single/bundle enter source and map");
     return OS32_ERR_BUSY;
 }
 

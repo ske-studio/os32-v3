@@ -103,5 +103,4 @@ int geforce_wc_start(void);
 int geforce_wc_stop(void);
 void geforce_wc_report(const char *record);
 int geforce_module_load(void);
-int geforce_module_abort(void);
 #endif

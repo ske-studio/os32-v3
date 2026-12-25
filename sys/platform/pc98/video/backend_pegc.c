@@ -405,7 +405,7 @@ static void pegc_palette_init(void)
  * CPL=3 のアプリへ USER で写すので前の中身を見せない) SURFACE (PEGC の
  * CLIENT) に登録している。アリーナの上端はその下に凍結されるので、CPL=0 の
  * 子もここへは伸びてこない (旧 sys_reserve_top の役、TASK_T1_LEDGER §3-6)。
- * bb_base / bb_size も SURFACE から引く (gfx_bb_phys_range と同じ情報源)。
+ * bb_base / bb_size も SURFACE から引く (CLIENT のリースと同じ情報源)。
  * 戻り値 1 = 使える。無ければ probe を取り下げる (9801 へ落ちる)。 */
 static int pegc_reserve_backbuffer(void)
 {
@@ -497,7 +497,7 @@ static void pegc_init(void)
 
     /* リニア窓は ⑥ が master PD に supervisor + PCD で張ってある (USER は
      * 付けない — F00000h は表示面そのもの。BB は主記憶側で、exec が
-     * gfx_bb_phys_range() 経由でアプリ PD に USER で写す。表示面を USER に
+     * CLIENT のリース経由でアプリ PD に USER で写す。表示面を USER に
      * すると CPL=3 が commit を経ずに画面へ書けて契約 G4 が崩れる、レビュー
      * #5 ②)。 */
 

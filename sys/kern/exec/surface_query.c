@@ -279,15 +279,6 @@ int surface_api_unlease(u32 token)
                 caller.origin == CALLER_USER;
     AppSlot *slot = valid ? appslot_get(caller.app_id) : 0;
     valid = valid && slot && slot->state == APP_STATE_RUNNING;
-    if (valid) {
-        for (u32 i = 0; i < MEM_LEASE_MAX; i++) {
-            const struct as_lease *lease = &caller.as->leases[i];
-            if (lease->token == token && (lease->flags & AS_LEASE_GFX_COMPAT)) {
-                valid = 0;
-                break;
-            }
-        }
-    }
     irq_restore(flags);
     /* No callbacks/scheduling before release; get revalidates AS identity. */
     return valid ? surface_query_error(lease_release(caller.as, token)) : OS32_ERR_INVAL;

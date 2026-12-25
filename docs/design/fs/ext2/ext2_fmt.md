@@ -13,7 +13,7 @@ ext2 を作る 2 つの入口。どちらも書く前に範囲を全部確かめ
 - length = 0
 - start_lba < `EXT2_FMT_MIN_LBA` (18。LBA 0 = IPL、1 = 区画表、2〜17 = ローダ 8KiB)
 - IDENTIFY の総数が 0、start_lba ≥ 総数、length > 総数 - start_lba (足し算の桁あふれもここで断る)
-- 範囲全体が ATA の指定の方式で指せない (`platform_ide_range_ok` → `ide_addr_range_ok`、LBA28 の上限・現在の CHS の容量)
+- 範囲全体が ATA の指定の方式で指せない (`DEV_BLOCK_RANGE` → `ide_addr_range_ok`、LBA28 の上限・現在の CHS の容量)
 
 ## `ext2_format(drive, total_sectors)` (旧来の入口)
 

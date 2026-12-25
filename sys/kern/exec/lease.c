@@ -207,7 +207,7 @@ int lease_check(const struct addrspace *as)
             l->base < MEM_LEASE_BASE || l->base >= MEM_LEASE_ALLOC_END ||
             l->npages > (MEM_LEASE_ALLOC_END - l->base) / PAGE_SIZE) return LEASE_INVAL;
         const struct ledger_surface *sf = exec_surface_at(l->sid);
-        u32 flags = l->flags & ~AS_LEASE_GFX_COMPAT;
+        u32 flags = l->flags;
         u32 cache = sf->cache == LEDGER_CACHE_UC ? PTE_PCD : 0;
         if (l->npages != sf->npages || !ledger_surface_validate(sf) ||
             (flags & ~PTE_RW) != (PTE_PRESENT | PTE_USER | cache) ||
@@ -253,7 +253,7 @@ int lease_check(const struct addrspace *as)
                     const struct ledger_surface *sf = exec_surface_at(l->sid);
                     if (!sf->npages || l->generation != sf->gen || !sf->lease_count) return LEASE_INVAL;
                     expected = sf->first * PAGE_SIZE + va - l->base;
-                    expected |= l->flags & ~AS_LEASE_GFX_COMPAT;
+                    expected |= l->flags;
                 }
             }
             pte = pt[ti];

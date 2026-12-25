@@ -273,7 +273,6 @@ int pcm_module_load(void)
     return rc;
 }
 
-int pcm_module_abort(void) { return module_abort(pcm_handle); }
 
 #ifdef TICK_PROBE
 /* The released line means both FM banks were absent at boot. The module

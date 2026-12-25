@@ -19,8 +19,6 @@ struct platform_disk_geometry {
     u16 cylinders, heads, sectors, phys_sector_size;
 };
 int platform_ide_drive_present(int drv);
-int platform_ide_range_ok(int drv, u32 lba, u32 count);
-int platform_disk_geometry_get(int drv, struct platform_disk_geometry *out);
 int platform_ext2_format(int drv, u32 sectors);
 int platform_serialfs_session_begin(void);
 int platform_serialfs_session_end(int exit_code);

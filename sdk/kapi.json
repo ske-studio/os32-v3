@@ -1,6 +1,6 @@
 {
   "generations": {"os32x_format": 5, "kapi_abi": 5, "memory_layout": 4, "shlib_protocol": 3},
-  "version": 115,
+  "version": 116,
   "func_capacity": 384,
   "crt_kapi_symbol": "os32_kapi_v89",
   "data_fields": [
@@ -849,14 +849,14 @@
       "out": "target",
       "ret": "int",
       "args": ["const char *dev_name", "u32 lba", "int count", "void *buf"],
-      "body": "{ Device *d = dev_find(dev_name); if (!d) return -1; if (count < 0) return -1; if (count > 0) { if (d->sect_size <= 0) return -1; if ((u32)count > 0xFFFFFFFFu / (u32)d->sect_size) return -1; if (!ring3_user_ranges_writable((u32)buf, (u32)count * (u32)d->sect_size, 0, 0)) ring3_fault_kill(); } return dev_blk_read_lba(d, lba, count, buf); }"
+      "body": "{ Device *d = dev_find(dev_name); if (!d) return OS32_ERR_NOTFOUND;\nif (count < 0) return OS32_ERR_INVAL;\nif (count > 0 && !d->sect_size) { u32 generation; int rc = dev_media_check(d, &generation); if (rc) return rc; }\nif (count > 0) { if (d->sect_size <= 0) return OS32_ERR_INVAL; if ((u32)count > 0xFFFFFFFFu / (u32)d->sect_size) return OS32_ERR_OVERFLOW; if (!ring3_user_ranges_writable((u32)buf, (u32)count * (u32)d->sect_size, 0, 0)) ring3_fault_kill(); } return dev_blk_read_lba(d, lba, count, buf); }"
     },
     {
       "name": "dev_blk_write",
       "in": [{"arg": "buf", "target": true}],
       "ret": "int",
       "args": ["const char *dev_name", "u32 lba", "int count", "const void *buf"],
-      "body": "if (!exec_disk_write_allowed()) return -1;\n{ Device *d = dev_find(dev_name); if (!d) return -1; if (count < 0) return -1; if (count > 0) { if (d->sect_size <= 0) return -1; if ((u32)count > 0xFFFFFFFFu / (u32)d->sect_size) return -1; if (!ring3_user_range_ok((u32)buf, (u32)count * (u32)d->sect_size)) ring3_fault_kill(); } if (platform_block_busy(d, lba, count)) return OS32_ERR_BUSY; return dev_blk_write_lba(d, lba, count, buf); }"
+      "body": "if (!exec_disk_write_allowed()) return OS32_ERR_IO;\n{ Device *d = dev_find(dev_name); if (!d) return OS32_ERR_NOTFOUND;\nif (count < 0) return OS32_ERR_INVAL;\nif (count > 0 && !d->sect_size) { u32 generation; int rc = dev_media_check(d, &generation); if (rc) return rc; }\nif (count > 0) { if (d->sect_size <= 0) return OS32_ERR_INVAL; if ((u32)count > 0xFFFFFFFFu / (u32)d->sect_size) return OS32_ERR_OVERFLOW; if (!ring3_user_range_ok((u32)buf, (u32)count * (u32)d->sect_size)) ring3_fault_kill(); } if (platform_block_busy(d, lba, count)) return OS32_ERR_BUSY; return dev_blk_write_lba(d, lba, count, buf); }"
     },
     {
       "name": "pci_count",
@@ -1971,6 +1971,9 @@
      "args": ["int fd", "OS32_Stat64 *buf", "u32 size"],
      "out": [{"arg": "buf", "size": "size"}]},
     {"name": "fat_format", "ret": "int", "args": ["int drv"],
-     "body": "if (!exec_disk_write_allowed()) return -1;\nreturn platform_fat_format(drv);"}
+     "body": "if (!exec_disk_write_allowed()) return -1;\nreturn platform_fat_format(drv);"},
+    {"name": "dev_info", "target": "dev_api_info", "ret": "int",
+     "args": ["int idx", "OS32_DevInfo *out", "u32 size"],
+     "out": [{"arg": "out", "size": "size"}]}
   ]
 }

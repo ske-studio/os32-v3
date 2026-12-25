@@ -99,8 +99,20 @@ def verify_deleted_paths(rows):
 
 # Required REDs for the ordinary configurations in the fixed comparison cases.
 FIXED_MUTATIONS = {
+    ("kapi_range", "pc98"): (
+        "dev_info_unbounded drop_stat64_path kapi_range_copy_tail kapi_range_skip_shared_tail "
+        "kapi_range_ignore_rw kapi_range_foreign_payload kapi_range_table_payload"
+    ).split(),
     ("fatx_host", "pc98"): ["fatx_hd_base", "fatx_bpb_fix", "fatx_media_gen"],
     ("usb_bulk_host", "pc98"): ["free_ext_buf", "keep_halt_toggle"],
+    ("input_kbd_diag", "pc98"): (
+        "native_stop_direct usb_stop_direct double_route_stop product_keyboard_ring "
+        "kbd_log_before_delivery np2_nosys usb_nosys low_map_in_app"
+    ).split(),
+    ("usbstor_blk_host", "pc98"): (
+        "dd_zero_sector sync_ignores_error swap_latches_stale early_unregister "
+        "oversized_2048 cd_as_ud oversized_read cached_stale"
+    ).split(),
     ("usbstor_bbb_host", "pc98"): ["ignore_csw_tag", "skip_data_clear"],
     ("hsync_boot", "pc98"): ["omit_machine_gate", "omit_boot_precheck"],
     ("ppc_sndl_product", "powermac"): (

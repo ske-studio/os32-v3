@@ -28,6 +28,7 @@
 #include "msg_inst.h"
 #include "msg/os32_msg.h"
 #include "os32api.h"
+#include "install_stat.h"
 #include "rt/dbgserial.h"
 #include "rt/pkg.h"
 #include "inst_hdd.h"
@@ -293,13 +294,13 @@ static int getkey(void)
 
 static int has_type(const char *path, int type)
 {
-    OS32_Stat st;
-    return api->sys_stat(path, &st) == 0 && (st.st_mode & OS_S_IFMT) == type;
+    OS32_Stat64 st;
+    return install_stat(api, path, &st) == 0 && (st.st_mode & OS_S_IFMT) == type;
 }
 
 static int check_cd(void)
 {
-    OS32_Stat st;
+    OS32_Stat64 st;
 #ifdef PLATFORM_INSTALL_CD_DIR
     if (has_type(CD_MOUNT "/BOOT.PKG", OS_S_IFREG) &&
         !has_type(CD_MOUNT "/PC98", OS_S_IFDIR) &&
@@ -308,7 +309,7 @@ static int check_cd(void)
         return 0;
     }
 #endif
-    if (api->sys_stat(PKG_BOOT, &st) == 0 && st.st_size > 0) return 1;
+    if (install_stat(api, PKG_BOOT, &st) == 0 && st.st_size_lo > 0) return 1;
     println(COL_RED, "NOT FOUND");
     println(COL_RED, os32_msg(M_NO_BOOT));
     return 0;
@@ -316,8 +317,8 @@ static int check_cd(void)
 
 static int pkg_exists(const char *path)
 {
-    OS32_Stat st;
-    return (api->sys_stat(path, &st) == 0) ? 1 : 0;
+    OS32_Stat64 st;
+    return (install_stat(api, path, &st) == 0) ? 1 : 0;
 }
 
 /* 分割の n 本目 (1 始まり) のパス: n = 1 は "NORMAL.PKG"、
@@ -534,7 +535,7 @@ static int path_eq(const char *a, const char *b)
  *   PKG の長さ = データ部の先頭 + comp_size */
 static int pkg_data_ok(const char *path, const PkgInfo *info)
 {
-    OS32_Stat st;
+    OS32_Stat64 st;
     u32 sum = 0;
     int i;
 
@@ -553,11 +554,12 @@ static int pkg_data_ok(const char *path, const PkgInfo *info)
                      info->header.comp_size, sum);
         return 0;
     }
-    if (api->sys_stat(path, &st) != 0 ||
+    int rc = install_stat(api, path, &st);
+    if (rc != 0 ||
         info->header.comp_size > 0xFFFFFFFFUL - info->data_offset ||
-        st.st_size != info->data_offset + info->header.comp_size) {
+        st.st_size_lo != info->data_offset + info->header.comp_size) {
         inst_print(api->kprintf, COL_RED, M_FILE_SIZE,
-                     path, st.st_size, info->data_offset + info->header.comp_size);
+                     path, rc == 0 ? st.st_size_lo : 0, info->data_offset + info->header.comp_size);
         return 0;
     }
     return 1;
@@ -849,14 +851,14 @@ static int required_on_hd0(void)
 {
     static const char *const path[2] = { "/hd0" PKG_NEED_KERNEL, "/hd0" PKG_NEED_SHELL };
     u32 want[2];
-    OS32_Stat st;
+    OS32_Stat64 st;
     int i;
 
     want[0] = g_final_kernel;
     want[1] = g_final_shell;
     for (i = 0; i < 2; i++) {
-        if (api->sys_stat(path[i], &st) != 0 || (st.st_mode & OS_S_IFMT) != OS_S_IFREG ||
-            st.st_size == 0 || st.st_size != want[i]) {
+        if (install_stat(api, path[i], &st) != 0 || (st.st_mode & OS_S_IFMT) != OS_S_IFREG ||
+            st.st_size_lo == 0 || st.st_size_lo != want[i]) {
             inst_print(api->kprintf, COL_RED, M_SIZE,
                          path[i], want[i]);
             return 0;

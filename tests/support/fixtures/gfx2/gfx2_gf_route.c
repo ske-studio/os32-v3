@@ -195,7 +195,7 @@ static void pixel(u32 a,u32 gen,u32 d)
         .pitch=1,.data=(u32)&value});
     if (gfx2_present_draw(a,0,4,0,1,1) || gf_bar1[4]!=value || gf_bar1[5]) pc98_host_exit(2);
 }
-static void legacy(u32 a,u32 gen,u32 d,GFX_Framebuffer *fb)
+static void legacy(u32 a,u32 gen,u32 d,struct gfx_kernel_fb *fb)
 {
     u8 mask=0xa0;
     submit(a,gen,(GFX2_Op){.op=GFX2_OP_MONO,.dst=d,.dx=8,.dw=4,.dh=1,.fg={0xb3,0},
@@ -377,10 +377,9 @@ void _start(void)
         u8 *p=initial+3*i;
         if (colors[i]!=((u32)p[0]<<16 | (u32)p[1]<<8 | p[2])) pc98_host_exit(4);
     }
-    GFX_Framebuffer fb;
+    struct gfx_kernel_fb fb;
     if (!ROUTE_CASE) {
-        gfx_get_framebuffer(&fb);
-        if (!fb.planes[0]) pc98_host_exit(5);
+        if (gfx_kernel_framebuffer(&fb) || !fb.planes[0]) pc98_host_exit(5);
         fb.planes[0][3]=0x78;
         unsigned before=points, issued=emits;
         if (gfx2_present(a,0,3,0,1,1) || gf_bar1[3] || points!=before || emits!=issued)

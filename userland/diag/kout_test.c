@@ -10,7 +10,7 @@
 /*  出しはここでしか作れない (time_test と同じ理由)。                        */
 /*                                                                          */
 /*  見るもの (代表 6 本、A 型 2 + B 型 4):                                   */
-/*    sys_read / np2_get_version   長さ引数つきの出力バッファ                */
+/*    sys_read / KDEBUG_OP_HOST_EMU   長さ引数つきの出力バッファ                */
 /*    rtc_read / console_get_size / pci_get / ide_read_sector  固定長        */
 /*                                                                          */
 /*  各本について                                                            */
@@ -109,13 +109,13 @@ int main(int argc, char **argv, KernelAPI *api)
     if (rc >= 0) fails++;
     api->kprintf(rc < 0 ? 0xE1 : 0x41, "1c stack buf (bad fd): rc=%d\n", rc);
 
-    /* --- 2. np2_get_version (A 型) --------------------------------------- */
-    if (api->np2_detect() > 0) {
+    /* --- 2. KDEBUG_OP_HOST_EMU (A 型) --------------------------------------- */
+    if (api->kdebug_call(KDEBUG_OP_HOST_EMU, vbuf, sizeof(vbuf)) == 1) {
         char *buffers[] = {vbuf, (char *)heap};
         for (i = 0; i < 2; i++) {
             memset(buffers[i], 0xAA, KOUT_VER_LEN);
-            api->np2_get_version(buffers[i], KOUT_VER_LEN);
-            rc = memchr(buffers[i], 0, KOUT_VER_LEN) != NULL;
+            rc = api->kdebug_call(KDEBUG_OP_HOST_EMU, buffers[i], KOUT_VER_LEN) == 1 &&
+                 memchr(buffers[i], 0, KOUT_VER_LEN) != NULL;
             if (!rc) fails++;
             api->kprintf(rc ? 0xE1 : 0x41, "2%s buf: NUL found=%d\n",
                          i ? "b heap" : "a stack", rc);
@@ -125,8 +125,8 @@ int main(int argc, char **argv, KernelAPI *api)
         skips++;
     }
 
-    /* 長さ 0 は検査も書き込みも無い。np2_recv_str も maxlen<=0 で戻る。 */
-    api->np2_get_version((char *)0, 0);
+    rc = api->kdebug_call(KDEBUG_OP_HOST_EMU, NULL, 0);
+    if (rc != OS32_ERR_INVAL && rc != OS32_ERR_NOSYS) fails++;
     api->kprintf(0xE1, "2c len=0: survived\n");
     api->kprintf(0x46, "2d NULL: N/A (NULL + 非零長は wrap で kill、ホスト試験で確認)\n");
 

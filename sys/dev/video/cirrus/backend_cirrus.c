@@ -74,7 +74,7 @@
 /*    096000h  塗りつぶし用 8x8 モノクロパターン (8 バイト、8B 境界)         */
 /* ------------------------------------------------------------------------ */
 /* 面の割り付けの整合 (票 H3b)。クライアント面の先頭と大きさはページ境界で
- * なければならない — exec は gfx_bb_phys_range() の範囲を 4KB 単位で
+ * なければならない — exec は CLIENT のリースの範囲を 4KB 単位で
  * USER マップするので、ずれると表示面の一部まで CPL=3 に見えてしまう。
  * リニア窓の側 (先頭がページ境界か / VRAM が収まるか) はボードの値なので
  * コンパイル時には見えない。probe() が実行時に確かめる。 */
@@ -357,9 +357,9 @@ static void cirrus_init(void)
     /* --- バックバッファ記述子 (票 H3b) ---
      * クライアント面はリニア窓の中の非表示面。libos32gfx はここへ CPU で
      * 直接描き、commit (present_rect) がエンジン BLT で表示面へ運ぶ。
-     * exec は gfx_bb_phys_range() でこの 300KB だけをアプリ PD で USER へ
+     * exec は CLIENT のリースでこの 300KB だけをアプリ PD で USER へ
      * 昇格させる (表示面の PTE は supervisor のまま = 契約 G4)。位置と大きさは
-     * ⑥ が登録した SURFACE (Cirrus の CLIENT) から引く — gfx_bb_phys_range と
+     * ⑥ が登録した SURFACE (Cirrus の CLIENT) から引く — CLIENT のリースと
      * 同じ情報源 (B9)。probe が SURFACE の存在を確かめている。 */
     {
         const struct ledger_surface *sf =
@@ -571,13 +571,9 @@ static void cirrus_leave(void)
 /*  shutdown — 98 側の表示へ戻す                                             */
 /*  leave() が呼ばれていなくてもリレーは必ず戻す (二重に呼んでも無害)。      */
 /*                                                                          */
-/*  リニア窓 (ページ) と bb_base は **畳まない** (レビュー #5 ② の追補、      */
-/*  2026-09-06)。exec は CPL=3 アプリを起動するたびに gfx_bb_phys_range() の  */
-/*  範囲をアプリ PD で USER へ昇格させるが、それは **アプリが gfx_init を     */
-/*  呼ぶ前** = 直前の shutdown の後。ここで窓を畳んで bb_base を NULL に      */
-/*  戻すと、単独アプリ (gdi_test / hello32) の exec 時点で昇格する範囲が無く、 */
-/*  gfx_init 後の最初の描画がクライアント面で #PF する。窓は起動時の ⑥ が    */
-/*  一度だけ張り (supervisor + PCD)、以後は剥がさない (TASK_T1_LEDGER §3-8)。 */
+/*  リニア窓 (ページ) と bb_base は **畳まない**。                             */
+/*  CLIENT のリースが参照する窓は起動時の ⑥ が一度だけ張り、以後は          */
+/*  supervisor + PCD のまま保つ (TASK_T1_LEDGER §3-8)。                     */
 /*  ハードウェア側の窓 (レジスタ 02h) も shutdown では開いたまま保つ。       */
 /*  窓の無効化を要求し記述子を空にするのは init 途中の失敗                       */
 /*  (cirrus_linear_off) だけ。                                               */

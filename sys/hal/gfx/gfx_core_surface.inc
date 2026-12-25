@@ -183,24 +183,6 @@ void gfx_v86_return(void)
     gfx_reinit_tvram();
 }
 
-/* ======================================================================== */
-/*  バックバッファの物理範囲 (exec が CPL=3 へ USER マップする範囲)。        */
-/*  = **選択中 backend の CLIENT の SURFACE** (TASK_T1_LEDGER §3-8、B9)。    */
-/*  9801 は ⑥ が池から確保した 128KB、PEGC は同じく 300KB、  */
-/*  Cirrus はリニア窓 FE000000h の中の非表示面 300KB (MMIO)。backend の      */
-/*  bb_base (CPU 描画の記述子) も同じ SURFACE から引くので情報源は 1 つ。    */
-/*  **表示面は決してここに含めない** — CPL=3 に USER で見せてよいのは         */
-/*  クライアント面だけ (契約 G4、レビュー #5 ②)。Cirrus の probe に落ちて    */
-/*  PC98 になった起動では Cirrus の SURFACE は表に残るが選択中でないので返らない。 */
-/* ======================================================================== */
-void gfx_bb_phys_range(u32 *base, u32 *size)
-{
-    const struct ledger_surface *sf =
-        ledger_surface_find(gfx_sf_backend(), LEDGER_ROLE_CLIENT);
-    if (base) *base = sf ? sf->first * PAGE_SIZE : 0;
-    if (size) *size = sf ? sf->npages * PAGE_SIZE : 0;
-}
-
 /* ⑨ GUI の開始 (exec_run(gshell) の直前): 選択中 backend の CLIENT を
  * boot → gshell へ移す (RAM の面は L2 のページごと、MMIO の面は SURFACE の
  * owner だけ)。2 回目以降 (GUI → CUI → GUI) は同じ owner なので何もしない —
@@ -270,4 +252,3 @@ void __attribute__((cold)) gfx_client_to_gshell(void)
     if (kdebug.state == KDEBUG_RUNNING) kselftest_run_audit("gui");
 #endif
 }
-

@@ -84,8 +84,11 @@ static int dev_write_unmanaged(Device *dev, u32 lba, int count, const void *buf)
 
     /* LBA ネイティブデバイス */
     if (dev->blk_write_u32) return dev->blk_write_u32(dev, lba, count, buf);
-    if (dev->blk_write)
+    if (dev->blk_write) {
+        if (lba > S32_MAX || (count && (u32)(count - 1) > S32_MAX - lba))
+            return OS32_ERR_INVAL;
         return dev->blk_write(dev, (int)lba, count, buf);
+    }
 
     /* CHS デバイス: LBA → CHS 変換 */
     if (!dev->blk_write_chs || dev->spt == 0 || dev->heads == 0)
@@ -282,6 +285,25 @@ int dev_api_get_info(int idx, char *name, int name_max, int *type, u32 *total_se
     int result = dev_api_get_info_locked(idx, name, name_max, type, total_sects);
     irq_restore(flags);
     return result;
+}
+
+int dev_api_info(int idx, OS32_DevInfo *out, u32 size)
+{
+    OS32_DevInfo info = {0};
+    if (!out || size < sizeof(info.size)) return OS32_ERR_INVAL;
+    info.size = size < sizeof(info) ? size : sizeof(info);
+    unsigned flags = irq_save();
+    Device *d = dev_get_locked(idx);
+    if (d) {
+        info.type = d->type;
+        info.sect_size = d->sect_size;
+        info.total_sects_lo = d->total_sects;
+        kstrlcpy(info.name, d->name, sizeof(info.name));
+    }
+    irq_restore(flags);
+    if (!d) return OS32_ERR_NOTFOUND;
+    kmemcpy(out, &info, info.size);
+    return 0;
 }
 
 int dev_media_check(Device *dev, u32 *generation)

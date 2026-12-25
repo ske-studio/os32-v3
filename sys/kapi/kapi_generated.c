@@ -70,7 +70,7 @@ extern int kapi_osri_show(const char *path, u32 duration_ms);
 #include "kapi_profile.h"
 
 #ifdef KAPI_PROFILE
-volatile u32 kapi_hits[356];
+volatile u32 kapi_hits[357];
 #endif
 
 /* 各スロットの cdecl 引数バイト数 (固定分)。int 0x80 ディスパッチャが
@@ -432,6 +432,7 @@ const u16 kapi_argsize[KAPI_FUNC_COUNT] = {
     12,  /* sys_stat64 */
     12,  /* sys_fstat64 */
     4,  /* fat_format */
+    12,  /* dev_info */
 };
 
 /* 各スロットの固定引数のうち早期検査するポインタのビットマスク (bit k = 引数 k)。
@@ -793,6 +794,7 @@ const u16 kapi_argptr[KAPI_FUNC_COUNT] = {
     0x0001,  /* sys_stat64: path,buf */
     0x0000,  /* sys_fstat64 */
     0x0000,  /* fat_format */
+    0x0000,  /* dev_info */
 };
 
 /* ---- 出力ポインタの書き込み可検査 (票 TASK_KAPI_OUTPUT_GUARD) --------
@@ -1646,14 +1648,20 @@ int __cdecl wrap_loop_status(int slot, u32 *total, int *bps)
 int __cdecl wrap_dev_blk_read(const char *dev_name, u32 lba, int count, void *buf)
 {
     KAPI_HIT(103);
-    { Device *d = dev_find(dev_name); if (!d) return -1; if (count < 0) return -1; if (count > 0) { if (d->sect_size <= 0) return -1; if ((u32)count > 0xFFFFFFFFu / (u32)d->sect_size) return -1; if (!ring3_user_ranges_writable((u32)buf, (u32)count * (u32)d->sect_size, 0, 0)) ring3_fault_kill(); } return dev_blk_read_lba(d, lba, count, buf); }
+    { Device *d = dev_find(dev_name); if (!d) return OS32_ERR_NOTFOUND;
+    if (count < 0) return OS32_ERR_INVAL;
+    if (count > 0 && !d->sect_size) { u32 generation; int rc = dev_media_check(d, &generation); if (rc) return rc; }
+    if (count > 0) { if (d->sect_size <= 0) return OS32_ERR_INVAL; if ((u32)count > 0xFFFFFFFFu / (u32)d->sect_size) return OS32_ERR_OVERFLOW; if (!ring3_user_ranges_writable((u32)buf, (u32)count * (u32)d->sect_size, 0, 0)) ring3_fault_kill(); } return dev_blk_read_lba(d, lba, count, buf); }
 }
 
 int __cdecl wrap_dev_blk_write(const char *dev_name, u32 lba, int count, const void *buf)
 {
     KAPI_HIT(104);
-    if (!exec_disk_write_allowed()) return -1;
-    { Device *d = dev_find(dev_name); if (!d) return -1; if (count < 0) return -1; if (count > 0) { if (d->sect_size <= 0) return -1; if ((u32)count > 0xFFFFFFFFu / (u32)d->sect_size) return -1; if (!ring3_user_range_ok((u32)buf, (u32)count * (u32)d->sect_size)) ring3_fault_kill(); } if (platform_block_busy(d, lba, count)) return OS32_ERR_BUSY; return dev_blk_write_lba(d, lba, count, buf); }
+    if (!exec_disk_write_allowed()) return OS32_ERR_IO;
+    { Device *d = dev_find(dev_name); if (!d) return OS32_ERR_NOTFOUND;
+    if (count < 0) return OS32_ERR_INVAL;
+    if (count > 0 && !d->sect_size) { u32 generation; int rc = dev_media_check(d, &generation); if (rc) return rc; }
+    if (count > 0) { if (d->sect_size <= 0) return OS32_ERR_INVAL; if ((u32)count > 0xFFFFFFFFu / (u32)d->sect_size) return OS32_ERR_OVERFLOW; if (!ring3_user_range_ok((u32)buf, (u32)count * (u32)d->sect_size)) ring3_fault_kill(); } if (platform_block_busy(d, lba, count)) return OS32_ERR_BUSY; return dev_blk_write_lba(d, lba, count, buf); }
 }
 
 int __cdecl wrap_pci_count(void)
@@ -3649,5 +3657,16 @@ int __cdecl wrap_fat_format(int drv)
     KAPI_HIT(355);
     if (!exec_disk_write_allowed()) return -1;
     return platform_fat_format(drv);
+}
+
+int __cdecl wrap_dev_info(int idx, OS32_DevInfo *out, u32 size)
+{
+    KAPI_HIT(356);
+    /* 出力範囲が書けるか (票 TASK_KAPI_OUTPUT_GUARD) */
+    if (!ring3_user_ranges_writable((u32)out, KAPI_OUT_LEN(out, size),
+                                    (u32)0, 0u)) {
+        ring3_fault_kill();   /* 戻らない */
+    }
+    return dev_api_info(idx, out, size);
 }
 

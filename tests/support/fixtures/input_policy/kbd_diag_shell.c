@@ -58,12 +58,22 @@ static int low_map_flag(void)
     return system.flags == EXPECT_LOW && app.flags == MEMSTAT_HAS_AS;
 }
 static int no_keyboard(KbdDiag *out) { reads++; return OS32_ERR_NOSYS; }
+/* KAPI_TRIM_DESIGN S2: only 1 indicates NP21/W. */
+static int emu_result, absent, detected;
+static i32 host_emu(u32 op, void *buf, u32 size)
+{
+    if (op != KDEBUG_OP_HOST_EMU || size < 2) __builtin_trap();
+    memcpy(buf, "v", 2);
+    return emu_result;
+}
 static void print(u8 attr, const char *fmt, ...)
 {
     __builtin_va_list args;
     __builtin_va_start(args, fmt);
     if (!strcmp(fmt, "%s")) {
         const char *s = __builtin_va_arg(args, const char *);
+        absent += !strcmp(s, "Not NP21/W.\n");
+        detected += !strcmp(s, "NP21/W detected!\n");
         no_usb += !strcmp(s, "usbstat: この版には USB 統計の診断機能がありません\n");
         unavailable += !strcmp(s,
             "kbdstat: unavailable (requires diagnostic image and supported keyboard)\n");
@@ -94,6 +104,14 @@ int probe(void)
         reads != 2 || unavailable != 2) return 1;
     cmd[0] = "usbstat";
     if (cmd_usbstat(1, cmd) != SH_STATUS_ERROR || no_usb != 1) return 7;
+    cmd[0] = "np2";
+    sh_api.kdebug_call = host_emu;
+    emu_result = OS32_ERR_NOSYS;
+    if (cmd_np2(1, cmd) || absent != 1 || detected) return 9;
+    emu_result = 0;
+    if (cmd_np2(1, cmd) || absent != 2 || detected) return 10;
+    emu_result = 1;
+    if (cmd_np2(1, cmd) || absent != 2 || detected != 1) return 11;
     cmd[0] = "kdebug";
     cmd[1] = "on";
     if (cmd_kdebug(1, cmd) || showed_state != 1 || cmd_kdebug(2, cmd) ||

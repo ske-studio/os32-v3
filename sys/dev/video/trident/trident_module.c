@@ -221,8 +221,3 @@ int trident_module_load(void)
     kprintf(KLOG_ATTR, "[trident] stage=module rc=%d pair=%08x pinned=%d\n", rc, pair, pinned);
     return rc;
 }
-int trident_module_abort(void)
-{
-    if (armed) return TRI_E_BUSY;
-    return module_abort(handle);
-}

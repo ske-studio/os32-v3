@@ -26,7 +26,6 @@ void input_ime_snapshot(KbdPolicyImeSnapshot *out)
 
 /* The cancellation slot is independent of the normal input queue. */
 static u32 cancel_owner, cancel_exec_gen;
-static u32 cancel_coalesced, cancel_replaced;
 
 int input_ime_cancel_capture(const KbdPolicyImeSnapshot *destination)
 {
@@ -36,14 +35,8 @@ int input_ime_cancel_capture(const KbdPolicyImeSnapshot *destination)
         irq_restore(irq);
         return -1;
     }
-    if (cancel_owner == destination->owner &&
-        cancel_exec_gen == destination->exec_gen) {
-        ++cancel_coalesced;
-    } else {
-        if (cancel_owner) ++cancel_replaced;
-        cancel_owner = destination->owner;
-        cancel_exec_gen = destination->exec_gen;
-    }
+    cancel_owner = destination->owner;
+    cancel_exec_gen = destination->exec_gen;
     irq_restore(irq);
     return 0;
 }
@@ -74,22 +67,6 @@ int input_ime_cancel_take(const KbdPolicySnapshot *current)
     return matches ? 0 : -1;
 }
 
-u32 input_ime_cancel_coalesced_count(void)
-{
-    unsigned int irq = irq_save();
-    u32 count = cancel_coalesced;
-    irq_restore(irq);
-    return count;
-}
-
-u32 input_ime_cancel_replaced_count(void)
-{
-    unsigned int irq = irq_save();
-    u32 count = cancel_replaced;
-    irq_restore(irq);
-    return count;
-}
-
 int input_ime_cancel_pending(void) { return cancel_owner != 0; }
 
 /* Action queue operations share the caller's capture/read IRQ exclusion. */
@@ -97,14 +74,12 @@ static struct ImeAction {
     u32 action, owner, exec_gen, command_gen, after;
 } actions[8];
 static unsigned head, count;
-static u32 dropped;
 
 int input_ime_action_capture(u32 action, const KbdPolicySnapshot *dst, u32 after)
 {
     if ((action != INPUT_IME_ON && action != INPUT_IME_OFF) ||
         !dst || !dst->owner || !dst->exec_gen) return -1;
     if (count == 8) {
-        ++dropped;
         return -2;
     }
     actions[(head + count) % 8] = (struct ImeAction){
@@ -152,9 +127,6 @@ void input_ime_discard_composition(void)
 {
     if (discard_composition) discard_composition();
 }
-
-u32 input_ime_action_dropped(void) { return dropped; }
-
 
 /* Called under IRQ exclusion before publishing the next foreground. */
 void input_ime_exec_exit(u32 owner, u32 gen)

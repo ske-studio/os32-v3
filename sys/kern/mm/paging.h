@@ -198,9 +198,6 @@ int paging_pte_restore(u32 virt_addr, u32 raw);
  * 整合は sys/kern/mm/paging.c の STATIC_ASSERT が検査する。 */
 #define APP_BAND_PDE   (MEM_APP_BAND_BASE >> PDE_SHIFT)
 
-/* Metadata only: never written into a PTE. */
-#define AS_LEASE_GFX_COMPAT 0x80000000U
-
 struct as_lease {
     u32 token, sid, generation, base, npages, flags;
 };

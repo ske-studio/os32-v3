@@ -1078,6 +1078,8 @@ offset	KernelAPI.dev_count	368
 member_size	KernelAPI.dev_count	4
 offset	KernelAPI.dev_get_info	372
 member_size	KernelAPI.dev_get_info	4
+offset	KernelAPI.dev_info	1432
+member_size	KernelAPI.dev_info	4
 offset	KernelAPI.dev_mount_count	448
 member_size	KernelAPI.dev_mount_count	4
 offset	KernelAPI.exec_abort_clear	168
@@ -1318,8 +1320,8 @@ offset	KernelAPI.io_policy_set	60
 member_size	KernelAPI.io_policy_set	4
 offset	KernelAPI.io_pump	72
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1432
-member_size	KernelAPI.kapi_reserved	112
+offset	KernelAPI.kapi_reserved	1436
+member_size	KernelAPI.kapi_reserved	108
 offset	KernelAPI.kbd_diag	876
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	880
@@ -1726,7 +1728,7 @@ offset	KernelAPI.vfs_devname	244
 member_size	KernelAPI.vfs_devname	4
 offset	KernelAPI.vfs_sync	248
 member_size	KernelAPI.vfs_sync	4
-size	MemStat	220
+size	MemStat	228
 align	MemStat	4
 offset	MemStat.app_id	4
 member_size	MemStat.app_id	4
@@ -1798,12 +1800,16 @@ offset	MemStat.owner_pages	196
 member_size	MemStat.owner_pages	4
 offset	MemStat.phys_free_pages	32
 member_size	MemStat.phys_free_pages	4
+offset	MemStat.phys_top_kb	224
+member_size	MemStat.phys_top_kb	4
 offset	MemStat.phys_total_pages	28
 member_size	MemStat.phys_total_pages	4
 offset	MemStat.pressure_epoch	120
 member_size	MemStat.pressure_epoch	4
 offset	MemStat.primary_mapped_end	84
 member_size	MemStat.primary_mapped_end	4
+offset	MemStat.ram_kb	220
+member_size	MemStat.ram_kb	4
 offset	MemStat.reclaim_count	168
 member_size	MemStat.reclaim_count	4
 offset	MemStat.resident_heap_fail	144
@@ -2610,6 +2616,20 @@ offset	struct HostNotice.serial	0
 member_size	struct HostNotice.serial	4
 offset	struct HostNotice.service	12
 member_size	struct HostNotice.service	2
+size	struct OS32_DevInfo	52
+align	struct OS32_DevInfo	4
+offset	struct OS32_DevInfo.name	20
+member_size	struct OS32_DevInfo.name	32
+offset	struct OS32_DevInfo.sect_size	8
+member_size	struct OS32_DevInfo.sect_size	4
+offset	struct OS32_DevInfo.size	0
+member_size	struct OS32_DevInfo.size	4
+offset	struct OS32_DevInfo.total_sects_hi	16
+member_size	struct OS32_DevInfo.total_sects_hi	4
+offset	struct OS32_DevInfo.total_sects_lo	12
+member_size	struct OS32_DevInfo.total_sects_lo	4
+offset	struct OS32_DevInfo.type	4
+member_size	struct OS32_DevInfo.type	4
 size	struct addrspace	1256
 align	struct addrspace	4
 offset	struct addrspace.app_pde	8

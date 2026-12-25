@@ -194,7 +194,7 @@ static int hsi_acquire(const char *root, HsInventory *inv)
 {
     char path[OS32_MAX_PATH], token[33];
     HsDescriptor d, next;
-    OS32_Stat st;
+    OS32_Stat64 st;
     u32 start, i, pos;
     int fd, rc;
     inv->data = 0; inv->offsets = 0; inv->bytes = 0; inv->count = 0; inv->skipped = 0;
@@ -218,9 +218,9 @@ static int hsi_acquire(const char *root, HsInventory *inv)
     if (d.state == 2) return d.error == OS32_ERR_FULL ? HSI_FALLBACK : d.error;
     if (d.bytes > HSI_MAX_BYTES) return HSI_FALLBACK;
     if (hsi_path(path, root, "data", token)) return OS32_ERR_IO;
-    rc = api->sys_stat(path, &st);
+    rc = install_stat(api, path, &st);
     if (rc < 0) return rc;
-    if (st.st_size != d.bytes) return OS32_ERR_IO;
+    if (st.st_size_lo != d.bytes) return OS32_ERR_IO;
     inv->data = (u8 *)api->mem_alloc(d.bytes);
     inv->offsets = (u32 *)api->mem_alloc(HSI_MAX_ENTRIES * sizeof(u32));
     if (!inv->data || !inv->offsets) { hsi_release(inv); return HSI_FALLBACK; }

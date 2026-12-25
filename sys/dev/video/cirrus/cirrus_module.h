@@ -12,5 +12,4 @@ typedef struct {
 extern const CirrusModuleContext *cirrus_context;
 extern GfxBackend cirrus_backend_ops;
 int cirrus_module_load(void);
-int cirrus_module_abort(void);
 #endif

@@ -397,12 +397,3 @@ int geforce_module_load(void)
     kprintf(KLOG_ATTR, "[geforce] module rc=%d pair=%08x registered=%d\n", rc, pair, registered);
     return rc;
 }
-int geforce_module_abort(void)
-{
-    accel_slot=0;
-    display_slot=0;
-    if (registered) return MODULE_ISOLATED;
-    display_restore_slot=0;
-    feature5_slot=0;
-    return module_abort(geforce_handle);
-}

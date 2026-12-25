@@ -361,6 +361,7 @@ static const u8 kapi_fixed_count[] = {
     3, /* sys_stat64 */
     3, /* sys_fstat64 */
     1, /* fat_format */
+    3, /* dev_info */
 };
 static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* get_tick */
@@ -719,5 +720,6 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* sys_stat64 */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* sys_fstat64 */
     { KAPI_VALUE_INTEGER }, /* fat_format */
+    { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* dev_info */
 };
 #endif

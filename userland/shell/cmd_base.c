@@ -213,10 +213,9 @@ static int cmd_uptime(int argc, char **argv)
 static int cmd_np2(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    if (g_api->np2_detect()) {
-        char buf[64];
+    char buf[64];
+    if (g_api->kdebug_call(KDEBUG_OP_HOST_EMU, buf, sizeof(buf)) == 1) {
         g_api->kprintf(ATTR_GREEN, "%s", "NP21/W detected!\n");
-        g_api->np2_get_version(buf, sizeof(buf));
         g_api->kprintf(ATTR_WHITE, "  Ver: %s\n", buf);
     } else {
         g_api->kprintf(ATTR_RED, "%s", "Not NP21/W.\n");

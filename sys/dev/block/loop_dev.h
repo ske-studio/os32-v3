@@ -99,10 +99,6 @@ int loop_dev_get_format(int slot);
  * 戻り値: 1=HDI/NHD, 0=それ以外 */
 int loop_dev_is_hdd(int slot);
 
-/* メディア種別取得 (LOOP_MEDIA_*)
- * ジオメトリから FDD/HDD の DA/UA 上位ニブルを返す */
-int loop_dev_get_media(int slot);
-
 /* セクタ長コード N 取得 (log2(bps/128))
  * 例: 512B→2, 1024B→3 */
 u8  loop_dev_get_sec_n(int slot);

@@ -219,5 +219,3 @@ int v86_module_load(void)
     kprintf(KLOG_ATTR, "[v86] module rc=%d pair=%08x\n", rc, pair);
     return rc;
 }
-
-int v86_module_abort(void) { return module_abort(v86_handle); }

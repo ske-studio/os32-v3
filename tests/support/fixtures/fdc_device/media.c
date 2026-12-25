@@ -39,7 +39,6 @@ void fdc_probe_out(unsigned int port, unsigned int value)
 u8 *__wrap_fdc_track_slot(int i) { slots++; return tracks[i]; }
 u8 *__wrap_fdc_sector_slot(int i) { slots++; return sectors[i]; }
 int platform_ide_drive_present(int drv) { __builtin_trap(); }
-int platform_disk_geometry_get(int drv, struct platform_disk_geometry *out) { __builtin_trap(); }
 
 static void record(int drv, int cyl, int head, int sect)
 {

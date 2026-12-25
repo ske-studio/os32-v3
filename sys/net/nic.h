@@ -39,7 +39,6 @@ int net_rx_recent(u32 window_ms);
  * only frames the NIC cannot take yet are left: that wait may sleep until
  * the device request or the next tick. */
 int net_link_backlog(void);
-void net_rx_batch_begin(void);
 /* Returns zero if another batch already owns the receive budget. */
 int net_rx_batch_begin_slice(struct io_slice *slice);
 void net_rx_batch_end(void);

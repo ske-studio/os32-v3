@@ -59,24 +59,28 @@ static int capacity(const char *path, u32 index, OS32_FsInfo *fs, u32 size)
 
 static int suspend_dict(int on) { suspends++; return 0; }
 
-static int stat_file(const char *path, OS32_Stat *st)
+static u32 dest_hi;
+
+static int stat_file(const char *path, OS32_Stat64 *st, u32 bytes)
 {
+    if (bytes != sizeof(OS32_Stat64)) return OS32_ERR_INVAL;
     if (temp_exists && !str_cmp(path, source)) publishing = 1;
     if (!str_cmp(path, tree_path)) {
-        *st = (OS32_Stat){.st_mode = OS_S_IFREG, .st_size = tree_bytes};
+        *st = (OS32_Stat64){.size = sizeof(OS32_Stat64), .st_mode = OS_S_IFREG, .st_size_lo = tree_bytes};
         return 0;
     }
     if (!str_cmp(path, "/host/.deploy") || !str_cmp(path, "/hd0/.deploy")) {
-        *st = (OS32_Stat){.st_mode = OS_S_IFDIR};
+        *st = (OS32_Stat64){.size = sizeof(OS32_Stat64), .st_mode = OS_S_IFDIR};
         return 0;
     }
     if (!str_cmp(path, "/hd0") || !str_cmp(path, "/")) {
-        *st = (OS32_Stat){.st_mode = OS_S_IFDIR, .st_ino = 2, .st_dev = !str_cmp(path, "/hd0")};
+        *st = (OS32_Stat64){.size = sizeof(OS32_Stat64), .st_mode = OS_S_IFDIR, .st_ino = 2, .st_dev = !str_cmp(path, "/hd0")};
         return 0;
     }
     if (str_cmp(path, source) && str_cmp(path, dest) &&
         (str_cmp(path, temp) || !temp_exists)) return OS32_ERR_NOTFOUND;
-    *st = (OS32_Stat){.st_mode = OS_S_IFREG, .st_size = length, .st_mtime = times[!str_cmp(path, source) ? 0 : !str_cmp(path, dest) ? 1 : 2], .st_nlink = 1};
+    *st = (OS32_Stat64){.size = sizeof(OS32_Stat64), .st_mode = OS_S_IFREG, .st_size_lo = length,
+        .st_size_hi = !str_cmp(path, dest) ? dest_hi : 0, .st_mtime = times[!str_cmp(path, source) ? 0 : !str_cmp(path, dest) ? 1 : 2], .st_nlink = 1};
     return 0;
 }
 
@@ -171,7 +175,7 @@ static int unlink_file(const char *path)
 }
 
 static KernelAPI mock = {
-    .kprintf = console_printf, .sys_open = open_file, .sys_stat = stat_file,
+    .kprintf = console_printf, .sys_open = open_file, .sys_stat64 = stat_file,
     .sys_read = read_file, .sys_write = write_file, .sys_close = close_file,
     .sys_unlink = unlink_file, .vfs_sync = sync_ok, .get_tick = tick,
     .sys_set_mtime = set_time, .sys_rename = rename_file, .version = KAPI_VERSION,
@@ -280,6 +284,10 @@ void _start(void)
     data[1][3] = 'A';
     compare_case("dry-copy", 1, 0, 0);
     compare_case("copy", 0, 0, 0);
+    dest_hi = 1;
+    compare_case("large", 0, 0, 0);
+    FAIL_IF(!g_errors || g_unchanged, "large destination treated as same");
+    dest_hi = 0;
     compare_case("same", 0, 0, 0);
     compare_case("dry-same", 1, 0, 0);
     data[1][3] = 'A';

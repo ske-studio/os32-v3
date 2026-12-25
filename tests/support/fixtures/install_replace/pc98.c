@@ -94,26 +94,27 @@ static int format(int unit, u32 lba, u32 n)
     memset(image[lba], 0xfa, 512);
     return 0;
 }
-static int stat_file(const char *path, OS32_Stat *st)
+static int stat_file(const char *path, OS32_Stat64 *st, u32 bytes)
 {
+    if (bytes != sizeof(OS32_Stat64)) return OS32_ERR_INVAL;
     if (!from_cd && (!strcmp(scenario, "absent") || !strcmp(scenario, "identify"))) abort();
     if (!strcmp(scenario, "media")) return -1;
     if (!strncmp(path, "/cd0/", 5)) {
         if (host_is_directory(path+1)) {
-            *st = (OS32_Stat){.st_mode=OS_S_IFDIR};
+            *st = (OS32_Stat64){.size = sizeof(OS32_Stat64), .st_mode=OS_S_IFDIR};
             return 0;
         }
         int size = file_size(path+1);
         if (size < 0) return -1;
-        *st = (OS32_Stat){.st_mode=OS_S_IFREG, .st_size=size};
+        *st = (OS32_Stat64){.size = sizeof(OS32_Stat64), .st_mode=OS_S_IFREG, .st_size_lo=size};
         return 0;
     }
     if (attached && host_is_directory(path + 1)) {
-        *st = (OS32_Stat){.st_mode=OS_S_IFDIR};
+        *st = (OS32_Stat64){.size = sizeof(OS32_Stat64), .st_mode=OS_S_IFDIR};
         return 0;
     }
     if (!strcmp(path, "/hd0/sys/shell.bin") && !shell_copied) return -1;
-    *st = (OS32_Stat){.st_mode=OS_S_IFREG, .st_size=FILE_BYTES};
+    *st = (OS32_Stat64){.size = sizeof(OS32_Stat64), .st_mode=OS_S_IFREG, .st_size_lo=FILE_BYTES};
     return 0;
 }
 int os32_ls(const char *path, DirCallback cb, void *ctx)
@@ -218,7 +219,7 @@ int main(int argc, char **argv)
     KernelAPI api = {.version=KAPI_VERSION, .sys_lseek=seek_file, .sys_isatty=not_tty, .kprintf=capture, .kbd_trygetchar=key, .mem_alloc=allocate,
         .mem_free=release, .ide_init=init, .ide_drive_present=present, .ide_identify=identify,
         .ide_read_sector=read_sector, .ide_write_sector=write_sector, .ide_write_sectors=probe,
-        .hdd_geom_info=geom, .ext2_format_at=format, .sys_stat=stat_file, .sys_open=open_file,
+        .hdd_geom_info=geom, .ext2_format_at=format, .sys_stat64=stat_file, .sys_open=open_file,
         .sys_read=read_file, .sys_write=write_file, .sys_close=close_file, .sys_mount=mount_disk,
         .vfs_devname=devname, .dev_mount_count=mount_count, .sys_is_mounted=is_mounted,
         .ext2_raw_open=raw_open, .ext2_raw_io=raw_io, .sys_umount_checked=detach,

@@ -598,6 +598,7 @@
       "dev_blk_write",
       "dev_count",
       "dev_get_info",
+      "dev_info",
       "dev_mount_count",
       "exec_abort_clear",
       "exec_app_state",
@@ -959,9 +960,11 @@
       "load_addr",
       "owner_pages",
       "phys_free_pages",
+      "phys_top_kb",
       "phys_total_pages",
       "pressure_epoch",
       "primary_mapped_end",
+      "ram_kb",
       "reclaim_count",
       "resident_heap_fail",
       "resident_heap_peak",
@@ -1410,6 +1413,14 @@
       "reserved",
       "serial",
       "service"
+    ],
+    "struct OS32_DevInfo": [
+      "name",
+      "sect_size",
+      "size",
+      "total_sects_hi",
+      "total_sects_lo",
+      "type"
     ],
     "struct addrspace": [
       "app_pde",

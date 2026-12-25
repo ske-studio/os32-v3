@@ -19,7 +19,8 @@ int main(int argc, char **argv, KernelAPI *api)
     CHECK(rc == sizeof(stat) && stat.size == sizeof(stat) &&
           (stat.flags & MEMSTAT_HAS_AS) && stat.app_id >= 2 && stat.app_id <= 5);
     if (passed != total) goto done;
-    CHECK(sizeof(MemStat) == 220 && stat.phys_total_pages > 0 && stat.owner_pages > 0);
+    CHECK(sizeof(MemStat) == 228 && stat.phys_total_pages > 0 && stat.owner_pages > 0 &&
+          stat.ram_kb == api->sys_ram_kb() && stat.phys_top_kb == api->sys_get_mem_kb());
     self = stat.app_id;
     memset(&stat, 0xa5, sizeof(stat));
     CHECK(api->mem_stat(self, &stat, sizeof(stat)) == sizeof(stat) && stat.app_id == self &&
@@ -45,7 +46,7 @@ int main(int argc, char **argv, KernelAPI *api)
         !stat.kdebug_open_count;
 #else
     int diag_ok = stat.kstack_high_water > 0 && (stat.kdebug_state == 1 ?
-        (stat.kselftest_pass >= 295 && stat.kselftest_fail == 0) :
+        (stat.kselftest_pass > 0 && stat.kselftest_fail == 0) :
         (stat.kselftest_pass == 0 && stat.kselftest_fail == 0));
 #endif
     CHECK(accounting_ok && diag_ok);

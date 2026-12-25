@@ -18,7 +18,7 @@
 
 /* ---- KAPI 境界 (ホスト TDD はここを贋物に差し替える) -------------------- */
 typedef struct {
-    int  (*stat)(const char *path, OS32_Stat *st);
+    int  (*stat)(const char *path, OS32_Stat64 *st);
     int  (*open)(const char *path, int mode);
     int  (*read)(int fd, void *buf, u32 size);
     int  (*write)(int fd, const void *buf, u32 size);
@@ -260,12 +260,12 @@ static int rc_cmp_file(const RecoverOps *ops, const char *a, const char *b)
 /* コピー + 長さ + バイト比較をまとめて。0 = 成功。 */
 static int rc_clone(const RecoverOps *ops, const char *src, const char *dst)
 {
-    OS32_Stat sa, sb;
+    OS32_Stat64 sa, sb;
 
     if (rc_copy_file(ops, src, dst) != RC_CP_OK) return -1;
     if (ops->stat(src, &sa) != 0) return -1;
     if (ops->stat(dst, &sb) != 0) return -1;
-    if (sa.st_size != sb.st_size) return -1;
+    if (sa.st_size_lo != sb.st_size_lo) return -1;
     return rc_cmp_file(ops, src, dst);
 }
 
@@ -543,7 +543,7 @@ close_out:
 
 static int rc_check_media(const RecoverOps *ops, const char *drive)
 {
-    OS32_Stat st;
+    OS32_Stat64 st;
 
     if (drive && !rc_streq(drive, RC_TARGET_DEV)) {
         ops->kprintf(ATTR_RED, "%s\n", os32_msg(M_DRIVE));
@@ -592,7 +592,7 @@ static int rc_check_media(const RecoverOps *ops, const char *drive)
 
 static int rc_scan(const RecoverOps *ops)
 {
-    OS32_Stat st;
+    OS32_Stat64 st;
     int i, j, rc;
 
     for (i = 0; i < RC_NAMES; i++) {
@@ -603,7 +603,7 @@ static int rc_scan(const RecoverOps *ops)
         rc = ops->stat(rc_path[i], &st);
         if (rc == 0) {
             rc_state[i] = RC_PRESENT;
-            rc_size[i] = st.st_size;
+            rc_size[i] = st.st_size_lo;
             rc_dev[i] = st.st_dev;
             rc_ino[i] = st.st_ino;
         } else if (rc == OS32_ERR_NOTFOUND) {
@@ -733,7 +733,7 @@ static void rc_drop_made(const RecoverOps *ops)
 static int rc_recover_impl(const RecoverOps *ops, const char *drive)
 {
     RcDbInfo master, probe;
-    OS32_Stat sa, sb;
+    OS32_Stat64 sa, sb;
     int sync_rc, sa_rc, sb_rc;
 
     if (rc_check_media(ops, drive) != 0) return 1;
@@ -860,7 +860,7 @@ static int rc_recover_impl(const RecoverOps *ops, const char *drive)
         return 1;
     }
     if (ops->stat(rc_path[RC_N_MASTER], &sa) != 0 ||
-        ops->stat(rc_path[RC_N_NEW], &sb) != 0 || sa.st_size != sb.st_size ||
+        ops->stat(rc_path[RC_N_NEW], &sb) != 0 || sa.st_size_lo != sb.st_size_lo ||
         rc_cmp_file(ops, rc_path[RC_N_MASTER], rc_path[RC_N_NEW]) != 0) {
         ops->kprintf(ATTR_RED, os32_msg(M_VERIFY), rc_name[RC_N_NEW]);
         ops->unlink(rc_path[RC_N_NEW]);

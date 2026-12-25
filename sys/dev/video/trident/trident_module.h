@@ -109,5 +109,4 @@ extern GfxBackend trident_backend_ops;
 int trident_module_init(GfxBackend *out, const TridentModuleContext *context);
 int trident_backend_prepare(void);
 int trident_module_load(void);
-int trident_module_abort(void); /* BUSY after arm, retains pin/maps/save */
 #endif

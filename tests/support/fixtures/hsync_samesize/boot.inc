@@ -21,14 +21,15 @@ int os32_ls(const char *p, DirCallback cb, void *ctx)
     return 0;
 }
 
-static int boot_stat(const char *p, OS32_Stat *st)
+static int boot_stat(const char *p, OS32_Stat64 *st, u32 bytes)
 {
+    if (bytes != sizeof(OS32_Stat64)) return OS32_ERR_INVAL;
     if (!str_cmp(p, "/host/boot/" PLATFORM_HSYNC_LAN_MODULE) || !str_cmp(p, "/host/boot/sqlite.mod")) {
         if (interrupted && !str_cmp(p, "/host/boot/sqlite.mod")) return OS32_ERR_IO;
-        *st = (OS32_Stat){.st_mode = OS_S_IFREG, .st_size = 1};
+        *st = (OS32_Stat64){.size = sizeof(OS32_Stat64), .st_mode = OS_S_IFREG, .st_size_lo = 1};
         return 0;
     }
-    return stat_file(p, st);
+    return stat_file(p, st, bytes);
 }
 
 static int no_record(BootImageInfo *out) { return OS32_ERR_IO; }
@@ -47,7 +48,7 @@ void _start(void)
     console_printf(0, "machine rc=%d copies=%d\n", rc, g_copied);
 
     file_buf = buffer;
-    mock.sys_stat = boot_stat;
+    mock.sys_stat64 = boot_stat;
     mock.boot_image_info = no_record;
     g_inventory_active = g_man_valid = g_force = 0;
     g_dry_run = g_verbose = 1;

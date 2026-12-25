@@ -93,7 +93,8 @@ static int scans(void)
     frames = 0;
     CHECK(net_nic_poll_once() == IO_MORE && frames == 8 && begin_units == 8);
     frames = 0;
-    net_rx_batch_begin();
+    io_slice_begin(&s, 500, 8);
+    CHECK(net_rx_batch_begin_slice(&s));
     net_rx_batch_demux();
     net_rx_batch_demux();
     net_rx_batch_end();

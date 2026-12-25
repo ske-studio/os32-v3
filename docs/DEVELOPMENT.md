@@ -82,7 +82,7 @@
 | ファイル | 役割 | 仕様 |
 |---|---|---|
 | `base/dev.c` | デバイス登録簿 (装置の共通層) | [05 §5-2, §5-11](05_drivers.md) |
-| `block/fdc.c` `block/disk.h` `block/loop_dev.c` | FDC、論理ディスク、ループバック | [05 §5-2, §5-11](05_drivers.md) |
+| `block/fdc.c` `block/loop_dev.c` | FDC、ループバック | [05 §5-2, §5-11](05_drivers.md) |
 | `block/fdc_track.c` `block/fdc_decide.c` | FD のトラック読みと 8 セクタの LRU / 時間上限の判定 (機構の最悪値から) — v2.1 | archive/realhw_v21/TASK_FDC_REALHW (アーカイブ: `docs/archive/realhw_v21/TASK_FDC_REALHW.md`)、[POLICY_DEBUG §4-51](POLICY_DEBUG.md#4-51-fdc-の時間と-dma) |
 | `ata/ide_addr.c` (区画表の読み書きは共通の `sys/fs/pc98pt.c`。ローダ・ユーザーランドと共有) | ATA のセクタ指定の選択と範囲検査 / PC-98 の区画表 (HDD インストール) — v2.1 | archive/realhw_v21/TASK_HDD_INSTALL (アーカイブ: `docs/archive/realhw_v21/TASK_HDD_INSTALL.md`) |
 | `ata/ide.c` `ata/atapi.c` `ata/atapi_module.c` `ata/atapi_body.c` | IDE HDD、ATAPI CD-ROM (両機種とも部品 atapi.mod) | [06 §6-3](06_filesystem.md)、[05 §5-6](05_drivers.md) |
@@ -120,7 +120,7 @@
 
 | ファイル | 役割 | 仕様 |
 |---|---|---|
-| `sys/hal/gfx/gfx_core.c` `palette.c`、`sys/platform/pc98/video/gfx_vram.c` (PC-98 の VRAM への提示) | HAL の入口: バックエンド選択 (probe 順 Cirrus → PEGC → 9801 (auto で Cirrus を試すのは NP21/W の上だけ、Cirrus のリニア窓はデバイス窓の帯 0xFE000000〜 — v2.1)、`GFX=` の強制)、present (ページフリップ)、パレット、カウンタ (`gfx_stats`)、`gfx_bb_phys_range` | [05 §5-5](05_drivers.md) |
+| `sys/hal/gfx/gfx_core.c` `palette.c`、`sys/platform/pc98/video/gfx_vram.c` (PC-98 の VRAM への提示) | HAL の入口: バックエンド選択 (probe 順 Cirrus → PEGC → 9801 (auto で Cirrus を試すのは NP21/W の上だけ、Cirrus のリニア窓はデバイス窓の帯 0xFE000000〜 — v2.1)、`GFX=` の強制)、present (ページフリップ)、パレット、カウンタ (`gfx_stats`) | [05 §5-5](05_drivers.md) |
 | `sys/platform/pc98/video/backend_pc98.c` `backend_pegc.c`、`sys/dev/video/cirrus/backend_cirrus.c`、`sys/include/gfx_hal.h` | バックエンド表 `GfxBackend` (probe / init / query / present_rect / fill / blit / enter / leave / shutdown) と 3 実装: 9801 4 プレーン (BB は pool から確保した 32 頁 (SURFACE))、PEGC 640×480×256 (F00000h/FFF00000h 窓 (043Bh bit2=1 は後者)、BB は arena 上端の 300KB (gfx_boot_reserve))、Cirrus GD5430 (0xFE000000 リニア窓、表示面 + クライアント面、エンジン BLT) | [05 §5-5](05_drivers.md)、[02 §2-1](02_memory.md)、決定 `docs/design/include/gfx_hal.md` |
 | `sys/kern/sqlite_engine.c`、`lib/sqlite3/os32_sqlite_config.h` | SQLite 部品の owner に MEMSYS5 プールとガード付きの専用スタックを割り当てる | [メモリ配置](02_memory.md)・[SQLite の設計](design/kernel/sqlite_engine.md) |
 | `boot/boot_*.asm` `loader_*.asm` `boot_main.c` `ext2_mini.c` `lz4_mini.c` | IPL、第 2 段ローダ (PM 遷移を含む、分割禁止)、LZ4 展開 | [01 §1-2](01_system.md)、[10 §10-2, §10-3](10_notes.md)、archive/v21/boot_reform/ (アーカイブ: `docs/archive/v21/boot_reform/00_OVERVIEW.md`) |

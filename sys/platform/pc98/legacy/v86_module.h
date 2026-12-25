@@ -36,7 +36,6 @@ typedef struct {
 } V86ModuleApi;
 #define V86_MODULE_API_SLOTS 24u
 int v86_module_load(void);
-int v86_module_abort(void);
 int v86_module_session_acquire(void);
 void v86_module_session_release(void);
 const struct kdebug_ops *v86_debug_ops(void);

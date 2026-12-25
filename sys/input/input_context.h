@@ -64,8 +64,6 @@ void input_ime_snapshot(KbdPolicyImeSnapshot *out);
 int input_ime_cancel_capture(const KbdPolicyImeSnapshot *destination);
 int input_ime_cancel_foreground(void);
 int input_ime_cancel_take(const KbdPolicySnapshot *current);
-u32 input_ime_cancel_coalesced_count(void);
-u32 input_ime_cancel_replaced_count(void);
 
 int input_ime_cancel_pending(void);
 enum { INPUT_IME_ON = 1, INPUT_IME_OFF = 2 };
@@ -77,6 +75,5 @@ void input_ime_discard_composition(void);
 void input_ime_reset_register(void (*discard)(void));
 void input_context_discard_pending(void);
 void input_ime_action_flush(void);
-u32 input_ime_action_dropped(void);
 
 #endif

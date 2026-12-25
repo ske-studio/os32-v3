@@ -50,10 +50,6 @@ static const PointerOps pc98_pointer = {
     .cursor_hide = mouse_cursor_hide,
 };
 
-/* serial.h is part of the HWDEV contract. Keep the legacy entry as a
- * forwarding symbol so the module contract CRC stays stable. */
-void serial_puts_kapi(const char *str) { port_puts_kapi(str); }
-
 static void pc98_port_init(u32 baud) { serial_init((unsigned long)baud); }
 static int pc98_port_init_vfast(u32 baud) { return serial_init_vfast((unsigned long)baud); }
 static const PortOps pc98_port = {

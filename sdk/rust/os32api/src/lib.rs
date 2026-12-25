@@ -282,12 +282,19 @@ fn panic(info: &PanicInfo) -> ! {
                 );
             }
             /* ヒープ残量も表示 (OOM判定用) */
-            let free = (a.kmalloc_free)();
-            (a.kprintf)(
-                ATTR_YELLOW,
-                b"  kmalloc_free=%d bytes\r\n\0".as_ptr(),
-                free as i32,
-            );
+            // MemStat の最小長 (11 語) を要求し、7 語目の kheap_free を読む。
+            let mut stat = [0u32; 11];
+            let size = core::mem::size_of_val(&stat) as u32;
+            let rc = (a.mem_stat)(0, stat.as_mut_ptr().cast(), size);
+            if rc == size as i32 {
+                (a.kprintf)(
+                    ATTR_YELLOW,
+                    b"  kmalloc_free=%d bytes\r\n\0".as_ptr(),
+                    stat[6] as i32,
+                );
+            } else {
+                (a.kprintf)(ATTR_RED, b"  mem_stat system: error=%d\r\n\0".as_ptr(), rc);
+            }
         }
     }
     loop {}

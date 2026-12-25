@@ -84,4 +84,3 @@ int cirrus_module_load(void)
             rc, pair, registered);
     return rc;
 }
-int cirrus_module_abort(void) { return module_abort(cirrus_handle); }

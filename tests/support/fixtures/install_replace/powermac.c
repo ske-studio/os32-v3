@@ -119,15 +119,16 @@ static int mount_disk(const char *p, const char *d, const char *fs) {
     if (strcmp(p, "/cd0") || strcmp(d, "cd0") || strcmp(fs, "iso9660")) abort();
     return !strcmp(medium, "existing") ? -1 : 0;
 }
-static int stat_file(const char *p, OS32_Stat *s)
+static int stat_file(const char *p, OS32_Stat64 *s, u32 bytes)
 {
+    if (bytes != sizeof(OS32_Stat64)) return OS32_ERR_INVAL;
     if (host_is_directory(p+1)) {
-        *s = (OS32_Stat){.st_mode=OS_S_IFDIR};
+        *s = (OS32_Stat64){.size = sizeof(OS32_Stat64), .st_mode=OS_S_IFDIR};
         return 0;
     }
     int size = file_size(p+1);
     if (size < 0) return OS32_ERR_NOTFOUND;
-    *s = (OS32_Stat){.st_mode=OS_S_IFREG, .st_size=size};
+    *s = (OS32_Stat64){.size = sizeof(OS32_Stat64), .st_mode=OS_S_IFREG, .st_size_lo=size};
     return 0;
 }
 static int open_file(const char *p, int mode) { return mode == KAPI_O_RDONLY ? open_file_host(p+1, HOST_RDONLY) :
@@ -223,7 +224,7 @@ int main(int argc, char **argv)
     KernelAPI api = {.version=KAPI_VERSION, .sys_isatty=not_tty, .kprintf=capture, .kbd_trygetchar=key,
         .mem_alloc=allocate, .mem_free=release, .ide_identify=identify, .ide_drive_present=present,
         .ide_read_sector=read_sector, .ide_write_sectors=probe, .dev_mount_count=count,
-        .sys_is_mounted=is_mounted, .vfs_devname=devname, .sys_mount=mount_disk, .sys_stat=stat_file,
+        .sys_is_mounted=is_mounted, .vfs_devname=devname, .sys_mount=mount_disk, .sys_stat64=stat_file,
         .sys_open=open_file, .sys_read=read_file, .sys_lseek=seek_file, .sys_close=close_file,
         .sys_mkdir=mkdir_disk, .vfs_sync=sync_disk, .sys_umount_checked=unmount_disk,
         .install_rescan=rescan, .ide_write_sector=write_sector, .sys_write=write_file,

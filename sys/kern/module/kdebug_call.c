@@ -1,6 +1,8 @@
 /* KAPI kdebug_call の受け口 (TASK_KPEEK §2-3)。本体は起動時に読む部品
  * (kdebug.bin の ops slot 19)。部品が無ければ OS32_ERR_NOSYS。 */
 #include "module.h"
+#include "platform_host_emu.h"
+#include "platform_device.h"
 #include "kdebug_measure.h"
 #include "sys/net/nic.h"
 #include "platform_usb_stat.h"
@@ -25,6 +27,17 @@ STATIC_ASSERT(sizeof(KdebugPeek) == 40 + KDEBUG_PEEK_CHUNK, kdebug_peek_layout);
 
 i32 kdebug_call(u32 op, void *buf, u32 size)
 {
+    if (op == KDEBUG_OP_HOST_EMU) {
+#if PLATFORM_HOST_NP2
+        if (!buf || !size) return OS32_ERR_INVAL;
+        ((char *)buf)[0] = 0;
+        if (!platform_np2_detect()) return 0;
+        platform_np2_get_version(buf, size < 64 ? (int)size : 64);
+        return 1;
+#else
+        return OS32_ERR_NOSYS;
+#endif
+    }
 #ifdef KDEBUG_MEASURE
     if (op == GFX_STATS_QUERY) return size == sizeof(GFX_Stats) ? gfx_stats(buf) : OS32_ERR_INVAL;
 #endif

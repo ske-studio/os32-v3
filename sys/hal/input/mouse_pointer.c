@@ -64,7 +64,6 @@ static int  cursor_display_mode = MOUSE_CURSOR_NONE;  /* MOUSE_CURSOR_NONE */
 static int  cursor_visible = 0;
 static int  cursor_prev_cx = -1;
 static int  cursor_prev_cy = -1;
-static int  cursor_prev_width = 1;
 
 void mouse_cursor_hide(void)
 {
@@ -75,8 +74,6 @@ void mouse_cursor_hide(void)
         tvram_reverse_cell(cursor_prev_cx, cursor_prev_cy);
         cursor_prev_cx = -1;
         cursor_prev_cy = -1;
-    } else if (cursor_display_mode == MOUSE_CURSOR_GFX) {
-        /* GFX: スタブ (将来実装) */
     }
 
     cursor_visible = 0;
@@ -91,7 +88,6 @@ void mouse_cursor_set_mode(int mode)
     cursor_display_mode = mode;
     cursor_prev_cx = -1;
     cursor_prev_cy = -1;
-    cursor_prev_width = 1;
 }
 
 void mouse_cursor_show(void)
@@ -110,11 +106,9 @@ void mouse_cursor_show(void)
             /* 前位置を反転解除 */
             tvram_reverse_cell(cursor_prev_cx, cursor_prev_cy);
         }
-        cursor_prev_width = tvram_reverse_cell(cx, cy);
+        tvram_reverse_cell(cx, cy);
         cursor_prev_cx = cx;
         cursor_prev_cy = cy;
-    } else if (cursor_display_mode == MOUSE_CURSOR_GFX) {
-        /* GFX: スタブ (将来実装) */
     }
 
     cursor_visible = 1;

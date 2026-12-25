@@ -9,7 +9,6 @@
 #define KCG_MODULE_API_SLOTS 3u
 
 int kcg_module_load(void);
-int kcg_module_abort(void);
 void kcg_rom_read_ank(u8 ch, u8 *buf);
 void kcg_rom_read_kanji(u16 jis, u8 *buf);
 /* V86 return: CODE even without the body; discard cached ROM/CG RAM glyphs. */

@@ -27,13 +27,6 @@ u8 pointer_buttons_locked(void)
     for (unsigned i = 0; i < IN2_MAX_DEV; ++i) mask |= buttons[i];
     return mask;
 }
-u8 input_buttons(void)
-{
-    unsigned f = irq_save();
-    u8 mask = pointer_buttons_locked();
-    irq_restore(f);
-    return mask;
-}
 u8 pointer_source_buttons(u8 src) { return buttons[src - 1]; }
 int pointer_button(InputEvent *e)
 {
@@ -95,12 +88,5 @@ void pointer_position(i16 *x, i16 *y)
 {
     unsigned f = irq_save();
     pointer_position_locked(x, y);
-    irq_restore(f);
-}
-
-void pointer_get_bounds(i16 *x0, i16 *y0, i16 *x1, i16 *y1)
-{
-    unsigned f = irq_save();
-    *x0 = xmin; *y0 = ymin; *x1 = xmax; *y1 = ymax;
     irq_restore(f);
 }

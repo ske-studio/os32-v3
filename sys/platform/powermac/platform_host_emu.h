@@ -1,0 +1,4 @@
+#ifndef PLATFORM_HOST_EMU_H
+#define PLATFORM_HOST_EMU_H
+#define PLATFORM_HOST_NP2 0
+#endif

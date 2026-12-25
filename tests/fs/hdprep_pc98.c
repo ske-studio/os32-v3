@@ -120,7 +120,6 @@ int dev_blk_read_lba(Device *dev, u32 lba, int count, void *buf)
 {
     return dev == &disk && count == 1 ? read_sector(unit, lba, buf) : -1;
 }
-int platform_ide_range_ok(int n, u32 lba, u32 count) { return 0; }
 void ext2_read_cache_reset(void) {}
 
 static int check(void)

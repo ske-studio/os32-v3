@@ -142,7 +142,7 @@ loader_fat_new.asm (16bit → 32bit) — 第2段階
 *   **役割:** `sys/platform/pc98/kernel.c` (起動の順序), `sys/arch/x86/kernel/idt.c`・`isr_handlers.c` (中断処理), `sys/kern/mm/paging.c`・`sys/kern/mm/kmalloc.c` (メモリ管理), `sys/kern/console/console.c`。`kernel/` の下は `irq/` `time/` `module/` `console/` `ime/` `v86/`
 
 #### ファイルシステム (fs/)
-*   **依存先:** `include/`, `sys/dev/block/disk.h`, `sys/dev/ata/atapi.h`, `kernel/`
+*   **依存先:** `include/`, `sys/dev/ata/atapi.h`, `kernel/`
 *   **役割:** VFS（仮想ファイルシステム）による抽象化 (`fs/` 直下) と、FS ごとの下 (`ext2/` `fat/` `isofs/` `hostdrv/` `serialfs/`) の実装。
 
 #### グラフィックス (gfx/)

@@ -27,10 +27,6 @@ int gfx_ver_state(GFX_ScreenInfo *out, u32 *kind, u32 *active);
 
 > [要確認] commit 前の非表示保証と、9801 バックエンドの既存表示経路との適用範囲は要確認。
 
-`gfx_hw_fill_rect` /
-`gfx_hw_blit`。CPU バックエンドでは `OS32_ERR_NOSYS` (-10) を返し、共有ライブラリは
-`GFX_CAP_HW_*` を見て CPU 実装へフォールバックする。
-
 ### G7. カウンタ (DESIGN §8)
 
 `stats() -> {present_bytes, hw_ops, io_accesses, commits}`。診断像で kdebug が RUNNING のときに累積値を返す。

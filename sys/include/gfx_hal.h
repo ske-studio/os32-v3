@@ -219,16 +219,6 @@ void devres_release(u32 key);
 u32 devres_current(void);
 u32 display_provider_key(const GfxBackend *be);
 
-/* 現在のバックエンドのバックバッファの物理範囲を返す (base は 4KB 境界)。
- * exec が CPL=3 アプリへ USER マップする範囲。= 台帳の **選択中 backend の
- * CLIENT の SURFACE** (TASK_T1_LEDGER §3-8)。⑥ より前・面の無い backend
- * では *size に 0 が入る。
- *   9801  : poolから確保した MEM_GFX_BB_SIZE (128KiB) の面
- *   PEGC  : ⑥ が使える RAM の上端 (pgalloc_limit_pfn) から確保した 300KB
- *           (15 MiB 以下の機械では従来と同じ番地)
- *   Cirrus: リニア窓の中の非表示面 300KB (カード VRAM, H3b、MMIO) */
-void gfx_bb_phys_range(u32 *base, u32 *size);
-
 /* ⑥ (TASK_T1_LEDGER §3-3・§3-8): 副作用のない識別 → 候補の窓の一括予約
  * (owner = DEVICE gfx) → 写像 → PEGC の BB の確保 → SURFACE の登録 → CPL=0
  * 子のアリーナの上端の凍結。起動時 (exec_init より前、live AS 0)、GFX= を

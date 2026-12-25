@@ -7,7 +7,7 @@
 400/200 行の初期化共通部は [gfx_core_init](gfx_core_init.md) を参照。
 
 RAM CLIENT 300 KiB と BAR1+[0,4B000h) の DISPLAY を SURFACE 台帳へ別登録し、`bb_base/bb_size/bb_pitch` と framebuffer API は CLIENT を返す。**PEGC と GF の CLIENT は一方だけ予約**し、600 KiB の二重確保を避ける（F10）。
-モード一覧は 1 行、`gfx_init_200` の packed=480 選択を保つ。
+モード一覧は 1 行、packed では 480 行を選ぶ。
 **`GFX=geforce` は `GUI≠1` のとき許す**（F5・N4）。起動予約前に既存の設定読取りで判定し、GUI=1 なら拒否して pc98 を選ぶ。GUI 省略時は既定値 0（`sys/platform/pc98/kernel.c`）。最初の `gfx_init`（GUI または CUI の描画アプリ）で、承認待ち無しに devinit を一度行う（N5、`sys/hal/gfx/gfx_core.c`）。
 これで再起動時は GF devinit に入らず 98 CUI へ戻れる。起動時上書きキー等の新しい脱出機構や auto 優先候補化は足さない（`sys/platform/pc98/kernel.c` の `kernel_shell_loop()`）。
 prepare は識別/資源確認だけ。init で `video_start`→初回転送→98 セル確認→route01 確認まで行い、初回 enter は無操作。void init 後の probe=0 で既存失敗出口へ渡す（`sys/hal/gfx/gfx_core.c`）。
@@ -35,9 +35,6 @@ BB は起動時 (§4-5 の識別 + 予約 + BB 確保の段、live AS = 0、D33 
 
 `screen_info() -> GFX_ScreenInfo`
 
-`gfx_hw_fill_rect` /
-`gfx_hw_blit`。CPU バックエンドでは `OS32_ERR_NOSYS` (-10) を返し、
-
 ```c
 /* gfx_core.c のみ: probe/prepare の順序は既存選択関数に残す。 */
 static int gfx_select_mode(GfxBackend *be, int legacy200);
@@ -55,11 +52,11 @@ static int gfx_select_mode(GfxBackend *be, int legacy200);
 
 | 条件 | 選択規則（現状維持） |
 |---|---|
-| GFX=pc98 | probe を呼ばず標準 16 色、gfx_init は 400、gfx_init_200 は 200 |
+| GFX=pc98 | probe を呼ばず標準 16 色、gfx_init は 400 |
 | GFX=pegc / cirrus | 指定だけ probe。失敗・未リンクは直接 pc98、もう一方へ試し直さない |
 | auto / 不正 pref | Cirrus → PEGC → pc98 の最初の成功 |
-| PEGC 成功 | 640×480 PACKED8、gfx_init_200 でも同じ。起動時 24/31kHz による 400 選択は無い |
-| Cirrus 成功 | 640×480 PACKED8、gfx_init_200 でも同じ |
+| PEGC 成功 | 640×480 PACKED8。起動時 24/31kHz による 400 選択は無い |
+| Cirrus 成功 | 640×480 PACKED8 |
 | init 後 probe 失敗 | 既存の cleanup を経て pc98。要求が legacy200 なら 200、それ以外 400 |
 | prepare | 選択だけ先行、PEGC は同期を変えない。Cirrus の既存 init→shutdown の時機も維持 |
 

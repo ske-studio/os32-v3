@@ -1,4 +1,4 @@
-# KernelAPI v115 仕様書
+# KernelAPI v116 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **115** |
-| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 356 (うち予約 1)・空き 28) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
+| 現在のバージョン | **116** |
+| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 357 (うち予約 1)・空き 27) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
 
@@ -158,6 +158,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v109 | 実装 | 容量とマウント一覧 sys_fs_info (slot 348)。 | §4 |
 | v110 | 実装 | GUI のイベントに GuiEvtWheel と GUI_EV_WHEEL を追加 (int-1224h で型を入れた時の版上げの漏れを、ここで上げる)。GuiEvent の大きさと関数数は維持。 | [GUI_SCROLL](decisions/gui/GUI_SCROLL_DESIGN.md) §1-3 |
 | v112 | 実装 | 64 ビットの位置と属性 (slot 352〜354)、KAPI_O_LARGEFILE、OS32_ERR_OVERFLOW、一覧の size_hi。 | [ファイルシステム](06_filesystem.md) §6-1 |
+| v116 | 実装 | dev_info (slot 356)、MemStat 末尾 2 欄、KDEBUG_OP_HOST_EMU。 | §4 |
 | v115 | 実装 | launch_poll の DONE に終了種別と値を載せる。スロット追加なし。 | §4 |
 | v114 | 実装 | fat_format (slot 355) で番号付き HD の FAT16・FAT32 区画を初期化する。 | §4 |
 | v113 | 実装 | mem_stat のシステム照会で低位の V86・VRAM・ROM と 15–16 MiB の予約を MEMSTAT_LEGACY_LOW (16) で示す。MemStat は 220 B、スロット追加なし。 | §4-12 |
@@ -757,8 +758,17 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 | 0x58C | sys_stat64 | `int(const char *path, OS32_Stat64 *buf, u32 size)` |
 | 0x590 | sys_fstat64 | `int(int fd, OS32_Stat64 *buf, u32 size)` |
 | 0x594 | fat_format | `int(int drv)` |
+| 0x598 | dev_info | `int(int idx, OS32_DevInfo *out, u32 size)` |
 
 <!-- KAPI functions end -->
+
+v116 の dev_info は装置へ問い合わせず、登録済みの値を最大 52 バイト写して 0 を返す。
+先頭の size は写したバイト数。続いて type、sect_size (不明なら 0)、総セクタ数の下位・上位 (以上各 u32)、name[32]。
+NULL・4 バイト未満は INVAL、範囲外の idx は NOTFOUND。失敗時は書かない。
+ただし CPL=3 で NULL と size > 0 を渡すと、生成ラッパーが呼び手を先に止める (dev_info・mem_stat・kdebug_call)。
+MemStat は従来の 220 バイトに ram_kb、phys_top_kb (各 u32) を追加。
+kdebug_call の KDEBUG_OP_HOST_EMU (21) は PC-98 で NP21/W なら 1 と終端付きの版、ほかは 0 と空文字列。
+NULL・長さ 0 は INVAL。PowerMac は NOSYS。
 
 - `gfx2_lock` は DRAW 結合中の走査面は READONLY・DISCARD も OS32_ERR_BUSY。
 - `gfx2_submit` は DRAW 結合中の走査面への raw 読み書きは拡張 2D も OS32_ERR_BUSY。束全体を実行せず done は 0。
@@ -914,7 +924,7 @@ hash・リンク入力を記録する。空の apps/game は除外と明記し�
 | `exec_run`, `exec_start`, `launch_req` | T4b-8 コマンド群、`sys/kern/exec/exec.c`, `sys/kern/exec/launch.c` | B1 接続済み。コマンド全体を写してから起動/要求登録へ |
 | `serial_puts`, `shell_print_utf8`, `fm_play_mml`, `snd_bgm_play` | T4b-8 文字列出力・MML 群、各 target | B1 接続済み。出力/音源操作前にコピー、STOP/fault の所有者回収で staging を返す |
 | `sys_ls`, `sys_ls_window` | T2e の私的 ls shim / `sys/kern/exec/ring3_ls.c` | USER の旧 callback 入口は拒否。window/旧 shim は B1 コピーで 256B 内の NUL を必須とし、上限で補わない |
-| `sys_set_mtime` | `sys/kapi/kapi_sysinfo.c` | B1 range＋1B コピー済み。256B 上限、拒否時 VFS 呼出しなし。今回変更なし |
+| `sys_set_mtime`, `sys_stat64`, `sys_fs_info`, `ext2_raw_open`, `ext2_check_request` | `sys/kapi/kapi_strings.c` | 第 1 引数を終端まで写す。256B 上限、NULL は各 target が扱う。 |
 | `db_open`, `db_open_existing`, `db_exec`, `db_prepare`, `db_prepare_only` | T4b-1 / `sys/kapi/kapi_db.c` | B1 コピー済み。DB path/SQL の既定上限・拒否時不変を維持 |
 | `ime_user_list` (prefix) | T5a-1 / `sys/kern/ime/ime.c` → `sys/kern/ime/ime_dict.c` | B2 接続。256B NUL、NULL/空 prefix は全件、1〜64件。無効引数/copy=-1、SQL=-4、正常のみ件数。kernel staging→finalize/leave→B1 copyout |
 | `ime_user_delete` (yomi/kanji) | T5a-1 / 同上 | B2 接続。各256Bを全コピー。yomi NULL/空=-1、kanji NULL/正常な空のみ同じ読みの全候補。copy失敗=-1、SQL=-2/-3、成功0 |
@@ -1231,8 +1241,8 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 - `mtime` は **UNIX Epoch 秒 (UTC)**。`0` は現行 ABI の「不明」の印なので `INVAL` で断る
   (`OS32_Stat` に時刻の有効性ビットが無いため。不明を書けると次の同期で「証拠が無い」状態を
   自分で作ることになる)。`path` は NUL 終端で `OS32_MAX_PATH` 未満 — 溢れたら**切り詰めずに**
-  `INVAL` (切り詰めた別のパスの時刻を動かさない)。CPL=3 からは 1 バイトずつ範囲を確かめながら
-  カーネル側へ写す (`sys/kapi/kapi_sysinfo.c`)。
+  `INVAL` (切り詰めた別のパスの時刻を動かさない)。CPL=3 からはページごとに範囲を確かめながら
+  カーネル側へ写す (`sys/kapi/kapi_strings.c`)。
 - `VfsOps.set_mtime` は**任意実装**。埋めていない FS ドライバでは `OS32_ERR_NOSYS` が返る。
   これは失敗ではなく「この FS には無い」という答えで、呼び手は内容の同期を続けたまま
   「時刻の保存を省略した」と表示する。**実装済みは ext2 だけ** (FAT / HostDrv / iso9660 は NOSYS)。
@@ -2189,7 +2199,7 @@ hint/base はアドレス値の入力 (`out: none` と `in: [{arg: hint/base, ta
 `out` は `len=size` の生成ラッパで先に書込み範囲を検査する。
 ラッパの検査を通った後、`out == NULL` または `size < MEMSTAT_MIN` (0 を含む) は `OS32_ERR_INVAL` で出力不変。
 それ以外は `min(size, sizeof(MemStat))` バイトだけ写し、その長さを戻り値と先頭 `size` に返す。
-構造体の拡張は末尾追記だけ。現行 ILP32 では `MEMSTAT_MIN=44`、`sizeof(MemStat)=220`。
+構造体の拡張は末尾追記だけ。現行 ILP32 では `MEMSTAT_MIN=44`、`sizeof(MemStat)=228`。
 不正な USER 出力 (NULL、NP/RO/supervisor、overflow) は既存規約どおり kill。
 
 WM と CPL0 常駐 shell (ID 1、syscall 外、CPL3 でない) は ID 0 / -1 でシステム欄、
