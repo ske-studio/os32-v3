@@ -132,6 +132,7 @@ mutations = [{ id = "boot_wrong_config", config = "core", when = "after_build", 
 
 [[check]]
 id = "ppc_ram_sizes"
+class = "kernel"
 ppc_seconds = { powermac = 240 }
 spec = { path = "docs/decisions/ppc/PPC_HIGH_RAM_DESIGN.md", section = "7. 受入 (期待の出所 = この設計の節。変異は段ごと 2 本まで)" }
 subsystem = "system"
@@ -4570,6 +4571,7 @@ mutations = [
 
 [[check]]
 id = "high_ram"
+class = "kernel"
 ppc_seconds = { host = 2 }
 spec = { path = "docs/decisions/ppc/PPC_HIGH_RAM_DESIGN.md", section = "7. 受入 (期待の出所 = この設計の節。変異は段ごと 2 本まで)" }
 subsystem = "system"
@@ -14131,7 +14133,6 @@ subsystem = "gfx"
 level = "L2"
 sources = [
   "sys/kern/console/gfx_console.c", "sys/kern/console/fbcon.c",
-  "tests/support/fixtures/fail.h",
   "sys/kern/gfx/osri/gfx_osri_boot.c", "sys/kern/gfx/osri/gfx_osri_boot.h",
   "sys/include/platform_splash.h",
   "tests/support/fixtures/gfx2/gfx2_child_sdk.inc", "userland/lib/gfx/v2/context.c",
@@ -20550,6 +20551,7 @@ mutations = [
 
 [[check]]
 id = "ppc_mcheck"
+class = "kernel"
 spec = { path = "docs/design/platform/powermac/README.md", section = "PCI と物理の窓" }
 subsystem = "system"
 level = "L2"
