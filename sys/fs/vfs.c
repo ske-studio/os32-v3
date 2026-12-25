@@ -696,6 +696,10 @@ void vfs_umount(const char *prefix)
     int i;
     for (i = 0; i < VFS_MAX_FS; i++) {
         if (mounts[i].in_use && vfs_prefix_same(mounts[i].prefix, prefix)) {
+            if (mounts[i].dev_type == VFS_DEV_USB) {
+                (void)vfs_umount_checked(prefix);
+                return;
+            }
             if (platform_install_medium() && !vfs_install_visible(mounts[i].fs_ctx)) return;
             /* そのマウントの FD 全部に失効の印を付けてから fs_ctx を解放する
              * (票 TASK_VFS_FD_PATH)。印を先に見るので、以後の read / write /
@@ -709,6 +713,24 @@ void vfs_umount(const char *prefix)
             break;
         }
     }
+}
+
+int vfs_ctx_flush(void *fs_ctx)
+{
+    for (int i = 0; i < VFS_MAX_FS; i++) {
+        if (mounts[i].in_use && mounts[i].fs_ctx == fs_ctx) {
+            if (mounts[i].dev_type != VFS_DEV_USB) return 0;
+            return dev_block_ioctl(dev_find(mounts[i].dev_name), DEV_BLOCK_FLUSH, 0);
+        }
+    }
+    return 0;
+}
+
+static int sync_mount(int i)
+{
+    int rc = mounts[i].ops->sync ? mounts[i].ops->sync(mounts[i].fs_ctx) : VFS_OK;
+    int flush_rc = vfs_ctx_flush(mounts[i].fs_ctx);
+    return rc == VFS_OK ? flush_rc : rc;
 }
 
 static int vfs_umount_checked_internal(const char *prefix, int management)
@@ -726,17 +748,15 @@ static int vfs_umount_checked_internal(const char *prefix, int management)
         if (vfs_prefix_same(mounts[i].prefix, "/"))
             return VFS_ERR_BUSY;
         /* 失効した像の FD には再試行しても書き戻せない。 */
-        if (mounts[i].ops->sync) {
-            rc = mounts[i].ops->sync(mounts[i].fs_ctx);
-            if (rc < 0) {
-                Device *dev = dev_find(mounts[i].dev_name);
-                int stale = dev_block_ioctl(dev, DEV_BLOCK_BACKING_STALE, 0);
-                if (stale != 1 && stale != 2) return rc;
-                console_printf(ATTR_WHITE, stale == 1 ?
-                               "umount: %s: backing file lost, discarded unwritten changes\n" :
-                               "umount: %s: device removed or medium changed, discarded unwritten changes\n",
-                               prefix);
-            }
+        rc = sync_mount(i);
+        if (rc < 0) {
+            Device *dev = dev_find(mounts[i].dev_name);
+            int stale = dev_block_ioctl(dev, DEV_BLOCK_BACKING_STALE, 0);
+            if (stale != 1 && stale != 2) return rc;
+            console_printf(ATTR_WHITE, stale == 1 ?
+                           "umount: %s: backing file lost, discarded unwritten changes\n" :
+                           "umount: %s: device removed or medium changed, discarded unwritten changes\n",
+                           prefix);
         }
         vfs_fd_invalidate_mount(mounts[i].fs_ctx);
         mounts[i].ops->umount(mounts[i].fs_ctx);
@@ -980,7 +1000,9 @@ int vfs_write(const char *path, const void *data, u32 size)
     rc = vfs_resource_prepare(ops, fs_ctx);
     if (rc != VFS_OK) return rc;
     if (vfs_entry(fs_ctx, rel_path)) return VFS_ERR_ISDIR;
-    return ops->write_file(fs_ctx, rel_path, data, size);
+    rc = ops->write_file(fs_ctx, rel_path, data, size);
+    vfs_ctx_flush(fs_ctx);
+    return rc;
 }
 
 /* inode を持つ FS で、対象の inode を**操作の前に**取る (票 TASK_VFS_FD_PATH
@@ -1026,6 +1048,7 @@ static int vfs_rm_impl(const char *path, int follow)
 
     rc = follow && ops->unlink_target ? ops->unlink_target(fs_ctx, rel_path) :
                                        ops->unlink(fs_ctx, rel_path);
+    vfs_ctx_flush(fs_ctx);
     /* **成否を問わず**印を付ける (票 v3 の 2 / Codex A-R2-2)。名前を消した後の
      * 失敗でも旧実体は解放されうる。余分に STALE にするほうへ倒す。 */
     if (has_ino) vfs_fd_invalidate_ino(fs_ctx, ino);
@@ -1098,6 +1121,7 @@ int vfs_rename(const char *oldpath, const char *newpath)
         return VFS_ERR_BUSY;
 
     rc = old_ops->rename(old_ctx, old_rel, new_rel);
+    vfs_ctx_flush(old_ctx);
     /* 成否を問わず、置き換えられうる宛先の FD に印を付ける (公開後の失敗でも
      * 旧宛先は解放されうる、Codex A-R2-2) */
     if (has_new && has_old) vfs_fd_invalidate_ino(old_ctx, new_ino);
@@ -1123,7 +1147,9 @@ int vfs_mkdir(const char *path)
      * mkdir("/hd0") が cdinst の NHD のルートに inode 23 を作った)。
      * mkdir -p 型の呼び手 (pkg.c / tar.c) は EXIST を「在る」と読む。 */
     if (vfs_entry(fs_ctx, rel_path)) return VFS_ERR_EXIST;   /* mkdir */
-    return ops->mkdir(fs_ctx, rel_path);
+    rc = ops->mkdir(fs_ctx, rel_path);
+    vfs_ctx_flush(fs_ctx);
+    return rc;
 }
 
 int vfs_rmdir(const char *path)
@@ -1148,15 +1174,17 @@ int vfs_rmdir(const char *path)
     if (!ops->ino && vfs_fd_pinned_busy(fs_ctx, 0, 0, rel_path))
         return VFS_ERR_BUSY;
     /* ディレクトリは open できないので失効させる FD は無い */
-    return ops->rmdir(fs_ctx, rel_path);
+    rc = ops->rmdir(fs_ctx, rel_path);
+    vfs_ctx_flush(fs_ctx);
+    return rc;
 }
 
 int vfs_sync(void)
 {
     int i, rc = VFS_OK, cur_rc;
     for (i = 0; i < VFS_MAX_FS; i++) {
-        if (mounts[i].in_use && mounts[i].ops->sync) {
-            cur_rc = mounts[i].ops->sync(mounts[i].fs_ctx);
+        if (mounts[i].in_use) {
+            cur_rc = sync_mount(i);
             if (cur_rc != VFS_OK) rc = cur_rc;
         }
     }
@@ -1311,7 +1339,9 @@ int vfs_set_mtime(const char *path, os_time_t mtime)
     rc = vfs_resource_prepare(ops, fs_ctx);
     if (rc != VFS_OK) return rc;
     if (!ops->set_mtime) return VFS_ERR_NOSYS;
-    return ops->set_mtime(fs_ctx, rel_path, mtime);
+    rc = ops->set_mtime(fs_ctx, rel_path, mtime);
+    vfs_ctx_flush(fs_ctx);
+    return rc;
 }
 
 /* vfs_path_kind の list_dir プローブ用 (何もしない) */

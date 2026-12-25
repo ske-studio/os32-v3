@@ -415,6 +415,7 @@ int  vfs_fstat(int fd, OS32_Stat *buf);
 int  vfs_set_mtime(const char *path, os_time_t mtime);
 /* メタデータ */
 int  vfs_sync(void);
+int  vfs_ctx_flush(void *fs_ctx);
 
 /* カレントディレクトリ */
 const char *vfs_cwd(void);

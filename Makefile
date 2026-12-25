@@ -74,6 +74,11 @@ endif
 # 製品の規則。TARGET_MK は試験が写しを差し替える時だけ与える。
 TARGET_MK ?= build/targets/$(ARCH)-$(PLATFORM).mk
 include $(TARGET_MK)
+
+.PHONY: guest-test-scripts
+programs: guest-test-scripts
+guest-test-scripts:
+	python3 -B tools/deploy_manifests.py --scripts $(PLATFORM) $(if $(KB_OUT),$(KB_OUT),$(BUILD_OUT))
 include build/abi_contract.mk
 
 # Both targets distribute the same independent-block LZ4 frames.

@@ -966,6 +966,19 @@ pub fn composite_rect(st: &GuiState, r: Rect) {
     if clip.is_empty() {
         return;
     }
+    if modal::rect().intersect(&clip) != clip {
+        draw_under_modal(st, clip);
+    }
+    /* モーダルダイアログは WM 自身の窓なので、クロームの最後に直接描く
+     * (契約 U8 / U4)。可視領域の計算でも「上にある窓」として扱われる。 */
+    modal::draw(st, clip);
+    /* タスクバーとメニューは最前面 (契約 D1 / D2 / D4)。可視領域からも
+     * 引いてあるので、アプリの Paint / COMMIT がここへ来ることは無い。 */
+    taskbar::draw(st, clip);
+    startmenu::draw(st, clip);
+}
+
+fn draw_under_modal(st: &GuiState, clip: Rect) {
     /* デスクトップ: clip から全ての可視窓の外形を引いた残りを塗る。 */
     let mut region = RectSet::EMPTY;
     region.push(clip);
@@ -1008,7 +1021,8 @@ pub fn composite_rect(st: &GuiState, r: Rect) {
     while z2 < st.z_count {
         let idx = st.zorder[z2];
         let w = &st.windows[idx];
-        if w.used && w.visible && w.outer().intersects(&clip) {
+        if w.used && w.visible && w.outer().intersects(&clip)
+            && w.client_rect_screen().intersect(&clip) != clip {
             let active = z2 + 1 == st.z_count;
             let mut frame = RectSet::EMPTY;
             frame.push(w.outer());
@@ -1031,13 +1045,6 @@ pub fn composite_rect(st: &GuiState, r: Rect) {
         }
         z2 += 1;
     }
-    /* モーダルダイアログは WM 自身の窓なので、クロームの最後に直接描く
-     * (契約 U8 / U4)。可視領域の計算でも「上にある窓」として扱われる。 */
-    modal::draw(st, clip);
-    /* タスクバーとメニューは最前面 (契約 D1 / D2 / D4)。可視領域からも
-     * 引いてあるので、アプリの Paint / COMMIT がここへ来ることは無い。 */
-    taskbar::draw(st, clip);
-    startmenu::draw(st, clip);
 }
 
 /// 画面全体を合成して present する (起動時・GX 再入場時)。

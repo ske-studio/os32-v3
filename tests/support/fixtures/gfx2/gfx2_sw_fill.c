@@ -1,6 +1,12 @@
 #include "../fail.h"
 #include "gfx2_sw.h"
 
+void *kmemset(void *dst, int val, u32 n)
+{
+    for (u32 i = 0; i < n; ++i) ((u8 *)dst)[i] = val;
+    return dst;
+}
+
 static u8 pixels[64];
 static int fail_sync;
 int gfx2_fmt_info(u32 fmt, struct gfx2_fmt_info *out)

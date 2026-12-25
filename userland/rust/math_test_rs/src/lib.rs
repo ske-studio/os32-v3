@@ -156,6 +156,7 @@ pub extern "C" fn main(
             kprint_attr!(os32api::ATTR_GREEN, b"All tests passed!\r\n\0");
         } else {
             kprint_attr!(os32api::ATTR_RED, b"Some tests FAILED!\r\n\0");
+            return 1;
         }
     }
 

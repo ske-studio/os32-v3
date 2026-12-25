@@ -2,6 +2,8 @@
 #define GFX2_PC98_DEFINE_BASE
 #include "gfx2_pc98_base.inc"
 #include "extended.h"
+#include "gfx2_sw.h"
+#include "../fail.h"
 #include "layer_private.h"
 #include "display_provider.h"
 #include "gfx_osri.h"
@@ -482,10 +484,67 @@ static void layered(u32 a, u32 gen, u32 draw)
         pc98_host_exit(24);
 }
 
+static void packed_fills(void)
+{
+    u8 row[101], ref[101];
+    GFX2_Op op = {.op=GFX2_OP_FILL, .rop=GFX2_ROP_PATCOPY};
+    struct gfx2_exec ex = {.op=&op, .dv={.base=row+1, .pitch=100}};
+    struct gfx2_rect touched;
+    for (int cpp = 1; cpp <= 4; cpp *= 2) {
+        ex.dv.fmt = cpp == 1 ? GFX2_FMT_INDEX8 :
+                    cpp == 2 ? GFX2_FMT_RGB565 : GFX2_FMT_ARGB8888;
+        for (int x = 0; x < 8; ++x)
+            for (int w = 1; w <= 17; ++w)
+                // No color-dependent branches. Cover every byte value in
+                // every lane with distinct neighbors to detect byte swaps.
+                for (u32 v = 0; v < 256; ++v) {
+                    op.fg.v = v * 0x01010101u ^ 0x3ca5f000u;
+                    ex.clip = (struct gfx2_rect){x, 0, w, 1};
+                    kmemset(row, 0x69, sizeof(row));
+                    kmemset(ref, 0x69, sizeof(ref));
+                    for (int i = x; i < x+w; ++i)
+                        gfx2_px_write(ref+1+i*cpp, ex.dv.fmt, op.fg.v);
+                    FAIL_IF(gfx2_sw_fill(&ex, &touched) || memcmp(row, ref, sizeof(row)),
+                            "packed fill bytes");
+                }
+    }
+}
+
+static void changed_fill(void *ctx, const struct gfx2_rect *r)
+{
+    FAIL_IF(memcmp(ctx, r, sizeof(*r)), "fill damage");
+}
+
+static void planar_fills(void)
+{
+    u8 planes[4][4];
+    struct pc98_planar_ctx ctx = {.draw={planes[0], planes[1], planes[2], planes[3]}};
+    GFX2_Op op = {.op=GFX2_OP_FILL, .rop=GFX2_ROP_PATCOPY};
+    struct gfx2_exec ex = {.op=&op};
+    struct native_changes changes = {&ex.clip, changed_fill};
+    for (int x = 0; x < 8; ++x)
+        for (int w = 1; w <= 17; ++w)
+            for (int v = 0; v < 16; ++v) {
+                kmemset(planes, 0xa5, sizeof(planes));
+                ex.clip = (struct gfx2_rect){x, 0, w, 1};
+                op.fg.v = v;
+                FAIL_IF(pc98_native_run(&ctx, &ex, &changes), "planar fill");
+                for (int i = 0; i < 32; ++i) {
+                    u8 mask = 0x80u >> (i & 7);
+                    for (int b = 0; b < 4; ++b) {
+                        int bit = i >= x && i < x+w ? v & (1 << b) : 0xa5 & mask;
+                        FAIL_IF(!!(planes[b][i/8] & mask) != !!bit, "planar fill bits");
+                    }
+                }
+            }
+}
+
 void _start(void)
 {
     u32 a, gen, draw, display;
     pc98_base_init();
+    packed_fills();
+    planar_fills();
     if (gfx_enter_for(owner, 1, &a, &gen)) pc98_host_exit(1);
     if (gfx_osri_view("test.osri", 0, owner) || loads != 1 || shows != 1) pc98_host_exit(9);
     struct gfx_kernel_fb fb;

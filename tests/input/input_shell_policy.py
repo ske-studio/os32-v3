@@ -1,4 +1,5 @@
 """Run the real builtin router for resident shell and sh on both ABIs."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -6,6 +7,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.deploy_manifests import test_scripts
 from tests.support.messages import message_include
 from tests.support.media import Failure, main
 
@@ -40,10 +42,20 @@ def run_shell_probe(config, sources, mismatch, *, sync=False, app_only=False):
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         messages = message_include(tmp)
+        rows = [dict(host=name, guest=name, tags=["test"], run=name,
+                     **{"class": "kernel"}) for name in ("first", "mark")]
+        try:
+            list(test_scripts([{**rows[0], "class": "unknown"}]))
+        except ValueError:
+            pass
+        else:
+            raise Failure("unknown guest class accepted")
+        [(group, script)] = test_scripts(rows)
+        (Path(tmp) / "suite.inc").write_text(",\n".join(map(json.dumps, script.splitlines())))
         run_shell_probe(config, [messages, "tests/support/fixtures/input_policy/shell.c"],
                         "shell policy dispatch mismatch", sync=True)
         platform = "powermac" if config == "link-sh" else "pc98"
-        run_shell_probe(config, [messages, "-I.", "-Isys/platform/" + platform,
+        run_shell_probe(config, [messages, "-I" + tmp, "-I.", "-Isys/platform/" + platform,
                                  "tests/support/fixtures/input_policy/terminal.c"],
                         "terminal interrupt mismatch", app_only=True)
 

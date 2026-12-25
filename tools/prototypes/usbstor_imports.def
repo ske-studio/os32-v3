@@ -6,6 +6,12 @@
   ],
   "imports": [
     {
+      "symbol": "console_printf",
+      "source": "sys/include/kprintf.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
       "symbol": "dev_find",
       "source": "sys/hal/block/dev.h",
       "context": "normal",
@@ -13,6 +19,12 @@
     },
     {
       "symbol": "dev_register",
+      "source": "sys/hal/block/dev.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "dev_register_cd",
       "source": "sys/hal/block/dev.h",
       "context": "normal",
       "irq": true
@@ -34,12 +46,6 @@
       "source": "sys/kern/kstring.h",
       "context": "normal",
       "irq": true
-    },
-    {
-      "symbol": "kprintf",
-      "source": "sys/include/kprintf.h",
-      "context": "normal",
-      "irq": false
     },
     {
       "symbol": "usb_ctrl_async",

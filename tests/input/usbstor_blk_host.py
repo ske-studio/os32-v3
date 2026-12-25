@@ -1,12 +1,18 @@
 """Run USB BOT through the block layer, VFS, FAT and a nested loop image."""
 import os
 from pathlib import Path
+import struct
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.fs.pc98_loop_mount import probe
-from tests.support.media import main
+from tests.support.media import Failure, main
 from tools import mkfat12
+
+
+def require(ok, message):
+    if not ok:
+        raise Failure(message)
 
 
 def verify(config):
@@ -19,16 +25,67 @@ def verify(config):
     mkfat12.select_geometry("144")
     disk = mkfat12.Fat12Builder()
     disk.add_file_flat("A.IMG", inner)
-    outer.write_bytes(disk.build())
+    initial = bytearray(disk.build())
+    initial[38] = 0x29  # Extended BPB with a volume label for fsck.fat.
+    initial[43:54] = b"NO NAME    "
+    outer.write_bytes(initial)
+    mo = out / "mo.img"
+    mkfat12.GEOMETRIES["mo"] = dict(mkfat12.GEOMETRIES["144"], bps=2048, total=720, fat=1)
+    mkfat12.select_geometry("mo")
+    blank = bytearray(mkfat12.Fat12Builder().build())
+    blank[510:512] = b"\x55\xaa"
+    blank[38:54] = initial[38:54]
+    mo.write_bytes(blank)
+    mkfat12.select_geometry("144")
     asm = out / "storage.S"
-    asm.write_text(f'.section .rodata\n.globl medium\nmedium:\n.incbin "{outer}"\n')
-    probe(["-DSTORAGE_PROBE", "-DOS32_FATX", "-DOS32_FATX_EXFAT=0",
+    asm.write_text(f'.section .data\n.globl medium\nmedium:\n.incbin "{outer}"\n.globl mo\nmo:\n.incbin "{mo}"\n')
+    halt = out / "halt.h"
+    halt.write_text("#ifndef __ASSEMBLER__\nvoid _halt(void);\n#endif\n")
+    raw = probe(["-DSTORAGE_PROBE", "-include", str(halt), "-DOS32_FATX", "-DOS32_FATX_EXFAT=0",
            "-Isys/fs/fat/fatfs", "-Isys/hal/time", "-Isys/kern/time"],
-          extra_sources=[asm, "tests/support/fixtures/loop_mount/storage.c",
+          extra_sources=[asm, "sys/kern/sys.c", "tests/support/fixtures/loop_mount/storage.c",
                          "sys/dev/usb/usb_blkdev.c", "sys/dev/usb/umass_bbb.c",
                          "sys/dev/usb/scsi_cmd.c", "sys/fs/fat/fatx_vfs.c",
                          "sys/fs/fat/fatx_diskio.c", "sys/fs/fat/fatfs/ff.c",
                          "sys/fs/fat/fatfs/ffunicode.c", "lib/os_time.c"])
+
+    writes, syncs = struct.unpack_from("<II", raw)
+    print(f"100 files: WRITE={writes} SYNC={syncs}")
+    image = raw[8:8 + len(initial)]
+    written = raw[8 + len(initial):]
+    (out / "mo-written.img").write_bytes(written)
+    require(len(written) == len(blank) and written[:2048] == blank[:2048], "MO geometry")
+    require(written[2048:4096] == written[4096:6144], "MO FAT copies")
+    entry = written[6144:6176]
+    cluster, size = struct.unpack_from("<HI", entry, 26)
+    require(entry[:11] == b"MO      TXT" and size == 5 and 2 <= cluster < 716 and
+            mkfat12.fat12_get(written[2048:4096], cluster) >= 0xff8, "MO directory")
+    start = (6 + cluster - 2) * 2048
+    require(written[start:start + size] == b"hello", "MO contents")
+    (out / "written.img").write_bytes(image)
+    require(len(image) == outer.stat().st_size, "image size")
+    expected = {f"F{i:02}     TXT".encode(): b"abc" for i in range(2, 100)}
+    expected.update({b"KEPT    TXT": b"abcdef", b"BOOT    TXT": b"boot", b"SRC     TXT": b"abc",
+                     b"A       IMG": inner.read_bytes()})
+    fat = image[512:512 * (1 + mkfat12.FAT_SIZE)]
+    require(image[512 + len(fat):512 + 2 * len(fat)] == fat, "FAT copies")
+    seen = set()
+    for pos in range(512 * mkfat12.ROOT_DIR_START, 512 * mkfat12.DATA_START, 32):
+        entry = image[pos:pos + 32]
+        if entry[0] in (0, 0xe5) or entry[11] & 8:
+            continue
+        name = entry[:11]
+        cluster, size = struct.unpack_from("<HI", entry, 26)
+        data = bytearray()
+        while cluster < 0xff8:
+            require(2 <= cluster < mkfat12.TOTAL_DATA_CLUSTERS + 2 and cluster not in seen,
+                    f"bad chain {name}")
+            seen.add(cluster)
+            start = (mkfat12.DATA_START + cluster - 2) * 512
+            data.extend(image[start:start + 512])
+            cluster = mkfat12.fat12_get(fat, cluster)
+        require(expected.pop(name, None) == data[:size], f"contents {name}")
+    require(not expected, "missing files")
 
 
 if __name__ == "__main__":

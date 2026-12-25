@@ -1,6 +1,6 @@
 # USB の大容量 usbstor.mod — USB メモリ・MO・CD/DVD (TASK_USB_CLASSES の段 B1・S1〜S5)
 
-> 状態: **現行 (2026-12-25)** — B1・S1・S2 実装済み (S2 は両機種の受入待ち)、S3〜S5 未着手。返事待ちは無い (上書きしてよい媒体は §12、現物の用意はユーザー)。段の状態は票 TASK_USB_CLASSES が持つ。
+> 状態: **現行 (2026-12-25)** — B1・S1〜S4 実装済み (S2〜S4 は両機種の受入待ち)、S5 未着手。返事待ちは無い (上書きしてよい媒体は §12、現物の用意はユーザー)。段の状態は票 TASK_USB_CLASSES が持つ。
 > 出所: fable が起草し、Opus と sol がレビューした。確定 2026-12-24。
 
 FAT・exFAT の側は [FAT_MODULE_DESIGN](../fs/FAT_MODULE_DESIGN.md) (以下 fat-mod)、USB の芯は [USB_DESIGN](USB_DESIGN.md)・[USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)、並ぶ設計は [USB_EHCI_DESIGN](USB_EHCI_DESIGN.md)・[USB_AUDIO_DESIGN](USB_AUDIO_DESIGN.md)・[USB_MIDI_DESIGN](USB_MIDI_DESIGN.md)。「境目 N」は票 TASK_USB_CLASSES の「設計どうしの境目」の N 番、「TASK §N」は同じ票の節 (§0 の表の「計画・票」の列は、確定の前の計画の節)。
@@ -120,7 +120,7 @@ int usbstor_module_init(const struct usb_class **out);   /* sys/dev/usb/usbstor_
 | `blk_read_u32` | gone → stale → need_probe なら確かめ → 範囲 → 16 KB ごと (512 B は 32 セクタ、2048 B は 8) に READ(10) して写す。16 KB ごとに、写す前に `u->gone` を見る。data が短ければ失敗 | 0 / OS32_ERR_IO / OS32_ERR_STALE |
 | ioctl | MOUNTED: `mounts++`。UNMOUNTED: `mounts--`、0 になったら `stale = 0`・`dirty = 0`・**`need_probe = 1`**、gone なら `dev_unregister`。BACKING_STALE: gone か stale なら 2。FLUSH: §5 | — |
 - **媒体の確かめ** (前景、`need_probe` は attach・`mounts` が 0 になった時・§5 の「媒体を失った」で立つ): TUR → SCSI_E_CHANGED は 3 回まで出し直す / 3Ah は `ud0: no medium` で失敗 (待たない) / 04h/01h は 100 ms おきに 10 秒まで待つ (`usb_wait` に時刻の条件。越えたら `ud0: not ready`) → READ CAPACITY(10) → `sect_size`・`total_sects`・`gen++`・`dirty = 0` → `need_probe = 0`。
-  - 確かめの失敗の行 (`no medium`・`not ready`・`unsupported sector size N`・`medium changed, umount first`) は前景から kprintf で直に出す。service の遅延の記録を通らないので、USBDIAG に依らず `mount` の失敗の上に出る。両機種で同じ文。 10 秒待つ理由: MO・CD は入れてから回り切るまで数秒かかり、待たないと入れた直後の mount が必ず落ちる (上限は ATAPI の sys/dev/ata/atapi.h と同じ)。最終 LBA = FFFFFFFFh (2 TB 超) と、S2 では 512 B 以外を 1 行出して断る。
+  - 確かめの失敗の行 (`no medium`・`not ready`・`unsupported sector size N`・`medium changed, umount first`) は前景から console_printf で直に出す。service の遅延の記録を通らないので、USBDIAG に依らず `mount` の失敗の上に出る。両機種で同じ文。 10 秒待つ理由: MO・CD は入れてから回り切るまで数秒かかり、待たないと入れた直後の mount が必ず落ちる (上限は ATAPI の sys/dev/ata/atapi.h と同じ)。最終 LBA = FFFFFFFFh (2 TB 超) と、S2 では 512 B 以外を 1 行出して断る。
 - attach で容量を読まない理由: 同じ手順を「続きから呼び直す形」と「前景の同期の形」の 2 つ持たないため。`lsblk` は最初の mount まで `ud0: block 0 sects` (ATAPI の空のトレイと同じ、atapi_body.c の `atapi_module_init`)。自動 mount はしない: 起動の時から挿してあっても登録だけで、利用者は `lsblk` で名前を見て `mount /u ud0 fat`。
 - **FS の側の順 (境目 2)**: dev_find → `dev_media_check` (負なら mount は失敗、世代を取る) → FS の mount (大きさ・セクタ長を見るのはこの後) → 取った世代を覚える。fat-mod・ext2 (`present`)・ISO9660 (refresh) とも同じ。読み書きの口も `need_probe` なら先に確かめるので、順を誤っても古い容量では読まない。
 - 登録と抜去は tick の中の usb_service からも起きる。dev.c の `dev_register`・`dev_unregister`・`dev_find`・`dev_get`・`dev_get_names`・`dev_api_get_info`・`dev_register_cd` (sys/hal/block/dev.c) の体を割り込み禁止で囲む (約 14 行)。囲まないと、前景の輪の途中で表が詰められて 1 件を見落とす。番号で順に引く列挙 (`lsblk`) が抜去をまたいで 1 行抜けるのは手当てしない。

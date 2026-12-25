@@ -1,6 +1,7 @@
 #include "../fail.h"
 #include "main.c"
 #include "cmd_script.c"
+#include "cmd_env.c"
 #include "cmd_hdprep.c"
 #include "cmd_base.c"
 
@@ -20,7 +21,12 @@ static int action(KbdPolicyAction *out, u32 max)
     out->action = KBD_POLICY_ACTION_INTERRUPT;
     return 1;
 }
-static i32 request(const char *cmd) { running = 1; return 7; }
+static i32 request(const char *cmd)
+{
+    if (!strcmp(cmd, "/sbin/t_exit.bin -q 1")) result = (EXEC_KIND_EXITED << 16) | 1;
+    running = 1;
+    return 7;
+}
 static i32 yield_cpu(void)
 {
     yields++;
@@ -76,6 +82,37 @@ static void put(char ch, u8 attr) {}
 static void *alloc(u32 size) { static char buf[MAX_PIPE_STAGES * CMD_BUF_SIZE]; return buf; }
 static void release(void *ptr) {}
 
+static int first_status, failures, summaries;
+static int first(int argc, char **argv) { return first_status; }
+static int report(int argc, char **argv)
+{
+    FAIL_IF(argc < 3 || strcmp(argv[1], "kernel:"), "suite label");
+    if (argc == 4 && !strcmp(argv[2], "FAIL") && !strcmp(argv[3], "first")) failures++;
+    else if (first_status ? argc == 3 && !strcmp(argv[2], "FAIL")
+                          : argc == 4 && !strcmp(argv[2], "PASS") && !strcmp(argv[3], "2"))
+        summaries++;
+    else FAIL("suite report");
+    return 0;
+}
+
+static void suite(int code)
+{
+    static char lines[][SCRIPT_MAX_LINE] = {
+#include "suite.inc"
+    };
+    int status;
+    first_status = code;
+    marks = failures = summaries = 0;
+    script_lines = lines;
+    script_line_count = sizeof(lines) / sizeof(lines[0]);
+    g_script_depth++;
+    script_errexit_set(1);
+    script_exec(&status);
+    g_script_depth--;
+    FAIL_IF(sh_exit_flag || !!status != !!code || marks != 1 ||
+            failures != !!code || summaries != 1, "guest suite status");
+}
+
 int probe(void)
 {
     static KernelAPI api = {
@@ -88,7 +125,8 @@ int probe(void)
     };
     static const ShellCmd cmds[] = {
         {"stop", stop}, {"mark", mark}, {"script", script}, {"if", cmd_if},
-        {"time", cmd_time}, {"ask", cmd_ask}, {0}
+        {"first", first}, {"echo", report}, {"goto", cmd_goto},
+        {"set", cmd_set}, {"unset", cmd_unset}, {"time", cmd_time}, {"ask", cmd_ask}, {0}
     };
     g_api = kapi = &api;
     os32_yield_tick();
@@ -106,6 +144,8 @@ int probe(void)
     FAIL_IF(execute_command("sleep") || polls != 1 || cancels, "stale external interrupt");
     result = (EXEC_KIND_EXITED << 16) | 9;
     FAIL_IF(execute_command("sleep") != 9 || sh_status_get() != 9, "short exit status");
+    suite(0);
+    suite(2);
     parked = 1;
     polls = 0;
     result = (EXEC_KIND_EXITED << 16) | 7;
@@ -135,9 +175,6 @@ FILE *stdout;
 int fflush(FILE *stream) { return 0; }
 void sh_msg(u8 attr, unsigned long id, const char *en, ...) {}
 const char *os32_msg(unsigned long id, const char *en) { return en; }
-int env_expand(const char *src, char *dst, int max) { memcpy(dst, src, strlen(src)+1); return 0; }
-const char *env_get(const char *key) { return 0; }
-void env_set(const char *key, const char *value) { FAIL("ask set variable"); }
 void sh_erase_cells(char ch) {}
 int os32_ls(const char *path, DirCallback cb, void *ctx) { FAIL("unexpected ls"); }
 int os32_help_show(const char *name) { FAIL("unexpected help"); }

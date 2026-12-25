@@ -8,6 +8,8 @@
 #define BIG ((5ULL << 30) + 17)
 static u64 length, last_write, maximum;
 static int truncations, writes, fail_append;
+/* This fixture mounts only a synthetic non-USB filesystem. */
+Device *dev_find(const char *name) { __builtin_trap(); }
 
 #ifdef __PPC__
 const struct install_medium *platform_install_medium(void) { return 0; }

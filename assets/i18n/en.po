@@ -381,6 +381,10 @@ msgid "dd_detached"
 msgstr "dd: lo%d not attached\n"
 
 msgctxt "app:sh"
+msgid "dd_usb"
+msgstr "dd: cannot determine sector size for %s\n"
+
+msgctxt "app:sh"
 msgid "dd_count"
 msgstr "dd: count must be >= 1\n"
 

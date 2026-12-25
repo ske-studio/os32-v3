@@ -59,7 +59,8 @@ pub fn move_window(st: &mut GuiState, index: usize, x: i32, y: i32) {
             Rect::new(frame.x, frame.bottom() - t, frame.w, t),
             Rect::new(frame.x, frame.y, t, frame.h),
             Rect::new(frame.right() - t, frame.y, t, frame.h)] {
-            st.dirty_screen(edge);
+            // 新しい外形と同じ枠は、下の合成が消す。
+            if frame != Rect::new(x, y, old_outer.w, old_outer.h) { st.dirty_screen(edge); }
             for win in &mut st.windows {
                 if win.used && win.visible {
                     let (ox, oy) = win.client_origin();
@@ -98,14 +99,21 @@ pub fn move_window(st: &mut GuiState, index: usize, x: i32, y: i32) {
     if !complete { ok.clear(); }
     let copied = copy_valid(&ok, old_org, new_org);
     wm::composite_rect(st, old_outer);
-    wm::composite_rect(st, st.windows[index].outer());
+    let new_outer = st.windows[index].outer();
+    wm::composite_rect(st, new_outer);
     let (paint, all) = visible::region_subtract_region(&st.windows[index].vis, &ok);
     if !flushed || !copied || !all {
         damage::set_dirty_full(&mut st.windows[index]);
     } else {
         for r in &paint.rects[..paint.len] { damage::add_dirty(&mut st.windows[index], *r); }
     }
-    st.dirty_screen(old_outer);
-    st.dirty_screen(st.windows[index].outer());
+    wm::queue_present(st, old_outer);
+    wm::queue_present(st, new_outer);
+    // 外形を再合成しないので、重なった未確定行もここで戻す。
+    let fr = crate::fep::rect();
+    if !fr.is_empty() && (fr.intersects(&old_outer) || fr.intersects(&new_outer)) {
+        crate::fep::redraw_now(st);
+        wm::queue_present(st, fr);
+    }
     st.windows[index].configure_pending = true;
 }

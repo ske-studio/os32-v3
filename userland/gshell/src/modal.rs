@@ -1637,8 +1637,7 @@ fn after_text_change(st: &mut GuiState, _edited: bool) {
             m.view_off = next_boundary(&m.text, m.text_len, m.view_off);
         }
     }
-    let fr = field_rect(state());
-    st.dirty_screen(fr);
+    st.dirty_screen(field_text_rect(state()));
     /* SET_TEXT_CURSOR 相当: FEP の未確定行 / 候補窓を caret へ移す。 */
     fep::mark_redraw();
 }
@@ -2041,7 +2040,7 @@ fn build_selection() -> bool {
 /*  描画 (X3。wm::composite_rect の最後に呼ばれる)                   */
 /* ================================================================ */
 
-/// `clip` に掛かるならダイアログ全体を描き直す (kcg にクリップが無いため)。
+/// 入力欄内の損傷は文字域または欄だけ、それ以外は箱全体を描き直す。
 /// **present するのは損傷矩形だけ**なので、部分損傷でも転送量は増えない。
 pub fn draw(st: &GuiState, clip: Rect) {
     let m = state();
@@ -2051,6 +2050,16 @@ pub fn draw(st: &GuiState, clip: Rect) {
     let mono = lease::mono(st);
     let r = m.rect;
     let face = if mono { GUI_COLOR_WINDOW } else { GUI_COLOR_FACE };
+
+    if m.buttons == GUI_MODAL_INPUT && field_rect(m).intersect(&clip) == clip {
+        if field_text_rect(m).intersect(&clip) == clip {
+            gx::fill(field_text_rect(m), GUI_COLOR_WINDOW);
+            draw_value(m);
+        } else {
+            draw_field(m, mono);
+        }
+        return;
+    }
 
     /* 面 + 立体枠 */
     gx::fill(r, face);
@@ -2248,8 +2257,11 @@ fn draw_input(m: &Modal, mono: bool, face: u8) {
     let r = m.rect;
     /* prompt = GuiReqModal.message */
     text::draw(r, r.x + PAD, r.y + TITLE_H + PAD, &m.msg, GUI_COLOR_TEXT, face);
+    draw_field(m, mono);
+}
+
+fn draw_field(m: &Modal, mono: bool) {
     let fr = field_rect(m);
-    let tr = field_text_rect(m);
     gx::fill(fr, GUI_COLOR_WINDOW);
     gx::rect(fr, GUI_COLOR_TEXT);
     if !mono {
@@ -2257,6 +2269,11 @@ fn draw_input(m: &Modal, mono: bool, face: u8) {
         gx::hline(fr.x + 1, fr.y + 1, fr.w - 2, GUI_COLOR_SHADOW);
         gx::vline(fr.x + 1, fr.y + 1, fr.h - 2, GUI_COLOR_SHADOW);
     }
+    draw_value(m);
+}
+
+fn draw_value(m: &Modal) {
+    let tr = field_text_rect(m);
     /* 見えている範囲だけを NUL 終端で切り出す (kcg にクリップが無い)。 */
     let mut buf = [0u8; VALUE_MAX + 1];
     let mut n = 0;

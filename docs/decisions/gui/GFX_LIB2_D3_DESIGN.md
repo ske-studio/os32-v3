@@ -46,6 +46,8 @@ Trident 9682 は MIT/X11 xf86-video-trident 1.3.8 src/trident_accel.c:118–181,
 
 半開矩形。元矩形は元面内で正の寸法、先は面と任意 CLIP の交差。空交差は検証済みの成功・書込み0。位置計算は符号付きで行い、clip 後の各画素を元の dx,dy から数える。LINE は端点から生成した列を clip する。各 op の未使用欄は0、fields の不正文法は INVAL。拡張を旧 op の余り欄に入れない。
 
+鍵・柄なしの単色 PATCOPY は、HAL SW の直接書ける面では行ごとに 8 bit を kmemset、16・32 bit を画素幅の書込みで埋める。PowerPC でも画素はリトルエンディアン。PC-98 の 4 面では各面をバイト単位で塗り、端の部分バイトだけ範囲外のビットを残す。同期先の通知・失敗の単位と、他の ROP の処理は変えない。
+
 |op|厳密結果（同じ規則を HAL SW と SDK の帯演算 T で使う）|
 |---|---|
 |1 FILL|各 bit の ROP3 は bit 番号 4P+2S+D の真理値。P=fg または pattern、S=0。S 依存の ROP は INVAL。0xf0 は単色／pattern をそのまま書く。|

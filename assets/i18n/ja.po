@@ -381,6 +381,10 @@ msgid "dd_detached"
 msgstr "dd: lo%d は接続されていません\n"
 
 msgctxt "app:sh"
+msgid "dd_usb"
+msgstr "dd: %s のセクタ長を取得できません\n"
+
+msgctxt "app:sh"
 msgid "dd_count"
 msgstr "dd: count は 1 以上にしてください\n"
 

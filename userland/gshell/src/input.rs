@@ -849,8 +849,8 @@ fn wm_button_up(st: &mut GuiState, mx: i32, my: i32) {
         let nf = st.drag_frame;
         let (cx, cy) = wm::clamp_to_work_area(st, nf.x, nf.y, nf.w, nf.h);
         crate::movecopy::move_window(st, idx, cx, cy);
-        /* 最後の枠の縁は move_window が損傷にする (外形とずれた場合も含む。
-         * ドラッグ中の resize_window と NP_DOT の離し、Codex レビュー 2 回目 P2)。 */
+        /* 最後の枠の縁は、外形とずれた時だけ move_window が損傷にする (ドラッグ中の
+         * resize_window と NP_DOT の離し)。同じなら move_window の合成が消す。 */
 
         /* Configure を通知 (座標確定、R2)。 */
         emit_configure(st, idx);

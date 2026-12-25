@@ -95,7 +95,43 @@ def host_for(entry, machine, dirs):
     return host.format_map(dirs)
 
 
-def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=None):
+def test_scripts(entries):
+    """Build only nonempty suites, after machine selection."""
+    if PROJ_DIR not in sys.path:
+        sys.path.insert(0, PROJ_DIR)
+    from tests.support.registry import ALWAYS, CLASS_PATHS
+
+    suites = {}
+    for entry in entries:
+        if 'test' not in entry.get('tags', []):
+            continue
+        group = entry.get('class')
+        if group not in ALWAYS and group not in CLASS_PATHS:
+            raise ValueError(f"{entry['host']}: unknown class {group}")
+        commands = entry.get('run', [])
+        for command in [commands] if isinstance(commands, str) else commands:
+            guest = resolve_entry(entry)[0][1]
+            if command.partition(' ')[0] != guest or command.splitlines() != [command]:
+                raise ValueError(f"invalid run: {command!r}")
+            suites.setdefault(group, []).append((Path(guest).stem, command))
+
+    for group, cases in suites.items():
+        lines = ['set +e', 'set OS32_TEST_FAILED=0']
+        for i, (name, command) in enumerate(cases):
+            lines.extend([command, f'if $? == 0 goto next{i}',
+                          f'echo {group}: FAIL {name}', 'set OS32_TEST_FAILED=1',
+                          f':next{i}'])
+        # source returns the last command's status. exit closes sh.bin.
+        lines.extend(['if x$OS32_TEST_FAILED != x0 goto fail', 'unset OS32_TEST_FAILED',
+                      f'echo {group}: PASS {len(cases)}', 'goto end', ':fail', 'unset OS32_TEST_FAILED',
+                      f'echo {group}: FAIL', '/sbin/t_exit.bin -q 1',
+                      ':end'])
+        if len(lines) > 128 or any(len(line.encode()) > 255 for line in lines):
+            raise ValueError(f'{group}: script exceeds shell limits')
+        yield group, '\n'.join(lines) + '\n'
+
+
+def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=None, write_scripts=False):
     """層ごとの配備定義をマージして返す。1 つも無ければ None。
 
     boot: と filesystem.directories: はカーネル層 (build/core.yaml) が持つ。
@@ -130,6 +166,13 @@ def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=Non
         print("Error: 配備定義が 1 つも見つかりません:\n  {}".format(
             "\n  ".join(paths)), file=sys.stderr)
         return None
+    files = merged['filesystem']['files']
+    for group, content in test_scripts(files):
+        host = Path(dirs['out']) / 'test' / (group + '.sh')
+        if write_scripts:
+            host.parent.mkdir(parents=True, exist_ok=True)
+            host.write_text(content, encoding='utf-8')
+        files.append(dict(host=str(host), guest='/test/', tags=['test'], _manifest='userland/deploy.yaml'))
     return merged
 
 
@@ -199,7 +242,9 @@ def resolve_entry(entry, proj_dir=PROJ_DIR):
     return out
 
 
-if __name__ == '__main__':
+if __name__ == '__main__' and sys.argv[1:2] == ['--scripts']:
+    load_merged(CORE_MANIFEST_RELPATHS, machine=sys.argv[2], dirs={'out': sys.argv[3]}, write_scripts=True)
+elif __name__ == '__main__':
     root = Path(PROJ_DIR)
     (root / READY).write_text(json.dumps(external_inputs(root)) + '\n')
 else:

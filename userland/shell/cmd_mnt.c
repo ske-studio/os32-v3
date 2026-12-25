@@ -159,7 +159,11 @@ static int cmd_umount(int argc, char **argv)
 static int cmd_sync(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    g_api->vfs_sync();
+    int rc = g_api->vfs_sync();
+    if (rc < 0) {
+        g_api->kprintf(ATTR_RED, "sync: %s\n", fs_strerror(rc));
+        return SH_STATUS_ERROR;
+    }
     return 0;
 }
 
@@ -361,6 +365,12 @@ static int cmd_dd(int argc, char **argv)
     }
 
     dev_name  = argv[1];
+    /* KAPI がセクタ長を返せるようになったら、その値で確保してこの制限を外す。 */
+    if (strncmp(dev_name, "ud", 2) == 0) {
+        sh_msg(ATTR_RED, M_DD_USB, dev_name);
+        return SH_STATUS_ERROR;
+    }
+
     lba       = 0;
     count     = 1;
     out_path  = (char *)0;

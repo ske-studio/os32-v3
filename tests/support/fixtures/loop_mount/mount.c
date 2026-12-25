@@ -86,11 +86,19 @@ int bootinfo_part_geom(int drv, u16 *heads, u16 *spt)
 u32 ext2_current_time(void) { return 12345; }
 void kprintf(u8 attr, const char *fmt, ...) {}
 
-int discard_messages;
+int discard_messages, usb_discard_messages, sync_failures;
 void console_printf(u8 attr, const char *fmt, ...)
 {
     if (!kstrcmp(fmt, "umount: %s: backing file lost, discarded unwritten changes\n"))
         discard_messages++;
+    if (!kstrcmp(fmt, "umount: %s: device removed or medium changed, discarded unwritten changes\n"))
+        usb_discard_messages++;
+    if (!kstrcmp(fmt, "%s: sync failed\n")) {
+        __builtin_va_list args;
+        __builtin_va_start(args, fmt);
+        if (!kstrcmp(__builtin_va_arg(args, const char *), "ud0")) sync_failures++;
+        __builtin_va_end(args);
+    }
 }
 
 extern int shell_loop_lifecycle(char *image);
@@ -174,7 +182,7 @@ static int probe_checked_lookup(void)
     query_result = -1;
     if (vfs_umount_checked("/media") != sync_result || queries != 2 ||
         !vfs_is_mounted("/media")) return 40;
-    query_result = 2;
+    query_result = 3;  /* 1 = lost backing file, 2 = removed USB medium. */
     if (vfs_umount_checked("/media") != sync_result || !vfs_is_mounted("/media"))
         return 40;
     stale.ioctl = 0;

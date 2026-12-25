@@ -105,6 +105,8 @@ python3 .claude/skills/run-os32/driver.py build kernel programs
 ある本体で回る** (worktree には `.env` が無く、`-lc` が見つからず落ちる)。
 worktree で直接 `make` するなら `make CROSS_DIR=~/opt/cross <target>`。
 
+両機種の Full でカーネルの試験は、文字のシェルで `source /test/kernel.sh`（GUI の端末では子を起こす試験が断られて FAIL になる。遠隔は `python3 tools/rshell.py --timeout 120 --status cmd 'source /test/kernel.sh'`）。終了値 0 と末尾の `kernel: PASS 本数` を照合する。
+
 ホストの登録検査は `python3 -B -m tests.infra.ci run --check <id>` で個別に実行する。ID と実行範囲は [検査の索引](../../../docs/TESTS.md) を参照。
 どのビルドと検証が要るかは `docs/08_build.md` §8-4 を参照。
 

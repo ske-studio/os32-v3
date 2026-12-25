@@ -5,6 +5,8 @@
 
 #include "sys.h"
 #include "reboot.h"
+#include "sys/fs/vfs.h"
+#include "kprintf.h"
 #include "gfx_lifecycle.h"
 #include "sys/kern/mm/pgalloc.h"
 #include "memmap.h"
@@ -26,6 +28,7 @@ void sys_register_reboot(struct reboot_hook *hook)
 
 void sys_reboot(void)
 {
+    if (vfs_sync() < 0) console_printf(7, "reboot: sync failed\n");
     for (struct reboot_hook *hook = reboot_hooks; hook; hook = hook->next)
         (void)hook->run(hook->context);
     platform_reset();

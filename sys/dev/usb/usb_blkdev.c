@@ -4,12 +4,13 @@
 #include "kstring.h"
 
 #define USBSTOR_UNITS 4
-#define SECTOR 512u
+#define CD_SECTOR 2048u
 
 struct stor_unit {
     struct bbb b;
     Device dev;
     u8 attached, registered, mounts, stale, need_probe;
+    u8 ro, dirty, no_sync, cd;
     volatile u8 gone;
     u32 gen;
     char id[26];
@@ -23,7 +24,7 @@ static int command(struct stor_unit *u, u8 op, struct usb_dma *buf, u32 lba, u16
 {
     struct bbb_cmd c;
     u32 actual;
-    if (scsi_command(&c, op, buf, lba, count, count * SECTOR)) return SCSI_E_IO;
+    if (scsi_command(&c, op, buf, lba, count, count * u->dev.sect_size)) return SCSI_E_IO;
     int rc = scsi_run(&u->b, c.cdb, c.cdb_len, c.dir, buf, c.len, c.timeout_ms, &actual);
     if (rc) return rc;
     return actual == c.len ? SCSI_OK : SCSI_E_IO;
@@ -59,16 +60,20 @@ static int media(Device *d, u32 *gen)
                 usb_wait(elapsed, &now);
                 continue;
             }
-            kprintf(7, "%s: %s\n", d->name, rc == SCSI_E_NOMEDIA ? "no medium" : "not ready");
+            console_printf(7, "%s: %s\n", d->name, rc == SCSI_E_NOMEDIA ? "no medium" : "not ready");
             return OS32_ERR_IO;
         }
         const u8 *p = small->va;
         u32 last = be32(p), size = be32(p + 4);
-        if (last == U32_MAX || size != SECTOR) {
-            if (last == U32_MAX) kprintf(7, "%s: unsupported capacity\n", d->name);
-            else kprintf(7, "%s: unsupported sector size %u\n", d->name, size);
+        if (last == U32_MAX || (size != CD_SECTOR && (u->cd || size != 512))) {
+            if (last == U32_MAX) console_printf(7, "%s: unsupported capacity\n", d->name);
+            else console_printf(7, "%s: unsupported sector size %u\n", d->name, size);
             return OS32_ERR_IO;
         }
+        int mode = u->cd ? 0 : command(u, 0x5a, small, 0, 0);
+        if (u->gone || mode == SCSI_E_CHANGED || mode == SCSI_E_NOMEDIA)
+            return OS32_ERR_IO;
+        u->ro = u->cd || (!mode && (p[3] & 0x80));
         d->sect_size = size;
         d->total_sects = last + 1;
         u->gen = ++generation;
@@ -78,34 +83,82 @@ static int media(Device *d, u32 *gen)
     return 0;
 }
 
-static int read_blocks(Device *d, u32 lba, int count, void *buf)
+static int transfer_result(struct stor_unit *u, int rc)
+{
+    if (u->gone) return OS32_ERR_IO;
+    if (u->cd && rc == SCSI_E_BECOMING) u->need_probe = 1;
+    if (rc == SCSI_E_CHANGED || rc == SCSI_E_NOMEDIA) {
+        u->gen = ++generation;
+        u->need_probe = 1;
+        if (u->mounts && !u->cd) {
+            u->stale = 1;
+            console_printf(7, "%s: medium changed, umount first\n", u->dev.name);
+        } else u->dirty = 0;
+        return OS32_ERR_STALE;
+    }
+    return rc ? OS32_ERR_IO : 0;
+}
+
+static int flush(struct stor_unit *u)
+{
+    if (!u->dirty) return 0;
+    /* 抜去は command を飛ばし、転送中の抜去と同じ transfer_result で扱う。 */
+    if (!u->gone && u->stale) return OS32_ERR_STALE;
+    int rc = u->gone || u->no_sync ? 0 : command(u, 0x35, 0, 0, 0);
+    if (rc == SCSI_E_ILLEGAL) {
+        u->no_sync = 1;
+        rc = 0;
+    }
+    rc = transfer_result(u, rc);
+    if (!rc) u->dirty = 0;
+    else if (rc == OS32_ERR_IO) console_printf(7, "%s: sync failed\n", u->dev.name);
+    return rc;
+}
+
+static int blocks(Device *d, u32 lba, int count, u8 *dst, const u8 *src, int write)
 {
     struct stor_unit *u = d->priv;
     u32 gen;
+    int size = d->sect_size;
     int rc = media(d, &gen);
     if (rc) return rc;
-    if (count < 0 || (count && !buf) || lba > d->total_sects ||
+    if (size != d->sect_size) return OS32_ERR_STALE;
+    if (write && u->ro) return DEV_BLOCK_WRITE_PROTECTED;
+    if (count < 0 || (count && !dst && !src) || lba > d->total_sects ||
         (u32)count > d->total_sects - lba) return OS32_ERR_IO;
-    u8 *dst = buf;
+    u32 limit = USB_BULK_MAX / size;
     while (count) {
-        u32 n = (u32)count > USB_BULK_MAX / SECTOR ? USB_BULK_MAX / SECTOR : (u32)count;
-        rc = command(u, 0x28, &data, lba, n);
+        u32 n = (u32)count > limit ? limit : (u32)count;
         if (u->gone) return OS32_ERR_IO;
-        if (rc == SCSI_E_CHANGED || rc == SCSI_E_NOMEDIA) {
-            u->need_probe = 1;
-            if (u->mounts) {
-                u->stale = 1;
-                kprintf(7, "%s: medium changed, umount first\n", d->name);
-                return OS32_ERR_STALE;
-            }
+        if (write) kmemcpy(data.va, src, n * size);
+        rc = command(u, write ? 0x2a : 0x28, &data, lba, n);
+        if (write && !u->gone && rc == SCSI_E_PROTECT) {
+            u->ro = 1;
+            return DEV_BLOCK_WRITE_PROTECTED;
         }
-        if (rc) return OS32_ERR_IO;
-        kmemcpy(dst, data.va, n * SECTOR);
-        dst += n * SECTOR;
+        rc = transfer_result(u, rc);
+        if (rc) return rc;
+        if (write) {
+            u->dirty = 1;
+            src += n * size;
+        } else {
+            kmemcpy(dst, data.va, n * size);
+            dst += n * size;
+        }
         lba += n;
         count -= n;
     }
     return 0;
+}
+
+static int read_blocks(Device *d, u32 lba, int count, void *buf)
+{
+    return blocks(d, lba, count, buf, 0, 0);
+}
+
+static int write_blocks(Device *d, u32 lba, int count, const void *buf)
+{
+    return blocks(d, lba, count, 0, buf, 1);
 }
 
 static void unregister_idle(struct stor_unit *u)
@@ -120,13 +173,14 @@ static int ioctl(Device *d, int cmd, void *arg)
 {
     (void)arg;
     struct stor_unit *u = d->priv;
+    if (cmd == DEV_BLOCK_FLUSH) return flush(u);
     if (cmd == DEV_BLOCK_BACKING_STALE) return u->gone || u->stale ? 2 : 0;
     u32 flags = usbp_irq_save();
     int rc = 0;
     if (cmd == DEV_BLOCK_MOUNTED) u->mounts++;
     else if (cmd == DEV_BLOCK_UNMOUNTED && u->mounts) {
         if (!--u->mounts) {
-            u->stale = 0;
+            u->stale = u->dirty = 0;
             u->need_probe = 1;
             unregister_idle(u);
         }
@@ -170,28 +224,42 @@ static int attach(struct usb_dev *d, struct usb_iface *f)
     if (u->b.result != BBB_OK || u->b.actual < 36) goto fail;
     const u8 *p = u->b.small[0].va;
     unsigned type = p[0] & 31;
-    if (type != 0 && type != 7) goto fail;
+    u->cd = type == 5;
+    if (!u->cd && type != 0 && type != 7) goto fail;
     kmemcpy(u->id, p + 8, 8);
     u->id[8] = ' ';
     kmemcpy(u->id + 9, p + 16, 16);
     for (int i = 24; i >= 0 && u->id[i] == ' '; i--) u->id[i] = 0;
-    for (unsigned i = 0; i < 2; i++) {
-        if (dev_find(names[i])) continue;
+    u->dev.type = DEV_BLOCK;
+    u->dev.bus_type = DEV_BUS_USB;
+    u->dev.priv = u;
+    u->dev.media_check = media;
+    u->dev.blk_read_u32 = read_blocks;
+    u->dev.ioctl = ioctl;
+    if (u->cd) {
+        if (dev_register_cd(&u->dev, -1)) goto no_cd;
+        if (u->dev.name[3] || u->dev.name[2] > '3') {
+            dev_unregister(&u->dev);
+            goto no_cd;
+        }
+    } else {
+        unsigned i;
+        for (i = 0; i < 2 && dev_find(names[i]); i++) {}
+        if (i == 2) {
+            usbp_log("[usb] storage: no free ud");
+            goto fail;
+        }
         u->dev.name = names[i];
-        u->dev.type = DEV_BLOCK;
-        u->dev.bus_type = DEV_BUS_USB;
         u->dev.bus_id = i;
-        u->dev.priv = u;
-        u->dev.media_check = media;
-        u->dev.blk_read_u32 = read_blocks;
-        u->dev.ioctl = ioctl;
+        u->dev.blk_write_u32 = write_blocks;
         if (dev_register(&u->dev)) goto fail;
-        u->registered = 1;
-        usbp_log("[usb] %s: %s type=%02x speed=%s", names[i], u->id, type,
-                 d->speed == USB_SPEED_HIGH ? "high" : "full");
-        return 0;
     }
-    usbp_log("[usb] storage: no free ud");
+    u->registered = 1;
+    usbp_log("[usb] %s: %s type=%02x speed=%s", u->dev.name, u->id, type,
+             d->speed == USB_SPEED_HIGH ? "high" : "full");
+    return 0;
+no_cd:
+    usbp_log("[usb] storage: no free cd");
 fail:
     bbb_close(&u->b);
     return -USB_E_INVAL;

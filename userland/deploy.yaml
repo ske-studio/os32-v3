@@ -71,17 +71,21 @@ filesystem:
     - host: "{user}/diag/crtexit.bin"
       guest: /usr/bin/
       tags: [test]
+      class: lib
     - host: "{user}/diag/gxcur.bin"
       guest: /usr/bin/
       tags: [test]
+      class: device
     - host: "{user}/diag/gxfull.bin"
       guest: /usr/bin/
       tags: [test]
+      class: device
     # Includes trident_mode.hwb, tri_w32.hwb and tri_burst[2-6].hwb; disk/CD test payload only.
     - host: "userland/diag/hw/*.hwb"
       guest: /test/hw/
       type: glob
       tags: [test]
+      class: device
     # --- シェル (カーネルは /shell をロードする: config.h SYS_SHELL_BIN) ---
     - host: "{user}/shell.bin"
       guest: /sys/shell.bin
@@ -134,15 +138,19 @@ filesystem:
     - host: "{user}/diag/crash.bin"
       guest: /sbin/
       tags: [test]
+      class: kernel
     - host: "{user}/diag/restest.bin"
       guest: /sbin/
       tags: [test]
+      class: kernel
+      run: [/sbin/restest.bin pipe, /sbin/restest.bin verify_pipe]
     # 終了コードを返すだけの試験バイナリ (票 TASK_EXIT_STATUS §4-2)。
     # **/usr/bin ではなく /sbin に 1 本だけ**置く — 受入 S2b が
     # 「1 コピーで実行回数 1」を数えるので、2 か所に置かない。
     - host: "{user}/diag/t_exit.bin"
       guest: /sbin/
       tags: [test]
+      class: shell
     - host: {pc98: userland/system/cdinst.bin, powermac: "{user}/cdinst.bin"}
       guest: /sbin/
       tags: [base]
@@ -165,187 +173,254 @@ filesystem:
     - host: "{user}/diag/gfx200_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: device
     - host: "{user}/diag/fep_meta_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: device
+      run: /usr/bin/fep_meta_test.bin
     - host: "{user}/diag/gfx_demo200.bin"
       guest: /usr/bin/
       tags: [test]
+      class: device
     - host: "{user}/diag/gui_call_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: gui
     # --- T2h/h3 park → resume 後の fault / STOP fixture ---
     - host: "{user}/diag/x86/h3a.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: gui
     - host: "{user}/diag/x86/h3b.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: gui
     - host: "{user}/diag/x86/fp_stop.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     - host: "{user}/diag/stop_loop.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     # --- T2g / GK-3 cooperative trim fixtures (interactive) ---
     - host: "{user}/diag/trim_back.bin"
       guest: /usr/bin/
       tags: [test]
+      class: gui
     - host: "{user}/diag/trim_front.bin"
       guest: /usr/bin/
       tags: [test]
+      class: gui
     # --- K2 の完了条件アプリ (計算中の syscall 境界ポンプ、--nokapi で CTRL+STOP 脱出) ---
     - host: "{user}/diag/gui_busy.bin"
       guest: /usr/bin/
       tags: [test]
+      class: gui
     # CPL3 probes for PRIO-3 / KAPI-AUDIT-FIX.
     - host: "{user}/diag/audit_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: device
     - host: "{user}/diag/x86/raw_wait_test.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: device
     # T2h/h3b: sequential owner probes and the v86 -b IPL image.
     - host: "{user}/diag/pipe_owner_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/pipe_owner_test.bin
     - host: build/out/fmtone.img
       machines: [pc98]
       guest: /test/fmtone.img
       tags: [test]
+      class: device
       host_only: true
     - host: build/out/fmscore.img
       machines: [pc98]
       guest: /test/fmscore.img
       tags: [test]
+      class: device
       host_only: true
     - host: build/out/int80.img
       machines: [pc98]
       guest: /test/int80.img
       tags: [test]
+      class: device
       host_only: true
     - host: "{user}/diag/klibc_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: lib
+      run: /usr/bin/klibc_test.bin
     - host: "{user}/diag/db_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     - host: "{user}/diag/dbq.bin"
       guest: /usr/bin/
       tags: [test]
+      class: app
     # --- stat_t / test2 (第 1 陣の試験。ビルドはされていたがマニフェストへの登録が
     #     漏れていて、ゲストで走らせられなかった。TASK_TEST_RESULT §4) ---
     - host: "{user}/diag/stat_t.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/stat_t.bin
     - host: "{user}/diag/test2.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     - host: "{user}/diag/faultprobe.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     - host: "{user}/diag/x86/shm_reuse_test.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/shm_reuse_test.bin
     - host: "{user}/diag/x86/shm_reuse_child.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     # --- ring3_fault (CPL=3 フォールト kill 検証, v2 M1e) ---
     - host: "{user}/diag/x86/ring3_fault.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     # --- faulttest (CPL=3 の #GP/#DE/#UD/#PF kill と CTRL+STOP、票 TASK_T1_LEDGER §4-2-N) ---
     - host: "{user}/diag/x86/faulttest.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     # --- KAPI-CALLBACK: callback CPL=3 / ctx / mid-enumeration kill ---
     - host: "{user}/diag/x86/kcallback_test.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/kcallback_test.bin
     # --- ring3_guard (M3 heap/stack ガード検証) ---
     - host: "{user}/diag/x86/ring3_guard.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     # --- T2d d0a: parent/child private buffers at the same VA ---
     - host: "{user}/diag/x86/d0a_test.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/d0a_test.bin
     # --- T2h h2 stack preparation, default 256KiB / explicit 512KiB ---
     - host: "{user}/diag/sndl_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: device
     - host: "{user}/diag/h2_stack.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/h2_stack.bin run h2-arg
     - host: "{user}/diag/h2_stack512.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/h2_stack512.bin run h2-arg
     - host: "{user}/diag/mem_stat_compat_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/mem_stat_compat_test.bin
     - host: "{user}/diag/loopfmt_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     - host: "{user}/diag/kdebug_probe.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     - host: "{user}/diag/mem_stat_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/mem_stat_test.bin
     - host: "{user}/diag/mem_map_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/mem_map_test.bin
     # --- T7b-b1 app 用 font read lease (KAPI v77)。other は自分を子として起こす ---
     - host: "{user}/diag/font_lease_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: gui
+      run: /usr/bin/font_lease_test.bin
     # --- f9 exec heap parent and --child use the same registered binary ---
     - host: "{user}/diag/layout_cycle_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/layout_cycle_test.bin
     - host: "{user}/diag/exec_heap_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/exec_heap_test.bin
     # --- f7 USER nano secondary arena ---
     - host: "{user}/diag/malloc_arena_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: lib
+      run: /usr/bin/malloc_arena_test.bin
     # --- f6 USER sbrk EXACT growth ---
     - host: "{user}/diag/sbrk_grow_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/sbrk_grow_test.bin
 
     # --- heap_test (子プロセス帯レイアウト検証: sbrk / exec_heap の位置と重なり) ---
     - host: "{user}/diag/heap_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/heap_test.bin
     # --- hal_test (KAPI v40 GUI HAL 枠: screen_info / hw_* の NOSYS 確認) ---
     - host: "{user}/diag/hal_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: device
     # --- hello (KAPI 最小テスト、登録 2026-10-10) ---
     - host: "{user}/diag/hello.bin"
       guest: /usr/bin/
       tags: [test]
+      class: app
     # --- hello_r3 (M2 KAPI トランポリン検証, ソース無変更 hello の CPL=3 版) ---
     - host: "{user}/diag/x86/hello_r3.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: app
     - host: "{user}/diag/math_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: lib
+      run: /usr/bin/math_test.bin
     - host: "{user}/diag/in2_test.bin"
       guest: /usr/bin/
       tags: [programs]
@@ -353,20 +428,26 @@ filesystem:
     - host: "{user}/diag/disk_auth_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: device
     # --- time_test (票 TASK_HAL_WIRING §1-5 / 受入 W4: µs 時計 sys_time_now の
     #     CPL=3 受入。カーネル側 kselftest は CPL=0 なのでポインタ契約を踏めない。
     #     `time_test ro` は**わざとアプリを殺す**ので既定では走らない) ---
     - host: "{user}/diag/time_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/time_test.bin
     - host: "{user}/diag/lanbench.bin"
       guest: /usr/bin/
       tags: [test]
+      class: device
     # --- text_ro_test (アプリの .text・.rodata は読み取り専用、.data は書ける。
     #     `text` と `rodata` は**わざとアプリを殺す**) ---
     - host: "{user}/diag/text_ro_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/text_ro_test.bin data
     # --- kout_test (票 TASK_KAPI_OUTPUT_GUARD 受入 G2/G4: 出力ポインタの
     #     書き込み可検査の CPL=3 受入。正常系 (スタック / ヒープ) が通ることと、
     #     NULL の意味が変わっていないことを代表 6 本で見る。
@@ -375,60 +456,85 @@ filesystem:
     - host: "{user}/diag/kout_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/kout_test.bin
     # T4b-8: normal display and deliberate format/string/word/window faults.
     - host: "{user}/diag/x86/kprint_boundary.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     # T4b-8b: remaining B1 input groups, faults and FM STOP.
     - host: "{user}/diag/x86/kstr_boundary.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     # T4b-8c: CUI-only boot2 second-input fault, before entering V86.
     - host: "{user}/diag/pc98/kstr_v86.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     # --- kstr_bench (票 TASK_KSTRING_BENCH: kstring の asm 版と C 版を実機で測る。
     #     出力は `KSTR ...` の固定書式で、集計は tools/kstr_bench_report.py) ---
     - host: "{user}/diag/x86/kstr_bench.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     - host: "{user}/diag/db_v50_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
+      run: /usr/bin/db_v50_test.bin
     - host: "{user}/diag/asset_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: lib
+      run: /usr/bin/asset_test.bin
     - host: "{user}/diag/ecs_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: lib
+      run: /usr/bin/ecs_test.bin
     - host: "{user}/diag/save_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: lib
+      run: /usr/bin/save_test.bin --tmp
     - host: "{user}/diag/mgx_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: lib
+      run: /usr/bin/mgx_test.bin
     - host: "{user}/diag/hello_gfx.bin"
       guest: /usr/bin/
       tags: [test]
+      class: app
     - host: "{user}/diag/trim_back_rs.bin"
       guest: /usr/bin/
       tags: [test]
+      class: gui
     - host: "{user}/diag/alloc_demo.bin"
       guest: /usr/bin/
       tags: [test]
+      class: app
+      run: /usr/bin/alloc_demo.bin
     - host: "{user}/diag/math_test_rs.bin"
       guest: /usr/bin/
       tags: [test]
+      class: lib
+      run: /usr/bin/math_test_rs.bin
     - host: "{user}/diag/e2test.bin"
       guest: /sbin/
       tags: [test]
+      class: kernel
+      run: /sbin/e2test.bin
     - host: "{user}/diag/e2seek.bin"
       guest: /usr/bin/
       tags: [test]
+      class: kernel
     # --- LZ4 圧縮/展開コマンド → /bin/ ---
     - host: "{user}/system/lz4.bin"
       guest: /bin/lz4.bin
@@ -512,6 +618,7 @@ filesystem:
     - host: "{out}/settings.v2.fixture"
       guest: /etc/settings.v2.fixture
       tags: [test]
+      class: boot
     - host: build/out/messages.db
       guest: /db/messages.db
       tags: [data]
@@ -532,12 +639,15 @@ filesystem:
       guest: /test/
       type: glob
       tags: [test]
+      class: shell
     - host: userland/diag/data/test_script.bat
       guest: /test/test_script.bat
       tags: [test]
+      class: shell
     - host: userland/diag/data/hello.sh
       guest: /test/hello.sh
       tags: [test]
+      class: shell
 
     # --- フォント: GUI の標準 set (T7b-b3) ---
     #     リポジトリに持たず tools/fetch_fonts.py の取得物 (原本・SHA-256 照合済み) を
@@ -567,10 +677,12 @@ filesystem:
     - host: "{user}/diag/gui_demo.bin"
       guest: /usr/bin/
       tags: [test]
+      class: gui
     # --- GUI v1.2 client API 試験 (C4: modal_result / session_launch / icon16) ---
     - host: "{user}/diag/v12_api_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: gui
     # --- 端末アプリ (K6C-A: con_sink を吸って端末窓に描く) ---
     - host: "{user}/diag/t5a_display.bin"
       guest: /usr/bin/
@@ -592,10 +704,14 @@ filesystem:
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+      class: gui
     # --- GUI C2: パレットリース検証 (W2) ---
     - host: "{user}/diag/lease_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: gui
     - host: "{user}/diag/font_load_test.bin"
       guest: /usr/bin/
       tags: [test]
+      class: gui
+      run: /usr/bin/font_load_test.bin

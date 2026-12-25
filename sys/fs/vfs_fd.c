@@ -46,6 +46,7 @@ typedef struct {
      * inode で読み書きし、パスを引き直さない (has_ino = 1)。 */
     int has_ino;
     u32 ino;
+    int wrote;
     int stale;          /* 1 = 失効 (unlink / 置き換え rename / umount の後) */
     int pinned;         /* 1 = 使用中の loop イメージ (unlink・置き換えは BUSY) */
     u32 mount_generation;
@@ -90,6 +91,8 @@ STATIC_ASSERT(VFS_FONT_FD_MAX_APP <= VFS_FONT_FD_MAX_APP_TOTAL,
  * 残す (generation は再利用時に進め、lifetime は次の open が上書きする) */
 static void fd_release(VfsFile *f)
 {
+    if (f->wrote && !f->stale) vfs_ctx_flush(f->fs_ctx);
+    f->wrote = 0;
     f->in_use = 0;
     f->fs_ctx = (void *)0;
     f->protect = 0;
@@ -342,6 +345,7 @@ open_probe:
     open_files[fd].quarantined = 0;
     open_files[fd].has_ino = ops->ino ? 1 : 0;
     open_files[fd].ino = ino;
+    open_files[fd].wrote = created || ((mode & O_TRUNC) && (mode & (O_WRONLY | O_RDWR)));
     open_files[fd].stale = 0;
     open_files[fd].pinned = 0;
     open_files[fd].sqlite_db = cookie ? 1 : 0;
@@ -589,6 +593,7 @@ int vfs_write_fd(int fd, const void *buf, u32 size)
     if (f->has_ino || f->ops->write_at64 || f->ops->write_stream) {
         /* inode を持つ FS はパスを引き直さない (票 TASK_VFS_FD_PATH 欠陥 1:
          * 同じ名前に作り直したディレクトリを上書きした) */
+        f->wrote = 1;
         rc = f->has_ino
            ? f->ops->ino->write(f->fs_ctx, f->ino, buf, size, f->offset)
            : f->ops->write_at64
@@ -1006,6 +1011,7 @@ int vfs_resize_fd(int fd, u32 size)
     if (!(f->mode & (O_RDWR | O_WRONLY))) return VFS_ERR_ROFS;
     if (!f->has_ino || !f->ops->sqlite || !f->ops->sqlite->resize)
         return VFS_ERR_NOSYS;
+    f->wrote = 1;
     rc = f->ops->sqlite->resize(f->fs_ctx, f->ino, size);
     if (rc == VFS_OK) f->size = size;
     return rc;

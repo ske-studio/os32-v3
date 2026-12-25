@@ -6,6 +6,7 @@
  *  使い方:
  *    t_exit            0 で終わる
  *    t_exit N          N で終わる (負も書ける: `t_exit -1`)
+ *    t_exit -q N       表示せず N で終わる (source の集計行を末尾に残す)
  *    t_exit N FILE     終わる前に FILE へ `r` を 1 文字足してから N で終わる
  *
  *  FILE は **実行回数を数える**ための窓 (受入 S2b)。`/sbin` に 1 本だけ置いて
@@ -29,6 +30,8 @@ int main(int argc, char **argv, KernelAPI *api)
 {
     int code = 0;
 
+    if (argc == 3 && argv[1][0] == '-' && argv[1][1] == 'q' && !argv[1][2])
+        return parse_int(argv[2]);
     if (argc > 1) code = parse_int(argv[1]);
 
     if (argc > 2) {

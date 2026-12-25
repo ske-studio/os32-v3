@@ -16,10 +16,11 @@ def probe(flags, *, extra_sources=(), output=None):
     cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
     exe = (output or Path(os.environ["OS32_VERIFY_OUT"])) / "loop-mount"
     shell = exe.with_suffix(".o")
+    source = "storage_shell.c" if "-DSTORAGE_PROBE" in flags else "shell.c"
     subprocess.run([cc, "-O2", "-ffunction-sections", "-fdata-sections", "-nostdlib",
                     "-D__OS32_USERLAND__", message_include(exe.parent), "-I.", "-Isdk/include", "-Isdk/include/os32",
                     "-Isys/include", "-Isys/arch/x86", "-Isys/platform/pc98", "-Isys/hal/input",
-                    "-Iuserland/lib", "-Iuserland/lib/filer", "-c", FIXTURE.with_name("shell.c"),
+                    "-Iuserland/lib", "-Iuserland/lib/filer", "-c", FIXTURE.with_name(source),
                     "-o", shell], check=True)
     includes = (".", "sys/include", "sys/arch/x86", "sys/fs", "sys/fs/ext2",
                 "sys/kern", "sys/kern/mm", "sys/hal/block", "sys/hal/input",

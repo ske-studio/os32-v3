@@ -262,8 +262,17 @@ extern "C" fn gfx2_draw_line(s: *mut GXSurface, x: i32, y: i32, w: i32, h: i32, 
     record(s, "line", GXRect {x, y, w, h}, c.value)
 }
 #[no_mangle]
-extern "C" fn gfx2_draw_copy(d: *mut GXSurface, r: GXRect, s: *mut GXSurface, _: GXRect, key: *const GXColor) -> i32 {
+extern "C" fn gfx2_draw_copy(d: *mut GXSurface, r: GXRect, s: *mut GXSurface, src: GXRect, key: *const GXColor) -> i32 {
     assert!(s == SCREEN && key.is_null());
+    trace(|t| {
+        if t.pixels.is_empty() { return; }
+        let before = t.pixels.clone();
+        for y in 0..r.h {
+            let i = ((src.y+y)*640 + src.x) as usize;
+            let j = ((r.y+y)*640 + r.x) as usize;
+            t.pixels[j..j+r.w as usize].copy_from_slice(&before[i..i+r.w as usize]);
+        }
+    });
     record(d, "copy", r, 0)
 }
 #[no_mangle]
@@ -788,6 +797,114 @@ fn sound_handoffs() {
     se::set_on(&mut se::Api, false);
 }
 
+// Compare a partial repaint with the same scene composed from scratch.
+fn paint_cases(height: i32) {
+    use crate::{fep, modal, taskbar};
+    let mut st = wm::GuiState::NEW;
+    st.screen_w = 640;
+    st.screen_h = height;
+    st.inited = true;
+    let whole = Rect::new(0, 0, 640, height);
+    st.z_count = 2;
+    for i in 0..2 {
+        st.zorder[i] = i;
+        let w = &mut st.windows[i];
+        w.gen = 1;
+        w.flags = os32api::gui::proto::GUI_WF_DEFAULT;
+        (w.used, w.visible, w.x, w.y, w.w, w.h) =
+            (true, true, 140 + i as i32 * 70, height/2 - 14, 220, 110);
+    }
+    trace(|t| { t.pixels = vec![71; 640 * height as usize]; t.fail = 0; });
+    let pixels = || trace(|t| t.pixels.clone());
+    let clear = || trace(|t| t.draws.clear());
+    // FILL stores only: aligned stosd plus byte tails, or one byte
+    // per intersected group of eight pixels per plane.
+    let measure = |name: &str| trace(|t| {
+        let mut area = 0;
+        let mut stores = 0;
+        for &(op, [x, _, w, h], _) in &t.draws {
+            if op != "fill" { continue; }
+            area += w*h;
+            let lead = ((4 - (x & 3)) & 3).min(w);
+            stores += h * if height == 400 { 4 * ((x+w+7)/8 - x/8) }
+                          else { lead + (w-lead)/4 + (w-lead)%4 };
+        }
+        eprintln!("paint {height} {name} {area} {stores}");
+        area
+    });
+    wm::composite_rect(&st, whole);
+    modal::open_wm_input(&mut st, b"Run: absolute path\0", modal::WM_PURPOSE_RUN);
+    wm::flush_screen_dirty(&mut st);
+    let dialog = modal::rect();
+    clear();
+    modal::insert_commit(&mut st, b"a");
+    wm::flush_screen_dirty(&mut st);
+    let area = measure("type");
+    assert!(area > 0 && area <= (dialog.w - 20)*20, "Run field fill");
+    let typed = pixels();
+    wm::composite_rect(&st, whole);
+    assert!(typed == pixels(), "partial Run pixels");
+    for r in [Rect::new(dialog.x-5, dialog.y, 10, 12), taskbar::rect(&st)] {
+        gx::fill(r, 99);
+        wm::composite_rect(&st, r);
+        assert!(typed == pixels(), "crossing or bar damage");
+    }
+    (fep::GSHELL_IME_RENDER_GFX.putc)(0, fep::PREEDIT_ROW as i32, b'a', 7);
+    fep::pre_cycle(&mut st);
+    wm::flush_screen_dirty(&mut st);
+    fep::post_cycle(&mut st);
+    let pre = fep::rect();
+    assert!(!pre.is_empty());
+    let shown = pixels();
+    st.dirty_screen(pre);
+    wm::flush_screen_dirty(&mut st);
+    assert!(shown == pixels(), "preedit repaint");
+    (fep::GSHELL_IME_RENDER_GFX.clear_row)(fep::PREEDIT_ROW as i32, 0);
+    fep::pre_cycle(&mut st);
+    wm::flush_screen_dirty(&mut st);
+    fep::post_cycle(&mut st);
+    clear();
+    modal::on_key(&mut st, 0, 0, 0);
+    wm::flush_screen_dirty(&mut st);
+    measure("close");
+    assert!(!modal::is_open());
+    crate::visible::recompute_and_expose(&mut st);
+    st.windows[1].dirty.clear();
+    let old = st.windows[1].outer();
+    st.drag_index = 1;
+    st.drag_frame = old.translate(40, 20);
+    crate::input::draw_live_frame(&mut st, &[]);
+    clear();
+    crate::movecopy::move_window(&mut st, 1, old.x+40, old.y+20);
+    let new = st.windows[1].outer();
+    let draws = trace(|t| t.draws.clone());
+    assert!(!st.screen_dirty.as_slice().iter().any(|r| *r == old || *r == new),
+            "move recomposed");
+    assert!(st.screen_dirty.is_empty(), "matching frame redrawn");
+    wm::flush_screen_dirty(&mut st);
+    measure("move");
+    let moved = pixels();
+    wm::composite_rect(&st, whole);
+    assert!(moved == pixels(), "drag outline remains");
+    clear();
+    wm::composite_rect(&st, old);
+    wm::composite_rect(&st, new);
+    trace(|t| assert!(draws.iter().filter(|d| d.0 != "copy").eq(t.draws.iter()),
+                      "one composition per outer"));
+    // 着地の外形と違う枠は、外形の外の線も消す。
+    crate::visible::recompute_and_expose(&mut st);
+    st.windows[1].dirty.clear();
+    st.drag_index = 1;
+    st.drag_frame = new.translate(-30, 30);
+    crate::input::draw_live_frame(&mut st, &[]);
+    crate::movecopy::move_window(&mut st, 1, new.x-20, new.y+20);
+    wm::flush_screen_dirty(&mut st);
+    let landed = pixels();
+    wm::composite_rect(&st, whole);
+    assert!(landed == pixels(), "other frame outline remains");
+    trace(|t| { t.pixels.clear(); t.draws.clear(); t.presents.clear(); });
+}
+
 #[test]
 fn draw_and_present() {
     unsafe extern "C" fn ank(c: u8, p: *mut u8) {
@@ -1012,6 +1129,8 @@ fn draw_and_present() {
     assert_eq!(wm::flush_screen_dirty(&mut st), 0);
     trace(|t| { assert!(before == t.pixels, "client or taskbar pixels changed"); t.pixels.clear(); });
 
+    paint_cases(480);
+    paint_cases(400);
     // A visible window makes normal desktop fills smaller than the whole DRAW.
     st.z_count = 1;
     let w = &mut st.windows[0];

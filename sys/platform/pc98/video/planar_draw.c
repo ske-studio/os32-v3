@@ -1,6 +1,7 @@
 #include "planar_native.h"
 #include "../../../hal/gfx/v2/gfx2_sw.h"
 #include "kstring.h"
+#include "pc98.h"
 
 static u8 band[2][GFX_WIDTH];
 
@@ -24,6 +25,23 @@ int pc98_native_check(void *ctx, const struct gfx2_exec *ex, u32 *how)
     return 0;
 }
 
+static void fill_planes(struct pc98_planar_ctx *ctx, struct gfx2_rect r, u8 color)
+{
+    int first = r.x >> 3, last = (r.x + r.w - 1) >> 3;
+    u8 left = 0xffu >> (r.x & 7);
+    u8 right = 0xffu << (7 - ((r.x + r.w - 1) & 7));
+    for (int b = 0; b < GVRAM_PLANES; ++b) {
+        u8 value = (color & (1u << b)) ? 0xff : 0;
+        for (int y = r.y; y < r.y + r.h; ++y) {
+            u8 *row = ctx->draw[b] + y * GFX_BPL;
+            for (int x = first; x <= last; ++x) {
+                u8 mask = planar_mask(x, first, last, left, right);
+                row[x] = mask == 0xff ? value : (row[x] & ~mask) | (value & mask);
+            }
+        }
+    }
+}
+
 int pc98_native_run(void *ctx, const struct gfx2_exec *ex, const struct native_changes *changed)
 {
     const GFX2_Op *op = ex->op;
@@ -36,6 +54,11 @@ int pc98_native_run(void *ctx, const struct gfx2_exec *ex, const struct native_c
     int dstkey = op->flags & GFX2_F_DSTKEY;
     int transparent = mono && (op->bg.x & GFX2_CX_TRANSPARENT);
     int sparse = srckey || dstkey || transparent;
+    if (op->op == GFX2_OP_FILL && !sparse && !ex->pat && op->rop == GFX2_ROP_PATCOPY) {
+        fill_planes(ctx, clip, op->fg.v);
+        changed->rect(changed->ctx, &clip);
+        return 0;
+    }
     if (op->op == GFX2_OP_FILL) kmemset(band[0], op->fg.v, clip.w);
 
     for (int j = 0; j < clip.h; j++) {
