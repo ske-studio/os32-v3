@@ -282,10 +282,7 @@ if _out_errs:
 #  v62 まではデータ欄 (sbrk_heap_limit / shm_base) を関数表の直後に置いて
 #  いたので、関数を 1 つ足すたびにオフセットが 4 バイト動き、旧バイナリが
 #  黙って別の値を読んでいた。v63 から関数表の容量を `func_capacity` (R) で
-#  予約し、データ欄を 8 + 4 × R に**固定**する。
-#
-#  **関数数が R を超えたら生成を拒否する** — 越えるとデータ欄を動かすしか
-#  なくなり、全バイナリの作り直しになる (次の R を決める票を起こす)。
+#  予約した。v117 からデータ欄を関数表の前に置き、容量を増やしても動かさない。
 # ======================================================================== #
 
 def layout_errors(data):
@@ -294,15 +291,15 @@ def layout_errors(data):
     n = len(data.get("api", []))
     cap = data.get("func_capacity", None)
     if cap is None:
-        errs.append("\"func_capacity\" が無い (関数表の容量 R。データ欄は 8 + 4R に固定)")
+        errs.append("\"func_capacity\" が無い (関数表の容量 R)")
         return errs
     if isinstance(cap, bool) or not isinstance(cap, int) or cap <= 0:
         errs.append("\"func_capacity\" は正の整数 (いま %r)" % (cap,))
         return errs
     if n > cap:
-        errs.append("関数が %d 本あり、容量 func_capacity=%d を超えた。データ欄を"
-                    "動かさずに足せるのは %d 本まで — 次の R を決める票を起こす"
-                    " (docs/ROADMAP.md の目安)" % (n, cap, cap))
+        errs.append("関数が %d 本あり、容量 func_capacity=%d を超えた。"
+                    "次の R を決める票を起こす"
+                    " (docs/ROADMAP.md の目安)" % (n, cap))
     sym = data.get("crt_kapi_symbol", None)
     if not isinstance(sym, str) or not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", sym or ""):
         errs.append("\"crt_kapi_symbol\" は C の識別子 (crt の大域変数 kapi の実名)")
@@ -319,8 +316,8 @@ if _layout_errs:
 FUNC_COUNT = len(data["api"])
 FUNC_CAPACITY = data["func_capacity"]
 RESERVED = FUNC_CAPACITY - FUNC_COUNT
-DATA_FIELDS_OFF = 8 + 4 * FUNC_CAPACITY
-FN_TABLE_FIRST = 2 + (len(data["data_fields"]) if DATA_FIELDS_OFF == 8 else 0)
+DATA_FIELDS_OFF = 8
+FN_TABLE_FIRST = 2 + len(data["data_fields"])
 
 from kapi_target_ppc import ABSENT_PROVIDER_SLOTS, ZERO_SLOTS
 api_names = {fn["name"] for fn in data["api"]}
@@ -433,6 +430,13 @@ typedef struct {
     u32 magic;
     u32 version;
 """
+for field in data.get("data_fields", []):
+    comment = field.get("comment", "")
+    if comment:
+        header_content += f"    {field['type']} {field['name']};  /* {comment} */\n"
+    else:
+        header_content += f"    {field['type']} {field['name']};\n"
+
 for api in data["api"]:
     ret = api["ret"]
     name = api["name"]
@@ -444,15 +448,6 @@ if RESERVED > 0:
     header_content += (f"    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、{RESERVED} 本)。"
                        "末尾追記はここを削って使う */\n")
     header_content += f"    i32 (__cdecl *kapi_reserved[{RESERVED}])(void);\n"
-
-# データフィールド (関数ポインタではない u32 等のフィールド)。
-# v63 から 8 + 4 × KAPI_FUNC_CAPACITY に固定 (関数を足しても動かない)。
-for field in data.get("data_fields", []):
-    comment = field.get("comment", "")
-    if comment:
-        header_content += f"    {field['type']} {field['name']};  /* {comment} */\n"
-    else:
-        header_content += f"    {field['type']} {field['name']};\n"
 
 header_content += "} KernelAPI;\n\n"
 

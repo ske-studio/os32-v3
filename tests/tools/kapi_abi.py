@@ -46,7 +46,20 @@ def names_reserve(old, new, field):
             and old[field] in added)
 
 
+def capacity_grows(old, new):
+    return new > old
+
+
+def data_first(data, layout):
+    table = layout["KernelAPI"]
+    return bool(data["data_fields"]) and all(
+        table[field["name"]] < table[data["api"][0]["name"]]
+        for field in data["data_fields"])
+
+
 def check_reserve_rule():
+    if capacity_grows(4, 3):
+        raise Failure("capacity decrease accepted")
     old = {"(sizeof)": 12, "(alignof)": 4, "id": 0, "pad": 4, "reserved": 8}
     named = {"(sizeof)": 12, "(alignof)": 4, "id": 0, "mask": 4, "reserved": 8}
     cases = [
@@ -61,7 +74,7 @@ def check_reserve_rule():
             raise Failure(f"reserve rule {field}: expected {expected} for {new}")
 
 
-def compare(old, new, label, message):
+def compare(old, new, label, message, growth):
     before, after = public_definition(old), public_definition(new)
     for kind, previous in before.items():
         current = after[kind]
@@ -70,6 +83,8 @@ def compare(old, new, label, message):
         if kind in ("slot", "field"):
             changes = [(f"{kind} {item[0]}", item, current[n] if n < len(current) else None)
                        for n, item in enumerate(previous) if n >= len(current) or current[n] != item]
+        elif kind == "func_capacity" and growth:
+            changes = []
         elif kind == "kapi_abi" and current > previous:
             changes = []
         else:
@@ -114,7 +129,9 @@ def verify(config):
             return layouts(config, folder)
 
     def compare_revision(new, layout, label, message):
-        compare(previous, new, label, message)
+        growth = (capacity_grows(previous["func_capacity"], new["func_capacity"])
+                  and data_first(previous, old_layout) and data_first(new, layout))
+        compare(previous, new, label, message, growth)
         for name, fields in old_layout.items():
             for field, old_value in fields.items():
                 if name == "KernelAPI" and field == "kapi_reserved":
@@ -123,7 +140,7 @@ def verify(config):
                 if new_value == old_value:
                     continue
                 if (name == "KernelAPI" and field == "(sizeof)" and new_value is not None
-                        and new_value > old_value and len(new["data_fields"]) > len(previous["data_fields"])):
+                        and new_value > old_value and (growth or len(new["data_fields"]) > len(previous["data_fields"]))):
                     continue
                 # mem_stat copies at most the caller's size (§4-12).
                 if (name == "MemStat" and field == "(sizeof)" and old_value == 220

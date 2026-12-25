@@ -127,8 +127,7 @@ int v86_call_dispatch(u32 slot, void *target, struct kapi_arg_source *src, unsig
     int paths = 0, capture = 0, handled = 1;
     switch (slot) {
     case KAPI_SLOT_V86_SELFTEST: break;
-    case KAPI_SLOT_V86_DISKTEST:
-    case KAPI_SLOT_V86_BOOT: paths = 1; break;
+    case KAPI_SLOT_V86_DISKTEST: paths = 1; break;
     case KAPI_SLOT_V86_BOOT2: paths = V86_CALL_MAX_PATHS; break;
     case KAPI_SLOT_V86_GDC_CAPTURE: capture = 1; break;
     default: return 0;

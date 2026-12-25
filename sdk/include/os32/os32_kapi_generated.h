@@ -5,35 +5,27 @@
 typedef struct {
     u32 magic;
     u32 version;
+    u32 sbrk_heap_limit;  /* newlib _sbrk用ヒープ上限アドレス (exec_runでセットされる) */
+    u32 shm_base;  /* 共有メモリ (MEM_SHM_BASE) の先頭アドレス。DB結果受け渡しに使用 (exec_initでセット) */
     u32 (__cdecl *get_tick)(void);
     void (__cdecl *kprintf)(u8 attr, const char *fmt, ...);
     void (__cdecl *rtc_read)(void *rtc_time);
     void (__cdecl *sys_reboot)(void);
     void (__cdecl *sys_halt)(void);
     os_time_t (__cdecl *sys_time)(void);
-    void (__cdecl *sys_get_build_info)(char *buf, int size);
     i32 (__cdecl *sys_yield)(void);
     int (__cdecl *sys_time_now)(u32 *lo, u32 *hi);
     int (__cdecl *caller_identity)(u32 *app, u32 *owner, u32 *generation);
     i32 (__cdecl *kdebug_call)(u32 op, void *buf, u32 size);
     int (__cdecl *sys_ver_info)(void *out, u32 size);
     void (__cdecl *boot_token_get)(u8 *out);
-    int (__cdecl *io_policy_set)(const void *bytes, unsigned int len);
-    int (__cdecl *io_policy_get)(void *bytes, unsigned int cap, unsigned int *needed);
-    int (__cdecl *io_policy_reset)(void);
     int (__cdecl *io_pump)(unsigned int budget_us);
     void * (__cdecl *mem_alloc)(u32 size);
     void (__cdecl *mem_free)(void *ptr);
-    u32 (__cdecl *kmalloc_total)(void);
-    u32 (__cdecl *kmalloc_used)(void);
-    u32 (__cdecl *kmalloc_free)(void);
-    int (__cdecl *paging_enabled)(void);
-    u32 (__cdecl *sys_get_mem_kb)(void);
     void * (__cdecl *sys_shm_alloc)(int blocks);
     int (__cdecl *sys_shm_lock)(void *ptr);
     int (__cdecl *sys_shm_free)(void *ptr);
     int (__cdecl *paging_is_present)(u32 addr);
-    u32 (__cdecl *sys_ram_kb)(void);
     void * (__cdecl *mem_map)(u32 bytes, void *hint, u32 flags);
     int (__cdecl *mem_unmap)(void *base, u32 bytes);
     i32 (__cdecl *mem_stat)(i32 app_id, void *out, u32 size);
@@ -60,34 +52,24 @@ typedef struct {
     int (__cdecl *sys_mkdir)(const char *path);
     int (__cdecl *sys_ls)(const char *path, void *cb, void *ctx);
     int (__cdecl *sys_mount)(const char *prefix, const char *dev, const char *fs);
-    void (__cdecl *sys_umount)(const char *prefix);
     int (__cdecl *sys_is_mounted)(const char *prefix);
     int (__cdecl *sys_chdir)(const char *path);
     const char * (__cdecl *sys_getcwd)(void);
     const char * (__cdecl *vfs_devname)(const char *prefix);
     int (__cdecl *vfs_sync)(void);
     int (__cdecl *sys_rmdir)(const char *path);
-    const char * (__cdecl *path_get_drive)(void);
-    const char * (__cdecl *path_get_cwd)(void);
-    int (__cdecl *path_set_drive)(const char *d);
-    void (__cdecl *path_set_cwd)(const char *p);
-    void (__cdecl *path_parse)(const char *input, void *result);
     int (__cdecl *sys_open)(const char *path, int mode);
     void (__cdecl *sys_close)(int fd);
     int (__cdecl *sys_read)(int fd, void *buf, u32 size);
     int (__cdecl *sys_write)(int fd, const void *buf, u32 size);
     int (__cdecl *sys_lseek)(int fd, int offset, int whence);
     int (__cdecl *sys_isatty)(int fd);
-    int (__cdecl *sys_stat)(const char *path, OS32_Stat *buf);
-    int (__cdecl *sys_fstat)(int fd, OS32_Stat *buf);
     int (__cdecl *sys_redirect_fd)(int fd, const char *path, int mode);
     void (__cdecl *sys_reset_redirect)(int fd);
-    int (__cdecl *sys_is_redirected)(int fd);
     int (__cdecl *sys_pipe_alloc)(void);
     void (__cdecl *sys_pipe_free)(int id);
     u8 * (__cdecl *sys_pipe_get_buf)(int id);
     u32 (__cdecl *sys_pipe_get_len)(int id);
-    void (__cdecl *sys_pipe_clear)(int id);
     int (__cdecl *sys_redirect_fd_buf)(int fd, u8 *buf, u32 size, u32 len);
     u32 (__cdecl *sys_redirect_get_buf_len)(int fd);
     int (__cdecl *sys_set_mtime)(const char *path, u32 mtime);
@@ -96,7 +78,6 @@ typedef struct {
     int (__cdecl *sys_unlink_target)(const char *path);
     int (__cdecl *sys_same_file)(const char *first, const char *second);
     int (__cdecl *dev_count)(void);
-    int (__cdecl *dev_get_info)(int idx, char *name, int nm, int *type, u32 *sects);
     void (__cdecl *ide_init)(void);
     int (__cdecl *ide_drive_present)(int drv);
     int (__cdecl *ide_identify)(int drv, void *info);
@@ -149,11 +130,6 @@ typedef struct {
     int (__cdecl *serial_putchar)(u8 ch);
     int (__cdecl *serial_trygetchar)(void);
     int (__cdecl *serial_is_initialized)(void);
-    int (__cdecl *np2_detect)(void);
-    void (__cdecl *np2_get_version)(char *buf, int size);
-    void (__cdecl *np2_get_cpu)(char *buf, int size);
-    void (__cdecl *np2_get_clock)(char *buf, int size);
-    int (__cdecl *np2_check_hostdrv)(char *buf, int size);
     void (__cdecl *rshell_set_active)(int active);
     i32 (__cdecl *host_open)(const char *req, u32 len);
     i32 (__cdecl *host_status)(i32 h, u32 *status, u32 *length);
@@ -194,8 +170,6 @@ typedef struct {
     int (__cdecl *kbd_getkey)(void);
     int (__cdecl *kbd_trygetkey)(void);
     u32 (__cdecl *kbd_get_modifiers)(void);
-    int (__cdecl *ime_getchar)(void);
-    int (__cdecl *ime_trygetchar)(void);
     void (__cdecl *ime_toggle)(void);
     int (__cdecl *ime_is_active)(void);
     void (__cdecl *ime_set_mode)(int mode);
@@ -208,7 +182,6 @@ typedef struct {
     void (__cdecl *mouse_cursor_set_mode)(int mode);
     void (__cdecl *mouse_cursor_show)(void);
     void (__cdecl *mouse_cursor_hide)(void);
-    int (__cdecl *ime_switch_dict)(int variant);
     int (__cdecl *ime_user_list)(const char *yomi_prefix, void *out, int max);
     int (__cdecl *ime_user_delete)(const char *yomi, const char *kanji);
     int (__cdecl *ime_user_export)(const char *path);
@@ -247,29 +220,8 @@ typedef struct {
     int (__cdecl *kbd_policy_delivery_set)(u32 mode);
     int (__cdecl *kbd_policy_action_read)(KbdPolicyAction *out, u32 max);
     int (__cdecl *kbd_policy_key_read)(KbdPolicyKey *out, u32 max);
-    void (__cdecl *fm_startup_sound)(void);
-    void (__cdecl *fm_play_mml)(const char *mml);
     void (__cdecl *buz_on)(void);
     void (__cdecl *buz_off)(void);
-    void (__cdecl *snd_bgm_play)(const char *mml);
-    void (__cdecl *snd_bgm_stop)(void);
-    int (__cdecl *snd_bgm_is_playing)(void);
-    void (__cdecl *snd_se_play)(int se_id);
-    void (__cdecl *snd_se_play_raw)(int note, int duration_ticks, int tone);
-    void (__cdecl *snd_set_master)(int enable);
-    void (__cdecl *snd_bgm_set_persist)(int persist);
-    void (__cdecl *fm_note_on)(int ch, int note);
-    void (__cdecl *fm_note_off)(int ch);
-    void (__cdecl *fm_set_tone_num)(int ch, int tone_num);
-    void (__cdecl *ssg_tone)(int ch, u16 period);
-    void (__cdecl *ssg_volume)(int ch, u8 vol);
-    void (__cdecl *ssg_all_off)(void);
-    i32 (__cdecl *snd_focus)(int app_id);
-    int (__cdecl *pcm_open)(u32 rate);
-    int (__cdecl *pcm_write)(const void *buf, u32 bytes);
-    int (__cdecl *pcm_status)(u32 *free_bytes, u32 *counters);
-    int (__cdecl *pcm_close)(void);
-    int (__cdecl *pcm_set_volume)(u32 percent);
     int (__cdecl *snd2_dev_count)(void);
     int (__cdecl *snd2_dev_info)(u32 dev, SND2_DevInfo *o);
     int (__cdecl *snd2_caps)(u32 dev, SND2_Caps *o, u32 size);
@@ -341,12 +293,10 @@ typedef struct {
     int (__cdecl *pc98_display)(u32 op, u32 sid, u32 addr, u32 bytes);
     int (__cdecl *v86_selftest)(void);
     int (__cdecl *v86_disktest)(const char *path);
-    int (__cdecl *v86_boot)(const char *path);
     int (__cdecl *v86_boot2)(const char *path, const char *second);
     int (__cdecl *v86_gdc_capture)(int mode, V86Gcap *out);
     int (__cdecl *v86s_begin)(const V86_Begin *b, u32 *sid);
     int (__cdecl *v86s_run)(u32 sid, const V86_RunIn *in, V86_Exit *ex);
-    int (__cdecl *v86s_reserved_329)(void);
     int (__cdecl *v86s_end)(u32 sid);
     int (__cdecl *v86s_run_batch)(u32 sid, const void *in, void *batch);
     int (__cdecl *bootcfg_get)(const char *key, char *out, u32 cap);
@@ -362,18 +312,16 @@ typedef struct {
     int (__cdecl *sys_fstat64)(int fd, OS32_Stat64 *buf, u32 size);
     int (__cdecl *fat_format)(int drv);
     int (__cdecl *dev_info)(int idx, OS32_DevInfo *out, u32 size);
-    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、27 本)。末尾追記はここを削って使う */
-    i32 (__cdecl *kapi_reserved[27])(void);
-    u32 sbrk_heap_limit;  /* newlib _sbrk用ヒープ上限アドレス (exec_runでセットされる) */
-    u32 shm_base;  /* 共有メモリ (MEM_SHM_BASE) の先頭アドレス。DB結果受け渡しに使用 (exec_initでセット) */
+    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、79 本)。末尾追記はここを削って使う */
+    i32 (__cdecl *kapi_reserved[79])(void);
 } KernelAPI;
 
-#define KAPI_FUNC_COUNT 357
+#define KAPI_FUNC_COUNT 305
 #define KAPI_FUNC_CAPACITY 384
-#define KAPI_FUNC_RESERVED 27
-#define KAPI_DATA_FIELDS_OFF 0x608
-#define KAPI_DATA_IDX_SBRK_HEAP_LIMIT 386
-#define KAPI_DATA_IDX_SHM_BASE 387
+#define KAPI_FUNC_RESERVED 79
+#define KAPI_DATA_FIELDS_OFF 0x8
+#define KAPI_DATA_IDX_SBRK_HEAP_LIMIT 2
+#define KAPI_DATA_IDX_SHM_BASE 3
 #define OS32_KAPI_LAYOUT_SECTION ".os32_kapi_layout"
 
 /* 配置の刻印 (票 TASK_KAPI_DATA_FIELDS、ヘッダ v3)。ELF の非ロードの
@@ -383,15 +331,15 @@ typedef struct {
  * と、crt0 を使わない試験バイナリ・Rust の os32api。ファイルスコープに
  * `OS32_KAPI_LAYOUT_STAMP();` と書く。フラグ "" = 非 alloc なので平らな
  * バイナリには入らない。 */
-#define OS32_KAPI_LAYOUT_STAMP() __asm__(".pushsection .os32_kapi_layout,\"\",@progbits\n\t.p2align 2\n\t.long 0x608\n\t.popsection")
+#define OS32_KAPI_LAYOUT_STAMP() __asm__(".pushsection .os32_kapi_layout,\"\",@progbits\n\t.p2align 2\n\t.long 0x8\n\t.popsection")
 
 /* 作り直し忘れの検出 (ユーザー決裁 2026-09-24)。crt の大域変数 `kapi` の
- * 実名を os32_kapi_v89 にする。v62 以前にコンパイルしたオブジェクトは
+ * 実名を os32_kapi_v117 にする。v62 以前にコンパイルしたオブジェクトは
  * `kapi` を参照したままなので、新しい crt とリンクすると未定義参照で落ちる。
  * カーネル (__KERNEL_BUILD__) は自前の kapi を持つので対象外。 */
 #ifndef __KERNEL_BUILD__
-#define OS32_KAPI_CRT_SYMBOL os32_kapi_v89
-#define kapi os32_kapi_v89
+#define OS32_KAPI_CRT_SYMBOL os32_kapi_v117
+#define kapi os32_kapi_v117
 #endif
 extern const u16 kapi_argsize[KAPI_FUNC_COUNT];
 extern const u16 kapi_argptr[KAPI_FUNC_COUNT];

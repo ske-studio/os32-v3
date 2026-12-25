@@ -14,6 +14,19 @@
 #include "types.h"
 #include "os32_kapi_shared.h"
 
+typedef struct {
+    u32       st_dev;     /* デバイスID (マウントポイント等) */
+    u32       st_ino;     /* inode番号 (FS一意の識別子) */
+    u16       st_mode;    /* ファイル種別 + パーミッション (16bit) */
+    u16       st_nlink;   /* ハードリンク数 (FATでは常に 1) */
+    u16       st_uid;     /* 所有ユーザー ID (OS32では固定化) */
+    u16       st_gid;     /* 所有プログラム(グループ) ID */
+    u32       st_size;    /* ファイルサイズ (バイト) */
+    os_time_t st_atime;   /* 最終アクセス日時 (UNIX Epoch) */
+    os_time_t st_mtime;   /* 最終更新日時 (UNIX Epoch) */
+    os_time_t st_ctime;   /* 状態変更日時・作成日時 (UNIX Epoch) */
+} OS32_Stat;
+
 /* ファイルタイプ */
 #define VFS_TYPE_FILE  OS32_FILE_TYPE_FILE
 #define VFS_TYPE_DIR   OS32_FILE_TYPE_DIR

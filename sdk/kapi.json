@@ -1,8 +1,8 @@
 {
-  "generations": {"os32x_format": 5, "kapi_abi": 5, "memory_layout": 4, "shlib_protocol": 3},
-  "version": 116,
+  "generations": {"os32x_format": 5, "kapi_abi": 6, "memory_layout": 4, "shlib_protocol": 3},
+  "version": 117,
   "func_capacity": 384,
-  "crt_kapi_symbol": "os32_kapi_v89",
+  "crt_kapi_symbol": "os32_kapi_v117",
   "data_fields": [
     {
       "name": "sbrk_heap_limit",
@@ -64,7 +64,6 @@
   "externs": [
     "extern volatile u32 tick_count;",
     "extern void kapi_sys_exit(int status);",
-    "extern void kapi_sys_get_build_info(char *buf, int size);",
     "extern int kapi_sys_set_mtime(const char *path, u32 mtime);",
     "extern int kapi_sys_time_now(u32 *lo, u32 *hi);",
     "extern int kapi_pci_bind_info(u32 idx, void *out);",
@@ -117,13 +116,6 @@
       "args": []
     },
     {
-      "name": "sys_get_build_info",
-      "out": [{"arg": "buf", "len": "size"}],
-      "ret": "void",
-      "args": ["char *buf", "int size"],
-      "target": "kapi_sys_get_build_info"
-    },
-    {
       "name": "sys_yield",
       "ret": "i32",
       "args": [],
@@ -174,9 +166,6 @@
       "target": "kapi_sys_ver_info"
     },
     {"name": "boot_token_get", "ret": "void", "args": ["u8 *out"], "out": [{"arg": "out", "size": 16}]},
-    {"name": "io_policy_set", "target": "kapi_io_policy_set", "ret": "int", "args": ["const void *bytes", "unsigned int len"], "in": [{"arg": "bytes", "len": "len"}]},
-    {"name": "io_policy_get", "target": "kapi_io_policy_get", "ret": "int", "args": ["void *bytes", "unsigned int cap", "unsigned int *needed"], "out": [{"arg": "bytes", "len": "cap"}, {"arg": "needed", "size": "sizeof(unsigned int)"}]},
-    {"name": "io_policy_reset", "target": "kapi_io_policy_reset", "ret": "int", "args": []},
     {"name": "io_pump", "target": "kapi_io_pump", "ret": "int", "args": ["unsigned int budget_us"]},
     {
       "name": "mem_alloc",
@@ -197,31 +186,6 @@
       ],
       "target": "exec_heap_free",
       "body": "struct caller_access caller;\nif (caller_access_get(&caller) && caller.origin == CALLER_USER)\n    exec_heap_user_free(caller.as, ptr);\nelse exec_heap_free(ptr);"
-    },
-    {
-      "name": "kmalloc_total",
-      "ret": "u32",
-      "args": []
-    },
-    {
-      "name": "kmalloc_used",
-      "ret": "u32",
-      "args": []
-    },
-    {
-      "name": "kmalloc_free",
-      "ret": "u32",
-      "args": []
-    },
-    {
-      "name": "paging_enabled",
-      "ret": "int",
-      "args": []
-    },
-    {
-      "name": "sys_get_mem_kb",
-      "ret": "u32",
-      "args": []
     },
     {
       "name": "sys_shm_alloc",
@@ -255,12 +219,6 @@
       "args": [
         "u32 addr"
       ]
-    },
-    {
-      "name": "sys_ram_kb",
-      "ret": "u32",
-      "args": [],
-      "target": "memory_boot_ram_kb"
     },
     {
       "name": "mem_map",
@@ -449,14 +407,6 @@
       "target": "vfs_mount"
     },
     {
-      "name": "sys_umount",
-      "ret": "void",
-      "args": [
-        "const char *prefix"
-      ],
-      "target": "vfs_umount"
-    },
-    {
       "name": "sys_is_mounted",
       "ret": "int",
       "args": [
@@ -498,42 +448,6 @@
         "const char *path"
       ],
       "target": "vfs_rmdir"
-    },
-    {
-      "name": "path_get_drive",
-      "ret": "const char *",
-      "args": [],
-      "target": "path_get_drive_user"
-    },
-    {
-      "name": "path_get_cwd",
-      "ret": "const char *",
-      "args": [],
-      "target": "path_get_cwd_user"
-    },
-    {
-      "name": "path_set_drive",
-      "ret": "int",
-      "args": [
-        "const char *d"
-      ]
-    },
-    {
-      "name": "path_set_cwd",
-      "ret": "void",
-      "args": [
-        "const char *p"
-      ]
-    },
-    {
-      "name": "path_parse",
-      "out": [{"arg": "result", "size": "sizeof(ParsedPath)"}],
-      "ret": "void",
-      "args": [
-        "const char *input",
-        "void *result"
-      ],
-      "body": "path_parse(input, (ParsedPath *)result);"
     },
     {
       "name": "sys_open",
@@ -593,26 +507,6 @@
       "target": "vfs_isatty"
     },
     {
-      "name": "sys_stat",
-      "out": [{"arg": "buf", "size": "sizeof(OS32_Stat)"}],
-      "ret": "int",
-      "args": [
-        "const char *path",
-        "OS32_Stat *buf"
-      ],
-      "target": "vfs_stat"
-    },
-    {
-      "name": "sys_fstat",
-      "out": [{"arg": "buf", "size": "sizeof(OS32_Stat)"}],
-      "ret": "int",
-      "args": [
-        "int fd",
-        "OS32_Stat *buf"
-      ],
-      "target": "vfs_fstat"
-    },
-    {
       "name": "sys_redirect_fd",
       "ret": "int",
       "args": [
@@ -629,14 +523,6 @@
         "int fd"
       ],
       "target": "fd_redirect_reset"
-    },
-    {
-      "name": "sys_is_redirected",
-      "ret": "int",
-      "args": [
-        "int fd"
-      ],
-      "target": "fd_is_redirected"
     },
     {
       "name": "sys_pipe_alloc",
@@ -667,14 +553,6 @@
         "int id"
       ],
       "target": "pipe_get_len"
-    },
-    {
-      "name": "sys_pipe_clear",
-      "ret": "void",
-      "args": [
-        "int id"
-      ],
-      "target": "pipe_clear"
     },
     {
       "name": "sys_redirect_fd_buf",
@@ -737,19 +615,6 @@
       "name": "dev_count",
       "ret": "int",
       "args": []
-    },
-    {
-      "name": "dev_get_info",
-      "out": [{"arg": "name", "len": "nm"}, {"arg": "type", "size": "sizeof(int)"}, {"arg": "sects", "size": "sizeof(u32)"}],
-      "ret": "int",
-      "args": [
-        "int idx",
-        "char *name",
-        "int nm",
-        "int *type",
-        "u32 *sects"
-      ],
-      "body": "{ if (!name || nm <= 0) return -1; return dev_api_get_info(idx, name, nm, type, sects); }"
     },
     {
       "name": "ide_init",
@@ -1075,52 +940,6 @@
       "args": []
     },
     {
-      "name": "np2_detect",
-      "target": "platform_np2_detect",
-      "ret": "int",
-      "args": []
-    },
-    {
-      "name": "np2_get_version",
-      "target": "platform_np2_get_version",
-      "out": [{"arg": "buf", "len": "size"}],
-      "ret": "void",
-      "args": [
-        "char *buf",
-        "int size"
-      ]
-    },
-    {
-      "name": "np2_get_cpu",
-      "target": "platform_np2_get_cpu",
-      "out": [{"arg": "buf", "len": "size"}],
-      "ret": "void",
-      "args": [
-        "char *buf",
-        "int size"
-      ]
-    },
-    {
-      "name": "np2_get_clock",
-      "target": "platform_np2_get_clock",
-      "out": [{"arg": "buf", "len": "size"}],
-      "ret": "void",
-      "args": [
-        "char *buf",
-        "int size"
-      ]
-    },
-    {
-      "name": "np2_check_hostdrv",
-      "target": "platform_np2_check_hostdrv",
-      "out": [{"arg": "buf", "len": "size"}],
-      "ret": "int",
-      "args": [
-        "char *buf",
-        "int size"
-      ]
-    },
-    {
       "name": "rshell_set_active",
       "ret": "void",
       "args": [
@@ -1403,17 +1222,6 @@
       "args": []
     },
     {
-      "name": "ime_getchar",
-      "ret": "int",
-      "args": [],
-      "target": "ime_getchar_kapi"
-    },
-    {
-      "name": "ime_trygetchar",
-      "ret": "int",
-      "args": []
-    },
-    {
       "name": "ime_toggle",
       "ret": "void",
       "args": []
@@ -1494,11 +1302,6 @@
       "target": "pointer_cursor_hide",
       "ret": "void",
       "args": []
-    },
-    {
-      "name": "ime_switch_dict",
-      "ret": "int",
-      "args": ["int variant"]
     },
     {
       "name": "ime_user_list",
@@ -1628,21 +1431,6 @@
     {"name": "kbd_policy_action_read", "target": "input_provider_action_read", "ret": "int", "args": ["KbdPolicyAction *out", "u32 max"], "out": [{"arg": "out", "len": "max", "unit": "sizeof(KbdPolicyAction)"}], "invalid_length": "max > KBD_POLICY_READ_MAX || (max && (!out || ((u32)out & 3u) || (u32)out > U32_MAX - (max * sizeof(KbdPolicyAction) - 1u)))"},
     {"name": "kbd_policy_key_read", "target": "input_provider_key_read", "ret": "int", "args": ["KbdPolicyKey *out", "u32 max"], "out": [{"arg": "out", "len": "max", "unit": "sizeof(KbdPolicyKey)"}], "invalid_length": "max > KBD_POLICY_READ_MAX || (max && (!out || ((u32)out & 3u) || (u32)out > U32_MAX - (max * sizeof(KbdPolicyKey) - 1u)))"},
     {
-      "name": "fm_startup_sound",
-      "retired": {"since": 90, "result": null},
-      "ret": "void",
-      "args": []
-    },
-    {
-      "name": "fm_play_mml",
-      "retired": {"since": 90, "result": null},
-      "ret": "void",
-      "args": [
-        "const char *mml"
-      ],
-      "target": "fm_play_mml_kapi"
-    },
-    {
       "name": "buz_on",
       "ret": "void",
       "args": []
@@ -1651,139 +1439,6 @@
       "name": "buz_off",
       "ret": "void",
       "args": []
-    },
-    {
-      "name": "snd_bgm_play",
-      "retired": {"since": 90, "result": null},
-      "ret": "void",
-      "args": [
-        "const char *mml"
-      ]
-    },
-    {
-      "name": "snd_bgm_stop",
-      "retired": {"since": 90, "result": null},
-      "ret": "void",
-      "args": []
-    },
-    {
-      "name": "snd_bgm_is_playing",
-      "retired": {"since": 90, "result": 0},
-      "ret": "int",
-      "args": []
-    },
-    {
-      "name": "snd_se_play",
-      "retired": {"since": 90, "result": null},
-      "ret": "void",
-      "args": [
-        "int se_id"
-      ]
-    },
-    {
-      "name": "snd_se_play_raw",
-      "retired": {"since": 90, "result": null},
-      "ret": "void",
-      "args": [
-        "int note",
-        "int duration_ticks",
-        "int tone"
-      ]
-    },
-    {
-      "name": "snd_set_master",
-      "retired": {"since": 90, "result": null},
-      "ret": "void",
-      "args": [
-        "int enable"
-      ]
-    },
-    {
-      "name": "snd_bgm_set_persist",
-      "retired": {"since": 90, "result": null},
-      "ret": "void",
-      "args": [
-        "int persist"
-      ]
-    },
-    {
-      "name": "fm_note_on",
-      "ret": "void",
-      "args": [
-        "int ch",
-        "int note"
-      ]
-    },
-    {
-      "name": "fm_note_off",
-      "ret": "void",
-      "args": [
-        "int ch"
-      ]
-    },
-    {
-      "name": "fm_set_tone_num",
-      "ret": "void",
-      "args": [
-        "int ch",
-        "int tone_num"
-      ]
-    },
-    {
-      "name": "ssg_tone",
-      "ret": "void",
-      "args": [
-        "int ch",
-        "u16 period"
-      ]
-    },
-    {
-      "name": "ssg_volume",
-      "ret": "void",
-      "args": [
-        "int ch",
-        "u8 vol"
-      ],
-      "body": "ssg_volume(ch, (uchar)vol);"
-    },
-    {
-      "name": "ssg_all_off",
-      "ret": "void",
-      "args": []
-    },
-    {
-      "name": "snd_focus",
-      "retired": {"since": 90, "result": "OS32_ERR_NOSYS"},
-      "ret": "i32",
-      "args": ["int app_id"]
-    },
-    {
-      "name": "pcm_open",
-      "ret": "int",
-      "args": ["u32 rate"]
-    },
-    {
-      "name": "pcm_write",
-      "in": [{"arg": "buf", "len": "bytes", "target": true}],
-      "ret": "int",
-      "args": ["const void *buf", "u32 bytes"],
-      "body": "{ u32 a = (u32)buf;\n  int rc = pcm_write_check();\n  if (rc != 0) return rc;\n  if (buf == 0) return OS32_ERR_INVAL;\n  if (a + bytes < a) return OS32_ERR_INVAL;\n  if (!ring3_user_range_ok(a, bytes)) return OS32_ERR_INVAL;\n  if (bytes < PCM_FRAME_BYTES) return 0;\n  return pcm_write(buf, bytes); }"
-    },
-    {
-      "name": "pcm_status",
-      "out": [{"arg": "free_bytes", "size": "sizeof(u32)"}, {"arg": "counters", "size": "sizeof(u32)"}],
-      "ret": "int",
-      "args": ["u32 *free_bytes", "u32 *counters"]
-    },
-    {
-      "name": "pcm_close",
-      "ret": "int",
-      "args": []
-    },
-    {
-      "name": "pcm_set_volume",
-      "ret": "int",
-      "args": ["u32 percent"]
     },
     {"name": "snd2_dev_count", "target": "kapi_snd2_dev_count", "ret": "int", "args": []},
     {"name": "snd2_dev_info", "target": "kapi_snd2_dev_info", "ret": "int", "args": ["u32 dev", "SND2_DevInfo *o"], "out": [{"arg": "o", "size": "sizeof(SND2_DevInfo)"}]},
@@ -1921,13 +1576,6 @@
       "target": "v86_disk_test"
     },
     {
-      "name": "v86_boot",
-      "ret": "int",
-      "args": [
-        "const char *path"
-      ]
-    },
-    {
       "name": "v86_boot2",
       "ret": "int",
       "args": [
@@ -1943,7 +1591,6 @@
     },
     {"name": "v86s_begin", "target": "v86s_begin", "ret": "int", "args": ["const V86_Begin *b", "u32 *sid"], "in": [{"arg": "b", "size": "sizeof(V86_Begin)"}], "out": [{"arg": "sid", "size": "sizeof(u32)"}]},
     {"name": "v86s_run", "target": "v86s_run", "ret": "int", "args": ["u32 sid", "const V86_RunIn *in", "V86_Exit *ex"], "in": [{"arg": "in", "size": "sizeof(V86_RunIn)"}], "out": [{"arg": "ex", "size": "sizeof(V86_Exit)"}]},
-    {"name": "v86s_reserved_329", "ret": "int", "args": [], "body": "return OS32_ERR_NOSYS;"},
     {"name": "v86s_end", "target": "v86s_end", "ret": "int", "args": ["u32 sid"]},
     {"name": "v86s_run_batch", "target": "v86s_run_batch", "ret": "int", "args": ["u32 sid", "const void *in", "void *batch"], "in": [{"arg": "in", "size": "sizeof(V86_BatchIn)"}], "out": [{"arg": "batch", "size": "sizeof(V86_Batch)"}]},
     {"name": "bootcfg_get", "target": "bootcfg_get", "ret": "int", "args": ["const char *key", "char *out", "u32 cap"], "out": [{"arg": "out", "size": "cap"}]},

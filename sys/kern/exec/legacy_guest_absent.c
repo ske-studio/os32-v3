@@ -23,7 +23,6 @@ int legacy_call_dispatch(u32 slot, void *fn, struct kapi_arg_source *src, unsign
     switch (slot) {
     case KAPI_SLOT_V86_SELFTEST:
     case KAPI_SLOT_V86_DISKTEST:
-    case KAPI_SLOT_V86_BOOT:
     case KAPI_SLOT_V86_BOOT2:
     case KAPI_SLOT_V86_GDC_CAPTURE:
         *result = OS32_ERR_NOSYS;

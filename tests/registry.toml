@@ -546,6 +546,7 @@ expect = "公開スロットと欄が明示基点と互換"
 limits = "公開定義の比較"
 gates = ["push", "main"]
 mutations = [{ id = "changed_slot", config = "pc98", when = "after_build", replace = "sdk/kapi.json", old = "\"name\": \"get_tick\",", new = "\"name\": \"renamed_get_tick\",", fail = "incompatible slot" },
+    { id = "capacity_shrinks", config = "pc98", when = "after_build", replace = "tests/tools/kapi_abi.py", old = "return new > old", new = "return new != old", fail = "capacity decrease accepted" },
     { id = "reserve_grows", config = "pc98", when = "after_build", replace = "tests/tools/kapi_abi.py", old = "new.get(\"(sizeof)\") == old[\"(sizeof)\"] and ", new = "True and ", fail = "reserve rule" }]
 
 [[check]]
@@ -564,7 +565,7 @@ needs = []
 expect = "§3-5 の関数表の名前・順・署名と固定データ欄の型が定義に一致し、位置が各 CPU の実測と一致する。配布物は再生成結果と一致し、link-sh の停止呼出と非空のアダプタを確認する"
 limits = "生成した C・Rust と仕様の公開表、link-sh の wrap_sys_halt と呼出アダプタ"
 gates = ["push", "main"]
-mutations = [{ id = "changed_data_offset", config = "pc98", when = "after_build", replace = "sdk/include/os32/os32_kapi_slots.h", old = "#define KAPI_DATA_FIELDS_OFF 0x608", new = "#define KAPI_DATA_FIELDS_OFF 0x60c", fail = "generated definition differs: sdk/include/os32/os32_kapi_slots.h" }]
+mutations = [{ id = "changed_data_offset", config = "pc98", when = "after_build", replace = "sdk/include/os32/os32_kapi_slots.h", old = "#define KAPI_DATA_FIELDS_OFF 0x8", new = "#define KAPI_DATA_FIELDS_OFF 0xc", fail = "generated definition differs: sdk/include/os32/os32_kapi_slots.h" }]
 
 [[check]]
 id = "c_dialect"

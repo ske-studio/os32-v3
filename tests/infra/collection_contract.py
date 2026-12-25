@@ -244,7 +244,7 @@ FIXED_MUTATIONS = {
     ("fsck_ext2_host", "powermac"): ["fsck_short_seek"],
     ("fsck_root_gate", "pc98"): ["fsck_request_left", "fsck_mounted_write"],
     ("fsck_root_gate", "powermac"): [],
-    ("kapi_abi", "pc98"): ["changed_slot", "reserve_grows"],
+    ("kapi_abi", "pc98"): ["changed_slot", "reserve_grows", "capacity_shrinks"],
     ("kapi_abi", "core"): [],
 }
 

@@ -30,7 +30,6 @@ static const struct string_input inputs[KAPI_FUNC_COUNT] = {
     [KAPI_SLOT_DEV_BLK_WRITE] = {1, 1, VFS_MAX_PATH},
     [KAPI_SLOT_SYS_SWITCH_SHELL] = {1, 1, VFS_MAX_PATH},
     [KAPI_SLOT_SYS_MOUNT] = {7, 7, VFS_MAX_PATH},
-    [KAPI_SLOT_SYS_UMOUNT] = {1, 0, VFS_MAX_PATH},
     [KAPI_SLOT_SYS_UMOUNT_CHECKED] = {1, 1, VFS_MAX_PATH},
     [KAPI_SLOT_SYS_IS_MOUNTED] = {1, 0, VFS_MAX_PATH},
     [KAPI_SLOT_VFS_DEVNAME] = {1, 0, VFS_MAX_PATH},
@@ -42,16 +41,12 @@ static const struct string_input inputs[KAPI_FUNC_COUNT] = {
     [KAPI_SLOT_SYS_RMDIR] = {1, 1, VFS_MAX_PATH},
     [KAPI_SLOT_SYS_CHDIR] = {1, 1, VFS_MAX_PATH},
     [KAPI_SLOT_SYS_OPEN] = {1, 1, VFS_MAX_PATH},
-    [KAPI_SLOT_SYS_STAT] = {1, 1, VFS_MAX_PATH},
     [KAPI_SLOT_SYS_STAT64] = {1, 1, VFS_MAX_PATH},
     [KAPI_SLOT_SYS_FS_INFO] = {1, 1, VFS_MAX_PATH},
     [KAPI_SLOT_SYS_SET_MTIME] = {1, 1, VFS_MAX_PATH},
     [KAPI_SLOT_EXT2_RAW_OPEN] = {1, 1, VFS_MAX_PATH},
     [KAPI_SLOT_EXT2_CHECK_REQUEST] = {1, 1, VFS_MAX_PATH},
     [KAPI_SLOT_SYS_REDIRECT_FD] = {2, 2, VFS_MAX_PATH},
-    [KAPI_SLOT_PATH_SET_DRIVE] = {1, 0, VFS_MAX_PATH},
-    [KAPI_SLOT_PATH_SET_CWD] = {1, 0, VFS_MAX_PATH},
-    [KAPI_SLOT_PATH_PARSE] = {1, 0, VFS_MAX_PATH},
 };
 
 /* One active syscall per app (cooperative). Nested exec uses a different slot;

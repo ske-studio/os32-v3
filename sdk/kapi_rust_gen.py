@@ -53,7 +53,6 @@ TYPE_MAP = {
     "OS32_Stat64 *": "*mut u8",
     "OS32_Off64 *":   "*mut u8",
     "const OS32_Off64 *": "*const u8",
-    "OS32_Stat *":     "*mut u8",
 }
 
 
@@ -143,6 +142,12 @@ def generate_rust(data, output_path):
     lines.append("    pub magic: u32,")
     lines.append("    pub version: u32,")
 
+    for df in data_fields:
+        rust_type = c_type_to_rust(df["type"])
+        comment = df.get("comment", "")
+        lines.append("    pub {}: {},  /* {} */".format(df["name"], rust_type, comment))
+
+    first = 2 + len(data_fields)
     for i, api in enumerate(apis):
         name = api["name"]
         ret = api["ret"]
@@ -169,13 +174,13 @@ def generate_rust(data, output_path):
 
         if is_variadic:
             lines.append("    /* idx {:>3} */ pub {}: unsafe extern \"C\" fn({}{}, ...),".format(
-                i + 2, name, args_str, ret_str))
+                i + first, name, args_str, ret_str))
         else:
             lines.append("    /* idx {:>3} */ pub {}: unsafe extern \"C\" fn({}){},".format(
-                i + 2, name, args_str, ret_str))
+                i + first, name, args_str, ret_str))
 
     # 予約スロット (票 TASK_KAPI_DATA_FIELDS、KAPI v63)。C の
-    # `kapi_reserved[]` と同じ本数の詰め物で、データ欄を 8 + 4R に固定する。
+    # `kapi_reserved[]` と同じ本数の詰め物を置く。
     cap = data["func_capacity"]
     if len(apis) > cap:
         raise SystemExit("kapi_rust_gen: 関数 %d 本が容量 func_capacity=%d を超えた"
@@ -184,13 +189,7 @@ def generate_rust(data, output_path):
     if reserved > 0:
         lines.append("    /* idx {:>3}..{:>3} 予約 (C の kapi_reserved[]) */ "
                      "pub kapi_reserved: [u32; {}],".format(
-                         len(apis) + 2, cap + 1, reserved))
-
-    # データフィールド (sbrk_heap_limit等)。8 + 4 × func_capacity に固定。
-    for df in data_fields:
-        rust_type = c_type_to_rust(df["type"])
-        comment = df.get("comment", "")
-        lines.append("    pub {}: {},  /* {} */".format(df["name"], rust_type, comment))
+                         len(apis) + first, cap + first - 1, reserved))
 
     lines.append("}")
     lines.append("")
@@ -202,7 +201,7 @@ def generate_rust(data, output_path):
     lines.append("")
 
     # --- 関数表の容量とデータ欄の固定配置 (票 TASK_KAPI_DATA_FIELDS) ---
-    data_off = 8 + 4 * cap
+    data_off = 8
     lines.append("/* 関数表の容量とデータ欄の固定配置 (票 TASK_KAPI_DATA_FIELDS、v63) */")
     lines.append("pub const KAPI_FUNC_COUNT: u32 = {};".format(len(apis)))
     lines.append("pub const KAPI_FUNC_CAPACITY: u32 = {};".format(cap))

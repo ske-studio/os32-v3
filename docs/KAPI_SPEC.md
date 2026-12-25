@@ -1,4 +1,4 @@
-# KernelAPI v116 仕様書
+# KernelAPI v117 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **116** |
-| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 357 (うち予約 1)・空き 27) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
+| 現在のバージョン | **117** |
+| 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 305・空き 79)。データ欄は **0x08 に固定** (§4-0) |
 
 ---
 
@@ -159,6 +159,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v110 | 実装 | GUI のイベントに GuiEvtWheel と GUI_EV_WHEEL を追加 (int-1224h で型を入れた時の版上げの漏れを、ここで上げる)。GuiEvent の大きさと関数数は維持。 | [GUI_SCROLL](decisions/gui/GUI_SCROLL_DESIGN.md) §1-3 |
 | v112 | 実装 | 64 ビットの位置と属性 (slot 352〜354)、KAPI_O_LARGEFILE、OS32_ERR_OVERFLOW、一覧の size_hi。 | [ファイルシステム](06_filesystem.md) §6-1 |
 | v116 | 実装 | dev_info (slot 356)、MemStat 末尾 2 欄、KDEBUG_OP_HOST_EMU。 | §4 |
+| v117 | 実装 | 52 本を削除し、残る関数を順に詰めた。ABI 世代 6。両機種の全イメージと部品を再構築する。 | §4 |
 | v115 | 実装 | launch_poll の DONE に終了種別と値を載せる。スロット追加なし。 | §4 |
 | v114 | 実装 | fat_format (slot 355) で番号付き HD の FAT16・FAT32 区画を初期化する。 | §4 |
 | v113 | 実装 | mem_stat のシステム照会で低位の V86・VRAM・ROM と 15–16 MiB の予約を MEMSTAT_LEGACY_LOW (16) で示す。MemStat は 220 B、スロット追加なし。 | §4-12 |
@@ -285,7 +286,7 @@ loop および loop 媒体へ書く V86 の口は今回の生ディスク授権�
 
 ### 他のアプリの資源 (KAPI-OWNER、2026-10-07)
 
-SHM ブロック (`sys_shm_lock` / `sys_shm_free`)、パイプ (`sys_pipe_free` / `sys_pipe_clear` / `sys_pipe_get_buf`)、DB の接続 (`db_*` のハンドル) は、
+SHM ブロック (`sys_shm_lock` / `sys_shm_free`)、パイプ (`sys_pipe_free` / `sys_pipe_get_buf`)、DB の接続 (`db_*` のハンドル) は、
 呼び手のアプリ (`res_owner_get()`) が確保したものだけを操作できる。**他のアプリの資源を渡すと、不正な引数と同じ値**
 (int の口は -1、`get_buf` は NULL、`column_int` は 0、`column_text` は `""`、void の口は何もしない) を返し、状態は変わらない。
 常駐シェル・WM・終了時の回収 (信頼側の文脈) は今どおり操作できる。v70 では `pipe_get_buf` は CPL3 なら自分の資源でも NULL。`pipe_get_len` は CPL3 の別 owner なら 0、自分なら長さを返す。TRUSTED は従来どおり。
@@ -298,12 +299,10 @@ SHM ブロック (`sys_shm_lock` / `sys_shm_free`)、パイプ (`sys_pipe_free` 
 
 | 分類 / 入口 | 主体・入力 | 返値 | 共有状態への変化・失敗時副作用 | 出力寿命・取消 |
 |---|---|---|---|---|
-| IME 入力 `ime_trygetchar()` | CUI 前景読取り。GUI 中は端末等の注入済み入力読取り | 確定 UTF-8 の1バイト / ASCII、なしは −1 (スキャンコードのみのキーも −1) | CUI は共有確定列を先に読み、なければ cooked 1件を変換。GUI は kbd の注入列だけを読み FEP に再投入しない | 値のコピー。CUI で実際にキー/確定列を消費した主体が終了すると未確定・候補・未読確定列を取消。空ポーリングは主体を奪わない |
 | IME 入力 `ime_trygetkey()` | CUI 前景 / GUI 注入入力の読取り | 確定1バイト (scan=0)、透過キーは `(scan<<8)\|ascii`、なしは −1 | CUI のキューと確定列は trygetchar と共用、同じ入力を二度返さない。GUI は注入バイトをそのまま返す | trygetchar と同じ取消。GUI 読取りは WM の候補/未読確定列を消費しない。入力先の窓破棄/非表示・owner終了時は WM がその宛先の未確定・候補・未読確定列を取消す (別の窓/モーダルの入力は保つ) |
 | IME 入力 `ime_feed_key(keydata)` | WM が raw make から作った `(scan<<8)\|ascii`。負値は確定列の続きだけ取得、STOP (`scan=0x60`) は入力先終了の取消 | 負値=消費、`>=0x100` または ESC=透過、`1..255` (ESC以外)=確定1バイト | cooked は読まない。STOP は未読確定列より先に全入力状態を取消し −1 (確定/学習/辞書アクセスなし、モード/辞書保持、X1可)。それ以外は未読確定列を優先するので WM は負値呼出しで引き切ってから次のキーを渡す。消費した make を Key として再配送しない | 値のコピー。確定列は1回だけ Text/端末注入へ配送。親子・park/resume単独では共有状態を保つ。通常の前景切替は元の窓へ確定して配送 (X1は宛先を予約)。窓破棄/非表示・owner終了・入力ダイアログ出入り・GUI/CUI切替では次の宛先へ持ち越さず取消 |
 | IME モード `ime_toggle()` | CUI の Shift+Space / WM の切替操作 | void | OFF→HIRAGANA (初回辞書open、失敗ならOFFのまま)。ON→OFF は未確定かなを確定列へ加え、候補表示を閉じる | モード/辞書は共有。OFF の確定列は WM が直後に引き切り、フォーカス変更前に現在の宛先へ1回配送。本人別へ保存・復元しない |
 | IME モード `ime_set_mode(mode)` | 共有モード設定。OFF=0 / HIRAGANA=1 / KATAKANA=2 | void | 範囲外は辞書open・表示・全状態の変更なし。有効ONは初回open後に入力状態へ戻す。OFFは表示を閉じる。toggle と違い、かなを確定しない | かな/未読確定列は保持。モード変更は全利用者に即時反映、owner 切替では戻さない |
-| IME 辞書 `ime_switch_dict(variant)` | M=1 | M は 0、他は OS32_ERR_NOSYS | 接続は変化しない | 候補と確定列は不変 |
 | IME 辞書 `ime_user_delete(yomi, kanji)` | 共通学習辞書を操作。非空 yomi、kanji は NULL/空なら同じ読みにある全語 | 0 / −1=入力・接続なし / −2=prepare失敗 / −3=実行失敗 | 削除は全利用者に反映、表示中の候補コピーは変更しない。I/O回復で接続を開き直すことがある | 文字列は呼出し中有効に保つ。呼出し後に保持しない。取消/owner終了で削除を巻き戻さない |
 | IME 辞書 `ime_user_export(path)` | 共通学習辞書の CSV 出力。非空 path | 0 / −1=入力・接続なし / −2=open / −3=prepare / −4=読取 / −5=書込失敗 | 成功は全件出力。出力先を create/truncate した後の失敗は空/途中のファイルを残し得る。学習辞書と候補コピーを変更しない | path は呼出し中有効。出力ファイルは owner終了で削除しない。B2 の入力 staging/副作用前拒否は T5a-1 で接続 |
 | IME 辞書 `ime_user_clear()` | 共通学習辞書を全消去 | 0 / −1=接続なし / −2=実行失敗 | 以後の検索へ全体に反映。表示済み候補/未読確定列はコピーとして残る。I/O回復による再openあり | owner終了やparkで消去を巻き戻さない。FEP常駐辞書はアプリのUSER勘定・回収対象と別 |
@@ -384,6 +383,8 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 
 対象 CPU ごとに既存の関数スロットの番号・名前・戻り型・引数型と順序、関数表容量、データ欄の名前・型・順序・位置、CRT のリンク実名と世代、公開構造体のサイズ・整列・フィールド位置を比較する。既存部分の意味と配置を保つ末尾追加には KAPI の版を上げる。内部の target・body だけの変更は公開差分に数えない。
 
+データ欄が変更前後とも関数の前にある場合、関数表の容量とそれに伴う KernelAPI のサイズの増加は破断に数えない。容量の減少は破断に数える。
+
 公開構造体の予約の欄 (`pad`・`reserved` と、その後ろに数字の付いた名前) は、KAPI の版を上げれば、同じ範囲の中で名前の付いた欄に替えてよい。構造体のサイズ・整列とほかの欄の位置は変えず、最初の新しい欄は予約の欄の先頭に置く。この時は破断に数えない (ユーザー決定 2026-12-23、DECISIONS U96)。読む側は、古いカーネルが 0 を返す事を「記載なし」として扱う。値を返していない予約に限り、既に意味のある値を返している要素は、その意味のまま名付ける。配列の一部だけを使う時は、残りを `reserved2` のような新しい予約の名前にする。
 
 互換性を壊す差分を許すのは、その差分を承認した変更で KAPI 版と ABI 世代の双方を上げ、当該コミット本文の `KAPI-Break:` 行が対象の口・欄・配置と破断の理由を特定する場合だけ。比較区間の別変更にある理由行で他の差分を免除しない。診断には基点・対象 CPU・変わった公開項目と新旧値を示す。
@@ -396,369 +397,317 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 `wrap_sys_halt` が `arch_kapi_wait_once()` を呼び、`sys_halt()` を直接呼ばないことと、
 `sys/include/ppc_kapi_adapter_generated.h` が空でないことを確認する。
 
-リポジトリ直下で `python3 -B tests/tools/kapi_sync.py --write-table` を実行すると、次の関数表だけを更新する。先頭の magic と version は各 4 バイト、関数ポインタも両 CPU で 4 バイト。固定配置のデータ欄は §4 の「データフィールド」を参照。
+リポジトリ直下で `python3 -B tests/tools/kapi_sync.py --write-table` を実行すると、次の関数表だけを更新する。先頭の magic と version は各 4 バイト、データ欄 2 個を挟んで 0x10 から並ぶ関数ポインタも両 CPU で 4 バイト。固定配置のデータ欄は §4 の「データフィールド」を参照。
 
 <!-- KAPI functions begin -->
 
 | Offset | フィールド | プロトタイプ |
 |---|---|---|
-| 0x08 | get_tick | `u32(void)` |
-| 0x0C | kprintf | `void(u8 attr, const char *fmt, ...)` |
-| 0x10 | rtc_read | `void(void *rtc_time)` |
-| 0x14 | sys_reboot | `void(void)` |
-| 0x18 | sys_halt | `void(void)` |
-| 0x1C | sys_time | `os_time_t(void)` |
-| 0x20 | sys_get_build_info | `void(char *buf, int size)` |
-| 0x24 | sys_yield | `i32(void)` |
-| 0x28 | sys_time_now | `int(u32 *lo, u32 *hi)` |
-| 0x2C | caller_identity | `int(u32 *app, u32 *owner, u32 *generation)` |
-| 0x30 | kdebug_call | `i32(u32 op, void *buf, u32 size)` |
-| 0x34 | sys_ver_info | `int(void *out, u32 size)` |
-| 0x38 | boot_token_get | `void(u8 *out)` |
-| 0x3C | io_policy_set | `int(const void *bytes, unsigned int len)` |
-| 0x40 | io_policy_get | `int(void *bytes, unsigned int cap, unsigned int *needed)` |
-| 0x44 | io_policy_reset | `int(void)` |
-| 0x48 | io_pump | `int(unsigned int budget_us)` |
-| 0x4C | mem_alloc | `void *(u32 size)` |
-| 0x50 | mem_free | `void(void *ptr)` |
-| 0x54 | kmalloc_total | `u32(void)` |
-| 0x58 | kmalloc_used | `u32(void)` |
-| 0x5C | kmalloc_free | `u32(void)` |
-| 0x60 | paging_enabled | `int(void)` |
-| 0x64 | sys_get_mem_kb | `u32(void)` |
-| 0x68 | sys_shm_alloc | `void *(int blocks)` |
-| 0x6C | sys_shm_lock | `int(void *ptr)` |
-| 0x70 | sys_shm_free | `int(void *ptr)` |
-| 0x74 | paging_is_present | `int(u32 addr)` |
-| 0x78 | sys_ram_kb | `u32(void)` |
-| 0x7C | mem_map | `void *(u32 bytes, void *hint, u32 flags)` |
-| 0x80 | mem_unmap | `int(void *base, u32 bytes)` |
-| 0x84 | mem_stat | `i32(i32 app_id, void *out, u32 size)` |
-| 0x88 | exec_run | `int(const char *path)` |
-| 0x8C | sys_exit | `void(int status)` |
-| 0x90 | sys_switch_shell | `int(const char *path)` |
-| 0x94 | exec_start | `i32(const char *cmdline)` |
-| 0x98 | exec_resume | `i32(i32 app_id, i32 wait_ret)` |
-| 0x9C | exec_park | `i32(void)` |
-| 0xA0 | exec_kill | `i32(i32 app_id)` |
-| 0xA4 | exec_app_state | `i32(i32 app_id)` |
-| 0xA8 | exec_abort_clear | `i32(void)` |
-| 0xAC | launch_req | `i32(const char *cmdline)` |
-| 0xB0 | launch_pending | `i32(void)` |
-| 0xB4 | launch_take | `i32(char *buf, u32 cap, i32 *requester, i32 *kind, i32 *arg)` |
-| 0xB8 | launch_report | `i32(i32 token, i32 rc)` |
-| 0xBC | launch_poll | `i32(i32 token, i32 *status)` |
-| 0xC0 | launch_cancel | `i32(i32 token)` |
-| 0xC4 | launch_child | `i32(i32 id)` |
-| 0xC8 | exec_last_result | `int(int *kind, int *code)` |
-| 0xCC | exec_stop_culprit | `i32(void)` |
-| 0xD0 | sys_unlink | `int(const char *path)` |
-| 0xD4 | sys_rename | `int(const char *oldpath, const char *newpath)` |
-| 0xD8 | sys_mkdir | `int(const char *path)` |
-| 0xDC | sys_ls | `int(const char *path, void *cb, void *ctx)` |
-| 0xE0 | sys_mount | `int(const char *prefix, const char *dev, const char *fs)` |
-| 0xE4 | sys_umount | `void(const char *prefix)` |
-| 0xE8 | sys_is_mounted | `int(const char *prefix)` |
-| 0xEC | sys_chdir | `int(const char *path)` |
-| 0xF0 | sys_getcwd | `const char *(void)` |
-| 0xF4 | vfs_devname | `const char *(const char *prefix)` |
-| 0xF8 | vfs_sync | `int(void)` |
-| 0xFC | sys_rmdir | `int(const char *path)` |
-| 0x100 | path_get_drive | `const char *(void)` |
-| 0x104 | path_get_cwd | `const char *(void)` |
-| 0x108 | path_set_drive | `int(const char *d)` |
-| 0x10C | path_set_cwd | `void(const char *p)` |
-| 0x110 | path_parse | `void(const char *input, void *result)` |
-| 0x114 | sys_open | `int(const char *path, int mode)` |
-| 0x118 | sys_close | `void(int fd)` |
-| 0x11C | sys_read | `int(int fd, void *buf, u32 size)` |
-| 0x120 | sys_write | `int(int fd, const void *buf, u32 size)` |
-| 0x124 | sys_lseek | `int(int fd, int offset, int whence)` |
-| 0x128 | sys_isatty | `int(int fd)` |
-| 0x12C | sys_stat | `int(const char *path, OS32_Stat *buf)` |
-| 0x130 | sys_fstat | `int(int fd, OS32_Stat *buf)` |
-| 0x134 | sys_redirect_fd | `int(int fd, const char *path, int mode)` |
-| 0x138 | sys_reset_redirect | `void(int fd)` |
-| 0x13C | sys_is_redirected | `int(int fd)` |
-| 0x140 | sys_pipe_alloc | `int(void)` |
-| 0x144 | sys_pipe_free | `void(int id)` |
-| 0x148 | sys_pipe_get_buf | `u8 *(int id)` |
-| 0x14C | sys_pipe_get_len | `u32(int id)` |
-| 0x150 | sys_pipe_clear | `void(int id)` |
-| 0x154 | sys_redirect_fd_buf | `int(int fd, u8 *buf, u32 size, u32 len)` |
-| 0x158 | sys_redirect_get_buf_len | `u32(int fd)` |
-| 0x15C | sys_set_mtime | `int(const char *path, u32 mtime)` |
-| 0x160 | sys_umount_checked | `int(const char *prefix)` |
-| 0x164 | sys_ls_window | `int(const char *path, u32 skip, OS32_LsPacket *out)` |
-| 0x168 | sys_unlink_target | `int(const char *path)` |
-| 0x16C | sys_same_file | `int(const char *first, const char *second)` |
-| 0x170 | dev_count | `int(void)` |
-| 0x174 | dev_get_info | `int(int idx, char *name, int nm, int *type, u32 *sects)` |
-| 0x178 | ide_init | `void(void)` |
-| 0x17C | ide_drive_present | `int(int drv)` |
-| 0x180 | ide_identify | `int(int drv, void *info)` |
-| 0x184 | ide_read_sector | `int(int drv, u32 lba, void *buf)` |
-| 0x188 | ext2_format | `int(int drv, u32 sectors)` |
-| 0x18C | ide_write_sector | `int(int drv, u32 lba, const void *buf)` |
-| 0x190 | ide_write_sectors | `int(int drv, u32 lba, u32 cnt, const void *buf)` |
-| 0x194 | ide_get_info | `int(int drv, void *info)` |
-| 0x198 | loop_attach | `int(const char *path, int slot)` |
-| 0x19C | loop_detach | `void(int slot)` |
-| 0x1A0 | loop_status | `int(int slot, u32 *total, int *bps)` |
-| 0x1A4 | dev_blk_read | `int(const char *dev_name, u32 lba, int count, void *buf)` |
-| 0x1A8 | dev_blk_write | `int(const char *dev_name, u32 lba, int count, const void *buf)` |
-| 0x1AC | pci_count | `int(void)` |
-| 0x1B0 | pci_get | `int(u32 idx, void *out)` |
-| 0x1B4 | pci_cfg_read32 | `u32(u32 bus, u32 dev, u32 fn, u32 reg)` |
-| 0x1B8 | pci_bind_info | `int(u32 idx, void *out)` |
-| 0x1BC | ext2_format_at | `int(int drv, u32 start_lba, u32 length)` |
-| 0x1C0 | dev_mount_count | `int(int drv)` |
-| 0x1C4 | hdd_geom_info | `int(int drv, HddGeom *out)` |
-| 0x1C8 | boot_image_info | `int(BootImageInfo *out)` |
-| 0x1CC | sfs_begin | `int(void)` |
-| 0x1D0 | sfs_end | `int(int exit_code)` |
-| 0x1D4 | install_begin | `int(const InstallPlanV1 *plan, u32 *handle)` |
-| 0x1D8 | install_rescan | `int(u32 handle)` |
-| 0x1DC | install_end | `int(u32 handle, u32 outcome)` |
-| 0x1E0 | install_begin_replace | `int(const InstallPlanV1 *plan, u32 *handle)` |
-| 0x1E4 | ide_flush | `int(int drv)` |
-| 0x1E8 | hd0_root_lba | `int(u32 *out)` |
-| 0x1EC | db_open | `int(const char *path)` |
-| 0x1F0 | db_close | `int(int handle)` |
-| 0x1F4 | db_exec | `int(int handle, const char *sql)` |
-| 0x1F8 | db_prepare | `int(int handle, const char *sql)` |
-| 0x1FC | db_step | `int(int handle)` |
-| 0x200 | db_column_int | `int(int handle, int col)` |
-| 0x204 | db_column_text | `const char *(int handle, int col)` |
-| 0x208 | db_finalize | `int(int handle)` |
-| 0x20C | db_last_error | `const char *(int handle)` |
-| 0x210 | db_mem_used | `u32(void)` |
-| 0x214 | db_open_existing | `int(const char *path, int writable)` |
-| 0x218 | db_prepare_only | `int(int handle, const char *sql)` |
-| 0x21C | db_bind_int | `int(int handle, int index, int value)` |
-| 0x220 | db_bind_text | `int(int handle, int index, const char *text, int length)` |
-| 0x224 | db_bind_blob | `int(int handle, int index, const void *data, int length)` |
-| 0x228 | db_bind_null | `int(int handle, int index)` |
-| 0x22C | db_error_code | `int(int handle)` |
-| 0x230 | serial_init | `void(u32 baud)` |
-| 0x234 | serial_puts | `void(const char *s)` |
-| 0x238 | serial_getchar | `int(void)` |
-| 0x23C | serial_putchar | `int(u8 ch)` |
-| 0x240 | serial_trygetchar | `int(void)` |
-| 0x244 | serial_is_initialized | `int(void)` |
-| 0x248 | np2_detect | `int(void)` |
-| 0x24C | np2_get_version | `void(char *buf, int size)` |
-| 0x250 | np2_get_cpu | `void(char *buf, int size)` |
-| 0x254 | np2_get_clock | `void(char *buf, int size)` |
-| 0x258 | np2_check_hostdrv | `int(char *buf, int size)` |
-| 0x25C | rshell_set_active | `void(int active)` |
-| 0x260 | host_open | `i32(const char *req, u32 len)` |
-| 0x264 | host_status | `i32(i32 h, u32 *status, u32 *length)` |
-| 0x268 | host_read | `i32(i32 h, void *buf, u32 cap)` |
-| 0x26C | host_write | `i32(i32 h, const void *buf, u32 len)` |
-| 0x270 | host_close | `i32(i32 h)` |
-| 0x274 | serial_init_vfast | `int(u32 baud)` |
-| 0x278 | serial_get_status | `int(u32 *mode, u32 *baud, u32 *fifo)` |
-| 0x27C | serial_diag | `int(SerialDiag *out)` |
-| 0x280 | host_notice_read | `int(u32 generation, u32 service, HostNotice *out)` |
-| 0x284 | host_notice_serial | `u32(void)` |
-| 0x288 | tvram_clear | `void(void)` |
-| 0x28C | tvram_putchar_at | `void(int x, int y, char ch, u8 attr)` |
-| 0x290 | tvram_putkanji_at | `void(int x, int y, u16 jis, u8 attr)` |
-| 0x294 | tvram_scroll | `void(void)` |
-| 0x298 | kcg_init | `void(void)` |
-| 0x29C | kcg_set_scale | `void(int s)` |
-| 0x2A0 | shell_putchar | `void(char ch, u8 attr)` |
-| 0x2A4 | shell_print_utf8 | `void(const char *utf8_str, u8 color)` |
-| 0x2A8 | console_get_cursor_x | `int(void)` |
-| 0x2AC | console_get_cursor_y | `int(void)` |
-| 0x2B0 | console_set_cursor | `void(int x, int y)` |
-| 0x2B4 | console_get_size | `void(int *w, int *h)` |
-| 0x2B8 | kcg_read_ank | `void(u8 ch, u8 *buf)` |
-| 0x2BC | kcg_read_kanji | `void(u16 jis_code, u8 *buf)` |
-| 0x2C0 | tvram_readchar_at | `void(int x, int y, u16 *code, u8 *attr)` |
-| 0x2C4 | tvram_reverse_cell | `int(int x, int y)` |
-| 0x2C8 | kcg_load_font | `int(const char *path)` |
-| 0x2CC | con_sink_read | `i32(void *buf, u32 cap)` |
-| 0x2D0 | con_sink_stat | `i32(u32 *pending, u32 *dropped)` |
-| 0x2D4 | unicode_to_jis | `u16(u32 cp)` |
-| 0x2D8 | font_source_open | `i32(const char *path, u32 *out_id, u32 *out_size)` |
-| 0x2DC | font_source_read_at | `i32(u32 id, u32 offset, void *dst, u32 len)` |
-| 0x2E0 | font_source_close | `i32(u32 id)` |
-| 0x2E4 | con_sink_capture | `int(u32 op)` |
-| 0x2E8 | kbd_trygetchar | `int(void)` |
-| 0x2EC | kbd_getchar | `int(void)` |
-| 0x2F0 | kbd_getkey | `int(void)` |
-| 0x2F4 | kbd_trygetkey | `int(void)` |
-| 0x2F8 | kbd_get_modifiers | `u32(void)` |
-| 0x2FC | ime_getchar | `int(void)` |
-| 0x300 | ime_trygetchar | `int(void)` |
-| 0x304 | ime_toggle | `void(void)` |
-| 0x308 | ime_is_active | `int(void)` |
-| 0x30C | ime_set_mode | `void(int mode)` |
-| 0x310 | ime_get_mode | `int(void)` |
-| 0x314 | ime_getkey | `int(void)` |
-| 0x318 | kbd_is_pressed | `int(int scancode)` |
-| 0x31C | mouse_poll | `void(void *info)` |
-| 0x320 | mouse_available | `int(void)` |
-| 0x324 | mouse_set_bounds | `void(i16 x_min, i16 y_min, i16 x_max, i16 y_max)` |
-| 0x328 | mouse_cursor_set_mode | `void(int mode)` |
-| 0x32C | mouse_cursor_show | `void(void)` |
-| 0x330 | mouse_cursor_hide | `void(void)` |
-| 0x334 | ime_switch_dict | `int(int variant)` |
-| 0x338 | ime_user_list | `int(const char *yomi_prefix, void *out, int max)` |
-| 0x33C | ime_user_delete | `int(const char *yomi, const char *kanji)` |
-| 0x340 | ime_user_export | `int(const char *path)` |
-| 0x344 | ime_user_clear | `int(void)` |
-| 0x348 | ime_trygetkey | `int(void)` |
-| 0x34C | kbd_dropped_count | `u32(void)` |
-| 0x350 | kbd_trygetrawkey | `int(void)` |
-| 0x354 | ime_feed_key | `int(int keydata)` |
-| 0x358 | ime_set_render | `void(void *table)` |
-| 0x35C | kbd_inject | `i32(const u8 *utf8, u32 len)` |
-| 0x360 | kbd_inject_pending | `u32(void)` |
-| 0x364 | kbd_peekkey | `int(void)` |
-| 0x368 | kbd_trygetchar_local | `int(void)` |
-| 0x36C | kbd_diag | `int(KbdDiag *out)` |
-| 0x370 | kbd_diag_log | `int(u32 after_seq, KbdDiagLogEnt *out, int max)` |
-| 0x374 | ime_dict_info | `int(int key, int offset, char *out, int capacity)` |
-| 0x378 | ime_dict_suspend | `int(int on)` |
-| 0x37C | in2_pad_state | `int(u32 slot, IN2_PadState *o)` |
-| 0x380 | in2_pad_caps | `int(u32 slot, IN2_PadCaps *o)` |
-| 0x384 | in2_pad_vibrate | `int(u32 slot, const IN2_Vibration *v)` |
-| 0x388 | in2_dev_count | `int(void)` |
-| 0x38C | in2_dev_info | `int(u32 i, IN2_DevInfo *o)` |
-| 0x390 | in2_read | `int(IN2_Event *out, u32 max)` |
-| 0x394 | in2_key_state | `int(u8 *out)` |
-| 0x398 | in2_mouse_state | `int(IN2_MouseState *o)` |
-| 0x39C | in2_acquire | `int(u32 flags)` |
-| 0x3A0 | in2_unacquire | `int(void)` |
-| 0x3A4 | in2_status | `int(IN2_Status *o)` |
-| 0x3A8 | in2_wm_state | `int(IN2_WmState *o)` |
-| 0x3AC | kbd_policy_set | `int(const void *wire, u32 length)` |
-| 0x3B0 | kbd_policy_get | `int(void *wire, u32 capacity, u32 *needed)` |
-| 0x3B4 | kbd_policy_reset | `int(void)` |
-| 0x3B8 | kbd_policy_context_set | `int(u32 context, u32 flags)` |
-| 0x3BC | kbd_policy_command_begin | `int(void)` |
-| 0x3C0 | kbd_policy_command_end | `int(void)` |
-| 0x3C4 | kbd_policy_delivery_set | `int(u32 mode)` |
-| 0x3C8 | kbd_policy_action_read | `int(KbdPolicyAction *out, u32 max)` |
-| 0x3CC | kbd_policy_key_read | `int(KbdPolicyKey *out, u32 max)` |
-| 0x3D0 | fm_startup_sound | `void(void)` |
-| 0x3D4 | fm_play_mml | `void(const char *mml)` |
-| 0x3D8 | buz_on | `void(void)` |
-| 0x3DC | buz_off | `void(void)` |
-| 0x3E0 | snd_bgm_play | `void(const char *mml)` |
-| 0x3E4 | snd_bgm_stop | `void(void)` |
-| 0x3E8 | snd_bgm_is_playing | `int(void)` |
-| 0x3EC | snd_se_play | `void(int se_id)` |
-| 0x3F0 | snd_se_play_raw | `void(int note, int duration_ticks, int tone)` |
-| 0x3F4 | snd_set_master | `void(int enable)` |
-| 0x3F8 | snd_bgm_set_persist | `void(int persist)` |
-| 0x3FC | fm_note_on | `void(int ch, int note)` |
-| 0x400 | fm_note_off | `void(int ch)` |
-| 0x404 | fm_set_tone_num | `void(int ch, int tone_num)` |
-| 0x408 | ssg_tone | `void(int ch, u16 period)` |
-| 0x40C | ssg_volume | `void(int ch, u8 vol)` |
-| 0x410 | ssg_all_off | `void(void)` |
-| 0x414 | snd_focus | `i32(int app_id)` |
-| 0x418 | pcm_open | `int(u32 rate)` |
-| 0x41C | pcm_write | `int(const void *buf, u32 bytes)` |
-| 0x420 | pcm_status | `int(u32 *free_bytes, u32 *counters)` |
-| 0x424 | pcm_close | `int(void)` |
-| 0x428 | pcm_set_volume | `int(u32 percent)` |
-| 0x42C | snd2_dev_count | `int(void)` |
-| 0x430 | snd2_dev_info | `int(u32 dev, SND2_DevInfo *o)` |
-| 0x434 | snd2_caps | `int(u32 dev, SND2_Caps *o, u32 size)` |
-| 0x438 | snd2_dsp_unit | `int(u32 dev, u32 unit, SND2_DspUnit *o)` |
-| 0x43C | snd2_dsp_param | `int(u32 dev, u32 unit, u32 i, SND2_DspParam *o)` |
-| 0x440 | snd2_dsp_insert | `int(u32 stream, u32 unit, const i32 *params, u32 n)` |
-| 0x444 | snd2_dsp_process | `int(u32 dev, u32 unit, const i32 *params, u32 n, const void *in, void *out, u32 frames, u32 fmt_index)` |
-| 0x448 | snd2_stream_open | `int(const SND2_StreamDesc *d, u32 *stream)` |
-| 0x44C | snd2_stream_write | `int(u32 stream, const void *buf, u32 bytes)` |
-| 0x450 | snd2_stream_start | `int(u32 stream)` |
-| 0x454 | snd2_stream_pause | `int(u32 stream)` |
-| 0x458 | snd2_stream_pos | `int(u32 stream, SND2_Pos *o)` |
-| 0x45C | snd2_stream_wait | `int(u32 stream, u32 frame, u32 timeout_ms)` |
-| 0x460 | snd2_stream_volume | `int(u32 stream, u32 left, u32 right)` |
-| 0x464 | snd2_stream_close | `int(u32 stream, u32 how)` |
-| 0x468 | av_focus_set | `int(int owner)` |
-| 0x46C | av_focus_get | `int(void)` |
-| 0x470 | snd2_chip_caps | `int(u32 dev, SND2_ChipCaps *o, u32 size)` |
-| 0x474 | snd2_chip_open | `int(u32 dev, u32 *h)` |
-| 0x478 | snd2_chip_write | `int(u32 h, const SND2_RegW *w, u32 n)` |
-| 0x47C | snd2_chip_read | `int(u32 h, u32 bank, u32 what, u32 reg)` |
-| 0x480 | snd2_chip_reset | `int(u32 h)` |
-| 0x484 | snd2_chip_close | `int(u32 h)` |
-| 0x488 | snd2_chip_run | `int(u32 h)` |
-| 0x48C | gui_call | `int(u32 op, u32 arg)` |
-| 0x490 | gui_register | `int(void *handler, void *pump)` |
-| 0x494 | surface_query | `int(u32 role, OS32_SurfaceQueryResult *out)` |
-| 0x498 | surface_lease | `int(u32 role, const OS32_SurfaceRef *ref, u32 access, OS32_LeaseView *out)` |
-| 0x49C | surface_unlease | `int(u32 token)` |
-| 0x4A0 | gfx2_adapter_count | `int(void)` |
-| 0x4A4 | gfx2_adapter_info | `int(u32 a, GFX2_AdapterInfo *o)` |
-| 0x4A8 | gfx2_adapter_gen | `int(u32 a, u32 *gen)` |
-| 0x4AC | gfx2_caps | `int(u32 a, GFX2_Caps *o, u32 size)` |
-| 0x4B0 | gfx2_check_op | `int(u32 a, const GFX2_Op *shape, u32 sfmt, u32 dfmt, u32 spool, u32 dpool, u32 *how)` |
-| 0x4B4 | gfx2_surface_create | `int(u32 a, u16 w, u16 h, u8 fmt, u8 pool, u8 usage, u32 *sid)` |
-| 0x4B8 | gfx2_surface_free | `int(u32 sid)` |
-| 0x4BC | gfx2_surface_desc | `int(u32 sid, GFX2_SurfaceDesc *o)` |
-| 0x4C0 | gfx2_screen_surface | `int(u32 a, u32 head, u32 role, u32 *sid)` |
-| 0x4C4 | gfx2_lock | `int(u32 sid, u32 flags, void **va, u32 *pitch)` |
-| 0x4C8 | gfx2_unlock | `int(u32 sid)` |
-| 0x4CC | gfx2_submit | `int(u32 a, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 *fence)` |
-| 0x4D0 | gfx2_fence_wait | `int(u32 a, u32 fence, u32 deadline_ms)` |
-| 0x4D4 | gfx2_fence_query | `int(u32 a, u32 *completed, u32 *failed_upto)` |
-| 0x4D8 | gfx2_head_info | `int(u32 a, u32 head, GFX2_HeadInfo *o)` |
-| 0x4DC | gfx2_connector_info | `int(u32 a, u32 c, GFX2_ConnectorInfo *o)` |
-| 0x4E0 | gfx2_connector_edid | `int(u32 a, u32 c, u32 block, u8 *out128)` |
-| 0x4E4 | gfx2_mode_count | `int(u32 a, u32 head, u32 fmt)` |
-| 0x4E8 | gfx2_mode_get | `int(u32 a, u32 head, u32 fmt, u32 i, GFX2_ModeInfo *o)` |
-| 0x4EC | gfx2_mode_set | `int(u32 a, u32 head, u32 conn_mask, u32 mode_id, u32 sid)` |
-| 0x4F0 | gfx2_flip | `int(u32 a, u32 head, u32 sid, u32 flags, u32 deadline_ms)` |
-| 0x4F4 | gfx2_vblank_wait | `int(u32 a, u32 head, u32 after, u32 deadline_ms, u32 *seen)` |
-| 0x4F8 | gfx2_palette | `int(u32 a, u32 first, u32 count, const u32 *xrgb)` |
-| 0x4FC | gfx2_gamma | `int(u32 a, u32 head, const u16 *rgb768)` |
-| 0x500 | gfx2_cursor_image | `int(u32 a, u32 head, u32 sid)` |
-| 0x504 | gfx2_cursor_move | `int(u32 a, u32 head, i32 x, i32 y)` |
-| 0x508 | gfx2_cursor_show | `int(u32 a, u32 head, u32 show)` |
-| 0x50C | gfx2_dpms | `int(u32 a, u32 head, u32 state)` |
-| 0x510 | gfx2_present | `int(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h)` |
-| 0x514 | gfx2_display_enter | `int(u32 mode, u32 *adapter, u32 *gen)` |
-| 0x518 | gfx2_display_leave | `int(u32 adapter)` |
-| 0x51C | gfx2_palette_get | `int(u32 a, u32 first, u32 count, u32 *rgb)` |
-| 0x520 | gfx2_session_info | `int(u32 a, GFX2_SessionInfo *out)` |
-| 0x524 | osri_show | `int(const char *path, u32 duration_ms)` |
-| 0x528 | gfx2_extended | `int(u32 a, u32 gen, const GFX2_ExtHeader *cmd)` |
-| 0x52C | gfx2_ext_caps | `int(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out)` |
-| 0x530 | gfx2_check_actual | `int(u32 a, u32 gen, const GFX2_Op *op, u32 *how)` |
-| 0x534 | gfx2_present_draw | `int(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h)` |
-| 0x538 | gfx2_surface_free_ref | `int(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone)` |
-| 0x53C | pc98_display | `int(u32 op, u32 sid, u32 addr, u32 bytes)` |
-| 0x540 | v86_selftest | `int(void)` |
-| 0x544 | v86_disktest | `int(const char *path)` |
-| 0x548 | v86_boot | `int(const char *path)` |
-| 0x54C | v86_boot2 | `int(const char *path, const char *second)` |
-| 0x550 | v86_gdc_capture | `int(int mode, V86Gcap *out)` |
-| 0x554 | v86s_begin | `int(const V86_Begin *b, u32 *sid)` |
-| 0x558 | v86s_run | `int(u32 sid, const V86_RunIn *in, V86_Exit *ex)` |
-| 0x55C | v86s_reserved_329 | `int(void)` |
-| 0x560 | v86s_end | `int(u32 sid)` |
-| 0x564 | v86s_run_batch | `int(u32 sid, const void *in, void *batch)` |
-| 0x568 | bootcfg_get | `int(const char *key, char *out, u32 cap)` |
-| 0x56C | bootcfg_update | `int(const char *key, const char *val, int only_existing)` |
-| 0x570 | sys_time_set | `int(const char *text)` |
-| 0x574 | ime_user_add | `int(const char *yomi, const char *kanji)` |
-| 0x578 | sys_fs_info | `int(const char *path, u32 index, OS32_FsInfo *out, u32 size)` |
-| 0x57C | ext2_raw_open | `int(const char *dev, int write, u32 *sectors)` |
-| 0x580 | ext2_raw_io | `int(int write, u32 sector, u32 count, void *buf)` |
-| 0x584 | ext2_check_request | `int(const char *dev, int mode)` |
-| 0x588 | sys_lseek64 | `int(int fd, const OS32_Off64 *off, int whence, OS32_Off64 *out)` |
-| 0x58C | sys_stat64 | `int(const char *path, OS32_Stat64 *buf, u32 size)` |
-| 0x590 | sys_fstat64 | `int(int fd, OS32_Stat64 *buf, u32 size)` |
-| 0x594 | fat_format | `int(int drv)` |
-| 0x598 | dev_info | `int(int idx, OS32_DevInfo *out, u32 size)` |
+| 0x10 | get_tick | `u32(void)` |
+| 0x14 | kprintf | `void(u8 attr, const char *fmt, ...)` |
+| 0x18 | rtc_read | `void(void *rtc_time)` |
+| 0x1C | sys_reboot | `void(void)` |
+| 0x20 | sys_halt | `void(void)` |
+| 0x24 | sys_time | `os_time_t(void)` |
+| 0x28 | sys_yield | `i32(void)` |
+| 0x2C | sys_time_now | `int(u32 *lo, u32 *hi)` |
+| 0x30 | caller_identity | `int(u32 *app, u32 *owner, u32 *generation)` |
+| 0x34 | kdebug_call | `i32(u32 op, void *buf, u32 size)` |
+| 0x38 | sys_ver_info | `int(void *out, u32 size)` |
+| 0x3C | boot_token_get | `void(u8 *out)` |
+| 0x40 | io_pump | `int(unsigned int budget_us)` |
+| 0x44 | mem_alloc | `void *(u32 size)` |
+| 0x48 | mem_free | `void(void *ptr)` |
+| 0x4C | sys_shm_alloc | `void *(int blocks)` |
+| 0x50 | sys_shm_lock | `int(void *ptr)` |
+| 0x54 | sys_shm_free | `int(void *ptr)` |
+| 0x58 | paging_is_present | `int(u32 addr)` |
+| 0x5C | mem_map | `void *(u32 bytes, void *hint, u32 flags)` |
+| 0x60 | mem_unmap | `int(void *base, u32 bytes)` |
+| 0x64 | mem_stat | `i32(i32 app_id, void *out, u32 size)` |
+| 0x68 | exec_run | `int(const char *path)` |
+| 0x6C | sys_exit | `void(int status)` |
+| 0x70 | sys_switch_shell | `int(const char *path)` |
+| 0x74 | exec_start | `i32(const char *cmdline)` |
+| 0x78 | exec_resume | `i32(i32 app_id, i32 wait_ret)` |
+| 0x7C | exec_park | `i32(void)` |
+| 0x80 | exec_kill | `i32(i32 app_id)` |
+| 0x84 | exec_app_state | `i32(i32 app_id)` |
+| 0x88 | exec_abort_clear | `i32(void)` |
+| 0x8C | launch_req | `i32(const char *cmdline)` |
+| 0x90 | launch_pending | `i32(void)` |
+| 0x94 | launch_take | `i32(char *buf, u32 cap, i32 *requester, i32 *kind, i32 *arg)` |
+| 0x98 | launch_report | `i32(i32 token, i32 rc)` |
+| 0x9C | launch_poll | `i32(i32 token, i32 *status)` |
+| 0xA0 | launch_cancel | `i32(i32 token)` |
+| 0xA4 | launch_child | `i32(i32 id)` |
+| 0xA8 | exec_last_result | `int(int *kind, int *code)` |
+| 0xAC | exec_stop_culprit | `i32(void)` |
+| 0xB0 | sys_unlink | `int(const char *path)` |
+| 0xB4 | sys_rename | `int(const char *oldpath, const char *newpath)` |
+| 0xB8 | sys_mkdir | `int(const char *path)` |
+| 0xBC | sys_ls | `int(const char *path, void *cb, void *ctx)` |
+| 0xC0 | sys_mount | `int(const char *prefix, const char *dev, const char *fs)` |
+| 0xC4 | sys_is_mounted | `int(const char *prefix)` |
+| 0xC8 | sys_chdir | `int(const char *path)` |
+| 0xCC | sys_getcwd | `const char *(void)` |
+| 0xD0 | vfs_devname | `const char *(const char *prefix)` |
+| 0xD4 | vfs_sync | `int(void)` |
+| 0xD8 | sys_rmdir | `int(const char *path)` |
+| 0xDC | sys_open | `int(const char *path, int mode)` |
+| 0xE0 | sys_close | `void(int fd)` |
+| 0xE4 | sys_read | `int(int fd, void *buf, u32 size)` |
+| 0xE8 | sys_write | `int(int fd, const void *buf, u32 size)` |
+| 0xEC | sys_lseek | `int(int fd, int offset, int whence)` |
+| 0xF0 | sys_isatty | `int(int fd)` |
+| 0xF4 | sys_redirect_fd | `int(int fd, const char *path, int mode)` |
+| 0xF8 | sys_reset_redirect | `void(int fd)` |
+| 0xFC | sys_pipe_alloc | `int(void)` |
+| 0x100 | sys_pipe_free | `void(int id)` |
+| 0x104 | sys_pipe_get_buf | `u8 *(int id)` |
+| 0x108 | sys_pipe_get_len | `u32(int id)` |
+| 0x10C | sys_redirect_fd_buf | `int(int fd, u8 *buf, u32 size, u32 len)` |
+| 0x110 | sys_redirect_get_buf_len | `u32(int fd)` |
+| 0x114 | sys_set_mtime | `int(const char *path, u32 mtime)` |
+| 0x118 | sys_umount_checked | `int(const char *prefix)` |
+| 0x11C | sys_ls_window | `int(const char *path, u32 skip, OS32_LsPacket *out)` |
+| 0x120 | sys_unlink_target | `int(const char *path)` |
+| 0x124 | sys_same_file | `int(const char *first, const char *second)` |
+| 0x128 | dev_count | `int(void)` |
+| 0x12C | ide_init | `void(void)` |
+| 0x130 | ide_drive_present | `int(int drv)` |
+| 0x134 | ide_identify | `int(int drv, void *info)` |
+| 0x138 | ide_read_sector | `int(int drv, u32 lba, void *buf)` |
+| 0x13C | ext2_format | `int(int drv, u32 sectors)` |
+| 0x140 | ide_write_sector | `int(int drv, u32 lba, const void *buf)` |
+| 0x144 | ide_write_sectors | `int(int drv, u32 lba, u32 cnt, const void *buf)` |
+| 0x148 | ide_get_info | `int(int drv, void *info)` |
+| 0x14C | loop_attach | `int(const char *path, int slot)` |
+| 0x150 | loop_detach | `void(int slot)` |
+| 0x154 | loop_status | `int(int slot, u32 *total, int *bps)` |
+| 0x158 | dev_blk_read | `int(const char *dev_name, u32 lba, int count, void *buf)` |
+| 0x15C | dev_blk_write | `int(const char *dev_name, u32 lba, int count, const void *buf)` |
+| 0x160 | pci_count | `int(void)` |
+| 0x164 | pci_get | `int(u32 idx, void *out)` |
+| 0x168 | pci_cfg_read32 | `u32(u32 bus, u32 dev, u32 fn, u32 reg)` |
+| 0x16C | pci_bind_info | `int(u32 idx, void *out)` |
+| 0x170 | ext2_format_at | `int(int drv, u32 start_lba, u32 length)` |
+| 0x174 | dev_mount_count | `int(int drv)` |
+| 0x178 | hdd_geom_info | `int(int drv, HddGeom *out)` |
+| 0x17C | boot_image_info | `int(BootImageInfo *out)` |
+| 0x180 | sfs_begin | `int(void)` |
+| 0x184 | sfs_end | `int(int exit_code)` |
+| 0x188 | install_begin | `int(const InstallPlanV1 *plan, u32 *handle)` |
+| 0x18C | install_rescan | `int(u32 handle)` |
+| 0x190 | install_end | `int(u32 handle, u32 outcome)` |
+| 0x194 | install_begin_replace | `int(const InstallPlanV1 *plan, u32 *handle)` |
+| 0x198 | ide_flush | `int(int drv)` |
+| 0x19C | hd0_root_lba | `int(u32 *out)` |
+| 0x1A0 | db_open | `int(const char *path)` |
+| 0x1A4 | db_close | `int(int handle)` |
+| 0x1A8 | db_exec | `int(int handle, const char *sql)` |
+| 0x1AC | db_prepare | `int(int handle, const char *sql)` |
+| 0x1B0 | db_step | `int(int handle)` |
+| 0x1B4 | db_column_int | `int(int handle, int col)` |
+| 0x1B8 | db_column_text | `const char *(int handle, int col)` |
+| 0x1BC | db_finalize | `int(int handle)` |
+| 0x1C0 | db_last_error | `const char *(int handle)` |
+| 0x1C4 | db_mem_used | `u32(void)` |
+| 0x1C8 | db_open_existing | `int(const char *path, int writable)` |
+| 0x1CC | db_prepare_only | `int(int handle, const char *sql)` |
+| 0x1D0 | db_bind_int | `int(int handle, int index, int value)` |
+| 0x1D4 | db_bind_text | `int(int handle, int index, const char *text, int length)` |
+| 0x1D8 | db_bind_blob | `int(int handle, int index, const void *data, int length)` |
+| 0x1DC | db_bind_null | `int(int handle, int index)` |
+| 0x1E0 | db_error_code | `int(int handle)` |
+| 0x1E4 | serial_init | `void(u32 baud)` |
+| 0x1E8 | serial_puts | `void(const char *s)` |
+| 0x1EC | serial_getchar | `int(void)` |
+| 0x1F0 | serial_putchar | `int(u8 ch)` |
+| 0x1F4 | serial_trygetchar | `int(void)` |
+| 0x1F8 | serial_is_initialized | `int(void)` |
+| 0x1FC | rshell_set_active | `void(int active)` |
+| 0x200 | host_open | `i32(const char *req, u32 len)` |
+| 0x204 | host_status | `i32(i32 h, u32 *status, u32 *length)` |
+| 0x208 | host_read | `i32(i32 h, void *buf, u32 cap)` |
+| 0x20C | host_write | `i32(i32 h, const void *buf, u32 len)` |
+| 0x210 | host_close | `i32(i32 h)` |
+| 0x214 | serial_init_vfast | `int(u32 baud)` |
+| 0x218 | serial_get_status | `int(u32 *mode, u32 *baud, u32 *fifo)` |
+| 0x21C | serial_diag | `int(SerialDiag *out)` |
+| 0x220 | host_notice_read | `int(u32 generation, u32 service, HostNotice *out)` |
+| 0x224 | host_notice_serial | `u32(void)` |
+| 0x228 | tvram_clear | `void(void)` |
+| 0x22C | tvram_putchar_at | `void(int x, int y, char ch, u8 attr)` |
+| 0x230 | tvram_putkanji_at | `void(int x, int y, u16 jis, u8 attr)` |
+| 0x234 | tvram_scroll | `void(void)` |
+| 0x238 | kcg_init | `void(void)` |
+| 0x23C | kcg_set_scale | `void(int s)` |
+| 0x240 | shell_putchar | `void(char ch, u8 attr)` |
+| 0x244 | shell_print_utf8 | `void(const char *utf8_str, u8 color)` |
+| 0x248 | console_get_cursor_x | `int(void)` |
+| 0x24C | console_get_cursor_y | `int(void)` |
+| 0x250 | console_set_cursor | `void(int x, int y)` |
+| 0x254 | console_get_size | `void(int *w, int *h)` |
+| 0x258 | kcg_read_ank | `void(u8 ch, u8 *buf)` |
+| 0x25C | kcg_read_kanji | `void(u16 jis_code, u8 *buf)` |
+| 0x260 | tvram_readchar_at | `void(int x, int y, u16 *code, u8 *attr)` |
+| 0x264 | tvram_reverse_cell | `int(int x, int y)` |
+| 0x268 | kcg_load_font | `int(const char *path)` |
+| 0x26C | con_sink_read | `i32(void *buf, u32 cap)` |
+| 0x270 | con_sink_stat | `i32(u32 *pending, u32 *dropped)` |
+| 0x274 | unicode_to_jis | `u16(u32 cp)` |
+| 0x278 | font_source_open | `i32(const char *path, u32 *out_id, u32 *out_size)` |
+| 0x27C | font_source_read_at | `i32(u32 id, u32 offset, void *dst, u32 len)` |
+| 0x280 | font_source_close | `i32(u32 id)` |
+| 0x284 | con_sink_capture | `int(u32 op)` |
+| 0x288 | kbd_trygetchar | `int(void)` |
+| 0x28C | kbd_getchar | `int(void)` |
+| 0x290 | kbd_getkey | `int(void)` |
+| 0x294 | kbd_trygetkey | `int(void)` |
+| 0x298 | kbd_get_modifiers | `u32(void)` |
+| 0x29C | ime_toggle | `void(void)` |
+| 0x2A0 | ime_is_active | `int(void)` |
+| 0x2A4 | ime_set_mode | `void(int mode)` |
+| 0x2A8 | ime_get_mode | `int(void)` |
+| 0x2AC | ime_getkey | `int(void)` |
+| 0x2B0 | kbd_is_pressed | `int(int scancode)` |
+| 0x2B4 | mouse_poll | `void(void *info)` |
+| 0x2B8 | mouse_available | `int(void)` |
+| 0x2BC | mouse_set_bounds | `void(i16 x_min, i16 y_min, i16 x_max, i16 y_max)` |
+| 0x2C0 | mouse_cursor_set_mode | `void(int mode)` |
+| 0x2C4 | mouse_cursor_show | `void(void)` |
+| 0x2C8 | mouse_cursor_hide | `void(void)` |
+| 0x2CC | ime_user_list | `int(const char *yomi_prefix, void *out, int max)` |
+| 0x2D0 | ime_user_delete | `int(const char *yomi, const char *kanji)` |
+| 0x2D4 | ime_user_export | `int(const char *path)` |
+| 0x2D8 | ime_user_clear | `int(void)` |
+| 0x2DC | ime_trygetkey | `int(void)` |
+| 0x2E0 | kbd_dropped_count | `u32(void)` |
+| 0x2E4 | kbd_trygetrawkey | `int(void)` |
+| 0x2E8 | ime_feed_key | `int(int keydata)` |
+| 0x2EC | ime_set_render | `void(void *table)` |
+| 0x2F0 | kbd_inject | `i32(const u8 *utf8, u32 len)` |
+| 0x2F4 | kbd_inject_pending | `u32(void)` |
+| 0x2F8 | kbd_peekkey | `int(void)` |
+| 0x2FC | kbd_trygetchar_local | `int(void)` |
+| 0x300 | kbd_diag | `int(KbdDiag *out)` |
+| 0x304 | kbd_diag_log | `int(u32 after_seq, KbdDiagLogEnt *out, int max)` |
+| 0x308 | ime_dict_info | `int(int key, int offset, char *out, int capacity)` |
+| 0x30C | ime_dict_suspend | `int(int on)` |
+| 0x310 | in2_pad_state | `int(u32 slot, IN2_PadState *o)` |
+| 0x314 | in2_pad_caps | `int(u32 slot, IN2_PadCaps *o)` |
+| 0x318 | in2_pad_vibrate | `int(u32 slot, const IN2_Vibration *v)` |
+| 0x31C | in2_dev_count | `int(void)` |
+| 0x320 | in2_dev_info | `int(u32 i, IN2_DevInfo *o)` |
+| 0x324 | in2_read | `int(IN2_Event *out, u32 max)` |
+| 0x328 | in2_key_state | `int(u8 *out)` |
+| 0x32C | in2_mouse_state | `int(IN2_MouseState *o)` |
+| 0x330 | in2_acquire | `int(u32 flags)` |
+| 0x334 | in2_unacquire | `int(void)` |
+| 0x338 | in2_status | `int(IN2_Status *o)` |
+| 0x33C | in2_wm_state | `int(IN2_WmState *o)` |
+| 0x340 | kbd_policy_set | `int(const void *wire, u32 length)` |
+| 0x344 | kbd_policy_get | `int(void *wire, u32 capacity, u32 *needed)` |
+| 0x348 | kbd_policy_reset | `int(void)` |
+| 0x34C | kbd_policy_context_set | `int(u32 context, u32 flags)` |
+| 0x350 | kbd_policy_command_begin | `int(void)` |
+| 0x354 | kbd_policy_command_end | `int(void)` |
+| 0x358 | kbd_policy_delivery_set | `int(u32 mode)` |
+| 0x35C | kbd_policy_action_read | `int(KbdPolicyAction *out, u32 max)` |
+| 0x360 | kbd_policy_key_read | `int(KbdPolicyKey *out, u32 max)` |
+| 0x364 | buz_on | `void(void)` |
+| 0x368 | buz_off | `void(void)` |
+| 0x36C | snd2_dev_count | `int(void)` |
+| 0x370 | snd2_dev_info | `int(u32 dev, SND2_DevInfo *o)` |
+| 0x374 | snd2_caps | `int(u32 dev, SND2_Caps *o, u32 size)` |
+| 0x378 | snd2_dsp_unit | `int(u32 dev, u32 unit, SND2_DspUnit *o)` |
+| 0x37C | snd2_dsp_param | `int(u32 dev, u32 unit, u32 i, SND2_DspParam *o)` |
+| 0x380 | snd2_dsp_insert | `int(u32 stream, u32 unit, const i32 *params, u32 n)` |
+| 0x384 | snd2_dsp_process | `int(u32 dev, u32 unit, const i32 *params, u32 n, const void *in, void *out, u32 frames, u32 fmt_index)` |
+| 0x388 | snd2_stream_open | `int(const SND2_StreamDesc *d, u32 *stream)` |
+| 0x38C | snd2_stream_write | `int(u32 stream, const void *buf, u32 bytes)` |
+| 0x390 | snd2_stream_start | `int(u32 stream)` |
+| 0x394 | snd2_stream_pause | `int(u32 stream)` |
+| 0x398 | snd2_stream_pos | `int(u32 stream, SND2_Pos *o)` |
+| 0x39C | snd2_stream_wait | `int(u32 stream, u32 frame, u32 timeout_ms)` |
+| 0x3A0 | snd2_stream_volume | `int(u32 stream, u32 left, u32 right)` |
+| 0x3A4 | snd2_stream_close | `int(u32 stream, u32 how)` |
+| 0x3A8 | av_focus_set | `int(int owner)` |
+| 0x3AC | av_focus_get | `int(void)` |
+| 0x3B0 | snd2_chip_caps | `int(u32 dev, SND2_ChipCaps *o, u32 size)` |
+| 0x3B4 | snd2_chip_open | `int(u32 dev, u32 *h)` |
+| 0x3B8 | snd2_chip_write | `int(u32 h, const SND2_RegW *w, u32 n)` |
+| 0x3BC | snd2_chip_read | `int(u32 h, u32 bank, u32 what, u32 reg)` |
+| 0x3C0 | snd2_chip_reset | `int(u32 h)` |
+| 0x3C4 | snd2_chip_close | `int(u32 h)` |
+| 0x3C8 | snd2_chip_run | `int(u32 h)` |
+| 0x3CC | gui_call | `int(u32 op, u32 arg)` |
+| 0x3D0 | gui_register | `int(void *handler, void *pump)` |
+| 0x3D4 | surface_query | `int(u32 role, OS32_SurfaceQueryResult *out)` |
+| 0x3D8 | surface_lease | `int(u32 role, const OS32_SurfaceRef *ref, u32 access, OS32_LeaseView *out)` |
+| 0x3DC | surface_unlease | `int(u32 token)` |
+| 0x3E0 | gfx2_adapter_count | `int(void)` |
+| 0x3E4 | gfx2_adapter_info | `int(u32 a, GFX2_AdapterInfo *o)` |
+| 0x3E8 | gfx2_adapter_gen | `int(u32 a, u32 *gen)` |
+| 0x3EC | gfx2_caps | `int(u32 a, GFX2_Caps *o, u32 size)` |
+| 0x3F0 | gfx2_check_op | `int(u32 a, const GFX2_Op *shape, u32 sfmt, u32 dfmt, u32 spool, u32 dpool, u32 *how)` |
+| 0x3F4 | gfx2_surface_create | `int(u32 a, u16 w, u16 h, u8 fmt, u8 pool, u8 usage, u32 *sid)` |
+| 0x3F8 | gfx2_surface_free | `int(u32 sid)` |
+| 0x3FC | gfx2_surface_desc | `int(u32 sid, GFX2_SurfaceDesc *o)` |
+| 0x400 | gfx2_screen_surface | `int(u32 a, u32 head, u32 role, u32 *sid)` |
+| 0x404 | gfx2_lock | `int(u32 sid, u32 flags, void **va, u32 *pitch)` |
+| 0x408 | gfx2_unlock | `int(u32 sid)` |
+| 0x40C | gfx2_submit | `int(u32 a, const GFX2_Op *ops, u32 n, u32 gen, u32 *done, u32 *fence)` |
+| 0x410 | gfx2_fence_wait | `int(u32 a, u32 fence, u32 deadline_ms)` |
+| 0x414 | gfx2_fence_query | `int(u32 a, u32 *completed, u32 *failed_upto)` |
+| 0x418 | gfx2_head_info | `int(u32 a, u32 head, GFX2_HeadInfo *o)` |
+| 0x41C | gfx2_connector_info | `int(u32 a, u32 c, GFX2_ConnectorInfo *o)` |
+| 0x420 | gfx2_connector_edid | `int(u32 a, u32 c, u32 block, u8 *out128)` |
+| 0x424 | gfx2_mode_count | `int(u32 a, u32 head, u32 fmt)` |
+| 0x428 | gfx2_mode_get | `int(u32 a, u32 head, u32 fmt, u32 i, GFX2_ModeInfo *o)` |
+| 0x42C | gfx2_mode_set | `int(u32 a, u32 head, u32 conn_mask, u32 mode_id, u32 sid)` |
+| 0x430 | gfx2_flip | `int(u32 a, u32 head, u32 sid, u32 flags, u32 deadline_ms)` |
+| 0x434 | gfx2_vblank_wait | `int(u32 a, u32 head, u32 after, u32 deadline_ms, u32 *seen)` |
+| 0x438 | gfx2_palette | `int(u32 a, u32 first, u32 count, const u32 *xrgb)` |
+| 0x43C | gfx2_gamma | `int(u32 a, u32 head, const u16 *rgb768)` |
+| 0x440 | gfx2_cursor_image | `int(u32 a, u32 head, u32 sid)` |
+| 0x444 | gfx2_cursor_move | `int(u32 a, u32 head, i32 x, i32 y)` |
+| 0x448 | gfx2_cursor_show | `int(u32 a, u32 head, u32 show)` |
+| 0x44C | gfx2_dpms | `int(u32 a, u32 head, u32 state)` |
+| 0x450 | gfx2_present | `int(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h)` |
+| 0x454 | gfx2_display_enter | `int(u32 mode, u32 *adapter, u32 *gen)` |
+| 0x458 | gfx2_display_leave | `int(u32 adapter)` |
+| 0x45C | gfx2_palette_get | `int(u32 a, u32 first, u32 count, u32 *rgb)` |
+| 0x460 | gfx2_session_info | `int(u32 a, GFX2_SessionInfo *out)` |
+| 0x464 | osri_show | `int(const char *path, u32 duration_ms)` |
+| 0x468 | gfx2_extended | `int(u32 a, u32 gen, const GFX2_ExtHeader *cmd)` |
+| 0x46C | gfx2_ext_caps | `int(u32 a, u32 gen, u32 code, GFX2_ExtCaps *out)` |
+| 0x470 | gfx2_check_actual | `int(u32 a, u32 gen, const GFX2_Op *op, u32 *how)` |
+| 0x474 | gfx2_present_draw | `int(u32 a, u32 head, i16 x, i16 y, u16 w, u16 h)` |
+| 0x478 | gfx2_surface_free_ref | `int(u32 a, u32 alloc_ag, u32 sid, u32 sg, u32 *gone)` |
+| 0x47C | pc98_display | `int(u32 op, u32 sid, u32 addr, u32 bytes)` |
+| 0x480 | v86_selftest | `int(void)` |
+| 0x484 | v86_disktest | `int(const char *path)` |
+| 0x488 | v86_boot2 | `int(const char *path, const char *second)` |
+| 0x48C | v86_gdc_capture | `int(int mode, V86Gcap *out)` |
+| 0x490 | v86s_begin | `int(const V86_Begin *b, u32 *sid)` |
+| 0x494 | v86s_run | `int(u32 sid, const V86_RunIn *in, V86_Exit *ex)` |
+| 0x498 | v86s_end | `int(u32 sid)` |
+| 0x49C | v86s_run_batch | `int(u32 sid, const void *in, void *batch)` |
+| 0x4A0 | bootcfg_get | `int(const char *key, char *out, u32 cap)` |
+| 0x4A4 | bootcfg_update | `int(const char *key, const char *val, int only_existing)` |
+| 0x4A8 | sys_time_set | `int(const char *text)` |
+| 0x4AC | ime_user_add | `int(const char *yomi, const char *kanji)` |
+| 0x4B0 | sys_fs_info | `int(const char *path, u32 index, OS32_FsInfo *out, u32 size)` |
+| 0x4B4 | ext2_raw_open | `int(const char *dev, int write, u32 *sectors)` |
+| 0x4B8 | ext2_raw_io | `int(int write, u32 sector, u32 count, void *buf)` |
+| 0x4BC | ext2_check_request | `int(const char *dev, int mode)` |
+| 0x4C0 | sys_lseek64 | `int(int fd, const OS32_Off64 *off, int whence, OS32_Off64 *out)` |
+| 0x4C4 | sys_stat64 | `int(const char *path, OS32_Stat64 *buf, u32 size)` |
+| 0x4C8 | sys_fstat64 | `int(int fd, OS32_Stat64 *buf, u32 size)` |
+| 0x4CC | fat_format | `int(int drv)` |
+| 0x4D0 | dev_info | `int(int idx, OS32_DevInfo *out, u32 size)` |
 
 <!-- KAPI functions end -->
 
@@ -780,7 +729,7 @@ fd 0 はファイルからの `<` の時だけ動き、端末とパイプは INV
 `sys_stat64` と `sys_fstat64` は `OS32_Stat64` (44 バイト) の先頭から
 指定長と構造体長の小さい方までを書き、先頭の size に書いた長さを返す。
 size 欄を収められないときは INVAL。st_size_lo と st_size_hi はバイト数の下位・上位各 32 ビット。
-st_blocks は 512 バイト単位の u32。旧 OS32_Stat の配置は変わらない。
+st_blocks は 512 バイト単位の u32。旧 OS32_Stat は v117 からカーネル内部だけで使う。
 一覧の 264 バイトのうち末尾 3 バイトは size_hi (下位の桁から順)。
 C では `OS32_LS_SIZE_HI(entry)` で上位を、Rust では `entry.size64()` で全体を読む。
 open と seek の上限は [大きいファイルと FD](06_filesystem.md#大きいファイルと-fd) に従う。
@@ -838,13 +787,13 @@ OS32_ERR_NOSYS、書き込み失敗は OS32_ERR_IO。
 
 v62 まではデータ欄 (`sbrk_heap_limit` / `shm_base`) を関数表の**直後**に置いていたので、
 関数を 1 つ足すたびにオフセットが 4 バイト動き、旧バイナリが黙って別の値を読んでいた
-(v61 のアプリを v62 で走らせると malloc が全部 ENOMEM)。v63 から:
+(v61 のアプリを v62 で走らせると malloc が全部 ENOMEM)。v63 で容量を予約し、v117 でデータ欄を関数の前へ移した。
 
 | 項目 | 値 | 正典 |
 |---|---|---|
 | 関数表の容量 R | **384** スロット (`KAPI_FUNC_CAPACITY`) | `sdk/kapi.json` の `func_capacity` |
-| データ欄の先頭 | **0x608** = 8 + 4 × R (`KAPI_DATA_FIELDS_OFF`) | `sdk/gen_kapi.py` が生成 |
-| 予約スロット | `v86s_reserved_329` は旧口を予約したもので、実表の wrapper が `OS32_ERR_NOSYS` を返す。末尾の `kapi_reserved[]` は実表が 0。ユーザー表のスタブから入ると dispatch が `slot >= KAPI_FUNC_COUNT` で拒否する。 | [実表の初期化](../sys/kern/exec/exec_kapi_init.inc)・[wrapper](../sys/kapi/kapi_generated.c)・[dispatch](../sys/kern/exec/exec_syscall.inc) |
+| データ欄の先頭 | **0x08** (`KAPI_DATA_FIELDS_OFF`) | `sdk/gen_kapi.py` が生成 |
+| 予約スロット |  `kapi_reserved[]` は実表が 0。ユーザー表のスタブから入ると dispatch が `slot >= KAPI_FUNC_COUNT` で拒否する。 | [実表の初期化](../sys/kern/exec/exec_kapi_init.inc)・[wrapper](../sys/kapi/kapi_generated.c)・[dispatch](../sys/kern/exec/exec_syscall.inc) |
 | ユーザー表の配置 | 第 1 頁に表 (0x000〜0x60f) と文字列 (0x610〜0x70f)。第 2 頁にスタブ (0x1000〜0x1bff) と sys_ls shim (0x1c00〜0x1cbf)。両頁とも USER/RO。 | `sys/kern/exec/ring3_str.h` |
 
 関数を足すときは `kapi_reserved[]` が 1 本減るだけで、データ欄は動かない。**関数数が R を
@@ -870,9 +819,9 @@ Rust の os32api が ELF の**非ロード**のセクション `.os32_kapi_layou
 | `sys/kern/mm/shlib.c` (`libos32gui.shlib`) | 載せない (GUI shlib 無効)。GUI を選んでいても CUI shell で起動する |
 | `libos32gui.shlib` 自身 | `os32gui_shlib_init` は `api->version < 63` (旧カーネル) なら `os32_init` の**前に** `OS32_ERR_VERSION` で返し、以後の全エクスポートは初期化成功フラグの門で失敗を返す |
 
-**作り直し忘れの検出**: crt の大域変数 `kapi` の実名は `os32_kapi_v89`
+**作り直し忘れの検出**: crt の大域変数 `kapi` の実名は `os32_kapi_v117`
 (生成ヘッダの `#define kapi OS32_KAPI_CRT_SYMBOL`、`__KERNEL_BUILD__` では無効)。
-v62 以前にコンパイルしたオブジェクトは `kapi` を参照したままなので、新しい crt と
+v89〜v116 のオブジェクトは旧実名を参照したままなので、新しい crt と
 リンクすると未定義参照で落ちる。名前は `sdk/kapi.json` の `crt_kapi_symbol` で、
 配置が変わるときにだけ変える。
 
@@ -917,12 +866,11 @@ hash・リンク入力を記録する。空の apps/game は除外と明記し�
 |---|---|---|
 | `bootcfg_get` (key), `bootcfg_update` (key/val) | `sys/kapi/kapi_strings.c` → 起動設定 | 各 256 B、全入力を写してから wrapper へ |
 | `kprintf` (fmt / `%s` / `...`) | T4b-8 表示群、`sys/kapi/kapi_print.c` → `kvprintf` | 今回 B1 接続。契約は [下記](#kprintf-の-cpl3-入力境界-t4b-8) |
-| `sys_unlink`, `sys_unlink_target`, `sys_same_file` (first/second), `sys_rename` (oldpath/newpath), `sys_mkdir`, `sys_rmdir`, `sys_chdir`, `sys_open`, `sys_stat`, `sys_redirect_fd` | T4b-8 パス群、生成 wrapper → VFS/redirect | B1 接続済み。保存 USER caller で全入力を写してから wrapper へ |
-| `sys_mount` (prefix/dev/fs), `sys_umount`, `sys_umount_checked`, `sys_is_mounted`, `vfs_devname` | T4b-8 マウント群、生成 wrapper → VFS | B1 接続済み。prefix/dev/fs の全入力を写してから副作用へ |
-| `path_set_drive`, `path_set_cwd`, `path_parse` | T4b-8 パス群、`lib/path.c` | B1 接続済み。validator/共有 cwd 更新より前にコピー |
-| `kcg_load_font`, `loop_attach`, `dev_blk_read`, `dev_blk_write`, `v86_disktest`, `v86_boot`, `v86_boot2` (path/second), `sys_switch_shell` | T4b-8 装置・起動パス群、各 target | B1 接続済み。`v86_boot2` の second=NULL の意味も維持 |
+| `sys_unlink`, `sys_unlink_target`, `sys_same_file` (first/second), `sys_rename` (oldpath/newpath), `sys_mkdir`, `sys_rmdir`, `sys_chdir`, `sys_open`, `sys_stat64`, `sys_redirect_fd` | T4b-8 パス群、生成 wrapper → VFS/redirect | B1 接続済み。保存 USER caller で全入力を写してから wrapper へ |
+| `sys_mount` (prefix/dev/fs), `sys_umount_checked`, `sys_is_mounted`, `vfs_devname` | T4b-8 マウント群、生成 wrapper → VFS | B1 接続済み。prefix/dev/fs の全入力を写してから副作用へ |
+| `kcg_load_font`, `loop_attach`, `dev_blk_read`, `dev_blk_write`, `v86_disktest`, `v86_boot2` (path/second), `sys_switch_shell` | T4b-8 装置・起動パス群、各 target | B1 接続済み。`v86_boot2` の second=NULL の意味も維持 |
 | `exec_run`, `exec_start`, `launch_req` | T4b-8 コマンド群、`sys/kern/exec/exec.c`, `sys/kern/exec/launch.c` | B1 接続済み。コマンド全体を写してから起動/要求登録へ |
-| `serial_puts`, `shell_print_utf8`, `fm_play_mml`, `snd_bgm_play` | T4b-8 文字列出力・MML 群、各 target | B1 接続済み。出力/音源操作前にコピー、STOP/fault の所有者回収で staging を返す |
+| `serial_puts`, `shell_print_utf8` | T4b-8 文字列出力 群、各 target | B1 接続済み。出力前にコピー、STOP/fault の所有者回収で staging を返す |
 | `sys_ls`, `sys_ls_window` | T2e の私的 ls shim / `sys/kern/exec/ring3_ls.c` | USER の旧 callback 入口は拒否。window/旧 shim は B1 コピーで 256B 内の NUL を必須とし、上限で補わない |
 | `sys_set_mtime`, `sys_stat64`, `sys_fs_info`, `ext2_raw_open`, `ext2_check_request` | `sys/kapi/kapi_strings.c` | 第 1 引数を終端まで写す。256B 上限、NULL は各 target が扱う。 |
 | `db_open`, `db_open_existing`, `db_exec`, `db_prepare`, `db_prepare_only` | T4b-1 / `sys/kapi/kapi_db.c` | B1 コピー済み。DB path/SQL の既定上限・拒否時不変を維持 |
@@ -950,7 +898,7 @@ T4b-8 の上記各群は host の境界・副作用前拒否・生ポインタ�
 | パス・装置名・マウントの prefix/dev/fs・`path_*` | `VFS_MAX_PATH` (256B) |
 | `exec_run` / `exec_start` のコマンド | `KAPI_STRING_CAP` (4096B) |
 | `launch_req` のコマンド | `LAUNCH_CMDLINE_MAX` (256B) |
-| `serial_puts` / `shell_print_utf8` / `fm_play_mml` / `snd_bgm_play` | `KAPI_STRING_CAP` (4096B) |
+| `serial_puts` / `shell_print_utf8` | `KAPI_STRING_CAP` (4096B) |
 
 ページの最後または上限の最後の NUL は成功し、その次を読まない。欠落ページ・範囲外・上限内未終端・確保失敗は全 staging を返してから fault-kill する。`sys_ls_window` と旧 ls shim のパスも 256B 内の NUL を必須にし、上限で NUL を補わない。旧 `sys_ls` の USER callback 入口は引き続き拒否する。FEP は T5a-1、ページ 0 の NP 化は T7。
 
@@ -973,14 +921,6 @@ VFS パスの NULL=cwd、`sys_redirect_fd` の NULL 拒否の戻り値、`sys_mo
 > **`sys_getcwd` と同じ 1 本の写し**を返す (どちらを呼んでももう一方の返り値は
 > 上書きされる — 次の KAPI 呼び出しより前に読み切る)。スロット・引数・戻り型・版は不変。
 >
-> **`path_get_drive` / `path_get_cwd` も同じ** (同票のレビュー往復 2): `lib/path.c` の
-> `cur_drive` / `cur_cwd` はカーネル帯の static。target を `path_get_drive_user` /
-> `path_get_cwd_user` に差し替え、CPL=3 には**同じ 1 本の写し**を返す。これで
-> `const char *` を返す KAPI 6 本はすべて CPL=3 が読める場所を返す (`sys_getcwd` /
-> `vfs_devname` / `path_get_drive` / `path_get_cwd` = トランポリンの写し、`db_last_error` /
-> `db_column_text` = 共有メモリ)。**4 本の写しは共用**なので、どれかを呼べば他の 3 本の
-> 返り値は上書きされる。kselftest の
-> `test_tramp_user_str` が実機で返り番地を見る。
 
 
 PowerMac の `gfx_hardware_scroll(lines)` は最後に提示した INDEX8 像を論理行単位で循環表示する。正数で上、負数で下へ移り、端を越えた行は反対端に現れる。
@@ -1014,17 +954,17 @@ Minimal だけを入れた HDD などで `kkc.dic` がない場合も (起動 FD
 
 ### デバイス / ループバック / システム情報 (v33)
 
-`ide_get_info`、`sys_get_build_info`、`loop_attach`、`loop_detach`、`loop_status`、`dev_blk_read`、`dev_blk_write`。
+`ide_get_info`、`loop_attach`、`loop_detach`、`loop_status`、`dev_blk_read`、`dev_blk_write`。
 
 ### FEP 辞書管理 / ノンブロッキング入力 (v35)
 
-`ime_switch_dict`、`ime_user_list`、`ime_user_delete`、`ime_user_export`、`ime_user_clear`、`ime_trygetkey`。
+`ime_user_list`、`ime_user_delete`、`ime_user_export`、`ime_user_clear`、`ime_trygetkey`。
 
 ### V86 / VDM (v36-v39)
 
-`v86_selftest`、`v86_disktest`、`v86_boot`、`v86_boot2`。
+`v86_selftest`、`v86_disktest`、`v86_boot2`。
 
-`v86_boot` は HDD イメージ (NHD/HDI) から、`v86_boot2` は 2 イメージ構成で
+`v86_boot2` は HDD イメージ (NHD/HDI) 1 枚 (second=NULL) または 2 枚で
 V86 ゲストを起動する。MS-DOS 5.00A の起動確認に使う。
 
 ### GUI HAL 枠 (v40)
@@ -1033,7 +973,7 @@ V86 ゲストを起動する。MS-DOS 5.00A の起動確認に使う。
 
 ### アプリ 4 本の同時実行 + 音の排他 (v44)
 
-`exec_start`、`exec_resume`、`exec_park`、`exec_kill`、`exec_app_state`、`snd_focus`。
+`exec_start`、`exec_resume`、`exec_park`、`exec_kill`、`exec_app_state`。
 
 いずれも **owner 1 (シェル帯 = gshell / CUI シェル) からのみ**。判定は `gui_register` と同じ形で、
 それ以外からは `OS32_ERR_INVAL`。設計の正典は
@@ -1059,9 +999,6 @@ V86 ゲストを起動する。MS-DOS 5.00A の起動確認に使う。
   3 = WAIT_KEY (注入キー待ち) / 4 = WAIT_POLL (poll・yield・STOP 完了退避) /
   7 = WAIT_HELD (WAIT_POLL で音のストリーム・チップかホスト要求を保持中)。
   7 は問合せの戻り値だけで、内部状態は 4 のまま。閉じかけのストリームと FREE・STALE の要求は数えない。
-- `snd_focus(app_id)`: 音の所有者をフォーカス窓の owner に合わせる。それまでの所有者の BGM を
-  退避して止め、移った先に退避があれば復元する。**同時には鳴らさない**。フォーカスの無い
-  所有者の `snd_bgm_play` は鳴らさず退避に積むだけ、SE は捨てる。
 
 受入 G7 のカウンタ (`ring3_switch_count` / `ring3_transition_count` / `ring3_park_reject_count` /
 `ring3_resume_bad_frame_count`) は **KAPI ではなくカーネルシンボル**で、`fault_kill_count` と
@@ -1099,7 +1036,7 @@ FEP 対応版にあたる (エディタ等のメインループから使う)。
 
 ### console シンクと実 RAM 量 (v46)
 
-`con_sink_read`、`con_sink_stat`、`sys_ram_kb`。
+`con_sink_read`、`con_sink_stat`。
 
 ### 打鍵の注入 (v47)
 
@@ -1177,7 +1114,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
   (ディスパッチャのポインタ検証で kill される)。
 - あふれは**古い方をレコード単位で捨てる**。捨てた回数はカーネルシンボル
   `con_sink_drop_count` にも積む (KAPI にはしない)。
-- `sys_ram_kb()`: 起動時に実際に登録した物理 RAM span の合計 (KB)。`sys_get_mem_kb()` は
+- `mem_stat` の ram_kb は実際に登録した物理 RAM span の合計 (KB)。phys_top_kb は
   RAM 上端アドレス / 1024 なので PC-98 の 15-16MB システム空間を RAM として数えるが、
   こちらは数えない (15MB 機が 17408 KB を名乗る問題。K6-RAM 決裁 (2))。RAM が 15MB より
   下で止まる機械では両者が一致する。実体は `sys/kern/mm/memory_boot.c` の `memory_boot_ram_kb()`。
@@ -1464,7 +1401,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 
 ### CS4231 (MATE-X PCM) の再生 (v61)
 
-`pcm_open`、`pcm_write`、`pcm_status`、`pcm_close`、`pcm_set_volume`。
+以下の v61 の口は v117 で削除した。新しい呼び手は `snd2_stream_*` を使う。
 
 16 ビット・ステレオ・**44.1k と 22.05kHz だけ**の再生。単位は **frame**
 (左右 1 組 = 4 バイト)。録音・ミキサ (出力減衰以外)・PIO・V86 への提供は無い。
@@ -1560,7 +1497,7 @@ CPL=3 の出力範囲検査と PC-98 入力・共通表示の直接入口の引�
 - **`sys_umount_checked`** — FS の sync を**先に**呼び、失敗したら外さずにその負値。
   例外: loop の像の FD が失効済み (背後の mount が強制で外れた等) なら、端末に 1 行出して未書込みの変更を捨て、`OS32_OK` を返して外す。
   `"/"` は `OS32_ERR_BUSY`、未マウントは `OS32_ERR_NOTFOUND`、NULL は
-  `OS32_ERR_INVAL`。既存の `sys_umount` (void、sync の失敗を捨てる) は変えない。
+  `OS32_ERR_INVAL`。
 - **`hdd_geom_info`** — `HddGeom` (32 バイト、`os32_kapi_shared.h`、
   `sys/kern/init/bootinfo.c` の `STATIC_ASSERT` が見張る) を写す。0 / `OS32_ERR_INVAL`
   (`drv` が 0〜3 の外、または CPL=0 / WM で `out` が NULL)。
@@ -2035,16 +1972,16 @@ B5 (gshell) と SDK の利用側は別段。今回、新 API を呼ぶ既存ア�
 
 関数表の未使用部分は `kapi_reserved[]`。関数を足すと先頭から使う。実表の初期値とユーザー表の扱いは §4-0 を参照する。
 
-### データフィールド (構造体末尾、v89 から 0x608 に固定)
+### データフィールド (v117 から関数の前、0x08 に固定)
 
 関数ポインタではなく値を持つフィールド。ジェネレータは `kapi-><field> = 0;` を
 出力するだけなので、**実際の値は `exec_init()` / `exec_run()` で代入する**。
-オフセットは関数表の容量 (R = 384) の後ろに**固定**で、関数を足しても動かない (§4-0)。
+関数表の容量を増やしてもデータ欄は動かない (§4-0)。
 
 | Offset | フィールド | 型 | 説明 |
 |--------|-----------|------|------|
-| 0x608 | sbrk_heap_limit | `u32` | newlib _sbrk用ヒープ上限アドレス (exec_runでセットされる) |
-| 0x60C | shm_base | `u32` | 共有メモリ (MEM_SHM_BASE) の先頭アドレス。DB結果受け渡しに使用 (exec_initでセット)。`MEM_SHM_BASE` は `__bss_end` 由来で可変なため、ユーザ空間はアドレスをハードコードしてはならない |
+| 0x08 | sbrk_heap_limit | `u32` | newlib _sbrk用ヒープ上限アドレス (exec_runでセットされる) |
+| 0x0C | shm_base | `u32` | 共有メモリ (MEM_SHM_BASE) の先頭アドレス。DB結果受け渡しに使用 (exec_initでセット)。`MEM_SHM_BASE` は `__bss_end` 由来で可変なため、ユーザ空間はアドレスをハードコードしてはならない |
 
 ### §4-1 グラフィックスAPI に関する補足
 
@@ -2073,7 +2010,6 @@ v25で追加。外部プログラム（シェル）がFD単位の入出力リダ
 **FDリダイレクト**:
 - `sys_redirect_fd(fd, path, mode)` — 指定FDの出力先をファイルにリダイレクト
 - `sys_reset_redirect(fd)` — リダイレクトを解除しコンソールに復帰
-- `sys_is_redirected(fd)` — FDがリダイレクト中か判定
 - `sys_redirect_fd_buf(fd, buf, size, len)` — FDの出力先をメモリバッファにリダイレクト
 - `sys_redirect_get_buf_len(fd)` — バッファリダイレクト時の書き込み済みバイト数取得
 
@@ -2082,7 +2018,6 @@ v25で追加。外部プログラム（シェル）がFD単位の入出力リダ
 - `sys_pipe_free(id)` — パイプバッファを解放
 - `sys_pipe_get_buf(id)` — TRUSTED のパイプバッファのデータポインタ取得 (v70: CPL3 は常に NULL)
 - `sys_pipe_get_len(id)` — パイプバッファの書き込み済みバイト数取得 (v70: CPL3 の別 owner は 0)
-- `sys_pipe_clear(id)` — パイプバッファをクリア
 
 **典型的なパイプ実行フロー** (`cmd1 | cmd2`):
 1. `sys_pipe_alloc()` でパイプ確保
@@ -2110,15 +2045,7 @@ v27で追加。指定スキャンコードのキーが現在押下中かをリ�
 
 ### §4-6 FM/SSG個別チャンネル制御API
 
-v27で追加。FM音源(YM2203)の3チャンネルおよびSSG(PSG)の3チャンネルを個別に制御する低レベルAPI。
-ゲームエンジンのサウンドシーケンサ実装に使用。
-
-- `fm_note_on(ch, note)` — FMチャンネル(0-2)でノート発音
-- `fm_note_off(ch)` — FMチャンネル消音
-- `fm_set_tone_num(ch, tone_num)` — FMチャンネルのプリセット音色設定
-- `ssg_tone(ch, period)` — SSGチャンネル(0-2)のトーン周期設定
-- `ssg_volume(ch, vol)` — SSGチャンネルの音量設定(0-15)
-- `ssg_all_off()` — SSG全チャンネル消音
+v27 の FM・SSG 制御 6 口は v117 で削除した。`snd2_chip_*` を使う。
 
 ### §4-7 マウスAPI
 
@@ -2384,12 +2311,9 @@ peek のゲスト側の構文は [07_shell.md](07_shell.md)、ホスト側の採
 
 ### I/O policy と pump (v87)
 
-設定は IOT1 の LE byte 列で、公開構造体への cast はしない。
-`io_policy_get` は必要長を返し、容量不足は FULL、部分コピーなし。
-4 口とも FG1 限定、IRQ・例外・排他中は BUSY。pump は予算 0 で INVAL、
+v117 で設定の 3 口を削除した。
+pump は FG1 限定、IRQ・例外・排他中は BUSY。pump は予算 0 で INVAL、
 上限 500µs に丸めて 1 巡回し callback 数を返す。時計未提供は NOSYS。
-owner は資源 owner のアプリ ID。通常アプリは AS 生存世代、常駐シェルは
-shell 登録世代を既存の寿命 token として使い、AS 破棄前の共通回収で復元する。
 公開引数は既存 C89 基本型、エラーは既存 OS32_ERR_* を共用する。
 
 <a id="ext2-loop-drv"></a>

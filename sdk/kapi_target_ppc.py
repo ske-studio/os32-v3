@@ -11,7 +11,6 @@ PROVIDER_EXTERNS = frozenset({
     "extern void kapi_sys_exit(int status);",
     "extern int kapi_serial_diag(SerialDiag *out);",
     "extern int kapi_sys_set_mtime(const char *path, u32 mtime);",
-    "extern void kapi_sys_get_build_info(char *buf, int size);",
     "extern i32 kapi_mem_stat(i32 app_id, void *out, u32 size);",
     "extern int kapi_sys_time_now(u32 *lo, u32 *hi);",
     "extern int kapi_sys_ver_info(void *out, u32 size);",
@@ -21,19 +20,8 @@ PROVIDER_GROUPS = {
     'sys': (frozenset({'buz_on', 'buz_off'}), frozenset([])),
     'surface': (frozenset(), frozenset([])),
     'sound': (frozenset({
-        'fm_note_on',
-        'fm_note_off',
-        'fm_set_tone_num',
-        'ssg_tone',
-        'ssg_volume',
-        'ssg_all_off',
     }), frozenset(['fm_contract.h', 'snd_engine.h'])),
     'platform': (frozenset({
-        'np2_detect',
-        'np2_get_version',
-        'np2_get_cpu',
-        'np2_get_clock',
-        'np2_check_hostdrv',
     }), frozenset()),
     'geometry': (frozenset({'hdd_geom_info', 'hd0_root_lba'}), frozenset()),
     'ide': (frozenset({
@@ -58,10 +46,9 @@ PROVIDER_GROUPS = {
     'system_info': (frozenset({
     }), frozenset([])),
     'v86': (frozenset({
-        'v86s_begin', 'v86s_run', 'v86s_reserved_329', 'v86s_run_batch', 'v86s_end',
+        'v86s_begin', 'v86s_run', 'v86s_run_batch', 'v86s_end',
         'v86_selftest',
         'v86_disktest',
-        'v86_boot',
         'v86_boot2',
         'v86_gdc_capture',
     }), frozenset(['v86.h', 'v86_gcap.h'])),
@@ -86,8 +73,6 @@ def absent_providers(*, link, ide):
 
 # Queries of absent capabilities.
 ZERO_SLOTS = frozenset({
-    'np2_detect',
-    'np2_check_hostdrv',
     'ide_drive_present',
     'gfx2_adapter_count',
     'unicode_to_jis',

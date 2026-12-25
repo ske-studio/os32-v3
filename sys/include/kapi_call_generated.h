@@ -11,29 +11,19 @@ static const u8 kapi_fixed_count[] = {
     0, /* sys_reboot */
     0, /* sys_halt */
     0, /* sys_time */
-    2, /* sys_get_build_info */
     0, /* sys_yield */
     2, /* sys_time_now */
     3, /* caller_identity */
     3, /* kdebug_call */
     2, /* sys_ver_info */
     1, /* boot_token_get */
-    2, /* io_policy_set */
-    3, /* io_policy_get */
-    0, /* io_policy_reset */
     1, /* io_pump */
     1, /* mem_alloc */
     1, /* mem_free */
-    0, /* kmalloc_total */
-    0, /* kmalloc_used */
-    0, /* kmalloc_free */
-    0, /* paging_enabled */
-    0, /* sys_get_mem_kb */
     1, /* sys_shm_alloc */
     1, /* sys_shm_lock */
     1, /* sys_shm_free */
     1, /* paging_is_present */
-    0, /* sys_ram_kb */
     3, /* mem_map */
     2, /* mem_unmap */
     3, /* mem_stat */
@@ -60,34 +50,24 @@ static const u8 kapi_fixed_count[] = {
     1, /* sys_mkdir */
     3, /* sys_ls */
     3, /* sys_mount */
-    1, /* sys_umount */
     1, /* sys_is_mounted */
     1, /* sys_chdir */
     0, /* sys_getcwd */
     1, /* vfs_devname */
     0, /* vfs_sync */
     1, /* sys_rmdir */
-    0, /* path_get_drive */
-    0, /* path_get_cwd */
-    1, /* path_set_drive */
-    1, /* path_set_cwd */
-    2, /* path_parse */
     2, /* sys_open */
     1, /* sys_close */
     3, /* sys_read */
     3, /* sys_write */
     3, /* sys_lseek */
     1, /* sys_isatty */
-    2, /* sys_stat */
-    2, /* sys_fstat */
     3, /* sys_redirect_fd */
     1, /* sys_reset_redirect */
-    1, /* sys_is_redirected */
     0, /* sys_pipe_alloc */
     1, /* sys_pipe_free */
     1, /* sys_pipe_get_buf */
     1, /* sys_pipe_get_len */
-    1, /* sys_pipe_clear */
     4, /* sys_redirect_fd_buf */
     1, /* sys_redirect_get_buf_len */
     2, /* sys_set_mtime */
@@ -96,7 +76,6 @@ static const u8 kapi_fixed_count[] = {
     1, /* sys_unlink_target */
     2, /* sys_same_file */
     0, /* dev_count */
-    5, /* dev_get_info */
     0, /* ide_init */
     1, /* ide_drive_present */
     2, /* ide_identify */
@@ -149,11 +128,6 @@ static const u8 kapi_fixed_count[] = {
     1, /* serial_putchar */
     0, /* serial_trygetchar */
     0, /* serial_is_initialized */
-    0, /* np2_detect */
-    2, /* np2_get_version */
-    2, /* np2_get_cpu */
-    2, /* np2_get_clock */
-    2, /* np2_check_hostdrv */
     1, /* rshell_set_active */
     2, /* host_open */
     3, /* host_status */
@@ -194,8 +168,6 @@ static const u8 kapi_fixed_count[] = {
     0, /* kbd_getkey */
     0, /* kbd_trygetkey */
     0, /* kbd_get_modifiers */
-    0, /* ime_getchar */
-    0, /* ime_trygetchar */
     0, /* ime_toggle */
     0, /* ime_is_active */
     1, /* ime_set_mode */
@@ -208,7 +180,6 @@ static const u8 kapi_fixed_count[] = {
     1, /* mouse_cursor_set_mode */
     0, /* mouse_cursor_show */
     0, /* mouse_cursor_hide */
-    1, /* ime_switch_dict */
     3, /* ime_user_list */
     2, /* ime_user_delete */
     1, /* ime_user_export */
@@ -247,29 +218,8 @@ static const u8 kapi_fixed_count[] = {
     1, /* kbd_policy_delivery_set */
     2, /* kbd_policy_action_read */
     2, /* kbd_policy_key_read */
-    0, /* fm_startup_sound */
-    1, /* fm_play_mml */
     0, /* buz_on */
     0, /* buz_off */
-    1, /* snd_bgm_play */
-    0, /* snd_bgm_stop */
-    0, /* snd_bgm_is_playing */
-    1, /* snd_se_play */
-    3, /* snd_se_play_raw */
-    1, /* snd_set_master */
-    1, /* snd_bgm_set_persist */
-    2, /* fm_note_on */
-    1, /* fm_note_off */
-    2, /* fm_set_tone_num */
-    2, /* ssg_tone */
-    2, /* ssg_volume */
-    0, /* ssg_all_off */
-    1, /* snd_focus */
-    1, /* pcm_open */
-    2, /* pcm_write */
-    2, /* pcm_status */
-    0, /* pcm_close */
-    1, /* pcm_set_volume */
     0, /* snd2_dev_count */
     2, /* snd2_dev_info */
     3, /* snd2_caps */
@@ -341,12 +291,10 @@ static const u8 kapi_fixed_count[] = {
     4, /* pc98_display */
     0, /* v86_selftest */
     1, /* v86_disktest */
-    1, /* v86_boot */
     2, /* v86_boot2 */
     2, /* v86_gdc_capture */
     2, /* v86s_begin */
     3, /* v86s_run */
-    0, /* v86s_reserved_329 */
     1, /* v86s_end */
     3, /* v86s_run_batch */
     3, /* bootcfg_get */
@@ -370,29 +318,19 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* sys_reboot */
     { 0 }, /* sys_halt */
     { 0 }, /* sys_time */
-    { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* sys_get_build_info */
     { 0 }, /* sys_yield */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* sys_time_now */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* caller_identity */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* kdebug_call */
     { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* sys_ver_info */
     { KAPI_VALUE_POINTER }, /* boot_token_get */
-    { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* io_policy_set */
-    { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* io_policy_get */
-    { 0 }, /* io_policy_reset */
     { KAPI_VALUE_INTEGER }, /* io_pump */
     { KAPI_VALUE_INTEGER }, /* mem_alloc */
     { KAPI_VALUE_POINTER }, /* mem_free */
-    { 0 }, /* kmalloc_total */
-    { 0 }, /* kmalloc_used */
-    { 0 }, /* kmalloc_free */
-    { 0 }, /* paging_enabled */
-    { 0 }, /* sys_get_mem_kb */
     { KAPI_VALUE_INTEGER }, /* sys_shm_alloc */
     { KAPI_VALUE_POINTER }, /* sys_shm_lock */
     { KAPI_VALUE_POINTER }, /* sys_shm_free */
     { KAPI_VALUE_INTEGER }, /* paging_is_present */
-    { 0 }, /* sys_ram_kb */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* mem_map */
     { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* mem_unmap */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* mem_stat */
@@ -419,34 +357,24 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_POINTER }, /* sys_mkdir */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* sys_ls */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* sys_mount */
-    { KAPI_VALUE_POINTER }, /* sys_umount */
     { KAPI_VALUE_POINTER }, /* sys_is_mounted */
     { KAPI_VALUE_POINTER }, /* sys_chdir */
     { 0 }, /* sys_getcwd */
     { KAPI_VALUE_POINTER }, /* vfs_devname */
     { 0 }, /* vfs_sync */
     { KAPI_VALUE_POINTER }, /* sys_rmdir */
-    { 0 }, /* path_get_drive */
-    { 0 }, /* path_get_cwd */
-    { KAPI_VALUE_POINTER }, /* path_set_drive */
-    { KAPI_VALUE_POINTER }, /* path_set_cwd */
-    { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* path_parse */
     { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* sys_open */
     { KAPI_VALUE_INTEGER }, /* sys_close */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* sys_read */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* sys_write */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER }, /* sys_lseek */
     { KAPI_VALUE_INTEGER }, /* sys_isatty */
-    { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* sys_stat */
-    { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* sys_fstat */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* sys_redirect_fd */
     { KAPI_VALUE_INTEGER }, /* sys_reset_redirect */
-    { KAPI_VALUE_INTEGER }, /* sys_is_redirected */
     { 0 }, /* sys_pipe_alloc */
     { KAPI_VALUE_INTEGER }, /* sys_pipe_free */
     { KAPI_VALUE_INTEGER }, /* sys_pipe_get_buf */
     { KAPI_VALUE_INTEGER }, /* sys_pipe_get_len */
-    { KAPI_VALUE_INTEGER }, /* sys_pipe_clear */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER }, /* sys_redirect_fd_buf */
     { KAPI_VALUE_INTEGER }, /* sys_redirect_get_buf_len */
     { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* sys_set_mtime */
@@ -455,7 +383,6 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_POINTER }, /* sys_unlink_target */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* sys_same_file */
     { 0 }, /* dev_count */
-    { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* dev_get_info */
     { 0 }, /* ide_init */
     { KAPI_VALUE_INTEGER }, /* ide_drive_present */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* ide_identify */
@@ -508,11 +435,6 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_INTEGER }, /* serial_putchar */
     { 0 }, /* serial_trygetchar */
     { 0 }, /* serial_is_initialized */
-    { 0 }, /* np2_detect */
-    { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* np2_get_version */
-    { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* np2_get_cpu */
-    { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* np2_get_clock */
-    { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* np2_check_hostdrv */
     { KAPI_VALUE_INTEGER }, /* rshell_set_active */
     { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* host_open */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* host_status */
@@ -553,8 +475,6 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { 0 }, /* kbd_getkey */
     { 0 }, /* kbd_trygetkey */
     { 0 }, /* kbd_get_modifiers */
-    { 0 }, /* ime_getchar */
-    { 0 }, /* ime_trygetchar */
     { 0 }, /* ime_toggle */
     { 0 }, /* ime_is_active */
     { KAPI_VALUE_INTEGER }, /* ime_set_mode */
@@ -567,7 +487,6 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_INTEGER }, /* mouse_cursor_set_mode */
     { 0 }, /* mouse_cursor_show */
     { 0 }, /* mouse_cursor_hide */
-    { KAPI_VALUE_INTEGER }, /* ime_switch_dict */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* ime_user_list */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* ime_user_delete */
     { KAPI_VALUE_POINTER }, /* ime_user_export */
@@ -606,29 +525,8 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_INTEGER }, /* kbd_policy_delivery_set */
     { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* kbd_policy_action_read */
     { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* kbd_policy_key_read */
-    { 0 }, /* fm_startup_sound */
-    { KAPI_VALUE_POINTER }, /* fm_play_mml */
     { 0 }, /* buz_on */
     { 0 }, /* buz_off */
-    { KAPI_VALUE_POINTER }, /* snd_bgm_play */
-    { 0 }, /* snd_bgm_stop */
-    { 0 }, /* snd_bgm_is_playing */
-    { KAPI_VALUE_INTEGER }, /* snd_se_play */
-    { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER }, /* snd_se_play_raw */
-    { KAPI_VALUE_INTEGER }, /* snd_set_master */
-    { KAPI_VALUE_INTEGER }, /* snd_bgm_set_persist */
-    { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER }, /* fm_note_on */
-    { KAPI_VALUE_INTEGER }, /* fm_note_off */
-    { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER }, /* fm_set_tone_num */
-    { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER }, /* ssg_tone */
-    { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER }, /* ssg_volume */
-    { 0 }, /* ssg_all_off */
-    { KAPI_VALUE_INTEGER }, /* snd_focus */
-    { KAPI_VALUE_INTEGER }, /* pcm_open */
-    { KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* pcm_write */
-    { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* pcm_status */
-    { 0 }, /* pcm_close */
-    { KAPI_VALUE_INTEGER }, /* pcm_set_volume */
     { 0 }, /* snd2_dev_count */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* snd2_dev_info */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* snd2_caps */
@@ -700,12 +598,10 @@ static const u8 kapi_fixed_kind[][KAPI_FIXED_MAX] = {
     { KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER, KAPI_VALUE_INTEGER }, /* pc98_display */
     { 0 }, /* v86_selftest */
     { KAPI_VALUE_POINTER }, /* v86_disktest */
-    { KAPI_VALUE_POINTER }, /* v86_boot */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* v86_boot2 */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER }, /* v86_gdc_capture */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* v86s_begin */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* v86s_run */
-    { 0 }, /* v86s_reserved_329 */
     { KAPI_VALUE_INTEGER }, /* v86s_end */
     { KAPI_VALUE_INTEGER, KAPI_VALUE_POINTER, KAPI_VALUE_POINTER }, /* v86s_run_batch */
     { KAPI_VALUE_POINTER, KAPI_VALUE_POINTER, KAPI_VALUE_INTEGER }, /* bootcfg_get */
