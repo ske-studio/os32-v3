@@ -225,7 +225,7 @@ PowerMac の .bin 規則で `APP_CONF_SH` の heap も渡す。変わるのは i
 | B1 | `machines:`・置き場・`host_for`・`--machine`・`--dir` (.mod の行が出揃った後、台本で) | 1 日 | 両機種 不変 | 2: v86.mod の印を消す → PowerMac の計画が落ちる、`--dir user=userland` → problems | DY・CY・PY・mkpkg.py・deploy_manifests.py |
 | B2 | `roots:` と `--root-json`、json 2 つを消す | 1 日 | 不変 | 0 (2 本の付け替え) | PY・PMK・mkpkg.py・tests 7 |
 | C1 | PowerMac の荷物を計画から。GUI.PKG。IP を BOOT だけに | 1.5 日 | **変わる** | 2: DY の sndl_test の行を消す、フォントの行に `machines: [pc98]` → GUI.PKG が無い | IB・IP・DY・tests 6 |
-| C3 | fdroot の 1 MiB 制限を確認。fdroot の一覧と許諾文を確認、install の名前の表を PowerMac でも | 1 日 | **変わる** | 2: `roots.fdroot.rename` の filetype を消す → mkroot_image が止める、install.c の表の filetype の行を消す → HDD に /etc/filetypes が無い | PY・install.c・PMK |
+| C3 | fdroot の 1 MiB 制限を確認。fdroot の一覧と許諾文を確認、install の名前の表を PowerMac でも | 1 日 | **変わる** | `ppc_fd_media` が `roots.fdroot.rename` の ppcbsd.lz4 と install.c の表を照合し、root の一覧の混ざり物と欠けで落ちる | PY・install.c・PMK |
 | C2 | install・cdinst の heap を AC から | 半日 | **変わる** | 1: AC の cdinst の heap を 0 に | PU・apps.mk |
 
 - A3 では C0 と同じ検査の変更を確認する。A2 → B1 → B2 → C1 → C3 は一直線。C2 は受入を分けるため最後。C0 と C1 は USB・GEM・sqlite の部品の段より前。音の枝 PR #38 は PU の snd の所と DY に触るので A3 の前に入れるか A3 を載せ直す。

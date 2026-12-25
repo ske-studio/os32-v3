@@ -450,6 +450,6 @@ usb.mod は芯の各 .o を直接リンクする。7 部品の生成物は装置
 - **割り込み**: `ohci_isr` ([ohci_body.c](../sys/dev/usb/ohci_body.c)) は要因を `isr_pending` に置くだけ。完了・列挙・入力は 100 Hz の `usb_service` が進める。IRQ が取れない HC は見回りだけで動く。
 - **機種の口**: DMA・IRQ・時刻・ログは [usb_resident.c](../sys/platform/pc98/usb_resident.c)、入力は [usb_module_runtime.c](../sys/platform/pc98/usb_module_runtime.c)。部品との契約は [usb_driver_contract.h](../sys/include/usb_driver_contract.h)。
 - **媒体**: PC-98 の 7 本は NORMAL と HDD の `/boot` に入る。起動 FD と MINIMAL には入れない。
-- **PowerMac**: 対応表の登録後、USB の根がある時に usb・ohci・usbkbd・usbstor・usbmouse・hidpad の順に読み込みを試みる。usbstor は fatx.mod を収める root に入れる。救済 FD と物理 CD の root は usbstor を省いた 5 本、C-GUI 試験像はさらに hidpad を省いた 4 本を収める。xgip は PC-98 だけ。全 OHCI を静めてから 1 台ずつ IRQ を登録して開始する。
+- **PowerMac**: 対応表の登録後、USB の根がある時に usb・ohci・usbkbd・usbstor・usbmouse・hidpad の順に読み込みを試みる。救済 FD と CD の root には usb・ohci・usbkbd の 3 本だけを収める。試験像の usbstor は fatx.mod を収める root に入れ、C-GUI 試験像は usbstor と hidpad を省く。xgip は PC-98 だけ。全 OHCI を静めてから 1 台ずつ IRQ を登録して開始する。
 
 ---

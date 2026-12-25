@@ -43,8 +43,7 @@ KB_INSTALL_ROOT := $(KB_ROOT_DEFAULT)
 else
 KB_GFXDIAG_BIN := $(KB_SH_OUT)/system/gfxdiag.bin
 ifeq ($(PPC_ROOT_DIAG)-$(KB_ROOT_DEFAULT),1-1)
-KB_ROOT_BINS += $(addprefix $(KB_SH_OUT)/,cmds/ime.bin cmds/df.bin system/lz4.bin mucom-build/mucom.bin \
-  diag/lanbench.bin system/gfxmodes.bin cmds/osriview.bin cmds/imgconv.bin cmds/imgview.bin)
+KB_ROOT_BINS += $(KB_SH_OUT)/diag/lanbench.bin
 endif
 endif
 endif
@@ -82,18 +81,15 @@ $(ROOT_MANIFEST): build/packages.yaml build/core.yaml userland/deploy.yaml tools
 	python3 -B tools/mkpkg.py --plan build/packages.yaml --machine powermac --dir user=$(KB_SH_OUT) --root-json fdroot > $@.tmp
 	mv $@.tmp $@
 else
-$(ROOT_MANIFEST): build/ppc-test-root.json $(if $(filter 1,$(PPC_ROOT_DIAG)),build/ppc-diag-data.json) build/targets/ppc-powermac.mk
+$(ROOT_MANIFEST): build/ppc-test-root.json build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
-	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d.update(json.load(open(sys.argv[2])) if len(sys.argv)>2 else {}); print(json.dumps({k:v for k,v in d.items() if "$(IMAGE)"=="powermac" or not k.startswith("/sys/licenses/")}))' $(filter %.json,$^) > $@.tmp
+	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps({k:v for k,v in d.items() if "$(IMAGE)"=="powermac" or not k.startswith("/sys/licenses/")}))' $< > $@.tmp
 	mv $@.tmp $@
 endif
 endif
 ifneq ($(KB_INSTALL_ROOT),1)
 ROOT_DEPS += build/out/messages.db assets/mozc/LICENSE assets/mozc/README.OS32 lib/microtar/LICENSE lib/ubase/LICENSE \
   build/out/licenses/utils.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE $(addprefix docs/manpages/,df.1 lsblk.1 dev.1 format.1 hdprep.1 fsck.1)
-ifeq ($(PPC_ROOT_DIAG)-$(KB_ROOT_DEFAULT),1-1)
-ROOT_DEPS += $(shell python3 -c 'import json; print(*json.load(open("build/ppc-diag-data.json")).values())')
-endif
 KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
 # C-GUI の root では FAT と USB 大容量記憶装置を省く。
 KB_ROOT_FATX := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fatx.mod))
@@ -475,6 +471,10 @@ HD_APPS += $(KB_SH_OUT)/sh.bin $(KB_MUCOM_BIN)
 HD_APPS += $(KB_SH_OUT)/gshell.bin $(KB_SH_OUT)/libos32gui.shlib $(PPC_GUI_BINS:$(PPC_USER_OUT)/%=$(KB_SH_OUT)/%)
 HD_USER := $(filter-out $(KB_SND_BINS),$(HD_APPS))
 HD_MODULES := $(addsuffix .mod,$(MOD_BUILT) fep) kdebug.bin
+# The RAM root does not carry all of them, but the layer checks read the kernel target.
+ifneq ($(PPC_FD_PROFILE),1)
+kernel: $(addprefix $(KB_OUT)/,$(HD_MODULES))
+endif
 $(HD_PKG_LIST): $(HD_USER) $(addprefix $(HD_DIR)/bound/,$(HD_MODULES))
 endif
 endif
