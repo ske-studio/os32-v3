@@ -201,7 +201,7 @@ void __attribute__((cold)) display_provider_boot_reserve(int pref, void (*bind_c
             m &= ~GFX_CAND_PEGC;
         } else {
             if (pgalloc_alloc_n_owner(sf.owner, sf.npages, GFX_PFN(MEM_PHYS_EXEC_FLOOR),
-                                      pgalloc_arena_end(), LEDGER_TOP_DOWN, &sf.first)) {
+                                      pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &sf.first)) {
                 kmemset(P2V(sf.first * PAGE_SIZE), 0, MEM_GFX_BB8_SIZE);
                 if (ledger_surface_create(&sf, 0)) pfn = sf.first;
                 else (void)pgalloc_free_n_owner(sf.owner, sf.first, sf.npages);
@@ -214,7 +214,7 @@ void __attribute__((cold)) display_provider_boot_reserve(int pref, void (*bind_c
     }
     sf = gfx_sf[GFX_SF_PC98];
     if (pgalloc_alloc_n_owner(sf.owner, sf.npages, GFX_PFN(MEM_POOL_BASE),
-                              pgalloc_arena_end(), LEDGER_TOP_DOWN, &sf.first)) {
+                              pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &sf.first)) {
         kmemset(P2V(sf.first * PAGE_SIZE), 0, MEM_GFX_BB_SIZE);
         if (!ledger_surface_create(&sf, 0))
             (void)pgalloc_free_n_owner(sf.owner, sf.first, sf.npages);

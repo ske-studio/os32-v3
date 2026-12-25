@@ -95,7 +95,6 @@ void _start(void)
         dirty_queue.count = 1;
         dirty_queue.rects[0] = (GFX_Rect){3, 4, 5, 6};
     }
-    DirtyRectQueue dirty = dirty_queue;
     visit_child(a, gen);
     check_bridge(1, 0x8d);
     if (PACKED_CHILD) {
@@ -107,14 +106,14 @@ void _start(void)
         struct gfx2_binding *b = &gfx2_active()->head[0].binding;
         struct gfx2_rect r = {12, 0, 1, 1};
         u8 value = 93;
-        if (bb[0][12] != 71 || bb[0][13] != 72 || front[12] != (TRI_DIRECT ? 71 : 31) ||
-            front[13] != (TRI_DIRECT ? 72 : 32) || b->ops->rows(b->screen.ctx, 1, &r, &value, 1))
+        u8 neighbor = front[13];
+        u8 client = bb[0][12];
+        if (!b->alias || b->ops->rows(b->screen.ctx, 1, &r, &value, 1))
             pc98_host_exit(49);
         gfx2_dirty_mark(b, &r);
         if (gfx2_present_draw(a, 0, 12, 0, 1, 1) || front[12] != 93 ||
-            front[13] != (TRI_DIRECT ? 72 : 32) || bb[0][12] != (TRI_DIRECT ? 93 : 71) ||
-            bb[0][13] != 72) pc98_host_exit(49);
-        if (bb[0][1234] != 73 || memcmp(&dirty, &dirty_queue, sizeof(dirty)))
+            front[13] != neighbor || bb[0][12] != (TRI_DIRECT ? 93 : client)) pc98_host_exit(49);
+        if (dirty_queue.count)
             pc98_host_exit(47);
         pc98_host_exit(0);
     }
@@ -291,8 +290,6 @@ i32 gf4_surface_check(struct gf4_ctx *c, const struct gf3_surface *s, const stru
     return s->width == m->t.hd && s->height == m->t.vd && s->fmt == m->fmt ? 0 : GF4_EINVAL;
 }
 
-static DirtyRectQueue parent_dirty;
-static u8 parent_client[FRAME_BYTES];
 static struct gf3_surface fronts[GF4_HEADS];
 
 static void prepare_parent(struct gfx2_adapter *a)
@@ -310,25 +307,21 @@ static void prepare_parent(struct gfx2_adapter *a)
     u32 color = 0x197bce;
     check(!gfx2_palette_apply(0,239,1,&color), "GF saved color");
     kmemset(bb[0],0x52,FRAME_BYTES);
-    kmemcpy(parent_client,bb[0],FRAME_BYTES);
     dirty_queue.count = 1;
     dirty_queue.rects[0] = (GFX_Rect){3,4,5,6};
-    parent_dirty = dirty_queue;
 }
 
 static void check_parent(struct gfx2_adapter *a)
 {
     u32 color;
     check(!gfx2_palette_get(0,239,1,&color) && color == 0x197bce, "GF restored color");
-    check(!memcmp(parent_client,bb[0],FRAME_BYTES) &&
-          !memcmp(&parent_dirty,&dirty_queue,sizeof(parent_dirty)), "GF parent CLIENT and dirty");
+    check(!dirty_queue.count && !page_used, "GF parent header returned");
     for (unsigned h = 0; h < PARENT_HEADS; h++) {
         struct gfx2_binding *b = &a->head[h].binding;
         struct gfx2_rect r = {7,0,1,1};
         u8 value = 0;
         check(!memcmp(state.head[h].palette+3*239,(u8[]){0x19,0x7b,0xce},3), "GF restored LUT");
-        check(b->alias && !b->ops->rows(b->screen.ctx,0,&r,&value,1) &&
-              value == 0x4a+h && scan[state.head[h].front.off+7] == value, "GF restored DRAW");
+        check(b->alias && !b->ops->rows(b->screen.ctx,0,&r,&value,1), "GF restored DRAW");
     }
 }
 
@@ -465,7 +458,7 @@ void _start(void)
             check(!gfx2_display_leave(0) && gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1, "GF direct resume");
         }
         check(a->head[h].scan_sid == surface && state.head[h].gamma[1][123] == 0x7b7b &&
-              !b->ops->rows(b->screen.ctx,0,&r,(u8 *)&got,cpp) && got == pixel, "GF direct restored");
+              !b->ops->rows(b->screen.ctx,0,&r,(u8 *)&got,cpp) && b->alias, "GF direct restored");
         if (HANDOFF_CASE == 16) {
             appslot_gfx_owner_exit(APP_ID_MIN);
             owner = APP_ID_SHELL;
@@ -527,8 +520,9 @@ void _start(void)
         direct = 1;
         for (u32 role = GFX2_ROLE_DISPLAY; role <= GFX2_ROLE_CLIENT; ++role) {
             u32 raw;
-            check(!gfx2_screen_surface(0,0,role,&raw) &&
-                  !gfx2_lock(raw,GFX2_LOCK_DISCARD,&va,&stride), "GF alias lock");
+            check(!gfx2_screen_surface(0,0,role,&raw), "GF raw alias");
+            int rc = gfx2_lock(raw,GFX2_LOCK_DISCARD,&va,&stride);
+            check(rc == (role == GFX2_ROLE_DISPLAY ? OS32_ERR_BUSY : 0), "GF alias lock");
         }
         check(!enter_child() && !starts && !v2_stops, "GF revoke before exchange");
         for (u32 role = GFX2_ROLE_DISPLAY; role <= GFX2_ROLE_CLIENT; ++role) {
@@ -539,8 +533,9 @@ void _start(void)
     }
     if (HANDOFF_CASE) {
         as.generation = 1;
-        check(!gfx2_lock(parent, HANDOFF_CASE & 1 ? GFX2_LOCK_READONLY : 0, &va, &stride) &&
-              locked->map_as && !!locked->staging == !raw_scan, "GF parent scan lock");
+        int rc = gfx2_lock(parent, HANDOFF_CASE & 1 ? GFX2_LOCK_READONLY : 0, &va, &stride);
+        check(rc == (raw_scan ? 0 : OS32_ERR_BUSY) && !!locked->map_as == raw_scan &&
+              !locked->staging, "GF parent scan lock");
     }
     /* Isolate the pending test. The public flip path also requires an unbound head. */
     if (!raw_scan && parent) {
@@ -617,8 +612,9 @@ void _start(void)
             check(!gfx2_flip(0,1,pending,0,1) && display.hold[1].pending &&
                   a->head[1].scan_sid == child && a->head[1].pend_sid == pending, "GF pending flip");
         as.generation = 1;
-        check(!gfx2_lock(child, parent ? 0 : GFX2_LOCK_READONLY, &va, &stride) &&
-              current->map_as && !!current->staging == !!parent, "GF child scan lock");
+        int rc = gfx2_lock(child, parent ? 0 : GFX2_LOCK_READONLY, &va, &stride);
+        check(rc == (parent ? OS32_ERR_BUSY : 0) && !!current->map_as == !parent &&
+              !current->staging, "GF child scan lock");
         if (!parent)
             check(!gfx2_lock(pending, 0, &va, &stride) && next->map_as, "GF pending lock");
         check(current->scan_ref && (parent || next->scan_ref) && !gfx2_display_leave(0) &&
@@ -643,9 +639,12 @@ void _start(void)
     appslot_gfx_owner_exit(APP_ID_MIN);
     owner = APP_ID_SHELL;
     appslot_switch_to(APP_ID_SHELL);
-    if (HANDOFF_CASE)
-        check(gfx2_unlock(parent) == OS32_ERR_INVAL && !gfx2_lock(parent, 0, &va, &stride) &&
-              !gfx2_unlock(parent), "GF parent scan reacquired");
+    if (HANDOFF_CASE) {
+        check(gfx2_unlock(parent) == OS32_ERR_INVAL, "GF parent unlocked");
+        if (raw_scan) check(!gfx2_lock(parent, 0, &va, &stride) && !gfx2_unlock(parent),
+                            "GF parent scan reacquired");
+        else check(gfx2_lock(parent, 0, &va, &stride) == OS32_ERR_BUSY, "GF restored scan");
+    }
     gui = 0;
     check(!gfx_leave_for(APP_ID_SHELL,0) && to_98 == 1 && !to_gf && v2_stops == 2 + raw_scan &&
           !devres_current(), "GF CUI");

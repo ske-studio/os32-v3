@@ -1,4 +1,5 @@
-static void check(int ok, const char *message)
+/* Keep GCC -O2 from eliminating helpers whose only effect is a failed check. */
+static __attribute__((noipa)) void check(int ok, const char *message)
 {
     if (ok) return;
     unsigned n = 0;

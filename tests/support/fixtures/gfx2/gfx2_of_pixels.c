@@ -16,6 +16,7 @@ int vram_scroll_y;
 volatile u32 tick_count;
 
 u32 pgalloc_arena_end(void) { return ~0u; }
+u32 pgalloc_limit_pfn(void) { return ~0u; }
 int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 flags, u32 *pfn)
 {
     if (used == 2 || n != 1) return 0;

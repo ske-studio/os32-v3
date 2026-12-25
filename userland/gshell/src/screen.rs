@@ -222,6 +222,10 @@ pub(super) fn active() -> bool {
     screen().page != Page::Main
 }
 // 実行中に top-level の予約を立てると pick_poll が試験の子を起こせない。
+pub fn running() -> bool {
+    matches!(screen().page, Page::Running)
+}
+
 pub fn pending() -> bool {
     match screen().page {
         Page::Running => !crate::fullscreen::active(),

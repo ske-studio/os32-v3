@@ -31,7 +31,7 @@ int pc98_native_bind(void *provider, u32 head, const GFX2_ModeInfo *mode, struct
     u32 plane_bytes = GFX_BPL * h;
     u32 pfn;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, planar_pages(h), MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
-                               pgalloc_arena_end(), 0, &pfn)) return OS32_ERR_NOSPC;
+                               pgalloc_limit_pfn(), 0, &pfn)) return OS32_ERR_NOSPC;
 
     struct pc98_planar_ctx *ctx = P2V(pfn * PAGE_SIZE);
     ctx->height = h;

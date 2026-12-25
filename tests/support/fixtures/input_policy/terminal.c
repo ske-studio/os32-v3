@@ -10,6 +10,8 @@ static KernelAPI *kapi;
 static u32 ticks = 1;
 static int yields;
 static int interrupt_line;
+static int result = EXEC_KIND_EXITED << 16;
+static int parked;
 static int pending, cancels, polls, running, retry, opened, keys, marks;
 static int action(KbdPolicyAction *out, u32 max)
 {
@@ -36,10 +38,11 @@ static i32 cancel(i32 token)
 static i32 poll(i32 token, i32 *st)
 {
     ++polls;
-    if (retry == 2 && polls < 4)
+    if (parked && polls == 1) *st = LAUNCH_ST_RUNNING | 3;
+    else if (retry == 2 && polls < 4)
         *st = polls == 1 ? LAUNCH_ST_TAKEN : LAUNCH_ST_PENDING;
     else {
-        *st = LAUNCH_ST_DONE;
+        *st = LAUNCH_ST_DONE | result;
         running = 0;
     }
     return 0;
@@ -101,6 +104,16 @@ int probe(void)
     FAIL_IF(execute_command("mark") || marks != 1, "stale interrupt cancelled next line");
     FAIL_IF(execute_command("if x == x time stop") != 130, "nested interrupt");
     FAIL_IF(execute_command("sleep") || polls != 1 || cancels, "stale external interrupt");
+    result = (EXEC_KIND_EXITED << 16) | 9;
+    FAIL_IF(execute_command("sleep") != 9 || sh_status_get() != 9, "short exit status");
+    parked = 1;
+    polls = 0;
+    result = (EXEC_KIND_EXITED << 16) | 7;
+    FAIL_IF(execute_command("sleep") != 7 || sh_status_get() != 7 || polls != 2, "parked exit status");
+    parked = polls = 0;
+    result = EXEC_KIND_FAULT << 16;
+    FAIL_IF(execute_command("sleep") != 139 || sh_status_get() != 139, "fault status");
+    result = EXEC_KIND_EXITED << 16;
     interrupt_line = 1;
     FAIL_IF(execute_command("script") != 130 || polls != 1, "script ran after yield");
     interrupt_line = 0;

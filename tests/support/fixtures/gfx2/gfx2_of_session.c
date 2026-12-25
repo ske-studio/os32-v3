@@ -2,6 +2,7 @@
 #include "overlay_row.h"
 #include "layer_private.h"
 #include "gfx2_of_model.inc"
+#include "../fail.h"
 #ifndef GFX2_VIDEO_ALLOC_OF
 #include "gfx2_child_sdk.inc"
 
@@ -471,6 +472,9 @@ static void raw_palette(int which)
         appslot_gfx_owner_exit(APP_ID_MIN);
         owner=APP_ID_SHELL;
         appslot_switch_to(owner);
+        check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid),"bound DRAW");
+        commit(0,2,3);
+        commit(1,2,16);
         check(!gfx2_palette_get(0,3,1,&got) && got==low && physical[2*P]==127 &&
               !gfx2_palette_get(0,16,1,&got) && got==high && physical[2*P+1]==163,
               "bound restored colors");
@@ -640,11 +644,17 @@ static void bind_boot(void) { bound_client++; }
 #include "gfx2_of_dac.c"
 #endif
 
+static unsigned live_pages(void)
+{
+    unsigned sum = 0;
+    for (unsigned i=0; i<SLOTS; ++i) sum += used[i];
+    return sum;
+}
+
 #ifdef BIG_WIDTH
-#include "../fail.h"
 #include "sys/kern/console/fbcon.h"
 static void ank(u8 ch, u8 *buf) { kmemset(buf, ch, 16); }
-static void kanji(u16 ch, u8 *buf) { __builtin_trap(); }
+static void kanji(u16 ch, u8 *buf) { kmemset(buf, ch, 32); }
 
 static void text_case(void)
 {
@@ -674,6 +684,19 @@ static void text_case(void)
     struct gfx2_surf *s = &gfx2_surfs[t.sid % GFX2_MAX_SURFACES];
     check(c.ready && !a->be->flip(a->ctx,0,s,0,1) &&
           !memcmp(copy,physical,sizeof(copy)), "scroll frame");
+    for (int k = 0; k < 4; ++k) {
+        fbcon_cursor_shape(&c,0);
+        fbcon_putchar(&c,2,1,0x245a,1,1);
+        if (k < 2) fbcon_putchar(&c,2+k,1,'A',1,0);
+        else if (k == 2) fbcon_putchar(&c,3,1,0x245b,1,1);
+        else {
+            fbcon_cursor_at(&c,2,1);
+            fbcon_cursor_shape(&c,1);
+        }
+        kmemcpy(copy,physical,sizeof(copy));
+        FAIL_IF(a->be->flip(a->ctx,0,s,0,1) ||
+                memcmp(copy,physical,sizeof(copy)), "wide console frame");
+    }
     u8 *pixels;
     FAIL_IF(gfx_console_lock(&t,&pixels), "console edge lock");
     u8 left = physical[P*4], right = physical[P*4+6];
@@ -682,13 +705,6 @@ static void text_case(void)
             physical[P*4]!=left || physical[P*4+6]!=right ||
             physical[P*4+1]!=73 || physical[P*4+5]!=73, "console edge");
     passed();
-}
-
-static unsigned live_pages(void)
-{
-    unsigned sum = 0;
-    for (unsigned i=0; i<SLOTS; ++i) sum += used[i];
-    return sum;
 }
 
 static void dirty_case(u32 scan)
@@ -790,7 +806,7 @@ void drive(int which)
         appslot_switch_to(owner);
         check(!child_open(&gx, &index, &generation), "SDK child");
         check(!gfx2_draw_close(gx), "SDK close");
-        check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1 && draw[7]==0x51, "SDK restore");
+        check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1 && a->head[0].binding.alias, "SDK restore");
         passed();
     }
     if (which=='b' || which=='t') osri_cases(which);
@@ -858,11 +874,9 @@ void drive(int which)
         appslot_switch_to(owner);
         check(!gfx2_present_draw(0,0,1,2,1,1) && physical[2*P]==7 && physical[2*P+1]==3,"partial word");
         struct layer_head *layers = a->head[0].binding.layers;
-        u8 *confirmed = P2V(layers->base.pfn << 12);
-        check(!confirmed[2*W] && confirmed[2*W+1]==3, "partial base");
         if (!white_overlay(layers,1,2,physical+2*P+1)) check(0,"OF video");
-        check(get(0,2)==8 && !gfx2_present_draw(0,0,0,2,1,1) && physical[2*P]==8 &&
-              confirmed[2*W]==8,"remaining dirty");
+        check(get(0,2)==8 && !gfx2_present_draw(0,0,0,2,1,1) && physical[2*P]==8,
+              "remaining dirty");
         draw[2*S+1]=6;
         check(!of_fb_present(1,2,1,1) && get(1,2)==3 && physical[2*P]==8 && physical[2*P+1]==6,"raw independent");
         for(unsigned y=0;y<H;y++) for(unsigned x=W;x<P;x++) check(physical[y*P+x]==0xab,"padding");
@@ -892,6 +906,8 @@ void drive(int which)
                   gfx2_lock(raw,GFX2_LOCK_READONLY,&va,&pitch)==OS32_ERR_INVAL,"raw lock");
         check(gfx2_lock(sid,GFX2_LOCK_READONLY,&va,&pitch)==OS32_ERR_NOSYS &&
               !gfx2_mode_set(0,0,1,1,s->sid) && calls==1,"normal S after lock refusal");
+        check(gfx2_lock(s->sid,GFX2_LOCK_READONLY,&va,&pitch)==OS32_ERR_BUSY &&
+              gfx2_present(0,0,0,0,1,1)==OS32_ERR_BUSY,"bound SHADOW scan");
     } else if (which=='e' || which=='h') {
         candidate[2*s->pitch]=6;
 #ifdef MODE_LAYERS
@@ -910,7 +926,6 @@ void drive(int which)
         check(!gfx2_head_info(0,0,&hi) && hi.scanout_sid==s->sid && s->scan_ref==1,"scan reference");
 #ifdef MODE_LAYERS
         check(reevaluations==1 && reevaluated==b->layers && b->layers!=old,"OF new layers");
-        u8 *base=P2V(b->layers->base.pfn<<12);
         u32 next;
         u8 pending=9;
         check(!gfx2_surface_create(0,W,H,1,GFX2_POOL_SYSMEM,GFX2_USE_SCANOUT,&next) &&
@@ -919,7 +934,7 @@ void drive(int which)
         check(!submit(sid,2,2,&pending,1),"OF pending");
         u32 output=gfx_counters.present_bytes;
         check(gfx2_flip(0,0,next,0,1)==OS32_ERR_BUSY && !a->head[0].pend_sid &&
-              s->scan_ref==1 && physical[2*P]==6 && base[2*W+1]==8 && b->dirty[2*((W+7)/8)]==0x20 &&
+              s->scan_ref==1 && physical[2*P]==6 && b->dirty[2*((W+7)/8)]==0x20 &&
               physical[2*P+1]==8 && physical[2*P+4]==255 &&
               output==gfx_counters.present_bytes,"OF bound flip");
         check(!layer_set(b->layers,0,&(struct layer_candidate){0},1000000) &&
@@ -936,8 +951,9 @@ void drive(int which)
                   !gfx2_palette_get(0,0,256,saved_palette),"parent colors");
             of_fb_scroll(1);
             kmemset(draw,0x52,sizeof(draw));
-            unsigned before = unbinds;
+            unsigned before = unbinds, bound_pages = live_pages();
             check(!enter_child() && unbinds == before,"child enter");
+            FAIL_IF(live_pages()!=bound_pages+1, "parent header page");
             u32 defaults[256];
             check(!gfx2_palette_get(0,0,256,defaults), "OF child colors");
             for (unsigned i=0;i<256;i++) check(defaults[i]==i<<16, "OF child CLUT");
@@ -957,14 +973,17 @@ void drive(int which)
             parent_palette=saved_palette;
             check(gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5)==1,"restore return");
             parent_palette=NULL;
+            FAIL_IF(live_pages()!=bound_pages, "parent header returned");
             check(restore_palette_calls==1,"restore palette call count");
             appslot_gfx_owner_exit(APP_ID_MIN); owner=APP_ID_SHELL; appslot_switch_to(owner);
             check(!gfx2_head_info(0,0,&hi) && hi.scanout_sid==s->sid && s->scan_ref==1,"restored scan");
-            check(!gfx2_palette_get(0,3,1,&got) && got==color && physical[2*P]==127 &&
-                  physical[0]==0xab && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid) && get(0,0)==3,"restored colors");
+            check(a->head[0].binding.alias && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid),"parent binding");
+            commit(0,0,3);
+            commit(0,2,3);
+            commit(1,2,16);
+            check(!gfx2_palette_get(0,3,1,&got) && got==color && physical[2*P]==127,"restored colors");
             check(!gfx2_palette_get(0,16,1,&got) && got==high_color && physical[2*P+1]==163,
                   "restored high palette index");
-            for (unsigned i=0;i<sizeof(draw);i++) check(draw[i]==0x52,"OF parent CLIENT");
             of_fb_scroll(H-2);
             check(physical[2*P]==127,"protected saved index after origin change");
             check(!gfx2_surface_free(s->sid) && s->state==GFX2_ST_CLOSING,"restored scan free");

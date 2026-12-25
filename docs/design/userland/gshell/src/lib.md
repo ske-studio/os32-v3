@@ -5,6 +5,8 @@
 
 ## 起動の間の印
 
+WM から起動した全画面の子が DRAW 取得前に非零で終了するか fault になった場合、最初の park の有無によらず起動失敗の箱を出す。正常終了、CTRL+STOP、画面取得後、起動要求表経由、画面設定の試験中は対象外。
+
 `run_program` は `exec_start` を `multiapp::begin_start()` と `multiapp::end_start(rc)` で挟む。`exec_start` はアプリが最初に park するまで戻らず、その間に走っている ID は表に無いので、この印で譲り合いの表に迎える。
 
 ## `exec_start` の後に画を消さない
@@ -15,7 +17,7 @@
 |---|---|
 | 全画面に入った (`fullscreen::observe` が `Fullscreen`) | 画面はプログラムのもの。WM は何も描かない |
 | 所有者が WM に戻った (`Restored`) | `restore_screen` |
-| `rc <= 0` (起動しなかった・park より前に終わった) | `restore_screen` |
+| DRAW 取得前の終了 | 親の画面を保ち、カーソルを戻す |
 | `rc > 0` (最初の `OP_WAIT` まで進んで park した GUI アプリ) | `gfx_init` を呼ばない。パレットを戻して全面を合成するだけ (`repaint_full`) |
 
 `restore_screen` は `gfx_init` → 画面情報の読み直し → `damage::invalidate_all_clients` (生きている全ウィンドウを全面 dirty) → `repaint_full`。消した以上は生き残っている全アプリに全面を描き直させ、park 中のアプリも導出群に入って top-level の `pick` が起こす。

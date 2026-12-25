@@ -454,6 +454,7 @@ int  vfs_fd_rename_busy(void *fs_ctx, const char *rel_old, const char *rel_new);
  * (loop イメージ) に当たるなら 1。has_ino = 0 なら rel で比べる */
 int  vfs_fd_pinned_busy(void *fs_ctx, int has_ino, u32 ino, const char *rel);
 /* 失効の問い合わせ (常駐 SQLite 接続の開き直し判断用)。1 = 失効 */
+int  vfs_fd_backing_stale(int fd);
 int  vfs_fd_is_stale(int fd);
 /* 使用中の印 (loop_dev が付ける)。印の付いた実体の unlink と置き換えは BUSY */
 int  vfs_fd_set_pinned(int fd, int on);

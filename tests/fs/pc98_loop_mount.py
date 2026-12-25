@@ -68,7 +68,7 @@ def probe(flags, *, extra_sources=(), output=None):
         sources += ["sys/fs/fat/fatfs_vfs.c", "sys/fs/fat/fatfs/ff.c", "lib/os_time.c"]
         flags = [*flags, "-Isys/kern/init", "-Isys/kern/exec", "-Isys/hal/time", "-Isys/kern/time",
                  f"-Wa,-I{directory}"]
-    subprocess.run([cc, *flags, "-O2", "-ffreestanding", "-ffunction-sections", "-fdata-sections",
+    subprocess.run([cc, *flags, "-O2", "-ffreestanding", "-iquote", "tests/support/fixtures/cs4231_tick_ack", "-ffunction-sections", "-fdata-sections",
                     "-D__cdecl=", "-nostdlib", *["-I" + path for path in includes], FIXTURE, shell,
                     "tests/support/fixtures/input_policy/entry.S", *sources, *extra_sources,
                     "-Wl,--gc-sections", "-lc", "-lgcc", "-o", exe], check=True)

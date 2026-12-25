@@ -36,6 +36,7 @@
 #define SYS_HIDPAD_MOD         "/boot/hidpad.mod"
 #define SYS_USBMOUSE_MOD       "/boot/usbmouse.mod"
 #define SYS_USBKBD_MOD         "/boot/usbkbd.mod"
+#define SYS_USBSTOR_MOD         "/boot/usbstor.mod"
 #define SYS_E82557_MOD         "/boot/e82557.mod"
 #define SYS_GEM_MOD            "/boot/gem.mod"
 #define SYS_LGY98_MOD          "/boot/lgy98.mod"

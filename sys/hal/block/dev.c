@@ -1,3 +1,4 @@
+#include "io.h"
 #include "dev.h"
 #include "install_access.h"
 #include "os32_kapi_shared.h"
@@ -165,7 +166,7 @@ void dev_init(void)
     dev_num = 0;
 }
 
-int dev_register(Device *dev)
+static int dev_register_locked(Device *dev)
 {
     if (!dev || !dev->name || dev_find(dev->name)) return -1;
     if (dev_num >= MAX_DEVICES) return -1;
@@ -174,7 +175,15 @@ int dev_register(Device *dev)
     return 0;
 }
 
-int dev_unregister(Device *dev)
+int dev_register(Device *dev)
+{
+    unsigned flags = irq_save();
+    int result = dev_register_locked(dev);
+    irq_restore(flags);
+    return result;
+}
+
+static int dev_unregister_locked(Device *dev)
 {
     for (int i = 0; i < dev_num; i++) {
         if (dev_table[i] != dev) continue;
@@ -185,7 +194,15 @@ int dev_unregister(Device *dev)
     return -1;
 }
 
-Device *dev_find(const char *name)
+int dev_unregister(Device *dev)
+{
+    unsigned flags = irq_save();
+    int result = dev_unregister_locked(dev);
+    irq_restore(flags);
+    return result;
+}
+
+static Device *dev_find_locked(const char *name)
 {
     int i;
     for (i = 0; i < dev_num; i++) {
@@ -196,10 +213,26 @@ Device *dev_find(const char *name)
     return 0;
 }
 
-Device *dev_get(int index)
+Device *dev_find(const char *name)
+{
+    unsigned flags = irq_save();
+    Device *result = dev_find_locked(name);
+    irq_restore(flags);
+    return result;
+}
+
+static Device *dev_get_locked(int index)
 {
     if (index < 0 || index >= dev_num) return 0;
     return dev_table[index];
+}
+
+Device *dev_get(int index)
+{
+    unsigned flags = irq_save();
+    Device *result = dev_get_locked(index);
+    irq_restore(flags);
+    return result;
 }
 
 int dev_count(void)
@@ -207,7 +240,7 @@ int dev_count(void)
     return dev_num;
 }
 
-int dev_get_names(const char **names, int max)
+static int dev_get_names_locked(const char **names, int max)
 {
     int i, n = 0;
     for (i = 0; i < dev_num && n < max; i++) {
@@ -218,7 +251,15 @@ int dev_get_names(const char **names, int max)
     return n;
 }
 
-int dev_api_get_info(int idx, char *name, int name_max, int *type, u32 *total_sects)
+int dev_get_names(const char **names, int max)
+{
+    unsigned flags = irq_save();
+    int result = dev_get_names_locked(names, max);
+    irq_restore(flags);
+    return result;
+}
+
+static int dev_api_get_info_locked(int idx, char *name, int name_max, int *type, u32 *total_sects)
 {
     Device *d = dev_get(idx);
     if (!d) return -1;
@@ -235,6 +276,14 @@ int dev_api_get_info(int idx, char *name, int name_max, int *type, u32 *total_se
     return 0;
 }
 
+int dev_api_get_info(int idx, char *name, int name_max, int *type, u32 *total_sects)
+{
+    unsigned flags = irq_save();
+    int result = dev_api_get_info_locked(idx, name, name_max, type, total_sects);
+    irq_restore(flags);
+    return result;
+}
+
 int dev_media_check(Device *dev, u32 *generation)
 {
     if (!dev || !generation) return OS32_ERR_INVAL;
@@ -244,7 +293,7 @@ int dev_media_check(Device *dev, u32 *generation)
 }
 
 /* Stable discovery names survive until unregister; callers retain Device. */
-int dev_register_cd(Device *dev, int preferred)
+static int dev_register_cd_locked(Device *dev, int preferred)
 {
     static const char *const names[] = {
         "cd0", "cd1", "cd2", "cd3", "cd4", "cd5", "cd6", "cd7",
@@ -266,4 +315,12 @@ int dev_register_cd(Device *dev, int preferred)
         return OS32_ERR_EXIST;
     }
     return 0;
+}
+
+int dev_register_cd(Device *dev, int preferred)
+{
+    unsigned flags = irq_save();
+    int result = dev_register_cd_locked(dev, preferred);
+    irq_restore(flags);
+    return result;
 }

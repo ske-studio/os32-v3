@@ -47,10 +47,22 @@ int main(void)
     FAIL_IF(!kbd_inject_take_for(4, &ch) || ch != 27 || kbd_inject_pending(), "wake with escape");
     waiting = 0;
     FAIL_IF(launch_cancel(token), "cancel before exit");
-    launch_owner_exit(4);
+    launch_owner_exit(4, EXEC_KIND_ABORTED, 0);
     FAIL_IF(launch_intr_read(4), "pending survived exit");
-    launch_owner_exit(3);
-    FAIL_IF(launch_poll(token, &st), "reap child");
+    launch_owner_exit(3, EXEC_KIND_EXITED, 7);
+    FAIL_IF(launch_poll(token, &st) || st != (LAUNCH_ST_DONE | (EXEC_KIND_EXITED << 16) | 7),
+            "reap child");
+    for (int kind = EXEC_KIND_EXITED; kind <= EXEC_KIND_FAULT; kind++) {
+        int code = kind == EXEC_KIND_EXITED ? 9 : 0;
+        token = launch_req("short");
+        owner = APP_ID_SHELL;
+        FAIL_IF(token <= 0 || launch_take(0, 0, 0, 0, 0) != token, "short take");
+        launch_owner_exit(3, kind, code);
+        FAIL_IF(launch_report(token, 0), "short report");
+        owner = 2;
+        FAIL_IF(launch_poll(token, &st) || st != (LAUNCH_ST_DONE | (kind << 16) | code),
+                "short result");
+    }
     token = start(2, 3, 0);
     FAIL_IF(launch_cancel(token), "cancel unregistered");
     owner = APP_ID_SHELL;

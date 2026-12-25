@@ -158,7 +158,7 @@ static int transfer(void *ctx, const struct gfx2_rect *r)
     return pc98_native_present(ctx, r);
 }
 
-int layer_present(struct layer_head *h, const GXRect *r, const void *src, u32 pitch)
+int layer_present(struct layer_head *h, const GXRect *r)
 {
     struct gfx2_rect dst = {r->x, r->y, r->w, r->h};
     int rc = transfer(h->bind_ctx, &dst);

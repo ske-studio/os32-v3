@@ -359,7 +359,6 @@ static void copy_cases(u32 a, u32 gen, u32 draw)
     issue(a, gen, (GFX2_Op){.op=GFX2_OP_FILL, .dst=draw, .dw=640, .dh=h,
                              .rop=GFX2_ROP_PATCOPY, .fg.v=91});
     struct gfx2_binding *binding = &gfx2_active()->head[0].binding;
-    struct layer_head *layers = binding->layers;
     driver = binding->ops;
     struct native_ops counted = *driver;
     counted.present = count_present;
@@ -372,12 +371,10 @@ static void copy_cases(u32 a, u32 gen, u32 draw)
         if (present_reads || transfers || ge_copies != 1) pc98_host_exit(52);
     } else if (ge_copies || !transfers || present_reads != (TRI_GE_TEST == 3 ? 160*h : 0))
         pc98_host_exit(52);
-    if (ge_reads - present_reads != (TRI_GE_TEST >= 7 ? 160*h : 0)) pc98_host_exit(53);
-    u8 *base = (u8 *)P2V(layers->base.pfn << 12);
+    if (ge_reads != present_reads) pc98_host_exit(53);
     for (u32 y = 0; y < h; ++y)
         for (int x = 0; x < 640; ++x) {
             if (trident_aperture[y*resources.display.pitch+x] != 91) pc98_host_exit(46);
-            if (base[y*layers->base_pitch+x] != 91) pc98_host_exit(53);
         }
 }
 

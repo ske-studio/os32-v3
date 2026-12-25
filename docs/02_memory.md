@@ -90,6 +90,7 @@ engine stack は製品設定の深度100のhost実測24,388Bに対して32KiB (�
 `sys_usable_mem_end()` は `MEM_PHYS_EXEC_FLOOR` から最初の PERSIST 所有頁までの
 低位連続上端を返す（起動時の `ledger_arena_freeze()` で確定）。検出 RAM の最高番地ではない。
 DMA の恒久予約もここで止めるため、BB がさらに上に置かれても、この上端は DMA 開始番地になる。
+PC-98 の描画用 RAM は pgalloc_limit_pfn() までの利用可能な連続頁から取る。起動時の BB は上から、SYSMEM・ロック中の一時面・層や親の控えは下から探す。16 MiB より上も使える。DMA の池と装置の窓は動かさない。
 
 起動時は kdebug 読込と BB 予約の後に `[mem] pages ...` を1行出す (T3b1)。
 `fixed` は固定占有、`slack` / `pool` は通常の使用中ページも含む供給量から

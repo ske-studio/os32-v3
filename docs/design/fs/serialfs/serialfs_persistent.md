@@ -5,6 +5,8 @@
 
 ## 何をするか
 
+- LAN では LINK_MAX_PAYLOAD 以下の応答を各ハンドルの relay に受ける。owner 1 が READY の本文を読みかけても owner 0 の HELLO は共有リングを待たない。大きい応答だけがリングを占有し、close または持ち主の終了で返す。
+
 - VFS は LAN 常駐の `/host` を `LAN`、UART のセッションを `COM1` として登録する。df と導入時の退避先の判定はこの装置名を使う。
 - PC-98 の `pc98_sfs_start` は `/etc/netcd.cfg`、`/etc/system.cfg` の順に SFS_LAN=1 を選び、同じファイルの SFS_LAN_PEER を使う。前者は起動 FD 用で HDD に写さない。PEER だけの netcd.cfg は LAN 無効時にも相手を固定する。
 - 起動時または on 直後の `sfs run` で mount し、HELLO は最初の利用まで送らない。ホスト不在や off の後も再起動まで常駐する。

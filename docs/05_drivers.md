@@ -141,7 +141,7 @@ KAPI の `gfx_get_framebuffer()`（従来の CPL0 呼出し）は開始前から
 | バックエンド | 画面 | バックバッファ (CPU が描く面) | 表示面へ | 能力ビット |
 |---|---|---|---|---|
 | `backend_pc98.c` (9801) | 640×400×16 (4 プレーン) | pool から確保した 32 頁 (SURFACE) | CPU 転送 + ページフリップ | TEXT_OVERLAY, PAGE_FLIP |
-| `backend_pegc.c` (9821 PEGC) | 640×480×256 (PACKED8) | 主記憶 300KB (起動時の ⑥ が池のアリーナ内の上端から確保、台帳の SURFACE — TASK_T1_LEDGER §3-8) | CPU 転送 (F00000h または FFF00000h (043Bh bit2=1) リニア窓、09A8h・GDC クロック・SYNC・PITCH・SCROLL を明示して 480 ライン) | TEXT_OVERLAY (合成ありと実測) |
+| `backend_pegc.c` (9821 PEGC) | 640×480×256 (PACKED8) | 主記憶 300KB (起動時の ⑥ が使える RAM の上端 (`pgalloc_limit_pfn`) から確保、15 MiB 以下の機械では従来と同じ番地、台帳の SURFACE — TASK_T1_LEDGER §3-8) | CPU 転送 (F00000h または FFF00000h (043Bh bit2=1) リニア窓、09A8h・GDC クロック・SYNC・PITCH・SCROLL を明示して 480 ライン) | TEXT_OVERLAY (合成ありと実測) |
 | `backend_cirrus.c` (CL-GD5430、Xe10 内蔵) | 640×480×256 | カード VRAM のクライアント面 (リニア窓 0xFE000000 (デバイス窓の帯) + 04B000h、300KB) | エンジン BLT (`present_rect` = 非表示面 → 表示面)。塗り / 転送も HW、256 画素以下は CPU 直書き | HW_FILL, HW_BLT (映像はリレーで切替、TEXT_OVERLAY 無し) |
 
 デバイス窓は master PD に **supervisor + PCD** で張り、CPL=3 に見せるのはクライアント面だけ
@@ -435,9 +435,9 @@ libos32math  (依存なし — 最も基底のライブラリ)
 
 ### §5-13 USB (usb_parts.c / usb_load.c)
 
-PCI の OHCI につないだ鍵盤・マウス・Xbox の GIP のパッド・一般の HID のパッドを使う。PC-98 では装置と機器の種類ごとに部品を分ける。
-[部品表](../sys/conf/modules.mk) の usb・ohci・usbkbd・usbmouse・xgip・hidpad はすべて [共通規則](../build/module.mk) で組む。
-usb.mod は芯の各 .o を直接リンクする。6 部品の生成物は装置 usb に属し、常駐側の usb_load.c が各 import ヘッダを使う。
+PCI の OHCI につないだ鍵盤・マウス・Xbox の GIP のパッド・一般の HID のパッド・USB 大容量記憶装置を使う。PC-98 では装置と機器の種類ごとに部品を分ける。
+[部品表](../sys/conf/modules.mk) の usb・ohci・usbkbd・usbstor・usbmouse・xgip・hidpad はすべて [共通規則](../build/module.mk) で組む。
+usb.mod は芯の各 .o を直接リンクする。7 部品の生成物は装置 usb に属し、常駐側の usb_load.c が各 import ヘッダを使う。
 設計は [USB_PARTS_DESIGN](decisions/usb/USB_PARTS_DESIGN.md) (部品の分け方)・[USB_DESIGN](decisions/usb/USB_DESIGN.md) (列挙・転送・故障の扱い)・[USB_HID2_DESIGN](decisions/usb/USB_HID2_DESIGN.md) (boot を名乗らない HID の選び方・ホイール・一般のパッド)。
 
 | 部品 (番号) | 中身 |
@@ -447,14 +447,15 @@ usb.mod は芯の各 .o を直接リンクする。6 部品の生成物は装置
 | `/boot/usbkbd.mod` (23) | 鍵盤 |
 | `/boot/usbmouse.mod` (24) | マウス |
 | `/boot/xgip.mod` (25) | Xbox の GIP のパッド |
+| `/boot/usbstor.mod` (26) | [大容量記憶装置](decisions/usb/USB_STORAGE_DESIGN.md) (512 B セクタの読み取り) |
 | `/boot/hidpad.mod` (28) | 一般の HID のパッド (対応表に無ければ既定の割り当て) |
 
 - **読む条件**: `pc98_usb_boot` ([usb_load.c](../sys/platform/pc98/usb_load.c)) が OHCI を探し、在る時だけ読む。無ければ `[usb] no OHCI candidate` の 1 行で、USB の部品は載らない。
-- **読む順**: `usb_parts_load` ([usb_parts.c](../sys/dev/usb/usb_parts.c)) が usb・ohci・機器の種類ごとの部品の順に読み、1 本ごとに `[usb] <部品> rc=… pair=…` を出す。
+- **読む順**: `usb_parts_load` ([usb_parts.c](../sys/dev/usb/usb_parts.c)) が usb・ohci・usbkbd・usbstor・usbmouse・hidpad の順 (PC-98 は usbkbd の前に xgip) に読み、1 本ごとに `[usb] <部品> rc=… pair=…` を出す。
   usb か ohci が読めなければ USB なしで起動を続け、機器の種類の部品が読めなければその機器だけ動かない。読んだ部品は降ろさない。
 - **割り込み**: `ohci_isr` ([ohci_body.c](../sys/dev/usb/ohci_body.c)) は要因を `isr_pending` に置くだけ。完了・列挙・入力は 100 Hz の `usb_service` が進める。IRQ が取れない HC は見回りだけで動く。
 - **機種の口**: DMA・IRQ・時刻・ログは [usb_resident.c](../sys/platform/pc98/usb_resident.c)、入力は [usb_module_runtime.c](../sys/platform/pc98/usb_module_runtime.c)。部品との契約は [usb_driver_contract.h](../sys/include/usb_driver_contract.h)。
-- **媒体**: 6 本は NORMAL と HDD の `/boot` に入る。起動 FD と MINIMAL には入れない。
-- **PowerMac**: 対応表の登録後、USB の根がある時に usb・ohci・usbkbd・usbmouse・hidpad を読む。救済 FD と物理 CD にも 5 本を収める。xgip は PC-98 だけ。全 OHCI を静めてから 1 台ずつ IRQ を登録して開始する。
+- **媒体**: PC-98 の 7 本は NORMAL と HDD の `/boot` に入る。起動 FD と MINIMAL には入れない。
+- **PowerMac**: 対応表の登録後、USB の根がある時に usb・ohci・usbkbd・usbstor・usbmouse・hidpad の順に読み込みを試みる。usbstor は fatx.mod を収める root に入れる。救済 FD と物理 CD の root は usbstor を省いた 5 本、C-GUI 試験像はさらに hidpad を省いた 4 本を収める。xgip は PC-98 だけ。全 OHCI を静めてから 1 台ずつ IRQ を登録して開始する。
 
 ---

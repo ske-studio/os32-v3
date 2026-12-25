@@ -1,4 +1,4 @@
-# KernelAPI v114 仕様書
+# KernelAPI v115 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,7 +16,7 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **114** |
+| 現在のバージョン | **115** |
 | 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 356 (うち予約 1)・空き 28) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
@@ -158,6 +158,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v109 | 実装 | 容量とマウント一覧 sys_fs_info (slot 348)。 | §4 |
 | v110 | 実装 | GUI のイベントに GuiEvtWheel と GUI_EV_WHEEL を追加 (int-1224h で型を入れた時の版上げの漏れを、ここで上げる)。GuiEvent の大きさと関数数は維持。 | [GUI_SCROLL](decisions/gui/GUI_SCROLL_DESIGN.md) §1-3 |
 | v112 | 実装 | 64 ビットの位置と属性 (slot 352〜354)、KAPI_O_LARGEFILE、OS32_ERR_OVERFLOW、一覧の size_hi。 | [ファイルシステム](06_filesystem.md) §6-1 |
+| v115 | 実装 | launch_poll の DONE に終了種別と値を載せる。スロット追加なし。 | §4 |
 | v114 | 実装 | fat_format (slot 355) で番号付き HD の FAT16・FAT32 区画を初期化する。 | §4 |
 | v113 | 実装 | mem_stat のシステム照会で低位の V86・VRAM・ROM と 15–16 MiB の予約を MEMSTAT_LEGACY_LOW (16) で示す。MemStat は 220 B、スロット追加なし。 | §4-12 |
 | v111 | 実装 | fdisk 用に OS32_FsInfo の末尾へ HDD 区画の物理開始 LBA と長さを追加 (受ける大きさの下限は 288)。fsck 用に ext2_raw_open、ext2_raw_io、ext2_check_request (slot 349〜351) を追加。S2 の予約要求は OS32_ERR_NOSYS。 | [fsck](design/fs/ext2/fsck.md)、§4 |
@@ -758,6 +759,10 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 | 0x594 | fat_format | `int(int drv)` |
 
 <!-- KAPI functions end -->
+
+- `gfx2_lock` は DRAW 結合中の走査面は READONLY・DISCARD も OS32_ERR_BUSY。
+- `gfx2_submit` は DRAW 結合中の走査面への raw 読み書きは拡張 2D も OS32_ERR_BUSY。束全体を実行せず done は 0。
+- `gfx2_present` は DRAW 結合中は OS32_ERR_BUSY。層の箱の中だけは present_draw 前の DRAW が表示されることがある。
 
 v112 の `sys_lseek64` は `OS32_Off64` の lo、hi (各 u32) を 2 の補数の
 相対量として受け、成功時だけ絶対位置を out に書いて 0 を返す。
@@ -1832,7 +1837,7 @@ CPL=3 は生成 wrap が全出力範囲を検査してから target を呼ぶ。
 | `launch_pending` | 誰でも | `PENDING` の要求数。WM は `should_park` の材料にする (0 なら何もしない) |
 | `launch_take` | owner 1 | CPL=0 / WM の直呼びでは `buf` も **NULL 可** (cmdline のコピーだけ飛ばす)。`cap` を見るのは `buf` が非 NULL のときだけで、そのとき `cap < 256` → `OS32_ERR_INVAL`。要求者 ID 昇順に `PENDING` を 1 本 `TAKEN` にして token を返す (無ければ 0)。`kind` = 1 LAUNCH (buf に cmdline) / 2 KILL (`arg` = 畳む ID)。`requester` は孤児回収の表なら -1 |
 | `launch_report` | owner 1 | `TAKEN` 以外 → `OS32_ERR_STALE`。LAUNCH: `rc > 0` は生きている非シェル ID でなければ `OS32_ERR_INVAL` → `child = rc`, `RUNNING`; `rc == 0` → `DONE`; `rc < 0` → `FAILED(rc)`。KILL: `rc` は無視。**取得済みの印を消して `RUNNING` に戻すだけ**で `child` は落とさない (落とすと生きている子の所有が表から消え、以後の退場でも回収されない)。`DONE` を付けるのは常に `child` の回収通知なので、正常な順序では先に付いていて `STALE` が返る — WM は再試行せず正常として扱う |
-| `launch_poll` | 要求者 | `status`: `0` PENDING / `1` TAKEN / `0x100 + child` RUNNING / `0x200` DONE / `0x300 + (-rc)` FAILED。`DONE` / `FAILED` を渡した時点で表は IDLE に戻る (再 poll は `OS32_ERR_STALE`) |
+| `launch_poll` | 要求者 | `status`: `0` PENDING / `1` TAKEN / `0x100 + child` RUNNING / DONE は `0x200 + (EXEC_KIND << 16) + (code & 255)` (v115、通常終了以外の code は 0。状態は 0xFF00 で判定) / `0x300 + (-rc)` FAILED。`DONE` / `FAILED` を渡した時点で表は IDLE に戻る (再 poll は `OS32_ERR_STALE`) |
 | `launch_cancel` | 要求者 | `RUNNING` では子の連鎖の最深の受け手に中断を通知し、注入待ちを捨て、鍵待ちなら ESC で起こす (状態維持、0)。受け手は GUI の子のうち `kbd_policy_action_read` を max > 0 で呼んだ物で、次の読出しで INTERRUPT を 1 件受け取る。受け手なしなら従来どおり 0 で `kind = KILL(child)`, `PENDING` (child は保持); `PENDING` / `TAKEN` → `OS32_ERR_AGAIN` (**これだけが「次のタイマで再試行」の合図**); `DONE` / `FAILED` / 要求者の不一致 (別 ID からの cancel、孤児回収中の表を再利用 ID が指した旧 token) → `OS32_ERR_STALE` |
 | `launch_child` | 誰でも | その ID の表が所有する子 (phase を問わず)。不正 ID → 0。WM が CTRL+STOP の宛先を連鎖の末尾へ解決するのに使う |
 | `sys_yield` | CPL=3 | CUI では描画確認と保守処理を 1 回呼び、次の割り込みを待たず 0 を返す。GUI 中は `WAIT_POLL` に park する (tick の間引きなし)。印は専用の `parked_from_yield` で、resume は**注入リングを読まず** EAX = 0 — 読むと、譲っている側が子宛の 1 バイトを吸って捨てる。GUI で park できない場合 (CPL=0 / syscall の外 / 入れ子の子) は、割り込み許可中で直近の受信がなければ `hlt` 1 回を行い、0 を返す。 |

@@ -26,7 +26,7 @@ def prepare(src):
     # Host substitutes for the executable header and kernel DRAW acquisition.
     for name, signature, result in [
         ("os32x", "pub fn classify_path(path: &[u8]) -> Kind", "Kind::FullScreen"),
-        ("gx", "pub fn rebind() -> i32", "0"),
+        ("gx", "pub fn rebind() -> i32", "current().empty = true; 0"),
     ]:
         path = src / f"{name}.rs"
         text = path.read_text()

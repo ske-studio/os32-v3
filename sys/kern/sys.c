@@ -152,9 +152,9 @@ static u32 sys_phys_end(void)
 
 /* 割り当ててよい上限 (バイト)。子プロセスのスタックはここから下へ伸びる。
  * = min(凍結した exec 上端, CPL=0 子のアリーナの上端) (TASK_T1_LEDGER §3-6)。
- * アリーナの上端は ⑥ で PEGC の BB (owner = boot) を池のアリーナ内の上端から
- * 取った後に台帳が凍結する (ledger_arena_freeze) — 旧 sys_reserve_top が
- * 上限を下げていた役はここが引き継ぐ (T1e で撤去)。アリーナの上端は
+ * ⑥ で PEGC の BB を使える RAM の上端 (pgalloc_limit_pfn) から確保した後に
+ * 台帳がアリーナの上端を凍結する (ledger_arena_freeze)。15 MiB 以下の機械では
+ * BB の番地は従来と同じ。アリーナの上端は
  * MEM_PHYS_EXEC_FLOOR から最初の PERSIST (DMA/kernel の予約も含む) までの
  * 低位連続上端であり、検出 RAM の最高番地や BB の下端とは限らない。 */
 u32 sys_usable_mem_end(void)

@@ -120,7 +120,7 @@ static int submit(struct bbb *b, u8 phase)
         rc = bulk(b, data_pipe(b), b->cmd.data, b->cmd.len, b->cmd.timeout_ms);
         break;
     case CSW:
-        rc = bulk(b, &b->in, b->small[1], 13, 5000);
+        rc = bulk(b, &b->in, b->small[1], 13, b->cmd.timeout_ms);
         break;
     case RESET1:
         reset.index[0] = b->iface->num;
@@ -186,7 +186,7 @@ int bbb_start(struct bbb *b, const struct bbb_cmd *cmd)
         cmd->len > USB_BULK_MAX || cmd->len > cmd->data.size ||
         (cmd->len && (!cmd->data.va || (cmd->dir != USB_DIR_IN && cmd->dir != 1))))
         return -USB_E_INVAL;
-    b->cmd = *cmd;
+    kmemcpy(&b->cmd, cmd, sizeof(*cmd));
     b->actual = b->csw_retried = 0;
     u8 *p = b->small[0].va;
     kmemset(p, 0, 31);

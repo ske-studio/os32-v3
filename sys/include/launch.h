@@ -108,7 +108,7 @@ int launch_chain(int head, int *out, int max);
  *   child == id の表  : DONE + child = 0 + 取得済みの印を掃除
  *   requester == id の表: child があれば孤児回収 (KILL(child) の PENDING)、
  *                         無ければ IDLE (票 §10 non-blocker 1) */
-void launch_owner_exit(int id);
+void launch_owner_exit(int id, int kind, u32 code);
 
 /* 退役した私有 import の互換口。状態を変更せず 0 を返す。 */
 u32 launch_selftest(void);

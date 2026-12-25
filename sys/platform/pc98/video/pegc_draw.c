@@ -20,7 +20,7 @@ static int bind_screen(void *provider, u32 head, const GFX2_ModeInfo *mode,
 {
     u32 pfn;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, DRAW_PAGES, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
-                               pgalloc_arena_end(), 0, &pfn)) return OS32_ERR_NOSPC;
+                               pgalloc_limit_pfn(), 0, &pfn)) return OS32_ERR_NOSPC;
     u8 *pixels = P2V(pfn * PAGE_SIZE);
     kmemset(pixels, 0, DRAW_BYTES);
     *out = (struct native_screen){

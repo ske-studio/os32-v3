@@ -21,7 +21,7 @@ static u32 old_pfn;
 
 static int choose(void *ctx, const struct layer_candidate *c, u32 *how)
 {
-    check(managed && managed == dev->head[0].binding.layers && (trace != 6 || base_live == 1), "bind before check");
+    check(managed && managed == dev->head[0].binding.layers && (trace != 6 || !base_live), "bind before check");
     trace = trace * 10 + 1;
     if (written) {
         check(gfx2_pal[2] == prior && c->colors->logical[2] == written &&
@@ -36,7 +36,8 @@ static int reserve(void *ctx, const struct layer_candidate *c, struct layer_res 
     trace = trace * 10 + 2;
     if (prepare_rc) return prepare_rc;
     if (c->kind) {
-        if (old_pfn) check(r->device_res == ram && r->issued, "reuse cursor");
+        if (observed && observed->current[1].how == GFX2_HOW_HW)
+            check(r->device_res == ram && r->issued, "reuse cursor");
         r->device_res = ram;
     } else r->device_res = scan + c->box.x;
     return 0;
@@ -69,13 +70,7 @@ static void zeroed(struct layer_head *h, int packed)
 {
     check(h && h->cpp == 1 && h->row && layer_live == 2, "layer row");
     for (unsigned i = 0; i < W*6; ++i) check(!h->row[i], "row zero");
-    if (!packed) {
-        check(!h->base.n && !base_live, "planar saved");
-        return;
-    }
-    check(h->base_pitch == W && h->base.bytes == SIZE && base_live == 1, "base shape");
-    u8 *p = P2V(h->base.pfn * PAGE_SIZE);
-    for (unsigned i = 0; i < SIZE; ++i) check(!p[i], "base zero");
+    check(!base_live && h->row_bytes == 16384, "scratch only");
 }
 
 static unsigned bands, lines;
@@ -101,7 +96,6 @@ static int line(void *ctx, int x, int y, u32 n, const void *in)
 static void present_pixels(struct gfx2_binding *b)
 {
     struct layer_head *h = b->layers;
-    u8 *base = P2V(h->base.pfn << 12);
     ops.present = band;
     ops.front_row = line;
     kmemset(ram, 11, SIZE);
@@ -115,21 +109,21 @@ static void present_pixels(struct gfx2_binding *b)
     bases[3][2] = bases[3][3] = 128;
     gfx2_dirty_mark(b, &(struct gfx2_rect){1,1,4,3});
     check(!gfx2_commit_bound(b, (GXRect){1,1,4,3}) && bands==1 && lines==1 &&
-          base[W+1]==11 && scan[W+1]==11 && base[3*W+2]==11 &&
-          scan[3*W+2]==2 && scan[3*W+3]==11 && !base[3*W], "mixed bands");
+          scan[W+1]==11 && ram[3*W+2]==11 &&
+          scan[3*W+2]==2 && scan[3*W+3]==11 && !scan[3*W], "mixed bands");
     h->current[1].visible = 0;
     check(!layer_repaint(h, &(GXRect){2,3,1,1}) && scan[3*W+2]==11, "repaint base");
 #ifdef COMPLETION
     h->current[1].visible = 1;
-    base[4*W+2] = scan[4*W+2] = 66;
+    scan[4*W+2] = 66;
     gfx2_dirty_mark(b, &(struct gfx2_rect){0,4,2,1});
     gfx2_dirty_mark(b, &(struct gfx2_rect){3,4,2,1});
-    check(!gfx2_commit_bound(b, (GXRect){0,4,5,1}) && base[4*W]==11 &&
-          base[4*W+2]==66 && scan[4*W+2]==66 && base[4*W+4]==11, "sparse base");
+    check(!gfx2_commit_bound(b, (GXRect){0,4,5,1}) && scan[4*W]==11 &&
+          scan[4*W+2]==66 && scan[4*W+4]==11, "sparse base");
     gfx2_dirty_mark(b, &(struct gfx2_rect){1,4,3,3});
     check(gfx2_commit_bound(b, (GXRect){1,4,3,3})==OS32_ERR_IO &&
           dev->state==GFX2_AD_LOST && !b->dirty[4*W/8] && b->dirty[5*W/8]==0x70 &&
-          b->dirty[6*W/8]==0x70 && base[4*W+2]==11 && !base[5*W+2] &&
+          b->dirty[6*W/8]==0x70 &&
           scan[4*W+2]==11 && !scan[5*W+2], "completed rows");
     passed();
 #endif
@@ -161,6 +155,8 @@ static void changes(struct layer_head *h)
     old_pfn = old.cursor.pfn;
     fault = SCENARIO;
     trace = pixels = 0;
+    if (fault == STOP_FAIL || fault == ROW_FAIL || fault == COLOR_FAIL)
+        prepare_rc = OS32_ERR_NOSPC;
     if (fault >= COLOR_FAIL) {
         provider.apply_palette = write_color;
         gfx2_pal[3] = 99;
@@ -168,7 +164,6 @@ static void changes(struct layer_head *h)
         check(gfx2_palette_update(dev,2,1,&value) == OS32_ERR_IO && written &&
               !gfx2_pal[2] && !palette[2].r, "palette failure");
     } else if (fault) {
-        if (fault == STOP_FAIL) prepare_rc = OS32_ERR_NOSPC;
         check(layer_set(h,1,&next,1000000) == OS32_ERR_IO &&
               (fault != STOP_FAIL || trace == 124), "stop without release");
     } else {
@@ -176,8 +171,8 @@ static void changes(struct layer_head *h)
         check(layer_set(h,1,&next,1000000) == OS32_ERR_INVAL && !pixels &&
               h->current[1].cursor.pfn == old_pfn && trace == 12, "prepare rejection");
         prepare_rc = trace = 0;
-        check(!layer_set(h,1,&next,1000000) && trace == 123 && pixels == 3 &&
-              h->current[1].x == 3, "same reservation and union");
+        check(!layer_set(h,1,&next,1000000) && trace == 123 && !pixels &&
+              h->current[1].x == 3, "hardware cursor move");
         old_pfn = next.cursor.pfn;
         gfx2_pal[3] = 99;
         v2.palette = write_color;
@@ -185,39 +180,50 @@ static void changes(struct layer_head *h)
             if (i) provider.apply_palette = write_color;
             u32 value = 0x112233 + i;
             trace = 0;
-            check(!gfx2_palette_update(dev,2,1,&value) && trace == 123 &&
+            check(!gfx2_palette_update(dev,2,1,&value) && trace == 123 && !pixels &&
                   gfx2_pal[2] == written && written == value, "palette commit");
         }
         written = trace = 0;
         h->colors.logical[1] = 0xff0000;
         prepare_rc = OS32_ERR_NOSPC;
-        check(!layer_reeval(h,1000000) && trace == 1245 &&
+        check(!layer_reeval(h,1000000) && trace == 1245 && pixels == 2 &&
               h->current[1].how == GFX2_HOW_SW && scan[2*W+3] == 1, "fallback");
         h->io = NULL;
-        trace = 0;
-        check(!layer_set(h,1,&old,1000000) && !trace && scan[2*W+2] == 1 &&
-              !scan[2*W+3], "software only");
+        trace = pixels = 0;
+        check(!layer_set(h,1,&old,1000000) && !trace && pixels == 4 &&
+              scan[2*W+2] == 1 && !scan[2*W+3], "software only");
         old_pfn = old.cursor.pfn;
-        check(!layer_set(h,1,&off,1000000), "hide");
-        old_pfn = 0;
+        u8 *image = P2V(next.cursor.pfn << 12);
+        image[3] = 0;
+        image[6] = image[7] = 255;
+        next.x = next.box.x = 2;
+        pixels = 0;
+        check(!layer_set(h,1,&next,1000000) && pixels == 2 &&
+              !scan[2*W+2] && scan[2*W+3] == 1, "replace image in same box");
+        old_pfn = next.cursor.pfn;
         h->io = &io;
-        prepare_rc = 0;
+        prepare_rc = trace = pixels = 0;
+        check(!layer_set(h,1,&old,1000000) && trace == 123 && pixels == 2 &&
+              !scan[2*W+3], "restore software box for hardware cursor");
+        old_pfn = old.cursor.pfn;
+        trace = pixels = 0;
+        check(!layer_set(h,1,&off,1000000) && !pixels && trace == 45, "hide hardware cursor");
+        old_pfn = trace = 0;
         struct layer_candidate video = {.visible=1,.box={2,2,2,1}};
         kmemset(ram, 17, SIZE);
-        u8 *base = P2V(h->base.pfn << 12);
         check(!layer_set(h,0,&video,1000000) && trace == 123 &&
-              !layer_present(h,&(GXRect){1,1,4,2},NULL,0) &&
+              !layer_present(h,&(GXRect){1,1,4,2}) &&
               scan[2*W+1] == 17 && !scan[2*W+2] && !scan[2*W+3] &&
-              scan[2*W+4] == 17 && base[2*W+2] == 17, "video key");
+              scan[2*W+4] == 17 && ram[2*W+2] == 17, "video key");
         trace = 0;
         video.box.x++;
         check(!layer_set(h,0,&video,1000000) && trace == 12453, "replace video reservation");
         pgalloc_free_n_owner(old.cursor.owner,old.cursor.pfn,1);
     }
     if (fault) check(dev->state == GFX2_AD_LOST && !h->current[1].cursor.n &&
-                     !base_used[1] && base_live == 2, "LOST returns old only");
+                     !base_used[0] && base_live == 1, "LOST returns old only");
     pgalloc_free_n_owner(next.cursor.owner,next.cursor.pfn,1);
-    check(base_live == 1, "caller returns candidate");
+    check(!base_live, "caller returns candidate");
     passed();
 }
 #endif
@@ -270,26 +276,25 @@ void _start(void)
     struct layer_candidate video = {.visible=1, .box={2,2,1,1}, .params.target={2,2,3,1}};
     check(!layer_set(managed, 0, &video, 1000000), "initial hardware layer");
     struct layer_head *prev = managed;
-    u8 *base = P2V(prev->base.pfn << 12);
-    check(base[W+1] == 11, "confirmed before mode");
+    check(scan[W+1] == 11, "confirmed before mode");
     trace = 0;
     refuse_base = 1;
-    check(rebind() == OS32_ERR_NOSPC && !trace && managed == prev && base[W+1] == 11 && managed->res[0].issued,
+    check(rebind() == OS32_ERR_NOSPC && !trace && managed == prev && scan[W+1] == 11 && managed->res[0].issued,
           "prepare failure keeps display");
     refuse_base = 0;
     mode_error = OS32_ERR_BUSY;
     check(rebind() == OS32_ERR_BUSY && trace == 6123 && managed == prev &&
-          managed->res[0].issued && base[W+1] == 11 && managed->current[0].box.w == 3, "abort then restore original target");
+          managed->res[0].issued && scan[W+1] == 11 && managed->current[0].box.w == 3, "abort then restore original target");
     mode_error = 0;
     trace = 0;
     b->layers->current[1].x = 19;
     b->layers->current[1].box = (GXRect){0};
     b->layers->cursor_owner = 9;
     check(!rebind() && trace == 6123 && managed == b->layers && managed != prev &&
-          b->layers->bind == b && !((u8 *)P2V(managed->base.pfn << 12))[W+1] &&
+          b->layers->bind == b &&
           b->layers->current[0].visible && b->layers->current[1].box.x == 19 && b->layers->current[1].box.w == 2 &&
           b->layers->cursor_owner == 9 && registrations == 2 && unbinds == 1 &&
-          base_live == 1 && layer_live == 2, "mode transfer");
+          !base_live && layer_live == 2, "mode transfer");
     trace = 0;
     check(gfx2_dpms(0,0,1) == OS32_ERR_INVAL && trace == 7, "DPMS rejection");
     trace = 0;

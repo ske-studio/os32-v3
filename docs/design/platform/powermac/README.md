@@ -31,7 +31,7 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
   HDD の荷物から導入する (試験用の 3 本は `/usr/bin`)。`IMAGE=powermac PPC_ROOT_DIAG=1` で組むと
   CD の RAM root にも入る。この場合は root から各 1 本を荷物に収める。
   HDD の荷物は PC-98 と同じ計画 (`build/packages.yaml` と `userland/deploy.yaml`) から作り、Minimal・Normal・Full の入り方も同じ。
-  違いは、USB の部品 4 本が Minimal に入る事だけ (鍵盤が USB しか無い)。
+  違いは、USB の部品 5 本 (usb・ohci・usbkbd・usbstor・usbmouse) が Minimal に入る事だけ (鍵盤が USB しか無い)。
   `cd0` は RAM root に使わない (CD の番号がずれる)。
 - OF の `/memory` の `reg` は空の DIMM を大きさ 0 で並べる。像の直後に OF が持つ 32 KiB は 64 KiB までの隙間として窓から外す。
 
@@ -61,7 +61,7 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 
 - 文字端末は共通の `sys/kern/console/fbcon.c` を OF の 8 bpp の画面 (`of_fb`) に出す。製品は画面の先頭から ([観測帯](../../../decisions/ppc/PPC_FB_BAND_DESIGN.md) を持つのは kdebug の観測像だけ)。色 (前景・背景の番号) は切り離し前に OF の CLUT から決める。字は root の KCG1 (`SYS_FB_FONT`) と Unicode の表、どちらかが無ければ端末だけを止めて起動は続ける。
 - 表示の提供者は `display_provider.c` の表 1 つ。GUI から CUI に戻る時は `display_provider_console_return` が端末を結び直す。shutdown を忘れたアプリの後も自動で CUI に戻す。
-- USB は OHCI だけ (3 台まで)。対応表の登録後、USB の根があれば usb・ohci・usbkbd・usbmouse・hidpad の順に読む。一般の HID パッドは HDD の in2_test で調べる。対応表の許諾文は /sys/licenses/padmap/ に入る。C-GUI 試験像だけは root の容量制限で hidpad と許諾文を省く。全 HC を静めてから 1 台ずつ IRQ を登録して開始する。割り込みでは要因だけを集め、100 Hz の tick で `usb_service` を呼び、syscall の中では `pm_usb_poll` が 10 ms ごとに進める。IRQ が取れなくても見回りで動く。VIA と重なる BAR の OHCI は使わない。打鍵は共通の in2 に入る。カナの変換は未実装 (`docs/tasks/v3/V3_PLAN.md` §9 の PPC-USB-KANA)。
+- USB は OHCI だけ (3 台まで)。対応表の登録後、USB の根があれば usb・ohci・usbkbd・usbstor (26)・usbmouse・hidpad の順に読み込みを試みる。usbstor は fatx.mod のある root に収め、C-GUI 試験像・救済 FD・物理 CD の root では省く。一般の HID パッドは HDD の in2_test で調べる。対応表の許諾文は /sys/licenses/padmap/ に入る。C-GUI 試験像だけは root の容量制限で hidpad と許諾文を省く。全 HC を静めてから 1 台ずつ IRQ を登録して開始する。割り込みでは要因だけを集め、100 Hz の tick で `usb_service` を呼び、syscall の中では `pm_usb_poll` が 10 ms ごとに進める。IRQ が取れなくても見回りで動く。VIA と重なる BAR の OHCI は使わない。打鍵は共通の in2 に入る。カナの変換は未実装 (`docs/tasks/v3/V3_PLAN.md` §9 の PPC-USB-KANA)。
 
 ## 再起動と時計
 

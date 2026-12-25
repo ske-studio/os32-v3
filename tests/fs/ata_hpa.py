@@ -17,7 +17,7 @@ def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "probe"
         for enabled in (1, 0):
-            subprocess.run([cc, "-Os", "-nostdlib", "-ffreestanding", "-ffunction-sections",
+            subprocess.run([cc, "-Os", "-nostdlib", "-ffreestanding", "-iquote", "tests/support/fixtures/cs4231_tick_ack", "-ffunction-sections",
                             "-fdata-sections", "-D__cdecl=", f"-DTEST_LIFT={enabled}",
                             "-I" + str(fix), *include_flags(ROOT), "-I.", fix / "model.c",
                             "tests/support/fixtures/input_policy/entry.S", "sys/hal/block/dev.c",

@@ -26,9 +26,17 @@ pub(crate) fn saved_mode(key: &[u8]) -> Option<u32> {
     }
 }
 
+fn draw_error(rc: i32) -> i32 {
+    unsafe {
+        (os32api::api().kprintf)(os32api::ATTR_WHITE,
+            b"GFXMODE: cannot open the default DRAW (rc=%d)\n\0".as_ptr(), rc);
+    }
+    rc
+}
+
 pub fn enter_screen(st: &mut wm::GuiState, fresh: bool) -> i32 {
     let rc = gx::enter();
-    if rc < 0 { return rc; }
+    if rc < 0 { return draw_error(rc); }
     let mut id = Some(st.applied);
     if fresh {
         let key = &mut st.mode_key;
@@ -37,20 +45,28 @@ pub fn enter_screen(st: &mut wm::GuiState, fresh: bool) -> i32 {
             id = saved_mode(key);
         }
     }
-    let applied = match id {
-        Some(0) => true,
+    let mode_rc = match id {
+        Some(0) => 0,
         Some(id) => match gx::set_mode(id) {
-            Ok(ok) => ok,
-            Err(rc) => { gx::close(); return rc; }
+            Ok(rc) => rc,
+            Err(rc) => { gx::close(); return draw_error(rc); }
         },
-        None => false,
+        None => 0,
     };
+    let applied = id.is_some() && mode_rc == 0;
     st.applied = if applied { id.unwrap_or(0) } else { 0 };
     if !applied {
         unsafe {
-            (os32api::api().kprintf)(os32api::ATTR_WHITE,
-                b"GFXMODE %s: not in the mode list of this device and monitor, using the default\n\0".as_ptr(),
-                st.mode_key.as_ptr());
+            let print = os32api::api().kprintf;
+            if id.is_none() {
+                print(os32api::ATTR_WHITE,
+                    b"GFXMODE %s: not in the mode list of this device and monitor, using the default\n\0".as_ptr(),
+                    st.mode_key.as_ptr());
+            } else {
+                print(os32api::ATTR_WHITE,
+                    b"GFXMODE %s: cannot set mode (rc=%d), using the default\n\0".as_ptr(),
+                    st.mode_key.as_ptr(), mode_rc);
+            }
         }
     }
     wm::read_screen_info(st);

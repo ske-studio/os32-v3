@@ -1,6 +1,7 @@
 #define _start backing_fixture_entry
 #include "gfx2_backing.c"
 #undef _start
+#include "os32_gfx2_ext2d.h"
 
 static u8 pixel[3], output;
 static int software, emits, kicks, waits, emit_error, fence_error, kick_error, wait_error;
@@ -119,115 +120,40 @@ static int dependency(int write, int fault)
     return 0;
 }
 
-/* D5 §2.1. Keep the scan, B and the composed pixel independently observable. */
-static struct layer_head layers[2];
-static u8 base[2][PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
-static u8 rows[2][2];
-static int fail_front;
-static unsigned begins, finishes, paints;
-
-int __real_layer_direct_begin(struct layer_direct *, u32);
-int __real_layer_direct_finish(struct layer_direct *, int, u32, u32);
-int __wrap_layer_direct_begin(struct layer_direct *d, u32 dl)
-{
-    ++begins;
-    return __real_layer_direct_begin(d, dl);
-}
-int __wrap_layer_direct_finish(struct layer_direct *d, int rc, u32 f, u32 dl)
-{
-    ++finishes;
-    return __real_layer_direct_finish(d, rc, f, dl);
-}
-
-static int front(void *ctx, int x, int y, u32 n, const void *data)
-{
-    ++paints;
-    if (fail_front) return OS32_ERR_IO;
-    kmemcpy((u8 *)ctx + x, data, n);
-    return 0;
-}
-
-static struct gfx2_adapter *scans(unsigned count)
-{
-    static const struct native_ops ops = {.front_row = front};
-    struct gfx2_adapter *a = setup();
-    begins = finishes = paints = 0;
-    a->heads = count;
-    for (unsigned i = 0; i < count; ++i) {
-        struct gfx2_binding *b = &a->head[i].binding;
-        struct layer_head *h = &layers[i];
-        a->head[i].scan_sid = i + 1;
-        b->alias = &gfx2_surfs[i + 1];
-        b->ops = &ops;
-        b->layers = h;
-        *h = (struct layer_head){.bind = b, .bind_ctx = &pixel[i], .head = i, .cpp = 1,
-            .row = rows[i], .base_pitch = 1, .base = {.pfn = V2P(base[i]) / PAGE_SIZE, .n = 1}};
-        h->current[0] = (struct layer_candidate){.visible = 1, .how = GFX2_HOW_HW,
-                                                .box = {0, 0, 1, 1}};
-        base[i][0] = 0x41 + i;
-        pixel[i] = 0;
-    }
-    return a;
-}
-
+/* D5 §2.1. Observe front, pending DRAW and dirty bits independently. */
 static int direct_batch(void)
 {
+    struct gfx2_adapter *a = setup();
+    a->heads = 1;
+    a->head[0].scan_sid = 1;
+    struct gfx2_binding *b = &a->head[0].binding;
+    b->alias = &gfx2_surfs[2];
+    b->alias->role = GFX2_ROLE_DRAW;
+    u8 dirty = 0x40, draw[3] = {0, 71, 0}, readback[3] = {0};
+    b->dirty = &dirty;
+    b->alias->kva = draw;
+    for (int i = 1; i <= 2; ++i)
+        gfx2_surfs[i].w = gfx2_surfs[i].pitch = gfx2_surfs[i].bytes = 3;
     GFX2_Op ops[] = {fill, fill, fill};
-    u32 done, f;
-    struct gfx2_adapter *a = scans(1);
-    ops[1].op = 0xff;
-    if (gfx2_submit(0, ops, 2, 1, &done, &f) != OS32_ERR_INVAL || done ||
-        begins || finishes || emits) return 10;
-    gfx2_surfs[2].kva = gfx2_surfs[1].kva;
-    layers[0].locked_surf = &gfx2_surfs[2];
-    if (gfx2_submit(0, ops, 1, 1, &done, &f) != OS32_ERR_BUSY || done ||
-        begins || finishes || emits) return 10;
-
-    scans(1);
-    fail_front = 1;
-    if (gfx2_submit(0, ops, 1, 1, &done, &f) != OS32_ERR_IO || done ||
-        begins != 1 || finishes != 1 || emits) return 11;
-    fail_front = 0;
-    ops[1] = fill;
-    for (int fault = 0; fault < 4; ++fault) {
-        a = scans(1);
-        emit_error = fault == 1 ? OS32_ERR_IO : OS32_ERR_INVAL;
-        if (fault == 2) kick_error = OS32_ERR_IO;
-        if (fault == 3) wait_error = OS32_ERR_IO;
-        int rc = gfx2_submit(0, ops, fault == 3 ? 1 : 3, 1, &done, &f);
-        if (begins != 1 || finishes != 1 || done != 1 || f != 1 ||
-            emits != (fault == 3 ? 1 : 2)) return 11;
-        if (!fault) {
-            if (rc != OS32_ERR_INVAL || base[0][0] != fill.fg.v || pixel[0] ||
-                waits != 1 || paints != 2) return 12;
-        } else if (rc != OS32_ERR_IO || a->state != GFX2_AD_LOST ||
-                   gfx2_surfs[1].state != GFX2_ST_LOST || base[0][0] != 0x41 ||
-                   paints != 1) return 13;
+    ops[1].dst = 2;
+    ops[1].dx = 1;
+    ops[2].dx = 2;
+    u32 done, f, how;
+    if (gfx2_check_actual(0, 1, &ops[0], &how) != OS32_ERR_BUSY) return 10;
+    if (gfx2_submit(0, ops, 3, 1, &done, &f) != OS32_ERR_BUSY || done || emits) return 10;
+    GFX2_Op read = {.op=GFX2_OP_READBACK,.src=1,.sw=3,.sh=1,.pitch=3,.data=(uptr)readback};
+    if (gfx2_submit(0, &read, 1, 1, &done, &f) != OS32_ERR_BUSY || done || emits ||
+        gfx2_check_actual(0, 1, &read, &how) != OS32_ERR_BUSY) return 11;
+    struct gfx2_caller caller = {.owner=app.owner};
+    struct gfx2_ext_exec ex;
+    for (int role=0; role<3; ++role) {
+        GFX2_Composite c = {.h={GFX2_EXT_COMPOSITE,sizeof(c)}, .w=1, .hgt=1,
+            .dst=role==0 ? 1 : 3, .src=role==1 ? 1 : 3,
+            .mask_kind=GFX2_MASK_A8, .mask=role==2 ? 1 : 3};
+        if (gfx2_plan_ext(a, &c.h, &caller, 0, &ex) != OS32_ERR_BUSY) return 11;
     }
-
-    a = scans(2);
-    static u32 image[2] __attribute__((aligned(PAGE_SIZE))) = {0xffffffff, 0x80808080};
-    struct layer_head *dst = &layers[1];
-    gfx2_surfs[2].bytes = gfx2_surfs[2].pitch = gfx2_surfs[2].w = dst->base_pitch = 2;
-    dst->current[0].visible = 0;
-    dst->current[1] = (struct layer_candidate){.visible = 1, .how = GFX2_HOW_SW,
-        .box = {0, 0, 2, 1}, .w = 2, .h = 1, .cursor.pfn = V2P(image) / PAGE_SIZE};
-    gfx2_pal[1] = 0xffffff;
-    gfx2_pal[2] = 0x808080;
-    base[1][1] = 0;
-    GXRect full = {0, 0, 2, 1};
-    if (layer_repaint(dst, &full) || pixel[1] != 1 || pixel[2] != 2) return 14;
-    paints = 0;
-    if (gfx2_submit(0, &copy, 1, 1, &done, &f) || base[1][0] != 0x41 ||
-        pixel[0] || pixel[1] != 1 || pixel[2] != 2 || paints != 4 ||
-        begins != 1 || finishes != 1) return 14;
-    struct layer_direct d = {0};
-    if (layer_direct_add(&d, &gfx2_surfs[2], NULL, GFX2_CPU_W) ||
-        layer_direct_begin(&d, 1000) || pixel[1] != 0x41 || pixel[2] ||
-        layer_direct_finish(&d, 0, 0, 1000)) return 14;
-    dst->current[1].visible = 0;
-    if (layer_repaint(dst, &full) || pixel[1] != 0x41 || pixel[2]) return 14;
-    return 0;
+    return readback[0] || readback[1] || readback[2] || dirty != 0x40 || draw[0] || draw[1] != 71 || draw[2] ||
+           pixel[0] != 0x31 || pixel[1] != 0x31 || pixel[2] != 0x31 ? 12 : 0;
 }
 
 void _start(void)

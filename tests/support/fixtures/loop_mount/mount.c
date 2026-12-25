@@ -135,6 +135,7 @@ static int contexts[2];
 
 static int backing_query(Device *dev, int cmd, void *arg)
 {
+    if (cmd == DEV_BLOCK_MOUNTED || cmd == DEV_BLOCK_UNMOUNTED) return -1;
     if (cmd != DEV_BLOCK_BACKING_STALE || arg) __builtin_trap();
     queries++;
     return dev->bus_id == 1 ? query_result : 0;
@@ -210,6 +211,10 @@ int probe(void)
     loop_dev_init();
     ext2_medium_register(EXT2_MEDIUM_HD, &ext2_medium_ide_ops);
     ext2_medium_register(EXT2_MEDIUM_LOOP, &ext2_medium_loop_ops);
+#ifdef STORAGE_PROBE
+    extern int probe_storage(void);
+    return probe_storage();
+#endif
 #ifdef GFX2_ABI_PROBE
     extern int probe_shlib(void);
     if (ext2_init() || ext2_format(0, 4000) || vfs_mount("/", "hd0", "ext2")) return 1;

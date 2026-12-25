@@ -84,6 +84,8 @@ def verify(config):
     if not measure(physical / "PPCKERN.ELF", cross / "bin/powerpc-elf-nm")["frame"]:
         raise Failure("missing physical rescue root")
     expected_files = files(FD / "root.iso").keys() - {"/etc/netcd.cfg"}
+    if "/boot/usbstor.mod" in expected_files:
+        raise Failure("usbstor in rescue root")
     if "/sbin/hsync.bin" in expected_files:
         raise Failure("hsync in rescue root")
     if files(physical / "root.iso").keys() != expected_files:
@@ -114,7 +116,10 @@ def verify(config):
     if not kernel_id or build_id((hdd / "PRODUCT.ELF").read_bytes()) != kernel_id:
         raise Failure("product build ID mismatch")
     print("product build ID", kernel_id.decode())
-    for path, iso_name in files(root).items():
+    product_files = files(root)
+    if "/boot/usbstor.mod" not in product_files:
+        raise Failure("missing usbstor in product root")
+    for path, iso_name in product_files.items():
         body = extract(root, iso_name)
         check_cpu(path, body, True)
         if path == "/etc/system.cfg" and body == diagnostic.read_bytes():
@@ -165,7 +170,7 @@ def verify(config):
         if actual != expected:
             raise Failure(f"{name}.PKG inventory mismatch")
     required = {"minimal": ["/sys/shell.bin", "/sys/unicode.bin", "/sbin/cdinst.bin", "/bin/less.bin",
-                            "/boot/usb.mod", "/boot/ohci.mod", "/boot/usbkbd.mod", "/boot/usbmouse.mod",
+                            "/boot/usb.mod", "/boot/ohci.mod", "/boot/usbkbd.mod", "/boot/usbstor.mod", "/boot/usbmouse.mod",
                             "/boot/gem.mod", "/boot/atapi.mod"],
                 "gui": ["/bin/gshell.bin", "/sys/lib/libos32gui.shlib", "/usr/bin/filer.bin",
                         "/usr/bin/edit_gui.bin", "/usr/bin/about.bin", "/usr/bin/t5a_display.bin"],

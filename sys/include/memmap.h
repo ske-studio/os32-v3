@@ -103,13 +103,11 @@ extern u32 __ledger_fixed_start, __ledger_fixed_end;
 /*                                                                          */
 /*  640×480×1B = 307,200B = ちょうど 75 ページ。planarの32頁と別に確保。    */
 /*                                                                          */
-/*  **置き場所は CPL=0 子のアリーナ (低位 RAM) の上端** — 起動時の ⑥       */
-/*  (gfx_boot_reserve) が池からアリーナ内の上端を TOP_DOWN で連続確保し      */
-/*  (owner = boot → gshell、台帳の SURFACE)、アリーナの上端を BB の下に凍結  */
-/*  する (sys_usable_mem_end、TASK_T1_LEDGER §3-6)。CPL=0 子プロセスの      */
-/*  コード/ヒープ/スタックは sys_usable_mem_end() まで使い切るので、上限の   */
-/*  側を下げる (旧 sys_reserve_top の役、T1e で撤去)。確保は PEGC が候補に   */
-/*  残ったときだけで、9801 では 0 バイト = 従来と同じレイアウト。           */
+/*  起動時の ⑥ (gfx_boot_reserve) が使える RAM の上端 (pgalloc_limit_pfn) */
+/*  から TOP_DOWN で連続確保する (owner = boot → gshell、台帳の SURFACE)。 */
+/*  15 MiB 以下の機械では従来と同じ番地。CPL=0 子のアリーナの上端は       */
+/*  確保後に別途凍結する (sys_usable_mem_end、TASK_T1_LEDGER §3-6)。       */
+/*  PEGC が候補に残ったときだけ確保し、9801 では 0 バイト。                */
 /* ====================================================================== */
 #define MEM_GFX_BB8_WIDTH       640UL
 #define MEM_GFX_BB8_HEIGHT      480UL

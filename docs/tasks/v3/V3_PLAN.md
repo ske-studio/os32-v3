@@ -34,7 +34,7 @@
 |---|---|---|
 | [gui/TASK_I18N.md](../gui/TASK_I18N.md) (設計 [I18N_DESIGN](../../decisions/gui/I18N_DESIGN.md) ) | UI の文言の多言語対応。日本語・英語以外の文字体系は後 | 状態は票 |
 | [FEP の索引](../fep/00_INDEX.md) | 日本語入力。段 A (Mozc の辞書 + 今の語、[設計](../../decisions/fep/FEP_A_DESIGN.md)) と連文節変換 ([設計](../../decisions/fep/FEP_RENBUNSETSU_DESIGN.md)、本体は Rust・つなぎは C) | 段 A (6d4f96856) と連文節 (f7167b1bd) は main、NP21/W と QEMU の PowerMac で合格 (req417・418)。B8a は両機種と Ra266 で受入済み。B8b は実装済み、受入待ち。ユーザー 2026-12-23「それであればrustで書き直したほうが良いように思いますが。」「FEPは段Aから設計に入って」「段A以降もOK」 |
-| 大きい画面 ([設計](../../decisions/gui/BIGFB_DESIGN.md)) | 1920x1200 の文字と GUI | 段 1 は文字の矩形転送・dirty の頁確保。段 2 は親の控え、段 3 は下地と GeForce、段 4 は面の上端・幅とエラーの表示 |
+| 大きい画面 ([設計](../../decisions/gui/BIGFB_DESIGN.md)) | 1920x1200 の文字と GUI | 段 1 は文字の矩形転送・dirty の頁確保。段 2 は親の控えを 1 頁に縮小し、gshell が復帰時の最初の present で窓を描き直す。段 3 は下地を廃止し、DRAW 結合中の走査面への raw 操作を BUSY にする。GeForce の復元後の配置は別段、段 4 で PC-98 の面に高位 RAM を使い、幅を 1920 までとし、一覧にない場合と設定失敗を区別する |
 | GUI を別の解像度・色で動かす ([設計](../../decisions/gui/GUI_MODES_DESIGN.md)) | 利用者が選んだ解像度・色の深さ・周波数で GUI を動かす | 段 M1〜M4・G1〜G4 と [GFX_DIRECT_DESIGN](../../decisions/gui/GFX_DIRECT_DESIGN.md) は main (b97b327e0・3ab70fe67・e8a28030c・25b3bcc16・67bcbac67)。NP21/W の PEGC・98 標準・Cirrus は合格 (req413・419)、Ra266 は 6d4f968 で `gfxmode test` 16/32 と gxfull、e8a2803 で monitor・list が合格。残りは Ra266 で GUI を 16・32 ビット色と 640×480 より大きい解像度で動かす確かめ (合格の記録が見つからない) |
 | NIC の部品を装置の名前ごとに分ける (e82557.mod・lgy98.mod、設計 [NIC_MODULES_DESIGN](../../decisions/network/NIC_MODULES_DESIGN.md)) | U104・U105。段 S0〜S5。PowerMac の GEM の部品は S2 の後 | S0〜S5 と GEM (6e5a8c801) は main。受入済み: Ra266 の e82557 (c7809e9ee・aedd1d7cc)、NP21/W の LGY-98 (aedd1d7cc・d8448464d、LAN の /host と hsync)、QEMU の gem.mod (dd0213fb0)。残りは G4 の実機 (台帳 PPC-LINK-G4) |
 | 部品 (.mod) の組み方を両機種で 1 つの規則にする (設計 [MODULE_BUILD_DESIGN](../../decisions/build/MODULE_BUILD_DESIGN.md)) | U112。段 M1・M2a・M2b・M4。できる物はバイト不変。命令と配る物の一覧は PowerMac 側の N2 | 済み。全段 main (c7809e9ee)、req425 で受入、Ra266 も同じ版で部品の rc は全部 0 |
@@ -131,7 +131,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | 柱 | 票 | 残り | 待つ物 |
 |---|---|---|---|
 | P5 | fdisk・fsck・大きいファイル・区画分け (§5) | fdisk の段 5・fsck の段 S3・大きいファイルの段 B5・区画分けの段 R2 は実装済み。残りは両機種の受入 | 受入で不具合が出た時 |
-| P5 | [USB_CLASSES](../realhw/TASK_USB_CLASSES.md) の大容量 | B1・S1 実装済み、S2〜S5 未着手 (USB メモリ・MO・CD/DVD) | S2 から続ける (HDD まわりと Ra266 の入れ直しは済み) |
+| P5 | [USB_CLASSES](../realhw/TASK_USB_CLASSES.md) の大容量 | B1・S1・S2 実装済み (S2 は両機種の受入待ち)、S3〜S5 未着手 (USB メモリ・MO・CD/DVD) | S2 の受入後に S3 から続ける (HDD まわりと Ra266 の入れ直しは済み) |
 | P5 | 同 EHCI | E0〜E5 | 同上。E1 は票 §9 の条件も |
 | P5 | 同 MIDI | M1〜M3 | 同上 |
 | P5 | 同 音 | A1〜A4 | 同上 |

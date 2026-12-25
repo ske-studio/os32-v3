@@ -58,15 +58,19 @@ pub fn close() -> i32 {
     unsafe { gfx2_draw_close((*OWNER.0.get()).take().unwrap().g) }
 }
 
-// Ok(false) は既定の DRAW がまだ使える。Err は close が必要。
-pub fn set_mode(id: u32) -> Result<bool, i32> {
+// Ok は DRAW が使える時の設定結果。Err は close が必要。
+pub fn set_mode(id: u32) -> Result<i32, i32> {
     let g = current().g;
     let mut head = unsafe { core::mem::zeroed() };
-    if unsafe { gx_head_now(g, &mut head) } < 0 { return Ok(false); }
-    if head.mode_id == id { return Ok(true); }
-    let applied = unsafe { gfx2_draw_mode(g, id) } == 0;
+    let rc = unsafe { gx_head_now(g, &mut head) };
+    if rc < 0 { return Ok(rc); }
+    if head.mode_id == id { return Ok(0); }
+    let mode_rc = unsafe { gfx2_draw_mode(g, id) };
     let rc = refresh_info();
-    if rc < 0 { Err(rc) } else { Ok(applied) }
+    if rc < 0 {
+        return Err(if mode_rc < 0 { mode_rc } else { rc });
+    }
+    Ok(mode_rc)
 }
 
 pub fn refresh_info() -> i32 {

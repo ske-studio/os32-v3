@@ -91,6 +91,10 @@ fn configure(api: &mut KernelAPI, t: &mut WmGfx) {
     api.exec_kill = kill;
     api.exec_start = fail;
     t.handoff_arm = arm;
+    unsafe extern "C" fn ank(_: u8, out: *mut u8) { out.write_bytes(0, 16); }
+    unsafe extern "C" fn jis(_: u32) -> u16 { 0 }
+    api.kcg_read_ank = ank;
+    api.unicode_to_jis = jis;
     t.copy_window = copy;
     api.exec_app_state = parked;
     api.launch_pending = no_launch;
@@ -281,12 +285,10 @@ fn consume() {
 }
 traps!(
     gfx2_draw_copy,
-    gfx2_draw_fill,
     gfx2_draw_get,
-    gfx2_draw_line,
-    gfx2_draw_mono,
     gfx2_draw_palette,
     gfx2_draw_put,
+    bootcfg_gfx_reason,
     os32_resident_sbrk_stats
 );
 
@@ -309,7 +311,37 @@ fn samples(r: Rect) -> u8 {
     mask
 }
 
+// Sample the stopped window, its overlap with the foreground window and the menu border.
+static mut PROBE: bool = false;
+static mut AT: [(i32, i32); 3] = [(0, 0); 3];
+static mut COLORS: [u32; 3] = [0; 3];
+static mut FIRST: [u32; 3] = [0; 3];
+
+unsafe fn paint(r: Rect, color: u32) {
+    for (i, (x, y)) in AT.into_iter().enumerate() {
+        if r.contains(x, y) { COLORS[i] = color; }
+    }
+}
+
+#[no_mangle]
+unsafe extern "C" fn gfx2_draw_fill(_: *mut GXSurface, r: GXRect, c: GXColor) -> i32 {
+    if PROBE { paint(Rect::new(r.x, r.y, r.w, r.h), c.value); }
+    0
+}
+#[no_mangle]
+extern "C" fn gfx2_draw_mono(_: *mut GXSurface, _: GXRect, _: *const core::ffi::c_void, _: u32,
+                             _: GXColor, _: *const GXColor) -> i32 { 0 }
+#[no_mangle]
+extern "C" fn gfx2_draw_line(_: *mut GXSurface, _: i32, _: i32, _: i32, _: i32, _: GXColor) -> i32 { 0 }
+
 unsafe extern "C" fn copy(id: u32, src: GXRect, x: i32, y: i32) -> i32 {
+    if PROBE {
+        let Some(i) = wm::g().win_by_id(id) else { return -1; };
+        let win = &wm::g().windows[i];
+        if !win.bind.bound || (x - src.x, y - src.y) != win.client_origin() { return -1; }
+        paint(Rect::new(x, y, src.w, src.h), 40 + i as u32);
+        return 0;
+    }
     let win = &wm::g().windows[0];
     if id != win.id(0) || (x - src.x, y - src.y) != win.client_origin() {
         return -1;
@@ -322,6 +354,9 @@ unsafe extern "C" fn copy(id: u32, src: GXRect, x: i32, y: i32) -> i32 {
 
 #[no_mangle]
 unsafe extern "C" fn gfx2_draw_present(_: *mut GX, r: *const GXRect) -> i32 {
+    if PROBE && TRANSFERS.1 == 0 && ((*r).x, (*r).y, (*r).w, (*r).h) == (0, 0, 640, 480) {
+        FIRST = COLORS;
+    }
     TRANSFERS.1 += 1;
     let (x, y) = wm::g().windows[0].client_origin();
     let mask = samples(Rect::new((*r).x - x, (*r).y - y, (*r).w, (*r).h));
@@ -662,6 +697,30 @@ unsafe fn handoff(id: u32) -> i32 {
     if call(2, 0, 2) < 1 || events(GUI_EV_KEY) != 1 {
         return 62;
     }
+    let st = wm::g();
+    st.windows[1] = st.windows[0];
+    st.windows[1].x += 40;
+    st.windows[1].owner = 4;
+    st.zorder[1] = 1;
+    st.z_count = 2;
+    let (x, y) = st.windows[0].client_origin();
+    crate::startmenu::open_context(st, x + 80, y + 20);
+    AT = [(x + 3, y + 3), (x + 50, y + 3), (x + 80, y + 20)];
+    if fullscreen::reserve(st).is_err() { return fail(b"park before resume"); }
+    fullscreen::launch_returned(3);
+    COLORS = [99; 3];
+    fullscreen::parent_restored(3, 1 << 31);
+    if fullscreen::observe(false) != fullscreen::Change::Restored {
+        return fail(b"resume reservation");
+    }
+    current().ag += 1;
+    TRANSFERS = (0, 0, 0);
+    PROBE = true;
+    crate::restore_screen(st);
+    PROBE = false;
+    if FIRST != [40, 41, GUI_COLOR_TEXT as u32] || TRANSFERS.1 != 1 {
+        return fail(b"first resume frame");
+    }
     0
 }
 
@@ -707,7 +766,32 @@ unsafe fn foreground(id: u32) -> i32 {
     wm::activate_index(wm::g(), 1);
     if wm::g().front_owner() != 2 || !crate::modal::is_open() { return fail(b"held child allowed switch"); }
     crate::modal::reset();
+    // Keep the terminal ready across successive WM cycles.
+    multiapp::on_start(4);
+    STATES[2] = 2;
+    ring::append(wm::g(), 0, &key);
+    if multiapp::pick(wm::g()) != 2 { return fail(b"held repeated after start"); }
+    multiapp::mark_resumed(2);
+    multiapp::note_parked(2, None);
+    let before = HALTS;
+    for _ in 0..4 {
+        if multiapp::pick(wm::g()) != 4 { return fail(b"held child starved"); }
+        multiapp::mark_resumed(4);
+        multiapp::note_parked(4, None);
+        HALTS += 1;
+        if multiapp::pick(wm::g()) != 2 { return fail(b"terminal starved"); }
+        multiapp::mark_resumed(2);
+        multiapp::note_parked(2, None);
+    }
+    CHILD = 0;
+    multiapp::refresh(wm::g());
+    if multiapp::pick(wm::g()) != 2 { return fail(b"background held jumped queue"); }
+    CHILD = 4;
+    multiapp::refresh(wm::g());
     STATES[4] = 4;
+    if multiapp::pick(wm::g()) != 2 { return fail(b"ordinary poll jumped queue"); }
+    HALTS = before;
+    consume();
     if !wm::may_leave(wm::g(), 3) { return fail(b"released child blocked switch"); }
     CHILD = 0;
     wm::g().bring_to_front(1);

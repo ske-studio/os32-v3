@@ -5,6 +5,7 @@
 #include "xgip_imports.h"
 #include "hidpad_imports.h"
 #include "usbkbd_imports.h"
+#include "usbstor_imports.h"
 #include "usbmouse_imports.h"
 #include "usb_probe.h"
 #include "sys/dev/pci/pci.h"
@@ -34,7 +35,9 @@ extern const struct module_symbol_contract xgip_import_contracts[], xgip_export_
 extern const struct module_symbol_contract hidpad_import_contracts[], hidpad_export_contracts[];
 
 extern const u32 usbkbd_kexports[];
+extern const u32 usbstor_kexports[];
 extern const struct module_symbol_contract usbkbd_import_contracts[], usbkbd_export_contracts[];
+extern const struct module_symbol_contract usbstor_import_contracts[], usbstor_export_contracts[];
 
 extern const u32 usbmouse_kexports[];
 extern const struct module_symbol_contract usbmouse_import_contracts[], usbmouse_export_contracts[];
@@ -68,6 +71,12 @@ int pc98_usb_load(void)
                        pair, 1, pair_valid, USBKBD_IMPORT_COUNT, usbkbd_import_contracts,
                        usbkbd_export_contracts, MODULE_ID_USBKBD},
             .imports = usbkbd_kexports
+        }, {
+            .path = SYS_USBSTOR_MOD, .name = "usbstor",
+            .policy = {KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, USBSTOR_MODULE_ABI_GEN,
+                       pair, 1, pair_valid, USBSTOR_IMPORT_COUNT, usbstor_import_contracts,
+                       usbstor_export_contracts, MODULE_ID_USBSTOR},
+            .imports = usbstor_kexports
         }, {
             .path = SYS_USBMOUSE_MOD, .name = "usbmouse",
             .policy = {KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, USBMOUSE_MODULE_ABI_GEN,

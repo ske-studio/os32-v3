@@ -269,9 +269,14 @@ void _start(void)
         pc98_host_exit(9);
     appslot_gfx_owner_exit(APP_ID_MIN);
     appslot_switch_to(APP_ID_SHELL);
-    if (dp != 1 || wp || vram_scroll_y || banks[dp][0][0] != 0x80 ||
-        banks[dp][2][0] != 0x80) pc98_host_exit(9);
-    /* The resumed WM can update a neighbor without losing the restored pixel. */
+    GFX2_Op background = {.op=GFX2_OP_FILL, .dw=640, .dh=400, .rop=GFX2_ROP_PATCOPY};
+    if (vram_scroll_y || !gfx2_active()->head[0].binding.alias ||
+        gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &fill.dst)) pc98_host_exit(9);
+    background.dst = fill.dst;
+    if (gfx2_submit(a, &background, 1, gfx2_active()->gen, &done, &fence) ||
+        gfx2_submit(a, &fill, 1, gfx2_active()->gen, &done, &fence) ||
+        gfx2_present_draw(a, 0, 0, 0, 640, 400)) pc98_host_exit(9);
+    /* A neighbor update preserves the WM's first repaint. */
     fill.dx = 1;
     fill.fg.v = 2;
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &fill.dst) ||

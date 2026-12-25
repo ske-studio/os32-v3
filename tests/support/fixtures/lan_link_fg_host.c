@@ -230,14 +230,14 @@ static int response(int h, const u8 *body, u16 len)
     u32 before_window = sent;
     CHECK(link_host_read_stage(h, len, &out, 1) == OS32_ERR_AGAIN);
     CHECK(sent == before_window + 1 && last_op == LINK_OP_WINDOW);
-    /* Reading frees the stream, so the new credit is offered there as well. */
+    /* The small response keeps its advertised credit across partial reads. */
     u16 half = len / 2;
     enqueue(LINK_OP_DATA, 0, link_epoch, link_h[h].rid, 1, 0, body, half);
     foreground();
     foreground();
     before_window = sent;
     CHECK(link_host_read_stage(h, half, &out, 1) == half);
-    CHECK(sent == before_window + 1 && last_op == LINK_OP_WINDOW);
+    CHECK(sent == before_window);
     for (u16 i = 0; i < half; i++) CHECK(out[i] == body[i]);
     enqueue(LINK_OP_DATA, 0, link_epoch, link_h[h].rid, 2, 0, body + half, len - half);
     foreground();
@@ -377,7 +377,7 @@ i32 model_ready_yield(void)
             le_write16(pl, 200);
             le_write32(pl + LINK_RESPONSE_LENGTH_OFF, sizeof(reply) - 1);
             enqueue(LINK_OP_RESPONSE, 0, link_epoch, e->rid, 0, 0, pl, sizeof(pl));
-        } else if (e->ring_owner && !e->recv_bytes) {
+        } else if (e->window_sent && !e->recv_bytes) {
             enqueue(LINK_OP_DATA, 0, link_epoch, e->rid, 1, 0, reply, sizeof(reply) - 1);
         }
     }

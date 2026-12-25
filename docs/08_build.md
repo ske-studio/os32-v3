@@ -223,8 +223,9 @@ SQLite は既存 VA0/module 生成器で GNU89 の engine/VFS を組み、typed 
 | USBKBD (23) | 65,536 / 65,536 / 81,920 | 2,048 / 1 | USB と同じ値 ([USB_PARTS_DESIGN](decisions/usb/USB_PARTS_DESIGN.md) §3) | 6,380 (10%) / 4,096 (6%) / 8,192 (10%)、表 35 (2%) / 1 (2026-12-23) |
 | USBMOUSE (24) | 65,536 / 65,536 / 81,920 | 2,048 / 1 | USB と同じ値 ([USB_PARTS_DESIGN](decisions/usb/USB_PARTS_DESIGN.md) §3) | 5,888 (9%) / 4,096 (6%) / 8,192 (10%)、表 31 (2%) / 1 (2026-12-23) |
 | XGIP (25) | 65,536 / 65,536 / 81,920 | 2,048 / 1 | USB と同じ値 ([USB_PARTS_DESIGN](decisions/usb/USB_PARTS_DESIGN.md) §3) | 6,700 (10%) / 4,096 (6%) / 8,192 (10%)、表 25 (1%) / 1 (2026-12-23) |
+| USBSTOR (26) | 65,536 / 65,536 / 81,920 | 2,048 / 1 | USB と同じ値 ([USB_STORAGE_DESIGN](decisions/usb/USB_STORAGE_DESIGN.md) §9) | PC-98 8,996 (14%) / 8,192 (13%) / 12,288 (15%)、表 76 (4%) / 1 (2026-12-25) |
 
-番号 22 (ehci.mod)・26 (usbstor.mod)・27 (usbaudio.mod) は予約だけで、`COMPONENTS` に行は無い。19 は GEM の予約 ([NIC_MODULES_DESIGN](decisions/network/NIC_MODULES_DESIGN.md) §5)。
+番号 22 (ehci.mod)・27 (usbaudio.mod) は予約だけで、`COMPONENTS` に行は無い。19 は GEM の予約 ([NIC_MODULES_DESIGN](decisions/network/NIC_MODULES_DESIGN.md) §5)。
 
 - export_max は各部品の ops 件数から **導出**。HWDEV・GEFORCE は `initialize` と `get_probe_decls` の 2、TRIDENT は `initialize`・`prepare`・`restore`・`get_probe_decls` の 4、他の独立部品は `initialize` の 1。KDEBUG の 64 は上の由来不明に含む。
 - load_span の上限が mem_max + 表最大の頁切上げより小さい部品がある (HWDEV: reloc を上限まで使うと prefix > 65,536 B)。load_span は別に検査するので読み込みは安全側に断る。

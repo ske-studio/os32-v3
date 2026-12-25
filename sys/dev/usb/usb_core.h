@@ -212,6 +212,7 @@ void usb_class_register(const struct usb_class *cls);
 extern const struct usb_class xgip_pad_class;
 extern const struct usb_class hid_pad_class;
 extern const struct usb_class hid_kbd_class, hid_mouse_class;
+extern const struct usb_class usb_stor_class;
 void usb_class_tick(u32 now_ms);
 static inline int usb_dmamem_alloc(struct usb_hc *hc, u32 size, u32 align, struct usb_dma *out)
 {

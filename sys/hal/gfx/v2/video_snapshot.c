@@ -16,7 +16,7 @@ int video_snapshot_fill(const struct video_plan *p, const GFX2_VideoFrame *f,
     u32 pfn;
     if (pages > S32_MAX ||
         !pgalloc_alloc_n_owner(layer_owner, (int)pages, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
-                               pgalloc_arena_end(), LEDGER_BOTTOM_UP, &pfn))
+                               pgalloc_limit_pfn(), LEDGER_BOTTOM_UP, &pfn))
         return OS32_ERR_NOSPC;
 
     u8 *dst = (u8 *)P2V(pfn * PAGE_SIZE);

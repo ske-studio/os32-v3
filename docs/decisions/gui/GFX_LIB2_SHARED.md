@@ -15,7 +15,7 @@
 |S-I-3|4|3・4・5|待ちの故障は当回 IO で書込み0。adapter は既存の gfx2_adapter_lost で LOST になり、以後は IO か STALE。消費側への stop_lost の通知と video_frame_lost は持たない。|[詳細4](GFX_LIB2_D4_DESIGN.md) §2、[詳細6](GFX_LIB2_D6_DESIGN.md) §2。sys/hal/gfx/v2/fence.c（gfx2_adapter_lost・gfx2_fence_wait_k）。|
 |S-I-4|4（4b 動画 snapshot の実体）|5・6|`int video_snapshot(W a,W ag,const struct caller_access *caller,const Frame *f,W layer_owner,struct video_read_view *out)` と `int video_drop_snapshot(struct video_read_view *v)`。layer_owner のページを取り、全行を写して返す（不足は NOSPC）。drop は同じ pfn/n を 1 回返すだけ。pin・返却待ち・再試行は持たない。snapshot の後は元の面に何も保持しない。|[詳細4](GFX_LIB2_D4_DESIGN.md) §2、[詳細5](GFX_LIB2_D5_DESIGN.md) §2.1。sys/kern/mm/pgalloc_owner.inc（pgalloc_free_n_owner）。|
 |S-I-5|7（K0 dispatcher、8 が thunk を結線）|3・4・5・6・8|gfx2_extended の担当型は int (const struct gfx2_ext_caller *,struct gfx2_adapter *,const GFX2_ExtHeader *cmd)。入口が header 8B を受け、担当は code・正長を照合して正長を 1 回写す（copy_caller_bytes）。写せない・bytes 不一致は待ち・発行の前に INVAL。gfx2_ext_caps の担当型は int (const struct gfx2_ext_caller *,struct gfx2_adapter *,W code,GFX2_ExtCaps *tmp)、成功時だけ16Bを out へ。入力を読んだ回数は数えない（呼出しの間アプリは走らず、値は変わらない）。今の extended.h の gfx2_ext_command は 4 引数なので、最初に担当を結ぶ段（詳細3 の C）が 3 引数に直し、gfx2_ext_copy を外す。|[詳細7](GFX_LIB2_D7_DESIGN.md) §2.1・§4、[詳細3](GFX_LIB2_D3_DESIGN.md) §2.2。sys/include/redir_access.h（copy_caller_bytes）、sys/hal/gfx/v2/extended.c。|
-|S-I-6|5（DIRECT の束の作業域）|2・3|発行の台帳は持たない。5b の V/layer_private.h に struct layer_direct_head・struct layer_direct と次の 3 口を置く。`int layer_direct_add(struct layer_direct *d,struct gfx2_surf *s,const struct gfx2_rect *range,W access)` `int layer_direct_begin(struct layer_direct *d,W dl_us)` `int layer_direct_finish(struct layer_direct *d,int rc,W f,W dl_us)`。詳細2・3 は DIRECT の lock/unlock と submit で、面ごとに add（推定域が不明なら全面）、最初の発行の前に begin、束の最後に finish を呼ぶ。finish は引数 f を待ってから戻る。submit は実行の後の最新の発行済み f を渡し、unlock は 0 を渡す。submit の作業域はスタック、lock から unlock までの作業域は layer_head の locked（head ごとに 1 つ）。lock した面を locked_surf に持ち、使用中の head に当たる別の DIRECT の lock と、その head の scan に当たる DIRECT の submit は、発行の前に BUSY。unlock と強制の解除は同じ面の時だけ空にする。未完の命令が触る面は既存の last_read/last_write と scan 参照が解放を止め、故障は既存の gfx2_adapter_lost。K1c・K1a・K1b・M2 はこの 3 口を呼ばない（5b で結ぶ）。|[詳細5](GFX_LIB2_D5_DESIGN.md) §2.1・§4、[詳細3](GFX_LIB2_D3_DESIGN.md) §2.3。sys/hal/gfx/v2/fence.c（gfx2_adapter_lost・gfx2_fence_commit）。|
+|S-I-6|5（走査面の判定）|2・3|layer_raw_busy が DRAW 結合中の走査面を識別。lock と gfx2_plan_surface で BUSY。SHADOW の RAM alias は除外。raw present は head の結合で判定。|
 |S-I-7|4（4b の V/video.h）|5・6|consumer の登録の表は持たない。利用者は VIDEO_LAYER の 1 つで、owner の終了は gfx2_owner_release が詳細5 の layer の停止口を直に 1 回呼ぶ（宣言は詳細5）。MPEG のソフト復元は kernel に状態を持たない。|[詳細4](GFX_LIB2_D4_DESIGN.md) §2、[詳細5](GFX_LIB2_D5_DESIGN.md) §2.2、[詳細6](GFX_LIB2_D6_DESIGN.md) §4。sys/hal/gfx/v2/owner_release.c（gfx2_owner_release）。|
 
 ## 拡張番号と gfx2_extended の長さ
@@ -132,7 +132,7 @@
 | S-I-1〜S-I-3・S-I-7 | video_hold の R/W の排他と own_holds、待ち専用口と待ちの後の再照合、stop_lost の通知、consumer の登録の表 | 既存の gfx2_cpu_begin と gfx2_adapter_lost。gfx2_owner_release が layer の停止口を直に呼ぶ |
 | S-I-4 | snapshot の pin・返却待ち・再試行 | ページの確保と返却を各 1 回 |
 | S-I-5 | gfx2_extended の先頭を 1 回だけ取得して再読 0 を数える決まり、4 引数の担当型 | 入口の範囲の確かめと、担当が正長を 1 回写す事 |
-| S-I-6 | DIRECT の発行の台帳（slot の予約、開始・完了・閉鎖、pin の移管） | 面の last_read/last_write と scan 参照。finish が束の最後の fence を待つ |
+| S-I-6 | DIRECT の発行の台帳 | 結合後の走査面への raw 操作は発行前に BUSY。未結合の同期は面の last_read/last_write と scan 参照を使う。|
 | S-O-1 | 候補・隔離済みの組の列挙、組ごとの受付の閉鎖と隔離 | 組は現行と親の保管の 2 つ。stop の失敗は adapter の LOST |
 | S-O-2・S-O-3 | 受付の閉鎖、退出記録への held の移管、unmap の失敗の後の再解除と master の入口でのやり直し、失敗の数え | IO を返して面・PFN・AS を解放せずに残す（実装済みの held_as・GFX2_SF_KEEP が再利用と AS の解放を止める）。装置の故障は LOST |
 | S-O-4 | 切替の予約の tx、仮切替の状態、切替用の期限、leave の tx が退避像を借りる形、旧表示への巻戻し、確定画素を別に退避する像 | K0b の session の 6 欄。切替は 1 回の呼出しの中で終わる。WM が譲る前に全部確定するので、binding を持つ親は DRAW の像 1 枚 |
@@ -165,7 +165,7 @@
 - sol のレビュー r2 の直しとユーザー決定 3 件（2026-12-06）: S-O-4 に「譲る前に全部確定」「最初の present まで残す」、確保を物理の設定の前に済ませる順、提供者の負 rc の 2 分け、binding の解放の 4 か所。S-C-2 に「WMは関与しない」。S-F-2 に LOST の間の raw の表示の口の IO。S-F-5 に入口の拒否が done・fence を書かない事。S-I-6 に locked_surf。S-L-6 に 6e の入口の adapter_gen の照合。S-I-1 に UPLOAD の入力と宛先の map の重なりの INVAL。
 - S-P-3: resident が取得口に渡す required の値が無かった → 144。M2 は欄を足さない。
 - S-C-2: COPY か確定が失敗した矩形の扱いが op ごとに分かれていた → 止めて rc を返し、issued に残す、の 1 つ。
-- S-I-6: 詳細2・3 が DIRECT の面を詳細5 に渡す口が台帳の start だけだった → layer_direct_add・begin・finish の 3 口。finish が待つ f は引数で渡し、lock から unlock までの作業域は layer_head に置く。呼ぶのは 5b からで、K1c〜M2 は呼ばない。
+- S-I-6 は大きい画面の段 3 で走査面への raw 操作を拒否する判定に変更。
 - S-F-2・S-F-5・S-H-3: LOST の後の各口の戻り、submit の束の結果ごとの戻り（表は詳細3 §2.3）、flip の AGAIN と TIMEOUT の意味を今のコードに合わせて書いた。
 - S-O-1: 層の組を持ち主の終了で探す鍵（SET を呼んだ owner の 1 欄）。
 - S-L-6: MPEG の 6a と 6e の間の戻り値と、raw の code 6 の正長を切り替える担当（6a）。

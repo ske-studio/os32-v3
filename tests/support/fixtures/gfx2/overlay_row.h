@@ -76,8 +76,10 @@ static unsigned packed_pixel(void *row, int x) { return ((u8 *)row)[x]; }
 static int base_pair(struct layer_head *h, int x, int y, unsigned left, unsigned right)
 {
     u8 pixels[2];
-    if (h->base.n)
-        kmemcpy(pixels,(u8 *)P2V(h->base.pfn << 12) + y*h->base_pitch + x,2);
+    if (h->bind->alias->fmt) {
+        struct gfx2_rect r = {x,y,2,1};
+        if (h->bind->ops->rows(h->bind_ctx,0,&r,pixels,2)) return 0;
+    }
     else if (h->bind->ops->base_row(h->bind_ctx,x,y,2,pixels)) return 0;
     return pixels[0] == left && pixels[1] == right;
 }

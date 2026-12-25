@@ -17,7 +17,7 @@ int gfx2_fence_wait_k(struct gfx2_adapter *a, u32 f, u32 dl) { __builtin_trap();
 
 static u32 pixels[3][4096] __attribute__((aligned(4096)));
 static u32 base[128][128] __attribute__((aligned(4096)));
-static u32 front[2][128][128], ram[2][4096], row[128];
+static u32 front[2][128][128], ram[2][4096], row[4096];
 static u32 ctl[2], index_reg[2], pos[2], shows[2], writes, maps, moves, early;
 static int read_mmio(void *p, u32 bar, u32 reg, u32 width, u32 *v)
 {
@@ -69,7 +69,12 @@ static struct layer_head layer[2];
 static struct gf_draw draw[2];
 static struct gfx2_binding binding[2];
 static struct gfx2_surf alias = {.w=128,.h=128,.fmt=GFX2_FMT_XRGB8888};
-static const struct native_ops native = {.front_row=put};
+static int rows(void *ctx, u32 write, const struct gfx2_rect *r, u8 *p, u32 pitch)
+{
+    for (int i=0; i<r->h; ++i) kmemcpy(p+i*pitch, &base[r->y+i][r->x], r->w*4);
+    return 0;
+}
+static const struct native_ops native = {.rows=rows,.front_row=put};
 static struct layer_candidate candidate(int page, int x)
 {
     int w = page == 2 ? 64 : 32;
@@ -111,8 +116,8 @@ static int run_cursor(void)
         draw[i].head = i;
         binding[i] = (struct gfx2_binding){.alias=&alias,.ops=&native};
         layer[i] = (struct layer_head){.head=i,.bind=&binding[i],.bind_ctx=&draw[i],
-            .io=&observed,.cpp=4,.base_pitch=512,.row=(u8 *)row,
-            .base={.n=16,.pfn=(uptr)base >> 12}};
+            .io=&observed,.cpp=4,.row_bytes=sizeof(row),.row=(u8 *)row,
+            };
         gf_cursor_layers.bind(NULL,i,&draw[i],&layer[i]);
         struct layer_candidate p = candidate(0,1);
         writes = maps = 0;

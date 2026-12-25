@@ -224,7 +224,8 @@ u32 display_provider_key(const GfxBackend *be);
  * CLIENT の SURFACE** (TASK_T1_LEDGER §3-8)。⑥ より前・面の無い backend
  * では *size に 0 が入る。
  *   9801  : poolから確保した MEM_GFX_BB_SIZE (128KiB) の面
- *   PEGC  : ⑥ が池の CPL=0 子のアリーナ内の上端から確保した 300KB (主記憶)
+ *   PEGC  : ⑥ が使える RAM の上端 (pgalloc_limit_pfn) から確保した 300KB
+ *           (15 MiB 以下の機械では従来と同じ番地)
  *   Cirrus: リニア窓の中の非表示面 300KB (カード VRAM, H3b、MMIO) */
 void gfx_bb_phys_range(u32 *base, u32 *size);
 

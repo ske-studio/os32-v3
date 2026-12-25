@@ -83,7 +83,11 @@ int os32_ls(const char *path, DirCallback cb, void *ctx) { __builtin_trap(); }
 int vfs_fd_mount_busy(void *ctx, int pinned_only) { return 0; }
 void vfs_fd_invalidate_mount(void *ctx) {}
 void vfs_fd_stale_mount(void *ctx) { __builtin_trap(); }
-Device *dev_find(const char *name) { __builtin_trap(); }
+Device *dev_find(const char *name)
+{
+    static Device usb = {.name = "ud0", .type = DEV_BLOCK, .bus_type = DEV_BUS_USB};
+    return !kstrcmp(name, usb.name) ? &usb : 0;
+}
 
 static int hd1_start[] = {100, 100, 200};
 

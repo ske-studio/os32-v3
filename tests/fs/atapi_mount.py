@@ -25,7 +25,7 @@ def probe(regress=False):
                     "sys/fs/isofs/iso9660.c", "sys/fs/isofs/iso9660_media.c",
                     "sys/kern/mm/kmalloc.c"]
     flags = ["-DATAPI_READ_REGRESS"] if regress else []
-    subprocess.run([cc, *flags, "-O2", "-ffreestanding", "-ffunction-sections",
+    subprocess.run([cc, *flags, "-O2", "-ffreestanding", "-iquote", "tests/support/fixtures/cs4231_tick_ack", "-ffunction-sections",
                     "-fdata-sections", "-D__cdecl=", "-nostdlib",
                     *[f"-I{path}" for path in includes], *sources,
                     "-Wl,--gc-sections", "-lc", "-lgcc", "-o", exe], check=True)

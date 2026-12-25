@@ -163,7 +163,7 @@ static void shell_service_retire(void) { shell_retires++; }
 #define con_sink_push_exit(id) ((void)0)
 #define launch_child(id) 0
 #define kbd_inject_discard() ((void)0)
-#define launch_owner_exit(id) ((void)0)
+#define launch_owner_exit(id, kind, code) ((void)0)
 #define exec_host_owner_exit(id) ((void)0)
 #define con_sink_owner_exit(id) ((void)0)
 #define console_printf(...) ((void)0)

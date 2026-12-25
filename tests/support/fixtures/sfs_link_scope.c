@@ -11,7 +11,8 @@
 #include "dev.h"
 
 static int model_netcd;
-static int online, hellos, sends;
+static int online, hellos, sends, windows;
+static u32 window_rid;
 static u8 bound, reply[64];
 static u32 last_nonce;
 static u32 pending_len, pending_rid, generation = 1;
@@ -70,6 +71,10 @@ int net_tx(const void *p, u32 len)
     sends++;
     if (!online || link_sess != generation) return 0;
     switch (h[LINK_OFF_OP]) {
+    case LINK_OP_WINDOW:
+        windows++;
+        window_rid = rid;
+        break;
     case LINK_OP_REQUEST: receive(LINK_OP_ACK, 0, rid, 0, 0); break;
     case LINK_OP_RELEASE: receive(LINK_OP_ACK, LINK_F_RELACK, rid, 0, 0); break;
     case LINK_OP_WDATA: {
@@ -125,6 +130,57 @@ void idle_wait_step(void)
     poll_io();
 }
 
+#include "fail.h"
+
+static void overlap(void)
+{
+    const u8 *out;
+    enum { RESUME, CANCEL, EXIT, LARGE };
+    us += 31000000;  /* Next SFS access must renew the session. */
+    for (int mode = RESUME; mode <= LARGE; mode++) {
+        for (int i = 0; i < 10; i++) idle_wait_step();
+        i32 h = link_host_open("RSH READY", 9, 1);
+        FAIL_IF(h < 0, "ready open");
+        idle_wait_step();
+        idle_wait_step();
+        u8 status[LINK_RESP_LEN] = {0};
+        le_write16(status, 200);
+        le_write32(status + LINK_RESPONSE_LENGTH_OFF, mode == LARGE ? LINK_MAX_PAYLOAD + 1 : 3);
+        receive(LINK_OP_RESPONSE, 0, link_h[h].rid, status, sizeof(status));
+        idle_wait_step();
+        FAIL_IF(link_host_read_stage(h, 1, &out, 1) != OS32_ERR_AGAIN, "ready wait");
+        receive(LINK_OP_DATA, 0, link_h[h].rid, (const u8 *)"abc", mode == LARGE ? 1 : 3);
+        idle_wait_step();
+        if (mode == LARGE) link_dispatch_fg(1);  /* Finish ACK and reduced WINDOW before reading. */
+        int before_windows = windows;
+        FAIL_IF(link_host_read_stage(h, 1, &out, 1) != 1 || *out != 'a', "ready first");
+        if (mode == RESUME) {
+            int before = hellos;
+            u32 start = us;
+            int rc = sfs_ensure_session(link_platform_now() + 100);
+            FAIL_IF(rc == OS32_ERR_HOSTDOWN, "HELLO HOSTDOWN");
+            FAIL_IF(rc || hellos != before + 1 || us - start >= 1000000, "HELLO deadline");
+            FAIL_IF(link_host_read_stage(h, 4, &out, 1) != 2 ||
+                    out[0] != 'b' || out[1] != 'c', "ready rest");
+        }
+        if (mode == LARGE) {
+            /* Reading the only buffered byte frees a full page of credit. */
+            FAIL_IF(windows != before_windows + 1 || window_rid != link_h[h].rid,
+                    "large first WINDOW");
+            static const u8 tail[LINK_MAX_PAYLOAD] = {'b', 'c', 42};
+            receive(LINK_OP_DATA, 0, link_h[h].rid, tail, sizeof(tail));
+            le_write32(frame + ETH_HLEN + LINK_OFF_SEQ, 2);
+            idle_wait_step();
+            FAIL_IF(link_host_read_stage(h, LINK_MAX_PAYLOAD, &out, 1) != LINK_MAX_PAYLOAD ||
+                    out[0] != 'b' || out[1] != 'c' || out[2] != 42, "large rest");
+            FAIL_IF(link_host_read_stage(h, 1, &out, 1), "large end");
+        }
+        if (mode == EXIT) link_host_owner_exit(1);
+        else FAIL_IF(link_host_close(h, 1), "ready close");
+        FAIL_IF(link_host_owner_holds(1) || link_ring_owner >= 0, "ready leak");
+    }
+}
+
 int probe(void)
 {
     static const struct vfs_device_name lan = {"LAN", VFS_NAME_EXACT, VFS_DEV_SERIAL, 0, 1};
@@ -155,6 +211,7 @@ int probe(void)
     if (vfs_stat("/host/x", &st) || st.st_size != 1) return 6;
     u8 byte;
     if (vfs_read_fd(VFS_FIRST_FILE_FD, &byte, 1) != OS32_ERR_STALE) return 7;
+    overlap();
     return 0;
 }
 

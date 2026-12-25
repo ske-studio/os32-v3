@@ -50,6 +50,7 @@
 #define MODULE_ID_HIDPAD 28U
 #define MODULE_ID_USBMOUSE 24U
 #define MODULE_ID_USBKBD 23U
+#define MODULE_ID_USBSTOR 26U
 #define MODULE_ID_PCM86 15U
 #define MODULE_ID_AWACS 16U
 #define MODULE_ID_OPNA 17U
@@ -350,6 +351,20 @@ enum module_field {
     }, \
     { \
         .module_id = 23U, \
+        .phase = 2U, \
+        .required_flags = 1U, \
+        .allowed_flags = 1U, \
+        .stop_allowed = 0U, \
+        .ops_version = 1U, \
+        .ops_slots = 1U, \
+        .image_max = 65536U, \
+        .mem_max = 65536U, \
+        .reloc_max = 2048U, \
+        .export_max = 1U, \
+        .load_span_max = 81920U, \
+    }, \
+    { \
+        .module_id = 26U, \
         .phase = 2U, \
         .required_flags = 1U, \
         .allowed_flags = 1U, \

@@ -815,6 +815,13 @@ void vfs_fd_invalidate_mount(void *fs_ctx)
     }
 }
 
+int vfs_fd_backing_stale(int fd)
+{
+    if (fd < VFS_FIRST_FILE_FD || fd >= VFS_MAX_OPEN_FILES) return 0;
+    VfsFile *f = &open_files[fd];
+    return f->in_use && (f->stale || fd_resource_check(f) == VFS_ERR_STALE);
+}
+
 int vfs_fd_is_stale(int fd)
 {
     if (fd < VFS_FIRST_FILE_FD || fd >= VFS_MAX_OPEN_FILES) return 0;

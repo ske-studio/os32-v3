@@ -95,16 +95,10 @@ int scsi_run(struct bbb *b, const u8 *cdb, u8 n, u8 dir, struct usb_dma *buf,
         rc = execute(b, &sense);
         if (rc == BBB_GONE) return SCSI_E_GONE;
         if (rc != BBB_OK || b->actual < 14) return SCSI_E_IO;
-        u32 flags = usbp_irq_save();
-        if (b->closing || b->gone) {
-            usbp_irq_restore(flags);
-            return SCSI_E_GONE;
-        }
         const u8 *p = sense.data.va;
         u8 key = p[2] & 15, asc = p[12], ascq = p[13];
-        usbp_irq_restore(flags);
-        if (key == 6 && retry) return SCSI_E_IO;
         if (key == 6 && asc == 0x28) return SCSI_E_CHANGED;
+        if (key == 6 && retry) return SCSI_E_IO;
         if (key == 6) continue;
         if (key == 2 && asc == 0x3a) return SCSI_E_NOMEDIA;
         if (key == 2 && asc == 4 && ascq == 1) return SCSI_E_BECOMING;

@@ -265,6 +265,15 @@ COMPONENTS = (
          init_symbol='usbkbd_module_init', imports_symbol='usbkbd_import_slots',
          ops_symbol='usbkbd_module_ops', ops_names=('initialize',)),
 
+    dict(name='USBSTOR', path='/boot/usbstor.mod', dependencies=(14,), required=False,
+         module_id=26, phase=CONSTANTS['PHASE_POST_ROOT'],
+         required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],
+         stop_allowed=0, positional_imports=0, ops_version=1, ops_slots=1,
+         image_max=65536, mem_max=65536, load_span_max=81920,
+         reloc_max=2048, export_max=1,
+         init_symbol='usbstor_module_init', imports_symbol='usbstor_import_slots',
+         ops_symbol='usbstor_module_ops', ops_names=('initialize',)),
+
     dict(name='PCM86', path='/boot/pcm86.mod', dependencies=(), required=False,
          module_id=15, phase=CONSTANTS['PHASE_POST_ROOT'],
          required_flags=CONSTANTS['FLAG_PAIR'], allowed_flags=CONSTANTS['FLAG_PAIR'],

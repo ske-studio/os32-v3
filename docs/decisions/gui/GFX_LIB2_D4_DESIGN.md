@@ -353,7 +353,7 @@ V/video_snapshot.c（4b-2）は、確保と写しの本体 video_snapshot_fill �
 video_snapshot_fill(p, f, layer_owner, out) は、Frame の解決（video_plan_input）と読取りの待ちが済んだ plan を受けて、次の順。解決も待ちも行わない。どの失敗でも out は不変。
 1. どれかの plane の path が VIDEO_NONE なら NOSYS（CPU から読めない面は写せない）。
 2. 量は Σ(rowBytes×rows) を 64 bit で足し、4096 B のページに切り上げる。ページ数が int に入らなければ NOSPC。
-3. pgalloc_alloc_n_owner(layer_owner, ページ数, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE, pgalloc_arena_end(), LEDGER_BOTTOM_UP, &pfn) で連続ページを取る（sys/hal/gfx/v2/sysmem.c の通常 S と同じ範囲と向き）。0 が返ったら NOSPC。layer_owner は RAM を取れる owner（AS か PERSIST の種別）で、DEVICE の種別は pgalloc が拒むので NOSPC になる。
+3. pgalloc_alloc_n_owner(layer_owner, ページ数, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE, pgalloc_limit_pfn(), LEDGER_BOTTOM_UP, &pfn) で連続ページを取る（sys/hal/gfx/v2/sysmem.c の通常 S と同じ範囲と向き）。0 が返ったら NOSPC。layer_owner は RAM を取れる owner（AS か PERSIST の種別）で、DEVICE の種別は pgalloc が拒むので NOSPC になる。
 4. 番地は P2V(pfn×4096)。plane 順に有効行だけを詰めて写す（snapshot[i] は前の plane の量の後、pitch[i] は rowBytes）。
 5. view に fmt・w・h・n・live[]・snapshot[]・pitch[]・alloc_owner・pfn・npages を記して 0 を返す。
 

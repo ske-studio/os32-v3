@@ -24,7 +24,8 @@ def verify(config):
         names = subprocess.check_output(["isoinfo", "-i", GUI / image, "-f"], text=True)
         for line in names.splitlines():
             path = line.partition(";")[0].upper()
-            if path.endswith(".PKG") or path in ("/BIN/SH.BIN", "/BIN/TERM.BIN", "/USR/BIN/T5A_DISPLAY.BIN"):
+            if path.endswith(".PKG") or path in (
+                    "/BIN/SH.BIN", "/BIN/TERM.BIN", "/USR/BIN/T5A_DISPLAY.BIN", "/BOOT/USBSTOR.MOD"):
                 raise Failure(f"unexpected C-GUI file {path}")
     for name, source in FILES.items():
         if extract(GUI / "root.iso", name) != (GUI / "user" / source).read_bytes():

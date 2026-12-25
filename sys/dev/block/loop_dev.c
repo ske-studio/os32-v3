@@ -174,7 +174,7 @@ static int loop_ioctl(Device *dev, int cmd, void *arg)
     LoopSlot *slot = dev->priv;
     (void)arg;
     if (cmd != DEV_BLOCK_BACKING_STALE) return -1;
-    return slot->in_use && vfs_fd_is_stale(slot->fd);
+    return slot->in_use && vfs_fd_backing_stale(slot->fd);
 }
 
 void loop_dev_init(void)

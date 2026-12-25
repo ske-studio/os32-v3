@@ -103,8 +103,9 @@ ROOT_DEPS ?= assets/mozc/LICENSE assets/mozc/README.OS32 build/out/messages.db a
 KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
 # Set PPC_SYSTEM_CFG to a system.cfg containing KDEBUG=1 for a diagnostic root.
 PPC_SYSTEM_CFG ?=
-# Acceptance builds use a private resident binary (including source mutants).
-KB_ROOT_USB := $(if $(filter 1,$(FEATURE_USB)),$(addprefix $(KB_OUT)/,usb.mod ohci.mod usbkbd.mod usbmouse.mod))
+# C-GUI と救済用の root では FAT と USB 大容量記憶装置を省く。
+KB_ROOT_FATX := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI) $(PPC_FD_PROFILE)),,$(KB_OUT)/fatx.mod))
+KB_ROOT_USB := $(if $(filter 1,$(FEATURE_USB)),$(addprefix $(KB_OUT)/,usb.mod ohci.mod usbkbd.mod $(if $(KB_ROOT_FATX),usbstor.mod) usbmouse.mod))
 # The C-GUI acceptance root already fills the 1 MiB frame.
 ifneq ($(PPC_C_GUI),1)
 KB_ROOT_USB += $(if $(filter 1,$(FEATURE_USB)),$(KB_OUT)/hidpad.mod)
@@ -118,8 +119,6 @@ KB_ROOT_SQLITE := $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/sqlit
 KB_ROOT_AWACS := $(if $(KB_EXEC),$(KB_OUT)/awacs.mod)
 # C-GUI の像は sqlite.mod を持たず MINIMAL なので、fep.mod は読まれない。
 KB_ROOT_FEP := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fep.mod))
-# C-GUI の root は容量上限のため fatx.mod も省く。
-KB_ROOT_FATX := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fatx.mod))
 # Sound is played from the installed system; only the test roots carry opna.mod.
 # A test that brings its own root list has filled the 1 MiB frame for another purpose.
 KB_ROOT_OPNA := $(if $(KB_ROOT_DEFAULT),$(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/opna.mod))

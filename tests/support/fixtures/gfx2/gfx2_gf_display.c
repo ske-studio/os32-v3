@@ -527,14 +527,13 @@ static void mode_layers(struct gfx2_adapter *a, u32 raw, u32 candidate)
           b->layers!=old && b->layers->current[0].box.w==1 &&
           scan[scan_start[0]+state.head[0].front.pitch+511]==7,"GF shrink");
     u32 start=scan_start[0];
-    u8 *base=P2V(b->layers->base.pfn<<12);
     check(!gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&draw), "GF small DRAW");
     u8 data[]={5,6};
     submit((GFX2_Op){.op=GFX2_OP_HOSTDATA,.dst=draw,.dw=2,.dh=1,.pitch=2,.data=(uptr)data});
     check(!gfx2_present_draw(0,0,0,0,1,1), "GF partial before flip");
     unsigned before=emits;
     check(gfx2_flip(0,0,raw,0,1)==OS32_ERR_BUSY && emits==before && scan_start[0]==start &&
-          !a->head[0].pend_sid && b->dirty[0]==0x40 && base[0]==5 && scan[start]==5 &&
+          !a->head[0].pend_sid && b->dirty[0]==0x40 && scan[start]==5 &&
           scan[start+state.head[0].front.pitch+511]==7,"GF bound flip");
     check(!gfx2_mode_set(0,0,1,1,raw) && reevaluations==2 && reevaluated==b->layers &&
           b->layers->current[0].box.w==2 && scan[pitch+512]==7 &&
@@ -618,9 +617,6 @@ void _start(void)
         struct layer_head *layers = gfx2_active()->head[0].binding.layers;
         check(!gfx2_present_draw(0,0,pass ? 12 : 3,1,2,2),"GF present");
         if (!white_overlay(layers,3,1,scan+pitch+3)) check(0,"GF video");
-        u8 *confirmed = P2V(layers->base.pfn << 12);
-        check(confirmed[layers->base_pitch+3]==data[0] &&
-              confirmed[layers->base_pitch+12]==(pass ? data[0] : 0), "GF confirmed");
         for (int y=0;y<height;++y) for (int x=0;x<pitch;++x) {
             int dx=(pass && x>=12) ? x-12 : x-3;
             u8 expected=(y==1 || y==2) && dx>=0 && dx<2 ? data[(y-1)*4+dx] : 0x93;
@@ -737,17 +733,15 @@ void _start(void)
     check(gfx2_screen_surface(0,1,GFX2_ROLE_DISPLAY,&unused)==OS32_ERR_INVAL &&
           gfx2_screen_surface(0,1,GFX2_ROLE_CLIENT,&unused)==OS32_ERR_INVAL,"GF raw roles");
     check(!gfx2_head_info(0,1,&info) && info.attached && info.scanout_sid==candidate &&
-          gfx2_present(0,1,0,0,1,1)==OS32_ERR_INVAL &&
+          gfx2_present(0,1,0,0,1,1)==OS32_ERR_BUSY &&
           gfx2_flip(0,1,second,0,1)==OS32_ERR_INVAL &&
           gfx2_flip(0,1,candidate,0,1)==OS32_ERR_BUSY,"GF head roles");
     struct gfx2_binding *first = &adapter->head[0].binding;
     check(display.cursor_layer[0] == first->layers &&
           display.cursor_layer[1] == adapter->head[1].binding.layers, "GF cursor heads");
-    u8 *base0 = P2V(first->layers->base.pfn << 12);
     unsigned offset = (width+7)/8 + 3;
     put.dx=25; submit(put);
     u8 dirty = first->dirty[offset];
-    u8 before = base0[first->layers->base_pitch+24];
     put.dst=second; put.dx=24; submit(put);
     check(!gfx2_present_draw(0,1,24,1,2,2),"GF second present");
     const struct gf3_surface *other=&state.head[1].front;
@@ -756,7 +750,7 @@ void _start(void)
           scan[pitch+24]==0x93 && !gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&unused) &&
           unused==d,"GF independent fronts");
     check((dirty & 0x40) && first->dirty[offset]==dirty &&
-          base0[first->layers->base_pitch+24]==before && scan[pitch+25]==0x93,
+          scan[pitch+25]==0x93,
           "GF sibling dirty");
 
     for (unsigned i=0;i<2;++i) {

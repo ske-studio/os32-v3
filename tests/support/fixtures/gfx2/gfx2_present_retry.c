@@ -168,7 +168,7 @@ void _start(void)
 
 /* No bound head in this model. */
 struct layer_head;
-int layer_present(struct layer_head *h, const GXRect *r, const void *src, u32 pitch)
+int layer_present(struct layer_head *h, const GXRect *r)
 {
     __builtin_trap();
 }

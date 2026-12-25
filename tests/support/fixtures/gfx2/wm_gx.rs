@@ -379,6 +379,15 @@ unsafe extern "C" fn bootcfg_save(_: *const KernelAPI, key: *const u8, val: *con
 
 fn screen_page(st: &mut wm::GuiState) {
     use crate::{modal::{self, boot, screen}, settings};
+    let mut path = [0; 256];
+    let name = b"/bin/gfxmodes.bin";
+    path[..name.len()].copy_from_slice(name);
+    for (exit, expected) in [(257, true), (1, false), (0x80000101, false), (2, true), (3, false)] {
+        trace(|t| { t.test_exit = exit; t.no_gfx = false; t.fail_op = None; });
+        assert_eq!(crate::run_program(st, &path, crate::LaunchVia::Wm), 0);
+        assert_eq!(modal::is_open(), expected, "fullscreen failure dialog");
+        modal::reset();
+    }
     let key = |st: &mut wm::GuiState, scan| modal::on_key(st,scan,0,0);
     let enter = |st: &mut wm::GuiState| {
         boot::load();
@@ -839,7 +848,8 @@ fn draw_and_present() {
         trace(|t| t.executed = std::ffi::CStr::from_ptr(path.cast()).to_bytes().to_vec());
         let exit = trace(|t| t.test_exit);
         if exit == (1<<31) | (12<<8) | 1 { return 2; }
-        if exit != 0 { super::parent_restored(2, exit); }
+        if exit >> 31 != 0 { super::parent_restored(2, exit); }
+        else if exit != 0 { super::child_exited(2, exit); }
         0
     }
     unsafe {

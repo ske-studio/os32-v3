@@ -279,11 +279,11 @@ static void link_resync(void)
 /* ======================================================================== */
 /*  credit (LINK_PLAN.md §2-2)                                              */
 /* ======================================================================== */
-static u16 link_credit_pages(void)
+static u16 link_credit_pages(const struct link_handle *e)
 {
     unsigned int c = net_rx_credit_bytes() / LINK_PAGE_BYTES;
     unsigned int spages = link_stream_free() / LINK_PAGE_BYTES;
-    if (spages < c) c = spages;
+    if (e->ring_owner && spages < c) c = spages;
     c = (c > LINK_CREDIT_MARGIN) ? c - LINK_CREDIT_MARGIN : 0;
     return (u16)c;
 }
@@ -368,9 +368,9 @@ static int link_timer_step(enum link_step step)
         }
         /* Repeat waiting WINDOW once per ms; changed credit is immediate.
          * Record only NIC acceptance, so a refused advertisement stays due. */
-        if (!e->want_window && e->ring_owner && e->state == LINK_H_RESP && e->recv_bytes < e->length &&
+        if (!e->want_window && (e->ring_owner || e->window_sent) && e->state == LINK_H_RESP && e->recv_bytes < e->length &&
             (!e->window_sent || e->window_ms != tick_clock_ms() ||
-             e->window_credit != link_credit_pages())) {
+             e->window_credit != link_credit_pages(e))) {
             if (step == LINK_PROBE) return 1;
             e->want_window = 1;
             return 1;
@@ -430,7 +430,7 @@ static int link_tx_control(void)
                 e->want_ack = 0;
             } else if (kind == LINK_CTRL_WINDOW && e->want_window) {
                 u8 pl[LINK_WINDOW_LEN];
-                u16 credit = link_credit_pages();
+                u16 credit = link_credit_pages(e);
                 le_write16(pl, credit);
                 if (!link_send(LINK_OP_WINDOW, 0, 0, e->ack_seq, e->rid,
                                pl, LINK_WINDOW_LEN)) return -1;

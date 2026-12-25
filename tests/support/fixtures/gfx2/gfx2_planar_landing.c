@@ -102,7 +102,7 @@ void _start(void)
 
 /* The wrapped bind never allocates a layer. */
 struct gfx2_adapter gfx2_adapters[GFX2_MAX_ADAPTERS];
-u32 pgalloc_arena_end(void) { __builtin_trap(); }
+u32 pgalloc_limit_pfn(void) { __builtin_trap(); }
 int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 flags, u32 *pfn)
 { __builtin_trap(); }
 int pgalloc_free_n_owner(u32 owner, u32 pfn, int n) { __builtin_trap(); }

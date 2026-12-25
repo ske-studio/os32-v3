@@ -356,7 +356,7 @@ extern int __cdecl wrap_sys_fstat64(int fd, OS32_Stat64 *buf, u32 size);
 extern int __cdecl wrap_fat_format(int drv);
 
 kapi->magic = 0x4B415049UL;
-kapi->version = 114;
+kapi->version = 115;
 
     kapi->get_tick = wrap_get_tick;
     kapi->kprintf = (void *)console_printf;

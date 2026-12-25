@@ -191,6 +191,7 @@ int gfx2_present(u32 id, u32 head, i16 x, i16 y, u16 w, u16 h)
     int rc = context(id, head, 0, &a, &c);
     if (rc) return rc;
     if (!DISPLAY_V1_PRESENT_OK()) return OS32_ERR_BUSY;
+    if (a->head[head].binding.alias) return OS32_ERR_BUSY;
     for (u32 i = 0; i < GFX2_MAX_SURFACES; i++) {
         struct gfx2_surf *p = &gfx2_surfs[i];
         if (p->state != GFX2_ST_FREE && (p->flags & GFX2_SF_ALIAS) &&
@@ -211,18 +212,6 @@ int gfx2_present(u32 id, u32 head, i16 x, i16 y, u16 w, u16 h)
     if (r <= l || b <= t) return 0;
     cpp = s->fmt == GFX2_FMT_XRGB8888 || s->fmt == GFX2_FMT_ARGB8888 ? 4 :
           s->fmt == GFX2_FMT_INDEX8 || s->fmt == GFX2_FMT_A8 || s->fmt == GFX2_FMT_L8 ? 1 : 2;
-    struct layer_head *layers = a->head[head].binding.layers;
-    if (layers) {
-        if (!layers->base.n) return 0;
-        GXRect dst = {l, t, r - l, b - t};
-        rc = layer_present(layers, &dst, s->kva + t * s->pitch + l * cpp, s->pitch);
-        if (l == s->dirty.x && r - l == s->dirty.w && t == s->dirty.y) {
-            s->dirty.y += layers->done;
-            s->dirty.h -= layers->done;
-            if (!s->dirty.h) s->dirty = (struct gfx2_rect){0};
-        }
-        return rc;
-    }
     rc = DISPLAY_V2_SHADOW_PUSH(l, t, r - l, b - t);
     if (rc == OS32_ERR_NOSYS) {
         rc = gfxsync_write_rows(ctx, l, t, r - l, b - t, s->kva + t * s->pitch + l * cpp, s->pitch);

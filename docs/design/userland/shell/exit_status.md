@@ -31,9 +31,8 @@
 - 常駐 (`SHELL_AS_APP` なし、`sh_exec.inc`): `exec_run` の**直後に** `exec_last_result` を読む (間に KAPI を挟まない)。
   記録が無ければ `EXEC_KIND_GENERAL` に倒す (= 次の候補へ進まない)。
 - `sh.bin` (`SHELL_AS_APP`、`sh_launch.inc`): **カーネルの記録を読まない** (自分の子とは限らない)。
-  要求表の状態を写す: `LAUNCH_ST_DONE` → `(EXEC_KIND_EXITED, 0)`、起動できなかった・起こす前に断った
-  (GUI 外・パイプ・リダイレクト・長さ) → `EXEC_KIND_NOMEM`。終了コードは運べないので `sh.bin` の `$?` は
-  「起動できたか」までしか表さない。
+  GUI 端末では要求表の `LAUNCH_ST_DONE` から種別と終了値を取り出す (v115)。
+  park の有無によらず以下の写像を使う。起動前の拒否は従来どおり扱う。
 
 `sh_status_from_kind` (`main.c`) の写像:
 

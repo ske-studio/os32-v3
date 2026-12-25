@@ -11,12 +11,12 @@
 /*    3. 写像: レコードの写像範囲だけを supervisor + PCD (PEGC は窓全体     */
 /*       512KB、Xe10 のリニア窓は decode 4MB のうち 2MB)。戻り値を全部見て、 */
 /*       落ちた候補を外す。予約と写像は probe が落ちても永久に保持する。     */
-/*    4. BB: PEGC が残れば 300KB を池の CPL=0 子のアリーナ内の上端から連続    */
-/*       (owner = boot、X14 — 旧 sys_reserve_top と同じ区間)、直後に 0 で    */
-/*       埋める (CPL=3 に USER で写るので前の中身を見せない)。               */
+/*    4. BB: PEGC が残れば使える RAM の上端 (pgalloc_limit_pfn) から      */
+/*       300KB を連続確保 (owner = boot)。15 MiB 以下では従来と同じ番地。  */
+/*       直後に 0 で埋める (CPL=3 に USER で写るので前の中身を見せない)。  */
 /*    5. SURFACE: planar の pool 面 (常に)、PEGC の CLIENT (RAM)、Cirrus の     */
 /*       CLIENT + DISPLAY (MMIO、B9)。位置は probe を待たずに定数から決まる。 */
-/*    6. アリーナの上端を凍結 (sys_usable_mem_end が BB の下になる、§3-6)、  */
+/*    6. CPL=0 子のアリーナの上端を凍結 (sys_usable_mem_end、§3-6)、         */
 /*       ledger_selfcheck("gfx")。                                          */
 /*  **予約は装置の存在の証明ではない** (DEVICE_RESERVATION §6)。             */
 /* ======================================================================== */

@@ -59,7 +59,11 @@ mod wm {
     }
     include!(env!("GFX2_PRESENT"));
     pub fn flush_screen_dirty(_: &mut GuiState) -> i32 { super::test_event(4) }
-    pub fn composite_full(_: &mut GuiState) { super::record("composite"); }
+    pub fn composite_full(st: &mut GuiState) {
+        super::record("composite");
+        super::gx::current().empty = false;
+        super::cursor::show(st);
+    }
 
     pub struct GuiState { pub screen_w: i32, pub screen_h: i32, pub inited: bool, pub now: u32, pub quit: bool, pub abort_seen: bool, pub wheel_acc: i32, pub suppress_repeat: [bool; 256] }
     pub fn g() -> &'static mut GuiState {
@@ -95,7 +99,16 @@ mod multiapp {
     pub fn end_start(_: i32) {}
     pub fn on_owner_exit(_: i32) {}
 }
-mod modal { pub fn reclaim_owner(_: &mut super::wm::GuiState, _: i32) {} }
+const GUI_MODAL_OK: i32 = 1;
+const LAUNCH_FAILED: &[u8] = b"failure";
+mod modal {
+    pub mod screen { pub fn running() -> bool { false } }
+    pub const WM_PURPOSE_NOTIFY: i32 = 1;
+    pub fn open_wm_message(_: &mut super::wm::GuiState, _: i32, _: &[u8], _: i32) {
+        panic!("unexpected launch failure dialog");
+    }
+    pub fn reclaim_owner(_: &mut super::wm::GuiState, _: i32) {}
+}
 mod window_bind {
     pub fn after_restore(_: &mut super::wm::GuiState) { super::record("bind"); }
 }
@@ -255,7 +268,7 @@ fn main() {
     wm::g().suppress_repeat.fill(false);
     assert_eq!(launch(0), 0);
     assert_eq!(trace(), ["dirty", "queue", "flush", "quiesce", "arm", "exec", "visible",
-                         "rebind", "bind", "show", "visible"]);
+                         "rebind", "visible", "composite", "show", "bind"]);
     drawing(true);
     assert!(wm::g().suppress_repeat[0]);
 
@@ -263,7 +276,7 @@ fn main() {
     exit(1 << 31);
     assert_eq!(launch(-8), -8);
     assert!(!after_exec(wm::g()));
-    assert_eq!(trace(), ["rebind", "bind", "show", "visible", "dirty", "queue", "flush",
+    assert_eq!(trace(), ["rebind", "visible", "composite", "show", "bind", "dirty", "queue", "flush",
                          "quiesce", "arm", "exec", "cancel", "show"]);
     assert!(!gx::current().empty);
     drawing(true);

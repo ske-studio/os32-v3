@@ -27,10 +27,9 @@ static Device *mount_device(int id)
     return fatx_device(VFS_MOUNT_DEV_TYPE(id), VFS_MOUNT_DEV_ID(id));
 }
 
-static int backing_stale(int id, Device *d)
+static int backing_stale(Device *d)
 {
-    return VFS_MOUNT_DEV_TYPE(id) == VFS_DEV_LOOP &&
-           dev_block_ioctl(d, DEV_BLOCK_BACKING_STALE, 0) > 0;
+    return dev_block_ioctl(d, DEV_BLOCK_BACKING_STALE, 0) > 0;
 }
 
 static void fatx_expire(FatFsCtx *fc)
@@ -47,13 +46,17 @@ static int fatx_resource_check(void *ctx, u32 *gen)
     FatFsCtx *fc = ctx;
     Device *d = mount_device(fc->dev_id);
     if (!d) return VFS_ERR_IO;
+    if (fc->stale) return VFS_ERR_STALE;
+    if (backing_stale(d)) {
+        fatx_expire(fc);
+        return VFS_ERR_STALE;
+    }
     int rc = dev_media_check(d, gen);
     if (rc < 0) {
         rc_invalidate_all(&fc->read_cache);
         return rc;
     }
-    if (fc->stale) return VFS_ERR_STALE;
-    if (*gen != fc->media_gen || backing_stale(fc->dev_id, d)) {
+    if (*gen != fc->media_gen) {
         fatx_expire(fc);
         return VFS_ERR_STALE;
     }
@@ -65,8 +68,7 @@ static void fatx_write_recover(FatFsCtx *fc)
     u32 gen;
     rc_invalidate_all(&fc->read_cache);
     Device *d = mount_device(fc->dev_id);
-    if (!d || dev_media_check(d, &gen) < 0 || gen != fc->media_gen ||
-        backing_stale(fc->dev_id, d)) {
+    if (!d || backing_stale(d) || dev_media_check(d, &gen) < 0 || gen != fc->media_gen) {
         fatx_expire(fc);
         return;
     }
@@ -88,7 +90,7 @@ static void *fatx_mount(int id)
     } else if (type != VFS_DEV_LOOP && type != VFS_DEV_USB) return 0;
     Device *d = mount_device(id);
     u32 gen;
-    if (!d || dev_media_check(d, &gen) < 0 || backing_stale(id, d)) return 0;
+    if (!d || dev_media_check(d, &gen) < 0 || backing_stale(d)) return 0;
     int pdrv = fatx_vol_take(type, VFS_MOUNT_DEV_ID(id), part.start, part.sectors);
     if (pdrv < 0) return 0;
     FatFsCtx *fc = kzalloc(sizeof(*fc));

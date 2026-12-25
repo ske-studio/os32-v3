@@ -23,7 +23,7 @@
 
 ## 2　初回の分岐と結び直し
 
-C の enter_display から S の gfx2_session_start に入り、C の capture_parent で backend、legacy200（高さ由来）、hw_mode、各 head の mode_id・conn_mask・scan 参照、CLIENT の未反映画素、各 DRAW の表示像、色、dirty を保存して layer を park する。保存失敗なら止めない。
+C の enter_display から S の gfx2_session_start に入り、C の capture_parent で backend、legacy200（高さ由来）、hw_mode、各 head の mode_id・conn_mask・scan 参照、DRAW を持つ head の draw_pitch と色を 1 頁に保存する。packed・4 プレーンとも gfx2_draw_wait の後に layer を park する。CLIENT・DRAW の画素と dirty_queue は保存しない（[大きい画面の設計](BIGFB_DESIGN.md) §1）。保存失敗なら止めない。
 
 v2/session.h の操作表の末尾に rebind(mode) を必須とし、C の session_ops に rebind_child を登録する。初回だけ capture 成功後に呼ぶ。0 は公開成功、1 は変更前の不一致で stop → start_child、負値は失敗。再入は start_child に直接進む。
 
@@ -45,7 +45,7 @@ cirrus/cirrus_draw.c の bind_screen は private_vram が使用中なら NOSPC�
 
 ### 取消と失敗処理
 
-- v2/v1_bridge.c の revoke_alias の別 PD への切替を共用する。結び直しと stop_display の両方で全 head の解放前に alias と通常 SID の lock を取り消す。binding.layers の locked_surf が通常 SID なら gfx2_lock_revoke。alias は二重取消しない。layers のない現在・保留の通常 scan の直接 map も RO/RW とも対象。staging は転送せず map・staging を解放して IDLE にし、scan 参照と通常 SID を保つ。旧 unlock は INVAL、復帰後は再 lock できる。
+- v2/v1_bridge.c の revoke_alias の別 PD への切替を共用する。結び直しと stop_display の両方で全 head の解放前に alias と通常 SID の lock を取り消す。alias は二重取消しない。layers のない現在・保留の通常 scan の直接 map も RO/RW とも対象。staging は転送せず map・staging を解放して IDLE にし、scan 参照と通常 SID を保つ。旧 unlock は INVAL、復帰後は再 lock できる。
 - 停止時の取消失敗は retire の rc にまとめ、停止を再帰させない。結び直し時の KEEP・取消失敗、gfx_reinit_surface_roles の 1、child_defaults の失敗は IO。枠取得前なら旧枠は空で途中分は既存 cleanup、取得後なら新 binding だけが所有する。旧枠を局所的に結び直さない。
 - 結び直しの負値（部分交換・公開失敗を含む）は stop_session_display 一回で回収し、通常の子開始失敗と同じく親を復元する。停止・復元失敗は S の console・drop。復元成功なら drop 後は終了通知だけを残す。C の enter_display の fresh 判定と I の失敗処理を保つ。
 
@@ -81,8 +81,8 @@ sys/include/gfx_hal.h の GfxBackend の layers の後に `int (*child_defaults)
 - gfx_select_and_init_backend は停止中で現在の key が一致し only が無いか現 backend なら provider の再選択・probe を省き、reuse_mode と select_checked を通す。内部開始の選択・probe は保つ。gshell 終了・Start→CUI は gfx_core_shutdown.inc の shutdown_display、失敗時は stop_for_switch と既存の失効・通知を使う。
 - C の restore_parent は保存 backend 限定で legacy200 を渡す。同じ装置なら start_display 前に parent_display の mode_hw（1 語）を modes から引き selected_mode に置く。別装置からの INDEX8 復元では probe 後、CLIENT 結合前に選んだ装置の表で保存 ID を引いて select_checked を通す。非 active の provisional にも適用し、見つからなければ復元失敗。直接色は従来の道を保つ。
 - trident/backend_trident.c の init は active 時に close せず trident_sync_unbind → last_rc・failed_step・screen_ready をクリア → trident_backend_prepare。active で selected_mode があれば screen_init 前に tri_modes[hw_mode - 1] を device.mode.selected に置く。装置自身の ID に範囲検査は足さない。trident/lifecycle.c の trident_screen_init は非 active 時だけ TRI_STEP_SAVE で 98/VGA を保存。arm 判定・sync 再結合・色公開・失敗処理と通常終了の close を保つ。
-- 親の backend・bb_size・adapter を照合し、packed は restore_packed_parent 内で保存 scan と各 head のモード・接続を戻す。元の寸法で結び、色、CLIENT と DRAW を復元して全面 commit、dirty を戻し unpark して公開する。drop_parent で参照を返す。親には child_defaults を呼ばない。
-- Trident の LFB 共有時だけ、DRAW を戻して全面 commit した後に保存 CLIENT を LFB に書き戻し、dirty を戻す。RAM 分離時の順は保つ。
+- 親の backend・bb_size・adapter を照合し、packed は restore_packed_parent 内で保存 scan と各 head のモード・接続を戻す。色を戻し、元の寸法で DRAW を持っていた head を結び直す。dirty_queue を空にして unpark し、公開する。drop_parent で参照を返す。親には child_defaults を呼ばない。
+- gshell の restore_screen は GX を再取得し、可視領域を更新する。composite_full はデスクトップ・枠・メニューの合成後に各窓の可視断片を copy_window で DRAW に写し、全面を 1 回 present する。その後に after_restore が世代の変わった結合を外す。写せない断片は他の窓の復帰を妨げず、従来の全面 Paint 要求で補う。復元失敗時は CUI へ戻る。
 - GeForce は子開始時に親の head 1 を停止しない。親復帰時だけ restore_single を設定し、親に head 1 の scan がなく装置側で有効なら geforce/backend_geforce.c で dp_screen と cursor を非表示にして止める。待ち・再試行・失敗分岐は足さない。
 - GeForce の子の通常面は現在・保留とも論理停止中も scan 参照を保ち、quarantine で子の資源回収を越す。親の両 head の適用完了時または子だけの head の停止時に残る参照を返して隔離を解く。装置変更や復元失敗で CUI に戻る時は物理停止の後に返す。
 
@@ -102,28 +102,28 @@ sys/include/gfx_hal.h の GfxBackend の layers の後に `int (*child_defaults)
 
 - gfx2_session_switch、gfx2_handoff_devices で親公開直後から§2 の条件を満たすの子公開まで stop_display/start_display、v2 stop/init、mode_apply、98 往復が各 0。旧経路に戻す変異と head 再適用を挿す変異を検出する。
 - 子の新 DRAW・CLIENT SID、親の貸出失効、全 head の mode・接続・scan 実体不変を確認。結合省略、head 0 限定、貸出更新省略を各々検出。第 2 head の確保失敗でも親復帰・参照回収は一度。
-- 子で画素・色を変え、親復帰後の CLIENT と各 DRAW を別々にバイト比較し、色・dirty・部分 present 後の隣接画素も照合。各復元の省略で落とす。§2 の条件を満たす外部同装置は親復帰まで 98 往復 0。
+- 子で画素・色を変え、親復帰後の各 DRAW の結合、色、空の dirty と部分 present 後の隣接画素を照合。gfx2_wm_resume は停止中の窓、重なる窓、メニューを初回 present で照合。§2 の条件を満たす外部同装置は親復帰まで 98 往復 0。
 - tests/support/fixtures/gfx2/gfx2_handoff_devices.c の GF 累計は子開始 0/0、親復帰 stop/start 各 1、CUI で stop 計 2、98 へ 1 回。親単頭なら子追加 head を一度停止、双頭なら停止せず元の SID。skip・both・detach 変異を維持。
 - gfx2_of_session、gfx2_pc98_bind、gfx2_planar_parent は同寸法と 200↔400 を分ける。判定を常時真にして別装置・別寸法で検出。gfx2_trident_draw は 1→6→再入6→親1 と直接色 CASE=2 を維持し形式判定削除を検出。
 - 親が CLIENT・DISPLAY を貸出中のまま子が始まる → 結び直しが成功し親の貸出が失効する。子の開始時の色が既定。変異: (0)/(1) の呼び出しを消す、色を戻す処理を消す。
 - gfx2_cirrus_draw は実 bind で親→子→再取得、旧 SID 拒否、同一アドレス全域ゼロ、使用中 NOSPC、解放後成功を確認。早期退役省略・旧 release 再実行・消去省略を個別変異。既存 occupied_bind、retain_slot を残す。同 ID で退役後・枠取得前に alias 確保を失敗させ、旧 release 一回、新 release ゼロ、枠が空で再取得可能と確認。
-- gfx2_session_switch は第1 head 取得後の第2 head 確保失敗と公開失敗を別々に起こし、部分成功分の stop・解放各一回を検査。gfx2_handoff_devices は取得前と取得後の両失敗を session 経由で通し、親の色・画素・参照・park の復元一回を検査する。実 Cirrus に第2 head は仮定しない。
+- gfx2_session_switch は第1 head 取得後の第2 head 確保失敗と公開失敗を別々に起こし、部分成功分の stop・解放各一回を検査。gfx2_handoff_devices は取得前と取得後の両失敗を session 経由で通し、親の色・結合・参照・park の復元一回を検査する。実 Cirrus に第2 head は仮定しない。
 - gfx2_pc98_bind、gfx2_planar_parent、gfx2_pegc_draw、gfx2_cirrus_draw、gfx2_trident_draw、gfx2_gf_palette、gfx2_gf_display、gfx2_of_session で親の画素と色を汚し、子公開直前に§3の全バイト・境界番兵、装置と両 shadow、書込回数を照合。GF 双頭、Trident 両配置、OF 非標準 CLUT と remap を含む。消去反転、16色打切り、丸め変更、二重公開、OF 対応残留を独立に落とす。 各装置で初回公開時と非整列の小矩形更新後の内外を照合。planar の消去後回し、GF 表示消去の省略、GF と OF の CLIENT 消去の省略、OF の saved 消去・全域転送・原点復帰・external_scanout 解除の各省略を検出する。
 - ledger 貸出中と GX の CLIENT・DISPLAY 各 lock 中に切り替え、取消の省略と交換後への移動を検出する。装置故障による待ち失敗・DAC 書込み失敗は注入しない。
 - 受入と変異: 結び直しと従来の停止 (別のモード・別の装置の子、子が通常 scan を lock したまま親へ戻る) の両方で、RO/RW の lock 中の切替 → 旧 unlock が INVAL、map・staging が解放され IDLE、親へ戻った後に再 lock できる。変異: 各経路の取消を省く。
 - 受入と変異: 単頭の直接色、混在の両向き (head 0 直接色・head 1 INDEX8 とその逆)、全頭 INDEX8 で stop/start の回数と親の復元。変異: 全 head を見ずに head 0 だけ見る。
-- 受入と変異: 通常 scan で DRAW 無しの head (両向き)・保留中の flip がある時は従来の道 (stop/start が従来の回数) で親の画素が戻る。通常 scan の直接 map の lock 中の切替で map が外れ IDLE、旧 unlock INVAL、再 lock 可。変異: 条件の各項を外す、取消を省く。
+- 受入と変異: 通常 scan で DRAW 無しの head (両向き)・保留中の flip がある時は従来の道 (stop/start が従来の回数) で親の scan が戻る。通常 scan の直接 map の lock 中の切替で map が外れ IDLE、旧 unlock INVAL、再 lock 可。変異: 条件の各項を外す、取消を省く。
 - GeForce の受入: 通常の子の終了で単頭・双頭、回収中の面の生存、親の両 SID・寸法、最後の子の参照と隔離の解消。変異: 早く detach する、片方の head だけ保つ。
-- Trident の受入: 両配置で CLIENT と DRAW に違う値を置き、戻った直後と部分転送の後の矩形の内外を比べる。変異: 旧い順に戻す。
+- Trident の受入: 両配置で CLIENT と DRAW に違う値を置き、復帰後の部分転送で矩形の外が変わらない事を確かめる。
 - 別装置からの復元 の受入: 既定でない INDEX8 の親から builtin の子を起動し、戻りの初回 init の ID と寸法。変異: 既定の選択に戻す。
 - GeForce の親単頭なら head 1 停止書込み 1 回、hold・有効・SID は 0。双頭なら停止 0、元の SID と寸法。いずれも経路変更 0、再 init 後の selected_mode と head 0 の scan の mode・幅・高さ・pitch・format を照合する。
-- Trident は親 1（scan 両欄 0）→ 子 INDEX8 6 → 再入 6（256000）→ 親 1（307200）。寸法・画素・色・dirty 一致、98 復帰 0。init の選択反映を消す変異を検出。親 RGB565 の TRI_PARENT_CASE=2 は従来の期待を保つ。
+- Trident は親 1（scan 両欄 0）→ 子 INDEX8 6 → 再入 6（256000）→ 親 1（307200）。寸法・色が一致し dirty は空、98 復帰 0。init の選択反映を消す変異を検出。親 RGB565 の TRI_PARENT_CASE=2 は従来の期待を保つ。
 - 外部の一致時は親復帰まで finish・key 解放・provider 再選択 0。論理停止を stop_for_switch に戻す変異を検出。Trident は初回 save・enable 各 1、往復で close・再 arm・再 enable・再 save 各 0。Cirrus は glue 起動・リレー変化 0、init 内 probe は残す。PEGC は shutdown 0、タイミング設定中の表示停止と出力切替を区別する。OF は復帰時の shim_stop と保存記述子からの再 bind、shadow・sync 公開、世代・権限を確認する。
 
 |受入条件|検出する変異（各行独立）|
 |---|---|
 |同じ外部装置の親の only 指定でも再 probe なし|再利用条件を !only に戻す|
-|400→200→400 で親の bb_size・画素・色・dirty 一致|mode 選択を legacy200 時だけにする|
+|400→200→400 で親の bb_size・色が一致し dirty は空|mode 選択を legacy200 時だけにする|
 |明示のモードを指定した子のモードが引き継ぎで変わらない（planar 200 行、packed は既定と異なる選択を再利用後も照合）|reuse_mode の packed 分岐で gfx_mode_pick(be, 0) を返す|
 |子の後に GUI のモードと画面の大きさが元に戻る（親200→子400→親200、packed も交代前後の各 head の mode_id・幅・高さを照合）|C の restore_parent の image->legacy200 を 0 に固定する|
 |外部→BUILTIN→外部で旧装置終了→key 解放→選択を各方向1回|停止済みなら finish_switch を省く|
@@ -136,8 +136,8 @@ sys/include/gfx_hal.h の GfxBackend の layers の後に `int (*child_defaults)
 ### 追記4 の受入と変異
 
 - tests/support/fixtures/gfx2/gfx2_handoff_devices.c で単頭・双頭の front に異なる値を置く。非ゼロ offset、幅を超える pitch、無効頭を含め、子取得時の全行と境界番兵、固定 bb 全域、mode・scan 不変、stop/start 増分 0 を照合する。gfx2_gf_display.c の M2MF を維持し、gfx2_gf_preflight.c と SURFACE2D・GDI の解釈を共用する。各矩形の宛先・寸法・色、消去後の各 LUT 一回、256色と両 shadow を確認する。消去省略・片頭・最終行漏れ・色変更・順序逆転・LUT 省略を個別に検出する。
-- v2 で x=8 の一画素だけ更新し、左右と他頭は 0。v1 では親の bb の x=9 に 0x52 を置き、子は x=8 だけ変更し二画素を転送する。右隣は 0。隣への書込み、CLIENT 消去・復元の省略を検出する。
-- HANDOFF_CASE の 10・11 では親の両頭に別の画素を commit し、第1頭・第2頭の DRAW 取得で NOSPC を起こす。子の公開なし、stop/start 各一回、通常終了と同様に両 front・DRAW・CLIENT・dirty・色・参照が戻る。全面 commit と片頭の DRAW 復元の省略を検出する。raw・pending の 0x39 と混在時の停止回数も維持する。
+- v2 で x=8 の一画素だけ更新し、左右と他頭は 0。v1 では親の bb の x=9 に 0x52 を置き、子は x=8 だけ変更し二画素を転送する。右隣は 0。隣への書込み、CLIENT 消去の省略を検出する。
+- HANDOFF_CASE の 10・11 では親の両頭に別の画素を commit し、第1頭・第2頭の DRAW 取得で NOSPC を起こす。子の公開なし、stop/start 各一回、通常終了と同様に両頭の DRAW の結合と色・参照が戻り、dirty は空になる。片頭の DRAW の結合省略を検出する。raw・pending の 0x39 と混在時の停止回数も維持する。
 - 同ディレクトリの gfx2_of_session.c で非標準 CLUT・remap 後の shadow 全域、隣を含む v1 転送、v2 非整列転送、保護行・OSRI、親の CLIENT と表示を照合する。shadow・saved の消去と転送の省略を検出する。
 
 ## 6　実施条件と既存の固定
@@ -161,7 +161,7 @@ sys/include/gfx_hal.h の GfxBackend の layers の後に `int (*child_defaults)
 
 - GeForce で gxfull の矩形が桃色に見える原因の切り分けと、hello_gfx が640×400しか描かない件は別件。
 
-- Trident の LFB 共有時に重複する書き戻しは Opus が挙げた削減候補。§4 の復元順と部分転送後の画素を保てるか確認する。
+- Trident の LFB 共有時も親の画素の書き戻しは廃止した。
 
 ## 経緯
 

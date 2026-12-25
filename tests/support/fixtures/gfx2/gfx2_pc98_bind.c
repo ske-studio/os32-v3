@@ -180,7 +180,7 @@ static void parent_case(void)
     if (gfx2_palette(a, 16, 1, &logical)) pc98_host_exit(11);
     bb[0][17] = 0xc3;
     gfx_add_dirty_rect(128, 0, 32, 1);
-    DirtyRectQueue pending = dirty_queue;
+    if (!dirty_queue.count) pc98_host_exit(11);
     u32 palette[16], restored_palette[16];
     if (gfx2_palette_get(a, 0, 16, palette)) pc98_host_exit(11);
     AppSlot *child = appslot_at(APP_ID_MIN);
@@ -263,12 +263,20 @@ static void parent_case(void)
     if (gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) != 1) pc98_host_exit(11);
     appslot_gfx_owner_exit(APP_ID_MIN);
     appslot_switch_to(APP_ID_SHELL);
-    if (!appslot_gui_present_ok() || dp != 1 || wp || gfx_display_page != 1 || red_at_flip != 15 ||
+    if (!appslot_gui_present_ok() || dirty_queue.count || !gfx2_active()->head[0].binding.alias ||
         dac[2][0] != 15 || palette_get_all()[2].r != 15 ||
         gfx2_palette_get(a, 2, 1, &value) || value != 0xff0000) pc98_host_exit(11);
     static u8 recovered[GFX_WIDTH * GFX_HEIGHT];
     if (gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw) || draw == parent_draw)
         pc98_host_exit(11);
+    fill.dst = draw;
+    fill.dx = 0;
+    fill.dw = width;
+    fill.dh = height;
+    fill.fg.v = 5;
+    if (gfx2_submit(a, &fill, 1, gen, &done, &fence) ||
+        gfx2_present_draw(a, 0, 0, 0, 640, rows) || dp != gfx_display_page ||
+        (dp && red_at_flip != 15)) pc98_host_exit(11);
     GFX2_Op get = {.op=GFX2_OP_READBACK, .src=draw, .sw=640, .sh=rows,
                    .pitch=640, .data=(u32)recovered};
     if (gfx2_submit(a, &get, 1, gen, &done, &fence) || done != 1 || fence) pc98_host_exit(11);
@@ -276,7 +284,7 @@ static void parent_case(void)
     for (unsigned i = 0; i < rows * GFX_WIDTH; ++i)
         if (recovered[i] != (width == 640 || !i ? 5 : 0)) pc98_host_exit(11);
     if (gfx2_palette_get(a,0,16,restored_palette) || memcmp(palette,restored_palette,sizeof(palette)) ||
-        bb[0][17] != 0xc3 || memcmp(&pending,&dirty_queue,sizeof(pending))) pc98_host_exit(11);
+        dirty_queue.count) pc98_host_exit(11);
     if (PARENT_CASE == 8) {
         check_color(a, gen, 2, 0xff0000);
         check_stretch(a, gen, 16, 0);

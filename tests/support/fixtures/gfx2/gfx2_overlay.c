@@ -1,3 +1,4 @@
+#define WATCH_LAYER_ALLOC
 #define LAYER_BASE_TEST
 #include "gfx2_draw_backing.c"
 #include "layer_private.h"
@@ -144,20 +145,31 @@ void _start(void)
         frame(f,k);
         caps(0x10400+16*f+k,f==1 && k==1,1);
         plans = decisions = outputs = 0;
-        check(run(&set.h,1)==1 && plans==1 && !outputs && base_live==1, "query");
+        check(run(&set.h,1)==1 && plans==1 && !outputs && base_live==0, "query");
         plans = decisions = 0;
-        check(!run(&set.h,0) && plans==1 && decisions==1 && base_live==2, "single decision");
+        check(!run(&set.h,0) && plans==1 && decisions==1 && base_live==1, "single decision");
         check(outputs==4 && scan[0]==1 && !scan[1], "phase");
         kmemset(data,16,sizeof(data));
-        check(!layer_present(h,&(GXRect){0,0,1,1},NULL,0) && scan[0]==1, "snapshot");
-        check(run(&off.h,1)==1 && !run(&off.h,0) && base_live==1, "off");
+        check(!layer_present(h,&(GXRect){0,0,1,1}) && scan[0]==1, "snapshot");
+        check(run(&off.h,1)==1 && !run(&off.h,0) && base_live==0, "off");
+    }
+    for (int exit_owner=0; exit_owner<2; ++exit_owner) {
+        frame(1,1);
+        set.target = (GXRect){0,0,W,H};
+        check(!run(&set.h,0), "full overlay");
+        unsigned before = allocation_attempts;
+        rows = 0;
+        if (exit_owner) gfx2_layer_owner_exit(owner);
+        else check(!run(&off.h,0), "full off");
+        check(!h->overlay && !base_live && allocation_attempts==before && rows==2, "full restore bands");
+        for (int i=0; i<SIZE; ++i) check(!scan[i], "full restore pixels");
     }
     frame(1,1);
     set.target.y = 10;
     check(!run(&set.h,0), "band overlay");
     struct gfx2_rect r = {0,9,1,3};
     u8 draw[] = {3,4,5};
-    u8 *base = P2V(h->base.pfn << 12);
+    u8 *base = h->bind_ctx;
     check(!transfer(h->bind_ctx,1,&r,draw,1), "write DRAW");
     gfx2_dirty_mark(&dev->head[0].binding,&r);
     check(!gfx2_present_draw(0,0,0,9,1,3) &&
@@ -169,12 +181,12 @@ void _start(void)
     check(!gfx2_sysmem_alloc(plane,owner), "input backing");
     taking_layer = 0;
     kmemcpy(plane->kva,data[0],16);
-    check(!run(&set.h,0) && !gfx2_surface_free(plane->sid) && base_live==2, "free input");
+    check(!run(&set.h,0) && !gfx2_surface_free(plane->sid) && base_live==1, "free input");
     u32 colors[3] = {0,0,0xffffff};
     check(!gfx2_layer_recolor(dev,0,3,colors) && scan[0]==2, "recolor retained image");
     frame(3,1);
     set.target.x = W;
-    check(!run(&set.h,0) && !scan[0] && base_live==2, "empty replacement");
+    check(!run(&set.h,0) && !scan[0] && base_live==1, "empty replacement");
     set.target.x = -1;
     dev->heads = 2;
     mask = 3;
@@ -184,29 +196,29 @@ void _start(void)
     check(!run(&set.h,0) && h->current[0].box.w==1, "retain");
     struct overlay_state *retained = h->overlay;
     set.head = off.head = 1;
-    check(!run(&set.h,0) && base_live==4 && second->layers->overlay!=retained,
+    check(!run(&set.h,0) && base_live==2 && second->layers->overlay!=retained,
           "two snapshots of same sid");
     check(!run(&off.h,0) && !second->layers->overlay && h->overlay==retained,
           "second head off");
     set.head = off.head = 0;
     kmemset(data,16,sizeof(data));
     check(!gfx2_layer_park(dev) && !h->overlay && !h->current[0].video &&
-          base_live==3, "park retains snapshot");
+          base_live==1, "park retains snapshot");
     h->bind->alias->w = W;
     check(!gfx2_layer_unpark(dev) && !second->layers->overlay && scan[0]==2 &&
           h->overlay==retained && h->current[0].video==&retained->image &&
           h->current[0].box.x==0 && h->current[0].box.w==2, "same sid restore");
     gfx2_layer_park_drop();
-    check(base_live==3, "park cleared after transfer");
+    check(base_live==1, "park cleared after transfer");
     gfx2_binding_invalidate(second);
     gfx2_binding_release(dev,second);
     dev->heads = mask = 1;
     gfx2_layer_owner_exit(owner+1);
-    check(base_live==2, "other owner");
+    check(base_live==1, "other owner");
     gfx2_layer_owner_exit(owner);
-    check(base_live==1 && !h->overlay, "owner");
+    check(base_live==0 && !h->overlay, "owner");
     dev->fence.issued = dev->fence.failed_upto = 1;
-    check(run(&set.h,0)==OS32_ERR_IO && base_live==1, "transition wait");
+    check(run(&set.h,0)==OS32_ERR_IO && base_live==0, "transition wait");
     dev->fence.issued = dev->fence.failed_upto = 0;
     check(!run(&set.h,0), "before loss");
     GFX2_VideoUpload upload = {.h={GFX2_EXT_VIDEO_UPLOAD,sizeof(upload)},.f=set.f};
@@ -216,7 +228,7 @@ void _start(void)
     v2.fence_state = failed_writer;
     check(gfx2_extended_for(&caller,0,dev->gen,&upload.h)==OS32_ERR_IO &&
           run(&set.h,0)==OS32_ERR_IO, "upload loses adapter");
-    check(base_live==1 && !h->overlay && plane->state==GFX2_ST_LOST, "loss");
+    check(base_live==0 && !h->overlay && plane->state==GFX2_ST_LOST, "loss");
     gfx2_adapter_recovered(dev);
     check(run(&set.h,1)==OS32_ERR_STALE, "lost input after recovery");
     dev->fence.completed = 1;

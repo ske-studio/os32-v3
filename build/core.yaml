@@ -165,8 +165,16 @@ filesystem:
       guest: /boot/usbkbd.mod
       machines: [pc98]
       tags: [programs]
+    - host: "{bound}/usbstor.mod"
+      guest: /boot/usbstor.mod
+      machines: [pc98]
+      tags: [programs]
     - host: "{bound}/usbkbd.mod"
       guest: /boot/usbkbd.mod
+      machines: [powermac]
+      tags: [core]
+    - host: "{bound}/usbstor.mod"
+      guest: /boot/usbstor.mod
       machines: [powermac]
       tags: [core]
     - host: THIRD_PARTY.md

@@ -67,15 +67,13 @@ static void sh_launch_name(const char *cmdline, char *out, int max)
 /*  **カーネルの記録 (exec_last_result) は読まない**。要求表の子は WM が      */
 /*  起こす別アプリで、静的な記録を読むと自分の子とは限らないものを拾う       */
 /*  (往復 1 所見 4)。写像は要求表の状態そのもの:                             */
-/*    LAUNCH_ST_DONE   → (EXITED, 0)   … 終了コードは別票 (§2-6)             */
+/*    LAUNCH_ST_DONE   → (kind, code)  … v115             */
 /*    LAUNCH_ST_FAILED → 起動失敗の種別                                      */
 /*  起こす前に断った (パイプ / リダイレクト / 長さ / GUI 外) 場合は           */
 /*  「起こせなかった」= NOMEM 相当 で、**走査を止める** (R1b)。               */
 /* ------------------------------------------------------------------------ */
 static int sh_launch_kind = EXEC_KIND_NONE;
-#ifdef SH_LAUNCH_SYNC
 static int sh_launch_code;
-#endif
 
 int sh_launch(const char *cmdline)
 {
@@ -166,10 +164,10 @@ int sh_launch(const char *cmdline)
         }
 
         if ((st & 0xF00) == LAUNCH_ST_DONE) {
-            /* §2-6: この票では終了コードが表に載らないので、DONE は
-             * 「起動できて終わった」までしか分からない (EXITED 0)。 */
-            sh_launch_kind = sh_terminal_input && exec_cmd_interrupted()
-                           ? EXEC_KIND_ABORTED : EXEC_KIND_EXITED;
+            sh_launch_kind = (int)(st >> 16);
+            if (sh_terminal_input && exec_cmd_interrupted())
+                sh_launch_kind = EXEC_KIND_ABORTED;
+            sh_launch_code = (int)(st & 255);
             return EXEC_SUCCESS;
         }
 
@@ -199,19 +197,13 @@ int sh_exec_result(const char *cmdline, int *kind, int *code)
     int rc;
 
     sh_launch_kind = EXEC_KIND_NONE;
-#ifdef SH_LAUNCH_SYNC
     sh_launch_code = 0;
-#endif
     rc = sh_launch(cmdline);
 #ifdef SH_LAUNCH_SYNC
     if (!sh_terminal_input && sh_launch_kind == EXEC_KIND_NONE && rc == EXEC_SUCCESS)
         rc = sh_exec_sync_result(cmdline, &sh_launch_kind, &sh_launch_code);
 #endif
     if (kind) *kind = sh_launch_kind;
-#ifdef SH_LAUNCH_SYNC
     if (code) *code = sh_launch_code;
-#else
-    if (code) *code = 0;
-#endif
     return rc;
 }

@@ -528,8 +528,12 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
                 mounts[j].dev_type == dev_type && mounts[j].dev_id == dev_id)
                 return VFS_ERR_EXIST;
         }
+        Device *dev = dev_find(dev_name);
+        if (dev_type == VFS_DEV_USB && !dev) return VFS_ERR_IO;
+        dev_block_ioctl(dev, DEV_BLOCK_MOUNTED, 0);
         fs_ctx = ops->mount(VFS_MOUNT_DEV_ENCODE(dev_type, dev_id));
         if (fs_ctx) break;
+        dev_block_ioctl(dev, DEV_BLOCK_UNMOUNTED, 0);
     }
     if (!fs_ctx) return VFS_ERR_IO;
     u32 start = 0, sectors = 0;
@@ -537,6 +541,7 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
         ops->part_range(fs_ctx, &start, &sectors);
         if (vfs_part_busy(VFS_HD_UNIT(dev_id), start, sectors) >= 0) {
             ops->umount(fs_ctx);
+            dev_block_ioctl(dev_find(dev_name), DEV_BLOCK_UNMOUNTED, 0);
             return VFS_ERR_EXIST;
         }
     }
@@ -547,6 +552,7 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
     }
     if (slot < 0) {
         ops->umount(fs_ctx);
+        dev_block_ioctl(dev_find(dev_name), DEV_BLOCK_UNMOUNTED, 0);
         return VFS_ERR_NOSPC;
     }
 
@@ -560,6 +566,7 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
                 rc = VFS_ERR_NOTDIR;
             if (rc) {
                 ops->umount(fs_ctx);
+                dev_block_ioctl(dev_find(dev_name), DEV_BLOCK_UNMOUNTED, 0);
                 return rc;
             }
         }
@@ -567,6 +574,7 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
     unsigned flags = 0;
     if (platform_install_medium() && access && install_mount_lock(access, &flags)) {
         ops->umount(fs_ctx);
+        dev_block_ioctl(dev_find(dev_name), DEV_BLOCK_UNMOUNTED, 0);
         return OS32_ERR_STALE;
     }
     mounts[slot].usr = usr;
@@ -697,6 +705,7 @@ void vfs_umount(const char *prefix)
             mounts[i].in_use = 0;
             mounts[i].fs_ctx = (void *)0;
             mounts[i].ops = 0;
+            dev_block_ioctl(dev_find(mounts[i].dev_name), DEV_BLOCK_UNMOUNTED, 0);
             break;
         }
     }
@@ -721,9 +730,11 @@ static int vfs_umount_checked_internal(const char *prefix, int management)
             rc = mounts[i].ops->sync(mounts[i].fs_ctx);
             if (rc < 0) {
                 Device *dev = dev_find(mounts[i].dev_name);
-                if (!dev || !dev->ioctl || dev->ioctl(dev, DEV_BLOCK_BACKING_STALE, 0) != 1)
-                    return rc;
-                console_printf(ATTR_WHITE, "umount: %s: backing file lost, discarded unwritten changes\n",
+                int stale = dev_block_ioctl(dev, DEV_BLOCK_BACKING_STALE, 0);
+                if (stale != 1 && stale != 2) return rc;
+                console_printf(ATTR_WHITE, stale == 1 ?
+                               "umount: %s: backing file lost, discarded unwritten changes\n" :
+                               "umount: %s: device removed or medium changed, discarded unwritten changes\n",
                                prefix);
             }
         }
@@ -732,6 +743,7 @@ static int vfs_umount_checked_internal(const char *prefix, int management)
         mounts[i].in_use = 0;
         mounts[i].fs_ctx = (void *)0;
         mounts[i].ops = 0;
+        dev_block_ioctl(dev_find(mounts[i].dev_name), DEV_BLOCK_UNMOUNTED, 0);
         return VFS_OK;
     }
     return VFS_ERR_NOTFOUND;

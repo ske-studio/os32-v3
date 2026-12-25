@@ -105,7 +105,7 @@ void usb_wait(int (*done)(void *), void *ctx)
         kmemset(p, 0, 18);
         p[0] = 0x70;
         p[2] = key;
-        p[12] = asc;
+        p[12] = asc == 0x129 ? (attempts == 1 ? 0x29 : 0x28) : asc;
         p[13] = 1;
         complete(0, 18);
     } else attempts++;
@@ -191,7 +191,16 @@ int probe(void)
         FAIL_IF(count != reject || !bbb_idle(&b) || b.result != BBB_ERROR, "start_fail_ends");
     }
     reject = 0;
+    struct bbb_cmd c;
+    FAIL_IF(scsi_command(&c, 0x12, &buf, 0, 0, 0) || c.cdb[4] != 36 || c.cdb_len != 6, "inquiry");
+    FAIL_IF(scsi_command(&c, 0x25, &buf, 0, 0, 0) || c.cdb[0] != 0x25 || c.len != 8 || c.cdb_len != 10, "capacity");
+    FAIL_IF(scsi_command(&c, 0x5a, &buf, 0, 0, 0) || c.cdb[2] != 63 || c.cdb[8] != 8, "mode");
+    FAIL_IF(scsi_command(&c, 0x35, 0, 0, 0, 0) || bbb_start(&b, &c) || p[15] != 0x35, "sync");
+    complete(0, 31);
+    FAIL_IF(pending->deadline_ms != 60100, "sync_csw_timeout");
+    status(0x53425355, b.tag, 0);
     FAIL_IF(sense_result(6, 0x28) != SCSI_E_CHANGED || attempts != 1, "sense_changed");
+    FAIL_IF(sense_result(6, 0x129) != SCSI_E_CHANGED || attempts != 2, "reset_then_changed");
     FAIL_IF(sense_result(6, 0x29) != SCSI_E_IO || attempts != 2, "sense_reset_retried_once");
     FAIL_IF(sense_result(7, 0) != SCSI_E_PROTECT, "sense_protect");
     FAIL_IF(sense_result(2, 0x3a) != SCSI_E_NOMEDIA || sense_result(2, 4) != SCSI_E_BECOMING ||

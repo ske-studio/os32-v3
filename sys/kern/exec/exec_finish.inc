@@ -287,7 +287,7 @@ static void exec_notify_owned(int id, int kind, u32 exec_gen)
      *   requester == id の表: 要求者が退場した。子が残っていれば「孤児回収」
      *     (KILL の PENDING) として WM の top-level に渡す — カーネルはここから
      *     kill しない (回収文脈では CR3 も段も動かせない)。 */
-    launch_owner_exit(id);
+    launch_owner_exit(id, kind, code);
     /* (9c) Host Services のハンドル (票 N1 / TASK_N0 §1a)。owner が握ったまま
      * 畳まれたハンドルを内部解放する — RELEASE も送るので、Agent 側の受付枠
      * (ACTIVE は rid ごと 2 件) が埋まったままにならない。公開 API を通さず

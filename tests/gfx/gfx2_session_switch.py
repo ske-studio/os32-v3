@@ -8,8 +8,8 @@ sys.path.insert(0, str(ROOT))
 from tests.support.gfx2_host import main, run_cases, settle
 
 CASES = {
-    1: "300 KiB parent snapshot",
-    2: "parent scan, draw and grant restoration",
+    1: "one page parent header",
+    2: "parent binding and grant restoration",
     3: "CUI scanout survives shell exit",
     4: "child grant closed at leave",
     5: "builtin rollback",
@@ -21,7 +21,7 @@ CASES = {
     22: "OF parent grant on current adapter generation",
     23: "restore bind failure",
     24: "OF restore grant failure",
-    25: "physical restore failure",
+    25: "restore allocation failure",
     27: "child start rollback",
     28: "failed child start rollback",
     29: "legacy init consumes reservation once",
@@ -33,7 +33,7 @@ CASES = {
     37: "400 to 200 and back",
     38: "200 to 400 and back",
     39: "child mode change",
-    35: "failed DRAW capture preserves parent binding",
+    35: "header allocation failure preserves parent binding",
     36: "bound DRAW mode_set preserves or retires resources",
 }
 
@@ -44,7 +44,7 @@ UNITS = [
     "sys/hal/gfx/v2/enum.c", "sys/hal/gfx/v2/display.c",
     "sys/hal/gfx/v2/session_palette.c", "sys/hal/gfx/v2/draw_bind.c", "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c", "sys/hal/gfx/v2/format.c", "sys/hal/gfx/v2/draw_dirty.c",
     "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/v1_bridge.c",
-    "sys/hal/gfx/v2/lock.c", "tests/support/fixtures/gfx2/gfx2_no_layers.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
+    "sys/hal/gfx/v2/lock.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
 ]
 FLAGS = ["-DOBSERVE_PARENT", "-Wl,--wrap=gfx2_layer_unpark", "-Wl,--wrap=layer_head_new,--wrap=gfx2_dirty_alloc", "-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy"]
 

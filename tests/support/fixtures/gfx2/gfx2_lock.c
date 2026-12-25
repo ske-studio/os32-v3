@@ -60,7 +60,7 @@ int paging_lease_unmap(struct addrspace *as, u32 va, u32 n)
     for (u32 i = 0; i < n; i++) pages[(va - MEM_GFX2_MAP_BASE) / PAGE_SIZE + i] = 0;
     return 0;
 }
-u32 pgalloc_arena_end(void) { return 0x10000; }
+u32 pgalloc_limit_pfn(void) { return 0x10000; }
 int pgalloc_alloc_n_owner(u32 owner, int n, u32 lo, u32 hi, u32 flags, u32 *pfn)
 {
     (void)lo; (void)hi; (void)flags;

@@ -1,4 +1,4 @@
-"""Check staging against the uncomposed base and the mapped physical pages."""
+"""Check raw locks before and after binding DRAW."""
 from pathlib import Path
 import sys
 
@@ -9,7 +9,7 @@ from tests.support.gfx2_host import host_check
 if __name__ == "__main__":
     host_check(
         "gfx2_layer_direct",
-        [f"sys/hal/gfx/v2/{name}.c" for name in ("lock", "layer_head", "layer_direct", "layer_present", "format")],
+        [f"sys/hal/gfx/v2/{name}.c" for name in ("lock", "layer_head", "layer_present", "format")],
         {},
         gc_sections=True, cflags=("-Wl,-e,direct_start",),
     )

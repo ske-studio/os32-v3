@@ -15,7 +15,7 @@ int vram_scroll_y, gfx_flip_enabled, gfx_scroll_page;
 int gfx_reinit_surface_roles(int finish, int display_only) { __builtin_trap(); }
 #include "layer_private.h"
 static struct layer_head layer;
-static u8 layer_row[16 * 6];
+static u8 layer_row[64 * 64 * 4];
 static u8 dirty_storage[20];
 void *kzalloc(u32 bytes)
 {

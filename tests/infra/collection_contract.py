@@ -111,7 +111,7 @@ FIXED_MUTATIONS = {
         "fd_hdprep_manual_missing environment_system_cfg physical_netcd product_install_kernel "
         "marker_install_alias foreign_install_product"
     ).split(),
-    ("package_machines", "local"): ["unmark_v86", "x86_user"],
+    ("package_machines", "local"): ["home_payload", "unmark_v86", "x86_user"],
     ("x86_media_build", "pc98"): (
         "changed_fmgen_notice x86_missing_iso"
     ).split(),

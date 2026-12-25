@@ -40,7 +40,11 @@ static i32 submit(const char *line)
     return 1;
 }
 static i32 yield_cpu(void) { ++yields; return 0; }
-static i32 poll(i32 token, i32 *status) { *status = LAUNCH_ST_DONE; return 0; }
+static i32 poll(i32 token, i32 *status)
+{
+    *status = LAUNCH_ST_DONE | (EXEC_KIND_EXITED << 16);
+    return 0;
+}
 static int sync_run(const char *line) { ++sync_calls; return EXEC_SUCCESS; }
 static int result(int *kind, int *code) { *kind = EXEC_KIND_EXITED; *code = 7; return 0; }
 #endif

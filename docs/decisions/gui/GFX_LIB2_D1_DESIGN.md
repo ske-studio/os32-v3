@@ -195,7 +195,7 @@ VRAM の窓のポインタ（display_planar_plane）は、その bank を選ぶ 
 
 **pc98_native_bind。** 順は次の 1 本。head と mode の確かめ直しはしない（HAL は native_mode の出力を渡す）。
 
-1. h は mode の h。ページ数 n=(sizeof(struct pc98_planar_ctx)+8×80×h+PAGE_SIZE−1)/PAGE_SIZE（400 行で 63、200 行で 32）。確保は、親の像（sys/hal/gfx/gfx_core.c（capture_parent））と同じ口と同じ引数の pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, n, MEM_PHYS_EXEC_FLOOR/PAGE_SIZE, pgalloc_arena_end(), 0, &pfn)。取れなければ、何も変えずに NOSPC を返す。面ごとに分けて取る形、分割した backing、kheap からの確保は持たない（失敗の出口と解放が各 1 つで済む）。
+1. h は mode の h。ページ数 n=(sizeof(struct pc98_planar_ctx)+8×80×h+PAGE_SIZE−1)/PAGE_SIZE（400 行で 63、200 行で 32）。確保は、親の像（sys/hal/gfx/gfx_core.c（capture_parent））と同じ口と同じ引数の pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, n, MEM_PHYS_EXEC_FLOOR/PAGE_SIZE, pgalloc_limit_pfn(), 0, &pfn)。取れなければ、何も変えずに NOSPC を返す。面ごとに分けて取る形、分割した backing、kheap からの確保は持たない（失敗の出口と解放が各 1 つで済む）。
 2. ctx は P2V(pfn×PAGE_SIZE)。height=h。8 面は ctx の直後に続けて置く。draw[i]=(u8 *)(ctx+1)+i×80×h、saved[i]=(u8 *)(ctx+1)+(4+i)×80×h（i=0..3）。DRAW の 4 面（4×80×h B）を 0 で埋める。
 3. mode の h が gfx_current_height と同じ時（同じ mode）。A6h に front（gfx_display_page）を出し、i=0..3 で既存の display_planar_plane(i) の先頭 80×h B を saved[i] に写し、A6h に front の反対を出す。OUT はこの 2 回だけ。既存の pc98_session_read_scan は使わない（出力を plane ごとに 32,000 B 進め、渡した長さ全体を 0 で埋め、WP を旧 flip の規則で戻すので、80×h で詰めた saved と専有の WP に合わない。raw の読出しの口に stride と WP の引数を足す事もしない）。gfx_reset_page_history は呼ばない（表示中の DP の記録が消える）。旧 dirty_queue と prev_dirty には触らない。登録済みで未提示の旧 dirty は残り、owner の次の旧 present が今のとおり出す（転送先は §2.3）。prev_dirty は旧 flip が有効な時にだけ読まれ、旧 flip を次に有効にする起動の列の前後で必ず空にされるので、専有の間は読まれない。消す手も、旧 2 つの列を合わせて引き継ぐ手も足さない。
 4. 違う時（mode の切替）。gfx_backend_pc98.selected_mode=&gfx_backend_pc98.modes[mode の id−1]、gfx_current_height=h、gfx_reset_page_history() の順に行い、既存の pc98_start_selected_mode(h==200, bb, 80×h) を呼ぶ。bb は既存の CLIENT の 4 面で、面の間隔は 200 行でも 32,000 B のまま（CLIENT を可変の間隔にしない。列が消すのは各面の先頭 80×h B で、連続した先頭 64,000 B を消す形にはしない）。mode を選ぶ共通の static（gfx_core.c の gfx_select_mode）は呼ばず、selected_mode は上の代入で入れる。その後 saved の 4 面を 0 で埋める（列が両ページを消している）。
@@ -278,7 +278,7 @@ K0 の共通 API は段0担当。K1c は詳細2と一度だけ実装する。各
 |ledger_owner_new|*owner に固定の番号（LEDGER_OWNER_FIXED_LAST＋1）を書いて 1（成功）を返す。失敗は入れない。|
 |paging_current_cr3・paging_kernel_pd_phys・paging_load_cr3|前の 2 つは同じ値 0 を返す（いつも kernel の表に居る）。load は何もしない。|
 |paging_lease_unmap|0 を返す（写像は持たない）。|
-|pgalloc_alloc_n_owner・pgalloc_free_n_owner・pgalloc_arena_end|上のページの確保の模型。alloc は fixture のページ整列の配列から n ページを切り出し、*pfn に先頭の番地 ÷ PAGE_SIZE を書いて 1、失敗を入れた回は 0 を返す。free は 1 を返す。どちらも回数を数える。arena_end は上限なしの ~0。|
+|pgalloc_alloc_n_owner・pgalloc_free_n_owner・pgalloc_limit_pfn|上のページの確保の模型。alloc は fixture のページ整列の配列から n ページを切り出し、*pfn に先頭の番地 ÷ PAGE_SIZE を書いて 1、失敗を入れた回は 0 を返す。free は 1 を返す。どちらも回数を数える。limit_pfn は上限なしの ~0。|
 |kzalloc・kfree|fixture の置き場から 0 で埋めた領域を返し、kfree で戻す。回数を数え、失敗（0 を返す）を入れられる（R の行の dirty の確保の失敗）。OSRI の行の kmalloc も同じ置き場を使う。|
 |kprintf|何も出さない。|
 |gui_display_failed|回数を数える（表示の失敗の枝の観測）。|

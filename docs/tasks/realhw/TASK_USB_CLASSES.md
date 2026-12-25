@@ -11,7 +11,7 @@
 | [USB_MIDI_DESIGN](../../decisions/usb/USB_MIDI_DESIGN.md) | M1〜M3 | 確定、未着手。返事待ち無し |
 | [USB_AUDIO_DESIGN](../../decisions/usb/USB_AUDIO_DESIGN.md) | A1〜A4 | 確定、未着手。返事待ち無し |
 | [FAT_MODULE_DESIGN](../../decisions/fs/FAT_MODULE_DESIGN.md) | X1a〜X1c | 済み。X1a・X1b (2369e5d63) は NP21/W (req432) と Ra266、X1c (d2fcbcbd0) は QEMU の PowerMac (req434) で合格 |
-| [USB_STORAGE_DESIGN](../../decisions/usb/USB_STORAGE_DESIGN.md) | B1・S1〜S5 | B1・S1 実装済み、S2〜S5 未着手。返事待ち無し |
+| [USB_STORAGE_DESIGN](../../decisions/usb/USB_STORAGE_DESIGN.md) | B1・S1〜S5 | B1・S1・S2 実装済み (S2 は両機種の受入待ち)、S3〜S5 未着手。返事待ち無し |
 | [USB_EHCI_DESIGN](../../decisions/usb/USB_EHCI_DESIGN.md) | E0〜E5 | 確定、未着手。E1 は 3 つの条件の待ち、E0 は待たない |
 
 設計どうしの境目 (番号・順・共有の口) は §11。
@@ -59,7 +59,7 @@
 | X1a〜X1c | VFS の直しと FAT の橋の分け → fatx.mod (PC-98) → PowerMac | USB に依らない。X1a は S2 より先 | 約 2.5 日 | host の試験。loop の FAT32 の像を両機種で `mount /m lo0 fat` |
 | B1 | 実装済み。16 KB の bulk、`usb_wait`、CLEAR_HALT | 無し (X1a・M1 と並列) | 1 日 | host の偽 OHCI |
 | S1 | BOT と SCSI (実装済み) | B1 | 1 日 | host の偽装置 |
-| S2 | usbstor.mod: `udN` の登録・抜去、512 B の読み | S1・X1a。PowerMac は部品化 P2 の後 | 1 日 | QEMU の usb-storage に FAT32 の像。実機で USB メモリ `mount /u ud0 fat` |
+| S2 | usbstor.mod: `udN` の登録・抜去、512 B の読み (実装済み) | S1・X1a。PowerMac は部品化 P2 の後 | 1 日 | QEMU の usb-storage に FAT32 の像。実機で USB メモリ `mount /u ud0 fat` |
 | S3 | 書き、flush、取り外せる媒体、**MO の 512 B の媒体** | S2。書く媒体の現物 (§9) | 1〜1.5 日 | QEMU で書いてホストで照合。実機は USB メモリ |
 | S4 | 2048 B: CD/DVD と **MO の 640 MB・1.3 GB** | S3 | 半日〜1 日 | QEMU で ISO。実機で MO 640 MB |
 | S5 | ext2 を USB の機器で (512 B だけ、区画なしの全体) | S3 | 半日 | QEMU |

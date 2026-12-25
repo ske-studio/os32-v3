@@ -73,7 +73,7 @@ pub enum Phase {
 
 /// **純関数**: status → [`Phase`]。
 ///
-/// `DONE` の下位は規約上 0 だが、来ても `Done` に倒す — 知らないビットで
+/// `DONE` の下位は終了コード。種別と値によらず `Done` に倒す — 知らないビットで
 /// 接続モードに居座る方が害が大きい。負の status は `Unknown`。
 pub fn phase(status: i32) -> Phase {
     if status < 0 {

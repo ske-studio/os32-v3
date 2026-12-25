@@ -36,7 +36,7 @@ inline int bootjson_mode(const char *s, unsigned n, unsigned *w, unsigned *h,
         unsigned start = i;
         while (i < n && s[i] >= '0' && s[i] <= '9') {
             v[field] = 10 * v[field] + (s[i++] - '0');
-            if (v[field] > 1600) return 0;
+            if (v[field] > 1920) return 0;
         }
         if (i == start || (i - start > 1 && s[start] == '0')) return 0;
         if (field < 2 && (i == n || s[i++] != "x-"[field])) return 0;

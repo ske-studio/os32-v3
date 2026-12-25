@@ -265,8 +265,6 @@ void _start(void)
         pc98_host_exit(2);
     layers->current[1] = (struct layer_candidate){0};
     if (!white_overlay(layers,5,2,front+2*PEGC_PITCH+5)) pc98_host_exit(2);
-    u8 *confirmed = P2V(layers->base.pfn << 12);
-    if (confirmed[2*layers->base_pitch+5] != pixel) pc98_host_exit(3);
     transfer(a, gen, draw, 0, 7, data);
     transfer(a, gen, draw, 0, 19, data);
     if (!mode_entry(a, display, 0)) pc98_host_exit(11);
@@ -306,10 +304,9 @@ void _start(void)
     present_clean(a, 7);
     GFX2_Op fill = {.op=GFX2_OP_FILL, .dst=display, .dw=1, .dh=1,
                     .fg.v=0x57, .rop=GFX2_ROP_PATCOPY};
-    u8 old_base = confirmed[0];
     if (gfx2_submit(a, &fill, 1, gen, &done, &fence) || done != 1 ||
-        client[0] != 0x57 || front[0] != 0xa7 || confirmed[0] != old_base ||
-        gfx2_present(a, 0, 0, 0, 1, 1) || front[0] != 0x57 || confirmed[0] != 0x57)
+        client[0] != 0x57 || front[0] != 0xa7 ||
+        gfx2_present(a, 0, 0, 0, 1, 1) != OS32_ERR_BUSY || front[0] != 0xa7)
         pc98_host_exit(19);
     u32 colors[256];
     if (gfx2_palette_get(a, 0, 256, colors)) pc98_host_exit(13);
@@ -359,6 +356,6 @@ void _start(void)
     for (u32 i = 0; i < 256; ++i)
         if (!pegc_host_dac(i, reset[i])) pc98_host_exit(13);
     unsigned frees = page_frees;
-    if (gfx_leave_for(owner, a) || page_frees != frees + 4 /* DRAW, B, dirty, hidden cursor */) pc98_host_exit(9);
+    if (gfx_leave_for(owner, a) || page_frees != frees + 3 /* DRAW, dirty, hidden cursor */) pc98_host_exit(9);
     pc98_host_exit(0);
 }

@@ -80,6 +80,7 @@ void kfree(void *p)
 
 }
 u32 pgalloc_arena_end(void) { return ~0u; }
+u32 pgalloc_limit_pfn(void) { return ~0u; }
 enum { SLOTS = 16, CAPACITY = 2 + 2 * S * H / PAGE_SIZE };
 static u8 store[SLOTS][CAPACITY*PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 static unsigned used[SLOTS], refuse_pages;

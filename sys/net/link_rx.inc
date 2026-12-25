@@ -220,13 +220,14 @@ static void link_dispatch(const u8 *f, unsigned int flen)
 
     case LINK_OP_DATA:
         e = link_by_rid(rid);
-        if (!e || !e->ring_owner) { link_rx_dropped++; break; }
+        if (!e || (!e->ring_owner && !e->window_sent)) { link_rx_dropped++; break; }
         e->last_rx_tick = link_platform_now();
         e->probes = 0;
         if (seq == e->ack_seq + 1) {
-            if (plen <= link_stream_free()) {
+            if (plen <= (e->ring_owner ? link_stream_free() : e->length - e->recv_bytes)) {
                 link_host_progress((i32)(e - link_h)); /* New DATA accepted */
-                link_stream_push(pl, plen);
+                if (e->ring_owner) link_stream_push(pl, plen);
+                else kmemcpy(e->relay + e->recv_bytes, pl, plen);
                 e->ack_seq = seq;
                 e->recv_bytes += plen;
                 e->want_ack = 1;
@@ -238,7 +239,7 @@ static void link_dispatch(const u8 *f, unsigned int flen)
 
     case LINK_OP_EOF:
         e = link_by_rid(rid);
-        if (!e || !e->ring_owner) { link_rx_dropped++; break; }
+        if (!e || (!e->ring_owner && !e->window_sent)) { link_rx_dropped++; break; }
         e->last_rx_tick = link_platform_now();
         break;
 

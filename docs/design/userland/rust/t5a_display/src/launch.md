@@ -20,7 +20,7 @@
 | `0x000` (`ST_PENDING`) | `Pending` |
 | `0x001` (`ST_TAKEN`) | `Taken` |
 | `0x100 + 子 ID` (`ST_RUNNING`) | `Running(子 ID)` |
-| `0x200` (`ST_DONE`、下位は無視) | `Done` |
+| `status & 0xFF00 == 0x200` (`ST_DONE`、終了種別と値は無視) | `Done` |
 | `0x300 + (-rc)` (`ST_FAILED`) | `Failed(rc)` (符号を戻した元の負の rc) |
 | 上位が 0 で下位が 0・1 以外、上位が知らない値、負の status | `Unknown` |
 

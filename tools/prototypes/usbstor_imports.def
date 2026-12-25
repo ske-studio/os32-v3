@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "contracts": [
+    "sys/include/usb_driver_contract.h",
+    "sys/dev/usb/usb_core.h"
+  ],
+  "imports": [
+    {
+      "symbol": "dev_find",
+      "source": "sys/hal/block/dev.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "dev_register",
+      "source": "sys/hal/block/dev.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "dev_unregister",
+      "source": "sys/hal/block/dev.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "kmemcpy",
+      "source": "sys/kern/kstring.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "kmemset",
+      "source": "sys/kern/kstring.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "kprintf",
+      "source": "sys/include/kprintf.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "usb_ctrl_async",
+      "source": "sys/dev/usb/usb_core.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usb_ctrl_cancel_owner",
+      "source": "sys/dev/usb/usb_core.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usb_wait",
+      "source": "sys/dev/usb/usb_core.h",
+      "context": "normal",
+      "irq": false
+    },
+    {
+      "symbol": "usb_xfer_setup_ext",
+      "source": "sys/dev/usb/usb_core.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usb_xfer_start",
+      "source": "sys/dev/usb/usb_core.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usb_xfer_unsetup_begin",
+      "source": "sys/dev/usb/usb_core.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_dma_alloc",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_dma_free",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_irq_restore",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_irq_save",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_log",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
+      "symbol": "usbp_ms",
+      "source": "sys/include/usb_platform.h",
+      "context": "normal",
+      "irq": true
+    }
+  ]
+}

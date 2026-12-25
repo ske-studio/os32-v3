@@ -447,7 +447,6 @@ void _start(void)
     if (TEST >= 50 && TEST <= 53) {
         struct gfx2_binding *b = &a->head[0].binding;
         struct layer_head *h = b->layers;
-        u8 *base = P2V(h->base.pfn << 12);
         if (TEST <= 51) {
             struct gfx2_surf *display = gfx2_find_alias(0, 0, GFX2_ROLE_DISPLAY);
             display->dirty = (struct gfx2_rect){1,1,4,3};
@@ -455,11 +454,10 @@ void _start(void)
             kmemset(pixels[0] + DRAW_PITCH + 1, 91, 4);
             gfx2_dirty_mark(b, &display->dirty);
             int w = TEST == 50 ? 4 : 3;
-            check(gfx2_present(0,0,1,1,w,3) == OS32_ERR_IO && a->state == GFX2_AD_LOST &&
-                  row_outputs == 2 && display->dirty.y == (w == 4 ? 2 : 1) &&
-                  display->dirty.h == (w == 4 ? 2 : 3) && b->dirty[80] == 0x78 &&
-                  uniform(base+641,w,73) && uniform(front[0]+641,w,73) &&
-                  !base[1281] && front[0][1281] == 0x95, "raw prefix");
+            check(gfx2_present(0,0,1,1,w,3) == OS32_ERR_BUSY && a->state == GFX2_AD_OK &&
+                  !row_outputs && display->dirty.y == 1 && display->dirty.h == 3 &&
+                  b->dirty[80] == 0x78 && uniform(pixels[0]+DRAW_PITCH+1,w,91) &&
+                  uniform(front[0]+641,w,0x95), "raw busy");
         } else {
             s->kva = pixels[7];
             s->pitch = 640;
@@ -472,9 +470,9 @@ void _start(void)
             int rc = gfx2_copy_window(1,(GXRect){0,0,2,3},4,1);
             if (!rc) rc = gfx2_present_draw(0,0,4,1,2,3);
             check(rc == OS32_ERR_IO && a->state == GFX2_AD_LOST && present_calls == 1 &&
-                  row_outputs == (TEST == 52 ? 0 : 2) && base[641] == 37 && front[0][641] == 37 &&
-                  base[644] == (TEST == 52 ? 0 : 37) && front[0][644] == (TEST == 52 ? 0x95 : 37) &&
-                  !base[1284] && front[0][1284] == 0x95, "fragment completion");
+                  row_outputs == (TEST == 52 ? 0 : 2) && front[0][641] == 37 &&
+                  front[0][644] == (TEST == 52 ? 0x95 : 37) &&
+                  front[0][1284] == 0x95, "fragment completion");
         }
         passed();
     }
@@ -553,7 +551,7 @@ void _start(void)
         if (head) {
             GFX2_HeadInfo info;
             check(gfx2_screen_surface(0,1,GFX2_ROLE_CLIENT,&unused)==OS32_ERR_INVAL &&
-                  gfx2_present(0,1,0,0,1,1)==OS32_ERR_INVAL &&
+                  gfx2_present(0,1,0,0,1,1)==OS32_ERR_BUSY &&
                   !gfx2_head_info(0,1,&info) && info.scanout_sid==s->sid &&
                   !gfx2_screen_surface(0,0,GFX2_ROLE_DISPLAY,&unused) && unused==raw &&
                   !gfx2_screen_surface(0,0,GFX2_ROLE_CLIENT,&unused) && unused==client,"head one scan");
@@ -579,11 +577,7 @@ void _start(void)
     } else if (TEST==3) {
         direct=1; as.generation=1;
         void *va;u32 pitch;
-        check(!gfx2_lock(raw,GFX2_LOCK_READONLY,&va,&pitch),"raw lock");
-        check(gfx2_mode_set(0,0,1,2,s->sid)==OS32_ERR_BUSY && !set_count,"locked raw scan");
-        unmap_rc=OS32_ERR_IO;
-        check(gfx2_unlock(raw)==OS32_ERR_IO,"raw unmap");
-        check(gfx2_mode_set(0,0,1,2,s->sid)==OS32_ERR_IO && !set_count,"raw keep scan");
+        check(gfx2_lock(raw,GFX2_LOCK_READONLY,&va,&pitch)==OS32_ERR_BUSY, "bound raw lock");
     } else if (TEST==4) {
         gui=0;
         check(!shutdown_display(gfx_started) && release_count==1 && !a->head[1].binding.alias,"head 1 shutdown");
@@ -690,14 +684,13 @@ void _start(void)
         tracking=1;
         int rc=gfx_resume_parent(APP_ID_SHELL,APP_ID_MIN,5);
         tracking=0;
-        if (TEST>=21 && TEST<=23) {
+        if (TEST==21 || TEST==22) {
             check(rc==OS32_ERR_IO && faults && !devres_current() && !a->head[0].binding.alias,
                   "failed restore enters console");
-            check(release_count==releases+(TEST==23) && (TEST!=21 || (binds==bind_count && !gfx2_pal[239])),
+            check(release_count==releases && (TEST!=21 || (binds==bind_count && !gfx2_pal[239])),
                   "failed restore releases");
         } else {
-            check(rc==1 && pal_count==1 && gfx2_pal[239]==0x197bce && last_present==1 &&
-                  ((u8 *)a->head[0].binding.screen.draw.kva)[14]==93,"restored parent");
+            check(rc==1 && pal_count==1 && gfx2_pal[239]==0x197bce && a->head[0].binding.alias && !dirty_queue.count,"restored parent");
             if (fixed) {
                 u32 display;
                 GFX2_SurfaceDesc desc;
@@ -716,10 +709,9 @@ void _start(void)
                 check(!gfx2_palette_get(0,239,1,&colour) && colour==0x197bce,"restored public colour");
                 if (TEST!=20) check(!gfx2_surface_free(s->sid) && s->state==GFX2_ST_CLOSING,"free restored scan");
                 owner=saved;
-                static const enum event expected[]={MODE0,MODE1,PALETTE,BIND,WRITE,PRESENT};
-                for (unsigned i=0;i<6;i++) check(events[i]==expected[i],"restore sequence");
-                check(nevents==6 &&
-                      last_rect.w==a->head[0].binding.alias->w && last_rect.h==32,"restore order");
+                static const enum event expected[]={MODE0,MODE1,PALETTE,BIND};
+                check(nevents==4,"restore order");
+                for (unsigned i=0;i<4;i++) check(events[i]==expected[i],"restore sequence");
             }
         }
     }

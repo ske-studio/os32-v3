@@ -331,7 +331,7 @@ static u32 packed_client_bytes(const struct gfx2_adapter *a)
 |---|---|---|
 |gd1a_range_save|§3 の 1 の行を消す|(0,2) の「Trident RGB565 parent restore」、handoff (0,0,4) の「Trident reselect」|
 |gd1a_range_check|§3 の 2 を元の bb_size の比べに戻す|(0,3) の「Trident parent」|
-|gd1a_range_reserve|packed_client_bytes を npages×PAGE_SIZE にする|(1,5) の直後の 1 バイト|
+- 予約量を使う変異 (gd1a_range_reserve) は外した。大きい画面の段 2 から絵を控えないので、この値は前後の大きさの比べだけに使い、予約量に替えても結果が変わらない。
 - 足す: 各例で、戻った後の台帳の CLIENT の pitch×高さが退避の前と同じ事と、CLIENT の最後の画素 ((高さ−1)×pitch + 幅−1、F の `parent_roundtrip` の式) の目印。(1,3)・(1,5) では、使用量の直後の LFB の 1 バイトを子の間に書き換え、戻った後も残る事。
 - 直す・引く: ADDENDUM.final §5 の「bb_size が退避の時と同じ」は成り立たない ((0,3) は 491520 → 1228800) ので消す。F の `parent_roundtrip`・F の `_start`・tri_bb_capacity_only は変えない。
 - tri_early_size (tests/registry.toml): (0,2) では落ちなくなる (init の後の使用量が退避と同じ)。(0,3)・(0,5) で落ちる。登録先は gfx2_trident_draw のまま。

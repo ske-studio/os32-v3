@@ -171,7 +171,7 @@ BACKING_SOURCES = (
     "sys/hal/gfx/v2/sysmem.c",
     "sys/hal/gfx/v2/gart.c",
     "sys/hal/gfx/v2/lock.c",
-    "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_direct.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c",
+    "sys/hal/gfx/v2/layer_head.c", "sys/hal/gfx/v2/layer_present.c", "sys/hal/gfx/v2/cursor_blend.c",
     "sys/hal/gfx/v2/submit.c", "sys/hal/gfx/v2/transfer_rows.c", "sys/hal/gfx/v2/plan_actual.c",
     "sys/hal/gfx/v2/extended_2d.c", "sys/hal/gfx/v2/masked_rop.c", "sys/hal/gfx/v2/composite.c",
     "sys/hal/gfx/v2/session_palette.c",

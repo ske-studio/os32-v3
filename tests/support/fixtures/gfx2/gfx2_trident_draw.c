@@ -219,8 +219,6 @@ static void pixels(u32 a, u32 gen, u32 draw)
     if (gfx2_present_draw(a, 0, 3, y, 2, 2)) pc98_host_exit(5);
     layers->current[1] = (struct layer_candidate){0};
     if (!white_overlay(layers,3,y,front+3*v->cpp)) pc98_host_exit(5);
-    u8 *confirmed = P2V(layers->base.pfn << 12);
-    if (confirmed[y*layers->base_pitch+3*layers->cpp] != pixel_pattern[0][0]) pc98_host_exit(3);
     for (int j = 0; j < 2; ++j)
         for (u32 i = 0; i < v->pitch; ++i) {
             u8 expected = i >= 3u*v->cpp && i < 5u*v->cpp ? pixel_pattern[j][i-3u*v->cpp] : 0x97;
@@ -656,7 +654,7 @@ static void parent_roundtrip(u32 a, u32 gen, u32 draw)
     u32 raw;
     GFX2_SurfaceDesc desc;
     if (gfx2_active()->v1 != &gfx_backend_trident || resources.client != client ||
-        client[5] != 0x69 || client[last] != 0xbc || sf->width != w || sf->height != h ||
+        dirty_queue.count || sf->width != w || sf->height != h ||
         sf->pitch != pitch || P2V(sf->first * PAGE_SIZE) != client ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &raw) || gfx2_surface_desc(raw, &desc) ||
         desc.w != sf->width || desc.h != sf->height || desc.pitch != sf->pitch ||
@@ -666,6 +664,9 @@ static void parent_roundtrip(u32 a, u32 gen, u32 draw)
         resources.display.height != h || resources.display.pitch != pitch ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(19);
     gen = gfx2_active()->gen;
+    pixels(a, gen, draw);
+    gfx2_dirty_mark(&gfx2_active()->head[0].binding, &(struct gfx2_rect){0,0,w,h});
+    if (gfx2_present_draw(a, 0, 0, 0, w, h)) pc98_host_exit(19);
     static u8 result[TRI_HEIGHT][TRI_WIDTH];
     submit(a, gen, (GFX2_Op){.op=GFX2_OP_READBACK, .src=draw, .sw=w, .sh=h,
                              .pitch=TRI_WIDTH, .data=(u32)result});
@@ -823,24 +824,22 @@ void _start(void)
         GFX2_Op fill = {.op=GFX2_OP_FILL, .dst=display, .dw=1, .dh=1,
                         .fg.v=0x57, .rop=GFX2_ROP_PATCOPY};
         u8 *front = trident_aperture + resources.display.off;
-        struct gfx2_surf *s = &gfx2_surfs[display % GFX2_MAX_SURFACES];
-        if (gfx2_submit(a, &fill, 1, gen, &done, &f) || done != 1 ||
-            (f && gfx2_fence_wait(a, f, 1000)) || *front != 0x57 ||
-            gfx2_lock(display, GFX2_LOCK_READONLY, &va, &pitch) ||
-            *(u8 *)s->staging != 0x57 || gfx2_unlock(display) ||
-            gfx2_lock(display, 0, &va, &pitch) || gfx2_unlock(display) ||
-            *front != 0x57) pc98_host_exit(26);
+        u8 before = *front;
+        if (gfx2_submit(a, &fill, 1, gen, &done, &f) != OS32_ERR_BUSY || done ||
+            gfx2_lock(display, GFX2_LOCK_READONLY, &va, &pitch) != OS32_ERR_BUSY ||
+            *front != before) pc98_host_exit(26);
         GFX2_MaskedRop *masked = (GFX2_MaskedRop *)user_ok;
         *masked = (GFX2_MaskedRop){.h={GFX2_EXT_MASKED_ROP, sizeof(*masked)},
                                    .op=fill, .planemask=0xff};
         masked->op.fg.v = 0x63;
-        if (gfx2_extended(a, gen, &masked->h) || *front != 0x63 ||
-            gfx2_lock(display, GFX2_LOCK_READONLY, &va, &pitch) ||
-            *(u8 *)s->staging != 0x63 || gfx2_unlock(display) ||
-            gfx2_lock(display, 0, &va, &pitch) || gfx2_unlock(display) ||
-            *front != 0x63) pc98_host_exit(27);
+        if (gfx2_extended(a, gen, &masked->h) != OS32_ERR_BUSY ||
+            gfx2_lock(display, 0, &va, &pitch) != OS32_ERR_BUSY ||
+            *front != before) pc98_host_exit(27);
+        if (gfx2_lock(raw, GFX2_LOCK_DISCARD, &va, &pitch) != OS32_ERR_BUSY) pc98_host_exit(11);
+        if (gfx_leave_for(owner, a) || gfx_enter_for(owner, 1, &a, &gen) ||
+            gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display) ||
+            gfx2_screen_surface(a, 0, GFX2_ROLE_CLIENT, &raw)) pc98_host_exit(12);
         check_lock(a, display, raw, m.id);
-        /* A failed unlock retires this alias. Recreate the raw pair on re-entry. */
         if (gfx_leave_for(owner, a) || gfx_enter_for(owner, 1, &a, &gen) ||
             gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &display)) pc98_host_exit(12);
         check_lock(a, display, display, m.id);
@@ -910,7 +909,8 @@ void _start(void)
         const GfxMode *selected = gfx_backend_trident.selected_mode;
         if (!selected || selected->hw_mode != last_mode_id || selected->pitch != parent_pitch ||
             selected->format != (DIRECT_PARENT ? GFX_FMT_RGB565 : GFX_FMT_PACKED8) ||
-            sf->format != selected->format || (u32)sf->pitch * sf->height != used || resources.client[last] != 0xbc ||
+            sf->format != selected->format || (u32)sf->pitch * sf->height != used || !b->alias ||
+            b->ops->rows(b->screen.ctx, 1, &mark, (u8[]){31,32}, 2) ||
             b->ops->rows(b->screen.ctx, 0, &mark, pixel, 2) || pixel[0] != 31 ||
             (DIRECT_PARENT && (pixel[1] != 32 || b->screen.draw.pitch != 1280)) ||
             last_mode_id != (DIRECT_PARENT ? 8 : 1)) pc98_host_exit(19);
@@ -1069,7 +1069,7 @@ void _start(void)
     frees = page_frees;
     fail_stop = 1;
     if (gfx2_mode_set(a, 0, 1, m.id, display) != OS32_ERR_BUSY ||
-        mode_calls != modes || page_allocs != allocs+3 || page_frees != frees+3 ||
+        mode_calls != modes || page_allocs != allocs+2 || page_frees != frees+2 ||
         transfers != before || front[3] != 0xc4 ||
         gfx2_active()->gen != gen || gfx2_active()->state != GFX2_AD_OK ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_DISPLAY, &same) || same != display ||
@@ -1087,9 +1087,9 @@ void _start(void)
         gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(16);
     old_draw = draw;
     frees = page_frees;
-    if (gfx_leave_for(owner, a) || page_frees != frees+3 ||
+    if (gfx_leave_for(owner, a) || page_frees != frees+2 ||
         gfx2_surface_desc(old_draw, &desc) != OS32_ERR_STALE ||
-        gfx_enter_for(owner, 1, &a, &gen) || page_frees != frees+3 ||
+        gfx_enter_for(owner, 1, &a, &gen) || page_frees != frees+2 ||
         gfx2_surface_desc(old_draw, &desc) != OS32_ERR_STALE ||
         gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(16);
     pc98_host_exit(0);

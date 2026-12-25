@@ -99,8 +99,9 @@ void _start(void)
         gfx2_screen_surface(a, 0, GFX2_ROLE_DRAW, &restored) || restored == draw)
         pc98_host_exit(8);
     ring3_wm_depth = 1;
-    if (wm->copy_window(window, rect, 2, 0) || wm->present_draw(a, 0, 2, 0, 2, 1) ||
-        dp != 1) pc98_host_exit(8);
+    if (wm->copy_window(window, rect, 0, 0) || wm->copy_window(window, rect, 2, 0) ||
+        wm->present_draw(a, 0, 0, 0, 4, 1) ||
+        dp != gfx_display_page) pc98_host_exit(8);
     for (unsigned p = 0; p < 4; ++p)
         if (banks[dp][p][0] != (p & 1 ? 0x50 : 0xa0)) pc98_host_exit(8);
 #else

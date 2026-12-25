@@ -7,7 +7,7 @@ extern int bootjson_mode(const char *, unsigned, unsigned *, unsigned *, unsigne
 int gfx2_draw_mode_pick(GX *g, const GFX2_ModeWant *want, GFX2_ModeInfo *out)
 {
     if (!want || !out) return OS32_ERR_INVAL;
-    if (want->w < 640 || want->w > 1600 || want->h < 400 || want->h > 1200 ||
+    if (want->w < 640 || want->w > 1920 || want->h < 400 || want->h > 1200 ||
         (want->hz && (want->hz < 40 || want->hz > 200))) return OS32_ERR_NOSYS;
     u32 fmt;
     switch (want->bpp) {

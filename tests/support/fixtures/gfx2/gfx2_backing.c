@@ -100,7 +100,7 @@ int paging_lease_unmap(struct addrspace *as, u32 va, u32 n)
 u32 paging_current_cr3(void) { return cr3; }
 u32 paging_pte_flags(u32 va) { return 0; }
 #ifndef GFX2_REAL_PGALLOC
-u32 pgalloc_arena_end(void) { return PHYS / PAGE_SIZE + PAGES; }
+u32 pgalloc_limit_pfn(void) { return PHYS / PAGE_SIZE + PAGES; }
 int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 flags, u32 *pfn)
 {
     for (u32 i = 0; n > 0 && i + (u32)n <= PAGES; i += 2) {

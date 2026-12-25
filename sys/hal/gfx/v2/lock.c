@@ -139,16 +139,6 @@ void gfx2_staging_drop(struct gfx2_surf *s)
     s->staging_pfn = s->staging_n = s->staging_owner = 0;
 }
 
-static struct layer_head *locked_head(struct gfx2_surf *s)
-{
-    struct gfx2_adapter *a = gfx2_adapter_get(s->adapter);
-    for (u32 i = 0; i < a->heads; ++i) {
-        struct layer_head *h = a->head[i].binding.layers;
-        if (h && h->locked_surf == s) return h;
-    }
-    return NULL;
-}
-
 static int staging_unmap(struct gfx2_surf *s)
 {
     int rc = gfx2_unmap(s);
@@ -165,12 +155,7 @@ static int staging_unmap(struct gfx2_surf *s)
 int gfx2_lock_revoke(struct gfx2_surf *s)
 {
     int rc = 0;
-    struct layer_head *h = locked_head(s);
-    if (!h && !(s->flags & GFX2_SF_ALIAS) && !s->scan_ref) return OS32_ERR_INVAL;
-    if (h) {
-        h->locked_surf = NULL;
-        h->locked.nheads = 0;
-    }
+    if (!(s->flags & GFX2_SF_ALIAS) && !s->scan_ref) return OS32_ERR_INVAL;
     if (s->staging || s->map_as) rc = staging_unmap(s);
     if (s->state == GFX2_ST_LOCKED_RO || s->state == GFX2_ST_LOCKED_RW)
         (void)gfx2_surf_state_set(s, GFX2_ST_IDLE);
@@ -205,54 +190,34 @@ int gfx2_lock(u32 sid, u32 flags, void **va, u32 *pitch)
         if (gfx2_sync_get(a, s->head, &ctx, &mode) || mode != GFXSYNC_DIRECT)
             return OS32_ERR_INVAL;
     }
+    if (layer_raw_busy(a, s)) return OS32_ERR_BUSY;
     if (!c.as && (ctx || !s->kva)) return OS32_ERR_NOSYS;
     if ((flags & GFX2_LOCK_DONOTWAIT) &&
         (!gfx2_fence_done(a, s->last_write) ||
          ((access & GFX2_CPU_W) && !gfx2_fence_done(a, s->last_read)))) return OS32_ERR_BUSY;
     rc = gfx2_cpu_begin(s, access, GFX2_LOCK_DL_US); /* DISCARD still waits. */
     if (rc) return rc;
-    struct layer_direct d = {0};
-    rc = layer_direct_add(&d, s, NULL, access);
-    if (rc) return rc;
-    struct layer_head *h = d.nheads ? d.heads[0].head : NULL;
-    if (h && (s->flags & GFX2_SF_KEEP)) return OS32_ERR_STALE;
-    if (h && !c.as) return OS32_ERR_NOSYS;
-    /* A previous ordinary lock may still map the scan itself. */
-    if (h && s->map_as && gfx2_unmap(s)) {
-        s->flags |= GFX2_SF_KEEP;
-        return OS32_ERR_IO;
-    }
-    if (ctx || h) {
+    if (ctx) {
         n = s->bytes / PAGE_SIZE + !!(s->bytes % PAGE_SIZE);
         if (!pgalloc_alloc_n_owner(c.owner, (int)n, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
-                                  pgalloc_arena_end(), 0, &pfn)) return OS32_ERR_NOSPC;
+                                  pgalloc_limit_pfn(), 0, &pfn)) return OS32_ERR_NOSPC;
         s->staging = P2V(pfn * PAGE_SIZE); s->staging_pitch = s->pitch;
         s->staging_pfn = pfn; s->staging_n = n; s->staging_owner = c.owner;
         kmemset(s->staging, 0, n * PAGE_SIZE); /* DISCARD and page tail never expose old data. */
     }
-    if (h && !(flags & GFX2_LOCK_DISCARD)) {
-        const u8 *base = P2V(h->base.pfn * PAGE_SIZE);
-        for (u32 y = 0; y < s->h; ++y)
-            kmemcpy(s->staging + y * s->pitch, base + y * h->base_pitch, s->w * h->cpp);
-    }
     if (c.as) rc = gfx2_map(s, c.as, &addr);
     else addr = (u32)(uptr)s->kva;
     if (rc) {
-        if (ctx || h) (void)staging_unmap(s);
+        if (ctx) (void)staging_unmap(s);
         return rc;
     }
-    if (!h && ctx && !(flags & GFX2_LOCK_DISCARD) &&
+    if (ctx && !(flags & GFX2_LOCK_DISCARD) &&
         gfxsync_read_rows(ctx, 0, 0, s->w, s->h, s->staging, s->staging_pitch)) {
         (void)staging_unmap(s);
         return OS32_ERR_IO;
     }
-    if (h) rc = layer_direct_begin(&d, GFX2_LOCK_DL_US);
-    if (!rc) rc = gfx2_surf_state_set(s, flags & GFX2_LOCK_READONLY ? GFX2_ST_LOCKED_RO : GFX2_ST_LOCKED_RW);
-    if (rc) { if (ctx || h) (void)staging_unmap(s); return rc; }
-    if (h) {
-        h->locked = d;
-        h->locked_surf = s;
-    }
+    rc = gfx2_surf_state_set(s, flags & GFX2_LOCK_READONLY ? GFX2_ST_LOCKED_RO : GFX2_ST_LOCKED_RW);
+    if (rc) { if (ctx) (void)staging_unmap(s); return rc; }
     *va = (void *)(uptr)addr; *pitch = s->pitch;
     return 0;
 }
@@ -272,22 +237,6 @@ int gfx2_unlock(u32 sid)
         !(s->state == GFX2_ST_LOST && s->map_as == c.as)) return OS32_ERR_INVAL;
     access = s->state == GFX2_ST_LOCKED_RO ? GFX2_CPU_R : (GFX2_CPU_R | GFX2_CPU_W);
     all = (struct gfx2_rect){0, 0, s->w, s->h};
-    struct layer_head *h = locked_head(s);
-    if (h) {
-        rc = gfx2_unmap(s);
-        if (rc) {
-            s->role = 0;
-            s->flags |= GFX2_SF_KEEP;
-        } else {
-            rc = layer_direct_finish(&h->locked, 0, 0, GFX2_LOCK_DL_US);
-            gfx2_cpu_end(s, access, &all);
-            gfx2_staging_drop(s);
-        }
-        h->locked.nheads = 0;
-        h->locked_surf = NULL;
-        (void)gfx2_surf_state_set(s, GFX2_ST_IDLE);
-        return rc;
-    }
     if (s->staging && (access & GFX2_CPU_W)) {
         if (gfx2_sync_get(gfx2_adapter_get(s->adapter), s->head, &ctx, &mode) ||
             mode != GFXSYNC_DIRECT ||

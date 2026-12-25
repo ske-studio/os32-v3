@@ -19,7 +19,7 @@ def run_probe(*flags):
     includes = (".", "sys/include", "sys/arch/x86", "sys/fs", "sys/kern",
                 "sys/kern/mm", "sys/hal/block", "sys/platform/pc98", "sdk/include/os32",
                 "lib", "sys/hal/time", "sys/kern/time", "sys/kern/init", "sys/kern/exec")
-    subprocess.run([cc, *flags, "-O2", "-ffreestanding", "-ffunction-sections",
+    subprocess.run([cc, *flags, "-O2", "-ffreestanding", "-iquote", "tests/support/fixtures/cs4231_tick_ack", "-ffunction-sections",
                     "-fdata-sections", "-nostdlib", "-D__cdecl=", f"-Wa,-I{out}",
                     *["-I" + path for path in includes], "tests/fs/fat_paths.c",
                     "tests/support/fixtures/input_policy/entry.S",

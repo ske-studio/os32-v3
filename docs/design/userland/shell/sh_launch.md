@@ -29,7 +29,7 @@ GUI 端末の中の `sh.bin` は入れ子の `exec_run` を使えない。外部
 - 待っている間は `kbd_getchar`・`kbd_trygetchar`・`ime_getkey` を呼ばない (鍵待ちへ park すると注入リングの 1 バイトを子と奪い合う)。
 - 状態 (`st & 0xF00`):
   - `LAUNCH_ST_PENDING`・`TAKEN`・`RUNNING` → 待ちを続ける。
-  - `LAUNCH_ST_DONE` → `EXEC_SUCCESS` (0)。何も表示しない。
+  - `LAUNCH_ST_DONE` → v115 の終了種別 (bit 16 以降) と値 (下位 8 bit) を取り出し、文字シェルと同じ規則で `$?` を決める。
   - `LAUNCH_ST_FAILED` (`0x300 + (-rc)`) → `-rc` をそのまま返す (下位が 0 なら `EXEC_ERR_GENERAL`)。`EXEC_ERR_NOT_FOUND` と `EXEC_ERR_GENERAL` では表示しない (PATH の候補の数だけ同じ行が出るため)。それ以外は `sh: <名>: launch failed (<rc>)`。
 - `launch_poll` が負 (`OS32_ERR_STALE` など) → `sh: <名>: launch_poll failed (<rc>)` を出して抜け、`EXEC_ERR_GENERAL` を返す (回り続けない)。
 

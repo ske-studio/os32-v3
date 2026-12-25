@@ -1,5 +1,6 @@
 /* Plan one validated 80-byte operation before batch execution. */
 #include "gfx2_sw.h"
+#include "layer_private.h"
 #include "kstring.h"
 #include "sys/kern/exec/exec.h"
 #include "kmalloc.h"
@@ -121,6 +122,7 @@ int gfx2_plan_surface(struct gfx2_adapter *a, u32 sid, u32 owner, int write,
         struct gfx2_binding *binding;
         return gfx2_binding_get(a, s->head, &binding);
     }
+    if (layer_raw_busy(a, s)) return OS32_ERR_BUSY;
     if ((s->flags & GFX2_SF_ALIAS) && !gfx2_sync_get(a, s->head, &ctx, &mode) &&
         mode == GFXSYNC_DIRECT) v->sync = ctx;
     return 0;

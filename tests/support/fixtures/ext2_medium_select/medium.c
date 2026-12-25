@@ -103,7 +103,7 @@ int vfs_open(const char *path, int flags)
 }
 void vfs_close(int fd) { fclose(backing); }
 int vfs_get_size64(int fd, u64 *out) { fseek(backing, 0, SEEK_END); *out = ftell(backing); return 0; }
-int vfs_fd_is_stale(int fd) { return 0; }
+int vfs_fd_backing_stale(int fd) { return 0; }
 int vfs_fd_set_pinned(int fd, int on) { return 0; }
 int vfs_fd_set_protect(int fd, int on) { return 0; }
 int vfs_seek64(int fd, i64 off, int whence, u64 *out)

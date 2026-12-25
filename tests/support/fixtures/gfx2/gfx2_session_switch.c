@@ -365,6 +365,9 @@ static int fail_layer = -1;
 static u8 layer_heap[8][HEAP_BYTES] __attribute__((aligned(16)));
 static u8 bases[4][FRAME_BYTES * 4] __attribute__((aligned(PAGE_SIZE)));
 static unsigned layer_used[8], base_used[4], layer_live, base_live;
+#ifdef WATCH_LAYER_ALLOC
+static unsigned allocation_attempts;
+#endif
 int __real_layer_head_new(struct gfx2_adapter *, u32, struct gfx2_binding *);
 int __wrap_layer_head_new(struct gfx2_adapter *a, u32 head, struct gfx2_binding *b)
 {
@@ -380,7 +383,11 @@ int __wrap_layer_head_new(struct gfx2_adapter *a, u32 head, struct gfx2_binding 
 
 void *kmalloc(u32 bytes)
 {
+#ifdef WATCH_LAYER_ALLOC
+    ++allocation_attempts;
+#endif
     if (taking_layer) {
+        if (refuse_base && bytes == 16384) return NULL;
         for (unsigned i = 0; i < 8; ++i) if (!layer_used[i] && bytes <= sizeof(layer_heap[i])) {
             layer_used[i] = bytes;
             ++layer_live;
@@ -422,9 +429,12 @@ void kfree(void *p)
 #endif
 #endif
 }
-u32 pgalloc_arena_end(void) { return ~0u; }
+u32 pgalloc_limit_pfn(void) { return ~0u; }
 int pgalloc_alloc_n_owner(u32 who, int n, u32 first, u32 end, u32 flags, u32 *pfn)
 {
+#ifdef WATCH_LAYER_ALLOC
+    ++allocation_attempts;
+#endif
     if (taking_dirty) {
         check(who == LEDGER_OWNER_KERNEL, "dirty owner");
         for (unsigned i = 0; i < 4; ++i) {
@@ -934,10 +944,9 @@ void _start(void)
     check(gfx2_lock(sid, GFX2_LOCK_READONLY, &va, &pitch) == OS32_ERR_NOSYS,
           "bound DRAW read-only lock");
     check(gfx2_unlock(sid) == OS32_ERR_INVAL, "bound DRAW remains idle");
-    unsigned before = starts;
-    check(enter_child() == OS32_ERR_IO && reads == 1 && !page_used && dirty_live == 1 &&
-          !releases && !dirty_frees &&
-          starts == before && !stop_calls && !faults, "capture failure before child start");
+    capacity = 0;
+    check(enter_child() == OS32_ERR_NOSPC && !reads && !page_used && dirty_live == 1 &&
+          !releases && !dirty_frees && !stop_calls && !faults, "header failure before child start");
     owner = APP_ID_SHELL;
     appslot_switch_to(owner);
     check(!gfx2_screen_surface(0, 0, GFX2_ROLE_DRAW, &again) &&
@@ -957,7 +966,7 @@ void _start(void)
     palette[2] = (PaletteEntry){11, 2, 7};
     gfx_add_dirty_rect(3, 4, 5, 6);
     typeof(dirty_queue) saved = dirty_queue;
-    check(!enter_child() && gfx_current_height == 600-height && starts == 2 &&
+    check(!enter_child() && page_used == 1 && gfx_current_height == 600-height && starts == 2 &&
           switch_hooks == 1 && stop_calls == 1, "explicit child planar mode");
     if (CASE == 39)
         check(!gfx2_display_enter(1, &a, &gen) && gfx_current_height == 400 &&
@@ -968,9 +977,9 @@ void _start(void)
     check(gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) == 1, "planar resume");
     check(gfx_current_height == height && g_backend->bb_size == bytes &&
           gfx_backend_mode(g_backend)->height == height && gfx_backend_mode(g_backend)->width == 640 &&
-          bb[0][bytes-1] == 73 && planar_draw[640*height-1] == 9 &&
+          !page_used && gfx2_active()->head[0].binding.alias &&
           palette[2].r == 11 && palette[2].g == 2 && palette[2].b == 7 &&
-          saved.count && !__builtin_memcmp(&dirty_queue, &saved, sizeof(saved)), "planar image");
+          saved.count && !dirty_queue.count, "planar image");
     check(starts == 3 + (CASE == 39) && switch_hooks == 2 && stop_calls == starts-1,
           "planar handoff releases fallback twice");
     passed();
@@ -1028,7 +1037,7 @@ void _start(void)
         unsigned parent_heap = heap_used;
         check(!enter_child(), "300 KiB fullscreen acquisition");
         const unsigned allocated = page_used;
-        check(allocated >= FRAME_BYTES / PAGE_SIZE && allocated <= capacity && heap_used == parent_heap,
+        check(allocated == 1 && heap_used == parent_heap,
               "page-backed parent snapshot");
         check(gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) == 1 && !page_used && heap_used == parent_heap,
               "snapshot pages returned after exit");
@@ -1057,7 +1066,7 @@ void _start(void)
         fail_layer = 1;
         check(enter_child() == OS32_ERR_NOSPC && fail_layer == -1 && !page_used &&
               stop_calls == 1 && returned[0] == 2 && returned[1] == 1 &&
-              parent_draw[0] == 7 && second_draw[0] == 37 && draw[0] == 4 &&
+              !dirty_queue.count &&
               a->head[0].binding.alias && a->head[1].binding.alias && unparks == 1,
               "partial exchange rollback");
     }
@@ -1065,7 +1074,7 @@ void _start(void)
     else if (CASE == 8) {
         grant_fail = 1;
         check(enter_child() == OS32_ERR_IO && !page_used && stop_calls == 1 &&
-              !faults && scan[0] == 7 && draw[0] == 4 && palette[0].r == 11,
+              !faults && !dirty_queue.count && palette[0].r == 11,
               "child publication rollback");
     } else if (CASE == 34) {
         u32 parent, child, restored;
@@ -1113,16 +1122,16 @@ void _start(void)
         if (switch_devices) check(g_backend == &alternate && switch_hooks == 2 && selections == 3 &&
                              restores == 1 && devres_current() == LEDGER_OWNER_GFX, "parent reacquired");
         check(selected_pref == display_provider_preference(), "parent preference");
-        check(presents == count + 1 && present_owner_at_transfer == APP_ID_MIN,
-              "physical restore before ownership return");
-        check(scan[0] == 7 && scan[1] == 7 && draw[0] == 4 && draw[1] == 5 &&
-              dirty_queue.count == 1 && palette[0].r == 11, "physical scan and draw restored separately");
+        check(presents == count && gfx2_active()->head[0].binding.alias &&
+              !dirty_queue.count && palette[0].r == 11, "parent ready for WM repaint");
         appslot_gfx_owner_exit(APP_ID_MIN);
         appslot_switch_to(APP_ID_SHELL);
         check(DISPLAY_V1_PRESENT_OK() && !gfx2_screen_surface(0, 0, GFX2_ROLE_CLIENT, &restored_sid) &&
               restored_sid != parent_sid && restored_sid != child_sid, "restored parent grant and new CLIENT sid");
+        draw[0] = 4; draw[1] = 5;
+        u8 neighbor = scan[1];
         gfx_present_rect(0, 0, 1, 1);
-        check(scan[0] == 4 && scan[1] == 7 && draw[1] == 5, "partial present preserves pending neighbor");
+        check(scan[0] == 4 && scan[1] == neighbor && draw[1] == 5, "partial present preserves pending neighbor");
     }
 #if OF_FIXTURE
     else if (CASE == 3) {
@@ -1180,9 +1189,9 @@ void _start(void)
               !gfx2_surface_desc(sid, &desc), "live child CLIENT before restore failure");
         bind_fail = CASE == 23;
         grant_fail = CASE == 24;
-        present_fail = CASE == 25;
+        refuse_base = CASE == 25;
         check(gfx_resume_parent(APP_ID_SHELL, APP_ID_MIN, 5) == OS32_ERR_IO,
-              "bind, grant or present failure suppresses restored notification");
+              "bind, grant or scratch allocation failure suppresses restored notification");
         check(!devres_current() && !page_used && faults == 1, "restore failure releases page allocation");
         appslot_gfx_owner_exit(APP_ID_MIN);
         appslot_switch_to(APP_ID_SHELL);
@@ -1272,7 +1281,7 @@ void _start(void)
 #ifdef OBSERVE_PARENT
             check(unparks == 1, "cancelled start restores layers once");
 #endif
-            check(!faults && scan[0] == 7 && draw[0] == 4 && palette[0].r == 11 &&
+            check(!faults && !dirty_queue.count && palette[0].r == 11 &&
                   DISPLAY_V1_PRESENT_OK(), "rollback restores physical parent grant");
             appslot_switch_to(APP_ID_MIN);
             u32 a, gen;

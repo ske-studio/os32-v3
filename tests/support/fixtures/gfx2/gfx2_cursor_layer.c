@@ -33,11 +33,17 @@ static u32 upload(u32 w, u32 h)
     return id;
 }
 
+static int present_cursor(void *ctx, const struct gfx2_rect *r)
+{
+    return transfer(ctx, 0, r, scan + r->y*W + r->x, W);
+}
+
 void _start(void)
 {
     DISPLAY_FALLBACK_BACKEND->native_ops = &ops;
     DISPLAY_FALLBACK_BACKEND->native_release = release_model;
     ops.front_row = front;
+    ops.present = present_cursor;
     v2.check = capable;
     check_error = OS32_ERR_NOSYS;
     v2.cursor_image = image;
@@ -59,7 +65,7 @@ void _start(void)
     h->colors.count = 16;
     h->colors.logical[1] = h->colors.logical[11] = 0x0000ff;
     h->colors.logical[2] = 0x80007f;
-    kmemset(P2V(h->base.pfn<<12),11,SIZE);
+    kmemset(h->bind_ctx,11,SIZE);
     kmemset(scan,11,SIZE);
     check(gfx2_cursor_show(0,0,1)==OS32_ERR_INVAL && !gfx2_cursor_show(0,0,0), "empty");
     struct gfx2_surf *s = &gfx2_surfs[id & (GFX2_MAX_SURFACES-1)];
@@ -77,7 +83,12 @@ void _start(void)
           install(id)==OS32_ERR_STALE, "private image");
     kmemset(scratch,0,256);
     check(!gfx2_cursor_show(0,0,1) && scan[0]==2 && scan[W]==11, "PM and transparent");
-    check(!gfx2_cursor_move(0,0,W-1,H-1) && scan[SIZE-1]==2 && scan[0]==11, "edge");
+    ((u8 *)h->bind_ctx)[0] = 9;
+    gfx2_dirty_mark(h->bind, &(struct gfx2_rect){0,0,1,1});
+    rows = 0;
+    check(!gfx2_cursor_move(0,0,W-1,H-1) && scan[SIZE-1]==2 && scan[0]==9 && rows==2, "edge");
+    check(!gfx2_present_draw(0,0,0,0,1,1) && scan[0]==9 && scan[SIZE-1]==2, "pending DRAW");
+    ((u8 *)h->bind_ctx)[0] = 11;
     check(!gfx2_cursor_move(0,0,2147483647,0) && !h->current[1].box.w &&
           scan[SIZE-1]==11 && !gfx2_cursor_move(0,0,(-2147483647-1),0) &&
           !gfx2_cursor_move(0,0,3,1) && scan[W+3]==2, "outside and back");
@@ -92,7 +103,7 @@ void _start(void)
     s->kva[254] = 1;
     check(install(id)==OS32_ERR_INVAL && scan[W+3]==2 && h->current[1].w==1, "last PM");
     s->kva[254] = s->kva[255] = 128;
-    check(!install(id) && scan[W+66]==2 && base_live==2 && !gfx2_surface_free(id), "replace");
+    check(!install(id) && scan[W+66]==2 && base_live==1 && !gfx2_surface_free(id), "replace");
     check(!gfx2_cursor_move(0,0,-63,0) && scan[0]==2 && !gfx2_cursor_show(0,0,0) &&
           scan[0]==11 && !gfx2_cursor_show(0,0,1) && scan[0]==2, "clip hide show");
     check(images==1 && moves==1 && shows_cursor==1, "bound routing");

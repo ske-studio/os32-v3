@@ -1,8 +1,18 @@
 include!("wm_wire.rs");
 use crate::{fullscreen, lease};
 
-traps!(gfx2_draw_copy, gfx2_draw_fill, gfx2_draw_line, gfx2_draw_mono, gfx2_draw_get,
-       gfx2_draw_put, gfx2_draw_palette, os32_resident_sbrk_stats, unicode_to_ank);
+traps!(gfx2_draw_copy, gfx2_draw_get,
+       gfx2_draw_put, gfx2_draw_palette, os32_resident_sbrk_stats, bootcfg_gfx_reason);
+
+#[no_mangle]
+extern "C" fn unicode_to_ank(cp: u32) -> u8 { if cp < 128 { cp as u8 } else { 0 } }
+#[no_mangle]
+extern "C" fn gfx2_draw_fill(_: *mut GXSurface, _: GXRect, _: GXColor) -> i32 { 0 }
+#[no_mangle]
+extern "C" fn gfx2_draw_line(_: *mut GXSurface, _: i32, _: i32, _: i32, _: i32, _: GXColor) -> i32 { 0 }
+#[no_mangle]
+extern "C" fn gfx2_draw_mono(_: *mut GXSurface, _: GXRect, _: *const core::ffi::c_void, _: u32,
+                             _: GXColor, _: *const GXColor) -> i32 { 0 }
 
 static mut REBOUND: bool = false;
 static mut ROUND: bool = false;
@@ -35,7 +45,11 @@ unsafe extern "C" fn gfx2_draw_flush(_: *mut GX) -> i32 { STEP = 1; 0 }
 #[no_mangle]
 unsafe extern "C" fn gfx2_draw_present(_: *mut GX, _: *const GXRect) -> i32 { SHOWS += 1; 0 }
 
-fn configure(_: &mut KernelAPI, t: &mut WmGfx) {
+fn configure(api: &mut KernelAPI, t: &mut WmGfx) {
+    unsafe extern "C" fn ank(_: u8, out: *mut u8) { out.write_bytes(0, 16); }
+    unsafe extern "C" fn jis(_: u32) -> u16 { 0 }
+    api.kcg_read_ank = ank;
+    api.unicode_to_jis = jis;
     unsafe extern "C" fn get(a: u32, first: u32, n: u32, out: *mut u32) -> i32 {
         WRONG |= (a, first, n, STEP) != (7, 0, 256, 1);
         STEP = 2;

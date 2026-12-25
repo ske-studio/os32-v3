@@ -7,7 +7,7 @@
 #include "sys/dev/video/geforce/feature5.h"
 #include "sys/dev/video/geforce/geforce_kind.h"
 
-enum { W=640, H=480, BASE_PAGES=(W*H+PAGE_SIZE-1)/PAGE_SIZE, DIRTY_PAGES=(W*H/8+PAGE_SIZE-1)/PAGE_SIZE };
+enum { W=640, H=480, DIRTY_PAGES=(W*H/8+PAGE_SIZE-1)/PAGE_SIZE };
 GfxBackend gfx_backend_geforce;
 u32 geforce_display_key(void) { return LEDGER_OWNER_FIXED_LAST + 1; }
 static struct gf_foundation foundation;
@@ -213,6 +213,7 @@ static void legacy(u32 a,u32 gen,u32 d,GFX_Framebuffer *fb)
     if (gfx2_screen_surface(a,0,GFX2_ROLE_DISPLAY,&raw) ||
         gfx2_screen_surface(a,0,GFX2_ROLE_CLIENT,&client_sid) ||
         gfx2_lock(d,0,&address,&pitch)!=OS32_ERR_NOSYS ||
+        gfx2_present(a,0,3,0,1,1)!=OS32_ERR_BUSY ||
         gfx2_lock(raw,0,&address,&pitch)!=OS32_ERR_INVAL ||
         gfx2_lock(client_sid,0,&address,&pitch)!=OS32_ERR_INVAL) pc98_host_exit(2);
     gfx_set_palette_hal(7,1,5,9);
@@ -258,7 +259,7 @@ static u32 bind_direct(u32 a,u32 gen,u32 head)
     u32 d;
     if (gfx2_screen_surface(a,head,GFX2_ROLE_DRAW,&d) || gfx2_surface_desc(d,&desc) ||
         desc.pool!=GFX2_POOL_VRAM || desc.gpu_off!=fill_dst || desc.pitch!=W || desc.bytes!=W*H ||
-        next_page!=pages_before+BASE_PAGES+DIRTY_PAGES || reservations()!=reserved+1 || heap_used_blocks(adapter)!=used+1 ||
+        next_page!=pages_before+DIRTY_PAGES || reservations()!=reserved+1 || heap_used_blocks(adapter)!=used+1 ||
         fills!=before+1 || waited!=channel.seq) pc98_host_exit(9);
     kmemset(pixels,0xfe,sizeof(pixels));
     submit(a,gen,(GFX2_Op){.op=GFX2_OP_READBACK,.src=d,.sw=W,.sh=H,.pitch=W,.data=(u32)pixels});
@@ -346,11 +347,6 @@ static void direct(u32 a,u32 gen)
     need_wait=channel.seq;
 #ifdef READ_FAULT
     read_error = READ_FAULT;
-    struct gfx2_binding *binding = &adapter->head[0].binding;
-    if (gfx2_present_draw(a,0,16,1,4,1) != OS32_ERR_IO || blits != before+3 ||
-        p[0][W+16] != 0x6b || adapter->state != GFX2_AD_LOST ||
-        binding->dirty[W/8+2] != 0xf0) pc98_host_exit(12);
-    pc98_host_exit(0);
 #endif
     if (gfx2_present_draw(a,0,16,1,4,1) || blits!=before+3) pc98_host_exit(12);
     need_wait=0;
@@ -400,7 +396,7 @@ void _start(void)
         direct(a,gen);
         unsigned freed=page_frees, reserved=reservations(), used=heap_used_blocks(adapter);
         route_call_active=1;
-        if (gfx2_display_leave(a) || releases!=2 || page_frees!=freed+4) pc98_host_exit(7);
+        if (gfx2_display_leave(a) || releases!=2 || page_frees!=freed+2) pc98_host_exit(7);
         if (heap_used_blocks(adapter)+2!=used || reservations()+2!=reserved ||
             adapter->fence.completed!=adapter->fence.issued) pc98_host_exit(14);
         pc98_host_exit(0);
@@ -412,7 +408,7 @@ void _start(void)
     if (ROUTE_CASE==5 || !ROUTE_CASE) {
         GFX2_SurfaceDesc desc;
         if (gfx2_surface_desc(d,&desc) || desc.pool!=GFX2_POOL_SYSMEM ||
-            next_page-allocated!=BASE_PAGES+DIRTY_PAGES+(desc.pitch*desc.h+PAGE_SIZE-1)/PAGE_SIZE ||
+            next_page-allocated!=DIRTY_PAGES+(desc.pitch*desc.h+PAGE_SIZE-1)/PAGE_SIZE ||
             reservations()!=reserved || adapter->heap.n!=heap_before.n ||
             memcmp(heap_before.blk,adapter->heap.blk,heap_before.n*sizeof(heap_before.blk[0])))
             pc98_host_exit(9);
@@ -439,7 +435,7 @@ void _start(void)
     if (rc!=(ROUTE_CASE==1 ? OS32_ERR_IO : 0) ||
         (adapter->state==GFX2_AD_LOST_HELD)!=(ROUTE_CASE==1 || ROUTE_CASE==2) ||
         gfx2_active()->v1!=&gfx_backend_pc98 ||
-        releases-dead!=(d && ROUTE_CASE!=1) || page_frees-returned_pages!=releases-dead+2*!!d ||
+        releases-dead!=(d && ROUTE_CASE!=1) || page_frees-returned_pages!=releases-dead+!!d ||
         (d && gfx2_surface_desc(d,&(GFX2_SurfaceDesc){0})!=OS32_ERR_STALE) ||
         (ROUTE_CASE==1 && heap_frees!=freed+2)) pc98_host_exit(7);
     if (stops!=1 || restore_calls!=restored+1 || cursor_calls!=cursor+1 || cell_accesses<=cells ||

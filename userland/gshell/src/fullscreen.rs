@@ -9,6 +9,7 @@ struct Fs {
     reservation: bool,
     restored: bool,
     released: bool,
+    notify: bool,
     exit: (bool, i32, i32),
 }
 
@@ -19,6 +20,7 @@ impl Fs {
         reservation: false,
         restored: false,
         released: false,
+        notify: false,
         exit: (false, 0, 0),
     };
 }
@@ -71,6 +73,17 @@ pub fn reserve(st: &mut wm::GuiState) -> Result<(), i32> {
     Ok(())
 }
 
+pub fn notify_on_failure(enable: bool) {
+    f().notify = enable;
+}
+
+pub fn launch_failed() -> bool {
+    let fs = f();
+    // OWNER_EXIT の下位 2 バイトは EXEC_KIND と終了値。
+    fs.notify && fs.released && !fs.restored &&
+        matches!(fs.exit, (false, 1, 1..) | (false, 2, _))
+}
+
 pub fn take_result() -> (bool, i32, i32) {
     core::mem::take(&mut f().exit)
 }
@@ -100,7 +113,10 @@ pub fn launch_returned(rc: i32) {
 
 pub fn child_exited(owner: i32, arg: u32) {
     let fs = f();
-    if fs.active && fs.owner == owner {
+    if fs.reservation && fs.owner == 0 {
+        // park 前は ID が未確定。予約の解除は launch_returned に任せる。
+        fs.exit = (false, arg as u8 as i32, (arg >> 8) as u8 as i32);
+    } else if fs.active && fs.owner == owner {
         fs.exit = (false, arg as u8 as i32, (arg >> 8) as u8 as i32);
         fs.reservation = false;
         fs.released = true;

@@ -41,7 +41,7 @@ typedef struct {
     int  phase;                        /* LAUNCH_PHASE_* */
     int  kind;                         /* LAUNCH_KIND_* */
     i32  token;                        /* 0 = 空き */
-    i32  rc;                           /* FAILED のときの負値 */
+    i32  rc;                           /* FAILED の負値または DONE の終了情報 */
     int  arg;                          /* KILL のとき畳む ID */
     char cmdline[LAUNCH_CMDLINE_MAX];  /* NUL 終端 */
 } LaunchReq;
@@ -220,6 +220,9 @@ i32 launch_take(char *buf, u32 cap, i32 *requester, i32 *kind, i32 *arg)
 /* ------------------------------------------------------------------------ */
 /*  launch_report — 結果を表へ返す (owner 1 専用)                            */
 /* ------------------------------------------------------------------------ */
+/* WM は park せず終了した子の回収直後に report(0) する。 */
+static i32 last_exit;
+
 i32 launch_report(i32 token, i32 rc)
 {
     LaunchReq *r;
@@ -256,7 +259,7 @@ i32 launch_report(i32 token, i32 rc)
     if (rc == 0) {
         /* park より前に終わった短命な子。子 ID は既に回収済み (票 §5 の
          * blocker 1 — 状態の走査では取り逃がす)。 */
-        row_finish(r, LAUNCH_PHASE_DONE, 0);
+        row_finish(r, LAUNCH_PHASE_DONE, last_exit);
         return 0;
     }
     row_finish(r, LAUNCH_PHASE_FAILED, rc);
@@ -278,7 +281,7 @@ i32 launch_poll(i32 token, i32 *status)
     case LAUNCH_PHASE_PENDING: st = (i32)LAUNCH_ST_PENDING; break;
     case LAUNCH_PHASE_TAKEN:   st = (i32)LAUNCH_ST_TAKEN;   break;
     case LAUNCH_PHASE_RUNNING: st = (i32)LAUNCH_ST_RUNNING + (i32)r->child; break;
-    case LAUNCH_PHASE_DONE:    st = (i32)LAUNCH_ST_DONE;    break;
+    case LAUNCH_PHASE_DONE:    st = (i32)LAUNCH_ST_DONE | r->rc;    break;
     default:                   st = (i32)LAUNCH_ST_FAILED + (-(r->rc)); break;
     }
     if (status) *status = st;
@@ -363,14 +366,15 @@ int launch_chain(int head, int *out, int max)
 }
 
 /* ------------------------------------------------------------------------ */
-/*  launch_owner_exit — 回収通知 (exec_reclaim_owned から。ID だけを使う)    */
+/*  launch_owner_exit — 回収通知 (exec_reclaim_owned から。終了情報を保存)    */
 /* ------------------------------------------------------------------------ */
-void launch_owner_exit(int id)
+void launch_owner_exit(int id, int kind, u32 code)
 {
     LaunchReq *r;
     int i;
 
     if (!id_ok(id)) return;
+    last_exit = (kind << 16) | (code & 255u);
     g_intr_receiver[id] = g_intr_pending[id] = 0;
 
     /* (a) この ID を子として持っていた表 — 子は畳まれた。 */
@@ -379,7 +383,7 @@ void launch_owner_exit(int id)
         if (r->phase == LAUNCH_PHASE_IDLE) continue;
         if (r->child != id) continue;
         r->child = 0;                   /* 再利用 ID への誤連鎖を断つ */
-        row_finish(r, LAUNCH_PHASE_DONE, 0);
+        row_finish(r, LAUNCH_PHASE_DONE, last_exit);
     }
 
     /* (b) この ID が要求者だった表 — 要求者の退場。 */

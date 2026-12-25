@@ -27,7 +27,7 @@
 - S14: gfxmodes.bin が無い媒体 (起動 FD) では Test を出さず、理由と Back だけ。
 - S15: 戻し方の文は起動ページの 4 行 (boot.rs の `button_label`、mount が先) をそのまま使う。
 - S18: 案 Y の受入に、両向きの混在・違う pitch・第 2 head の確保の失敗・子が mode を替えた後の親の復元を足す。
-- S19・(e): 「RAM の半分」の条件を削る。足りない時は今の NOSPC の道。上限 1600×1200、下限 640×400。
+- S19・(e): 「RAM の半分」の条件を削る。足りない時は今の NOSPC の道。上限 1920×1200、下限 640×400。
 - S20・(c): conn_mask は M3 の欄。候補 1 は M3 の後に置く (§7 の依存の表)。
 - 確認 (R・S とも): GeForce の直接色の親の今の道は論理停止で、98 は経由しない (r1 の依頼文の言い方を直す)。
 
@@ -85,10 +85,10 @@
 ### 3-1 鍵と選ぶ関数
 
 - `GFXMODE` = `<W>x<H>-<bpp>bpp[@<Hz>]`。例 `1024x768-32bpp@60`、周波数を言わない装置は `640x480-16bpp`。空 = 鍵なし = 装置の既定。装置の名は持たない。
-- lib/bootjson.h の列挙の末尾に種類を 1 つ (新設)、lib/bootjson.c の `bootjson_kind` に登録と検査。`int bootjson_mode(const char *s, unsigned n, unsigned *w, unsigned *h, unsigned *bpp, unsigned *hz)` (新設、長さつき): W 640〜1600、H 400〜1200、bpp 8・16・32、Hz 40〜200 か省略。検査・命令・gshell が同じ関数を使う。kernel は検査するだけ。
+- lib/bootjson.h の列挙の末尾に種類を 1 つ (新設)、lib/bootjson.c の `bootjson_kind` に登録と検査。`int bootjson_mode(const char *s, unsigned n, unsigned *w, unsigned *h, unsigned *bpp, unsigned *hz)` (新設、長さつき): W 640〜1920、H 400〜1200、bpp 8・16・32、Hz 40〜200 か省略。検査・命令・gshell が同じ関数を使う。kernel は検査するだけ。
 - LIB/modekey.c (新設、約 70 行、宣言は sdk/include/os32/os32_gfx2_draw.h、C89):
   - `typedef struct { unsigned short w, h, bpp, hz; } GFX2_ModeWant;` (新設、hz 0 = 言わない)
-  - `int gfx2_draw_mode_pick(GX *g, const GFX2_ModeWant *want, GFX2_ModeInfo *out);` (新設): 今の head の fmt を mode_count・mode_get で回す (gfxmodes.c の `collect` と同じ流れ、GX_CALL なので gshell からも同じ)。規則は GM §3-3 (w・h・fmt 一致、`i`・`d` を除く、Hz は四捨五入で一致・省略は 60 に最も近い物) + 今の接続 (conn_mask、0 の行は通す) + 大きさ 640×400〜1600×1200。無ければ OS32_ERR_NOSYS。
+  - `int gfx2_draw_mode_pick(GX *g, const GFX2_ModeWant *want, GFX2_ModeInfo *out);` (新設): 今の head の fmt を mode_count・mode_get で回す (gfxmodes.c の `collect` と同じ流れ、GX_CALL なので gshell からも同じ)。規則は GM §3-3 (w・h・fmt 一致、`i`・`d` を除く、Hz は四捨五入で一致・省略は 60 に最も近い物) + 今の接続 (conn_mask、0 の行は通す) + 大きさ 640×400〜1920×1200。無ければ OS32_ERR_NOSYS。
   - 記憶の上限は見ない。足りない時は mode の設定・窓の作成・子の起動が NOSPC で断る今の道。
 
 ### 3-2 命令 (userland/system/gfxmodes.c、入口は userland/shell/cmd_sys.c の `cmd_gfxmode`)
@@ -113,7 +113,7 @@ GS/screenmode.rs (新設、約 70 行) の `enter_screen(st, fresh)` を lib.rs 
 3. id が今の head の mode_id と違えば gx::set_mode(id) (新設、gx.rs +10: gfx2_draw_mode → refresh_info)。成功で applied = id。
 4. wm::read_screen_info → wm::install_system_palette → マウスの範囲 → cursor::install (lib.rs の今の順)。
 
-- 当てられない時: 2 で無い、または 3 が失敗して refresh_info が通る (GX が生きている) → 既定のまま続け、1 行をコンソール (シリアルにも出る) と Screen ページの 1 行目に出す: `GFXMODE 1024x768-32bpp@60: not in the mode list of this device and monitor, using the default`。鍵は消さない。3 の後に refresh_info も負なら gx::close して 1 の失敗と同じ道 (CUI へ)。
+- 当てられない時は鍵を残す。一覧に無い時は従来の文、設定失敗で refresh_info が通る時は `GFXMODE 1024x768-32bpp@60: cannot set mode (rc=-1), using the default` の形で実際の戻り値を出す。既定の DRAW を開けない時や refresh_info も失敗した時は別の 1 行を出して CUI へ戻る。
 - 全画面の子から戻った時 (lib.rs): kernel が親の保存した mode を当て直す (HO §4、GD ADDENDUM 確定)。gshell は当て直さない。
 - CUI の文字の画面と、CUI から起動した全画面アプリは変えない。GFXMODE を読むのは gshell だけ。
 
@@ -167,18 +167,16 @@ Start → Settings... の 5 行目 `Screen : 1024x768 32bit 60Hz...`。起動ペ
 
 ## 6. 性能と記憶
 
-- 一覧の条件: 640 ≤ W ≤ 1600、400 ≤ H ≤ 1200、INDEX8・565・8888、`i`・`d` でない、今の接続。記憶の独自の上限は作らない。
-- DRAW 1 枚 (RAM、sys/hal/gfx/v2/draw_bind.c の `gfx2_bind_prepare`)。全画面の子の起動の山 = 親の DRAW + 退避 (固定面 + DRAW、GD §3) + 子の DRAW。
+- 一覧の条件: 640 ≤ W ≤ 1920、400 ≤ H ≤ 1200、INDEX8・565・8888、`i`・`d` でない、今の接続。記憶の独自の上限は作らない。
+- DRAW 1 枚 (RAM または VRAM、sys/hal/gfx/v2/draw_bind.c の `gfx2_bind_prepare`)。全画面の子の間は親の mode・色・scan 参照などを 1 頁に保持する。親の固定面と DRAW の画素の控えは不要。下地は持たず、合成には head ごとに 16 KiB 以上の作業域を取る。窓の面・dirty・走査面の費用は別に数える（[大きい画面の設計](BIGFB_DESIGN.md) §3）。
 
-この表の子の起動時の必要量は [大きい画面の設計](BIGFB_DESIGN.md) の段 2・3 で変わる。
-
-| 大きさ | 8 bit (B) | 16 bit | 32 bit | 子の起動の山 (32 bit、単頭) |
-|---|---:|---:|---:|---:|
-| 640×480 | 307,200 | 614,400 | 1,228,800 | 約 4.0 MB |
-| 800×600 | 480,000 | 960,000 | 1,920,000 | 約 6.1 MB |
-| 1024×768 | 786,432 | 1,572,864 | 3,145,728 | 約 9.7 MB |
-| 1280×1024 | 1,310,720 | 2,621,440 | 5,242,880 | 約 16.0 MB |
-| 1600×1200 | 1,920,000 | 3,840,000 | 7,680,000 | 約 23.3 MB |
+| 大きさ | 8 bit (B) | 16 bit | 32 bit |
+|---|---:|---:|---:|
+| 640×480 | 307,200 | 614,400 | 1,228,800 |
+| 800×600 | 480,000 | 960,000 | 1,920,000 |
+| 1024×768 | 786,432 | 1,572,864 | 3,145,728 |
+| 1280×1024 | 1,310,720 | 2,621,440 | 5,242,880 |
+| 1600×1200 | 1,920,000 | 3,840,000 | 7,680,000 |
 
 - 窓 1 枚 = 中の大きさ × cpp (RAM)。1024×768×32 で最大化した窓は約 3 MB。Ra266 (64 MB) では 1024×768×32 までは余裕が有り、それより上は窓の数で NOSPC になり得る (断られるだけで、画面は保つ)。
 - VRAM: GeForce は走査の面 + DRAW の裏 + 切替の間の候補で最大 3 枚 (GM §6)。1024×768×32 で約 9.4 MB、1600×1200×32 で約 23 MB。最低の 16 MiB (GF/production.h の `GF_PRODUCTION_PFB_MIN`) では後者が NOSPC になり §3-3 の「当てられない時」。実機の量は M1 の記録待ち。Trident (2 MiB) は 640×400・480 の 6 行、32 bit の DRAW は RAM だけ。
@@ -200,7 +198,7 @@ Start → Settings... の 5 行目 `Screen : 1024x768 32bit 60Hz...`。起動ペ
 |---|---|---|---|
 | G1 | gfx2_draw_l0: 565・8888 の DRAW で表を入れて番号 6 を塗る・INDEX8 の絵を鍵 255 で写す → 表の RGB を別にシフトした値。表なしは既定のまま。INDEX8 の画面は生の番号で、表が確保されない。借りた GX は持ち主の表。混在 (色数 256) でも直接色の先は LIB の表。kernel が負を返した時は表が変わらない。変異: wide への分岐を消す、表を見ない、色数で決める、kernel の前に表を書く。bootcfg: `1024x768-32bpp@60`・`640x480-16bpp`・空は可、`24bpp`・`100x100`・Hz 300・長さ切れは不可。変異: bpp の検査を外す。gfx2_gf_user_mode: pick (59.94 → 60、Hz 省略、`i`/`d`、範囲の外、別の接続)、test の終了コード 10・11・12、set の保存の失敗で saved と出ない。変異: 丸めを切り捨てに、timeout を 10 に | Cirrus・PEGC: `set 640x480 8` が saved、`set 800x600 16` を断る、`test 8` → Enter → `Keep?` → y → list に `=`。QEMU: 同じ文言 | Trident・GeForce: `test 16` → Enter → y → list に `=` → `set default`。何も押さず 10 秒 → 聞かれない |
 | G2 | gfx2_wm_gx: 鍵あり → mode_set 1 回・screen_w/h が mode の値・16 色の表。鍵が一覧に無い → mode_set 0 回・既定・1 行。mode_set 失敗で GX が生きている → 既定で続く。入り直しは鍵を読まず applied の id。gui_client・gui_pixels: 直接色の窓の FACE と絵の画素値が gshell の枠と同じ、INDEX8 では表を入れない。変異: 鍵を読まない、入り直しで鍵を読む、1 行を出さない、mode の後に大きさを読み直さない、部品の表の設定を消す | Cirrus: `set 640x480 8` → GUI が今と同じ。鍵を手で `800x600-16bpp@60` にして起動 → 1 行と既定の GUI。QEMU: 同じ文言 | Trident: `set 640x480 16` → `gui` → 写真 (8 bit の時と色が同じ)、filer と端末、窓を動かす、Start → CUI → `gui`。続けて 32。GeForce (GUI は 1 でない): 16・32 (信号は今の 640×480@60)。映らなければシリアルから `gfxmode set default` → `reboot` |
-| G3 | gfx2_handoff_devices: 最初に今の回数を記録。GeForce 単頭の XRGB8888 の親 → 子: stop/start 0/0・mode_apply 0・子の DRAW が親の形式と大きさ・色数 0。親へ戻って画素一致。双頭の混在の両向き、違う pitch、第 2 head の確保の失敗で親が戻る、子が mode を替えた後の親の復元。子が gfx2_gamma で変えて終わる → 親と次の子の LUT が直線。子が INDEX8 へ替えて palette_get が既定の色。変異: C の条件を戻す、keep を偽に、論理の表への写しを消す、直線の 2 か所を各々消す、head 0 だけ結ぶ | GeForce が無いので host だけ | GeForce の 32 bit の GUI → Start から gxfull → 戻る。起動でモニタが同期し直さない事、戻りの絵、`gfxmode test 32` の階調の帯が素直な事 |
+| G3 | gfx2_handoff_devices: 最初に今の回数を記録。GeForce 単頭の XRGB8888 の親 → 子: stop/start 0/0・mode_apply 0・子の DRAW が親の形式と大きさ・色数 0。親へ戻り DRAW の結合と再描画を確認。双頭の混在の両向き、違う pitch、第 2 head の確保の失敗で親が戻る、子が mode を替えた後の親の復元。子が gfx2_gamma で変えて終わる → 親と次の子の LUT が直線。子が INDEX8 へ替えて palette_get が既定の色。変異: C の条件を戻す、keep を偽に、論理の表への写しを消す、直線の 2 か所を各々消す、head 0 だけ結ぶ | GeForce が無いので host だけ | GeForce の 32 bit の GUI → Start から gxfull → 戻る。起動でモニタが同期し直さない事、戻りの絵、`gfxmode test 32` の階調の帯が素直な事 |
 | G4 | gfx2_exec_exit: 終了コード 10 が arg の bit 8〜15、ABORTED は 0。gfx2_wm_gx: 値の回し (640×350 と範囲の外が出ない)、Test の命令の行、10 で確認が開く・11 と 12 と失敗は文だけ、既定の Back で鍵が変わらない、Keep で保存 1 回、保存の失敗で Saved と出ない、0 行・FD・cfg 不可は理由と Back。変異: コードを載せない、種別の mask を外す、12 でも確認を開く、既定を Keep に | Cirrus・QEMU: `this device has fixed modes` と Back | Trident: Screen → 640×400 16bit → Test → 帯 → Enter → Keep → CUI → `gui`。もう 1 回は何も押さず 10 秒 → 残らない。GeForce の大きさは M4 と W1 の後 |
 
 ## 8. 像・常駐・媒体の予算、KAPI

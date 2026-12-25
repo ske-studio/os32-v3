@@ -1051,6 +1051,14 @@ pub fn composite_full(st: &mut GuiState) {
     let whole = Rect::new(0, 0, st.screen_w, st.screen_h);
     if gx::current().empty { gx::fill(whole, st.cfg.desktop_color); }
     composite_rect(st, whole);
+    // 復帰時は旧世代の結合が残る間に窓を戻す。失敗分は after_restore の Paint で補う。
+    for (i, w) in st.windows.iter().enumerate() {
+        if !w.used || !w.visible || !w.bind.bound { continue; }
+        let (x, y) = w.client_origin();
+        for &src in &w.vis.rects[..w.vis.len] {
+            let _ = gx::copy_window(w.id(i), src, src.translate(x, y));
+        }
+    }
     st.screen_dirty.clear();
     /* FEP の未確定行 / 候補窓は下地ごと消えたので次の周で描き直す。 */
     fep::mark_redraw();

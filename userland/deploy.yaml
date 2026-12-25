@@ -529,11 +529,11 @@ filesystem:
       tags: [data]
     # --- テスト用ファイル ---
     - host: userland/diag/data/test*.txt
-      guest: /home/user/
+      guest: /test/
       type: glob
       tags: [test]
     - host: userland/diag/data/test_script.bat
-      guest: /home/user/test_script.bat
+      guest: /test/test_script.bat
       tags: [test]
     - host: userland/diag/data/hello.sh
       guest: /test/hello.sh

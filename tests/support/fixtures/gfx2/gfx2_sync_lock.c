@@ -12,7 +12,11 @@ struct gfx2_surf gfx2_surfs[GFX2_MAX_SURFACES];
 #define surf gfx2_surfs[1]
 static struct addrspace spaces[5];
 static u32 pfns[3] = {0x100, 0x200, 0x300};
-static u8 staging_pages[3 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+/* BIGFB §2 段4。空きの連続域は各地図に一つだけ。 */
+static u8 low[3 * PAGE_SIZE] __attribute__((section(".low"), aligned(PAGE_SIZE)));
+static u8 high[3 * PAGE_SIZE] __attribute__((section(".high"), aligned(PAGE_SIZE)));
+static u8 *staging_pages = low;
+static u32 limit = 0x10000;
 static u32 pages[16], attrs[16], allocated, frees, map_calls, unmap_calls;
 static int map_fail, unmap_fail, alloc_fail, read_fail, write_fail, begin_fail;
 static u32 sync_mode, begin_calls, begin_access, end_calls, reads, writes, order;
@@ -62,10 +66,11 @@ int paging_lease_unmap(struct addrspace *as, u32 va, u32 n)
     for (u32 i = 0; i < n; i++) pages[(va - MEM_GFX2_MAP_BASE) / PAGE_SIZE + i] = 0;
     return 0;
 }
-u32 pgalloc_arena_end(void) { return 0x10000; }
+u32 pgalloc_limit_pfn(void) { return limit; }
 int pgalloc_alloc_n_owner(u32 owner, int n, u32 lo, u32 hi, u32 flags, u32 *pfn)
 {
-    (void)lo; (void)hi; (void)flags;
+    if (hi > limit || lo != MEM_PHYS_EXEC_FLOOR / PAGE_SIZE || flags ||
+        (uptr)staging_pages / PAGE_SIZE + n > hi) return 0;
     if (alloc_fail || owner != current->owner || n > 3) return 0;
     *pfn = (u32)(uptr)staging_pages / PAGE_SIZE; allocated += n; return 1;
 }
@@ -102,7 +107,7 @@ static void reset(void)
     surf.pool = GFX2_POOL_SYSMEM; surf.sys_pfn = 0x100; surf.sys_n = 2;
     map_fail = unmap_fail = alloc_fail = read_fail = write_fail = begin_fail = pending = 0;
     sync_mode = begin_calls = end_calls = reads = writes = order = allocated = frees = map_calls = unmap_calls = 0;
-    kmemset(staging_pages, 0xcc, sizeof(staging_pages));
+    kmemset(staging_pages, 0xcc, sizeof(low));
 }
 static void direct(void) { surf.flags = GFX2_SF_ALIAS; sync_mode = GFXSYNC_DIRECT; }
 
@@ -142,6 +147,11 @@ static int tests(void)
 }
 void _start(void)
 {
-    __asm__ volatile("int $0x80" : : "a"(1), "b"(tests()));
+    limit = 15 * 256;
+    int rc = tests();
+    limit = 64 * 256;
+    staging_pages = high;
+    if (!rc) rc = tests();
+    __asm__ volatile("int $0x80" : : "a"(1), "b"(rc));
     __builtin_unreachable();
 }

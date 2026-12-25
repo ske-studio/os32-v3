@@ -187,7 +187,7 @@ static int configure(const struct tri_mode *mode, u32 display_bytes, bool final)
             sf.backing = LEDGER_SB_RAM;
             sf.cache = LEDGER_CACHE_WB;
             if (!pgalloc_alloc_n_owner(sf.owner, sf.npages, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
-                                      pgalloc_arena_end(), LEDGER_TOP_DOWN, &sf.first))
+                                      pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &sf.first))
                 goto cleanup;
             kmemset(P2V(sf.first * PAGE_SIZE), 0, display_bytes);
         }

@@ -29,7 +29,7 @@ def verify(config):
 
         from tools.ops.kernel_includes import include_flags
         raw = Path("tests/support/fixtures/raw_disk")
-        subprocess.run([cc, "-Os", "-nostdlib", "-ffreestanding", "-ffunction-sections",
+        subprocess.run([cc, "-Os", "-nostdlib", "-ffreestanding", "-iquote", "tests/support/fixtures/cs4231_tick_ack", "-ffunction-sections",
                         "-fdata-sections", "-D__cdecl=", "-I" + str(raw), *include_flags(ROOT),
                         "-I.", raw / "pc98.c", "tests/support/fixtures/input_policy/entry.S",
                         "sys/hal/block/dev.c", "sys/dev/ide/device_ide.c", "sys/dev/ata/ide.c",

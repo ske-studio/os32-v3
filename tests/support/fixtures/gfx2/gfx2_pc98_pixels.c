@@ -446,7 +446,7 @@ static void layered(u32 a, u32 gen, u32 draw)
     run_op(a, gen, &fill);
     snapshot(ctx);
     unsigned writes = wp_writes;
-    if (gfx2_present(a,0,0,0,16,3) || !same_screen(ctx) || wp_writes != writes)
+    if (gfx2_present(a,0,0,0,16,3)!=OS32_ERR_BUSY || !same_screen(ctx) || wp_writes != writes)
         pc98_host_exit(20);
 
     for (int p = 0; p < 4; ++p) kmemset(bb[p], 0x55, 3 * GFX_BPL);
@@ -497,7 +497,7 @@ void _start(void)
     snapshot(ctx);
     u32 raw_client;
     if (gfx2_screen_surface(a,0,GFX2_ROLE_CLIENT,&raw_client) || raw_client == draw ||
-        gfx2_present(a,0,0,0,1,1) || !same_screen(ctx)) pc98_host_exit(12);
+        gfx2_present(a,0,0,0,1,1)!=OS32_ERR_BUSY || !same_screen(ctx)) pc98_host_exit(12);
     if (gfx_osri_view("test.osri", 0, owner) != OS32_ERR_BUSY || loads != 1 || shows != 1 ||
         !same_screen(ctx)) pc98_host_exit(9);
     check_pixels(a, gen, draw, 400);

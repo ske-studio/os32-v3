@@ -69,7 +69,7 @@ static int present(struct gfx2_binding *b, const struct gfx2_rect *r)
     int wait = gfx2_draw_wait(b);
     if (wait) return wait;
     GXRect dst = {r->x, r->y, r->w, r->h};
-    int rc = layer_present(b->layers, &dst, NULL, 0);
+    int rc = layer_present(b->layers, &dst);
     struct gfx2_rect clean = *r;
     clean.h = b->layers->done;
     mark(b, &clean, 0);

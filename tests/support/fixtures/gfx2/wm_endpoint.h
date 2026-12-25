@@ -14,7 +14,7 @@ int appslot_gui_present_ok(void) { __builtin_trap(); }
 void *kzalloc(u32 bytes) { __builtin_trap(); }
 void kfree(void *p) { __builtin_trap(); }
 void *kmemcpy(void *dst, const void *src, u32 n) { __builtin_trap(); }
-u32 pgalloc_arena_end(void) { __builtin_trap(); }
+u32 pgalloc_limit_pfn(void) { __builtin_trap(); }
 int pgalloc_alloc_n_owner(u32 owner, int n, u32 first, u32 end, u32 flags, u32 *pfn)
 { __builtin_trap(); }
 int pgalloc_free_n_owner(u32 owner, u32 pfn, int n) { __builtin_trap(); }

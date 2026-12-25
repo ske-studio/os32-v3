@@ -169,7 +169,7 @@ int geforce_boot_reserve(void)
     u32 sid;
     if (!ledger_surface_create(&sf, &sid)) return 0;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_BOOT, sf.npages, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
-                              pgalloc_arena_end(), LEDGER_TOP_DOWN, &first)) goto release_display;
+                              pgalloc_limit_pfn(), LEDGER_TOP_DOWN, &first)) goto release_display;
     sf.first=first; sf.owner=LEDGER_OWNER_BOOT; sf.backing=LEDGER_SB_RAM;
     sf.role=LEDGER_ROLE_CLIENT; sf.cache=LEDGER_CACHE_WB;
     kmemset(P2V(first * PAGE_SIZE), 0, MEM_GFX_BB8_SIZE);

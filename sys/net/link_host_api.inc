@@ -272,7 +272,7 @@ i32 link_host_status(i32 h, u32 *status, u32 *length, int owner)
 static void link_window_now(struct link_handle *e)
 {
     if (e->state != LINK_H_RESP || e->recv_bytes >= e->length) return;
-    if (e->window_sent && e->window_credit == link_credit_pages()) return;
+    if (e->window_sent && e->window_credit == link_credit_pages(e)) return;
     e->want_window = 1;
     link_tx_kick();
 }
@@ -295,6 +295,17 @@ i32 link_host_read_stage(i32 h, u32 cap, const u8 **out, int owner)
     if (e->length == 0 || e->read_bytes >= e->length) {
         LINK_IRQ_RESTORE(f);
         return 0;                                   /* 完了 */
+    }
+    /* 小さい応答はハンドル内で完結し、他の owner の読出しを止めない。 */
+    if (e->length <= LINK_MAX_PAYLOAD) {
+        n = e->recv_bytes - e->read_bytes;
+        if (n > cap) n = cap;
+        if (!n) { link_window_now(e); LINK_IRQ_RESTORE(f); return OS32_ERR_AGAIN; }
+        *out = e->relay + e->read_bytes;
+        e->read_bytes += n;
+        if (e->read_bytes == e->length) e->state = LINK_H_DONE;
+        LINK_IRQ_RESTORE(f);
+        return (i32)n;
     }
     if (link_ring_owner < 0) { link_ring_owner = (int)h; e->ring_owner = 1; }
     if (link_ring_owner != (int)h) { LINK_IRQ_RESTORE(f); return OS32_ERR_AGAIN; }

@@ -29,7 +29,8 @@ typedef enum {
     DEV_BUS_IDE,        /* ATA/IDE PIO */
     DEV_BUS_SCSI,       /* WD33C93 SCSI (将来) */
     DEV_BUS_ATAPI,      /* ATAPI CD-ROM (IDEセカンダリ) */
-    DEV_BUS_LOOP        /* ループバックデバイス (仮想) */
+    DEV_BUS_LOOP,       /* ループバックデバイス (仮想) */
+    DEV_BUS_USB
 } DevBusType;
 
 /* ======== デバイス構造体 ======== */
@@ -95,7 +96,8 @@ int dev_unregister(Device *dev);
 
 enum { DEV_BLOCK_READ_AHEAD = 1, DEV_BLOCK_RESET_READ_CACHE, DEV_BLOCK_BACKING_STALE,
        DEV_BLOCK_GEOMETRY, DEV_BLOCK_INFO, DEV_BLOCK_IDENTIFY, DEV_BLOCK_RANGE,
-       DEV_BLOCK_FLUSH, DEV_BLOCK_READ_ONE, DEV_BLOCK_WRITE_ONE };
+       DEV_BLOCK_FLUSH, DEV_BLOCK_READ_ONE, DEV_BLOCK_WRITE_ONE,
+       DEV_BLOCK_MOUNTED = 13, DEV_BLOCK_UNMOUNTED };
 
 struct dev_range { u32 lba, count; };
 struct dev_one { u32 lba; void *dst; const void *src; };

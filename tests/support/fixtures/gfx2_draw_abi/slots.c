@@ -178,7 +178,7 @@ int res_owner_get(void) { return owner; }
 int ring3_call_from_user(void) { return ring3_guard_active(ring3_in_syscall, ring3_wm_depth); }
 u32 paging_kernel_pd_phys(void) { return 0x123000; }
 void *kzalloc(u32) { __builtin_trap(); }
-u32 pgalloc_arena_end(void) { __builtin_trap(); }
+u32 pgalloc_limit_pfn(void) { __builtin_trap(); }
 int pgalloc_alloc_n_owner(u32, int, u32, u32, u32, u32 *) { __builtin_trap(); }
 int pgalloc_free_n_owner(u32, u32, int) { __builtin_trap(); }
 

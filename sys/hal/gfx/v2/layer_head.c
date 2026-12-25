@@ -19,7 +19,7 @@ int pages_alloc(struct layer_pages *p, u32 bytes)
 {
     u32 n = (bytes + PAGE_SIZE - 1) / PAGE_SIZE, pfn;
     if (!pgalloc_alloc_n_owner(LEDGER_OWNER_KERNEL, (int)n, MEM_PHYS_EXEC_FLOOR / PAGE_SIZE,
-                               pgalloc_arena_end(), 0, &pfn))
+                               pgalloc_limit_pfn(), 0, &pfn))
         return OS32_ERR_NOSPC;
     *p = (struct layer_pages){LEDGER_OWNER_KERNEL, pfn, n, bytes};
     kmemset((void *)P2V(pfn << 12), 0, n * PAGE_SIZE);
@@ -43,10 +43,10 @@ int layer_head_new(struct gfx2_adapter *a, u32 head, struct gfx2_binding *next)
     h->ag = a->gen;
     h->head = head;
     h->cpp = fmt.cpp;
-    h->base_pitch = s->w * h->cpp;
-    h->row = kzalloc(s->w * (2 * h->cpp + 4));
-    if (!h->row || (s->fmt && pages_alloc(&h->base, h->base_pitch * s->h))) {
-        if (h->row) kfree(h->row);
+    h->row_bytes = s->w * h->cpp;
+    if (h->row_bytes < 64 * 64 * 4) h->row_bytes = 64 * 64 * 4;
+    h->row = kzalloc(h->row_bytes);
+    if (!h->row) {
         kfree(h);
         return OS32_ERR_NOSPC;
     }
@@ -139,7 +139,6 @@ void layer_head_free(struct gfx2_binding *b)
         if (!layer_head_stop(h, GFX2_RELEASE_DL)) h->io->unbind(h->bind_ctx);
     }
     drop_current(h);
-    pages_free(&h->base);
     kfree(h->row);
     kfree(h);
     b->layers = NULL;
@@ -292,10 +291,6 @@ void gfx2_layer_owner_exit(u32 owner)
         for (u32 j = 0; j < a->heads; ++j) {
             struct layer_head *h = a->head[j].binding.layers;
             if (!h) continue;
-            if (h->locked_surf && h->locked_surf->staging_owner == owner) {
-                h->locked_surf = NULL;
-                h->locked.nheads = 0;
-            }
             if (h->overlay && h->overlay->owner == owner) {
                 if (a->state == GFX2_AD_OK &&
                     layer_set(h, 0, &(struct layer_candidate){0}, GFX2_RELEASE_DL)) continue;
@@ -337,4 +332,15 @@ int layer_scan_head(struct gfx2_adapter *a, const struct gfx2_surf *s, u32 excep
         }
     }
     return 0;
+}
+
+int layer_raw_busy(struct gfx2_adapter *a, const struct gfx2_surf *s)
+{
+    u32 head, mode;
+    GfxSyncCtx *ctx;
+    if (!layer_scan_head(a, s, ~0u, &head) || !a->head[head].binding.alias) return 0;
+    /* Only the SHADOW alias refers to CLIENT instead of the scan. */
+    if ((s->flags & GFX2_SF_ALIAS) && !gfx2_sync_get(a, head, &ctx, &mode) &&
+        mode == GFXSYNC_SHADOW) return 0;
+    return 1;
 }

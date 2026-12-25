@@ -487,6 +487,7 @@ fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
     // 起動待ちの間に溜まった分で、戻った周に窓が一度に動かないようにする。
     wheel::discard(st);
     if matches!(kind, os32x::Kind::FullScreen) {
+        fullscreen::notify_on_failure(via == LaunchVia::Wm && !modal::screen::running());
         fullscreen::launch_returned(rc);
         if rc < 0 && !fullscreen::active() { cursor::show(st); }
     }
@@ -505,15 +506,16 @@ fn restore_screen(st: &mut wm::GuiState) {
         session::set_wm(st, GUI_SESSION_SWITCH_CUI, b"");
         return;
     }
-    // kernel が戻した DRAW には既に親の画面がある。
-    gx::current().empty = false;
-    window_bind::after_restore(st);
-    cursor::show(st);
     visible::recompute_and_expose(st);
+    wm::composite_full(st);
+    window_bind::after_restore(st);
 }
+
+const LAUNCH_FAILED: &[u8] = b"Launch failed (not found, not executable, or out of memory)\0";
 
 pub(crate) fn after_exec(st: &mut wm::GuiState) -> bool {
     let pending = fullscreen::restore_pending();
+    let failed = fullscreen::launch_failed();
     let change = fullscreen::observe(st.quit);
     if pending && !fullscreen::active() {
         wheel::discard(st);
@@ -522,7 +524,12 @@ pub(crate) fn after_exec(st: &mut wm::GuiState) -> bool {
     match change {
         fullscreen::Change::Restored => restore_screen(st),
         // 子が DRAW を取得せず終了した場合、親の GX はそのまま使える。
-        fullscreen::Change::None if pending => cursor::show(st),
+        fullscreen::Change::None if pending => {
+            cursor::show(st);
+            if failed {
+                modal::open_wm_message(st, GUI_MODAL_OK, LAUNCH_FAILED, modal::WM_PURPOSE_NOTIFY);
+            }
+        }
         _ => {}
     }
     fullscreen::active()
@@ -586,7 +593,7 @@ fn session_handoff(st: &mut wm::GuiState) -> bool {
                 let msg: &[u8] = if rc == OS32_ERR_FULL {
                     b"Too many programs (4 max) - close one first\0"
                 } else {
-                    b"Launch failed (not found, not executable, or out of memory)\0"
+                    LAUNCH_FAILED
                 };
                 modal::open_wm_message(st, GUI_MODAL_OK, msg, modal::WM_PURPOSE_NOTIFY);
             }

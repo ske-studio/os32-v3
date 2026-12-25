@@ -24,7 +24,7 @@
 //! | 模型 | ここ |
 //! |---|---|
 //! | `MA_INPUT_STREAK_MAX` | [`INPUT_STREAK_MAX`] |
-//! | `MA_STARVE_BOUND` | [`STARVE_BOUND`] |
+//! | `MA_STARVE_BOUND` | [`STARVE_BOUND`] は HELD の優先起床も含む |
 //! | `ma_should_park` | [`should_park`] |
 //! | `ma_pick` / `ma_pick_group` / `ma_round_remaining` | [`pick`] / [`pick_group`] / [`round_remaining`] |
 //! | `ma_resume` の `turn_used` / `last_run` / `input_streak` | [`mark_resumed`] |
@@ -39,10 +39,8 @@
 //! と上界 (30) は 1 つも変えていない。
 //!
 //! 票 T8 §7 D8 で park 点が 3 つになった。`kbd_trygetchar` をポーリングする
-//! 全画面 GFX プログラムは `APP_STATE_WAIT_POLL` で、**家族なら ready で
-//! 優先度は最下位** ([`poll_ready`] / [`pick_poll`] / 模型の `ma_pick_poll`)。
-//! 入力群も導出群も空の周にしか選ばないので、ここでも D11-3 の規則と
-//! 上界 (30) は動かない (最下位 = 他が ready な周は候補にならない)。
+//! 全画面 GFX プログラムは `APP_STATE_WAIT_POLL`。前面の家族の HELD だけ
+//! 通常の選択の前にも試す。通常の turn の間に挟むのは最大 1 本。
 //!
 //! 票 T9 D3 / D5 / D8 で 3 か所が変わった。どれも**この WM の領分**で、
 //! カーネル (KAPI v49 の要求表) は順を決めない:
@@ -112,10 +110,9 @@ pub const LAUNCH_REQ_ORPHAN: i32 = -1;
 pub const INPUT_STREAK_MAX: u32 = MAX_APPS as u32;
 
 /// ready なアプリが park した `OP_WAIT` から再開までに待つ最悪回数
-/// (D11-3a、`MA_STARVE_BOUND` と同じ式)。前提 3 つ付きの上界で、
-/// ケース 15 (`N`=2 → 10) と 16 (`N`=4 → 30) がちょうど届く。
+/// (D11-3a)。他者の通常の turn の各回と自分の再開の前に HELD が 1 本ずつ入れる。
 #[allow(dead_code)] /* 試験・診断用 (ゲストからは呼ばない) */
-pub const STARVE_BOUND: u32 = (2 * MAX_APPS as u32 - 2) * (INPUT_STREAK_MAX + 1);
+pub const STARVE_BOUND: u32 = (2 * (2 * MAX_APPS as u32 - 2) + 1) * (INPUT_STREAK_MAX + 1);
 
 /* ================================================================ */
 /*  状態 (WM の私有。カーネルは 1 つも持たない — D11-5)              */
@@ -186,9 +183,7 @@ pub struct Multi {
      * `GuiState` は窓とスロットの表で、`mocks::init` → `multiapp::reset()` で
      * 一緒に洗われるのもこちら — 同じ種類の控えを 2 か所に散らさない。 */
     /// ポーリング群の巡回の起点 = 前回 `pick_poll` で起こした ID (0 = 無し)。
-    /// `last_run` とは**別に持つ**: ポーリング群はラウンドの turn を数えない
-    /// (最下位なので他が ready な周は候補にならない) ので、入力群 / 導出群の
-    /// 巡回と起点を共有すると互いの順を乱す。
+    /// 入力群 / 導出群を挟んでもポーリング群の巡回を続ける。
     poll_last: i32,
     /// 直前の [`pick`] が**ポーリング群から**選んだ ID (0 = それ以外)。
     /// [`mark_resumed`] が「この起床を ms の数えに載せるか」を決める材料で、
@@ -748,10 +743,7 @@ pub fn derived_ready(st: &GuiState, id: i32) -> bool {
 
 /// ポーリング群 (票 T8 §7 D8): 協調 yield で止まっている (`WAIT_POLL`)。
 ///
-/// 家族のほかに、音やホスト要求の保持中と窓への接続前だけを起こす。優先度は
-/// **最下位**で、[`pick`] は入力群も導出群も空の周にしか [`pick_poll`] を
-/// 呼ばない。だから [`ready`] には**入れない** — 入れると走っているアプリが
-/// 「他に ready が居る」で譲り続け、D11-3a の上界 (30) の前提が変わる。
+/// 家族のほかに、音やホスト要求の保持中と窓への接続前だけを起こす。
 pub fn poll_ready(st: &GuiState, id: i32) -> bool {
     if idx(id).is_none() {
         return false;
@@ -770,7 +762,7 @@ fn ready(st: &GuiState, id: i32) -> bool {
 
 /// 自分以外にポーリングで譲った 1 本 (`WAIT_POLL`) が居るか (票 T8 §7 D8)。
 ///
-/// [`ready`] とは別に持つ: **順**を決めるのは [`pick`] (poll は最下位) で、
+/// [`ready`] とは別に持つ: **順**を決めるのは [`pick`] で、
 /// こちらが決めるのは「走っているアプリが top-level へ戻る道を開けるか」
 /// だけ。`op_wait` の中は `wm_cycle` + `sys_halt` を回るだけで
 /// [`pick_poll`] を呼ぶ点 (= WM top-level) へ行けないので、これが無いと
@@ -839,8 +831,7 @@ fn pick_group(st: &GuiState, want_input: bool) -> i32 {
     0
 }
 
-/// ポーリング群の 1 本 (0 = 無し、票 T8 §7 D8)。**最下位** — 呼ぶのは
-/// [`pick`] の中の 1 か所、入力群も導出群も空の周だけ。
+/// 先に前面の家族の HELD だけを試し、通常の ready が無ければ全候補を試す。
 ///
 /// top-level にしか出来ない仕事 (`LAUNCH` 保留 / 実行できる `SessionAction` /
 /// `exec_kill` の予約 / **積まれている起動要求** / **設定レジストリの予約と
@@ -858,7 +849,7 @@ fn pick_group(st: &GuiState, want_input: bool) -> i32 {
 /// 印を付けるのは [`mark_resumed`] (実際に `exec_resume` する直前) なので、
 /// `pick` を 2 度呼んでも答えは変わらず、**選んでから再開するまでに PIT が
 /// 進んでも**記録は実際に走った ms に付く (実装レビュー 1 の blocker 2)。
-fn pick_poll(st: &GuiState) -> i32 {
+fn pick_poll(st: &GuiState, held_first: bool) -> i32 {
     let mm = m();
     if session::ready_to_run(st)
         || st.launch_pending
@@ -886,7 +877,15 @@ fn pick_poll(st: &GuiState) -> i32 {
         if !mm.apps[i].alive || id == mm.running {
             continue;
         }
-        if !poll_ready(st, id) {
+        if held_first {
+            if id == mm.last_run || !in_family(st, id) || !app_held(id) {
+                continue;
+            }
+            // 複数の保持者が入れ替わって通常の turn を塞ぐのも防ぐ。
+            if mm.last_run != 0 && mm.last_run == mm.poll_last && app_held(mm.last_run) {
+                return 0;
+            }
+        } else if !poll_ready(st, id) {
             continue;
         }
         let now = *now.get_or_insert_with(crate::poll_clock::poll_now);
@@ -911,6 +910,10 @@ pub fn pick(st: &GuiState) -> i32 {
     /* この周の答えがポーリング群から出たかを [`mark_resumed`] へ渡す印
      * (票 T9 D5)。入口で必ず落とすので前の周の残骸は効かない。 */
     m().poll_choice = 0;
+    let held = pick_poll(st, true);
+    if held != 0 {
+        return held;
+    }
     if round_remaining(st) == 0 {
         let mm = m();
         let mut i = 0;
@@ -919,9 +922,7 @@ pub fn pick(st: &GuiState) -> i32 {
             i += 1;
         }
         if round_remaining(st) == 0 {
-            /* ready が 1 本も無い周。**ここだけ**がポーリング群へ降りる口で
-             * (D8 の「最下位」)、ラウンドにも上界 (30) にも数えない。 */
-            return pick_poll(st);
+            return pick_poll(st, false);
         }
     }
     /* (1) 入力群にフォーカス窓の owner が居れば最優先 (応答性)。 */
@@ -1061,11 +1062,7 @@ pub fn should_park(st: &GuiState, cur: i32) -> bool {
         k += 1;
     }
     /* 票 T8 §7 D8 (PM 実測 2026-09-12、受入 F8): ready が 1 本も無くても、
-     * ポーリングで譲った 1 本が居るなら譲る。**「最下位」は [`pick`] の側で
-     * 決まる**ので、ここに足しても起こす順は変わらない — 変わるのは
-     * 「top-level へ戻る道が開くか」だけ。据え置き (`input_streak`) は
-     * ready のときと同じに効かせる (自分の打鍵を取りこぼさない)。
-     * 譲りが増えるだけなので D11-3a の上界 (30) は伸びない。 */
+     * ポーリングで譲った 1 本が居るなら譲る。起こす順は [`pick`] が決める。 */
     if !other_ready && !poll_live(st, cur) {
         return false;
     }
@@ -1197,7 +1194,7 @@ pub fn resume_one(st: &mut GuiState) -> bool {
         injected_key_empty(k);
         /* 注入リングが空だった (指摘 B: カーネルは印を残したまま拒む)。
          * 畳まずに**その周は譲る** — turn も巡回の起点も据え置きの数えも
-         * 動かさないので、D11 のラウンドと上界 (30) は変わらない。
+         * 動かさないので、D11 のラウンドと上界 は変わらない。
          * 次の周は `key_ready` が偽になるので選び直しは空振りしない。 */
         restore_turn(k, saved);
         return true;

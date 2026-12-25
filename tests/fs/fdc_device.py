@@ -24,6 +24,10 @@ def verify(config):
     driver = exe.with_name("fdc-driver.o")
     subprocess.run([*common, "-Werror=implicit-function-declaration", "-I" + str(FIXTURE.parent), *probe_includes,
                     "-c", "sys/dev/block/fdc.c", "-o", driver], check=True)
+    dev = exe.with_name("dev.o")
+    subprocess.run([*common, "-iquote", "tests/support/fixtures/cs4231_tick_ack", *probe_includes,
+                    "-c", "sys/hal/block/dev.c", "-o", dev], check=True)
+    sources[sources.index("sys/hal/block/dev.c")] = dev
     wraps = ["-Wl,--wrap=fdc_" + name for name in (
         "media_gen", "track_slot", "sector_slot", "read_sector",
         "read_sector_geom", "read_sectors", "write_sector")]

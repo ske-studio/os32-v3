@@ -248,7 +248,7 @@ const char *shell_get_path(void);
 /* 外部プログラムを起こし、結果を「種別 + 値」で返す (票 §2-2)。
  * 戻り値は従来の EXEC_* (互換のため残す)。呼び手が分岐に使うのは *kind だけ。
  *   常駐   : exec_run → 直後に exec_last_result (KAPI v55)
- *   sh.bin : 要求表の DONE / FAILED を写す (LAUNCH_ST_DONE → EXITED 0)
+ *   sh.bin : 要求表の DONE / FAILED を写す (LAUNCH_ST_DONE → 種別と値)
  * 起こさずに断った場合 (シェル側の組み立て失敗) は印 (sh_refused_flag) が
  * 立つので、呼び手は印を先に見ること — 種別は EXEC_KIND_NONE のままになる。 */
 int sh_exec_result(const char *cmdline, int *kind, int *code);
