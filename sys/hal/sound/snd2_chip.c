@@ -267,6 +267,13 @@ int snd2_chip_close(u32 h)
     return c->run ? finish_release(c, 0) : release(c);
 }
 
+int snd2_chip_owner_holds(int owner)
+{
+    for (u32 i = 0; owner && i < CHIP_COUNT; ++i)
+        if (snd2_chips[i].owner == owner) return 1;
+    return 0;
+}
+
 void snd2_chip_reclaim(int owner)
 {
     for (u32 i = 0; owner && i < CHIP_COUNT; ++i)

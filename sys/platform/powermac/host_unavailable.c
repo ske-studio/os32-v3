@@ -45,6 +45,12 @@ i32 platform_host_close(i32 h, int owner)
     return OS32_ERR_NOSYS;
 }
 
+int platform_host_owner_holds(int owner)
+{
+    (void)owner;
+    return 0;
+}
+
 void platform_host_owner_exit(int owner)
 {
     (void)owner;

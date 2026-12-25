@@ -6,10 +6,6 @@ members = [
     "os32_math",
     "hello_gfx",
     "mpegrs",
-    "alloc_demo",
-    "trim_back_rs",
-    "math_test_rs",
-    "font_test",
     # libos32gui = 共有ライブラリ本体 (0x400000 常駐、staticlib → libos32gui.shlib)
     # libos32gui_stub = アプリ側スタブ (ジャンプ表を叩くだけ)。アプリは
     #   `libos32gui = { path = "../libos32gui_stub", package = "libos32gui_stub" }`
@@ -17,9 +13,7 @@ members = [
     "libos32gui",
     "libos32gui_stub",
     "gui_demo",
-    "gdi_test",
-    "lease_test",
-    "gui_bench",
+    "x86/gdi_test",
     # 票 C4: v1.2 デスクトップ client API (modal_result / file / input /
     # session / icon16) の実機確認アプリ。
     "v12_api_test",

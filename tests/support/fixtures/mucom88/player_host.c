@@ -7,7 +7,7 @@
 #include <unistd.h>
 #include <string.h>
 
-int player_main(int, char **, KernelAPI *);
+int mucom_play_main(int, char **, KernelAPI *);
 static uint64_t first;
 static int polls, escape_after;
 static int hw, yields;
@@ -133,11 +133,19 @@ static int device_read(u32 handle, u32 bank, u32 what, u32 reg)
     if (!opened || handle != 13 || bank != 1 || what != 1) abort();
     return 0;
 }
+typedef int (*writer)(void *, uint8_t, uint8_t, uint8_t);
+int __real_mucom_play_step(void *, uint32_t, writer, void *);
+int __wrap_mucom_play_step(void *state, uint32_t action, writer write, void *ctx)
+{
+    if (action == MUCOM_START && getenv("START_IO")) return -4;
+    return __real_mucom_play_step(state, action, write, ctx);
+}
+
 static int device_run(u32 handle)
 {
     if (!opened || handle != 13) abort();
     ++first;
-    if (getenv("RUN_IO")) return OS32_ERR_IO;
+    if (getenv("RUN_IO")) return -4;
     if (getenv("FULL")) return 0;
     return getenv("EOS_ONLY") ? 4 : 2;
 }
@@ -151,7 +159,7 @@ static int device_close(u32 handle)
 {
     if (!opened || handle != 13) abort();
     opened = 0;
-    if (!reset && getenv("DRAIN_IO")) { puts("drain io"); return OS32_ERR_IO; }
+    if (getenv("DRAIN_IO")) { puts("drain io"); return OS32_ERR_IO; }
     puts(reset ? "abort" : "drain");
     return 0;
 }
@@ -178,7 +186,7 @@ int main(int argc, char **argv)
     timer_case = getenv("TIMER_CASE");
     hw = getenv("HW_CLOCK") != NULL;
     if (argc > 3) rate = atoi(argv[3]);
-    int rc = player_main(2, argv, &api);
+    int rc = mucom_play_main(2, argv, &api);
     if (getenv("FULL")) printf("yields %d\n", yields);
     return rc;
 }

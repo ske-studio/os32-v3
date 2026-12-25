@@ -73,7 +73,7 @@
 - gfx2_draw_palette (surface.c): 今の検査と kernel の呼びの後、画面の DRAW の形式 (g->session.transfer_fmt) が INDEX8 でなく、kernel の答えが 0 か NOSYS の時に gx_index_colors に入れ、NOSYS は 0 に替えて返す。INDEX8 の画面では表を作らない (記憶は増えない)。kernel の口の NOSYS は変えない。
 - GUI/client.rs の `init` (gfx2_draw_attach の後): init.fmt が INDEX8 でない時、GUI_SYSTEM_PALETTE (sdk/rust/os32api/src/gui/proto.rs) ×17 を gx_index_colors で入れる。窓のアプリは別プロセスで WM の表が見えないため。
 - gshell: mode を当てた後に wm::install_system_palette を呼ぶ (§3-3 の順)。gx::palette16 は変えない。背景色とテーマは番号のまま。
-- userland/diag/hwscroll_probe.c の `observe` の前: 画面が直接色なら −1 で終わる (+3)。
+- userland/diag/pc98/hwscroll_probe.c の `observe` の前: 画面が直接色なら −1 で終わる (+3)。
 
 答え:
 - INDEX で描くアプリは直接色で同じ色に見えるか → 表を入れてから描く物と GUI の部品は同じ色。0〜15 を表なしで使う物は既定の 16 色 (INDEX8 の装置の初期の色と同じ)。16〜255 を表なしで使う物は直接色では黒で、INDEX8 の装置 (立方体と灰) と違う (§9)。

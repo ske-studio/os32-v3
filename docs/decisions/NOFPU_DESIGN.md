@@ -31,7 +31,7 @@
 | `lib/sqlite3/os32_sqlite_vfs.c` | xCurrentTime は double の Julian day を書く。VFS も soft でコンパイル |
 | `lib/sqlite3/sqlite3.c` | libc gmtime/strftime を使う短縮 currentTimeFunc は OMIT_DATETIME 時だけ |
 | `build/programs.mk` | 単体版 SQLite は別の userland ビルド。newlib と通常 x87 ABI を維持 |
-| `userland/diag/fp_stop.c` | FNSTENV/FLDENV も必須。`main()` は CW と非空 stack を用いる停止/復帰試験 |
+| `userland/diag/x86/fp_stop.c` | FNSTENV/FLDENV も必須。`main()` は CW と非空 stack を用いる停止/復帰試験 |
 | `sys/arch/x86/kernel/isr_stub.asm`、`isr_common` | #NM は現在共通例外へ。成功時 IRET に戻る専用入口を設ける |
 | `sys/kern/exec/access_walk.c` | owner/USER/書込み権限を検査する as_access_page を emulator のアクセス基盤に使う |
 
@@ -324,7 +324,7 @@
 | B19 | `test_nofpu.py (旧版 a12cc4f9bd0f)`（新） | 命令棚卸し/ABI/日時/変異runner |
 | C10 | `nofpu-host.py (旧版 b44a4f9e2f1b)`（新） | CHECK inputs/依存宣言 |
 | C11 | `test_x87.py (旧版 a765d128444b)` | 既存host試験のprivileged probeをhook化、hw/emu両系 |
-| C12 | `userland/diag/fp_stop.c` | 既存check/loopを両系で共通期待、停止復元検証 |
+| C12 | `userland/diag/x86/fp_stop.c` | 既存check/loopを両系で共通期待、停止復元検証 |
 | C13 | `tools/guest_tests.txt` | fp_stop checkは無しでもPASS 3/3、skip/kill期待を禁止 |
 | C14 | `docs/09_exec.md` | software state/例外/通常KAPIの契約 |
 | C15 | `docs/tasks/DEFERRED_TESTS.md` | 17/582からの除去結果と残る実機検証を記録 |

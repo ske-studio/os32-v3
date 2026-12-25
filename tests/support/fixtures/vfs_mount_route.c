@@ -7,6 +7,7 @@
 #include "vfs_device.h"
 
 #include "userland/system/hsync.c"
+void os32_yield_tick(void) {}
 #include "sys/kern/init/boot_usr.c"
 
 void vfs_fd_invalidate_ino(void *ctx, u32 ino) {}

@@ -161,9 +161,9 @@ int opna_kernel_init(void *s, unsigned n, unsigned char *ram, unsigned m, unsign
 - 受入 (QEMU): 像が今までどおり起動する。試験像だけ、音の装置が無い時に opna_module_need で module_load・module_start を通し、rc = 0 を調べる。
 
 ## 7. S6 (PowerPC): PowerMac でソフト OPNA を使う
-PPC_SOUND_DESIGN の S6 (soft_opna 3 本・既定・登録・mucomplay) に次を足す。
+PPC_SOUND_DESIGN の S6 (soft_opna 3 本・既定・登録・mucom) に次を足す。
 - build/sources の列: soft_opna 3 本と opna_module.c を pc98 だけの列から共通へ (ownership.mk の OWN_COMPILE)。opna_kexports.o を常駐へ (§6 の条件)。
-- tools/ppc/install_packages.py の必須の集合に `/boot/opna.mod`。製品 root は ISO 9660 Level 2 で mucomplay.bin と libos32snd.shlib の名前を保つ。rhythm.pak も含め、同じ root から HDD に導入する。
+- tools/ppc/install_packages.py の必須の集合に `/boot/opna.mod`。mucom.bin、libos32snd.shlib、rhythm.pak は HDD 用の荷物に入れる。
 - 受入: QEMU は音の装置が無いので soft_output が NOSYS を返し、読み込みを試さない (mucom は §4 の文言)。実機 (PowerMac3,3) で mucom の sampl1 を 60 秒 (underruns 0)、最初の open の待ちを 1 回測る。実機の受入はこの最終の形で 1 回だけ行う。
 
 ## 8. 決定と残り

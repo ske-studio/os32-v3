@@ -230,6 +230,7 @@ static int hsi_acquire(const char *root, HsInventory *inv)
     for (pos = 0; pos < inv->bytes;) {
         u32 want = inv->bytes - pos;
         if (want > HSI_READ_SIZE) want = HSI_READ_SIZE;
+        os32_yield_tick(); /* 目録の取得は辞書を止める前。 */
         rc = api->sys_read(fd, inv->data + pos, want);
         if (rc < 0 || (u32)rc != want) { api->sys_close(fd); hsi_release(inv); return rc < 0 ? rc : OS32_ERR_IO; }
         pos += (u32)rc;
@@ -245,6 +246,7 @@ static int hsi_local_crc(const char *path, u32 expected_size, u32 *out_crc, u32 
     int fd = api->sys_open(path, KAPI_O_RDONLY), got;
     if (fd < 0) return fd;
     for (;;) {
+        hs_yield();
         got = api->sys_read(fd, file_buf, FILE_BUF_SIZE);
         if (got < 0 || (u32)got > FILE_BUF_SIZE || (u32)got > HS_MAX_FILE_SIZE - total) {
             api->sys_close(fd); return got < 0 ? got : OS32_ERR_IO;

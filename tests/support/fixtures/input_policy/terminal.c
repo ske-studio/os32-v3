@@ -4,6 +4,11 @@
 #include "cmd_hdprep.c"
 #include "cmd_base.c"
 
+static KernelAPI *kapi;
+#include "sdk/crt/yield_tick.inc"
+
+static u32 ticks = 1;
+static int yields;
 static int interrupt_line;
 static int pending, cancels, polls, running, retry, opened, keys, marks;
 static int action(KbdPolicyAction *out, u32 max)
@@ -16,6 +21,8 @@ static int action(KbdPolicyAction *out, u32 max)
 static i32 request(const char *cmd) { running = 1; return 7; }
 static i32 yield_cpu(void)
 {
+    yields++;
+    ticks++;
     if (interrupt_line || (running && !polls && retry)) pending = 1;
     return 0;
 }
@@ -59,7 +66,7 @@ static int redirect(int fd, const char *path, int mode) { ++opened; return 0; }
 static int redirect_buf(int fd, u8 *buf, u32 size, u32 len) { return 0; }
 static u32 length(int fd) { return 0; }
 static void reset(int fd) {}
-static u32 tick(void) { static u32 t; return ++t; }
+static u32 tick(void) { return ticks; }
 static int peek(void) { return -1; }
 static void print(u8 attr, const char *fmt, ...) {}
 static void put(char ch, u8 attr) {}
@@ -80,7 +87,14 @@ int probe(void)
         {"stop", stop}, {"mark", mark}, {"script", script}, {"if", cmd_if},
         {"time", cmd_time}, {"ask", cmd_ask}, {0}
     };
-    g_api = &api;
+    g_api = kapi = &api;
+    os32_yield_tick();
+    os32_yield_tick();
+    FAIL_IF(yields != 1, "yield twice in resume tick");
+    ticks++;
+    os32_yield_tick();
+    FAIL_IF(yields != 2, "no yield next tick");
+    ticks++;
     sh_terminal_input = 1;
     shell_register_cmds(cmds);
     FAIL_IF(execute_command("stop | mark > file") != 130 || opened || marks, "pipeline continued");

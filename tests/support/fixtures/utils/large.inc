@@ -85,6 +85,8 @@ static int file_read(int fd, void *buf, u32 n)
 }
 static int file_write(int fd, const void *buf, u32 n) { return _write(fd, (void *)buf, n); }
 
+void os32_yield_tick(void) {}
+
 extern int main(int, char **, KernelAPI *);
 void run(int argc, char **argv)
 {

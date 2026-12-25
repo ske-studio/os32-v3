@@ -121,6 +121,16 @@ void snd2_teardown_device(Snd2Device *d)
         stream_unlock(flags);
 }
 
+int snd2_owner_holds(int owner)
+{
+    SND2_DevInfo info;
+    for (u32 i = 0; owner && snd2_dev_info(i, &info) == 0; ++i) {
+        Snd2Stream *s = &snd2_device(info.dev)->stream;
+        if (s->owner == owner && !s->closing) return 1;
+    }
+    return 0;
+}
+
 void snd2_reclaim(int owner)
 {
     SND2_DevInfo info;

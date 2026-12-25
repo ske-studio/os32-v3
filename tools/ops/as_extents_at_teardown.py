@@ -86,7 +86,7 @@ def nm_symbols(raw, wanted=None):
 
 
 def generate_offsets(cross):
-    """Same ILP32 cross GCC and headers as tools/h3_layout.c; no host ABI."""
+    """Use target ILP32 cross GCC and headers; no host ABI."""
     with tempfile.TemporaryDirectory(prefix='ext-layout-') as directory:
         obj = Path(directory) / 'layout.o'
         subprocess.run([str(cross / 'i386-elf-gcc'), '-std=gnu11', '-ffreestanding',

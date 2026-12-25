@@ -51,11 +51,14 @@ $(KB_OUT)/splash.osri: $(SPLASH_OSRI) ppc-source-date-force
 	@cmp -s $< $@ || cp $< $@
 HD_SETTINGS := $(KB_OUT)/settings.db
 HD_DEFAULTS := assets/settings/defaults.tsv
+$(KB_OUT)/settings.v2.fixture: $(HD_DEFAULTS) tools/mk_settings_db.py
+	@mkdir -p $(@D)
+	python3 tools/mk_settings_db.py --tsv $(HD_DEFAULTS) --out $@ --schema-version 2 --epoch $(HD_SETTINGS_EPOCH)
 $(HD_SETTINGS): $(HD_DEFAULTS) tools/mk_settings_db.py ppc-source-date-force
 	@mkdir -p $(@D)
 	python3 tools/mk_settings_db.py --tsv $(HD_DEFAULTS) --out $@.tmp --epoch $(HD_SETTINGS_EPOCH)
 	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
-HD_DATA := lib/softfloat/COPYING.txt THIRD_PARTY.md assets/filetypes $(HD_DEFAULTS) $(HD_SETTINGS) build/out/rhythm.pak
+HD_DATA := lib/softfloat/COPYING.txt THIRD_PARTY.md assets/filetypes $(HD_DEFAULTS) $(HD_SETTINGS) $(KB_OUT)/settings.v2.fixture build/out/rhythm.pak
 HD_PKG_LIST := $(HD_DIR)/packages.list
 $(HD_DIR)/bound/%: $(KB_OUT)/% $(KB_ELF) tools/ppc/root_pair.py tools/module_schema.py
 	@mkdir -p $(@D)

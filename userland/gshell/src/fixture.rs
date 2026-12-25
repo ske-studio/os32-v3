@@ -21,7 +21,7 @@ const FIXTURE_PATH: &[u8] = b"/data/JF-Dot-Shinonome16.ttf\0";
 /// 0 = 未実行、1 = open 済み (read 待ち)、2 = OK、3 = FAIL。
 #[no_mangle]
 pub static mut gshell_fixture_state: u32 = 0;
-/// shell lease の id (font_lease_test probe に渡す)。
+/// shell lease の id。
 #[no_mangle]
 pub static mut gshell_fixture_id: u32 = 0;
 /// 最後の呼出しの戻り値 (open は 0、read_at は実読込長、負は誤り)。

@@ -17,8 +17,8 @@ abi-contract-probe: | $(KAPI_GENERATED) $(LAYOUT_HEADER)
 # These objects are side outputs of the generic .elf rules, and can also
 # be requested directly through make's built-in C rule. Enumerate concrete
 # targets: a recipe-less pattern rule would not augment that rule.
-ABI_DIRECT_USER_OBJECTS := $(patsubst %.c,%.o,$(wildcard userland/cmds/*.c \
-    userland/diag/*.c userland/diag/bench/*.c userland/system/*.c))
+ABI_DIRECT_USER_OBJECTS := $(patsubst %.c,%.o,$(C_CMDS) $(DIAG_SOURCES) \
+    $(wildcard userland/diag/bench/*.c userland/system/*.c))
 $(ABI_DIRECT_USER_OBJECTS) $(filter %.o,$(ALL_TARGET_OBJECTS)) $(BOOT_C_OBJ) $(BOOT_DBG_ALL_OBJ) \
 $(BUILD_OUT)/tickprobe.elf $(BUILD_OUT)/kernel.elf $(R1_OUT)/kernel.elf all kernel kernel-r1 programs sdk: | abi-contract-probe
 endif

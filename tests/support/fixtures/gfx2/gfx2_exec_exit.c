@@ -173,6 +173,18 @@ static void shell_service_retire(void) { shell_retires++; }
 #define input_interrupt_exec_exit(id,gen) ((void)0)
 #define input_context_owner_release(id,gen) ((void)0)
 #define irq_restore(saved) ((void)0)
+#include "tests/support/fixtures/fail.h"
+typedef struct { int owner, closing; } Snd2Stream;
+typedef struct { Snd2Stream stream; } TestDevice;
+static TestDevice devices[2];
+static TestDevice *snd2_device(u32 dev) { return &devices[dev]; }
+static int snd2_dev_info(u32 i, SND2_DevInfo *info) { info->dev = i; return i < 2 ? 0 : -1; }
+enum { CHIP_COUNT = 2, LINK_HANDLES = 2, LINK_H_FREE = 0, LINK_H_STALE = 2 };
+static struct { int owner; } snd2_chips[CHIP_COUNT];
+static struct { int owner, state; } link_h[LINK_HANDLES];
+#define LINK_IRQ_SAVE() 0
+#define LINK_IRQ_RESTORE(f) ((void)(f))
+int appslot_state(int id) { return slots[id].state; }
 #include GFX2_EXIT_BODY
 
 static void child(int kind, int full, int explicit_close, int parked, int broken, int fail_stop)
@@ -249,6 +261,27 @@ static void child(int kind, int full, int explicit_close, int parked, int broken
 
 void _start(void)
 {
+    int id = APP_ID_MIN;
+    slots[id].state = APP_STATE_WAIT_POLL;
+    devices[1].stream.owner = id;
+    FAIL_IF(exec_app_state(id) != 7, "stream held");
+    devices[1].stream.closing = 1;
+    FAIL_IF(exec_app_state(id) != 4, "stream closing");
+    devices[1].stream.owner = 0;
+    snd2_chips[1].owner = id;
+    FAIL_IF(exec_app_state(id) != 7, "chip held");
+    snd2_chips[1].owner = 0;
+    FAIL_IF(exec_app_state(id) != 4, "chip released");
+    link_h[1].owner = id;
+    link_h[1].state = 1;
+    FAIL_IF(exec_app_state(id) != 7, "host held");
+    slots[id].state = APP_STATE_PARKED;
+    FAIL_IF(exec_app_state(id) != 2, "parked host");
+    slots[id].state = APP_STATE_WAIT_POLL;
+    link_h[1].state = LINK_H_STALE;
+    FAIL_IF(exec_app_state(id) != 4, "host stale");
+    link_h[1].state = LINK_H_FREE;
+    FAIL_IF(exec_app_state(id) != 4, "host released");
     child(EXEC_KIND_EXITED, 2, 0, 0, 0, 0);
     child(EXEC_KIND_EXITED, 1, 1, 0, 0, 0);
     defer_as = 1;

@@ -2,8 +2,7 @@
 > 状態: **現行 (2026-11-18)** — 出所: TASK_FSTAT_REDIR の契約を今のソースと照らして要約
 ソース: `sys/fs/vfs_fd.c` (`vfs_fstat`・`vfs_isatty`)・`sys/fs/fd_redirect.c` (`fd_redirect_ifmt`・`fd_is_redirected`)
 
-試験は `fstat_redir_host.c (旧版 80c520c5f4bd)` (実物の `sys/fs/vfs.c`・`sys/fs/vfs_fd.c`・`sys/fs/fd_redirect.c` を取り込む) と、
-ゲスト側の `userland/diag/stat_t.c`。
+試験は `fstat_redir_host.c (旧版 80c520c5f4bd)` (実物の `sys/fs/vfs.c`・`sys/fs/vfs_fd.c`・`sys/fs/fd_redirect.c` を取り込む)。
 
 ## 1. 判定の管理元は 1 本 ([C4])
 
@@ -38,8 +37,3 @@
 `sdk/include/os32/os32_kapi_shared.h` の `OS_S_IFIFO` = `0x1000` (POSIX の `S_IFIFO` と同じ値、`OS_S_IFMT` = `0xF000`
 の中で他の種別とぶつからない)。パイプを `S_IFCHR` と答えると不変条件が崩れ、`S_IFREG` と答えると seek できる実体が
 あるように見えるため。足したのは `#define` 1 本で、KAPI のスロット・`KernelAPI`・`OS32_Stat` の配置は変えていない。
-
-## 4. ゲストの試験の主張 (`stat_t`)
-
-`isatty(1) == 1` のような特定の値ではなく、**「`fstat` が `S_IFCHR` ⇔ `isatty` が 1」の一致**を fd 1 と fd 0
-の両方で主張する (`cmd | stat_t` では fd 0 がパイプになる)。対話でもリダイレクトでも成り立つ形。

@@ -38,7 +38,7 @@
 |sys/dev/video/trident/backend_trident.c の `trident_backend_prepare`、geforce/backend_geforce.c の `geforce_transfer`|INDEX8 転送・DAC・初期色|
 |userland/lib/gfx/v2/surface.c の `gx_palette_read`、color.c の `gx_pack_n`|色表取得、色指定、更新|
 |同 raster.c の `gfx2_draw_raster_present`、fallback.c の `gx_draw_band`、band.c の `color`、transfer.c|索引画像、変換、量子化、COPY キー|
-|userland/system/gfxdiag.c の `run`、userland/diag/hwscroll_probe.c の `observe`、userland/lib/tilemap/tilemap_core.c の `tilemap_set_palette`|INDEX8 診断、灰色設定、16色設定|
+|userland/system/gfxdiag.c の `run`、userland/diag/pc98/hwscroll_probe.c の `observe`、userland/lib/tilemap/tilemap_core.c の `tilemap_set_palette`|INDEX8 診断、灰色設定、16色設定|
 |枝 gfx_core.c の `begin_display`・`stop_session_display`、sys/dev/video/geforce/geforce_module.c の `geforce_boot_reserve`、backend_geforce.c の `gf_hook_scan_changed`|再利用判定2か所、固定面、所有 scanout の v1 反映省略|
 
 ## 2. 形式の記述と行幅
@@ -243,7 +243,7 @@ handoff の親 1 の数 (binds +2、色 +512) は向きごとに違う。mode �
 565 の親の向きは実機で作れない (gshell は mode_set を呼ばない、userland/gshell/src/ffi.rs の `unicode_to_ank` は宣言だけ) ので、host だけで見る。
 
 ## 未決
-1. 実機の手順 1 に使う子が今は無い。gfx2_ge 565 (userland/diag/gfx2_ge.c の `run_565`) も gfxdiag mode (userland/system/gfxdiag.c) も元の mode に戻してから終わる。gfx2_ge に「戻さずに終わる」引数を 1 つ足すか、host だけで受け入れるかは PM。
+1. 実機の手順 1 に使う子が今は無い。gfx2_ge 565 (userland/diag/pc98/gfx2_ge.c の `run_565`) も gfxdiag mode (userland/system/gfxdiag.c) も元の mode に戻してから終わる。gfx2_ge に「戻さずに終わる」引数を 1 つ足すか、host だけで受け入れるかは PM。
 2. 当てた後に head の走査の欄を空に戻さない (§3)。戻すなら gfx2_scan_ref_swap(a, h, NULL) の 1 行。固定表示の装置では欄 0/0 と scan_alias は同じ意味なので、足さない方を推す。
 3. §1 (b) の道 (active のまま T/backend_trident.c の `trident_backend_prepare` を通る) は今の検査に例が無く、ここでは読んだだけ。実装の最初に (0,3) で確かめ、通らなければ失敗の段を PM に返す。
 

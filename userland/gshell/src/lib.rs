@@ -173,13 +173,12 @@ pub(crate) const DEBUG_SHORTCUTS: bool = false;
 
 /// F1〜F4 で起動する確認用アプリ (ゲート G2 / G3 の検証用、[`DEBUG_SHORTCUTS`])。
 /// gshell 単独時 (窓が 1 枚も無いとき) に [`input::standalone_key`] が横取りする。
-/// パスは `userland/deploy.yaml` の登録 (`/usr/bin/`) に合わせてある。
 /// F5 は WM 自身のファイル選択ダイアログ (任意の .bin を選んで起動)。
 pub(crate) static LAUNCH_APPS: [&[u8]; 4] = [
-    b"/usr/bin/gui_demo.bin\0",   /* F1 — C2 のデモ (窓 2 枚・ウィジェット) */
-    b"/usr/bin/gui_bench.bin\0",  /* F2 — 契約 P2 の入力→表示の測定器 */
-    b"/usr/bin/gui_busy.bin\0",   /* F3 — K2 の計算中ポンプ / CTRL+STOP 脱出 */
-    b"/usr/bin/lease_test.bin\0", /* F4 — 契約 G8 の 14 色リース */
+    b"/usr/bin/gui_demo.bin\0",     /* F1 — C2 のデモ (窓 2 枚・ウィジェット) */
+    b"/usr/bin/v12_api_test.bin\0", /* F2 — GUI v1.2 のクライアント API */
+    b"/usr/bin/gui_busy.bin\0",     /* F3 — K2 の計算中ポンプ / CTRL+STOP 脱出 */
+    b"/usr/bin/gdi_test.bin\0",     /* F4 — G1 の描画試験 */
 ];
 
 /* ================================================================ */
@@ -449,6 +448,7 @@ pub(crate) enum LaunchVia {
 fn run_program(st: &mut wm::GuiState, path: &[u8; 256], via: LaunchVia) -> i32 {
     let active = after_exec(st);
     if st.quit { return OS32_ERR_INVAL; }
+    if via == LaunchVia::Wm && !wm::may_leave(st, 0) { return RUN_REFUSED; }
     /* 前のアプリ宛の CTRL+STOP を持ち越さない (カーネル側 g_ring3_abort_req と同じ扱い)。 */
     st.abort_seen = false;
     let kind = os32x::classify_path(path);

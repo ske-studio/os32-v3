@@ -102,8 +102,8 @@ PII 266 MHz で声数 1→3→6、SSG、FIFO、リズムを順に加え、各 pe
 | V3（320、V2 後） | 直前の IOREAD への reply で同じ IN を一回完了。end/fault 直後に次を begin して旧保留読み・期限・起床印が残らないことを検査。 | v86_session.c（予定）・v86_mem.c。end 時に保留 reply を残す |
 | V5（130、V3 後） | セッション四口の引数・sid を AV §9 の契約で検査。 | kapi_v86s.c（予定）・v86_call.c。旧 sid の reply を受理 |
 | ボード FIFO（200–350） | 閾値前後、満杯、部分 frame、折返し、停止とレート変更を偽時計で再生。drain 頻度を変えて残量と IRQ 列を比較。 | v86_fm_io.c・v86_fm_timer.c。drain で可視残量を減らす |
-| ゲスト FIFO 用 PCM 一括転送 ABI（150–300、FM 聴取の後） | 末尾追加・生成・C89 検査・clean/all。片列が空の場合・両列同時刻と満杯再試行で通番・標本を比較。順序反転、二重消費、片列取得直後の合成を変異にする。 | sdk/kapi.json と V3 の drain、アプリ側の userland/cmds/v86.c。左欄の三変異 |
-| V6/V8 → IL（250–400＋実機窓、V6 は V5・L3 後） | 保存済み判定を入力して実音源機の bitmap 差分ゼロをホストで確認。118 の実 FM＋PCM 同時は IRQ 共有段で受け入れ、PI 単独・別線の回帰は模型で確認する。Ra266 は上記の実出力窓で判定。 | userland/cmds/v86.c・v86_session.c・v86_io.c。片ベース UNKNOWN で SOFT を選ぶ |
+| ゲスト FIFO 用 PCM 一括転送 ABI（150–300、FM 聴取の後） | 末尾追加・生成・C89 検査・clean/all。片列が空の場合・両列同時刻と満杯再試行で通番・標本を比較。順序反転、二重消費、片列取得直後の合成を変異にする。 | sdk/kapi.json と V3 の drain、アプリ側の userland/cmds/pc98/v86.c。左欄の三変異 |
+| V6/V8 → IL（250–400＋実機窓、V6 は V5・L3 後） | 保存済み判定を入力して実音源機の bitmap 差分ゼロをホストで確認。118 の実 FM＋PCM 同時は IRQ 共有段で受け入れ、PI 単独・別線の回帰は模型で確認する。Ra266 は上記の実出力窓で判定。 | userland/cmds/pc98/v86.c・v86_session.c・v86_io.c。片ベース UNKNOWN で SOFT を選ぶ |
 
 Q1 と一括転送は u32 の at_us（約 71.6 分）・seq（毎秒 1 万件で約 4.97 日）の一周をまたぐ入力を使い、内部の広い時刻と列順で同時刻の標本順を保つ。sid は毎秒 1 セッションでも約 136 年で一周し、直前の保留一件との一致だけを調べる。
 

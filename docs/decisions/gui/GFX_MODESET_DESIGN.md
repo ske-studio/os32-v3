@@ -163,7 +163,7 @@ GUI が 640×480×256 色以外で動くには、起動時の mode の指定 (gs
 | M2 v1 の共通の口を直接色に | 直接色の親 (Trident) の下の子が親の mode のまま始まる | gfx-direct/DESIGN.final.md の段 1a をそのまま (確定済み、実装の依頼だけ) |
 | M3 口の欄 (KAPI v107、①②④) | list が今の接続の行だけ・Trident に Hz、`gfxmode monitor` (見る) | H +14、sdk/kapi.json、V2/enum.c +25、V2/modeset.c +2、gfx_mode.h +2、GF/gf_v2_enum.c +35、GF/edid.c +15、GF/display/data.h +2、TRI/backend_trident.c +3、hwdev_layout.json と生成物、gfx2_abi.c +12、gfxmodes.c +60、fixture +90、KAPI_SPEC の版の表 |
 | M4 範囲の申告 (③) | `gfxmode monitor 30-81 56-76 110` → 再起動 → list に行が増える、`gfxmode test 800x600 16` | gfx_monitor.h 新設 20、monitor.c 新設 50、lib/bootjson.c +35、pc98/gfx_selector.c +10、powermac の同じ所 +6、GF/edid.c +40、data.h +2、modes.c +30、geforce_module.c +6、gf_v2_enum.c +10、hwdev_layout.json (gf4_data_ops)、gfxmodes.c +80、fixture +130 |
-| D1 32 bit の単色 8×8 模様の ROP (GeForce) | 32 bit の画面で模様つきの塗りがチップで動く (既定は切、診断で比べる) | GF/accel_rop3.c +15、GF/gf_v2_ops.c・gf_v2_preflight.c +20、切替の診断の命令 +30、userland/diag/gfx2_ge.c +90、fixture +80 |
+| D1 32 bit の単色 8×8 模様の ROP (GeForce) | 32 bit の画面で模様つきの塗りがチップで動く (既定は切、診断で比べる) | GF/accel_rop3.c +15、GF/gf_v2_ops.c・gf_v2_preflight.c +20、切替の診断の命令 +30、userland/diag/pc98/gfx2_ge.c +90、fixture +80 |
 | D2 実線 (GeForce、8・16・32 bit) | 線がチップで動く (既定は切、診断で比べる) | GF/accel_line.c 新設 110、accel_objects.c +20、accel.h +6、gf_v2_ops.c・gf_v2_preflight.c +35、gfx2_ge.c +20、fixture +120 |
 
 | 段 | host の試験 (期待の出所) と変異 | NP21/W・QEMU | 実機 Ra266 (今の配線、シリアルの rshell を開いたまま) |
@@ -177,7 +177,7 @@ GUI が 640×480×256 色以外で動くには、起動時の mode の指定 (gs
 
 - **D1 の中身**: 手本 X src/nv_xaa.c:163-180 (NVSetPattern)・376-423 (Mono8x8、色に `~0 << depth` を立てる :386-390)、src/nv_dma.h (PATTERN_FORMAT_DEPTH24 = 3)。今は GF/accel_rop3.c が cpp 4 を全部 UNSUPPORTED にしている。kind が GF3_PAT_MONO (GF/accel.h) の時だけ cpp 4 を通す。X に色つき 8×8 模様の入口は無い (nv_xaa.c に Color8x8 が無い) ので、GF3_PAT_COLOR の 32 bit は作らない。
 - **D2 の中身**: 手本 X src/nv_xaa.c:580-628 (SolidLine・HorVertLine・TwoPointLine、終点を描く時は (x2,y2)-(x2,y2+1) を足す :621-626)、:631-655 (切り抜き)、:711-716 (線の偏り OCTANT1・3・4・6)、src/nv_dma.h (LINE_FORMAT・LINE_COLOR・LINE_LINES)、オブジェクトの用意は :203-282。`int gf3_line(struct gf3_accel *, const struct gf3_surface *dst, i32 x1, i32 y1, i32 x2, i32 y2, u32 color, u32 alu, u32 planemask, u32 dl)` (新設、引数の並びは gf3_fill に合わせる)。HAL の GFX2_OP_LINE の約束 (終点・刻み) は変えず、チップの刻みが合うかを実機の画素の比べで決める。速度は合わせない。
-- **画素の比べ**: userland/diag/gfx2_ge.c (268 行) は共通の口だけで書かれている (gfx2_check_actual が HW の時だけ DRAW と SYSMEM の両方に同じ op を流して比べる、:26-38)。GeForce へ広げる所は 3 つ: 画素を 32 bit でも持つ (今は 8・16 bit、:9-13)、走査の面を自分で作る装置の mode_set (今は head.scanout_sid を渡す、:234)、模様つきの塗りの例。
+- **画素の比べ**: userland/diag/pc98/gfx2_ge.c (268 行) は共通の口だけで書かれている (gfx2_check_actual が HW の時だけ DRAW と SYSMEM の両方に同じ op を流して比べる、:26-38)。GeForce へ広げる所は 3 つ: 画素を 32 bit でも持つ (今は 8・16 bit、:9-13)、走査の面を自分で作る装置の mode_set (今は head.scanout_sid を渡す、:234)、模様つきの塗りの例。
 - **既定は切**: Trident の時と同じ進め方 (切替の番号を診断の命令で入れ、実機で合格した機能だけを後で既定にする。形は TRI_TEST_GE_MASK、sys/include/tri_command_contract.h)。GeForce の側の切替は新設。
 - **実機で出してよい信号**: M1・M3・D1・D2 は今出ている 640×480@60 だけ。M4 は申告の範囲の中で、端でない行を低い方から。EDID の道はモニタ直結の回が有った時だけ実機で見る。
 - **戻し方**: 待つ (10 秒)。戻らなければシリアルから `reboot` (何も保存しないので次は元のまま)。申告を取り消すのは `gfxmode monitor none` → `reboot`。

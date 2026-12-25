@@ -37,7 +37,7 @@ TTF の扱い (ユーザー決定 2026-09-30):
 - **サブセット TTF (`tools/subset_font.py` が作っていた `ipaexg_subset.ttf`) は廃止**した。
   TTF はゲストに配らない (`userland/deploy.yaml` にフォントの項目は無い) — 日本語 OpenType を
   ゲストで使う人は、ビルドで取得したこのディレクトリの原本をそのまま `/data/ipaexg.ttf` に置く
-  (`font_test` が読む。明朝の試験は `/data/ipaexm.ttf`)。
+  (明朝は `/data/ipaexm.ttf`)。
 - **v3 (os32-v3) には TTF を持っていかない** (リポジトリに含めない点は同じ)。ライセンス文・
   この README・`tools/fetch_fonts.py` は持っていき、v3 の OpenType 層はビルド時に取得した ttf を
   配布物に入れる (同意した人がビルドした物。配布物にはライセンス文を添える)。CUI は

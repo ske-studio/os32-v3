@@ -6,7 +6,7 @@ NP21/W (ai-debug 版) の HTTP API 経由で OS32 のシェルを触らせる最
 ```
 python3 tools/emu_agent/agent.py run "ver を実行してバージョンを報告して"
 python3 tools/emu_agent/agent.py run "..." --model gemma4-it:e4b --max-steps 12
-python3 tools/emu_agent/agent.py suite tools/emu_agent/tasks/regress.txt   # 定型回帰
+python3 tools/emu_agent/agent.py suite path/to/tasks.txt
 python3 tools/emu_agent/agent.py suite tools/emu_agent/tasks/v86_dos.txt   # DOS 操作
 python3 tools/emu_agent/agent.py tail            # 直近セッションのログ末尾
 ```
@@ -66,7 +66,6 @@ SUMMARY 表と全体の `RESULT:` を出す。
 | `make check` | 2 |
 | `os32-cycle deploy` → ver | 2 |
 | DOS ブート (cmd_nowait) → dir → CTRL+STOP → ver (`tasks/v86_dos.txt`) | 11 |
-| 定型回帰 6 本 (`tasks/regress.txt`: selftest / klibc_test / alloc_demo / ring3_fault / パイプ / screenshot) | 2〜3 ずつ |
 
 ## MCP
 

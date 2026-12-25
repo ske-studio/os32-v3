@@ -449,6 +449,18 @@ fn screen_page(st: &mut wm::GuiState) {
             assert!(key(st,0x1c));
         }
     }
+    // A held foreground app must keep polling while the Busy message is open.
+    st.windows[0].owner = 2;
+    trace(|t| { t.fail_op = None; t.executed.clear(); });
+    enter(st);
+    assert!(key(st, 0x1c));
+    assert!(screen::pending());
+    screen::consume(st);
+    assert!(modal::is_open() && !modal::is_settings());
+    assert!(!settings::pending(), "refused screen test blocked polling");
+    assert!(trace(|t| t.executed.is_empty()));
+    assert!(key(st, 0x1c));
+    assert!(!screen::consume(st) && !modal::is_open(), "spurious test failure");
     trace(|t| t.test_exit = 0);
 }
 
@@ -832,6 +844,10 @@ fn draw_and_present() {
     }
     unsafe {
         let mut api = table::<KernelAPI>();
+        extern "C" fn held(id: i32) -> i32 { if id == 2 { 7 } else { 2 } }
+        extern "C" fn no_child(_: i32) -> i32 { 0 }
+        api.exec_app_state = held;
+        api.launch_child = no_child;
         api.in2_mouse_state = mouse_state;
         api.kcg_read_ank = ank;
         api.unicode_to_jis = jis;
@@ -1016,6 +1032,35 @@ fn draw_and_present() {
     }
     screen_page(&mut st);
     assert!(st.windows[0].used && st.windows[0].visible);
+    st.windows[1] = st.windows[0];
+    st.windows[1].owner = 3;
+    st.windows[1].x = 300;
+    st.zorder[..2].copy_from_slice(&[1, 0]);
+    st.z_count = 2;
+    assert_eq!(st.hit_window(320, 60), Some(1));
+    assert!(!crate::modal::is_open());
+    static mut SLOT: [u32; os32api::gui::proto::GUI_SLOT_SIZE / 4] = [0; os32api::gui::proto::GUI_SLOT_SIZE / 4];
+    st.shm_base = u32::try_from(core::ptr::addr_of_mut!(SLOT) as usize).unwrap() - wm::GUI_SHM_OFFSET;
+    let slot = st.alloc_slot(2).unwrap();
+    crate::multiapp::sync_av_focus(&st);
+    crate::excl::observe(&mut st);
+    crate::excl::settle(&mut st);
+    let (x, y) = st.windows[0].client_origin();
+    crate::input::edge_x3(&mut st, x + 5, y + 5, 1, true);
+    assert_eq!(crate::ring::pending(&st, slot), 1);
+    wm::activate_index(&mut st, 1);
+    assert!(crate::modal::is_open());
+    crate::input::edge_x3(&mut st, x + 5, y + 5, 1, false);
+    assert_eq!(crate::ring::pending(&st, slot), 2, "lost release on refused switch");
+    crate::modal::on_key(&mut st, 0x1c, 0, 0);
+    assert!(!crate::modal::is_open());
+    crate::input::edge_x3(&mut st, 320, 60, 1, true);
+    assert_eq!(st.front_owner(), 2);
+    assert!(crate::modal::is_open());
+    crate::input::edge_x3(&mut st, 320, 60, 1, false);
+    crate::modal::on_key(&mut st, 0x1c, 0, 0);
+    assert!(!crate::modal::is_open());
+    assert_eq!(crate::ring::pending(&st, slot), 2, "refused click reached front window");
     assert_eq!(gx::close(), 0);
     sound_handoffs();
 }

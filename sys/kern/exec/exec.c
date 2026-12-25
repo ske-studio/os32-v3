@@ -1,5 +1,6 @@
 #include "../../input/input_policy.h"
 #include "install_management.h"
+#include "platform_host.h"
 #include "av_contract.h"
 #include "sys/kern/idle_work.h"
 #include "exec_legacy.h"

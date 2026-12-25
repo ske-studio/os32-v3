@@ -9,7 +9,7 @@ OS32 は WSL 上で組み、Windows 側の NP21/W (ai-debug fork) の中で動�
     python3 .claude/skills/run-os32/driver.py doctor
     python3 .claude/skills/run-os32/driver.py status
     python3 .claude/skills/run-os32/driver.py cmd 'ver'
-    python3 .claude/skills/run-os32/driver.py cmd --wait 'kstr_bench > /tmp/k.txt'
+    python3 .claude/skills/run-os32/driver.py cmd --wait 'db_test > /tmp/k.txt'
     python3 .claude/skills/run-os32/driver.py pull /tmp/k.txt out.txt
     python3 .claude/skills/run-os32/driver.py shot screen.png
     python3 .claude/skills/run-os32/driver.py build

@@ -160,7 +160,7 @@ pub fn slot() -> u32 {
     c().slot
 }
 
-/// スロット先頭 (デバッグ / `gui_bench` の予備領域読み出し用)。
+/// スロット先頭 (デバッグ / 計測用の予備領域読み出し用)。
 #[inline]
 pub fn slot_base() -> *mut u8 {
     c().base

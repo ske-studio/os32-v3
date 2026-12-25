@@ -5,6 +5,7 @@ static unsigned long long trace;
 static int begin_rc, end_rc, error, context_rc;
 
 #ifdef SHELL_AS_APP
+void os32_yield_tick(void) {}
 static int at_context, at_run, profile_status, notice, reads, requests, sync_calls, yields;
 static char request[LAUNCH_CMDLINE_MAX];
 int setvbuf(FILE *stream, char *buffer, int mode, size_t size) { return 0; }

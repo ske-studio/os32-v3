@@ -13,7 +13,8 @@ def verify(config):
     plan = load_plan("build/packages.yaml")
     with tempfile.TemporaryDirectory() as tmp:
         # 実際の一覧の glob に、機種ごとに違う入力を与える。
-        for path in ("docs/manpages/ver.1", "userland/cmds/v86.bin",
+        for path in ("docs/manpages/ver.1", "userland/cmds/pc98/v86.bin",
+                     "userland/diag/hw/gf_regs.hwb",
                      "build/out/ppc-powermac/user/cmds/cat.bin"):
             host = Path(tmp) / path
             host.parent.mkdir(parents=True)

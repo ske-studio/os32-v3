@@ -14,6 +14,8 @@
 
 extern KernelAPI *kapi; /* CRT0 もしくはメインから初期化されて渡される */
 
+#include "yield_tick.inc"
+
 #define ALIAS(f) __attribute__((weak, alias(#f)))
 
 void __attribute__((weak)) _init(void) {}

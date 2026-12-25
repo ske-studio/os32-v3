@@ -13,6 +13,16 @@ make iso
 make clean
 ```
 
+#### USER の静的ライブラリと診断
+
+PC-98 は `make libs programs`、PowerMac は `make ARCH=ppc PLATFORM=powermac libs programs` で組む。両方とも `all` に含む。
+静的ライブラリは `build/libs.mk` の同じ一覧から作る。PC-98 は `build/out/lib/` にアーカイブを置き、オブジェクトはソースの隣に置く。
+PowerMac は `PPC_USER_OUT` (既定は `build/out/ppc-user/`) とその下の `obj/` に分ける。製品の像を組む時の置き場は `build/out/ppc-powermac/user/`。
+tilemap の x86 アセンブリは PC-98 だけで組む。
+
+`build/apps.mk` は命令と診断の直下・対象 CPU・対象機種の C ソースを拾う。別の入口と Rust の試験もここに登録する。
+PowerMac では `userland/` からの相対パスを出力先にも使い (例: `diag/powermac/paldac.bin`)、受入の像で短い名前が必要な時だけ写す。組み立ての一覧を増やしても、製品の RAM root や HDD の配布対象は増えない。
+
 #### host 画面比較試験用の日本語フォント (IPAex)
 
 `ipaexg.ttf` / `ipaexm.ttf` (IPAex フォント Ver.004.01) は**リポジトリに含めない** (ユーザー決定
@@ -237,7 +247,10 @@ os32-v3/
 │   ├── net/        ネットワークの共通層 (link と一括転送の link_bulk.inc)
 │   └── platform/   機種依存の実装 (pc98/、powermac/)。PC-98 の V86 モニタは pc98/legacy/
 ├── lib/            汎用ライブラリ (utf8, path, sqlite3, zlib, microtar 等。vendor したものは各ディレクトリの README.OS32 が出所とライセンスの正典)
-├── userland/       ユーザー空間 (shell/, gshell/ (GUI シェル, Rust), cmds/, system/, tests/, rust/ (libos32gui 等), lib/)
+├── userland/       ユーザー空間 (shell/, gshell/ (GUI シェル, Rust), system/, rust/ (libos32gui 等), lib/)
+│   ├── cmds/       命令。直下は共通、pc98/ は PC-98 専用
+│   ├── diag/       診断。直下は共通、x86/ は CPU 専用、pc98/ は機種専用
+│   └── rust/x86/   x86 専用の Rust クレート
 ├── tests/          登録検査の本体、登録表 registry.toml、実行・集計の入口
 ├── .github/        統合と手動の CI は workflows/restructure-build.yml
 ├── apps/           git submodule (ske-studio/os32-apps) — 標準アプリ。make external / make apps
@@ -821,7 +834,7 @@ python3 tools/mkpkg.py --list packages/NORMAL.PKG                # 中身の一�
 | `MINIMAL.PKG` | `core` + `base` — **CUI のレスキュー兼インストーラ** (下)。カーネル、unicode.bin、shell、filetypes、settings.tsv、install / cdinst / hsync、less / grep / hexdump / lz4 / cfg + 媒体だけの settings.db。FD への収録条件は下の「起動 FD と MINIMAL」 | 1. Minimal 以上 | 13 本 / 861,245 B |
 | `GUI.PKG` | `gui` — gshell、libos32gui.shlib、shlib を使うアプリ (filer / edit_gui / about / 端末 t5a_display)。shlib を使う試験アプリ (gui_demo / gdi_test / v12_api_test …) は `test` のまま DEBUG | 2. Normal 以上 | 13 本 / 3,139,217 B (2026-12-24) |
 | `NORMAL.PKG` | `programs` / `docs` / `data` — コマンドとアプリ (sh / more / find / sort / head / tail / wc / tee / touch / sleep / diff / du / cal / man / ime / v86 …)、man ページ、FEP 辞書 (現在は NORMAL2.PKG に `assets/fep.db` を収め、ゲストの `/db/fep_m.db` に置く)。**TTF は入れない** (2026-09-30: 日本語 OpenType は同梱しない、サブセット TTF は廃止) | 2. Normal 以上 | 95 本 / 6,569,090 B (2026-09-30、サブセット TTF 3,348,916 B と MGX 7 本を外した後。外す前は 10,130,774 B) |
-| `DEBUG.PKG` | `test` — 試験バイナリと試験用データ | 3. Full | 123 本 / 4,468,565 B、続きの `DEBUG2.PKG` は 23 本 / 944,108 B (2026-12-24、端末は GUI に移動) |
+| `DEBUG.PKG` | `test` — 試験バイナリと試験用データ | 3. Full | 69 本 / 3,350,433 B (2026-12-25) |
 
 cdinst の展開は依存の順 BOOT → MINIMAL → GUI → NORMAL → DEBUG。Minimal だけの HDD で
 `/etc/system.cfg` が `GUI=1` でも、gshell が無いのでカーネルは `gshell load failed -> CUI shell`
@@ -905,8 +918,7 @@ mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以�
 **2HD 359KB / 1221KB、1.44MB 568KB / 1424KB** (MINIMAL をレスキュー兼インストーラに絞った後。
 絞る前は 2HD が数 KB 溢れて作れず、1.44MB は 211KB)。2026-11-08 (アプリの .text を読み取り専用にして末尾をページの境目に揃え、2HD が 54KB に減ったので `fd.exclude` に hexdump.bin を足した後 — ユーザー決定) は **2HD 75KB、1.44MB 266KB** (1.44MB は hexdump を外す前の値)。2026-11-11 に sqlite.mod を除外した後は **2HD 443KB、1.44MB 655KB**。2026-12-23: 許諾の文を LZ4 にし、lz4 を足し、less・hexdump を戻した後は **2HD 140,288 B、1.44MB 361,984 B**。
 [mkfat12.py](../tools/mkfat12.py) は起動 FD の空きが 64 KiB 未満なら生成を失敗させる。MINIMAL を変更したら `make all` の FD の行 (`クラスタ使用: … 残り …KB`) で残量を確認する。
-以前 FD にだけあった試験用の `/bin/timetest.bin` / `/bin/pcmtest.bin` は外した (DEBUG の
-`/usr/bin/time_test.bin` / `pcm_test.bin`)。撤去前の配布試験では case 7 が
+以前 FD にだけあった試験用の `/bin/timetest.bin` / `/bin/pcmtest.bin` は外した。撤去前の配布試験では case 7 が
 実物の 2 つのイメージを FAT12 として読み戻し、構成とバイト列で等しいことを確かめた。case 7b は
 配布物の `os32_boot.d88` のセクタを並べ直して `os32_boot.img` (RAW) と同じバイト列かを確かめた
 (各トラックの R が重複なく 1〜spt であることも)。
@@ -914,7 +926,8 @@ mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以�
 #### 命令を足す時に書く場所
 
 通常の命令を足す時は `userland/cmds/<名>.c` を置くと、両機種で自動的に組まれる。
-追加のコンパイルフラグ・リンク入力・依存や機種の限定は `build/apps.mk` に書く。
+CPU・機種専用の命令と診断は、それぞれの下の `<CPU>/`・`<機種>/` に置く。
+追加のコンパイルフラグ・リンク入力・依存は `build/apps.mk` に書く。
 検査を通すには、`build/sources/ownership.mk` の `OWN_COMPILE` の行 (組む構成) も書く。
 そのうえで、§8-6 の手順で生成表を更新する。
 
@@ -922,7 +935,7 @@ mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以�
 
 `sdk/mkos32x.py` に渡す引数をプログラムごとに決めるデータファイル。`build/programs.mk` の
 `userland/%.bin` ルールが `awk` で引き、キーはリポジトリルートからの拡張子なしパス
-(例: `userland/diag/blit_test`)。`#` 始まりはコメント、行が無いプログラムは既定値。
+(例: `userland/diag/gfx200_test`)。`#` 始まりはコメント、行が無いプログラムは既定値。
 
 | 列 | 意味 | 省略時 |
 |---|---|---|
@@ -942,9 +955,9 @@ mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以�
 `cui` は「GUI から起動してはいけない」という宣言 (票 T8-2)。`v86_selftest` / `v86_disktest` /
 `v86_boot` / `v86_boot2` を呼ぶ V86 / VDM 系に立てる。これらは CPL=3 のプログラムだが KAPI の
 向こうで低位メモリ・BIOS・テキスト VRAM を丸ごと使うので、`--cpl0` の砦では捕まらない
-(`userland/cmds/v86.bin` の flags は 0x0 だった = 受入 F5 の不合格)。GUI からの `exec_start` は
+(`userland/cmds/pc98/v86.bin` の flags は 0x0 だった = 受入 F5 の不合格)。GUI からの `exec_start` は
 `OS32_ERR_INVAL` で断り、CUI からは従来どおり通す。グラフィック VRAM を直接書く検証用
-バイナリ (`ring3_hello` / `ring3_fault` / `ring3_guard`) は app.conf を持たないので
+バイナリ (`ring3_hello` / `ring3_guard`) は app.conf を持たないので
 `build/programs.mk` の explicit ルールで `--cui-only` を付けている。
 
 `launcher` は「このプログラムは `launch_req` で WM に外部プログラムの起動を頼む」という宣言

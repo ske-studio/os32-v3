@@ -1,4 +1,4 @@
-//! multiapp.rs — GUI アプリ 4 本の同時実行、WM (gshell) 側 (票 K5b-W)。
+//! multiapp.rs — GUI アプリを 4 本まで保持し、前面の 1 本だけを進める WM (gshell) 側の処理 (票 K5b-W)。
 //!
 //! カーネル (K5b-K、KAPI v44) が持つのは**機構だけ** — `exec_start` /
 //! `exec_park` / `exec_resume` / `exec_kill` と「park は `OP_WAIT` 由来の
@@ -39,7 +39,7 @@
 //! と上界 (30) は 1 つも変えていない。
 //!
 //! 票 T8 §7 D8 で park 点が 3 つになった。`kbd_trygetchar` をポーリングする
-//! 全画面 GFX プログラムは `APP_STATE_WAIT_POLL` で、**常に ready だが
+//! 全画面 GFX プログラムは `APP_STATE_WAIT_POLL` で、**家族なら ready で
 //! 優先度は最下位** ([`poll_ready`] / [`pick_poll`] / 模型の `ma_pick_poll`)。
 //! 入力群も導出群も空の周にしか選ばないので、ここでも D11-3 の規則と
 //! 上界 (30) は動かない (最下位 = 他が ready な周は候補にならない)。
@@ -156,6 +156,8 @@ impl App {
 }
 
 pub struct Multi {
+    fam: [bool; MAX_APPS],
+    fam_head: (i32, i32),
     apps: [App; MAX_APPS],
     /// 直前に走ったアプリ ID (巡回の起点)。0 = 無し。**resume 側で進める**
     /// (D11-7 の最後: 模型が resume 側なので実装も揃える)。
@@ -201,6 +203,8 @@ pub struct Multi {
 
 impl Multi {
     const NEW: Multi = Multi {
+        fam: [false; MAX_APPS],
+        fam_head: (0, 0),
         apps: [App::NEW; MAX_APPS],
         last_run: 0,
         input_streak: 0,
@@ -533,7 +537,56 @@ fn kbd_pending() -> u32 {
 /// カーネルが持つこの ID の状態 (`exec_app_state`)。
 #[inline]
 fn app_state(id: i32) -> i32 {
-    unsafe { (os32api::api().exec_app_state)(id) }
+    match unsafe { (os32api::api().exec_app_state)(id) } {
+        APP_STATE_WAIT_HELD => APP_STATE_WAIT_POLL,
+        state => state,
+    }
+}
+
+const APP_STATE_WAIT_HELD: i32 = 7;
+
+fn app_held(id: i32) -> bool {
+    unsafe { (os32api::api().exec_app_state)(id) == APP_STATE_WAIT_HELD }
+}
+
+pub fn held(st: &GuiState) -> bool {
+    let mut id = head(st);
+    for _ in 0..MAX_APPS {
+        if idx(id).is_none() { break; }
+        if app_held(id) { return true; }
+        id = unsafe { (os32api::api().launch_child)(id) };
+    }
+    false
+}
+
+fn head(st: &GuiState) -> i32 {
+    let front = st.front_owner();
+    let full = crate::fullscreen::owner();
+    if full != 0 && !chain_contains(front, full) { full } else { front }
+}
+
+// X1 cannot query launch_child. Cache both inputs to the head selection.
+pub fn refresh(st: &GuiState) {
+    let mut fam = [false; MAX_APPS];
+    let mut id = head(st);
+    for _ in 0..MAX_APPS {
+        let Some(i) = idx(id) else { break };
+        fam[i] = true;
+        id = unsafe { (os32api::api().launch_child)(id) };
+    }
+    m().fam = fam;
+    m().fam_head = (st.front_owner(), crate::fullscreen::owner());
+}
+
+pub fn in_family(st: &GuiState, id: i32) -> bool {
+    use os32api::gui::proto::{GUI_SESSION_SHUTDOWN, GUI_SESSION_SWITCH_CUI};
+    if st.quit || matches!(session::pending_action(), GUI_SESSION_SWITCH_CUI | GUI_SESSION_SHUTDOWN) {
+        return true;
+    }
+    if m().fam_head != (st.front_owner(), crate::fullscreen::owner()) {
+        return id == st.front_owner() && id != 0;
+    }
+    idx(id).is_some_and(|i| m().fam[i])
 }
 
 /// 起動要求表 (KAPI v49) に取りに来てほしい要求が積まれているか (票 T9 D3 (2))。
@@ -583,10 +636,11 @@ fn injected_key_empty(id: i32) {
 /// 無関係なWAIT_KEYに取得権を与えない。端末由来が空で、成功したWM注入の
 /// 候補も無ければKAPI 1本で終わる。候補は未読の保証ではなく、実際の宛先
 /// 照合はexec_resume先のカーネルが行う。AGAINで候補を降ろす。
-pub fn key_ready(id: i32) -> bool {
+pub fn key_ready(st: &GuiState, id: i32) -> bool {
     if idx(id).is_none() {
         return false;
     }
+    if !in_family(st, id) { return false; }
     if kbd_pending() == 0 && !injected_key_hint(id) {
         return false;
     }
@@ -623,7 +677,9 @@ fn end_unconnected_key_wait(st: &mut GuiState) -> bool {
         let id = APP_ID_MIN + i as i32;
         if !m().key_wait_checks[i] { continue; }
         m().key_wait_checks[i] = false;
-        if m().apps[i].alive && app_state(id) == APP_STATE_WAIT_KEY
+        if !m().apps[i].alive { continue; }
+        let state = app_state(id);
+        if (state == APP_STATE_WAIT_KEY || (state == APP_STATE_WAIT_POLL && is_slotless(st, i)))
             && !key_input_connected(st, id)
         {
             let rc = kill_for_request(id);
@@ -643,7 +699,8 @@ fn end_unconnected_key_wait(st: &mut GuiState) -> bool {
 /// 打鍵は入力そのものなので鍵待ちも**入力群**に入れる。選択規則 (D11-3:
 /// ID 昇順の巡回、入力優先の据え置き上限 4、ラウンドの turn) は不変。
 pub fn input_ready(st: &GuiState, id: i32) -> bool {
-    if key_ready(id) {
+    if !in_family(st, id) && app_state(id) != APP_STATE_PARKED { return false; }
+    if key_ready(st, id) {
         return true;
     }
     match st.slot_of_owner(id) {
@@ -658,17 +715,18 @@ pub fn derived_ready(st: &GuiState, id: i32) -> bool {
     if idx(id).is_none() {
         return false;
     }
+    if !in_family(st, id) && app_state(id) != APP_STATE_PARKED { return false; }
     if input_ready(st, id) {
         return false;
     }
-    if crate::window_bind::wake_pending(st, id) || timer::has_expired(st, id, st.now) {
+    if crate::window_bind::wake_pending(st, id) || (in_family(st, id) && timer::has_expired(st, id, st.now)) {
         return true;
     }
     /* park した時点の `OP_WAIT` の期限。カーネルは持っていない (park は
      * syscall フレームだけを保存する) ので、WM が控えて自分で見る。 */
     if let Some(i) = idx(id) {
         let a = &m().apps[i];
-        if a.has_deadline && st.now.wrapping_sub(a.deadline) < 0x8000_0000 {
+        if in_family(st, id) && a.has_deadline && st.now.wrapping_sub(a.deadline) < 0x8000_0000 {
             return true;
         }
     }
@@ -690,16 +748,19 @@ pub fn derived_ready(st: &GuiState, id: i32) -> bool {
 
 /// ポーリング群 (票 T8 §7 D8): 協調 yield で止まっている (`WAIT_POLL`)。
 ///
-/// 起床の理由は要らない — **常に ready** で、譲った 1 周が終われば必ず戻す
-/// (戻さないと全画面 GFX プログラムが二度と進まない)。そのかわり優先度は
+/// 家族のほかに、音やホスト要求の保持中と窓への接続前だけを起こす。優先度は
 /// **最下位**で、[`pick`] は入力群も導出群も空の周にしか [`pick_poll`] を
 /// 呼ばない。だから [`ready`] には**入れない** — 入れると走っているアプリが
 /// 「他に ready が居る」で譲り続け、D11-3a の上界 (30) の前提が変わる。
-pub fn poll_ready(id: i32) -> bool {
+pub fn poll_ready(st: &GuiState, id: i32) -> bool {
     if idx(id).is_none() {
         return false;
     }
-    app_state(id) == APP_STATE_WAIT_POLL
+    match unsafe { (os32api::api().exec_app_state)(id) } {
+        APP_STATE_WAIT_HELD => true,
+        APP_STATE_WAIT_POLL => in_family(st, id) || !key_input_connected(st, id),
+        _ => false,
+    }
 }
 
 #[inline]
@@ -714,12 +775,12 @@ fn ready(st: &GuiState, id: i32) -> bool {
 /// だけ。`op_wait` の中は `wm_cycle` + `sys_halt` を回るだけで
 /// [`pick_poll`] を呼ぶ点 (= WM top-level) へ行けないので、これが無いと
 /// ポーリングの 1 本は永久に起きない (PM 実測 2026-09-12、受入 F8 不合格)。
-fn poll_live(cur: i32) -> bool {
+fn poll_live(st: &GuiState, cur: i32) -> bool {
     let mm = m();
     let mut i = 0;
     while i < MAX_APPS {
         let id = APP_ID_MIN + i as i32;
-        if mm.apps[i].alive && id != cur && poll_ready(id) {
+        if mm.apps[i].alive && id != cur && poll_ready(st, id) {
             return true;
         }
         i += 1;
@@ -825,7 +886,7 @@ fn pick_poll(st: &GuiState) -> i32 {
         if !mm.apps[i].alive || id == mm.running {
             continue;
         }
-        if !poll_ready(id) {
+        if !poll_ready(st, id) {
             continue;
         }
         let now = *now.get_or_insert_with(crate::poll_clock::poll_now);
@@ -1005,7 +1066,7 @@ pub fn should_park(st: &GuiState, cur: i32) -> bool {
      * 「top-level へ戻る道が開くか」だけ。据え置き (`input_streak`) は
      * ready のときと同じに効かせる (自分の打鍵を取りこぼさない)。
      * 譲りが増えるだけなので D11-3a の上界 (30) は伸びない。 */
-    if !other_ready && !poll_live(cur) {
+    if !other_ready && !poll_live(st, cur) {
         return false;
     }
     if input_ready(st, cur) && mm.input_streak < INPUT_STREAK_MAX {
@@ -1078,6 +1139,7 @@ pub fn resume_one(st: &mut GuiState) -> bool {
     // exec_start can return after this iteration's X3. Consume STOP before
     // waking a completed-syscall frame, including raw not yet seen by X4.
     crate::input::capture_keyboard(st, crate::input::Ctx::Standalone);
+    refresh(st);
     if crate::top_level_abort(st) != 0 {
         return true;
     }

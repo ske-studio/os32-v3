@@ -7,7 +7,7 @@
 | 利用者 | 取得先と用途 |
 |---|---|
 | pc98emu | `git archive <SHA> tools/sound/snd2/` で音声の台本・WAV 生成・PCM 照合を取得する。GUI は `tools/ops/pc98_in2_gui.py`、共通の試行は隣の `in2_gui_trial.py` を使う。 |
-| 実機ノート | 音声の手順は `tools/sound/snd2/README.md`。ゲストの実行一覧は `tools/guest_tests.txt`、手動受入の手順と合否は `tools/guest_acceptance.yaml` にある。 |
+| 実機ノート | 音声の手順は `tools/sound/snd2/README.md`。手動受入の手順と合否は `tools/guest_acceptance.yaml` にある。 |
 | os32powerpc | 遠隔シェルの受入は `python3 -B -m tests.infra.ci run --check ppc_link_session`。未移行の手動観測では `tools/ppc/link_sh_run.py` が `tests/support/fixtures/ppc_link/flow.inc` を読む。枝の載せ直しに使う表は `tools/ci/replay/move_map.json`。 |
 
 手動の GUI・ARM 計測・H2 診断・実機採取と文書保守の台本は `tools/ops/` に置く。
@@ -23,22 +23,7 @@ rshell_recover の open_port/exchange を使い、受信を底の raw へ記録�
 - [gf_accel](gf_accel.md)
 - [ppc_qemu](ppc_qemu.md) — PowerPC の QEMU の受入の台本の落とし穴 (撮影の時・キー・変異の目印・期待の出所・CI の重み)
 
-## gfx-lib2 詳細5　動画とカーソルの重なり（5f-3）
-
-[詳細5 §5](../../../decisions/gui/GFX_LIB2_D5_DESIGN.md) の画面受入は取り込み後に PM が行う。
-5f-ゲストで `gxlayer` を収録した M2 以後の像を使う。5f-3 の像だけでは実行できない。
-5f-ゲストの後、PowerMac で `gxlayer 30` を起動する受入像は、通常は空の `KB_ROOT_BINS` に `gxlayer` を加えて組む（`build/targets/ppc-powermac.mk`）。
-PC-98 は NP21/W で標準4面・PEGC・Cirrus、
-PowerMac は QEMU の of_fb を選び、起動ログで実際の提供者を確かめる。
-Trident・GeForce の実機確認は受入に含めない。
-提供者が違う回は未確認と記録する。像の SHA、提供者、mode、各点の画面と終了ログを組にして残す。
-
-1. CUI から `gxlayer 30` を起動する。head 0 の画面を各点で採取し、30 秒以内に `n` で次へ進む。
-2. P1 は全面が番号 1。P2 は (100,100) に白い十字と半透明の縁。P3 は (200,120) の 128×96 に縦縞が加わる。
-3. P4 は (190,110) の 150×120 の背景だけが番号 2 になり、縞と十字が残る。P5 は十字が (260,160) の縞の上に移り、旧位置は番号 1 に戻る。
-4. P6 は十字だけが消え、下の縞が連続する。P7 は縞も消え、番号 2 の矩形が欠けずに残る。終了後は CUI に戻り、SET の照会が 1、最終行が `gxlayer PASS rc=0 points=7` であることを確認する。画面との差異があれば失敗とする。
-
-この列は SDK の全画面経路を通す。色交換と OSRI の遮蔽はホストの別の列で採点する。
+## gfx-lib2 詳細5
 
 ### 提供者の確認
 

@@ -150,7 +150,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 
 | ID | 残り | いつ・条件 |
 |---|---|---|
-| 86 PCM の保留 3 件 (SND86-FAIL-REASON・SND86-MATEX-PCM・SND86-14-FM-RC10) | (1) mucom の再生の失敗が「mucom: playback failed」だけで理由が出ない (userland/cmds/mucom/play.c) (2) Mate-X 単体の PCM の構成で CS4231 の PCM を断って登録しない (sys/dev/sound/cs4231/pcm_module.c の pcm_boot_refusal) (3) PC-9801-14 の構成で起動時の `[fm] module rc=` が rc=10 と出る。依頼 389 の表 (2026-12-20、main f68fe8f) で見つけた。[86 PCM の設計](../../decisions/sound/SND_86PCM_DESIGN.md) §15 で範囲の外、合否の期待はまだ無い | 保留。ユーザー 2026-12-20「86とwssで動けば後はいい」、2026-12-21「86の件はとりあえず置いておいて」。再開の指示で設計から起こす (U82) |
+| 86 PCM の保留 2 件 (SND86-MATEX-PCM・SND86-14-FM-RC10) | (2) Mate-X 単体の PCM の構成で CS4231 の PCM を断って登録しない (sys/dev/sound/cs4231/pcm_module.c の pcm_boot_refusal) (3) PC-9801-14 の構成で起動時の `[fm] module rc=` が rc=10 と出る。依頼 389 の表 (2026-12-20、main f68fe8f) で見つけた。[86 PCM の設計](../../decisions/sound/SND_86PCM_DESIGN.md) §15 で範囲の外、合否の期待はまだ無い | 保留。ユーザー 2026-12-20「86とwssで動けば後はいい」、2026-12-21「86の件はとりあえず置いておいて」。再開の指示で設計から起こす (U82) |
 | ARCH-BOOT-SKEL | 起動の骨格を共通の層へ ([ARCH_BOOT_SKELETON_DESIGN](../../decisions/ARCH_BOOT_SKELETON_DESIGN.md)) の実装 | 設計まで (ユーザー 2026-11-24「実装はしないでね」)。指示で着手 |
 | PCAT-1 | x86 の PC/AT への対応 (資料集は [docs/pcat](../../pcat/README.md)。見積り 2026-11-24: CUI 5 段 1,370〜2,540 行、GUI 6 段 1,570〜2,940 行) | ユーザーの指示で着手 |
 | NP21W-KEYEDGE-MERGE | NP21/W のフォークの枝 aidebug-key-edge (b49b96a83、/api/key の scan と down) をフォークの main に取り込むか。今は非公開の pre-release の exe を pc98emu が使う | ユーザーの判断 |
@@ -160,14 +160,15 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | PPC-FB-NEXT | FB 文字端末の後続: PC-98 で FB の端末を選ぶ (段 I)・複数の TEXT/console_route・PLANAR4・LZ4 の KCG1。今は PowerMac の INDEX8 を 1 面だけ ([今の作り](../../design/platform/powermac/README.md#画面入力)) | 各機能の段の取り込みの前に、その機種の画素の受入と x86 の CUI の回帰 |
 | FDISK-C2-PLACE | fdisk の裏側 3 ファイル (`sys/fs/pc98pt_edit.c`・両機種の `fdisk_backend.c`) が、`sys/` の下で `<string.h>`・`<stdio.h>` の関数を使う (形の上の [C2])。fdisk.bin に入るので動きは正しい | 急がない。次に fdisk を触る段で、置き場を直すか kstring に替える |
 | PPC-CD-UNIFY-BOOT | 統一盤 (両機種 1 枚の CD) から PowerMac を起動して導入まで通す検査 ([INSTALL_CD_LAYOUT_DESIGN](../../decisions/INSTALL_CD_LAYOUT_DESIGN.md) の段 C) | os32powerpc の次の PR の `ppc_gui_product` (7450・7400) が見る。main に入ったらこの行を消し、段 C を済みに |
-| MUCOM-SLOT | GUI の端末で `mucom play` を使うと、端末・sh・mucom・mucomplay で同時に動かせる 4 本の枠が埋まり、ファイラなどが「Too many programs (4 max)」で開けない | mucom が mucomplay に席を譲って 1 本減らす案。Ra266 の入れ直しの後 |
+| PPC-RAM-16M | PowerMac のカーネルが管理する RAM は 1〜15 MiB だけで、アプリに回るのは約 4 MiB。搭載が 512 MiB でも同じ | PPC_ALIGN_X86 の N9 (16 MiB を超える RAM と 1920x1200)。os32powerpc が CD の PR の次に出す |
+| MUCOM-SLOT・SND86-FAIL-REASON | 両機種で mucom に再生を統合。GUI 端末・sh・mucom で3枠。再生失敗時に段名と負の番号を表示する | 実装済み。両機種の枠数・中断後の再生・失敗表示は受入待ち |
 | EXT2-META-LATE | ext2 の管理情報をまとめて書く案 (M1)。設計 r1 とレビューまで、保留。先に入れたコピーの直しで Ra266 の HDD から HDD は 81 秒 → 64 秒 | Ra266 の入れ直しの後に cp の時間を測り、要るかを決める。やる時は「開いたままのファイルの末尾が電源断で残らない」をユーザーに確かめる |
-| TERM-YIELD-2 | GUI の端末で cmp・tar・hsync の間も、窓の移動と Ctrl+C が効くようにする (TERM_CANCEL の段 2)。実装とレビューは済み (枝 wt/term-yield2) | ONE-TASK と同じ候補で入れる |
-| ONE-TASK | 前面の窓のプログラムだけを進める。別の窓へ移ると前の物は止まり、戻ると続きから。止められない物の途中は移れない (U136)。今は裏の物も合間に進む | 設計のレビュー中。窓の管理の側だけを直す |
-| ONE-LIST | ライブラリとプログラムの組み立ての一覧を両機種で 1 つにし、PowerPC の 2 重実装を無くす (U137)。調査で、共通に寄せられる 2 重 25 件・仮の作り 13 件 | 段 L1 (一覧) は実装中 → L2 (配布と動作) → 共有ライブラリ・導入・部品の組み方 → `sfs lan`・boot.log・USB などの C の写し |
+| TERM-YIELD-2 | GUI の端末で cmp・cksum・md5sum・sha256sum・tar・hsync の間も、窓の移動と Ctrl+C が効くようにする (TERM_CANCEL の段 2)。ファイラの書き込みは最大 128 KiB | 実装済み、受入待ち。HDD 間の写しの所要時間を前後で比べる |
+| ONE-TASK | 前面の窓のプログラムと、そこから起動した物だけを進める。別の窓へ移ると前の物は止まり、戻ると続きから。音の装置かホストの要求を持つ物の途中は移れない (U136) | 実装済み、受入待ち (両機種 13 項目) |
+| ONE-LIST | ライブラリとプログラムの組み立ての一覧を両機種で 1 つにし、PowerPC の 2 重実装を無くす (U137)。調査で、共通に寄せられる 2 重 25 件・仮の作り 13 件 | 段 L1 (一覧、機種専用は置き場所で決める)・L2 (PowerMac への配布と、共通のライブラリの動作) は実装済み → 共有ライブラリ・導入・部品の組み方 → `sfs lan`・boot.log・USB などの C の写し |
 | KDBG-P3 | `probe list` が 0 件の時に名前の無い行を出す、ADD・DRAIN の後の STATUS の kdebug_call の失敗で終端の行を出さずに返る (hwb_probe.c の hwb_probe_execute) | HW-BASIC の probe を次に触る段 |
 | GFX-P3 | (a) GeForce の受入の残り P3 (カーソルの hide の PUT が key=-1 で 160 画素を戻す、ウィジェットの枠の外の 2 行、HC の熱の pause 中の lost の繰り返しなど。2026-11-09 の REVIEW.wave3・wave4) (b) 実機の道具の gserial leave が cui done の前に時間切れで rc=1 になることがある | GeForce の描画・表示を次に触る段 |
 | ARCH-INC-NAMES | ビルドの規則に残る、機種・CPU の名前付きの -I 18 行 (うち 10 行は PowerMac の規則が pc98・x86 を名指す。build/ppc-user.mk・build/ppc.mk・build/targets/ppc-powermac.mk ほか) を `$(INC_MACHINE)`・`$(INC_CPU)` か専用のファイルだけの規則へ (DECISIONS U126) | クリーンインストールの後。両機種の生成物が同じバイトである事を確かめる |
-| F-9 | USER の割当器の既知の限界: 主 arena の EXACT 伸長が割当ごとに 1 回失敗する (O(N))、大塊一覧の O(N) 走査、虫食いの free で extent 表 (32 本) が満杯だと unmap が EFULL (exit で回収)、大塊 realloc の旧 unmap だけ失敗すると成功を返しつつ errno=ENOMEM と旧ブロックが残る。64KiB の確保が ENOSPC で丸め量へ再試行する経路と、生きたブロックを持ったままの trim はホストの試験だけ。主な性能の問題は T3c4 で解消 (副 arena の最小 64KiB、小割当 256 個が 1.57 秒 → 0.10 秒、`~/os32-tmp/evidence/2026-10-18/t3b3_t3c4_np21w/RESULT.md`) | 実アプリの実測で問題が出た時、または P6 の割当器の見直し。採取の手順は tools/ops/t3c3.md |
+| F-9 | USER の割当器の既知の限界: 主 arena の EXACT 伸長が割当ごとに 1 回失敗する (O(N))、大塊一覧の O(N) 走査、虫食いの free で extent 表 (32 本) が満杯だと unmap が EFULL (exit で回収)、大塊 realloc の旧 unmap だけ失敗すると成功を返しつつ errno=ENOMEM と旧ブロックが残る。64KiB の確保が ENOSPC で丸め量へ再試行する経路と、生きたブロックを持ったままの trim はホストの試験だけ。主な性能の問題は T3c4 で解消 (副 arena の最小 64KiB、小割当 256 個が 1.57 秒 → 0.10 秒、`~/os32-tmp/evidence/2026-10-18/t3b3_t3c4_np21w/RESULT.md`) | 実アプリの実測で問題が出た時、または P6 の割当器の見直し。採取手順の記録は tools/ops/t3c3.md (旧版 8e4b3936c) |
 | KPEEK-LGY98 | `peek -l` の LAN の出口は e82557.mod (82557) だけ。LGY-98 には生フレームを送る口 (sys/net/link.h) が無く、NP21/W では常にシリアルへ戻る (設計どおり) | LGY-98 で LAN の出口が要る時に、送り口の設計から |
 | INSTALL-FILE-64M | インストーラの大きさの見積もり (userland/system の inst_disk.h・ext2_need.h) だけ、1 ファイル 67,383,296 バイトで断る。ext2 は約 16 GiB まで書ける。今の配布物には影響なし | 64 MB を越えるファイルを CD から入れる時。見積もりに三重間接の表を足す |

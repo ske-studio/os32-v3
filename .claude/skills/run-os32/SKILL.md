@@ -64,13 +64,13 @@ PC-9801 OS32 v2.0 (Ring3 Native)
 ### 短いコマンド
 
 ```bash
-python3 .claude/skills/run-os32/driver.py cmd 'ls -l /usr/bin/kstr_bench.bin'
+python3 .claude/skills/run-os32/driver.py cmd 'ls -l /usr/bin/db_test.bin'
 ```
 
 ### 長いコマンド (数十秒〜数十分)
 
 ```bash
-python3 .claude/skills/run-os32/driver.py cmd --wait 'kstr_bench > /tmp/k.txt'
+python3 .claude/skills/run-os32/driver.py cmd --wait 'db_test > /tmp/k.txt'
 ```
 
 長い処理では HTTP が時間切れになることがある。timeout だけでは実行継続・通信不整合・停止を区別できない。

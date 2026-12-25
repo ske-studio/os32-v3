@@ -31,8 +31,8 @@ def verify(config):
     sqlite = {"lib/sqlite3/sqlite3.c", "build/out/sqlite-proto/os32_sqlite_vfs.c",
               "build/out/ppc-kboot/link-sh/sqlite/os32_sqlite_vfs.c",
               "build/out/ppc-powermac/sqlite/os32_sqlite_vfs.c",
-              "userland/diag/sqlite_standalone/sqlite_user_vfs.c",
-              "userland/diag/sqlite_standalone/sqlite_standalone.c"}
+              "userland/diag/x86/sqlite_standalone/sqlite_user_vfs.c",
+              "userland/diag/x86/sqlite_standalone/sqlite_standalone.c"}
     for source, argv in objects.values():
         if source.endswith(".c"):
             groups[options(argv, source), source in sqlite, source == "lib/sqlite3/sqlite3.c"].add(source)

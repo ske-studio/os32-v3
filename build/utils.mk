@@ -4,6 +4,7 @@ UTIL_ZLIB := $(wildcard lib/zlib/*.c)
 UTIL_OBJ := $(UTIL_DEST)/utils
 UTIL_FLAGS := -I. -Os -ffunction-sections -fdata-sections -MMD -MP
 UTIL_SRC := $(UTIL_SBASE) $(UTIL_ZLIB) $(wildcard lib/nkf/*.c) lib/zlib/test/minigzip.c userland/cmds/utils/gunzip.c $(addprefix lib/sbase/,$(addsuffix .c,$(SBASE_NAMES)))
+UTIL_SRC += userland/cmds/utils/yield_read.c
 UTIL_OBJECTS := $(addprefix $(UTIL_OBJ)/,$(UTIL_SRC:.c=.o))
 $(UTIL_OBJ)/lib/sbase/%.o: private UTIL_FLAGS += -include userland/cmds/utils/compat.h
 $(addprefix $(UTIL_OBJ)/lib/sbase/,cmp.o cksum.o printf.o od.o): private UTIL_FLAGS += -include userland/cmds/utils/format.h
@@ -18,6 +19,9 @@ $(UTIL_OBJECTS): $(UTIL_OBJ)/%.o: %.c build/utils.mk | $(ABI_CONTRACT_ORDER)
 -include $(UTIL_OBJECTS:.o=.d)
 
 $(addprefix $(UTIL_DEST)/,$(addsuffix .elf,$(SBASE_NAMES))): $(UTIL_DEST)/%.elf: $(UTIL_OBJ)/lib/sbase/%.o $(addprefix $(UTIL_OBJ)/,$(UTIL_SBASE:.c=.o))
+UTIL_YIELD := $(addprefix $(UTIL_DEST)/,cmp.elf cksum.elf md5sum.elf sha256sum.elf)
+$(UTIL_YIELD): private UTIL_WRAP := --wrap=read --wrap=_read
+$(UTIL_YIELD): $(UTIL_OBJ)/userland/cmds/utils/yield_read.o
 $(UTIL_DEST)/gunzip.elf: private UTIL_WRAP := --wrap=main
 $(UTIL_DEST)/gunzip.elf: $(UTIL_OBJ)/userland/cmds/utils/gunzip.o
 $(UTIL_DEST)/gzip.elf $(UTIL_DEST)/gunzip.elf: $(UTIL_OBJ)/lib/zlib/test/minigzip.o $(addprefix $(UTIL_OBJ)/,$(UTIL_ZLIB:.c=.o))

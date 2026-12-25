@@ -1,6 +1,8 @@
 include!("wm_wire.rs");
 use crate::{multiapp, ring, window_bind::after_restore};
 
+static mut STATES: [i32; 6] = [0; 6];
+static mut MINIMIZE: bool = false;
 static mut HALTS: u32 = 0;
 
 static mut STOP_ON_HALT: bool = false;
@@ -43,6 +45,11 @@ fn configure(api: &mut KernelAPI, t: &mut WmGfx) {
     }
     unsafe extern "C" fn halt() {
         HALTS += 1;
+        if MINIMIZE {
+            MINIMIZE = false;
+            wm::minimize(wm::g(), 0);
+            return;
+        }
         if STOP_ON_HALT {
             ABORT_REQ = true;
             wm::g().abort_seen = true;
@@ -57,6 +64,7 @@ fn configure(api: &mut KernelAPI, t: &mut WmGfx) {
         unsafe { 1 + HALTS }
     }
     extern "C" fn parked(id: i32) -> i32 {
+        if unsafe { STATES[id as usize] } != 0 { return unsafe { STATES[id as usize] }; }
         if id == 3 && unsafe { FREE_THREE } { return multiapp::APP_STATE_FREE; }
         if id == 3 && unsafe { STOP_ON_HALT } { multiapp::APP_STATE_WAIT_KEY } else { 2 }
     }
@@ -86,6 +94,8 @@ fn configure(api: &mut KernelAPI, t: &mut WmGfx) {
     t.copy_window = copy;
     api.exec_app_state = parked;
     api.launch_pending = no_launch;
+    extern "C" fn fallback(_: *mut u32, _: *mut u32) -> i32 { -1 }
+    api.sys_time_now = fallback;
     api.get_tick = clock;
     api.sys_halt = halt;
     api.kbd_inject_pending = empty;
@@ -121,6 +131,10 @@ unsafe fn cases() -> i32 {
     {
         return 14;
     }
+    let windows = wm::g().windows;
+    let result = foreground(id);
+    wm::g().windows = windows;
+    if result != 0 { return result; }
     let issued = wm::g().windows[0].issued;
     current().ag = 10;
     call(GUI_OP_OWNER_EXIT, 0, 3);
@@ -248,6 +262,15 @@ unsafe fn cases() -> i32 {
     if call(4, id, 2) != 0 {
         return 21;
     }
+    MINIMIZE = true;
+    crate::timer::set(wm::g(), 2, id, 1, 1, false, 1 + HALTS);
+    call(GUI_OP_WAIT, 1, 2);
+    call(2, 0, 2);
+    if !wm::g().windows[0].minimized || events(GUI_EV_TIMER) != 0 { return fail(b"minimized wait fired timer"); }
+    wm::activate_index(wm::g(), 0);
+    call(2, 0, 2);
+    if events(GUI_EV_TIMER) != 1 { return fail(b"restored timer missing"); }
+    consume();
     handoff(id)
 }
 
@@ -264,8 +287,7 @@ traps!(
     gfx2_draw_mono,
     gfx2_draw_palette,
     gfx2_draw_put,
-    os32_resident_sbrk_stats,
-    unicode_to_ank
+    os32_resident_sbrk_stats
 );
 
 use crate::{damage, fullscreen};
@@ -350,6 +372,12 @@ unsafe fn park() -> bool {
         return false;
     }
     fullscreen::launch_returned(3);
+    CHILD = 3;
+    multiapp::refresh(wm::g());
+    if !multiapp::in_family(wm::g(), 2) || !multiapp::in_family(wm::g(), 3) { return false; }
+    CHILD = 0;
+    multiapp::refresh(wm::g());
+    if multiapp::in_family(wm::g(), 2) || !multiapp::in_family(wm::g(), 3) { return false; }
     TRANSFERS = (0, 0, 0);
     fullscreen::active()
 }
@@ -562,6 +590,9 @@ unsafe fn handoff(id: u32) -> i32 {
     multiapp::on_start(3);
     multiapp::note_parked(3, None);
     multiapp::mark_resumed(2);
+    CHILD = 3;
+    multiapp::refresh(wm::g());
+    CHILD = 0;
     STOP_ON_HALT = true;
     let before = HALTS;
     call(GUI_OP_WAIT, 1, 2);
@@ -632,4 +663,77 @@ unsafe fn handoff(id: u32) -> i32 {
         return 62;
     }
     0
+}
+
+// The fixture entry point writes four bytes per call on either CPU.
+unsafe fn fail(message: &[u8]) -> i32 {
+    extern "C" { fn write_gui_raw(bytes: *const u8); }
+    for part in message.chunks(4) {
+        let mut word = [b'\n'; 4];
+        word[..part.len()].copy_from_slice(part);
+        write_gui_raw(word.as_ptr());
+    }
+    1
+}
+
+unsafe fn foreground(id: u32) -> i32 {
+    consume();
+    multiapp::on_start(2);
+    STATES[2] = 4;
+    multiapp::refresh(wm::g());
+    if multiapp::pick(wm::g()) != 0 { return fail(b"background poll resumed"); }
+    STATES[2] = 7;
+    if multiapp::pick(wm::g()) != 2 { return fail(b"held app stalled in background"); }
+    STATES[2] = 4;
+    wm::g().quit = true;
+    if multiapp::pick(wm::g()) != 2 { return fail(b"shutdown poll stalled"); }
+    wm::g().quit = false;
+    let mut key: GuiEvent = core::mem::zeroed();
+    key.kind = GUI_EV_KEY;
+    for k in [10, 11] {
+        key.payload[0] = k;
+        ring::append(wm::g(), 0, &key);
+    }
+    if multiapp::pick(wm::g()) != 0 { return fail(b"background consumed input"); }
+    wm::g().bring_to_front(0);
+    multiapp::refresh(wm::g());
+    if multiapp::pick(wm::g()) != 2 || call(2, 0, 2) != 2
+        || event(0).payload[0] != 10 || event(1).payload[0] != 11 { return fail(b"input order changed"); }
+    consume();
+    if multiapp::pick(wm::g()) != 2 { return fail(b"foreground poll stalled"); }
+    CHILD = 4;
+    STATES[4] = 7;
+    multiapp::refresh(wm::g());
+    wm::activate_index(wm::g(), 1);
+    if wm::g().front_owner() != 2 || !crate::modal::is_open() { return fail(b"held child allowed switch"); }
+    crate::modal::reset();
+    STATES[4] = 4;
+    if !wm::may_leave(wm::g(), 3) { return fail(b"released child blocked switch"); }
+    CHILD = 0;
+    wm::g().bring_to_front(1);
+    multiapp::refresh(wm::g());
+    STATES[2] = 2;
+    crate::timer::set(wm::g(), 2, id, 1, 1, false, 0);
+    call(2, 0, 2);
+    if events(GUI_EV_TIMER) != 0 { return fail(b"background timer fired"); }
+    wm::g().bring_to_front(0);
+    call(2, 0, 2);
+    if events(GUI_EV_TIMER) != 1 { return fail(b"foreground timer missing"); }
+    consume();
+    wm::g().bring_to_front(1);
+    multiapp::reset();
+    multiapp::on_start(4);
+    if multiapp::pick(wm::g()) != 4 { return fail(b"windowless app stalled"); }
+    if !multiapp::resume_one(wm::g()) || KILLED != 4 || multiapp::is_tracked(4)
+        || !crate::modal::is_open() { return fail(b"slotless poll not ended"); }
+    crate::modal::reset();
+    KILLED = 0;
+    STATES = [0; 6];
+    multiapp::reset();
+    0
+}
+
+#[no_mangle]
+extern "C" fn unicode_to_ank(cp: u32) -> u8 {
+    if cp < 128 { cp as u8 } else { 0 }
 }

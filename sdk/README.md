@@ -10,6 +10,8 @@ OS のソースツリーを持たなくても、この SDK だけでアプリを
 |PC-98|os32/sndl.h と libos32sndl.a|HDD の /sys/lib/libos32snd.shlib|
 |PowerMac|共通の公開ヘッダ os32/sndl.h とツリー内 USER 用 libos32sndl.a のみ（ppc_sndl_image）。配布 SDK は対象外|製品 HDD の荷物に同じパスで収録（ppc_sndl_product）|
 
+ツリー内で `make libs` が作る静的ライブラリは PC-98 では `build/out/lib/`、PowerMac (`ARCH=ppc PLATFORM=powermac`) では `build/out/ppc-user/` に置く。後者は `PPC_USER_OUT` で変更できる。
+
 ## 収録物
 
 | | |
@@ -70,25 +72,29 @@ SDK を差し替えたら旧オブジェクトを混ぜず、全て作り直し�
 
 ### 時間のかかる処理の譲り方 (GUI の基本)
 
-OS32 はシングルタスクで、動いているプログラムが自分から制御を返した時だけ、ほかの窓が動きます。
+OS32 はシングルタスクです。プログラムが制御を返すと窓を移れます。移った先だけが進み、元の仕事は戻るまで止まります。
 返さずに処理を続けると、その処理が終わるまで、ほかの窓が固まります。GUI で動くプログラムは、
 長くなり得る処理 (ファイルの読み書き・LAN・まとまった計算) を小さく区切り、合間に制御を返してください。
-別々のプログラムが同時に進むようになるわけではありません。
+GUI アプリは `OP_INIT` より前に `sys_yield` を呼ばないでください。仕事は Timer か入力のハンドラで進め、
+音は `Focus(out)` で止めてください。裏でも再描画、後始末、切替前の未読イベントは届きます。
+音の装置やホスト要求を持って譲ると、解放するまで別の仕事へ移れません。
 
 | 形 | 譲り方 | 手本 |
 |---|---|---|
-| 窓を持つアプリ | 1 tick のタイマーを張り、`on_timer` の 1 回で 1 単位だけ進めて戻る。待つのはイベントの輪 (`OP_WAIT`) に任せる。終わったらタイマーを外す | `userland/rust/filer` の `CopyJob::step` (書きは今は 1 回に最大 1 MiB) |
-| 窓を持たないコマンド (GUI の端末から使う物) | 輪の中の区切りで `sys_yield` を呼ぶ。1 tick (`get_tick` の値が変わるまで) に 1 回まで | シェルの `copy_body` と `sh_yield_gui` |
+| 窓を持つアプリ | 1 tick のタイマーを張り、`on_timer` の 1 回で 1 単位だけ進めて戻る。待つのはイベントの輪 (`OP_WAIT`) に任せる。終わったらタイマーを外す | `userland/rust/filer` の `CopyJob::step` (読み書きは 1 回に最大 128 KiB) |
+| 窓を持たないコマンド (GUI の端末から使う物) | 区切りで `os32_yield_tick()` を呼ぶ。前回の復帰から tick が進んだ時だけ譲る | シェルの `copy_body` と `sh_yield_gui` |
 
 コマンドの形は次のとおりです。
 
 ```c
-static void yield_gui(KernelAPI *api)
-{
-    static u32 last_tick;
-    if (api->get_tick() == last_tick) return;   /* 往復は重いので 1 tick に 1 回 */
-    api->sys_yield();
-    last_tick = api->get_tick();                /* 戻った時刻から数え直す */
+#include "os32api.h"
+
+int n;
+for (;;) {
+    os32_yield_tick();
+    n = api->sys_read(fd, buf, sizeof(buf));
+    if (n <= 0) break;  /* ループの後でエラーを判定 */
+    consume(buf, n);
 }
 ```
 
@@ -96,7 +102,7 @@ static void yield_gui(KernelAPI *api)
   遅い装置 (FD など) では小さくするほど滑らかになり、処理は遅くなります。
 - **端末へ多く書く時**: 1 tick の制限の例外です。端末がためられる出力は 8 KiB で、あふれると古い行から消えます。
   約 1 KiB ごとに `sys_yield` を呼びます (手本は `userland/cmds/cfg.c` の `out_flush_console`)。
-- **譲らない所**: 後始末と確定の間 (一時ファイルを閉じてから名前を付け替えるまで、`mv` の元を消す所)、DB を開いている間、
+- **譲らない所**: 最後の確かめから名前の付け替えまでと、その後の同期・後始末 (`mv` の元を消す所など)、DB を開いている間、
   `fsck` のように区画や管理情報を直に書く処理、日本語入力の辞書などシステム全体の資源を止めている間。鍵を読む KAPI (`kbd_getchar`・`kbd_trygetchar`・`kbd_trygetkey`) と
   ホストとの通信 (`libos32host`) も中で譲るので、この間は呼びません。
 - **譲った後**: 走るのはいつも 1 本で、譲るとその状態を控えて次へ移り、戻った時は続きから始まります。
@@ -108,7 +114,7 @@ static void yield_gui(KernelAPI *api)
 - **途中で終わる事 (窓を持つアプリ)**: 窓を閉じる操作は `on_close`、終了は `on_quit` で届きます。
   そこで処理を自分で中断し、一時ファイルを消します。CTRL+STOP の時はコマンドと同じです。
 - **待つだけの時**: 窓を持つアプリは `OP_WAIT` で待ちます。窓を持たないコマンドは、1 周ごとに `sys_yield` で譲ってから
-  `sys_halt` で割り込みを待ちます (手本は `userland/cmds/sleep.c`)。`sys_halt` だけではほかの窓が動かず、
+  `sys_halt` で割り込みを待ちます (手本は `userland/cmds/sleep.c`)。`sys_halt` だけでは窓を移れず、
   `sys_yield` だけでは空回りします。
 - **文字だけの画面 (CUI)**: 前景は 1 本なので、`sys_yield` を呼んでも切り替えは起きません。CUI の速さを落とさない事を確かめます。
 

@@ -62,7 +62,7 @@ KB_MUCOM_PORT_NOTICE := lib/mucom88/README.OS32
 endif
 include build/rhythm.mk
 endif
-ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_MUCOM_BIN) $(KB_GFXDIAG_BIN) $(KB_LZ4_BIN))
+ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_GFXDIAG_BIN) $(KB_LZ4_BIN))
 KB_INSTALLERS := $(if $(filter 1,$(FEATURE_IDE)),$(addprefix $(KB_SH_OUT)/,install.bin cdinst.bin))
 include build/apps.mk
 ifeq ($(IMAGE),powermac)
@@ -445,7 +445,7 @@ kernel-link:
 # The image is compiled only through the kernel target (its flags and output tree).
 kernel-compile:
 	@echo 'unsupported compile-only target ppc-powermac: use kernel' >&2; exit 1
-module modules sdk programs libs boot deploy deploy-kernel kernel-r1 sqlite-module-proto hwdev:
+module modules sdk boot deploy deploy-kernel kernel-r1 sqlite-module-proto hwdev:
 	@echo 'unsupported product target ppc-powermac: $@' >&2; exit 1
 .PHONY: kdebug
 kdebug: $(KB_OUT)/kdebug.bin
@@ -469,9 +469,10 @@ include build/mucom.mk
 ifeq ($(IMAGE),powermac)
 ifneq ($(filter 1,$(PPC_FD_PROFILE) $(PPC_C_GUI)),1)
 # What the package plan takes from the tables, plus the files named only by a deploy row.
-HD_APPS := $(foreach n,$(APP_NAMES),$(KB_SH_OUT)/$(notdir $(APP_DIR_$(n)))/$(n).bin)
-HD_APPS += $(patsubst %,$(KB_SH_OUT)/cmds/%.bin,$(UTIL_NAMES)) $(KB_SH_OUT)/cmds/fsck.bin $(KB_SH_OUT)/cmds/fdisk.bin $(KB_SH_OUT)/diag/in2_test.bin
-HD_APPS += $(KB_SH_OUT)/sh.bin $(addprefix $(KB_SH_OUT)/mucom-build/,mucom.bin mucomplay.bin)
+HD_APPS := $(foreach n,$(APP_NAMES),$(KB_SH_OUT)/$(patsubst userland/%,%,$(APP_DIR_$(n)))/$(n).bin)
+HD_APPS += $(patsubst %,$(KB_SH_OUT)/cmds/%.bin,$(UTIL_NAMES)) $(KB_SH_OUT)/cmds/fsck.bin $(KB_SH_OUT)/cmds/fdisk.bin
+HD_APPS += $(addprefix $(KB_SH_OUT)/diag/,$(addsuffix .bin,$(foreach n,$(PPC_DIAG),$(if $(filter userland/diag,$(APP_DIR_$(n))),$(n))) $(RUST_TESTS)))
+HD_APPS += $(KB_SH_OUT)/sh.bin $(KB_MUCOM_BIN)
 HD_APPS += $(KB_SH_OUT)/gshell.bin $(KB_SH_OUT)/libos32gui.shlib $(PPC_GUI_BINS:$(PPC_USER_OUT)/%=$(KB_SH_OUT)/%)
 HD_USER := $(filter-out $(KB_SND_BINS),$(HD_APPS))
 HD_MODULES := $(addsuffix .mod,$(MOD_BUILT) fep) kdebug.bin

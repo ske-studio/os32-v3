@@ -2910,16 +2910,6 @@ msgstr "mucom: サウンド部品を使えません\n"
 
 #. max-cols: 80
 msgctxt "app:mucom"
-msgid "fault"
-msgstr "mucom: プレーヤーが異常終了しました\n"
-
-#. max-cols: 80
-msgctxt "app:mucom"
-msgid "launch"
-msgstr "mucom: プレーヤーを起動できません\n"
-
-#. max-cols: 80
-msgctxt "app:mucom"
 msgid "save"
 msgstr "mucom: %s を保存できません\n"
 
@@ -2966,7 +2956,7 @@ msgstr "mucom: 音源に必要な機能がありません"
 #. max-cols: 80
 msgctxt "app:mucom"
 msgid "play"
-msgstr "mucom: 再生できません"
+msgstr "mucom: 再生できません (%s)\n"
 
 msgctxt "app:inst"
 msgid "erase_area"
@@ -4052,11 +4042,6 @@ msgstr "の置換先:"
 msgctxt "app:t5a_display"
 msgid "reader_busy"
 msgstr "別の端末が出力を読んでいます"
-
-#. max-cols: 80
-msgctxt "app:mucom"
-msgid "slots_full"
-msgstr "mucom: アプリの起動枠が満杯です（上限 4 本）\n"
 
 #. max-cols: 80
 msgctxt "app:fsck"

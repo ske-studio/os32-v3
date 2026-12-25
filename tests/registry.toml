@@ -328,15 +328,16 @@ ppc_seconds = { core = 10, link = 5, sh = 7, link-sh = 7, powermac = 7, neg1 = 5
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品のコンパイル集合" }
 subsystem = "infra"
 level = "L0"
-sources = ["build/sources/ownership.mk", "make:all", "make:pc98-dev-iso", "make:private-iso", "tests/support/product.py"]
+sources = ["build/apps.mk", "build/ppc-user.mk", "build/libs.mk", "build/programs.mk", "build/sources/ownership.mk", "make:all", "make:pc98-dev-iso", "make:private-iso", "tests/support/product.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
 weekly_only = ["core", "link", "sh", "link-sh", "powermac", "neg1"]
 needs = []
-expect = "構成が指定した翻訳単位を製品のコンパイルが採用する"
-limits = "カーネルと部品"
+expect = "構成が指定した翻訳単位を製品のコンパイルが採用し、共通の USER アーカイブと診断を両機種で組む"
+limits = "USER は make の生成命令を照合し、実行と配布は別に確かめる"
 gates = ["push", "main"]
-mutations = [{ id = "missing_translation", config = "core", when = "after_build", replace = "build/sources/order.mk", old = "C_KERNEL = $(C_SELECTED)", new = "C_KERNEL = $(filter-out sys/kern/machcfg.c,$(C_SELECTED))", fail = "sys/kern/machcfg.c missing from compilation" },
+mutations = [{ id = "missing_ppc_diag", config = "pc98", when = "after_build", replace = "build/ppc-user.mk", old = "PPC_DIAG := $(filter-out $(APPS_diag)", new = "PPC_DIAG := $(filter-out hello $(APPS_diag)", fail = "PowerMac missing diagnostics ['hello']" },
+    { id = "missing_translation", config = "core", when = "after_build", replace = "build/sources/order.mk", old = "C_KERNEL = $(C_SELECTED)", new = "C_KERNEL = $(filter-out sys/kern/machcfg.c,$(C_SELECTED))", fail = "sys/kern/machcfg.c missing from compilation" },
     { id = "nonexistent_translation", config = "core", when = "after_build", replace = "build/sources/ownership.mk", old = "OWN_COMPILE_SET += C_SELECTED|pc98|core|link|sh|link-sh|powermac|neg1", new = "OWN_COMPILE_SET += C_SELECTED|pc98|core|link|sh|link-sh|powermac|neg1\nOWN_COMPILE += sys/kern/missing_input.c|core", fail = "sys/kern/missing_input.c missing input" }]
 
 [[check]]
@@ -596,12 +597,12 @@ expect = "最終 ELF の実行命令が特権・ISA・整数専用の各条件�
 limits = "配布ユーザーランド。カーネル・機種部品・16-bit 起動は後段"
 gates = ["push", "main"]
 mutations = [
- { id = "user_halt", config = "pc98", when = "after_build", replace = "userland/diag/ring3_hello.c", old = "mark[1] = R3_DONE;", new = '__asm__ volatile("hlt"); mark[1] = R3_DONE;', fail = "ring3_hello.elf: privileged hlt" },
- { id = "fault_extra_halt", config = "pc98", when = "after_build", replace = "userland/diag/faulttest.c", old = '__asm__ __volatile__("hlt" : : : "memory");', new = '__asm__ __volatile__("hlt\n\thlt" : : : "memory");', fail = "faulttest.elf: privileged hlt" },
- { id = "fault_moved_halt", config = "pc98", when = "after_build", replace = "userland/diag/faulttest.c", old = '''        __asm__ __volatile__("hlt" : : : "memory");
+ { id = "user_halt", config = "pc98", when = "after_build", replace = "userland/diag/x86/ring3_hello.c", old = "mark[1] = R3_DONE;", new = '__asm__ volatile("hlt"); mark[1] = R3_DONE;', fail = "ring3_hello.elf: privileged hlt" },
+ { id = "fault_extra_halt", config = "pc98", when = "after_build", replace = "userland/diag/x86/faulttest.c", old = '__asm__ __volatile__("hlt" : : : "memory");', new = '__asm__ __volatile__("hlt\n\thlt" : : : "memory");', fail = "faulttest.elf: privileged hlt" },
+ { id = "fault_moved_halt", config = "pc98", when = "after_build", replace = "userland/diag/x86/faulttest.c", old = '''        __asm__ __volatile__("hlt" : : : "memory");
     } else if (streq(kind, "de")) {''', new = '''    } else if (streq(kind, "de")) {
         __asm__ __volatile__("hlt" : : : "memory");''', fail = "faulttest.elf: privileged hlt" },
- { id = "user_bswap", config = "pc98", when = "after_build", replace = "userland/diag/ring3_hello.c", old = "mark[1] = R3_DONE;", new = '__asm__ volatile("bswap %%eax" ::: "eax"); mark[1] = R3_DONE;', fail = "ring3_hello.elf: isa386 bswap" }]
+ { id = "user_bswap", config = "pc98", when = "after_build", replace = "userland/diag/x86/ring3_hello.c", old = "mark[1] = R3_DONE;", new = '__asm__ volatile("bswap %%eax" ::: "eax"); mark[1] = R3_DONE;', fail = "ring3_hello.elf: isa386 bswap" }]
 
 [[check]]
 id = "cs4231_tick_ack"
@@ -745,7 +746,7 @@ x86_seconds = { pc98 = 80 }
 spec = { path = "docs/design/kernel/irq/irq.md", section = "初段の段と受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/hal/sound/snd2_chip.c", "sys/include/fm_contract.h", "sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "lib/divdi3.c", "sys/arch/x86/kernel/tss.c", "sys/arch/x86/kernel/tss.h", "sys/kern/kstring_asm.asm", "sys/dev/sound/fm", "sys/kern/mm/paging_lowmap.inc", "sys/arch/x86/kernel/isr_stub.asm", "sys/kern/irq", "sys/platform/pc98", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/no_pcm.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py", "tools/gen_sqlite_imports.py", "tools/prototypes/fm_imports.def", "userland/cmds/v86.c", "userland/lib/snd/sndreset.h", "sdk/include/os32", "tools/module_schema.py", "tools/gen_kdebug_imports.py"]
+sources = ["sys/hal/sound/snd2_chip.c", "sys/include/fm_contract.h", "sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "lib/divdi3.c", "sys/arch/x86/kernel/tss.c", "sys/arch/x86/kernel/tss.h", "sys/kern/kstring_asm.asm", "sys/dev/sound/fm", "sys/kern/mm/paging_lowmap.inc", "sys/arch/x86/kernel/isr_stub.asm", "sys/kern/irq", "sys/platform/pc98", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fm_probe/no_pcm.h", "tests/support/fixtures/fm_probe/io.h", "tools/ops/kernel_includes.py", "tools/gen_sqlite_imports.py", "tools/prototypes/fm_imports.def", "userland/cmds/pc98/v86.c", "userland/lib/snd/sndreset.h", "sdk/include/os32", "tools/module_schema.py", "tools/gen_kdebug_imports.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -766,8 +767,8 @@ mutations = [
  { id = "stop_on_reset_error", config = "pc98", when = "after_build", replace = "userland/lib/snd/sndreset.h", old = "if (rc && !first_error) first_error = rc;", new = "if (rc) return rc;", fail = "FM reset after PCM open error" },
  { id = "skip_pcm_reset", config = "pc98", when = "after_build", replace = "userland/lib/snd/sndreset.h", old = "if (info.kind == SND2_KIND_PCM_OUT)", new = "if (0)", fail = "PCM-only reset" },
  { id = "unbounded_irq0", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = " && v86_session.delivered < 10", new = " && 1", fail = "bounded IRQ0 backlog" },
- { id = "reset_after_hlt", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "if (result == 4 || result == 5)", new = "if (result == 1 || result == 4 || result == 5)", fail = "HLT reset count" },
- { id = "skip_stop_reset", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "result == 4 || result == 5", new = "result == 4", fail = "CTRL+STOP reset count" },
+ { id = "reset_after_hlt", config = "pc98", when = "after_build", replace = "userland/cmds/pc98/v86.c", old = "if (result == 4 || result == 5)", new = "if (result == 1 || result == 4 || result == 5)", fail = "HLT reset count" },
+ { id = "skip_stop_reset", config = "pc98", when = "after_build", replace = "userland/cmds/pc98/v86.c", old = "result == 4 || result == 5", new = "result == 4", fail = "CTRL+STOP reset count" },
  { id = "skip_intermediate_timer", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "tick_count - v86_session.soft_jiffy > v86_session.ticks &&", new = "0 &&", fail = "host elapsed IRQ0 rate" },
  { id = "freeze_foreground_clock", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "v86_session.ticks < elapsed &&", new = "0 &&", fail = "host elapsed IRQ0 rate" },
  { id = "reset_slice_ticks", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (!slice_context) v86_session.ticks = 0;", new = "v86_session.ticks = 0;", fail = "host elapsed IRQ0 rate" },
@@ -775,8 +776,8 @@ mutations = [
  { id = "skip_sound_exit", config = "pc98", when = "after_build", replace = "sys/arch/x86/kernel/isr_stub.asm", old = "%if %1 == 2 || %1 == 12", new = "%if %1 == 2", fail = "pending timer returned to DOS" },
  { id = "resume_after_refill_timeout", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (v86_deliver_pending(frame, 0, 1, 2, 3, 4)) goto leave;", new = "(void)v86_deliver_pending(frame, 0, 1, 2, 3, 4);", fail = "refill timeout entered DOS" },
  { id = "skip_foreground_tick", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "slice_context && irq == 0", new = "slice_context && v86_active && irq == 0", fail = "host elapsed IRQ0 rate" },
- { id = "reject_long_paths", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "int result = boot_result", new = "if (strlen(path) >= 64) return OS32_ERR_INVAL;\n    int result = boot_result", fail = "HLT reset count" },
- { id = "lose_second_path", config = "pc98", when = "after_build", replace = "userland/cmds/v86.c", old = "api->v86_boot2(path, second)", new = "api->v86_boot2(path, 0)", fail = "fallback path pair" },
+ { id = "reject_long_paths", config = "pc98", when = "after_build", replace = "userland/cmds/pc98/v86.c", old = "int result = boot_result", new = "if (strlen(path) >= 64) return OS32_ERR_INVAL;\n    int result = boot_result", fail = "HLT reset count" },
+ { id = "lose_second_path", config = "pc98", when = "after_build", replace = "userland/cmds/pc98/v86.c", old = "api->v86_boot2(path, second)", new = "api->v86_boot2(path, 0)", fail = "fallback path pair" },
  { id = "lose_pump_key", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/guest.c", old = "return v86_is_active() || v86_session.soft_input;", new = "return v86_is_active();", fail = "pump input owner" },
  { id = "lose_pump_stop", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86.c", old = "if (!v86_sound_stop() && v86_session.soft_input) v86_session.soft_stop = 1;", new = "(void)v86_session.soft_input;", fail = "discard stopped batch" },
  { id = "omit_slice_bios", config = "pc98", when = "after_build", replace = "sys/platform/pc98/legacy/v86_mem.c", old = "copy_changed(P2V(0), bios, PAGE_SIZE);", new = "if (suspend) copy_changed(P2V(0), bios, PAGE_SIZE);", fail = "resume DOS state" },
@@ -4191,15 +4192,16 @@ x86_seconds = { pc98 = 2 }
 spec = { path = "docs/decisions/INPUT_HAL_DESIGN.md", section = "10.4 実装順と受渡し" }
 subsystem = "input"
 level = "L1"
-sources = ["tests/support/fixtures/fail.h", "tests/support/fixtures/input_policy/terminal.c", "userland/shell/cmd_base.c", "userland/shell/cmd_script.c", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_output.h", "userland/ppc/sh/profile.h", "userland/ppc/sh/runtime.h", "tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/shell/shell.h", "tests/input/input_shell_policy.py", "userland/shell/sh_policy.inc", "userland/shell/main.c", "userland/shell/sh_exec.inc", "userland/lib/input/libos32input_policy.h", "sys/kern/kstring_c.c", "userland/shell/sh_args.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_pipe.inc", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/shell.c", "tests/support/fixtures/input_policy/entry.S"]
+sources = ["sdk/crt/yield_tick.inc", "tests/support/fixtures/fail.h", "tests/support/fixtures/input_policy/terminal.c", "userland/shell/cmd_base.c", "userland/shell/cmd_script.c", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_output.h", "userland/ppc/sh/profile.h", "userland/ppc/sh/runtime.h", "tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/shell/shell.h", "tests/input/input_shell_policy.py", "userland/shell/sh_policy.inc", "userland/shell/main.c", "userland/shell/sh_exec.inc", "userland/lib/input/libos32input_policy.h", "sys/kern/kstring_c.c", "userland/shell/sh_args.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_pipe.inc", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/shell.c", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "PC-98 と PowerMac の sh が同じ 10 組を登録する。組込の前後に begin/end が各一回。明示・暗黙 source の各行は同世代。入れ子の rshell は待機中に世代を閉じ、遠隔組込を個別に囲む。拒否時の診断・失敗と NOSYS の旧入力を照合する。GUI 端末では LINE_EDIT 前に内部引数を消費し、組込は世代なし、子の sh.bin に引き継ぎ、外部は同期構成でも要求表を使う。取消はパイプ・台本・入れ子・鍵待ちを止め、外部は再送して完了を待ち、次の行には残さない"
+expect = "復帰した tick では譲り直さず次の tick で譲る。PC-98 と PowerMac の sh が同じ 10 組を登録する。組込の前後に begin/end が各一回。明示・暗黙 source の各行は同世代。入れ子の rshell は待機中に世代を閉じ、遠隔組込を個別に囲む。拒否時の診断・失敗と NOSYS の旧入力を照合する。GUI 端末では LINE_EDIT 前に内部引数を消費し、組込は世代なし、子の sh.bin に引き継ぎ、外部は同期構成でも要求表を使う。取消はパイプ・台本・入れ子・鍵待ちを止め、外部は再送して完了を待ち、次の行には残さない"
 limits = "共通 dispatch の記録用 provider。同期子の exec_run 直後の親文脈は input_exec_entry が実ローダで照合する"
 gates = ["push", "main"]
 mutations = [
+    { id = "yield_stale_tick", config = "pc98", when = "after_build", replace = "sdk/crt/yield_tick.inc", old = "last = kapi->get_tick();", new = "last = now;", fail = "FAIL yield twice in resume tick" },
     { id = "sync_missing_mnt", config = "pc98", when = "after_build", replace = "userland/shell/main.c", old = "    shell_cmd_mnt_init();", new = "#ifndef SH_LAUNCH_SYNC\n    shell_cmd_mnt_init();\n#endif", fail = "sync: shell policy dispatch mismatch (probe 40)" },
     { id = "terminal_unset", config = "pc98", when = "after_build", replace = "userland/shell/main.c", old = "sh_terminal_input = argc > 1 && str_eq(argv[1], SH_TERMINAL_ARG);", new = "(void)0;", fail = "shell policy dispatch mismatch" },
     { id = "terminal_late", config = "pc98", when = "after_build", replace = "userland/shell/main.c", old = "#ifdef SHELL_AS_APP\n    sh_terminal_input = argc > 1 && str_eq(argv[1], SH_TERMINAL_ARG);\n    if (sh_terminal_input) {\n        ++argv;\n        --argc;\n    }\n#endif\n    if (sh_enter_prompt() != 0) return SH_STATUS_ERROR;\n", new = "    if (sh_enter_prompt() != 0) return SH_STATUS_ERROR;\n#ifdef SHELL_AS_APP\n    sh_terminal_input = argc > 1 && str_eq(argv[1], SH_TERMINAL_ARG);\n    if (sh_terminal_input) {\n        ++argv;\n        --argc;\n    }\n#endif\n", fail = "shell policy dispatch mismatch" },
@@ -4627,15 +4629,16 @@ x86_seconds = { pc98 = 7 }
 spec = { path = "docs/decisions/fs/HSYNC_SAMESIZE_DESIGN.md", section = "2　比較と診断の契約" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/platform/pc98/platform_hsync.h", "sys/fs/ext2/ext2_layout.h", "sys/fs/ext2/ext2.h", "userland/system/ext2_need.h", "userland/system/hsync.c", "userland/system/hsync_manifest.h", "userland/system/hsync_inventory.inc", "lib/crc32_core.inc", "tests/support/fixtures/hsync_samesize", "tools/ops/kernel_includes.py"]
+sources = ["tests/support/fixtures/fail.h", "sys/platform/pc98/platform_hsync.h", "sys/fs/ext2/ext2_layout.h", "sys/fs/ext2/ext2.h", "userland/system/ext2_need.h", "userland/system/hsync.c", "userland/system/hsync_manifest.h", "userland/system/hsync_inventory.inc", "lib/crc32_core.inc", "tests/support/fixtures/hsync_samesize", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
 needs = []
-expect = "同サイズの内容比較・時刻・dry-run・I/O失敗、inventoryと目録の事前照合を確認。強制コピー時に目録のCRC・サイズ、次にinventoryを照合し、不一致の詳細とFAIL件数、旧宛先の保持、一時ファイル削除を確認"
+expect = "写し中は譲り、再確認から改名までと辞書停止・直接上書きでは譲らない。同サイズの内容比較・時刻・dry-run・I/O失敗、inventoryと目録の事前照合を確認。強制コピー時に目録のCRC・サイズ、次にinventoryを照合し、不一致の詳細とFAIL件数、旧宛先の保持、一時ファイル削除を確認"
 limits = "ホストのファイルKAPI模擬。ゲスト媒体の実読は別の受入"
 gates = ["push", "main"]
-mutations = [{ id = "swap_manifest_crc", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "g_man[i].path, g_man[i].crc, g_man[i].size, actual_crc, total", new = "g_man[i].path, actual_crc, g_man[i].size, g_man[i].crc, total", fail = "wrong manifest detail for case 1" },
+mutations = [
+    { id = "omit_copy_yield", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "hs_yield();\n        int got = read_fill(fs,", new = "int got = read_fill(fs,", fail = "FAIL no yield in copy" },{ id = "swap_manifest_crc", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "g_man[i].path, g_man[i].crc, g_man[i].size, actual_crc, total", new = "g_man[i].path, actual_crc, g_man[i].size, g_man[i].crc, total", fail = "wrong manifest detail for case 1" },
     { id = "omit_manifest_size", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "total != g_man[i].size || actual_crc", new = "actual_crc", fail = "wrong manifest detail for case 3" },
     { id = "trust_equal_mtime", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "reason = HR_SIZE;", new = "reason = HR_SIZE;\n    } else if (!g_verify && ss.st_mtime && ss.st_mtime == ds.st_mtime) { g_unchanged++; return;", fail = "wrong comparison dry-copy" },
     { id = "omit_inventory_label", config = "pc98", when = "after_build", replace = "userland/system/hsync.c", old = "int i = g_man_valid ? man_find(dst_path) : -1;", new = "int i = -1;", fail = "wrong comparison stale-crc" },
@@ -4648,7 +4651,7 @@ x86_seconds = { pc98 = 7 }
 spec = { path = "docs/decisions/ppc/PPC_HSYNC_DESIGN.md", section = "4-3. /boot の順" }
 subsystem = "system"
 level = "L2"
-sources = ["tests/system/hsync_samesize.py", "sys/platform/powermac/platform_hsync.h", "sys/arch/ppc/arch_exec_image.h", "sys/platform/pc98/platform_hsync.h", "sys/arch/x86/arch_exec_image.h", "sys/fs/ext2/ext2_layout.h", "sys/fs/ext2/ext2.h", "userland/system/ext2_need.h", "userland/system/hsync.c", "userland/system/hsync_manifest.h", "userland/system/hsync_inventory.inc", "lib/crc32_core.inc", "tests/support/fixtures/hsync_samesize", "tools/ops/kernel_includes.py"]
+sources = ["tests/support/fixtures/fail.h", "tests/system/hsync_samesize.py", "sys/platform/powermac/platform_hsync.h", "sys/arch/ppc/arch_exec_image.h", "sys/platform/pc98/platform_hsync.h", "sys/arch/x86/arch_exec_image.h", "sys/fs/ext2/ext2_layout.h", "sys/fs/ext2/ext2.h", "userland/system/ext2_need.h", "userland/system/hsync.c", "userland/system/hsync_manifest.h", "userland/system/hsync_inventory.inc", "lib/crc32_core.inc", "tests/support/fixtures/hsync_samesize", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -5430,23 +5433,24 @@ sources = ["lib/mucom88", "userland/cmds/mucom", "tests/support/fixtures/mucom88
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "22.05 kHz のバッファ内と末尾の B、sampl1〜3 全行、初期化・停止、HW の再装填・期限、供給失敗と Esc、共通入口の部品欠損を確認する"
-limits = "ホストの sndl 代役。PC-98 の実音と親の同期起動はゲスト受入"
+expect = "22.05 kHz のバッファ内と末尾の B、sampl1〜3 全行、初期化・停止、HW の再装填・期限、供給失敗と Esc、両機種の荷物、引数と終了値、最初の失敗の表示を確認する"
+limits = "ホストの sndl 代役。両機種の実音と GUI の枠数はゲスト受入"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
  { id = "ignore_disabled_fm", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "(info.flags & SND2_DEV_FM_MASK) == SND2_DEV_FM_NONE", new = "0", fail = "disabled FM diagnostic" },
  { id = "tick_after_hw_stop", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (!(p->mode & 2))", new = "if (0)", fail = "HW Timer B stop sequence" },
- { id = "tick_on_eos", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "(edge & 2) && mucom_play_step", new = "edge && mucom_play_step", fail = "EOS-only IRQ advanced driver" },
+ { id = "tick_on_eos", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (edge & 2) {", new = "if (edge) {", fail = "EOS-only IRQ advanced driver" },
  { id = "spin_on_full", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (!edge) p->api->sys_yield();", new = "(void)edge;", fail = "FULL did not yield" },
- { id = "omit_submit_abort", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (edge < 0) goto failed;", new = "if (edge < 0) return -1;", fail = "frame I/O abort" },
+ { id = "omit_submit_abort", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (edge < 0) { rc = edge; goto failed; }", new = "if (edge < 0) return -1;", fail = "frame I/O abort" },
  { id = "abort_natural_end", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "return p->api->snd2_chip_close(p->chip);", new = "return abort_device(p);", fail = "natural end" },
  { id = "cancel_as_drain", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (p->api->kbd_trygetchar() == 27) return abort_device(p);", new = "if (p->api->kbd_trygetchar() == 27) return p->api->snd2_chip_close(p->chip);", fail = "Esc or sample credit" },
  { id = "short_pcm_end", config = "pc98", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "start.checked_add(length >> 2)", new = "start.checked_add(length >> 2).map(|v| v.wrapping_sub(1))", fail = "sampl1 rhythm and PCM rows" },
  { id = "long_pcm_end", config = "pc98", when = "after_build", replace = "lib/mucom88/src/ffi.rs", old = "start.checked_add(length >> 2)", new = "start.checked_add(length >> 2).map(|v| v.wrapping_add(1))", fail = "sampl1 rhythm and PCM rows" },
  { id = "omit_sample_credit", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "if (sample && composer) printf", new = "if (0) printf", fail = "Esc or sample credit" },
- { id = "omit_player_file", config = "pc98", when = "after_build", replace = "userland/deploy.yaml", old = "guest: /bin/mucomplay.bin", new = "guest: /bin/other.bin", fail = "PC-98 package contents" },
- { id = "lose_child_status", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "kind == EXEC_KIND_EXITED) return code;", new = "kind == EXEC_KIND_EXITED) return 0;", fail = "child result or path" },
+ { id = "omit_mucom_file", config = "pc98", when = "after_build", replace = "userland/deploy.yaml", old = "guest: /bin/mucom.bin", new = "guest: /bin/other.bin", fail = "package contents pc98" },
+ { id = "lose_play_status", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/compile.c", old = "return mucom_play_main(2, argv + 1, api);", new = "return mucom_play_main(2, argv + 1, api), 0;", fail = "play result or path" },
+ { id = "overwrite_failure", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "abort_device(p);\n    return p->write_error", new = "rc = abort_device(p);\n    return p->write_error", fail = "failure reason" },
  { id = "tempo_before_reload", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "case 0x26: p->tempo = r.value; break;", new = "case 0x26: p->tempo = r.value; p->period = 1152 * (256 - r.value); break;", fail = "HW Timer B deadline" },
  { id = "omit_timer_remainder", config = "pc98", when = "after_build", replace = "userland/cmds/mucom/play.c", old = "p->remainder = scaled % 7987200;", new = "p->remainder = 0;", fail = "HW Timer B deadline" }]
 
@@ -5477,7 +5481,7 @@ x86_seconds = { pc98 = 64 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "カーネル V86 へ移した標本クロックの受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "build/os32snd.mk", "build/opna.mk", "sys/hal/sound/snd2_stream.c", "userland/cmds/v86.c", "userland/lib/snd", "lib/os32_opna", "sys/platform/pc98/legacy", "tests/sound/irq12_delivery.py", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fail.h"]
+sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "build/os32snd.mk", "build/opna.mk", "sys/hal/sound/snd2_stream.c", "userland/cmds/pc98/v86.c", "userland/lib/snd", "lib/os32_opna", "sys/platform/pc98/legacy", "tests/sound/irq12_delivery.py", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fail.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -5785,9 +5789,9 @@ x86_seconds = { pc98 = 22 }
 spec = { path = "docs/design/include/gfx_hal.md", section = "G7. カウンタ (DESIGN §8)" }
 subsystem = "gfx"
 level = "L2"
-sources = [
+sources = ["sys/platform/pc98/platform_mem_stat.h", "tests/support/fixtures/input_policy/kbd_diag_shell.c",
   "userland/lib/rt/diag_wait.h",
-  "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/draw_dirty.c", "sys/platform/pc98/video/planar_present.c", "sdk/rust/os32api/src/gui/types.rs", "sys/kern/module/kdebug_call.c", "sys/include/gfx_measure_wire.h", "userland/ppc/gfx2prob.c", "userland/diag/hal_test.c", "userland/rust/gdi_test/src/lib.rs", "userland/rust/gdi_test/Cargo.toml", "sys/dev/video/geforce/feature5_service.c", "sys/dev/video/geforce/therm.c", "sys/dev/video/geforce/tile.c", "build/programs.mk", "userland/ppc/dispprb.c", "userland/ppc/display_probe_stats.h", "sys/dev/video/geforce/backend_geforce.c", "sys/platform/powermac/platform_mem_stat.h", "tests/input/input_kbd_diag.py", "tests/support/fixtures/input_policy/kbd_diag.c", "sys/platform/pc98/input/kbd.c", "sys/include/kdebug_measure.h", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_core_api.inc", "sys/dev/video/trident/accel.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "tests/support/fixtures/gfx2/kdebug_display.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "sys/dev/video/trident/trident.h"]
+  "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/draw_dirty.c", "sys/platform/pc98/video/planar_present.c", "sdk/rust/os32api/src/gui/types.rs", "sys/kern/module/kdebug_call.c", "sys/include/gfx_measure_wire.h", "userland/ppc/gfx2prob.c", "userland/diag/hal_test.c", "userland/rust/x86/gdi_test/src/lib.rs", "userland/rust/x86/gdi_test/Cargo.toml", "sys/dev/video/geforce/feature5_service.c", "sys/dev/video/geforce/therm.c", "sys/dev/video/geforce/tile.c", "build/programs.mk", "userland/ppc/dispprb.c", "userland/ppc/display_probe_stats.h", "sys/dev/video/geforce/backend_geforce.c", "sys/platform/powermac/platform_mem_stat.h", "tests/input/input_kbd_diag.py", "tests/support/fixtures/input_policy/kbd_diag.c", "sys/platform/pc98/input/kbd.c", "sys/include/kdebug_measure.h", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/gfx_core_api.inc", "sys/dev/video/trident/accel.c", "sys/dev/video/trident/regs.c", "tests/support/fixtures/gfx2/trident_device_fake.c", "tests/support/fixtures/gfx2/trident_device_fake.h", "tests/support/fixtures/gfx2/kdebug_display.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "sys/dev/video/trident/trident.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -5807,7 +5811,7 @@ mutations = [
     { id = "product_fan_label", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/therm.c", old = "#ifdef KDEBUG_MEASURE\n    if (g) g->poll_source=\"other\";\n#endif", new = "    if (g) g->poll_source=\"other\";", fail = "GeForce therm diagnostic label" },
     { id = "product_clock_log", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/feature5_service.c", old = "        kprintf(KLOG_ATTR,\"[gf5] clock off rc=%d reason=clock64\\n\",rc);\n#endif", new = "#endif\n        kprintf(KLOG_ATTR,\"[gf5] clock off rc=%d reason=clock64\\n\",rc);", fail = "GeForce clock failure log" },
     { id = "product_poll_label_restore", config = "pc98", when = "after_build", replace = "sys/dev/video/geforce/feature5_service.c", old = "#ifdef KDEBUG_MEASURE\n    const char *previous_source=g->poll_source;\n#endif\n    previous_rc=g->last_rc;\n    previous_source_rc=g->source_rc;\n    g->last_rc=0;\n    u64 previous_sensor=g->next_sensor;\n    gf5_fan_tick(g,now);\n    if (g->next_sensor!=previous_sensor && g->fan.active[2] &&\n        !g->heat.critical_paused && !gf5_stopping(g))\n        service_heat_pause(g,true);\n    rc=g->last_rc;\n    if (!rc) {\n        g->last_rc=previous_rc;\n        g->source_rc=previous_source_rc;\n#ifdef KDEBUG_MEASURE\n        g->poll_source=previous_source;\n#endif", new = "    const char *previous_source=g->poll_source;\n    previous_rc=g->last_rc;\n    previous_source_rc=g->source_rc;\n    g->last_rc=0;\n    u64 previous_sensor=g->next_sensor;\n    gf5_fan_tick(g,now);\n    if (g->next_sensor!=previous_sensor && g->fan.active[2] &&\n        !g->heat.critical_paused && !gf5_stopping(g))\n        service_heat_pause(g,true);\n    rc=g->last_rc;\n    if (!rc) {\n        g->last_rc=previous_rc;\n        g->source_rc=previous_source_rc;\n        g->poll_source=previous_source;", fail = "GeForce feature5_service diagnostic label" },
-    { id = "product_gdi_stats", config = "pc98", when = "after_build", replace = "userland/rust/gdi_test/src/lib.rs", old = "    draw_stats(owner, screen, sw, sh);", new = "    draw_stats(owner, screen, sw, sh);\n    #[cfg(not(feature = \"kdebug-measure\"))]\n    unsafe { use os32api::gui::types::GFX_STATS_QUERY; let mut s = os32api::gui::types::Stats::ZERO; (os32api::api().kdebug_call)(GFX_STATS_QUERY, (&raw mut s).cast(), 16); }", fail = "gdi_test stats observation" },
+    { id = "product_gdi_stats", config = "pc98", when = "after_build", replace = "userland/rust/x86/gdi_test/src/lib.rs", old = "    draw_stats(owner, screen, sw, sh);", new = "    draw_stats(owner, screen, sw, sh);\n    #[cfg(not(feature = \"kdebug-measure\"))]\n    unsafe { use os32api::gui::types::GFX_STATS_QUERY; let mut s = os32api::gui::types::Stats::ZERO; (os32api::api().kdebug_call)(GFX_STATS_QUERY, (&raw mut s).cast(), 16); }", fail = "gdi_test stats observation" },
     { id = "product_hal_test_stats", config = "pc98", when = "after_build", replace = "userland/diag/hal_test.c", old = "#ifdef KDEBUG_MEASURE\n    GFX_Stats st0, st1;", new = "#ifndef KDEBUG_MEASURE\n        GFX_Stats sample;\n        api->kdebug_call(GFX_STATS_QUERY, &sample, sizeof(sample));\n#else\n    GFX_Stats st0, st1;", fail = "diag/hal_test stats observation" },
     { id = "product_gfx2prob_stats", config = "pc98", when = "after_build", replace = "userland/ppc/gfx2prob.c", old = "#ifdef KDEBUG_MEASURE\n    DisplayProbeStats stats;", new = "#ifndef KDEBUG_MEASURE\n        GFX_Stats sample;\n        api->kdebug_call(GFX_STATS_QUERY, &sample, sizeof(sample));\n#else\n    DisplayProbeStats stats;", fail = "ppc/gfx2prob stats observation" },
     { id = "product_dispprb_stats", config = "pc98", when = "after_build", replace = "userland/ppc/dispprb.c", old = "#ifdef KDEBUG_MEASURE\n        DisplayProbeStats stats;\n        GFX_Stats delta;", new = "#ifndef KDEBUG_MEASURE\n        GFX_Stats sample;\n        api->kdebug_call(GFX_STATS_QUERY, &sample, sizeof(sample));\n#else\n        DisplayProbeStats stats;\n        GFX_Stats delta;", fail = "ppc/dispprb stats observation" },
@@ -5842,13 +5846,13 @@ x86_seconds = { pc98 = 10 }
 spec = { path = "docs/KAPI_SPEC.md", section = "キーボード 8251 の診断 (v62)" }
 subsystem = "input"
 level = "L1"
-sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/lib/msg",
-  "userland/shell/bootcfg.c", "userland/shell/bootcfg.h", "sys/platform/pc98/platform_bootgfx.h", "sys/platform/powermac/platform_bootgfx.h", "sys/kern/init/sysconfig.h", "tests/support/product.py", "sys/hal/input/legacy_mode.c", "sys/hal/input/usb_input.c", "sys/platform/pc98/input/kbd.c", "sys/platform/pc98/d2_bind.c", "sys/dev/input/kbd_status.c", "sys/dev/input/kbd_dlog.c", "sys/platform/powermac/input_boot.c", "sys/hal/input/input_service.c", "tests/support/fixtures/input_policy/kbd_diag.c", "tests/support/fixtures/input_policy/kbd_diag_shell.c", "userland/shell/cmd_sys.c", "userland/shell/cmd_base.c", "userland/ppc/sh/profile.h", "sys/include/platform_hd_drive.h", "lib/serial_diag.h", "sdk/include/os32", "sys/arch/x86/arch_io.h", "sys/arch/x86/x86_flags.h", "sys/dev/char/rtc.h", "sys/dev/char/serial.h", "sys/dev/char/serial_irq.h", "sys/dev/char/serial_kapi.h", "sys/dev/input/kbd_dlog.h", "sys/dev/input/kbd_status.h", "sys/hal/input/in2_int.h", "sys/hal/input/input_service.h", "sys/hal/input/keymap.h", "sys/hal/input/mouse_pointer_contract.h", "sys/hal/input/pointer_service.h", "sys/hal/time/clock_service.h", "sys/hal/time/clock_source.h", "sys/hal/time/cpu_calibrate.h", "sys/include/callconv.h", "sys/include/con_sink.h", "sys/include/config.h", "sys/include/console_output.h", "sys/include/exec_caller_contract.h", "sys/include/gfx_lifecycle.h", "sys/include/io.h", "sys/include/kbd.h", "sys/include/kbd_contract.h", "sys/include/kbd_inject.h", "sys/include/kdebug_measure.h", "sys/include/kdebug_resident_contract.h", "sys/include/kprintf.h", "sys/include/legacy_guest.h", "sys/include/memmap.h", "sys/include/port_service.h", "sys/include/serial_contract.h", "sys/include/types.h", "sys/include/usb_stat_contract.h", "sys/include/user_read_contract.h", "sys/input/input_context.h", "sys/input/input_delivery.h", "sys/input/input_policy.h", "sys/kern/exec/exec.h", "sys/kern/idle_work.h", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/platform/pc98/bios_snapshot.h", "sys/platform/pc98/input/kbd.h", "sys/platform/pc98/input/kbd_fgpoll.inc", "sys/platform/pc98/input/mouse.h", "sys/platform/pc98/legacy/v86_bios.h", "sys/platform/pc98/pc98.h", "sys/platform/pc98/platform_io.h", "sys/platform/pc98/platform_pic.h", "sys/platform/powermac/input_boot.h", "sys/platform/powermac/input_usb.h", "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/platform_io.h", "userland/lib/snd/sndreset.h", "userland/shell/cmd_output.h", "userland/shell/kbd_watch.c", "userland/shell/kbd_watch.h", "userland/shell/shell.h"]
+sources = ["sys/kern/module/module.h", "sys/kern/mm/pgalloc.h", "sys/kern/kstack_hw.h", "tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/lib/msg",
+  "userland/shell/bootcfg.c", "userland/shell/bootcfg.h", "sys/platform/pc98/platform_mem_stat.h", "sys/platform/powermac/platform_mem_stat.h", "sys/platform/pc98/platform_bootgfx.h", "sys/platform/powermac/platform_bootgfx.h", "sys/kern/init/sysconfig.h", "tests/support/product.py", "sys/hal/input/legacy_mode.c", "sys/hal/input/usb_input.c", "sys/platform/pc98/input/kbd.c", "sys/platform/pc98/d2_bind.c", "sys/dev/input/kbd_status.c", "sys/dev/input/kbd_dlog.c", "sys/platform/powermac/input_boot.c", "sys/hal/input/input_service.c", "tests/support/fixtures/input_policy/kbd_diag.c", "tests/support/fixtures/input_policy/kbd_diag_shell.c", "userland/shell/cmd_sys.c", "userland/shell/cmd_base.c", "userland/ppc/sh/profile.h", "sys/include/platform_hd_drive.h", "lib/serial_diag.h", "sdk/include/os32", "sys/arch/x86/arch_io.h", "sys/arch/x86/x86_flags.h", "sys/dev/char/rtc.h", "sys/dev/char/serial.h", "sys/dev/char/serial_irq.h", "sys/dev/char/serial_kapi.h", "sys/dev/input/kbd_dlog.h", "sys/dev/input/kbd_status.h", "sys/hal/input/in2_int.h", "sys/hal/input/input_service.h", "sys/hal/input/keymap.h", "sys/hal/input/mouse_pointer_contract.h", "sys/hal/input/pointer_service.h", "sys/hal/time/clock_service.h", "sys/hal/time/clock_source.h", "sys/hal/time/cpu_calibrate.h", "sys/include/callconv.h", "sys/include/con_sink.h", "sys/include/config.h", "sys/include/console_output.h", "sys/include/exec_caller_contract.h", "sys/include/gfx_lifecycle.h", "sys/include/io.h", "sys/include/kbd.h", "sys/include/kbd_contract.h", "sys/include/kbd_inject.h", "sys/include/kdebug_measure.h", "sys/include/kdebug_resident_contract.h", "sys/include/kprintf.h", "sys/include/legacy_guest.h", "sys/include/memmap.h", "sys/include/port_service.h", "sys/include/serial_contract.h", "sys/include/types.h", "sys/include/usb_stat_contract.h", "sys/include/user_read_contract.h", "sys/input/input_context.h", "sys/input/input_delivery.h", "sys/input/input_policy.h", "sys/kern/exec/exec.h", "sys/kern/idle_work.h", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/platform/pc98/bios_snapshot.h", "sys/platform/pc98/input/kbd.h", "sys/platform/pc98/input/kbd_fgpoll.inc", "sys/platform/pc98/input/mouse.h", "sys/platform/pc98/legacy/v86_bios.h", "sys/platform/pc98/pc98.h", "sys/platform/pc98/platform_io.h", "sys/platform/pc98/platform_pic.h", "sys/platform/powermac/input_boot.h", "sys/platform/powermac/input_usb.h", "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/platform_io.h", "userland/lib/snd/sndreset.h", "userland/shell/cmd_output.h", "userland/shell/kbd_watch.c", "userland/shell/kbd_watch.h", "userland/shell/shell.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "usbstat の NOSYS 案内を照合。各 provider の診断 2 口で未提供時の戻りと出力不変、PC-98 の模擬 8251 の読み書き・配送・復帰値、8251 と USB の共通 STOP 判定の通過と反復・GUI 抑止、RUNNING の標本を照合。製品 IRQ の逆アセンブルにリング更新呼出しが無い"
+expect = "usbstat の NOSYS 案内を照合。mem_stat の低位の地図の印は PC-98 のシステム照会だけに立つ。各 provider の診断 2 口で未提供時の戻りと出力不変、PC-98 の模擬 8251 の読み書き・配送・復帰値、8251 と USB の共通 STOP 判定の通過と反復・GUI 抑止、RUNNING の標本を照合。製品 IRQ の逆アセンブルにリング更新呼出しが無い"
 limits = "8251 と下流の配送、system.cfg と KAPI を模擬。実機・ゲスト起動後の操作は対象外"
 gates = ["push", "main"]
 mutations = [
@@ -5859,6 +5863,8 @@ mutations = [
     { id = "kbd_log_before_delivery", config = "pc98", when = "after_build", replace = "sys/platform/pc98/input/kbd.c", old = "kbd_shift_state, lflags));", new = "0, lflags));", fail = "keyboard diagnostic contract probe 11" },
     { id = "powermac_fake_diag", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/input_boot.c", old = "static int diag(KbdDiag *out) { (void)out; return OS32_ERR_NOSYS; }", new = "static int diag(KbdDiag *out) { (void)out; return 0; }", fail = "keyboard diagnostic contract probe 1" },
     { id = "usb_nosys", config = "pc98", when = "after_build", replace = "userland/shell/cmd_base.c", old = "この版には USB 統計の診断機能がありません", new = "kdebug unavailable", fail = "keyboard shell command mismatch" },
+    { id = "low_map_in_app", config = "pc98", when = "after_build", replace = "sys/platform/pc98/platform_mem_stat.h", old = "if (!(snap->flags & MEMSTAT_HAS_AS)) snap->flags", new = "snap->flags", fail = "keyboard shell command mismatch (probe 8)" },
+    { id = "low_map_on_powermac", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/platform_mem_stat.h", old = "static inline void platform_mem_stat_diag(MemStat *snap)\n{", new = "static inline void platform_mem_stat_diag(MemStat *snap)\n{\n    snap->flags |= MEMSTAT_LEGACY_LOW;", fail = "keyboard shell command mismatch (probe 8)" },
 ]
 
 [[check]]
@@ -7154,7 +7160,7 @@ environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
 expect = "固定引数のコピーは未検査の頁を使わず、境界をまたぐコピーの拒否では出力不変。時計は呼び手の書ける頁へだけ 2 語を書き、片方でも読めなければ負を返し、両方読めて RO 頁があれば書く前に fault とする"
-limits = "ホストで合成したページ表と caller を使う。実際の CPL=3 遷移・例外からの復帰は time_test / kout_test のゲスト受入で確認する"
+limits = "ホストで合成したページ表と caller を使う。実際の CPL=3 遷移・例外からの復帰は未確認"
 gates = ["push", "main"]
 mutations = [
     { id = "kapi_range_copy_tail", config = "pc98", when = "after_build", replace = "sys/kern/exec/redir_access.c", old = "if (len > n && !caller_range(c, va + n, len - n, write, 0))", new = "if (0)", fail = "failed spanning read leaves staging unchanged" },
@@ -9784,11 +9790,11 @@ x86_seconds = { pc98 = 6 }
 spec = { path = "docs/decisions/gui/GFX_LIB2_D8_DESIGN.md", section = "5　受入項目 → 試験と変異" }
 subsystem = "gfx"
 level = "L2"
-sources = ["sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/draw_bind.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_exec.h", "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_slots.h", "sys/kern/exec/lease.c", "sys/kern/exec/lease.h", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/appslot.h", "sys/kern/gui.c", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h", "tests/support/fixtures/gfx2/gfx2_exec_exit.c", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_session_exit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/fixtures/fm_control/check.h"]
+sources = ["tests/support/fixtures/fail.h", "sys/hal/sound/snd2_stream.c", "sys/hal/sound/snd2_chip.c", "sys/net/link_host_api.inc", "sys/kern/dev/device_host.c", "sys/hal/gfx/v2/layer_private.h", "sys/hal/gfx/v2/gfx2_sw.h", "sys/hal/gfx/v2/a0_weak.c", "sys/hal/gfx/v2/draw_bind.h", "sdk/include/os32/os32_gfx2_draw.h", "sys/hal/gfx/gfx_hal2.h", "sys/hal/gfx/v2/gfx2_int.h", "sys/hal/gfx/v2/gfx2_exec.h", "sdk/include/os32/os32_kapi_generated.h", "sdk/include/os32/os32_kapi_slots.h", "sys/kern/exec/lease.c", "sys/kern/exec/lease.h", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/appslot.h", "sys/kern/gui.c", "sys/hal/gfx/gfx_core.c", "sys/hal/gfx/v2/session.c", "sys/hal/gfx/v2/session.h", "tests/support/fixtures/gfx2/gfx2_exec_exit.c", "sys/hal/gfx/v2/owner_release.c", "tests/support/fixtures/gfx2/gfx2_session_exit.c", "tests/support/gfx2_host.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/gfx2/gfx2_owner_release.c", "tests/support/fixtures/fm_control/check.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "EXITED の下位 8 bit と異常終了の 0、正常・STOP・fault の通知と親または CUI の復元各1回、子の AS 保留中の親再取得と回収後の維持、別 PD の park STOP は master で回収、unmap 故障では AS と staging 保持"
+expect = "WAIT_POLL 中の音・ホスト要求の保持で 7、解放で 4。EXITED の下位 8 bit と異常終了の 0、正常・STOP・fault の通知と親または CUI の復元各1回、子の AS 保留中の親再取得と回収後の維持、別 PD の park STOP は master で回収、unmap 故障では AS と staging 保持"
 limits = "ホストの試験用 provider と qemu-user で検査する。実表示はゲストで照合する。"
 gates = ["push", "main"]
 mutations = [
@@ -16981,7 +16987,7 @@ sources = ["userland/lib/msg",
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "GUI_SE_DESIGN §6・§8 E3 の UISND の既定・保存・切での停止と無音、§1・§8 E2 の起動音・通知音・確認音・単独アプリのメニューでの譲渡と発音・起動と CUI 切替前の解放・全画面中の無音、GUI v12 CONTRACTS M4 の保存確認の 3 択・ESC・取消後の本文保持、edit_gui の別名取消・容量不足時と書き込み失敗時の保存失敗表示と原本保持・上書きの可否・終了取消後の焦点・保存失敗後の再入力と継続の解除・開く前の保存確認と読込失敗時の本文保持、GUI_MODES_DESIGN §3-4 の画面選択・候補の列挙回数 (mode_get)・試験後の確認・保存と失敗、保存した行の初回適用・再入・一覧外と失敗時の警告・寸法・16 色、host 1 構成で単語登録の読みの判定・マウス OK の確定列と実 gshell の Settings の日本語の行幅・色見本・言語の変更時だけの保存と起動ページの選択・確認・保存の予約、所有 GX、PEGC 限定の px、詳細5 §5 のカーソル画像確保不足と返却数、窓複写の失敗、画面宛の色番号、カーソルの端、Run の判定で実行ファイルだけを開き引数ごと起動すること、通常起動して移動した後の旧位置の下地と表示、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
+expect = "音・ホスト要求の保持中は背面のクリックで窓が移らない。GUI_SE_DESIGN §6・§8 E3 の UISND の既定・保存・切での停止と無音、§1・§8 E2 の起動音・通知音・確認音・単独アプリのメニューでの譲渡と発音・起動と CUI 切替前の解放・全画面中の無音、GUI v12 CONTRACTS M4 の保存確認の 3 択・ESC・取消後の本文保持、edit_gui の別名取消・容量不足時と書き込み失敗時の保存失敗表示と原本保持・上書きの可否・終了取消後の焦点・保存失敗後の再入力と継続の解除・開く前の保存確認と読込失敗時の本文保持、GUI_MODES_DESIGN §3-4 の画面選択・候補の列挙回数 (mode_get)・試験後の確認・保存と失敗、保存した行の初回適用・再入・一覧外と失敗時の警告・寸法・16 色、host 1 構成で単語登録の読みの判定・マウス OK の確定列と実 gshell の Settings の日本語の行幅・色見本・言語の変更時だけの保存と起動ページの選択・確認・保存の予約、所有 GX、PEGC 限定の px、詳細5 §5 のカーソル画像確保不足と返却数、窓複写の失敗、画面宛の色番号、カーソルの端、Run の判定で実行ファイルだけを開き引数ごと起動すること、通常起動して移動した後の旧位置の下地と表示、確定失敗後の再送、全画面の門、初回合成の全面塗りと Start の損傷を含む Rust 単体試験を確認する。"
 limits = "host の rustc --test。SDK 描画と常駐表は代替。ゲストの表示は統合時に確認する。"
 gates = ["push", "main"]
 mutations = [
@@ -17076,10 +17082,12 @@ sources = [
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "同じ a/ag で全面 PAINT、失効で解除し park と WAIT を起こす。27 後は眠り、窓だけの子の終了は他窓に影響しない。全画面中は PAINT と転送を保留し、取消・未取得終了・実復元で再配送、旧 PAINT と Configure 位置、再確定画素を照合。窓の WAIT 期限と STOP が重なる場合も、窓が STOP park した場合も全画面の子だけを終了。kill 失敗時は BUSY か生存中なら再試行し、FREE で INVAL なら次の周に窓を起こす。復元後に窓がキーを受信。"
+expect = "前面の家族と保持中の選択、未読順、Timer、切替拒否、入力先なしの終了を確認。同じ a/ag で全面 PAINT、失効で解除し park と WAIT を起こす。27 後は眠り、窓だけの子の終了は他窓に影響しない。全画面中は PAINT と転送を保留し、取消・未取得終了・実復元で再配送、旧 PAINT と Configure 位置、再確定画素を照合。窓の WAIT 期限と STOP が重なる場合も、窓が STOP park した場合も全画面の子だけを終了。kill 失敗時は BUSY か生存中なら再試行し、FREE で INVAL なら次の周に窓を起こす。復元後に窓がキーを受信。"
 limits = "実 handler と復帰処理。STOP の park と syscall 出口は模擬。機器周回・起動種別・GX は代替し、画素は標本点で照合。"
 gates = ["push", "main"]
 mutations = [
+  { id = "resume_background_poll", config = "pc98", when = "after_build", replace = "userland/gshell/src/multiapp.rs", old = "APP_STATE_WAIT_POLL => in_family(st, id) || !key_input_connected(st, id),", new = "APP_STATE_WAIT_POLL => true,", fail = "background poll resumed" },
+  { id = "resume_held", config = "powermac", when = "after_build", replace = "userland/gshell/src/multiapp.rs", old = "APP_STATE_WAIT_HELD => true,", new = "APP_STATE_WAIT_HELD => false,", fail = "held app stalled in background" },
   { id = "resume_stop_window", config = "pc98", when = "after_build", replace = "userland/gshell/src/multiapp.rs", old = "return chain_tail(owner);", new = "let id = unsafe { (os32api::api().exec_stop_culprit)() }; return if id > 0 { id } else { chain_tail(owner) };", fail = "WM wire failed rc=55" },
   { id = "resume_stop_free", config = "pc98", when = "after_build", replace = "userland/gshell/src/multiapp.rs", old = "else if rc == crate::ffi::OS32_ERR_BUSY || app_state(target) != APP_STATE_FREE {", new = "else {", fail = "WM wire failed rc=61" },
   { id = "resume_stop_retry", config = "powermac", when = "after_build", replace = "userland/gshell/src/multiapp.rs", old = "m().abort_kill_target = target;\n                m().abort_clear_req = true;", new = "// drop reservation", fail = "WM wire failed rc=57" },
@@ -17994,7 +18002,7 @@ mutations = [
   { id = "gfx2_r1_fixture", config = "local", when = "after_build", replace = "tests/support/fixtures/gfx2_draw_abi/slots.c", old = "table.osri_show(path,", new = "table.gfx_osri_show(path,", fail = "slots.c: retired reference .gfx_osri_show" },
   { id = "gfx2_r1_rust", config = "local", when = "after_build", replace = "sdk/rust/os32api/src/lib.rs", old = "pub mod gfx2;", new = "pub mod gfx2;\nfn stale() { gfx::init(); }\n", fail = "lib.rs: retired reference gfx::" },
   { id = "gfx2_r1_offset", config = "local", when = "after_build", replace = "tests/support/fixtures/gfx2_draw_abi/probe.rs", old = "offset_of!(kapi_generated::KernelAPI, gfx2_submit)", new = "offset_of!(kapi_generated::KernelAPI, gfx_hw_submit)", fail = "probe.rs: retired reference offset_of!(kapi_generated::KernelAPI, gfx_hw_submit" },
-  { id = "gfx2_r1_slot", config = "local", when = "after_build", replace = "userland/diag/ring3_guard.c", old = "OS32_KAPI_LAYOUT_STAMP();", new = "OS32_KAPI_LAYOUT_STAMP();\nint old_slot = KAPI_SLOT_GFX_INIT;\n", fail = "ring3_guard.c: retired reference KAPI_SLOT_GFX_INIT" },
+  { id = "gfx2_r1_slot", config = "local", when = "after_build", replace = "userland/diag/x86/ring3_guard.c", old = "OS32_KAPI_LAYOUT_STAMP();", new = "OS32_KAPI_LAYOUT_STAMP();\nint old_slot = KAPI_SLOT_GFX_INIT;\n", fail = "ring3_guard.c: retired reference KAPI_SLOT_GFX_INIT" },
   { id = "gfx2_r1_wrapper", config = "local", when = "after_build", replace = "userland/lib/gfx/v2/color.c", old = "int gfx2_color_pack(", new = "\nvoid stale(void) { gfx_clear(0); }\nint gfx2_color_pack(", fail = "color.c: retired reference gfx_clear" },
   { id = "gfx2_r1_export", config = "local", when = "after_build", replace = "tests/support/fixtures/gfx2_draw_abi/exports.json", old = "gfx2_draw_fill", new = "gfx_fill_rect", fail = "exports.json: retired reference gfx_fill_rect" },
   { id = "gfx2_r1_import", config = "local", when = "after_build", replace = "sdk/rust/os32api/src/gui/stub.rs", old = "use core::ffi::c_void;", new = "use core::ffi::c_void;\nextern \"C\" { fn libos32gfx_check() -> i32; }", fail = "stub.rs: retired reference libos32gfx_check" },
@@ -18892,7 +18900,7 @@ subsystem = "gfx"
 level = "L2"
 sources = [
   "tests/gfx/gfx2_trident_draw.py",
-  "tests/support/fixtures/gfx2/gfx2_trident_ge.c", "userland/diag/gfx2_ge.c",
+  "tests/support/fixtures/gfx2/gfx2_trident_ge.c", "userland/diag/pc98/gfx2_ge.c",
   "tests/support/fixtures/gfx2/ge_include/string.h",
   "tests/support/fixtures/gfx2/trident_ge_fake.c",
   "tests/support/fixtures/gfx2/trident_ge_fake.h",
@@ -19165,8 +19173,8 @@ mutations = [
   { id = "tri_ge_configure", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/backend_trident.c", old = "configure(&prepared, device.vram.ledger_bytes, true)", new = "configure(&prepared, device.vram.first_off, true)", fail = "FAIL GE mode lifetime" },
   { id = "tri_ge_key_sync", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "if (!rc && key) rc = tri_sync(t->device);", new = "(void)key;", fail = "FAIL GE key" },
   { id = "tri_ge_key_range", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "op->skey.v == op->skey.x", new = "op->skey.v <= op->skey.x", fail = "FAIL GE route" },
-  { id = "tri_ge_fill_color", config = "pc98", when = "after_build", replace = "userland/diag/gfx2_ge.c", old = "((0x53+n*27) & 255)*scale", new = "(0x53+n*27)*scale", fail = "FAIL GE trace" },
-  { id = "tri_ge_steps", config = "pc98", when = "after_build", replace = "userland/diag/gfx2_ge.c", old = "p = number(p, k);", new = "p = number(p, k+1);", fail = "FAIL GE trace" },
+  { id = "tri_ge_fill_color", config = "pc98", when = "after_build", replace = "userland/diag/pc98/gfx2_ge.c", old = "((0x53+n*27) & 255)*scale", new = "(0x53+n*27)*scale", fail = "FAIL GE trace" },
+  { id = "tri_ge_steps", config = "pc98", when = "after_build", replace = "userland/diag/pc98/gfx2_ge.c", old = "p = number(p, k);", new = "p = number(p, k+1);", fail = "FAIL GE trace" },
   { id = "tri_ge_rop", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/accel.c", old = "copy ? copy_rop : pattern_rop", new = "copy ? pattern_rop : copy_rop", fail = "FAIL GE submission" },
   { id = "tri_ge_clip", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "struct gfx2_rect r = ex->clip;", new = "struct gfx2_rect r = {op->dx, op->dy, op->dw, op->dh};", fail = "FAIL GE pixels" },
   { id = "tri_ge_stale", config = "pc98", when = "after_build", replace = "sys/dev/video/trident/trident_draw.c", old = "v_mark(t, &r);", new = "(void)t;", fail = "FAIL GE pixels" },
@@ -20096,7 +20104,7 @@ spec = { path = "docs/decisions/ppc/PPC_PALETTE_DESIGN.md", section = "7. 検査
 subsystem = "system"
 level = "L4"
 sources = ["make:all", "make:private-iso", "build/ppc-user.mk", "build/packages.yaml",
-    "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "userland/diag/paldac.c", "userland/lib/rt/diag_wait.h",
+    "tests/support/ppc_fixture.py", "tests/support/ppc_vm.py", "userland/diag/powermac/paldac.c", "userland/lib/rt/diag_wait.h",
     "lib/gfx2_pixel.h", "assets/pc98splash.png", "sys/dev/video/of_fb/backend_of_fb.c"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
@@ -20242,7 +20250,7 @@ x86_seconds = { pc98 = 6 }
 spec = { path = "docs/manpages/hsync.1", section = "DESCRIPTION" }
 subsystem = "system"
 level = "L2"
-sources = ["sys/platform/pc98/platform_hsync.h", "lib/bootjson.c", "lib/bootjson.h", "lib/corejson/core_json.c", "lib/corejson/core_json.h", "sys/include/config.h", "userland/system/hsync.c", "userland/system/hsync_manifest.h", "userland/system/hsync_inventory.inc", "userland/system/hsync_fep.inc", "userland/system/hsync_bootold.inc", "userland/system/hsync_protect.inc", "userland/system/ext2_need.h", "sys/fs/ext2/ext2_layout.h", "sdk/include/os32", "lib/crc32_core.inc", "tests/support/fixtures/hsync_samesize", "tests/system/hsync_samesize.py", "tools/ops/kernel_includes.py", "sys/kern/kprintf.c", "sys/kern/kprintf_attr.c"]
+sources = ["tests/support/fixtures/fail.h", "sys/platform/pc98/platform_hsync.h", "lib/bootjson.c", "lib/bootjson.h", "lib/corejson/core_json.c", "lib/corejson/core_json.h", "sys/include/config.h", "userland/system/hsync.c", "userland/system/hsync_manifest.h", "userland/system/hsync_inventory.inc", "userland/system/hsync_fep.inc", "userland/system/hsync_bootold.inc", "userland/system/hsync_protect.inc", "userland/system/ext2_need.h", "sys/fs/ext2/ext2_layout.h", "sdk/include/os32", "lib/crc32_core.inc", "tests/support/fixtures/hsync_samesize", "tests/system/hsync_samesize.py", "tools/ops/kernel_includes.py", "sys/kern/kprintf.c", "sys/kern/kprintf_attr.c"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []

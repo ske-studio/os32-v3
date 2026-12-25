@@ -10,6 +10,7 @@ python3 -B -m tests.infra.ci run --check link_layers
 ## 3. 持ち主の分類
 
 `build/sources/ownership.mk` の宣言から所属・対象・ヘッダの役割を取る。
+`userland/cmds/` と `userland/diag/` の直下は両機種で使い、CPU 専用は `<CPU>/`、機種専用は `<機種>/` に置く。Rust の CPU 専用クレートも `userland/rust/<CPU>/` に置く。
 
 ## 4. 違反の規則
 

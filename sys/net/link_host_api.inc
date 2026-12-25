@@ -405,6 +405,21 @@ i32 link_host_close(i32 h, int owner)
     return 0;
 }
 
+int link_host_owner_holds(int owner)
+{
+    unsigned int f = LINK_IRQ_SAVE();
+    int held = 0;
+    for (int i = 0; owner && i < LINK_HANDLES; ++i) {
+        if (link_h[i].owner == owner && link_h[i].state != LINK_H_FREE &&
+            link_h[i].state != LINK_H_STALE) {
+            held = 1;
+            break;
+        }
+    }
+    LINK_IRQ_RESTORE(f);
+    return held;
+}
+
 void link_host_owner_exit(int owner)
 {
     unsigned int f;

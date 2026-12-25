@@ -22,7 +22,7 @@
 - 段の順: **C0 → A3 → A2 → B1 → B2 → C1 → C3 → C2** (§7)。
 
 ## 1. 分割前の構成
-- 両機種で組む命令は **65 本** (付録 A。PC-98 の .bin 186 本、PowerMac 65 本、PowerMac だけの名前は 0)。内訳は userland/cmds/*.c の 28 本 (29 本 − v86)、utils 24 本、system 5 本 (install・cdinst・lz4・gfxmodes・gfxdiag)、diag 5 本 (sndl_test・fep_meta_test・pcm_test・pcm_play・lanbench)、sh・shell・mucom。
+- 両機種で組む命令は **65 本** (付録 A。PC-98 の .bin 186 本、PowerMac 65 本、PowerMac だけの名前は 0)。内訳は userland/cmds/*.c の 28 本 (v86 は userland/cmds/pc98/)、utils 24 本、system 5 本 (install・cdinst・lz4・gfxmodes・gfxdiag)、diag 5 本 (sndl_test・fep_meta_test・pcm_test・pcm_play・lanbench)、sh・shell・mucom。
 - リンクの入力は機種で違う (付録 A の「入力の順」)。PC-98 は `CRT NANO <名>.o [--start-group <.a…> --end-group] -lc -lgcc`、PowerMac は `CRT <名>.o <.o…> [<.a>] -L… NANO -lc -lgcc`。例: cfg は PC-98 が libos32cfg.a・libos32msg.a、PowerMac が cfg の .o 7 本 + os32_msg.o。imgview・imgconv は PowerMac が `$(PPC_CLIENT_OBJ)` の全部 (cfg 7・host 3・utf8)。hclip・hdate・lpr・wget は host の .o 3 本。
 - **ヘッダの値が機種で違うのは 3 本だけ** (付録 A の末尾): cdinst (heap 2097152 / 0)、install (heap 262144 / 0)、sh (heap 0・stack 0・launcher / heap 131072・stack 65536・宣言なし)。api は両機種とも全部 109 (mkos32x が下限に上げる)。
 - 配る CD (images/os32_install.iso) から起動した時の root は **fdroot** (`physical-install-elfs`、PMK の `physical-install-elfs` の `PPC_RESCUE_FLAGS` + build/ppc-fd-root.json − /etc/netcd.cfg)。ramroot (build/ppc-ram-root.json、`private-iso`) は受入の像の root。中身は付録 C (製品 34・link-sh 19・救済 FD 20・物理 CD 20・C-GUI 32 ファイル)。
@@ -139,7 +139,7 @@ $(foreach n,$(APP_NAMES),$(eval $(call APP_RULE,$(n),$(APP_DIR_$(n)))))
 cfg の os32_msg.o は今 `$(PPC_USER_OUT)/cfg.elf` の依存に別の行で足されている物なので、`APP_IN_cfg.powermac` に付録 A の順で書き足す。
 
 ### 3-4. A2 — PowerMac の置き場を枝分かれに
-`APP_ODIR = $(PPC_USER_OUT)/$(notdir $(2))` (cmds・system・diag)、utils は `UTIL_DEST := $(PPC_USER_OUT)/cmds` (PC-98 の `userland/cmds` と同じ)。shell.bin・sh.bin・install.bin・cdinst.bin・libos32snd.shlib・mucom-build/・探針・c-gui/ は今の場所。一覧の glob `{user}/cmds/*.bin` を両機種で同じ行にするための段で、変わるのは中間物の道だけ。**A3 を先にする**: A3 の後なら A2 は `APP_ODIR`・`UTIL_DEST` の 2 行と、道を書いている PMK の `PPC_CMD_NAMES と関連する出力`・IB の `HD_PKG_LIST`・tests の追従になる (逆順だと PU の上の約 40 の規則の道を直してから A3 で消す)。A2 は PMK が mod-build と重なるので、その初版の後。
+`APP_ODIR = $(PPC_USER_OUT)/$(patsubst userland/%,%,$(2))` (cmds・system・diag)、utils は `UTIL_DEST := $(PPC_USER_OUT)/cmds` (PC-98 の `userland/cmds` と同じ)。shell.bin・sh.bin・install.bin・cdinst.bin・libos32snd.shlib・mucom-build/・探針・c-gui/ は今の場所。一覧の glob `{user}/cmds/*.bin` を両機種で同じ行にするための段で、変わるのは中間物の道だけ。**A3 を先にする**: A3 の後なら A2 は `APP_ODIR`・`UTIL_DEST` の 2 行と、道を書いている PMK の `PPC_CMD_NAMES と関連する出力`・IB の `HD_PKG_LIST`・tests の追従になる (逆順だと PU の上の約 40 の規則の道を直してから A3 で消す)。A2 は PMK が mod-build と重なるので、その初版の後。
 
 ## 4. 一覧 (段 B1・B2)
 ### 4-1. 行の形と置き場 (B1)
@@ -210,7 +210,7 @@ PowerMac の .bin 規則で `APP_CONF_SH` の heap も渡す。変わるのは i
 
 1. 荷物ごとの「必ず在る」「在ってはならない」の短い表 (MINIMAL に /sys/shell.bin・/sbin/cdinst.bin、/bin/less.bin (base、両機種とも)、NORMAL に /bin/sh.bin、PowerMac のどの荷物にも /boot/vmkernel.lz4・/bin/v86.bin が無い)。
 2. 中身の機種: PowerMac の荷物と root の**実行像 (/bin・/sbin・/usr/bin の .bin、shell.bin) と .shlib** のヘッダに `OS32X_FLAG_PPC32` が立ち、PC-98 の荷物には 1 本も無い。データの .bin (unicode.bin・mucompcm.bin・kdebug.bin) と .mod は見ない。
-3. `userland/cmds/*.c` − v86 の名前が、PowerMac の荷物の /bin に全部在る (一覧を通らずに木の glob から)。
+3. `userland/cmds/*.c` の名前が、PowerMac の荷物の /bin に全部在る (一覧を通らずに木の glob から)。
 
 | 段 | 追従する検査・表 |
 |---|---|

@@ -103,7 +103,7 @@ pub fn slot() -> u32 {
     shcall!(sh::E_SLOT, extern "C" fn() -> u32)
 }
 
-/// スロット先頭 (デバッグ / `gui_bench` の予備領域読み出し用)。
+/// スロット先頭 (デバッグ / 計測用の予備領域読み出し用)。
 pub fn slot_base() -> *mut u8 {
     shcall!(sh::E_SLOT_BASE, extern "C" fn() -> *mut u8)
 }

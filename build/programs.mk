@@ -3,44 +3,9 @@
 # ============================================================================
 
 # === ベースプログラム (単体ソースファイル → 自動ビルド) ===
+SNDL_FAULT = userland/x86/sndl_fault.o
+GFX_LEGACY = userland/system/gfxdiag_legacy.o $(LIBDIR)/libos32pc98.a
 include build/apps.mk
-C_CMDS = $(addprefix userland/cmds/,$(addsuffix .c,$(filter $(APPS_cmds),$(APP_NAMES))))
-C_TESTS = \
-	$(filter-out \
-	userland/diag/mpegc.c \
-	userland/diag/tickprobe.c \
-	userland/diag/ata_deny.c \
-	userland/diag/learn_probe.c \
-	userland/diag/gfx2_i2.c \
-	userland/diag/gfx2ext.c \
-	userland/diag/gxlayer.c \
-	userland/diag/gxcur.c \
-	userland/diag/gxfull.c \
-	userland/diag/paldac.c \
-	userland/diag/hwscroll_probe.c \
-	userland/diag/gfx200_test.c \
-	userland/diag/gfx_demo200.c \
-	userland/diag/blit_test.c \
-	userland/diag/blit_test2.c \
-	userland/diag/demo_tile.c \
-	userland/diag/tile_bench.c \
-	userland/diag/rotate_test.c \
-	userland/diag/db_test.c \
-	userland/diag/dbq.c \
-	userland/diag/e2test.c \
-	userland/diag/math_test.c \
-	userland/diag/input_test.c \
-	userland/diag/asset_test.c \
-	userland/diag/asset_demo.c \
-	userland/diag/ecs_test.c \
-	userland/diag/save_test.c \
-	userland/diag/mgx_test.c \
-	userland/diag/kbd_echo.c \
-	userland/diag/ring3_hello.c \
-	userland/diag/ring3_fault.c \
-	userland/diag/ring3_guard.c \
-	userland/diag/kstr_bench.c, \
-	$(wildcard userland/diag/*.c))
 C_SYSTEM = \
 	$(filter-out \
 	userland/system/gfxmodes.c userland/system/gfxdiag.c userland/system/gfxdiag_legacy%.c \
@@ -78,7 +43,7 @@ $(FDISK_OBJ): $(FDISK_DIR)/%.o: %.c build/out/gen/i18n/msg_fdisk.h | $(ABI_CONTR
 $(UTIL_DEST)/fdisk.elf: $(FDISK_OBJ) $(UTIL_CRT) $(SDK_TARGET_APP_LINK) $(LIBMSG_OBJ)
 	$(UTIL_LINK) --gc-sections -o $@ $(UTIL_CRT) $(FDISK_OBJ) $(LIBMSG_OBJ) $(UTIL_LIBS)
 C_BASE_PROGRAMS = $(C_CMDS) $(C_TESTS) $(C_SYSTEM)
-BASE_PROGRAMS_BIN = $(addsuffix .bin,$(UTIL_APPS)) $(C_BASE_PROGRAMS:.c=.bin) userland/shell.bin userland/diag/h2_stack512.bin
+BASE_PROGRAMS_BIN = $(addsuffix .bin,$(UTIL_APPS)) $(C_BASE_PROGRAMS:.c=.bin) userland/shell.bin
 
 # Pattern-rule intermediates must survive so the next build can reuse them.
 .SECONDARY: $(BASE_PROGRAMS_BIN:.bin=.elf) $(BASE_PROGRAMS_BIN:.bin=.raw)
@@ -88,7 +53,8 @@ userland/diag/trim_back.elf userland/diag/trim_front.elf: PROGRAM_FLAGS += -Isdk
 userland/diag/trim_back.elf userland/diag/trim_front.elf: sdk/allocator/nano_adapter.h
 
 userland/diag/hal_test.o: private PROGRAM_FLAGS += $(KDEBUG_MEASURE_FLAG)
-userland/diag/hal_test.o userland/diag/gdi_test.elf: FORCE
+# KDEBUG_MEASURE_FLAG は選択した KERNEL_CFLAGS にも入る。
+userland/diag/hal_test.o userland/diag/x86/gdi_test.elf: $(SELECTION_STAMP)
 
 userland/diag/lanbench.elf: userland/diag/lanbench_core.h lib/crc32_core.inc
 
@@ -334,18 +300,7 @@ clean-gshell:
 
 # (SKK Module / LZSS Command は廃止済み)
 
-# === 共有 C ソースのユーザー空間ビルド ===
-# lib/ のいくつかはカーネルと外部プログラムの双方から使う。カーネル側の
-# sys/kern/%.o は KERNEL_CFLAGS でビルドされる (build/kernel.mk) ため、
-# そのオブジェクトを外部プログラムにリンクすると 1 つの .o が 2 つの
-# リンクドメインに跨ることになる。ユーザー空間用は _prog.o として
-# PROGRAM_FLAGS で別途ビルドする。
-lib/utf8_prog.o: lib/utf8.c lib/utf8.h $(SDK_KAPI_HDR) | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -Ilib -Isys/kern -c $< -o $@
-
 # === LZ4 Command ===
-lib/lz4_prog.o: lib/lz4.c lib/lz4.h lib/lz4_decode_core.inc | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -Ilib -Isys/kern -c $< -o $@
 
 lz4_cmd: $(CRT0_OBJ) userland/system/lz4.bin
 
@@ -403,117 +358,50 @@ userland/system/cdinst.elf: sdk/link/app.ld $(CRT0_OBJ) userland/system/cdinst.o
 
 cdinst: $(CRT0_OBJ) userland/system/cdinst.bin
 
-# === Bench Module ===
-BENCH_SRC = userland/diag/bench/main.c
-BENCH_OBJ = $(BENCH_SRC:.c=.o)
-
-userland/diag/bench/%.o: userland/diag/bench/%.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx2) -c $< -o $@
-
-userland/diag/bench.elf: sdk/link/app.ld $(CRT0_OBJ) $(BENCH_OBJ) $(GFX2_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(BENCH_OBJ) $(LGRP_BEG) $(GFX2_OBJ) $(LGRP_END) -lc -lgcc
-
-bench: $(CRT0_OBJ) userland/diag/bench.bin
-
-# === Bench Scale2x Module ===
-BENCH_S2X_SRC = userland/diag/bench_scale2x/main.c
-BENCH_S2X_OBJ = $(BENCH_S2X_SRC:.c=.o)
-
-userland/diag/bench_scale2x/%.o: userland/diag/bench_scale2x/%.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx) -c $< -o $@
-
-userland/diag/bench_scale2x.elf: sdk/link/app.ld $(CRT0_OBJ) $(BENCH_S2X_OBJ) $(GFX2_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(BENCH_S2X_OBJ) $(LGRP_BEG) $(GFX2_OBJ) $(LGRP_END) -lc -lgcc
-
-bench_scale2x: $(CRT0_OBJ) userland/diag/bench_scale2x.bin
-
-# --- faultprobe (リング3 フォールト注入テスト, M3) ---
-FAULTPROBE_SRC = userland/diag/faultprobe/main.c
-FAULTPROBE_OBJ = $(FAULTPROBE_SRC:.c=.o)
-
-userland/diag/faultprobe/%.o: userland/diag/faultprobe/%.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
-
-userland/diag/faultprobe.elf: sdk/link/app.ld $(CRT0_OBJ) $(FAULTPROBE_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) $(FAULTPROBE_OBJ) $(LGRP_BEG) $(LGRP_END) -lc -lgcc
-
-faultprobe: $(CRT0_OBJ) userland/diag/faultprobe.bin
-
-# --- ring3_hello / ring3_fault / ring3_guard (CPL=3 検証用) ---
+# --- ring3_hello / ring3_guard (CPL=3 検証用) ---
 # マーカーは自分で確保した SHM。GUI fault 隔離の観測にも使うので
 # --cui-only は立てない。公開 KAPI の追加・意味変更なし。
-userland/diag/nop.o userland/diag/ring3_hello.o userland/diag/ring3_fault.o userland/diag/ring3_guard.o: userland/diag/ring3_marker.h
+userland/diag/x86/nop.o userland/diag/x86/ring3_hello.o userland/diag/x86/ring3_guard.o: userland/diag/x86/ring3_marker.h
 # --- ring3_hello (CPL=3 検証用最小プログラム, v2 M1) ---
 # crt0 を link しない自己完結バイナリ (独自 _start)。標準 crt0 は
 # kapi->sys_exit() 等カーネル関数ポインタを呼ぶが、M2 トランポリン前は CPL=3
 # から呼べないため。mkos32x に --ring3 を付け OS32X_FLAG_RING3 を立てる。
 # KAPI テーブルは使わず sys_shm_alloc/sys_exit を int 0x80 で呼ぶ。explicit ルールは
 # %.elf / %.bin / %.raw パターンより優先される (crt0 リンクを回避)。
-# ヘッダ v3 (票 TASK_KAPI_DATA_FIELDS): crt0 を付けない 3 本 (ring3_hello /
-# ring3_fault / ring3_guard) は KAPI データ欄の配置の刻印を持たないので、
+# ヘッダ v3 (票 TASK_KAPI_DATA_FIELDS): crt0 を付けない 2 本 (ring3_hello /
+# ring3_guard) は KAPI データ欄の配置の刻印を持たないので、
 # ソースに OS32_KAPI_LAYOUT_STAMP(); を明示して置く (mkos32x は刻印の無い ELF を
 # 断る)。--api 39 は mkos32x が v3 の最低版 63 へ引き上げる (旧カーネルでは
-# 走らない = v3 の照合を持たないカーネルに載せない)。hello_r3 は
-# crt0 をリンクした ELF の流用なので crt0 の刻印をそのまま持つ。
-userland/diag/ring3_hello.o: userland/diag/ring3_hello.c | $(ABI_CONTRACT_ORDER)
+# 走らない = v3 の照合を持たないカーネルに載せない)。
+userland/diag/x86/ring3_hello.o: userland/diag/x86/ring3_hello.c | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
 
-userland/diag/ring3_hello.elf: userland/diag/ring3_hello.o sdk/link/app.ld
-	$(LD) -m elf_i386 -T sdk/link/app.ld -nostdlib --nmagic --gc-sections -o $@ userland/diag/ring3_hello.o
+userland/diag/x86/ring3_hello.elf: userland/diag/x86/ring3_hello.o sdk/link/app.ld
+	$(LD) -m elf_i386 -T sdk/link/app.ld -nostdlib --nmagic --gc-sections -o $@ userland/diag/x86/ring3_hello.o
 
-userland/diag/ring3_hello.bin: userland/diag/ring3_hello.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
-	$(OBJCOPY) -O binary $< userland/diag/ring3_hello.raw
-	python3 sdk/mkos32x.py userland/diag/ring3_hello.raw $@ --elf $< --api 39 --ring3
-	@rm -f userland/diag/ring3_hello.raw
+userland/diag/x86/ring3_hello.bin: userland/diag/x86/ring3_hello.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+	$(OBJCOPY) -O binary $< userland/diag/x86/ring3_hello.raw
+	python3 sdk/mkos32x.py userland/diag/x86/ring3_hello.raw $@ --elf $< --api 39 --ring3
+	@rm -f userland/diag/x86/ring3_hello.raw
 
-ring3_hello: userland/diag/ring3_hello.bin
+ring3_hello: userland/diag/x86/ring3_hello.bin
 .PHONY: ring3_hello
-
-# --- ring3_fault (CPL=3 フォールト kill 検証, v2 M1e) ---
-# ring3_hello と同形の crt0 非依存・--ring3 バイナリ。わざとカーネル帯域へ
-# 書き込み #PF させ、M1e の kill + fault_kill_count を検証する。
-userland/diag/ring3_fault.o: userland/diag/ring3_fault.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
-
-userland/diag/ring3_fault.elf: userland/diag/ring3_fault.o sdk/link/app.ld
-	$(LD) -m elf_i386 -T sdk/link/app.ld -nostdlib --nmagic --gc-sections -o $@ userland/diag/ring3_fault.o
-
-userland/diag/ring3_fault.bin: userland/diag/ring3_fault.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
-	$(OBJCOPY) -O binary $< userland/diag/ring3_fault.raw
-	python3 sdk/mkos32x.py userland/diag/ring3_fault.raw $@ --elf $< --api 39 --ring3
-	@rm -f userland/diag/ring3_fault.raw
-
-ring3_fault: userland/diag/ring3_fault.bin
-.PHONY: ring3_fault
 
 # --- ring3_guard (M3 ハードニング: heap/stack ガードページ検証) ---
 # shlib の場合は共有 text に直に書いて RO を確かめるので、GUI を使う印を付ける。
-userland/diag/ring3_guard.o: userland/diag/ring3_guard.c | $(ABI_CONTRACT_ORDER)
+userland/diag/x86/ring3_guard.o: userland/diag/x86/ring3_guard.c | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
 
-userland/diag/ring3_guard.elf: userland/diag/ring3_guard.o sdk/link/app.ld
-	$(LD) -m elf_i386 -T sdk/link/app.ld -nostdlib --nmagic --gc-sections --defsym=__os32_shlib_dependency=1 -o $@ userland/diag/ring3_guard.o
+userland/diag/x86/ring3_guard.elf: userland/diag/x86/ring3_guard.o sdk/link/app.ld
+	$(LD) -m elf_i386 -T sdk/link/app.ld -nostdlib --nmagic --gc-sections --defsym=__os32_shlib_dependency=1 -o $@ userland/diag/x86/ring3_guard.o
 
-userland/diag/ring3_guard.bin: userland/diag/ring3_guard.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
-	$(OBJCOPY) -O binary $< userland/diag/ring3_guard.raw
-	python3 sdk/mkos32x.py userland/diag/ring3_guard.raw $@ --elf $< --api 39
-	@rm -f userland/diag/ring3_guard.raw
+userland/diag/x86/ring3_guard.bin: userland/diag/x86/ring3_guard.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+	$(OBJCOPY) -O binary $< userland/diag/x86/ring3_guard.raw
+	python3 sdk/mkos32x.py userland/diag/x86/ring3_guard.raw $@ --elf $< --api 39
+	@rm -f userland/diag/x86/ring3_guard.raw
 
-ring3_guard: userland/diag/ring3_guard.bin
+ring3_guard: userland/diag/x86/ring3_guard.bin
 .PHONY: ring3_guard
-
-# --- hello_r3 (M2 KAPI トランポリン検証: 既存 hello.c をソース無変更で CPL=3) ---
-# hello.elf (crt0 リンク済み, 通常ビルド) をそのまま使い、--ring3 を付けた
-# 別名 .bin にする。api->kprintf(%d/%s) / api->magic / api->version /
-# crt0 の sys_exit 往復を CPL=3 で網羅する (T1-T5)。ソースは一切変えない。
-userland/diag/hello_r3.bin: userland/diag/hello.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
-	$(OBJCOPY) -O binary $< userland/diag/hello_r3.raw
-	python3 sdk/mkos32x.py userland/diag/hello_r3.raw $@ --elf $< --api 39 --ring3
-	@rm -f userland/diag/hello_r3.raw
-
-hello_r3: userland/diag/hello_r3.bin
-.PHONY: hello_r3
-
 
 # ---------------------------------------------------------------------------
 # DEFINE_TEST — テストプログラム定義テンプレート
@@ -534,13 +422,13 @@ $(1): $$(CRT0_OBJ) $(4)/$(1).bin
 .PHONY: $(1)
 endef
 
-# --- テストプログラム登録 ---
+$(foreach n,$(DIAG_LINK),$(eval $(call DEFINE_TEST,$(n),$(DIAG_LIB_$(n)),$(DIAG_CF_$(n)),$(APP_DIR_$(n)))))
+
 
 .PHONY: sndl_test gfxdiag gfxmodes
 sndl_test: $(CRT0_OBJ) userland/diag/sndl_test.bin
 userland/x86/sndl_fault.o: userland/x86/sndl_fault.c | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
-$(eval $(call DEFINE_TEST,mmtimetest,$$(LIBMMTIME_OBJ),$$(INC_libmmtime),userland/diag))
 
 gfxdiag: $(CRT0_OBJ) userland/system/gfxdiag.bin
 gfxmodes: $(CRT0_OBJ) userland/system/gfxmodes.bin
@@ -548,50 +436,14 @@ userland/system/gfxdiag_legacy.o: userland/system/gfxdiag_legacy.c sdk/include/o
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
 
 userland/system/gfxmodes.o userland/system/gfxdiag.o userland/system/gfxdiag_legacy.o \
-$(addprefix userland/diag/,asset_demo.o blit_test.o blit_test2.o demo_tile.o gfx200_test.o \
-    gfx2draw.o gfx2ext.o gfx_demo200.o gxcur.o gxfull.o gxlayer.o hwscroll_probe.o \
-    in2_test.o kbd_echo.o mouse_test.o mpegcs.o pegcchk.o rotate_test.o tile_bench.o): userland/lib/rt/diag_wait.h
-$(eval $(call DEFINE_TEST,gxcur,$$(BUILD_OUT)/gui_stub.o $$(GFX2_OBJ),,userland/diag))
-$(eval $(call DEFINE_TEST,gxfull,$$(GFX2_OBJ),,userland/diag))
-$(eval $(call DEFINE_TEST,gfx2ext,$$(GFX2_OBJ),,userland/diag))
-$(eval $(call DEFINE_TEST,gxlayer,$$(GFX2_OBJ),,userland/diag))
-$(eval $(call DEFINE_TEST,gfx2_i1,$$(GFX2_OBJ),,userland/diag))
-$(eval $(call DEFINE_TEST,gfx2_i3,$$(GFX2_OBJ),,userland/diag))
-$(eval $(call DEFINE_TEST,gfx2_rh,$$(GFX2_OBJ),,userland/diag))
-$(eval $(call DEFINE_TEST,gfx2_ge,$$(GFX2_OBJ),,userland/diag))
-$(eval $(call DEFINE_TEST,hal_test,$$(GFX2_OBJ),,userland/diag))
-$(eval $(call DEFINE_TEST,pegcchk,$$(GFX2_OBJ),,userland/diag))
-$(eval $(call DEFINE_TEST,gfx2_i2,$$(GFX2_OBJ),$$(INC_libos32gfx),userland/diag))
-
-$(eval $(call DEFINE_TEST,hwscroll_probe,$$(GFX2_OBJ),$$(INC_libos32gfx),userland/diag))
-
-$(eval $(call DEFINE_TEST,gfx200_test,$$(GFX2_OBJ),$$(INC_libos32gfx),userland/diag))
-$(eval $(call DEFINE_TEST,gfx_demo200,$$(GFX2_OBJ),$$(INC_libos32gfx),userland/diag))
-$(eval $(call DEFINE_TEST,blit_test,$$(GFX2_OBJ),$$(INC_libos32gfx),userland/diag))
-$(eval $(call DEFINE_TEST,blit_test2,$$(GFX2_OBJ),$$(INC_libos32gfx),userland/diag))
-$(eval $(call DEFINE_TEST,rotate_test,$$(GFX2_OBJ),$$(INC_libos32gfx),userland/diag))
-$(eval $(call DEFINE_TEST,demo_tile,$$(TILEMAP_OBJ) $$(LIBASSET_OBJ),$$(INC_libos32tilemap),userland/diag))
-$(eval $(call DEFINE_TEST,tile_bench,$$(TILEMAP_OBJ) $$(LIBASSET_OBJ),$$(INC_libos32tilemap),userland/diag))
-$(eval $(call DEFINE_TEST,db_test,$$(LIBOS32DB_OBJ),$$(INC_libos32db),userland/diag))
-$(eval $(call DEFINE_TEST,dbq,$$(LIBOS32DB_OBJ),$$(INC_libos32db),userland/diag))
-$(eval $(call DEFINE_TEST,e2test,,,userland/diag))
-$(eval $(call DEFINE_TEST,math_test,$$(LIBMATH_OBJ),$$(INC_libos32math),userland/diag))
-$(eval $(call DEFINE_TEST,in2_test,lib/utf8_prog.o,-Ilib,userland/diag))
-$(eval $(call DEFINE_TEST,input_test,$$(LIBINPUT_OBJ) $$(LIBMATH_OBJ),$$(INC_libos32input),userland/diag))
-$(eval $(call DEFINE_TEST,asset_test,$$(LIBASSET_OBJ),$$(INC_libos32asset),userland/diag))
-$(eval $(call DEFINE_TEST,asset_demo,$$(LIBASSET_OBJ),$$(INC_libos32asset),userland/diag))
-$(eval $(call DEFINE_TEST,ecs_test,$$(LIBECS_OBJ) $$(LIBMATH_OBJ),$$(INC_libos32ecs),userland/diag))
-$(eval $(call DEFINE_TEST,save_test,$$(LIBSAVE_OBJ),$$(INC_libos32save),userland/diag))
-$(eval $(call DEFINE_TEST,mgx_test,$$(LIBMGX_OBJ),$$(INC_libos32mgx),userland/diag))
-# kbd_echo — KAPI だけで動く CUI キー入力エコー (票 K7 の I1/I2/I3 観測手段)
-$(eval $(call DEFINE_TEST,kbd_echo,,,userland/diag))
+$(addprefix userland/diag/,gfx200_test.o gfx_demo200.o gxfull.o in2_test.o kbd_echo.o mouse_test.o mpegcs.o pc98/pegcchk.o): userland/lib/rt/diag_wait.h
 
 # === 標準アプリ ===
 # アプリは apps/Makefile が SDK 経由でビルドする。ここでは定義を持たない。
 # 標準アプリは別リポジトリ ske-studio/os32-apps (SDK 経由ビルド)。
 
 # === SQLite Standalone Test ===
-SQLITE_SA_DIR = userland/diag/sqlite_standalone
+SQLITE_SA_DIR = userland/diag/x86/sqlite_standalone
 SQLITE_SA_CFLAGS = \
 	$(C_STD_SQLITE) \
 	-m32 \
@@ -644,83 +496,14 @@ userland/cmds/%.elf: userland/cmds/%.c sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTR
 define APP_RULE
 $(2)/$(1).o: $(2)/$(1).c $$(APP_DEP_$(1).pc98) build/apps.mk | $$(ABI_CONTRACT_ORDER)
 	$$(CC) $$(PROGRAM_FLAGS) $$(APP_CF_$(1).pc98) -c $$< -o $$@
-$(2)/$(1).elf: sdk/link/app.ld $$(CRT0_OBJ) $(2)/$(1).o $$(APP_IN_$(1).pc98) $$(APP_GRP_$(1).pc98)
-	$$(LD) $$(PROGRAM_LDFLAGS) -o $$@ $$(CRT0_OBJ) $(2)/$(1).o $$(APP_IN_$(1).pc98) $$(if $$(APP_GRP_$(1).pc98),$$(LGRP_BEG) $$(APP_GRP_$(1).pc98) $$(LGRP_END)) -lc -lgcc
+$(2)/$(1).elf: sdk/link/app.ld $$(CRT0_OBJ) $(2)/$(1).o $$(APP_IN_$(1)) $$(APP_GRP_$(1))
+	$$(LD) $$(PROGRAM_LDFLAGS) -o $$@ $$(CRT0_OBJ) $(2)/$(1).o $$(APP_IN_$(1)) $$(if $$(strip $$(APP_GRP_$(1))),$$(LGRP_BEG) $$(APP_GRP_$(1)) $$(LGRP_END)) -lc -lgcc
 endef
-$(foreach n,$(APP_NAMES),$(if $(strip $(APP_CF_$(n).pc98)$(APP_IN_$(n).pc98)$(APP_GRP_$(n).pc98)),$(eval $(call APP_RULE,$(n),$(APP_DIR_$(n))))))
-
-# cfg_bench — 設定レジストリの計測 (票 S5-C、libos32cfg を静的リンク)。明示規則は
-# 既定の tests/%.elf パターンに優先する。
-userland/diag/cfg_bench.o: userland/diag/cfg_bench.c userland/lib/cfg/libos32cfg.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32cfg) -c $< -o $@
-
-userland/diag/cfg_bench.elf: sdk/link/app.ld $(CRT0_OBJ) userland/diag/cfg_bench.o $(LIBCFG_OBJ)
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/diag/cfg_bench.o \
-	      $(LGRP_BEG) $(LIBCFG_OBJ) $(LGRP_END) -lc -lgcc
-
-# kstr_bench — kstring のアセンブリ版と C 版を実機で測る
-# (票 docs/archive/portability/TASK_KSTRING_BENCH.md)。
-#
-# **出荷するソースそのもの**を測る。写しは作らない。sys/kern/kstring_asm.asm と
-# sys/kern/kstring_c.c は 13 本すべてが同名なので 1 つの実行ファイルに入らない。
-# objcopy --redefine-syms に
-# 接頭辞を付けさせ、アセンブリ版を a_*、C 版を c_* にして同居させる
-# (libc の memcpy / strlen 等とも衝突しなくなる副産物つき)。
-#
-# 名前の表はここが管理元。sys/kern/kstring_asm.asm の global が増減したら
-# ここと userland/diag/kstr_bench.c の kb_build_table を直す
-# ホストの計測枠試験は TT2 (2026-10-24) で削除。実機の計測器は保持。
-KSTR_BENCH_FUNCS = \
-	kmemcpy \
-	memcpy \
-	kmemset \
-	memset \
-	kstrlen \
-	strlen \
-	kstrcmp \
-	strcmp \
-	kstrncmp \
-	strncmp \
-	kstrcpy \
-	kstrncpy \
-	memcmp
-
-userland/diag/kstr_asm_a.o: sys/kern/kstring_asm.asm
-	$(AS) -p sdk/crt/generations.inc -f elf32 $< -o userland/diag/kstr_asm_raw.o
-	@for f in $(KSTR_BENCH_FUNCS); do echo "$$f a_$$f"; done > userland/diag/kstr_ren_a.txt
-	$(OBJCOPY) --redefine-syms=userland/diag/kstr_ren_a.txt userland/diag/kstr_asm_raw.o $@
-	@rm -f userland/diag/kstr_asm_raw.o userland/diag/kstr_ren_a.txt
-
-userland/diag/kstr_c_c.o: sys/kern/kstring_c.c sys/kern/kstring.h sys/include/types.h sys/include/callconv.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -Ilib -Isys/kern -c $< -o userland/diag/kstr_c_raw.o
-	@for f in $(KSTR_BENCH_FUNCS); do echo "$$f c_$$f"; done > userland/diag/kstr_ren_c.txt
-	$(OBJCOPY) --redefine-syms=userland/diag/kstr_ren_c.txt userland/diag/kstr_c_raw.o $@
-	@rm -f userland/diag/kstr_c_raw.o userland/diag/kstr_c_raw.d userland/diag/kstr_ren_c.txt
-
-userland/diag/kstr_bench.o: userland/diag/kstr_bench.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
-
-userland/diag/kstr_bench.elf: sdk/link/app.ld $(CRT0_OBJ) userland/diag/kstr_bench.o \
-                               userland/diag/kstr_asm_a.o userland/diag/kstr_c_c.o
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/diag/kstr_bench.o \
-	      userland/diag/kstr_asm_a.o userland/diag/kstr_c_c.o -lc -lgcc
-
-kstr_bench: $(CRT0_OBJ) userland/diag/kstr_bench.bin
-
-# tar — ustar の作成 / 展開 / 一覧 (票 S6)。ustar の読み書きは vendor した
-# lib/microtar (rxi、MIT)。lib/lz4_prog.o と同じく、カーネル側とは別に
-# PROGRAM_FLAGS でビルドした _prog.o を明示規則でリンクする
-# (cmds/%.elf パターンはライブラリを引けない)。
-lib/microtar/microtar_prog.o: lib/microtar/microtar.c lib/microtar/microtar.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -DMTAR_NO_STDIO -Ilib/microtar -c $< -o $@
+$(foreach n,$(APP_NAMES),$(if $(strip $(APP_IN_$(n))$(APP_GRP_$(n))$(APP_CF_$(n).pc98)),$(eval $(call APP_RULE,$(n),$(APP_DIR_$(n))))))
 
 userland/diag/%.elf: userland/diag/%.c sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -MT $@ -c $< -o userland/diag/$*.o
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/diag/$*.o -lc -lgcc
-
-userland/diag/bench/%.elf: userland/diag/bench/%.c sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -MT $@ -c $< -o userland/diag/bench/$*.o
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/diag/bench/$*.o -lc -lgcc
 
 userland/system/%.elf: userland/system/%.c sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -MT $@ -c $< -o userland/system/$*.o
@@ -737,13 +520,7 @@ userland/system/install.elf: userland/system/install.c $(INST_HDRS) $(INST_OBJ) 
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/system/install.o $(INST_OBJ) $(LIBMSG_OBJ) -lc -lgcc
 userland/system/hsync.elf userland/system/inst_disk.o: userland/system/ext2_need.h
 userland/system/hsync.elf: userland/system/hsync_protect.inc userland/system/hsync_fep.inc
-userland/system/bootjson.o: lib/bootjson.c lib/bootjson.h lib/corejson/core_json.h sys/kern/kstring.h
-userland/system/core_json.o: private PROGRAM_FLAGS += -DNDEBUG
-userland/system/core_json.o: lib/corejson/core_json.c lib/corejson/core_json.h
-userland/system/kstring_c.o: sys/kern/kstring_c.c sys/kern/kstring.h
-userland/system/bootjson.o userland/system/core_json.o userland/system/kstring_c.o: | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -Isys/kern -c $< -o $@
-userland/system/hsync.elf: userland/system/hsync.c userland/system/bootjson.o userland/system/core_json.o userland/system/kstring_c.o sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)
+userland/system/hsync.elf: userland/system/hsync.c $(HSYNC_OBJ) sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -Isys/arch/$(ARCH) -Isys/platform/$(INC_MACHINE) -MT $@ -c userland/system/hsync.c -o userland/system/hsync.o
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/system/hsync.o $(filter userland/system/%.o,$^) -lc -lgcc
 userland/system/hsync.elf: lib/crc32_core.inc sys/kern/exec/os32x_hdr.c sys/kern/exec/os32x_hdr.h sys/include/endian_le.h sys/arch/$(ARCH)/arch_exec_image.h
@@ -770,7 +547,6 @@ userland/%.bin: userland/%.raw userland/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sd
 	@$(call APP_CONF_SH,userland/$*); \
 	if [ "$*" = "shell" ] || [ "$*" = "gshell" ]; then _heap=0; fi; \
 	_opts=""; \
-	if [ "$*" = "diag/mem_stat_compat_test" ]; then _opts="$$_opts --compat-api"; fi; \
 	if [ "$$_heap" != "0" ]; then _opts="$$_opts --heap $$_heap"; fi; \
 	python3 sdk/mkos32x.py $< $@ --elf userland/$*.elf --api $$_api $$_opts $$_decl
 
@@ -820,35 +596,22 @@ $(1)_rust: $$(CRT0_OBJ) $(2)/$(1).bin
 .PHONY: $(1)_rust
 endef
 
-# --- Rustプログラム登録 ---
+RUST_FLAGS_gdi_test = $(if $(KDEBUG_MEASURE_FLAG),--features kdebug-measure)
+$(foreach n,$(RUST_TESTS),$(eval $(call DEFINE_RUST_PROGRAM,$(n),userland/diag$(if $(filter $(n),$(RUST_ARCH_TESTS)),/$(ARCH)),$(RUST_LIB_$(n)),$(RUST_FLAGS_$(n)))))
+programs: $(addsuffix _rust,$(RUST_TESTS)) $(DIAG_LINK)
+
 userland/diag/mpegcs.o: userland/diag/mpegc.c userland/system/gfxdiag_mpeg.h | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
 
 userland/diag/mpegcs.elf: sdk/link/app.ld $(CRT0_OBJ) userland/diag/mpegcs.o $(GFX2_OBJ)
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/diag/mpegcs.o $(LGRP_BEG) $(GFX2_OBJ) $(LGRP_END) -lc -lgcc
 
-$(eval $(call DEFINE_RUST_PROGRAM,mpegrs,userland/diag,$$(GFX2_OBJ)))
 userland/diag/mpegcs.elf userland/diag/mpegrs.elf: private PROGRAM_LDFLAGS += -Map=$(@:.elf=.map)
 
 .PHONY: gfxdiag-mpeg
 programs: gfxdiag-mpeg
 gfxdiag-mpeg: userland/diag/mpegcs.bin userland/diag/mpegrs.bin
 
-$(eval $(call DEFINE_RUST_PROGRAM,hello_gfx,userland/diag,$$(GFX2_OBJ)))
-$(eval $(call DEFINE_RUST_PROGRAM,alloc_demo,userland/diag,))
-$(eval $(call DEFINE_RUST_PROGRAM,trim_back_rs,userland/diag,))
-programs: trim_back_rs_rust
-$(eval $(call DEFINE_RUST_PROGRAM,math_test_rs,userland/diag,))
-$(eval $(call DEFINE_RUST_PROGRAM,font_test,userland/diag,$$(GFX2_OBJ)))
-# gshell 配下の GUI アプリは libos32gui_stub をリンクし、描画とウィジェットの本体は
-# 共有ライブラリ /sys/lib/libos32gui.shlib (下) にある。
-# 全画面の gdi_test は所有 GX を直接扱う。
-$(eval $(call DEFINE_RUST_PROGRAM,gui_demo,userland/diag,))
-# v1.2 の client API 試験 (C4): MessageBox/File/Input の modal_result、session_launch、icon16。stub のみ
-$(eval $(call DEFINE_RUST_PROGRAM,v12_api_test,userland/diag,))
-# T5a: 静的 Unicode consumer も gfx の v76 KAPI stub を使う。
-$(eval $(call DEFINE_RUST_PROGRAM,t5a_display,userland/diag,$$(LIBMSG_OBJ)))
-programs: t5a_display_rust
 # v1.2 File Manager (C5): Win3.1 風 2 ペイン、SESSION_REQUEST で起動依頼。stub のみ
 $(eval $(call DEFINE_RUST_PROGRAM,filer,userland/system,$$(LIBMSG_OBJ)))
 # 票 TASK_EDIT_GUI: テキストエディタの GUI 版 (v1.4 の最後の受入試験)。
@@ -856,9 +619,6 @@ $(eval $(call DEFINE_RUST_PROGRAM,filer,userland/system,$$(LIBMSG_OBJ)))
 $(eval $(call DEFINE_RUST_PROGRAM,edit_gui,userland/system,$$(LIBMSG_OBJ)))
 # ROADMAP v1.4 About dialog (/usr/bin/about.bin)。Start → Programs の about.bin から起動する。
 $(eval $(call DEFINE_RUST_PROGRAM,about,userland/system,$$(LIBMSG_OBJ)))
-$(eval $(call DEFINE_RUST_PROGRAM,gdi_test,userland/diag,$$(GFX2_OBJ),$(if $(KDEBUG_MEASURE_FLAG),--features kdebug-measure)))
-$(eval $(call DEFINE_RUST_PROGRAM,lease_test,userland/diag,))
-$(eval $(call DEFINE_RUST_PROGRAM,gui_bench,userland/diag,))
 
 # === libos32gui.shlib — 共有ライブラリ (0x400000 常駐、票 C3 / K3) ===
 # 先頭 4KB がジャンプ表 (OS32ShlibHeader)。crt0 は付けない (入口は表であって
@@ -923,55 +683,15 @@ $(BUILD_OUT)/int80.img: tools/gen_v86_int80.py
 programs: \
 	gfxmodes \
 	gfxdiag \
-	mmtimetest \
-	gfx2_i2 \
-	gfx2ext \
-	gxlayer \
-	gxcur \
-	gxfull \
-	hwscroll_probe \
 	libs \
 	$(DBG_OBJ) \
 	programs_base \
 	sh \
-	bench \
 	cdinst \
 	lz4_cmd \
-	bench_scale2x \
-	faultprobe \
 	ring3_hello \
-	ring3_fault \
 	ring3_guard \
-	hello_r3 \
-	gfx200_test \
-	gfx_demo200 \
-	blit_test \
-	blit_test2 \
-	demo_tile \
-	tile_bench \
-	rotate_test \
-	db_test \
-	dbq \
-	e2test \
 	sqlite_standalone \
-	math_test \
-	input_test \
-	kbd_echo \
-	asset_test \
-	asset_demo \
-	ecs_test \
-	save_test \
-	mgx_test \
-	kstr_bench \
-	hello_gfx_rust \
-	alloc_demo_rust \
-	math_test_rs_rust \
-	font_test_rust \
-	gui_demo_rust \
-	gdi_test_rust \
-	lease_test_rust \
-	gui_bench_rust \
-	v12_api_test_rust \
 	filer_rust \
 	edit_gui_rust \
 	about_rust \
@@ -984,14 +704,9 @@ $(shell find userland -name '*.o' 2>/dev/null): $(SDK_KAPI_HDR)
 
 # === プログラムクリーン ===
 clean-programs: clean-rust clean-gshell
-	rm -f $(FAULTPROBE_OBJ) userland/x86/sndl_fault.o
-	rm -f userland/diag/mmtimetest.o userland/diag/mmtimetest.elf userland/diag/mmtimetest.raw userland/diag/mmtimetest.bin
-	rm -f userland/cmds/*.o userland/cmds/*.elf userland/cmds/*.raw userland/cmds/*.bin
+	rm -f userland/x86/sndl_fault.o
+	rm -f $(foreach d,cmds cmds/pc98 diag diag/x86 diag/pc98,$(addprefix userland/$(d)/,*.o *.elf *.raw *.bin))
 	rm -f $(UTIL_OBJECTS) $(UTIL_OBJECTS:.o=.d)
-	rm -f userland/diag/*.o userland/diag/*.elf userland/diag/*.raw userland/diag/*.bin
-	rm -f userland/diag/kstr_ren_a.txt userland/diag/kstr_ren_c.txt userland/diag/kstr_c_raw.d
-	rm -f userland/diag/bench/*.o userland/diag/bench/*.elf userland/diag/bench/*.raw userland/diag/bench/*.bin
-	rm -f userland/diag/bench_scale2x/*.o userland/diag/bench_scale2x/*.elf userland/diag/bench_scale2x/*.raw userland/diag/bench_scale2x/*.bin
 	rm -f userland/system/*.o userland/system/*.elf userland/system/*.raw userland/system/*.bin
 	rm -f sdk/crt/*.o sdk/crt/resident/*.o
 	rm -f userland/shell/*.o
@@ -999,50 +714,28 @@ clean-programs: clean-rust clean-gshell
 	rm -f userland/sh.elf userland/sh.raw userland/sh.bin
 
 	rm -f userland/lib/rt/*.o
-	rm -f userland/diag/sqlite_standalone/*.o userland/diag/sqlite_standalone/*.elf userland/diag/sqlite_standalone/*.raw userland/diag/sqlite_standalone/*.bin
+	rm -f userland/diag/x86/sqlite_standalone/*.o userland/diag/x86/sqlite_standalone/*.elf userland/diag/x86/sqlite_standalone/*.raw userland/diag/x86/sqlite_standalone/*.bin
 	rm -f lib/lz4_prog.o lib/utf8_prog.o
 	rm -f lib/zlib/*.o
 	rm -f lib/microtar/*.o
 	rm -f $(BUILD_OUT)/unicode.bin tools/gen_unicode
 
-.PHONY: programs programs_base game sh lz4_cmd cdinst bench bench_scale2x faultprobe
-.PHONY: gfx200_test gfx_demo200 blit_test blit_test2 rotate_test
-.PHONY: demo_tile tile_bench db_test e2test sqlite_standalone math_test
-.PHONY: input_test kbd_echo kstr_bench
-.PHONY: asset_test asset_demo ecs_test text_demo
-.PHONY: inv_test
-.PHONY: save_test
+.PHONY: programs programs_base game sh lz4_cmd cdinst
 
 .PHONY: unicode_bin fep_dic
 .PHONY: clean-programs
 
 # T2h: 8MB code/stack/LARGE shapes, keyboard stdin stops, CUI-only headers.
-H5_SHAPE_BINS := $(addprefix userland/diag/,h5_shape_i.bin h5_shape_ii.bin h5_shape_iii.bin)
-userland/diag/h5_shape_i.elf userland/diag/h5_shape_ii.elf userland/diag/h5_shape_iii.elf: userland/diag/h5_shape.inc sys/include/memmap.h
-userland/diag/h5_shape_i.bin userland/diag/h5_shape_iii.bin: userland/diag/%.bin: userland/diag/%.raw userland/diag/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
-	python3 sdk/mkos32x.py $< $@ --elf userland/diag/$*.elf --cui-only
-userland/diag/h5_shape_ii.bin: userland/diag/h5_shape_ii.raw userland/diag/h5_shape_ii.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
-	python3 sdk/mkos32x.py $< $@ --elf userland/diag/h5_shape_ii.elf --stack $(H2_STACK512_BYTES) --cui-only
+H5_SHAPE_BINS := $(addprefix userland/diag/x86/,h5_shape_i.bin h5_shape_ii.bin h5_shape_iii.bin)
+userland/diag/x86/h5_shape_i.elf userland/diag/x86/h5_shape_ii.elf userland/diag/x86/h5_shape_iii.elf: userland/diag/x86/h5_shape.inc sys/include/memmap.h
+userland/diag/x86/h5_shape_i.bin userland/diag/x86/h5_shape_iii.bin: userland/diag/x86/%.bin: userland/diag/x86/%.raw userland/diag/x86/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+	python3 sdk/mkos32x.py $< $@ --elf userland/diag/x86/$*.elf --cui-only
+userland/diag/x86/h5_shape_ii.bin: userland/diag/x86/h5_shape_ii.raw userland/diag/x86/h5_shape_ii.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
+	python3 sdk/mkos32x.py $< $@ --elf userland/diag/x86/h5_shape_ii.elf --stack $(H5_STACK512_BYTES) --cui-only
 .PHONY: h5-shapes
 h5-shapes: $(H5_SHAPE_BINS)
 
-# T2h h2: same guest, default 256KiB and explicit 512KiB; no public format change.
-H2_STACK512_BYTES := 524288
 userland/diag/h2_stack.elf: userland/diag/h2_stack_probe.h userland/diag/h2_stack_probe.inc sys/include/memmap.h sdk/include/os32/os32_gui_shared.h
-userland/diag/h2_stack512.elf: userland/diag/h2_stack.c userland/diag/h2_stack_probe.h userland/diag/h2_stack_probe.inc sys/include/memmap.h sdk/include/os32/os32_gui_shared.h sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -DH2_STACK_BYTES=$(H2_STACK512_BYTES) -c $< -o userland/diag/h2_stack512.o
-	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/diag/h2_stack512.o -lc -lgcc
-userland/diag/h2_stack512.bin: userland/diag/h2_stack512.raw userland/diag/h2_stack512.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
-	python3 sdk/mkos32x.py $< $@ --elf userland/diag/h2_stack512.elf --stack $(H2_STACK512_BYTES)
-
-# Explicit opt-in only. .fixture files never enter deploy manifests/packages.
-.PHONY: h2-fixtures
-h2-fixtures: userland/diag/h2_stack.bin userland/shell.bin userland/libos32gui.shlib userland/diag/gui_demo.bin
-	python3 tools/ops/gen_h2_fixtures.py --out $(BUILD_OUT)/h2-isolated
-
-# T2h/h3 shared fixture code (the generic rule does not include userland .d).
-userland/diag/h3a.o: userland/diag/h3a.c userland/diag/h3/fixture.inc userland/diag/h3/state.inc userland/diag/h3/protocol.h
-userland/diag/h3b.o: userland/diag/h3b.c userland/diag/h3/fixture.inc userland/diag/h3/state.inc userland/diag/h3/protocol.h
 
 # ARM コンパイル計測 (移植性準備の順序 1)。カーネル側の C ソースを 1 本ずつ
 # arm-none-eabi-gcc に通し、通った本数と失敗の分類を出す。
@@ -1059,8 +752,4 @@ check-arm-compile:
 
 .PHONY: check-arm-compile
 
-check-guest:
-	python3 tools/guest_tests.py
-
-.PHONY: check-guest
 include build/mucom.mk

@@ -257,8 +257,12 @@ int mucom_load_song(const char *path, int binary, KernelAPI *api, uint8_t **song
     if (fd < 0) { printf(mucom_stdout(M_OPEN), path); return 1; }
     int rc = 1;
     uint8_t *source = NULL, *out = NULL, *tags = NULL;
-    if (fstat(fd, &st) || st.st_size <= 0 || st.st_size > (INT32_MAX - 65743) / 2)
+    if (fstat(fd, &st) || st.st_size < 0 || st.st_size > (INT32_MAX - 65743) / 2)
         goto done;
+    if (!st.st_size) {
+        rc = -1; // Empty input has no compiler diagnostic.
+        goto done;
+    }
     uint32_t len = st.st_size, tag_cap = 2 * len + 128, cap = tag_cap + 65535 + 80;
     source = malloc(len);
     if (binary) {
@@ -303,65 +307,12 @@ done:
 }
 
 #ifndef MUCOM_PLAYER
-static int play_child(const char *path, KernelAPI *api)
-{
-    char command[2 * OS32_MAX_PATH + 32] = "/bin/mucomplay.bin \"";
-    OS32_Stat entry;
-    if (api->sys_stat("/sys/lib/libos32snd.shlib", &entry) < 0) {
-        const char *msg = mucom_stderr(M_NO_SOUND);
-        write(2, msg, strlen(msg));
-        return 1;
-    }
-    size_t used = strlen(command);
-    while (*path) {
-        if (used + 4 > sizeof(command)) return 1;
-        if (*path == '"' || *path == '\\') command[used++] = '\\';
-        command[used++] = *path++;
-    }
-    command[used++] = '"';
-    command[used] = 0;
-    /* CUI rejects launch_req with INVAL. A GUI command over the request
-     * limit is also rejected by exec_run (no nested GUI execution). */
-    int token = api->launch_req(command);
-    if (token != OS32_ERR_INVAL) {
-        int rc = token;
-        while (token > 0) {
-            i32 status = 0;
-            api->sys_yield();
-            rc = api->launch_poll(token, &status);
-            if (rc < 0) break;
-            if ((status & 0xF00) == LAUNCH_ST_DONE) return 0;
-            if ((status & 0xF00) == LAUNCH_ST_FAILED) {
-                rc = -(status & 0xFF);
-                break;
-            }
-        }
-        const char *msg = rc == OS32_ERR_FULL ? mucom_stderr(M_SLOTS_FULL)
-                                               : mucom_stderr(M_LAUNCH);
-        write(2, msg, strlen(msg));
-        return 1;
-    }
-    int kind = EXEC_KIND_NONE, code;
-    api->exec_run(command);
-    if (!api->exec_last_result(&kind, &code)) {
-        if (kind == EXEC_KIND_EXITED) return code;
-        // Match the shell's status for an interrupted or faulted foreground job.
-        if (kind == EXEC_KIND_ABORTED) return 130;
-        if (kind == EXEC_KIND_FAULT) {
-            const char *msg = mucom_stderr(M_FAULT);
-            write(2, msg, strlen(msg));
-            return 139;
-        }
-    }
-    const char *msg = mucom_stderr(M_LAUNCH);
-    write(2, msg, strlen(msg));
-    return 1;
-}
+int mucom_play_main(int argc, char **argv, KernelAPI *api);
 
 int main(int argc, char **argv, KernelAPI *api)
 {
+    if (argc == 3 && !strcmp(argv[1], "play")) return mucom_play_main(2, argv + 1, api);
     mucom_bind(api);
-    if (argc == 3 && !strcmp(argv[1], "play")) return play_child(argv[2], api);
     if (argc != 5 || strcmp(argv[1], "compile") || strcmp(argv[3], "-o")) {
         static const char usage[] = "mucom compile file.muc -o file.mub\nmucom play file.muc|file.mub\n";
         write(2, usage, sizeof(usage)-1);

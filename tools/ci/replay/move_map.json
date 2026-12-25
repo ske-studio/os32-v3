@@ -6625,7 +6625,7 @@
   },
   {
     "from": "userland/tests/blit_test.c",
-    "to": "userland/diag/blit_test.c"
+    "to": "userland/diag/pc98/blit_test.c"
   },
   {
     "from": "userland/tests/blit_test2.c",
@@ -6933,7 +6933,7 @@
   },
   {
     "from": "userland/tests/hwscroll_probe.c",
-    "to": "userland/diag/hwscroll_probe.c"
+    "to": "userland/diag/pc98/hwscroll_probe.c"
   },
   {
     "from": "userland/tests/input_test.c",

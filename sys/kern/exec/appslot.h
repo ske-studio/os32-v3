@@ -52,6 +52,7 @@
 /* R1: フレームを捨てた後、通常文脈の回収を待つ内部状態。 */
 #define APP_STATE_ABORT_PENDING 5
 #define APP_STATE_FAULT_PENDING 6
+#define APP_STATE_WAIT_HELD 7 /* exec_app_state result only */
 
 /* 暴走 (KAPI を呼ばない計算ループ) の逃げ道 (票 T9 §12 S6)。GUI 中の IRQ1 は
  * 「走っている ID が最後に **カーネルへ入って** からこの tick 数以上経った」
@@ -186,7 +187,7 @@ int appslot_alloc_id(void);
  * `cui`) を持つプログラムを起動してよいか。**純関数 — 状態は 1 つも変えない**。
  *
  * 票 T8-2 (受入 F5 の不合格を受けて、2026-09-12)。T8 D1 の砦は
- * 旧 CPL=0 判定だけだったが、`userland/cmds/v86.bin` の flags は 0x0 —
+ * 旧 CPL=0 判定だけだったが、`userland/cmds/pc98/v86.bin` の flags は 0x0 —
  * v86 は **CPL=3 のプログラム**で、V86 へは KAPI (v86_selftest / v86_disktest /
  * v86_boot / v86_boot2) を通してカーネル側から入る。FORCE_CPL0 では捕まらない
  * ので、宣言ビットを 1 つ増やして GUI からの起動そのものを断つ。

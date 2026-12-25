@@ -26,6 +26,11 @@ i32 platform_host_close(i32 h, int owner)
     return link_host_close(h, owner);
 }
 
+int platform_host_owner_holds(int owner)
+{
+    return link_host_owner_holds(owner);
+}
+
 void platform_host_owner_exit(int owner)
 {
     link_host_owner_exit(owner);

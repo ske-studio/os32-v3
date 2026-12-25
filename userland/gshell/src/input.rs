@@ -804,6 +804,7 @@ fn wm_button_down(st: &mut GuiState, mx: i32, my: i32) {
      * してから移す (票 KBD_NAV §1-6)。 */
     let changed = st.front_index() != Some(idx);
     if changed {
+        if !wm::may_leave(st, st.windows[idx].owner) { return; }
         wm::focus_leaving(st, true);
     }
     let old_front = st.front_id();
@@ -891,6 +892,7 @@ fn wm_right_down(st: &mut GuiState, mx: i32, my: i32) {
     };
     if st.front_index() != Some(idx) {
         /* 背面窓の上: 前面化 + フォーカスだけ (左と同じ)。 */
+        if !wm::may_leave(st, st.windows[idx].owner) { return; }
         wm::focus_leaving(st, true);
         let old_front = st.front_id();
         st.bring_to_front(idx);

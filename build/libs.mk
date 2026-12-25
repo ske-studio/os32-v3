@@ -57,17 +57,21 @@ INC_libos32ecs      = -Iuserland/lib/ecs $(INC_libos32math)
 #  アーカイブ名とディレクトリ名を分けているのは、分割後のディレクトリが
 #  userland/lib/math / game/lib/board のように層を表す一方で、
 #  アーカイブ名は libos32math のまま外部プログラムへの名前として残るため。
+LIB_FLAGS ?= $(PROGRAM_FLAGS)
 define DEFINE_LIB
 $(1)_SRC := $$(wildcard $(2)/*.c) $(foreach d,$(4),$$(wildcard $(2)/$(d)/*.c))
-$(1)_OBJ := $$($(1)_SRC:.c=.o)
+$(1)_OBJ := $$(addprefix $(LIB_PREFIX),$$($(1)_SRC:.c=.o))
 ALL_LIB_OBJ += $$($(1)_OBJ)
+ALL_LIB_ARCHIVES += $(LIBDIR)/$(1).a
 
-$(2)/%.o: $(2)/%.c | $$(ABI_CONTRACT_ORDER)
-	$$(CC) $$(PROGRAM_FLAGS) $$(INC_$(1)) $(3) -c $$< -o $$@
+$(LIB_PREFIX)$(2)/%.o: $(2)/%.c | $$(ABI_CONTRACT_ORDER)
+	@mkdir -p $$(@D)
+	$$(CC) $$(LIB_FLAGS) $$(INC_$(1)) $(3) -c $$< -o $$@
 
 $(foreach d,$(4),
-$(2)/$(d)/%.o: $(2)/$(d)/%.c | $$(ABI_CONTRACT_ORDER)
-	$$(CC) $$(PROGRAM_FLAGS) $$(INC_$(1)) $(3) -c $$< -o $$@
+$(LIB_PREFIX)$(2)/$(d)/%.o: $(2)/$(d)/%.c | $$(ABI_CONTRACT_ORDER)
+	@mkdir -p $$(@D)
+	$$(CC) $$(LIB_FLAGS) $$(INC_$(1)) $(3) -c $$< -o $$@
 )
 
 $(LIBDIR)/$(1).a: $$($(1)_OBJ)
@@ -81,6 +85,7 @@ endef
 
 # === 全ライブラリOBJ集約変数 (初期化) ===
 ALL_LIB_OBJ :=
+ALL_LIB_ARCHIVES :=
 
 # === 各ライブラリの登録 ===
 $(eval $(call DEFINE_LIB,libmmtime,userland/lib/mmtime,,))
@@ -92,36 +97,27 @@ $(eval $(call DEFINE_LIB,libos32sndl,sdk/sndl,-ffunction-sections,))
 $(eval $(call DEFINE_LIB,libos32math,userland/lib/math,,))
 LIBMATH_OBJ = $(LIBDIR)/libos32math.a
 
+UTF8_SRC := lib/utf8.c
+UTF8_OBJ = $(LIB_PREFIX)$(UTF8_SRC:.c=_prog.o)
 GFX2_SRC = $(wildcard userland/lib/gfx/v2/*.c) sys/hal/gfx/v2/format.c userland/lib/math/trig.c
 GFX2_OBJ = $(LIBDIR)/libos32gfx2.a
-$(GFX2_OBJ): $(GFX2_SRC:.c=.o) lib/utf8_prog.o
+$(GFX2_OBJ): $(addprefix $(LIB_PREFIX),$(GFX2_SRC:.c=.o)) $(UTF8_OBJ)
 	@rm -f $@
 	$(AR) rcsD $@ $^
 
-ALL_LIB_OBJ += $(GFX2_SRC:.c=.o)
+ALL_LIB_OBJ += $(addprefix $(LIB_PREFIX),$(GFX2_SRC:.c=.o))
 
-userland/lib/gfx/%.o: userland/lib/gfx/%.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx) -Ilib -Isys/kern -c $< -o $@
+$(LIB_PREFIX)userland/lib/gfx/%.o: userland/lib/gfx/%.c | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(LIB_FLAGS) $(INC_libos32gfx) -Ilib -Isys/kern -c $< -o $@
 
 # Separate from build/out/obj/sys/hal/gfx/v2/format.o (the kernel copy).
-sys/hal/gfx/v2/format.o: sys/hal/gfx/v2/format.c sys/hal/gfx/v2/gfx2_fmt.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
+$(LIB_PREFIX)sys/hal/gfx/v2/format.o: sys/hal/gfx/v2/format.c sys/hal/gfx/v2/gfx2_fmt.h | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(LIB_FLAGS) -c $< -o $@
 
-# libos32db — SQLite ユーザー空間ライブラリ
-LIBOS32DB_SRC = userland/lib/db/libos32db.c
-LIBOS32DB_ARCHIVE_OBJ = $(LIBOS32DB_SRC:.c=.o)
+$(eval $(call DEFINE_LIB,libos32db,userland/lib/db,,))
 LIBOS32DB_OBJ = $(LIBDIR)/libos32db.a
-ALL_LIB_OBJ += $(LIBOS32DB_ARCHIVE_OBJ)
-
-$(LIBDIR)/libos32db.a: $(LIBOS32DB_ARCHIVE_OBJ)
-	@rm -f $@
-	$(AR) rcsD $@ $^
-
-userland/lib/db/%.o: userland/lib/db/%.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32db) -c $< -o $@
-
-lib-libos32db: $(LIBDIR)/libos32db.a
-.PHONY: lib-libos32db
 
 # libos32input — 入力抽象化
 $(eval $(call DEFINE_LIB,libos32input,userland/lib/input,,))
@@ -153,9 +149,13 @@ LIBSAVE_OBJ = $(LIBDIR)/libos32save.a
 
 # libos32tilemap — タイルマップエンジン (ASMソース含む)
 TILEMAP_SRC = $(wildcard userland/lib/tilemap/*.c)
+ifeq ($(ARCH),x86)
 TILEMAP_ASM_SRC = $(wildcard userland/lib/tilemap/*.asm)
 TILEMAP_ASM_OBJ = $(TILEMAP_ASM_SRC:.asm=.o)
-TILEMAP_ARCHIVE_OBJ = $(TILEMAP_SRC:.c=.o) $(TILEMAP_ASM_OBJ)
+userland/lib/tilemap/%.o: userland/lib/tilemap/%.asm
+	$(AS) -p sdk/crt/generations.inc -f elf32 $< -o $@
+endif
+TILEMAP_ARCHIVE_OBJ = $(addprefix $(LIB_PREFIX),$(TILEMAP_SRC:.c=.o)) $(TILEMAP_ASM_OBJ)
 TILEMAP_OBJ = $(LIBDIR)/libos32tilemap.a $(GFX2_OBJ)
 ALL_LIB_OBJ += $(TILEMAP_ARCHIVE_OBJ)
 
@@ -163,11 +163,9 @@ $(LIBDIR)/libos32tilemap.a: $(TILEMAP_ARCHIVE_OBJ)
 	@rm -f $@
 	$(AR) rcsD $@ $^
 
-userland/lib/tilemap/%.o: userland/lib/tilemap/%.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32tilemap) -c $< -o $@
-
-userland/lib/tilemap/%.o: userland/lib/tilemap/%.asm
-	$(AS) -p sdk/crt/generations.inc -f elf32 $< -o $@
+$(LIB_PREFIX)userland/lib/tilemap/%.o: userland/lib/tilemap/%.c | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(LIB_FLAGS) $(INC_libos32tilemap) -c $< -o $@
 
 lib-libos32tilemap: $(LIBDIR)/libos32tilemap.a
 .PHONY: lib-libos32tilemap
@@ -179,12 +177,11 @@ lib-libos32tilemap: $(LIBDIR)/libos32tilemap.a
 #   アロケータは userland/lib/mgx/mgx_decode.c が z_stream に渡す。
 #   詳細と出所は lib/zlib/README.OS32 を参照。
 ZLIB_DIR = lib/zlib
-ZLIB_INFLATE_OBJ = $(ZLIB_DIR)/inflate_prog.o $(ZLIB_DIR)/inffast_prog.o \
-                   $(ZLIB_DIR)/inftrees_prog.o $(ZLIB_DIR)/adler32_prog.o \
-                   $(ZLIB_DIR)/zutil_prog.o
+ZLIB_INFLATE_OBJ = $(addprefix $(LIB_PREFIX)$(ZLIB_DIR)/,inflate_prog.o inffast_prog.o inftrees_prog.o adler32_prog.o zutil_prog.o)
 
-$(ZLIB_DIR)/%_prog.o: $(ZLIB_DIR)/%.c | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -Os -DNO_GZIP -DZ_SOLO -I$(ZLIB_DIR) -c $< -o $@
+$(LIB_PREFIX)$(ZLIB_DIR)/%_prog.o: $(ZLIB_DIR)/%.c | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(LIB_FLAGS) -Os -DNO_GZIP -DZ_SOLO -I$(ZLIB_DIR) -c $< -o $@
 
 ALL_LIB_OBJ += $(ZLIB_INFLATE_OBJ)
 
@@ -198,45 +195,44 @@ $(LIBDIR)/libzinflate.a: $(ZLIB_INFLATE_OBJ)
 $(eval $(call DEFINE_LIB,libos32mgx,userland/lib/mgx,,))
 LIBMGX_OBJ = $(LIBDIR)/libos32mgx.a $(LIBDIR)/libzinflate.a
 
-# libos32filer — GFXファイラーライブラリ + TVRAM描画
-userland/lib/filer/filer_core.o: userland/lib/filer/filer_core.c userland/lib/filer/libos32filer.h sdk/include/os32/ls.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32filer) -c $< -o $@
-
-userland/lib/filer/filer_draw.o: userland/lib/filer/filer_draw.c userland/lib/filer/filer_draw.h | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) $(INC_libos32filer) -c $< -o $@
-
-# filer_core.o (GFX版, filer_*) と filer_draw.o (TVRAM版, fldraw_*) を
-# 1 つのアーカイブに入れる。両者はシンボルが重ならないので、ld は
-# 参照された方のメンバだけを引き込む。
-FILER_ARCHIVE_OBJ = userland/lib/filer/filer_core.o userland/lib/filer/filer_draw.o
+$(eval $(call DEFINE_LIB,libos32filer,userland/lib/filer,,))
+$(LIB_PREFIX)userland/lib/filer/filer_core.o: userland/lib/filer/libos32filer.h sdk/include/os32/ls.h
+$(LIB_PREFIX)userland/lib/filer/filer_draw.o: userland/lib/filer/filer_draw.h
 FILER_OBJ = $(LIBDIR)/libos32filer.a $(GFX2_OBJ)
 FILER_DRAW_OBJ = $(LIBDIR)/libos32filer.a
-ALL_LIB_OBJ += $(FILER_ARCHIVE_OBJ)
 
-$(LIBDIR)/libos32filer.a: $(FILER_ARCHIVE_OBJ)
-	@rm -f $@
-	$(AR) rcsD $@ $^
+# カーネル用の同名ソースとは別に USER の旗で組む。
+$(UTF8_OBJ): $(UTF8_SRC) lib/utf8.h $(SDK_KAPI_HDR) | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(LIB_FLAGS) -Ilib -Isys/kern -c $< -o $@
+$(LIB_PREFIX)lib/lz4_prog.o: lib/lz4.c lib/lz4.h lib/lz4_decode_core.inc | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(LIB_FLAGS) -Ilib -Isys/kern -c $< -o $@
+$(LIB_PREFIX)lib/microtar/microtar_prog.o: lib/microtar/microtar.c lib/microtar/microtar.h | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(LIB_FLAGS) -DMTAR_NO_STDIO -Ilib/microtar -c $< -o $@
+
+HSYNC_OBJ = $(addprefix $(LIB_PREFIX)userland/system/,bootjson.o core_json.o kstring_c.o)
+$(LIB_PREFIX)userland/system/bootjson.o: lib/bootjson.c lib/bootjson.h lib/corejson/core_json.h sys/kern/kstring.h
+$(LIB_PREFIX)userland/system/core_json.o: private LIB_FLAGS += -DNDEBUG
+$(LIB_PREFIX)userland/system/core_json.o: lib/corejson/core_json.c lib/corejson/core_json.h
+$(LIB_PREFIX)userland/system/kstring_c.o: sys/kern/kstring_c.c sys/kern/kstring.h
+$(HSYNC_OBJ): | $(ABI_CONTRACT_ORDER)
+	@mkdir -p $(@D)
+	$(CC) $(LIB_FLAGS) -Isys/kern -c $< -o $@
 
 # === ライブラリ全ビルドターゲット ===
 # 全ライブラリのアーカイブを作る。SDK 切り出し時はこの LIBDIR がそのまま
 # sysroot の lib/ になる。
-ALL_LIB_ARCHIVES = $(LIBDIR)/libos32sndl.a $(LIBDIR)/libmmtime.a $(LIBDIR)/libos32math.a \
-                   $(GFX2_OBJ) \
-                   $(LIBDIR)/libos32db.a \
-                   $(LIBDIR)/libos32asset.a \
-                   $(LIBDIR)/libos32save.a \
-                   $(LIBDIR)/libos32mgx.a \
-                   $(LIBDIR)/libzinflate.a \
-                   $(LIBDIR)/libos32filer.a \
-                   $(LIBDIR)/libos32tilemap.a \
-                   $(LIBDIR)/libos32input.a \
-                   $(LIBDIR)/libos32ecs.a \
-                   $(LIBDIR)/libos32cfg.a \
-                   $(LIBDIR)/libos32host.a
+ALL_LIB_ARCHIVES += $(GFX2_OBJ) $(LIBDIR)/libos32tilemap.a $(LIBDIR)/libzinflate.a
 
 libs: $(ALL_LIB_ARCHIVES)
 
-# === ライブラリクリーン ===
+ifneq ($(LIB_PREFIX),)
+LIB_OBJECTS := $(ALL_LIB_OBJ) $(UTF8_OBJ) $(HSYNC_OBJ) $(LIB_PREFIX)lib/lz4_prog.o $(LIB_PREFIX)lib/microtar/microtar_prog.o
+$(LIB_OBJECTS): build/libs.mk build/ppc-user.mk $(SDK_KAPI_HDR)
+-include $(LIB_OBJECTS:.o=.d)
+else
 clean-libs:
 	rm -f $(LIBDIR)/*.a
 	rm -f userland/lib/math/*.o
@@ -252,4 +248,5 @@ clean-libs:
 	rm -f userland/lib/host/*.o
 	rm -f userland/lib/mmtime/*.o
 
+endif
 .PHONY: libs clean-libs

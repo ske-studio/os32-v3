@@ -176,7 +176,7 @@ def verify(config):
             if installed.get(path) != series:
                 raise Failure(f"missing {series} file {path}")
     for command in Path("userland/cmds").glob("*.c"):
-        if command.stem != "v86" and f"/bin/{command.stem}.bin" not in installed:
+        if f"/bin/{command.stem}.bin" not in installed:
             raise Failure(f"missing command {command.stem}")
     for page in Path("docs/manpages").glob("*.1"):
         if installed.get("/usr/man/" + page.name) != "normal":

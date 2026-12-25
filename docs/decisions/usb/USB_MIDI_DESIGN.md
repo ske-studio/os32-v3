@@ -137,7 +137,7 @@ void midi_out_reclaim(int owner);        /* exec_finish.inc の exec_reclaim_res
 - Host MIDI (装置 0) は今のまま (持ち主の終了で host の RELEASE → 消音、MIDI_HOST_DESIGN §6)。消音は CC 123・121・120 を ch 0〜15 へ。Host の 48 行 (同 §6) と同じ並び。SysEx は入れない。
 
 ## 5. 曲を鳴らすコマンド midiplay (M3)
-**置き場**: 本体 lib/midiplay/midiplay.c (903 行、無修正)・lib/midiplay/sys/midiio.h (780 行、無修正)。橋は userland/cmds/utils/midiplay/ に bridge.h (`-include`)・bridge.c・err.h・sys/ioctl.h・sys/ioccom.h・machine/endian_machdep.h。組み方は build/utils-list.mk の `UTIL_NAMES` に 1 語と build/utils.mk に約 8 行 (両機種、`libos32sndl.a` と msg を足す。先例は build/mucom.mk の `$(MUCOM_DIR)/mucomplay.elf`・build/apps.mk の `APP_GRP_sndl_test.pc98`・`APP_DEP_sndl_test.pc98`・`APP_IN_sndl_test.powermac`)。
+**置き場**: 本体 lib/midiplay/midiplay.c (903 行、無修正)・lib/midiplay/sys/midiio.h (780 行、無修正)。橋は userland/cmds/utils/midiplay/ に bridge.h (`-include`)・bridge.c・err.h・sys/ioctl.h・sys/ioccom.h・machine/endian_machdep.h。組み方は build/utils-list.mk の `UTIL_NAMES` に 1 語と build/utils.mk に約 8 行 (両機種、`libos32sndl.a` と msg を足す。先例は build/mucom.mk の `$(MUCOM_DIR)/mucom.elf`・build/apps.mk の `APP_GRP_sndl_test.pc98`・`APP_DEP_sndl_test.pc98`・`APP_IN_sndl_test.powermac`)。
 | 本体が呼ぶ物 | 橋 (bridge.h が `open`・`ioctl`・`write`・`getenv` を橋の関数へ向ける) |
 |---|---|
 | `open("/dev/music")` MP:783 | 名前が合えば偽の fd。ほかの名前は ENOENT。`atexit` に閉じる関数 (枠が外れていれば何もしない) |

@@ -23,7 +23,7 @@ Use the WSL toolchain described in [INSTALL.md](INSTALL.md): i386-elf GCC, NASM,
 - `make programs`: build userland programs.
 - apps/game builds are deferred under H-7. Run `git submodule update --init` and `make external` only after the [reopening gate](docs/tasks/v3/T2H_EXTERNAL_GATE.md#再開前に揃える-8-項目) is satisfied and reopening is approved.
 - Run one registered check with `python3 -B -m tests.infra.ci run --check <id>`. Add `--mutate` to exercise its registered mutations.
-- `make math_test`: build an individual guest test.
+- `make in2_test`: build an individual guest test.
 
 Running images in NP21/W and deploying to the NHD are the PM's (see 判断の基準); propose them in the report. See [docs/08_build.md](docs/08_build.md) for deployment details.
 

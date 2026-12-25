@@ -9,7 +9,7 @@ not move with every wording change, so the build only reads ui_chars.txt.
 
 Source: Rust string and char literals (comments are skipped) under
 userland/gshell/src, userland/rust/libos32gui/src, userland/*/src and the GUI
-apps userland/rust/*/src. Kept: code points on the engine's Full path
+apps userland/rust/*/src and userland/rust/x86/*/src. Kept: code points on the engine's Full path
 (cp >= 0x80, not U+00A0..U+024F; font crate engine.rs is_latin_half).
 Output: one `XXXX  c` line per code point, sorted.
 """
@@ -20,7 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(__file__).resolve().parent / 'ui_chars.txt'
 GLOBS = ('userland/gshell/src/**/*.rs', 'userland/rust/libos32gui/src/**/*.rs',
-         'userland/*/src/**/*.rs', 'userland/rust/*/src/**/*.rs')
+         'userland/*/src/**/*.rs', 'userland/rust/*/src/**/*.rs',
+         'userland/rust/x86/*/src/**/*.rs')
 LATIN_HALF_FIRST = 0xA0  # font crate limits.rs
 LATIN_HALF_LAST = 0x24F
 

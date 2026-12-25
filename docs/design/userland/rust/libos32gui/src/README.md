@@ -51,7 +51,6 @@ C resident CRT はこの欄を除外し、gshell は retry を有効化しない
 
 > [要確認] 指定範囲は測定器の集計の説明で、`client.rs:395` の `trace_tick(serial)` が serial/tick 表を読む機構の句はない。
 
-- [取り込み tick の測定器 (gui_bench)](../../gui_bench/src/README.md#lib)
 
 ### timer
 

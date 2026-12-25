@@ -31,6 +31,12 @@ def verify(config):
         body = Path(tmp) / "exit.inc"
         body.write_text("\n".join([
             release,
+            function((ROOT / "sys/hal/sound/snd2_stream.c").read_text(), "int snd2_owner_holds(int owner)"),
+            function((ROOT / "sys/hal/sound/snd2_chip.c").read_text(), "int snd2_chip_owner_holds(int owner)"),
+            function((ROOT / "sys/net/link_host_api.inc").read_text(), "int link_host_owner_holds(int owner)"),
+            function((ROOT / "sys/kern/dev/device_host.c").read_text(), "int platform_host_owner_holds(int owner)"),
+            function(schedule, "static int exec_owner_holds(int id)"),
+            function(schedule, "i32 exec_app_state(i32 app_id)"),
             finish[finish.index("static struct addrspace *held_exits;"):
                    finish.index("/* V86 バッキング")],
             function(gui, "void gui_display_failed(void)"),

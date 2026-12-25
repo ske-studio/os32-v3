@@ -64,7 +64,7 @@ OS32_CYCLE = os.environ.get("OS32_CYCLE", os.path.expanduser("~/.local/bin/os32-
 MAKE_TARGETS = (
     "kernel", "kernel-lgy98", "kernel-nolgy98",
     "programs", "sdk", "all", "clean", "deploy", "apps", "game", "external",
-    "gshell", "kstr_bench", "check-guest", "nhd-pull", "nhd-umount", "nhd-init",
+    "gshell", "nhd-pull", "nhd-umount", "nhd-init",
     "deploy-nhd", "deploy-kernel", "images/os32_boot.d88", "iso", "clean-external",
 )
 MAP_PATH = os.environ.get("OS32_KERNEL_MAP", os.path.join(ROOT, "build", "out", "kernel.map"))

@@ -278,6 +278,10 @@ pub fn consume(st: &mut GuiState) -> bool {
     }
     let mut rc = 0;
     if screen().page == Page::Test {
+        if !wm::may_leave(st, 0) {
+            screen().page = Page::Main;
+            return false;
+        }
         let (cmd, n) = describe(screen().choice, Form::Command);
         let mut path = [0; 256];
         path[..n].copy_from_slice(&cmd[..n]);

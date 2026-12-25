@@ -243,10 +243,7 @@ def prepare():
 def dedicated(src):
     if src.startswith("sys/dev/block/fdc"):
         return "PC-98 FDC"
-    if src in ("userland/cmds/v86.c", "userland/diag/kstr_v86.c"):
-        return "V86"
-    if src in ("userland/diag/pegcchk.c", "userland/diag/hwscroll_probe.c",
-               "userland/system/gfxdiag_legacy.c", "userland/lib/pc98/display.c"):
+    if src in ("userland/system/gfxdiag_legacy.c", "userland/lib/pc98/display.c"):
         return "PC-98 表示専用"
     return None
 

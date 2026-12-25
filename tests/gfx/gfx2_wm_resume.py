@@ -21,6 +21,7 @@ def prepare(src):
     text = multi.read_text()
     old = "fn drain_top_level()"
     assert old in text, f"{multi}: missing {old!r}"
+    text = text.replace("crate::input::capture_keyboard(st, crate::input::Ctx::Standalone);", "")
     multi.write_text(text.replace(old, "pub(crate) fn drain_top_level()"))
     # Host substitutes for the executable header and kernel DRAW acquisition.
     for name, signature, result in [

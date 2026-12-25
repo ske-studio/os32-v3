@@ -75,7 +75,7 @@ HAL には BAR も番地も出さない。書き手は常駐に置く (PM 決定
 |`gfx2_pegc_draw` (host)|PEGC の初期 DAC とカーネルの表が従来の全 256 色に一致する事|
 |`ppc_palette_dac` (QEMU、週次専用)|16 色の縦縞と、`assets/pc98splash.png` を 240 色に減らした写真を出し、画面の写しと色表を上位 6 bit で比べる。写真は 99% 以上の一致と、固定の色表の最近色と違う色が 64 以上画面に出ている事。返した後の画面の色が元に戻る事|
 
-QEMU が 6 bit を 8 bit に広げる式は観測だけでは決まらないので、下位 2 bit は比べない。imgview が入るまでは、受入の媒体にだけ載せる `userland/diag/paldac.c` で画面に出す。
+QEMU が 6 bit を 8 bit に広げる式は観測だけでは決まらないので、下位 2 bit は比べない。imgview が入るまでは、受入の媒体にだけ載せる `userland/diag/powermac/paldac.c` で画面に出す。
 
 ## 8. 後の段 (G4 の nVidia・ATI)
 

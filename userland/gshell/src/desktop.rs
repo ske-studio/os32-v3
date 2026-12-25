@@ -33,7 +33,7 @@ const CHECK: i32 = 8;
 
 /// 単独起動時の手引き (UTF-8, NUL 終端)。デバッグ専用 (`DEBUG_SHORTCUTS`)。
 static HINT: &[u8] =
-    b"OS32 GUI shell  ESC:CUI F1:demo F2:bench F3:busy F4:lease F5:open\0";
+    b"OS32 GUI shell  ESC:CUI F1:demo F2:API F3:busy F4:GDI F5:open\0";
 
 /// 背景の 1 矩形を塗る (画面座標、バックバッファ)。
 pub fn fill(st: &GuiState, r: Rect) {

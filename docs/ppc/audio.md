@@ -11,7 +11,7 @@ OS32 の出力対象は PowerMac3,3 の Screamer (device-id 5)。[音の設計 �
 初回の open で `/boot/opna.mod` を読み、22.05 kHz・ステレオ・16 bit、256 フレームを 7 期先行して出力する。
 mac99 は PCM 出力が無いため open が NOSYS となり、mucom は `mucom: sound component unavailable` を表示して 1 を返す。
 `pcm_test tone` と `pcm_play` は、導入した HDD の `/bin` にある。
-音の部品 (`opna.mod`)・`mucomplay`・`rhythm.pak` は HDD の荷物だけに入る。CD から起動した時は鳴らせない。
+音の部品 (`opna.mod`)・`mucom`・`rhythm.pak` は HDD の荷物だけに入る。CD から起動した時は鳴らせない。
 
 ## 1. 筐体と codec を識別する
 

@@ -14,7 +14,7 @@ simple-outline/composite iterators are not used. Do not connect the
 prototype's whole-file Face::parse to the product.
 
 Final linked 386 instruction validation (D36) is tools/check_isa386.py on
-font_test.elf (and gshell.elf/libos32gui.elf), run by check-font-raster-host.
+gshell.elf and libos32gui.elf.
 The product outliner uses integer arithmetic.
 
 T7b-a3/a4: reader::Face owns its Source and fixed LRU, and provides streaming

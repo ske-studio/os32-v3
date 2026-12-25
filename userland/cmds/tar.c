@@ -18,6 +18,7 @@
 /* ======================================================================== */
 
 #ifdef HOST_TEST
+#define os32_yield_tick() ((void)0)
 #include "msg_tar.h"
 static const char *os32_msg(unsigned long id, const char *en) { (void)id; return en; }
 #include <stdio.h>
@@ -176,6 +177,7 @@ static int io_open_write(const char *path)
 
 static int io_read(int fd, void *buf, unsigned size)
 {
+    os32_yield_tick();
 #ifdef HOST_TEST
     return (int)read(fd, buf, (size_t)size);
 #else
@@ -490,6 +492,7 @@ static int add_file(const char *path, const char *name, unsigned long size)
 
 static int add_path(const char *path, int depth, const char *archive)
 {
+    os32_yield_tick();
     unsigned long size = 0;
     int type = TAR_FILE_TYPE_FILE;
     const char *name;
@@ -724,6 +727,9 @@ static int walk_archive(const char *archive, const char *destdir, int list_only)
     mtar_header_t h;
     int err;
     int rc = TAR_EXIT_OK;
+#ifndef HOST_TEST
+    unsigned listed = 0;
+#endif
 
     if (open_archive_for_read(archive, &g_tar) != 0) return TAR_EXIT_FAIL;
 
@@ -737,6 +743,13 @@ static int walk_archive(const char *archive, const char *destdir, int list_only)
         }
         if (list_only) {
             printf("%s\n", h.name);
+#ifndef HOST_TEST
+            listed += strlen(h.name) + 1;
+            if (listed >= 1024) {
+                g_api->sys_yield();
+                listed = 0;
+            }
+#endif
         } else if (extract_one(&h, destdir) != 0) {
             rc = TAR_EXIT_FAIL;
         }

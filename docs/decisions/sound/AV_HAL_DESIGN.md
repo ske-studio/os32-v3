@@ -115,7 +115,7 @@
 | WM のマウスの取り込み | input.rs:209・278-281 (`capture`・`release_capture`) | 独占中は配らない |
 | マウス `MouseState`・`mouse_poll` | sys/hal/input/pointer_service.h、sys/platform/pc98/input/mouse.c | mouse_poll は変えない |
 | V86 の I/O の許可表と分岐 | sys/platform/pc98/legacy/v86_io.c (v86_io_allow()) (0188h–018Fh を素通し)・`v86_io_apply_policy()` (bitmap)・`v86_io_in()` (gcap・観測が先) | §9-1 |
-| V86 の実行 | sys/platform/pc98/legacy/v86.c (`v86_run(ctx)`)・同ファイル内 (`v86_run_limit`)・同ファイル内 (`v86_boot2` は毎回 IPL を読み終わりに teardown)、userland/cmds/v86.c | §9-2 |
+| V86 の実行 | sys/platform/pc98/legacy/v86.c (`v86_run(ctx)`)・同ファイル内 (`v86_run_limit`)・同ファイル内 (`v86_boot2` は毎回 IPL を読み終わりに teardown)、userland/cmds/pc98/v86.c | §9-2 |
 | 合成器の契約 (DMA 時計 D・Ptarget=D+6144・owned submit) | docs/decisions/sound/SYNTH_OPNA_DESIGN.md | §8 で置き換え |
 | USB の入力の入口 | ~/os32-tmp/run/usb/DESIGN.r5.md:191-195・§4-8 | src ごとに in2 へ (§5-4) |
 
@@ -564,7 +564,7 @@ N     : 今回の pump で合成器から引き出す frame 数
 | tools/ops/check_arm_compile.py、旧ホスト試験 fixtures (dep_dir_a/l01.json・dep_dir_c/manifest.json・build_profile_x86.json)、test_src_layout.py (旧版 8e97ce616a37) | snd_engine の行を外す |
 | userland/shell/cmd_base.c (beep = fm_startup_sound)・cmd_sys.c (play = fm_play_mml) | コマンドと help の行を削除 (呼び手の除去) |
 | userland/diag/bench/main.c (test_fm()) | FM の MML の計測の項を削除 |
-| userland/diag/raw_wait_test.c の `fm` のモード | モードを削除 (STOP で待ちを抜ける試験は kbd・serial・db・log のモードで残る)。raw_wait_guest_host.c (旧版 2709e302b840) の fm の場合も削除 |
+| userland/diag/x86/raw_wait_test.c の `fm` のモード | モードを削除 (STOP で待ちを抜ける試験は kbd・serial・db・log のモードで残る)。raw_wait_guest_host.c (旧版 2709e302b840) の fm の場合も削除 |
 | test_raw_wait.py (旧版 3460e77d467d) (`mml wait probe`・`mml key off` の CASES) と `main()` (audit.MUTATIONS から next() で取る所)、raw_wait_tdd.md (旧版 459c451207bf) の fm のモードの記述 | 2 件を CASES と変異の一覧から削除し (next() が見つからずに落ちないよう両方から)、raw_wait_tdd.md の記述も外す (R0c) |
 | userland/gshell/src/multiapp.rs `sync_snd_focus` | `av_focus_set` だけを呼ぶ |
 | userland/lib/snd の旧 libos32snd.c・libos32snd.h・userland/system/sndctl.c・sndtest.c・sndtest2.c | 削除 (ディレクトリ userland/lib/snd と名前 libos32snd は L1〜L5 の新しい HAL ライブラリが引き継ぐ。R0c と L5 の間は libos32snd が無い期間で、使う側も R0c で消えるので壊れない) |
@@ -626,7 +626,7 @@ N     : 今回の pump で合成器から引き出す frame 数
 
 ## 9. V86 の FM (U-V86、R2-P1-4〜P1-7)
 
-形: V86 を動かすアプリ (userland/cmds/v86.c) が実行のループを持ち、カーネルの V86 は FM のポートの書きを snd2_fmq に積んでアプリへ返す。アプリが libos32snd の合成器へ渡し pump する。V86 もアプリとして PCM を占有する。
+形: V86 を動かすアプリ (userland/cmds/pc98/v86.c) が実行のループを持ち、カーネルの V86 は FM のポートの書きを snd2_fmq に積んでアプリへ返す。アプリが libos32snd の合成器へ渡し pump する。V86 もアプリとして PCM を占有する。
 
 ### 9-1. 捕捉 (sys/platform/pc98/legacy/v86_io.c、R2-P1-4)
 - 今は v86_io.c の許可表が 0188h–018Fh を TSS で素通しにし (読みの BUSY のポーリングを速くするため)、`v86_io_apply_policy()` 以降で bitmap に立てる。分岐は `v86_io_in()` (gcap) → `v86_io_in()` (観測) が先。
@@ -764,7 +764,7 @@ u32 snd2_fmq_drain(SND2_FmQ *q, SND2_FmEv *out, u32 max);
 | V3 | platform/pc98/legacy/v86_session.c (begin/run/end・ctx の書き戻し・IOREAD・SLICE・`v86_fm_session_end`) + v86_gp_emulate.inc の IN/OUT の幅 (opsize16・EAX・幅 4) と IN 4 形の保留 (EIP を進めない)・v86.c:265 の opsize16 の受け渡し・v86.c:503 の SOFT の分岐・run_limit の呼ぶ行 | V2 | セッション | 320 | IL | V2 |
 | V4 | drivers/sound/cs4231/pcm_timer.c (hw_timer_arm・解除・hw_timer_ack と IRQ の要因の分け) | — | 装置の内部 | 130 | IL | V0・IS |
 | V5 | kapi/kapi_v86s.c (§10 の検査) + `sys/platform/pc98/legacy/v86_call.c` の slot の switch に v86s_* の 4 口、`sys/platform/none/legacy_guest.c` で断る (末尾の追記) | V3 | — | 130 | IL | V3 |
-| V6 | userland/cmds/v86.c (実行のループ: run → drain → F_r への反映 → IOREAD の答え・影と shadow_seq → pump) | v86s_*・sndl_* | — | 170 | IL | V5・L3 |
+| V6 | userland/cmds/pc98/v86.c (実行のループ: run → drain → F_r への反映 → IOREAD の答え・影と shadow_seq → pump) | v86s_*・sndl_* | — | 170 | IL | V5・L3 |
 - 1,000 行を超えるファイルは無い。gshell の input.rs (1,269)・multiapp.rs (1,433) は呼ぶ行だけ、中身は excl.rs。
 
 ## 13. 受入 → 試験 → 変異 (P2-7・P2-8)
@@ -1022,7 +1022,7 @@ int snd2_chip_register(const SndChipBackend *be, void *c, const SND2_DevInfo *i)
 | C3 | sys/kapi/kapi_snd2_chip.c | C2 | — | 120 | IS | C2・AV0 |
 | C4 | fm_body.c・fm_module.c (start の登録・detach の解除・旧 6 口の包みに implicit と即戻り)・fm.c (失敗で即戻る)・fm の imports.def (snd2_chip_register/unregister/implicit)・fm-module.mk・av_wiring.txt (旧版 775dc3ee892c) と a0_weak・av_no_weak.sh IS に snd2_chip_* | C1・C2 | — | 80 | IS | C1〜C3 |
 | L6 | userland/lib/snd/chip.c (sndl_chip_*・合成順・資源・FALLDOWN の濾し・PCM の参照数・read の反映) | snd2_chip_*・L1〜L3 | h の表・参照数 | 260 | IL | C3・L3 |
-| V8 | userland/cmds/v86.c の既定の選び + v86_session.c・v86_io.c の HW の begin/end と往復の結線 | C2・V3 | — | 50 | IL | V3・V6 |
+| V8 | userland/cmds/pc98/v86.c の既定の選び + v86_session.c・v86_io.c の HW の begin/end と往復の結線 | C2・V3 | — | 50 | IL | V3・V6 |
 - 入口: IS に C0〜C4 (`snd2_test` で caps・open/write/read/close)、IL に L6・V8 (`sndl_test`)。
 | 確かめる事 | 試験 (host、libc 無し) | 変異 (1 つずつ) |
 |---|---|---|

@@ -19,7 +19,7 @@
 #  TrueType フォントはリポジトリに持たず、取得物から配備する (ユーザー決定
 #  2026-09-30)。ゲストに配るのは GUI の標準 set (T7b-b3): JF ドット東雲ゴシック16
 #  と Inconsolata Regular の原本とライセンス文 (userland/deploy.yaml →
-#  /usr/share/fonts/)。IPAex は配備しない (比較と font_test の任意入力だけ)。
+#  /usr/share/fonts/)。IPAex は配備しない (比較用)。
 #  以前あった JIS X 0208 のサブセット TTF (tools/subset_font.py) は廃止した。
 # ============================================================================
 

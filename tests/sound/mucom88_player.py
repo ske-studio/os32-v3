@@ -1,4 +1,4 @@
-"""Exercise the PC-98 player with a short-write sndl sink and reference ticks."""
+"""Exercise the shared player with a short-write sndl sink and reference ticks."""
 from pathlib import Path
 import os
 import struct
@@ -14,13 +14,15 @@ from tests.support.media import Failure, main, run
 def verify(config):
     sys.path.insert(0, str(Path("tools").resolve()))
     from mkpkg import load_plan, plan_packages
-    packages, _ = plan_packages(load_plan("build/packages.yaml"), ".")
-    normal = next(dict(files) for name, _, files in packages if name == "normal")
-    paths = ["/bin/mucom.bin", "/bin/mucomplay.bin"]
-    paths += ["/sys/share/mucom88/"+n for n in ("voice.dat","sampl1.muc","sampl2.muc","sampl3.muc")]
+    paths = ["/bin/mucom.bin", "/sys/lib/libos32snd.shlib"]
+    paths += ["/sys/share/mucom88/"+n for n in ("voice.dat","mucompcm.bin","rhythm.pak","sampl1.muc","sampl2.muc","sampl3.muc")]
     paths += ["/sys/licenses/mucom88/"+n for n in ("license.txt","readme.txt","README.OS32")]
-    if set(paths) - normal.keys():
-        raise Failure("PC-98 package contents")
+    for machine in ("pc98", "powermac"):
+        packages, _ = plan_packages(load_plan("build/packages.yaml"), ".", machine=machine)
+        normal = next(dict(files) for name, _, files in packages if name == "normal")
+        installed = {guest for _, _, files in packages for guest, _ in files}
+        if set(paths) - normal.keys() or "/boot/opna.mod" not in installed or "/bin/mucomplay.bin" in installed:
+            raise Failure(f"package contents {machine}")
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
         run("cargo", "rustc", "--release", "--locked", "--features", "guest",
@@ -29,28 +31,32 @@ def verify(config):
         cli = Path("userland/cmds/mucom")
         fixtures = Path("tests/support/fixtures/mucom88")
         run(*flags, "-DMUCOM_PLAYER", "-DMUCOM_COMMAND", "-c", cli/"compile.c", "-o", out/"input.o")
-        run(*flags, "-DMUCOM_PLAYER", "-Dmain=player_main", "-c", cli/"play.c", "-o", out/"play.o")
+        run(*flags, "-DMUCOM_PLAYER", "-c", cli/"play.c", "-o", out/"play.o")
         player = out/"player"
-        run(*flags, "-Wl,--wrap=mucom_next,--wrap=mucom_finished,--wrap=mucom_stop", "-I.",
+        run(*flags, "-Wl,--wrap=mucom_next,--wrap=mucom_finished,--wrap=mucom_stop,--wrap=mucom_play_step", "-I.",
             fixtures/"player_host.c", out/"input.o", out/"play.o", out/"release/libmucom88.a", "-o", player)
-        parent = out/"mucom"
+        command = out/"mucom"
         run(*flags, "-DMUCOM_COMMAND", "-Dmain=command_main",
             "-c", cli/"compile.c", "-o", out/"command.o")
         run(*flags, "-Wl,--gc-sections", fixtures/"host_command.c", out/"command.o",
-            out/"release/libmucom88.a", "-o", parent)
+            out/"release/libmucom88.a", "-o", command)
         path = 'my "song".mub'
-        for env, code, message in [({}, 7, ""), ({"GUI_PLAY":"1"}, 0, ""),
-                                   ({"GUI_PLAY":"1","NO_SLOT":"1"}, 1, "mucom: all 4 application slots are in use"),
-                                   ({"ABORTED":"1"}, 130, ""),
-                                   ({"FAULT":"1"}, 139, "mucom: player faulted"),
-                                   ({"INVALID":"1"}, 1, "mucom: player launch failed"), ({"NO_SOUND":"1"}, 1, "mucom: sound component unavailable"),
-                                   ({"NO_SOUND":"1","NO_PLAYER":"1"}, 1, "mucom: sound component unavailable"),
-                                   ({"LOAD_FAILED":"1","NO_PLAYER":"1"}, 1, "mucom: player launch failed")]:
-            child = subprocess.run([parent, "play", path], text=True, capture_output=True,
-                                   env={**os.environ, **env})
-            if (child.returncode != code or child.stderr.strip() != message or
-                child.stdout.strip() != ('' if 'NO_SOUND' in env else r'/bin/mucomplay.bin "my \"song\".mub"')):
-                raise Failure("child result or path")
+        result = subprocess.run([command, "play", path], text=True, capture_output=True)
+        if (result.returncode, result.stdout, result.stderr) != (7, path + "\n", ""):
+            raise Failure("play result or path")
+        result = subprocess.run([command, "bad", path], text=True, capture_output=True)
+        if result.returncode != 1 or "mucom play file.muc|file.mub" not in result.stderr:
+            raise Failure("command usage")
+        broken = out/"short.mub"
+        broken.write_bytes(b"MUB8")
+        result = subprocess.run([player, broken, "0"], text=True, capture_output=True)
+        if (result.returncode, result.stdout) != (1, "mucom: playback failed (file)\n"):
+            raise Failure("file diagnostic")
+        result = subprocess.run([player, fixtures/"reference/timing.mub", "0"], text=True,
+                                capture_output=True, env={**os.environ, "START_IO":"1", "DRAIN_IO":"1"})
+        if result.returncode != 1 or result.stdout.splitlines()[-2:] != [
+                "drain io", "mucom: playback failed (play -4)"]:
+            raise Failure("failure reason")
         for song in [Path("lib/mucom88/sampl3.muc"), fixtures/"reference/sampl3.mub"]:
             lines = subprocess.check_output([player, song, "20"], text=True, timeout=15).splitlines()
             if lines[-1] != "abort" or "sampl3.muc / Copyright(C) by Yuzo Koshiro" not in lines:
@@ -64,7 +70,7 @@ def verify(config):
                     1, "", "mucom: sound component unavailable\n"):
                 raise Failure("disabled FM diagnostic")
         hw = subprocess.run([player, song, "20"], env={**env, "HW_CLOCK":"1"}, capture_output=True, text=True)
-        if hw.returncode != 1 or "mucom: hardware lacks ADPCM RAM" not in hw.stdout:
+        if hw.returncode != 1 or "mucom: hardware lacks ADPCM RAM" not in hw.stdout or "playback failed" in hw.stdout:
             raise Failure("HW capability diagnostic")
         for fault in ("NO_TIMER",):
             proc = subprocess.run([player, song, "20"], env={**env, fault:"1", "EXPECT_PREFER":"1"},
@@ -127,7 +133,7 @@ def verify(config):
         failed = subprocess.run([player, finite, "0"], text=True, capture_output=True,
                                 timeout=15, env={**os.environ, "DRAIN_IO":"1"})
         if failed.returncode != 1 or failed.stdout.splitlines()[-2:] != [
-                "drain io", "mucom: playback failed"]:
+                "drain io", "mucom: playback failed (play -1)"]:
             raise Failure("drain I/O abort")
 
 

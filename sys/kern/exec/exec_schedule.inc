@@ -373,11 +373,19 @@ i32 exec_kill(i32 app_id)
 }
 
 /* ======================================================================== */
-/*  exec_app_state — 0=空き / 1=走っている / 2=park 中 (KAPI v44、任意)      */
+/*  exec_app_state — WAIT_POLL で音・host を保持中なら 7 を返す           */
 /* ======================================================================== */
+static int exec_owner_holds(int id)
+{
+    return snd2_owner_holds(id) || snd2_chip_owner_holds(id) || platform_host_owner_holds(id);
+}
+
 i32 exec_app_state(i32 app_id)
 {
-    return appslot_state((int)app_id);
+    int state = appslot_state((int)app_id);
+    if (state == APP_STATE_WAIT_POLL && exec_owner_holds(app_id))
+        return APP_STATE_WAIT_HELD;
+    return state;
 }
 
 /* ======================================================================== */

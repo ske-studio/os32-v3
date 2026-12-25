@@ -15,6 +15,7 @@
 
 /* === 以下は外部プログラム専用の追加定義 === */
 
-/* (現在追加定義なし — libcのmemcpy等は syscalls.c 内で KAPI に向けるように実装されています) */
+/* 前回の復帰から tick が進んでいれば譲る。 */
+void os32_yield_tick(void);
 
 #endif /* __OS32API_H */

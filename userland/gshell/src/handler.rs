@@ -241,7 +241,7 @@ fn op_poll(st: &mut GuiState, owner: i32, slot_no: usize, _arg: u32) -> i32 {
     /* (1) 導出型を追記: Configure → Timer → Paint。 */
     emit_configures(st, owner, slot_no);
     let now = st.now;
-    timer::fire_expired(st, slot_no, owner, now);
+    if multiapp::in_family(st, owner) { timer::fire_expired(st, slot_no, owner, now); }
     if !crate::fullscreen::active() { emit_paints(st, owner, slot_no); }
 
     /* (2) 戻り値 = tail − head。seq を進め、今回渡した dropped を控える。 */
@@ -452,7 +452,7 @@ fn op_wait(st: &mut GuiState, owner: i32, slot_no: usize, arg: u32) -> i32 {
         let now = st.now;
         if let Some(d) = deadline {
             /* now >= d (ラップ安全) */
-            if now.wrapping_sub(d) < 0x8000_0000 {
+            if multiapp::in_family(st, owner) && now.wrapping_sub(d) < 0x8000_0000 {
                 break;
             }
         }
@@ -479,7 +479,7 @@ fn wake_ready(st: &GuiState, owner: i32, slot_no: usize) -> bool {
     if ring::pending(st, slot_no) > 0 {
         return true;
     }
-    if timer::has_expired(st, owner, st.now) {
+    if multiapp::in_family(st, owner) && timer::has_expired(st, owner, st.now) {
         return true;
     }
     let mut idx = 0;

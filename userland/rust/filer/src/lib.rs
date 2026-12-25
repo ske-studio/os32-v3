@@ -1,7 +1,7 @@
 //! filer — GUI シェル v1.2 のファイルマネージャ (票 C5、契約 V12-F)
 //!
 //! gshell (WM) の下で動く**普通のアプリ**。Win3.1 風の 2 ペインで、GUI だけで
-//! 基本ファイル操作とアプリ起動を完結させる。KAPI v112
+//! 基本ファイル操作とアプリ起動を完結させる。KAPI v113
 //! (`sys_ls/stat64/mkdir/rename/unlink/rmdir/open/read/write/close` だけ)。
 //!
 //! ```text

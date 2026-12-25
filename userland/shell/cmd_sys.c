@@ -45,18 +45,20 @@ static int cmd_mem(int argc, char **argv)
      * システム空間を RAM として数えてしまう (15MB 機が 17408 KB を名乗る)。
      * sys_ram_kb (KAPI v46) は起動時に実際に登録した span の合計。RAM が
      * 15MB より下で止まる機械では両者が一致する。 */
+    MemStat stat;
+    int rc = g_api->mem_stat(0, &stat, sizeof(stat));
+    int legacy = rc >= (int)MEMSTAT_MIN && (stat.flags & MEMSTAT_LEGACY_LOW);
     ram_kb = g_api->sys_ram_kb();
     g_api->kprintf(ATTR_CYAN, "%s", "Memory Info:\n");
     g_api->kprintf(ATTR_WHITE, "  Physical : %u KB (%u MB)\n", pmem_kb, pmem_kb / 1024);
     g_api->kprintf(ATTR_WHITE,
-                   "  RAM      : %u KB (%u MB)  usable (15-16MB system space excluded)\n",
+                   legacy ? "  RAM      : %u KB (%u MB)  usable (15-16MB system space excluded)\n" :
+                   "  RAM      : %u KB (%u MB)  usable\n",
                    ram_kb, ram_kb / 1024);
     g_api->kprintf(ATTR_WHITE, "  Paging   : %s\n",
                    g_api->paging_enabled() ? "ENABLED" : "DISABLED");
     g_api->kprintf(ATTR_WHITE, "  Heap Tot : %u B, Used: %u B, Free: %u B\n",
                    g_api->kmalloc_total(), g_api->kmalloc_used(), g_api->kmalloc_free());
-    MemStat stat;
-    int rc = g_api->mem_stat(0, &stat, sizeof(stat));
     if (rc < 0) g_api->kprintf(ATTR_WHITE, "  mem_stat system: error=%d\n", rc);
     else g_api->kprintf(ATTR_WHITE,
         "  実測: phys pages total=%u free=%u; resident heap total=%u used=%u B\n",
@@ -81,11 +83,18 @@ static int cmd_mem(int argc, char **argv)
             stat.lease_active, stat.audit_runs, stat.audit_fail, stat.kselftest_pass, stat.kselftest_fail);
     }
     g_api->kprintf(ATTR_CYAN, "%s", "Memory Map (ranges: [base,end)):\n");
-    g_api->kprintf(ATTR_WHITE, "  定数: %08X-%08X NULL guard; %08X-%08X V86 窓\n",
-        0U, (u32)(MEM_NULL_GUARD_END + 1), 0U, (u32)MEM_CONV_END);
-    g_api->kprintf(ATTR_WHITE, "  定数: %08X-%08X VRAM; %08X-%08X Kernel band\n",
-        (u32)MEM_CONV_END, (u32)MEM_BIOS_ROM_START,
-        (u32)KERNEL_LOAD_ADDR, (u32)(MEM_KERNEL_BAND_END + 1));
+    if (legacy) {
+        g_api->kprintf(ATTR_WHITE, "  定数: %08X-%08X NULL guard; %08X-%08X V86 窓\n",
+            0U, (u32)(MEM_NULL_GUARD_END + 1), 0U, (u32)MEM_CONV_END);
+        g_api->kprintf(ATTR_WHITE, "  定数: %08X-%08X VRAM; %08X-%08X Kernel band\n",
+            (u32)MEM_CONV_END, (u32)MEM_BIOS_ROM_START,
+            (u32)KERNEL_LOAD_ADDR, (u32)(MEM_KERNEL_BAND_END + 1));
+    } else {
+        g_api->kprintf(ATTR_WHITE, "  定数: %08X-%08X NULL guard; %08X-%08X unused (not mapped)\n",
+            0U, (u32)(MEM_NULL_GUARD_END + 1), 0U, (u32)KERNEL_LOAD_ADDR);
+        g_api->kprintf(ATTR_WHITE, "  定数: %08X-%08X Kernel band\n",
+            (u32)KERNEL_LOAD_ADDR, (u32)(MEM_KERNEL_BAND_END + 1));
+    }
     g_api->kprintf(ATTR_WHITE, "  定数: %08X-%08X paging guard/PT; DMA pool %08X-%08X\n",
         (u32)MEM_FIXED_PAGING_GUARD_BASE, (u32)MEM_FIXED_PAGING_FRAME_END,
         (u32)MEM_DMA_POOL_BASE, (u32)(MEM_DMA_POOL_END + 1));

@@ -1,5 +1,4 @@
 #define MUCOM_PLAYER
-#define main player_main
 #include "userland/cmds/mucom/play.c"
 #include "sys/hal/sound/snd2_int.h"
 
@@ -15,6 +14,7 @@ void free(void *p) {}
 const char *mucom_stdout(unsigned long id, const char *en) { return en; }
 int puts(const char *s) { return 0; }
 int printf(const char *fmt, ...) { return 0; }
+int snprintf(char *buf, size_t size, const char *fmt, ...) { return 0; }
 int sndl_chip_open(const SNDL_ChipReq *r, u32 *h, SNDL_ChipGot *g) { return -1; }
 int sndl_chip_write(u32 h,const SND2_RegW *w,u32 n,u32 at) { return -1; }
 int sndl_chip_read(u32 h,u32 bank,u32 what,u32 reg) { return -1; }

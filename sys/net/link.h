@@ -206,6 +206,7 @@ i32 link_host_write(i32 h, const void *buf, u32 len, int owner);
 i32 link_host_close(i32 h, int owner);
 
 /* owner 回収 (exec_reclaim_owned から、sys/kapi/kapi_host.c 経由)。 */
+int link_host_owner_holds(int owner);
 void link_host_owner_exit(int owner);
 
 /* 要求行から宣言長を読む (ECHO / CLIP PUT / PRINT DATA / PUT)。0 = 本文無し。 */

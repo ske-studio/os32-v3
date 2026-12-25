@@ -653,6 +653,7 @@ fn send_back(st: &mut GuiState) {
     if visible_n < 2 {
         return;
     }
+    if !wm::may_leave(st, wm::next_owner(st, f)) { return; }
     wm::focus_leaving(st, true);
     let old = st.front_id();
     st.send_to_back(f);

@@ -12,8 +12,8 @@ $(PROBE)/%.raw: $(PROBE)/%.elf
 	$(OBJCOPY) -O binary $< $@
 
 # Link the product About client with the sound stub, outside the deploy tree.
-$(PROBE)/window.elf: $(PROBE)/window.o $(PPC_USER_CRT) $(PPC_GUI_CARGO)/powerpc-os32-none/release/libabout.a $(PPC_MSG_OBJ) $(PPC_GFX2) $(PPC_USER_NANO) $(PPC_USER_OUT)/libos32sndl.a
-	$(PPC_USER_LINK) --wrap=main -o $@ $(PPC_USER_CRT) $< $(PPC_GUI_CARGO)/powerpc-os32-none/release/libabout.a $(PPC_MSG_OBJ) $(PPC_GFX2) $(PPC_USER_OUT)/libos32sndl.a $(PPC_USER_LIBS)
+$(PROBE)/window.elf: $(PROBE)/window.o $(PPC_USER_CRT) $(PPC_GUI_CARGO)/powerpc-os32-none/release/libabout.a $(PPC_MSG_OBJ) $(PPC_USER_NANO) $(PPC_USER_OUT)/libos32sndl.a
+	$(PPC_USER_LINK) --wrap=main -o $@ $(PPC_USER_CRT) $< $(PPC_GUI_CARGO)/powerpc-os32-none/release/libabout.a $(PPC_MSG_OBJ) $(PPC_USER_OUT)/libos32sndl.a $(PPC_USER_LIBS)
 
 $(PROBE)/window.o: tests/support/fixtures/ppc_sndl/window.c
 	@mkdir -p $(@D)

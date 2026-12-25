@@ -121,9 +121,7 @@ FIXED_MUTATIONS = {
     ("src_owner", "local"): (
         "sqlite_module_owner_conflict owner_conflict misplaced_cpu_header"
     ).split(),
-    ("build_sources", "pc98"): (
-        ""
-    ).split(),
+    ("build_sources", "pc98"): ["missing_ppc_diag"],
     ("include_layers", "pc98"): (
         "shell_device_header new_nasm_device_edge other_component_import_macro resident_import_macro"
     ).split(),
@@ -303,7 +301,7 @@ def verify_fixed_plans(rows, inventory):
         ("sys/platform/powermac/apm.c", M | I | install, H, P, False, False),
         ("sys/platform/powermac/display_provider.c", M | I | display, H, P, False, False),
         ("sys/hal/gfx/gfx_scroll.c", M | I | L | C | K | gfx | session | bind | packed | video | layer, H, P, False, False),
-        ("userland/diag/faulttest.c", {("diag_wait", "local")} | M | I | Q | C, H, [], True, False),
+        ("userland/diag/x86/faulttest.c", {("diag_wait", "local")} | M | I | Q | C, H, [], True, False),
         ("lib/lz4.c", {("lz4_command", "local")} | M | I | Q | L | C | K, H, P, True, False),
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
         ("sys/include/ide_contract.h", {("fdisk_table_host", "powermac")} | M | I | Q | L | C | {(n, "pc98") for n in
@@ -342,7 +340,7 @@ def verify_fixed_plans(rows, inventory):
     from tools.ownership import git
     import tomllib
 
-    check(Q <= direct_checks(rows, "userland/diag/h3/state.inc"), "programs fixture input lost")
+    check(Q <= direct_checks(rows, "userland/diag/x86/h5_shape.inc"), "programs fixture input lost")
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -875,7 +873,7 @@ def verify_selection():
         result = impact(rows, [path], inventory)
         return result, {tuple(entry) for entry in result["entries"]}
 
-    result, entries = plan("userland/cmds/v86.c")
+    result, entries = plan("userland/cmds/pc98/v86.c")
     check(result["pc98"] == "distribution" and result["powerpc"] == [] and result["userland"]
           and not result["sdk"], "userland products")
     expected = {(name, "pc98") for name in ("ring3_instructions", "c_dialect",

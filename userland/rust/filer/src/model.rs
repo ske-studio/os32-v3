@@ -1022,7 +1022,7 @@ impl CopyJob {
             }
             return 1;
         }
-        let w = write(self.dst_fd, unsafe { buf.add(self.sent) }, (self.filled - self.sent) as u32);
+        let w = write(self.dst_fd, unsafe { buf.add(self.sent) }, (self.filled - self.sent).min(self.chunk) as u32);
         if w <= 0 {
             self.fail();
             return if w < 0 { w } else { -1 };

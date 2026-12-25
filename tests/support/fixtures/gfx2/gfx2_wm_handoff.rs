@@ -44,6 +44,11 @@ mod wheel {
 }
 
 mod wm {
+    pub fn may_leave(_: &mut GuiState, next: i32) -> bool {
+        assert_eq!(next, 0);
+        super::record("busy");
+        false
+    }
     use super::gx;
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub struct Rect(pub i32, pub i32, pub i32, pub i32);
@@ -166,7 +171,7 @@ extern "C" fn test_event(event: i32) -> i32 {
 
 use gui::proto::GUI_SESSION_SWITCH_CUI;
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum LaunchVia { Table, Other }
+enum LaunchVia { Table, Wm }
 fn notify_cui_only(_: &mut wm::GuiState, _: &[u8; 256]) { unreachable!() }
 const GUI_OP_OWNER_EXIT: u32 = 80;
 const GUI_OP_INIT: u32 = 1;
@@ -203,6 +208,8 @@ fn exit(arg: u32) {
 }
 
 fn main() {
+    assert_eq!(run_program(wm::g(), &[0; 256], LaunchVia::Wm), RUN_REFUSED);
+    assert_eq!(trace(), ["busy"]);
     if std::env::args().nth(1).unwrap() == "fault" {
         park();
         assert_eq!(gshell_gui_handler(66, 1, 2), OS32_ERR_INVAL);

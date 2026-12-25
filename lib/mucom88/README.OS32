@@ -164,7 +164,7 @@ PC-98 の CUI では mucom play file.muc または mucom play file.mub で演奏
 Esc で停止する。FM・SSG に加えて G・K を演奏できる。
 原文とこの文書は /sys/licenses/mucom88/、音色と曲は /sys/share/mucom88/ にある。
 利用者が創作した曲の権利はその作者に属する。作者の合意のない商用配布では、
-上流素材・移植コード・リンク済みの両コマンド・サンプル由来の MUB と試験列を除く。
+上流素材・移植コード・リンク済みの mucom.bin・サンプル由来の MUB と試験列を除く。
 
 OS32 合成リズム (MIT)
 

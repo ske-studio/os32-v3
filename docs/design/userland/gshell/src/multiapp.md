@@ -3,7 +3,7 @@
 > 状態: **現行 (2026-11-18)** — 出所: TASK_K5_multiapp (§K5a-8、D11-3・D11-3a)・TASK_K5B_gshell (決裁 A1・A3)・TASK_K7_input・TASK_T8_fullscreen_gfx (§7 D8) の契約を今のソースと照らして要約
 ソース: `userland/gshell/src/multiapp.rs`
 
-GUI アプリ 4 本の同時実行のうち、**誰を次に起こすか・走っているアプリが譲るか**を決める WM 側の規則。カーネルは機構 (`exec_start`・`exec_park`・`exec_resume`・`exec_kill` と印のゲート) だけを持ち、順番を決めない。協調切替で、時間で横取りする仕組みは無い。
+同時に保持できる最大 4 本のうち、**誰を次に起こすか・走っているアプリが譲るか**を決める WM 側の規則。カーネルは機構 (`exec_start`・`exec_park`・`exec_resume`・`exec_kill` と印のゲート) だけを持ち、順番を決めない。協調切替で、時間で横取りする仕組みは無い。
 
 ## 呼ぶ点
 
@@ -11,13 +11,23 @@ GUI アプリ 4 本の同時実行のうち、**誰を次に起こすか・走�
 - `exec_resume` を呼ぶのは WM top-level の `resume_one` の 1 か所だけ。1 周に起こすのは 1 本。
 - アプリが 1 本だけのときは park しない (`exec_park` 0 回、従来の `wm_cycle` + `sys_halt` の待ち)。
 
+## 前面の家族
+
+前面の窓の持ち主から `launch_child` を辿った全員を家族とする。全画面の持ち主がその中にいなければ全画面の持ち主から辿る。
+前面がなければ家族は空。CUI への切替・シャットダウン・表示故障では全員を含める。起動要求では広げない。
+`wm_cycle` と `resume_one` で控えを更新し、KAPI を呼べない X1 で前面が変わっていれば本人だけを認める。
+
+鍵待ち・Timer・待ちの期限で起こすのは家族だけ。裏では PARKED のアプリに限り、切替前の未読操作や再描画、後始末を届ける。
+家族に 7 があれば、別の家族への切替や新規起動を断り、Busy を表示する。取消・終了は妨げない。
+端末などの入力先につながらない鍵待ち、または入力先もスロットもないポーリングは終了して通知する。
+
 ## 起床の群
 
 | 群 | ready の条件 |
 |---|---|
 | 入力群 (`input_ready`) | スロットのリングに未読がある (`ring::pending`)・積めずに残った Quit (`session::quit_pending`)・鍵待ち (`APP_STATE_WAIT_KEY`) に注入が届いている (`key_ready`) |
 | 導出群 (`derived_ready`) | 入力群でなく、期限切れのタイマ・未通知の `Configure`・配送できる `Paint` (`damage::has_deliverable_paint`)・park した `OP_WAIT` の期限 (WM が `note_parked` で控える。カーネルは持たない) のどれか |
-| ポーリング群 (`poll_ready`) | `APP_STATE_WAIT_POLL`。常に ready だが優先度は最下位。`ready` には入れない |
+| ポーリング群 (`poll_ready`) | 4 で家族か窓への接続前、または 7 (音・ホスト要求を保持中で裏でも継続)。優先度は最下位。`ready` には入れない |
 
 - `key_ready` は `kbd_inject_pending` が 0 で、この ID に WM が注いだ候補も無ければ偽。真でも未読の保証ではなく、`exec_resume` が `OS32_ERR_AGAIN` を返したら候補を降ろし、その周の turn・巡回の起点・据え置きの数えを巻き戻す (`save_turn`/`restore_turn`)。
 - スロットを持たない鍵待ち・ポーリングのアプリ (端末から起動した CUI プログラム) も起こす相手 (`wait_ret` は 0、カーネルが上書きする)。それ以外のスロット無しは表から落とす。

@@ -1,4 +1,4 @@
-/* SDK として配らない、guiprob・gxcur 専用。 */
+/* SDK として配らない、guiprob 専用。 */
 #include "os32_gui_client.h"
 
 __asm__(".globl __os32_shlib_dependency\n.set __os32_shlib_dependency, 1");

@@ -382,6 +382,13 @@ static int usr_guard(const char *target)
  * 無闇に広げられない。収まらない名前は**切り詰めずにエラー**にする (下記)。 */
 #define NAME_CAP 64
 
+#include "hsync_fep.inc"
+
+static void hs_yield(void)
+{
+    if (!g_fep_off && !g_direct) os32_yield_tick();
+}
+
 #include "hsync_inventory.inc"
 
 static HsInventory g_inventory;
@@ -1166,6 +1173,7 @@ static int compare_files(const char *pa, const char *pb, u32 size)
     if (fb < 0) { api->sys_close(fa); return -1; }
 
     while (remaining > 0) {
+        hs_yield();
         int want = (remaining > (u32)CMP_BUF_SIZE)
                        ? CMP_BUF_SIZE : (int)remaining;
         int ga, gb;
@@ -1211,6 +1219,7 @@ static int copy_body(const char *src, int fd, u32 *out_crc, u32 *out_total,
     if (fs < 0) return -1;
 
     while (1) {
+        hs_yield();
         int got = read_fill(fs, file_buf, FILE_BUF_SIZE);
         int wr;
         if (got < 0) { failed = 1; break; }
@@ -1274,6 +1283,7 @@ static int verify_readback(const char *path, u32 crc, u32 total)
     fd = api->sys_open(path, KAPI_O_RDONLY);
     if (fd < 0) return -1;
     while (1) {
+        hs_yield();
         int got = read_fill(fd, file_buf, FILE_BUF_SIZE);
         if (got < 0) { failed = 1; break; }
         if (got == 0) break;
@@ -3037,7 +3047,6 @@ static void usage(void)
                  HS_TEMP_PREFIX);
 }
 
-#include "hsync_fep.inc"
 
 int __cdecl main(int argc, char **argv, KernelAPI *_api)
 {

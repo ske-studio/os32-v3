@@ -414,7 +414,7 @@ pub trait App {
 
     /* --- WM 由来 --- */
     /// 生イベント (種別ごとのハンドラの前に 1 回)。`serial` を見たい計測器
-    /// (`gui_bench`、契約 P2) 用。ふつうのアプリは実装しない。
+    /// (契約 P2) 用。ふつうのアプリは実装しない。
     fn on_raw(&mut self, ui: &mut Ui, ev: &GuiEvent) {}
 
     /// 閉じるボタン。既定はループ終了 (破棄はアプリが決める。契約 U1)。
@@ -439,7 +439,7 @@ pub trait App {
     /// ウィジェット木の後に呼ばれる。基底クリップは `rect` に固定済み (契約 G2)。
     fn on_paint(&mut self, ui: &mut Ui, window: u32, surface: SurfaceId, rect: Rect) {}
 
-    /// `commit` の直後 (`OP_WAIT` の前)。計測 (`gui_bench`) 用の締めの場所。
+    /// `commit` の直後 (`OP_WAIT` の前)。計測用の締めの場所。
     fn after_commit(&mut self, ui: &mut Ui) {}
 }
 

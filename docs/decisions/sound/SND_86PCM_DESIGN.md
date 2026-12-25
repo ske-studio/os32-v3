@@ -217,7 +217,7 @@ return n;
 ## 10 アプリと設定
 - mucom・CLI・machcfg の設定 (none・soft・hw・auto) は変えない。補完の caps で既存の hw の道がそのまま通る。
 - 全ソフトの OPNA は既定の PCM の 22050・S16LE・2ch を使う。条件に合わなければ NOSYS。
-- START の BUSY は負の戻りで mucom に届き、既存の「playback failed」になる。chip は READY のままで、PCM を閉じた後にやり直せる。
+- START の BUSY は負の戻りで mucom に届き、「playback failed (play 番号)」になる。chip は READY のままで、PCM を閉じた後にやり直せる。
 - PowerMac は同じコマンド・設定・文言。機種名での分岐は足さない。
 
 ## 11 試験と変異
@@ -254,4 +254,4 @@ return n;
 
 ## 15 未決と保留
 - FM と ADPCM の釣り合いは今の利得と PCM 100 のまま (ユーザー 2026-12-22 に受入の録音 2 本を聴いて「たぶん、大丈夫。」。どの音が ADPCM かは聴き分けていない — sampl1 では低い太鼓とスネア)。直す時は補完の出力の飽和の直前の 1 か所だけ。64 の sampl1 の録音の clip (依頼 395 で 47、原因は未確認) も同じ録音で見る。
-- 保留 (ユーザー 2026-12-21「86の件はとりあえず置いておいて」、この設計の範囲の外): 失敗の理由の表示・Mate-X 単体の PCM・PC-9801-14 の fm rc=10 は `docs/tasks/v3/V3_PLAN.md` §9 の SND86-FAIL-REASON・SND86-MATEX-PCM・SND86-14-FM-RC10。
+- 保留 (ユーザー 2026-12-21「86の件はとりあえず置いておいて」、この設計の範囲の外): Mate-X 単体の PCM・PC-9801-14 の fm rc=10 は `docs/tasks/v3/V3_PLAN.md` §9 の SND86-MATEX-PCM・SND86-14-FM-RC10。再生失敗の理由の表示 (SND86-FAIL-REASON) は MUCOM-SLOT で実装。

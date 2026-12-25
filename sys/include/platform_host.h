@@ -13,6 +13,7 @@ i32 platform_host_status(i32 h, u32 *status, u32 *length, int owner);
 i32 platform_host_read_stage(i32 h, u32 cap, const u8 **out, int owner);
 i32 platform_host_write(i32 h, const void *buf, u32 len, int owner);
 i32 platform_host_close(i32 h, int owner);
+int platform_host_owner_holds(int owner);
 void platform_host_owner_exit(int owner);
 
 #endif /* PLATFORM_HOST_H */

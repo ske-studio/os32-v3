@@ -18,6 +18,7 @@ MUCOM_CFLAGS := $(PROGRAM_FLAGS)
 MUCOM_CRT := $(CRT0_OBJ)
 MUCOM_LINK = $(LD) $(PROGRAM_LDFLAGS)
 MUCOM_LIBS := -lc -lgcc
+programs: mucom
 endif
 MUCOM_TARGET := $(MUCOM_CPU)-os32-none
 MUCOM_LIB := $(MUCOM_DIR)/$(MUCOM_TARGET)/release/libmucom88.a
@@ -28,31 +29,16 @@ $(MUCOM_DIR)/compile.o: userland/cmds/mucom/compile.c userland/cmds/mucom/compil
 	@mkdir -p $(@D)
 	$(CC) $(MUCOM_CFLAGS) -Iuserland/lib -Ibuild/out/gen/i18n -ffunction-sections -DMUCOM_COMMAND -c $< -o $@
 
-$(MUCOM_DIR)/mucom.elf: $(MUCOM_CRT) $(MUCOM_DIR)/compile.o $(MUCOM_LIB) $(MUCOM_MSG) $(SDK_TARGET_APP_LINK) $(MUCOM_EXTRA)
-	$(MUCOM_LINK) -o $@ $(MUCOM_CRT) $(MUCOM_DIR)/compile.o $(MUCOM_LIB) $(MUCOM_MSG) $(MUCOM_LIBS)
-
-$(MUCOM_DIR)/mucom.bin: $(MUCOM_DIR)/mucom.elf sdk/mkos32x.py
-	$(OBJCOPY) -O binary $< $(@:.bin=.raw)
-	python3 sdk/mkos32x.py $(@:.bin=.raw) $@ --elf $< --api 105 --launcher --target $(SDK_TARGET)
-
-.PHONY: mucom
-mucom: $(MUCOM_DIR)/mucom.bin
-
-$(MUCOM_DIR)/player_input.o: userland/cmds/mucom/compile.c userland/cmds/mucom/compile.h userland/cmds/mucom/voice17.dat lib/mucom88/mucom.h $(SDK_KAPI_HDR) $(MSG_HEADERS) userland/lib/msg/os32_msg.h build/mucom.mk | $(ABI_CONTRACT_ORDER)
-	@mkdir -p $(@D)
-	$(CC) $(MUCOM_CFLAGS) -Iuserland/lib -Ibuild/out/gen/i18n -ffunction-sections -DMUCOM_COMMAND -DMUCOM_PLAYER -c $< -o $@
-
 $(MUCOM_DIR)/play.o: userland/cmds/mucom/play.c userland/cmds/mucom/compile.h lib/mucom88/mucom.h sdk/include/os32/sndl.h $(SDK_KAPI_HDR) $(MSG_HEADERS) userland/lib/msg/os32_msg.h build/mucom.mk | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(@D)
 	$(CC) $(MUCOM_CFLAGS) -Iuserland/lib -Ibuild/out/gen/i18n -ffunction-sections -DMUCOM_PLAYER -c $< -o $@
 
-$(MUCOM_DIR)/mucomplay.elf: $(MUCOM_CRT) $(MUCOM_DIR)/play.o $(MUCOM_DIR)/player_input.o $(MUCOM_LIB) $(if $(filter powerpc,$(MUCOM_CPU)),$(PPC_USER_OUT),$(LIBDIR))/libos32sndl.a $(MUCOM_MSG) $(SDK_TARGET_APP_LINK) $(MUCOM_EXTRA)
+$(MUCOM_DIR)/mucom.elf: $(MUCOM_CRT) $(MUCOM_DIR)/play.o $(MUCOM_DIR)/compile.o $(MUCOM_LIB) $(if $(filter powerpc,$(MUCOM_CPU)),$(PPC_USER_OUT),$(LIBDIR))/libos32sndl.a $(MUCOM_MSG) $(SDK_TARGET_APP_LINK) $(MUCOM_EXTRA)
 	$(MUCOM_LINK) -o $@ $(filter-out $(MUCOM_EXTRA),$(filter %.o %.a,$^)) $(MUCOM_LIBS)
 
-$(MUCOM_DIR)/mucomplay.bin: $(MUCOM_DIR)/mucomplay.elf sdk/mkos32x.py
+$(MUCOM_DIR)/mucom.bin: $(MUCOM_DIR)/mucom.elf sdk/mkos32x.py
 	$(OBJCOPY) -O binary $< $(@:.bin=.raw)
 	python3 sdk/mkos32x.py $(@:.bin=.raw) $@ --elf $< --api 105 --target $(SDK_TARGET)
 
-ifeq ($(MUCOM_CPU),i686)
-programs: mucom $(MUCOM_DIR)/mucomplay.bin
-endif
+.PHONY: mucom
+mucom: $(MUCOM_DIR)/mucom.bin

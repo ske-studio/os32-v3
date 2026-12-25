@@ -10,26 +10,13 @@ PPC_USER_FLAGS := \
 	-I sdk/include/os32 \
 	-Wno-attributes
 
-PPC_GFX2_SRC := \
-	$(wildcard userland/lib/gfx/v2/*.c) \
-	sys/hal/gfx/v2/format.c \
-	userland/lib/math/trig.c \
-	lib/utf8.c
-PPC_GFX2_OBJ := $(addprefix $(PPC_USER_OUT)/gfx2/,$(PPC_GFX2_SRC:.c=.o))
-PPC_GFX2 := $(PPC_USER_OUT)/libos32gfx2.a
-ifeq ($(IMAGE),powermac)
-# Compile the shared diagnostic in the product set. KB_ROOT_BINS selects it for acceptance.
-all: $(PPC_USER_OUT)/snd2test.bin
-all: $(PPC_GFX2) $(PPC_USER_OUT)/gfx2ext.o $(PPC_USER_OUT)/gxlayer.o $(PPC_USER_OUT)/gxcur.o $(PPC_USER_OUT)/gxfull.o
-endif
-$(PPC_GFX2_OBJ): $(PPC_USER_OUT)/gfx2/%.o: %.c
-	@mkdir -p $(@D)
-	$(CC) $(PPC_USER_FLAGS) -I. -Isys/include -MMD -MP -c $< -o $@
-
--include $(PPC_GFX2_OBJ:.o=.d)
-$(PPC_GFX2): $(PPC_GFX2_OBJ)
-	@rm -f $@
-	$(AR) rcsD $@ $^
+LIBDIR := $(PPC_USER_OUT)
+LIB_PREFIX := $(PPC_USER_OUT)/obj/
+LIB_FLAGS = $(PPC_USER_FLAGS) -I. -Isys/include -Iuserland/lib -ffunction-sections -fdata-sections -MMD -MP
+include build/libs.mk
+SNDL_FAULT = $(PPC_USER_OUT)/sndl_fault.o
+GFX_LEGACY = $(PPC_USER_OUT)/gfxdiag_legacy_nosys.o
+$(LIB_PREFIX)lib/lz4_prog.o: private LIB_FLAGS += -O0
 
 # All USER links share one validated CRT/allocator closure.
 PPC_USER_CRT += $(PPC_USER_OUT)/syscalls.o $(PPC_USER_OUT)/help.o
@@ -64,20 +51,15 @@ $(PPC_USER_OUT)/sndl_fault.o: userland/ppc/sndl_fault.c $(SDK_KAPI_HDR) | $(PPC_
 	$(CC) $(PPC_USER_FLAGS) -MMD -MP -c $< -o $@
 
 -include $(PPC_USER_OUT)/sndl_fault.d
-all: $(PPC_USER_OUT)/libos32sndl.a $(PPC_SND_LIB).shlib
+all: $(PPC_SND_LIB).shlib
 
-$(PPC_USER_OUT)/libos32sndl.a: $(PPC_USER_OUT)/sndl/stub.o
-	@rm -f $@
-	$(AR) rcsD $@ $<
-
-$(PPC_USER_OUT)/sndl/stub.o: sdk/sndl/stub.c
 $(PPC_SND)/divdi3.o: lib/divdi3.c
 $(filter-out $(PPC_SND)/header.o $(PPC_SND)/divdi3.o,$(PPC_SND_OBJ)): $(PPC_SND)/%.o: userland/lib/snd/%.c
-$(filter-out $(PPC_SND)/header.o,$(PPC_SND_OBJ)) $(PPC_USER_OUT)/sndl/stub.o: build/ppc-user.mk $(SDK_KAPI_HDR)
+$(filter-out $(PPC_SND)/header.o,$(PPC_SND_OBJ)): build/ppc-user.mk $(SDK_KAPI_HDR)
 	@mkdir -p $(@D)
 	$(CC) $(PPC_USER_FLAGS) -Isys/include -ffunction-sections -MMD -MP -c $(filter %.c,$^) -o $@
 
--include $(PPC_SND_OBJ:.o=.d) $(PPC_USER_OUT)/sndl/stub.d
+-include $(PPC_SND_OBJ:.o=.d)
 
 $(PPC_SND)/header.o: userland/lib/snd/header_ppc.S userland/lib/snd/entries.inc sdk/os32x_hdr.py sdk/os32_generations.py build/ppc-user.mk
 	@mkdir -p $(@D)
@@ -139,7 +121,7 @@ hello: $(PPC_USER_OUT)/hello.bin
 ppc-fault: $(PPC_USER_OUT)/fault.bin
 ppc-nest: $(PPC_USER_OUT)/nest.bin
 
-$(PPC_USER_OUT) $(addprefix $(PPC_USER_OUT)/,cmds system diag):
+$(PPC_USER_OUT):
 	mkdir -p $@
 
 # Assembly has no C unit stamp; emit the same generation note alongside it.
@@ -171,17 +153,12 @@ KB_GENERATED_OWNERS += $(foreach dir,$(sort $(PPC_USER_OUT) $(KB_SH_OUT)),$(dir)
 endif
 PPC_CLIENT_DIR := $(PPC_USER_OUT)/gui-client
 PPC_CLIENT_LIB := $(PPC_CLIENT_DIR)/cargo/powerpc-os32-none/release/liblibos32gui.a
-PPC_CLIENT_SRC := $(wildcard userland/lib/cfg/*.c userland/lib/host/*.c) lib/utf8.c
-PPC_CLIENT_OBJ := $(addprefix $(PPC_CLIENT_DIR)/,$(PPC_CLIENT_SRC:.c=.o))
+PPC_CLIENT_OBJ := $(libos32cfg_OBJ) $(libos32host_OBJ) $(UTF8_OBJ)
 
 .PHONY: ppc-client-cargo
 $(PPC_CLIENT_LIB): ppc-client-cargo
 	cd userland/rust && PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p libos32gui --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_CLIENT_DIR)/cargo)
 
-$(PPC_CLIENT_OBJ): $(PPC_CLIENT_DIR)/%.o: %.c build/ppc-user.mk
-	@mkdir -p $(@D)
-	$(CC) $(PPC_USER_FLAGS) -ffunction-sections -fdata-sections -I. -Iinclude -Isys/include -Iuserland/lib -Iuserland/lib/cfg -Iuserland/lib/host -c $< -o $@
--include $(PPC_CLIENT_OBJ:.o=.d)
 
 # Build separately from product images and packages.
 PPC_GUISH := $(PPC_USER_OUT)/gui-shlib
@@ -199,9 +176,9 @@ $(PPC_GUISH)/context.o: userland/lib/gfx/v2/context.c build/ppc-user.mk
 	$(CC) $(PPC_USER_FLAGS) -I. -Isys/include -DGX_SHLIB -MMD -MP -c $< -o $@
 -include $(PPC_GUISH)/context.d
 
-$(PPC_GUISH)/%.elf $(PPC_GUISH)/%.inputs.json $(PPC_GUISH)/%.map &: $(PPC_GUISH)/context.o $(PPC_GFX2) $(PPC_CLIENT_OBJ) $(PPC_GUISH_LIB) $(PPC_USER_LIBC) $(PPC_USER_LIBGCC) sdk/link/ppc/shlib.ld sdk/link_guard.py sdk/allocator/check_link_target.py sdk/target_profile.py build/ppc-user.mk
+$(PPC_GUISH)/%.elf $(PPC_GUISH)/%.inputs.json $(PPC_GUISH)/%.map &: $(PPC_GUISH)/context.o $(GFX2_OBJ) $(PPC_CLIENT_OBJ) $(PPC_GUISH_LIB) $(PPC_USER_LIBC) $(PPC_USER_LIBGCC) sdk/link/ppc/shlib.ld sdk/link_guard.py sdk/allocator/check_link_target.py sdk/target_profile.py build/ppc-user.mk
 	$(PPC_GUARDED_LD) -m elf32ppc --no-undefined --gc-sections -z noexecstack -T sdk/link/ppc/shlib.ld -Map=$(PPC_GUISH)/$*.map -o $(PPC_GUISH)/$*.elf \
-	  $(PPC_GUISH)/context.o --start-group $(PPC_GFX2) $(PPC_CLIENT_OBJ) $(PPC_GUISH_LIB) --end-group -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) -lc -lgcc
+	  $(PPC_GUISH)/context.o --start-group $(GFX2_OBJ) $(PPC_CLIENT_OBJ) $(PPC_GUISH_LIB) --end-group -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) -lc -lgcc
 
 $(PPC_GUISH_IMAGE).raw: $(PPC_GUISH_IMAGE).elf
 	$(OBJCOPY) -O binary $< $@
@@ -209,108 +186,60 @@ $(PPC_GUISH_IMAGE).raw: $(PPC_GUISH_IMAGE).elf
 $(PPC_GUISH_IMAGE).shlib: $(PPC_GUISH_IMAGE).raw $(PPC_GUISH_IMAGE).elf $(PPC_GUISH_IMAGE).inputs.json $(PPC_GUISH_IMAGE).map tools/mkshlib.py sdk/os32x_hdr.py sdk/os32_generations.py userland/rust/libos32gui/src/shlib.rs sdk/rust/os32api/src/gui/stub.rs
 	python3 -B tools/mkshlib.py $< $@ --elf $(PPC_GUISH_IMAGE).elf --api 51 --target $(SDK_TARGET)
 
-$(PPC_GUIPROB).elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(PPC_GFX2)
+$(PPC_GUIPROB).elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(GFX2_OBJ)
 $(PPC_GUIPROB).elf: private PPC_USER_LINK += -Map=$(@:.elf=.map)
-$(PPC_GUIPROB).o $(addprefix $(PPC_USER_OUT)/,dispprb.o gfx2prob.o in2prob.o mousprob.o portprob.o system/gfxdiag.o mpegcs.o): userland/lib/rt/diag_wait.h
+$(PPC_GUIPROB).o $(addprefix $(PPC_USER_OUT)/,dispprb.o gfx2prob.o in2prob.o mousprob.o portprob.o system/gfxdiag.o diag/mpegc.o): userland/lib/rt/diag_wait.h
 $(PPC_GUIPROB).o: userland/ppc/guiprob.c userland/ppc/guiprob_exclusive.h build/ppc-user.mk | $(PPC_USER_OUT)
 	@mkdir -p $(@D)
 	$(CC) $(PPC_USER_FLAGS) $(if $(filter 1,$(PPC_C_GUI)),-DC_GUI_ACCEPT) -c $< -o $@
 
-$(PPC_USER_OUT)/diag/in2_test.o: userland/diag/in2_test.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)/diag
-	$(CC) $(PPC_USER_FLAGS) -Ilib -c $< -o $@
-
-$(PPC_USER_OUT)/diag/in2_test.elf: $(PPC_CLIENT_DIR)/lib/utf8.o
-
-# ISO 9660 level 1 uses the eight-character guest name snd2test.
-$(PPC_USER_OUT)/snd2test.o: userland/diag/snd2_test.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
-	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
-
-$(PPC_USER_OUT)/memstat.o: userland/diag/mem_stat_test.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
-	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
-
-$(PPC_USER_OUT)/atadeny.o: userland/diag/ata_deny.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
-	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
-
-$(PPC_USER_OUT)/learnprb.o: userland/diag/learn_probe.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
-	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
-
-$(addprefix $(PPC_USER_OUT)/,gfx2ext.o gxlayer.o gxcur.o gxfull.o paldac.o): $(PPC_USER_OUT)/%.o: userland/diag/%.c $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
-	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
-
-$(PPC_USER_OUT)/gxcur.elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(PPC_GFX2)
 $(addprefix $(PPC_USER_OUT)/, \
 	dispprb.elf \
 	gfx2prob.elf \
 	surfprob.elf \
-	v89probe.elf): $(PPC_GFX2)
-$(PPC_USER_OUT)/paldac.elf $(PPC_USER_OUT)/gxfull.elf $(PPC_USER_OUT)/gfx2ext.elf $(PPC_USER_OUT)/gxlayer.elf: $(PPC_GFX2)
+	v89probe.elf): $(GFX2_OBJ)
 
 $(PPC_USER_OUT)/gfxdiag_legacy_nosys.o: userland/system/gfxdiag_legacy_nosys.c $(SDK_KAPI_HDR) sdk/include/os32/pc98_display_abi.h sdk/include/os32/os32_gfx2_draw.h | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
-PPC_MPEG_APPS := $(addprefix $(PPC_USER_OUT)/,mpegcs mpegrs)
-PPC_MPEG_CARGO := $(PPC_USER_OUT)/mpegrs-cargo
-PPC_MPEG_LIB := $(PPC_MPEG_CARGO)/powerpc-os32-none/release/libmpegrs.a
+.PHONY: gfxdiag-mpeg
+gfxdiag-mpeg: $(PPC_USER_OUT)/mpegcs.bin $(PPC_USER_OUT)/mpegrs.bin
 
-.PHONY: gfxdiag-mpeg ppc-mpegrs-cargo
-gfxdiag-mpeg: $(addsuffix .bin,$(PPC_MPEG_APPS))
+PPC_USER_APPS += $(PPC_GUIPROB)
+PPC_DIAG := $(filter-out $(APPS_diag),$(DIAG_C))
+PPC_DIAG_DIR := $(PPC_USER_OUT)/diag
+$(PPC_DIAG_DIR)/klibc_test.elf: private PPC_USER_FLOAT := -u _printf_float
+$(PPC_DIAG_DIR)/mpegc.elf $(PPC_DIAG_DIR)/mpegrs.elf: private PPC_USER_LINK += -Map=$(@:.elf=.map)
+APP_MK_paldac := --gfx
+APP_MK_mpegc := --gfx
 
-$(PPC_USER_OUT)/mpegcs.o: userland/diag/mpegc.c userland/system/gfxdiag_mpeg.h $(SDK_KAPI_HDR) | $(PPC_USER_OUT)
-	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
-
-$(PPC_USER_OUT)/mpegcs.elf: $(PPC_GFX2)
-$(addsuffix .elf,$(PPC_MPEG_APPS)): private PPC_USER_LINK += -Map=$(@:.elf=.map)
-
-$(PPC_MPEG_LIB): ppc-mpegrs-cargo
-	cd userland/rust && PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p mpegrs --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_MPEG_CARGO))
-
-$(PPC_USER_OUT)/mpegrs.elf: $(PPC_USER_CRT) $(PPC_MPEG_LIB) $(PPC_GFX2) $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
-	$(PPC_USER_LINK) -o $@ $(PPC_USER_CRT) $(PPC_MPEG_LIB) $(PPC_GFX2) $(PPC_USER_LIBS)
-
-PPC_USER_APPS += $(PPC_USER_OUT)/mpegcs
-PPC_USER_APPS += \
-	$(PPC_USER_OUT)/gfx2ext \
-	$(PPC_USER_OUT)/gxlayer \
-	$(PPC_USER_OUT)/gxcur \
-	$(PPC_USER_OUT)/gxfull \
-	$(PPC_USER_OUT)/diag/in2_test \
-	$(PPC_USER_OUT)/snd2test \
-	$(PPC_GUIPROB) \
-	$(PPC_USER_OUT)/memstat \
-	$(PPC_USER_OUT)/atadeny \
-	$(PPC_USER_OUT)/learnprb
+# 受入側の既存のパスと ISO 9660 の短縮名だけを写す。
+define DIAG_COPY
+$(PPC_USER_OUT)/$(1).bin: $(PPC_DIAG_DIR)/$(2).bin
+	cp $$< $$@
+endef
+$(eval $(call DIAG_COPY,snd2test,snd2_test))
+$(eval $(call DIAG_COPY,memstat,mem_stat_test))
+$(eval $(call DIAG_COPY,atadeny,ata_deny))
+$(eval $(call DIAG_COPY,mpegcs,mpegc))
+$(eval $(call DIAG_COPY,paldac,powermac/paldac))
+$(foreach n,mpegrs gxfull,$(eval $(call DIAG_COPY,$(n),$(n))))
 
 PPC_RES_DIR := $(PPC_USER_OUT)/resident
-PPC_MSG_OBJ := $(PPC_RES_DIR)/userland/lib/msg/os32_msg.o
-ifeq ($(IMAGE),powermac)
-PPC_HSYNC_OBJ := $(addprefix $(PPC_USER_OUT)/hsync/,lib/bootjson.o lib/corejson/core_json.o sys/kern/kstring_c.o)
-APP_ODIR = $(PPC_USER_OUT)/$(notdir $(2))
+PPC_MSG_SRC := $(filter-out %_printf.c,$(libos32msg_SRC))
+PPC_MSG_OBJ := $(addprefix $(PPC_RES_DIR)/,$(PPC_MSG_SRC:.c=.o))
+APP_ODIR = $(PPC_USER_OUT)/$(patsubst userland/%,%,$(2))
 define APP_RULE
-$(APP_ODIR)/$(1).o: $(2)/$(1).c $$(APP_DEP_$(1).powermac) $$(SDK_KAPI_HDR) build/ppc-user.mk build/apps.mk | $(APP_ODIR)
-	$$(CC) $$(PPC_USER_FLAGS) $$(APP_CF_$(1).powermac) -Iuserland/lib -Iuserland/lib/host -MMD -MP -c $$< -o $$@
-$(APP_ODIR)/$(1).elf: $$(APP_IN_$(1).powermac)
-PPC_USER_APPS += $(APP_ODIR)/$(1)
+$(APP_ODIR)/$(1).o: $(2)/$(1).c $$(APP_DEP_$(1).powermac) $$(SDK_KAPI_HDR) build/ppc-user.mk build/apps.mk
+	@mkdir -p $$(@D)
+	$$(CC) $$(PPC_USER_FLAGS) $$(APP_CF_$(1).powermac) $$(DIAG_CF_$(1)) -I. -Isys/include -Iuserland/lib -Iuserland/lib/host -MMD -MP -c $$< -o $$@
+$(APP_ODIR)/$(1).elf: $$(APP_IN_$(1)) $$(APP_IN_$(1).powermac) $$(APP_GRP_$(1)) $$(DIAG_LIB_$(1))
+PPC_PROGRAMS += $(APP_ODIR)/$(1)
 endef
-$(foreach n,$(APP_NAMES),$(eval $(call APP_RULE,$(n),$(APP_DIR_$(n)))))
-
-$(PPC_USER_OUT)/lz4_lib.o: lib/lz4.c
-$(PPC_USER_OUT)/microtar.o: lib/microtar/microtar.c
-PPC_CMD_LIBS := $(addprefix $(PPC_USER_OUT)/,lz4_lib.o microtar.o)
-$(PPC_CMD_LIBS): $(SDK_KAPI_HDR) build/ppc-user.mk | $(PPC_USER_OUT)
-	$(CC) $(PPC_USER_FLAGS) -Iuserland/lib -Iuserland/lib/host -MMD -MP -c $(filter %.c,$^) -o $@
--include $(PPC_CMD_LIBS:.o=.d)
-$(PPC_USER_OUT)/lz4_lib.o: private PPC_USER_FLAGS += -Ilib -Isys/include -O0
-$(PPC_USER_OUT)/microtar.o: private PPC_USER_FLAGS += -DMTAR_NO_STDIO -Ilib/microtar
-
-$(PPC_USER_OUT)/hsync/lib/corejson/core_json.o: private PPC_USER_FLAGS += -DNDEBUG
-$(PPC_HSYNC_OBJ): $(PPC_USER_OUT)/hsync/%.o: %.c $(SDK_KAPI_HDR) build/ppc-user.mk
-	@mkdir -p $(@D)
-	$(CC) $(PPC_USER_FLAGS) -Isys/kern -Isys/include -MMD -MP -c $< -o $@
--include $(PPC_HSYNC_OBJ:.o=.d)
-endif
-
-$(PPC_USER_OUT)/paldac.elf $(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.elf: $(PPC_USER_CRT) $(PPC_USER_OUT)/%.o $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
-	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) $(filter $(PPC_CLIENT_LIB) $(PPC_GFX2) %/libos32sndl.a,$^) $(PPC_USER_LIBS)
+$(foreach n,$(PPC_DIAG) $(if $(filter powermac,$(IMAGE)),$(APP_NAMES)),$(eval $(call APP_RULE,$(n),$(APP_DIR_$(n)))))
+PPC_USER_APPS += $(PPC_PROGRAMS)
+$(addsuffix .elf,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.elf: $(PPC_USER_CRT) $(PPC_USER_OUT)/%.o $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
+	$(PPC_USER_LINK) -o $@ $(filter %.o,$^) --start-group $(filter-out $(PPC_USER_NANO),$(filter %.a,$^)) --end-group $(PPC_USER_LIBS)
 
 ifeq ($(IMAGE),powermac)
 UTIL_DEST := $(PPC_USER_OUT)/cmds
@@ -337,16 +266,12 @@ $(UTIL_DEST)/fdisk.elf: $(FDISK_OBJ) $(UTIL_CRT) $(SDK_TARGET_APP_LINK) $(PPC_MS
 $(addsuffix .elf,$(UTIL_APPS)): $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json)
 PPC_USER_APPS += $(UTIL_APPS)
 endif
-PPC_USER_APPS += $(PPC_USER_OUT)/mpegrs
-$(PPC_USER_OUT)/paldac.raw $(addsuffix .raw,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.raw: $(PPC_USER_OUT)/%.elf
+$(addsuffix .raw,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.raw: $(PPC_USER_OUT)/%.elf
 	$(OBJCOPY) -O binary $< $@
 
-$(addsuffix .bin,$(PPC_MPEG_APPS)): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
-	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf --gfx
-
-$(PPC_USER_OUT)/paldac.bin $(addsuffix .bin,$(filter-out $(PPC_MPEG_APPS),$(PPC_USER_APPS))): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py build/app.conf
+$(addsuffix .bin,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py build/app.conf
 	@$(call APP_CONF_SH,$(APP_DIR_$(notdir $*))/$(notdir $*)); \
-	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf $$_decl $(if $(filter paldac gxfull,$*),--gfx)
+	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf $$_decl $(APP_MK_$(notdir $*))
 
 PPC_INST_DIR := $(PPC_USER_OUT)/installer
 PPC_INST_SRC := \
@@ -398,11 +323,10 @@ $(PPC_USER_OUT)/fp_probe.bin: $(PPC_USER_OUT)/fp_probe.raw $(PPC_USER_OUT)/fp_pr
 
 # The resident shell uses the fixed break backend and the complete command set.
 PPC_SHELL_LIB_SRC := \
-	$(wildcard userland/lib/save/*.c) \
+	$(libos32save_SRC) \
 	sys/dev/pci/pci_decode.c \
 	sys/fs/pc98pt.c \
-	userland/lib/filer/filer_draw.c \
-	userland/lib/filer/filer_core.c
+	$(filter %/filer_draw.c,$(libos32filer_SRC)) $(filter-out %/filer_draw.c,$(libos32filer_SRC))
 PPC_SHELL_PLATFORM_SRC := sys/platform/powermac/hd_drive.c
 PPC_SHELL_PLATFORM_SRC += $(if $(filter 1,$(FEATURE_IDE)),sys/platform/powermac/install_target.c)
 PPC_RES_SRC := $(SHELL_SRC) $(PPC_SHELL_LIB_SRC) \
@@ -432,10 +356,7 @@ $(PPC_USER_OUT)/shell.bin: $(PPC_USER_OUT)/shell.raw $(PPC_USER_OUT)/shell.elf s
 	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/shell.elf --heap 0
 
 # The acceptance GUI uses the same resident CRT and fixed heap as the C shell.
-PPC_GUI_SRC := \
-	userland/lib/msg/os32_msg.c \
-	$(wildcard userland/lib/cfg/*.c) \
-	lib/utf8.c
+PPC_GUI_SRC := $(PPC_MSG_SRC) $(libos32cfg_SRC) $(UTF8_SRC)
 PPC_GUI_OBJ := $(addprefix $(PPC_RES_DIR)/,$(PPC_GUI_SRC:.c=.o))
 $(PPC_GUI_OBJ): $(PPC_RES_DIR)/%.o: %.c build/ppc-user.mk $(SDK_KAPI_HDR)
 	@mkdir -p $(@D)
@@ -451,7 +372,7 @@ $(PPC_GUI_LIB): ppc-gshell-cargo
 	@if ! test -f $(@D)/.c-gui-mode || [ "$$(cat $(@D)/.c-gui-mode)" != "[$(PPC_C_GUI) $(PPC_GUI_TRIAL) $(LANSTIM)]" ]; then \
 		echo "[$(PPC_C_GUI) $(PPC_GUI_TRIAL) $(LANSTIM)]" > $(@D)/.c-gui-mode; touch "$@"; fi
 
-$(PPC_USER_OUT)/gshell.elf: $(if $(LANSTIM),$(PPC_RES_DIR)/userland/shell/lanbench_session.o) $(PPC_RES_DIR)/userland/shell/bootcfg.o $(filter-out $(PPC_USER_OUT)/syscalls.o,$(PPC_USER_CRT)) $(PPC_RES_DIR)/sdk/crt/syscalls.o $(PPC_RES_DIR)/sdk/allocator/nano_adapter.o $(PPC_GUI_OBJ) $(PPC_GUI_LIB) $(PPC_GFX2) $(PPC_RES_DIR)/app_sys.ld
+$(PPC_USER_OUT)/gshell.elf: $(if $(LANSTIM),$(PPC_RES_DIR)/userland/shell/lanbench_session.o) $(PPC_RES_DIR)/userland/shell/bootcfg.o $(filter-out $(PPC_USER_OUT)/syscalls.o,$(PPC_USER_CRT)) $(PPC_RES_DIR)/sdk/crt/syscalls.o $(PPC_RES_DIR)/sdk/allocator/nano_adapter.o $(PPC_GUI_OBJ) $(PPC_GUI_LIB) $(GFX2_OBJ) $(PPC_RES_DIR)/app_sys.ld
 	$(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) --no-undefined --gc-sections -z noexecstack -T $(PPC_RES_DIR)/app_sys.ld -Map=$(@:.elf=.map) -o $@ $(filter %.o %.a,$^) -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) -lc -lgcc
 
 $(PPC_USER_OUT)/gshell.raw: $(PPC_USER_OUT)/gshell.elf
@@ -542,27 +463,34 @@ $(PPC_USER_OUT)/libos32gui.shlib: $(PPC_GUISH_IMAGE).shlib
 
 PPC_GUI_CARGO := $(PPC_USER_OUT)/gui-apps
 PPC_GUI_NAMES := filer edit_gui about t5a_display
+PPC_RUST_NAMES := $(sort $(PPC_GUI_NAMES) $(RUST_TESTS))
 .PHONY: ppc-gui-apps
 ppc-gui-apps:
-	cd userland/rust && PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release $(addprefix -p ,$(PPC_GUI_NAMES)) --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_GUI_CARGO))
+	cd userland/rust && PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release $(addprefix -p ,$(PPC_RUST_NAMES)) --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_GUI_CARGO))
 
 define PPC_RUST_APP
-PPC_GUI_BINS += $(PPC_USER_OUT)/$(2)/$(1).bin
+PPC_RUST_BINS += $(PPC_USER_OUT)/$(2)/$(1).bin
 $(PPC_GUI_CARGO)/powerpc-os32-none/release/lib$(1).a: ppc-gui-apps ;
-$(PPC_USER_OUT)/$(2)/$(1).elf: $(PPC_USER_CRT) $(PPC_GUI_CARGO)/powerpc-os32-none/release/lib$(1).a $(PPC_MSG_OBJ) $(PPC_GFX2) $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json) build/ppc-user.mk
+$(PPC_USER_OUT)/$(2)/$(1).elf: $(PPC_USER_CRT) $(PPC_GUI_CARGO)/powerpc-os32-none/release/lib$(1).a $(PPC_MSG_OBJ) $(GFX2_OBJ) $(SDK_TARGET_APP_LINK) sdk/link_guard.py sdk/allocator/check_link_target.py $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json) build/ppc-user.mk
 	@mkdir -p $$(@D)
-	$$(PPC_USER_LINK) -o $$@ $$(PPC_USER_CRT) $(PPC_GUI_CARGO)/powerpc-os32-none/release/lib$(1).a $$(PPC_MSG_OBJ) $$(PPC_GFX2) $$(PPC_USER_LIBS)
+	$$(PPC_USER_LINK) -o $$@ $$(PPC_USER_CRT) $(PPC_GUI_CARGO)/powerpc-os32-none/release/lib$(1).a $$(PPC_MSG_OBJ) $$(GFX2_OBJ) $$(PPC_USER_LIBS)
 $(PPC_USER_OUT)/$(2)/$(1).raw: $(PPC_USER_OUT)/$(2)/$(1).elf
 	$$(OBJCOPY) -O binary $$< $$@
 $(PPC_USER_OUT)/$(2)/$(1).bin: $(PPC_USER_OUT)/$(2)/$(1).raw $(PPC_USER_OUT)/$(2)/$(1).elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py build/app.conf build/apps.mk
 	@$$(call APP_CONF_SH,userland/$(2)/$(1)); \
 	python3 sdk/mkos32x.py $$< $$@ --target $$(SDK_TARGET) --elf $$(@:.bin=.elf) $$$$_decl
 endef
-$(foreach n,$(PPC_GUI_NAMES),$(eval $(call PPC_RUST_APP,$(n),$(if $(filter t5a_display,$(n)),diag,system))))
+$(foreach n,$(PPC_RUST_NAMES),$(eval $(call PPC_RUST_APP,$(n),$(if $(filter $(RUST_TESTS),$(n)),diag,system))))
+
+PPC_GUI_BINS := $(filter $(addprefix %/,$(addsuffix .bin,$(PPC_GUI_NAMES))),$(PPC_RUST_BINS))
+ifeq ($(IMAGE),powermac)
+all: libs programs
+programs: $(PPC_RUST_BINS) $(addsuffix .bin,$(PPC_PROGRAMS) $(UTIL_APPS))
+endif
 
 -include $(PPC_SH_OBJ:.o=.d) $(PPC_SH_RT:.o=.d)
--include $(PPC_USER_OUT)/paldac.d $(PPC_USER_OUT)/fp_probe.d $(PPC_USER_OUT)/fp_probe_asm.d
+-include $(PPC_USER_OUT)/fp_probe.d $(PPC_USER_OUT)/fp_probe_asm.d
 -include $(PPC_USER_CRT:.o=.d) $(addsuffix .d,$(PPC_USER_APPS))
 # Flag/provider changes must rebuild old shell objects (notably stdout's ABI).
-$(PPC_USER_CRT) $(addsuffix .o,$(PPC_USER_APPS)) $(PPC_SH_OBJ) $(PPC_SH_RT) $(PPC_USER_OUT)/fp_probe.o $(PPC_USER_OUT)/paldac.o $(PPC_USER_OUT)/fp_probe_asm.o: build/ppc-user.mk
+$(PPC_USER_CRT) $(addsuffix .o,$(PPC_USER_APPS)) $(PPC_SH_OBJ) $(PPC_SH_RT) $(PPC_USER_OUT)/fp_probe.o $(PPC_USER_OUT)/fp_probe_asm.o: build/ppc-user.mk
 endif

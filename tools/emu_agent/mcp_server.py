@@ -45,9 +45,10 @@ TOOLS = [
         "name": "emu_agent_suite",
         "description": "タスクファイル (tools/emu_agent/tasks/*.txt) の各タスクを順に"
                        "ローカル LLM に実行させ、SUMMARY と RESULT 行を返す。"
-                       "既定は tasks/regress.txt。同期実行 (十数分かかることがある)。",
+                       "同期実行 (十数分かかることがある)。",
         "inputSchema": {
             "type": "object",
+            "required": ["file"],
             "properties": {
                 "file": {"type": "string", "description": "タスクファイルのパス"},
                 "model": {"type": "string"},
@@ -93,7 +94,7 @@ def call(name, args):
             argv.append("--quiet")
         return _run(argv, timeout=3600)
     if name == "emu_agent_suite":
-        argv = ["suite", args.get("file") or os.path.join(HERE, "tasks", "regress.txt")]
+        argv = ["suite", args["file"]]
         if args.get("model"):
             argv += ["--model", args["model"]]
         if args.get("max_steps"):

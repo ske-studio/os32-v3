@@ -5,11 +5,7 @@
  * 重いので、台本の行頭と端末のコピーを合わせて PIT tick 1 回に 1 度にする。 */
 void sh_yield_gui(void)
 {
-    static u32 last_tick;
-    u32 now = g_api->get_tick();
-    if (now == last_tick) return;
-    last_tick = now;
-    g_api->sys_yield();
+    os32_yield_tick();
 }
 #endif
 

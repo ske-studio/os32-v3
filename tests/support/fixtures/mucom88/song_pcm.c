@@ -1,8 +1,6 @@
 #include "msg/os32_msg.h"
 /* Run the player against the device supply loop with a controllable PCM sink. */
-#define main pcm_player_main
 #include "userland/cmds/mucom/play.c"
-#undef main
 #include "soft_opna_contract.h"
 int opna_module_need(void) { return 0; }
 #include "lib/os32_opna/opna_kernel.h"
@@ -152,7 +150,7 @@ int main(int argc,char **argv)
         .snd2_chip_reset=reset_chip,.snd2_chip_close=close_chip};
     if (restarting) {
         if (!setjmp(exit_app)) {
-            pcm_player_main(2,argv,&api);
+            mucom_play_main(2,argv,&api);
             return 1;
         }
         exec_reclaim_resources(owner);
@@ -165,7 +163,7 @@ int main(int argc,char **argv)
         first_run=1;
         if (!freopen(argv[5],"wb",recording)) return 1;
     }
-    int rc=pcm_player_main(2,argv,&api);
+    int rc=mucom_play_main(2,argv,&api);
     if (fault && rc!=1) fprintf(stderr,"DRAIN failure lost\n");
     return fclose(recording) || rc!=fault || closed!=1 ||
         (!finite && published!=220500) || (finite && !fault && published!=target);

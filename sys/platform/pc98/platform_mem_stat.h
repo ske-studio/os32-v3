@@ -19,6 +19,7 @@ static inline void platform_mem_stat_pre(MemStat *snap, u32 size)
 
 static inline void platform_mem_stat_diag(MemStat *snap)
 {
+    if (!(snap->flags & MEMSTAT_HAS_AS)) snap->flags |= MEMSTAT_LEGACY_LOW;
     snap->audit_runs = memmap_audit_runs + as_audit_runs + v86_return_audit_runs +
                       boot_pages_audit_runs;
     snap->audit_fail = memmap_audit_fail + as_audit_fail + v86_return_audit_fail +

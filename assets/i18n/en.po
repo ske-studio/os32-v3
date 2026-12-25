@@ -3095,16 +3095,6 @@ msgstr "mucom: sound component unavailable\n"
 
 #. max-cols: 80
 msgctxt "app:mucom"
-msgid "fault"
-msgstr "mucom: player faulted\n"
-
-#. max-cols: 80
-msgctxt "app:mucom"
-msgid "launch"
-msgstr "mucom: player launch failed\n"
-
-#. max-cols: 80
-msgctxt "app:mucom"
 msgid "save"
 msgstr "mucom: cannot save %s\n"
 
@@ -3151,7 +3141,7 @@ msgstr "mucom: sound backend lacks required capabilities"
 #. max-cols: 80
 msgctxt "app:mucom"
 msgid "play"
-msgstr "mucom: playback failed"
+msgstr "mucom: playback failed (%s)\n"
 
 msgctxt "app:inst"
 msgid "erase_area"
@@ -4237,11 +4227,6 @@ msgstr "with"
 msgctxt "app:t5a_display"
 msgid "reader_busy"
 msgstr "Another terminal is reading output"
-
-#. max-cols: 80
-msgctxt "app:mucom"
-msgid "slots_full"
-msgstr "mucom: all 4 application slots are in use\n"
 
 #. max-cols: 80
 msgctxt "app:fsck"

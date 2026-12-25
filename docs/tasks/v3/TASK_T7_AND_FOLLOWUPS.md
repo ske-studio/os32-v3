@@ -26,7 +26,7 @@ T7aの到達点は「低位を一般poolへ追加」ではなく、bootinfoの�
 
 | 現利用 | 切替先 / 条件 |
 |---|---|
-| planar BB | boot時pool連続確保→gshell所有、T2のSURFACE経由。全planeポインタを更新し旧0x6A000参照をゼロにする。撤去担当はT7a-1aが描画側と `sys/platform/pc98/kdebug/kselftest.c` の自己診断 (対応済み)、T7a-1bが `sys/dev/video/kcg/kcg.c`、T7a-2e (低位予約の統合) が `sys/kern/mm/memory_boot.c`・`userland/diag/ring3_guard.c` の `_start()`・`tools/gen_memmap.py`、個別host試験は未割当 |
+| planar BB | boot時pool連続確保→gshell所有、T2のSURFACE経由。全planeポインタを更新し旧0x6A000参照をゼロにする。撤去担当はT7a-1aが描画側と `sys/platform/pc98/kdebug/kselftest.c` の自己診断 (対応済み)、T7a-1bが `sys/dev/video/kcg/kcg.c`、T7a-2e (低位予約の統合) が `sys/kern/mm/memory_boot.c`・`userland/diag/x86/ring3_guard.c` の `_start()`・`tools/gen_memmap.py`、個別host試験は未割当 |
 | Unicode展開表 | T3のkernel組表+KAPI。T2暫定RO leaseが残っていれば先に撤去 |
 | `.kcgfont` 展開/読込scratch | 廃止。T5c-1のtyped KCG facade・pool上のキャッシュ (64KiBは計上値、受入ではhit率を記録)へ。coreのCODE復帰口と搭載時cache失効はT7a-2cで実装する |
 | bootinfo/BDA | IVT/BDAの起動時原本とbootinfoはcoreへコピー済み (`sys/platform/pc98/kernel.c`)。残る低位直読を§1-1の順で撤去 |
@@ -37,7 +37,7 @@ T7aの到達点は「低位を一般poolへ追加」ではなく、bootinfoの�
 
 > 契約の正典は [09_exec.md](../../09_exec.md) の「V86 セッションの入場と呼出元」と低位の復元の段落 (2026-10-23 に移した)。下は設計時の記録。
 
-`CUI_IDLE → PREPARING → V86_ACTIVE → RESTORING → CUI_IDLE`。呼出元はCPL=3の `userland/cmds/v86.c` (`v86 -t/-b/-g` のKAPI呼出し) であり、**そのASの存在自体は拒否理由にしない**。入場はCUI・非再入・呼出元以外の通常ASなし (parked/親ASも含む) に限定する。resident shellは通常ASとは別。T2の「CUI呼出元ASは停止中」の例外をここで具体化する。親ASを伴うCUI入れ子はBUSYで副作用なく拒否し、単独起動へ案内する。親を含む集合のpin/復帰は本案に含めない。GUIと他ASありの拒否は低位PTEを触る前に行う。
+`CUI_IDLE → PREPARING → V86_ACTIVE → RESTORING → CUI_IDLE`。呼出元はCPL=3の `userland/cmds/pc98/v86.c` (`v86 -t/-b/-g` のKAPI呼出し) であり、**そのASの存在自体は拒否理由にしない**。入場はCUI・非再入・呼出元以外の通常ASなし (parked/親ASも含む) に限定する。resident shellは通常ASとは別。T2の「CUI呼出元ASは停止中」の例外をここで具体化する。親ASを伴うCUI入れ子はBUSYで副作用なく拒否し、単独起動へ案内する。親を含む集合のpin/復帰は本案に含めない。GUIと他ASありの拒否は低位PTEを触る前に行う。
 
 PREPARINGではT2のuaccessでpath/secondをkernelの上限付きstagingへコピーし、`V86Gcap`等の出力範囲をcaller PDで検証する。NULL可否は既存API契約どおり。未終端/範囲外は副作用前に失敗。callerのslot/generation・PD・KAPI復帰状態を固定して、slotにV86呼出し中の印を付ける。caller所有のPD/backingをpinし、park/resume、trim配送、別アプリ起動とcaller teardownを禁止する。この停止は他アプリへのスケジューリングではない。
 

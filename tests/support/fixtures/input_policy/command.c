@@ -21,6 +21,7 @@ void legacy_cooked_push(u16 entry);
 enum { DATA, EOF_READ, CLOSE_OUT, VERIFY, BAD_SIZE, OPEN_FAIL, READ_FAIL, SHORT_WRITE, FULL_DISK, CLEANUP_FAIL, COMPLETE };
 static int phase, removed_src, paths, dest_byte, items, cleanup_message, verified_after_close;
 KernelAPI *kapi;
+void os32_yield_tick(void) {}
 static int ls_phase, after_verify, request, reads, closes, printed, keys;
 static u8 buffer[IO_BUF_SIZE];
 static struct hwb_program program;

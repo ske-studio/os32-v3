@@ -10,18 +10,19 @@ sha=$(git rev-parse HEAD); echo $sha > $r/sha.txt
 ~/os32-tmp/bin/omake -j4 all > $r/make98.log 2>&1; echo "pc98 ok"
 ~/os32-tmp/bin/omake -j4 ARCH=ppc PLATFORM=powermac all > $r/makeppc.log 2>&1; echo "ppc ok"
 ~/os32-tmp/bin/omake -j4 ARCH=ppc PLATFORM=powermac IMAGE=kboot-link all > $r/makelink.log 2>&1; echo "link ok"
-# 触った検査 (KAPI の生成物だけが理由の物も) を変異なしで 1 回 (U130)。
-mkdir -p $r/tmp-touched
-touched=$(python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base $base --push)
-if [ -n "$touched" ]; then
-  TMPDIR=$r/tmp-touched OS32_KAPI_BASE=$base python3 -B -m tests.infra.ci run $(sed 's/^/--check /' <<< "$touched") --output $r/touched > $r/touched.log 2>&1 || { { grep -E ' (FAIL|ERROR) ' $r/touched.log || tail -n 5 $r/touched.log; } >&2; exit 1; }
-fi; echo "touched ok ($(grep -c . <<< "$touched" || true))"
-# CI の host の束と同じ選び方・同じ関門で、変異なしに 1 回 (検査の表・文書の漏れはここで落ちる)。
+# CI の host の束と同じ選び方・同じ関門で、変異なしに 1 回 (検査の表・文書の漏れはここで落ちるので、長い「触った検査」より先に回す)。
 # 機種の境目の検査 3 本は、束を待つ間に並べて回す (U126)。
 mkdir -p $r/tmp $r/tmp-edge
 (TMPDIR=$r/tmp-edge python3 -B -m tests.infra.ci run --gate weekly --check x86_pcat_common_compile --check build_sources --check ppc_common_compile --output $r/edge > $r/edge.log 2>&1) & edge=$!
 TMPDIR=$r/tmp OS32_CI_BASE=$base python3 -B -m tests.infra.ci run --bundle host --gate main --output $r/host > $r/host.log 2>&1 || { { grep -E ' (FAIL|ERROR) ' $r/host.log || tail -n 5 $r/host.log; } >&2; kill $edge 2>/dev/null; exit 1; }; echo "host ok"
 wait $edge || { { grep -E ' (FAIL|ERROR) ' $r/edge.log || tail -n 5 $r/edge.log; } >&2; exit 1; }; echo "edge ok"
+# 触った検査 (KAPI の生成物だけが理由の物も) を変異なしで 1 回 (U130)。
+# 落ちた所を直して出し直す時は、前の回で合格した候補の SHA を TOUCHED_BASE に渡すと、その後の差分の分だけ回す。
+mkdir -p $r/tmp-touched
+touched=$(python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base "${TOUCHED_BASE:-$base}" --push)
+if [ -n "$touched" ]; then
+  TMPDIR=$r/tmp-touched OS32_KAPI_BASE=$base python3 -B -m tests.infra.ci run $(sed 's/^/--check /' <<< "$touched") --output $r/touched > $r/touched.log 2>&1 || { { grep -E ' (FAIL|ERROR) ' $r/touched.log || tail -n 5 $r/touched.log; } >&2; exit 1; }
+fi; echo "touched ok ($(grep -c . <<< "$touched" || true))"
 python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base $base --weekly-rows > $r/weekly.txt
 [ -z "$(git status --porcelain --untracked-files=no)" ]
 git fetch -q origin main; [ "$(git rev-parse origin/main)" = "$base" ]

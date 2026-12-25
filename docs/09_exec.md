@@ -5,7 +5,7 @@ KernelAPIポインタを引数として実行する。
 
 ### PC-98 の実行コードの命令制約
 
-CPL=3 のアプリと共有ライブラリは IOPL=0 で実行する。特権操作と I/O は KAPI を経由する。診断用 faulttest・h3a・h3b は #GP 確認のため各像の fault 分岐に hlt を 1 命令まで置ける。意図した #UD 試験は ud2 を使える。
+CPL=3 のアプリと共有ライブラリは IOPL=0 で実行する。特権操作と I/O は KAPI を経由する。診断用 faulttest は #GP 確認のため fault 分岐に hlt を 1 命令まで置ける。意図した #UD 試験は ud2 を使える。
 常駐 shell・gshell を含む配布ユーザーランドの共通経路は最終リンク後に 386/387 命令で動くこと。整数専用の音源には x87 を含めない。カーネルと機種部品の CPUID・RDTSC・MTRR 等は、使用前の能力確認と隔離経路を明記してから検査を広げる。
 
 詳細は **[KAPI_SPEC.md](KAPI_SPEC.md)** を参照。
@@ -159,9 +159,13 @@ PC-98 の常駐シェルは空のプロンプトで `sys_halt` を呼ぶ。GUI �
 
 ### GUI アプリのスロットと譲り合い
 
+アプリと端末コマンドの例は [SDK の「時間のかかる処理の譲り方」](../sdk/README.md#時間のかかる処理の譲り方-gui-の基本) を参照。
+
 - **割当**: GUI アプリは起動直後に `gui_call(OP_INIT)` を呼び、戻り値でスロット番号 (0〜3、`GUI_SLOT_MAX` = 4) を受け取る。スロットの先頭は `shm_base + GUI_SHM_OFFSET + 番号 × GUI_SLOT_SIZE` (16KB)。WM はスロットを窓の所有者 (owner) に結び、同じ owner がもう一度 `OP_INIT` を呼べば同じ番号を返す。アプリの終了・kill で回収する。空きが無ければ `OS32_ERR_FULL` (5 本目は起動しない)。実体は `userland/gshell/src/handler.rs` の `op_init` と `wm.rs` の `alloc_slot`。
 - **配送**: イベントは窓の所有者のスロットのリングへ書く。`OP_POLL` は呼んだアプリのスロットだけを読む。フォーカスの切替で特別な処理は無い (リングはアプリごとに独立)。
 - **譲り合い** (協調切替、スレッドは無い): アプリが WM へ制御を返す (park する) のは `OP_WAIT`・kbd 待ち・polling・`sys_yield`・GUI STOP の WM 返却要求の 5 種だけ (`sys/kern/exec/appslot.c` の `parked_from_*`)。5 番目は次節の形で正常 syscall の完了後に退避する。起こす順は WM の `pick` / `should_park` (`userland/gshell/src/multiapp.rs`)。
+- **前面の選択**: 前面の窓の持ち主と、そこから `launch_child` を辿った子だけが仕事を進める。窓を移ると元の仕事は譲った所で止まり、戻ると続く。移る前に受けた操作、再描画と後始末は裏にも届く。
+- **切替の制限**: 音のストリーム・チップ、またはホスト要求を持って譲った時だけ `exec_app_state` は 4 の代わりに 7 を返す。WM は解放まで別の仕事への切替を断る。
 - **アプリの書き方**: 長い処理の区切り方と譲ってはいけない所は [SDK の約束「時間のかかる処理の譲り方」](../sdk/README.md#時間のかかる処理の譲り方-gui-の基本) が正典。
 - **見え方**: SHM は全 PD 共有 + USER なので、アプリは他のアプリのスロットを読める。GUI の要求・イベントに秘密は無いので、今はこれを許す。
 
@@ -172,7 +176,7 @@ WM 側も STOP を消費する OP_WAIT / top-level に届かない。この場�
 
 - IRQ の GUI 受付拒否時、RUNNING・gui・CPL3 の current に `stop_wm_req` だけを立てる。WM の入力読取り直後〜resume/start の隙間に
   IRQ が来たときは shell slot に未配送の要求として保持し、次の正常 syscall・既存 park・WM の abort_clear・回収で消費する (current を誤って kill しない)。
-- 正常 syscall の完了後 (戻り値の書込み・callback 復帰の後)、第 5 の由来 `parked_from_stop` で WAIT_POLL に退避する。状態の公開値は増やさず、
+- 正常 syscall の完了後 (戻り値の書込み・callback 復帰の後)、第 5 の由来 `parked_from_stop` で WAIT_POLL に退避する。STOP 専用の公開値は設けず、
   WM の既存 pick/should_park で起こす。resume は EAX を保存し、注入リングを読まない。WM は既存の宛先解決で `exec_kill` する。
 - `resume_one` の前段でも keyboard capture (Standalone) → top_level_abort を行う。exec_start が同じ周の X3 より後に戻った場合も、
   未読 raw / deferred / abort_seen を処理してから再開する。マウス・時計はそこで取り込まず、既存の起床順位と tick 制御を保つ。

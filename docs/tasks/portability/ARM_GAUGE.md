@@ -477,7 +477,7 @@ x86 の既定は `sys/kern/kstring_asm.asm` のまま (`build/kernel.mk` の `AR
 
 順序 4-b で新設した `sys/kern/kstring_c.c` を **x86 でも使うか**を実測した
 (票 `docs/archive/portability/TASK_KSTRING_BENCH.md`、計測プログラム
-`userland/diag/kstr_bench.c`、集計 `tools/kstr_bench_report.py`)。
+`userland/diag/x86/kstr_bench.c`、集計 `tools/kstr_bench_report.py`)。
 NP21/W の既定設定 (約 16MHz) で 3 回、13 本 × 7 長 × 2 ずれ × 2 版 = 364 升。
 
 | 関数 | 比の中央値 (C / asm) | 比の最大 | 差の出どころ |

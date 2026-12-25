@@ -42,6 +42,7 @@ def verify(config):
 
         run_shell_probe(config, ["-I.", "-Iuserland/lib", message_include(tmp),
                                  "-Isys/platform/powermac" if not pc98 else "-Isys/platform/pc98",
+                                 "-Isys/kern", "-Isys/kern/mm", "-Isys/kern/module",
                                  fixture / "kbd_diag_shell.c"], "keyboard shell command mismatch")
 
 

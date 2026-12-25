@@ -30,7 +30,7 @@ def verify_local_plan():
     rows = ci.load(ci.ROOT)
     plan = list(ci.selection(rows, args))
 
-    with patch.object(ci, "worktree_changes", return_value=["userland/cmds/v86.c"]):
+    with patch.object(ci, "worktree_changes", return_value=["userland/cmds/pc98/v86.c"]):
         output = io.StringIO()
         with redirect_stdout(output):
             selected = ci.local_plan(rows, plan, args)

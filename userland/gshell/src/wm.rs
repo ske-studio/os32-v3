@@ -1246,6 +1246,7 @@ pub fn wm_cycle(st: &mut GuiState, ctx: input::Ctx) {
         flush_screen_dirty(st);
         fep::post_cycle(st);
         /* 前景の交代は X3 と単独ループから通知する (T8)。 */
+        crate::multiapp::refresh(st);
         crate::multiapp::sync_av_focus(st);
     }
     #[cfg(feature = "gf_accel_accept")]
@@ -1314,9 +1315,24 @@ pub fn focus_leaving(st: &mut GuiState, x3: bool) {
     }
 }
 
+pub fn next_owner(st: &GuiState, skip: usize) -> i32 {
+    st.zorder[..st.z_count].iter().rev().copied()
+        .find(|&i| i != skip && st.windows[i].used && st.windows[i].visible)
+        .map_or(0, |i| st.windows[i].owner)
+}
+
+pub fn may_leave(st: &mut GuiState, next: i32) -> bool {
+    if !crate::multiapp::held(st) || crate::multiapp::in_family(st, next) { return true; }
+    modal::open_wm_message(st, os32api::gui::proto::GUI_MODAL_OK,
+        b"Busy: sound or host request in progress. Try again when it ends.\0",
+        modal::WM_PURPOSE_NOTIFY);
+    false
+}
+
 /// WM 自身がフォーカスを移す共通経路 (X3。マウス・タスクバー・キー操作)。
 /// FEP の確定 → 最前面 → 露出 → `Focus`。既に最前面なら何もしない。
 pub fn activate_index(st: &mut GuiState, index: usize) {
+    if !may_leave(st, st.windows[index].owner) { return; }
     if st.windows[index].minimized {
         restore_minimized(st, index);
         return;
@@ -1346,6 +1362,7 @@ pub fn minimize(st: &mut GuiState, index: usize) {
     }
     let was_front = st.front_index() == Some(index);
     if was_front {
+        if !may_leave(st, next_owner(st, index)) { return; }
         focus_leaving(st, true);
     }
     let old_front = st.front_id();

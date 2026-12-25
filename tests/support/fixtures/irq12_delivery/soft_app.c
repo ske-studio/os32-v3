@@ -1,6 +1,6 @@
 /* Exercise boot2 path forwarding, return codes and the command hardware reset. */
 #define main v86_command_main
-#include "userland/cmds/v86.c"
+#include "userland/cmds/pc98/v86.c"
 #undef main
 #include "check.h"
 

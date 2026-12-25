@@ -1,6 +1,6 @@
 #include "reference_live.h"
 #define main v86_command_main
-#include "userland/cmds/v86.c"
+#include "userland/cmds/pc98/v86.c"
 #undef main
 #include "sndl.h"
 #include "batch_client.inc"

@@ -2,6 +2,14 @@
 #define main hsync_main
 #include "userland/system/hsync.c"
 #undef main
+#include "../fail.h"
+
+static int yields, publishing;
+void os32_yield_tick(void)
+{
+    FAIL_IF(publishing, "yield during publish");
+    yields++;
+}
 
 extern void console_printf(u8 color, const char *fmt, ...);
 u8 con_backend_printf_attr(u8 input) { return input; }
@@ -53,6 +61,7 @@ static int suspend_dict(int on) { suspends++; return 0; }
 
 static int stat_file(const char *path, OS32_Stat *st)
 {
+    if (temp_exists && !str_cmp(path, source)) publishing = 1;
     if (!str_cmp(path, tree_path)) {
         *st = (OS32_Stat){.st_mode = OS_S_IFREG, .st_size = tree_bytes};
         return 0;
@@ -128,7 +137,7 @@ static int rename_file(const char *from, const char *to) {
     if (str_cmp(from, temp) || str_cmp(to, dest) || !temp_exists) return OS32_ERR_IO;
     for (int i = 0; i < length; i++) data[1][i] = data[2][i];
     times[1] = times[2];
-    temp_exists = 0;
+    publishing = temp_exists = 0;
     return 0;
 }
 static u8 buffer[FILE_BUF_SIZE];
@@ -157,7 +166,7 @@ int os32_ls(const char *p, DirCallback cb, void *ctx) { return OS32_ERR_NOTFOUND
 static int unlink_file(const char *path)
 {
     if (str_cmp(path, temp) || !temp_exists) return OS32_ERR_NOTFOUND;
-    temp_exists = 0;
+    publishing = temp_exists = 0;
     return 0;
 }
 
@@ -222,8 +231,41 @@ static void compare_case(const char *name, int dry, int verify, int inventory)
                    wrote_temp, sets, data[1][3], times[1]);
 }
 
+static int read_pair(int fd, void *buf, u32 size)
+{
+    return pos[fd]++ < 2 ? (int)size : 0;
+}
+
+static int write_pair(int fd, const void *buf, u32 size)
+{
+    return size;
+}
+
+static void check_yield(void)
+{
+    u32 crc, total;
+    const char *reason;
+    KernelAPI pair = mock;
+    pair.sys_read = read_pair;
+    pair.sys_write = write_pair;
+    api = &pair;
+    file_buf = buffer;
+    for (int mode = 0; mode < 3; mode++) {
+        g_fep_off = mode == 1;
+        g_direct = mode == 2;
+        yields = 0;
+        FAIL_IF(copy_body(source, 2, &crc, &total, &reason) ||
+                total != 2 * FILE_BUF_SIZE, "two chunk copy");
+        FAIL_IF(!mode && !yields, "no yield in copy");
+        FAIL_IF(mode && yields, "yield during suspended or direct copy");
+    }
+    g_direct = 0;
+    api = &mock;
+}
+
 void _start(void)
 {
+    check_yield();
     const u32 crc_a = 0xd3d99e8b, crc_b = 0x4ad0cf31;
     run_case(1, 'B', crc_a, 1, crc_b);
     run_case(2, 'A', crc_b, 1, crc_a);

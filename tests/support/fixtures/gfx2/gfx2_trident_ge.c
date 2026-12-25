@@ -6,7 +6,7 @@
 #include <stdarg.h>
 #define main ge_main
 #define submit ge_submit
-#include "userland/diag/gfx2_ge.c"
+#include "userland/diag/pc98/gfx2_ge.c"
 #undef submit
 #undef main
 
