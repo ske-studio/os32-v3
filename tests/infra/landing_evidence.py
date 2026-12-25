@@ -158,8 +158,7 @@ def verify_media_ancestor():
         write("build/sdk.mk", "")
         for path in ("build/core.yaml", "userland/deploy.yaml"):
             write(path, "filesystem: {files: [{host: docs/product.md}]}\n")
-        for path in ("build/ppc-fd-root.json", "build/ppc-ram-root.json"):
-            write(path, "{}")
+        write("build/packages.yaml", "roots: {fdroot: {add: []}}")
         write("docs/readme.md", "initial")
         write("docs/product.md", "initial")
         media = commit("media")
@@ -257,8 +256,7 @@ def verify_candidate_fetch():
         write(main_tree, "build/sdk.mk", "")
         for path in ("userland/deploy.yaml", "build/core.yaml"):
             write(main_tree, path, "filesystem: {files: [{host: docs/product.md}]}\n")
-        for path in ("build/ppc-fd-root.json", "build/ppc-ram-root.json"):
-            write(main_tree, path, "{}")
+        write(main_tree, "build/packages.yaml", "roots: {fdroot: {add: []}}")
         write(main_tree, "docs/product.md", "deployed")
         write(main_tree, "docs/spec.md", "# Fixture\n")
         write(main_tree, "tests/tools/example.py", "pass\n")

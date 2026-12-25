@@ -41,3 +41,17 @@ $(JFDOT_FILES) &: tools/fetch_fonts.py
 # PPC RAM root product: original 16px dots, raw LZ4 KCG1.
 $(FONT_DIR)/shino16.kcgfont: $(FONT_DIR)/JF-Dot-Shinonome16.ttf tools/gen_font16.py tools/gen_g16.py
 	python3 tools/gen_font16.py --ebdt $< $@ --lz4
+
+GUI_FONT_G16 = $(FONT_DIR)/JF-Dot-Shinonome16.g16
+PRELOAD16 = $(BUILD_OUT)/preload16.txt
+
+# 先読み一覧 (設計 §4): JIS 1〜8 区 + UI の字 (tools/g16/ui_chars.txt、手で更新して
+# コミット) + IPADIC のコスト順。
+$(PRELOAD16): $(FONT_DIR)/JF-Dot-Shinonome16.ttf tools/g16/gen_preload16.py tools/gen_g16.py \
+              tools/g16/ui_chars.txt $(wildcard assets/ipadic/*.csv)
+	@mkdir -p $(dir $@)
+	python3 tools/g16/gen_preload16.py --ttf $< -o $@
+
+# 束 (設計 §2)。EBDT が無い (rc 3)・fontTools が無い (rc 4)・cell に収まらない字 (rc 5) は止める。
+$(GUI_FONT_G16): $(FONT_DIR)/JF-Dot-Shinonome16.ttf tools/gen_g16.py $(PRELOAD16)
+	python3 tools/gen_g16.py --ttf $< --preload $(PRELOAD16) -o $@

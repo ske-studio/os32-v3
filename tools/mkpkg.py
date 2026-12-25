@@ -400,20 +400,20 @@ def load_plan(plan_path):
     return plan
 
 
-def plan_packages(plan, base_dir, manifest=None):
+def plan_packages(plan, base_dir, manifest=None, machine='pc98', dirs=None, glob_packages=None):
     """配備マニフェストを振り分けて [(name, meta, [(guest, host_rel), ...])] を返す
 
     戻り値: (packages, problems)。problems は人が読む文字列の list で、
-    空でなければ媒体を作ってはいけない。ファイルの有無は見ない
-    (--check-plan はビルド前でも回せるように)。
+    空でなければ媒体を作ってはいけない。glob だけは実際の入力が要る。
     manifest を渡すとそれを使う (試験用。load_merged() と同じ形)。
     """
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import deploy_manifests as dm
 
     problems = []
+    dirs = dm.machine_dirs(machine, dirs, plan)
     if manifest is None:
-        manifest = dm.load_merged(dm.CORE_MANIFEST_RELPATHS)
+        manifest = dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=machine, dirs=dirs)
         if manifest is None:
             return [], ['配備マニフェストが読めない']
 
@@ -421,12 +421,15 @@ def plan_packages(plan, base_dir, manifest=None):
     tag_to_pkg = {}
     for name, pdef in plan['packages'].items():
         pdef = pdef or {}
+        if machine not in pdef.get('machines', [machine]):
+            continue
         if len(name) > PKG_BASE_NAME_MAX:
             problems.append(f"パッケージ名 {name!r} が {PKG_BASE_NAME_MAX} 文字を超える "
                             "(ISO 9660 の 8.3 と分割の連番)")
         files = []
         for fdef in pdef.get('files') or []:
-            files.append((fdef['guest'], fdef['host']))
+            if machine in fdef.get('machines', [machine]):
+                files.append((fdef['guest'], dm.host_for(fdef, machine, dirs)))
         for t in pdef.get('tags') or []:
             if t in tag_to_pkg:
                 problems.append(f"タグ {t!r} が 2 つのパッケージ "
@@ -455,6 +458,9 @@ def plan_packages(plan, base_dir, manifest=None):
         targets = sorted({tag_to_pkg[t] for t in tags if t in tag_to_pkg})
         unknown = [t for t in tags if t not in tag_to_pkg]
         pairs = dm.resolve_entry(e, base_dir)
+        if not pairs and dm.is_glob_entry(e) and (glob_packages is None or
+                                                 any(t in glob_packages for t in targets)):
+            problems.append(f"{where}: glob が 0 件")
         live = []
         for host, guest in pairs:
             if guest in exclude:
@@ -478,6 +484,8 @@ def plan_packages(plan, base_dir, manifest=None):
     seen = {}
     for name, _, files in pkgs:
         for g, h in files:
+            if machine == 'powermac' and h.startswith('userland/') and h.endswith(('.bin', '.shlib')):
+                problems.append(f"{g}: PowerMac に PC-98 の成果物 {h}")
             if g in seen:
                 problems.append(f"ゲストパス {g} が 2 回 ({seen[g]} と {name})")
             seen[g] = name
@@ -521,9 +529,9 @@ def split_files(name, files, limit=PKG_MAX_ENTRIES):
             for i, c in enumerate(chunks)]
 
 
-def expand_plan(plan, base_dir, manifest=None):
+def expand_plan(plan, base_dir, manifest=None, machine='pc98', dirs=None, glob_packages=None):
     """plan_packages + 分割。[(pkg_name, version, lzss, [(guest, host_abs)])] と problems"""
-    pkgs, problems = plan_packages(plan, base_dir, manifest)
+    pkgs, problems = plan_packages(plan, base_dir, manifest, machine, dirs, glob_packages)
     out = []
     for name, pdef, files in pkgs:
         if not files:
@@ -568,7 +576,7 @@ def fat83_ok(path):
     return True
 
 
-def fd_plan(plan, base_dir, loader=None, manifest=None):
+def fd_plan(plan, base_dir, loader=None, manifest=None, machine='pc98', dirs=None):
     """FD に載せる [(fd_path, host_rel)] と problems (ファイルの有無は見ない)
 
     並びは only (定義順) → from の各パッケージ (定義順)。LOADER.BIN を先頭に
@@ -578,7 +586,8 @@ def fd_plan(plan, base_dir, loader=None, manifest=None):
     fd = plan.get('fd')
     if not isinstance(fd, dict):
         return [], ['packages.yaml に fd: が無い']
-    pkgs, probs = plan_packages(plan, base_dir, manifest)
+    # HDD ローダの依存を調べる時点では、FD に載せない命令はまだ無い。
+    pkgs, probs = plan_packages(plan, base_dir, manifest, machine, dirs, fd.get('from', []))
     problems += probs
     by_name = {n: f for n, _, f in pkgs}
 
@@ -602,6 +611,8 @@ def fd_plan(plan, base_dir, loader=None, manifest=None):
     used = set()
 
     out = []
+    import deploy_manifests as dm
+    dirs = dm.machine_dirs(machine, dirs, plan)
     for o in fd.get('only') or []:
         if not (o.get('reason') or '').strip():
             problems.append(f"fd.only {o.get('fd')!r} に理由 (reason:) が無い")
@@ -611,6 +622,8 @@ def fd_plan(plan, base_dir, loader=None, manifest=None):
                 problems.append(f"fd.only {o['fd']}: ローダ ({FD_LOADER_TOKEN}) の指定が無い")
                 continue
             host = loader
+        else:
+            host = dm.host_for(o, machine, dirs)
         out.append((o['fd'], host))
     for name in fd.get('from') or []:
         if name not in by_name:
@@ -642,15 +655,23 @@ def fd_plan(plan, base_dir, loader=None, manifest=None):
     return out, problems
 
 
-def build_from_plan(plan_path, output_dir, base_dir):
+def build_from_plan(plan_path, output_dir, base_dir, machine='pc98', dirs=None):
     plan = load_plan(plan_path)
-    resolved, problems = expand_plan(plan, base_dir)
+    resolved, problems = expand_plan(plan, base_dir, machine=machine, dirs=dirs)
     problems += [f"{h} not found (package '{n}')" for n, _, _, fs in resolved
                  for _, h in fs if not os.path.isfile(h)]
     if problems:
         for p in problems:
             print(f"ERROR: {p}", file=sys.stderr)
         raise SystemExit(1)
+    if machine == 'powermac':
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'ppc'))
+        from pathlib import Path
+        from root_pair import check_modules
+        import deploy_manifests as dm
+        out = dm.machine_dirs(machine, dirs, plan)['out']
+        check_modules(Path(base_dir) / out / 'PPCKERN.ELF',
+                      {guest: Path(host) for _, _, _, files in resolved for guest, host in files})
     write_packages(resolved, output_dir, base_dir, prune=True)
 
 
@@ -833,8 +854,9 @@ def main():
     parser = argparse.ArgumentParser(description='OS32 Package (.pkg) Builder')
     parser.add_argument('--plan',
                         help='CD 媒体の構成 (build/packages.yaml)。中身は配備マニフェストのタグから決める')
+    parser.add_argument('--root-json', choices=('ramroot', 'fdroot'))
     parser.add_argument('--check-plan', action='store_true',
-                        help='--plan の振り分けだけ検査する (ファイルは読まない)')
+                        help='組んだ後に --plan の振り分けを検査する (glob が 0 件なら誤り)')
     parser.add_argument('--fd-inputs', action='store_true',
                         help='起動 FD に必要な Make 入力をビルド前に列挙する')
     parser.add_argument('--fd-args', action='store_true',
@@ -856,9 +878,28 @@ def main():
                         help='Base directory for host paths')
     parser.add_argument('files', nargs='*',
                         help='guest=host file mappings (single pkg mode)')
+    parser.add_argument('--machine', choices=('pc98', 'powermac'), default='pc98')
+    parser.add_argument('--dir', action='append', default=[], metavar='KEY=PATH')
     args = parser.parse_args()
+    dirs = {}
+    for override in args.dir:
+        key, _, value = override.partition('=')
+        if key not in ('user', 'out', 'bound') or not value:
+            parser.error(f'--dir: {override!r}')
+        dirs[key] = value
 
-    if args.list:
+    if args.root_json:
+        import json
+        import deploy_manifests as dm
+        if not args.plan:
+            parser.error('--root-json requires --plan')
+        plan = load_plan(args.plan)
+        dirs.setdefault('user', 'build/out/ppc-user/link-sh')
+        dirs = dm.machine_dirs(args.machine, dirs, plan)
+        manifest = dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=args.machine, dirs=dirs)
+        files = dm.root_files(plan, args.root_json, manifest['filesystem']['files'], args.machine, dirs)
+        print(json.dumps(files, indent=2))
+    elif args.list:
         for path in args.list:
             hdr, entries = read_pkg(path)
             nfile = sum(1 for _, t, _ in entries if t == PKG_TYPE_FILE)
@@ -872,7 +913,8 @@ def main():
                 else:
                     print(f"  {'<dir>':>9}  {name}")
     elif args.plan and (args.fd_args or args.fd_inputs):
-        files, problems = fd_plan(load_plan(args.plan), args.base, args.fd_loader)
+        files, problems = fd_plan(load_plan(args.plan), args.base, args.fd_loader,
+                                  machine=args.machine, dirs=dirs)
         if not args.fd_inputs:
             problems += [f"{h} not found (FD {g})" for g, h in files
                          if not os.path.isfile(os.path.join(args.base, h))]
@@ -882,7 +924,8 @@ def main():
             sys.exit(1)
         print(" ".join(h if args.fd_inputs else f"{g}={h}" for g, h in files))
     elif args.plan and args.check_plan:
-        resolved, problems = expand_plan(load_plan(args.plan), args.base)
+        resolved, problems = expand_plan(load_plan(args.plan), args.base,
+                                         machine=args.machine, dirs=dirs)
         for p in problems:
             print(f"ERROR: {p}", file=sys.stderr)
         for n, _, _, fs in resolved:
@@ -891,7 +934,7 @@ def main():
         sys.exit(1 if problems else 0)
     elif args.plan:
         print(f"Building packages from {args.plan} (+ deploy manifests)...")
-        build_from_plan(args.plan, args.output, args.base)
+        build_from_plan(args.plan, args.output, args.base, args.machine, dirs)
     elif args.defs:
         print("Building packages from {}...".format(", ".join(args.defs)))
         build_from_yaml(args.defs, args.output, args.base)

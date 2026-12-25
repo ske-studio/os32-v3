@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-25)** — 開いている行は 137。実機 Ra266 に入っている版は main 276af37 (2026-12-24)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-25)** — 開いている行は 136。実機 Ra266 に入っている版は main 276af37 (2026-12-24)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -13,7 +13,7 @@
 | (i) 実機 Ra266 — rshell だけ (像はそのまま) | 13: USB-STAT-1・PCI-MECH1-REALHW・GF-DATA-RA266・DISKPERF-1・V86-D88-OVER-SFS・SNDL-PUMP-REALHW・HWB-REALHW・R7FIX2-1・TRI-VIDEO-RESET-RA266・HOSTSVC-ACK-PC98・USB-IDLE-LATENCY-1・TRI-P3・DF-RA266 |
 | (i') 実機 Ra266 — 診断像への入れ替えか実装が先 | 5: KSTK-DF・SND-IRQ10-RA266・SND-IRQ0-RA266・SND-HAL-RA266-IF0・SND-S9-SIDE |
 | (ii-a) 実機 Ra266 立会い — 鍵盤 | 4: FEP-A-REALHW・TRI-TEXT-STOP-RA266・INPUT-REPEAT・INPUT-S4-CANCEL |
-| (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 3: USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG |
+| (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 4: USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266 |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 7: TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・TRI-320x240-RA266・DEVRES-P1・GUI-TERM-LIVE-FONT |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 2: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL |
 | (iii) 実機 PowerMac G4 (7400) | 10: N11-RH・PPC-PCI-MASTER-ABORT・PPC-G4-7400-REAL・PPC-G4-ATA-SETTLE・PPC-LINK-G4・PPC-USB-RH・OS32-TIME-PPC-P6・PPC-PCI-SEPARATE-ROOT・USB-PPC-MASK・PPC-SPLASH-G4 |
@@ -21,7 +21,7 @@
 | (iv-b) pc98emu — NP21/W | 32: GUI-BUSY-STOP・HDPREP-2ND-DRIVE・GFXDIAG-LEGACY・NOFPU-1・NOFPU-EMU-REST・IMGVIEW-REMOTE-CLOSE・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・T5A2-GUEST・H-7・SYNTH-IL・SAFE-REPLACE-REST・FEP-MISSING-STATUS・SND2-OPNA-EXIT・SND-WSS-TICK-PROBE-SIZE・GFX2-W0-DIRECT-GUEST・GFX2-K0B-STOP-KILL・SURFACE-BUNDLE-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・SHELL-BS-UTF8・T3AB-R1・LZSS-1・PRIO-1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2・WM-DRAG-START-1 |
 | (iv-c) pc98emu — QEMU の PowerMac | 5: PPC-IN2PROB-CUI・HSYNC-SAMESIZE・KAPI-V89-PPC・PPC-USB-LAN・PPC-USB-LAN-RELEASE-DUP |
 | v3 の最終段 — 搭載メモリ量と構成ごと | 2: H-4・GFX-MODES-C480 |
-| 装置・像・道具が揃うのを待つ | 14: PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-BOOT-RH・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・PPC-GUI-TERM-SH-1・H-5・GFX2-FLIP-PUBLIC・USB-HID-NONBOOT |
+| 装置・像・道具が揃うのを待つ | 13: PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-BOOT-RH・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・H-5・GFX2-FLIP-PUBLIC・USB-HID-NONBOOT |
 | その段の前に片付ける | 7: GUI-DIRECT-APPS・PC98-FD-RAMROOT・LAN-BULK-OLD-FD・UTILS-UUDECODE・SH-PIPE-64K・DF-NOSPC-REST・GF-PLL-TOL |
 | 揺れ・検査と道具の側 | 25: PPC-P3OVF-QEMU・PPC-USB-LANQ-DEADLINE・PPC-HWB-CMD-DEADLINE・PPC-ATA-GUEST-DEADLINE・PPC-BOOT-RETRY・FLAKY-PPC-SNDL-EXEC-1・FLAKY-B04-LIFETIME-PPC-MUT-1・FLAKY-PPC-LINK-SESSION-PAR・CI-EARLY-PPC-WEEKLY・CI-WAIT-PPC20・VERIFIED-SYMBOLS-DISK・HEADER-CHECK-NAMES・GSHELL-HOST-TEST・GFX2-D12-FIXTURE-MODEL・GFX2-K1C-P3・GF2-B4-ORACLE・PPC-BUILD-ROOT-ISO・REPRO-1・X-20・SPLASH-PROBE-1・CI-DROP-TRIBURST-1・CI-DROP-CDREAD-1・CI-DROP-GFINIT-1・CI-DROP-GF5-1・FLAKY-GUI-TERM-OPEN |
 
@@ -74,6 +74,7 @@ KSTK-DF は診断像 2 つ。SND-* は「製品 S4」の実装の後。
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
+| XUSB-RA266 | F310 の X 側 (Xbox 360 形) を挿し、in2_test のボタン・軸・抜き挿しを見る。[手順と期待](realhw/TASK_USB.md#xusb-の実機の確かめ) | 受けは ae6604231 で main。ホストの台 `xgip_host` だけで、実機の記録が無い | ユーザーが Ra266 の前に来た時 |
 | USB-CLOCK-RA266 | フレーム番号の停止で USB を切り離す判断を削った後の実機 Ra266 の確かめ。(1) mucom を鳴らしながら USB マウスが動き、シリアルに `usb: HC dead` が出ない (2) OHCI 2 台それぞれのポートでマウスを抜き挿しし、数秒で再び動く。[USB_DESIGN](../decisions/usb/USB_DESIGN.md) | QEMU 7450 の負荷の下では 4/4 → 0/4 に直った (os32powerpc、2026-12-22)。Ra266 fbffc68 で sampl1 を 45 秒流す間と前後に `usb: HC dead` 0 行・HID rc=0 (2026-12-22)。276af37 でマウス・キーボード・パッドを 1 回ずつ抜いて挿し、どれも動いた (2026-12-24、操作はユーザー)。残り: 音を鳴らしながらのマウスの動き、OHCI 2 台それぞれのポート | マウスの物理の操作なのでユーザーが実機の前に来た時 |
 | USB-TICK-BUDGET-1 | Ra266 で OHCI 完了・HID 入力・挿抜と共有 IRQ 負荷時の USB slot と IRQ0 の最大時間を測る。idle 繰り越し導入（2026-11-23）後は、完了の集中・挿抜・共有 IRQ 負荷で前景の usb_service の連続 IF=0 の最大時間と HID 入力の遅れも測る | 予約 90 µs は 3 HC × 30 µs の仮定 | 実測最大に余裕を加えて予約を再設定し、1 kHz で IRQ0 最大 200 µs 以内と入力継続を確認して閉じる |
 | USB-LANG | USB 鍵盤で LANG1・LANG2 の実際の HID report を採取して確認 | 実機での採取は USB の段 1E に依る | TASK_USB の 1E の後 |
@@ -120,7 +121,7 @@ FD の差し替えと CD-R 1 枚。
 
 ## (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す)
 
-GUI の端末 (`/bin/t5a_display`、PowerMac は `/bin/term.bin`)・mem_stat・`vfs_same_file` は今の木に在る。端末は GUI.PKG (Normal 以上) に入っている (main 9df8a52db)。下の行を端末で回した合格の記録は、まだ見つからない。スキル [os32-emu-remote](../../.claude/skills/os32-emu-remote/SKILL.md)。
+GUI の端末 (`/bin/t5a_display`、PowerMac は `/usr/bin/t5a_display.bin`)・mem_stat・`vfs_same_file` は今の木に在る。端末は GUI.PKG (Normal 以上) に入っている (main 9df8a52db)。下の行を端末で回した合格の記録は、まだ見つからない。スキル [os32-emu-remote](../../.claude/skills/os32-emu-remote/SKILL.md)。
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
@@ -205,7 +206,6 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/bin/term.bin`)・mem_stat・`
 | MUCOM-J-WASAPI | MUCOM88 段 J (req136、手渡しの像 a204ebf-dirty、2026-11-30) の演奏を Windows の出力の WASAPI ループバックで録る項目。ほかの項目は全部合格で、soft の演奏・消音は NP21/W の内部出力 (/api/sound?pcm=1)、hw は SSG のレジスタの経過で代えた (~/art/req136/) | pc98emu の機械の既定の出力機器がミュート (MUTE=True、音量 0.26) で、ループバックが全部 0 になる。ミュートは部屋に音が出るため触らず、外すかはユーザーに伺い中 | ユーザーがミュートを外す (または pc98emu に外す許可) と、sampl3・my song.mub の soft・hw を WASAPI で録り直す。内部出力の録音で足りるとユーザーが決めれば閉じる |
 | SYNTH-L4 | PC-98・PowerMac の実音源での発音・消音 | PC-98 は段 D（req308）で受入済み。[段 E](../decisions/sound/MIDI_HOST_DESIGN.md) の候補では PC-98 の再受入と PowerMac の実音源確認が未実施。ppc_sndl_host は偽音源を使用 | 同じ候補で PowerMac の製品 HDD への導入・単独起動を確認後、両機種の全 mode で発音・消音を §9 の Pulse・FluidSynth の記録と照合する。聴取はユーザー決定により対象外 |
 | I18N-PPC-SCREEN | PowerMac の GUI の日本語の画面 (Start・窓のメニュー・ダイアログ) と、GUI から CUI へ戻った後の文字の色。[I18N_DESIGN](../decisions/gui/I18N_DESIGN.md) | PC-98 は合格 (2026-12-23、pc98emu の req416)。PowerMac の製品の像に GUI が無く、試験の像は RAM root で /etc/system.cfg を書けない | GUI を入れた HDD の PowerMac の像ができた時 |
-| PPC-GUI-TERM-SH-1 | PowerMac の C-GUI で gshell から /bin/term.bin を開き、sh の対話 (sh → tick → exit・再入力・入れ子の復帰) を画面とシリアルで確かめる (sh_gui_terminal.md §6) / NP21/W 依頼 364 (2026-12-19、int-1219a 21c8e6dc0) | PowerMac に GUI の共有ライブラリ (libos32gui.shlib) がまだ無く、端末はカーネルに断られる (required shared library is not loaded)。試しの像には端末を入れないので、PowerMac の term・sh は段 G2 までどの検査も組まない。今は host の fixture (input_shell_policy・prompt) で代える (PM 決定 2026-12-19) | os32powerpc: 段 G3 (導入した HDD の GUI) で確かめて閉じる |
 | H-5 | 実機の残り: CG 窓の WB、表示の後始末 (GRCG / EGC・68h の残り)。kernel stack の high-water は **10/16 に T3 の票 §0 の表へ転記して閉じた** (86ba40c で kstack=3,544 B、10/14 は 4,348 B)。UC 化で present が遅くならないことは閉じた | 構成持越し (実機) | CG 窓の WB と 68h の後始末は実機に読む口が無い (設計票 §8 (m) で公開の物理 read は作らない) → **読む道具が要る、T7 (V86 / 表示の段) へ渡す** |
 | GFX2-FLIP-PUBLIC | 公開 `gfx2_flip` の成功・走査面の解放・Trident v1 の modeset は、M2c-6 (gfx2_i3) と M2c-7 (gfx2prob) の後は通る試験が無い。呼び手は診断だけ | ユーザー決定 (2026-12-16) で公開 gfx2_flip (並べ替え前の283) は旧23口の対象外。R1-2 でも形を変えずレガシーとして残す | 診断以外の呼び手ができる段で GX を通した試験を足す |
 | USB-HID-NONBOOT | boot を名乗らない USB の鍵盤・マウス (鍵盤とマウスの両方の用途を 1 つの interface に持つ物を含む) の実機 | 実物が無い (ユーザー 2026-12-23「3.ない」)。選び方・入力・返却はホストの検査 input_work_hid で見ている。期待の出所は [USB_HID2_DESIGN](../decisions/usb/USB_HID2_DESIGN.md) §2。両方の用途を持つ物は鍵盤だけが動く | 該当する機器が手に入った時に、挿して入力・抜き挿しを 1 回 |

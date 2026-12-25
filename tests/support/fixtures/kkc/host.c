@@ -1,8 +1,10 @@
 /* Keep the private host state visible only within this fixture. */
 #include "ime_kkc.c"
+#ifndef STORE_HOST
 #include "ime_suspend.c"
 #include "../ime_convert_keys/keys.c"
 #undef kprintf
+#endif
 
 extern u8 dic[], con[], endcon[];
 static u8 pool[540 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
@@ -18,9 +20,12 @@ static u32 pos[3];
 static int lines;
 void kprintf(u8 attr, const char *fmt, ...) { lines++; }
 void kkc_panic(void) { __builtin_trap(); }
+#ifndef STORE_HOST
 IME_State *ime_suspend_state(void) { return &g_ime; }
 int fep_store_open(FepStore *s, const char *path, const char *user) { return 0; }
 int fep_store_close(FepStore *s) { return 0; }
+
+#endif
 
 u32 pgalloc_free_pages(void) { return available - used; }
 u32 pgalloc_alloc_phys(u32 owner, int n)
@@ -62,6 +67,7 @@ int vfs_read_fd(int fd, void *buf, u32 n)
     return n;
 }
 
+#ifndef STORE_HOST
 static int sentence(void)
 {
     Kkc *k = P2V(small.phys);
@@ -175,3 +181,4 @@ int probe(void)
     }
     return 0;
 }
+#endif

@@ -8,6 +8,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.ppc_fixture import ram_root
 from tests.support.media import Failure, PPC_MAKE, make, require
 from tests.support.ppc_vm import guest
 from tests.system.ppc_boot import DOZE, DPM, NAP, PVR, SLEEP
@@ -18,7 +19,7 @@ def verify():
     cfg = out / "machine.cfg"
     cfg.write_text("ppc7450.nap=1\n")
     template = out / "template.json"
-    manifest = json.loads(Path("build/ppc-ram-root.json").read_text())
+    manifest = ram_root()
     manifest["/etc/machine.cfg"] = str(cfg)
     template.write_text(json.dumps(manifest))
     make(*PPC_MAKE, "IMAGE=powermac", f"KB_OUT={out}", f"ROOT_MANIFEST={template}", "all", "private-iso")
@@ -44,7 +45,7 @@ def verify():
 if __name__ == "__main__":
     try:
         if sys.argv[2] == "build":
-            require(Path("build/ppc-ram-root.json"))
+            require(Path("build/packages.yaml"))
         else:
             verify()
     except (Failure, subprocess.CalledProcessError) as exc:

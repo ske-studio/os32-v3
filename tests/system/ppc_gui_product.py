@@ -1,0 +1,171 @@
+"""PPC_GUI_SHLIB_DESIGN §8 G3. Install from the physical CD, then use USB input."""
+from pathlib import Path
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.media import Failure, PPC_MAKE, main, make, ppc_output
+from tests.support.ppc_hdd_install import PROMPT, confirm_install, disk_drive, guest, observe
+from tests.system.ext2_format_shell import compare, create_disk, create_seed, shared, snapshot
+
+
+def build(config):
+    make(*PPC_MAKE, "IMAGE=" + config, "iso")
+
+
+def capture(vm, name):
+    path = vm.directory / (name + ".png")
+    vm.command("screendump", vm.deadline, filename=str(path.resolve()), format="png")
+
+
+def prompt(vm):
+    vm.wait(lambda log: None if "Loading /sys/shell.bin" in log else "shell")
+    observe(vm, "prompt", lambda screen: screen.endswith(PROMPT))
+
+
+def start(vm, row):
+    vm.key("esc", ("ctrl",), vm.deadline)
+    for _ in range(row):
+        vm.key("down", (), vm.deadline)
+    vm.keys("\n", vm.deadline)
+
+
+def output(vm, offset):
+    # Read the existing console sink without consuming records from the terminal.
+    # This short transcript fits in one ring. Ignore incomplete trailing records.
+    end = vm.word("g_head", 0, vm.deadline)
+    if end < offset:
+        raise Failure("console sink wrapped or reset")
+    if end == offset:
+        return b""
+    path = vm.directory / "sink.bin"
+    vm.command("pmemsave", vm.deadline, val=vm.symbols["g_ring"] + offset,
+               size=end - offset, filename=str(path.resolve()))
+    data = path.read_bytes()
+    text = bytearray()
+    while data:
+        if data[0] == 1:
+            if len(data) < 3:
+                break
+            size = 3 + data[2]
+            text.extend(data[3:size])
+        elif data[0] == 4:
+            size = 2
+            text.extend(b"<exit>")
+        else:
+            size = {2: 1, 3: 3}[data[0]]
+        data = data[size:]
+    return bytes(text)
+
+
+def terminal(vm, name, line, expected):
+    offset = vm.word("g_head", 0, vm.deadline)
+    vm.keys(line + "\n", vm.deadline)
+    until = time.monotonic() + 10
+    while True:
+        time.sleep(.3)
+        data = output(vm, offset)
+        if expected in data or time.monotonic() >= until:
+            capture(vm, name)
+            (vm.directory / (name + ".txt")).write_bytes(data)
+            if expected not in data:
+                raise Failure(f"{line}: expected {expected!r}, got {data!r}")
+            return
+
+
+def pixels(vm):
+    path = vm.directory / "screen.ppm"
+    vm.command("screendump", vm.deadline, filename=str(path.resolve()))
+    data = path.read_bytes().split(b"\n", 3)[3]
+    return data[:800 * 500 * 3]  # above the taskbar and its clock
+
+
+def wheel(vm):
+    """GUI_SCROLL: one notch over the file list moves it; the pointer starts there."""
+    start(vm, 1)
+    time.sleep(2)
+    vm.keys("\n", vm.deadline)  # /bin, longer than the window
+    time.sleep(2)
+    before = pixels(vm)
+    time.sleep(1)
+    if pixels(vm) != before:
+        raise Failure("file list still changing")
+    for down in (True, False):
+        vm.command("input-send-event", vm.deadline,
+                   events=[dict(type="btn", data=dict(down=down, button="wheel-down"))])
+    time.sleep(1)
+    capture(vm, "wheel")
+    if pixels(vm) == before:
+        raise Failure("wheel did not scroll the file list")
+    vm.key("esc", (), vm.deadline)
+    time.sleep(1)
+
+
+def desktop(vm):
+    vm.keys("os32gui\n", vm.deadline)
+    vm.wait(lambda log: None if "[gshell] loop" in log else "gshell")
+    time.sleep(2)
+    capture(vm, "desktop")
+    start(vm, 0)
+    time.sleep(1)
+    capture(vm, "programs")
+    vm.keys("\n", vm.deadline)
+    time.sleep(2)
+    capture(vm, "terminal")
+    if b"required shared library is not loaded" in output(vm, 0):
+        raise Failure("required shared library is not loaded")
+    terminal(vm, "shell", "sh", b"External Shell Started")
+    terminal(vm, "version", "ver", b"PowerMac OS32")
+    terminal(vm, "list", "ls", b"bin")
+    terminal(vm, "tick", "tick", b"Timer ticks:")
+    terminal(vm, "return", "exit", b"<exit>")
+    terminal(vm, "again", "sh", b"External Shell Started")
+    terminal(vm, "nested", "sh", b"External Shell Started")
+    terminal(vm, "child", "tick", b"Timer ticks:")
+    terminal(vm, "parent", "exit", b"<exit>")
+    terminal(vm, "resumed", "tick", b"Timer ticks:")
+    for line, expected in shared.commands("gui", unit=1):
+        terminal(vm, "format", line, expected[0].encode())
+    terminal(vm, "end", "exit", b"<exit>")
+    vm.key("esc", (), vm.deadline)
+    time.sleep(1)
+    wheel(vm)
+    start(vm, 5)
+    vm.keys("\n", vm.deadline)
+    prompt(vm)
+    capture(vm, "cui")
+
+
+def exercise(product, cpu, machine, disk, evidence):
+    with disk.open("xb") as image:
+        image.truncate(128 * 1024**2)
+    devices = [*disk_drive(disk), "-nic", "none", "-usb", "-device", "usb-kbd", "-device", "usb-mouse"]
+    with guest(Path("images/os32_install.iso"), cpu, evidence / "cd", devices=devices,
+               machine=machine, boot_file=r"PPC\LOADER.ELF", deadline=time.monotonic() + 600,
+               elf=product.with_name(product.name + "-physical") / "PPCKERN.ELF") as vm:
+        prompt(vm)
+        confirm_install(vm, None, False, False, "2")
+        observe(vm, "complete", lambda s: "=== Installation Complete ===" in s and s.endswith(PROMPT))
+        capture(vm, "installed")
+    before, target = disk.parent / "before.img", disk.parent / "target.img"
+    create_disk(before, "gui", create_seed(disk.parent))
+    snapshot(before, target)
+    devices += ["-drive", f"file={target},format=raw,if=ide,index=1"]
+    with guest(None, cpu, evidence / "hd", devices=devices, machine=machine,
+               boot_device=r"hd:2,\LOADER.ELF", elf=product / "hdd/PRODUCT.ELF",
+               deadline=time.monotonic() + 180) as vm:
+        prompt(vm)
+        desktop(vm)
+    compare(before, target, "gui")
+
+
+def verify(config):
+    build(config)
+    for cpu, machine in (("7450", "mac99"), ("7400", "mac99,via=pmu")):
+        with tempfile.TemporaryDirectory() as folder:
+            exercise(ppc_output(config), cpu, machine, Path(folder) / "disk.img", Path("evidence") / cpu)
+
+
+if __name__ == "__main__":
+    main(build, verify)

@@ -52,7 +52,13 @@ def lan_body(result, line):
     if state == 'not_sent':
         raise ValueError(NOT_SENT_MESSAGE)
     if state == 'truncated':
-        raise ValueError('不完全 (truncated): drop=' + str(result.get('drop', 0)))
+        try:
+            body = base64.b64decode(result['body_b64'], validate=True).removesuffix(b'\x04')
+        except (KeyError, binascii.Error) as exc:
+            raise ValueError('invalid response: ' + str(exc)) from exc
+        # The guest keeps the newest output: the end, with any summary, is intact.
+        print('不完全 (truncated): drop=%d, 古い行が落ちています' % result.get('drop', 0), file=sys.stderr)
+        return body
     if state != 'done' or not result.get('complete') or not result.get('ok'):
         raise ValueError('communication incomplete: ' + str(result.get('state', result.get('error', 'error'))))
     try:
@@ -105,7 +111,7 @@ def main(argv=None):
             if serial:
                 rc, body = serial_command(args, line)
             else:
-                rc, body = 0, lan_body(result, line)
+                rc, body = int(result.get('state') == 'truncated'), lan_body(result, line)
             sys.stdout.buffer.write(body)
             if not args.status or line == 'exit':
                 return rc

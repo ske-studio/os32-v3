@@ -8,7 +8,6 @@ HostDrv同期コマンド
 
 ## DESCRIPTION
 
-PowerMac では R2 の cdinst -u が入るまで、後ろの区画は使わない。
 分割時は同期先の /etc/system.cfg を保持し、空きは区画ごとに確認する。
 後ろの区画が付いていないと、全体同期と /usr /db /home /data /test 以下の同期は
 usr_not_mounted で書き込み前に止まる。hsync boot は実行できる。
@@ -596,3 +595,15 @@ install, ls, ver, cfg
 同サイズの内容比較: `docs/decisions/fs/HSYNC_SAMESIZE_DESIGN.md` §2
 一時ファイル + 検証 + 置換の決裁: `docs/archive/shell/TASK_H2.md` §2-2 / §2-3 / §2-4
 `O_EXCL` と rename の置き換えの契約: `docs/06_filesystem.md` §6-1
+
+## 起動用ファイルの更新
+
+配布元の shell.bin が別機種なら --root の有無にかかわらず machine_mismatch で
+1 件も書かずに終了する。boot は控えを作れることを先に確かめ、部品、LAN 部品、
+カーネルの順に更新する。途中で失敗すると SKIP の reason=boot_incomplete と
+remaining に残り件数を表示する。再起動せず、原因を取り除いて同じ木で hsync boot を打ち直す。
+
+PowerMac は NORMAL 以上で使う。hsync boot の後は reboot、OF で
+`boot hd:2,\LOADER.ELF`、ver で Image CRC を確認し、hsync、hsync sys の順に実行する。
+/boot/vmkernel.elf の初回配置では控えは無い。以後は起動版と一致する ELF を
+/boot/vmkernel.old に残す。CD からの --root 復旧は未対応。

@@ -53,9 +53,20 @@
 #  では作られず CI では空なので、CD には入れない (hsync / make deploy で配る)。
 # ============================================================================
 
+# machines: [pc98] / [powermac] で行を限定する。省略した行は両機種に配る。
+# 命令は "{user}/cmds/名前.bin"、機種別の生成物は "{out}/名前" と書く。
+# 部品と kdebug.bin は "{bound}/名前" (PowerMac はカーネルとの組の印を付けた写し)。
+# 置き場が違うときは host: {pc98: 道, powermac: 道} と書く。
+# PowerMac で組む物のうち build/apps.mk・utils-list.mk・modules.mk の表に無い物は、make の依存
+# (build/targets/ppc-powermac.mk の HD_APPS) にも書く。忘れると古い成果物が黙って入る。
+machines:
+  pc98: {user: userland, out: build/out, bound: build/out}
+  powermac: {user: build/out/ppc-powermac/user, out: build/out/ppc-powermac, bound: build/out/ppc-powermac/hdd/bound}
+
 packages:
   # --- ブートセクタ (cdinst がセクタへ直接書く。配備マニフェストの boot: と同じ物) ---
   boot:
+    machines: [pc98]
     type: boot
     version: 1
     lzss: false
@@ -73,7 +84,7 @@ packages:
     # 媒体だけが持つ物 (通常配備は /etc/settings.tsv を配り、DB は作らない。
     # 票 TASK_S0 §3。生成は build/assets.mk)
     files:
-      - host: build/out/settings.db
+      - host: "{out}/settings.db"
         guest: /etc/settings.db
 
   gui:
@@ -171,5 +182,35 @@ fd:
       host: assets/profile_fdd
       reason: FD 用の PATH (/bin:/sbin、/usr/bin を含めない) と起動の表示。install.bin は写さない。HDD の /etc/profile (assets/profile) は配備マニフェストに無い
     - fd: /etc/netcd.cfg
-      host: assets/netcd.cfg
+      host: {pc98: assets/netcd.cfg, powermac: assets/ppc-fd-netcd.cfg}
       reason: FD 起動専用の NETCD・SFS_LAN・peer 設定。fd_netcd_config.py が設定し、install.bin は HDD へ写さない
+
+roots:
+  ramroot:
+    add:
+      - /sys/licenses/mozc/license
+      - /sys/licenses/mozc/os32.txt
+      - /db/messages.db
+      - /fonts/shino16.kcg
+      - /fonts/shino16.txt
+      - /sys/shell.bin
+      - /sys/unicode.bin
+      - /sys/licenses/newlib.lz4
+      - /sys/licenses/corejson.txt
+      - /sys/licenses/microtar.txt
+      - /sys/licenses/ubase/LICENSE
+      - /usr/man/df.1
+      - /usr/man/fsck.1
+      - /sys/licenses/utils.lz4
+      - /usr/man/lsblk.1
+      - /usr/man/dev.1
+      - /usr/man/format.1
+      - /usr/man/hdprep.1
+  fdroot:
+    add:
+      - /etc/netcd.cfg
+      - /fonts/shino16.kcg
+      - /fonts/shino16.txt
+      - /sys/unicode.bin
+      - /usr/man/format.1
+      - /usr/man/hdprep.1

@@ -7,7 +7,6 @@ $(PSQ)/sqlite_kexports.o: $(SQLITE_GEN)/sqlite_kexports.c $(SQLITE_GENERATED) $(
 	$(CC) $(KB_FLAGS) -I$(SQLITE_GEN) -Ilib/sqlite3 -Isys/fs -c $< -o $@
 -include $(PSQ)/sqlite_kexports.d
 
-ifneq ($(PPC_C_GUI),1)
 PSQ_GEN := $(addprefix $(PSQ)/,sqlite_imports.h sqlite_imports.json sqlite_import_slots.c sqlite_import_stubs.S sqlite_provider_types.c os32_sqlite_vfs.c sqlite_facade.h sqlite_outer_calls.inc sqlite_facade_bind.inc sqlite_kexports.c)
 $(PSQ_GEN) &: tools/gen_sqlite_imports.py tools/gen_kdebug_imports.py tools/prototypes/sqlite_imports.def lib/sqlite3/os32_sqlite_vfs.c $(SQLITE_PROTO_DEF_SOURCES)
 	python3 -B $< --target ppc-powermac --out-dir $(PSQ)
@@ -44,6 +43,7 @@ $(PSQ)/sqlite.elf: $(PSQ_OBJS) build/ppc-module.ld sdk/link/generations.ld
 	$(PPC_CROSS_DIR)/bin/powerpc-elf-ld --emit-relocs --gc-sections -z noexecstack -u sqlite_module_ops -e sqlite_module_init -T build/ppc-module.ld $(PSQ_OBJS) -o $@
 $(KB_OUT)/sqlite.mod: $(PSQ)/sqlite.elf $(PSQ)/sqlite_imports.json $(PSQ)/sqlite_provider_types.o tools/mkmod.py tools/ppc/module_rela.py tools/module_schema.py sdk/target_profile.py sdk/kapi.json sdk/include/os32/os32_generations.h
 	python3 -B tools/mkmod.py --target ppc-powermac --module-id 2 --elf $< --metadata $(PSQ)/sqlite_imports.json --kapi-abi-gen $(shell python3 -c 'import json; print(json.load(open("sdk/kapi.json"))["version"])') --layout-gen $(shell sed -n 's/^\#define OS32_MEMORY_LAYOUT_GENERATION \([0-9]*\).*/\1/p' sdk/include/os32/os32_generations.h) -o $@
+ifneq ($(PPC_C_GUI),1)
 kernel: $(KB_OUT)/sqlite.mod
--include $(PSQ_OBJS:.o=.d) $(PSQ)/sqlite_provider_types.d
 endif
+-include $(PSQ_OBJS:.o=.d) $(PSQ)/sqlite_provider_types.d

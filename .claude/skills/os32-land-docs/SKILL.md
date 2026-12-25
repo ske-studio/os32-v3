@@ -19,8 +19,8 @@ description: 文書だけの候補 (差分が docs/**・**.md・.claude/** の�
 ```bash
 cd /home/hight/os32-v3 && git fetch origin main
 base=$(git rev-parse origin/main)
-candidate=/home/hight/wt/os32-v3/int-<日付><記号>
-git worktree add --detach "$candidate" "$base"
+candidate=/home/hight/wt/os32-v3/<a か b>   # コミットし終えた側 (U134)
+test -z "$(git -C "$candidate" status --porcelain)" && git -C "$candidate" switch --detach "$base"
 ```
 
 ## 3. 組み立て

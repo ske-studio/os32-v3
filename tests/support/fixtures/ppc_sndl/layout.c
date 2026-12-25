@@ -15,7 +15,7 @@ int main(void)
 #define CHECK(expected, id) if (os32x_layout_check(&h, sizeof(h), KAPI_DATA_FIELDS_OFF) != (expected)) return id
     CHECK(OS32X_LAYOUT_OK, 1);
     h.flags |= OS32X_FLAG_WITH_GUI;
-    CHECK(OS32X_LAYOUT_PROTOCOL, 2);
+    CHECK(OS32X_LAYOUT_OK, 2);
     h.flags = OS32X_FLAG_PPC32 | OS32X_FLAG_SND;
     CHECK(OS32X_LAYOUT_PROTOCOL, 3);
     h.flags = app | OS32X_FLAG_SND;

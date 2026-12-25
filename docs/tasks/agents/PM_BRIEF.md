@@ -27,7 +27,7 @@
 ## 5. 候補と受入 (ROLES §0「取り込みの順」・§4-2、スキル os32-land・os32-emu-remote)
 - main に入れる条件は VERIFIED と、毎回の項目 + land_gate の ACCEPTED だけ。週次専用の行と手の項目は入れた後 (U100・U101)。週次専用の行は 1 日 2 回、main の先端でまとめて回し、全部通ったその版だけに `good-` (U130)、製品の不具合なら `bad-`、実機で通ったら `ra266-` のタグ (`tools/ci/tag_version.sh`、U102)。揃った段は 1 本にまとめる。CI は main と `wt/int-*` だけで走る (先回りはしない、U130)。
 - 束ねる → `python3 -B -m tools.ci.config_sources --check` (古ければ作り直す) → docs_* と lint → push。
-- コードを含む候補の push は `tools/ci/push_candidate.sh <名>` だけ (両機種の make all・触った検査を 1 回・CI の host の束の検査・run の番号まで。U116)。
+- コードを含む候補の push は `tools/ci/push_candidate.sh <名> <a か b>` だけ (両機種の make all・触った検査を 1 回・CI の host の束の検査・run の番号まで。U116)。
 - pc98emu へ: 条件 = 毎回の項目 + land_gate。A を必ず先頭に並べる。入れた後 = 手の項目。**週次専用の行は 1 日 2 回**、前にまとめて回した版からの和集合
   (`python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <前に回した版> --weekly-rows`、U130)。
 - KAPI・CRT・newlib を変えた候補の受入に、ユーティリティの 3 項目 (`printf abc > a.txt` → `sha256sum a.txt`、`gzip -c a.txt > a.gz` → `gunzip -c a.gz`、`seq 1 3`) を足す (U99)。

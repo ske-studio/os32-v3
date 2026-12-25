@@ -277,6 +277,8 @@ os32-v3/
 
 ### §8-4 ホスト側イメージ生成ツール
 
+PowerMac の製品ビルド後に `python3 -B tools/hostdrv_deploy.py sync --machine powermac` で hostdrv-powermac/ を作る。出力先は HOSTDRV_POWERMAC_DIR で変更できる。CI では PowerMac の成果物に hostdrv-powermac.tar.gz を同梱する。[HDD の更新と復旧](decisions/ppc/PPC_HSYNC_DESIGN.md) を参照。
+
 > **ゲストを止めた後の NHD (2026-11-15)**: 変異の像などでゲストを hlt で止めたまま NP21/W を停止した後は、次を配備する前に `nhd_deploy.py pull` → `e2fsck -fn` で調べ、エラーがあれば `e2fsck -fy` で直す (W4e の変異の後に本 NHD の ext2 に書きかけが残った)。
 
 #### `tools/nhd_deploy.py` (現行の標準デプロイツール)
@@ -803,7 +805,7 @@ CD インストール媒体の `.PKG` を作る。`make packages`
 
 ```bash
 python3 tools/mkpkg.py --plan build/packages.yaml --output packages/ --base .
-python3 tools/mkpkg.py --plan build/packages.yaml --check-plan   # 振り分けの検査だけ
+python3 tools/mkpkg.py --plan build/packages.yaml --check-plan   # 組んだ後に振り分けを検査 (glob が 0 件なら誤り)
 python3 tools/mkpkg.py --list packages/NORMAL.PKG                # 中身の一覧
 ```
 
@@ -913,8 +915,7 @@ mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以�
 
 通常の命令を足す時は `userland/cmds/<名>.c` を置くと、両機種で自動的に組まれる。
 追加のコンパイルフラグ・リンク入力・依存や機種の限定は `build/apps.mk` に書く。
-検査を通すには、ほかに 2 か所に書く: `build/sources/ownership.mk` の `OWN_COMPILE` の行 (組む構成) と、
-`tests/support/media.py` の `ppc_hdd_additions` (PowerMac の荷物の期待。配る物の一覧を 1 つにする段 C1 で無くなる)。
+検査を通すには、`build/sources/ownership.mk` の `OWN_COMPILE` の行 (組む構成) も書く。
 そのうえで、§8-6 の手順で生成表を更新する。
 
 #### `build/app.conf` (OS32X ヘッダ設定)
@@ -1203,6 +1204,11 @@ build-setup が時間切れになった時や、runner イメージの更新で 
 文書差分だけを第一親へたどり、直近の取得可能な PC-98 媒体の SHA と run を表示する。`--dry-run` で取得前に確認できる。
 
 ### CPU・機種のビルド選択
+
+PowerMac の製品 CD で Normal 以上を選ぶと、GUI.PKG から gshell・共有ライブラリ・
+フォント・端末・ファイラ・エディタ・About が HDD に入る。HDD 起動後に `os32gui` で切り替える。
+[GUI の受入](design/tools/ppc_gui_accept.md) の `PPC_C_GUI=1` は guiprob 専用で、導入用の荷物を作らない。
+
 
 既定は `ARCH=x86 PLATFORM=pc98`。`build/arch/*.mk` がツールと機械旗、
 `build/select.mk` と所有者別の mk が順序を保ったソース/include 集合を選ぶ。

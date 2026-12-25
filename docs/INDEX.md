@@ -79,6 +79,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | ext2 formatter の媒体解決と二入口の互換性 | [媒体解決の設計](decisions/fs/EXT2_MEDIUM_RESOLVE_DESIGN.md) |
 | hdprep の対象ドライブの指定 (両機種で `hdprep [DRIVE] [MB]`、拡張 HDD の口) | [HDPREP-DRIVE の設計](decisions/fs/HDPREP_DRIVE_DESIGN.md) |
 | PowerMac の root と部品の検証 | [root_pair.md](design/platform/powermac/root_pair.md) | CRC と rd0 の公開条件 |
+| PowerMac の HDD 更新 | [PPC_HSYNC_DESIGN.md](decisions/ppc/PPC_HSYNC_DESIGN.md) | 起動の選択、LAN 更新と復旧 |
 | PowerMac の LAN | [PPC_GEM_MODULE_DESIGN.md](decisions/ppc/PPC_GEM_MODULE_DESIGN.md) | gem.mod の境界と起動順、割り込みの導入計画 |
 | PowerMac の装置割り込み | [PPC_IRQ_DESIGN.md](decisions/ppc/PPC_IRQ_DESIGN.md) | MPIC と共通 IRQ の境界、装置ごとの導入順 |
 | PowerMac の GUI 共有ライブラリ | [PPC_GUI_SHLIB_DESIGN.md](decisions/ppc/PPC_GUI_SHLIB_DESIGN.md) | 生成、読み込み、GUI の起動と配布の段取り |

@@ -22,6 +22,7 @@
 #define IME_DICT_ERR_EXPORT_WRITE  (-5)
 #define IME_DICT_ERR_CLEAR         (-2)
 #include "ime.h"
+#include "kkc.h"
 #include "../sqlite_engine.h"
 #include "sqlite3.h"
 #include "os32_sqlite_outer.h"
@@ -921,10 +922,17 @@ static int store_ready(FepStore *s, int user)
     return rc == 0;
 }
 
-static int store_search_once(FepStore *s, const char *yomi, IME_Result *out,
-                             int max, int use_user, int *failed)
+static int store_duplicate(const IME_Result *out, char **full, int count, const char *text)
 {
-    sqlite3_stmt *sys = s->system.exact;
+    for (int i = 0; i < count; i++)
+        if (!kstrcmp(full[i] ? full[i] : out[i].kanji, text)) return 1;
+    return 0;
+}
+
+static int store_search_once(FepStore *s, const char *yomi, IME_Result *out,
+                             int max, int use_user, Kkc *k, int words, int *failed)
+{
+    sqlite3_stmt *sys = k ? NULL : s->system.exact;
     sqlite3_stmt *usr = use_user ? s->user.exact : 0;
     sqlite3_stmt *cursors[] = { sys, usr };
     int state[] = { SQLITE_DONE, SQLITE_DONE };
@@ -946,10 +954,7 @@ static int store_search_once(FepStore *s, const char *yomi, IME_Result *out,
         sqlite3_stmt *stmt = cursors[pick];
         const char *text = (const char *)sqlite3_column_text(stmt, 0);
         if (text) {
-            int duplicate = 0;
-            for (int i = 0; i < count; i++)
-                if (!kstrcmp(full[i] ? full[i] : out[i].kanji, text)) duplicate = 1;
-            if (!duplicate) {
+            if (!store_duplicate(out, full, count, text)) {
                 IME_Result *r = &out[count];
                 u32 n = kstrlen(text);
                 if (n >= sizeof(r->kanji)) {
@@ -971,6 +976,14 @@ static int store_search_once(FepStore *s, const char *yomi, IME_Result *out,
         if (count == max) break;
         state[pick] = sqlite3_step(stmt);
     }
+    for (int i = 0; !*failed && i < words && count < max; i++) {
+        IME_Result *r = &out[count];
+        if (kkc_text(k, i, r->kanji, sizeof(r->kanji)) <= 0) break;
+        if (store_duplicate(out, full, count, r->kanji)) continue;
+        user_display_copy(r->yomi, yomi, sizeof(r->yomi));
+        r->pos_id = r->cost = 0;
+        count++;
+    }
     for (int i = 0; i < IME_MAX_RESULTS; i++) if (full[i]) kfree(full[i]);
     for (int i = 0; i < 2; i++) {
         if (!cursors[i]) continue;
@@ -988,24 +1001,28 @@ int fep_store_search(FepStore *s, const char *yomi, IME_Result *out, int max)
 {
     if (!s || !yomi || !yomi[0] || !out || max <= 0) return 0;
     if (max > IME_MAX_RESULTS) max = IME_MAX_RESULTS;
-    if (!store_ready(s, 0)) return 0;
+    /* Resolve block I/O before borrowing yomi for either SQL cursor. */
+    Kkc *k = ime_kkc_dictionary();
+    int words = k ? kkc_exact(k, (const u8 *)yomi, kstrlen(yomi)) : 0;
+    if (words == KKC_E_IO) k = NULL;
+    if (!k && !store_ready(s, 0)) return 0;
     int user = store_ready(s, 1), failed;
-    int n = store_search_once(s, yomi, out, max, user, &failed);
+    int n = store_search_once(s, yomi, out, max, user, k, words, &failed);
     if (failed == 2 || failed == 4) {
         /* Discard the entire partial merge, not just the last user row. */
         if (failed == 2) (void)store_recover(s, 1);
         user = 0;
-        if (store_ready(s, 0)) n = store_search_once(s, yomi, out, max, 0, &failed);
+        if (k || store_ready(s, 0)) n = store_search_once(s, yomi, out, max, 0, k, words, &failed);
     } else if (failed == 1 && store_recover(s, 0)) {
         user = store_ready(s, 1);
-        n = store_search_once(s, yomi, out, max, user, &failed);
+        n = store_search_once(s, yomi, out, max, user, k, words, &failed);
         if ((failed == 2 || failed == 4) && store_ready(s, 0)) {
             user = 0;
-            n = store_search_once(s, yomi, out, max, 0, &failed);
+            n = store_search_once(s, yomi, out, max, 0, k, words, &failed);
         }
     }
     if (!failed) {
-        s->system.io_retried = 0;
+        if (!k) s->system.io_retried = 0;
         if (user && s->user_enabled) s->user.io_retried = 0;
     }
     return n;

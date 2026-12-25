@@ -107,10 +107,12 @@ common = [
 ]
 pc98 = [
   "sys/arch/x86/arch_exec_image.h",
+  "sys/platform/pc98/platform_hsync.h",
   "sys/platform/pc98/platform_install_management.h",
 ]
 powermac = [
   "sys/arch/ppc/arch_exec_image.h",
+  "sys/platform/powermac/platform_hsync.h",
   "sys/platform/powermac/platform_install_management.h",
 ]
 

@@ -79,14 +79,14 @@ static void capture_root(void)
 {
     char args[PM_KBOOT_PROP_BYTES + 1];
 #if PM_PRODUCT_BOOT
-    const char *path = pm_product_handoff.path;
+    const char *path = pm_product_handoff.v1.path;
     unsigned len = kstrlen(path);
     if (len + 15 >= sizeof(args)) { pm_root_unit = -2; return; }
     kstrcpy(args, "os32-root=");
     kstrcpy(args + 10, path);
     int n = 10 + len;
     args[n++] = ':';
-    unsigned number = pm_product_handoff.plan.root_partition;
+    unsigned number = pm_product_handoff.v1.plan.root_partition;
     if (number >= 100) args[n++] = '0' + number / 100;
     if (number >= 10) args[n++] = '0' + number / 10 % 10;
     args[n++] = '0' + number % 10;

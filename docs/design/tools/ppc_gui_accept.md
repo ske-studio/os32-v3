@@ -1,5 +1,19 @@
 # PowerMac の GUI ゲスト受入
 
+## 製品 HDD の受入
+
+`python3 -B -m tests.infra.ci run --check ppc_gui_product --gate weekly --mutate`。
+mac99 の 7450 と 7400 を順に使い、icount 無しで製品 CD の cdinst から空の IDE HDD に
+Normal を導入する。HDD 単独で起動し、`os32gui` → Start → Programs → t5a_display.bin
+から sh を開く。端末で ver・ls・tick、exit 後の再入力、入れ子の sh から親と端末への復帰を確認する。
+Start → CUI mode の確認で戻る。
+
+[段 G3 の手順](../../decisions/ppc/PPC_GUI_SHLIB_DESIGN.md) に従い、PNG は各段で開いて読む。
+File Manager・edit_gui・Settings・about、日本語の入力と保存、一覧・エディタ・端末の
+ホイール、開閉前後の mem、再入場、`os32gui on` 後の再起動と `os32gui off` も確認する。
+CD と Minimal では gshell が見つからず CUI へ戻る。以下の guiprob は別の試験。
+
+
 [詳細8 の M2-統合](../../decisions/gui/GFX_LIB2_D8_DESIGN.md) を確かめる。
 製品の ISO には試行用の guiprob が入らないため、受入用の gshell と guiprob を別の出力先に組む。
 

@@ -76,13 +76,14 @@ def verify(config):
         elf = Path(temp) / "client"
         subprocess.run([TOOLS / "powerpc-elf-gcc", "-O2", "-ffreestanding", "-fno-builtin",
                         "-msdata=none", "-nostdlib", "-static", "-no-pie", "-mcpu=7400", "-mno-altivec", "-msoft-float",
-                        "-Isys/include", "-Isys/kern", "-Isys/arch/ppc", f"-I{PM}",
-                        f"-Wl,-T,{FIXTURE}/client.ld", FIXTURE / "client.c", PM / "of_loader.c",
+                        "-I.", "-Isys/include", "-Isys/kern", "-Isys/arch/ppc", f"-I{PM}",
+                        f"-Wl,-T,{FIXTURE}/client.ld", FIXTURE / "client.c", PM / "of_loader.c", PM / "product_boot.c",
                         "sys/kern/kstring.c", "sys/kern/kstring_c.c", "-o", elf], check=True)
         result = subprocess.run(["qemu-ppc", elf], timeout=8)
         cases = ["CD image or BSS", "HDD handoff", "overlapping LOADs", "oversized memsz",
                  "truncated root", "second claim cleanup", "identity translation", "network selection",
-                 "short entry", "second claim address", "duplicate LOAD address", "header entry LOAD"]
+                 "short entry", "second claim address", "duplicate LOAD address", "header entry LOAD",
+                 "ext2 handoff", "invalid ext2 ELF", "ext2 read failure", "no whole-disk open"]
         if result.returncode:
             code = result.returncode
             raise Failure(cases[code-1] if 1 <= code <= len(cases) else f"loader exit {code}")

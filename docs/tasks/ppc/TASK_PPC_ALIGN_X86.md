@@ -69,6 +69,9 @@ C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FA
 
 ## 6. 揃える段 (U107、2026-12-23 の棚卸し)
 
+G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入](../../design/tools/ppc_gui_accept.md) は HDD 起動で行う。G4 の実機は別段。
+
+
 残してよい違いは [ARCH_COMPAT_CONTRACT §9](../../decisions/ARCH_COMPAT_CONTRACT.md#9-機種の作りの違いの一覧-x86-に揃える前提の例外) の「残す」の行だけ。大きさは見込み (小 = 半日、中 = 1〜3 日、大 = それ以上)。
 
 | 順 | 段 | 揃える物 | 大きさ | 先に要る物 |
@@ -78,14 +81,14 @@ C01 GUI シェルと共有ライブラリ、C02 製品の記憶装置と ext2/FA
 | 1b | N1b | 済み。/bin/sh.bin の内蔵命令と環境変数の既定値を PC-98 と共通化 | 小 | N1 |
 | 2 | N3 | boot.log、`sfs lan off`・`peer` が効く事、シェルの載せ替えの画面消去と失敗の表示 | 小〜中 | — |
 | 3 | N5 | 済み (bdf4c0375、QEMU で合格 req423)。起動ロゴを最長 8 秒見せ、キーで飛ばす (ユーザー 2026-12-23「PC-98 と同じ」) | 小 | — |
-| 4 | [N2](../../decisions/APP_AND_PACKAGE_UNIFY_DESIGN.md) | C0 荷物の自動分割済み。A3 命令表と両機種の規則済み。A2 出力先 → B1 配布一覧 → B2 root 一覧 → C1 荷物の共通化 (Normal・Full、/usr/bin) → C3 救済 root → C2 導入命令の heap | 中 | N1、nic-split の S4 |
-| 5 | G1・G2 | GUI の起動 (`GUI=1`)、gshell・filer・edit_gui・about・端末・フォント。libos32gui は shlib (ユーザー 2026-12-23「PC-98 と同じ共有」) | 大 | N3・N2 |
-| 6 | N4 | hsync での更新 | 中〜大 | N2、装置の部品 |
+| 4 | [N2](../../decisions/APP_AND_PACKAGE_UNIFY_DESIGN.md) | C0・A3・A2・B1・B2・C1 は済み (HDD の荷物は PC-98 と同じ計画から、Normal・Full、/usr/bin)。残り: C3 救済 root → C2 導入命令の heap | 中 | — |
+| 5 | G0〜G3・G5 | 済み。GUI の起動 (`GUI=1`)、gshell・filer・edit_gui・about・端末・フォント。libos32gui は shlib (ユーザー 2026-12-23「PC-98 と同じ共有」)。大きい画面 (1920x1200) は N9 の後 | 大 | — |
+| 6 | N4 | 済み。hsync での更新 (`hsync boot` → 再起動 → `hsync`) | 中〜大 | — |
 | 7 | N6 | USB の鍵盤のかな入力 | 中 | N1 |
 | 8 | N7 | 字形の部品 (kcg.mod)。USB の一般の HID パッドは H7 済み | 中 | — |
 | 9 | N8 | 診断の部品 (peek・自己試験・監査) | 中〜大 | N2 |
 | 10 | B06・B12・B13・B02 | 残りの 2 重 (実物の照合から) | 中〜大 | G1 |
-| 11 | N9 | 16 MB を超えるメモリ | 大 | 設計の往復 |
+| 次 | N9 | 16 MB を超えるメモリと、1920x1200 の GUI の面。この 2 つで「G4 の画面で GUI が始まる」 | 大 | — |
 | 12 | N12・ブザー | G4 の実パレットと画面モード、ブザー | 中〜大 | G4 の HDD 起動、音の出口 |
 | 13 | N10 | [loop 用 FAT (X1c)](../../decisions/fs/FAT_MODULE_DESIGN.md) は実装済み。USB は usbstor 待ち | 中 | 装置の部品 |
 | 13 | N11 | [装置の割り込みの配送](../../decisions/ppc/PPC_IRQ_DESIGN.md) は段 1〜3 済み (共通 IRQ と MPIC、OF の線番号採取、OHCI 登録)。次は GEM。音の DBDMA は、G4 で音が鳴った後の段 | 大 | 装置の部品 |

@@ -11,13 +11,14 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support import ext2_format_shell as shared
+from tests.support.ppc_fixture import ram_root
 from tests.support.media import Failure, PPC_MAKE, make
 from tests.support.ppc_vm import guest
 
 ROOT_START = 64 + 16384
 PROMPT = "OS32:/$"
-# "gui" is out of scope until the PowerMac product root has a GUI terminal
-# (ARCH_COMPAT_CONTRACT §9; os32pm 2026-11-28). PC-98 runs it in the mainline ledger.
+# ppc_gui_product runs shared.commands("gui") against a second disposable
+# disk from the installed desktop and uses compare() below on the entire image.
 MORE_CASES = ("long", "empty", "broken", "tiny", "busy", "spelling")
 
 
@@ -111,7 +112,7 @@ def product(folder):
     backing = folder / "loop.img"
     if not backing.exists():
         backing.write_bytes(bytes(163840))
-    manifest = json.loads(Path("build/ppc-ram-root.json").read_text())
+    manifest = ram_root()
     manifest["/loop.img"] = str(backing)
     template = folder / "manifest.json"
     if not template.exists():

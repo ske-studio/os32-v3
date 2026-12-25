@@ -103,3 +103,20 @@ OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユー�
 - シリアルで hsync するときは `rshell_serial.py --fast 115200 --serve-host …` を使う (ユーザー指示 2026-11-05、9600 の 1.2MB の boot に 20〜30 分かかった)。取りこぼし・化け・rc≠0 が出たら 57600 → 38400 → 9600 と下げ、通った速度を報告に書く。LAN が使えるなら LAN が先 (下の経路の優先度)。
 - **部品の名前が変わった版へ更新した後は、`/boot` に古い部品 (lan.mod・cd.mod) が残る**。新しいカーネルは開かないので害は場所を取るだけ。消すのは次の更新の `hsync boot` の後 (`vmkernel.old` も新しい名前の版になってから)。それより前に消すと、`vmkernel.old` に戻した時に部品が足りない ([NIC_MODULES_DESIGN](../../../docs/decisions/network/NIC_MODULES_DESIGN.md) §5)。cd.mod は atapi.mod に替わった ([USB_PARTS_DESIGN](../../../docs/decisions/usb/USB_PARTS_DESIGN.md) §7)。atapi.mod の版を入れた更新ではまだ消さず、その次の更新で `rm /boot/cd.mod` を 1 回。usb.mod は同じ名前のまま中身が替わるので消さない。
 - ノートの os32-v3 が古いと `tools/` の約束が合わない。最初に git pull。
+
+## PowerMac の HDD 更新
+
+N4 以降の NORMAL または Full が対象。PowerMac の成果物 hostdrv-powermac.tar.gz を
+展開し、その木だけを LAN の /host に見せる (CI が powermac を組んだ run にだけ在る。無い時は手元で
+`make ARCH=ppc PLATFORM=powermac IMAGE=powermac all private-iso` →
+`python3 -B tools/hostdrv_deploy.py sync --machine powermac`)。hsync -n boot → hsync boot → reboot →
+OF で `boot hd:2,\LOADER.ELF` → ver（Commit と Image CRC）→ hsync → hsync sys →
+reboot → 同じ OF 起動 → ver、SERVICES_READY、mem を確認する。
+止まる条件は hsync boot が非 0 の時。再起動せず原因を取り除き、同じ木で打ち直す。
+最初の hsync boot の前に、HDD から起動した時のローダの画面を見る。`no whole-disk open, using HFS` が出る機体では
+hsync boot をしない (カーネルは HFS の古い物のまま、/boot の部品だけが新しくなり、合わずに USB と LAN を失う)。
+その機体の更新は、下の CD からの作り直しで行う。
+
+古いローダの更新と復旧には HDD の作り直しが必要。消去の承認を得た後に CD から起動し、
+新しい ISO を /host に置く。losetup /host/install.iso 0 → umount /cd0 →
+mount /cd0 lo0 iso9660 → ls /cd0/PPC → cdinst → 再起動の順に進める。

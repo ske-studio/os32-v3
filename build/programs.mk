@@ -744,7 +744,7 @@ userland/system/kstring_c.o: sys/kern/kstring_c.c sys/kern/kstring.h
 userland/system/bootjson.o userland/system/core_json.o userland/system/kstring_c.o: | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) -Isys/kern -c $< -o $@
 userland/system/hsync.elf: userland/system/hsync.c userland/system/bootjson.o userland/system/core_json.o userland/system/kstring_c.o sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)
-	$(CC) $(PROGRAM_FLAGS) -Isys/arch/$(ARCH) -MT $@ -c userland/system/hsync.c -o userland/system/hsync.o
+	$(CC) $(PROGRAM_FLAGS) -Isys/arch/$(ARCH) -Isys/platform/$(INC_MACHINE) -MT $@ -c userland/system/hsync.c -o userland/system/hsync.o
 	$(LD) $(PROGRAM_LDFLAGS) -o $@ $(CRT0_OBJ) userland/system/hsync.o $(filter userland/system/%.o,$^) -lc -lgcc
 userland/system/hsync.elf: lib/crc32_core.inc sys/kern/exec/os32x_hdr.c sys/kern/exec/os32x_hdr.h sys/include/endian_le.h sys/arch/$(ARCH)/arch_exec_image.h
 

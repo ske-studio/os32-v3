@@ -5,14 +5,13 @@ import sys
 import tomllib
 
 import lz4.frame
-import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.documents import report
 from tests.support.media import main, make
 from tests.support.tracked import paths
 
-from tools.ppc.install_packages import LICENSE_FILES
+from tools.deploy_manifests import CORE_MANIFEST_RELPATHS, load_merged
 
 PPC = ("sys/arch/ppc/", "sys/platform/powermac/")
 GRANT = re.compile(r"Redistribution and use|Permission to use, copy|Permission is hereby granted", re.I)
@@ -51,30 +50,39 @@ def verify(config):
     available = set()
     softfloat_years = set()
     pc98_files = {}
-    for manifest in ("build/core.yaml", "userland/deploy.yaml"):
-        for entry in yaml.safe_load(Path(manifest).read_text())["filesystem"]["files"]:
-            host = Path(entry["host"])
-            if (host in texts or host.parts[0] == "LICENSES" or host.name.startswith(("LICENSE", "COPYING"))) and entry.get("tags"):
-                pc98_files[entry["guest"]] = host
-                notices = set(owners(notice(host)))
-                available.update(notices)
-                if host == Path("lib/softfloat/COPYING.txt"):
-                    for owner in notices:
-                        if "The Regents of the" in owner:
-                            softfloat_years.update(re.findall(r"\b20\d{2}\b", owner))
+
+    def distributed(entry):
+        host = Path(entry["host"])
+        return entry.get("tags") and (host in texts or host.parts[0] == "LICENSES"
+                                      or host.name.startswith(("LICENSE", "COPYING")))
+
+    manifest = load_merged(CORE_MANIFEST_RELPATHS)
+    for entry in manifest["filesystem"]["files"]:
+        host = Path(entry["host"])
+        if distributed(entry):
+            pc98_files[entry["guest"]] = host
+            notices = set(owners(notice(host)))
+            available.update(notices)
+            if host == Path("lib/softfloat/COPYING.txt"):
+                for owner in notices:
+                    if "The Regents of the" in owner:
+                        softfloat_years.update(re.findall(r"\b20\d{2}\b", owner))
 
     if pc98_files.get("/sys/licenses/padmap/LICENSE") != Path("assets/padmap/LICENSE"):
         errors.append("PC-98 の配布原文に SDL_GameControllerDB の LICENSE がない")
 
     ppc_available = set()
+    ppc = load_merged(CORE_MANIFEST_RELPATHS, machine="powermac")
+    ppc_files = {e["guest"]: Path(e["host"]) for e in ppc["filesystem"]["files"]
+                 if distributed(e)}
     for machine, files, names in (("PC-98", pc98_files, NAMES[:-1]),
-                                  ("PowerMac", LICENSE_FILES, ("newlib", "rust", "powermac-bsd"))):
+                                  ("PowerMac", ppc_files, ("newlib", "rust", "powermac-bsd"))):
         for name in names:
             if files.get(f"/sys/licenses/{name}.lz4") != OUT / f"{name}.lz4":
                 errors.append(f"{machine} の配布原文に {name}.lz4 がない")
     ppc_sources = set(tomllib.loads(Path("tests/registry.config_sources.toml").read_text())
                       ["include_layers"]["powermac"])
-    for host in (*LICENSE_FILES.values(), Path("lib/softfloat/COPYING.txt"),
+    for host in (*ppc_files.values(), Path("lib/softfloat/COPYING.txt"),
                  OUT / "utils.lz4", Path("lib/ubase/LICENSE")):
         ppc_available.update(owners(notice(host)))
 

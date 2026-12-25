@@ -265,6 +265,12 @@ jobs:
           mkdir -p out
           cp "build/out/$dir/"{PPCKERN.ELF,boot.iso} out/
           (cd out && sha256sum PPCKERN.ELF boot.iso > SHA256SUMS)
+          if [ "$PPC_SEL" = powermac ]; then
+            export HOSTDRV_POWERMAC_DIR="$RUNNER_TEMP/hostdrv-powermac"
+            python3 -B tools/hostdrv_deploy.py sync --machine powermac
+            tar -C "$RUNNER_TEMP" -czf out/hostdrv-powermac.tar.gz hostdrv-powermac
+            (cd out && sha256sum hostdrv-powermac.tar.gz >> SHA256SUMS)
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ppc-${{ matrix.image }}-${{ github.sha }}-a${{ github.run_attempt }}

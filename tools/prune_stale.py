@@ -25,7 +25,6 @@ import errno
 import os
 import stat
 import sys
-import glob
 import time
 import subprocess
 
@@ -48,16 +47,8 @@ def wanted_guest_paths():
     merged = deploy_manifests.load_merged()
     if merged is None:
         return None
-    want = set()
-    for entry in merged['filesystem']['files']:
-        host = entry['host']
-        guest = entry['guest']
-        pat = os.path.join(PROJ_DIR, host)
-        hosts = glob.glob(pat) if any(c in host for c in '*?[') else [pat]
-        for hp in hosts:
-            base = os.path.basename(hp)
-            want.add(guest + base if guest.endswith('/') else guest)
-    return want
+    return {guest for entry in merged['filesystem']['files']
+            for _, guest in deploy_manifests.resolve_entry(entry, PROJ_DIR)}
 
 
 def find_stale(root, want, retired_only=False):

@@ -24,7 +24,8 @@ def build(config):
     make(*PPC_MAKE, "IMAGE=" + config, "-f", "Makefile", "-f", str(FIX / "app.mk"),
          str(product / "hdd/LOADER.ELF"), str(product / "hdd/PRODUCT.ELF"),
          str(product / "root-manifest.json"), str(LIB.with_suffix(".shlib")),
-         *(str(PROBE / (name + ext)) for name in ("sound", "plain", "gui") for ext in (".elf", ".raw")))
+         *(str(PROBE / (name + ext)) for name in ("sound", "plain", "gui") for ext in (".elf", ".raw")),
+         str(PROBE / "window.elf"))
 
 
 def admission():
@@ -39,17 +40,15 @@ def admission():
         result = subprocess.run([sys.executable, "sdk/mkos32x.py", app.with_suffix(".raw"), app,
                                  "--elf", app.with_suffix(".elf"), "--target", "ppc-powermac",
                                  "--cui-only"], capture_output=True, text=True)
-        if name == "gui":
-            require(result.returncode == 1 and "unsupported sound dependency" in
-                    result.stdout + result.stderr, "sound GUI packaging")
-            continue
         require(result.returncode == 0, "sound packaging " + result.stdout + result.stderr)
         header = struct.unpack_from("<16I", app.read_bytes())
         flags = H.OS32X_FLAG_PPC32 | H.OS32X_FLAG_CUI_ONLY
-        if name == "sound":
+        if name != "plain":
             flags |= H.OS32X_FLAG_RING3 | H.OS32X_FLAG_SND
+        if name == "gui":
+            flags |= H.OS32X_FLAG_WITH_GUI
         require(header[3] == flags and header[10] == H.OS32X_APP_LOAD_ADDR and
-                header[14] == (H.OS32_SHLIB_PROTOCOL if name == "sound" else 0), "sound flags")
+                header[14] == (H.OS32_SHLIB_PROTOCOL if name != "plain" else 0), "sound flags")
 
 
 class DebugPipe:

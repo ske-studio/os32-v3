@@ -29,7 +29,7 @@ OS32 カーネル常駐型 FEP (日本語入力フロントエンドプロセッ
 | P4 | [`04_DICT_QUALITY.md`](04_DICT_QUALITY.md) | 辞書品質向上 (PRAGMA / 頻度 / 動的切替) | 一部 (動的切替のみ) | 中 | P3 (切替 UI) |
 | P5 | [`05_GFX_MODE.md`](05_GFX_MODE.md) | GFX モード対応 | 未着手 | 高(大規模) | §1 描画抽象化 |
 | P6 | [`06_MISC.md`](06_MISC.md) | その他 (XFER / kprintf va_args) | 一部: XFER・NFER・F6〜F10 は**実装済** (段 A、`6d4f96856`)。残りは §2 の kprintf の調査 | 低 | なし |
-| P7 | [`07_BUNSETSU.md`](07_BUNSETSU.md) | 連文節変換 ([FEP_RENBUNSETSU_DESIGN](../../decisions/fep/FEP_RENBUNSETSU_DESIGN.md)。本体は Rust、つなぎは C)。今の仕様は [kernel/ime の設計](../../design/kernel/ime/README.md) | **実装済** (`f7167b1bd`、2026-12-23)。残りは設計の段 B8a・B8b (単文節の引く先を kkc.dic に替え、`fep_m.db` をやめる) | 中 | 段 A |
+| P7 | [`07_BUNSETSU.md`](07_BUNSETSU.md) | 連文節変換 ([FEP_RENBUNSETSU_DESIGN](../../decisions/fep/FEP_RENBUNSETSU_DESIGN.md)。本体は Rust、つなぎは C)。今の仕様は [kernel/ime の設計](../../design/kernel/ime/README.md) | **実装済** (`f7167b1bd`、2026-12-23)。B8a (単文節を `kkc.dic` で引く) は実装済み・受入待ち。B8b (`fep_m.db` 廃止) は未実施 | 中 | 段 A |
 | 段 A | [FEP_A_DESIGN](../../decisions/fep/FEP_A_DESIGN.md) | 単文節のまま直す: Mozc の辞書 + 今の語 (`/db/fep_m.db`)、単語登録 | **実装済** (`6d4f96856`、2026-12-23)。残りは実機の鍵の確かめ FEP-A-REALHW ([DEFERRED_TESTS](../DEFERRED_TESTS.md)) | 高 | なし |
 | — | `TASK_DICT_META` (アーカイブ) | 辞書のメタ情報 (形式の版・dict_id・license・`mem_reserve_kb` 等) と学習データの別ファイル化 (`/etc/fep_user.db`)。今の仕様は [kernel/ime の設計](../../design/kernel/ime/README.md) と [辞書の形式](../../design/tools/fep_to_sqlite.md) | **受入完了 (2026-11-07)**。残りはゲストの受入 FEPLEARN-2 ([DEFERRED_TESTS](../DEFERRED_TESTS.md)) | 中 | v3 T4 (SQLite モジュール化)・T5a (FEP モジュール化) |
 

@@ -31,6 +31,11 @@ Kkc *ime_kkc_active(void)
     return loaded && level == 2 ? P2V(small.phys) : NULL;
 }
 
+Kkc *ime_kkc_dictionary(void)
+{
+    return loaded && level >= 1 ? P2V(small.phys) : NULL;
+}
+
 static u32 pages(u32 bytes)
 {
     return (bytes + PAGE_SIZE - 1) / PAGE_SIZE;

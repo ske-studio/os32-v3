@@ -150,7 +150,9 @@ static void free_buf(void *ptr)
 }
 static const char *devname(const char *p) { return !str_cmp(p, "/hd0") ? "hd0" : ""; }
 static int mounted(const char *p) { return !str_cmp(p, "/host"); }
+#ifndef BOOT_PROBE
 int os32_ls(const char *p, DirCallback cb, void *ctx) { return OS32_ERR_NOTFOUND; }
+#endif
 
 static int unlink_file(const char *path)
 {
@@ -168,7 +170,9 @@ static KernelAPI mock = {
     .vfs_devname = devname, .mem_alloc = alloc_buf, .mem_free = free_buf, .sys_is_mounted = mounted,
 };
 
-#ifdef SPACE_PROBE
+#ifdef BOOT_PROBE
+#include "boot.inc"
+#elif defined(SPACE_PROBE)
 #include "space.inc"
 #else
 static void run_case(int num, u8 actual, u32 expected_crc, u32 expected_size,

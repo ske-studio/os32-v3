@@ -8,7 +8,7 @@ OS のソースツリーを持たなくても、この SDK だけでアプリを
 |機種|アプリのビルド|実行時の音像|
 |---|---|---|
 |PC-98|os32/sndl.h と libos32sndl.a|HDD の /sys/lib/libos32snd.shlib|
-|PowerMac|共通の公開ヘッダ os32/sndl.h とツリー内 USER 用 libos32sndl.a のみ（ppc_sndl_image）。配布 SDK は対象外|製品 HDD 用 MINIMAL.PKG に同じパスで収録（ppc_sndl_product）|
+|PowerMac|共通の公開ヘッダ os32/sndl.h とツリー内 USER 用 libos32sndl.a のみ（ppc_sndl_image）。配布 SDK は対象外|製品 HDD の荷物に同じパスで収録（ppc_sndl_product）|
 
 ## 収録物
 

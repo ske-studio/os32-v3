@@ -41,7 +41,7 @@
 | PowerMac の音の出口 (SND-SOFT-OPNA-PPC、設計 [PPC_SOUND_DESIGN](../../decisions/ppc/PPC_SOUND_DESIGN.md)、対象は PowerMac3,3 の Screamer だけ) と起動ロゴ | LAN の実装が終わったら音の出口、起動ロゴは音の後 (ユーザー 2026-12-23「PPCがLANの実装が終わったら音の出口に。」「起動ロゴは音の後」、DECISIONS U94) | 音は票 [TASK_AV_HAL](TASK_AV_HAL.md)、ロゴは票 [TASK_PPC_SPLASH](../ppc/TASK_PPC_SPLASH.md) |
 | [PORT_CANDIDATES.md](PORT_CANDIDATES.md) | 既存ソフトウェアの移植 (P9、難度の低いものから、ZSNES を含む) | gfx2・SND2・INPUT_HAL。外部 apps/game は H-7 |
 | [PCM の合成器](TASK_SYNTH_OPNA.md) | ソフト OPNA (fmgen の移植、ユーザー決定 2026-11-04。条件は出所と著作権の明記・改変の明示・`fmgen_readme.txt` の添付、fmgen 由来の部分は自分の条件を保つ) | 実装済み。残りは両機種の実音源での確認 (持越し台帳 SYNTH-*) |
-| FM 音源の効果音 (GUI の操作音・起動音) | FM 音源で鳴らす。PCM だけの機械では fmgen で作った PCM を使い、その PCM はユーザーが任意で実行した時に作る (ユーザー決定 2026-11-04) | 目的は GUI の操作音と起動音、曲に重ねる物ではない (ユーザー 2026-12-24「操作音や起動音」、DECISIONS U114)。段 E1〜E3 は main (5b34996ac)、NP21/W の 86 と WSS の 2 構成で合格 (req437)。残りは Ra266 の耳。M でソフト音源でもメニュー音を鳴らすと決定。[GUI_SE_DESIGN](../../decisions/sound/GUI_SE_DESIGN.md) (段 E1〜E4、U115)。PowerMac の受入は S6 の後 |
+| FM 音源の効果音 (GUI の操作音・起動音) | FM 音源で鳴らす。PCM だけの機械では fmgen で作った PCM を使い、その PCM はユーザーが任意で実行した時に作る (ユーザー決定 2026-11-04) | 目的は GUI の操作音と起動音、曲に重ねる物ではない (ユーザー 2026-12-24「操作音や起動音」、DECISIONS U114)。段 E1〜E3 は main (5b34996ac)、NP21/W の 86 と WSS の 2 構成で合格 (req437)。Ra266 の耳での確認も済み (ユーザー 2026-12-25「効果音は確かめました」)。M でソフト音源でもメニュー音を鳴らすと決定。[GUI_SE_DESIGN](../../decisions/sound/GUI_SE_DESIGN.md) (段 E1〜E4、U115)。PowerMac の受入は S6 の後 |
 | ext2 の mount で、扱えない媒体を断る | 済み (main 9df8a52db)。NP21/W と QEMU の PowerMac で合格 (req436)、Ra266 は 276af3789 で HDD から起動して確認 | [確定設計](../../decisions/fs/EXT2_FEATURES_DESIGN.md) |
 | 区画の表示・編集と区画の名前 ([FDISK_DESIGN](../../decisions/fs/FDISK_DESIGN.md)) | 両機種の fdisk、hdUpN、区画を残す入れ直し | 段 1〜4 は main (276af3789・138c58c9f・d8448464d)。段 1〜4 は req438・440・441 で合格。段 5 (FAT の初期化) は未着手 |
 | ext2 の検査と修復 ([fsck](../../design/fs/ext2/fsck.md)) | 両機種の fsck | 段 S1・S2 は main (276af3789・138c58c9f)、req440 で合格。段 S3 (起動用の区画の修復) は未着手 |
@@ -71,7 +71,6 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 |---|---|---|
 | P3・P9 | [PPC_ALIGN_X86](../ppc/TASK_PPC_ALIGN_X86.md) | PowerMac を PC-98 に揃える残りの段: N2 の A2〜C3、G1〜G3 (GUI)、N3、N4 (hsync)、N6〜N9、N11 の GEM と音の割り込み、N12、B02・B06・B12・B13 (os32powerpc が進行中) |
 | P5 | PowerMac の音の出口 ([PPC_SOUND_DESIGN](../../decisions/ppc/PPC_SOUND_DESIGN.md)) | PR #68 を QEMU の合格で main へ (U130)。os32powerpc の大きい PR の次 |
-| P3 | [AV_HAL](TASK_AV_HAL.md) のパッド | 段 P3 (Xbox 360 の XUSB、[設計](../../decisions/sound/PADMAP_P0_DESIGN.md)) |
 | P10 | [FEP の索引](../fep/00_INDEX.md) | 段 B8a・B8b (`fep_m.db` をやめる)、P4 の残り、P5 (GFX モード)、P6 の kprintf の調査 |
 | P7 | — | 旧新の混在を世代で拒否する事の確認 |
 | P9 | [PORT_CANDIDATES](PORT_CANDIDATES.md) | gfx2・SND2・INPUT_HAL を使う移植 |
@@ -91,7 +90,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | Ra266 | [INPUT_HAL](TASK_INPUT_HAL.md) | S4 の取消 (台帳 INPUT-S4-CANCEL)、GUI のホイールと端末の Ctrl+C |
 | Ra266 | [AV_HAL](TASK_AV_HAL.md) | 内蔵 PCM (台帳 SND-IRQ0-RA266・SND-HAL-RA266-IF0) |
 | Ra266 | [USB](../realhw/TASK_USB.md) の H6 | F310 の D 形の A・B・X の割り当て。先に F310 をノートに挿して採る |
-| Ra266 | GUI の操作音 (§5) | 耳での確認 |
+| Ra266 | Xbox 360 形のパッド (XUSB) | 受けは main に在る。F310 の X 側で 1 回確かめる ([手順](../realhw/TASK_USB.md#xusb-の実機の確かめ)、台帳 XUSB-RA266) |
 | Ra266 | GUI の別の解像度・色 (§5) | 16・32 ビット色と大きい解像度の GUI |
 | Ra266 | [TRIDENT_DRIVER](../realhw/TASK_TRIDENT_DRIVER.md) | 端末の文字・スクロール・Backspace と mode の切替の画面の確認 |
 | Ra266 | [GEFORCE6200](../realhw/TASK_GEFORCE6200.md) | 台帳 GF-DATA-RA266 |

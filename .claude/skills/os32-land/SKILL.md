@@ -82,18 +82,18 @@ U65: 毎回は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の�
 
 - **文書・検査体制の変更は次の候補に載せる** (DECISIONS U74、U56 を決め直し)。受入中の候補があるあいだは文書だけのコミットを main に入れず、作業木の枝に溜めて次の候補に束ねる。急ぐ文書 (今の作業の前提を変える物) だけ単独の候補にしてよい。
 - レビューが「取り込み可」か。要修正なら直してから (軽い指摘は PM が直すか、次の段の依頼に書いて設計票の末尾に「送り項目」として残す)。
-- 作業木に未コミットが無いか (`git -C ~/wt/os32-v3/<名> status --short`)。PM が直したら作業木でコミットしてから候補を作る。
+- 作業木に未コミットが無いか (`git -C ~/wt/os32-v3/<a か b> status --short`)。PM が直したら作業木でコミットしてから候補を作る。
 - 直しのログは**最後の変更より後**のものだけ合格に数える。PM が直したら、その直しに当たる試験を自分で回す
   (`python3 -B -m tests.infra.ci run --check <id>`、足した・触った検査は `--mutate` 付き)。
 
 ## 2. 候補の組み立て
 
-移行後は PM が最新の origin/main の完全 SHA を基点に、清潔な detached HEAD の候補作業木を用意する。両クロス環境を設定し、候補ルート、基点の完全 SHA、適用順の `段名=完全SHA`（親が一つのコミットごとに一つ）を渡す。
+移行後は PM が最新の origin/main の完全 SHA を基点に、コミットし終えた側の作業木 (a か b、U134) を清潔な detached HEAD にして候補作業木に使う。両クロス環境を設定し、候補ルート、基点の完全 SHA、適用順の `段名=完全SHA`（親が一つのコミットごとに一つ）を渡す。
 
 ```bash
 cd /home/hight/os32-v3 && git fetch origin main && base=$(git rev-parse origin/main)
-candidate=/home/hight/wt/os32-v3/int-<日付><記号>
-git worktree add --detach "$candidate" "$base" && cd "$candidate"
+candidate=/home/hight/wt/os32-v3/<a か b>; cd "$candidate"
+test -z "$(git status --porcelain)" && git switch --detach "$base"
 CANDIDATE_MSG=<コミット文のファイル> TMPDIR=/home/hight/os32-tmp/run/<名>/tmp \
   tools/ci/build_candidate.py "$candidate" "$base" "A=$sha_a" "B=$sha_b"
 ```
@@ -118,7 +118,7 @@ GitHub の CI (ユーザー決定 2026-11-05、メインストリームを含む
 | 何を入れたか | 検査 |
 |---|---|
 | 文書だけ | push 前に docs_* 4 本を回す。両機種の make all は回さない (U75)。取り込みには候補の VERIFIED と空の boots を使う。手順は os32-land-docs。 |
-| コードを含む | `tools/ci/push_candidate.sh <候補の名>` で push する (前提は `~/os32-tmp/run/<名>/base.txt`)。両機種と link 構成の make all、CI の host の束と同じ選び方の検査と、`x86_pcat_common_compile`・`build_sources` 全構成・`ppc_common_compile` (U126) を変異なしで 1 回回し、通った時だけ push して run の番号を書く。手で push しない (U116)。 |
+| コードを含む | `tools/ci/push_candidate.sh <候補の名> <a か b>` で push する (前提は `~/os32-tmp/run/<名>/base.txt`)。両機種と link 構成の make all、CI の host の束と同じ選び方の検査と、`x86_pcat_common_compile`・`build_sources` 全構成・`ppc_common_compile` (U126) を変異なしで 1 回回し、通った時だけ push して run の番号を書く。手で push しない (U116)。 |
 | すべての取り込み | 候補 SHA を `wt/int-*` に push し、計画で媒体を作る各機種の今回の起動記録を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` の成功を確かめる。 |
 
 - 待ちには上限を付ける。取り込み直しは PARALLEL_BRANCHES §3 の G と M の手順に従う。
@@ -166,7 +166,7 @@ git -C "$main_tree" merge --ff-only "$sha" &&
 git -C "$main_tree" push origin main
 ```
 
-- main の早送りと push が成功したら、取り込んだ段ごとに `git worktree remove ~/wt/os32-v3/<名>` で作業木を外し、`git branch -D wt/<名>` で枝を削除する。
+- main の早送りと push が成功したら、取り込んだ段の枝を `git branch -D wt/<名>` で削除する。作業木は外さず、新しい main から次の枝を切る (U134)。実際の取り込みは `~/os32-tmp/bin/land_main.sh` が行う。
 - `candidate` は清潔な候補作業木、`evidence` は絶対パス。本線からの取得は `--candidate-tree "$candidate"` と `--evidence "$evidence"` を指定する。初回取り込み前は候補版 ci_fetch.sh を本線から呼ぶ。基点が進んだら新基点の候補 push と起動証拠を取り直す。
 - 変更した動作ごとに当該パスの関係行と expect を確かめる。該当行がなければ同じ候補 SHA の利用入口・構成・期待・結果・ログを記録する。比較器と PowerMac HAL の指定実行は [CI 設計 §10](../../../docs/design/tools/ci/ci_v2.md#10-変更の所属による選択u29) に従う。
 - 取り消された attempt は成功に数えない。

@@ -60,6 +60,15 @@ def bind_module(module, pair):
     return image
 
 
+def check_modules(kernel, files):
+    pair = zlib.crc32(wire(kernel.read_bytes())[0])
+    for guest, path in files.items():
+        if guest.endswith('.mod') or guest == '/boot/kdebug.bin':
+            data = path.read_bytes()
+            require(struct.unpack_from('<I', data, 4 * HEADER_FIELDS.index('PAIR_CRC'))[0] == pair
+                    and data == bind_module(data, pair), f'{guest}: wrong kernel pair')
+
+
 def bind_iso(raw, pair):
     """Visit plain ISO9660 file extents, preserving directory records and dates."""
     image = bytearray(raw)
@@ -157,6 +166,11 @@ def build(iso, output, link):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:2] == ['--bind-module']:
+        kernel, source, target = map(Path, sys.argv[2:])
+        pair = zlib.crc32(wire(kernel.read_bytes())[0])
+        target.write_bytes(bind_module(source.read_bytes(), pair))
+        sys.exit(0)
     iso, output, separator, *link = sys.argv[1:]
     require(separator == '--', 'expected link command')
     build(Path(iso), Path(output), link)

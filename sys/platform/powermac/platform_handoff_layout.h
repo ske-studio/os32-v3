@@ -3,5 +3,6 @@
 
 #define PM_HANDOFF_OFFSET 256
 #define PM_HANDOFF_BYTES 296
+#define PM_HANDOFF_BYTES_V2 312
 
 #endif

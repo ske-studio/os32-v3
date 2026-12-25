@@ -28,10 +28,10 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 - **allocator が RAM を持つ前に GMAC の bus master を止める** (`pci_boot_memory`)。ファームウェアの DMA が残ると RAM が壊れる。止まった事を読み戻せなければ起動を止める。
 - root は、OF から HDD の引渡し (`pm_root_unit`) があればその区画の ext2、無ければ同梱の RAM root (`rd0`、ISO9660)。製品の像は HDD だけ。
   RAM root の上限は LZ4 圧縮後 1,024 KiB。`gfxdiag`・`lanbench`・`pcm_test`・`pcm_play` は
-  `MINIMAL.PKG` で HDD の `/bin` に導入する。`IMAGE=powermac PPC_ROOT_DIAG=1` で組むと
+  HDD の荷物から導入する (試験用の 3 本は `/usr/bin`)。`IMAGE=powermac PPC_ROOT_DIAG=1` で組むと
   CD の RAM root にも入る。この場合は root から各 1 本を荷物に収める。
-  HDD 専用の命令 24 本（`build/apps.mk` の表）は `MINIMAL.PKG` から `/bin` に入る (`lz4` だけは、許諾の文を開くために RAM root にも入る)。
-  同じ荷物に `/sys/sfloat.txt`・`/sys/licenses/THIRD_PARTY.md` と `/etc` の `filetypes`・`settings.tsv`・`settings.db` を収める。
+  HDD の荷物は PC-98 と同じ計画 (`build/packages.yaml` と `userland/deploy.yaml`) から作り、Minimal・Normal・Full の入り方も同じ。
+  違いは、USB の部品 4 本が Minimal に入る事だけ (鍵盤が USB しか無い)。
   `cd0` は RAM root に使わない (CD の番号がずれる)。
 - OF の `/memory` の `reg` は空の DIMM を大きさ 0 で並べる。像の直後に OF が持つ 32 KiB は 64 KiB までの隙間として窓から外す。
 
@@ -55,6 +55,9 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 - `/host` は 1 つの SFS の要求を 1 本の期限で運ぶ (hostfs_link_io.c)。同じ電文の再送で新しい link の要求を作らない。割り込みの中と EE=0 では待たない。
 
 ## 画面・入力
+
+- Normal 以上の HDD では起動時に /sys/lib/libos32gui.shlib を読み、`os32gui` または system.cfg の `GUI=1` で /bin/gshell.bin を起動する。Start → CUI mode で戻る。CD・Minimal は CUI。[製品 GUI の受入](../../tools/ppc_gui_accept.md) を参照。
+
 
 - 文字端末は共通の `sys/kern/console/fbcon.c` を OF の 8 bpp の画面 (`of_fb`) に出す。製品は画面の先頭から ([観測帯](../../../decisions/ppc/PPC_FB_BAND_DESIGN.md) を持つのは kdebug の観測像だけ)。色 (前景・背景の番号) は切り離し前に OF の CLUT から決める。字は root の KCG1 (`SYS_FB_FONT`) と Unicode の表、どちらかが無ければ端末だけを止めて起動は続ける。
 - 表示の提供者は `display_provider.c` の表 1 つ。GUI から CUI に戻る時は `display_provider_console_return` が端末を結び直す。shutdown を忘れたアプリの後も自動で CUI に戻す。

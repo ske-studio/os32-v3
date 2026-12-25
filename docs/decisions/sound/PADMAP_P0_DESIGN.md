@@ -156,7 +156,7 @@ P1 以降と IP は PC-98 のみ。USB 段 1 の後に進める。P2〜P5 は担
 | N5 | sys/hal/input/pad2_core.c | 常駐側の状態と通知。AV §5-4 |
 | P1 | padmap.bin・pad2_map.c | 追記 §4 の探索と換算。AV §13 の P1 受入 |
 | P2 | xgip_pad.c | Xbox One/Series の GIP。IP の子アプリ起動は CUI のシェルから行う。 |
-| P3 | xusb_pad.c | Xbox 360 の XUSB（固定 20 B） |
+| P3 | xgip_pad.c に同居 | Xbox 360 の XUSB（固定 20 B）。ae6604231 で main に入った |
 | P4 | hid_report.c | 一般 HID の記述子解析と本文 §3 の物理番号 |
 | P5 | hid_pad.c | P4 の配置と製品表の照合、ID 別状態の合成、P1 から N5 への接続 |
 

@@ -1,6 +1,6 @@
 # 命令・アプリの組み方と、配る物の一覧を、両機種で 1 つにする (N2、確定設計)
 出所: fable 起草、Opus・sol のレビュー、PM の採否 (2026-12-23 確定)
-> 状態: **実装中 (2026-12-23)** — C0 (PowerMac の荷物の自動分割)・A3 (命令表と両機種の規則) 済み。後続段は §7 の順で進める。
+> 状態: **実装中 (2026-12-23)** — C0 (PowerMac の荷物の自動分割)・A3 (命令表と両機種の規則)・A2 (PowerMac の中間物の置き場) 済み。後続段は §7 の順で進める。
 
 基準は e0f3e7b71。付録 A (命令)、B (置き場)、C (root) は必要時に設計調査の台本 `gen_appendix.py` で成果物・make の記録・root.iso から作る (台本と 2026-12-23 の出力 `APPENDIX.r2.md` は、リポジトリの外の PowerPC の PM の作業置き場 `~/os32-tmp/run/ppc-n2-design/`。`sites.py` は同 `run/lanbulk-3-speed/`)。救済 FD・物理 CD・C-GUI の調査像には別の木の成果物も含む。B2 で同じ基点から取り直し、awacs.mod の有無と PPC_ROOT_DIAG=1 の構成を確認する。
 
@@ -163,6 +163,11 @@ cfg の os32_msg.o は今 `$(PPC_USER_OUT)/cfg.elf` の依存に別の行で足�
 - mkpkg.py に足す引数は 3 つ: `--machine <名>`、`--dir <鍵>=<道>`、`--root-json <root の名前>`。`--plan`・`--check-plan`・`--fd-args`・`--fd-inputs` はそのまま。
 - 計画の problems に足す行は 2 つ: 「glob が 0 件」(今は mkpkg.py の `if not live: continue` で通る)、「machine が powermac なのに host が userland/ の .bin・.shlib」(x86 の成果物が PowerMac の荷物に入るのを止める)。
 
+**B1 で決めた事 (PM、2026-12-24、実装前の照合から)**
+- **`{bound}` を足す**: PowerMac の部品 (.mod) と kdebug.bin は、`{out}` の物をそのまま入れると荷物の中身と違う。カーネルとの組の印 (tools/ppc/root_pair.py の bind_module) を付けた物が入るため。行は両機種とも `{bound}/<名>` と書く。pc98 = `build/out`。powermac は B1 では `build/out/ppc-powermac` (まだ使わない)、C1 で印を付けた写しの置き場 `$(HD_DIR)/bound` に替え、写しを作る make の規則を 1 本足す (KB_ELF に依る)。IP の sqlite.mod の印付けはこれに吸収する。
+- 計画に足す行は awacs.mod・gem.mod・/etc/motd・shino16.kcg・shino16.txt・powermac-bsd.lz4 (`machines: [powermac]`)。boot.hfs・plan.bin は IP が作るので行にしない。
+- tests/support/impact.py の revision_media_inputs は host の表を読めるようにし、表の時は全部の機種の値を入力に数える。`{…}` で始まる物は生成物なので、今 build/out の行を扱っているのと同じに扱う。
+
 ### 4-2. root (B2)
 PY に `roots:` を足す。中身は**今の root.iso の一覧 (付録 C) から写す**。
 ```yaml
@@ -174,13 +179,21 @@ roots:
 - root.iso・fd.iso・boot.iso・PPCKERN.ELF は不変 (cmp)。消えるのは json 2 つ。
 - json を読んでいる 7 ファイルの追従: tests/support/ppc_fixture.py の diagnostic_media・link_media・hwb_media・palette_media、tests/system/ppc_configured_nap.py の verify、tests/system/ext2_format_shell.py の product、tests/system/ppc_netcd.py の media は tests/support に置く 1 つの関数 (`--root-json` を呼ぶ) に替える。tests/support/impact.py の revision_media_inputs、tests/infra/collection_contract.py の verify_deleted_paths・verify_fixed_plans、tests/infra/landing_evidence.py の verify_media_ancestor・verify_candidate_fetch は入力の一覧を PY に替え、impact.py は基点の木に json が在れば今どおり読む (古い基点との差分を引けるように)。変異 2 本 (json を書き換える物) は PY の `roots:` に付け替える。
 
+**B2 で決めた事 (PM、2026-12-24)**
+- `roots.*.add` の host は、配備の行 → 荷物の `files:` → `fd.only` の順に guest (fd.only は fd 名) で引く。/etc/netcd.cfg は `fd.only` の行の host を機種別の表にして引く (HDD には配らない)。
+- 起動 root の一覧は今の json (ramroot 16 行・fdroot 6 行) から写す。
+
 ## 5. 荷物と root を揃える (段 C1・C3・C2)
 ### 5-1. C1 — PowerMac の荷物を計画から作る
 - IB の `$(HD_PKG_LIST)` のレシピを 2 行にする: `mkpkg.py --plan build/packages.yaml --machine powermac --dir user=$(KB_SH_OUT) --dir out=$(KB_OUT) --output $(HD_DIR)` (古い *.PKG を消す) → IP (BOOT.PKG・PLAN.BIN を書き、`packages.list` を置き場の *.PKG から作る)。IP は「root.iso = カーネルに埋めた root」「PRODUCT.ELF の pair・build ID」の確かめと BOOT だけになる。PY の `boot` は `machines: [pc98]`。
-- 依存: 荷物は `$(addsuffix .bin,$(PPC_USER_APPS))` の全部と `$(UTIL_APPS)`・`$(KB_ELF)` に依る (glob の行が指す物を先に組む)。`mkpkg.py --fd-inputs` と同じ役の出力は作らない。
+- 依存: 荷物は `APP_NAMES`・`UTIL_NAMES` の .bin と、配備の行だけに名前がある物・`$(KB_ELF)` に依る (glob の行が指す物を先に組む)。`mkpkg.py --fd-inputs` と同じ役の出力は作らない。
 - **GUI.PKG**: DY の標準フォント 5 本 (`/usr/share/fonts/`、機種に依らない) に印を付けないので、PowerMac にも GUI.PKG が出来、cdinst の Normal・Full が通る (userland/system/cdinst.c の report_missing_packages は変えない)。
 - tests/support/media.py の ppc_hdd_additions の写し (`ppc_hdd_additions`) を消し、期待は `expand_plan(machine='powermac')` から引く。
-- HDD に入る道が変わる物: `/bin/{lanbench,pcm_test,pcm_play}.bin` → `/usr/bin/` (DEBUG)、`/sys/licenses/ubase/license` → `LICENSE`、`/sys/licenses/mucom88/os32.txt` → `README.OS32`、`/fonts/shino16.txt` は今のまま + `/usr/share/fonts/` の 5 本 (GUI)。Minimal で入る物は PC-98 と同じ集合 (core・base) になり、今 Minimal で入っている命令・説明書は Normal に移る。
+- HDD に入る道が変わる物: `/bin/{lanbench,pcm_test,pcm_play}.bin` → `/usr/bin/` (DEBUG)、`/sys/licenses/ubase/license` → `LICENSE`、`/sys/licenses/mucom88/os32.txt` → `README.OS32`、`/bin/in2_test.bin` → `/usr/bin/` (NORMAL)、`/sys/licenses/padmap/{license,os32.txt}` → `{LICENSE,README.OS32}`、`/fonts/shino16.txt` は今のまま + `/usr/share/fonts/` の 5 本 (GUI)。Minimal で入る物は PC-98 と同じ集合 (core・base) になり、今 Minimal で入っている命令・説明書は Normal に移る。PowerMac は鍵盤が USB だけなので、例外として usb・ohci・usbkbd・usbmouse は core に入れる (PC-98 は programs)。
+
+**C1 で決めた事**
+- C-GUI の試験像も HDD の荷物は製品と同じ計画から作る。sqlite.mod と fep.mod の生成規則を起動 root の収録条件から分け、root には従来どおり入れない。
+- GUI の字形の束は PC-98 と同じ生成規則を両機種から読む。荷物の作成時は部品と kdebug.bin の印を PPCKERN.ELF と照合する。
 
 ### 5-2. C3 — 配る CD の起動 root を PC-98 の起動 FD に揃える
 - `roots.fdroot` を `{from: [minimal], exclude: <fd: と同じ並び>, rename: <fd: と同じ並び>, add: [/fonts/shino16.kcg, /fonts/shino16.txt]}` にする。exclude・rename は PY の `fd:` (PY の `fd`) の並びを YAML の参照で共用し、`/boot/awacs.mod` (音、PC-98 の opna.mod と同じ理由) を足す。フォント 2 つは PowerMac に ROM の字形が無いので残す。/etc/netcd.cfg・/etc/system.cfg・motd は今の make の足し引きのまま。
@@ -195,7 +208,7 @@ PowerMac の .bin 規則で `APP_CONF_SH` の heap も渡す。変わるのは i
 ## 6. 検査
 期待を一覧から引く所で、製品と同じ誤りをしないために試験に手で残す見方は 3 つ:
 
-1. 荷物ごとの「必ず在る」「在ってはならない」の短い表 (MINIMAL に /sys/shell.bin・/sbin/cdinst.bin、NORMAL に /bin/sh.bin・/bin/less.bin、PowerMac のどの荷物にも /boot/vmkernel.lz4・/bin/v86.bin が無い)。
+1. 荷物ごとの「必ず在る」「在ってはならない」の短い表 (MINIMAL に /sys/shell.bin・/sbin/cdinst.bin、/bin/less.bin (base、両機種とも)、NORMAL に /bin/sh.bin、PowerMac のどの荷物にも /boot/vmkernel.lz4・/bin/v86.bin が無い)。
 2. 中身の機種: PowerMac の荷物と root の**実行像 (/bin・/sbin・/usr/bin の .bin、shell.bin) と .shlib** のヘッダに `OS32X_FLAG_PPC32` が立ち、PC-98 の荷物には 1 本も無い。データの .bin (unicode.bin・mucompcm.bin・kdebug.bin) と .mod は見ない。
 3. `userland/cmds/*.c` − v86 の名前が、PowerMac の荷物の /bin に全部在る (一覧を通らずに木の glob から)。
 

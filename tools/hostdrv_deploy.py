@@ -10,7 +10,7 @@ sudo 不要。NHDイメージ操作不要。プログラム変更時は NP21/W �
 カーネル変更時のみ nhd_deploy.py でブート領域書き込み + 再起動が必要。
 
 使い方:
-  python3 hostdrv_deploy.py sync [--tag TAG] [--no-manifest]
+  python3 hostdrv_deploy.py sync [--machine pc98|powermac] [--tag TAG] [--no-manifest]
                                                — deploy.yaml に基づくデプロイ
   python3 hostdrv_deploy.py diff               — ビルド成果物との差分表示
   python3 hostdrv_deploy.py clean              — HostDrvディレクトリをクリア
@@ -22,6 +22,7 @@ sudo 不要。NHDイメージ操作不要。プログラム変更時は NP21/W �
 **全件成功の後にだけ書き、1 件でも失敗したら既にある名札を消す。**
 """
 
+from pathlib import Path
 import subprocess
 import sys
 import os
@@ -29,7 +30,6 @@ import datetime
 import errno
 import stat
 import shutil
-import glob as globmod
 import yaml
 import filecmp
 import zlib
@@ -49,7 +49,8 @@ PROJ_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 配備定義は層別 (build/core.yaml, userland/, apps/, game/)。実体は
 # tools/deploy_manifests.py。以前はここが削除済みの tools/deploy.yaml を
 # 単独で見ており、`make deploy` が無言で何もしない状態だった。
-from deploy_manifests import DEPLOY_MANIFESTS, load_merged as _load_merged
+from deploy_manifests import (CORE_MANIFEST_RELPATHS, DEPLOY_MANIFESTS,
+                              load_merged as _load_merged, resolve_entry)
 
 
 def _resolve_hostdrv_dir():
@@ -68,6 +69,7 @@ def _resolve_hostdrv_dir():
 
 
 HOSTDRV_DIR = _resolve_hostdrv_dir()
+MACHINE = 'pc98'
 
 
 # === 配備の名札 (票 H4 §2-1 / §2-2) ===
@@ -161,7 +163,8 @@ def build_id():
     未ビルド・読み取り不能・不正な内容なら unknown (HEAD で補わない)。
     """
     try:
-        with open(os.path.join(PROJ_DIR, 'build/out/build_id.c'),
+        with open(os.path.join(PROJ_DIR, 'build/out',
+                               'ppc-powermac' if MACHINE == 'powermac' else '', 'build_id.c'),
                   encoding='utf-8') as f:
             source = f.read()
     except (OSError, UnicodeError):
@@ -401,7 +404,9 @@ def ensure_dir(guest_dir):
 
 def load_deploy_yaml():
     """層ごとの配備定義をマージして返す (tools/deploy_manifests.py に委譲)"""
-    return _load_merged(include_host_only=True)
+    # The apps/ and game/ repositories build for PC-98 only.
+    core = CORE_MANIFEST_RELPATHS if MACHINE == "powermac" else None
+    return _load_merged(core, include_host_only=True, machine=MACHINE)
 
 
 def resolve_files_from_entry(entry):
@@ -409,36 +414,32 @@ def resolve_files_from_entry(entry):
 
     Returns: list of (host_abs_path, guest_path)
     """
-    host_pattern = entry['host']
-    guest = entry['guest']
-    entry_type = entry.get('type', 'file')
-    exclude = entry.get('exclude', [])
-
     results = []
-
-    if entry_type == 'glob':
-        pattern = os.path.join(PROJ_DIR, host_pattern)
-        matched = sorted(globmod.glob(pattern))
-        for fpath in matched:
-            basename = os.path.basename(fpath)
-            if basename in exclude:
-                continue
-            if not os.path.isfile(fpath):
-                continue
-            if guest.endswith('/'):
-                g = guest + basename
-            else:
-                g = guest
-            results.append((fpath, g))
-    else:
-        fpath = os.path.join(PROJ_DIR, host_pattern)
-        if os.path.isfile(fpath):
-            g = guest + os.path.basename(fpath) if guest.endswith('/') else guest
-            results.append((fpath, g))
+    for host, guest in resolve_entry(entry, PROJ_DIR):
+        path = os.path.join(PROJ_DIR, host)
+        if os.path.isfile(path):
+            results.append((path, guest))
         else:
-            print("  Warning: {} not found".format(host_pattern))
-
+            print("  Warning: {} not found".format(host))
     return results
+
+
+def verify_powermac(root):
+    sys.path.insert(0, os.path.join(PROJ_DIR, "tools", "ppc"))
+    from mkmod import Elf
+    from ppc.install_packages import build_commit
+    from ppc.root_pair import check_modules, wire
+
+    kernel = Path(PROJ_DIR) / 'build/out/ppc-powermac/PPCKERN.ELF'
+    product = Elf((root / 'boot/vmkernel.elf').read_bytes(), 'ppc-powermac')
+    if (product.symbol('pm_distribution_pair')['value'] != zlib.crc32(wire(kernel.read_bytes())[0])
+            or build_commit(product) != build_id().encode()):
+        raise ValueError('PRODUCT.ELF distribution pair or build ID mismatch')
+    files = {'/' + p.relative_to(root).as_posix(): p for p in (root / 'boot').iterdir()}
+    for required in ('boot/gem.mod', 'sys/shell.bin', 'sbin/hsync.bin'):
+        if not (root / required).is_file():
+            raise ValueError(f'missing {required}')
+    check_modules(kernel, files)
 
 
 def do_sync(tag_filter=None, write_manifest=True):
@@ -467,7 +468,7 @@ def do_sync(tag_filter=None, write_manifest=True):
 
     print("=" * 55)
     print("  OS32 HostDrv デプロイ")
-    print("  {} 層のマニフェスト -> {}".format(len(DEPLOY_MANIFESTS), HOSTDRV_DIR))
+    print("  {} 用のマニフェスト -> {}".format(MACHINE, HOSTDRV_DIR))
     if tag_filter:
         print("  タグフィルタ: {}".format(tag_filter))
     print("=" * 55)
@@ -556,6 +557,12 @@ def do_sync(tag_filter=None, write_manifest=True):
     # ---- 名札 (票 H4 §2-2) --------------------------------------------
     # **ここまで来たのは全件成功したときだけ。** 途中の失敗は sync_failed()
     # を通って戻っており、そこで既にある名札を消してある。
+    if MACHINE == 'powermac' and not tag_filter:
+        try:
+            verify_powermac(Path(HOSTDRV_DIR))
+        except (OSError, ValueError) as exc:
+            print(f"PowerMac: {exc}", file=sys.stderr)
+            return sync_failed()
     if not write_manifest:
         remove_manifest("--no-manifest")
     elif tag_filter:
@@ -711,12 +718,13 @@ def do_ls(path='/'):
 
 
 def main():
+    global MACHINE, HOSTDRV_DIR
     if len(sys.argv) < 2:
         print("HostDrv Deploy Tool")
         print("")
         print("使い方: {} <command>".format(sys.argv[0]))
         print("")
-        print("  sync [--tag TAG] [--no-manifest]")
+        print("  sync [--machine pc98|powermac] [--tag TAG] [--no-manifest]")
         print("                    — 層別マニフェストに基づくデプロイ")
         print("                      (--no-manifest で .deploy/manifest.txt を書かない)")
         print("  diff [--tag TAG]  — ビルド成果物との差分表示")
@@ -738,6 +746,14 @@ def main():
         while i < len(sys.argv):
             if sys.argv[i] == '--tag' and i + 1 < len(sys.argv):
                 tag_filter = sys.argv[i + 1]
+                i += 2
+            elif sys.argv[i] == '--machine':
+                if i+1 >= len(sys.argv) or sys.argv[i+1] not in ('pc98', 'powermac'):
+                    sys.exit('--machine pc98|powermac')
+                MACHINE = sys.argv[i+1]
+                if MACHINE == 'powermac':
+                    HOSTDRV_DIR = os.environ.get('HOSTDRV_POWERMAC_DIR',
+                                                 os.path.join(PROJ_DIR, 'hostdrv-powermac'))
                 i += 2
             elif sys.argv[i] == '--no-manifest':
                 # 票 H4 §2-2: 調査時に名札を書かせない

@@ -219,7 +219,7 @@ def main():
         code_size = check_image_layout(elf, text_addr, text_size, entry_offset)
         shlib_dependency = '__os32_shlib_dependency' in elf.symbols
         if '__os32_snd_dependency' in elf.symbols:
-            if flags & OS32X_FLAG_SHLIB or (flags & H.OS32X_FLAG_PPC32 and shlib_dependency):
+            if flags & OS32X_FLAG_SHLIB:
                 raise H.HeaderError("unsupported sound dependency")
             flags |= H.OS32X_FLAG_SND | OS32X_FLAG_RING3
             if shlib_dependency:

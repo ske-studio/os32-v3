@@ -81,12 +81,27 @@ def deploy_paths(root, warn=False):
     return [os.path.join(root, p) for p in layers]
 
 
-def load_merged(relpaths=None, include_host_only=False):
+def machine_dirs(machine, dirs=None, plan=None):
+    if plan is None:
+        with open(os.path.join(PROJ_DIR, 'build/packages.yaml'), encoding='utf-8') as f:
+            plan = yaml.safe_load(f)
+    return {**plan.get('machines', {}).get(machine, {}), **(dirs or {})}
+
+
+def host_for(entry, machine, dirs):
+    host = entry['host']
+    if isinstance(host, dict):
+        host = host[machine]
+    return host.format_map(dirs)
+
+
+def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=None):
     """層ごとの配備定義をマージして返す。1 つも無ければ None。
 
     boot: と filesystem.directories: はカーネル層 (build/core.yaml) が持つ。
     filesystem.files: は全マニフェストを読み込み順に連結する。
     """
+    dirs = machine_dirs(machine, dirs)
     merged = {'filesystem': {'directories': [], 'files': []}}
     found = False
     paths = DEPLOY_MANIFESTS if relpaths is None else \
@@ -106,7 +121,9 @@ def load_merged(relpaths=None, include_host_only=False):
             # Boot probes are exposed under /host/test only, never installed.
             if e.get('host_only') and not include_host_only:
                 continue
-            e = dict(e)
+            if machine not in e.get('machines', [machine]):
+                continue
+            e = dict(e, host=host_for(e, machine, dirs))
             e['_manifest'] = rel    # どの層の行か (検査の報告用)
             merged['filesystem']['files'].append(e)
     if not found:
@@ -119,6 +136,33 @@ def load_merged(relpaths=None, include_host_only=False):
 def is_glob_entry(entry):
     """files: の 1 行が glob か (type: glob、または host に * を含む)"""
     return entry.get('type') == 'glob' or '*' in entry['host']
+
+
+def root_files(plan, name, entries, machine, dirs):
+    """起動一覧を指定順に解決。過去の版の入力も扱うので作業木の glob に頼らない。"""
+    from fnmatch import fnmatchcase
+
+    guests = plan['roots'][name]['add']
+    rows = list(entries)
+    for package in plan.get('packages', {}).values():
+        if machine in package.get('machines', [machine]):
+            rows.extend(package.get('files', []))
+    rows.extend(plan.get('fd', {}).get('only', []))
+    hosts = {}
+    for row in rows:
+        guest = row.get('guest', row.get('fd'))
+        if not guest or machine not in row.get('machines', [machine]):
+            continue
+        if guest in guests:
+            hosts.setdefault(guest, host_for(row, machine, dirs))
+        elif guest.endswith('/'):
+            pattern = host_for(row, machine, dirs)
+            for dest in guests:
+                base = os.path.basename(dest)
+                if (dest == guest + base and base not in row.get('exclude', [])
+                        and fnmatchcase(base, os.path.basename(pattern))):
+                    hosts.setdefault(dest, os.path.join(os.path.dirname(pattern), base))
+    return {guest: hosts[guest] for guest in guests}
 
 
 def host_only_paths():

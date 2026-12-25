@@ -52,8 +52,7 @@ def verify_deleted_paths(rows):
         write("build/sdk.mk", "")
         for path in ("build/core.yaml", "userland/deploy.yaml"):
             write(path, "filesystem: {files: [{host: docs/product.md}]}\n")
-        for path in ("build/ppc-fd-root.json", "build/ppc-ram-root.json"):
-            write(path, "{}")
+        write("build/packages.yaml", "roots: {fdroot: {add: []}}")
         for path in ("docs/readme.md", "docs/product.md", "unknown/file",
                      ".claude/skills/guide.md", ".claude/skills/tool.py"):
             write(path, "initial\n")
@@ -100,6 +99,16 @@ def verify_deleted_paths(rows):
 
 # Required REDs for the ordinary configurations in the fixed comparison cases.
 FIXED_MUTATIONS = {
+    ("hsync_boot", "pc98"): ["omit_machine_gate", "omit_boot_precheck"],
+    ("ppc_sndl_product", "powermac"): (
+        "hdd_cmd_missing snd_pkg_lib snd_pkg_diag snd_dep_lib snd_dep_diag"
+    ).split(),
+    ("ppc_install_media", "powermac"): (
+        "missing_gui_library missing_sh_launcher normal_unsplit missing_sndl_test missing_gui_fonts product_format_manual_missing "
+        "fd_hdprep_manual_missing environment_system_cfg physical_netcd product_install_kernel "
+        "marker_install_alias foreign_install_product"
+    ).split(),
+    ("package_machines", "local"): ["unmark_v86", "x86_user"],
     ("x86_media_build", "pc98"): (
         "changed_fmgen_notice x86_missing_iso"
     ).split(),
@@ -279,6 +288,9 @@ def verify_fixed_plans(rows, inventory):
     gdt = "sys/arch/x86/kernel/gdt.c"
     iso = "tools/ci/compare_install_iso.py"
     cases = [
+        ("tests/system/hsync_boot.py", {("hsync_boot", "pc98")}, "none", [], False, False),
+        ("tests/system/ppc_sndl_product.py", {("ppc_sndl_product", "powermac")}, "none", [], False, False),
+        ("tests/tools/package_machines.py", {("package_machines", "local")}, "none", [], False, False),
         ("tests/infra/x86_media_build.py", M, H, [], False, False),
         ("tests/infra/ci.py docs/INDEX.md", structural | trial, H, ["core"], False, False),
         ("userland/rust/libos32gui/src/lib.rs", M | I | Q | gui_client, H, P, True, True),
@@ -369,7 +381,7 @@ def verify_fixed_plans(rows, inventory):
         for path in fixture_files:
             write(path, "")
         for path in (registry_path, GENERATED, "build/sources/ownership.mk", "build/sdk.mk", declaration,
-                     "build/core.yaml", "build/ppc-fd-root.json", "build/ppc-ram-root.json"):
+                     "build/core.yaml", "build/packages.yaml"):
             write(path, Path(path).read_text())
         write(header, "/* unused */")
         base = commit()
@@ -485,7 +497,7 @@ def verify_fixed_plans(rows, inventory):
                 key = entry["id"], entry["config"]
                 row = by_id[key[0]]
                 required = FIXED_MUTATIONS.get(key)
-                if gate == "weekly" or required is None:
+                if required is None or (gate == "weekly" and key not in weekly):
                     required = [m["id"] for m in row["mutations"] if m["config"] == key[1]]
                 if ci.exemption(row, key[1], gate):
                     required = []

@@ -35,22 +35,20 @@ KB_GUI_BINS ?= $(KB_SH_OUT)/gshell.bin
 endif
 ifeq ($(IMAGE),powermac)
 ifneq ($(PPC_FD_PROFILE),1)
-KB_GFXDIAG_BIN := $(KB_SH_OUT)/gfxdiag.bin
+KB_GFXDIAG_BIN := $(KB_SH_OUT)/system/gfxdiag.bin
 # The product CD opts in to all four; the C-GUI root has no room for them.
 ifneq ($(PPC_C_GUI),1)
 # The window acceptance root has no room for lz4 either.
-KB_LZ4_BIN := $(KB_SH_OUT)/lz4.bin
-KB_ROOT_BINS += $(KB_SH_OUT)/ime.bin $(KB_SH_OUT)/df.bin
-KB_DIAG_BINS := $(addprefix $(KB_SH_OUT)/,pcm_test.bin pcm_play.bin lanbench.bin)
+KB_LZ4_BIN := $(KB_SH_OUT)/system/lz4.bin
+KB_ROOT_BINS += $(KB_SH_OUT)/cmds/ime.bin $(KB_SH_OUT)/cmds/df.bin
+KB_DIAG_BINS := $(addprefix $(KB_SH_OUT)/diag/,pcm_test.bin pcm_play.bin lanbench.bin)
 ifeq ($(PPC_ROOT_DIAG),1)
 KB_ROOT_BINS += $(KB_DIAG_BINS)
 else
-KB_INSTALL_DIAG_BINS := $(KB_DIAG_BINS) $(KB_GFXDIAG_BIN)
 KB_GFXDIAG_BIN :=
 endif
-KB_INSTALL_DIAG_BINS += $(KB_SH_OUT)/in2_test.bin
-KB_ROOT_BINS += $(KB_SH_OUT)/gfxmodes.bin $(KB_SH_OUT)/osriview.bin $(KB_SH_OUT)/imgconv.bin
-KB_ROOT_BINS += $(KB_SH_OUT)/imgview.bin
+KB_ROOT_BINS += $(KB_SH_OUT)/system/gfxmodes.bin $(KB_SH_OUT)/cmds/osriview.bin $(KB_SH_OUT)/cmds/imgconv.bin
+KB_ROOT_BINS += $(KB_SH_OUT)/cmds/imgview.bin
 endif
 endif
 # The window acceptance root has no room for the composer command.
@@ -66,27 +64,26 @@ ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_MUCOM_BIN) $(KB_GFXDIAG_
 KB_INSTALLERS := $(if $(filter 1,$(FEATURE_IDE)),$(addprefix $(KB_SH_OUT)/,install.bin cdinst.bin))
 include build/apps.mk
 ifeq ($(IMAGE),powermac)
-# Long diagnostic name goes directly to MINIMAL.PKG (ISO root is 8.3).
-KB_FEP_DIAG := $(KB_SH_OUT)/fep_meta_test.bin
-KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib sndl_test.bin)
 include build/utils-list.mk
+KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib diag/sndl_test.bin)
 ifneq ($(PPC_FD_PROFILE),1)
 ifneq ($(PPC_C_GUI),1)
-KB_INSTALLERS += $(KB_SH_OUT)/fsck.bin
+KB_INSTALLERS += $(KB_SH_OUT)/cmds/fsck.bin
 endif
-# MINIMAL.PKG の収録順を維持する。先頭 5 本の後は sh・lz4 も含めて名前順。
-KB_UTIL_FIRST := $(filter $(APP_NAMES),man less grep hexdump cfg)
-KB_UTIL_REST := $(filter-out $(KB_UTIL_FIRST),$(filter $(APP_NAMES),$(APPS_cmds) lz4) sh)
-KB_UTIL_BINS := $(addprefix $(KB_SH_OUT)/,$(addsuffix .bin,$(UTIL_NAMES) \
-  $(filter-out $(basename $(notdir $(ROOT_BINS))),$(KB_UTIL_FIRST) $(sort $(KB_UTIL_REST)))))
-KB_UTIL_BINS += $(KB_SH_OUT)/fdisk.bin
 endif
 endif
 KB_ROOT_SHELL = $(KB_SH_OUT)/shell.bin
 ROOT_OBJCOPY := $(KB_OBJCOPY)
 ROOT_ELF_FORMAT := elf32-powerpc
 ROOT_CPU := powerpc
-ROOT_MANIFEST ?= build/ppc-ram-root.json
+PPC_ROOT_NAME ?= ramroot
+ifeq ($(origin ROOT_MANIFEST),undefined)
+ROOT_MANIFEST := $(KB_OUT)/root-template.json
+$(KB_OUT)/root-template.json: build/packages.yaml build/core.yaml userland/deploy.yaml tools/mkpkg.py tools/deploy_manifests.py build/targets/ppc-powermac.mk
+	@mkdir -p $(@D)
+	python3 -B tools/mkpkg.py --plan build/packages.yaml --machine powermac --root-json $(PPC_ROOT_NAME) > $@.tmp
+	mv $@.tmp $@
+endif
 PPC_UNICODE ?= build/out/unicode.bin
 include build/messages.mk
 ROOT_DEPS ?= assets/mozc/LICENSE assets/mozc/README.OS32 build/out/messages.db assets/fonts/shino16.kcgfont assets/fonts/JF-Dot-Shinonome16-LICENSE.txt $(PPC_UNICODE) $(KB_ROOT_SHELL) \
@@ -116,12 +113,12 @@ KB_ROOT_FATX := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fatx.mo
 KB_ROOT_TEMPLATE := $(ROOT_MANIFEST)
 ifeq ($(INSTALL_CD_PHYSICAL),1)
 KB_ROOT_TEMPLATE := $(KB_OUT)/physical-root.json
-$(KB_ROOT_TEMPLATE): build/ppc-fd-root.json build/targets/ppc-powermac.mk
+$(KB_ROOT_TEMPLATE): $(KB_OUT)/root-template.json build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
 	python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); del d["/etc/netcd.cfg"]; print(json.dumps(d))' $< > $@.tmp
 	mv $@.tmp $@
 $(KB_ELF): $(KB_ROOT_TEMPLATE)
-else ifeq ($(KB_ROOT_TEMPLATE),build/ppc-fd-root.json)
+else ifeq ($(PPC_ROOT_NAME),fdroot)
 ROOT_DEPS += assets/ppc-fd-netcd.cfg
 endif
 ifneq ($(filter-out build/out/ppc-user/link-sh,$(KB_SH_OUT))$(KB_ROOT_DIAG)$(KB_ROOT_FEP)$(KB_ROOT_GEM)$(KB_ROOT_ATAPI)$(KB_ROOT_USB)$(KB_INSTALLERS)$(PPC_SYSTEM_CFG),)
@@ -455,6 +452,18 @@ $(KB_OUT)/kdebug.bin: $(KB_OUT)/kdebug.elf $(KB_DIAG_METADATA) tools/mkmod.py to
 
 include build/ppc-user.mk
 include build/mucom.mk
+ifeq ($(IMAGE),powermac)
+ifneq ($(filter 1,$(PPC_FD_PROFILE) $(PPC_C_GUI)),1)
+# What the package plan takes from the tables, plus the files named only by a deploy row.
+HD_APPS := $(foreach n,$(APP_NAMES),$(KB_SH_OUT)/$(notdir $(APP_DIR_$(n)))/$(n).bin)
+HD_APPS += $(patsubst %,$(KB_SH_OUT)/cmds/%.bin,$(UTIL_NAMES)) $(KB_SH_OUT)/cmds/fsck.bin $(KB_SH_OUT)/cmds/fdisk.bin $(KB_SH_OUT)/diag/in2_test.bin
+HD_APPS += $(KB_SH_OUT)/sh.bin $(KB_SH_OUT)/mucom-build/mucom.bin
+HD_APPS += $(KB_SH_OUT)/gshell.bin $(KB_SH_OUT)/libos32gui.shlib $(PPC_GUI_BINS:$(PPC_USER_OUT)/%=$(KB_SH_OUT)/%)
+HD_USER := $(filter-out $(KB_SND_BINS),$(HD_APPS))
+HD_MODULES := $(addsuffix .mod,$(MOD_BUILT) fep) kdebug.bin
+$(HD_PKG_LIST): $(HD_USER) $(addprefix $(HD_DIR)/bound/,$(HD_MODULES))
+endif
+endif
 ifneq ($(KB_SH_OUT),)
 KB_GENERATED_OWNERS += $(KB_SH_OUT)/crt0-stamped.S|CPU固有実装|ppc
 endif
@@ -462,15 +471,16 @@ endif
 # root の像に入るユーザーのバイナリ。この make の規則 (build/ppc-user.mk、置き場 PPC_USER_OUT) が像の置き場
 # KB_SH_OUT に出すなら、そのまま組む。置き場が違う時 (link の像は置き場と profile が別) は、置き場と profile を
 # 替えて同じ Makefile を呼ぶ (呼ばれた側は置き場が一致するので、そのまま組む)。
+KB_USER_FILES := $(sort $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_SND_BINS) $(HD_USER))
 .PHONY: kb-user
 ifeq ($(KB_SH_OUT),$(PPC_USER_OUT))
-kb-user: $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) $(KB_INSTALL_DIAG_BINS)
+kb-user: $(KB_USER_FILES)
 else
 kb-user:
-	$(MAKE) ARCH=ppc PLATFORM=powermac IMAGE=$(IMAGE) PPC_USER_OUT=$(KB_SH_OUT) $(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) $(KB_INSTALL_DIAG_BINS)
+	$(MAKE) ARCH=ppc PLATFORM=powermac IMAGE=$(IMAGE) PPC_USER_OUT=$(KB_SH_OUT) $(KB_USER_FILES)
 
 # 並列時も再帰 make が更新した実ファイルの時刻を親で読み直す。
-$(ROOT_BINS) $(KB_ROOT_SHELL) $(KB_INSTALLERS) $(KB_FEP_DIAG) $(KB_SND_BINS) $(KB_UTIL_BINS) $(KB_INSTALL_DIAG_BINS): kb-user ;
+$(KB_USER_FILES): kb-user ;
 endif
 
 ifeq ($(IMAGE),powermac)
@@ -480,7 +490,7 @@ endif
 PPC_FD_OUT ?= $(KB_OUT)-fd
 PPC_PHYSICAL_OUT ?= $(KB_OUT)-physical
 PPC_RESCUE_FLAGS := IMAGE=powermac PPC_FD_PROFILE=1 FEATURE_SQLITE=0 FEATURE_FEP=0 FEATURE_KDEBUG=0 KB_ROOT_FEP= KB_ROOT_FATX= \
-  ROOT_MANIFEST=build/ppc-fd-root.json PPC_SYSTEM_CFG=assets/ppc-fd-system.cfg
+  PPC_ROOT_NAME=fdroot PPC_SYSTEM_CFG=assets/ppc-fd-system.cfg
 .PHONY: fd-media physical-install-elfs
 fd-media:
 	$(MAKE) $(PPC_RESCUE_FLAGS) KB_OUT=$(PPC_FD_OUT) KB_SH_OUT=$(PPC_FD_OUT)/user kernel $(PPC_FD_OUT)/fd.iso

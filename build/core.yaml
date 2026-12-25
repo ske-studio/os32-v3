@@ -38,6 +38,7 @@ filesystem:
   files:
     # BSD notices accompany kernel/module binaries on CD, both FDs and HDD.
     - host: build/out/licenses/pc98-drivers.lz4
+      machines: [pc98]
       guest: /sys/licenses/pc98-drivers.lz4
       tags: [core]
     - host: lib/corejson/LICENSE
@@ -53,85 +54,122 @@ filesystem:
       guest: /sys/sfloat.txt
       tags: [core]
     - host: sys/arch/x86/kernel/x87_emu_vendor/LICENSE-I386C-FPU.TXT
+      machines: [pc98]
       guest: /sys/x87emu.txt
       tags: [core]
     - host: assets/gfx/sync.cfg
+      machines: [pc98]
       guest: /etc/gfx/sync.cfg
       tags: [gui]
     # The boot picture (assets/pc98splash.png); user.osri is never deployed.
-    - host: assets/splash/splash.osri
+    - host: {pc98: assets/splash/splash.osri, powermac: "{out}/splash.osri"}
       guest: /boot/splash.osri
       tags: [data]
     # --- カーネルイメージ (LZ4圧縮) ---
+    - host: "{out}/hdd/PRODUCT.ELF"
+      machines: [powermac]
+      guest: /boot/vmkernel.elf
+      host_only: true
+      tags: [core]
     - host: build/out/vmkernel.lz4
+      machines: [pc98]
       guest: /boot/vmkernel.lz4
       tags: [core]
     # --- Paired debug module (also copied by hsync boot) ---
-    - host: build/out/kdebug.bin
+    - host: "{bound}/kdebug.bin"
       guest: /boot/kdebug.bin
       tags: [core]
     # --- Paired SQLite module (also copied by hsync boot) ---
-    - host: build/out/sqlite.mod
+    - host: "{bound}/sqlite.mod"
       guest: /boot/sqlite.mod
       tags: [core]
     # --- Paired FEP module (also on the recovery FD and copied by hsync boot) ---
-    - host: build/out/fep.mod
+    - host: "{bound}/fep.mod"
       guest: /boot/fep.mod
       tags: [core]
-    - host: build/out/fatx.mod
+    - host: "{bound}/fatx.mod"
       guest: /boot/fatx.mod
       tags: [programs]
     # --- Paired POST_ROOT ATAPI driver (also on FD) ---
-    - host: build/out/atapi.mod
+    - host: "{bound}/atapi.mod"
       guest: /boot/atapi.mod
       tags: [core]
     # --- Paired ROM glyph reader (also on FD) ---
-    - host: build/out/kcg.mod
+    - host: "{bound}/kcg.mod"
+      machines: [pc98]
       guest: /boot/kcg.mod
       tags: [core]
     # --- Paired FM/snd (also on FD) ---
-    - host: build/out/opna.mod
+    - host: "{bound}/opna.mod"
+      machines: [pc98]
       guest: /boot/opna.mod
       tags: [core]
-    - host: build/out/fm.mod
+    - host: "{bound}/fm.mod"
+      machines: [pc98]
       guest: /boot/fm.mod
       tags: [core]
     # --- Paired PCM (excluded from rescue FD) ---
-    - host: build/out/pcm86.mod
+    - host: "{bound}/pcm86.mod"
+      machines: [pc98]
       guest: /boot/pcm86.mod
       tags: [core]
-    - host: build/out/pcm.mod
+    - host: "{bound}/pcm.mod"
+      machines: [pc98]
       guest: /boot/pcm.mod
       tags: [core]
     # --- Paired V86 BIOS/I/O (also on FD) ---
-    - host: build/out/v86.mod
+    - host: "{bound}/v86.mod"
+      machines: [pc98]
       guest: /boot/v86.mod
       tags: [core]
     # --- Paired LAN/82557 and SerialFS transport (also on FD) ---
-    - host: build/out/e82557.mod
+    - host: "{bound}/e82557.mod"
+      machines: [pc98]
       guest: /boot/e82557.mod
       tags: [core]
-    - host: build/out/lgy98.mod
+    - host: "{bound}/lgy98.mod"
+      machines: [pc98]
       guest: /boot/lgy98.mod
       tags: [core]
-    - host: build/out/usb.mod
+    - host: "{bound}/usb.mod"
       guest: /boot/usb.mod
+      machines: [pc98]
       tags: [programs]
-    - host: build/out/ohci.mod
+    - host: "{bound}/usb.mod"
+      guest: /boot/usb.mod
+      machines: [powermac]
+      tags: [core]
+    - host: "{bound}/ohci.mod"
       guest: /boot/ohci.mod
+      machines: [pc98]
       tags: [programs]
-    - host: build/out/xgip.mod
+    - host: "{bound}/ohci.mod"
+      guest: /boot/ohci.mod
+      machines: [powermac]
+      tags: [core]
+    - host: "{bound}/xgip.mod"
+      machines: [pc98]
       guest: /boot/xgip.mod
       tags: [programs]
-    - host: build/out/hidpad.mod
+    - host: "{bound}/hidpad.mod"
       guest: /boot/hidpad.mod
       tags: [programs]
-    - host: build/out/usbmouse.mod
+    - host: "{bound}/usbmouse.mod"
       guest: /boot/usbmouse.mod
+      machines: [pc98]
       tags: [programs]
-    - host: build/out/usbkbd.mod
+    - host: "{bound}/usbmouse.mod"
+      guest: /boot/usbmouse.mod
+      machines: [powermac]
+      tags: [core]
+    - host: "{bound}/usbkbd.mod"
       guest: /boot/usbkbd.mod
+      machines: [pc98]
       tags: [programs]
+    - host: "{bound}/usbkbd.mod"
+      guest: /boot/usbkbd.mod
+      machines: [powermac]
+      tags: [core]
     - host: THIRD_PARTY.md
       guest: /sys/licenses/THIRD_PARTY.md
       tags: [docs]
@@ -143,21 +181,49 @@ filesystem:
       tags: [docs]
     # --- Paired Cirrus/WAB (also on FD) ---
     # Optional forced Trident backend; gui only, outside BOOT/MINIMAL/FD.
-    - host: build/out/trident.mod
+    - host: "{bound}/trident.mod"
+      machines: [pc98]
       guest: /boot/trident.mod
       tags: [gui]
-    - host: build/out/cirrus.mod
+    - host: "{bound}/cirrus.mod"
+      machines: [pc98]
       guest: /boot/cirrus.mod
       tags: [core]
     # --- Paired HWDEV (copied by hsync boot; loaded only after KDEBUG is running) ---
-    - host: build/out/hwdev.mod
+    - host: "{bound}/hwdev.mod"
+      machines: [pc98]
       guest: /boot/hwdev.mod
       tags: [core]
     # --- GF_DRIVER production HAL (independent of KDEBUG) ---
-    - host: build/out/geforce.mod
+    - host: "{bound}/geforce.mod"
+      machines: [pc98]
       guest: /boot/geforce.mod
       tags: [core]
     # --- カーネルデータ ---
     - host: build/out/unicode.bin
       guest: /sys/unicode.bin
+      tags: [core]
+    - host: "{bound}/awacs.mod"
+      machines: [powermac]
+      guest: /boot/awacs.mod
+      tags: [core]
+    - host: "{bound}/gem.mod"
+      machines: [powermac]
+      guest: /boot/gem.mod
+      tags: [core]
+    - host: "{out}/motd.txt"
+      machines: [powermac]
+      guest: /etc/motd
+      tags: [core]
+    - host: "assets/fonts/shino16.kcgfont"
+      machines: [powermac]
+      guest: /fonts/shino16.kcg
+      tags: [core]
+    - host: "assets/fonts/JF-Dot-Shinonome16-LICENSE.txt"
+      machines: [powermac]
+      guest: /fonts/shino16.txt
+      tags: [core]
+    - host: "build/out/licenses/powermac-bsd.lz4"
+      machines: [powermac]
+      guest: /sys/licenses/powermac-bsd.lz4
       tags: [core]

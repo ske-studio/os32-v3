@@ -1,13 +1,15 @@
 #!/bin/bash
 # 候補を手元で確かめて push し、restructure-build の run 番号を run.txt に書く (PM、2026-12-22)。落ちたら先へ進まない。
-# 使い方: tools/ci/push_candidate.sh <候補の名>   前提: ~/os32-tmp/run/<名>/base.txt
+# 使い方: tools/ci/push_candidate.sh <候補の名> <a か b>   前提: その木の HEAD が候補、 ~/os32-tmp/run/<名>/base.txt
 set -euo pipefail
-n=$1; r=$HOME/os32-tmp/run/$n; base=$(cat $r/base.txt); cd $HOME/wt/os32-v3/$n
+n=$1; r=$HOME/os32-tmp/run/$n; base=$(cat $r/base.txt); t=${2:?作業木 a か b}; [[ $t = [ab] ]]; cd $HOME/wt/os32-v3/$t
 export CROSS_DIR=/home/hight/opt/cross PPC_CROSS_DIR=/home/hight/opt/cross-ppc CCACHE_DIR=/home/hight/os32-tmp/ccache-shared
 sha=$(git rev-parse HEAD); echo $sha > $r/sha.txt
-~/os32-tmp/bin/omake -j10 all > $r/make98.log 2>&1; echo "pc98 ok"
-~/os32-tmp/bin/omake -j10 ARCH=ppc PLATFORM=powermac all > $r/makeppc.log 2>&1; echo "ppc ok"
-~/os32-tmp/bin/omake -j10 ARCH=ppc PLATFORM=powermac IMAGE=kboot-link all > $r/makelink.log 2>&1; echo "link ok"
+# 使い回す木なので、前の枝の生成物を消してから組む (U134)。
+~/os32-tmp/bin/omake clean > $r/clean.log 2>&1; rm -rf build/out
+~/os32-tmp/bin/omake -j4 all > $r/make98.log 2>&1; echo "pc98 ok"
+~/os32-tmp/bin/omake -j4 ARCH=ppc PLATFORM=powermac all > $r/makeppc.log 2>&1; echo "ppc ok"
+~/os32-tmp/bin/omake -j4 ARCH=ppc PLATFORM=powermac IMAGE=kboot-link all > $r/makelink.log 2>&1; echo "link ok"
 # 触った検査 (KAPI の生成物だけが理由の物も) を変異なしで 1 回 (U130)。
 mkdir -p $r/tmp-touched
 touched=$(python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base $base --push)
@@ -27,4 +29,5 @@ git push -q -f origin $sha:refs/heads/wt/$n
 id=""; for i in $(seq 1 20); do
   id=$(gh run list --workflow restructure-build --branch wt/$n --limit 5 --json databaseId,headSha -q ".[]|select(.headSha==\"$sha\")|.databaseId" | head -1); [ -n "$id" ] && break; sleep 10; done
 [ -n "$id" ] || { echo "restructure-build の run が見つからない" >&2; exit 1; }
+rm -rf $r/tmp $r/tmp-touched $r/tmp-edge
 echo $id > $r/run.txt; echo "PUSHED $sha run=$id weekly=$(grep -c . $r/weekly.txt)"

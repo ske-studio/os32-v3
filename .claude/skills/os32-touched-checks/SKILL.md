@@ -24,4 +24,4 @@ python3 -B .claude/skills/os32-touched-checks/touched_checks.py --base <REV> --w
 
 ## 注意
 - 選択の正典は `tests/support/impact.py` と CI。このスクリプトはその関数を呼ぶだけで、規則を持たない。結果が CI と違ったら CI を採り、スクリプトを直す。
-- 作業木で回すときは作業木の中で実行する (`git rev-parse --show-toplevel` を根にする): `cd /home/hight/wt/os32-v3/<名> && python3 -B .claude/skills/os32-touched-checks/touched_checks.py`。
+- 作業木で回すときは作業木の中で実行する (`git rev-parse --show-toplevel` を根にする): `cd /home/hight/wt/os32-v3/<a か b> && python3 -B .claude/skills/os32-touched-checks/touched_checks.py`。

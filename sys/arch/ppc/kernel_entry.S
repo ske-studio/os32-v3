@@ -17,6 +17,11 @@ ppc_kernel_entry:
     cmplw 3,8
     bne ppc_kernel_entry_stop
     cmplwi 4,PM_HANDOFF_BYTES
+    beq 1f
+    cmplwi 4,PM_HANDOFF_BYTES_V2
+    bne ppc_kernel_entry_stop
+1:  lwz 9,8(8)
+    cmplw 4,9
     bne ppc_kernel_entry_stop
 #endif
     mr 3,5                      /* Preserve CI across the BSS loop, in a GPR. */
