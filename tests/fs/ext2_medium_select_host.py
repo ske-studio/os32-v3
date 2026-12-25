@@ -79,7 +79,7 @@ def compile_fixture(root, exe):
                 "sys/platform/pc98", "lib", "sdk/include/os32")
     sources = ("sys/fs/ext2/ext2_fmt.c", "sys/fs/ext2/ext2_layout.c", "sys/fs/pc98pt.c",
                "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/dev/block/loop_dev.c",
-               "sys/dev/block/ext2_medium_loop.c")
+               "sys/dev/block/ext2_medium_loop.c", "sys/dev/block/ext2_medium_usb.c")
     subprocess.run(["gcc", "-std=gnu11", "-O1", "-D__cdecl=", *["-I"+i for i in includes],
                     FIXTURE, *sources, "-o", exe], cwd=root, check=True)
 
@@ -207,6 +207,16 @@ def verify(config):
         compile_fixture(ROOT, exe)
         numbered(exe, Path(tmp))
         subprocess.run(["qemu-x86_64", exe, "registration"], check=True)
+        disk = Path(tmp) / "ud1"
+        with disk.open("wb") as image:
+            image.truncate(513 * 1024 * 1024 + 7 * 512)
+        usb = subprocess.run(["qemu-x86_64", exe, "usb"], cwd=tmp, capture_output=True, text=True)
+        if usb.returncode:
+            raise Failure(usb.stderr.strip() or "USB medium selection")
+        with disk.open("rb") as image:
+            image.seek(1024 + 24)
+            if image.read(4) != struct.pack("<I", 2):
+                raise Failure("FAIL usb_4k")
         for case in (Case(state="mounted", rc=-17), Case(state="range", rc=INVAL),
                      Case(state="legacy", rc=NOPART)):
             with tempfile.TemporaryDirectory(dir=tmp) as folder:

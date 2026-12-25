@@ -824,7 +824,10 @@ int vfs_fd_backing_stale(int fd)
 {
     if (fd < VFS_FIRST_FILE_FD || fd >= VFS_MAX_OPEN_FILES) return 0;
     VfsFile *f = &open_files[fd];
-    return f->in_use && (f->stale || fd_resource_check(f) == VFS_ERR_STALE);
+    if (!f->in_use) return 0;
+    if (f->stale) return 1;
+    if (!f->ops->resource_check) return vfs_ctx_backing_stale(f->fs_ctx);
+    return fd_resource_check(f) == VFS_ERR_STALE;
 }
 
 int vfs_fd_is_stale(int fd)
@@ -1025,5 +1028,6 @@ int vfs_sync_fd(int fd)
     if (!f->in_use) return VFS_ERR_STALE;
     if (f->lifetime == VFS_FD_FONT) return VFS_ERR_INVAL;
     if (f->stale) return VFS_ERR_STALE;
-    return f->ops->sync ? f->ops->sync(f->fs_ctx) : VFS_ERR_NOSYS;
+    int rc = f->ops->sync ? f->ops->sync(f->fs_ctx) : VFS_ERR_NOSYS;
+    return rc ? rc : vfs_ctx_flush(f->fs_ctx);
 }

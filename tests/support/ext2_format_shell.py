@@ -17,7 +17,7 @@ LENGTH = {"short": 2400, "long": 4000, "groups": 524320,
 REJECTION = {"empty": "no approved partition (-13)", "broken": "invalid partition or length (-10)",
              "tiny": "insufficient space (-5)", "busy": "device busy or reservation unavailable (-17)",
              "gui": "disk write not allowed (-1)"}
-USAGE = "format <0-3|hdN|lo0-lo3> [SECTORS]"
+USAGE = "format <0-3|hdN|lo0-lo3|ud0-ud1> [SECTORS]"
 OLD = "r4-old-file"
 NEW = "r4-new-file"
 LOOP = "r4-loop-file"

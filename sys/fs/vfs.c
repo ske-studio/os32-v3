@@ -524,7 +524,7 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
         ops = fs_registry[i];
         if (kstrcmp(fstype, ops->name)) continue;
         for (int j = 0; j < VFS_MAX_FS; j++) {
-            if (mounts[j].in_use && mounts[j].ops == ops &&
+            if (mounts[j].in_use && (mounts[j].ops == ops || dev_type == VFS_DEV_USB) &&
                 mounts[j].dev_type == dev_type && mounts[j].dev_id == dev_id)
                 return VFS_ERR_EXIST;
         }
@@ -715,6 +715,19 @@ void vfs_umount(const char *prefix)
     }
 }
 
+/* An ext2 image can sit on udN or on another loop without an FS
+ * generation hook. Ask the backing device only for loop stale checks. */
+int vfs_ctx_backing_stale(void *ctx)
+{
+    for (int i = 0; i < VFS_MAX_FS; i++) {
+        MountPoint *m = &mounts[i];
+        if (!m->in_use || m->fs_ctx != ctx) continue;
+        if (m->dev_type != VFS_DEV_USB && m->dev_type != VFS_DEV_LOOP) return 0;
+        return dev_block_ioctl(dev_find(m->dev_name), DEV_BLOCK_BACKING_STALE, 0) > 0;
+    }
+    return 0;
+}
+
 int vfs_ctx_flush(void *fs_ctx)
 {
     for (int i = 0; i < VFS_MAX_FS; i++) {
@@ -782,6 +795,9 @@ int vfs_dev_mount_count(int drive)
     if (drive >= OS32_DRV_LOOP(0) && drive < OS32_DRV_LOOP(LOOP_MAX_SLOTS)) {
         type = VFS_DEV_LOOP;
         drive -= OS32_DRV_LOOP(0);
+    } else if (drive == OS32_DRV_USB(0) || drive == OS32_DRV_USB(1)) {
+        type = VFS_DEV_USB;
+        drive -= OS32_DRV_USB(0);
     } else if (drive < 0 || drive >= VFS_DEV_UNIT_MAX) return VFS_ERR_INVAL;
     for (i = 0; i < VFS_MAX_FS; i++) {
         if (mounts[i].in_use && mounts[i].dev_type == type &&

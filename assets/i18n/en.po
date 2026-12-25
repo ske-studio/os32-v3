@@ -1346,7 +1346,7 @@ msgstr "Show IDE drive geometry"
 
 msgctxt "app:sh"
 msgid "help_format"
-msgstr "Format a drive to ext2"
+msgstr "Format a drive to ext2 (USB requires 512-byte sectors)"
 
 msgctxt "app:sh"
 msgid "help_os32gui"

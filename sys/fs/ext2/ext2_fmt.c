@@ -5,12 +5,12 @@
 #include "ext2_layout.h"   /* 大きさの固定点 (票 TASK_HDD_INSTALL N7) */
 #include "ext2_medium_contract.h"
 
-static const struct ext2_medium_ops *media[EXT2_MEDIUM_LOOP + 1];
+static const struct ext2_medium_ops *media[EXT2_MEDIUM_USB + 1];
 
 int ext2_medium_register(int kind, const struct ext2_medium_ops *ops)
 {
-    if (kind < EXT2_MEDIUM_HD || kind > EXT2_MEDIUM_LOOP || !ops) return -1;
-    if (kind == EXT2_MEDIUM_LOOP && !ops->claims) return -1;
+    if (kind < EXT2_MEDIUM_HD || kind > EXT2_MEDIUM_USB || !ops) return -1;
+    if (kind != EXT2_MEDIUM_HD && !ops->claims) return -1;
     if (media[kind]) return -1;
     media[kind] = ops;
     return 0;
@@ -269,15 +269,19 @@ int ext2_format_range(const struct ext2_medium_ops *ops, int drive, u32 base, u3
 
 const struct ext2_medium_ops *ext2_loop_medium(int drv)
 {
-    const struct ext2_medium_ops *loop = media[EXT2_MEDIUM_LOOP];
-    if (loop && loop->claims(drv)) return loop;
+    for (int kind = EXT2_MEDIUM_LOOP; kind <= EXT2_MEDIUM_USB; kind++) {
+        const struct ext2_medium_ops *ops = media[kind];
+        if (ops && ops->claims(drv)) return ops;
+    }
     return NULL;
 }
 
 static const struct ext2_medium_ops *format_medium(int drv)
 {
-    const struct ext2_medium_ops *loop = ext2_loop_medium(drv);
-    return loop ? loop : media[EXT2_MEDIUM_HD];
+    const struct ext2_medium_ops *ops = ext2_loop_medium(drv);
+    /* Never let an unregistered or invalid udN reach HD unit masking. */
+    if (ops || VFS_MOUNT_DEV_TYPE(drv) == VFS_DEV_USB) return ops;
+    return media[EXT2_MEDIUM_HD];
 }
 
 /* The previous managed provider accepts only a whole, pre-approved root.
@@ -293,9 +297,28 @@ static int platform_install_format_hd(int drv, u32 sectors)
 }
 #endif
 
-static int mounted_loop(const struct ext2_medium_ops *ops, int drive)
+static int mounted_medium(const struct ext2_medium_ops *ops, int drive)
 {
-    return ops == media[EXT2_MEDIUM_LOOP] && vfs_dev_mount_count(drive) > 0;
+    return ops != media[EXT2_MEDIUM_HD] && vfs_dev_mount_count(drive) > 0;
+}
+
+/* Keep udN registered until the last transfer, even across a detach. */
+static int format_usb(const struct ext2_medium_ops *ops, int drive, u32 sectors)
+{
+    if (mounted_medium(ops, drive)) return EXT2_ERR_BUSY;
+    Device *dev = ops->dev(drive);
+    if (dev_block_ioctl(dev, DEV_BLOCK_MOUNTED, NULL)) return EXT2_ERR_IO;
+    u32 start, len;
+    int rc = ops->find_part(drive, &start, &len, NULL);
+    if (!rc) {
+        if (!sectors || sectors > len) sectors = len;
+        if (sectors > EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS))
+            sectors = EXT2L_MAX_SECTORS(EXT2_MAX_GROUPS);
+        rc = format_range(1, ops, drive, start, len, sectors, NULL);
+        if (dev_block_ioctl(dev, DEV_BLOCK_FLUSH, NULL) < 0) rc = EXT2_ERR_IO;
+    }
+    dev_block_ioctl(dev, DEV_BLOCK_UNMOUNTED, NULL);
+    return rc;
 }
 
 int ext2_format(int ide_drive, u32 total_sectors)
@@ -304,8 +327,9 @@ int ext2_format(int ide_drive, u32 total_sectors)
     int ret;
 
     const struct ext2_medium_ops *ops = format_medium(ide_drive);
+    if (ops && ops == media[EXT2_MEDIUM_USB]) return format_usb(ops, ide_drive, total_sectors);
     if (!ops || !ops->present(ide_drive)) return EXT2_ERR_IO;
-    if (mounted_loop(ops, ide_drive)) return EXT2_ERR_BUSY;
+    if (mounted_medium(ops, ide_drive)) return EXT2_ERR_BUSY;
     if (ops == media[EXT2_MEDIUM_HD] && (unsigned)ide_drive < VFS_DEV_UNIT_MAX &&
         platform_install_medium())
         return platform_install_format_hd(ide_drive, total_sectors);
@@ -331,8 +355,9 @@ int ext2_format_at(int ide_drive, u32 start_lba, u32 length)
     u32 disk_sectors;
 
     const struct ext2_medium_ops *ops = format_medium(ide_drive);
+    if (ops && ops == media[EXT2_MEDIUM_USB]) return EXT2_ERR_INVAL;
     if (!ops || !ops->present(ide_drive)) return EXT2_ERR_IO;
-    if (mounted_loop(ops, ide_drive)) return EXT2_ERR_BUSY;
+    if (mounted_medium(ops, ide_drive)) return EXT2_ERR_BUSY;
     if (ops->total_sectors(ide_drive, &disk_sectors) != 0) return EXT2_ERR_IO;
     /* 範囲の検査。**どれか 1 つでも外れたら 1 バイトも書かない**。
      *   - 長さ 0 / 開始が IPL・区画表・ローダ (LBA 0〜17) に掛かる

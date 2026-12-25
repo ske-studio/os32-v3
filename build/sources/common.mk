@@ -23,7 +23,7 @@ C_COMMON_COMPILE_ONLY_PPC := sys/kern/fep_boot.c sys/kern/sqlite_engine.c $(C_EX
 C_COMMON_IDE = sys/dev/ata/ide_device.c sys/dev/ide/device_ide.c sys/dev/ata/ide.c sys/dev/ata/ide_addr.c
 C_COMMON_LOOP = sys/dev/loop/device_loop.c sys/dev/block/loop_dev.c
 ifeq ($(FEATURE_LOOP),1)
-C_COMMON_LOOP += sys/fs/fat/fatx_module.c sys/dev/block/ext2_medium_loop.c
+C_COMMON_LOOP += sys/fs/fat/fatx_module.c sys/dev/block/ext2_medium_loop.c sys/dev/block/ext2_medium_usb.c
 endif
 C_COMMON = $(C_COMMON_CORE) $(foreach f,$(IMAGE_FEATURES),$(if $(filter 1,$(FEATURE_$(f))),$(C_COMMON_$(f))))
 INCLUDE_COMMON += sys/hal/input sys/kern sys/hal/gfx sys/hal/sound sys/hal/time sys/include sys/kern/init sys/kern/console sys/kern/irq sys/kern/module sys/kern/time sys/kern/mm sys/dev/ide sys/dev/kcg sys/dev/loop sys/dev/pci sys/hal/block sys/kern/dev sys/dev/block sys/fs/ext2 sys/fs/fat sys/fs/isofs sys/fs/serialfs

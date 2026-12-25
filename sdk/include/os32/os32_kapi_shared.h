@@ -17,6 +17,7 @@
 /* ext2_format / ext2_format_at drive selector for lo0 through lo3 (v88). */
 #define OS32_DRV_HDPART(u, n) ((u) | ((n) << 2))
 #define OS32_DRV_LOOP(slot) (0x0600 + (slot))
+#define OS32_DRV_USB(n) (0x0700 + (n))
 
 #define OS32_TICK_HZ 100 /* Logical jiffies per second. */
 

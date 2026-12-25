@@ -287,6 +287,10 @@ static int cmd_format(int argc, char **argv)
         p += 2;
         if (*p < '0' || *p > '3' || p[1]) goto usage;
         drv = OS32_DRV_LOOP(*p - '0');
+    } else if (p[0] == 'u' && p[1] == 'd') {
+        if ((p[2] != '0' && p[2] != '1') || p[3]) goto usage;
+        drv = OS32_DRV_USB(p[2] - '0');
+        sects = 0;
     } else {
         drv = hd_drive_number(p);
         if (drv < 0) goto usage;
@@ -307,18 +311,39 @@ static int cmd_format(int argc, char **argv)
         sh_msg(ATTR_RED, M_FORMAT_UNSUPPORTED);
         return SH_STATUS_ERROR;
     }
-    if (drv < OS32_DRV_LOOP(0) && g_api->ide_write_sectors(drv, 0, 0, NULL)) {
+    /* A zero sector count checks disk write permission before dispatch. */
+    if ((drv < OS32_DRV_LOOP(0) || drv >= OS32_DRV_USB(0)) &&
+        g_api->ide_write_sectors(drv, 0, 0, NULL)) {
         sh_msg(ATTR_RED, M_FORMAT_DENIED);
         return SH_STATUS_ERROR;
     }
+    if (drv >= OS32_DRV_USB(0)) {
+        int mounts = g_api->dev_mount_count(drv);
+        if (mounts) {
+            ret = mounts > 0 ? -17 : -1;
+            goto failed;
+        }
+        /* A zero-length read detects detach or reattachment (size discovery
+         * may report STALE before yes). A medium swap in the same reader
+         * reports 28h on the first WRITE, which aborts format. */
+        ret = g_api->dev_blk_read(argv[1], 0, 0, NULL);
+        if (ret && ret != OS32_ERR_STALE) goto failed;
+        if (!sh_ask_yes(M_FORMAT_CONFIRM, argv[1])) {
+            sh_msg(ATTR_WHITE, M_FORMAT_CANCEL);
+            return SH_STATUS_ERROR;
+        }
+        ret = g_api->dev_blk_read(argv[1], 0, 0, NULL);
+        if (ret) goto failed;
+    }
     sh_msg(ATTR_YELLOW, M_FORMATTING, argv[1]);
     ret = g_api->ext2_format(drv, sects);
-    if (ret != 0) {
-        sh_msg(ATTR_RED, M_FORMAT_FAILED, format_reason(ret), ret);
-        return SH_STATUS_ERROR;
-    }
+    if (ret) goto failed;
     sh_msg(ATTR_GREEN, M_FORMAT_DONE);
     return 0;
+
+failed:
+    sh_msg(ATTR_RED, M_FORMAT_FAILED, format_reason(ret), ret);
+    return SH_STATUS_ERROR;
 
 usage:
     shell_print_help(argv[0]);
@@ -724,7 +749,7 @@ static const ShellCmd sys_cmds[] = {
     { "lsblk",  cmd_lsblk,    "",              M_HELP_LSBLK },
     { "dev",    cmd_lsblk,    "",              M_HELP_DEV },
     { "ide",    cmd_ide,    "[0-3]",         M_HELP_IDE },
-    { "format", cmd_format, "<0-3|hdN|lo0-lo3> [SECTORS] | hdUpN [ext2|fat]", M_HELP_FORMAT },
+    { "format", cmd_format, "<0-3|hdN|lo0-lo3|ud0-ud1> [SECTORS] | hdUpN [ext2|fat]", M_HELP_FORMAT },
     { "os32gui",cmd_os32gui,"[on|off|-t seconds]", M_HELP_OS32GUI },
     { "gfxmode",cmd_gfxmode,"<backend>|list [bpp]|monitor [<h-h> <v-v> <MHz>|none]|test <bpp>|test <WxH> [bpp] [Hz]|set <bpp>|set <WxH> [bpp] [Hz]|set default|diag stripes|altwin|off",M_HELP_GFXMODE },
     { "gfinit", shell_cmd_gfinit, "inspect <sid> | abort <sid> --allow-write", M_HELP_GFINIT },

@@ -4,11 +4,15 @@
 
 ## SYNOPSIS
 
-`format <0-3|hdN|lo0-lo3> [SECTORS]`
+`format <0-3|hdN|lo0-lo3|ud0-ud1> [SECTORS]`
 
 `format hdUpN [ext2|fat]`
 
 ## DESCRIPTION
+
+USB は `lsblk` で名前を確認し、先に `umount` する。対象は 512 バイトセクタの `ud0`・`ud1` のみ。
+`format ud0` に `yes` と答えると、区画表も含めて先頭から上書きする。既存のデータは失われる。
+確認中から完了まで媒体を抜き差ししない。初期化後は `mount /u ud0 ext2` で付ける。
 
 HD への書き込みは CUI シェルで行う。`hd2` のような指定には区画番号が必要になる。
 fdisk で番号を確認する。`format hd0p2 ext2` は `yes` の後に第 2 区画全体を使う。種類を省くと ext2 を指定した扱いになる。
@@ -18,7 +22,9 @@ FAT の区画は `format hd0p2 fat` のように fat を明記する。区画表
 32 MiB 未満、使用中、ほかの区画と重なる場合は初期化できない。起動 FD など /boot/fatx.mod のない媒体では使えない。
 初期化後は `mount /dos hd0p2 fat` で付ける。OS32 で初期化した区画の DOS・Windows での読み書きは未確認。
 
-ext2 は番号付きで表の最初の OS32 (PowerMac は Apple_UNIX_SVR2) より後、かつ 512 MiB 超なら 4 KiB。
+USB の ext2 は OS32 の fsck では修復できないため、ホストの e2fsck を使う。
+
+ext2 は USB または番号付きで表の最初の OS32 (PowerMac は Apple_UNIX_SVR2) より後の区画で、作成サイズが 512 MiB 超なら 4 KiB。
 書く前に `[EXT2] format: 4096-byte blocks` と表示する。起動用の先頭区画など、ほかは 1 KiB。
 
 番号なしの HD は既存 OS32 区画の先頭から作る。HD に書ける端末で全対象区画を先に umount する。
@@ -28,7 +34,7 @@ ext2 は番号付きで表の最初の OS32 (PowerMac は Apple_UNIX_SVR2) よ�
 ## OPTIONS
 
 - `DRIVE` — HD は `0`〜`3`、loop は `lo0`〜`lo3`。拡張番号 `hdN` (4〜2147483647、先頭ゼロ不可) は現在未対応。loop は先に losetup で像を装着する
-- `SECTORS` — 要求するセクタ数 (省略時: 2880)。実際に作る長さは要求・区画の長さ・16,384 グループの上限のうち一番小さい物
+- `SECTORS` — 要求するセクタ数 (省略時は USB なら媒体全体、ほかは 2880)。実際に作る長さは要求・区画の長さ・16,384 グループの上限のうち一番小さい物
 
 ## EXAMPLES
 

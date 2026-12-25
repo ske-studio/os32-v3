@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import struct
+import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -41,18 +42,40 @@ def verify(config):
     asm.write_text(f'.section .data\n.globl medium\nmedium:\n.incbin "{outer}"\n.globl mo\nmo:\n.incbin "{mo}"\n')
     halt = out / "halt.h"
     halt.write_text("#ifndef __ASSEMBLER__\nvoid _halt(void);\n#endif\n")
-    raw = probe(["-DSTORAGE_PROBE", "-include", str(halt), "-DOS32_FATX", "-DOS32_FATX_EXFAT=0",
-           "-Isys/fs/fat/fatfs", "-Isys/hal/time", "-Isys/kern/time"],
-          extra_sources=[asm, "sys/kern/sys.c", "tests/support/fixtures/loop_mount/storage.c",
-                         "sys/dev/usb/usb_blkdev.c", "sys/dev/usb/umass_bbb.c",
-                         "sys/dev/usb/scsi_cmd.c", "sys/fs/fat/fatx_vfs.c",
-                         "sys/fs/fat/fatx_diskio.c", "sys/fs/fat/fatfs/ff.c",
-                         "sys/fs/fat/fatfs/ffunicode.c", "lib/os_time.c"])
+    large = out / "usb-large.img"
+    size = 513 * 1024 * 1024 + 7 * 512
+    with large.open("w+b") as disk:
+        disk.truncate(size)
+        raw = probe(
+            [f"-DLARGE_BYTES={size}", "-DSTORAGE_PROBE", "-include", str(halt),
+             "-DOS32_FATX", "-DOS32_FATX_EXFAT=0", "-Isys/fs/fat/fatfs",
+             "-Isys/hal/time", "-Isys/kern/time"],
+            extra_sources=[asm, "sys/dev/block/ext2_medium_usb.c", "sys/kern/sys.c",
+                           "tests/support/fixtures/loop_mount/storage.c", "sys/dev/usb/usb_blkdev.c",
+                           "sys/dev/usb/umass_bbb.c", "sys/dev/usb/scsi_cmd.c", "sys/fs/fat/fatx_vfs.c",
+                           "sys/fs/fat/fatx_diskio.c", "sys/fs/fat/fatfs/ff.c",
+                           "sys/fs/fat/fatfs/ffunicode.c", "lib/os_time.c"], stdin=disk)
 
     writes, syncs = struct.unpack_from("<II", raw)
     print(f"100 files: WRITE={writes} SYNC={syncs}")
     image = raw[8:8 + len(initial)]
-    written = raw[8 + len(initial):]
+    written = raw[8 + len(initial):8 + len(initial) + len(blank)]
+    ext = out / "usb-ext2.img"
+    ext.write_bytes(raw[8 + len(initial) + len(blank):-4])
+    format_writes, = struct.unpack_from("<I", raw, len(raw) - 4)
+    print(f"513 MiB + 7 sectors: format WRITE={format_writes}")
+    with large.open("rb") as disk:
+        disk.seek(1024)
+        sb = disk.read(1024)
+    require(struct.unpack_from("<I", sb, 24)[0] == 2, "usb_4k")
+    require(struct.unpack_from("<I", sb, 4)[0] == size // 4096, "USB sector rounding")
+    subprocess.run(["e2fsck", "-fn", large], check=True)
+    require(subprocess.check_output(["debugfs", "-R", "cat /probe", large]) == b"hello",
+            "large USB ext2 contents")
+    require(struct.unpack_from("<I", ext.read_bytes(), 1024 + 24)[0] == 0, "small USB 1 KiB")
+    subprocess.run(["e2fsck", "-fn", ext], check=True)
+    require(subprocess.check_output(["debugfs", "-R", "cat /probe", ext]) == b"hello",
+            "USB ext2 contents")
     (out / "mo-written.img").write_bytes(written)
     require(len(written) == len(blank) and written[:2048] == blank[:2048], "MO geometry")
     require(written[2048:4096] == written[4096:6144], "MO FAT copies")

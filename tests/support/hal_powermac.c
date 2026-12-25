@@ -26,6 +26,14 @@ void mouse_legacy_snapshot(i16 *dx, i16 *dy, u8 *buttons, i16 *x, i16 *y)
     *dx = 9;
     *buttons = MOUSE_BTN_LEFT;
 }
+#if CHECK_INPUT
+/* No IME transition is pending: the cooked reader must reach the USB key. */
+int input_ime_action_due(u32 popped) { return 0; }
+int input_ime_cancel_pending(void) { return 0; }
+int ring3_wait_pending(void) { return 0; }
+u32 legacy_cooked_popped(void) { return 0; }
+int ppc_irq_enabled(void) { return 0; }
+#endif
 u32 ppc_irq_save(void) { return 0; }
 void ppc_irq_restore(u32 flags) {}
 

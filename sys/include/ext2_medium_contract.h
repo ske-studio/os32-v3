@@ -13,19 +13,22 @@ struct ext2_medium_ops {                 /* 引数 drv は KAPI から来た値�
     struct _Device *(*dev)(int drv);                    /* ext2 の I/O が使う装置 */
     void (*after_write)(void);                          /* 0 可。書込 1 回ごとの mount 側の後始末 (HD: 読みのキャッシュの破棄) */
     u32  min_lba;                                       /* format_at の開始の下限 (HD = EXT2_FMT_MIN_LBA) */
-    int (*claims)(int drv);  /* LOOP は番号のみ照合。HD は 0 可、選択時に呼ばない。 */
+    int (*claims)(int drv);  /* LOOP・USB は番号のみ照合。HD は 0 可、選択時に呼ばない。 */
 };
 struct install_access;
 int ext2_format_range(const struct ext2_medium_ops *ops, int drv, u32 base, u32 length,
                       u32 sectors, const struct install_access *access);
 
-/* LOOP が未登録または番号が対象外なら、HD の登録値 (未登録なら NULL) を使う。 */
+/* USB 番号は未登録・対象外なら NULL。ほかは LOOP が引き受けなければ
+ * HD の登録値 (未登録なら NULL) を使う。 */
 #define EXT2_MEDIUM_HD   0
 #define EXT2_MEDIUM_LOOP 1
-int ext2_medium_register(int kind, const struct ext2_medium_ops *ops);   /* 0 / -1 (範囲外・NULL・二重・LOOP の claims 欠落) */
+#define EXT2_MEDIUM_USB  2
+int ext2_medium_register(int kind, const struct ext2_medium_ops *ops);   /* 0 / -1 (範囲外・NULL・二重・LOOP・USB の claims 欠落) */
 extern const struct ext2_medium_ops ext2_medium_ide_ops;                 /* sys/platform/pc98/storage/ext2_medium_ide.c */
 
 const struct ext2_medium_ops *ext2_loop_medium(int drv);
 extern const struct ext2_medium_ops ext2_medium_loop_ops;
+extern const struct ext2_medium_ops ext2_medium_usb_ops;
 
 #endif

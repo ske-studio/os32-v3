@@ -138,6 +138,11 @@ static int calls, fail;
 void gfx_vsync_wait(void) {}
 void display_flip_pages(int d, int a) {}
 u8 *display_planar_plane(unsigned i) { return planes[i]; }
+void *kmemset(void *dst, int value, u32 n)
+{
+    return __builtin_memset(dst, value, n);
+}
+
 void *kmemcpy(void *dst, const void *src, u32 n)
 {
     for (u32 i = 0; i < n; ++i) ((u8 *)dst)[i] = ((const u8 *)src)[i];

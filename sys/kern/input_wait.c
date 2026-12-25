@@ -11,7 +11,7 @@
 
 int ime_apply_absolute(u32 action);
 
-/* Installed by the PC-98 provider. kboot reads its provider directly. */
+/* Both keyboard providers install this reader when IME support is built. */
 enum InputReadStep input_read_cooked(int cancel, int interruptible, int *key)
 {
     int enabled = _irq_enabled();

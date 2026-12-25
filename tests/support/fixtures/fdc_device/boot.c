@@ -3,7 +3,7 @@
 #include "kstring.h"
 
 static int displayed_ng, logged, continued, filesystems;
-const struct ext2_medium_ops ext2_medium_ide_ops, ext2_medium_loop_ops;
+const struct ext2_medium_ops ext2_medium_ide_ops, ext2_medium_loop_ops, ext2_medium_usb_ops;
 const struct SfsSessionFg sfs_session_fg;
 int __real_dev_register(Device *dev);
 

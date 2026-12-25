@@ -102,7 +102,7 @@
 | 断る時 | 一覧に無い・範囲の外 | `gfxmode: not in the mode list of this device and monitor` |
 
 - `gfxmode test` の終了コード (新設): 10 = seen (Enter)、11 = cancelled、12 = timeout、1 = 失敗、2 = 使い方。0 は返さない (0 しか渡らない道で seen と読まれないため)。
-- 組み込み (cmd_gfxmode): test の結果が「終了・10」の時だけ `Keep this mode for the GUI? (y/N)` を聞き、y なら同じ引数で `gfxmodes.bin set …` を起動する。10〜12 は sh の状態 0。GUI の端末の sh には終了コードが渡らない (userland/shell/sh_launch.inc の `sh_exec_result`) ので聞かない (GUI では Settings を使う)。
+- 組み込み (cmd_gfxmode): test の結果が「終了・10」の時だけ `Keep this mode for the GUI? (y/N)` を聞き、y なら同じ引数で `gfxmodes.bin set …` を起動する。10〜12 は sh の状態 0。GUI の端末の sh も KAPI v115 から終了コードを受け取り、同じ問いを出す。
 - 命令の buffer (cmd_sys.c の `cmd_gfxmode`) を 64 B にし、入らない引数は使い方で断る。
 
 ### 3-3 gshell が当てる (GUI の起動の時だけ)

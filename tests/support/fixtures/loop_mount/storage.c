@@ -1,4 +1,6 @@
 #include "../fail.h"
+#include "ext2.h"
+#include "ext2_medium_contract.h"
 #include "sys/dev/usb/umass_bbb.h"
 #include "fat/fatx_module.h"
 #include "loop_contract.h"
@@ -16,12 +18,25 @@ static u32 sector = 512;
 static int kind, pvds;
 static u8 replacement[2880 * 512];
 static u8 *inserted = medium;
-static int writes, syncs, wp;
+static u32 capacity = sizeof(replacement);
+static int format_writes;
+
+static int writes, syncs, wp, detach_after, fail_flush;
 static u8 pool[4][64], dma[16384], output[9 * 2048];
 static int slots, allocated, fail_alloc, cancel, sense, reads, tur;
 static struct usb_xfer *pending;
 static const struct usb_class *cls = &usb_stor_class;
 static struct usb_iface a, b;
+
+/* The host provides a sparse, writable image on stdin for the large disk. */
+static void image_io(u32 offset, void *buf, int len, int writing)
+{
+    int rc;
+    __asm__ volatile("int $0x80" : "=a"(rc) : "a"(19), "b"(0), "c"(offset), "d"(0) : "memory");
+    FAIL_IF(rc != offset, "USB image seek");
+    __asm__ volatile("int $0x80" : "=a"(rc) : "a"(writing ? 4 : 3), "b"(0), "c"(buf), "d"(len) : "memory");
+    FAIL_IF(rc != len, "USB image transfer");
+}
 
 void wall_time_date(ClockDate *t) { *t = (ClockDate){.year=2026, .month=1, .day=1}; }
 u32 usbp_ms(void) { static u32 ms; return ++ms; }
@@ -76,13 +91,14 @@ void usb_wait(int (*done)(void *), void *ctx)
     }
     u8 *p = pending->buf.va;
     u8 op = p[15];
-    u32 tag = le32_rd(p + 4), lba = (u32)p[19] << 8 | p[20];
+    u32 tag = le32_rd(p + 4), lba = (u32)p[17] << 24 | (u32)p[18] << 16 | (u32)p[19] << 8 | p[20];
     if (op == 0x28 || op == 0x2a) {
         u32 n = (u32)p[22] << 8 | p[23];
         FAIL_IF(sector == 2048 && (n > 8 || le32_rd(p + 8) != n * sector), "sector_2048_chunks");
         FAIL_IF(kind == 5 && op == 0x2a, "cd_write");
         if (kind == 5 && lba == 16) pvds++;
     }
+    if (op == 0x35 && fail_flush) sense = 0x3a;
     int failed = op != 3 && sense;
     if (op == 0x35) syncs++;
     if (!op) tur++;
@@ -99,18 +115,25 @@ void usb_wait(int (*done)(void *), void *ctx)
             return;
         }
         if (op == 0x2a) {
-            FAIL_IF(pending->len > sizeof(dma) || lba + pending->len / sector > sizeof(replacement) / sector, "write_chunks");
+            FAIL_IF(pending->len > sizeof(dma) || lba + pending->len / sector > capacity / sector, "write_chunks");
             writes++;
-            if (!failed) kmemcpy(inserted + lba * sector, p, pending->len);
+            if (detach_after && writes == detach_after) cancel = 1;
+            if (!failed) {
+                if (inserted) kmemcpy(inserted + lba * sector, p, pending->len);
+                else image_io(lba * sector, p, pending->len, 1);
+            }
         } else if (op == 0x28) {
-            FAIL_IF(pending->len > sizeof(dma) || lba + pending->len / sector > sizeof(replacement) / sector, "read_chunks_16k");
-            kmemcpy(p, inserted + lba * sector, pending->len);
+            FAIL_IF(pending->len > sizeof(dma) || lba + pending->len / sector > capacity / sector, "read_chunks_16k");
+            if (inserted) kmemcpy(p, inserted + lba * sector, pending->len);
+            else image_io(lba * sector, p, pending->len, 0);
             reads++;
         } else {
             kmemset(p, 0, pending->len);
             if (op == 0x5a) p[3] = wp;
             else if (op == 0x25) {
-                u32 last = sizeof(replacement) / sector - 1;
+                u32 last = capacity / sector - 1;
+                p[0] = last >> 24;
+                p[1] = last >> 16;
                 p[2] = last >> 8;
                 p[3] = last;
                 p[6] = sector >> 8;
@@ -197,6 +220,8 @@ void platform_reset(void)
     send_bytes(counts, sizeof(counts));
     send_bytes(medium, 2880 * 512);
     send_bytes(mo, sizeof(replacement));
+    send_bytes(replacement, sizeof(replacement));
+    send_bytes(&format_writes, sizeof(format_writes));
     __asm__ volatile("int $0x80" :: "a"(1), "b"(0));
     FAIL("reset");
 }
@@ -349,6 +374,69 @@ static void large_media(void)
     kind = 0;
 }
 
+static void usb_ext2(void)
+{
+    int drv = OS32_DRV_USB(0), w = writes, s = syncs;
+    FAIL_IF(ext2_init() || ext2_medium_register(EXT2_MEDIUM_USB, &ext2_medium_usb_ops),
+            "usb_ext2_init");
+    FAIL_IF(!ext2_format(drv, 0), "absent_usb");
+    kmemset(replacement, 0, sizeof(replacement));
+    inserted = replacement;
+    plug(&a);
+    sense = 0x3a;
+    FAIL_IF(!ext2_format(drv, 0), "usb_no_medium");
+    sector = 2048;
+    FAIL_IF(!ext2_format(drv, 0) || !vfs_mount("/u", "ud0", "ext2"), "usb_rejects_2048");
+    sector = 512;
+    wp = 128;
+    FAIL_IF(!ext2_format(drv, 0) || writes != w, "usb_protected");
+    wp = 0;
+    inserted = medium;
+    FAIL_IF(dev_blk_read_lba(dev_find("ud0"), 0, 0, NULL), "usb_confirm");
+    inserted = replacement;
+    kmemset(replacement, 0xa5, sizeof(replacement));
+    sense = 0x28;
+    FAIL_IF(dev_blk_read_lba(dev_find("ud0"), 0, 0, NULL) || !ext2_format(drv, 0) ||
+            writes != w + 1 || sense, "format_medium_changed_on_first_write");
+    for (u32 i = 0; i < sizeof(replacement); i++)
+        FAIL_IF(replacement[i] != 0xa5, "format_changed_new_medium");
+    kmemset(replacement, 0, sizeof(replacement));
+    w = writes;
+    inserted = output;
+    detach_after = w + 1;
+    FAIL_IF(!ext2_format(drv, 0) || dev_find("ud0") || writes != w + 1, "format_detach");
+    detach_after = 0;
+    inserted = replacement;
+    cls->release(&d, &a);
+    cancel = 0;
+    plug(&a);
+    for (u32 i = 0; i < sizeof(replacement); i++)
+        FAIL_IF(replacement[i], "format_replacement_changed");
+    fail_flush = 1;
+    FAIL_IF(!ext2_format(drv, 0) || syncs != s + 1, "usb_format_flush_error");
+    fail_flush = 0;
+    FAIL_IF(ext2_format(drv, 0) || syncs != s + 2, "usb_format_flush");
+    FAIL_IF(vfs_mount("/u", "ud0", "ext2"), "usb_ext2_mount");
+    w = writes;
+    FAIL_IF(ext2_format(drv, 0) != EXT2_ERR_BUSY || writes != w, "format_mounted_ud_busy");
+    int fd = vfs_open("/u/probe", O_CREAT | O_WRONLY);
+    s = syncs;
+    FAIL_IF(fd < 0 || vfs_write_fd(fd, "hello", 5) != 5 || vfs_sync_fd(fd) ||
+            syncs != s + 1, "usb_ext2_fsync");
+    vfs_close(fd);
+    FAIL_IF(vfs_umount_checked("/u") || vfs_mount("/u", "ud0", "ext2"), "usb_ext2_remount");
+    FAIL_IF(vfs_write("/u/a.iso", output, 512) < 0 || loop_dev_attach("/u/a.iso", 0),
+            "usb_ext2_loop");
+    Device *loop = dev_find("lo0");
+    FAIL_IF(dev_block_ioctl(loop, DEV_BLOCK_BACKING_STALE, NULL), "usb_ext2_live");
+    FAIL_IF(vfs_sync(), "usb_ext2_sync");
+    cls->detach(&d, &a);
+    FAIL_IF(dev_block_ioctl(loop, DEV_BLOCK_BACKING_STALE, NULL) != 1, "usb_ext2_stale");
+    loop_dev_detach(0);
+    FAIL_IF(vfs_umount_checked("/u"), "usb_ext2_umount");
+    cls->release(&d, &a);
+}
+
 int probe_storage(void)
 {
     FatxModuleApi api;
@@ -427,6 +515,18 @@ int probe_storage(void)
     for (u32 i = 0; i < sizeof(replacement); i++)
         FAIL_IF(replacement[i], "replacement_changed");
     large_media();
+    usb_ext2();
+    inserted = NULL;
+    capacity = LARGE_BYTES;
+    plug(&a);
+    int start = writes;
+    FAIL_IF(ext2_format(OS32_DRV_USB(0), 0), "large_usb_format");
+    format_writes = writes - start;
+    FAIL_IF(vfs_mount("/u", "ud0", "ext2") || vfs_write("/u/probe", "hello", 5) < 0 ||
+            vfs_umount_checked("/u"), "large_usb_mount_write_umount");
+    cls->detach(&d, &a);
+    cls->release(&d, &a);
+    capacity = sizeof(replacement);
     inserted = medium;
     plug(&a);
     FAIL_IF(vfs_mount("/u", "ud0", "fat"), "reboot_mount");

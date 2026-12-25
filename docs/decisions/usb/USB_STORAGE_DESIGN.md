@@ -1,6 +1,6 @@
 # USB の大容量 usbstor.mod — USB メモリ・MO・CD/DVD (TASK_USB_CLASSES の段 B1・S1〜S5)
 
-> 状態: **現行 (2026-12-25)** — B1・S1〜S4 実装済み (S2〜S4 は両機種の受入待ち)、S5 未着手。返事待ちは無い (上書きしてよい媒体は §12、現物の用意はユーザー)。段の状態は票 TASK_USB_CLASSES が持つ。
+> 状態: **現行 (2026-12-25)** — B1・S1〜S5 実装済み (S2〜S5 は両機種の受入待ち)。返事待ちは無い (上書きしてよい媒体は §12、現物の用意はユーザー)。段の状態は票 TASK_USB_CLASSES が持つ。
 > 出所: fable が起草し、Opus と sol がレビューした。確定 2026-12-24。
 
 FAT・exFAT の側は [FAT_MODULE_DESIGN](../fs/FAT_MODULE_DESIGN.md) (以下 fat-mod)、USB の芯は [USB_DESIGN](USB_DESIGN.md)・[USB_PARTS_DESIGN](USB_PARTS_DESIGN.md)、並ぶ設計は [USB_EHCI_DESIGN](USB_EHCI_DESIGN.md)・[USB_AUDIO_DESIGN](USB_AUDIO_DESIGN.md)・[USB_MIDI_DESIGN](USB_MIDI_DESIGN.md)。「境目 N」は票 TASK_USB_CLASSES の「設計どうしの境目」の N 番、「TASK §N」は同じ票の節 (§0 の表の「計画・票」の列は、確定の前の計画の節)。
@@ -137,7 +137,7 @@ int usbstor_module_init(const struct usb_class **out);   /* sys/dev/usb/usbstor_
 
 ### USB 上の像を loop で付けた時
 - FAT の resource_check と書きの復旧は、媒体の確認より先に DEV_BLOCK_BACKING_STALE を調べる。正なら FAT の控えと FD を失効させる。未対応の装置の負値は失効としない。
-- loop_ioctl は像の FD から vfs_fd_backing_stale で外側の resource_check を呼ぶ。像が重なる時も先に付けた外側へ順に戻る。一時的な IO エラーと導入中の BUSY は失効としない。外側の ext2 は S5 で扱う。
+- loop_ioctl は像の FD から vfs_fd_backing_stale で外側の resource_check を呼ぶ。像が重なる時も先に付けた外側へ順に戻る。一時的な IO エラーと導入中の BUSY は失効としない。外側が ext2 の場合は S5 で vfs_fd_backing_stale から USB・loop の DEV_BLOCK_BACKING_STALE を直接調べる。
 - 抜去後、内側を最初に触っても STALE になる。内側を外し、loop を解放してから外側を外す。sync が失敗した場合だけ上の表の破棄の行を出す。S2 の読み取り専用 FAT は sync が成功するので表示しない。
 
 ## 5. S3 — 書き、同期、取り外せる媒体、書き込み禁止
@@ -167,7 +167,11 @@ extern const struct ext2_medium_ops ext2_medium_usb_ops;
 - ext2_fmt.c の媒体の表を 3 に。`ext2_loop_medium` を「claims を持つ媒体 (LOOP・USB) を順に聞く」に。両機種の `platform_ext2_resolve` (pc98/storage/ext2_medium_ide.c、powermac/partition_view.c の `platform_ext2_resolve`) はこれを先に呼んでいるので、機種の側は登録の 1 行だけ。
 - ext2_vfs.c の媒体の種類の検査に VFS_DEV_USB。`vfs_dev_mount_count` (vfs.c) に USB の範囲。入口は `mount /u ud0 ext2`。2048 B の媒体は mount が失敗する。
 - **範囲 (PM 決定)**: 区画なしの全体だけ + `format ud0`。MBR の区画は読まない。`format` は userland/shell/cmd_sys.c の `cmd_format` に `ud0`・`ud1` を足し (`OS32_DRV_USB(n)` = 0x0700 + n を sdk/include/os32/os32_kapi_shared.h の OS32_DRV_* の隣に新設し、ext2_vfs.c と同じ STATIC_ASSERT で mount の番号と揃える。KAPI の関数は足さない)、使い方の文 (cmd_sys.c) と案内の文を両方の言語で直す。大きさを省いた時は媒体の全体 (今の既定 2880 は `ud` に使わない — 実装の段で format の道を確かめる)。format の終わりに、USB の媒体の時だけ `DEV_BLOCK_FLUSH` を 1 回 (負は format の失敗)。
+- 全体または指定した長さを媒体長と既存の上限で切り、512 MiB 超なら 4 KiB、ほかは 1 KiB ブロックで作る。USB も HD と同じく書込権限がなければ確認前に断る。
 - **mount 中の format は断る**: ext2_fmt.c の `mounted_loop` を「claims を持つ媒体 (LOOP・USB) が mount 中」に広げ、今の BUSY の文 (cmd_sys.c) で返す。
+
+- S5 実装では `vfs_sync_fd` も FS の同期成功後に USB を flush する。USB は FAT と ext2 の重複 mount も断る。
+- `format` は使用中なら確認前に断り、`yes` の前後で長さ 0 の読みを行う。長さ 0 の読みで検出できるのは機器の抜き差しだけで、新規接続直後のセクタ長の確定による STALE は確認前だけ許す。機器を挿したまま媒体を交換した場合は最初の WRITE が媒体交換 (sense 28h) で失敗し、再送せずに中止する。カーネルでも使用中を調べ、媒体確認から flush まで MOUNTED / UNMOUNTED で番号を保持する。`ext2_format_at` の USB 指定は断る。
 
 ## 8. MO — 種類 07h と subclass、実物を挿すまで分からない所
 種類 07h (光磁気) と 00h の違いは INQUIRY の 1 バイトだけで、使う命令は同じ (SCSI の規格は手元で未照合)。subclass の違いは CDB の長さだけ。

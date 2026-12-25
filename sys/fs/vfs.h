@@ -263,7 +263,7 @@ void vfs_umount(const char *prefix);
  *   sync の負値      … 書き戻せなかった (マウントは残る)
  * 既存の vfs_umount (void、sync の失敗を捨てる) は変えない ([ABI])。 */
 int  vfs_umount_checked(const char *prefix);
-/* HD 0〜3 または OS32_DRV_LOOP(slot) のマウント数。ルート・別名も数える。
+/* HD 0〜3、OS32_DRV_LOOP(slot) または OS32_DRV_USB(n) のマウント数。ルート・別名も数える。
  * 対象外の番号は VFS_ERR_INVAL。KAPI dev_mount_count。 */
 int  vfs_dev_mount_count(int drive);
 int  vfs_is_mounted(const char *prefix);
@@ -456,6 +456,7 @@ int  vfs_fd_rename_busy(void *fs_ctx, const char *rel_old, const char *rel_new);
 int  vfs_fd_pinned_busy(void *fs_ctx, int has_ino, u32 ino, const char *rel);
 /* 失効の問い合わせ (常駐 SQLite 接続の開き直し判断用)。1 = 失効 */
 int  vfs_fd_backing_stale(int fd);
+int  vfs_ctx_backing_stale(void *ctx);
 int  vfs_fd_is_stale(int fd);
 /* 使用中の印 (loop_dev が付ける)。印の付いた実体の unlink と置き換えは BUSY */
 int  vfs_fd_set_pinned(int fd, int on);

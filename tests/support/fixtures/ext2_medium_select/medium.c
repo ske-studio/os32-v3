@@ -1,6 +1,7 @@
 /* Real formatter, PC-98 partition parser and loop driver run against files in
  * the fixture directory. Trace physical byte ranges including image headers. */
 #include <stdio.h>
+#include "../fail.h"
 #include <stdlib.h>
 #include <string.h>
 #include "dev.h"
@@ -26,6 +27,8 @@ int vfs_part_busy(int unit, u32 start, u32 sectors)
 int vfs_dev_mount_count(int drv)
 {
     if (drv >= OS32_DRV_LOOP(0) && drv < OS32_DRV_LOOP(4)) return 0;
+    if (drv == OS32_DRV_USB(0)) return 1;
+    if (drv == OS32_DRV_USB(1)) return 0;
     if (drv < 0 || drv > 3) abort();
     return mode("mounted");
 }
@@ -43,12 +46,15 @@ void ext2_read_cache_reset(void) { puts("cache"); }
 
 Device *dev_raw_disk(unsigned unit)
 {
+    FAIL_IF(!state, "USB reached HD");
     printf("lookup %u\n", unit);
     return unit < 4 && !mode("absent") ? &disks[unit] : NULL;
 }
 
 static int disk_ioctl(Device *disk, int cmd, void *arg)
 {
+    if (cmd == DEV_BLOCK_MOUNTED || cmd == DEV_BLOCK_UNMOUNTED || cmd == DEV_BLOCK_FLUSH)
+        return 0;
     if (cmd == DEV_BLOCK_GEOMETRY) {
         printf("geometry %d\n", disk->bus_id);
         ((struct platform_disk_geometry *)arg)->total_sectors = capacity;
@@ -72,7 +78,7 @@ Device *dev_find(const char *name)
 {
     printf("find %s\n", name);
     for (int i = 0; i < 4; i++)
-        if (!strcmp(name, disks[i].name)) return &disks[i];
+        if (disks[i].name && !strcmp(name, disks[i].name)) return &disks[i];
     return NULL;
 }
 
@@ -123,6 +129,8 @@ int vfs_write_fd(int fd, const void *buf, u32 n)
     return fwrite(buf, 1, n, backing);
 }
 
+static int ready(Device *d, u32 *gen) { *gen = 1; return 0; }
+
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "registration")) {
@@ -131,8 +139,29 @@ int main(int argc, char **argv)
             ext2_medium_register(EXT2_MEDIUM_LOOP, &ext2_medium_loop_ops) != -1 ||
             ext2_medium_register(EXT2_MEDIUM_HD, NULL) != -1 ||
             ext2_medium_register(EXT2_MEDIUM_HD, &ext2_medium_ide_ops) ||
-            ext2_medium_register(EXT2_MEDIUM_LOOP + 1, &ext2_medium_loop_ops) != -1)
+            ext2_medium_register(EXT2_MEDIUM_USB + 1, &ext2_medium_loop_ops) != -1)
             return 1;
+        return 0;
+    }
+    if (argc == 2 && !strcmp(argv[1], "usb")) {
+        const struct ext2_medium_ops *usb = &ext2_medium_usb_ops;
+        FAIL_IF(ext2_medium_register(EXT2_MEDIUM_HD, &ext2_medium_ide_ops) ||
+                ext2_format(0x700, 0) != EXT2_ERR_IO ||
+                ext2_format_at(0x701, 0, 128) != EXT2_ERR_IO, "USB unregistered");
+        FAIL_IF(ext2_medium_register(EXT2_MEDIUM_USB, usb) ||
+                ext2_loop_medium(0x700) != usb || ext2_loop_medium(0x701) != usb ||
+                ext2_loop_medium(0x702) || ext2_format(0x702, 0) != EXT2_ERR_IO, "usb_claims");
+        for (int hd = 0; hd <= OS32_DRV_HDPART(3, 63); hd++)
+            FAIL_IF(ext2_loop_medium(hd), "usb_claims");
+        FAIL_IF(ext2_format(0x700, 0) != EXT2_ERR_BUSY, "format_mounted_ud_busy");
+        u32 start, len;
+        disks[0] = (Device){.name="ud1", .sect_size=2048, .media_check=ready};
+        FAIL_IF(usb->find_part(0x701, &start, &len, NULL) != EXT2_ERR_INVAL, "usb_rejects_2048");
+        state = "ok";
+        disks[0] = (Device){.name="ud1", .sect_size=512, .media_check=ready,
+                            .total_sects=513 * 2048 + 7, .ioctl=disk_ioctl,
+                            .blk_read=hd_read, .blk_write=hd_write};
+        FAIL_IF(ext2_format(OS32_DRV_USB(1), 0), "usb_large_format");
         return 0;
     }
     int drv = atoi(argv[1]), providers = atoi(argv[2]), slot = drv - 0x600;

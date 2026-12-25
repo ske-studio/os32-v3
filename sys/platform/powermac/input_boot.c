@@ -9,6 +9,11 @@
 #include "input_service.h"
 #include "clock_source.h"
 #include "sys/hal/input/in2_int.h"
+#if OS32_HOOK_IME
+#include "sys/hal/input/keymap.h"
+#include "sys/input/input_context.h"
+#endif
+
 static u32 wait_ticks(void) { u32 lo = 0, hi; platform_clock_read_us(&lo, &hi); return lo; }
 static u32 wait_timeout(void) { return 30000000u; }
 static int gui_active(void) { return kbd_gui_mode; }
@@ -25,6 +30,10 @@ static int inject_try(void)
     return b;
 }
 static const struct InputLegacyProvider provider = {
+#if OS32_HOOK_IME
+    .capture_ime = input_capture_ime, .flush_actions = input_ime_action_flush,
+    .read_cooked = input_read_cooked,
+#endif
     .try_key = pm_input_usb_take, .peek_key = pm_input_usb_peek,
     .gui_active = gui_active, .inject_peek = inject_peek, .inject_try = inject_try,
     .terminal_try = NULL, .terminal_peek = NULL, .terminal_enabled = NULL,

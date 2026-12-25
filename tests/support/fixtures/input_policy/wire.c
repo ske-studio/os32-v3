@@ -432,6 +432,7 @@ int ime_display_preedit_row(void) { return 24; }
 int ime_display_cols(void) { return 80; }
 int ime_display_restore(int top, int rows) { (void)top; (void)rows; return 1; }
 void tvram_set_scroll_reserve(int rows) { (void)rows; }
+int fep_services_public(void) { return 1; }
 static u32 applied_ime;
 int __wrap_ime_apply_absolute(u32 action)
 {

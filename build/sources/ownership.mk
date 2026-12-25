@@ -260,6 +260,7 @@ OWN_PLACEMENT += sys/dev/ata|デバイス固有実装
 OWN_FILE += sys/hal/block/dev.c|共通実装|-
 OWN_DIRECTORY += sys/dev/block|デバイス固有実装|block
 OWN_FILE += sys/dev/block/ext2_medium_loop.c|共通実装|-
+OWN_FILE += sys/dev/block/ext2_medium_usb.c|共通実装|-
 OWN_DIRECTORY += sys/dev/char|デバイス固有実装|char
 OWN_PLACEMENT += sys/dev/char|デバイス固有実装
 OWN_DIRECTORY += sys/dev/dma|デバイス固有実装|dma

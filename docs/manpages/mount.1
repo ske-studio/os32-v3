@@ -28,6 +28,7 @@ ext2 は 1 KiB と 4 KiB ブロックに対応し、2 KiB は扱わない。
 `mount /u ud0 fat` で 512・2048 バイトセクタの FAT を付ける。書き込み禁止の媒体は読み取り専用になる。
 書いたファイルを閉じると機器に同期を要求する。同期の結果を確かめるには `sync` を使う。
 自動では付かない。最初に付けるまで容量は 0 と表示される。
+`mount /u ud0 ext2` は 512 バイトセクタの媒体の先頭にある ext2 を付ける。USB の区画表は探さない。
 USB メモリ上の像を lo0 として使ったときは、像のマウント先を `umount` し、`losetup -d 0` で像を外してから USB メモリを `umount` して抜く。
 
 両機種で `mount /dos hd0p2 fat` と指定すると、/boot/fatx.mod が第 2 区画を付ける。
@@ -43,7 +44,7 @@ ext2 の HDD 区画は `hdUpN` (U は 0〜3、N は fdisk の区画番号 1〜63
 - `PREFIX` — マウントポイント (例: `/mnt`)
 - `DEVICE` — デバイス名 (例: `hd0`, `fd0`, `cd0`, `lo0`, `ud0`, `COM1`, `hostdrv`)
 - `FS_TYPE` — ファイルシステム種別:
-  - `ext2` — ext2ファイルシステム (HDD)
+  - `ext2` — ext2ファイルシステム (HDD・loop・USB)
   - `fat` — FAT12/FAT16/FAT32。PC-98 は `fd0`・`hd0`、両機種とも HD の区画 (`hdUpN`) と `losetup` で付けた像 (`lo0`)、USB (`ud0`・`ud1`、512・2048 バイトセクタ)
   - `iso9660` — CD-ROM、`losetup` で付けた `.iso`
   - `hostdrv` — NP21/W HostDrv

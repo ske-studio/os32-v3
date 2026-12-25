@@ -1,4 +1,7 @@
 /* 期待の出所: PC-98 の kbd_legacy_provider と同じ意味 (POLICY_DEV §10、今の PC-98 の振る舞い) */
+#include "fixtures/fail.h"
+#include "keymap.h"
+#include "sys/input/input_context.h"
 #include "input_boot.h"
 #include "input_usb.h"
 #include "input_service.h"
@@ -47,14 +50,54 @@ u32 pm_input_usb_dropped(void) { return 0; }
 u8 platform_fep_key_shift(void) { return 0; }
 void kbd_discard_stop(void) {}
 int legacy_raw_take(void) { return -1; }
-int input_key_pressed(u8 sc) { return 0; }
-u8 input_key_mods(void) { return 0; }
+static int published, applied, gui_keys;
+static u32 last_action;
+static const KbdPolicySnapshot foreground = {.owner = 1, .exec_gen = 2, .command_gen = 3};
+
+int legacy_active(void) { return 0; }
+int fep_services_public(void) { return published; }
+int input_context_snapshot(KbdPolicySnapshot *out) { *out = foreground; return 0; }
+u32 legacy_cooked_pushed(void) { return 0; }
+u32 legacy_cooked_popped(void) { return 0; }
+int ime_apply_absolute(u32 action) { last_action = action; applied++; return 0; }
+void input_emit_keymap(const KmEvalResult *result, u8 down, u8 raw, u8 mods, u8 consumed)
+{
+    if (down) gui_keys++;
+}
+
+static int capture(u8 usage, u8 mods, u8 held)
+{
+    KmKey key = {.src = 1, .keycode = usage, .down = 1};
+    KmState state = {.mods = mods};
+    KmEvalResult result;
+    FAIL_IF(km_eval(&hid_jp_backend, usage, &state, &result), "hid-eval");
+    return input_capture_delivery(&key, held, &result, 1, 0);
+}
+
+static void check_ime(void)
+{
+    FAIL_IF(!capture(0x90, 0, 0) || input_trygetkey() != 37 || applied, "ime-unpublished");
+    published = 1;
+    FAIL_IF(!capture(0x90, 0, 0) || input_trygetkey() != 37 ||
+            applied != 1 || last_action != INPUT_IME_ON, "kana-on");
+    FAIL_IF(!capture(0x90, 0, 1) || input_trygetkey() != 37 || applied != 1, "kana-held");
+    FAIL_IF(!capture(0x91, 0, 0) || input_trygetkey() != 37 ||
+            applied != 2 || last_action != INPUT_IME_OFF, "eisu-off");
+    /* A zero return is the path to terminal interrupt handling. */
+    FAIL_IF(capture(6, KM_MOD_CTRL, 0) || input_ime_cancel_pending(), "ctrl-c-pass");
+    kbd_policy_ime_state(1, foreground.owner, foreground.command_gen);
+    FAIL_IF(!capture(6, KM_MOD_CTRL, 0) || input_ime_cancel_take(&foreground) ||
+            input_ime_cancel_pending(), "ctrl-c-compose");
+    kbd_policy_ime_state(0, 0, 0);
+}
 
 int main(void)
 {
     pm_input_boot();
     if (input_getkey_kapi() != 37 || input_trygetkey() != 37 || waits || polls) return 4;
+    check_ime();
     input_set_gui_mode(1);
+    FAIL_IF(!capture(0x90, 0, 0) || gui_keys != 1 || input_ime_action_due(0), "gui-kana");
     if (input_getkey_kapi() != 0x1b || waits != 1 || steps != 1 || polls) return 1;
     if (input_peekkey() != -1 || input_trygetchar_local() != -1 || polls) return 5;
     now_us = 19999;

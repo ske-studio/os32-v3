@@ -438,9 +438,12 @@ static void *ext2_vfs_mount(int dev_id)
 {
     Ext2Ctx *ec;
     int type = VFS_MOUNT_DEV_TYPE(dev_id);
-    if (type != VFS_DEV_HD && type != VFS_DEV_LOOP) return (void *)0;
+    if (type != VFS_DEV_HD && type != VFS_DEV_LOOP && type != VFS_DEV_USB) return (void *)0;
     STATIC_ASSERT(VFS_MOUNT_DEV_ENCODE(VFS_DEV_LOOP, 0) == OS32_DRV_LOOP(0),
                   ext2_loop_drive_encoding);
+    STATIC_ASSERT(VFS_MOUNT_DEV_ENCODE(VFS_DEV_USB, 0) == OS32_DRV_USB(0) &&
+                  VFS_MOUNT_DEV_ENCODE(VFS_DEV_USB, 1) == OS32_DRV_USB(1) &&
+                  OS32_DRV_USB(0) > OS32_DRV_HDPART(3, 63), ext2_usb_drive_encoding);
     ec = (Ext2Ctx *)kzalloc(sizeof(Ext2Ctx));
     if (!ec) return (void *)0;
     ext2_raw_reset();

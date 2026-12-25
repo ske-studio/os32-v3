@@ -12,7 +12,7 @@ from tests.support.media import Failure, main, require
 FIXTURE = Path("tests/support/fixtures/loop_mount/mount.c")
 
 
-def probe(flags, *, extra_sources=(), output=None):
+def probe(flags, *, extra_sources=(), output=None, stdin=None):
     cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
     exe = (output or Path(os.environ["OS32_VERIFY_OUT"])) / "loop-mount"
     shell = exe.with_suffix(".o")
@@ -73,7 +73,7 @@ def probe(flags, *, extra_sources=(), output=None):
                     "-D__cdecl=", "-nostdlib", *["-I" + path for path in includes], FIXTURE, shell,
                     "tests/support/fixtures/input_policy/entry.S", *sources, *extra_sources,
                     "-Wl,--gc-sections", "-lc", "-lgcc", "-o", exe], check=True)
-    result = subprocess.run(["qemu-i386", exe], stdout=subprocess.PIPE, timeout=30)
+    result = subprocess.run(["qemu-i386", exe], stdin=stdin, stdout=subprocess.PIPE, timeout=30)
     rc = result.returncode
     if rc:
         raise Failure({2: "loop name resolution", 3: "loop mount count",

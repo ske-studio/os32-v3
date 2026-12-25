@@ -135,6 +135,7 @@ static void pc98_boot_dev_fs(const struct boot_context *ctx)
     path_init();
     ext2_medium_register(EXT2_MEDIUM_HD, &ext2_medium_ide_ops);
     ext2_medium_register(EXT2_MEDIUM_LOOP, &ext2_medium_loop_ops);
+    ext2_medium_register(EXT2_MEDIUM_USB, &ext2_medium_usb_ops);
     int fs_registration_failed = ext2_init() != VFS_OK;
     fs_registration_failed |= fatfs_init() != VFS_OK;
     fs_registration_failed |= fatx_resident_init() != VFS_OK;

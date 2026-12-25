@@ -21,7 +21,6 @@
 #include "../../../hal/input/keymap.h"
 #include "../../../input/input_context.h"
 #include "../../../input/input_policy.h"
-int fep_services_public(void);
 #include "con_sink.h"
 #include "../legacy/v86_bios.h"
 #include "io.h"
@@ -426,18 +425,10 @@ static int kbd_legacy_inject_peek(void)
 static void kbd_foreground_poll(void);
 static u32 kbd_legacy_wait_ticks(void) { return tick_count; }
 static u32 kbd_legacy_wait_timeout(void) { return KBD_RSHELL_TIMEOUT_SEC * PIT_HZ; }
-#if OS32_HOOK_IME
-static int kbd_capture_ime(const KmKey *key, u8 old, const KmEvalResult *result)
-{
-    if (!fep_services_public()) return result->action != 0;
-    return input_capture_ime(key, old, result);
-}
-
-#endif
 
 static const struct InputLegacyProvider kbd_legacy_provider = {
 #if OS32_HOOK_IME
-    .capture_ime = kbd_capture_ime, .flush_actions = input_ime_action_flush,
+    .capture_ime = input_capture_ime, .flush_actions = input_ime_action_flush,
     .read_cooked = input_read_cooked,
 #endif
     .terminal_try = serial_trygetchar, .terminal_peek = serial_peekchar,

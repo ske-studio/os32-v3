@@ -17,7 +17,7 @@
 | **P4 デバイス窓の資源** | 候補 ①② まで main | 順は 識別 → 予約 → 写像 → probe・enable → 面の公開。[pgalloc](../../design/mm/pgalloc.md)・[DEVICE_RESERVATION](../settings/DEVICE_RESERVATION.md) |
 | **P5 実機ドライバ・ディスク** | 装置ごとに進行 | [実機の票](../realhw/PLAN.md)。画面はカメラで観測する。ディスクの速さは受入完了 |
 | **P6 実行モデル** | 実装済み | 協調型。固まった前景は CTRL+STOP で取り戻す。自動の番犬・プリエンプションは作らない。長い KAPI は終わってから止める。GUI アプリからの `exec_run` は断る。STOP は WM を塞いでいる張本人、いなければ前景の連鎖の末尾 (ユーザー決定 2026-09-30・11-04)。[09_exec](../../09_exec.md) |
-| **P7 KAPI / ABI** | 世代の識別と並べ替えは済み | 後方互換は考えない。**一度限りの整理は v3 の最後** (ユーザー 2026-11-05)。消す候補: v1 の `pcm_*` 5 本と `snd2_v1.c`、`fm_note_on/off`・`fm_set_tone_num`、`io_policy_set/get/reset`、引退済みの 10 欄、microUI の残り。newlib の共有ライブラリ化はやめた ([DECISIONS](../restructure/DECISIONS.md) U91、撤回した設計は LIBC_SHLIB_DESIGN (アーカイブ: `docs/archive/decisions/LIBC_SHLIB_DESIGN.md`)) |
+| **P7 KAPI / ABI** | 世代の識別と並べ替えは済み | 後方互換は考えない。**一度限りの整理を前倒しで行う** (ユーザー 2026-12-25、[DECISIONS](../restructure/DECISIONS.md) U141)。消す候補: v1 の `pcm_*` 5 本と `snd2_v1.c`、`fm_note_on/off`・`fm_set_tone_num`、`io_policy_set/get/reset`、引退済みの 10 欄、microUI の残り。newlib の共有ライブラリ化はやめた ([DECISIONS](../restructure/DECISIONS.md) U91、撤回した設計は LIBC_SHLIB_DESIGN (アーカイブ: `docs/archive/decisions/LIBC_SHLIB_DESIGN.md`)) |
 | **P8 GUI 層** | 閉じた | microUI は廃止、GUI は os32gui |
 | **P9 アプリ層** | §5・§8 | アプリは gfx2・SND2・INPUT_HAL につなぐ。[PORT_CANDIDATES](PORT_CANDIDATES.md) |
 | **P10 データ・設定層** | 学習 DB の受入が残る (台帳 FEPLEARN-2) | 辞書のメタ情報と学習の別ファイルは main。F3b (同じ DB の排他 open) が残る |
@@ -131,7 +131,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | 柱 | 票 | 残り | 待つ物 |
 |---|---|---|---|
 | P5 | fdisk・fsck・大きいファイル・区画分け (§5) | fdisk の段 5・fsck の段 S3・大きいファイルの段 B5・区画分けの段 R2 は実装済み。残りは両機種の受入 | 受入で不具合が出た時 |
-| P5 | [USB_CLASSES](../realhw/TASK_USB_CLASSES.md) の大容量 | B1・S1〜S4 実装済み (S2〜S4 は両機種の受入待ち)、S5 未着手 (USB メモリ・MO・CD/DVD) | S2〜S4 の受入後に S5 から続ける (HDD まわりと Ra266 の入れ直しは済み) |
+| P5 | [USB_CLASSES](../realhw/TASK_USB_CLASSES.md) の大容量 | B1・S1〜S5 実装済み (S2〜S5 は両機種の受入待ち) (USB メモリ・MO・CD/DVD) | S2〜S5 を両機種で受け入れる (HDD まわりと Ra266 の入れ直しは済み) |
 | P5 | 同 EHCI | E0〜E5 | 同上。E1 は票 §9 の条件も |
 | P5 | 同 MIDI | M1〜M3 | 同上 |
 | P5 | 同 音 | A1〜A4 | 同上 |
@@ -142,7 +142,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | P5 | [GF_ACCEL](../realhw/TASK_GF_ACCEL.md) | 典型操作の計測と「足りる」の基準 | ユーザーの判断 |
 | P1 | 搭載メモリ量と構成ごと | 台帳 H-4・GFX-MODES-C480 | v3 の最終段 (ユーザー 2026-10-14) |
 | P10 | [kernel/ime の設計](../../design/kernel/ime/README.md) | 学習 DB の受入 (台帳 FEPLEARN-2) | 読み取り専用の mount の指定 |
-| P7 | KAPI の整理 | §3 の P7 の決定 | v3 の最後 (ユーザー 2026-11-05) |
+| P7 | KAPI の整理 | §3 の P7 の決定 | 設計中 (U141、2026-12-25 に前倒し) |
 | 横断 | [§9](#9-台帳から移した残り-試験でない物) | 小さな残り | 各行の条件 |
 
 ## 9. 台帳から移した残り (試験でない物)

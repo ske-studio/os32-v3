@@ -1346,7 +1346,7 @@ msgstr "IDE ドライブの構成を表示"
 
 msgctxt "app:sh"
 msgid "help_format"
-msgstr "ドライブを ext2 で初期化 (データは消えます)"
+msgstr "ドライブを ext2 で初期化 (USB は 512 B セクタのみ、データは消えます)"
 
 msgctxt "app:sh"
 msgid "help_os32gui"

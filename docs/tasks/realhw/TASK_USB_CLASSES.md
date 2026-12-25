@@ -11,7 +11,7 @@
 | [USB_MIDI_DESIGN](../../decisions/usb/USB_MIDI_DESIGN.md) | M1〜M3 | 確定、未着手。返事待ち無し |
 | [USB_AUDIO_DESIGN](../../decisions/usb/USB_AUDIO_DESIGN.md) | A1〜A4 | 確定、未着手。返事待ち無し |
 | [FAT_MODULE_DESIGN](../../decisions/fs/FAT_MODULE_DESIGN.md) | X1a〜X1c | 済み。X1a・X1b (2369e5d63) は NP21/W (req432) と Ra266、X1c (d2fcbcbd0) は QEMU の PowerMac (req434) で合格 |
-| [USB_STORAGE_DESIGN](../../decisions/usb/USB_STORAGE_DESIGN.md) | B1・S1〜S5 | B1・S1〜S4 実装済み (S2〜S4 は両機種の受入待ち)、S5 未着手。返事待ち無し |
+| [USB_STORAGE_DESIGN](../../decisions/usb/USB_STORAGE_DESIGN.md) | B1・S1〜S5 | B1・S1〜S5 実装済み (S2〜S5 は両機種の受入待ち)。返事待ち無し |
 | [USB_EHCI_DESIGN](../../decisions/usb/USB_EHCI_DESIGN.md) | E0〜E5 | 確定、未着手。E1 は 3 つの条件の待ち、E0 は待たない |
 
 設計どうしの境目 (番号・順・共有の口) は §11。
@@ -62,7 +62,7 @@
 | S2 | usbstor.mod: `udN` の登録・抜去、512 B の読み (実装済み) | S1・X1a。PowerMac は部品化 P2 の後 | 1 日 | QEMU の usb-storage に FAT32 の像。実機で USB メモリ `mount /u ud0 fat` |
 | S3 | 書き、flush、取り外せる媒体、**MO の 512 B の媒体** (実装済み) | S2。書く媒体の現物 (§9) | 1〜1.5 日 | QEMU で書いてホストで照合。実機は USB メモリ |
 | S4 | 2048 B: CD/DVD と **MO の 640 MB・1.3 GB** (実装済み) | S3 | 半日〜1 日 | QEMU で ISO。実機で MO 640 MB |
-| S5 | ext2 を USB の機器で (512 B だけ、区画なしの全体) | S3 | 半日 | QEMU |
+| S5 | ext2 を USB の機器で (512 B だけ、区画なしの全体、format 対応済み) | S3 | 半日 | QEMU |
 | E0〜E5 | EHCI。E0 (芯の口) → E1 → E2・E3 ∥ E4 → E4b → E5a (PC-98)・E5b (PowerMac) | E0 は B1 の後。**E1 は 3 つの条件** (§9)。S3〜S5 と並列 | 6〜7 日 | 偽 EHCI、QEMU の usb-ehci、実機で速さ |
 | R1 | **調べだけ**: 外した物 (プリンタ・シリアル・UVC・PTP・CCID・録音・USB の FD・TT/split・EHCI の割込みと isochronous・ホスト側の NCM) のうち、戻す物を使い道・口・機材で精査 | E5 | 半日 | 報告 |
 
@@ -123,6 +123,7 @@ DVD の再生の条件は「UDMA66 以上、SATA、**または USB 2.0 (EHCI) �
 - MO ドライブの運び・subclass・種類、媒体の形式。SC-8820 の interface の class・端点の型・ケーブルの割り当て。
 - OHCI の bulk が実機で通るか (M1 が最初の題材)。Ra266 の EHCI の実効の速さ。部品の実寸、DMA の池の残り。
 - QEMU の usb-storage で取り外せる媒体・2048 B・CD を出せるか。CI と pc98emu の QEMU の版。
+- S5 の残り。OS32 の fsck で USB の ext2 を修復する機能は未対応。現状はホストの e2fsck を使う。
 - 古い Windows と exFAT の MO。exFAT の特許の年 (一次資料では未確認)。
 
 ## 11. 設計どうしの境目 (PM 決定、2026-12-24)

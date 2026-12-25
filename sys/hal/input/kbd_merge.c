@@ -9,6 +9,7 @@
 
 #if OS32_HOOK_IME
 #include "../../input/input_context.h"
+int fep_services_public(void);
 #endif
 
 static u32 release_gen[128];
@@ -95,6 +96,7 @@ u8 input_key_mods(void)
 int input_capture_ime(const KmKey *key, u8 old, const KmEvalResult *result)
 {
     KbdPolicySnapshot dst;
+    if (!fep_services_public()) return result->action != 0;
     if (result->action) {
         if (key->down && !old && !input_context_snapshot(&dst))
             input_ime_action_capture(result->action, &dst, legacy_cooked_pushed());

@@ -84,7 +84,16 @@ static int permission(int drv, u32 lba, u32 count, const void *buf)
 void shell_print_help(const char *name) { ++helps; }
 static int next_key(void) { return *keys ? *keys++ : '\n'; }
 static void echo_key(char key, u8 attr) { (void)key; (void)attr; }
+static int replaced;
+static int mounts(int drv) { return 0; }
+static int probe_usb(const char *name, u32 lba, int count, void *buf)
+{
+    FAIL_IF(count || buf || lba, "USB probe");
+    return replaced && !*keys ? OS32_ERR_STALE : 0;
+}
+
 static KernelAPI api = {
+    .dev_mount_count = mounts, .dev_blk_read = probe_usb,
     .ide_write_sectors = permission, .ext2_format = record_format,
     .kbd_getchar = next_key, .shell_putchar = echo_key,
 };
@@ -103,6 +112,7 @@ int probe(void)
         {"lo0", 0, 0x600, 2880}, {"lo1", 0, 0x601, 2880},
         {"lo2", 0, 0x602, 2880}, {"lo3", "128", 0x603, 128},
         {0, 0, -1}, {"", 0, -1}, {"10", 0, -1}, {"4", 0, -1},
+        {"ud", 0, -1}, {"ud2", 0, -1}, {"ud00", 0, -1},
         {"lo", 0, -1}, {"lo4", 0, -1}, {"lo01", 0, -1}, {"0x", 0, -1},
         {"hd4", 0, 4}, {"hd12", "32", 12}, {"hd2147483647", 0, 2147483647},
         {"hd2147483648", 0, -1}, {"hd04", 0, -1}, {"hd4", "0", -1},
@@ -177,5 +187,26 @@ int probe(void)
         FAIL_IF(cmd_format(3, part) || !detail || fat_calls != kind / 16 || calls != 2,
                 "FAT confirmation");
     }
+    char *usb[] = {"format", "ud0", "8192", 0};
+    format_rc = calls = permission_calls = denied_message = 0;
+    denied = 1;
+    prompt_target = NULL;
+    keys = "yes\n";
+    FAIL_IF(cmd_format(2, usb) != SH_STATUS_ERROR || calls || prompt_target || denied_message != 1 ||
+            permission_calls != 1 || permission_drive != OS32_DRV_USB(0), "deny USB before yes");
+    denied = 0;
+    keys = "no\n";
+    FAIL_IF(!cmd_format(2, usb) || calls, "cancel USB");
+    keys = "yes\n";
+    FAIL_IF(cmd_format(2, usb) || calls != 1 || drive != 0x700 || sectors ||
+            !same(prompt_target, usb[1]), "whole USB");
+    keys = "yes\n";
+    replaced = 1;
+    FAIL_IF(!cmd_format(2, usb) || calls != 1, "reconnected before yes");
+    replaced = 0;
+    usb[1] = "ud1";
+    keys = "yes\n";
+    FAIL_IF(cmd_format(3, usb) || calls != 2 || drive != 0x701 || sectors != 8192 ||
+            permission_calls != 5 || permission_drive != OS32_DRV_USB(1), "USB sectors");
     return 0;
 }

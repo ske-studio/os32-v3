@@ -82,7 +82,7 @@ def screen(vm, deadline):
     return "\n".join(row.rstrip(" \x00") for row in vm.screen(deadline).splitlines()).rstrip()
 
 
-def command(vm, line, expected):
+def command(vm, line, expected, *, confirm=None):
     # Observe the complete edit line before Enter, so a repeated command
     # cannot match an older echo and prompt still visible in scrollback.
     deadline = min(vm.deadline, time.monotonic() + 90)
@@ -95,6 +95,10 @@ def command(vm, line, expected):
     while not screen(vm, deadline).endswith(echo):
         time.sleep(.1)
     vm.keys("\n", deadline)
+    if confirm:
+        while confirm not in screen(vm, deadline):
+            time.sleep(.1)
+        vm.keys("yes\n", deadline)
     while True:
         display = screen(vm, deadline)
         _, found, tail = display.rpartition(echo + "\n")

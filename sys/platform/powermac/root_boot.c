@@ -20,7 +20,7 @@
 int platform_ext2_vfs_mount(Ext2Ctx *ctx, int drive)
 {
     int rc = ext2_mount(ctx, drive);
-    if (rc) kprintf(KLOG_ATTR, "HDD root hd%d ext2_mount rc=%d\r\n", drive, rc);
+    if (rc && VFS_MOUNT_DEV_TYPE(drive) != VFS_DEV_USB) kprintf(KLOG_ATTR, "HDD root hd%d ext2_mount rc=%d\r\n", drive, rc);
     return rc;
 }
 #endif

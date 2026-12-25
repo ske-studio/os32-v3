@@ -12,11 +12,15 @@ def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "park"
         (Path(tmp) / "io.h").write_text(
-            "static inline unsigned irq_save(void) { __builtin_trap(); }\n"
-            "static inline void irq_restore(unsigned flags) { __builtin_trap(); }\n")
+            "static inline unsigned irq_save(void) { return 0; }\n"
+            "static inline void irq_restore(unsigned flags) { (void)flags; }\n"
+            "static inline int _irq_enabled(void) { return 1; }\n")
         subprocess.run(["gcc", "-std=gnu11", "-D__cdecl=", "-I.", "-I" + tmp, "-Isys/include",
                         "-Isdk/include/os32", "-Isys/platform/powermac",
                         "-Isys/hal/input", "-Isys/hal/time", "-Isys/kern", "-Isys/kern/exec",
+                        "-DOS32_HOOK_IME=1", "-ffunction-sections", "-Wl,--gc-sections",
+                        "sys/hal/input/kbd_merge.c", "sys/hal/input/keymap_eval.c",
+                        "sys/input/keymaps/hid_jp.c", "sys/input/input_ime_gate.c",
                         "sys/platform/powermac/input_boot.c", "sys/hal/input/input_service.c",
                         "sys/kern/input_wait.c", "sys/kern/input_legacy.c",
                         "tests/support/input_powermac_park.c", "-o", exe], check=True)
