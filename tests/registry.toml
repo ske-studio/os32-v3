@@ -21172,33 +21172,33 @@ mutations = [
 [[check]]
 id = "ppc_usb_cd"
 class = "device"
-ppc_seconds = { powermac = 150 }
+ppc_seconds = { link-sh = 150 }
 spec = { path = "docs/decisions/usb/USB_STORAGE_DESIGN.md", section = "10. 検査" }
 subsystem = "system"
 level = "L4"
 sources = ["sys/dev/net/gem/nic_gem.c", "make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/remote_transport.py", "tools/rshell.py", "userland/shell/rshell_lan.c", "tests/system/ppc_product_rshell.py", "sys/dev/usb", "sys/fs/isofs"]
 environment = "qemu-ppc"
-arch = { ppc = ["powermac"] }
-weekly_only = ["powermac"]
+arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
-expect = "mac99 製品シェルから USB CD を cd1 に mount し、ls の USB.TXT と cat の媒体固有の内容を照合"
+expect = "mac99 の試験像のシェルから USB CD を cd1 に mount し、ls の USB.TXT と cat の媒体固有の内容を照合"
 limits = "7450 の BOT と ISO 1 枚。交換・抜去と実機は対象外"
 gates = ["push", "main"]
-mutations = [{ id = "usb_cd_wrong_disc", config = "powermac", when = "after_build", replace = "build/out/ppc-powermac/USB.TXT", old = "OS32 USB CD", new = "OTHER DISC", fail = "cat /cd1/USB.TXT failed" }]
+mutations = [{ id = "usb_cd_wrong_disc", config = "link-sh", when = "after_build", replace = "build/out/ppc-kboot/link-sh/USB.TXT", old = "OS32 USB CD", new = "OTHER DISC", fail = "cat /cd1/USB.TXT failed" }]
 
 [[check]]
 id = "ppc_usb_ext2"
 class = "device"
-ppc_seconds = { powermac = 240 }
+ppc_seconds = { "link-sh" = 240 }
 spec = { path = "docs/decisions/usb/USB_STORAGE_DESIGN.md", section = "10. 検査" }
 subsystem = "system"
 level = "L4"
 sources = ["make:all", "make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/ext2_format_shell.py", "tests/system/ext2_format_shell.py", "sys/dev/usb", "sys/dev/block/ext2_medium_usb.c", "sys/fs/ext2", "sys/fs/vfs.c", "userland/shell/cmd_sys.c"]
 environment = "qemu-ppc"
-arch = { ppc = ["powermac"] }
-weekly_only = ["powermac"]
+arch = { ppc = ["link-sh"] }
+weekly_only = ["link-sh"]
 needs = []
-expect = "mac99 製品シェルで USB を初期化し ext2 の書き読み、使用中の拒否と解除後の像を照合"
+expect = "mac99 の試験像のシェルで USB を初期化し ext2 の書き読み、使用中の拒否と解除後の像を照合"
 limits = "7450 の 512 B 媒体 1 台。抜去と実機は対象外"
 gates = ["push", "main"]
-mutations = [{ id = "usb_wrong_contents", config = "powermac", when = "after_build", replace = "build/out/ppc-powermac/usb-marker", old = "usbcheck", new = "other", fail = "cat /u/probe: missing usbcheck" }]
+mutations = [{ id = "usb_wrong_contents", config = "link-sh", when = "after_build", replace = "build/out/ppc-kboot/link-sh/usb-marker", old = "usbcheck", new = "other", fail = "cat /u/probe: missing usbcheck" }]

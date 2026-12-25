@@ -1,4 +1,6 @@
-"""Read a second ISO on a USB BOT CD drive from the PowerMac product shell."""
+"""Read a second ISO on a USB BOT CD drive from the PowerMac test shell.
+
+The install CD root has no usbstor.mod, so this uses the link-sh image."""
 from pathlib import Path
 import subprocess
 import sys

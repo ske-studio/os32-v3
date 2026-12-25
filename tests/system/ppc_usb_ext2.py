@@ -1,4 +1,6 @@
-"""Exercise format and ext2 on a disposable USB drive through the product shell."""
+"""Exercise format and ext2 on a disposable USB drive through the test shell.
+
+The install CD root has no usbstor.mod, so this uses the link-sh image."""
 from pathlib import Path
 import subprocess
 import sys
