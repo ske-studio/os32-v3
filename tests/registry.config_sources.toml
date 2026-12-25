@@ -6870,6 +6870,7 @@ powermac = [
   "sys/dev/sound/awacs/awacs_body.c",
   "sys/dev/sound/awacs/awacs_codec.c",
   "sys/dev/sound/awacs/awacs_hw.c",
+  "sys/dev/sound/soft_opna/opna_body.c",
   "sys/dev/sound/soft_opna/opna_module.c",
   "sys/dev/sound/soft_opna/soft_opna.c",
   "sys/dev/sound/soft_opna/soft_opna_chip.c",
