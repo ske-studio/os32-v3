@@ -110,7 +110,7 @@ void ata_wait_probe(void)
         adapter = edit(boot.read_text(), "void platform_boot_run", report + "\nvoid platform_boot_run")
         adapter = "static unsigned char *ata_heap_base;\n" + edit(
             adapter, "    int heap_ok = heap", "    if (heap) ata_heap_base = (u8 *)heap - BLK_HDR_SIZE;\n    int heap_ok = heap")
-        adapter = edit(adapter, "        pm_exec_boot();", r'''        pm_exec_boot();
+        adapter = edit(adapter, "        if (!checking) pm_exec_boot();", r'''        if (!checking) pm_exec_boot();
         kprintf(7, "ATA shell=%d\r\n", exec_run("/sys/shell.bin"));
         kprintf(7, "ATA done\r\n");
         for (;;) { /* Leave the disk at the diagnostic completion point. */ }''')
@@ -421,10 +421,10 @@ def hfs_cancel_media():
     ):
         source = edit(source, old, new)
     boot = PM / "ppc_kernel.c"
-    entry = edit(boot.read_text(), "        pm_exec_boot();",
+    entry = edit(boot.read_text(), "        if (!checking) pm_exec_boot();",
                  '        extern const char *hfs_cancel_probe(void);\n'
                  '        kprintf(7, "HFS result=%s\\r\\n", hfs_cancel_probe());\n'
-                 '        pm_exec_boot();')
+                 '        if (!checking) pm_exec_boot();')
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
             "IMAGE=kboot-link-sh", "KBOOT_SH=1", "KBOOT_LINK=1",
             f"KB_OUT={directory}", f"KB_SH_OUT={directory / 'user'}",
