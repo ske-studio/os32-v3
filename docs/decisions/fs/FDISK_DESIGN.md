@@ -1,7 +1,7 @@
 # fdisk — 区画の表示・編集と、区画の名前
 
-> 状態: **現行 (2026-12-24)** — 段 1〜4 は main、段 5 (FAT の初期化) は未着手。使い方は [fdisk.1](../../manpages/fdisk.1)、入れる順は [INSTALL](../../../INSTALL.md#起動区画とデータ区画に分けて入れる-pc-98)。
-> 出所: fable が起草し、Opus と sol がレビューした確定稿の要約 (2026-12-24)。
+> 状態: **現行 (2026-12-25)** — 段 1〜4 は main、段 5 (FAT の初期化と番号付き mount) は実装、両機種の受入と DOS の確認待ち。使い方は [fdisk.1](../../manpages/fdisk.1)、入れる順は [INSTALL](../../../INSTALL.md#起動区画とデータ区画に分けて入れる-pc-98)。
+> 出所: fable が起草し、Opus と sol がレビューした確定稿の要約 (2026-12-25)。
 
 ## 1 段
 
@@ -10,7 +10,7 @@
 | 1 | 名前 hdUpN、番号付きの mount・format・df、重なりの判定 | main (276af3789) |
 | 2・3 | fdisk (PC-98、PowerMac) | main (138c58c9f) |
 | 4 | install・cdinst が区画を残して入れ直す | main (d8448464d) |
-| 5 | FAT の区画の初期化と `mount hdUpN fat` | 未着手 |
+| 5 | FAT の区画の初期化と `mount hdUpN fat` | 実装、受入待ち |
 
 ## 2 区画の名前
 
@@ -46,8 +46,13 @@
   32 MiB 未満は作らない (`platform_fdisk_add`)。PowerMac は DOS_FAT_16・DOS_FAT_32。
 - FAT16 の区画は MS-DOS 5.00 で読み書きを確かめた。FAT32 を PC-98 の DOS・Windows から読む確かめは無い。
 
-段 5 で決まっている事 (未実装):
+- `format hdUpN fat` は区画名・容量・種類を表示し、yes の後に KAPI v114 の fat_format を呼ぶ。
+  省略は ext2 専用。既存 FAT の検出や警告は行わない。今回の初期化結果の DOS 互換性は未確認。
+- PC-98 では MID 下位 7 ビットが 20h〜24h で SID 下位 7 ビットが 21h または 61h の場合だけ初期化する。
+  先頭シリンダと LBA 0〜17 を保護する。PowerMac では APM の DOS_FAT_16・DOS_FAT_32 だけが対象。
+  装置外・重なり・32 MiB 未満・FAT16 の上限超過を断る。
+- `mount /dos hdUpN fat` は 512 B セクタ専用。part_range が開始と長さを返すので番号なしとの二重 mount も断る。
 
-- 初期化は常駐の FatFs でなく部品 [fatx.mod](FAT_MODULE_DESIGN.md) の側で行う。今の fatx は FF_USE_MKFS が 0。
+- 初期化は常駐の FatFs でなく部品 [fatx.mod](FAT_MODULE_DESIGN.md) の側で行う。FF_USE_MKFS は 1。
 - 核の入口で、書き込みの許可・区画の種類・`vfs_part_busy` を確かめてから呼ぶ。
 - BPB の隠しセクタ・ヘッド・セクタは区画の開始と表の幾何に合わせ、FAT は 2 組置く。

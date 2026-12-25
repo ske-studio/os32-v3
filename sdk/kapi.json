@@ -1,6 +1,6 @@
 {
   "generations": {"os32x_format": 5, "kapi_abi": 5, "memory_layout": 4, "shlib_protocol": 3},
-  "version": 113,
+  "version": 114,
   "func_capacity": 384,
   "crt_kapi_symbol": "os32_kapi_v89",
   "data_fields": [
@@ -1968,6 +1968,8 @@
      "out": [{"arg": "buf", "size": "size"}]},
     {"name": "sys_fstat64", "target": "vfs_fstat64", "ret": "int",
      "args": ["int fd", "OS32_Stat64 *buf", "u32 size"],
-     "out": [{"arg": "buf", "size": "size"}]}
+     "out": [{"arg": "buf", "size": "size"}]},
+    {"name": "fat_format", "ret": "int", "args": ["int drv"],
+     "body": "if (!exec_disk_write_allowed()) return -1;\nreturn platform_fat_format(drv);"}
   ]
 }

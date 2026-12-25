@@ -64,6 +64,17 @@ int usb_xfer_setup(struct usb_dev *d, struct usb_iface *f, const u8 *epd, u32 si
     return usb_core.xfer_setup(d, f, epd, size, x);
 }
 
+int usb_xfer_setup_ext(struct usb_dev *d, struct usb_iface *f, const u8 *epd,
+                       u32 max_len, struct usb_xfer *x)
+{
+    return usb_core.xfer_setup_ext(d, f, epd, max_len, x);
+}
+
+void usb_wait(int (*done)(void *), void *ctx)
+{
+    while (!done(ctx)) usbp_service_now();
+}
+
 int usb_xfer_start(struct usb_xfer *x)
 {
     return usb_core.xfer_start(x);

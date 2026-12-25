@@ -11,6 +11,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "alloc_demo"
+version = "0.1.0"
+dependencies = [
+ "os32api",
+]
+
+[[package]]
 name = "edit_gui"
 version = "0.1.0"
 dependencies = [
@@ -50,6 +57,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lease_test"
+version = "0.1.0"
+dependencies = [
+ "libos32gui_stub",
+ "os32api",
+]
+
+[[package]]
 name = "libos32gui"
 version = "0.1.0"
 dependencies = [
@@ -76,9 +91,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "mpegrs"
+name = "math_test_rs"
 version = "0.1.0"
 dependencies = [
+ "os32_math",
  "os32api",
 ]
 
@@ -101,6 +117,14 @@ dependencies = [
  "libos32gui_stub",
  "libos32term",
  "libos32term_render",
+ "os32api",
+]
+
+[[package]]
+name = "trim_back_rs"
+version = "0.1.0"
+dependencies = [
+ "libos32gui_stub",
  "os32api",
 ]
 

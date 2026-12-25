@@ -1,5 +1,5 @@
 # root-split — 起動の区画と、残りの大きい区画に分ける 設計 r2
-> 状態: **現行 (2026-12-24)** — R1 の確定設計。R2 は未実装。末尾の確定と追記を優先する。
+> 状態: **現行 (2026-12-25)** — R1 実装済み。R2 は起動区画を確定後に残りを展開する。両機種の受入待ち。末尾の確定と追記を優先する。
 
 木 next-1223 を読んだだけ (ビルド・実行なし)。印: **[確]** = ソースで確かめた / **[sol]** = sol が関数名で確かめた / **[推]** = 実装の段で確かめる。
 大きさは main の build/out と配備の表から数えた。**外部の apps・game は数に入っていない**。
@@ -102,7 +102,7 @@
 |---|---|
 | hsync | 1 関数 `dest_kind(パス)` = 先頭 / 後ろ (付いている) / 後ろ (付いていない) / 別の mount。鍵は <根>/etc/system.cfg を bootjson_get で読む (動いている根も `--root` も同じ道)。(a) 同期の範囲 (全体、指定のディレクトリ、指定のファイル) が後ろの名前を含み、付いていない時は、書く前に `Error: reason=usr_not_mounted; 0 files written` で 1 を返す。`hsync boot`・`sys`・`bin`・`sbin`・`etc` は通す。(b) 別の mount を飛ばす今の規則 (other_mount) は、鍵の装置が付いた <根>/usr だけ通す。(c) inventory_room の要る量を装置ごとに数える (今は全部を根の空きと比べる [確])。(d) 分けてある時は /etc/system.cfg を飛ばす |
 | hdprep・install (FD)・pkg.c・packages.yaml・mkpkg.py | 変更なし。先頭の大きさは installer の前の fdisk で決め、installer は今の OS32 の項目の長さを保つ |
-| cdinst (R2) | `cdinst -u DEV`: 後ろは初期化しない。MINIMAL の後に /hd0/etc/system.cfg へ鍵を書き、`/hd0/usr` に付けてから残りを展開する (パスで分かれる)。要る量の事前検査を 2 つに分ける。導入中の mount の関門 (vfs_mount の install_admit、今は /hd0 だけ [確]) に、同じ装置の別の区画を /hd0/usr に付ける形を足す |
+| cdinst (R2) | `cdinst -u DEV` は同じ装置の別の番号付き OS32 区画をマウントせずに読み、ext2 の形式と空き、先頭の容量を先に検査する。先頭だけを初期化し、MINIMAL、新規の /etc/system.cfg (USRDEV と USRSKIP=0)、起動部品、同期、確定の順。予約中の許可は変えない。確定後に番号付きの先頭を /hd0、後ろを /hd0/usr に付け、init_dirs のうち後ろに入る /home/user・/usr/bin・/usr/man を既存なら残して作り、残りを展開して必須ファイルを検査し同期する |
 
 - 入れ直した機械 (先頭を作り直すと鍵が消える): `mount --usr DEV` で後ろが元のまま戻る。man (mount.1) と INSTALL.md に書く。
 - 鍵の無い機械 (FD 起動・Minimal・既存の 1 区画・PowerMac の既定) は、規則の関数が 0 を返すだけで、mount の表も経路も今と同じ。
@@ -113,9 +113,9 @@
 | 段 | 中身 | 行 (見積り) |
 |---|---|---|
 | R1 核 | vfs.c・vfs.h 90 / config.h・bootjson 16 / sysconfig.c 12 / boot_usr.c と両機種の呼び出し・ビルドの表 67 / shell_loop.c 6 / シェルの知らせ 14 / cmd_mnt.c 85 / hsync.c とビルド 73 / 文言 (assets/i18n)・man (mount・hsync)・docs/06_filesystem・08_build・INSTALL.md 62 | 約 425 + 検査 180 |
-| R2 CD の導入 | cdinst.c 107 / vfs_mount の関門 25 / 文言・cdinst.1・INSTALL.md 28 | 約 160 + 検査 70 |
+| R2 CD の導入 | 区画別の事前検査 → 先頭の導入と確定 → 両区画の再マウントと追加展開 | 約 160 + 検査 70 |
 
-- 依存: R1 は fdisk を待たない (`USRDEV` に `hd1` を書けば今の名前で動く)。R2 は未着手。根の検査との順の受入 (8) は fsck S3 の後。
+- 依存: R1 は fdisk を待たない (`USRDEV` に `hd1` を書けば今の名前で動く)。R2 は fdisk 段 4 の区画表を残す入れ直しを使う。根の検査との順の受入 (8) は fsck S3 の後。
 - 触る既存の検査 (新しい検査は足さない): `vfs_mount_route` (入口の振り分け・相対パス・ls が 2 重にならない・入口の rename と rm の断り・印の無い mount が不変・hsync の dest_kind の 4 つ。変異: 相対パスを名前の後ろから取る / 4 つの名前を見ない / 付いていないのに書く)、`bootcfg` (鍵 2 つ)、`hsync_space` (装置ごと)、`shell_switch_gate` (切替のたびの判定)、R2 で `install_replace`・`ppc_hdd_install_replace`。層の検査 `src_owner`・`build_sources`。
 - **受入** (NP21/W と PowerMac、利用者の入口から同じ手順。見る物はシェルの知らせと df):
   1. 鍵なしの今の像: 起動・`df`・`ls /`・hsync -n・`os32gui` の切替・mount と umount が前と同じ。
@@ -127,7 +127,8 @@
   7. 更新の中断: `hsync boot` で /boot を書いた直後に止めて (リセット) 起動 → CUI まで上がる (両機種)。
   8. `fsck /` の予約 → 再起動 → 検査 → 後ろが付く。
   9. (fdisk 段 4 の後) 先頭を入れ直す → `mount --usr DEV` → /home の印のファイルが残る。
-  10. (R2) `cdinst -u DEV` で Normal → 3 と同じ。
+  10. (R2) `cdinst -u DEV` で Normal → 3 と同じ。/home と /data の印も残る。別装置・先頭自身・不存在・別種・未初期化・容量不足は先頭のバイト一致を確認する。
+  11. 確定後の失敗は先頭を戻さず、後ろの未完了と再実行の命令を表示して 1 で終わる。/home・/data 以外の配布先は途中まで更新されてよい。導入媒体から再試行する。
 - 実機の手順は [INSTALL](../../../INSTALL.md#起動区画とデータ区画に分けて入れる-pc-98)。PC-98 の起動 FD は sqlite.mod・fep.mod を持たないので、日本語入力は最後の再起動の後。
 
 ## 7 並行する設計との境目

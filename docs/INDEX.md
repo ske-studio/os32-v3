@@ -44,6 +44,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | KAPI 版番号・エラー番号の予約 (未実装の先取り調停) | [KAPI_SPEC.md §3-2](KAPI_SPEC.md) | 各計画 (GUI TASK_K1) は参照 |
 | エラーコード | `os32_kapi_shared.h` の `OS32_ERR_*` | 各 FS は境界で翻訳 |
 | GUI 親子の表示引き継ぎ | [GUI_HANDOFF_DESIGN.md](decisions/gui/GUI_HANDOFF_DESIGN.md) | 子の初回公開・装置別の初期値・親の復元 |
+| 大きい画面の裏の面と文字の転送 | [BIGFB_DESIGN.md](decisions/gui/BIGFB_DESIGN.md) | [V3_PLAN](tasks/v3/V3_PLAN.md) の大きい画面の行 |
 | GUI の解像度・色の深さ・周波数の選択 | [GUI_MODES_DESIGN.md](decisions/gui/GUI_MODES_DESIGN.md) | [V3_PLAN](tasks/v3/V3_PLAN.md) の GUI の行 |
 | 子の表示開始と直接色 (16・32 bpp の下地) | [GFX_DIRECT_DESIGN.md](decisions/gui/GFX_DIRECT_DESIGN.md) (本体と追記 2 つ、後の物が優先) | [V3_PLAN](tasks/v3/V3_PLAN.md) の GUI の行 |
 | 表示の多言語化 | [I18N_DESIGN.md](decisions/gui/I18N_DESIGN.md) | [TASK_I18N](tasks/gui/TASK_I18N.md) |
@@ -105,7 +106,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 実機 Ra266 の GeForce 6200 (PCI 0:13.0) の観測方針と手順の計画 | [tasks/realhw/TASK_GEFORCE6200.md](tasks/realhw/TASK_GEFORCE6200.md) | [tasks/realhw/GEFORCE6200_VBIOS.md](tasks/realhw/GEFORCE6200_VBIOS.md) (VBIOS について分かっていることのまとめ) |
 | 実機試験を決まった状態 (安全な 98 の CUI) へ戻す処理 (realhw_recover: 状態機械・期限・98 画面復帰・`recover now`) | [tasks/realhw/TASK_REALHW_RECOVER.md](tasks/realhw/TASK_REALHW_RECOVER.md) | 確定設計は [recover.md](design/kdebug/recover.md) (段 4a の設計も同じ所)、[TASK_GEFORCE6200.md](tasks/realhw/TASK_GEFORCE6200.md) §5 |
 | 実機の調査・試行・復帰の核と装置ごとの部品 (HWDEV、kdebug.bin の上限 92% への対処、IDE・USB・SATA など将来の装置の要件) | [tasks/realhw/TASK_HWDEV.md](tasks/realhw/TASK_HWDEV.md) | 構造・API・装置の要件は [hwdev_private.md](design/hwdev/hwdev_private.md)・[hwdev_imports.md](design/hwdev/hwdev_imports.md)・[DEVICE_STATES.md](decisions/realhw/DEVICE_STATES.md) (票の §5 から辿る)、[TASK_REALHW_RECOVER.md](tasks/realhw/TASK_REALHW_RECOVER.md)・[TASK_GEFORCE6200.md](tasks/realhw/TASK_GEFORCE6200.md) |
-| 実機 Ra266 の PEGC 640x480 (実機 ROM の OUT 列に合わせたモード設定と受け入れ) | [05_drivers.md §5-5](05_drivers.md) (出入りの順序・ROM の記録との照合・`pegcchk`) | [RELEASE_v2.1.md](RELEASE_v2.1.md) §2-1、[POLICY_DEBUG §4-62](POLICY_DEBUG.md#4-62-pegc-の実機モード) |
+| 実機 Ra266 の PEGC 640x480 (実機 ROM の OUT 列に合わせたモード設定と受け入れ) | [05_drivers.md §5-5](05_drivers.md) (出入りの順序・ROM の記録との照合) | [RELEASE_v2.1.md](RELEASE_v2.1.md) §2-1、[POLICY_DEBUG §4-62](POLICY_DEBUG.md#4-62-pegc-の実機モード) |
 | 現行 / 未実装 / 過去 の区別 | 各文書の冒頭に「現行仕様」「計画」「YYYY-MM-DD 時点のスナップショット」を明記 | — |
 | 票の状態行の語彙 | [POLICY_DEV.md §8](POLICY_DEV.md) の表 (登録検査 `docs_status` がそこから読む) | 下の「タスク」節の冒頭 (語の列挙のみ) |
 
@@ -159,7 +160,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | [POLICY_CI.md](POLICY_CI.md) | **CI ポリシー** — CI を作る時の決まり (G1〜G13)、既存の CI を改修する時の決まり (R1〜R8)、入れる前の確かめ |
 | [POLICY_PCIDEV.md](POLICY_PCIDEV.md) | **PCI デバイス開発の注意点** — 手本のある移植で守る装置の扱い |
 | [REALHW_FORMAT_UPDATE.md](REALHW_FORMAT_UPDATE.md) | **世代 (`kapi_abi`・`shlib_protocol`)・実行形式が変わる版を Ra266 に入れる** — 古い cp で /boot・shell.bin・libos32gui.shlib を写して再起動、新しい hsync を配備元から動かす |
-| [KAPI_SPEC.md](KAPI_SPEC.md) | KernelAPI v113 仕様書 — 388 エントリの表 (ヘッダ 2 + 関数表の容量 384 (使用 355 (うち予約 1)、空き 29) + データフィールド 2、データ欄は 0x608 に固定) + API追加手順 |
+| [KAPI_SPEC.md](KAPI_SPEC.md) | KernelAPI v114 仕様書 — 388 エントリの表 (ヘッダ 2 + 関数表の容量 384 (使用 356 (うち予約 1)、空き 28) + データフィールド 2、データ欄は 0x608 に固定) + API追加手順 |
 | [WORK_GUIDE.md](WORK_GUIDE.md) | **作業別の入口** (索引) — やりたいことから読む所 / 触る所 / 検証へ。2026-10-23 に DEVELOPMENT §1 から切り出した |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | **開発案内** — ファイル → 役割 → 仕様のファイル地図 (§2)。仕様本文は持たない |
 | [ROADMAP.md](ROADMAP.md) | リリースロードマップ — §0 は版数の対応表と fork の決定 ([decisions/VERSIONS.md](decisions/VERSIONS.md) §1・§2) への案内、v1.x GUI の記録、v3 以降の長期項目 |
@@ -363,7 +364,7 @@ v3 の入力になる設計提案 3 本は上の「v3」節。
 | ドキュメント | 内容 |
 |-------------|------|
 | [tasks/fep/00_INDEX.md](tasks/fep/00_INDEX.md) | FEP (日本語入力) 拡張 — 詳細設計 P1〜P7 の索引と実装状態 |
-| [design/kernel/ime/README.md](design/kernel/ime/README.md) | FEP 辞書のメタ情報 (形式の版・dict_id・license/attribution・`mem_reserve_kb` 等) と学習データの別ファイル化。辞書の形式は [design/tools/fep_to_sqlite.md](design/tools/fep_to_sqlite.md) |
+| [design/kernel/ime/README.md](design/kernel/ime/README.md) | FEP の学習 DB と連文節変換。辞書の形式は [design/tools/kkc_build.md](design/tools/kkc_build.md) |
 | `tasks/libai/` `libbattle/` `libboard/` `libecon/` `libevent/` `libinv/` `tilemap/` | 各ゲームライブラリの設計書群 (別リポジトリ `os32-game` に移った分は `os32-game:docs/...`) |
 | `os32-game:docs/game/GAME_PORT_PLAN.md` / `os32-game:docs/game/ENGINE_EXTENSION_PLAN.md` / `os32-game:docs/libchem/LIBCHEM_DESIGN.md` | 対戦スゴロク RPG の移植・エンジン拡張・化学エンジン (別リポジトリ ske-studio/os32-game) |
 

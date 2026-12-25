@@ -25,7 +25,7 @@ static void print_usage(void)
     printf("  ime                      Show current FEP status\n");
     printf("  ime on | off             Enable/Disable FEP\n");
     printf("  ime mode hira|kata       Switch input mode\n");
-    printf("  ime dict s|m|l           Switch dictionary variant\n");
+    printf("  ime dict                 Show dictionary information\n");
     printf("  ime info                 Show dictionary metadata\n");
     printf("  ime user add <yomi> <word>  Register a word (up to 10 kana)\n");
     printf("  ime user list [yomi]     List user dictionary entries\n");
@@ -54,7 +54,6 @@ int main(int argc, char **argv, KernelAPI *api)
     int active;
     int mode;
     const char *mode_str;
-    int variant;
     int rc;
     const char *prefix;
     IME_UserEntry entries[64];
@@ -84,7 +83,9 @@ int main(int argc, char **argv, KernelAPI *api)
         return 0;
     }
 
-    if (strcmp(argv[1], "info") == 0) {
+    if (strcmp(argv[1], "info") == 0 ||
+        (strcmp(argv[1], "dict") == 0 && (argc == 2 ||
+         (argc == 3 && strcmp(argv[2], "m") == 0)))) {
         return ime_info(api);
     }
 
@@ -125,31 +126,6 @@ int main(int argc, char **argv, KernelAPI *api)
             return 1;
         }
         printf(os32_msg(M_MODE), mode_str);
-        return 0;
-    }
-
-    if (strcmp(argv[1], "dict") == 0) {
-        if (argc < 3) {
-            printf(os32_msg(M_DICT_ARG));
-            return 1;
-        }
-        if (strcmp(argv[2], "s") == 0) {
-            variant = 0;
-        } else if (strcmp(argv[2], "m") == 0) {
-            variant = 1;
-        } else if (strcmp(argv[2], "l") == 0) {
-            variant = 2;
-        } else {
-            printf(os32_msg(M_BAD_DICT), argv[2]);
-            return 1;
-        }
-        rc = api->ime_switch_dict(variant);
-        if (rc == 0) {
-            printf(os32_msg(M_SWITCHED));
-        } else {
-            printf(os32_msg(M_SWITCH_DICT), rc);
-            return 1;
-        }
         return 0;
     }
 

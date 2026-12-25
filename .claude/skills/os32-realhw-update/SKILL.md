@@ -98,7 +98,7 @@ OS32 実機 (Ra266) を os32-v3 main <SHA> に更新してください。ユー�
 - 文書だけの変更でも候補 SHA の媒体を取る。
 - 世代・形式が同じで KAPI の版だけが上がる場合は、全体同期を先にすると旧 hsync が 1 件も書かずに断るため、必ず boot が先。
 - **KAPI が上がる版の 1 回目の全体の hsync は、新しい hsync を /host から動かす**: `sfs run /host/sbin/hsync.bin [-n] [--fep-off]` (`sfs run hsync` はディスク上の旧い /sbin/hsync.bin を動かし、新しいオプションを知らない — 2026-11-05 の `--fep-off` で `unknown option`)。
-- 全体の hsync は `--fep-off` を付ける (開いている FEP の辞書 `/db/fep_m.db` を BUSY で置き換えられないため、ユーザー決定 2026-11-05)。学習は `/etc/fep_user.db` に残る。boot だけ更新すると辞書がなく SQLITE_ONLY になるので全体を同期して再起動する。hsync は古い `/db/fep.db` を消さない。新辞書での動作確認後は手で消してよい。
+- 全体の hsync は `--fep-off` を付け、使用中の `/db/kkc.dic` を閉じて `/db/kkc.con` と一緒に更新する。学習は `/etc/fep_user.db` に残る。旧版の `/db/fep_m.db` は更新後に消してよい。
 - 全体の `hsync` は `/sys` を既定で外す (`userland/system/hsync.c`)。shell のコマンドや共有ライブラリを変えた版で `hsync sys` を抜かすと、新しいカーネルに古い shell のまま動く (2026-10-24、route-test の Usage が出ないことで気づいた)。
 - シリアルで hsync するときは `rshell_serial.py --fast 115200 --serve-host …` を使う (ユーザー指示 2026-11-05、9600 の 1.2MB の boot に 20〜30 分かかった)。取りこぼし・化け・rc≠0 が出たら 57600 → 38400 → 9600 と下げ、通った速度を報告に書く。LAN が使えるなら LAN が先 (下の経路の優先度)。
 - **部品の名前が変わった版へ更新した後は、`/boot` に古い部品 (lan.mod・cd.mod) が残る**。新しいカーネルは開かないので害は場所を取るだけ。消すのは次の更新の `hsync boot` の後 (`vmkernel.old` も新しい名前の版になってから)。それより前に消すと、`vmkernel.old` に戻した時に部品が足りない ([NIC_MODULES_DESIGN](../../../docs/decisions/network/NIC_MODULES_DESIGN.md) §5)。cd.mod は atapi.mod に替わった ([USB_PARTS_DESIGN](../../../docs/decisions/usb/USB_PARTS_DESIGN.md) §7)。atapi.mod の版を入れた更新ではまだ消さず、その次の更新で `rm /boot/cd.mod` を 1 回。usb.mod は同じ名前のまま中身が替わるので消さない。

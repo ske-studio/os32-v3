@@ -80,6 +80,13 @@ static int takeover(struct usb_hc *hc)
     usbp_log("USB TAKEOVER quiet");
     return 0;
 }
+void usbp_service_now(void)
+{
+    u32 flags = usbp_irq_save();
+    service();
+    usbp_irq_restore(flags);
+}
+
 /* Enumeration allocates; never enter the heap the foreground is editing. */
 static void service_tick(void)
 {

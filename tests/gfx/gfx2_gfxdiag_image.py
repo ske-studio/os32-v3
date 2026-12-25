@@ -28,7 +28,7 @@ def verify(config):
         listing = subprocess.check_output(["isoinfo", "-i", root / "root.iso", "-f"], text=True)
         bins = {p.removesuffix(";1").lower() for p in listing.splitlines()}
         series = {name: ppc_pkg_series(root / "hdd", name) for name in ("NORMAL", "DEBUG")}
-        for name in ("gfxdiag", "lanbench", "pcm_test", "pcm_play"):
+        for name in ("gfxdiag", "lanbench"):
             dest = f"/bin/{name}.bin"
             if dest in bins:
                 raise Failure("unexpected RAM root file " + dest)

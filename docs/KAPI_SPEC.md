@@ -1,4 +1,4 @@
-# KernelAPI v113 仕様書
+# KernelAPI v114 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **113** |
-| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 355 (うち予約 1)・空き 29) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
+| 現在のバージョン | **114** |
+| 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 356 (うち予約 1)・空き 28) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
 
@@ -158,6 +158,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v109 | 実装 | 容量とマウント一覧 sys_fs_info (slot 348)。 | §4 |
 | v110 | 実装 | GUI のイベントに GuiEvtWheel と GUI_EV_WHEEL を追加 (int-1224h で型を入れた時の版上げの漏れを、ここで上げる)。GuiEvent の大きさと関数数は維持。 | [GUI_SCROLL](decisions/gui/GUI_SCROLL_DESIGN.md) §1-3 |
 | v112 | 実装 | 64 ビットの位置と属性 (slot 352〜354)、KAPI_O_LARGEFILE、OS32_ERR_OVERFLOW、一覧の size_hi。 | [ファイルシステム](06_filesystem.md) §6-1 |
+| v114 | 実装 | fat_format (slot 355) で番号付き HD の FAT16・FAT32 区画を初期化する。 | §4 |
 | v113 | 実装 | mem_stat のシステム照会で低位の V86・VRAM・ROM と 15–16 MiB の予約を MEMSTAT_LEGACY_LOW (16) で示す。MemStat は 220 B、スロット追加なし。 | §4-12 |
 | v111 | 実装 | fdisk 用に OS32_FsInfo の末尾へ HDD 区画の物理開始 LBA と長さを追加 (受ける大きさの下限は 288)。fsck 用に ext2_raw_open、ext2_raw_io、ext2_check_request (slot 349〜351) を追加。S2 の予約要求は OS32_ERR_NOSYS。 | [fsck](design/fs/ext2/fsck.md)、§4 |
 | v105 | 実装 | system.cfg の JSON 取得と更新 (slot 344, 345)。 | §3-5 |
@@ -232,10 +233,14 @@ PowerMac は区画内の相対位置を使うため `OS32_ERR_NOSYS`。失敗時
 ### 生ディスク書込みの授権 (KAPI-DISK-AUTH)
 
 `ide_write_sector` / `ide_write_sectors` / `dev_blk_write` /
-`ext2_format` / `ext2_format_at` は、授権のない
+`ext2_format` / `ext2_format_at` / `fat_format` は、授権のない
 呼出しを既存の失敗値 `-1` で拒否し、デバイスを呼ばない。公開の型・slot・版・
 OS32X flag は変えない。読み取りの契約は変わらない。
 `ext2_format` と `ext2_format_at` のドライブ指定は [v88 の drv](#ext2-loop-drv) を参照。
+`fat_format(int drv)`（v114）は OS32_DRV_HDPART(unit, n) (n は 1〜63) 専用。
+区画表の種類に従い fatx.mod が FAT16 または FAT32 を作る。成功 0、許可なし -1、
+区画なし -3、部品の読込失敗 -4、メモリ不足 -5、範囲不正 -10、種類不明 -13、
+使用中 -17、OS32 区画 -18、入出力失敗 -19、LOOP なし -21。区画表は変更しない。
 wrap 内では授権をバッファ範囲検査より先に判定するため、無授権なら不正バッファでも kill せず `-1` を返す。
 `ide_write_sectors(drv, lba, 0, NULL)` は授権なしで `-1`、ありで `0` を返す
 問い合わせでもある。0 セクタ時は drv/lba によらずデバイスを呼ばない。
@@ -296,7 +301,7 @@ SHM ブロック (`sys_shm_lock` / `sys_shm_free`)、パイプ (`sys_pipe_free` 
 | IME 入力 `ime_feed_key(keydata)` | WM が raw make から作った `(scan<<8)\|ascii`。負値は確定列の続きだけ取得、STOP (`scan=0x60`) は入力先終了の取消 | 負値=消費、`>=0x100` または ESC=透過、`1..255` (ESC以外)=確定1バイト | cooked は読まない。STOP は未読確定列より先に全入力状態を取消し −1 (確定/学習/辞書アクセスなし、モード/辞書保持、X1可)。それ以外は未読確定列を優先するので WM は負値呼出しで引き切ってから次のキーを渡す。消費した make を Key として再配送しない | 値のコピー。確定列は1回だけ Text/端末注入へ配送。親子・park/resume単独では共有状態を保つ。通常の前景切替は元の窓へ確定して配送 (X1は宛先を予約)。窓破棄/非表示・owner終了・入力ダイアログ出入り・GUI/CUI切替では次の宛先へ持ち越さず取消 |
 | IME モード `ime_toggle()` | CUI の Shift+Space / WM の切替操作 | void | OFF→HIRAGANA (初回辞書open、失敗ならOFFのまま)。ON→OFF は未確定かなを確定列へ加え、候補表示を閉じる | モード/辞書は共有。OFF の確定列は WM が直後に引き切り、フォーカス変更前に現在の宛先へ1回配送。本人別へ保存・復元しない |
 | IME モード `ime_set_mode(mode)` | 共有モード設定。OFF=0 / HIRAGANA=1 / KATAKANA=2 | void | 範囲外は辞書open・表示・全状態の変更なし。有効ONは初回open後に入力状態へ戻す。OFFは表示を閉じる。toggle と違い、かなを確定しない | かな/未読確定列は保持。モード変更は全利用者に即時反映、owner 切替では戻さない |
-| IME 辞書 `ime_switch_dict(variant)` | 共有辞書の管理。S=0 / M=1 / L=2 | 0=成功、−1=無効値/open失敗、−2/−3=検索stmtのprepare失敗 | 範囲外は状態/接続不変。有効値は常駐接続を開き直す。現行は旧接続closeが先で、有効値のI/O失敗に旧接続保持保証はない | 候補/確定列は IME 内のコピーで、切替・親子・parkで有効。以後の検索/学習は共有辞書へ。予約超過時の切替規則は T4c 統合で接続 |
+| IME 辞書 `ime_switch_dict(variant)` | M=1 | M は 0、他は OS32_ERR_NOSYS | 接続は変化しない | 候補と確定列は不変 |
 | IME 辞書 `ime_user_delete(yomi, kanji)` | 共通学習辞書を操作。非空 yomi、kanji は NULL/空なら同じ読みにある全語 | 0 / −1=入力・接続なし / −2=prepare失敗 / −3=実行失敗 | 削除は全利用者に反映、表示中の候補コピーは変更しない。I/O回復で接続を開き直すことがある | 文字列は呼出し中有効に保つ。呼出し後に保持しない。取消/owner終了で削除を巻き戻さない |
 | IME 辞書 `ime_user_export(path)` | 共通学習辞書の CSV 出力。非空 path | 0 / −1=入力・接続なし / −2=open / −3=prepare / −4=読取 / −5=書込失敗 | 成功は全件出力。出力先を create/truncate した後の失敗は空/途中のファイルを残し得る。学習辞書と候補コピーを変更しない | path は呼出し中有効。出力ファイルは owner終了で削除しない。B2 の入力 staging/副作用前拒否は T5a-1 で接続 |
 | IME 辞書 `ime_user_clear()` | 共通学習辞書を全消去 | 0 / −1=接続なし / −2=実行失敗 | 以後の検索へ全体に反映。表示済み候補/未読確定列はコピーとして残る。I/O回復による再openあり | owner終了やparkで消去を巻き戻さない。FEP常駐辞書はアプリのUSER勘定・回収対象と別 |
@@ -750,6 +755,7 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 | 0x588 | sys_lseek64 | `int(int fd, const OS32_Off64 *off, int whence, OS32_Off64 *out)` |
 | 0x58C | sys_stat64 | `int(const char *path, OS32_Stat64 *buf, u32 size)` |
 | 0x590 | sys_fstat64 | `int(int fd, OS32_Stat64 *buf, u32 size)` |
+| 0x594 | fat_format | `int(int drv)` |
 
 <!-- KAPI functions end -->
 
@@ -970,20 +976,20 @@ OF には vblank 同期がなく、転送中の画面が見えることがある
 
 ### DB API (v29-v31)
 
-FEP の SQLite 予約は既定 192 KiB、settings の system scope の `fep_mem_reserve_kb` で引下げも許可し、下限未満は診断して下限に丸める (MINIMAL にせず、上限の扱いは従来どおり)。
+FEP の SQLite 予約は既定 99 KiB。settings の system scope の `fep_mem_reserve_kb` で指定でき、下限未満は診断して下限に丸める。
 下限 `OS32_SQLITE_FEP_RESERVE_MIN` は T4a-4 (計測ログ `~/os32-tmp/run/t4a/fix1_budget*.log`) の実 IPADIC 最大 101,376 B・合成最大 99,328 B の大きい方を KiB に切り上げた 99 KiB とする (ユーザー決定 2026-10-18)。
 
 SQLite 部品が無いとき、`db_*` は `OS32_ERR_NOSYS` を返し、`db_last_error` は診断文字列を返す。
-FD 起動の辞書なしは `SQLITE_ONLY` とし、recover-settings のため `db_*` は公開、IME は stub、FEP 予約は 0 とする (ユーザー決定 2026-10-19)。
+Minimal だけを入れた HDD などで `kkc.dic` がない場合も (起動 FD は部品を載せないので `MINIMAL`)、FEP は段階 0 で起動し、`SERVICES_READY` で `db_*` と IME を公開する。学習・登録の語とひらがな・カタカナを候補にする。
 
 **接続と FD の所有 (group / lease)**: SQLite がファイルを開く FD の所有は、接続ごとの group と FD の lease だけで決める (実体は `lib/sqlite3/os32_sqlite_vfs.c/.h`、FD 側は `sys/fs/vfs_fd.c` の `vfs_open_sqlite` / `vfs_close_sqlite` / `vfs_count_sqlite` / `vfs_quarantine_sqlite`)。
 
-- group は固定の表で、EXEC が `DB_MAX_CONNECTIONS` (8)、RESIDENT が 3。状態は FREE → OPENING → LIVE → CLOSING → FREE。open に失敗した group も OPENING から CLOSING へ進めて同じ後始末をし、close と FD の回収が済めば FREE に戻る。QUARANTINED になるのは資源を回収できなかったときだけ (下)。各 group は専用の非 default VFS (`os32-g0`〜`g7`、`os32-resident`・`os32-resident1`・`os32-resident2`) を起動中ずっと持ち、cookie `{group_index, generation}` を値で渡す (generation は acquire ごとに進み、上限に達した group は使わない)。
+- group は固定の表で、EXEC が `DB_MAX_CONNECTIONS` (8)、RESIDENT が 1。状態は FREE → OPENING → LIVE → CLOSING → FREE。open に失敗した group も OPENING から CLOSING へ進めて同じ後始末をし、close と FD の回収が済めば FREE に戻る。QUARANTINED になるのは資源を回収できなかったときだけ (下)。各 group は専用の非 default VFS (`os32-g0`〜`g7`、`os32-resident`) を起動中ずっと持ち、cookie `{group_index, generation}` を値で渡す (generation は acquire ごとに進み、上限に達した group は使わない)。
 - **1 group = 1 接続 = 1 回の open**。開くのは `os32_sqlite_group_open` だけで、URI (`SQLITE_OPEN_URI`・`file:`) による VFS の差し替えは SQLite に渡す前に断る。default VFS からの所属無しの file open は fail-closed (`SQLITE_CANTOPEN`)。main / journal / 一時ファイルなど、実際に開いた FD は全部その group に属し、open の途中 (OPENING) から所属する。
 - SQLITE の FD は通常の `vfs_close`・`vfs_close_owned`・`vfs_fd_set_protect` では閉じない・外さない。閉じるのは xClose の lease 経由だけ。
 - `db_*` (KAPI) は EXEC group を呼び手の owner で取り、`exec_reclaim_resources` (`db_cleanup_owned`) はその owner の EXEC group だけを閉じる。FEP・settings など常駐側は RESIDENT group を使い、アプリの終了で触られない。
-- `os32_sqlite_group_finish` が FREE に戻すのは「`sqlite3_close` OK・その group の FD が 0・xClose / lease の sticky な失敗無し」のときだけで、どれかが外れたら QUARANTINED にして再起動まで残す。KAPI の `db_close` では未 commit の ROLLBACK の失敗も QUARANTINED にする。`sqlite3_finalize` が評価エラー (制約違反など) を返しても statement は消えているので、それだけでは隔離しない (エラーは `db_last_error` に残り、close と回収が済めば FREE、`sys/kapi/kapi_db.c`・`sys/kern/ime/ime_dict.c`)。RESIDENT のいずれかが QUARANTINED の間は RESIDENT の新しい acquire を `SQLITE_BUSY` で断る (残る slot を借りて標準起動を続けない)。
-- 起動時は settings が RESIDENT 1 本を acquire → open (RO) → close → finish で返してから FEP を始める。FEP は辞書 RO と学習 RW に RESIDENT 2 本を使う (学習無効時は辞書の 1 本)。3 本目は切り替え時の一時 probe に使う (`sys/kern/ime/ime_dict.c`)。
+- `os32_sqlite_group_finish` が FREE に戻すのは「`sqlite3_close` OK・その group の FD が 0・xClose / lease の sticky な失敗無し」のときだけで、どれかが外れたら QUARANTINED にして再起動まで残す。KAPI の `db_close` では未 commit の ROLLBACK の失敗も QUARANTINED にする。`sqlite3_finalize` が評価エラー (制約違反など) を返しても statement は消えているので、それだけでは隔離しない (エラーは `db_last_error` に残り、close と回収が済めば FREE、`sys/kapi/kapi_db.c`・`sys/kern/ime/ime_dict.c`)。RESIDENT が QUARANTINED の間は RESIDENT の新しい acquire を `SQLITE_BUSY` で断る。
+- 起動時は settings が RESIDENT 1 本を acquire → open (RO) → close → finish で返してから FEP を始める。FEP は学習・登録用の DB (RW) にその 1 本を使う (学習無効時は 0 本)。変換辞書 `kkc.dic` は VFS から直接読む (`sys/kern/ime/ime_kkc.c`)。
 
 `db_open`、`db_close`、`db_exec`、`db_prepare`、`db_step`、`db_column_int`、`db_column_text`、`db_finalize`、`db_last_error`、`db_mem_used`。
 
@@ -1978,15 +1984,12 @@ ver / About 用に、実行中カーネルの版・装置の保存値・識別�
   以外は `OS32_ERR_INVAL`。状態は動かさない。WM は CTRL+STOP の宛先を決める前にこれを引き、
   0 でなければその ID を `exec_kill` する ([09_exec.md](09_exec.md)「GUI の KAPI-loop の STOP」)。
   `exec_app_state` は STOP 由来の退避と通常の WAIT_POLL を同じ値 (通常 4、保持中は 7) で返すので区別に使えない。
-- `ime_dict_info`: 選択中のシステム辞書のメタ情報 20 キー (`IME_DICT_INFO_*`) を
+- `ime_dict_info`: M 辞書の情報 (`IME_DICT_INFO_*`) を
   UTF-8 の文字列で `offset` から最大 `capacity - 1` byte 写す (NUL 込み、`IME_DICT_INFO_CAP` = 256 を
   超える capacity は 256 として扱う)。戻り = 写した byte 数 (0 = 終わり) / `NOSYS` (FEP なし) /
-  `AGAIN` (辞書なし) / `INVAL` / `NOTFOUND` (未収録) / `IO` / `STALE` / `BUSY` (接続の隔離)。FEP 部品の ops slot 21 (`dict_info`、
+  `AGAIN` (辞書なし) / `INVAL` / `NOTFOUND` (未収録) / `IO`。FEP 部品の ops slot 21 (`dict_info`、
   `FEP_MODULE_OPS_VERSION` 4) へ渡す。正典は [ime_dict_info の設計](design/kernel/ime/ime_dict_info.md)。
-  起動結線後、STATUS は検査済みの形式 1 で `meta`、旧形式で `legacy`、辞書なしで `unloaded`。
-  先行実装の `metadata-unavailable` は返さない。旧形式でも FORMAT_VERSION=0、DICT_ID、
-  POS_TABLE_VERSION、COST_SCALE、MEM_RESERVE_KB=192、CACHE_PAGES=16 と固定パスの VARIANT は
-  既定値を返す (従来の NOTFOUND から変更)。その他の未収録キーは NOTFOUND。
+  STATUS は辞書ありで `meta`、なしで `unloaded`。FORMAT_VERSION、DICT_ID、VARIANT、ENTRY_COUNT を返し、他の未収録キーは NOTFOUND。
   形式 1 の必須キーが読めない・欠けた場合は IO、接続隔離中は BUSY。STATUS も STALE を返し、開き直さない。
 - `gfx_osri_show`（v102 まで。v103 では `osri_show` を使う）: `.osri` をカーネルが全画面で再生する同期の口。`gfx_init` の後に呼ぶ。
   `duration_ms` は 1〜`GFX_OSRI_SHOW_MAX_MS` (動的画像の初期枠、Esc 以外のキーで締切を

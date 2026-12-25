@@ -1,3 +1,4 @@
+#include "platform_device.h"
 #define SECTORS 16384
 #include "disk.h"
 
@@ -52,6 +53,24 @@ int probe(void)
     second[PC98PT_OFF_SID] = 0xa1;
     writes = 0;
     FAIL_IF(ext2_format(8, 0) != EXT2_ERR_FAT || writes, "DOS format");
+    struct fat_part fat;
+    second[PC98PT_OFF_MID] = 0xa1;
+    FAIL_IF(platform_fat_part(0, 2, 1, &fat) || fat.fat32 ||
+            fat.start != 8192 || fat.sectors != 8192, "DOS FAT16 range");
+    const u8 unsupported[] = {0x81, 0x0b, 0x1b, 0x2b};
+    for (unsigned i = 0; i < sizeof unsupported; i++) {
+        second[PC98PT_OFF_SID] = unsupported[i];
+        FAIL_IF(platform_fat_part(0, 2, 1, &fat) != EXT2_ERR_NOPART ||
+                platform_fat_part(0, 2, 0, &fat), "mount only FAT");
+    }
+    second[PC98PT_OFF_MID] = 0x20;
+    second[PC98PT_OFF_SID] = 0xe1;
+    FAIL_IF(platform_fat_part(0, 2, 1, &fat) || !fat.fat32, "FAT32 type");
+    le16_wr(second + PC98PT_OFF_SCYL, 255);
+    FAIL_IF(platform_fat_part(0, 2, 1, &fat) != EXT2_ERR_INVAL || writes,
+            "FAT overlaps first partition");
+    le16_wr(second + PC98PT_OFF_SCYL, 256);
+    second[PC98PT_OFF_MID] = 0;
     second[PC98PT_OFF_SID] = PC98PT_SID_OS32;
     FAIL_IF(ext2_format(0, 8192) || vfs_mount("/a", "hd0", "ext2") ||
             ext2_format(8, 0) || vfs_mount("/b", "hd0p2", "ext2"), "second mount");

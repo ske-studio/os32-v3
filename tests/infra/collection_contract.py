@@ -99,6 +99,9 @@ def verify_deleted_paths(rows):
 
 # Required REDs for the ordinary configurations in the fixed comparison cases.
 FIXED_MUTATIONS = {
+    ("fatx_host", "pc98"): ["fatx_hd_base", "fatx_bpb_fix", "fatx_media_gen"],
+    ("usb_bulk_host", "pc98"): ["free_ext_buf", "keep_halt_toggle"],
+    ("usbstor_bbb_host", "pc98"): ["ignore_csw_tag", "skip_data_clear"],
     ("hsync_boot", "pc98"): ["omit_machine_gate", "omit_boot_precheck"],
     ("ppc_sndl_product", "powermac"): (
         "hdd_cmd_missing snd_pkg_lib snd_pkg_diag snd_dep_lib snd_dep_diag"
@@ -155,7 +158,7 @@ FIXED_MUTATIONS = {
         "reserve_resident_bitmaps extra_hd_read reuse_loop_device loop_fd_reclaimed skip_iso flat_chs_size"
     ).split(),
     ("install_replace", "pc98"): (
-        "flush_denied installer_repeat_commit_failure installer_ignore_partition view_offset_twice "
+        "cd_split_target flush_denied installer_repeat_commit_failure installer_ignore_partition view_offset_twice "
         "view_write_before_admission restore_public_write cd_skip_old_layout skip_replace_confirmation "
         "rewrite_kept_pt reject_duplicate_types powermac_root_cap"
     ).split(),
@@ -172,7 +175,7 @@ FIXED_MUTATIONS = {
         "unknown_status"
     ).split(),
     ("collection_contract", "local"): (
-        "disable_kapi_append drop_kapi_fixture skip_kapi_prefix skip_kapi_shared skip_kapi_abi_x86 "
+        "drop_class_fallback disable_kapi_append drop_kapi_fixture skip_kapi_prefix skip_kapi_shared skip_kapi_abi_x86 "
         "always_install never_install drop_cc_digest omit_r1_userland allow_linked_root ignore_local_selection drop_empty_bundle x86_pack_target light_first "
         "share_unmeasured repack_filtered allow_linked_row omit_evidence_upload build_docs_media "
         "ignore_deleted_ownership ignore_deleted_media_inputs omit_net_image forward_red "
@@ -261,11 +264,12 @@ def verify_fixed_plans(rows, inventory):
     layer = {(name, cfg) for name in ("gfx2_layer_base", "gfx2_overlay", "gfx2_cursor_layer")
              for cfg in ("pc98", "powermac")}
     layer.add(("gfx2_layer_completion", "pc98"))
-    video = {(name, cfg) for name in ("gfx2_video_alloc", "gfx2_video_caps", "gfx2_video_sdk", "gfx2_sdk_golden")
+    video = {(name, cfg) for name in ("gfx2_video_alloc", "gfx2_video_caps")
              for cfg in ("pc98", "powermac")}
-    display = session | {("gfx2_of_dac", "powermac"), ("gfx_provider_boundary", "powermac"), ("gfx2_video_alloc", "powermac"),
-                         ("gfx2_video_sdk", "powermac"), ("gfx2_sdk_golden", "powermac"),
-                         ("gfx2_reserved_3d", "powermac"), ("ppc_fb_band", "host")}
+    video_sdk = {(name, cfg) for name in ("gfx2_video_sdk", "gfx2_sdk_golden")
+                 for cfg in ("pc98", "powermac")}
+    display = {("gfx2_of_session", "powermac"), ("gfx2_of_dac", "powermac"), ("gfx_provider_boundary", "powermac"),
+               ("gfx2_reserved_3d", "powermac"), ("ppc_fb_band", "host")}
     packed = {("gfx2_packed_core", "pc98"), ("gfx2_draw_backing", "pc98"),
               ("gfx2_draw_backing", "powermac"), ("gfx2_transfer_edges", "pc98"),
               ("gfx2_transfer_edges", "powermac")}
@@ -278,6 +282,22 @@ def verify_fixed_plans(rows, inventory):
     install = {("ppc_hdd_install_7450", "powermac")}
     exhaustive = all_keys - weekly
     from tests.support.impact import comparison, direct_checks, read_inventory
+    shared = ["sys/common.c", "tests/fixture.inc", "tests/support/media.py", "userland/gshell", "sys/edit.c"]
+    sample = dict(subsystem="infra", arch={"host": ["local"]}, sources=shared, mutations=[])
+    gui = {**sample, "id": "window", "class": "gui", "mutations": [dict(config="local", replace="sys/edit.c")]}
+    core = {**sample, "id": "core", "class": "kernel"}
+    tool = {**sample, "id": "tool", "class": "devtool"}
+    for path, other, wanted in (
+            ("userland/gshell/main.rs", core, {"core", "window"}),
+            ("tests/fixture.inc", core, {"core", "window"}),
+            ("tests/support/media.py", core, {"core"}),
+            ("sys/edit.c", core, {"core", "window"}),
+            ("sys/common.c", core, {"core"}),
+            ("sys/common.c", dict(core, weekly_only=["local"]), {"core", "window"}),
+            ("sys/common.c", tool, {"tool", "window"})):
+        check(direct_checks([gui, other], path) == {(name, "local") for name in wanted},
+              f"class fallback or input selection: {path} {other['id']}")
+
     structural = M | I | S | C | D | G
 
     def broad(path):
@@ -306,7 +326,7 @@ def verify_fixed_plans(rows, inventory):
         ("userland/shell/cmd_dir.c", M | I | Q | L | C | {("input_exec_command", "pc98")}, H, T, True, False),
         ("sys/include/ide_contract.h", {("fdisk_table_host", "powermac")} | M | I | Q | L | C | {(n, "pc98") for n in
          ("pc98_loop_mount", "input_exec_command", "install_replace", "stage2", "gfx2_layer_park",
-          "fat_notdir", "fs_rename_replace", "ext2_big", "ext2_bigfile", "ext2_commit", "ext2_free_run", "part_name_host", "fdisk_table_host", "ext2_mount_features", "hwb_iotime", "ata_hpa")}, H, P, True, True),
+          "fat_notdir", "fs_rename_replace", "ext2_big", "ext2_bigfile", "ext2_commit", "ext2_free_run", "part_name_host", "fdisk_table_host", "ext2_mount_features", "hwb_iotime")}, H, P, True, True),
         ("build/sources/ownership.mk", M | I | S, H, P, True, True),
         ("docs/manpages/ver.1", M | I, H, P, True, True),
         ("docs/manpages/format.1", install | M | I, H, P, True, True),
@@ -340,7 +360,7 @@ def verify_fixed_plans(rows, inventory):
     from tools.ownership import git
     import tomllib
 
-    check(Q <= direct_checks(rows, "userland/diag/x86/h5_shape.inc"), "programs fixture input lost")
+    check(Q <= direct_checks(rows, "userland/diag/x86/h3/fixture.inc"), "programs fixture input lost")
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -403,7 +423,7 @@ def verify_fixed_plans(rows, inventory):
                        "table": "sys/kapi/kapi_generated.c",
                        "init": "sys/kern/exec/exec_kapi_init.inc"}
         # Give each generated file a distinct consumer even when real checks overlap.
-        consumers = [dict(id=name, subsystem="infra", arch={"x86": ["pc98"]}, sources=[path], mutations=[])
+        consumers = [dict(id=name, subsystem="infra", arch={"x86": ["pc98"]}, sources=[path], mutations=[], **{"class": "kernel"})
                      for name, path in dict(sys_outputs, sdk=shared, generator=generator).items()]
         for path in (generator, ppc_generator, *sys_outputs.values()):
             write(path, "old")
@@ -592,11 +612,11 @@ def verify_fixed_plans(rows, inventory):
             write(GENERATED, generated.replace('  "' + gfx_path + '",\n', ''))
             head = commit()
             new_rows = merged(new_text)
-            result = plan(base, head, M | I | B | R | L | C | K | retired | pcat | gfx | session | bind | packed | video | layer,
+            result = plan(base, head, M | I | B | R | L | C | K | retired | pcat | gfx | session | bind | packed | video | video_sdk | layer,
                           full_products, candidate_rows=new_rows)
             deleted, _ = select_checks(new_rows, rows, {gfx_path:"D"}, read_inventory(root, head),
                                        {gfx_path:read_inventory(root, base)}, result, "main", media_paths=set())
-            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | retired | pcat | licences | gfx | session | bind | packed | video | layer,
+            check({tuple(k) for k in deleted["entries"]} - weekly == M | I | B | L | C | K | retired | pcat | licences | gfx | session | bind | packed | video | video_sdk | layer,
                   "old source registration lost")
             reset()
             renamed = "sys/arch/x86/kernel/renamed.c"
@@ -790,6 +810,7 @@ def verify_candidate_registry():
         path = root / "tests/registry.toml"
         good = """[[check]]
 id = "example"
+class = "devtool"
 subsystem = "tools"
 level = "M"
 sources = ["tests/tools/example.py"]
@@ -908,12 +929,12 @@ def verify_selection():
     link = next(row for row in rows if row["id"] == "link_layers")
     both = set(link["arch"]["x86"] + link["arch"]["ppc"])
 
-    def local(path, *options):
+    def local(path, *options, selector=("--check", "link_layers")):
         # Exercise the CLI and collector. Gate exemptions avoid building either machine.
-        registry = [dict(row, gates=[]) if row["id"] == link["id"] else row for row in registered]
+        registry = [dict(link, gates=[])]
         output = io.StringIO()
         with (tempfile.TemporaryDirectory() as tmp,
-              patch.object(sys, "argv", ["ci", "run", "--check", "link_layers", "--output", tmp, *options]),
+              patch.object(sys, "argv", ["ci", "run", *selector, "--output", tmp, *options]),
               patch.object(ci, "worktree_changes", return_value=[path]),
               patch.object(ci, "load", return_value=registry),
               patch.object(ci, "Inventory", return_value=inventory), patch.object(ci, "snapshot"),
@@ -936,6 +957,8 @@ def verify_selection():
     configs, log = local("docs/INDEX.md", "--mutate")
     check(not configs and all(f"{cfg}: NOT_SELECTED (docs)" in log for cfg in both),
           "local empty selection")
+    check(local("docs/INDEX.md", selector=("--class", link["class"]))[0] == both,
+          "explicit class selects both architectures for docs")
 
     result, entries = plan("tools/ci/land_gate.py")
     check(result["pc98"] == "none" and result["powerpc"] == []

@@ -555,14 +555,17 @@ int platform_install_target(KernelAPI *api, InstTarget *t)
                      os32_msg(M_INST_READ_TABLE), rc);
         return rc < 0 ? rc : INST_E_ARG;
     }
+    int root_index;
+    t->root_number = 0;
     rc = inst_classify(ih_lba0, ih_lba1, t->plan.heads, t->plan.spt,
                        geometry.ata_total, t->plan.start, &t->mode);
     if (!rc && t->mode == INST_MODE_RECREATE) {
         HdprepPlan *p = &t->plan;
         if (pc98pt_find_os32(ih_lba1, p->heads, p->spt, p->disk_limit,
-                             NULL, &p->start, &p->len) != PC98PT_OK) {
+                             &root_index, &p->start, &p->len) != PC98PT_OK) {
             rc = pc98pt_count_used(ih_lba1) > 1 ? INST_E_MULTI : INST_E_BROKEN;
         } else {
+            t->root_number = root_index + 1;
             p->probe_lba = p->start + p->len - 1;
             p->end_cyl = p->probe_lba / p->cyl_sectors;
         }

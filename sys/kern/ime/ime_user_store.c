@@ -1,4 +1,4 @@
-/* DICT_META §§3,5: optional learning connection, separate from system DB. */
+/* DICT_META §§3,5: optional learning connection, for kkc.dic. */
 #include "ime_store.h"
 #include "os32_sqlite_outer.h"
 #include "vfs.h"
@@ -94,8 +94,8 @@ static int user_meta(FepStore *s)
             if (i == 0) valid = user_number(p, n, FEP_DICT_FORMAT_VERSION);
             if (i == 1) valid = user_text(p, n, "user");
             if (i == 2)
-                valid = user_text(p, n, s->meta.dict_id) || user_text(p, n, FEP_DICT_ID);
-            if (i == 3) valid = user_number(p, n, s->meta.pos_version);
+                valid = user_text(p, n, FEP_KKC_ID) || user_text(p, n, FEP_DICT_ID);
+            if (i == 3) valid = user_number(p, n, FEP_DICT_POS_VERSION);
             if (i == 4) valid = user_created(p, n);
         }
         if (!valid) { result = OS32_ERR_INVAL; break; }
@@ -117,7 +117,7 @@ static int user_create(FepStore *s)
     sqlite3_stmt *stmt = 0;
     char version[U32_DEC_BUFSIZE], pos[U32_DEC_BUFSIZE];
     sqlite3_snprintf(sizeof(version), version, "%u", FEP_DICT_FORMAT_VERSION);
-    sqlite3_snprintf(sizeof(pos), pos, "%u", s->meta.pos_version);
+    sqlite3_snprintf(sizeof(pos), pos, "%u", FEP_DICT_POS_VERSION);
     int result = user_exec(db, "BEGIN IMMEDIATE");
     if (result) return result;
     result = user_exec(db,
@@ -131,7 +131,7 @@ static int user_create(FepStore *s)
             "('kind','user'),('dict_id',?2),('pos_table_version',?3),"
             "('created',strftime('%Y-%m-%dT%H:%M:%SZ','now'))", -1, &stmt, 0);
         if (rc == SQLITE_OK) rc = sqlite3_bind_text(stmt, 1, version, -1, SQLITE_STATIC);
-        if (rc == SQLITE_OK) rc = sqlite3_bind_text(stmt, 2, s->meta.dict_id, -1, SQLITE_STATIC);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_text(stmt, 2, FEP_KKC_ID, -1, SQLITE_STATIC);
         if (rc == SQLITE_OK) rc = sqlite3_bind_text(stmt, 3, pos, -1, SQLITE_STATIC);
         if (rc == SQLITE_OK) rc = sqlite3_step(stmt);
         if (rc != SQLITE_DONE) result = user_sql_error("create meta", rc);

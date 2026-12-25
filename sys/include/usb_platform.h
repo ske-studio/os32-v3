@@ -41,6 +41,7 @@ int usbp_cfg_cmd(const struct usb_pci_fn *f, u16 set, u16 clear);
 int usbp_irq_attach(const struct usb_pci_fn *f, int (*isr)(void *), void *arg);
 void usbp_irq_detach(const struct usb_pci_fn *f);
 int usbp_tick_attach(void (*fn)(void));
+void usbp_service_now(void);
 u32 usbp_ms(void);
 /* Foreground startup/stop only; never from tick. Common code assumes no IF state. */
 /* One call waits at most 100ms (x86 cpu_delay_us); common code splits longer waits. */

@@ -38,7 +38,8 @@ $(C_KERNEL_OBJ) $(ASM_KERNEL_OBJ) $(BUILD_ID_OBJ) $(R1_OBJECTS) \
     $(ALL_LIB_OBJ) $(CRT0_USER_OBJ) $(CRT0_RESIDENT_OBJ) $(DBG_OBJ) \
     $(SHELL_OBJ) $(SH_OBJ) $(PCI_DECODE_USER_OBJ) $(PC98PT_USER_OBJ) \
     $(SH_PCI_DECODE_OBJ) $(SH_PC98PT_OBJ) $(INST_OBJ) \
-    $(SQLITE_SA_OBJ) \
+    $(FAULTPROBE_OBJ) \
+    userland/diag/x86/kstr_asm_a.o userland/diag/x86/kstr_c_c.o \
     userland/diag/in2_test.o \
     $(patsubst %.c,%.o,$(C_CMDS) $(C_TESTS) $(wildcard userland/system/*.c)) \
     lib/utf8_prog.o lib/lz4_prog.o lib/microtar/microtar_prog.o userland/lib/rt/pkg.o \

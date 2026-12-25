@@ -26,12 +26,12 @@ OS32 カーネル常駐型 FEP (日本語入力フロントエンドプロセッ
 | P1 | [`01_UI_CANDIDATE.md`](01_UI_CANDIDATE.md) | 候補操作の拡充 (↑↓ / 数字 / ページング) | **実装済** | 高 | §1 描画抽象化 |
 | P2 | [末尾の行の保護](../../design/kernel/ime/README.md) | TVRAM スクロール保護 | **実装済** | 高 | なし |
 | P3 | [`03_DICT_COMMAND.md`](03_DICT_COMMAND.md) | 辞書管理シェルコマンド `ime` | **実装済** | 中 | KAPI 公開済 |
-| P4 | [`04_DICT_QUALITY.md`](04_DICT_QUALITY.md) | 辞書品質向上 (PRAGMA / 頻度 / 動的切替) | 一部 (動的切替のみ) | 中 | P3 (切替 UI) |
+| P4 | [`04_DICT_QUALITY.md`](04_DICT_QUALITY.md) | 辞書品質向上 (学習 DB・頻度) | 計画 | 中 | P3 |
 | P5 | [`05_GFX_MODE.md`](05_GFX_MODE.md) | GFX モード対応 | 未着手 | 高(大規模) | §1 描画抽象化 |
 | P6 | [`06_MISC.md`](06_MISC.md) | その他 (XFER / kprintf va_args) | 一部: XFER・NFER・F6〜F10 は**実装済** (段 A、`6d4f96856`)。残りは §2 の kprintf の調査 | 低 | なし |
-| P7 | [`07_BUNSETSU.md`](07_BUNSETSU.md) | 連文節変換 ([FEP_RENBUNSETSU_DESIGN](../../decisions/fep/FEP_RENBUNSETSU_DESIGN.md)。本体は Rust、つなぎは C)。今の仕様は [kernel/ime の設計](../../design/kernel/ime/README.md) | **実装済** (`f7167b1bd`、2026-12-23)。B8a (単文節を `kkc.dic` で引く) は実装済み・受入待ち。B8b (`fep_m.db` 廃止) は未実施 | 中 | 段 A |
-| 段 A | [FEP_A_DESIGN](../../decisions/fep/FEP_A_DESIGN.md) | 単文節のまま直す: Mozc の辞書 + 今の語 (`/db/fep_m.db`)、単語登録 | **実装済** (`6d4f96856`、2026-12-23)。残りは実機の鍵の確かめ FEP-A-REALHW ([DEFERRED_TESTS](../DEFERRED_TESTS.md)) | 高 | なし |
-| — | `TASK_DICT_META` (アーカイブ) | 辞書のメタ情報 (形式の版・dict_id・license・`mem_reserve_kb` 等) と学習データの別ファイル化 (`/etc/fep_user.db`)。今の仕様は [kernel/ime の設計](../../design/kernel/ime/README.md) と [辞書の形式](../../design/tools/fep_to_sqlite.md) | **受入完了 (2026-11-07)**。残りはゲストの受入 FEPLEARN-2 ([DEFERRED_TESTS](../DEFERRED_TESTS.md)) | 中 | v3 T4 (SQLite モジュール化)・T5a (FEP モジュール化) |
+| P7 | [`07_BUNSETSU.md`](07_BUNSETSU.md) | 連文節変換 ([FEP_RENBUNSETSU_DESIGN](../../decisions/fep/FEP_RENBUNSETSU_DESIGN.md)。本体は Rust、つなぎは C)。今の仕様は [kernel/ime の設計](../../design/kernel/ime/README.md) | **実装済** (`f7167b1bd`、2026-12-23)。B8a は両機種と Ra266 で受入済み。B8b は実装済み・受入待ち | 中 | 段 A |
+| 段 A | [FEP_A_DESIGN](../../decisions/fep/FEP_A_DESIGN.md) | 単文節のまま直す: Mozc の辞書 + 今の語 (B8b から `/db/kkc.dic`)、単語登録 | **実装済** (`6d4f96856`、2026-12-23)。残りは実機の鍵の確かめ FEP-A-REALHW ([DEFERRED_TESTS](../DEFERRED_TESTS.md)) | 高 | なし |
+| — | `TASK_DICT_META` (アーカイブ) | 辞書のメタ情報 (形式の版・dict_id・license・`mem_reserve_kb` 等) と学習データの別ファイル化 (`/etc/fep_user.db`)。今の仕様は [kernel/ime の設計](../../design/kernel/ime/README.md) と [辞書の形式](../../design/tools/kkc_build.md) | **受入完了 (2026-11-07)**。残りはゲストの受入 FEPLEARN-2 ([DEFERRED_TESTS](../DEFERRED_TESTS.md)) | 中 | v3 T4 (SQLite モジュール化)・T5a (FEP モジュール化) |
 
 P1→P2→P3 は独立して着手可能。P5 は描画バックエンド抽象化を伴う最大の変更で、
 他フェーズと切り離して最後に実施する。
@@ -65,7 +65,7 @@ P1→P2→P3 は独立して着手可能。P5 は描画バックエンド抽象�
 
 | 関数 | フェーズ | 用途 |
 |------|---------|------|
-| `ime_switch_dict(int variant)` | P3/P4 | 辞書バリアント切替 |
+| `ime_switch_dict(int variant)` | P3/P4 | M の互換呼び出し |
 | `ime_user_list(prefix, out, max)` | P3 | 学習辞書列挙 |
 | `ime_user_delete(yomi, kanji)` | P3 | 学習エントリ削除 |
 | `ime_user_export(path)` | P3 | CSV エクスポート |
@@ -94,8 +94,7 @@ P1→P2→P3 は独立して着手可能。P5 は描画バックエンド抽象�
 | `sdk/kapi.json` | | | ● | | | | KAPI 定義 |
 | `sdk/include/os32/os32_kapi_shared.h` | | | ● | | | | 共有型定義 |
 | `userland/cmds/ime.c` | | | ● | | | | 新規シェルコマンド |
-| `tools/fep_to_sqlite.py` | | | | ● | | | コスト式拡張 |
-| `deploy.yaml` | | | | ● | | | S/L 辞書配備 |
+| `tools/kkc_build.py` | | | | ● | | | コスト式拡張 |
 | `build/kernel.mk` | ● | | | | ● | | C_KERNEL 追加 |
 
 ---
@@ -106,7 +105,7 @@ P1→P2→P3 は独立して着手可能。P5 は描画バックエンド抽象�
 M1 (UI 基盤)       : §1.1 描画抽象化 + P2 スクロール保護    → 既存挙動不変を確認
 M2 (候補操作)      : P1 ↑↓/数字/ページング                → 体感品質の即効改善
 M3 (辞書管理)      : P3 ime コマンド + P4 PRAGMA            → 運用性・速度
-M4 (辞書品質)      : P4 頻度データ + 永続化検証             → DB 再生成中心
+M4 (辞書品質)      : P4 頻度データ + 永続化検証             → 辞書の再生成
 M5 (GFX 対応)      : P5 GVRAM オーバーレイ                  → 大規模・独立
 M6 (仕上げ)        : P6 XFER / kprintf 調査                → 細部
 M7 (連文節)        : P7                                     → 実装済 (残りは上の表)

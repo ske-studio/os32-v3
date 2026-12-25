@@ -139,7 +139,7 @@ owner は既存の資源 owner と同じアプリ ID (`res_owner_get()`、CPL=0 
 |---|---|
 | `make check-pcm-cs4231-host` (`test_pcm_cs4231.py (旧版 8806077bde45)`、記録 `pcm_cs4231_tdd.md (旧版 b69f05d9bd5d)`) | 実物を `#include` し `io.h` だけ模型に差し替え: 連続性の全組・保証内の正常列と喪失列・補充の余裕・消す前の underrun・drain の段階・番犬・満杯からの自動開始・ステージングの 2 分割・close の期限式・音量・列の順序 (I14→I15、MCE 無しの I9、MODE2 無しの I24、DRS を待たない mask、期限の毎 tick 初期化を変異で)・状態の遷移と 1 度だけの解放・foreground と tick の交互試験 (`PCM_PREEMPT`) |
 | `pcm-refill-host` (`test_pcm_refill.py (旧版 aadecf802127)`) | tick の救済の閾値・補充の起点・DMA の期限 |
-| `pcm-e4-host` (`test_pcm_e4.py (旧版 36a81d2e03fb)`) | 共有 IRQ10 (実 I24 の handler と偽装置)。ゲストは `make kernel-pcm-e4-diag` の像で `pcm_test e4` |
+| `pcm-e4-host` (`test_pcm_e4.py (旧版 36a81d2e03fb)`) | 共有 IRQ10 (実 I24 の handler と偽装置)。ゲストの共有 IRQ 診断像は U138 で廃止 |
 | `pcm-module-host`・`pcm-contract-host` | 部品の読み込み・巻き戻しと再生、KAPI / façade / 本体を通した契約 |
 
 NP21/W はフォークの `/api/sound` (CS4231 の PEN / IEN / MODE2 / I8 / Base / PI の累積 / 0F40h、`?pcm=1` で直近 1 秒の生 frame) を

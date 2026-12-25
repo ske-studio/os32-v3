@@ -11,6 +11,7 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 | nouveau・xf86-video-nouveau ほか | nouveau c03c1a14507dfaf8b856c2608f9ac216021fc222、xf86-video-nouveau は不明 | MIT 系・XFree86 系 | `sys/dev/video/geforce/` | 描画・表示制御・診断を OS32 に移植 | `LICENSES/pc98-drivers.txt` |
 | DRM drm_edid.c の DMT・CEA 数値表 | Linux v4.4 | MIT (移植元の注による) | `sys/dev/video/geforce/edid.c` | 独自の EDID 解析器に数値を転記 | `LICENSES/pc98-drivers.txt` |
 | Trident・XFree86・vgaHW | Trident は不明、vgaHW の許諾は xorg-server 21.1.13 | XFree86 系・MIT 系 | `sys/dev/video/trident/`、`sys/platform/pc98/video/route_ra266.c` | 9682 の描画と Ra266 の表示切替に使用 | `LICENSES/pc98-drivers.txt` |
+| FreeBSD umass.c・usb_msctest.c | f22d6599 | BSD-2-Clause | `sys/dev/usb/umass_bbb.c`・`sys/dev/usb/scsi_cmd.c` | BOT と SCSI の手順 | `LICENSES/pc98-drivers.txt`、PowerMac は `LICENSES/powermac-bsd.txt` |
 | FreeBSD pci.c | releng/14.3 | BSD-2-Clause | `sys/dev/pci/pci_barsize.c` | BAR サイズの調査に限定 | `LICENSES/pc98-drivers.txt`、PowerMac は `LICENSES/powermac-bsd.txt` |
 | [ubase df.c](https://raw.githubusercontent.com/michaelforney/ubase/master/df.c) | master (2026-12-23 取得) | MIT/X | `userland/cmds/df.c` | OS32 のマウント列挙・単位換算・引数処理に変更 | [LICENSE](lib/ubase/LICENSE) |
 | SDL_GameControllerDB | 7593c5fe37f730b9a0dba7f60e1cb2d22ee6e4de | zlib | `assets/padmap/` | 両機種の hidpad.mod に製品用の変換表を収録（現在 0 件）。試験用抜粋 10 行は除外。原文 /sys/licenses/padmap/LICENSE、改変記録 /sys/licenses/padmap/README.OS32（PowerMac の名前は同じ所の license と os32.txt） | [LICENSE](assets/padmap/LICENSE) |
@@ -18,7 +19,7 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 | SQLite | 3.53.0 | Public Domain (blessing) | `lib/sqlite3/sqlite3.{c,h}` (amalgamation) + OS32 の設定・VFS (`os32_sqlite_config.h`、`os32_sqlite_vfs.c`) | amalgamation 本体は無改変。設定と VFS は OS32 の自作 | `sqlite3.c` 冒頭の blessing |
 | FreeBSD [fdisk_pc98](https://github.com/freebsd/freebsd-src/blob/stable/11/sbin/fdisk_pc98/fdisk.c)・[g_part_pc98](https://github.com/freebsd/freebsd-src/blob/stable/11/sys/geom/part/g_part_pc98.c) | stable/11 | CMU・BSD 2 条項 | `sys/fs/pc98pt_edit.c` | PC-98 の CHS・区画の境界・一覧の手本 | [許諾文](LICENSES/fdisk.txt) |
 | [OpenBSD pdisk](https://github.com/openbsd/src/tree/3c04d8eee25a53e9799f866328a11d68012a6adf/sbin/pdisk) | 2026-12-24 取得 | Apple Computer | `lib/pdisk/` | 無改変 SHA-256 partition_map.c `783c76b307566bec84e5b96363a4bb0fd7bb21ddc929c32939f3bc106eb540e2`、partition_map.h `e1a08f661becf8286fe6cafebdad682552073ebb1a6ab030548ec4115a1a98ac` | [許諾文](LICENSES/fdisk.txt) |
-| [NetBSD fsck_ext2fs](https://github.com/NetBSD/src/tree/trunk/sbin/fsck_ext2fs) | [版と SHA-256](lib/fsck_ext2fs/README.OS32) | BSD 2・3 条項 | `lib/fsck_ext2fs/` | P1 属性ブロック、P2 否定応答、P3 clean 判定、P4 32 バイトのグループ記述子、P5 孤立ディレクトリの元の親のリンク数補正、P19 最後の群の範囲を bitmap 参照前に確認 | [許諾文](lib/fsck_ext2fs/LICENSE)・[配布用](LICENSES/utils.txt) |
+| [NetBSD fsck_ext2fs](https://github.com/NetBSD/src/tree/trunk/sbin/fsck_ext2fs) | [版と SHA-256](lib/fsck_ext2fs/README.OS32) | BSD 2・3 条項 | `lib/fsck_ext2fs/` | P1 属性ブロック、P2 否定応答、P3 clean 判定、P4 32 バイトのグループ記述子、P5 孤立ディレクトリの元の親のリンク数補正、P19 最後の群の範囲を bitmap 参照前に確認、P20 主と控えの比較時に EXT_ATTR の印を揃える (OS32 独自) | [許諾文](lib/fsck_ext2fs/LICENSE)・[配布用](LICENSES/utils.txt) |
 | [sbase](https://git.suckless.org/sbase) | `52f075d1fbaea818ae220cf90f800cde38d7fe44` | MIT/X、ISC、BSD | `lib/sbase/` | rev.c は 1 行変更 (UTF-8 の継続バイト判定)、ほかは無改変。取り込みファイルを相対パス順に連結した SHA-256 `ea76a44e368df68267aadf527249484213304f4cd29fe2fc4eeeba24baaf63d2` | [許諾文](LICENSES/utils.txt) |
 | [nkf](https://github.com/nurse/nkf) | 2.1.5 `96c33713fc32f160597eb792d97694cda082afc7` | zlib | `lib/nkf/` | 無改変。取り込みファイルを相対パス順に連結した SHA-256 `392be930a766652a0f74c0cfcd9defb4404d7c47b9f5e6cda7bfe0936c88b470` | [許諾文](LICENSES/utils.txt) |
 | [zlib-1.2.11](https://github.com/madler/zlib) | `cacf7f1d4e3d44d871b605da3b647f07d718623f` | zlib | `lib/zlib/` | 無改変。追加分のみ (既存分は GCC 13.2.0 同梱版、lib/zlib/README.OS32 参照)を相対パス順に連結した SHA-256 `2f09e7662ef88a1dfe4f4923c97a5f9f8dc3b5596d1f9d0f07d1993c5b30a9f8` | [許諾文](LICENSES/utils.txt) |
@@ -34,7 +35,7 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 | NetBSD・FreeBSD・OpenBSD の PowerPC の起動・MMU・例外・Open Firmware・ESCC | 版は各ソースの頭書き | BSD 2・3・4 条項、ISC (OpenBSD のリンカスクリプト) | `sys/arch/ppc/`・`sys/platform/powermac/` の一部 | OS32 の起動とメモリの形に合わせて書き換え | 頭書きの原文を集めた [powermac-bsd.txt](LICENSES/powermac-bsd.txt)、PowerMac の配布では `/sys/licenses/powermac-bsd.lz4` |
 | IPADIC (MeCab 版 CSV 13 本) | mecab-ipadic 2.7.0-20070801 | IPADIC の配布条件 (NAIST の表示 + ICOT Free Software の条件) | 東雲 16 の先読み一覧の順に使う (`tools/g16/gen_preload16.py`) | CSV は無改変 | `assets/ipadic/COPYING`・`assets/ipadic/README.OS32` |
 | Mozc 連接表・id.def | 2026-12-23 取得 | BSD 3 条項 | `assets/mozc/connection_single_column.txt.xz` と `id.def` から `/db/kkc.con` と辞書の索引情報を生成 | 連接コストを量子化 | `/sys/licenses/mozc/license`・`os32.txt` |
-| Mozc dictionary_oss | 2026-12-23 取得 | BSD 3 条項・IPAdic (NAIST + ICOT)・沖縄辞書 (Public Domain) | `assets/mozc/*.xz` から `/db/fep_m.db` と `/db/kkc.dic` を生成 | コストと旧辞書の収録語で抽出。連接表と `assets/mozc/id.def` もホストで使用 | `assets/mozc/LICENSE`・`assets/mozc/README.OS32`、DB の license と attribution に全文 |
+| Mozc dictionary_oss | 2026-12-23 取得 | BSD 3 条項・IPAdic (NAIST + ICOT)・沖縄辞書 (Public Domain) | `assets/mozc/*.xz` から `/db/kkc.dic` を生成 | コストと旧辞書の収録語で抽出。連接表と `assets/mozc/id.def` もホストで使用 | `assets/mozc/LICENSE`・`assets/mozc/README.OS32`、ゲストは `/sys/licenses/mozc/` |
 | IPAex フォント | Ver.004.01 | IPA Font License Agreement v1.0 | **リポジトリには含めない** — `ipaexg.ttf` `ipaexm.ttf` はビルド時に `tools/fetch_fonts.py` が IPA の公式配布 (`IPAexfont00401.zip`) から**同意つきで取得**する ([docs/08_build.md](docs/08_build.md) §8-1) → 生成物 `*.kcgfont` (派生プログラム)。**TTF そのものはゲストに配らない** (サブセット TTF は 2026-09-30 に廃止) | TTF は**無改変** (取得時に zip と各 ttf の sha256 を照合)。派生物は第 3 条の条件 — 名前に IPA を含めない (ホスト側の生成物名は要改名)、ライセンス同梱 | `assets/fonts/IPA_Font_License_Agreement_v1.0.txt` (原文、**同梱**)、条件の整理は `assets/fonts/README.OS32` |
 | Inconsolata Regular | 3.000 | SIL OFL 1.1 | リポジトリには含めない。`tools/fetch_fonts.py --family inconsolata` で公式 release から取得。製品配布への追加は T7b-b3 | 無改変、zip・TTF・OFL の SHA-256 を固定 | 取得物と同じ `assets/fonts/Inconsolata-OFL.txt`、取得元・条件は `assets/fonts/README.OS32` |
 | JF ドット東雲ゴシック16 (東雲フォント 0.9.11 由来) | jfdotfont-20150527 | 東雲フォントライセンス (Public Domain 宣言、JF は原版の条件を継承) | **リポジトリには含めない** — `JF-Dot-Shinonome16.ttf` は `tools/fetch_fonts.py --family jfdot-shinonome16` が配布 zip から取得 (zip・TTF の SHA-256 を固定)。GUI の標準和文 (ゲストの `/usr/share/fonts/`)。派生物 `JF-Dot-Shinonome16.g16` (描き済みの 16px 字形の束、TTF の EBDT 16px strike からホストで生成、`tools/gen_g16.py`、TASK_FONTPERF) も同じ場所に配る | TTF は**無改変**。束は EBDT の原ドットを 16×16 の枠に並べ直したもの | 取得物と同じ `assets/fonts/JF-Dot-Shinonome16-LICENSE.txt` (同梱)、取得元は `assets/fonts/README.OS32` |
@@ -67,8 +68,7 @@ newlib・Rust クレート 3 つ・Mozc 由来の辞書・IPAex 由来のフォ�
 PC-98 のハードウェア資料 (PC-9800 Bible、UNDOCUMENTED 9801/9821) は**著作権物で、リポジトリに入れない**
 (`docs/hw/` は gitignore、`tools/sync_hwdocs.sh` で手元に写す)。コードと文書にあるのは出典の §番号と要旨だけ。
 
-生成される辞書 DB は meta の `license`・`attribution` に Mozc の `LICENSE` の全文を収める
-([docs/design/tools/fep_to_sqlite.md](docs/design/tools/fep_to_sqlite.md) の「形式 1」)。
+Mozc の許諾全文と加工内容は辞書とともに `/sys/licenses/mozc/license` と `os32.txt` に配布する。
 
 T2f f1b の単体接続は、上記 newlib nano の検証済み member 6 個をコピーし、
 `objcopy --redefine-sym` で私有名に変換する。nano のソース・命令本体は無改変、

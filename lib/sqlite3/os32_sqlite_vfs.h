@@ -12,7 +12,7 @@
 #define OS32_SQLITE_EXEC 1
 #define OS32_SQLITE_RESIDENT 2
 #define OS32_SQLITE_EXEC_GROUPS DB_MAX_CONNECTIONS
-#define OS32_SQLITE_RESIDENT_GROUPS 3
+#define OS32_SQLITE_RESIDENT_GROUPS 1
 #define OS32_SQLITE_GROUPS (OS32_SQLITE_EXEC_GROUPS + OS32_SQLITE_RESIDENT_GROUPS)
 #define OS32_SQLITE_GROUP_GENERATION_MAX 0xffffffffUL
 #define OS32_SQLITE_FREE 0
@@ -58,10 +58,8 @@ int os32_sqlite_group_open(const Os32SqliteGroup *group, const char *path,
 /* SQLite エンジン初期化 (MEMSYS5 + VFS登録 + sqlite3_initialize) */
 /* 戻り値: 0=成功, 非0=失敗 */
 int os32_sqlite_init(void);
-/* T4a-4 measured common S/M/L reservation, no dictionary metadata yet. */
-#define OS32_SQLITE_FEP_RESERVE (192 * 1024)
-/* ceil(max(real IPADIC 101376 B, synthetic 99328 B) / KiB) = 99 KiB;
- * fep_budget_host.c (旧版 7ca843bb9b3a), ~/os32-tmp/run/t4a/fix1_budget*.log. */
+/* Learning only. Keep the previously validated minimum. */
+#define OS32_SQLITE_FEP_RESERVE OS32_SQLITE_FEP_RESERVE_MIN
 #define OS32_SQLITE_FEP_RESERVE_MIN (99 * 1024)
 int os32_sqlite_boot_check(int live, int reserve);
 int os32_sqlite_shutdown(void);

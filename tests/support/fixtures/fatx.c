@@ -3,6 +3,8 @@
 #include "fat/fatx_diskio.h"
 #include "fat/fatfs/ff.h"
 #include "dev.h"
+#include "fat/fatfs/diskio.h"
+#include "sys/kern/module/module_runtime.h"
 #include "kstring.h"
 #include "kprintf.h"
 #include "kmalloc.h"
@@ -14,6 +16,32 @@ enum { FLAT_RW, FLAT_RO, D88 } image_type;
 static u32 sectors, generation = 7;
 static u32 heap[2048];
 static Device device;
+static struct fat_part part;
+static int allowed, part_error, busy, loads, missing;
+static int (*start)(struct module_record *, u32, u32 *);
+const u32 fatx_kexports[1];
+const struct module_symbol_contract fatx_import_contracts[1], fatx_export_contracts[1];
+
+int platform_module_pair(u32 *out) { return 1; }
+int module_load(const struct module_request *r, struct module_handle *h)
+{
+    ++loads;
+    start = r->lifecycle.start;
+    *h = (struct module_handle){0};
+    return missing;
+}
+int module_start(struct module_handle h) { return start(0, (u32)fatx_module_init, 0); }
+int vfs_part_busy(int unit, u32 base, u32 len) { return busy ? 0 : -1; }
+Device *dev_raw_disk(unsigned unit) { return unit == 1 ? &device : 0; }
+int platform_fat_part(int unit, unsigned n, int formatting, struct fat_part *out)
+{
+    if (unit != 1 || n != 2) return -3;
+    *out = part;
+    return part_error;
+}
+static int exec_disk_write_allowed(void) { return allowed; }
+#define KAPI_HIT(slot) ((void)0)
+#include "format_wrapper.inc"
 
 void *kzalloc(u32 n)
 {
@@ -32,6 +60,8 @@ static int transfer(int writing, u32 lba, int count, const void *buf)
     unsigned long long pos = (unsigned long long)lba * ss;
     int bytes = count * ss, rc;
     if (writing) {
+        FAIL_IF(part.start && (lba < part.start || lba + count > part.start + part.sectors),
+                "FAT written outside the partition");
         writes++;
         if (write_error) {
             if (write_error == 2) generation++;
@@ -69,7 +99,7 @@ int dev_blk_read_lba(Device *d, u32 lba, int count, void *buf)
 
 int dev_blk_write_lba(Device *d, u32 lba, int count, const void *buf)
 {
-    FAIL_IF(kstrcmp(d->name, "ud0"), "loop through USB write");
+    FAIL_IF(!part.start && kstrcmp(d->name, "ud0"), "loop through USB write");
     return transfer(1, lba, count, buf);
 }
 
@@ -102,7 +132,7 @@ static void prepare(void)
     MKFS_PARM options = {.fmt = FM_EXFAT | FM_SFD, .au_size = 1 << 20};
     u32 gen;
     dev_media_check(&device, &gen);
-    FAIL_IF(fatx_vol_take(VFS_DEV_USB, 0) != 0, "mkfs slot");
+    FAIL_IF(fatx_vol_take(VFS_DEV_USB, 0, 0, 0) != 0, "mkfs slot");
     FAIL_IF(f_mkfs("0:", &options, work, sizeof(work)), "exFAT format");
     FAIL_IF(f_mount(&fs, "0:", 1), "exFAT mount");
     FAIL_IF(f_open(&f, "0:/HUGE.BIN", FA_CREATE_ALWAYS | FA_WRITE) ||
@@ -119,6 +149,50 @@ static void prepare(void)
     device.total_sects = device.sect_size = 0;
 }
 
+static int hd(VfsOps *v, int bits)
+{
+    const int drv = OS32_DRV_HDPART(1, 2);
+    part = (struct fat_part){20160, 65535, 16, 63, 0};
+    FAIL_IF(wrap_fat_format(drv) != -1, "format permission");
+    allowed = 1;
+    FAIL_IF(wrap_fat_format(1) != -10 || wrap_fat_format(0x109) != -10 ||
+            wrap_fat_format(5) != -3, "format drive");
+    part_error = -18;
+    FAIL_IF(wrap_fat_format(drv) != -18, "format type");
+    part_error = 0;
+    FAIL_IF(wrap_fat_format(drv) != -10, "format small");
+    part.sectors = 4193281;
+    FAIL_IF(wrap_fat_format(drv) != -10, "format large");
+    part.fat32 = bits == 32;
+    part.sectors = part.fat32 ? 8388608 : 131072;
+    device.total_sects = sectors = part.start + part.sectors + 1;
+    device.sect_size = ss;
+    device.name = "raw";
+    busy = 1;
+    FAIL_IF(wrap_fat_format(drv) != -17 || loads, "format busy");
+    busy = 0;
+    missing = 1;
+    FAIL_IF(wrap_fat_format(drv) != -4 || writes, "format missing module");
+    missing = 0;
+    FAIL_IF(wrap_fat_format(drv) || wrap_fat_format(drv) || loads != 2, "format retry");
+    int id = VFS_MOUNT_DEV_ENCODE(VFS_DEV_HD, drv);
+    void *c = v->mount(id);
+    u32 gen, base, len;
+    FAIL_IF(!c || v->resource_check(c, &gen), "HD resource check");
+    v->part_range(c, &base, &len);
+    BYTE buf[1024];
+    FAIL_IF(base != 20160 || len != part.sectors ||
+            disk_read(0, buf, len, 1) != RES_PARERR ||
+            disk_write(0, buf, len - 1, 2) != RES_PARERR, "HD end");
+    FAIL_IF(v->write_file(c, "Long 日本.txt", "abc", 3) != 3, "HD write");
+    v->umount(c);
+    c = v->mount(id);
+    FAIL_IF(!c || v->read_file(c, "Long 日本.txt", buf, 3) != 3 ||
+            memcmp(buf, "abc", 3), "HD remount");
+    v->umount(c);
+    return 0;
+}
+
 int probe(void)
 {
     FatxModuleApi api;
@@ -129,6 +203,10 @@ int probe(void)
     device.name = "ud0";
     device.blk_write_u32 = dev_blk_write_lba;
     device.ioctl = ioctl_mock;
+    ss = 512;
+    BYTE label[512];
+    FAIL_IF(transfer(0, 0, 1, label), "disk label");
+    if (label[0] == 16 || label[0] == 32) return hd(v, label[0]);
     prepare();
     void *c = v->mount(usb);
     FAIL_IF(!c || v->block_size(c) < (u32)ss, "mount after media check");

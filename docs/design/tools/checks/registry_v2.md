@@ -19,8 +19,24 @@
 | 9 合否条件 | expect | 観測する結果と合格条件 |
 | 10 限界 | limits | この観測で保証できない範囲 |
 | 11 必須の関門 | gates | push・main のうち要求する関門。指定内は常時対象を既定とし、条件付きならここに適用条件も宣言 |
-| 12 所要 | seconds | 実行器が各結果に書く実測秒。登録の手書きは 12 項で、所要の予想値は不要 |
+| 12 所要 | seconds | 実行器が各結果に書く実測秒。所要の予想値は不要 |
 | 13 変異 | mutations | 1 個以上の宣言。ID は全登録で一意。適用構成・操作対象・操作の時点と内容・検出すべき失敗を指定 |
+| 選択用の必須欄 | class | 下表の名前を 1 つ。level・subsystem とは独立 |
+
+分類は各登録にだけ書く。指定の 4 分類は対象パスを最低 1 つ `sources` に含める。照合の正確な範囲は `tests/support/registry.py` の `class_owns`、選択は [ci_v2 §10](../ci/ci_v2.md) に従う。
+
+| 分類 | 検査の対象 |
+|---|---|
+| kernel | カーネル、KAPI と生成物、公開ヘッダ |
+| boot | 起動・媒体・導入 |
+| fdcmd | フロッピー収録のコマンド |
+| util | その他のユーティリティ |
+| shell | シェルと組み込み命令 |
+| devtool | ビルド・構造・文書・検査基盤・開発用の道具 |
+| gui | userland の gshell・rust・端末ライブラリ、SDK の os32api/src |
+| lib | userland/lib と SDK の残り |
+| device | 装置、画面・音・入力の HAL、描画、IME・KKC、OPNA |
+| app | 診断・見本、機種別アプリ (sh を除く)、mucom |
 
 任意欄 `parallel_mutations = true` は、環境が `python` または `python-yaml` で arch が host のみの行に変異の並列実行を許す。週次専用の静的検査 `infra/link_layers` (linux-cross) に限り、`parallel_mutations = "powermac"` で ppc の powermac 構成だけを並列にできる。他の構成と欄を省略した行は直列で回す。
 
@@ -51,6 +67,7 @@ x86 の構成には任意の `x86_seconds` 表を付け、以下と同じ測定�
 ```toml
 [[check]]
 id = "ppc_media_build"
+class = "boot"
 spec = { path = "docs/design/tools/ci/ci_v2.md", section = "§0 最小 workflow と仮の関門" }
 subsystem = "infra"
 level = "L1"

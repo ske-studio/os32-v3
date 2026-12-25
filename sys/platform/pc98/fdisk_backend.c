@@ -125,7 +125,7 @@ int platform_fdisk_add(FdiskTable *t, unsigned start, unsigned length, int fat)
         e = old;
     pc98pt_put(sector, i, &e);
     pc98pt_free_runs(t, sector, HDPREP_BOOT_RESERVE_LBA);
-    return i;
+    return 0;
 }
 
 void platform_fdisk_delete(FdiskTable *t, int index)

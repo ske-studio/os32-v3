@@ -1,7 +1,7 @@
 # [P4] 辞書品質向上
 
 > 上位: [`00_INDEX.md`](00_INDEX.md)
-> 優先度: **中** ／ 依存: P3 (切替 UI)。§1・§2 は計画。実装状況は [索引の P4 行](00_INDEX.md#フェーズ別ドキュメント) を参照。
+> 優先度: **中** ／ 依存: P3。§1・§2 は計画。実装状況は [索引の P4 行](00_INDEX.md#フェーズ別ドキュメント) を参照。
 
 「辞書品質向上」。ランタイム (SQLite) とビルド時 (Python) の両面。
 
@@ -9,11 +9,11 @@
 
 ## 1. PRAGMA 最適化 (ランタイム)
 
-確定時の学習 UPSERT (`ime_dict_learn`) のラグを削減する。
-`ime_dict_open()` で DB オープン直後に PRAGMA を発行:
+確定時の学習 UPSERT (`fep_store_learn`) のラグを削減する。
+`fep_user_open()` で DB オープン直後に PRAGMA を発行:
 
 ```c
-/* ime_dict_open() 内、prepare 前に追加 */
+/* fep_user_open() 内、prepare 前に追加 */
 sqlite3_exec(db, "PRAGMA synchronous=OFF;", 0, 0, 0);
 sqlite3_exec(db, "PRAGMA journal_mode=MEMORY;", 0, 0, 0);
 sqlite3_exec(db, "PRAGMA temp_store=MEMORY;", 0, 0, 0);
@@ -34,58 +34,20 @@ sqlite3_exec(db, "PRAGMA cache_size=-256;", 0, 0, 0);  /* 256KB */
 
 ---
 
-## 2. 頻度データ取り込み (ビルド時 `fep_to_sqlite.py`)
+## 2. 頻度データ取り込みの案
 
-IPADIC 単独のコストに、外部頻度コーパスを重畳する。
+外部の頻度表を使う場合は許諾と出所を確認し、[辞書生成](../../design/tools/kkc_build.md) のコストと候補順への影響を評価する。B8b では変更しない。
 
-```
-入力: IPADIC CSV (現状) + 追加頻度表 (Wiktionary / 青空文庫 n-gram)
-処理: 表層形をキーに頻度をマージ → log 正規化 → 既存コスト式に -freq_bonus
-出力: dict.cost (小さいほど優先)
-```
+## 3. 辞書の種類
 
-`fep_to_sqlite.py` のコスト計算に頻度ボーナス項を追加 (既存の常用漢字ブースト・
-圧縮率ヒューリスティクスと加算):
-
-```python
-# 擬似コード
-cost = base_cost_from_ipadic(entry)
-cost -= freq_bonus(freq_table.get(surface, 0))   # 高頻度ほど減算大
-cost = apply_joyo_boost(cost, surface)
-cost = apply_compression_heuristic(cost, yomi, surface)
-```
-
-頻度表のライセンス/入手は別タスク。スキーマ・検索ロジックは不変なので
-**DB 再生成のみで反映** (カーネル側変更不要)。
-
----
-
-## 3. 辞書バリアント動的切替
-
-`03_DICT_COMMAND.md` §3 の `ime_switch_dict()` で実装済み。`ime dict s|m|l` から呼ぶ。
-
-動的切替を実運用するには `deploy.yaml` に S/L 辞書を配備する:
-
-```yaml
-- host: assets/fep_s.db
-  guest: /db/fep_s.db
-  tags: [data]
-- host: assets/fep_l.db
-  guest: /db/fep_l.db
-  tags: [data]
-```
-
-> フロッピー/HDD イメージ容量との兼ね合いに注意 (M=~5.5MB)。
-> S/L を常時同梱せず、必要時に手動配置する運用も選択肢。
-
----
+B8b で M に一本化した。S/L の配備と切り替えは終了。
 
 ## 4. 学習辞書の永続化検証
 
 回帰テスト項目として明文化:
 1. 数語を変換確定 (学習発生)。
 2. NP21/W を**ソフトリセットせず再起動** (電源 off→on 相当)。
-3. ext2 上の `/db/fep_m.db` の `dict_user` が保持されていること。
+3. ext2 上の `/etc/fep_user.db` の `dict_user` が保持されていること。
 4. 同じ読みで再変換し、学習候補が最優先に来ること。
 
 `synchronous=OFF` 採用時は「正常 `ime off` / シャットダウン経由なら保持」を保証する。
@@ -94,17 +56,4 @@ cost = apply_compression_heuristic(cost, yomi, surface)
 
 ---
 
-## 5. 影響範囲・テスト
-
-| 対象 | 変更 |
-|------|------|
-| `sys/kern/ime/ime_dict.c` | `ime_dict_open` に PRAGMA、`ime_dict_flush` (任意) |
-| `tools/fep_to_sqlite.py` | コスト式に頻度ボーナス項 |
-| `deploy.yaml` | S/L 辞書配備 (任意) |
-
-**テスト:** §4 の永続化検証 + 確定ラグの体感比較 (PRAGMA 適用前後)。
-DB 再生成後は `analyze_dict.py` / `check_candidates.py` で候補順を確認。
-
----
-
-*前: `03_DICT_COMMAND.md` ／ 次: `05_GFX_MODE.md` ／ 索引: [`00_INDEX.md`](00_INDEX.md)*
+学習 DB の設定を変える場合は永続化と確定の待ちを確認する。辞書の順は `kkc_exact_same` で確認する。

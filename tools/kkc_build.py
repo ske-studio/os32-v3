@@ -7,7 +7,34 @@ from pathlib import Path
 from struct import pack
 from zlib import crc32
 
-from fep_to_sqlite import CONNECTION, DEFAULT_INPUT, mozc_rows, read_bos
+DEFAULT_INPUT = Path(__file__).resolve().parents[1] / 'assets/mozc'
+CONNECTION = 'connection_single_column.txt.xz'
+
+
+def read_bos(input_dir):
+    with lzma.open(input_dir / CONNECTION, 'rt') as lines:
+        nid = int(next(lines))
+        return [int(next(lines)) for _ in range(nid)]
+
+
+def mozc_rows(input_dir, max_yomi_bytes):
+    for part in ('c6500', 'keep'):
+        path = input_dir / f'dictionary_oss.{part}.tsv.xz'
+        with lzma.open(path, 'rt', encoding='utf-8') as lines:
+            for line in lines:
+                y, left, right, raw, k = line.rstrip('\n').split('\t')[:5]
+                cost = int(raw)
+                if part == 'c6500' and cost > 6000:
+                    continue
+                if len(y.encode()) > max_yomi_bytes or len(k.encode()) > 31:
+                    continue
+                try:
+                    y.encode('cp932')
+                    k.encode('cp932')
+                except UnicodeEncodeError:
+                    continue
+                yield y, k, int(left), int(right), cost
+
 
 BLOCK = 1024
 HEADER = 128
@@ -30,7 +57,7 @@ def encode_key(yomi):
 
 def words(source, nid):
     best = {}
-    for y, k, left, right, cost in mozc_rows(source, 'M', MAX_KEY * 3):
+    for y, k, left, right, cost in mozc_rows(source, MAX_KEY * 3):
         if len(y) > MAX_KEY:
             continue
         key = encode_key(y)

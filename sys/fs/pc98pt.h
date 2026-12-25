@@ -113,6 +113,10 @@ int  pc98pt_chs_to_lba(unsigned long cyl, unsigned long head, unsigned long sect
                        unsigned long heads, unsigned long spt,
                        unsigned long *out_lba);
 
+/* 区画表のうち範囲外または他の項目と重なる項目のビット。 */
+unsigned pc98pt_invalid(const unsigned char *table, unsigned heads, unsigned spt,
+                        unsigned limit, unsigned count);
+
 /* 項目の範囲 (開始 LBA、長さ)。disk_total = 0 ならディスク側の上限は見ない
  * (ローダ: 総数を知らない)。長さ 0 や終わりがディスクの外は RANGE。 */
 int  pc98pt_entry_range(const PC98PartEntry *e,

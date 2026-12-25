@@ -1,15 +1,28 @@
+#include "../fail.h"
 #include "userland/shell/bootcfg.c"
 #include "userland/shell/cmd_sys.c"
 #include "userland/shell/cmd_hdprep.c"
 
 static unsigned calls, helps;
+static const char *keys, *prompt_target;
+static int kind, fat_calls, detail, omitted, wrong_type;
+int platform_format_info(KernelAPI *api, int unit, unsigned n, unsigned *len)
+{
+    *len = 200 * 2048;
+    return kind;
+}
+static int record_fat(int drv)
+{
+    FAIL_IF(*keys || drv != OS32_DRV_HDPART(1, 2), "FAT before yes or wrong drive");
+    ++fat_calls;
+    return 0;
+}
 static int drive, denied, permission_calls, permission_drive, format_rc;
 static const char *target, *reason;
 static int shown_rc, complete, denied_message;
 static u32 sectors;
 static int lookup_unit, lookups, unsupported;
 static int cancelled, missing;
-static const char *keys, *prompt_target;
 int platform_hd_drive_lookup(int number, HdDriveTarget *out)
 {
     ++lookups;
@@ -37,7 +50,11 @@ void sh_msg(u8 attr, unsigned long id, const char *fmt, ...)
 {
     __builtin_va_list args;
     __builtin_va_start(args, fmt);
-    if (same(fmt, "Formatting %s...\n"))
+    if (same(fmt, "%s (%u MiB) ")) {
+        const char *fs = __builtin_va_arg(args, const char *);
+        detail = same(fs, kind == 32 ? "FAT32" : kind ? "FAT16" : "ext2") &&
+                 __builtin_va_arg(args, unsigned) == 200;
+    } else if (same(fmt, "Formatting %s...\n"))
         target = __builtin_va_arg(args, const char *);
     else if (same(fmt, "Format failed: %s (%d)\n")) {
         reason = __builtin_va_arg(args, const char *);
@@ -48,6 +65,8 @@ void sh_msg(u8 attr, unsigned long id, const char *fmt, ...)
         missing = __builtin_va_arg(args, int);
     } else {
         const char *msg = fmt;
+        omitted += same(msg, "format: refused: partition %d is fat; use 'format %s fat'\n");
+        wrong_type += same(msg, "format: refused: partition %d is ext2, not fat\n");
         unsupported += same(msg, "format: refused: drive not supported\n");
         complete += same(msg, "Format complete.\n");
         denied_message += same(msg, "Format failed: disk write not allowed (-1)\n");
@@ -140,5 +159,23 @@ int probe(void)
     keys = "yes\n";
     format_rc = -3;
     if (cmd_format(3, part) != SH_STATUS_ERROR || calls != 2 || missing != 2) return 10;
+    kind = 16;
+    part[2] = "fat";
+    api.fat_format = record_fat;
+    api.version = 113;
+    FAIL_IF(!cmd_format(3, part) || fat_calls || calls != 2, "old kernel");
+    api.version = 114;
+    FAIL_IF(!cmd_format(2, part) || calls != 2 || fat_calls || !omitted, "explicit FAT required");
+    kind = 0;
+    FAIL_IF(!cmd_format(3, part) || fat_calls || !wrong_type, "FAT on ext2");
+    kind = 16;
+    keys = "no\n";
+    FAIL_IF(!cmd_format(3, part) || fat_calls, "cancel FAT");
+    for (; kind <= 32; kind += 16) {
+        keys = "yes\n";
+        detail = 0;
+        FAIL_IF(cmd_format(3, part) || !detail || fat_calls != kind / 16 || calls != 2,
+                "FAT confirmation");
+    }
     return 0;
 }

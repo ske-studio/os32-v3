@@ -613,6 +613,7 @@
       "ext2_format_at",
       "ext2_raw_io",
       "ext2_raw_open",
+      "fat_format",
       "fm_note_off",
       "fm_note_on",
       "fm_play_mml",

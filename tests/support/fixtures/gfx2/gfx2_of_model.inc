@@ -5,7 +5,11 @@
 #include "tests/support/fixtures/fm_control/check.h"
 
 
+#ifdef BIG_WIDTH
+enum { W = BIG_WIDTH, H = W == 800 ? 600 : 1200, P = W+8, S = W+4, HEAP_BYTES = 192 * 1024 };
+#else
 enum { W = 644, H = 404, P = 652, S = 648, HEAP_BYTES = 1024 * 1024 };
+#endif
 static u8 draw[S * H] __attribute__((aligned(PAGE_SIZE)));
 static unsigned heap_used, owner = APP_ID_SHELL;
 static int gui = 1, cui;
@@ -76,18 +80,20 @@ void kfree(void *p)
 
 }
 u32 pgalloc_arena_end(void) { return ~0u; }
-static u8 store[8][160*PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
-static unsigned used[8], refuse_pages;
+enum { SLOTS = 16, CAPACITY = 2 + 2 * S * H / PAGE_SIZE };
+static u8 store[SLOTS][CAPACITY*PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+static unsigned used[SLOTS], refuse_pages;
 int pgalloc_alloc_n_owner(u32 who, int n, u32 first, u32 end, u32 flags, u32 *pfn)
 {
-    for (unsigned i=0; i<8; i++) if (!used[i] && !refuse_pages && n>0 && n<=160) {
+    if (refuse_pages && !--refuse_pages) return 0;
+    for (unsigned i=0; i<SLOTS; i++) if (!used[i] && n>0 && n<=CAPACITY) {
         used[i]=n; *pfn=V2P(store[i])/PAGE_SIZE; return 1;
     }
     return 0;
 }
 int pgalloc_free_n_owner(u32 who, u32 pfn, int n)
 {
-    for (unsigned i=0; i<8; i++) if (P2V(pfn*PAGE_SIZE)==store[i] && used[i]==n) {
+    for (unsigned i=0; i<SLOTS; i++) if (P2V(pfn*PAGE_SIZE)==store[i] && used[i]==n) {
         used[i]=0; return 1;
     }
     __builtin_trap();
@@ -103,6 +109,7 @@ void pm_console_text_state(int present, int mapped, int font, u32 gen)
 {
     cui = present && mapped && font;
 }
+#ifndef BIG_WIDTH
 int gfx_console_open(u32 index, u32 head, struct gfx_console_target *out)
 {
 #if defined(TEST_OF_DAC) || defined(TEST_OF_SPLASH)
@@ -112,6 +119,7 @@ int gfx_console_open(u32 index, u32 head, struct gfx_console_target *out)
     __builtin_trap();
 #endif
 }
+#endif
 #if defined(TEST_OF_DAC) || defined(TEST_OF_SPLASH)
 void unicode_file_load(void) {}
 u32 unicode_file_debug_phys(void) { return 1; }
@@ -123,7 +131,9 @@ void pm_console_set_colors(u8 fg, u8 bg) {}
 void tvram_clear(void) {}
 void console_hw_cursor_enable(void) {}
 #endif
+#ifndef BIG_WIDTH
 int gfx_console_close(struct gfx_console_target *out) { return 0; }
+#endif
 int pm_console_retarget(struct gfx_console_target *target)
 {
     return 0;

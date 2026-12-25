@@ -27,6 +27,7 @@ struct usb_core_api {
     int (*hid_parse)(struct hid_report *r, const u8 *data, u32 len, u32 app);
     int (*hid_read)(const struct hid_report *r, const u8 *data, u32 len,
                     int (*emit)(void *, u32, long long, u32), void *ctx);
+    int (*xfer_setup_ext)(struct usb_dev *d, struct usb_iface *f, const u8 *epd, u32 max_len, struct usb_xfer *x);
 };
 
 struct usb_hcd {

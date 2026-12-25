@@ -28,39 +28,7 @@ static int staging(u32 bits, u32 channels)
     return 0;
 }
 
-
-static u32 hz, side, frames;
-static int start(u32 rate) { return rate == hz ? 0 : -1; }
-static int stop(void) { return 0; }
-static void log_msg(u8 attr, const char *fmt, ...) {}
-static int status(u32 *room, u32 *counts) { *room = *counts = 0; return 0; }
-
-static int capture(const void *buf, u32 bytes)
-{
-    const u8 *p = buf;
-    for (u32 i = 0; i < bytes; i += 4, frames++) {
-        if (p[i + (side ^ 2)] || p[i + (side ^ 2) + 1]) return -1;
-        /* First nonzero sample of the integer 1 kHz parabola. */
-        if (frames == 1) {
-            u16 sample = hz == 44100 ? -3432 : -6541;
-            if (p[i + side] != (u8)sample || p[i + side + 1] != sample >> 8) return -1;
-        }
-    }
-    return bytes;
-}
-
-extern int main(int, char **, KernelAPI *);
 int stereo(void)
 {
-    static KernelAPI api = {.version = KAPI_VERSION, .pcm_open = start, .pcm_close = stop,
-        .pcm_write = capture, .pcm_status = status, .kprintf = log_msg};
-    if (staging(16, 2) || staging(8, 2) || staging(16, 1) || staging(8, 1)) return 1;
-    for (hz = 22050; hz <= 44100; hz *= 2)
-        for (side = 0; side <= 2; side += 2) {
-            char *args[] = {"pcm_test", "tone", hz == 44100 ? "44100" : "22050",
-                            side ? "right" : "left", 0};
-            frames = 0;
-            if (main(4, args, &api) || frames != hz * 5) return 1;
-        }
-    return 0;
+    return staging(16, 2) || staging(8, 2) || staging(16, 1) || staging(8, 1);
 }

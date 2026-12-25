@@ -38,6 +38,7 @@ PROVIDER_GROUPS = {
     'geometry': (frozenset({'hdd_geom_info', 'hd0_root_lba'}), frozenset()),
     'ide': (frozenset({
         'ext2_format',
+        'fat_format',
         'ext2_format_at',
         'ext2_raw_open',
         'ext2_raw_io',

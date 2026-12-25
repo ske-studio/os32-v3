@@ -13,6 +13,7 @@ extern int loop_dev_status(int, u32 *, int *);
 extern int ext2_format(int, u32);
 
 /* Unit numbers never ask; only the hdUpN form of format reaches this. */
+int platform_format_info(KernelAPI *api, int unit, unsigned n, unsigned *len) { __builtin_trap(); }
 int sh_ask_yes(unsigned long id, const char *prompt, const char *target) { __builtin_trap(); }
 
 static int busy_shown;

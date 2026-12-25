@@ -20,4 +20,4 @@ EUC-JP、sha256 fca02d9adb601d101eccdf3131119abfff2d9c825ef5c759d7a89ebbaa972099
 
 利用: `tools/g16/gen_preload16.py` が東雲 16 の先読みの一覧を作る時の字の順と、配っていない旧形式の
 `fep.dic` (`tools/fep_compiler.py`)。日本語入力の辞書は 2026-12-23 から `assets/mozc` を使う
-(`docs/design/tools/fep_to_sqlite.md`)。
+(`docs/design/tools/kkc_build.md`)。

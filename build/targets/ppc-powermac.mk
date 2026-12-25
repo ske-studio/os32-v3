@@ -41,7 +41,7 @@ ifneq ($(PPC_C_GUI),1)
 # The window acceptance root has no room for lz4 either.
 KB_LZ4_BIN := $(KB_SH_OUT)/system/lz4.bin
 KB_ROOT_BINS += $(KB_SH_OUT)/cmds/ime.bin $(KB_SH_OUT)/cmds/df.bin
-KB_DIAG_BINS := $(addprefix $(KB_SH_OUT)/diag/,pcm_test.bin pcm_play.bin lanbench.bin)
+KB_DIAG_BINS := $(addprefix $(KB_SH_OUT)/diag/,lanbench.bin)
 ifeq ($(PPC_ROOT_DIAG),1)
 KB_ROOT_BINS += $(KB_DIAG_BINS)
 else

@@ -1,6 +1,3 @@
-#ifdef SND2_WRITER_DIAG
-#include "snd_writer_probe.h"
-#endif
 #include "snd2_refill_diag.h"
 #include "snd2.h"
 #include "io.h"
@@ -154,16 +151,10 @@ int snd2_open_mode(const SND2_StreamDesc *desc, u32 *id, int v1)
     u32 gen = s->gen;
     kmemset(s, 0, sizeof(*s));
     s->gen = gen;
-#ifdef TICK_PROBE
-    d->gap_active = 0;
-#endif
     s->fmt = desc->fmt;
 #ifdef SND2_REFILL_DIAG
     if (pi_trace.stream == s) pi_trace.stream = 0;
     s->min_stg = ~0U;
-#ifdef SND2_WRITER_DIAG
-    sw_reset();
-#endif
 #endif
     s->period = period;
     s->margin = period / 2 < 512 ? period / 2 : 512;
@@ -260,9 +251,6 @@ int snd2_write_checked(u32 id, const void *buf, u32 bytes,
                     snd2_stg_publish(s, n);
                     u32 hw;
                     if (s->state == SND2_ST_RUN && !s->stop_pending && !s->restart_pending &&
-#ifdef TICK_PROBE
-                        !d->gap_active &&
-#endif
                         s->epoch == epoch && d->be->hw_pos(d->ctx, &hw) >= 0)
                         snd2_seg_after_publish(s, hw, tick_clock_ms());
                     rc = n * stride;
@@ -392,9 +380,6 @@ int snd2_refill_caps(Snd2Device *d, SND2_Caps *out)
     int rc = s->owner && s->owner == res_owner_get() && !s->closing
            ? d->be->caps(d->ctx, &snapshot) : OS32_ERR_STALE;
     if (!rc) {
-#ifdef SND2_WRITER_DIAG
-        sw_snapshot(snapshot.reserved);
-#endif
         snapshot.reserved[SND2_DIAG_MIN_STG] = s->min_stg;
         snapshot.reserved[SND2_DIAG_FRAME] = s->underruns ? s->gap_frame : ~0U;
         snapshot.reserved[SND2_DIAG_SEG_N] = s->underruns ? s->gap_n : ~0U;
@@ -408,23 +393,6 @@ int snd2_refill_caps(Snd2Device *d, SND2_Caps *out)
         *out = d->caps;
         kmemcpy(out->reserved, snapshot.reserved, sizeof(out->reserved));
     }
-    return rc;
-}
-#endif
-
-#ifdef TICK_PROBE
-int snd2_arm_observation_gap(Snd2Device *d)
-{
-    unsigned flags = irq_save();
-    Snd2Stream *s = &d->stream;
-    int rc = OS32_ERR_BUSY;
-    if (s->owner && s->owner == res_owner_get() && !s->closing &&
-        s->state == SND2_ST_RUN && !s->stop_pending && !s->restart_pending && !d->gap_active) {
-        d->gap_start_ms = tick_clock_ms();
-        d->gap_active = 1;
-        rc = 0;
-    }
-    irq_restore(flags);
     return rc;
 }
 #endif
@@ -445,15 +413,6 @@ void snd2_advance(u32 dev)
             if (from_pi && pi_trace.stream == s && !pi_trace.frozen) {
                 pi_event = &pi_trace.samples[pi_trace.count++ % SND2_PI_RING];
                 *pi_event = SND2_PI_NO_POS;
-            }
-#endif
-#ifdef TICK_PROBE
-            if (d->gap_active) {
-                if (now - d->gap_start_ms < 150U) {
-                    stream_unlock(flags);
-                    return;
-                }
-                d->gap_active = 0;
             }
 #endif
             if (s->stop_pending) {

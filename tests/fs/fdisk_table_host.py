@@ -63,6 +63,8 @@ def verify(config):
         run(base, add + "yes!\n", 2, CANCEL_WRITE="1")
         run(base, "d\n1\nq\ny\n", 2)
         two = run(base, add + "yes\n", 0)
+        if run.output.count("PC-98 table") != 2:
+            raise Failure("table after adding the second partition")
         second = two[544:576]
         if (two[:544] != base[:544] or two[576:] != base[576:] or
                 second[:2] != b"\x62\xe2" or

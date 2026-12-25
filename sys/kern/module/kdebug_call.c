@@ -19,10 +19,6 @@
 #ifdef PM_KDEBUG
 struct kdebug kdebug;
 #endif
-#ifdef PCM_E4_DIAG
-#include "pcm_e4_diag.h"
-#include "pcm_e4_wire.h"
-#endif
 
 /* 並びは kdebug 部品・shell と共有 (os32_kapi_shared.h)。 */
 STATIC_ASSERT(sizeof(KdebugPeek) == 40 + KDEBUG_PEEK_CHUNK, kdebug_peek_layout);
@@ -43,12 +39,6 @@ i32 kdebug_call(u32 op, void *buf, u32 size)
     if (op == GFX_MAP_AUDIT_DONE) return OS32_ERR_INVAL;
 #endif
     if (op == GFX_TRACE_EVENT || op == GFX_TRACE_POLICY) return OS32_ERR_INVAL; /* kernel observation only */
-#ifdef PCM_E4_DIAG
-    if (op == PCM_E4_OP_RUN) {
-        if (buf || size) return OS32_ERR_INVAL;
-        return pcm_e4_run();
-    }
-#endif
 #if PLATFORM_HWB_SESSION
     if (op == PLATFORM_HWB_ENTER || op == PLATFORM_HWB_LEAVE)
         return buf || size ? OS32_ERR_INVAL : exec_hwb_session(op);

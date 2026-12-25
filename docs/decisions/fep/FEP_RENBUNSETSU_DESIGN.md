@@ -1,7 +1,7 @@
 # 連文節変換 (FEP 段 B) 詳細設計 r2
 
 > 出所: PM の作業置き場 `~/os32-tmp/run/fep-ren/DESIGN.final.md` (2026-12-23 確定)
-> 状態: **現行 (2026-12-23)** — 連文節変換 (段 B) の設計 (確定)。段 A が先に入る。段の状態は FEP の索引 (docs/tasks/fep/00_INDEX.md) が持つ
+> 状態: B8a は両機種と Ra266 で受入済み。B8b は実装済み、受入待ち (2026-12-25)。
 
 > 2026-12-23、設計者 (Fable)。基点 main b97b327。リポジトリは読んだだけ。試しと計測は PM の作業置き場の `fep-ren/` (`proto/` = Rust の試作、`meas/` = 台本と `out_exp*.txt`)。r2 で足した計測: exp7 (物理の読み)・exp8/8b/8c (学習の語を格子に足す規則)・exp9 (数字・英字)・exp10 (段 A r2 の「残す行」を入れた辞書)。
 > **[測]** = 台本・試作の出力。**[見]** = 見積もり。**[推]** = 推測。**[読]** = コードを読んだだけ。大きさは byte か KiB で書く (r1 は MiB を MB と書いていた)。前提: シングルタスク・協調切替、U71、整数だけ、GPL なし。段 A (PM の作業置き場の `fep-a/DESIGN.r2.md`) が先に入り、鍵・単語登録・辞書の元は段 A が正。
@@ -128,7 +128,7 @@ int kkc_head(const Kkc *k, u32 cand, char *yomi, u32 ycap, char *surf, u32 scap)
 - 連接の表: 全部 16 ビット (13.6 MB) 95% / 94%、**全部 8 ビット・疎 2,022,075 B (配る。例外 875,723 升 + ビット列 897,792 B は測、合計は見)**、行 256 組 668 KB は 87〜91%、行・列 512 組 256 KB は 88% (配らない)。
 - 全部の語で表記の byte 数 ≤ 読みの字数 × 6 [測] (道具が確かめる) → 辞書の語だけの変換は 254 byte を超えない。
 ### 6-3. 道具・元の置き場・ライセンス
-- 元は段 A が置く `assets/mozc/` を共用する: `dictionary_oss.c6500.tsv.xz` (2,742,484 B)・`dictionary_oss.keep.tsv.xz` (598,896 B)・`LICENSE`・`README.OS32`。段 B が足すのは `connection_single_column.txt.xz` (2.02 MB) と `id.def` だけ。行の読み込み (min のコスト・CP932・31 byte) は `tools/fep_to_sqlite.py` と同じ関数を使う (段 A の生成器から関数を 1 つ切り出す)。 `tools/kkc_build.py -o assets/kkc.dic assets/kkc.con` (標準ライブラリと整数だけ。生成物は git に入れない)。ライセンスは `/sys/licenses/mozc/LICENSE` (上流のまま。Mozc の BSD 3 条項・NAIST と ICOT・沖縄辞書の 3 つの文を含む) に置く (`build/packages.yaml` の fmgen の行と同じ形)。
+- 元は段 A が置く `assets/mozc/` を共用する: `dictionary_oss.c6500.tsv.xz` (2,742,484 B)・`dictionary_oss.keep.tsv.xz` (598,896 B)・`LICENSE`・`README.OS32`。段 B が足すのは `connection_single_column.txt.xz` (2.02 MB) と `id.def` だけ。行の読み込み (min のコスト・CP932・31 byte) は B8b で kkc_build.py に移した。 `tools/kkc_build.py -o assets/kkc.dic assets/kkc.con` (標準ライブラリと整数だけ。生成物は git に入れない)。ライセンスは `/sys/licenses/mozc/LICENSE` (上流のまま。Mozc の BSD 3 条項・NAIST と ICOT・沖縄辞書の 3 つの文を含む) に置く (`build/packages.yaml` の fmgen の行と同じ形)。
 ## 7. 記憶の置き場と段階 (決める事 5)
 | 塊 | 中身 | 大きさ | 取る時 |
 |---|---|---|---|
@@ -230,7 +230,7 @@ B8a・B8b で変わる物: (1) **候補は変わらない** — 同じ語・同�
 | `kkc_core` | host (cargo test、実物の Rust) | 固定の辞書 (約 200 語) と固定の疎な表 (300 ID。例外 0 の行・全部例外の行・列 0・63・64・299 の升を含む): **全升が道具の書き出しと一致 (S7)**、最小コストの道、切れ目の規則 5 条、`cut` の 3 値、候補の順、`kkc_exact` の順、`kkc_add_word` の規則 (a)(b)(c)、表に無い字、`KKC_E_FULL` (格子・文節・cap)、BS の後の格子 = 打ち直し | (1) 表の読みを `from_be_bytes` に (2) 順位の塊を 1 つずらす (3) 規則 (a) を外す | 通常、20 秒 |
 | `kkc_host` | host (C を libc なしで、vfs と pgalloc は偽物) | 小が 0 → level 0、大が 0・空き不足 → level 1、版違い、suspend で FD が閉じ頁が返る、再開の後の入で読み直す、`block` が NULL → level 0、16 塊の cache | 大の確保の 0 の検査を外す | 通常、5 秒 |
 | `ime_bunsetsu_keys` | host (段 A の `ime_convert_keys` と同じ型、kkc は偽物) | §10 の表の全部の升、bit 16、部分確定の順と残り、256 B を超える確定、R8 の覚える・覚えない、R9、level 1 と `KKC_E_FULL` の時の単文節 | (1) bit 16 を見ない (2) 覚える条件を「いつも」に | 通常、5 秒 |
-| `kkc_exact_same` | host | 配る辞書の全部の読み (約 16.7 万) で、実物の Rust の `kkc_exact` の一覧が段 A の辞書の SQL の一覧 (先頭 32 件) と同じ。違ってよいのは §12 (1) の 2 種だけ | 「読みと同じ表記は末尾」を外す | 通常、30 秒 |
+| `kkc_exact_same` | host | 配る辞書の全部の読み (約 16.7 万) で、実物の Rust の `kkc_exact` の一覧が元データから直接求めた一覧 (先頭 32 件) と同じ。違ってよいのは §12 (1) の 2 種だけ | 「読みと同じ表記は末尾」を外す | 通常、30 秒 |
 | `kkc_quality` | host | **回帰**: 配る辞書と表で 95 文 (選びに使った文) の出力を `expect.txt` に固定。変わったら理由を書いて更新。実物の kkc.con の全 7,139,584 升を実物の Rust で引いて元の値と照合 | 表の scale を 32 に | 週次専用、1 分 |
 | 診断 `fep_meta_test ren <台本>` (S10) | 両機種のゲスト | 台本 (ローマ字と鍵の列) を KAPI `ime_set_mode`・`ime_feed_key` に流し、確定の byte 列を 1 行ずつ出す。ホストが期待と比べる。PPC のバイト順の確かめを兼ねる | — | 受入で回す (登録検査にしない。段 A と同じ理由) |
 - **合否 (R10、1 回だけ)**: 文は PM が別の書き手に用意させる (この設計者は書かない・見ない)。本数 100 文以上。種類 = 日常の文・仕事の文・数字つき・固有名詞つき・口語・30 字以上の長い文を各 15 文以上。測り方 = 辞書・表・切れ目の規則・定数をコミットで固定した後に、ホストの実物の Rust で 1 回流し、`common.score` と同じ数え方 (切れ目と表記が正解の集合に入る文節の数、文まるごとの一致) で数える。学習は空。**合格の線 = 文節 90% 以上 かつ 文 65% 以上** (採らなかった小さい表の値 87〜92%・6〜7 割を下の端にした。線は文を見る前に PM が確定する)。落ちた時は語彙 6500 と比べ直してユーザーへ (流した文は回帰用に回し、次の合否には新しい文が要る)。

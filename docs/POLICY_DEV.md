@@ -162,6 +162,13 @@ Linux の 4 分類と OS32 の対応を示す。既存の level は変えない�
 | Self Test | シェル・KAPI を通すゲストの検査 (L4) と受入 | `tests/system/`、`userland/diag/` |
 | Hardware Test | 実機での確認 (L5・持越し台帳) | `userland/diag/hw/`、`docs/tasks/DEFERRED_TESTS.md` |
 
+登録検査の実行範囲は `class` で分ける ([ci_v2 §10](design/tools/ci/ci_v2.md)、U140)。
+
+| 分類 | 通常の差分での直接選択 |
+|---|---|
+| kernel・boot・fdcmd・util・shell・devtool | 従来の入力照合を維持。FD の組み込み命令を含むシェルもここに含める |
+| gui・lib・device・app | 対象ソース・検査の台や本体・変異先で選ぶ。動作の検査が残らなければ絞らない。手元では `run --class <分類>` で指定できる |
+
 #### しない事
 
 - KDEBUG の対の部品で分離できるので、検査ごとのビルドスイッチは設けない。

@@ -282,7 +282,7 @@ msgstr "mount: serialfs は rshell_serial.py --serve-host からの\n'sfs run' �
 
 msgctxt "app:sh"
 msgid "mount_fat_part"
-msgstr "mount: FAT では hd%cpN を指定できません。losetup で FAT の像を付けて lo0 をマウントしてください。\n"
+msgstr "mount: hd%cpN には /boot/fatx.mod と 512 バイトセクタで初期化済みの FAT が必要です。\n"
 
 msgctxt "app:sh"
 msgid "mount_failed"
@@ -614,7 +614,7 @@ msgstr "原因不明のエラー"
 
 msgctxt "app:sh"
 msgid "format_fat"
-msgstr "format: FAT は作成できません。fdisk -l で ext2 用の OS32 区画を確認してください。\n"
+msgstr "format: 区画 %1$d は FAT です。format %2$s fat と指定してください。\n"
 
 msgctxt "app:sh"
 msgid "format_number"
@@ -643,6 +643,26 @@ msgstr "フォーマットできません: %1$s (%2$d)\n"
 msgctxt "app:sh"
 msgid "format_done"
 msgstr "フォーマットが完了しました。\n"
+
+msgctxt "app:sh"
+msgid "format_detail"
+msgstr "%1$s (%2$u MiB) "
+
+msgctxt "app:sh"
+msgid "format_unavailable"
+msgstr "format: FAT の初期化は使えません。\n"
+
+msgctxt "app:sh"
+msgid "format_module"
+msgstr "format: /boot/fatx.mod を読み込めません。\n"
+
+msgctxt "app:sh"
+msgid "format_part_ext2"
+msgstr "format: 区画 %d は ext2 です。FAT で初期化できません。\n"
+
+msgctxt "app:sh"
+msgid "format_fat_unknown"
+msgstr "format: 区画 %d は FAT16・FAT32 の区画ではありません。\n"
 
 msgctxt "app:sh"
 msgid "format_confirm"
@@ -2410,26 +2430,6 @@ msgstr "モードを %s に切り替えました。\n"
 
 #. max-cols: 80
 msgctxt "app:ime"
-msgid "dict_arg"
-msgstr "エラー: 辞書の大きさ (s|m|l) を指定してください。\n"
-
-#. max-cols: 80
-msgctxt "app:ime"
-msgid "bad_dict"
-msgstr "エラー: 辞書 '%s' は無効です。's'、'm'、'l' のいずれかを指定してください。\n"
-
-#. max-cols: 80
-msgctxt "app:ime"
-msgid "switched"
-msgstr "辞書を切り替えました。\n"
-
-#. max-cols: 80
-msgctxt "app:ime"
-msgid "switch_dict"
-msgstr "エラー: 辞書を切り替えられません (rc=%d)。\n"
-
-#. max-cols: 80
-msgctxt "app:ime"
 msgid "user_arg"
 msgstr "エラー: ユーザー辞書の操作を指定してください。\n"
 
@@ -2562,11 +2562,6 @@ msgstr "辞書情報を取得できません"
 msgctxt "app:ime"
 msgid "info"
 msgstr "エラー"
-
-#. max-cols: 80
-msgctxt "app:ime"
-msgid "legacy"
-msgstr "%s: 旧形式に未収録\n"
 
 #. max-cols: 80
 msgctxt "app:hclip"
@@ -3495,6 +3490,34 @@ msgid "failed_rc"
 msgstr " 失敗 (rc=%d)\n"
 
 msgctxt "app:inst"
+msgid "cd_usage"
+msgstr "使い方: cdinst [-u hdNpM]"
+
+msgctxt "app:inst"
+msgid "cd_partition"
+msgstr "導入先と同じディスクの別の OS32 区画を番号付きで指定してください。"
+
+msgctxt "app:inst"
+msgid "cd_ext2"
+msgstr "%s の ext2 を読み込めません。形式と初期化を確認してください。\n"
+
+msgctxt "app:inst"
+msgid "cd_space"
+msgstr "%s の空きブロックまたは inode が足りません。\n"
+
+msgctxt "app:inst"
+msgid "cd_keep"
+msgstr "追加ファイルの展開先は %s です。初期化しません。\n"
+
+msgctxt "app:inst"
+msgid "cd_cfg"
+msgstr "/hd0/etc/system.cfg に USRDEV を設定できません。"
+
+msgctxt "app:inst"
+msgid "cd_retry"
+msgstr "起動区画の導入は完了しました。後ろの区画は未完了です。導入媒体から起動して再実行してください: cdinst -u %s\n"
+
+msgctxt "app:inst"
 msgid "cd_complete"
 msgstr "=== インストールが完了しました ==="
 
@@ -4261,10 +4284,6 @@ msgstr "fdisk: 書き込み失敗"
 msgctxt "app:fdisk"
 msgid "written"
 msgstr "fdisk: hd%d: 区画表を書き込みました。"
-
-msgctxt "app:fdisk"
-msgid "fat"
-msgstr "FAT の初期化は未対応です。"
 
 msgctxt "app:fdisk"
 msgid "denied"

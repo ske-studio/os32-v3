@@ -105,6 +105,8 @@ void inst_need_dir(InstNeed *n);
 /* part_sectors の区画に ext2 を作ったとき、n が収まるか。out は NULL 可
  * (失敗でも 0 で埋めてから返す)。
  * 0 = 収まる / INST_E_FILE_SIZE / INST_E_SPACE / INST_E_INODES / INST_E_LAYOUT */
+int inst_check_free(const InstNeed *n, unsigned long free_blocks, unsigned long free_inodes,
+                    InstRoom *out);
 int inst_check_space(unsigned long part_sectors, const InstNeed *n, InstRoom *out);
 
 /* 展開するパス (パッケージの項目、"/hd0" を付ける前) の検査。/hd0 の外へ出ない

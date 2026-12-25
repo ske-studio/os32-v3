@@ -24,7 +24,9 @@ BUILTIN_HEADERS = subprocess.check_output(["cc", "-print-file-name=include"], te
 CC = ["cc", "-m32", "-nostdinc", "-isystem", BUILTIN_HEADERS, "-ffreestanding",
       "-Itests/support/fixtures/input_policy/include", "-nostdlib", "-static",
       "-fno-pie", "-no-pie", "-O1", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
-COMMON = ["userland/lib/msg/os32_msg.c", FIX / "host.c", "sys/kern/kstring_c.c", "userland/system/inst_hdd.c", "userland/system/inst_disk.c",
+COMMON = ["-idirafter", Path(os.getenv("CROSS_DIR", Path.home() / "opt/cross")) / "i386-elf/include",
+          "-DNDEBUG", "-Isys/kern", "lib/bootjson.c", "lib/corejson/core_json.c",
+          "userland/lib/msg/os32_msg.c", FIX / "host.c", "sys/kern/kstring_c.c", "userland/system/inst_hdd.c", "userland/system/inst_disk.c",
           "userland/shell/hdprep_plan.c", "sys/fs/ext2/ext2_layout.c"]
 
 
@@ -84,6 +86,47 @@ def pc98(folder):
             raise Failure(f"PC-98 unsafe reuse: {first}")
 
     pc98_packages(folder)
+    # ROOT_SPLIT_DESIGN §5–6. Only the third partition is an eligible destination.
+    cd = folder / "cd0/PC98"
+    for name in ("GUI", "NORMAL"):
+        (cd / (name + ".PKG")).write_bytes(build_pkg(name, 1, [
+            ("/usr/" + name, cd / "fixture.bin")], False, 93))
+    rear = folder / "hd0"
+    (rear / "usr").mkdir(parents=True)
+    home = rear / "home/user"
+    for directory in ("home", "data"):
+        (rear / directory).mkdir()
+        (rear / directory / "keep").write_bytes(b"existing")
+    disk = bytearray(original)
+    for slot, sid, lo, hi in ((0, 0xe2, 32, 415), (1, 0x21, 416, 511), (2, 0xe2, 512, 639)):
+        struct.pack_into("<BBH2xH2xH2xH16s", disk, 512 + slot*32, 0x80, sid, 0, 0, lo, hi, b"OS32")
+    sb = (512*64 + 2)*512
+    for dev, magic, free, log in (("hd0p1", 0xef53, 800, 0), ("hd1p3", 0xef53, 800, 0),
+                                  ("hd0p2", 0xef53, 800, 0), ("hd0p3", 0, 800, 0),
+                                  ("hd0p3", 0xef53, 1, 2), ("hd0p3", 0xef53, 800, 0),
+                                  ("hd0p3", 0xef53, 800, 2)):
+        for offset, value in ((4, 1024), (12, free), (16, 400), (24, log), (32, 8192),
+                              (56, magic), (76, 1), (96, 2)):
+            struct.pack_into("<I", disk, sb+offset, value)
+        if log == 2 and free > 1 and dev == "hd0p3":
+            (home / "keep").write_bytes(b"user")
+        image.write_bytes(disk)
+        result = subprocess.run(["qemu-i386", exe, "split", image, dev], cwd=folder,
+                                capture_output=True, timeout=30)
+        if dev != "hd0p3" or not magic or free == 1:
+            if result.returncode != 1 or image.read_bytes() != disk or b"Additional files on" in result.stdout:
+                raise Failure("cdinst accepted invalid split target")
+        elif (result.returncode or json.loads((folder/"cfg").read_bytes()) != {"USRDEV":dev, "USRSKIP":0}
+              or image.read_bytes()[416*64*512:] != disk[416*64*512:]):
+            raise Failure(f"cdinst split install failed: {result.stdout}")
+        elif not all((rear / path).is_dir() for path in ("home/user", "usr/bin", "usr/man")):
+            raise Failure("cdinst missing rear directories including /home/user")
+        elif (any((rear / path).read_bytes() != b"existing" for path in ("home/keep", "data/keep"))
+              or (log == 2 and (home / "keep").read_bytes() != b"user")):
+            raise Failure("cdinst changed existing rear files")
+
+    for name in ("GUI", "NORMAL"):
+        (cd / (name + ".PKG")).unlink()
     cd_records = json.loads((FIX / "pc98_cdinst.json").read_text())
     for case, expected in cd_records.items():
         result = subprocess.run(["qemu-i386", exe, case, image, "cdinst"], cwd=folder,
@@ -156,7 +199,6 @@ def packages(folder):
         (system / name).write_bytes(name.encode())
     (cd / "KKC.DIC").write_bytes(b"words")
     (cd / "KKC.CON").write_bytes(b"costs")
-    (cd / "FEP.DB").write_bytes(b"dictionary")
     pkg_dir = cd / "PPC"
     pkg_dir.mkdir(exist_ok=True)
     volume = bytearray(8 * 1024 * 1024)
@@ -243,8 +285,7 @@ def powermac(folder):
                 if reply == "partition" and result.stdout.count("install: INCOMPLETE: APM readback") != 1:
                     raise Failure(f"{command}: missing partition failure")
                 if command == "install" and reply == "commit":
-                    if ((folder / "hd0/db/fep_m.db").read_bytes() != b"dictionary" or
-                            (folder / "hd0/db/kkc.dic").read_bytes() != b"words" or
+                    if ((folder / "hd0/db/kkc.dic").read_bytes() != b"words" or
                             (folder / "hd0/db/kkc.con").read_bytes() != b"costs"):
                         raise Failure("PowerMac dictionary destination mismatch")
                 if reply == "commit":

@@ -514,7 +514,6 @@ static int copy_optional_bin(InstNeed *need)
 
 #ifdef PLATFORM_INSTALL_ROOT_FILE
 static const struct { const char *src, *dst; } dictionaries[] = {
-    { PLATFORM_INSTALL_DICTIONARY, "/hd0/db/fep_m.db" },
     { PLATFORM_INSTALL_KKC_DIC, "/hd0/db/kkc.dic" },
     { PLATFORM_INSTALL_KKC_CON, "/hd0/db/kkc.con" },
 };

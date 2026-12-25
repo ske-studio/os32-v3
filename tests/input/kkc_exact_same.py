@@ -1,8 +1,7 @@
-"""段 A の SQL と表なしの Rust を配布語彙で照合する。"""
+"""Mozc の元データから全読みの候補順を独立に求める。"""
 import ctypes as ct
-import itertools
+import lzma
 from pathlib import Path
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -19,6 +18,32 @@ class Setup(ct.Structure):
                 ('cb', ct.c_uint), ('block', Block), ('io', ct.c_void_p)]
 
 
+def source_candidates():
+    source = Path('assets/mozc')
+    with lzma.open(source / 'connection_single_column.txt.xz', 'rt') as f:
+        bos = [int(next(f)) for _ in range(int(next(f)))]
+    costs = {}
+    for part in ('keep', 'c6500'):
+        with lzma.open(source / f'dictionary_oss.{part}.tsv.xz', 'rt', encoding='utf-8') as f:
+            for line in f:
+                y, left, _, raw, k, *_ = line.rstrip('\n').split('\t')
+                if part != 'keep' and int(raw) > 6000:
+                    continue
+                if not 1 <= len(y) <= 12 or len(k.encode()) > 31:
+                    continue
+                if any(c != 'ー' and not 'ぁ' <= c <= 'ゖ' for c in y):
+                    continue
+                try:
+                    (y + k).encode('cp932')
+                except UnicodeEncodeError:
+                    continue
+                score = min(60000, int(raw) + bos[int(left)] + (20000 if y == k else 0))
+                words = costs.setdefault(y, {})
+                words[k] = min(score, words.get(k, 60000))
+    return {y: sorted(words, key=lambda k: (words[k], k))[:32]
+            for y, words in costs.items()}
+
+
 def compare(root):
     lib = ct.CDLL(str(root / 'lib.so'))
     data = (root / 'dic').read_bytes()
@@ -30,19 +55,9 @@ def compare(root):
     if lib.kkc_open(work, len(work), ct.byref(setup)):
         raise Failure('open')
     out = ct.create_string_buffer(32)
-    with sqlite3.connect(root / 'm.db') as db:
-        rows = db.execute('SELECT yomi,kanji FROM dict ORDER BY yomi,cost,kanji')
-        expected = {y: [k for _, k in group][:32]
-                    for y, group in itertools.groupby(rows, lambda x: x[0])
-                    if all('ぁ' <= c <= 'ゖ' or c == 'ー' for c in y)}
-    # 11〜12 字は段 A の長さ制限外。参照読み手で別に照合する。
-    extra = {}
-    for y, words in Dictionary(data).candidates():
-        if len(y) > 10:
-            extra[y] = words
-        elif y not in expected:
-            raise Failure(f'unexpected reading {y}')
-    expected.update(extra)
+    expected = source_candidates()
+    if {y for y, _ in Dictionary(data).candidates()} != expected.keys():
+        raise Failure('reading set')
     for y, words in expected.items():
         key = y.encode()
         n = lib.kkc_exact(work, key, len(key))
@@ -53,7 +68,7 @@ def compare(root):
             got.append(out.value.decode())
         if got != words:
             raise Failure(f'exact order {y} {got} != {words}')
-    print(len(expected) - len(extra), 'SQL readings,', len(extra), 'extra')
+    print(len(expected), 'source readings')
 
 
 def verify(config):
@@ -64,8 +79,6 @@ def verify(config):
                         '-o', root / 'lib.so'], check=True)
         subprocess.run([sys.executable, '-B', 'tools/kkc_build.py', '-o',
                         root / 'dic', root / 'con'], check=True)
-        subprocess.run([sys.executable, '-B', 'tools/fep_to_sqlite.py',
-                        '-o', root / 'm.db'], check=True)
         compare(root)
 
 

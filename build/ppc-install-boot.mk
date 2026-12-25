@@ -32,18 +32,13 @@ $(HD_DIR)/LOADER.ELF: $(HD_LOADER) $(HD_DIR)/loader.ld $(addprefix $(KB_OUT)/,sy
 $(HD_DIR)/BOOT.HFS: $(HD_DIR)/LOADER.ELF $(HD_DIR)/PRODUCT.ELF tools/ppc/product_media.py tools/ppc/boot_media.py
 	python3 -B tools/ppc/product_media.py hfs $@ $(filter %.ELF,$^)
 # The installed dictionary exceeds the compressed RAM-root staging budget.
-# Ship the same M dictionary as the PC-98 distribution on the outer CD.
-$(HD_DIR)/FEP.DB: tools/fep_to_sqlite.py $(wildcard assets/mozc/*.xz) assets/mozc/LICENSE
-	@mkdir -p $(@D)
-	python3 -B tools/fep_to_sqlite.py -o $@.tmp
-	mv $@.tmp $@
 $(HD_DIR)/KKC.DIC: build/out/kkc.dic
 	@mkdir -p $(@D)
 	cp $< $@
 $(HD_DIR)/KKC.CON: build/out/kkc.con
 	@mkdir -p $(@D)
 	cp $< $@
-HD_MEDIA_FILES := $(HD_DIR)/BOOT.HFS $(KB_OUT)/root.iso $(HD_DIR)/LOADER.ELF $(HD_DIR)/PRODUCT.ELF $(HD_DIR)/FEP.DB $(HD_DIR)/KKC.DIC $(HD_DIR)/KKC.CON
+HD_MEDIA_FILES := $(HD_DIR)/BOOT.HFS $(KB_OUT)/root.iso $(HD_DIR)/LOADER.ELF $(HD_DIR)/PRODUCT.ELF $(HD_DIR)/KKC.DIC $(HD_DIR)/KKC.CON
 # Copied, so that an acceptance build can package another picture.
 SPLASH_OSRI ?= assets/splash/splash.osri
 $(KB_OUT)/splash.osri: $(SPLASH_OSRI) ppc-source-date-force

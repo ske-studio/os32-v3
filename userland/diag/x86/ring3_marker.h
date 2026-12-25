@@ -6,8 +6,6 @@
  *
  * PM acceptance table (one launch per row; tags/labels are LE ASCII):
  * Launch             | tag  | label | target                                  | PF error | expected
- * nop                | NOP! | OK    | 0                                       | none     | DONE, kill +0
- * ring3_hello        | RNG3 | R3    | 0                                       | none     | DONE, kill +0
  * ring3_guard (A)    | GRD? | RG    | MEM_APP_STACK_TOP-MEM_EXEC_STACK_SIZE-MEM_GUARD_SIZE | 6 | kill +1
  * ring3_guard shlib (B) | SLB? | RG | MEM_SHLIB_BASE                          | 7 (*)    | kill +1
  * ring3_guard cirrus (C) | VIS? | RG | Cirrus linear window, offset 0         | 7 or 6   | kill +1
@@ -33,15 +31,13 @@
  * with addr matching B+8, not the marker block. B additionally prints
  * [shlib band, WRITE]. Error codes above describe the expected PF frame;
  * the current serial line does not print error_code.
- * Surviving rows require B+4=DONE/SURV as listed, no PF and no kill increment;
- * nop/ring3_hello keep B+8=B+12=0. All rows must return to the shell, and ver
- * must respond afterwards (report its first line). Missing markers, allocation
+ * Surviving rows require B+4=SURV as listed, no PF and no kill increment.
+ * All rows must return to the shell, and ver must respond afterwards (report its first line). Missing markers, allocation
  * failure (exit 2), wrong addr, or unexpected survival are not passes.
  */
 #ifndef RING3_MARKER_H
 #define RING3_MARKER_H
 #include "os32_kapi_slots.h"
-#define R3_DONE 0x454E4F44UL
 #define R3_SURV 0x56525553UL
 #define R3_ARMED 0x444D5241UL
 

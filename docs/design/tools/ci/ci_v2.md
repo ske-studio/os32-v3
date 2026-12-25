@@ -84,7 +84,7 @@ collect は §2 の照合を行い、通常検査の状態別件数と変異の�
 
 配布ジョブは媒体名に `-a<attempt>` を付けて BUILT を公開する。検査ジョブは同じ run の同名の配布物を展開し、SHA256SUMS を照合する。全件集計と依存ジョブが成功した場合だけ、collect が集計 JSON を別の成果物 `verified-<SHA>-a<attempt>` として公開する。再実行は全ジョブを対象にする。以前の attempt の媒体や合格札は使えない。
 
-Ra266 の tick-s1 計測には、対象 ref の restructure-build を手動で起動し、boolean 入力 `diag_tick_s1`（既定 false）を選ぶ。専用ジョブは `TICK_PROBE_BUILD=1` の HostDrv 一式（`tick/tickprobe.bin` と `tick/snd2_test_diag.bin` を含む）を tar.gz にし、同じビルドの `kernel.map`、`obj/sys/platform/pc98/tsc_clock.o`、外側の `SHA256SUMS` とともに `tick-s1-<SHA>-a<attempt>` として公開する。run 番号と成果物名を指定して取得し、pc98emu が NP21/W で起動した同じ tar.gz を実機に渡す。この任意ジョブは §10 の計画、VERIFIED の集計、land_gate の照合の対象外。
+Ra266 の tick-s1 計測には、対象 ref の restructure-build を手動で起動し、boolean 入力 `diag_tick_s1`（既定 false）を選ぶ。専用ジョブは `TICK_PROBE_BUILD=1` の HostDrv 一式（`tick/tickprobe.bin` を含む）を tar.gz にし、同じビルドの `kernel.map`、`obj/sys/platform/pc98/tsc_clock.o`、外側の `SHA256SUMS` とともに `tick-s1-<SHA>-a<attempt>` として公開する。run 番号と成果物名を指定して取得し、pc98emu が NP21/W で起動した同じ tar.gz を実機に渡す。この任意ジョブは §10 の計画、VERIFIED の集計、land_gate の照合の対象外。
 
 ci_fetch の既定は VERIFIED 以上。`--allow-built` は実機調査向け。`--evidence JSON` では land_gate が対象機種の起動記録を照合し、合格した媒体を ACCEPTED と表示する。受入記録は PM の証拠 JSON とログに保持する。
 
@@ -445,6 +445,17 @@ checks-<attempt>-<束> にある。全件集計の欠け・失敗・別 attempt 
 媒体のビルド ID は従来どおり。起動記録は計画で媒体を作る機種について採る。
 
 ## §10 変更の所属による選択（U29）
+
+登録の `class` (U140) はパスごとの直接選択に使う。kernel・boot・fdcmd・util・shell・devtool は従来の照合で選ぶ。「いつも」は差分と無関係に毎回走る意味ではない。
+gui・lib・device・app は従来の照合に当たった構成を次の順で絞る。
+
+1. その分類の対象パスなら残す。ディレクトリは境界で照合する。
+2. `tests/` 以下は拡張子を問わず残す。ただし共通の `tests/support/media.py` はこの条件から除く。
+3. その構成の変異の `replace` 先なら残す。
+4. 週次専用（`weekly_only`）を除いて、そのパスに kernel・fdcmd・util・shell の一致も、1〜3 で残る構成もなければ、絞る前の一致を全部残す。boot・devtool だけでは動作を確かめられないため。
+
+削除側の照合、登録差、空の差分、全件と週次の選択は従来どおり。間接的な影響は月曜の週次全件で拾う。
+手元の `python3 -B -m tests.infra.ci run --class gui` はその分類の ID を `--check` に展開し、`--config` の指定がなければ `--all-configs` を付ける。文書だけの変更でも両機種が対象になる。未知名・登録 0 件はエラー。週次専用の構成を実行するのは `--gate weekly` の時だけ。
 
 手元の `run --check <id>`（`--mutate` を含む）は、origin/main との merge-base から作業木までの差分と Git の無視対象外の未追跡ファイルに、従来の製品所属による機種判定を適用する。対象機種について指定した検査の構成を回し、外れた構成は `NOT_SELECTED` と変更の所属を表示する。指定した検査の全構成が外れた場合も、各構成の理由を表示し、実行件数 0・終了値 0 で集計する。host の検査は常に対象。比較元を取得できない時や所属不明の変更では全構成を対象とする。`--config <構成>` はその構成だけ、`--all-configs` は指定検査の全構成を対象とする。関門による適用条件は維持し、`--gate weekly` では作業木で絞り込まない。
 

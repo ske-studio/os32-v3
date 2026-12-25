@@ -36,7 +36,7 @@ def devices(tmp):
     backend = tmp / "backend.c"
     backend.write_text('#define GF_HANDOFF_BACKEND\n#include "gfx2_handoff_devices.c"\n')
     flags = ["-I"+str(tmp), "-I"+str(FIX), "-Wl,--wrap=paging_gfx2_map,--wrap=gfx2_mode_apply", "-DGF_PRODUCTION_MODULE", "-DCASE=4",
-             "-DOF_FIXTURE=0", "-Wl,--wrap=layer_head_new", "-D__cdecl=", "-DOS32_GEFORCE_MODULE",
+             "-DOF_FIXTURE=0", "-Wl,--wrap=layer_head_new,--wrap=gfx2_dirty_alloc", "-D__cdecl=", "-DOS32_GEFORCE_MODULE",
              "-Wl,--wrap=pgalloc_alloc_n_owner,--wrap=pgalloc_free_n_owner,--wrap=gf_v2_start,--wrap=gf_v2_stop",
              "-fdata-sections", "-Itests/support/fixtures/input_policy"]
     units = [p for p in gf.UNITS if not p.endswith("/backend_geforce.c")]

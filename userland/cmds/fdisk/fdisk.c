@@ -261,7 +261,7 @@ static int cmd_write(void)
         if (!changed(i) || !disk.parts[i].type) continue;
         if (disk.parts[i].space || locate(&disk.parts[i], original) >= 0) continue;
         if (disk.parts[i].os32) printf("  format hd%dp%d\n", disk.unit, i + 1);
-        else puts(os32_msg(M_FAT));
+        else printf("  format hd%dp%d fat\n", disk.unit, i + 1);
     }
     return 0;
 }

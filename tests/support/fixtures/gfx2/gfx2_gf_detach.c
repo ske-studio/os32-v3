@@ -32,10 +32,10 @@ static int release_v(void *ctx, struct gfx2_surf *s)
 static void model_release(void *ctx) {releases++; release_order = stops == 1 && !returned;}
 static const GfxBackendV2 model={.stop=model_stop,.fence_state=model_state,.release=release_v};
 static const struct native_ops binding_ops={0};
-static u8 dirty;
+static u8 dirty[PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 const GfxBackendV2 gfx2_lost_be={0};
 const struct gfx_provider *display_provider_for(const GfxBackend *b){return &device;}
-void kfree(void *p){if(p==&dirty) freed++;}
+void kfree(void *p) {}
 void gfx_policy_reeval(void){}
 static int probe(int fail)
 {
@@ -52,7 +52,8 @@ static int probe(int fail)
     reservations=2;
     completed=queries=0;
     a->fence.issued=2;
-    a->head[1].binding=(struct gfx2_binding){.alias=s,.ops=&binding_ops,.dirty=&dirty,.backing=v};
+    a->head[1].binding=(struct gfx2_binding){.alias=s,.ops=&binding_ops,.dirty=dirty,.backing=v,
+        .dirty_pages={LEDGER_OWNER_KERNEL,V2P(dirty)/PAGE_SIZE,1,PAGE_SIZE}};
     stop_rc=fail ? OS32_ERR_IO : 0;
     freed=releases=stops=returned=release_order=0;
     int rc=geforce_detach(0);
@@ -74,4 +75,9 @@ __typeof__(gfx_display_page) gfx_display_page;
 i32 debug_probe_unregister(struct module_handle handle){__builtin_trap();}
 int geforce_tick_bind(void (*poll)(void *),void *arg){return 0;}
 
-int pgalloc_free_n_owner(u32 owner, u32 pfn, int n) { __builtin_trap(); }
+int pgalloc_free_n_owner(u32 owner, u32 pfn, int n)
+{
+    if (owner != LEDGER_OWNER_KERNEL || pfn != V2P(dirty)/PAGE_SIZE || n != 1) __builtin_trap();
+    freed++;
+    return 1;
+}

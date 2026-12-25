@@ -18,7 +18,7 @@ EXTENDED = {0, 1, 2, 3, 6, 0x20, 0x21, 0x22, 0x23, 0x24, 0x26,
             0xab, 0xac, 0xad, 0xaf, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7,
             0xba, 0xbb, 0xbc, 0xbd, 0xbe, 0xbf}
 PREFIX = {0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x66, 0x67, 0xf0, 0xf2, 0xf3}
-FAULT = {"userland/diag/x86/faulttest.elf"}
+FAULT = {"userland/diag/x86/faulttest.elf", "userland/diag/x86/h3a.elf", "userland/diag/x86/h3b.elf"}
 
 
 def extended_386(code, mnemonic):
@@ -90,7 +90,7 @@ def verify(config):
     if set(links.values()) != {"app.ld", "app_sys.ld", "shlib.ld"}:
         raise OSError("incomplete program link roles")
     # Re-link source mutations through the product rules.
-    make("userland/diag/x86/ring3_hello.bin", "userland/diag/x86/faulttest.bin")
+    make("userland/diag/x86/ring3_guard.bin", "userland/diag/x86/faulttest.bin")
     dump = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-objdump"
     selected = packages(config, links)
     errors = []

@@ -5,7 +5,7 @@ import yaml
 from fnmatch import fnmatchcase
 from pathlib import Path
 from subprocess import CalledProcessError
-from tests.support.registry import GENERATED, REGISTRY, exemption, joined, validate
+from tests.support.registry import ALWAYS, class_owns, GENERATED, REGISTRY, exemption, joined, validate
 from tools.ownership import Inventory, OwnershipError, git
 
 PPC = ("core", "link", "sh", "link-sh", "powermac", "neg1")
@@ -279,8 +279,10 @@ def registered_keys(rows):
     return [(row["id"], cfg) for row in rows for configs in row["arch"].values() for cfg in configs]
 
 
-def direct_checks(rows, path, target=None):
-    keys = set()
+def direct_checks(rows, path, target=None, *, deleted=False):
+    keys, excluded = set(), set()
+    covered = False
+    test = path.startswith("tests/") and path != "tests/support/media.py"
     for row in rows:
         body = path == f'tests/{row["subsystem"]}/{row["id"]}.py'
         legacy = any(path == s or path.startswith(s + "/") for s in row["sources"])
@@ -290,9 +292,17 @@ def direct_checks(rows, path, target=None):
             for cfg in configs:
                 match = (path in row["config_sources"][cfg] if "config_sources" in row
                          else legacy and target_matches)
-                if body or match or any(m.get("replace") == path and m["config"] == cfg for m in row["mutations"]):
+                replaced = any(m.get("replace") == path and m["config"] == cfg for m in row["mutations"])
+                if not (body or match or replaced):
+                    continue
+                group = row["class"]
+                if deleted or group in ALWAYS or test or replaced or class_owns(group, path):
                     keys.add((row["id"], cfg))
-    return keys
+                    covered |= group not in ("boot", "devtool") and cfg not in row.get("weekly_only", ())
+                else:
+                    excluded.add((row["id"], cfg))
+    # Boot, tooling and weekly-only configurations leave regular runs without behaviour checks.
+    return keys if covered else keys | excluded
 
 
 KAPI_JSON = "sdk/kapi.json"
@@ -348,7 +358,7 @@ def candidate_direct(rows, root, base, changes, sha=None):
         paths -= KAPI_SDK
         keys.update(KAPI_VERIFY)
     for path in paths:
-        keys.update(direct_checks(rows, path))
+        keys.update(direct_checks(rows, path, deleted=changes[path] == "D"))
     return keys
 
 
@@ -406,7 +416,7 @@ def select_checks(rows, old_rows, changes, inventory, removed, products, gate, f
         except OwnershipError:
             owner = None
         inputs = old_rows if status == "D" else rows
-        matches = direct_checks(inputs, path, owner["target"] if owner else None)
+        matches = direct_checks(inputs, path, owner["target"] if owner else None, deleted=status == "D")
         direct = matches & available
         deployed = (path in media_paths if media_paths is not None else
                     source_inventory and any(fnmatchcase(path, p) for p in source_inventory.media_inputs))

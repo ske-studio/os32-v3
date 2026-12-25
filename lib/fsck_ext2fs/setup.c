@@ -406,6 +406,9 @@ readsb(int listerr)
 	asblk.b_un.b_fs->e2fs_rgid = sblk.b_un.b_fs->e2fs_rgid;
 	asblk.b_un.b_fs->e2fs_block_group_nr =
 	    sblk.b_un.b_fs->e2fs_block_group_nr;
+	asblk.b_un.b_fs->e2fs_features_compat &= ~h2fs32(EXT2F_COMPAT_EXTATTR);
+	asblk.b_un.b_fs->e2fs_features_compat |=
+	    sblk.b_un.b_fs->e2fs_features_compat & h2fs32(EXT2F_COMPAT_EXTATTR);
 	asblk.b_un.b_fs->e2fs_features_rocompat &= ~h2fs32(EXT2F_ROCOMPAT_LARGEFILE);
 	asblk.b_un.b_fs->e2fs_features_rocompat |=
 	    sblk.b_un.b_fs->e2fs_features_rocompat & h2fs32(EXT2F_ROCOMPAT_LARGEFILE);

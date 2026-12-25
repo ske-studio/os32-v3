@@ -154,6 +154,29 @@ int pc98pt_entry_range(const PC98PartEntry *e,
     return PC98PT_OK;
 }
 
+unsigned pc98pt_invalid(const unsigned char *table, unsigned heads, unsigned spt,
+                        unsigned limit, unsigned count)
+{
+    unsigned long starts[PC98PT_MAX_ENTRIES], ends[PC98PT_MAX_ENTRIES] = {0};
+    unsigned invalid = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        PC98PartEntry e;
+        unsigned long len;
+        pc98pt_get(table, i, &e);
+        if (pc98pt_entry_empty(&e)) continue;
+        if (pc98pt_entry_range(&e, heads, spt, 0, &starts[i], &len)) {
+            invalid |= 1u << i;
+            continue;
+        }
+        ends[i] = starts[i] + len;
+        if (ends[i] > limit) invalid |= 1u << i;
+        for (unsigned j = 0; j < i; ++j)
+            if (starts[i] < ends[j] && starts[j] < ends[i])
+                invalid |= (1u << i) | (1u << j);
+    }
+    return invalid;
+}
+
 int pc98pt_find_os32(const unsigned char *sect,
                      unsigned long heads, unsigned long spt,
                      unsigned long disk_total,

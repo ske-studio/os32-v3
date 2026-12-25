@@ -640,6 +640,90 @@ static void bind_boot(void) { bound_client++; }
 #include "gfx2_of_dac.c"
 #endif
 
+#ifdef BIG_WIDTH
+#include "../fail.h"
+#include "sys/kern/console/fbcon.h"
+static void ank(u8 ch, u8 *buf) { kmemset(buf, ch, 16); }
+static void kanji(u16 ch, u8 *buf) { __builtin_trap(); }
+
+static void text_case(void)
+{
+    struct fbcon c = {0};
+    struct gfx_console_target t = {0};
+    KcgModuleApi font = {.read_ank=ank,.read_kanji=kanji};
+    check(!gfx_console_open(0,0,&t) && !fbcon_attach(&c,&t,&font,0), "text attach");
+    fbcon_cursor_at(&c,1,1);
+    fbcon_cursor_shape(&c,1);
+    u32 start = gfx_counters.present_bytes;
+    fbcon_cursor_shape(&c,0);
+    u32 hide = gfx_counters.present_bytes;
+    fbcon_putchar(&c,1,1,'A',1,0);
+    u32 glyph = gfx_counters.present_bytes;
+    fbcon_cursor_shape(&c,1);
+    u32 end = gfx_counters.present_bytes;
+    fbcon_cursor_shape(&c,0);
+    for (int x=0; x<c.geometry.cols; ++x) fbcon_putchar(&c,x,2,'B',1,0);
+    fbcon_cursor_shape(&c,1);
+    u32 line = gfx_counters.present_bytes;
+    fbcon_scroll(&c,c.geometry.rows);
+    u32 scroll = gfx_counters.present_bytes;
+    FAIL_IF(hide-start != 128 || glyph-hide != 128 || end-glyph != 128, "console cell");
+    FAIL_IF(line-end != (W/8+2)*128 || scroll-line != W*46, "console rows");
+    static u8 copy[sizeof(physical)];
+    kmemcpy(copy,physical,sizeof(copy));
+    struct gfx2_surf *s = &gfx2_surfs[t.sid % GFX2_MAX_SURFACES];
+    check(c.ready && !a->be->flip(a->ctx,0,s,0,1) &&
+          !memcmp(copy,physical,sizeof(copy)), "scroll frame");
+    u8 *pixels;
+    FAIL_IF(gfx_console_lock(&t,&pixels), "console edge lock");
+    u8 left = physical[P*4], right = physical[P*4+6];
+    kmemset(pixels+4*t.pitch,73,7);
+    FAIL_IF(gfx_console_unlock(&t,1,4,5,1) || gfx_console_present(&t) ||
+            physical[P*4]!=left || physical[P*4+6]!=right ||
+            physical[P*4+1]!=73 || physical[P*4+5]!=73, "console edge");
+    passed();
+}
+
+static unsigned live_pages(void)
+{
+    unsigned sum = 0;
+    for (unsigned i=0; i<SLOTS; ++i) sum += used[i];
+    return sum;
+}
+
+static void dirty_case(u32 scan)
+{
+    unsigned initial = live_pages();
+    refuse_pages = 2;
+    FAIL_IF(gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid)!=OS32_ERR_NOSPC ||
+            live_pages()!=initial, "dirty rollback");
+    FAIL_IF(gfx2_screen_surface(0,0,GFX2_ROLE_DRAW,&sid), "dirty bind");
+    clean_present();
+    unsigned bound = live_pages();
+    int x[] = {0,7,8,W-1};
+    for (unsigned i=0;i<4;i++) {
+        u8 value = 30+i;
+        FAIL_IF(submit(sid,x[i],H-1,&value,1), "dirty edge put");
+    }
+    FAIL_IF(gfx2_present_draw(0,0,7,H-1,2,1) || physical[P*(H-1)] ||
+            physical[P*(H-1)+7]!=31 || physical[P*(H-1)+8]!=32 ||
+            physical[P*(H-1)+W-1], "dirty middle");
+    FAIL_IF(gfx2_present_draw(0,0,0,0,W,H) || physical[P*(H-1)]!=30 ||
+            physical[P*(H-1)+W-1]!=33, "dirty endpoints");
+    clean_present();
+    refuse_pages = 2;
+    FAIL_IF(gfx2_mode_set(0,0,1,1,scan)!=OS32_ERR_NOSPC || live_pages()!=bound,
+            "dirty mode rollback");
+    FAIL_IF(gfx2_mode_set(0,0,1,1,scan) || live_pages()!=bound, "dirty old binding");
+    FAIL_IF(gfx2_surface_free(scan), "dirty scan release");
+    gui = 0;
+    FAIL_IF(gfx2_display_leave(0), "dirty leave");
+    gfx2_closing_sweep(a);
+    FAIL_IF(live_pages(), "dirty page balance");
+    passed();
+}
+#endif
+
 void drive(int which)
 {
 #ifdef TEST_OF_DAC
@@ -689,6 +773,9 @@ void drive(int which)
     if (which >= 'D' && which <= 'G') splash_case(which);
 #endif
     setup(S*H);
+#ifdef BIG_WIDTH
+    if (which == 'T') text_case();
+#endif
 #ifndef GFX2_VIDEO_ALLOC_OF
     if (which == 'z') {
         direct_layout(GFX_FMT_RGB565, 2);
@@ -719,6 +806,9 @@ void drive(int which)
     u32 scanid;
     check(!gfx2_surface_create(0,W,H,1,GFX2_POOL_SYSMEM,GFX2_USE_SCANOUT,&scanid),"create scan");
     struct gfx2_surf *s=&gfx2_surfs[scanid & (GFX2_MAX_SURFACES-1)];
+#ifdef BIG_WIDTH
+    if (which == 'M') dirty_case(scanid);
+#endif
     u8 *candidate=s->kva;
     if (which=='r' || which=='s') raw_palette(which);
     if(which=='l'){

@@ -393,9 +393,9 @@ void _start(void)
         kmemcpy(bind_expected.saved[p], banks[dp][p], GFX_PLANE_SZ);
     unsigned before = output_count;
     unsigned dirty_allocs = heap_allocs, dirty_returns = heap_frees;
-    fail_page_alloc = page_allocs + 1;
+    fail_page_alloc = page_allocs + 2;
     if (gfx2_screen_surface(adapter, 0, GFX2_ROLE_DRAW, &draw) != OS32_ERR_NOSPC ||
-        heap_allocs != dirty_allocs+3 || heap_frees != dirty_returns+3) pc98_host_exit(6);
+        heap_allocs != dirty_allocs+2 || heap_frees != dirty_returns+2) pc98_host_exit(6);
     if (output_count != before || memcmp(bind_expected.banks, banks, sizeof(banks)))
         pc98_host_exit(20);
     if (gfx2_screen_surface(adapter, 0, GFX2_ROLE_DRAW, &draw)) pc98_host_exit(6);
@@ -442,9 +442,9 @@ void _start(void)
         GFX2_SurfaceDesc previous = desc;
         unsigned calls = page_allocs;
         before = output_count;
-        fail_heap_alloc = heap_allocs + 3; /* dirty, layer head, row */
+        fail_heap_alloc = heap_allocs + 2; /* layer head, row */
         if (gfx2_mode_set(adapter, 0, 1, 2, display) != OS32_ERR_NOSPC ||
-            page_allocs != calls || output_count != before || memcmp(old_dac, dac, sizeof(dac)) ||
+            page_allocs != calls+1 || output_count != before || memcmp(old_dac, dac, sizeof(dac)) ||
             gfx2_surface_desc(draw, &desc) || memcmp(&previous, &desc, sizeof(desc)) ||
             !bind_matches(ctx)) pc98_host_exit(21);
         fail_page_alloc = page_allocs + 1;
@@ -504,7 +504,7 @@ void _start(void)
     if (memcmp(fb, &empty, sizeof(empty)) || maps != before_maps || ledger_surfaces[0].lease_count)
         pc98_host_exit(10);
     ring3_in_syscall = 0;
-    if (page_frees != frees+1 || heap_frees != dirty_frees+3 ||
+    if (page_frees != frees+2 || heap_frees != dirty_frees+2 ||
         gfx2_head_info(adapter, 0, &head) || head.mode_id || head.connector_mask != 1)
         pc98_host_exit(10);
     pc98_host_exit(0);

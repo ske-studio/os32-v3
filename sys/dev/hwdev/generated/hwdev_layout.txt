@@ -1108,6 +1108,8 @@ offset	KernelAPI.ext2_raw_io	1408
 member_size	KernelAPI.ext2_raw_io	4
 offset	KernelAPI.ext2_raw_open	1404
 member_size	KernelAPI.ext2_raw_open	4
+offset	KernelAPI.fat_format	1428
+member_size	KernelAPI.fat_format	4
 offset	KernelAPI.fm_note_off	1024
 member_size	KernelAPI.fm_note_off	4
 offset	KernelAPI.fm_note_on	1020
@@ -1316,8 +1318,8 @@ offset	KernelAPI.io_policy_set	60
 member_size	KernelAPI.io_policy_set	4
 offset	KernelAPI.io_pump	72
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1428
-member_size	KernelAPI.kapi_reserved	116
+offset	KernelAPI.kapi_reserved	1432
+member_size	KernelAPI.kapi_reserved	112
 offset	KernelAPI.kbd_diag	876
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	880

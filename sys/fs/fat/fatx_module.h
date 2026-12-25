@@ -2,8 +2,13 @@
 #define FATX_MODULE_H
 #include "../vfs.h"
 
-#define FATX_MODULE_OPS_VERSION 1u
-typedef struct { VfsOps *ops; } FatxModuleApi;
+#include "platform_device.h"
+
+#define FATX_MODULE_OPS_VERSION 2u
+typedef struct {
+    VfsOps *ops;
+    int (*format)(int unit, const struct fat_part *part);
+} FatxModuleApi;
 
 int fatx_resident_init(void);
 int fatx_module_init(FatxModuleApi *out);

@@ -33,7 +33,8 @@
 | 票 | 中身 | 着手の条件 |
 |---|---|---|
 | [gui/TASK_I18N.md](../gui/TASK_I18N.md) (設計 [I18N_DESIGN](../../decisions/gui/I18N_DESIGN.md) ) | UI の文言の多言語対応。日本語・英語以外の文字体系は後 | 状態は票 |
-| [FEP の索引](../fep/00_INDEX.md) | 日本語入力。段 A (Mozc の辞書 + 今の語、`/db/fep_m.db`、[設計](../../decisions/fep/FEP_A_DESIGN.md)) と連文節変換 ([設計](../../decisions/fep/FEP_RENBUNSETSU_DESIGN.md)、本体は Rust・つなぎは C) | 段 A (6d4f96856) と連文節 (f7167b1bd) は main、NP21/W と QEMU の PowerMac で合格 (req417・418)。残りは Ra266 の鍵 (台帳 FEP-A-REALHW) と段 B8a・B8b。ユーザー 2026-12-23「それであればrustで書き直したほうが良いように思いますが。」「FEPは段Aから設計に入って」「段A以降もOK」 |
+| [FEP の索引](../fep/00_INDEX.md) | 日本語入力。段 A (Mozc の辞書 + 今の語、[設計](../../decisions/fep/FEP_A_DESIGN.md)) と連文節変換 ([設計](../../decisions/fep/FEP_RENBUNSETSU_DESIGN.md)、本体は Rust・つなぎは C) | 段 A (6d4f96856) と連文節 (f7167b1bd) は main、NP21/W と QEMU の PowerMac で合格 (req417・418)。B8a は両機種と Ra266 で受入済み。B8b は実装済み、受入待ち。ユーザー 2026-12-23「それであればrustで書き直したほうが良いように思いますが。」「FEPは段Aから設計に入って」「段A以降もOK」 |
+| 大きい画面 ([設計](../../decisions/gui/BIGFB_DESIGN.md)) | 1920x1200 の文字と GUI | 段 1 は文字の矩形転送・dirty の頁確保。段 2 は親の控え、段 3 は下地と GeForce、段 4 は面の上端・幅とエラーの表示 |
 | GUI を別の解像度・色で動かす ([設計](../../decisions/gui/GUI_MODES_DESIGN.md)) | 利用者が選んだ解像度・色の深さ・周波数で GUI を動かす | 段 M1〜M4・G1〜G4 と [GFX_DIRECT_DESIGN](../../decisions/gui/GFX_DIRECT_DESIGN.md) は main (b97b327e0・3ab70fe67・e8a28030c・25b3bcc16・67bcbac67)。NP21/W の PEGC・98 標準・Cirrus は合格 (req413・419)、Ra266 は 6d4f968 で `gfxmode test` 16/32 と gxfull、e8a2803 で monitor・list が合格。残りは Ra266 で GUI を 16・32 ビット色と 640×480 より大きい解像度で動かす確かめ (合格の記録が見つからない) |
 | NIC の部品を装置の名前ごとに分ける (e82557.mod・lgy98.mod、設計 [NIC_MODULES_DESIGN](../../decisions/network/NIC_MODULES_DESIGN.md)) | U104・U105。段 S0〜S5。PowerMac の GEM の部品は S2 の後 | S0〜S5 と GEM (6e5a8c801) は main。受入済み: Ra266 の e82557 (c7809e9ee・aedd1d7cc)、NP21/W の LGY-98 (aedd1d7cc・d8448464d、LAN の /host と hsync)、QEMU の gem.mod (dd0213fb0)。残りは G4 の実機 (台帳 PPC-LINK-G4) |
 | 部品 (.mod) の組み方を両機種で 1 つの規則にする (設計 [MODULE_BUILD_DESIGN](../../decisions/build/MODULE_BUILD_DESIGN.md)) | U112。段 M1・M2a・M2b・M4。できる物はバイト不変。命令と配る物の一覧は PowerMac 側の N2 | 済み。全段 main (c7809e9ee)、req425 で受入、Ra266 も同じ版で部品の rc は全部 0 |
@@ -43,10 +44,10 @@
 | [PCM の合成器](TASK_SYNTH_OPNA.md) | ソフト OPNA (fmgen の移植、ユーザー決定 2026-11-04。条件は出所と著作権の明記・改変の明示・`fmgen_readme.txt` の添付、fmgen 由来の部分は自分の条件を保つ) | 実装済み。残りは両機種の実音源での確認 (持越し台帳 SYNTH-*) |
 | FM 音源の効果音 (GUI の操作音・起動音) | FM 音源で鳴らす。PCM だけの機械では fmgen で作った PCM を使い、その PCM はユーザーが任意で実行した時に作る (ユーザー決定 2026-11-04) | 目的は GUI の操作音と起動音、曲に重ねる物ではない (ユーザー 2026-12-24「操作音や起動音」、DECISIONS U114)。段 E1〜E3 は main (5b34996ac)、NP21/W の 86 と WSS の 2 構成で合格 (req437)。Ra266 の耳での確認も済み (ユーザー 2026-12-25「効果音は確かめました」)。M でソフト音源でもメニュー音を鳴らすと決定。[GUI_SE_DESIGN](../../decisions/sound/GUI_SE_DESIGN.md) (段 E1〜E4、U115)。PowerMac の受入は S6 の後 |
 | ext2 の mount で、扱えない媒体を断る | 済み (main 9df8a52db)。NP21/W と QEMU の PowerMac で合格 (req436)、Ra266 は 276af3789 で HDD から起動して確認 | [確定設計](../../decisions/fs/EXT2_FEATURES_DESIGN.md) |
-| 区画の表示・編集と区画の名前 ([FDISK_DESIGN](../../decisions/fs/FDISK_DESIGN.md)) | 両機種の fdisk、hdUpN、区画を残す入れ直し | 段 1〜4 は main (276af3789・138c58c9f・d8448464d)。段 1〜4 は req438・440・441 で合格。段 5 (FAT の初期化) は未着手 |
+| 区画の表示・編集と区画の名前 ([FDISK_DESIGN](../../decisions/fs/FDISK_DESIGN.md)) | 両機種の fdisk、hdUpN、区画を残す入れ直し | 段 1〜4 は main (276af3789・138c58c9f・d8448464d)。段 1〜4 は req438・440・441 で合格。段 5 (FAT の初期化と番号付き mount) は実装、両機種の受入と DOS の確認待ち |
 | ext2 の検査と修復 ([fsck](../../design/fs/ext2/fsck.md)) | 両機種の fsck | 段 S1・S2 は main (276af3789・138c58c9f)、req440 で合格。段 S3 (起動用の区画の修復) は実装済み、両機種の受入待ち |
 | 大きいファイル ([BIG_FILE_DESIGN](../../decisions/fs/BIG_FILE_DESIGN.md)) | 1 ファイル 4 GiB 超と、後ろの区画の 4 KiB ブロック | 段 B1〜B4 は main (138c58c9f・d8448464d・93e9b23fd)、req440〜442 で合格。段 B5 (LAN で 4 GiB 超) は実装済み・両機種で受入待ち |
-| 起動区画とデータ区画を分ける ([ROOT_SPLIT_DESIGN](../../decisions/fs/ROOT_SPLIT_DESIGN.md)) | 先頭の小さい区画で起動し、/usr などを後ろに置く | 段 R1 は main (d8448464d)、NP21/W で合格 (req441)。Ra266 は入れ直しの時。段 R2 (`cdinst -u`、PowerMac の導入) は未着手 |
+| 起動区画とデータ区画を分ける ([ROOT_SPLIT_DESIGN](../../decisions/fs/ROOT_SPLIT_DESIGN.md)) | 先頭の小さい区画で起動し、/usr などを後ろに置く | 段 R1 は main (d8448464d)、NP21/W で合格 (req441)。Ra266 は入れ直しの時。段 R2 (`cdinst -u DEV`、先頭を確定してから追加展開) は実装済み、両機種の受入待ち |
 
 PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求をホストへ、5-3 EMS をネットワークへ) は**柱に入れていない** — 草案 §1-6 の振り分け (5-1 は v3 では捨てる、5-2 は 5-5 で置き換え (実機に無いプリンタを DOS に見せる部分だけ v3 後半の候補)、5-3 は v4 か保留) によるもので、**ユーザーの明示の決定ではない**。取り上げるときはユーザーに判断を仰ぐ。
 
@@ -71,7 +72,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 |---|---|---|
 | P3・P9 | [PPC_ALIGN_X86](../ppc/TASK_PPC_ALIGN_X86.md) | PowerMac を PC-98 に揃える残りの段: N2 の A2〜C3、G1〜G3 (GUI)、N3、N4 (hsync)、N6〜N9、N11 の GEM と音の割り込み、N12、B02・B06・B12・B13 (os32powerpc が進行中) |
 | P5 | PowerMac の音の出口 ([PPC_SOUND_DESIGN](../../decisions/ppc/PPC_SOUND_DESIGN.md)) | PR #68 を QEMU の合格で main へ (U130)。os32powerpc の大きい PR の次 |
-| P10 | [FEP の索引](../fep/00_INDEX.md) | 段 B8a・B8b (`fep_m.db` をやめる)、P4 の残り、P5 (GFX モード)、P6 の kprintf の調査 |
+| P10 | [FEP の索引](../fep/00_INDEX.md) | 段 B8b の受入、P4 の残り、P5 (GFX モード)、P6 の kprintf の調査 |
 | P7 | — | 旧新の混在を世代で拒否する事の確認 |
 | P9 | [PORT_CANDIDATES](PORT_CANDIDATES.md) | gfx2・SND2・INPUT_HAL を使う移植 |
 
@@ -129,8 +130,8 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 
 | 柱 | 票 | 残り | 待つ物 |
 |---|---|---|---|
-| P5 | fdisk・fsck・大きいファイル・区画分け (§5) | fdisk の段 5、fsck の段 S3、大きいファイルの段 B5、区画分けの段 R2 | Ra266 の入れ直しの後 ([引き継ぎ](../agents/HANDOVER_2026-10-25.md)) |
-| P5 | [USB_CLASSES](../realhw/TASK_USB_CLASSES.md) の大容量 | B1・S1〜S5 (USB メモリ・MO・CD/DVD) | HDD まわりと Ra266 の入れ直しの後 (U130) |
+| P5 | fdisk・fsck・大きいファイル・区画分け (§5) | fdisk の段 5・fsck の段 S3・大きいファイルの段 B5・区画分けの段 R2 は実装済み。残りは両機種の受入 | 受入で不具合が出た時 |
+| P5 | [USB_CLASSES](../realhw/TASK_USB_CLASSES.md) の大容量 | B1・S1 実装済み、S2〜S5 未着手 (USB メモリ・MO・CD/DVD) | S2 から続ける (HDD まわりと Ra266 の入れ直しは済み) |
 | P5 | 同 EHCI | E0〜E5 | 同上。E1 は票 §9 の条件も |
 | P5 | 同 MIDI | M1〜M3 | 同上 |
 | P5 | 同 音 | A1〜A4 | 同上 |
@@ -162,7 +163,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | PPC-CD-UNIFY-BOOT | 統一盤 (両機種 1 枚の CD) から PowerMac を起動して導入まで通す検査 ([INSTALL_CD_LAYOUT_DESIGN](../../decisions/INSTALL_CD_LAYOUT_DESIGN.md) の段 C) | os32powerpc の次の PR の `ppc_gui_product` (7450・7400) が見る。main に入ったらこの行を消し、段 C を済みに |
 | PPC-RAM-16M | PowerMac のカーネルが管理する RAM は 1〜15 MiB だけで、アプリに回るのは約 4 MiB。搭載が 512 MiB でも同じ | PPC_ALIGN_X86 の N9 (16 MiB を超える RAM と 1920x1200)。os32powerpc が CD の PR の次に出す |
 | MUCOM-SLOT・SND86-FAIL-REASON | 両機種で mucom に再生を統合。GUI 端末・sh・mucom で3枠。再生失敗時に段名と負の番号を表示する | 実装済み。両機種の枠数・中断後の再生・失敗表示は受入待ち |
-| EXT2-META-LATE | ext2 の管理情報をまとめて書く案 (M1)。設計 r1 とレビューまで、保留。先に入れたコピーの直しで Ra266 の HDD から HDD は 81 秒 → 64 秒 | Ra266 の入れ直しの後に cp の時間を測り、要るかを決める。やる時は「開いたままのファイルの末尾が電源断で残らない」をユーザーに確かめる |
+| EXT2-META-LATE | ext2 の管理情報をまとめて書く案 (M1)。設計 r1 とレビューまで、保留。先に入れたコピーの直しで Ra266 の HDD から HDD は 81 秒 → 64 秒 | 2026-12-25 の Ra266 で 64 MiB の HDD から HDD が 50.9 秒、LAN から HDD が 34.35 秒。急がない。要るかは遅いと感じた時に決める。やる時は「開いたままのファイルの末尾が電源断で残らない」をユーザーに確かめる |
 | TERM-YIELD-2 | GUI の端末で cmp・cksum・md5sum・sha256sum・tar・hsync の間も、窓の移動と Ctrl+C が効くようにする (TERM_CANCEL の段 2)。ファイラの書き込みは最大 128 KiB | 実装済み、受入待ち。HDD 間の写しの所要時間を前後で比べる |
 | ONE-TASK | 前面の窓のプログラムと、そこから起動した物だけを進める。別の窓へ移ると前の物は止まり、戻ると続きから。音の装置かホストの要求を持つ物の途中は移れない (U136) | 実装済み、受入待ち (両機種 13 項目) |
 | ONE-LIST | ライブラリとプログラムの組み立ての一覧を両機種で 1 つにし、PowerPC の 2 重実装を無くす (U137)。調査で、共通に寄せられる 2 重 25 件・仮の作り 13 件 | 段 L1 (一覧、機種専用は置き場所で決める)・L2 (PowerMac への配布と、共通のライブラリの動作) は実装済み → 共有ライブラリ・導入・部品の組み方 → `sfs lan`・boot.log・USB などの C の写し |

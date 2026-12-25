@@ -11,6 +11,6 @@ $(KKC_ARCHIVE): $(shell find lib/os32_kkc -type f) $(KKC_SPEC) tools/kernel_rust
 	    --manifest-path lib/os32_kkc/Cargo.toml --target "$(KKC_SPEC)"
 
 # 両機種で同じ版の辞書と連接表を使う。
-build/out/kkc.dic build/out/kkc.con &: tools/kkc_build.py tools/fep_to_sqlite.py assets/mozc/id.def $(wildcard assets/mozc/*.xz) build/kkc.mk
+build/out/kkc.dic build/out/kkc.con &: tools/kkc_build.py assets/mozc/id.def $(wildcard assets/mozc/*.xz) build/kkc.mk
 	@mkdir -p build/out
 	python3 -B tools/kkc_build.py -o build/out/kkc.dic build/out/kkc.con

@@ -34,7 +34,7 @@ jobs:
           export PATH="$CROSS_DIR/bin:$PATH" TZ=UTC LC_ALL=C
           export OS32_BUILD_COMMIT="$(git rev-parse --short=7 HEAD)"
           export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
-          make -j"$(nproc)" TICK_PROBE_BUILD=1 all build/out/tickprobe.bin build/out/snd2_test_diag.bin
+          make -j"$(nproc)" TICK_PROBE_BUILD=1 all build/out/tickprobe.bin
       - name: Package tick-s1 HostDrv and matching symbols
         shell: bash
         run: |
@@ -44,7 +44,7 @@ jobs:
           mkdir -p "$HOSTDRV_DIR" "$package/$(dirname "$object")"
           python3 tools/hostdrv_deploy.py sync
           mkdir -p "$HOSTDRV_DIR/tick"
-          cp build/out/{tickprobe,snd2_test_diag}.bin "$HOSTDRV_DIR/tick/"
+          cp build/out/tickprobe.bin "$HOSTDRV_DIR/tick/"
           (cd "$HOSTDRV_DIR" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/s1-sums"
           cp "$RUNNER_TEMP/s1-sums" "$HOSTDRV_DIR/SHA256SUMS"
           tar -C "$RUNNER_TEMP" -czf "$package/tick-s1-hostdrv.tar.gz" s1-hostdrv

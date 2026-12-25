@@ -24,38 +24,17 @@ static int ime_info(KernelAPI *api)
     } fields[] = {
         {IME_DICT_INFO_STATUS, "status"},
         {IME_DICT_INFO_FORMAT_VERSION, "format_version"},
-        {IME_DICT_INFO_MIN_FEP_VERSION, "min_fep_version"},
         {IME_DICT_INFO_DICT_ID, "dict_id"},
-        {IME_DICT_INFO_KIND, "kind"},
-        {IME_DICT_INFO_LANGUAGE, "language"},
-        {IME_DICT_INFO_CHARSET, "charset"},
         {IME_DICT_INFO_VARIANT, "variant"},
-        {IME_DICT_INFO_SOURCE, "source"},
-        {IME_DICT_INFO_SOURCE_VERSION, "source_version"},
-        {IME_DICT_INFO_LICENSE, "license"},
-        {IME_DICT_INFO_ATTRIBUTION, "attribution"},
-        {IME_DICT_INFO_BUILD_TOOL, "build_tool"},
-        {IME_DICT_INFO_BUILD_DATE, "build_date"},
         {IME_DICT_INFO_ENTRY_COUNT, "entry_count"},
-        {IME_DICT_INFO_POS_TABLE_VERSION, "pos_table_version"},
-        {IME_DICT_INFO_COST_SCALE, "cost_scale"},
-        {IME_DICT_INFO_MEM_RESERVE_KB, "mem_reserve_kb"},
-        {IME_DICT_INFO_CACHE_PAGES, "cache_pages"},
-        {IME_DICT_INFO_CHECKSUM, "checksum"}
     };
     char chunk[IME_DICT_INFO_CAP];
-    int legacy = 0;
 
     for (unsigned int i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
         int offset = 0;
         int n = api->ime_dict_info(fields[i].key, offset, chunk, sizeof(chunk));
-        if (n == OS32_ERR_NOTFOUND && legacy) {
-            printf(os32_msg(M_LEGACY), fields[i].name);
-            continue;
-        }
         if (n < 0) return ime_info_error(fields[i].name, n);
         if (fields[i].key == IME_DICT_INFO_STATUS) {
-            legacy = strcmp(chunk, "legacy") == 0;
             if (strcmp(chunk, "unloaded") == 0)
                 return ime_info_error(fields[i].name, OS32_ERR_AGAIN);
         }

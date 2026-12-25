@@ -68,14 +68,10 @@ filesystem:
     - host: LICENSES/mucom88/readme.txt
       guest: /sys/licenses/mucom88/readme.txt
       tags: [docs]
-    - host: "{user}/diag/pc98/gfx2_ge.bin"
-      machines: [pc98]
+    - host: "{user}/diag/crtexit.bin"
       guest: /usr/bin/
       tags: [test]
-    - host: {pc98: "{user}/diag/mpegcs.bin", powermac: "{user}/diag/mpegc.bin"}
-      guest: /usr/bin/mpegcs.bin
-      tags: [test]
-    - host: "{user}/diag/mpegrs.bin"
+    - host: "{user}/diag/gxcur.bin"
       guest: /usr/bin/
       tags: [test]
     - host: "{user}/diag/gxfull.bin"
@@ -138,6 +134,15 @@ filesystem:
     - host: "{user}/diag/crash.bin"
       guest: /sbin/
       tags: [test]
+    - host: "{user}/diag/restest.bin"
+      guest: /sbin/
+      tags: [test]
+    # 終了コードを返すだけの試験バイナリ (票 TASK_EXIT_STATUS §4-2)。
+    # **/usr/bin ではなく /sbin に 1 本だけ**置く — 受入 S2b が
+    # 「1 コピーで実行回数 1」を数えるので、2 か所に置かない。
+    - host: "{user}/diag/t_exit.bin"
+      guest: /sbin/
+      tags: [test]
     - host: {pc98: userland/system/cdinst.bin, powermac: "{user}/cdinst.bin"}
       guest: /sbin/
       tags: [base]
@@ -156,6 +161,7 @@ filesystem:
       machines: [pc98]
       guest: /sbin/
       tags: [base]
+    # Acceptance harness: DEBUG only, never part of the boot FD.
     - host: "{user}/diag/gfx200_test.bin"
       guest: /usr/bin/
       tags: [test]
@@ -165,7 +171,16 @@ filesystem:
     - host: "{user}/diag/gfx_demo200.bin"
       guest: /usr/bin/
       tags: [test]
-    - host: "{user}/diag/mouse_test.bin"
+    - host: "{user}/diag/gui_call_test.bin"
+      guest: /usr/bin/
+      tags: [test]
+    # --- T2h/h3 park → resume 後の fault / STOP fixture ---
+    - host: "{user}/diag/x86/h3a.bin"
+      machines: [pc98]
+      guest: /usr/bin/
+      tags: [test]
+    - host: "{user}/diag/x86/h3b.bin"
+      machines: [pc98]
       guest: /usr/bin/
       tags: [test]
     - host: "{user}/diag/x86/fp_stop.bin"
@@ -194,6 +209,10 @@ filesystem:
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+    # T2h/h3b: sequential owner probes and the v86 -b IPL image.
+    - host: "{user}/diag/pipe_owner_test.bin"
+      guest: /usr/bin/
+      tags: [test]
     - host: build/out/fmtone.img
       machines: [pc98]
       guest: /test/fmtone.img
@@ -215,12 +234,30 @@ filesystem:
     - host: "{user}/diag/db_test.bin"
       guest: /usr/bin/
       tags: [test]
-    - host: "{user}/diag/x86/nop.bin"
+    - host: "{user}/diag/dbq.bin"
+      guest: /usr/bin/
+      tags: [test]
+    # --- stat_t / test2 (第 1 陣の試験。ビルドはされていたがマニフェストへの登録が
+    #     漏れていて、ゲストで走らせられなかった。TASK_TEST_RESULT §4) ---
+    - host: "{user}/diag/stat_t.bin"
+      guest: /usr/bin/
+      tags: [test]
+    - host: "{user}/diag/test2.bin"
+      guest: /usr/bin/
+      tags: [test]
+    - host: "{user}/diag/faultprobe.bin"
+      guest: /usr/bin/
+      tags: [test]
+    - host: "{user}/diag/x86/shm_reuse_test.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
-    # --- ring3_hello (CPL=3 検証, v2 M1) ---
-    - host: "{user}/diag/x86/ring3_hello.bin"
+    - host: "{user}/diag/x86/shm_reuse_child.bin"
+      machines: [pc98]
+      guest: /usr/bin/
+      tags: [test]
+    # --- ring3_fault (CPL=3 フォールト kill 検証, v2 M1e) ---
+    - host: "{user}/diag/x86/ring3_fault.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
@@ -239,23 +276,28 @@ filesystem:
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+    # --- T2d d0a: parent/child private buffers at the same VA ---
+    - host: "{user}/diag/x86/d0a_test.bin"
+      machines: [pc98]
+      guest: /usr/bin/
+      tags: [test]
+    # --- T2h h2 stack preparation, default 256KiB / explicit 512KiB ---
     - host: "{user}/diag/sndl_test.bin"
       guest: /usr/bin/
       tags: [test]
     - host: "{user}/diag/h2_stack.bin"
       guest: /usr/bin/
       tags: [test]
-    # T2h 8MB shapes: CUI keyboard launch, free0 argv, P1/continue stdin.
-    - host: "{user}/diag/x86/h5_shape_i.bin"
-      machines: [pc98]
+    - host: "{user}/diag/h2_stack512.bin"
       guest: /usr/bin/
       tags: [test]
-    - host: "{user}/diag/x86/h5_shape_ii.bin"
-      machines: [pc98]
+    - host: "{user}/diag/mem_stat_compat_test.bin"
       guest: /usr/bin/
       tags: [test]
-    - host: "{user}/diag/x86/h5_shape_iii.bin"
-      machines: [pc98]
+    - host: "{user}/diag/loopfmt_test.bin"
+      guest: /usr/bin/
+      tags: [test]
+    - host: "{user}/diag/kdebug_probe.bin"
       guest: /usr/bin/
       tags: [test]
     - host: "{user}/diag/mem_stat_test.bin"
@@ -264,7 +306,19 @@ filesystem:
     - host: "{user}/diag/mem_map_test.bin"
       guest: /usr/bin/
       tags: [test]
+    # --- T7b-b1 app 用 font read lease (KAPI v77)。other は自分を子として起こす ---
+    - host: "{user}/diag/font_lease_test.bin"
+      guest: /usr/bin/
+      tags: [test]
+    # --- f9 exec heap parent and --child use the same registered binary ---
+    - host: "{user}/diag/layout_cycle_test.bin"
+      guest: /usr/bin/
+      tags: [test]
     - host: "{user}/diag/exec_heap_test.bin"
+      guest: /usr/bin/
+      tags: [test]
+    # --- f7 USER nano secondary arena ---
+    - host: "{user}/diag/malloc_arena_test.bin"
       guest: /usr/bin/
       tags: [test]
     # --- f6 USER sbrk EXACT growth ---
@@ -280,35 +334,45 @@ filesystem:
     - host: "{user}/diag/hal_test.bin"
       guest: /usr/bin/
       tags: [test]
-    # --- pegcchk (PEGC 640x480 の出入りを画面を見ずに確かめる、票 TASK_PEGC480_REALHW §5) ---
-    - host: "{user}/diag/pc98/pegcchk.bin"
+    # --- hello (KAPI 最小テスト、登録 2026-10-10) ---
+    - host: "{user}/diag/hello.bin"
+      guest: /usr/bin/
+      tags: [test]
+    # --- hello_r3 (M2 KAPI トランポリン検証, ソース無変更 hello の CPL=3 版) ---
+    - host: "{user}/diag/x86/hello_r3.bin"
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
-    # --- hello (KAPI 最小テスト、登録 2026-10-10) ---
-    - host: "{user}/diag/hello.bin"
+    - host: "{user}/diag/math_test.bin"
       guest: /usr/bin/
       tags: [test]
     - host: "{user}/diag/in2_test.bin"
       guest: /usr/bin/
       tags: [programs]
-    # --- kbd_echo (票 K7 の I1/I2/I3 — 打鍵を 1 バイトずつ表示する CUI 試験) ---
-    - host: "{user}/diag/kbd_echo.bin"
+    # Raw disk authorization: explicit harmless LBA, PM acceptance only.
+    - host: "{user}/diag/disk_auth_test.bin"
+      guest: /usr/bin/
+      tags: [test]
+    # --- time_test (票 TASK_HAL_WIRING §1-5 / 受入 W4: µs 時計 sys_time_now の
+    #     CPL=3 受入。カーネル側 kselftest は CPL=0 なのでポインタ契約を踏めない。
+    #     `time_test ro` は**わざとアプリを殺す**ので既定では走らない) ---
+    - host: "{user}/diag/time_test.bin"
       guest: /usr/bin/
       tags: [test]
     - host: "{user}/diag/lanbench.bin"
       guest: /usr/bin/
       tags: [test]
-    # --- pcm_test (票 TASK_PCM_CS4231 §3 E3 / E5: CS4231 再生の CPL=3 受入。
-    #     左 = 1kHz 正弦 / 右 = frame 番号なので、採った PCM から左右の
-    #     取り違えと欠落が見分けられる。`short` / `nodev` の引数あり) ---
-    - host: "{user}/diag/pcm_test.bin"
+    # --- text_ro_test (アプリの .text・.rodata は読み取り専用、.data は書ける。
+    #     `text` と `rodata` は**わざとアプリを殺す**) ---
+    - host: "{user}/diag/text_ro_test.bin"
       guest: /usr/bin/
       tags: [test]
-    - host: "{user}/diag/snd2_test.bin"
-      guest: /usr/bin/
-      tags: [test]
-    - host: "{user}/diag/pcm_play.bin"
+    # --- kout_test (票 TASK_KAPI_OUTPUT_GUARD 受入 G2/G4: 出力ポインタの
+    #     書き込み可検査の CPL=3 受入。正常系 (スタック / ヒープ) が通ることと、
+    #     NULL の意味が変わっていないことを代表 6 本で見る。
+    #     **読み取り専用の shlib .text を渡す**試験はアプリ側から安全に作れない
+    #     ので含まない (PM が NP21/W で手で見る)) ---
+    - host: "{user}/diag/kout_test.bin"
       guest: /usr/bin/
       tags: [test]
     # T4b-8: normal display and deliberate format/string/word/window faults.
@@ -316,15 +380,54 @@ filesystem:
       machines: [pc98]
       guest: /usr/bin/
       tags: [test]
+    # T4b-8b: remaining B1 input groups, faults and FM STOP.
+    - host: "{user}/diag/x86/kstr_boundary.bin"
+      machines: [pc98]
+      guest: /usr/bin/
+      tags: [test]
+    # T4b-8c: CUI-only boot2 second-input fault, before entering V86.
+    - host: "{user}/diag/pc98/kstr_v86.bin"
+      machines: [pc98]
+      guest: /usr/bin/
+      tags: [test]
+    # --- kstr_bench (票 TASK_KSTRING_BENCH: kstring の asm 版と C 版を実機で測る。
+    #     出力は `KSTR ...` の固定書式で、集計は tools/kstr_bench_report.py) ---
+    - host: "{user}/diag/x86/kstr_bench.bin"
+      machines: [pc98]
+      guest: /usr/bin/
+      tags: [test]
     - host: "{user}/diag/db_v50_test.bin"
+      guest: /usr/bin/
+      tags: [test]
+    - host: "{user}/diag/asset_test.bin"
+      guest: /usr/bin/
+      tags: [test]
+    - host: "{user}/diag/ecs_test.bin"
+      guest: /usr/bin/
+      tags: [test]
+    - host: "{user}/diag/save_test.bin"
+      guest: /usr/bin/
+      tags: [test]
+    - host: "{user}/diag/mgx_test.bin"
       guest: /usr/bin/
       tags: [test]
     - host: "{user}/diag/hello_gfx.bin"
       guest: /usr/bin/
       tags: [test]
-    - host: "{user}/diag/x86/sqlite_standalone/sqlite_standalone.bin"
-      machines: [pc98]
-      guest: /usr/bin/sqlite_standalone.bin
+    - host: "{user}/diag/trim_back_rs.bin"
+      guest: /usr/bin/
+      tags: [test]
+    - host: "{user}/diag/alloc_demo.bin"
+      guest: /usr/bin/
+      tags: [test]
+    - host: "{user}/diag/math_test_rs.bin"
+      guest: /usr/bin/
+      tags: [test]
+    - host: "{user}/diag/e2test.bin"
+      guest: /sbin/
+      tags: [test]
+    - host: "{user}/diag/e2seek.bin"
+      guest: /usr/bin/
       tags: [test]
     # --- LZ4 圧縮/展開コマンド → /bin/ ---
     - host: "{user}/system/lz4.bin"
@@ -379,6 +482,7 @@ filesystem:
         - install.bin
         - cdinst.bin
         - crash.bin
+        - restest.bin
         - edit.bin
         - gfx_demo.bin
         - demo1.bin
@@ -408,12 +512,8 @@ filesystem:
     - host: "{out}/settings.v2.fixture"
       guest: /etc/settings.v2.fixture
       tags: [test]
-    # --- FEP辞書 (SQLite DB) ---
     - host: build/out/messages.db
       guest: /db/messages.db
-      tags: [data]
-    - host: {pc98: assets/fep.db, powermac: "{out}/hdd/FEP.DB"}
-      guest: /db/fep_m.db
       tags: [data]
     - host: build/out/kkc.dic
       guest: /db/kkc.dic
@@ -427,6 +527,17 @@ filesystem:
     - host: assets/mozc/README.OS32
       guest: /sys/licenses/mozc/os32.txt
       tags: [data]
+    # --- テスト用ファイル ---
+    - host: userland/diag/data/test*.txt
+      guest: /home/user/
+      type: glob
+      tags: [test]
+    - host: userland/diag/data/test_script.bat
+      guest: /home/user/test_script.bat
+      tags: [test]
+    - host: userland/diag/data/hello.sh
+      guest: /test/hello.sh
+      tags: [test]
 
     # --- フォント: GUI の標準 set (T7b-b3) ---
     #     リポジトリに持たず tools/fetch_fonts.py の取得物 (原本・SHA-256 照合済み) を
@@ -479,6 +590,10 @@ filesystem:
     # --- GUI G1 ゲート描画テスト (libos32gui) ---
     - host: "{user}/diag/x86/gdi_test.bin"
       machines: [pc98]
+      guest: /usr/bin/
+      tags: [test]
+    # --- GUI C2: パレットリース検証 (W2) ---
+    - host: "{user}/diag/lease_test.bin"
       guest: /usr/bin/
       tags: [test]
     - host: "{user}/diag/font_load_test.bin"

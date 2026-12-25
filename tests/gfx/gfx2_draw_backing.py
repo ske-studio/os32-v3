@@ -15,7 +15,7 @@ UNITS = [*(f"sys/hal/gfx/v2/{p}.c" for p in HAL),
 
 
 def verify(config):
-    flags = ["-DCASE=2", "-DOF_FIXTURE=0", "-Wl,--wrap=layer_head_new", "-D__cdecl=", "-fdata-sections",
+    flags = ["-DCASE=2", "-DOF_FIXTURE=0", "-Wl,--wrap=layer_head_new,--wrap=gfx2_dirty_alloc", "-D__cdecl=", "-fdata-sections",
              "-Itests/support/fixtures/input_policy"]
     result, = run_cases("gfx2_draw_backing", [(UNITS, flags, [])], gc_sections=True)
     settle(result, {1: "DRAW backing"})

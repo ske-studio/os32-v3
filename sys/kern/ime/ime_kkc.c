@@ -21,6 +21,7 @@ typedef struct {
 
 static Arena small, large;
 static int dict_fd = -1;
+static int entries;
 static int prepared, loaded, level;
 static u32 head_bytes, table_bytes;
 static u8 *cache;
@@ -118,8 +119,9 @@ static void prepare(void)
     if (!blocks || head_bytes < sizeof(dic) ||
         head_bytes + blocks * BLOCK_BYTES != vfs_get_size(dict_fd))
         return unavailable("dictionary size");
+    entries = le32(dic + 24);
     vfs_fd_set_protect(dict_fd, 1);
-    vfs_fd_set_pinned(dict_fd, 1);   /* Replacing it needs hsync --fep-off, like fep_m.db. */
+    vfs_fd_set_pinned(dict_fd, 1);   /* Replacing it needs hsync --fep-off. */
     level = 1;
 
     int fd = vfs_open(TABLE_PATH, KAPI_O_RDONLY);
@@ -144,6 +146,11 @@ static void prepare(void)
         }
     }
     level = 2;
+}
+
+int ime_kkc_entries(void)
+{
+    return level ? entries : -1;
 }
 
 void ime_kkc_boot(void)

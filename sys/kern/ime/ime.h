@@ -14,9 +14,6 @@
 #include "ime_render.h"
 #include "vfs.h"
 
-/* 既定の辞書。boot coordinator の存在確認と FEP の open で共有する。 */
-#define IME_DICT_PATH  "/db/fep_m.db"
-
 /* ======================================================================== */
 /*  IME 状態                                                                */
 /* ======================================================================== */
@@ -52,24 +49,6 @@ typedef struct {
 #include "ime_store.h"
 
 /* ======================================================================== */
-/*  辞書コンテキスト (SQLite ベース)                                         */
-/* ======================================================================== */
-
-/* Zero-initialize once; a quarantined instance must never be reset/reused. */
-typedef struct {
-    void *db;            /* sqlite3* (前方宣言回避のため void*) */
-    VfsSqliteCookie group;
-    int isolated;
-    void *exact_stmt;    /* sqlite3_stmt* (完全一致検索) */
-    void *prefix_stmt;   /* sqlite3_stmt* (前方一致検索) */
-    void *learn_stmt;    /* sqlite3_stmt* (学習UPSERT) */
-    /* 常駐接続の開き直し (票 TASK_VFS_FD_PATH 方針 v3 の 6)。開いた名前と、
-     * FD の失効を伴わない I/O エラーで開き直した印 (成功した検索で戻す) */
-    char path[OS32_MAX_PATH];
-    int  io_retried;
-} IME_Dict;
-
-/* ======================================================================== */
 /*  IME 状態構造体                                                           */
 /* ======================================================================== */
 
@@ -103,8 +82,7 @@ typedef struct {
     int         commit_pos;     /* 次に返すバイト位置 */
     int         commit_len;     /* 確定文字列のバイト長 */
     /* 辞書 */
-    IME_Dict    dict;
-    FepStore    store;          /* J wires open/close; zero until then. */
+    FepStore    store;
     int         dict_loaded;    /* 辞書ロード済みフラグ */
     /* 描画抽象化 & 候補リスト制御 */
     int         state;          /* IME_ST_xxx */
@@ -121,6 +99,7 @@ typedef struct {
 /* 初期化 (ブート時に1回) */
 int ime_dict_boot(void);
 void ime_kkc_boot(void);
+int ime_kkc_entries(void);
 int ime_kkc_pending(void);
 void ime_kkc_ensure(void);
 void ime_kkc_close(int release);
@@ -131,7 +110,6 @@ void ime_cancel_input(void);
 u32 ime_boot_bytes(void);
 /* Actual live RESIDENT connections, including private boot initialization. */
 u32 ime_boot_connections(void);
-int ime_dict_close(IME_Dict *dict);
 
 /* FEP ON/OFF トグル (初回呼び出し時に辞書ロード) */
 void ime_toggle(void);
@@ -179,18 +157,6 @@ void ime_rk_init(IME_RomKana *rk);
 int  ime_rk_append(IME_RomKana *rk, char c);
 int  ime_rk_flush_n(IME_RomKana *rk);
 void ime_hira_to_kata(char *utf8_str);
-
-/* 辞書操作 (ime_dict.c) */
-int  ime_dict_open(IME_Dict *dict, const char *path);
-int  ime_dict_search(IME_Dict *dict, const char *yomi,
-                     IME_Result *results, int max_results);
-void ime_dict_learn(IME_Dict *dict, const char *yomi, const char *kanji);
-int  ime_dict_reopen(IME_Dict *dict, const char *path);
-int  ime_user_list(IME_Dict *dict, const char *yomi_prefix,
-                   IME_UserEntry *out, int max);
-int  ime_user_delete(IME_Dict *dict, const char *yomi, const char *kanji);
-int  ime_user_export(IME_Dict *dict, const char *path);
-int  ime_user_clear(IME_Dict *dict);
 
 void ime_owner_exit(int owner);
 int ime_getchar_kapi(void);

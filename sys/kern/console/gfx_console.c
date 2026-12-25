@@ -95,7 +95,19 @@ int gfx_console_present(struct gfx_console_target *t)
     a = gfx2_adapter_get(t->adapter);
     rc = gfx2_surf_quiesce(s, CONSOLE_DL_US);
     if (rc) return rc;
-    return a->be->flip(a->ctx, t->head, s, 0, CONSOLE_DL_US);
+    const struct native_ops *ops = a->v1 ? a->v1->native_ops : NULL;
+    struct gfx2_rect r = s->dirty;
+    if (!ops || !ops->front_row) {
+        rc = a->be->flip(a->ctx, t->head, s, 0, CONSOLE_DL_US);
+        if (rc) return rc;
+    } else {
+        for (int y = r.y; y < r.y + r.h; ++y) {
+            rc = ops->front_row(NULL, r.x, y, r.w, s->kva + y * s->pitch + r.x);
+            if (rc) return rc;
+        }
+    }
+    s->dirty = (struct gfx2_rect){0};
+    return 0;
 }
 
 int gfx_console_close(struct gfx_console_target *t)

@@ -14,7 +14,7 @@ def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         # 実際の一覧の glob に、機種ごとに違う入力を与える。
         for path in ("docs/manpages/ver.1", "userland/cmds/pc98/v86.bin",
-                     "userland/diag/hw/gf_regs.hwb",
+                     "userland/diag/hw/gf_regs.hwb", "userland/diag/data/test.txt",
                      "build/out/ppc-powermac/user/cmds/cat.bin"):
             host = Path(tmp) / path
             host.parent.mkdir(parents=True)

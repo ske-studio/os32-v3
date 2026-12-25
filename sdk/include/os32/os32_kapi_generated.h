@@ -360,15 +360,16 @@ typedef struct {
     int (__cdecl *sys_lseek64)(int fd, const OS32_Off64 *off, int whence, OS32_Off64 *out);
     int (__cdecl *sys_stat64)(const char *path, OS32_Stat64 *buf, u32 size);
     int (__cdecl *sys_fstat64)(int fd, OS32_Stat64 *buf, u32 size);
-    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、29 本)。末尾追記はここを削って使う */
-    i32 (__cdecl *kapi_reserved[29])(void);
+    int (__cdecl *fat_format)(int drv);
+    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、28 本)。末尾追記はここを削って使う */
+    i32 (__cdecl *kapi_reserved[28])(void);
     u32 sbrk_heap_limit;  /* newlib _sbrk用ヒープ上限アドレス (exec_runでセットされる) */
     u32 shm_base;  /* 共有メモリ (MEM_SHM_BASE) の先頭アドレス。DB結果受け渡しに使用 (exec_initでセット) */
 } KernelAPI;
 
-#define KAPI_FUNC_COUNT 355
+#define KAPI_FUNC_COUNT 356
 #define KAPI_FUNC_CAPACITY 384
-#define KAPI_FUNC_RESERVED 29
+#define KAPI_FUNC_RESERVED 28
 #define KAPI_DATA_FIELDS_OFF 0x608
 #define KAPI_DATA_IDX_SBRK_HEAP_LIMIT 386
 #define KAPI_DATA_IDX_SHM_BASE 387

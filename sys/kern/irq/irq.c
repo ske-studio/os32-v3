@@ -14,9 +14,6 @@
 #include "../../include/platform_irq.h"
 #include "io.h"
 #include "kprintf.h"
-#ifdef PCM_E4_DIAG
-#include "pcm_e4_diag.h"
-#endif
 
 /* ======================================================================== */
 /*  isr_unexpected_report — 誰も受けなかった IRQ の**診断だけ**             */
@@ -170,13 +167,7 @@ void irq_dispatch(unsigned int irq)
     idx = irq_dyn_index(irq);
     if (idx >= 0) {
         ln = &irq_lines[idx];
-#ifdef PCM_E4_DIAG
-        pcm_e4_dispatch_enter(irq);
-#endif
         handled = irq_dispatch_line(ln, irq);
-#ifdef PCM_E4_DIAG
-        pcm_e4_dispatch_leave(irq);
-#endif
         if (irq_storm_step(ln, (unsigned int)tick_count, handled)) {
             platform_irq_mask(irq);
             if (!ln->storm_masked) {

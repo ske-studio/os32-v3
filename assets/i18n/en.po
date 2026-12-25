@@ -282,7 +282,7 @@ msgstr "mount: serialfs is mounted only by 'sfs run' (from rshell_serial.py --se
 
 msgctxt "app:sh"
 msgid "mount_fat_part"
-msgstr "mount: FAT does not support hd%cpN. Attach a FAT image with losetup and mount lo0.\n"
+msgstr "mount: hd%cpN needs /boot/fatx.mod and a formatted FAT volume with 512-byte sectors.\n"
 
 msgctxt "app:sh"
 msgid "mount_failed"
@@ -614,7 +614,7 @@ msgstr "unknown error"
 
 msgctxt "app:sh"
 msgid "format_fat"
-msgstr "format: Cannot create FAT. Use fdisk -l to find an OS32 partition for ext2.\n"
+msgstr "format: refused: partition %d is fat; use 'format %s fat'\n"
 
 msgctxt "app:sh"
 msgid "format_number"
@@ -643,6 +643,26 @@ msgstr "Format failed: %s (%d)\n"
 msgctxt "app:sh"
 msgid "format_done"
 msgstr "Format complete.\n"
+
+msgctxt "app:sh"
+msgid "format_detail"
+msgstr "%s (%u MiB) "
+
+msgctxt "app:sh"
+msgid "format_unavailable"
+msgstr "format: refused: FAT formatting is unavailable\n"
+
+msgctxt "app:sh"
+msgid "format_module"
+msgstr "format: refused: /boot/fatx.mod could not be loaded\n"
+
+msgctxt "app:sh"
+msgid "format_part_ext2"
+msgstr "format: refused: partition %d is ext2, not fat\n"
+
+msgctxt "app:sh"
+msgid "format_fat_unknown"
+msgstr "format: refused: partition %d is not a FAT16 or FAT32 partition\n"
 
 msgctxt "app:sh"
 msgid "format_confirm"
@@ -2595,26 +2615,6 @@ msgstr "Mode switched to %s.\n"
 
 #. max-cols: 80
 msgctxt "app:ime"
-msgid "dict_arg"
-msgstr "Error: Missing dictionary size (s|m|l).\n"
-
-#. max-cols: 80
-msgctxt "app:ime"
-msgid "bad_dict"
-msgstr "Error: Invalid dictionary variant '%s'. Use 's', 'm', or 'l'.\n"
-
-#. max-cols: 80
-msgctxt "app:ime"
-msgid "switched"
-msgstr "Dictionary switched successfully.\n"
-
-#. max-cols: 80
-msgctxt "app:ime"
-msgid "switch_dict"
-msgstr "Error: Failed to switch dictionary (rc=%d).\n"
-
-#. max-cols: 80
-msgctxt "app:ime"
 msgid "user_arg"
 msgstr "Error: Missing user dictionary command.\n"
 
@@ -2747,11 +2747,6 @@ msgstr "metadata query failed"
 msgctxt "app:ime"
 msgid "info"
 msgstr "Error"
-
-#. max-cols: 80
-msgctxt "app:ime"
-msgid "legacy"
-msgstr "%s: not recorded in legacy format\n"
 
 #. max-cols: 80
 msgctxt "app:hclip"
@@ -3680,6 +3675,34 @@ msgid "failed_rc"
 msgstr " FAILED (rc=%d)\n"
 
 msgctxt "app:inst"
+msgid "cd_usage"
+msgstr "Usage: cdinst [-u hdNpM]"
+
+msgctxt "app:inst"
+msgid "cd_partition"
+msgstr "Select another numbered OS32 partition on the installation disk."
+
+msgctxt "app:inst"
+msgid "cd_ext2"
+msgstr "Cannot read a supported ext2 filesystem on %s.\n"
+
+msgctxt "app:inst"
+msgid "cd_space"
+msgstr "Not enough free blocks or inodes on %s.\n"
+
+msgctxt "app:inst"
+msgid "cd_keep"
+msgstr "Additional files on %s (no format).\n"
+
+msgctxt "app:inst"
+msgid "cd_cfg"
+msgstr "Cannot set USRDEV in /hd0/etc/system.cfg."
+
+msgctxt "app:inst"
+msgid "cd_retry"
+msgstr "Boot partition installed. Additional files incomplete. Boot installation media and run: cdinst -u %s\n"
+
+msgctxt "app:inst"
 msgid "cd_complete"
 msgstr "=== Installation Complete ==="
 
@@ -4446,10 +4469,6 @@ msgstr "fdisk: write failed"
 msgctxt "app:fdisk"
 msgid "written"
 msgstr "fdisk: hd%d: partition table written."
-
-msgctxt "app:fdisk"
-msgid "fat"
-msgstr "FAT formatting is not supported yet."
 
 msgctxt "app:fdisk"
 msgid "denied"

@@ -46,7 +46,6 @@ CREATE INDEX idx_user_yomi ON dict_user(yomi);
 | `created` | UTC ISO 8601 (`YYYY-MM-DDThh:mm:ssZ`) | 形だけ検査 |
 
 - 版の判定は meta の `format_version` だけ。page_size は 1024 を要求する。ヘッダの user_version は設定も判定もしない。
-- S/M/L は同じ `dict_id` なので、どの辞書でも同じ学習を使う。
 - 旧い形 (辞書と同じファイルの学習表) は移さない。新しい学習 DB は空から作る。
 
 ## 開く手順 (`fep_user_open`)
@@ -68,5 +67,4 @@ CREATE INDEX idx_user_yomi ON dict_user(yomi);
 ## 検査
 
 - `fep-user-store` (`test_fep_user_store.py (旧版 3a08d732e6df)`): 作成・検査・不一致・作りかけ・ROFS の故障の注入 (libc なし)。
-- `fep-store-search`: 学習の有無で接続数が 1/2、不一致で学習が止まり system の検索が続く。
-- ゲスト: `userland/diag/fep_meta_test.c` (専用の学習 DB で ID・品詞の版を一時に変えて学習が止まること)。
+- ゲストでは更新前の学習語が同じ読みで先に出ることを確認する。

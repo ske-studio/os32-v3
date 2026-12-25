@@ -272,7 +272,7 @@ $(error duplicate source owner)
 endif
 LANSTIM := $(or $(filter x86-1,$(ARCH)-$(TICK_PROBE_BUILD)),$(filter ppc-1-1,$(ARCH)-$(INPUT_MEASURE_DIAG_BUILD)-$(FEATURE_KDEBUG)))
 SHELL_SRC := $(filter-out $(if $(LANSTIM),,userland/shell/lanbench_session.c),$(wildcard userland/shell/*.c))
-C_DIAGNOSTICS = $(DIAGNOSTIC_SPLASH_DIAG_BUILD) $(DIAGNOSTIC_SPLASH_OBS_BUILD) $(DIAGNOSTIC_PCM_E4_DIAG_BUILD) $(DIAGNOSTIC_TICK_PROBE_BUILD) $(DIAGNOSTIC_SND_GAP_BUILD)
+C_DIAGNOSTICS = $(DIAGNOSTIC_SPLASH_DIAG_BUILD) $(DIAGNOSTIC_SPLASH_OBS_BUILD) $(DIAGNOSTIC_TICK_PROBE_BUILD) $(DIAGNOSTIC_SND_GAP_BUILD)
 ifeq ($(SND_GAP_BUILD),1)
 ifneq ($(ARCH)-$(PLATFORM)-$(FEATURE_KDEBUG)-$(FEATURE_PCM),x86-pc98-1-1)
 $(error sound gap diagnostics require x86-pc98 kdebug and PCM)
@@ -283,7 +283,7 @@ ifeq ($(TICK_PROBE_BUILD),1)
 ifneq ($(ARCH)-$(PLATFORM)-$(FEATURE_KDEBUG),x86-pc98-1)
 $(error tick probe requires x86-pc98 kdebug)
 endif
-DIAGNOSTIC_TICK_PROBE_BUILD = sys/kern/time/tick_probe.c sys/platform/pc98/snd_writer_probe.c
+DIAGNOSTIC_TICK_PROBE_BUILD = sys/kern/time/tick_probe.c
 endif
 # KNOWN_FEATURE_VARIABLES は今の 15 個のまま (build/targets/x86-pc98.mk の「0 があれば止める」が読む)。
 KNOWN_FEATURE_VARIABLES = $(addprefix FEATURE_,$(shell echo $(FEATURES) | tr 'a-z-' 'A-Z_'))
@@ -301,11 +301,6 @@ endif
 ifneq ($(filter 1,$(SPLASH_DIAG_BUILD) $(SPLASH_OBS_BUILD)),)
 ifneq ($(FEATURE_PC98_DEVICES),1)
 $(error splash diagnostics require FEATURE_PC98_DEVICES)
-endif
-endif
-ifeq ($(PCM_E4_DIAG_BUILD),1)
-ifneq ($(FEATURE_PCM),1)
-$(error PCM diagnostics require FEATURE_PCM)
 endif
 endif
 

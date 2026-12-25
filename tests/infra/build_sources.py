@@ -26,9 +26,6 @@ def check_user_outputs():
     other_libs, other_tests = user_outputs("powermac")
     if libs != other_libs:
         raise Failure(f"USER archives differ {sorted(libs ^ other_libs)}")
-    if "mpegcs" in tests:
-        tests.remove("mpegcs")
-        tests.add("mpegc")
     missing = tests - other_tests
     if missing:
         raise Failure(f"PowerMac missing diagnostics {sorted(missing)}")

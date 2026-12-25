@@ -33,6 +33,13 @@ int platform_disk_geometry_get(int drv, struct platform_disk_geometry *out);
 /* FS owns format registration and serialfs session state. */
 struct _Device;
 int platform_block_busy(struct _Device *dev, u32 lba, u32 count);
+struct fat_part {
+    u32 start, sectors;
+    u16 heads, spt;
+    u8 fat32;
+};
+int platform_fat_part(int unit, unsigned number, int formatting, struct fat_part *out);
+int platform_fat_format(int drv);
 int platform_ext2_format(int drv, u32 sectors);
 int platform_ext2_format_at(int drv, u32 start_lba, u32 length);
 int platform_serialfs_session_begin(void);

@@ -1,4 +1,5 @@
 #include "fatfs/ff.h"
+#include "fatfs/diskio.h"
 #include "fatx_module.h"
 #include "fatx_diskio.h"
 #include "kmalloc.h"
@@ -18,14 +19,12 @@ typedef struct {
     FatReadCache read_cache;
     char vol[FAT_VOLUME_NAME_CAP];
     int dev_id, pdrv, stale;
-    u32 media_gen;
+    u32 media_gen, start, sectors;
 } FatFsCtx;
 
-static Device *fatx_device(int id)
+static Device *mount_device(int id)
 {
-    char name[8];
-    fatx_dev_name(name, VFS_MOUNT_DEV_TYPE(id), VFS_MOUNT_DEV_ID(id));
-    return dev_find(name);
+    return fatx_device(VFS_MOUNT_DEV_TYPE(id), VFS_MOUNT_DEV_ID(id));
 }
 
 static int backing_stale(int id, Device *d)
@@ -46,7 +45,7 @@ static void fatx_expire(FatFsCtx *fc)
 static int fatx_resource_check(void *ctx, u32 *gen)
 {
     FatFsCtx *fc = ctx;
-    Device *d = fatx_device(fc->dev_id);
+    Device *d = mount_device(fc->dev_id);
     if (!d) return VFS_ERR_IO;
     int rc = dev_media_check(d, gen);
     if (rc < 0) {
@@ -65,7 +64,7 @@ static void fatx_write_recover(FatFsCtx *fc)
 {
     u32 gen;
     rc_invalidate_all(&fc->read_cache);
-    Device *d = fatx_device(fc->dev_id);
+    Device *d = mount_device(fc->dev_id);
     if (!d || dev_media_check(d, &gen) < 0 || gen != fc->media_gen ||
         backing_stale(fc->dev_id, d)) {
         fatx_expire(fc);
@@ -82,17 +81,23 @@ static void fatx_write_recover(FatFsCtx *fc)
 static void *fatx_mount(int id)
 {
     int type = VFS_MOUNT_DEV_TYPE(id);
-    if (type != VFS_DEV_LOOP && type != VFS_DEV_USB) return 0;
-    Device *d = fatx_device(id);
+    struct fat_part part = {0};
+    if (type == VFS_DEV_HD) {
+        if (!VFS_HD_PART(id) ||
+            platform_fat_part(VFS_HD_UNIT(id), VFS_HD_PART(id), 0, &part)) return 0;
+    } else if (type != VFS_DEV_LOOP && type != VFS_DEV_USB) return 0;
+    Device *d = mount_device(id);
     u32 gen;
     if (!d || dev_media_check(d, &gen) < 0 || backing_stale(id, d)) return 0;
-    int pdrv = fatx_vol_take(type, VFS_MOUNT_DEV_ID(id));
+    int pdrv = fatx_vol_take(type, VFS_MOUNT_DEV_ID(id), part.start, part.sectors);
     if (pdrv < 0) return 0;
     FatFsCtx *fc = kzalloc(sizeof(*fc));
     if (!fc) {
         fatx_vol_drop(pdrv);
         return 0;
     }
+    fc->start = part.start;
+    fc->sectors = part.sectors;
     fc->dev_id = id;
     fc->pdrv = pdrv;
     fc->vol[0] = '0' + pdrv;
@@ -109,7 +114,9 @@ static void *fatx_mount(int id)
         "exFAT",
 #endif
     };
-    kprintf(KLOG_ATTR, "[fatx] mounted: %s %s ss=%d\n", d->name,
+    char name[8];
+    fatx_dev_name(name, type, VFS_MOUNT_DEV_ID(id));
+    kprintf(KLOG_ATTR, "[fatx] mounted: %s %s ss=%d\n", name,
             types[fc->fatfs.fs_type], fc->fatfs.ssize);
     return fc;
 }
@@ -177,7 +184,44 @@ static int fatx_same_file(void *ctx, const char *first, const char *second)
     return a.directory == b.directory && a.cluster == b.cluster && a.offset == b.offset;
 }
 
+static void fatx_part_range(void *ctx, u32 *start, u32 *sectors)
+{
+    FatFsCtx *fc = ctx;
+    *start = fc->start;
+    *sectors = fc->sectors;
+}
+
+static int fatx_format(int unit, const struct fat_part *part)
+{
+    int slot = fatx_vol_take(VFS_DEV_HD, unit, part->start, part->sectors);
+    if (slot < 0) return -17;
+    int rc = -5;
+    BYTE *work = kzalloc(4096);
+    if (work) {
+        char vol[] = {'0' + slot, ':', 0};
+        MKFS_PARM options = {
+            .fmt = FM_SFD | (part->fat32 ? FM_FAT32 : FM_FAT), .n_fat = 2
+        };
+        FRESULT result = f_mkfs(vol, &options, work, 4096);
+        rc = result == FR_MKFS_ABORTED ? -10 : -19;
+        if (result == FR_OK && disk_read(slot, work, 0, 1) == RES_OK) {
+            /* FM_SFD sees a zero-based volume. Restore the disk geometry. */
+            work[24] = part->spt;
+            work[25] = part->spt >> 8;
+            work[26] = part->heads;
+            work[27] = part->heads >> 8;
+            for (int i = 0; i < 4; ++i) work[28 + i] = part->start >> (8 * i);
+            if (disk_write(slot, work, 0, 1) == RES_OK &&
+                (!part->fat32 || disk_write(slot, work, 6, 1) == RES_OK)) rc = 0;
+        }
+        kfree(work);
+    }
+    fatx_vol_drop(slot);
+    return rc;
+}
+
 static VfsOps ops = {
+    .part_range = fatx_part_range,
     .name = "fat", .mount = fatx_mount, .umount = fatx_umount,
     .is_mounted = fatx_is_mounted, .list_dir = fatfs_vfs_list,
     .mkdir = fatfs_vfs_mkdir, .rmdir = fatfs_vfs_rmdir,
@@ -194,6 +238,7 @@ static VfsOps ops = {
 int fatx_module_init(FatxModuleApi *out)
 {
     out->ops = &ops;
+    out->format = fatx_format;
     return 0;
 }
 

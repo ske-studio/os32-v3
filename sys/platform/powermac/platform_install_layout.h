@@ -33,7 +33,6 @@ typedef struct {
 #define PLATFORM_BOOT_COUNT 2
 #define PLATFORM_INSTALL_KKC_DIC "/cd0/KKC.DIC"
 #define PLATFORM_INSTALL_KKC_CON "/cd0/KKC.CON"
-#define PLATFORM_INSTALL_DICTIONARY "/cd0/FEP.DB"
 #define PLATFORM_INSTALL_ROOT_FILE "/sys/unicode.bin"
 #define PLATFORM_INSTALL_CHECK_DIRECTORY pm_install_check_directory
 #define PLATFORM_INSTALL_STREAM_PACKAGE pm_install_stage_package

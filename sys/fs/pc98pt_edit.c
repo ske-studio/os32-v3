@@ -64,6 +64,7 @@ void pc98pt_free_runs(FdiskTable *t, const unsigned char *sector, unsigned reser
     t->nruns = 0;
     t->hidden_free = 0;
     t->split = t->limit > t->bios && t->bios ? t->bios - cyl : t->limit;
+    unsigned invalid = pc98pt_invalid(sector, t->heads, t->spt, t->limit, t->count);
     t->boot = -1;
     for (int i = 0; i < t->count; i++) {
         PC98PartEntry e;
@@ -82,7 +83,7 @@ void pc98pt_free_runs(FdiskTable *t, const unsigned char *sector, unsigned reser
         }
         p->start = start;
         p->length = len;
-        p->invalid = start + len > t->limit;
+        p->invalid = !!(invalid & (1u << i));
         unsigned j = n++;
         while (j && t->parts[order[j - 1]].start > start) {
             order[j] = order[j - 1];
@@ -93,8 +94,6 @@ void pc98pt_free_runs(FdiskTable *t, const unsigned char *sector, unsigned reser
     for (unsigned i = 0; i < n; i++) {
         FdiskPart *p = &t->parts[order[i]];
         unsigned end = p->start + p->length;
-        for (unsigned j = i + 1; j < n && t->parts[order[j]].start < end; j++)
-            p->invalid = t->parts[order[j]].invalid = 1;
         unsigned stop = p->start < t->limit ? p->start : t->limit;
         gap(t, next, pc98pt_align(stop, cyl));
         if (end > next) next = end;

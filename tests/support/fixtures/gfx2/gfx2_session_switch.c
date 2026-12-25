@@ -25,10 +25,17 @@ static u8 scratch[FRAME_BYTES * (HANDOFF_CASE == 16 ? 32 : 16) + PAGE_SIZE] __at
 static u8 scan[FRAME_BYTES];
 static u8 scratch[FRAME_BYTES * 2 + 2 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
 #endif
-#if CASE >= 35
-static u8 dirty_storage[2][GFX_BPL * GFX_HEIGHT];
-static unsigned dirty_live, dirty_frees;
-#endif
+static u8 dirty_storage[4][32 * PAGE_SIZE] __attribute__((aligned(PAGE_SIZE)));
+static unsigned dirty_live, dirty_frees, dirty_count[4], taking_dirty;
+
+int __real_gfx2_dirty_alloc(struct gfx2_binding *, const GFX2_ModeInfo *);
+int __wrap_gfx2_dirty_alloc(struct gfx2_binding *b, const GFX2_ModeInfo *m)
+{
+    taking_dirty = 1;
+    int rc = __real_gfx2_dirty_alloc(b, m);
+    taking_dirty = 0;
+    return rc;
+}
 static unsigned heap_used, page_used, capacity = sizeof(scratch) / PAGE_SIZE;
 static unsigned owner = APP_ID_SHELL, stop_calls, faults;
 static int gui = 1, cui, bound, restore_calls, bind_fail, stop_fail, grant_fail, present_fail;
@@ -382,11 +389,6 @@ void *kmalloc(u32 bytes)
         return NULL;
     }
 #if CASE >= 35
-    for (unsigned i = 0; i < 2; ++i) {
-        if (bytes > sizeof(dirty_storage[i]) || (dirty_live & (1u << i))) continue;
-        dirty_live |= 1u << i;
-        return dirty_storage[i];
-    }
     return NULL;
 #else
     if (bytes > HEAP_BYTES - heap_used) return NULL;
@@ -410,14 +412,7 @@ void kfree(void *p)
         return;
     }
 #if CASE >= 35
-    for (unsigned i = 0; i < 2; ++i) {
-        if (p != dirty_storage[i]) continue;
-        check(dirty_live & (1u << i), "dirty storage returned once");
-        dirty_live &= ~(1u << i);
-        ++dirty_frees;
-        return;
-    }
-    check(0, "returned allocation belongs to DRAW dirty storage");
+    check(!p, "unexpected heap return");
 #else
 #ifdef GFX2_PACKED_CORE
     extern unsigned packed_frees;
@@ -430,6 +425,17 @@ void kfree(void *p)
 u32 pgalloc_arena_end(void) { return ~0u; }
 int pgalloc_alloc_n_owner(u32 who, int n, u32 first, u32 end, u32 flags, u32 *pfn)
 {
+    if (taking_dirty) {
+        check(who == LEDGER_OWNER_KERNEL, "dirty owner");
+        for (unsigned i = 0; i < 4; ++i) {
+            if (dirty_count[i] || n <= 0 || (unsigned)n > sizeof(dirty_storage[i])/PAGE_SIZE) continue;
+            dirty_live |= 1u << i;
+            dirty_count[i] = n;
+            *pfn = V2P(dirty_storage[i])/PAGE_SIZE;
+            return 1;
+        }
+        return 0;
+    }
     if (taking_layer) {
         check(who == LEDGER_OWNER_KERNEL, "base owner");
         for (unsigned i = 0; i < 4; ++i) if (!base_used[i] && !refuse_base &&
@@ -453,6 +459,17 @@ int pgalloc_alloc_n_owner(u32 who, int n, u32 first, u32 end, u32 flags, u32 *pf
 }
 int pgalloc_free_n_owner(u32 who, u32 pfn, int n)
 {
+    for (unsigned i = 0; i < 4; ++i) if (P2V(pfn * PAGE_SIZE) == dirty_storage[i]) {
+        check(who == LEDGER_OWNER_KERNEL && dirty_count[i] == (unsigned)n, "dirty returned once");
+        dirty_count[i] = 0;
+        dirty_live &= ~(1u << i);
+        ++dirty_frees;
+#ifdef GFX2_PACKED_CORE
+        extern unsigned packed_frees;
+        ++packed_frees;
+#endif
+        return 1;
+    }
     for (unsigned i = 0; i < 4; ++i) if (P2V(pfn * PAGE_SIZE) == bases[i]) {
         check(who == LEDGER_OWNER_KERNEL && base_used[i] == (unsigned)n, "base returned once");
         base_used[i] = 0;

@@ -3,7 +3,7 @@ app_sources = $(wildcard $(1)/*.c $(1)/$(ARCH)/*.c $(1)/$(PLATFORM)/*.c)
 C_CMDS := $(call app_sources,userland/cmds)
 DIAG_SOURCES := $(call app_sources,userland/diag)
 APPS_system := lz4 gfxmodes gfxdiag hsync
-APPS_diag := sndl_test fep_meta_test pcm_test pcm_play lanbench
+APPS_diag := sndl_test fep_meta_test lanbench
 APP_NAMES := $(basename $(notdir $(C_CMDS))) $(APPS_system) $(APPS_diag)
 $(foreach f,$(C_CMDS) $(DIAG_SOURCES),$(eval APP_DIR_$(basename $(notdir $(f))) := $(patsubst %/,%,$(dir $(f)))))
 $(foreach n,$(APPS_system),$(eval APP_DIR_$(n) := userland/system))
@@ -95,34 +95,39 @@ esac
 endef
 
 # 診断の入力。単独の .c は自動登録し、別名・別の入口だけを指定する。
+DIAG_MAIN := faultprobe
 DIAG_C := $(basename $(notdir $(DIAG_SOURCES)))
-# PC-98 は mpegc を gfxdiag-mpeg の mpegcs、tickprobe を kernel-tick-probe の専用規則で組む。
-DIAG_EXTRA := mpegc tickprobe
-C_TESTS = $(filter-out $(addprefix userland/diag/,$(addsuffix .c,$(DIAG_EXTRA))),$(DIAG_SOURCES))
-H5_STACK512_BYTES := 524288
+# PC-98 は tickprobe を kernel-tick-probe の専用規則で組む。
+C_TESTS = $(filter-out userland/diag/tickprobe.c,$(DIAG_SOURCES))
+H2_STACK512_BYTES := 524288
 
 define TEST_LIBS
 DIAG_LIB_$(1) = $(2)
 DIAG_CF_$(1) = $(3)
 DIAG_LINK += $(1)
 endef
-$(eval $(call TEST_LIBS,gfx2_ge,$$(GFX2_OBJ),))
+$(eval $(call TEST_LIBS,gxcur,$$(DIAG_GUI) $$(GFX2_OBJ),))
+$(eval $(call TEST_LIBS,gxfull,$$(GFX2_OBJ),))
 $(eval $(call TEST_LIBS,hal_test,$$(GFX2_OBJ),))
-$(eval $(call TEST_LIBS,pegcchk,$$(GFX2_OBJ),))
 $(eval $(call TEST_LIBS,gfx200_test,$$(GFX2_OBJ),$$(INC_libos32gfx)))
 $(eval $(call TEST_LIBS,gfx_demo200,$$(GFX2_OBJ),$$(INC_libos32gfx)))
 $(eval $(call TEST_LIBS,db_test,$$(LIBOS32DB_OBJ),$$(INC_libos32db)))
+$(eval $(call TEST_LIBS,dbq,$$(LIBOS32DB_OBJ),$$(INC_libos32db)))
+$(eval $(call TEST_LIBS,e2test,,))
+$(eval $(call TEST_LIBS,math_test,$$(LIBMATH_OBJ),$$(INC_libos32math)))
 $(eval $(call TEST_LIBS,in2_test,$$(UTF8_OBJ),-Ilib))
-$(eval $(call TEST_LIBS,kbd_echo,,))
+$(eval $(call TEST_LIBS,asset_test,$$(LIBASSET_OBJ),$$(INC_libos32asset)))
+$(eval $(call TEST_LIBS,ecs_test,$$(LIBECS_OBJ) $$(LIBMATH_OBJ),$$(INC_libos32ecs)))
+$(eval $(call TEST_LIBS,save_test,$$(LIBSAVE_OBJ),$$(INC_libos32save)))
+$(eval $(call TEST_LIBS,mgx_test,$$(LIBMGX_OBJ),$$(INC_libos32mgx)))
 
-$(eval $(call TEST_LIBS,gxfull,$$(GFX2_OBJ),))
-DIAG_LIB_mpegc = $(GFX2_OBJ)
 DIAG_LIB_paldac = $(GFX2_OBJ)
 DIAG_CF_trim_front = -Isdk/allocator
 DIAG_CF_trim_back = -Isdk/allocator
+DIAG_CF_h2_stack512 = -DH2_STACK_BYTES=$(H2_STACK512_BYTES)
 
-RUST_TESTS := mpegrs hello_gfx gui_demo v12_api_test t5a_display
+RUST_TESTS := hello_gfx alloc_demo trim_back_rs math_test_rs gui_demo v12_api_test t5a_display lease_test
 RUST_ARCH_TESTS := $(notdir $(patsubst %/Cargo.toml,%,$(wildcard userland/rust/$(ARCH)/*/Cargo.toml)))
 RUST_TESTS += $(RUST_ARCH_TESTS)
-$(foreach n,mpegrs hello_gfx gdi_test,$(eval RUST_LIB_$(n) = $$(GFX2_OBJ)))
+$(foreach n,hello_gfx gdi_test,$(eval RUST_LIB_$(n) = $$(GFX2_OBJ)))
 RUST_LIB_t5a_display = $(LIBMSG_OBJ)

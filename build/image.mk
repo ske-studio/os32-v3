@@ -51,7 +51,7 @@ fd144: images/os32_boot144.img
 # (ISO は packages/ を丸ごと焼くので、名前の変わった PKG が残らないように)。
 packages: $(PC98_LICENSES) build/out/licenses/utils.lz4 programs boot $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODULES) unicode_bin \
           $(BUILD_OUT)/settings.db $(BUILD_OUT)/settings.v2.fixture \
-          assets-deployed assets/fep.db
+          assets-deployed
 	python3 tools/mkpkg.py --plan build/packages.yaml --output packages/ --base .
 
 # Use the build comparison epoch when the caller supplies none.

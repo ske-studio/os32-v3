@@ -102,6 +102,10 @@ void _start(void)
         u8 want = i == 7 ? 42 : i >= 3 && i < 6 ? span[i-3] : 0;
         check(saved[4*WIDTH+i] == want && aperture[4][i] == want, "OF row span");
     }
+    /* Both edges share a word with a previously committed nonzero pixel. */
+    check(!ops->front_row(out.ctx, 4, 4, 3, span) &&
+          aperture[4][3] == 17 && aperture[4][4] == 17 && aperture[4][6] == 42 &&
+          aperture[4][7] == 42, "committed edge pixels");
     check(!ops->front_row(out.ctx, 1, 0, 1, span) && saved[1] == 17 &&
           aperture[0][1] == 0xab, "protected row");
     of_fb_scroll(1);

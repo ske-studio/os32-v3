@@ -2,6 +2,7 @@
 #define GFX2_DRAW_BIND_H
 
 #include "gfx_hal2.h"
+#include "layer_private.h"
 
 struct gfx2_rect;
 struct gfx2_surf;
@@ -43,6 +44,7 @@ struct gfx2_binding {
     struct gfx2_surf *alias;
     u32 generation, mode_id;
     u8 *dirty;
+    struct layer_pages dirty_pages;
     struct gfx2_surf *backing;   /* owned by HAL */
     struct layer_head *layers;
 };

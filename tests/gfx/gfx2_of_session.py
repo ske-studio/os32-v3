@@ -41,6 +41,8 @@ def run_cases(cases, extra=()):
         subprocess.run(["gcc", *FLAGS, "-DKDEBUG_MEASURE", "-c", backend, "-o", measured],
                        cwd=ROOT, check=True)
         units = [measured if unit == backend else unit for unit in SOURCES]
+        if any(flag.startswith("-DBIG_WIDTH") for flag in extra):
+            units.extend(["sys/kern/console/gfx_console.c", "sys/kern/console/fbcon.c"])
         units.append("userland/lib/gfx/v2/context.c")
         units.append("sys/kern/gfx/osri/gfx_osri_view.c")
         units.append("sys/kern/gfx/osri/gfx_osri_boot.c")
@@ -62,6 +64,8 @@ def run_cases(cases, extra=()):
 
 def verify(config):
     run_cases("ABCDEFGabcdefghijklmnopqrstuvwxyz", ["-DTEST_OF_SPLASH"])
+    for width in (1920, 800):
+        run_cases("TMe", ["-DTEST_OF_SPLASH", f"-DBIG_WIDTH={width}"])
 
 
 if __name__ == "__main__":

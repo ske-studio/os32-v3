@@ -359,6 +359,6 @@ void _start(void)
     for (u32 i = 0; i < 256; ++i)
         if (!pegc_host_dac(i, reset[i])) pc98_host_exit(13);
     unsigned frees = page_frees;
-    if (gfx_leave_for(owner, a) || page_frees != frees + 3 /* DRAW, B, hidden cursor */) pc98_host_exit(9);
+    if (gfx_leave_for(owner, a) || page_frees != frees + 4 /* DRAW, B, dirty, hidden cursor */) pc98_host_exit(9);
     pc98_host_exit(0);
 }

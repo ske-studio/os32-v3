@@ -6,7 +6,7 @@
 
 `ime [on | off | info]`
 `ime mode hira|kata`
-`ime dict s|m|l`
+`ime dict [m]`
 `ime user add yomi word`
 `ime user list [yomi]`
 `ime user delete yomi [kanji]`
@@ -18,7 +18,8 @@
 引数なしで FEP の入切と、有効なときは入力モードを表示する。
 on はひらがな入力を有効にし、off は日本語入力を切る。
 mode は hira でひらがな、kata でカタカナに切り替える。
-dict は辞書の種類を選び、info は辞書の情報を表示する。
+dict と info は M 辞書の状態、形式、ID、種類、語数を表示する。
+/db/kkc.dic が使えないときも学習・登録の語とひらがな・カタカナは使える。
 
 user は学習と単語登録に使うユーザー辞書を操作する。
 

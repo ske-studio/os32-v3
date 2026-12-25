@@ -173,7 +173,7 @@ pump(x):  枠 i の frame 数 = rate / 1000、`pkt_acc += rate % 1000` が 1000 
 |---|---|---|
 | 内蔵で鳴っている時に挿す | そのまま内蔵で最後まで | USB |
 | USB で鳴っている時に抜く (アプリ、libos32snd) | 止まる。次の書き・位置の問いが OS32_ERR_STALE (snd2_stream.c の `lookup`)。libos32snd は扱い済み (pump.c の `close_stream`・`sndl_close`) | 内蔵 |
-| 同 (v1 の `pcm_play`、mucom の soft OPNA) | v1: `pcm_write` が OS32_ERR_INVAL を返し (snd2_v1.c)、誤りの行を出して戻る。mucom: `soft_opna_room` が負を返す (soft_opna_run.c)。そこで終わるかは未確認 → 受入 2 で見る | 内蔵 |
+| 同 (mucom の soft OPNA) | `soft_opna_room` が負を返す (soft_opna_run.c)。そこで終わるかは未確認 → 受入 2 で見る | 内蔵 |
 | 起動の時から挿さっている | — | USB (列挙の後) |
 | FM の実チップ (86・118 の OPN) と **ADPCM の補い** | **内蔵のまま** (`fm_adpcm_output` は pcm86 と cs4231 だけを選ぶ、fm_adpcm.c)。USB へ行くのは PCM (アプリ、v1、soft OPNA) | — |
 ```c
@@ -224,8 +224,10 @@ QuickSilver が残り 0 になるのは、HC が 5 台 (OHCI 4 + EHCI 1) 立ち�
 | A3 | §4・§5 のソースと host の検査 | A1 と、B1 の `usb_xfer_setup_ext`。A2 と並列 | 1.5 日 |
 | A4 | 部品 27・既定の選び・中核の 2 か所・sndl_open・PowerMac・文書・QEMU の検査 | A2・A3 | 1 日 |
 **受入 (利用者の入口、両機種で同じ手順)** — QEMU mac99 は `-device usb-audio` を wav の出口へ、挿抜は device_add・device_del。PC-98 は実機 Ra266 (ノートに依頼、物理操作は個別承認)。
-1. 起動の後に挿す → `[usb] usbaudio … rc=0` と形式の行。`pcm_play <1 kHz の wav>` が USB から鳴る (QEMU: 長さ ±2 %、零交差 ±1 %)。終わってすぐもう 1 回鳴らしてもつながる。
-2. 再生中に抜く → `pcm_play` が誤りの行を出してシェルへ戻る。`mucom` (soft OPNA) でも抜いてシェルへ戻れる。続けて鳴らすと内蔵。
+木の中に v1 の `pcm_*` を呼ぶ利用者アプリは無い。固定曲の作り方と参照 PCM は [SND-SOFT-GAP の受入台本](../../../tools/sound/snd-gap/pc98emu-acceptance.md) を参照。
+
+1. 起動の後に挿す → `[usb] usbaudio … rc=0` と形式の行。`mucom play /tmp/finite.muc` (soft OPNA) が USB から鳴る (QEMU: 固定曲の参照 PCM に対して長さ ±2 %、零交差 ±1 %)。終わってすぐもう 1 回鳴らしてもつながる。
+2. `mucom play` (soft OPNA) の再生中に抜く → シェルへ戻れる。続けて鳴らすと内蔵。
 3. 内蔵で再生中に挿す → 最後まで内蔵。終わってから鳴らすと USB。
 4. `mucom` (soft OPNA の機械・PowerMac) が USB から鳴る。音量を呼ばないアプリでも音が出る。
 5. 実機だけ: 手持ちの DAC・スピーカで 1〜4 を耳で。HID 付きの機器 (ヘッドセット) で行が崩れない。
@@ -239,7 +241,7 @@ QuickSilver が残り 0 になるのは、HC が 5 台 (OHCI 4 + EHCI 1) 立ち�
 
 ## 11. 作らない物・未確認
 - **作らない**: 録音、UAC2・UAC3、asynchronous の feedback の端点 (時計がずれる DAC は数分に 1 回の飛びがあり得る。R1 で見直す)、24 bit・3 ch 以上、USB の音 2 台同時 (2 台目は rc=-1 の行)、2,048 B を越える構成記述子 (今と同じく失敗)、鳴っている流れの付け替え、出口を選ぶ設定・コマンド、音の機器の HID のボタン、HS の iso・TT、FB の mixer の全体の解析、`lead × period` が 16 ms 未満の流れを切らさない事。
-- **未確認**: QEMU の usb-audio の記述子と、CI・pc98emu の QEMU の wav の出口。`pcm_play`・`sndl_test` が両機種の配布物に在るか。mucom が `soft_opna_room` の負で終わるか。木の外の sndl の呼び手の period・lead。部品とカーネルの実寸。Ra266 の OHCI で iso が通るか。手持ちの機器の型番 (UAC1 か、率、同期の型)。IFACE 8 で試験の台の固定の数が動くか。Feature Unit の辿り (UA:3739-3830) は Opus も照合していない。
+- **未確認**: QEMU の usb-audio の記述子と、CI・pc98emu の QEMU の wav の出口。`sndl_test` が両機種の配布物に在るか。mucom が `soft_opna_room` の負で終わるか。木の外の sndl の呼び手の period・lead。部品とカーネルの実寸。Ra266 の OHCI で iso が通るか。手持ちの機器の型番 (UAC1 か、率、同期の型)。IFACE 8 で試験の台の固定の数が動くか。Feature Unit の辿り (UA:3739-3830) は Opus も照合していない。
 
 ## ユーザーへの問い (未決 1)
 USB のスピーカーや DAC をつないだ時の音の出口を決めてください。おすすめは「つないでいる間は、これから鳴らす音 (PCM) を USB から出し、抜いたら本体に戻す」です。

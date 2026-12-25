@@ -5,6 +5,7 @@
 
 typedef struct {
     HdprepPlan plan;
+    int        root_number;   /* 保存する表の起動区画 (1 始まり、無ければ 0) */
     int        mode;          /* INST_MODE_* (erase_needed なら INST_MODE_EMPTY) */
     int        mounts;        /* 検査の時点の dev_mount_count(0) */
     int        umount_hd0;    /* hd0 は /hd0 に 1 つだけマウントされている (外す) */

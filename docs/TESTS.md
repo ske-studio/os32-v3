@@ -21,6 +21,18 @@ python3 -B -m tests.infra.ci run --check <id> --mutate
 
 受入項目・合否は [ゲスト受入一覧](../tools/guest_acceptance.yaml)、未完了の観測と再開条件は [持越し台帳](tasks/DEFERRED_TESTS.md) を参照する。
 
+### ゲストで個別に動かす試験
+
+組み立てるソースは [diag](../userland/diag/) と [Rust の一覧](../build/apps.mk)、機種と収録先は [配備表](../userland/deploy.yaml) で引く。Full の DEBUG には試験用ファイルも入る。辞書を別に用意する `learn_probe` は個別配備。
+
+| 分野 | 入口と観測 |
+|---|---|
+| カーネル | `faulttest`・`fp_stop`・`raw_wait_test`・`ring3_guard`（PC-98）。終了理由と回収を確認。GUI の待機・再開は [h3 の手順](../tools/h3_park_resume.py)、スタックは `h2_stack`・`h2_stack512` |
+| コマンドとファイル | `disk_auth_test`・`e2test`・`stat_t`・`restest`。カレントディレクトリと試験媒体を項目ごとに準備 |
+| 共通ライブラリ | `math_test`・`math_test_rs`・`ecs_test`・`asset_test`・`save_test`。個々の判定と終了値を記録 |
+| GUI・SDK | `gui_call_test`・`gxcur`・`lease_test`・`trim_back_rs` と既存の `gxfull`・`t5a_display`。受入項目の起動条件に従う |
+| 入力・DB | `fep_meta_test`・`learn_probe`・`dbq`・`db_test`・`db_v50_test`。辞書と作業用 DB を区別する |
+
 ## 撤去した検査の記録
 
 P7-2 で撤去したホスト試験と CI の最終版はコミット `dafe81642` にある。設計書や実装の註にある旧版の識別子は Git の blob ID で、`git show <ID>` が当時の本文を表示する。現在実行する検査の対象と限界は登録表を参照する。

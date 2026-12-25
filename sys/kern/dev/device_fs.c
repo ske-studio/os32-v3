@@ -20,6 +20,14 @@ int platform_block_busy(Device *dev, u32 lba, u32 count)
     return vfs_part_busy(unit, physical, count) >= 0;
 }
 
+#if defined(OS32_FEATURE_LOOP) && !OS32_FEATURE_LOOP
+int platform_fat_format(int drv)
+{
+    (void)drv;
+    return -21;
+}
+#endif
+
 int platform_ext2_format(int drv, u32 sectors)
 {
     return ext2_format(drv, sectors);

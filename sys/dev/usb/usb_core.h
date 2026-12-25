@@ -70,6 +70,8 @@ struct usb_xfer {
     void (*done)(struct usb_xfer *);
     void *ctx;
     struct usb_xfer *next;
+    u32 max_len;
+    u8 ext_buf;
 };
 struct usb_ctrl_req {
     struct usb_dev *dev;
@@ -179,6 +181,11 @@ struct usb_class {
  * additionally includes the DMA delay and HCD xfer_free. */
 int usb_xfer_setup(struct usb_dev *, struct usb_iface *owner, const u8 *epd,
                    u32 bufsize, struct usb_xfer *x);
+#define USB_BULK_MAX 16384u
+/* Caller supplies buf and len before each start and retains ownership.
+ * Use page-aligned DMA or stay within one page, never cross 64 KB. */
+int usb_xfer_setup_ext(struct usb_dev *, struct usb_iface *, const u8 *ep,
+                       u32 max_len, struct usb_xfer *);
 int usb_xfer_start(struct usb_xfer *x);
 void usb_xfer_stop(struct usb_xfer *x);
 int usb_xfer_drained(const struct usb_xfer *x);
@@ -188,6 +195,16 @@ void usb_xfer_unsetup_step(struct usb_xfer *x);
 void usb_xfer_notify(struct usb_xfer *x);
 int usb_ctrl_async(struct usb_dev *, struct usb_iface *owner, const struct usb_setup *s,
                    struct usb_dma *b, u32 off, void (*done)(struct usb_ctrl_req *), void *ctx);
+/* Idle endpoint only. USB_STORAGE_DESIGN §2, FB usb_transfer.c:3322,3363. */
+static inline int usb_clear_halt(struct usb_xfer *x, void (*done)(struct usb_ctrl_req *), void *ctx)
+{
+    struct usb_setup s = { .type = USB_RECIP_ENDPOINT, .request = USB_REQ_CLEAR_FEATURE };
+    s.index[0] = x->pipe.ep;
+    x->pipe.toggle = 0;
+    return usb_ctrl_async(x->dev, x->owner, &s, 0, 0, done, ctx);
+}
+/* Foreground with interrupts enabled. The caller supplies all exit conditions. */
+void usb_wait(int (*done)(void *), void *ctx);
 void usb_ctrl_cancel_owner(struct usb_dev *, struct usb_iface *owner);
 int usb_hc_register(struct usb_hc *hc); /* Add to usb_service targets (1E/1P -> 1C). */
 void usb_service(void);

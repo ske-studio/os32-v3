@@ -8,7 +8,7 @@ from tests.support.gfx2_host import main, run_cases, settle
 
 
 def verify(config, completion=False):
-    flags = ["-DCASE=2", "-DOF_FIXTURE=0", "-Wl,--wrap=layer_head_new", "-D__cdecl=",
+    flags = ["-DCASE=2", "-DOF_FIXTURE=0", "-Wl,--wrap=layer_head_new,--wrap=gfx2_dirty_alloc", "-D__cdecl=",
              "-fdata-sections", "-Itests/support/fixtures/input_policy"]
     if completion:
         flags.append("-DCOMPLETION")

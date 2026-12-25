@@ -137,6 +137,14 @@ static void run_scan(void)
 #endif
 }
 
+void usbp_service_now(void)
+{
+    u32 flags = irq_save();
+    if (tick_target) run_service(tick_target);
+    irq_restore(flags);
+    log_drain_one();
+}
+
 static void usb_idle(void)
 {
     u32 flags = irq_save();

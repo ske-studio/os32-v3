@@ -22,7 +22,7 @@ void kprintf(u8 attr, const char *fmt, ...) { lines++; }
 void kkc_panic(void) { __builtin_trap(); }
 #ifndef STORE_HOST
 IME_State *ime_suspend_state(void) { return &g_ime; }
-int fep_store_open(FepStore *s, const char *path, const char *user) { return 0; }
+int fep_store_open(FepStore *s, const char *user) { return 0; }
 int fep_store_close(FepStore *s) { return 0; }
 
 #endif
@@ -131,6 +131,8 @@ int probe(void)
     if (rc) return rc;
     ime_toggle();
     CHECK(used == 530 && protect && loading == 1);
+    CHECK(!ime_dict_suspend(1));
+    CHECK(!ime_dict_suspend(0) && g_ime.mode == IME_MODE_OFF && ime_kkc_entries() > 0);
     ime_set_mode(IME_MODE_HIRAGANA);
     CHECK(!ime_dict_suspend(1) && !opened[1] && !opened[2] && used == 530);
     con[20] ^= 1;

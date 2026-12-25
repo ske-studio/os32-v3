@@ -7,6 +7,18 @@
   ],
   "imports": [
     {
+      "symbol": "dev_raw_disk",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/hal/block/dev.h"
+    },
+    {
+      "symbol": "platform_fat_part",
+      "context": "normal",
+      "irq": false,
+      "source": "sys/include/platform_device.h"
+    },
+    {
       "symbol": "kprintf",
       "context": "normal",
       "irq": false,

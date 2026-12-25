@@ -8,6 +8,7 @@ int usb_module_init(struct usb_core_api *out)
         .hc_register = usb_hc_register, .service = usb_service,
         .class_register = usb_class_register, .hc_dead = usb_hc_dead,
         .xfer_setup = usb_xfer_setup,
+        .xfer_setup_ext = usb_xfer_setup_ext,
         .xfer_start = usb_xfer_start,
         .xfer_unsetup_begin = usb_xfer_unsetup_begin,
         .ctrl_async = usb_ctrl_async,

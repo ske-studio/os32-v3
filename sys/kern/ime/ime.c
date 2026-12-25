@@ -5,7 +5,6 @@
 /*  ローマ字変換は ime_romkana.c、辞書検索は ime_dict.c に分離               */
 /* ======================================================================== */
 
-#define IME_DICT_LARGE      2
 #define IME_CAND_COLS       3
 #define IME_CAND_COL_WIDTH  26
 #define IME_CAND_LABEL_COLS 2
@@ -121,14 +120,12 @@ int ime_dict_boot(void)
     if (services_boot_fault == SERVICES_FAULT_FEP_CRC ||
         services_boot_fault == SERVICES_FAULT_DICTIONARY) return -1;
     char user_path[OS32_MAX_PATH];
-    int rc = fep_boot_config_get(&g_ime.store.meta, &g_ime.store.boot_reserve_kb);
-    if (rc) return rc;
-    rc = fep_boot_user_path_get(user_path, sizeof(user_path));
+    int rc = fep_boot_user_path_get(user_path, sizeof(user_path));
     if (rc) {
         user_path[0] = 0; /* Invalid path disables learning, never guess a file. */
         kprintf(ATTR_RED, "IME: learning path unavailable (rc=%d)\r\n", rc);
     }
-    rc = fep_store_open(&g_ime.store, IME_DICT_PATH, user_path);
+    rc = fep_store_open(&g_ime.store, user_path);
     if (rc) return rc;
     g_ime.dict_loaded = 1;
     ime_kkc_boot();
@@ -210,9 +207,7 @@ void ime_set_mode(int mode)
     if (!services_public) return;
     if (mode < IME_MODE_OFF || mode > IME_MODE_KATAKANA) return;
 
-    /* FEP ON 時は辞書を遅延オープンする (ime_toggle と同じ)。
-     * これを欠くと store.system.db が NULL のまま fep_store_search が常に
-     * 0 件を返し、変換がかな確定にフォールバックする。 */
+    /* 停止後の再開では学習接続も戻す (ime_toggle と同じ)。 */
     if (mode != IME_MODE_OFF && !g_ime.dict_loaded) {
         if (ime_dict_boot() == 0) {
             g_ime.dict_loaded = 1;

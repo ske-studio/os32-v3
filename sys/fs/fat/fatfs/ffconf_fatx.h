@@ -1,4 +1,4 @@
-/* FatFs R0.15, loop and USB module only. */
+/* FatFs R0.15, numbered HD, loop and USB module. */
 #ifndef OS32_FATX_EXFAT
 #define OS32_FATX_EXFAT 0
 #endif
@@ -7,7 +7,7 @@
 #define FF_FS_MINIMIZE 0
 #define FF_USE_FIND 0
 #ifndef FF_USE_MKFS
-#define FF_USE_MKFS 0
+#define FF_USE_MKFS 1
 #endif
 #define FF_USE_FASTSEEK 0
 #define FF_USE_EXPAND 0

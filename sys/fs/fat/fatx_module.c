@@ -22,10 +22,9 @@ static int fatx_start(struct module_record *r, u32 entry, u32 *exports)
     return init(&candidate) ? MODULE_INIT_FAILED : 0;
 }
 
-static void *fatx_first_mount(int dev_id)
+static int fatx_load(void)
 {
-    int type = VFS_MOUNT_DEV_TYPE(dev_id);
-    if (type != VFS_DEV_LOOP && type != VFS_DEV_USB) return 0;
+    if (fatx_ops.mount != fatx_first_mount) return 1;
     struct module_handle fatx_handle;
     u32 pair = 0;
     int pair_valid = platform_module_pair(&pair);
@@ -46,7 +45,28 @@ static void *fatx_first_mount(int dev_id)
     if (rc) return 0;
     fatx_ops = *candidate.ops;
     fatx_ops.name = "fat";
-    return fatx_ops.mount(dev_id);
+    return 1;
+}
+
+static void *fatx_first_mount(int dev_id)
+{
+    int type = VFS_MOUNT_DEV_TYPE(dev_id);
+    if (type != VFS_DEV_LOOP && type != VFS_DEV_USB &&
+        !(type == VFS_DEV_HD && VFS_HD_PART(dev_id))) return 0;
+    return fatx_load() ? fatx_ops.mount(dev_id) : 0;
+}
+
+int platform_fat_format(int drv)
+{
+    if ((unsigned)drv > 255 || !VFS_HD_PART(drv)) return -10;
+    int unit = VFS_HD_UNIT(drv);
+    struct fat_part part;
+    int rc = platform_fat_part(unit, VFS_HD_PART(drv), 1, &part);
+    if (rc) return rc == -1 ? -19 : rc;
+    if (part.sectors < 65536 || (!part.fat32 && part.sectors > 4193280)) return -10;
+    if (vfs_part_busy(unit, part.start, part.sectors) >= 0) return -17;
+    if (!fatx_load()) return -4;
+    return candidate.format(unit, &part);
 }
 
 int fatx_resident_init(void)

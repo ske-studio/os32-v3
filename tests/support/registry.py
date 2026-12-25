@@ -5,11 +5,40 @@ import re
 import tomllib
 
 BUNDLE_SECONDS = 900
-FIELDS = set("id spec subsystem level sources environment arch needs expect limits gates mutations".split())
+FIELDS = set("id class spec subsystem level sources environment arch needs expect limits gates mutations".split())
 OWNERS = set("kern hal arch platform dev gfx sound input fs net kapi boot lib sdk userland tools integration system infra".split())
 # checks-host (restructure-build.yml → restructure-check-bundle.yml) uses runner Python + pip PyYAML (see ci.prerequisites).
 HOST_ENVIRONMENTS = ("python", "python-yaml")
 ENVIRONMENTS = {"qemu-ppc", "qemu-ppc-net", *HOST_ENVIRONMENTS, "linux-x86-cross", "linux-ppc-cross", "linux-cross"}
+
+
+ALWAYS = {"kernel", "boot", "fdcmd", "util", "shell", "devtool"}
+CLASS_PATHS = {
+    "gui": ("userland/gshell", "userland/rust", "userland/libos32term", "userland/libos32term_render",
+            "sdk/rust/os32api/src"),
+    "lib": ("userland/lib", "sdk"),
+    "device": ("sys/dev", "sys/hal/gfx", "sys/hal/sound", "sys/hal/input", "sys/kern/gfx", "sys/kern/ime",
+               "lib/os32_opna", "lib/os32_kkc", "sys/platform/pc98/geforce", "sys/platform/pc98/input",
+               "sys/platform/pc98/video", "sys/platform/pc98/scsi.h", "sys/platform/pc98/kdebug/kselftest/gfx_ledger.inc",
+               "sys/include/geforce_contract.h", "sys/include/gfinit_contract.h",
+               "sdk/include/os32/os32_snd2.h", "sys/include/display_provider.h",
+               "sys/platform/powermac/usb_platform.c", "sys/platform/powermac/dac_window.c"),
+    "app": ("userland/diag", "userland/x86", "userland/ppc", "userland/cmds/mucom", "lib/mucom88"),
+}
+
+
+def class_owns(group, path):
+    if group == "app" and path.startswith("userland/ppc/sh/"):
+        return False
+    if group == "device" and re.fullmatch(r"(lib/gfx2_|sys/include/gfx_|sdk/include/os32/os32_gfx2)[^/]*[.]h", path):
+        return True
+    if group in ("lib", "gui") and path.startswith("sdk/"):
+        if path.startswith("sdk/include/") or path in ("sdk/kapi.json", "sdk/os32_generations.py",
+                "sdk/rust/os32api/src/generations.rs", "sdk/rust/os32api/src/kapi_generated.rs"):
+            return False
+        if group == "lib" and path.startswith("sdk/rust/os32api/src/"):
+            return False
+    return any(path == base or path.startswith(base + "/") for base in CLASS_PATHS[group])
 
 
 def demand(condition, message):
@@ -63,6 +92,10 @@ def validate(checks, root=None):
         demand(row["level"] in ("L0", "L1", "L2", "L3", "L4", "L5", "M"), "invalid level")
         for field in ("sources", "needs", "gates"):
             demand(strings(row[field], empty=field == "needs"), f"invalid {field}")
+        group = row["class"]
+        demand(string(group) and (group in ALWAYS or group in CLASS_PATHS), f"{name}: unknown class")
+        demand(group in ALWAYS or any(class_owns(group, path) for path in row["sources"]),
+               f"{name}: no {group} source")
         demand(set(row["gates"]) <= {"push", "main"}, "unknown gate")
         spec = row["spec"]
         demand(isinstance(spec, dict) and spec.keys() == {"path", "section"}, "invalid spec")

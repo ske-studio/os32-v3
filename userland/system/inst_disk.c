@@ -32,8 +32,7 @@ void inst_need_dir(InstNeed *n)
 int inst_check_space(unsigned long part_sectors, const InstNeed *n, InstRoom *out)
 {
     Ext2Layout l;
-    unsigned long meta = 0, g, free_blocks, free_inodes, need_blocks, need_inodes;
-    unsigned long entries;
+    unsigned long meta = 0, g, free_blocks, free_inodes;
 
     if (out) {
         out->free_blocks = 0;
@@ -53,6 +52,14 @@ int inst_check_space(unsigned long part_sectors, const InstNeed *n, InstRoom *ou
     free_inodes = (l.inodes_count > INST_EXT2_RESERVED_INODES)
                   ? l.inodes_count - INST_EXT2_RESERVED_INODES : 0UL;
 
+    return inst_check_free(n, free_blocks, free_inodes, out);
+}
+
+int inst_check_free(const InstNeed *n, unsigned long free_blocks, unsigned long free_inodes,
+                    InstRoom *out)
+{
+    unsigned long entries, need_blocks, need_inodes;
+    if (n->too_big) return INST_E_FILE_SIZE;
     /* ディレクトリ項目 (8 B + 名前、4 B 揃え) は 1 ブロックに 16 件と多めに数え、
      * 各ディレクトリの 1 ブロックに加える */
     entries = n->files + n->dirs;

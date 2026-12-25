@@ -411,6 +411,14 @@ def exercise(command):
     if "checking again" in run(path, "-y", 0) or field(path, 1024 + 58, "H") != 1:
         raise Failure("FAIL unmarked recheck")
 
+    path = create("primary-ext-attr", groups=2)
+    # Linux can set EXT_ATTR only in the primary superblock on first use.
+    field(path, 1024 + 92, value=0x0008)
+    run(path, "-n", 0, "Phase 5")
+    # A different compat bit (DIR_INDEX) must still match the backup.
+    field(path, 1024 + 92, value=0x0008 | 0x0020)
+    run(path, "-n", 8, "VALUES IN SUPER BLOCK DISAGREE")
+
     path = create("large-file", groups=2)
     field(path, 1024 + 100, value=field(path, 1024 + 100) | 2)
     run(path, "-n", 0, "Phase 5")

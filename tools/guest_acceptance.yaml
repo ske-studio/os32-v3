@@ -1,39 +1,21 @@
 # 手動・道具による受入。各項目の contract は期待の出所。
-- id: e9-nop
+- id: e9-ring3_fault
   gate: e9
   contract: userland/diag/x86/ring3_marker.h
   mode: manual
   prereq: "17MB, current ini; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: nop
+  entry: ring3_fault
   observe:
   - 'kernel.map: __bss_end, fault_kill_count'
   - 'SHM discovery and target: ring3_marker.h PM acceptance table'
   - 'serial #PF addr, shell/ver'
   expect:
-    marker_row: nop
-    tag: NOP!
-    completion: DONE
-    armed: 0
-    kill_delta: 0
-    serial_addr: null
-  evidence: ~/os32-tmp/evidence/<日付>/<case id>/
-- id: e9-ring3_hello
-  gate: e9
-  contract: userland/diag/x86/ring3_marker.h
-  mode: manual
-  prereq: "17MB, current ini; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: ring3_hello
-  observe:
-  - 'kernel.map: __bss_end, fault_kill_count'
-  - 'SHM discovery and target: ring3_marker.h PM acceptance table'
-  - 'serial #PF addr, shell/ver'
-  expect:
-    marker_row: ring3_hello
-    tag: RNG3
-    completion: DONE
-    armed: 0
-    kill_delta: 0
-    serial_addr: null
+    marker_row: ring3_fault
+    tag: FLT?
+    completion: 0
+    armed: ARMD
+    kill_delta: 1
+    serial_addr: marker.target
   evidence: ~/os32-tmp/evidence/<日付>/<case id>/
 - id: e9-A
   gate: e9
@@ -126,6 +108,19 @@
     kill_delta: 1
     serial_addr: 0x6A000
   evidence: ~/os32-tmp/evidence/<日付>/<case id>/
+- id: e9-shm_reuse_test
+  gate: e9
+  contract: userland/diag/x86/shm_reuse_test.c
+  mode: manual
+  prereq: "17MB, current ini; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: shm_reuse_test
+  observe:
+  - 'shell output: RC and PASS summary'
+  expect:
+    rc: 0
+    passed: 4
+    total: 4
+  evidence: ~/os32-tmp/evidence/<日付>/<case id>/
 - id: e9-db_test
   gate: e9
   contract: userland/diag/db_test.c
@@ -151,6 +146,19 @@
     rc: 0
     passed: 42
     total: 42
+  evidence: ~/os32-tmp/evidence/<日付>/<case id>/
+- id: e10b-shm_reuse_test
+  gate: e10b
+  contract: userland/diag/x86/shm_reuse_test.c
+  mode: manual
+  prereq: "17MB, current ini; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: shm_reuse_test
+  observe:
+  - 'shell output: RC and PASS summary'
+  expect:
+    rc: 0
+    passed: 4
+    total: 4
   evidence: ~/os32-tmp/evidence/<日付>/<case id>/
 - id: e10b-db_test
   gate: e10b
@@ -467,6 +475,58 @@
     offscreen_drawable: true
     nonowner_display_unchanged: true
   evidence: ~/os32-tmp/evidence/<日付>/<case id>/
+- id: e11a2-self-identity
+  gate: e11
+  contract: userland/diag/x86/h3/protocol.h
+  mode: manual
+  prereq: "e11c connects the public value slot and H3_SELF_IDENTITY adapter; a2 default remains host publication; protocol unchanged; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: launch h3a and h3b with opt-in adapter; freeze before host publication; compare each self-published owner and generation to tools/h3_park_resume.py identity(index); repeat after slot reuse
+  observe:
+  - Internal caller_identity_get app_id, owner and generation match live AS and host observer
+  - SHM owner is written before generation commit; no identity from the other AS or previous generation
+  - Run h3 park-resume fault and STOP cases with the normal PM playbook after comparison
+  expect:
+    two_AS_identity_match: true
+    reused_slot_generation_match: true
+    protocol_unchanged: true
+  evidence: ~/os32-tmp/evidence/<日付>/<case id>/
+- id: e11b1-lockwrite-first
+  gate: e11
+  contract: docs/09_exec.md#ring3-の-user-写像-exec_run-が-as-を作るときに立てるもの
+  mode: manual
+  prereq: "PM deploys matching b1 kernel and shm_reuse_child; verify ver image and new kernel.map; 17MB current ini; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: record fault_kill_count then run shm_reuse_child lockwrite first; capture marker and fault before any next SHM allocation; run ver
+  observe:
+  - Find SL marker (label 0x4c53 at B+16, self B at B+20), separate from locked target block
+  - B+0 is SLK? (0x3f4b4c53); B+8 is allocated locked block start; B+12 is ARMD; B+4 remains zero
+  - Serial CPL3 PF address equals B+8; read saved PF error 7; fault_kill_count delta from pre-launch is one
+  - Allocation failure, absent marker, wrong fault address or SURV is failure; shell and ver respond
+  expect:
+    target_page: first
+    completion: 0
+    armed: ARMD
+    kill_delta: 1
+    pf_error: 7
+    shell_alive: true
+  evidence: ~/os32-tmp/evidence/<日付>/<case id>/
+- id: e11b1-lockwrite-last
+  gate: e11
+  contract: docs/09_exec.md#ring3-の-user-写像-exec_run-が-as-を作るときに立てるもの
+  mode: manual
+  prereq: "same matching b1 build as e11b1-lockwrite-first; a separate launch is required because the first store kills; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: record fault_kill_count then run shm_reuse_child lockwrite last; capture marker and fault before next SHM allocation; run ver and shm_reuse_test
+  observe:
+  - Same SL/SLK? marker protocol as first; B+8 equals locked block start plus 0x3000 (last 4KB page of 16KB block)
+  - B+12 ARMD and B+4 zero; CPL3 PF address equals B+8, error 7, kill delta one; no SURV
+  - shm_reuse_test subsequently passes 4/4, proving free and owner-exit restore all pages writable for next AS
+  expect:
+    target_page: last
+    completion: 0
+    armed: ARMD
+    kill_delta: 1
+    pf_error: 7
+    shm_reuse_passed: 4
+  evidence: ~/os32-tmp/evidence/<日付>/<case id>/
 - id: e11b1-low-user-and-v86
   gate: e11
   contract: docs/09_exec.md#ring3-の-user-写像-exec_run-が-as-を作るときに立てるもの
@@ -524,11 +584,24 @@
   - 'CPL3とCPL0で既存の一覧・補完が成功し、窓境界で欠落しない。正常一覧のfault増分0'
   - 'filer一覧と枝展開が成功、dry同期は書込みなし'
   evidence: ~/os32-tmp/run/e11/e11c3-ls/
+- id: e11c3-identity
+  gate: e11
+  contract: tools/h3_park_resume.py
+  mode: manual
+  prereq: "PMが統合ビルドをNHDに配備して反映照合; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: h3a / h3b / shm_reuse_test
+  observe:
+  - 'h3a/b自己公開owner/generation == host identity()、initがSHMを書かない'
+  - 'park/resume・再起動generation更新・shm_reuse_test PASS、db_test/db_v50_test回帰'
+  expect:
+  - 'owner/generation照合が成功、initのhost書込み0、再起動は新generation'
+  - 'shm_reuse_test PASS 4/4、db_test/db_v50_test回帰PASS、h3の各fault/STOPが従来の契約どおり'
+  evidence: ~/os32-tmp/run/e11/e11c3-identity/
 - id: e11b2-isolation
   gate: e11
   contract: docs/09_exec.md#ring3-の-user-写像-exec_run-が-as-を作るときに立てるもの
   mode: manual
-  prereq: "PM integrated generation-3 build deployed; new kernel.map; 17MB current ini; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "PM integrated generation-4 build deployed; new kernel.map; 17MB current ini; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: ring3_guard bb; v86 -d; v86 -b
   observe:
   - Confirm boot kselftest_pass=289 and kselftest_fail=0; map_user_keep still counts one check; f13a adds mem_stat:TRUSTED AS extents (288+1, source expectation; collect the actual boot result)
@@ -552,17 +625,17 @@
   gate: e11
   contract: docs/09_exec.md#ring3-の-user-写像-exec_run-が-as-を作るときに立てるもの
   mode: manual
-  prereq: "PM integrated generation-3 build and saved generation-2 binary; KAPI v72 in both; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: Launch saved generation-2 program, then rebuilt generation-3 program
+  prereq: "PM integrated generation-4 build and saved generation-3 binary; KAPI v114 in both; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: Launch saved generation-3 program, then rebuilt generation-4 program
   observe:
   - Confirm header memory_layout_generation differs while KAPI version and all other generations agree
   - Old binary is rejected with memory layout generation mismatch before entry/AS allocation
   - New binary starts normally; verify generation manifests and shell/ver response
-  - '世代2の写しは現行v72 appのヘッダ memory_layout_generation (offset 52) だけを2にした隔離コピー。sdk/os32x_hdr.py parse_headerで要求版72と他3世代の一致を確認し、元とコピーのSHA256・差分を保存する (accept_f12/gen2.logと同じ形)。保存済みv71_originalsとは別物'
+  - '世代3の写しは現行v114 appのヘッダ memory_layout_generation (offset 52) だけを3にした隔離コピー。sdk/os32x_hdr.py parse_headerで要求版114と他3世代の一致を確認し、元とコピーのSHA256・差分を保存する (accept_f12/gen3.logと同じ形)。保存済みv71_originalsとは別物'
   expect:
-    generation_2_rejected: true
-    generation_3_runs: true
-    kapi_version: 72
+    generation_3_rejected: true
+    generation_4_runs: true
+    kapi_version: 114
   evidence: ~/os32-tmp/evidence/<日付>/<case id>/
 
 # e12 configuration matrix; accepted scope is restricted to RESULT observations.
@@ -574,7 +647,7 @@
   prereq: "8MB planar; H-4 configuration batch; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: Full T2e acceptance suite
   observe: &id001
-  - Use rebuilt generation-3 binaries and matching kernel.map; record hashes, __bss_end, backend and RAM.
+  - Use rebuilt generation-4 binaries and matching kernel.map; record hashes, __bss_end, backend and RAM.
   - Run gfx200_test/gfx_demo200, Japanese gdi_test/t5a_display and present; GUI -> CUI -> GUI; window
     -> fullscreen DISPLAY -> window.
   - Ordinary GUI low VRAM/device direct writes must kill; E low BB must kill.
@@ -699,7 +772,7 @@
   gate: F-6
   contract: userland/diag/mem_map_test.c
   mode: manual
-  prereq: "KAPI 72, 17MB, current ini; PM deploy and fresh kernel.map; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "KAPI 114, 17MB, current ini; PM deploy and fresh kernel.map; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: mem_map_test
   observe:
   - 'Run mem_map_test: require PASS mem_map invalid addresses survived and PASS mem_map control, exit 0, kill delta 0'
@@ -724,7 +797,7 @@
   gate: F-7
   contract: userland/diag/sbrk_grow_test.c
   mode: manual
-  prereq: "KAPI 72, memory layout 3, 17MB, current ini; PM deploy USER CRT binaries and fresh kernel.map; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "KAPI 114, memory layout 4, 17MB, current ini; PM deploy USER CRT binaries and fresh kernel.map; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: sbrk_grow_test
   observe:
   - 'Record fault_kill_count and exec_as_leftover_pages before and after sbrk_grow_test'
@@ -739,11 +812,51 @@
     leftover: 0
   evidence: ~/os32-tmp/evidence/<日付>/f6-sbrk-grow/
 
+- id: f7-malloc-arena
+  gate: F-8
+  contract: userland/diag/malloc_arena_test.c
+  mode: manual
+  prereq: "KAPI 114, memory layout 4, 17MB, current ini; PM deploy USER adapter binaries and fresh kernel.map; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: malloc_arena_test
+  observe:
+  - 'Record fault_kill_count and exec_as_leftover_pages before and after malloc_arena_test'
+  - 'Require malloc_arena_test PASS and exit 0; explicitly grow primary to keep+3 pages or more, restore break, then primary EXACT blocker forces secondary nano allocation'
+  - 'Require cross-arena realloc preserves all old bytes, free permits EXACT remap of the management page and whole secondary arena, printf output is visible'
+  - 'Require kill delta 0 and leftover 0; run heap_test (64KiB malloc now uses TOPDOWN direct maps; 64KiB mem_alloc uses one EXEC_LARGE extent per allocation (f10)), sbrk_grow_test, db_test and db_v50_test regressions'
+  - '共通実手順: gfx_demo200はESC待ち。アプリへESCを届けて終了し、rshellへESCが届いて閉じた場合はCPL0 shellからrshellを開き直す。GUIはgshellのRunダイアログから起動 (tools/ops/gui_gate.py)。f12-consumersのinstall dry/cdinst dryはdry引数ではなくf13-f14-installer-cancelの画面拒否経路を指す'
+  - 'extentの採取はtools/ops/as_extents_at_teardown.pyのteardown入口bp (f13-consumers observe参照): 終了直前の総数・kind別を保存。生存期間中の最大値はこの台本の観測ではない。resident usedはexec_heap+8とCPL0常駐shellから打つmemの実測システム行を前後照合する'
+  expect:
+    total: 196664
+    exit: 0
+    kill_delta: 0
+    leftover: 0
+  evidence: ~/os32-tmp/evidence/<日付>/f7-malloc-arena/
+
+- id: f8-large-aligned
+  gate: F-8
+  contract: sdk/allocator/nano_adapter.c
+  mode: manual
+  prereq: "KAPI 114, memory layout 4; PM deploy rebuilt malloc_arena_test and alloc_demo; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: malloc_arena_test
+  observe:
+  - 'Require malloc_arena_test PASS and exit 0 for 65535/65536/65537, all calloc bytes zero, 65536/65537 free permits EXACT remap of the whole direct map'
+  - 'Run alloc_demo: require PASS and exit 0, align 4096 pointer, explicit zeroing and writable tail; raw bytes including Rust alignment/prefix use the f10 threshold'
+  - 'Record fault_kill_count and exec_as_leftover_pages before and after; require kill delta 0 and leftover 0'
+  - 'Run heap_test, sbrk_grow_test, db_test and db_v50_test regressions; 64KiB malloc uses direct map'
+  - '共通実手順: gfx_demo200はESC待ち。アプリへESCを届けて終了し、rshellへESCが届いて閉じた場合はCPL0 shellからrshellを開き直す。GUIはgshellのRunダイアログから起動 (tools/ops/gui_gate.py)。f12-consumersのinstall dry/cdinst dryはdry引数ではなくf13-f14-installer-cancelの画面拒否経路を指す'
+  - 'extentの採取はtools/ops/as_extents_at_teardown.pyのteardown入口bp (f13-consumers observe参照): 終了直前の総数・kind別を保存。生存期間中の最大値はこの台本の観測ではない。resident usedはexec_heap+8とCPL0常駐shellから打つmemの実測システム行を前後照合する'
+  expect:
+    total: 196664
+    exit: 0
+    kill_delta: 0
+    leftover: 0
+  evidence: ~/os32-tmp/evidence/<日付>/f8-large-aligned/
+
 - id: f9-exec-heap
   gate: F-10
   contract: userland/diag/exec_heap_test.c
   mode: manual
-  prereq: "KAPI 72, memory layout 3; PM deploy current kernel and exec_heap_test with 65536-byte heap; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "KAPI 114, memory layout 4; PM deploy current kernel and exec_heap_test with 65536-byte heap; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: exec_heap_test
   observe:
   - 'Parent and child both run /usr/bin/exec_heap_test.bin registered in userland/deploy.yaml; child argument is --child'
@@ -764,7 +877,7 @@
   gate: F-11
   contract: userland/diag/exec_heap_test.c
   mode: manual
-  prereq: "KAPI 72, memory layout 3; PM deploy current kernel, exec_heap_test and heap_test with 65536-byte INITIAL; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "KAPI 114, memory layout 4; PM deploy current kernel, exec_heap_test and heap_test with 65536-byte INITIAL; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: exec_heap_test
   observe:
   - 'Require parent and --child PASS and exit 0: 65535 pointer modulo 4096 is 8, 65536/65537 modulo is 0, initial LARGE bytes zero and full write/read patterns preserved across nested exec'
@@ -781,30 +894,76 @@
     leftover: 0
   evidence: ~/os32-tmp/evidence/<日付>/f10-exec-large/
 
+- id: f11-nano-trim
+  gate: F-13
+  contract: userland/diag/malloc_arena_test.c
+  mode: manual
+  prereq: "KAPI 114, memory layout 4, 17MB; PM deploy rebuilt USER malloc_arena_test and verify its binary; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: malloc_arena_test
+  observe:
+  - 'Require PASS 196664/196664 and exit 0; explicitly grow primary to keep+3 pages or more before the blocker, record primary_limit; after f8, restore the primary break to brk and trim at least one page'
+  - 'Require EXACT remap of [primary_limit - pages*4096, primary_limit), unmap, and malloc(TEST_REQUEST) from primary'
+  - 'The returned range ends at the adjacent EXACT block start: this removes an extent tail, not a middle split'
+  - 'Record fault_kill_count and exec_as_leftover_pages before/after; require kill delta 0 and teardown leftover 0'
+  - 'Run sbrk_grow_test, heap_test, db_test and db_v50_test regressions; notification delivery is deferred to g'
+  - '共通実手順: gfx_demo200はESC待ち。アプリへESCを届けて終了し、rshellへESCが届いて閉じた場合はCPL0 shellからrshellを開き直す。GUIはgshellのRunダイアログから起動 (tools/ops/gui_gate.py)。f12-consumersのinstall dry/cdinst dryはdry引数ではなくf13-f14-installer-cancelの画面拒否経路を指す'
+  - 'extentの採取はtools/ops/as_extents_at_teardown.pyのteardown入口bp (f13-consumers observe参照): 終了直前の総数・kind別を保存。生存期間中の最大値はこの台本の観測ではない。resident usedはexec_heap+8とCPL0常駐shellから打つmemの実測システム行を前後照合する'
+  expect:
+    total: 196664
+    exit: 0
+    trim_pages_min: 1
+    kill_delta: 0
+    leftover: 0
+    teardown:
+      fault_kill_count_delta: 0
+      exec_as_leftover_pages: 0
+  evidence: ~/os32-tmp/evidence/<日付>/f11-nano-trim/
+
+# f12: PM executes after landing f12 and before f13; host evidence is not guest acceptance.
 - id: f12-generation
   gate: f12
   contract: docs/09_exec.md
   mode: manual
-  prereq: "17MB; PM deploy matching memory layout 3 build and saved memory layout 2 app/shlib copies; KAPI 72 and other generations match; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: saved memory layout 2 app and shlib; rebuilt memory layout 3 app and shlib
+  prereq: "17MB; PM deploy matching memory layout 4 build and saved memory layout 3 app/shlib copies; KAPI 114 and other generations match; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: saved memory layout 3 app and shlib; rebuilt memory layout 4 app and shlib
   observe:
   - 'Verify headers/manifests/hashes; reject both old app and old shlib with memory layout generation mismatch (reason 3) before entry/AS allocation'
-  - '世代2のapp/shlibは現行v72成果物の隔離コピーでヘッダoffset52 (memory_layout_generation) だけを2にする。parse_headerで他3世代・min_api_ver=72・kapi_data_offを照合しSHA256/変更バイトを保存 (gen2.logと同じ形)。shlib実ゲスト拒否はf13-f14-generation-shlibで観測。Rebuilt app and shlib start normally; shell/ver responds'
+  - '世代3のapp/shlibは現行v114成果物の隔離コピーでヘッダoffset52 (memory_layout_generation) だけを3にする。parse_headerで他3世代・min_api_ver=114・kapi_data_offを照合しSHA256/変更バイトを保存 (gen3.logと同じ形)。shlib実ゲスト拒否はf13-f14-generation-shlibで観測。Rebuilt app and shlib start normally; shell/ver responds'
   - '共通実手順: gfx_demo200はESC待ち。アプリへESCを届けて終了し、rshellへESCが届いて閉じた場合はCPL0 shellからrshellを開き直す。GUIはgshellのRunダイアログから起動 (tools/ops/gui_gate.py)'
   - 'extentの採取はtools/ops/as_extents_at_teardown.pyのteardown入口bp (f5b-mem-map observe参照): 終了直前の総数・kind別を保存。生存期間中の最大値はこの台本の観測ではない。resident usedはexec_heap+8とCPL0常駐shellから打つmemの実測システム行を前後照合する'
   expect:
-    generation_2_app_rejected: true
-    generation_2_shlib_rejected: true
-    generation_3_runs: true
-    kapi_version: 72
+    generation_3_app_rejected: true
+    generation_3_shlib_rejected: true
+    generation_4_runs: true
+    kapi_version: 114
   evidence: ~/os32-tmp/evidence/<日付>/f12-generation/
+
+- id: f12-startup
+  gate: f12
+  contract: sys/include/memmap.h
+  mode: manual
+  prereq: "17MB; PM deploy memory layout 4 kernel and rebuilt USER programs, matching kernel.map; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: heap_test; sbrk_grow_test; exec_heap_test parent/--child; malloc_arena_test; shell/gshell child launch and return
+  observe:
+  - 'Record libc initial limit = page_up(img_end)+PAGE_SIZE; exec_heap heap_sz=0 is64KiB, explicit size is page-rounded with64KiB minimum; stack maps full exec_stack_bytes'
+  - 'Require heap_test and sbrk_grow_test PASS; f9/f10 parent/child content and classification preserved; parent heap is restored without reinitialization'
+  - 'Require f11 trim>=1page, EXACT remap of returned tail, malloc from primary and PASS196664/196664'
+  - 'CPL0常駐shellのプロンプトでmemを実行 (shからではない): 実測 Shell band sbrk上限=00375000 (g_api->sbrk_heap_limit == MEM_SHELL_GUARD)、実測システム行 resident_heap_total=462848 B (452KiB)。only smaller explicit request shrinks; record fault_kill_count delta0 and teardown leftover0'
+  - '共通実手順: gfx_demo200はESC待ち。アプリへESCを届けて終了し、rshellへESCが届いて閉じた場合はCPL0 shellからrshellを開き直す。GUIはgshellのRunダイアログから起動 (tools/ops/gui_gate.py)。f12-consumersのinstall dry/cdinst dryはdry引数ではなくf13-f14-installer-cancelの画面拒否経路を指す'
+  - 'extentの採取はtools/ops/as_extents_at_teardown.pyのteardown入口bp (f13-consumers observe参照): 終了直前の総数・kind別を保存。生存期間中の最大値はこの台本の観測ではない。resident usedはexec_heap+8とCPL0常駐shellから打つmemの実測システム行を前後照合する'
+  expect:
+    exit: 0
+    kill_delta: 0
+    leftover: 0
+    malloc_arena_total: 196664
+  evidence: ~/os32-tmp/evidence/<日付>/f12-startup/
 
 - id: f12-8mb-startup
   gate: H-4
   contract: docs/tasks/DEFERRED_TESTS.md#H-4
   mode: manual
   status: deferred
-  prereq: "8MB; PM configuration batch H-4 with matching memory layout 3 build/kernel.map; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "8MB; PM configuration batch H-4 with matching memory layout 4 build/kernel.map; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: gui_demo; heap_test; sbrk_grow_test; exec_heap_test; db_test; db_v50_test
   observe:
   - 'Record actual RAM/backend, hashes, boot kselftest_fail, launch/return and resources returned; host K7 gui_demo shape uses94/768pages including4shlib data pages, this is not guest acceptance'
@@ -816,15 +975,15 @@
     kselftest_fail: 0
   evidence: ~/os32-tmp/evidence/<日付>/f12-8mb-startup/
 
-# f13: current v72 playbook. Host controls are not live guest acceptance.
+# f13: current v114 playbook. Host controls are not live guest acceptance.
 - id: f13-mem-stat
   gate: f13
   contract: userland/diag/mem_stat_test.c
   mode: manual
-  prereq: "Paired module RUNNING (kdebug_state == 1 and kdebug_pair_crc == ver Image CRC); PM deploy matching v75 kernel/shell/sh and mem_stat_test, verify deployed binaries, new kernel.map and boot result; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "Paired module RUNNING (kdebug_state == 1 and kdebug_pair_crc == ver Image CRC); PM deploy matching v75 kernel/shell/sh and both mem_stat tests, verify deployed binaries, new kernel.map and boot result; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: mem_stat_test; CPL3 sh mem; CPL0 resident shell mem
   observe:
-  - 'Require mem_stat_test PASS self=<2..5> others=<the other three IDs in ascending order> and mem_stat_test: PASS 20/20, exit 0. ID is read from self before other-ID tests; USER accepts system/self and rejects every other ID with INVAL and out unchanged, including short/zero-size refusal'
+  - 'Require mem_stat_test PASS self=<2..5> others=<the other three IDs in ascending order> and mem_stat_test: PASS 20/20 and mem_stat_compat_test: PASS 17/17, exit 0. ID is read from self before other-ID tests; USER accepts system/self and rejects every other ID with INVAL and out unchanged, including short/zero-size refusal'
   - 'CPL3 shでmem: 従来5行の順を保ち、実測システム行 (kheap_total/used/free, phys_total_pages/free_pages, resident_heap_total/used) と自分だけ。CPL0 resident sbrk上限の実測行は出ない'
   - 'P3修正後のアプリ表示は1本3行: 実測 app=<id> st=<state> fl=<flags> ext=<extents_total> [LIBC_INITIAL,EXEC_INITIAL,ANON,EXEC_ARENA,EXEC_LARGE] free=<extents_free> ar=<arenas> heap=<exec_heap_used>B; img=<MEM_EXEC_LOAD_ADDR 80100000>-<img_end> 主端=<primary_mapped_end> libc初=<sbrk_heap_limit> 窓0=<page_up(img_end)>-88000000; 端/TD=<exec_heap_cur_end>-<guard_b> stk=<stack_top-stack_size>-<stack_top>/<stack_size>B 初=<exec_heap_base>+<exec_heap_size>B。fixtureの計数値をゲストの期待にしない'
   - 'CPL3 sh終了後、CPL0常駐shellのプロンプトでmem: live appがなければ (app なし) の1行。FREE IDのNOTFOUNDは表示しない。live appを置いた場合はID2..5の該当だけ3行ずつ。system/他エラーはerror行で残す'
@@ -843,11 +1002,29 @@
     leftover: 0
   evidence: ~/os32-tmp/evidence/<日付>/f13-mem-stat/
 
+- id: f13-generation
+  gate: f13
+  contract: sys/kern/exec/os32x_hdr.c
+  mode: manual
+  prereq: "PM deploy matching v114 build; current hello_r3, shell, sh and gshell; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: rebuilt hello_r3 app; rebuilt shell; rebuilt sh; rebuilt gshell
+  observe:
+  - 'sdk/os32x_hdr.py parse_header で hello_r3.bin の min_api_ver=114、format5/ABI5/memory4/shlib_protocol0、kapi_data_off=1544 を確認する。hello_r3 が正常終了し、shell と ver が応答する。'
+  - '実際に配備したshell.bin/sh.bin/gshell.binのヘッダmin_api_ver=114をそれぞれ確認。app.conf shell/sh=112, gshell=105と実ヘッダfloor114を区別する。inputs.jsonにはKAPI版の欄がないため要求版をそれから読まない'
+  expect:
+    current_hello_r3_runs: true
+    shell_min_api_ver: 114
+    sh_min_api_ver: 114
+    gshell_min_api_ver: 114
+    kill_delta: 0
+    leftover: 0
+  evidence: ~/os32-tmp/evidence/<日付>/f13-generation/
+
 - id: f13-f14-installer-cancel
   gate: F-14
   contract: userland/system/install.c
   mode: manual
-  prereq: "隔離した NHD の写し、または原本を退避済み ([D2]); PM媒体バッチ; matching v72 install FD and CD; readable hd0 with valid geometry/capacity; new binary hashes/map. FD起動またはルートが完全なinstall FD、CDはcd0からmount可能; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "隔離した NHD の写し、または原本を退避済み ([D2]); PM媒体バッチ; matching v114 install FD and CD; readable hd0 with valid geometry/capacity; new binary hashes/map. FD起動またはルートが完全なinstall FD、CDはcd0からmount可能; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: install (no dry argument); cdinst (no dry argument); GUI/画面キーボードで拒否、rshell自動入力を使わない
   observe:
   - 'install: FDに /VMKRNL.LZ4, /sys/boot_hdd.bin, /sys/loader_h.bin, /sys/shell.bin と /sys,/bin,/sbin,/etc の完全な集合を用意 (install.c:55-58, :443-467, :485-497)。引数の特別経路はrecover/revert-settingsだけ (:527-534)、通常のinstallを起動'
@@ -867,7 +1044,7 @@
   gate: F-14
   contract: userland/rust/filer/src/model.rs
   mode: manual
-  prereq: "PM matching v72 GUI build; populated directory tree; gshell Run dialog; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "PM matching v114 GUI build; populated directory tree; gshell Run dialog; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: Rust filer list/expand/refresh (e11c3-ls observe)
   observe:
   - 'gshellのRunダイアログでfilerを起動し、e11c3-ls observeの一覧・枝展開・更新を再実施。ディレクトリ枝を開いてtree_expand (model.rs:744) の子一覧/順序を観測し、F5 (lib.rs:41) で再読込み。数百件でも窓境界で欠落しない'
@@ -882,7 +1059,7 @@
   gate: F-14
   contract: userland/shell/cmd_sys.c
   mode: manual
-  prereq: "matching v72 build; CPL0 resident shell prompt, not CPL3 sh; default resident heap request; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "matching v114 build; CPL0 resident shell prompt, not CPL3 sh; default resident heap request; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: CPL0常駐shellのプロンプトでmem (shからではない)
   observe:
   - '実測 Shell band sbrk上限=00375000 が g_api->sbrk_heap_limit == MEM_SHELL_GUARD を示す。定数 Shell band 行だけでは合格にしない。実測システム行 resident heap total=462848 B (452KiB) を確認し、exec_heap+8のusedと前後比較'
@@ -898,22 +1075,55 @@
   gate: F-14
   contract: sys/kern/exec/os32x_hdr.c
   mode: manual
-  prereq: "PM isolated cold-boot shlib rejection session; matching v72 gui_demo/shlib with memory layout3; record original SHA256, boot medium and /sys/lib/libos32gui.shlib readback; new kernel.elf/map; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: cold boot with generation2 shlib copy, GUI request to CUI fallback, current gui_demo launch refusal; restored generation3 cold boot and gshell Run gui_demo
+  prereq: "PM isolated cold-boot shlib rejection session; matching v114 gui_demo/shlib with memory layout4; record original SHA256, boot medium and /sys/lib/libos32gui.shlib readback; new kernel.elf/map; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: cold boot with generation3 shlib copy, GUI request to CUI fallback, current gui_demo launch refusal; restored generation4 cold boot and gshell Run gui_demo
   observe:
-  - '現行libos32gui.shlibの隔離コピーを作り、memory_layout_generationヘッダoffset52だけを2に変更 (accept_f12/gen2.logのapp写しと同じ形、gen_h2_fixtures.py:61-65)。parse_headerでmin_api_ver72/他3世代/kapi_data_off不変、差分がこの4B内だけ、元と写しのSHA256を保存。本物のv71_originalsは変更しない'
-  - 'shlib_initはbootで1回だけ (sys/platform/pc98/kernel.c:740)。PMが隔離媒体の /sys/lib/libos32gui.shlib に世代2コピーを置いて読み戻しhashを照合しcold boot。現行kernel.elfのnmでg_reject/g_loadedの番地を解決し、実メモリg_reject=SHLIB_REJECT_LAYOUT (1)、g_loaded=0を採る (sys/kern/mm/shlib.c:18-35, sys/kern/mm/shlib.h:26)。os32x_layout_checkの戻り値3とは別の状態。ロード済みセッションでファイルを差し替えただけの結果は数えない'
-  - 'GUI起動要求で GUI shlib: rebuild required (KAPI data layout) -> CUI shell の画面案内とCPL0 shellへの復帰を確認 (sys/platform/pc98/kernel.c:794-802)。同じv72のgui_demo.binはparse_headerでshlib_protocol=1を確認し、CPL0 shellから起動すると Error: required shared library is not loaded で拒否 (sys/kern/exec/exec.c:963-964, :1767-1773)。この起動の前後でexec_entry_calls/AS資源不変、shell/ver応答を確認。boot全体ではCUI shellが起動するため、そのentryを差に混ぜない'
-  - '正しい世代3をPMが復元して読み戻しhashを照合し、再びcold boot。g_reject=0/g_loaded=1とgshell起動・Runから同じgui_demoの正常起動/終了を確認。これはhost prev-memory-generation-shlibの成功とは別の実ゲスト観測、F-14を台本追加だけで閉じない'
+  - '現行libos32gui.shlibの隔離コピーを作り、memory_layout_generationヘッダoffset52だけを3に変更 (accept_f12/gen3.logのapp写しと同じ形、gen_h2_fixtures.py:61-65)。parse_headerでmin_api_ver114/他3世代/kapi_data_off不変、差分がこの4B内だけ、元と写しのSHA256を保存。本物のv71_originalsは変更しない'
+  - 'shlib_initはbootで1回だけ (sys/platform/pc98/kernel.c:740)。PMが隔離媒体の /sys/lib/libos32gui.shlib に世代3コピーを置いて読み戻しhashを照合しcold boot。現行kernel.elfのnmでg_reject/g_loadedの番地を解決し、実メモリg_reject=SHLIB_REJECT_LAYOUT (1)、g_loaded=0を採る (sys/kern/mm/shlib.c:18-35, sys/kern/mm/shlib.h:26)。os32x_layout_checkの戻り値3とは別の状態。ロード済みセッションでファイルを差し替えただけの結果は数えない'
+  - 'GUI起動要求で GUI shlib: rebuild required (KAPI data layout) -> CUI shell の画面案内とCPL0 shellへの復帰を確認 (sys/platform/pc98/kernel.c:794-802)。同じv114のgui_demo.binはparse_headerでshlib_protocol=1を確認し、CPL0 shellから起動すると Error: required shared library is not loaded で拒否 (sys/kern/exec/exec.c:963-964, :1767-1773)。この起動の前後でexec_entry_calls/AS資源不変、shell/ver応答を確認。boot全体ではCUI shellが起動するため、そのentryを差に混ぜない'
+  - '正しい世代4をPMが復元して読み戻しhashを照合し、再びcold boot。g_reject=0/g_loaded=1とgshell起動・Runから同じgui_demoの正常起動/終了を確認。これはhost prev-memory-generation-shlibの成功とは別の実ゲスト観測、F-14を台本追加だけで閉じない'
   expect:
-    generation_2_shlib_rejected: true
+    generation_3_shlib_rejected: true
     shlib_reject_reason: 1
     shlib_loaded_on_reject: 0
     gui_fallback_to_cui: true
     entry_delta_on_reject: 0
-    generation_3_runs: true
+    generation_4_runs: true
   evidence: ~/os32-tmp/evidence/<日付>/f13-f14-generation-shlib/
 
+- id: g-L-1
+  gate: GK-2
+  contract: docs/09_exec.md#gui-slot-への-trim-要求と配送-池不足時
+  mode: manual
+  prereq: "17MB, current ini。構成依存の 8MB planar/PEGC・音源・Cirrus・Ra266 は T2h H-4。17MB で達せる観測はここで実施。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: filer/about の起動と操作、about の front/back 往復。GUI 下で alloc_demo / exec_heap_test / malloc_arena_test。
+  observe:
+  - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
+    appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
+    と各 slot の trim_pending/trim_epoch'
+  - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
+  expect:
+    result: PASS
+    kills_delta: 0
+    no_pressure: request_count=0 の区間で delivered=0、done=0
+  evidence: ~/os32-tmp/evidence/<日付>/g-L-1/
+- id: g-L-2
+  gate: GK-2
+  contract: docs/KAPI_SPEC.md#4-10-mem_map-v71
+  mode: manual
+  prereq: "17MB, current ini。構成依存の 8MB planar/PEGC・音源・Cirrus・Ra266 は T2h H-4。17MB で達せる観測はここで実施。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: mem_map_test / sbrk_grow_test / malloc_arena_test / exec_heap_test / alloc_demo / db_test / db_v50_test
+    / hsync
+  observe:
+  - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
+    appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
+    と各 slot の trim_pending/trim_epoch'
+  - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
+  expect:
+    result: 全件 PASS、kills +0、leftover 0
+  evidence: ~/os32-tmp/evidence/<日付>/g-L-2/
 - id: g-G-1
   gate: GK-3
   contract: docs/09_exec.md#gui-slot-への-trim-要求と配送-池不足時
@@ -924,7 +1134,7 @@
   observe:
   - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
     appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
-  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 132B の trim_pending_mask
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
     と各 slot の trim_pending/trim_epoch'
   - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
   expect:
@@ -942,7 +1152,7 @@
   observe:
   - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
     appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
-  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 132B の trim_pending_mask
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
     と各 slot の trim_pending/trim_epoch'
   - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
   expect:
@@ -964,7 +1174,7 @@
   observe:
   - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
     appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
-  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 132B の trim_pending_mask
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
     と各 slot の trim_pending/trim_epoch'
   - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
   expect:
@@ -986,7 +1196,7 @@
   observe:
   - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
     appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
-  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 132B の trim_pending_mask
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
     と各 slot の trim_pending/trim_epoch'
   - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
   expect:
@@ -1007,7 +1217,7 @@
   observe:
   - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
     appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
-  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 132B の trim_pending_mask
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
     と各 slot の trim_pending/trim_epoch'
   - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
   expect:
@@ -1029,7 +1239,7 @@
   observe:
   - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
     appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
-  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 132B の trim_pending_mask
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
     と各 slot の trim_pending/trim_epoch'
   - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
   expect:
@@ -1047,7 +1257,7 @@
   observe:
   - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
     appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
-  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 132B の trim_pending_mask
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
     と各 slot の trim_pending/trim_epoch'
   - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
   expect:
@@ -1068,12 +1278,110 @@
   observe:
   - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
     appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
-  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 132B の trim_pending_mask
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
     と各 slot の trim_pending/trim_epoch'
   - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
   expect:
     result: pool 0 でも閉じる操作と STOP が動く、free_pages が戻る、次の起動成功
   evidence: ~/os32-tmp/evidence/<日付>/g-G-8/
+- id: g-G-9
+  gate: GK-3
+  contract: docs/KAPI_SPEC.md#4-10-mem_map-v71
+  mode: manual
+  prereq: "17MB, current ini。構成依存の 8MB planar/PEGC・音源・Cirrus・Ra266 は T2h H-4。17MB で達せる観測はここで実施。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: mem_map_test / sbrk_grow_test / malloc_arena_test / exec_heap_test / alloc_demo / db_test / db_v50_test
+    / hsync
+  observe:
+  - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
+    appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
+    と各 slot の trim_pending/trim_epoch'
+  - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
+  expect:
+    result: 全件 PASS、kills +0、leftover 0
+  evidence: ~/os32-tmp/evidence/<日付>/g-G-9/
+- id: g-R-1
+  gate: GK-4
+  contract: docs/09_exec.md#gui-slot-への-trim-要求と配送-池不足時
+  mode: manual
+  prereq: "17MB, current ini。構成依存の 8MB planar/PEGC・音源・Cirrus・Ra266 は T2h H-4。17MB で達せる観測はここで実施。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: G-1の back 1本を trim_back_rs に替えて G-1/G-2。Rust --no-answer は SDK が必ず DONE を送るため未対応、G-5はC版で行う。
+  observe:
+  - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
+    appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
+    と各 slot の trim_pending/trim_epoch'
+  - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
+  expect:
+    prep: PREP OK、ARENA=2、LARGE は prepare 前の本数から不変（実値を表示）、個別4000B Box、cache-T=8
+    baseline: G-2と同じ基準値を採る、未 arm はcache保持
+  evidence: ~/os32-tmp/evidence/<日付>/g-R-1/
+- id: g-R-2
+  gate: GK-4
+  contract: docs/09_exec.md#gui-slot-への-trim-要求と配送-池不足時
+  mode: manual
+  prereq: "17MB, current ini。構成依存の 8MB planar/PEGC・音源・Cirrus・Ra266 は T2h H-4。17MB で達せる観測はここで実施。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: 'G-3と同じ（g3fix 後の trim_front を使用し、対象確保前に自身のリングを空にする）。C/Rust 両 back へ a、front で対象確保。'
+  observe:
+  - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
+    appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
+    と各 slot の trim_pending/trim_epoch'
+  - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
+  expect:
+    counters: G-3と同じ（g3fix 後の trim_front による観測）
+    front: G-3と同じ（g3fix 後の trim_front の出力と終了値）
+    rust: DATA OK、hook_calls=1、LARGE は prepare 前の本数から不変。hook hint は0、物理ページはDONEで返る
+  evidence: ~/os32-tmp/evidence/<日付>/g-R-2/
+- id: g-R-3
+  gate: GK-4
+  contract: docs/09_exec.md#gui-slot-への-trim-要求と配送-池不足時
+  mode: manual
+  prereq: "17MB, current ini。構成依存の 8MB planar/PEGC・音源・Cirrus・Ra266 は T2h H-4。17MB で達せる観測はここで実施。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: G-4をRust backでも観測。次の通常イベントまたは o で DONE/G-4 行を出し、観測後 r は1回だけで障害物 unmap → EXACT regrow、その後 q。2回目の r は bad で終了値1。regrow が EXACT にならず FAIL したら、ARENA1 の端数（末尾72B以内）を疑う。
+  observe:
+  - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
+    appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
+    と各 slot の trim_pending/trim_epoch'
+  - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
+  expect:
+    tail: ARENA1 cur_end 減を別記録
+    whole: ARENA 2->1 を別記録
+    initial: INITIAL不変、DATA OK、LARGE は prepare 前の本数から不変
+    obstacle: rc=0、1ページはtrim pagesに含めない
+    regrow: regrow ok rc=0 ... EXACT、cur +65536、ARENA=1
+    exit: rc=0、RETRY_COUNT/RETRY_OK_COUNT/RETRY_HOOK_PAGES を記録、hook_calls=1、CRC=OK、regrow rc=0、pages>0。未実施はrc=1
+  evidence: ~/os32-tmp/evidence/<日付>/g-R-3/
+- id: g-R-4
+  gate: GK-4
+  contract: docs/09_exec.md#gui-の-kapi-loop-の-stop
+  mode: manual
+  prereq: "17MB, current ini。構成依存の 8MB planar/PEGC・音源・Cirrus・Ra266 は T2h H-4。17MB で達せる観測はここで実施。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: trim_back_rs --stop-focus --slow-hook 1000 を使用。trim_back_rs focus ok の後、STOP の前に front_owner/abort_target が Rust back であることを確かめ、hook中に CTRL+STOP（G-7相当）。別試行でDONE直後にも同じ宛先確認をしてSTOP。
+  observe:
+  - '最新 kernel.map: appslot_trim_{epoch,request_count,mark_count,done_count,done_reject_count,pages_total}, ring3_stop_park_count,
+    appslot_reclaim_count, exec_as_leftover_pages, ledger_bad_free/retire_refused/claim_refused'
+  - '最新 gshell ELF: gshell_trim_delivered, gshell_trim_skipped_full, trim::SENT; MemStat 220B の trim_pending_mask
+    と各 slot の trim_pending/trim_epoch'
+  - fixture 出力と終了行、区間前後のカウンタ差分。配備 binary のサイズ/SHA256 を照合
+  # X-21(b): sys/kern/exec/appslot.c:521。各試行で同じ宛先確認と回収の照合を行う。
+  expect:
+    reclaim_delta: 1
+    owner_pages: 0
+    trials:
+      hook_in_progress:
+        stop_park_delta: 1
+      immediately_after_done:
+        stop_park_delta: 0
+    slot: trim_pending=0、trim_epoch=0
+    mask: 当該 bit=0
+    wm: 生存、trim::SENT の該当要素=0
+    ledger: bad_free/retire_refused/claim_refused の増分0
+  evidence: ~/os32-tmp/evidence/<日付>/g-R-4/
+
+# T2h: PM guest playbooks, design r5 §3/§6. Host checks validate the index only.
+# L-h artifacts and h2/h3b/h4 fixtures land before these manual cases run.
 - id: h-R0-install
   gate: T2h
   contract:
@@ -1106,11 +1414,40 @@
     package_mismatch: 0
     install_exit: 0
   evidence: ~/os32-tmp/evidence/<日付>/h-R0-lzss/
+- id: h-R1a-h2
+  gate: T2h
+  contract:
+  - userland/diag/h2_stack.c
+  - sdk/include/os32/os32_generations.h
+  mode: manual
+  prereq: "R1a: L-h (KAPI 114 / MemStat 220B) の manifest・サイズ・SHA256・kernel.map を束縛、本 NHD の deploy-kernel は [D2] 個別承認と [D1]。17MB、gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致。CUI 常駐 shell。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: h2_stack; h2_stack512; h2_stack512 guard; h2-isolated の正常 app と拒否 fixture
+  observe:
+  - h2_stack の既定256KiB と明示512KiB を実行。512KiB は256KiB超の自動配列を全 page pattern で触り argv・park/resume・終了後 owner0 を採る。guard は実 stack
+    bottom - 1 page、PTE NP と err=6、kill +1。
+  - make h2-fixtures の manifest と各 .fixture の hash を確認。control-app の entry +1、old-app / unknown-format / bad-abi-generation
+    / bad-memory-generation / old-cpl0-flag / prev-memory-generation-app は HostDrv から起動して entry +0 / 拒否 +1。旧 shell/shlib の初回拒否は
+    R1c-2。新 SDK+旧.o は link/包装拒否の host 証拠と分ける。
+  - '観測対応: ver / L-h manifest / hal_test で SHA・hash・size・RAM・backend、mem で kselftest / audit_runs・fail / phys_free_pages /
+    lease_active / leftover_pages / ledger ops / KHEAP・kstack high-water。CUI は mem <id> の owner_pages、GUI は gshell 診断キー CTRL+GRPH+f･10
+    の全 slot 行 (id/state/owner_pages/exec_heap_used/trim_pending)。owner-start/exit で owner・gen・pages/leftover・irq/exc の実測値、fault
+    行の err= と終了種別。NP21/W の PTE は pt0_snapshot.py、freeze の深さは emu_read_mem、画面は emu_screenshot。'
+  expect:
+    default_stack_bytes: 262144
+    explicit_stack_bytes: 524288
+    stack_result: PASS
+    control_entry_delta: 1
+    rejected_entry_delta: 0
+    reject_delta_per_fixture: 1
+    guard_pf_error: 6
+    guard_kill_delta: 1
+    owner_pages_after: 0
+  evidence: ~/os32-tmp/evidence/<日付>/h-R1a-h2/
 - id: h-R1a-guard
   gate: T2h
   contract: userland/diag/x86/ring3_guard.c
   mode: manual
-  prereq: "R1a: L-h (KAPI 74 / MemStat 200B) の manifest・サイズ・SHA256・kernel.map を束縛、本 NHD の deploy-kernel は [D2] 個別承認と [D1]。17MB、gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致。CUI 常駐 shell。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "R1a: L-h (KAPI 114 / MemStat 220B) の manifest・サイズ・SHA256・kernel.map を束縛、本 NHD の deploy-kernel は [D2] 個別承認と [D1]。17MB、gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致。CUI 常駐 shell。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: ring3_guard; ring3_guard shlib; ring3_guard bb
   observe:
   - A は ring3_guard 自身の256KiB stack 底直下 PTE NP → err=6。B は boot の shlib 読込み行と対象 AS の P/U/RO を先に確認 → err=7、未ロード NP の kill は代用しない。E
@@ -1132,7 +1469,7 @@
   gate: T2h
   contract: docs/KAPI_SPEC.md#4-10-mem_map-v71
   mode: manual
-  prereq: "R1a: L-h (KAPI 74 / MemStat 200B) の manifest・サイズ・SHA256・kernel.map を束縛、本 NHD の deploy-kernel は [D2] 個別承認と [D1]。17MB、gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致。CUI 常駐 shell。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "R1a: L-h (KAPI 114 / MemStat 220B) の manifest・サイズ・SHA256・kernel.map を束縛、本 NHD の deploy-kernel は [D2] 個別承認と [D1]。17MB、gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致。CUI 常駐 shell。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: mem_map_test (F-6、17MB)
   observe:
   - f5b-mem-map を再実行。EXACT/ANY/TOPDOWN・保護・unmap・部分失敗の巻戻し、raw map の枯渇と次の成功を採る。通常ケースと R1c-1 の毒化保持を別に記録。
@@ -1151,7 +1488,7 @@
   gate: T2h
   contract: docs/design/include/memmap.md
   mode: manual
-  prereq: "R1a: L-h (KAPI 74 / MemStat 200B) の manifest・サイズ・SHA256・kernel.map を束縛、本 NHD の deploy-kernel は [D2] 個別承認と [D1]。17MB、gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致。CUI 常駐 shell。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "R1a: L-h (KAPI 114 / MemStat 220B) の manifest・サイズ・SHA256・kernel.map を束縛、本 NHD の deploy-kernel は [D2] 個別承認と [D1]。17MB、gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致。CUI 常駐 shell。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: CPL0 shell の mem; 子ネスト; GUI→CUI; 既存16本; pool0 から閉じる
   observe:
   - 'T2a′: 常駐 shell の452KiB heap について resident_heap_peak/resident_heap_fail と used を開始前・各負荷後に mem で実測する。sh の mem と常駐の mem
@@ -1178,7 +1515,7 @@
   - userland/diag/audit_test.c
   - docs/POLICY_DEBUG.md
   mode: manual
-  prereq: "R1a: L-h (KAPI 74 / MemStat 200B) の manifest・サイズ・SHA256・kernel.map を束縛、本 NHD の deploy-kernel は [D2] 個別承認と [D1]。17MB、gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致。CUI 常駐 shell。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "R1a: L-h (KAPI 114 / MemStat 220B) の manifest・サイズ・SHA256・kernel.map を束縛、本 NHD の deploy-kernel は [D2] 個別承認と [D1]。17MB、gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致。CUI 常駐 shell。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: audit_test TVRAM 範囲外; v86 -d / -b 失敗出口; int80.img / int80.json
   observe:
   - 'E9-3: audit_test の TVRAM 範囲外で対象セル・番兵の before/after、reverse=0、次の有効操作。'
@@ -1193,6 +1530,133 @@
     int80_IF: 0
     ver: 応答
   evidence: ~/os32-tmp/evidence/<日付>/h-R1a-e10/
+- id: h-R1a-e11
+  gate: T2h
+  contract:
+  - docs/KAPI_SPEC.md#他のアプリの資源-kapi-owner2026-10-07
+  - docs/09_exec.md#ring3-の-user-写像-exec_run-が-as-を作るときに立てるもの
+  mode: manual
+  prereq: "R1a: L-h (KAPI 114 / MemStat 220B) の manifest・サイズ・SHA256・kernel.map を束縛、本 NHD の deploy-kernel は [D2] 個別承認と [D1]。17MB、gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致。CUI 常駐 shell。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: pipe_owner_test; ls | cat; kout_test; e12-17mb-pegc-v86-release
+  observe:
+  - 'E11-8: CPL3 本人の pipe_get_buf は NULL、本人 get_len は作った長さ、他 owner get_len は0。trusted の ls | cat は正常。'
+  - 'kout_test 2d/3c は N/A、exit0、SKIP なし。E11-9: V86 の正常/失敗/STOP 後の DISPLAY/TVRAM 再lease、master/AS/device/lease の alias UC、shlibの共有PTを照合。'
+  - '観測対応: ver / L-h manifest / hal_test で SHA・hash・size・RAM・backend、mem で kselftest / audit_runs・fail / phys_free_pages /
+    lease_active / leftover_pages / ledger ops / KHEAP・kstack high-water。CUI は mem <id> の owner_pages、GUI は gshell 診断キー CTRL+GRPH+f･10
+    の全 slot 行 (id/state/owner_pages/exec_heap_used/trim_pending)。owner-start/exit で owner・gen・pages/leftover・irq/exc の実測値、fault
+    行の err= と終了種別。NP21/W の PTE は pt0_snapshot.py、freeze の深さは emu_read_mem、画面は emu_screenshot。'
+  expect:
+    get_buf: 'NULL'
+    own_get_len: 作成した長さと一致
+    other_get_len: 0
+    pipe_exit: 0
+    kout_2d: N/A
+    kout_3c: N/A
+    kout_exit: 0
+    aliases: UC
+    reacquire: 成功
+    leftover_pages: 0
+  evidence: ~/os32-tmp/evidence/<日付>/h-R1a-e11/
+- id: h-R1a-regress
+  gate: T2h
+  contract:
+  - userland/diag/db_test.c
+  - userland/diag/db_v50_test.c
+  - docs/KAPI_SPEC.md#4-10-mem_map-v71
+  mode: manual
+  prereq: "R1a: L-h (KAPI 114 / MemStat 220B) の manifest・サイズ・SHA256・kernel.map を束縛、本 NHD の deploy-kernel は [D2] 個別承認と [D1]。17MB、gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致。CUI 常駐 shell。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: db_test; db_v50_test; g-L-2 / g-G-9
+  observe:
+  - g-L-2/g-G-9、db_test 9/9、db_v50_test 42/42。各実行の出力と終了値を採り、FAIL/crash/timeout を延期にしない。
+  - '観測対応: ver / L-h manifest / hal_test で SHA・hash・size・RAM・backend、mem で kselftest / audit_runs・fail / phys_free_pages /
+    lease_active / leftover_pages / ledger ops / KHEAP・kstack high-water。CUI は mem <id> の owner_pages、GUI は gshell 診断キー CTRL+GRPH+f･10
+    の全 slot 行 (id/state/owner_pages/exec_heap_used/trim_pending)。owner-start/exit で owner・gen・pages/leftover・irq/exc の実測値、fault
+    行の err= と終了種別。NP21/W の PTE は pt0_snapshot.py、freeze の深さは emu_read_mem、画面は emu_screenshot。'
+  expect:
+    result: 全件 PASS
+    db_test_pass: 9
+    db_v50_test_pass: 42
+    exit: 0
+    kill_delta: 0
+    leftover_pages: 0
+  evidence: ~/os32-tmp/evidence/<日付>/h-R1a-regress/
+- id: h-R1b-h3
+  gate: T2h
+  contract:
+  - tools/h3_park_resume.py
+  - userland/diag/x86/h3/protocol.h
+  - docs/09_exec.md#gui-の-kapi-loop-の-stop
+  mode: manual
+  prereq: "R1b: R1a と同じ L-h / 本 NHD / 17MB。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致後に GUI。切替は協調型で同時実行は 1 本。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: h3a / h3b を2本起動; h3_park_resume.py の layout/init/arm --capture/verify、mode 1〜6
+  observe:
+  - 'H-2/H-3: 本人識別を確認し実 OP_WAIT の PARKED (RUNNING+in_op_wait は別) を待って mode/arm のみ書く。pf/gp/de/ud/USER-loop/KAPI-loop を各1回。arm
+    は resume 後1回消費、switch 増分と resume/fire の印を採り、両 setjmp 着地を capture 証拠で区別。古い世代/他ownerなら中止。'
+  - mode1〜5 は pending1回、mode6 は wm-kill または syscall-abort で pending0 (tools/h3_park_resume.py ROUTES/verify_trace)。USER-loop/KAPI-loop
+    の STOP は前景を確定し、STOP 後の時計と survivor を実測。KAPI-loop 中の時計停止は協調型の制約。
+  - 全 mode の owner0・ledger IRQ/例外増分0・深さ0・次起動を採る。失敗したケースだけ h3fix と再受入。
+  - '観測対応: ver / L-h manifest / hal_test で SHA・hash・size・RAM・backend、mem で kselftest / audit_runs・fail / phys_free_pages /
+    lease_active / leftover_pages / ledger ops / KHEAP・kstack high-water。CUI は mem <id> の owner_pages、GUI は gshell 診断キー CTRL+GRPH+f･10
+    の全 slot 行 (id/state/owner_pages/exec_heap_used/trim_pending)。owner-start/exit で owner・gen・pages/leftover・irq/exc の実測値、fault
+    行の err= と終了種別。NP21/W の PTE は pt0_snapshot.py、freeze の深さは emu_read_mem、画面は emu_screenshot。'
+  expect:
+    modes: 1,2,3,4,5,6 各1ケース
+    arm_consumed: 1
+    pending_modes_1_to_5: 1
+    pending_mode_6: 0
+    irq_depth_after: 0
+    exc_depth_after: 0
+    ledger_irq_ops_delta: 0
+    ledger_exc_ops_delta: 0
+    owner_pages_after: 0
+    next_launch: 成功
+  evidence: ~/os32-tmp/evidence/<日付>/h-R1b-h3/
+- id: h-R1b-stop
+  gate: T2h
+  contract: docs/09_exec.md#gui-の-kapi-loop-の-stop
+  mode: manual
+  prereq: "R1b: R1a と同じ L-h / 本 NHD / 17MB。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致後に GUI。切替は協調型で同時実行は 1 本。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: h3 USER-loop / KAPI-loop; g-G-7; g-R-4 の hook中 / DONE直後
+  observe:
+  - 前景窓と front_owner/abort_target の一致を確認して CTRL+STOP。h3 は捕捉した landing と WM/syscall の経路を1件ずつ数える。
+  - g-G-7 と g-R-4 の hook中は slow-hook 1000 と stop-focus、DONE直後は別試行。回収/owner/mask/slot/sent と次起動、二重 kill を確認。
+  - '観測対応: ver / L-h manifest / hal_test で SHA・hash・size・RAM・backend、mem で kselftest / audit_runs・fail / phys_free_pages /
+    lease_active / leftover_pages / ledger ops / KHEAP・kstack high-water。CUI は mem <id> の owner_pages、GUI は gshell 診断キー CTRL+GRPH+f･10
+    の全 slot 行 (id/state/owner_pages/exec_heap_used/trim_pending)。owner-start/exit で owner・gen・pages/leftover・irq/exc の実測値、fault
+    行の err= と終了種別。NP21/W の PTE は pt0_snapshot.py、freeze の深さは emu_read_mem、画面は emu_screenshot。'
+  expect:
+    reclaim_delta_per_trial: 1
+    double_kill: 0
+    hook_stop_park_delta: 1
+    done_stop_park_delta: 0
+    owner_pages_after: 0
+    trim_pending: 0
+    trim_epoch: 0
+    mask_bit: 0
+    sent: 0
+    next_launch: 成功
+  evidence: ~/os32-tmp/evidence/<日付>/h-R1b-stop/
+- id: h-R1b-identity
+  gate: T2h
+  contract: docs/KAPI_SPEC.md#4-10-v70-surface-値-abi列挙-window本人識別-e11c1
+  mode: manual
+  prereq: "R1b: R1a と同じ L-h / 本 NHD / 17MB。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致後に GUI。切替は協調型で同時実行は 1 本。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: e11a2-self-identity; e11c3-identity; GUI 中の gshell 診断キー CTRL+GRPH+f･10
+  observe:
+  - 'E9-2/E11-12/E11-A2: h3a/h3b の自己公開 owner/generation とホスト identity(index)、owner-start、gshell 全slot診断を照合し、slot再利用後に旧世代を拒否。'
+  - 'X-21(a): g-G-4/g-R-3 の返却前後の owner_pages と exec_heap_used/trim_pending を診断キーで保存。as_extents_at_teardown.py は teardown 入口の生存
+    AS から total/kinds/free/arenas を採る。fixture自己観測だけで代用しない。'
+  - '観測対応: ver / L-h manifest / hal_test で SHA・hash・size・RAM・backend、mem で kselftest / audit_runs・fail / phys_free_pages /
+    lease_active / leftover_pages / ledger ops / KHEAP・kstack high-water。CUI は mem <id> の owner_pages、GUI は gshell 診断キー CTRL+GRPH+f･10
+    の全 slot 行 (id/state/owner_pages/exec_heap_used/trim_pending)。owner-start/exit で owner・gen・pages/leftover・irq/exc の実測値、fault
+    行の err= と終了種別。NP21/W の PTE は pt0_snapshot.py、freeze の深さは emu_read_mem、画面は emu_screenshot。'
+  expect:
+    identity: owner・generation 一致
+    stale_identity: 拒否
+    gui_owner: 全 slot の実測行を保存
+    extent_sample: teardown 入口の生存 AS
+    leftover_pages: 0
+  evidence: ~/os32-tmp/evidence/<日付>/h-R1b-identity/
 - id: h-R1b-fullscreen
   gate: T2h
   contract: docs/KAPI_SPEC.md#打鍵の注入-v47
@@ -1317,6 +1781,84 @@
     extra: 0
     kselftest_fail: 0
   evidence: ~/os32-tmp/evidence/<日付>/h-R1c1-restore/
+- id: h-R1c2-oldshell
+  gate: T2h
+  contract: tools/guest_acceptance.yaml
+  mode: manual
+  prereq: "R1c-2: R1c-1 の正常復元後、同じ t2h_fault.ini / 隔離 ext2 NHD / --profile t2h。旧 shell/shlib・各復元・U3 予行の上書きはそれぞれ [D2] 個別承認と [D1]。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致は正常対照で採る。旧 shell は entry 前停止なので hal_test を要求しない。 試験 kernel の Gui.launch は OS32_KERNEL_ELF=build/out/r1/kernel.elf を指定する。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: copy --profile t2h --dest /sys --rename shell.bin <old-shell.fixture>; deploy; start
+  observe:
+  - '交換・復元の毎回の順: np21w_ctl.py stop → nhd_deploy.py umount --profile t2h (残っていれば) → pull --profile t2h → copy または sync --profile
+    t2h → deploy --profile t2h → np21w_ctl.py start --ini t2h_fault.ini。copy 前にも pull、ゲスト書込み後に local を再利用しない。'
+  - 'H-1: Full ext2 NHD の /sys/shell.bin を h2-isolated old-shell.fixture へ。FD/FAT8.3 で代用しない。manifest/hash と初回 entry差分0、unknown
+    format or flags の停止理由を固定シリアルで採る。正常shellのcopyを次の独立承認で行う。'
+  expect:
+    shell_entry_delta: 0
+    stop_reason: unknown format or flags
+  evidence: ~/os32-tmp/evidence/<日付>/h-R1c2-oldshell/
+- id: h-R1c2-restore-shell
+  gate: T2h
+  contract:
+  - sdk/include/os32/os32_generations.h
+  - docs/08_build.md#t2h-の試験専用-kernel-と隔離-nhd
+  mode: manual
+  prereq: "R1c-2: R1c-1 の正常復元後、同じ t2h_fault.ini / 隔離 ext2 NHD / --profile t2h。旧 shell/shlib・各復元・U3 予行の上書きはそれぞれ [D2] 個別承認と [D1]。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致は正常対照で採る。旧 shell は entry 前停止なので hal_test を要求しない。 試験 kernel の Gui.launch は OS32_KERNEL_ELF=build/out/r1/kernel.elf を指定する。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: copy --profile t2h --dest /sys --rename shell.bin <L-h shell.bin>; deploy; start
+  observe:
+  - '交換・復元の毎回の順: np21w_ctl.py stop → nhd_deploy.py umount --profile t2h (残っていれば) → pull --profile t2h → copy または sync --profile
+    t2h → deploy --profile t2h → np21w_ctl.py start --ini t2h_fault.ini。copy 前にも pull、ゲスト書込み後に local を再利用しない。'
+  - ver 一致・shlib読込み・gui_demo・kselftest を正常対照で採る。
+  - 'ゲスト書込み後の照合: np21w_ctl.py stop → nhd_deploy.py umount --profile t2h → pull --profile t2h → verify-set --profile t2h --set
+    build/out/deploy-set.json。期待表は L-h 成果物に束縛し、core/userland/assets の集合・size・sha256、unicode.bin・vmkernel.lz4・.shlib を含める。非配備
+    kernel.bin/sqlite.bin/SDK/raw boot/apps/game は除外、設定 allow-list は任意存在・内容不問、管理対象の欠損/改変/余剰 0。'
+  expect:
+    ver: L-h 一致
+    verify_set_rc: 0
+    shlib: 読込み成功
+    gui_demo: 起動成功
+    kselftest_fail: 0
+  evidence: ~/os32-tmp/evidence/<日付>/h-R1c2-restore-shell/
+- id: h-R1c2-oldshlib
+  gate: T2h
+  contract: tools/guest_acceptance.yaml
+  mode: manual
+  prereq: "R1c-2: R1c-1 の正常復元後、同じ t2h_fault.ini / 隔離 ext2 NHD / --profile t2h。旧 shell/shlib・各復元・U3 予行の上書きはそれぞれ [D2] 個別承認と [D1]。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致は正常対照で採る。旧 shell は entry 前停止なので hal_test を要求しない。 試験 kernel の Gui.launch は OS32_KERNEL_ELF=build/out/r1/kernel.elf を指定する。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: copy --profile t2h --dest /sys/lib --rename libos32gui.shlib <old-shlib.fixture>; deploy; start; gui_demo
+  observe:
+  - '交換・復元の毎回の順: np21w_ctl.py stop → nhd_deploy.py umount --profile t2h (残っていれば) → pull --profile t2h → copy または sync --profile
+    t2h → deploy --profile t2h → np21w_ctl.py start --ini t2h_fault.ini。copy 前にも pull、ゲスト書込み後に local を再利用しない。'
+  - /sys/lib/libos32gui.shlib の open成功を確認してから形式拒否 g_reject を採る。不在/ENOENTは合格でない。shlib未公開・依存app初回entry0、GUI要求のCUI fallbackと次のshell/verを記録。
+  expect:
+    open: 成功
+    g_reject: 1
+    published: 0
+    dependent_entry_delta: 0
+    fallback: CUI
+    ver: 応答
+  evidence: ~/os32-tmp/evidence/<日付>/h-R1c2-oldshlib/
+- id: h-R1c2-restore-shlib
+  gate: T2h
+  contract:
+  - sdk/include/os32/os32_generations.h
+  - docs/08_build.md#t2h-の試験専用-kernel-と隔離-nhd
+  mode: manual
+  prereq: "R1c-2: R1c-1 の正常復元後、同じ t2h_fault.ini / 隔離 ext2 NHD / --profile t2h。旧 shell/shlib・各復元・U3 予行の上書きはそれぞれ [D2] 個別承認と [D1]。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致は正常対照で採る。旧 shell は entry 前停止なので hal_test を要求しない。 試験 kernel の Gui.launch は OS32_KERNEL_ELF=build/out/r1/kernel.elf を指定する。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  entry: copy --profile t2h --dest /sys/lib --rename libos32gui.shlib <L-h shlib>; deploy; start
+  observe:
+  - '交換・復元の毎回の順: np21w_ctl.py stop → nhd_deploy.py umount --profile t2h (残っていれば) → pull --profile t2h → copy または sync --profile
+    t2h → deploy --profile t2h → np21w_ctl.py start --ini t2h_fault.ini。copy 前にも pull、ゲスト書込み後に local を再利用しない。'
+  - ver・shlib読込み・gui_demo・kselftest の正常対照を採る。
+  - 'ゲスト書込み後の照合: np21w_ctl.py stop → nhd_deploy.py umount --profile t2h → pull --profile t2h → verify-set --profile t2h --set
+    build/out/deploy-set.json。期待表は L-h 成果物に束縛し、core/userland/assets の集合・size・sha256、unicode.bin・vmkernel.lz4・.shlib を含める。非配備
+    kernel.bin/sqlite.bin/SDK/raw boot/apps/game は除外、設定 allow-list は任意存在・内容不問、管理対象の欠損/改変/余剰 0。'
+  expect:
+    ver: L-h 一致
+    shlib: 読込み成功
+    gui_demo: 起動成功
+    verify_set_rc: 0
+    extra: 0
+    kselftest_fail: 0
+  evidence: ~/os32-tmp/evidence/<日付>/h-R1c2-restore-shlib/
 - id: h-R1c2-rehearsal
   gate: T2h
   contract:
@@ -1475,47 +2017,41 @@
     owner_pages_after: 0
     leftover_pages: 0
   evidence: ~/os32-tmp/evidence/<日付>/h-R4-guard-d/
-- id: h-R4-shapes
+- id: h-R4-g
   gate: T2h
-  contract: userland/diag/x86/h5_shape_i.c
+  contract: docs/09_exec.md#gui-slot-への-trim-要求と配送-池不足時
   mode: manual
   prereq: "R4: L-h、PM の派生 t2h_8mb.ini (ram-8mb)。np21w_ctl.py stop → start --ini t2h_8mb.ini ([D1])、gfxmode pc98 → /etc/system.cfg 読み戻し → emu_reset (/api/reset) → hal_test 1 行目 pc98 一致、8MB を確認。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: h5_shape_i <free0>; h5_shape_ii <free0>; h5_shape_iii <free0> (CUI emu_key)
+  entry: g-G-1〜G-9 / g-R-1〜R-4 を8MBで再実行
   observe:
-  - CUI 常駐プロンプトでfree0=memのphys_free_pagesを採り、画面キーボード emu_key text="h5_shape_i <free0>" + seq=RETURNで起動。ii/iiiも同じ。引数はfree0だけ、rshell
-    /api/cmd起動やGUI限定emu_typeは使わない。
-  - PREP free1=<n>で停止→PMが対象ASのPD/私有PT枚数P1を採る (共有PT除外)→emu_key text=<P1> + RETURN。ALLOC launch_private/add/allocated/shortで保持したまま停止→PMがfree2/P2を採る→任意行+RETURNで解放→終了値とemu_screen_textのPREP/ALLOC/終了行。
-  - 'page会計: launch_private=free0-free1-P1、add=512-launch_private、final_private=free0-free2-P2。PD/PTは1回だけ引く、shlib dataは私有量内数。公称i
-    code1500/stack256/heap252、ii code/bss64/stack512/heap1432、iii code200/stack256/exec_heap1552 KiB。final_private512±1 pageを全3本で照合。'
-  - short>0はexit1、非数P1はPREP FAIL/exit1。入口前ENOMEMはshellエラー/exec_entry_calls不変/fault_kill+0を記録し、成功往復3本の代用にしない。通常解放後owner0/leftover0を採る。
+  - G-2未armの枯渇整定後に基準値→G-3 arm/対象確保→G-4末尾返却と全ARENA返却/INITIAL不変/CRC/EXACT regrow。G-5 no-answerはC版で配送/消費各1、DONE0/bit保持/再配送0。G-6
+    CUI子と次GUI、G-7 STOP、G-8 pool0から閉じる、G-9回帰。
+  - Rustは先在LARGEを基準から不変、g-R-4 hook中+1/DONE直後+0を別試行。X-21(a)はCTRL+GRPH+f･10でGUI中owner量、teardown入口でextent。
+  - '観測対応: ver / L-h manifest / hal_test で SHA・hash・size・RAM・backend、mem で kselftest / audit_runs・fail / phys_free_pages /
+    lease_active / leftover_pages / ledger ops / KHEAP・kstack high-water。CUI は mem <id> の owner_pages、GUI は gshell 診断キー CTRL+GRPH+f･10
+    の全 slot 行 (id/state/owner_pages/exec_heap_used/trim_pending)。owner-start/exit で owner・gen・pages/leftover・irq/exc の実測値、fault
+    行の err= と終了種別。NP21/W の PTE は pt0_snapshot.py、freeze の深さは emu_read_mem、画面は emu_screenshot。'
   expect:
-    fixtures: h5_shape_i,h5_shape_ii,h5_shape_iii 全3本
-    prep: PREP free1=
-    alloc: ALLOC launch_private/add/allocated/short
-    private_pages: 512
-    tolerance_pages: 1
-    short: 0
-    success_exit: 0
-    short_exit: 1
-    bad_input: PREP FAIL
-    bad_input_exit: 1
-    enomem_entry_delta: 0
-    enomem_kill_delta: 0
+    trim: G-1〜G-4 と各 g entry の数値・固定期待に一致
+    no_answer_done_delta: 0
+    no_answer_redelivery: 0
+    hook_stop_park_delta: 1
+    done_stop_park_delta: 0
     owner_pages_after: 0
     leftover_pages: 0
-  evidence: ~/os32-tmp/evidence/<日付>/h-R4-shapes/
+    next_launch: 成功
+  evidence: ~/os32-tmp/evidence/<日付>/h-R4-g/
 - id: h-R5-8mb-pegc
   gate: T2h
   contract: tools/guest_acceptance.yaml
   mode: manual
   prereq: "R5: L-h、R4 と同じ t2h_8mb.ini / 8MB。gfxmode pegc (auto は使わない) → /etc/system.cfg 読み戻し → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: M; e12-8mb-pegc; f12-8mb-startup; h5_shape_i/ii/iii; g-G-1〜G-4; 20回
+  entry: M; e12-8mb-pegc; f12-8mb-startup; g-G-1〜G-4; 20回
   observe:
   - '台本 M: boot fail 0 → 指定 gfxmode / 読み戻し / reset / hal_test → CUI/GUI/FEP → 高位 HostDrv read/write → 親子 → lease 切替 → map
     枯渇 → trim → fault/STOP → 次起動 → V86 往復。各操作前後に mem と owner-start/exit、PTE を採り audit_runs 増分 >=1 / audit_fail 増分0、通常回収の owner/leftover
     0、IRQ/例外 ledger 操作増分0。終了時は ini と保存した元の /etc/system.cfg 全文を戻し JSON として再解析・照合する（元が不在なら削除）。'
   - e12-8mb-pegc / f12-8mb-startup の全observe、G-1〜G-4の整定基準/末尾返却/全ARENA返却/INITIAL不変/CRC/EXACT regrowを採る。正常描画/終了→次起動20回。
-  - CUI 常駐プロンプトでfree0=memのphys_free_pagesを採り、画面キーボード emu_key text="h5_shape_i <free0>" + seq=RETURNで起動。ii/iiiも同じ。引数はfree0だけ、rshell
     /api/cmd起動やGUI限定emu_typeは使わない。
   - PREP free1=<n>で停止→PMが対象ASのPD/私有PT枚数P1を採る (共有PT除外)→emu_key text=<P1> + RETURN。ALLOC launch_private/add/allocated/shortで保持したまま停止→PMがfree2/P2を採る→任意行+RETURNで解放→終了値とemu_screen_textのPREP/ALLOC/終了行。
   - 'page会計: launch_private=free0-free1-P1、add=512-launch_private、final_private=free0-free2-P2。PD/PTは1回だけ引く、shlib dataは私有量内数。公称i
@@ -1534,21 +2070,6 @@
     ledger_exc_ops_delta: 0
     backend: PEGC
     ram_mb: 8
-    shapes:
-      fixtures: h5_shape_i,h5_shape_ii,h5_shape_iii 全3本
-      prep: PREP free1=
-      alloc: ALLOC launch_private/add/allocated/short
-      private_pages: 512
-      tolerance_pages: 1
-      short: 0
-      success_exit: 0
-      short_exit: 1
-      bad_input: PREP FAIL
-      bad_input_exit: 1
-      enomem_entry_delta: 0
-      enomem_kill_delta: 0
-      owner_pages_after: 0
-      leftover_pages: 0
     trim: G-1〜G-4 の数値・固定期待に一致
     iterations: 20
     normal_kill_delta: 0
@@ -1584,14 +2105,14 @@
 - id: h-R6-pcm
   gate: T2h
   contract:
-  - userland/diag/pcm_test.c
+  - sys/dev/sound/soft_opna/soft_opna.c
   - docs/09_exec.md#gui-の-kapi-loop-の-stop
   - docs/design/drivers/sound/cs4231/pcm_cs4231.md
   mode: manual
   prereq: "R6: L-h、PM の派生 t2h_64mb_118.ini (ram-64mb、snd118-on / SNDboard=64)。np21w_ctl.py stop → start --ini t2h_64mb_118.ini ([D1])、gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → emu_reset (/api/reset) → hal_test 1 行目 PEGC 一致、64MB を確認。終了後は原本 ini で start し保存した元の /etc/system.cfg 全文を戻し JSON として再解析・照合する（元が不在なら削除）。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: '[pcm] 起動行; pcm_test E5 (CPL3 CUI); GUI再生 park/resume'
+  entry: '[pcm] 起動行; ソフト OPNA の mucom play (CPL3 CUI); GUI再生 park/resume'
   observe:
-  - 起動行 [pcm] CS4231 v=100 irq 10 dma 1 fmt 0x5B を保存。pcm_testをCUI画面キーボードで起動しCTRL+STOPを届け、pcm_reclaimでPEN0/DMA mask/IRQ解除/次open成功。同期emu_cmd待ちでSTOPを送れない経路を避ける。
+  - 起動行 [pcm] CS4231 v=100 irq 10 dma 1 fmt 0x5B を保存。snd.fm=soft でCUIから mucom play /tmp/finite.muc (作り方は tools/sound/snd-gap/pc98emu-acceptance.md) を起動し、再生中にCTRL+STOPを届け、pcm_reclaimでPEN0/DMA mask/IRQ解除/次open成功。同期emu_cmd待ちでSTOPを送れない経路を避ける。
   - GUI中の再生とpark/resumeを別に観測。E5のpark中kill/CPL0を合格範囲に入れない。終了後原本ini起動と元GFX復帰。
   expect:
     boot: '[pcm] CS4231 v=100 irq 10 dma 1 fmt 0x5B'
@@ -1607,7 +2128,7 @@
   - docs/08_build.md#t2h-の試験専用-kernel-と隔離-nhd
   - docs/manpages/hsync.1
   mode: manual
-  prereq: "R7: Ra266 実機、64MB / PEGC。FD 書込み・HDD 更新・電源・音の確認は各物理操作の個別承認。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → 実機 reset (個別承認) → hal_test 1 行目 PEGC 一致。更新前は v2.1、更新後は L-h (KAPI 74 / MemStat 200B)。NP21/W の観測で代用しない。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "R7: Ra266 実機、64MB / PEGC。FD 書込み・HDD 更新・電源・音の確認は各物理操作の個別承認。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → 実機 reset (個別承認) → hal_test 1 行目 PEGC 一致。更新前は v2.1、更新後は L-h (KAPI 114 / MemStat 220B)。NP21/W の観測で代用しない。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: 新FD起動; deploy_source_check.py; hsync 2段; --verify 2本; 余剰照合; HDD起動
   observe:
   - 先頭で deploy_source_check.py --root <配備元> --deploy-set <その一式のdeploy-set.json> により配備元の余剰0を確認。余剰があれば --prune-extra で候補を確認し --prune-extra --delete で掃除して再照合、rc=0まで同期しない。新一式は make deploy-u3 HOSTDRV_DIR=<配備元の根> で FD→HostDrv を同じ build で配り、その期待表を使う。
@@ -1618,7 +2139,7 @@
   - 本ビルドの新 FD で起動し FD の新 hsync を使用 → hsync --root /hd0 --no-backup (全体、/sys除外) 完遂 → hsync --root /hd0 sys 完遂。HDDのhsyncで更新しない。
   - hsync --root /hd0 --no-backup --verify と hsync --root /hd0 sys --verify を両方実行、全件 byte比較の変更0/errors0/extra0を採る。サイズ+mtimeだけの2回目0件を証明にしない。
   - deploy_source_check.pyの管理対象ゲストパス一覧とシリアル ls -R (/boot /sys /sbin /usr /etc の配備物) を照合、期待一覧/allow-listにない余剰を列挙。欠け/内容差/余剰が1件でもあればHDD起動しない。verify-setはNP21/W専用なので実機の代用にしない。
-  - 個別承認した更新後HDD起動で ver(API74/Commit/Image CRC)、shlib、mem固定欄、owner-start/exit の正常対照。
+  - 個別承認した更新後HDD起動で ver(API114/Commit/Image CRC)、shlib、mem固定欄、owner-start/exit の正常対照。
   expect:
     old_fd_boot: 成功
     old_fd_serialfs: 到達
@@ -1633,7 +2154,7 @@
     verify_errors: 0
     managed_extra: 0
     hdd_ver: L-h 一致
-    kapi_version: 74
+    kapi_version: 114
     shlib: 読込み成功
   evidence: ~/os32-tmp/evidence/<日付>/h-R7-update/
 - id: h-R7-recover
@@ -1642,7 +2163,7 @@
   - docs/08_build.md#t2h-の試験専用-kernel-と隔離-nhd
   - docs/manpages/hsync.1
   mode: manual
-  prereq: "R7: Ra266 実機、64MB / PEGC。FD 書込み・HDD 更新・電源・音の確認は各物理操作の個別承認。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → 実機 reset (個別承認) → hal_test 1 行目 PEGC 一致。更新前は v2.1、更新後は L-h (KAPI 74 / MemStat 200B)。NP21/W の観測で代用しない。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "R7: Ra266 実機、64MB / PEGC。FD 書込み・HDD 更新・電源・音の確認は各物理操作の個別承認。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → 実機 reset (個別承認) → hal_test 1 行目 PEGC 一致。更新前は v2.1、更新後は L-h (KAPI 114 / MemStat 220B)。NP21/W の観測で代用しない。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: '起動不能時: 旧一式の名札照合; v2.1 FD; 旧全体/sys同期; 両--verify; ls -R; HDD'
   observe:
   - 先頭で deploy_source_check.py --root <配備元> --deploy-set <その一式のdeploy-set.json> により配備元の余剰0を確認。余剰があれば --prune-extra で候補を確認し --prune-extra --delete で掃除して再照合、rc=0まで同期しない。新一式は make deploy-u3 HOSTDRV_DIR=<配備元の根> で FD→HostDrv を同じ build で配り、その期待表を使う。
@@ -1666,12 +2187,12 @@
   gate: T2h
   contract: tools/guest_acceptance.yaml
   mode: manual
-  prereq: "R7: Ra266 実機、64MB / PEGC。FD 書込み・HDD 更新・電源・音の確認は各物理操作の個別承認。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → 実機 reset (個別承認) → hal_test 1 行目 PEGC 一致。更新前は v2.1、更新後は L-h (KAPI 74 / MemStat 200B)。NP21/W の観測で代用しない。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "R7: Ra266 実機、64MB / PEGC。FD 書込み・HDD 更新・電源・音の確認は各物理操作の個別承認。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → 実機 reset (個別承認) → hal_test 1 行目 PEGC 一致。更新前は v2.1、更新後は L-h (KAPI 114 / MemStat 220B)。NP21/W の観測で代用しない。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: 'Ra26664MB: boot/ONLINE; SerialFS; 親子; map/trim/owner; PCM E6; T1f CUI'
   observe:
   - R7-update後。32MB超の恒等/workspacePT/固定10枚sup/RW/WB/非配布、SerialFS高位buffer read/write (HostDrv固有経路は実機で検証しない)、map枯渇/trim/STOP/次起動を記録。
   - 'PCM E6: MODE1/INIT/MCE校正/上位Baseロード/初期mute/XTAL2/旧0F40h/1MB超DMA/DRQ停止/auto-init/実際の音をユーザーが記録。STOP→tick→IRQ解除→再open。NP21/Wで代用しない。T1f実機24件のうちCUI分を元票に対応付け、欠けは理由/担当/次の関門。'
-  - 実機の観測は ver/manifest/hal_test、mem の200B固定欄、owner-start/exit の owner/gen/pages/leftover/irq/exc 実測、GUIは CTRL+GRPH+f･10 の全slot行。PTE監査は対象操作ごとの
+  - 実機の観測は ver/manifest/hal_test、mem の220B固定欄、owner-start/exit の owner/gen/pages/leftover/irq/exc 実測、GUIは CTRL+GRPH+f･10 の全slot行。PTE監査は対象操作ごとの
     audit_runs 増分>=1 と audit_fail増分0、bootlog/シリアル/写真を保存。任意物理read APIは作らない。
   expect:
     kselftest_fail: 0
@@ -1693,12 +2214,12 @@
   gate: T2h
   contract: tools/guest_acceptance.yaml
   mode: manual
-  prereq: "R7: Ra266 実機、64MB / PEGC。FD 書込み・HDD 更新・電源・音の確認は各物理操作の個別承認。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → 実機 reset (個別承認) → hal_test 1 行目 PEGC 一致。更新前は v2.1、更新後は L-h (KAPI 74 / MemStat 200B)。NP21/W の観測で代用しない。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
+  prereq: "R7: Ra266 実機、64MB / PEGC。FD 書込み・HDD 更新・電源・音の確認は各物理操作の個別承認。gfxmode pegc → /etc/system.cfg の JSON で GFX が文字列 pegc と照合 → 実機 reset (個別承認) → hal_test 1 行目 PEGC 一致。更新前は v2.1、更新後は L-h (KAPI 114 / MemStat 220B)。NP21/W の観測で代用しない。; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
   entry: H-5 present; CG窓WB; PEGC/日本語/全画面; GUI map/trim/owner/STOP; T1f; 31kHz STOP1/STOP2
   observe:
   - 更新前v2.1の同条件present基準と比較し±10%、基準なしは測定のみ。CG窓WB、GRCG/EGC/68h等の後始末を観測、PEGC日本語・fullscreen→window→CUI。
   - map枯渇/trim/回収前後owner量は診断キー、回収後はowner-exit。STOP/次起動、T1f実機24件のGUI分・31kHz・STOP1/STOP2を元票に対応付ける。欠けは理由/担当/次の関門。終了時は保存した元GFXへ戻す。
-  - 実機の観測は ver/manifest/hal_test、mem の200B固定欄、owner-start/exit の owner/gen/pages/leftover/irq/exc 実測、GUIは CTRL+GRPH+f･10 の全slot行。PTE監査は対象操作ごとの
+  - 実機の観測は ver/manifest/hal_test、mem の220B固定欄、owner-start/exit の owner/gen/pages/leftover/irq/exc 実測、GUIは CTRL+GRPH+f･10 の全slot行。PTE監査は対象操作ごとの
     audit_runs 増分>=1 と audit_fail増分0、bootlog/シリアル/写真を保存。任意物理read APIは作らない。
   expect:
     kselftest_fail: 0
@@ -1793,6 +2314,21 @@
   status: deferred
   contract: docs/tasks/DEFERRED_TESTS.md#GFX-MODES-C480
 
+- id: e08-time-now
+  gate: E08
+  contract: sys/kern/kdebug/kselftest/time_now.inc
+  mode: manual
+  prereq: "PM が NP21/W と Ra266 へ対応する kernel/kdebug を配備し、新 kernel.map・binary hash・kdebug_state == 1・kdebug_pair_crc == ver Image CRC を照合"
+  entry: boot kselftest; time_test
+  observe:
+  - '時計の4判定: time:first read ok / time:10k reads monotonic / time:clamp count sane / time:1ms delay plausible。FAILなし、1万回の逆行・読出し失敗0。待ちの前後とも読出し成功かつ経過200us超・20000us未満'
+  - 'time: clamped ... of 10000 reads と time: 1ms delay measured ... を両機で記録。real-PIT / UNVERIFIED と1000 readsのコスト表示は廃止'
+  - '同構成の基点c34dbed8からE08段1だけなら自己試験総数は14減。全体の実測pass/failを記録し、並行変更があればその差分も反映。過去の受入実測値・ホストfixture値を現在の合格数にしない'
+  - '両クロック (1.9968/2.4576MHz) のPIT設定・tick進行と、CPL3 time_test通常モードの読出し・単調性・負出力契約を確認。PCM / SerialFS RTT / GF待ちは利用構成で回帰確認'
+  expect:
+    time_checks: 4
+    kselftest_fail: 0
+  evidence: ~/os32-tmp/evidence/<日付>/e08-time-now/
 - id: ime-stop-delivery-guest
   gate: S4 / U2-x0
   contract: docs/decisions/INPUT_BIND_DESIGN.md
@@ -1825,7 +2361,7 @@
   contract: docs/design/include/gfx_hal.md
   mode: manual
   prereq: "PC-98 は PEGC、PowerMac は framebuffer を使い、製品像と対応する診断 RUNNING 像で比較する。"
-  entry: "hal_test、gdi_test、PC-98 は pegcchk と gfxmode diag、PowerMac は dispprb と gfx2prob"
+  entry: "hal_test、gdi_test、PC-98 は gfxmode diag、PowerMac は dispprb と gfx2prob"
   observe:
   - "両像の描画結果、番兵、再試行、終了時の CUI 復帰。PEGC の模様と同期の復帰を画面で確認する。"
   - "診断 RUNNING で present_bytes と commits の差分、PEGC の alias と enter/exit ログを確認する。gfxmode diag の stripes/altwin/off を保存し、診断像の再起動後の表示と照合する。"

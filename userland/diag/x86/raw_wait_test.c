@@ -108,10 +108,6 @@ static int parent_run(KernelAPI *api, const char *entry, const char *end)
     sentinel[0] = 0x39; sentinel[RAW_USER_BYTES - 1] = 0x93;
     if (strlen(RAW_CHILD) + strlen(entry) + strlen(end) + 2 > sizeof(command)) return 1;
     strcpy(command, RAW_CHILD); strcat(command, entry); strcat(command, " "); strcat(command, end);
-    /* The first dictionary reopen retains resident SQLite state. Perform the
-     * same successful switch as the child before taking either baseline. */
-    if (!strcmp(entry, "log") && api->ime_switch_dict(RAW_DICT_VARIANT) < 0)
-        return 1;
     /* db_mem_used includes the resident FEP's page cache and statements.
      * PM uses only yomi "ka" (か), SPACE, ESC twice, FEP OFF, Q here and
      * the same yomi for the child's STOP. Require two settled observations

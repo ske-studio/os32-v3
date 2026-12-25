@@ -412,7 +412,7 @@ fn has_bin_suffix(bytes: &[u8]) -> bool {
 ///
 /// - `/` 始まり: そのまま 1 本だけ。
 /// - それ以外: `/usr/bin/<名>.bin` → `/bin/<名>.bin`。名前がすでに `.bin` で
-///   終わっていれば重ねない (`kbd_echo.bin` と打っても同じ場所を探す)。
+///   終わっていれば重ねない (`sndl_test.bin` と打っても同じ場所を探す)。
 ///
 /// 255B に収まらない候補は黙って落とす (`launch_req` が受けないため)。
 pub fn candidates(name: &[u8]) -> Candidates {
@@ -759,13 +759,13 @@ mod tests {
 
     #[test]
     fn row_shows_the_prompt_or_the_running_marker() {
-        let l = line_of("kbd_echo");
+        let l = line_of("sndl_test");
         let idle = Running::default();
-        assert_eq!(row(Mode::Prompt, &l, 40, &idle).bytes(), b"> kbd_echo_");
+        assert_eq!(row(Mode::Prompt, &l, 40, &idle).bytes(), b"> sndl_test_");
         /* 空行でもプロンプトと編集位置は出る。 */
         assert_eq!(row(Mode::Prompt, &Line::new(), 40, &idle).bytes(), b"> _");
         /* 桁が足りなければ末尾を見せる (打っている場所が見えなくならない)。 */
-        assert_eq!(row(Mode::Prompt, &l, 8, &idle).bytes(), b"> _echo_");
+        assert_eq!(row(Mode::Prompt, &l, 8, &idle).bytes(), b"> _test_");
         assert_eq!(row(Mode::Prompt, &l, 3, &idle).bytes(), b"> _");
         /* 桁がプロンプトにも足りない極端な窓でも壊れない。 */
         assert_eq!(row(Mode::Prompt, &l, 1, &idle).bytes(), b">");
@@ -837,9 +837,9 @@ mod tests {
         assert_eq!(decide(b"exit"), Decision::Exit);
         assert_eq!(decide(b"  exit  "), Decision::Exit);
         assert_eq!(
-            decide(b"kbd_echo"),
+            decide(b"sndl_test"),
             Decision::Run {
-                name: b"kbd_echo",
+                name: b"sndl_test",
                 args: b""
             }
         );
@@ -882,13 +882,13 @@ mod tests {
     #[test]
     fn candidates_follow_usr_bin_then_bin() {
         assert_eq!(
-            paths(&candidates(b"kbd_echo")),
-            [&b"/usr/bin/kbd_echo.bin"[..], &b"/bin/kbd_echo.bin"[..]]
+            paths(&candidates(b"sndl_test")),
+            [&b"/usr/bin/sndl_test.bin"[..], &b"/bin/sndl_test.bin"[..]]
         );
         /* すでに .bin なら重ねない。 */
         assert_eq!(
-            paths(&candidates(b"kbd_echo.bin")),
-            [&b"/usr/bin/kbd_echo.bin"[..], &b"/bin/kbd_echo.bin"[..]]
+            paths(&candidates(b"sndl_test.bin")),
+            [&b"/usr/bin/sndl_test.bin"[..], &b"/bin/sndl_test.bin"[..]]
         );
         /* `/` 始まりはそのまま 1 本だけ (拡張子も足さない)。 */
         assert_eq!(

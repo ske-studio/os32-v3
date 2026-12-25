@@ -5,8 +5,8 @@
 struct xfer_record { struct usb_xfer *x; struct xfer_record *next; };
 static struct xfer_record *xfers;
 
-int usb_xfer_setup(struct usb_dev *d, struct usb_iface *owner, const u8 *ep,
-                   u32 size, struct usb_xfer *x)
+static int setup(struct usb_dev *d, struct usb_iface *owner, const u8 *ep,
+                   u32 size, struct usb_xfer *x, u8 ext)
 {
     struct xfer_record *r;
     int rc;
@@ -22,7 +22,8 @@ int usb_xfer_setup(struct usb_dev *d, struct usb_iface *owner, const u8 *ep,
         x->pipe.ep = ep[2]; x->pipe.type = ep[3] & USB_EP_TYPE_MASK;
         x->pipe.mps = le16_rd(ep + 4); x->pipe.interval = ep[6];
     } else { x->pipe.type = USB_EP_CONTROL; x->pipe.mps = d->ep0_mps; }
-    if (size) {
+    x->max_len = size; x->ext_buf = ext;
+    if (size && !ext) {
         rc = usb_dmamem_alloc(d->hc, size, size >= USB_CFG_MAX ? USB_CFG_MAX : 16, &x->buf);
         if (rc < 0) { usbp_mem_free(r); return rc; }
     }
@@ -34,13 +35,24 @@ int usb_xfer_setup(struct usb_dev *d, struct usb_iface *owner, const u8 *ep,
     x->open = 1; r->x = x; r->next = xfers; xfers = r;
     return 0;
 }
+int usb_xfer_setup(struct usb_dev *d, struct usb_iface *owner, const u8 *ep,
+                   u32 size, struct usb_xfer *x)
+{
+    return setup(d, owner, ep, size, x, 0);
+}
+int usb_xfer_setup_ext(struct usb_dev *d, struct usb_iface *owner, const u8 *ep,
+                       u32 max_len, struct usb_xfer *x)
+{
+    if (!ep || max_len > USB_BULK_MAX) return -USB_E_INVAL;
+    return setup(d, owner, ep, max_len, x, 1);
+}
 int usb_xfer_start(struct usb_xfer *x)
 {
     struct usb_hc *hc = x->dev->hc;
     int rc;
     if (hc->state != HC_RUNNING || x->dev->state == DEV_DETACHED) return -USB_E_HC;
     if (!x->open || x->state != XS_IDLE) return -USB_E_BUSY;
-    if (x->len > x->buf.size) return -USB_E_INVAL;
+    if (x->len > x->buf.size || (x->ext_buf && x->len > x->max_len)) return -USB_E_INVAL;
     x->did_dma_delay = 0;
     x->curr_set ^= 1;
     x->actual = 0; x->error = USB_X_OK;
@@ -93,7 +105,7 @@ void usb_xfer_unsetup_step(struct usb_xfer *x)
     if (x->unsetup != UNSETUP_DELAY) return;
     if ((u16)(hc->ops->frame(hc) - x->unsetup_frame) < USB_DMA_DELAY_FRAMES) return;
     hc->ops->xfer_free(hc, x);
-    if (x->buf.va) usb_dmamem_free(hc, &x->buf);
+    if (!x->ext_buf && x->buf.va) usb_dmamem_free(hc, &x->buf);
     for (p = &hc->unsetup_list; *p; p = &(*p)->unsetup_next)
         if (*p == x) { *p = x->unsetup_next; break; }
     for (r = &xfers; *r; r = &(*r)->next)

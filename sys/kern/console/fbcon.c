@@ -123,6 +123,7 @@ void fbcon_clear(struct fbcon *c)
 void fbcon_scroll_n(struct fbcon *c, int rows, int n)
 {
     int i, x, y, cols = c->geometry.cols;
+    int left = cols, right = 0, top = rows, bottom = 0;
     u8 *pixels = 0;
     if (!c->ready || rows < 1 || rows > c->geometry.rows || n < 1) return;
     if (n > rows) n = rows;
@@ -136,8 +137,13 @@ void fbcon_scroll_n(struct fbcon *c, int rows, int n)
         if (next.code == old.code && next.attr == old.attr && next.part == old.part) continue;
         if (!pixels && gfx_console_lock(c->target, &pixels)) { c->ready = 0; return; }
         paint(c, x, y, pixels);
+        if (x < left) left = x;
+        if (x >= right) right = x + 1;
+        if (y < top) top = y;
+        bottom = y + 1;
     }
-    if (pixels && (gfx_console_unlock(c->target, 0, c->top, cols * 8, rows * 16) ||
+    if (pixels && (gfx_console_unlock(c->target, left * 8, c->top + top * 16,
+                                      (right - left) * 8, (bottom - top) * 16) ||
                    gfx_console_present(c->target))) c->ready = 0;
 }
 
@@ -157,9 +163,10 @@ void fbcon_putchar(struct fbcon *c, int x, int y, u16 code, u8 attr, int wide)
 {
     int left, right;
     if (!inside(c, x, y) || (wide && x + 1 >= c->geometry.cols)) return;
-    left = x > 0 ? x - 1 : x;
+    struct fbcon_cell *row = c->cells + y * c->geometry.cols;
+    left = row[x].part == 2 ? x - 1 : x;
     right = x + (wide ? 2 : 1);
-    if (right < c->geometry.cols) right++;
+    if (row[right - 1].part == 1) right++;
     unpair(c, x, y);
     if (wide) unpair(c, x + 1, y);
     c->cells[y * c->geometry.cols + x] = (struct fbcon_cell){code, attr, wide ? 1 : 0};

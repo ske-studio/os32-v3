@@ -188,7 +188,7 @@ $(PPC_GUISH_IMAGE).shlib: $(PPC_GUISH_IMAGE).raw $(PPC_GUISH_IMAGE).elf $(PPC_GU
 
 $(PPC_GUIPROB).elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(GFX2_OBJ)
 $(PPC_GUIPROB).elf: private PPC_USER_LINK += -Map=$(@:.elf=.map)
-$(PPC_GUIPROB).o $(addprefix $(PPC_USER_OUT)/,dispprb.o gfx2prob.o in2prob.o mousprob.o portprob.o system/gfxdiag.o diag/mpegc.o): userland/lib/rt/diag_wait.h
+$(PPC_GUIPROB).o $(addprefix $(PPC_USER_OUT)/,dispprb.o gfx2prob.o in2prob.o mousprob.o portprob.o system/gfxdiag.o): userland/lib/rt/diag_wait.h
 $(PPC_GUIPROB).o: userland/ppc/guiprob.c userland/ppc/guiprob_exclusive.h build/ppc-user.mk | $(PPC_USER_OUT)
 	@mkdir -p $(@D)
 	$(CC) $(PPC_USER_FLAGS) $(if $(filter 1,$(PPC_C_GUI)),-DC_GUI_ACCEPT) -c $< -o $@
@@ -202,35 +202,35 @@ $(addprefix $(PPC_USER_OUT)/, \
 $(PPC_USER_OUT)/gfxdiag_legacy_nosys.o: userland/system/gfxdiag_legacy_nosys.c $(SDK_KAPI_HDR) sdk/include/os32/pc98_display_abi.h sdk/include/os32/os32_gfx2_draw.h | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
-.PHONY: gfxdiag-mpeg
-gfxdiag-mpeg: $(PPC_USER_OUT)/mpegcs.bin $(PPC_USER_OUT)/mpegrs.bin
-
 PPC_USER_APPS += $(PPC_GUIPROB)
-PPC_DIAG := $(filter-out $(APPS_diag),$(DIAG_C))
+DIAG_GUI = $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB)
+PPC_DIAG := $(filter-out $(APPS_diag),$(DIAG_C) $(DIAG_MAIN) h2_stack512)
+$(foreach n,$(DIAG_MAIN) h2_stack512,$(eval APP_DIR_$(n) := userland/diag))
+DIAG_SRC_h2_stack512 := h2_stack
+$(foreach n,$(DIAG_MAIN),$(eval DIAG_SRC_$(n) := $(n)/main))
 PPC_DIAG_DIR := $(PPC_USER_OUT)/diag
 $(PPC_DIAG_DIR)/klibc_test.elf: private PPC_USER_FLOAT := -u _printf_float
-$(PPC_DIAG_DIR)/mpegc.elf $(PPC_DIAG_DIR)/mpegrs.elf: private PPC_USER_LINK += -Map=$(@:.elf=.map)
+APP_MK_h2_stack512 := --stack $(H2_STACK512_BYTES)
+APP_MK_mem_stat_compat_test := --api $$_api --compat-api
 APP_MK_paldac := --gfx
-APP_MK_mpegc := --gfx
 
 # 受入側の既存のパスと ISO 9660 の短縮名だけを写す。
 define DIAG_COPY
 $(PPC_USER_OUT)/$(1).bin: $(PPC_DIAG_DIR)/$(2).bin
 	cp $$< $$@
 endef
-$(eval $(call DIAG_COPY,snd2test,snd2_test))
 $(eval $(call DIAG_COPY,memstat,mem_stat_test))
 $(eval $(call DIAG_COPY,atadeny,ata_deny))
-$(eval $(call DIAG_COPY,mpegcs,mpegc))
+$(eval $(call DIAG_COPY,learnprb,learn_probe))
 $(eval $(call DIAG_COPY,paldac,powermac/paldac))
-$(foreach n,mpegrs gxfull,$(eval $(call DIAG_COPY,$(n),$(n))))
+$(foreach n,gxcur gxfull,$(eval $(call DIAG_COPY,$(n),$(n))))
 
 PPC_RES_DIR := $(PPC_USER_OUT)/resident
 PPC_MSG_SRC := $(filter-out %_printf.c,$(libos32msg_SRC))
 PPC_MSG_OBJ := $(addprefix $(PPC_RES_DIR)/,$(PPC_MSG_SRC:.c=.o))
 APP_ODIR = $(PPC_USER_OUT)/$(patsubst userland/%,%,$(2))
 define APP_RULE
-$(APP_ODIR)/$(1).o: $(2)/$(1).c $$(APP_DEP_$(1).powermac) $$(SDK_KAPI_HDR) build/ppc-user.mk build/apps.mk
+$(APP_ODIR)/$(1).o: $(2)/$(or $(DIAG_SRC_$(1)),$(1)).c $$(APP_DEP_$(1).powermac) $$(SDK_KAPI_HDR) build/ppc-user.mk build/apps.mk
 	@mkdir -p $$(@D)
 	$$(CC) $$(PPC_USER_FLAGS) $$(APP_CF_$(1).powermac) $$(DIAG_CF_$(1)) -I. -Isys/include -Iuserland/lib -Iuserland/lib/host -MMD -MP -c $$< -o $$@
 $(APP_ODIR)/$(1).elf: $$(APP_IN_$(1)) $$(APP_IN_$(1).powermac) $$(APP_GRP_$(1)) $$(DIAG_LIB_$(1))

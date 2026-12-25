@@ -703,6 +703,7 @@ def main():
     parser.add_argument("--mutate", action="store_true")
     parser.add_argument("--mutation", action="append", help="with --mutate, run only this mutation id (repeatable)")
     parser.add_argument("--mutation-jobs", type=int)
+    parser.add_argument("--class", dest="classes", action="append")
     parser.add_argument("--check", action="append")
     configs = parser.add_mutually_exclusive_group()
     configs.add_argument("--config")
@@ -718,8 +719,6 @@ def main():
     args = parser.parse_args()
     if args.update_legacy_codes and args.command != "lint":
         parser.error("--update-legacy-codes needs lint")
-    if args.mutation and (args.command != "run" or not args.mutate or not args.check):
-        raise ValueError("--mutation needs run --check ID --mutate")
     if args.command == "run":
         if args.mutation_jobs is None:
             args.mutation_jobs = int(os.getenv("OS32_MUTATION_JOBS", os.cpu_count() or 1))
@@ -727,6 +726,18 @@ def main():
             raise ValueError("mutation jobs must be a positive integer")
     args.output = args.output.resolve()
     rows = load(ROOT)
+    if args.classes:
+        if args.command != "run":
+            parser.error("--class needs run")
+        if not args.config:
+            args.all_configs = True
+        for group in args.classes:
+            ids = [row["id"] for row in rows if row["class"] == group]
+            if not ids:
+                parser.error(f"unknown or empty class: {group}")
+            args.check = (args.check or []) + ids
+    if args.mutation and (args.command != "run" or not args.mutate or not args.check):
+        raise ValueError("--mutation needs run --check ID --mutate")
     consumers = pc98_consumers(rows)
     if args.check and set(args.check).difference(row["id"] for row in rows):
         raise ValueError("no matching check configuration")

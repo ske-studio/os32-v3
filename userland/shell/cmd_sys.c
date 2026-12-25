@@ -8,6 +8,7 @@
 #include "memmap.h"
 #include "kbd_watch.h"
 #include "sys/include/platform_hd_drive.h"
+#include "sys/include/platform_install_boot.h"
 #ifndef SHELL_AS_APP
 extern void os32_resident_sbrk_stats(u32 out[3]); /* private resident CRT */
 #endif
@@ -205,6 +206,7 @@ static int cmd_ide(int argc, char **argv)
 static const char *format_reason(int rc)
 {
     switch (rc) {
+    case -19:
     case -1:  return os32_msg(M_FS_IO);
     case -5:  return os32_msg(M_FORMAT_SPACE);
     case -10: return os32_msg(M_FORMAT_PARTITION);
@@ -218,8 +220,9 @@ static int format_partition(const char *name, const char *fs)
 {
     int part = hd_partition_number(name + 3);
     if (part < 0 || (fs && strcmp(fs, "fat") && strcmp(fs, "ext2"))) return -1;
-    if (fs && !strcmp(fs, "fat")) {
-        sh_msg(ATTR_RED, M_FORMAT_FAT);
+    int fat = fs && !strcmp(fs, "fat");
+    if (fat && (g_api->version < 114 || !g_api->fat_format)) {
+        sh_msg(ATTR_RED, M_FORMAT_UNAVAILABLE);
         return SH_STATUS_ERROR;
     }
     int unit = name[2] - '0';
@@ -228,18 +231,38 @@ static int format_partition(const char *name, const char *fs)
         else sh_msg(ATTR_RED, M_FORMAT_DENIED);
         return SH_STATUS_ERROR;
     }
+#if defined(OS32_FEATURE_IDE) && !OS32_FEATURE_IDE
+    return SH_STATUS_ERROR;
+#else
+    unsigned sectors;
+    int kind = platform_format_info(g_api, unit, part, &sectors);
+    int rc = kind;
+    if (kind < 0) goto result;
+    if (fat != (kind != 0)) {
+        rc = -18;
+        goto result;
+    }
+    sh_msg(ATTR_YELLOW, M_FORMAT_DETAIL, kind == 32 ? "FAT32" : kind ? "FAT16" : "ext2",
+           sectors / 2048);
     if (!sh_ask_yes(M_FORMAT_CONFIRM, name)) {
         sh_msg(ATTR_WHITE, M_FORMAT_CANCEL);
         return SH_STATUS_ERROR;
     }
-    int rc = g_api->ext2_format(OS32_DRV_HDPART(unit, part), 0);
+    int drv = OS32_DRV_HDPART(unit, part);
+    rc = fat ? g_api->fat_format(drv) : g_api->ext2_format(drv, 0);
+result:
     if (!rc) sh_msg(ATTR_GREEN, M_FORMAT_DONE);
-    else if (rc == -18 && !fs) sh_msg(ATTR_RED, M_FORMAT_FAT);
+    else if (fat && rc == -21) sh_msg(ATTR_RED, M_FORMAT_UNAVAILABLE);
+    else if (fat && rc == -4) sh_msg(ATTR_RED, M_FORMAT_MODULE);
+    else if (fat && rc == -18) sh_msg(ATTR_RED, M_FORMAT_PART_EXT2, part);
+    else if (fat && rc == -13) sh_msg(ATTR_RED, M_FORMAT_FAT_UNKNOWN, part);
+    else if (rc == -18 && !fs) sh_msg(ATTR_RED, M_FORMAT_FAT, part, name);
     else if (rc == -18) sh_msg(ATTR_RED, M_FORMAT_PART_FAT, part);
     else if (rc == -13) sh_msg(ATTR_RED, M_FORMAT_PART_UNKNOWN, part);
     else if (rc == -3) sh_msg(ATTR_RED, M_FORMAT_PART_MISSING, part);
     else sh_msg(ATTR_RED, M_FORMAT_FAILED, format_reason(rc), rc);
     return rc ? SH_STATUS_ERROR : 0;
+#endif
 }
 
 static int cmd_format(int argc, char **argv)
@@ -701,7 +724,7 @@ static const ShellCmd sys_cmds[] = {
     { "lsblk",  cmd_lsblk,    "",              M_HELP_LSBLK },
     { "dev",    cmd_lsblk,    "",              M_HELP_DEV },
     { "ide",    cmd_ide,    "[0-3]",         M_HELP_IDE },
-    { "format", cmd_format, "<0-3|hdN|lo0-lo3> [SECTORS] | hdUpN [ext2]", M_HELP_FORMAT },
+    { "format", cmd_format, "<0-3|hdN|lo0-lo3> [SECTORS] | hdUpN [ext2|fat]", M_HELP_FORMAT },
     { "os32gui",cmd_os32gui,"[on|off|-t seconds]", M_HELP_OS32GUI },
     { "gfxmode",cmd_gfxmode,"<backend>|list [bpp]|monitor [<h-h> <v-v> <MHz>|none]|test <bpp>|test <WxH> [bpp] [Hz]|set <bpp>|set <WxH> [bpp] [Hz]|set default|diag stripes|altwin|off",M_HELP_GFXMODE },
     { "gfinit", shell_cmd_gfinit, "inspect <sid> | abort <sid> --allow-write", M_HELP_GFINIT },

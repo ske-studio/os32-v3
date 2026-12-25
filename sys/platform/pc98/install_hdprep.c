@@ -40,6 +40,25 @@ static const char *hp_amode_name(int m)
     }
 }
 
+int platform_format_info(KernelAPI *api, int unit, unsigned number, unsigned *sectors)
+{
+    HddGeom hg;
+    IdeInfo info;
+    PC98PartEntry e;
+    if (!number || number > PC98PT_MAX_ENTRIES) return -3;
+    if (api->hdd_geom_info(unit, &hg) || api->ide_get_info(unit, &info) ||
+        api->ide_read_sector(unit, PC98PT_LBA, hp_sect)) return -1;
+    if (pc98pt_get(hp_sect, number - 1, &e) || pc98pt_entry_empty(&e)) return -3;
+    unsigned heads = unit < IDE_DRIVES_PER_BANK ? hg.bios_heads : info.heads;
+    unsigned spt = unit < IDE_DRIVES_PER_BANK ? hg.bios_spt : info.sectors;
+    unsigned long start, len;
+    if (pc98pt_entry_range(&e, heads, spt, info.total_sectors, &start, &len)) return -10;
+    *sectors = len;
+    if (e.sys_id == PC98PT_SID_OS32) return 0;
+    unsigned sid = e.sys_id & 127;
+    return sid == 0x21 ? 16 : sid == 0x61 ? 32 : -13;
+}
+
 int platform_hdprep_select(KernelAPI *api, int requested, int *drive)
 {
     int unit = requested == HDPREP_DRIVE_DEFAULT ? HDPREP_DRIVE : requested;

@@ -3,7 +3,6 @@
 
 /* Query snd2_caps(dev | SND2_CAPS_REFILL, ...) for a running stream.
  * The diagnostic snapshot occupies reserved[] only on this query. */
-#define SND2_CAPS_OBSERVATION_GAP 0x40000000UL
 /* Diagnostic caps request. Bits 8..16 select the first physical ring slot.
  * ARM starts a new capture. The first read freezes the capture. */
 #define SND2_CAPS_PI_TRACE 0x20000000UL

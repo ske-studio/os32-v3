@@ -100,7 +100,7 @@ map の LOAD 一覧・各 .o の size・最終 ELF・KMOD header を照合する
 - [tools/ci/sep_identity](ci/sep_identity.md)
 - [tools/ci/time_inventory](ci/time_inventory.md)
 
-- [tools/fep_to_sqlite](fep_to_sqlite.md)
+- [tools/kkc_build](kkc_build.md)
 
 - [tools/gen_font16](gen_font16.md)
 

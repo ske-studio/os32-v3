@@ -359,7 +359,8 @@ pc98 = [
   "tests/support/fixtures/fm_control/check.h",
   "tests/support/fixtures/gfx2/gfx2_no_layers.c",
   "tests/support/fixtures/gfx2/gfx2_session_switch.c",
-  "tests/support/fixtures/input_policy",
+  "tests/support/fixtures/input_policy/arch_io.h",
+  "tests/support/fixtures/input_policy/platform_io.h",
   "tests/support/gfx2_host.py",
   "tools/ops/kernel_includes.py",
 ]

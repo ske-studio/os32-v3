@@ -71,9 +71,10 @@
   確保していたブロック (パイプ用 seg_buf 等) の free が
   `[exec_heap] bad magic feeefeee (double free?)` になる
 - **例外**: `vfs_fd_set_protect(fd, 1)` で保護されたカーネル常駐FDは回収しない。
-  FEP辞書のSQLite接続 (`ime_dict_open`) がこれを使用する。保護を欠くと、
+  FEP は変換辞書 `kkc.dic` の FD を `ime_kkc.c` の `prepare` で保護する。
+  以前の SQLite 辞書で保護を欠いたときは、
   外部プログラム (例: `ime on` を実行した ime.bin) の終了時に常駐fdが回収され、
-  以後の辞書検索が全て `SQLITE_IOERR_READ` になる (2026-08-07 のFEP候補ゼロ
+  以後の辞書検索が全て `SQLITE_IOERR_READ` になった (2026-08-07 のFEP候補ゼロ
   問題の根本原因)。カーネル常駐のfdを新設する場合は必ず保護すること
 
 ---

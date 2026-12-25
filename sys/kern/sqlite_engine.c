@@ -259,16 +259,13 @@ void services_boot(void)
     if (services_stage != SERVICES_UNICODE) return;
     u32 start_tick = tick_count;
     int reserve = OS32_SQLITE_FEP_RESERVE;
-    OS32_Stat dictionary;
-    /* Only definite absence selects recovery mode; other stat failures retain
-     * the normal FEP initialization/rollback path. Never open the dictionary. */
-    int no_dictionary = vfs_stat(IME_DICT_PATH, &dictionary) == VFS_ERR_NOTFOUND;
+    OS32_Stat body;
     /* Required bodies stay required even on the dictionary-free recovery FD.
      * The policy table generates this list; absence never publishes services. */
     static const char *const required_paths[] = MODULE_REQUIRED_PATHS;
     int rc = MODULE_NOT_FOUND;
     for (u32 i = 0; i < sizeof(required_paths) / sizeof(required_paths[0]); i++)
-        if (vfs_stat(required_paths[i], &dictionary) != VFS_OK) goto rollback;
+        if (vfs_stat(required_paths[i], &body) != VFS_OK) goto rollback;
     rc = os32_sqlite_start();
     if (rc) goto rollback;
     services_stage = SERVICES_SQLITE_INTERNAL_READY;
@@ -276,7 +273,7 @@ void services_boot(void)
     rc = os32_sqlite_test();
     kprintf(KLOG_ATTR, "[SQ] kernel test rc=%d\n", rc);
     if (rc) goto rollback;
-    rc = fep_boot_start(&sqlite_handle, no_dictionary, &reserve);
+    rc = fep_boot_start(&sqlite_handle, &reserve);
     if (rc) goto rollback;
     goto report;
 

@@ -38,7 +38,7 @@ def verify(config):
 
 
 def verify_display(directory):
-    flags = ["-I" + directory, "-DGF_PRODUCTION_MODULE", "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DCASE=2", "-DOF_FIXTURE=0", "-Wl,--wrap=layer_head_new", "-D__cdecl=", "-DOS32_GEFORCE_MODULE",
+    flags = ["-I" + directory, "-DGF_PRODUCTION_MODULE", "-DMODE_LAYERS", "-Wl,--wrap=layer_reeval", "-DCASE=2", "-DOF_FIXTURE=0", "-Wl,--wrap=layer_head_new,--wrap=gfx2_dirty_alloc", "-D__cdecl=", "-DOS32_GEFORCE_MODULE",
              "-Wl,--wrap=pgalloc_alloc_n_owner,--wrap=pgalloc_free_n_owner",
              "-fdata-sections", "-Itests/support/fixtures/input_policy"]
     units = [*UNITS, "sys/dev/video/geforce/gf_load_state.c", "sys/hal/gfx/v2/cursor_layer.c",

@@ -44,6 +44,8 @@ int usb_cfg_parse(struct usb_dev *d)
                     mps <= (d->speed == USB_SPEED_LOW ? 8 : d->speed == USB_SPEED_FULL ? 64 : 1024) &&
                     (d->speed != USB_SPEED_HIGH || p[6] <= 16);
             } else {
+                /* Keep CBI visible to the unsupported-class diagnostic. */
+                if (type == USB_EP_INTERRUPT) { off += p[0]; continue; }
                 valid = valid && type == USB_EP_BULK &&
                     ((d->speed == USB_SPEED_FULL && (mps == 8 || mps == 16 || mps == 32 || mps == 64)) ||
                      (d->speed == USB_SPEED_HIGH && mps == 512));

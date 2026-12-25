@@ -46,7 +46,7 @@ UNITS = [
     "sys/hal/gfx/v2/modeset.c", "sys/hal/gfx/v2/v1_bridge.c",
     "sys/hal/gfx/v2/lock.c", "tests/support/fixtures/gfx2/gfx2_no_layers.c", "sys/kern/exec/appslot.c", "sys/kern/kstring_c.c",
 ]
-FLAGS = ["-DOBSERVE_PARENT", "-Wl,--wrap=gfx2_layer_unpark", "-Wl,--wrap=layer_head_new", "-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy"]
+FLAGS = ["-DOBSERVE_PARENT", "-Wl,--wrap=gfx2_layer_unpark", "-Wl,--wrap=layer_head_new,--wrap=gfx2_dirty_alloc", "-D__cdecl=", "-fdata-sections", "-Itests/support/fixtures/input_policy"]
 
 
 def verify(config):

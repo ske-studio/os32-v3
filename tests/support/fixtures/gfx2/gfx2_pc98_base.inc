@@ -80,7 +80,7 @@ static u8 client[PEGC_PITCH * PEGC_HEIGHT_480] __attribute__((aligned(PAGE_SIZE)
 static u8 client[MEM_GFX_BB_SIZE] __attribute__((aligned(PAGE_SIZE)));
 #endif
 /* D1 §5, per run: B uses 63+32+63 pages; R peaks at 63+95 (parent image)+63+32+63. */
-#ifdef TRIDENT_HOST_DRAW
+#if defined(TRIDENT_HOST_DRAW) || defined(GF_ROUTE_TEST)
 static u8 pages[32 * 1024 * 1024] __attribute__((aligned(PAGE_SIZE)));
 #else
 /* Packed parent, child and restored parent each allocate a base. */

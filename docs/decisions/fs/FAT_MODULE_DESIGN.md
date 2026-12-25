@@ -1,4 +1,4 @@
-# FAT の部品 fatx.mod — 長い名前・CP932・USB と loop の FAT (TASK_USB_CLASSES の段 X1)
+# FAT の部品 fatx.mod — 長い名前・CP932・番号付き HD・USB・loop の FAT (TASK_USB_CLASSES の段 X1)
 
 > 状態: **現行 (2026-12-24)** — 設計は確定、X1a〜X1c は実装済み。ユーザーの返事待ちは無い。段の状態は票 TASK_USB_CLASSES が持つ。
 > 出所: fable が起草し、Opus と sol がレビューした。確定 2026-12-24。
@@ -23,9 +23,9 @@
 | 物 | 置き場 | 中身 |
 |---|---|---|
 | 常駐の FatFs (不変) | FF + sys/dev/block/fat_diskio.c + fatfs_vfs.c | 8.3・CP437・FD と HD。ff.o・fatfs_vfs.o・fat_diskio.o が直しの前と同じ |
-| fatx.mod (新設) | 同じ FF を別の設定で + ffunicode.c + fatx_vfs.c + fatx_diskio.c | 長い名前・CP932・(旗で exFAT)。loop (`loN`) と USB (`udN`) |
-| 常駐の代理 (新設、両機種) | sys/fs/fat/fatx_module.c | 名前 `fat` の VfsOps 1 つ。最初の mount で部品を読む。約 1 KB |
-- 常駐は HD・FD だけ (fatfs_vfs.c の `fatfs_vfs_mount`)、fatx は LOOP・USB だけ。装置の型で分かれるので登録の順に依らず、断る側は I/O をしない。
+| fatx.mod (新設) | 同じ FF を別の設定で + ffunicode.c + fatx_vfs.c + fatx_diskio.c | 長い名前・CP932・(旗で exFAT)。番号付き HD・loop (`loN`)・USB (`udN`) |
+| 常駐の代理 (新設、両機種) | sys/fs/fat/fatx_module.c | 名前 `fat` の VfsOps 1 つ。最初の mount または format で部品を読む。約 1 KB |
+- 常駐は番号なし HD・FD だけ (fatfs_vfs.c の `fatfs_vfs_mount`)、fatx は番号付き HD・LOOP・USB を扱う。装置の型で分かれるので登録の順に依らず、断る側は I/O をしない。
 
 ## 2. VFS の直し (常駐、sys/fs/vfs.c・vfs.h。約 15 行)
 ```c
@@ -60,7 +60,7 @@ if (!fs_ctx) return VFS_ERR_IO;                        /* 今と同じ値 */
 | FF_VOLUMES | 4 | 同時の mount の数。`ud` 2 台 + loop の像 2 つ (MO から USB メモリへ写しながら像も開ける)。計画の 2 からの変更 (境目 1) |
 | FF_MIN_SS / FF_MAX_SS | 512 / 2048 | MO の 640 MB・1.3 GB、1024 B の FD の像 |
 | FF_FS_TINY / FF_FS_LOCK / FF_FS_REENTRANT | 1 / 0 / 0 | 常駐と同じ |
-| FF_USE_MKFS / FF_FS_READONLY / FF_LBA64 / FF_MULTI_PARTITION / FF_FS_NOFSINFO | 0 / 0 / 0 / 0 / 0 | 初期化は外す (`#ifndef FF_USE_MKFS` / `#define FF_USE_MKFS 0` / `#endif` の形。旗 1 の host の組みだけ `-DFF_USE_MKFS=1`、§11)。書きは入れる。FAT32 の空きは FSInfo (大きい媒体で FAT を全部読まない) |
+| FF_USE_MKFS / FF_FS_READONLY / FF_LBA64 / FF_MULTI_PARTITION / FF_FS_NOFSINFO | 1 / 0 / 0 / 0 / 0 | 番号付き HD の初期化に f_mkfs を使う |
 
 ## 4. VFS の橋の共有
 - fatfs_vfs.c の `ff_to_vfs` 〜 `fatfs_vfs_block_size` を **sys/fs/fat/fatfs_vfs_ops.inc** に、`get_fattime` (とその定数) を **fatfs_fattime.inc** に移し、fatfs_vfs.c は元の位置で include する (木に同じやり方: fatfs_vfs_read_cache.inc)。
@@ -76,10 +76,16 @@ if (!fs_ctx) return VFS_ERR_IO;                        /* 今と同じ値 */
 - **fs-replace との境目**: fatx の表は末尾を指定初期化子で書くので、VfsOps に足された口は 0。FAT に置き換えの口を足すなら ops.inc に書けば両方に入る。どちらが先でも成り立つ。
 
 ## 5. diskio と mount
+番号付き HD は mount 時に platform_fat_part で解決する。初期化時は核が検査済みの範囲を渡す。
+512 B セクタだけを受け、区画の長さを GET_SECTOR_COUNT に返す。読み書きは区画内を確かめてから開始 LBA を足す。
+4 枠は全装置と初期化で共用する。f_mkfs は FM_SFD、FAT 2 組、作業域 4096 B、クラスタ自動 (FAT32 の 2 GiB ちょうどは 16 KiB)。
+BPB の +24・+26・+28 にトラックのセクタ数・ヘッド数・開始 LBA をリトルエンディアンで記録し、FAT32 は +6 セクタにも同じ内容を書く。
+PowerMac は 63 セクタ・255 ヘッド。以下の表は loop と USB の場合。
+
 ```c
-/* sys/fs/fat/fatx_diskio.c 新設 (部品の中)。Device* は覚えず、毎回名前で引く */
-typedef struct { char name[8]; u8 type, unit, used, ready, prot; } FatxVol;   /* 添字 = pdrv */
-int  fatx_vol_take(int dev_type, int unit);    /* 空きの pdrv。4 つ使用中なら -1。ready = prot = 0 */
+/* sys/fs/fat/fatx_diskio.c 新設 (部品の中)。Device* は覚えず、HD は dev_raw_disk、ほかは名前で引く */
+typedef struct { u32 base, sectors; u8 type, unit, used, ready, prot; } FatxVol;   /* 添字 = pdrv */
+int  fatx_vol_take(int dev_type, int unit, u32 base, u32 sectors);    /* 空きの pdrv。4 つ使用中なら -1。ready = prot = 0 */
 void fatx_vol_drop(int pdrv);                  /* used = ready = 0 */
 ```
 | 口 | 中身 | 戻り |
@@ -149,25 +155,9 @@ void fatx_vol_drop(int pdrv);                  /* used = ready = 0 */
 - **版 (PM 決定)**: R0.15 のまま。X1b で、上流の R0.15 向けの直しに長い名前の物が在るかだけ見る (常駐は長い名前の道を通っていない)。R0.16 向けの CVE の直しと表の小さい差し替え (網。未照合) は今回入れない。
 
 ## 10. 部品を読む時・番号・PowerMac
-```c
-/* sys/fs/fat/fatx_module.h 新設 */
-#define FATX_MODULE_OPS_VERSION 1u
-typedef struct { VfsOps *ops; } FatxModuleApi;          /* 部品の init が埋める。int fatx_module_init(FatxModuleApi *out) */
-int fatx_resident_init(void);    /* 起動で 1 回: vfs_register_fs(&fatx_ops)。PC-98: pc98/boot.c の fatfs_init の並び。PowerMac: 下の 1 か所 */
-
-/* sys/fs/fat/fatx_module.c (常駐、両機種) */
-static VfsOps fatx_ops = { .name = "fat", .mount = fatx_first_mount };   /* ほかは 0。mount が通るまで呼ばれない */
-static void *fatx_first_mount(int dev_id)
-{
-    int t = VFS_MOUNT_DEV_TYPE(dev_id);
-    if (t != VFS_DEV_LOOP && t != VFS_DEV_USB) return 0;      /* 部品を読まない */
-    rc = module_load(&request, &h); if (!rc) rc = module_start(h);   /* h は局所。頭で世代を見ない */
-    kprintf(KLOG_ATTR, "[fatx] module rc=%d\n", rc);
-    if (rc) return 0;                 /* 記録は ABSENT に戻っている (module_runtime.c の module_load)。次の mount でまた試す */
-    fatx_ops = *candidate.ops; fatx_ops.name = "fat";         /* 「読めた」の印はこれ。以後この関数は呼ばれない */
-    return fatx_ops.mount(dev_id);
-}
-```
+- 常駐の代理は最初の番号付き HD・USB・loop の FAT mount または HD の FAT 初期化で fatx_load を呼ぶ。
+  開始に成功すると fatx_ops を差し替え、以降は同じ部品を使う。失敗時は次の呼び出しで再試行できる。
+  FATX_MODULE_OPS_VERSION は 2。FatxModuleApi は VfsOps と format の口を持つ。
 - PowerMac の登録は root_boot.c の枝の後の `if (rc) return rc;` の直後に 1 か所、`#if OS32_FEATURE_LOOP` で囲んで `rc = fatx_resident_init(); if (rc) return rc;` (HDD の枝にも像の枝にも効く)。
 - 読むのは「型の名前が `fat`、装置が LOOP か USB」の最初の mount の 1 回。OHCI の有無に依らない。使わない機械は 0 ページ。
 - 失敗 (部品が無い = 起動 FD、ページが取れない、対が違う) は**両機種とも** mount が IO。`module_load` は失敗でも `*out` に世代を入れる (module_runtime.c) ので、atapi_module.c の `atapi_module_load` の `if (handle.generation) return BUSY` は写さない。
@@ -188,11 +178,15 @@ static void *fatx_first_mount(int dev_id)
 - スタック: 1 回の呼び出しが約 1.4 KB、入れ子 2 段で約 3 KB。16 KB (sys/include/memmap.h の `MEM_KSTACK_SIZE`) の中の見込み。実装の段で kdebug の `kstack_high_water` で 1 回見る。
 
 ## 11. 検査
+
+fatx_host は核の許可・種類・範囲・使用中・部品なしで書き込み 0 を確認する。疎な HD 像では区画外の目印、
+末尾越え、BPB と控え、FAT 2 組の一致、resource_check、長い日本語名の再 mount 後の内容を確認する。
+
 | 検査 | 中身 | 変異 (失敗の名前) |
 |---|---|---|
 | vfs_mount_route (既存、X1a) | 2 つ目の `fat` を登録: 1 つ目が断る型は 2 つ目へ、両方断れば IO、同じ ops の二重だけ EXIST | `mount_next_same_name`: 輪を最初の 1 件で打ち切る → "second fat backend not tried" |
 | **fatx_host** (新設、X1b) | Python の像作り (tests/support/fat_image.py 新設。FAT16・FAT32、512・2048 B、長い名前と CP932 の 8.3 を仕様どおりに直に書く = FatFs に依らない期待) を模型の Device で mount。一覧・読み・書いて読み戻す・rename・rmdir・名前の規則・2 GB の項目・`same_file` (別名)・**確かめの前は大きさ 0 の Device の mount**・世代の変化で STALE が umount まで続く・media_check が負・像の元の失効・書きの失敗の後の区別・読みだけの像と D88 の書きの断り | `fatx_media_gen`: 世代の比べを外す → "fatx media change" |
-| 同、**旗 1 の組み** (境目 11) | Python の exFAT の像作りは作らず、`-DFF_USE_MKFS=1` で組んだ FatFs で作る。模型の Device は 8 GB の疎なファイル。`fatx_vol_take` → `f_mkfs` (`FM_EXFAT` と `FM_SFD`、au 1 MB) → `f_mount` → `f_open`・`f_lseek` で 5 GB の項目 → `f_close` → `f_mount(0)`・`fatx_vol_drop` → VFS から mount し、一覧・読み書き・4 GB−1 の頭打ち・開くと NOSYS を見る | — |
+| 同、**旗 1 の組み** (境目 11) | Python の exFAT の像作りは作らず、部品と同じ FF_USE_MKFS 設定の FatFs で作る。模型の Device は 8 GB の疎なファイル。`fatx_vol_take` → `f_mkfs` (`FM_EXFAT` と `FM_SFD`、au 1 MB) → `f_mount` → `f_open`・`f_lseek` で 5 GB の項目 → `f_close` → `f_mount(0)`・`fatx_vol_drop` → VFS から mount し、一覧・読み書き・4 GB−1 の頭打ち・開くと NOSYS を見る | — |
 | **fatx_dist_no_exfat** (新設、X1b) | 既定の組みの fatx.mod (両機種) に `EXFAT   ` が無い。select.mk の既定が 0。core.yaml・荷物・CI の定義に `FEATURE_EXFAT=1` が無い | `exfat_default_on`: 既定を 1 に → "exFAT in distribution module" |
 | 既存で追う物 | input_exec_command の変異 `ex_print_fat` の置き換え先を ops.inc に。ppc_common_compile・pc98_loop_mount・fdc_device・atapi_mount は通る事。third_party_licenses は ffunicode.c の行 | — |
 - X1a の完了条件: ff.o・fatfs_vfs.o・fat_diskio.o が直しの前と同じ (kernel.bin は vfs.c が変わるので比べない)。
@@ -210,5 +204,5 @@ static void *fatx_first_mount(int dev_id)
 無し。部品を読む時 (最初の mount) と FatFs の版 (R0.15 のまま) は PM 決定。別名の制限は `same_file` で狭め、残りは §6 の仕様の行。
 
 ## 14. 作らない物・未確認
-- 作らない: 常駐の FatFs の直し、HD・FD の長い名前、98 形式の区画、GPT、mkfs、mtime を書く口 (fatfs_vfs.c の `fatfs_ops`)、2 GB を超える書きの止め、自動の復帰、部品を降ろす事、自動 mount、BUSY・pinned を別名でも効かせる直し。
+- 作らない: 常駐の FatFs の直し、番号なし HD・FD の長い名前、GPT、mtime を書く口 (fatfs_vfs.c の `fatfs_ops`)、2 GB を超える書きの止め、自動の復帰、部品を降ろす事、自動 mount、BUSY・pinned を別名でも効かせる直し。
 - 未確認: ffunicode.c の実物 (頭の検査の文・表とソースの大きさ)。FF:2 の patch1 の出所。部品の実寸・reloc の数・スタックの深さ。起動の後に約 25 ページの続きが取れるか (GUI を動かした後)。NEC の独自の 2 バイト半角の 8.3 は `?` になる見込み。CI の所要。

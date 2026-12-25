@@ -31,6 +31,9 @@
 #include "rt/dbgserial.h"
 #include "rt/pkg.h"
 #include "inst_hdd.h"
+#include "sys/include/config.h"
+#include "sys/include/endian_le.h"
+#include "sys/include/platform_hd_drive.h"
 #include "sys/include/platform_install_boot.h"
 
 #define CD_MOUNT "/cd0"
@@ -69,6 +72,12 @@
 #define COL_YELLOW 0xC1
 
 static KernelAPI *api;
+static const char *usr_dev;
+static int committed;
+static InstNeed rear;
+static u32 rear_block, rear_free, rear_inodes;
+static int path_eq(const char *a, const char *b);
+static int make_dirs(int on_rear);
 
 typedef struct {
     u8        *data;            /* BOOT.PKG のデータ部 (mem_alloc) */
@@ -102,14 +111,23 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
 {
     static BootImg boot;
     static InstTarget tgt;
-    int choice, i, ret;
+    int choice, ret;
 
-    (void)argc;
-    (void)argv;
+    usr_dev = NULL;
+    committed = 0;
     api = _api;
     if (api->sys_isatty(1)) {
         os32_msg_bind("app:inst", api->mem_alloc, MSG_INST_BUF_BYTES);
         os32_msg_load();
+    }
+    if (argc > 1) {
+        if (argc != 3 || !path_eq(argv[1], "-u") ||
+            argv[2][0] != 'h' || argv[2][1] != 'd' || argv[2][2] < '0' ||
+            argv[2][2] > '9' || hd_partition_number(argv[2] + 3) < 0) {
+            println(COL_RED, os32_msg(M_CD_USAGE));
+            return 1;
+        }
+        usr_dev = argv[2];
     }
     dbg_init(api);
     DBG("[cdinst] started");
@@ -187,6 +205,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
 
     print(COL_NORMAL, "\n");
     inst_hdd_describe(api, &tgt);
+    if (usr_dev) api->kprintf(COL_YELLOW, os32_msg(M_CD_KEEP), usr_dev);
     api->kprintf(COL_RED, os32_msg(M_FORMAT),
                  hdprep_device_name(tgt.plan.drive));
     print(COL_YELLOW, os32_msg(M_CONTINUE));
@@ -226,7 +245,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
         boot_img_free(&boot);
         return 1;
     }
-    if (!PLATFORM_BOOT_AFTER_FILES) {
+    if (!PLATFORM_BOOT_AFTER_FILES && !usr_dev) {
         ret = platform_install_package_boot(api, &tgt, boot.assets, boot.sizes);
         boot_img_free(&boot);
         if (ret != 0) return 1;
@@ -234,21 +253,22 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
 
     /* ディレクトリ構造を作成 */
     print(COL_CYAN, os32_msg(M_CREATING));
-    for (i = 0; i < INIT_DIRS; i++) {
-        int mr = api->sys_mkdir(init_dirs[i]);
-        if (mr != 0) {
-            inst_print(api->kprintf, COL_RED, M_MKDIR_CODE, init_dirs[i], mr);
-            if (PLATFORM_BOOT_AFTER_FILES) boot_img_free(&boot);
-            inst_hdd_incomplete(api, os32_msg(M_INST_NO_DIRS), mr);
-            return 1;
-        }
+    int mr = make_dirs(0);
+    if (mr) {
+        if (PLATFORM_BOOT_AFTER_FILES || usr_dev) boot_img_free(&boot);
+        inst_hdd_incomplete(api, os32_msg(M_INST_NO_DIRS), mr);
+        return 1;
     }
     println(COL_GREEN, " OK");
 
     /* パッケージの展開・同期・完了表示。展開の後の必須の実物は install_packages が
      * 完了を出す前に見る (required_on_hd0) */
     ret = install_packages(choice, &tgt, &boot);
-    if (PLATFORM_BOOT_AFTER_FILES) boot_img_free(&boot);
+    if (PLATFORM_BOOT_AFTER_FILES || usr_dev) boot_img_free(&boot);
+    if (ret != PKG_OK && committed) {
+        api->kprintf(COL_RED, os32_msg(M_CD_RETRY), usr_dev);
+        return 1;
+    }
     if (ret != PKG_OK) inst_hdd_incomplete(api, os32_msg(M_PACKAGE_FAILED), ret);
     return ret == PKG_OK ? 0 : 1;
 }
@@ -271,13 +291,11 @@ static int getkey(void)
     return inst_hdd_getkey(api);
 }
 
-#ifdef PLATFORM_INSTALL_CD_DIR
 static int has_type(const char *path, int type)
 {
     OS32_Stat st;
     return api->sys_stat(path, &st) == 0 && (st.st_mode & OS_S_IFMT) == type;
 }
-#endif
 
 static int check_cd(void)
 {
@@ -568,6 +586,79 @@ static int pkg_paths_ok(const char *path, const PkgInfo *info)
  * たどって、最後に書かれる大きさで判定する。 */
 static u32 g_final_kernel, g_final_shell;
 
+static int under(const char *path, const char *dir)
+{
+    while (*dir && *path == *dir) { path++; dir++; }
+    return !*dir && (!*path || *path == '/');
+}
+
+static const char *const rear_dirs[] = { SYS_USR_NAMES, NULL };
+
+static int rear_path(const char *path)
+{
+    for (int i = 0; rear_dirs[i]; i++)
+        if (under(path, rear_dirs[i])) return 1;
+    return 0;
+}
+
+/* /usr 自体は後ろのルート。付けた後に作るのはその下と別の入口の分。 */
+static int rear_init_dir(const char *path)
+{
+    return !path_eq(path, HDD_MOUNT "/usr") && rear_path(path + sizeof(HDD_MOUNT) - 1);
+}
+
+static int make_dirs(int on_rear)
+{
+    for (int i = 0; i < INIT_DIRS; i++) {
+        const char *path = init_dirs[i];
+        if (on_rear && !rear_init_dir(path)) continue;
+        int rc = api->sys_mkdir(path);
+        if (on_rear && rc == OS32_ERR_EXIST && has_type(path, OS_S_IFDIR)) continue;
+        if (rc) {
+            inst_print(api->kprintf, COL_RED, M_MKDIR_CODE, path, rc);
+            return rc;
+        }
+    }
+    return 0;
+}
+
+/* ext2_raw_open resolves a numbered OS32 partition without mounting it. */
+static int inspect_rear(const InstTarget *t)
+{
+    int number = hd_partition_number(usr_dev + 3);
+    u32 sectors;
+    if (t->erase_needed || !t->root_number ||
+        usr_dev[2] - '0' != t->plan.drive || number == t->root_number ||
+        api->ext2_raw_open(usr_dev, 0, &sectors)) {
+        println(COL_RED, os32_msg(M_CD_PARTITION));
+        return -1;
+    }
+    u8 sb[EXT2_SECTOR_SIZE * EXT2_SUPER_SECTORS];
+    if (api->ext2_raw_io(0, EXT2_SUPER_LBA, EXT2_SUPER_SECTORS, sb)) goto invalid;
+    u32 log = le32_rd(sb + EXT2_SB_LOG_BLOCK_SIZE_OFF);
+    u32 blocks = le32_rd(sb + EXT2_SB_BLOCKS_COUNT_OFF);
+    u32 first = le32_rd(sb + EXT2_SB_FIRST_DATA_BLOCK_OFF);
+    u32 group = le32_rd(sb + EXT2_SB_BLOCKS_PER_GROUP_OFF);
+    if (le16_rd(sb + EXT2_SB_MAGIC_OFF) != EXT2_SUPER_MAGIC ||
+        ext2_bad_block_size(log) ||
+        ext2_bad_features(le32_rd(sb + EXT2_SB_REV_LEVEL_OFF),
+                          le32_rd(sb + EXT2_SB_FEATURE_INCOMPAT_OFF),
+                          le32_rd(sb + EXT2_SB_FEATURE_RO_COMPAT_OFF)) ||
+        !group || blocks <= first || blocks > (sectors >> (1 + log)) ||
+        (blocks - first - 1) / group >= INST_EXT2_MAX_GROUPS) goto invalid;
+    rear_block = EXT2_BLOCK_SIZE << log;
+    rear_free = le32_rd(sb + EXT2_SB_FREE_BLOCKS_COUNT_OFF);
+    rear_inodes = le32_rd(sb + EXT2_SB_FREE_INODES_COUNT_OFF);
+    inst_need_init(&rear);
+    for (int i = 0; rear_dirs[i]; i++) inst_need_dir(&rear);
+    for (int i = 0; i < INIT_DIRS; i++)
+        if (rear_init_dir(init_dirs[i])) inst_need_dir(&rear);
+    return 0;
+invalid:
+    api->kprintf(COL_RED, os32_msg(M_CD_EXT2), usr_dev);
+    return -1;
+}
+
 static int measure_packages(int choice, InstNeed *need, u32 *kernel_len)
 {
     static const char *const bases[4] = {
@@ -602,7 +693,7 @@ static int measure_packages(int choice, InstNeed *need, u32 *kernel_len)
             for (i = 0; i < info.entry_count; i++) {
                 const PkgEntry *ent = &info.entries[i];
                 if (ent->type == PKG_TYPE_DIR) {
-                    inst_need_dir(need);
+                    inst_need_dir(usr_dev && b && rear_path(ent->path) ? &rear : need);
                     continue;
                 }
                 /* pkg_extract はファイルとディレクトリしか書かない。それ以外の型は
@@ -612,7 +703,16 @@ static int measure_packages(int choice, InstNeed *need, u32 *kernel_len)
                                  path, (u32)ent->type, ent->path);
                     return PKG_ERR_CORRUPT;
                 }
-                inst_need_file(need, ent->size);
+                if (usr_dev && b && (under(ent->path, "/home") || under(ent->path, "/data") ||
+                                     path_eq(ent->path, SYS_SYSTEM_CFG))) {
+                    api->kprintf(COL_RED, "  %s: %s\n", path, ent->path);
+                    return PKG_ERR_CORRUPT;
+                }
+                if (usr_dev && b && rear_path(ent->path)) {
+                    rear.files++;
+                    rear.blocks += ext2_file_blocks(ent->size, rear_block);
+                    if (ent->size > INST_EXT2_MAX_FILE) rear.too_big++;
+                } else inst_need_file(need, ent->size);
                 if (path_eq(ent->path, PKG_NEED_KERNEL)) g_final_kernel = ent->size;
                 if (path_eq(ent->path, PKG_NEED_SHELL)) g_final_shell = ent->size;
             }
@@ -765,14 +865,55 @@ static int required_on_hd0(void)
     return 1;
 }
 
-static int install_packages(int choice, const InstTarget *target, const BootImg *boot)
+static int set_usr_device(void)
+{
+    char cfg[sizeof("{\"USRDEV\":\"hd0p00\",\"USRSKIP\":0}")];
+    int n = 0;
+    for (const char *p = "{\"USRDEV\":\""; *p; p++) cfg[n++] = *p;
+    for (const char *p = usr_dev; *p; p++) cfg[n++] = *p;
+    for (const char *p = "\",\"USRSKIP\":0}"; *p; p++) cfg[n++] = *p;
+    int fd = api->sys_open(HDD_MOUNT SYS_SYSTEM_CFG, KAPI_O_CREAT | KAPI_O_WRONLY | KAPI_O_TRUNC);
+    if (fd < 0) return -1;
+    int written = api->sys_write(fd, cfg, n);
+    api->sys_close(fd);
+    return written == n ? 0 : -1;
+}
+
+static int sync_files(void)
+{
+    /* ファイルシステムをディスクに同期 */
+    print(COL_CYAN, os32_msg(M_CD_SYNCING));
+    {
+        int sret = api->vfs_sync();
+        DBGF("[cdinst] vfs_sync=%d", sret);
+        if (sret != 0) {
+            api->kprintf(COL_RED, os32_msg(M_FAILED_RC), sret);
+            println(COL_RED, os32_msg(M_CD_ABORTED));
+            return sret;
+        }
+        println(COL_GREEN, " OK");
+    }
+
+    return PKG_OK;
+}
+
+static int finish_root(const InstTarget *target, const BootImg *boot)
+{
+    if (PLATFORM_BOOT_AFTER_FILES || usr_dev) {
+        int ret = platform_install_package_boot(api, target, boot->assets, boot->sizes);
+        if (ret != 0) return ret;
+    }
+    int rc = sync_files();
+    if (rc) return rc;
+#ifdef PLATFORM_INSTALL_FINISH
+    if (PLATFORM_INSTALL_FINISH(api, 1)) return PKG_ERR_IO;
+#endif
+    return PKG_OK;
+}
+
+static int install_extra(int choice)
 {
     int ret;
-
-    /* 2. MINIMAL → /hd0 配下に展開 (全タイプ) */
-    ret = install_series(PKG_BASE_MINIMAL);
-    if (ret != PKG_OK) return ret;
-
     /* 3. GUI → NORMAL (タイプ2以上)。GUI (gshell / libos32gui.shlib) を先に
      * 置く — NORMAL は GUI に依存しないが、GUI の後に展開すれば途中で止まっても
      * GUI 一式は揃っている。Minimal だけなら GUI は無く、system.cfg の GUI が整数 1
@@ -799,27 +940,44 @@ static int install_packages(int choice, const InstTarget *target, const BootImg 
         return PKG_ERR_CORRUPT;
     }
 
-    if (PLATFORM_BOOT_AFTER_FILES) {
-        ret = platform_install_package_boot(api, target, boot->assets, boot->sizes);
-        if (ret != 0) return ret;
-    }
+    return PKG_OK;
+}
 
-    /* ファイルシステムをディスクに同期 */
-    print(COL_CYAN, os32_msg(M_CD_SYNCING));
-    {
-        int sret = api->vfs_sync();
-        DBGF("[cdinst] vfs_sync=%d", sret);
-        if (sret != 0) {
-            api->kprintf(COL_RED, os32_msg(M_FAILED_RC), sret);
-            println(COL_RED, os32_msg(M_CD_ABORTED));
-            return sret;
+static int install_packages(int choice, const InstTarget *target, const BootImg *boot)
+{
+    int ret;
+
+    /* 2. MINIMAL → /hd0 配下に展開 (全タイプ) */
+    ret = install_series(PKG_BASE_MINIMAL);
+    if (ret != PKG_OK) return ret;
+
+    if (usr_dev) {
+        if (!required_on_hd0()) return PKG_ERR_CORRUPT;
+        if (set_usr_device()) {
+            println(COL_RED, os32_msg(M_CD_CFG));
+            return PKG_ERR_IO;
         }
-        println(COL_GREEN, " OK");
-    }
-
-#ifdef PLATFORM_INSTALL_FINISH
-    if (PLATFORM_INSTALL_FINISH(api, 1)) return PKG_ERR_IO;
+        ret = finish_root(target, boot);
+        if (ret) return ret;
+        committed = 1;
+#ifndef PLATFORM_INSTALL_FINISH
+        if (api->sys_umount_checked(HDD_MOUNT)) return PKG_ERR_IO;
 #endif
+        /* The published PowerMac hdN view is read-only. Use the numbered
+         * partition for ordinary writes after the reservation ends. */
+        int n = target->root_number;
+        char root[] = "hd0p00";
+        root[2] = usr_dev[2];
+        root[4] = '0' + (n < 10 ? n : n / 10);
+        root[5] = n < 10 ? 0 : '0' + n % 10;
+        if (api->sys_mount(HDD_MOUNT, root, "ext2") ||
+            api->sys_mount(HDD_MOUNT "/usr", usr_dev, "ext2")) return PKG_ERR_IO;
+        if (make_dirs(1)) return PKG_ERR_IO;
+    }
+    ret = install_extra(choice);
+    if (ret) return ret;
+    ret = usr_dev ? sync_files() : finish_root(target, boot);
+    if (ret) return ret;
     /* 完了 */
     print(COL_NORMAL, "\n");
     println(COL_GREEN, os32_msg(M_CD_COMPLETE));
@@ -840,14 +998,24 @@ static int preflight(int choice, BootImg *b, InstTarget *t)
         println(COL_RED, os32_msg(M_BOOT_INVALID));
         return -1;
     }
+    if (usr_dev && (inst_hdd_check(api, t) || inspect_rear(t))) {
+        boot_img_free(b);
+        return -1;
+    }
     inst_need_init(&need);
+    if (usr_dev) inst_need_file(&need, 4096);
     for (i = 0; i < INIT_DIRS; i++) inst_need_dir(&need);
     if (measure_packages(choice, &need, &kernel_len) != PKG_OK) {
         println(COL_RED, os32_msg(M_INVALID));
         boot_img_free(b);
         return -1;
     }
-    if (inst_hdd_check(api, t) != 0 ||
+    if (usr_dev && inst_check_free(&rear, rear_free, rear_inodes, NULL)) {
+        api->kprintf(COL_RED, os32_msg(M_CD_SPACE), usr_dev);
+        boot_img_free(b);
+        return -1;
+    }
+    if ((!usr_dev && inst_hdd_check(api, t) != 0) ||
         inst_hdd_check_media(api, t, b->sizes, kernel_len, &need) != 0) {
         boot_img_free(b);
         return -1;

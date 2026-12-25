@@ -26,6 +26,19 @@ static int has_type(const u8 *block, const char *type)
     return !block[48+i];
 }
 
+int platform_format_info(KernelAPI *api, int unit, unsigned number, unsigned *sectors)
+{
+    u8 block[512];
+    if (api->ide_read_sector(unit, 1, block)) return -1;
+    if (number > map_word(block + 4)) return -3;
+    if (api->ide_read_sector(unit, number, block)) return -1;
+    *sectors = map_word(block + 12);
+    if (has_type(block, "Apple_UNIX_SVR2")) return 0;
+    if (has_type(block, "DOS_FAT_16")) return 16;
+    if (has_type(block, "DOS_FAT_32")) return 32;
+    return -13;
+}
+
 static int read_table(KernelAPI *api, int unit, u32 lba, u8 *block)
 {
     int rc = api->ide_read_sector(unit, lba, block);
@@ -321,6 +334,7 @@ int platform_install_target(KernelAPI *api, InstTarget *t)
     }
     rc = hdprep_plan(&g, INST_PART_MB, &t->plan);
     if (rc) return target_refused(api, rc);
+    t->root_number = g.media.root_ext2.entry;
     if (g.replace) {
         t->erase_code = HDPREP_E_PT_USED;
         t->erase_needed = 1;

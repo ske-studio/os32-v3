@@ -24,7 +24,10 @@ ext2 は 1 KiB と 4 KiB ブロックに対応し、2 KiB は扱わない。
 4 KiB の区画と loop 像はマウントごとに約 87 KiB の追加メモリを使う。
 メモリが足りないときは不要な媒体を umount してから実行する。
 
-FAT には `hdUpN` を指定できない。PC-98 では `hd0`、PowerMac では USB ドライブを使える。
+両機種で `mount /dos hd0p2 fat` と指定すると、/boot/fatx.mod が第 2 区画を付ける。
+512 バイトセクタの FAT に限る。長い名前と日本語の名前を使える。
+PC-98 で 1024 バイトセクタの DOS 区画を付けるには、最初の FAT に限り `mount /m hd0 fat` を使う。
+同じ区画は hd0 と hd0pN で二重に付けられない。
 両機種とも `losetup` で付けた FAT の像を `mount /mnt lo0 fat` でマウントできる。
 ext2 の HDD 区画は `hdUpN` (U は 0〜3、N は fdisk の区画番号 1〜63) で指定する。
 例えば `mount /data hd0p2 ext2` は HD 0 の第 2 区画を使う。同じ区画を別名で二重にマウントすることはできない。
@@ -35,7 +38,7 @@ ext2 の HDD 区画は `hdUpN` (U は 0〜3、N は fdisk の区画番号 1〜63
 - `DEVICE` — デバイス名 (例: `hd0`, `fd0`, `cd0`, `lo0`, `COM1`, `hostdrv`)
 - `FS_TYPE` — ファイルシステム種別:
   - `ext2` — ext2ファイルシステム (HDD)
-  - `fat` — FAT12/FAT16/FAT32。PC-98 は `fd0`・`hd0`、両機種とも `losetup` で付けた像 (`lo0`)
+  - `fat` — FAT12/FAT16/FAT32。PC-98 は `fd0`・`hd0`、両機種とも HD の区画 (`hdUpN`) と `losetup` で付けた像 (`lo0`)
   - `iso9660` — CD-ROM、`losetup` で付けた `.iso`
   - `hostdrv` — NP21/W HostDrv
   - `serialfs` — **単独ではマウントできない**。シリアル越しの `/host` は `sfs run`

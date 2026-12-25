@@ -11,7 +11,7 @@
 #    設定       人が書くもの。git で追跡する。
 #               filetypes, profile, profile_fdd
 #    派生物     上流から生成できるもの。git では追跡せず、ここで作る。
-#               fonts/*.kcgfont, fonts/*.g16, fep*.db, fep.dic
+#               fonts/*.kcgfont, fonts/*.g16, fep.dic
 #
 #  派生物を追跡しないのは、履歴上位の巨大 blob の大半がこれだったため。
 #  生成は数秒で終わる。
@@ -38,18 +38,6 @@ fonts-clean:
 # ipaexg.ttf が無ければ上の規則で取得が走る。
 $(FONT_DIR)/ipaexg16.kcgfont: $(FONT_DIR)/ipaexg.ttf tools/gen_font16.py
 	python3 tools/gen_font16.py $< $@
-
-# --- FEP (かな漢字変換) 辞書 ---
-# M がゲストに載る既定。S/L はコスト閾値違いで、sys/kern/ime/ime.c が
-# /db/fep_s.db /db/fep_l.db として参照する (現在は配備していない)。
-assets/fep.db: $(wildcard assets/mozc/*.xz) assets/mozc/LICENSE tools/fep_to_sqlite.py
-	python3 tools/fep_to_sqlite.py -o $@
-
-assets/fep_s.db: $(wildcard assets/mozc/*.xz) assets/mozc/LICENSE tools/fep_to_sqlite.py
-	python3 tools/fep_to_sqlite.py --size S
-
-assets/fep_l.db: $(wildcard assets/mozc/*.xz) assets/mozc/LICENSE tools/fep_to_sqlite.py
-	python3 tools/fep_to_sqlite.py --size L
 
 # --- 旧形式のバイナリ辞書 (現在ゲストは使っていない) ---
 assets/fep.dic: $(IPADIC_DIR)/Noun.csv tools/fep_compiler.py
@@ -79,13 +67,13 @@ $(SETTINGS_V2_FIXTURE): $(SETTINGS_TSV) tools/mk_settings_db.py FORCE
 
 # 配備に必要な最小限。make all はこれに依存する (GUI の標準 font set は取得物)。
 # 束 (GUI_FONT_G16) は派生物なので GUI_FONT_FILES (取得物) とは別に足し、clean-assets で消す。
-ASSETS_DEPLOYED = build/out/messages.db build/out/rhythm.pak assets/fep.db build/out/kkc.dic build/out/kkc.con $(GUI_FONT_FILES) $(GUI_FONT_G16)
+ASSETS_DEPLOYED = build/out/messages.db build/out/rhythm.pak build/out/kkc.dic build/out/kkc.con $(GUI_FONT_FILES) $(GUI_FONT_G16)
 
 # 開発時に使うものも含めた全部。
 # settings.db は通常配備の対象ではない (媒体だけが持つ) ので ASSETS_DEPLOYED
 # には入れず、ここと `all` / 媒体ターゲットから引く。
 ASSETS_ALL = $(ASSETS_DEPLOYED) \
-             assets/fep_s.db assets/fep_l.db assets/fep.dic \
+             assets/fep.dic \
              $(SETTINGS_DB) $(SETTINGS_V2_FIXTURE)
 
 # `all` からも直接引く (媒体ターゲットの依存とは別に、単体で必ず出来ていること)。

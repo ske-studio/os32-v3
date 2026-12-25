@@ -42,6 +42,7 @@ def selection_artifact(run, docs_verdict=None):
         inventory = Inventory(ROOT)
         rows = """[[check]]
 id = "docs_fixture"
+class = "devtool"
 subsystem = "tools"
 gates = ["main"]
 mutations = []
@@ -263,6 +264,7 @@ def verify_candidate_fetch():
         write(main_tree, "tests/registry.config_sources.toml", "")
         write(main_tree, "tests/registry.toml", """[[check]]
 id = "example"
+class = "devtool"
 subsystem = "tools"
 level = "M"
 sources = ["tools/ci/compare_install_iso.py"]

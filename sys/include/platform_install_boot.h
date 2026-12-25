@@ -8,6 +8,8 @@
  * the same plan whose drive/start/len the caller passes to ext2_format_at. */
 /* Probe attempted a media write before failing. Other probe errors precede writes. */
 #define HDPREP_E_PROBE (-27)
+/* Read the partition length for confirmation. FAT returns 16 or 32. */
+int platform_format_info(KernelAPI *api, int unit, unsigned number, unsigned *sectors);
 int platform_hdprep_select(KernelAPI *api, int requested, int *drive);
 /* Preserve the installer refusal codes. */
 static inline int platform_hdprep_select_default(KernelAPI *api, int *drive)

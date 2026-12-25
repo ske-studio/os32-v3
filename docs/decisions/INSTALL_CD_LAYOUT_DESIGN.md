@@ -81,7 +81,7 @@ preflight は HEAD 完全一致と x86 カーネル成果物の鮮度が NG。�
 |---|---|---|
 |PC-98 の images/os32_install.iso|BOOT、MINIMAL、GUI、NORMAL、NORMAL2、DEBUG、DEBUG2 の各 .PKG|build/image.mk で mkpkg、iso ターゲット で packages/ を xorriso に渡す|
 |PowerMac の fd.iso|LOADER.ELF、PPCKERN.ELF（最小 RAM root 入り）|build/targets/ppc-powermac.mk の fd-media とfd-media の専用出力|
-|PowerMac の boot.iso|PPCKERN.ELF（製品）、LOADER.ELF、PRODUCT.ELF、BOOT.HFS、ROOT.ISO、FEP.DB、KKC.DIC、KKC.CON、PLAN.BIN、BOOT.PKG、MINIMAL.PKG、MINIMAL2.PKG|build/targets/ppc-powermac.mk、build/ppc-install-boot.mk|
+|PowerMac の boot.iso|PPCKERN.ELF（製品）、LOADER.ELF、PRODUCT.ELF、BOOT.HFS、ROOT.ISO、KKC.DIC、KKC.CON、PLAN.BIN、BOOT.PKG、MINIMAL.PKG、MINIMAL2.PKG|build/targets/ppc-powermac.mk、build/ppc-install-boot.mk|
 |PowerMac の netcd/install.iso|boot.iso と同一内容へのシンボリックリンク|build/ppc-install-boot.mk|
 
 - PPC の両 ISO は tools/ppc/boot_media.py で ELF を PPCKERN.ELF として置き、追加資材を元の basename で平置きする。

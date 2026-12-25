@@ -541,17 +541,11 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
         }
     }
 
-    unsigned flags = 0;
-    if (platform_install_medium() && access && install_mount_lock(access, &flags)) {
-        ops->umount(fs_ctx);
-        return OS32_ERR_STALE;
-    }
     slot = -1;
     for (i = 0; i < VFS_MAX_FS; i++) {
         if (!mounts[i].in_use) { slot = i; break; }
     }
     if (slot < 0) {
-        if (platform_install_medium() && access) install_mount_unlock(flags);
         ops->umount(fs_ctx);
         return VFS_ERR_NOSPC;
     }
@@ -565,11 +559,15 @@ static int vfs_register_mount(const char *prefix, const char *dev_name, const ch
             else if (!rc && (st.st_mode & OS_S_IFMT) != OS_S_IFDIR)
                 rc = VFS_ERR_NOTDIR;
             if (rc) {
-                if (platform_install_medium() && access) install_mount_unlock(flags);
                 ops->umount(fs_ctx);
                 return rc;
             }
         }
+    }
+    unsigned flags = 0;
+    if (platform_install_medium() && access && install_mount_lock(access, &flags)) {
+        ops->umount(fs_ctx);
+        return OS32_ERR_STALE;
     }
     mounts[slot].usr = usr;
     mounts[slot].refresh_pending = 0;
