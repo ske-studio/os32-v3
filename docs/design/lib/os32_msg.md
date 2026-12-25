@@ -20,6 +20,5 @@ gshell は起動時に一度だけ読む。未設定と en は確保も DB 接�
 
 ## PowerMac の配備
 
-HDD では ext2 の辞書を直接開く。CD から起動した時は英語。CD の RAM root は
-ISO 9660 で SQLite が開けず、設定も書けない。CD の root に辞書を載せるのは、
-HDD への導入が root の ISO からファイルを取り出すため。起動 FD には載せない。
+HDD では ext2 の辞書を直接開く。CD・救済 FD から起動した時は英語。導入用の
+RAM root には SQLite も辞書も載せない。辞書は HDD の荷物から入る。

@@ -136,8 +136,8 @@ hc_start(hc):    hc->ops = hcd.ops
 |---|---|
 | PC-98 の起動 FD・MINIMAL | cd.mod 13,168 B → atapi.mod 約 5 KB。kernel に ISO9660 が増える。USB は今も後も無い |
 | PC-98 の NORMAL・HDD の /boot | usb.mod 1 本 → 5 本 (usb・ohci・usbkbd・usbmouse・xgip) |
-| PowerMac の普段の root と MINIMAL | 6 本 (usb・ohci・usbkbd・usbmouse・hidpad・atapi)。一覧は build/targets/ppc-powermac.mk の `ROOT_MANIFEST` |
-| PowerMac の救済 FD・物理 CD の root | build/ppc-fd-root.json を元に同じ規則で 5 本を足す |
+| PowerMac の MINIMAL | 6 本 (usb・ohci・usbkbd・usbmouse・hidpad・atapi) |
+| PowerMac の救済 FD・配布 CD の root | 導入に要る 4 本 (usb・ohci・usbkbd・atapi)。一覧は build/packages.yaml の `fdroot` と build/targets/ppc-powermac.mk |
 
 - 荷物: PowerMac の MINIMAL は 118 → 133 項目 (USB・ATAPI 5、GEM 1、sqlite 1、音 8) で、上限 128 (userland/lib/rt/pkg.h の `PKG_MAX_ENTRIES`) を越える。N2 の C0 で自動で分ける。上限は変えない。
 - tools/ppc/install_packages.py の `required` に /boot/usb.mod・ohci.mod・usbkbd.mod を足す (PowerMac は USB の鍵盤しか無い)。
