@@ -38,10 +38,6 @@ int main(int argc, char **argv, KernelAPI *api)
         api->shell_print_utf8("KSTR console UTF-8: \xe3\x81\x82\n", 7);
         api->shell_print_utf8(edge, 7);
         api->shell_print_utf8("\n", 7);
-        /* Retired pointers must be ignored, including unmapped pages. */
-        api->fm_play_mml(end);
-        api->snd_bgm_play(end);
-        api->snd_bgm_stop();
         /* Exact fixed-word copy: return address + two arguments, no padding. */
         u32 *frame = (u32 *)(end - 3 * sizeof(u32));
         frame[0] = 0; frame[1] = (u32)"KSTR fixed edge\n"; frame[2] = 7;
@@ -51,19 +47,16 @@ int main(int argc, char **argv, KernelAPI *api)
         api->kprintf(7, "kstr_boundary: PASS 1/1\n");
         return 0;
     }
-    if (!strcmp(mode, "fm") || !strcmp(mode, "bgm")) {
-        /* This address is outside the caller's allowed address band. */
-        if (!strcmp(mode, "fm")) api->fm_play_mml((const char *)1);
-        else api->snd_bgm_play((const char *)1);
-        api->kprintf(7, "KSTR retired %s returned\n", mode);
-        return 0;
-    }
 
     api->kprintf(7, "KSTR armed %s; expect FAULT before target\n", mode);
     char *bad = end - 16;
     memset(bad, '!', 16);
     memcpy(bad, "KSTR-PARTIAL", 12);
-    if (!strcmp(mode, "path")) api->sys_open(bad, 0);
+    if (!strcmp(mode, "unmapped")) api->serial_puts(end);
+    else if (!strcmp(mode, "low")) api->serial_puts((const char *)1);
+    else if (!strcmp(mode, "low-path")) api->sys_open((const char *)1, 0);
+    else if (!strcmp(mode, "unmapped-path")) api->sys_open(end, 0);
+    else if (!strcmp(mode, "path")) api->sys_open(bad, 0);
     else if (!strcmp(mode, "ls")) {
         OS32_LsPacket packet;
         api->sys_ls_window(bad, 0, &packet);

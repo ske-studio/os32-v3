@@ -104,7 +104,7 @@ common = [
   "userland/system/hsync_fep.inc",
   "userland/system/hsync_inventory.inc",
   "userland/system/hsync_protect.inc",
-  "userland/system/install_stat.h",
+  "sdk/include/stat32.h",
 ]
 pc98 = [
   "sys/arch/x86/arch_exec_image.h",

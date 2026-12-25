@@ -1,3 +1,4 @@
+#include "../fail.h"
 #include "config.h"
 #include "kstring.h"
 #include "shlib.h"
@@ -121,6 +122,16 @@ int probe_shlib(void)
     if (os32x_decode(&child, child_begin, child_end - child_begin) ||
         os32x_layout_check(&child, sizeof(child), KAPI_DATA_FIELDS_OFF) ||
         child.flags != OS32X_FLAG_RING3 || child.shlib_protocol != OS32_SHLIB_PROTOCOL) return 42;
+    OS32Header old = child;
+    old.kapi_abi_generation--;
+    FAIL_IF(os32x_layout_check(&old, sizeof(old), KAPI_DATA_FIELDS_OFF) != OS32X_LAYOUT_ABI,
+            "KAPI generation accepted");
+    old.kapi_data_off ^= 4;
+    FAIL_IF(os32x_layout_check(&old, sizeof(old), KAPI_DATA_FIELDS_OFF) != OS32X_LAYOUT_ABI,
+            "KAPI generation priority");
+    old.flags = OS32X_FLAG_SHLIB;
+    FAIL_IF(os32x_layout_check(&old, sizeof(old), KAPI_DATA_FIELDS_OFF) != OS32X_LAYOUT_ABI,
+            "shared library generation priority");
     if (vfs_open(SYS_SHLIB_GUI, 0) != VFS_ERR_NOTFOUND || shlib_init() == 0 ||
         !exec_image_reject_reason(&child, 0, MEM_EXEC_LOAD_ADDR, MEM_EXEC_HEAP_BASE - MEM_EXEC_LOAD_ADDR) || count) return 43;
     if (vfs_write(SYS_SHLIB_GUI, original_begin, original_end - original_begin) < 0) return 44;

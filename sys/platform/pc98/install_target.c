@@ -1,6 +1,7 @@
 #include "msg_inst.h"
 #include "msg/os32_msg.h"
 #include "userland/system/inst_hdd.h"
+#include "../../../sdk/include/stat32.h"
 #include "sys/fs/pc98pt.h"
 #include "install_geometry.h"
 
@@ -237,18 +238,18 @@ enum stage2_file { STAGE2_EXACT, STAGE2_FD_IMAGE, STAGE2_HDD_IMAGE };
 static int stage2_read_file(KernelAPI *api, const char *path, void *buf, u32 size,
                             enum stage2_file kind)
 {
-    OS32_Stat st;
-    if (api->sys_stat(path, &st) != 0 || (st.st_mode & OS_S_IFMT) != OS_S_IFREG ||
-        !st.st_size || st.st_size > size || (kind == STAGE2_EXACT && st.st_size != size))
+    OS32_Stat64 st;
+    if (os32_stat32(api, path, &st) != 0 || (st.st_mode & OS_S_IFMT) != OS_S_IFREG ||
+        !st.st_size_lo || st.st_size_lo > size || (kind == STAGE2_EXACT && st.st_size_lo != size))
         return -1;
     int fd = api->sys_open(path, KAPI_O_RDONLY);
     if (fd < 0) return -1;
-    int n = api->sys_read(fd, buf, st.st_size);
+    int n = api->sys_read(fd, buf, st.st_size_lo);
     /* 配信元が stat と open の間に伸びた場合、先頭だけを採用しない。 */
-    if (kind == STAGE2_HDD_IMAGE && api->sys_lseek(fd, 0, SEEK_END) != (int)st.st_size) n = -1;
+    if (kind == STAGE2_HDD_IMAGE && api->sys_lseek(fd, 0, SEEK_END) != (int)st.st_size_lo) n = -1;
     api->sys_close(fd);
-    if (n < 0 || (u32)n != st.st_size) return -1;
-    for (u32 i = st.st_size; i < size; i++) ((u8 *)buf)[i] = 0;
+    if (n < 0 || (u32)n != st.st_size_lo) return -1;
+    for (u32 i = st.st_size_lo; i < size; i++) ((u8 *)buf)[i] = 0;
     return 0;
 }
 
@@ -270,10 +271,10 @@ static int stage2_backup(KernelAPI *api, const IdeInfo *info, u8 *data, u8 *chec
                  !target_streq(dev, "LAN")))
         return -1;
     if (!restore) {
-        OS32_Stat st;
+        OS32_Stat64 st;
         /* 途中で止まった回の控えも上書きしない。 */
-        if (api->sys_stat(STAGE2_BACKUP, &st) != OS32_ERR_NOTFOUND ||
-            api->sys_stat(STAGE2_RECORD, &st) != OS32_ERR_NOTFOUND)
+        if (os32_stat32(api, STAGE2_BACKUP, &st) != OS32_ERR_NOTFOUND ||
+            os32_stat32(api, STAGE2_RECORD, &st) != OS32_ERR_NOTFOUND)
             return -1;
         id.crc = stage2_crc(check);
         if (stage2_save(api, STAGE2_BACKUP, check, INST_LOADER_MAX) ||

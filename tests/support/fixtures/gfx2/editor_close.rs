@@ -80,14 +80,17 @@ unsafe extern "C" fn fs_info(_: *const u8, _: u32, out: *mut u8, _: u32) -> i32 
     out.copy_from_nonoverlapping(fields.as_ptr().cast(), 16);
     0
 }
-unsafe extern "C" fn stat(path: *const u8, out: *mut u8) -> i32 {
+unsafe extern "C" fn stat(path: *const u8, out: *mut u8, len: u32) -> i32 {
     let name = std::ffi::CStr::from_ptr(path.cast()).to_bytes();
     let size = if name == b"existing" { SAVED.len() }
         else if name == TEMP && DEST == TEMP { WRITTEN.len() }
         else if name == b"old" && DEST == b"old" { 0 }
         else { return OS32_ERR_NOTFOUND; };
-    out.add(8).cast::<u16>().write_unaligned(0x8000);
-    out.add(16).cast::<u32>().write_unaligned(size as u32);
+    assert_eq!(len, 44);
+    out.write_bytes(0, len as usize);
+    out.cast::<u32>().write_unaligned(len);
+    out.add(12).cast::<u16>().write_unaligned(0x8000);
+    out.add(20).cast::<u32>().write_unaligned(size as u32);
     0
 }
 unsafe extern "C" fn rename(src: *const u8, dst: *const u8) -> i32 {
@@ -142,7 +145,7 @@ fn install_api() {
             words.add(i).write(unexpected as *const ());
         }
         let mut api = t.assume_init();
-        api.sys_stat = stat;
+        api.sys_stat64 = stat;
         api.sys_fs_info = fs_info; api.get_tick = tick;
         api.sys_rename = rename; api.sys_unlink = unlink;
         api.sys_open = open; api.sys_read = read; api.sys_write = write; api.sys_close = close;

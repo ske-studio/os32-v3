@@ -1,10 +1,9 @@
 #include "os32_kapi_slots.h"
 #include "libos32input_policy.h"
 
-/* KernelAPI starts with magic and version, followed by 32-bit slots. */
 #define CHECK_SLOT(member, number) \
     typedef char offset_##member[__builtin_offsetof(KernelAPI, kbd_policy_##member) \
-                                 == (2 + (number)) * 4 ? 1 : -1]
+                                 == (KAPI_FN_TABLE_FIRST + (number)) * 4 ? 1 : -1]
 CHECK_SLOT(set, KAPI_SLOT_KBD_POLICY_SET);
 CHECK_SLOT(get, KAPI_SLOT_KBD_POLICY_GET);
 CHECK_SLOT(reset, KAPI_SLOT_KBD_POLICY_RESET);

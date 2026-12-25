@@ -1,11 +1,12 @@
 /* ======================================================================== */
-/*  STAT_T.C — sys_stat / sys_fstat / sys_isatty テスト                     */
+/*  STAT_T.C — sys_stat64 / sys_fstat64 / sys_isatty テスト                     */
 /*                                                                          */
 /*  合否の出し方は旧受入仕様 §2 に従う。         */
 /*  以前は結果を画面に出すだけで、成否によらず sys_exit(0) していた。         */
 /* ======================================================================== */
 
 #include "os32api.h"
+#include "../../sdk/include/stat32.h"
 #include "rt/testresult.h"
 
 /* 起動していれば必ず在るもの。常駐シェルの実体 ([C4] ここが管理元)。 */
@@ -38,11 +39,11 @@ static void check(int cond, const char *label)
  * この形の主張なら最初から落ちていた。 */
 static int stat_t_agrees(KernelAPI *api, int fd)
 {
-    OS32_Stat st;
+    OS32_Stat64 st;
     int chr;
     int tty;
 
-    if (api->sys_fstat(fd, &st) != 0) return 0;
+    if (os32_fstat32(api, fd, &st) != 0) return 0;
     chr = ((st.st_mode & OS_S_IFMT) == OS_S_IFCHR) ? 1 : 0;
     tty = (api->sys_isatty(fd) == 1) ? 1 : 0;
     return chr == tty;
@@ -50,7 +51,7 @@ static int stat_t_agrees(KernelAPI *api, int fd)
 
 int main(int argc, char **argv, KernelAPI *api)
 {
-    OS32_Stat st;
+    OS32_Stat64 st;
     int       rc;
 
     (void)argc;
@@ -62,18 +63,18 @@ int main(int argc, char **argv, KernelAPI *api)
 
     api->kprintf(KLOG_ATTR, "%s", "=== stat API test ===\r\n");
 
-    /* テスト1: 存在するファイルの sys_stat。
+    /* テスト1: 存在するファイルの sys_stat64。
      * 2026-09-17 まで `HELLO.BIN` を見ていたが、これは FAT 時代の名残で
      * 今のルートには無い。終了コードが常に 0 だったので不合格が見えず、
      * 約束事 (票 TASK_TEST_RESULT) を入れた途端に FAIL 4/5 で露見した。
      * 起動しているシステムに必ず在るものを見る。これが stat できないなら
      * **環境が壊れている**ので、SKIP ではなく不合格のままにする —
      * 飛ばすと「ここでは関係ない」に見えて破損が隠れる。 */
-    check(api->sys_stat(STAT_T_PRESENT, &st) == 0,
+    check(os32_stat32(api, STAT_T_PRESENT, &st) == 0,
           "stat " STAT_T_PRESENT " success");
 
-    /* テスト2: 標準出力の sys_fstat */
-    rc = api->sys_fstat(1, &st);
+    /* テスト2: 標準出力の sys_fstat64 */
+    rc = os32_fstat32(api, 1, &st);
     check(rc == 0, "fstat fd=1 (stdout) success");
 
     /* テスト3: fd 1 について fstat と isatty が一致する。
@@ -83,8 +84,8 @@ int main(int argc, char **argv, KernelAPI *api)
      * いたので、ランナーが `stat_t > file` で回して初めて割れた。 */
     check(stat_t_agrees(api, 1), "fstat(1) S_IFCHR <-> isatty(1)==1 (agree)");
 
-    /* テスト4: 無効なファイルの sys_stat */
-    check(api->sys_stat("NONEXIST.TXT", &st) != 0,
+    /* テスト4: 無効なファイルの sys_stat64 */
+    check(os32_stat32(api, "NONEXIST.TXT", &st) != 0,
           "stat NONEXIST.TXT correctly failed");
 
     /* テスト5: fd 0 でも同じ。パイプ (`cmd | stat_t`) では fd 0 がバッファに

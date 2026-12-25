@@ -160,7 +160,9 @@ static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
             if (is_shell) g_layout_reject = 1;
             console_printf(ATTR_YELLOW, "[exec] %s: %s (bin=%x kernel=%x)\n", path,
                     os32x_layout_reason(lrc),
-                    (lrc == OS32X_LAYOUT_MISMATCH) ? hdr->kapi_data_off : 0u,
+                    lrc == OS32X_LAYOUT_ABI ? hdr->kapi_abi_generation :
+                    lrc == OS32X_LAYOUT_MISMATCH ? hdr->kapi_data_off : 0u,
+                    lrc == OS32X_LAYOUT_ABI ? (u32)OS32_KAPI_ABI_GENERATION :
                     (u32)KAPI_DATA_FIELDS_OFF);
             shell_print(os32x_layout_reason(lrc), ATTR_RED);
             shell_print("; rebuild required\n", ATTR_RED);

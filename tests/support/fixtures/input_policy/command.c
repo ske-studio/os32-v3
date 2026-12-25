@@ -62,8 +62,14 @@ static int big, fat, listed;
 static unsigned long long remaining;
 static unsigned progress_mib;
 static int progress_line;
+static int list_error;
 static int big_window(const char *path, u32 skip, OS32_LsPacket *out)
 {
+    if (list_error) {
+        *out = (OS32_LsPacket){.done = 1, .result = list_error};
+        list_error = 0;
+        return 0;
+    }
     *out = (OS32_LsPacket){.count = 1, .done = 1,
         .entries = {{.name = "big", .size = 0x80000000, .size_hi = {2}}}};
     return 0;
@@ -334,6 +340,13 @@ int probe(void)
     api.sys_ls_window = big_window;
     if (sh_run_builtin(cmd_ls, 3, (char *[]){"ls", "-l", "/"}) || !listed)
         FAIL("large listing");
+    listed = 0;
+    list_error = OS32_ERR_STALE;
+    if (sh_run_builtin(cmd_ls, 3, (char *[]){"ls", "-l", "/"}) || !listed)
+        FAIL("ls swapped medium");
+    list_error = OS32_ERR_IO;
+    if (sh_run_builtin(cmd_ls, 1, (char *[]){"ls"}) != SH_STATUS_ERROR)
+        FAIL("ls empty tray");
     api.sys_ls_window = no_window;
     api.get_tick = get_tick;
     api.sys_ls = root_list;

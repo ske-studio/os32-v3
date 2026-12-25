@@ -529,7 +529,7 @@ userland/system/%.elf: userland/system/%.c sdk/link/app.ld $(CRT0_OBJ) | $(ABI_C
 # .inc を #include する system プログラムの明示依存 (レシピ無し = 上のパターン規則に前提だけ足す)。
 # 2026-09-14: install_recover.inc を直しても install.bin が再ビルドされず古いバイナリを配備した
 # (userland の .d は Makefile 末尾の -include の対象外)。
-userland/system/install.elf: userland/system/install_recover.inc userland/system/install_stat.h
+userland/system/install.elf: userland/system/install_recover.inc sdk/include/stat32.h
 # install は hd0 の手順を cdinst と共有する (上の INST_OBJ)。パターン規則は
 # 自分の .o しか繋がないので、install だけ明示の規則で置き換える。
 userland/system/install.elf: userland/system/install.c $(INST_HDRS) $(INST_OBJ) $(LIBMSG_OBJ) sdk/link/app.ld $(CRT0_OBJ) | $(ABI_CONTRACT_ORDER)

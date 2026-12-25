@@ -3,6 +3,7 @@
  * OS32 supplies mount entries and block counts through sys_fs_info.
  * Use one display unit per row and accept an optional existing path. */
 #include "os32api.h"
+#include "../../sdk/include/stat32.h"
 #include "msg/os32_msg.h"
 #include "msg_df.h"
 #include <stdio.h>
@@ -67,7 +68,7 @@ int main(int argc, char **argv, KernelAPI *api)
 {
     if (api->sys_isatty(1)) os32_msg_bind("app:df", api->mem_alloc, MSG_DF_BUF_BYTES);
     OS32_FsInfo fs;
-    OS32_Stat st;
+    OS32_Stat64 st;
     int k = argc > 1 && !strcmp(argv[1], "-k");
     const char *path = argc > 1 + k ? argv[1 + k] : NULL;
     if (argc > 2 + k || (path && *path == '-')) {
@@ -75,7 +76,7 @@ int main(int argc, char **argv, KernelAPI *api)
         return 2;
     }
     if (path) {
-        int rc = api->sys_stat(path, &st);
+        int rc = os32_stat32(api, path, &st);
         if (rc == OS32_ERR_NOTFOUND) {
             printf(os32_msg(M_MISSING), path);
             return 1;

@@ -7,6 +7,7 @@ import shutil
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from sdk.os32_generations import KAPI_FN_TABLE_FIRST
 from tests.support.product import flags, make_values
 from tests.support.tracked import copy_inputs, paths
 from tests.tools.kapi_abi import comparison_base, public_definition
@@ -31,7 +32,7 @@ def write_table():
     rows = [BEGIN, "", "| Offset | フィールド | プロトタイプ |", "|---|---|---|"]
     for index, fn in enumerate(api):
         args = ", ".join(fn["args"]) or "void"
-        rows.append(f"| 0x{8 + 4 * index:02X} | {fn['name']} | `{fn['ret']}({args})` |")
+        rows.append(f"| 0x{4 * (KAPI_FN_TABLE_FIRST + index):02X} | {fn['name']} | `{fn['ret']}({args})` |")
     spec.write_text(before + "\n".join([*rows, "", END]) + after)
 
 

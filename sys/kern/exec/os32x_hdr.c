@@ -43,10 +43,10 @@ int os32x_layout_check(const OS32Header *hdr, u32 read_len, u32 kernel_off)
          (hdr->flags & OS32X_FLAG_SHLIB) ||
          hdr->shlib_protocol != OS32_SHLIB_PROTOCOL))
         return OS32X_LAYOUT_PROTOCOL;
-    if (hdr->kapi_data_off != kernel_off)
-        return OS32X_LAYOUT_MISMATCH;
     if (hdr->kapi_abi_generation != OS32_KAPI_ABI_GENERATION)
         return OS32X_LAYOUT_ABI;
+    if (hdr->kapi_data_off != kernel_off)
+        return OS32X_LAYOUT_MISMATCH;
     if (hdr->memory_layout_generation != OS32_MEMORY_LAYOUT_GENERATION)
         return OS32X_LAYOUT_MEMORY;
     if ((hdr->shlib_protocol && hdr->shlib_protocol != OS32_SHLIB_PROTOCOL) ||

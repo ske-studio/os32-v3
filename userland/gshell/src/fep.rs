@@ -4,7 +4,7 @@
 //!
 //! `sys/platform/pc98/input/kbd.c` は打鍵を 2 本の待ち行列へ積むが、**GUI モード中 (WM が
 //! `gui_register` した間) は cooked (`kbd_buf`) に積まない** (K2)。したがって
-//! `ime_trygetkey()` / `ime_trygetchar()` は GUI 中いつでも -1 を返す —
+//! `ime_trygetkey()` は GUI 中いつでも -1 を返す —
 //! カーネル FEP は自分でキーを引けない。WM だけが raw を読む唯一の読み手になる。
 //!
 //! そこで役割はこう分かれる:

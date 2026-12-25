@@ -98,7 +98,6 @@ PPC_USER_APPS := \
 	shmprobe \
 	infoprob \
 	pciprob \
-	pathprob \
 	dbprob \
 	kcgprob \
 	bootprob \
@@ -133,7 +132,6 @@ PPC_USER_START_SRC ?= sdk/crt/ppc/start.c
 $(PPC_USER_OUT)/crt0_c.o: $(PPC_USER_START_SRC) $(SDK_KAPI_HDR) sdk/include/os32/os32_kapi_generated.h sdk/include/os32/os32_unit_stamp.h | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
 
-$(PPC_USER_OUT)/pathprob.o: lib/path.h
 $(PPC_USER_OUT)/pciprob.o: sys/include/pci_dev_contract.h sys/include/pci_bind_contract.h
 $(PPC_USER_OUT)/dispprb.o: sys/include/app_ids.h
 $(PPC_USER_OUT)/dispprb.o $(PPC_USER_OUT)/gfx2prob.o: userland/ppc/display_probe_stats.h $(if $(KB_EXEC),$(KB_OUT)/config/source-date.flags)

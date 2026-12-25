@@ -121,7 +121,7 @@ int main(int argc, char **argv, KernelAPI *api)
                          i ? "b heap" : "a stack", rc);
         }
     } else {
-        api->kprintf(0x46, "2a/2b np2_get_version: SKIP (NP2 not detected)\n");
+        api->kprintf(0x46, "2a/2b NP2 version: SKIP (NP2 not detected)\n");
         skips++;
     }
 

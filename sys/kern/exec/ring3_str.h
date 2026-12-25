@@ -31,11 +31,11 @@
 #define __RING3_STR_H
 
 #include "types.h"
+#include "os32_kapi_slots.h"
 #include "cpu.h"          /* ABI_WORD_ALIGN */
 #include "os32_kapi_shared.h"   /* KernelAPI / KAPI_FUNC_COUNT / OS32_MAX_PATH */
 
 /* 表と文字列は第 1 頁、命令は第 2 頁に置く。 */
-#define KAPI_FN_TABLE_FIRST 2
 #define KAPI_STUB_SIZE 8u
 #define RING3_USTR_STUB_OFF 4096u
 #define RING3_TRAMP_BYTES (2u * RING3_USTR_STUB_OFF)

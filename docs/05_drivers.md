@@ -86,8 +86,6 @@ YM2203 (OPN) FM音源チップ制御。FM 3ch + SSG 3ch。
 | `opn_init()` | OPN初期化 |
 | `fm_note_on(ch, note)` | FM発音 |
 | `fm_note_off(ch)` | FM消音 |
-| `fm_startup_sound()` | 起動ジングル再生 |
-| `fm_play_mml(mml)` | 簡易MML文字列再生 |
 | `ssg_volume(ch, vol)` | SSG の音量を設定する (戻り値 `void`) |
 | `ssg_tone(ch, period)` | SSG の周期を設定する (戻り値 `void`)。[FM・SSG の宣言](../sys/include/fm_contract.h) |
 

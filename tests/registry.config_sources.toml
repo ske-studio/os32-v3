@@ -327,8 +327,10 @@ pc98 = [
   "sdk/include/os32/pc98.h",
   "sdk/include/os32/pc98_display_abi.h",
   "sdk/include/os32/sndl.h",
+  "sdk/include/stat32.h",
   "sdk/kapi.json",
   "sdk/kapi_abi_x86.py",
+  "sdk/kapi_target_ppc.py",
   "sdk/sndl/stub.c",
   "sdk/target_profile.py",
   "sys/arch/x86/arch_abi.h",
@@ -2184,7 +2186,6 @@ pc98 = [
   "userland/system/inst_hdd.h",
   "userland/system/install.c",
   "userland/system/install_recover.inc",
-  "userland/system/install_stat.h",
   "userland/system/lz4.c",
   "userland/x86/sndl_fault.c",
 ]
@@ -2291,6 +2292,7 @@ link-sh = [
   "sdk/include/os32/pc98.h",
   "sdk/include/os32/pc98_display_abi.h",
   "sdk/include/os32/sndl.h",
+  "sdk/include/stat32.h",
   "sdk/kapi.json",
   "sdk/kapi_abi_x86.py",
   "sdk/kapi_target_ppc.py",
@@ -3246,6 +3248,7 @@ link-sh = [
   "tools/gen_memmap.py",
   "tools/gen_messages.py",
   "tools/gen_sqlite_imports.py",
+  "tools/hwdev_layout.json",
   "tools/module_schema.py",
   "tools/prototypes/atapi_imports.def",
   "tools/prototypes/atapi_imports.powermac.def",
@@ -3334,7 +3337,6 @@ link-sh = [
   "userland/system/inst_verify.h",
   "userland/system/install.c",
   "userland/system/install_recover.inc",
-  "userland/system/install_stat.h",
 ]
 
 [gfx2_session_switch]
@@ -4390,6 +4392,7 @@ powermac = [
   "tests/support/link_symbols.py",
   "tests/support/product.py",
   "tools/gen_memmap.py",
+  "tools/hwdev_layout.json",
   "tools/ops/kernel_includes.py",
 ]
 
@@ -4656,8 +4659,10 @@ pc98 = [
   "sdk/include/os32/pc98.h",
   "sdk/include/os32/pc98_display_abi.h",
   "sdk/include/os32/sndl.h",
+  "sdk/include/stat32.h",
   "sdk/kapi.json",
   "sdk/kapi_abi_x86.py",
+  "sdk/kapi_target_ppc.py",
   "sdk/target_profile.py",
   "sys/arch/x86/arch_abi.h",
   "sys/arch/x86/arch_copy.h",
@@ -6741,6 +6746,7 @@ powermac = [
   "sdk/include/os32/os32api.h",
   "sdk/include/os32/pc98_display_abi.h",
   "sdk/include/os32/sndl.h",
+  "sdk/include/stat32.h",
   "sdk/kapi.json",
   "sdk/kapi_abi_x86.py",
   "sdk/kapi_target_ppc.py",
@@ -7720,6 +7726,7 @@ powermac = [
   "tools/gen_memmap.py",
   "tools/gen_messages.py",
   "tools/gen_sqlite_imports.py",
+  "tools/hwdev_layout.json",
   "tools/module_schema.py",
   "tools/prototypes/atapi_imports.def",
   "tools/prototypes/atapi_imports.powermac.def",
@@ -8031,7 +8038,6 @@ powermac = [
   "userland/system/inst_verify.h",
   "userland/system/install.c",
   "userland/system/install_recover.inc",
-  "userland/system/install_stat.h",
   "userland/system/lz4.c",
 ]
 
@@ -9540,9 +9546,11 @@ pc98 = [
   "sdk/include/os32/pc98.h",
   "sdk/include/os32/pc98_display_abi.h",
   "sdk/include/os32/sndl.h",
+  "sdk/include/stat32.h",
   "sdk/kapi.json",
   "sdk/kapi_abi_x86.py",
   "sdk/kapi_rust_gen.py",
+  "sdk/kapi_target_ppc.py",
   "sdk/link/app.ld",
   "sdk/link/app_sys.ld",
   "sdk/link/shlib.ld",
@@ -9642,6 +9650,7 @@ pc98 = [
   "tools/gen_memmap.py",
   "tools/gen_messages.py",
   "tools/gen_v86_int80.py",
+  "tools/hwdev_layout.json",
   "tools/mkshlib.py",
   "userland/cmds/cal.c",
   "userland/cmds/cfg.c",
@@ -10142,7 +10151,6 @@ pc98 = [
   "userland/system/inst_hdd.h",
   "userland/system/install.c",
   "userland/system/install_recover.inc",
-  "userland/system/install_stat.h",
   "userland/system/lz4.c",
   "userland/x86/sndl_fault.c",
 ]
@@ -10182,6 +10190,7 @@ pc98 = [
   "sdk/include/os32/pc98.h",
   "sdk/include/os32/pc98_display_abi.h",
   "sdk/include/os32/sndl.h",
+  "sdk/include/stat32.h",
   "sys/arch/x86/arch_exec_image.h",
   "sys/fs/ext2/ext2.h",
   "sys/fs/ext2/ext2_layout.h",
@@ -10219,7 +10228,6 @@ pc98 = [
   "userland/system/hsync_fep.inc",
   "userland/system/hsync_inventory.inc",
   "userland/system/hsync_protect.inc",
-  "userland/system/install_stat.h",
 ]
 powermac = [
   "lib/bootjson.c",
@@ -10255,6 +10263,7 @@ powermac = [
   "sdk/include/os32/pc98.h",
   "sdk/include/os32/pc98_display_abi.h",
   "sdk/include/os32/sndl.h",
+  "sdk/include/stat32.h",
   "sys/arch/ppc/arch_exec_image.h",
   "sys/fs/ext2/ext2.h",
   "sys/fs/ext2/ext2_layout.h",
@@ -10292,5 +10301,4 @@ powermac = [
   "userland/system/hsync_fep.inc",
   "userland/system/hsync_inventory.inc",
   "userland/system/hsync_protect.inc",
-  "userland/system/install_stat.h",
 ]

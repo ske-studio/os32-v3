@@ -144,8 +144,8 @@ static int insert_row(const CfgTsvRow *r, void *ctx)
 
 static int path_state(const char *path)
 {
-    OS32_Stat st;
-    int rc = cfg_backend()->sys_stat(path, &st);
+    OS32_Stat64 st;
+    int rc = cfg_backend()->stat32(path, &st);
     if (rc == 0) return CFG_PATH_PRESENT;
     if (rc == OS32_ERR_NOTFOUND) return CFG_PATH_ABSENT;
     return CFG_PATH_UNKNOWN;

@@ -66,7 +66,7 @@
 /* ======================================================================== */
 
 #include "os32api.h"
-#include "install_stat.h"
+#include "../../sdk/include/stat32.h"
 #include "os32_generations.h"
 
 /* コピー先が /etc/settings.db* かを字句で見る純関数 (票 S0-D / D0)。
@@ -1355,7 +1355,7 @@ static int register_fep_user_path(const char **stage)
     db = api->db_open_existing(settings, 0);
     if (db < 0) {
         OS32_Stat64 st;
-        if (install_stat(api, settings, &st) == OS32_ERR_NOTFOUND)
+        if (os32_stat32(api, settings, &st) == OS32_ERR_NOTFOUND)
             return hsp_set_fep_user_path(HSP_FEP_USER_PATH);
         return db;
     }
@@ -1499,7 +1499,7 @@ static int scan_protected_entities(void)
                          etc, g_prot_name[i]);
             return -1;
         }
-        rc = install_stat(api, buf, &st);
+        rc = os32_stat32(api, buf, &st);
         if (rc == 0) {
             g_prot_dev[g_prot_count] = st.st_dev;
             g_prot_ino[g_prot_count] = st.st_ino;
@@ -1525,7 +1525,7 @@ static int is_same_as_protected(const char *dst_path)
     int rc;
 
     if (g_prot_count == 0) return 0;                  /* 守る実体が無い */
-    rc = install_stat(api, dst_path, &here);
+    rc = os32_stat32(api, dst_path, &here);
     if (rc != 0) {
         if (rc != OS32_ERR_NOTFOUND) {
             api->kprintf(ATTR_RED, "Error: stat %s 失敗 (%d)。中止する\n",
@@ -1638,7 +1638,7 @@ static int build_temp_path(const char *dst_path, char *out, int cap)
 static int drop_temp(const char *tmp)
 {
     OS32_Stat64 st;
-    int rc = install_stat(api, tmp, &st);
+    int rc = os32_stat32(api, tmp, &st);
 
     if (rc == OS32_ERR_NOTFOUND) return 0;    /* もう無い (置換で本名になった等) */
     if (rc == 0) {
@@ -1669,7 +1669,7 @@ static int remove_stale_temp(const char *tmp)
 {
     OS32_Stat64 st;
 
-    if (install_stat(api, tmp, &st) != 0) return -1;
+    if (os32_stat32(api, tmp, &st) != 0) return -1;
     if ((st.st_mode & OS_S_IFMT) != OS_S_IFREG) return -1;  /* ディレクトリ等 */
     if (dst_protected(tmp) != 0) return -1;                 /* 保護 > 予約 (R5) */
     return api->sys_unlink(tmp) == 0 ? 0 : -1;
@@ -1751,14 +1751,14 @@ static int replace_file(const char *src_path, const char *dst_path, u32 size,
     }
 
     /* 手順 5: 再確認 (コピー元・宛先・保護判定) と ino の控え */
-    rc = install_stat(api, src_path, &ss1);
+    rc = os32_stat32(api, src_path, &ss1);
     if (rc != 0) { fail_before_publish(dst_path, tmp, HR_IO, rc); return -1; }
     if (ss1.st_size_lo != ss0->st_size_lo || ss1.st_mtime != ss0->st_mtime) {
         fail_before_publish(dst_path, tmp, HR_SOURCE, 0);
         return -1;
     }
 
-    rc = install_stat(api, dst_path, &ds1);
+    rc = os32_stat32(api, dst_path, &ds1);
     if (dst_exists) {
         if (rc != 0) {
             fail_before_publish(dst_path, tmp, HR_DEST_CHANGED, rc);
@@ -1793,7 +1793,7 @@ static int replace_file(const char *src_path, const char *dst_path, u32 size,
         return -1;
     }
 
-    rc = install_stat(api, tmp, &ts);
+    rc = os32_stat32(api, tmp, &ts);
     if (rc != 0) { fail_before_publish(dst_path, tmp, HR_IO, rc); return -1; }
     tmp_ino = ts.st_ino;
 
@@ -1826,7 +1826,7 @@ static int replace_file(const char *src_path, const char *dst_path, u32 size,
         const char *why = HR_REPLACE_UNKNOWN;
         const char *note = " (公開したか判定できない)";
         OS32_Stat64 now;
-        int srr = install_stat(api, dst_path, &now);
+        int srr = os32_stat32(api, dst_path, &now);
         int unpublished = 0;    /* 1 = 旧内容のまま (why = replace_failed) */
 
         if (srr == 0) {
@@ -1950,7 +1950,7 @@ static int space_info(const char *dst, OS32_FsInfo *fs)
 static int existing_blocks(const char *path)
 {
     OS32_Stat64 st;
-    return install_stat(api, path, &st) == 0 && (st.st_mode & OS_S_IFMT) == OS_S_IFREG
+    return os32_stat32(api, path, &st) == 0 && (st.st_mode & OS_S_IFMT) == OS_S_IFREG
            ? (int)ext2_file_blocks(st.st_size_lo, space_block) : 0;
 }
 
@@ -2006,7 +2006,7 @@ static int volume_room(const char *dst, enum destination volume)
             path[pos++] = ch;
         }
         if (skip || dest_kind(path) != volume) continue;
-        int exists = install_stat(api, path, &st) == 0;
+        int exists = os32_stat32(api, path, &st) == 0;
         if (r[0] == 2) {
             if (!exists && ++run > peak) peak = run;
             continue;
@@ -2209,7 +2209,7 @@ static void sync_file(const char *src_path, const char *dst_path, const u8 *entr
         ss.st_mtime = hsi_get32(entry + 8);
         rc = 0;
     } else {
-        rc = install_stat(api, src_path, &ss);
+        rc = os32_stat32(api, src_path, &ss);
     }
     if (rc != 0) {
         fail_file(dst_path, rc == OS32_ERR_OVERFLOW ? HR_TOO_LARGE : HR_IO, rc);
@@ -2232,7 +2232,7 @@ static void sync_file(const char *src_path, const char *dst_path, const u8 *entr
     size = ss.st_size_lo;
 
     /* 宛先 */
-    rc = install_stat(api, dst_path, &ds);
+    rc = os32_stat32(api, dst_path, &ds);
     if (rc == 0) dst_exists = 1;
     if (rc == OS32_ERR_NOTFOUND) {
         reason = HR_NEW;
@@ -2479,7 +2479,7 @@ static void clean_temps(const char *dst_dir)
         }
         if (g_abort) return;
 
-        rc = install_stat(api, path, &st);
+        rc = os32_stat32(api, path, &st);
         if (rc == OS32_ERR_NOTFOUND) continue;
         if (rc != 0) { fail_file(path, HR_IO, rc); continue; }
         /* 通常ファイルだけ。`st_nlink` は見ない (§2-2-4 の復旧表) */
@@ -2510,7 +2510,7 @@ static void clean_temps(const char *dst_dir)
 static int dst_dir_type_ok(const char *dst_path)
 {
     OS32_Stat64 ds;
-    int rc = install_stat(api, dst_path, &ds);
+    int rc = os32_stat32(api, dst_path, &ds);
 
     if (rc == OS32_ERR_NOTFOUND) return 0;
     if (rc != 0) { fail_file(dst_path, HR_IO, rc); return -1; }
@@ -2539,7 +2539,7 @@ static int start_point_ok(const char *src_path, const char *dst_path)
      * 開くので通常ファイルなら失敗するが、返るのは VFS_ERR_NOTFOUND で
      * 「存在しない」と区別が付かないし、通常ファイルに空の列挙を成功として
      * 返す FS が 1 つでもあれば同じ穴がそのまま開く。 */
-    rc = install_stat(api, src_path, &ss);
+    rc = os32_stat32(api, src_path, &ss);
     if (rc != 0) {
         fail_file(src_path, rc == OS32_ERR_OVERFLOW ? HR_TOO_LARGE : HR_IO, rc);
         return -1;
@@ -2579,9 +2579,9 @@ static int boot_precheck(void)
         fail_file(dst, HR_NAME_TOO_LONG, 0);
         return 1;
     }
-    int rc = install_stat(api, dst, &ds);
+    int rc = os32_stat32(api, dst, &ds);
     if (rc == OS32_ERR_NOTFOUND) return 0;
-    if (!rc) rc = install_stat(api, "/host" HS_KERNEL_PATH, &ss);
+    if (!rc) rc = os32_stat32(api, "/host" HS_KERNEL_PATH, &ss);
     if (rc) { fail_file(dst, HR_IO, rc); return 1; }
     if ((ds.st_mode & OS_S_IFMT) != OS_S_IFREG || (ss.st_mode & OS_S_IFMT) != OS_S_IFREG) {
         fail_file(dst, HR_TYPE, 0);
@@ -2958,8 +2958,8 @@ static int recovery_source_gate(void)
                      g_man_present ? HR_MANIFEST_INVALID : HR_MANIFEST_ABSENT);
         return 1;
     }
-    if (install_stat(api, HS_SOURCE_KERNEL, &st) != 0) missing = HS_SOURCE_KERNEL;
-    else if (install_stat(api, HS_SOURCE_SHELL, &st) != 0) missing = HS_SOURCE_SHELL;
+    if (os32_stat32(api, HS_SOURCE_KERNEL, &st) != 0) missing = HS_SOURCE_KERNEL;
+    else if (os32_stat32(api, HS_SOURCE_SHELL, &st) != 0) missing = HS_SOURCE_SHELL;
     if (!missing) return 0;
     api->kprintf(ATTR_RED, "Error: reason=recovery_source_missing %s; 0 files written\n",
                  missing);
@@ -2984,14 +2984,14 @@ static int root_guard(const char *root)
         } else if (dev[0] == HS_FD_DEV_PREFIX0 && dev[1] == HS_FD_DEV_PREFIX1) {
             why = HR_DST_ON_FD;
         } else {
-            rc = install_stat(api, root, &st);
+            rc = os32_stat32(api, root, &st);
             if (rc != 0)
                 why = HR_ROOT_STAT_FAIL;
             else if ((st.st_mode & OS_S_IFMT) != OS_S_IFDIR ||
                      st.st_ino != HS_EXT2_ROOT_INO)
                 why = HR_ROOT_NOT_EXT2;
             else {
-                rc = install_stat(api, "/", &running);
+                rc = os32_stat32(api, "/", &running);
                 if (rc != 0) why = HR_ROOT_STAT_FAIL;
                 else g_other_root = (st.st_dev != running.st_dev);
             }
@@ -3432,7 +3432,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *_api)
      * for a tree. Whole-tree sync needs no extra root STAT. */
     if (subdir) {
         OS32_Stat64 st;
-        rc = install_stat(api, src, &st);
+        rc = os32_stat32(api, src, &st);
         if (rc == 0 && (st.st_mode & OS_S_IFMT) == OS_S_IFDIR)
             rc = inventory_prepare(src, dst);
         else {

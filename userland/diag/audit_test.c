@@ -15,12 +15,11 @@
 int main(int argc, char **argv, KernelAPI *api)
 {
     static const int cursor_inputs[] = { -1, INT_MIN, INT_MAX };
-    static const int extremes[] = { -1, 3, INT_MIN, INT_MAX };
-    int i, j;
+    int i;
 
     if (argc != 2) {
         api->kprintf(ATTR_RED,
-                     "usage: audit_test tvram|cursor|fmch|mml|serial|ime|rshell\n");
+                     "usage: audit_test tvram|cursor|serial|ime|rshell\n");
         return 1;
     }
     if (strcmp(argv[1], "tvram") == 0) {
@@ -106,24 +105,6 @@ int main(int argc, char **argv, KernelAPI *api)
                      "audit_test: cursor %s (%d failures)\n", fails ? "FAIL" : "PASS", fails);
         return fails ? 1 : 0;
     }
-    if (strcmp(argv[1], "fmch") == 0) {
-        /* All five entries return void; returning to the next line proves survival.
-         * 3 is invalid as a channel, but a valid tone in the current five-tone table. */
-        for (i = 0; i < (int)(sizeof(extremes) / sizeof(extremes[0])); i++) {
-            api->fm_note_on(extremes[i], 0);
-            api->fm_note_off(extremes[i]);
-            api->ssg_tone(extremes[i], 0);
-            api->ssg_volume(extremes[i], 0);
-            for (j = 0; j < (int)(sizeof(extremes) / sizeof(extremes[0])); j++)
-                api->fm_set_tone_num(extremes[i], extremes[j]);
-            api->kprintf(ATTR_WHITE, "fmch ch=%d: returned (void APIs)\n", extremes[i]);
-            /* Also exercise the tone index with a valid channel. */
-            api->fm_set_tone_num(0, extremes[i]);
-            api->kprintf(ATTR_WHITE, "fmch tone=%d: returned (void API)\n", extremes[i]);
-        }
-        api->kprintf(ATTR_GREEN, "audit_test: fmch PASS (survived)\n");
-        return 0;
-    }
     if (strcmp(argv[1], "rshell") == 0) {
         api->kprintf(ATTR_WHITE, "audit_test: rshell before set_active(0), set_active(1)\n");
         api->rshell_set_active(0);
@@ -131,22 +112,7 @@ int main(int argc, char **argv, KernelAPI *api)
         api->kprintf(ATTR_WHITE, "audit_test: rshell after; PM verify continued response\n");
         return 0;
     }
-    if (strcmp(argv[1], "mml") == 0) {
-        api->fm_startup_sound();
-        api->fm_play_mml((const char *)1);
-        api->snd_bgm_play((const char *)1);
-        api->snd_bgm_stop();
-        api->snd_se_play(0);
-        api->snd_se_play_raw(60, 1, 0);
-        api->snd_set_master(1);
-        api->snd_bgm_set_persist(1);
-        if (api->snd_bgm_is_playing() != 0 || api->snd_focus(1) != OS32_ERR_NOSYS) {
-            api->kprintf(ATTR_RED, "audit_test: retired MML result mismatch\n");
-            return 1;
-        }
-        api->kprintf(ATTR_GREEN, "audit_test: retired MML PASS\n");
-        return 0;
-    } else if (strcmp(argv[1], "serial") == 0) {
+    if (strcmp(argv[1], "serial") == 0) {
         api->kprintf(ATTR_WHITE, "audit_test: waiting serial\n");
         i = api->serial_getchar();
         api->kprintf(ATTR_RED, "audit_test: serial unexpectedly returned %d\n", i);

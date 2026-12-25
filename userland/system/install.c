@@ -35,7 +35,7 @@
 /* ======================================================================== */
 
 #include "os32api.h"
-#include "install_stat.h"
+#include "../../sdk/include/stat32.h"
 #include "inst_hdd.h"
 
 #include "sys/include/platform_install_boot.h"
@@ -76,7 +76,7 @@ static KernelAPI *g_api;
  * TDD (install_recover_host.c (旧版 e491db921901)) が同じ .inc を取り込めるように
  * するため。通常インストール経路はこの表を使わない。 */
 
-static int rop_stat(const char *p, OS32_Stat64 *st)  { return install_stat(g_api, p, st); }
+static int rop_stat(const char *p, OS32_Stat64 *st)  { return os32_stat32(g_api, p, st); }
 static int rop_open(const char *p, int mode)       { return g_api->sys_open(p, mode); }
 static int rop_read(int fd, void *b, u32 n)        { return g_api->sys_read(fd, b, n); }
 static int rop_write(int fd, const void *b, u32 n) { return g_api->sys_write(fd, b, n); }
@@ -457,7 +457,7 @@ static int precheck_media(u32 *sizes)
         const char *path = i == MEDIA_KERNEL ? SRC_KERNEL_LZ4 :
                            i == MEDIA_SHELL ? SRC_SHELL : platform_boot_paths[i - MEDIA_BOOT];
         sizes[i] = 0;
-        rc = install_stat(g_api, path, &st);
+        rc = os32_stat32(g_api, path, &st);
         if (rc != 0) {
             inst_print(g_api->kprintf, 0x4F, M_MISSING, path, rc);
             return rc;
@@ -506,7 +506,7 @@ static const char *const copy_dirs[] = {
 static int copy_optional_bin(InstNeed *need)
 {
     OS32_Stat64 st;
-    int rc = install_stat(g_api, "/bin", &st);
+    int rc = os32_stat32(g_api, "/bin", &st);
     if (rc == OS32_ERR_NOTFOUND) return 0;
     if (rc || (st.st_mode & OS_S_IFMT) != OS_S_IFDIR) return 1;
     return copy_directory("/bin", "/bin", 0, need);
@@ -533,7 +533,7 @@ static int measure_need(u32 lz4_size, InstNeed *need)
     (void)lz4_size;
     for (i = 0; i < DICT_COUNT; i++) {
         OS32_Stat64 dict;
-        int stat_rc = install_stat(g_api, dictionaries[i].src, &dict);
+        int stat_rc = os32_stat32(g_api, dictionaries[i].src, &dict);
         if (stat_rc == OS32_ERR_NOTFOUND) return stat_rc;
         if (stat_rc ||
             (dict.st_mode & OS_S_IFMT) != OS_S_IFREG || !dict.st_size_lo) return 1;
@@ -734,7 +734,7 @@ int __cdecl main(int argc, char **argv, KernelAPI *api)
      * の保険) */
     {
         OS32_Stat64 st;
-        if (install_stat(api, DST_SHELL, &st) != 0 || (st.st_mode & OS_S_IFMT) != OS_S_IFREG ||
+        if (os32_stat32(api, DST_SHELL, &st) != 0 || (st.st_mode & OS_S_IFMT) != OS_S_IFREG ||
             st.st_size_lo != sizes[MEDIA_SHELL]) {
             inst_print(api->kprintf, 0x4F, M_WRONG_SIZE,
                          DST_SHELL, sizes[MEDIA_SHELL]);

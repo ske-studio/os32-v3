@@ -4,6 +4,7 @@
 
 #include <string.h>
 #include "libos32asset.h"
+#include "../../../sdk/include/stat32.h"
 
 /* ---- asset_core.c で定義された内部構造体 ---- */
 typedef struct {
@@ -38,7 +39,7 @@ asset_handle_t asset_load(const char *path, int type)
     char fullpath[ASSET_MAX_PATH];
     asset_handle_t existing;
     int slot, fd, rd;
-    OS32_Stat st;
+    OS32_Stat64 st;
     AssetEntry *e;
 
     if (!api || !path) return ASSET_INVALID;
@@ -58,12 +59,12 @@ asset_handle_t asset_load(const char *path, int type)
     asset__build_path(fullpath, sizeof(fullpath), path);
 
     /* ファイルサイズ取得 */
-    if (api->sys_stat(fullpath, &st) != 0) return ASSET_INVALID;
-    if (st.st_size == 0) return ASSET_INVALID;
+    if (os32_stat32(api, fullpath, &st) != 0) return ASSET_INVALID;
+    if (st.st_size_lo == 0) return ASSET_INVALID;
 
     /* メモリ確保 */
     e = &entries[slot];
-    e->data = (u8 *)api->mem_alloc(st.st_size);
+    e->data = (u8 *)api->mem_alloc(st.st_size_lo);
     if (!e->data) return ASSET_INVALID;
 
     /* ファイル読み込み */
@@ -74,10 +75,10 @@ asset_handle_t asset_load(const char *path, int type)
         return ASSET_INVALID;
     }
 
-    rd = api->sys_read(fd, e->data, st.st_size);
+    rd = api->sys_read(fd, e->data, st.st_size_lo);
     api->sys_close(fd);
 
-    if (rd != (int)st.st_size) {
+    if (rd != (int)st.st_size_lo) {
         api->mem_free(e->data);
         e->data = NULL;
         return ASSET_INVALID;
@@ -86,7 +87,7 @@ asset_handle_t asset_load(const char *path, int type)
     /* エントリ設定 */
     strncpy(e->path, path, ASSET_MAX_PATH - 1);
     e->path[ASSET_MAX_PATH - 1] = '\0';
-    e->size = st.st_size;
+    e->size = st.st_size_lo;
     e->ref_count = 1;
     e->state = ASSET_STATE_READY;
     e->type = (u8)type;
@@ -111,7 +112,7 @@ asset_handle_t asset_load_async(const char *path, int type,
     char fullpath[ASSET_MAX_PATH];
     asset_handle_t existing;
     int slot, fd;
-    OS32_Stat st;
+    OS32_Stat64 st;
     AssetEntry *e;
 
     if (!api || !path) return ASSET_INVALID;
@@ -136,12 +137,12 @@ asset_handle_t asset_load_async(const char *path, int type,
     asset__build_path(fullpath, sizeof(fullpath), path);
 
     /* ファイルサイズ取得 */
-    if (api->sys_stat(fullpath, &st) != 0) return ASSET_INVALID;
-    if (st.st_size == 0) return ASSET_INVALID;
+    if (os32_stat32(api, fullpath, &st) != 0) return ASSET_INVALID;
+    if (st.st_size_lo == 0) return ASSET_INVALID;
 
     /* メモリ事前確保 */
     e = &entries[slot];
-    e->data = (u8 *)api->mem_alloc(st.st_size);
+    e->data = (u8 *)api->mem_alloc(st.st_size_lo);
     if (!e->data) return ASSET_INVALID;
 
     /* FDオープン (クローズは asset_pump で行う) */
@@ -155,13 +156,13 @@ asset_handle_t asset_load_async(const char *path, int type,
     /* エントリ設定 (LOADING状態で返す) */
     strncpy(e->path, path, ASSET_MAX_PATH - 1);
     e->path[ASSET_MAX_PATH - 1] = '\0';
-    e->size = st.st_size;
+    e->size = st.st_size_lo;
     e->ref_count = 1;
     e->state = ASSET_STATE_LOADING;
     e->type = (u8)type;
     e->_fd = fd;
     e->_loaded = 0;
-    e->_total = st.st_size;
+    e->_total = st.st_size_lo;
     e->_cb = cb;
     e->_cb_ctx = user_ctx;
 

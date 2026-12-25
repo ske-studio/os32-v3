@@ -7,7 +7,7 @@
 ## 何をするか
 
 学習 DB だけを SQLite の常駐接続で開く。学習を開始できなくても変換を続ける。
-システム辞書は [kkc.dic](ime_kkc.md) の 1 つで、互換用の `ime_switch_dict` は M (1) で 0、他は OS32_ERR_NOSYS を返す。
+システム辞書は [kkc.dic](ime_kkc.md) の 1 つである。
 
 ## 検索の合成 (`fep_store_search`)
 

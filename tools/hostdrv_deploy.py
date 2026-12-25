@@ -213,6 +213,7 @@ def manifest_line(rel, dest):
 # SDK の場所はこのスクリプトから決める (試験は PROJ_DIR を差し替えるので)。
 SDK_SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'sdk')
 sys.path.insert(0, SDK_SRC_DIR)
+import os32_generations  # noqa: E402
 import os32x_hdr  # noqa: E402
 
 
@@ -221,7 +222,7 @@ def kapi_json_layout():
     import json
     with open(os.path.join(SDK_SRC_DIR, 'kapi.json'), encoding='utf-8') as f:
         kj = json.load(f)
-    return 8 + 4 * int(kj['func_capacity']), int(kj['version'])
+    return os32_generations.KAPI_DATA_FIELDS_OFF, int(kj['version'])
 
 
 def deployed_kapi_layout(deployed):

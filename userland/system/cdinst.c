@@ -28,7 +28,7 @@
 #include "msg_inst.h"
 #include "msg/os32_msg.h"
 #include "os32api.h"
-#include "install_stat.h"
+#include "../../sdk/include/stat32.h"
 #include "rt/dbgserial.h"
 #include "rt/pkg.h"
 #include "inst_hdd.h"
@@ -295,7 +295,7 @@ static int getkey(void)
 static int has_type(const char *path, int type)
 {
     OS32_Stat64 st;
-    return install_stat(api, path, &st) == 0 && (st.st_mode & OS_S_IFMT) == type;
+    return os32_stat32(api, path, &st) == 0 && (st.st_mode & OS_S_IFMT) == type;
 }
 
 static int check_cd(void)
@@ -309,7 +309,7 @@ static int check_cd(void)
         return 0;
     }
 #endif
-    if (install_stat(api, PKG_BOOT, &st) == 0 && st.st_size_lo > 0) return 1;
+    if (os32_stat32(api, PKG_BOOT, &st) == 0 && st.st_size_lo > 0) return 1;
     println(COL_RED, "NOT FOUND");
     println(COL_RED, os32_msg(M_NO_BOOT));
     return 0;
@@ -318,7 +318,7 @@ static int check_cd(void)
 static int pkg_exists(const char *path)
 {
     OS32_Stat64 st;
-    return (install_stat(api, path, &st) == 0) ? 1 : 0;
+    return (os32_stat32(api, path, &st) == 0) ? 1 : 0;
 }
 
 /* 分割の n 本目 (1 始まり) のパス: n = 1 は "NORMAL.PKG"、
@@ -554,7 +554,7 @@ static int pkg_data_ok(const char *path, const PkgInfo *info)
                      info->header.comp_size, sum);
         return 0;
     }
-    int rc = install_stat(api, path, &st);
+    int rc = os32_stat32(api, path, &st);
     if (rc != 0 ||
         info->header.comp_size > 0xFFFFFFFFUL - info->data_offset ||
         st.st_size_lo != info->data_offset + info->header.comp_size) {
@@ -857,7 +857,7 @@ static int required_on_hd0(void)
     want[0] = g_final_kernel;
     want[1] = g_final_shell;
     for (i = 0; i < 2; i++) {
-        if (install_stat(api, path[i], &st) != 0 || (st.st_mode & OS_S_IFMT) != OS_S_IFREG ||
+        if (os32_stat32(api, path[i], &st) != 0 || (st.st_mode & OS_S_IFMT) != OS_S_IFREG ||
             st.st_size_lo == 0 || st.st_size_lo != want[i]) {
             inst_print(api->kprintf, COL_RED, M_SIZE,
                          path[i], want[i]);

@@ -491,9 +491,7 @@ impl Editor {
             self.save_path(path, plen);
             return;
         }
-        // OS32_Stat (32 バイト)。存在の有無だけを使う。
-        let mut stat = [0u32; 8];
-        match unsafe { (os32api::api().sys_stat)(path.as_ptr(), stat.as_mut_ptr().cast()) } {
+        match doc::stat(&path, &mut doc::Stat::default()) {
             OS32_ERR_NOTFOUND => self.save_path(path, plen),
             0 => {
                 if let Ok(id) = modal::modal_open(

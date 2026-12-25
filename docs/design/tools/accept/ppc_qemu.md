@@ -26,7 +26,7 @@
 | 落ちた形 | 原因 | 直し方 |
 |---|---|---|
 | 共有メモリの受入の変異が、`'pointer': (frozenset({` を見つけられない | slot を公開すると、`sdk/kapi_target_ppc.py` の PROVIDER_GROUPS から、その組の行が消える | 組の名前に頼らず、表の頭 `PROVIDER_GROUPS = {` の直後に足す (`test_kapi_binding.py (旧版 3baaeeee4857)` の `insert_group` と同じ形) |
-| 互換の試験の「提供者無しの問い合わせ」の見本が成り立たない (`mouse_available`、その前は `pci_count` の隣の行) | 見本にした slot を、後の段で公開した | 見本は、公開の予定が無い組 (`snd_bgm_is_playing` など) から選ぶ。公開の段の完了条件に「見本・目印に使われていないか」を `rg` で確かめる行を入れる |
+| 互換の試験の「提供者無しの問い合わせ」の見本が成り立たない (`mouse_available`、その前は `pci_count` の隣の行) | 見本にした slot を、後の段で公開した | 見本は、公開の予定が無い組から選ぶ。公開の段の完了条件に「見本・目印に使われていないか」を `rg` で確かめる行を入れる |
 | マウスの受入の変異 default-bounds の目印 `if (target.width && target.height)` が無い | 先に入った段で、`target` が `console_text.c` の static に移った | 取り込み (merge) の後に、変異の目印を含む受入を回す。目印は、意味の近い 1 行を選ぶ |
 | 起動の列の形の試験 (`test_ppc_terminal_work.py`) が落ちる | 固定された並び (hostfs → usb → work → input) の途中に 1 行を足した | 足す行を、固定の並びの外 (前か後) に置く。並びの意味が変わる時だけ試験を直す |
 

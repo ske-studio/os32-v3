@@ -120,12 +120,13 @@ static const char *devname(const char *path)
     return is("local") ? "hd0" : is("lan") ? "LAN" : "hostdrv";
 }
 
-static int stat_file(const char *path, OS32_Stat *st)
+static int stat_file(const char *path, OS32_Stat64 *st, u32 len)
 {
+    if (len != sizeof(*st)) return OS32_ERR_INVAL;
     int size = file_size(path+1);
     if (size < 0) return OS32_ERR_NOTFOUND;
     if (is("grew") && !strcmp(path, "/host/new.bin")) size--;
-    *st = (OS32_Stat){.st_mode=OS_S_IFREG, .st_size=size};
+    *st = (OS32_Stat64){.size=sizeof(*st), .st_mode=OS_S_IFREG, .st_size_lo=size};
     return 0;
 }
 
@@ -156,7 +157,7 @@ int main(int argc, char **argv)
         .hdd_geom_info=geometry, .ide_init=init, .ide_drive_present=present, .ide_identify=identify,
         .ide_read_sector=read_sector, .ide_write_sector=write_sector, .ide_write_sectors=probe,
         .ide_flush=flush, .hd0_root_lba=root_lba, .ide_get_info=cached_info, .sys_lseek=lseek,
-        .sys_stat=stat_file, .sys_open=open_file, .sys_read=load, .sys_write=save,
+        .sys_stat64=stat_file, .sys_open=open_file, .sys_read=load, .sys_write=save,
         .sys_close=close_file};
     fault = argv[1];
     hdd = !strncmp(fault, "hdd-", 4);

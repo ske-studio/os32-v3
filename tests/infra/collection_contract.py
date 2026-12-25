@@ -155,7 +155,7 @@ FIXED_MUTATIONS = {
         "gfx_of_direct_palette gfx_of_skip_register gfx2_of_scan_pool"
     ).split(),
     ("input_exec_command", "pc98"): (
-        "ex_drop_scan_probe ex_scan_next_block ex_scan_next_path ex_remove_existing ex_follow_dest "
+        "ex_ls_no_refresh ex_drop_scan_probe ex_scan_next_block ex_scan_next_path ex_remove_existing ex_follow_dest "
         "ex_unlink_alias ex_serial_alias ex_fat_case ex_print_fat ex_print_iso ex_print_kind ex_print_size "
         "ex_open_leak ex_print_interrupted ex_unlink_link_name ex_keep_partial ex_copy_close "
         "ex_move_unlink ex_move_after_publish ex_move_bad_size ex_stop_eats_key ex_omit_output "

@@ -70,7 +70,7 @@ longjmp で親へ戻る。共通側へ TSS ポインタを渡さない。
 (`execve` 置換ではない。2026-09-05 訂正)。戻り値は下表のステータス。
 
 GUI の Run から直に起動した、窓を持たず入力先にも接続していないアプリが
-`kbd_getchar` / `kbd_getkey` (GUI 中の `ime_getchar` / `ime_getkey` を含む) で
+`kbd_getchar` / `kbd_getkey` (GUI 中の `ime_getkey` を含む) で
 キー待ち (`WAIT_KEY`) に入った場合、WM は `No keyboard input. Run from a terminal.`
 と表示してそのアプリを終了し、既存の `exec_kill` 経路で資源を回収する。
 表示枠が使用中なら理由の表示を枠が空くまで保持し、回収は先に済ませる。
@@ -130,7 +130,7 @@ V86 から戻った後の DISPLAY/TVRAM は lease を取り直す。拡張グラ
 
 ### V86 セッションの入場と呼出元 (T7a、`sys/platform/pc98/legacy/v86_call.c`)
 
-V86 に入るのは CPL=3 の `v86` コマンドが呼ぶ KAPI (`V86_SELFTEST` / `V86_DISKTEST` / `V86_BOOT` / `V86_BOOT2` / `V86_GDC_CAPTURE`) で、呼出元の AS があること自体は断る理由にしない。流れは CUI → 準備 → V86 → 復元 → CUI。
+V86 に入るのは CPL=3 の `v86` コマンドが呼ぶ KAPI (`V86_SELFTEST` / `V86_DISKTEST` / `V86_BOOT2` / `V86_GDC_CAPTURE`) で、呼出元の AS があること自体は断る理由にしない。流れは CUI → 準備 → V86 → 復元 → CUI。
 
 - **入場の条件** (`v86_call_admit`): CUI (console シンク無効)・WM の入れ子なし・呼出元は GUI でない実行中のアプリで親がシェル・生きている AS は呼出元の 1 つだけ・ほかのアプリのスロットなし・セッションが開いていない。外れたら低位を触る前に `OS32_ERR_BUSY` で断る (シェルから直接起動するよう 1 行出す)。GUI 中は `v86_gui_refuse` が断って呼出元を畳む。
 - **準備**: mailbox (起動時に KHEAP へ 1 回だけ確保し core が持つ) が無ければ `OS32_ERR_NOSPC`。引数は呼出元からカーネルの置き場へ写す — パスは `VFS_MAX_PATH` の領域、画面取得は `V86Gcap` を確保し、書き戻し先が書けることを先に確かめる。引数の長さ違い・未終端や範囲外のパス・書けない書き戻し先は、低位を触る前に呼出元を終了させる (`ring3_fault_kill`、`sys/kern/exec/exec.c`)。NULL のパスと書き戻し先 NULL は従来の API どおりに扱う (必須の引数ならエラー、`V86_BOOT2` の 2 枚目の NULL は 2 枚目なし)。呼出元の CR3 を控えて固定 (pin) する。

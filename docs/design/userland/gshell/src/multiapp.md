@@ -72,7 +72,6 @@
   - 宛先が走っている本人 (`abort_targets_current`、宛先が無い場合も含む) なら、カーネルの abort のまま待ちを抜けて畳ませる (アプリが 1 本のときの従来の経路)。
 - 止めてあるアプリの Quit と、起こせなかったアプリ (`exec_resume` が `OS32_ERR_AGAIN` 以外の負) は `request_kill` → `drain_top_level` の `exec_kill` で畳む。
 - `on_owner_exit` (`GUI_OP_OWNER_EXIT`): その ID の 1 本分だけを表から落とす (巡回の起点・ポーリングの控えも、同じ ID の再利用でずれないよう落とす)。`exec_kill` が子孫ごと畳んだ ID も `forget_freed` で落とす。
-- `sync_snd_focus`: フォーカス窓の owner が変わったときだけ `snd_focus` を 1 回呼ぶ。窓が無ければシェル帯。
 
 ## セッションの打ち切り (`SWITCH_CUI`・`SHUTDOWN`)
 

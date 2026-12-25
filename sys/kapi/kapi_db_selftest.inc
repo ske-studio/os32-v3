@@ -5,7 +5,7 @@
 int db_slot_layout_ok(int slot_count)
 {
 #define CHECK_SLOT(field, slot) \
-    if ((slot) >= slot_count || __builtin_offsetof(KernelAPI, field) != 8 + 4 * (slot)) return 0
+    if ((slot) >= slot_count || __builtin_offsetof(KernelAPI, field) != 4 * (KAPI_FN_TABLE_FIRST + (slot))) return 0
     CHECK_SLOT(db_open, KAPI_SLOT_DB_OPEN);
     CHECK_SLOT(db_close, KAPI_SLOT_DB_CLOSE);
     CHECK_SLOT(db_exec, KAPI_SLOT_DB_EXEC);

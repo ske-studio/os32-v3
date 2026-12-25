@@ -6,6 +6,7 @@
 /* ======================================================================== */
 
 #include "cfg_internal.h"
+#include "../../../sdk/include/stat32.h"
 
 /* crt0_c.c が設定する KernelAPI テーブル。 */
 extern KernelAPI *kapi;
@@ -25,7 +26,7 @@ static int be_db_exec(int h, const char *s)           { return kapi->db_exec(h, 
 static int be_db_step(int h)                          { return kapi->db_step(h); }
 static int be_db_finalize(int h)                      { return kapi->db_finalize(h); }
 static unsigned char *be_shm(void)  { return (unsigned char *)kapi->shm_base; }
-static int be_stat(const char *p, OS32_Stat *st)      { return kapi->sys_stat(p, st); }
+static int be_stat(const char *p, OS32_Stat64 *st)      { return os32_stat32(kapi, p, st); }
 static int be_rename(const char *a, const char *b)    { return kapi->sys_rename(a, b); }
 static int be_unlink(const char *p)                   { return kapi->sys_unlink(p); }
 static int be_open(const char *p, int m)              { return kapi->sys_open(p, m); }

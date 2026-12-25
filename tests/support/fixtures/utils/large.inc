@@ -13,18 +13,18 @@ extern int _close(int);
 extern int _write(int, void *, int);
 extern int _lseek(int, int, int);
 
-static int narrow(const char *path, OS32_Stat *st)
-{
-    if (!strcmp(path, "big") || !strcmp(path, "overflow")) return OS32_ERR_OVERFLOW;
-    int fd = _open(path, O_RDONLY);
-    if (fd < 0) return OS32_ERR_NOTFOUND;
-    st->st_size = _lseek(fd, 0, SEEK_END);
-    _close(fd);
-    return 0;
-}
 static int wide(const char *path, OS32_Stat64 *st, u32 size)
 {
-    *st = (OS32_Stat64){.st_mode = OS_S_IFREG, .st_size_lo = 0x80000000, .st_size_hi = 2};
+    *st = (OS32_Stat64){.size = sizeof(*st), .st_mode = OS_S_IFREG};
+    if (!strcmp(path, "big") || !strcmp(path, "overflow")) {
+        st->st_size_lo = 0x80000000;
+        st->st_size_hi = 2;
+        return 0;
+    }
+    int fd = _open(path, O_RDONLY);
+    if (fd < 0) return OS32_ERR_NOTFOUND;
+    st->st_size_lo = _lseek(fd, 0, SEEK_END);
+    _close(fd);
     return 0;
 }
 int os32_ls(const char *path, DirCallback visit, void *ctx)
@@ -90,7 +90,7 @@ void os32_yield_tick(void) {}
 extern int main(int, char **, KernelAPI *);
 void run(int argc, char **argv)
 {
-    static KernelAPI api = {.sys_isatty = tty, .sys_stat = narrow, .sys_stat64 = wide,
+    static KernelAPI api = {.sys_isatty = tty, .sys_stat64 = wide,
         .sys_open = file_open, .sys_close = file_close, .sys_lseek64 = file_seek,
         .sys_read = file_read, .sys_write = file_write};
     exit(main(argc, argv, &api));

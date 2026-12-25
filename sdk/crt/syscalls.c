@@ -11,6 +11,7 @@
 #undef st_ctime
 
 #include "os32api.h"
+#include "../include/stat32.h"
 
 extern KernelAPI *kapi; /* CRT0 もしくはメインから初期化されて渡される */
 
@@ -88,23 +89,23 @@ int _lseek(int fd, int ptr, int dir) {
 int lseek(int fd, int ptr, int dir) ALIAS(_lseek);
 
 int _fstat(int fd, struct stat *st) {
-    OS32_Stat os_st;
-    int rc = kapi->sys_fstat(fd, &os_st);
+    OS32_Stat64 os_st;
+    int rc = os32_fstat32(kapi, fd, &os_st);
     if (rc < 0) return os32_ret(rc);
-    if (os_st.st_size > 0x7fffffffUL) return os32_ret(OS32_ERR_OVERFLOW);
+    if (os_st.st_size_lo > 0x7fffffffUL) return os32_ret(OS32_ERR_OVERFLOW);
     st->st_mode = os_st.st_mode;
-    st->st_size = os_st.st_size;
+    st->st_size = os_st.st_size_lo;
     return 0;
 }
 int fstat(int fd, struct stat *st) ALIAS(_fstat);
 
 int _stat(const char *name, struct stat *st) {
-    OS32_Stat os_st;
-    int rc = kapi->sys_stat(name, &os_st);
+    OS32_Stat64 os_st;
+    int rc = os32_stat32(kapi, name, &os_st);
     if (rc < 0) return os32_ret(rc);
-    if (os_st.st_size > 0x7fffffffUL) return os32_ret(OS32_ERR_OVERFLOW);
+    if (os_st.st_size_lo > 0x7fffffffUL) return os32_ret(OS32_ERR_OVERFLOW);
     st->st_mode = os_st.st_mode;
-    st->st_size = os_st.st_size;
+    st->st_size = os_st.st_size_lo;
     return 0;
 }
 int stat_func(const char *name, struct stat *st) __attribute__((weak, alias("_stat")));

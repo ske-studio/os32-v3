@@ -10,6 +10,7 @@
 /* ======================================================================== */
 
 #include "os32api.h"
+#include "../../sdk/include/stat32.h"
 #include "lz4.h"
 
 /* エンコーダ用定数 */
@@ -244,7 +245,7 @@ int main(int argc, char **argv, KernelAPI *api)
     const char *output_path;
     int fd;
     int sz;
-    OS32_Stat st;
+    OS32_Stat64 st;
 
     if (argc < 3) {
         api->kprintf(0xE1, "%s", "Usage: lz4 c INPUT OUTPUT | lz4 d INPUT [OUTPUT] | lz4 t INPUT\n");
@@ -260,16 +261,16 @@ int main(int argc, char **argv, KernelAPI *api)
         api->kprintf(0xE1 | 0x40, "lz4: %s not found\n", input_path);
         return 1;
     }
-    if (api->sys_fstat(fd, &st) != 0 || st.st_size <= 0 ||
-        (u32)st.st_size > sizeof(src_buf)) {
+    if (os32_fstat32(api, fd, &st) != 0 || st.st_size_lo <= 0 ||
+        (u32)st.st_size_lo > sizeof(src_buf)) {
         api->kprintf(0xE1 | 0x40, "%s",
                      "lz4: file too large or stat error\n");
         api->sys_close(fd);
         return 1;
     }
-    sz = api->sys_read(fd, src_buf, st.st_size);
+    sz = api->sys_read(fd, src_buf, st.st_size_lo);
     api->sys_close(fd);
-    if (sz != st.st_size) {
+    if (sz != st.st_size_lo) {
         api->kprintf(0xE1 | 0x40, "%s", "lz4: read error\n");
         return 1;
     }

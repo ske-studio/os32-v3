@@ -218,7 +218,7 @@ static int hsi_acquire(const char *root, HsInventory *inv)
     if (d.state == 2) return d.error == OS32_ERR_FULL ? HSI_FALLBACK : d.error;
     if (d.bytes > HSI_MAX_BYTES) return HSI_FALLBACK;
     if (hsi_path(path, root, "data", token)) return OS32_ERR_IO;
-    rc = install_stat(api, path, &st);
+    rc = os32_stat32(api, path, &st);
     if (rc < 0) return rc;
     if (st.st_size_lo != d.bytes) return OS32_ERR_IO;
     inv->data = (u8 *)api->mem_alloc(d.bytes);

@@ -10,8 +10,8 @@ from tests.support.media import Failure, main
 EXCEPTIONS = [
     ("userland/diag/x86/faulttest.c", "main", ["kbd_getchar", "kbd_getchar"], "対話選択と wait の park"),
     ("userland/diag/x86/raw_wait_test.c", "probe",
-     ["kbd_getchar", "kbd_getkey", "ime_getchar", "ime_getkey", "serial_getchar"], "待ち中の終了"),
-    ("userland/diag/x86/raw_wait_test.c", "parent_run", ["ime_getchar", "ime_getkey"], "終了後の IME 回収"),
+     ["kbd_getchar", "kbd_getkey", "ime_getkey", "serial_getchar"], "待ち中の終了"),
+    ("userland/diag/x86/raw_wait_test.c", "parent_run", ["ime_getkey"], "終了後の IME 回収"),
     ("userland/diag/audit_test.c", "main", ["serial_getchar", "ime_getkey"], "ブロック中の監査"),
     ("userland/ppc/in2prob.c", "probe", ["kbd_getkey"], "最終待ちで STOP による回収を観測"),
 ]

@@ -6,6 +6,7 @@
 /*  ファイルが既に存在する場合は何もしない。                                    */
 /* ======================================================================== */
 #include "os32api.h"
+#include "../../sdk/include/stat32.h"
 #include "msg/os32_msg.h"
 #include "msg_touch.h"
 #include <stdio.h>
@@ -22,11 +23,11 @@ int main(int argc, char **argv, KernelAPI *api)
     }
 
     for (i = 1; i < argc; i++) {
-        OS32_Stat st;
+        OS32_Stat64 st;
         int ret;
 
         /* ファイルが既に存在するか確認 */
-        ret = api->sys_stat(argv[i], &st);
+        ret = os32_stat32(api, argv[i], &st);
         if (ret == 0) {
             /* 既存ファイル: 何もしない */
             continue;

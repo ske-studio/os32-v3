@@ -1,4 +1,5 @@
 #include "os32api.h"
+#include "../../sdk/include/stat32.h"
 #include "rt/testresult.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -99,8 +100,8 @@ static void words(void)
     check("no learning DB", api->ime_user_add(y, word) == OS32_ERR_NOSYS);
     if (!check("resume", api->ime_dict_suspend(0) == 0)) return;
     /* Without the phrase table the exact reading 教派 is first (FEP_A_DESIGN E13). */
-    OS32_Stat table;
-    const char *kyouha = api->sys_stat("/db/kkc.con", &table) == 0 ? "今日は" : "教派";
+    OS32_Stat64 table;
+    const char *kyouha = os32_stat32(api, "/db/kkc.con", &table) == 0 ? "今日は" : "教派";
     check("kyouha as a phrase", candidate("kyouha", 0, got, sizeof(got)) && !strcmp(got, kyouha));
     check("distinct, wrap and learned first", distinct_candidates());
     check("original first", candidate("o-esu", 0, first, sizeof(first)) && strcmp(first, word));
@@ -115,9 +116,9 @@ static int read_dictionary(void)
 {
     static char buf[16384];
     const char *path = "/db/kkc.dic";
-    OS32_Stat st;
+    OS32_Stat64 st;
     u32 bytes = 0;
-    if (api->sys_stat(path, &st) < 0 || !st.st_size) {
+    if (os32_stat32(api, path, &st) < 0 || !st.st_size_lo) {
         printf("FAIL stat or empty %s\n", path);
         return 1;
     }
@@ -132,8 +133,8 @@ static int read_dictionary(void)
         bytes += n;
     api->sys_close(fd);
     u32 ticks = api->get_tick() - start;
-    if (n < 0 || bytes != st.st_size) {
-        printf("FAIL read %s (%d) %u/%u bytes\n", path, n, (unsigned)bytes, (unsigned)st.st_size);
+    if (n < 0 || bytes != st.st_size_lo) {
+        printf("FAIL read %s (%d) %u/%u bytes\n", path, n, (unsigned)bytes, (unsigned)st.st_size_lo);
         return 1;
     }
     printf("%s %u bytes %u ticks (100 Hz)\n", path, (unsigned)bytes, (unsigned)ticks);
@@ -186,9 +187,6 @@ int main(int argc, char **argv, KernelAPI *kapi)
         words();
         goto done;
     }
-    check("M only", api->ime_switch_dict(1) == 0 &&
-          api->ime_switch_dict(0) == OS32_ERR_NOSYS &&
-          api->ime_switch_dict(2) == OS32_ERR_NOSYS);
     check("KKD1", info_is(IME_DICT_INFO_VARIANT, "M") &&
           info_is(IME_DICT_INFO_DICT_ID, "mozc-oss") &&
           info_is(IME_DICT_INFO_FORMAT_VERSION, "1"));

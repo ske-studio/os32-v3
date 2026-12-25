@@ -586,19 +586,29 @@ const OS32_ERR_NOTFOUND: i32 = -2;
 
 #[repr(C)]
 #[derive(Default)]
-struct Stat {
+pub(super) struct Stat {
+    size: u32,
     dev: u32,
     ino: u32,
     st_mode: u16,
     st_nlink: u16,
     uid: u16,
     gid: u16,
-    st_size: u32,
+    st_size_lo: u32,
+    st_size_hi: u32,
+    blocks: u32,
     times: [u32; 3],
 }
 
-fn stat(path: &[u8], out: &mut Stat) -> i32 {
-    unsafe { (os32api::api().sys_stat)(path.as_ptr(), (out as *mut Stat).cast()) }
+pub(super) fn stat(path: &[u8], out: &mut Stat) -> i32 {
+    const OS32_ERR_INVAL: i32 = -9;
+    const OS32_ERR_OVERFLOW: i32 = -20;
+    let len = core::mem::size_of::<Stat>() as u32;
+    let rc = unsafe { (os32api::api().sys_stat64)(path.as_ptr(), (out as *mut Stat).cast(), len) };
+    if rc != 0 { return rc; }
+    if out.size < len { return OS32_ERR_INVAL; }
+    if out.st_size_hi != 0 { return OS32_ERR_OVERFLOW; }
+    0
 }
 
 const S_IFREG: u16 = 0x8000;
@@ -627,7 +637,7 @@ fn replace_open(path: &[u8], dst: &Stat, size: u32, tmp: &mut [u8]) -> Result<Op
     };
     if rc >= 0 && info.total_blocks != 0 {
         let need = size.div_ceil(info.block_size);
-        let old = dst.st_size.div_ceil(info.block_size);
+        let old = dst.st_size_lo.div_ceil(info.block_size);
         let cost = need + need / 256 + 2;
         if cost > info.free_blocks {
             if need <= old || cost - info.free_blocks <= old {
@@ -690,7 +700,7 @@ pub fn save_file(doc: &Doc, path: &[u8]) -> i32 {
     unsafe { (api.sys_close)(fd) };
     if temporary.is_some() {
         if result >= 0 {
-            result = if stat(&tmp, &mut dst) < 0 || dst.st_size != size || result as u32 != size {
+            result = if stat(&tmp, &mut dst) < 0 || dst.st_size_lo != size || result as u32 != size {
                 ERR_IO
             } else {
                 let r = unsafe { (api.sys_rename)(tmp.as_ptr(), path.as_ptr()) };

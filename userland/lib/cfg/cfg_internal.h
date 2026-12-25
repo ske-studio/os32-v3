@@ -41,7 +41,7 @@ typedef struct CfgBackend {
     /* 結果ブロック (DB_ResultHeader + DB_ColumnInfo[] + データ) の先頭 */
     unsigned char *(*shm)(void);
     /* VFS */
-    int (*sys_stat)(const char *path, OS32_Stat *st);
+    int (*stat32)(const char *path, OS32_Stat64 *st);
     int (*sys_rename)(const char *oldpath, const char *newpath);
     int (*sys_unlink)(const char *path);
     int (*sys_open)(const char *path, int mode);

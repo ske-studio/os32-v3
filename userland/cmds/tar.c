@@ -35,6 +35,7 @@ static const char *os32_msg(unsigned long id, const char *en) { (void)id; return
 #define TAR_PATH_MAX       256
 #else
 #include "os32api.h"
+#include "../../sdk/include/stat32.h"
 #include "msg/os32_msg.h"
 #include "msg_tar.h"
 #include "ls.h"
@@ -231,12 +232,12 @@ static int io_stat(const char *path, unsigned long *size, int *type)
     *type = S_ISDIR(st.st_mode) ? TAR_FILE_TYPE_DIR : TAR_FILE_TYPE_FILE;
     return 0;
 #else
-    OS32_Stat st;
-    int rc = g_api->sys_stat(path, &st);
+    OS32_Stat64 st;
+    int rc = os32_stat32(g_api, path, &st);
     if (rc == OS32_ERR_OVERFLOW) return -2;
     if (rc != 0) return -1;
-    if (st.st_size > 0x7fffffffUL) return -2;
-    *size = (unsigned long)st.st_size;
+    if (st.st_size_lo > 0x7fffffffUL) return -2;
+    *size = (unsigned long)st.st_size_lo;
     /* st_mode の種別ビットは FS ごとに違うので、ディレクトリかどうかは
      * sys_open で確かめる (vfs_open はディレクトリを断る、06_filesystem §6-1)。 */
     {
@@ -593,8 +594,8 @@ static int cmd_create(const char *archive, int argc, char **argv, int first)
     struct stat st;
     int fresh = lstat(archive, &st) < 0 && errno == ENOENT;
 #else
-    OS32_Stat st;
-    int fresh = g_api->sys_stat(archive, &st) == OS32_ERR_NOTFOUND;
+    OS32_Stat64 st;
+    int fresh = os32_stat32(g_api, archive, &st) == OS32_ERR_NOTFOUND;
 #endif
     mt_bind(&g_tar);
     g_pool_used = 0;

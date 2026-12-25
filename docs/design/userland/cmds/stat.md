@@ -3,7 +3,7 @@
 > 状態: **現行 (2026-11-18)** — 出所: TASK_S3 (§1a・§1b の `st_dev`・`st_ino` の使い方) の契約を今のソースと照らして要約
 ソース: `userland/cmds/stat.c`
 
-`stat PATH...` は `sys_stat` が返す `OS32_Stat` を 1 パス 1 行で出す。設定の復旧 (`install --recover-settings`) が root の `st_dev` で FDD ブートを判定し、`st_ino` で同一性を見るので、その 2 つをゲストの上で観測するための道具。
+`stat PATH...` は `sys_stat64` が返す `OS32_Stat64` を 1 パス 1 行で出す。設定の復旧 (`install --recover-settings`) が root の `st_dev` で FDD ブートを判定し、`st_ino` で同一性を見るので、その 2 つをゲストの上で観測するための道具。
 
 ## 出力
 

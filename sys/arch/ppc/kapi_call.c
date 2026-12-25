@@ -1,5 +1,6 @@
 /* PowerPC syscall registers carry logical 32-bit values. */
 #include "kapi_call.h"
+#include "os32_kapi_slots.h"
 #include "exec_arch.h"
 #include "ppc_frame.h"
 #include "os32_kapi_shared.h"
@@ -72,7 +73,7 @@ u32 arch_kapi_invoke(void *wrapper, const struct kapi_values *values, unsigned c
     KernelAPI api;
     (void)count;
     /* Only the selected typed field is read by the generated adapter. */
-    __builtin_memcpy((u8 *)&api + 2 * sizeof(u32) + current_slot * sizeof(u32),
+    __builtin_memcpy((u32 *)&api + KAPI_FN_TABLE_FIRST + current_slot,
                      &wrapper, sizeof(wrapper));
     return ppc_kapi_invoke(&api, current_slot, values);
 }

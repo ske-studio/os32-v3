@@ -20,6 +20,7 @@
 /* Unleased native TVRAM probe (private acceptance constant). */
 #define UNLEASED_VRAM 0xA0000UL
 #include "os32api.h"
+#include "../../sdk/include/stat32.h"
 #include "rt/testresult.h"
 
 /* Initial mapped_end probe: this test does not call malloc/sbrk or map
@@ -111,8 +112,8 @@ int main(int argc, char **argv, KernelAPI *api)
     /* legacy db_open は CREATE 付きなので、作られていたらここで開けてしまう。
      * 「開けない」= ファイルが無い、という確かめ方はできないので stat を使う。*/
     {
-        OS32_Stat st;
-        ok(api->sys_stat(missing, &st) != 0, "the missing db was not created");
+        OS32_Stat64 st;
+        ok(os32_stat32(api, missing, &st) != 0, "the missing db was not created");
     }
 
     /* ---- (2) db_error_code(-1) に直前の open 失敗が残る ----------------- */
@@ -133,11 +134,11 @@ int main(int argc, char **argv, KernelAPI *api)
     /* 土台が本当に「中身のある既存 DB」か。0 バイトだと db_open_existing は
      * 契約どおり NOTADB で断るので、それを RW open の失敗と読み違えない。 */
     {
-        OS32_Stat fst;
-        int frc = api->sys_stat(work, &fst);
+        OS32_Stat64 fst = {0};
+        int frc = os32_stat32(api, work, &fst);
         api->kprintf(KLOG_ATTR, "  fixture %s stat=%d size=%d\n",
-                     work, frc, (int)fst.st_size);
-        ok(frc == 0 && fst.st_size > 0, "the fixture db exists and is non-empty");
+                     work, frc, (int)fst.st_size_lo);
+        ok(frc == 0 && fst.st_size_lo > 0, "the fixture db exists and is non-empty");
     }
     /* RO でも開けるか (RW 固有の段 = journal_mode の照会を切り分ける)。 */
     h = api->db_open_existing(work, 0);

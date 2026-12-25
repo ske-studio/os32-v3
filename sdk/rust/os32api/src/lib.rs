@@ -289,7 +289,7 @@ fn panic(info: &PanicInfo) -> ! {
             if rc == size as i32 {
                 (a.kprintf)(
                     ATTR_YELLOW,
-                    b"  kmalloc_free=%d bytes\r\n\0".as_ptr(),
+                    b"  kernel heap free=%d bytes\r\n\0".as_ptr(),
                     stat[6] as i32,
                 );
             } else {

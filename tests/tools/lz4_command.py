@@ -23,10 +23,11 @@ static int open_file(const char *path, int mode)
     file = fopen(path, mode == KAPI_O_RDONLY ? "rb" : "wb");
     return file ? 3 : -1;
 }
-static int stat_file(int fd, OS32_Stat *st)
+static int stat_file(int fd, OS32_Stat64 *st, u32 len)
 {
+    if (len != sizeof(*st)) return OS32_ERR_INVAL;
     fseek(file, 0, SEEK_END);
-    st->st_size = ftell(file);
+    *st = (OS32_Stat64){.size = sizeof(*st), .st_size_lo = ftell(file)};
     rewind(file);
     return 0;
 }
@@ -46,7 +47,7 @@ static void print_message(u8 attr, const char *fmt, ...)
 }
 int main(int argc, char **argv)
 {
-    KernelAPI api = { .sys_open = open_file, .sys_fstat = stat_file,
+    KernelAPI api = { .sys_open = open_file, .sys_fstat64 = stat_file,
         .sys_read = read_file, .sys_write = write_file, .sys_close = close_file,
         .kprintf = print_message };
     return command(argc, argv, &api);

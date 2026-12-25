@@ -31,4 +31,4 @@ ext2・FAT・ISO9660・HostDrv はどれも `stat` を持つので、プロー�
 | `vfs_chdir` | 負値はそのまま返して cwd を変えない。DIR 以外は `VFS_ERR_NOTDIR` |
 
 `vfs_rm`・`vfs_rename`・`vfs_rmdir`・`vfs_read`・`vfs_write` は種別を判定せず、ドライバの型検査に任せる。
-ユーザーランドの種別判定は `sys_stat` を正にする別系統 (`docs/design/userland/shell/cmd_fs_shared.md`)。
+ユーザーランドの種別判定は `sys_stat64` を正にする別系統 (`docs/design/userland/shell/cmd_fs_shared.md`)。

@@ -9,13 +9,13 @@ int main(int argc, char **argv, KernelAPI *api)
     volatile const u32 *table = (volatile const u32 *)api;
     char line[96];
     if (argc == 2 && argv[1][0] == 'l') {
-        int (*last)(void) = (int (*)(void))table[2 + KAPI_FUNC_COUNT - 1];
+        int (*last)(void) = (int (*)(void))table[KAPI_FN_TABLE_FIRST + KAPI_FUNC_COUNT - 1];
         /* The fixture returns a sentinel after the real range check. */
         return last() == 0x763839 ? 0 : 1;
     }
     if (argc == 2) {
         unsigned slot = argv[1][0] == 'a' ? KAPI_FUNC_COUNT : KAPI_FUNC_CAPACITY - 1;
-        int (*reserved)(void) = (int (*)(void))table[2 + slot];
+        int (*reserved)(void) = (int (*)(void))table[KAPI_FN_TABLE_FIRST + slot];
         int result = reserved();
         snprintf(line, sizeof(line), "V89 slot=%u result=%d\n", slot, result);
         for (char *p = line; *p; ++p) api->shell_putchar(*p, 7);
@@ -27,7 +27,7 @@ int main(int argc, char **argv, KernelAPI *api)
         u32 entry = base + 0x1000 + 8 * slot;
         /* sys_ls publishes its private shim instead of the ordinary stub. */
         u32 target = slot == KAPI_SLOT_SYS_LS ? base + 0x1c00 : entry;
-        if (table[2 + slot] != target) { error = "stub entry"; break; }
+        if (table[KAPI_FN_TABLE_FIRST + slot] != target) { error = "stub entry"; break; }
         volatile const u32 *stub = (volatile const u32 *)entry;
         if (stub[0] != (0x38000000u | slot)) { error = "stub immediate"; break; }
         if (stub[1] != (0x48000000u | ((base + 0x1c08) - (entry + 4)))) {
@@ -45,7 +45,7 @@ int main(int argc, char **argv, KernelAPI *api)
     if (gfx2_draw_enter(0, &g)) return 1;
     int result = api->io_pump(0);
     snprintf(line, sizeof(line), "V89 return=%d heap=%u shm=%u\n",
-             result, (unsigned)table[0x608 / 4], (unsigned)table[0x60c / 4]);
+             result, (unsigned)table[KAPI_DATA_IDX_SBRK_HEAP_LIMIT], (unsigned)table[KAPI_DATA_IDX_SHM_BASE]);
     for (char *p = line; *p; ++p) api->shell_putchar(*p, 7);
     return gfx2_draw_close(g);
 }

@@ -892,8 +892,8 @@ int arch_kapi_read_block(struct kapi_arg_source *src, unsigned first, unsigned n
 }
 u32 arch_kapi_invoke(void *fn, const struct kapi_values *v, unsigned count)
 {
-    return count == 1 ? v86_boot((const char *)v->value[0])
-                      : v86_boot2((const char *)v->value[0], (const char *)v->value[1]);
+    require(count == 2, "boot argument count");
+    return v86_boot2((const char *)v->value[0], (const char *)v->value[1]);
 }
 int copy_caller_cstr(const struct caller_access *c, const char *src, char *dst, u32 cap)
 {
@@ -910,32 +910,31 @@ int clock_close_stop(void)
     return stop_location == 2 && v86_sound_stop();
 }
 int clock_is_mapped(void) { return mapped; }
-static int dispatch_boot(const char *path, const char *second, int both)
+static int dispatch_boot(const char *path, const char *second)
 {
     u32 result = -1;
     checked_busy = 0;
     path_count = 0;
     primary_disk = path;
     second_disk = second;
-    int handled = v86_call_dispatch(both ? KAPI_SLOT_V86_BOOT2 : KAPI_SLOT_V86_BOOT,
-                                    0, 0, both ? 2 : 1, &result);
-    require(handled == 1 && path_count == (unsigned)(1 + both), "public boot handled");
+    int handled = v86_call_dispatch(KAPI_SLOT_V86_BOOT2, 0, 0, 2, &result);
+    require(handled == 1 && path_count == (second ? 2u : 1u), "public boot handled");
     return (int)result;
 }
-static int checked_boot(const char *path, const char *second, int both)
+static int checked_boot(const char *path, const char *second)
 {
     require(v86_call_init(), "boot mailbox");
     cr3 = 0x3000;
-    int rc = dispatch_boot(path, second, both);
+    int rc = dispatch_boot(path, second);
     require(!v86_call_pinned() && !heap_busy && !allocated && !pack_fd && !mapped && !clock_stream_live &&
             !v86_sound_stop() && cr3 == 0x3000, "normal boot cleanup");
     return rc;
 }
-int kernel_clock_boot(void) { return checked_boot("clock.img", 0, 0); }
+int kernel_clock_boot(void) { return checked_boot("clock.img", 0); }
 int clock_command_boot2(const char *path, const char *second)
 {
     require(second && second[0] == 's', "command second disk");
-    return checked_boot(path, second, 1);
+    return checked_boot(path, second);
 }
 int clock_level(void) { return v86_sound_current()->device.irq_level; }
 int clock_dual_mode(void) { return clock_polling >= 3; }
@@ -967,7 +966,7 @@ static void interrupted_boots(void)
         if (!__builtin_setjmp(landing)) {
             clock_demand = 1;
             clock_traps = clock_irets = clock_ms = 0;
-            dispatch_boot("clock.img", "second.img", 1);
+            dispatch_boot("clock.img", "second.img");
             require(0, "missing exception");
         }
         require(mapped && v86_call_pinned() && (fault_location == 3 ? pack_fd && !clock_stream_live : clock_stream_live) &&

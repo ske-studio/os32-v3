@@ -20,7 +20,7 @@ int main(int argc, char **argv, KernelAPI *api)
           (stat.flags & MEMSTAT_HAS_AS) && stat.app_id >= 2 && stat.app_id <= 5);
     if (passed != total) goto done;
     CHECK(sizeof(MemStat) == 228 && stat.phys_total_pages > 0 && stat.owner_pages > 0 &&
-          stat.ram_kb == api->sys_ram_kb() && stat.phys_top_kb == api->sys_get_mem_kb());
+          stat.ram_kb > 0 && stat.phys_top_kb >= stat.ram_kb);
     self = stat.app_id;
     memset(&stat, 0xa5, sizeof(stat));
     CHECK(api->mem_stat(self, &stat, sizeof(stat)) == sizeof(stat) && stat.app_id == self &&

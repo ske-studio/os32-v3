@@ -1,4 +1,5 @@
 #include "os32api.h"
+#include "../../sdk/include/stat32.h"
 #include <string.h>
 
 static KernelAPI *api;
@@ -75,7 +76,7 @@ static int names(int h)
 {
     const char *short_name = "/tmp/12345678901234567890123";
     const char *long_name = "/tmp/123456789012345678901234";
-    OS32_Stat st;
+    OS32_Stat64 st;
     memset(&st, 0xa5, sizeof(st));
     if (api->db_prepare(h, "PRAGMA journal_mode") != DB_STATUS_ROW ||
         !column(h, 0, "delete") || api->db_finalize(h)) return 0;
@@ -83,7 +84,7 @@ static int names(int h)
     if (s < 0 || api->db_exec(s, "CREATE TABLE name_test(i)") || api->db_close(s)) return 0;
     s = api->db_open(long_name);
     return s >= 0 && api->db_exec(s, "CREATE TABLE name_test(i)") == -1 &&
-           !api->db_close(s) && !api->sys_stat(long_name, &st) && !st.st_size &&
+           !api->db_close(s) && !os32_stat32(api, long_name, &st) && !st.st_size_lo &&
            count_rows(h, 2);
 }
 
@@ -105,9 +106,9 @@ int main(int argc, char **argv, KernelAPI *kernel)
     u32 base = api->db_mem_used();
     put("DB-BASE "); number(base); put("\n");
     if (argc == 3 && !strcmp(argv[1], "2")) {
-        OS32_Stat st;
+        OS32_Stat64 st;
         memset(&st, 0xa5, sizeof(st));
-        CHECK("STAT", !api->sys_stat(path, &st) && st.st_size > 0);
+        CHECK("STAT", !os32_stat32(api, path, &st) && st.st_size_lo > 0);
         u32 first = 0;
         for (const char *p = argv[2]; *p; ++p) first = first * 10 + (*p - '0');
         if (first != base) { report("RECLAIM", 0); return 1; }

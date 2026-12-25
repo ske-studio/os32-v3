@@ -23,7 +23,7 @@
 #include "ppc_frame.h"
 #endif
 
-_Static_assert(__builtin_offsetof(KernelAPI, gfx2_submit) == 8 + 4 * KAPI_SLOT_GFX2_SUBMIT, "submit slot");
+_Static_assert(__builtin_offsetof(KernelAPI, gfx2_submit) == 4 * (KAPI_FN_TABLE_FIRST + KAPI_SLOT_GFX2_SUBMIT), "submit slot");
 _Static_assert(__builtin_types_compatible_p(__typeof__(((KernelAPI *)0)->gfx2_submit),
                int (*)(u32, const GFX2_Op *, u32, u32, u32 *, u32 *)), "submit type");
 

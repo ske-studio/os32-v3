@@ -17,6 +17,7 @@
 /* ======================================================================== */
 
 #include "os32api.h"
+#include "../../sdk/include/stat32.h"
 #include "cfg/libos32cfg.h"
 #include "msg/os32_msg.h"
 #include "msg_cfg.h"
@@ -643,12 +644,12 @@ static int norm_path(const char *in, char *out, int cap)
  * 丸めると、DB を指す別名を O_TRUNC で潰せる (往復 2 の 7)。 */
 static int same_file(const char *a, const char *b)
 {
-    OS32_Stat sa, sb;
-    int ra = api->sys_stat(a, &sa);
+    OS32_Stat64 sa, sb;
+    int ra = os32_stat32(api, a, &sa);
     int rb;
     if (ra == OS32_ERR_NOTFOUND) return 0;       /* まだ無い = 別物 */
     if (ra != 0) return -1;
-    rb = api->sys_stat(b, &sb);
+    rb = os32_stat32(api, b, &sb);
     if (rb == OS32_ERR_NOTFOUND) return 0;
     if (rb != 0) return -1;
     if (sa.st_dev != sb.st_dev) return 0;             /* 別デバイス = 別物 */

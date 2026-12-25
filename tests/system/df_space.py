@@ -13,10 +13,7 @@ from tests.support.media import Failure, main
 def verify(config):
     layout = """
 #include "os32api.h"
-#include "os32_kapi_slots.h"
 _Static_assert(sizeof(OS32_FsInfo) == 296, "size");
-_Static_assert(KAPI_SLOT_SYS_FS_INFO == 348, "slot");
-_Static_assert(__builtin_offsetof(KernelAPI, sys_fs_info) == 0x578, "entry");
 """
     for field, offset in zip("size block_size total_blocks free_blocks dev prefix part_start part_sectors".split(),
                              (0, 4, 8, 12, 16, 32, 288, 292)):

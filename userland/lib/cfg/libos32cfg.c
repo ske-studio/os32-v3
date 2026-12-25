@@ -320,14 +320,14 @@ static int map_open_failure(CfgDb *db)
 {
     const CfgBackend *b = cfg_backend();
     int code = b->db_error_code(-1);
-    OS32_Stat st;
+    OS32_Stat64 st;
 
     db->last_sqlite = code;
     if (code == CFG_SQLITE_BUSY_RECOVERY) return CFG_CORRUPT;   /* hot journal */
     switch (CFG_SQLITE_PRIMARY(code)) {
     case CFG_SQLITE_CANTOPEN:
         /* 「無い」と「KAPI / 下位層が断った」を stat で分ける (票 §1-1a)。 */
-        if (b->sys_stat(CFG_DB_PATH, &st) == OS32_ERR_NOTFOUND) return CFG_MISSING;
+        if (b->stat32(CFG_DB_PATH, &st) == OS32_ERR_NOTFOUND) return CFG_MISSING;
         return CFG_ERROR;
     case CFG_SQLITE_NOTADB:
     case CFG_SQLITE_CORRUPT:

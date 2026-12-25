@@ -3,6 +3,7 @@
 /* ======================================================================== */
 
 #include "libos32save.h"
+#include "../../../sdk/include/stat32.h"
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/types.h>
@@ -98,8 +99,8 @@ int save_peek(const char *path, SaveMeta *out)
     /* ファイル更新日時を st_mtime から取得 */
     {
         extern KernelAPI *kapi;
-        OS32_Stat os_st;
-        if (kapi != (KernelAPI *)0 && kapi->sys_stat(path, &os_st) == 0) {
+        OS32_Stat64 os_st;
+        if (kapi != (KernelAPI *)0 && os32_stat32(kapi, path, &os_st) == 0) {
             out->mtime = (u32)os_st.st_mtime;
         } else {
             out->mtime = 0;

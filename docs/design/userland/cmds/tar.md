@@ -19,7 +19,7 @@ tar t ARCHIVE              中身を一覧する
 | ustar の読み書き | vendor した `lib/microtar/` (MIT)。I/O だけ KAPI (`sys_open`・`sys_read`・`sys_write`・`sys_lseek`・`sys_close`) に差し替える (`mt_read`・`mt_write`・`mt_seek`)。stdio 版は `MTAR_NO_STDIO` で外す |
 | 名前 | 先頭の `/` を落として格納する。ustar の name 欄は 100 byte なので、NUL 終端のため 99 byte (`TAR_NAME_MAX`) を超える名前は作る側でも読む側でも拒否し非ゼロで終わる。100 byte を使い切った書庫は `t`・`x` とも落ちずに非ゼロで、壊れた名前で書き出さない |
 | 展開の安全 | `..` の成分を含む名前と絶対名は `unsafe path` で断る |
-| ディレクトリの判別 | `sys_stat` の `st_mode` ではなく `sys_open` が失敗するか (`io_stat`)。`vfs_open` はディレクトリを断る |
+| ディレクトリの判別 | `sys_stat64` の `st_mode` ではなく `sys_open` が失敗するか (`io_stat`)。`vfs_open` はディレクトリを断る |
 | 一覧 | `sys_ls` の callback では名前を集めるだけで、戻ってから開く・再帰する (callback の中で FS に触らない) |
 | 上限 | 再帰の深さ `TAR_MAX_DEPTH` (8)、1 回の作成で覚える名前 `TAR_ENT_MAX` (512)。超えたらエラー |
 | 誤り | `tar: <パス>: <理由>` を出す。入力が無いときは `No such file or directory`。最初の入力がサイズ・名前の検査を通ってから書庫を開く。先頭の入力が書庫自身なら、切り詰め後の 0 バイトで格納する。全件をその検査で断れば既存の書庫も切り詰めない。入力の読出しや書庫の書込みが途中で失敗したら閉じ、新規の書庫だけを削除する。検査で 1 本を飛ばしても残りは束ね、終了コードは非ゼロ。引数不足は usage と非ゼロ |

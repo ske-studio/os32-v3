@@ -155,6 +155,7 @@ int usbstor_module_init(const struct usb_class **out);   /* sys/dev/usb/usbstor_
 - `ud` (MO 640 MB・1.3 GB): 確かめが 512 と 2048 を受ける。読み書きは 8 セクタごと。FAT の側は fat-mod (`FF_MAX_SS = 2048`)。ほかの長さは断る。
 - CD/DVD (INQUIRY の種類 05h): 同じ unit の `kind = CD`。`dev_register_cd(&u->dev, -1)` (sys/hal/block/dev.c) で空いている `cdN` — ATAPI が `cd0` なら `cd1`。名前の行は `cd0`〜`cd3` なので (sys/platform/pc98/boot_names.c の `pc98_device_names`、powermac/root_boot.c の `pm_root_boot`)、`dev_register_cd` が付けた名前が `cd4` 以上なら `dev_unregister` して attach を断る (`[usb] storage: no free cd`)。欄は `.blk_read_u32`・`.media_check`・`.ioctl` (`ud` と同じ関数) で、書きの口なし。**`.cache_generation_only`・`.capacity_unverified` は 0** (netcd と同じ形、sys/dev/block/netcd.c の `cd_device`): `gen` は媒体が替わった時だけ進み (ATAPI の世代は準備の失敗でも進むので 1)、容量は確かめが読んでいる。確かめは 2048 だけを受ける。
 - CD の入れ替え: 読みが SCSI_E_CHANGED・SCSI_E_NOMEDIA → `gen++`、`need_probe = 1`、OS32_ERR_STALE。stale は置かない (読むだけ)。ISO9660 は世代の違いで開いている FD を失効させ、root と大きさを捨て、次の操作で PVD を読み直す (sys/fs/isofs/iso9660_media.c の `iso9660_resource_refresh`)。umount せずに新しい媒体が読める。 利用者の入口は今の CD と同じ: `mount /cd1 cd1 iso9660`。ISO9660 は常駐で、直しは無い。DVD も READ(10) で同じ (映像の速さは EHCI の後、TASK §8)。
+- シェルの `ls` は項目を受け取る前の STALE に限り、同じコマンドの中で次の列挙を 1 回行う。空トレイなどで列挙できなければ理由を出して終了値 1。書ける媒体の stale は解除しない。
 
 ## 7. S5 — ext2 (512 B だけ)
 ```c

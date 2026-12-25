@@ -954,7 +954,7 @@ CPU・機種専用の命令と診断は、それぞれの下の `<CPU>/`・`<機
 そのまま畳まれる — 断っただけでは描画 KAPI で描き続けて GUI を壊すため)。
 
 `cui` は「GUI から起動してはいけない」という宣言 (票 T8-2)。`v86_selftest` / `v86_disktest` /
-`v86_boot` / `v86_boot2` を呼ぶ V86 / VDM 系に立てる。これらは CPL=3 のプログラムだが KAPI の
+`v86_boot2` を呼ぶ V86 / VDM 系に立てる。これらは CPL=3 のプログラムだが KAPI の
 向こうで低位メモリ・BIOS・テキスト VRAM を丸ごと使うので、`--cpl0` の砦では捕まらない
 (`userland/cmds/pc98/v86.bin` の flags は 0x0 だった = 受入 F5 の不合格)。GUI からの `exec_start` は
 `OS32_ERR_INVAL` で断り、CUI からは従来どおり通す。

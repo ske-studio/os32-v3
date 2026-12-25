@@ -11,12 +11,12 @@
 
 | 状況 | 戻り値 |
 |---|---|
-| `sys_stat` が成功 | `FS_KIND_DIR` (1) / `FS_KIND_FILE` (0) |
-| `sys_stat` が `OS32_ERR_NOTFOUND` | `OS32_ERR_NOTFOUND` (無いと分かった) |
-| `sys_stat` がそれ以外で失敗し、列挙がディレクトリと答えた | `FS_KIND_DIR` |
-| それ以外 | **`sys_stat` のエラーをそのまま** (`NOSYS`・`IO` など。`NOTFOUND` に畳まない) |
+| `sys_stat64` が成功 | `FS_KIND_DIR` (1) / `FS_KIND_FILE` (0) |
+| `sys_stat64` が `OS32_ERR_NOTFOUND` | `OS32_ERR_NOTFOUND` (無いと分かった) |
+| `sys_stat64` がそれ以外で失敗し、列挙がディレクトリと答えた | `FS_KIND_DIR` |
+| それ以外 | **`sys_stat64` のエラーをそのまま** (`NOSYS`・`IO` など。`NOTFOUND` に畳まない) |
 
-- `sys_stat` が正。列挙 (`fs_ls_says_dir`) は stat が使えない FS のための代わりにだけ使う。
+- `sys_stat64` が正。列挙 (`fs_ls_says_dir`) は stat が使えない FS のための代わりにだけ使う。
 - `fs_ls_says_dir` は 3 値: 1 = ディレクトリ / 0 = ディレクトリではない (`NOTDIR`・`NOTFOUND`) / -1 = 読めなかった (`IO`・`FULL` など)。
   -1 を 0 に畳まない。
 

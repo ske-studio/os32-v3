@@ -7,6 +7,7 @@
 struct ls_opts {
     int format_long;
     int show_all;
+    int received;
 };
 
 static void vfs_ls_cb(const DirEntry_Ext *entry, void *ctx)
@@ -16,6 +17,7 @@ static void vfs_ls_cb(const DirEntry_Ext *entry, void *ctx)
 #endif
     /* The resident FS polls the pending mark. Leave it pending until unwind. */
     struct ls_opts *opts = (struct ls_opts *)ctx;
+    opts->received = 1;
     int is_tty = g_api->sys_isatty(1);
 
     /* -a がなければ . と .. をスキップ */
@@ -51,13 +53,13 @@ static void vfs_ls_cb(const DirEntry_Ext *entry, void *ctx)
 #ifdef SHELL_AS_APP
 /* Keep the shell's bounded display collection. os32_ls callbacks already
  * run in USER space; excess entries are reported after enumeration. */
-static void ls_run(const char *path, struct ls_opts *opts)
+static int ls_once(const char *path, struct ls_opts *opts)
 {
     int i, n;
     DirEntry_Ext e;
 
     sh_ls_reset();
-    os32_ls(path, sh_ls_collect_cb, (void *)0);
+    int rc = os32_ls(path, sh_ls_collect_cb, (void *)0);
     n = sh_ls_count_get();
     for (i = 0; i < n && !exec_cmd_interrupted(); i++) {
         sh_ls_fill(i, &e);
@@ -65,11 +67,26 @@ static void ls_run(const char *path, struct ls_opts *opts)
     }
     if (!exec_cmd_interrupted() && sh_ls_dropped() > 0)
         sh_msg(ATTR_CYAN, M_LS_MORE, sh_ls_dropped());
+    return rc;
 }
 #else
 /* 常駐 (CPL=0) は helper の INVAL fallback で旧 callback 経路へ。 */
-#define ls_run(path, opts)  (os32_ls((path), vfs_ls_cb, (opts)))
+#define ls_once(path, opts)  (os32_ls((path), vfs_ls_cb, (opts)))
 #endif
+
+static int ls_run(const char *path, struct ls_opts *opts)
+{
+    opts->received = 0;
+    int rc = ls_once(path, opts);
+    /* 次のパス操作で ISO9660 が PVD を読み直す。部分一覧は繰り返さない。 */
+    if (rc == OS32_ERR_STALE && !opts->received && !exec_cmd_interrupted())
+        rc = ls_once(path, opts);
+    if (rc < 0 && !opts->received && !exec_cmd_interrupted()) {
+        sh_msg(ATTR_RED, M_LS_ACCESS, path, fs_strerror(rc));
+        return SH_STATUS_ERROR;
+    }
+    return 0;
+}
 
 static int cmd_ls(int argc, char **argv)
 {
@@ -101,7 +118,7 @@ static int cmd_ls(int argc, char **argv)
             if (is_tty) g_api->kprintf(ATTR_WHITE, "%s", "  SIZE     TYPE  NAME\n");
             else printf("%s", "  SIZE     TYPE  NAME\n");
         }
-        if (!exec_cmd_interrupted()) ls_run(".", &opts);
+        if (!exec_cmd_interrupted()) status = ls_run(".", &opts);
         if (!opts.format_long && !exec_cmd_interrupted()) printf("\n");
     } else {
         for (i = path_idx_start; i < argc && !exec_cmd_interrupted(); i++) {
@@ -116,7 +133,7 @@ static int cmd_ls(int argc, char **argv)
                     if (is_tty) g_api->kprintf(ATTR_WHITE, "%s", "  SIZE     TYPE  NAME\n");
                     else printf("%s", "  SIZE     TYPE  NAME\n");
                 }
-                if (!exec_cmd_interrupted()) ls_run(argv[i], &opts);
+                if (!exec_cmd_interrupted() && ls_run(argv[i], &opts)) status = SH_STATUS_ERROR;
                 if (!opts.format_long && !exec_cmd_interrupted()) printf("\n");
             } else if (kind == FS_KIND_FILE) {
                 if (opts.format_long) {

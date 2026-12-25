@@ -12,7 +12,7 @@ Linuxライクなコマンド体系を実現する。動的マウントに対応
 | 関数 | 説明 |
 |------|------|
 | `sys_mount(prefix, dev, fs)` | マウント ("/", "hd0", "ext2") |
-| `sys_umount(prefix)` | アンマウント |
+| `sys_umount_checked(prefix)` | アンマウント |
 | `sys_is_mounted(prefix)`| マウント状態確認 |
 | `sys_ls(path, cb, ctx)` | ディレクトリ一覧 (コールバック) |
 | `sys_open(path, mode)` | ファイル/デバイスオープン (FD取得) |

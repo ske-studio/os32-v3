@@ -275,31 +275,6 @@
     result: cursor PASS, status 0; every clamped position and post-character position
       inside console size
   evidence: ~/os32-tmp/evidence/<日付>/<case id>/
-- id: prio3-audit-fmch
-  gate: PRIO-3
-  contract: userland/diag/audit_test.c
-  mode: manual
-  prereq: "current CPL3 audit_test binary, CUI console, KAPI-AUDIT-FIX kernel; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: audit_test fmch
-  observe:
-  - audit_test fmch output, shell/ver after probe
-  expect:
-    result: fmch PASS, status 0; void calls all return, no fault or hang
-  evidence: ~/os32-tmp/evidence/<日付>/<case id>/
-- id: prio3-audit-mml
-  gate: PRIO-3
-  contract: userland/diag/audit_test.c
-  mode: manual
-  prereq: "current CPL3 audit_test binary, CUI console, KAPI-AUDIT-FIX kernel; kdebug_state == 1 かつ kdebug_pair_crc == ver の Image CRC"
-  entry: audit_test mml
-  observe:
-  - 'audit_test: waiting mml; PM sends CTRL+STOP externally only after this line'
-  - shell return, exit status 130, no exception; ver and subsequent command respond
-  - sound stops after CTRL+STOP (Key-OFF)
-  expect:
-    termination: CTRL+STOP abort, status 130; no normal wait return
-    responsive: shell/ver and rshell respond after abort
-  evidence: ~/os32-tmp/evidence/<日付>/<case id>/
 - id: prio3-audit-serial
   gate: PRIO-3
   contract: userland/diag/audit_test.c

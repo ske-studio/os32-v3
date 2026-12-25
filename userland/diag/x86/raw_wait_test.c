@@ -12,7 +12,6 @@
 #define RAW_IME_WARM_LIMIT 4
 #define RAW_IME_YOMI "か"
 #define RAW_IME_ROMAJI "ka"
-#define RAW_DICT_VARIANT 1
 /* Nine four-row and three two-row factors: 4^9 * 2^3 rows, without CTEs
  * (SQLITE_OMIT_CTE) or more than SQLITE_MAX_COMPOUND_SELECT=5 terms.
  * Comma joins keep the SQL within DB_SQL_MAX_BYTES, including NUL. */
@@ -37,9 +36,9 @@ int main(int argc, char **argv, KernelAPI *api)
         return parent_run(api, argv[2], argv[3]);
     if (argc == 3) return probe(api, argv[1], argv[2]);
     api->kprintf(ATTR_WHITE, "%s",
-        "usage: raw_wait_test [parent] kbdchar|kbdkey|imechar|imekey|serial|db|log done|stop\n"
+        "usage: raw_wait_test [parent] kbdchar|kbdkey|imekey|serial|db done|stop\n"
         "       raw_wait_test parent fault done\n"
-        "done: send Q to keyboard/IME or serial after READY; FM/DB/log finish themselves\n"
+        "done: send Q to keyboard/IME or serial after READY; DB finishes itself\n"
         "stop: CTRL+STOP after READY; GUI: select and kill this app in WM\n");
     return 1;
 }
@@ -48,12 +47,12 @@ static int probe(KernelAPI *api, const char *entry, const char *end)
 {
     int stop = !strcmp(end, "stop"), value = 'Q', rc = 0;
     int kbdchar = !strcmp(entry, "kbdchar"), kbdkey = !strcmp(entry, "kbdkey");
-    int imechar = !strcmp(entry, "imechar"), imekey = !strcmp(entry, "imekey");
+    int imekey = !strcmp(entry, "imekey");
     int serial = !strcmp(entry, "serial");
-    int dbmode = !strcmp(entry, "db"), logmode = !strcmp(entry, "log");
+    int dbmode = !strcmp(entry, "db");
     int fault = !strcmp(entry, "fault");
     if ((!stop && strcmp(end, "done")) ||
-        !(kbdchar || kbdkey || imechar || imekey || serial || dbmode || logmode || fault))
+        !(kbdchar || kbdkey || imekey || serial || dbmode || fault))
         return 1;
     /* Allocate USER memory and a live SQLite group before every wait. Leave
      * both owned by this app: normal exit and STOP must reclaim them alike.
@@ -71,16 +70,10 @@ static int probe(KernelAPI *api, const char *entry, const char *end)
         entry, end, self.app_id, self.owner_pages, self.exec_heap_used, api->db_mem_used());
     if (kbdchar) value = api->kbd_getchar();
     else if (kbdkey) value = api->kbd_getkey();
-    else if (imechar) value = api->ime_getchar();
     else if (imekey) value = api->ime_getkey();
     else if (serial) value = api->serial_getchar();
     else if (dbmode) rc = api->db_exec(db, RAW_SLOW_SQL);
-    else if (logmode) {
-        /* Build the kernel with OS32_RAW_WAIT_LOG_TICKS (see raw_wait_tdd.md).
-         * Its LOG BEGIN/END enclose repeated internal serial_puts in this
-         * single syscall. Send STOP after the child's BEGIN without a BP. */
-        rc = api->ime_switch_dict(RAW_DICT_VARIANT);
-    } else if (fault) __asm__ volatile("ud2" : : : "memory");
+    else if (fault) __asm__ volatile("ud2" : : : "memory");
     if (stop || rc < 0 || (value & 0xff) != 'Q' ||
         bytes[0] != 0x5a || bytes[RAW_USER_BYTES - 1] != 0xa5) {
         api->kprintf(ATTR_RED, "raw_wait FAIL returned %s value=%d rc=%d\n", entry, value, rc);
@@ -112,14 +105,14 @@ static int parent_run(KernelAPI *api, const char *entry, const char *end)
      * PM uses only yomi "ka" (か), SPACE, ESC twice, FEP OFF, Q here and
      * the same yomi for the child's STOP. Require two settled observations
      * before accounting; never absorb growth observed after child exit. */
-    if ((!strcmp(entry, "imechar") || !strcmp(entry, "imekey")) && !strcmp(end, "stop")) {
+    if (!strcmp(entry, "imekey") && !strcmp(end, "stop")) {
         u32 previous = api->db_mem_used();
         int settled = 0;
         for (int i = 0; i < RAW_IME_WARM_LIMIT; i++) {
             api->kprintf(ATTR_WHITE,
                 "raw_wait WARMUP IME: ON hiragana, %s (%s), SPACE, ESC twice, OFF, Q\n",
                 RAW_IME_ROMAJI, RAW_IME_YOMI);
-            int key = !strcmp(entry, "imechar") ? api->ime_getchar() : api->ime_getkey();
+            int key = api->ime_getkey();
             if ((key & 0xff) != 'Q') return 1;
             u32 current = api->db_mem_used();
             if (i > 0 && current == previous) { settled = 1; break; }

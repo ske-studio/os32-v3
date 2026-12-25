@@ -307,7 +307,7 @@ ifneq ($(wildcard $(KB_GEN)/mutant.stamp),)
 $(KB_GEN)/stamp: $(KB_GEN)/mutant.stamp
 	@touch $@
 else
-$(KB_GEN)/stamp: $(KB_OUT)/config/source-date.flags sys/conf/images/$(IMAGE).mk sdk/kapi.json sdk/gen_kapi.py sdk/kapi_abi_x86.py sdk/kapi_target_ppc.py sdk/target_profile.py
+$(KB_GEN)/stamp: $(KB_OUT)/config/source-date.flags sys/conf/images/$(IMAGE).mk sdk/kapi.json sdk/gen_kapi.py tools/hwdev_layout.json sdk/kapi_abi_x86.py sdk/kapi_target_ppc.py sdk/target_profile.py
 	@mkdir -p $(KB_GEN)
 	python3 -B sdk/gen_kapi.py --target ppc-powermac --feature-link $(FEATURE_LINK) --feature-ide $(FEATURE_IDE) --feature-fep $(FEATURE_FEP) --out-dir $(KB_GEN)
 	@touch $@

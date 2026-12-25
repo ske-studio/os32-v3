@@ -11,6 +11,7 @@
 /* ======================================================================== */
 
 #include "os32api.h"
+#include "../../sdk/include/stat32.h"
 #include "rt/testresult.h"
 #include <string.h>
 #include <stdlib.h>
@@ -207,16 +208,16 @@ static int read_file(const char *path, unsigned char *buf,
 /* ======================================================================== */
 static int check_file_size(const char *path, unsigned long expected_size)
 {
-    OS32_Stat os_st;
+    OS32_Stat64 os_st;
 
-    if (api->sys_stat(path, &os_st) < 0) {
+    if (os32_stat32(api, path, &os_st) < 0) {
         api->kprintf(ATTR_RED, "  stat failed\n");
         return -1;
     }
 
-    if ((unsigned long)os_st.st_size != expected_size) {
+    if ((unsigned long)os_st.st_size_lo != expected_size) {
         api->kprintf(ATTR_RED, "  stat: size=%lu, expected %lu\n",
-                     (unsigned long)os_st.st_size, expected_size);
+                     (unsigned long)os_st.st_size_lo, expected_size);
         return -1;
     }
 

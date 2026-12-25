@@ -4,6 +4,7 @@
 #include "../lib/msg/os32_msg.h"
 #include "cmd_output.h"
 #include "shell.h"
+#include "../../sdk/include/stat32.h"
 #include "config.h"
 #include <string.h>
 #include <stdlib.h>
@@ -37,9 +38,9 @@ static void usr_hidden(void)
 {
     static const char *const names[] = { SYS_USR_NAMES, 0 };
     char hidden[40] = "";
-    OS32_Stat st;
+    OS32_Stat64 st;
     for (int i = 0; names[i]; i++) {
-        if (g_api->sys_stat(names[i], &st)) continue;
+        if (os32_stat32(g_api, names[i], &st)) continue;
         if (*hidden) strcat(hidden, " ");
         strcat(hidden, names[i]);
     }

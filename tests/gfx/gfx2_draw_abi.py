@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.support.media import Failure, main
 from tests.support.product import build, recipes
+from sdk.os32_generations import KAPI_FN_TABLE_FIRST
 
 FIXTURE = ROOT / "tests/support/fixtures/gfx2_draw_abi"
 
@@ -152,7 +153,7 @@ def verify_slots(config, cc, flags, work):
             raise Failure("PC-98 boot loader call")
     # Retain the K0a entries.
     (work / "slot_addresses.inc").write_text("".join(
-        f"if (((void **)kapi)[{slot + 2}] != (void *)wrap_{name}) return {code};\n"
+        f"if (((void **)kapi)[KAPI_FN_TABLE_FIRST + {slot}] != (void *)wrap_{name}) return {code};\n"
         for code, (name, slot) in enumerate(positions.items(), 32)))
     symbols = ["console_printf", *["wrap_" + row["name"] for row in spec if row["name"] not in names]]
     (work / "other_slots.S").write_text("".join(f".globl {name}\n.set {name},0\n" for name in symbols))
@@ -481,7 +482,8 @@ def verify(config, media_dir=None, *, mut_target=None):
         generate_exports(work)
         _, slots = slot_positions(["gfx2_submit"])
         (work / "probe_slots.rs").write_text(
-            f"const KAPI_SLOT_GFX2_SUBMIT: usize = {slots['gfx2_submit']};\n")
+            f"const KAPI_SLOT_GFX2_SUBMIT: usize = {slots['gfx2_submit']};\n"
+            f"const KAPI_FN_TABLE_FIRST: usize = {KAPI_FN_TABLE_FIRST};\n")
         header = (ROOT / "sys/kern/exec/shell_service.h").read_text()
         constants = re.findall(r"^#define (SHELL_SERVICE_\w+) (0x[\da-fA-F]+|\d+)u$", header, re.M)
         (work / "shell_service.rs").write_text("".join(

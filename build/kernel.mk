@@ -10,7 +10,7 @@ KAPI_GENERATED := sys/include/kapi_call_generated.h sys/kapi/kapi_generated.c sy
     sdk/os32_generations.py sdk/rust/os32api/src/generations.rs \
     sdk/crt/generations.inc sdk/link/generations.ld \
     sdk/link/app.ld sdk/link/app_sys.ld sdk/link/shlib.ld build/os32.ld
-$(KAPI_GENERATED) &: sdk/kapi.json sdk/gen_kapi.py sdk/kapi_abi_x86.py sdk/target_profile.py
+$(KAPI_GENERATED) &: sdk/kapi.json sdk/gen_kapi.py sdk/kapi_target_ppc.py tools/hwdev_layout.json sdk/kapi_abi_x86.py sdk/target_profile.py
 	python3 sdk/gen_kapi.py
 
 # GCC honors SOURCE_DATE_EPOCH for __DATE__/__TIME__ in kapi_sysinfo.c.

@@ -15,6 +15,7 @@
 /* ======================================================================== */
 
 #include "shell.h"
+#include "../../sdk/include/stat32.h"
 #include "filer_draw.h"
 
 /* ======================================================================== */
@@ -27,7 +28,7 @@
  * — HDD (ext2) で正規名が欠けたり壊れたりしたとき、残っている短い名前を黙って
  * 掴まないように (Codex 実装レビュー往復 1 / 2)。
  * KAPI にはパスから FS 種別を引く口が無い (vfs_devname はマウント点の完全一致で
- * デバイス名を返すだけ、sys_stat の st_dev はマウントの番号だけ)。そこで確実に
+ * デバイス名を返すだけ、sys_stat64 の st_dev はマウントの番号だけ)。そこで確実に
  * FAT と言える場合だけを拾う: 「/etc がルートと同じマウント (st_dev が同じ) で、
  * ルートが FD」。FD 起動のルートは kernel.c が必ず FAT でマウントする
  * (ルートのデバイス名と FS 名は test_packages.py (旧版 beb24a48ad1a) が kernel.c と
@@ -78,11 +79,11 @@ static int ft_count = 0;
 /* /etc を載せているマウントが FD のルート (= FAT) か。上の説明のとおり */
 static int ft_etc_on_fd_root(void)
 {
-    OS32_Stat st_root, st_etc;
+    OS32_Stat64 st_root, st_etc;
     const char *dev;
 
-    if (g_api->sys_stat("/", &st_root) != 0) return 0;
-    if (g_api->sys_stat(FL_ETC_DIR, &st_etc) != 0) return 0;
+    if (os32_stat32(g_api, "/", &st_root) != 0) return 0;
+    if (os32_stat32(g_api, FL_ETC_DIR, &st_etc) != 0) return 0;
     if (st_root.st_dev != st_etc.st_dev) return 0;
     dev = g_api->vfs_devname("/");
     return dev && dev[0] == FL_FD_DEV_PREFIX0 && dev[1] == FL_FD_DEV_PREFIX1;
