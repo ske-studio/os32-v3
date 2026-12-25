@@ -1,19 +1,4 @@
-# PC-98 synthesis archive shared by fm.mod and opna.mod.
-OPNA_KERNEL_TARGET := $(abspath build/i386-os32-opna-kernel.json)
-OPNA_KERNEL_DIR := $(abspath $(BUILD_OUT)/opna/kernel/target)
-OPNA_KERNEL_ARCHIVE := $(OPNA_KERNEL_DIR)/i386-os32-opna-kernel/release/libos32_opna.a
-
-$(BUILD_OUT)/fm/fm.elf $(BUILD_OUT)/opna/opna.elf: $(OPNA_KERNEL_ARCHIVE) $(OPNA_KERNEL_DIR)/layout.ok
-
-$(OPNA_KERNEL_ARCHIVE): $(wildcard lib/os32_opna/src/*.rs) lib/os32_opna/Cargo.toml lib/os32_opna/Cargo.lock $(OPNA_KERNEL_TARGET) tools/opna_rustc.py sdk/rustc_stamp.py sdk/target_profile.py sdk/os32_generations.py .cargo/config.toml build/os32snd.mk
-	OS32_SDK_TARGET=x86-pc98-opna-kernel RUSTC_WRAPPER=$(CURDIR)/tools/opna_rustc.py \
-	    CARGO_TARGET_DIR="$(OPNA_KERNEL_DIR)" cargo build --locked --release \
-	    -Zjson-target-spec -Zbuild-std=core,compiler_builtins -Zbuild-std-features= \
-	    --manifest-path lib/os32_opna/Cargo.toml --features kernel --target "$(OPNA_KERNEL_TARGET)"
-
-$(OPNA_KERNEL_DIR)/layout.ok: $(OPNA_KERNEL_ARCHIVE) tools/gen_opna_layout.py lib/os32_opna/opna_layout.h
-	python3 -B tools/gen_opna_layout.py "$(dir $(OPNA_KERNEL_ARCHIVE))deps" --target "$(OPNA_KERNEL_TARGET)"
-	@touch $@
+include build/opna.mk
 
 SND_DIR := userland/lib/snd
 SND_OBJ := $(SND_DIR)/mix.o $(SND_DIR)/render.o $(SND_DIR)/pump.o $(SND_DIR)/chip.o

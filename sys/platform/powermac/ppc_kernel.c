@@ -1,4 +1,5 @@
 #include "boot_usr.h"
+#include "boot_fsck.h"
 #include "platform_trap_sink.h"
 #include "arch_io.h"
 #include "platform_machcfg.h"
@@ -56,6 +57,7 @@
 #endif
 
 #if KBOOT_SH
+#include "soft_opna_contract.h"
 #include "root_boot.h"
 #include "kernel_mount_children.h"
 #include "pm_console.h"
@@ -113,6 +115,13 @@ static void kboot_stop(const char *why)
     kprintf(KBOOT_ATTR, "FATAL kboot %s\r\n", why);
     arch_cpu_stop();
 }
+
+#if KBOOT_SH
+void synth_panic(void)
+{
+    kboot_stop("OPNA");
+}
+#endif
 
 #include "pci_boot_memory.inc"
 
@@ -606,6 +615,9 @@ void platform_boot_services(void)
 #endif
         pm_loop_boot();
         kernel_mount_children(vfs_devname("/"));
+#if OS32_FEATURE_IDE && !PM_PRODUCT_BOOT
+        if (pm_root_unit == -1) pm_media_disks();
+#endif
 #if PM_RH_BAND == 2
         pm_rh_stage(13);
 #endif
@@ -618,6 +630,7 @@ void platform_boot_services(void)
                                        fb_h > 32768 ? 32767 : fb_h - 1);
         pm_usb_boot(info->tb_hz);
         pm_snd_boot();
+        soft_opna_register();
 #if KBOOT_LINK
         if (!work_rc) pm_link_enable_usb();
 #else
@@ -637,12 +650,18 @@ void platform_boot_run(void)
 {
 #if KBOOT_SH
     if (root_ready) {
+        int checking = boot_root_pending();
+        if (checking) {
+            pm_exec_boot();
+            boot_splash_end();
+            boot_root_check();
+        }
         boot_usr_mount();
 #if OS32_HOOK_KAPI_DB && !PPC_FD_PROFILE
         services_stage = SERVICES_UNICODE;
         services_boot();
 #endif
-        pm_exec_boot();
+        if (!checking) pm_exec_boot();
         boot_splash_end();
         shell_loop_run(&pm_shell_loop_ops);
     }

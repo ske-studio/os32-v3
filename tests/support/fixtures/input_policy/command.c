@@ -375,7 +375,7 @@ int probe(void)
                 int byte = phase >= OPEN_FAIL && phase < COMPLETE ? 0 : 42;
                 if (!existing && phase != COMPLETE && phase != CLEANUP_FAIL) byte = -1;
                 if (existing && phase != COMPLETE) byte = 77;
-                if (info_calls != existing || renamed != (existing && phase == COMPLETE) ||
+                if (info_calls != (existing || phase != OPEN_FAIL) || renamed != (existing && phase == COMPLETE) ||
                     temp_byte != (existing && phase == CLEANUP_FAIL ? 0 : -1))
                     FAIL("replace plan mismatch");
                 if (i == 1 && phase == FULL_DISK &&
@@ -398,8 +398,8 @@ int probe(void)
     }
     phase = COMPLETE;
     static const struct { int old, size, free, nlink, replace, refuse; } cases[] = {
-        {1, 1, 4, 1, 1, 0}, {1, 1, 4, 2, 0, 0}, {1, 1, 0, 1, 0, 1},
-        {2, 3072, 4, 1, 0, 0}, {12, 13312, 1, 1, 0, 1}, {1, 5120, 1, 2, 0, 1},
+        {1, 1, 4, 1, 1, 0}, {1, 1, 4, 2, 0, 0}, {1, 1025, 0, 1, 0, 1},
+        {2, 3072, 2, 1, 0, 0}, {12, 13312, 1, 1, 0, 1}, {1, 5120, 1, 2, 0, 1},
     };
     for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         old_size = cases[i].old;
@@ -424,9 +424,14 @@ int probe(void)
         dest_byte != 77 || closes != 6 ||
         !str_eq(diagnostic, "cp: source: too large for dest\n"))
         FAIL("large destination limit");
-    // The fixture returns chunk lengths and touches only the first byte.
     fat = 0;
     dest_byte = -1;
+    reads = closes = used = 0;
+    if (sh_run_builtin(cmd_cp, 3, copy) != SH_STATUS_ERROR || reads || dest_byte != -1 ||
+        !str_eq(diagnostic, "cp: write failed 'dest': No space left on device\n"))
+        FAIL("new file space check");
+    available = 12u << 20;
+    // The fixture returns chunk lengths and touches only the first byte.
     reads = closes = 0;
     remaining = 10ULL << 30;
     if (sh_run_builtin(cmd_cp, 3, copy) || remaining || progress_mib != 10240 ||
@@ -441,10 +446,15 @@ int probe(void)
         if (!used) FAIL("copy error message");
     }
     phase = COMPLETE;
-    dest_byte = 42;
+    dest_byte = -1;
     big = 0;
+    available = 1;
+    links = old_size = 1;
+    new_size = 1024;
+    reads = closes = 0;
+    if (sh_run_builtin(cmd_cp, 3, copy) || dest_byte != 42) FAIL("one free direct block");
     fat = 1;
-    links = old_size = new_size = 1;
+    new_size = 1;
     reads = closes = renamed = 0;
     if (sh_run_builtin(cmd_cp, 3, copy) || !renamed) FAIL("FAT table cost");
     fat = 0;

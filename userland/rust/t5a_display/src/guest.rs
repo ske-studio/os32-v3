@@ -216,6 +216,9 @@ impl DisplayApp<'_> {
             bytes: msg.bytes(),
         });
         self.follow = true;
+        if let Some(layout) = self.layout() {
+            self.session.move_top(Movement::Last, layout.body_rows());
+        }
     }
 
     /// 候補パスが開けるか (票 E3 の存在確認)。`vfs_open` はディレクトリを

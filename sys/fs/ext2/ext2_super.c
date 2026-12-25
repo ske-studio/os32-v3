@@ -24,17 +24,22 @@
 /*  エラー状態 (票 B8 往復 5 / ユーザー決裁 2)                               */
 /* ======================================================================== */
 
-/* s_state を書くための専用バッファ。**共有バッファ (g_blk / g_aux / g_dat) を
+/* SB の先頭セクタを更新する専用バッファ。**共有バッファ (g_blk / g_aux / g_dat) を
  * 使ってはいけない** — ext2_fs_error は操作の途中 (例えば二重間接表を g_blk に
  * 載せたまま内側の表の読み取りが落ちた瞬間) に呼ばれるので、共有バッファを
  * 潰すと呼び手が走査中の表が化ける (gotcha §4-24 と同じ壊れ方)。 */
 
-static int ext2_super_set_flag(Ext2Ctx *ctx, int large)
+enum super_update { SET_ERROR, SET_LARGE, SET_CHECK };
+
+static int ext2_super_update(Ext2Ctx *ctx, enum super_update op, int mode)
 {
     u32 sector = ext2_super_lba(ctx->base_lba);
     u8 *buf = ctx->error_sector;
     if (dev_blk_read_lba(ctx->dev, sector, 1, buf) != 0) return EXT2_ERR_IO;
-    if (large) {
+    if (op == SET_CHECK) {
+        le16_wr(buf + EXT2_SB_MNT_COUNT_OFF, mode);
+        le16_wr(buf + EXT2_SB_MAX_MNT_COUNT_OFF, mode ? mode : 0xffff);
+    } else if (op == SET_LARGE) {
         u8 *field = buf + EXT2_SB_FEATURE_RO_COMPAT_OFF;
         le32_wr(field, le32_rd(field) | EXT2_FEATURE_RO_COMPAT_LARGE_FILE);
     } else {
@@ -45,10 +50,23 @@ static int ext2_super_set_flag(Ext2Ctx *ctx, int large)
     return dev_blk_write_lba(ctx->dev, sector, 1, buf) ? EXT2_ERR_IO : EXT2_OK;
 }
 
+int ext2_check_mode(const u8 *sb)
+{
+    u16 max = le16_rd(sb + EXT2_SB_MAX_MNT_COUNT_OFF);
+    return (max == 1 || max == 2) && le16_rd(sb + EXT2_SB_MNT_COUNT_OFF) >= max ? max : 0;
+}
+
+int ext2_check_mark(Ext2Ctx *ctx, int mode)
+{
+    int rc = ext2_super_update(ctx, SET_CHECK, mode);
+    if (!rc) ctx->check_mode = mode;
+    return rc;
+}
+
 int ext2_mark_large_file(Ext2Ctx *ctx)
 {
     if (ctx->sb_info.large_file) return EXT2_OK;
-    if (ext2_super_set_flag(ctx, 1)) {
+    if (ext2_super_update(ctx, SET_LARGE, 0)) {
         ext2_fs_error(ctx);
         return EXT2_ERR_IO;
     }
@@ -67,19 +85,19 @@ void ext2_fs_error(Ext2Ctx *ctx)
     if (!ctx->mounted) return;
 
     kprintf(KLOG_LEGACY_LIGHT_RED, "[EXT2] I/O error on metadata: writes disabled until remount "
-                  "(run e2fsck)\n");
+                  "(run fsck)\n");
 
     /* スーパーブロック (区画の先頭 + 2 セクタ) の先頭 512B に s_state が居る。
      * **そのセクタだけ**を読み直して 1 フィールドだけ変えて書く。空き数などの
      * メモリ上の値は書かない (操作の途中で、ビットマップと合っている保証が無い)。
      * 失敗しても何もしない — メモリ上のエラー状態は立っている。 */
-    (void)ext2_super_set_flag(ctx, 0);
+    (void)ext2_super_update(ctx, SET_ERROR, 0);
 }
 
 int ext2_check_writable(Ext2Ctx *ctx)
 {
     if (!ctx->mounted) return EXT2_ERR_NOMOUNT;
-    if (ctx->fs_error) return EXT2_ERR_ROFS;
+    if (ctx->fs_error || ctx->raw_written) return EXT2_ERR_ROFS;
     return EXT2_OK;
 }
 
@@ -319,13 +337,15 @@ int ext2_mount(Ext2Ctx *ctx, int ide_drive)
         return EXT2_ERR_NOPART;
     }
     /* 媒体にエラーの印が残っていても**読み書きでマウントする** (Linux と同じ、
-     * ユーザー決裁 2 の条件)。警告だけ出す。印は e2fsck だけが消す。 */
+     * ユーザー決裁 2 の条件)。警告だけ出す。エラーの印は fsck が消す。 */
     ctx->fs_error = 0;
+    ctx->check_mode = ext2_check_mode(ctx->block_buf);
+    ctx->check_window = ctx->raw_written = 0;
     ctx->mounted_with_errors =
         (le16_rd(&ctx->block_buf[EXT2_SB_STATE_OFF]) & EXT2_ERROR_FS) ? 1 : 0;
     if (ctx->mounted_with_errors) {
         kprintf(KLOG_LEGACY_YELLOW, "[EXT2] warning: mounting fs with errors, "
-                      "running e2fsck is recommended\n");
+                      "run fsck\n");
     }
     ctx->sb_info.inode_size       = le16_rd(&ctx->block_buf[EXT2_SB_INODE_SIZE_OFF]);
     if (ctx->sb_info.inode_size == 0) ctx->sb_info.inode_size = EXT2L_INODE_SIZE;

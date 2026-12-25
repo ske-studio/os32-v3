@@ -44,8 +44,8 @@
 | FM 音源の効果音 (GUI の操作音・起動音) | FM 音源で鳴らす。PCM だけの機械では fmgen で作った PCM を使い、その PCM はユーザーが任意で実行した時に作る (ユーザー決定 2026-11-04) | 目的は GUI の操作音と起動音、曲に重ねる物ではない (ユーザー 2026-12-24「操作音や起動音」、DECISIONS U114)。段 E1〜E3 は main (5b34996ac)、NP21/W の 86 と WSS の 2 構成で合格 (req437)。Ra266 の耳での確認も済み (ユーザー 2026-12-25「効果音は確かめました」)。M でソフト音源でもメニュー音を鳴らすと決定。[GUI_SE_DESIGN](../../decisions/sound/GUI_SE_DESIGN.md) (段 E1〜E4、U115)。PowerMac の受入は S6 の後 |
 | ext2 の mount で、扱えない媒体を断る | 済み (main 9df8a52db)。NP21/W と QEMU の PowerMac で合格 (req436)、Ra266 は 276af3789 で HDD から起動して確認 | [確定設計](../../decisions/fs/EXT2_FEATURES_DESIGN.md) |
 | 区画の表示・編集と区画の名前 ([FDISK_DESIGN](../../decisions/fs/FDISK_DESIGN.md)) | 両機種の fdisk、hdUpN、区画を残す入れ直し | 段 1〜4 は main (276af3789・138c58c9f・d8448464d)。段 1〜4 は req438・440・441 で合格。段 5 (FAT の初期化) は未着手 |
-| ext2 の検査と修復 ([fsck](../../design/fs/ext2/fsck.md)) | 両機種の fsck | 段 S1・S2 は main (276af3789・138c58c9f)、req440 で合格。段 S3 (起動用の区画の修復) は未着手 |
-| 大きいファイル ([BIG_FILE_DESIGN](../../decisions/fs/BIG_FILE_DESIGN.md)) | 1 ファイル 4 GiB 超と、後ろの区画の 4 KiB ブロック | 段 B1〜B4 は main (138c58c9f・d8448464d・93e9b23fd)、req440〜442 で合格。段 B5 (LAN で 4 GiB 超) は未着手 |
+| ext2 の検査と修復 ([fsck](../../design/fs/ext2/fsck.md)) | 両機種の fsck | 段 S1・S2 は main (276af3789・138c58c9f)、req440 で合格。段 S3 (起動用の区画の修復) は実装済み、両機種の受入待ち |
+| 大きいファイル ([BIG_FILE_DESIGN](../../decisions/fs/BIG_FILE_DESIGN.md)) | 1 ファイル 4 GiB 超と、後ろの区画の 4 KiB ブロック | 段 B1〜B4 は main (138c58c9f・d8448464d・93e9b23fd)、req440〜442 で合格。段 B5 (LAN で 4 GiB 超) は実装済み・両機種で受入待ち |
 | 起動区画とデータ区画を分ける ([ROOT_SPLIT_DESIGN](../../decisions/fs/ROOT_SPLIT_DESIGN.md)) | 先頭の小さい区画で起動し、/usr などを後ろに置く | 段 R1 は main (d8448464d)、NP21/W で合格 (req441)。Ra266 は入れ直しの時。段 R2 (`cdinst -u`、PowerMac の導入) は未着手 |
 
 PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求をホストへ、5-3 EMS をネットワークへ) は**柱に入れていない** — 草案 §1-6 の振り分け (5-1 は v3 では捨てる、5-2 は 5-5 で置き換え (実機に無いプリンタを DOS に見せる部分だけ v3 後半の候補)、5-3 は v4 か保留) によるもので、**ユーザーの明示の決定ではない**。取り上げるときはユーザーに判断を仰ぐ。
@@ -74,7 +74,6 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | P10 | [FEP の索引](../fep/00_INDEX.md) | 段 B8a・B8b (`fep_m.db` をやめる)、P4 の残り、P5 (GFX モード)、P6 の kprintf の調査 |
 | P7 | — | 旧新の混在を世代で拒否する事の確認 |
 | P9 | [PORT_CANDIDATES](PORT_CANDIDATES.md) | gfx2・SND2・INPUT_HAL を使う移植 |
-| 横断 | [§9](#9-台帳から移した残り-試験でない物) | MAN-PAGES-12 |
 
 ### 8-2. 実機待ち
 
@@ -143,7 +142,7 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | P1 | 搭載メモリ量と構成ごと | 台帳 H-4・GFX-MODES-C480 | v3 の最終段 (ユーザー 2026-10-14) |
 | P10 | [kernel/ime の設計](../../design/kernel/ime/README.md) | 学習 DB の受入 (台帳 FEPLEARN-2) | 読み取り専用の mount の指定 |
 | P7 | KAPI の整理 | §3 の P7 の決定 | v3 の最後 (ユーザー 2026-11-05) |
-| 横断 | [§9](#9-台帳から移した残り-試験でない物) | MAN-PAGES-12 以外の小さな残り (SMALL-FIXES-1224 ほか) | 各行の条件 |
+| 横断 | [§9](#9-台帳から移した残り-試験でない物) | 小さな残り | 各行の条件 |
 
 ## 9. 台帳から移した残り (試験でない物)
 
@@ -163,10 +162,9 @@ PLAN §5 の残り (5-1 ホストを仮想メモリに、5-2 V86 の装置要求
 | PPC-CD-UNIFY-BOOT | 統一盤 (両機種 1 枚の CD) から PowerMac を起動して導入まで通す検査 ([INSTALL_CD_LAYOUT_DESIGN](../../decisions/INSTALL_CD_LAYOUT_DESIGN.md) の段 C) | os32powerpc の次の PR の `ppc_gui_product` (7450・7400) が見る。main に入ったらこの行を消し、段 C を済みに |
 | MUCOM-SLOT | GUI の端末で `mucom play` を使うと、端末・sh・mucom・mucomplay で同時に動かせる 4 本の枠が埋まり、ファイラなどが「Too many programs (4 max)」で開けない | mucom が mucomplay に席を譲って 1 本減らす案。Ra266 の入れ直しの後 |
 | EXT2-META-LATE | ext2 の管理情報をまとめて書く案 (M1)。設計 r1 とレビューまで、保留。先に入れたコピーの直しで Ra266 の HDD から HDD は 81 秒 → 64 秒 | Ra266 の入れ直しの後に cp の時間を測り、要るかを決める。やる時は「開いたままのファイルの末尾が電源断で残らない」をユーザーに確かめる |
-| TERM-YIELD-2 | GUI の端末で cmp・tar・hsync の間もほかの窓を動かす (TERM_CANCEL の段 2) | HDD まわりの残りの後 |
-| SMALL-FIXES-1224 | 2026-12-24 までの受入と点検で出た小さな直し: (1) df が LAN の /host を「COM1」と出す (2) `mount` のヘルプに `--usr`、`format` のヘルプに `hdUpN` が無い (3) 断りの文が分かりにくい (FAT の区画の format、番号付き FAT の mount、番号なしの `format hd2`) (4) 端末の `echo` の断りの文が、画面が埋まった時に下に隠れる (5) cmp が 64 MiB で約 5 分 (6) `hdprep 0 8` が 8/17 の盤で断る (7) rshell の 256 KiB の作業域を使う時だけ取る (8) Windows のホストで日本語の印刷が化ける疑い (host_agent.py、未確認) (9) 使用中の区画の削除を fdisk が `w` でなく `d` で断る (10) `cp` の上書きで拡張属性のブロックが残る (11) GUI の端末の `format hdNpM` が、確かめの yes の前に「disk write not allowed (-1)」で終わる。理由の分かる文にする (12) 空きの足りない ext2 への大きい `cp` が、書く前に断らず書けるだけ書いてから止まる (13) `tar` が大きすぎるファイルを断った後に 1024 バイトの書庫を残す (14) 改行の無い大きいファイルの `tail` が全体を読む | まとめて 1 段。Ra266 の入れ直しの後 |
-| MAN-PAGES-12 | 手引きの無いコマンド: cfg・hclip・hdate・ime・imgconv・imgview・lpr・osriview・stat・v86・wget・usbstat | 手すきの時にまとめて 1 段 |
-| HOSTSVC-1 | LAN 常駐の /host で、ホストの SFS_T_ERR を理由を問わず STALE として扱う (sys/fs/serialfs/sfs_client.c)。実害は観測されていない | 次に sfs_client.c を触る段 (遅くとも LAN_BULK の /host の link 化)。拒否の種類を status で分け、知らない sid だけ STALE になる事をホスト試験で確かめる |
+| TERM-YIELD-2 | GUI の端末で cmp・tar・hsync の間も、窓の移動と Ctrl+C が効くようにする (TERM_CANCEL の段 2)。実装とレビューは済み (枝 wt/term-yield2) | ONE-TASK と同じ候補で入れる |
+| ONE-TASK | 前面の窓のプログラムだけを進める。別の窓へ移ると前の物は止まり、戻ると続きから。止められない物の途中は移れない (U136)。今は裏の物も合間に進む | 設計のレビュー中。窓の管理の側だけを直す |
+| ONE-LIST | ライブラリとプログラムの組み立ての一覧を両機種で 1 つにし、PowerPC の 2 重実装を無くす (U137)。調査で、共通に寄せられる 2 重 25 件・仮の作り 13 件 | 段 L1 (一覧) は実装中 → L2 (配布と動作) → 共有ライブラリ・導入・部品の組み方 → `sfs lan`・boot.log・USB などの C の写し |
 | KDBG-P3 | `probe list` が 0 件の時に名前の無い行を出す、ADD・DRAIN の後の STATUS の kdebug_call の失敗で終端の行を出さずに返る (hwb_probe.c の hwb_probe_execute) | HW-BASIC の probe を次に触る段 |
 | GFX-P3 | (a) GeForce の受入の残り P3 (カーソルの hide の PUT が key=-1 で 160 画素を戻す、ウィジェットの枠の外の 2 行、HC の熱の pause 中の lost の繰り返しなど。2026-11-09 の REVIEW.wave3・wave4) (b) 実機の道具の gserial leave が cui done の前に時間切れで rc=1 になることがある | GeForce の描画・表示を次に触る段 |
 | ARCH-INC-NAMES | ビルドの規則に残る、機種・CPU の名前付きの -I 18 行 (うち 10 行は PowerMac の規則が pc98・x86 を名指す。build/ppc-user.mk・build/ppc.mk・build/targets/ppc-powermac.mk ほか) を `$(INC_MACHINE)`・`$(INC_CPU)` か専用のファイルだけの規則へ (DECISIONS U126) | クリーンインストールの後。両機種の生成物が同じバイトである事を確かめる |

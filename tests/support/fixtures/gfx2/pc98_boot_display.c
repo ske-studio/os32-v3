@@ -9,6 +9,7 @@ static struct { struct { void (*crt_diag_bootlog)(void); } ops; } kdebug;
 static void services_boot(void) {}
 static void double_fault_test(void) {}
 static void boot_splash(void) {}
+static void boot_root_check(void) {}
 static void boot_usr_mount(void) {}
 static void shlib_init(void) {}
 static void wall_time_rebase_rtc(void) {}

@@ -5,6 +5,7 @@ from struct import Struct
 S_OPEN, S_OPENED, S_DATA, S_WANT = range(21, 25)
 FILE_R, IMAGE_R, FILE_W = range(1, 4)
 TRUNC = PUSH = RESTART = 1
+ORG = 2
 BLOCK = 1024
 WINDOW = 16 * BLOCK
 OPENED = Struct("<iQQ")
@@ -45,12 +46,17 @@ class StreamLedger:
         self.count = 0
         self.kind, flags = body[:2]
         self.unit = 512 if self.kind == IMAGE_R else 1
-        result = self.io.open(body[2:], self.kind, flags, seq, self.image)
+        self.org = 0
+        path = body[2:]
+        if flags & ORG:
+            self.org = int.from_bytes(path[:8], "little")
+            path = path[8:]
+        result = self.io.open(path, self.kind, flags & ~ORG, self.org + seq, self.image)
         if isinstance(result, int):
             self._finish(result)
             return
         self.src, size, mtime = result
-        self.end = size // self.unit
+        self.end = max(0, size - self.org) // self.unit
         self.reply = OPENED.pack(0, size, mtime)
 
     def receive(self, op, flags, rid, seq, ack, body):
@@ -80,7 +86,7 @@ class StreamLedger:
                 return
             self.hole = True
         elif seq == self.wpos:
-            status = self.io.write(self.src, self.wpos, body)
+            status = self.io.write(self.src, self.org + self.wpos, body)
             if status < 0:
                 self._finish(status)
                 self._opened()
@@ -110,7 +116,7 @@ class StreamLedger:
             if not self.busy():
                 break
             length = min(BLOCK, (self.end - self.sent) * self.unit)
-            data = self.io.read(self.src, self.sent * self.unit, length)
+            data = self.io.read(self.src, self.org + self.sent * self.unit, length)
             if isinstance(data, int):
                 self._finish(data)
                 self._opened()

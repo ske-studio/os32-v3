@@ -36,7 +36,7 @@ C 構造体の配置に頼らない (`LINK_OFF_*`)。payload は最大 `LINK_MAX
 | STATUS (9) | OS32→Host | 0 | 結果の再提示の要求 / 生存確認 |
 | RELEASE (10) | OS32→Host | 0 | ハンドルを閉じた通知 |
 | NOTIFY (11) | Host→OS32 | 12〜248 | 知らせ (`rid` = 0、`docs/design/net/link_notify.md`) |
-| S_OPEN (21) | OS32→Host | 3〜257 | kind・oflags・名前。seq は開始位置、ack は読みの許可上限 |
+| S_OPEN (21) | OS32→Host | 3〜257 または 11〜265 | kind・oflags・名前。ファイルで oflags の bit 1 (XS_ORG) が立つと名前の前に起点 u64 LE を置き、seq・ack・許可上限は起点からの差で表す |
 | S_OPENED (22) | Host→OS32 | 20 | status・size・mtime_ns。ack は書きの許可上限 |
 | S_DATA (23) | 双方向 | 0〜1024 | seq は位置。書きの最終枠は PUSH |
 | S_WANT (24) | 双方向 | 4 | ack は次の位置、本文は排他的な許可上限。RESTART で再送 |

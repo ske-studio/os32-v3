@@ -20,6 +20,8 @@
 | 受信の枠 | 82557 RFD 23 (sys/dev/net/e82557/e82557_regs.h E82557_RFD_COUNT)、GEM 輪 124 + packet 23 (sys/dev/net/gem/gem.h GEM_RX_PUBLISHED、sys/dev/net/gem/nic_gem.c GEM_RX_SLOTS)、LGY-98 輪 + rxq 23 (sys/dev/net/ne2000/ne2000.c NE2K_RXQ_SLOTS)、link_queue 23 (sys/net/nic_rx.c LINK_SLOTS、前景の demux だけが詰める) | 前景が LAN を見ない間に確実に受かるのは 82557 で 23 枚 |
 | 状態の持ち主 | ゲスト: `xb` (sys/net/link_bulk.inc xb、32 KiB の間だけ) と link の要求の枠。VFS の FD は path・offset・size だけ (sys/fs/vfs_fd.c vfs_open_internal、FS へ close は行かない)。vfs_read は open を通らず read_file へ (sys/fs/vfs.c vfs_read)。ホスト: BulkLedger (tools/host_bulk.py の旧台帳) が rid ごとに fd、無進捗 5 秒で失敗 | |
 ## 2. 新しい形
+S_OPEN の起点 (XS_ORG、4 GiB 超の位置) は後から足した物で、下の表には無い。今の形は [link_wire](../../design/net/link_wire.md) を見る。
+
 ### 2-1 枠 (20 B の link ヘッダの後。旧 12〜20 は欠番 = 新旧の組は互いに長さの検査で捨てる)
 | op | 向き | hdr.flags | hdr.seq | hdr.ack | 本文 |
 |---|---|---|---|---|---|

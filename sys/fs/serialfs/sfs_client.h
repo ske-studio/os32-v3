@@ -59,6 +59,7 @@ typedef struct {
     u32 rtt_samples, rtt_max_us;
     u32 sid;               /* 0 = HELLO 前 */
     u16 seq;               /* 最後に使った番号 */
+    u8  wide;              /* 0 未確認、1 64 bit、2 32 bit */
     u8  dead;              /* SFS_DEAD_* */
     u8  fails;             /* 連続して失敗した要求 */
     /* 計数 (sfs run の終わりに 1 行で出す) */

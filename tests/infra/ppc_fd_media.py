@@ -48,7 +48,9 @@ def verify(config):
     if not measure(kernel, nm)["frame"]:
         raise Failure("missing embedded rescue root")
     root = FD / "root.iso"
-    for name in ("SYS/SHELL.BIN", "SBIN/INSTALL.BIN", "SBIN/CDINST.BIN", "ETC/SYSTEM.CFG"):
+    for name in ("SYS/SHELL.BIN", "SBIN/INSTALL.BIN", "SBIN/CDINST.BIN", "SBIN/FSCK.BIN", "SBIN/FDISK.BIN",
+                 "SYS/LICENSES/FDISK.TXT",
+                 "SYS/LICENSES/UTILS.LZ4", "ETC/SYSTEM.CFG"):
         if not extract(root, name):
             raise Failure(f"missing rescue dependency {name}")
     if extract(root, "ETC/NETCD.CFG").splitlines() != [b"NETCD=install"]:
@@ -63,6 +65,8 @@ def verify(config):
     entries = subprocess.check_output(["isoinfo", "-i", root, "-f"], text=True).splitlines()
     if "/BIN/GFXDIAG.BIN;1" in entries:
         raise Failure("unexpected rescue gfxdiag")
+    if "/BOOT/OPNA.MOD;1" in entries:
+        raise Failure("unexpected rescue OPNA")
     if "/BOOT/KDEBUG.BIN;1" in entries:
         raise Failure("unexpected rescue kdebug")
     names = {line.split()[-1] for line in subprocess.check_output([nm, kernel], text=True).splitlines()}

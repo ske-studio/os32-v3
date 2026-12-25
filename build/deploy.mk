@@ -60,20 +60,6 @@ prune-stale:
 prune-stale-delete:
 	$(PRUNE_STALE) both --delete
 
-# hotdeploy: 廃止 (2026-09-09)。物理末尾に 256KB の窓を予約する仕組みだったが、
-#   その窓は CPL=3 スタック帯と同じ範囲で、8MB 構成ではアプリと必ず衝突していた。
-#   ユーザーランドの配送は HostDrv に一本化した:
-#       make deploy            (ホスト → C:\os32)
-#       ゲストで hsync         (/host → / 、既定で sys は除く)
-#   カーネルも /host/boot/vmkernel.lz4 として運べる (次回起動から有効)。
-#   IPL/ブートセクタだけは NHD 書き込み (deploy-boot) が要る。
-hotdeploy:
-	@echo "make hotdeploy は廃止 (2026-09-09)。"
-	@echo "  1) make deploy      # ホスト → C:\\os32"
-	@echo "  2) ゲストで hsync   # /host -> / (sys は 'hsync sys' で明示)"
-	@echo "経緯: docs/archive/hotdeploy/DESIGN.md"
-	@exit 1
-
 # nhd-mount: NHDのext2パーティションをマウント
 nhd-mount:
 	$(NHD_DEPLOY) mount
@@ -92,7 +78,7 @@ nhd-pull:
 nhd-init:
 	$(NHD_DEPLOY) init
 
-.PHONY: deploy deploy-kernel deploy-boot deploy-nhd nhd-migrate-pt hotdeploy nhd-mount nhd-umount nhd-pull nhd-init prune-stale prune-stale-delete
+.PHONY: deploy deploy-kernel deploy-boot deploy-nhd nhd-migrate-pt nhd-mount nhd-umount nhd-pull nhd-init prune-stale prune-stale-delete
 
 # deploy-fd: ビルド済みの起動 FD 2 種を明示的に NP21/W へ配備する。
 deploy-fd: images/os32_boot.d88 images/os32_boot144.img

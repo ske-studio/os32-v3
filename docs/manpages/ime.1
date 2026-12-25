@@ -1,0 +1,39 @@
+# ime
+
+日本語入力の状態と辞書を管理する
+
+## SYNOPSIS
+
+`ime [on | off | info]`
+`ime mode hira|kata`
+`ime dict s|m|l`
+`ime user add yomi word`
+`ime user list [yomi]`
+`ime user delete yomi [kanji]`
+`ime user export [path]`
+`ime user clear`
+
+## DESCRIPTION
+
+引数なしで FEP の入切と、有効なときは入力モードを表示する。
+on はひらがな入力を有効にし、off は日本語入力を切る。
+mode は hira でひらがな、kata でカタカナに切り替える。
+dict は辞書の種類を選び、info は辞書の情報を表示する。
+
+user は学習と単語登録に使うユーザー辞書を操作する。
+
+- add は読みと単語を登録する。読みはひらがなと長音符で 1〜10 文字、
+  単語は 1〜31 バイト。空白を含む単語は引用符で囲む。
+- list は読み、単語、頻度を最大 64 件表示する。読みの先頭で絞り込める。
+- delete は読みと単語が一致する項目を消す。単語を省くとその読みの全項目を消す。
+- export は CSV に書き出す。既定の出力先は /tmp/userdict.csv。
+- clear は確認に y または Y で始まる行を入力すると登録語を含む全項目を消す。
+
+## EXAMPLES
+
+- `ime user add おおさか 大阪` — 読みと表記を登録する。
+- `ime user list おお` — 読みが「おお」で始まる項目を表示する。
+
+## EXIT STATUS
+
+0 は成功または clear の取り消し、1 は使い方の誤りや操作の失敗。

@@ -117,7 +117,7 @@ static const char *devname(const char *path)
     }
     if (is("absent")) return "";
     if (strcmp(path, "/host")) abort();
-    return is("local") ? "hd0" : is("lan") ? "COM1" : "hostdrv";
+    return is("local") ? "hd0" : is("lan") ? "LAN" : "hostdrv";
 }
 
 static int stat_file(const char *path, OS32_Stat *st)

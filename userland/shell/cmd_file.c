@@ -92,7 +92,8 @@ static int replace_plan(const OS32_Stat64 *dst, const char *dst_path, unsigned l
          * ramfs (rd) has inodes but no indirect blocks. */
         unsigned shift = __builtin_ctz(fs.block_size);
         unsigned long long cost = (new_size + fs.block_size - 1) >> shift;
-        if (dst->st_ino && !(fs.dev[0] == 'r' && fs.dev[1] == 'd')) {
+        /* ext2 の先頭 12 ブロックは inode から直接参照する。 */
+        if (cost > 12 && dst->st_ino && !(fs.dev[0] == 'r' && fs.dev[1] == 'd')) {
             unsigned a = shift - 2;
             cost += (cost >> a) + (cost >> (2 * a)) + 3;
         }
@@ -250,6 +251,12 @@ int shell_copy_stream(const char *cmd_name, const char *src, const char *dst,
         fd_out = g_api->sys_open(dst, flags);
     if (fd_out >= 0) {
         OS32_Off64 end = {original.st_size_lo, original.st_size_hi}, zero = {0}, pos;
+        /* 新規も作成後なら inode の有無で FAT と ext2 を区別できる。 */
+        if (new_dst && (original.st_mode & OS_S_IFMT) == OS_S_IFREG &&
+            !g_api->sys_stat64(dst, &copy, sizeof(copy))) {
+            copy.st_blocks = 0;
+            if (replace_plan(&copy, dst, expected) == RP_REFUSE) plan = RP_REFUSE;
+        }
         rc = g_api->sys_lseek64(fd_out, &end, 0, &pos);
         if (!rc) rc = g_api->sys_lseek64(fd_out, &zero, 0, &pos);
         if (rc || plan == RP_REFUSE || exec_cmd_interrupted()) {

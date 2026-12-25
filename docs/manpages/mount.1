@@ -24,7 +24,9 @@ ext2 は 1 KiB と 4 KiB ブロックに対応し、2 KiB は扱わない。
 4 KiB の区画と loop 像はマウントごとに約 87 KiB の追加メモリを使う。
 メモリが足りないときは不要な媒体を umount してから実行する。
 
-HDD の区画は `hdUpN` (U は 0〜3、N は fdisk の区画番号 1〜63) で指定する。
+FAT には `hdUpN` を指定できない。PC-98 では `hd0`、PowerMac では USB ドライブを使える。
+両機種とも `losetup` で付けた FAT の像を `mount /mnt lo0 fat` でマウントできる。
+ext2 の HDD 区画は `hdUpN` (U は 0〜3、N は fdisk の区画番号 1〜63) で指定する。
 例えば `mount /data hd0p2 ext2` は HD 0 の第 2 区画を使う。同じ区画を別名で二重にマウントすることはできない。
 
 ## OPTIONS

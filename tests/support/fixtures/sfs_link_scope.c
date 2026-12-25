@@ -86,6 +86,9 @@ int net_tx(const void *p, u32 len)
             sfs_put32(body + SFS_HELLO_RSP_NONCE,
                       sfs_get32(req + SFS_HDR_LEN + SFS_HELLO_REQ_NONCE));
             size = SFS_HELLO_RSP_LEN;
+        } else if (type == SFS_T_STAT64) {
+            sfs_put32(body, OS32_ERR_INVAL);
+            size = SFS_STATUS_LEN;
         } else {
             body[SFS_STATUS_LEN] = SFS_KIND_FILE;
             sfs_put32(body + SFS_STATUS_LEN + 1, 1);
@@ -124,15 +127,16 @@ void idle_wait_step(void)
 
 int probe(void)
 {
-    static const struct vfs_device_name serial = {"COM1", VFS_NAME_EXACT, VFS_DEV_SERIAL, 0, 1};
+    static const struct vfs_device_name lan = {"LAN", VFS_NAME_EXACT, VFS_DEV_SERIAL, 0, 1};
     OS32_Stat st;
-    vfs_device_names_register(&serial, 1);
+    vfs_device_names_register(&lan, 1);
     link_init(local);
     if (serialfs_init() || pc98_sfs_start() || bound != (model_netcd ? 2 : 1) || sends || !poll_io ||
         platform_osri_mount_busy() || pc98_sfs_start() != OS32_ERR_BUSY) return 1;
     if (sfs_persistent_scope_begin_owned(1) != OS32_ERR_HOSTDOWN || us != 2000000) return 2;
     online = 1;
     if (sfs_persistent_scope_begin_owned(1) || sfs_persistent_scope_end_owned(1, 0)) return 3;
+    if (kstrcmp(vfs_devname("/host"), "LAN")) return 10;
     drops = 0;
     if (sfs_persistent_scope_begin_owned(1) || hellos != 2 ||
         sfs_persistent_scope_end_owned(1, 0)) return 8;

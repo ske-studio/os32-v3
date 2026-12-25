@@ -214,3 +214,7 @@ roots:
       - /sys/unicode.bin
       - /usr/man/format.1
       - /usr/man/hdprep.1
+      - /sys/licenses/fdisk.txt
+      - /sys/licenses/utils.lz4
+      - /usr/man/fdisk.1
+      - /usr/man/fsck.1

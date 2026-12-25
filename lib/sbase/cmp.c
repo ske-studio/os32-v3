@@ -15,6 +15,7 @@ int
 main(int argc, char *argv[])
 {
 	FILE *fp[2];
+	static char buffers[2][16 * 1024];
 	size_t line = 1, n;
 	int ret = 0, lflag = 0, sflag = 0, same = 1, b[2];
 
@@ -42,6 +43,7 @@ main(int argc, char *argv[])
 					weprintf("fopen %s:", argv[n]);
 				return 2;
 			}
+			setvbuf(fp[n], buffers[n], _IOFBF, sizeof buffers[n]);
 		}
 	}
 

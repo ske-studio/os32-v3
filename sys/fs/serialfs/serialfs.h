@@ -94,9 +94,9 @@ int sfs_stream_read(u8 kind, const char *name, u16 name_len, u32 pos, void *buf,
                     int reopen, struct link_xs_info *info);
 
 struct SfsBulkOps {
-    int (*read)(const char *path, void *buf, u32 size, u32 offset, int reopen,
+    int (*read)(const char *path, void *buf, u32 size, u64 offset, int reopen,
                 struct link_xs_info *info);
-    int (*write)(const char *path, const void *buf, u32 size, u32 offset, unsigned flags);
+    int (*write)(const char *path, const void *buf, u32 size, u64 offset, unsigned flags);
     void (*drop)(void);
 };
 extern const struct SfsBulkOps sfs_bulk_ops;

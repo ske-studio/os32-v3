@@ -230,10 +230,14 @@ typedef struct {
     /* Optional read-only probe. Return ISDIR for directories. */
     int (*open_read)(void *ctx, const char *path, u64 *size);
     void (*part_range)(void *ctx, u32 *start, u32 *sectors);
+    int (*read_at64)(void *ctx, const char *path, void *buf, u32 size, u64 offset);
+    int (*write_at64)(void *ctx, const char *path, const void *buf, u32 size, u64 offset);
+    int (*limit)(void *ctx, u64 *max);
 } VfsOps;
 
 /* Physical half-open sector ranges. Slot zero is busy too, -1 means free. */
 int vfs_part_busy(int unit, u32 start, u32 sectors);
+const char *vfs_part_prefix(int slot);
 
 /* ---- VFS API ---- */
 

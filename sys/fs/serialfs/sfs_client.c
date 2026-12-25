@@ -131,6 +131,7 @@ static int sfs_accept_hello(SfsClient *c, const SfsFrame *f)
         /* A smaller peer falls back to the serial wire limit. */
         c->max_payload = SFS_MAX_PAYLOAD;
     c->dec.max_payload = c->max_payload;
+    c->wide = 0;
     c->sid = f->sid;
     c->seq = 0;
     c->fails = 0;
@@ -343,6 +344,22 @@ int sfs_request_deadline(u8 op, const void *in, u16 n,
     SfsClient *c = (SfsClient *)sfs_persistent_client();
     if (!c) return OS32_ERR_HOSTDOWN;
     for (int attempt = 0; ; attempt++) {
+        /* HELLO can renew the session here, including before a retry.
+         * The two-byte STAT64 is itself the root probe (no follow flag). */
+        if (!c->wide && !(op == SFS_T_STAT64 && n == 2)) {
+            const u8 root[] = {1, '/'};
+            rc = sfs_client_call_deadline(c, SFS_T_STAT64, root, sizeof(root), out, deadline);
+            if (rc) return rc;
+            int status = (i32)sfs_get32(out->data);
+            if (status == OS32_ERR_INVAL) c->wide = 2;
+            else if (!status && out->length == SFS_STATUS_LEN + SFS_STAT64_RSP_LEN)
+                c->wide = 1;
+            else return status < 0 ? status : OS32_ERR_IO;
+            if (op == SFS_T_STAT || op == SFS_T_STAT64)
+                op = c->wide == 1 ? SFS_T_STAT64 : SFS_T_STAT;
+            else if (op == SFS_T_LIST || op == SFS_T_LIST64)
+                op = c->wide == 1 ? SFS_T_LIST64 : SFS_T_LIST;
+        }
         int sent = 0;
         rc = sfs_call_deadline(c, op, in, n, out, deadline, &sent);
         if (rc != OS32_ERR_STALE) return rc;

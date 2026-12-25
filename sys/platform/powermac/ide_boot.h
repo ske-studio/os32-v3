@@ -17,6 +17,7 @@ void pm_atapi_delay(u32 us);
 int pm_root_select(void);
 void pm_ide_boot(void);
 void pm_cd_boot(void);
+void pm_media_disks(void);
 #else
 static inline void pm_ide_boot(void) {}
 static inline void pm_cd_boot(void) {}

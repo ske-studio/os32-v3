@@ -76,6 +76,9 @@ static inline u32 ext2_group_start(u32 first, u32 per_group, u32 group)
 #define EXT2_INODE_GENERATION_OFF 100
 #define EXT2_INODE_FILE_ACL_OFF 104
 #define EXT2_INODE_DIR_ACL_OFF 108
+#define EXT2_XATTR_MAGIC 0xEA020000u
+#define EXT2_XATTR_REFCOUNT_OFF 4
+#define EXT2_XATTR_BLOCKS_OFF 8
 #define EXT2_INODE_FADDR_OFF 112
 #define EXT2_INODE_OSD2_OFF 116
 #define EXT2_SB_INODES_COUNT_OFF 0
@@ -292,6 +295,8 @@ int ext2_format_at(int ide_drive, u32 start_lba, u32 length);
 int ext2_init(void);
 int ext2_raw_open(const char *dev, int write, u32 *sectors);
 int ext2_raw_io(int write, u32 sector, u32 count, void *buf);
+Ext2Ctx *ext2_check_root(void);
+int ext2_check_mark(Ext2Ctx *ctx, int mode);
 int ext2_check_request(const char *dev, int mode);
 void ext2_raw_reset(void);
 int ext2_hd0_root_lba(u32 *out);

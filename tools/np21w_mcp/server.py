@@ -237,29 +237,6 @@ def tool_write_mem(args):
     return _json(emu.post(q, args["hex"]))
 
 
-def tool_put_file(args):
-    """Place a host file at an arbitrary path inside the running guest.
-
-    Replaces the old flow of "sync to HostDrv, then run hsync in the guest".
-    The bytes go straight into guest memory over /api/deploy; the guest
-    kernel agent writes the file when the shell is next responsive.
-    """
-    del args
-    raise emu.EmuError(
-        "retired 2026-09-09: the hotdeploy staging window was removed. "
-        "Use `make deploy` (host -> C:\\os32) then `hsync` in the guest "
-        "(/host -> /, sys excluded unless named). "
-        "See docs/tasks/hotdeploy/DESIGN.md")
-
-
-def tool_deploy_status(args):
-    """Retired with the hotdeploy window (2026-09-09)."""
-    del args
-    raise emu.EmuError(
-        "retired 2026-09-09: no guest-side file-placement agent any more. "
-        "Delivery is `make deploy` + guest `hsync`.")
-
-
 def tool_disasm(args):
     n = max(1, min(int(args.get("n", 8)), 256))
 
@@ -560,23 +537,6 @@ TOOLS = {
                             "hex": {"type": "string"},
                             "space": {"type": "string", "default": "phys"}},
                            ["addr", "hex"])),
-    "emu_put_file": (tool_put_file,
-                     "Place a host file at an arbitrary path inside the "
-                     "RUNNING guest, without a reboot or an NHD rewrite. "
-                     "Use this instead of the HostDrv+hsync round trip. "
-                     "guest_path may be omitted for a file the deploy "
-                     "manifests already know (e.g. apps/x/x.bin).",
-                     _obj({"local_path": {"type": "string",
-                                          "description": "path on the host"},
-                           "guest_path": {"type": "string",
-                                          "description": "absolute path in the "
-                                                         "guest, e.g. "
-                                                         "/usr/bin/x.bin"}},
-                          ["local_path"])),
-    "emu_deploy_status": (tool_deploy_status,
-                          "State of the guest-side file-placement agent "
-                          "(present? staging window? last request).",
-                          _obj({})),
     "emu_disasm": (tool_disasm,
                    "Disassemble n instructions of live guest memory via host "
                    "objdump, with kernel.map symbols on labels and branch "

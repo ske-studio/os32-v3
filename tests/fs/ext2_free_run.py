@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import main
 
 
-def run_disk(fixture, *, extra_sources=(), include_file=False):
+def run_disk(fixture, *, extra_sources=(), include_file=False, inputs=None):
     cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
     exe = Path(os.environ["OS32_VERIFY_OUT"]) / "free-run"
     includes = (".", "sys/include", "sys/arch/x86", "sys/fs", "sys/fs/ext2",
@@ -27,7 +27,10 @@ def run_disk(fixture, *, extra_sources=(), include_file=False):
                     "sys/platform/pc98/storage/ext2_medium_ide.c", "sys/kern/mm/kmalloc.c",
                     "sys/kern/kstring.c", "sys/kern/kstring_c.c",
                     "-Wl,--gc-sections", "-lc", "-lgcc", "-o", exe], check=True)
-    return subprocess.check_output(["qemu-i386", exe], timeout=30)
+    def run(data):
+        return subprocess.check_output(["qemu-i386", exe], input=data, timeout=30)
+
+    return run(None) if inputs is None else [run(data) for data in inputs]
 
 
 def verify(config):

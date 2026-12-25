@@ -27,6 +27,7 @@ static const char *os32_msg(unsigned long id, const char *en) { (void)id; return
 #include <unistd.h>
 #include <dirent.h>
 #include <sys/stat.h>
+#include <errno.h>
 #include <sys/types.h>
 #define TAR_FILE_TYPE_FILE 1
 #define TAR_FILE_TYPE_DIR  2
@@ -145,6 +146,7 @@ int main(int argc, char **argv
 
 /* アーカイブの fd (同時に 1 本しか開かない) */
 static int g_fd = -1;
+#define TAR_ABORT_CREATE (-2)  /* 書庫を開けない、または書きかけの項目がある。 */
 
 static const char *open_error(int fd, const char *fallback)
 {
@@ -458,12 +460,12 @@ static int add_file(const char *path, const char *name, unsigned long size)
     err = mtar_write_file_header(&g_tar, name, (unsigned)size);
     if (err != MTAR_ESUCCESS) {
         err_path(path, mtar_strerror(err));
-        return -1;
+        return TAR_ABORT_CREATE;
     }
     fd = io_open_read(path);
     if (fd < 0) {
         err_path(path, os32_msg(M_OPEN));
-        return -1;
+        return TAR_ABORT_CREATE;
     }
     while (left > 0) {
         unsigned want = (left > (unsigned long)TAR_CHUNK)
@@ -472,13 +474,13 @@ static int add_file(const char *path, const char *name, unsigned long size)
         if (n <= 0 || (unsigned)n != want) {
             io_close(fd);
             err_path(path, os32_msg(M_READ));
-            return -1;
+            return TAR_ABORT_CREATE;
         }
         err = mtar_write_data(&g_tar, g_chunk, want);
         if (err != MTAR_ESUCCESS) {
             io_close(fd);
             err_path(path, mtar_strerror(err));
-            return -1;
+            return TAR_ABORT_CREATE;
         }
         left -= want;
     }
@@ -486,7 +488,7 @@ static int add_file(const char *path, const char *name, unsigned long size)
     return 0;
 }
 
-static int add_path(const char *path, int depth)
+static int add_path(const char *path, int depth, const char *archive)
 {
     unsigned long size = 0;
     int type = TAR_FILE_TYPE_FILE;
@@ -515,6 +517,19 @@ static int add_path(const char *path, int depth)
         return -1;
     }
 
+    /* 最初に格納できる入力が決まるまで、既存の書庫も切り詰めない。 */
+    if (g_fd < 0) {
+        g_fd = io_open_write(archive);
+        if (g_fd < 0) {
+            err_path(archive, open_error(g_fd, os32_msg(M_CREATE)));
+            return TAR_ABORT_CREATE;
+        }
+        /* 書庫自身が先頭の入力なら、切り詰めた後の大きさで格納する。 */
+        if (type == TAR_FILE_TYPE_FILE && io_stat(path, &size, &type) != 0) {
+            err_path(path, os32_msg(M_MISSING_PATH));
+            return TAR_ABORT_CREATE;
+        }
+    }
     if (type == TAR_FILE_TYPE_FILE) {
         return add_file(path, name, size);
     }
@@ -523,7 +538,7 @@ static int add_path(const char *path, int depth)
     err = mtar_write_dir_header(&g_tar, name);
     if (err != MTAR_ESUCCESS) {
         err_path(path, mtar_strerror(err));
-        return -1;
+        return TAR_ABORT_CREATE;
     }
     if (depth >= TAR_MAX_DEPTH) {
         err_path(path, os32_msg(M_DEPTH));
@@ -555,7 +570,9 @@ static int add_path(const char *path, int depth)
             rc = -1;
             continue;
         }
-        if (add_path(child, depth + 1) != 0) rc = -1;
+        int result = add_path(child, depth + 1, archive);
+        if (result == TAR_ABORT_CREATE) return result;
+        if (result) rc = -1;
     }
 
     g_pool_used = mark_pool;
@@ -569,26 +586,44 @@ static int cmd_create(const char *archive, int argc, char **argv, int first)
     int rc = TAR_EXIT_OK;
     int err;
 
-    g_fd = io_open_write(archive);
-    if (g_fd < 0) {
-        err_path(archive, open_error(g_fd, os32_msg(M_CREATE)));
-        return TAR_EXIT_FAIL;
-    }
+#ifdef HOST_TEST
+    struct stat st;
+    int fresh = lstat(archive, &st) < 0 && errno == ENOENT;
+#else
+    OS32_Stat st;
+    int fresh = g_api->sys_stat(archive, &st) == OS32_ERR_NOTFOUND;
+#endif
     mt_bind(&g_tar);
     g_pool_used = 0;
     g_ent_count = 0;
 
     for (i = first; i < argc; i++) {
-        if (add_path(argv[i], 0) != 0) rc = TAR_EXIT_FAIL;
+        int result = add_path(argv[i], 0, archive);
+        if (result == TAR_ABORT_CREATE) goto abort_create;
+        if (result) rc = TAR_EXIT_FAIL;
     }
 
+    if (g_fd < 0) return TAR_EXIT_FAIL;
     err = mtar_finalize(&g_tar);
     if (err != MTAR_ESUCCESS) {
         err_path(archive, mtar_strerror(err));
-        rc = TAR_EXIT_FAIL;
+        goto abort_create;
     }
     mtar_close(&g_tar);
     return rc;
+
+abort_create:
+    if (g_fd >= 0) {
+        mtar_close(&g_tar);
+        if (fresh) {
+#ifdef HOST_TEST
+            unlink(archive);
+#else
+            g_api->sys_unlink_target(archive);
+#endif
+        }
+    }
+    return TAR_EXIT_FAIL;
 }
 
 /* ======================================================================== */

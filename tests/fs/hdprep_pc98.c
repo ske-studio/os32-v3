@@ -180,7 +180,7 @@ static int check(void)
 static int check_refusals(char **argv)
 {
     const char *yes = "yes\n";
-    const char *busy = "device busy or reservation unavailable (-17)";
+    const char *busy = "device busy (-17) or not enough slots or memory for the reservation";
     for (int scenario = 0; scenario < 3; ++scenario) {
         root_device = scenario == 1 ? "hd0" : "fd0";
         mount_device = scenario == 0 ? "hd1" : scenario == 2 ? "hd0" : "";

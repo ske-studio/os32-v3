@@ -476,6 +476,12 @@ int vfs_part_busy(int unit, u32 start, u32 sectors)
     return -1;
 }
 
+const char *vfs_part_prefix(int slot)
+{
+    if ((unsigned)slot >= VFS_MAX_FS || !mounts[slot].in_use) return 0;
+    return mounts[slot].prefix;
+}
+
 static int vfs_register_mount(const char *prefix, const char *dev_name, const char *fstype,
                               const struct install_access *access, int usr)
 {

@@ -37,20 +37,23 @@ static int bulk_call(const struct link_xs_req *q, struct link_xs_info *info)
 int sfs_stream_read(u8 kind, const char *name, u16 name_len, u32 pos, void *buf, u32 size,
                     int reopen, struct link_xs_info *info)
 {
-    struct link_xs_req q = { kind, 0, reopen, name_len, name, pos, buf, size };
+    struct link_xs_req q = { kind, 0, reopen, name_len, name, pos, buf, size, 0 };
     return bulk_call(&q, info);
 }
 
-static int sfs_bulk_read(const char *path, void *buf, u32 size, u32 offset, int reopen,
+static int sfs_bulk_read(const char *path, void *buf, u32 size, u64 offset, int reopen,
                          struct link_xs_info *info)
 {
-    return sfs_stream_read(XS_FILE_R, path, kstrlen(path), offset, buf, size, reopen, info);
+    struct link_xs_req q = { XS_FILE_R, 0, reopen, kstrlen(path), path, offset, buf, size,
+                             sfs_persistent_client()->wide == 1 };
+    return bulk_call(&q, info);
 }
 
-static int sfs_bulk_write(const char *path, const void *buf, u32 size, u32 offset, unsigned flags)
+static int sfs_bulk_write(const char *path, const void *buf, u32 size, u64 offset, unsigned flags)
 {
     struct link_xs_req q = { XS_FILE_W, (flags & SFS_WF_TRUNC) ? XS_TRUNC : 0,
-                             0, kstrlen(path), path, offset, (u8 *)buf, size };
+                             0, kstrlen(path), path, offset, (u8 *)buf, size,
+                             sfs_persistent_client()->wide == 1 };
     return bulk_call(&q, 0);
 }
 

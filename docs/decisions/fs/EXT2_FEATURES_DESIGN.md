@@ -41,7 +41,7 @@ sys/fs/ext2/ext2_file.c の ext2_unlink と rmdir は dirent の型を使う。�
 ## 2 更新の規則
 
 - sys/fs/ext2/ext2_dir.c の ext2_add_entry は親がディレクトリと確認できた直後に INDEX_FL (0x1000) だけを落とし、成功経路の inode 書き戻しに含める。302 項目を線形に読めることを確認した。追加は先頭ブロックの .. の余白 (位置 24) にある索引の根を上書きし得る。先行書き込みは増やさず、削除と inode 番号だけの置換、SB の dir_index は変えない。
-- sys/fs/ext2/ext2_inode.c の ext2_truncate_blocks は file_acl が非ゼロなら属性 1 ブロック分の 2 または 8 セクタを i_blocks に残す。上書きはそこから加算する。削除時に属性ブロックが漏れる制限は残る。
+- sys/fs/ext2/ext2_inode.c の ext2_truncate_blocks は上書きなら file_acl と属性分の i_blocks (2 または 8 セクタ) を残す。最後の名前が消えた時は file_acl と i_blocks を 0 にして inode を先に書く。属性の参照数が 2 以上なら 1 減らし、それ以外はブロックを返す。範囲外や見出し不一致なら属性ブロックには触れず、消す事は最後まで進めて漏れの印を付け、呼び手が EXT2_ERR_IO を返す。
 - Linux の短いシンボリックリンク (59 B 以下) とデバイスの inode は、block[] にブロック番号でない物を持つ。ext2_truncate_blocks は、通常のファイルとディレクトリの外で i_blocks が属性の分しか無ければ、block[] を解放しない。リンクは `rm` で消せる (たどる機能は無い)。
 - sys/fs/ext2/ext2_fmt.c の fmt_write_super は ext2.h の FILETYPE と SPARSE_SUPER の定数を共有する。形式は不変。
 
@@ -61,7 +61,7 @@ PC-98 は根の失敗で root panic、PowerMac では sys/platform/powermac/root
 
 設計時に調べた NP21/W の os32.nhd は rev 1、1024 B、inode 128、COMPAT ext_attr・resize_inode・dir_index、INCOMPAT 2、RO_COMPAT 3、state 0 で通る。60 ディレクトリに索引はなく属性・三重間接・2 GiB 超もなかった。installer、hdprep、format、PowerMac の根は COMPAT 0、INCOMPAT 2、RO_COMPAT 1 で通る。配布 FD・ISO は ext2 を含まない。
 
-ext2_mount_features は模型円盤で format 直後と COMPAT 0x3c・RO_COMPAT 3 を許可し、recover・extents・64bit・filetype 無し・未知の RO_COMPAT 単独・2048 B・rev 0・16,385 グループを無書き込みで拒否すること、§2 の flags と blocks を調べる。変異は INCOMPAT 比較、ブロックサイズ比較、INDEX_FL 解除の各省略。ext2_format_shell の種は `-O none,filetype` にする。
+ext2_mount_features は模型円盤で format 直後と COMPAT 0x3c・RO_COMPAT 3 を許可し、recover・extents・64bit・filetype 無し・未知の RO_COMPAT 単独・2048 B・rev 0・16,385 グループを無書き込みで拒否すること、§2 の flags と blocks を調べる。1 KiB・4 KiB の実像で単独・共有・最後の共有先の削除、置き換え、rmdir、属性付き短リンクの削除を試し、空き数・削除 inode・65 番の使用ビットと e2fsck -fn を確認する。変異は INCOMPAT・サイズ比較、INDEX_FL 解除、短リンクの判定の省略、共有中の解放、削除時の属性の残留。ext2_format_shell の種は `-O none,filetype` にする。
 
 ## 5 両機種の受入
 
@@ -69,7 +69,7 @@ losetup と `mount /m lo0 ext2` を使う。成功例は ls・読み書き・umo
 
 - 成功は `mke2fs -t ext2 -b 4096`、`mke2fs -t ext2 -b 1024 -I 128`、同じ条件の -I 256、再生不要の `mke2fs -t ext3 -b 1024`。
 - 拒否は `mke2fs -t ext2 -b 2048`、`mke2fs -t ext4 -b 1024`、`mke2fs -t ext3 -b 1024` に `debugfs -w -R "feature needs_recovery"` を施した像。
-- 300 個入りのディレクトリを `e2fsck -fyD` で索引付きにし、1 個作成後に debugfs stat の Flags が 0x0。索引付きで rename・unlink・mkdir・rmdir も試す。setfattr で外部属性を付けた小ファイルの上書きと、`ln -s` で作った短いリンクの `rm` も試す。各操作後に整合を確認する。
+- 300 個入りのディレクトリを `e2fsck -fyD` で索引付きにし、1 個作成後に debugfs stat の Flags が 0x0。索引付きで rename・unlink・mkdir・rmdir も試す。setfattr で外部属性を付けた小ファイルを上書きし、続けて `rm` して `e2fsck -fn` が問題を報告しないことを確かめる。`ln -s` で作った短いリンクの `rm` も試す。各操作後に整合を確認する。
 - NP21/W は現行 NHD で root OK、PowerMac は HDD 起動。Ra266 の実物は未確認のため、**更新前に HDD の SB を読んで適合を確認する**。個別承認後に HDD 起動と ver を確認する。復旧用に /boot/vmkernel.old と救済 FD を用意する。
 
 番号付きの後続区画を format して表示を確かめ、mount・df・4 GiB 超の書き込みと追記・削除・再起動後の読み取りを両機種で確認する。後続区画の作成と修復には同じ 4 KiB 対応版の核と fsck を使う。root-split の統合時には両機種で paging の後に boot_usr_mount が来ることを確認する。

@@ -311,6 +311,7 @@ int ext2_write_sector(Ext2Ctx *ctx, u32 block_num, u32 sect, const void *buf);
  * **1 度だけ**試みる (失敗してもメモリ上の状態は立てる)。何度呼んでもよい。 */
 void ext2_fs_error(Ext2Ctx *ctx);
 /* 書き込み系操作の入口で呼ぶ。エラー状態なら EXT2_ERR_ROFS、そうでなければ EXT2_OK */
+int ext2_check_mode(const u8 *sb);
 int ext2_check_writable(Ext2Ctx *ctx);
 u32 ext2_current_time(void);
 /* ext2_mem_copy/ext2_mem_zero/ext2_str_len/ext2_str_ncmp は
@@ -384,8 +385,8 @@ int ext2_bmap_set(Ext2Ctx *ctx, Ext2Inode *inode, u32 file_block, u32 phys_block
  * (旧 ext2_free_all_blocks は「返してから呼び手が inode を書く」順序で、
  * その間の失敗で相互リンクが起きた。取り違えを防ぐため名前ごと廃止)。 */
 
-/* inode ino のポインタ・blocks・size を 0 にして**先に書き**、その後で
- * ブロックを返す。戻り値 EXT2_OK = 媒体上の inode はもう何も指さない
+/* データの参照と size を 0 にし、links_count が 0 なら属性も外して先に書く。
+ * EXT2_OK = 外したブロックを媒体上の inode が指さなくなった後で解放した
  * (*leaked = 1 なら一部を返せず漏れた) / 負値 = inode を書けず**何も返して
  * いない** (*inode のポインタは元に戻してある)。 */
 int ext2_truncate_blocks(Ext2Ctx *ctx, u32 ino, Ext2Inode *inode, int *leaked);

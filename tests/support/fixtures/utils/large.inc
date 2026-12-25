@@ -1,4 +1,4 @@
-/* A 10 GiB regular file and an empty archive sink. */
+/* A 10 GiB regular file. Refusing it must leave the archive untouched. */
 #include <string.h>
 #include "ls.h"
 #include "msg/os32_msg.h"
@@ -7,7 +7,21 @@
 const char *os32_msg(unsigned long id, const char *en) { return en; }
 void os32_msg_bind(const char *s, void *(*alloc)(unsigned long), unsigned long n) {}
 static int tty(int fd) { return 0; }
-static int narrow(const char *path, OS32_Stat *st) { return OS32_ERR_OVERFLOW; }
+extern int _open(const char *, int, ...);
+extern int _read(int, void *, int);
+extern int _close(int);
+extern int _write(int, void *, int);
+extern int _lseek(int, int, int);
+
+static int narrow(const char *path, OS32_Stat *st)
+{
+    if (!strcmp(path, "big") || !strcmp(path, "overflow")) return OS32_ERR_OVERFLOW;
+    int fd = _open(path, O_RDONLY);
+    if (fd < 0) return OS32_ERR_NOTFOUND;
+    st->st_size = _lseek(fd, 0, SEEK_END);
+    _close(fd);
+    return 0;
+}
 static int wide(const char *path, OS32_Stat64 *st, u32 size)
 {
     *st = (OS32_Stat64){.st_mode = OS_S_IFREG, .st_size_lo = 0x80000000, .st_size_hi = 2};
@@ -19,17 +33,15 @@ int os32_ls(const char *path, DirCallback visit, void *ctx)
     visit(&e, ctx);
     return 0;
 }
-extern int _open(const char *, int, ...);
-extern int _read(int, void *, int);
-extern int _close(int);
-extern int _lseek(int, int, int);
-
 static unsigned long long cursor;
 static const unsigned long long end_big = 10ULL << 30;
 static int file_open(const char *path, int mode)
 {
     if (!strcmp(path, "overflow")) return OS32_ERR_OVERFLOW;
-    if (mode & KAPI_O_CREAT) return 4;
+    if (mode & KAPI_O_CREAT) {
+        if (!strcmp(path, "archive")) exit(2); /* Reject big before opening the output. */
+        return _open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    }
     if (!strcmp(path, "bad")) return 98;
     cursor = 0;
     if (strcmp(path, "big")) return _open(path, O_RDONLY);
@@ -71,7 +83,7 @@ static int file_read(int fd, void *buf, u32 n)
     if (cursor == end_big) memcpy((char *)buf + n - 3, "\nX\n", 3);
     return n;
 }
-static int file_write(int fd, const void *buf, u32 n) { return n; }
+static int file_write(int fd, const void *buf, u32 n) { return _write(fd, (void *)buf, n); }
 
 extern int main(int, char **, KernelAPI *);
 void run(int argc, char **argv)

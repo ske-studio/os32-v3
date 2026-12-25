@@ -210,12 +210,13 @@ static int format_partition(const char *name, const char *fs)
     int part = hd_partition_number(name + 3);
     if (part < 0 || (fs && strcmp(fs, "fat") && strcmp(fs, "ext2"))) return -1;
     if (fs && !strcmp(fs, "fat")) {
-        sh_msg(ATTR_RED, M_FORMAT_UNSUPPORTED);
+        sh_msg(ATTR_RED, M_FORMAT_FAT);
         return SH_STATUS_ERROR;
     }
     int unit = name[2] - '0';
     if (g_api->ide_write_sectors(unit, 0, 0, NULL)) {
-        sh_msg(ATTR_RED, M_FORMAT_DENIED);
+        if (sh_terminal_input) sh_msg(ATTR_RED, M_FORMAT_CUI);
+        else sh_msg(ATTR_RED, M_FORMAT_DENIED);
         return SH_STATUS_ERROR;
     }
     if (!sh_ask_yes(M_FORMAT_CONFIRM, name)) {
@@ -224,7 +225,7 @@ static int format_partition(const char *name, const char *fs)
     }
     int rc = g_api->ext2_format(OS32_DRV_HDPART(unit, part), 0);
     if (!rc) sh_msg(ATTR_GREEN, M_FORMAT_DONE);
-    else if (rc == -18 && !fs) sh_msg(ATTR_RED, M_FORMAT_UNSUPPORTED);
+    else if (rc == -18 && !fs) sh_msg(ATTR_RED, M_FORMAT_FAT);
     else if (rc == -18) sh_msg(ATTR_RED, M_FORMAT_PART_FAT, part);
     else if (rc == -13) sh_msg(ATTR_RED, M_FORMAT_PART_UNKNOWN, part);
     else if (rc == -3) sh_msg(ATTR_RED, M_FORMAT_PART_MISSING, part);
@@ -245,6 +246,10 @@ static int cmd_format(int argc, char **argv)
         ret = format_partition(p, argc == 3 ? argv[2] : NULL);
         if (ret < 0) goto usage;
         return ret;
+    }
+    if (p[0] == 'h' && p[1] == 'd' && p[2] >= '0' && p[2] <= '3' && !p[3]) {
+        sh_msg(ATTR_RED, M_FORMAT_NUMBER, p[2]);
+        return SH_STATUS_USAGE;
     }
     if (p[0] == 'l' && p[1] == 'o') {
         p += 2;
@@ -687,7 +692,7 @@ static const ShellCmd sys_cmds[] = {
     { "lsblk",  cmd_lsblk,    "",              M_HELP_LSBLK },
     { "dev",    cmd_lsblk,    "",              M_HELP_DEV },
     { "ide",    cmd_ide,    "[0-3]",         M_HELP_IDE },
-    { "format", cmd_format, "<0-3|hdN|lo0-lo3> [SECTORS]", M_HELP_FORMAT },
+    { "format", cmd_format, "<0-3|hdN|lo0-lo3> [SECTORS] | hdUpN [ext2]", M_HELP_FORMAT },
     { "os32gui",cmd_os32gui,"[on|off|-t seconds]", M_HELP_OS32GUI },
     { "gfxmode",cmd_gfxmode,"<backend>|list [bpp]|monitor [<h-h> <v-v> <MHz>|none]|test <bpp>|test <WxH> [bpp] [Hz]|set <bpp>|set <WxH> [bpp] [Hz]|set default|diag stripes|altwin|off",M_HELP_GFXMODE },
     { "gfinit", shell_cmd_gfinit, "inspect <sid> | abort <sid> --allow-write", M_HELP_GFINIT },

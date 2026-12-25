@@ -184,6 +184,12 @@ static int cmd_delete(void)
     if (!disk.parts[i].type || disk.parts[i].invalid) return -1;
     if (disk.parts[i].locked) return -1;
     int old = locate(&disk.parts[i], original);
+    if (!disk.numbered && !changed(i)) old = i;
+    if (old >= 0 && *mounts[old]) {
+        os32_msg_printf(M_BUSY, i + 1, mounts[old]);
+        putchar('\n');
+        return 1;
+    }
     if (old >= 0) deleted[old] = 1;
     if ((i == boot || (old >= 0 && original[old].protected)) && !root) {
         os32_msg_printf(M_WARNING, i + 1);
@@ -307,7 +313,7 @@ int main(int argc, char **argv, KernelAPI *api)
             int result = line[0] == 'n' ? cmd_new() : cmd_delete();
             if (result == FDISK_ERR_LIMIT) puts(os32_msg(M_RANGE_LIMIT));
             else if (result < 0) puts(os32_msg(M_INVALID));
-            else cmd_print();
+            else if (!result) cmd_print();
         } else puts(os32_msg(M_HELP));
     }
 }

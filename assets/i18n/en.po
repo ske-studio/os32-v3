@@ -281,6 +281,10 @@ msgid "mount_serial"
 msgstr "mount: serialfs is mounted only by 'sfs run' (from rshell_serial.py --serve-host)\n"
 
 msgctxt "app:sh"
+msgid "mount_fat_part"
+msgstr "mount: FAT does not support hd%cpN. Attach a FAT image with losetup and mount lo0.\n"
+
+msgctxt "app:sh"
 msgid "mount_failed"
 msgstr "mount: failed %d\n"
 
@@ -607,6 +611,18 @@ msgstr "device busy or reservation unavailable"
 msgctxt "app:sh"
 msgid "format_unknown"
 msgstr "unknown error"
+
+msgctxt "app:sh"
+msgid "format_fat"
+msgstr "format: Cannot create FAT. Use fdisk -l to find an OS32 partition for ext2.\n"
+
+msgctxt "app:sh"
+msgid "format_number"
+msgstr "format: missing partition number. Run fdisk -l, then use format hd%cpN.\n"
+
+msgctxt "app:sh"
+msgid "format_cui"
+msgstr "cui only: format. Run format from the CUI shell.\n"
 
 msgctxt "app:sh"
 msgid "format_unsupported"
@@ -1058,7 +1074,7 @@ msgstr "disk write not allowed (-1)"
 
 msgctxt "app:sh"
 msgid "hd_busy"
-msgstr "device busy or reservation unavailable (-17)"
+msgstr "device busy (-17) or not enough slots or memory for the reservation"
 
 msgctxt "app:sh"
 msgid "hd_io"
@@ -1083,6 +1099,10 @@ msgstr "disk layout is not usable"
 msgctxt "app:sh"
 msgid "hd_size"
 msgstr "size must be 8..131072 (MiB)"
+
+msgctxt "app:sh"
+msgid "hd_min_area"
+msgstr "partition does not fit: after alignment it must be at least 8 MiB and at least as large as any existing root partition (PC-98 8 heads, 17 sectors: try 9 MiB)"
 
 msgctxt "app:sh"
 msgid "hd_capacity"
@@ -1371,10 +1391,6 @@ msgstr "Start remote shell host"
 msgctxt "app:sh"
 msgid "help_send"
 msgstr "Send text via serial"
-
-msgctxt "app:sh"
-msgid "help_hotdeploy"
-msgstr "Write staging buffer to file (no args: report buffer address)"
 
 msgctxt "app:sh"
 msgid "help_recv"
@@ -4226,6 +4242,21 @@ msgstr "Another terminal is reading output"
 msgctxt "app:mucom"
 msgid "slots_full"
 msgstr "mucom: all 4 application slots are in use\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "scheduled"
+msgstr "fsck: / is in use and cannot be repaired now.\nfsck: it will be checked at the next startup (%s). Type: reboot\nfsck: to look now without changing anything: fsck -n /\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "request_failed"
+msgstr "fsck: could not schedule the check of /\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "root_backup"
+msgstr "fsck: cannot use -b to repair the startup partition.\nBoot from another OS32 HDD. Find the damaged partition with fdisk -l 1.\nExample for partition 3: fsck -b %s hd1p3\n"
 
 #. max-cols: 80
 msgctxt "app:fsck"

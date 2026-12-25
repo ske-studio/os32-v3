@@ -9,6 +9,7 @@
 #include <stdlib.h>
 
 #include "usr_mount.h"
+#include "sys/include/platform_hd_drive.h"
 
 static int usr_config(char *dev, char *skip)
 {
@@ -124,6 +125,12 @@ static int cmd_mount(int argc, char **argv)
         return SH_STATUS_USAGE;
     }
     ret = g_api->sys_mount(argv[1], argv[2], argv[3]);
+    const char *dev = argv[2];
+    if (ret == OS32_ERR_IO && !strcmp(argv[3], "fat") && dev[0] == 'h' && dev[1] == 'd' &&
+        dev[2] >= '0' && dev[2] <= '3' && hd_partition_number(dev + 3) > 0) {
+        sh_msg(ATTR_RED, M_MOUNT_FAT_PART, dev[2]);
+        return SH_STATUS_ERROR;
+    }
     if (ret != 0) {
         sh_msg(ATTR_RED, M_MOUNT_FAILED, ret);
         return SH_STATUS_ERROR;
@@ -509,7 +516,7 @@ static int cmd_dd(int argc, char **argv)
 
 
 static const ShellCmd mnt_cmds[] = {
-    { "mount",     cmd_mount,     "PREFIX DEV FS",                    M_HELP_MOUNT },
+    { "mount",     cmd_mount,     "PREFIX DEV FS | --usr [DEV|off|on|none]", M_HELP_MOUNT },
     { "umount",    cmd_umount,    "PREFIX",                           M_HELP_UMOUNT },
     { "sync",      cmd_sync,      "",                                 M_HELP_SYNC },
     { "exec",      cmd_exec,      "FILE.BIN",                         M_HELP_EXEC },

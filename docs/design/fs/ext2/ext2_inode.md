@@ -27,6 +27,9 @@ rm・O_TRUNC・rename で旧ファイルを返す間の bitmap は読み 8 回�
 
 - **参照を外してから解放**: inode が指すブロックを先に再利用すると、失敗時に別ファイルと共有される。
   inode のポインタをゼロにして媒体へ書いてから解放し、失敗時は漏れを許して参照を守る (`sys/fs/ext2/ext2_inode.c`, `sys/fs/ext2/ext2_inode.c`)。
+  最後の名前が消えた時だけ file_acl も外し、ext2_inode_xattr.inc で属性の参照を減らす。
+  共有なら見出しを読み書きし、単独なら見出しを読んでビットマップを読み書きする。
+  属性を返した後でも、データ解放と空き数の同期が済む前の停止では漏れや数のずれが残り得る。
   I/O 失敗を空きや不存在に変換しない。回帰は `test_b8_open.py (旧版 6455da9bbf55)`。
 
 D6の未公開builderはext2_write_release_blocksを使い、同じ解放走査でmetadata IO後の

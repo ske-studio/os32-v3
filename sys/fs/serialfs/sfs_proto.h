@@ -92,6 +92,9 @@
 #define SFS_T_RENAME       0x17    /* old path, new path */
 #define SFS_T_UNLINK_TARGET 0x18   /* unlink resolved target */
 #define SFS_T_SAME_FILE    0x19    /* two paths; response: one boolean byte */
+#define SFS_T_STAT64       0x1A    /* STAT with u64 size */
+#define SFS_T_LIST64       0x1B    /* LIST with u64 sizes */
+#define SFS_STAT64_RSP_LEN 13
 #define SFS_T_LOG          0x20    /* 片道 (ゲスト → ホスト): 溜めた出力の断片 */
 #define SFS_T_EXIT         0x21    /* 片道: code i32, dropped u32, flags u32 */
 #define SFS_T_DUMP         0x22    /* 片道 (LAN): kdebug peek。addr u32 + data、番号は通し番号 */

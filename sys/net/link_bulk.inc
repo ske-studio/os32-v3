@@ -6,7 +6,8 @@ enum { XS_IDLE, XS_OPENING, XS_RUN };
 static struct link_xs {
     u8 state;            /* XS_IDLE / XS_OPENING / XS_RUN */
     u8 kind, oflags, shift, ra;   /* shift: 0 = バイト、9 = セクタ。ra: 先読みの枚数 (4 か 16) */
-    u8 tries, hole_sent, reopened, opened, pending; u16 name_len;
+    u8 tries, hole_sent, reopened, opened, pending, wide; u16 name_len;
+    u64 org;
     u32 rid, pos_app, pos_rx, grant, end;  /* 読み: 読み手の次 / 順に受けた次。書き: 送る次 / 確認済み */
     u32 size_lo, size_hi, mtime_lo, mtime_hi; i32 status;
     u32 due_us, rto_us;
@@ -99,32 +100,36 @@ i32 link_xs_begin(const struct link_xs_req *q)
 {
     if (!q || !q->name || !q->name_len || q->name_len > sizeof(xs.name) ||
         (q->size && !q->buf) || q->kind < XS_FILE_R || q->kind > XS_FILE_W ||
-        (q->kind == XS_IMAGE_R && (q->size & 511)) ||
-        q->pos > U32_MAX - (q->size >> (q->kind == XS_IMAGE_R ? 9 : 0)))
+        (q->kind == XS_IMAGE_R && (q->wide || (q->size & 511))) ||
+        (!q->wide && q->pos > U32_MAX - (q->size >> (q->kind == XS_IMAGE_R ? 9 : 0))))
         return OS32_ERR_INVAL;
     if (link_state != LINK_S_UP) return OS32_ERR_AGAIN;
-    int same = xs.state == XS_RUN && xs.kind == q->kind &&
+    u64 rel = q->pos - xs.org;
+    int same = xs.wide == q->wide && xs.state == XS_RUN && xs.kind == q->kind &&
                xs.name_len == q->name_len && !kstrncmp(xs.name, q->name, q->name_len);
     xs.buf = q->buf;
     xs.want = q->size;
     xs.done = xs.opened = xs.reopened = 0;
     xs.status = 0;
-    if (!same || q->reopen || (q->kind == XS_FILE_W ?
-        (q->oflags & XS_TRUNC) || q->pos != xs.pos_rx :
-        q->pos < xs.pos_app || q->pos > xs.pos_rx)) {
+    if (!same || q->reopen || q->pos < xs.org ||
+        (q->wide && rel >= 0x80000000u) || (q->kind == XS_FILE_W ?
+        (q->oflags & XS_TRUNC) || rel != xs.pos_rx :
+        rel < xs.pos_app || rel > xs.pos_rx)) {
         xs.kind = q->kind;
         xs.shift = q->kind == XS_IMAGE_R ? 9 : 0;
         xs.oflags = q->oflags;
         xs.name_len = q->name_len;
         kmemcpy(xs.name, q->name, q->name_len);
-        xs_open(q->pos);
+        xs.wide = q->wide;
+        xs.org = q->wide ? q->pos : 0;
+        xs_open(q->pos - xs.org);
     } else {
         xs_progress();
         xs.ra = XS_PF_FRAMES;
         if (xs.kind == XS_FILE_W) xs.pos_app = xs.pos_rx;
         else {
-            u32 skip = (q->pos - xs.pos_app) << xs.shift;
-            xs.pos_app = q->pos;
+            u32 skip = ((u32)rel - xs.pos_app) << xs.shift;
+            xs.pos_app = (u32)rel;
             xs.pf_head = (xs.pf_head + skip) % XS_PF_BYTES;
             xs.pf_len -= skip;
             while (xs.pf_len && xs.done < xs.want) {
@@ -163,7 +168,7 @@ static void xs_receive(u8 op, u8 flags, u32 rid, u32 seq, u32 ack, const u8 *pl,
         if (status < 0) {
             if (status == OS32_ERR_STALE && xs.buf && !xs.reopened) {
                 xs.reopened = 1;
-                xs.oflags = 0;
+                xs.oflags &= ~XS_TRUNC;
                 xs_open(xs.kind == XS_FILE_W ? xs.pos_rx : xs.pos_app);
             } else {
                 xs.state = XS_IDLE;
@@ -175,8 +180,10 @@ static void xs_receive(u8 op, u8 flags, u32 rid, u32 seq, u32 ack, const u8 *pl,
             xs.size_hi = le32_rd(o->size_hi);
             xs.mtime_lo = le32_rd(o->mtime_lo);
             xs.mtime_hi = le32_rd(o->mtime_hi);
+            u64 size = ((u64)xs.size_hi << 32) | xs.size_lo;
+            u64 left = size > xs.org ? size - xs.org : 0;
             xs.end = xs.shift ? (xs.size_hi << 23) | (xs.size_lo >> 9) :
-                     xs.size_hi ? U32_MAX : xs.size_lo;
+                     left > U32_MAX ? U32_MAX : (u32)left;
             if (xs.kind == XS_FILE_W) xs.grant = ack;
             xs.state = XS_RUN;
             xs_progress();
@@ -228,11 +235,18 @@ static int link_bulk_one(void)
     }
     if (xs.state == XS_OPENING) {
         if (!xs.pending) return 0;
-        u8 body[257] = { xs.kind, xs.oflags };
-        kmemcpy(body + 2, xs.name, xs.name_len);
+        u8 body[265] = { xs.kind, xs.oflags };
+        u16 head = 2;
+        if (xs.wide) {
+            body[1] |= XS_ORG;
+            le32_wr(body + 2, (u32)xs.org);
+            le32_wr(body + 6, xs.org >> 32);
+            head += 8;
+        }
+        kmemcpy(body + head, xs.name, xs.name_len);
         u32 grant = write ? 0 : xs_limit();
         if (!link_send(LINK_OP_S_OPEN, 0, xs.pos_app, grant, xs.rid,
-                       body, xs.name_len + 2)) return -1;
+                       body, xs.name_len + head)) return -1;
         xs.grant = grant;
         xs.pending = 0;
     } else if (write) {

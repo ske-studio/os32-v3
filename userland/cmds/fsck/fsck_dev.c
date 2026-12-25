@@ -60,11 +60,26 @@ int fsck_prepare(KernelAPI *kernel, const char *name, const char *mode)
         printf(os32_msg(M_BUSY), name);
     else if (state == OS32_ERR_NOSYS)
         printf("%s", os32_msg(M_CONSOLE));
-    else if (state < 0 || (repair && (state == 2 || (state == 1 && !find_mount(name)))))
+    else if (state < 0 || (repair && state == 1 && !find_mount(name)))
         printf(os32_msg(M_UNSUPPORTED), name);
     else
         return state;
     return -1;
+}
+
+int fsck_schedule(const char *name, const char *mode, const char *backup)
+{
+    if (backup) {
+        printf(os32_msg(M_ROOT_BACKUP), backup);
+        return 1;
+    }
+    int yes = mode && !strcmp(mode, "-y");
+    if (api->ext2_check_request(name, yes ? 2 : 1)) {
+        printf("%s", os32_msg(M_REQUEST_FAILED));
+        return 8;
+    }
+    printf(os32_msg(M_SCHEDULED), yes ? "-y" : "-p");
+    return 4;
 }
 
 int fsck_detach(int state)

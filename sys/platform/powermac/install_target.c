@@ -226,9 +226,9 @@ int platform_hdprep_probe(KernelAPI *api, const HdprepPlan *p)
     switch (rc) {
     case 0: return 0;
     case OS32_ERR_BUSY:
-    case OS32_ERR_FULL:  rc = HDPREP_E_BUSY; break;
+    case OS32_ERR_FULL:
+    case OS32_ERR_NOSPC: rc = HDPREP_E_BUSY; break;
     case OS32_ERR_INVAL: rc = HDPREP_E_INVAL; break;
-    case OS32_ERR_NOSPC: rc = HDPREP_E_TOO_SMALL; break;
     default:             rc = HDPREP_E_IO; break;
     }
     return rc;

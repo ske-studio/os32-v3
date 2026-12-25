@@ -229,7 +229,7 @@ FIXED_MUTATIONS = {
     ("part_name_host", "pc98"): ["part_drop_number", "part_allow_overlap"],
     ("fsck_ext2_host", "pc98"): ["fsck_ignore_acl", "fsck_ignored_unrepairable", "fsck_orphan_parent_links", "fsck_partial_propagate", "fsck_clear_neighbor", "fsck_clear_full", "fsck_group_table"],
     ("fsck_ext2_host", "powermac"): ["fsck_short_seek"],
-    ("fsck_root_gate", "pc98"): ["fsck_mounted_write"],
+    ("fsck_root_gate", "pc98"): ["fsck_request_left", "fsck_mounted_write"],
     ("fsck_root_gate", "powermac"): [],
     ("kapi_abi", "pc98"): ["changed_slot", "reserve_grows"],
     ("kapi_abi", "core"): [],

@@ -5031,7 +5031,7 @@ mutations = [
  { id = "gem_ignore_load_failure", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/gem_boot.c", old = "return rc ? 0 : &slot.drv;", new = "return &slot.drv;", fail = "GEM load failure ignored" },
  { id = "direct_lan_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_lan_poll(ppc_read_tb64());\n        pm_usb_boot(info->tb_hz);", fail = "direct LAN poll at initialized" },
  { id = "poll_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_usb_poll();\n        pm_usb_boot(info->tb_hz);", fail = "USB poll before initialization complete" },
- { id = "usb_before_host", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz);\n#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif\n        pm_loop_boot();\n        kernel_mount_children(vfs_devname(\"/\"));\n#if PM_RH_BAND == 2\n        pm_rh_stage(13);\n#endif\n        if (!pm_console_text_start()) boot_splash_begin();\n        /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */\n        u32 fb_w, fb_h;\n        pm_console_text_size(&fb_w, &fb_h);\n        if (fb_w && fb_h)\n            pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,\n                                       fb_h > 32768 ? 32767 : fb_h - 1);\n        pm_usb_boot(info->tb_hz);", new = "#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif\n        pm_loop_boot();\n        kernel_mount_children(vfs_devname(\"/\"));\n#if PM_RH_BAND == 2\n        pm_rh_stage(13);\n#endif\n        if (!pm_console_text_start()) boot_splash_begin();\n        /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */\n        u32 fb_w, fb_h;\n        pm_console_text_size(&fb_w, &fb_h);\n        if (fb_w && fb_h)\n            pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,\n                                       fb_h > 32768 ? 32767 : fb_h - 1);\n        pm_usb_boot(info->tb_hz);\n        (void)pm_hostfs_boot(info->tb_hz);", fail = "host and USB initialization order" },
+ { id = "usb_before_host", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz);\n#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif\n        pm_loop_boot();\n        kernel_mount_children(vfs_devname(\"/\"));\n#if OS32_FEATURE_IDE && !PM_PRODUCT_BOOT\n        if (pm_root_unit == -1) pm_media_disks();\n#endif\n#if PM_RH_BAND == 2\n        pm_rh_stage(13);\n#endif\n        if (!pm_console_text_start()) boot_splash_begin();\n        /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */\n        u32 fb_w, fb_h;\n        pm_console_text_size(&fb_w, &fb_h);\n        if (fb_w && fb_h)\n            pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,\n                                       fb_h > 32768 ? 32767 : fb_h - 1);\n        pm_usb_boot(info->tb_hz);", new = "#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif\n        pm_loop_boot();\n        kernel_mount_children(vfs_devname(\"/\"));\n#if OS32_FEATURE_IDE && !PM_PRODUCT_BOOT\n        if (pm_root_unit == -1) pm_media_disks();\n#endif\n#if PM_RH_BAND == 2\n        pm_rh_stage(13);\n#endif\n        if (!pm_console_text_start()) boot_splash_begin();\n        /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */\n        u32 fb_w, fb_h;\n        pm_console_text_size(&fb_w, &fb_h);\n        if (fb_w && fb_h)\n            pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,\n                                       fb_h > 32768 ? 32767 : fb_h - 1);\n        pm_usb_boot(info->tb_hz);\n        (void)pm_hostfs_boot(info->tb_hz);", fail = "host and USB initialization order" },
  { id = "late_registration", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "work_rc = idle_work_register(pm_link_service_once);", new = "\n#define pm_usb_boot(hz) do { pm_usb_boot(hz); work_rc = idle_work_register(pm_link_service_once); } while (0)", fail = "missing early registration" },
  { id = "late_lan", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (lan_started) pm_link_enable_lan();", new = "\n#define pm_link_enable_usb() do { if (lan_started) pm_link_enable_lan(); pm_link_enable_usb(); } while (0)", fail = "late LAN ownership" },
  { id = "ignore_full", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (!work_rc && dev->gmac_ready", new = "if (dev->gmac_ready", fail = "unexpected LAN start" },
@@ -5369,7 +5369,7 @@ mutations = [
     { id = "stage2_ata", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "spt = cached.sectors;", new = "spt = hg.bios_spt;", fail = "stage2 write hdd-invalid" },
     { id = "stage2_image", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "if (stage2_read_file(api, image, data, INST_LOADER_MAX, STAGE2_HDD_IMAGE))", new = "if (stage2_read_file(api, image, data, INST_LOADER_MAX, STAGE2_HDD_IMAGE) && 0)", fail = "stage2 write hdd-size-8193" },
     { id = "stage2_open_size", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "kind == STAGE2_HDD_IMAGE &&", new = "0 &&", fail = "stage2 write hdd-grew" },
-    { id = "stage2_host", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "!dev || (!target_streq(dev, \"hostdrv\") && !target_streq(dev, \"COM1\"))", new = "dev && *dev && (!target_streq(dev, \"hostdrv\") && !target_streq(dev, \"COM1\"))", fail = "stage2 write hdd-absent" },
+    { id = "stage2_host", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "!dev || (!target_streq(dev, \"hostdrv\") && !target_streq(dev, \"COM1\") &&\n                 !target_streq(dev, \"LAN\"))", new = "dev && *dev && (!target_streq(dev, \"hostdrv\") && !target_streq(dev, \"COM1\") && !target_streq(dev, \"LAN\"))", fail = "stage2 write hdd-absent" },
     { id = "stage2_short", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "return n == (int)size ? 0 : -1;", new = "return n >= 0 ? 0 : -1;", fail = "stage2 write hdd-short" },
     { id = "stage2_ipl", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "!ih_memeq(ih_lba0 + INST_IPL_OFF_ID, (const u8 *)\"IPL1\", 4)", new = "0", fail = "stage2 update ipl-4" },
     { id = "stage2_bios", config = "pc98", when = "after_build", replace = "sys/platform/pc98/install_target.c", old = "!hg.bios_queried || !hg.bios_valid", new = "!hg.bios_queried", fail = "stage2 update invalid" },
@@ -5477,7 +5477,7 @@ x86_seconds = { pc98 = 64 }
 spec = { path = "docs/decisions/sound/V86_SOFT86_STAGE2_DESIGN.md", section = "カーネル V86 へ移した標本クロックの受入" }
 subsystem = "sound"
 level = "L2"
-sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "build/os32snd.mk", "sys/hal/sound/snd2_stream.c", "userland/cmds/v86.c", "userland/lib/snd", "lib/os32_opna", "sys/platform/pc98/legacy", "tests/sound/irq12_delivery.py", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fail.h"]
+sources = ["sys/dev/sound/soft_opna", "sys/include/soft_opna_contract.h", "build/os32snd.mk", "build/opna.mk", "sys/hal/sound/snd2_stream.c", "userland/cmds/v86.c", "userland/lib/snd", "lib/os32_opna", "sys/platform/pc98/legacy", "tests/sound/irq12_delivery.py", "tests/support/fixtures/irq12_delivery", "tests/support/fixtures/fail.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -5545,7 +5545,7 @@ x86_seconds = { pc98 = 41 }
 spec = { path = "docs/decisions/sound/MUCOM88_PORT_DESIGN.md", section = "内部標本の時計と提出" }
 subsystem = "sound"
 level = "L1"
-sources = ["lib/os32_opna", "tests/support/fixtures/mucom88", "tests/support/fixtures/sndl_frames", "build/os32snd.mk", "sdk/rust/i386-os32-snd.json"]
+sources = ["lib/os32_opna", "tests/support/fixtures/mucom88", "tests/support/fixtures/sndl_frames", "build/os32snd.mk", "build/opna.mk", "sdk/rust/i386-os32-snd.json"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -6263,7 +6263,7 @@ mutations = [
     { id = "fdisk_visible_end", config = "pc98", when = "after_build", replace = "sys/fs/pc98pt_edit.c", old = "len > bios - start ? bios - start : len", new = "len", fail = "FAIL visible end" },
     { id = "fdisk_hidden_gap", config = "pc98", when = "after_build", replace = "sys/fs/pc98pt_edit.c", old = "if (first >= t->bios)", new = "if (0)", fail = "FAIL hidden gap" },
     { id = "fdisk_drop_raw", config = "powermac", when = "after_build", replace = "userland/cmds/fdisk/pdisk_media.c", old = "memcpy(buf, raw[i], 512);", new = "(void)0;", fail = "FAIL preserved APM bytes" },
-    { id = "fdisk_skip_mount", config = "pc98", when = "after_build", replace = "userland/cmds/fdisk/fdisk.c", old = "if (commit_check()) return 1;", new = "if (0) return 1;", fail = "FAIL mounted partition" },
+    { id = "fdisk_skip_mount", config = "pc98", when = "after_build", replace = "userland/cmds/fdisk/fdisk.c", old = "if (old >= 0 && *mounts[old])", new = "if (0)", fail = "FAIL mounted deletion" },
     { id = "fdisk_skip_yes", config = "pc98", when = "after_build", replace = "userland/cmds/fdisk/fdisk.c", old = 'if (!answer() || strcmp(line, "yes"))', new = "if (!answer())", fail = "FAIL confirmation" },
 ]
 
@@ -6342,14 +6342,16 @@ id = "ext2_mount_features"
 spec = { path = "docs/decisions/fs/EXT2_FEATURES_DESIGN.md", section = "4 媒体と検査" }
 subsystem = "fs"
 level = "L2"
-sources = ["tests/support/fixtures/ext2_pages.c", "sdk/include/os32", "sys/dev/ata/ide.h", "sys/fs/ext2", "sys/fs/fd_redirect.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_stdin.inc", "sys/fs/vfs_stdin.h", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/hal/input/input_service.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/console.h", "sys/include/endian_le.h", "sys/include/exec_caller_contract.h", "sys/include/ext2_medium_contract.h", "sys/include/ide_contract.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/kbd.h", "sys/include/kprintf.h", "sys/include/loop_contract.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_hd_drive.h", "sys/include/redir_access.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/kern/exec/exec.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/platform/pc98/boot_names.c", "sys/platform/pc98/boot_names.h", "sys/platform/pc98/hd_drive.c", "sys/platform/pc98/platform_console.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/storage/ext2_medium_ide.c", "tests/support/fixtures/ext2_mount_features/mount.c", "tests/support/fixtures/fail.h", "tests/support/fixtures/input_policy/entry.S"]
+sources = ["tests/fs/ext2_free_run.py", "tests/support/fixtures/ext2_free_run/disk.h", "tests/support/fixtures/ext2_free_run/xattr.c", "tests/support/fixtures/ext2_pages.c", "sdk/include/os32", "sys/dev/ata/ide.h", "sys/fs/ext2", "sys/fs/fd_redirect.h", "sys/fs/ide_limits.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_stdin.inc", "sys/fs/vfs_stdin.h", "sys/hal/block/dev.c", "sys/hal/block/dev.h", "sys/hal/input/input_service.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/config.h", "sys/include/console.h", "sys/include/endian_le.h", "sys/include/exec_caller_contract.h", "sys/include/ext2_medium_contract.h", "sys/include/ide_contract.h", "sys/include/install_access.h", "sys/include/install_medium.h", "sys/include/kbd.h", "sys/include/kprintf.h", "sys/include/loop_contract.h", "sys/include/memmap.h", "sys/include/platform_device.h", "sys/include/platform_hd_drive.h", "sys/include/redir_access.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/kern/exec/exec.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/kern/mm/kmalloc.c", "sys/kern/mm/kmalloc.h", "sys/platform/pc98/boot_names.c", "sys/platform/pc98/boot_names.h", "sys/platform/pc98/hd_drive.c", "sys/platform/pc98/platform_console.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/storage/ext2_medium_ide.c", "tests/support/fixtures/ext2_mount_features/mount.c", "tests/support/fixtures/fail.h", "tests/support/fixtures/input_policy/entry.S"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "format と NHD 相当を許可し、非対応の印・サイズ・16385 グループは書かずに拒否。追加時に INDEX_FL だけを落とし、切り詰め時に属性分の blocks を残す"
-limits = "模型円盤の SB と inode を変更する。実媒体の索引・属性の内容と端末表示は両機種の受入で確認する"
+expect = "format と NHD 相当を許可し、非対応の印・サイズ・16385 グループは書かずに拒否。追加時に INDEX_FL だけを落とし、切り詰め時に属性分の blocks を残す。削除時は属性の共有数を減らし、最後なら解放して e2fsck -fn が通る"
+limits = "模型円盤とそこに載せた実像で確認。電源断は対象外。実媒体の索引・属性の内容と端末表示は両機種の受入で確認する"
 gates = ["push", "main"]
 mutations = [
+    { id = "xattr_free_shared", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_inode_xattr.inc", old = "if (refs <= 1)", new = "if (1)", fail = "FAIL shared attribute freed" },
+    { id = "xattr_keep_on_delete", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_inode.c", old = "int drop = acl && inode->links_count == 0;", new = "int drop = 0;", fail = "FAIL single attribute leaked" },
     { id = "mount_ignore_incompat", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_features.h", old = "incompat != EXT2_FEATURE_INCOMPAT_FILETYPE", new = "0", fail = "FAIL recover mounted" },
     { id = "mount_ignore_block_size", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_features.h", old = "return log_size != 0 && log_size != 2;", new = "return 0;", fail = "FAIL block 2048 mounted" },
     { id = "mount_keep_index", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_dir.c", old = "dir_inode.flags &= ~EXT2_INDEX_FL;", new = "(void)dir_inode;", fail = "FAIL index flags" },
@@ -6384,14 +6386,15 @@ id = "fsck_root_gate"
 spec = { path = "docs/design/fs/ext2/fsck.md", section = "媒体の保護" }
 subsystem = "fs"
 level = "L2"
-sources = ["sys/fs/ext2", "sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/powermac/platform_ext2.h", "sys/kern/kstring.c", "sys/kern/kstring_c.c", "tests/support/fixtures/fsck_root_gate", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/fail.h"]
+sources = ["sys/fs/ext2", "sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/powermac/platform_ext2.h", "sys/kern/kstring.c", "sys/kern/kstring_c.c", "sys/kern/init/boot_fsck.c", "sys/kern/init/boot_fsck.h", "tests/support/fixtures/fsck_root_gate", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/fail.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "FAT と根が同じ装置名でもマウント先を特定し、マウント中や重複区画への書き込みを拒否し、hd0p2 の区画内に書ける"
-limits = "装置は模型、VFS は製品のコード。起動時の修復は含まない"
+expect = "FAT と根が同じ装置名でもマウント先を特定し、マウント中や重複区画への書き込みを拒否し、hd0p2 の区画内に書ける。根は印を消してから検査し、書いた場合だけ再起動する"
+limits = "装置、シェル、再起動は模型。VFS は製品のコード。キー入力と 30 秒の待ちの実時間、画面表示、実際のシェルの実行、PowerMac の起動順は未確認"
 gates = ["push", "main"]
 mutations = [
+    { id = "fsck_request_left", config = "pc98", when = "after_build", replace = "sys/kern/init/boot_fsck.c", old = "if (ext2_check_mark(ctx, 0))", new = "if (0)", fail = "FAIL request still set when fsck starts" },
     { id = "fsck_mounted_write", config = "pc98", when = "after_build", replace = "sys/fs/ext2/ext2_raw.c", old = "writable = write && !state;", new = "writable = write;", fail = "FAIL mounted device accepted write" },
 ]
 
@@ -17639,6 +17642,24 @@ mutations = [
  { id = "gshell_se_busy", config = "pc98", when = "after_build", replace = "userland/gshell/src/se.rs", old = "Err(_) => return", new = "Err(_) => 0", fail = "write while busy" }]
 
 [[check]]
+id = "ppc_opna"
+ppc_seconds = { powermac = 168 }
+spec = { path = "docs/decisions/ppc/PPC_SOUND_DESIGN.md", section = "9. 受入" }
+subsystem = "sound"
+level = "L1"
+sources = ["lib/os32_opna", "lib/mucom88/mucompcm.bin", "lib/mucom88/rhythm", "tests/support/fixtures/mucom88", "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/fail.h", "tests/sound/opna_sample_clock.py", "build/os32snd.mk", "build/opna.mk", "build/module.mk", "sys/conf/modules.mk", "sys/dev/sound/soft_opna/opna_body.c", "tools/prototypes/opna_imports.def", "build/targets/ppc-powermac.mk", "build/i386-os32-opna-kernel.json", "build/powerpc-os32-kernel.json", "rust-toolchain.toml", "tools/opna_rustc.py", "tools/kernel_rustc.py", "tools/gen_opna_layout.py", "tools/ppc/kboot_audit.py"]
+environment = "linux-ppc-cross"
+arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
+needs = []
+expect = "opna.elf に FP・AltiVec 命令がなく、sampl1 の先頭 10 秒の PCM16 LE が qemu-i386 と qemu-ppc で全バイト一致する"
+limits = "PCM は部品用書庫を使用者モードで比較。装置・実時間・再生の結線は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "ppc_native_pcm", config = "powermac", when = "after_build", replace = "lib/os32_opna/src/lib.rs", old = "write_unaligned(packed.to_le())", new = "write_unaligned(packed)", fail = "sampl1 PCM differs" },
+]
+
+[[check]]
 id = "ppc_dma_pool"
 ppc_seconds = { link-sh = 300 }
 spec = { path = "docs/design/include/memmap.md", section = "3-4. P2V / V2P への集約" }
@@ -20351,6 +20372,24 @@ mutations = [
     { id = "partial_error", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "return rc ? rc : (int)done;", new = "return (int)done;", fail = "bulk VFS mismatch" },
     { id = "sleep_busy", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "if (!net_link_backlog()) idle_wait_step();", new = "idle_wait_step();", fail = "bulk VFS mismatch" },
     { id = "skip_drain", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_bulk.c", old = "(void)progress_fg(0);\n        h =", new = "h =", fail = "bulk VFS mismatch" },
+]
+
+[[check]]
+id = "sfs_wide_host"
+spec = { path = "docs/design/fs/serialfs/serialfs.md", section = "LAN の大きいファイル" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/dev/block/netcd.c", "sys/dev/block/netcd.h", "tests/system/lan_bulk_link.py", "tests/support/fixtures/lan_bulk_vfs_host.c", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/serialfs.h", "sys/fs/serialfs/sfs_bulk.c", "sys/fs/serialfs/sfs_proto.c", "sys/net/link.c", "sys/net/link.h", "sys/net/link_bulk.inc", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/bulk_wire.h", "sys/net/link_notify.c", "sys/kern/kstring_c.c", "sys/include/endian_le.h", "tools/host_bulk.py", "tests/support/fixtures/lan_bulk_link_host.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py", "tests/system/lan_bulk_vfs.py", "tests/support/fixtures/sfs_wide_host.c", "tests/support/fixtures/fail.h", "tools/serialfs_host.py", "tools/host_tree_manifest.py", "tools/host_bulk_io.py", "sys/fs/serialfs/sfs_client.h", "sys/fs/serialfs/sfs_proto.h"]
+environment = "linux-x86-cross"
+x86_seconds = { pc98 = 5 }
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "疎ファイルの stat・一覧・目録、2 GiB ごとの rid と本文、STALE 後の読み書き、旧形式の上限を照合"
+limits = "NIC と時計、2 GiB 手前までの進行と旧ホストの応答は模型。HELLO は通さない"
+gates = ["push", "main"]
+mutations = [
+    { id = "origin_hi", config = "pc98", when = "after_build", replace = "sys/net/link_bulk.inc", old = "le32_wr(body + 6, xs.org >> 32);", new = "le32_wr(body + 6, 0);", fail = "FAIL data above 4 GiB" },
+    { id = "ignore_inval", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/serialfs.c", old = "if (body && rc == OS32_ERR_INVAL) c->wide = 2;", new = "if (body && rc == OS32_ERR_INVAL) c->wide = 1;", fail = "FAIL narrow host" },
 ]
 
 [[check]]

@@ -95,7 +95,7 @@ class TreeManifest:
                 if job['state'] != READY:
                     raise ManifestError(ERR_IO)
                 size = len(job['data'])
-        return 0, struct.pack('<BII', 1, size, 0)
+        return 1, size, 0
 
     def read(self, wire, offset, count):
         route = self._route(wire)

@@ -92,6 +92,42 @@ static int sfs_rpc(SfsClient *c, u8 type, const u8 *pl, u16 len,
     return sfs_status_of(resp);
 }
 
+#define SFS_SIZE_MAX ((1ULL << 56) - 1)
+
+static int sfs_wide(SfsClient *c)
+{
+    if (!c) return OS32_ERR_IO;
+    u32 deadline = sfs_deadline(c);
+    if (sfs_resident(c)) {
+        int rc = sfs_ensure_session(deadline);
+        if (rc) return rc;
+    }
+    if (c->wide) return 0;
+    const u8 root[] = {1, '/'};
+    u8 storage[SFS_LAN_MAX_PAYLOAD];
+    const u8 *body = 0;
+    u16 len;
+    int rc = sfs_rpc(c, SFS_T_STAT64, root, sizeof(root), &body, &len, storage, deadline);
+    if (body && rc == OS32_ERR_INVAL) c->wide = 2;
+    else if (!rc && len == SFS_STAT64_RSP_LEN) c->wide = 1;
+    else return rc < 0 ? rc : OS32_ERR_IO;
+    return 0;
+}
+
+static int sfs_limit(void *ctx, u64 *max)
+{
+    SfsClient *c = ctx;
+    int rc = sfs_wide(c);
+    if (rc) return rc;
+    *max = c->wide == 1 && sfs_resident(c) && sfs_persistent_bulk() ? SFS_SIZE_MAX : U32_MAX;
+    return 0;
+}
+
+static u64 sfs_size(const u8 *p, int wide)
+{
+    return sfs_get32(p) | (wide ? (u64)sfs_get32(p + 4) << 32 : 0);
+}
+
 /* path だけの要求 (MKDIR / RMDIR / UNLINK)。成功は 0 だけ */
 static int sfs_path_op(SfsClient *c, u8 type, const char *path)
 {
@@ -135,7 +171,7 @@ static int sfs_is_mounted(void *ctx)
 }
 
 static int sfs_stat_raw(SfsClient *c, const char *path, u8 *kind,
-                        u32 *size, u32 *mtime)
+                        u64 *size, u32 *mtime)
 {
     u8 pl[SFS_PATH_MAX + 2];
     u8 storage[SFS_LAN_MAX_PAYLOAD];
@@ -146,19 +182,23 @@ static int sfs_stat_raw(SfsClient *c, const char *path, u8 *kind,
     n = sfs_put_path(pl, (u16)sizeof(pl), path);
     if (n < 0) return OS32_ERR_NAMETOOLONG;
     pl[n++] = SFS_STAT_FOLLOW_TARGET;
-    rc = sfs_rpc(c, SFS_T_STAT, pl, (u16)n, &body, &blen, storage, sfs_deadline(c));
+    rc = sfs_wide(c);
+    if (rc) return rc;
+    rc = sfs_rpc(c, c->wide == 1 ? SFS_T_STAT64 : SFS_T_STAT, pl, (u16)n, &body, &blen, storage, sfs_deadline(c));
     if (rc < 0) return rc;
-    if (rc != 0 || blen != SFS_STAT_RSP_LEN) return OS32_ERR_IO;
+    if (rc != 0 || blen != (c->wide == 1 ? SFS_STAT64_RSP_LEN : SFS_STAT_RSP_LEN)) return OS32_ERR_IO;
     *kind = body[0];
-    *size = sfs_get32(body + 1);
-    *mtime = sfs_get32(body + SFS_STAT_MTIME_OFF);
+    *size = sfs_size(body + 1, c->wide == 1);
+    if (*size > SFS_SIZE_MAX) return OS32_ERR_OVERFLOW;
+    *mtime = sfs_get32(body + blen - 4);
     return 0;
 }
 
 static int sfs_stat(void *ctx, const char *path, VfsStat *buf)
 {
     u8 kind = 0;
-    u32 size = 0, mtime = 0;
+    u64 size = 0;
+    u32 mtime = 0;
     int rc;
 
     sfs_zero(buf, (u32)sizeof(*buf));
@@ -189,7 +229,8 @@ static void sfs_drop_stream(void *ctx)
 static int sfs_get_file_size(void *ctx, const char *path, u64 *size)
 {
     u8 kind = 0;
-    u32 sz = 0, mtime = 0;
+    u64 sz = 0;
+    u32 mtime = 0;
     int rc = sfs_stat_raw((SfsClient *)ctx, path, &kind, &sz, &mtime);
 
     if (rc != 0) return rc;
@@ -209,8 +250,7 @@ static int sfs_open_read(void *ctx, const char *path, u64 *size)
     struct link_xs_info info;
     int rc = b->read(path, 0, 0, 0, 1, &info);
     if (rc < 0) return sfs_status(rc);
-    if (info.size_hi) return OS32_ERR_IO;
-    *size = info.size_lo;
+    *size = ((u64)info.size_hi << 32) | info.size_lo;
     return 0;
 }
 
@@ -235,9 +275,13 @@ static int sfs_list_dir(void *ctx, const char *path, vfs_dir_cb cb,
         sfs_put32(pl, cookie);
         n = sfs_put_path(pl + SFS_LIST_REQ_COOKIE_LEN, (u16)(sizeof(pl) - SFS_LIST_REQ_COOKIE_LEN), path);
         if (n < 0) return OS32_ERR_NAMETOOLONG;
-        rc = sfs_rpc(c, SFS_T_LIST, pl, (u16)(SFS_LIST_REQ_COOKIE_LEN + n), &body, &blen, storage, sfs_deadline(c));
+        rc = sfs_wide(c);
+        if (rc) return rc;
+        rc = sfs_rpc(c, c->wide == 1 ? SFS_T_LIST64 : SFS_T_LIST, pl, (u16)(SFS_LIST_REQ_COOKIE_LEN + n), &body, &blen, storage, sfs_deadline(c));
         if (rc < 0) return rc;
         if (rc != 0 || blen < SFS_LIST_RSP_COOKIE_LEN) return OS32_ERR_IO;
+        int wide = c->wide == 1;
+        u16 head = SFS_LIST_ENTRY_NAME_OFF + (wide ? 4 : 0);
         next = sfs_get32(body);
 
         /* **コールバックの前に頁を写す。** コールバックが FS に触れば
@@ -250,35 +294,36 @@ static int sfs_list_dir(void *ctx, const char *path, vfs_dir_cb cb,
         while (pos < blen) {
             u8 kind, nl;
             u16 k;
-            if ((u32)pos + SFS_LIST_ENTRY_NAME_OFF > blen) return OS32_ERR_IO;
+            if ((u32)pos + head > blen) return OS32_ERR_IO;
+            if (sfs_size(page + pos + 1, wide) > SFS_SIZE_MAX) return OS32_ERR_OVERFLOW;
             kind = page[pos];
-            nl = page[pos + SFS_LIST_ENTRY_NAME_LEN_OFF];
+            nl = page[pos + head - 1];
             if (kind != SFS_KIND_FILE && kind != SFS_KIND_DIR &&
                 kind != SFS_KIND_OTHER) return OS32_ERR_IO;
             /* 名前は 1〜255 バイト (u8) なので VfsDirEntry.name[256] に収まる */
-            if (nl == 0 || (u32)pos + SFS_LIST_ENTRY_NAME_OFF + nl > blen) return OS32_ERR_IO;
+            if (nl == 0 || (u32)pos + head + nl > blen) return OS32_ERR_IO;
             for (k = 0; k < nl; k++) {
-                u8 ch = page[pos + SFS_LIST_ENTRY_NAME_OFF + k];
+                u8 ch = page[pos + head + k];
                 if (ch == 0 || ch == '/') return OS32_ERR_IO;
             }
-            if (page[pos + SFS_LIST_ENTRY_NAME_OFF] == '.' &&
-                (nl == 1 || (nl == 2 && page[pos + SFS_LIST_ENTRY_NAME_OFF + 1] == '.')))
+            if (page[pos + head] == '.' &&
+                (nl == 1 || (nl == 2 && page[pos + head + 1] == '.')))
                 return OS32_ERR_IO;
-            pos = (u16)(pos + SFS_LIST_ENTRY_NAME_OFF + nl);
+            pos = (u16)(pos + head + nl);
         }
 
         pos = 0;
         while (pos < blen) {
-            u8 nl = page[pos + SFS_LIST_ENTRY_NAME_LEN_OFF];
+            u8 nl = page[pos + head - 1];
             u16 k;
-            for (k = 0; k < nl; k++) e.name[k] = (char)page[pos + SFS_LIST_ENTRY_NAME_OFF + k];
+            for (k = 0; k < nl; k++) e.name[k] = (char)page[pos + head + k];
             e.name[nl] = '\0';
             /* OTHER はファイル扱いで見せる (開けば stat が種別不明を返す) */
-            vfs_dirent_set(&e, e.name, sfs_get32(page + pos + 1),
+            vfs_dirent_set(&e, e.name, sfs_size(page + pos + 1, wide),
                            page[pos] == SFS_KIND_DIR ? VFS_TYPE_DIR : VFS_TYPE_FILE);
             if (stop && stop()) return OS32_ERR_IO;
             cb(&e, user_ctx);
-            pos = (u16)(pos + SFS_LIST_ENTRY_NAME_OFF + nl);
+            pos = (u16)(pos + head + nl);
         }
 
         if (next == 0) return 0;
@@ -290,7 +335,7 @@ static int sfs_list_dir(void *ctx, const char *path, vfs_dir_cb cb,
 }
 
 static int sfs_read_stream(void *ctx, const char *path, void *buf,
-                           u32 size, u32 offset)
+                           u32 size, u64 offset)
 {
     SfsClient *c = (SfsClient *)ctx;
     u8 pl[SFS_MAX_PAYLOAD];
@@ -303,12 +348,10 @@ static int sfs_read_stream(void *ctx, const char *path, void *buf,
 
     if (size == 0) return 0;
     const struct SfsBulkOps *b = sfs_resident(c) ? sfs_persistent_bulk() : 0;
+    rc = sfs_wide(c);
+    if (rc) return rc;
     if (b) return sfs_status(b->read(path, buf, size, offset, 0, 0));
     /* LAN data chunks keep sector boundaries; serial preserves its 508 B. */
-    if (sfs_resident(c)) {
-        rc = sfs_ensure_session(sfs_deadline(c));
-        if (rc != 0) return rc;
-    }
     u32 read_max = c->max_payload - SFS_STATUS_LEN;
     if (c->max_payload > SFS_MAX_PAYLOAD)
         read_max = (read_max / SFS_READ_ALIGN) * SFS_READ_ALIGN;
@@ -333,13 +376,17 @@ static int sfs_read_stream(void *ctx, const char *path, void *buf,
 static int sfs_read_file(void *ctx, const char *path, void *buf, u32 max)
 {
     const struct SfsBulkOps *b = sfs_resident(ctx) ? sfs_persistent_bulk() : 0;
-    if (b && max) return sfs_status(b->read(path, buf, max, 0, 1, 0));
+    if (b && max) {
+        int rc = sfs_wide(ctx);
+        if (rc) return rc;
+        return sfs_status(b->read(path, buf, max, 0, 1, 0));
+    }
     return sfs_read_stream(ctx, path, buf, max, 0);
 }
 
 /* offset から書く。first_trunc = 1 なら最初の要求で作り直す */
 static int sfs_write_at(SfsClient *c, const char *path, const u8 *src,
-                        u32 size, u32 offset, int first_trunc)
+                        u32 size, u64 offset, int first_trunc)
 {
     u8 pl[SFS_LAN_MAX_PAYLOAD];
     u8 storage[SFS_LAN_MAX_PAYLOAD];
@@ -352,13 +399,11 @@ static int sfs_write_at(SfsClient *c, const char *path, const u8 *src,
      * 0 バイトは TRUNC の要求を 1 回出して空のファイルを作る。 */
     if (size == 0 && !first_trunc) return 0;
     const struct SfsBulkOps *b = sfs_resident(c) ? sfs_persistent_bulk() : 0;
+    rc = sfs_wide(c);
+    if (rc) return rc;
     if (b) return sfs_status(b->write(path, src, size, offset, first_trunc ? SFS_WF_TRUNC : 0));
     n = sfs_put_path(pl + SFS_WRITE_HDR_LEN, (u16)(sizeof(pl) - SFS_WRITE_HDR_LEN), path);
     if (n < 0) return OS32_ERR_NAMETOOLONG;
-    if (sfs_resident(c)) {
-        rc = sfs_ensure_session(sfs_deadline(c));
-        if (rc != 0) return rc;
-    }
     room = (u16)(c->max_payload - SFS_WRITE_HDR_LEN - n);
     if (room == 0) return OS32_ERR_NAMETOOLONG;
 
@@ -383,7 +428,7 @@ static int sfs_write_file(void *ctx, const char *path, const void *data,
 }
 
 static int sfs_write_stream(void *ctx, const char *path, const void *buf,
-                            u32 size, u32 offset)
+                            u32 size, u64 offset)
 {
     return sfs_write_at((SfsClient *)ctx, path, (const u8 *)buf, size,
                         offset, 0);
@@ -484,8 +529,7 @@ static VfsOps g_serialfs_ops = {
     sfs_unlink,
     sfs_rename,
     sfs_get_file_size,
-    sfs_read_stream,
-    sfs_write_stream,
+    0, 0,
     sfs_sync,
     sfs_total_blocks,
     sfs_free_blocks,
@@ -504,7 +548,10 @@ static VfsOps g_serialfs_ops = {
     sfs_resource_refresh,
     sfs_unlink_target,
     sfs_same_file,
-    .open_read = sfs_open_read
+    .open_read = sfs_open_read,
+    .read_at64 = sfs_read_stream,
+    .write_at64 = sfs_write_stream,
+    .limit = sfs_limit
 };
 
 VfsOps *serialfs_get_ops(void)

@@ -56,7 +56,10 @@ int sfs_client_call(SfsClient *c, u8 type, const u8 *pl, u16 len,
     if (!c->io) __builtin_trap();
     kmemset(reply, 0, sizeof(reply));
     *resp = reply;
-    if (type == SFS_T_STAT) {
+    if (type == SFS_T_STAT64) {
+        sfs_put32(reply, OS32_ERR_INVAL);
+        *rlen = SFS_STATUS_LEN;
+    } else if (type == SFS_T_STAT) {
         reply[SFS_STATUS_LEN] = SFS_KIND_FILE;
         sfs_put32(reply + SFS_STATUS_LEN + 1, 163840);
         *rlen = SFS_STATUS_LEN + SFS_STAT_RSP_LEN;

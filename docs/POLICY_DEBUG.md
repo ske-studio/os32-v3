@@ -119,7 +119,7 @@ PC-98 の USB を追うには、`/etc/system.cfg` に `USBDIAG=1` を設定し�
 
 **GUI・入力・道具**
 
-- cfg の巻戻りと hotdeploy が届く文脈に注意する。→ [4-23](#4-23-gui-検証の実行環境)
+- 配備による設定の巻戻りに注意する。→ [4-23](#4-23-gui-検証の実行環境)
 - `key(text=)` の英大文字は検証の制限として扱う。→ [4-43](#4-43-keytext-の英大文字)
 - Host Services の `-100` は常駐と実状態を確認する。→ [4-45](#4-45-host-services-の常駐)
 - 1 周の中でキーを 2 か所が読むと、先に読んだ側がキーを消費して他方に届かない。読むのは 1 か所にし、値を渡す。
@@ -146,7 +146,6 @@ NP21/W が NHD を開いたままでは配備が反映されない ([D1])。
 ### 4-23. GUI 検証の実行環境
 
 `make deploy*` は `/etc/system.cfg` を巻き戻す。設定切替だけの検証は reset で行う。
-`hotdeploy` は CUI で rshell が生きているときだけ届く。GUI・FEP 中は先に CUI へ戻す。
 エミュレータの操作者は同時に 1 人 ([ROLES §0](tasks/agents/ROLES.md#0-現行の体制))。
 入力・GUI の出入りは [run-os32「GUI 操作」](../.claude/skills/run-os32/SKILL.md#gui-操作)。
 

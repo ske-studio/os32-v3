@@ -135,6 +135,14 @@ int main(int argc, char **argv, KernelAPI *api)
     shell_cmd_script_init();
     shell_cmd_filer_init();
 
+#ifndef SHELL_AS_APP
+    if (argc == 4 && str_eq(argv[1], "--fsck")) {
+        char cmd[64];
+        int n = snprintf(cmd, sizeof cmd, "fsck %s %s", argv[2], argv[3]);
+        if (n < 0 || (unsigned)n >= sizeof cmd) return SH_STATUS_ERROR;
+        return execute_command(cmd);
+    }
+#endif
 
     /* メインループ開始 (ui.c) */
 #ifdef SHELL_AS_APP

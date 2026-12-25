@@ -137,7 +137,7 @@
 #define LINK_H_STALE        4
 
 struct link_xs_req { u8 kind, oflags, reopen; u16 name_len; const char *name;
-                     u32 pos; u8 *buf; u32 size; };   /* reopen=1: 当たっていても必ず S_OPEN */
+                     u64 pos; u8 *buf; u32 size; u8 wide; };   /* reopen=1: 当たっていても必ず S_OPEN */
 struct link_xs_info { u32 size_lo, size_hi, mtime_lo, mtime_hi; u8 opened; }; /* opened: この呼び出しで S_OPENED を受けた */
 i32 link_xs_begin(const struct link_xs_req *q);          /* 0 / AGAIN (link が UP でない) / INVAL。待たない */
 i32 link_xs_poll(u32 *done, struct link_xs_info *info);  /* AGAIN / 0 (done < size は終わり) / 負 */

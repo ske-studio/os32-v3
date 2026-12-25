@@ -218,7 +218,10 @@ static void words(void)
     if (!check("suspend", api->ime_dict_suspend(1) == 0)) return;
     check("no learning DB", api->ime_user_add(y, word) == OS32_ERR_NOSYS);
     if (!check("resume", api->ime_dict_suspend(0) == 0)) return;
-    check("kyouha as a phrase", candidate("kyouha", 0, got, sizeof(got)) && !strcmp(got, "今日は"));
+    /* Without the phrase table the exact reading 教派 is first (FEP_A_DESIGN E13). */
+    OS32_Stat table;
+    const char *kyouha = api->sys_stat("/db/kkc.con", &table) == 0 ? "今日は" : "教派";
+    check("kyouha as a phrase", candidate("kyouha", 0, got, sizeof(got)) && !strcmp(got, kyouha));
     check("distinct, wrap and learned first", distinct_candidates());
     check("original first", candidate("o-esu", 0, first, sizeof(first)) && strcmp(first, word));
     check("register twice", api->ime_user_add(y, word) == 0 && api->ime_user_add(y, word) == 0 &&

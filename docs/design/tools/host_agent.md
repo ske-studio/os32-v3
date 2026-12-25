@@ -22,7 +22,7 @@ EtherType 0x88B5 のリンクを介してクリップボードや印刷などを
 
 - 番号はホストが振り、`--state-dir` の `job.txt` に残すので再起動をまたいで重ならない (`--state-dir` が無ければ起動ごとの一時ディレクトリ)。ジョブの状態はメモリだけに在り、再起動の後の古い番号は 409。
 - 本文は `--spool-dir` (既定は `<state-dir>/spool`) の `<UNIX 時刻>-<番号>.txt` に足す。名前はファイル名に使わない。
-- CLOSE の出口: `--printer` があれば既定のプリンタ、無ければファイル (`--print-dir` があればそこへ移し、無ければスプールに残す)。Windows の `--printer` は win32print で中身をそのまま送るだけで、文字の描画はしない。
+- CLOSE の出口: `--printer` があれば既定のプリンタ、無ければファイル (`--print-dir` があればそこへ移し、無ければスプールに残す)。Windows の `--printer` は pywin32 で UTF-8 の本文を Unicode に戻し、既定のプリンタの GDI に MS Gothic で描画する。タブを展開し、選んだフォントで測った印字幅に収まるよう折り返してから、`\f` と `--lines-per-page` で改ページする。UTF-8 の復号失敗は 500 を返す。
 - CLOSE の 200 の本文は `pages <n>`。`\f` があればその数 + 1、無ければ行数 ÷ `--lines-per-page` (既定 60) の切り上げ、空なら 0。終わったジョブの CLOSE は同じ結果を返す。
 - 409 は未知の番号、開いていないジョブへの DATA、本文を受けている途中の DATA・CLOSE。400 は引数か長さの誤り。スプールか出力の失敗は 500 (Linux の `lp` は 503) で、`error …` の本文を返す。
 - `PRINT STATUS <番号>` は 200 で `queued`・`done`・`error …` を返す。CLOSE の前も `queued`。

@@ -56,11 +56,16 @@ typedef struct {
 
 static VfsFile open_files[VFS_MAX_OPEN_FILES];
 
-static u64 vfs_fd_limit(const VfsFile *f)
+static int vfs_fd_limit(const VfsFile *f, u64 *out)
 {
     u64 max = U32_MAX;
     if (f->ops->ino && f->ops->ino->limit) f->ops->ino->limit(f->fs_ctx, &max);
-    return !f->large && max > S32_MAX ? S32_MAX : max;
+    if (f->ops->limit) {
+        int rc = f->ops->limit(f->fs_ctx, &max);
+        if (rc) return rc;
+    }
+    *out = !f->large && max > S32_MAX ? S32_MAX : max;
+    return 0;
 }
 
 int vfs_fd_mount_busy(void *ctx, int pinned_only)
@@ -117,6 +122,8 @@ static int fd_resource_check(VfsFile *f)
 static int fd_read_backend(VfsFile *f, u64 off, void *dst, u32 len)
 {
     if (f->has_ino) return f->ops->ino->read(f->fs_ctx, f->ino, dst, len, off);
+    if (f->ops->read_at64)
+        return f->ops->read_at64(f->fs_ctx, f->path, dst, len, off);
     if (f->ops->read_stream)
         return f->ops->read_stream(f->fs_ctx, f->path, dst, len, off);
     return VFS_ERR_INVAL;
@@ -275,8 +282,11 @@ open_probe:
         /* 再試行では作成・切り詰めを繰り返さず、作成済みの印を保持する。 */
         int probe_mode = retried ? mode & ~(O_TRUNC | (created ? O_CREAT : 0))
                                  : mode;
+        u64 limit;
+        rc = vfs_fd_limit(file, &limit);
+        if (rc) return rc;
         rc = vfs_open_probe(ops, fs_ctx, resolved, rel_path, probe_mode,
-                            vfs_fd_limit(file), &file_size, &probe_created);
+                            limit, &file_size, &probe_created);
         if (rc != VFS_OK) return rc;
         created |= probe_created;
     }
@@ -570,15 +580,19 @@ int vfs_write_fd(int fd, const void *buf, u32 size)
     if (rc != VFS_OK) return rc;
     if ((f->mode & KAPI_O_ACCMODE) == O_RDONLY) return VFS_ERR_INVAL; /* 読み込み専用 */
 
-    u64 limit = vfs_fd_limit(f);
+    u64 limit;
+    rc = vfs_fd_limit(f, &limit);
+    if (rc) return rc;
     if (size && f->offset >= limit) return OS32_ERR_OVERFLOW;
     if (size > limit - f->offset) size = limit - f->offset;
 
-    if (f->has_ino || f->ops->write_stream) {
+    if (f->has_ino || f->ops->write_at64 || f->ops->write_stream) {
         /* inode を持つ FS はパスを引き直さない (票 TASK_VFS_FD_PATH 欠陥 1:
          * 同じ名前に作り直したディレクトリを上書きした) */
         rc = f->has_ino
            ? f->ops->ino->write(f->fs_ctx, f->ino, buf, size, f->offset)
+           : f->ops->write_at64
+           ? f->ops->write_at64(f->fs_ctx, f->path, buf, size, f->offset)
            : f->ops->write_stream(f->fs_ctx, f->path, buf, size, f->offset);
         if (rc > 0) {
             f->offset += rc;
@@ -611,8 +625,11 @@ static int seek_checked(int fd, i64 offset, int whence, u64 *out, int narrow)
     else return VFS_ERR_INVAL;
 
     if (offset < 0 && 0 - (u64)offset > base) return VFS_ERR_INVAL;
+    u64 limit;
+    rc = vfs_fd_limit(f, &limit);
+    if (rc) return rc;
     pos = base + (u64)offset;
-    if ((offset >= 0 && pos < base) || pos > vfs_fd_limit(f) ||
+    if ((offset >= 0 && pos < base) || pos > limit ||
         (narrow && pos > S32_MAX)) return OS32_ERR_OVERFLOW;
     f->offset = pos;
     *out = pos;

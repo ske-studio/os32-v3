@@ -1659,14 +1659,6 @@ def resolve_guest_path(host_file):
 
 
 def do_push(local_path, remote_name=None, resolve=False):
-    """廃止 (2026-09-09)。ホットデプロイの窓を撤去した。
-
-    物理末尾の 256KB 予約は CPL=3 スタック帯と同じ範囲で、8MB 構成では
-    アプリと必ず衝突していた。配送は HostDrv に一本化:
-      make deploy       (ホスト -> C:/os32)
-      ゲストで hsync    (/host → / 、既定で sys は除く)
-    経緯: docs/tasks/hotdeploy/DESIGN.md
-    """
     del local_path, remote_name, resolve
     print("push は廃止されました (2026-09-09)。", file=sys.stderr)
     print("  make deploy → ゲストで hsync を使ってください。", file=sys.stderr)
@@ -1804,7 +1796,7 @@ def main():
         print("使い方: {} <command>".format(sys.argv[0]))
         print("")
         print("  sync [--tag TAG]       — deploy.yaml に基づくフルデプロイ")
-        print("  push [--resolve] <file> [guest] — シリアル経由ホットデプロイ (再起動不要)")
+        print("  push [--resolve] <file> [guest] — 廃止済み (make deploy → ゲストで hsync)")
         print("  mount                  — ext2パーティションをマウント")
         print("  umount                 — アンマウント")
         print("  copy [--dest DIR] [--rename NAME] <src> [...] — ファイルをext2にコピー")

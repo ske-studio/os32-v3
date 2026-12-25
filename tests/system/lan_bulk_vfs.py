@@ -122,17 +122,21 @@ class Files(Pair):
         assert self.call("d", 1) == HOSTDOWN and 990 <= self.turns <= 1010
 
 
+def build_guest(exe, fixture):
+    cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
+    subprocess.run([cc, "-nostdlib", "-std=gnu11", "-O2", "-Wall", "-Werror", "-I.",
+                    "-ffreestanding", "-ffunction-sections", "-Wl,--gc-sections",
+                    "-D__cdecl=", "-I" + str(FIX / "sfs_stale_peer"), "-Isys/platform/powermac",
+                    *include_flags(ROOT), "sys/net/link_notify.c", "sys/kern/kstring_c.c",
+                    "sys/fs/serialfs/sfs_proto.c",
+                    "sys/fs/serialfs/serialfs.c",
+                    "sys/dev/block/netcd.c", "sys/fs/serialfs/sfs_bulk.c", FIX / fixture, "-o", exe], check=True)
+
+
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "vfs"
-        cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
-        subprocess.run([cc, "-nostdlib", "-std=gnu11", "-O2", "-Wall", "-Werror", "-I.",
-                        "-ffreestanding", "-ffunction-sections", "-Wl,--gc-sections",
-                        "-D__cdecl=", "-I" + str(FIX / "sfs_stale_peer"), "-Isys/platform/powermac",
-                        *include_flags(ROOT), "sys/net/link_notify.c", "sys/kern/kstring_c.c",
-                        "sys/fs/serialfs/sfs_proto.c",
-                        "sys/fs/serialfs/serialfs.c",
-                        "sys/dev/block/netcd.c", "sys/fs/serialfs/sfs_bulk.c", FIX / "lan_bulk_vfs_host.c", "-o", exe], check=True)
+        build_guest(exe, "lan_bulk_vfs_host.c")
         with subprocess.Popen(["qemu-i386", exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
             try:
                 Files(proc).exercise()

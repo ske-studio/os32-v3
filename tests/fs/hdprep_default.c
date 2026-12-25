@@ -280,11 +280,12 @@ static int check_reserved_disk(void)
     return 0;
 }
 
+static const char busy[] = "device busy (-17) or not enough slots or memory for the reservation";
+
 /* HDPREP_DRIVE_DESIGN「選択から書込みまで」: reject before inspecting or changing the medium. */
 static int check_refusals(char **args)
 {
     const char *yes = "yes\n";
-    const char *busy = "device busy or reservation unavailable (-17)";
     api.kbd_getchar = key;
     api.shell_putchar = put_char;
     begin_rc = OS32_ERR_BUSY;
@@ -416,10 +417,11 @@ int main(void)
         }
     }
     const struct { int rc; const char *reason; } errors[] = {
-        {OS32_ERR_BUSY, "device busy or reservation unavailable (-17)"},
-        {OS32_ERR_FULL, "device busy or reservation unavailable (-17)"},
+        {OS32_ERR_BUSY, busy},
+        {OS32_ERR_FULL, busy},
         {OS32_ERR_IO, "I/O error (-1)"}, {OS32_ERR_INVAL, "invalid partition or length"},
-        {OS32_ERR_NOSPC, "insufficient space"}, {OS32_ERR_NOSYS, "I/O error (-1)"},
+        {OS32_ERR_NOSPC, busy},
+        {OS32_ERR_NOSYS, "I/O error (-1)"},
         {OS32_ERR_STALE, "I/O error (-1)"}
     };
     __builtin_memset(sectors, 0, sizeof(sectors));

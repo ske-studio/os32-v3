@@ -57,6 +57,8 @@ PATH_MAX = 255
 
 T_HELLO = 0x01
 T_BYE = 0x02
+T_STAT64 = 0x1A
+T_LIST64 = 0x1B
 T_STAT = 0x10
 T_LIST = 0x11
 T_READ = 0x12
@@ -480,31 +482,32 @@ class HostFS(object):
         return fd
 
     # ---- 操作 (戻り値は (status, 応答の status の後ろ)、または例外) ----
-    def stat(self, wire, follow_target=False):
+    def stat(self, wire, follow_target=False, wide=False):
         try:
             virtual = self.manifest.stat(wire)
         except ManifestError as exc:
             raise SfsError(exc.code) from exc
         if virtual is not None:
-            return virtual
-        if self.secure:
-            st = self._stat_raw(self._comps(wire))
+            kind, size, mtime = virtual
         else:
-            path = self.resolve(wire)
-            try:
-                st = os.stat(path)
-            except FileNotFoundError:
-                if follow_target:
-                    if self.created_target and self.created_target[0] == wire:
-                        self.created_target = None
-                    raise
-                # Older guests remove a missing destination by its original name.
-                st = os.lstat(path)
-        kind, size = self._kind(st)
-        if size > 0xFFFFFFFF:
+            if self.secure:
+                st = self._stat_raw(self._comps(wire))
+            else:
+                path = self.resolve(wire)
+                try:
+                    st = os.stat(path)
+                except FileNotFoundError:
+                    if follow_target:
+                        if self.created_target and self.created_target[0] == wire:
+                            self.created_target = None
+                        raise
+                    # Older guests remove a missing destination by its original name.
+                    st = os.lstat(path)
+            kind, size = self._kind(st)
+            mtime = self.wire_mtime(st)
+        if not wide and size > 0xFFFFFFFF:
             raise SfsError(ERR_IO)
-        mtime = self.wire_mtime(st)
-        return 0, struct.pack("<BII", kind, size, mtime)
+        return 0, struct.pack("<BQI" if wide else "<BII", kind, size, mtime)
 
     def same_file(self, first, second):
         if self.manifest.stat(first) is not None or self.manifest.stat(second) is not None:
@@ -548,7 +551,7 @@ class HostFS(object):
                 out.append((n, KIND_OTHER, 0))   # 壊れた symlink など
         return out
 
-    def list(self, wire, cookie):
+    def list(self, wire, cookie, wide=False):
         ents = self._entries(self._comps(wire))
         out = bytearray()
         room = MAX_PAYLOAD - 4 - 4
@@ -558,7 +561,8 @@ class HostFS(object):
             if len(name) > PATH_MAX or b"\\" in name:
                 idx += 1                     # 見せられない名前は飛ばす
                 continue
-            ent = struct.pack("<BIB", kind, min(size, 0xFFFFFFFF),
+            ent = struct.pack("<BQB" if wide else "<BIB", kind,
+                              size if wide else min(size, 0xFFFFFFFF),
                               len(name)) + name
             if len(out) + len(ent) > room:
                 break
@@ -835,15 +839,15 @@ class Server(object):
         body = b""
         self.executed += 1
         try:
-            if t == T_STAT:
+            if t in (T_STAT, T_STAT64):
                 path, end = _take_path(p, 0)
-                st, body = self.fs.stat(path, follow_target=p[end:] == b"\x01")
-            elif t == T_LIST:
+                st, body = self.fs.stat(path, follow_target=p[end:] == b"\x01", wide=t == T_STAT64)
+            elif t in (T_LIST, T_LIST64):
                 if len(p) < 4:
                     raise SfsError(ERR_INVAL)
                 cookie = struct.unpack_from("<I", p)[0]
                 path, _ = _take_path(p, 4)
-                st, body = self.fs.list(path, cookie)
+                st, body = self.fs.list(path, cookie, wide=t == T_LIST64)
             elif t == T_READ:
                 if len(p) < 6:
                     raise SfsError(ERR_INVAL)
@@ -887,7 +891,7 @@ def sfs_child(line):
     return s or None
 
 
-REQUEST_TYPES = (T_HELLO, T_STAT, T_LIST, T_READ, T_WRITE, T_MKDIR, T_RMDIR,
+REQUEST_TYPES = (T_HELLO, T_STAT, T_LIST, T_STAT64, T_LIST64, T_READ, T_WRITE, T_MKDIR, T_RMDIR,
                  T_UNLINK, T_RENAME, T_UNLINK_TARGET, T_SAME_FILE)
 
 

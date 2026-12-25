@@ -106,7 +106,7 @@ STREAM_PLEN = 512       # 本文ストリームの 1 フレームあたりのバ
 
 # op ごとの payload 長 (min, max)。一致しないフレームは捨てる (v2 パーサの検査)
 BULK_PAYLEN = {
-    bulk.S_OPEN: (3, 257),
+    bulk.S_OPEN: (3, 265),
     bulk.S_DATA: (0, bulk.BLOCK),
     bulk.S_WANT: (4, 4),
 }
@@ -551,7 +551,7 @@ class HostAgent:
         if len(payload) != plen:
             self.counts["dropped"] += 1        # 宣言長がフレームに収まらない
             return
-        if not self._paylen_ok(op, flags, plen):
+        if not self._paylen_ok(op, flags, payload):
             self.counts["dropped"] += 1
             return
 
@@ -600,7 +600,12 @@ class HostAgent:
         else:
             self.counts["dropped"] += 1
 
-    def _paylen_ok(self, op, flags, plen):
+    def _paylen_ok(self, op, flags, payload):
+        plen = len(payload)
+        if op == bulk.S_OPEN and plen >= 3:
+            if payload[1] & bulk.ORG:
+                return payload[0] in (bulk.FILE_R, bulk.FILE_W) and 11 <= plen <= 265
+            return plen <= 257
         if op == OP_HELLO:
             want = HELLO_PAYLEN.get(flags)
             return want is not None and plen in want
@@ -1548,7 +1553,7 @@ class HostAgent:
                 shutil.move(job["spool"], dest)          # EXDEV 耐性 (nb3)
                 job["spool"] = dest
             # --to-file 既定 (--print-dir 無し) はスプールに残すだけ
-        except (OSError, ImportError) as e:
+        except (OSError, ImportError, UnicodeDecodeError) as e:
             job["state"] = "error"
             job["error"] = str(e)
             return (HTTP_ISE, self._err_body(e))
@@ -1569,17 +1574,74 @@ class HostAgent:
         return max(1, (lines + self.lines_per_page - 1) // self.lines_per_page)
 
     def _print_win32(self, data):
-        import win32print                                # 任意依存 (pywin32)
-        name = win32print.GetDefaultPrinter()
-        h = win32print.OpenPrinter(name)
+        # RAW はプリンタ固有のデータ用。text は Unicode でドライバに描かせる。
+        from itertools import islice
+        import pywintypes
+        import win32con
+        import win32gui
+        import win32print
+        import win32ui
+
+        if not data:
+            return
+        text = data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+        dc = win32ui.CreateDC()
+        created = False
         try:
-            win32print.StartDocPrinter(h, 1, ("os32", None, "RAW"))
-            win32print.StartPagePrinter(h)
-            win32print.WritePrinter(h, data)
-            win32print.EndPagePrinter(h)
-            win32print.EndDocPrinter(h)
+            dc.CreatePrinterDC(win32print.GetDefaultPrinter())
+            created = True
+            width = dc.GetDeviceCaps(win32con.HORZRES)
+            height = dc.GetDeviceCaps(win32con.VERTRES)
+            rows = max(1, self.lines_per_page)
+            pitch = max(1, height // rows)
+            font = win32ui.CreateFont({"name": "MS Gothic", "height": -pitch,
+                                       "charset": win32con.SHIFTJIS_CHARSET})
+            dc.SelectObject(font)
+            flags = win32con.DT_NOPREFIX | win32con.DT_SINGLELINE
+
+            def wrap(section):
+                for line in section.removesuffix("\n").split("\n"):
+                    line = line.expandtabs()
+                    start = 0
+                    while start < len(line):
+                        # 長い行も 1 行分ずつ測り、入る最長の接頭辞を探す。
+                        low, high = start, start + 1
+                        while high < len(line) and dc.GetTextExtent(line[start:high])[0] <= width:
+                            low = high
+                            high += high - start
+                        high = min(high, len(line))
+                        while low < high:
+                            mid = (low + high + 1) // 2
+                            if dc.GetTextExtent(line[start:mid])[0] <= width:
+                                low = mid
+                            else:
+                                high = mid - 1
+                        end = max(start + 1, low)
+                        yield line[start:end]
+                        start = end
+                    if not line:
+                        yield ""
+
+            dc.StartDoc("os32")
+            try:
+                for section in text.split("\f"):
+                    lines = wrap(section)
+                    while page := list(islice(lines, rows)):
+                        dc.StartPage()
+                        for i, line in enumerate(page):
+                            if line:
+                                rect = (0, i * pitch, width, (i + 1) * pitch)
+                                win32gui.DrawText(dc.GetSafeHdc(), line, -1, rect, flags)
+                        dc.EndPage()
+                dc.EndDoc()
+            except Exception:
+                dc.AbortDoc()
+                raise
+        except (pywintypes.error, win32ui.error) as exc:
+            raise OSError(str(exc)) from exc
         finally:
-            win32print.ClosePrinter(h)
+            if created:
+                dc.DeleteDC()
 
     # ----------------------------------------------------- N2: CLIP
     def _service_clip(self, rid, ent, parts, out):
@@ -1844,7 +1906,7 @@ def main():
     ap.add_argument("--print-dir", metavar="DIR",
                     help="to-file 印刷の出力先 (指定でスプールを一意名で移す)")
     ap.add_argument("--printer", action="store_true",
-                    help="CLOSE で既定プリンタへ送る (Linux: lp、Windows: win32print)")
+                    help="CLOSE で既定プリンタへ送る (Linux: lp、Windows: pywin32 GDI)")
     ap.add_argument("--lines-per-page", type=int, default=DEFAULT_LINES_PER_PAGE,
                     metavar="N", help="\\f が無いときのページ換算行数 (既定 60)")
     ap.add_argument("--clip", default="auto",

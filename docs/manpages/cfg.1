@@ -1,0 +1,47 @@
+# cfg
+
+設定データベースを調べ、更新する
+
+## SYNOPSIS
+
+`cfg status`
+`cfg init [--tsv path]`
+`cfg get scope key [default]`
+`cfg set scope key int|text|blob value`
+`cfg del scope key`
+`cfg list [scope [prefix]]`
+`cfg export file`
+`cfg import file [--scope scope] [--merge]`
+
+## DESCRIPTION
+
+status は /etc/settings.db の状態を表示する。init は /etc/settings.tsv
+からデータベースを作る。既にあるデータベースは上書きしない。
+
+設定を scope と key の組で指定する。get は値を表示し、未設定や
+NULL のときは default、省略時は (not set) を表示する。
+set は型を指定して値を書き、del はその項目を削除する。
+int は符号付き 32 ビットの 10 進整数、text は文字列、
+blob は 1 バイトを 2 桁で表す 16 進列で指定する。
+
+list は全項目を表示する。scope で範囲を絞り、さらに prefix で
+キーの先頭が一致する項目だけを選べる。
+export は 1 行 1 レコードの JSON で書き出す。
+import は既定で全項目を消してから読み込む。残す項目があるときは
+先に export で控えを取り、対象と取り込み方を指定する。
+
+## OPTIONS
+
+- `--tsv path` — 初期値を読むファイルを指定する。
+- `--scope scope` — 取り込みと置換の対象をこの scope に限る。
+- `--merge` — 先に消さず、ファイルにある項目だけを書き込む。
+
+## LIMITS
+
+scope と key は各 1〜63 バイト。text は 255 バイト、blob は 4096 バイトまで。
+list と export は 32 scope、各 scope のキーは 256 件まで。export は超えると失敗し、書きかけのファイルを消す。
+import は最大 8192 レコード。
+
+## EXIT STATUS
+
+0 は成功、1 は使い方の誤り、操作の失敗、または status で状態が OK 以外。

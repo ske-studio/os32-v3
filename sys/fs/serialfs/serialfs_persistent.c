@@ -77,7 +77,7 @@ int sfs_persistent_start(const struct SfsPersistentConfig *cfg)
     host_generation = alive.host_generation;
     resident.alive_seen = alive.observation;
     serialfs_permit(&resident.client);
-    rc = vfs_mount(SERIALFS_PREFIX, SERIALFS_DEVNAME, SERIALFS_NAME);
+    rc = vfs_mount(SERIALFS_PREFIX, "LAN", SERIALFS_NAME);
     if (rc != 0) {
         serialfs_forbid();
         resident.generation = 0;

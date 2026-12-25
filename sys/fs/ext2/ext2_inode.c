@@ -608,16 +608,19 @@ int ext2_write_release_blocks(Ext2Ctx *ctx, const u32 *blocks)
     return ext2_release_blocks_mode(ctx, blocks, 1);
 }
 
+#include "ext2_inode_xattr.inc"
+
 /* inode ino のブロックを全部外して返す (上の順序 1〜3)。
  *
  * inode は呼び手がメモリ上で用意したもの (dtime / links_count / mtime など
  * 他の欄は呼び手が決めて渡す)。ここではブロックポインタと size を 0 に、
- * blocks を拡張属性の分だけにして書き、その後で返す。通常のファイルと
+ * links_count が 0 なら file_acl と blocks も 0 にし、それ以外は属性分を残す。
+ * inode を書いた後で外した属性とデータを返す。通常のファイルと
  * ディレクトリの外で、blocks が属性の分しか無い物 (短いシンボリックリンク・
  * デバイス) の block[] はブロック番号ではないので返さない。
  *
  * 戻り値:
- *   EXT2_OK   … 媒体上の inode はもうブロックを指していない。
+ *   EXT2_OK   … 媒体上の inode は外したブロックを指していない。
  *               *leaked = 1 なら**一部を返せなかった** (漏れ。整合はしている)
  *   負値      … **inode を書けなかった。何も返していない。**
  *               *inode はポインタを元に戻してある (媒体上の inode は、書けて
@@ -631,7 +634,9 @@ int ext2_truncate_blocks(Ext2Ctx *ctx, u32 ino, Ext2Inode *inode, int *leaked)
     u32 saved[EXT2_N_BLOCKS];
     u32 saved_blocks;
     u64 saved_size;
-    u32 acl_blocks = inode->file_acl ? ext2_sectors(ctx) : 0;
+    u32 acl = inode->file_acl;
+    u32 acl_blocks = acl ? ext2_sectors(ctx) : 0;
+    int drop = acl && inode->links_count == 0;   /* 最後の名前が消えた */
     u16 type = inode->mode & EXT2_S_IFMT;
     int i, ret;
 
@@ -642,7 +647,8 @@ int ext2_truncate_blocks(Ext2Ctx *ctx, u32 ino, Ext2Inode *inode, int *leaked)
     saved_size = ext2_isize(inode);
 
     for (i = 0; i < EXT2_N_BLOCKS; i++) inode->block[i] = 0;
-    inode->blocks = acl_blocks;
+    inode->blocks = drop ? 0 : acl_blocks;
+    if (drop) inode->file_acl = 0;
     ext2_isize_set(inode, 0);
 
     /* 2. 参照を先に外す */
@@ -650,10 +656,12 @@ int ext2_truncate_blocks(Ext2Ctx *ctx, u32 ino, Ext2Inode *inode, int *leaked)
     if (ret != 0) {
         for (i = 0; i < EXT2_N_BLOCKS; i++) inode->block[i] = saved[i];
         inode->blocks = saved_blocks;
+        inode->file_acl = acl;
         ext2_isize_set(inode, saved_size);
         return EXT2_ERR_IO;
     }
 
+    if (drop && ext2_xattr_drop(ctx, acl) != 0 && leaked) *leaked = 1;
     if (type != EXT2_S_IFREG && type != EXT2_S_IFDIR && saved_blocks <= acl_blocks)
         return EXT2_OK;
 

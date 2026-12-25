@@ -122,7 +122,6 @@ CTRL+STOP・fault は既存の owner 回収から退場する。
 | `terminal` | `terminal` | ターミナルモード (ESCで終了) |
 | `rshell` | `rshell` | リモートシェルモード開始 (ESCで終了) |
 | `send` | `send TEXT...` | RS-232C文字列送信 |
-| `hotdeploy` | `hotdeploy [PATH LEN CRC32]` | ステージング領域の内容をファイル化 (引数なしで領域の番地を報告) |
 | `sfs` | `sfs run COMMAND...` / `sfs lan on\|off\|peer MAC\|peer auto` | 常駐シェルの rshell から 1 行で実行する。シリアルでは実行中だけ /host が付く。PC-98 の LAN は on/off の次の起動から切り替わり、on 直後のシリアル経由の `sfs run` でも常駐を始める。更新の順は [08_build](08_build.md#lan-配信の起動)。詳細は `man sfs` |
 | `recv` | `recv [host:PATH [LOCAL]]` | ファイル受信 (SerialFS または旧プロトコル) |
 | `push` | `push LOCAL host:PATH` | SerialFS 経由でホストへファイル送信 |

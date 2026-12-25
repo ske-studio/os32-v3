@@ -1,6 +1,6 @@
 # 大きいファイル — 2 GiB・4 GiB を超えるファイル
 
-> 状態: **現行 (2026-12-24)** — 段 B1〜B4 は main、段 B5 (LAN で 4 GiB 超) は未着手。VFS と KAPI の細部は [06_filesystem](../../06_filesystem.md) の「大きいファイルと FD」。
+> 状態: **現行 (2026-12-24)** — 段 B1〜B4 は main、段 B5 (LAN で 4 GiB 超) は実装済み・受入待ち。VFS と KAPI の細部は [06_filesystem](../../06_filesystem.md) の「大きいファイルと FD」。
 > 出所: fable が起草し、Opus と sol がレビューした確定稿の要約 (2026-12-24)。
 
 ユーザー (2026-12-24)「２GB以上も対応DVDなどの10GB位あるファイルも想定しているので。」
@@ -13,14 +13,15 @@
 | B2 | ext2 の三重間接の書きと large_file | main (138c58c9f) |
 | B3 | 後ろの区画の 4 KiB ブロック | main (d8448464d) |
 | B4 | コマンドとファイラ | main (93e9b23fd) |
-| B5 | LAN の /host で 4 GiB 超 | 未着手 |
+| B5 | LAN の /host で 4 GiB 超 | 実装済み・受入待ち |
 
 ## 2 上限
 
 | 所 | 1 ファイル |
 |---|---|
 | ext2 | 1 KiB ブロックで約 16.06 GiB。4 KiB では区画の大きさで決まる |
-| FAT・HostDrv・LAN とシリアルの /host | 4 GiB−1 |
+| LAN の /host (起点対応) | 2^56−1 バイト |
+| FAT・HostDrv・シリアルの /host | 4 GiB−1 |
 | hsync | 2,047 MiB |
 | 旗なしで開いた FD | 2 GiB−1 |
 | シェルのパイプ | 64 KiB (台帳 SH-PIPE-64K) |
@@ -45,10 +46,10 @@
 - cp・mv は 16 MiB 以上で進みを出す。書く前に宛先で末尾まで seek し、入り切らない大きさを理由つきで断る。
 - 置き換えは [別名に書いてから入れ替える](SAFE_REPLACE_DESIGN.md)。
 
-## 6 段 B5 で決まっている事 (未実装)
+## 6 段 B5 の LAN 転送
 
-- SFS の版は 1 のまま、STAT64・LIST64・READ64・WRITE64 の 4 命令を足す。
-  相手が対応するかは、つないだ時に `/` への STAT64 で確かめ、断られたら今の 4 GiB−1 で使う。
+- SFS の版は 1 のまま、STAT64・LIST64 の 2 命令で大きさを伝える。本文は [SerialFS](../../design/fs/serialfs/serialfs.md) の流れを使い、S_OPEN に 64 ビットの起点を載せる。
+  相手が対応するかは、つないだ時に `/` への STAT64 で確かめ、INVAL なら 4 GiB−1 で使う。
 
 ## 7 受入と、扱わない物
 

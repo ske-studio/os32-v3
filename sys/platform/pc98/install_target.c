@@ -266,8 +266,8 @@ static int stage2_backup(KernelAPI *api, const IdeInfo *info, u8 *data, u8 *chec
     Stage2Record id = {.drive = INST_DRIVE, .sectors = info->total_sectors}, saved;
     for (int i = 0; i < IDE_SERIAL_LEN; i++) id.serial[i] = info->serial[i];
     const char *dev = api->vfs_devname(STAGE2_HOST);
-    /* LAN SerialFS も VFS の登録名は COM1。 */
-    if (!dev || (!target_streq(dev, "hostdrv") && !target_streq(dev, "COM1")))
+    if (!dev || (!target_streq(dev, "hostdrv") && !target_streq(dev, "COM1") &&
+                 !target_streq(dev, "LAN")))
         return -1;
     if (!restore) {
         OS32_Stat st;

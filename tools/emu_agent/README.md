@@ -64,7 +64,6 @@ SUMMARY 表と全体の `RESULT:` を出す。
 | ver / ファイル作成→cat→ls / cd エラー→pwd / 画面読取 | 2〜5 |
 | vdos.bin の所在調査 (/bin, /usr/bin, /sys, /host/bin) | 6 |
 | `make check` | 2 |
-| wc.bin の hotdeploy → `echo hello \| wc -c` で検証 | 3 |
 | `os32-cycle deploy` → ver | 2 |
 | DOS ブート (cmd_nowait) → dir → CTRL+STOP → ver (`tasks/v86_dos.txt`) | 11 |
 | 定型回帰 6 本 (`tasks/regress.txt`: selftest / klibc_test / alloc_demo / ring3_fault / パイプ / screenshot) | 2〜3 ずつ |

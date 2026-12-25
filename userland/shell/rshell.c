@@ -6,7 +6,6 @@
 #include "cmd_fs_shared.h"
 #include "config.h"
 #include <stdlib.h>
-#include "save/libos32save.h"   /* save_crc32 — CRC32 は既存実装を使う */
 #include "serial_watchdog.h"    /* 切替後に会話が続いているかの判定 (純粋) */
 
 /* ======================================================================== */
@@ -15,20 +14,6 @@
 
 /* recv 用転送バッファ (BSS配置, 4KB — ストリーミングコピー用) */
 static u8 xfer_buf[4096];
-
-/* ------------------------------------------------------------------------ */
-/*  ホットデプロイ用ステージングバッファ                                     */
-/*                                                                          */
-/*  ホストは NP21/W の aidebug API (POST /api/mem?space=linear) でこの配列へ */
-/*  直接バイト列を書き込み、そのあと hotdeploy コマンドでファイル化させる。  */
-/*  シリアルを通さないので hex 2 倍化もエミュレート速度も効かない。          */
-/*  設計: docs/archive/hotdeploy/DESIGN.md (案 A)                              */
-/*                                                                          */
-/*  シェル帯域は 0x300000 から 468KB (MEM_SHELL_MAX_SIZE)。text 約 58KB +    */
-/*  既存 bss 約 59KB に 256KB を足しても収まる。                            */
-/* ------------------------------------------------------------------------ */
-#define HD_BUF_SIZE (256u * 1024u)
-static u8 hd_buf[HD_BUF_SIZE];
 
 /* ------------------------------------------------------------------------ */
 /*  切替後の番犬 — **明示の合図 `serial ack` で確認する** (往復 4 で設計変更) */
@@ -734,68 +719,6 @@ static int cmd_send(int argc, char **argv)
     return 0;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  hotdeploy — ステージングバッファの内容をファイルへ書き出す               */
-/*                                                                          */
-/*    hotdeploy                        ステージング領域の番地とサイズを報告  */
-/*    hotdeploy PATH LEN CRC32         hd_buf[0..LEN) を PATH へ書き込む     */
-/*                                                                          */
-/*  出力はホスト側ラッパが読むので機械可読に保つこと                         */
-/*  (HOTDEPLOY base= / HOTDEPLOY OK / HOTDEPLOY ERR)。                       */
-/* ------------------------------------------------------------------------ */
-static int cmd_hotdeploy(int argc, char **argv)
-{
-    const char *path;
-    u32 len, want, got;
-    int fd;
-
-    /* 引数なし: ホストが書き込み先を知るための問い合わせ */
-    if (argc < 2) {
-        g_api->kprintf(ATTR_CYAN, "HOTDEPLOY base=0x%08X size=%u\n",
-                       (u32)(unsigned long)hd_buf, (u32)HD_BUF_SIZE);
-        return 0;
-    }
-    if (argc < 4) {
-        g_api->kprintf(ATTR_RED, "%s", "HOTDEPLOY ERR usage\n");
-        shell_print_help(argv[0]);
-        return SH_STATUS_USAGE;
-    }
-
-    path = argv[1];
-    len  = (u32)strtoul(argv[2], (char **)0, 0);
-    want = (u32)strtoul(argv[3], (char **)0, 0);
-
-    if (len == 0 || len > HD_BUF_SIZE) {
-        g_api->kprintf(ATTR_RED, "HOTDEPLOY ERR bad-length %u\n", len);
-        return SH_STATUS_ERROR;
-    }
-
-    /* ホストが書き終える前に叩かれた場合や、前回の残骸を掴んだ場合を
-     * ここで落とす。CRC を必須にしているのはそのため。 */
-    got = save_crc32(hd_buf, len);
-    if (exec_cmd_interrupted()) return SH_STATUS_ABORTED;
-    if (got != want) {
-        g_api->kprintf(ATTR_RED, "HOTDEPLOY ERR crc want=0x%08X got=0x%08X\n",
-                       want, got);
-        return SH_STATUS_ERROR;
-    }
-
-    fd = g_api->sys_open(path, KAPI_O_WRONLY | KAPI_O_CREAT | KAPI_O_TRUNC);
-    if (fd < 0) {
-        g_api->kprintf(ATTR_RED, "HOTDEPLOY ERR open %s\n", path);
-        return SH_STATUS_ERROR;
-    }
-    if ((u32)g_api->sys_write(fd, hd_buf, len) != len) {
-        g_api->kprintf(ATTR_RED, "%s", "HOTDEPLOY ERR write\n");
-        g_api->sys_close(fd);
-        return SH_STATUS_ERROR;
-    }
-    g_api->sys_close(fd);
-
-    g_api->kprintf(ATTR_GREEN, "HOTDEPLOY OK %s %u\n", path, len);
-    return 0;
-}
-
 /* host: プレフィックスを /host/ パスに変換するヘルパ
  *
  * 戻り値: 1 = 変換した / 0 = "host:" で始まっていない /
@@ -970,8 +893,6 @@ static const ShellCmd rshell_cmds[] = {
     { "rshell",   cmd_rshell,   "[lantrace]",              M_HELP_RSHELL },
 #endif
     { "send",     cmd_send,     "TEXT...",       M_HELP_SEND },
-    { "hotdeploy", cmd_hotdeploy, "[PATH LEN CRC32]",
-      M_HELP_HOTDEPLOY },
     { "recv",     cmd_recv,     "[host:PATH [LOCAL]]", M_HELP_RECV },
     { "push",     cmd_push,     "LOCAL host:PATH",     M_HELP_PUSH },
     { "tvdump",   cmd_tvdump,   "",              M_HELP_TVDUMP },

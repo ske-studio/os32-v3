@@ -21,19 +21,33 @@ const SfsClient *sfs_persistent_client(void) { return &client; }
 const struct SfsBulkOps *sfs_persistent_bulk(void) { return &sfs_bulk_ops; }
 u32 sfs_persistent_generation(void) { return 0; }
 int sfs_ensure_session(u32 deadline) { return 0; }
+#ifndef SFS_WIDE_MODEL
 int sfs_request_deadline(u8 op, const void *in, u16 n, struct SfsReply *out, u32 deadline)
 {
     static const u8 reply[4 + SFS_STAT_RSP_LEN] = { [4] = SFS_KIND_FILE, [5] = 42 };
+    if (op == SFS_T_STAT64) {
+        sfs_put32(out->data, OS32_ERR_INVAL);
+        out->length = 4;
+        return 0;
+    }
     if (op != SFS_T_STAT) return OS32_ERR_IO;
     kmemcpy(out->data, reply, sizeof(reply));
     out->length = sizeof(reply);
     return 0;
 }
+#endif
 void vfs_resource_stale_mount(void *ctx) {}
 static int stats;
 int sfs_client_call(SfsClient *c, u8 type, const u8 *p, u16 n, const u8 **r, u16 *len)
 {
     static const u8 reply[4 + SFS_STAT_RSP_LEN] = { [4] = SFS_KIND_FILE, [5] = 42 };
+    if (type == SFS_T_STAT64) {
+        static u8 status[4];
+        sfs_put32(status, OS32_ERR_INVAL);
+        *r = status;
+        *len = 4;
+        return 0;
+    }
     if (type != SFS_T_STAT) return OS32_ERR_IO;
     stats++;
     *r = reply;
@@ -63,6 +77,7 @@ int progress_fg(struct io_slice *slice)
 int net_link_backlog(void) { return backlog; }
 void idle_wait_step(void) { waits++; bad_wait += backlog; }
 
+#ifndef SFS_WIDE_MODEL
 void _start(void)
 {
     link_init(local);
@@ -107,7 +122,7 @@ void _start(void)
         } else if (cmd == 'w' || cmd == 'a') {
             transfer(0, data, size);
             rc = cmd == 'w' ? ops->write_file(&client, "x", data, size)
-                            : ops->write_stream(&client, "x", data, size, off);
+                            : ops->write_at64(&client, "x", data, size, off);
         } else if (cmd == 'm') {
             int created;
             VfsFile *f = &open_files[VFS_FIRST_FILE_FD];
@@ -121,10 +136,11 @@ void _start(void)
             rc = vfs_read_fd(VFS_FIRST_FILE_FD, data, size);
         } else {
             rc = cmd == 'r' ? ops->read_file(&client, "x", data, size)
-                            : ops->read_stream(&client, "x", data, size, off);
+                            : ops->read_at64(&client, "x", data, size, off);
         }
         u32 result[] = { U32_MAX, rc, waits, bad_wait, turns };
         transfer(1, result, sizeof(result));
         if (rc > 0 && cmd != 'w' && cmd != 'a') transfer(1, data, rc);
     }
 }
+#endif

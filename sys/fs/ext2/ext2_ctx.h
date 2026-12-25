@@ -79,6 +79,7 @@ typedef struct Ext2Ctx_tag {
      * 戻る — 媒体の s_state には EXT2_ERROR_FS を残すが、Linux と同じく
      * 警告を出して読み書きでマウントする。 */
     int fs_error;
+    int check_mode, check_window, raw_written;
     /* マウント時に媒体の s_state が EXT2_ERROR_FS を持っていたか (情報用) */
     int mounted_with_errors;
 

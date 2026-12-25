@@ -60,12 +60,12 @@ inspect と inspect_map は LBA 0、空媒体の LBA 1〜63、各 APM entry の 
 | 自動選択で複数 | multiple HDDs found; specify a drive | 1 |
 | 非対応の番号 | drive not supported | 1 |
 | 書込み許可なし | disk write not allowed (-1) | 1 |
-| root、別名 mount、別装置が管理場所を使用中、umount が BUSY、予約 BUSY/FULL | device busy or reservation unavailable (-17) | 1 |
+| root、別名 mount、別装置が管理場所を使用中、umount が BUSY、予約 BUSY/FULL/NOSPC | device busy (-17) or not enough slots or memory for the reservation | 1 |
 | 表用の BIOS または IDENTIFY 幾何が無効・取得なし | drive geometry unavailable | 1 |
 | セクタ長不適合 | sector size must be 512 bytes | 1 |
 | 総数なし／アドレス方式不適合 | drive capacity unavailable ／ unsupported addressing mode | 1 |
 | 空ディスク条件違反、既存表を利用不能 | disk layout is not usable | 1 |
-| 計画が収まらない／終了シリンダ超過 | insufficient space ／ invalid partition or length | 1 |
+| 計画が収まらない（切り下げ後に 8 MiB 未満、既存の root より小さい）／終了シリンダ超過 | partition does not fit: … ／ invalid partition or length | 1 |
 | 読取・照会・予約の I/O 失敗 | I/O error (-1) | 1 |
 | 書込み開始後の失敗（探り・読戻し・検証・終了を含む） | hdprep: INCOMPLETE: hdN: STEP failed | 1 |
 | 完了 | hdprep: verified ext2 on hdN at LBA START (LENGTH sectors) | 0 |

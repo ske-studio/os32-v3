@@ -1,6 +1,7 @@
 #ifdef FSCK_OS32
 #include "os32api.h"
 int fsck_prepare(KernelAPI *, const char *, const char *);
+int fsck_schedule(const char *, const char *, const char *);
 int fsck_detach(int);
 void fsck_done(const char *);
 #endif
@@ -95,6 +96,8 @@ int __wrap_main(int argc, char **argv)
 #ifdef FSCK_OS32
     int state = fsck_prepare(api, dev, mode);
     if (state < 0) return 8;
+    if (state == 2 && (!mode || strcmp(mode, "-n")))
+        return fsck_schedule(dev, mode, backup);
 #endif
     if (sb_precheck(dev, sector))
         return 8;
@@ -125,7 +128,7 @@ int __wrap_main(int argc, char **argv)
     }
     if (result || !entered || fsck_no || rerun) {
 #ifdef FSCK_OS32
-        if (state == 2)
+        if (state == 2 || state == 3)
             FSCK_MSG(M_ROOT_REMAIN, "fsck: %s: errors remain\n", dev);
         else
 #endif

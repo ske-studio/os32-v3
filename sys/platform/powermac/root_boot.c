@@ -37,6 +37,7 @@ int pm_root_boot(const struct boot_root_image *image, int *registered)
         {"rd", VFS_NAME_DIGIT_PREFIX, VFS_DEV_RAM, 0, 4},
 #if KBOOT_SH
         {"COM1", VFS_NAME_EXACT, VFS_DEV_SERIAL, 0, 1},
+        {"LAN", VFS_NAME_EXACT, VFS_DEV_SERIAL, 0, 1},
 #endif
     };
     int rc;

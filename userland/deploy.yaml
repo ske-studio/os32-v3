@@ -20,39 +20,31 @@ filesystem:
     - host: {pc98: build/out/mucom-build/mucom.bin, powermac: "{user}/mucom-build/mucom.bin"}
       guest: /bin/mucom.bin
       tags: [programs]
-    - host: build/out/mucom-build/mucomplay.bin
-      machines: [pc98]
+    - host: {pc98: build/out/mucom-build/mucomplay.bin, powermac: "{user}/mucom-build/mucomplay.bin"}
       guest: /bin/mucomplay.bin
       tags: [programs]
     - host: lib/mucom88/mucompcm.bin
       guest: /sys/share/mucom88/mucompcm.bin
       tags: [data]
     - host: build/out/rhythm.pak
-      machines: [pc98]
       guest: /sys/share/mucom88/rhythm.pak
       tags: [data]
     - host: lib/mucom88/rhythm/2608_BD.WAV
-      machines: [pc98]
       guest: /sys/share/mucom88/rhythm/2608_BD.WAV
       tags: [data]
     - host: lib/mucom88/rhythm/2608_HH.WAV
-      machines: [pc98]
       guest: /sys/share/mucom88/rhythm/2608_HH.WAV
       tags: [data]
     - host: lib/mucom88/rhythm/2608_RIM.WAV
-      machines: [pc98]
       guest: /sys/share/mucom88/rhythm/2608_RIM.WAV
       tags: [data]
     - host: lib/mucom88/rhythm/2608_SD.WAV
-      machines: [pc98]
       guest: /sys/share/mucom88/rhythm/2608_SD.WAV
       tags: [data]
     - host: lib/mucom88/rhythm/2608_TOM.WAV
-      machines: [pc98]
       guest: /sys/share/mucom88/rhythm/2608_TOM.WAV
       tags: [data]
     - host: lib/mucom88/rhythm/2608_TOP.WAV
-      machines: [pc98]
       guest: /sys/share/mucom88/rhythm/2608_TOP.WAV
       tags: [data]
     - host: lib/mucom88/voice.dat
@@ -163,23 +155,18 @@ filesystem:
       guest: /sys/lib/libos32snd.shlib
       tags: [programs]
     - host: lib/os32_opna/README.OS32
-      machines: [pc98]
       guest: /sys/licenses/fmgen/README.OS32
       tags: [core]
     - host: lib/os32_opna/fmgen_readme.txt
-      machines: [pc98]
       guest: /sys/licenses/fmgen/fmgen_readme.txt
       tags: [core]
     - host: lib/os32_opna/fmgen_readme_kai.txt
-      machines: [pc98]
       guest: /sys/licenses/fmgen/fmgen_readme_kai.txt
       tags: [core]
     - host: lib/os32_opna/fmgen_readme_np2.txt
-      machines: [pc98]
       guest: /sys/licenses/fmgen/fmgen_readme_np2.txt
       tags: [core]
     - host: lib/os32_opna/fmgen_readme_np21w.txt
-      machines: [pc98]
       guest: /sys/licenses/fmgen/fmgen_readme_np21w.txt
       tags: [core]
     # --- システム管理プログラム → /sbin/ ---

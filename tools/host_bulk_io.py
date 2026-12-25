@@ -1,6 +1,5 @@
 """Synchronous stream I/O on the link owner's directory-fd HostFS."""
 import os
-import struct
 
 import serialfs_host as sfs
 from host_bulk import FILE_R, FILE_W, IMAGE_R, TRUNC
@@ -23,7 +22,7 @@ class BulkIO:
                 if entry is not None:
                     if pos and manifest._route(wire)[1] == b"new":
                         return sfs.ERR_INVAL
-                    _, length, _ = struct.unpack("<BII", entry[1])
+                    _, length, _ = entry
                     _, data = manifest.read(wire, 0, length)
                     return data, len(data), 0
             elif kind != FILE_W:

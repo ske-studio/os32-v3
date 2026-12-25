@@ -10,6 +10,7 @@
 
 ## DESCRIPTION
 
+HD への書き込みは CUI シェルで行う。`hd2` のような指定には区画番号が必要になる。
 fdisk で番号を確認する。`format hd0p2 ext2` は `yes` の後に第 2 区画全体を使う。FAT は作成できない。
 番号付きで表の最初の OS32 (PowerMac は Apple_UNIX_SVR2) より後、かつ 512 MiB 超なら 4 KiB。
 書く前に `[EXT2] format: 4096-byte blocks` と表示する。起動用の先頭区画など、ほかは 1 KiB。

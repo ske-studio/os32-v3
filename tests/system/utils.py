@@ -6,6 +6,7 @@ from contextlib import nullcontext
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.messages import message_include
@@ -103,6 +104,12 @@ def verify(config):
         raise Failure("head size limit")
     if run("tar c archive big", status=1) != b"tar: big: too large (max 2047 MiB)\n":
         raise Failure("tar size limit")
+    (out / "a.tar").write_bytes(b"old archive")
+    run("tar c a.tar a.tar b")
+    with tarfile.open(out / "a.tar") as archive:
+        if (archive.getnames() != ["a.tar", "b"] or archive.getmember("a.tar").size != 0 or
+                archive.extractfile("b").read() != (out / "b").read_bytes()):
+            raise Failure("tar with the existing archive as first input")
     check("wc big", expected=b" 0 1 1 big\n")
     check("grep X big", expected=b"X\n")
     for args in ("tail overflow", "wc overflow", "grep X overflow", "hexdump big"):

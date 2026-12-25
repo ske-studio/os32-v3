@@ -46,6 +46,8 @@ def verify(config):
                                     stdout=subprocess.PIPE, env={**os.environ, **env}, timeout=10)
             after = disk.read_bytes()
             if result.returncode != status or (status or args) and before != after:
+                if env.get("MOUNTED") and status == 0:
+                    raise Failure("FAIL mounted deletion")
                 raise Failure(f"{keys!r} rc={result.returncode} {result.stdout}")
             run.output = result.stdout
             return after
@@ -71,8 +73,8 @@ def verify(config):
         if again[:576] != old_mid[:576] or again[576:578] != b"\x62\xe2":
             raise Failure("existing mid zero")
         delete = "d\n2\nw\nyes\n"
-        run(two, delete, 1, MOUNTED="1")
-        run(two, "d\n1\nw\nyes\n", 1, MOUNTED="1", ROOT="1")
+        check_busy(run, two, 2, "/mnt")
+        check_busy(run, two, 1, "/", ROOT="1")
         if run(base, "d\n1\nw\nyes\n", 0) != empty:
             raise Failure("explicit offline boot deletion")
         overlap = base[:544] + root + base[576:]
@@ -180,11 +182,17 @@ def verify(config):
             raise Failure("full table")
 
 
+def check_busy(run, image, number, mount, **env):
+    if (run(image, f"d\n{number}\nq\n", 0, MOUNTED="1", **env) != image or
+            f"partition {number} is in use (mounted on {mount})" not in run.output):
+        raise Failure("FAIL mounted deletion")
+
+
 def verify_apm(run, base, add):
     run(base, "", 0, "-l", "0")
     run(base, add + "no\n", 2, CANCEL_WRITE="1")
     run(base, "d\n2\nw\nyes\n", 1, MOUNTED="1")
-    run(base, "d\n3\nw\nyes\n", 1, MOUNTED="1")
+    check_busy(run, base, 3, "/")
     run(bytes(len(base)), "w\n", 1)
     foreign = bytearray(len(base))
     foreign[510:512] = b"\x55\xaa"

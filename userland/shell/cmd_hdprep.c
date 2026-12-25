@@ -90,7 +90,7 @@ static const char *hp_reason(int code)
     case HDPREP_E_PT_USED:
     case HDPREP_E_MBR_SIG: return os32_msg(M_HD_LAYOUT);
     case HDPREP_E_SIZE:   return os32_msg(M_HD_SIZE);
-    case HDPREP_E_TOO_SMALL: return os32_msg(M_FORMAT_SPACE);
+    case HDPREP_E_TOO_SMALL: return os32_msg(M_HD_MIN_AREA);
     case HDPREP_E_NO_TOTAL: return os32_msg(M_HD_CAPACITY);
     case HDPREP_E_ARG:    return os32_msg(M_HD_ARG);
     default: return hdprep_reason(code);

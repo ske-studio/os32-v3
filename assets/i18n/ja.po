@@ -281,6 +281,10 @@ msgid "mount_serial"
 msgstr "mount: serialfs は rshell_serial.py --serve-host からの\n'sfs run' でのみマウントできます\n"
 
 msgctxt "app:sh"
+msgid "mount_fat_part"
+msgstr "mount: FAT では hd%cpN を指定できません。losetup で FAT の像を付けて lo0 をマウントしてください。\n"
+
+msgctxt "app:sh"
 msgid "mount_failed"
 msgstr "mount: マウントできません (エラー %d)\n"
 
@@ -607,6 +611,18 @@ msgstr "装置が使用中か、予約できません"
 msgctxt "app:sh"
 msgid "format_unknown"
 msgstr "原因不明のエラー"
+
+msgctxt "app:sh"
+msgid "format_fat"
+msgstr "format: FAT は作成できません。fdisk -l で ext2 用の OS32 区画を確認してください。\n"
+
+msgctxt "app:sh"
+msgid "format_number"
+msgstr "format: 区画番号が必要です。fdisk -l で番号を確認し、format hd%cpN を実行してください。\n"
+
+msgctxt "app:sh"
+msgid "format_cui"
+msgstr "format は CUI 専用です。CUI シェルで実行してください。\n"
 
 msgctxt "app:sh"
 msgid "format_unsupported"
@@ -1058,7 +1074,7 @@ msgstr "ディスクへの書き込みは禁止されています (-1)"
 
 msgctxt "app:sh"
 msgid "hd_busy"
-msgstr "装置が使用中か、予約できません (-17)"
+msgstr "装置が使用中 (-17) か、予約に必要な枠またはメモリが足りません"
 
 msgctxt "app:sh"
 msgid "hd_io"
@@ -1083,6 +1099,10 @@ msgstr "ディスクの区画構成を使えません"
 msgctxt "app:sh"
 msgid "hd_size"
 msgstr "容量は 8 から 131072 MiB の範囲で指定してください"
+
+msgctxt "app:sh"
+msgid "hd_min_area"
+msgstr "指定の大きさでは区画を作れません。境界に切り下げた後で 8 MiB 以上、既存の root 区画がある場合はその大きさ以上が必要です (PC-98 の 8 ヘッド・17 セクタでは 9 MiB を試してください)"
 
 msgctxt "app:sh"
 msgid "hd_capacity"
@@ -1371,10 +1391,6 @@ msgstr "リモートシェルのホストを起動"
 msgctxt "app:sh"
 msgid "help_send"
 msgstr "シリアルで文字列を送信"
-
-msgctxt "app:sh"
-msgid "help_hotdeploy"
-msgstr "一時バッファをファイルに保存 (引数なしでバッファのアドレスを表示)"
 
 msgctxt "app:sh"
 msgid "help_recv"
@@ -4041,6 +4057,21 @@ msgstr "別の端末が出力を読んでいます"
 msgctxt "app:mucom"
 msgid "slots_full"
 msgstr "mucom: アプリの起動枠が満杯です（上限 4 本）\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "scheduled"
+msgstr "fsck: / は使用中なので今は修復できません。\nfsck: 次の起動時に検査します (%s)。reboot を実行してください。\nfsck: 今すぐ書き込まずに検査するには fsck -n / を実行してください。\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "request_failed"
+msgstr "fsck: / の検査を予約できませんでした。\n"
+
+#. max-cols: 80
+msgctxt "app:fsck"
+msgid "root_backup"
+msgstr "fsck: 起動区画の修復に -b は使えません。\n別の OS32 HDD から起動し、fdisk -l 1 で壊れた区画の番号を確認してください。\n修復例 (3 番の時): fsck -b %s hd1p3\n"
 
 #. max-cols: 80
 msgctxt "app:fsck"
