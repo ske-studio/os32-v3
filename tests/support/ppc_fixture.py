@@ -3,10 +3,11 @@ from pathlib import Path
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 
-from tests.support.media import PPC_MAKE
+from tests.support.media import PPC_MAKE, Failure
 
 FIXTURE = Path("tests/support/fixtures/ppc_ata")
 ATA = Path("sys/dev/ata")
@@ -25,9 +26,22 @@ def sh_fixture_root():
 
 
 def edit(source, old, new):
-    if source.count(old) != 1:
+    # An indented site must start its line, so that it cannot move into a nested block.
+    whole = not old.startswith(" ") or ("\n" + source).count("\n" + old) == 1
+    if source.count(old) != 1 or not whole:
         raise OSError(f"expected one instrumentation site for {old!r}")
     return source.replace(old, new)
+
+
+def wait_probe(vm, line):
+    """Wait for the last line of an inserted probe. The resident shell starts only if the probe did not run."""
+    def missing(output):
+        if re.search(f"^{line}\r?$", output, re.M):
+            return None
+        if "Loading /sys/shell.bin" in output:
+            raise Failure(f"the inserted probe did not run: the shell started before {line!r}")
+        return line
+    vm.wait(missing)
 
 
 def diagnostic_media(case):
