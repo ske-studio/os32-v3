@@ -196,7 +196,7 @@ fatx_host は核の許可・種類・範囲・使用中・部品なしで書き�
 |---|---|---|---|
 | X1a | 常駐: vfs の直し、名前の行、橋の inc 分け、ffconf の切り替え、vfs_mount_route | 半日〜1 日 | usb-stor の B1 と並列。S2 より先 (境目 10) |
 | X1b | 部品 (PC-98): ffunicode の取り込みと許諾、fatx_vfs・diskio・代理、旗、検査 2 つ、上流の直しの確かめ | 1 日 | X1a の後 |
-| X1c | PowerMac: 同じ部品、荷物、許諾の文 | 半日 | 実装済み。製品 CD・HDD と試験用 sh に収録。救済 FD・物理導入用の小型 root・C-GUI は除外 |
+| X1c | PowerMac: 同じ部品、荷物、許諾の文 | 半日 | 実装済み。HDD と試験用 sh に収録。配布 CD・救済 FD・C-GUI は除外 |
 - 受入 (両機種で同じ手順): FAT32 の像 (長い名前・日本語・DOS の 8.3) を置く → `losetup <像> 0` (cmd_mnt.c の `cmd_losetup`) → `mount /m lo0 fat` → `ls /m` → `cat` → `cp` で書く → `umount /m` → 付け直して読む → ホストで像を照合。1 回目の mount で `[fatx] module rc=0` が 1 行出る。PC-98 は NP21/W (像は /host)、PowerMac は QEMU (HDD に導入した後)。
 - USB (`udN`) の受入は usb-stor の S2・S3。fatx の側の直しは無い (flush は vfs.c から装置へ、§7)。
 
