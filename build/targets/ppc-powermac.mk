@@ -84,6 +84,7 @@ ROOT_CPU := powerpc
 PPC_ROOT_NAME ?= ramroot
 ifeq ($(origin ROOT_MANIFEST),undefined)
 ROOT_MANIFEST := $(KB_OUT)/root-template.json
+KB_ROOT_DEFAULT := 1
 $(KB_OUT)/root-template.json: build/packages.yaml build/core.yaml userland/deploy.yaml tools/mkpkg.py tools/deploy_manifests.py build/targets/ppc-powermac.mk
 	@mkdir -p $(@D)
 	python3 -B tools/mkpkg.py --plan build/packages.yaml --machine powermac --root-json $(PPC_ROOT_NAME) > $@.tmp
@@ -96,7 +97,7 @@ endif
 PPC_UNICODE ?= build/out/unicode.bin
 include build/messages.mk
 ROOT_DEPS ?= assets/mozc/LICENSE assets/mozc/README.OS32 build/out/messages.db assets/fonts/shino16.kcgfont assets/fonts/JF-Dot-Shinonome16-LICENSE.txt $(PPC_UNICODE) $(KB_ROOT_SHELL) \
-  docs/manpages/format.1 docs/manpages/hdprep.1 docs/manpages/fsck.1 \
+  docs/manpages/format.1 docs/manpages/hdprep.1 docs/manpages/fsck.1 docs/manpages/fdisk.1 LICENSES/fdisk.txt \
   build/out/licenses/utils.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE lib/microtar/LICENSE \
   lib/ubase/LICENSE docs/manpages/df.1 docs/manpages/lsblk.1 docs/manpages/dev.1
 KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
@@ -120,7 +121,8 @@ KB_ROOT_FEP := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fep.mod)
 # C-GUI の root は容量上限のため fatx.mod も省く。
 KB_ROOT_FATX := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fatx.mod))
 # Sound is played from the installed system; only the test roots carry opna.mod.
-KB_ROOT_OPNA := $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/opna.mod)
+# A test that brings its own root list has filled the 1 MiB frame for another purpose.
+KB_ROOT_OPNA := $(if $(KB_ROOT_DEFAULT),$(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/opna.mod))
 KB_ROOT_TEMPLATE := $(ROOT_MANIFEST)
 ifeq ($(INSTALL_CD_PHYSICAL),1)
 KB_ROOT_TEMPLATE := $(KB_OUT)/physical-root.json
