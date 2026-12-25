@@ -211,3 +211,5 @@ for (u32 p = info->hpt_pa / PAGE_SIZE; p < (info->hpt_pa + info->hpt_bytes) / PA
 - N4 (P3): §3-3 に `boot_high_used = high_end;` を足す。`hole_add` は「重なり・隣は併合し、枠を使わない時は満杯でも成功」。
 - 未決 1 (G4 の 1920x1200 の GUI) は N9 と別の票。N9 で今より悪くならない事は Opus が確かめた (4 か所が高位へ移り、低位に全画面 2 枚が入る)。
 - KAPI v113 はこの段だけで上げる (os32pm 了承 2026-12-24)。実装は大きい PR が main に入った後の main から。
+- KAPI v113 は先に main へ入った (2026-12-25)。この段は KAPI を変えない。共通の面 (§8) は [面の段](GFX_HIGH_SURFACE_DESIGN.md) で高い番地へ広げた。
+- 既知の制限: G4 の実機での連続の塊の大きさは未確認。高い番地に面を置いた時の速さは測っていない。

@@ -102,6 +102,49 @@ def wheel(vm):
     time.sleep(1)
 
 
+def lit(vm, name, x, y):
+    """The 8x16 text cell at (x, y) shows a glyph: more than one colour in the real picture."""
+    path = vm.directory / "cell.ppm"
+    until = time.monotonic() + 10
+    while True:
+        vm.command("screendump", vm.deadline, filename=str(path.resolve()))
+        _, size, _, data = path.read_bytes().split(b"\n", 3)
+        width = int(size.split()[0])
+        starts = [(row * width + col) * 3 for row in range(y, y + 16) for col in range(x, x + 8)]
+        if len({data[n:n + 3] for n in starts}) > 1:
+            return capture(vm, name)
+        if time.monotonic() >= until:
+            capture(vm, name)
+            raise Failure(f"{name}: no glyph at ({x}, {y})")
+        time.sleep(.3)
+
+
+def text_edges(vm):
+    """The last column and the last row of the text shell reach the screen."""
+    cols, rows = (vm.word("terminal", n, vm.deadline) for n in (16, 20))
+    vm.keys("seq 1 100\n", vm.deadline)
+    observe(vm, "rows", lambda s: "\n100\n" in s and s.endswith(PROMPT))
+    vm.keys("ls /bin\n", vm.deadline)  # longer than one line of any screen
+    full = lambda s: [n for n, line in enumerate(s.splitlines()) if len(line) == cols]
+    text = observe(vm, "edges", lambda s: s.endswith(PROMPT) and full(s))
+    if len(text.splitlines()) != rows:
+        raise Failure(f"text shell stopped at row {len(text.splitlines())} of {rows}")
+    lit(vm, "last-column", (cols - 1) * 8, full(text)[0] * 16)
+    lit(vm, "last-row", 0, (rows - 1) * 16)
+    print(f"text edges: {cols} x {rows}", flush=True)
+
+
+# t5a_display: 40 x 18 cells at (18, 36) of the first terminal window.
+def terminal_corner(vm):
+    """In sh, fill the window; the unfinished input line ends in the bottom-right cell."""
+    terminal(vm, "fill", "ls /bin", b"wget.bin")
+    vm.keys("x" * 36, vm.deadline)
+    lit(vm, "corner", 18 + 39 * 8, 36 + 17 * 16)
+    for _ in range(36):
+        vm.key("backspace", (), vm.deadline)
+    time.sleep(1)
+
+
 def desktop(vm):
     vm.keys("os32gui\n", vm.deadline)
     vm.wait(lambda log: None if "[gshell] loop" in log else "gshell")
@@ -117,6 +160,7 @@ def desktop(vm):
         raise Failure("required shared library is not loaded")
     terminal(vm, "shell", "sh", b"External Shell Started")
     terminal(vm, "version", "ver", b"PowerMac OS32")
+    terminal_corner(vm)
     terminal(vm, "list", "ls", b"bin")
     terminal(vm, "tick", "tick", b"Timer ticks:")
     terminal(vm, "return", "exit", b"<exit>")
@@ -174,6 +218,7 @@ def high_session(vm):
     prompt(vm)
     command(vm, "mount /hd1 hd1p3 ext2", ())
     command(vm, "ls /hd1", ("gxfull",))
+    text_edges(vm)
     pages(vm, "boot")
     initial = high_desktop(vm, "desktop")
     start(vm, 0)
@@ -181,6 +226,7 @@ def high_session(vm):
     vm.keys("\n", vm.deadline)
     time.sleep(2)
     terminal(vm, "shell", "sh", b"External Shell Started")
+    terminal_corner(vm)
     terminal(vm, "return", "exit", b"<exit>")
     time.sleep(1)
     before = pages(vm, "before")
@@ -226,8 +272,9 @@ def exercise(product, cpu, machine, disk, evidence):
     devices += ["-drive", f"file={target},format=raw,if=ide,index=1"]
     with guest(None, cpu, evidence / "hd", devices=devices, machine=machine,
                boot_device=r"hd:2,\LOADER.ELF", elf=product / "hdd/PRODUCT.ELF",
-               deadline=time.monotonic() + 180) as vm:
+               deadline=time.monotonic() + 240) as vm:
         prompt(vm)
+        text_edges(vm)
         desktop(vm)
     compare(before, target, "gui")
     if cpu == "7400":
@@ -239,7 +286,7 @@ def exercise(product, cpu, machine, disk, evidence):
         devices[-1] = f"file={high},format=raw,if=ide,index=1"
         with guest(None, cpu, evidence / "high", devices=devices, machine=machine,
                    boot_device=r"hd:2,\LOADER.ELF", elf=product / "hdd/PRODUCT.ELF",
-                   geometry="1920x1200x8", deadline=time.monotonic() + 180) as vm:
+                   geometry="1920x1200x8", deadline=time.monotonic() + 240) as vm:
             high_session(vm)
 
 
