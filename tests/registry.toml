@@ -5,7 +5,7 @@ ppc_seconds = { core = 1, link = 1, sh = 82, link-sh = 1, powermac = 8, neg1 = 1
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "製品媒体と互換名" }
 subsystem = "infra"
 level = "L1"
-sources = ["make:all", "make:private-iso", "tests/support/media.py", "sys/conf/images/ppc-flags.mk", "build/targets/ppc-powermac.mk", "build/ppc-install-boot.mk", "tools/ppc/boot_media.py", "tools/ppc/root_lz4_inventory.py", "tools/ppc/root_lz4_layout.py"]
+sources = ["tests/infra/ppc_fd_media.py", "build/ppc-test-root.json", "build/packages.yaml", "make:all", "make:private-iso", "tests/support/media.py", "sys/conf/images/ppc-flags.mk", "build/targets/ppc-powermac.mk", "build/ppc-install-boot.mk", "tools/ppc/boot_media.py", "tools/ppc/root_lz4_inventory.py", "tools/ppc/root_lz4_layout.py"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["core", "link", "sh", "link-sh", "powermac", "neg1"] }
 weekly_only = ["core", "link", "sh", "link-sh", "powermac", "neg1"]
@@ -461,7 +461,7 @@ expect = "各本体と登録が一対一で仕様の節が存在する"
 limits = "候補の追跡パス"
 gates = ["push", "main"]
 mutations = [
-    { id = "unregistered_test", config = "local", when = "after_build", replace = "tests/registry.toml", old = "[[check]]\nid = \"ppc_media_build\"\nclass = \"boot\"\nppc_seconds = { core = 1, link = 1, sh = 82, link-sh = 1, powermac = 8, neg1 = 1 }\nspec = { path = \"docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md\", section = \"製品媒体と互換名\" }\nsubsystem = \"infra\"\nlevel = \"L1\"\nsources = [\"make:all\", \"make:private-iso\", \"tests/support/media.py\", \"sys/conf/images/ppc-flags.mk\", \"build/targets/ppc-powermac.mk\", \"build/ppc-install-boot.mk\", \"tools/ppc/boot_media.py\", \"tools/ppc/root_lz4_inventory.py\", \"tools/ppc/root_lz4_layout.py\"]\nenvironment = \"linux-ppc-cross\"\narch = { ppc = [\"core\", \"link\", \"sh\", \"link-sh\", \"powermac\", \"neg1\"] }\nweekly_only = [\"core\", \"link\", \"sh\", \"link-sh\", \"powermac\", \"neg1\"]\nneeds = []\nexpect = \"ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・旧旗の拒否理由・実像の帯と root を照合\"\nlimits = \"起動到達と再生成時の一致は別の検査\"\ngates = [\"push\", \"main\"]\nmutations = [{ id = \"ppc_core_missing_iso\", config = \"core\", when = \"after_build\", remove = \"build/out/ppc-kboot/boot.iso\", fail = \"missing boot.iso\" },\n    { id = \"legacy_shell_negative\", config = \"powermac\", when = \"after_build\", replace = \"sys/conf/images/ppc-flags.mk\", old = \"$(error KBOOT_SHELL does not support NEGATIVE)\", new = \"# removed legacy guard\", fail = \"legacy shell accepted NEGATIVE\" }]", new = "# Removed the media check registration", fail = "unregistered body tests/infra/ppc_media_build.py" },
+    { id = "unregistered_test", config = "local", when = "after_build", replace = "tests/registry.toml", old = "[[check]]\nid = \"ppc_media_build\"\nclass = \"boot\"\nppc_seconds = { core = 1, link = 1, sh = 82, link-sh = 1, powermac = 8, neg1 = 1 }\nspec = { path = \"docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md\", section = \"製品媒体と互換名\" }\nsubsystem = \"infra\"\nlevel = \"L1\"\nsources = [\"tests/infra/ppc_fd_media.py\", \"build/ppc-test-root.json\", \"build/packages.yaml\", \"make:all\", \"make:private-iso\", \"tests/support/media.py\", \"sys/conf/images/ppc-flags.mk\", \"build/targets/ppc-powermac.mk\", \"build/ppc-install-boot.mk\", \"tools/ppc/boot_media.py\", \"tools/ppc/root_lz4_inventory.py\", \"tools/ppc/root_lz4_layout.py\"]\nenvironment = \"linux-ppc-cross\"\narch = { ppc = [\"core\", \"link\", \"sh\", \"link-sh\", \"powermac\", \"neg1\"] }\nweekly_only = [\"core\", \"link\", \"sh\", \"link-sh\", \"powermac\", \"neg1\"]\nneeds = []\nexpect = \"ビルド成功、PPCKERN.ELF と boot.iso が非空、構成名・出力先・旧旗の拒否理由・実像の帯と root を照合\"\nlimits = \"起動到達と再生成時の一致は別の検査\"\ngates = [\"push\", \"main\"]\nmutations = [{ id = \"ppc_core_missing_iso\", config = \"core\", when = \"after_build\", remove = \"build/out/ppc-kboot/boot.iso\", fail = \"missing boot.iso\" },\n    { id = \"legacy_shell_negative\", config = \"powermac\", when = \"after_build\", replace = \"sys/conf/images/ppc-flags.mk\", old = \"$(error KBOOT_SHELL does not support NEGATIVE)\", new = \"# removed legacy guard\", fail = \"legacy shell accepted NEGATIVE\" }]", new = "# Removed the media check registration", fail = "unregistered body tests/infra/ppc_media_build.py" },
     { id = "registered_body_missing", config = "local", when = "after_build", remove = "tests/infra/ppc_media_build.py", fail = "missing body tests/infra/ppc_media_build.py" },
     { id = "host_qemu_allowed", config = "local", when = "after_build", replace = "tests/support/registry.py", old = "if root is not None and env in HOST_ENVIRONMENTS:", new = "if False:", fail = "python accepted qemu command" },
     { id = "registered_section_missing", config = "local", when = "after_build", replace = "docs/design/tools/checks/tests_v2.md", old = "## 配布物と再生成の合否", new = "## 配布の合否", fail = "missing or duplicate section" },
@@ -5345,16 +5345,16 @@ ppc_seconds = { powermac = 33 }
 spec = { path = "docs/decisions/ppc/PPC_FD_BOOT_DESIGN.md", section = "6. サイズと起動受入" }
 subsystem = "infra"
 level = "L1"
-sources = ["make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/packages.yaml", "userland/shell/rshell.c", "assets/ppc-fd-netcd.cfg", "assets/ppc-fd-system.cfg"]
+sources = ["userland/system/install.c", "make:private-iso", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/packages.yaml", "userland/shell/rshell.c", "assets/ppc-fd-netcd.cfg", "assets/ppc-fd-system.cfg"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "配信ローダ全長・常駐量、CD と配信 ELF の一致、最小 root からの gfxdiag 除外と常駐依存を確認"
+expect = "配信ローダ全長・常駐量、CD と配信 ELF の一致、救済 root の全ファイル一覧・導入時の正規名対応・常駐依存を確認"
 limits = "OF の実行、rshell と再起動は後段の起動試験で観測"
 gates = ["push", "main"]
 mutations = [
-    { id = "rescue_gfxdiag", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "ROOT_BINS = $(strip $(KB_ROOT_BINS)", new = "ROOT_BINS = $(KB_SH_OUT)/system/gfxdiag.bin $(strip $(KB_ROOT_BINS)", fail = "unexpected rescue gfxdiag" },
+    { id = "rescue_gfxdiag", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "ROOT_BINS = $(strip $(KB_ROOT_BINS)", new = "ROOT_BINS = $(KB_SH_OUT)/system/gfxdiag.bin $(strip $(KB_ROOT_BINS)", fail = "incorrect rescue inventory" },
     { id = "loader_tail_padding", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "cp $< $@.tmp", new = "cp $< $@.tmp && truncate -s 131073 $@.tmp", fail = "loader exceeds 128 KiB delivery budget" },
     { id = "missing_rshell_poll", config = "powermac", when = "after_build", replace = "userland/shell/rshell.c", old = "g_api->host_notice_read && rsh_lan_poll() == RSH_LAN_EXIT", new = "0", fail = "missing resident rshell link" }]
 
@@ -5365,7 +5365,7 @@ ppc_seconds = { powermac = 170 }
 spec = { path = "docs/design/tools/ppc_gui_accept.md", section = "候補の ISO と pc98emu への受け渡し" }
 subsystem = "infra"
 level = "L1"
-sources = ["make:private-iso", "tests/support/media.py", "build/targets/ppc-powermac.mk", "build/ppc-user.mk", "build/ppc-install-boot.mk", "build/ppc-root-pair.mk", "tools/ppc/root_pair.py"]
+sources = ["build/ppc-test-root.json", "make:private-iso", "tests/support/media.py", "build/targets/ppc-powermac.mk", "build/ppc-user.mk", "build/ppc-install-boot.mk", "build/ppc-root-pair.mk", "tools/ppc/root_pair.py"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
@@ -5506,7 +5506,7 @@ mutations = [
  { id = "normal_unsplit", config = "powermac", when = "after_build", replace = "tools/mkpkg.py", old = "parts = split_files(name, files)", new = "parts = split_files(name, files, 10**6) if machine == 'powermac' else split_files(name, files)", fail = "too many entries in package 'normal'" },
  { id = "missing_sndl_test", config = "powermac", when = "after_build", replace = "userland/deploy.yaml", old = "    - host: \"{user}/diag/sndl_test.bin\"\n      guest: /usr/bin/\n      tags: [test]\n      class: device", new = "    # omitted", fail = "missing debug file /usr/bin/sndl_test.bin" },
  { id = "missing_gui_fonts", config = "powermac", when = "after_build", replace = "userland/deploy.yaml", old = "    - host: assets/fonts/JF-Dot-Shinonome16.ttf\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/JF-Dot-Shinonome16-LICENSE.txt\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/Inconsolata-Regular.ttf\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/Inconsolata-OFL.txt\n      guest: /usr/share/fonts/\n      tags: [gui]\n    # 東雲 16 の描き済みの字形の束 (TASK_FONTPERF ⓐ)。取得した TTF の EBDT 16px から\n    # ホストで作る派生物 (build/assets.mk の GUI_FONT_G16、tools/gen_g16.py)。gshell と\n    # libos32gui が TTF と head の照合をしてから読む (外れたら TTF 経路)。\n    - host: assets/fonts/JF-Dot-Shinonome16.g16\n      guest: /usr/share/fonts/\n      tags: [gui]", new = "    - host: assets/fonts/JF-Dot-Shinonome16.ttf\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/JF-Dot-Shinonome16-LICENSE.txt\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/Inconsolata-Regular.ttf\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/Inconsolata-OFL.txt\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]\n    # 東雲 16 の描き済みの字形の束 (TASK_FONTPERF ⓐ)。取得した TTF の EBDT 16px から\n    # ホストで作る派生物 (build/assets.mk の GUI_FONT_G16、tools/gen_g16.py)。gshell と\n    # libos32gui が TTF と head の照合をしてから読む (外れたら TTF 経路)。\n    - host: assets/fonts/JF-Dot-Shinonome16.g16\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]", fail = "gui: 中身が 0 件" },
- { id = "product_format_manual_missing", config = "powermac", when = "after_build", replace = "build/packages.yaml", old = "      - /usr/man/dev.1\n      - /usr/man/format.1", new = "      - /usr/man/dev.1", fail = "missing or changed manual format.1" },
+ { id = "product_format_manual_missing", config = "powermac", when = "after_build", replace = "build/packages.yaml", old = "      - /usr/man/format.1", new = "      # omitted", fail = "missing or changed manual format.1" },
  { id = "fd_hdprep_manual_missing", config = "powermac", when = "after_build", replace = "build/packages.yaml", old = "      - /sys/unicode.bin\n      - /usr/man/format.1\n      - /usr/man/hdprep.1", new = "      - /sys/unicode.bin\n      - /usr/man/format.1", fail = "missing or changed manual hdprep.1" },
  { id = "environment_system_cfg", config = "powermac", when = "after_build", replace = "Makefile", old = "MEDIA_ENV = PATH", new = "MEDIA_ENV = PPC_SYSTEM_CFG PATH", fail = "diagnostic system.cfg in public root" },
  { id = "physical_netcd", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = 'del d["/etc/netcd.cfg"]; ', new = "pass; ", fail = "incorrect physical rescue root inventory" },

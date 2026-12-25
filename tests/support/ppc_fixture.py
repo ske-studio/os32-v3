@@ -13,10 +13,15 @@ ATA = Path("sys/dev/ata")
 PM = Path("sys/platform/powermac")
 
 
-def ram_root():
-    return json.loads(subprocess.check_output([
-        "python3", "-B", "tools/mkpkg.py", "--plan", "build/packages.yaml",
-        "--machine", "powermac", "--root-json", "ramroot"]))
+def shell_root():
+    """Files for the shell and its text console in a private test image."""
+    return {"/fonts/shino16.kcg": "assets/fonts/shino16.kcgfont",
+            "/sys/unicode.bin": "build/out/unicode.bin",
+            "/db/messages.db": "build/out/messages.db"}
+
+
+def sh_fixture_root():
+    return json.loads(Path("build/ppc-test-root.json").read_text())
 
 
 def edit(source, old, new):
@@ -32,7 +37,7 @@ def diagnostic_media(case):
     staging = directory / "tmp"
     staging.mkdir()
     unicode_bin = directory / "unicode.bin"
-    manifest = ram_root()
+    manifest = sh_fixture_root()
     manifest["/sys/unicode.bin"] = str(unicode_bin)
     template = directory / "root-template.json"
     template.write_text(json.dumps(manifest))
@@ -267,7 +272,7 @@ def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False
     if usb_trace:
         args.append("KBOOT_USB_KEY_TRACE=1")
     unicode_bin = directory / "unicode.bin"
-    manifest = ram_root()
+    manifest = sh_fixture_root()
     manifest["/sys/unicode.bin"] = str(unicode_bin)
     if switch:
         second = directory / "second"
@@ -337,7 +342,7 @@ HWB = Path("tests/support/fixtures/ppc_hwb")
 def hwb_media():
     directory = Path(os.environ["OS32_VERIFY_OUT"]).resolve() / "ppc_hwb"
     directory.mkdir()
-    manifest = ram_root()
+    manifest = sh_fixture_root()
     scripts = Path("userland/diag/hw")
     manifest["/hw/ohci.hwb"] = str(scripts / "mac99/ohci.hwb")
     manifest["/hw/wait.hwb"] = str(scripts / "np21w_wait.hwb")
@@ -437,10 +442,7 @@ def palette_media(directory):
     """Add only the acceptance program and the two generated INDEX8 files."""
     user = directory / "user"
     app = user / "paldac.bin"
-    manifest = ram_root()
-    # Manuals and notices are not shown here, and the photo needs their room.
-    manifest = {name: source for name, source in manifest.items()
-                if not name.startswith(("/usr/man/", "/sys/licenses/"))}
+    manifest = shell_root()
     manifest.update({"/bin/paldac.bin": str(app), "/sys/unicode.bin": str(directory / "unicode.bin"),
                      "/stripe": str(directory / "stripe"), "/photo": str(directory / "photo")})
     template = directory / "template.json"
@@ -449,9 +451,7 @@ def palette_media(directory):
             f"KB_OUT={directory}", f"KB_SH_OUT={user}", f"PPC_USER_OUT={user}",
             f"BUILD_OUT={directory}/build",
             f"PPC_UNICODE={directory}/unicode.bin", f"ROOT_MANIFEST={template}",
-            # The photo needs the room that the product's optional commands use.
-            "KB_ROOT_BINS=", "KB_MUCOM_BIN=", "KB_MUCOM_FILES=", "KB_MUCOM_NOTICES=",
-            "KB_MUCOM_PORT_NOTICE=", "KB_LZ4_BIN=", "PPC_ROOT_DIAG=1"]  # Keep only the separate gfxdiag.
+            "KB_ROOT_BINS=", "PPC_ROOT_DIAG=1"]
     subprocess.run([*args, app], check=True)
     # The RAM root is enough; the HDD packages are not shown here.
     subprocess.run([*args, "kernel"], check=True)

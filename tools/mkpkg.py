@@ -854,7 +854,7 @@ def main():
     parser = argparse.ArgumentParser(description='OS32 Package (.pkg) Builder')
     parser.add_argument('--plan',
                         help='CD 媒体の構成 (build/packages.yaml)。中身は配備マニフェストのタグから決める')
-    parser.add_argument('--root-json', choices=('ramroot', 'fdroot'))
+    parser.add_argument('--root-json', choices=('fdroot',))
     parser.add_argument('--check-plan', action='store_true',
                         help='組んだ後に --plan の振り分けを検査する (glob が 0 件なら誤り)')
     parser.add_argument('--fd-inputs', action='store_true',

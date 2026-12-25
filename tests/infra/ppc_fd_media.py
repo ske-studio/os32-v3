@@ -1,9 +1,12 @@
 """PowerMac FD delivery shape and embedded rescue environment (FD boot §6)."""
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
 import sys
+
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, PPC_MAKE, main, make
@@ -13,6 +16,23 @@ from root_lz4_inventory import measure
 from root_lz4_layout import segments
 
 FD = Path("build/out/ppc-powermac-fd")
+
+
+# PowerMac install media (docs/08_build.md). Only the FD selects a network CD.
+CD_FILES = set("""
+/bin/grep.bin /bin/hexdump.bin /bin/less.bin
+/boot/atapi.mod /boot/gem.mod /boot/ohci.mod /boot/usb.mod /boot/usbkbd.mod
+/etc/motd /etc/system.cfg /fonts/shino16.kcg /fonts/shino16.txt
+/sbin/cdinst.bin /sbin/fdisk.bin /sbin/fsck.bin /sbin/install.bin
+/sys/licenses/corejson.txt /sys/licenses/fdisk.txt /sys/licenses/newlib.lz4
+/sys/licenses/ppcbsd.lz4 /sys/licenses/utils.lz4 /sys/shell.bin /sys/unicode.bin
+/usr/man/fdisk.1 /usr/man/format.1 /usr/man/fsck.1 /usr/man/hdprep.1
+""".split())
+
+
+def inventory(image):
+    paths = subprocess.check_output(["isoinfo", "-i", image, "-f"], text=True)
+    return {p[:-2].rstrip(".").lower() for p in paths.splitlines() if p.endswith(";1")}
 
 
 def build(config):
@@ -62,15 +82,14 @@ def verify(config):
             line.split()[-3:-2] == ["bl"] and line.endswith(" <rsh_lan_poll>")
             for line in disassembly.splitlines()):
         raise Failure("missing resident rshell link")
-    entries = subprocess.check_output(["isoinfo", "-i", root, "-f"], text=True).splitlines()
-    if "/BIN/GFXDIAG.BIN;1" in entries:
-        raise Failure("unexpected rescue gfxdiag")
-    if "/BOOT/USBSTOR.MOD;1" in entries:
-        raise Failure("unexpected rescue usbstor")
-    if "/BOOT/OPNA.MOD;1" in entries:
-        raise Failure("unexpected rescue OPNA")
-    if "/BOOT/KDEBUG.BIN;1" in entries:
-        raise Failure("unexpected rescue kdebug")
+    unexpected = inventory(root) ^ (CD_FILES | {"/etc/netcd.cfg"})
+    if unexpected:
+        raise Failure(f"incorrect rescue inventory: {sorted(unexpected)}")
+    rows = yaml.safe_load(Path("build/packages.yaml").read_text())["roots"]["fdroot"]["rename"]
+    table = Path("userland/system/install.c").read_text().split("fd_renames[] = {", 1)[1].split("#else", 1)[0]
+    pairs = re.findall(r'\{\s*"([^"]+)",\s*"([^"]+)"\s*\}', table)
+    if sorted(pairs) != sorted((row["root"], row["guest"]) for row in rows):
+        raise Failure("PowerMac install rename mismatch")
     names = {line.split()[-1] for line in subprocess.check_output([nm, kernel], text=True).splitlines()}
     required = {"pm_hostfs_boot", "sfs_persistent_start", "platform_reset", "sfs_link_poll"}
     if required - names or "services_boot" in names or extract(root, "BOOT/FEP.MOD"):

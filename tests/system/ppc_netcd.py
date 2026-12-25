@@ -7,7 +7,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, PPC_MAKE, make
-from tests.support.ppc_fixture import edit, ram_root
+from tests.support.ppc_fixture import edit, shell_root
 from tests.support.ppc_peer import network, peer
 from tests.support.ppc_vm import guest, whole_lines
 from tests.system.ext2_format_shell import screen, wait_shell
@@ -20,7 +20,7 @@ HOST = "current host medium"
 
 def media(case):
     OUT.mkdir(parents=True, exist_ok=True)
-    manifest = ram_root()
+    manifest = shell_root()
     if case != "unset":
         cfg = OUT / "netcd.cfg"
         cfg.write_text("NETCD=install\n")

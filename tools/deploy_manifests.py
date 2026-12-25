@@ -205,7 +205,8 @@ def root_files(plan, name, entries, machine, dirs):
                 if (dest == guest + base and base not in row.get('exclude', [])
                         and fnmatchcase(base, os.path.basename(pattern))):
                     hosts.setdefault(dest, os.path.join(os.path.dirname(pattern), base))
-    return {guest: hosts[guest] for guest in guests}
+    names = {row['guest']: row['root'] for row in plan['roots'][name].get('rename', [])}
+    return {names.get(guest, guest): hosts[guest] for guest in guests}
 
 
 def host_only_paths():

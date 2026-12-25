@@ -1,0 +1,19 @@
+{
+  "/sys/licenses/mozc/license": "assets/mozc/LICENSE",
+  "/sys/licenses/mozc/os32.txt": "assets/mozc/README.OS32",
+  "/db/messages.db": "build/out/messages.db",
+  "/fonts/shino16.kcg": "assets/fonts/shino16.kcgfont",
+  "/fonts/shino16.txt": "assets/fonts/JF-Dot-Shinonome16-LICENSE.txt",
+  "/sys/unicode.bin": "build/out/unicode.bin",
+  "/sys/licenses/newlib.lz4": "build/out/licenses/newlib.lz4",
+  "/sys/licenses/corejson.txt": "lib/corejson/LICENSE",
+  "/sys/licenses/microtar.txt": "lib/microtar/LICENSE",
+  "/sys/licenses/ubase/LICENSE": "lib/ubase/LICENSE",
+  "/usr/man/df.1": "docs/manpages/df.1",
+  "/usr/man/fsck.1": "docs/manpages/fsck.1",
+  "/sys/licenses/utils.lz4": "build/out/licenses/utils.lz4",
+  "/usr/man/lsblk.1": "docs/manpages/lsblk.1",
+  "/usr/man/dev.1": "docs/manpages/dev.1",
+  "/usr/man/format.1": "docs/manpages/format.1",
+  "/usr/man/hdprep.1": "docs/manpages/hdprep.1"
+}

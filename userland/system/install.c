@@ -146,13 +146,10 @@ static void str_cat_lower(char *dst, const char *src) {
     *dst = '\0';
 }
 
-#ifndef PLATFORM_INSTALL_ROOT_FILE
 static int str_eq_lower(const char *s, const char *lower) {
     while (*s && lower_c(*s) == *lower) { s++; lower++; }
     return lower_c(*s) == *lower;
 }
-
-#endif
 
 static int str_endswith_ci(const char *s, const char *suffix) {
     int slen = str_len(s);
@@ -260,18 +257,20 @@ static int confirm_install(const char *name) {
  * 当てて正規名で写す — そのまま写すと HDD に /etc/filetype が残り、HDD
  * 起動では filetypes が失われる (実装レビュー往復 2。既定フォントも同じ扱い
  * だったが、2026-09-25 に MINIMAL から NORMAL へ移して FD に載らなくなった)。
- * この表は packages.yaml の fd.rename / fd.only と test_packages.py (旧版 beb24a48ad1a)
- * case 9 が突き合わせる (足したら両方直す)。
+ * PC-98 は packages.yaml の fd.rename、PowerMac は roots.fdroot.rename に合わせる。
+ * PowerMac の短縮名は ppc_fd_media が照合する。
  *   hdd が /boot/ … : ファイルとしては写さない。ブート領域へ書く (boot_hdd /
  *                     loader) か、Phase 3 で別に写す (vmkernel.lz4)
  *   それ以外         : その正規名で写す */
-#ifndef PLATFORM_INSTALL_ROOT_FILE
 typedef struct {
     const char *fd;     /* FD 上のパス (小文字で書く。比較は大小文字を無視) */
     const char *hdd;    /* HDD (配備マニフェスト) の正規名 */
 } FdRename;
 
 static const FdRename fd_renames[] = {
+#ifdef PLATFORM_INSTALL_ROOT_FILE
+    { "/sys/licenses/ppcbsd.lz4", "/sys/licenses/powermac-bsd.lz4" }
+#else
     { "/vmkrnl.lz4",           "/boot/vmkernel.lz4" },
     { "/sys/boot_hdd.bin",     "/boot/boot_hdd.bin" },
     { "/sys/loader_h.bin",     "/boot/loader_hdd.bin" },
@@ -282,13 +281,16 @@ static const FdRename fd_renames[] = {
     { "/sys/licenses/fmgen/kai.txt", "/sys/licenses/fmgen/fmgen_readme_kai.txt" },
     { "/sys/licenses/fmgen/np2.txt", "/sys/licenses/fmgen/fmgen_readme_np2.txt" },
     { "/sys/licenses/fmgen/np21w.txt", "/sys/licenses/fmgen/fmgen_readme_np21w.txt" }
+#endif
 };
 
 /* FD だけの物 (fd.only)。HDD へ写さない。/etc/profile は FD 用の PATH
  * (/usr/bin が無い)、/LOADER.BIN は FAT の IPL が読む 2 段目 */
 static const char *const fd_only[] = {
+#ifndef PLATFORM_INSTALL_ROOT_FILE
     "/loader.bin",
     "/etc/profile",
+#endif
     "/etc/netcd.cfg"
 };
 
@@ -314,8 +316,6 @@ static int fd_map_to_hdd(const char *src_path, char *hdd_out)
     }
     return 0;
 }
-
-#endif
 
 /* FDDのsrc_dir配下のファイル/ディレクトリを /hd0/dst_dir 配下にコピー。
  * 戻り値は **失敗の件数** (0 = 全部成功)。sys_ls の負 (列挙途中の I/O
@@ -368,12 +368,9 @@ static int copy_directory(const char *src_dir, const char *dst_dir, int depth,
         /* 宛先パス構築: /hd0 + dst_dir + / + 小文字にした名前。FD だけの物は
          * 写さず、fd.rename の物は正規名へ (上の表) */
         {
-            int m = 0;
-#ifndef PLATFORM_INSTALL_ROOT_FILE
-            m = (fl.types[i] == OS32_FILE_TYPE_DIR) ? 0
-                                                        : fd_map_to_hdd(src_path, dst_path);
+            int m = (fl.types[i] == OS32_FILE_TYPE_DIR) ? 0
+                    : fd_map_to_hdd(src_path, dst_path);
             if (m < 0) continue;
-#endif
             if (m == 0) {
                 str_cpy(dst_path, "/hd0");
                 str_cat(dst_path, dst_dir);

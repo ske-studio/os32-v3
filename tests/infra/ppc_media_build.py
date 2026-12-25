@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.infra.ppc_fd_media import CD_FILES, inventory
 from tests.support.media import (Failure, PPC, PPC_MAKE, build_ppc_media, distributed,
                                 main, make, ppc_output, ppc_verify, require)
 
@@ -51,6 +52,9 @@ def verify(config):
         direct = subprocess.check_output(["isoinfo", "-i", folder / "boot.iso", "-x", "/PPCKERN.ELF;1"])
         if direct != (folder / "PPCKERN.ELF").read_bytes():
             raise Failure("product CD direct kernel mismatch")
+        # The private boot image permits a diagnostic system.cfg override.
+        if inventory(folder / "root.iso") != CD_FILES - {"/etc/system.cfg"}:
+            raise Failure("incorrect private install root inventory")
         cases = [([], config, config), (PPC[config][0], config, config)]
         for name in ("sh", "shell", "link-sh"):
             cases.append(([f"IMAGE=kboot-{name}"], "kboot-link-sh", "link-sh"))
