@@ -255,6 +255,109 @@ def high_session(vm):
     print("kmalloc_peak_bytes", vm.word("kmalloc_peak_bytes", 0, vm.deadline))
 
 
+def ime_session(vm, full):
+    """PPC_USB_IME_DESIGN §4. Keep the line and its output as distinct PNGs."""
+    def key(code, *mods):
+        vm.key(code, mods, vm.deadline)
+
+    def keys(text):
+        vm.keys(text, vm.deadline)
+
+    def shot(name):
+        time.sleep(2)
+        capture(vm, name)
+
+    def japanese(prefix):
+        key("spc", "shift")
+        time.sleep(2)
+        keys("nihongo")
+        shot(prefix + "-preedit")
+        key("spc")
+        shot(prefix + "-candidate")
+        key("ret")
+        shot(prefix + "-commit")
+        key("spc", "shift")
+
+    # Each wide character occupies two cells containing the same JIS code.
+    def cells(text):
+        return "".join(chr(int.from_bytes(c.encode("euc_jp"), "big") & 0x7f7f) * 2
+                       for c in text)
+
+    def wait(name, predicate):
+        display = observe(vm, name, predicate)
+        capture(vm, name)
+        return display.splitlines()[-1]
+
+    keys("echo ")
+    key("spc", "shift")
+    keys("nihongo")
+    wait("cui-preedit", lambda s: s.endswith(cells("にほんご")))
+    key("spc")
+    word = cells("日本語")
+    wait("cui-candidate", lambda s: word in s.splitlines()[-1])
+    key("ret")
+    wait("cui-commit", lambda s: ("echo " + word) in s and s.endswith("]"))
+    key("spc", "shift")
+    key("ret")
+    wait("cui-output", lambda s: s.endswith("echo " + word + "\n" + word + "\n" + PROMPT))
+    if full:
+        keys("echo ")
+        key("spc", "shift")
+        line = PROMPT + " echo "
+        for code, text in (("muhenkan", "かたかな"), ("f7", "カタカナ")):
+            keys("katakana")
+            key(code)
+            key("ret")
+            line += cells(text)
+            wait("cui-" + code, lambda s: line in s and s.endswith("]"))
+        keys("kanji ")
+        candidate = wait("cui-space", lambda s: "(01/" in s.splitlines()[-1])
+        key("ret")
+        committed = observe(vm, "cui-space-commit", lambda s: s.endswith("]") and line in s)
+        capture(vm, "cui-space-commit")
+        keys("kanji")
+        key("henkan")
+        wait("cui-henkan", lambda s: s.endswith(candidate))
+        key("c", "ctrl")
+        wait("cui-cancel", lambda s: s == committed)
+        key("spc", "shift")
+        key("ret")
+        wait("cui-after-cancel", lambda s: s.endswith("\n" + PROMPT))
+
+    keys("os32gui\n")
+    vm.wait(lambda log: None if "[gshell] loop" in log else "gshell")
+    time.sleep(2)
+    for app, row in (("terminal", 0), ("editor", 2)):
+        start(vm, 0)
+        time.sleep(1)
+        for _ in range(row):
+            key("down")
+        key("ret")
+        time.sleep(2)
+        shot(app)
+        if app == "terminal":
+            terminal(vm, "ime-shell", "sh", b"External Shell Started")
+            keys("echo ")
+        japanese(app)
+        if app == "terminal":
+            terminal(vm, "terminal-output", "", "日本語".encode())
+            if full:
+                keys("echo ")
+        if full:
+            key("spc", "shift")
+            for code in ("spc", "henkan"):
+                keys("kanji")
+                key(code)
+                shot(app + "-" + code)
+                key("ret")
+            key("spc", "shift")
+        if app == "terminal":
+            if full:
+                key("ret")
+                shot("terminal-kanji")
+            terminal(vm, "ime-return", "exit", b"<exit>")
+
+
 def exercise(product, cpu, machine, disk, evidence):
     with disk.open("xb") as image:
         image.truncate(128 * 1024**2)
@@ -277,6 +380,11 @@ def exercise(product, cpu, machine, disk, evidence):
         text_edges(vm)
         desktop(vm)
     compare(before, target, "gui")
+    with guest(None, cpu, evidence / "ime", devices=devices, machine=machine,
+               boot_device=r"hd:2,\LOADER.ELF", elf=product / "hdd/PRODUCT.ELF",
+               deadline=time.monotonic() + 300) as vm:
+        prompt(vm)
+        ime_session(vm, cpu == "7450")
     if cpu == "7400":
         folder = disk.parent / "high"
         folder.mkdir()

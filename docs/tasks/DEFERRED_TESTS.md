@@ -16,7 +16,7 @@
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 4: USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266 |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 7: TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・TRI-320x240-RA266・DEVRES-P1・GUI-TERM-LIVE-FONT |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 2: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL |
-| (iii) 実機 PowerMac G4 (7400) | 11: PPC-OPNA-S6・N11-RH・PPC-PCI-MASTER-ABORT・PPC-G4-7400-REAL・PPC-G4-ATA-SETTLE・PPC-LINK-G4・PPC-USB-RH・OS32-TIME-PPC-P6・PPC-PCI-SEPARATE-ROOT・USB-PPC-MASK・PPC-SPLASH-G4 |
+| (iii) 実機 PowerMac G4 (7400) | 12: PPC-OPNA-S6・N11-RH・PPC-PCI-MASTER-ABORT・PPC-G4-7400-REAL・PPC-G4-ATA-SETTLE・PPC-LINK-G4・PPC-USB-RH・OS32-TIME-PPC-P6・PPC-PCI-SEPARATE-ROOT・USB-PPC-MASK・PPC-SPLASH-G4・PPC-IME-RH |
 | (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す) | 8: E9-1・E11-9・T3C2-GUI・T5A-ACC・GUI-IMETAB-STDIN・B05-INST-AUTH-NEG-1・PPC-NEWLIB-HEAP-RECLAIM・HOSTDRV-ALIAS-SELFCOPY |
 | (iv-b) pc98emu — NP21/W | 31: GUI-BUSY-STOP・HDPREP-2ND-DRIVE・GFXDIAG-LEGACY・NOFPU-1・NOFPU-EMU-REST・IMGVIEW-REMOTE-CLOSE・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・T5A2-GUEST・H-7・SYNTH-IL・SAFE-REPLACE-REST・FEP-MISSING-STATUS・SND-WSS-TICK-PROBE-SIZE・GFX2-W0-DIRECT-GUEST・GFX2-K0B-STOP-KILL・SURFACE-BUNDLE-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・SHELL-BS-UTF8・T3AB-R1・LZSS-1・PRIO-1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2・WM-DRAG-START-1 |
 | (iv-c) pc98emu — QEMU の PowerMac | 5: PPC-IN2PROB-CUI・HSYNC-SAMESIZE・KAPI-V89-PPC・PPC-USB-LAN・PPC-USB-LAN-RELEASE-DUP |
@@ -118,6 +118,7 @@ FD の差し替えと CD-R 1 枚。
 | OS32-TIME-PPC-P6 | os32.time の PowerMac の PMU・Cuda への時刻の書き込みを G4 実機で確かめる (出所: 確定設計 [OS32_TIME](../decisions/time/OS32_TIME_DESIGN.md) の P6、2026-12-21): 手で合わせる → 再起動して年を含めて続きか → ホストで今の時刻に戻す → もう一度再起動して確かめる | QEMU は合否にしない。書き込みの線 (PMU 0x30・Cuda 0x09) は実機でしか確かめられない | os32powerpc の G4 実機の回 |
 | PPC-PCI-SEPARATE-ROOT | PCI の着地 L・P2・P3 (cd3714e8d) で「別の root の USB は列挙の外、1 度だけ診断」を QEMU で確かめていない — QEMU mac99 の OHCI は GMAC と同じ root (0:13.0) にあり列挙に入る。合成の偽 MMIO の試験だけが裏付け | QEMU では別の root を作れない | G4 実機の受入 (PCI_COMMON_DESIGN の既定ドメイン): G4 の USB の root が GMAC と別なら、列挙に入らず 1 度だけ診断が出ること |
 | USB-PPC-MASK | PowerMac の USB サービス全体の IRQ マスク時間。6b 前（5e8af30c8）の診断像の usb_service() 呼出しだけで QEMU 7450 で最大 2,111 µs、7455 で 1,811 µs（起動を含む） | 入力配送の FG1 移行前からある。後続の機器走査・ログを含む全マスク区間と実機の内訳は未測定 | USB サービスの予算を扱う段で、HC の走査・転送完了・探索のどこで時間を使うか実機で確認 |
+| PPC-IME-RH | [N6 §4・確定](../decisions/ppc/PPC_USB_IME_DESIGN.md) の CUI・GUI の変換・確定・取消とかな・英数の入切 | 実鍵盤での FEP 操作が未確認。usage 採取は USB-LANG | G4 の HDD 起動で Apple JIS と変換・無変換付き JIS を使って確認。かなの後のマウスキーは、本線の見直しの後に見る |
 | PPC-SPLASH-G4 | [起動ロゴ段 1](../decisions/ppc/PPC_SPLASH_DESIGN.md#8-受入と試験) A6 | G4 の画面幅と行の長さは異なる。実機での位置と復帰は未確認 | PM が HDD 導入後の起動で絵が中央に出てシェルの文字へ戻ることを確認する。1920×1200 なら左上は (640,400) |
 
 ## (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す)

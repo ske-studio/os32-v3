@@ -2,6 +2,21 @@
 > 状態: **現行 (2026-10-31)** — 出所: DEP_DIR_D2_DESIGN・MEMMAP_V3・SLIM_KERNEL_DESIGN (D1 で移した)
 ソース: `kernel/ime/`
 
+### 鍵盤ごとの操作
+
+PC-98 と PowerMac の CUI・GUI はローマ字入力を使う。Shift+Space で入・切し、Enter で確定する。
+USB は共通の JIS 配列で、半角/全角では切り替えない。Apple のかなと英数は繰り返し押しても同じ状態になる。
+
+| PC-98 のキー | 役目 | USB の JIS (109) | Apple の JIS | US・Apple の US |
+|---|---|---|---|---|
+| (専用キー無し) | FEP 入・切 | Shift+Space | **かな 0x90 = 入、英数 0x91 = 切**。Shift+Space も可 | Shift+Space |
+| XFER (0x35) | 変換・次の候補 | 変換 0x8A → sc 0x35。Space も可 | 無い → Space | Space |
+| NFER (0x51) | 無変換 (ひらがな) | 無変換 0x8B → sc 0x51。F6 も可 | 無い → F6 | F6 |
+| f･7〜f･10 | カタカナ・半角・英字 | F7〜F10 (0x40〜0x43 → sc 0x68〜0x6b) | 同じ | 同じ |
+| カナ (0x72) | lock (GUI のマウスキー) | カタカナひらがな 0x88 → sc 0x72 | 無い (かな 0x90 も今は lock を反転させる。マウスキーの側の見直しは本線、ユーザー決定 2026-12-26) | 無い |
+| かなの刻印 | **使わない** (両機種ともローマ字だけ) | 同じ | 同じ | 同じ |
+| ー 、 。 「 」 | `-` `,` `.` `[` `]` | 同じ刻印 | 同じ刻印 | `]` `\` の刻印の位置 (US の刻印と 1 つずれる) |
+
 ### fep_module
 
 - sys/kern/ime/fep_module.cのshift getterとfallback/関数表をinputへ。`getkey_wait(1)`→負値→abort_check、con_sink時の生バイト、拡張キー除外を維持。fep.mod import名・世代は変更しない。

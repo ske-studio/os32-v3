@@ -96,6 +96,7 @@ int main(void)
     pm_input_boot();
     if (input_getkey_kapi() != 37 || input_trygetkey() != 37 || waits || polls) return 4;
     check_ime();
+    FAIL_IF(input_legacy_provider()->flush_actions != input_ime_action_flush, "flush-actions");
     input_set_gui_mode(1);
     FAIL_IF(!capture(0x90, 0, 0) || gui_keys != 1 || input_ime_action_due(0), "gui-kana");
     if (input_getkey_kapi() != 0x1b || waits != 1 || steps != 1 || polls) return 1;
