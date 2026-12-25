@@ -1,4 +1,4 @@
-# KernelAPI v112 仕様書
+# KernelAPI v113 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,7 +16,7 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **112** |
+| 現在のバージョン | **113** |
 | 合計エントリ数 | **388** (ヘッダ 2 + 関数表の容量 384 (うち定義済み 355 (うち予約 1)・空き 29) + データフィールド 2)。データ欄は **0x608 に固定** (§4-0) |
 
 ---
@@ -158,6 +158,7 @@ KAPI は append-only で版番号は単調増加。複数の計画が独立に�
 | v109 | 実装 | 容量とマウント一覧 sys_fs_info (slot 348)。 | §4 |
 | v110 | 実装 | GUI のイベントに GuiEvtWheel と GUI_EV_WHEEL を追加 (int-1224h で型を入れた時の版上げの漏れを、ここで上げる)。GuiEvent の大きさと関数数は維持。 | [GUI_SCROLL](decisions/gui/GUI_SCROLL_DESIGN.md) §1-3 |
 | v112 | 実装 | 64 ビットの位置と属性 (slot 352〜354)、KAPI_O_LARGEFILE、OS32_ERR_OVERFLOW、一覧の size_hi。 | [ファイルシステム](06_filesystem.md) §6-1 |
+| v113 | 実装 | mem_stat のシステム照会で低位の V86・VRAM・ROM と 15–16 MiB の予約を MEMSTAT_LEGACY_LOW (16) で示す。MemStat は 220 B、スロット追加なし。 | §4-12 |
 | v111 | 実装 | fdisk 用に OS32_FsInfo の末尾へ HDD 区画の物理開始 LBA と長さを追加 (受ける大きさの下限は 288)。fsck 用に ext2_raw_open、ext2_raw_io、ext2_check_request (slot 349〜351) を追加。S2 の予約要求は OS32_ERR_NOSYS。 | [fsck](design/fs/ext2/fsck.md)、§4 |
 | v105 | 実装 | system.cfg の JSON 取得と更新 (slot 344, 345)。 | §3-5 |
 | v103 | 実装 | 旧描画23口を削除し、残る344口を分野順に再配置。ABI 世代 5。 | [gfx-lib2 R1-2](decisions/gui/GFX_LIB2_D8_DESIGN.md) |
@@ -2199,7 +2200,7 @@ USER の exec_heap 使用量は常駐ヒープではなく AS 側から採る。
 HEAP_INVALID を立て、出力の使用量を 0 にする。CPL3 の可変引数の窓は
 `kprintf` の呼出し側の制限であり、固定引数と出力バッファを使う `mem_stat` には関係しない。
 
-以下は全欄 4B、app_id だけ i32、他は u32。システム対象では AS / slot 欄と state / flags は 0。
+以下は全欄 4B、app_id だけ i32、他は u32。システム対象では AS / slot 欄と state は 0、flags は LEGACY_LOW だけ。
 範囲の端は特記しない限り exclusive、VA は仮想アドレス。
 
 | offset | 欄 | 単位・意味 |
@@ -2207,7 +2208,7 @@ HEAP_INVALID を立て、出力の使用量を 0 にする。CPL3 の可変引�
 | 0 | size | B、実際に写した長さ |
 | 4 | app_id | 対象 ID (システム=0) |
 | 8 | state | AppSlot の状態値 |
-| 12 | flags | HAS_AS=1、POISONED=2、HEAP_INVALID=4、TRIM_PENDING=8 |
+| 12 | flags | HAS_AS=1、POISONED=2、HEAP_INVALID=4、TRIM_PENDING=8、LEGACY_LOW=16 (システム対象だけ。低位に V86 窓・VRAM・15〜16MB の system space が在る機種) |
 | 16 | kheap_total | B、kernel heap 総量 |
 | 20 | kheap_used | B、kernel heap 使用量 |
 | 24 | kheap_free | B、kernel heap 空き |

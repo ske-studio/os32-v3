@@ -2,6 +2,7 @@
 #if defined(__PPC__) && defined(SHELL_AS_APP)
 #include "userland/ppc/sh/profile.h"
 #endif
+#include "platform_mem_stat.h"
 #include "userland/shell/bootcfg.c"
 #include "userland/shell/cmd_sys.c"
 #include "userland/shell/cmd_base.c"
@@ -37,6 +38,25 @@ static i32 memstat(i32 id, void *buf, u32 size)
     out->kdebug_pair_crc = 0xaa;
     return size;
 }
+/* KAPI_SPEC §4 mem_stat, bit 16: a system query says whether the machine has
+ * the PC-98 low map. An address-space query never carries the bit. */
+struct kdebug kdebug;
+u32 ledger_owner_pages(u32 owner) { return owner; }
+#ifndef __PPC__
+u32 memmap_audit_runs, as_audit_runs, v86_return_audit_runs, boot_pages_audit_runs;
+u32 memmap_audit_fail, as_audit_fail, v86_return_audit_fail, boot_pages_audit_fail;
+int kselftest_pass, kselftest_fail;
+#define EXPECT_LOW MEMSTAT_LEGACY_LOW
+#else
+#define EXPECT_LOW 0
+#endif
+static int low_map_flag(void)
+{
+    MemStat system = {0}, app = {.flags = MEMSTAT_HAS_AS};
+    platform_mem_stat_diag(&system);
+    platform_mem_stat_diag(&app);
+    return system.flags == EXPECT_LOW && app.flags == MEMSTAT_HAS_AS;
+}
 static int no_keyboard(KbdDiag *out) { reads++; return OS32_ERR_NOSYS; }
 static void print(u8 attr, const char *fmt, ...)
 {
@@ -68,6 +88,7 @@ static KernelAPI sh_api = {
 KernelAPI *g_api = &sh_api;
 int probe(void)
 {
+    if (!low_map_flag()) return 8;
     char *cmd[] = {"kbdstat", "-w"};
     if (cmd_kbdstat(1, cmd) != SH_STATUS_ERROR || cmd_kbdstat(2, cmd) != SH_STATUS_ERROR ||
         reads != 2 || unavailable != 2) return 1;
