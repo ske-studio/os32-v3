@@ -49,7 +49,8 @@ PROJ_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 配備定義は層別 (build/core.yaml, userland/, apps/, game/)。実体は
 # tools/deploy_manifests.py。以前はここが削除済みの tools/deploy.yaml を
 # 単独で見ており、`make deploy` が無言で何もしない状態だった。
-from deploy_manifests import DEPLOY_MANIFESTS, load_merged as _load_merged, resolve_entry
+from deploy_manifests import (CORE_MANIFEST_RELPATHS, DEPLOY_MANIFESTS,
+                              load_merged as _load_merged, resolve_entry)
 
 
 def _resolve_hostdrv_dir():
@@ -403,7 +404,9 @@ def ensure_dir(guest_dir):
 
 def load_deploy_yaml():
     """層ごとの配備定義をマージして返す (tools/deploy_manifests.py に委譲)"""
-    return _load_merged(include_host_only=True, machine=MACHINE)
+    # The apps/ and game/ repositories build for PC-98 only.
+    core = CORE_MANIFEST_RELPATHS if MACHINE == "powermac" else None
+    return _load_merged(core, include_host_only=True, machine=MACHINE)
 
 
 def resolve_files_from_entry(entry):

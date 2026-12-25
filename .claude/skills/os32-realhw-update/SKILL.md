@@ -113,6 +113,8 @@ N4 以降の NORMAL または Full が対象。PowerMac の成果物 hostdrv-pow
 OF で `boot hd:2,\LOADER.ELF` → ver（Commit と Image CRC）→ hsync → hsync sys →
 reboot → 同じ OF 起動 → ver、SERVICES_READY、mem を確認する。
 止まる条件は hsync boot が非 0 の時。再起動せず原因を取り除き、同じ木で打ち直す。
+最初の hsync boot の前に、HDD から起動した時のローダの画面を見る。`no whole-disk open, using HFS` が出る機体では
+hsync boot をしない (カーネルは HFS の古い物のまま、/boot の部品だけが新しくなり、合わずに USB と LAN を失う)。
 
 古いローダの更新と復旧には HDD の作り直しが必要。消去の承認を得た後に CD から起動し、
 新しい ISO を /host に置く。losetup /host/install.iso 0 → umount /cd0 →

@@ -20,8 +20,8 @@ def missing_shell_marker(output, *later):
 
 
 def whole_lines(log):
-    """Move a line printed by the USB interrupt out of the line that it split."""
-    return re.sub(r"([^\n]+)(\[usb\] [^\n]*\n)", r"\2\1", log)
+    """Move the lines printed by the USB interrupt out of the line that they split."""
+    return re.sub(r"([^\n]+)((?:\[usb\] [^\n]*\n)+)", r"\2\1", log)
 
 
 def remaining(deadline):
