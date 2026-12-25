@@ -120,7 +120,8 @@ KB_ROOT_FEP := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fep.mod)
 # C-GUI の root は容量上限のため fatx.mod も省く。
 KB_ROOT_FATX := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fatx.mod))
 # Sound is played from the installed system; only the test roots carry opna.mod.
-KB_ROOT_OPNA := $(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/opna.mod)
+# A test that brings its own root list has filled the 1 MiB frame for another purpose.
+KB_ROOT_OPNA := $(if $(filter $(KB_OUT)/root-template.json,$(ROOT_MANIFEST)),$(if $(filter kboot-sh kboot-link-sh,$(IMAGE)),$(KB_OUT)/opna.mod))
 KB_ROOT_TEMPLATE := $(ROOT_MANIFEST)
 ifeq ($(INSTALL_CD_PHYSICAL),1)
 KB_ROOT_TEMPLATE := $(KB_OUT)/physical-root.json
