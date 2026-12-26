@@ -76,7 +76,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 
 | 順 | 段 | 揃える物 | 大きさ | 先に要る物 |
 |---|---|---|---|---|
-| 進行中 | U104・U106・音 | 装置の部品 ([gem.mod は G1](../../decisions/ppc/PPC_GEM_MODULE_DESIGN.md)・[atapi.mod は P1 済み](../../decisions/usb/USB_PARTS_DESIGN.md)・USB 4 本は P2、一般の HID パッドは [H7](../../decisions/usb/USB_HID2_DESIGN.md) 済み)、sqlite.mod、PCM と mucom | — | — |
+| 進行中 | U104・U106・音 | 装置の部品 ([gem.mod は G1](../../decisions/ppc/PPC_GEM_MODULE_DESIGN.md)・[atapi.mod は P1 済み](../../decisions/usb/USB_PARTS_DESIGN.md)・USB 4 本は P2、一般の HID パッドは [H7](../../decisions/usb/USB_HID2_DESIGN.md) 済み、Xbox のパッド xgip も同じ部品)、sqlite.mod、PCM と mucom | — | — |
 | 1 | N1 | 済み (bdf4c0375、QEMU で合格 req423)。/bin の命令 24 本、許諾の文書、settings・filetypes の初期値 | 中 | — |
 | 1b | N1b | 済み。/bin/sh.bin の内蔵命令と環境変数の既定値を PC-98 と共通化 | 小 | N1 |
 | 2 | N3 | boot.log、`sfs lan off`・`peer` が効く事、シェルの載せ替えの画面消去と失敗の表示 | 小〜中 | — |

@@ -5359,7 +5359,7 @@ environment = "qemu-ppc"
 arch = { ppc = ["powermac", "link-sh"] }
 weekly_only = ["powermac", "link-sh"]
 needs = []
-expect = "USB 6 部品の順と鍵盤部品欠落時の列挙、root 無しで LAN 停止、gem.mod 欠落でもシェル起動、登録・媒体 root・LAN 開始の順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfsを観測"
+expect = "USB 7 部品の順と鍵盤部品欠落時の列挙、root 無しで LAN 停止、gem.mod 欠落でもシェル起動、登録・媒体 root・LAN 開始の順、ALIVE 復帰と媒体待ちの dispatch、起動失敗と残り枠別の LAN・USB・hostfsを観測"
 limits = "mac99 7450、起動ごと100秒"
 gates = ["push", "main"]
 mutations = [

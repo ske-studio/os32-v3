@@ -159,7 +159,7 @@ hc_start(hc):    hc->ops = hcd.ops
 
 ### U1
 - 触る: sys/dev/usb の usb_core.h・usb_classes.c → usb_class.c・usb_enum.c・usb_hub.c・hid_kbd.c・hid_mouse.c・usb_dmamem.c → ohci_dmamem.c・ohci_init.c、sys/platform/pc98/usb_module.c、sys/platform/powermac/input_keymap_backend.c の `pm_usb_boot`、build/platform/pc98.mk と共通の一覧、試験の台 (tests/support/fixtures/input_policy の xgip.c・xusb.c・hid_enum.c・usb_clock.c、tests/input の xgip_host.py・input_work_hid.py、tests/system/ppc_dma_pool.py)、tests/registry.toml。
-- やる事: `usb_class_register` と芯の表。機種の体が HC を始める前に xgip (PC-98 だけ)・鍵盤・マウスを登録する。EX_A6 は表を回し、行は `cls->log` が在る時だけ出す (鍵盤とマウスに今の HID の行の書式)。`usb_hc_ops` に `buf_alloc/buf_free`、`usb_dmamem_alloc/free` は inline。
+- やる事: `usb_class_register` と芯の表。機種の体が HC を始める前に xgip・鍵盤・マウスを登録する。EX_A6 は表を回し、行は `cls->log` が在る時だけ出す (鍵盤とマウスに今の HID の行の書式)。`usb_hc_ops` に `buf_alloc/buf_free`、`usb_dmamem_alloc/free` は inline。
 - 消す: `usb_classes[]`、`USB_XGIP_PAD`、EX_A6 の `&hid_*_class` の比較。
 - 検査: xgip_host (並びの固定を「登録されている」に)・input_work_hid・input_work_context・usb_stat・irq12_delivery・ppc_dma_pool・b04_boot_lifetime。
 - 終わり: 両機種の起動の行と動きが今と同じ。
