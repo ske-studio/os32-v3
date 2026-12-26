@@ -314,6 +314,8 @@ def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False
     shell = Path("userland/shell/rshell_lan.c")
     stimuli = r'''        if (!strcmp(line, "p3-buffer")) {
             printf("buffered line\n");
+        } else if (!strcmp(line, "p3-font")) {
+            g_api->exec_run("p3-font");
         } else if (!strcmp(line, "p3-fault")) {
             __asm__ volatile("trap");
         } else if (!strcmp(line, "p3-output")) {

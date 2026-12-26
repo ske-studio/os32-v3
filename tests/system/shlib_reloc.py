@@ -1,0 +1,93 @@
+"""GUI_LIBS_DESIGN §7, stage 1a. Compare the loader with a fixed-address link."""
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests.support.media import Failure, main, make
+from tests.support.product import commands, flags
+from tools.gen_memmap import Macros, read_defines
+from tools.ops.kernel_includes import include_flags
+
+FIX = Path("tests/support/fixtures")
+PAGE = 4096
+
+
+def products(ppc):
+    for kind, directory in (("gui", "gui-shlib"), ("snd", "snd")):
+        root = Path("build/out/ppc-user") / directory if ppc else Path("userland")
+        yield root / ("libos32" + kind + ".shlib"), kind == "snd"
+
+
+def build(config):
+    ppc = config == "powermac"
+    make(*flags(config), *(str(p) for p, _ in products(ppc)))
+
+
+def fixed_link(config, product, base, work, objcopy):
+    # Reuse the production link command, including its object and archive order.
+    elf = str(product.with_suffix(".elf"))
+    command = dict(commands(config, (elf,)))[elf]
+    command.insert(command.index("-T"), f"--defsym=__os32_shlib_base={base}")
+    output = work / "fixed.elf"
+    command[command.index("-o") + 1] = output
+    command = [f"-Map={work}/fixed.map" if str(arg).startswith("-Map=") else arg for arg in command]
+    subprocess.run(command, check=True)
+    subprocess.run([objcopy, "-O", "binary", output, work / "fixed.raw"], check=True)
+    return bytearray((work / "fixed.raw").read_bytes())
+
+
+def exercise(ppc, snd, image, expected, work, compiler):
+    (work / "image").write_bytes(image)
+    (work / "reference").write_bytes(expected)
+    asm = work / "data.S"
+    asm.write_text("".join(f'.section .rodata\n.global {name}, {name}_end\n'
+                           f'{name}:\n.incbin "{work / path}"\n{name}_end:\n'
+                           for name, path in (("file", "image"), ("expected", "reference"))))
+    exe = work / "probe"
+    subprocess.run([*compiler, "-O2", "-ffreestanding", "-nostdlib", "-static",
+                    "-ffunction-sections", "-Wl,--gc-sections", "-I.", *include_flags(ROOT),
+                    f"-DSOUND={int(snd)}", FIX / "shlib_reloc.c", FIX / "shlib_load.c",
+                    "sys/kern/exec/os32x_hdr.c", FIX / "input_policy/entry.S", asm, "-o", exe], check=True)
+    subprocess.run(["qemu-ppc" if ppc else "qemu-i386", exe], check=True, timeout=10)
+
+
+def verify(config):
+    memory = Macros(read_defines("sys/include/memmap.h"), {})
+    ppc = config == "powermac"
+    prefix = Path(os.environ["PPC_CROSS_DIR" if ppc else "CROSS_DIR"]) / "bin"
+    tool = str(prefix / ("powerpc-elf-" if ppc else "i386-elf-"))
+    compiler = [tool + "gcc", "-D__cdecl="]
+    if ppc:
+        compiler.extend(["-D__PPC__", "-mcpu=750", "-msdata=none", "-Isys/arch/ppc",
+                         "-Isys/platform/powermac"])
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        for product, snd in products(ppc):
+            image = bytearray(product.read_bytes())
+            base = memory.get("MEM_SHLIB_SND_BASE" if snd else "MEM_SHLIB_BASE")
+            expected = fixed_link(config, product, base, work, tool + "objcopy")
+            text, bss = struct.unpack_from("<II", image, 20)
+            if len(expected) != text:
+                raise Failure("fixed link length")
+            expected[24:28] = image[64 + 24:64 + 28]
+            expected.extend(bytes((text + bss + PAGE - 1) // PAGE * PAGE - text))
+            exercise(ppc, snd, image, expected, work, compiler)
+            if snd:
+                # A high half straddling two frames. Both bytes change at the sound base.
+                trailer = 64 + text
+                count, = struct.unpack_from("<I", image, trailer + 8)
+                offsets = struct.unpack_from(f"<{count}I", image, trailer + 12)
+                image[trailer + 8:] = struct.pack(f"<{count + 2}I", count + 1,
+                                                  *sorted((*offsets, PAGE - 1)))
+                image[64 + PAGE - 1:64 + PAGE + 1] = bytes(2)
+                expected[PAGE - 1:PAGE + 1] = (base >> 16).to_bytes(2, "big" if ppc else "little")
+                exercise(ppc, snd, image, expected, work, compiler)
+
+
+if __name__ == "__main__":
+    main(build, verify)

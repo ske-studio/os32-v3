@@ -172,13 +172,24 @@ static void check_dec_samples(const struct ppc_dec_sample *s0,
 /* D2 provider. Line 1 is the complete, build-independent verdict (the
  * negative-image contract matches it exactly); line 2 is the variable frame.
  * addr is DAR for a DSI, SRR0 for an ISI, 0 for vectors without a fault address. */
-void ppc_trap_fatal_sink(const struct ppc_frame *f, u32 reason)
+void pm_trap_report(const struct ppc_frame *f, u32 reason, const char *status, int halt)
 {
-    u32 addr = f->vector == 0x300 ? f->dar : f->vector == 0x400 ? f->srr0 : 0;
+    u32 addr = ppc_fault_address(f);
     kprintf(KBOOT_ATTR, "FATAL trap vector=0x%x reason=0x%x addr=0x%x\r\n",
             f->vector, reason, addr);
     kprintf(KBOOT_ATTR, "  frame srr0=0x%x srr1=0x%x lr=0x%x sp=0x%x\r\n",
             f->srr0, f->srr1, f->lr, f->gpr[1]);
+    kprintf(KBOOT_ATTR, "%s\r\n", status);
+#if KBOOT_SH
+    pm_console_fault("FATAL trap", f->vector, f->srr0, addr, status, halt);
+#else
+    (void)halt;
+#endif
+}
+
+void ppc_trap_fatal_sink(const struct ppc_frame *f, u32 reason)
+{
+    pm_trap_report(f, reason, " System halted.", 1);
 }
 
 /* Upper-BAT valid bits (Vs|Vp) still set anywhere: 0 after C4's retirement. */

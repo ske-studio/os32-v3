@@ -124,7 +124,7 @@ SLACK または pool の内数で、表ありは owner 使用頁 +7・空き頁 
 
 ```
 [ USER の高位 VA (memory_layout 世代4) ]
-0x80000000 - 0x800FFFFF            shlib text RO共有 / data 私有複製
+0x80000000 - 0x800FFFFF            shlib 再配置後の text RO共有 / data 私有複製
 0x80100000 - img_end               .text + .data + .bss
 img_end - sbrk_end                 libc 初期量: BSS 端の端数 + 1 page、RW
 sbrk_end = page_up(img_end)+PAGE_SIZE = guard_a (1 page NP)

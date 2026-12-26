@@ -22,18 +22,15 @@ static void *allocate(u32 bytes)
     return p;
 }
 
+extern u32 load_original(const u8 *, const u8 *, int, u8 *);
+
 static const u32 *load(const u8 *image, const u8 *end)
 {
-    const u32 *outer = (const u32 *)image;
-    const u32 base = outer[10], bytes = outer[5], bss = outer[6], header = outer[1];
-    if (header != 64 || header + bytes != (u32)(end - image) ||
-        base != MEM_SHLIB_BASE || bytes > MEM_SHLIB_SIZE || bss > MEM_SHLIB_SIZE - bytes)
-        return NULL;
+    const u32 base = MEM_SHLIB_BASE;
     u32 args[] = {base, MEM_SHLIB_SIZE, 7, 0x32, U32_MAX, 0}, result;
     __asm__ volatile("int $0x80" : "=a"(result) : "0"(90), "b"(args) : "memory");
     if (result != base) return NULL;
-    u8 *dst = (u8 *)base;
-    for (u32 i = 0; i < bytes; i++) dst[i] = image[header + i];
+    load_original(image, end, 0, (u8 *)base);
     return (const u32 *)base;
 }
 
@@ -81,9 +78,12 @@ static int submit(u32 a, const GFX2_Op *op, u32 n, u32 gen, u32 *done, u32 *fenc
 }
 
 /* Owner entry points in the loaded product ELF. The GUI uses the public table. */
-extern int (*const owner_enter)(u32, GX **);
-extern int (*const owner_screen)(GX *, GXSurface **);
-extern int (*const owner_close)(GX *);
+extern const u32 offset_enter;
+#define owner_enter ((int (*)(u32, GX **))(MEM_SHLIB_BASE + offset_enter))
+extern const u32 offset_screen;
+#define owner_screen ((int (*)(GX *, GXSurface **))(MEM_SHLIB_BASE + offset_screen))
+extern const u32 offset_close;
+#define owner_close ((int (*)(GX *))(MEM_SHLIB_BASE + offset_close))
 
 static int borrow_screen(const u32 *table)
 {

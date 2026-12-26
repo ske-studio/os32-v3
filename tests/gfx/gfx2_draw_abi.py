@@ -73,13 +73,19 @@ def package_probes(config, cc, flags, rust, work):
             obj = work / (src.stem + ".o")
             subprocess.run([*flags, "-include", "os32_unit_stamp.h", "-c", src, "-o", obj], check=True)
             objects.append(obj)
-        subprocess.run([sys.executable, ROOT / "sdk/link_guard.py", "--target", target,
-                        "--ar", cc.with_name(cc.name.replace("gcc", "ar")),
-                        cc.with_name(cc.name.replace("gcc", "ld")), "--gc-sections",
-                        "-T", ROOT / "sdk/link" / script, *objects, archive,
-                        f"-Map={work / (name + '.map')}", "-o", elf], check=True)
-        subprocess.run([cc.with_name(cc.name.replace("gcc", "objcopy")),
-                        "-O", "binary", elf, raw], check=True)
+        links = [(elf, raw, [])]
+        if script == "shlib.ld":
+            alt = raw.with_suffix(".alt.raw")
+            links.append((elf.with_suffix(".alt.elf"), alt, ["--defsym=__os32_shlib_base=0x01000000"]))
+            options.extend(["--alt", alt])
+        for output, binary, flags_ld in links:
+            subprocess.run([sys.executable, ROOT / "sdk/link_guard.py", "--target", target,
+                            "--ar", cc.with_name(cc.name.replace("gcc", "ar")),
+                            cc.with_name(cc.name.replace("gcc", "ld")), "--gc-sections",
+                            *flags_ld, "-T", ROOT / "sdk/link" / script, *objects, archive,
+                            f"-Map={output.with_suffix('.map')}", "-o", output], check=True)
+            subprocess.run([cc.with_name(cc.name.replace("gcc", "objcopy")),
+                            "-O", "binary", output, binary], check=True)
         subprocess.run([sys.executable, ROOT / packer, raw, work / (name + ".bin"),
                         "--elf", elf, "--api", "98",
                         *(["--target", target] if ppc else []), *options], check=True)

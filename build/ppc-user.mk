@@ -67,14 +67,15 @@ $(PPC_SND)/header.o: userland/lib/snd/header_ppc.S userland/lib/snd/entries.inc 
 	$(CC) $(PPC_USER_MACHINE) -c $(@D)/header-stamped.S -o $@
 
 $(PPC_SND)/%.elf $(PPC_SND)/%.inputs.json $(PPC_SND)/%.map &: $(PPC_SND_OBJ) $(PPC_USER_LIBC) sdk/link/ppc/shlib.ld sdk/link_guard.py sdk/allocator/check_link_target.py sdk/target_profile.py build/ppc-user.mk
-	$(PPC_GUARDED_LD) -m elf32ppc --no-undefined --gc-sections -z noexecstack --defsym=__os32_sound_image=1 -T sdk/link/ppc/shlib.ld \
+	$(PPC_GUARDED_LD) -m elf32ppc --no-undefined --gc-sections -z noexecstack $(SHLIB_LDFLAGS) -T sdk/link/ppc/shlib.ld \
 	    -Map=$(PPC_SND)/$*.map -o $(PPC_SND)/$*.elf $(addprefix -u ,$(PPC_SND_INTERNAL)) $(PPC_SND_OBJ) -L$(dir $(PPC_USER_LIBC)) -lc
 
-$(PPC_SND_LIB).raw: $(PPC_SND_LIB).elf
+$(PPC_SND_LIB).alt.elf: private SHLIB_LDFLAGS = --defsym=__os32_shlib_base=0x01000000
+$(PPC_SND_LIB).raw $(PPC_SND_LIB).alt.raw: %.raw: %.elf
 	$(OBJCOPY) -O binary $< $@
 
-$(PPC_SND_LIB).shlib: $(PPC_SND_LIB).raw $(PPC_SND_LIB).elf $(PPC_SND_LIB).inputs.json $(PPC_SND_LIB).map tools/mkshlib.py sdk/os32x_hdr.py sdk/os32_generations.py userland/lib/snd/entries.inc sdk/include/os32/os32_sndl_table.h
-	python3 -B tools/mkshlib.py $< $@ --elf $(PPC_SND_LIB).elf --entries userland/lib/snd/entries.inc --target $(SDK_TARGET)
+$(PPC_SND_LIB).shlib: $(PPC_SND_LIB).raw $(PPC_SND_LIB).alt.raw $(PPC_SND_LIB).elf $(PPC_SND_LIB).inputs.json $(PPC_SND_LIB).map tools/mkshlib.py sdk/os32x_hdr.py sdk/os32_generations.py userland/lib/snd/entries.inc sdk/include/os32/os32_sndl_table.h
+	python3 -B tools/mkshlib.py $< $@ --elf $(PPC_SND_LIB).elf --alt $(PPC_SND_LIB).alt.raw --entries userland/lib/snd/entries.inc --target $(SDK_TARGET)
 endif
 
 
@@ -175,14 +176,15 @@ $(PPC_GUISH)/context.o: userland/lib/gfx/v2/context.c build/ppc-user.mk
 -include $(PPC_GUISH)/context.d
 
 $(PPC_GUISH)/%.elf $(PPC_GUISH)/%.inputs.json $(PPC_GUISH)/%.map &: $(PPC_GUISH)/context.o $(GFX2_OBJ) $(PPC_CLIENT_OBJ) $(PPC_GUISH_LIB) $(PPC_USER_LIBC) $(PPC_USER_LIBGCC) sdk/link/ppc/shlib.ld sdk/link_guard.py sdk/allocator/check_link_target.py sdk/target_profile.py build/ppc-user.mk
-	$(PPC_GUARDED_LD) -m elf32ppc --no-undefined --gc-sections -z noexecstack -T sdk/link/ppc/shlib.ld -Map=$(PPC_GUISH)/$*.map -o $(PPC_GUISH)/$*.elf \
+	$(PPC_GUARDED_LD) -m elf32ppc --no-undefined --gc-sections -z noexecstack $(SHLIB_LDFLAGS) -T sdk/link/ppc/shlib.ld -Map=$(PPC_GUISH)/$*.map -o $(PPC_GUISH)/$*.elf \
 	  $(PPC_GUISH)/context.o --start-group $(GFX2_OBJ) $(PPC_CLIENT_OBJ) $(PPC_GUISH_LIB) --end-group -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) -lc -lgcc
 
-$(PPC_GUISH_IMAGE).raw: $(PPC_GUISH_IMAGE).elf
+$(PPC_GUISH_IMAGE).alt.elf: private SHLIB_LDFLAGS = --defsym=__os32_shlib_base=0x01000000
+$(PPC_GUISH_IMAGE).raw $(PPC_GUISH_IMAGE).alt.raw: %.raw: %.elf
 	$(OBJCOPY) -O binary $< $@
 
-$(PPC_GUISH_IMAGE).shlib: $(PPC_GUISH_IMAGE).raw $(PPC_GUISH_IMAGE).elf $(PPC_GUISH_IMAGE).inputs.json $(PPC_GUISH_IMAGE).map tools/mkshlib.py sdk/os32x_hdr.py sdk/os32_generations.py userland/rust/libos32gui/src/shlib.rs sdk/rust/os32api/src/gui/stub.rs
-	python3 -B tools/mkshlib.py $< $@ --elf $(PPC_GUISH_IMAGE).elf --api 51 --target $(SDK_TARGET)
+$(PPC_GUISH_IMAGE).shlib: $(PPC_GUISH_IMAGE).raw $(PPC_GUISH_IMAGE).alt.raw $(PPC_GUISH_IMAGE).elf $(PPC_GUISH_IMAGE).inputs.json $(PPC_GUISH_IMAGE).map tools/mkshlib.py sdk/os32x_hdr.py sdk/os32_generations.py userland/rust/libos32gui/src/shlib.rs sdk/rust/os32api/src/gui/stub.rs
+	python3 -B tools/mkshlib.py $< $@ --elf $(PPC_GUISH_IMAGE).elf --alt $(PPC_GUISH_IMAGE).alt.raw --api 51 --target $(SDK_TARGET)
 
 $(PPC_GUIPROB).elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(GFX2_OBJ)
 $(PPC_GUIPROB).elf: private PPC_USER_LINK += -Map=$(@:.elf=.map)

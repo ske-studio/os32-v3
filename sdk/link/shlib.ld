@@ -4,9 +4,9 @@ __os32_abi_6_mem_4_fmt_5 = 0;
 /*
  * shlib.ld — 共有ライブラリ (OS32X_FLAG_SHLIB) のリンカスクリプト。票 C3。
  *
- * 配置 (正典: include/memmap.h の MEM_SHLIB_BASE、K3):
+ * リンク時の配置:
  *
- *   0x80000000  .shlib_hdr   ちょうど 1 ページ。OS32ShlibHeader (32B) + entry[]。
+ *   +0x0000     .shlib_hdr   ちょうど 1 ページ。OS32ShlibHeader (32B) + entry[]。
  *                          カーネルはここを読んで版とページ数を知る。
  *   +0x1000   .text .rodata  read-only + USER。全プロセスの PD に同じ物理ページを貼る。
  *   (ページ境界) .data .bss   read/write。**アプリごとに別の物理ページ**にする。
@@ -15,12 +15,12 @@ __os32_abi_6_mem_4_fmt_5 = 0;
  * (libos32gui/src/shlib.rs の `.long __shlib_*`)。`tools/mkshlib.py` が ELF を
  * 読んで検算する。
  *
- * 位置依存 (再配置なし)。crt0 は使わない — 入口はジャンプ表であって _start ではない。
+ * 2 回のリンクの差から再配置位置を得る。crt0 は使わない — 入口はジャンプ表であって _start ではない。
  */
 ENTRY(__os32_shlib_header)
 SECTIONS
 {
-    . = DEFINED(__os32_sound_image) ? 0x80080000 : 0x80000000;
+    . = DEFINED(__os32_shlib_base) ? __os32_shlib_base : 0;
     __shlib_base = .;
 
     /* --- 先頭ページ: ヘッダ + ジャンプ表 (ちょうど 4KB に切り上げる) --- */
@@ -69,7 +69,6 @@ SECTIONS
     __shlib_text_pages = ABSOLUTE((__shlib_data_start - __shlib_base) / 4096);
     __shlib_data_pages = ABSOLUTE((__shlib_data_end - __shlib_data_start) / 4096);
 
-    ASSERT(__shlib_data_end <= 0x80100000, "shared image exceeds application boundary")
 
     /* KAPI データ欄の配置の刻印 (票 TASK_KAPI_DATA_FIELDS、ヘッダ v3)。
      * shlib は crt0 を持たないので os32api (Rust) の刻印がここに入る。

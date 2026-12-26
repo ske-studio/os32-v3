@@ -99,6 +99,7 @@ def verify_deleted_paths(rows):
 
 # Required REDs for the ordinary configurations in the fixed comparison cases.
 FIXED_MUTATIONS = {
+    ("shlib_reloc", "pc98"): ["shlib_skip_last"],
     ("sfs_lan_config", "local"): ["ignore_netcd", "ignore_unset"],
     ("kapi_range", "pc98"): (
         "dev_info_unbounded drop_stat64_path kapi_range_copy_tail kapi_range_skip_shared_tail "
@@ -116,6 +117,9 @@ FIXED_MUTATIONS = {
     ).split(),
     ("usbstor_bbb_host", "pc98"): ["ignore_csw_tag", "skip_data_clear"],
     ("ppc_mcheck", "powermac"): ["wrong_vector", "include_end"],
+    ("ppc_link_session", "link-sh"): [
+        "busy_retained", "kernel_no_kill", "gem_no_attach", "double_print", "fault_restart",
+        "reader_owner", "sfs_end"],
     ("ppc_ram_sizes", "powermac"): ["wrong_low_map", "fixed_physical"],
     ("high_ram", "host"): ["omit_exclude", "omit_trim", "omit_hpt", "zero_probe"],
     ("hsync_boot", "pc98"): ["omit_machine_gate", "omit_boot_precheck"],
@@ -290,6 +294,7 @@ def verify_fixed_plans(rows, inventory):
     licences = {("third_party_licenses", "local")}
     pcat = {("x86_pcat_common_compile", "pcat")}
     gui_client = {("gfx2_gui_client", cfg) for cfg in ("pc98", "powermac")} | {("ppc_gui_shlib_image", "powermac")}
+    reloc = {("shlib_reloc", cfg) for cfg in ("pc98", "powermac")}
     R = {("registry_fields", "local"), ("test_registration", "local")}
     G = R | {("collection_contract", "local"), ("landing_evidence", "local")}
     trial = {("landing_trial_workflow", "pc98")}
@@ -345,13 +350,14 @@ def verify_fixed_plans(rows, inventory):
         ("tests/system/sfs_lan_config.py", {("sfs_lan_config", "local")}, "none", [], False, False),
         ("tests/system/ppc_mcheck.py", {("ppc_mcheck", "powermac")}, "none", [], False, False),
         ("tests/system/ppc_ram_sizes.py", set(), "none", ["powermac"], False, False),
+        ("tests/system/shlib_reloc.py", reloc, "none", [], False, False),
         ("tests/system/high_ram.py", {("high_ram", "host")}, "none", [], False, False),
         ("tests/system/hsync_boot.py", {("hsync_boot", "pc98")}, "none", [], False, False),
         ("tests/system/ppc_sndl_product.py", {("ppc_sndl_product", "powermac")}, "none", [], False, False),
         ("tests/tools/package_machines.py", {("package_machines", "local")}, "none", [], False, False),
         ("tests/infra/x86_media_build.py", M, H, [], False, False),
         ("tests/infra/ci.py docs/INDEX.md", structural | trial, H, ["core"], False, False),
-        ("userland/rust/libos32gui/src/lib.rs", M | Q | gui_client, H, P, True, True),
+        ("userland/rust/libos32gui/src/lib.rs", M | Q | gui_client | reloc, H, P, True, True),
         ("tests/infra/include_layers.py", L | K, "none", [], False, False),
         (gdt, M | L | C | K, H, [], False, False),
         ("sys/arch/x86/x86_desc.h", M | L | C, H, P, True, True),

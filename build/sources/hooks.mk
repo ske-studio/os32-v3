@@ -5,6 +5,7 @@
 # x86 のフックを 0 にする段が来たら、HOOK_DEFS は KERNEL_CFLAGS に直に足すこと。
 EXEC_HOOKS = gfx gfx_poll surface gui font_guard font_lease ime shlib legacy r1 reclaim kapi_db serial_diag
 $(foreach h,$(EXEC_HOOKS),$(eval HOOK_$(h) = $$(FEATURE_PC98_PENDING)))
+HOOK_font_guard = $(FEATURE_EXEC)
 # font_source.c は共通 EXEC の提供者。
 HOOK_font_lease = $(FEATURE_EXEC)
 HOOK_shlib = $(FEATURE_EXEC)

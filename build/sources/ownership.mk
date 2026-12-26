@@ -611,6 +611,7 @@ OWN_COMPILE += sys/dev/sound/awacs/awacs_hw.c|link-sh|sh|powermac
 OWN_BUILD_ROLE += sys/platform/pc98/kdebug/gfx_snapshot.c|GFX_MEASURE_DIAG_BUILD diagnostic
 OWN_BUILD_ROLE += sys/platform/pc98/kdebug/gfx_transfer_bench.c|GFX_MEASURE_DIAG_BUILD diagnostic
 OWN_BUILD_ROLE += sys/dev/video/geforce/gf_accept.c|GeForce acceptance build
+OWN_BUILD_ROLE += sys/kern/exec/absent/exec_font_guard.c|feature-disabled exec hook selected by hooks.mk
 OWN_BUILD_ROLE += sys/kern/exec/absent/exec_font_lease.c|feature-disabled exec hook selected by hooks.mk
 OWN_BUILD_ROLE += sys/kern/exec/absent/exec_gfx.c|feature-disabled exec hook selected by hooks.mk
 OWN_BUILD_ROLE += sys/kern/exec/absent/exec_gui.c|feature-disabled exec hook selected by hooks.mk

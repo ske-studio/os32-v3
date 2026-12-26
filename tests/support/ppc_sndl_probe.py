@@ -5,7 +5,7 @@ import struct
 
 from tests.support.media import PPC_MAKE, make
 from tests.support.ppc_hdd_install import Elf
-from tests.system.ppc_sndl_image import BASE, H, LIB, PAGE, require
+from tests.system.ppc_sndl_image import BASE, LINK_BASE, H, LIB, PAGE, require
 
 
 def injected(product, directory, stage):
@@ -39,9 +39,11 @@ $(TEST)/PRODUCT.ELF: $(TEST)/shlib.c
 def initial_values(read, private, text):
     elf = H.Elf32(LIB.with_suffix(".elf"))
     bss = elf.section(".bss")
-    start, end = bss["addr"], bss["addr"] + bss["size"]
+    bias = BASE - LINK_BASE
+    start = bias + bss["addr"]
+    end = start + bss["size"]
     for name in ("sound_api", "held", "running"):
-        addr = elf.symbols[name]
+        addr = bias + elf.symbols[name]
         require(start <= addr < end and read(addr & -4) == 0, f"private {name}")
     # Sample both ends of each BSS page and of each extra zero-filled page.
     limit = BASE + (text + private) * PAGE

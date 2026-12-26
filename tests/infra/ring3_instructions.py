@@ -74,6 +74,13 @@ def packages(config, links):
             if raw_sources.get(raw) != elf or elf not in links:
                 raise OSError(f"{image}: cannot trace selected ELF through {raw}")
             result.setdefault(elf, []).append(Path(image))
+            # The alternate link supplies offsets only. Its code is never installed.
+            if links[elf] == "shlib.ld":
+                alt = re.search(r'--alt (\S+)', line)
+                other = raw_sources.get(alt[1]) if alt else None
+                if other == elf or links.get(other) != "shlib.ld":
+                    raise OSError(f"{image}: cannot trace alternate shlib link")
+                del links[other]
     if links.keys() != result.keys():
         raise OSError(f"unpackaged links: {sorted(links.keys() - result.keys())}")
     return result

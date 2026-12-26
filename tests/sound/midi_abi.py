@@ -7,6 +7,9 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.sound.midi_host import run, main, CC, FLAGS, FIX, SND, ROOT
+from tools.gen_memmap import Macros, read_defines
+from tools.ops.kernel_includes import include_flags
+
 
 def package(tmp):
     entries = tmp / SND / "entries.inc"
@@ -33,28 +36,36 @@ def package(tmp):
     elf = tmp / "sound.elf"
     raw = tmp / "sound.raw"
     image = tmp / "sound.shlib"
-    subprocess.run([sys.executable, "-B", "sdk/link_guard.py", "--target", "x86-pc98",
-                    "--ar", CC.with_name("i386-elf-ar"), CC.with_name("i386-elf-ld"),
-                    "-m", "elf_i386", "--defsym=__os32_sound_image=1", "-T", "sdk/link/shlib.ld",
-                    "--nmagic", "--gc-sections", "-u", "sndl_mix_render", "-u", "sndl_mix_finish",
-                    "-u", "sndl_mix_played", "-u", "sndl_mix_position", "-o", elf, *objs], check=True)
-    subprocess.run([CC.with_name("i386-elf-objcopy"), "-O", "binary", elf, raw], check=True)
+    for name, base in (("sound", 0), ("alt", 0x01000000)):
+        output = tmp / (name + ".elf")
+        subprocess.run([sys.executable, "-B", "sdk/link_guard.py", "--target", "x86-pc98",
+                        "--ar", CC.with_name("i386-elf-ar"), CC.with_name("i386-elf-ld"),
+                        "-m", "elf_i386", f"--defsym=__os32_shlib_base={base}", "-T", "sdk/link/shlib.ld",
+                        "--nmagic", "--gc-sections", "-u", "sndl_mix_render", "-u", "sndl_mix_finish",
+                        "-u", "sndl_mix_played", "-u", "sndl_mix_position", "-o", output, *objs], check=True)
+        subprocess.run([CC.with_name("i386-elf-objcopy"), "-O", "binary", output,
+                        output.with_suffix(".raw")], check=True)
     subprocess.run([sys.executable, "-B", tmp / "tools/mkshlib.py", raw, image,
-                    "--elf", elf, "--entries", entries], check=True)
+                    "--elf", elf, "--alt", tmp / "alt.raw", "--entries", entries], check=True)
     return image
 
 
 def verify(config):
+    memory = Macros(read_defines("sys/include/memmap.h"), {})
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         image = package(tmp)
+        base = memory.get("MEM_SHLIB_SND_BASE")
+        capacity = memory.get("MEM_SHLIB_END") - base
         asm = tmp / "image.S"
-        asm.write_text('.section .sound,"awx"\n.global sound\nsound:\n'
-                       f'.incbin "{image}",64\n.space 65536\n')
+        asm.write_text('.section .rodata\n.global packed, packed_end\npacked:\n'
+                       f'.incbin "{image}"\npacked_end:\n'
+                       f'.section .sound,"awx"\n.global sound\nsound:\n.space {capacity}\n')
         exe = tmp / "app"
-        subprocess.run([CC, *FLAGS, FIX / "abi.c", asm,
+        subprocess.run([CC, *FLAGS, *include_flags(ROOT), FIX / "abi.c", asm,
+                        "tests/support/fixtures/shlib_load.c", "sys/kern/exec/os32x_hdr.c",
                         "sdk/sndl/stub.c",
-                        "-Wl,--section-start=.sound=0x80080000,--undefined=sound",
+                        f"-Wl,--section-start=.sound={base:#x},--undefined=sound",
                         "-o", exe], check=True)
         run(exe, "MIDI image compatibility")
 

@@ -6,7 +6,7 @@ OUTPUT_ARCH(powerpc:common)
 ENTRY(__os32_shlib_header)
 SECTIONS
 {
-    . = DEFINED(__os32_sound_image) ? 0x80080000 : 0x80000000;
+    . = DEFINED(__os32_shlib_base) ? __os32_shlib_base : 0;
     __shlib_base = .;
     .shlib_hdr : {
         KEEP(*(.shlib_hdr))
@@ -28,7 +28,6 @@ SECTIONS
     __shlib_data_end = .;
     __shlib_text_pages = ABSOLUTE((__shlib_data_start - __shlib_base) / 4096);
     __shlib_data_pages = ABSOLUTE((__shlib_data_end - __shlib_data_start) / 4096);
-    ASSERT(__shlib_data_end <= 0x80100000, "shared image exceeds application boundary")
 
     .os32_kapi_layout 0 (INFO) : { KEEP(*(.os32_kapi_layout)) }
     .os32_generations 0 (INFO) : { KEEP(*(.os32_generations)) }

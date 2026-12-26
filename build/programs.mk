@@ -615,7 +615,7 @@ RUST_FLAGS_gdi_test = $(if $(KDEBUG_MEASURE_FLAG),--features kdebug-measure)
 $(foreach n,$(RUST_TESTS),$(eval $(call DEFINE_RUST_PROGRAM,$(n),userland/diag$(if $(filter $(n),$(RUST_ARCH_TESTS)),/$(ARCH)),$(RUST_LIB_$(n)),$(RUST_FLAGS_$(n)))))
 programs: $(addsuffix _rust,$(RUST_TESTS)) $(DIAG_LINK)
 
-# === libos32gui.shlib — 共有ライブラリ (0x400000 常駐、票 C3 / K3) ===
+# === libos32gui.shlib — 共有ライブラリ (番地 0 でリンク、票 C3 / K3) ===
 # 先頭 4KB がジャンプ表 (OS32ShlibHeader)。crt0 は付けない (入口は表であって
 # _start ではない)。tools/mkshlib.py が ELF のセクション情報からヘッダの
 # text_pages / data_vaddr / data_pages を焼き、OS32X_FLAG_SHLIB 付きの OS32X にする。
@@ -635,17 +635,18 @@ $(SHLIB_GUI_LIB): FORCE $(RUST_KAPI_RS)
 $(BUILD_OUT)/gx_shlib_context.o: userland/lib/gfx/v2/context.c userland/lib/gfx/v2/gx_internal.h | $(ABI_CONTRACT_ORDER)
 	$(CC) $(PROGRAM_FLAGS) $(INC_libos32gfx) -Ilib -Isys/kern -DGX_SHLIB -c $< -o $@
 
-userland/libos32gui.elf: sdk/link/shlib.ld $(BUILD_OUT)/gx_shlib_context.o $(SHLIB_GUI_LIB) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ)
-	$(LD) -m elf_i386 -T sdk/link/shlib.ld -nostdlib --nmagic --gc-sections -u gfx2_draw_enter \
+userland/libos32gui.elf userland/libos32gui.alt.elf: sdk/link/shlib.ld $(BUILD_OUT)/gx_shlib_context.o $(SHLIB_GUI_LIB) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ)
+	$(LD) -m elf_i386 $(SHLIB_LDFLAGS) -T sdk/link/shlib.ld -nostdlib --nmagic --gc-sections -u gfx2_draw_enter \
 		--allow-multiple-definition -L$(LIBDIR) -L$(CROSS_DIR)/i386-elf/lib \
 		-L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0 -o $@ \
 		$(BUILD_OUT)/gx_shlib_context.o $(LGRP_BEG) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ) $(SHLIB_GUI_LIB) $(LGRP_END) -lc -lgcc
 
-userland/libos32gui.raw: userland/libos32gui.elf
+userland/libos32gui.alt.elf: private SHLIB_LDFLAGS = --defsym=__os32_shlib_base=0x01000000
+userland/libos32gui.raw userland/libos32gui.alt.raw: %.raw: %.elf
 	$(OBJCOPY) -O binary $< $@
 
-userland/libos32gui.shlib: userland/libos32gui.raw userland/libos32gui.elf tools/mkshlib.py sdk/os32x_hdr.py sdk/os32_generations.py
-	python3 tools/mkshlib.py $< $@ --elf userland/libos32gui.elf --api 51
+userland/libos32gui.shlib: userland/libos32gui.raw userland/libos32gui.alt.raw userland/libos32gui.elf tools/mkshlib.py sdk/os32x_hdr.py sdk/os32_generations.py
+	python3 tools/mkshlib.py $< $@ --elf userland/libos32gui.elf --alt userland/libos32gui.alt.raw --api 51
 
 shlib: userland/libos32gui.shlib
 

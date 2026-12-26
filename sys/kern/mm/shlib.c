@@ -2,6 +2,7 @@
 #include "shlib.h"
 #include "arch_exec_cache.h"
 #include "config.h"
+#include "endian_le.h"
 #include "io.h"
 #include "idle_work.h"
 #include "memmap.h"
@@ -35,6 +36,38 @@ static struct shlib_image sound = {
     .pages = sound_frames
 };
 
+/* OSLK offsets are little-endian. Each points to the native high half
+ * of an address, whose bytes can live in separate physical frames. */
+static int relocate_image(const struct shlib_image *image, int fd, u32 text_size)
+{
+    u8 buf[512];
+    if (vfs_read_fd(fd, buf, 12) != 12 || kstrncmp((const char *)buf, "OSLK", 4) ||
+        le32_rd(buf + 4) != 0) return -1;
+    u32 remaining = le32_rd(buf + 8);
+    while (remaining) {
+        u32 count = sizeof(buf) / sizeof(u32);
+        if (count > remaining) count = remaining;
+        int bytes = count * sizeof(u32);
+        if (vfs_read_fd(fd, buf, bytes) != bytes) return -1;
+        for (u32 i = 0; i < count; i++) {
+            u32 off = le32_rd(buf + i * sizeof(u32));
+            if (off > text_size - 2) return -1;
+            u8 *a = (u8 *)P2V(image->pages[off / PAGE_SIZE]) + off % PAGE_SIZE;
+            off++;
+            u8 *b = (u8 *)P2V(image->pages[off / PAGE_SIZE]) + off % PAGE_SIZE;
+            u16 word;
+            u8 *parts = (u8 *)&word;
+            parts[0] = *a;
+            parts[1] = *b;
+            word += image->base >> 16;
+            *a = parts[0];
+            *b = parts[1];
+        }
+        remaining -= count;
+    }
+    return 0;
+}
+
 static int load_image(struct shlib_image *image, int (*cancelled)(void))
 {
     OS32Header oh;
@@ -60,7 +93,7 @@ static int load_image(struct shlib_image *image, int (*cancelled)(void))
         goto fail;
     }
     u32 flags = oh.flags & ~OS32X_FLAG_PPC32;
-    if (flags != OS32X_FLAG_SHLIB || oh.load_addr != image->base ||
+    if (flags != OS32X_FLAG_SHLIB || oh.load_addr != 0 ||
         oh.entry_offset != 0 || oh.text_size < PAGE_SIZE ||
         !oh.code_size || (oh.code_size & (PAGE_SIZE - 1)) || oh.code_size > oh.text_size ||
         oh.text_size > capacity || oh.bss_size > capacity - oh.text_size)
@@ -82,6 +115,7 @@ static int load_image(struct shlib_image *image, int (*cancelled)(void))
         }
         if (n && vfs_read_fd(fd, P2V(image->pages[i]), n) != (int)n) goto fail;
     }
+    if (relocate_image(image, fd, oh.text_size)) goto fail;
     sh = P2V(image->pages[0]);
     if ((image->base == MEM_SHLIB_SND_BASE && (sh->version != SNDL_TABLE_VERSION || sh->nfunc < SNDL_V1_MIN_ENTRIES)) ||
         sh->magic != OS32_SHLIB_MAGIC || sh->_rsvd[0] != oh.shlib_protocol ||

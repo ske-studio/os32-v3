@@ -64,9 +64,20 @@ void __wrap_ppc_trap_dispatch(struct ppc_frame *frame)
     __real_ppc_trap_dispatch(frame);
 }
 
+static int font_trap(void *ctx)
+{
+    (void)ctx;
+    __asm__ volatile("trap");
+    return 0;
+}
+
 int __real_exec_run(const char *);
 int __wrap_exec_run(const char *command)
 {
+    if (!kstrcmp(command, "p3-kfault"))
+        return *(volatile int *)0x80000;
+    if (!kstrcmp(command, "p3-font"))
+        return exec_font_guard_run(font_trap, 0);
     int rc = __real_exec_run(command);
     if (exec_nest_level == 1)
         observe_flow(rc == EXEC_ERR_FAULT ? CHILD_FAULT : CHILD_RETURN, current_msr());

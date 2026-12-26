@@ -18,7 +18,7 @@ description: OS32 の KernelAPI (KAPI) を追加・変更するときに使う�
 
 - `sdk/kapi.json` が唯一の真実 ([ABI])。`os32_kapi_generated.h` / `kapi_generated.c` /
   `exec_kapi_init.inc` / `kapi_generated.rs` / `os32_kapi_slots.h` は**生成物**で、手編集しない。
-- 追加は **`api` 配列の末尾だけ** ([ABI])。並べ替え・削除は配備済みバイナリの ABI を壊す。
+- 追加は `api` 配列の末尾 ([ABI])。並べ替え・削除・引数の変更もしてよい (前の版との互換は考えない、U152)。その時は KAPI の版・ABI の世代・コミット本文の `KAPI-Break:` の行を同じ差分で直す (KAPI_SPEC §3-4)。
   既存スロットの意味を変えるのも同じ結果になる。
 - §3-2 の前方互換を確認する。出力は先頭の size と呼び手の容量、入力は未知の旗と予約欄の拒否を確認する。0x08 と 0x0C のデータ欄は固定し、0x10 からの関数表の末尾に足す。
 

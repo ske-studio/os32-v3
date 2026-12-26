@@ -1040,15 +1040,17 @@ ppc_seconds = { link-sh = 664 }
 spec = { path = "docs/decisions/ppc/PPC_SHELL_ALIGN_X86_DESIGN.md", section = "段 12 F/5d 常駐シェル切替" }
 subsystem = "system"
 level = "L4"
-sources = ["sys/dev/net/gem/nic_gem.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/console/console.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/console/con_sink.c", "userland/shell/rshell.c", "sys/fs/serialfs/serialfs_session.c", "userland/ppc/hello.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
+sources = ["sys/platform/powermac/exec_boot.c", "userland/ppc/fault.c", "sys/dev/net/gem/nic_gem.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_link", "sys/kern/gui.c", "sys/kern/init/shell_loop.c", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/console/console.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/console/con_sink.c", "userland/shell/rshell.c", "sys/fs/serialfs/serialfs_session.c", "userland/ppc/hello.c", "userland/shell/rshell_lan.c", "sys/kern/exec/exec.c", "sys/kern/mm/kmalloc.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "GEM 読み込み成功と出力全体・常駐世代・owner 回復・SFS 子と scope の終了・未マウント時の拒否・枠1で第二像が二度起動"
+expect = "syscall 内の DSI で子だけ終了・tick 継続・フォント例外で停止・GEM 読み込み成功と出力全体・常駐世代・owner 回復・SFS 子と scope の終了・未マウント時の拒否・枠1で第二像が二度起動"
 limits = "H3 の製品構成で 7450/7455 と agent 先行・後起動を各 3 回観測"
 gates = ["push", "main"]
 mutations = [
+ { id = "busy_retained", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/exec_boot.c", old = "    __builtin_memcpy(a->jmpbuf->opaque + PPC_JMP_BUSY_OFFSET, &f->busy, sizeof(f->busy));", new = "    /* omitted */", fail = "trap slot retained" },
+ { id = "kernel_no_kill", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/exec_boot.c", old = "    if (ring3_in_syscall) ppc_user_fault_kill(f);", new = "    if (0) ppc_user_fault_kill(f);", fail = "kernel fault killed no app" },
  { id = "gem_no_attach", config = "link-sh", when = "after_build", replace = "sys/dev/net/gem/nic_gem.c", old = "gem_where = where;", new = "(void)where;", fail = "missing initial cui READY" },
  { id = "double_print", config = "link-sh", when = "after_build", replace = "sys/kern/console/console.c", old = "    con_sink_push_print(buf, size, color);", new = "    con_sink_push_print(buf, size, color); con_sink_push_print(buf, size, color);", fail = "duplicate PRINT payload" }, { id = "fault_restart", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/shell_loop_ops.c", old = "    kprintf(0x07, \"%s returned %d\\n\", path, rc);", new = "    kprintf(0x07, \"%s returned %d\\n\", path, rc);\n    if (rc < 0) for (;;) idle_wait_step();", fail = "resident fault without new generation" }, { id = "reader_owner", config = "link-sh", when = "after_build", replace = "sys/kern/console/con_sink.c", old = "    if (g_reader == id) {", new = "    if (0) {", fail = "reader retained after owner exit" }, { id = "sfs_end", config = "link-sh", when = "after_build", replace = "userland/shell/rshell.c", old = "    (void)g_api->sfs_end(status);", new = "    (void)status;", fail = "SFS end missing after exit 7" }]
 
@@ -10043,6 +10045,7 @@ sources = [
   "tests/support/fixtures/gfx2/Cargo.toml", "tests/support/fixtures/gfx2/Cargo.lock",
   "tests/support/fixtures/gfx2/expected_red.h",
   "tests/support/fixtures/gfx2/gfx2_mpeg_bind.rs", "tests/support/fixtures/gfx2/gfx2_mpeg_child.c", "tests/support/fixtures/fail.h",
+  "tests/support/fixtures/shlib_load.c", "sys/kern/mm/shlib.c", "sys/kern/exec/os32x_hdr.c",
   "tests/support/gfx2_host.py", "tests/support/media.py", "tools/mkshlib.py",
   "tools/ops/kernel_includes.py", "userland/rust/libos32gui/src/shlib.rs",
 ]
@@ -17954,7 +17957,8 @@ x86_seconds = { pc98 = 3 }
 spec = { path = "docs/design/userland/lib/snd/midi.md", section = "midi_abi" }
 subsystem = "sound"
 level = "L2"
-sources = ["userland/lib/snd/midi.c", "userland/lib/snd/midi_host.c", "userland/lib/snd/midi_int.h", "userland/lib/snd/live.h", "sdk/include/os32/sndl.h", "tests/support/fixtures/midi", "sdk/sndl/stub.c", "sdk/include/os32/os32_sndl_table.h", "userland/lib/snd", "tools/mkshlib.py", "sdk/link/shlib.ld", "lib/divdi3.c", "tests/sound/midi_host.py"]
+sources = ["tools/gen_memmap.py", "sys/include/memmap.h", "tests/support/fixtures/shlib_load.c", "tests/support/fixtures/fail.h", "sys/kern/mm/shlib.c",
+    "sys/kern/exec/os32x_hdr.c", "tools/ops/kernel_includes.py", "userland/lib/snd/midi.c", "userland/lib/snd/midi_host.c", "userland/lib/snd/midi_int.h", "userland/lib/snd/live.h", "sdk/include/os32/sndl.h", "tests/support/fixtures/midi", "sdk/sndl/stub.c", "sdk/include/os32/os32_sndl_table.h", "userland/lib/snd", "tools/mkshlib.py", "sdk/link/shlib.ld", "lib/divdi3.c", "tests/sound/midi_host.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -21351,3 +21355,28 @@ expect = "mac99 の試験像のシェルで USB を初期化し ext2 の書き�
 limits = "7450 の 512 B 媒体 1 台。抜去と実機は対象外"
 gates = ["push", "main"]
 mutations = [{ id = "usb_wrong_contents", config = "link-sh", when = "after_build", replace = "build/out/ppc-kboot/link-sh/usb-marker", old = "usbcheck", new = "other", fail = "cat /u/probe: missing usbcheck" }]
+
+[[check]]
+id = "shlib_reloc"
+class = "kernel"
+x86_seconds = { pc98 = 25 }
+ppc_seconds = { powermac = 25 }
+spec = { path = "docs/decisions/gui/GUI_LIBS_DESIGN.md", section = "7. 段・受入・試験 (1 段 = 1 本の候補、両機種同じ)" }
+subsystem = "system"
+level = "L2"
+sources = ["tools/gen_memmap.py", "sys/kern/mm/shlib.c", "sys/kern/exec/os32x_hdr.c", "sys/include/endian_le.h",
+    "sys/include/memmap.h", "tools/mkshlib.py", "sdk/link/shlib.ld", "sdk/link/ppc/shlib.ld",
+    "build/programs.mk", "build/os32snd.mk", "build/ppc-user.mk", "make:shlib",
+    "userland/lib/snd", "userland/rust/libos32gui", "tests/support/fixtures/shlib_load.c",
+    "tests/support/fixtures/shlib_reloc.c", "tests/support/fixtures/fail.h",
+    "tests/support/fixtures/input_policy/entry.S", "tools/ops/kernel_includes.py",
+    "tests/support/product.py", "tests/support/media.py"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "非連続の頁に載せた GUI と音の原本が固定番地リンクと全バイト一致し、頁末をまたぐ語も一致"
+limits = "QEMU ユーザーモード。実際の AS への写像と起動は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "shlib_skip_last", config = "pc98", when = "after_build", replace = "sys/kern/mm/shlib.c", old = "u32 remaining = le32_rd(buf + 8);", new = "u32 remaining = le32_rd(buf + 8) - 1;", fail = "FAIL original bytes" },
+]

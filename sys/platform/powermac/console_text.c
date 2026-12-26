@@ -1,4 +1,5 @@
 #include "pm_console.h"
+#include "sys/arch/ppc/kernel_boot.h"
 #include "sys/dev/video/of_fb/backend_of_fb.h"
 #include "gfx_hal.h"
 #include "display_provider.h"
@@ -21,6 +22,42 @@
 
 static struct gfx_console_target target;
 static int pm_text_was_up;
+
+/* The display may belong to the GUI. Write directly to the boot mapping. */
+static void fault_line(const char *s, u32 top)
+{
+    const struct pm_rh_fb *fb = pm_rh_full_framebuffer();
+    const struct pm_rh_colors *colors = pm_rh_full_colors();
+    volatile u8 *base = (volatile u8 *)ppc_boot_devices()->fb_va;
+    if (top + 16 > fb->height) return;
+    for (u32 x = 0; *s && x + 8 <= fb->width; x += 8) {
+        u8 glyph[16];
+        kcg_file_api.read_ank(*s++, glyph);
+        for (u32 y = 0; y < 16; y++) {
+            volatile u8 *dst = base + (top + y) * fb->stride + x;
+            for (u32 i = 0; i < 8; i++)
+                dst[i] = glyph[y] & (0x80 >> i) ? colors->foreground : colors->background;
+        }
+    }
+}
+
+void pm_console_fault(const char *title, u32 vector, u32 pc, u32 addr, const char *status, int halt)
+{
+    if (!pm_text_was_up) return;
+    if (halt) of_fb_leave_palette();
+    char line[64];
+    unsigned n = 0;
+    while (*title && n < sizeof(line) - 28) line[n++] = *title++;
+    u32 values[] = {vector, pc, addr};
+    for (unsigned i = 0; i < 3; i++) {
+        line[n++] = ' ';
+        for (int shift = 28; shift >= 0; shift -= 4)
+            line[n++] = "0123456789ABCDEF"[(values[i] >> shift) & 15];
+    }
+    line[n] = 0;
+    fault_line(line, PM_RH_TOP);
+    fault_line(status, PM_RH_TOP + 16);
+}
 
 void pm_console_text_size(u32 *width, u32 *height)
 {

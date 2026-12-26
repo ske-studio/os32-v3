@@ -17,15 +17,16 @@ $(filter-out $(SND_DIR)/divdi3_pic.o,$(SND_OBJ)): $(SND_DIR)/%.o: $(SND_DIR)/%.c
 $(SND_DIR)/header.o: $(SND_DIR)/header.asm $(SND_DIR)/entries.inc sdk/crt/generations.inc
 	nasm -f elf32 $< -o $@
 
-userland/libos32snd.elf: $(SND_DIR)/header.o $(SND_OBJ) sdk/link/shlib.ld build/os32snd.mk
-	$(LD) -m elf_i386 --defsym=__os32_sound_image=1 -T sdk/link/shlib.ld --nmagic --gc-sections \
+userland/libos32snd.elf userland/libos32snd.alt.elf: $(SND_DIR)/header.o $(SND_OBJ) sdk/link/shlib.ld build/os32snd.mk
+	$(LD) -m elf_i386 $(SHLIB_LDFLAGS) -T sdk/link/shlib.ld --nmagic --gc-sections \
 	    $(addprefix -u ,$(SND_INTERNAL)) -o $@ $(filter %.o,$^)
 
-userland/libos32snd.raw: userland/libos32snd.elf
+userland/libos32snd.alt.elf: private SHLIB_LDFLAGS = --defsym=__os32_shlib_base=0x01000000
+userland/libos32snd.raw userland/libos32snd.alt.raw: %.raw: %.elf
 	$(OBJCOPY) -O binary $< $@
 
-userland/libos32snd.shlib: userland/libos32snd.raw userland/libos32snd.elf tools/mkshlib.py sdk/os32x_hdr.py sdk/os32_generations.py $(SND_DIR)/entries.inc sdk/include/os32/os32_sndl_table.h
-	python3 tools/mkshlib.py $< $@ --elf userland/libos32snd.elf --entries $(SND_DIR)/entries.inc
+userland/libos32snd.shlib: userland/libos32snd.raw userland/libos32snd.alt.raw userland/libos32snd.elf tools/mkshlib.py sdk/os32x_hdr.py sdk/os32_generations.py $(SND_DIR)/entries.inc sdk/include/os32/os32_sndl_table.h
+	python3 tools/mkshlib.py $< $@ --elf userland/libos32snd.elf --alt userland/libos32snd.alt.raw --entries $(SND_DIR)/entries.inc
 
 programs: userland/libos32snd.shlib
 
@@ -33,5 +34,5 @@ programs: userland/libos32snd.shlib
 .PHONY: clean-os32snd
 clean-programs: clean-os32snd
 clean-os32snd:
-	rm -f $(SND_OBJ) $(SND_OBJ:.o=.d) $(SND_DIR)/header.o $(addprefix userland/libos32snd.,elf raw shlib)
-	rm -f userland/libos32snd.inputs.json
+	rm -f $(SND_OBJ) $(SND_OBJ:.o=.d) $(SND_DIR)/header.o $(addprefix userland/libos32snd.,elf raw alt.elf alt.raw shlib)
+	rm -f userland/libos32snd.inputs.json userland/libos32snd.alt.inputs.json

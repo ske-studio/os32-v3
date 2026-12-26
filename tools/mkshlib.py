@@ -18,13 +18,13 @@ mkshlib.py — 共有ライブラリ (OS32X_FLAG_SHLIB) の先頭ページを検
      いれば検算だけ、0 のままなら書き込む。
      さらに entry[i] が i 番目のシンボルのアドレスと一致するかを見る。
 
-  3. **OS32X ヘッダ v3 (48B)** を付けて出力する (`OS32X_FLAG_SHLIB` を立てる)。
+  3. OS32X ヘッダと末尾の再配置表 を付けて出力する (`OS32X_FLAG_SHLIB` を立てる)。
      組み立ては `sdk/os32x_hdr.py` (`sdk/mkos32x.py` と共通)。`kapi_data_off` は
      ELF の `.os32_kapi_layout` (os32api の刻印) から取り、無ければ失敗する。
      `min_api_ver` は 63 未満なら 63 に引き上げる (票 TASK_KAPI_DATA_FIELDS)。
 
 使い方:
-    python3 tools/mkshlib.py <in.raw> <out.shlib> --elf <lib.elf> [--api VER]
+    python3 tools/mkshlib.py <in.raw> <out.shlib> --elf <lib.elf> --alt <alt.raw> [--api VER]
     python3 tools/mkshlib.py --check            # 番号表の突き合わせだけ
 """
 
@@ -46,8 +46,7 @@ OS32_SHLIB_HDR_SIZE = 4096
 OS32_SHLIB_ENTRY_OFF = 32
 OS32_SHLIB_MAX_FUNC = (OS32_SHLIB_HDR_SIZE - OS32_SHLIB_ENTRY_OFF) // 4
 
-MEM_SHLIB_BASE = 0x80000000
-MEM_SHLIB_SND_BASE = 0x80080000
+LINK_BASE = 0
 PAGE = 4096
 
 SHLIB_RS = os.path.join(REPO, 'userland', 'rust', 'libos32gui', 'src', 'shlib.rs')
@@ -214,6 +213,7 @@ def main():
         print(__doc__)
         sys.exit(1)
 
+    alt_path = None
     in_path, out_path = argv[0], argv[1]
     elf_path = None
     entries = None
@@ -224,6 +224,9 @@ def main():
     while i < len(argv):
         if argv[i] == '--elf' and i + 1 < len(argv):
             elf_path = argv[i + 1]
+            i += 2
+        elif argv[i] == '--alt' and i + 1 < len(argv):
+            alt_path = argv[i + 1]
             i += 2
         elif argv[i] == '--entries' and i + 1 < len(argv):
             entries = argv[i + 1]
@@ -240,7 +243,7 @@ def main():
         else:
             die(f"不明なオプション: {argv[i]}")
     if not elf_path:
-        die("--elf <lib.elf> が要ります (ページ数と BSS をここから求めます)")
+        die("--elf <lib.elf> --alt <alt.raw> が要ります (ページ数と BSS をここから求めます)")
 
     if entries and gui_probe:
         die("--entries and --gui-probe are mutually exclusive")
@@ -284,16 +287,15 @@ def main():
             "(sdk/link/shlib.ld でリンクしていますか)")
     if data_start % PAGE or data_end % PAGE:
         die(f"data 範囲がページ境界にありません: {data_start:#x}..{data_end:#x}")
-    base = MEM_SHLIB_BASE if entries is None else MEM_SHLIB_SND_BASE
-    if data_end < data_start or data_end > H.OS32X_APP_LOAD_ADDR or base + len(raw) > H.OS32X_APP_LOAD_ADDR:
-        die("shared image exceeds slot")
+    if data_end < data_start:
+        die("invalid data range")
     hdr_addr = elf.symbols.get('__os32_shlib_header')
-    if hdr_addr != base:
-        die(f"ヘッダが {hdr_addr!r} にあります (期待 {base:#x})")
+    if hdr_addr != LINK_BASE:
+        die(f"ヘッダが {hdr_addr!r} にあります (期待 {LINK_BASE:#x})")
 
-    text_pages = (data_start - base) // PAGE
+    text_pages = (data_start - LINK_BASE) // PAGE
     data_pages = (data_end - data_start) // PAGE
-    if text_pages <= 0 or data_start - base > len(raw):
+    if text_pages <= 0 or data_start - LINK_BASE > len(raw):
         die("invalid shlib code range")
 
     # --- 先頭 32B の検算 / 穴埋め ---
@@ -331,7 +333,7 @@ def main():
             bad.append(f"#{i} {sym}: ELF にシンボルがありません")
         elif got != want:
             bad.append(f"#{i} {sym}: entry={got:#x} だがシンボルは {want:#x}")
-        elif not (base + PAGE <= got < data_start):
+        elif not (LINK_BASE + PAGE <= got < data_start):
             bad.append(f"#{i} {sym}: {got:#x} が共有 .text の外です")
     if bad:
         print("mkshlib: ジャンプ表の中身が壊れています —", file=sys.stderr)
@@ -340,12 +342,12 @@ def main():
         sys.exit(1)
 
     # --- 本文 (.text/.rodata/.data) が data_end を越えていないか ---
-    image_end = base + len(raw)
+    image_end = LINK_BASE + len(raw)
     if image_end > data_end:
         die(f"生イメージが data 範囲を越えています ({image_end:#x} > {data_end:#x})")
 
     # --- OS32X ヘッダ v5 (エントリは使わない: 入口はジャンプ表) ---
-    #   load_addr     = base (カーネルは見ないが v2 の欄として正しく埋める)
+    #   load_addr     = LINK_BASE
     #   kapi_data_off = os32api の刻印 (票 TASK_KAPI_DATA_FIELDS)
     # Include any alignment gap before NOLOAD in the zero-filled range.
     bss = elf.symbols['__bss_end'] - image_end if ppc else elf.bss_size()
@@ -353,12 +355,29 @@ def main():
         kapi_data_off = H.read_kapi_layout(elf)
         H.check_raw_matches_elf(elf, raw_as_read, in_path)
         header = H.build_header(flags, 0, len(raw), bss, 0,
-                                min_api, base, kapi_data_off, data_start - base, shlib_protocol=H.OS32_SHLIB_PROTOCOL)
+                                min_api, LINK_BASE, kapi_data_off, data_start - LINK_BASE, shlib_protocol=H.OS32_SHLIB_PROTOCOL)
     except H.HeaderError as e:
         die(str(e))
+    if not alt_path:
+        die("--alt is required")
+    with open(alt_path, "rb") as f:
+        alt = f.read()
+    if len(raw_as_read) != len(alt):
+        die("alternate image size differs")
+    offsets = []
+    for i, (a, b) in enumerate(zip(raw_as_read, alt)):
+        if a == b:
+            continue
+        off = i if ppc else i - 1
+        if (a, b) != (0, 1) or not 0 <= off <= len(raw) - 2:
+            die(f"unexpected link difference at {i:#x}: {a} -> {b}")
+        offsets.append(off)
+
     with open(out_path, 'wb') as f:
         f.write(header)
         f.write(raw)
+        f.write(struct.pack("<4sII", b"OSLK", 0, len(offsets)))
+        f.write(struct.pack(f"<{len(offsets)}I", *offsets))
 
     print(f"  SHLIB: {os.path.basename(out_path)} "
           f"(nfunc={nfunc}, version={version}, "

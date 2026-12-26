@@ -83,6 +83,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | PowerMac の HDD 更新 | [PPC_HSYNC_DESIGN.md](decisions/ppc/PPC_HSYNC_DESIGN.md) | 起動の選択、LAN 更新と復旧 |
 | PowerMac の LAN | [PPC_GEM_MODULE_DESIGN.md](decisions/ppc/PPC_GEM_MODULE_DESIGN.md) | gem.mod の境界と起動順、割り込みの導入計画 |
 | PowerMac の装置割り込み | [PPC_IRQ_DESIGN.md](decisions/ppc/PPC_IRQ_DESIGN.md) | MPIC と共通 IRQ の境界、装置ごとの導入順 |
+| PowerMac のカーネル例外 | [PPC_KERNEL_FAULT_DESIGN.md](decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) | syscall 中のアプリ終了、シェル復帰、停止時の表示 |
 | PowerMac の GUI 共有ライブラリ | [PPC_GUI_SHLIB_DESIGN.md](decisions/ppc/PPC_GUI_SHLIB_DESIGN.md) | 生成、読み込み、GUI の起動と配布の段取り |
 | PowerMac の SQLite 部品化 | [PPC_SQLITE_MODULE_DESIGN.md](decisions/ppc/PPC_SQLITE_MODULE_DESIGN.md) | ビルド、起動と像ごとの収録方針 |
 | PowerPC と PowerMac のハードウェア・規約の事実 | [ppc/README.md](ppc/README.md) | 設計の採用判断は decisions/ppc/、作業の状態は tasks/ppc/ |
@@ -214,6 +215,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | [decisions/gui/DESIGN.md](decisions/gui/DESIGN.md) | GUI の採用方針、性能目標、対象装置と検証環境の構成。 |
 | [decisions/gui/GFX_MODES_DESIGN.md](decisions/gui/GFX_MODES_DESIGN.md) | 形式・モードの拡張範囲と配置変更の方針。 |
 | [decisions/gui/CONTROL_PANEL_DESIGN.md](decisions/gui/CONTROL_PANEL_DESIGN.md) | gshell の Settings の「起動」ページ — 次回起動の GFX の選択と保存 |
+| [decisions/gui/GUI_LIBS_DESIGN.md](decisions/gui/GUI_LIBS_DESIGN.md) | GUI の追加のライブラリ — 空いた番地への置き方、使う時だけ載せる仕組み、メニューとファイルの窓 |
 | [decisions/gui/OSRI_VIEWER_DESIGN.md](decisions/gui/OSRI_VIEWER_DESIGN.md) | .osri ビューアー osriview — CUI からの全画面表示、表示時間、起動の制限 |
 | [decisions/realhw/BARLEN_DESIGN.md](decisions/realhw/BARLEN_DESIGN.md) | 基準構成と BAR 上限方式の信頼範囲・許可方針。 |
 | [decisions/realhw/DEVICE_STATES.md](decisions/realhw/DEVICE_STATES.md) | 装置ごとに要る状態と復帰の要件。 |

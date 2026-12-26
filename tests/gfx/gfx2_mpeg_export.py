@@ -18,12 +18,13 @@ MPEG_SYMBOL = "os32gui_gfx2_mpeg_block"
 
 
 def package_command(tree, raw, elf, packed, *options):
-    return [sys.executable, tree / "tools/mkshlib.py", raw, packed, "--elf", elf, *options]
+    alt = tree / "userland/libos32gui.alt.raw" if "--gui-probe" not in options else raw.with_suffix(".alt.raw")
+    return [sys.executable, tree / "tools/mkshlib.py", raw, packed, "--elf", elf, "--alt", alt, *options]
 
 
 def check_package(raw, image, elf, names, version, abi, protocol):
     header = mkshlib.H.parse_header(image)
-    payload = image[header["header_size"]:]
+    payload = image[header["header_size"]:][:header["text_size"]]
     if (header["kapi_abi_generation"], header["memory_layout_generation"],
             header["shlib_protocol"]) != (abi, 4, protocol):
         raise Failure("MPEG export packaging generations")
@@ -66,7 +67,7 @@ def independent_probe(work, tree, names):
     if len(symbols) == MPEG_SLOT:
         symbols.append(MPEG_SYMBOL)
     asm = ['.section .shlib_hdr,"a"', '.globl __os32_shlib_header', '__os32_shlib_header:',
-           '.long 0x42494c53,4,126,0,0,0,0,0', *['.long ' + name for name in symbols], '.text']
+           '.long 0x42494c53,4,126,__shlib_data_start,0,0,0,0', *['.long ' + name for name in symbols], '.text']
     for i, name in enumerate(symbols):
         asm.extend([".globl " + name, name + ":"])
         if i == 0:
@@ -81,10 +82,11 @@ def independent_probe(work, tree, names):
     source.write_text("asm(" + json.dumps("\n".join(asm) + "\n") + ");\n")
     subprocess.run(["gcc", "-m32", "-fno-pie", "-ffreestanding", "-c", "-include",
                     tree / "sdk/include/os32/os32_unit_stamp.h", source, "-o", obj], check=True)
-    subprocess.run([sys.executable, tree / "sdk/link_guard.py", "--target", "x86-pc98",
-                    "--ar", "ar", "ld", "-m", "elf_i386", "-T", tree / "sdk/link/shlib.ld",
-                    obj, "-o", elf], check=True)
-    subprocess.run(["objcopy", "-O", "binary", elf, raw], check=True)
+    for output, flags in ((elf, []), (elf.with_suffix(".alt.elf"), ["--defsym=__os32_shlib_base=0x01000000"])):
+        subprocess.run([sys.executable, tree / "sdk/link_guard.py", "--target", "x86-pc98",
+                        "--ar", "ar", "ld", "-m", "elf_i386", *flags, "-T", tree / "sdk/link/shlib.ld",
+                        obj, "-o", output], check=True)
+        subprocess.run(["objcopy", "-O", "binary", output, output.with_suffix(".raw")], check=True)
     definition = work / "exports.json"
     definition.write_text(json.dumps(dict(version=4, entries=[
         dict(symbol=name, signature="init" if i == 0 else "call")
@@ -105,10 +107,11 @@ def run_child(work, packed, product, version, count, symbols):
         f".balign 4\n.globl {start}, {end}\n{start}:\n.incbin {json.dumps(str(path))}\n{end}:\n"
         for path, start, end in [(packed, "packaged", "packaged_end"),
                                  (product, "product_image", "product_end")])
-        + "".join(f".balign 4\n.globl owner_{name}\nowner_{name}: .long {symbols['gfx2_draw_' + name]}\n"
+        + "".join(f".balign 4\n.globl offset_{name}\noffset_{name}: .long {symbols['gfx2_draw_' + name]}\n"
                   for name in ("enter", "screen", "close"))
         + '.section .note.GNU-stack,"",@progbits\n')
-    run_host("gfx2_mpeg_child", [str(embed), str(binder)],
+    run_host("gfx2_mpeg_child", [str(embed), str(binder), "tests/support/fixtures/shlib_load.c",
+                                  "sys/kern/exec/os32x_hdr.c"],
              {}, gc_sections=True,
              cflags=("-Wl,-e,child_start", f"-DPRODUCT_EXPORT_VERSION={version}",
                      f"-DPRODUCT_EXPORT_COUNT={count}"))

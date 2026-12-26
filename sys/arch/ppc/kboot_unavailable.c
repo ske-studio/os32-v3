@@ -28,7 +28,9 @@ void exec_syscall_dispatch(struct arch_syscall *call)
     (void)call;
     for (;;) __asm__ volatile("b .");
 }
-void ppc_user_fault_kill(void)
+struct ppc_frame;
+void ppc_user_fault_kill(const struct ppc_frame *f)
 {
+    (void)f;
     for (;;) __asm__ volatile("b .");
 }

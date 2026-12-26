@@ -31,8 +31,13 @@ static int test(void)
     return 0;
 }
 
+extern const u8 packed[], packed_end[];
+extern u8 sound[];
+extern u32 load_original(const u8 *, const u8 *, int, u8 *);
+
 void _start(void)
 {
+    load_original(packed, packed_end, 1, sound);
     int rc = test();
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();
