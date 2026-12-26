@@ -12,10 +12,10 @@ C_COMMON_USERSHELL = sys/fs/serialfs/sfs_lan_config.c sys/fs/serialfs/sfs_proto.
 C_COMMON_USERSHELL += $(if $(filter 1,$(FEATURE_LINK)),sys/fs/serialfs/sfs_bulk.c sys/fs/serialfs/sfs_link_io.c sys/dev/block/netcd.c)
 C_COMMON_USERSHELL += sys/input/keymaps/hid_jp.c sys/dev/usb/usb_parts.c sys/dev/usb/usb_load.c sys/hal/input/usb_input.c
 # 共通の場所にあるが PowerPC の像にまだ入っていない物。include を直した順に本来の組へ移し、空になったら消す。
-C_COMMON_PC98_PENDING = sys/kern/v86/a0_weak.c sys/kern/mm/dma_pool.c sys/kern/mm/dma_pool_math.c sys/hal/gfx/monitor.c sys/kern/kaudit.c sys/kern/init/kaudit_boot.c sys/kern/kselftest_report.c lib/dma_contract.c sys/fs/fat/fatfs/ff.c sys/fs/fat/fatfs_vfs.c sys/fs/serialfs/sfs_session_fg.c sys/kapi/kapi_generated.c sys/kapi/kapi_sys.c lib/kutf16.c lib/kmath.c
+C_COMMON_PC98_PENDING = sys/kern/v86/a0_weak.c sys/kern/mm/dma_pool.c sys/kern/mm/dma_pool_math.c sys/hal/gfx/monitor.c sys/kern/kaudit.c sys/kern/init/kaudit_boot.c lib/dma_contract.c sys/fs/fat/fatfs/ff.c sys/fs/fat/fatfs_vfs.c sys/fs/serialfs/sfs_session_fg.c sys/kapi/kapi_generated.c sys/kapi/kapi_sys.c lib/kutf16.c lib/kmath.c
 C_COMMON_EXEC += sys/dev/pci/pci.c sys/dev/pci/pci_barsize.c sys/dev/pci/pci_decode.c sys/dev/pci/pci_bind.c sys/dev/pci/pci_bind_match.c sys/dev/pci/device_pci.c
 C_EXT2_FORMATTER := sys/fs/ext2/ext2_fmt.c sys/fs/ext2/ext2_layout.c sys/fs/ext2/ext2_time.c
-C_COMMON_EXEC += sys/hal/input/pad2_core.c
+C_COMMON_EXEC += sys/hal/input/pad2_core.c sys/kern/kselftest_report.c
 C_COMMON_EXEC += sys/kern/init/shell_loop.c sys/kern/init/boot_usr.c sys/kern/init/boot_fsck.c sys/kern/init/gui_fallback.c sys/kern/gui.c sys/kern/module/module_image.c sys/kern/module/module_runtime.c
 C_COMMON_EXEC += sys/kern/module/kdebug_call.c sys/fs/isofs/iso9660.c sys/fs/isofs/iso9660_media.c sys/kern/gfx/osri/gfx_osri.c sys/kern/gfx/osri/gfx_osri_view.c sys/kapi/kapi_osri.c $(if $(filter 1,$(FEATURE_LINK)),sys/net/nic_module.c)
 C_COMMON_IDE = sys/dev/ata/atapi_module.c sys/fs/ext2/ext2_raw.c sys/fs/ext2/ext2_super.c sys/fs/ext2/ext2_inode.c sys/fs/ext2/ext2_dir.c sys/fs/ext2/ext2_file.c sys/fs/ext2/ext2_vfs.c $(C_EXT2_FORMATTER) sys/dev/ata/ide_device.c sys/dev/ide/device_ide.c sys/dev/ata/ide.c sys/dev/ata/ide_addr.c

@@ -1,0 +1,9 @@
+#include "diag_slots.h"
+#define kdi_get_kbd_inject_drop_count kdebug_import_slots.kdi_get_kbd_inject_drop_count
+#define kdi_set_kbd_inject_drop_count kdebug_import_slots.kdi_set_kbd_inject_drop_count
+#define kbd_inject_discard kdebug_import_slots.kbd_inject_discard
+#define appslot_gfx_owner kdebug_import_slots.appslot_gfx_owner
+#define con_sink_reader_get kdebug_import_slots.con_sink_reader_get
+#define kbd_inject kdebug_import_slots.kbd_inject
+#define kbd_inject_pending kdebug_import_slots.kbd_inject_pending
+#define kbd_inject_drop_count (kdi_get_kbd_inject_drop_count())

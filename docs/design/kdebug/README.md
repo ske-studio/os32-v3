@@ -101,9 +101,21 @@ PowerMac の -m が読めるのは `hw` が許すレジスタだけで、1 回�
 
 | 判断 | 対象 | 理由 |
 |---|---|---|
-| 載せる 4 | peek (済み)、観測点、自己試験と合否数、kaudit | 両機種で状態の採取と動作の確認に使う |
+| 載せる 4 | peek・自己試験と合否数 (済み)、観測点・kaudit (残り) | 両機種で状態の採取と動作の確認に使う |
 | 片方 14 | LAN 直送、復帰と仮想復帰、GeForce、Trident、iotime、tick・描画・音の計測、HOST_EMU、CRT、V86 捕獲、NIC trace、HWDEV | PC-98 固有の装置・経路か専用の計測像に依存する |
 | 要らない 1 | nic_selftest | PC-98 でも呼び手がなく未接続 |
+
+### PowerMac の起動時の自己試験
+
+`pm_root_boot` で読み込んだ kdebug の `selftest_run` を、`platform_boot_run` で
+exec 初期化と起動画面の終了後、`bootlog_save` とシェル起動の直前に 1 回呼ぶ。
+`sys/platform/powermac/kdebug_selftest.c` は共通の `kbd_inject` (1 判定)、
+`gfx_owner` (3)、`bootlog` (2)、`fd_redirect_access_guard` (5) をこの順で実行する。
+成功時は `[selftest] 11/11 passed`、失敗時は項目名と FAILED 集計を起動ログに出す。
+`mem` は同じ合否数を表示する。KDEBUG=0 なら skipped と表示し、合否数はともに 0。
+
+`con_sink_render_gate` は PC-98 の TVRAM_COLS・TVRAM_ROWS、
+`time_now` は PC-98 の校正済み待ち `cpu_delay_us` を使うため対象外。
 
 ### gfinit_budget.inc
 

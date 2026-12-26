@@ -64,7 +64,7 @@ static i32 diag_call(u32 op, void *buf, u32 size)
 }
 
 const struct kdebug_ops kdebug_ops = {
-    .version = KDEBUG_OPS_VERSION, .dbg_call = diag_call
+    .version = KDEBUG_OPS_VERSION, .selftest_run = pm_selftest_run, .dbg_call = diag_call
 };
 
 int kdebug_init(struct kdebug_ops *candidate)

@@ -14,6 +14,9 @@ static inline void platform_mem_stat_pre(MemStat *snap, u32 size)
 static inline void platform_mem_stat_diag(MemStat *snap)
 {
 #if PM_LOAD_KDEBUG
+    extern int kselftest_pass, kselftest_fail;
+    snap->kselftest_pass = kselftest_pass;
+    snap->kselftest_fail = kselftest_fail;
     snap->kdebug_state = kdebug.state;
     snap->kdebug_pair_crc = kdebug.pair_crc;
     snap->kdebug_pages = kdebug.pages;
