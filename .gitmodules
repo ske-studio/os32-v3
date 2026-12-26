@@ -4,3 +4,6 @@
 [submodule "game"]
 	path = game
 	url = https://github.com/ske-studio/os32-game.git
+[submodule "os32-userland"]
+	path = os32-userland
+	url = https://github.com/ske-studio/os32-userland.git

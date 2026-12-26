@@ -5,6 +5,9 @@ set -euo pipefail
 n=$1; r=$HOME/os32-tmp/run/$n; base=$(cat $r/base.txt); t=${2:?作業木 a か b}; [[ $t = [ab] ]]; cd $HOME/wt/os32-v3/$t
 export CROSS_DIR=/home/hight/opt/cross PPC_CROSS_DIR=/home/hight/opt/cross-ppc CCACHE_DIR=/home/hight/os32-tmp/ccache-shared
 sha=$(git rev-parse HEAD); echo $sha > $r/sha.txt
+if [[ $(git ls-tree HEAD -- os32-userland) == "160000 "* ]]; then
+    git submodule update --init os32-userland
+fi
 # 使い回す木なので、前の枝の生成物を消してから組む (U134)。
 ~/os32-tmp/bin/omake clean > $r/clean.log 2>&1; rm -rf build/out
 ~/os32-tmp/bin/omake -j4 all > $r/make98.log 2>&1; echo "pc98 ok"

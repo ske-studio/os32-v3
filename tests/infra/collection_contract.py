@@ -123,7 +123,7 @@ FIXED_MUTATIONS = {
         "fd_hdprep_manual_missing environment_system_cfg physical_netcd product_install_kernel "
         "marker_install_alias foreign_install_product"
     ).split(),
-    ("package_machines", "local"): ["home_payload", "unmark_v86", "x86_user"],
+    ("package_machines", "local"): ["wrong_cal_cpu", "home_payload", "unmark_v86", "x86_user"],
     ("x86_media_build", "pc98"): (
         "changed_fmgen_notice x86_missing_iso"
     ).split(),
@@ -368,7 +368,7 @@ def verify_fixed_plans(rows, inventory):
                  "sdk/os32x_hdr.py", "sdk/include/os32/os32_kapi_generated.h", "unknown/path",
                  "tools/ci/image/key.sh", "tools/ci/image/registry.py", "tools/ci/image/inputs.txt"):
         cases.append((path, broad(path), H, P, True, True))
-    image = structural | Q | install | retired | pcat | {("gfx_provider_boundary", "pc98")}
+    image = structural | Q | install | retired | pcat | {("gfx_provider_boundary", "pc98"), ("package_machines", "local")}
     cases.append(("build/image.mk", image, H, P, True, True))
     cases.append(("tools/ppc/boot_media.py", install, H, P, True, True))
     unwired = "sys/arch/x86/kernel/unwired.c"

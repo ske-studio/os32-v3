@@ -36,7 +36,10 @@ def copy_candidate(root, destination):
         if not name or name == '.env' or name.startswith(('docs/archive/', 'docs/hw/')):
             continue
         source, target = root / name, destination / name
-        if source.is_file():
+        # Git records only the gitlink. Media checks need the checked-out commands.
+        if name == 'os32-userland' and (source / 'Makefile').is_file():
+            shutil.copytree(source, target, ignore=shutil.ignore_patterns('.git', 'out'))
+        elif source.is_file():
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
 

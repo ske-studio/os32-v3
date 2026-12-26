@@ -413,7 +413,7 @@ def plan_packages(plan, base_dir, manifest=None, machine='pc98', dirs=None, glob
     problems = []
     dirs = dm.machine_dirs(machine, dirs, plan)
     if manifest is None:
-        manifest = dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=machine, dirs=dirs)
+        manifest = dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=machine, root=base_dir, dirs=dirs)
         if manifest is None:
             return [], ['配備マニフェストが読めない']
 

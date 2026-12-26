@@ -1,14 +1,37 @@
 # OS32 SDK
 
-PC-9801 向け 32bit OS **OS32** のアプリケーション開発キット。
+PC-98 と PowerMac 向け 32bit OS **OS32** のアプリケーション開発キット。
 OS のソースツリーを持たなくても、この SDK だけでアプリを作れる。
+
+## 両機種で hello を組む
+
+本体のルートで `make sdk` は PC-98 用の `build/sdk` を、
+`make ARCH=ppc PLATFORM=powermac sdk` は PowerMac 用の `build/sdk-ppc` を作る。
+一方の再配布で他方の CRT やライブラリを消さないよう配布先を分けた。
+両ディレクトリを名前のまま外の `$HOME/os32/` にコピーする。
+`CROSS_DIR` と `PPC_CROSS_DIR` はそれぞれ i386-elf と powerpc-elf の
+ツールチェーンのルートに設定する。手本の Makefile は本体の `sdk/example/console/` にある。
+
+```sh
+cp -r "$HOME/os32/sdk-ppc/example/console" .
+cd console
+make OS32_TARGET=x86-pc98
+make OS32_TARGET=ppc-powermac
+```
+
+毎回 hello.elf と hello.bin を上書きする。配布先の親は SDK_DIR、
+単独の SDK は OS32_SDK で指定できる。PowerMac の CRT は crt/ppc/、
+台本は link/ppc/app.ld、Rust の定義は rust/powerpc-os32-none.json。
+両機種とも link_guard.py が libos32nano.a と同じ場所の受領記録を検査する。
+文言の公開ヘッダが揃う段階（M）まで、両機種の SDK から libos32msg.a と os32_msg.o を外す。
+以下の hello と配布 tarball の例は PC-98 用。
 
 ## Host MIDI の提供範囲
 
 |機種|アプリのビルド|実行時の音像|
 |---|---|---|
 |PC-98|os32/sndl.h と libos32sndl.a|HDD の /sys/lib/libos32snd.shlib|
-|PowerMac|共通の公開ヘッダ os32/sndl.h とツリー内 USER 用 libos32sndl.a のみ（ppc_sndl_image）。配布 SDK は対象外|製品 HDD の荷物に同じパスで収録（ppc_sndl_product）|
+|PowerMac|共通の公開ヘッダ os32/sndl.h と USER 用 libos32sndl.a（ppc_sndl_image）|製品 HDD の荷物に同じパスで収録（ppc_sndl_product）|
 
 ツリー内で `make libs` が作る静的ライブラリは PC-98 では `build/out/lib/`、PowerMac (`ARCH=ppc PLATFORM=powermac`) では `build/out/ppc-user/` に置く。後者は `PPC_USER_OUT` で変更できる。
 
@@ -23,11 +46,11 @@ OS のソースツリーを持たなくても、この SDK だけでアプリを
 | `crt/` | スタートアップ (`crt0.o`, `crt0_c.o`, `syscalls.o`, `help.o`) |
 | `link/` | リンカスクリプト (`app.ld`) |
 | `bin/mkos32x.py` | OS32X 実行ファイルヘッダ (v5、64B) の付加。`bin/os32x_hdr.py` を同じ場所に置いて使う |
-| `bin/target_profile.py`・`bin/target_profile_cli.py` | この SDK が組める target と、その CRT・リンカスクリプト・Rust ターゲット・ELF emulation・呼出し規約の組 |
+| `bin/target_profile.py`・`bin/target_profile_cli.py` | target と、その CRT・リンカスクリプト・Rust ターゲット・ELF emulation・呼出し規約の組 |
 | `rust/` | Rust ターゲット定義と `os32api` クレート |
-| `example/hello/` | 動く最小例 |
+| `example/console/` と `command.mk` | 両機種の手本と共通規則 |
 | `KAPI_VERSION` | この SDK が対応する KernelAPI バージョン |
-| `SDK_MANIFEST` | 収録ファイル一覧と SHA-256 |
+| `SDK_MANIFEST` | PC-98 の tarball の収録ファイル一覧と SHA-256 |
 
 ## はじめかた
 
@@ -114,7 +137,7 @@ for (;;) {
 - **途中で終わる事 (窓を持つアプリ)**: 窓を閉じる操作は `on_close`、終了は `on_quit` で届きます。
   そこで処理を自分で中断し、一時ファイルを消します。CTRL+STOP の時はコマンドと同じです。
 - **待つだけの時**: 窓を持つアプリは `OP_WAIT` で待ちます。窓を持たないコマンドは、1 周ごとに `sys_yield` で譲ってから
-  `sys_halt` で割り込みを待ちます (手本は `userland/cmds/sleep.c`)。`sys_halt` だけでは窓を移れず、
+  `sys_halt` で割り込みを待ちます。`sys_halt` だけでは窓を移れず、
   `sys_yield` だけでは空回りします。
 - **文字だけの画面 (CUI)**: 前景は 1 本なので、`sys_yield` を呼んでも切り替えは起きません。CUI の速さを落とさない事を確かめます。
 
@@ -183,25 +206,23 @@ OS 側の `docs/KAPI_SPEC.md` の「API関数」の注記。)
 
 ## target の選択
 
-この SDK が組める target は `x86-pc98` だけです。CRT の並び・リンカスクリプト・Rust の
-ターゲット定義・ELF emulation・呼出し規約は、ばらばらに書き写さず `bin/target_profile.py`
-の 1 組から引きます。
+USER アプリの target は PC-98 が `x86-pc98`、PowerMac が `ppc-powermac` です。
+`python3 $(OS32_SDK)/bin/target_profile_cli.py --target <target> --make-user --root $(OS32_SDK)`
+で呼出し規約・ELF emulation・CRT・台本を引きます。PowerMac では
+手本のように CRT の後に syscalls.o と help.o を加えます。
+hello が使う `--make` は PC-98 専用です。
 
-- make からは `python3 $(OS32_SDK)/bin/target_profile_cli.py --target <target> --make --root $(OS32_SDK)`
-  が `NAME=値` の列を出します (`example/hello/Makefile` がこの形)。組めない target は
-  標準出力が空・終了コード 3 で、コンパイラやリンカを起動する前に止まります。
-- Rust は `RUSTC_WRAPPER=$(OS32_SDK)/bin/rustc_stamp.py` が同じ profile を見ます。target は
-  環境変数 `OS32_SDK_TARGET` (既定 `x86-pc98`) で、profile に無いターゲット定義の JSON や
-  組めない target は rustc を起動する前に断ります。
-- `ppc-powermac` は未対応です (PowerPC のユーザープログラムの ABI は未確定)。
+Rust では `RUSTC_WRAPPER=$(OS32_SDK)/bin/rustc_stamp.py` を使い、
+`OS32_SDK_TARGET` に target を指定します（既定は `x86-pc98`）。
+PowerMac は本体と同じく `OS32_PPC_RESIDENT=1` も指定します。
 
 ## T2c の世代契約
 
 OS32X v5 は64Bのヘッダで、アプリは0x80100000にリンクする。
 旧SDKの .o / .a / Rust crate は新CRTと混ぜず、全て作り直す。
 C の全コンパイル単位には `-include $(OS32_SDK)/include/os32/os32_unit_stamp.h`、
-asm には `-p $(OS32_SDK)/crt/generations.inc` を付ける。
-リンクは `python3 $(OS32_SDK)/bin/link_guard.py i386-elf-ld ...`、Rust は
+PC-98 の asm には `-p $(OS32_SDK)/crt/generations.inc` を付ける。
+リンクは `python3 $(OS32_SDK)/bin/link_guard.py --target <target> <ld> ...`、Rust は
 `RUSTC_WRAPPER=$(OS32_SDK)/bin/rustc_stamp.py` を使う。
 生成器が記録した `.inputs.json` / `.generations.json` もビルド成果物として保つ。
 `example/hello/Makefile` が C の最小例。4世代の正典と形式は

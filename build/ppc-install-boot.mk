@@ -59,6 +59,13 @@ $(HD_DIR)/bound/%: $(KB_OUT)/% $(KB_ELF) tools/ppc/root_pair.py tools/module_sch
 	@mkdir -p $(@D)
 	python3 -B tools/ppc/root_pair.py --bind-module $(KB_ELF) $< $@
 
+# 外の木は毎回組み直すが、荷物は中身か有無が変わった時だけ作り直す。
+HD_USERLAND := $(HD_DIR)/userland.sum
+$(HD_USERLAND): userland-commands
+	@mkdir -p $(@D)
+	@set -e; if [ -f os32-userland/Makefile ]; then sha256sum build/out/os32-userland/ppc-powermac/*.bin os32-userland/*.1; fi > $@.tmp
+	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
+$(HD_PKG_LIST): $(HD_USERLAND)
 $(HD_PKG_LIST): tests/support/registry.py | guest-test-scripts
 $(HD_PKG_LIST): $(HD_DATA) build/out/licenses/powermac-bsd.lz4 build/out/licenses/rust.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE lib/microtar/LICENSE $(KB_OUT)/splash.osri $(HD_MEDIA_FILES) $(KB_ELF) $(KB_SND_BINS) build/out/licenses/utils.lz4 docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h \
   build/packages.yaml build/core.yaml userland/deploy.yaml tools/deploy_manifests.py $(GUI_FONT_FILES) $(GUI_FONT_G16) build/ppc-install-boot.mk

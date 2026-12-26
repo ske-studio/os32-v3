@@ -440,7 +440,7 @@ kernel-link:
 # The image is compiled only through the kernel target (its flags and output tree).
 kernel-compile:
 	@echo 'unsupported compile-only target ppc-powermac: use kernel' >&2; exit 1
-module modules sdk boot deploy deploy-kernel kernel-r1 sqlite-module-proto hwdev:
+module modules boot deploy deploy-kernel kernel-r1 sqlite-module-proto hwdev:
 	@echo 'unsupported product target ppc-powermac: $@' >&2; exit 1
 .PHONY: kdebug
 kdebug: $(KB_OUT)/kdebug.bin
@@ -460,6 +460,7 @@ $(KB_OUT)/kdebug.bin: $(KB_OUT)/kdebug.elf $(KB_DIAG_METADATA) tools/mkmod.py to
 
 
 include build/ppc-user.mk
+include build/sdk.mk
 include build/mucom.mk
 ifeq ($(IMAGE),powermac)
 ifneq ($(filter 1,$(PPC_FD_PROFILE) $(PPC_C_GUI)),1)

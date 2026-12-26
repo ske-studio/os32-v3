@@ -50,7 +50,7 @@ PROJ_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # tools/deploy_manifests.py。以前はここが削除済みの tools/deploy.yaml を
 # 単独で見ており、`make deploy` が無言で何もしない状態だった。
 from deploy_manifests import (CORE_MANIFEST_RELPATHS, DEPLOY_MANIFESTS,
-                              load_merged as _load_merged, resolve_entry)
+                              has_userland, load_merged as _load_merged, resolve_entry)
 
 
 def _resolve_hostdrv_dir():
@@ -456,9 +456,17 @@ def do_sync(tag_filter=None, write_manifest=True):
     名札は**配備元全体の世代**を表すもので、一部だけ入れ替えた配備元を
     1 つの版として名乗らせない。
     """
+    if not tag_filter and not has_userland(PROJ_DIR):
+        print('Run git submodule update --init os32-userland', file=sys.stderr)
+        return False
     cfg = load_deploy_yaml()
     if cfg is None:
         return False
+    if not tag_filter:
+        for entry in cfg['filesystem']['files']:
+            if entry.get('source') == 'os32-userland' and not Path(PROJ_DIR, entry['host']).is_file():
+                print(f"Missing {entry['host']}. Build {MACHINE} all first.", file=sys.stderr)
+                return False
 
     if not os.path.isdir(HOSTDRV_DIR):
         print("HostDrvディレクトリを作成: {}".format(HOSTDRV_DIR))

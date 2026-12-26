@@ -69,17 +69,36 @@
 
 想定外の結果が出た段で操作を止め、状態を報告する。戻し先は手順 0 で記録した旧版。戻し方をユーザーと確認してからノートに依頼する。
 
-- **A. コピー途中で失敗 (再起動前、戻しは実機未確認)**。再起動せず、常駐中の古い shell を保つ。失敗したコピーを再試行するか、配備元を旧版に切り替えて旧版の一覧から手順 1 の対象一式を写し直す。退避済みの `vmkernel.old` は上書きしない。途中の像は起動した像と違い、通常の `hsync boot` は `not_booted_image` で断ることがある。旧版の `sfs run hsync -n --verify boot` と `sfs run hsync -n --verify sys` で差がないことを確認してから手順 1 末尾と同じ条件で同期・再起動する。
+- **A. コピー途中で失敗 (再起動前、戻しは実機未確認)**。再起動せず、常駐中の古い shell を保つ。失敗したコピーを再試行するか、配備元を旧版に切り替えて旧版の一覧から手順 1 の対象一式を写し直す。退避済みの `vmkernel.old` は上書きしない。途中の像は起動した像と違い、通常の `hsync boot` は `not_booted_image` で断ることがある。旧版の `sfs run hsync -n --verify boot` と `sfs run hsync -n --verify sys` が `copied=0` になることを確認してから (`PLAN … reason=mtime_only` は時刻だけの差で、出てよい)手順 1 末尾と同じ条件で同期・再起動する。
 - **B. 新版の shell が動く (逆方向の更新は実機未確認)**。手順 3 で /sbin の更新前に止まった場合は、配備元を切り替える前に新版の hsync を確保する (`sfs run cp /host/sbin/hsync.bin /hsync-new.bin`、未使用の名前を選び rc=0 を確認)。旧版を配備元にし、新旧を入れ替えて手順 0〜5 を行う。退避した場合の手順 0 は `sfs run /hsync-new.bin -n boot` を使う。新版の hsync を確保・起動できない、または HDD 起動で LAN が使えない場合は C へ。新版の組込み `cp` で旧版の起動用一式を写し、再起動後は旧版の hsync を配備元から使う。
-- **C. shell が来ない、シリアルが応答しない、または B を続けられない**。HDD への復旧書込みは [D2] に従いユーザーの個別承認を得る。[hsync の FD 復旧手順](manpages/hsync.1) に従う。ノートの配備元を旧版に戻し、ユーザーに救済 FD での起動を頼む。HDD が別デバイスの `/hd0` であることを確認し、`sfs lan on` の成功を確かめる。旧 FD (L-F2 以降、FDRECOV-1 未搭載) は全体同期で /sys が外れるので、上記 manpage の旧 FD 用 2 行 (全体と sys) に従う。**FDRECOV-1 対応 FD だけ**次の 1 行で戻せる。 `sfs run hsync --root /hd0 --verify --no-backup`。範囲を指定しない全体復旧は `/sys` を含み、FD と配備元の世代を比較しない。`--no-backup` は起動した像との照合による退避を省く。終了成功・`errors=0` を確認後、ユーザーに FD を抜いて HDD からの起動を頼み、旧版の Commit・Image CRC を照合する。
+- **C. shell が来ない、シリアルが応答しない、または B を続けられない**。HDD への復旧書込みは [D2] に従いユーザーの個別承認を得る。[hsync の FD 復旧手順](manpages/hsync.1) に従う。ノートの配備元を旧版に戻し、ユーザーに救済 FD での起動を頼む。HDD が別デバイスの `/hd0` であることを確認し、`sfs lan on` の成功を確かめる。続けて次の順で戻す。手順 1 の直後に止まった時も、手順 3 の後まで進んだ時も同じ (2026-12-26 に NP21/W の LAN の形、/usr が別区画の HDD で両方を通した)。
 
-**世代をまたぐ FD 全体復旧は実機未確認**。PM の記録によると、2026-12-04 の復旧は同じ世代内で FD から `hsync --no-backup --root /hd0 boot` を行い、HDD 起動後に全体同期したもの。
+  ```
+  sfs lan on                                          (FD に書く。書込み禁止を外しておく)
+  sfs run hsync -n --no-backup --root /hd0 boot       (計画だけ)
+  sfs run hsync --no-backup --root /hd0 boot
+  sfs run hsync --no-backup --root /hd0 sys
+  sync
+  ```
+  各回の `errors=0` を確認し、ユーザーに FD を抜いて HDD からの起動を頼む。`ver` の Commit・Image CRC・SERVICES_READY を旧版と照合してから、残りを配備元の旧版の hsync で戻す。
+  ```
+  sfs run /host/sbin/hsync.bin --fep-off
+  sfs run /host/sbin/hsync.bin sys
+  reboot
+  sfs run hsync --fep-off                             (copied=0)
+  ```
+  - `--no-backup` が無いと、FD で起動した像と HDD の像が違うため `not_booted_image` で断る。
+  - 手順 3 の後は HDD の `/sbin/hsync.bin` が新版で、旧カーネルでは `KAPI data layout mismatch` で動かない。だから `/host` の物を直に使う。
+  - 範囲を付けない `hsync --root /hd0 --verify --no-backup` (手順 0 と hsync の案内が出す形) は、/usr が別区画の HDD では `usr_not_mounted` で断り、1 件も書かない。Ra266 はこの形なので使わない。
+  - 新版にだけある部品 (`/boot` の `.mod`) は戻した後も残る。旧版の起動に影響は無かった。
+
+**世代をまたぐ FD からの戻しは、NP21/W で確認済み、実機では未確認**。PM の記録によると、2026-12-04 の復旧は同じ世代内で FD から `hsync --no-backup --root /hd0 boot` を行い、HDD 起動後に全体同期したもの。
 
 ## 4. 予行と実績
 
 pc98emu に、旧版の NHD と新版の HostDrv で §2 を予行するよう頼む。NP21/W では `sfs run` を外し、手順 3 は HostDrv の `/host/sbin/hsync.bin` を直接使う。手順 0 の診断と各段の結果を記録し、停止中に `e2fsck -fn` で確認する。逆方向の B も予行を勧める。
 
-2026-11-08 の NP21/W では `os32x_format` 4→5 (`c7585a3f` → `d4a4cc96`) を 2 回通し、2 回目は各段で `e2fsck -fn` が正常だった (既存記録 `~/os32-tmp/evidence/2026-11-08/manual-boot/`)。2026-12-26 の `kapi_abi` 5→6 (`4b2ae54` → `57db366`) は、NP21/W と QEMU の PowerMac の両方で、手順 0〜4 と、手順 1 の途中で止めた時の戻し (§3 A) を通した。
+2026-11-08 の NP21/W では `os32x_format` 4→5 (`c7585a3f` → `d4a4cc96`) を 2 回通し、2 回目は各段で `e2fsck -fn` が正常だった (既存記録 `~/os32-tmp/evidence/2026-11-08/manual-boot/`)。2026-12-26 の `kapi_abi` 5→6 (`4b2ae54` → `57db366`) は、NP21/W と QEMU の PowerMac の両方で、手順 0〜4 と、手順 1 の途中で止めた時の戻し (§3 A) を通した。同じ日に、Ra266 と同じ 3 区画の HDD で `6a895d3` → `2254922` の手順 0〜5 と §3 の A・C を NP21/W で通した (LAN は lgy98。pc98emu の依頼 461)。
 
 Ra266 の更新前後の組合せは PM の記録による。世代値は各 Commit の `sdk/kapi.json` で照合した。
 

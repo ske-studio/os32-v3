@@ -1,5 +1,6 @@
 """配布計画の機種境界を、生成物のない作業木でも確かめる。"""
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
@@ -9,15 +10,54 @@ from tests.support.media import Failure, main
 from mkpkg import load_plan, plan_packages
 
 
+def check_userland(plan, root):
+    checkout = root / "os32-userland"
+    checkout.mkdir()
+    # Leave old outputs in both command globs, even with an empty checkout.
+    for directory in ("userland", "build/out/ppc-powermac/user"):
+        for name in ("cal", "sleep"):
+            (root / directory / "cmds" / (name + ".bin")).touch()
+    (root / "sdk").mkdir()
+    (root / "sdk/kapi.json").write_bytes(Path("sdk/kapi.json").read_bytes())
+    # Follow the delivery targets in a dry run. Stub unrelated build inputs.
+    for target in ("dist-iso", "deploy", "deploy-nhd"):
+        result = subprocess.run(
+            ["make", "-n", "-f", str(ROOT / "build/sdk.mk"), "-f", str(ROOT / "build/image.mk"),
+             "-f", str(ROOT / "build/deploy.mk"), "-f", "-", "MEDIA_MAKE=true", target],
+            input=".DEFAULT:\n\t@:\n", cwd=root, capture_output=True, text=True)
+        if result.returncode or "git submodule update --init os32-userland" not in result.stdout:
+            raise Failure(f"{target}: missing userland gate {result.stderr}")
+    for present in (False, True):
+        if present:
+            (checkout / "Makefile").touch()
+        gate = subprocess.run(["make", "-f", str(ROOT / "build/sdk.mk"), "require-userland"],
+                              cwd=root, capture_output=True, text=True)
+        if (gate.returncode == 0) != present or (
+                not present and "git submodule update --init os32-userland" not in gate.stderr):
+            raise Failure("userland checkout gate")
+        for machine, target in (("pc98", "x86-pc98"), ("powermac", "ppc-powermac")):
+            packages, problems = plan_packages(plan, root, machine=machine)
+            if problems:
+                raise Failure(problems[0])
+            for name in ("cal", "sleep"):
+                for guest, host in (
+                    (f"/bin/{name}.bin", f"build/out/os32-userland/{target}/{name}.bin"),
+                    (f"/usr/man/{name}.1", f"os32-userland/{name}.1"),
+                ):
+                    found = [(pkg, h) for pkg, _, pairs in packages for g, h in pairs if g == guest]
+                    if found != ([("normal", host)] if present else []):
+                        raise Failure(f"userland selection {machine} {guest}: {found}")
+
+
 def verify(config):
     plan = load_plan("build/packages.yaml")
     with tempfile.TemporaryDirectory() as tmp:
         # 実際の一覧の glob に、機種ごとに違う入力を与える。
-        for path in ("docs/manpages/ver.1", "userland/cmds/pc98/v86.bin",
+        for path in ("userland/cmds/cat.bin", "docs/manpages/ver.1", "userland/cmds/pc98/v86.bin",
                      "userland/diag/hw/gf_regs.hwb", "userland/diag/data/test.txt",
                      "build/out/ppc-powermac/user/cmds/cat.bin"):
             host = Path(tmp) / path
-            host.parent.mkdir(parents=True)
+            host.parent.mkdir(parents=True, exist_ok=True)
             host.touch()
         packages, problems = plan_packages(plan, tmp, machine="powermac")
         if any("PowerMac に PC-98 の成果物" in problem for problem in problems):
@@ -38,6 +78,7 @@ def verify(config):
             kept = [g for g in files if g.startswith(("/home/", "/data/"))]
             if kept:
                 raise Failure(f"{machine}: package writes to a kept tree: {kept[0]}")
+        check_userland(plan, Path(tmp))
 
 
 if __name__ == "__main__":

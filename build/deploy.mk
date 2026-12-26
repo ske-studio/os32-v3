@@ -2,6 +2,8 @@
 #  deploy.mk — デプロイターゲット
 # ============================================================================
 
+deploy deploy-u3 deploy-kernel deploy-nhd: require-userland userland-commands
+
 # deploy: HostDrv方式 — ビルド成果物をC:\os32にコピー (sudo不要, 再起動不要)
 # ゲストOSは /host 経由で直接アクセス可能
 deploy deploy-u3: $(BUILD_OUT)/vmkernel.lz4 $(KERNEL_PAIRED_MODULES) programs unicode_bin

@@ -544,7 +544,7 @@ filesystem:
     # レスキュー兼インストーラ (2026-09-25、ユーザー決定)。ここに挙げるのは直すときに
     # 許諾文を展開する lz4 と中身を見る less / grep / hexdump と設定を直す cfg だけ (install / cdinst / hsync は
     # /sbin の行)。more / find / sort / head / tail / wc / tee / touch / sleep / diff / du /
-    # cal / man は下の glob (programs = NORMAL) に入る。2HD の起動 FD の空きのため
+    # cal / man は下の個別行と glob (programs = NORMAL) に入る。2HD の起動 FD の空きのため
     # (docs/08_build.md の「起動 FD と MINIMAL」)。
     # 下の glob から exclude: で外し、ここで 1 本ずつ挙げる。足すときは両方直す
     # (両方に残れば make check-packages-host がゲストパスの重複で、両方から
@@ -573,10 +573,28 @@ filesystem:
       guest: /bin/v86.bin
       machines: [pc98]
       tags: [programs]
+    - host: {pc98: build/out/os32-userland/x86-pc98/cal.bin, powermac: build/out/os32-userland/ppc-powermac/cal.bin}
+      guest: /bin/cal.bin
+      tags: [programs]
+      source: os32-userland
+    - host: os32-userland/cal.1
+      guest: /usr/man/cal.1
+      tags: [docs]
+      source: os32-userland
+    - host: {pc98: build/out/os32-userland/x86-pc98/sleep.bin, powermac: build/out/os32-userland/ppc-powermac/sleep.bin}
+      guest: /bin/sleep.bin
+      tags: [programs]
+      source: os32-userland
+    - host: os32-userland/sleep.1
+      guest: /usr/man/sleep.1
+      tags: [docs]
+      source: os32-userland
     - host: "{user}/cmds/*.bin"
       guest: /bin/
       type: glob
       exclude:
+        - cal.bin
+        - sleep.bin
         - v86.bin
         - fdisk.bin
         - fsck.bin
@@ -603,6 +621,7 @@ filesystem:
     # --- マニュアルページ → /usr/man/ ---
     - host: "docs/manpages/*.1"
       guest: /usr/man/
+      exclude: [cal.1, sleep.1]
       type: glob
       tags: [docs]
     # --- ファイルタイプ関連付け ---

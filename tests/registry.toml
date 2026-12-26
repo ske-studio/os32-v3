@@ -4980,17 +4980,18 @@ class = "devtool"
 spec = { path = "docs/decisions/APP_AND_PACKAGE_UNIFY_DESIGN.md", section = "4-1. 行の形と置き場 (B1)" }
 subsystem = "tools"
 level = "L2"
-sources = ["tools/deploy_manifests.py", "tools/mkpkg.py", "build/packages.yaml", "build/core.yaml", "userland/deploy.yaml"]
+sources = ["tools/deploy_manifests.py", "tools/mkpkg.py", "build/packages.yaml", "build/core.yaml", "userland/deploy.yaml", "build/sdk.mk", "build/image.mk", "build/deploy.mk", "sdk/kapi.json"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "PowerMac の計画に cat が入り v86.mod、v86.bin、vmkernel.lz4 と PC-98 の実行像が入らない。両機種の荷物に、cdinst -u が残す /home・/data へ書くファイルが無い"
+expect = "外の木の有無に応じて全体配布の可否と機種別の cal・sleep と man の各 1 件を照合する。PowerMac の計画に cat が入り v86.mod、v86.bin、vmkernel.lz4 と PC-98 の実行像が入らない。両機種の荷物に、cdinst -u が残す /home・/data へ書くファイルが無い"
 limits = "glob は仮の木で展開。荷物の生成と実行像の検査は含まない"
 gates = ["push", "main"]
 mutations = [
+ { id = "wrong_cal_cpu", config = "local", when = "after_build", replace = "userland/deploy.yaml", old = "ppc-powermac/cal.bin", new = "x86-pc98/cal.bin", fail = "userland selection powermac /bin/cal.bin" },
  { id = "home_payload", config = "local", when = "after_build", replace = "userland/deploy.yaml", old = "userland/diag/data/test*.txt\n      guest: /test/", new = "userland/diag/data/test*.txt\n      guest: /home/user/", fail = "package writes to a kept tree" },
  { id = "unmark_v86", config = "local", when = "after_build", replace = "build/core.yaml", old = "host: \"{bound}/v86.mod\"\n      machines: [pc98]", new = 'host: "{bound}/v86.mod"', fail = "PowerMac includes v86.mod" },
- { id = "x86_user", config = "local", when = "after_build", replace = "tools/mkpkg.py", old = "dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=machine, dirs=dirs)", new = "dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=machine, dirs=dict(dirs, user='userland'))", fail = "PowerMac plan: x86 user directory" },
+ { id = "x86_user", config = "local", when = "after_build", replace = "tools/mkpkg.py", old = "dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=machine, root=base_dir, dirs=dirs)", new = "dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=machine, root=base_dir, dirs=dict(dirs, user='userland'))", fail = "PowerMac plan: x86 user directory" },
 ]
 
 [[check]]
@@ -6952,6 +6953,24 @@ limits = "マクロ展開と関数ポインタ経由の呼び出しは追わな�
 gates = ["push", "main"]
 mutations = [
     { id = "blocking_key", config = "local", when = "after_build", replace = "userland/diag/gxfull.c", old = "diag_wait(api, seconds, api->kbd_trygetkey, 27)", new = "api->kbd_getkey()", fail = "gxfull.c: blocking kbd_getkey" },
+]
+
+[[check]]
+id = "sdk_external"
+class = "devtool"
+spec = { path = "docs/08_build.md", section = "外部アプリ用の SDK" }
+subsystem = "infra"
+level = "L1"
+sources = ["make:sdk", "build/sdk.mk", "sdk/command.mk", "sdk/example/console/Makefile", "userland/diag/hello.c", "tests/support/product.py", "tests/support/media.py", "sdk/link_guard.py"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "配布 SDK だけで組んだ hello の ELF と OS32X が本線に全バイト一致し、nano の受領記録が壊れると link_guard が拒否する"
+limits = "C の USER コマンドのビルド。Rust と起動は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "external_elf", config = "pc98", when = "after_build", append = "userland/diag/hello.elf", fail = "external hello.elf differs" },
+    { id = "external_receipt", config = "powermac", when = "after_build", append = "build/sdk-ppc/lib/libos32nano.json", fail = "link_guard: Extra data" },
 ]
 
 [[check]]

@@ -2,11 +2,28 @@
 #  sdk.mk — OS32 SDK の staging
 #
 #  外部プログラムが OS32 向けにビルドするために必要なものだけを
-#  build/sdk/ に固める。ここに入っていないものに依存するプログラムは、
+#  build/sdk/ または build/sdk-ppc/ に固める。ここに入っていないものに依存するプログラムは、
 #  リポジトリを分割したときにビルドできなくなる。
 # ============================================================================
 
 SDK_OUT = build/sdk
+
+.PHONY: userland-commands require-userland
+ifneq ($(wildcard os32-userland/Makefile),)
+userland-commands: sdk
+# make -n expands recursive makes before the SDK exists.
+ifeq ($(findstring n,$(firstword -$(MAKEFLAGS))),)
+	$(MAKE) -C os32-userland OS32_TARGET=$(SDK_TARGET) OS32_SDK=$(abspath $(SDK_OUT)) \
+	    CROSS_DIR=$(CROSS_DIR) PPC_CROSS_DIR=$(PPC_CROSS_DIR) OUT=$(abspath build/out/os32-userland/$(SDK_TARGET))
+endif
+else
+userland-commands:
+	@echo 'os32-userland missing: omitting cal and sleep'
+
+require-userland:
+	@echo 'Run git submodule update --init os32-userland' >&2
+	@exit 1
+endif
 
 # 公開ヘッダを SDK に載せるプラットフォームライブラリ。
 # rt/ は "rt/dbgserial.h" 形式で引くので別扱い (下のルール参照)。
@@ -16,6 +33,15 @@ SDK_LIB_HEADER_DIRS = math gfx db input asset tilemap filer mgx save ecs cfg mmt
 # ヘッダ・Rust バインディング・ドキュメントはすべてここから導出する。
 KAPI_VERSION := $(shell python3 -c "import json;print(json.load(open('sdk/kapi.json'))['version'])")
 
+# 文言の公開ヘッダが揃うまで、メッセージの内部ライブラリは両機種とも配布しない。
+SDK_ARCHIVES = $(filter-out $(LIBMSG_OBJ),$(ALL_LIB_ARCHIVES))
+ifeq ($(SDK_TARGET),ppc-powermac)
+SDK_OUT = build/sdk-ppc
+SDK_ARCHIVES += $(PPC_USER_NANO)
+SDK_NANO_JSON = $(PPC_USER_NANO:.a=.json)
+SDK_RUST = sdk/rust/powerpc-os32-none.json
+sdk: $(SDK_ARCHIVES) $(SDK_NANO_JSON) $(PPC_USER_CRT) $(SDK_KAPI_HDR)
+else
 PC98_LIB = $(LIBDIR)/libos32pc98.a
 ALL_LIB_OBJ += userland/lib/pc98/display.o
 userland/lib/pc98/display.o: userland/lib/pc98/display.c | $(ABI_CONTRACT_ORDER)
@@ -24,9 +50,12 @@ userland/lib/pc98/display.o: userland/lib/pc98/display.c | $(ABI_CONTRACT_ORDER)
 $(PC98_LIB): userland/lib/pc98/display.o
 	$(AR) rcsD $@ $^
 
-# メッセージの内部ライブラリは配布 SDK に含めない。
-SDK_ARCHIVES = $(PC98_LIB) $(filter-out $(LIBMSG_OBJ),$(ALL_LIB_ARCHIVES)) $(NANO_LIB)
+SDK_ARCHIVES += $(PC98_LIB) $(NANO_LIB)
+SDK_NANO_JSON = $(LIBDIR)/libos32nano.json
+SDK_RUST = $(SDK_TARGET_RUST)
 sdk: $(SDK_ARCHIVES) $(CRT0_USER_OBJ) $(DBG_OBJ) $(SDK_KAPI_HDR)
+endif
+sdk:
 	@rm -rf $(SDK_OUT)
 	@mkdir -p $(SDK_OUT)/include/os32 $(SDK_OUT)/lib $(SDK_OUT)/crt \
 	          $(SDK_OUT)/link $(SDK_OUT)/bin $(SDK_OUT)/rust
@@ -44,29 +73,33 @@ sdk: $(SDK_ARCHIVES) $(CRT0_USER_OBJ) $(DBG_OBJ) $(SDK_KAPI_HDR)
 	@# 共有 C の公開ヘッダ。実装は libos32gfx2.a に入っている (utf8_prog.o)。
 	cp lib/utf8.h                         $(SDK_OUT)/include/
 	cp $(SDK_ARCHIVES) $(SDK_OUT)/lib/
+	cp $(SDK_NANO_JSON) sdk/allocator/nano.LICENSE $(SDK_OUT)/lib/
+	cp sdk/mkos32x.py sdk/link_guard.py sdk/rustc_stamp.py sdk/os32_generations.py \
+	   sdk/target_profile.py sdk/target_profile_cli.py sdk/os32x_hdr.py $(SDK_OUT)/bin/
+	cp $(SDK_RUST) $(SDK_OUT)/rust/
+	cp -r sdk/rust/os32api $(SDK_OUT)/rust/
+	@rm -rf $(SDK_OUT)/rust/os32api/target
+ifeq ($(SDK_TARGET),ppc-powermac)
+	@mkdir -p $(SDK_OUT)/crt/ppc $(SDK_OUT)/bin/allocator $(SDK_OUT)/tools
+	cp $(PPC_USER_CRT) $(SDK_OUT)/crt/ppc/
+	cp -r sdk/link/ppc $(SDK_OUT)/link/
+	cp sdk/include/stat32.h userland/lib/host/libos32host.h $(SDK_OUT)/include/
+	cp sdk/allocator/check_link.py sdk/allocator/check_link_target.py $(SDK_OUT)/bin/allocator/
+	cp tools/check_nano_inputs.py tools/check_nano_inputs_target.py $(SDK_OUT)/tools/
+else
 	cp $(filter %.o,$(CRT0_USER_OBJ)) $(DBG_OBJ)            $(SDK_OUT)/crt/
 	cp sdk/crt/generations.inc            $(SDK_OUT)/crt/
 	cp sdk/link/*.ld                     $(SDK_OUT)/link/
-	cp sdk/mkos32x.py                    $(SDK_OUT)/bin/
-	@# mkos32x.py が import するヘッダ v3 の共通モジュール (票 TASK_KAPI_DATA_FIELDS)
-	cp sdk/link_guard.py sdk/rustc_stamp.py $(SDK_OUT)/bin/
 	cp sdk/allocator/check_link.py $(SDK_OUT)/bin/nano_check_link.py
-	cp $(LIBDIR)/libos32nano.json $(SDK_OUT)/lib/
-	cp sdk/allocator/nano.LICENSE $(SDK_OUT)/lib/
-	cp sdk/os32_generations.py          $(SDK_OUT)/bin/
-	cp sdk/target_profile.py             $(SDK_OUT)/bin/
-	@# example の Makefile と外部のビルドが target の値を引く口 (第 5 段 S2)
-	cp sdk/target_profile_cli.py         $(SDK_OUT)/bin/
-	cp sdk/os32x_hdr.py                  $(SDK_OUT)/bin/
-	cp $(SDK_TARGET_RUST)      $(SDK_OUT)/rust/
-	cp -r sdk/rust/os32api               $(SDK_OUT)/rust/
-	@rm -rf $(SDK_OUT)/rust/os32api/target
 	@# 動くサンプル。SDK だけでビルドできることの実証も兼ねる。
 	@mkdir -p $(SDK_OUT)/example
 	cp -r sdk/example/hello              $(SDK_OUT)/example/
 	@rm -f $(SDK_OUT)/example/hello/*.o $(SDK_OUT)/example/hello/*.elf \
 	       $(SDK_OUT)/example/hello/*.raw $(SDK_OUT)/example/hello/*.bin
-	cp sdk/README.md                     $(SDK_OUT)/
+endif
+	@mkdir -p $(SDK_OUT)/example/console
+	cp sdk/example/console/Makefile userland/diag/hello.c $(SDK_OUT)/example/console/
+	cp sdk/command.mk sdk/README.md                     $(SDK_OUT)/
 	@echo $(KAPI_VERSION) > $(SDK_OUT)/KAPI_VERSION
 	@echo "=== OS32 SDK $(SDK_OUT) (KAPI v$(KAPI_VERSION)) ==="
 	@echo "  include       $$(ls $(SDK_OUT)/include/*.h | wc -l) lib headers"
@@ -75,7 +108,13 @@ sdk: $(SDK_ARCHIVES) $(CRT0_USER_OBJ) $(DBG_OBJ) $(SDK_KAPI_HDR)
 	@echo "  lib           $$(ls $(SDK_OUT)/lib | wc -l) archives"
 	@echo "  crt           $$(ls $(SDK_OUT)/crt | wc -l) objects"
 	@echo "  link          $$(ls $(SDK_OUT)/link | wc -l) linker scripts"
-	@echo "  example       hello (SDK のみでビルドできる最小例)"
+ifeq ($(SDK_TARGET),ppc-powermac)
+	@echo "  example       console"
+else
+	@echo "  example       console, hello"
+endif
+
+ifneq ($(SDK_TARGET),ppc-powermac)
 
 # ----------------------------------------------------------------------------
 #  配布用 tarball
@@ -105,4 +144,6 @@ sdk-dist: sdk
 clean-sdk:
 	rm -rf $(SDK_OUT) $(SDK_DIST_DIR)
 
-.PHONY: sdk sdk-dist clean-sdk
+.PHONY: sdk-dist clean-sdk
+endif
+.PHONY: sdk

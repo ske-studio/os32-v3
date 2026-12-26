@@ -27,6 +27,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+      - run: git submodule update --init os32-userland
       - uses: ./.github/actions/build-setup
       - name: Build tick-s1 diagnostic image
         shell: bash
@@ -74,6 +75,7 @@ jobs:
         if: needs.plan.outputs.ci_image != ''
       - uses: ./.github/actions/build-setup
         if: needs.plan.outputs.ci_image == ''
+      - run: git submodule update --init os32-userland
       - uses: ./.github/actions/ppc-setup
         if: needs.plan.outputs.pc98 == 'distribution' && needs.plan.outputs.ci_image == ''
       - uses: ./.github/actions/ccache
@@ -240,6 +242,7 @@ jobs:
         if: needs.plan.outputs.ci_image != ''
       - uses: ./.github/actions/build-setup
         if: needs.plan.outputs.ci_image == ''
+      - run: git submodule update --init os32-userland
       - uses: ./.github/actions/ppc-setup
         if: needs.plan.outputs.ci_image == ''
       - name: Set product build identity

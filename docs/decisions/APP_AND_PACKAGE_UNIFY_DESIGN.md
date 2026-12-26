@@ -143,6 +143,12 @@ cfg の os32_msg.o は今 `$(PPC_USER_OUT)/cfg.elf` の依存に別の行で足�
 
 ## 4. 一覧 (段 B1・B2)
 ### 4-1. 行の形と置き場 (B1)
+
+`source: os32-userland` の行は直下の同名の木に Makefile があるときだけ採る。
+cal と sleep は機種別の出力から /bin に、説明書は /usr/man に各 1 個を NORMAL に置く。
+未取得なら開発用 all と最小導入はこの 4 件を省き、dist-iso と全体の HostDrv 同期は
+`git submodule update --init os32-userland` を案内して止まる。
+
 ```yaml
     - host: "{user}/cmds/less.bin"
       guest: /bin/less.bin

@@ -51,6 +51,8 @@ SHA-256 を照合。第三者ミラーは使わない。プロキシは `https_p
 
 ### §8-2 ビルドパイプライン
 
+`make all` は `os32-userland/Makefile` があれば機種別 SDK で cal・sleep を組み、未取得ならこの 2 本と man ページを省く。
+
 候補 SHA を `wt/int-*` に push し、`restructure-build` の同じ run の最新 attempt が選択計画の集計まで成功したことを確かめる。清潔な候補作業木で fetch した origin/main を基点に、計画で選んだ機種の起動記録（媒体なしは `"boots": []`）を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` を回す。 [CI 設計](design/tools/ci/ci_v2.md)
 
 ```
@@ -248,6 +250,7 @@ os32-v3/
 │   ├── net/        ネットワークの共通層 (link と一括転送の link_bulk.inc)
 │   └── platform/   機種依存の実装 (pc98/、powermac/)。PC-98 の V86 モニタは pc98/legacy/
 ├── lib/            汎用ライブラリ (utf8, path, sqlite3, zlib, microtar 等。vendor したものは各ディレクトリの README.OS32 が出所とライセンスの正典)
+├── os32-userland/  公開サブモジュール (cal・sleep と man ページ)
 ├── userland/       ユーザー空間 (shell/, gshell/ (GUI シェル, Rust), system/, rust/ (libos32gui 等), lib/)
 │   ├── cmds/       命令。直下は共通、pc98/ は PC-98 専用
 │   ├── diag/       診断。直下は共通、x86/ は CPU 専用、pc98/ は機種専用
@@ -290,6 +293,8 @@ os32-v3/
 3. PM は実装依頼にこの節へのリンクと、今回の役割・配置先の対応表を載せる。ソースの登録と実装後の検査は [os32-arch-sep §1・§3](../.claude/skills/os32-arch-sep/SKILL.md) に従う。
 
 ### §8-4 ホスト側イメージ生成ツール
+
+`make deploy`・`make deploy-kernel`・`make deploy-nhd`・`make dist-iso` は外の木を必要とする。各作業木で先に `git submodule update --init os32-userland` を実行する。
 
 PowerMac の製品ビルド後に `python3 -B tools/hostdrv_deploy.py sync --machine powermac` で hostdrv-powermac/ を作る。出力先は HOSTDRV_POWERMAC_DIR で変更できる。CI では PowerMac の成果物に hostdrv-powermac.tar.gz を同梱する。[HDD の更新と復旧](decisions/ppc/PPC_HSYNC_DESIGN.md) を参照。
 
@@ -348,6 +353,13 @@ Makefile ターゲットとの対応 (`build/deploy.mk`)。**このリポジト�
 `apps` / `game` / `clean` / `clean-kernel` / `clean-libs` / `clean-programs`。
 KernelAPI の構造体を変えたときは `make clean` → `make all` が必須
 (古い `.o` が残ると ABI 不整合で静かに壊れる)。
+
+#### 外部アプリ用の SDK
+
+`make sdk` は PC-98 用を `build/sdk/`、`make ARCH=ppc PLATFORM=powermac sdk` は PowerMac 用を `build/sdk-ppc/` に配る。
+文言の公開ヘッダが揃う段階（M）まで、両機種とも `libos32msg.a` と `os32_msg.o` は配布対象から外す。
+[手本](../sdk/README.md) の hello を配布物と対象のクロスツールチェーンだけで組み、両機種で本体の ELF と OS32X に全バイト一致させる。
+配布した `lib/libos32nano.json` が壊れていれば `link_guard.py` がリンクを拒否する。
 
 #### T2h の試験専用 kernel と隔離 NHD
 

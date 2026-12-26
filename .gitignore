@@ -23,6 +23,7 @@
 
 # SDK staging と配布 tarball (make sdk / make sdk-dist の出力)
 /build/sdk/
+/build/sdk-ppc/
 /build/dist/
 
 # ゲームの生成データ (make game-data で game/data/ のスクリプトから作る)

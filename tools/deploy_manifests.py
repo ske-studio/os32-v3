@@ -131,7 +131,11 @@ def test_scripts(entries):
         yield group, '\n'.join(lines) + '\n'
 
 
-def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=None, write_scripts=False):
+def has_userland(root):
+    return (Path(root) / 'os32-userland/Makefile').is_file()
+
+
+def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=None, write_scripts=False, root=PROJ_DIR):
     """層ごとの配備定義をマージして返す。1 つも無ければ None。
 
     boot: と filesystem.directories: はカーネル層 (build/core.yaml) が持つ。
@@ -154,6 +158,8 @@ def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=Non
         merged['filesystem']['directories'].extend(fs.get('directories') or [])
         rel = os.path.relpath(path, PROJ_DIR)
         for e in fs.get('files') or []:
+            if e.get('source') == 'os32-userland' and not has_userland(root):
+                continue
             # Boot probes are exposed under /host/test only, never installed.
             if e.get('host_only') and not include_host_only:
                 continue
