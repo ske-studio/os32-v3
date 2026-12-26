@@ -274,12 +274,22 @@ static int boot_walk_valid(u32 root)
 #if PM_RH_BAND == 2
 void ppc_dcbf_line(void *line);
 
+/* Booting LOADER.ELF with the argument "late" leaves out stages 4..8: drawing them is the
+ * only cached access to the frame buffer, and has not run on a real G4. */
+static int marks_late;
+static void capture_marks(void)
+{
+    char args[8];
+    int n = ofw_getprop(ofw_finddevice("/chosen"), "bootargs", args, sizeof(args));
+    marks_late = n >= 4 && !kstrncmp(args, "late", 4);
+}
+
 /* Real data accesses are guarded but cached. Evict every touched line
  * before switching to the I/G alias. ME remains clear through stage 6. */
 static void real_stage(unsigned stage)
 {
     const struct pm_rh_fb *fb = pm_rh_framebuffer();
-    if (!fb->bytes || !fb->pa) return;
+    if (marks_late || !fb->bytes || !fb->pa) return;
     pm_rh_bind(fb->pa);
     pm_rh_stage(stage);
     for (u32 line = fb->pa & ~(PPC_CACHE_LINE - 1);
@@ -469,6 +479,9 @@ void ppc_kernel_start(ppc_ci ci)
     int fb_rc = pm_rh_capture(e.out);
     if (fb_rc < 0) kb_fail(e.out, "FAIL:KB:FB ", fb_rc);
     pm_rh_of_mark(1);
+#if PM_RH_BAND == 2
+    capture_marks();
+#endif
     int serial_rc = pm_escc_prepare(&e, &s);
     struct pm_kboot_info *info = (struct pm_kboot_info *)pm_kboot_capture(ci);
     /* E1 owns the MPIC window decoding (one resolver, H2). */

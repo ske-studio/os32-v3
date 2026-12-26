@@ -16,15 +16,14 @@ P3 で最小の CI を入れる。移動後、P4 の最初の新しい検査と�
 
 ## §0 最小 workflow と仮の関門
 
-移動前の関門は現行 CI の全件 success。P3 の変更で旧 workflow 4 本を止め、候補 SHA を直接 checkout する新 workflow を入れる。x86 の make all と配布媒体の生成、PowerPC の 6 像のビルドを並列化し、独立したジョブは失敗後も続ける。PowerPC の各構成では、出力先の `PPCKERN.ELF` と `boot.iso` がともに非空の通常ファイルであることを求める。各ジョブが必須ファイルの一覧と sha256 を出す。移動枝では PM の機械で候補 SHA を組み、P2-1 でタグ v3-pre-restructure の保存物と比較する。差には Sep-Changes: の宣言と差ごとのレビューを要する。その後、同じ入力で再生成して比較するのは main に入れる候補 SHA だけとする。途中の push では再生成比較を省く。ビルド破損・コンパイラ不足・必須ファイル欠落はそれぞれ赤とする。
+移動前の関門は現行 CI の全件 success。P3 の変更で旧 workflow 4 本を止め、候補 SHA を直接 checkout する新 workflow を入れる。x86 の make all と配布媒体の生成、PowerPC の 6 像のビルドを並列化し、独立したジョブは失敗後も続ける。PowerPC の各構成では、出力先の `PPCKERN.ELF` と `boot.iso` がともに非空の通常ファイルであることを求める。各ジョブが必須ファイルの一覧と sha256 を出す。ふだんは像のバイト比較も `Sep-Changes:` の宣言も求めない。問題が起きた時に `tools/build_compare.sh` などで調べる。ビルド破損・コンパイラ不足・必須ファイル欠落はそれぞれ赤とする。
 
-配布物の名前は現行のままとし、ノートは tools/ci_fetch.sh で候補 SHA の媒体を取得する。pc98emu は依頼の run 番号と成果物名を指定して `gh run download <run-id> -n <成果物名>` で媒体を取り、同じ run の最新 attempt の札 `verified-<SHA>-a<n>` の有無を報告する。ci_fetch --sha は同じ SHA の別の run を選ぶことがある。PC-98 媒体を作る取り込みでは pc98emu が U30 の計画に従って候補媒体を NP21/W で手動起動する。配布の計画では HDD 起動で `selftest_fail=0` を確認する。文書だけの候補の受入は §10 に従う。PowerPC の起動用の像は QEMU で確認する。記録には候補 SHA、媒体を出した run ID・attempt 番号、媒体の sha256、到達点、画面またはログの所在を書く。
+配布物の名前は現行のままとし、ノートは tools/ci_fetch.sh で候補 SHA の媒体を取得する。pc98emu は依頼の run 番号と成果物名を指定して `gh run download <run-id> -n <成果物名>` で媒体を取り、同じ run の最新 attempt の札 `verified-<SHA>-a<n>` の有無を報告する。ci_fetch --sha は同じ SHA の別の run を選ぶことがある。PC-98 媒体を作り §10 で起動が要る取り込みでは pc98emu が U30 の計画に従って候補媒体を NP21/W で手動起動する。配布の計画では HDD 起動で `selftest_fail=0` を確認する。文書だけの候補の受入は §10 に従う。PowerPC の起動用の像は QEMU で確認する。記録には候補 SHA、媒体を出した run ID・attempt 番号、媒体の sha256、到達点、画面またはログの所在を書く。
 
-仮の関門はこの票の変更だけを扱う。候補 SHA の指定 run の最新 attempt 自体が完了・成功し、同じ attempt のビルドが success で、PM の機械での生成物比較の記録（候補 SHA・基点 SHA・比較ログ・終了値 0・`SHA256SUMS` と `PRESENCE` それぞれの SHA-256）を取り込み判定に添え、基点と同じ到達点を確認した起動記録を §4 の条件で媒体に照合できれば通す。P6-2〜P6-4 を揃える取り込みで、同じ受入記録を入力とする §4 の全件集計に切り替える。
+仮の関門はこの票の変更だけを扱う。候補 SHA の指定 run の最新 attempt 自体が完了・成功し、同じ attempt のビルドが success で、基点と同じ到達点を確認した起動記録を §4 の条件で媒体に照合できれば通す。P6-2〜P6-4 を揃える取り込みで、同じ受入記録を入力とする §4 の全件集計に切り替える。
 
-公開インストール CD の再生成では ISO 9660 と HFS のパス・各ファイルの SHA-256（HFS は両フォーク）、Apple の起動情報とパーティションの物理・論理範囲を照合し、時刻は除く。
+公開インストール CD の問題を `tools/ci/compare_install_iso.py` で調べる時は ISO 9660 と HFS のパス・各ファイルの SHA-256（HFS は両フォーク）、Apple の起動情報とパーティションの物理・論理範囲を照合し、時刻は除く。
 ISO 9660 の一次ボリューム記述子は、OS32 のマウント条件を満たし、マウント時に読む欄が両盤で一致することを確かめる。
-ユーザー 2026-12-03「配布物のバイト単位一致はそこまでシビアにするべきものか？」への中身照合案に「OK」。
 
 ## §1 新しい検査の登録
 
@@ -66,7 +65,7 @@ verify は毎回、候補の木内の空ディレクトリを OS32_VERIFY_OUT �
 
 集計は候補の登録と同じ gate で基点との差分を再計算し、選択行・変異と媒体ジョブの要否を照合する。
 
-取り込み候補では、pc98emu の手動起動記録を CI の外から受け取る。§0 の媒体の ID と sha256 を照合し、到達点を起動検査の行に反映する。PC-98 配布の HDD 起動記録には到達点とは別に起動 selftest の失敗数を整数の `selftest_fail` として記録し、0 を必須とする。起動記録を照合する機種は §10 の計画で決まる。
+§10 で起動が要る取り込み候補では、pc98emu の手動起動記録を CI の外から受け取る。§0 の媒体の ID と sha256 を照合し、到達点を起動検査の行に反映する。PC-98 配布の HDD 起動記録には到達点とは別に起動 selftest の失敗数を整数の `selftest_fail` として記録し、0 を必須とする。起動記録を照合する機種は §10 の計画で決まる。
 
 現行の PC-98 ビルドでは tools/gen_build_id.py が HEAD の短縮 SHA を os32_build_commit に書き、build/kernel.mk が build_id.o をリンクして vmkernel.lz4 を生成する。build/image.mk の FDD 媒体にもこのカーネルが入るため、文書コミットでも通常は媒体の sha256 が変わる。案として、配布ビルドの OS32_BUILD_COMMIT に直近の製品入力変更の SHA を指定し、候補 SHA は媒体の外の manifest に記録する。継承の判定には完成した媒体の sha256 を使う。
 
@@ -74,7 +73,7 @@ collect は §2 の照合を行い、通常検査の状態別件数と変異の�
 
 | 入力例 | 期待する判定 |
 |---|---|
-| 使用できる新規・継承の起動記録がない | 起動検査を NOT_RUN として取り込みを止める。§8 の模擬だけは候補の起動を省ける。検査行の NOT_RUN は許さない。 |
+| 必須の起動記録がない | 起動検査を NOT_RUN として取り込みを止める。§8 の模擬と §10 の U150 は除く。検査行の NOT_RUN は許さない。 |
 | 起動検査で期待する画面に届かない | FAIL とログを残し、他の束を最後まで集めて赤にする。 |
 | 同じ SHA・環境の成功実行がある | 現段階では実行する。A6 で再利用を導入した場合だけ REUSED の候補。 |
 | 実機検査に承認済み台帳 ID があり、今回の取り込みを許す条件に該当する | DEFERRED として別計上し、取り込みを許す。 |
@@ -396,16 +395,18 @@ build-setup の時間切れや apt キャッシュのミスが続き始めたら
 
 ## §8 取り込み SHA の固定
 
-旧 land_gate.py の `--via V S` は、V の全件に S の文書差分と static-check の成功を足せば通る。新しい関門は文書だけでも S 自身を検査する。§1・§4 の対象外の行の実行時間は 0 分。媒体を作る取り込み候補にはビルド・一致・起動受入も要る。新 CI の文書変更の所要は未実測。pc98emu の記録待ちは別に計る。
+旧 land_gate.py の `--via V S` は、V の全件に S の文書差分と static-check の成功を足せば通る。新しい関門は文書だけでも S 自身を検査する。§1・§4 の対象外の行の実行時間は 0 分。媒体を作る取り込み候補にはビルドと §10 で必要な起動受入も要る。新 CI の文書変更の所要は未実測。pc98emu の記録待ちは別に計る。
 
 取り込み後の媒体取得では、`ci_fetch.sh --sha S --media-ancestor` で文書差分だけを第一親へたどれる。要求した SHA と媒体の SHA を表示し、取り込みの証拠は引き続き S の run に結び付ける。
 差分計画と同じく、削除側の所有と媒体入力は第一親から、候補に残る側は候補から判定する。改名は削除と追加として扱う。
+
+push 前に候補の作業木で `python3 -B tools/ci/land_gate.py --needs-boot origin/main` を実行する。HEAD との差から `needs-boot=yes` と理由のパス、または `needs-boot=no` を表示する。CI の成果物と gh は使わない。
 
 清潔な候補作業木で origin/main を fetch し、HEAD が指定した完全 SHA、origin/main がその祖先であることを確認する。候補版の land_gate が main gate の plan と summary を再計算する。本線から証拠付き取得する場合は `tools/ci_fetch.sh --sha "$sha" --branch "$integration" --evidence "$evidence" --candidate-tree "$candidate" --dir "$dest"`。相対の媒体・ログ・保存先は呼出元を基準とする。
 
 取り込み時は候補 SHA である S の指定 run の最新 attempt が完了・成功したことを照合する。選択した全行の成立は同じ attempt の collect が検査し、欠落や失敗があれば run が失敗する。
 
-本線作業木が main 枝で、HEAD が候補で照合した origin/main と一致することを確認してから S を merge --ff-only し、main を push する。origin/main が進んだ場合は新基点で候補の push と起動証拠を取り直す。受入記録には候補 SHA、run、attempt と起動した媒体の sha256 を残す。
+本線作業木が main 枝で、HEAD が候補で照合した origin/main と一致することを確認してから S を merge --ff-only し、main を push する。origin/main が進んだ場合は新基点で候補を push し直し、必要な起動証拠を取り直す。受入記録には候補 SHA、run、attempt と起動した媒体の sha256 を残す。
 
 ### 登録の印だけの模擬
 
@@ -433,7 +434,7 @@ B と C の固定 ref、各 7 件の公開物、計画、集計、必須変異�
 | A6 前の REUSED の照合実装 | 全件を回す間は再利用する結果がない。 |
 | 成果物の状態の保存・更新 | 媒体、集計、受入記録から問い合わせ時に導ける。 |
 | 専用の取り込み主体と権限設定、B・S の組の保存 | PM が判定済みの SHA を指定して早送りする。 |
-| 途中の push での再生成比較 | main に入れる候補で比較すれば、取り込み前に不一致を検出できる。 |
+| 像の再生成比較 | U149 に従い、問題が起きた時に手で調べる。 |
 
 ## P6-2〜P6-4 の取り込み手順
 
@@ -441,10 +442,11 @@ B と C の固定 ref、各 7 件の公開物、計画、集計、必須変異�
 使い、collect の結果は summary-<attempt> に残る。実行器が選ぶ通常失敗・変異 UNDETECTED / ERROR の構成別ログは
 checks-<attempt>-<束> にある。全件集計の欠け・失敗・別 attempt は取り込みを止める。
 この段では全件を同じ attempt で回すため、再試行は全ジョブを指定する。
-基点比較は移動時で終了し、以後は build_identity が候補の二つの清浄ビルドを照合する。
+ふだんは像のバイト比較も `Sep-Changes:` の宣言も求めない。問題が起きた時に `tools/build_compare.sh` などで調べる。
 媒体のビルド ID は従来どおり。起動記録は計画で媒体を作る機種について採る。
 
 ## §10 変更の所属による選択（U29）
+`gates = []` の build_identity と install_iso_content は名指し専用。push・main・週次・全件・差分・分類からの選択には含めない。`run --check <id>` は関門や変更機種にかかわらず実行でき、`--config` と `--mutate` も使える。`--base` は付けない (環境の OS32_CI_BASE も外す)。
 
 登録の `class` (U140) はパスごとの直接選択に使う。kernel・boot・fdcmd・util・shell・devtool は従来の照合で選ぶ。「いつも」は差分と無関係に毎回走る意味ではない。
 gui・lib・device・app は従来の照合に当たった構成を次の順で絞る。
@@ -466,14 +468,14 @@ main push は更新直前の SHA、枝は origin/main と候補の merge-base �
 
 | 差分 | 通常の検査行 |
 |---|---|
-| 製品ソース・内部ヘッダ・公開契約・配備文書 | 構成別の直接入力。PC-98 配布が要る場合は x86_media_build/pc98、main 関門では build_identity/pc98 も加える。programs の入力には ring3_instructions/pc98。 |
+| 製品ソース・内部ヘッダ・公開契約・配備文書 | 構成別の直接入力。PC-98 配布が要る場合は x86_media_build/pc98 を加える。programs の入力には ring3_instructions/pc98。 |
 | build/sources の .mk | src_owner/local、build_sources・include_layers・link_layers の pc98 と上記配布検査。所有宣言のソースルート内の翻訳単位の追加・削除にも build_sources/pc98。 |
 | 純文書 | docs_links・docs_navigation・docs_source_refs・docs_status。登録仕様の節に該当すれば test_registration/local。 |
 | 検査本体・個別道具・fixture | 入力の一致する構成。本体はその全構成。関門・ci-image 専用レシピ・登録入力のない共有 fixture には collection_contract・landing_evidence・registry_fields・test_registration の local。 |
 | 登録 | registry_fields/local と test_registration/local。追加・更新 ID の候補構成を加える。削除は残った登録で照合し、改名は削除と追加に分ける。 |
 | 共通の選択器・ヘルパ・workflow（通常ジョブが使う image/key.sh・registry.py・inputs.txt を含む）・一般ビルド規則・KAPI 生成元と生成先・ABI 境界・所属不明（`full`） | 直接入力に一致する構成と、`STRUCTURAL_CHECKS`・`GATE_CHECKS`（collection_contract を含む）の登録構成。 |
 
-全件を選ぶのは週次・手動の weekly 関門・明示全件・空差分・比較不能の場合。通常関門では週次専用構成を除く。媒体の判定と両機種の起動・build_identity は維持する。間接の破損は月曜の pc98emu の週次（全登録・再利用なし）で検出し、最長 7 日の遅れを許容する（U29、2026-12-21）。
+全件を選ぶのは週次・手動の weekly 関門・明示全件・空差分・比較不能の場合。通常関門では週次専用構成を除く。媒体の判定は維持し、起動記録の要否は U150 に従う。間接の破損は月曜の pc98emu の週次（自動検査の全登録・再利用なし）で検出し、最長 7 日の遅れを許容する（U29、2026-12-21）。
 
 通常の push・main で `ppc_hdd_install_7450/powermac` を選ぶのは、検査本体・登録入力・変異先・当該登録が変わった場合。削除は基点の登録で照合する。空差分・比較不能・明示全件・週次では含める。
 
@@ -507,11 +509,13 @@ include_layers は kernel と PC-98 の両シェル、link_layers と gfx_provid
 `--config` は複数指定でき、指定外の配列を保持する。既存表を結合できない場合や対象の増減時は全生成する。部分照合は候補全体の証拠には使えない。
 `--check` を付けると更新差分を出して失敗する。週次の `config_sources_current` もこの照合を構成ごとに行う。plan は登録済みの静的な入力を読む。
 
-PM は変更した動作ごとに関係行の expect と検査内容を照合する。該当行がなければ候補 SHA・パス・利用入口・構成・期待・結果・ログを記録し、削除では旧入口の消失か移行を確認する。PowerMac system.c の HAL 動作は候補で hal_contracts/powermac を指定する。比較器 tools/ci/compare_install_iso.py の単独変更は通常の行と媒体が空になる。混合差分を含め、候補で `python3 -B -m tests.infra.ci run --gate weekly --check install_iso_content --config local --mutate` の正常と5変異の結果を添える。
+PM は変更した動作ごとに関係行の expect と検査内容を照合する。該当行がなければ候補 SHA・パス・利用入口・構成・期待・結果・ログを記録し、削除では旧入口の消失か移行を確認する。PowerMac system.c の HAL 動作は候補で hal_contracts/powermac を指定する。比較器 tools/ci/compare_install_iso.py の単独変更は通常の行と媒体が空になる。問題時には `python3 -B -m tests.infra.ci run --check install_iso_content --mutate` で比較器を確かめる。
 
-plan.json は基点、候補、run、attempt、変更パスの分類、媒体、選択した登録構成・変異と省略理由を記録する。集計は計画を再計算し、各ジョブの success / skipped と個別の結果を照合して VERIFIED を出す。取り込み時に現在の origin/main と候補から同じ選択を再計算し、計画と最新 attempt の VERIFIED 集計（終了値・実行識別・選択と省略理由・各行と変異の結果）、選択された機種の起動記録を照合する。文書だけの push と候補は文書検査の成功で VERIFIED とし、取り込み時は `"boots": []` で ACCEPTED とする。U30 の文書だけの候補の扱いを変更した（ユーザー 2026-12-03「ドキュメントだけのメインへのマージなのにビルドや検査が走るのを止められないのか？」「検査の時に検査が回るのは理解できる」）。
+plan.json は基点、候補、run、attempt、変更パスの分類、媒体、選択した登録構成・変異と省略理由を記録する。集計は計画を再計算し、各ジョブの success / skipped と個別の結果を照合して VERIFIED を出す。取り込み時に現在の origin/main と候補から同じ選択を再計算し、計画と最新 attempt の VERIFIED 集計（終了値・実行識別・選択と省略理由・各行と変異の結果）、提出された起動記録を照合する。文書だけの push と候補は文書検査の成功で VERIFIED とし、取り込み時は `"boots": []` で ACCEPTED とする。U30 の文書だけの候補の扱いを変更した（ユーザー 2026-12-03「ドキュメントだけのメインへのマージなのにビルドや検査が走るのを止められないのか？」「検査の時に検査が回るのは理解できる」）。
 
-媒体を選んだ候補で空の `boots` を許すのは §8 の模擬だけとする。検査本体だけの変更（例 arch が host だけの `tests/infra/collection_contract.py`）も、計画が媒体を選ばなければ `"boots": []` で受け入れる。どちらも同じ候補の最新 attempt の VERIFIED が必要。
+U150（2026-12-26）では、基点から候補までの差分が外部命令・アプリ（gshell を含む）・説明書・検査・文書など起動に影響しない物だけなら、両機種とも `"boots": []` でよい。任意に出した記録は計画の一部の機種でも照合する。カーネル・読み込む部品・ローダ・KAPI・媒体の作り方・シェル・共有ライブラリ・crt に関わる変更、本体の文言 (シェルに焼き込まれる)、ビルド設定、配布一覧、削除・改名、不明な物があれば計画の全対象機種の記録が要る。所有表と計画のパス分類を使い、計画・検査・媒体ビルド・VERIFIED と §8 の模擬は変えない。
+
+検査本体だけの変更（例 arch が host だけの `tests/infra/collection_contract.py`）も、計画が媒体を選ばなければ `"boots": []` で受け入れる。どちらも同じ候補の最新 attempt の VERIFIED が必要。
 
 PC-98 の起動種別は照合済みの計画で決める（U30）。`selection.pc98=fd` は候補の os32_boot.d88 を起動し、`ver` の Commit（候補 SHA の先頭 7 桁以上）、Image CRC（16 進 8 桁）、FD loader を記録する。FD は KDEBUG を含まず selftest は不要。`distribution` は HDD 起動で整数の `selftest_fail=0` が必須。計画と異なる起動種別は拒む。
 

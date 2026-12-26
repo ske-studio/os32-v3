@@ -116,8 +116,8 @@ TRIAL_OK C run=222 attempt=1 boots_skipped=pc98,powermac baseline=B base=B0 base
 ## 4　維持する配布検査と変異
 
 workflow の distribution では programs と all（SDK を含む）をビルドする。独立の SDK・単体 programs 一式を out/ に収録するとはしない。
-deploy-u3 dist-iso、空の別出力への boot_media.py unified、compare_install_iso.py、世代・配備 manifest、FD・D88・HostDrv・配備元の照合を維持する。
-out/ のカーネル類、FD、ISO、配備情報、fmtone.img、PKG、hostdrv.tar.gz 等を現行どおり収録し、BUILD_INFO.txt と SHA256SUMS 自身を除いてハッシュする。PPC 全構成の all private-iso、ハッシュ、公開と比較器の週次指定も保つ。
+deploy-u3 dist-iso、世代・配備 manifest、FD・D88・HostDrv・配備元の照合を維持する。
+out/ のカーネル類、FD、ISO、配備情報、fmtone.img、PKG、hostdrv.tar.gz 等を現行どおり収録し、BUILD_INFO.txt と SHA256SUMS 自身を除いてハッシュする。PPC 全構成の all private-iso、ハッシュ、公開も保つ。ISO の再生成比較は問題時だけ行う。
 
 landing_evidence/local で一時 Git、偽 API、テスト内で差し替えた固定保管先を使う。正常な模擬の rc=0、TRIAL_OK の全欄と ACCEPTED の不在を確認する。
 原本に絶対・相対パスを混在させ、元の作業場所を削除しても成功することを確認する。
@@ -143,8 +143,6 @@ landing_evidence/local で一時 Git、偽 API、テスト内で差し替えた�
 | B の通常検証の失敗の反映 | 片機種の起動だけ欠けた通常原本とその保管記録 |
 | 試行時の C の計画照合 | C の plan.selection だけ改変し ZIP digest は更新。summary は正常 |
 | 試行時の C の RED 照合 | 必須 ID を残し結果 1 件だけ UNDETECTED。別途 ID 欠落も拒否 |
-| 独立再生成の呼出し | unified の行だけ削除して比較行は残す |
-| ISO・HFS 比較の呼出し | 比較行だけ削除して再生成は残す |
 
 **7 件照合の独立性**　B では powermac を起動し、C でも通常比較用の起動対象を powermac とする。
 各反例では当該 attempt の core の一覧行だけを除き、計画・VERIFIED・必須 RED は変えない。
@@ -154,15 +152,15 @@ landing_evidence/local で一時 Git、偽 API、テスト内で差し替えた�
 **差し替えの実演**　同じ B・B0・固定像で run 111 と 333 の双方が通常検証に通るよう、各々に全 7 件、計画、VERIFIED、両機の媒体・ログを用意する。両組のログは機種ごとに同一 bytes とし、ログ照合で先に落ちないようにする。PM の ff.json は 111 のまま固定する。
 trial と原本を丸ごと 333 に替え、配下の媒体・ログも 333 に揃える。trial と原本の相互照合は通る。ff.json と組・原本 digest を束ねて照合する関数の判定だけを真にする変異で、この反例が通って検査が RED になることを確かめる。この反例を空白だけの変更より先に検査し、ハッシュ比較だけを落とす変異では組の不一致で 333 を拒否してから空白変更で RED にする。別途 accepted/root の注入も拒否する。
 
-- 最後の 2 行と比較失敗の伝播・collect の ci_image の照合は collection_contract/local から landing_trial_workflow/pc98 に移す。distribution の実行ステップ中に同じ別出力を使う再生成→比較が順にあり、片方だけ省けないことを検査する。FIXED_MUTATIONS と登録を同期。実媒体でも隔離した rebuilt.iso の Apple_HFS 起動ブロックだけ 1 byte 変え、ISO 内容不変で比較が rc=1、changed boot/HFS blocks と出ることを有効化前に確認する。
+- landing_trial_workflow/pc98 は計画の ci_image が collect の集計に残ることを確かめ、これを落とす変異を検出する。
 - 通常の空 boots 拒否、文書成功、FD/HDD、対象外 ID、無差分、古い基点・attempt、試行連鎖も検査。変更入力の検査と landing_evidence・landing_trial_workflow・collection_contract・collection_contract_regress・registry_fields・test_registration の登録変異を最後まで回し、既存の RED も維持する。
 
 ## 5　実測と採否
 
 - CI_SPEED_DESIGN §9.3–4 の lint と 5 条件を記録する。書込先、固定資源、時間依存を点検し、--mutation-jobs 1 を 1 回、既定を 2 回で全結果一致・全 RED、同じ木の verify 連続 2 回成功を求める。印の実益は既定 2 回がともに直列より短いことを目安とする。
 - 基点 B を固定し、C の同一統合 run・attempt を両案に使い、通常の両機起動ありと試行の関門を各 1 回通す。試行を先に行い、通常側の起動記録に依存しないことを示す。試行失敗も記録する。比較の通常側では trial を含まない別の証拠を使う。どちらの結果でもこの模擬候補は早送りしない。
-- 合格条件は誤受入・検査落ち・必須 RED 欠落が各 0、ISO/HFS 正常例と反例の成功、公開 7→7、今回必要な起動 2→0、試行の空 boots と明示ログ、通常側の両機成功。
-- SHA・run・attempt・固定像・ログ、FD・ISO 原本と再生成・PPC 別の生成回数、公開と取得 bytes、総 job 秒、collect 完了までの秒を記録。統合の実測を記し、共通分は両案に同じ値を足す。CI 短縮は計上しない。
+- 合格条件は誤受入・検査落ち・必須 RED 欠落が各 0、公開 7→7、今回必要な起動 2→0、試行の空 boots と明示ログ、通常側の両機成功。
+- SHA・run・attempt・固定像・ログ、FD・ISO・PPC 別の生成回数、公開と取得 bytes、総 job 秒、collect 完了までの秒を記録。統合の実測を記し、共通分は両案に同じ値を足す。CI 短縮は計上しない。
 - PM の作業分と待ち込み経過分を各案で測る。試行側には B の追加保管、指定、再取得・再検証を含め、両方が減った場合のみ次の試行を推奨する。模擬では main 分を未測定とし、本採用は保留。未達・未測定時は通常運用。1 組を K1 全件標本に数えず、F-1 や他 ID への拡張は実測後に再判断する。
 
 ## 6　手書きの追加・修正行の概算

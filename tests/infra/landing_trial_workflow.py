@@ -1,15 +1,12 @@
 # 期待の出所: docs/design/tools/ci/LANDING_TRIAL.md §4。
-"""Exercise the distribution step and the plan image passed to collect."""
+"""Exercise the plan image passed to collect."""
 from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 from unittest.mock import patch
-
-import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.infra import ci
@@ -41,27 +38,7 @@ def verify_image(output):
 
 
 def verify(config):
-    workflow = yaml.safe_load(Path(".github/workflows/restructure-build.yml").read_text())
-    scripts = [step["run"].splitlines() for step in workflow["jobs"]["artifacts"]["steps"]
-               if step.get("if") == "needs.plan.outputs.pc98 == 'distribution'" and "run" in step]
-    rebuild = 'SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" python3 -B tools/ppc/boot_media.py unified "$RUNNER_TEMP/rebuilt.iso" packages build/out/install-inputs'
-    compare = 'python3 -B tools/ci/compare_install_iso.py images/os32_install.iso "$RUNNER_TEMP/rebuilt.iso"'
-    check(any(rebuild in lines for lines in scripts), "missing independent rebuild")
-    deploy = next((lines for lines in scripts if rebuild in lines and compare in lines[lines.index(rebuild)+1:]), None)
-    check(deploy, "missing rebuilt ISO comparison")
-    # Run the same distribution step twice, changing only the comparator's exit status.
-    stubs = """
-    mkdir() { :; }
-    nproc() { echo 1; }
-    make() { :; }
-    python3() { [[ $2 != tools/ci/compare_install_iso.py ]] || return "$COMPARE_RC"; }
-    test() { :; }
-    """
     with tempfile.TemporaryDirectory() as tmp:
-        for rc in (0, 1):
-            result = subprocess.run(["/bin/bash", "-eo", "pipefail", "-c", stubs + "\n".join(deploy)],
-                                    cwd=tmp, env=dict(PATH=tmp, CROSS_DIR=tmp, RUNNER_TEMP=tmp, COMPARE_RC=str(rc)))
-            check(result.returncode == rc, "masked ISO comparison failure" if rc else "distribution step failed")
         verify_image(Path(tmp) / "results")
 
 

@@ -73,6 +73,7 @@ spec = {path = "docs/INDEX.md"}
             commands["gh", "api", f"{base}/artifacts/{ident}/zip"] = data
         with patch.object(gate, "command", side_effect=lambda *args: commands[args]), \
              patch.object(gate, "load", return_value=tomllib.loads(rows)["check"]), \
+             patch.object(gate, "boot_reasons", return_value=["kernel"]), \
              patch.object(gate, "comparison", side_effect=compare):
             if docs_verdict is not None:
                 return docs_verdict(artifacts)
@@ -93,13 +94,13 @@ spec = {path = "docs/INDEX.md"}
     else:
         raise Failure("missing required RED accepted")
     summary["rows"][0]["mutations"] = {"required_red": {"result":"RED"}}
-    if read_plan() != ({"powermac"}, "none"):
+    if read_plan() != ({"powermac"}, "none", False):
         raise Failure("wrong boot evidence for a PowerMac-only plan")
     plan["entries"][0]["bundle"] = "ppc-guest-1"
     expected["entries"].append(["example", "link"])
     plan["entries"].append(dict(id="example", config="link", bundle="ppc-net-1", mutations=[]))
     summary["rows"].append(dict(summary["rows"][0], config="link", mutations={}))
-    if read_plan() != ({"powermac"}, "none"):
+    if read_plan() != ({"powermac"}, "none", False):
         raise Failure("split PowerPC plan rejected")
     with patch.dict(summary, rows=summary["rows"][:1]):
         try:
@@ -110,7 +111,7 @@ spec = {path = "docs/INDEX.md"}
             raise Failure("missing second PPC bundle accepted")
     with patch.dict(plan["entries"][0], bundle="x86-checks-1"), \
          patch.dict(plan["entries"][1], bundle="x86-checks-2"):
-        if read_plan() != ({"powermac"}, "none"):
+        if read_plan() != ({"powermac"}, "none", False):
             raise Failure("split x86 plan rejected")
     for field, changed in (("base", run["head_sha"]), ("entries", []),
                            ("selection", dict(expected, skipped={})),
@@ -132,6 +133,47 @@ spec = {path = "docs/INDEX.md"}
             except ValueError:
                 continue
             raise Failure(f"invalid summary {field} accepted")
+
+
+def verify_boot_inputs(root, write, commit):
+    # Use real Git statuses and the same ownership lookup as the candidate.
+    with (root / "build/sources/ownership.mk").open("a") as table:
+        for directory in ("userland", "sys", "sdk", "tools", "boot", "assets"):
+            table.write(f"OWN_DIRECTORY += {directory}|共通実装|-\nOWN_PLACEMENT += {directory}|共通実装\n")
+    kernel = "sys/kern/main.c"
+    write(kernel, "initial")
+    start = commit("kernel")
+    command = "userland/cmds/grep.c"
+    write(command, "initial")
+    commands = commit("command")
+    write("docs/manpages/grep.1", "manual")
+    write("userland/gshell/src/desktop.rs", "gui")
+    safe = commit("manual and GUI")
+    with patch.object(gate, "ROOT", root):
+        def reasons(base, tip):
+            plan = gate.comparison(root, [], base, tip, False)
+            return gate.boot_reasons(base, tip, plan)
+
+        if reasons(start, commands) or reasons(commands, safe):
+            raise Failure("non-boot inputs require boots")
+        last = safe
+        for path in (kernel, "sys/dev/video/display.c", "boot/boot_main.c", "sdk/kapi.json",
+                     "userland/shell/main.c", "userland/rust/libos32gui/src/lib.rs",
+                     "sdk/crt/crt0.asm", "tools/mkiso.py", "assets/i18n/ja.po", "unknown"):
+            write(path, "changed")
+            tip = commit(path)
+            if reasons(last, tip) != [path]:
+                raise Failure("boot input skipped: " + path)
+            last = tip
+        if kernel not in reasons(start, last):
+            raise Failure("mixed boot inputs skipped")
+        (root / kernel).rename(root / "userland/cmds/new.c")
+        renamed = commit("rename kernel to command")
+        if reasons(last, renamed) != [kernel]:
+            raise Failure("lost deleted boot input")
+        (root / "userland/cmds/new.c").unlink()
+        if reasons(last, commit("delete kernel")) != [kernel]:
+            raise Failure("lost deleted boot input")
 
 
 def verify_media_ancestor():
@@ -160,6 +202,7 @@ def verify_media_ancestor():
         for path in ("build/core.yaml", "userland/deploy.yaml"):
             write(path, "filesystem: {files: [{host: docs/product.md}]}\n")
         write("build/packages.yaml", "roots: {fdroot: {add: []}}")
+        verify_boot_inputs(root, write, commit)
         write("docs/readme.md", "initial")
         write("docs/product.md", "initial")
         media = commit("media")
@@ -719,10 +762,16 @@ esac
                 raise
         else:
             raise Failure("missing selection plan accepted")
-        with patch.object(gate, "planned_boots", return_value=({"pc98", "powermac"}, "distribution")):
+        with patch.object(gate, "planned_boots", return_value=({"pc98", "powermac"}, "distribution", False)):
             if not gate.verify(repo, sha, dict(evidence, boots=[])):
                 raise Failure("empty machine boot evidence accepted")
             verify_verdict(gate, repo, sha, evidence, run, artifacts, verify_boot)
+
+        with patch.object(gate, "planned_boots", return_value=({"pc98", "powermac"}, "distribution", True)):
+            verify_boot.reset_mock()
+            if gate.verify(repo, sha, dict(evidence, boots=[])) or gate.verify(repo, sha, evidence):
+                raise Failure("optional boot evidence rejected")
+            verify_boot.assert_called_once_with(f"repos/{repo}/actions", run, artifacts, "distribution", evidence["boots"][0])
 
         def docs_verdict(docs_artifacts):
             with patch.object(gate, "pages", return_value=docs_artifacts):

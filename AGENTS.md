@@ -42,7 +42,7 @@ Worktrees have no `.env`. Before anything else, export
 |---|---|---|
 | どこまで手を動かすか | **その結果が自分の作業木と run の置き場 (`~/os32-tmp/run/<stage>/`) の中に閉じるか。** 閉じる物 (ソースの変更・ビルド・手元の検査・報告) は進める。外に及ぶ物 (コミット・push・CI・main や `wt/int-*`・NP21/W・NHD・HostDrv・実機・他の作業木) は、取り込みの単位と確かめを決める PM とユーザーの物なので、必要なら報告で提案する。sandbox も `.git` を読み取りにしている | ROLES §0、CLAUDE.md の [D1]〜[D2] |
 | 試験を足すか | 全関数の単体試験・TDD・網羅率 (カバレッジ)・変異の数を目標にしない。試験や CI のために本体の抽象化・公開 API・常時更新するカウンタ・実装の制約を増やさない。全関数への機械的な生成、実装の複製、文字列検索だけの正常判定を避ける。 | [POLICY_DEV §6「試験のコードの方針」](docs/POLICY_DEV.md#試験のコードの方針) |
-| どの検査を回すか | **自分が足した・変えた検査 (足した変異を `--mutate` で) と、設計が挙げた既存の検査だけ。** 加えて、触った機種の `make all` (PowerMac は `make ARCH=ppc PLATFORM=powermac all`)。構造の検査 9 本は回さず CI に任せる。`touched_checks.py` が「完了の前に 1 回」と出した物だけは回す (U126)。通常 CI は変更箇所の登録構成を選び、週次で全登録を回す。週次専用 (`--gate weekly`) の検査は回さず、触ったなら報告に挙げる (PM が pc98emu で回す、U62) | U98、[ROLES §0「検査」](docs/tasks/agents/ROLES.md) |
+| どの検査を回すか | **自分が足した・変えた検査 (足した変異を `--mutate` で) と、設計が挙げた既存の検査だけ。** 加えて、触った機種の `make all` (PowerMac は `make ARCH=ppc PLATFORM=powermac all`)。構造の検査 8 本は回さず CI に任せる。`touched_checks.py` が「完了の前に 1 回」と出した物だけは回す (U126)。通常 CI は変更箇所の登録構成を選び、週次で全登録を回す。週次専用 (`--gate weekly`) の検査は回さず、触ったなら報告に挙げる (PM が pc98emu で回す、U62) | U98、[ROLES §0「検査」](docs/tasks/agents/ROLES.md) |
 | 検査が通ったと言えるか | **最後のソースの変更より後に、最後まで走ったログか。** 途中のログの読み直しや、走りの中断・やり直しは、根拠にならないので数えない。前景で待つ | ROLES §0「検査」 |
 | 変更の大きさ | **課題に要る所だけか。** 周りの書き方に合わせ、関係ない書き直し・整形・名前の付け替えは差分に入れない。依頼が「処理・コードを減らす」なら、仕組みを足して解く案は採る前に費用と効き目を測り、効かなければ入れずに報告する | U53、POLICY_DEV §10 |
 | 設計に書かれていない場合 | **前提 (前景 1 本・協調切替、攻撃者なし、届かない一周、装置の故障への手当ては要らない) の下で起きるか。** 起きない場合 (同時の呼び手、途中で他者が状態を変える、わざと壊した入力、届かない一周、装置の故障) の扱いが無いのは欠けではない: 作らず、報告の「前提で扱わない場合」に 1 行ずつ挙げて進む。起きる場合 (確保の失敗・誤った引数・終了・mode の切替) で設計が決めていない物だけ、止まって「設計の欠け」として報告する。欠けを自分で埋めない | U71、POLICY_DEV §10 |
@@ -73,7 +73,7 @@ Implementers do not commit; the PM writes commits (see 判断の基準). Commit 
 
 The step-by-step playbooks live under `.claude/skills/<name>/SKILL.md`. They are plain Markdown; read the one that matches the task before starting.
 
-- `os32-arch-sep`: adding or moving code across the common / CPU / machine / device boundary (layer check, contract headers, `platform_<name>.h`, `Sep-Changes:`).
+- `os32-arch-sep`: adding or moving code across the common / CPU / machine / device boundary (layer check, contract headers, `platform_<name>.h`). Use `tools/build_compare.sh` to investigate problems. Routine changes need neither image comparisons nor `Sep-Changes:` declarations.
 - `os32-test-basis`: register checks and verify their mutations.
 - `os32-kapi-add`: adding or changing a KernelAPI entry.
 - `os32-ci-read`: reading CI failures and re-running (PM).

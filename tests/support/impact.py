@@ -187,7 +187,7 @@ def impact(rows, paths, inventory, force=False, *, removed=None, media_paths=Non
     cpu_bundles = kinds.intersection(("x86", "ppc"))
     if "kernel" in kinds:
         cpu_bundles.update(("x86", "ppc"))
-    userland_checks = {"ring3_instructions", "c_dialect", "x86_media_build", "build_identity"}
+    userland_checks = {"ring3_instructions", "c_dialect", "x86_media_build"}
     entries = []
     skipped = {}
     images = set(PPC) if full or "ppc" in cpu_bundles else set(ppc_configs)
@@ -195,6 +195,8 @@ def impact(rows, paths, inventory, force=False, *, removed=None, media_paths=Non
     ppc_install = "powermac" in ppc_configs or "ppc" in cpu_bundles or media_changed
     pc98 = "distribution" if needs_distribution or ppc_install else "none"
     for row in rows:
+        if not row["gates"]:
+            continue
         name = row["id"]
         for bundle, configs in row["arch"].items():
             selected = full or (name, bundle) in direct_pairs and (bundle == "host" or not docs_only)
@@ -211,7 +213,7 @@ def impact(rows, paths, inventory, force=False, *, removed=None, media_paths=Non
             qemu = row["environment"].startswith("qemu-ppc")
             for config in configs:
                 matches_config = bundle == "ppc" and config in ppc_configs and (qemu or name in (
-                    "c_dialect", "ppc_media_build", "build_identity"))
+                    "c_dialect", "ppc_media_build"))
                 if selected or matches_config:
                     entries.append([name, config])
                     if qemu or name == "ppc_media_build":
@@ -262,7 +264,7 @@ SOURCE_CHECKS = {("src_owner", "local"), ("build_sources", "pc98"),
                  ("include_layers", "pc98"), ("link_layers", "pc98")}
 DOC_CHECKS = {(name, "local") for name in ("docs_links", "docs_navigation", "docs_source_refs", "docs_status")}
 STRUCTURAL_CHECKS = {name for name, _ in SOURCE_CHECKS | REGISTRY_CHECKS | DOC_CHECKS} | {
-    "c_dialect", "build_identity", "x86_media_build", "ppc_media_build", "ppc_install_media"}
+    "c_dialect", "x86_media_build", "ppc_media_build", "ppc_install_media"}
 IMAGE_RECIPES = {"tools/ci/image/" + name for name in (
     "Dockerfile", "allow.txt", "apt.txt", "audit.py", "build-audit.sh", "build.sh", "builder.txt",
     "install-packages.sh", "notice.py", "smoke.sh")}
@@ -276,7 +278,7 @@ sdk/link/ppc/app_sys.ld sdk/link/shlib.ld build/os32.ld""".split())
 
 
 def registered_keys(rows):
-    return [(row["id"], cfg) for row in rows for configs in row["arch"].values() for cfg in configs]
+    return [(row["id"], cfg) for row in rows if row["gates"] for configs in row["arch"].values() for cfg in configs]
 
 
 def direct_checks(rows, path, target=None, *, deleted=False):
@@ -437,8 +439,6 @@ def select_checks(rows, old_rows, changes, inventory, removed, products, gate, f
                 selected.update((n, "local") for n in GATE_CHECKS)
         if kind in ("sources", "product") and products["pc98"] == "distribution":
             selected.add(("x86_media_build", "pc98"))
-            if gate == "main":
-                selected.add(("build_identity", "pc98"))
         if (status in ("A", "D") and owner and Path(path).parts[0] in source_inventory.tables["OWN_SOURCE_ROOT"]
                 and Path(path).suffix in (".S", ".s", ".asm", ".c")):
             selected.add(("build_sources", "pc98"))

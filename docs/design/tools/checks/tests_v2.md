@@ -32,7 +32,7 @@ kapi_sync は target 名・rustc の版・target JSON の内容で検査専用�
 
 ## 起動の受入と既存の道具
 
-PowerPC は QEMU で決めた到達点を採る。PC-98 の媒体を選んだ取り込みでは、U11・U13 により pc98emu が CI の媒体を NP21/W で起動する。自動化する範囲は、候補 SHA、配布 run/attempt、媒体の sha256 を照合し、到達点と画面又はログの所在を集計へ渡すところまで。起動の記録は計画が選んだ機種だけに取り、文書だけなら `"boots": []` とする。runner は hosted から始める。（DECISIONS の U11・U13・U21）
+PowerPC は QEMU で決めた到達点を採る。PC-98 の媒体を選んだ取り込みでは、U11・U13 により pc98emu が CI の媒体を NP21/W で起動する。自動化する範囲は、候補 SHA、配布 run/attempt、媒体の sha256 を照合し、到達点と画面又はログの所在を集計へ渡すところまで。起動の記録は計画が選んだ機種だけに取り、U150 で不要なら `"boots": []` とする。runner は hosted から始める。（DECISIONS の U11・U13・U21）
 
 D-8 はゲストに配備する診断と入力・実機台本を userland/diag/ にまとめる。atadeny.bin のソースも含む。同じ配備物を作る Rust クレートは現行 Cargo 入力位置に保ち、ホストの QA は tests/ に書く。（P1_LAYOUT の D-8）
 
@@ -42,7 +42,7 @@ D-12 は決定済み (DECISIONS の U22、ユーザー 2026-11-26「現行の内
 
 PC-98 は all・kernel-r1 と deploy-u3・iso を組み、kernel.elf・kernel.map・vmkernel.lz4、D88・生 2HD・1440 KiB FD・インストール ISO、PKG、deploy-set.json、hostdrv.tar.gz と格納した HostDrv の manifest を要求する。両 FD と HostDrv と配布カーネル、D88 と生 2HD、deploy-set と配備元を照合する。
 
-main の再生成比較は各構成を同じコミット ID・時刻で清浄な木から 2 回組む。x86 は P2-0 の build_compare.artifacts(all_products=True) と packages の配布物、PowerPC は各指定の ELF とオブジェクトを比較し、パス集合の差も落とす。P2-0 と同じく PowerPC の boot.iso は媒体の時刻が入るため存在だけを要求する。link-sh/root_image_blob.o を生成する構成でもこのファイルは存在だけを比較する（現行の ROOT_BLOB は空）。
+build_identity を名指しした時の再生成比較 (ふだんは回さない、U149) は、各構成を同じコミット ID・時刻で清浄な木から 2 回組む。x86 は P2-0 の build_compare.artifacts(all_products=True) と packages の配布物、PowerPC は各指定の ELF とオブジェクトを比較し、パス集合の差も落とす。P2-0 と同じく PowerPC の boot.iso は媒体の時刻が入るため存在だけを要求する。link-sh/root_image_blob.o を生成する構成でもこのファイルは存在だけを比較する（現行の ROOT_BLOB は空）。
 
 PowerPC の common-compile は ppc-ci-image と同じ KBOOT_SH=1・KBOOT_LINK=1 で C_COMMON_PC98_PENDING と C_COMMON_COMPILE_ONLY_PPC の C 入力ごとに PowerPC ELF の再配置可能オブジェクトを生成する。リンクと起動は対象外。
 

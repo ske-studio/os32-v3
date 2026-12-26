@@ -1,7 +1,7 @@
 # 旧 CI の設計と計測記録 (CI_GATE_DESIGN)
 
 > 状態: **完了記録 (2026-12-24)** — ここに出る workflow (check・build・full-check・sep) と `.github/actions/static-setup` は撤去済み。出所: ユーザーの指示 (2026-11-17「既存の物の作りには欠点がありそうなので…そちらを改修するためのモデル的な ci を組んで」)。機種依存の分離の枝 (`wt/sep-*`) の workflow `sep` をこの形で組み、当時の workflow を直す時の手本にした。
-旧実行器は P7-2 で撤去した。実行時の仕様は `git show dafe81642:docs/design/tools/ci/gate.md`、現行の関門は [CI 設計](ci_v2.md)、生成物の一致は [sep_identity.md](sep_identity.md) を参照する。
+旧実行器は P7-2 で撤去した。実行時の仕様は `git show dafe81642:docs/design/tools/ci/gate.md`、現行の関門は [CI 設計](ci_v2.md)、問題が起きた時の比較は [sep_identity.md](sep_identity.md) を参照する。
 
 ## P7-4 全件の取り込みにかかった時間と登録数
 
@@ -41,9 +41,9 @@
 | F6 道具が足りないと飛ばすか途中で落ちる | G6 | 事前確認で全部挙げて終了コード 2、`OS32_REQUIRE_PPC=1`、SKIP の行を表に |
 | F7 入口が違う | G7 | `run:` は `gate.py run` の 1 行。手元でも同じコマンド |
 | F8 時間がかかり、遅い所が見えない | G10 | 6 シャード、遅い 10 本を要約に |
-| F9 生成物の一致を確かめる仕組みが無い | G8 | `identity` のジョブ ([sep_identity.md](sep_identity.md)) |
+| F9 生成物の一致を確かめる仕組みが無い | G8 | 旧 `identity` ジョブ。現在は問題時だけ手動で比較 ([sep_identity.md](sep_identity.md)) |
 
-G9 (道具の試験) は `ci-gate-host`・`sep-identity-host`・`check-times-host`、G11 (同じ入力から同じ生成物) の例外は RAM root の ISO ([sep_identity.md](sep_identity.md) §2)、G12 (赤の実演) は §5。
+G9 (道具の試験) は `ci-gate-host`・`sep-identity-host`・`check-times-host`、G11 の調査で比較から除くのは RAM root の ISO ([sep_identity.md](sep_identity.md) §2)、G12 (赤の実演) は §5。
 
 ## 5. 入れた時に確かめたこと・測ったこと
 

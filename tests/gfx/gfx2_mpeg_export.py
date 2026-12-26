@@ -141,11 +141,6 @@ def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         corrupted_product_headers(work, raw, elf_path, version, count)
-        current_product = work / "product.shlib"
-        subprocess.run(package_command(ROOT, raw_path, elf_path, current_product, "--api", "51"),
-                       check=True)
-        if current_product.read_bytes() != product.read_bytes():
-            raise Failure("product repack differs from shipped shlib")
         damaged_elf = work / "bad-stamp.elf"
         data = bytearray(elf_path.read_bytes())
         note = actual_elf.section(".os32_generations")

@@ -507,8 +507,9 @@ PPC_RESCUE_FLAGS := IMAGE=powermac PPC_FD_PROFILE=1 FEATURE_SQLITE=0 FEATURE_FEP
 fd-media:
 	$(MAKE) $(PPC_RESCUE_FLAGS) KB_OUT=$(PPC_FD_OUT) KB_SH_OUT=$(PPC_FD_OUT)/user kernel $(PPC_FD_OUT)/fd.iso
 
+# The burned CD draws the boot stage digits: a G4 has no serial port to show where it stopped.
 physical-install-elfs:
-	$(MAKE) $(PPC_RESCUE_FLAGS) INSTALL_CD_PHYSICAL=1 KB_OUT=$(PPC_PHYSICAL_OUT) KB_SH_OUT=$(PPC_PHYSICAL_OUT)/user \
+	$(MAKE) $(PPC_RESCUE_FLAGS) PPC_RH_BAND=1 INSTALL_CD_PHYSICAL=1 KB_OUT=$(PPC_PHYSICAL_OUT) KB_SH_OUT=$(PPC_PHYSICAL_OUT)/user \
 	  $(PPC_PHYSICAL_OUT)/PPCKERN.ELF $(PPC_PHYSICAL_OUT)/LOADER.ELF
 
 $(KB_OUT)/fd.iso: $(KB_ELF) $(KB_OUT)/LOADER.ELF tools/ppc/boot_media.py

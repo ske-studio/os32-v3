@@ -17,7 +17,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tests.support.impact import PPC, comparison, weekly_configurations
+from tests.support.impact import PPC, comparison, comparison_inputs, weekly_configurations
+from tools.ownership import OwnershipError
 from tests.support.registry import GENERATED, exemption, joined, load, validate
 
 
@@ -210,6 +211,43 @@ def baseline(repo, previous, trial, rows):
     return base
 
 
+def boot_reasons(previous, sha, plan):
+    """U150: only waive evidence for known non-boot inputs of the selected media."""
+    if not plan["powerpc"] and plan["pc98"] == "none":
+        return []
+    changes, inventory, removed = comparison_inputs(ROOT, previous, sha)
+    if not changes or inventory is None:
+        return list(changes) or ["(empty diff)"]
+    # comparison_inputs splits renames into deletion and addition.
+    reasons = list(removed)
+    for path, status in changes.items():
+        if status == "D":
+            continue
+        try:
+            owner = inventory.lookup(path)
+        except OwnershipError:
+            reasons.append(path)
+            continue
+        kind = plan["paths"].get(path)
+        if status in ("A", "M") and not path.startswith(("build/", "sdk/")):
+            if kind == "docs":
+                continue
+            if path.startswith("tests/") and (kind in ("checks", "registry", "gate")
+                    or kind == "full" and path.endswith(".py") and owner["kind"] == "開発・検査用実装"):
+                continue
+            if status == "M" and path in ("apps", "game", "os32-userland"):
+                continue
+            if path.startswith("docs/manpages/") and path.endswith(".1"):
+                continue
+            if (kind == "product" and not owner["public"]
+                    and path.startswith(("userland/cmds/", "userland/diag/", "userland/gshell/src/",
+                                         "userland/rust/gui_demo/src/"))
+                    and path.endswith((".c", ".h", ".rs", ".asm", ".S"))):
+                continue
+        reasons.append(path)
+    return reasons
+
+
 def planned_boots(base, run, artifacts, previous=None, rows=None, image=None, trial=False):
     sha, attempt = run["head_sha"], run["run_attempt"]
     plan = artifact_json(base, artifacts, f"plan-{attempt}", "plan.json")
@@ -257,7 +295,8 @@ def planned_boots(base, run, artifacts, previous=None, rows=None, image=None, tr
         machines.add("pc98")
     if expected["powerpc"]:
         machines.add("powermac")
-    return machines, expected["pc98"]
+    optional = not trial and image is None and not boot_reasons(previous, sha, expected)
+    return machines, expected["pc98"], optional
 
 
 def verify(repo, sha, evidence, *, trial=False, previous=None, rows=None, image=None):
@@ -286,7 +325,7 @@ def verify(repo, sha, evidence, *, trial=False, previous=None, rows=None, image=
         publications(run, artifacts)  # C
     elif image is not None:
         publications(run, artifacts)  # B
-    required, pc98_plan = planned_boots(base, run, artifacts, previous, rows, image, trial)
+    required, pc98_plan, optional = planned_boots(base, run, artifacts, previous, rows, image, trial)
     if trial:
         return baseline(repo, previous, record, old_rows)
     machines = set()
@@ -296,6 +335,8 @@ def verify(repo, sha, evidence, *, trial=False, previous=None, rows=None, image=
             raise ValueError('both boot records must be from the candidate')
         verify_boot(base, run, artifacts, pc98_plan, boot)
         machines.add(machine)
+    if optional:
+        required = required.intersection(machines)
     if machines != required:
         return [f"candidate boot records required for {sorted(required)}"]
     return []
@@ -303,13 +344,24 @@ def verify(repo, sha, evidence, *, trial=False, previous=None, rows=None, image=
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('sha')
+    parser.add_argument('sha', nargs='?')
     parser.add_argument('--trial-only', action='store_true')
     parser.add_argument('--evidence-root', type=Path, default=Path.cwd())
-    parser.add_argument('--evidence', required=True, type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--evidence', type=Path)
+    mode.add_argument('--needs-boot', metavar='BASE', help='preview BASE to SHA (default HEAD) without Actions')
     args = parser.parse_args()
     try:
-        if not re.fullmatch('[0-9a-f]{40}', args.sha):
+        if args.needs_boot is not None:
+            if args.trial_only:
+                parser.error('--trial-only requires --evidence')
+            sha = args.sha or 'HEAD'
+            command('git', 'merge-base', '--is-ancestor', args.needs_boot, sha)
+            plan = comparison(ROOT, load(ROOT), args.needs_boot, sha, False)
+            reasons = boot_reasons(args.needs_boot, sha, plan)
+            print('needs-boot=yes' if reasons else 'needs-boot=no', *reasons, sep='\n')
+            return 0
+        if not re.fullmatch('[0-9a-f]{40}', args.sha or ''):
             raise ValueError('expected a full candidate SHA')
         if Path.cwd() != ROOT or command("git", "rev-parse", "HEAD").decode().strip() != args.sha:
             raise ValueError("run the candidate verifier at the candidate HEAD")

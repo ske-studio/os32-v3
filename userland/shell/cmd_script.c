@@ -311,6 +311,9 @@ static int script_exec(int *out_status)
          * execute_command が既に sh_exit_code で上書きしてある。 */
         if (sh_exit_flag) { status = sh_exit_code; break; }
 
+        /* 外の命令が CTRL+C・CTRL+STOP で終わった時は印がここに残らない。値で止める。 */
+        if (status == SH_STATUS_ABORTED) break;
+
         /* 票 §2-5: `set -e` — 失敗した行で打ち切る。行番号 N は
          * **「保持された行の位置」** (1 起点)。コメントと空行は script_load が
          * 詰め、ラベル行 (`:label`) は残るので、ファイルの行番号とも実行した

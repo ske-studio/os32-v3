@@ -62,6 +62,7 @@ static int key(void)
 }
 static int mark(int argc, char **argv) { ++marks; return 0; }
 static int stop(int argc, char **argv) { pending = 1; return 0; }
+static int cut(int argc, char **argv) { return SH_STATUS_ABORTED; }
 static int script(int argc, char **argv)
 {
     static char lines[][SCRIPT_MAX_LINE] = {"sleep", "mark > file"};
@@ -109,8 +110,9 @@ static int nested(int argc, char **argv)
 {
     static char lines[][SCRIPT_MAX_LINE] = {"first > i", "observe"};
     static char external[][SCRIPT_MAX_LINE] = {"sleep", "sleep"};
+    static char broken[][SCRIPT_MAX_LINE] = {"cut", "mark"};
     int status;
-    script_lines = argc == 1 ? lines : external;
+    script_lines = argc == 1 ? lines : argc == 2 ? external : broken;
     script_line_count = 2;
     script_exec(&status);
     return status;
@@ -195,7 +197,7 @@ int probe(void)
         .mem_alloc = alloc, .mem_free = release,
     };
     static const ShellCmd cmds[] = {
-        {"observe", observe}, {"nested", nested},
+        {"observe", observe}, {"nested", nested}, {"cut", cut},
         {"stop", stop}, {"mark", mark}, {"script", script}, {"if", cmd_if},
         {"first", first}, {"echo", report}, {"goto", cmd_goto},
         {"set", cmd_set}, {"unset", cmd_unset}, {"time", cmd_time}, {"ask", cmd_ask}, {0}
@@ -211,6 +213,8 @@ int probe(void)
     sh_terminal_input = 1;
     shell_register_cmds(cmds);
     FAIL_IF(execute_command("observe") || pushes || resets, "plain command redirected");
+    FAIL_IF(execute_command("nested x y") != SH_STATUS_ABORTED || marks,
+            "script continued after interrupted command");
     FAIL_IF(execute_command("observe > a > b") || observed != 10 || seen_out != 'b' ||
             opened != 2, "replace output");
     balanced();
@@ -220,6 +224,8 @@ int probe(void)
             appends != 2, "stderr append");
     FAIL_IF(execute_command("nested > o") || seen_out != 'o', "script second line");
     FAIL_IF(execute_command("observe > a | first") || lengths != 1, "pipeline restore");
+    FAIL_IF(execute_command("cut | mark") != SH_STATUS_ABORTED || marks,
+            "pipe continued after interrupted command");
     for (fail_buf = 1; fail_buf <= 3; fail_buf++) {
         buf_calls = lengths = body_calls = refusals = 0;
         FAIL_IF(execute_command("observe | observe | observe") != 2 ||

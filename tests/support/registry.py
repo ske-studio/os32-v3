@@ -91,7 +91,7 @@ def validate(checks, root=None):
                    f"{name}: environment {env} has no qemu; use a cross environment")
         demand(row["level"] in ("L0", "L1", "L2", "L3", "L4", "L5", "M"), "invalid level")
         for field in ("sources", "needs", "gates"):
-            demand(strings(row[field], empty=field == "needs"), f"invalid {field}")
+            demand(strings(row[field], empty=field != "sources"), f"invalid {field}")
         group = row["class"]
         demand(string(group) and (group in ALWAYS or group in CLASS_PATHS), f"{name}: unknown class")
         demand(group in ALWAYS or any(class_owns(group, path) for path in row["sources"]),
@@ -167,7 +167,9 @@ def validate(checks, root=None):
 def exemption(row, config, gate):
     if row.get("unavailable"):
         return "NOT_APPLICABLE", row["unavailable"]
-    # The weekly gate measures every registration,
+    if not row["gates"]:  # Only reachable by explicit --check.
+        return None
+    # The weekly gate measures every automatic registration,
     # including configurations that push and main candidates leave to it (U51・12-02 のユーザー決定).
     if gate == "weekly":
         gate = "main"

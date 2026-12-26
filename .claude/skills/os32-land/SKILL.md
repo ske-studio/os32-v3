@@ -10,9 +10,9 @@ description: レビューを通った段 (作業木のブランチ) を push し
 
 > 候補を push する前に [ビルド §8-6](../../../docs/08_build.md#候補の-push-前の照合) に従い、確定 SHA の構成別入力を全件照合する。文書だけ・載せ直しも対象。失敗時は push しない。
 
-> **取り込み**は `wt/int-*` の候補 SHA を push し、`restructure-build` の同じ run の最新 attempt の plan で選んだジョブと検査の集計（変異込み）の成功で VERIFIED を確認する。起動受入を照合した媒体の状態は ACCEPTED。`python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` に候補の sha・run_id・attempt・boots を渡す。boots は計画で選んだ機種の今回の媒体・sha256・artifact_id・到達点・ログ。文書だけなら文書検査の VERIFIED を確認し、`"boots": []` を渡す。再生成の一致は登録の build_identity が確かめる。[CI 設計 §4・§8](../../../docs/design/tools/ci/ci_v2.md)
+> **取り込み**は `wt/int-*` の候補 SHA を push し、`restructure-build` の同じ run の最新 attempt の plan で選んだジョブと検査の集計（変異込み）の成功で VERIFIED を確認する。起動受入を照合した媒体の状態は ACCEPTED。`python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` に候補の sha・run_id・attempt・boots を渡す。boots は計画で選んだ機種の今回の媒体・sha256・artifact_id・到達点・ログ。文書だけなら文書検査の VERIFIED を確認し、`"boots": []` を渡す。ふだんは像のバイト比較も `Sep-Changes:` の宣言も求めない。問題が起きた時に `tools/build_compare.sh` などで調べる。[CI 設計 §4・§8](../../../docs/design/tools/ci/ci_v2.md)
 
-U65: 毎回は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の起動を確認する。PC-98 の最小一式 B1・B2・C1〜C11・S1・G1・M1 は pc98emu の週次で回す。
+push 前に候補の作業木で `python3 -B tools/ci/land_gate.py --needs-boot origin/main` を実行する。U150 で不要なら両機種とも `"boots": []` でよい。一部だけ出しても照合する。起動が要る時 (U65) は FD・HDD の ver、hsync、selftest、boot.log と PowerMac の起動を確認する。PC-98 の最小一式 B1・B2・C1〜C11・S1・G1・M1 は pc98emu の週次で回す。
 
 候補で `--gate weekly` の検査 (PowerMac のインストール・UDP を使う物など) は、**main に入れた後に**、1 日 2 回にまとめて pc98emu に頼む (U130、U101、U62、ROLES §0「週次専用の登録検査は pc98emu の仕事」)。PM の手元では回さない。変異の回は候補ごとには回さず月曜の週次 (U98)。**週次専用の行も新しい機能の手の項目も取り込みの条件にしない** — VERIFIED と land_gate の ACCEPTED が揃ったらすぐ main に入れ、行と手の項目は入れた後に回し、出た物は次の候補の先頭で直す (U100・U101)。push の前に、QEMU も UDP も使わない安い行を手元で 1 回回す (U98): `build_sources` の全構成は `push_candidate.sh` が、`config_sources_current`・`collection_contract_regress` は PM が回す。入れた後の行が落ちたら、検査・登録の側の誤りは次の候補に、製品の誤りは次の候補の先頭に直しを載せる (U98・U101)。
 
@@ -119,7 +119,7 @@ GitHub の CI (ユーザー決定 2026-11-05、メインストリームを含む
 |---|---|
 | 文書だけ | push 前に docs_* 4 本を回す。両機種の make all は回さない (U75)。取り込みには候補の VERIFIED と空の boots を使う。手順は os32-land-docs。 |
 | コードを含む | `tools/ci/push_candidate.sh <候補の名> <a か b>` で push する (前提は `~/os32-tmp/run/<名>/base.txt`)。両機種と link 構成の make all、CI の host の束と同じ選び方の検査と、`x86_pcat_common_compile`・`build_sources` 全構成・`ppc_common_compile` (U126) を変異なしで 1 回回し、通った時だけ push して run の番号を書く。手で push しない (U116)。 |
-| すべての取り込み | 候補 SHA を `wt/int-*` に push し、計画で媒体を作る各機種の今回の起動記録を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` の成功を確かめる。 |
+| すべての取り込み | 候補 SHA を `wt/int-*` に push し、U150 で必要な機種の起動記録を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` の成功を確かめる。 |
 
 - 待ちには上限を付ける。取り込み直しは PARALLEL_BRANCHES §3 の G と M の手順に従う。
 - 並列の枝が先に main に入ったら、新しい基点から §2 の全段を組み直して同じ枝に push し、CI を通し直す。
@@ -167,7 +167,7 @@ git -C "$main_tree" push origin main
 ```
 
 - main の早送りと push が成功したら、取り込んだ段の枝を `git branch -D wt/<名>` で削除する。作業木は外さず、新しい main から次の枝を切る (U134)。実際の取り込みは `~/os32-tmp/bin/land_main.sh` が行う。
-- `candidate` は清潔な候補作業木、`evidence` は絶対パス。本線からの取得は `--candidate-tree "$candidate"` と `--evidence "$evidence"` を指定する。初回取り込み前は候補版 ci_fetch.sh を本線から呼ぶ。基点が進んだら新基点の候補 push と起動証拠を取り直す。
+- `candidate` は清潔な候補作業木、`evidence` は絶対パス。本線からの取得は `--candidate-tree "$candidate"` と `--evidence "$evidence"` を指定する。初回取り込み前は候補版 ci_fetch.sh を本線から呼ぶ。基点が進んだら新基点の候補 push と必要な起動証拠を取り直す。
 - 変更した動作ごとに当該パスの関係行と expect を確かめる。該当行がなければ同じ候補 SHA の利用入口・構成・期待・結果・ログを記録する。比較器と PowerMac HAL の指定実行は [CI 設計 §10](../../../docs/design/tools/ci/ci_v2.md#10-変更の所属による選択u29) に従う。
 - 取り消された attempt は成功に数えない。
 - main の restructure-build が赤なら最優先で直す。
