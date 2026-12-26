@@ -199,11 +199,11 @@ POLICY_DEV §10「x86 に揃える」(ユーザー決定 2026-11-20、動作実�
 |---|---|---|---|---|
 | 高位 RAM | BIOS の申告を 1 MiB ごとに検証 | OF の reg と available の交差から HPT を除く | 違いを残す (物理) | [ファームウェアの違いと共通の登録上限](ppc/PPC_HIGH_RAM_DESIGN.md) |
 | シェルの切替 | 共通ループが切替要求を消費し、次の常駐シェルを枠 1 で起動する | Normal 以上の HDD で同じループから gshell を起動する | 揃った | ppc_gui_product で CUI → GUI → CUI を確認する |
-| 部品の読み込み | 装置・loop 用 FAT・SQLite・FEP・字形は module | loop 用 FAT・SQLite・FEP・AWACS・LAN (GEM)・ATAPI・USB (芯・OHCI・鍵盤・マウス・記憶装置・HID と Xbox のパッド)・ソフト FM は module。ATAPI は OF の木に CD がある時に読む (起動の媒体によらない)。字形は静的 | 未揃え (U107) | 装置は U104 で装置の名前ごとの部品に、SQLite は U106 で対応済み、字形は段 N7 |
+| 部品の読み込み | 装置・loop 用 FAT・SQLite・FEP・字形は module | loop 用 FAT・SQLite・FEP・AWACS・LAN (GEM)・ATAPI・USB (芯・OHCI・鍵盤・マウス・記憶装置・HID と Xbox のパッド)・ソフト FM は module。ATAPI は OF の木に CD がある時に読む (起動の媒体によらない)。字形は静的 | 未揃え (U107)。字形だけは残す (物理、下の「KCG の字形の読み出し」の行) | 装置は U104 で装置の名前ごとの部品に、SQLite は U106 で対応済み |
 | root と /host | ディスクと共通 VFS | 製品は HDD の ext2 root。導入の CD の root は RAM の読み取り専用の像、/host は link の SFS CALL | 製品は揃った。導入の媒体の root だけ違う (ユーザー決定) | PC-98 の FD も RAM の像に寄せるかは台帳 PC98-FD-RAMROOT で決める |
 | HDD の区画と起動の区画 | PC-98 の区画表と IPL・ローダ (`platform/pc98/`) | APM の区画表と、Open Firmware が読む起動用の小さな HFS の区画 (ローダとカーネル) | 残す (物理)。**最終の形はユーザー決定 (2026-11-21「最終的にはそうなって」、B05 の案 A)**。途中の段 (TFTP のカーネル + HDD の ext2 の root など) を経てよい | Open Firmware は ext2 を読めず HFS/HFS+・ISO9660・TFTP だけを読む。ext2 の root と hdprep・install の流れは共通 (PPC_ROOT_MOUNT_ALIGN_X86_DESIGN)。G4 の HDD への書き込みと NVRAM の boot-device の書き換えは、その時に中身を確かめて別に承認 ([D2]) |
 | 端末と入力 | TVRAM、PC-98 の鍵盤 | FB の文字端末、USB の HID | 違いを残す (物理) | 装置が違う |
-| KCG の字形の読み出し | CG ROM/CG RAM を `sys/dev/video/kcg/kcg_module.c` (kcg.mod の提供者の口) が読む | 常駐の KCG1 ファイル (`sys/platform/powermac/kcg.c`) | ANK・漢字の読み出しの転送は共有した (`sys/dev/video/kcg/kcg_read_provider.inc`、B14 2026-11-20)。字形の出所の違いは残す (物理) | 部品の形は段 N7 で揃える |
+| KCG の字形の読み出し | CG ROM/CG RAM を `sys/dev/video/kcg/kcg_module.c` (kcg.mod の提供者の口) が読む | 常駐の KCG1 ファイル (`sys/platform/powermac/kcg.c`) | ANK・漢字の読み出しの転送は共有した (`sys/dev/video/kcg/kcg_read_provider.inc`、B14 2026-11-20)。字形の出所の違いは残す (物理) | 残す (物理)。kcg.mod は CG ROM の装置のドライバで、PowerMac にその ROM は無い。PowerMac はファイルの字形を共通の `font_source_kcg.c` で読む (2026-12-27) |
 | ATA Data のバイト順 (D8) | LE の 16 bit ポート | BE の窓。IDENTIFY の語はバイト交換し、セクタは媒体の並びを保つ | 残す (物理) | CPU のバイト順が違う。語の値とセクタのバイト列を別の窓口で渡す |
 | BIOS 由来のディスク幾何 (D9) | BIOS の幾何を区画表の位置の決定に使う | BIOS 由来の幾何が無く、`hdd_geom_info` は不在 | 残す (物理) | ファームウェアが違う。PowerMac の ATA はこの幾何による区画探索を行わない |
 | 旧 FM・SSG の 6 欄 | PC-98 の OPN で FM・SSG を操作する | PowerMac では不在 | 残す (物理) | [AV0・v90 の決定](sound/AV0_V90_ADDENDUM.md) は旧 6 欄を ABI に維持する。PowerMac でその機能を提供しないことは本節の機種別方針。両機種共通の FM・SSG 合成は新しい音声 API で提供する予定。 |
