@@ -76,11 +76,12 @@ void b04_report(const char *stage)
         idle_work_run();
         b04_report("operating");
         pm_input_boot();'''),
-            ("    if (root_ready) {", '''    if (!root_ready) {
+            ("    if (root_ready) {\n        int checking", '''    if (!root_ready) {
         b04_report("waiting");
         meter.waiting = 1;
     }
-    if (root_ready) {'''),
+    if (root_ready) {
+        int checking'''),
         ]
         if case == "log":
             changes.append(("lan_log_rc = pm_lan_log_register();", "lan_log_rc = LAN_ENODEV;"))
