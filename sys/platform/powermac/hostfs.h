@@ -13,7 +13,7 @@ struct pm_hfs_transport {
 extern struct pm_hfs_transport pm_hostfs_transport;
 extern const SfsIo pm_hostfs_io;
 
-int pm_hostfs_boot(u32 tb_hz);
+int pm_hostfs_boot(u32 tb_hz, int rc, int enabled);
 /* Boot policy and last observed FS destination (NULL before observation). */
 void pm_hfs_bind_peer(const u8 peer[6]);
 const u8 *pm_hfs_peer(void);

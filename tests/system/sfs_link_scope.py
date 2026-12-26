@@ -22,7 +22,7 @@ def verify(config):
                         "sys/fs/vfs.c",
                         "sys/kern/dev/device_host.c", "lib/crc32.c",
                         *["sys/fs/serialfs/" + name + ".c" for name in
-                          ("sfs_session_fg", "sfs_link_io", "sfs_client", "sfs_proto",
+                          ("sfs_session_fg", "sfs_lan_config", "sfs_link_io", "sfs_client", "sfs_proto",
                            "serialfs", "serialfs_persistent")],
                         FIX / "sfs_link_scope.c", "-lgcc", "-o", exe], check=True)
         for args in ([], ["netcd"]):

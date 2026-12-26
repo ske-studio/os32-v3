@@ -87,6 +87,12 @@ extern const SfsIo sfs_link_io;
 void sfs_link_poll(void);
 int sfs_link_describe(void *ctx, struct SfsTransportInfo *out);
 int pc98_sfs_start(void);
+struct sfs_lan_config {
+    int enabled;
+    int fixed;
+    u8 peer[6];
+};
+int sfs_lan_config_read(int unset, struct sfs_lan_config *out);
 int sfs_mac_parse(const char *mac, u8 peer[6]);
 
 struct link_xs_info;

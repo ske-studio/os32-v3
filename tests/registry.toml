@@ -5371,7 +5371,7 @@ mutations = [
  { id = "gem_ignore_load_failure", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/gem_boot.c", old = "return rc ? 0 : &slot.drv;", new = "return &slot.drv;", fail = "GEM load failure ignored" },
  { id = "direct_lan_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_lan_poll(ppc_read_tb64());\n        pm_usb_boot(info->tb_hz);", fail = "direct LAN poll at initialized" },
  { id = "poll_before_usb", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        pm_usb_boot(info->tb_hz);", new = "        pm_usb_poll();\n        pm_usb_boot(info->tb_hz);", fail = "USB poll before initialization complete" },
- { id = "usb_before_host", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz);\n#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif\n        pm_loop_boot();\n        kernel_mount_children(vfs_devname(\"/\"));\n#if OS32_FEATURE_IDE && !PM_PRODUCT_BOOT\n        if (pm_root_unit == -1) pm_media_disks();\n#endif\n#if PM_RH_BAND == 2\n        pm_rh_stage(13);\n#endif\n        if (!pm_console_text_start()) boot_splash_begin();\n        /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */\n        u32 fb_w, fb_h;\n        pm_console_text_size(&fb_w, &fb_h);\n        if (fb_w && fb_h)\n            pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,\n                                       fb_h > 32768 ? 32767 : fb_h - 1);\n        pm_usb_boot(info->tb_hz);", new = "#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif\n        pm_loop_boot();\n        kernel_mount_children(vfs_devname(\"/\"));\n#if OS32_FEATURE_IDE && !PM_PRODUCT_BOOT\n        if (pm_root_unit == -1) pm_media_disks();\n#endif\n#if PM_RH_BAND == 2\n        pm_rh_stage(13);\n#endif\n        if (!pm_console_text_start()) boot_splash_begin();\n        /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */\n        u32 fb_w, fb_h;\n        pm_console_text_size(&fb_w, &fb_h);\n        if (fb_w && fb_h)\n            pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,\n                                       fb_h > 32768 ? 32767 : fb_h - 1);\n        pm_usb_boot(info->tb_hz);\n        (void)pm_hostfs_boot(info->tb_hz);", fail = "host and USB initialization order" },
+ { id = "usb_before_host", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);\n#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif\n        pm_loop_boot();\n        kernel_mount_children(vfs_devname(\"/\"));\n#if OS32_FEATURE_IDE && !PM_PRODUCT_BOOT\n        if (pm_root_unit == -1) pm_media_disks();\n#endif\n#if PM_RH_BAND == 2\n        pm_rh_stage(13);\n#endif\n        if (!pm_console_text_start()) boot_splash_begin();\n        /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */\n        u32 fb_w, fb_h;\n        pm_console_text_size(&fb_w, &fb_h);\n        if (fb_w && fb_h)\n            pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,\n                                       fb_h > 32768 ? 32767 : fb_h - 1);\n        pm_usb_boot(info->tb_hz);", new = "#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif\n        pm_loop_boot();\n        kernel_mount_children(vfs_devname(\"/\"));\n#if OS32_FEATURE_IDE && !PM_PRODUCT_BOOT\n        if (pm_root_unit == -1) pm_media_disks();\n#endif\n#if PM_RH_BAND == 2\n        pm_rh_stage(13);\n#endif\n        if (!pm_console_text_start()) boot_splash_begin();\n        /* Before pm_usb_boot (mouse_init): the default must precede the cursor. */\n        u32 fb_w, fb_h;\n        pm_console_text_size(&fb_w, &fb_h);\n        if (fb_w && fb_h)\n            pointer_set_default_bounds(fb_w > 32768 ? 32767 : fb_w - 1,\n                                       fb_h > 32768 ? 32767 : fb_h - 1);\n        pm_usb_boot(info->tb_hz);\n        (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);", fail = "host and USB initialization order" },
  { id = "late_registration", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "work_rc = idle_work_register(pm_link_service_once);", new = "\n#define pm_usb_boot(hz) do { pm_usb_boot(hz); work_rc = idle_work_register(pm_link_service_once); } while (0)", fail = "missing early registration" },
  { id = "late_lan", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (lan_started) pm_link_enable_lan();", new = "\n#define pm_link_enable_usb() do { if (lan_started) pm_link_enable_lan(); pm_link_enable_usb(); } while (0)", fail = "late LAN ownership" },
  { id = "ignore_full", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "if (!work_rc && dev->gmac_ready", new = "if (dev->gmac_ready", fail = "unexpected LAN start" },
@@ -5478,8 +5478,8 @@ expect = "ATAPI の成功行の後に物理 CD を cd0 または cd1 で読み�
 limits = "mac99 TCG、物理 CD と異なる ISO を持つローカル UDP peer"
 gates = ["push", "main"]
 mutations = [
- { id = "double_start", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "(void)pm_hostfs_boot(info->tb_hz);", new = "(void)pm_hostfs_boot(info->tb_hz); (void)pm_hostfs_boot(info->tb_hz);", fail = "unexpected SFS start result" },
- { id = "atapi_first", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz);\n#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif", new = "#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif\n        (void)pm_hostfs_boot(info->tb_hz);", fail = "missing physical medium" }]
+ { id = "double_start", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "(void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);", new = "(void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled); (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);", fail = "unexpected SFS start result" },
+ { id = "atapi_first", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "        (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);\n#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif", new = "#if OS32_FEATURE_IDE\n        if (pm_root_unit == -1) pm_ide_boot();\n        pm_cd_boot();\n#endif\n        (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);", fail = "missing physical medium" }]
 
 [[check]]
 id = "ppc_netcd_host"
@@ -5583,7 +5583,7 @@ environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "7400 で前景 cdinst が完了し、RESET 後の同一 HDD で OF が製品を起動。実 APM と両 plan、ver・ls・/etc/motd・単独 root を照合"
+expect = "7400 で前景 cdinst が完了し、RESET 後の同一 HDD で OF が製品を起動。実 APM と両 plan、ver・ls・/sys/licenses/corejson.txt・boot.log の先頭と Commit・単独 root を照合"
 limits = "空の IDE HDD と mac99 TCG。外来表と実機は別段"
 gates = ["push", "main"]
 mutations = [
@@ -5619,7 +5619,7 @@ sources = ["sdk/include/stat32.h", "assets/splash/splash.osri", "tools/ppc/boot_
 environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
 needs = []
-expect = "PPC_SPLASH_DESIGN §8 の中央の縞・色替え・Esc での早期文字復帰、音像と診断の導入内容、sndl_test PASS と終了 0、7450 で前景 cdinst が完了し、RESET 後の同一 HDD で OF が製品を起動。実 APM と両 plan、ver・ls・/etc/motd・単独 root を照合。CD を入れた HDD 起動で /cd0 を読む"
+expect = "PPC_SPLASH_DESIGN §8 の中央の縞・色替え・Esc での早期文字復帰、音像と診断の導入内容、sndl_test PASS と終了 0、7450 で前景 cdinst が完了し、RESET 後の同一 HDD で OF が製品を起動。実 APM と両 plan、ver・ls・/sys/licenses/corejson.txt・boot.log の先頭と Commit・単独 root を照合。CD を入れた HDD 起動で /cd0 を読む"
 limits = "空の IDE HDD と mac99 TCG。外来表と実機は別段"
 gates = ["push", "main"]
 mutations = [
@@ -5637,7 +5637,7 @@ environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "MBR 付きと後方データのみの両 HDD の ERASE 導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
+expect = "MBR 付きと後方データのみの両 HDD の ERASE 導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /sys/licenses/corejson.txt・boot.log の先頭と Commit を照合"
 limits = "mac99 7450。740 秒は見込み、PM が測る"
 gates = ["push", "main"]
 mutations = [{ id = "replace_keeps_foreign_ddr", config = "powermac", when = "after_build", replace = "sys/platform/powermac/install_apm.h", old = "pm_put_word(s+4, capacity);", new = "pm_put_word(s+4, capacity); s[510] = 0x55; s[511] = 0xaa;", fail = "invalid installed DDR at LBA 0" }]
@@ -5654,7 +5654,7 @@ environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "HFS 書込み失敗で未完了・終了値 1・旧 LBA 0–3 を確認。同じゲストで ERASE 再導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
+expect = "HFS 書込み失敗で未完了・終了値 1・旧 LBA 0–3 を確認。同じゲストで ERASE 再導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /sys/licenses/corejson.txt・boot.log の先頭と Commit を照合"
 limits = "mac99 7450。820 秒は見込み、PM が測る"
 gates = ["push", "main"]
 mutations = [{ id = "abort_skips_table_write", config = "powermac", when = "after_build", replace = "sys/kern/dev/install_management.c", old = "rc = m->write(unit, s->lba, 1, s->bytes);", new = "(void)s; rc = 0;", fail = "cdinst did not restore LBA 0-3" }]
@@ -5671,7 +5671,7 @@ environment = "qemu-ppc-net"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "書き込み中断後に同じ HDD に FD から再導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /etc/motd を照合"
+expect = "書き込み中断後に同じ HDD に FD から再導入。LBA 0 の DDR 全体と、 RESET 後に HDD 単独の製品と /sys/licenses/corejson.txt・boot.log の先頭と Commit を照合"
 limits = "mac99 7450。450 秒は見込み、PM が測る"
 gates = ["push", "main"]
 mutations = [{ id = "reinstall_missing_fd", config = "powermac", when = "after_build", remove = "build/out/ppc-powermac-fd/fd.iso", fail = "missing reinstall boot FD" }]
@@ -21165,7 +21165,7 @@ class = "kernel"
 spec = { path = "docs/decisions/network/LAN_BULK_STAGE8_DESIGN.md", section = "ホスト不在と再起動" }
 subsystem = "system"
 level = "L1"
-sources = ["tests/support/fixtures/fail.h", "tests/system/lan_bulk_link.py", "tests/support/fixtures/sfs_link_scope.c", "sys/fs/vfs.c", "sys/fs/serialfs/sfs_session_fg.c", "sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/serialfs_persistent.c", "sys/fs/serialfs/sfs_link_io.c", "sys/kern/dev/device_host.c", "lib/crc32.c", "sys/platform/pc98/platform_osri.h", "sys/platform/pc98/platform_install_management.h", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/serialfs.h", "sys/fs/serialfs/sfs_proto.c", "sys/net/link.c", "sys/net/link.h", "sys/net/link_bulk.inc", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/bulk_wire.h", "sys/net/link_notify.c", "sys/kern/kstring_c.c", "sys/include/endian_le.h", "tests/support/fixtures/lan_bulk_link_host.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
+sources = ["tests/support/fixtures/fail.h", "tests/system/lan_bulk_link.py", "tests/support/fixtures/sfs_link_scope.c", "sys/fs/vfs.c", "sys/fs/serialfs/sfs_session_fg.c", "sys/fs/serialfs/sfs_lan_config.c", "sys/fs/serialfs/sfs_client.c", "sys/fs/serialfs/serialfs_persistent.c", "sys/fs/serialfs/sfs_link_io.c", "sys/kern/dev/device_host.c", "lib/crc32.c", "sys/platform/pc98/platform_osri.h", "sys/platform/pc98/platform_install_management.h", "sys/fs/vfs_fd.c", "sys/fs/vfs.h", "sys/fs/serialfs/serialfs.c", "sys/fs/serialfs/serialfs.h", "sys/fs/serialfs/sfs_proto.c", "sys/net/link.c", "sys/net/link.h", "sys/net/link_bulk.inc", "sys/net/link_host_api.inc", "sys/net/link_rx.inc", "sys/net/bulk_wire.h", "sys/net/link_notify.c", "sys/kern/kstring_c.c", "sys/include/endian_le.h", "tests/support/fixtures/lan_bulk_link_host.c", "tests/support/fixtures/sfs_stale_peer/io.h", "tools/ops/kernel_includes.py"]
 environment = "linux-x86-cross"
 x86_seconds = { pc98 = 5 }
 arch = { x86 = ["pc98"] }
@@ -21180,6 +21180,24 @@ mutations = [
     { id = "forget_retries", config = "pc98", when = "after_build", replace = "sys/net/link_host_api.inc", old = "e->rel_tries = (!e->req_acked || e->wlen) ? e->retries : 0;", new = "e->rel_tries = 0;", fail = "scope mismatch 5" },
     { id = "skip_reopen", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/sfs_link_io.c", old = "if (rc == OS32_ERR_STALE && !written)", new = "if (0)", fail = "scope mismatch 5" },
     { id = "ignore_hostdown", config = "pc98", when = "after_build", replace = "sys/fs/serialfs/serialfs_persistent.c", old = "if (rc != 0) return rc;", new = "if (rc != 0) return 0;", fail = "scope mismatch 2" },
+]
+
+[[check]]
+id = "sfs_lan_config"
+class = "kernel"
+spec = { path = "docs/design/fs/serialfs/serialfs_persistent.md", section = "sfs_lan_config" }
+subsystem = "system"
+level = "L1"
+sources = ["tests/support/fixtures/fail.h", "tests/support/fixtures/sfs_lan_config.c", "tools/ops/kernel_includes.py", "sys/fs/serialfs/sfs_lan_config.c", "sys/fs/serialfs/serialfs.h", "sys/kern/kstring_c.c", "sys/kern/init/sysconfig.h", "sys/include/config.h", "sys/include/net_eth.h"]
+environment = "python"
+arch = { host = ["local"] }
+needs = []
+expect = "未設定時の両既定値、system の明示値、netcd 優先と選択先の MAC の空・正・誤を照合"
+limits = "設定の読取りは模型。実際の起動と NIC は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "ignore_netcd", config = "local", when = "after_build", replace = "sys/fs/serialfs/sfs_lan_config.c", old = "if (!out->enabled && sysconfig_get_int", new = "if (sysconfig_get_int", fail = "FAIL netcd-first" },
+    { id = "ignore_unset", config = "local", when = "after_build", replace = "sys/fs/serialfs/sfs_lan_config.c", old = '"SFS_LAN", unset', new = '"SFS_LAN", 0', fail = "FAIL pm-default" },
 ]
 
 [[check]]

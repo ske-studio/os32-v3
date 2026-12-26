@@ -1357,6 +1357,7 @@ OWN_ASM_CONTRACT += sys/arch/ppc/sqlite_stack_ppc.S|sys/include/sqlite_stack_con
 OWN_FILE += tests/support/fixtures/lan_bulk_host.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_link_contract.c|開発・検査用実装|-
 OWN_FILE += tests/support/fixtures/lan_bulk_rx_host.c|開発・検査用実装|-
+OWN_FILE += sys/fs/serialfs/sfs_lan_config.c|共通実装|-
 OWN_FILE += sys/fs/serialfs/sfs_link_io.c|共通実装|-
 OWN_FILE += sys/fs/serialfs/sfs_bulk.c|共通実装|-
 OWN_FILE += tests/support/fixtures/lan_bulk_link_host.c|開発・検査用実装|-

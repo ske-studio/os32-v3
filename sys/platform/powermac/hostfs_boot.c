@@ -9,8 +9,9 @@
 #include "sys/kern/idle_work.h"
 #endif
 
-int pm_hostfs_boot(u32 tb_hz)
+int pm_hostfs_boot(u32 tb_hz, int rc, int enabled)
 {
+    if (!rc && !enabled) return 0;
     struct SfsPersistentConfig cfg = {
         .lan_enabled = 1,
 #if KBOOT_LINK
@@ -22,9 +23,9 @@ int pm_hostfs_boot(u32 tb_hz)
     };
 #if KBOOT_LINK
     (void)tb_hz;
-    int rc = idle_work_register(sfs_link_poll);
+    if (!rc) rc = idle_work_register(sfs_link_poll);
 #else
-    int rc = pm_hfs_set_clock(tb_hz);
+    if (!rc) rc = pm_hfs_set_clock(tb_hz);
 #endif
     if (!rc) rc = serialfs_init();
     if (!rc) rc = sfs_persistent_start(&cfg);

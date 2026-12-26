@@ -99,6 +99,7 @@ def verify_deleted_paths(rows):
 
 # Required REDs for the ordinary configurations in the fixed comparison cases.
 FIXED_MUTATIONS = {
+    ("sfs_lan_config", "local"): ["ignore_netcd", "ignore_unset"],
     ("kapi_range", "pc98"): (
         "dev_info_unbounded drop_stat64_path kapi_range_copy_tail kapi_range_skip_shared_tail "
         "kapi_range_ignore_rw kapi_range_foreign_payload kapi_range_table_payload"
@@ -345,6 +346,7 @@ def verify_fixed_plans(rows, inventory):
     gdt = "sys/arch/x86/kernel/gdt.c"
     iso = "tools/ci/compare_install_iso.py"
     cases = [
+        ("tests/system/sfs_lan_config.py", {("sfs_lan_config", "local")}, "none", [], False, False),
         ("tests/system/ppc_mcheck.py", {("ppc_mcheck", "powermac")}, "none", [], False, False),
         ("tests/system/ppc_ram_sizes.py", set(), "none", ["powermac"], False, False),
         ("tests/system/high_ram.py", {("high_ram", "host")}, "none", [], False, False),

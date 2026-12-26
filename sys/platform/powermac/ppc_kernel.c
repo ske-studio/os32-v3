@@ -52,7 +52,7 @@
 #include "clock_source.h"
 #include "kernel_tick.h"
 #include "wall_time.h"
-#if KBOOT_LINK
+#if KBOOT_LINK || KBOOT_SH
 #include "sys/kern/idle_work.h"
 #endif
 
@@ -77,6 +77,9 @@
 #include "sys/kern/gfx/osri/gfx_osri_boot.h"
 #include "input_boot.h"
 #include "hostfs.h"
+#include "bootlog.h"
+#include "kstring.h"
+#include "sys/fs/serialfs/serialfs.h"
 #if KBOOT_LINK
 #include "sys/platform/powermac/link_platform.h"
 #endif
@@ -591,6 +594,17 @@ void platform_boot_services(void)
 #endif
     }
 #endif
+#if KBOOT_SH
+    int hostfs_rc = 0;
+    struct sfs_lan_config lan = { .enabled = 1 };
+#if KBOOT_LINK
+    if (root_ready) {
+        hostfs_rc = sfs_lan_config_read(1, &lan);
+        if (!hostfs_rc && lan.fixed)
+            kmemcpy(lan_boot.peer_mac, lan.peer, sizeof(lan.peer));
+    }
+#endif
+#endif
     if (!work_rc && dev->gmac_ready && lan_log_rc == 0) {
 #if KBOOT_SH && KBOOT_LINK
         lan_started = pm_lan_start(&lan_boot) == LAN_OK;
@@ -625,7 +639,7 @@ void platform_boot_services(void)
 #if KBOOT_SH
     if (!root_ready) return;
     {
-        (void)pm_hostfs_boot(info->tb_hz);
+        (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);
 #if OS32_FEATURE_IDE
         if (pm_root_unit == -1) pm_ide_boot();
         pm_cd_boot();
@@ -682,6 +696,8 @@ void platform_boot_run(void)
 #endif
         if (!checking) pm_exec_boot();
         boot_splash_end();
+        idle_work_run();
+        bootlog_save();
         shell_loop_run(&pm_shell_loop_ops);
     }
 #endif

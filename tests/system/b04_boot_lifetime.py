@@ -65,7 +65,7 @@ void b04_report(const char *stage)
              '        root_ready = start_media_root(info);\n        b04_report("root");'),
             ("    if (!root_ready) return;",
              '    idle_work_run();\n    b04_report("handoff");\n    if (!root_ready) return;'),
-            ("        (void)pm_hostfs_boot(info->tb_hz);", r'''        int host_rc = pm_hostfs_boot(info->tb_hz);
+            ("        (void)pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);", r'''        int host_rc = pm_hostfs_boot(info->tb_hz, hostfs_rc, lan.enabled);
         kprintf(7, "B04 host %d %d\r\n", host_rc, vfs_is_mounted("/host"));'''),
             ("        pm_usb_boot(info->tb_hz);",
              r'''        kprintf(7, "B04 usb_entry %u\r\n", meter.usb);

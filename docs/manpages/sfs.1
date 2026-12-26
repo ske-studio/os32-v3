@@ -58,7 +58,8 @@ rshell を抜ける。
 
 通信の形が変わる版へは、旧いホストの道具のまま `sfs run hsync boot` → 再起動 →
 道具の更新 → 残りの順で更新する。PC-98 では `sfs lan on` と `sfs lan off` が
-`/etc/system.cfg` の SFS_LAN を 1 と 0 に切り替える。既定は 0。設定は次の起動から有効。
+`/etc/system.cfg` の SFS_LAN を 1 と 0 に切り替える。既定は PC-98 で 0、PowerMac で 1。設定は次の起動から有効。
+PowerMac で off にすると /host と netcd の登録を止める。直列端子がないため、起動ログと rshell 用の LAN リンクは残る。
 on 直後にシリアルの rshell から `sfs run` を送ると、その場で常駐を始める。
 常駐中はコマンドが終わっても /host が見える。off 後も再起動までは LAN を使う。
 ネット CD の起動 FD では /etc/netcd.cfg が決めるので、sfs lan off は効かない。
