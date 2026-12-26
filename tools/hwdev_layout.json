@@ -617,6 +617,7 @@
       "font_source_close",
       "font_source_open",
       "font_source_read_at",
+      "fwd_trial",
       "get_tick",
       "gfx2_adapter_count",
       "gfx2_adapter_gen",

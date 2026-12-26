@@ -1,7 +1,7 @@
 {
   "generations": {"os32x_format": 5, "kapi_abi": 6, "memory_layout": 4, "shlib_protocol": 3},
-  "version": 117,
-  "func_capacity": 384,
+  "version": 118,
+  "func_capacity": 400,
   "crt_kapi_symbol": "os32_kapi_v117",
   "data_fields": [
     {
@@ -1621,6 +1621,7 @@
      "body": "if (!exec_disk_write_allowed()) return -1;\nreturn platform_fat_format(drv);"},
     {"name": "dev_info", "target": "dev_api_info", "ret": "int",
      "args": ["int idx", "OS32_DevInfo *out", "u32 size"],
-     "out": [{"arg": "out", "size": "size"}]}
+     "out": [{"arg": "out", "size": "size"}]},
+    {"name": "fwd_trial", "ret": "int", "args": ["int x"], "body": "return x + 118;"}
   ]
 }

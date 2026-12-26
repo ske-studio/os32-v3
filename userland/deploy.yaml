@@ -359,6 +359,11 @@ filesystem:
       tags: [test]
       class: kernel
       run: /usr/bin/mem_stat_test.bin
+    - host: "{user}/diag/fwd_trial.bin"
+      guest: /usr/bin/
+      tags: [test]
+      class: kernel
+      run: /usr/bin/fwd_trial.bin
     - host: "{user}/diag/mem_map_test.bin"
       guest: /usr/bin/
       tags: [test]

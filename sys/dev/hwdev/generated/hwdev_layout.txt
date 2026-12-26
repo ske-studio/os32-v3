@@ -1002,7 +1002,7 @@ offset	KdebugPeek.tag	28
 member_size	KdebugPeek.tag	4
 offset	KdebugPeek.width	8
 member_size	KdebugPeek.width	4
-size	KernelAPI	1552
+size	KernelAPI	1616
 align	KernelAPI	4
 offset	KernelAPI.av_focus_get	940
 member_size	KernelAPI.av_focus_get	4
@@ -1116,6 +1116,8 @@ offset	KernelAPI.font_source_open	632
 member_size	KernelAPI.font_source_open	4
 offset	KernelAPI.font_source_read_at	636
 member_size	KernelAPI.font_source_read_at	4
+offset	KernelAPI.fwd_trial	1236
+member_size	KernelAPI.fwd_trial	4
 offset	KernelAPI.get_tick	16
 member_size	KernelAPI.get_tick	4
 offset	KernelAPI.gfx2_adapter_count	992
@@ -1296,8 +1298,8 @@ offset	KernelAPI.install_rescan	396
 member_size	KernelAPI.install_rescan	4
 offset	KernelAPI.io_pump	64
 member_size	KernelAPI.io_pump	4
-offset	KernelAPI.kapi_reserved	1236
-member_size	KernelAPI.kapi_reserved	316
+offset	KernelAPI.kapi_reserved	1240
+member_size	KernelAPI.kapi_reserved	376
 offset	KernelAPI.kbd_diag	768
 member_size	KernelAPI.kbd_diag	4
 offset	KernelAPI.kbd_diag_log	772

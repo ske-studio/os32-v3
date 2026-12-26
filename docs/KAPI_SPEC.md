@@ -1,4 +1,4 @@
-# KernelAPI v117 仕様書
+# KernelAPI v118 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,7 +16,7 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **117** |
+| 現在のバージョン | **118** |
 | 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 305・空き 79)。データ欄は **0x08 に固定** (§4-0) |
 
 ---
@@ -89,7 +89,7 @@ make programs
 
 ### §3-2 版番号と前方互換
 
-現行は v117、KAPI ABI 世代 6。番号と署名は §3-5 の生成表を参照する。
+現行は v118、KAPI ABI 世代 6。番号と署名は §3-5 の生成表を参照する。
 実装を取り込む順に版を上げる。エラー番号は `os32_kapi_shared.h` の定義を確認して既存の意味を保つ。
 
 - 同じ世代では関数を末尾に足す。容量を増やしてもデータ欄と既存関数の位置を保つ。
@@ -619,6 +619,7 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 | 0x4C8 | sys_fstat64 | `int(int fd, OS32_Stat64 *buf, u32 size)` |
 | 0x4CC | fat_format | `int(int drv)` |
 | 0x4D0 | dev_info | `int(int idx, OS32_DevInfo *out, u32 size)` |
+| 0x4D4 | fwd_trial | `int(int x)` |
 
 <!-- KAPI functions end -->
 
