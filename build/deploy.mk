@@ -110,4 +110,4 @@ prune-source-extra-delete:
 
 .PHONY: prune-source-extra prune-source-extra-delete
 
-deploy deploy-u3 deploy-kernel deploy-nhd: build/out/rhythm.pak
+deploy deploy-u3 deploy-kernel deploy-nhd: build/out/rhythm.pak build/out/messages.db

@@ -40,6 +40,47 @@ def verify(config):
                     target.replace("msgstr", "msgid_plural")):
             if not generate(bad):
                 raise Failure("invalid translation accepted")
+        (base / "ja.po").write_text(target)
+
+        external = root / "external"
+        po = external / "assets/i18n"
+        po.mkdir(parents=True)
+        (external / "main.c").write_text("os32_msg(M_OTHER);")
+        original = source.replace("common", "app:tool").replace("test", "other")
+        translation = original.replace("%s %d", "%2$d %1$s")
+        (po / "en.po").write_text(original)
+        (po / "ja.po").write_text(translation)
+
+        def generate_tree(tree, option, path):
+            return subprocess.run([sys.executable, "tools/gen_messages.py", "--root", tree,
+                                   "--out", tree, option, path], capture_output=True)
+
+        def combined():
+            return generate_tree(root, "--also", external)
+
+        if combined().returncode or generate_tree(external, "--common", base).returncode:
+            raise Failure("valid external catalogue rejected")
+        with sqlite3.connect(root / "messages.db") as db:
+            if db.execute("SELECT text FROM messages WHERE scope='app:tool'").fetchall() != [("%2$d %1$s",)]:
+                raise Failure("external translation missing")
+        if ((root / "gen/i18n/msg_tool.h").exists() or (external / "messages.db").exists()
+                or not (external / "gen/i18n/msg_tool.h").exists()
+                or not (external / "gen/i18n/msg_common.h").exists()):
+            raise Failure("wrong external outputs")
+        outputs = [root / "messages.db", root / "gen/i18n/msg_common.h"]
+        times = [p.stat().st_mtime_ns for p in outputs]
+        if combined().returncode or times != [p.stat().st_mtime_ns for p in outputs]:
+            raise Failure("unchanged catalogue rewritten")
+        (base / "en.po").write_text(source + original)
+        if not combined().returncode:
+            raise Failure("duplicate external message accepted")
+        (base / "en.po").write_text(source)
+        (po / "ja.po").write_text(translation.replace("$s", "$d"))
+        if not combined().returncode:
+            raise Failure("external argument mismatch accepted")
+        (po / "ja.po").unlink()
+        if b"os32-userland is out of date" not in combined().stderr:
+            raise Failure("missing external catalogue diagnostic")
 
 
 if __name__ == "__main__":

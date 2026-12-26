@@ -2,7 +2,11 @@
 
 ## 辞書の生成
 
-assets/i18n/en.po の区分とキーが原典。ja.po の fuzzy と未訳は英語を使う。
+本体と os32-userland はそれぞれ自分の命令の文言を持ち、common は本体に置く。
+外は `--common` で SDK の po から common を借りてヘッダだけを作る。
+本体は外の木がある時に `--also os32-userland` で両方を検査し、
+本体のヘッダと全区分の messages.db を作る。同じ内容なら書き直さない。
+各木の assets/i18n/en.po の区分とキーが原典。ja.po の fuzzy と未訳は英語を使う。
 区分は common または app:名前。番号はキーの CRC32 で、共通と個別を合わせても
 別のキーと衝突してはならない。意味を変える時は新しいキーを使う。
 tools/gen_messages.py は C と Rust の英語定数と、言語・区分・番号を主キーとする

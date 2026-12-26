@@ -15,7 +15,7 @@ static int record_output(FILE *stream, const char *format, ...)
 
 #define fprintf record_output
 #define main osriview_main
-#include "userland/cmds/osriview.c"
+#include "os32-userland/osriview.c"
 #undef main
 #undef fprintf
 

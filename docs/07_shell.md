@@ -163,8 +163,8 @@ LAN で出力が 8 KiB を越えると古い行が落ちる。その時は標準
 
 `df [-k] [PATH]` はマウント別の容量と空きを表示する。起動 FD には入らない。
 
-**外部コマンド** (`/bin` に配置、`userland/cmds/`):
-`cal` `cfg` `df` `diff` `du` `find` `grep` `hclip` `hdate` `head` `hexdump` `ime` `imgconv` `imgview` `less` `lpr` `man` `more` `sleep` `sort` `stat` `tail` `tar` `tee` `touch` `v86` `wget` `wc`
+**外部コマンド** (`/bin` に配置、cfg・grep・hexdump・less・v86 は `userland/cmds/`、ほかは `os32-userland/`):
+`cal` `cfg` `df` `diff` `du` `find` `grep` `hclip` `hdate` `head` `hexdump` `ime` `imgconv` `imgview` `less` `lpr` `man` `more` `osriview` `sleep` `sort` `stat` `tail` `tar` `tee` `touch` `v86` `wget` `wc`
 (`ime` は FEP の有効化/辞書操作、`v86` は V86 モードでのゲスト起動 (`-g` は実機の ROM の INT 18h AH=31h/30h の I/O 記録 — [05 §5-5](05_drivers.md))、`cfg` は設定レジストリ `/etc/settings.db` の get / set / list / status / init / export — `docs/archive/settings/TASK_S2.md` §2)
 (Host Services (KAPI v51 の host_*、WSL2 の `host_agent.py` が要る、`docs/archive/network/TASK_N3.md`): `wget <url> [file]` は URL 取得 (http_status 確定後にファイル作成、非 200 は捨てて終了 1)、`imgconv <元> <保存先>` はホストの `/file/<相対パス>` または HTTP(S) の画像を OSRI で保存し、`osriview <保存先>` で表示する、`imgview <元>` は同じ元を全画面で表示 (Esc で終了)、`lpr <file>|-` は本文をホストのプリンタへ (basename の空白・制御文字を `_` に、`-` は stdin)、`hclip get|put <file>` はホストのクリップボード読み書き (1〜4096B)、`hdate` はホスト時刻を 1 行表示 (RTC は設定しない)。終了コード: 0 成功 / 1 業務失敗 / 2 リンク / 3 usage / 4 ローカル I/O)
 (`stat PATH...` は `sys_stat64` の結果を 1 パス 1 行で出す — 種別 / サイズ / `st_dev` (生値と `(dev_type << 8 | unit) + 1` の復号、[06_filesystem.md](06_filesystem.md) §6-1) / `st_ino` / mode / 時刻。存在しないパスは `stat: <path>: <理由>` で終了 1)

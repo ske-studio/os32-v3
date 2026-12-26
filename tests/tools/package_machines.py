@@ -13,10 +13,6 @@ from mkpkg import load_plan, plan_packages
 def check_userland(plan, root):
     checkout = root / "os32-userland"
     checkout.mkdir()
-    # Leave old outputs in both command globs, even with an empty checkout.
-    for directory in ("userland", "build/out/ppc-powermac/user"):
-        for name in ("cal", "sleep", "gzip"):
-            (root / directory / "cmds" / (name + ".bin")).touch()
     (root / "sdk").mkdir()
     (root / "sdk/kapi.json").write_bytes(Path("sdk/kapi.json").read_bytes())
     # Follow the delivery targets in a dry run. Stub unrelated build inputs.
@@ -53,10 +49,8 @@ def check_userland(plan, root):
 def verify(config):
     plan = load_plan("build/packages.yaml")
     with tempfile.TemporaryDirectory() as tmp:
-        # 実際の一覧の glob に、機種ごとに違う入力を与える。
-        for path in ("userland/cmds/cat.c", "userland/cmds/cat.bin", "docs/manpages/ver.1", "userland/cmds/pc98/v86.bin",
-                     "userland/diag/hw/gf_regs.hwb", "userland/diag/data/test.txt",
-                     "build/out/ppc-powermac/user/cmds/cat.bin"):
+        for path in ("docs/manpages/ver.1", "userland/cmds/pc98/v86.bin",
+                     "userland/diag/hw/gf_regs.hwb", "userland/diag/data/test.txt"):
             host = Path(tmp) / path
             host.parent.mkdir(parents=True, exist_ok=True)
             host.touch()
@@ -68,7 +62,7 @@ def verify(config):
         files = {g: h for _, _, pairs in packages for g, h in pairs}
         if "/boot/v86.mod" in files:
             raise Failure("PowerMac includes v86.mod")
-        if "/bin/v86.bin" in files or "/boot/vmkernel.lz4" in files or "/bin/cat.bin" not in files:
+        if "/bin/v86.bin" in files or "/boot/vmkernel.lz4" in files or "/bin/grep.bin" not in files:
             raise Failure("PowerMac command or kernel selection")
         # cdinst -u は、残す /home と /data へ書く荷物を断る。
         for machine in ("pc98", "powermac"):

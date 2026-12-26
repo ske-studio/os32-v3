@@ -543,12 +543,7 @@ filesystem:
     # MINIMAL は「起動して、HDD に入れて、壊れたときに直して、残りを取ってこられる」
     # レスキュー兼インストーラ (2026-09-25、ユーザー決定)。ここに挙げるのは直すときに
     # 許諾文を展開する lz4 と中身を見る less / grep / hexdump と設定を直す cfg だけ (install / cdinst / hsync は
-    # /sbin の行)。more / find / sort / head / tail / wc / tee / touch / sleep / diff / du /
-    # cal / man は下の個別行と glob (programs = NORMAL) に入る。2HD の起動 FD の空きのため
-    # (docs/08_build.md の「起動 FD と MINIMAL」)。
-    # 下の glob から exclude: で外し、ここで 1 本ずつ挙げる。足すときは両方直す
-    # (両方に残れば make check-packages-host がゲストパスの重複で、両方から
-    # 消えれば make check-manifests の 3 が「配備に無いバイナリ」で知らせる)。
+    # /sbin の行)。一般の命令は起動 FD の空きのため NORMAL に入れる。
     - host: "{user}/cmds/less.bin"
       guest: /bin/less.bin
       tags: [base]
@@ -572,6 +567,7 @@ filesystem:
       guest: /bin/v86.bin
       machines: [pc98]
       tags: [programs]
+    # 一般の命令と man は外の commands に従う。
     - host: {pc98: "build/out/os32-userland/x86-pc98/{command}.bin", powermac: "build/out/os32-userland/ppc-powermac/{command}.bin"}
       guest: /bin/{command}.bin
       tags: [programs]
@@ -580,33 +576,6 @@ filesystem:
       guest: /usr/man/{command}.1
       tags: [docs]
       source: os32-userland
-    - host: "{user}/cmds/*.bin"
-      guest: /bin/
-      type: glob
-      exclude:
-        - v86.bin
-        - fdisk.bin
-        - fsck.bin
-        - less.bin  # base (上で個別)
-        - grep.bin  # base (上で個別)
-        - hexdump.bin  # base (上で個別)
-        - cfg.bin  # base (上で個別)
-        - shell.bin
-        - install.bin
-        - cdinst.bin
-        - crash.bin
-        - restest.bin
-        - edit.bin
-        - gfx_demo.bin
-        - demo1.bin
-        - ekakiuta.bin
-        - vbzview.bin
-        - vdpview.bin
-        - mgxview.bin
-        - spr_test.bin
-        - raster.bin
-        - mdview.bin
-      tags: [programs]
     # --- マニュアルページ → /usr/man/ ---
     - host: "docs/manpages/*.1"
       guest: /usr/man/

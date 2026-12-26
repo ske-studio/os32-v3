@@ -1,13 +1,15 @@
 """Run the external commands with the same syscall fixture as core commands."""
 import binascii
 import gzip
+import tarfile
 from pathlib import Path
 import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, main, require
-from tests.system.utils import RT, compiler, fixture
+from tests.support.messages import message_include
+from tests.system.utils import RT, compiler, fixture, long_input
 
 TREE = Path("os32-userland")
 BRIDGE = TREE / "userland/cmds/utils"
@@ -15,6 +17,14 @@ BRIDGE = TREE / "userland/cmds/utils"
 
 def build_commands(out, pc):
     cc = compiler(pc)
+
+    messages = message_include(out, external=True)
+    for name in ("stat", "du", "tar", "tail", "head", "wc"):
+        extra = ["os32-userland/lib/microtar/microtar.c", "-DMTAR_NO_STDIO"] if name == "tar" else []
+        subprocess.run([*cc, "-nostdlib", "-Wl,--gc-sections", "-DLARGE_COMMAND",
+                        "-Isdk/include", "-Isdk/include/os32", "-Iuserland/lib", "-Ios32-userland/lib/microtar", messages,
+                        RT, TREE / (name + ".c"), *extra, "-lc", "-lgcc", "-o", out / name],
+                       check=True)
 
     def compile_one(src):
         obj = out / (src.stem + ".o")
@@ -55,6 +65,53 @@ def build_commands(out, pc):
 def verify(config):
     runner, out, run, check = fixture(config)
     build_commands(out, config == "pc98")
+    if not run("stat big").startswith(b"big: FILE size=10737418240 "):
+        raise Failure("stat size above 4 GiB")
+    check("du .", expected=b"10737418240  .\n")
+    check("head big", expected=b"X")
+    if run("head overflow", status=1) != b"head: overflow: file too large\n":
+        raise Failure("head size limit")
+    if run("tar c archive big", status=1) != b"tar: big: too large (max 2047 MiB)\n":
+        raise Failure("tar size limit")
+    if run("tar c partial.tar unreadable", status=1) != b"tar: unreadable: read error\n":
+        raise Failure("tar directory read error")
+    if (out / "partial.tar").exists():
+        raise Failure("tar retained incomplete new archive")
+    (out / "a.tar").write_bytes(b"old archive")
+    run("tar c a.tar a.tar b")
+    with tarfile.open(out / "a.tar") as archive:
+        if (archive.getnames() != ["a.tar", "b"] or archive.getmember("a.tar").size != 0 or
+                archive.extractfile("b").read() != (out / "b").read_bytes()):
+            raise Failure("tar with the existing archive as first input")
+    check("wc big", expected=b" 0 1 1 big\n")
+    for args in ("tail overflow", "wc overflow"):
+        name, *_, path = args.split()
+        if run(args, status=1) != f"{name}: {path}: file too large\n".encode():
+            raise Failure(args + " size limit")
+
+    for name in ("wc", "tail"):
+        check_name = name.split()[0]
+        if run(name + " bad", status=1) != f"{check_name}: bad: read failed\n".encode():
+            raise Failure(name + " read error")
+
+    check("wc", b"", b"      0\n")
+    check("tail -1", b"old\n" + b"x" * 65536, b"x" * 65536)
+    data, lines = long_input(out)
+    counts = b" %d %d %d" % (data.count(b"\n"), len(data.split()), len(data))
+    check("wc long", expected=counts + b" long\n")
+    check("wc", data, counts + b"\n")
+    suffix = b"".join(lines[-7000:])
+    if run("tail -7000 long") != suffix or run("tail -7000", redirect="long") != suffix:
+        raise Failure("tail missed file end")
+    check("tail -1 big", expected=b"X\n")
+    check("tail -2", data, b"".join(lines[-2:]))
+    warning = b"tail: requested lines exceed the last 64 KiB of pipe input\n"
+    if run("tail -7000", data, status=1, error=warning) != data[-65536:]:
+        raise Failure("tail pipe suffix")
+    for sample in (b"", b"a\nb\n", b"a\nb", b"x" * 65536, b"x" * 65537 + b"\n"):
+        (out / "lines").write_bytes(sample)
+        check("tail -1 lines", expected=b"".join(sample.splitlines(True)[-1:]))
+
     block = bytes(range(256)) * 4096
     for data in (b"", b"abc", block):
         for name in ("sha256sum", "md5sum"):

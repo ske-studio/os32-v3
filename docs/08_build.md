@@ -51,7 +51,7 @@ SHA-256 を照合。第三者ミラーは使わない。プロキシは `https_p
 
 ### §8-2 ビルドパイプライン
 
-`make all` は `os32-userland/Makefile` があれば機種別 SDK で `os32-userland/commands` の一覧から組み、未取得なら外部コマンドと man ページを省く。
+`make all` は `os32-userland/Makefile` があれば機種別 SDK で `os32-userland/commands` の一覧から組み、未取得なら外部コマンドと man ページ、命令固有の文言を省く。
 
 候補 SHA を `wt/int-*` に push し、`restructure-build` の同じ run の最新 attempt が選択計画の集計まで成功したことを確かめる。清潔な候補作業木で fetch した origin/main を基点に、計画で選んだ機種の起動記録（媒体なしは `"boots": []`）を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` を回す。 [CI 設計](design/tools/ci/ci_v2.md)
 
@@ -249,8 +249,8 @@ os32-v3/
 │   ├── kern/       起動 (init/)、メモリ (mm/)、実行 (exec/)、割り込み、コンソール、FEP
 │   ├── net/        ネットワークの共通層 (link と一括転送の link_bulk.inc)
 │   └── platform/   機種依存の実装 (pc98/、powermac/)。PC-98 の V86 モニタは pc98/legacy/
-├── lib/            汎用ライブラリ (utf8, path, sqlite3, zlib, microtar 等。vendor したものは各ディレクトリの README.OS32 が出所とライセンスの正典)
-├── os32-userland/  公開サブモジュール (外部コマンドと man ページ)
+├── lib/            汎用ライブラリ (utf8, path, sqlite3, zlib 等。vendor したものは各ディレクトリの README.OS32 が出所とライセンスの正典)
+├── os32-userland/  公開サブモジュール (外部コマンドと man ページ、命令固有の文言)
 ├── userland/       ユーザー空間 (shell/, gshell/ (GUI シェル, Rust), system/, rust/ (libos32gui 等), lib/)
 │   ├── cmds/       命令。直下は共通、pc98/ は PC-98 専用
 │   ├── diag/       診断。直下は共通、x86/ は CPU 専用、pc98/ は機種専用
@@ -357,7 +357,7 @@ KernelAPI の構造体を変えたときは `make clean` → `make all` が必�
 #### 外部アプリ用の SDK
 
 `make sdk` は PC-98 用を `build/sdk/`、`make ARCH=ppc PLATFORM=powermac sdk` は PowerMac 用を `build/sdk-ppc/` に配る。
-文言の公開ヘッダが揃う段階（M）まで、両機種とも `libos32msg.a` と `os32_msg.o` は配布対象から外す。
+両機種の SDK に `libos32msg.a`、`include/msg/`、`bin/gen_messages.py` と本体の po を配る。
 [手本](../sdk/README.md) の hello を配布物と対象のクロスツールチェーンだけで組み、両機種で本体の ELF と OS32X に全バイト一致させる。
 配布した `lib/libos32nano.json` が壊れていれば `link_guard.py` がリンクを拒否する。
 
@@ -943,7 +943,9 @@ mkpkg が先に断る)。**`core` / `base` に足した物は `fd.exclude` 以�
 
 #### 命令を足す時に書く場所
 
-通常の命令を足す時は `userland/cmds/<名>.c` を置くと、両機種で自動的に組まれる。
+一般の命令は `os32-userland/` に .c と .1 を置き、commands に名前を足す。
+本体の命令を足す時は `userland/cmds/<名>.c` を置くと、両機種で自動的に組まれる。
+配備先は `userland/deploy.yaml` に命令ごとに 1 行追加する。
 CPU・機種専用の命令と診断は、それぞれの下の `<CPU>/`・`<機種>/` に置く。
 追加のコンパイルフラグ・リンク入力・依存は `build/apps.mk` に書く。
 検査を通すには、`build/sources/ownership.mk` の `OWN_COMPILE` の行 (組む構成) も書く。

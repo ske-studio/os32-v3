@@ -12,7 +12,7 @@ from tests.support.media import Failure, main
 def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "cli"
-        subprocess.run(["gcc", message_include(tmp), "-Itests/support/fixtures/i18n", "-std=gnu11", "-D__cdecl=", "-I.", "-Isdk/include/os32",
+        subprocess.run(["gcc", message_include(tmp, external=True), "-Itests/support/fixtures/i18n", "-std=gnu11", "-D__cdecl=", "-I.", "-Isdk/include/os32",
                         "-Iuserland/lib/host", "tests/support/fixtures/imgconv_result/cli.c",
                         "userland/lib/host/host_call.c", "userland/lib/host/host_conv.c",
                         "-o", exe], check=True)

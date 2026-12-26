@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #define main imgconv_main
-#include "userland/cmds/imgconv.c"
+#include "os32-userland/imgconv.c"
 #undef main
 
 static int scenario;

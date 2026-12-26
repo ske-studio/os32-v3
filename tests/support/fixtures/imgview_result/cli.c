@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #define main imgview_main
-#include "userland/cmds/imgview.c"
+#include "os32-userland/imgview.c"
 #undef main
 
 static int direct, copies, colors, scenario, closed, palettes, rows, presents, keys;

@@ -1,5 +1,5 @@
 #define main df_main
-#include "userland/cmds/df.c"
+#include "os32-userland/df.c"
 #undef main
 
 static int redirected(int fd) { return 0; }

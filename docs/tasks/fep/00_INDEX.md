@@ -93,7 +93,7 @@ P1→P2→P3 は独立して着手可能。P5 は描画バックエンド抽象�
 | `sys/kern/exec/exec_kapi_init.inc` (生成物) | | | ● | | | | KAPI 登録 (手編集しない) |
 | `sdk/kapi.json` | | | ● | | | | KAPI 定義 |
 | `sdk/include/os32/os32_kapi_shared.h` | | | ● | | | | 共有型定義 |
-| `userland/cmds/ime.c` | | | ● | | | | 新規シェルコマンド |
+| `os32-userland/ime.c` | | | ● | | | | 新規シェルコマンド |
 | `tools/kkc_build.py` | | | | ● | | | コスト式拡張 |
 | `build/kernel.mk` | ● | | | | ● | | C_KERNEL 追加 |
 

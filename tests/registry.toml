@@ -684,7 +684,7 @@ x86_seconds = { pc98 = 1 }
 spec = { path = "docs/tasks/fep/03_DICT_COMMAND.md", section = "1.1 モード操作の出力と終了値" }
 subsystem = "system"
 level = "L2"
-sources = ["userland/cmds/ime.c", "userland/cmds/ime_info.inc", "sdk/include/os32", "tests/support/fixtures/ime_result"]
+sources = ["os32-userland", "sdk/include/os32", "tests/support/fixtures/ime_result"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 weekly_only = ["pc98"]
@@ -692,7 +692,7 @@ needs = []
 expect = "ime on・mode は要求状態になれば従来の成功文と 0、未成立なら成功文なし・stderr に診断 1 行・終了値 1"
 limits = "ホストの KAPI stub を使う CLI 検査。ゲストの辞書ロードとモジュール公開は対象外"
 gates = ["push", "main"]
-mutations = [{ id = "skip_on_mode_check", config = "pc98", when = "after_build", replace = "userland/cmds/ime.c", old = "if (!api->ime_is_active() || api->ime_get_mode() != IME_MODE_HIRAGANA)", new = "if (!api->ime_is_active())", fail = "stuck on: rc=0" }]
+mutations = [{ id = "skip_on_mode_check", config = "pc98", when = "after_build", replace = "os32-userland/ime.c", old = "if (!api->ime_is_active() || api->ime_get_mode() != IME_MODE_HIRAGANA)", new = "if (!api->ime_is_active())", fail = "stuck on: rc=0" }]
 
 [[check]]
 id = "ppc_ata_guest"
@@ -4846,7 +4846,7 @@ x86_seconds = { pc98 = 159 }
 spec = { path = "docs/decisions/INPUT_E_DESIGN.md", section = "小段と受入（各段は登録・試験・所有宣言込みで差分は原則 ≤350 行、INPUT_HAL_DESIGN §10.4 の上限は各 ≤380 行）" }
 subsystem = "input"
 level = "L1"
-sources = ["tests/support/fixtures/input_policy/list_failure.c", "userland/lib/filer", "userland/shell/cmd_filer.c", "userland/cmds/man.c", "userland/cmds/find.c", "userland/cmds/du.c", "tests/support/fixtures/fail.h", "userland/lib/msg", "tools/gen_messages.py", "assets/i18n", "userland/shell/cmd_fs_shared.c", "userland/lib/rt/decimal64.h", "tests/support/product.py", "sys/hal/input/legacy_mode.c", "sys/fs/fat/fatfs_vfs_read_cache.inc", "sys/hal/block/dev.h", "tools/serialfs_host.py", "sys/kern/kstring.c", "sys/fs/fat/fatfs_vfs.c", "sys/fs/fat/fatfs_vfs_ops.inc", "sys/fs/fat/fatfs_fattime.inc", "sys/fs/isofs/iso9660.c", "sys/fs/isofs/iso9660.h", "sys/fs/isofs/iso9660_media.h", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "userland/lib/rt/ls.c", "sys/input/input_context.c", "sys/input/input_delivery.c", "sys/input/input_interrupt.c", "sys/fs/ext2/ext2_dir.c", "sys/fs/ext2/ext2_vfs.c", "sys/fs/vfs.c", "sys/kern/exec/ring3_ls.c", "sys/hal/input/legacy_ring.c", "userland/shell/ui.c", "userland/shell/sh_idle.inc", "userland/shell/rshell.c", "tests/support/fixtures/input_policy/list_scan.c", "tests/support/fixtures/input_policy/stop_prompt.c", "tests/support/fixtures/input_policy/transfer.c", "sys/platform/pc98/input/kbd.c", "sys/kern/exec/exec_abort.inc", "tests/support/fixtures/input_policy/pc98_stop.c", "userland/shell/cmd_output.h", "userland/shell/hwb_exec.c", "userland/shell/hwb_parse.c", "userland/shell/hwb_probe.c", "userland/shell/hwb_log.c", "userland/shell/cmd_dir.c", "userland/shell/cmd_file.c", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_hw.c", "userland/shell/sh_policy.inc", "tests/support/fixtures/input_policy/command.c", "tests/input/input_shell_policy.py", "sys/include/platform_hd_drive.h", "lib/path.h", "lib/serial_diag.h", "lib/sqlite3/os32_sqlite_vfs.h", "lib/utf8.h", "sdk/include/os32", "sys/arch/x86/arch_abi.h", "sys/arch/x86/arch_cpu.h", "sys/arch/x86/arch_exec_cache.h", "sys/arch/x86/arch_exec_kapi.h", "sys/arch/x86/arch_exec_selftest.h", "sys/arch/x86/arch_exec_storage.h", "sys/arch/x86/arch_input_interrupt.h", "sys/arch/x86/arch_jmp_storage.h", "sys/arch/x86/kernel/gdt.h", "sys/arch/x86/kernel/tss.h", "sys/arch/x86/x86_flags.h", "sys/dev/char/serial.h", "sys/dev/char/serial_irq.h", "sys/dev/input/kbd_status.h", "sys/fs/ext2/ext2.h", "sys/fs/ext2/ext2_ctx.h", "sys/fs/ext2/ext2_dir_directory.inc", "sys/fs/ext2/ext2_dir_rename.inc", "sys/fs/ext2/ext2_priv.h", "sys/fs/ext2/ext2_vfs_remove_path.inc", "sys/fs/fat/fatfs/diskio.h", "sys/fs/fat/fatfs/diskio_os32.h", "sys/fs/fat/fatfs/ff.h", "sys/fs/fat/fatfs/ffconf.h", "sys/fs/fd_redirect.h", "sys/fs/isofs/iso9660_dir_read.inc", "sys/fs/isofs/iso9660_dir_record.inc", "sys/fs/pc98pt.h", "sys/fs/pipe_buffer.h", "sys/fs/serialfs/serialfs.h", "sys/fs/serialfs/sfs_client.h", "sys/fs/serialfs/sfs_proto.h", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/vfs_name_rules.inc", "sys/fs/vfs_stdin.h", "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_emergency.h", "sys/hal/gfx/palette.h", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/gfx2_exec.h", "sys/hal/input/in2_int.h", "sys/hal/input/input_service.h", "sys/hal/input/input_work.h", "sys/hal/input/keymap.h", "sys/hal/input/pointer_service.h", "sys/hal/time/clock_service.h", "sys/include/abi.h", "sys/include/app_ids.h", "sys/include/appmem_types.h", "sys/include/av_contract.h", "sys/include/boot_token.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/con_sink.h", "sys/include/config.h", "sys/include/console.h", "sys/include/cpu.h", "sys/include/display_provider.h", "sys/include/endian_le.h", "sys/include/exec_arch.h", "sys/include/exec_caller_contract.h", "sys/include/exec_selftest.h", "sys/include/exec_wait_contract.h", "sys/include/fm_contract.h", "sys/include/font_fault_contract.h", "sys/include/gfx_format.h", "sys/include/gfx_hal.h", "sys/include/gfx_lifecycle.h", "sys/include/gfx_mode.h", "sys/include/hdprep_plan_contract.h", "sys/include/hwb_contract.h", "sys/include/ide_contract.h", "sys/include/ime_boot.h", "sys/include/inst_hdd_contract.h", "sys/include/inst_target.h", "sys/include/install_access.h", "sys/include/install_management.h", "sys/include/install_medium.h", "sys/include/io.h", "sys/include/kapi_call.h", "sys/include/kapi_call_generated.h", "sys/include/kapi_print.h", "sys/include/kapi_strings.h", "sys/include/kbd.h", "sys/include/kbd_contract.h", "sys/include/kbd_inject.h", "sys/include/kcg_contract.h", "sys/include/kdebug_measure.h", "sys/include/kprintf.h", "sys/include/kselftest_probe.h", "sys/include/ksetjmp.h", "sys/include/launch.h", "sys/include/legacy_guest.h", "sys/include/loop_contract.h", "sys/include/memmap.h", "sys/include/os_time.h", "sys/include/pci_dev_contract.h", "sys/include/pcm_contract.h", "sys/include/platform_device.h", "sys/include/platform_install_boot.h", "sys/include/port_service.h", "sys/include/probe_contract.h", "sys/include/redir_access.h", "sys/include/serial_contract.h", "sys/include/sys.h", "sys/include/syscall_code.h", "sys/include/text_screen.h", "sys/include/time_units.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/include/v86_contract.h", "sys/input/input_context.h", "sys/input/input_delivery.h", "sys/input/input_policy.h", "sys/kapi/input_policy_provider.h", "sys/kapi/kapi_db.h", "sys/kapi/kapi_host.h", "sys/kapi/kapi_host_notice.h", "sys/kapi/kapi_profile.h", "sys/kern/console/font_guard.h", "sys/kern/console/font_source.h", "sys/kern/console/unicode_file.h", "sys/kern/exec/appmem.h", "sys/kern/exec/appslot.h", "sys/kern/exec/exec.c", "sys/kern/exec/exec.h", "sys/kern/exec/exec_argv.inc", "sys/kern/exec/exec_entry_commit.inc", "sys/kern/exec/exec_fault.inc", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_font_guard.h", "sys/kern/exec/exec_font_lease.h", "sys/kern/exec/exec_gfx.h", "sys/kern/exec/exec_gfx_poll.h", "sys/kern/exec/exec_gui.h", "sys/kern/exec/exec_heap.h", "sys/kern/exec/exec_hooks.h", "sys/kern/exec/exec_hwb.h", "sys/kern/exec/exec_image.inc", "sys/kern/exec/exec_image_map.inc", "sys/kern/exec/exec_ime.h", "sys/kern/exec/exec_kapi_db.h", "sys/kern/exec/exec_kapi_init.inc", "sys/kern/exec/exec_launch.inc", "sys/kern/exec/exec_legacy.h", "sys/kern/exec/exec_reclaim.h", "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/exec_serial_diag.h", "sys/kern/exec/exec_shlib.h", "sys/kern/exec/exec_stdin.inc", "sys/kern/exec/exec_syscall.inc", "sys/kern/exec/exec_tramp_init.inc", "sys/kern/exec/exec_tramp_strings.inc", "sys/kern/exec/lease.h", "sys/kern/exec/os32x_hdr.h", "sys/kern/exec/owner_diag.h", "sys/kern/exec/ring3_ls.h", "sys/kern/exec/ring3_str.h", "sys/kern/exec/shell_service.h", "sys/kern/exec/surface_limits.h", "sys/kern/exec/surface_query.h", "sys/kern/gui.h", "sys/kern/idle_work.h", "sys/kern/ime/ime.h", "sys/kern/ime/ime_render.h", "sys/kern/ime/ime_store.h", "sys/kern/io_kapi.h", "sys/kern/kselftest.h", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/kern/mm/kmalloc.h", "sys/kern/mm/memory_boot.h", "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h", "sys/kern/mm/shlib.h", "sys/kern/mm/shm.h", "sys/kern/r1_fixture.h", "sys/net/nic.h", "sys/platform/pc98/bios_snapshot.h", "sys/platform/pc98/input/kbd.h", "sys/platform/pc98/input/kbd_fgpoll.inc", "sys/platform/pc98/legacy/v86_bios.h", "sys/platform/pc98/pc98.h", "sys/platform/pc98/platform_display_fallback.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_hwb_addr.h", "sys/platform/pc98/platform_hwb_session.h", "sys/platform/pc98/platform_input_caps.h", "sys/platform/pc98/platform_install_layout.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/platform_pic.h", "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/platform_io.h", "userland/lib/input/libos32input_policy.h", "userland/lib/input/libos32input_prompt.h", "userland/lib/save/libos32save.h", "userland/shell/cmd_fs_shared.h", "userland/shell/hdprep_plan.h", "userland/shell/hwb.h", "userland/shell/main.c", "userland/shell/serial_watchdog.h", "userland/shell/sh_args.inc", "userland/shell/sh_exec.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_ls.inc", "userland/shell/sh_pipe.inc", "userland/shell/sh_redraw.inc", "userland/shell/shell.h", "userland/system/inst_disk.h", "userland/system/inst_hdd.h"]
+sources = ["tests/support/fixtures/input_policy/list_failure.c", "userland/lib/filer", "userland/shell/cmd_filer.c", "os32-userland", "tests/support/fixtures/fail.h", "userland/lib/msg", "tools/gen_messages.py", "assets/i18n", "userland/shell/cmd_fs_shared.c", "userland/lib/rt/decimal64.h", "tests/support/product.py", "sys/hal/input/legacy_mode.c", "sys/fs/fat/fatfs_vfs_read_cache.inc", "sys/hal/block/dev.h", "tools/serialfs_host.py", "sys/kern/kstring.c", "sys/fs/fat/fatfs_vfs.c", "sys/fs/fat/fatfs_vfs_ops.inc", "sys/fs/fat/fatfs_fattime.inc", "sys/fs/isofs/iso9660.c", "sys/fs/isofs/iso9660.h", "sys/fs/isofs/iso9660_media.h", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "userland/lib/rt/ls.c", "sys/input/input_context.c", "sys/input/input_delivery.c", "sys/input/input_interrupt.c", "sys/fs/ext2/ext2_dir.c", "sys/fs/ext2/ext2_vfs.c", "sys/fs/vfs.c", "sys/kern/exec/ring3_ls.c", "sys/hal/input/legacy_ring.c", "userland/shell/ui.c", "userland/shell/sh_idle.inc", "userland/shell/rshell.c", "tests/support/fixtures/input_policy/list_scan.c", "tests/support/fixtures/input_policy/stop_prompt.c", "tests/support/fixtures/input_policy/transfer.c", "sys/platform/pc98/input/kbd.c", "sys/kern/exec/exec_abort.inc", "tests/support/fixtures/input_policy/pc98_stop.c", "userland/shell/cmd_output.h", "userland/shell/hwb_exec.c", "userland/shell/hwb_parse.c", "userland/shell/hwb_probe.c", "userland/shell/hwb_log.c", "userland/shell/cmd_dir.c", "userland/shell/cmd_file.c", "userland/shell/cmd_hdprep.c", "userland/shell/cmd_hw.c", "userland/shell/sh_policy.inc", "tests/support/fixtures/input_policy/command.c", "tests/input/input_shell_policy.py", "sys/include/platform_hd_drive.h", "lib/path.h", "lib/serial_diag.h", "lib/sqlite3/os32_sqlite_vfs.h", "lib/utf8.h", "sdk/include/os32", "sys/arch/x86/arch_abi.h", "sys/arch/x86/arch_cpu.h", "sys/arch/x86/arch_exec_cache.h", "sys/arch/x86/arch_exec_kapi.h", "sys/arch/x86/arch_exec_selftest.h", "sys/arch/x86/arch_exec_storage.h", "sys/arch/x86/arch_input_interrupt.h", "sys/arch/x86/arch_jmp_storage.h", "sys/arch/x86/kernel/gdt.h", "sys/arch/x86/kernel/tss.h", "sys/arch/x86/x86_flags.h", "sys/dev/char/serial.h", "sys/dev/char/serial_irq.h", "sys/dev/input/kbd_status.h", "sys/fs/ext2/ext2.h", "sys/fs/ext2/ext2_ctx.h", "sys/fs/ext2/ext2_dir_directory.inc", "sys/fs/ext2/ext2_dir_rename.inc", "sys/fs/ext2/ext2_priv.h", "sys/fs/ext2/ext2_vfs_remove_path.inc", "sys/fs/fat/fatfs/diskio.h", "sys/fs/fat/fatfs/diskio_os32.h", "sys/fs/fat/fatfs/ff.h", "sys/fs/fat/fatfs/ffconf.h", "sys/fs/fd_redirect.h", "sys/fs/isofs/iso9660_dir_read.inc", "sys/fs/isofs/iso9660_dir_record.inc", "sys/fs/pc98pt.h", "sys/fs/pipe_buffer.h", "sys/fs/serialfs/serialfs.h", "sys/fs/serialfs/sfs_client.h", "sys/fs/serialfs/sfs_proto.h", "sys/fs/vfs.h", "sys/fs/vfs_device.h", "sys/fs/vfs_name_rules.inc", "sys/fs/vfs_stdin.h", "sys/hal/gfx/gfx.h", "sys/hal/gfx/gfx_emergency.h", "sys/hal/gfx/palette.h", "lib/gfx2_pixel.h", "sys/hal/gfx/v2/gfx2_exec.h", "sys/hal/input/in2_int.h", "sys/hal/input/input_service.h", "sys/hal/input/input_work.h", "sys/hal/input/keymap.h", "sys/hal/input/pointer_service.h", "sys/hal/time/clock_service.h", "sys/include/abi.h", "sys/include/app_ids.h", "sys/include/appmem_types.h", "sys/include/av_contract.h", "sys/include/boot_token.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/con_sink.h", "sys/include/config.h", "sys/include/console.h", "sys/include/cpu.h", "sys/include/display_provider.h", "sys/include/endian_le.h", "sys/include/exec_arch.h", "sys/include/exec_caller_contract.h", "sys/include/exec_selftest.h", "sys/include/exec_wait_contract.h", "sys/include/fm_contract.h", "sys/include/font_fault_contract.h", "sys/include/gfx_format.h", "sys/include/gfx_hal.h", "sys/include/gfx_lifecycle.h", "sys/include/gfx_mode.h", "sys/include/hdprep_plan_contract.h", "sys/include/hwb_contract.h", "sys/include/ide_contract.h", "sys/include/ime_boot.h", "sys/include/inst_hdd_contract.h", "sys/include/inst_target.h", "sys/include/install_access.h", "sys/include/install_management.h", "sys/include/install_medium.h", "sys/include/io.h", "sys/include/kapi_call.h", "sys/include/kapi_call_generated.h", "sys/include/kapi_print.h", "sys/include/kapi_strings.h", "sys/include/kbd.h", "sys/include/kbd_contract.h", "sys/include/kbd_inject.h", "sys/include/kcg_contract.h", "sys/include/kdebug_measure.h", "sys/include/kprintf.h", "sys/include/kselftest_probe.h", "sys/include/ksetjmp.h", "sys/include/launch.h", "sys/include/legacy_guest.h", "sys/include/loop_contract.h", "sys/include/memmap.h", "sys/include/os_time.h", "sys/include/pci_dev_contract.h", "sys/include/pcm_contract.h", "sys/include/platform_device.h", "sys/include/platform_install_boot.h", "sys/include/port_service.h", "sys/include/probe_contract.h", "sys/include/redir_access.h", "sys/include/serial_contract.h", "sys/include/sys.h", "sys/include/syscall_code.h", "sys/include/text_screen.h", "sys/include/time_units.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/include/v86_contract.h", "sys/input/input_context.h", "sys/input/input_delivery.h", "sys/input/input_policy.h", "sys/kapi/input_policy_provider.h", "sys/kapi/kapi_db.h", "sys/kapi/kapi_host.h", "sys/kapi/kapi_host_notice.h", "sys/kapi/kapi_profile.h", "sys/kern/console/font_guard.h", "sys/kern/console/font_source.h", "sys/kern/console/unicode_file.h", "sys/kern/exec/appmem.h", "sys/kern/exec/appslot.h", "sys/kern/exec/exec.c", "sys/kern/exec/exec.h", "sys/kern/exec/exec_argv.inc", "sys/kern/exec/exec_entry_commit.inc", "sys/kern/exec/exec_fault.inc", "sys/kern/exec/exec_finish.inc", "sys/kern/exec/exec_font_guard.h", "sys/kern/exec/exec_font_lease.h", "sys/kern/exec/exec_gfx.h", "sys/kern/exec/exec_gfx_poll.h", "sys/kern/exec/exec_gui.h", "sys/kern/exec/exec_heap.h", "sys/kern/exec/exec_hooks.h", "sys/kern/exec/exec_hwb.h", "sys/kern/exec/exec_image.inc", "sys/kern/exec/exec_image_map.inc", "sys/kern/exec/exec_ime.h", "sys/kern/exec/exec_kapi_db.h", "sys/kern/exec/exec_kapi_init.inc", "sys/kern/exec/exec_launch.inc", "sys/kern/exec/exec_legacy.h", "sys/kern/exec/exec_reclaim.h", "sys/kern/exec/exec_schedule.inc", "sys/kern/exec/exec_serial_diag.h", "sys/kern/exec/exec_shlib.h", "sys/kern/exec/exec_stdin.inc", "sys/kern/exec/exec_syscall.inc", "sys/kern/exec/exec_tramp_init.inc", "sys/kern/exec/exec_tramp_strings.inc", "sys/kern/exec/lease.h", "sys/kern/exec/os32x_hdr.h", "sys/kern/exec/owner_diag.h", "sys/kern/exec/ring3_ls.h", "sys/kern/exec/ring3_str.h", "sys/kern/exec/shell_service.h", "sys/kern/exec/surface_limits.h", "sys/kern/exec/surface_query.h", "sys/kern/gui.h", "sys/kern/idle_work.h", "sys/kern/ime/ime.h", "sys/kern/ime/ime_render.h", "sys/kern/ime/ime_store.h", "sys/kern/io_kapi.h", "sys/kern/kselftest.h", "sys/kern/kstring.h", "sys/kern/kstring_c.c", "sys/kern/mm/kmalloc.h", "sys/kern/mm/memory_boot.h", "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h", "sys/kern/mm/shlib.h", "sys/kern/mm/shm.h", "sys/kern/r1_fixture.h", "sys/net/nic.h", "sys/platform/pc98/bios_snapshot.h", "sys/platform/pc98/input/kbd.h", "sys/platform/pc98/input/kbd_fgpoll.inc", "sys/platform/pc98/legacy/v86_bios.h", "sys/platform/pc98/pc98.h", "sys/platform/pc98/platform_display_fallback.h", "sys/platform/pc98/platform_ext2.h", "sys/platform/pc98/platform_hwb_addr.h", "sys/platform/pc98/platform_hwb_session.h", "sys/platform/pc98/platform_input_caps.h", "sys/platform/pc98/platform_install_layout.h", "sys/platform/pc98/platform_install_management.h", "sys/platform/pc98/platform_pic.h", "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/input_policy/include/stdio.h", "tests/support/fixtures/input_policy/include/string.h", "tests/support/fixtures/input_policy/platform_io.h", "userland/lib/input/libos32input_policy.h", "userland/lib/input/libos32input_prompt.h", "userland/lib/save/libos32save.h", "userland/shell/cmd_fs_shared.h", "userland/shell/hdprep_plan.h", "userland/shell/hwb.h", "userland/shell/main.c", "userland/shell/serial_watchdog.h", "userland/shell/sh_args.inc", "userland/shell/sh_exec.inc", "userland/shell/sh_launch.inc", "userland/shell/sh_ls.inc", "userland/shell/sh_pipe.inc", "userland/shell/sh_redraw.inc", "userland/shell/shell.h", "userland/system/inst_disk.h", "userland/system/inst_hdd.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -5032,7 +5032,7 @@ sources = ["tools/deploy_manifests.py", "tools/mkpkg.py", "build/packages.yaml",
 environment = "python"
 arch = { host = ["local"] }
 needs = []
-expect = "外の木の有無に応じて全体配布の可否と機種別の cal・sleep と man の各 1 件を照合する。PowerMac の計画に cat が入り v86.mod、v86.bin、vmkernel.lz4 と PC-98 の実行像が入らない。両機種の荷物に、cdinst -u が残す /home・/data へ書くファイルが無い"
+expect = "外の木の有無に応じて全体配布の可否と機種別の cal・sleep と man の各 1 件を照合する。PowerMac の計画に grep が入り v86.mod、v86.bin、vmkernel.lz4 と PC-98 の実行像が入らない。両機種の荷物に、cdinst -u が残す /home・/data へ書くファイルが無い"
 limits = "glob は仮の木で展開。荷物の生成と実行像の検査は含まない"
 gates = ["push", "main"]
 mutations = [
@@ -20387,7 +20387,7 @@ class = "util"
 spec = { path = "docs/decisions/gui/OSRI_VIEWER_DESIGN.md", section = "1. アプリ" }
 subsystem = "system"
 level = "L2"
-sources = ["userland/cmds/osriview.c", "sdk/include/os32", "tests/support/fixtures/osriview_result"]
+sources = ["os32-userland", "sdk/include/os32", "tests/support/fixtures/osriview_result"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -20395,12 +20395,12 @@ expect = "引数不正は usage のみ、取得失敗なら結果のみ。取得
 limits = "ホストの KAPI stub でコマンドを検査。実画面と入力は A6"
 gates = ["push", "main"]
 mutations = [
-    { id = "long_duration", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "seconds > 120", new = "seconds > 121", fail = "121" },
-    { id = "wrong_default", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "seconds = 30", new = "seconds = 31", fail = "31000" },
-    { id = "busy_message", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "return os32_msg(M_BUSY);", new = "return os32_msg(M_UNSUPPORTED);", fail = "rc=-17" },
-    { id = "skip_enter", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "api->gfx2_display_enter(GFX2_ENTER_BUILTIN, &adapter, &gen)", new = "(adapter = 0, 0)", fail = "invalid leave" },
-    { id = "skip_error_leave", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = "(void)api->gfx2_display_leave(adapter);", new = "if (rc >= 0) (void)api->gfx2_display_leave(adapter);", fail = "rc=-9" },
-    { id = "early_output", config = "local", when = "after_build", replace = "userland/cmds/osriview.c", old = '(void)api->gfx2_display_leave(adapter);', new = 'fprintf(rc < 0 ? stderr : stdout, "osriview: %s\n", result_message(rc)); (void)api->gfx2_display_leave(adapter); return rc < 0;', fail = "rc=0" },
+    { id = "long_duration", config = "local", when = "after_build", replace = "os32-userland/osriview.c", old = "seconds > 120", new = "seconds > 121", fail = "121" },
+    { id = "wrong_default", config = "local", when = "after_build", replace = "os32-userland/osriview.c", old = "seconds = 30", new = "seconds = 31", fail = "31000" },
+    { id = "busy_message", config = "local", when = "after_build", replace = "os32-userland/osriview.c", old = "return os32_msg(M_BUSY);", new = "return os32_msg(M_UNSUPPORTED);", fail = "rc=-17" },
+    { id = "skip_enter", config = "local", when = "after_build", replace = "os32-userland/osriview.c", old = "api->gfx2_display_enter(GFX2_ENTER_BUILTIN, &adapter, &gen)", new = "(adapter = 0, 0)", fail = "invalid leave" },
+    { id = "skip_error_leave", config = "local", when = "after_build", replace = "os32-userland/osriview.c", old = "(void)api->gfx2_display_leave(adapter);", new = "if (rc >= 0) (void)api->gfx2_display_leave(adapter);", fail = "rc=-9" },
+    { id = "early_output", config = "local", when = "after_build", replace = "os32-userland/osriview.c", old = '(void)api->gfx2_display_leave(adapter);', new = 'fprintf(rc < 0 ? stderr : stdout, "osriview: %s\n", result_message(rc)); (void)api->gfx2_display_leave(adapter); return rc < 0;', fail = "rc=0" },
 ]
 
 [[check]]
@@ -20541,7 +20541,7 @@ class = "util"
 spec = { path = "docs/decisions/network/CONV_IMAGE_DESIGN.md", section = "2. ゲストの契約" }
 subsystem = "system"
 level = "L2"
-sources = ["userland/cmds/imgconv.c", "userland/lib/host/host_conv.c", "userland/lib/host/host_call.c", "userland/lib/host/libos32host.h", "userland/lib/host/host_call_internal.h", "sdk/include/os32", "tests/support/fixtures/imgconv_result"]
+sources = ["os32-userland", "userland/lib/host/host_conv.c", "userland/lib/host/host_call.c", "userland/lib/host/libos32host.h", "userland/lib/host/host_call_internal.h", "sdk/include/os32", "tests/support/fixtures/imgconv_result"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -20551,7 +20551,7 @@ gates = ["push", "main"]
 mutations = [
     { id = "missing_convert", config = "local", when = "after_build", replace = "userland/lib/host/host_conv.c", old = "os32.conv.image CONVERT ", new = "os32.conv.image ", fail = "request line" },
     { id = "save_error_body", config = "local", when = "after_build", replace = "userland/lib/host/host_conv.c", old = "if (s->status != 200) return HOST_ESERVICE;", new = "(void)s;", fail = "file on 404" },
-    { id = "wrong_image_error", config = "local", when = "after_build", replace = "userland/cmds/imgconv.c", old = "422) printf(os32_msg(M_IMAGE));", new = "422) printf(os32_msg(M_MISSING));", fail = "rc=422" },
+    { id = "wrong_image_error", config = "local", when = "after_build", replace = "os32-userland/imgconv.c", old = "422) printf(os32_msg(M_IMAGE));", new = "422) printf(os32_msg(M_MISSING));", fail = "rc=422" },
 ]
 
 [[check]]
@@ -20560,7 +20560,7 @@ class = "util"
 spec = { path = "docs/decisions/network/CONV_IMAGE_DESIGN.md", section = "5. 全画面表示" }
 subsystem = "system"
 level = "L2"
-sources = ["userland/cmds/imgview.c", "userland/lib/host/host_conv.c", "userland/lib/host/host_call.c", "userland/lib/host/libos32host.h", "userland/lib/host/host_call_internal.h", "sdk/include/os32", "tests/support/fixtures/imgview_result"]
+sources = ["os32-userland", "userland/lib/host/host_conv.c", "userland/lib/host/host_call.c", "userland/lib/host/libos32host.h", "userland/lib/host/host_call_internal.h", "sdk/include/os32", "tests/support/fixtures/imgview_result"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -20568,8 +20568,8 @@ expect = "画面に合わせた要求、直接色での 16～255 番と INDEX8 �
 limits = "描画と KAPI は代役。実画面と通信は両機種の受入で確認"
 gates = ["push", "main"]
 mutations = [
-    { id = "imgview_reject_direct", config = "local", when = "after_build", replace = "userland/cmds/imgview.c", old = "v->colors && v->colors != 16", new = "v->colors != 16", fail = "request or drawing" },
-    { id = "wrong_cancel", config = "local", when = "after_build", replace = "userland/cmds/imgview.c", old = "printf(os32_msg(M_CANCELLED));", new = "printf(os32_msg(M_DISPLAY));", fail = "rc=200" },
+    { id = "imgview_reject_direct", config = "local", when = "after_build", replace = "os32-userland/imgview.c", old = "v->colors && v->colors != 16", new = "v->colors != 16", fail = "request or drawing" },
+    { id = "wrong_cancel", config = "local", when = "after_build", replace = "os32-userland/imgview.c", old = "printf(os32_msg(M_CANCELLED));", new = "printf(os32_msg(M_DISPLAY));", fail = "rc=200" },
 ]
 
 [[check]]
@@ -20647,6 +20647,7 @@ expect = "PO から番号と原文と訳が一致する表を作り、不正な�
 limits = "ホスト上の小さな入力と模擬環境。実機の画面と媒体は対象外"
 gates = ["push", "main"]
 mutations = [
+    { id = "omit_external_translation", config = "local", when = "after_build", replace = "tools/gen_messages.py", old = "catalog.update(other)", new = "if lang == 'en' or args.common: catalog.update(other)", fail = "external translation missing" },
     { id = "i18n_gen_mismatch", config = "local", when = "after_build", replace = "tools/gen_messages.py", old = "if target and arguments(target, True) != expected:", new = "if False:", fail = "invalid translation accepted" }]
 
 [[check]]
@@ -20736,17 +20737,15 @@ ppc_seconds = { powermac = 12 }
 spec = { path = "docs/07_shell.md", section = "§7-2 プログラム実行とPATH探索" }
 subsystem = "system"
 level = "L1"
-sources = ["sdk/include/stat32.h", "tests/support/messages.py", "tools/gen_messages.py", "assets/i18n", "lib/microtar", "tests/support/fixtures/utils/large.inc", "tests/support/fixtures/utils/crt_stat.c", "tests/support/fixtures/fail.h", "sdk/crt/syscalls.c", "userland/cmds/stat.c", "userland/cmds/du.c", "userland/cmds/tar.c", "userland/cmds/tail.c", "userland/cmds/head.c", "userland/cmds/hexdump.c", "userland/cmds/wc.c", "userland/cmds/grep.c", "userland/lib/rt/decimal64.h", "tests/support/fixtures/utils/runtime.c"]
+sources = ["sdk/include/stat32.h", "tests/support/messages.py", "tools/gen_messages.py", "assets/i18n", "tests/support/fixtures/utils/large.inc", "tests/support/fixtures/utils/crt_stat.c", "tests/support/fixtures/fail.h", "sdk/crt/syscalls.c", "userland/cmds/hexdump.c", "userland/cmds/grep.c", "userland/lib/rt/decimal64.h", "tests/support/fixtures/utils/runtime.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "10 GiB の模型で stat・du の全桁、head の先頭、tar・hexdump の拒否、wc・grep・tail の大容量指定と 64 KiB 境界を越える 4 コマンドの出力を確認する"
+expect = "grep と hexdump の大容量指定と 64 KiB 境界を越える出力を確認する"
 limits = "newlib と QEMU user で入出力を比較する。OS32 のシェルとファイルシステムは受入で確認する"
 gates = ["push", "main"]
 mutations = [
-    { id = "tar_ignore_list_error", config = "pc98", when = "after_build", replace = "userland/cmds/tar.c", old = "os32_ls(path, collect_cb, 0) < 0", new = "os32_ls(path, collect_cb, 0) < 0 && 0", fail = "tar c partial.tar unreadable exit 0:" },
-    { id = "grep_drop_partial", config = "pc98", when = "after_build", replace = "userland/cmds/grep.c", old = "bytes += sz;", new = "bytes += sz; used = 0;", fail = "grep lost split line" },
-    { id = "tail_first_block", config = "powermac", when = "after_build", replace = "userland/cmds/tail.c", old = "unsigned long long pos = end;", new = "unsigned long long pos = end = end > sizeof(buf) ? sizeof(buf) : end;", fail = "tail missed file end" }]
+    { id = "grep_drop_partial", config = "pc98", when = "after_build", replace = "userland/cmds/grep.c", old = "bytes += sz;", new = "bytes += sz; used = 0;", fail = "grep lost split line" }]
 
 [[check]]
 id = "utils_external"
@@ -20756,33 +20755,35 @@ ppc_seconds = { powermac = 20 }
 spec = { path = "docs/07_shell.md", section = "§7-2 プログラム実行とPATH探索" }
 subsystem = "system"
 level = "L1"
-sources = ["os32-userland", "tests/system/utils.py", "tests/support/fixtures/utils/runtime.c", "userland/lib/rt/decimal64.h", "sdk/include/os32/os32_kapi_shared.h"]
+sources = ["os32-userland", "sdk/include/stat32.h", "tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/lib/msg", "tests/support/fixtures/utils/large.inc", "tests/system/utils.py", "tests/support/fixtures/utils/runtime.c", "userland/lib/rt/decimal64.h", "sdk/include/os32/os32_kapi_shared.h"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "両 CPU の命令の出力がホストの結果と一致し、gzip の往復と破損検出、nkf の日本語往復が成立する"
+expect = "10 GiB の模型で stat・du・head・tar と wc・tail の境界を確認し、両 CPU の命令の出力がホストの結果と一致し、gzip の往復と破損検出、nkf の日本語往復が成立する"
 limits = "newlib と QEMU user で入出力を比較する。OS32 のシェルとファイルシステムは受入で確認する"
 gates = ["push", "main"]
 mutations = [
     { id = "gzip_instead_of_gunzip", config = "pc98", when = "after_build", replace = "os32-userland/userland/cmds/utils/gunzip.c", old = 'argv[0] = "gunzip";', new = 'argv[0] = "gzip";', fail = "gunzip output mismatch" },
-    { id = "full_target_retried", config = "pc98", when = "after_build", replace = "os32-userland/userland/cmds/utils/zlib.h", old = "written == 0 && size != 0", new = "0", fail = "gzip to a full target did not stop" }]
+    { id = "full_target_retried", config = "pc98", when = "after_build", replace = "os32-userland/userland/cmds/utils/zlib.h", old = "written == 0 && size != 0", new = "0", fail = "gzip to a full target did not stop" },
+    { id = "tar_ignore_list_error", config = "pc98", when = "after_build", replace = "os32-userland/tar.c", old = "os32_ls(path, collect_cb, 0) < 0", new = "os32_ls(path, collect_cb, 0) < 0 && 0", fail = "tar c partial.tar unreadable exit 0:" },
+    { id = "tail_first_block", config = "powermac", when = "after_build", replace = "os32-userland/tail.c", old = "unsigned long long pos = end;", new = "unsigned long long pos = end = end > sizeof(buf) ? sizeof(buf) : end;", fail = "tail missed file end" }]
 
 [[check]]
 id = "df_space"
 class = "util"
 x86_seconds = { pc98 = 2 }
 ppc_seconds = { core = 2 }
-spec = { path = "docs/manpages/df.1", section = "DESCRIPTION" }
+spec = { path = "docs/KAPI_SPEC.md", section = "ファイルシステム容量" }
 subsystem = "system"
 level = "L2"
-sources = ["sdk/include/stat32.h", "tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/lib/msg/os32_msg.h", "userland/cmds/df.c", "sdk/include/os32", "tests/support/fixtures/df.c"]
+sources = ["sdk/include/stat32.h", "tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/lib/msg/os32_msg.h", "os32-userland", "sdk/include/os32", "tests/support/fixtures/df.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["core"] }
 needs = []
 expect = "両 CPU の容量構造体とスロット位置、df の行単位の換算・使用率切り上げ・不明値・パス指定と -k を照合する"
 limits = "表示はホストの printf と模型の KAPI。実際の媒体はゲスト受入で確認する"
 gates = ["push", "main"]
-mutations = [{ id = "floor_usage", config = "pc98", when = "after_build", replace = "userland/cmds/df.c", old = "taken * 100 + fs->total_blocks - 1", new = "taken * 100", fail = "wrong df table" }]
+mutations = [{ id = "floor_usage", config = "pc98", when = "after_build", replace = "os32-userland/df.c", old = "taken * 100 + fs->total_blocks - 1", new = "taken * 100", fail = "wrong df table" }]
 
 [[check]]
 id = "hsync_space"

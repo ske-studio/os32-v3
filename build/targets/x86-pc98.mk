@@ -42,7 +42,7 @@ $(C_KERNEL_OBJ) $(ASM_KERNEL_OBJ) $(BUILD_ID_OBJ) $(R1_OBJECTS) \
     userland/diag/x86/kstr_asm_a.o userland/diag/x86/kstr_c_c.o \
     userland/diag/in2_test.o \
     $(patsubst %.c,%.o,$(C_CMDS) $(C_TESTS) $(wildcard userland/system/*.c)) \
-    lib/utf8_prog.o lib/lz4_prog.o lib/microtar/microtar_prog.o userland/lib/rt/pkg.o \
+    lib/utf8_prog.o lib/lz4_prog.o userland/lib/rt/pkg.o \
     userland/lib/gfx/ui.o $(MODULE_PROVIDER_OBJS) \
     $(RUST_LZ4_LIB) $(RUST_KAPI_RS) $(SDK_KAPI_HDR) sdk: | $(KAPI_GENERATED)
 

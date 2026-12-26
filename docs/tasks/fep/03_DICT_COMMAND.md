@@ -4,7 +4,7 @@
 > 優先度: **中** ／ 依存: KAPI 公開済 (`ime_*`)
 
 「ユーザー辞書管理コマンド」「辞書情報の表示」をまとめた
-外部プログラム `userland/cmds/ime.c` (シェルコマンド) の実装済み設計記録。
+外部プログラム `os32-userland/ime.c` (シェルコマンド) の実装済み設計記録。
 
 ---
 
@@ -79,7 +79,7 @@ ime user clear           学習辞書全消去 (確認プロンプト)
 | `sys/kern/exec/exec_kapi_init.inc` (生成物) | KAPI 登録 (手編集しない) |
 | `sdk/kapi.json` | KAPI 定義追記 |
 | `sdk/include/os32/os32_kapi_shared.h` | 共有型定義 + `IME_UserEntry` |
-| `userland/cmds/ime.c` | シェルコマンド本体 |
+| `os32-userland/ime.c` | シェルコマンド本体 |
 
 **テスト:**
 1. `ime user list` で学習済みエントリが頻度順に表示される。

@@ -33,8 +33,7 @@ SDK_LIB_HEADER_DIRS = math gfx db input asset tilemap filer mgx save ecs cfg mmt
 # ヘッダ・Rust バインディング・ドキュメントはすべてここから導出する。
 KAPI_VERSION := $(shell python3 -c "import json;print(json.load(open('sdk/kapi.json'))['version'])")
 
-# 文言の公開ヘッダが揃うまで、メッセージの内部ライブラリは両機種とも配布しない。
-SDK_ARCHIVES = $(filter-out $(LIBMSG_OBJ),$(ALL_LIB_ARCHIVES))
+SDK_ARCHIVES = $(ALL_LIB_ARCHIVES)
 ifeq ($(SDK_TARGET),ppc-powermac)
 SDK_OUT = build/sdk-ppc
 SDK_ARCHIVES += $(PPC_USER_NANO)
@@ -71,6 +70,11 @@ sdk:
 	@mkdir -p $(SDK_OUT)/include/rt
 	cp -p userland/lib/rt/*.h                $(SDK_OUT)/include/rt/
 	@# 共有 C の公開ヘッダ。実装は libos32gfx2.a に入っている (utf8_prog.o)。
+	cp -p sdk/include/stat32.h userland/lib/host/libos32host.h $(SDK_OUT)/include/
+	@mkdir -p $(SDK_OUT)/include/msg $(SDK_OUT)/i18n
+	cp -p userland/lib/msg/os32_msg.h userland/lib/msg/fs_error.h $(SDK_OUT)/include/msg/
+	cp -p tools/gen_messages.py $(SDK_OUT)/bin/
+	cp -p assets/i18n/en.po assets/i18n/ja.po $(SDK_OUT)/i18n/
 	cp -p lib/utf8.h                         $(SDK_OUT)/include/
 	cp -p $(SDK_ARCHIVES) $(SDK_OUT)/lib/
 	cp -p $(SDK_NANO_JSON) sdk/allocator/nano.LICENSE $(SDK_OUT)/lib/
@@ -83,7 +87,6 @@ ifeq ($(SDK_TARGET),ppc-powermac)
 	@mkdir -p $(SDK_OUT)/crt/ppc $(SDK_OUT)/bin/allocator $(SDK_OUT)/tools
 	cp -p $(PPC_USER_CRT) $(SDK_OUT)/crt/ppc/
 	cp -rp sdk/link/ppc $(SDK_OUT)/link/
-	cp -p sdk/include/stat32.h userland/lib/host/libos32host.h $(SDK_OUT)/include/
 	cp -p sdk/allocator/check_link.py sdk/allocator/check_link_target.py $(SDK_OUT)/bin/allocator/
 	cp -p tools/check_nano_inputs.py tools/check_nano_inputs_target.py $(SDK_OUT)/tools/
 else

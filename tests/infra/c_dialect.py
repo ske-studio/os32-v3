@@ -33,7 +33,8 @@ def verify(config):
         if Path("os32-userland/Makefile").is_file():
             sdk = Path("build/sdk").resolve()
             with chdir("os32-userland"):
-                external, _ = recipes(config, ("OS32_SDK=" + str(sdk), "all"))
+                external, _ = recipes(config, ("OS32_SDK=" + str(sdk),
+                                               "OUT=" + str(sdk.parent / "out/os32-userland/x86-pc98"), "all"))
                 errors.extend(check_objects(external, None)[0])
         else:
             print("NOT_APPLICABLE: external compiler probes require os32-userland")

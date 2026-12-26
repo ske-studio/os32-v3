@@ -544,7 +544,7 @@ userland/system/hsync.elf: lib/crc32_core.inc sys/kern/exec/os32x_hdr.c sys/kern
 # === ELF → RAW → OS32X BIN 変換 ===
 # ユーザーランドぶん。ゲームは game/Makefile が自前で持つ。
 # build/app.conf のキーはリポジトリルートからの拡張子なしパス
-# (例: userland/cmds/wc)。キーが実在するターゲットと
+# (例: userland/cmds/grep)。キーが実在するターゲットと
 # app.conf との一致を確かめる旧検査は撤去済み。ここを変更する際に tests/ に検査を追加する。
 # 列: 名前 APIバージョン ヒープサイズ [gfx|cui|gfx+cui|launcher]
 #   4 列目 gfx = 全画面 GFX を使う宣言 (OS32X_FLAG_GFX、mkos32x --gfx)。
@@ -722,7 +722,6 @@ clean-programs: clean-rust clean-gshell
 	rm -f userland/lib/rt/*.o
 	rm -f lib/lz4_prog.o lib/utf8_prog.o
 	rm -f lib/zlib/*.o
-	rm -f lib/microtar/*.o
 	rm -f $(BUILD_OUT)/unicode.bin tools/gen_unicode
 
 .PHONY: programs programs_base game sh lz4_cmd cdinst faultprobe

@@ -15,8 +15,8 @@ def verify(config):
     with tempfile.TemporaryDirectory() as tmp:
         obj = Path(tmp) / "ime.o"
         exe = Path(tmp) / "cli"
-        cc = ["gcc", message_include(tmp), "-Itests/support/fixtures/i18n", "-std=gnu11", "-D__cdecl=", "-Isdk/include/os32"]
-        subprocess.run([*cc, "-Dmain=ime_main", "-c", "userland/cmds/ime.c", "-o", obj], check=True)
+        cc = ["gcc", message_include(tmp, external=True), "-Itests/support/fixtures/i18n", "-std=gnu11", "-D__cdecl=", "-Isdk/include/os32"]
+        subprocess.run([*cc, "-Dmain=ime_main", "-c", "os32-userland/ime.c", "-o", obj], check=True)
         subprocess.run([*cc, "tests/support/fixtures/ime_result/cli.c", obj, "-o", exe], check=True)
         for args, message in [
             (["on"], "FEP enabled."),

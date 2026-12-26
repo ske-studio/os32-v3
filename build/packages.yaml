@@ -20,8 +20,7 @@
 #  レスキュー兼インストーラ** (2026-09-25、ユーザー決定)。起動 FD は fd.exclude を除いた集合なので
 #  2HD (1232KB) に収まる大きさに保つ。それ以外は NORMAL:
 
-#    - more / find / sort / head / tail / wc / tee / touch / sleep / diff / du / cal /
-#      man (programs)。直すには less / grep / hexdump / lz4 とシェルの組み込みで足りる
+#    - os32-userland の命令と man ページ (programs・docs)
 #    gui       → GUI      gshell、libos32gui.shlib、shlib を使うアプリ (filer /
 #                         edit_gui / about / 端末 t5a_display)、GUI の標準 font set (/usr/share/fonts、T7b-b3)。
 #                         shlib を使う試験アプリは test (DEBUG) のまま

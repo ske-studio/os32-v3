@@ -67,7 +67,7 @@ $(HD_USERLAND): userland-commands
 	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 $(HD_PKG_LIST): $(HD_USERLAND)
 $(HD_PKG_LIST): tests/support/registry.py | guest-test-scripts
-$(HD_PKG_LIST): $(HD_DATA) build/out/licenses/powermac-bsd.lz4 build/out/licenses/rust.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE lib/microtar/LICENSE $(KB_OUT)/splash.osri $(HD_MEDIA_FILES) $(KB_ELF) $(KB_SND_BINS) build/out/licenses/utils.lz4 docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h \
+$(HD_PKG_LIST): build/out/messages.db $(HD_DATA) build/out/licenses/powermac-bsd.lz4 build/out/licenses/rust.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE lib/microtar/LICENSE $(KB_OUT)/splash.osri $(HD_MEDIA_FILES) $(KB_ELF) $(KB_SND_BINS) build/out/licenses/utils.lz4 docs/manpages $(wildcard docs/manpages/*.1) tools/ppc/root_pair.py tools/ppc/root_lz4_layout.py tools/ppc/install_packages.py tools/mkpkg.py tools/mkmod.py tools/module_schema.py sdk/include/os32/os32_kapi_shared.h \
   build/packages.yaml build/core.yaml userland/deploy.yaml tools/deploy_manifests.py $(GUI_FONT_FILES) $(GUI_FONT_G16) build/ppc-install-boot.mk
 	python3 -B tools/mkpkg.py --plan build/packages.yaml --machine powermac --dir user=$(KB_SH_OUT) --dir out=$(KB_OUT) --dir bound=$(HD_DIR)/bound --output $(HD_DIR)
 	python3 -B tools/ppc/install_packages.py $(wordlist 1,4,$(HD_MEDIA_FILES)) $(KB_ELF)

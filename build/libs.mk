@@ -208,9 +208,6 @@ $(UTF8_OBJ): $(UTF8_SRC) lib/utf8.h $(SDK_KAPI_HDR) | $(ABI_CONTRACT_ORDER)
 $(LIB_PREFIX)lib/lz4_prog.o: lib/lz4.c lib/lz4.h lib/lz4_decode_core.inc | $(ABI_CONTRACT_ORDER)
 	@mkdir -p $(@D)
 	$(CC) $(LIB_FLAGS) -Ilib -Isys/kern -c $< -o $@
-$(LIB_PREFIX)lib/microtar/microtar_prog.o: lib/microtar/microtar.c lib/microtar/microtar.h | $(ABI_CONTRACT_ORDER)
-	@mkdir -p $(@D)
-	$(CC) $(LIB_FLAGS) -DMTAR_NO_STDIO -Ilib/microtar -c $< -o $@
 
 HSYNC_OBJ = $(addprefix $(LIB_PREFIX)userland/system/,bootjson.o core_json.o kstring_c.o)
 $(LIB_PREFIX)userland/system/bootjson.o: lib/bootjson.c lib/bootjson.h lib/corejson/core_json.h sys/kern/kstring.h
@@ -229,7 +226,7 @@ ALL_LIB_ARCHIVES += $(GFX2_OBJ) $(LIBDIR)/libos32tilemap.a $(LIBDIR)/libzinflate
 libs: $(ALL_LIB_ARCHIVES)
 
 ifneq ($(LIB_PREFIX),)
-LIB_OBJECTS := $(ALL_LIB_OBJ) $(UTF8_OBJ) $(HSYNC_OBJ) $(LIB_PREFIX)lib/lz4_prog.o $(LIB_PREFIX)lib/microtar/microtar_prog.o
+LIB_OBJECTS := $(ALL_LIB_OBJ) $(UTF8_OBJ) $(HSYNC_OBJ) $(LIB_PREFIX)lib/lz4_prog.o
 $(LIB_OBJECTS): build/libs.mk build/ppc-user.mk $(SDK_KAPI_HDR)
 -include $(LIB_OBJECTS:.o=.d)
 else

@@ -88,21 +88,21 @@ def number(key):
     return zlib.crc32(key.encode())
 
 
-def validate(en, ja, root):
+def validate(en, ja, roots):
     if ja.keys() - en.keys():
         raise ValueError('unknown translation')
     used = set()
-    for directory in (root / 'userland', root / 'sys/platform'):
+    for directory, platform in roots:
         for path in directory.rglob('*'):
-            if 'target' in path.parts:
+            if {'target', 'out'}.intersection(path.relative_to(directory).parts):
                 continue
             if path.name in ('platform_bootgfx.h', 'platform_install_layout.h', 'install_target.c') or (
-                    directory.name == 'userland' and path.suffix in ('.c', '.h', '.inc', '.rs')):
+                    not platform and path.suffix in ('.c', '.h', '.inc', '.rs')):
                 used.update(re.findall(r'\b(?:M_|m::)([A-Z0-9_]+)\b', path.read_text(errors='ignore')))
     for pair, (source, limits) in en.items():
         scope, key = pair
         target = ja.get(pair, ('', {}))[0]
-        if not source or symbol(key) not in used:
+        if not source or (scope != 'common' and symbol(key) not in used):
             raise ValueError(f'empty or unused {pair}')
         if scope != 'common' and ('common', key) in en and not target:
             raise ValueError(f'missing override {pair}')
@@ -119,7 +119,12 @@ def validate(en, ja, root):
     print('ja missing:', sum(not ja.get(pair, ('',))[0] for pair in en))
 
 
-def emit(out, en, ja, rust):
+def write_changed(path, text):
+    if not path.exists() or path.read_bytes() != text.encode():
+        path.write_text(text)
+
+
+def emit(out, en, ja, rust, local=None):
     scopes = {'common'} | {s for s, _ in en}
     for scope in sorted(scopes):
         name = scope.split(':')[-1]
@@ -129,6 +134,8 @@ def emit(out, en, ja, rust):
         keys = {k for _, k in pairs}
         if len({number(k) for k in keys}) != len(keys) or len({symbol(k) for k in keys}) != len(keys):
             raise ValueError(f'collision in {scope}')
+        if local is not None and scope not in local:
+            continue
         cap = sum(9 + len(ja[p][0].encode()) for p in pairs if p in ja and ja[p][0])
         lines = ['#pragma once']
         if scope != 'common':
@@ -149,9 +156,9 @@ def emit(out, en, ja, rust):
                    for text in (source, ja.get(pair if own else ('common', key), ('', {}))[0])
                    for match in SPEC.finditer(text.replace('%%', ''))):
                 rs.append(f'pub const {ident}: Msg = Msg({number(key)}, concat!({literal}, "\\0").as_bytes());')
-        (out / f'msg_{name}.h').write_text('\n'.join(lines) + '\n')
+        write_changed(out / f'msg_{name}.h', '\n'.join(lines) + '\n')
         if rust:
-            (out / f'msg_{name}.rs').write_text('\n'.join(rs) + '\n')
+            write_changed(out / f'msg_{name}.rs', '\n'.join(rs) + '\n')
 
 
 def database(out, ja):
@@ -172,7 +179,9 @@ def database(out, ja):
             db.commit()
         finally:
             db.close()
-        path.replace(out / path.name)
+        dest = out / path.name
+        if not dest.exists() or dest.read_bytes() != path.read_bytes():
+            path.replace(dest)
 
 
 def main():
@@ -180,14 +189,40 @@ def main():
     parser.add_argument('--root', type=Path, default=ROOT)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--rust', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--common', type=Path)
+    mode.add_argument('--also', type=Path)
     args = parser.parse_args()
     base = args.root / 'assets/i18n'
     en, ja = read_po(base / 'en.po'), read_po(base / 'ja.po')
-    validate(en, ja, args.root)
+    local = {'common'} | {scope for scope, _ in en}
+    roots = [(args.root / 'userland', False), (args.root / 'sys/platform', True)]
+    if args.common:
+        roots = [(args.root, False)]
+    if args.also:
+        roots.append((args.also, False))
+    if args.common or args.also:
+        for lang, catalog in [('en', en), ('ja', ja)]:
+            if args.common:
+                if any(scope == 'common' for scope, _ in catalog):
+                    raise ValueError('external common')
+                other = {p: v for p, v in read_po(args.common / (lang + '.po')).items()
+                         if p[0] == 'common'}
+            else:
+                path = args.also / 'assets/i18n' / (lang + '.po')
+                if not path.is_file():
+                    parser.error('os32-userland is out of date: run git submodule update --init os32-userland')
+                other = read_po(path)
+                if any(scope == 'common' for scope, _ in other):
+                    raise ValueError('external common')
+            if catalog.keys() & other.keys():
+                raise ValueError('duplicate message')
+            catalog.update(other)
+    validate(en, ja, roots)
     headers = args.out if args.rust else args.out / 'gen/i18n'
     headers.mkdir(parents=True, exist_ok=True)
-    emit(headers, en, ja, args.rust)
-    if not args.rust:
+    emit(headers, en, ja, args.rust, local)
+    if not args.rust and not args.common:
         database(args.out, ja)
 
 

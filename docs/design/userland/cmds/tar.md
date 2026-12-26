@@ -1,7 +1,7 @@
-# userland/cmds/tar.c — 設計
+# os32-userland/tar.c — 設計
 
 > 状態: **現行 (2026-11-18)** — 出所: TASK_S6・TASK_S6P の契約を今のソースと照らして要約
-ソース: `userland/cmds/tar.c`・`lib/microtar/microtar.c` (改変点は `lib/microtar/README.OS32`)
+ソース: `os32-userland/tar.c`・`os32-userland/lib/microtar/microtar.c` (改変点は `os32-userland/lib/microtar/README.OS32`)
 
 設定のバックアップを束ねるための最小の ustar。圧縮は持たず、`lz4` を外で掛ける。
 
@@ -16,7 +16,7 @@ tar t ARCHIVE              中身を一覧する
 | 項目 | 決まり |
 |---|---|
 | 扱う物 | 通常ファイルとディレクトリだけ。リンク・デバイス・所有者・時刻は持たない (ヘッダの mode・mtime は書くが展開では使わない) |
-| ustar の読み書き | vendor した `lib/microtar/` (MIT)。I/O だけ KAPI (`sys_open`・`sys_read`・`sys_write`・`sys_lseek`・`sys_close`) に差し替える (`mt_read`・`mt_write`・`mt_seek`)。stdio 版は `MTAR_NO_STDIO` で外す |
+| ustar の読み書き | vendor した `os32-userland/lib/microtar/` (MIT)。I/O だけ KAPI (`sys_open`・`sys_read`・`sys_write`・`sys_lseek`・`sys_close`) に差し替える (`mt_read`・`mt_write`・`mt_seek`)。stdio 版は `MTAR_NO_STDIO` で外す |
 | 名前 | 先頭の `/` を落として格納する。ustar の name 欄は 100 byte なので、NUL 終端のため 99 byte (`TAR_NAME_MAX`) を超える名前は作る側でも読む側でも拒否し非ゼロで終わる。100 byte を使い切った書庫は `t`・`x` とも落ちずに非ゼロで、壊れた名前で書き出さない |
 | 展開の安全 | `..` の成分を含む名前と絶対名は `unsafe path` で断る |
 | ディレクトリの判別 | `sys_stat64` の `st_mode` ではなく `sys_open` が失敗するか (`io_stat`)。`vfs_open` はディレクトリを断る |

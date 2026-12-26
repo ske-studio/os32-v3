@@ -243,10 +243,10 @@ FIXED_MUTATIONS = {
         "ppc_ignore_child"
     ).split(),
     ("utils", "pc98"): (
-        "tar_ignore_list_error grep_drop_partial"
+        "grep_drop_partial"
     ).split(),
     ("utils_external", "pc98"): (
-        "gzip_instead_of_gunzip full_target_retried"
+        "gzip_instead_of_gunzip full_target_retried tar_ignore_list_error"
     ).split(),
     ("vfs_large_fd", "pc98"): ["open_unknown_mode", "late_size_guard"],
     ("vfs_large_fd", "powermac"): ["seek_low_word"],

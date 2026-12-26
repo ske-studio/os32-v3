@@ -729,7 +729,8 @@ def main():
     # Hosted plans and collection run without a checkout. Their bundles must fetch it.
     if args.command == "run" and not args.plan_file and not (ROOT / "os32-userland/Makefile").is_file():
         for row in rows:
-            if row["id"] == "utils_external":
+            if row["id"] in {"utils_external", "ime_result", "df_space", "osriview_result",
+                             "imgconv_result", "imgview_result"}:
                 row["unavailable"] = "os32-userland missing: git submodule update --init os32-userland"
     if args.classes:
         if args.command != "run":

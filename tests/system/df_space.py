@@ -25,7 +25,7 @@ _Static_assert(sizeof(OS32_FsInfo) == 296, "size");
                    input=layout, text=True, check=True)
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "df"
-        subprocess.run(["gcc", "-I.", "-Iuserland/lib", message_include(tmp), "-D__cdecl=", "-Isdk/include/os32",
+        subprocess.run(["gcc", "-I.", "-Isdk/include", "-Iuserland/lib", message_include(tmp, external=True), "-D__cdecl=", "-Isdk/include/os32",
                         "tests/support/fixtures/df.c", "-o", exe], check=True)
         rows = subprocess.check_output([exe], text=True).splitlines()
         if rows[:4] != [

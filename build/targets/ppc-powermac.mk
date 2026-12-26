@@ -88,7 +88,7 @@ endif
 endif
 ifneq ($(KB_INSTALL_ROOT),1)
 ROOT_DEPS += build/out/messages.db assets/mozc/LICENSE assets/mozc/README.OS32 lib/microtar/LICENSE lib/ubase/LICENSE \
-  build/out/licenses/utils.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE $(addprefix docs/manpages/,df.1 lsblk.1 dev.1 format.1 hdprep.1 fsck.1)
+  build/out/licenses/utils.lz4 build/out/licenses/newlib.lz4 lib/corejson/LICENSE $(addprefix docs/manpages/,lsblk.1 dev.1 format.1 hdprep.1 fsck.1)
 KB_ROOT_DIAG := $(if $(filter 1,$(FEATURE_KDEBUG)),$(KB_OUT)/kdebug.bin)
 # C-GUI の root では FAT と USB 大容量記憶装置を省く。
 KB_ROOT_FATX := $(if $(KB_EXEC),$(if $(filter 1,$(PPC_C_GUI)),,$(KB_OUT)/fatx.mod))

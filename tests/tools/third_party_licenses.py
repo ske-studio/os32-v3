@@ -82,20 +82,25 @@ def verify(config):
                 errors.append(f"{machine} の配布原文に {name}.lz4 がない")
     ppc_sources = set(tomllib.loads(Path("tests/registry.config_sources.toml").read_text())
                       ["include_layers"]["powermac"])
-    for host in (*ppc_files.values(), Path("lib/softfloat/COPYING.txt"),
-                 OUT / "utils.lz4", Path("lib/ubase/LICENSE")):
+    for host in (*ppc_files.values(), Path("lib/softfloat/COPYING.txt")):
         ppc_available.update(owners(notice(host)))
 
     sources = paths(Path("."))
     external = Path("os32-userland")
     if (external / "Makefile").is_file():
-        if (external / "LICENSES/utils.txt").read_bytes() != Path("LICENSES/utils.txt").read_bytes():
-            errors.append("os32-userland: utils.txt 原文と不一致")
-        sources.update(str(p) for p in (external / "lib").rglob("*") if p.is_file())
+        for path in (*external.glob("LICENSES/*.txt"), *external.glob("lib/*/LICENSE*")):
+            local = path.relative_to(external)
+            if local.parts[0] == "lib" and local.is_file() and path.read_bytes() != local.read_bytes():
+                errors.append(f"{path}: {local} と不一致")
+            for machine, notices in (("PC-98", available), ("PowerMac", ppc_available)):
+                for owner in sorted(set(owners(path.read_text())) - notices):
+                    errors.append(f"{machine} {path}: 配布原文にない著作権表示 {owner}")
+        sources.update(str(p) for p in external.rglob("*")
+                       if p.is_file() and not {".git", "out"}.intersection(p.relative_to(external).parts))
     else:
         print("NOT_APPLICABLE: external license headers require os32-userland")
     for name in sorted(sources):
-        if not name.startswith(("sys/", "lib/", "userland/", "boot/", "os32-userland/lib/")):
+        if not name.startswith(("sys/", "lib/", "userland/", "boot/", "os32-userland/")):
             continue
         path = Path(name)
         if path.suffix.lower() not in (".c", ".h", ".inc", ".s", ".asm", ".rs", ".cpp", ".hpp", ".ld"):

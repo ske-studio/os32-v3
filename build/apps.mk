@@ -14,11 +14,6 @@ APP_DEP_cfg.pc98 = userland/lib/cfg/libos32cfg.h $(MSG_HEADERS) userland/lib/msg
 APP_CF_cfg.powermac := -Ibuild/out/gen/i18n
 APP_DEP_cfg.powermac = $(MSG_HEADERS)
 
-APP_CF_tar.pc98 := -DMTAR_NO_STDIO -Ilib/microtar
-APP_IN_tar = $(LIB_PREFIX)lib/microtar/microtar_prog.o
-APP_DEP_tar.pc98 := lib/microtar/microtar.h
-APP_CF_tar.powermac := $(APP_CF_tar.pc98)
-
 APP_CF_hsync.powermac := -I. -Isys/arch/$(INC_CPU) -Isys/platform/$(INC_MACHINE) -Isys/include
 APP_IN_hsync.powermac = $(HSYNC_OBJ)
 
@@ -26,33 +21,7 @@ APP_CF_lz4.pc98 := -Ilib -Isys/kern
 APP_IN_lz4 = $(LIB_PREFIX)lib/lz4_prog.o
 APP_CF_lz4.powermac := -Ilib -Isys/include -O0
 
-APP_CF_wget.pc98 = $(INC_libos32host)
-APP_GRP_wget = $(LIBHOST_OBJ)
-APP_DEP_wget.pc98 := userland/lib/host/libos32host.h
-
-APP_CF_lpr.pc98 = $(INC_libos32host)
-APP_GRP_lpr = $(LIBHOST_OBJ)
-APP_DEP_lpr.pc98 := userland/lib/host/libos32host.h
-
-APP_CF_hclip.pc98 = $(INC_libos32host)
-APP_GRP_hclip = $(LIBHOST_OBJ)
-APP_DEP_hclip.pc98 := userland/lib/host/libos32host.h
-
-APP_CF_hdate.pc98 = $(INC_libos32host)
-APP_GRP_hdate = $(LIBHOST_OBJ)
-APP_DEP_hdate.pc98 := userland/lib/host/libos32host.h
-
-APP_CF_imgconv.pc98 = $(INC_libos32host)
-APP_GRP_imgconv = $(LIBHOST_OBJ)
-APP_DEP_imgconv.pc98 := userland/lib/host/libos32host.h
-
-APP_CF_imgview.pc98 = $(INC_libos32host) $(INC_libos32gfx2)
-APP_GRP_imgview = $(LIBHOST_OBJ) $(GFX2_OBJ)
-APP_DEP_imgview.pc98 := userland/lib/host/libos32host.h
-
 APP_DEP_v86.pc98 := userland/lib/snd/sndreset.h
-APP_DEP_ime.pc98 := userland/cmds/ime_info.inc
-APP_DEP_ime.powermac := $(APP_DEP_ime.pc98)
 APP_DEP_lanbench.powermac := userland/diag/lanbench_core.h lib/crc32_core.inc
 
 APP_GRP_sndl_test = $(SNDL_FAULT) $(LIBDIR)/libos32sndl.a
@@ -66,7 +35,7 @@ APP_GRP_gfxdiag = $(GFX_LEGACY) $(GFX2_OBJ)
 APP_DEP_gfxdiag.pc98 := sdk/include/os32/os32_gfx2_video.h userland/system/gfxdiag_mpeg.h
 APP_DEP_gfxdiag.powermac := $(APP_DEP_gfxdiag.pc98) sdk/include/os32/os32_gfx2_mpeg.h
 
-APP_MSG_NAMES := man less more hexdump wc grep diff df fsck fdisk stat tar sort tee touch tail head ime hclip imgconv imgview osriview wget lpr hdate v86
+APP_MSG_NAMES := less hexdump grep fsck fdisk v86
 define APP_MESSAGES
 APP_CF_$(1).pc98 += -Ibuild/out/gen/i18n
 APP_GRP_$(1) += $$(LIBMSG_OBJ)
@@ -74,7 +43,7 @@ APP_DEP_$(1).pc98 = $(APP_DEP_$(1).pc98) $$(MSG_HEADERS) userland/lib/msg/os32_m
 APP_CF_$(1).powermac += -Ibuild/out/gen/i18n
 APP_DEP_$(1).powermac = $(APP_DEP_$(1).powermac) $$(MSG_HEADERS) userland/lib/msg/os32_msg.h
 endef
-$(foreach n,du find $(APP_MSG_NAMES),$(eval $(call APP_MESSAGES,$(n))))
+$(foreach n,$(APP_MSG_NAMES),$(eval $(call APP_MESSAGES,$(n))))
 
 APP_MK_sh.powermac := --stack 65536 --heap 131072 --launcher
 

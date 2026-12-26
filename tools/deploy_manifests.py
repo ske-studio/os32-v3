@@ -187,10 +187,6 @@ def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=Non
                     dest = Path(row['guest'])
                     if str(dest.parent) + '/' == e['guest']:
                         e.setdefault('exclude', []).extend(dest.name.format(command=n) for n in names)
-                        # 未取得でも移行前の cmds/*.bin は拾わない。
-                        if not names and dest.suffix == '.bin':
-                            e['exclude'].extend(p.name for p in Path(root, e['host']).parent.glob('*.bin')
-                                                if not Path(root, 'userland/cmds', p.stem + '.c').is_file())
             e['_manifest'] = rel    # どの層の行か (検査の報告用)
             merged['filesystem']['files'].append(e)
     if not found:

@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.support.messages import message_include
 from tests.input.input_shell_policy import run_shell_probe
 from tests.support.media import Failure, main
 from tests.support.product import recipes
@@ -69,12 +70,16 @@ def verify(config):
                   if source == "sys/kern/exec/exec.c")
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([sys.executable, "tools/gen_messages.py", "--out", tmp], check=True)
-        for command in ("du", "find", "man"):
-            run_shell_probe(config, ["-I.", "-Iuserland/lib", "-Iuserland/lib/filer",
-                                     "-Iuserland/lib/gfx", "-I" + tmp + "/gen/i18n",
-                                     *(["-DMAN_LIST"] if command == "man" else []),
-                                     fixture / "list_failure.c", f"userland/cmds/{command}.c"],
-                            f"{command} list failure", app_only=True)
+        if Path("os32-userland/Makefile").is_file():
+            external = message_include(Path(tmp) / "external", external=True)
+            for command in ("du", "find", "man"):
+                run_shell_probe(config, ["-I.", "-Iuserland/lib", "-Iuserland/lib/filer",
+                                         "-Iuserland/lib/gfx", external, "-I" + tmp + "/gen/i18n",
+                                         *(["-DMAN_LIST"] if command == "man" else []),
+                                         fixture / "list_failure.c", f"os32-userland/{command}.c"],
+                                f"{command} list failure", app_only=True)
+        else:
+            print("NOT_APPLICABLE: du, find and man require os32-userland")
         objects = []
         for source in (fixture / "pc98_stop.c", Path("sys/hal/input/legacy_mode.c"), fixture / "list_scan.c",
                        Path("sys/kapi/kapi_generated.c"), Path("sys/kern/kstring.c")):

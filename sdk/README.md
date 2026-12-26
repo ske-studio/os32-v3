@@ -23,7 +23,11 @@ make OS32_TARGET=ppc-powermac
 単独の SDK は OS32_SDK で指定できる。PowerMac の CRT は crt/ppc/、
 台本は link/ppc/app.ld、Rust の定義は rust/powerpc-os32-none.json。
 両機種とも link_guard.py が libos32nano.a と同じ場所の受領記録を検査する。
-文言の公開ヘッダが揃う段階（M）まで、両機種の SDK から libos32msg.a と os32_msg.o を外す。
+`command.mk` を読み込む前に、`LIBS` で SDK のアーカイブ名を列挙し、
+`IN_<命令名>` で一緒にリンクする C ソースを指定できる。
+`CF_<拡張子を除いたファイル名>` は追加のコンパイル旗、
+`MK_<命令名>` は mkos32x の引数を指定する。
+assets/i18n/en.po があれば SDK の common と合わせてヘッダを生成する。
 以下の hello と配布 tarball の例は PC-98 用。
 
 ## Host MIDI の提供範囲
