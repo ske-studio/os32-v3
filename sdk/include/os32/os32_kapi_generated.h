@@ -312,13 +312,14 @@ typedef struct {
     int (__cdecl *sys_fstat64)(int fd, OS32_Stat64 *buf, u32 size);
     int (__cdecl *fat_format)(int drv);
     int (__cdecl *dev_info)(int idx, OS32_DevInfo *out, u32 size);
-    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、79 本)。末尾追記はここを削って使う */
-    i32 (__cdecl *kapi_reserved[79])(void);
+    int (__cdecl *sys_redirect_push)(int fd, int src_fd);
+    /* 予約 (KAPI_FUNC_COUNT..KAPI_FUNC_CAPACITY-1、78 本)。末尾追記はここを削って使う */
+    i32 (__cdecl *kapi_reserved[78])(void);
 } KernelAPI;
 
-#define KAPI_FUNC_COUNT 305
+#define KAPI_FUNC_COUNT 306
 #define KAPI_FUNC_CAPACITY 384
-#define KAPI_FUNC_RESERVED 79
+#define KAPI_FUNC_RESERVED 78
 #define KAPI_DATA_FIELDS_OFF 0x8
 #define KAPI_DATA_IDX_SBRK_HEAP_LIMIT 2
 #define KAPI_DATA_IDX_SHM_BASE 3

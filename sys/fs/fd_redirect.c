@@ -12,8 +12,11 @@
 #include "vfs.h"
 #include "os32_kapi_shared.h"
 
-/* FD 0/1/2 のリダイレクト状態テーブル */
-static FdRedirect redir_table[FD_REDIRECT_SLOTS];
+/* 現在と退避中の FD が共有するリダイレクト先の実体 */
+static FdRedirect redir_target[FD_REDIRECT_NEST];
+/* 現在と退避中の cur と saved が持つ参照。0 の枠は再利用できる。 */
+static u8 redir_refs[FD_REDIRECT_NEST];
+static FdRedirectState redir_now;
 
 /* Buffer write refusals (including a failed per-page recheck), not capacity
  * truncation or read/registration failures. Diagnostic only; no KAPI. */
@@ -31,18 +34,50 @@ int  res_owner_get(void)      { return cur_res_owner; }
 
 void fd_redirect_init(void)
 {
-    int i;
-    for (i = 0; i < FD_REDIRECT_SLOTS; i++) {
-        redir_table[i].target_type = FD_TARGET_CONSOLE;
-        redir_table[i].write_error = 0;
-        redir_table[i].file_fd = -1;
-        redir_table[i].buffer = (u8 *)0;
-        redir_table[i].buf_capacity = 0;
-        redir_table[i].buf_pos = 0;
-        redir_table[i].buf_len = 0;
-        redir_table[i].owner = 0;
-        redir_table[i].access = (RedirAccess){0};
-    }
+    redir_now = (FdRedirectState){0};
+    for (int i = 0; i < FD_REDIRECT_NEST; i++) redir_refs[i] = 0;
+}
+
+static FdRedirect *redir_current(int fd)
+{
+    u8 id = redir_now.cur[fd];
+    return id ? &redir_target[id - 1] : (FdRedirect *)0;
+}
+
+static void redir_release(u8 id, int close_file)
+{
+    if (!id || --redir_refs[id - 1]) return;
+    FdRedirect *r = &redir_target[id - 1];
+    if (close_file && r->target_type == FD_TARGET_FILE) vfs_close(r->file_fd);
+}
+
+static void redir_drop(int fd)
+{
+    redir_release(redir_now.cur[fd], 1);
+    redir_now.cur[fd] = 0;
+}
+
+static int redir_replace(int fd)
+{
+    redir_drop(fd);
+    for (int i = 0; i < FD_REDIRECT_NEST; i++)
+        if (!redir_refs[i]) return i;
+    return OS32_ERR_FULL;
+}
+
+int fd_redirect_push(int fd, int src_fd)
+{
+    if ((unsigned)fd >= FD_REDIRECT_SLOTS || (unsigned)src_fd >= FD_REDIRECT_SLOTS)
+        return OS32_ERR_INVAL;
+    int d = redir_now.depth[fd];
+    if (d == FD_REDIRECT_NEST) return OS32_ERR_FULL;
+    u8 id = redir_now.cur[src_fd];
+    redir_now.saved[fd][d] = redir_now.cur[fd];
+    redir_now.pusher[fd][d] = cur_res_owner;
+    redir_now.depth[fd]++;
+    redir_now.cur[fd] = id;
+    if (id) redir_refs[id - 1]++;
+    return 0;
 }
 
 /* ======================================================================== */
@@ -67,7 +102,8 @@ int fd_redirect_to_file(int fd, const char *path, int mode)
         open_mode = O_WRONLY | O_CREAT | O_TRUNC;
     } else return VFS_ERR_INVAL;
 
-    fd_redirect_reset(fd);
+    int slot = redir_replace(fd);
+    if (slot < 0) return slot;
     file_fd = vfs_open(path, open_mode | KAPI_O_LARGEFILE);
     if (file_fd < 0) return file_fd;
 
@@ -81,16 +117,11 @@ int fd_redirect_to_file(int fd, const char *path, int mode)
         }
     }
 
-    redir_table[fd].target_type = FD_TARGET_FILE;
-    redir_table[fd].write_error = 0;
-    redir_table[fd].file_fd = file_fd;
-    redir_table[fd].buffer = (u8 *)0;
-    redir_table[fd].buf_capacity = 0;
-    redir_table[fd].buf_pos = 0;
-    redir_table[fd].buf_len = 0;
-    redir_table[fd].owner = cur_res_owner;
-    redir_table[fd].access = (RedirAccess){0};
-
+    redir_target[slot] = (FdRedirect){
+        .target_type = FD_TARGET_FILE, .owner = cur_res_owner, .file_fd = file_fd
+    };
+    redir_refs[slot] = 1;
+    redir_now.cur[fd] = slot + 1;
     return 0;
 }
 
@@ -105,18 +136,15 @@ int fd_redirect_to_buffer(int fd, u8 *buf, u32 size, u32 len)
         !redir_access_check(&access, (u32)(uptr)buf, size, 1)) return -1;
 
     /* 既存のリダイレクトを解除 */
-    fd_redirect_reset(fd);
+    int slot = redir_replace(fd);
+    if (slot < 0) return slot;
 
-    redir_table[fd].target_type = FD_TARGET_BUFFER;
-    redir_table[fd].write_error = 0;
-    redir_table[fd].file_fd = -1;
-    redir_table[fd].buffer = buf;
-    redir_table[fd].buf_capacity = size;
-    redir_table[fd].buf_pos = 0;
-    redir_table[fd].buf_len = len;
-    redir_table[fd].owner = cur_res_owner;
-    redir_table[fd].access = access;
-
+    redir_target[slot] = (FdRedirect){
+        .target_type = FD_TARGET_BUFFER, .owner = cur_res_owner, .file_fd = -1, .buffer = buf,
+        .buf_capacity = size, .buf_len = len, .access = access
+    };
+    redir_refs[slot] = 1;
+    redir_now.cur[fd] = slot + 1;
     return 0;
 }
 
@@ -124,36 +152,31 @@ int fd_redirect_to_buffer(int fd, u8 *buf, u32 size, u32 len)
 /*  リダイレクト解除                                                        */
 /* ======================================================================== */
 
+static int redir_pushed_by(int fd, int owner)
+{
+    int d = redir_now.depth[fd];
+    return d && redir_now.pusher[fd][d - 1] == owner;
+}
+
+static void redir_pop(int fd)
+{
+    redir_drop(fd);
+    redir_now.cur[fd] = redir_now.saved[fd][--redir_now.depth[fd]];
+}
+
 void fd_redirect_reset(int fd)
 {
-    if (fd < 0 || fd >= FD_REDIRECT_SLOTS) return;
-
-    /* ファイルリダイレクト中ならクローズ */
-    if (redir_table[fd].target_type == FD_TARGET_FILE) {
-        if (redir_table[fd].file_fd >= 0) {
-            vfs_close(redir_table[fd].file_fd);
-        }
-    }
-
-    redir_table[fd].target_type = FD_TARGET_CONSOLE;
-    redir_table[fd].write_error = 0;
-    redir_table[fd].file_fd = -1;
-    redir_table[fd].buffer = (u8 *)0;
-    redir_table[fd].buf_capacity = 0;
-    redir_table[fd].buf_pos = 0;
-    redir_table[fd].buf_len = 0;
-    redir_table[fd].owner = 0;
-    redir_table[fd].access = (RedirAccess){0};
+    if ((unsigned)fd >= FD_REDIRECT_SLOTS) return;
+    if (redir_pushed_by(fd, cur_res_owner)) redir_pop(fd);
+    else redir_drop(fd);
 }
 
 void fd_redirect_reset_owned(int owner)
 {
-    int fd;
-    for (fd = 0; fd < 3; fd++) {
-        if (redir_table[fd].target_type != FD_TARGET_CONSOLE &&
-            redir_table[fd].owner == owner) {
-            fd_redirect_reset(fd);
-        }
+    for (int fd = 0; fd < FD_REDIRECT_SLOTS; fd++) {
+        while (redir_pushed_by(fd, owner)) redir_pop(fd);
+        FdRedirect *r = redir_current(fd);
+        if (r && r->owner == owner) redir_drop(fd);
     }
 }
 
@@ -169,9 +192,11 @@ u16 fd_redirect_ifmt(int fd, int *out_file_fd)
     if (out_file_fd) *out_file_fd = -1;
     if (fd < 0 || fd >= FD_REDIRECT_SLOTS) return OS_S_IFCHR;
 
-    switch (redir_table[fd].target_type) {
+    FdRedirect *r = redir_current(fd);
+    if (!r) return OS_S_IFCHR;
+    switch (r->target_type) {
     case FD_TARGET_FILE:
-        if (out_file_fd) *out_file_fd = redir_table[fd].file_fd;
+        if (out_file_fd) *out_file_fd = r->file_fd;
         return OS_S_IFREG;
     case FD_TARGET_BUFFER:
         /* パイプは名前を持たない FIFO。**キャラクタデバイスではない** —
@@ -197,7 +222,8 @@ int fd_redirect_read(int fd, void *buf, u32 size)
     FdRedirect *r;
 
     if (fd < 0 || fd >= FD_REDIRECT_SLOTS) return -1;
-    r = &redir_table[fd];
+    r = redir_current(fd);
+    if (!r) return -1;
 
     if (r->target_type == FD_TARGET_FILE) {
         /* ファイルからの読み込み */
@@ -230,7 +256,8 @@ int fd_redirect_write(int fd, const void *buf, u32 size)
     FdRedirect *r;
 
     if (fd < 0 || fd >= FD_REDIRECT_SLOTS) return -1;
-    r = &redir_table[fd];
+    r = redir_current(fd);
+    if (!r) return -1;
 
     if (r->target_type == FD_TARGET_FILE) {
         /* ファイルへの書き込み */
@@ -266,61 +293,38 @@ int fd_redirect_write(int fd, const void *buf, u32 size)
 u32 fd_redirect_get_buf_len(int fd)
 {
     if (fd < 0 || fd >= FD_REDIRECT_SLOTS) return 0;
-    if (redir_table[fd].target_type != FD_TARGET_BUFFER) return 0;
-    return redir_table[fd].buf_len;
+    FdRedirect *r = redir_current(fd);
+    return r && r->target_type == FD_TARGET_BUFFER ? r->buf_len : 0;
 }
 
-/* ======================================================================== */
-/*  アプリ ID ごとの退避枠 (票 T9 §12 T1)                                    */
-/*                                                                          */
-/*  持ち替えは **移動** で行う (コピーではない)。同じ file_fd を「いまの表」  */
-/*  と「枠」の両方が持つと、回収のときに二重 close になり、その間に別の       */
-/*  open が同じ FD 番号を拾っていれば他人のファイルを閉じる。だから           */
-/*  save は「写して、いまの表をコンソールへ」、restore の後は呼び手が         */
-/*  clear_state で枠を空にする、という組で使う。                             */
-/* ======================================================================== */
-
-static void redir_entry_clear(FdRedirect *r)
-{
-    r->target_type = FD_TARGET_CONSOLE;
-    r->write_error = 0;
-    r->file_fd = -1;
-    r->buffer = (u8 *)0;
-    r->buf_capacity = 0;
-    r->buf_pos = 0;
-    r->buf_len = 0;
-    r->owner = 0;
-    r->access = (RedirAccess){0};
-}
-
+/* park と resume は参照を移すだけで、数を変えない。 */
 void fd_redirect_save(FdRedirectState *out)
 {
-    int fd;
     if (!out) return;
-    for (fd = 0; fd < FD_REDIRECT_SLOTS; fd++) {
-        out->fd[fd] = redir_table[fd];
-        redir_entry_clear(&redir_table[fd]);   /* 閉じない (所有は out へ) */
-    }
+    *out = redir_now;
+    redir_now = (FdRedirectState){0};
 }
 
-void fd_redirect_restore(const FdRedirectState *in)
+void fd_redirect_restore(FdRedirectState *in)
 {
-    int fd;
     if (!in) return;
-    for (fd = 0; fd < FD_REDIRECT_SLOTS; fd++) {
-        redir_table[fd] = in->fd[fd];
-    }
+    redir_now = *in;
+    *in = (FdRedirectState){0};
 }
 
 void fd_redirect_clear_state(FdRedirectState *st)
 {
-    int fd;
     if (!st) return;
-    for (fd = 0; fd < FD_REDIRECT_SLOTS; fd++) redir_entry_clear(&st->fd[fd]);
+    for (int fd = 0; fd < FD_REDIRECT_SLOTS; fd++) {
+        redir_release(st->cur[fd], 0);
+        for (int i = 0; i < st->depth[fd]; i++)
+            redir_release(st->saved[fd][i], 0);
+    }
+    *st = (FdRedirectState){0};
 }
 
 int fd_redirect_state_active(const FdRedirectState *st, int fd)
 {
     if (!st || fd < 0 || fd >= FD_REDIRECT_SLOTS) return 0;
-    return (st->fd[fd].target_type != FD_TARGET_CONSOLE);
+    return st->cur[fd] != 0;
 }

@@ -170,7 +170,7 @@ FIXED_MUTATIONS = {
         "gfx_of_direct_palette gfx_of_skip_register gfx2_of_scan_pool"
     ).split(),
     ("input_shell_policy", "pc98"): (
-        "redirect_skip_probe drop_done_code yield_stale_tick sync_missing_mnt terminal_unset "
+        "redirect_no_pop redirect_skip_probe drop_done_code yield_stale_tick sync_missing_mnt terminal_unset "
         "terminal_late stale_interrupt terminal_begin terminal_no_child terminal_sync "
         "bypass_builtin skip_end keep_outer_remote_generation"
     ).split(),
@@ -253,7 +253,7 @@ FIXED_MUTATIONS = {
     ("utils_external", "pc98"): (
         "gzip_instead_of_gunzip full_target_retried tar_ignore_list_error"
     ).split(),
-    ("vfs_large_fd", "pc98"): ["redirect_forget", "open_unknown_mode", "late_size_guard"],
+    ("vfs_large_fd", "pc98"): ["redirect_no_ref", "redirect_no_restore", "redirect_forget", "open_unknown_mode", "late_size_guard"],
     ("vfs_large_fd", "powermac"): ["seek_low_word"],
     ("vfs_mount_route", "pc98"): (
         "route_slash_pc98 mount_hd00_prefix mount_duplicate mount_next_same_name usr_relative usr_retry"

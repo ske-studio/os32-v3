@@ -267,15 +267,18 @@ ATA PIOモードによるIDE HDD制御。
 
 ### §6-4 FDリダイレクト (fd_redirect.c / fd_redirect.h)
 
-VFSのファイルディスクリプタ (FD 0=stdin, 1=stdout) に対して、出力先をファイルまたはメモリバッファに切り替える機構。シェルのリダイレクト (`>`, `>>`, `<`) およびパイプ (`|`) を実現する基盤。
+VFSのファイルディスクリプタ (FD 0=stdin, 1=stdout, 2=stderr) に対して、入出力先をファイルまたはメモリバッファに切り替える機構。シェルのリダイレクト (`>`, `>>`, `<`, `2>`, `2>>`, `2>&1`) およびパイプ (`|`) を実現する基盤。
 
 | 関数 | 説明 |
 |------|------|
 | `fd_redirect_to_file(fd, path, mode)` | FDの入出力先をファイルにリダイレクト |
 | `fd_redirect_to_buffer(fd, buf, size, len)` | FDの入出力先をメモリバッファにリダイレクト |
-| `fd_redirect_reset(fd)` | リダイレクトを解除しコンソールに復帰 |
+| `fd_redirect_push(fd, src_fd)` | 現在の先を積み、src_fd の先を共有 |
+| `fd_redirect_reset(fd)` | 自分が積んだ最上段を戻す。なければ端末へ |
 | `fd_is_redirected(fd)` | FDがリダイレクト中か判定 |
 | `fd_redirect_get_buf_len(fd)` | バッファリダイレクト時の書き込み済みバイト数取得 |
+
+各 FD に 8 段、全アプリで接続先は 8 枠。現在と保存中の参照が同じファイル位置・最初の書き込み失敗・バッファ長を共有する。最後の参照を外すと閉じる。アプリの退避・復帰では参照を移す。退避したまま破棄する場合は参照だけを外し、ファイルは `vfs_close_owned` が閉じる。
 
 ### §6-5 パイプバッファ (pipe_buffer.c / pipe_buffer.h)
 

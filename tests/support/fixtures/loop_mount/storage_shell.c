@@ -1,3 +1,10 @@
+#include <stdio.h>
+
+/* These commands report to the terminal. Keep newlib streams out of the fixture. */
+#undef stdout
+#define stdout ((FILE *)0)
+#define fflush(s) ((void)(s))
+#define snprintf(...) (__builtin_trap(), 0)
 #include "userland/shell/cmd_file.c"
 #include "userland/shell/cmd_mnt.c"
 #include "userland/shell/cmd_fs_shared.c"
@@ -49,12 +56,13 @@ static int dd_read(const char *name, u32 lba, int count, void *buf)
     return 0;
 }
 
+static int tty(int fd) { return 1; }
 static int sync_errors;
 static void record_sync(u8 attr, const char *fmt, ...)
 {
     __builtin_va_list args;
     __builtin_va_start(args, fmt);
-    if (!strcmp(fmt, "sync: %s\n") &&
+    if (!strcmp(fmt, "%s") &&
         !strcmp(__builtin_va_arg(args, const char *), fs_strerror(OS32_ERR_IO)))
         sync_errors++;
     __builtin_va_end(args);
@@ -63,6 +71,7 @@ static void record_sync(u8 attr, const char *fmt, ...)
 int shell_sync_retry(void)
 {
     char *args[] = {"sync", 0};
+    api.sys_isatty = tty;
     api.kprintf = record_sync;
     return cmd_sync(1, args) == SH_STATUS_ERROR && sync_errors == 1 &&
            cmd_sync(1, args) == 0 && sync_errors == 1;
@@ -71,6 +80,7 @@ int shell_sync_retry(void)
 int shell_dd_sector_size(void)
 {
     char *args[] = {"dd", "ud0", "lba=0", "count=1", "noerr"};
+    api.sys_isatty = tty;
     api.kprintf = record_sync;
     api.mem_alloc = dd_alloc;
     api.mem_free = dd_free;

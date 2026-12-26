@@ -997,6 +997,10 @@ msgid "uploading"
 msgstr "アップロード中: %1$s -> %2$s\n"
 
 msgctxt "app:sh"
+msgid "sh_redirect_nest"
+msgstr "sh: リダイレクトの入れ子"
+
+msgctxt "app:sh"
 msgid "sh_command"
 msgstr "sh: コマンド"
 

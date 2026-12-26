@@ -45,9 +45,9 @@ APP_DEP_$(1).powermac = $(APP_DEP_$(1).powermac) $$(MSG_HEADERS) userland/lib/ms
 endef
 $(foreach n,$(APP_MSG_NAMES),$(eval $(call APP_MESSAGES,$(n))))
 
-APP_MK_sh.powermac := --stack 65536 --heap 131072 --launcher
+APP_MK_sh.powermac := --stack 65536 --heap 131072
 
-# $(1) は拡張子なしのパス。PowerMac は宣言だけを使う。
+# $(1) は拡張子なしのパス。PowerMac は要求版と宣言を使い、ヒープは別に指定する。
 define APP_CONF_SH
 _api=$$(awk '$$1 == "$(1)" { print $$2 }' build/app.conf); \
 _heap=$$(awk '$$1 == "$(1)" { print $$3 }' build/app.conf); \

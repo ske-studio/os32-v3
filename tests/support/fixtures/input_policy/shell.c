@@ -1,7 +1,10 @@
 #include "main.c"
 #include "../fail.h"
 static const char *reason;
+const char *fs_strerror(int rc) { __builtin_trap(); }
 const char *os32_msg(unsigned long id, const char *en) { return reason = en; }
+static int push(int fd, int src) { return 0; }
+static void reset(int fd) {}
 static int readonly_redirect(int fd, const char *path, int mode) { return OS32_ERR_ROFS; }
 static const char *message;
 void sh_msg(u8 attr, unsigned long id, const char *en, ...) { message = en; }
@@ -123,9 +126,12 @@ int probe(void)
     run_cmd_report(EXEC_KIND_ABORTED, 0, "app", 0);
     FAIL_IF(!str_eq(message, "\n[Interrupted]\n") ||
             sh_status_from_kind(EXEC_KIND_ABORTED, 0) != 130, "interrupt report");
+    struct sh_redir r = {0};
+    api.sys_redirect_push = push;
+    api.sys_reset_redirect = reset;
     api.sys_redirect_fd = readonly_redirect;
     char *output[] = {">file"};
-    FAIL_IF(apply_redirects(1, output) >= 0 || !reason ||
+    FAIL_IF(apply_redirects(1, output, &r) >= 0 || !reason ||
             !str_eq(reason, "Read-only file system"), "readonly redirect");
     shell_register_cmds(commands);
     api.kbd_policy_command_begin = begin;

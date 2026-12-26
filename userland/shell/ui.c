@@ -603,7 +603,7 @@ void hist_load(void)
 }
 
 void shell_run(const char *startup_notice) {
-    char cmd_buf[CMD_BUF_SIZE];
+    static char cmd_buf[CMD_BUF_SIZE];
     int cmd_pos, cmd_len, key, last_tab = 0;
     /* T15: 行編集が打鍵を捨てたことを覚えておく印。以前は 4092 バイトで
      * 黙って捨て、ENTER でその**接頭辞**を実行していた (機械注入

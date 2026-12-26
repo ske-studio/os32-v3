@@ -261,16 +261,16 @@ int sh_launch(const char *cmdline);
 void sh_pipeline_enter(void);
 void sh_pipeline_leave(void);
 /* R2: sh がリダイレクトを張っている間だけ立てる印。apply_redirects で立て、
- * reset_all_redirects で下ろす。sh_launch の入口で見て外部起動を断る —
+ * finish_redirects で下ろす。sh_launch の入口で見て外部起動を断る —
  * 内蔵の `exec` / `if` / `time` / `source` はリダイレクトを張った**後**に
  * 外部へ行けてしまい、事前判定 (execute_single) をすり抜けるため。 */
-void sh_redirect_mark(void);
+int sh_redirect_mark(void);
 void sh_redirect_clear(void);
 #else
 #define sh_launch(cmdline)  (g_api->exec_run(cmdline))
 #define sh_pipeline_enter()  ((void)0)
 #define sh_pipeline_leave()  ((void)0)
-#define sh_redirect_mark()   ((void)0)
+#define sh_redirect_mark()   0
 #define sh_redirect_clear()  ((void)0)
 #endif
 

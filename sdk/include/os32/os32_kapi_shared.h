@@ -71,7 +71,7 @@ typedef char InstallPlanV1_layout[
 #include "os32_ver_info.h"
 #include "os32_host_notice.h"
 
-#define KAPI_VERSION      118   /* 版ごとの変更は docs/KAPI_SPEC.md §3-2 と git */
+#define KAPI_VERSION      119   /* 版ごとの変更は docs/KAPI_SPEC.md §3-2 と git */
 
 /* ======================================================================== */
 /*  SQLite DB API 共有定数・構造体                                           */
@@ -983,6 +983,7 @@ typedef struct {
 #define SEEK_END    2
 
 /* FDリダイレクトモード (sys_redirect_fd()用) */
+#define FD_REDIRECT_NEST  8   /* FD ごとの段数と全体の接続先数 */
 #define FD_REDIR_READ      0   /* 読み込み (stdin用) */
 #define FD_REDIR_WRITE     1   /* 書き込み・上書き */
 #define FD_REDIR_APPEND    2   /* 書き込み・追記 */

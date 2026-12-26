@@ -15,13 +15,19 @@ Device *dev_find(const char *name) { __builtin_trap(); }
 const struct install_medium *platform_install_medium(void) { return 0; }
 int install_mount_visible(u32 unit) { return 1; }
 #endif
+int redir_access_capture(RedirAccess *out) { *out = (RedirAccess){0}; return 1; }
 int redir_access_copy(const RedirAccess *a, u8 *base, u32 *pos, void *peer, u32 len, int write)
 {
-    __builtin_trap();
+    for (u32 i = 0; i < len; i++) {
+        if (write) base[*pos + i] = ((u8 *)peer)[i];
+        else ((u8 *)peer)[i] = base[*pos + i];
+    }
+    *pos += len;
+    return len;
 }
 void console_write(const char *buf, u32 size, u8 color) { __builtin_trap(); }
 void pm_fd1_write(const char *buf, u32 size, u8 color) { __builtin_trap(); }
-int redir_access_check(const RedirAccess *a, u32 va, u32 len, int write) { return 0; }
+int redir_access_check(const RedirAccess *a, u32 va, u32 len, int write) { return 1; }
 
 static int metadata(void *ctx, const char *path, VfsStat *st)
 {
@@ -72,6 +78,87 @@ static VfsOps fs = {
     .name = "model", .get_file_size = get_size, .stat = metadata, .write_file = truncate_path,
     .write_stream = write_path
 };
+
+static void nested_redirects(void)
+{
+    FdRedirectState parked;
+    u8 buf[8] = {0};
+    length = write_result = 0;
+    res_owner_set(1);
+    FAIL_IF(fd_redirect_to_file(1, "/x", FD_REDIR_APPEND) || fd_redirect_push(2, 1) ||
+            fd_redirect_write(1, "a", 1) != 1 || last_write ||
+            fd_redirect_write(2, "b", 1) != 1 || last_write != 1, "shared position");
+    fd_redirect_reset(2);
+    FAIL_IF(!vfs_fd_mount_busy(&length, 0) || fd_redirect_write(1, "c", 1) != 1 ||
+            last_write != 2, "shared target closed early");
+    FAIL_IF(fd_redirect_push(1, 1) || fd_redirect_to_file(1, "/y", FD_REDIR_APPEND) ||
+            fd_redirect_write(1, "d", 1) != 1 || last_write, "nested open");
+    fd_redirect_reset(1);
+    FAIL_IF(fd_redirect_write(1, "e", 1) != 1 || last_write != 3, "nested restore");
+    FAIL_IF(fd_redirect_push(2, 1), "share again");
+    write_result = OS32_ERR_IO;
+    FAIL_IF(fd_redirect_write(2, "f", 1) != OS32_ERR_IO ||
+            fd_redirect_write(1, "", 0) != OS32_ERR_IO ||
+            fd_redirect_write(2, "", 0) != OS32_ERR_IO, "shared error");
+    write_result = 0;
+    FAIL_IF(fd_redirect_to_buffer(1, buf, sizeof(buf), 0) ||
+            fd_redirect_write(2, "g", 1) != 1 || last_write != 4, "shared replacement");
+    fd_redirect_reset(2);
+    FAIL_IF(vfs_fd_mount_busy(&length, 0), "last reference retained");
+    FAIL_IF(fd_redirect_push(2, 1) || fd_redirect_write(1, "a", 1) != 1 ||
+            fd_redirect_write(2, "b", 1) != 1 || fd_redirect_get_buf_len(1) != 2 ||
+            buf[0] != 'a' || buf[1] != 'b', "shared pipe");
+    fd_redirect_reset(2);
+    FAIL_IF(fd_redirect_push(-1, 1) != OS32_ERR_INVAL ||
+            fd_redirect_push(3, 1) != OS32_ERR_INVAL ||
+            fd_redirect_push(1, -1) != OS32_ERR_INVAL ||
+            fd_redirect_push(1, 3) != OS32_ERR_INVAL, "invalid push");
+    for (int i = 0; i < FD_REDIRECT_NEST; i++)
+        FAIL_IF(fd_redirect_push(1, 1), "push limit");
+    FAIL_IF(fd_redirect_push(1, 0) != OS32_ERR_FULL ||
+            fd_redirect_get_buf_len(1) != 2, "depth overflow");
+    for (int i = 0; i < FD_REDIRECT_NEST; i++) {
+        fd_redirect_reset(1);
+        FAIL_IF(fd_redirect_get_buf_len(1) != 2, "depth changed");
+    }
+    FAIL_IF(fd_redirect_push(1, 1), "parent push");
+    res_owner_set(2);
+    for (int i = 0; i < 2; i++)
+        FAIL_IF(fd_redirect_push(1, 1) || fd_redirect_to_file(1, "/x", FD_REDIR_APPEND),
+                "child push");
+    fd_redirect_reset_owned(2);
+    res_owner_set(1);
+    fd_redirect_save(&parked);
+    FAIL_IF(fd_is_redirected(1) || !fd_redirect_state_active(&parked, 1), "park");
+    fd_redirect_restore(&parked);
+    fd_redirect_clear_state(&parked);
+    FAIL_IF(fd_redirect_write(1, "c", 1) != 1 || buf[2] != 'c', "resume");
+    fd_redirect_reset(1);
+    FAIL_IF(fd_redirect_get_buf_len(1) != 3, "parent depth");
+    length = BIG;
+    for (int i = 1; i <= 2; i++) {
+        fail_append = i;
+        FAIL_IF(fd_redirect_push(1, 1) ||
+                fd_redirect_to_file(1, "/x", FD_REDIR_APPEND) != OS32_ERR_OVERFLOW ||
+                fd_is_redirected(1), "open or seek failure");
+        fd_redirect_reset(1);
+        FAIL_IF(fd_redirect_get_buf_len(1) != 3, "restore after failure");
+    }
+    fd_redirect_reset(1);
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < FD_REDIRECT_NEST; i++)
+            FAIL_IF(fd_redirect_push(1, 1) || fd_redirect_to_file(1, "/x", FD_REDIR_APPEND),
+                    "target reuse");
+        int before = truncations;
+        FAIL_IF(fd_redirect_to_file(2, "/x", FD_REDIR_WRITE) != OS32_ERR_FULL ||
+                truncations != before, "full targets opened file");
+        fd_redirect_save(&parked);
+        fd_redirect_clear_state(&parked);
+        FAIL_IF(!vfs_fd_mount_busy(&length, 0), "park closed file");
+        vfs_close_owned(1);
+        FAIL_IF(vfs_fd_mount_busy(&length, 0), "owner cleanup");
+    }
+}
 
 int probe(void)
 {
@@ -154,5 +241,6 @@ int probe(void)
     FAIL_IF(vfs_write_fd(1, "xx", 2) != 1 ||
             vfs_write_fd(1, "", 0) != OS32_ERR_NOSPC, "redirect short write");
     fd_redirect_reset(1);
+    nested_redirects();
     return 0;
 }

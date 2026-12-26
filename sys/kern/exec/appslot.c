@@ -53,8 +53,8 @@ STATIC_ASSERT(sizeof(AppSlot) * APP_SLOT_COUNT +
  *
  * 境界: ID 1 が stdio を張ったまま exec_start することは無い (gshell は
  * stdio を張らず、常駐シェルは入れ子 exec_run で park しない)。もし張れば
- * その枠は子の枠へ移り、子の回収で閉じられる — 表が FD ごとに 1 本しかない
- * という元からの限界 (D3) と同じ性質の話。 */
+ * その枠は子の枠へ移り、子の回収で閉じられる。
+ * 段と現在の枠番号は ID ごとに移し、接続先の実体は共有する。 */
 static FdRedirectState g_redir[APP_SLOT_COUNT];
 
 /* 走っている id が譲る: いまの表を id の枠へ移し、WM の枠を表へ戻す。 */
@@ -62,7 +62,6 @@ static void redir_switch_out(int id)
 {
     fd_redirect_save(&g_redir[id]);
     fd_redirect_restore(&g_redir[APP_ID_SHELL]);
-    fd_redirect_clear_state(&g_redir[APP_ID_SHELL]);   /* 所有は表へ移った */
 }
 
 /* id を起こす: いまの表 (WM のもの) を WM の枠へ移し、id の枠を表へ戻す。 */
@@ -70,7 +69,6 @@ static void redir_switch_in(int id)
 {
     fd_redirect_save(&g_redir[APP_ID_SHELL]);
     fd_redirect_restore(&g_redir[id]);
-    fd_redirect_clear_state(&g_redir[id]);             /* 所有は表へ移った */
 }
 
 volatile u32 ring3_switch_count = 0;

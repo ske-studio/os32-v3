@@ -72,11 +72,54 @@ static int script(int argc, char **argv)
     return status;
 }
 static int write_error, probes, messages, active;
+static int depth[3], saved[3][FD_REDIRECT_NEST], dest[3], pushes, resets;
+static int fail_buf, buf_calls, lengths, fail_push, fail_file, denied, appends;
+static int refusals;
+static int observed, seen_out, seen_err, body_calls, pipe_depth;
+static const char *failed_path = "file";
+
+static int push(int fd, int src)
+{
+    if (fail_push) return OS32_ERR_FULL;
+    pushes++;
+    saved[fd][depth[fd]++] = dest[fd];
+    dest[fd] = dest[src];
+    return 0;
+}
+static void reset(int fd)
+{
+    FAIL_IF(!depth[fd], "unexpected reset");
+    resets++;
+    dest[fd] = saved[fd][--depth[fd]];
+    if (!dest[fd]) active &= ~(1 << fd);
+}
+static void balanced(void)
+{
+    FAIL_IF(depth[0] || depth[1] || depth[2], "redirect depth after line");
+}
+static int observe(int argc, char **argv)
+{
+    body_calls++;
+    seen_out = dest[1];
+    seen_err = dest[2];
+    observed = depth[1] * 10 + depth[2];
+    return 0;
+}
+static int nested(int argc, char **argv)
+{
+    static char lines[][SCRIPT_MAX_LINE] = {"first > i", "observe"};
+    static char external[][SCRIPT_MAX_LINE] = {"sleep", "sleep"};
+    int status;
+    script_lines = argc == 1 ? lines : external;
+    script_line_count = 2;
+    script_exec(&status);
+    return status;
+}
 static int probe_write(int fd, const void *buf, u32 size)
 {
-    FAIL_IF((fd != 1 && fd != 2) || size || !(active & (1 << fd)), "redirect query");
+    FAIL_IF((fd != 1 && fd != 2) || size || dest[fd] <= 0, "redirect query");
     probes++;
-    return write_error;
+    return dest[fd] == failed_path[0] ? write_error : 0;
 }
 const char *fs_strerror(int rc)
 {
@@ -84,13 +127,25 @@ const char *fs_strerror(int rc)
     return "Read-only file system";
 }
 static int redirect(int fd, const char *path, int mode) {
+    if (fail_file) return OS32_ERR_FULL;
     ++opened;
+    dest[fd] = *path;
+    if (fd == 2 && mode == FD_REDIR_APPEND && !strcmp(path, "f")) appends++;
     if (mode == FD_REDIR_APPEND || mode == FD_REDIR_WRITE) active |= 1 << fd;
     return 0;
 }
-static int redirect_buf(int fd, u8 *buf, u32 size, u32 len) { return 0; }
-static u32 length(int fd) { return 0; }
-static void reset(int fd) { active &= ~(1 << fd); }
+static int redirect_buf(int fd, u8 *buf, u32 size, u32 len)
+{
+    if (++buf_calls == fail_buf) return fail_buf == 3 ? OS32_ERR_FULL : OS32_ERR_IO;
+    dest[fd] = -1;
+    return 0;
+}
+static u32 length(int fd)
+{
+    FAIL_IF(dest[fd] != -1 || depth[fd] != 1, "pipe length before restore");
+    lengths++;
+    return 0;
+}
 static u32 tick(void) { return ticks; }
 static int peek(void) { return -1; }
 static void print(u8 attr, const char *fmt, ...) {}
@@ -135,11 +190,12 @@ int probe(void)
         .kbd_policy_action_read = action, .launch_req = request, .launch_poll = poll,
         .launch_cancel = cancel, .sys_yield = yield_cpu, .get_tick = tick,
         .kbd_getchar = key, .kbd_peekkey = peek, .kprintf = print, .shell_putchar = put,
-        .sys_write = probe_write, .sys_redirect_fd = redirect, .sys_redirect_fd_buf = redirect_buf,
+        .sys_redirect_push = push, .sys_write = probe_write, .sys_redirect_fd = redirect, .sys_redirect_fd_buf = redirect_buf,
         .sys_redirect_get_buf_len = length, .sys_reset_redirect = reset,
         .mem_alloc = alloc, .mem_free = release,
     };
     static const ShellCmd cmds[] = {
+        {"observe", observe}, {"nested", nested},
         {"stop", stop}, {"mark", mark}, {"script", script}, {"if", cmd_if},
         {"first", first}, {"echo", report}, {"goto", cmd_goto},
         {"set", cmd_set}, {"unset", cmd_unset}, {"time", cmd_time}, {"ask", cmd_ask}, {0}
@@ -154,6 +210,43 @@ int probe(void)
     ticks++;
     sh_terminal_input = 1;
     shell_register_cmds(cmds);
+    FAIL_IF(execute_command("observe") || pushes || resets, "plain command redirected");
+    FAIL_IF(execute_command("observe > a > b") || observed != 10 || seen_out != 'b' ||
+            opened != 2, "replace output");
+    balanced();
+    FAIL_IF(execute_command("observe 2>&1 > f") || seen_err || seen_out != 'f' ||
+            observed != 11, "duplicate before output");
+    FAIL_IF(execute_command("observe 2>>f") || execute_command("observe 2>> f") ||
+            appends != 2, "stderr append");
+    FAIL_IF(execute_command("nested > o") || seen_out != 'o', "script second line");
+    FAIL_IF(execute_command("observe > a | first") || lengths != 1, "pipeline restore");
+    for (fail_buf = 1; fail_buf <= 3; fail_buf++) {
+        buf_calls = lengths = body_calls = refusals = 0;
+        FAIL_IF(execute_command("observe | observe | observe") != 2 ||
+                lengths != (fail_buf > 1) || body_calls != lengths, "pipe failure");
+        FAIL_IF(refusals != 1, "pipe failure message");
+        balanced();
+    }
+    fail_buf = 0;
+    fail_push = 1;
+    FAIL_IF(execute_command("observe > a | observe") != 2 || refusals != 2, "push refusal");
+    fail_push = 0;
+    fail_file = 1;
+    FAIL_IF(execute_command("observe > a") != 2 || refusals != 3, "file refusal");
+    /* 段の中の命令が断ったら、後の段は走らない。文の時、fd 1 にはパイプの 1 段が残る。 */
+    pipe_depth = 1;
+    body_calls = refusals = 0;
+    FAIL_IF(execute_command("observe > a | observe") != 2 || refusals != 1 || body_calls,
+            "pipe continued after refusal");
+    pipe_depth = 0;
+    fail_file = 0;
+    balanced();
+    FAIL_IF(execute_command("observe") || sh_refused_peek(), "refusal retained");
+    probes = 0;
+    execute_command("nested gui > f");
+    FAIL_IF(denied != 2 || polls || execute_command("sleep 2>&1") || polls != 1,
+            "GUI redirect lifetime");
+    polls = opened = probes = 0;
     FAIL_IF(execute_command("stop | mark > file") != 130 || opened || marks, "pipeline continued");
     FAIL_IF(execute_command("mark") || marks != 1, "stale interrupt cancelled next line");
     FAIL_IF(execute_command("if x == x time stop") != 130, "nested interrupt");
@@ -200,6 +293,10 @@ int probe(void)
             messages != 3 || probes != 5, "redirect duplicate path");
     FAIL_IF(execute_command("stop >> file") != 130 || messages != 3 || active,
             "redirect interrupted");
+    failed_path = "a";
+    FAIL_IF(execute_command("observe > a 2>&1 > b") != 1 || messages != 4 ||
+            seen_err != 'a' || seen_out != 'b' || observed != 11, "redirect order");
+    balanced();
     return 0;
 }
 
@@ -207,12 +304,30 @@ FILE *stdout;
 int fflush(FILE *stream) { return 0; }
 void sh_msg(u8 attr, unsigned long id, const char *en, ...)
 {
+    if (!strcmp(en, "sh: redirect to external command is not supported\n")) denied++;
+    if (fail_push || fail_file || fail_buf) {
+        FAIL_IF(depth[0] || depth[1] != pipe_depth || depth[2], "redirect depth at refusal");
+        FAIL_IF(attr != ATTR_RED, "redirect failure color");
+        if (fail_buf == 1 || fail_buf == 2) {
+            FAIL_IF(strcmp(en, fail_buf == 1 ? "pipe: stdout buffer lost\n" :
+                                               "pipe: stdin buffer lost\n"), "pipe message");
+        } else {
+            __builtin_va_list args;
+            __builtin_va_start(args, en);
+            FAIL_IF(strcmp(en, "%s too long (max %d)\n") ||
+                    strcmp(__builtin_va_arg(args, const char *), "sh: redirect nesting") ||
+                    __builtin_va_arg(args, int) != FD_REDIRECT_NEST, "nesting message");
+            __builtin_va_end(args);
+        }
+        refusals++;
+        return;
+    }
     if (!probes) return;
     __builtin_va_list args;
     __builtin_va_start(args, en);
     FAIL_IF(active || attr != ATTR_RED || strcmp(en, "%s: write failed '%s': %s\n") ||
             strcmp(__builtin_va_arg(args, const char *), "redirect") ||
-            strcmp(__builtin_va_arg(args, const char *), "file") ||
+            strcmp(__builtin_va_arg(args, const char *), failed_path) ||
             strcmp(__builtin_va_arg(args, const char *), "Read-only file system"),
             "redirect message");
     __builtin_va_end(args);

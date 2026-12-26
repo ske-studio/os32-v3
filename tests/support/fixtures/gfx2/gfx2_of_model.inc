@@ -40,7 +40,7 @@ u32 paging_current_cr3(void) { return 0; }
 u32 paging_kernel_pd_phys(void) { return 0; }
 void paging_load_cr3(u32 p) {}
 void fd_redirect_save(FdRedirectState *state) {}
-void fd_redirect_restore(const FdRedirectState *state) {}
+void fd_redirect_restore(FdRedirectState *state) {}
 void fd_redirect_clear_state(FdRedirectState *state) {}
 void palette_shadow_reset(void) { kmemset(palette, 0, sizeof(palette)); }
 const PaletteEntry *palette_get_all(void) { return palette; }

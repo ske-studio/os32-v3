@@ -49,6 +49,20 @@ int wildcard_match(const char *pattern, const char *str) {
 /* Preserve the shell's bounded glob collection and overflow reporting.
  * os32_ls runs USER callbacks after each value window; resident callers
  * use its initial INVAL fallback to the legacy callback slot. */
+struct sh_str {
+    struct sh_str *next;
+    char text[];
+};
+
+static void free_strings(struct sh_str **head, struct sh_str *stop)
+{
+    while (*head != stop) {
+        struct sh_str *item = *head;
+        *head = item->next;
+        g_api->mem_free(item);
+    }
+}
+
 struct GlobCtx {
     char **argv;
     int *argc;
@@ -58,8 +72,7 @@ struct GlobCtx {
     int matched_any;
     int overflow;              /* I1: 詰めきれなかった (行ごと捨てる) */
     int alloc_failed;          /* T6: mem_alloc が失敗した (行ごと断る) */
-    char **allocated_strings;
-    int *alloc_count;
+    struct sh_str **strings;
 };
 
 static void glob_cb(const DirEntry_Ext *entry, void *c) {
@@ -81,12 +94,15 @@ static void glob_cb(const DirEntry_Ext *entry, void *c) {
     {
         dirlen = strlen(ctx->dir_prefix);
         namelen = strlen(entry->name);
-        full = (char *)g_api->mem_alloc(dirlen + namelen + 1);
+        struct sh_str *item = g_api->mem_alloc(sizeof(*item) + dirlen + namelen + 1);
         /* T6: 確保に失敗したら **印を立てて** 戻る。以前は黙って戻っていたので
          * 一致の一部だけが argv に入り、`rm /tmp/item*` が 1 件だけ消えて
          * 成功に見えた。ここは CPL=0 のコールバックの中なので印だけ立て、
          * 赤字と後始末は parse_args_and_glob が戻ってから行う。 */
-        if (!full) { ctx->alloc_failed = 1; return; }
+        if (!item) { ctx->alloc_failed = 1; return; }
+        item->next = *ctx->strings;
+        *ctx->strings = item;
+        full = item->text;
 
         for (i = 0; i < dirlen; i++) full[i] = ctx->dir_prefix[i];
         for (i = 0; i < namelen; i++) full[dirlen + i] = entry->name[i];
@@ -95,11 +111,6 @@ static void glob_cb(const DirEntry_Ext *entry, void *c) {
         ctx->argv[*(ctx->argc)] = full;
         *(ctx->argc) += 1;
         ctx->matched_any = 1;
-        
-        if (*(ctx->alloc_count) < ctx->max_args) {
-            ctx->allocated_strings[*(ctx->alloc_count)] = full;
-            *(ctx->alloc_count) += 1;
-        }
     }
 }
 
@@ -174,11 +185,10 @@ static int glob_copy_pattern(char *dst, const char *src)
  * `/wrong/s` を上書きしていた (複数 glob の合計超過も同じ)。
  * 捨てるときは **sh_refuse_mark() で印を立てる** — 立てないとスクリプトが
  * 次の行へ落ちて、捨てたはずの行の後始末が走る (段 3 で T6 と一緒に直した)。 */
-int parse_args_and_glob(char *cmd_line, char **argv, int *argc_out, int max_args, char **allocated_strings, int *alloc_count) {
+int parse_args_and_glob(char *cmd_line, char **argv, int *argc_out, int max_args, struct sh_str **strings) {
     int argc = 0;
     char *p = cmd_line;
 
-    *alloc_count = 0;
 
     /* R7: argv[argc] への NUL 終端ぶんを 1 つ残す (上の glob_cb と同じ理由) */
     while (*p) {
@@ -271,8 +281,7 @@ int parse_args_and_glob(char *cmd_line, char **argv, int *argc_out, int max_args
             ctx.matched_any = 0;
             ctx.overflow = 0;
             ctx.alloc_failed = 0;
-            ctx.allocated_strings = allocated_strings;
-            ctx.alloc_count = alloc_count;
+            ctx.strings = strings;
 
 #ifdef SHELL_AS_APP
             if (sh_glob_run(dir_path, &ctx) < 0) {
@@ -281,11 +290,11 @@ int parse_args_and_glob(char *cmd_line, char **argv, int *argc_out, int max_args
                 return -1;
             }
 #else
-            int first = argc, saved = *alloc_count;
+            int first = argc;
+            struct sh_str *saved = *strings;
             int rc = os32_ls(dir_path, glob_cb, &ctx);
             if (rc < 0) {
-                while (*alloc_count > saved)
-                    g_api->mem_free(allocated_strings[--*alloc_count]);
+                free_strings(strings, saved);
                 argc = first;
                 ctx.matched_any = ctx.overflow = ctx.alloc_failed = 0;
                 sh_msg(ATTR_RED, M_LS_ACCESS, dir_path, fs_strerror(rc));
@@ -293,7 +302,7 @@ int parse_args_and_glob(char *cmd_line, char **argv, int *argc_out, int max_args
 #endif
 
             /* T6: 一致の **一部だけ** を渡さない。行ごと断って、確保済みの
-             * 文字列は呼び手 (execute_single) が allocated_strings から
+             * 文字列は呼び手 (execute_single) が strings から
              * まとめて解放する。 */
             if (ctx.alloc_failed) {
                 sh_msg(ATTR_RED, M_GLOB_MEMORY);

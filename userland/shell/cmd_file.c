@@ -8,6 +8,10 @@
 
 static void sh_text(void *ctx, const char *p, unsigned len)
 {
+    if (!ctx) {
+        g_api->sys_write(2, p, len);
+        return;
+    }
     char buf[65];
     while (len) {
         unsigned n = len > 64 ? 64 : len;
@@ -23,6 +27,16 @@ static void sh_text(void *ctx, const char *p, unsigned len)
 
 static void sh_arg(void *ctx, const char *spec, char conv, OS32_MsgArg a)
 {
+    if (!ctx) {
+        char buf[24];
+        const char *text = a.s;
+        if (conv != 's') {
+            snprintf(buf, sizeof(buf), spec, a.i);
+            text = buf;
+        }
+        g_api->sys_write(2, text, strlen(text));
+        return;
+    }
     if (conv == 's') g_api->kprintf(*(u8 *)ctx, spec, a.s);
     else g_api->kprintf(*(u8 *)ctx, spec, a.i);
 }
@@ -35,7 +49,9 @@ void sh_msg(u8 attr, unsigned long id, const char *en, ...)
     va_start(ap, en);
     int n = os32_msg_collect(en, ap, args);
     va_end(ap);
-    os32_msg_walk(os32_msg(id, en), args, n, &sink, &attr);
+    int redirected = attr == ATTR_RED && !g_api->sys_isatty(2);
+    if (redirected) fflush(stdout);
+    os32_msg_walk(os32_msg(id, en), args, n, &sink, redirected ? NULL : &attr);
 }
 
 static void *sh_alloc(unsigned long bytes)
@@ -778,7 +794,7 @@ static int cmd_cat(int argc, char **argv)
         if (fd < 0) {
             /* ディレクトリは open が OS32_ERR_ISDIR を返す (以前は生の
              * ディレクトリブロックを吐いていた) */
-            g_api->kprintf(ATTR_RED, "cat: %s: %s\n", argv[i], fs_strerror(fd));
+            sh_msg(ATTR_RED, 0, "cat: %s: %s\n", argv[i], fs_strerror(fd));
             status = SH_STATUS_ERROR;
             continue;
         }

@@ -141,10 +141,31 @@ static int read_file(int fd, void *buf, u32 size)
     }
     return reads == 1 ? new_size : 0;
 }
+static int capture, flushes;
+static char err_text[256];
+static unsigned err_len;
+FILE *stdout;
+int fflush(FILE *stream) { flushes++; return 0; }
+int snprintf(char *out, size_t size, const char *fmt, ...)
+{
+    __builtin_va_list args;
+    __builtin_va_start(args, fmt);
+    FAIL_IF(size < 2 || !str_eq(fmt, "%d") || __builtin_va_arg(args, int) != 7, "number");
+    __builtin_va_end(args);
+    out[0] = '7';
+    out[1] = 0;
+    return 1;
+}
 static char echo_out[4];
 static u32 echo_size;
 static int write_file(int fd, const void *buf, u32 size)
 {
+    if (capture) {
+        FAIL_IF(fd != 2 || flushes != 1 || size >= sizeof(err_text) - err_len, "stderr sink");
+        memcpy(err_text + err_len, buf, size);
+        err_len += size;
+        return size;
+    }
     if (fd == 1 && size <= sizeof(echo_out) - echo_size) {
         memcpy(echo_out + echo_size, buf, size);
         echo_size += size;
@@ -160,17 +181,41 @@ static int write_file(int fd, const void *buf, u32 size)
 
 int run_echo(char *line)
 {
-    char *argv[MAX_ARGS], *allocated[MAX_ARGS];
-    int argc = 0, count = 0;
+    char *argv[MAX_ARGS];
+    struct sh_str *strings = NULL;
+    int argc = 0;
     echo_size = 0;
-    if (parse_args_and_glob(line, argv, &argc, MAX_ARGS, allocated, &count) ||
+    if (parse_args_and_glob(line, argv, &argc, MAX_ARGS, &strings) ||
         argc != 2 || !str_eq(argv[0], "echo")) return 0;
     return !sh_run_builtin(cmd_echo, argc, argv) && echo_size == 3 &&
            echo_out[0] == 'o' && echo_out[1] == 'k' && echo_out[2] == '\n';
 }
 static u32 list_size;
 static void *allocate(u32 size) { list_size = size; return size == sizeof(program) ? (void *)&program : buffer; }
-static void release(void *ptr) {}
+static u32 glob_storage[2][16];
+static int taken, freed;
+static void *glob_alloc(u32 size)
+{
+    FAIL_IF(taken >= 2 || size > sizeof(glob_storage[0]), "glob allocation");
+    return glob_storage[taken++];
+}
+static void release(void *ptr)
+{
+    if (!taken) return;
+    FAIL_IF(freed >= 2 || ptr != glob_storage[1 - freed], "glob release order");
+    freed++;
+}
+static void nested_glob(int outer)
+{
+    char line[] = "echo /*";
+    char *args[MAX_ARGS];
+    struct sh_str *head = NULL;
+    int argc;
+    FAIL_IF(parse_args_and_glob(line, args, &argc, MAX_ARGS, &head) ||
+            argc != 2 || !head || !str_eq(args[1], "/big"), "glob expansion");
+    if (outer) nested_glob(0);
+    free_strings(&head, NULL);
+}
 static i32 yield(void) { return 0; }
 static int now(u32 *lo, u32 *hi) { *lo = ++tick; *hi = 0; return 0; }
 static char diagnostic[256];
@@ -209,7 +254,7 @@ static void print(u8 attr, const char *fmt, ...)
     if (str_eq(fmt, "%s  ")) ++items;
     if (mask && hw_session.stopped) residual |= request;
 }
-static int tty(int fd) { return 1; }
+static int tty(int fd) { return !capture || fd != 2; }
 static int key(void) { request = 1; return ++keys == 1 ? 'y' : 13; }
 static void put(char ch, u8 attr) {}
 int printf(const char *fmt, ...) { ++printed; return 0; }
@@ -341,6 +386,23 @@ int probe(void)
     if (start_input()) return 10;
     g_api = kapi = &api;
     api.sys_ls_window = big_window;
+    capture = 1;
+    const char *long_name = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-long-path";
+    sh_msg(ATTR_RED, 0, "test %s %d", long_name, 7);
+    FAIL_IF(printed || flushes != 1 ||
+            !str_eq(err_text, "test abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-long-path 7"),
+            "redirected diagnostic");
+    sh_msg(ATTR_YELLOW, 0, "yellow");
+    FAIL_IF(!printed || flushes != 1, "yellow diagnostic");
+    capture = printed = 0;
+    sh_msg(ATTR_RED, 0, "red");
+    FAIL_IF(!printed || flushes != 1, "terminal diagnostic");
+    printed = used = 0;
+    api.mem_alloc = glob_alloc;
+    nested_glob(1);
+    FAIL_IF(taken != 2 || freed != 2, "nested glob cleanup");
+    taken = 0;
+    api.mem_alloc = allocate;
     if (sh_run_builtin(cmd_ls, 3, (char *[]){"ls", "-l", "/"}) || !listed)
         FAIL("large listing");
     listed = 0;
@@ -351,11 +413,12 @@ int probe(void)
     if (sh_run_builtin(cmd_ls, 1, (char *[]){"ls"}) != SH_STATUS_ERROR)
         FAIL("ls empty tray");
     char line[] = "echo /bad/*";
-    char *words[MAX_ARGS], *allocated[MAX_ARGS];
-    int argc = 0, count = 0;
+    char *words[MAX_ARGS];
+    struct sh_str *strings = NULL;
+    int argc = 0;
     printed = 0;
-    if (parse_args_and_glob(line, words, &argc, MAX_ARGS, allocated, &count) ||
-        argc != 2 || !str_eq(words[1], "/bad/*") || count || !printed)
+    if (parse_args_and_glob(line, words, &argc, MAX_ARGS, &strings) ||
+        argc != 2 || !str_eq(words[1], "/bad/*") || strings || !printed)
         FAIL("glob_partial");
     api.sys_ls_window = no_window;
     api.get_tick = get_tick;

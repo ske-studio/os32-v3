@@ -41,7 +41,10 @@
       "write_error"
     ],
     "FdRedirectState": [
-      "fd"
+      "cur",
+      "depth",
+      "pusher",
+      "saved"
     ],
     "GFX2_AdapterInfo": [
       "backend_kind",
@@ -835,6 +838,7 @@
       "sys_redirect_fd",
       "sys_redirect_fd_buf",
       "sys_redirect_get_buf_len",
+      "sys_redirect_push",
       "sys_rename",
       "sys_reset_redirect",
       "sys_rmdir",

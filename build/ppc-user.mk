@@ -269,7 +269,7 @@ $(addsuffix .raw,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.raw: $(PPC_USER_OUT)/%.elf
 
 $(addsuffix .bin,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.bin: $(PPC_USER_OUT)/%.raw $(PPC_USER_OUT)/%.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py build/app.conf
 	@$(call APP_CONF_SH,$(APP_DIR_$(notdir $*))/$(notdir $*)); \
-	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf $$_decl $(APP_MK_$(notdir $*))
+	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/$*.elf --api $$_api $$_decl $(APP_MK_$(notdir $*))
 
 PPC_INST_DIR := $(PPC_USER_OUT)/installer
 PPC_INST_SRC := \
@@ -350,8 +350,9 @@ $(PPC_USER_OUT)/shell.elf: $(PPC_MSG_OBJ) $(filter-out $(PPC_USER_OUT)/syscalls.
 $(PPC_USER_OUT)/shell.raw: $(PPC_USER_OUT)/shell.elf
 	$(OBJCOPY) -O binary $< $@
 
-$(PPC_USER_OUT)/shell.bin: $(PPC_USER_OUT)/shell.raw $(PPC_USER_OUT)/shell.elf sdk/mkos32x.py
-	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/shell.elf --heap 0
+$(PPC_USER_OUT)/shell.bin: $(PPC_USER_OUT)/shell.raw $(PPC_USER_OUT)/shell.elf sdk/mkos32x.py build/app.conf build/apps.mk
+	@$(call APP_CONF_SH,userland/shell); \
+	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/shell.elf --api $$_api --heap 0
 
 # The acceptance GUI uses the same resident CRT and fixed heap as the C shell.
 PPC_GUI_SRC := $(PPC_MSG_SRC) $(libos32cfg_SRC) $(UTF8_SRC)
@@ -453,8 +454,9 @@ $(PPC_USER_OUT)/sh.elf: $(PPC_MSG_OBJ) $(PPC_USER_CRT) $(PPC_SH_OBJ) $(PPC_SH_RT
 $(PPC_USER_OUT)/sh.raw: $(PPC_USER_OUT)/sh.elf
 	$(OBJCOPY) -O binary $< $@
 
-$(PPC_USER_OUT)/sh.bin: $(PPC_USER_OUT)/sh.raw $(PPC_USER_OUT)/sh.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py build/apps.mk
-	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/sh.elf $(APP_MK_sh.powermac)
+$(PPC_USER_OUT)/sh.bin: $(PPC_USER_OUT)/sh.raw $(PPC_USER_OUT)/sh.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py build/app.conf build/apps.mk
+	@$(call APP_CONF_SH,userland/sh); \
+	python3 sdk/mkos32x.py $< $@ --target $(SDK_TARGET) --elf $(PPC_USER_OUT)/sh.elf --api $$_api $$_decl $(APP_MK_sh.powermac)
 
 $(PPC_USER_OUT)/libos32gui.shlib: $(PPC_GUISH_IMAGE).shlib
 	@cmp -s $< $@ || cp $< $@

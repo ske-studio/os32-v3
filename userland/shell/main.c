@@ -244,143 +244,125 @@ const char *shell_get_path(void)
 /*    cmd >> file    stdout を file に追記                                  */
 /*    cmd < file     stdin を file から読み込み                             */
 /*    cmd 2> file    stderr を file に書き込み                              */
-/*    cmd > file 2>&1   stdout+stderr を file に                           */
+/*    cmd 2>> file   stderr を file に追記                                  */
+/*    cmd 2>&1       stderr をこの時点の stdout の先へ向ける                           */
 /* ======================================================================== */
-static char redirect_path[2][PATH_MAX_LEN];
+struct sh_redir {
+    u8 pushed, marked;
+    char path[2][PATH_MAX_LEN];
+};
 
-static int redirect_output(int fd, const char *target, int mode)
+static int redirect_push(u8 *pushed, int fd, int src)
 {
-    int rc = g_api->sys_redirect_fd(fd, target, mode);
-    char *path = redirect_path[fd - 1];
-    path[0] = 0;
-    if (rc == OS32_ERR_ROFS)
-        sh_msg(ATTR_RED, M_CANNOT_CREATE, "redirect", target, os32_msg(M_FS_ROFS));
-    else if (rc < 0)
-        sh_msg(ATTR_RED, M_REDIRECT_OPEN, target);
-    else {
-        strncpy(path, target, PATH_MAX_LEN - 1);
-        path[PATH_MAX_LEN - 1] = 0;
+    if (*pushed & (1 << fd)) {
+        g_api->sys_reset_redirect(fd);
+        *pushed &= ~(1 << fd);
     }
+    int rc = g_api->sys_redirect_push(fd, src);
+    if (!rc) *pushed |= 1 << fd;
     return rc;
 }
 
-static int apply_redirects(int argc, char **argv)
+static void redirect_pop(u8 pushed)
 {
-    int i, out_idx;
-    int new_argc = 0;
-    char *new_argv[MAX_ARGS];
+    for (int fd = 2; fd >= 0; fd--)
+        if (pushed & (1 << fd)) g_api->sys_reset_redirect(fd);
+}
 
-    for (i = 0; i < argc; i++) {
-        /* ">>" 追記リダイレクト */
-        if (argv[i][0] == '>' && argv[i][1] == '>') {
-            const char *target;
-            if (argv[i][2] != '\0') {
-                /* ">>file" (スペースなし) */
-                target = &argv[i][2];
-            } else if (i + 1 < argc) {
-                /* ">> file" */
-                target = argv[++i];
-            } else {
-                sh_msg(ATTR_RED, M_REDIRECT_MISSING);
-                return -1;
-            }
-            if (redirect_output(1, target, FD_REDIR_APPEND) < 0) return -1;
-            sh_redirect_mark();
-            continue;
+static void redirect_full(void)
+{
+    sh_refuse(os32_msg(M_SH_REDIRECT_NEST), FD_REDIRECT_NEST);
+}
+
+static int redirect_output(struct sh_redir *r, int fd, const char *target, int mode)
+{
+    int rc = redirect_push(&r->pushed, fd, fd);
+    if (!rc) rc = g_api->sys_redirect_fd(fd, target, mode);
+    if (rc < 0) {
+        if (r->pushed & (1 << fd)) {
+            g_api->sys_reset_redirect(fd);
+            r->pushed &= ~(1 << fd);
         }
-
-        /* ">" 出力リダイレクト (上書き) */
-        if (argv[i][0] == '>' && argv[i][1] != '>') {
-            const char *target;
-            if (argv[i][1] != '\0') {
-                target = &argv[i][1];
-            } else if (i + 1 < argc) {
-                target = argv[++i];
-            } else {
-                sh_msg(ATTR_RED, M_REDIRECT_MISSING);
-                return -1;
-            }
-            if (redirect_output(1, target, FD_REDIR_WRITE) < 0) return -1;
-            sh_redirect_mark();
-            continue;
-        }
-
-        /* "<" 入力リダイレクト */
-        if (argv[i][0] == '<') {
-            const char *target;
-            if (argv[i][1] != '\0') {
-                target = &argv[i][1];
-            } else if (i + 1 < argc) {
-                target = argv[++i];
-            } else {
-                sh_msg(ATTR_RED, M_REDIRECT_MISSING);
-                return -1;
-            }
-            if (g_api->sys_redirect_fd(0, target, FD_REDIR_READ) < 0) {
-                sh_msg(ATTR_RED, M_REDIRECT_OPEN, target);
-                return -1;
-            }
-            sh_redirect_mark();
-            continue;
-        }
-
-        /* "2>" stderr リダイレクト */
-        if (argv[i][0] == '2' && argv[i][1] == '>') {
-            const char *target;
-            /* "2>&1" — stderr を stdout と同じ先に */
-            if (argv[i][2] == '&' && argv[i][3] == '1') {
-                /* stdout がリダイレクト済みなら stderr も同じファイルに */
-                /* 簡易実装: 2>&1 は無視 (stdout と stderr は同じコンソール) */
-                continue;
-            }
-            if (argv[i][2] != '\0') {
-                target = &argv[i][2];
-            } else if (i + 1 < argc) {
-                target = argv[++i];
-            } else {
-                sh_msg(ATTR_RED, M_REDIRECT_MISSING);
-                return -1;
-            }
-            if (redirect_output(2, target, FD_REDIR_WRITE) < 0) return -1;
-            sh_redirect_mark();
-            continue;
-        }
-
-        /* 通常の引数 — 保持 */
-        new_argv[new_argc++] = argv[i];
+        if (fd) r->path[fd - 1][0] = 0;
+        if (rc == OS32_ERR_FULL) redirect_full();
+        else if (fd && rc == OS32_ERR_ROFS)
+            sh_msg(ATTR_RED, M_CANNOT_CREATE, "redirect", target, os32_msg(M_FS_ROFS));
+        else sh_msg(ATTR_RED, M_REDIRECT_OPEN, target);
+        return rc;
     }
-
-    /* リダイレクト演算子を除去した argv を再構築 */
-    for (out_idx = 0; out_idx < new_argc; out_idx++) {
-        argv[out_idx] = new_argv[out_idx];
+    if (fd) {
+        char *path = r->path[fd - 1];
+        strncpy(path, target, PATH_MAX_LEN - 1);
+        path[PATH_MAX_LEN - 1] = 0;
     }
-    argv[new_argc] = (char *)0;
+    r->marked |= sh_redirect_mark();
+    return 0;
+}
 
-    return new_argc;
+static int apply_redirects(int argc, char **argv, struct sh_redir *r)
+{
+    int out = 0;
+    for (int i = 0; i < argc; i++) {
+        const char *a = argv[i];
+        if (str_eq(a, "2>&1")) {
+            int rc = redirect_push(&r->pushed, 2, 1);
+            if (rc < 0) {
+                r->path[1][0] = 0;
+                if (rc == OS32_ERR_FULL) redirect_full();
+                return -1;
+            }
+            strncpy(r->path[1], r->path[0], PATH_MAX_LEN);
+            continue;
+        }
+
+        int fd;
+        if (a[0] == '2' && a[1] == '>') {
+            fd = 2;
+            a++;
+        } else if (*a == '>') fd = 1;
+        else if (*a == '<') fd = 0;
+        else {
+            argv[out++] = argv[i];
+            continue;
+        }
+        a++;
+        int mode = fd ? FD_REDIR_WRITE : FD_REDIR_READ;
+        if (fd && *a == '>') {
+            mode = FD_REDIR_APPEND;
+            a++;
+        }
+        if (!*a) {
+            if (++i == argc) {
+                sh_msg(ATTR_RED, M_REDIRECT_MISSING);
+                return -1;
+            }
+            a = argv[i];
+        }
+        if (redirect_output(r, fd, a, mode) < 0) return -1;
+    }
+    argv[out] = (char *)0;
+    return out;
 }
 
 /* リダイレクト状態のリセット */
-static int finish_redirects(int status)
+static int finish_redirects(int status, struct sh_redir *r)
 {
     int error[2] = {0, 0};
-    int output = redirect_path[0][0] || redirect_path[1][0];
+    int output = r->path[0][0] || r->path[1][0];
     if (output && status != SH_STATUS_ABORTED) {
         for (int i = 0; i < 2; i++)
-            if (redirect_path[i][0])
+            if (r->path[i][0])
                 error[i] = g_api->sys_write(i + 1, "", 0);
     }
-    g_api->sys_reset_redirect(0);
-    g_api->sys_reset_redirect(1);
-    g_api->sys_reset_redirect(2);
-    sh_redirect_clear();
+    redirect_pop(r->pushed);
+    if (r->marked) sh_redirect_clear();
     if (output) {
         for (int i = 0; i < 2; i++) {
             if (error[i] >= 0) continue;
-            if (i && error[0] < 0 && str_eq(redirect_path[0], redirect_path[1])) continue;
-            sh_msg(ATTR_RED, M_WRITE_FAILED, "redirect", redirect_path[i], fs_strerror(error[i]));
+            if (i && error[0] < 0 && str_eq(r->path[0], r->path[1])) continue;
+            sh_msg(ATTR_RED, M_WRITE_FAILED, "redirect", r->path[i], fs_strerror(error[i]));
             if (!status) status = SH_STATUS_ERROR;
         }
-        redirect_path[0][0] = redirect_path[1][0] = 0;
     }
     return status;
 }
@@ -425,8 +407,7 @@ static int sh_has_redirect(int argc, char **argv)
         const char *a = argv[i];
         if (a[0] == '>' || a[0] == '<') return 1;
         if (a[0] == '2' && a[1] == '>') {
-            /* "2>&1" は apply_redirects が黙って捨てるだけ (FD を開かない) */
-            if (a[2] == '&' && a[3] == '1') continue;
+            if (str_eq(a, "2>&1")) continue;
             return 1;
         }
     }
@@ -458,11 +439,14 @@ static int sh_hw_meta(const char *body)
 }
 static int execute_single(const char *cmd)
 {
+    /* 入れ子から戻った後は tmp_buf と argv を読まない。 */
     static char tmp_buf[CMD_BUF_SIZE];
     static char *argv[MAX_ARGS];
-    static char *allocated_strings[MAX_ARGS];
-    int alloc_count = 0;
-    int argc = 0, j;
+    struct sh_str *strings = NULL;
+    struct sh_redir r;
+    r.pushed = r.marked = 0;
+    r.path[0][0] = r.path[1][0] = 0;
+    int argc = 0;
     char *p;
     const char *src;
     /* 票 §2-3「空行・コメントだけの行は `$?` を **変えない**」。何も実行
@@ -489,14 +473,11 @@ static int execute_single(const char *cmd)
     *p = '\0';
 
     /* I1: 引数が多すぎる行は一部だけ実行せず丸ごと捨てる */
-    if (parse_args_and_glob(tmp_buf, argv, &argc, MAX_ARGS,
-                            allocated_strings, &alloc_count) < 0) {
+    if (parse_args_and_glob(tmp_buf, argv, &argc, MAX_ARGS, &strings) < 0) {
 #ifdef SHELL_AS_APP
         sh_glob_failed = 0;
 #endif
-        for (j = 0; j < alloc_count; j++) {
-            g_api->mem_free(allocated_strings[j]);
-        }
+        free_strings(&strings, NULL);
         return SH_STATUS_USAGE;
     }
 
@@ -504,9 +485,7 @@ static int execute_single(const char *cmd)
     /* R4: 一致が多すぎて glob を諦めた行は、一部だけ展開して実行しない */
     if (sh_glob_failed) {
         sh_glob_failed = 0;
-        for (j = 0; j < alloc_count; j++) {
-            g_api->mem_free(allocated_strings[j]);
-        }
+        free_strings(&strings, NULL);
         return SH_STATUS_USAGE;
     }
 #endif
@@ -519,14 +498,12 @@ static int execute_single(const char *cmd)
          * **張る前**に断る。内蔵コマンドは sh 自身の文脈で完結するので従来どおり。 */
         if (sh_has_redirect(argc, argv) && !sh_name_is_builtin(argv[0])) {
             sh_msg(ATTR_RED, M_REDIRECT_EXTERNAL);
-            for (j = 0; j < alloc_count; j++) {
-                g_api->mem_free(allocated_strings[j]);
-            }
+            free_strings(&strings, NULL);
             return SH_STATUS_NOEXEC;
         }
 #endif
         /* リダイレクト演算子の解析・適用 */
-        if (!str_eq(argv[0], "hw")) argc = apply_redirects(argc, argv);
+        if (!str_eq(argv[0], "hw")) argc = apply_redirects(argc, argv, &r);
         if (argc < 0) {
             /* 構文エラー / リダイレクト先が開けない — handler へ届かない
              * (票 §2-3 の表)。 */
@@ -543,10 +520,8 @@ static int execute_single(const char *cmd)
      * 遅れて flush されると、ファイルに入るはずの出力が次のコマンドの
      * コンソールに混ざる (`ls > file` の後半が欠ける原因の一つ) */
     fflush(stdout);
-
-    for (j = 0; j < alloc_count; j++) {
-        g_api->mem_free(allocated_strings[j]);
-    }
+    status = finish_redirects(status, &r);
+    free_strings(&strings, NULL);
     return status;
 }
 
@@ -699,7 +674,6 @@ static int execute_command_line(const char *cmd)
     if (!has_pipe || sh_hw_body(src)) {
         /* パイプなし: 単一コマンド実行 */
         status = execute_single(src);
-        status = finish_redirects(status);
         /* 往復 5 の注意 1: `exit` の handler は値を書いてから要求を立てる。
          * 要求が立っていたらその値が行の値 (`exit 0` でも 0 が入る)。 */
         if (sh_exit_flag) status = sh_exit_code;
@@ -729,7 +703,6 @@ static int execute_command_line(const char *cmd)
         }
         if (stage_count <= 1) {
             status = execute_single(seg_buf);
-            status = finish_redirects(status);
             g_api->mem_free(seg_buf);
             if (sh_exit_flag) status = sh_exit_code;
             return status;
@@ -775,47 +748,35 @@ static int execute_command_line(const char *cmd)
                 int is_first = (i == 0);
                 int is_last = (i == stage_count - 1);
 
-                /* stdin のリダイレクト (最初以外) */
-                if (!is_first && prev_buf >= 0) {
+                u8 stage = 0;
+                int rc = 0;
+                int input_failed = 0;
+                if (!is_first) {
                     u8 *buf = sh_pipe_get_buf(prev_buf);
-                    /* バッファが消えていたら黙って続けない。以前はここが NULL
-                     * (前段の exec_exit がパイプを回収していた) でも続行し、
-                     * 次段が stdin をキーボードから読んでハングした */
-                    if (!buf || g_api->sys_redirect_fd_buf(0, buf, PIPE_BUF_SIZE, saved_len) < 0) {
-                        sh_msg(ATTR_RED, M_PIPE_STDIN);
-                        status = SH_STATUS_USAGE;
-                        break;
-                    }
+                    rc = buf ? redirect_push(&stage, 0, 0) : -1;
+                    if (!rc) rc = g_api->sys_redirect_fd_buf(0, buf, PIPE_BUF_SIZE, saved_len);
+                    input_failed = rc < 0;
                 }
-
-                /* stdout のリダイレクト (最後以外) */
-                if (!is_last) {
+                if (!rc && !is_last) {
                     cur_buf = alloc_buf[i % num_alloc];
-                    {
-                        u8 *buf = sh_pipe_get_buf(cur_buf);
-                        if (!buf || g_api->sys_redirect_fd_buf(1, buf, PIPE_BUF_SIZE, 0) < 0) {
-                            sh_msg(ATTR_RED, M_PIPE_STDOUT);
-                            status = finish_redirects(SH_STATUS_USAGE);
-                            break;
-                        }
+                    u8 *buf = sh_pipe_get_buf(cur_buf);
+                    rc = buf ? redirect_push(&stage, 1, 1) : -1;
+                    if (!rc) rc = g_api->sys_redirect_fd_buf(1, buf, PIPE_BUF_SIZE, 0);
+                }
+                if (rc < 0) status = SH_STATUS_USAGE;
+                else {
+                    status = execute_single(seg_buf + i * CMD_BUF_SIZE);
+                    if (!is_last) {
+                        saved_len = g_api->sys_redirect_get_buf_len(1);
+                        prev_buf = cur_buf;
                     }
                 }
-
-                /* コマンド実行。パイプラインの値は **最後の段の値**
-                 * (明示の `exit` が立てばそちらが優先、往復 2 所見 2)。 */
-                status = execute_single(seg_buf + i * CMD_BUF_SIZE);
-
-                /* stdout バッファに書き込まれたデータ長を保存 (リセット前に取得) */
-                if (!is_last) {
-                    saved_len = g_api->sys_redirect_get_buf_len(1);
-                }
-
-                /* リダイレクト解除 */
-                status = finish_redirects(status);
-
-                /* 前段のバッファIDを記録 */
-                if (!is_last) {
-                    prev_buf = cur_buf;
+                redirect_pop(stage);
+                if (rc < 0) {
+                    if (rc == OS32_ERR_FULL) redirect_full();
+                    else if (input_failed) sh_msg(ATTR_RED, M_PIPE_STDIN);
+                    else sh_msg(ATTR_RED, M_PIPE_STDOUT);
+                    break;
                 }
 
                 /* 票 §2「切り詰めたら行全体を実行しない」— 段で断りの印が
@@ -829,9 +790,8 @@ static int execute_command_line(const char *cmd)
                  *
                  * 印は**消さない** (§2-1)。消すのはいちばん外側の
                  * execute_command の入口だけで、スクリプト中ならこの行の
-                 * 後で script_exec が打ち切る。抜けた後の後始末
-                 * (finish_redirects / sh_pipe_free / mem_free) は
-                 * ループの外と上でそのまま通る。 */
+                 * 後で script_exec が打ち切る。finish_redirects は execute_single
+                 * 内で済み、sh_pipe_free と mem_free はループの後で通る。 */
                 /* B6 / 往復 2 所見 2: 段の途中で `exit` が立ったらそこで
                  * 打ち切る。**両ビルドで見る** — 以前は sh.bin だけで、しかも
                  * 段の**入口**で見ていたので、常駐では `exit 3 | echo tail` の

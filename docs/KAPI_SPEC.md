@@ -1,4 +1,4 @@
-# KernelAPI v118 仕様書
+# KernelAPI v119 仕様書
 
 外部プログラム (OS32X) がカーネル機能を利用するためのAPIテーブル仕様。
 
@@ -16,8 +16,8 @@
 | 最大プログラムサイズ | 仮想配置で決まる: image・BSS・libc の初期域は 0x80100000 から、exec_heap の予約起点 0x88000000 の手前まで (配置と検査は [09_exec.md](09_exec.md)「Ring3 の USER 写像」) |
 | プログラム専用ヒープ | exec_heap 0x88000000〜 (既定 64KB だけ map、`mem_map` で伸長) と libc の sbrk |
 | プログラム専用スタック | 0x90000000 の直下に可変量 (既定 256KiB、OS32X ヘッダの `stack_size`)、その下に guard 1 ページ |
-| 現在のバージョン | **118** |
-| 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 305・空き 79)。データ欄は **0x08 に固定** (§4-0) |
+| 現在のバージョン | **119** |
+| 合計エントリ数 | **388** (ヘッダ 2 + データ欄 2 + 関数表 384、うち定義済み 306・空き 78)。データ欄は **0x08 に固定** (§4-0) |
 
 ---
 
@@ -89,8 +89,10 @@ make programs
 
 ### §3-2 版番号と前方互換
 
-現行は v118、KAPI ABI 世代 6。番号と署名は §3-5 の生成表を参照する。
-v118 は物理 CD の媒体なしを OS32_ERR_NOMEDIUM (-21) で返す。旧版でも負値を扱えるため `sdk/kapi.json` の `min_api` は 117 に据え置く。省略時は `version` と同じ。関数を足した版でも、使うアプリだけ `build/app.conf` の要求版を上げればよい。crt・共有ライブラリ・シェルが使い始めたら `min_api` を上げる。
+現行は v119、KAPI ABI 世代 6。番号と署名は §3-5 の生成表を参照する。
+v119 で `sys_redirect_push` を末尾に追加。shell と sh の要求版を 119 に上げ、`min_api` は 117 のまま。
+
+v118 は物理 CD の媒体なしを OS32_ERR_NOMEDIUM (-21) で返す。旧版でも負値を扱えるため `sdk/kapi.json` の `min_api` は 117 に据え置く。省略時は `version` と同じ。関数を足した版でも、使うアプリだけ `build/app.conf` の要求版を上げればよい。crt・共有ライブラリが使い始めたら `min_api` を上げる。
 実装を取り込む順に版を上げる。エラー番号は `os32_kapi_shared.h` の定義を確認して既存の意味を保つ。
 
 - 同じ世代では関数を末尾に足す。容量を増やしてもデータ欄と既存関数の位置を保つ。
@@ -620,6 +622,7 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 | 0x4C8 | sys_fstat64 | `int(int fd, OS32_Stat64 *buf, u32 size)` |
 | 0x4CC | fat_format | `int(int drv)` |
 | 0x4D0 | dev_info | `int(int idx, OS32_DevInfo *out, u32 size)` |
+| 0x4D4 | sys_redirect_push | `int(int fd, int src_fd)` |
 
 <!-- KAPI functions end -->
 
@@ -1823,7 +1826,8 @@ v25で追加。外部プログラム（シェル）がFD単位の入出力リダ
 
 **FDリダイレクト**:
 - `sys_redirect_fd(fd, path, mode)` — 指定FDの出力先をファイルにリダイレクト
-- `sys_reset_redirect(fd)` — リダイレクトを解除しコンソールに復帰
+- `sys_redirect_push(fd, src_fd)` — fd の現在の先を保存し、src_fd の現在の先を共有する。成功は 0。どちらかが 0〜2 以外なら `OS32_ERR_INVAL`、既に 8 段なら `OS32_ERR_FULL`。失敗時は変更しない
+- `sys_reset_redirect(fd)` — 自分が積んだ最上段があれば戻し、なければ端末へ戻す。全アプリで接続先 8 枠を共有し、ファイルやバッファへの変更で空きがなければ `OS32_ERR_FULL`
 - `sys_redirect_fd_buf(fd, buf, size, len)` — FDの出力先をメモリバッファにリダイレクト
 - `sys_redirect_get_buf_len(fd)` — バッファリダイレクト時の書き込み済みバイト数取得
 
@@ -1835,10 +1839,10 @@ v25で追加。外部プログラム（シェル）がFD単位の入出力リダ
 
 **典型的なパイプ実行フロー** (`cmd1 | cmd2`):
 1. `sys_pipe_alloc()` でパイプ確保
-2. `sys_redirect_fd_buf(1, pipe_buf, size, 0)` でcmd1のstdoutをパイプに接続
+2. `sys_redirect_push(1, 1)` → `sys_redirect_fd_buf(1, pipe_buf, size, 0)` でcmd1のstdoutをパイプに接続
 3. cmd1を実行
 4. `sys_reset_redirect(1)` でstdout復帰
-5. `sys_redirect_fd_buf(0, pipe_buf, len, len)` でcmd2のstdinをパイプに接続
+5. `sys_redirect_push(0, 0)` → `sys_redirect_fd_buf(0, pipe_buf, size, len)` でcmd2のstdinをパイプに接続
 6. cmd2を実行
 7. `sys_reset_redirect(0)` → `sys_pipe_free(id)` でクリーンアップ
 

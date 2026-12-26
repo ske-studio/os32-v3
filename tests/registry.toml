@@ -4488,10 +4488,11 @@ environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 needs = []
-expect = "追記失敗は解除後に理由を表示し、終了値 0 だけを 1 にする。ゲスト台本は未知分類を断り、終了2の後も次を走らせて非0で戻る。短命・park 後・fault の終了値は 9・7・139。復帰した tick では譲り直さず次の tick で譲る。PC-98 と PowerMac の sh が同じ 10 組を登録する。組込の前後に begin/end が各一回。明示・暗黙 source の各行は同世代。入れ子の rshell は待機中に世代を閉じ、遠隔組込を個別に囲む。拒否時の診断・失敗と NOSYS の旧入力を照合する。GUI 端末では LINE_EDIT 前に内部引数を消費し、組込は世代なし、子の sh.bin に引き継ぎ、外部は同期構成でも要求表を使う。取消はパイプ・台本・入れ子・鍵待ちを止め、外部は再送して完了を待ち、次の行には残さない"
+expect = "命令・パイプの段を戻し、複製順と追記、GUI 起動の拒否を確認する (docs/07_shell.md §7-3)。追記失敗は解除後に理由を表示し、終了値 0 だけを 1 にする。ゲスト台本は未知分類を断り、終了2の後も次を走らせて非0で戻る。短命・park 後・fault の終了値は 9・7・139。復帰した tick では譲り直さず次の tick で譲る。PC-98 と PowerMac の sh が同じ 10 組を登録する。組込の前後に begin/end が各一回。明示・暗黙 source の各行は同世代。入れ子の rshell は待機中に世代を閉じ、遠隔組込を個別に囲む。拒否時の診断・失敗と NOSYS の旧入力を照合する。GUI 端末では LINE_EDIT 前に内部引数を消費し、組込は世代なし、子の sh.bin に引き継ぎ、外部は同期構成でも要求表を使う。取消はパイプ・台本・入れ子・鍵待ちを止め、外部は再送して完了を待ち、次の行には残さない"
 limits = "共通 dispatch の記録用 provider。同期子の exec_run 直後の親文脈は input_exec_entry が実ローダで照合する"
 gates = ["push", "main"]
 mutations = [
+    { id = "redirect_no_pop", config = "pc98", when = "after_build", replace = "userland/shell/main.c", old = "if (pushed & (1 << fd)) g_api->sys_reset_redirect(fd);", new = "if (0) g_api->sys_reset_redirect(fd);", fail = "FAIL redirect depth after line" },
     { id = "redirect_skip_probe", config = "pc98", when = "after_build", replace = "userland/shell/main.c", old = "if (output && status !=", new = "if (0 && status !=", fail = "FAIL redirect write failure" },
     { id = "drop_done_code", config = "pc98", when = "after_build", replace = "userland/shell/sh_launch.inc", old = "sh_launch_code = (int)(st & 255);", new = "sh_launch_code = 0;", fail = "FAIL short exit status" },
     { id = "yield_stale_tick", config = "pc98", when = "after_build", replace = "sdk/crt/yield_tick.inc", old = "last = kapi->get_tick();", new = "last = now;", fail = "FAIL yield twice in resume tick" },
@@ -5558,7 +5559,7 @@ limits = "ホストで起動前に読む。実導入・HDD 起動は F3 以降"
 gates = ["push", "main"]
 mutations = [
  { id = "missing_gui_library", config = "powermac", when = "after_build", replace = "userland/deploy.yaml", old = "      guest: /sys/lib/libos32gui.shlib", new = "      machines: [pc98]\n      guest: /sys/lib/libos32gui.shlib", fail = "missing gui file /sys/lib/libos32gui.shlib" },
- { id = "missing_sh_launcher", config = "powermac", when = "after_build", replace = "build/apps.mk", old = "APP_MK_sh.powermac := --stack 65536 --heap 131072 --launcher", new = "APP_MK_sh.powermac := --stack 65536 --heap 131072", fail = "missing launcher /bin/sh.bin" },
+ { id = "missing_sh_launcher", config = "powermac", when = "after_build", replace = "build/ppc-user.mk", old = "$$_decl $(APP_MK_sh.powermac)", new = "$(APP_MK_sh.powermac)", fail = "missing launcher /bin/sh.bin" },
  { id = "normal_unsplit", config = "powermac", when = "after_build", replace = "tools/mkpkg.py", old = "parts = split_files(name, files)", new = "parts = split_files(name, files, 10**6) if machine == 'powermac' else split_files(name, files)", fail = "too many entries in package 'normal'" },
  { id = "missing_sndl_test", config = "powermac", when = "after_build", replace = "userland/deploy.yaml", old = "    - host: \"{user}/diag/sndl_test.bin\"\n      guest: /usr/bin/\n      tags: [test]\n      class: device", new = "    # omitted", fail = "missing debug file /usr/bin/sndl_test.bin" },
  { id = "missing_gui_fonts", config = "powermac", when = "after_build", replace = "userland/deploy.yaml", old = "    - host: assets/fonts/JF-Dot-Shinonome16.ttf\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/JF-Dot-Shinonome16-LICENSE.txt\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/Inconsolata-Regular.ttf\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/Inconsolata-OFL.txt\n      guest: /usr/share/fonts/\n      tags: [gui]\n    # 東雲 16 の描き済みの字形の束 (TASK_FONTPERF ⓐ)。取得した TTF の EBDT 16px から\n    # ホストで作る派生物 (build/assets.mk の GUI_FONT_G16、tools/gen_g16.py)。gshell と\n    # libos32gui が TTF と head の照合をしてから読む (外れたら TTF 経路)。\n    - host: assets/fonts/JF-Dot-Shinonome16.g16\n      guest: /usr/share/fonts/\n      tags: [gui]", new = "    - host: assets/fonts/JF-Dot-Shinonome16.ttf\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/JF-Dot-Shinonome16-LICENSE.txt\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/Inconsolata-Regular.ttf\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]\n    - host: assets/fonts/Inconsolata-OFL.txt\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]\n    # 東雲 16 の描き済みの字形の束 (TASK_FONTPERF ⓐ)。取得した TTF の EBDT 16px から\n    # ホストで作る派生物 (build/assets.mk の GUI_FONT_G16、tools/gen_g16.py)。gshell と\n    # libos32gui が TTF と head の照合をしてから読む (外れたら TTF 経路)。\n    - host: assets/fonts/JF-Dot-Shinonome16.g16\n      machines: [pc98]\n      guest: /usr/share/fonts/\n      tags: [gui]", fail = "gui: 中身が 0 件" },
@@ -6816,10 +6817,12 @@ sources = ["sys/fs/vfs.c", "sys/fs/vfs.h", "sys/fs/vfs_fd.c", "sys/fs/vfs_fd_std
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "ファイル出力は最初の失敗を解除まで保持し、短い書き込みは NOSPC とする。拒否した open は切り詰めず、2 GiB の手前で書き止め、4 GiB 超の seek・追記と stat64 の長さ、一覧の上位を保つ"
+expect = "共有した先の位置と失敗、入れ子の復帰、上限と退避中の回収を確かめる (§6-4)。ファイル出力は最初の失敗を解除まで保持し、短い書き込みは NOSPC とする。拒否した open は切り詰めず、2 GiB の手前で書き止め、4 GiB 超の seek・追記と stat64 の長さ、一覧の上位を保つ"
 limits = "FS と媒体は模型。HostDrv は属性変換だけを通し、実機の転送は扱わない"
 gates = ["push", "main"]
 mutations = [
+    { id = "redirect_no_ref", config = "pc98", when = "after_build", replace = "sys/fs/fd_redirect.c", old = "if (id) redir_refs[id - 1]++;", new = "(void)id;", fail = "FAIL shared target closed early" },
+    { id = "redirect_no_restore", config = "pc98", when = "after_build", replace = "sys/fs/fd_redirect.c", old = "if (redir_pushed_by(fd, cur_res_owner)) redir_pop(fd);", new = "if (0) redir_pop(fd);", fail = "FAIL nested restore" },
     { id = "redirect_forget", config = "pc98", when = "after_build", replace = "sys/fs/fd_redirect.c", old = "if (!r->write_error &&", new = "if (0 &&", fail = "FAIL redirect first error" },
     { id = "open_unknown_mode", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "if (mode & ~(KAPI_O_ACCMODE", new = "if (0 && mode & ~(KAPI_O_ACCMODE", fail = "FAIL unknown open mode" },
     { id = "late_size_guard", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "if (*out_size > limit) return OS32_ERR_OVERFLOW;", new = "if (!(mode & O_TRUNC) && *out_size > limit) return OS32_ERR_OVERFLOW;", fail = "FAIL refused open truncated the file" },

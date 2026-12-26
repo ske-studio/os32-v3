@@ -80,8 +80,10 @@ int fd_redirect_to_buffer(int fd, u8 *buf, u32 size, u32 len);
 /* 登録者の生存と全出力ページを検査。失敗は 0、書込みも kill もしない。 */
 int fd_redirect_buf_write_ok(const FdRedirect *r, u32 to_write);
 
-/* FD 0/1/2 のリダイレクトを解除 (コンソールモードに戻す)
- * ファイルリダイレクト中の場合、ファイルを自動でクローズする */
+/* fd の先を積み、src_fd の現在の先を共有する。 */
+int fd_redirect_push(int fd, int src_fd);
+
+/* 自分の積んだ段を戻す。無ければ端末へ。最後の参照でファイルを閉じる。 */
 void fd_redirect_reset(int fd);
 
 /* 指定所有者が設定したリダイレクトだけを解除する (exec_exit の安全網用) */
@@ -139,7 +141,10 @@ u32 fd_redirect_get_buf_len(int fd);
 #define FD_REDIRECT_SLOTS  3    /* FD 0/1/2 */
 
 typedef struct {
-    FdRedirect fd[FD_REDIRECT_SLOTS];
+    u8 cur[FD_REDIRECT_SLOTS];  /* 枠番号 + 1。0 は端末 */
+    u8 depth[FD_REDIRECT_SLOTS];
+    u8 saved[FD_REDIRECT_SLOTS][FD_REDIRECT_NEST];
+    u8 pusher[FD_REDIRECT_SLOTS][FD_REDIRECT_NEST];
 } FdRedirectState;
 
 /* いまの表を out へ **移す** (out へ写し、いまの表はコンソールへ戻す)。
@@ -148,8 +153,8 @@ void fd_redirect_save(FdRedirectState *out);
 
 /* in をいまの表へ **移す** (上書き)。呼ぶ前に必ず fd_redirect_save で
  * いまの表を退避しておくこと (しないと生きている file_fd を取りこぼす)。
- * 呼んだ後の in は「空になったもの」として扱う (fd_redirect_clear_state)。 */
-void fd_redirect_restore(const FdRedirectState *in);
+ * restore が移した後に in を空にする。 */
+void fd_redirect_restore(FdRedirectState *in);
 
 /* 枠を空 (全部コンソール) にする。**閉じない**。回収のときもこれを使う —
  * 枠の中の file_fd は fd_redirect_to_file の vfs_open がその ID の owner

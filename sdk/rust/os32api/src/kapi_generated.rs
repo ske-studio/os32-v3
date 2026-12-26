@@ -316,15 +316,16 @@ pub struct KernelAPI {
     /* idx 306 */ pub sys_fstat64: unsafe extern "C" fn(fd: i32, buf: *mut u8, size: u32) -> i32,
     /* idx 307 */ pub fat_format: unsafe extern "C" fn(drv: i32) -> i32,
     /* idx 308 */ pub dev_info: unsafe extern "C" fn(idx: i32, out: *mut u8, size: u32) -> i32,
-    /* idx 309..387 予約 (C の kapi_reserved[]) */ pub kapi_reserved: [u32; 79],
+    /* idx 309 */ pub sys_redirect_push: unsafe extern "C" fn(fd: i32, src_fd: i32) -> i32,
+    /* idx 310..387 予約 (C の kapi_reserved[]) */ pub kapi_reserved: [u32; 78],
 }
 
 /* KernelAPI マジックナンバー */
 pub const KAPI_MAGIC: u32 = 0x4B415049;  /* "KAPI" */
-pub const KAPI_VERSION: u32 = 118;
+pub const KAPI_VERSION: u32 = 119;
 
 /* 関数表の容量とデータ欄の固定配置 (票 TASK_KAPI_DATA_FIELDS、v63) */
-pub const KAPI_FUNC_COUNT: u32 = 305;
+pub const KAPI_FUNC_COUNT: u32 = 306;
 pub const KAPI_FUNC_CAPACITY: u32 = 384;
 pub const KAPI_DATA_FIELDS_OFF: u32 = 0x8;
 /// データ欄が固定になった KAPI 版 (= C の OS32X_HDR_V3_MIN_API)。これ未満の

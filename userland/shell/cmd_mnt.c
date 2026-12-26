@@ -151,7 +151,7 @@ static int cmd_umount(int argc, char **argv)
     }
     int rc = g_api->sys_umount_checked(argv[1]);
     if (rc < 0) {
-        g_api->kprintf(ATTR_RED, "umount: %s: %s\n", argv[1], fs_strerror(rc));
+        sh_msg(ATTR_RED, 0, "umount: %s: %s\n", argv[1], fs_strerror(rc));
         return SH_STATUS_ERROR;
     }
     return 0;
@@ -162,7 +162,7 @@ static int cmd_sync(int argc, char **argv)
     (void)argc; (void)argv;
     int rc = g_api->vfs_sync();
     if (rc < 0) {
-        g_api->kprintf(ATTR_RED, "sync: %s\n", fs_strerror(rc));
+        sh_msg(ATTR_RED, 0, "sync: %s\n", fs_strerror(rc));
         return SH_STATUS_ERROR;
     }
     return 0;
@@ -427,7 +427,7 @@ static int cmd_dd(int argc, char **argv)
                 if (!rc) rc = dd_sector_size(dev_name, &bps);
             }
             if (rc) {
-                g_api->kprintf(ATTR_RED, "dd: %s: %s\n", dev_name, fs_strerror(rc));
+                sh_msg(ATTR_RED, 0, "dd: %s: %s\n", dev_name, fs_strerror(rc));
                 return SH_STATUS_ERROR;
             }
         }

@@ -214,9 +214,7 @@ static void exec_reclaim_resources(int id)
      * vfs_close_owned が先に FD を閉じ、SQLite が閉じた FD 番号へ遅延 close /
      * rollback を投げる形になっていた。他の相対順は 1 つも動かさない。 */
     exec_db_cleanup_owned(id);
-    /* (2) 標準FDのリダイレクト解除 (ファイルFDも自動クローズ)。
-     * 表は FD 0/1/2 の 3 本しかないので、2 本のアプリが同時に stdout を
-     * リダイレクトすることはできない (D3 の限界。GUI アプリは使わない)。 */
+    /* (2) この ID の標準 FD の向け先を解放し、親の段に戻す。 */
     fd_redirect_reset_owned(id);
     /* (3) FD自動クローズ (この ID が open した FD 3 以上)。
      * カーネル常駐FD (vfs_fd_set_protect で保護) は除外される。

@@ -42,13 +42,16 @@ void sh_pipeline_leave(void)
     if (sh_pipeline_depth > 0) sh_pipeline_depth--;
 }
 
-/* R2: いま sh が標準 FD にリダイレクトを張っているか。リダイレクト表は全
- * アプリ共有で read/write/reset が owner を見ないので、張ったまま外部を
- * 起こすと子の出力が親のファイルへ入り、子の reset が親の FD を閉じる。
- * `sys_reset_redirect` は表を丸ごと戻すので真偽値で足りる。 */
+/* 最も外側で印を立てた命令だけが、終了時に印を下ろす。 */
 static int sh_redirect_active = 0;
 
-void sh_redirect_mark(void)  { sh_redirect_active = 1; }
+int sh_redirect_mark(void)
+{
+    int first = !sh_redirect_active;
+    sh_redirect_active = 1;
+    return first;
+}
+
 void sh_redirect_clear(void) { sh_redirect_active = 0; }
 
 static void sh_launch_name(const char *cmdline, char *out, int max)

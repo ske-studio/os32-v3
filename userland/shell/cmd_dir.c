@@ -190,7 +190,7 @@ static int cmd_cd(int argc, char **argv)
 
     rc = g_api->sys_chdir(target);
     if (rc != 0) {
-        g_api->kprintf(ATTR_RED, "cd: %s: %s\n", target, fs_strerror(rc));
+        sh_msg(ATTR_RED, 0, "cd: %s: %s\n", target, fs_strerror(rc));
         return SH_STATUS_ERROR;
     }
     env_set("OLDPWD", old_dir);
