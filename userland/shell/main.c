@@ -4,6 +4,7 @@
 /*  MAIN.C — OS32 外部シェル エントリ・コマンドルーターロジック         */
 /* ======================================================================== */
 #include "shell.h"
+#include "cmd_fs_shared.h"
 #include "msg_sh.h"
 #include "config.h"
 #include "os32/help.h"

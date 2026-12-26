@@ -239,7 +239,7 @@ static int vfs_open_internal(const char *path, int mode, int owner,
     if (rc != VFS_OK) return rc;
     ops = vfs_route(resolved, rel_path, VFS_MAX_PATH, &fs_ctx);
     if (!ops) return VFS_ERR_NOMOUNT;
-    rc = vfs_resource_prepare(ops, fs_ctx);
+    rc = vfs_path_prepare(ops, fs_ctx);
     if (rc != VFS_OK) return rc;
     if (ops->resource_check) {
         rc = ops->resource_check(fs_ctx, &resource_generation);

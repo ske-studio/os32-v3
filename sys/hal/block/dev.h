@@ -67,7 +67,6 @@ struct _Device {
      * NULL media_check means fixed media, generation=0. task context only. */
     int (*blk_read_u32)(Device *, u32 lba, int count, void *buf);
     int (*media_check)(Device *, u32 *generation);
-    unsigned cache_generation_only : 1;
     unsigned capacity_unverified : 1;
     int (*iso_read_error)(int rc);
     int (*blk_write_u32)(Device *, u32 lba, int count, const void *buf);
@@ -94,7 +93,7 @@ int dev_unregister(Device *dev);
 enum { DEV_BLOCK_READ_AHEAD = 1, DEV_BLOCK_RESET_READ_CACHE, DEV_BLOCK_BACKING_STALE,
        DEV_BLOCK_GEOMETRY, DEV_BLOCK_INFO, DEV_BLOCK_IDENTIFY, DEV_BLOCK_RANGE,
        DEV_BLOCK_FLUSH, DEV_BLOCK_READ_ONE, DEV_BLOCK_WRITE_ONE,
-       DEV_BLOCK_MOUNTED = 13, DEV_BLOCK_UNMOUNTED };
+       DEV_BLOCK_MOUNTED = 13, DEV_BLOCK_UNMOUNTED, DEV_BLOCK_CD_READY };
 
 struct dev_range { u32 lba, count; };
 struct dev_one { u32 lba; void *dst; const void *src; };

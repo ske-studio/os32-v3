@@ -1,4 +1,5 @@
 #include <stdarg.h>
+#include "../fail.h"
 #include "shell.h"
 #include "kbd_contract.h"
 #include "sys/input/input_delivery.h"
@@ -148,7 +149,7 @@ int execute_command(const char *line)
         ++empty_commands;
         return 0;
     }
-    if (line[0] != 'z' || line[1]) __builtin_trap();
+    FAIL_IF(!str_eq(line, "zo"), "path_partial");
     if (input_context_owner_begin(1, 1) || legacy_cooked_peek() != -1) __builtin_trap();
     legacy_cooked_push('b');
     if (legacy_cooked_take() != 'b' || input_context_owner_end(1, 1)) __builtin_trap();
@@ -187,13 +188,22 @@ static void close_file(int fd) {}
 static int serial(u32 *a, u32 *b, u32 *c) { return OS32_ERR_NOSYS; }
 static int no_setting(const char *key, char *out, u32 cap) { return 0; }
 const char *env_get(const char *name) { return "/"; }
-const char *shell_get_path(void) { __builtin_trap(); }
+const char *shell_get_path(void) { return "/first:/cd0:/last"; }
 void shell_usr_notice(void) {}
 void script_source_profile(const char *path) { sh_exit_flag = 1; }
 void sh_refuse(const char *what, int limit) { __builtin_trap(); }
 int sh_refused_take(void) { __builtin_trap(); }
 void sh_status_set(int status) { __builtin_trap(); }
-int os32_ls(const char *path, DirCallback cb, void *ctx) { __builtin_trap(); }
+int os32_ls(const char *path, DirCallback cb, void *ctx)
+{
+    if (str_eq(path, "/first")) cb(&(DirEntry_Ext){.name = "zoom.bin"}, ctx);
+    else if (str_eq(path, "/last")) cb(&(DirEntry_Ext){.name = "zone.bin"}, ctx);
+    else {
+        cb(&(DirEntry_Ext){.name = "zap.bin"}, ctx);
+        return OS32_ERR_NOMEDIUM;
+    }
+    return 0;
+}
 
 /* A command leaves two accepted bytes behind a full unread editor batch.
  * The switch back to ACTION must keep the confirming Enter at the tail. */
@@ -218,11 +228,11 @@ int probe(void)
 {
     static const int edited[] = {
         ACTION(CANCEL_LINE), 'x', ACTION(EOF_INPUT), 'y', 27, 'x',
-        'X', IDLE, ACTION(CANCEL_LINE), IDLE, 'z', ACTION(EOF_INPUT),
+        'X', IDLE, ACTION(CANCEL_LINE), IDLE, 'z', 9, ACTION(EOF_INPUT),
 #ifdef __PPC__
         27,
 #else
-        27, 'z',
+        27, 'z', 9,
 #endif
         13,
 #ifndef __PPC__
@@ -248,6 +258,7 @@ int probe(void)
     api.kprintf = print;
     api.shell_putchar = put;
     api.shell_print_utf8 = utf8;
+    api.console_get_cursor_x = cursor;
     api.console_get_cursor_y = cursor;
     api.console_set_cursor = move;
     api.sys_getcwd = cwd;

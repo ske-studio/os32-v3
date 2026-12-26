@@ -319,7 +319,7 @@ IDEセカンダリバンクに接続されたATAPI CD-ROMデバイスをPIOモ�
   (`xfer_size`) で数え、奇数バイトの DRQ で 1 ワード多く読んでも数に入れない (7 バイトを 8 と数えない)
 - **ドライブとの相性で困ったら `ATAPI_READ_MAX_SECTORS` を 1 にする** (`sys/dev/ata/atapi.h` の 1 か所、旧来の 1 セクタずつに戻る)
 - **NP21/W は READ(10) で UNIT ATTENTION を返さない** (媒体の交換は TEST UNIT READY だけが報告する)。
-  世代の経路は実機でしか踏まない。NP21/W の DRQ は 2048 バイトずつ
+  物理 CD の open・stat・一覧の開始時に TEST UNIT READY を出す。NP21/W の DRQ は 2048 バイトずつ
 - 試験: CD の読みの host 試験 `cd-read-host` は CI から外した (ユーザー決定 2026-11-20、持越し台帳 CI-DROP-CDREAD-1。組の C の `cd_read_host.c (旧版 9268775a530e)`・`cd_pkg_host.c` と記録 `cd_read_tdd.md (旧版 90e42b81cae2)` は戻す時のために残す)
 
 - **部品**: 両機種ともドライブの制御だけが `/boot/atapi.mod`。常駐の `atapi_module_load` ([atapi_module.c](../sys/dev/ata/atapi_module.c)) が読み、`atapi_module_init` ([atapi_body.c](../sys/dev/ata/atapi_body.c)) がドライブを探す。

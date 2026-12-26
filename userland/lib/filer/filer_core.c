@@ -1,4 +1,5 @@
 #include "ls.h"
+#include "../msg/fs_error.h"
 #include "../rt/decimal64.h"
 /* ======================================================================== */
 /*  FILER_CORE.C - GFXファイラー コアロジック + GFX描画                      */
@@ -20,6 +21,7 @@
 static KernelAPI *f_api;
 static GX *f_display;
 static FilerState filer;
+static int list_error;
 
 /* 色定数 (呼び出し元のパレットに依存) */
 #define FC_BG         0   /* 背景 */
@@ -128,7 +130,12 @@ static void scan_directory(const char *dir)
         filer.entry_count = 1;
     }
 
-    os32_ls(dir, (DirCallback)dir_callback, NULL);
+    int parent = filer.entry_count;
+    list_error = os32_ls(dir, (DirCallback)dir_callback, NULL);
+    if (list_error < 0) {
+        filer.entry_count = parent;
+        filer.dropped_count = 0;
+    }
 }
 
 /* パスを結合。戻り値: 長さ / out に収まらなければ -1 (票 T23)。
@@ -200,6 +207,10 @@ static void draw_filer_panel(GXSurface *d)
     else
         sprintf(buf, " %d items", filer.entry_count);
     panel_text(d, FP_X + FP_W - 100, FP_Y + 4, buf, FC_HINT);
+
+    if (list_error < 0)
+        panel_text(d, FP_X + FP_PAD, FP_Y + FP_HEADER_H + filer.entry_count * FP_LINE_H,
+                   fs_error_text(list_error, fs_english), FC_HINT);
 
     /* エントリ一覧 */
     for (i = 0; i < FP_VISIBLE; i++) {

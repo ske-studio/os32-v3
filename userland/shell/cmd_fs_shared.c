@@ -1,7 +1,7 @@
 #include "../lib/rt/decimal64.h"
 #include "ls.h"
 #include "msg_sh.h"
-#include "msg/os32_msg.h"
+#include "msg/fs_error.h"
 /* ======================================================================== */
 /*  CMD_FS_SHARED.C — ファイル/ディレクトリ操作コマンド 共通ユーティリティ    */
 /*                                                                          */
@@ -64,7 +64,7 @@ int fs_path_kind(const char *path)
     if (rc == 0) {
         return ((st.st_mode & OS_S_IFMT) == OS_S_IFDIR) ? FS_KIND_DIR : FS_KIND_FILE;
     }
-    if (rc == OS32_ERR_NOTFOUND || rc == OS32_ERR_HOSTDOWN) return rc;
+    if (rc == OS32_ERR_NOTFOUND || rc == OS32_ERR_HOSTDOWN || rc == OS32_ERR_NOMEDIUM) return rc;
     /* stat が使えない FS のためだけの代替。判定できなければ stat の
      * エラーをそのまま返す (「ディレクトリではない」と言い切らない)。 */
     if (fs_ls_says_dir(path) > 0) return FS_KIND_DIR;
@@ -95,26 +95,7 @@ int fs_is_dir(const char *path)
 /* ======================================================================== */
 const char *fs_strerror(int rc)
 {
-    switch (rc) {
-    case 0:                 return os32_msg(M_FS_SUCCESS);
-    case OS32_ERR_IO:       return os32_msg(M_FS_IO);
-    case OS32_ERR_NOTFOUND: return os32_msg(M_FS_NOTFOUND);
-    case OS32_ERR_NOMOUNT:  return os32_msg(M_FS_NOMOUNT);
-    case OS32_ERR_NOSPC:    return os32_msg(M_FS_NOSPC);
-    case OS32_ERR_EXIST:    return os32_msg(M_FS_EXIST);
-    case OS32_ERR_NOTDIR:   return os32_msg(M_FS_NOTDIR);
-    case OS32_ERR_NOTEMPTY: return os32_msg(M_FS_NOTEMPTY);
-    case OS32_ERR_ISDIR:    return os32_msg(M_FS_ISDIR);
-    case OS32_ERR_INVAL:    return os32_msg(M_FS_INVAL);
-    case OS32_ERR_STALE:    return os32_msg(M_FS_STALE);
-    case OS32_ERR_ROFS:     return os32_msg(M_FS_ROFS);
-    case OS32_ERR_HOSTDOWN: return os32_msg(M_FS_HOSTDOWN);
-    case OS32_ERR_OVERFLOW: return os32_msg(M_FS_OVERFLOW);
-    case OS32_ERR_TIMEOUT:  return os32_msg(M_FS_TIMEOUT);
-    case OS32_ERR_NAMETOOLONG: return os32_msg(M_FS_NAMETOOLONG);
-    case OS32_ERR_BUSY:     return os32_msg(M_FS_BUSY);
-    default:                return os32_msg(M_FS_UNKNOWN);
-    }
+    return fs_error_text(rc, os32_msg);
 }
 
 /* ======================================================================== */

@@ -181,6 +181,8 @@ void fldraw_list(const FL_State *st)
     for (i = 0; i < FL_LIST_ROWS; i++)
         fldraw_clear_line(FL_LIST_TOP_Y + i, FL_ATTR_FILE);
 
+    if (st->error)
+        fldraw_str(2, FL_LIST_TOP_Y + st->count, st->error, FL_SCREEN_COLS - 2, FL_ATTR_STATUS);
     for (i = 0; i < FL_PAGE_ITEMS; i++) {
         idx = st->page_top + i;
         if (idx >= st->count) break;
@@ -201,7 +203,7 @@ void fldraw_footer(const FL_State *st)
     fldraw_clear_line(FL_FOOTER_Y, FL_ATTR_FOOTER);
 
     if (st->count == 0) {
-        fldraw_str(2, FL_FOOTER_Y, "(empty directory)", 20, FL_ATTR_FOOTER);
+        if (!st->error) fldraw_str(2, FL_FOOTER_Y, "(empty directory)", 20, FL_ATTR_FOOTER);
         return;
     }
 

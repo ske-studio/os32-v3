@@ -70,7 +70,7 @@ static int big_window(const char *path, u32 skip, OS32_LsPacket *out)
         list_error = 0;
         return 0;
     }
-    *out = (OS32_LsPacket){.count = 1, .done = 1,
+    *out = (OS32_LsPacket){.count = 1, .done = 1, .result = str_eq(path, "/bad/") ? OS32_ERR_IO : 0,
         .entries = {{.name = "big", .size = 0x80000000, .size_hi = {2}}}};
     return 0;
 }
@@ -347,6 +347,13 @@ int probe(void)
     list_error = OS32_ERR_IO;
     if (sh_run_builtin(cmd_ls, 1, (char *[]){"ls"}) != SH_STATUS_ERROR)
         FAIL("ls empty tray");
+    char line[] = "echo /bad/*";
+    char *words[MAX_ARGS], *allocated[MAX_ARGS];
+    int argc = 0, count = 0;
+    printed = 0;
+    if (parse_args_and_glob(line, words, &argc, MAX_ARGS, allocated, &count) ||
+        argc != 2 || !str_eq(words[1], "/bad/*") || count || !printed)
+        FAIL("glob_partial");
     api.sys_ls_window = no_window;
     api.get_tick = get_tick;
     api.sys_ls = root_list;

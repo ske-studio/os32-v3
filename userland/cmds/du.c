@@ -1,4 +1,5 @@
 #include "ls.h"
+#include "../lib/msg/fs_error.h"
 /* ======================================================================== */
 /*  DU.C -- ディスク使用量表示                                                */
 /*                                                                          */
@@ -10,7 +11,17 @@
 #include <stdio.h>
 #include <string.h>
 
-static KernelAPI *api;
+static int failed;
+
+static int list_dir(const char *path, DirCallback cb, void *ctx)
+{
+    int rc = os32_ls(path, cb, ctx);
+    if (rc < 0) {
+        printf("du: %s: %s\n", path, fs_error_text(rc, os32_msg));
+        failed = 1;
+    }
+    return rc;
+}
 static int opt_summary = 0;
 
 /* パス結合ヘルパー */
@@ -51,7 +62,7 @@ static void du_cb(const DirEntry_Ext *entry, void *ctx)
             sub.basepath[i] = '\0';
             sub.total = 0;
             sub.depth = dc->depth + 1;
-            os32_ls(fullpath, du_cb, &sub);
+            if (list_dir(fullpath, du_cb, &sub) < 0) return;
             dc->total += sub.total;
             if (!opt_summary) {
                 printf("%8s  %s\n", os32_decimal64(digits, sub.total), fullpath);
@@ -69,7 +80,8 @@ int main(int argc, char **argv, KernelAPI *kapi)
     const char *target = ".";
     int i;
 
-    api = kapi;
+    failed = 0;
+    if (kapi->sys_isatty(1)) os32_msg_bind("app:du", kapi->mem_alloc, MSG_COMMON_BUF_BYTES);
 
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-s") == 0) {
@@ -87,8 +99,8 @@ int main(int argc, char **argv, KernelAPI *kapi)
     ctx.total = 0;
     ctx.depth = 0;
 
-    os32_ls(target, du_cb, &ctx);
+    if (list_dir(target, du_cb, &ctx) < 0) return 1;
     printf("%8s  %s\n", os32_decimal64(digits, ctx.total), target);
 
-    return 0;
+    return failed;
 }

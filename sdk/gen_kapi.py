@@ -798,7 +798,7 @@ for key in names:
     if type(g.get(key)) is not int or not 0 < g[key] <= 0xffffffff:
         raise SystemExit("invalid generation: " + key)
 values = {names[k]: g[k] for k in names}
-values["OS32X_MIN_API"] = data["version"]
+values["OS32X_MIN_API"] = data.get("min_api", data["version"])
 from pathlib import Path
 
 for directory in ("sdk/include/os32", "sdk/rust/os32api/src", "sdk/crt", "sdk/link"):

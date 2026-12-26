@@ -1,6 +1,7 @@
 /* Device media boundary (NET_HOSTSVC_DESIGN #9/#10).
  * D5 connects these hooks to ISO operations. No ATAPI-global generation here. */
 #include "iso9660.h"
+#include "os32_kapi_shared.h"
 #include "iso9660_media.h"
 #include "dev.h"
 #include "endian_le.h"
@@ -38,7 +39,7 @@ int iso9660_resource_check(void *raw, u32 *generation)
     if (!dev) return VFS_ERR_IO;
     rc = dev_media_check(dev, &gen);
     if (rc) {
-        if (rc == OS32_ERR_STALE) {
+        if (rc == OS32_ERR_STALE || rc == OS32_ERR_NOMEDIUM) {
             vfs_fd_stale_mount(ctx);
             iso9660_media_drop(ctx);
         } else {
@@ -46,15 +47,8 @@ int iso9660_resource_check(void *raw, u32 *generation)
         }
         return rc;
     }
-    /* ATAPI generations include reset/UA, not just media replacement. Keep
-     * the FD resource identity stable while tracking cache identity locally. */
-    if (generation) *generation = dev->cache_generation_only ? 0 : gen;
+    if (generation) *generation = gen;
     if (gen != ctx->media_gen) {
-        if (dev->cache_generation_only) {
-            media_drop_caches(ctx);
-            ctx->media_gen = gen;
-            return 0;
-        }
         vfs_fd_stale_mount(ctx);
         iso9660_media_drop(ctx);
         ctx->media_gen = gen;
@@ -85,7 +79,7 @@ int iso9660_resource_refresh(void *raw)
     if (checked) return checked;
     /* For ATAPI, the generation also counts readiness errors. Report a
      * failed PVD read after the driver's bounded recovery. */
-    if (rc && dev->cache_generation_only) return rc;
+    if (rc && dev->bus_type == DEV_BUS_ATAPI) return rc;
     if (after != before) return OS32_ERR_STALE;
     if (rc) return rc;
 

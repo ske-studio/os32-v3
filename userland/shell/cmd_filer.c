@@ -15,6 +15,7 @@
 /* ======================================================================== */
 
 #include "shell.h"
+#include "../lib/msg/fs_error.h"
 #include "../../sdk/include/stat32.h"
 #include "filer_draw.h"
 
@@ -330,7 +331,13 @@ static void fl_scan_dir(void)
         fl_state.count = 1;
     }
 
-    os32_ls(fl_state.cwd, fl_ls_callback, NULL);
+    int parent = fl_state.count;
+    int rc = os32_ls(fl_state.cwd, fl_ls_callback, NULL);
+    fl_state.error = rc < 0 ? fs_error_text(rc, fs_english) : NULL;
+    if (rc < 0) {
+        fl_state.count = parent;
+        fl_state.dropped = 0;
+    }
     fl_sort_entries();
 }
 

@@ -246,6 +246,7 @@ typedef struct {
     int (*read_at64)(void *ctx, const char *path, void *buf, u32 size, u64 offset);
     int (*write_at64)(void *ctx, const char *path, const void *buf, u32 size, u64 offset);
     int (*limit)(void *ctx, u64 *max);
+    int (*path_probe)(void *ctx); /* new path only, before FD or callback */
 } VfsOps;
 
 /* Physical half-open sector ranges. Slot zero is busy too, -1 means free. */
@@ -486,5 +487,6 @@ void vfs_sys_compat_shell_print(const char *s, u8 attr);
 /* Permanent stale mark, preserving ctx (unlike invalidate_mount). */
 void vfs_fd_stale_mount(void *ctx);
 void vfs_resource_stale_mount(void *ctx);
+int vfs_path_prepare(VfsOps *ops, void *ctx);
 int vfs_resource_prepare(VfsOps *ops, void *ctx);
 #endif /* VFS_H */

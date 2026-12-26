@@ -343,7 +343,8 @@ static int tab_complete(char *buf, int pos, int show_candidates) {
                 if (lost) break;
                 if (*pp == ':') pp++;
                 if (di > 0) {
-                    os32_ls(dir, path_comp_cb, &pctx);
+                    int before = pctx.count;
+                    if (os32_ls(dir, path_comp_cb, &pctx) < 0) pctx.count = before;
                 }
             }
 
@@ -386,7 +387,7 @@ static int tab_complete(char *buf, int pos, int show_candidates) {
         fctx.count = 0;
         fctx.prefix = file_prefix;
 
-        os32_ls(dir_path, file_comp_cb, &fctx);
+        if (os32_ls(dir_path, file_comp_cb, &fctx) < 0) return pos;
 
         for (i = 0; i < fctx.count && match_count < TAB_MAX_MATCHES; i++) {
             matches[match_count++] = fctx.matches[i];

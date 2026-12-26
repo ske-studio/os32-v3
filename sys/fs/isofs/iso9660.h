@@ -88,7 +88,7 @@
  * 捨てる合図は (1) umount (ctx ごと捨てる)、(2) ATAPI の媒体の世代
  * (UNIT ATTENTION / NOT READY を見ると進む)、(3) 最後に媒体を読んでから
  * ISO_IDLE_TICKS を超えて空いたとき (FD の「2 秒規則」と同じ考え方)。
- * **CD を入れ替えたら umount / mount する** のが約束 (docs/06_filesystem.md §6-6)。 */
+ * 物理 CD の open・stat・一覧では先に TEST UNIT READY を出す (docs/06_filesystem.md §6-6)。 */
 #define ISO_SCACHE_SLOTS      4       /* 8KB (kzalloc した ctx の中に持つ) */
 #define ISO_RA_SECTORS        16   /* 先読みの窓 (mount で kmalloc) */
 #define ISO_RA_BYTES          ((u32)ISO_RA_SECTORS * ISO_SECTOR_SIZE)

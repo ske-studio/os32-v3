@@ -195,8 +195,8 @@ $(LIBDIR)/libzinflate.a: $(ZLIB_INFLATE_OBJ)
 $(eval $(call DEFINE_LIB,libos32mgx,userland/lib/mgx,,))
 LIBMGX_OBJ = $(LIBDIR)/libos32mgx.a $(LIBDIR)/libzinflate.a
 
-$(eval $(call DEFINE_LIB,libos32filer,userland/lib/filer,,))
-$(LIB_PREFIX)userland/lib/filer/filer_core.o: userland/lib/filer/libos32filer.h sdk/include/os32/ls.h
+$(eval $(call DEFINE_LIB,libos32filer,userland/lib/filer,-Ibuild/out/gen/i18n,))
+$(LIB_PREFIX)userland/lib/filer/filer_core.o: build/out/gen/i18n/msg_common.h userland/lib/filer/libos32filer.h sdk/include/os32/ls.h
 $(LIB_PREFIX)userland/lib/filer/filer_draw.o: userland/lib/filer/filer_draw.h
 FILER_OBJ = $(LIBDIR)/libos32filer.a $(GFX2_OBJ)
 FILER_DRAW_OBJ = $(LIBDIR)/libos32filer.a

@@ -1,4 +1,5 @@
 #include "ls.h"
+#include "../lib/msg/fs_error.h"
 /* ======================================================================== */
 /*  FIND.C -- ファイル名検索 (再帰ディレクトリ走査)                            */
 /*                                                                          */
@@ -9,7 +10,17 @@
 #include <stdio.h>
 #include <string.h>
 
-static KernelAPI *api;
+static int failed;
+
+static int list_dir(const char *path, DirCallback cb, void *ctx)
+{
+    int rc = os32_ls(path, cb, ctx);
+    if (rc < 0) {
+        printf("find: %s: %s\n", path, fs_error_text(rc, os32_msg));
+        failed = 1;
+    }
+    return rc;
+}
 static const char *match_pattern = NULL;
 static int max_depth = 8;
 
@@ -66,7 +77,7 @@ static void find_cb(const DirEntry_Ext *entry, void *ctx)
         for (i = 0; fullpath[i] && i < 255; i++) sub.basepath[i] = fullpath[i];
         sub.basepath[i] = '\0';
         sub.depth = fc->depth + 1;
-        os32_ls(fullpath, find_cb, &sub);
+        list_dir(fullpath, find_cb, &sub);
     }
 }
 
@@ -76,7 +87,8 @@ int main(int argc, char **argv, KernelAPI *kapi)
     const char *search_path = ".";
     int i;
 
-    api = kapi;
+    failed = 0;
+    if (kapi->sys_isatty(1)) os32_msg_bind("app:find", kapi->mem_alloc, MSG_COMMON_BUF_BYTES);
 
     /* 引数解析 */
     for (i = 1; i < argc; i++) {
@@ -95,7 +107,7 @@ int main(int argc, char **argv, KernelAPI *kapi)
     }
     ctx.depth = 0;
 
-    os32_ls(search_path, find_cb, &ctx);
+    list_dir(search_path, find_cb, &ctx);
 
-    return 0;
+    return failed;
 }

@@ -985,7 +985,7 @@
   entry: rebuilt hello_r3 app; rebuilt shell; rebuilt sh; rebuilt gshell
   observe:
   - 'sdk/os32x_hdr.py parse_header で hello_r3.bin の min_api_ver・format・ABI・memory・kapi_data_off が、配備した版の sdk/os32_generations.py の値と同じで、shlib_protocol が 0 である事を確認する。hello_r3 が正常終了し、shell と ver が応答する。'
-  - '実際に配備したshell.bin/sh.bin/gshell.binのヘッダの min_api_ver がその版の KAPI_VERSION と同じ事をそれぞれ確認する (app.conf の要求版は下限に引き上げられる)。inputs.jsonにはKAPI版の欄がないため要求版をそれから読まない'
+  - '実際に配備したshell.bin/sh.bin/gshell.binのヘッダの min_api_ver がその版の sdk/os32_generations.py の OS32X_MIN_API と同じ事をそれぞれ確認する (app.conf の要求版は下限に引き上げられる)。inputs.jsonにはKAPI版の欄がないため要求版をそれから読まない'
   expect:
     current_hello_r3_runs: true
     shell_min_api_ver_is_current: true

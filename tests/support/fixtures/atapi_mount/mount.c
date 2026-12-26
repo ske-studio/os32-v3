@@ -1,3 +1,5 @@
+#include "../fail.h"
+#include "os32_kapi_shared.h"
 #include "atapi.h"
 #include "atapi_body.h"
 #include "boot_names.h"
@@ -184,6 +186,14 @@ int probe(void)
         vfs_register_fs(&iso9660_ops)) return 1;
     if (vfs_mount("/disc", "cd0", "iso9660") || vfs_umount_checked("/disc") ||
         reads != 1 || polls || sense_reads || waited || bank) return 2;
+
+    swap(JUST_SWAPPED, 1);
+    u32 before = atapi_media_gen();
+    FAIL_IF(dev_block_ioctl(cd.device, DEV_BLOCK_CD_READY, 0) ||
+            atapi_media_gen() == before || reads || bank, "atapi_swap_ready");
+    swap(EMPTY, 0);
+    FAIL_IF(dev_block_ioctl(cd.device, DEV_BLOCK_CD_READY, 0) != OS32_ERR_NOMEDIUM ||
+            reads || bank, "atapi_empty_tray");
 
     for (int attention = 0; attention <= 1; attention++) {
         swap(SPINNING_UP, attention);

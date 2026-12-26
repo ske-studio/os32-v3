@@ -111,7 +111,7 @@ FIXED_MUTATIONS = {
     ).split(),
     ("usbstor_blk_host", "pc98"): (
         "dd_zero_sector sync_ignores_error swap_latches_stale early_unregister "
-        "oversized_2048 cd_as_ud oversized_read cached_stale"
+        "oversized_2048 cd_as_ud usb_cached_open oversized_read cached_stale"
     ).split(),
     ("usbstor_bbb_host", "pc98"): ["ignore_csw_tag", "skip_data_clear"],
     ("hsync_boot", "pc98"): ["omit_machine_gate", "omit_boot_precheck"],
@@ -154,8 +154,9 @@ FIXED_MUTATIONS = {
     ("gfx_provider_boundary", "powermac"): (
         "gfx_of_direct_palette gfx_of_skip_register gfx2_of_scan_pool"
     ).split(),
+    ("input_shell_prompt", "pc98"): "path_partial terminal_force_action drop_queued_sub resident_yield_on_empty no_cancel immediate_sub".split(),
     ("input_exec_command", "pc98"): (
-        "ex_ls_no_refresh ex_drop_scan_probe ex_scan_next_block ex_scan_next_path ex_remove_existing ex_follow_dest "
+        "ex_ls_no_refresh glob_partial ex_drop_scan_probe ex_scan_next_block ex_scan_next_path ex_remove_existing ex_follow_dest "
         "ex_unlink_alias ex_serial_alias ex_fat_case ex_print_fat ex_print_iso ex_print_kind ex_print_size "
         "ex_open_leak ex_print_interrupted ex_unlink_link_name ex_keep_partial ex_copy_close "
         "ex_move_unlink ex_move_after_publish ex_move_bad_size ex_stop_eats_key ex_omit_output "
@@ -164,7 +165,7 @@ FIXED_MUTATIONS = {
     ).split(),
     ("pc98_loop_mount", "pc98"): (
         "wrong_root_base wrong_root_drive "
-        "keep_stale_loop discard_live_loop raw_cd_conversion pvd_raw_error fd_generation_role "
+        "keep_stale_loop discard_live_loop raw_cd_conversion pvd_raw_error fd_generation_role cd_cached_listing cd_window_probe "
         "missing_loop_name count_loop_as_hd allow_mounted_format allow_mounted_detach ignore_backing_pin "
         "block_forced_unmount allow_duplicate_path allow_duplicate_image loop_write_heap "
         "reserve_resident_bitmaps extra_hd_read reuse_loop_device loop_fd_reclaimed skip_iso flat_chs_size"

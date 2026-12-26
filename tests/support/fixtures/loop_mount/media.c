@@ -1,3 +1,5 @@
+#include "../fail.h"
+#include "os32_kapi_shared.h"
 /* Exercise the real CD provider with two synthetic discs. */
 #include "sys/dev/ata/atapi.h"
 #include "sys/dev/ata/atapi_body.h"
@@ -15,8 +17,9 @@ void ring3_fault_kill(void) { __builtin_trap(); }
 
 static u32 volume = 32, generation, last_lba, last_count;
 static int pvd_changes, directory_changes, file_changes, transfers, pvds, error;
-static int notices, media_status;
+static int notices, media_status, swapped;
 static u8 content;
+static int has_dir;
 
 static int check_generation(Device *dev, u32 *gen)
 {
@@ -25,6 +28,15 @@ static int check_generation(Device *dev, u32 *gen)
 }
 
 int atapi_init(void) { return 1; }
+int atapi_test_unit_ready(void)
+{
+    if (swapped) {
+        swapped = 0;
+        generation++;
+        volume++;
+    }
+    return error;
+}
 int atapi_drive_index(void) { return 0; }
 u32 atapi_media_gen(void) { return generation; }
 int atapi_read_capacity(AtapiCapacity *cap)
@@ -62,6 +74,15 @@ int atapi_read_sectors(u32 lba, u32 count, void *out)
         le32_wr(p + ISO_DR_DATA_LEN, 1);
         p[ISO_DR_NAME_LEN] = 1;
         p[ISO_DR_NAME] = 'A';
+        if (has_dir) {
+            p += p[0];
+            p[0] = ISO_DR_NAME + 3;
+            le32_wr(p + ISO_DR_EXTENT, volume - 2);
+            le32_wr(p + ISO_DR_DATA_LEN, ISO_SECTOR_SIZE);
+            p[ISO_DR_FLAGS] = ISO_FLAG_DIRECTORY;
+            p[ISO_DR_NAME_LEN] = 3;
+            kmemcpy(p + ISO_DR_NAME, "DIR", 3);
+        }
         if (directory_changes) { directory_changes--; generation++; }
     } else if (lba == volume - 1) {
         p[0] = (u8)(volume + content);
@@ -70,7 +91,17 @@ int atapi_read_sectors(u32 lba, u32 count, void *out)
     return 0;
 }
 
-#ifdef ISO_REGRESS
+static void count_entry(const VfsDirEntry *entry, void *data)
+{
+    if (entry->name[0] == 'A') notices++;
+}
+
+#ifndef ISO_REGRESS
+static void count_window(const VfsDirEntry *entry, void *data)
+{
+    (*(int *)data)++;
+}
+#else
 static void change_during_listing(const VfsDirEntry *entry, void *data)
 {
     notices++;
@@ -108,20 +139,18 @@ int probe_iso_media(void)
     dev->sect_size = ISO_SECTOR_SIZE;
     error = 0;
 
-    dev->cache_generation_only = 1;
     dev->capacity_unverified = 1;
     dev->media_check = check_generation;
     if (vfs_mount("/disc", "cd0", "iso9660")) return 35;
-    generation++;
     directory_changes = 3;
-    if (vfs_read("/disc/A", sector, 1) != VFS_ERR_IO ||
-        directory_changes != 1) return 39;
+    if (vfs_read("/disc/A", sector, 1) != VFS_ERR_STALE ||
+        directory_changes != 2) return 39;
     directory_changes = 0;
     file_changes = 3;
-    if (vfs_read("/disc/A", sector, 1) != VFS_ERR_IO ||
-        file_changes != 1) return 39;
+    if (vfs_read("/disc/A", sector, 1) != VFS_ERR_STALE ||
+        file_changes != 2) return 39;
     file_changes = 0;
-    if (vfs_ls("/disc", change_during_listing, 0, 0) != VFS_ERR_IO ||
+    if (vfs_ls("/disc", change_during_listing, 0, 0) != VFS_ERR_STALE ||
         notices != 1) return 39;
     if (vfs_umount_checked("/disc")) return 35;
 #else
@@ -130,7 +159,7 @@ int probe_iso_media(void)
     int errors[] = { ATAPI_ERR_NO_MEDIA, OS32_ERR_STALE, OS32_ERR_HOSTDOWN };
     for (unsigned i = 0; i < sizeof(errors)/sizeof(errors[0]); i++) {
         error = errors[i];
-        int expected = i ? error : VFS_ERR_IO;
+        int expected = i ? error : OS32_ERR_NOMEDIUM;
         if (wrap_dev_blk_read("cd0", 16, 1, sector) != error ||
             iso_read_device(dev, 16, 1, sector) != expected ||
             iso9660_resource_refresh(&scratch) != expected) return 33;
@@ -144,10 +173,10 @@ int probe_iso_media(void)
     dev->capacity_unverified = 1;
     if (vfs_mount("/disc", "cd0", "iso9660") || vfs_umount_checked("/disc")) return 35;
     volume = 64;
-    for (int cache_only = 1; cache_only >= 0; cache_only--) {
-        dev->cache_generation_only = cache_only;
-        dev->capacity_unverified = cache_only;
-        if (!cache_only) dev->total_sects = 128;
+    for (int unverified = 1; unverified >= 0; unverified--) {
+        dev->bus_type = unverified ? DEV_BUS_ATAPI : DEV_BUS_NONE;
+        dev->capacity_unverified = unverified;
+        if (!unverified) dev->total_sects = 128;
         pvd_changes = 1;
         pvds = 0;
         if (vfs_mount("/disc", "cd0", "iso9660") || pvds != 2) return 36;
@@ -155,7 +184,7 @@ int probe_iso_media(void)
         void *raw;
         if (!vfs_route("/disc", rel, sizeof(rel), &raw)) return 36;
         Iso9660Ctx *ctx = raw;
-        if (ctx->volume_size != volume || (cache_only && dev->total_sects != 32) ||
+        if (ctx->volume_size != volume || (unverified && dev->total_sects != 32) ||
             vfs_read("/disc/A", sector, 1) != 1 || sector[0] != volume) return 35;
         int fd = vfs_open("/disc/A", O_RDONLY);
         if (fd < 0) return 37;
@@ -168,13 +197,46 @@ int probe_iso_media(void)
         content = 1;
         generation++;
         int rc = vfs_read_fd(fd, sector, 1);
-        if (cache_only ? (rc != 1 || sector[0] != volume + content || pvds != 2) : rc != VFS_ERR_STALE) return 37;
+        if (rc != VFS_ERR_STALE || ctx->block_size) return 37;
+        if (unverified) {
+            int fresh = vfs_open("/disc/A", O_RDONLY);
+            FAIL_IF(fresh < 0 || vfs_read_fd(fresh, sector, 1) != 1 ||
+                    sector[0] != volume + content, "cd_fresh_open");
+            swapped = 1;
+            FAIL_IF(vfs_ls("/disc", count_entry, 0, 0) || notices != 1 ||
+                    ctx->volume_size != volume || vfs_read_fd(fresh, sector, 1) != VFS_ERR_STALE,
+                    "cd_fresh_listing");
+            vfs_close(fresh);
+            has_dir = 1;
+            swapped = 1;
+            FAIL_IF(vfs_chdir("/disc/DIR") || ctx->volume_size != volume, "cd_fresh_chdir");
+            swapped = 1;
+            FAIL_IF(vfs_read("/disc/A", sector, 1) != 1 || sector[0] != volume + content,
+                    "cd_fresh_read");
+            swapped = 1;
+            FAIL_IF(vfs_read("./A", sector, 1) != 1 || sector[0] != volume + content,
+                    "cd_dot_read");
+            swapped = 1;
+            FAIL_IF(vfs_read("../A", sector, 1) != 1 || sector[0] != volume + content,
+                    "cd_parent_read");
+            int seen = 0;
+            FAIL_IF(vfs_ls_window(".", 0, 1, count_window, &seen, 0) || seen != 2,
+                    "cd_first_window");
+            generation++;
+            swapped = 1;
+            FAIL_IF(vfs_ls_window(".", 1, 1, count_window, &seen, 0) != VFS_ERR_STALE ||
+                    seen != 2 || !swapped, "cd_window_swap");
+            swapped = 0;
+            FAIL_IF(vfs_chdir("/disc"), "cd_root");
+            has_dir = 0;
+        }
+        int prior = pvds;
         content = 0;
         vfs_resource_stale_mount(ctx);
         pvd_changes = 1;
         if (vfs_read("/disc/A", sector, 1) != VFS_ERR_STALE ||
-            pvds != 3 || ctx->block_size || ctx->volume_size) return 38;
-        if (vfs_read("/disc/A", sector, 1) != 1 || pvds != 4 ||
+            pvds != prior + 1 || ctx->block_size || ctx->volume_size) return 38;
+        if (vfs_read("/disc/A", sector, 1) != 1 || pvds != prior + 2 ||
             ctx->volume_size != volume || sector[0] != volume ||
             vfs_read_fd(fd, sector, 1) != VFS_ERR_STALE) return 38;
         vfs_close(fd);

@@ -69,6 +69,12 @@ def verify(config):
                   if source == "sys/kern/exec/exec.c")
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([sys.executable, "tools/gen_messages.py", "--out", tmp], check=True)
+        for command in ("du", "find", "man"):
+            run_shell_probe(config, ["-I.", "-Iuserland/lib", "-Iuserland/lib/filer",
+                                     "-Iuserland/lib/gfx", "-I" + tmp + "/gen/i18n",
+                                     *(["-DMAN_LIST"] if command == "man" else []),
+                                     fixture / "list_failure.c", f"userland/cmds/{command}.c"],
+                            f"{command} list failure", app_only=True)
         objects = []
         for source in (fixture / "pc98_stop.c", Path("sys/hal/input/legacy_mode.c"), fixture / "list_scan.c",
                        Path("sys/kapi/kapi_generated.c"), Path("sys/kern/kstring.c")):

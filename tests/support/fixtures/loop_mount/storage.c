@@ -1,3 +1,4 @@
+#include "os32_kapi_shared.h"
 #include "../fail.h"
 #include "ext2.h"
 #include "ext2_medium_contract.h"
@@ -15,7 +16,7 @@
 
 extern u8 medium[], mo[];
 static u32 sector = 512;
-static int kind, pvds;
+static int kind, pvds, empty_tray;
 static u8 replacement[2880 * 512];
 static u8 *inserted = medium;
 static u32 capacity = sizeof(replacement);
@@ -141,7 +142,7 @@ void usb_wait(int (*done)(void *), void *ctx)
                 p[2] = sense == 0x28 ? 6 : sense == 0x27 ? 7 : sense == 0x20 ? 5 : 2;
                 p[12] = sense;
                 if (sense == 4) p[13] = 1;
-                sense = 0;
+                if (!empty_tray) sense = 0;
             } else if (op == 0x12) p[0] = kind;
             else FAIL("opcode");
         }
@@ -334,7 +335,7 @@ static void large_media(void)
     plug(&a);
     Device *cd = dev_find("cd1");
     FAIL_IF(!cd || dev_find("ud0") || cd->blk_write || cd->blk_write_u32 ||
-            cd->cache_generation_only || cd->capacity_unverified, "cd_registers_cdN");
+            cd->capacity_unverified, "cd_registers_cdN");
     u32 gen;
     sector = 512;
     FAIL_IF(!dev_media_check(cd, &gen), "cd_rejects_512");
@@ -349,7 +350,7 @@ static void large_media(void)
             "cd_becoming_wait");
     FAIL_IF(vfs_mount("/cd1", "cd1", "iso9660"), "cd_mount");
     int fd = vfs_open("/cd1/A", O_RDONLY);
-    FAIL_IF(fd < 0 || pvds != 1, "cd_first");
+    FAIL_IF(fd < 0, "cd_first");
     disc(40, 'b');
     sense = 0x28;
     FAIL_IF(vfs_read_fd(fd, output, 1) != OS32_ERR_STALE ||
@@ -359,8 +360,16 @@ static void large_media(void)
     vfs_close(fd);
     sense = 0x3a;
     FAIL_IF(dev_blk_read_lba(cd, 41, 1, output) != OS32_ERR_STALE ||
-            vfs_read("/cd1/A", output, 1) != VFS_ERR_STALE ||
             vfs_read("/cd1/A", output, 1) != 1 || pvds != 3, "cd_reinsert");
+    disc(44, 'c');
+    sense = 0x28;
+    fd = vfs_open("/cd1/A", O_RDONLY);
+    FAIL_IF(fd < 0 || vfs_read_fd(fd, output, 1) != 1 || output[0] != 'c', "usb_cd_open");
+    vfs_close(fd);
+    empty_tray = 1;
+    sense = 0x3a;
+    FAIL_IF(vfs_open("/cd1/A", O_RDONLY) != OS32_ERR_NOMEDIUM, "usb_empty_tray");
+    empty_tray = sense = 0;
     cls->detach(&d, &a);
     cls->release(&d, &a);
     FAIL_IF(dev_find("cd1") != cd || vfs_read("/cd1/A", output, 1) >= 0 ||

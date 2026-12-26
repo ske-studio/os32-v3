@@ -1,4 +1,5 @@
 #include "atapi_body.h"
+#include "os32_kapi_shared.h"
 #include "atapi.h"
 #include "iso9660.h"
 #include "kprintf.h"
@@ -18,14 +19,24 @@ static int cd_media_check(Device *self, u32 *generation)
 
 static int cd_iso_read_error(int rc)
 {
+    if (rc == ATAPI_ERR_NO_MEDIA) return OS32_ERR_NOMEDIUM;
     return rc == OS32_ERR_HOSTDOWN || rc == OS32_ERR_STALE ? rc : VFS_ERR_IO;
+}
+
+static int cd_ioctl(Device *self, int cmd, void *arg)
+{
+    (void)self;
+    (void)arg;
+    if (cmd != DEV_BLOCK_CD_READY) return -1;
+    int rc = atapi_test_unit_ready();
+    return rc ? cd_iso_read_error(rc) : 0;
 }
 
 static Device cd_device = {
     .name = "cd0", .type = DEV_BLOCK, .bus_type = DEV_BUS_ATAPI,
     .sect_size = ATAPI_SECTOR_SIZE, .blk_read = cd_read, .media_check = cd_media_check,
-    .cache_generation_only = 1, .capacity_unverified = 1,
-    .iso_read_error = cd_iso_read_error
+    .capacity_unverified = 1,
+    .ioctl = cd_ioctl, .iso_read_error = cd_iso_read_error
 };
 
 int atapi_module_init(AtapiModuleApi *out)

@@ -127,9 +127,13 @@ static int sh_glob_run(const char *dir_path, struct GlobCtx *ctx)
     sh_glob_pattern = ctx->pattern;
     sh_ls_reset();
     sh_ls_set_filter(sh_glob_filter);
-    os32_ls(dir_path, sh_ls_collect_cb, (void *)0);
+    int rc = os32_ls(dir_path, sh_ls_collect_cb, (void *)0);
     sh_ls_set_filter((int (*)(const char *))0);
 
+    if (rc < 0) {
+        sh_msg(ATTR_RED, M_LS_ACCESS, dir_path, fs_strerror(rc));
+        return 0;
+    }
     if (sh_ls_dropped() > 0) {
         sh_msg(ATTR_RED, M_GLOB_MATCHES);
         return -1;
@@ -277,7 +281,15 @@ int parse_args_and_glob(char *cmd_line, char **argv, int *argc_out, int max_args
                 return -1;
             }
 #else
-            os32_ls(dir_path, glob_cb, &ctx);
+            int first = argc, saved = *alloc_count;
+            int rc = os32_ls(dir_path, glob_cb, &ctx);
+            if (rc < 0) {
+                while (*alloc_count > saved)
+                    g_api->mem_free(allocated_strings[--*alloc_count]);
+                argc = first;
+                ctx.matched_any = ctx.overflow = ctx.alloc_failed = 0;
+                sh_msg(ATTR_RED, M_LS_ACCESS, dir_path, fs_strerror(rc));
+            }
 #endif
 
             /* T6: 一致の **一部だけ** を渡さない。行ごと断って、確保済みの

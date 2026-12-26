@@ -1,4 +1,5 @@
 #include "ls.h"
+#include "../lib/msg/fs_error.h"
 /* ======================================================================== */
 /*  MAN.C — マニュアル表示コマンド                                           */
 /*                                                                          */
@@ -206,7 +207,11 @@ int main(int argc, char **argv, KernelAPI *kapi)
         } else {
             printf(os32_msg(M_PAGES));
         }
-        os32_ls(OS32_MAN_DIR, list_cb, (void *)0);
+        int rc = os32_ls(OS32_MAN_DIR, list_cb, (void *)0);
+        if (rc < 0) {
+            printf("man: %s: %s\n", OS32_MAN_DIR, fs_error_text(rc, os32_msg));
+            return 1;
+        }
         printf("\n");
         return 0;
     }
@@ -225,7 +230,11 @@ int main(int argc, char **argv, KernelAPI *kapi)
         } else {
             printf(os32_msg(M_SEARCH), argv[2]);
         }
-        os32_ls(OS32_MAN_DIR, search_cb, &ctx);
+        int rc = os32_ls(OS32_MAN_DIR, search_cb, &ctx);
+        if (rc < 0) {
+            printf("man: %s: %s\n", OS32_MAN_DIR, fs_error_text(rc, os32_msg));
+            return 1;
+        }
         if (ctx.found == 0) {
             printf(os32_msg(M_NONE));
         }

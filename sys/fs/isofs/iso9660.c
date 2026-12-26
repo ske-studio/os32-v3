@@ -410,41 +410,32 @@ static int iso9660_is_mounted(void *ctx_raw)
     return (ctx_raw != (void *)0) ? 1 : 0;
 }
 
-/* ATAPI keeps the legacy single retry after reset/UNIT ATTENTION. Other
- * media retain #10's permanent FD invalidation and next-path refresh. */
-static int iso_cache_generation_only(Iso9660Ctx *ctx)
-{
-    Device *dev = dev_find(ctx->devname);
-    return dev && dev->cache_generation_only;
-}
-
 static int iso_resolve_checked(Iso9660Ctx *ctx, const char *path,
                                u32 *out_lba, u32 *out_size, u8 *out_flags,
                                u32 *gen_out)
 {
-    for (int attempt = 0; attempt < ISO_IO_ATTEMPTS; attempt++) {
-        int ret = iso_check_media(ctx);
-        if (ret) return ret;
-        u32 before = ctx->media_gen;
-        ret = iso_resolve_path(ctx, path, out_lba, out_size, out_flags);
-        int checked = iso9660_resource_check(ctx, 0);
-        if (checked) return checked;
-        if (before != ctx->media_gen) {
-            if (iso_cache_generation_only(ctx)) continue;
-            return OS32_ERR_STALE;
-        }
-        if (gen_out) *gen_out = before;
-        return ret;
-    }
-    return VFS_ERR_IO;
+    int ret = iso_check_media(ctx);
+    if (ret) return ret;
+    u32 before = ctx->media_gen;
+    ret = iso_resolve_path(ctx, path, out_lba, out_size, out_flags);
+    int checked = iso9660_resource_check(ctx, 0);
+    if (checked) return checked;
+    if (before != ctx->media_gen) return OS32_ERR_STALE;
+    if (gen_out) *gen_out = before;
+    return ret;
 }
 
-/* An interrupted physical CD listing is an I/O failure; network media keep
- * STALE so VFS can invalidate their open descriptors. */
-static int iso_list_error(Iso9660Ctx *ctx, int error)
+/* A cached path cannot observe UNIT ATTENTION. Probe before looking up
+ * names or delivering entries, never during a callback or an old FD read. */
+static int iso_path_probe(void *raw)
 {
-    if (error == OS32_ERR_STALE && iso_cache_generation_only(ctx)) return VFS_ERR_IO;
-    return error;
+    Iso9660Ctx *ctx = raw;
+    Device *dev = dev_find(ctx->devname);
+    if (!dev || VFS_MOUNT_DEV_TYPE(ctx->dev_id) != VFS_DEV_CD ||
+        (dev->bus_type != DEV_BUS_ATAPI && dev->bus_type != DEV_BUS_USB)) return 0;
+    int rc = dev_block_ioctl(dev, DEV_BLOCK_CD_READY, 0);
+    int checked = iso9660_resource_check(ctx, 0);
+    return rc ? rc : checked;
 }
 
 /* --- list_dir --- */
@@ -480,12 +471,12 @@ static int iso9660_list_dir(void *ctx_raw, const char *path,
          * キャッシュの中身が入れ替わるので、指したまま cb を呼ばない */
         if (sect_off == 0) {
             const u8 *sec = iso_dir_sector(ctx, dir_lba, dir_size, sect_idx, &scan);
-            if (!sec) return iso_list_error(ctx, scan.error);
+            if (!sec) return scan.error;
             /* 途中で媒体が替わった: 続きは別の媒体。一覧は中断する
              * (cb に渡した分は取り消せないので読み直さない) */
             ret = iso9660_resource_check(ctx, 0);
-            if (ret) return iso_list_error(ctx, ret);
-            if (ctx->media_gen != gen0) return iso_list_error(ctx, OS32_ERR_STALE);
+            if (ret) return ret;
+            if (ctx->media_gen != gen0) return OS32_ERR_STALE;
             kmemcpy(sector, sec, ISO_SECTOR_SIZE);
             cur = sector;
         }
@@ -506,8 +497,8 @@ static int iso9660_list_dir(void *ctx_raw, const char *path,
             cb(&ent, user_ctx);
             /* cb がこの FS を読んで媒体の交換を踏んだかもしれない */
             ret = iso9660_resource_check(ctx, 0);
-            if (ret) return iso_list_error(ctx, ret);
-            if (ctx->media_gen != gen0) return iso_list_error(ctx, OS32_ERR_STALE);
+            if (ret) return ret;
+            if (ctx->media_gen != gen0) return OS32_ERR_STALE;
         }
 
         offset += rec_len;
@@ -520,25 +511,22 @@ static int iso9660_list_dir(void *ctx_raw, const char *path,
 static int iso_read_range(Iso9660Ctx *ctx, const char *path,
                           void *buf, u32 size, u32 offset)
 {
-    for (int attempt = 0; attempt < ISO_IO_ATTEMPTS; attempt++) {
-        u32 file_lba, file_size, before;
-        u32 to_read = 0;
-        u8 flags;
-        int ret = iso_resolve_checked(ctx, path, &file_lba, &file_size, &flags, &before);
-        if (ret) return ret;
-        if (flags & ISO_FLAG_DIRECTORY) return VFS_ERR_ISDIR;
-        if (offset < file_size) {
-            u32 secs = (file_size - 1) / ISO_SECTOR_SIZE + 1;
-            to_read = file_size - offset;
-            if (to_read > size) to_read = size;
-            ret = iso_read_extent(ctx, file_lba, secs, offset, (u8 *)buf, to_read);
-        }
-        int checked = iso9660_resource_check(ctx, 0);
-        if (checked) return checked;
-        if (before != ctx->media_gen && iso_cache_generation_only(ctx)) continue;
-        return ret ? ret : (int)to_read;
+    u32 file_lba, file_size, before;
+    u32 to_read = 0;
+    u8 flags;
+    int ret = iso_resolve_checked(ctx, path, &file_lba, &file_size, &flags, &before);
+    if (ret) return ret;
+    if (flags & ISO_FLAG_DIRECTORY) return VFS_ERR_ISDIR;
+    if (offset < file_size) {
+        u32 secs = (file_size - 1) / ISO_SECTOR_SIZE + 1;
+        to_read = file_size - offset;
+        if (to_read > size) to_read = size;
+        ret = iso_read_extent(ctx, file_lba, secs, offset, (u8 *)buf, to_read);
     }
-    return VFS_ERR_IO;
+    int checked = iso9660_resource_check(ctx, 0);
+    if (checked) return checked;
+    if (before != ctx->media_gen) return OS32_ERR_STALE;
+    return ret ? ret : (int)to_read;
 }
 
 /* --- read_file --- */
@@ -676,5 +664,6 @@ VfsOps iso9660_ops = {
     iso_name_fold,
     0, /* SQLite is supported only on ext2. */
     iso9660_resource_check,
-    .resource_refresh = iso9660_resource_refresh
+    .resource_refresh = iso9660_resource_refresh,
+    .path_probe = iso_path_probe
 };

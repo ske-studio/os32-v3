@@ -74,7 +74,7 @@ APP_DEP_$(1).pc98 = $(APP_DEP_$(1).pc98) $$(MSG_HEADERS) userland/lib/msg/os32_m
 APP_CF_$(1).powermac += -Ibuild/out/gen/i18n
 APP_DEP_$(1).powermac = $(APP_DEP_$(1).powermac) $$(MSG_HEADERS) userland/lib/msg/os32_msg.h
 endef
-$(foreach n,$(APP_MSG_NAMES),$(eval $(call APP_MESSAGES,$(n))))
+$(foreach n,du find $(APP_MSG_NAMES),$(eval $(call APP_MESSAGES,$(n))))
 
 APP_MK_sh.powermac := --stack 65536 --heap 131072 --launcher
 

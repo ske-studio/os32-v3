@@ -173,7 +173,7 @@ int atapi_drive_index(void);
 
 /* TEST UNIT READY: メディア挿入確認
  * 戻り値: ATAPI_OK=メディアあり, ATAPI_ERR_NO_MEDIA=なし,
- * ATAPI_ERR_TIMEOUT=バスが死んだ印 */
+ * ATAPI_ERR_TIMEOUT=バスが死んだ印、ATAPI_ERR_IO=準備確認失敗 */
 int atapi_test_unit_ready(void);
 
 /* READ CAPACITY: メディア容量取得 */
@@ -195,7 +195,7 @@ int atapi_read_sectors(u32 lba, u32 count, void *buf);
 /* 媒体の世代。UNIT ATTENTION / NOT READY を見るたびに進む。上の層 (iso9660)
  * は覚えた値と違えばキャッシュを捨てる。**NP21/W は READ(10) で UNIT
  * ATTENTION を返さない** (交換は TEST UNIT READY だけが報告する) ので、
- * エミュレータではこの経路は動かない */
+ * パス操作の開始時に TEST UNIT READY で確認する */
 /* u32 atapi_media_gen(void) は sys/include/atapi_contract.h。 */
 
 #endif /* ATAPI_H */

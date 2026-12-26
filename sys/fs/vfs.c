@@ -42,6 +42,12 @@ int vfs_chdir(const char *path)
 
     /* 実在するディレクトリだけ受け付ける。以前は検証なしに cwd を書き換えて
      * いたので `cd /nonexistent` が成功して見え、以後の相対パスが全部壊れた */
+    char rel[VFS_MAX_PATH];
+    void *ctx;
+    VfsOps *ops = vfs_route(resolved, rel, sizeof(rel), &ctx);
+    if (!ops) return VFS_ERR_NOMOUNT;
+    kind = vfs_path_prepare(ops, ctx);
+    if (kind != VFS_OK) return kind;
     kind = vfs_path_kind(resolved);
     if (kind < 0) return kind;
     if (kind != VFS_KIND_DIR) return VFS_ERR_NOTDIR;
@@ -83,7 +89,8 @@ static char resolve_tmp[VFS_MAX_PATH * 2 + 1];
  * Preserve resource errors; keep lexical normalization for other stat failures
  * (e.g. invalid names that disappear via ..). Route
  * directly: vfs_stat would recurse into this resolver and overwrite its tmp. */
-static int vfs_check_dot_prefix(const char **parts, const int *lengths, int count)
+static int vfs_check_dot_prefix(const char **parts, const int *lengths, int count,
+                                int continuing)
 {
     char prefix[sizeof(resolve_tmp)], rel[sizeof(resolve_tmp)];
     VfsStat st;
@@ -99,7 +106,7 @@ static int vfs_check_dot_prefix(const char **parts, const int *lengths, int coun
     prefix[n] = '\0';
     ops = vfs_route(prefix, rel, sizeof(rel), &ctx);
     if (!ops || !ops->stat) return VFS_OK;
-    rc = vfs_resource_prepare(ops, ctx);
+    rc = continuing ? vfs_resource_prepare(ops, ctx) : vfs_path_prepare(ops, ctx);
     if (rc != VFS_OK) return rc;
     rc = ops->stat(ctx, rel, &st);
     if (rc == OS32_ERR_HOSTDOWN || rc == VFS_ERR_STALE) return rc;
@@ -108,7 +115,7 @@ static int vfs_check_dot_prefix(const char **parts, const int *lengths, int coun
     return VFS_OK;
 }
 
-int vfs_resolve_path(const char *input, char *output, int out_size)
+static int resolve_path(const char *input, char *output, int out_size, int continuing)
 {
     char *tmp = resolve_tmp;
     const char *parts[VFS_MAX_PATH_DEPTH];
@@ -157,7 +164,7 @@ int vfs_resolve_path(const char *input, char *output, int out_size)
 
         if ((len == 1 && tmp[start] == '.') ||
             (len == 2 && tmp[start] == '.' && tmp[start + 1] == '.')) {
-            int rc = vfs_check_dot_prefix(parts, part_len, num_parts);
+            int rc = vfs_check_dot_prefix(parts, part_len, num_parts, continuing);
             if (rc != VFS_OK) return rc;
         }
         if (len == 1 && tmp[start] == '.') {
@@ -193,6 +200,11 @@ int vfs_resolve_path(const char *input, char *output, int out_size)
     }
     output[o] = '\0';
     return VFS_OK;
+}
+
+int vfs_resolve_path(const char *input, char *output, int out_size)
+{
+    return resolve_path(input, output, out_size, 0);
 }
 
 /* 末尾の "/" を落とした後の最終要素が "." か ".." か (票 TASK_VFS_FD_PATH
@@ -290,6 +302,17 @@ int vfs_resource_prepare(VfsOps *ops, void *ctx)
     mnt->resource_generation = generation;
     mnt->resource_valid = 1;
     return VFS_OK;
+}
+
+int vfs_path_prepare(VfsOps *ops, void *ctx)
+{
+    if (ops->path_probe) {
+        int rc = ops->path_probe(ctx);
+        /* STALE has scheduled a refresh. Rebuild the PVD once, before
+         * taking the generation snapshot for this operation. */
+        if (rc && rc != VFS_ERR_STALE) return rc;
+    }
+    return vfs_resource_prepare(ops, ctx);
 }
 
 /* ======== マウントの検索とパスの分離 ======== */
@@ -954,11 +977,16 @@ int vfs_ls(const char *path, vfs_dir_cb cb, void *ctx, int (*stop)(void))
     char resolved[VFS_MAX_PATH], rel_path[VFS_MAX_PATH];
     void *fs_ctx;
     VfsOps *ops;
-    int rc = vfs_resolve_path(path, resolved, VFS_MAX_PATH);
+    int continuing = cb == vfs_ls_window_cb && ((struct vfs_ls_window_ctx *)ctx)->skip;
+    int rc = resolve_path(path, resolved, VFS_MAX_PATH, continuing);
     if (rc != VFS_OK) return rc;
     ops = vfs_route(resolved, rel_path, VFS_MAX_PATH, &fs_ctx);
     if (!ops || !ops->list_dir) return VFS_ERR_NOMOUNT;
-    rc = vfs_resource_prepare(ops, fs_ctx);
+    /* A later window continues the same listing. Surface a swap as STALE. */
+    if (continuing)
+        rc = vfs_resource_prepare(ops, fs_ctx);
+    else
+        rc = vfs_path_prepare(ops, fs_ctx);
     if (rc != VFS_OK) return rc;
     rc = ops->list_dir(fs_ctx, rel_path, cb, ctx, stop);
     if (rc != VFS_OK) return rc;
@@ -999,7 +1027,7 @@ int vfs_read(const char *path, void *buf, u32 max_size)
     if (rc != VFS_OK) return rc;
     ops = vfs_route(resolved, rel_path, VFS_MAX_PATH, &fs_ctx);
     if (!ops || !ops->read_file) return VFS_ERR_NOMOUNT;
-    rc = vfs_resource_prepare(ops, fs_ctx);
+    rc = vfs_path_prepare(ops, fs_ctx);
     if (rc != VFS_OK) return rc;
     return ops->read_file(fs_ctx, rel_path, buf, max_size);
 }
@@ -1300,7 +1328,7 @@ int vfs_stat_wide(const char *path, VfsStat *buf)
     ops = vfs_route(resolved, rel_path, VFS_MAX_PATH, &fs_ctx);
 
     if (!ops) return VFS_ERR_NOMOUNT;
-    rc = vfs_resource_prepare(ops, fs_ctx);
+    rc = vfs_path_prepare(ops, fs_ctx);
     if (rc != VFS_OK) return rc;
     dev = vfs_dev_of_resolved(resolved);
     if (!ops->stat) {

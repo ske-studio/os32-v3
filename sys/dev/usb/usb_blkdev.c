@@ -1,4 +1,5 @@
 #include "umass_bbb.h"
+#include "os32_kapi_shared.h"
 #include "dev.h"
 #include "kprintf.h"
 #include "kstring.h"
@@ -60,6 +61,7 @@ static int media(Device *d, u32 *gen)
                 usb_wait(elapsed, &now);
                 continue;
             }
+            if (u->cd && rc == SCSI_E_NOMEDIA) return OS32_ERR_NOMEDIUM;
             console_printf(7, "%s: %s\n", d->name, rc == SCSI_E_NOMEDIA ? "no medium" : "not ready");
             return OS32_ERR_IO;
         }
@@ -173,6 +175,13 @@ static int ioctl(Device *d, int cmd, void *arg)
 {
     (void)arg;
     struct stor_unit *u = d->priv;
+    if (cmd == DEV_BLOCK_CD_READY && u->cd) {
+        if (u->gone) return OS32_ERR_IO;
+        if (u->need_probe) return 0; /* media() already owes TUR and READ CAPACITY */
+        int status = command(u, 0, 0, 0, 0);
+        int result = transfer_result(u, status);
+        return u->need_probe ? 0 : result;
+    }
     if (cmd == DEV_BLOCK_FLUSH) return flush(u);
     if (cmd == DEV_BLOCK_BACKING_STALE) return u->gone || u->stale ? 2 : 0;
     u32 flags = usbp_irq_save();

@@ -424,75 +424,79 @@ msgctxt "app:sh"
 msgid "dd_bytes"
 msgstr "dd: %2$s から %1$u バイト lba=%3$d count=%4$d\n"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_success"
 msgstr "成功"
 
-msgctxt "app:sh"
+msgctxt "common"
+msgid "fs_nomedium"
+msgstr "メディアがありません"
+
+msgctxt "common"
 msgid "fs_io"
 msgstr "入出力エラー"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_notfound"
 msgstr "ファイルまたはフォルダがありません"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_nomount"
 msgstr "マウントされていません"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_nospc"
 msgstr "空き容量がありません"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_exist"
 msgstr "同じ名前のものが既にあります"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_notdir"
 msgstr "フォルダではありません"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_notempty"
 msgstr "フォルダが空ではありません"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_isdir"
 msgstr "フォルダです"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_inval"
 msgstr "引数が正しくありません"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_stale"
 msgstr "ファイルハンドルが無効になりました"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_rofs"
 msgstr "読み取り専用のファイルシステムです"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_hostdown"
 msgstr "ホストが停止しています"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_overflow"
 msgstr "ファイルが大きすぎます"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_timeout"
 msgstr "時間切れです"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_nametoolong"
 msgstr "ファイル名が長すぎます"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_busy"
 msgstr "デバイスまたは資源が使用中です"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_unknown"
 msgstr "不明なエラー"
 

@@ -26,7 +26,8 @@ ISO 側はその失敗結果を受けて必要セクタを
 
 ## CD 交換直後の読み出し
 
-READ(10) が UNIT ATTENTION または NOT READY を返したときは、REQUEST SENSE
+物理 CD の open・stat・一覧の開始時に TEST UNIT READY を出す。
+TEST UNIT READY または READ(10) が UNIT ATTENTION または NOT READY を返したときは、REQUEST SENSE
 で原因を確かめる。UNIT ATTENTION と最初の 3Ah (媒体なし) では TEST UNIT READY
 を直ちに出す。3Ah が続けば媒体なしを返す。NOT READY の 04h/xx は 250ms 後に
 TEST UNIT READY を出す。開始指示を要する 04h/02h では直ちに失敗を返す。

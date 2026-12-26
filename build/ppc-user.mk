@@ -486,6 +486,9 @@ all: libs programs
 programs: $(PPC_RUST_BINS) $(addsuffix .bin,$(PPC_PROGRAMS) $(UTIL_APPS))
 endif
 
+$(filter %/filer_core.o,$(PPC_RES_OBJ) $(PPC_SH_OBJ)): $(MSG_HEADERS)
+$(PPC_RES_DIR)/userland/lib/filer/filer_core.o: private PPC_USER_FLAGS += -Ibuild/out/gen/i18n
+$(PPC_SH_DIR)/userland/lib/filer/filer_core.o: private PPC_SH_FLAGS += -Ibuild/out/gen/i18n
 -include $(PPC_SH_OBJ:.o=.d) $(PPC_SH_RT:.o=.d)
 -include $(PPC_USER_OUT)/fp_probe.d $(PPC_USER_OUT)/fp_probe_asm.d
 -include $(PPC_USER_CRT:.o=.d) $(addsuffix .d,$(PPC_USER_APPS))

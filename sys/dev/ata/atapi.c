@@ -667,7 +667,7 @@ static int atapi_test_unit_ready_raw(void)
     return atapi_packet_nodata(cdb);
 }
 
-/* A READ(10) just reported a readiness error with the bank selected.
+/* READ(10) or TEST UNIT READY just reported a readiness error with the bank selected.
  * Clear pending sense, then poll without issuing media reads. */
 static int atapi_wait_read_ready(void)
 {
@@ -709,11 +709,11 @@ int atapi_test_unit_ready(void)
     atapi_select_bank(1);
 
     ret = atapi_test_unit_ready_raw();
-
+    if (ret == ATAPI_ERR_IO && (s_last_sense == ATAPI_SK_UNIT_ATTENTION ||
+                                s_last_sense == ATAPI_SK_NOT_READY))
+        ret = atapi_wait_read_ready();
     atapi_select_bank(0);
-
-    if (ret != ATAPI_OK) return ATAPI_ERR_NO_MEDIA;
-    return ATAPI_OK;
+    return ret;
 }
 
 int atapi_read_capacity(AtapiCapacity *cap)

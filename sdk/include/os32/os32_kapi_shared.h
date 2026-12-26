@@ -71,7 +71,7 @@ typedef char InstallPlanV1_layout[
 #include "os32_ver_info.h"
 #include "os32_host_notice.h"
 
-#define KAPI_VERSION      117   /* 版ごとの変更は docs/KAPI_SPEC.md §3-2 と git */
+#define KAPI_VERSION      118   /* 版ごとの変更は docs/KAPI_SPEC.md §3-2 と git */
 
 /* ======================================================================== */
 /*  SQLite DB API 共有定数・構造体                                           */
@@ -766,6 +766,7 @@ typedef struct {
 #define OS32_ERR_HOSTDOWN  -18  /* ホストに届かない・応答が無い・NIC 未 bind */
 #define OS32_ERR_OVERFLOW -20
 #define OS32_ERR_TIMEOUT   -19  /* SDK host_call の全体期限 */
+#define OS32_ERR_NOMEDIUM -21  /* 物理 CD の媒体なし */
 
 /* ファイル種別 (OS32_FILE_TYPE_*) */
 #define OS32_FILE_TYPE_FILE 1

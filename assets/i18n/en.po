@@ -424,75 +424,79 @@ msgctxt "app:sh"
 msgid "dd_bytes"
 msgstr "dd: %u bytes from %s lba=%d count=%d\n"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_success"
 msgstr "Success"
 
-msgctxt "app:sh"
+msgctxt "common"
+msgid "fs_nomedium"
+msgstr "no medium"
+
+msgctxt "common"
 msgid "fs_io"
 msgstr "I/O error"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_notfound"
 msgstr "No such file or directory"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_nomount"
 msgstr "Not mounted"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_nospc"
 msgstr "No space left on device"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_exist"
 msgstr "File exists"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_notdir"
 msgstr "Not a directory"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_notempty"
 msgstr "Directory not empty"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_isdir"
 msgstr "Is a directory"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_inval"
 msgstr "Invalid argument"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_stale"
 msgstr "Stale file handle"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_rofs"
 msgstr "Read-only file system"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_hostdown"
 msgstr "Host is down"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_overflow"
 msgstr "file too large"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_timeout"
 msgstr "Operation timed out"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_nametoolong"
 msgstr "File name too long"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_busy"
 msgstr "Device or resource busy"
 
-msgctxt "app:sh"
+msgctxt "common"
 msgid "fs_unknown"
 msgstr "Unknown error"
 
