@@ -21,7 +21,7 @@ os32 (v2.x、`main`) は戻り先で、新機能は入れず、文書の正典�
 公開していません。clone は `--recurse-submodules` を**付けずに**行ってください — apps / game が無くてもカーネル・シェル・コマンド・SDK・ディスクイメージ
 (core) はすべて組めます (`make all`)。apps / game のビルドは H-7 で持越し中です。取得権限に加え、[再開条件](docs/tasks/v3/T2H_EXTERNAL_GATE.md#再開前に揃える-8-項目) を満たして再開を決定してから組みます。
 
-`make deploy`・`make deploy-kernel`・`make deploy-nhd`・`make dist-iso` の前に `git submodule update --init os32-userland` で cal と sleep を取得してください。
+`make deploy`・`make deploy-kernel`・`make deploy-nhd`・`make dist-iso` の前に `git submodule update --init os32-userland` で外部コマンドを取得してください。
 
 NP21/W エミュレータと実機で動作します (実機は PC-9821Ra266 で FD 起動・CD からの HDD インストール・HDD 起動を確認 —
 [v2.1 のリリースノート](docs/RELEASE_v2.1.md))。「主な機能」の一覧と数字は fork 時点 (v2.1) のもので、v3 で入ったものは次の「v3 の進み具合」にまとめています。
@@ -170,7 +170,7 @@ os32-v3/
 ├── net/        — リンク層 (link.c と、NIC の種類に依らない口。カードの部品は sys/dev/net/ の下: e82557.mod は e82557/、lgy98.mod は ne2000/)
 ├── lib/        — ユーティリティ (UTF-8/パス/LZ4/SQLite)
 ├── include/    — 共通ヘッダ
-├── os32-userland/ — 公開サブモジュール (cal・sleep と man ページ)
+├── os32-userland/ — 公開サブモジュール (外部コマンドと man ページ)
 ├── userland/   — ユーザー空間 (シェル/コマンド/ライブラリ/Rust)
 ├── apps/       — 標準アプリ (private submodule。SDK だけでビルドする独立ツリー)
 ├── game/       — ゲーム (private submodule。同上)

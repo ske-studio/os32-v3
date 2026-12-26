@@ -7,7 +7,7 @@
 /*        イメージを渡し、同じ VK32_ERR_* で断ることを見る)                  */
 /*                                                                          */
 /*  検査の順序 (FD の pm_vk32_boot と同じ):                                 */
-/*    1. 長さ (共通部 16B 以上・HDD の 2HD 予算・集積域以下)                         */
+/*    1. 長さ (共通部 16B 以上・集積域以下)                                    */
 /*    2. magic / version / entry_count (1〜VK32_MAX_ENTRIES)                */
 /*    3. header_size == VK32_HEADER_SIZE(n) かつ <= ファイル長              */
 /*    4. image_size == ファイル長 (完全長)                                  */
@@ -49,7 +49,7 @@ int vk32_boot(const u8 *file, u32 file_size, u8 *window, u32 *out_crc)
 
     /* 1. 長さ */
     if (file_size < VK32_COMMON_SIZE ||
-        file_size > hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE))
+        file_size > LAYOUT_MEM_BOOT_STAGING_SIZE)
         return VK32_ERR_SIZE;
 
     /* 2. 共通部 */
@@ -85,7 +85,7 @@ int vk32_boot(const u8 *file, u32 file_size, u8 *window, u32 *out_crc)
         if (raw == 0 || addr < VK32_LOAD_MIN || addr >= VK32_LOAD_END ||
             raw > VK32_LOAD_END - addr)
             return VK32_ERR_DST;
-        /* 低位窓・高位集積域とも展開帯とは交わらない。 */
+        /* 集積域は展開帯と交わらない。 */
         for (j = 0; j < i; j++) {
             const u8 *e2 = file + VK32_COMMON_SIZE + j * VK32_ENTRY_SIZE;
             u32 a2 = le_read32(e2 + 0);

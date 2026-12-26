@@ -100,9 +100,11 @@ def exercise(vm, op):
     gave_up = []
 
     def returned():
+        # Read completion first: the resync precedes it, so it cannot be missed.
+        done = stopped and vm.word("g_capture", 0, deadline) != 1
         if stopped and not gave_up and vm.word("link_resyncs", 0, deadline) != resyncs:
             gave_up.append(tick())
-        return stopped and vm.word("g_capture", 0, deadline) != 1
+        return done
 
     op.wait(returned, deadline, "missing command completion with agent stopped")
     elapsed = (tick() - stopped[0]) % 2**32

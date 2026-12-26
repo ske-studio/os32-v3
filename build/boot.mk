@@ -59,23 +59,11 @@ $(BOOT_OUT)/vk32_boot.o: boot/vk32_boot.c boot/boot_defs.h lib/crc32_core.inc li
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS_BOOT) -c -o $@ $<
 
-# The FD includes the HDD loader itself. An absolute linker symbol changes
-# only its immediate operands, so measure a first link of exactly the same size.
-$(BUILD_OUT)/loader_hdd_measure.bin: $(BOOT_ALL_OBJ) boot/loader.ld build/boot.mk
-	$(LD) -m elf_i386 --defsym=hdd_image_limit=0 -T boot/loader.ld -o $(@:.bin=.elf) $(BOOT_ALL_OBJ)
-	$(OBJCOPY) -O binary $(@:.bin=.elf) $@
-
-HDD_BUDGET = python3 -B tools/hdd_image_budget.py
-.SECONDEXPANSION:
-$(BOOT_OUT)/loader_hdd.elf: $(BOOT_ALL_OBJ) boot/loader.ld build/boot.mk $(BUILD_OUT)/vmkernel.lz4 \
-    $$(shell $$(HDD_BUDGET) --inputs $$(BUILD_OUT) $$(BOOT_OUT)) \
-    build/packages.yaml build/core.yaml userland/deploy.yaml tools/mkpkg.py tools/mkfat12.py tools/hdd_image_budget.py
-	@budget=$$($(HDD_BUDGET) --budget $(BUILD_OUT) $(BOOT_OUT)) && \
-	$(LD) -m elf_i386 --defsym=hdd_image_limit=$$budget -T boot/loader.ld -Map=$(@:.elf=.map) -o $@ $(BOOT_ALL_OBJ)
+$(BOOT_OUT)/loader_hdd.elf: $(BOOT_ALL_OBJ) boot/loader.ld build/boot.mk
+	$(LD) -m elf_i386 -T boot/loader.ld -Map=$(@:.elf=.map) -o $@ $(BOOT_ALL_OBJ)
 
 $(BOOT_OUT)/loader_hdd.bin: $(BOOT_OUT)/loader_hdd.elf
 	$(OBJCOPY) -O binary $< $@.tmp
-	@test "$$(wc -c < $@.tmp)" = "$$(wc -c < $(BUILD_OUT)/loader_hdd_measure.bin)"
 	@SIZE=$$(wc -c < $@.tmp); \
 	if [ $$SIZE -gt 8192 ]; then \
 		echo "ERROR: loader_hdd.bin is $$SIZE bytes (max 8192)"; \
@@ -106,7 +94,7 @@ boot: $(BIN_STANDALONE) $(BIN_FD144) $(BOOT_OUT)/loader_hdd.bin
 
 # === クリーン ===
 clean-boot:
-	rm -f $(BUILD_OUT)/loader_hdd_measure.bin $(BUILD_OUT)/loader_hdd_measure.elf $(BIN_STANDALONE) $(BIN_FD144) $(BOOT_ALL_OBJ) $(BOOT_OUT)/loader_hdd.elf $(BOOT_OUT)/loader_hdd.bin
+	rm -f $(BIN_STANDALONE) $(BIN_FD144) $(BOOT_ALL_OBJ) $(BOOT_OUT)/loader_hdd.elf $(BOOT_OUT)/loader_hdd.bin
 	# 削除済みの旧 FAT ローダの成果物も掃除する。
 	rm -f $(BOOT_OUT)/loader_fat.bin
 

@@ -93,6 +93,16 @@ def verify(config):
     make("userland/diag/x86/ring3_guard.bin", "userland/diag/x86/faulttest.bin")
     dump = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-objdump"
     selected = packages(config, links)
+    if Path("os32-userland/Makefile").is_file():
+        names = Path("os32-userland/commands").read_text().split()
+        out = Path("build/out/os32-userland/x86-pc98")
+        for name in names:
+            elf = str(out / (name + ".elf"))
+            links[elf] = "app.ld"
+            selected[elf] = [out / (name + ".bin")]
+        print("ring3 external:", *names)
+    else:
+        print("NOT_APPLICABLE: external instructions require os32-userland")
     errors = []
     for elf, script in sorted(links.items()):
         ring3 = script != "app_sys.ld"
@@ -140,4 +150,4 @@ def verify(config):
 
 
 if __name__ == "__main__":
-    main(lambda config: make("programs"), verify)
+    main(lambda config: make("programs", "userland-commands"), verify)

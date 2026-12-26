@@ -51,7 +51,6 @@ ROOT_BINS = $(strip $(KB_ROOT_BINS) $(KB_GUI_BINS) $(KB_GFXDIAG_BIN))
 KB_INSTALLERS := $(if $(filter 1,$(FEATURE_IDE)),$(addprefix $(KB_SH_OUT)/,install.bin cdinst.bin))
 include build/apps.mk
 ifeq ($(IMAGE),powermac)
-include build/utils-list.mk
 KB_SND_BINS := $(addprefix $(KB_SH_OUT)/,libos32snd.shlib diag/sndl_test.bin)
 # The burned CD boots the rescue root; an HDD root can only be repaired from there.
 ifneq ($(PPC_C_GUI),1)
@@ -466,7 +465,7 @@ ifeq ($(IMAGE),powermac)
 ifneq ($(filter 1,$(PPC_FD_PROFILE) $(PPC_C_GUI)),1)
 # What the package plan takes from the tables, plus the files named only by a deploy row.
 HD_APPS := $(foreach n,$(APP_NAMES),$(KB_SH_OUT)/$(patsubst userland/%,%,$(APP_DIR_$(n)))/$(n).bin)
-HD_APPS += $(patsubst %,$(KB_SH_OUT)/cmds/%.bin,$(UTIL_NAMES)) $(KB_SH_OUT)/cmds/fsck.bin $(KB_SH_OUT)/cmds/fdisk.bin
+HD_APPS += $(KB_SH_OUT)/cmds/fsck.bin $(KB_SH_OUT)/cmds/fdisk.bin
 HD_APPS += $(addprefix $(KB_SH_OUT)/diag/,$(addsuffix .bin,$(foreach n,$(PPC_DIAG),$(if $(filter userland/diag,$(APP_DIR_$(n))),$(n))) $(RUST_TESTS)))
 HD_APPS += $(KB_SH_OUT)/sh.bin $(KB_SH_OUT)/mucom-build/mucom.bin
 HD_APPS += $(KB_SH_OUT)/gshell.bin $(KB_SH_OUT)/libos32gui.shlib $(PPC_GUI_BINS:$(PPC_USER_OUT)/%=$(KB_SH_OUT)/%)

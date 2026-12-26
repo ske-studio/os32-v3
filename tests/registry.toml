@@ -599,7 +599,7 @@ ppc_seconds = { link-sh = 58 }
 spec = { path = "docs/CONSTRAINTS.md", section = "[C1] C11 (GNU11) を内部実装の基準とする" }
 subsystem = "infra"
 level = "L0"
-sources = ["make:all", "sdk/include/os32", "tests/support/product.py"]
+sources = ["os32-userland", "make:all", "sdk/include/os32", "tests/support/product.py"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
@@ -641,7 +641,7 @@ x86_seconds = { pc98 = 179 }
 spec = { path = "docs/09_exec.md", section = "PC-98 の実行コードの命令制約" }
 subsystem = "infra"
 level = "L1"
-sources = ["tests/support/product.py", "make:programs", "sdk/link/app.ld", "sdk/link/shlib.ld", "sdk/link/app_sys.ld"]
+sources = ["os32-userland", "build/sdk.mk", "tests/support/product.py", "make:programs", "sdk/link/app.ld", "sdk/link/shlib.ld", "sdk/link/app_sys.ld"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"] }
 needs = []
@@ -5036,7 +5036,7 @@ expect = "外の木の有無に応じて全体配布の可否と機種別の cal
 limits = "glob は仮の木で展開。荷物の生成と実行像の検査は含まない"
 gates = ["push", "main"]
 mutations = [
- { id = "wrong_cal_cpu", config = "local", when = "after_build", replace = "userland/deploy.yaml", old = "ppc-powermac/cal.bin", new = "x86-pc98/cal.bin", fail = "userland selection powermac /bin/cal.bin" },
+ { id = "wrong_cal_cpu", config = "local", when = "after_build", replace = "userland/deploy.yaml", old = "ppc-powermac/{command}.bin", new = "x86-pc98/{command}.bin", fail = "userland selection powermac /bin/cal.bin" },
  { id = "home_payload", config = "local", when = "after_build", replace = "userland/deploy.yaml", old = "userland/diag/data/test*.txt\n      guest: /test/", new = "userland/diag/data/test*.txt\n      guest: /home/user/", fail = "package writes to a kept tree" },
  { id = "unmark_v86", config = "local", when = "after_build", replace = "build/core.yaml", old = "host: \"{bound}/v86.mod\"\n      machines: [pc98]", new = 'host: "{bound}/v86.mod"', fail = "PowerMac includes v86.mod" },
  { id = "x86_user", config = "local", when = "after_build", replace = "tools/mkpkg.py", old = "dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=machine, root=base_dir, dirs=dirs)", new = "dm.load_merged(dm.CORE_MANIFEST_RELPATHS, machine=machine, root=base_dir, dirs=dict(dirs, user='userland'))", fail = "PowerMac plan: x86 user directory" },
@@ -5089,7 +5089,7 @@ class = "devtool"
 spec = { path = "docs/CONSTRAINTS.md", section = "[L1] GPL / LGPL の物は OS の外のユーザーランドに置く" }
 subsystem = "tools"
 level = "L0"
-sources = ["sys", "lib", "userland", "boot", "LICENSES", "Makefile", "tests/support/media.py", "build/core.yaml", "build/packages.yaml", "tools/deploy_manifests.py", "build/ppc-install-boot.mk", "assets/padmap/LICENSE", "assets/mozc/LICENSE", "tests/tools/third_party_licenses.py", "tests/support/tracked.py", "tests/registry.config_sources.toml"]
+sources = ["os32-userland", "sys", "lib", "userland", "boot", "LICENSES", "Makefile", "tests/support/media.py", "build/core.yaml", "build/packages.yaml", "tools/deploy_manifests.py", "build/ppc-install-boot.mk", "assets/padmap/LICENSE", "assets/mozc/LICENSE", "tests/tools/third_party_licenses.py", "tests/support/tracked.py", "tests/registry.config_sources.toml"]
 environment = "python"
 arch = { host = ["local"] }
 needs = []
@@ -5545,7 +5545,7 @@ class = "boot"
 spec = { path = "docs/decisions/APP_AND_PACKAGE_UNIFY_DESIGN.md", section = "6. 検査" }
 subsystem = "infra"
 level = "L1"
-sources = ["tools/hostdrv_deploy.py", "tools/deploy_protect.py", "build/core.yaml", "tools/deploy_manifests.py", "sdk/os32x_hdr.py", "tests/support/media.py", "assets/splash/splash.osri", "make:iso", "make:private-iso", "build/packages.yaml", "userland/deploy.yaml", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "build/utils-list.mk", "docs/manpages/format.1", "docs/manpages/hdprep.1", "tools/ppc/install_packages.py", "tools/ppc/root_pair.py", "tools/ppc/boot_media.py", "tools/mkpkg.py", "tools/host_sfs_link.py", "tests/infra/ppc_fd_media.py"]
+sources = ["tools/hostdrv_deploy.py", "tools/deploy_protect.py", "build/core.yaml", "tools/deploy_manifests.py", "sdk/os32x_hdr.py", "tests/support/media.py", "assets/splash/splash.osri", "make:iso", "make:private-iso", "build/packages.yaml", "userland/deploy.yaml", "build/ppc-install-boot.mk", "build/targets/ppc-powermac.mk", "docs/manpages/format.1", "docs/manpages/hdprep.1", "tools/ppc/install_packages.py", "tools/ppc/root_pair.py", "tools/ppc/boot_media.py", "tools/mkpkg.py", "tools/host_sfs_link.py", "tests/infra/ppc_fd_media.py"]
 environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
@@ -6349,11 +6349,11 @@ x86_seconds = { pc98 = 65 }
 spec = { path = "docs/02_memory.md", section = "§2-1 物理メモリ配置" }
 subsystem = "infra"
 level = "L1"
-sources = ["make:images/os32_boot.d88", "make:images/os32_boot144.img", "boot/boot_main.c", "boot/ext2_mini.c", "boot/loader_hdd.asm", "boot/loader_fat_new.asm", "boot/boot_probe.inc", "boot/vk32_boot.c", "boot/boot_defs.h", "tools/mkvmkernel.py", "tools/nhd_deploy.py", "sys/platform/pc98/install_disk.c", "sys/platform/pc98/platform_install_layout.h", "tools/hdd_image_budget.py", "tools/mkfat12.py", "tests/support/fixtures/hdd_staging/loader.c", "tests/support/fixtures/hdd_staging/pool.c", "sys/kern/mm/memory_boot.c", "sys/platform/pc98/platform_memory_desc.h"]
+sources = ["make:images/os32_boot.d88", "make:images/os32_boot144.img", "boot/boot_main.c", "boot/ext2_mini.c", "boot/loader_hdd.asm", "boot/loader_fat_new.asm", "boot/boot_probe.inc", "boot/vk32_boot.c", "boot/boot_defs.h", "tools/mkvmkernel.py", "tools/nhd_deploy.py", "sys/platform/pc98/install_disk.c", "sys/platform/pc98/platform_install_layout.h", "tools/mkfat12.py", "tests/support/fixtures/hdd_staging/loader.c", "tests/support/fixtures/hdd_staging/pool.c", "sys/kern/mm/memory_boot.c", "sys/platform/pc98/platform_memory_desc.h"]
 environment = "linux-x86-cross"
 arch = { x86 = ["pc98"] }
 needs = []
-expect = "両 FD の HDD 第二段が 1〜8192 B で実体と一致。2HD 予算・公開上限とリンク値、生成・導入・HDD・両 FD の上限、511 B からの FD の VK32 入力番地、集積域へのコピー長と A20 検査、展開とエラーを照合"
+expect = "両 FD の HDD 第二段が 1〜8192 B で実体と一致。2HD 予算・公開上限と HDD の 1 MiB 境界、生成・導入・HDD・両 FD の上限、511 B からの FD の VK32 入力番地、集積域へのコピー長と A20 検査、展開とエラーを照合"
 limits = "BIOS と I/O ポートは模擬。FD のモード切替とシェル到達は起動試験で確認"
 gates = ["push", "main"]
 weekly_only = ["pc98"]
@@ -6361,13 +6361,13 @@ mutations = [
     { id = "hdd_stage2_length", config = "pc98", when = "after_build", replace = "tests/infra/hdd_staging.py", old = "0 < len(loader) <= 16*512", new = "0 < len(loader)", fail = "rescue FD stage 2 length boundary 8193" },
     { id = "hdd_stage2_fd144", config = "pc98", when = "after_build", replace = "tests/infra/hdd_staging.py", old = "('1.44 MB', files144)", new = "('1.44 MB', {**files144, '/SYS/LOADER_H.BIN': bytes(len(loader))})", fail = "rescue FD stage 2 length or contents: 1.44 MB" },
     { id = "hdd_stage2_mismatch", config = "pc98", when = "after_build", append = "boot/loader_hdd.bin", fail = "rescue FD stage 2 length or contents" },
-    { id = "hdd_fd_reserve", config = "pc98", when = "after_build", replace = "tools/mkfat12.py", old = "free + (occupied - reserve) * cluster_bytes", new = "free + occupied * cluster_bytes", fail = "linked 2HD budget" },
+    { id = "hdd_fd_reserve", config = "pc98", when = "after_build", replace = "tools/mkfat12.py", old = "free + (occupied - reserve) * cluster_bytes", new = "free + occupied * cluster_bytes", fail = "2HD budget" },
     { id = "fd_limit_equal", config = "pc98", when = "after_build", replace = "boot/loader_fat_new.asm", old = "cmp     edx, MAX_IMAGE_SIZE\n        ja      .out", new = "cmp     edx, MAX_IMAGE_SIZE\n        jae     .out", fail = "rc=21" },
     { id = "fd_window_tail", config = "pc98", when = "after_build", replace = "boot/loader_fat_new.asm", old = "add     eax, ecx\n        cld\n        rep     movsb", new = "add     eax, ecx\n        add     ecx, 511\n        and     ecx, -512\n        cld\n        rep     movsb", fail = "rc=22" },
     { id = "fd_small_low", config = "pc98", when = "after_build", replace = "boot/loader_fat_new.asm", old = "push    dword LAYOUT_MEM_BOOT_STAGING_BASE  ;; file", new = "mov eax, LAYOUT_MEM_BOOT_STAGING_BASE\n        cmp dword [var_size], 512\n        jae .use_file\n        mov eax, MEM_BOOT_COMPRESSED_BASE\n.use_file:\n        push eax", fail = "FD VK32 input outside staging" },
     { id = "hdd_small_low", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "dst = base;", new = "if (file_size <= 508 * KIB) base = (u8 *)LOAD_BUF; dst = base;", fail = "rc=4" },
     { id = "hdd_ram_gate", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "dst = base;", new = "extern u8 bios_read_401(void); if (bios_read_401() > 0x70) return -4; dst = base;", fail = "HDD RAM gate rejected valid image at 0x401=0x78" },
-    { id = "hdd_budget_equal", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "file_size > hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE)", new = "file_size >= hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE)", fail = "HDD boundary or copy" },
+    { id = "hdd_budget_equal", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "file_size > LAYOUT_MEM_BOOT_STAGING_SIZE", new = "file_size >= LAYOUT_MEM_BOOT_STAGING_SIZE", fail = "HDD boundary or copy" },
     { id = "hdd_copy_sector_slack", config = "pc98", when = "after_build", replace = "boot/ext2_mini.c", old = "i < (int)copy_len", new = "i < EXT2_BLOCK_SIZE", fail = "HDD boundary or copy" }]
 
 [[check]]
@@ -20727,23 +20727,41 @@ mutations = [
 [[check]]
 id = "utils"
 class = "util"
-x86_seconds = { pc98 = 40 }
+x86_seconds = { pc98 = 15 }
+ppc_seconds = { powermac = 12 }
 spec = { path = "docs/07_shell.md", section = "§7-2 プログラム実行とPATH探索" }
 subsystem = "system"
 level = "L1"
-sources = ["sdk/include/stat32.h", "tests/support/messages.py", "tools/gen_messages.py", "assets/i18n", "lib/microtar", "tests/support/fixtures/utils/large.inc", "tests/support/fixtures/utils/crt_stat.c", "tests/support/fixtures/fail.h", "sdk/crt/syscalls.c", "userland/cmds/stat.c", "userland/cmds/du.c", "userland/cmds/tar.c", "userland/cmds/tail.c", "userland/cmds/head.c", "userland/cmds/hexdump.c", "userland/cmds/wc.c", "userland/cmds/grep.c", "userland/lib/rt/decimal64.h", "lib/sbase", "lib/nkf", "lib/zlib", "userland/cmds/utils", "tests/support/fixtures/utils/runtime.c", "build/utils-list.mk", "build/utils.mk"]
+sources = ["sdk/include/stat32.h", "tests/support/messages.py", "tools/gen_messages.py", "assets/i18n", "lib/microtar", "tests/support/fixtures/utils/large.inc", "tests/support/fixtures/utils/crt_stat.c", "tests/support/fixtures/fail.h", "sdk/crt/syscalls.c", "userland/cmds/stat.c", "userland/cmds/du.c", "userland/cmds/tar.c", "userland/cmds/tail.c", "userland/cmds/head.c", "userland/cmds/hexdump.c", "userland/cmds/wc.c", "userland/cmds/grep.c", "userland/lib/rt/decimal64.h", "tests/support/fixtures/utils/runtime.c"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
-expect = "10 GiB の模型で stat・du の全桁、head の先頭、tar・hexdump の拒否、wc・grep・tail の大容量指定と 64 KiB 境界を越える 4 コマンドの出力を確認。両 CPU の命令の出力がホストの結果と一致し、gzip の往復と破損検出、nkf の日本語往復が成立する"
+expect = "10 GiB の模型で stat・du の全桁、head の先頭、tar・hexdump の拒否、wc・grep・tail の大容量指定と 64 KiB 境界を越える 4 コマンドの出力を確認する"
 limits = "newlib と QEMU user で入出力を比較する。OS32 のシェルとファイルシステムは受入で確認する"
 gates = ["push", "main"]
 mutations = [
     { id = "tar_ignore_list_error", config = "pc98", when = "after_build", replace = "userland/cmds/tar.c", old = "os32_ls(path, collect_cb, 0) < 0", new = "os32_ls(path, collect_cb, 0) < 0 && 0", fail = "tar c partial.tar unreadable exit 0:" },
     { id = "grep_drop_partial", config = "pc98", when = "after_build", replace = "userland/cmds/grep.c", old = "bytes += sz;", new = "bytes += sz; used = 0;", fail = "grep lost split line" },
-    { id = "tail_first_block", config = "powermac", when = "after_build", replace = "userland/cmds/tail.c", old = "unsigned long long pos = end;", new = "unsigned long long pos = end = end > sizeof(buf) ? sizeof(buf) : end;", fail = "tail missed file end" },
-    { id = "gzip_instead_of_gunzip", config = "pc98", when = "after_build", replace = "userland/cmds/utils/gunzip.c", old = 'argv[0] = "gunzip";', new = 'argv[0] = "gzip";', fail = "gunzip output mismatch" },
-    { id = "full_target_retried", config = "pc98", when = "after_build", replace = "userland/cmds/utils/zlib.h", old = "written == 0 && size != 0", new = "0", fail = "gzip to a full target did not stop" }]
+    { id = "tail_first_block", config = "powermac", when = "after_build", replace = "userland/cmds/tail.c", old = "unsigned long long pos = end;", new = "unsigned long long pos = end = end > sizeof(buf) ? sizeof(buf) : end;", fail = "tail missed file end" }]
+
+[[check]]
+id = "utils_external"
+class = "util"
+x86_seconds = { pc98 = 60 }
+ppc_seconds = { powermac = 20 }
+spec = { path = "docs/07_shell.md", section = "§7-2 プログラム実行とPATH探索" }
+subsystem = "system"
+level = "L1"
+sources = ["os32-userland", "tests/system/utils.py", "tests/support/fixtures/utils/runtime.c", "userland/lib/rt/decimal64.h", "sdk/include/os32/os32_kapi_shared.h"]
+environment = "linux-cross"
+arch = { x86 = ["pc98"], ppc = ["powermac"] }
+needs = []
+expect = "両 CPU の命令の出力がホストの結果と一致し、gzip の往復と破損検出、nkf の日本語往復が成立する"
+limits = "newlib と QEMU user で入出力を比較する。OS32 のシェルとファイルシステムは受入で確認する"
+gates = ["push", "main"]
+mutations = [
+    { id = "gzip_instead_of_gunzip", config = "pc98", when = "after_build", replace = "os32-userland/userland/cmds/utils/gunzip.c", old = 'argv[0] = "gunzip";', new = 'argv[0] = "gzip";', fail = "gunzip output mismatch" },
+    { id = "full_target_retried", config = "pc98", when = "after_build", replace = "os32-userland/userland/cmds/utils/zlib.h", old = "written == 0 && size != 0", new = "0", fail = "gzip to a full target did not stop" }]
 
 [[check]]
 id = "df_space"

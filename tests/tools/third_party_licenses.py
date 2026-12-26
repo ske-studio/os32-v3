@@ -86,8 +86,16 @@ def verify(config):
                  OUT / "utils.lz4", Path("lib/ubase/LICENSE")):
         ppc_available.update(owners(notice(host)))
 
-    for name in sorted(paths(Path("."))):
-        if not name.startswith(("sys/", "lib/", "userland/", "boot/")):
+    sources = paths(Path("."))
+    external = Path("os32-userland")
+    if (external / "Makefile").is_file():
+        if (external / "LICENSES/utils.txt").read_bytes() != Path("LICENSES/utils.txt").read_bytes():
+            errors.append("os32-userland: utils.txt 原文と不一致")
+        sources.update(str(p) for p in (external / "lib").rglob("*") if p.is_file())
+    else:
+        print("NOT_APPLICABLE: external license headers require os32-userland")
+    for name in sorted(sources):
+        if not name.startswith(("sys/", "lib/", "userland/", "boot/", "os32-userland/lib/")):
             continue
         path = Path(name)
         if path.suffix.lower() not in (".c", ".h", ".inc", ".s", ".asm", ".rs", ".cpp", ".hpp", ".ld"):
@@ -98,7 +106,7 @@ def verify(config):
             distributions = []
             if not name.startswith(PPC):
                 distributions.append(("PC-98", available))
-            if name.startswith(PPC) or name in ppc_sources:
+            if name.startswith(PPC) or name in ppc_sources or name.startswith("os32-userland/"):
                 distributions.append(("PowerMac", ppc_available))
             for machine, notices in distributions:
                 for owner in sorted(set(owners(header)) - notices):

@@ -71,10 +71,9 @@ shlib 0x80000000〜 (仮想 1MB、物理は実ページ数) → exec 0x80100000 
 
 | 区間 | 用途 | 上限 | 寿命 |
 |---|---|---|---|
-| 0x010000–0x08EFFF | FD と HDD の低位集積窓 | 508 KiB | 展開・CRC 完了まで |
 | 0x0009FFFC 以下 | ローダのstack・FAT buffer・bootinfo | — | boot consumer退去まで |
 | 0x100000–0x3DFFFF | coreと常駐鎖の配置枠 | 2,944KiB | 実際の常駐終端/SLACKを同一mapで計測 |
-| [0x500000,0x600000) | HDD 大像の高位集積域 | `MEM_BOOT_STAGING_SIZE` | 展開・CRC 完了まで。池の初期化後は通常の owner 割当 |
+| [0x500000,0x600000) | FD と HDD の像の集積域 | `MEM_BOOT_STAGING_SIZE` | 展開・CRC 完了まで。池の初期化後は通常の owner 割当 |
 | [0x600000,0x7E0000) | 池 | — | 通常の owner 割当 |
 | [0x7E0000,0x800000) | DMA専用予約 | 128KiB | 常駐、一般池へ配らない |
 

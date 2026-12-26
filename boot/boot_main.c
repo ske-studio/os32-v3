@@ -94,7 +94,7 @@ int boot_main(void)
     if (file_size == EXT2M_ERR_TOO_BIG || file_size == EXT2M_ERR_A20) {
         const char *reason = file_size == EXT2M_ERR_A20 ? "A20" : "size";
         boot_print_asm(TVRAM_CHAR_BASE + 5 * TVRAM_BPR, reason);
-        boot_size_error(length, hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE));
+        boot_size_error(length, LAYOUT_MEM_BOOT_STAGING_SIZE);
         return BOOT_ERR_TOO_BIG;
     }
     if (file_size <= 0) {

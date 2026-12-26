@@ -37,7 +37,7 @@ loader_hdd.asm (16bit → 32bit) — 第2段階ローダー (ELF + C)
   ↓
 boot_main.c (32bit プロテクトモード) — Cメインロジック
   ├── PC-98パーティションテーブル (LBA 1) からext2パーティション特定
-  ├── ext2 ミニドライバで /boot/vmkernel.lz4 を低位窓または高位集積域に読み込み
+  ├── ext2 ミニドライバで /boot/vmkernel.lz4 を集積域 [0x500000,0x600000) に読み込み
   ├── VK32 v2 の検査 + LZ4展開 (kernel.bin→0x100000、core 1 本) — boot/vk32_boot.c
   │   完全長・entry_count・入力と展開先の範囲・decoded == raw_size・展開後とファイル全体の
   │   CRC32 を見て、外れたら 5 行目に理由を出して止まる

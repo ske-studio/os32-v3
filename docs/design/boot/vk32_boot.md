@@ -23,7 +23,7 @@ CRC32 は zlib.crc32 と同じ。v1 の像はどちらのローダも `VK32_ERR_
 
 ## 検査の順序と戻り値
 
-1. 長さが共通部 16 B 未満、または経路の上限を超えると `VK32_ERR_SIZE` (-1)。FD は `MAX_IMAGE_SIZE`、HDD は [hdd_image_capacity](../../../boot/boot_defs.h) に高位集積域の容量を渡した値。
+1. 長さが共通部 16 B 未満、または経路の上限を超えると `VK32_ERR_SIZE` (-1)。FD は `MAX_IMAGE_SIZE`、HDD は集積域の容量 `LAYOUT_MEM_BOOT_STAGING_SIZE`（1 MiB）。
 2. magic → `ERR_MAGIC` (-2)、version → `ERR_VERSION` (-3)、entry_count が 0 か上限超 → `ERR_COUNT` (-4)
 3. header_size ≠ `VK32_HEADER_SIZE(n)` かファイルより長い → `ERR_HEADER` (-5)
 4. image_size ≠ 読んだ長さ (完全長。切り詰め・1B 足す) → `ERR_LENGTH` (-6)

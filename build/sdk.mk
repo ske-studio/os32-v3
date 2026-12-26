@@ -18,7 +18,7 @@ ifeq ($(findstring n,$(firstword -$(MAKEFLAGS))),)
 endif
 else
 userland-commands:
-	@echo 'os32-userland missing: omitting cal and sleep'
+	@echo 'os32-userland missing: omitting external commands and manuals'
 
 require-userland:
 	@echo 'Run git submodule update --init os32-userland' >&2
@@ -59,47 +59,47 @@ sdk:
 	@rm -rf $(SDK_OUT)
 	@mkdir -p $(SDK_OUT)/include/os32 $(SDK_OUT)/lib $(SDK_OUT)/crt \
 	          $(SDK_OUT)/link $(SDK_OUT)/bin $(SDK_OUT)/rust
-	cp sdk/include/os32/*.h              $(SDK_OUT)/include/os32/
+	cp -p sdk/include/os32/*.h              $(SDK_OUT)/include/os32/
 	@# プラットフォームライブラリの公開ヘッダ。アーカイブだけ配っても
 	@# ヘッダが無ければ使えない。internal と付くものは実装内部なので除く。
 	@for d in $(SDK_LIB_HEADER_DIRS); do \
 	    for h in userland/lib/$$d/*.h; do \
 	        case "$$h" in *_internal.h) continue;; esac; \
-	        cp "$$h" $(SDK_OUT)/include/ || exit 1; \
+	        cp -p "$$h" $(SDK_OUT)/include/ || exit 1; \
 	    done; \
 	done
 	@mkdir -p $(SDK_OUT)/include/rt
-	cp userland/lib/rt/*.h                $(SDK_OUT)/include/rt/
+	cp -p userland/lib/rt/*.h                $(SDK_OUT)/include/rt/
 	@# 共有 C の公開ヘッダ。実装は libos32gfx2.a に入っている (utf8_prog.o)。
-	cp lib/utf8.h                         $(SDK_OUT)/include/
-	cp $(SDK_ARCHIVES) $(SDK_OUT)/lib/
-	cp $(SDK_NANO_JSON) sdk/allocator/nano.LICENSE $(SDK_OUT)/lib/
-	cp sdk/mkos32x.py sdk/link_guard.py sdk/rustc_stamp.py sdk/os32_generations.py \
+	cp -p lib/utf8.h                         $(SDK_OUT)/include/
+	cp -p $(SDK_ARCHIVES) $(SDK_OUT)/lib/
+	cp -p $(SDK_NANO_JSON) sdk/allocator/nano.LICENSE $(SDK_OUT)/lib/
+	cp -p sdk/mkos32x.py sdk/link_guard.py sdk/rustc_stamp.py sdk/os32_generations.py \
 	   sdk/target_profile.py sdk/target_profile_cli.py sdk/os32x_hdr.py $(SDK_OUT)/bin/
-	cp $(SDK_RUST) $(SDK_OUT)/rust/
-	cp -r sdk/rust/os32api $(SDK_OUT)/rust/
+	cp -p $(SDK_RUST) $(SDK_OUT)/rust/
+	cp -rp sdk/rust/os32api $(SDK_OUT)/rust/
 	@rm -rf $(SDK_OUT)/rust/os32api/target
 ifeq ($(SDK_TARGET),ppc-powermac)
 	@mkdir -p $(SDK_OUT)/crt/ppc $(SDK_OUT)/bin/allocator $(SDK_OUT)/tools
-	cp $(PPC_USER_CRT) $(SDK_OUT)/crt/ppc/
-	cp -r sdk/link/ppc $(SDK_OUT)/link/
-	cp sdk/include/stat32.h userland/lib/host/libos32host.h $(SDK_OUT)/include/
-	cp sdk/allocator/check_link.py sdk/allocator/check_link_target.py $(SDK_OUT)/bin/allocator/
-	cp tools/check_nano_inputs.py tools/check_nano_inputs_target.py $(SDK_OUT)/tools/
+	cp -p $(PPC_USER_CRT) $(SDK_OUT)/crt/ppc/
+	cp -rp sdk/link/ppc $(SDK_OUT)/link/
+	cp -p sdk/include/stat32.h userland/lib/host/libos32host.h $(SDK_OUT)/include/
+	cp -p sdk/allocator/check_link.py sdk/allocator/check_link_target.py $(SDK_OUT)/bin/allocator/
+	cp -p tools/check_nano_inputs.py tools/check_nano_inputs_target.py $(SDK_OUT)/tools/
 else
-	cp $(filter %.o,$(CRT0_USER_OBJ)) $(DBG_OBJ)            $(SDK_OUT)/crt/
-	cp sdk/crt/generations.inc            $(SDK_OUT)/crt/
-	cp sdk/link/*.ld                     $(SDK_OUT)/link/
-	cp sdk/allocator/check_link.py $(SDK_OUT)/bin/nano_check_link.py
+	cp -p $(filter %.o,$(CRT0_USER_OBJ)) $(DBG_OBJ)            $(SDK_OUT)/crt/
+	cp -p sdk/crt/generations.inc            $(SDK_OUT)/crt/
+	cp -p sdk/link/*.ld                     $(SDK_OUT)/link/
+	cp -p sdk/allocator/check_link.py $(SDK_OUT)/bin/nano_check_link.py
 	@# 動くサンプル。SDK だけでビルドできることの実証も兼ねる。
 	@mkdir -p $(SDK_OUT)/example
-	cp -r sdk/example/hello              $(SDK_OUT)/example/
+	cp -rp sdk/example/hello              $(SDK_OUT)/example/
 	@rm -f $(SDK_OUT)/example/hello/*.o $(SDK_OUT)/example/hello/*.elf \
 	       $(SDK_OUT)/example/hello/*.raw $(SDK_OUT)/example/hello/*.bin
 endif
 	@mkdir -p $(SDK_OUT)/example/console
-	cp sdk/example/console/Makefile userland/diag/hello.c $(SDK_OUT)/example/console/
-	cp sdk/command.mk sdk/README.md                     $(SDK_OUT)/
+	cp -p sdk/example/console/Makefile userland/diag/hello.c $(SDK_OUT)/example/console/
+	cp -p sdk/command.mk sdk/README.md                     $(SDK_OUT)/
 	@echo $(KAPI_VERSION) > $(SDK_OUT)/KAPI_VERSION
 	@echo "=== OS32 SDK $(SDK_OUT) (KAPI v$(KAPI_VERSION)) ==="
 	@echo "  include       $$(ls $(SDK_OUT)/include/*.h | wc -l) lib headers"

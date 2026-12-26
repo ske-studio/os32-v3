@@ -11,7 +11,7 @@ MGX 用に取り込んだ展開部分:
     inflate.h  inffast.h  inftrees.h  inffixed.h  zutil.h  zlib.h  zconf.h
 
 gzip と gunzip 用に、madler/zlib の v1.2.11 から deflate、trees、crc32、
-gz 入出力と test/minigzip.c を追加。build/utils.mk で上の展開部分と合わせてビルドする。
+gz 入出力と test/minigzip.c を追加。追加分は os32-userland に移し、そこで展開部分の写しと合わせてビルドする。
 
 **これらのファイルは一切改変していない。** zlib ライセンスの条項 2 は改変版に
 その旨の明示を求めているので、手を入れる場合はここに記録すること。

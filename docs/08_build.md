@@ -51,7 +51,7 @@ SHA-256 を照合。第三者ミラーは使わない。プロキシは `https_p
 
 ### §8-2 ビルドパイプライン
 
-`make all` は `os32-userland/Makefile` があれば機種別 SDK で cal・sleep を組み、未取得ならこの 2 本と man ページを省く。
+`make all` は `os32-userland/Makefile` があれば機種別 SDK で `os32-userland/commands` の一覧から組み、未取得なら外部コマンドと man ページを省く。
 
 候補 SHA を `wt/int-*` に push し、`restructure-build` の同じ run の最新 attempt が選択計画の集計まで成功したことを確かめる。清潔な候補作業木で fetch した origin/main を基点に、計画で選んだ機種の起動記録（媒体なしは `"boots": []`）を揃えて `python3 -B tools/ci/land_gate.py <SHA> --evidence <JSON>` を回す。 [CI 設計](design/tools/ci/ci_v2.md)
 
@@ -132,9 +132,9 @@ GUI アプリ      → libos32gui_stub (ジャンプ表への薄いスタブ) �
 
 **PC-98 の像と媒体の容量**
 
-- PC-98 の通常・R1 共通で `vmkernel.lz4` の公開上限は [物理メモリ配置](02_memory.md) に従う。標準 2HD の 1,221 データクラスタから必須部品とディレクトリの 519、余白の 64 を引いた値（1 クラスタ 1,024 B）を HDD・CD・両 FD に適用する。[mkvmkernel.py](../tools/mkvmkernel.py) が [boot_defs.h](../boot/boot_defs.h) の `MAX_IMAGE_SIZE` を読む。
-- FD 生成時は必須部品を配置して予算を測り、生成後の FAT と各ファイルを読み戻し、64 KiB の空きを確認する。CI の `BUILD_INFO.txt` に両 FD のクラスタ幅、カーネル長と占有数、空き数とバイト数、余白、2HD 予算を記録する。
-- 製品 HDD ローダには公開上限と同じビルドの標準 2HD の実測予算の小さい方をリンクする。[予算の計算](../tools/hdd_image_budget.py) は配布像が公開上限と 2HD 予算の両方に収まることも確認する。集積域の配置と寿命は [物理メモリ配置](02_memory.md) を参照。
+- PC-98 の通常・R1 共通で `vmkernel.lz4` の公開上限は [物理メモリ配置](02_memory.md) に従う。標準 2HD の 1,221 データクラスタから必須部品とディレクトリの 519、余白の 64 を引いた値（1 クラスタ 1,024 B）を HDD・CD・両 FD の共通配布像の生成に適用する。[mkvmkernel.py](../tools/mkvmkernel.py) が [boot_defs.h](../boot/boot_defs.h) の `MAX_IMAGE_SIZE` を読む。
+- FD 生成時は `mkfat12 --boot-budget` で必須部品を配置して予算を測る。超過時はビルドを止める。生成後の FAT と各ファイルを読み戻し、64 KiB の空きを確認する。CI の `BUILD_INFO.txt` に両 FD のクラスタ幅、カーネル長と占有数、空き数とバイト数、余白、2HD 予算を記録する。
+- HDD 第二段の読込み上限は集積域の 1 MiB。カーネルや FD の部品に依存せず、[一度のリンク](../build/boot.mk)で作る。集積域の配置と寿命は [物理メモリ配置](02_memory.md) を参照。
 - 生 FD は [FAT12 の媒体定義](../tools/mkfat12.py) で容量が決まり、D88 は [変換時](../tools/mkd88.py) にヘッダとセクタごとの付加情報を加える。媒体ごとのバイト数は [ディスク仕様](03_disk.md) の表を参照。ISO の論理ブロックは [ISO 9660 の定義](../sys/fs/isofs/iso9660.h) で 2,048 B。配布 ISO 全体のバイト数は生成したファイルで確認する。
 
 日常のターゲット (`make all` に含まれる): `kernel` `programs` `libs` `gshell` `shlib`。検査は登録 ID で回す
@@ -250,7 +250,7 @@ os32-v3/
 │   ├── net/        ネットワークの共通層 (link と一括転送の link_bulk.inc)
 │   └── platform/   機種依存の実装 (pc98/、powermac/)。PC-98 の V86 モニタは pc98/legacy/
 ├── lib/            汎用ライブラリ (utf8, path, sqlite3, zlib, microtar 等。vendor したものは各ディレクトリの README.OS32 が出所とライセンスの正典)
-├── os32-userland/  公開サブモジュール (cal・sleep と man ページ)
+├── os32-userland/  公開サブモジュール (外部コマンドと man ページ)
 ├── userland/       ユーザー空間 (shell/, gshell/ (GUI シェル, Rust), system/, rust/ (libos32gui 等), lib/)
 │   ├── cmds/       命令。直下は共通、pc98/ は PC-98 専用
 │   ├── diag/       診断。直下は共通、x86/ は CPU 専用、pc98/ は機種専用
@@ -569,10 +569,10 @@ PC-98 では `sfs lan peer <相手のMAC>` と `sfs lan on` を設定する。�
 
 #### HDD 起動のまま第二段を更新・復元する（Ra266）
 
-Ra266 は 2026-12-14 に第二段を更新済み（`c5d1f24b`）。`flush ok` と温かい再起動で確認し、ユーザー決定により冷間起動の確認は不要。この版は Ra266 の BIOS のメモリ申告値（0x78）で 508 KiB 超の像を拒む。大きな像を配る前に、以下の手順で集積域に統一した第二段へ再更新する。救済 FD も新しいローダで作り直す。
+Ra266 は導入記録によると 2026-12-25 に第二段を `6a895d32d` で入れ直した。この版の予算は 510,976 バイト。実機の HDD は読み直していない。古い第二段の HDD は `install --stage2 hd0 write` で書き換えるまで旧上限のまま。救済 FD も新しいローダで作り直す。
 
 [第二段の保守](03_disk.md#既設-hdd-の第二段の保守)は PC-98 の hd0 専用。
-新しい小像（508 KiB 以下、KAPI v101 以上）と同版の対部品・`/sbin/install.bin` を先に配備し、
+新しい小像（導入済み第二段の上限以内、KAPI v101 以上）と同版の対部品・`/sbin/install.bin` を先に配備し、
 HDD から起動して `ver` で照合しておく。起動できた旧小像と対部品は外部にも残す。
 **書込みの承認の前の条件**: 対象の hd0 が OS32 区画 1 つだけで (救済 FD の復元は単一区画だけを受ける)、救済 FD で起動して対象を読める事を確かめておく (HDD から起動できなくなった時の戻しが救済 FD のため)。区画が複数なら書かず、PM がその対象で使える別の戻しの経路を先に決めて予行する。
 `hsync boot` だけでは第二段や `/sbin/install.bin` は更新されない。
@@ -634,7 +634,7 @@ HDD から起動して `ver` で照合しておく。起動できた旧小像と
 [第二段の保守](03_disk.md#既設-hdd-の第二段の保守)は PC-98 の既設 hd0 用。
 引数なしの `install` は新規導入の入口なので使わない。`hsync boot` は第二段を更新しない。
 
-1. 起動済みの小像（508 KiB 以下）と同版の対部品を対象外にも保存する。
+1. 起動済みの小像（導入済み第二段の上限以内）と同版の対部品を対象外にも保存する。
    同じ構成の NP21/W で先に救済 FD を起動し、対象の識別と /boot の読書き、以下の更新・復元と
    HDD 起動を実演する。/boot の読書き試験は第二段の比較区間の外で済ませる。
 2. PM 決定 2026-12-14 に従い、退避先に外部の `/host` を用意する。NP21/W は書込み可能な HostDrv、

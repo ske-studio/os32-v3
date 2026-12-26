@@ -63,7 +63,7 @@ $(HD_DIR)/bound/%: $(KB_OUT)/% $(KB_ELF) tools/ppc/root_pair.py tools/module_sch
 HD_USERLAND := $(HD_DIR)/userland.sum
 $(HD_USERLAND): userland-commands
 	@mkdir -p $(@D)
-	@set -e; if [ -f os32-userland/Makefile ]; then sha256sum build/out/os32-userland/ppc-powermac/*.bin os32-userland/*.1; fi > $@.tmp
+	@set -e; if [ -f os32-userland/Makefile ]; then for name in $$(cat os32-userland/commands); do sha256sum build/out/os32-userland/ppc-powermac/$$name.bin os32-userland/$$name.1; done; fi > $@.tmp
 	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 $(HD_PKG_LIST): $(HD_USERLAND)
 $(HD_PKG_LIST): tests/support/registry.py | guest-test-scripts

@@ -226,11 +226,9 @@ def verify(config):
     public = 638 * 1024  # docs/02_memory.md §2-1
     if read_max_image_size('boot/boot_defs.h') != public:
         raise Failure('PC-98 public image limit')
-    symbols = subprocess.check_output(['nm', 'boot/loader_hdd.elf'], text=True)
-    limit = next(int(line.split()[0], 16) for line in symbols.splitlines()
-                 if line.endswith(' hdd_image_limit'))
-    if limit != min(public, budget) or budget != free + ((len(image)+cluster-1)//cluster)*cluster - BOOT_FD_RESERVE:
-        raise Failure('linked 2HD budget')
+    limit = 1024 * 1024  # HDD staging area, docs/02_memory.md §2-1
+    if budget != free + ((len(image)+cluster-1)//cluster)*cluster - BOOT_FD_RESERVE:
+        raise Failure('2HD budget')
     for contents, sector in ((files, 1024), (files144, 512)):
         length = len(contents['/LOADER.BIN'])
         if not 0 < (length + sector - 1) // sector * sector <= 0x10000 - 0x8000:
@@ -276,13 +274,12 @@ def verify(config):
                             *kernel_objects, 'boot/lz4_mini.c', 'boot/vk32_boot.c', 'sys/fs/pc98pt.c', helper,
                             '-Wl,--section-start=.window=0x10000',
                             '-Wl,--section-start=.output=0x100000,--section-start=.high=0x500000',
-                            f'-Wl,--defsym=hdd_image_limit={limit}', fd_obj,
+                            fd_obj,
                             f'-DFD_SECTOR_SHIFT={shift}', '-o', exe], check=True)
         cases = [(511, ''), (1000, ''), (len(image), 'product')]
-        cases += [(end + delta, '') for end in dict.fromkeys((65536, 508 * 1024, 9 * 65536, limit, public))
+        cases += [(end + delta, '') for end in dict.fromkeys((65536, 502784, 508 * 1024, 9 * 65536, limit, public))
                   for delta in (-1, 0, 1)]
-        # A fault beyond the linked limit would stop at the size gate instead.
-        cases += [(size, fault) for size in (1000, min(529 * 1024, limit))
+        cases += [(size, fault) for size in (1000, 529 * 1024)
                   for fault in ('short', 'crc', 'range', 'entry-crc', 'alias', 'reclose')]
         reference_pages = None
         for size, fault in cases:

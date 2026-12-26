@@ -126,13 +126,6 @@ extern u8 param_spt;
 /* ext2 ミニリーダー API */
 int  ext2m_init(u32 part_lba);
 u32  ext2m_lookup(const char *path);
-/* The linker supplies the standard 2HD budget for this build. */
-extern const char hdd_image_limit[];
-static inline u32 hdd_image_capacity(u32 window_bytes)
-{
-    u32 budget = (u32)hdd_image_limit;
-    return budget < window_bytes ? budget : window_bytes;
-}
 void boot_size_error(u32 length, u32 limit);
 int boot_a20_ready(void);
 int ext2m_read_file(u32 ino, u8 **buf, u32 *length);

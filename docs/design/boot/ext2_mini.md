@@ -9,8 +9,8 @@ HDD ローダが ext2 の `/boot/vmkernel.lz4` を読むための最小の読み
 
 `ext2m_read_file(ino, &buf, &length)` は inode の `i_size` を `length` に返す。常に集積域へ読み、全量を読めたら `buf` に読み先を返す。[集積域の配置と寿命](../../02_memory.md)
 
-像が `hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE)` を超えれば読込み前に `EXT2M_ERR_TOO_BIG`。高位への各コピーの直前には A20 を確認し、無効なら `EXT2M_ERR_A20` で止まる。呼び手は理由を表示し、`boot_size_error` に長さと有効な上限を渡す。ブロックの穴で読み切れなければ `EXT2M_ERR_SHORT`。読込み後は [VK32 の検査](vk32_boot.md) に進む。
+像が `LAYOUT_MEM_BOOT_STAGING_SIZE` を超えれば読込み前に `EXT2M_ERR_TOO_BIG`。高位への各コピーの直前には A20 を確認し、無効なら `EXT2M_ERR_A20` で止まる。呼び手は理由を表示し、`boot_size_error` に長さと有効な上限を渡す。ブロックの穴で読み切れなければ `EXT2M_ERR_SHORT`。読込み後は [VK32 の検査](vk32_boot.md) に進む。
 
 ## 確かめ
 
-`python3 -B -m tests.infra.ci run --check hdd_staging` は 2HD の実測予算とリンク値、集積域への読込みと展開、失敗時の停止を照合する。
+`python3 -B -m tests.infra.ci run --check hdd_staging` は FD 生成時の予算と HDD の 1 MiB 境界、集積域への読込みと展開、失敗時の停止を照合する。

@@ -18,7 +18,6 @@ C_SYSTEM = \
 INST_SHARED_SRC = userland/system/inst_disk.c userland/system/inst_hdd.c
 
 NANO_LIB = $(LIBDIR)/libos32nano.a
-include build/utils-list.mk
 UTIL_DEST := userland/cmds
 UTIL_CFLAGS = $(PROGRAM_FLAGS)
 UTIL_CRT := $(CRT0_OBJ)

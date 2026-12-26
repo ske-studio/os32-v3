@@ -135,6 +135,15 @@ def has_userland(root):
     return (Path(root) / 'os32-userland/Makefile').is_file()
 
 
+def userland_commands(root):
+    if not has_userland(root):
+        return []
+    names = Path(root) / 'os32-userland/commands'
+    if not names.is_file():
+        sys.exit('os32-userland is out of date: run git submodule update --init os32-userland')
+    return names.read_text().split()
+
+
 def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=None, write_scripts=False, root=PROJ_DIR):
     """層ごとの配備定義をマージして返す。1 つも無ければ None。
 
@@ -157,15 +166,31 @@ def load_merged(relpaths=None, include_host_only=False, machine='pc98', dirs=Non
         fs = d.get('filesystem') or {}
         merged['filesystem']['directories'].extend(fs.get('directories') or [])
         rel = os.path.relpath(path, PROJ_DIR)
-        for e in fs.get('files') or []:
-            if e.get('source') == 'os32-userland' and not has_userland(root):
-                continue
+        entries = fs.get('files') or []
+        external = [e for e in entries if e.get('source') == 'os32-userland']
+        names = userland_commands(root) if external else []
+        for e in entries:
             # Boot probes are exposed under /host/test only, never installed.
             if e.get('host_only') and not include_host_only:
                 continue
             if machine not in e.get('machines', [machine]):
                 continue
+            if e.get('source') == 'os32-userland':
+                for command in names:
+                    host = host_for(e, machine, dict(dirs, command=command))
+                    merged['filesystem']['files'].append(dict(
+                        e, host=host, guest=e['guest'].format(command=command), _manifest=rel))
+                continue
             e = dict(e, host=host_for(e, machine, dirs))
+            if is_glob_entry(e):
+                for row in external:
+                    dest = Path(row['guest'])
+                    if str(dest.parent) + '/' == e['guest']:
+                        e.setdefault('exclude', []).extend(dest.name.format(command=n) for n in names)
+                        # 未取得でも移行前の cmds/*.bin は拾わない。
+                        if not names and dest.suffix == '.bin':
+                            e['exclude'].extend(p.name for p in Path(root, e['host']).parent.glob('*.bin')
+                                                if not Path(root, 'userland/cmds', p.stem + '.c').is_file())
             e['_manifest'] = rel    # どの層の行か (検査の報告用)
             merged['filesystem']['files'].append(e)
     if not found:

@@ -21,6 +21,8 @@ def mutation_targets(root, rows):
             path = mutation.get("replace")
             if path is None or GENERATED.match(path):
                 continue
+            if path.startswith("os32-userland/") and not (root / "os32-userland/Makefile").is_file():
+                continue
             if path not in texts:
                 target = root / path
                 texts[path] = target.read_text(errors="replace") if target.is_file() else ""

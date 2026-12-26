@@ -202,7 +202,7 @@ u32 ext2m_lookup(const char *path)
 /* ================================================================ */
 /*  ext2m_read_file — ファイル全体読み込み                           */
 /*  戻り値: 読み込みバイト数 (負=エラー)                             */
-/*    EXT2M_ERR_TOO_BIG  i_size が 2HD 予算・集積域を超える */
+/*    EXT2M_ERR_TOO_BIG  i_size が集積域を超える */
 /*    EXT2M_ERR_SHORT    ブロックの穴で最後まで読めなかった           */
 /*  以前は max_size で黙って切り詰め、途中までのイメージを展開して     */
 /*  いた (票 TASK_HDD_INSTALL N8)。                                    */
@@ -223,7 +223,7 @@ int ext2m_read_file(u32 ino, u8 **buf, u32 *length)
     blocks    = (u32 *)&inode_raw[EXT2_INODE_BLOCKS_OFF]; /* i_block */
 
     *length = file_size;
-    if (file_size > hdd_image_capacity(LAYOUT_MEM_BOOT_STAGING_SIZE))
+    if (file_size > LAYOUT_MEM_BOOT_STAGING_SIZE)
         return EXT2M_ERR_TOO_BIG;
     dst = base;
     remain = file_size;

@@ -119,7 +119,7 @@ def observe(source, argv, config, errors, observed):
 
 
 def goals(config):
-    return ("kernel", "build/out/loader_hdd_measure.bin") if product_target(config)[1] == "pc98" else ("kernel",)
+    return ("kernel", "boot/loader_hdd.bin") if product_target(config)[1] == "pc98" else ("kernel",)
 
 
 def verify(config):

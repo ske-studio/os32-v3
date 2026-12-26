@@ -1,5 +1,6 @@
 """Probe the language and diagnostics selected by product compile recipes."""
 from collections import defaultdict
+from contextlib import chdir
 from pathlib import Path
 import subprocess
 import sys
@@ -27,6 +28,21 @@ def options(argv, source):
 
 def verify(config):
     objects, _ = recipes(config, ("all",))
+    errors, cc = check_objects(objects, Inventory(Path.cwd()))
+    if config == "pc98":
+        if Path("os32-userland/Makefile").is_file():
+            sdk = Path("build/sdk").resolve()
+            with chdir("os32-userland"):
+                external, _ = recipes(config, ("OS32_SDK=" + str(sdk), "all"))
+                errors.extend(check_objects(external, None)[0])
+        else:
+            print("NOT_APPLICABLE: external compiler probes require os32-userland")
+    check_headers(cc, errors)
+    if errors:
+        raise Failure("\n".join(errors))
+
+
+def check_objects(objects, inventory):
     groups = defaultdict(set)
     sqlite = {"lib/sqlite3/sqlite3.c", "build/out/sqlite-proto/os32_sqlite_vfs.c",
               "build/out/ppc-kboot/link-sh/sqlite/os32_sqlite_vfs.c",
@@ -35,9 +51,10 @@ def verify(config):
         if source.endswith(".c"):
             groups[options(argv, source), source in sqlite, source == "lib/sqlite3/sqlite3.c"].add(source)
     errors = []
-    inventory = Inventory(Path.cwd())
     for source, argv in objects.values():
-        if not source.endswith(".c") or (source in inventory.paths and inventory.lookup(source)["kind"] == "第三者の物"):
+        vendor = (source.startswith("lib/") if inventory is None else
+                  source in inventory.paths and inventory.lookup(source)["kind"] == "第三者の物")
+        if not source.endswith(".c") or vendor:
             continue
         proc = subprocess.run([*options(argv, source), "-Werror=old-style-definition", "-fsyntax-only", source],
                               capture_output=True, text=True)
@@ -45,7 +62,7 @@ def verify(config):
             if "old-style-definition" not in proc.stderr:
                 raise OSError(f"{source}: {proc.stderr}")
             errors.append(f"{source}: old-style-definition")
-    if not any(vendor for _, _, vendor in groups) or not any(not sql for _, sql, _ in groups):
+    if (inventory is not None and not any(vendor for _, _, vendor in groups)) or not any(not sql for _, sql, _ in groups):
         raise OSError("missing SQLite or internal product recipes")
     negatives = {"implicit-int": "extern c3_value;",
                  "implicit-function-declaration": "int c3_f(void){return c3_missing();}",
@@ -67,10 +84,13 @@ def verify(config):
                 if not proc.returncode or diagnostic not in proc.stderr:
                     issues.append("missing diagnostic " + diagnostic)
         errors.extend(f"{s}: {issue}" for s in sorted(sources) for issue in issues)
+    return errors, next(iter(groups))[0][0]
+
+
+def check_headers(cc, errors):
     headers = sorted(Path("sdk/include/os32").glob("*.h"))
     if not headers:
         raise OSError("missing SDK headers")
-    cc = next(iter(groups))[0][0]
     for h in headers:
         for standard in ("gnu89", "gnu11"):
             args = [cc, "-ffreestanding", "-Isdk/include", "-Isdk/include/os32", "-std=" + standard, "-fsyntax-only"]
@@ -80,8 +100,6 @@ def verify(config):
             proc = probe(args, f'#include <os32/{entry}>\n')
             if proc.returncode:
                 errors.append(f"{h}: {standard}: {proc.stderr.strip()}")
-    if errors:
-        raise Failure("\n".join(errors))
 
 
 if __name__ == "__main__":

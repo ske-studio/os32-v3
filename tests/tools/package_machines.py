@@ -15,7 +15,7 @@ def check_userland(plan, root):
     checkout.mkdir()
     # Leave old outputs in both command globs, even with an empty checkout.
     for directory in ("userland", "build/out/ppc-powermac/user"):
-        for name in ("cal", "sleep"):
+        for name in ("cal", "sleep", "gzip"):
             (root / directory / "cmds" / (name + ".bin")).touch()
     (root / "sdk").mkdir()
     (root / "sdk/kapi.json").write_bytes(Path("sdk/kapi.json").read_bytes())
@@ -30,6 +30,7 @@ def check_userland(plan, root):
     for present in (False, True):
         if present:
             (checkout / "Makefile").touch()
+            (checkout / "commands").write_text("cal sleep gzip\n")
         gate = subprocess.run(["make", "-f", str(ROOT / "build/sdk.mk"), "require-userland"],
                               cwd=root, capture_output=True, text=True)
         if (gate.returncode == 0) != present or (
@@ -39,7 +40,7 @@ def check_userland(plan, root):
             packages, problems = plan_packages(plan, root, machine=machine)
             if problems:
                 raise Failure(problems[0])
-            for name in ("cal", "sleep"):
+            for name in ("cal", "sleep", "gzip"):
                 for guest, host in (
                     (f"/bin/{name}.bin", f"build/out/os32-userland/{target}/{name}.bin"),
                     (f"/usr/man/{name}.1", f"os32-userland/{name}.1"),
@@ -53,7 +54,7 @@ def verify(config):
     plan = load_plan("build/packages.yaml")
     with tempfile.TemporaryDirectory() as tmp:
         # 実際の一覧の glob に、機種ごとに違う入力を与える。
-        for path in ("userland/cmds/cat.bin", "docs/manpages/ver.1", "userland/cmds/pc98/v86.bin",
+        for path in ("userland/cmds/cat.c", "userland/cmds/cat.bin", "docs/manpages/ver.1", "userland/cmds/pc98/v86.bin",
                      "userland/diag/hw/gf_regs.hwb", "userland/diag/data/test.txt",
                      "build/out/ppc-powermac/user/cmds/cat.bin"):
             host = Path(tmp) / path

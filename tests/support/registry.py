@@ -165,6 +165,8 @@ def validate(checks, root=None):
 
 
 def exemption(row, config, gate):
+    if row.get("unavailable"):
+        return "NOT_APPLICABLE", row["unavailable"]
     # The weekly gate measures every registration,
     # including configurations that push and main candidates leave to it (U51・12-02 のユーザー決定).
     if gate == "weekly":

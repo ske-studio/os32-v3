@@ -562,7 +562,6 @@ filesystem:
       guest: /bin/cfg.bin
       tags: [base]
     # --- 一般プログラム → /bin/ ---
-    # build/utils-list.mk の命令も次の programs の glob で配布する。
     - host: lib/microtar/LICENSE
       guest: /sys/licenses/microtar.txt
       tags: [programs]
@@ -573,28 +572,18 @@ filesystem:
       guest: /bin/v86.bin
       machines: [pc98]
       tags: [programs]
-    - host: {pc98: build/out/os32-userland/x86-pc98/cal.bin, powermac: build/out/os32-userland/ppc-powermac/cal.bin}
-      guest: /bin/cal.bin
+    - host: {pc98: "build/out/os32-userland/x86-pc98/{command}.bin", powermac: "build/out/os32-userland/ppc-powermac/{command}.bin"}
+      guest: /bin/{command}.bin
       tags: [programs]
       source: os32-userland
-    - host: os32-userland/cal.1
-      guest: /usr/man/cal.1
-      tags: [docs]
-      source: os32-userland
-    - host: {pc98: build/out/os32-userland/x86-pc98/sleep.bin, powermac: build/out/os32-userland/ppc-powermac/sleep.bin}
-      guest: /bin/sleep.bin
-      tags: [programs]
-      source: os32-userland
-    - host: os32-userland/sleep.1
-      guest: /usr/man/sleep.1
+    - host: os32-userland/{command}.1
+      guest: /usr/man/{command}.1
       tags: [docs]
       source: os32-userland
     - host: "{user}/cmds/*.bin"
       guest: /bin/
       type: glob
       exclude:
-        - cal.bin
-        - sleep.bin
         - v86.bin
         - fdisk.bin
         - fsck.bin
@@ -621,7 +610,6 @@ filesystem:
     # --- マニュアルページ → /usr/man/ ---
     - host: "docs/manpages/*.1"
       guest: /usr/man/
-      exclude: [cal.1, sleep.1]
       type: glob
       tags: [docs]
     # --- ファイルタイプ関連付け ---

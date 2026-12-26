@@ -38,6 +38,8 @@ static void read_exact(void *buffer, u32 n)
 }
 void boot_read_sector_asm(u32 sector, u8 *dst)
 {
+    /* disk_image places file data at partition block 16. */
+    if (scenario.message == 1 && sector >= 2 + 16 * 2) stop(15);
     if (sector >= scenario.disk_bytes / 512) stop(11);
     for (int i = 0; i < 512; ++i) dst[i] = disk[sector * 512 + i];
 }
