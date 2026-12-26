@@ -5554,7 +5554,7 @@ environment = "linux-ppc-cross"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "物理用 root・install-inputs・配布 CD・製品 ID・FD の内容と圧縮、全荷物の計画・機種・組の印・命令・説明書・導入段階別の必須ファイルを照合する"
+expect = "物理用 root・install-inputs・配布 CD・CD の起動カーネルだけが描く段の数字・製品 ID・FD の内容と圧縮、全荷物の計画・機種・組の印・命令・説明書・導入段階別の必須ファイルを照合する"
 limits = "ホストで起動前に読む。実導入・HDD 起動は F3 以降"
 gates = ["push", "main"]
 mutations = [
@@ -5567,6 +5567,7 @@ mutations = [
  { id = "fd_hdprep_manual_missing", config = "powermac", when = "after_build", replace = "build/packages.yaml", old = "      - /sys/unicode.bin\n      - /usr/man/format.1\n      - /usr/man/hdprep.1", new = "      - /sys/unicode.bin\n      - /usr/man/format.1", fail = "missing or changed manual hdprep.1" },
  { id = "environment_system_cfg", config = "powermac", when = "after_build", replace = "Makefile", old = "MEDIA_ENV = PATH", new = "MEDIA_ENV = PPC_SYSTEM_CFG PATH", fail = "diagnostic system.cfg in public root" },
  { id = "physical_netcd", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = 'del d["/etc/netcd.cfg"]; ', new = "pass; ", fail = "incorrect physical rescue root inventory" },
+ { id = "cd_without_stage_digits", config = "powermac", when = "after_build", replace = "build/targets/ppc-powermac.mk", old = "$(PPC_RESCUE_FLAGS) PPC_RH_BAND=1 INSTALL_CD_PHYSICAL=1", new = "$(PPC_RESCUE_FLAGS) INSTALL_CD_PHYSICAL=1", fail = "wrong boot stage digits in CD kernel" },
  { id = "product_install_kernel", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "cp $(PPC_PHYSICAL_OUT)/PPCKERN.ELF", new = "cp $(KB_ELF)", fail = "install-inputs differs at PPCKERN.ELF" },
  { id = "marker_install_alias", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "ln -sf \"$(PUBLIC_INSTALL_ISO)\" \"$(KB_OUT)/netcd/install.iso\"", new = "genisoimage -quiet -o $(KB_OUT)/netcd/install.iso -graft-points marker.txt=assets/ppc-fd-netcd.cfg", fail = "install alias missing BOOT.PKG" },
  { id = "foreign_install_product", config = "powermac", when = "after_build", replace = "build/ppc-install-boot.mk", old = "$(HD_SHARED) $(KB_EXTRA) -o $@", new = "$(HD_SHARED) $(subst $(KB_OUT)/build_id.o,$(HD_DIR)/foreign_id.o,$(KB_EXTRA)) -o $@\n$(HD_DIR)/PRODUCT.ELF: $(HD_DIR)/foreign_id.o\n$(HD_DIR)/foreign_id.o: | $(HD_DIR)/kernel.ld\n\tOS32_BUILD_COMMIT=foreign-f1 python3 -B tools/gen_build_id.py -o $(HD_DIR)/foreign_id.c\n\t$(KB_CC) $(HD_FLAGS) -c $(HD_DIR)/foreign_id.c -o $@", fail = "PRODUCT.ELF build ID mismatch" }]
