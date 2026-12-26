@@ -52,7 +52,7 @@ PowerPC の common-compile は ppc-ci-image と同じ KBOOT_SH=1・KBOOT_LINK=1 
 `KBOOT READY stage=pre-user`、link はその後の LAN link=1 と `LINK HEAP used=`、
 sh・link-sh・shell は `Loading /sys/shell.bin` に続くシェルのコマンド待ち通知（シリアル EOT）と `LINK HEAP used=`
 までを確認する。neg1 は `FATAL trap vector=0x300 reason=0x2 addr=0x80000`
-で停止し、READY に進まないことを確認する。PC-98 は配布媒体を pc98emu が手で受け入れる。
+と ` System halted.` で停止し、READY に進まないことを確認する。PC-98 は配布媒体を pc98emu が手で受け入れる。
 
 QEMU は構成の到達点を観測した時点で終了し、観測中の時間切れは ERROR（終了コード 2）、片方の CPU のログが欠ける場合や、採取済みのログに必要な到達点が欠ける場合は FAIL（終了コード 1）とする。
 
@@ -80,6 +80,8 @@ write1 は unit 1 でも同じ検査を行う。replace は外来表を持つ媒
 agent の先行と常駐開始から 300 tick 後の起動を試す。CUI READY の期限は 60 秒、
 通常操作は VM ごとに 180 秒、help は別枠の 480 秒。作業ディレクトリ、環境、
 pipe、redirect、日英のファイル、flush の出力をコマンドの prefix と EOT まで照合する。
+`/bin/fault.bin k` は syscall の中でカーネルに DSI を起こし、そのアプリだけが終わる事と、
+直後も tick が進む事を見る。後起動の回の最後は、フォントの守りの中の例外で停止させる。
 同じ要求の結果は 1 回だけ受理し、重複・古い ID と不正な改行を拒否する。
 
 子の正常終了 7 と USER fault 139、USB と遠隔シェルの往復、常駐 fault 時の
