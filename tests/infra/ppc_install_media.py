@@ -9,7 +9,7 @@ import tempfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.infra.ppc_fd_media import FD, extract, measure, segments
+from tests.infra.ppc_fd_media import CD_FILES, FD, extract, measure, segments
 from tests.support.media import Failure, PPC_MAKE, main, make, ppc_packages, ppc_output, ppc_pkg_series
 
 sys.path.insert(0, str(Path("tools").resolve()))
@@ -83,13 +83,6 @@ def verify(config):
     cross = Path(os.getenv("PPC_CROSS_DIR", "/home/hight/opt/cross-ppc"))
     if not measure(physical / "PPCKERN.ELF", cross / "bin/powerpc-elf-nm")["frame"]:
         raise Failure("missing physical rescue root")
-    expected_files = files(FD / "root.iso").keys() - {"/etc/netcd.cfg"}
-    if "/boot/usbstor.mod" in expected_files:
-        raise Failure("usbstor in rescue root")
-    if "/sbin/hsync.bin" in expected_files:
-        raise Failure("hsync in rescue root")
-    if files(physical / "root.iso").keys() != expected_files:
-        raise Failure("incorrect physical rescue root inventory")
     disc = fixture
     fd, size, mtime = open_image(disc, b"install")
     os.close(fd)
@@ -108,6 +101,10 @@ def verify(config):
         for image in (root, FD / "root.iso"):
             if extract(image, "USR/MAN/" + manual.upper()) != source:
                 raise Failure(f"{image}: missing or changed manual {manual}")
+    if files(physical / "root.iso").keys() != CD_FILES:
+        raise Failure("incorrect physical rescue root inventory")
+    if files(FD / "root.iso").keys() != CD_FILES | {"/etc/netcd.cfg"}:
+        raise Failure("incorrect FD rescue root inventory")
     for path in originals:
         data = extract(disc, "PPC/" + path.name)
         if data != path.read_bytes():
@@ -117,8 +114,6 @@ def verify(config):
         raise Failure("product build ID mismatch")
     print("product build ID", kernel_id.decode())
     product_files = files(root)
-    if "/boot/usbstor.mod" not in product_files:
-        raise Failure("missing usbstor in product root")
     for path, iso_name in product_files.items():
         body = extract(root, iso_name)
         check_cpu(path, body, True)

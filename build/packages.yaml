@@ -186,28 +186,18 @@ fd:
       reason: FD 起動専用の NETCD・SFS_LAN・peer 設定。fd_netcd_config.py が設定し、install.bin は HDD へ写さない
 
 roots:
-  ramroot:
+  fdroot:
+    rename:
+      - guest: /sys/licenses/powermac-bsd.lz4
+        root: /sys/licenses/ppcbsd.lz4
+        reason: ISO 9660 Level 1 の 8.3 名。install で正規名に戻す
     add:
-      - /sys/licenses/mozc/license
-      - /sys/licenses/mozc/os32.txt
-      - /db/messages.db
-      - /fonts/shino16.kcg
-      - /fonts/shino16.txt
-      - /sys/shell.bin
-      - /sys/unicode.bin
+      - /bin/less.bin
+      - /bin/grep.bin
+      - /bin/hexdump.bin
       - /sys/licenses/newlib.lz4
       - /sys/licenses/corejson.txt
-      - /sys/licenses/microtar.txt
-      - /sys/licenses/ubase/LICENSE
-      - /usr/man/df.1
-      - /usr/man/fsck.1
-      - /sys/licenses/utils.lz4
-      - /usr/man/lsblk.1
-      - /usr/man/dev.1
-      - /usr/man/format.1
-      - /usr/man/hdprep.1
-  fdroot:
-    add:
+      - /sys/licenses/powermac-bsd.lz4
       - /etc/netcd.cfg
       - /fonts/shino16.kcg
       - /fonts/shino16.txt

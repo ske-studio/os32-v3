@@ -11,7 +11,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support import ext2_format_shell as shared
-from tests.support.ppc_fixture import ram_root
+from tests.support.ppc_fixture import shell_root
 from tests.support.media import Failure, PPC_MAKE, make
 from tests.support.ppc_vm import guest
 
@@ -116,7 +116,7 @@ def product(folder):
     backing = folder / "loop.img"
     if not backing.exists():
         backing.write_bytes(bytes(163840))
-    manifest = ram_root()
+    manifest = shell_root()
     manifest["/loop.img"] = str(backing)
     template = folder / "manifest.json"
     if not template.exists():

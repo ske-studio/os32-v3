@@ -3,26 +3,45 @@ from pathlib import Path
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 
-from tests.support.media import PPC_MAKE
+from tests.support.media import PPC_MAKE, Failure
 
 FIXTURE = Path("tests/support/fixtures/ppc_ata")
 ATA = Path("sys/dev/ata")
 PM = Path("sys/platform/powermac")
 
 
-def ram_root():
-    return json.loads(subprocess.check_output([
-        "python3", "-B", "tools/mkpkg.py", "--plan", "build/packages.yaml",
-        "--machine", "powermac", "--root-json", "ramroot"]))
+def shell_root():
+    """Files for the shell and its text console in a private test image."""
+    return {"/fonts/shino16.kcg": "assets/fonts/shino16.kcgfont",
+            "/sys/unicode.bin": "build/out/unicode.bin",
+            "/db/messages.db": "build/out/messages.db"}
+
+
+def sh_fixture_root():
+    return json.loads(Path("build/ppc-test-root.json").read_text())
 
 
 def edit(source, old, new):
-    if source.count(old) != 1:
+    # An indented site must start its line, so that it cannot move into a nested block.
+    whole = not old.startswith(" ") or ("\n" + source).count("\n" + old) == 1
+    if source.count(old) != 1 or not whole:
         raise OSError(f"expected one instrumentation site for {old!r}")
     return source.replace(old, new)
+
+
+def wait_probe(vm, line):
+    """Wait for the last line of an inserted probe. The resident shell starts only if the probe did not run."""
+    def missing(output):
+        if re.search(f"^{line}\r?$", output, re.M):
+            return None
+        if "Loading /sys/shell.bin" in output:
+            raise Failure(f"the inserted probe did not run: the shell started before {line!r}")
+        return line
+    vm.wait(missing)
 
 
 def diagnostic_media(case):
@@ -32,7 +51,7 @@ def diagnostic_media(case):
     staging = directory / "tmp"
     staging.mkdir()
     unicode_bin = directory / "unicode.bin"
-    manifest = ram_root()
+    manifest = sh_fixture_root()
     manifest["/sys/unicode.bin"] = str(unicode_bin)
     template = directory / "root-template.json"
     template.write_text(json.dumps(manifest))
@@ -105,7 +124,7 @@ void ata_wait_probe(void)
         adapter = edit(boot.read_text(), "void platform_boot_run", report + "\nvoid platform_boot_run")
         adapter = "static unsigned char *ata_heap_base;\n" + edit(
             adapter, "    int heap_ok = heap", "    if (heap) ata_heap_base = (u8 *)heap - BLK_HDR_SIZE;\n    int heap_ok = heap")
-        adapter = edit(adapter, "        pm_exec_boot();", r'''        pm_exec_boot();
+        adapter = edit(adapter, "        if (!checking) pm_exec_boot();", r'''        if (!checking) pm_exec_boot();
         kprintf(7, "ATA shell=%d\r\n", exec_run("/sys/shell.bin"));
         kprintf(7, "ATA done\r\n");
         for (;;) { /* Leave the disk at the diagnostic completion point. */ }''')
@@ -267,7 +286,7 @@ def link_media(*, usb_trace=False, overflow=False, rpc_trace=False, switch=False
     if usb_trace:
         args.append("KBOOT_USB_KEY_TRACE=1")
     unicode_bin = directory / "unicode.bin"
-    manifest = ram_root()
+    manifest = sh_fixture_root()
     manifest["/sys/unicode.bin"] = str(unicode_bin)
     if switch:
         second = directory / "second"
@@ -337,7 +356,7 @@ HWB = Path("tests/support/fixtures/ppc_hwb")
 def hwb_media():
     directory = Path(os.environ["OS32_VERIFY_OUT"]).resolve() / "ppc_hwb"
     directory.mkdir()
-    manifest = ram_root()
+    manifest = sh_fixture_root()
     scripts = Path("userland/diag/hw")
     manifest["/hw/ohci.hwb"] = str(scripts / "mac99/ohci.hwb")
     manifest["/hw/wait.hwb"] = str(scripts / "np21w_wait.hwb")
@@ -416,10 +435,10 @@ def hfs_cancel_media():
     ):
         source = edit(source, old, new)
     boot = PM / "ppc_kernel.c"
-    entry = edit(boot.read_text(), "        pm_exec_boot();",
+    entry = edit(boot.read_text(), "        if (!checking) pm_exec_boot();",
                  '        extern const char *hfs_cancel_probe(void);\n'
                  '        kprintf(7, "HFS result=%s\\r\\n", hfs_cancel_probe());\n'
-                 '        pm_exec_boot();')
+                 '        if (!checking) pm_exec_boot();')
     args = ["make", "-j" + os.getenv("OS32_BUILD_JOBS", "8"), *PPC_MAKE,
             "IMAGE=kboot-link-sh", "KBOOT_SH=1", "KBOOT_LINK=1",
             f"KB_OUT={directory}", f"KB_SH_OUT={directory / 'user'}",
@@ -437,10 +456,7 @@ def palette_media(directory):
     """Add only the acceptance program and the two generated INDEX8 files."""
     user = directory / "user"
     app = user / "paldac.bin"
-    manifest = ram_root()
-    # Manuals and notices are not shown here, and the photo needs their room.
-    manifest = {name: source for name, source in manifest.items()
-                if not name.startswith(("/usr/man/", "/sys/licenses/"))}
+    manifest = shell_root()
     manifest.update({"/bin/paldac.bin": str(app), "/sys/unicode.bin": str(directory / "unicode.bin"),
                      "/stripe": str(directory / "stripe"), "/photo": str(directory / "photo")})
     template = directory / "template.json"
@@ -449,9 +465,7 @@ def palette_media(directory):
             f"KB_OUT={directory}", f"KB_SH_OUT={user}", f"PPC_USER_OUT={user}",
             f"BUILD_OUT={directory}/build",
             f"PPC_UNICODE={directory}/unicode.bin", f"ROOT_MANIFEST={template}",
-            # The photo needs the room that the product's optional commands use.
-            "KB_ROOT_BINS=", "KB_MUCOM_BIN=", "KB_MUCOM_FILES=", "KB_MUCOM_NOTICES=",
-            "KB_MUCOM_PORT_NOTICE=", "KB_LZ4_BIN=", "PPC_ROOT_DIAG=1"]  # Keep only the separate gfxdiag.
+            "KB_ROOT_BINS=", "PPC_ROOT_DIAG=1"]
     subprocess.run([*args, app], check=True)
     # The RAM root is enough; the HDD packages are not shown here.
     subprocess.run([*args, "kernel"], check=True)

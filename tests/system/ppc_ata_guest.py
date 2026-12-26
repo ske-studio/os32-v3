@@ -11,7 +11,7 @@ import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.support.media import Failure, require
-from tests.support.ppc_fixture import FIXTURE, diagnostic_media
+from tests.support.ppc_fixture import FIXTURE, diagnostic_media, wait_probe
 from tests.support.ppc_vm import guest, guest_args
 
 CPUS = ("7450", "7455")
@@ -167,7 +167,7 @@ def boot(cpu, case, media, disk, version):
                 origin=started, qemu=version, iso=str(iso), argv=guest_args(iso, cpu, directory, devices))))
         with (directory / "qemu-stderr.log").open("wb") as stderr, guest(
                 iso, cpu, directory, devices=devices, deadline=started + (300 if case.startswith("write") or case == "replace" else 90), stderr=stderr) as vm:
-            vm.wait(lambda output: None if "ATA done" in output.splitlines() else "ATA done")
+            wait_probe(vm, "ATA done")
             vm.diagnose()
         fault = observe(case, directory, disk)
         return 0, fault

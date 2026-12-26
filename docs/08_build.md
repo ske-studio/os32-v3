@@ -810,6 +810,11 @@ HostDrv デプロイ先 (`HOSTDRV_DIR`, 既定 `C:\os32`) への差分同期。s
 
 PC-98 の `make all` は `images/os32_install_pc98dev.iso` を生成する。NP21/W を停止し、同じビルドの起動 FD とこの開発盤をその名前で配備し、INI の FD・CD に指定して起動する。
 両機種を収録する公開盤は `make dist-iso` で `images/os32_install.iso` に生成する。
+PowerMac の公開 CD は HDD への導入用。RAM root は救済 FD と同じ `roots.fdroot` から FD 専用の `/etc/netcd.cfg` を除く。
+シェル、install・cdinst・fdisk・fsck、less・grep・hexdump、鍵盤・ディスク・LAN の部品、フォント、手引き、許諾文を載せる。
+`/sys/licenses/ppcbsd.lz4` は ISO 9660 の短縮名で、install は HDD に `powermac-bsd.lz4` として写す。上限 1 MiB は LZ4 圧縮枠に掛かる。
+`build/out/ppc-powermac/boot.iso` は検査専用で配布しない。診断設定の混入を検出するため既定では `/etc/system.cfg` も省く。
+
 公開インストール CD の再生成では ISO 9660 と HFS のパス・各ファイルの SHA-256、Apple の起動情報を照合し、時刻は除く。
 ユーザー 2026-12-03「配布物のバイト単位一致はそこまでシビアにするべきものか？」への中身照合案に「OK」。
 

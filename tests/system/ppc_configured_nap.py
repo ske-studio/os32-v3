@@ -8,7 +8,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.support.ppc_fixture import ram_root
+from tests.support.ppc_fixture import shell_root
 from tests.support.media import Failure, PPC_MAKE, make, require
 from tests.support.ppc_vm import guest
 from tests.system.ppc_boot import DOZE, DPM, NAP, PVR, SLEEP
@@ -19,7 +19,7 @@ def verify():
     cfg = out / "machine.cfg"
     cfg.write_text("ppc7450.nap=1\n")
     template = out / "template.json"
-    manifest = ram_root()
+    manifest = shell_root()
     manifest["/etc/machine.cfg"] = str(cfg)
     template.write_text(json.dumps(manifest))
     make(*PPC_MAKE, "IMAGE=powermac", f"KB_OUT={out}", f"ROOT_MANIFEST={template}", "all", "private-iso")

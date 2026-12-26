@@ -38,7 +38,7 @@ def package(product, first=False):
                 raise Failure("empty nano archive or receipt")
     expected = {dest: (name.upper().rstrip("0123456789"), Path(host))
                 for name, _, _, files in ppc_packages() for dest, host in files}
-    expected["/bin/grep.bin"] = ("MINIMAL", user / "cmds/grep.bin")
+    expected["/bin/cfg.bin"] = ("MINIMAL", user / "cmds/cfg.bin")
     expected[PATHS[0]] = ("NORMAL", user / "libos32snd.shlib")
     expected[PATHS[1]] = ("DEBUG", user / "diag/sndl_test.bin")
     series = {base: ppc_pkg_series(product / "hdd", base)

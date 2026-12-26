@@ -11,7 +11,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 from host_sfs_link import SfsLink
 import serialfs_host as sfs
 from tests.support.media import Failure, require
-from tests.support.ppc_fixture import hfs_cancel_media
+from tests.support.ppc_fixture import hfs_cancel_media, wait_probe
 from tests.support.ppc_vm import guest
 
 
@@ -51,8 +51,7 @@ def verify():
         directory = Path("evidence") / cpu / "cancel"
         with guest(iso, cpu, directory, devices=["-nic", "none"],
                    deadline=time.monotonic() + 90) as vm:
-            vm.wait(lambda output: None if re.search(r"^HFS result=.+\r?$", output, re.M)
-                    else "HFS result")
+            wait_probe(vm, "HFS result=.+")
         output = (directory / "boot-serial.log").read_text()
         result = re.search(r"^HFS result=(.+)$", output, re.M)[1]
         if result != "pass":

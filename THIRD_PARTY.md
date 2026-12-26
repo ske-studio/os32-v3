@@ -47,7 +47,7 @@ OS32 本体は MIT ([LICENSE](LICENSE))。ここに挙げるのはリポジト�
 sys・lib・userland・boot のソースの頭書きに Redistribution and use、
 Permission to use, copy または Permission is hereby granted がある場合、
 著作権者の行を収めた原文を PC-98 の core.yaml・userland/deploy.yaml または PowerMac の install_packages.py の配備対象にする。
-PowerMac 固有のソースは `LICENSES/powermac-bsd.txt` に集め、PowerMac の MINIMAL.PKG に `/sys/licenses/powermac-bsd.lz4` として同梱する。
+PowerMac 固有のソースは `LICENSES/powermac-bsd.txt` に集め、PowerMac の MINIMAL.PKG に `/sys/licenses/powermac-bsd.lz4` として同梱する (CD と救済 FD の起動環境では `/sys/licenses/ppcbsd.lz4`)。
 
 ドライバ・キーマップ・FatFs・coreJSON の頭書きは
 PC-98 では `/sys/licenses/pc98-drivers.lz4` (起動 FD では `/sys/licenses/pc98drv.lz4`) に、

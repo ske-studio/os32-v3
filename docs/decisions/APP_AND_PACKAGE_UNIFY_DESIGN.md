@@ -25,7 +25,7 @@
 - 両機種で組む命令は **65 本** (付録 A。PC-98 の .bin 186 本、PowerMac 65 本、PowerMac だけの名前は 0)。内訳は userland/cmds/*.c の 28 本 (v86 は userland/cmds/pc98/)、utils 24 本、system 5 本 (install・cdinst・lz4・gfxmodes・gfxdiag)、diag 5 本 (sndl_test・fep_meta_test・pcm_test・pcm_play・lanbench)、sh・shell・mucom。
 - リンクの入力は機種で違う (付録 A の「入力の順」)。PC-98 は `CRT NANO <名>.o [--start-group <.a…> --end-group] -lc -lgcc`、PowerMac は `CRT <名>.o <.o…> [<.a>] -L… NANO -lc -lgcc`。例: cfg は PC-98 が libos32cfg.a・libos32msg.a、PowerMac が cfg の .o 7 本 + os32_msg.o。imgview・imgconv は PowerMac が `$(PPC_CLIENT_OBJ)` の全部 (cfg 7・host 3・utf8)。hclip・hdate・lpr・wget は host の .o 3 本。
 - **ヘッダの値が機種で違うのは 3 本だけ** (付録 A の末尾): cdinst (heap 2097152 / 0)、install (heap 262144 / 0)、sh (heap 0・stack 0・launcher / heap 131072・stack 65536・宣言なし)。api は両機種とも全部 109 (mkos32x が下限に上げる)。
-- 配る CD (images/os32_install.iso) から起動した時の root は **fdroot** (`physical-install-elfs`、PMK の `physical-install-elfs` の `PPC_RESCUE_FLAGS` + build/ppc-fd-root.json − /etc/netcd.cfg)。ramroot (build/ppc-ram-root.json、`private-iso`) は受入の像の root。中身は付録 C (製品 34・link-sh 19・救済 FD 20・物理 CD 20・C-GUI 32 ファイル)。
+- 配る CD と検査用の boot.iso は救済 FD の **fdroot** から /etc/netcd.cfg を除く。boot.iso は既定の /etc/system.cfg も省く。付録 C の件数は変更前の調査値。
 - C0 の前の荷物: MINIMAL.PKG 101 ファイル (118 項目)、MINIMAL2.PKG 91 ファイル (93 項目)。元の道と一覧の行の対応は付録 B (ソースの木のまま 114、build/out を共用 4、`{user}` 66、`{out}` 1、行なし 7、木に同じ中身が無い 2)。
 - `write_packages(prune=True)` (tools/mkpkg.py の write_packages) は出力先のほかの *.PKG を消す。`unified()` (tools/ppc/boot_media.py の unified) と IB は、C0 の前は PowerMac の荷物の名前を決め打ちしていた。
 
@@ -168,20 +168,11 @@ cfg の os32_msg.o は今 `$(PPC_USER_OUT)/cfg.elf` の依存に別の行で足�
 - 計画に足す行は awacs.mod・gem.mod・/etc/motd・shino16.kcg・shino16.txt・powermac-bsd.lz4 (`machines: [powermac]`)。boot.hfs・plan.bin は IP が作るので行にしない。
 - tests/support/impact.py の revision_media_inputs は host の表を読めるようにし、表の時は全部の機種の値を入力に数える。`{…}` で始まる物は生成物なので、今 build/out の行を扱っているのと同じに扱う。
 
-### 4-2. root (B2)
-PY に `roots:` を足す。中身は**今の root.iso の一覧 (付録 C) から写す**。
-```yaml
-roots:
-  ramroot: {add: [<build/ppc-ram-root.json の 13 行の guest>]}
-  fdroot:  {add: [<build/ppc-fd-root.json の 6 行の guest>]}
-```
-- `mkpkg.py --plan PY --machine powermac --root-json ramroot` が今の json と同じ形 (guest → host) を出す。make は `build/ppc-*-root.json` を読んでいた所 (PMK の `ROOT_MANIFEST と physical-install-elfs`) でこの出力 (`$(KB_OUT)/root-template.json`) を読む。**その先は変えない**: PMK の `ROOT_MANIFEST` の足し引き (shell.bin・kdebug.bin・system.cfg・fep.mod・awacs.mod・installer・mucom の 5 + 3 ファイル)、`KB_ROOT_BINS`・`KB_GUI_BINS`・`PPC_ROOT_DIAG`・`ROOT_SYS_BIN`、物理 CD の `del d["/etc/netcd.cfg"]`、motd (`mkroot_image.py --motd`)、`ROOT_MANIFEST`・`PPC_UNICODE`・`KB_ROOT_BINS=` の受入の上書きは今のまま。`--root-add`・`--root-drop` は作らない。
-- root.iso・fd.iso・boot.iso・PPCKERN.ELF は不変 (cmp)。消えるのは json 2 つ。
-- json を読んでいる 7 ファイルの追従: tests/support/ppc_fixture.py の diagnostic_media・link_media・hwb_media・palette_media、tests/system/ppc_configured_nap.py の verify、tests/system/ext2_format_shell.py の product、tests/system/ppc_netcd.py の media は tests/support に置く 1 つの関数 (`--root-json` を呼ぶ) に替える。tests/support/impact.py の revision_media_inputs、tests/infra/collection_contract.py の verify_deleted_paths・verify_fixed_plans、tests/infra/landing_evidence.py の verify_media_ancestor・verify_candidate_fetch は入力の一覧を PY に替え、impact.py は基点の木に json が在れば今どおり読む (古い基点との差分を引けるように)。変異 2 本 (json を書き換える物) は PY の `roots:` に付け替える。
-
-**B2 で決めた事 (PM、2026-12-24)**
-- `roots.*.add` の host は、配備の行 → 荷物の `files:` → `fd.only` の順に guest (fd.only は fd 名) で引く。/etc/netcd.cfg は `fd.only` の行の host を機種別の表にして引く (HDD には配らない)。
-- 起動 root の一覧は今の json (ramroot 16 行・fdroot 6 行) から写す。
+### 4-2. root (B2、2026-12-25 更新)
+- `mkpkg.py --plan build/packages.yaml --machine powermac --root-json fdroot` が guest → host の一覧を出す。
+  `roots.fdroot.add` の host は配備の行、荷物の files、fd.only の順に引き、rename で媒体上の名前に替える。
+- PMK はシェル・導入命令・部品・設定を加える。検査専用の sh・link-sh・C-GUI・PPC_ROOT_DIAG は build/ppc-test-root.json を使う。
+  自前の ROOT_MANIFEST があればそれを使い、既定の sh 用 opna.mod や診断用データを足さない。
 
 ## 5. 荷物と root を揃える (段 C1・C3・C2)
 ### 5-1. C1 — PowerMac の荷物を計画から作る
@@ -196,10 +187,10 @@ roots:
 - GUI の字形の束は PC-98 と同じ生成規則を両機種から読む。荷物の作成時は部品と kdebug.bin の印を PPCKERN.ELF と照合する。
 
 ### 5-2. C3 — 配る CD の起動 root を PC-98 の起動 FD に揃える
-- `roots.fdroot` を `{from: [minimal], exclude: <fd: と同じ並び>, rename: <fd: と同じ並び>, add: [/fonts/shino16.kcg, /fonts/shino16.txt]}` にする。exclude・rename は PY の `fd:` (PY の `fd`) の並びを YAML の参照で共用し、`/boot/awacs.mod` (音、PC-98 の opna.mod と同じ理由) を足す。フォント 2 つは PowerMac に ROM の字形が無いので残す。/etc/netcd.cfg・/etc/system.cfg・motd は今の make の足し引きのまま。
-- 見え方の変化 (CD・救済 FD から起動した直後): 増える = grep・cfg・/etc/filetype・settings.tsv・settings.db・sfloat.txt、部品のうち FD に載る物。減る = mucom と曲のデータ・許諾、format.1・hdprep.1 (PC-98 の起動 FD にも無い)。
-- 8.3: `/etc/filetypes` は 9 文字で tools/mkroot_image.py の check_collision が止めるので、`fd:` と同じ `/etc/filetype` で載せる。HDD へ写す時に正規名へ戻す表 (userland/system/install.c の `fd_renames`・`fd_map_to_hdd`、今は `#ifndef PLATFORM_INSTALL_ROOT_FILE` の中) を PowerMac でも通す: 表の直前の `#ifndef` を表と関数の外へ出し、fd_map_to_hdd の呼び出しを両機種で同じにする。PC-98 の行 (vmkrnl.lz4・boot_hdd・loader_h・fmgen) は PowerMac の root に無いので当たらない。**PC-98 の install.bin は不変 (cmp で確かめる。違えば「変わる物」に足して PC-98 の FD 導入を受入に入れる)。**
-- ramroot (受入の像) は揃えない。
+- 配布 CD と救済 FD は導入と修復に使う。less・grep・hexdump、newlib・corejson・PowerMac BSD の許諾文を含める。
+  cfg・settings・filetypes・lz4、音声・マウス・ゲームパッドの部品と padmap の許諾文は載せない。
+- ISO 9660 Level 1 用に /sys/licenses/powermac-bsd.lz4 を /sys/licenses/ppcbsd.lz4 に縮める。
+  install は機種別の fd_renames で正規名に戻す。cdinst は正規名の PKG を使う。
 - 1 MiB は今どおり tools/ppc/root_pair.py が止める。C3 の完了条件に「fdroot の圧縮後の大きさと残り」を書いて返す。
 
 ### 5-3. C2 — install・cdinst の heap を PowerMac でも AC から
@@ -234,7 +225,7 @@ PowerMac の .bin 規則で `APP_CONF_SH` の heap も渡す。変わるのは i
 | B1 | `machines:`・置き場・`host_for`・`--machine`・`--dir` (.mod の行が出揃った後、台本で) | 1 日 | 両機種 不変 | 2: v86.mod の印を消す → PowerMac の計画が落ちる、`--dir user=userland` → problems | DY・CY・PY・mkpkg.py・deploy_manifests.py |
 | B2 | `roots:` と `--root-json`、json 2 つを消す | 1 日 | 不変 | 0 (2 本の付け替え) | PY・PMK・mkpkg.py・tests 7 |
 | C1 | PowerMac の荷物を計画から。GUI.PKG。IP を BOOT だけに | 1.5 日 | **変わる** | 2: DY の sndl_test の行を消す、フォントの行に `machines: [pc98]` → GUI.PKG が無い | IB・IP・DY・tests 6 |
-| C3 | fdroot の 1 MiB 制限を確認。fdroot = MINIMAL − fd.exclude、install の名前の表を PowerMac でも | 1 日 | **変わる** | 2: `roots.fdroot.rename` の filetype を消す → mkroot_image が止める、install.c の表の filetype の行を消す → HDD に /etc/filetypes が無い | PY・install.c・PMK |
+| C3 | fdroot の 1 MiB 制限を確認。fdroot の一覧と許諾文を確認、install の名前の表を PowerMac でも | 1 日 | **変わる** | `ppc_fd_media` が `roots.fdroot.rename` の ppcbsd.lz4 と install.c の表を照合し、root の一覧の混ざり物と欠けで落ちる | PY・install.c・PMK |
 | C2 | install・cdinst の heap を AC から | 半日 | **変わる** | 1: AC の cdinst の heap を 0 に | PU・apps.mk |
 
 - A3 では C0 と同じ検査の変更を確認する。A2 → B1 → B2 → C1 → C3 は一直線。C2 は受入を分けるため最後。C0 と C1 は USB・GEM・sqlite の部品の段より前。音の枝 PR #38 は PU の snd の所と DY に触るので A3 の前に入れるか A3 を載せ直す。
@@ -249,7 +240,7 @@ PowerMac の .bin 規則で `APP_CONF_SH` の heap も渡す。変わるのは i
 | C3 | install.bin は不変の見込み (cmp) | 救済 FD・物理 CD の root.iso → その PPCKERN.ELF・fd.iso・os32_install.iso、install.bin (全構成の root に入るので全 root.iso)。CD から起動した直後に使える命令 (§5-2) |
 | C2 | 無し | install.bin・cdinst.bin → 全 root.iso・PPCKERN.ELF・PRODUCT.ELF・BOOT.HFS・BOOT.PKG・fd.iso・boot.iso |
 
-受入 (変わる段、QEMU、PR に書いて os32pm へ): C0 = cdinst の Minimal、C1 = Minimal・Normal・Full → HDD 起動 → `ver`・`ls /usr/bin`・`man ls`。C3 = 配る CD から起動 → `grep`・`cfg list` → install → HDD 起動 → `ls /etc/filetypes`。C2 = install・cdinst を 1 回ずつ。
+受入 (変わる段、QEMU、PR に書いて os32pm へ): C0 = cdinst の Minimal、C1 = Minimal・Normal・Full → HDD 起動 → `ver`・`ls /usr/bin`・`man ls`。C3 = 配る CD から起動 → `grep` → install → HDD 起動 → `ls /sys/licenses/powermac-bsd.lz4`。C2 = install・cdinst を 1 回ずつ。
 
 ## 8. 書く場所の数 (N2 の後)
 | 足す物 | 今 | 後 |
@@ -260,7 +251,7 @@ PowerMac の .bin 規則で `APP_CONF_SH` の heap も渡す。変わるのは i
 | gfx・heap の宣言 | AC 1 行 + PU の `%.bin` の直書き | AC 1 行 |
 | system・diag のアプリ | PC-98 4 + PowerMac 4 | ソース + apps.mk の組に 1 語 + DY 1 行 (+ AC) |
 | 設定ファイル・文書 | DY 1 行 + PowerMac 3 (IB の `HD_DATA`・IP の `installer_packages`・tests/support/media.py の ppc_hdd_additions) | DY 1 行 |
-| root に載せる物 | json 1 行 | fdroot は MINIMAL に入れば載る。ramroot は PY の `roots:` に 1 語 |
+| root に載せる物 | json 1 行 | PY の `roots.fdroot.add` に追加 |
 
 ## 9. N2 に入れない物 (1 行ずつ)
 - D22 (PowerMac の `programs`・`libs` の目標): 後の段の候補。

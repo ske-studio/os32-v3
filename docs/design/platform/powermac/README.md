@@ -27,8 +27,8 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 - 装置の窓 (I/G) は静的で、`ppc_boot_alias_plan` が窓どうしの重なりを、`ppc_boot_load_root` が RAM・像・HPT・ほかの窓との重なりを断る。GMAC・VIA・ATA・DAC は駄目ならその装置だけを外して続ける。窓を足す時は `slots[]` に足す。
 - **allocator が RAM を持つ前に GMAC の bus master を止める** (`pci_boot_memory`)。ファームウェアの DMA が残ると RAM が壊れる。止まった事を読み戻せなければ起動を止める。
 - root は、OF から HDD の引渡し (`pm_root_unit`) があればその区画の ext2、無ければ同梱の RAM root (`rd0`、ISO9660)。製品の像は HDD だけ。
-  RAM root の上限は LZ4 圧縮後 1,024 KiB。`gfxdiag`・`lanbench`・`pcm_test`・`pcm_play` は
-  HDD の荷物から導入する (試験用の 3 本は `/usr/bin`)。`IMAGE=powermac PPC_ROOT_DIAG=1` で組むと
+  RAM root の上限は LZ4 圧縮後 1,024 KiB。`gfxdiag`・`lanbench` は
+  HDD の荷物から導入する (`lanbench` は `/usr/bin`)。`IMAGE=powermac PPC_ROOT_DIAG=1` で組むと
   CD の RAM root にも入る。この場合は root から各 1 本を荷物に収める。
   HDD の荷物は PC-98 と同じ計画 (`build/packages.yaml` と `userland/deploy.yaml`) から作り、Minimal・Normal・Full の入り方も同じ。
   違いは、USB の部品 5 本 (usb・ohci・usbkbd・usbstor・usbmouse) が Minimal に入る事だけ (鍵盤が USB しか無い)。
@@ -44,7 +44,7 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 ## LAN
 
 - `pm_cd_boot` は netcd の登録の後に、CD のバンクと窓がある時だけ `/boot/atapi.mod` を読む。CD・救済 FD・HDD のどの起動でも同じ。ISO9660 は常駐する。
-- HDD と像のどちらでも LOOP 有効時に fat を登録し、最初の `mount /m lo0 fat` で [fatx.mod](../../../decisions/fs/FAT_MODULE_DESIGN.md) を読む。製品 CD・HDD と試験用 sh に収録し、救済 FD・物理導入用の小型 root・C-GUI では部品がないため mount は IO になる。
+- HDD と像のどちらでも LOOP 有効時に fat を登録し、最初の `mount /m lo0 fat` で [fatx.mod](../../../decisions/fs/FAT_MODULE_DESIGN.md) を読む。HDD と試験用 sh に収録し、導入用の root (配布 CD・救済 FD) と C-GUI では部品がないため mount は IO になる。
 - シェル像は root の処理後に装置を確認して [/boot/gem.mod](../../../decisions/ppc/PPC_GEM_MODULE_DESIGN.md) を読む。core・neg1・link は静的な GEM を使う。link 対応時は root の前に機種の枠を登録し、起動成功時だけ READY から ALIVE まで 2 秒間直接 poll してから `pm_link_enable_lan` でその枠に渡す。媒体 root が無いと LAN を止めて媒体待ちに入る。部品だけが無い場合は LAN を止めてシェルへ進む。HDD 選択・mount の停止条件は変わらない。
 - 起動初期からのログは 64 × 256 B の輪に保存し、接続後に先頭から送る。
 
@@ -61,7 +61,7 @@ PowerMac G4 と QEMU mac99 の機種の部分。CPU は [arch/ppc](../../arch/pp
 
 - 文字端末は共通の `sys/kern/console/fbcon.c` を OF の 8 bpp の画面 (`of_fb`) に出す。製品は画面の先頭から ([観測帯](../../../decisions/ppc/PPC_FB_BAND_DESIGN.md) を持つのは kdebug の観測像だけ)。色 (前景・背景の番号) は切り離し前に OF の CLUT から決める。字は root の KCG1 (`SYS_FB_FONT`) と Unicode の表、どちらかが無ければ端末だけを止めて起動は続ける。
 - 表示の提供者は `display_provider.c` の表 1 つ。GUI から CUI に戻る時は `display_provider_console_return` が端末を結び直す。shutdown を忘れたアプリの後も自動で CUI に戻す。
-- USB は OHCI だけ (3 台まで)。対応表の登録後、USB の根があれば usb・ohci・usbkbd・usbstor (26)・usbmouse・hidpad の順に読み込みを試みる。usbstor は fatx.mod のある root に収め、C-GUI 試験像・救済 FD・物理 CD の root では省く。一般の HID パッドは HDD の in2_test で調べる。対応表の許諾文は /sys/licenses/padmap/ に入る。C-GUI 試験像だけは root の容量制限で hidpad と許諾文を省く。全 HC を静めてから 1 台ずつ IRQ を登録して開始する。割り込みでは要因だけを集め、100 Hz の tick で `usb_service` を呼び、syscall の中では `pm_usb_poll` が 10 ms ごとに進める。IRQ が取れなくても見回りで動く。VIA と重なる BAR の OHCI は使わない。打鍵は共通の in2 に入る。カナの変換は未実装 (`docs/tasks/v3/V3_PLAN.md` §9 の PPC-USB-KANA)。
+- USB は OHCI だけ (3 台まで)。対応表の登録後、USB の根があれば usb・ohci・usbkbd・usbstor (26)・usbmouse・hidpad の順に読み込みを試みる。導入用の root (配布 CD・救済 FD) は usb・ohci・usbkbd だけを載せる。試験像の usbstor は fatx.mod のある root に収め、C-GUI 試験像は root の容量制限で usbstor・hidpad・対応表の許諾文を省く。一般の HID パッドは HDD の in2_test で調べる。対応表の許諾文は /sys/licenses/padmap/ に入る。全 HC を静めてから 1 台ずつ IRQ を登録して開始する。割り込みでは要因だけを集め、100 Hz の tick で `usb_service` を呼び、syscall の中では `pm_usb_poll` が 10 ms ごとに進める。IRQ が取れなくても見回りで動く。VIA と重なる BAR の OHCI は使わない。打鍵は共通の in2 に入る。カナの変換は未実装 (`docs/tasks/v3/V3_PLAN.md` §9 の PPC-USB-KANA)。
 
 ## 再起動と時計
 
