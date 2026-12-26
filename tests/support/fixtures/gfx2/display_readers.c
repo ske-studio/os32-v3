@@ -54,6 +54,7 @@ int gfx2_draw_copy(GXSurface *d, GXRect dr, GXSurface *s, GXRect sr, const GXCol
     return 0;
 }
 int gfx2_draw_flush(GX *g) { return 0; }
+int gfx2_draw_present(GX *g, const GXRect *r) { return 0; }
 int gfx2_draw_get(GXSurface *s, GXRect r, void *out, u32 pitch)
 {
     for (int y = 0; y < r.h; y++)

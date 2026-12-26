@@ -172,6 +172,7 @@ $(foreach n,$(DIAG_MAIN) h2_stack512,$(eval APP_DIR_$(n) := userland/diag))
 DIAG_SRC_h2_stack512 := h2_stack
 $(foreach n,$(DIAG_MAIN),$(eval DIAG_SRC_$(n) := $(n)/main))
 DIAG_CF_hal_test = $(KB_MEASURE)
+APP_DEP_hal_test.powermac = $(if $(KB_EXEC),$(KB_OUT)/config/source-date.flags)
 PPC_DIAG_DIR := $(PPC_USER_OUT)/diag
 $(PPC_DIAG_DIR)/klibc_test.elf: private PPC_USER_FLOAT := -u _printf_float
 APP_MK_h2_stack512 := --stack $(H2_STACK512_BYTES)

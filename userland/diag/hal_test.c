@@ -38,7 +38,7 @@ int main(int argc, char **argv, KernelAPI *api)
 #endif
     int r1 = gfx2_draw_fill(screen, src, (GXColor){GX_COLOR_INDEX, 1});
     int r2 = gfx2_draw_copy(screen, dst, screen, src, NULL);
-    int flush = gfx2_draw_flush(g);
+    int flush = gfx2_draw_present(g, NULL);
 #ifdef KDEBUG_MEASURE
     int after = api->kdebug_call(GFX_STATS_QUERY, &st1, sizeof(st1));
 #endif
