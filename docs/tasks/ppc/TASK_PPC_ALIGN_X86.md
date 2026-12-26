@@ -104,7 +104,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 11 | N9 | 16 MB を超えるメモリと、1920x1200 の GUI の面 | 大 | 済み ([RAM](../../decisions/ppc/PPC_HIGH_RAM_DESIGN.md)、[面](../../decisions/ppc/GFX_HIGH_SURFACE_DESIGN.md))。G4 の確かめ待ち |
 | 12 | N12・ブザー | G4 の実パレットと画面モード、ブザー | 中〜大 | G4 の HDD 起動、音の出口 |
 | 13 | N10 | 済み。[loop 用 FAT](../../decisions/fs/FAT_MODULE_DESIGN.md) は fatx.mod、USB メモリは usbstor.mod | — | — |
-| 13 | N11 | [装置の割り込みの配送](../../decisions/ppc/PPC_IRQ_DESIGN.md) は段 1〜3 済み。残りは GEM と音の DBDMA (§7 の 10・11) | 中 | DBDMA は G4 の音の後 |
+| 13 | N11 | [装置の割り込みの配送](../../decisions/ppc/PPC_IRQ_DESIGN.md) は段 1〜3 済み。残りは GEM (保留) と音の DBDMA (§7 の 10・11) | 中 | どちらも G4 の後 |
 | 最後 | 片付け | 旧い kboot-* の像、起動の骨格の共通化 (2026-11-24「実装はしないでね」なので始める前にユーザーに確かめる) | 中〜大 | 全部 |
 
 ## 7. 「揃った」と言うまでの残り (2026-12-26、main 279607c2c と照合)
@@ -122,12 +122,12 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 7 | ブザー | `kapi_target_ppc.py` で buz_on・buz_off が不在 | 小 | G4 の音 |
 | 8 | G4 のパレットと画面モード (N12) | `of_fb_v2.c` は OF の画面 1 つ・256 色に固定 | 中〜大 | G4 の HDD 起動 |
 | 9 | 字形の部品 (N7) | 片方のままでよい。kcg.mod は CG ROM を読む装置のドライバで、PowerMac にその ROM は無い (U146 の例外) | — | — |
-| 10 | GEM の割り込み (N11-4) | PC-98 の LAN は `nic_host_irq_register`、GEM は見回りだけ | 中 | — |
+| 10 | GEM の割り込み (N11-4) | 保留 (2026-12-27)。PC-98 の LAN は `nic_host_irq_register`、GEM は見回りだけ。今も受信の後 5 ms は眠らず、待つ時も 1 ms 以内に拾うので、体感の速さは変わらない見込み (測っていない)。**再開の条件**: G4 で LAN が動いた事。**その時に実機で見る事**: STATUS の読みで要因が消えて線が下がるか、線の番号。**設計**: 起草だけでレビュー前 (PowerPC の機械の ~/os32-tmp/run/ppc-gem-irq/DESIGN.r1.md) — 確定した設計として扱わない | 中 | G4 の LAN |
 | 11 | 音の DBDMA の割り込み | AWACS は tick の見回り | 中 | G4 の音 |
 | 12 | 導入命令の heap (N2 の C2) | 済み。install 262144・cdinst 2097152 (`build/app.conf`) | — | — |
 | 13 | フォントの守り | 済み。[確定設計](../../decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) に従い、フォント処理の二重呼び出しを断り、例外時は理由を表示して停止する | — | — |
 | 14 | 組み方の 2 重 | sqlite・fep・kdebug の部品の規則が機種ごとに 2 本。担当は本線 | 中 | 6 |
-| 15 | USB の読み込み表と割り込みの殻 | `usb_load.c` の要求の表と `usbp_irq_attach` が 2 本 | 中 | — |
+| 15 | USB の読み込み表と割り込みの殻 | 要求表と IRQ 登録・解除を共通化。DMA 等は機種側に残す | 中 | 済み |
 | 16 | 試験の 2 重 | `userland/ppc` の探りの試験 (28 本) と `userland/diag`。同じ役目の物を 1 本に寄せる | 中 | — |
 | 17 | 旧い道の片付け | PLN1 (`lan_wire.c`・`lan_terminal.c`・`hostfs_io.c`・`hostfs_peer.c`)、kboot-* の像 | 中〜大 | 1〜16 |
 | 18 | 起動の骨格の共通化 (B01) | `ppc_kernel.c` と PC-98 の `kernel.c` が別の段取り。ユーザー (2026-12-27)「なるべく機種依存のない形で。」(2026-11-24 の「実装はしないでね」に替わる)。段取りは共通の 1 本に置き、機種の側は違う所の関数だけにする。設計から始める | 大 | 17 |

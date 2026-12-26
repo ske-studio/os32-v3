@@ -175,7 +175,7 @@ MOD_usb_LDFLAGS := $(if $(filter powermac,$(PLATFORM)),--defsym memcpy=kmemcpy)
 MOD_usb_OWNER := デバイス固有実装|usb
 MOD_usb_SRCS := $(addprefix sys/dev/usb/,usb_core_body.c usb_cfgparse.c usb_class.c usb_detach.c usb_enum.c \
     usb_explore.c usb_hc_dead.c usb_hub.c usb_req.c usb_service.c usb_xfer.c hid_report.c)
-MOD_usb_RESIDENT := sys/platform/$(PLATFORM)/usb_load.c
+MOD_usb_RESIDENT := sys/dev/usb/usb_load.c
 
 MODULES += awacs
 MOD_awacs_ON := powermac
@@ -197,7 +197,7 @@ MOD_ohci_ON := pc98 powermac
 MOD_ohci_NEED := $(if $(filter powermac,$(PLATFORM)),USB EXEC)
 MOD_ohci_OWNER := デバイス固有実装|usb
 MOD_ohci_SRCS := $(addprefix sys/dev/usb/,ohci_body.c ohci_dmamem.c ohci_done.c ohci_init.c ohci_roothub.c ohci_sched.c ohci_unlink.c)
-MOD_ohci_RESIDENT := sys/platform/$(PLATFORM)/usb_load.c
+MOD_ohci_RESIDENT := sys/dev/usb/usb_load.c
 
 MODULES += xgip
 MOD_xgip_ON := pc98 powermac
@@ -205,7 +205,7 @@ MOD_xgip_NEED := $(if $(filter powermac,$(PLATFORM)),USB EXEC)
 MOD_xgip_LDFLAGS := $(if $(filter powermac,$(PLATFORM)),--defsym memset=kmemset)
 MOD_xgip_OWNER := デバイス固有実装|usb
 MOD_xgip_SRCS := $(addprefix sys/dev/usb/,xgip_body.c xgip_pad.c)
-MOD_xgip_RESIDENT := sys/platform/$(PLATFORM)/usb_load.c
+MOD_xgip_RESIDENT := sys/dev/usb/usb_load.c
 
 MODULES += hidpad
 MOD_hidpad_ON := pc98 powermac
@@ -213,24 +213,24 @@ MOD_hidpad_NEED := $(if $(filter powermac,$(PLATFORM)),USB EXEC)
 MOD_hidpad_LDFLAGS := $(if $(filter powermac,$(PLATFORM)),--defsym memset=kmemset)
 MOD_hidpad_OWNER := デバイス固有実装|usb
 MOD_hidpad_SRCS := $(addprefix sys/dev/usb/,hidpad_body.c hid_pad.c pad2_map.c pad2_table.S)
-MOD_hidpad_RESIDENT := sys/platform/$(PLATFORM)/usb_load.c
+MOD_hidpad_RESIDENT := sys/dev/usb/usb_load.c
 
 MODULES += usbmouse
 MOD_usbmouse_ON := pc98 powermac
 MOD_usbmouse_NEED := $(if $(filter powermac,$(PLATFORM)),USB EXEC)
 MOD_usbmouse_OWNER := デバイス固有実装|usb
 MOD_usbmouse_SRCS := $(addprefix sys/dev/usb/,usbmouse_body.c hid_mouse.c)
-MOD_usbmouse_RESIDENT := sys/platform/$(PLATFORM)/usb_load.c
+MOD_usbmouse_RESIDENT := sys/dev/usb/usb_load.c
 
 MODULES += usbkbd
 MOD_usbkbd_ON := pc98 powermac
 MOD_usbkbd_NEED := $(if $(filter powermac,$(PLATFORM)),USB EXEC)
 MOD_usbkbd_OWNER := デバイス固有実装|usb
 MOD_usbkbd_SRCS := $(addprefix sys/dev/usb/,usbkbd_body.c hid_kbd.c hid_kbd_map.c)
-MOD_usbkbd_RESIDENT := sys/platform/$(PLATFORM)/usb_load.c
+MOD_usbkbd_RESIDENT := sys/dev/usb/usb_load.c
 MODULES += usbstor
 MOD_usbstor_ON := pc98 powermac
 MOD_usbstor_NEED := $(if $(filter powermac,$(PLATFORM)),USB EXEC)
 MOD_usbstor_OWNER := デバイス固有実装|usb
 MOD_usbstor_SRCS := $(addprefix sys/dev/usb/,usbstor_body.c usb_blkdev.c umass_bbb.c scsi_cmd.c)
-MOD_usbstor_RESIDENT := sys/platform/$(PLATFORM)/usb_load.c
+MOD_usbstor_RESIDENT := sys/dev/usb/usb_load.c

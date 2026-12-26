@@ -1,4 +1,4 @@
-#include "sys/dev/usb/usb_parts.h"
+#include "usb_parts.h"
 #include "usb_imports.h"
 #include "ohci_imports.h"
 #include "xgip_imports.h"
@@ -6,11 +6,13 @@
 #include "usbstor_imports.h"
 #include "usbmouse_imports.h"
 #include "hidpad_imports.h"
-#include "usb_boot.h"
 #include "platform_module_pair.h"
 #include "config.h"
 #include "os32_generations.h"
 #include "os32_kapi_shared.h"
+
+#include "platform_usb_irq.h"
+#include "sys/kern/irq/irq.h"
 
 extern const u32 usb_kexports[];
 extern const struct module_symbol_contract usb_import_contracts[], usb_export_contracts[];
@@ -32,7 +34,7 @@ extern const struct module_symbol_contract usbmouse_import_contracts[], usbmouse
 extern const u32 hidpad_kexports[];
 extern const struct module_symbol_contract hidpad_import_contracts[], hidpad_export_contracts[];
 
-int pm_usb_load(void)
+int usb_load(void)
 {
     u32 pair = 0;
     int pair_valid = platform_module_pair(&pair);
@@ -82,4 +84,41 @@ int pm_usb_load(void)
         }
     };
     return usb_parts_load(requests, sizeof(requests) / sizeof(requests[0]));
+}
+
+static struct usb_irq_slot {
+    const struct usb_pci_fn *pci;
+    int (*isr)(void *);
+    void *arg;
+} slots[USB_IRQ_SLOTS];
+
+static int dispatch(unsigned irq, void *arg)
+{
+    struct usb_irq_slot *s = arg;
+    (void)irq;
+    return s->isr(s->arg) == USBP_IRQ_HANDLED ? IRQ_HANDLED : IRQ_NONE;
+}
+
+int usbp_irq_attach(const struct usb_pci_fn *f, int (*isr)(void *), void *arg)
+{
+    struct usb_irq_slot *slot = NULL;
+    for (unsigned i = 0; i < USB_IRQ_SLOTS; i++) {
+        if (slots[i].isr && slots[i].pci == f) return -1;
+        if (!slots[i].isr) slot = &slots[i];
+    }
+    if (!slot || !isr || usbp_irq_line(f)) return -1;
+    *slot = (struct usb_irq_slot){f, isr, arg};
+    if (!irq_register(f->irq, dispatch, slot, IRQ_F_SHARED)) return 0;
+    slot->isr = NULL;
+    return -1;
+}
+
+void usbp_irq_detach(const struct usb_pci_fn *f)
+{
+    for (unsigned i = 0; i < USB_IRQ_SLOTS; i++) {
+        struct usb_irq_slot *s = &slots[i];
+        if (!s->isr || s->pci != f) continue;
+        if (!irq_unregister(f->irq, dispatch, s)) s->isr = NULL;
+        return;
+    }
 }

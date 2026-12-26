@@ -3,7 +3,7 @@
 #include "lan_boot.h"
 #include "sys/arch/ppc/kernel_boot.h"
 #define PM_USB_ROOTS 3u
-#define PM_USB_CONTROLLERS 3u
+#include "platform_usb_irq.h"
 #define PM_USB_PAGE 4096u
 #define PM_USB_CFG_ADDR_OFFSET 0x800000u
 #define PM_USB_CFG_DATA_OFFSET 0xc00000u

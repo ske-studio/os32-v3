@@ -184,41 +184,10 @@ static int usb_resident_tick_set(void (*service)(void))
     return 0;
 }
 
-static struct usb_irq_slot {
-    const struct usb_pci_fn *pci;
-    int (*isr)(void *);
-    void *arg;
-} slots[PC98_USB_HCS];
-
-static int dispatch(unsigned irq, void *arg)
+int usbp_irq_line(const struct usb_pci_fn *f)
 {
-    struct usb_irq_slot *s = arg;
-    (void)irq;
-    return s->isr(s->arg) == USBP_IRQ_HANDLED ? IRQ_HANDLED : IRQ_NONE;
-}
-
-int usbp_irq_attach(const struct usb_pci_fn *f, int (*isr)(void *), void *arg)
-{
-    struct usb_irq_slot *slot = NULL;
-    for (unsigned i = 0; i < PC98_USB_HCS; i++) {
-        if (slots[i].isr && slots[i].pci == f) return -1;
-        if (!slots[i].isr) slot = &slots[i];
-    }
-    if (!slot || !isr) return -1;
-    *slot = (struct usb_irq_slot){f, isr, arg};
-    if (!irq_register(f->irq, dispatch, slot, IRQ_F_SHARED)) return 0;
-    slot->isr = NULL;
-    return -1;
-}
-
-void usbp_irq_detach(const struct usb_pci_fn *f)
-{
-    for (unsigned i = 0; i < PC98_USB_HCS; i++) {
-        struct usb_irq_slot *s = &slots[i];
-        if (!s->isr || s->pci != f) continue;
-        if (!irq_unregister(f->irq, dispatch, s)) s->isr = NULL;
-        return;
-    }
+    (void)f;
+    return 0;
 }
 
 void pc98_usb_resident_start(void)
