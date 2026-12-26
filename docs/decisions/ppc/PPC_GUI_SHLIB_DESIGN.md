@@ -73,7 +73,7 @@
 | shlib が無い時 | gshell は始まる。アプリだけ "Error: required shared library is not loaded" | 同じ | 揃える |
 | gshell が無い時 | "gshell load failed -> CUI shell" | 同じ文言 | 揃える (文言を共通の所へ、§3) |
 | 読み込み中の 1 行 | "Loading gshell..."・"Loading shell..." | 今は "Loading /bin/gshell.bin" → PC-98 の文言に | 理由なし → 揃える (G1) |
-| 配置違い・要求版の案内 | "GUI shlib: rebuild required (KAPI data layout) -> CUI shell" ほか。GUI を始めない | 同じ文言・同じ分かれ方。出す先は FB の文字端末 | 文言は揃える。出す面は物理 |
+| 配置違い・要求版の案内 | "GUI shlib: ABI or layout mismatch; rebuild required -> CUI shell" ほか。GUI を始めない | 同じ文言・同じ分かれ方。出す先は FB の文字端末 | 文言は揃える。出す面は物理 |
 | 画面が GUI に使えない時 | 無い | "GUI: display mode not supported -> CUI shell" | 物理 (256 色の表・OF の FB)。PM 決定 9-4 |
 | 音 + GUI のアプリ | 可 (重なりは shlib.c の shlib_sound_acquire) | 可にする (禁止 2 か所を外す) | 理由なし → 揃える (段 G5) |
 | GUI の自動起動 | system.cfg の `GUI=1` (kernel.c の pc98_gui_default) | 同じキー | 揃える |

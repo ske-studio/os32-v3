@@ -72,7 +72,6 @@ extern const struct module_symbol_contract fm_export_contracts[];
 static struct module_handle fm_handle;
 static FmModuleApi candidate;
 static int candidate_valid;
-extern int res_owner_get(void);
 
 static int take_fm(void);
 static void drop_fm(void);
@@ -161,58 +160,9 @@ void fm_pcm86_close(void)
     irq_restore(state);
 }
 
-static int legacy_ready(void)
-{
-    return module_exports(fm_handle) && snd2_chip_implicit(res_owner_get()) == 0;
-}
-
-void opn_write(uchar reg, uchar val)
-{
-    if (legacy_ready()) candidate.opn_write(reg, val);
-}
-void opn_init(void)
-{
-    if (legacy_ready()) candidate.opn_init();
-}
-void fm_set_tone(int ch, const uchar *tone_data)
-{
-    if (module_exports(fm_handle)) candidate.fm_set_tone(ch, tone_data);
-}
-void fm_set_tone_num(int ch, int tone_num)
-{
-    if (legacy_ready()) candidate.fm_set_tone_num(ch, tone_num);
-}
-void fm_note_on(int ch, int note)
-{
-    if (legacy_ready()) candidate.fm_note_on(ch, note);
-}
-void fm_note_off(int ch)
-{
-    if (legacy_ready()) candidate.fm_note_off(ch);
-}
 void fm_all_off(void)
 {
     if (module_exports(fm_handle)) candidate.fm_all_off();
-}
-void ssg_tone(int ch, u16 period)
-{
-    if (legacy_ready()) candidate.ssg_tone(ch, period);
-}
-void ssg_volume(int ch, uchar vol)
-{
-    if (legacy_ready()) candidate.ssg_volume(ch, vol);
-}
-void ssg_noise(uchar period)
-{
-    if (module_exports(fm_handle)) candidate.ssg_noise(period);
-}
-void ssg_mixer(uchar mask)
-{
-    if (module_exports(fm_handle)) candidate.ssg_mixer(mask);
-}
-void ssg_all_off(void)
-{
-    if (legacy_ready()) candidate.ssg_all_off();
 }
 /* V86 owns the board during both transitions. Never acquire a native handle. */
 void ssg_v86_all_off(void)
@@ -291,12 +241,5 @@ int fm_module_load(void)
     if (!rc && !module_exports(fm_handle)) rc = MODULE_INIT_FAILED;
     if (rc) forget_absent_module();
     kprintf(KLOG_ATTR, "[fm] module rc=%d pair=%08x\n", rc, pair);
-    return rc;
-}
-
-int fm_module_abort(void)
-{
-    int rc = module_abort(fm_handle);
-    if (!rc) forget_absent_module();
     return rc;
 }

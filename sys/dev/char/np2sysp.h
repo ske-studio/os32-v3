@@ -26,8 +26,5 @@ void np2_send_val(u32 val);
 
 /* 情報取得ヘルパー */
 int np2_get_version(char *buf, int maxlen);    /* バージョン文字列 */
-int np2_get_cpu(char *buf, int maxlen);        /* CPU種類 */
-int np2_get_clock(char *buf, int maxlen);      /* クロック情報 */
-int np2_check_hostdrv(char *buf, int maxlen);  /* hostdrv対応確認 */
 
 #endif /* NP2SYSP_H */

@@ -456,7 +456,7 @@ python3 tools/gen_memmap.py --manifest --check
    userland をまとめて。順序は問わない)。実機は **FD / CD を入れ直す**
 4. HostDrv + `hsync` だけでは移れない — 旧 `hsync` は名札の `kapi=` を見ないし、
    `/sys` (常駐シェル) が旧いまま新カーネルに載ると起動時に止まる
-   (`FATAL: shell.bin: rebuild required (KAPI data layout)`、FDD の shell があればそちら)
+   (`FATAL: shell.bin: ABI or layout mismatch; rebuild required`、FDD の shell があればそちら)
 
 **同一の形式・ABI・配置・shlib 世代内の機能版更新では「カーネルを先、ユーザーランドを後」** (v64 以降、ユーザー決裁 2026-09-24)。
 データ欄が固定なので、この条件内で新しいカーネルは古いユーザーランドを動かせる。OS32X (現行 v5) の世代照合契約は [KAPI_SPEC.md §4](KAPI_SPEC.md#4-kernelapi-構造体レイアウト)、現行値は [sdk/kapi.json](../sdk/kapi.json) を参照。
@@ -464,7 +464,7 @@ python3 tools/gen_memmap.py --manifest --check
 `hsync` の「配備物の版 > カーネルの版」の拒否 (`reason=kapi_newer_than_kernel`) が止める。
 shlib ローダが要求版で断ったときは、GUI を選んでいても CUI shell で起動し
 `GUI shlib: needs a newer kernel -> CUI shell` (カーネルを先に更新する案内) を出す —
-配置違いの `rebuild required (KAPI data layout)` とは直し方が逆なので案内を分けてある。
+配置違いの `ABI or layout mismatch; rebuild required` とは直し方が逆なので案内を分けてある。
 
 <a id="区画表の移行-v64"></a>
 **v64 の区画表の移行 (NHD、票 TASK_HDD_INSTALL (アーカイブ: `docs/archive/realhw_v21/TASK_HDD_INSTALL.md`) N3)**:

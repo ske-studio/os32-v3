@@ -613,6 +613,14 @@ msgid "format_busy"
 msgstr "device busy or reservation unavailable"
 
 msgctxt "app:sh"
+msgid "format_changed"
+msgstr "medium changed; run format again"
+
+msgctxt "app:sh"
+msgid "format_missing"
+msgstr "no medium or device"
+
+msgctxt "app:sh"
 msgid "format_unknown"
 msgstr "unknown error"
 

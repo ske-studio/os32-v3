@@ -53,9 +53,6 @@ int platform_pci_bind_info_get(int idx, struct pci_bind_info *out);
 /* NP2 detection and information keep the driver's absent-device behavior. */
 int platform_np2_detect(void);
 int platform_np2_get_version(char *buf, int maxlen);
-int platform_np2_get_cpu(char *buf, int maxlen);
-int platform_np2_get_clock(char *buf, int maxlen);
-int platform_np2_check_hostdrv(char *buf, int maxlen);
 
 /* Legacy KCG controls stay in the resident facade, independent of ROM loading. */
 void platform_kcg_init(void);

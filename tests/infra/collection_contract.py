@@ -226,7 +226,10 @@ FIXED_MUTATIONS = {
     ("input_exec_boundary", "link-sh"): (
         "ppc_ignore_child"
     ).split(),
-    ("vfs_large_fd", "pc98"): ["late_size_guard"],
+    ("utils", "pc98"): (
+        "tar_ignore_list_error grep_drop_partial gzip_instead_of_gunzip full_target_retried"
+    ).split(),
+    ("vfs_large_fd", "pc98"): ["open_unknown_mode", "late_size_guard"],
     ("vfs_large_fd", "powermac"): ["seek_low_word"],
     ("vfs_mount_route", "pc98"): (
         "route_slash_pc98 mount_hd00_prefix mount_duplicate mount_next_same_name usr_relative usr_retry"

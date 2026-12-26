@@ -356,6 +356,9 @@ open_probe:
 
 int vfs_open(const char *path, int mode)
 {
+    if (mode & ~(KAPI_O_ACCMODE | KAPI_O_CREAT | KAPI_O_TRUNC |
+                 KAPI_O_EXCL | KAPI_O_LARGEFILE))
+        return OS32_ERR_INVAL;
     return vfs_open_internal(path, mode, res_owner_get(),
                              (const VfsSqliteCookie *)0, 0, VFS_FD_GENERIC);
 }

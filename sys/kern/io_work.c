@@ -13,15 +13,15 @@ static struct {
     u32 budget_us, budget_count, unit_count;
     u8 tier;
     struct {
-        u32 us, count, source, gen, policy;
+        u32 us, count, source, gen;
         const struct io_clock_ops *ops;
         int valid;
     } limit; /* P8 conversions share P1's fixed service table. */
 } slots[IO_SLOTS];
 static unsigned int count, running;
 static volatile u32 pending[3];
-static u32 policy_gen, cache_source, cache_generation, cache_us, pass_count;
-static unsigned int cache_valid, policy_valid, clock_failed;
+static u32 cache_source, cache_generation, cache_us, pass_count;
+static unsigned int cache_valid, clock_failed;
 static unsigned int rounds[2], cursor[2], fair_next;
 static const struct io_clock_ops *clock_ops;
 #ifdef WORK_TIME_DIAG
@@ -88,16 +88,15 @@ int io_slice_begin(struct io_slice *s, u32 budget_us, u32 max_units)
 }
 int io_slice_limit(struct io_slice *s, u32 budget_us, u32 max_units)
 {
-    /* P8: retain conversions by token/policy, like the dispatch budget table.
+    /* P8: retain conversions by clock token, like the dispatch budget table.
      * Sixteen entries match the maximum number of resident providers. */
     static unsigned int next;
-    u32 now, bound_count, policy = io_policy_generation();
+    u32 now, bound_count;
     if (!token_read(s, &now)) return OS32_ERR_AGAIN;
     unsigned int i;
     for (i = 0; i < IO_SLOTS; ++i)
         if (slots[i].limit.valid && slots[i].limit.ops == clock_ops && slots[i].limit.us == budget_us &&
-            slots[i].limit.source == s->clock_source && slots[i].limit.gen == s->clock_generation &&
-            slots[i].limit.policy == policy) break;
+            slots[i].limit.source == s->clock_source && slots[i].limit.gen == s->clock_generation) break;
     if (i < IO_SLOTS) bound_count = slots[i].limit.count;
     else {
         int rc = convert(budget_us, s->clock_source, s->clock_generation, &bound_count);
@@ -105,7 +104,7 @@ int io_slice_limit(struct io_slice *s, u32 budget_us, u32 max_units)
         i = next++ % IO_SLOTS;
         slots[i].limit.us = budget_us; slots[i].limit.count = bound_count;
         slots[i].limit.source = s->clock_source; slots[i].limit.gen = s->clock_generation;
-        slots[i].limit.policy = policy; slots[i].limit.ops = clock_ops; slots[i].limit.valid = 1;
+        slots[i].limit.ops = clock_ops; slots[i].limit.valid = 1;
     }
     u32 elapsed = now - s->start_count;
     u32 remaining = elapsed < s->limit_count ? s->limit_count - elapsed : 0;
@@ -124,25 +123,21 @@ int io_slice_take(struct io_slice *s)
     ++s->units;
     return 1;
 }
-int io_dispatch_running(void) { return running; }
 static int find(u32 id)
 {
     for (unsigned int i = 0; i < count; ++i)
         if (slots[i].desc.id == id) return (int)i;
     return -1;
 }
-/* Internal input work has no row in the user-settable IOT1 table.
- * Registration asks for bounds; refresh asks for the active value. */
 static int service_policy(u32 id, u8 *tier, u32 *budget, u32 *low, u32 *high)
 {
     if (id == IO_SVC_INPUT_REPEAT) {
         *tier = 2;
         *budget = INPUT_REPEAT_US;
-        if (low) *low = *high = INPUT_REPEAT_US;
+        *low = *high = INPUT_REPEAT_US;
         return 0;
     }
-    if (low) return io_policy_limits(id, tier, budget, low, high);
-    return io_policy_lookup(id, tier, budget);
+    return io_policy_limits(id, tier, budget, low, high);
 }
 int io_register(const struct io_desc *d)
 {
@@ -158,7 +153,6 @@ int io_register(const struct io_desc *d)
         return OS32_ERR_INVAL;
     if (find(d->id) >= 0) return OS32_ERR_EXIST;
     if (count == IO_SLOTS) return OS32_ERR_FULL;
-    if (service_policy(d->id, &tier, &budget, 0, 0) < 0) return OS32_ERR_INVAL;
     unsigned int flags = irq_save();
     slots[count].budget_count = slots[count].unit_count = 0; /* skipped until refresh */
     slots[count].limit.valid = 0;
@@ -193,27 +187,6 @@ void io_request(u32 id)
     if (i >= 0) pending[slots[i].tier - 1] |= 1u << i;
     irq_restore(flags);
 }
-static void refresh_policy(void)
-{
-    u32 gen = io_policy_generation();
-    if (policy_valid && policy_gen == gen) return;
-    for (unsigned int i = 0; i < count; ++i) {
-        u8 tier; u32 budget;
-        service_policy(slots[i].desc.id, &tier, &budget, 0, 0);
-        unsigned int flags = irq_save();
-        u32 bit = 1u << i;
-        if (pending[slots[i].tier - 1] & bit) {
-            pending[slots[i].tier - 1] &= ~bit;
-            pending[tier - 1] |= bit;
-        }
-        slots[i].tier = tier;
-        slots[i].budget_us = budget;
-        irq_restore(flags);
-    }
-    policy_gen = gen;
-    policy_valid = 1;
-    cache_valid = 0;
-}
 static int refresh_counts(const struct io_slice *pass, u32 us)
 {
     int same = cache_valid && cache_source == pass->clock_source &&
@@ -227,12 +200,9 @@ static int refresh_counts(const struct io_slice *pass, u32 us)
                         &slots[i].unit_count) < 0 ||
                 convert(slots[i].desc.default_budget_us, pass->clock_source, pass->clock_generation,
                         &slots[i].limit.count) < 0) return 0;
-            /* P8 limits use the default NIC ceiling even when policy raises
-             * its active budget. Prepare it at the P1 round-entry boundary. */
             slots[i].limit.us = slots[i].desc.default_budget_us;
             slots[i].limit.source = pass->clock_source;
             slots[i].limit.gen = pass->clock_generation;
-            slots[i].limit.policy = policy_gen;
             slots[i].limit.ops = clock_ops;
             slots[i].limit.valid = 1;
         }
@@ -272,7 +242,6 @@ int io_dispatch(u32 budget_us)
     if (!budget_us) return OS32_ERR_INVAL;
     running = 1;
     clock_failed = 0;
-    refresh_policy();
     struct io_slice pass = {0};
     u32 visited = 0, now = 0, elapsed = 0;
     unsigned int served = 0, ready = (!!pending[1]) | ((!!pending[2]) << 1);

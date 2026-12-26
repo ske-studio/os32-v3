@@ -7,7 +7,7 @@ int gui_fallback_shlib(struct gui_fallback *out)
     switch (shlib_reject_reason()) {
     case SHLIB_REJECT_LAYOUT:
         *out = (struct gui_fallback){
-            .warning = "GUI shlib: rebuild required (KAPI data layout) -> CUI shell",
+            .warning = "GUI shlib: ABI or layout mismatch; rebuild required -> CUI shell",
         };
         return 1;
     case SHLIB_REJECT_MIN_API:
@@ -29,6 +29,6 @@ void gui_fallback_exec(int rc, int layout_rejected, struct gui_fallback *out)
                  : layout_rejected == EXEC_REJECT_MIN_API
                  ? "gshell requires newer kernel -> CUI shell"
                  : layout_rejected
-                 ? "gshell: rebuild required (KAPI data layout) -> CUI shell"
+                 ? "gshell: ABI or layout mismatch; rebuild required -> CUI shell"
                  : "gshell load failed -> CUI shell";
 }

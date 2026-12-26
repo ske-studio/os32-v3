@@ -135,19 +135,6 @@ u32 kst_exec_tramp_user(void)
     kdi_set_ring3_in_syscall(0);
     if (vfs_devname_user("/") != vfs_devname("/")) bad |= 1u << 3;
 
-    /* (4) path_get_drive / path_get_cwd も同じ */
-    kdi_set_ring3_in_syscall(1);
-    before = path_get_drive_user();
-    if (before != (const char *)addr || kstrcmp(before, path_get_drive()) != 0)
-        bad |= 1u << 4;
-    before = path_get_cwd_user();
-    if (before != (const char *)addr || kstrcmp(before, path_get_cwd()) != 0)
-        bad |= 1u << 4;
-    kdi_set_ring3_in_syscall(0);
-    if (path_get_drive_user() != path_get_drive() ||
-        path_get_cwd_user() != path_get_cwd())
-        bad |= 1u << 4;
-
     /* (5) WM の文脈 (ring3_wm_depth > 0) ではディスパッチ中でも元の番地が
      * 返る — WM はカーネル帯を直接読める常駐側 (2026-09-26)。 */
     kdi_set_ring3_in_syscall(1);

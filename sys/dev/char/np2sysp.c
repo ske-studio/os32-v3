@@ -93,21 +93,3 @@ int np2_get_version(char *buf, int maxlen)
 {
     return np2_query("ver", buf, maxlen, 64);
 }
-
-/* CPU種類取得 */
-int np2_get_cpu(char *buf, int maxlen)
-{
-    return np2_query("cpu", buf, maxlen, 64);
-}
-
-/* クロック取得 */
-int np2_get_clock(char *buf, int maxlen)
-{
-    return np2_query("clock", buf, maxlen, 32);
-}
-
-/* hostdrv対応確認 */
-int np2_check_hostdrv(char *buf, int maxlen)
-{
-    return np2_query("check_hostdrv", buf, maxlen, 32);
-}

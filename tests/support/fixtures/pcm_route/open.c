@@ -220,6 +220,12 @@ static void exercise_hal(const char *scene)
                             .fmt = {44100, 16, 2, SND2_ENC_S16LE, 0}};
     u32 stream;
     require(!pcm_hw_register(), "register PCM backend");
+    desc.flags = 1;
+    require(snd2_stream_open(&desc, &stream) == OS32_ERR_INVAL, "HAL flags");
+    desc.flags = 0;
+    desc.reserved = 1;
+    require(snd2_stream_open(&desc, &stream) == OS32_ERR_INVAL, "HAL reserved");
+    desc.reserved = 0;
     require(!snd2_stream_open(&desc, &stream), "HAL open");
     require(snd2_stream_write(stream, samples, sizeof(samples)) == sizeof(samples),
             "HAL write");
@@ -348,7 +354,7 @@ int main(int argc, char **argv)
     invalid_readback = !strcmp(argv[2], "pi-readback");
     if (stuck_pi || invalid_readback || !strcmp(argv[2], "pi-clear"))
         regs[PCM_I_ALTSTAT] = PCM_ALT_PI;
-    if (stuck) pcm_reclaim(1);
+    if (stuck) snd2_reclaim(1);
     else rc = pcm_close();
     if (stuck_pi || invalid_readback) require(rc == OS32_ERR_IO && route_writes == 1, "legacy close with PI");
     if (stuck || reject_restore || stuck_pi || invalid_readback) {

@@ -9,14 +9,9 @@ static void kernel_shell_fdd_fallback(int layout_bad)
             for (;;) _halt();
         }
         if (layout_bad) {
-            /* 常駐シェルが KAPI データ欄の配置違い (票
-             * TASK_KAPI_DATA_FIELDS)。走らせても malloc が壊れる
-             * ので止める。直し方は /sys の作り直しと配備 — NHD は
-             * エミュレータ停止中に一式、実機は FD / CD の入れ直し。 */
-            kprintf(ATTR_YELLOW, "[boot] FATAL: shell.bin was built for another"
-                    " KAPI data layout (kernel %x)\n",
-                    (u32)KAPI_DATA_FIELDS_OFF);
-            tvram_print(0, 0, "FATAL: shell.bin: rebuild required (KAPI data layout)",
+            /* 世代または配置が異なる常駐シェルは起動できない。 */
+            kprintf(ATTR_YELLOW, "[boot] FATAL: shell.bin: ABI or layout mismatch; rebuild required\n");
+            tvram_print(0, 0, "FATAL: shell.bin: ABI or layout mismatch; rebuild required",
                         TATTR_RED);
             tvram_print(0, 1, "  rebuild /sys (make clean && make all) and deploy it",
                         TATTR_RED);

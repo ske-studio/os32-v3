@@ -8,16 +8,14 @@
 - GETTER/SETTERは値、PTRは番地。データの記号欄は元symbol、名前欄は生成する呼出し名。
 - 生成SETTER/GETTER/PTRは既存公開データの接続であり、新しい状態操作API「3口」とは別勘定（容量には算入）。
 
-現在は264〜270 (push群/stat/read/owner_exit) と303 (drop_count SETTER) を retained とし、
-番号・型・実体を維持する [ABI]。enable/disable は実 TVRAM/cursor の描画試験が使う。
+私有 import は S7 で時計の旧試験用 4 枠、path の写し 2 枠、pcm_open の 1 枠を除き、
+0〜328 に詰めた。番号は .def に従い、kernel と kdebug を対で再生成・再ビルドする。
+公開 KAPI の版と並びは変えない。pcm_open の実体は音の診断と試験が使う。
 
-E08 の時計互換口 127/128/174/175/181/182 は段1から `retained`。
-段2では保存領域・get/set/clear/reset を保持し、時計からの読出し・増分を廃止した。
+con_sink の push 群・stat・read・owner_exit (256〜262) と drop_count SETTER (292) は
+retained。enable/disable は実 TVRAM/cursor の描画試験が使う。
 9 (resume mark) と80 (launch) の自己試験は状態を変更せず0を返す。
-34 (DB)・60 (IRQ reset)・172/173 (IRQ quiet) はホスト試験が使うため実処理を保持する。
-私有ABI印は段1で更新済みで、段2は同じ番号・型・retained指定から再生成する。
-kernel/kdebug は対で再ビルドし、段1以前の契約はABI照合、段2以前の像はPAIR照合で拒否する。
-公開 KAPI `pcm_open`・SDKと製品のクランプ観測口147は変更しない。
+34 (DB)・60 (IRQ reset)・169/170 (IRQ quiet) はホスト試験が使うため実処理を保持する。
 
 | 記号 | 種類 | 呼出し名 |
 |---|---|---|
@@ -65,9 +63,7 @@ kernel/kdebug は対で再ビルドし、段1以前の契約はABI照合、段2�
 | `vfs_devname_user` | FUNC | `vfs_devname_user` |
 | `vfs_devname` | FUNC | `vfs_devname` |
 | `kstrcmp` | FUNC | `kstrcmp` |
-| `path_get_drive_user` | FUNC | `path_get_drive_user` |
 | `path_get_drive` | FUNC | `path_get_drive` |
-| `path_get_cwd_user` | FUNC | `path_get_cwd_user` |
 | `path_get_cwd` | FUNC | `path_get_cwd` |
 | `ring3_wm_enter` | FUNC | `ring3_wm_enter` |
 | `ring3_wm_leave` | FUNC | `ring3_wm_leave` |
@@ -87,16 +83,10 @@ kernel/kdebug は対で再ビルドし、段1以前の契約はABI照合、段2�
 
 | kdebug slot | symbol | 扱い |
 |---:|---|---|
-| 264 | pci_cfg_read32 | retained |
-| 265 | pci_cfg_read16 | retained |
-| 266 | pci_cfg_write32 | retained |
-| 267 | pci_cfg_write16 | retained |
-| 308 | gf_production_selected | retained (P4、HWDEV の診断入口だけが呼ぶ) |
+| 251 | pci_cfg_read32 | retained |
+| 252 | pci_cfg_read16 | retained |
+| 253 | pci_cfg_write32 | retained |
+| 254 | pci_cfg_write16 | retained |
+| 297 | gf_production_selected | retained (P4、HWDEV の診断入口だけが呼ぶ) |
 
-GF だけが使っていた上の口は、既存 201 と同じ `.def` の `retained` で保持する。
-
-> [要確認] 原文の PCI retained slot 264〜267 は現行 .def では 259〜262。264〜270 は con_sink push/stat/read/owner_exit、303 は con_sink_drop_count、308 は gf_production_selected。
-
-順序・型・実装を維持し、private 生成契約のみ再生成する (KAPI と ops の版は不変)。
-
-> [要確認] 現行 sys/kern/module/kdebug_imports.def は index 0〜308 の 309 枠。原文の旧件数は写さず保持契約だけを切り出した。
+GF だけが使っていた上の口は .def の retained で保持する。

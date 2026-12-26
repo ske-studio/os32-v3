@@ -42,18 +42,6 @@ const char *vfs_cwd_user(void) { return tramp_copy(vfs_cwd()); }
 /* ======================================================================== */
 const char *vfs_devname_user(const char *prefix) { return tramp_copy(vfs_devname(prefix)); }
 
-/* ======================================================================== */
-/*  path_get_drive_user / path_get_cwd_user — lib/path.c の 2 本の実体      */
-/*  (票 TASK_HDD_INSTALL 段 2 のレビュー往復 2、KAPI の追加はしない)         */
-/*                                                                          */
-/*  lib/path.c の cur_drive / cur_cwd もカーネル帯の static で、そのまま      */
-/*  返すと CPL=3 の呼び手は読んだ瞬間に fault kill になる (vfs_devname と     */
-/*  同じ種類)。target を差し替え、CPL=3 には同じ 1 本の写しを返す。スロット・*/
-/*  引数・戻り型・版は不変。                                                 */
-/* ======================================================================== */
-const char *path_get_drive_user(void) { return tramp_copy(path_get_drive()); }
-const char *path_get_cwd_user(void)   { return tramp_copy(path_get_cwd()); }
-
 u32 exec_tramp_page_addr(void)
 {
     return V2P(ring3_tramp_raw);

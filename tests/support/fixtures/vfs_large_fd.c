@@ -72,6 +72,7 @@ int probe(void)
     mounts[0] = (MountPoint){.in_use = 1, .prefix = "/", .ops = &fs, .fs_ctx = &length};
     fd_redirect_init();
     length = 1ULL << 31;
+    FAIL_IF(vfs_open("/x", 0x1000) != OS32_ERR_INVAL, "unknown open mode");
     int fd = vfs_open("/x", O_WRONLY | O_CREAT | O_TRUNC);
     FAIL_IF(truncations || length != (1ULL << 31), "refused open truncated the file");
     FAIL_IF(fd != OS32_ERR_OVERFLOW || vfs_open("/x", 0) != OS32_ERR_OVERFLOW, "legacy open");

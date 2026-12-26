@@ -2,7 +2,7 @@
 #define OS32_APP_IDS_H
 
 /* Application/owner ID pool (D3). sys/kern/exec/appslot.h owns the pool; this header
- * only carries the numbers so core code (sys/kern/io_policy.c) can size
+ * only carries the numbers so core code (sys/kern/io_kapi.c) can size
  * per-owner tables without pulling exec types into every image. */
 /* 1 = シェル帯 (CUI シェル / gshell)。sys/kern/gui.h の GUI_SHELL_OWNER と同値。
  * 一致は sys/kern/exec/appslot.c の STATIC_ASSERT が固定する。 */

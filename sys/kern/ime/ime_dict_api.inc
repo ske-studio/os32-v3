@@ -1,36 +1,6 @@
-
-/* Opt-in T4b-7 guest probe. No KAPI argument or normal-build behavior change.
- * 100Hz ticks let keyboard IRQs arrive while internal logging is still active.
- * Force this object to rebuild when toggling KERNEL_CFLAGS_EXTRA (see TDD). */
-#if defined(OS32_RAW_WAIT_LOG_TICKS) && OS32_RAW_WAIT_LOG_TICKS > 0
-#include "io.h"
-#include "port_service.h"
-#ifdef OS32_FEP_MODULE
-#define tick_count ktime_ticks()
-#else
-extern volatile u32 tick_count;
-#endif
-extern int ring3_call_from_user(void);
-static void ime_dict_log_probe(void)
-{
-    if (!ring3_call_from_user()) return;
-    u32 start = tick_count;
-    port_puts("raw_wait LOG BEGIN\r\n");
-    while ((u32)(tick_count - start) < OS32_RAW_WAIT_LOG_TICKS) {
-        u32 tick = tick_count;
-        port_puts(".");
-        while (tick_count == tick) io_wait();
-    }
-    port_puts("\r\nraw_wait LOG END\r\n");
-}
-#endif
-
 int ime_switch_dict(int variant)
 {
     if (!services_public || variant != 1) return OS32_ERR_NOSYS;
-#if defined(OS32_RAW_WAIT_LOG_TICKS) && OS32_RAW_WAIT_LOG_TICKS > 0
-    ime_dict_log_probe();
-#endif
     return 0;
 }
 

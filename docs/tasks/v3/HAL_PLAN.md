@@ -15,7 +15,7 @@
 |---|---|---|
 | 時計 | 両機種の RTC は ClockOps に登録 | 対象経路は分離済み (ver_collect.c は platform_ver_backend と clock_cpu_measured 経由、31abc6102)。 |
 | 入力 A | IME の入力取得と機種別 keymap 登録を移行 | 対象経路は分離済み。E-p/L は main (50f643e、req176)。G/R・S4/G4 の受入は未確認。 |
-| 音 B | PC-98 の CS4231・FM・仮想 OPNA が登録され、段 4 の MUCOM は chip 経由 | 旧 FM/SSG の 6 口は [AV_HAL 設計](../../decisions/sound/AV_HAL_DESIGN.md) の決めで残し、所有は snd2_chip_implicit で HAL を通る (済)。ブザーは機種の口 platform_buzzer_on/off (済)。v1 の PCM は snd2 の上の shim 1 本 (snd2_v1.c、5e28946) で、pcm_cs4231.c の別経路は無い (済)。欠音の観測は閉鎖 ([持越し台帳](../DEFERRED_TESTS.md))。PowerMac PCM は別票。 |
+| 音 B | PC-98 の CS4231・FM・仮想 OPNA が登録され、段 4 の MUCOM は chip 経由 | 旧 FM/SSG の 6 口は KAPI v117 で削除し、chip の口だけにした ([AV_HAL 設計](../../decisions/sound/AV_HAL_DESIGN.md))。ブザーは機種の口 platform_buzzer_on/off (済)。v1 の PCM は snd2 の上の shim 1 本 (snd2_v1.c、5e28946) で、pcm_cs4231.c の別経路は無い (済)。欠音の観測は閉鎖 ([持越し台帳](../DEFERRED_TESTS.md))。PowerMac PCM は別票。 |
 | シリアル C | SerialFS と IME 辞書は PortOps 経由 | 対象経路は分離済み。 |
 | 網 C | SerialFS は net_rx_state を使い、GEM は独立枠。NIC の ID は名前の登録 | PC-98 の SerialFS の LAN 後端 (sfs_session_fg.c) が lan.mod の口を契約ヘッダ経由で呼ぶのは §4 の扱い (今は呼ばず、共通の sfs_link_io.c が担う)。LAN の表示は Ra266 で受入済み (33533f4、台帳の SFS-LAN-NIC-LABEL を 2026-12-17 に閉鎖)。 |
 | 表示 D/E1〜E3 | 登録と選択は機種側、kern の前景処理は HAL 経由 | 旧文字 ROM の KAPI kcg_read_ank/kanji は sys/dev/video/kcg/kcg.c の包みから、登録された KCG 部品 (kcg_read_provider.inc の public_api) を通る。残るのは包みの置き場が sys/dev にあることだけ。Cirrus の CUI↔GUI は受入済み (req181、GFX-HAL-CIRRUS を閉鎖)。S1 は閉鎖 (PLANAR4 は今の矩形コピーのまま)。GFX-VER-TARGET は閉鎖 (12-04)。GeForce の熱停止の GUI への引き渡しは HAL の gfx_display_failed 経由に移した (50b5ac1da、gf4_service_failed から呼ぶ)。熱停止の実機の確認はしていない。 |

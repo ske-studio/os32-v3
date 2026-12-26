@@ -867,7 +867,7 @@
     {
       "stage": "S2",
       "kind": "FUNC",
-      "symbol": "pcm_open",
+      "symbol": "pcm_state",
       "source": "sys/include/pcm_contract.h",
       "context_safe": false,
       "index": 107
@@ -875,18 +875,10 @@
     {
       "stage": "S2",
       "kind": "FUNC",
-      "symbol": "pcm_state",
-      "source": "sys/include/pcm_contract.h",
-      "context_safe": false,
-      "index": 108
-    },
-    {
-      "stage": "S2",
-      "kind": "FUNC",
       "symbol": "pgalloc_alloc_phys",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 109
+      "index": 108
     },
     {
       "stage": "S2",
@@ -894,7 +886,7 @@
       "symbol": "pgalloc_model_state",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 110
+      "index": 109
     },
     {
       "stage": "S2",
@@ -902,7 +894,7 @@
       "symbol": "pit_get_setup",
       "source": "sys/platform/pc98/pit.h",
       "context_safe": false,
-      "index": 111
+      "index": 110
     },
     {
       "stage": "S2",
@@ -910,7 +902,7 @@
       "symbol": "res_owner_get",
       "source": "sys/fs/fd_redirect.h",
       "context_safe": false,
-      "index": 112
+      "index": 111
     },
     {
       "stage": "S2",
@@ -918,7 +910,7 @@
       "symbol": "res_owner_set",
       "source": "sys/fs/fd_redirect.h",
       "context_safe": false,
-      "index": 113
+      "index": 112
     },
     {
       "stage": "S2",
@@ -926,7 +918,7 @@
       "symbol": "ring3_user_range_ok",
       "source": "sys/include/user_read_contract.h",
       "context_safe": false,
-      "index": 114
+      "index": 113
     },
     {
       "stage": "S2",
@@ -934,7 +926,7 @@
       "symbol": "ring3_user_range_writable",
       "source": "sys/kern/exec/exec.h",
       "context_safe": false,
-      "index": 115
+      "index": 114
     },
     {
       "stage": "S2",
@@ -942,7 +934,7 @@
       "symbol": "ring3_user_ranges_writable",
       "source": "sys/kern/exec/exec.h",
       "context_safe": false,
-      "index": 116
+      "index": 115
     },
     {
       "stage": "S2",
@@ -950,7 +942,7 @@
       "symbol": "ring3_wm_enter",
       "source": "sys/kern/exec/exec.h",
       "context_safe": false,
-      "index": 117
+      "index": 116
     },
     {
       "stage": "S2",
@@ -958,7 +950,7 @@
       "symbol": "ring3_wm_leave",
       "source": "sys/kern/exec/exec.h",
       "context_safe": false,
-      "index": 118
+      "index": 117
     },
     {
       "stage": "S2",
@@ -966,7 +958,7 @@
       "symbol": "serial_gate_active",
       "source": "lib/serial_diag.h",
       "context_safe": false,
-      "index": 119
+      "index": 118
     },
     {
       "stage": "S2",
@@ -974,7 +966,7 @@
       "symbol": "serial_puts_polled",
       "source": "lib/serial_diag.h",
       "context_safe": true,
-      "index": 120
+      "index": 119
     },
     {
       "stage": "S2",
@@ -982,7 +974,7 @@
       "symbol": "shell_print",
       "source": "sys/include/console.h",
       "context_safe": false,
-      "index": 121
+      "index": 120
     },
     {
       "stage": "S2",
@@ -990,7 +982,7 @@
       "symbol": "strchr",
       "source": "sys/kern/kstring.h",
       "context_safe": false,
-      "index": 122
+      "index": 121
     },
     {
       "stage": "S2",
@@ -998,7 +990,7 @@
       "symbol": "sys_time_now",
       "source": "sys/include/sys.h",
       "context_safe": false,
-      "index": 123
+      "index": 122
     },
     {
       "stage": "S2",
@@ -1006,7 +998,7 @@
       "symbol": "sys_usable_mem_end",
       "source": "sys/include/sys.h",
       "context_safe": false,
-      "index": 124
+      "index": 123
     },
     {
       "stage": "S2",
@@ -1014,7 +1006,7 @@
       "symbol": "sysclk_detected",
       "source": "sys/platform/pc98/sysclk.h",
       "context_safe": false,
-      "index": 125
+      "index": 124
     },
     {
       "stage": "S2",
@@ -1022,16 +1014,7 @@
       "symbol": "sysclk_hz",
       "source": "sys/platform/pc98/sysclk.h",
       "context_safe": false,
-      "index": 126
-    },
-    {
-      "stage": "S2",
-      "kind": "FUNC",
-      "symbol": "time_test_feed_clear",
-      "source": "sys/kern/time/ktime.h",
-      "context_safe": false,
-      "index": 127,
-      "retained": true
+      "index": 125
     },
     {
       "stage": "S2",
@@ -1039,7 +1022,7 @@
       "symbol": "tvram_readchar_at",
       "source": "sys/include/text_screen.h",
       "context_safe": false,
-      "index": 128
+      "index": 126
     },
     {
       "stage": "S2",
@@ -1047,7 +1030,7 @@
       "symbol": "kctx_irq_depth",
       "source": "sys/kern/irq/irq.h",
       "context_safe": true,
-      "index": 129
+      "index": 127
     },
     {
       "stage": "S2",
@@ -1055,7 +1038,7 @@
       "symbol": "kctx_exc_depth",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": true,
-      "index": 130
+      "index": 128
     },
     {
       "stage": "S2",
@@ -1063,7 +1046,7 @@
       "symbol": "tick_count",
       "source": "sys/include/kernel_tick.h",
       "context_safe": false,
-      "index": 131,
+      "index": 129,
       "retained": true
     },
     {
@@ -1072,7 +1055,7 @@
       "symbol": "resident_heap_peak",
       "source": "sys/kern/exec/exec_heap.h",
       "context_safe": false,
-      "index": 132
+      "index": 130
     },
     {
       "stage": "S2",
@@ -1080,7 +1063,7 @@
       "symbol": "ledger_bad_free",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 133
+      "index": 131
     },
     {
       "stage": "S2",
@@ -1088,7 +1071,7 @@
       "symbol": "ledger_check_fail",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 134
+      "index": 132
     },
     {
       "stage": "S2",
@@ -1096,7 +1079,7 @@
       "symbol": "ledger_exc_ops",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 135
+      "index": 133
     },
     {
       "stage": "S2",
@@ -1104,7 +1087,7 @@
       "symbol": "ledger_irq_ops",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 136
+      "index": 134
     },
     {
       "stage": "S2",
@@ -1112,7 +1095,7 @@
       "symbol": "ledger_region_count",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 137
+      "index": 135
     },
     {
       "stage": "S2",
@@ -1120,7 +1103,7 @@
       "symbol": "paging_memmap_bad_count",
       "source": "sys/kern/mm/paging.h",
       "context_safe": false,
-      "index": 138
+      "index": 136
     },
     {
       "stage": "S2",
@@ -1128,7 +1111,7 @@
       "symbol": "paging_range_reject_count",
       "source": "sys/kern/mm/paging.h",
       "context_safe": false,
-      "index": 139
+      "index": 137
     },
     {
       "stage": "S2",
@@ -1136,7 +1119,7 @@
       "symbol": "ring3_range_reject_addr",
       "source": "sys/kern/exec/exec.h",
       "context_safe": false,
-      "index": 140
+      "index": 138
     },
     {
       "stage": "S2",
@@ -1144,7 +1127,7 @@
       "symbol": "ring3_range_reject_count",
       "source": "sys/kern/exec/exec.h",
       "context_safe": false,
-      "index": 141
+      "index": 139
     },
     {
       "stage": "S2",
@@ -1152,7 +1135,7 @@
       "symbol": "ring3_range_reject_last",
       "source": "sys/kern/exec/exec.h",
       "context_safe": false,
-      "index": 142
+      "index": 140
     },
     {
       "stage": "S2",
@@ -1160,7 +1143,7 @@
       "symbol": "ring3_wm_depth_underflow",
       "source": "sys/kern/exec/exec.h",
       "context_safe": false,
-      "index": 143
+      "index": 141
     },
     {
       "stage": "S2",
@@ -1168,7 +1151,7 @@
       "symbol": "cpu_calib_rounds",
       "source": "sys/hal/time/cpu_calibrate.h",
       "context_safe": false,
-      "index": 144
+      "index": 142
     },
     {
       "stage": "S2",
@@ -1176,7 +1159,7 @@
       "symbol": "cpu_calib_ticks",
       "source": "sys/hal/time/cpu_calibrate.h",
       "context_safe": false,
-      "index": 145
+      "index": 143
     },
     {
       "stage": "S2",
@@ -1184,7 +1167,7 @@
       "symbol": "ktime_clamp_count",
       "source": "sys/kern/time/ktime.h",
       "context_safe": false,
-      "index": 146
+      "index": 144
     },
     {
       "stage": "S2",
@@ -1192,7 +1175,7 @@
       "symbol": "irq_ctx_violations",
       "source": "sys/kern/irq/irq.h",
       "context_safe": false,
-      "index": 147,
+      "index": 145,
       "retained": true
     },
     {
@@ -1201,7 +1184,7 @@
       "symbol": "irq_storm_masked",
       "source": "sys/kern/irq/irq.h",
       "context_safe": false,
-      "index": 148
+      "index": 146
     },
     {
       "stage": "S2",
@@ -1209,7 +1192,7 @@
       "symbol": "irq_line_quarantined",
       "source": "sys/kern/irq/irq.h",
       "context_safe": false,
-      "index": 149
+      "index": 147
     },
     {
       "stage": "S2",
@@ -1217,44 +1200,60 @@
       "symbol": "gui_ime_render_rejected",
       "source": "sys/kern/gui.h",
       "context_safe": false,
-      "index": 150
+      "index": 148
     },
     {
       "stage": "S2",
       "kind": "GETTER",
       "symbol": "ring3_in_syscall",
       "source": "sys/platform/pc98/kdebug/kselftest.c",
+      "context_safe": false,
+      "index": 149
+    },
+    {
+      "stage": "S2",
+      "kind": "SETTER",
+      "symbol": "ring3_in_syscall",
+      "source": "sys/platform/pc98/kdebug/kselftest.c",
+      "context_safe": false,
+      "index": 150
+    },
+    {
+      "stage": "S2",
+      "kind": "GETTER",
+      "symbol": "ring3_wm_depth",
+      "source": "sys/kern/exec/exec.h",
       "context_safe": false,
       "index": 151
     },
     {
       "stage": "S2",
       "kind": "SETTER",
-      "symbol": "ring3_in_syscall",
-      "source": "sys/platform/pc98/kdebug/kselftest.c",
+      "symbol": "ring3_wm_depth",
+      "source": "sys/kern/exec/exec.h",
       "context_safe": false,
       "index": 152
     },
     {
       "stage": "S2",
       "kind": "GETTER",
-      "symbol": "ring3_wm_depth",
-      "source": "sys/kern/exec/exec.h",
+      "symbol": "appslot_trim_epoch",
+      "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
       "index": 153
     },
     {
       "stage": "S2",
       "kind": "SETTER",
-      "symbol": "ring3_wm_depth",
-      "source": "sys/kern/exec/exec.h",
+      "symbol": "appslot_trim_epoch",
+      "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
       "index": 154
     },
     {
       "stage": "S2",
       "kind": "GETTER",
-      "symbol": "appslot_trim_epoch",
+      "symbol": "appslot_trim_request_count",
       "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
       "index": 155
@@ -1262,7 +1261,7 @@
     {
       "stage": "S2",
       "kind": "SETTER",
-      "symbol": "appslot_trim_epoch",
+      "symbol": "appslot_trim_request_count",
       "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
       "index": 156
@@ -1270,7 +1269,7 @@
     {
       "stage": "S2",
       "kind": "GETTER",
-      "symbol": "appslot_trim_request_count",
+      "symbol": "appslot_trim_mark_count",
       "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
       "index": 157
@@ -1278,7 +1277,7 @@
     {
       "stage": "S2",
       "kind": "SETTER",
-      "symbol": "appslot_trim_request_count",
+      "symbol": "appslot_trim_mark_count",
       "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
       "index": 158
@@ -1286,7 +1285,7 @@
     {
       "stage": "S2",
       "kind": "GETTER",
-      "symbol": "appslot_trim_mark_count",
+      "symbol": "appslot_trim_done_count",
       "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
       "index": 159
@@ -1294,7 +1293,7 @@
     {
       "stage": "S2",
       "kind": "SETTER",
-      "symbol": "appslot_trim_mark_count",
+      "symbol": "appslot_trim_done_count",
       "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
       "index": 160
@@ -1302,7 +1301,7 @@
     {
       "stage": "S2",
       "kind": "GETTER",
-      "symbol": "appslot_trim_done_count",
+      "symbol": "appslot_trim_done_reject_count",
       "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
       "index": 161
@@ -1310,7 +1309,7 @@
     {
       "stage": "S2",
       "kind": "SETTER",
-      "symbol": "appslot_trim_done_count",
+      "symbol": "appslot_trim_done_reject_count",
       "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
       "index": 162
@@ -1318,7 +1317,7 @@
     {
       "stage": "S2",
       "kind": "GETTER",
-      "symbol": "appslot_trim_done_reject_count",
+      "symbol": "appslot_reclaim_count",
       "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
       "index": 163
@@ -1326,7 +1325,7 @@
     {
       "stage": "S2",
       "kind": "SETTER",
-      "symbol": "appslot_trim_done_reject_count",
+      "symbol": "appslot_reclaim_count",
       "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
       "index": 164
@@ -1334,7 +1333,7 @@
     {
       "stage": "S2",
       "kind": "GETTER",
-      "symbol": "appslot_reclaim_count",
+      "symbol": "appslot_last_reclaim_id",
       "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
       "index": 165
@@ -1342,7 +1341,7 @@
     {
       "stage": "S2",
       "kind": "SETTER",
-      "symbol": "appslot_reclaim_count",
+      "symbol": "appslot_last_reclaim_id",
       "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
       "index": 166
@@ -1350,23 +1349,25 @@
     {
       "stage": "S2",
       "kind": "GETTER",
-      "symbol": "appslot_last_reclaim_id",
-      "source": "sys/kern/exec/appslot.h",
+      "symbol": "irq_unexpected",
+      "source": "sys/kern/irq/irq.h",
       "context_safe": false,
-      "index": 167
+      "index": 167,
+      "retained": true
     },
     {
       "stage": "S2",
       "kind": "SETTER",
-      "symbol": "appslot_last_reclaim_id",
-      "source": "sys/kern/exec/appslot.h",
+      "symbol": "irq_unexpected",
+      "source": "sys/kern/irq/irq.h",
       "context_safe": false,
-      "index": 168
+      "index": 168,
+      "retained": true
     },
     {
       "stage": "S2",
       "kind": "GETTER",
-      "symbol": "irq_unexpected",
+      "symbol": "irq_test_quiet",
       "source": "sys/kern/irq/irq.h",
       "context_safe": false,
       "index": 169,
@@ -1375,46 +1376,10 @@
     {
       "stage": "S2",
       "kind": "SETTER",
-      "symbol": "irq_unexpected",
+      "symbol": "irq_test_quiet",
       "source": "sys/kern/irq/irq.h",
       "context_safe": false,
       "index": 170,
-      "retained": true
-    },
-    {
-      "stage": "S2",
-      "kind": "GETTER",
-      "symbol": "irq_test_quiet",
-      "source": "sys/kern/irq/irq.h",
-      "context_safe": false,
-      "index": 171,
-      "retained": true
-    },
-    {
-      "stage": "S2",
-      "kind": "SETTER",
-      "symbol": "irq_test_quiet",
-      "source": "sys/kern/irq/irq.h",
-      "context_safe": false,
-      "index": 172,
-      "retained": true
-    },
-    {
-      "stage": "S2",
-      "kind": "GETTER",
-      "symbol": "time_test_feed_n",
-      "source": "sys/kern/time/ktime.h",
-      "context_safe": false,
-      "index": 173,
-      "retained": true
-    },
-    {
-      "stage": "S2",
-      "kind": "SETTER",
-      "symbol": "time_test_feed_n",
-      "source": "sys/kern/time/ktime.h",
-      "context_safe": false,
-      "index": 174,
       "retained": true
     },
     {
@@ -1423,7 +1388,7 @@
       "symbol": "ledger_surfaces",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 175
+      "index": 171
     },
     {
       "stage": "S2",
@@ -1431,7 +1396,7 @@
       "symbol": "ledger_regions",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 176
+      "index": 172
     },
     {
       "stage": "S2",
@@ -1439,7 +1404,7 @@
       "symbol": "ledger_resources",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 177
+      "index": 173
     },
     {
       "stage": "S2",
@@ -1447,7 +1412,7 @@
       "symbol": "irq_lines",
       "source": "sys/kern/irq/irq.h",
       "context_safe": false,
-      "index": 178
+      "index": 174
     },
     {
       "stage": "S2",
@@ -1455,16 +1420,7 @@
       "symbol": "paging_memmap_bad",
       "source": "sys/kern/mm/paging.h",
       "context_safe": false,
-      "index": 179
-    },
-    {
-      "stage": "S2",
-      "kind": "PTR",
-      "symbol": "time_test_feed",
-      "source": "sys/kern/time/ktime.h",
-      "context_safe": false,
-      "index": 180,
-      "retained": true
+      "index": 175
     },
     {
       "stage": "S2",
@@ -1472,7 +1428,7 @@
       "symbol": "kdi_kselftest_count",
       "declaration": "void kdi_kselftest_count(int pass);",
       "context_safe": false,
-      "index": 181
+      "index": 176
     },
     {
       "stage": "S2",
@@ -1480,7 +1436,7 @@
       "symbol": "kdi_kselftest_reset",
       "declaration": "void kdi_kselftest_reset(void);",
       "context_safe": false,
-      "index": 182
+      "index": 177
     },
     {
       "stage": "S2",
@@ -1488,7 +1444,7 @@
       "symbol": "kdi_get_kselftest_pass",
       "declaration": "u32 kdi_get_kselftest_pass(void);",
       "context_safe": false,
-      "index": 183
+      "index": 178
     },
     {
       "stage": "S2",
@@ -1496,7 +1452,7 @@
       "symbol": "kdi_get_kselftest_fail",
       "declaration": "u32 kdi_get_kselftest_fail(void);",
       "context_safe": false,
-      "index": 184
+      "index": 179
     },
     {
       "stage": "S2",
@@ -1504,7 +1460,7 @@
       "symbol": "kdi_kaudit_last_rc",
       "declaration": "int kdi_kaudit_last_rc(int tag);",
       "context_safe": false,
-      "index": 185
+      "index": 180
     },
     {
       "stage": "S2",
@@ -1512,7 +1468,7 @@
       "symbol": "kdi_kaudit_skipped",
       "declaration": "int kdi_kaudit_skipped(int tag);",
       "context_safe": false,
-      "index": 186
+      "index": 181
     },
     {
       "stage": "S3",
@@ -1520,7 +1476,7 @@
       "symbol": "console_hw_cursor_enable",
       "source": "sys/include/console.h",
       "context_safe": false,
-      "index": 187
+      "index": 182
     },
     {
       "stage": "S3",
@@ -1528,7 +1484,7 @@
       "symbol": "exec_ledger_owner",
       "source": "sys/kern/exec/exec.h",
       "context_safe": false,
-      "index": 188
+      "index": 183
     },
     {
       "stage": "S3",
@@ -1536,7 +1492,7 @@
       "symbol": "gfx_get_height",
       "source": "sys/hal/gfx/gfx.h",
       "context_safe": false,
-      "index": 189
+      "index": 184
     },
     {
       "stage": "S3",
@@ -1544,7 +1500,7 @@
       "symbol": "kfree",
       "source": "sys/kern/mm/kmalloc.h",
       "context_safe": false,
-      "index": 190
+      "index": 185
     },
     {
       "stage": "S3",
@@ -1552,7 +1508,7 @@
       "symbol": "kmalloc",
       "source": "sys/kern/mm/kmalloc.h",
       "context_safe": false,
-      "index": 191
+      "index": 186
     },
     {
       "stage": "S3",
@@ -1560,7 +1516,7 @@
       "symbol": "kzalloc",
       "source": "sys/kern/mm/kmalloc.h",
       "context_safe": false,
-      "index": 192
+      "index": 187
     },
     {
       "stage": "S3",
@@ -1568,7 +1524,7 @@
       "symbol": "pegc_restore_text_sync",
       "source": "sys/platform/pc98/video/pc98_video.h",
       "context_safe": false,
-      "index": 193
+      "index": 188
     },
     {
       "stage": "S3",
@@ -1576,7 +1532,7 @@
       "symbol": "v86_cui_display_restore",
       "source": "sys/platform/pc98/legacy/v86_io.h",
       "context_safe": false,
-      "index": 194,
+      "index": 189,
       "retained": true
     },
     {
@@ -1585,7 +1541,7 @@
       "symbol": "v86_gui_refuse",
       "source": "sys/platform/pc98/legacy/v86.h",
       "context_safe": false,
-      "index": 195
+      "index": 190
     },
     {
       "stage": "S3",
@@ -1593,7 +1549,7 @@
       "symbol": "v86_is_active",
       "source": "sys/platform/pc98/legacy/v86.h",
       "context_safe": false,
-      "index": 196
+      "index": 191
     },
     {
       "stage": "S3",
@@ -1601,7 +1557,7 @@
       "symbol": "v86_mem_setup",
       "source": "sys/platform/pc98/legacy/v86_mem.h",
       "context_safe": false,
-      "index": 197
+      "index": 192
     },
     {
       "stage": "S3",
@@ -1609,7 +1565,7 @@
       "symbol": "v86_mem_teardown",
       "source": "sys/platform/pc98/legacy/v86_mem.h",
       "context_safe": false,
-      "index": 198
+      "index": 193
     },
     {
       "stage": "S3",
@@ -1617,7 +1573,7 @@
       "symbol": "v86_pic_set_imr",
       "source": "sys/platform/pc98/legacy/v86_pic.h",
       "context_safe": false,
-      "index": 199
+      "index": 194
     },
     {
       "stage": "S3",
@@ -1625,7 +1581,7 @@
       "symbol": "v86_run_limit",
       "source": "sys/platform/pc98/legacy/v86.h",
       "context_safe": false,
-      "index": 200
+      "index": 195
     },
     {
       "stage": "S3",
@@ -1633,7 +1589,7 @@
       "symbol": "v86_gp_cs",
       "source": "sys/platform/pc98/kdebug/v86_gcap.c",
       "context_safe": true,
-      "index": 201
+      "index": 196
     },
     {
       "stage": "S3",
@@ -1641,7 +1597,7 @@
       "symbol": "v86_gp_ip",
       "source": "sys/platform/pc98/kdebug/v86_gcap.c",
       "context_safe": true,
-      "index": 202
+      "index": 197
     },
     {
       "stage": "S3",
@@ -1649,7 +1605,7 @@
       "symbol": "v86_session",
       "source": "sys/platform/pc98/legacy/v86_mem.h",
       "context_safe": true,
-      "index": 203
+      "index": 198
     },
     {
       "stage": "S3",
@@ -1657,7 +1613,7 @@
       "symbol": "v86_gcap_phase",
       "source": "sys/platform/pc98/legacy/v86_gcap.h",
       "context_safe": true,
-      "index": 204
+      "index": 199
     },
     {
       "stage": "S3",
@@ -1665,7 +1621,7 @@
       "symbol": "v86_gcap_alloc_count",
       "source": "sys/platform/pc98/legacy/v86_gcap.h",
       "context_safe": false,
-      "index": 205
+      "index": 200
     },
     {
       "stage": "S3",
@@ -1673,7 +1629,7 @@
       "symbol": "v86_gcap_free_count",
       "source": "sys/platform/pc98/legacy/v86_gcap.h",
       "context_safe": false,
-      "index": 206
+      "index": 201
     },
     {
       "stage": "S4",
@@ -1681,7 +1637,7 @@
       "symbol": "vfs_read",
       "source": "sys/fs/vfs.h",
       "context_safe": false,
-      "index": 207
+      "index": 202
     },
     {
       "stage": "S4",
@@ -1689,7 +1645,7 @@
       "symbol": "vfs_write",
       "source": "sys/fs/vfs.h",
       "context_safe": false,
-      "index": 208
+      "index": 203
     },
     {
       "stage": "S4",
@@ -1697,7 +1653,7 @@
       "symbol": "vfs_sync",
       "source": "sys/fs/vfs.h",
       "context_safe": false,
-      "index": 209
+      "index": 204
     },
     {
       "stage": "S4",
@@ -1705,7 +1661,7 @@
       "symbol": "boot_image_info",
       "source": "sys/platform/pc98/bootinfo_native.h",
       "context_safe": false,
-      "index": 210
+      "index": 205
     },
     {
       "stage": "S4",
@@ -1713,7 +1669,7 @@
       "symbol": "pgalloc_alloc_n_owner",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 211
+      "index": 206
     },
     {
       "stage": "S4",
@@ -1721,7 +1677,7 @@
       "symbol": "pgalloc_free_n_owner",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 212
+      "index": 207
     },
     {
       "stage": "S4",
@@ -1729,7 +1685,7 @@
       "symbol": "pgalloc_free_pages",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 213
+      "index": 208
     },
     {
       "stage": "S4",
@@ -1737,7 +1693,7 @@
       "symbol": "pgalloc_page_owned",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 214
+      "index": 209
     },
     {
       "stage": "S4",
@@ -1745,7 +1701,7 @@
       "symbol": "memory_boot_slack_first",
       "source": "sys/kern/mm/memory_boot.h",
       "context_safe": false,
-      "index": 215
+      "index": 210
     },
     {
       "stage": "S4",
@@ -1753,7 +1709,7 @@
       "symbol": "unicode_file_debug_phys",
       "source": "sys/kern/console/unicode_file.h",
       "context_safe": false,
-      "index": 216
+      "index": 211
     },
     {
       "stage": "S4",
@@ -1761,7 +1717,7 @@
       "symbol": "unicode_file_lookup",
       "source": "sys/kern/console/unicode_file.h",
       "context_safe": false,
-      "index": 217
+      "index": 212
     },
     {
       "stage": "S4",
@@ -1769,7 +1725,7 @@
       "symbol": "pgalloc_limit_pfn",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 218
+      "index": 213
     },
     {
       "stage": "S4",
@@ -1777,7 +1733,7 @@
       "symbol": "vfs_fstype",
       "source": "sys/fs/vfs.h",
       "context_safe": false,
-      "index": 219
+      "index": 214
     },
     {
       "stage": "S4",
@@ -1785,7 +1741,7 @@
       "symbol": "vfs_stat",
       "source": "sys/fs/vfs.h",
       "context_safe": false,
-      "index": 220
+      "index": 215
     },
     {
       "stage": "S4",
@@ -1793,7 +1749,7 @@
       "symbol": "vfs_open",
       "source": "sys/fs/vfs.h",
       "context_safe": false,
-      "index": 221
+      "index": 216
     },
     {
       "stage": "S4",
@@ -1801,7 +1757,7 @@
       "symbol": "vfs_close",
       "source": "sys/fs/vfs.h",
       "context_safe": false,
-      "index": 222
+      "index": 217
     },
     {
       "stage": "S4",
@@ -1809,7 +1765,7 @@
       "symbol": "vfs_read_fd",
       "source": "sys/fs/vfs.h",
       "context_safe": false,
-      "index": 223
+      "index": 218
     },
     {
       "stage": "S4",
@@ -1817,7 +1773,7 @@
       "symbol": "vfs_write_fd",
       "source": "sys/fs/vfs.h",
       "context_safe": false,
-      "index": 224
+      "index": 219
     },
     {
       "stage": "S4",
@@ -1825,7 +1781,7 @@
       "symbol": "vfs_get_size",
       "source": "sys/fs/vfs.h",
       "context_safe": false,
-      "index": 225
+      "index": 220
     },
     {
       "stage": "S4",
@@ -1833,7 +1789,7 @@
       "symbol": "vfs_rm",
       "source": "sys/fs/vfs.h",
       "context_safe": false,
-      "index": 226
+      "index": 221
     },
     {
       "stage": "S4",
@@ -1841,7 +1797,7 @@
       "symbol": "dma_range_ok",
       "source": "sys/include/dma_contract.h",
       "context_safe": false,
-      "index": 227
+      "index": 222
     },
     {
       "stage": "S4",
@@ -1849,7 +1805,7 @@
       "symbol": "kcg_rom_read_ank",
       "source": "sys/dev/video/kcg/kcg_module.h",
       "context_safe": false,
-      "index": 228
+      "index": 223
     },
     {
       "stage": "S4",
@@ -1857,7 +1813,7 @@
       "symbol": "v86_io_reset_policy",
       "source": "sys/platform/pc98/legacy/v86_io.h",
       "context_safe": false,
-      "index": 229
+      "index": 224
     },
     {
       "stage": "S4",
@@ -1865,7 +1821,7 @@
       "symbol": "paging_pte_flags",
       "source": "sys/kern/mm/paging.h",
       "context_safe": false,
-      "index": 230
+      "index": 225
     },
     {
       "stage": "S5",
@@ -1873,7 +1829,7 @@
       "symbol": "paging_is_present",
       "source": "sys/kern/mm/paging.h",
       "context_safe": false,
-      "index": 231
+      "index": 226
     },
     {
       "stage": "S5",
@@ -1881,7 +1837,7 @@
       "symbol": "paging_map_phys",
       "source": "sys/kern/mm/paging.h",
       "context_safe": false,
-      "index": 232
+      "index": 227
     },
     {
       "stage": "S5",
@@ -1889,7 +1845,7 @@
       "symbol": "paging_pte_raw",
       "source": "sys/kern/mm/paging.h",
       "context_safe": false,
-      "index": 233
+      "index": 228
     },
     {
       "stage": "S5",
@@ -1897,7 +1853,7 @@
       "symbol": "paging_pte_restore",
       "source": "sys/kern/mm/paging.h",
       "context_safe": false,
-      "index": 234
+      "index": 229
     },
     {
       "stage": "S5",
@@ -1905,7 +1861,7 @@
       "symbol": "pci_find",
       "source": "sys/dev/pci/pci.h",
       "context_safe": false,
-      "index": 235
+      "index": 230
     },
     {
       "stage": "S5",
@@ -1913,7 +1869,7 @@
       "symbol": "pci_get",
       "source": "sys/include/pci_contract.h",
       "context_safe": false,
-      "index": 236
+      "index": 231
     },
     {
       "stage": "S5",
@@ -1921,7 +1877,7 @@
       "symbol": "e82557_send",
       "source": "sys/include/lan_contract.h",
       "context_safe": false,
-      "index": 237
+      "index": 232
     },
     {
       "stage": "S5",
@@ -1929,7 +1885,7 @@
       "symbol": "e82557_get_mac",
       "source": "sys/include/lan_contract.h",
       "context_safe": false,
-      "index": 238
+      "index": 233
     },
     {
       "stage": "S5",
@@ -1937,7 +1893,7 @@
       "symbol": "e82557_state",
       "source": "sys/include/lan_contract.h",
       "context_safe": false,
-      "index": 239
+      "index": 234
     },
     {
       "stage": "S5",
@@ -1945,7 +1901,7 @@
       "symbol": "sfs_lan_peer_mac",
       "source": "sys/fs/serialfs/serialfs.h",
       "context_safe": false,
-      "index": 240
+      "index": 235
     },
     {
       "stage": "S5",
@@ -1953,7 +1909,7 @@
       "symbol": "display_text_start",
       "source": "sys/kern/console/display_restore.h",
       "context_safe": false,
-      "index": 241
+      "index": 236
     },
     {
       "stage": "S5",
@@ -1961,7 +1917,7 @@
       "symbol": "serial_get_setup",
       "source": "sys/dev/char/serial.h",
       "context_safe": false,
-      "index": 242
+      "index": 237
     },
     {
       "stage": "S5",
@@ -1969,7 +1925,7 @@
       "symbol": "serial_trygetchar",
       "source": "sys/dev/char/serial.h",
       "context_safe": false,
-      "index": 243
+      "index": 238
     },
     {
       "stage": "S5",
@@ -1977,7 +1933,7 @@
       "symbol": "serial_cmd_port",
       "source": "sys/dev/char/serial_plan.h",
       "context_safe": false,
-      "index": 244
+      "index": 239
     },
     {
       "stage": "S5",
@@ -1985,7 +1941,7 @@
       "symbol": "serial_data_port",
       "source": "sys/dev/char/serial_plan.h",
       "context_safe": false,
-      "index": 245
+      "index": 240
     },
     {
       "stage": "S5",
@@ -1993,7 +1949,7 @@
       "symbol": "serial_txrdy_mask",
       "source": "sys/dev/char/serial_plan.h",
       "context_safe": false,
-      "index": 246
+      "index": 241
     },
     {
       "stage": "S5",
@@ -2001,7 +1957,7 @@
       "symbol": "display_restore_98",
       "source": "sys/kern/console/display_restore.h",
       "context_safe": false,
-      "index": 247
+      "index": 242
     },
     {
       "stage": "S5",
@@ -2009,7 +1965,7 @@
       "symbol": "display_recover_ready",
       "source": "sys/kern/console/display_restore.h",
       "context_safe": false,
-      "index": 248
+      "index": 243
     },
     {
       "stage": "S5",
@@ -2017,7 +1973,7 @@
       "symbol": "display_recover_cell_read",
       "source": "sys/kern/console/display_restore.h",
       "context_safe": false,
-      "index": 249
+      "index": 244
     },
     {
       "stage": "S5",
@@ -2025,7 +1981,7 @@
       "symbol": "display_recover_cell_write",
       "source": "sys/kern/console/display_restore.h",
       "context_safe": false,
-      "index": 250
+      "index": 245
     },
     {
       "stage": "S5",
@@ -2033,7 +1989,7 @@
       "symbol": "serial_checked_begin",
       "source": "sys/dev/char/serial.h",
       "context_safe": false,
-      "index": 251
+      "index": 246
     },
     {
       "stage": "S5",
@@ -2041,7 +1997,7 @@
       "symbol": "serial_checked_ready",
       "source": "sys/dev/char/serial.h",
       "context_safe": false,
-      "index": 252
+      "index": 247
     },
     {
       "stage": "S5",
@@ -2049,7 +2005,7 @@
       "symbol": "serial_checked_put",
       "source": "sys/dev/char/serial.h",
       "context_safe": false,
-      "index": 253
+      "index": 248
     },
     {
       "stage": "S5",
@@ -2057,7 +2013,7 @@
       "symbol": "serial_checked_empty",
       "source": "sys/dev/char/serial.h",
       "context_safe": false,
-      "index": 254
+      "index": 249
     },
     {
       "stage": "S5",
@@ -2065,7 +2021,7 @@
       "symbol": "serial_checked_end",
       "source": "sys/dev/char/serial.h",
       "context_safe": false,
-      "index": 255
+      "index": 250
     },
     {
       "stage": "S5",
@@ -2073,7 +2029,7 @@
       "symbol": "pci_cfg_read32",
       "source": "sys/include/pci_contract.h",
       "context_safe": false,
-      "index": 256,
+      "index": 251,
       "retained": true
     },
     {
@@ -2082,7 +2038,7 @@
       "symbol": "pci_cfg_read16",
       "source": "sys/dev/pci/pci.h",
       "context_safe": false,
-      "index": 257,
+      "index": 252,
       "retained": true
     },
     {
@@ -2091,7 +2047,7 @@
       "symbol": "pci_cfg_write32",
       "source": "sys/dev/pci/pci.h",
       "context_safe": false,
-      "index": 258,
+      "index": 253,
       "retained": true
     },
     {
@@ -2100,7 +2056,7 @@
       "symbol": "pci_cfg_write16",
       "source": "sys/dev/pci/pci.h",
       "context_safe": false,
-      "index": 259,
+      "index": 254,
       "retained": true
     },
     {
@@ -2109,7 +2065,7 @@
       "symbol": "hwdev_module_ops",
       "source": "sys/dev/hwdev/hwdev_module.h",
       "context_safe": false,
-      "index": 260
+      "index": 255
     },
     {
       "stage": "S6",
@@ -2117,7 +2073,7 @@
       "symbol": "con_sink_push_print",
       "source": "sys/include/con_sink.h",
       "context_safe": false,
-      "index": 261,
+      "index": 256,
       "retained": true
     },
     {
@@ -2126,7 +2082,7 @@
       "symbol": "con_sink_push_clear",
       "source": "sys/include/con_sink.h",
       "context_safe": false,
-      "index": 262,
+      "index": 257,
       "retained": true
     },
     {
@@ -2135,7 +2091,7 @@
       "symbol": "con_sink_push_cursor",
       "source": "sys/include/con_sink.h",
       "context_safe": false,
-      "index": 263,
+      "index": 258,
       "retained": true
     },
     {
@@ -2144,7 +2100,7 @@
       "symbol": "con_sink_push_exit",
       "source": "sys/include/con_sink.h",
       "context_safe": false,
-      "index": 264,
+      "index": 259,
       "retained": true
     },
     {
@@ -2153,7 +2109,7 @@
       "symbol": "con_sink_stat",
       "source": "sys/include/con_sink.h",
       "context_safe": false,
-      "index": 265,
+      "index": 260,
       "retained": true
     },
     {
@@ -2162,7 +2118,7 @@
       "symbol": "con_sink_read",
       "source": "sys/include/con_sink.h",
       "context_safe": false,
-      "index": 266,
+      "index": 261,
       "retained": true
     },
     {
@@ -2171,7 +2127,7 @@
       "symbol": "con_sink_owner_exit",
       "source": "sys/include/con_sink.h",
       "context_safe": false,
-      "index": 267,
+      "index": 262,
       "retained": true
     },
     {
@@ -2180,7 +2136,7 @@
       "symbol": "appslot_cur",
       "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
-      "index": 268
+      "index": 263
     },
     {
       "stage": "S6",
@@ -2188,7 +2144,7 @@
       "symbol": "appslot_gfx_owner",
       "source": "sys/kern/exec/appslot.h",
       "context_safe": false,
-      "index": 269
+      "index": 264
     },
     {
       "stage": "S6",
@@ -2196,7 +2152,7 @@
       "symbol": "con_sink_reader_get",
       "source": "sys/include/con_sink.h",
       "context_safe": false,
-      "index": 270
+      "index": 265
     },
     {
       "stage": "S6",
@@ -2204,7 +2160,7 @@
       "symbol": "kbd_inject",
       "source": "sys/include/kbd_inject.h",
       "context_safe": false,
-      "index": 271
+      "index": 266
     },
     {
       "stage": "S6",
@@ -2212,7 +2168,7 @@
       "symbol": "kbd_inject_pending",
       "source": "sys/include/kbd_inject.h",
       "context_safe": false,
-      "index": 272
+      "index": 267
     },
     {
       "stage": "S6",
@@ -2220,7 +2176,7 @@
       "symbol": "kbd_inject_take",
       "source": "sys/include/kbd_inject.h",
       "context_safe": false,
-      "index": 273
+      "index": 268
     },
     {
       "stage": "S6",
@@ -2228,7 +2184,7 @@
       "symbol": "kbd_inject_peek",
       "source": "sys/include/kbd_inject.h",
       "context_safe": false,
-      "index": 274
+      "index": 269
     },
     {
       "stage": "S6",
@@ -2236,7 +2192,7 @@
       "symbol": "kbd_inject_discard",
       "source": "sys/include/kbd_inject.h",
       "context_safe": false,
-      "index": 275
+      "index": 270
     },
     {
       "stage": "S6",
@@ -2244,7 +2200,7 @@
       "symbol": "kdi_selftest_inj_push",
       "source": "sys/include/kselftest_probe.h",
       "context_safe": false,
-      "index": 276
+      "index": 271
     },
     {
       "stage": "S6",
@@ -2252,7 +2208,7 @@
       "symbol": "ledger_surface_create",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 277
+      "index": 272
     },
     {
       "stage": "S6",
@@ -2260,7 +2216,7 @@
       "symbol": "ledger_surface_release",
       "source": "sys/kern/mm/pgalloc.h",
       "context_safe": false,
-      "index": 278
+      "index": 273
     },
     {
       "stage": "S6",
@@ -2268,7 +2224,7 @@
       "symbol": "lease_acquire",
       "source": "sys/kern/exec/lease.h",
       "context_safe": false,
-      "index": 279
+      "index": 274
     },
     {
       "stage": "S6",
@@ -2276,7 +2232,7 @@
       "symbol": "lease_check",
       "source": "sys/kern/exec/lease.h",
       "context_safe": false,
-      "index": 280
+      "index": 275
     },
     {
       "stage": "S6",
@@ -2284,7 +2240,7 @@
       "symbol": "lease_release",
       "source": "sys/kern/exec/lease.h",
       "context_safe": false,
-      "index": 281
+      "index": 276
     },
     {
       "stage": "S6",
@@ -2292,7 +2248,7 @@
       "symbol": "lease_revoke_all",
       "source": "sys/kern/exec/lease.h",
       "context_safe": false,
-      "index": 282
+      "index": 277
     },
     {
       "stage": "S6",
@@ -2300,7 +2256,7 @@
       "symbol": "paging_as_audit",
       "source": "sys/kern/mm/paging.h",
       "context_safe": false,
-      "index": 283
+      "index": 278
     },
     {
       "stage": "S6",
@@ -2308,7 +2264,7 @@
       "symbol": "paging_lease_pte",
       "source": "sys/kern/mm/paging.h",
       "context_safe": false,
-      "index": 284
+      "index": 279
     },
     {
       "stage": "S6",
@@ -2316,7 +2272,7 @@
       "symbol": "paging_load_cr3",
       "source": "sys/kern/mm/paging.h",
       "context_safe": false,
-      "index": 285
+      "index": 280
     },
     {
       "stage": "S6",
@@ -2324,7 +2280,7 @@
       "symbol": "shlib_read_page",
       "source": "sys/kern/mm/shlib.h",
       "context_safe": false,
-      "index": 286
+      "index": 281
     },
     {
       "stage": "S6",
@@ -2332,7 +2288,7 @@
       "symbol": "kdi_selftest_lease_result",
       "source": "sys/include/kselftest_probe.h",
       "context_safe": false,
-      "index": 287
+      "index": 282
     },
     {
       "stage": "S6",
@@ -2340,7 +2296,7 @@
       "symbol": "kdi_selftest_exec_view",
       "source": "sys/include/kselftest_probe.h",
       "context_safe": false,
-      "index": 288
+      "index": 283
     },
     {
       "stage": "S6",
@@ -2348,7 +2304,7 @@
       "symbol": "vfs_cwd_user",
       "source": "sys/kern/exec/exec.h",
       "context_safe": false,
-      "index": 289
+      "index": 284
     },
     {
       "stage": "S6",
@@ -2356,7 +2312,7 @@
       "symbol": "vfs_cwd",
       "source": "sys/fs/vfs.h",
       "context_safe": false,
-      "index": 290
+      "index": 285
     },
     {
       "stage": "S6",
@@ -2364,7 +2320,7 @@
       "symbol": "vfs_devname_user",
       "source": "sys/kern/exec/exec.h",
       "context_safe": false,
-      "index": 291
+      "index": 286
     },
     {
       "stage": "S6",
@@ -2372,15 +2328,7 @@
       "symbol": "vfs_devname",
       "source": "sys/fs/vfs.h",
       "context_safe": false,
-      "index": 292
-    },
-    {
-      "stage": "S6",
-      "kind": "FUNC",
-      "symbol": "path_get_drive_user",
-      "source": "sys/kern/exec/exec.h",
-      "context_safe": false,
-      "index": 293
+      "index": 287
     },
     {
       "stage": "S6",
@@ -2388,15 +2336,7 @@
       "symbol": "path_get_drive",
       "source": "lib/path.h",
       "context_safe": false,
-      "index": 294
-    },
-    {
-      "stage": "S6",
-      "kind": "FUNC",
-      "symbol": "path_get_cwd_user",
-      "source": "sys/kern/exec/exec.h",
-      "context_safe": false,
-      "index": 295
+      "index": 288
     },
     {
       "stage": "S6",
@@ -2404,7 +2344,7 @@
       "symbol": "path_get_cwd",
       "source": "lib/path.h",
       "context_safe": false,
-      "index": 296
+      "index": 289
     },
     {
       "stage": "S6",
@@ -2412,7 +2352,7 @@
       "symbol": "os32x_layout_check",
       "source": "sys/kern/exec/os32x_hdr.h",
       "context_safe": false,
-      "index": 297
+      "index": 290
     },
     {
       "stage": "S6",
@@ -2420,7 +2360,7 @@
       "symbol": "kbd_inject_drop_count",
       "source": "sys/include/kbd_inject.h",
       "context_safe": false,
-      "index": 298
+      "index": 291
     },
     {
       "stage": "S6",
@@ -2428,7 +2368,7 @@
       "symbol": "con_sink_drop_count",
       "source": "sys/include/con_sink.h",
       "context_safe": false,
-      "index": 299,
+      "index": 292,
       "retained": true
     },
     {
@@ -2437,7 +2377,7 @@
       "symbol": "kbd_inject_drop_count",
       "source": "sys/include/kbd_inject.h",
       "context_safe": false,
-      "index": 300
+      "index": 293
     },
     {
       "stage": "S6",
@@ -2445,7 +2385,7 @@
       "symbol": "ring3_ls_start",
       "source": "sys/kern/exec/ring3_ls.h",
       "context_safe": false,
-      "index": 301
+      "index": 294
     },
     {
       "stage": "S6",
@@ -2453,7 +2393,7 @@
       "symbol": "ring3_ls_end",
       "source": "sys/kern/exec/ring3_ls.h",
       "context_safe": false,
-      "index": 302
+      "index": 295
     },
     {
       "stage": "S6",
@@ -2461,7 +2401,7 @@
       "symbol": "__kernel_resident_end",
       "source": "sys/include/memmap.h",
       "context_safe": false,
-      "index": 303
+      "index": 296
     },
     {
       "stage": "S6",
@@ -2469,11 +2409,11 @@
       "symbol": "gf_production_selected",
       "source": "sys/include/gf_production.h",
       "context_safe": false,
-      "index": 304,
+      "index": 297,
       "retained": true
     },
     {
-      "index": 305,
+      "index": 298,
       "symbol": "geforce_foundation_ops",
       "source": "sys/dev/video/geforce/geforce_module.h",
       "kind": "FUNC",
@@ -2482,7 +2422,7 @@
       "retained": true
     },
     {
-      "index": 306,
+      "index": 299,
       "symbol": "geforce_accel_ops",
       "source": "sys/dev/video/geforce/geforce_module.h",
       "kind": "FUNC",
@@ -2491,7 +2431,7 @@
       "retained": true
     },
     {
-      "index": 307,
+      "index": 300,
       "symbol": "gfx_present",
       "source": "sys/hal/gfx/gfx.h",
       "kind": "FUNC",
@@ -2500,7 +2440,7 @@
       "retained": true
     },
     {
-      "index": 308,
+      "index": 301,
       "symbol": "gfx_init",
       "source": "sys/hal/gfx/gfx.h",
       "kind": "FUNC",
@@ -2509,7 +2449,7 @@
       "retained": true
     },
     {
-      "index": 309,
+      "index": 302,
       "symbol": "gfx_shutdown",
       "source": "sys/hal/gfx/gfx.h",
       "kind": "FUNC",
@@ -2518,7 +2458,7 @@
       "retained": true
     },
     {
-      "index": 310,
+      "index": 303,
       "symbol": "pci_hwb_read",
       "source": "sys/include/pci_hwb_contract.h",
       "kind": "FUNC",
@@ -2527,7 +2467,7 @@
       "retained": false
     },
     {
-      "index": 311,
+      "index": 304,
       "symbol": "pci_hwb_write",
       "source": "sys/include/pci_hwb_contract.h",
       "kind": "FUNC",
@@ -2536,7 +2476,7 @@
       "retained": false
     },
     {
-      "index": 312,
+      "index": 305,
       "symbol": "exec_hwb_abort_take",
       "source": "sys/kern/exec/exec_hwb.h",
       "kind": "FUNC",
@@ -2545,7 +2485,7 @@
       "retained": false
     },
     {
-      "index": 313,
+      "index": 306,
       "symbol": "geforce_resource_lookup",
       "source": "sys/dev/video/geforce/geforce_module.h",
       "kind": "FUNC",
@@ -2554,7 +2494,7 @@
       "retained": true
     },
     {
-      "index": 314,
+      "index": 307,
       "symbol": "paging_device_map",
       "source": "sys/kern/mm/paging.h",
       "kind": "FUNC",
@@ -2563,7 +2503,7 @@
       "retained": true
     },
     {
-      "index": 315,
+      "index": 308,
       "symbol": "paging_device_unmap",
       "source": "sys/kern/mm/paging.h",
       "kind": "FUNC",
@@ -2572,7 +2512,7 @@
       "retained": true
     },
     {
-      "index": 316,
+      "index": 309,
       "symbol": "trident_diagnostic_ops",
       "source": "sys/dev/video/trident/trident_module.h",
       "kind": "FUNC",
@@ -2586,7 +2526,7 @@
       "symbol": "debug_probe_control",
       "source": "sys/include/debug_probe.h",
       "context_safe": false,
-      "index": 317,
+      "index": 310,
       "retained": true
     },
     {
@@ -2595,7 +2535,7 @@
       "symbol": "legacy_lowmap_busy",
       "source": "sys/include/legacy_guest.h",
       "context_safe": false,
-      "index": 318,
+      "index": 311,
       "retained": true
     },
     {
@@ -2604,7 +2544,7 @@
       "symbol": "v86_bios_real_lowmem",
       "source": "sys/platform/pc98/bios_snapshot.h",
       "context_safe": true,
-      "index": 319,
+      "index": 312,
       "retained": true
     },
     {
@@ -2613,7 +2553,7 @@
       "symbol": "pci_bar_get",
       "source": "sys/dev/pci/pci.h",
       "context_safe": false,
-      "index": 320,
+      "index": 313,
       "retained": true
     },
     {
@@ -2622,7 +2562,7 @@
       "symbol": "path_set_drive",
       "source": "lib/path.h",
       "context_safe": false,
-      "index": 321
+      "index": 314
     },
     {
       "stage": "S6",
@@ -2630,7 +2570,7 @@
       "symbol": "path_set_cwd",
       "source": "lib/path.h",
       "context_safe": false,
-      "index": 322
+      "index": 315
     },
     {
       "stage": "S6",
@@ -2638,10 +2578,10 @@
       "symbol": "path_init",
       "source": "lib/path.h",
       "context_safe": false,
-      "index": 323
+      "index": 316
     },
     {
-      "index": 324,
+      "index": 317,
       "symbol": "input_display_restore_drain",
       "source": "sys/input/input_context.h",
       "kind": "FUNC",
@@ -2650,7 +2590,7 @@
       "retained": true
     },
     {
-      "index": 325,
+      "index": 318,
       "symbol": "dma_chan_acquire",
       "source": "sys/dev/dma/dma8237.h",
       "kind": "FUNC",
@@ -2658,7 +2598,7 @@
       "context_safe": false
     },
     {
-      "index": 326,
+      "index": 319,
       "symbol": "dma_chan_release",
       "source": "sys/dev/dma/dma8237.h",
       "kind": "FUNC",
@@ -2666,7 +2606,7 @@
       "context_safe": false
     },
     {
-      "index": 327,
+      "index": 320,
       "symbol": "paging_gfx2_map",
       "source": "sys/kern/mm/paging.h",
       "kind": "FUNC",
@@ -2674,7 +2614,7 @@
       "context_safe": false
     },
     {
-      "index": 328,
+      "index": 321,
       "symbol": "paging_lease_unmap",
       "source": "sys/kern/mm/paging.h",
       "kind": "FUNC",
@@ -2682,7 +2622,7 @@
       "context_safe": false
     },
     {
-      "index": 329,
+      "index": 322,
       "symbol": "pgalloc_arena_end",
       "source": "sys/kern/mm/pgalloc.h",
       "kind": "FUNC",
@@ -2690,7 +2630,7 @@
       "context_safe": false
     },
     {
-      "index": 330,
+      "index": 323,
       "symbol": "arch_video_wc_active",
       "source": "sys/include/video_wc.h",
       "kind": "FUNC",
@@ -2698,7 +2638,7 @@
       "context_safe": false
     },
     {
-      "index": 331,
+      "index": 324,
       "symbol": "gfx_screen_info",
       "source": "sys/hal/gfx/gfx.h",
       "kind": "FUNC",
@@ -2706,7 +2646,7 @@
       "context_safe": false
     },
     {
-      "index": 332,
+      "index": 325,
       "symbol": "gfx_surface_source",
       "source": "sys/hal/gfx/gfx.h",
       "kind": "FUNC",
@@ -2714,7 +2654,7 @@
       "context_safe": false
     },
     {
-      "index": 333,
+      "index": 326,
       "symbol": "vfs_mkdir",
       "source": "sys/fs/vfs.h",
       "kind": "FUNC",
@@ -2722,7 +2662,7 @@
       "context_safe": false
     },
     {
-      "index": 334,
+      "index": 327,
       "symbol": "con_sink_is_enabled",
       "source": "sys/include/con_sink.h",
       "kind": "FUNC",
@@ -2730,7 +2670,7 @@
       "context_safe": false
     },
     {
-      "index": 335,
+      "index": 328,
       "symbol": "gfx_is_started",
       "source": "sys/hal/gfx/gfx.h",
       "kind": "FUNC",

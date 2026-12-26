@@ -18,7 +18,7 @@
 /*  ページの中身 (`ring3_trampoline_init` が組む順):                         */
 /*                                                                          */
 /*    +0                      : ユーザ可視の KernelAPI 表 (magic/version/    */
-/*                              関数ポインタ KAPI_FUNC_CAPACITY 本/データ 2 個) */
+/*                              データ 2 個/関数ポインタ KAPI_FUNC_CAPACITY 本) */
 /*    +RING3_USTR_STUB_OFF    : int 0x80 スタブ 8 B × KAPI_FUNC_CAPACITY    */
 /*                              (予約スロット込み、票 TASK_KAPI_DATA_FIELDS)  */
 /*    +RING3_USTR_OFF         : ここ (写し場 RING3_USTR_CAP バイト)          */
@@ -40,9 +40,8 @@
 #define RING3_USTR_STUB_OFF 4096u
 #define RING3_TRAMP_BYTES (2u * RING3_USTR_STUB_OFF)
 #define RING3_USTR_OFF ((u32)sizeof(KernelAPI))
-/* 写し場の大きさ。パス 1 本が入れば足りる。いま写しを返すのは 4 本
- * (sys_getcwd = vfs_cwd_user、vfs_devname_user、path_get_drive_user、
- * path_get_cwd_user — sys/kern/exec/exec.c の tramp_copy)。どれも OS32_MAX_PATH 以内。 */
+/* 写し場の大きさ。パス 1 本が入れば足りる。いま写しを返すのは 2 本
+ * (vfs_cwd_user と vfs_devname_user)。どちらも OS32_MAX_PATH 以内。 */
 #define RING3_USTR_CAP       ((u32)OS32_MAX_PATH)
 #define RING3_LS_SHIM_OFF (RING3_USTR_STUB_OFF + KAPI_FUNC_CAPACITY * KAPI_STUB_SIZE)
 

@@ -64,9 +64,5 @@
 #define SSG_REG_ENV_HI       0x0C
 #define SSG_REG_ENV_SHAPE    0x0D
 
-/* ======== SSG周波数マクロ ======== */
-/* Period = 3993600 / (4 × 16 × freq) = 62400 / freq */
-#define SSG_PERIOD_CLOCK_HZ 62400UL
-#define SSG_PERIOD(freq)  ((u16)(SSG_PERIOD_CLOCK_HZ / (freq)))
-
+void ssg_all_off(void);
 #endif /* __FM_H */

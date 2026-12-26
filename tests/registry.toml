@@ -888,7 +888,7 @@ limits = "実スタブ本体を実行。特権命令・ゲストフレーム・P
 gates = ["push", "main"]
 mutations = [
  { id = "repeat_single_irq", config = "pc98", when = "after_build", replace = "sys/kern/irq/irq_math.c", old = "ln->count < IRQ_SHARED_MIN_HANDLERS ? 1 : IRQ_DISPATCH_PASSES", new = "IRQ_DISPATCH_PASSES", fail = "FM only" },
- { id = "v86_native_acquire", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "if (module_exports(fm_handle)) candidate.ssg_all_off();", new = "ssg_all_off();", fail = "native FM after V86" },
+ { id = "v86_native_acquire", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/fm_module.c", old = "if (module_exports(fm_handle)) candidate.ssg_all_off();", new = "(void)module_exports(fm_handle);", fail = "native FM after V86" },
  { id = "stop_owned_fifo", config = "pc98", when = "after_build", replace = "sys/dev/sound/fm/opn_chip.c", old = "chip->fifo_port && !chip->shared->pcm", new = "chip->fifo_port", fail = "active FIFO stopped" },
  { id = "native_as_absent", config = "pc98", when = "after_build", replace = "sys/platform/pc98/irq_policy.c", old = "pcm86_line = hold_mask = 1;", new = "pcm86_line = hold_mask = 1; platform_fm_release_irq12();", fail = "native reused absent" },
  { id = "early_mouse_reflection", config = "pc98", when = "after_build", replace = "sys/arch/x86/kernel/isr_stub.asm", old = "        call    mouse_irq_handler\n\n        ;; スレーブPICにEOI送出 (PC-98: ポート 0x08)\n        mov     al, OCW2_EOI\n        out     PIC2_CMD, al\n        ;; マスタPICにもEOI送出 (カスケード)\n        out     PIC1_CMD, al\n\n        V86_REFLECT 13", new = "        call    mouse_irq_handler\n        V86_REFLECT 13\n\n        ;; スレーブPICにEOI送出 (PC-98: ポート 0x08)\n        mov     al, OCW2_EOI\n        out     PIC2_CMD, al\n        ;; マスタPICにもEOI送出 (カスケード)\n        out     PIC1_CMD, al", fail = "mouse EOI before reflection" },
@@ -994,6 +994,7 @@ limits = "PCM 実入口と 8237 所有表のホスト模型。実機の配線と
 gates = ["push", "main"]
 weekly_only = ["pc98"]
 mutations = [
+ { id = "snd2_ignore_reserved", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_caps.c", old = " || desc->reserved", new = " || 0", fail = "HAL reserved" },
  { id = "allow_dma_bank_cross", config = "pc98", when = "after_build", replace = "sys/dev/dma/dma8237_math.c", old = "if (dma_crosses_64k(phys, bytes)) return DMA_ERR_ARG;", new = "/* allow crossing */", fail = "invalid DMA setup ch 3 bytes 16384" },
  { id = "read_on_invalid_setup", config = "pc98", when = "after_build", replace = "sys/dev/dma/dma8237.c", old = "rc = dma_check_args(ch, phys, bytes, dir, mode);", new = "(void)inp(DMA8237_STATUS); rc = dma_check_args(ch, phys, bytes, dir, mode);", fail = "invalid DMA setup ch 4 bytes 512" },
  { id = "unpublished_bad_rate", config = "pc98", when = "after_build", replace = "sys/hal/sound/snd2_v1.c", old = "return supported ? OS32_ERR_NOSYS : OS32_ERR_INVAL;", new = "return supported ? OS32_ERR_NOSYS : 0;", fail = "unpublished PCM rate refused" },
@@ -5692,7 +5693,7 @@ mutations = [
 id = "install_replace"
 class = "fdcmd"
 x86_seconds = { pc98 = 58 }
-spec = { path = "docs/KAPI_SPEC.md", section = "HDD の全体置換 (v94)" }
+spec = { path = "docs/KAPI_SPEC.md", section = "HDD の全体置換" }
 subsystem = "fs"
 level = "L2"
 sources = ["sdk/include/stat32.h", "lib/bootjson.c", "lib/bootjson.h", "lib/corejson", "sys/fs/ext2/ext2_features.h", "tests/support/fixtures/fail.h", "userland/lib/msg", "tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/system/ext2_need.h", "sys/hal/block/dev.h", "sys/platform/powermac/partition_view.c", "sys/hal/block/dev.c", "make:pc98-dev-iso", "make:private-iso", "tests/infra/ppc_fd_media.py", "userland/system/cdinst.c", "userland/system/install.c", "userland/system/inst_hdd.c", "userland/system/inst_hdd.h", "userland/system/inst_disk.c", "userland/system/inst_disk.h", "userland/shell/hdprep_plan.h", "userland/lib/rt/pkg.c", "sys/platform/pc98/platform_install_layout.h", "sys/platform/pc98/install_target.c", "sys/platform/powermac/install_target.c", "sys/platform/powermac/platform_install_layout.h", "sys/platform/powermac/install_backend.c", "sys/kern/dev/install_management.c", "sys/include/install_medium.h", "sys/include/inst_target.h", "sys/include/hdprep_plan_contract.h", "sdk/kapi.json", "sys/kapi/kapi_generated.c", "tools/mkpkg.py", "tools/ops/kernel_includes.py", "tests/support/fixtures/install_replace", "tests/support/fixtures/input_policy/arch_io.h", "tests/support/fixtures/input_policy/include/string.h", "sys/kern/kstring_c.c", "lib/crc32_core.inc", "lib/path.h", "lib/sqlite3/os32_sqlite_vfs.h", "sdk/include/os32", "sys/arch/x86/arch_abi.h", "sys/arch/x86/arch_cpu.h", "sys/arch/x86/kernel/gdt.h", "sys/arch/x86/kernel/tss.h", "sys/arch/x86/x86_flags.h", "sys/dev/ata/ide.h", "sys/fs/ext2/ext2.h", "sys/fs/ext2/ext2_ctx.h", "sys/fs/ext2/ext2_layout.c", "sys/fs/ext2/ext2_layout.h", "sys/fs/ext2/ext2_priv.h", "sys/fs/fd_redirect.h", "sys/fs/pc98pt.c", "sys/fs/pc98pt.h", "sys/fs/pipe_buffer.h", "sys/fs/serialfs/serialfs.h", "sys/fs/serialfs/sfs_client.h", "sys/fs/serialfs/sfs_proto.h", "sys/fs/vfs.h", "sys/hal/gfx/gfx.h", "sys/hal/gfx/palette.h", "lib/gfx2_pixel.h", "sys/hal/input/input_service.h", "sys/hal/input/pointer_service.h", "sys/hal/time/clock_service.h", "sys/include/abi.h", "sys/include/appmem_types.h", "sys/include/av_contract.h", "sys/include/boot_token.h", "sys/include/bootinfo.h", "sys/include/callconv.h", "sys/include/con_sink.h", "sys/include/config.h", "sys/include/console.h", "sys/include/cpu.h", "sys/include/endian_le.h", "sys/include/exec_caller_contract.h", "sys/include/ext2_medium_contract.h", "sys/include/fm_contract.h", "sys/include/gfx_format.h", "sys/include/gfx_hal.h", "sys/include/gfx_mode.h", "sys/include/ide_contract.h", "sys/include/ime_boot.h", "sys/include/inst_hdd_contract.h", "sys/include/install_access.h", "sys/include/install_management.h", "sys/include/io.h", "sys/include/kapi_call.h", "sys/include/kapi_call_generated.h", "sys/include/kbd.h", "sys/include/kbd_inject.h", "sys/include/kcg_contract.h", "sys/include/kprintf.h", "sys/include/launch.h", "sys/include/memmap.h", "sys/include/pci_dev_contract.h", "sys/include/pcm_contract.h", "sys/include/platform_device.h", "sys/include/platform_hd_drive.h", "sys/include/platform_install_boot.h", "sys/include/port_service.h", "sys/include/redir_access.h", "sys/include/sys.h", "sys/include/text_screen.h", "sys/include/time_units.h", "sys/include/types.h", "sys/include/user_read_contract.h", "sys/include/v86_contract.h", "sys/input/input_context.h", "sys/input/input_delivery.h", "sys/kapi/input_policy_provider.h", "sys/kapi/kapi_db.h", "sys/kapi/kapi_host.h", "sys/kapi/kapi_host_notice.h", "sys/kapi/kapi_profile.h", "sys/kern/console/font_source.h", "sys/kern/console/unicode_file.h", "sys/kern/exec/appmem.h", "sys/kern/exec/exec.h", "sys/kern/exec/exec_heap.h", "sys/kern/exec/lease.h", "sys/kern/exec/ring3_ls.h", "sys/kern/exec/surface_limits.h", "sys/kern/exec/surface_query.h", "sys/kern/gui.h", "sys/kern/ime/ime.h", "sys/kern/ime/ime_render.h", "sys/kern/ime/ime_store.h", "sys/kern/io_kapi.h", "sys/kern/kstring.c", "sys/kern/kstring.h", "sys/kern/mm/kmalloc.h", "sys/kern/mm/memory_boot.h", "sys/kern/mm/paging.h", "sys/kern/mm/pgalloc.h", "sys/kern/mm/physmem.h", "sys/kern/mm/shm.h", "sys/platform/pc98/install_disk.c", "sys/platform/pc98/install_geometry.h", "sys/platform/pc98/install_plan.c", "sys/platform/pc98/platform_install_management.h", "sys/platform/powermac/apm.h", "sys/platform/powermac/install_apm.h", "sys/platform/powermac/install_backend.h", "sys/platform/powermac/platform_ext2.h", "sys/platform/powermac/platform_install_management.h", "tests/support/fixtures/input_policy/platform_io.h", "userland/lib/rt/dbgserial.h", "userland/lib/rt/pkg.h", "userland/shell/hdprep_plan.c", "userland/system/install_recover.inc"]
@@ -6160,7 +6161,7 @@ mutations = [
 id = "input_kbd_diag"
 class = "fdcmd"
 x86_seconds = { pc98 = 10 }
-spec = { path = "docs/KAPI_SPEC.md", section = "キーボード 8251 の診断 (v62)" }
+spec = { path = "docs/KAPI_SPEC.md", section = "キーボード 8251 の診断" }
 subsystem = "input"
 level = "L1"
 sources = ["sys/kern/module/module.h", "sys/kern/mm/pgalloc.h", "sys/kern/kstack_hw.h", "tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/lib/msg",
@@ -6762,6 +6763,7 @@ expect = "拒否した open は切り詰めず、2 GiB の手前で書き止め�
 limits = "FS と媒体は模型。HostDrv は属性変換だけを通し、実機の転送は扱わない"
 gates = ["push", "main"]
 mutations = [
+    { id = "open_unknown_mode", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "if (mode & ~(KAPI_O_ACCMODE", new = "if (0 && mode & ~(KAPI_O_ACCMODE", fail = "FAIL unknown open mode" },
     { id = "late_size_guard", config = "pc98", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "if (*out_size > limit) return OS32_ERR_OVERFLOW;", new = "if (!(mode & O_TRUNC) && *out_size > limit) return OS32_ERR_OVERFLOW;", fail = "FAIL refused open truncated the file" },
     { id = "seek_low_word", config = "powermac", when = "after_build", replace = "sys/fs/vfs_fd.c", old = "pos = base + (u64)offset;", new = "pos = (u32)(base + (u64)offset);", fail = "FAIL position above 4 GiB" },
 ]
@@ -7498,7 +7500,7 @@ mutations = [
 id = "kapi_range"
 class = "kernel"
 x86_seconds = { pc98 = 8 }
-spec = { path = "docs/KAPI_SPEC.md", section = "µs 時計 (v59)" }
+spec = { path = "docs/KAPI_SPEC.md", section = "µs 時計" }
 subsystem = "system"
 level = "L2"
 sources = [
@@ -19958,7 +19960,7 @@ expect = "未ロードは許可し、shlib 拒否と gshell 失敗の 6 通り�
 limits = "拒否理由は模擬し、実画面は対象外"
 gates = ["push", "main"]
 mutations = [
-    { id = "gui_swap_reasons", config = "local", when = "after_build", replace = "sys/kern/init/gui_fallback.c", old = "    case SHLIB_REJECT_LAYOUT:\n        *out = (struct gui_fallback){\n            .warning = \"GUI shlib: rebuild required (KAPI data layout) -> CUI shell\",\n        };\n        return 1;\n    case SHLIB_REJECT_MIN_API:", new = "    case SHLIB_REJECT_MIN_API:\n        *out = (struct gui_fallback){\n            .warning = \"GUI shlib: rebuild required (KAPI data layout) -> CUI shell\",\n        };\n        return 1;\n    case SHLIB_REJECT_LAYOUT:", fail = "FAIL kernel update" },
+    { id = "gui_swap_reasons", config = "local", when = "after_build", replace = "sys/kern/init/gui_fallback.c", old = "    case SHLIB_REJECT_LAYOUT:\n        *out = (struct gui_fallback){\n            .warning = \"GUI shlib: ABI or layout mismatch; rebuild required -> CUI shell\",\n        };\n        return 1;\n    case SHLIB_REJECT_MIN_API:", new = "    case SHLIB_REJECT_MIN_API:\n        *out = (struct gui_fallback){\n            .warning = \"GUI shlib: ABI or layout mismatch; rebuild required -> CUI shell\",\n        };\n        return 1;\n    case SHLIB_REJECT_LAYOUT:", fail = "FAIL kernel update" },
 ]
 
 [[check]]
@@ -20387,7 +20389,7 @@ mutations = [
 [[check]]
 id = "bootcfg"
 class = "shell"
-spec = { path = "docs/KAPI_SPEC.md", section = "起動設定の取得と更新 (v105)" }
+spec = { path = "docs/KAPI_SPEC.md", section = "起動設定の取得と更新" }
 subsystem = "system"
 level = "L1"
 sources = ["tests/support/messages.py", "assets/i18n", "tools/gen_messages.py", "userland/lib/msg",
@@ -20636,7 +20638,7 @@ x86_seconds = { pc98 = 40 }
 spec = { path = "docs/07_shell.md", section = "§7-2 プログラム実行とPATH探索" }
 subsystem = "system"
 level = "L1"
-sources = ["sdk/include/stat32.h", "tests/support/messages.py", "tools/gen_messages.py", "assets/i18n", "lib/microtar", "tests/support/fixtures/utils/large.inc", "userland/cmds/stat.c", "userland/cmds/du.c", "userland/cmds/tar.c", "userland/cmds/tail.c", "userland/cmds/head.c", "userland/cmds/hexdump.c", "userland/cmds/wc.c", "userland/cmds/grep.c", "userland/lib/rt/decimal64.h", "lib/sbase", "lib/nkf", "lib/zlib", "userland/cmds/utils", "tests/support/fixtures/utils/runtime.c", "build/utils-list.mk", "build/utils.mk"]
+sources = ["sdk/include/stat32.h", "tests/support/messages.py", "tools/gen_messages.py", "assets/i18n", "lib/microtar", "tests/support/fixtures/utils/large.inc", "tests/support/fixtures/utils/crt_stat.c", "tests/support/fixtures/fail.h", "sdk/crt/syscalls.c", "userland/cmds/stat.c", "userland/cmds/du.c", "userland/cmds/tar.c", "userland/cmds/tail.c", "userland/cmds/head.c", "userland/cmds/hexdump.c", "userland/cmds/wc.c", "userland/cmds/grep.c", "userland/lib/rt/decimal64.h", "lib/sbase", "lib/nkf", "lib/zlib", "userland/cmds/utils", "tests/support/fixtures/utils/runtime.c", "build/utils-list.mk", "build/utils.mk"]
 environment = "linux-cross"
 arch = { x86 = ["pc98"], ppc = ["powermac"] }
 needs = []
@@ -20644,6 +20646,7 @@ expect = "10 GiB の模型で stat・du の全桁、head の先頭、tar・hexdu
 limits = "newlib と QEMU user で入出力を比較する。OS32 のシェルとファイルシステムは受入で確認する"
 gates = ["push", "main"]
 mutations = [
+    { id = "tar_ignore_list_error", config = "pc98", when = "after_build", replace = "userland/cmds/tar.c", old = "os32_ls(path, collect_cb, 0) < 0", new = "os32_ls(path, collect_cb, 0) < 0 && 0", fail = "tar c partial.tar unreadable exit 0:" },
     { id = "grep_drop_partial", config = "pc98", when = "after_build", replace = "userland/cmds/grep.c", old = "bytes += sz;", new = "bytes += sz; used = 0;", fail = "grep lost split line" },
     { id = "tail_first_block", config = "powermac", when = "after_build", replace = "userland/cmds/tail.c", old = "unsigned long long pos = end;", new = "unsigned long long pos = end = end > sizeof(buf) ? sizeof(buf) : end;", fail = "tail missed file end" },
     { id = "gzip_instead_of_gunzip", config = "pc98", when = "after_build", replace = "userland/cmds/utils/gunzip.c", old = 'argv[0] = "gunzip";', new = 'argv[0] = "gzip";', fail = "gunzip output mismatch" },
@@ -21121,7 +21124,7 @@ mutations = [{ id = "heap_skip_threshold", config = "pc98", when = "after_build"
 [[check]]
 id = "launch_intr"
 class = "kernel"
-spec = { path = "docs/KAPI_SPEC.md", section = "起動要求表 (v49)" }
+spec = { path = "docs/KAPI_SPEC.md", section = "起動要求表" }
 subsystem = "system"
 level = "L2"
 sources = [

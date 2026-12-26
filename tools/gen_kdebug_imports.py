@@ -21,13 +21,13 @@ DEFAULT_DEF = ROOT / 'sys/kern/module/kdebug_imports.def'
 KINDS = SYMBOL_KINDS
 STAGE_KINDS = {
     'S1': ('FUNC',),
-    'S2': ('FUNC',) * 128 + ('GETTER',) * 22 +
-          ('GETTER', 'SETTER') * 12 + ('PTR',) * 6 + ('OP',) * 6,
+    'S2': ('FUNC',) * 126 + ('GETTER',) * 22 +
+          ('GETTER', 'SETTER') * 11 + ('PTR',) * 5 + ('OP',) * 6,
     'S3': ('FUNC',) * 14 + ('GETTER',) * 2 + ('PTR',) * 4,
     'S4': ('FUNC',) * 24,
     'S5': ('FUNC',) * 30,
     # S3e: all five moved selftests.
-    'S6': ('FUNC',) * 37 + ('GETTER',) + ('SETTER',) * 2 + ('PTR',) * 3 + ('FUNC',) * 32,
+    'S6': ('FUNC',) * 35 + ('GETTER',) + ('SETTER',) * 2 + ('PTR',) * 3 + ('FUNC',) * 32,
 }
 STAGES = {}
 for _stage, _kinds in STAGE_KINDS.items():

@@ -102,9 +102,8 @@ pub const O_TRUNC: i32 = 0x0200;
 
 /* ファイル種別 (OS32_FILE_TYPE_*)。 */
 const FILE_TYPE_DIR: u8 = 2;
-/* st_mode のディレクトリ判定 (OS_S_IFMT / OS_S_IFDIR)。 */
+/* st_mode のディレクトリ判定 (OS_S_IFMT)。 */
 const S_IFMT: u16 = 0xF000;
-const S_IFDIR: u16 = 0x4000;
 
 /* ================================================================ */
 /*  KAPI の生の型 (os32_kapi_shared.h と同一レイアウト)               */
@@ -112,51 +111,7 @@ const S_IFDIR: u16 = 0x4000;
 
 type DirEntryExt = os32api::ls::LsEntry;
 
-/// `sys_stat64` が書く `OS32_Stat64` (44B)。
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct Stat {
-    pub size: u32,
-    pub st_dev: u32,
-    pub st_ino: u32,
-    pub st_mode: u16,
-    pub st_nlink: u16,
-    pub st_uid: u16,
-    pub st_gid: u16,
-    pub st_size: u32,
-    pub st_size_hi: u32,
-    pub st_blocks: u32,
-    pub st_atime: u32,
-    pub st_mtime: u32,
-    pub st_ctime: u32,
-}
-
-impl Stat {
-    fn size64(&self) -> u64 {
-        (self.st_size_hi as u64) << 32 | self.st_size as u64
-    }
-
-    pub const ZERO: Stat = Stat {
-        size: 0,
-        st_dev: 0,
-        st_ino: 0,
-        st_mode: 0,
-        st_nlink: 0,
-        st_uid: 0,
-        st_gid: 0,
-        st_size: 0,
-        st_size_hi: 0,
-        st_blocks: 0,
-        st_atime: 0,
-        st_mtime: 0,
-        st_ctime: 0,
-    };
-
-    #[inline]
-    pub fn is_dir(&self) -> bool {
-        (self.st_mode & S_IFMT) == S_IFDIR
-    }
-}
+pub use os32api::OS32_Stat64 as Stat;
 
 /* ================================================================ */
 /*  データ                                                           */

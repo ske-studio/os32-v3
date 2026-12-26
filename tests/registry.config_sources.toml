@@ -6350,7 +6350,6 @@ core = [
   "sys/hal/time/tick.c",
   "sys/hal/time/tick_clock.h",
   "sys/include/abi.h",
-  "sys/include/app_ids.h",
   "sys/include/appmem_types.h",
   "sys/include/boot_cpu.h",
   "sys/include/boot_token.h",

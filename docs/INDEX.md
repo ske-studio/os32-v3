@@ -41,7 +41,7 @@ PC-9821シリーズ向け 32ビット ベアメタルOS
 | 番地・帯域 | [sys/include/memmap.h](../sys/include/memmap.h) (定義)、[02_memory.md §2-1](02_memory.md) (説明)、`build/out/MEMMAP.md` (実ビルドの生成地図、`make docs-gen`) | CLAUDE.md は入口のみ |
 | KAPI の一覧・オフセット・版 | [sdk/kapi.json](../sdk/kapi.json) → [KAPI_SPEC.md §4](KAPI_SPEC.md#4-kernelapi-構造体レイアウト) | README.md / このファイル / KAPI_SPEC.md の版番号 (CLAUDE.md は版数を持たない) |
 | KAPI 追加手順 | [KAPI_SPEC.md §3-1](KAPI_SPEC.md) | スキル `.claude/skills/os32-kapi-add` と CLAUDE.md (どちらもポインタのみ) |
-| KAPI 版番号・エラー番号の予約 (未実装の先取り調停) | [KAPI_SPEC.md §3-2](KAPI_SPEC.md) | 各計画 (GUI TASK_K1) は参照 |
+| KAPI の版番号と前方互換 | [KAPI_SPEC.md §3-2](KAPI_SPEC.md) | エラー番号は `sdk/include/os32/os32_kapi_shared.h` の定義 |
 | エラーコード | `os32_kapi_shared.h` の `OS32_ERR_*` | 各 FS は境界で翻訳 |
 | GUI 親子の表示引き継ぎ | [GUI_HANDOFF_DESIGN.md](decisions/gui/GUI_HANDOFF_DESIGN.md) | 子の初回公開・装置別の初期値・親の復元 |
 | 大きい画面の裏の面と文字の転送 | [BIGFB_DESIGN.md](decisions/gui/BIGFB_DESIGN.md) | [V3_PLAN](tasks/v3/V3_PLAN.md) の大きい画面の行 |

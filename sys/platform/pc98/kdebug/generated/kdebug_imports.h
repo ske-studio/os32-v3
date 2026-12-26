@@ -122,14 +122,11 @@ u32 kdi_get_irq_unexpected(void);
 void kdi_set_irq_unexpected(u32 value);
 int kdi_get_irq_test_quiet(void);
 void kdi_set_irq_test_quiet(int value);
-int kdi_get_time_test_feed_n(void);
-void kdi_set_time_test_feed_n(int value);
 struct ledger_surface *kdi_ptr_ledger_surfaces(void);
 struct ledger_region *kdi_ptr_ledger_regions(void);
 struct ledger_resource *kdi_ptr_ledger_resources(void);
 struct irq_line *kdi_ptr_irq_lines(void);
 u32 *kdi_ptr_paging_memmap_bad(void);
-struct time_test_feed *kdi_ptr_time_test_feed(void);
 void kdi_kselftest_count(int pass);
 void kdi_kselftest_reset(void);
 u32 kdi_get_kselftest_pass(void);
@@ -148,8 +145,8 @@ void kdi_set_kbd_inject_drop_count(u32 value);
 const u8 *kdi_ptr_ring3_ls_start(void);
 const u8 *kdi_ptr_ring3_ls_end(void);
 u32 *kdi_ptr___kernel_resident_end(void);
-#define KDEBUG_IMPORT_COUNT 336
-#define KDEBUG_ABI_GEN 0xeae9763du
+#define KDEBUG_IMPORT_COUNT 329
+#define KDEBUG_ABI_GEN 0xa2a8d988u
 #include "sys/kern/module/module_image.h"
 extern void (*const kdebug_kexports[])(void);
 extern const struct module_symbol_contract kdebug_import_contracts[];

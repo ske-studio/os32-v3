@@ -23,6 +23,11 @@ def build_commands(out, pc):
     cc += ["-Os", "-fsigned-char", "-ffunction-sections", "-fdata-sections", "-I."]
 
     messages = message_include(out)
+    if pc:
+        subprocess.run([*cc, "-nostdlib", "-Wl,--gc-sections", "-Isdk/include",
+                        "-Isdk/include/os32", "-Iuserland/lib", RT.with_name("crt_stat.c"),
+                        "-o", out / "crt_stat"], check=True)
+        subprocess.run(["qemu-i386", out / "crt_stat"], check=True)
 
     def compile_one(src):
         obj = out / (src.stem + ".o")
@@ -104,6 +109,10 @@ def verify(config):
         raise Failure("head size limit")
     if run("tar c archive big", status=1) != b"tar: big: too large (max 2047 MiB)\n":
         raise Failure("tar size limit")
+    if run("tar c partial.tar unreadable", status=1) != b"tar: unreadable: read error\n":
+        raise Failure("tar directory read error")
+    if (out / "partial.tar").exists():
+        raise Failure("tar retained incomplete new archive")
     (out / "a.tar").write_bytes(b"old archive")
     run("tar c a.tar a.tar b")
     with tarfile.open(out / "a.tar") as archive:

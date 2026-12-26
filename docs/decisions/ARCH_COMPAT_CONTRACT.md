@@ -109,7 +109,7 @@ IO_TIER §3 の契約を追加する。AC-TIME-4 の適合は両アーキとも 
 |---|---|---|
 |AC-TIME-4|io_clock_usはIRQ/FG0/FG1から読める単調µs時計。成功時のみ出力有効、未準備NOSYS・一時失敗AGAIN。短いirq_save/restoreを内包し、源・分解能・停止中進行をAC-TIME-2と揃える。|`io_clock_us` (`sys/kern/io_work.h`) / IO_TIER §3・§4|
 |AC-IO-1|FG1の協調進行・再入無動作・欠如NOSYS。|`io_dispatch` (`sys/kern/io_work.h`)・`io_pump` / IO_TIER §3・§4、文脈は AC-CTX-1・4|
-|AC-IO-2|設定の検証・原子的置換・LE形式・owner終了時復元。|`io_policy_set/get/reset` / IO_TIER §3・§4（公開口 `sys/kern/io_kapi.c`、KAPI v87）|
+|AC-IO-2|サービスごとの優先と予算は固定。設定の公開口は v117 で廃止。|既定の表 (`sys/kern/io_policy.c`)|
 
 |ID|x86 の適合範囲|PowerPC の適合範囲|
 |---|---|---|

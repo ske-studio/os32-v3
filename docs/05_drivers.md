@@ -83,11 +83,10 @@ YM2203 (OPN) FM音源チップ制御。FM 3ch + SSG 3ch。
 
 | 関数 | 説明 |
 |------|------|
-| `opn_init()` | OPN初期化 |
-| `fm_note_on(ch, note)` | FM発音 |
-| `fm_note_off(ch)` | FM消音 |
-| `ssg_volume(ch, vol)` | SSG の音量を設定する (戻り値 `void`) |
-| `ssg_tone(ch, period)` | SSG の周期を設定する (戻り値 `void`)。[FM・SSG の宣言](../sys/include/fm_contract.h) |
+| `fm_all_off()` | FM の 3 チャンネルを Key-OFF にする |
+| `ssg_all_off()` | SSG の音量を 0 にし、ミキサーを全部 OFF にする |
+
+この 2 本は V86 の出入りの消音だけに使う。アプリは `sndl_chip_*` で chip を開いてレジスタを書く。
 
 ### §5-4 RS-232C (serial.c / serial.h)
 
@@ -386,13 +385,12 @@ V86 の復帰口は部品の有無によらず core で 68h を CODE に戻し�
 
 ### §5-10 NP21/W 通信 (np2sysp.c / np2sysp.h)
 
-NP21/W エミュレータの np2sysp 拡張ポートと通信し、エミュレータ検出・バージョン取得・
-HostDrv 状態確認を行う。
+NP21/W エミュレータの np2sysp 拡張ポートと通信し、エミュレータの検出とバージョンの取得を行う。
 
 | 項目 | 仕様 |
 |------|------|
 | I/Oポート | 0x7EF (文字列コマンド/レスポンス), 0x7ED (32bit値シフトレジスタ) |
-| API | `np2_detect()`, `np2_get_version()`, `np2_get_cpu()`, `np2_get_clock()`, `np2_check_hostdrv()` |
+| API | `np2_detect()`, `np2_get_version()` (カーネルの中だけ。アプリは `kdebug_call` の HOST_EMU で尋ねる) |
 
 ### §5-11 デバイス抽象化層 (dev.c / disk.c)
 

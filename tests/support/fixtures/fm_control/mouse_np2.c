@@ -72,8 +72,5 @@ void _start(void)
     inject = 0;
     long_reply = 1;
     bound(np2_get_version, 64);
-    bound(np2_get_cpu, 64);
-    bound(np2_get_clock, 32);
-    bound(np2_check_hostdrv, 32);
     passed();
 }

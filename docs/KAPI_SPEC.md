@@ -87,115 +87,26 @@ make programs
 ジェネレータは `kapi-><field> = 0;` を出力するだけなので、実際の値は
 `sys/kern/exec/exec.c` の `exec_init()` (または `exec_run()`) で代入すること。
 
-### §3-2 版番号の予約 (未実装の追加を先取りで調停)
+### §3-2 版番号と前方互換
 
-KAPI は append-only で版番号は単調増加。複数の計画が独立に「次版」を想定すると
-版番号だけが衝突する (関数スロットは末尾追記なので実体は衝突しない)。実装着手時に
-迷わないよう、**予約を下表で一元管理する。ここが版番号割り当ての正典。**
+現行は v117、KAPI ABI 世代 6。番号と署名は §3-5 の生成表を参照する。
+実装を取り込む順に版を上げる。エラー番号は `os32_kapi_shared.h` の定義を確認して既存の意味を保つ。
 
-表中のスロット番号とオフセットは各版の導入時点の記録。現行配置は §3-5 の関数表を参照する。
+- 同じ世代では関数を末尾に足す。容量を増やしてもデータ欄と既存関数の位置を保つ。
+  新しい口を必要とするプログラムは min_api_ver を上げ、旧カーネルでは入口前に断る。世代を上げる時は全成果物を作り直す。
+- 新しい出力構造体は先頭に size を置き、呼び手も容量を渡す。MemStat、OS32_FsInfo、OS32_Stat64、
+  OS32_DevInfo、GFX2_Caps は末尾へ追加し、双方の短い方まで写す。固定長の MouseInfo、PCI の 40 B、
+  IME_UserEntry、BootImageInfo、HddGeom、KbdDiag、OS32_VerInfo と一覧 OS32_LsPacket は伸ばさない。
+  追加情報には size 付きの新しい口を設ける。
+- 入力の未定義ビットと予約欄は 0 を要求する。`sys_open` は ACCMODE、CREAT、TRUNC、EXCL、LARGEFILE
+  以外のビットを、`snd2_stream_open` は SND2_StreamDesc の flags または reserved の非ゼロを INVAL で断る。
+  出力の未知の種類は読み飛ばす。機種名で分岐せず能力を問い合わせる。未提供の機能は NOSYS または 0 を返す。
+- 対象は 32 ビット CPU。公開構造体は機種のバイト順、OS32X ヘッダは LE。
+  dev_info のセクタ数は 64 ビット、dev_blk_* の LBA は 32 ビット (512 B なら 2 TiB)。
 
-| 版 | 状態 | 追加内容 | 出典 |
-|---|---|---|---|
-| v40 | **実装済み** | GUI HAL 枠 `gfx_screen_info` / `gfx_hw_fill_rect` / `gfx_hw_blit` ほか | 本書 §4 |
-| v42 | **実装済み (2026-09-06)** | GUI v1.1: `gui_call` / `gui_register` / `gfx_stats` / `gfx_lease_palette` / `sys_switch_shell` / `kbd_dropped_count` / `kbd_trygetrawkey` (レビュー ⑥) / `ime_feed_key` / `ime_set_render` (W2)。開発中は v41 と呼んでいたが、ime_* の追記を機に main マージ前に **v42 として確定** (2026-09-06 ユーザー承諾)。v41 の成果物は存在しない (main 未リリース) | archive/gui_v11/TASK_K1 (アーカイブ: `docs/archive/gui_v11/TASK_K1_gui_call.md`) |
-| v43 | **欠番** (Host Services に予約していたが v44〜v50 が先に実装された。使わない) | — | `docs/archive/network/TASK_N0.md` §1 |
-| v44 | **実装済み (2026-09-11、K5b-K)** | GUI v1.3 K5: アプリ 4 本の同時実行 (契約 T2a、GetMessage 方式) `exec_start` / `exec_resume` / `exec_park` / `exec_kill` / `exec_app_state` と、フォーカス追従の音の排他 `snd_focus`。owner 1 (シェル帯) 専用。カウンタはカーネルシンボル (KAPI にしない)。v43 はネットワークに予約済みなので**飛ばした** | archive/gui_v13/TASK_K5_multiapp.md §D8 (アーカイブ: `docs/archive/gui_v13/TASK_K5_multiapp.md`)、TASK_K5B_kernel (アーカイブ: `docs/archive/gui_v13/TASK_K5B_kernel.md`) |
-| v45 | **実装済み (2026-09-11、K5c)** | GUI v1.3 K5: `exec_abort_clear` — CTRL+STOP の宛先を**フォーカス窓のアプリ**にする (契約 T6、決裁 A1)。IRQ1 は走っているアプリにしか要求を立てられないので、WM が本人の要求を降ろしてからフォーカス窓の ID を `exec_kill` する。owner 1 (シェル帯) 専用 | archive/gui_v13/TASK_K5B_gshell.md §決裁 (アーカイブ: `docs/archive/gui_v13/TASK_K5B_gshell.md`) |
-| v46 | **実装済み (2026-09-12、K6C)** | GUI v1.3 K6C: console シンク `con_sink_read` / `con_sink_stat` — GUI モード中のカーネル出力をリングに溜め、端末アプリ (外部) が吸う。読み手は 1 本 (owner 回収)。同じ追記で `sys_ram_kb` (K6-RAM 決裁 (2): 起動時に登録した実 RAM の合計 KB) も足した | `docs/archive/gui_v13/TASK_K6C_console.md`、`docs/archive/gui_v13/TASK_K6_ram_ceiling.md` |
-| v47 | **実装済み (2026-09-12、K7-K)** | GUI v1.3 K7 入力統合: `kbd_inject` (con_sink の読み手専用、UTF-8 を 256B の注入リングへ) / `kbd_inject_pending` (未読バイト数、誰でも可)。GUI 中の `kbd_getchar` / `kbd_getkey` は第 2 の park 点 (`APP_STATE_WAIT_KEY`) になり、`exec_resume` が注入リングから 1 バイトを EAX に入れる。同じ追記でエラー番号 -14 `OS32_ERR_AGAIN` を取った | `docs/archive/gui_v13/TASK_K7_input.md` |
-| v48 | **実装済み (2026-09-12、T8-K)** | GUI v1.3 T8 full-screen GFX 復帰: `gfx_screen_owner` (画面の所有者 = `gfx_init` / `gfx_init_200` を呼んだ CPL=3 アプリ、回収で WM へ戻る)。同じ追記で「GUI 中に `OS32X_FLAG_GFX` の無い CPL=3 の `gfx_init` を断る」(D1a) と「`--cpl0` は GUI から起動させない」(D1) を入れた。WM の present を捨てる D2 は**落とした** (2026-09-12 ユーザー決裁) | `docs/archive/gui_v13/TASK_T8_fullscreen_gfx.md` |
-| v49 | **実装済み (2026-09-12、T9-K)** | GUI v1.3 T9 shell script: 起動要求表 8 本 — `launch_req` / `launch_pending` / `launch_take` / `launch_report` / `launch_poll` / `launch_cancel` / `launch_child` と `sys_yield`。GUI 中の CPL=3 は入れ子 `exec_run` を使えないので、外部プログラムの起動と kill をカーネルの表に載せ owner 1 (WM) が仲介する。同じ追記で `exec_kill` を「id と子孫を末尾から回収」に固定した (D8) | `docs/archive/gui_v13/TASK_T9_sh.md` |
-| v50 | **実装済み (2026-09-13、S0-K)** | 設定レジストリ: `db_open_existing` (RO / RW、CREATE 無し) / `db_prepare_only` / `db_bind_int` / `db_bind_text` / `db_bind_blob` / `db_bind_null` / `db_error_code` の 7 本 (slot 201〜207、data_fields は 0x348 / 0x34C へ)。既存 `db_*` 10 本は不変 | archive/settings/TASK_S0.md §1a (アーカイブ: `docs/archive/settings/TASK_S0.md`) |
-| v51 | **実装済み (2026-09-14、N1)** | ネットワーク Host Services `host_open` / `host_status` / `host_read` / `host_write` / `host_close` の 5 本 (slot 208〜212 = 0x348〜0x358、data_fields は 0x35C / 0x360 へ)。非ブロッキング (プロトコルは前景の一巡の `link_dispatch_fg` が進める)、同時 2 ハンドル、ストリーム 1 本。実体は `sys/kapi/kapi_host.c` + `sys/net/link.c` | `docs/archive/network/TASK_N0.md` §1a |
-| v52 | **実装済み (2026-09-15、H3)** | 更新日時の保存 `sys_set_mtime` 1 本 (slot 213 = 0x35C、data_fields は 0x360 / 0x364 へ)。`VfsOps` の**任意実装フック** `set_mtime` を通し、**ext2 のみ実装**。持たない FS は `OS32_ERR_NOSYS` (失敗ではなく「持っていない」)。実体は `sys/kapi/kapi_sysinfo.c` + `sys/fs/vfs.c` + `sys/fs/ext2/ext2_vfs.c` | `docs/archive/shell/TASK_H3.md` |
-| v53 | **実装済み (2026-09-16、H2)** | 排他的作成 `KAPI_O_EXCL` (`0x0400`)。**スロットは 1 本も増えていない** — `sys_open` のフラグが 1 つ増え、その**意味が広がった**ので版数を上げた ([ABI])。`VfsOps` の**任意実装フック** `create_excl` を通し、**ext2 のみ実装**。持たない FS は `OS32_ERR_NOSYS`。実体は `sys/fs/vfs_fd.c` + `sys/fs/ext2/ext2_vfs.c`。同じ票で ext2 の置き換え rename の順序も変えた (宛先の名前を消さない) | `docs/archive/shell/TASK_H2.md` |
-| v54 | **実装済み (2026-09-16、継承バグ)** | 覗くだけのキー取得 `kbd_peekkey` 1 本 (slot 214 = 0x360、data_fields は 0x364 / 0x368 へ)。キューを**1 バイトも動かさず**に 次のキーを返す (無ければ -1)。戻り値の形は `kbd_trygetkey` と同じ。`script_exec` の毎行の ESC 監視が `kbd_trygetkey` で打鍵を**取り出して捨てて**いたのを直す。実体は `sys/platform/pc98/input/kbd.c` (+ `sys/dev/char/serial.c` の `serial_peekchar` と `sys/kern/kbd_inject.c` の `kbd_inject_peek`) | 票 INHERITED_BUGS |
-| v55 | **実装済み (2026-09-16、$?)** | 終了コードの配線 `exec_last_result` 1 本 (slot 215 = 0x364、data_fields は 0x368 / 0x36C へ)。直前の `exec_run` の結果を**種別 + 値**で返す。種別 (`EXEC_KIND_*`) は畳んだ側が渡すので `exit(-2)` / fault / CTRL+STOP を値ではなく種別で見分けられる。`exec_run` は**すべての return 点で**記録を書くので、起動しなかった場合に前回の記録が残らない。GUI 経路 (`exec_start` / `exec_resume`) の子は記録しない。実体は `sys/kern/exec/exec.c` | `docs/archive/shell/TASK_EXIT_STATUS.md` |
-| v56 | **実装済み (2026-09-22、実機シリアル)** | V･FAST モード `serial_init_vfast` / `serial_get_status` の 2 本 (slot 216 = 0x368、217 = 0x36C、data_fields は 0x370 / 0x374 へ)。FIFO 搭載機 (`0136h` bit6 の反転で判定) で `013Ah` bit7 を立てて **8253 と無関係に** 115200bps まで出す。**起動時の既定 9600 は互換モードのまま** — V･FAST は `serial N` で明示的に入る。併せて `serial_putchar` の TxRDY 待ちを「10ms tick まで寝る」から「1 文字時間 × 2 の予算で `cpu_delay_us` を挟んで見る」へ。実体は `sys/dev/char/serial.c` / `sys/dev/char/serial_plan.c` | `docs/archive/realhw_v21/TASK_SERIAL_VFAST.md` |
-| v57 | **実装済み (2026-09-22、実機シリアル往復 4)** | ローカル打鍵だけの読み口 `kbd_trygetchar_local` 1 本 (slot 218 = 0x370、data_fields は 0x374 / 0x378 へ)。cooked リングだけを見て**シリアルも注入リングも見ない**。rshell の速度切替の番犬が「この 1 バイトはシリアル由来か」を**1 回の読みで**確定できるようにする (2 度読みの窓を消す)。⚠ 番号は PM が着地時に振り直す (同日に L-A も v57 を取得) | `docs/archive/realhw_v21/TASK_SERIAL_VFAST.md` |
-| v58 | **実装済み (2026-09-22、手元ビルドのみ)** | 実機の PCI 列挙 `pci_count` / `pci_get` / `pci_cfg_read32` の 3 本 (slot 219 = 0x374、220 = 0x378、221 = 0x37C、data_fields は 0x380 / 0x384 へ)。起動時に `pci_init()` が コンフィギュレーションメカニズム #1 (`0CF8h` DWORD / `0CFCh`) で bus 0 を走査し、vendor/device/class/BAR/Interrupt Line を静的表 (上限 32) に記録する。BAR は列挙時にデコードを止めて長さを測り、元の設定を復元する。シェルの `lspci` / `pcidump` がこの 3 本を使う。**NP21/W は PCI を実装していない**ので、エミュレータでは `[pci] mech#1 absent` と `lspci: no PCI` が正しい姿。実体は `sys/dev/pci/pci.c` / `sys/dev/pci/pci_decode.c` | 票 TASK_LAN_82557 |
-| v59 | **実装済み (2026-09-23、手元ビルドのみ)** | µs 時計 `sys_time_now` 1 本 (slot 222 = 0x380、data_fields は 0x384 / 0x388 へ)。起動からの経過を µs で返す。**64 ビットは KAPI で返せない** (往復 1 の B14) ので、出力引数 2 本に**同じスナップショットの上下**を書く。時間源は `tick_count` (§1-0 の後はどちらのシステムクロックでもちょうど 10ms) と PIT ch0 のラッチ読みで、周期の境界はPIC1 の IRR bit0 をラッチの前後で挟んで判定する (最大 3 回やり直す)。戻り 0 = 成功 / `OS32_ERR_AGAIN` = 3 回とも判定できなかった / `OS32_ERR_NOSYS` = PIT 未初期化か mode 2 でない / `OS32_ERR_INVAL` = `lo` か `hi` が NULL・4 バイトが帯境界を跨ぐ・**2 本の範囲が交差する (差 0〜3)**。**負のときは 2 本とも書かない**。出力が読み取り専用の USER ページ (共有ライブラリの `.text`) なら `ring3_fault_kill` — OS32 は CR0.WP = 0 なのでハードウェアは止めない。実体は `sys/kern/time/ktime.c` / `sys/kern/time/time_math.c` と PC98 の `sys/platform/pc98/clock_source.c` / `pit_time.c`、検証は `sys/kapi/kapi_sys.c` の `kapi_sys_time_now` | 票 TASK_HAL_WIRING §1-5 |
-| v60 | **実装済み (2026-09-23、手元ビルドのみ)** | PCI 結線の診断の取得口 `pci_bind_info` 1 本 (slot 223 = 0x384、data_fields は 0x388 / 0x38C へ)。`idx` 番目 (**`pci_get` と同じ列挙順**) の結線結果を呼び手のバッファへ**8 バイトちょうど**写す。並びは `sys/dev/pci/pci_bind.h` の `struct pci_bind_info`。`result` = NONE / BOUND / DECLINED / QUARANTINED、`reason` は上書き規則 1 つだけが正、`line_state` は**読む時点で合成**する (結線のときは正常だった線が後から隔離されても `result` は BOUND のまま `line_state` だけが QUARANTINED になる)。**既存 `pci_get` の 40 バイトは広げない** — 旧呼び手のバッファを踏むので別の口にした。戻り 0 = 成功 / `OS32_ERR_INVAL` = CPL=0 / WM で `out` が NULL (CPL=3 は wrap で kill)・8 バイトが帯境界を跨ぐ・`idx` が範囲外 (**負のときは 1 バイトも書かない**)。出力が読み取り専用の USER ページなら `ring3_fault_kill` (v59 と同じ規則)。シェルの `lspci` が注記を出す。実体は `sys/dev/pci/pci_bind.c`、検証は `sys/kapi/kapi_sys.c` の `kapi_pci_bind_info` | 票 TASK_HAL_WIRING §1-4 |
-| v61 | **実装済み (2026-09-23、手元ビルドのみ)** | CS4231 (MATE-X PCM) の再生 `pcm_open` / `pcm_write` / `pcm_status` / `pcm_close` / `pcm_set_volume` の 5 本 (slot 224〜228 = 0x388〜0x398、data_fields は 0x39C / 0x3A0 へ)。16 ビット・ステレオ・44.1k / 22.05kHz の**再生だけ**で、単位は frame (左右 1 組 = 4 バイト)。カーネルが DMA リング 16KB (`dma_pool`) とステージング 16KB (`kmalloc`) を持ち、**アプリのバッファを IRQ から読むことはしない** — `pcm_write` はステージングへ写すだけで、リングを書くのは `pcm_advance` (IRQ / tick、IF=0) と停止中の `pcm_start` / RS_RESTART に限る。所有者は既存の資源 owner と同じアプリ ID で、異常終了は `exec_reclaim_owned` の `pcm_reclaim` が**待たずに**止めて返す。実体は `sys/dev/sound/cs4231/pcm_cs4231.c` / `sys/dev/sound/cs4231/pcm_cs4231_math.c` | 票 TASK_PCM_CS4231 |
-| v63 | **実装済み (2026-09-24、手元ビルドのみ)** | **データ欄の固定配置** (票 TASK_KAPI_DATA_FIELDS)。関数は増えていない。関数表の容量を **R = 300** 予約し (予約スロット 230〜299)、`sbrk_heap_limit` / `shm_base` を **0x4B8 / 0x4BC に固定** — 以後の関数追加でデータ欄は動かない。OS32X ヘッダを **v3** (末尾に `kapi_data_off`) にし、exec / shlib ローダ / 常駐シェルの起動は値がカーネルと違えば断る。crt の `kapi` の実名を `os32_kapi_v63` に変えた。**旧バイナリは一度だけ全部断られる** — 移行は [08_build.md](08_build.md) §8-4 | `docs/archive/kernel_v21/TASK_KAPI_DATA_FIELDS.md` |
-| v64 | **実装済み (2026-09-24、手元ビルドのみ)** | HDD の一時置き場 (票 TASK_HDD_INSTALL 段 1): `ext2_format_at` / `dev_mount_count` / `sys_umount_checked` / `hdd_geom_info` の 4 本 (slot 230〜233 = 0x3A0〜0x3AC。データ欄は v63 で固定済みなので動かない、crt の `kapi` の実名も `os32_kapi_v89` のまま)。`ext2_format_at` は区画表を読まずに範囲だけに作る (ディスク総数超過・LBA 0〜17・桁あふれは 1 バイトも書かずに断る)、`sys_umount_checked` は sync を先に呼んで失敗なら外さない、`hdd_geom_info` は BIOS 幾何 (INT 1Bh AH=84h) と IDENTIFY と I/O の方式を `HddGeom` (32 バイト) に写す。同じ版で ATA I/O を LBA28 (word 49 bit9) に、区画表を PC-98 標準配置に、ext2 の区画探索を「見つからなければ失敗」に変えた — **旧配置の NHD は `make nhd-migrate-pt` で移す** ([08_build.md](08_build.md) §8-4)。配備は**カーネルを先** | `docs/archive/realhw_v21/TASK_HDD_INSTALL.md` 段 1 |
-| v62 | **実装済み (2026-09-23、手元ビルドのみ)** | キーボード 8251 の診断 `kbd_diag` 1 本 (slot 229 = 0x39C、data_fields は 0x3A0 / 0x3A4 へ)。`KbdDiag` (24 バイト、`os32_kapi_shared.h`) を呼び手のバッファへ写す — IRQ1 回数・空 IRQ (RxRDY = 0)・エラー (PE/FE)・オーバーラン (OE だけ、バイトは使う)・起動時に読み捨てたバイト数・`kbd_init` の前後の 0043h・直近の 0043h とスキャンコード・書いたコマンド語・呼んだ時点の 0043h。戻り 0 / `OS32_ERR_INVAL` (CPL=0 / WM で `out` が NULL。CPL=3 は wrap で kill)。出力は生成ラッパの `out` 検査 (読み取り専用の USER ページなら `ring3_fault_kill`)。シェルの `kbdstat` が 1 行で出す。同じ変更でカーネルが 0043h に書くコマンド語を **0x14 → 0x16** (DTR = 1 = RTY# HIGH、BIOS の定常値) に直した — 実機 PC-9821Ra266 で打鍵が一切届かなかった件。実体は `sys/platform/pc98/input/kbd.c` / `sys/dev/input/kbd_status.c` | [POLICY_DEBUG §4-57](POLICY_DEBUG.md#4-57-キーボード-8251-の信号線) |
-| v65 | **実装済み (2026-09-24、手元ビルドのみ)** | 起動したイメージの識別 (票 TASK_SERIAL_HOSTFS 部品 A-4): `boot_image_info` 1 本 (slot 234 = 0x3B0)。`BootImageInfo` (40 バイト) に**ローダが検査して起動した** `vmkernel.lz4` のファイル全体の CRC32・長さ・記録の有無・どのローダか (FD / HDD) と、カーネルを組んだ git のコミット ID を写す。0 / `OS32_ERR_INVAL` (CPL=0 / WM で `out` が NULL。CPL=3 は wrap で kill)。同じ版で **VK32 を v2** (エントリごとの展開後 CRC32 + 完全長 + ファイル全体の CRC32、`boot/boot_defs.h`) に、**ブート情報域を v2** (0x30〜0x3F のイメージ欄、`sys/include/bootinfo.h`) にした — v1 のイメージはどちらのローダも `VK32: unknown version` で止まる。**ローダ (FD イメージ / HDD の LBA 2〜17) と `vmkernel.lz4` を同時に入れ替える** (旧ローダと新イメージ・新ローダと旧イメージはどちらも起動しない)。`ver` と起動画面に `Commit:` / `Image CRC:` | `docs/archive/realhw_v21/TASK_SERIAL_HOSTFS.md` 部品 A-4 |
-| v66 | **実装済み (2026-09-25、手元ビルドとホスト試験のみ)** | シリアル越しの /host (票 TASK_SERIAL_HOSTFS 部品 B): `sfs_begin` / `sfs_end` / `serial_diag` の 3 本 (slot 235〜237 = 0x3B4〜0x3BC)。常駐シェルの `sfs run <コマンド行>` だけがセッションを開き (送受信のゲート → HELLO → `/host` に SerialFS)、子がどう終わっても BYE → アンマウント → 隔離 → 溜めた出力と終了コードを長さ付きのフレームで送る → ゲートを下ろす。`serial_diag` は受信の OE / FE / PE と受信リング溢れの数。同じ版で `vfs_mount` が同じ prefix の二重登録を断る | `docs/archive/realhw_v21/TASK_SERIAL_HOSTFS.md` 部品 B |
-| v67 | **実装済み (2026-09-26、手元ビルドとホスト試験のみ)** | キーボードの受信記録 `kbd_diag_log` 1 本 (slot 238 = 0x3C0)。IRQ1 が 0041h から**使うバイトを読むたびに** `KbdDiagLogEnt` (8 バイト: seq / 生の code / 処理後の修飾 / 印) を 32 件の循環リングへ積み、`after_seq` より新しい分を古い順に写す。EMPTY / ERROR で捨てたバイトは積まない。上書きで失われた分は写した先頭の seq の飛びで分かる。シェルの `kbdstat -w` が使う — 実機のカナ / CAPS が「ロックで make、解除で break」か「押すたびに make だけ」かを見る準備。実体は `sys/dev/input/kbd_dlog.c` / `sys/platform/pc98/input/kbd.c` | 票 TASK_KBD_NAV §3 |
-| v68 | **実装済み (2026-09-26、手元ビルドとホスト試験のみ)** | 実機の ROM の INT 18h の I/O 記録 `v86_gdc_capture` 1 本 (slot 239 = 0x3C4)。`mode = V86G_MODE_ROM` は V86 で実機の ROM の AH=31h を呼んで今のモードを読み、その bit の並び (NP21/W の bit2 / Bible 3-2 の bit3) から 640x480 の AH=30h を決めて呼び、同じ AH=30h で元のモードへ戻して (戻れなければ OS32 の表 `pegc_restore_text_sync`) CUI を作り直す。その間に捕まえた OUT を**畳まずに**最大 512 件、IN をポートごとの回数で `V86Gcap` (8460 バイト) へ写す。`V86G_MODE_SELFTEST` は決まった I/O 列の試験ゲストで記録器を確かめる (実機へ通さない)。`v86 -g [-t]` が使う。実体は `sys/platform/pc98/legacy/v86_gcap.c` / `sys/platform/pc98/kdebug/v86_gcap_math.c` | 票 TASK_PEGC480_REALHW §3 段 1 |
-| v69 | **実装済み (2026-10-01、手元ビルド・ホスト試験)** | T2c: OS32X v4 / 4 世代の正典・高位配置・可変 stack。KAPI slot の追加・並べ替えなし | 票 TASK_T2_APPBAND §4-6・T2c-R |
-| v70 | **受入済み (T2、2026-10-16 — 実装は 2026-10-07 の e11c1)** | surface query/lease/bundle/unlease・値返し ls・本人識別の 6 本 (slot 240〜245)。公開値型・ページ/SHM 定数、pipe の CPL3 制限。e11b2 で memory_layout 世代 2 (版70は不変、旧世代1は拒否) | §4-10 |
-| v71 | **受入済み (2026-10-08、f12 ゲスト受入)** | USER 専用 `mem_map` / `mem_unmap` (slot 246・247)。f12 で memory_layout 世代 3 (KAPI 71・slot・データ欄は不変)。USER の最小初期量と mem_map による伸長へ切替。旧世代は拒否。 |
-| v72 | **受入済み (2026-10-09、f13 ゲスト受入)** | `mem_stat` (slot 248)、サイズ引数つき MemStat。4 世代・データ欄は不変。 | 本書 §4-12 |
-| v73 | **受入済み (T2、2026-10-16 — 実装は T2g g1)** | MemStat 末尾に圧力 epoch・保留 mask・app epoch を追記 (132B)。slot・4 世代は据置。 | 本書 §4-12 |
-| v74 | **受入済み (T2、2026-10-16 — 実装は T2h h4a)** | MemStat 診断 17 欄を末尾追記 (200B)。slot・4 世代は据置。 | 本書 §4-12 |
-| v75 | **受入済み (2026-10-15、DBGREF G1)** | MemStat 末尾に kdebug の 5 欄を追記 (220B)。slot・4 世代は据置 (OS32X_MIN_API は 75)。 | 本書 §4-12 |
-| v76 | **受入済み (T3、2026-10-18 — 実装は T3d1b)** | `unicode_to_jis` (slot 249)、kernel 所有の組表を探索。4 世代・データ欄は不変。 | 本書 §4-13 |
-| v77 | **受入済み (T7b S3b、2026-10-20 — 実装は T7b-b1 S2)** | app 用 font read lease `font_source_open` / `font_source_read_at` / `font_source_close` (slot 250〜252)。4 世代・データ欄は不変。 | 本書 §4-14 |
-| v78 | **受入済み (TASK_KPEEK、2026-10-21 — 実装は T1)** | `kdebug_call` (slot 253)。kdebug 部品の ops slot 19 (`dbg_call`) へ渡す汎用の 1 本、部品が無ければ `OS32_ERR_NOSYS`。要求 `KdebugPeek` (1064B)。4 世代・データ欄は不変。 | 本書 §4-15 |
-| v79 | **実装済み (2026-10-26、VER_INFO V9、ゲスト未確認)** | `sys_ver_info` (slot 254)。ver/About 共通の固定長行を返す | 本書 §4・[os32_ver_info.md](design/sdk/include/os32/README.md#os32_ver_info) |
-| v80 | **実装済み (2026-11-05、main)** | `exec_stop_culprit` (slot 255)・`ime_dict_info` (slot 256)・`gfx_osri_show` (slot 257) の 3 本。4 世代・データ欄は不変 | 本書 §4-16・[ime_dict_info の設計](design/kernel/ime/ime_dict_info.md)・[OSRI_VIEWER_DESIGN](decisions/gui/OSRI_VIEWER_DESIGN.md) |
-| v81 | **実装済み (2026-11-05、ホスト検証)** | `ime_dict_suspend(int on)` (slot 258 / 0x410): on=1 は辞書を閉じ、0 は閉じたときだけ再読込して元の mode に戻す。二重操作は 0、失敗は非ゼロ (再読込失敗は FEP OFF)。hsync --fep-off の停止中配備用 | 本書 §3-1 |
-| v82 | **実装済み (2026-11-07、ホスト検証)** | `host_notice_read` / `host_notice_serial` (slot 259〜260) | 本書 §4-17 |
-| v83 | **宣言追加 (2026-11-08、GFX_ACCEL_HAL H1)** | INDEX8 専用 `gfx_hw_submit` / `gfx_hw_get` (slot 261〜262)。H1 の入口は NOSYS、検査・実装は H2 | [確定設計 §3-2](decisions/gui/GFX_ACCEL_HAL_DESIGN.md#3-2-kapi-os32-kapi-addversion-8283) |
-| v84 | **宣言・仮実体 (HAL v2 A0)** | `gfx2_adapter_count`〜`gfx2_present` 29 本 (slot 263〜291、offset 0x424〜0x494)。A0 はすべて NOSYS、実装と受入は C/G/Y/I 各段 | [確定設計 §11](decisions/gui/HAL_V2_DESIGN.md#11-今の版との関係と-a0-宣言だけを先に置く段) |
-| v86 | **実装 (LAN 操作口 X9b)** | `boot_token_get` (slot 293、offset 0x49C)。起動中一定の識別子 16 バイトを写す | 本書 §4 |
-| v85 | **宣言追加 (LAN 操作口 X9)** | `con_sink_capture` (slot 292、offset 0x498)。capture の開始・固定・終了を既存 owner 契約で行う | [設計 §3](decisions/network/LAN_OPERATOR_DESIGN.md) |
-| v87 | **実装 (I/O の Tier C1・C2・L1)** | `io_policy_set` / `io_policy_get` / `io_policy_reset` / `io_pump` (slot 294〜297) | 票 TASK_IO_TIER |
-| v89 | **実装** | 関数表容量 384、実装 298。ABI 世代 2、CRT 実名 os32_kapi_v89。全イメージを再構築する。 |
-| v90 | **実装** | AV HAL の 39 口を slot 298〜336 に追加。関数表容量 384、使用 337、データ開始 0x608、ABI 世代 2。 |
-| v91 | **宣言追加** | 導入管理の install_begin / install_rescan / install_end (slot 337〜339)。 | B05 §5 |
-| v92 | **実装** | 鍵盤ポリシー・端末文脈・評価済み配送の `kbd_policy_*` 9 口 (slot 340〜348)。 | [入力 HAL 設計 §10](decisions/INPUT_HAL_DESIGN.md#10-a0z-追補案2026-11-28操作端末文脈の公開) |
-| v98 | 実装 | gfx-lib2 K0a の 10 欄を末尾に追加。 | 描画 ABI A |
-| v99 | 実装 | GUI wire 3 への切替で公開型を変更。ABI 世代 4、shlib protocol 3。関数表の変更なし。 | gfx-lib2 詳細8 M2a-2 |
-| v100 | 実装 | PC-98 の第二段保守用に `ide_flush` を slot 364 に追加。ABI 世代 4。 | [第二段の保守](03_disk.md#既設-hdd-の第二段の保守) |
-| v104 | 実装 | gfx2_display_enter の mode に GFX2_ENTER_BUILTIN を追加。スロットと署名は維持。 | [HAL_PLAN](tasks/v3/HAL_PLAN.md) |
-| v106 | 実装 | ローカル時刻と RTC の設定 (slot 346)。 | §3-5 |
-| v107 | 実装 | 単語登録 ime_user_add (slot 347)。 | §3-5 |
-| v108 | 実装 | GFX2_ModeInfo の conn_mask と GFX2_ConnectorInfo のモニタ範囲・出所。予約領域を使用しサイズと関数数は維持。 | [M3](decisions/gui/GFX_MODESET_DESIGN.md) |
-| v109 | 実装 | 容量とマウント一覧 sys_fs_info (slot 348)。 | §4 |
-| v110 | 実装 | GUI のイベントに GuiEvtWheel と GUI_EV_WHEEL を追加 (int-1224h で型を入れた時の版上げの漏れを、ここで上げる)。GuiEvent の大きさと関数数は維持。 | [GUI_SCROLL](decisions/gui/GUI_SCROLL_DESIGN.md) §1-3 |
-| v112 | 実装 | 64 ビットの位置と属性 (slot 352〜354)、KAPI_O_LARGEFILE、OS32_ERR_OVERFLOW、一覧の size_hi。 | [ファイルシステム](06_filesystem.md) §6-1 |
-| v116 | 実装 | dev_info (slot 356)、MemStat 末尾 2 欄、KDEBUG_OP_HOST_EMU。 | §4 |
-| v117 | 実装 | 52 本を削除し、残る関数を順に詰めた。ABI 世代 6。両機種の全イメージと部品を再構築する。 | §4 |
-| v115 | 実装 | launch_poll の DONE に終了種別と値を載せる。スロット追加なし。 | §4 |
-| v114 | 実装 | fat_format (slot 355) で番号付き HD の FAT16・FAT32 区画を初期化する。 | §4 |
-| v113 | 実装 | mem_stat のシステム照会で低位の V86・VRAM・ROM と 15–16 MiB の予約を MEMSTAT_LEGACY_LOW (16) で示す。MemStat は 220 B、スロット追加なし。 | §4-12 |
-| v111 | 実装 | fdisk 用に OS32_FsInfo の末尾へ HDD 区画の物理開始 LBA と長さを追加 (受ける大きさの下限は 288)。fsck 用に ext2_raw_open、ext2_raw_io、ext2_check_request (slot 349〜351) を追加。S2 の予約要求は OS32_ERR_NOSYS。 | [fsck](design/fs/ext2/fsck.md)、§4 |
-| v105 | 実装 | system.cfg の JSON 取得と更新 (slot 344, 345)。 | §3-5 |
-| v103 | 実装 | 旧描画23口を削除し、残る344口を分野順に再配置。ABI 世代 5。 | [gfx-lib2 R1-2](decisions/gui/GFX_LIB2_D8_DESIGN.md) |
-| v102 | 実装 | 標準4面の専用表示 pc98_display を slot 366 に追加。ABI 世代 4。 | [PC-98 専用表示](decisions/gui/PC98_LEGACY_DESIGN.md) |
-| v101 | 実装 | マウント中の hd0 ルートの開始 LBA を読む `hd0_root_lba` を slot 365 に追加。ABI 世代 4。 | [第二段の保守](03_disk.md#既設-hdd-の第二段の保守) |
-| v97 | 実装 | snd2_chip_run はソフト音源をタイマの縁または出力の空き切れまで進める。正は縁のビット、0 は yield、負はエラー。 | U53 |
-| v96 | 実装 | 診断が未提供のとき、kbd_diag・kbd_diag_log・gfx_stats は有効な照会に OS32_ERR_NOSYS を返す。スロットと配置は共通。 | [描画契約 G7](design/include/gfx_hal.md) |
-| v95 | 実装 | V86 のソフト FM を標本クロックに接続。v86s_run は一要素の同期 I/O と IRQ 立上りを受け渡す。旧 FM drain の slot 329 は予約。ABI 世代 3。PC-98 の末尾 slot 352 に v86s_run_batch を追加。V86_BatchIn が合成後のバス状態を渡し、V86_Batch が同じ標本位置の書込み・副作用を持つ読込みを発生順に返す。 | ソフトウェア音源 U50 |
-| v94 | 実装 | install_begin_replace (slot 351)。全体置換の確認後に予約する。 | HDD 導入 F2 |
-| v93 | 実装 | sys_same_file (slot 350) で同一実体を比較。sys_unlink_target (slot 349)。転送失敗時にリンク先の新規ファイルを回収する。 | 入力 E-x3 |
-| v88 | **実装 (段 6c の D2)** | slot の追加なし。`ext2_format` / `ext2_format_at` の `drv` に loop の `0x0600..0x0603` (`OS32_DRV_LOOP(slot)`) を足す。v87 の出荷版以前はこの範囲を拒否する | 本書 [ext2 の loop の drv](#ext2-loop-drv) |
+<a id="鍵盤ポリシー-v92"></a>
 
-調停 (2026-09-06、同日改訂): GUI (K1〜W2) を先に実装するので **v42 = GUI、v43 = ネットワーク Host Services**
-に確定。実装順が入れ替わるときは、着手前にこの表を更新してから版番号を取ること。
-先に実装した側が実際の版番号を確定し、後発は次版へずらす。
-
-**エラー番号の予約** (`os32_kapi_shared.h`、現在 -1〜-10): GUI (K1) が **-11 `STALE` /
--12 `VERSION` / -13 `FULL`**、GUI v1.3 K7 (v47) が **-14 `AGAIN`** (「いまは無い / 後で
-もう一度」— 注入リングが空のときの `exec_resume`) を取る。ネットワーク Host Services は
-既存の -1〜-10 に写像し (送信失敗→`IO` -1、引数不正→`INVAL` -9、未対応→`NOSYS` -10 等)、
-固有の番号が要るときだけ **-18 以降**を使う (GUI の -11〜-14 と FS の -15〜-17 を避ける)。
-ネットワーク側はまだ 1 つも番号を使っていないので、K7 が -14 を取り開始点を 1 つ下げた
-(2026-09-12)。票 B8 往復 5 (2026-09-15、ユーザー決裁 2) が **-15 `ROFS`** (「書き込みを
-受け付けない」— ext2 がメタデータの I/O エラーでエラー状態に入った後の書き込み系操作) を取り、
-開始点をさらに 1 つ下げた。**番号の追加だけで構造体・スロットは変えないので KAPI 版数は据え置き。**
-票 TASK_VFS_FD_PATH (2026-09-24) が **-16 `NAMETOOLONG`** (パスが長すぎる / 深すぎる — VFS は
-切り詰めずに断る) と **-17 `BUSY`** (使用中 — 開いている SQLite DB・ジャーナル・その祖先の rename、
-使用中の loop イメージの unlink / 置き換え) を取り、ネットワークの開始点を **-18 以降**へ下げた。
-同じ票で既存の **-11 `STALE`** を VFS の FD にも使う (unlink・置き換え rename・umount で失効した FD の
-read / write / fstat / seek)。版数は据え置き。
-Host Services (2026-11-05) は **-18 `HOSTDOWN`** (ホストに届かない・応答が無い・NIC 未 bind) と **-19 `TIMEOUT`** (SDK host_call の全体期限) を取り、番号の追加だけなので KAPI 版数は据え置く。
-
-### 鍵盤ポリシー (v92)
+### 鍵盤ポリシー
 
 PC-98 と PowerMac で IKM1 v2 (LE、最大 1024 行・16400 B) の設定・取得・復帰と端末文脈を公開する。
 `KbdPolicyAction` (16 B) と `KbdPolicyKey` (48 B) はネイティブエンディアンで、各 read は最大 128 件。
@@ -203,7 +114,7 @@ PC-98 と PowerMac で IKM1 v2 (LE、最大 1024 行・16400 B) の設定・取�
 引数の形、ユーザーページ権限、provider の状態と呼出権限の順で検査する。
 失敗時の戻り値と各フィールドの配置は [入力 HAL 設計 §10.1](decisions/INPUT_HAL_DESIGN.md#101-公開表と実装の境界) を参照。
 
-### 導入管理 (v91)
+### 導入管理
 
 `install_begin(plan, handle)` は前景のディスク書込み認可を検査し、128 バイトの
 `InstallPlanV1` をコピーする。成功時だけ owner 専用の handle を書く。
@@ -214,7 +125,7 @@ PC-98 と PowerMac で IKM1 v2 (LE、最大 1024 行・16400 B) の設定・取�
 認可済みの begin が `OS32_ERR_NOSYS` を返す。配置・予約・回収の契約は
 [B05 §5](decisions/ppc/PPC_ROOT_MOUNT_ALIGN_X86_DESIGN.md#5-共通-install-と排他) に従う。
 
-### HDD の全体置換 (v94)
+### HDD の全体置換
 
 PowerMac の `install_begin_replace(plan, handle)` は、通常の begin と同じ型と認可を用いる。
 install と cdinst は外来表・残存データを読取りで判別し、対象と書込み範囲を表示する。
@@ -711,11 +622,11 @@ CI が比較元を明示する。main 取り込み候補は直前の main の SH
 
 <!-- KAPI functions end -->
 
-v116 の dev_info は装置へ問い合わせず、登録済みの値を最大 52 バイト写して 0 を返す。
+dev_info は装置へ問い合わせず、登録済みの値を最大 52 バイト写して 0 を返す。
 先頭の size は写したバイト数。続いて type、sect_size (不明なら 0)、総セクタ数の下位・上位 (以上各 u32)、name[32]。
 NULL・4 バイト未満は INVAL、範囲外の idx は NOTFOUND。失敗時は書かない。
 ただし CPL=3 で NULL と size > 0 を渡すと、生成ラッパーが呼び手を先に止める (dev_info・mem_stat・kdebug_call)。
-MemStat は従来の 220 バイトに ram_kb、phys_top_kb (各 u32) を追加。
+MemStat は末尾の ram_kb、phys_top_kb (各 u32) を含めて 228 バイト。
 kdebug_call の KDEBUG_OP_HOST_EMU (21) は PC-98 で NP21/W なら 1 と終端付きの版、ほかは 0 と空文字列。
 NULL・長さ 0 は INVAL。PowerMac は NOSYS。
 
@@ -748,7 +659,7 @@ WM の wheel だけを消し、前景アプリの dx・dy・wheel は残す。
 
 `sys_read` が負を返した時、バッファの中身は不定。
 
-### ファイルシステム容量 (v109)
+### ファイルシステム容量
 
 常駐 VFS の表を読む。path が NULL なら導入中の非表示 HD を省いて表の順に
 0 から列挙し、末尾は OS32_ERR_NOTFOUND。指定時は index を無視してパスを解決し、
@@ -760,7 +671,7 @@ OS32_FsInfo は size (書いた長さ)、block_size (バイト)、total_blocks�
 v111 から 288 に part_start、292 に part_sectors (各 u32、HDD の物理 LBA とセクタ数。HDD 以外は両方 0)。
 total_blocks が 0 なら容量不明。ext2 は予約を引かず、FAT はマウント時の媒体の値を使う。
 
-### 単語登録 (v107)
+### 単語登録
 
 `int ime_user_add(const char *yomi, const char *kanji)` は FEP 部品の学習 DB に登録する。
 両方とも NUL を除く 1〜31 バイトの UTF-8。読みは U+3041〜U+3096 と「ー」のみ (最大 10 字)、
@@ -768,11 +679,11 @@ total_blocks が 0 なら容量不明。ext2 は予約を引かず、FAT はマ�
 成功は 0。NULL・コピー失敗・形式違反は OS32_ERR_INVAL、FEP または学習 DB が使えなければ
 OS32_ERR_NOSYS、書き込み失敗は OS32_ERR_IO。
 
-### 時刻の設定 (v106)
+### 時刻の設定
 
 `sys_time_set(text)` は `YYYY-MM-DD HH:MM:SS` (2000〜2039 年) を検証し、時刻の基点と RTC を更新する。成功 0、誤った書式・暦は `OS32_ERR_INVAL`。文字列の上限は終端を含む 20 B。`rtc_read` の 7 バイトの ABI は維持する。
 
-### 起動設定の取得と更新 (v105)
+### 起動設定の取得と更新
 
 両機種で `/etc/system.cfg` は UTF-8 の JSON オブジェクト。BOM なし、ルート込み 32 段まで、空白を含め 1 以上 `SYS_CFG_PAGES * MEM_PAGE_SIZE` 未満のバイト数 (既定上限 4095)。ほかの設定ファイルは行形式のまま。旧設定は原文を退避し、ホストで `python3 tools/convert_system_cfg.py 原文 出力先` を使う。コメントは原文に残る。移せない値はエラーで出力を変更しない。
 
@@ -783,11 +694,9 @@ OS32_ERR_NOSYS、書き込み失敗は OS32_ERR_IO。
 
 ## §4 KernelAPI 構造体レイアウト
 
-### §4-0 データ欄の固定配置とヘッダ v3 (v63、票 TASK_KAPI_DATA_FIELDS)
+<a id="4-0-データ欄の固定配置とヘッダ-v3-v63票-task_kapi_data_fields"></a>
 
-v62 まではデータ欄 (`sbrk_heap_limit` / `shm_base`) を関数表の**直後**に置いていたので、
-関数を 1 つ足すたびにオフセットが 4 バイト動き、旧バイナリが黙って別の値を読んでいた
-(v61 のアプリを v62 で走らせると malloc が全部 ENOMEM)。v63 で容量を予約し、v117 でデータ欄を関数の前へ移した。
+### §4-0 データ欄の固定配置と OS32X ヘッダ v5
 
 | 項目 | 値 | 正典 |
 |---|---|---|
@@ -796,28 +705,17 @@ v62 まではデータ欄 (`sbrk_heap_limit` / `shm_base`) を関数表の**直�
 | 予約スロット |  `kapi_reserved[]` は実表が 0。ユーザー表のスタブから入ると dispatch が `slot >= KAPI_FUNC_COUNT` で拒否する。 | [実表の初期化](../sys/kern/exec/exec_kapi_init.inc)・[wrapper](../sys/kapi/kapi_generated.c)・[dispatch](../sys/kern/exec/exec_syscall.inc) |
 | ユーザー表の配置 | 第 1 頁に表 (0x000〜0x60f) と文字列 (0x610〜0x70f)。第 2 頁にスタブ (0x1000〜0x1bff) と sys_ls shim (0x1c00〜0x1cbf)。両頁とも USER/RO。 | `sys/kern/exec/ring3_str.h` |
 
-関数を足すときは `kapi_reserved[]` が 1 本減るだけで、データ欄は動かない。**関数数が R を
-超えたら `gen_kapi.py` が生成を拒否する** — そのときは次の R を決める票を起こす (目安は
-VERSIONS §2)。
-
-**OS32X ヘッダ v3** (48 バイト、`OS32Header`): v2 の末尾に `kapi_data_off` (0x2C) を足した。
-値は包装時ではなく**コードが実際に使った配置**から取る — crt0 (`sdk/crt/crt0_c.c`) と
-Rust の os32api が ELF の**非ロード**のセクション `.os32_kapi_layout` に
-`KAPI_DATA_FIELDS_OFF` を 1 語置き (`OS32_KAPI_LAYOUT_STAMP()`)、`sdk/mkos32x.py` /
-`tools/mkshlib.py` (共通モジュール `sdk/os32x_hdr.py`) がそれをヘッダへ写す。
-刻印が無い・食い違う ELF は生成で断る。v3 の `min_api_ver` は 63 未満なら 63 に上げる
-(v3 の照合を持たない旧カーネルが受け入れないように)。
-
-照合する側 (`sys/kern/exec/os32x_hdr.c` の `os32x_layout_check`): 実読込長 ≥ 48・`version` ≥ 3・
-`header_size` ≥ 48・`kapi_data_off` == `KAPI_DATA_FIELDS_OFF`。
+末尾追加は予約を先頭から使う。容量を超える時は配置とスタブの収まりを確認して容量を増やす。
+C と Rust は ELF の `.os32_kapi_layout` に KAPI_DATA_FIELDS_OFF を刻み、包装時に 0x2C に写す。
+刻印の欠落や不一致は生成時に断る。次は ABI 世代が異なる場合の動作。
 
 | 誰が | 違ったら |
 |---|---|
-| exec (アプリ) | `Error: rebuild required (KAPI data layout)` で起動しない |
-| 常駐シェル (`/sys/shell.bin`) | FDD の shell を試し、それも違えば `FATAL: shell.bin: rebuild required (KAPI data layout)` と作り直しの案内を出して停止 (走らせても malloc が壊れる) |
-| gshell | CUI shell へ落ちる (`gshell: rebuild required (KAPI data layout) -> CUI shell`) |
-| `sys/kern/mm/shlib.c` (`libos32gui.shlib`) | 載せない (GUI shlib 無効)。GUI を選んでいても CUI shell で起動する |
-| `libos32gui.shlib` 自身 | `os32gui_shlib_init` は `api->version < 63` (旧カーネル) なら `os32_init` の**前に** `OS32_ERR_VERSION` で返し、以後の全エクスポートは初期化成功フラグの門で失敗を返す |
+| exec (アプリ) | `KAPI ABI generation mismatch; rebuild required` と表示して入口前に断る |
+| 常駐シェル (PC-98) | FDD でも不一致なら `FATAL: shell.bin: ABI or layout mismatch; rebuild required` と表示して停止 |
+| 常駐シェル (PowerMac) | 代わりの FDD は無い。exec の理由の文の後に `Cannot load /sys/shell.bin` と表示して待つ |
+| gshell | `gshell: ABI or layout mismatch; rebuild required -> CUI shell` |
+| GUI 共有ライブラリ | 載せずに `GUI shlib: ABI or layout mismatch; rebuild required -> CUI shell` |
 
 **作り直し忘れの検出**: crt の大域変数 `kapi` の実名は `os32_kapi_v117`
 (生成ヘッダの `#define kapi OS32_KAPI_CRT_SYMBOL`、`__KERNEL_BUILD__` では無効)。
@@ -825,11 +723,12 @@ v89〜v116 のオブジェクトは旧実名を参照したままなので、新
 リンクすると未定義参照で落ちる。名前は `sdk/kapi.json` の `crt_kapi_symbol` で、
 配置が変わるときにだけ変える。
 
-### T2c: OS32X v4 と生成する世代 (KAPI v69)
+<a id="t2c-os32x-v4-と生成する世代-kapi-v69"></a>
 
-v4 のヘッダは **60B**。v5 は 0x3c に code_size を加えた **64B**。v3 の先頭48Bを保ち、0x30 `kapi_abi_generation`、
-0x34 `memory_layout_generation`、0x38 `shlib_protocol` を加えた。
-上の v3 の緩い版照合は旧実装の説明で、現在は magic・version・header_size・
+### OS32X の世代照合
+
+64 B のヘッダは 0x30 に kapi_abi_generation、0x34 に memory_layout_generation、
+0x38 に shlib_protocol、0x3c に code_size を置く。magic・version・header_size・
 KAPI配置・ABI世代・メモリ世代が完全一致、読込長64B以上、既知flagだけを要求する。
 shlibプロトコルは完全一致、非依存アプリだけ0。min_api_verは同じ世代内で機能版以下。
 `stack_size=0` は256KiB、明示値はページ切上げ・最低16KiB。signed overflow、
@@ -906,7 +805,7 @@ VFS パスの NULL=cwd、`sys_redirect_fd` の NULL 拒否の戻り値、`sys_mo
 
 ### API関数 (自動生成 — os32_kapi_generated.h 準拠)
 
-> **`sys_getcwd` (0x7C) が返すポインタの寿命** (票 T9 §12 R1、2026-09-13):
+> **`sys_getcwd` (0xCC) が返すポインタの寿命** (票 T9 §12 R1、2026-09-13):
 > CPL=3 の呼び手には **KAPI トランポリンページ内の写し** が返る (カーネル帯の
 > `sys/fs/vfs.c` の static `cwd` は USER ビットが無く、CPL=3 が読むと #PF → fault
 > kill になるため)。写しは **呼ばれるたびに同じ 1 本を上書き**するので、
@@ -915,7 +814,7 @@ VFS パスの NULL=cwd、`sys_redirect_fd` の NULL 拒否の戻り値、`sys_mo
 > そのまま返る。スロット・引数・戻り型は不変で、KAPI の版も上げていない
 > (`sdk/kapi.json` の target を `vfs_cwd` → `vfs_cwd_user` に差し替えただけ)。
 >
-> **`vfs_devname` (0x80) も同じ** (票 TASK_HDD_INSTALL 段 2、2026-09-24): 返す
+> **`vfs_devname` (0xD0) も同じ** (票 TASK_HDD_INSTALL 段 2、2026-09-24): 返す
 > `dev_name` はカーネル帯のマウント表にあり、CPL=3 の cdinst が読んで fault kill
 > された。target を `vfs_devname` → `vfs_devname_user` に差し替え、CPL=3 には
 > **`sys_getcwd` と同じ 1 本の写し**を返す (どちらを呼んでももう一方の返り値は
@@ -929,7 +828,9 @@ OF には vblank 同期がなく、転送中の画面が見えることがある
 
 `kprintf` の attr は PC-98 流の `ATTR_*` か、ログ行の `KLOG_ATTR` (0x07、PC/AT 流。入口で PC-98 の属性に読み替える)。
 
-### DB API (v29-v31)
+<a id="db-api-v29-v31"></a>
+
+### DB API
 
 FEP の SQLite 予約は既定 99 KiB。settings の system scope の `fep_mem_reserve_kb` で指定でき、下限未満は診断して下限に丸める。
 下限 `OS32_SQLITE_FEP_RESERVE_MIN` は T4a-4 (計測ログ `~/os32-tmp/run/t4a/fix1_budget*.log`) の実 IPADIC 最大 101,376 B・合成最大 99,328 B の大きい方を KiB に切り上げた 99 KiB とする (ユーザー決定 2026-10-18)。
@@ -948,30 +849,14 @@ Minimal だけを入れた HDD などで `kkc.dic` がない場合も (起動 FD
 
 `db_open`、`db_close`、`db_exec`、`db_prepare`、`db_step`、`db_column_int`、`db_column_text`、`db_finalize`、`db_last_error`、`db_mem_used`。
 
-### フォント (v32)
-
-`kcg_load_font`。
-
-### デバイス / ループバック / システム情報 (v33)
-
-`ide_get_info`、`loop_attach`、`loop_detach`、`loop_status`、`dev_blk_read`、`dev_blk_write`。
-
-### FEP 辞書管理 / ノンブロッキング入力 (v35)
-
-`ime_user_list`、`ime_user_delete`、`ime_user_export`、`ime_user_clear`、`ime_trygetkey`。
-
-### V86 / VDM (v36-v39)
+### V86 / VDM
 
 `v86_selftest`、`v86_disktest`、`v86_boot2`。
 
 `v86_boot2` は HDD イメージ (NHD/HDI) 1 枚 (second=NULL) または 2 枚で
 V86 ゲストを起動する。MS-DOS 5.00A の起動確認に使う。
 
-### GUI HAL 枠 (v40)
-
-`gfx_screen_info`、`gfx_hw_fill_rect`、`gfx_hw_blit`、`gui_call`、`gui_register`、`gfx_stats`、`gfx_lease_palette`、`sys_switch_shell`、`kbd_dropped_count`、`kbd_trygetrawkey`、`ime_feed_key`、`ime_set_render`。
-
-### アプリ 4 本の同時実行 + 音の排他 (v44)
+### アプリ 4 本の同時実行 + 音の排他
 
 `exec_start`、`exec_resume`、`exec_park`、`exec_kill`、`exec_app_state`。
 
@@ -1008,18 +893,15 @@ V86 ゲストを起動する。MS-DOS 5.00A の起動確認に使う。
 - `ime_feed_key(keydata)`: WM が打鍵 `(scancode<<8)|ascii` (bit 16 は SHIFT、bit 17 は Ctrl (打鍵時)、透過時は下位 16 bit だけ返す) を FEP に通す (GUI 中はカーネルが cooked に積まないため)。負 = 確定文字列の続きだけ。STOP (`scan=0x60`) は未確定/候補/未読確定列を取消し −1 (モード/辞書保持、X1可)。戻り値: <0 消費 / >=0x100 素通り / 0x1B ESC 素通り / 1..0xFF 確定 UTF-8 の 1 バイト (W2)。
 - `ime_set_render(table)`: FEP の描画バックエンド (`IME_Render` 関数表) を差し替える。NULL で TVRAM 版へ戻す。gshell が GFX 版を渡す (W2)。**常駐側だけ** (2026-09-26): 実体は `sys/kern/gui.c` の `gui_ime_set_render` で、shell 帯 (owner 1) の CPL=0 の直呼びだけを通し、アプリ (CPL=3 の syscall 由来、`ring3_call_from_user()` が真) の呼び出しは NULL も含めて黙って無視する (戻りは void のまま、`gui_ime_render_rejected` が数える)。カーネルは表の関数を以後 CPL=0 で呼ぶため。gshell が終わると `gui_owner_exit(1)` が TVRAM 版へ戻す。描画先が変わると未確定/候補/未読確定列を確定せず取消す (GUI/CUI の入力寿命境界)。モード/辞書は保持し、同じ表の再設定では入力を消さず有効モードの表示を復元する。
 
-`gfx_screen_info` の `out` は `GFX_ScreenInfo` (`os32_kapi_shared.h`): 画面サイズ・bpp・
-画素形式 (`GFX_FMT_*`)・能力ビット (`GFX_CAP_*`)・パレットリース範囲。GUI とアプリは
-これを信じて 400 ライン・16 色を決め打ちしない。`gfx_hw_fill_rect` / `gfx_hw_blit` は
-アクセラレータ系バックエンド用の枠で、CPU バックエンド (9801 プレーン / PEGC) では
-`OS32_ERR_NOSYS` (-10) を返す。呼ぶ側は `GFX_CAP_HW_FILL` / `GFX_CAP_HW_BLT` を見て
-CPU 実装へフォールバックする。設計: `docs/design/sdk/include/os32/os32_kapi_shared.md` G5 / `docs/design/include/gfx_hal.md` §7。
+<a id="fep-辞書管理--ノンブロッキング入力-v35"></a>
+
+### FEP 辞書管理とノンブロッキング入力
 
 `ime_user_list` の `out` は `IME_UserEntry`(`sdk/include/os32/os32_kapi_shared.h`) の配列。
 `ime_trygetkey` は FEP を通したノンブロッキングのキー取得で、`kbd_trygetkey` の
 FEP 対応版にあたる (エディタ等のメインループから使う)。
 
-### CTRL+STOP の宛先切り替え (v45)
+### CTRL+STOP の宛先切り替え
 
 `exec_abort_clear`。
 
@@ -1034,11 +916,11 @@ FEP 対応版にあたる (エディタ等のメインループから使う)。
   WM が top-level (owner 1) に戻るのは park の後なので、対象のスロットは PARKED になっている
   ことがある — 状態では絞らない。
 
-### console シンクと実 RAM 量 (v46)
+### console シンクと実 RAM 量
 
 `con_sink_read`、`con_sink_stat`。
 
-### 打鍵の注入 (v47)
+### 打鍵の注入
 
 `kbd_inject`、`kbd_inject_pending`。
 
@@ -1119,40 +1001,11 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
   こちらは数えない (15MB 機が 17408 KB を名乗る問題。K6-RAM 決裁 (2))。RAM が 15MB より
   下で止まる機械では両者が一致する。実体は `sys/kern/mm/memory_boot.c` の `memory_boot_ram_kb()`。
 
-### 画面の所有者 (v48)
-
-以下は v102 までの仕様。v103 で `gfx_screen_owner` を削除した。
-
-全画面 GFX は「1 枚の画面を丸ごと持っていく」操作なので、**持ち主をカーネルが 1 つだけ覚える**。
-票 `docs/archive/gui_v13/TASK_T8_fullscreen_gfx.md` §2 の D1 / D1a / D3。
-
-- `gfx_screen_owner()`: いま画面を握っている ID。**1 = シェル帯 (WM)** / 2〜5 = アプリ。
-  誰でも呼べる (所有権は要らない)。WM (gshell) は `exec_start` / `exec_resume` から戻った
-  直後にこれを見て、1 以外なら全画面モードに入り (合成も present もしない)、1 に戻っていれば
-  復帰の描き直しに入る。実体は `sys/kern/exec/appslot.c` の `g_gfx_owner`。
-- **取る**のは `gfx_init` / `gfx_init_200` の KAPI ラッパだけ。CPL=3 の非シェルが呼ぶと、
-  GUI / CUI とも所有者がその ID へ移る。CUI でも HAL v2 の画面の別名の取得・操作は
-  この所有者と照合する (HAL_V2_DESIGN §6-5)。gshell 配下の GUI アプリは
-  `libos32gfx_attach()` で取り付くだけで `gfx_init` を呼ばないので、所有者にはならない。
-- **返す**のは回収 (`exec_reclaim_owned`) だけ。正常終了 / `exec_kill` / fault / CTRL+STOP の
-  どの経路で畳まれても、所有者がその ID なら 1 (WM) へ戻る。FD / SHM / DB / GUI 窓と同じ並び。
-- **宣言なしは断る (D1a)**: GUI 中に `OS32X_FLAG_GFX` (`mkos32x --gfx`) の立っていない CPL=3 が
-  `gfx_init` / `gfx_init_200` を呼んだら、本体を呼ばずに拒否する。
-  `gfx_init_reject_count` に加算して `appslot_abort_request()` で中断を要求し、
-  syscall 出口の `ring3_abort_check()` でアプリを畳む (`sys/kern/exec/appslot.c`)。
-  `gfx_init` は `void` なので戻り値では知らせられない。CUI 中は宣言を要求しない。
-- 非シェルの外部プログラムは CPL=3 で動く。撤去済みの `OS32X_FLAG_FORCE_CPL0`
-  は既知フラグに含まれず、入口で拒否される (`sys/kern/exec/os32x_hdr.c` の `os32x_layout_check()`)。
-- 低位 VRAM は supervisor 写像で、CPL=3 からの直接書き込みは保護違反になる。
-  描画は KAPI または授権された lease 経由で行う
-  ([09_exec.md](09_exec.md)「Ring3 の USER 写像」)。
-
-
-### 起動要求表 (v49)
+### 起動要求表
 
 `launch_req`、`launch_pending`、`launch_take`、`launch_report`、`launch_poll`、`launch_cancel`、`launch_child`、`sys_yield`。
 
-### 設定レジストリの基盤 (v50)
+### 設定レジストリの基盤
 
 既存 `db_*` 10 本 は 1 つも動かない ([ABI])。追加は末尾だけで、
 新しい handle にも既存の `db_step` / `db_finalize` / `db_close` をそのまま使う
@@ -1161,7 +1014,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 
 `db_open_existing`、`db_prepare_only`、`db_bind_int`、`db_bind_text`、`db_bind_blob`、`db_bind_null`、`db_error_code`。
 
-### Host Services (v51)
+### Host Services
 
 要求 1 本 = ハンドル 1 本。**どれも待たない** (呼び手は `OS32_ERR_AGAIN` を見て
 `sys_yield` / `sys_halt` で再試行する)。プロトコルは前景の一巡の
@@ -1171,7 +1024,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 
 `host_open`、`host_status`、`host_read`、`host_write`、`host_close`。
 
-### 更新日時の保存 (v52)
+### 更新日時の保存
 
 `sys_set_mtime`。
 
@@ -1189,7 +1042,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 - **データを書き終えてから呼ぶこと。** 通常の書き込みは `mtime` を現在時刻で上書きするので、
   先に設定すると消える (hsync は内容を書き終えて閉じた後に呼ぶ)。
 
-### 覗くだけのキー取得 (v54)
+### 覗くだけのキー取得
 
 `kbd_peekkey`。
 
@@ -1205,7 +1058,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
   `exec_resume` が注入リングの 1 バイトを取り出して EAX に入れてしまうため、「覗いただけ」に
   ならない。譲りたい呼び手は従来どおり `kbd_trygetchar` / `kbd_trygetkey` を使う。
 
-### 直前の同期起動の結果 (v55)
+### 直前の同期起動の結果
 
 `exec_last_result`。
 
@@ -1225,7 +1078,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
   読み口である `sh.bin` はカーネルの記録を読まないので、書くと同期起動の結果と紛れるだけ。
 
 
-### 実機のシリアルを 115200bps へ (v56)
+### 実機のシリアルを 115200bps へ
 
 `serial_init_vfast`、`serial_get_status`。
 
@@ -1266,7 +1119,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
   模擬しない**ので、分周が合っているかはエミュレータでは確かめられない
   (`docs/archive/realhw_v21/TASK_SERIAL_VFAST.md`)。
 
-### ローカル打鍵だけの読み口 (v57)
+### ローカル打鍵だけの読み口
 
 `kbd_trygetchar_local`。
 
@@ -1298,7 +1151,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
   往復の証拠にしている。送信を諦めたのに成功と数えると「応答したつもり」で
   解除してしまう (往復 3 ③)。既存の呼び手 (`userland/lib/rt/dbgserial.c` など)
   は戻り値を無視してよい。
-### 実機の PCI 列挙 (v58)
+### 実機の PCI 列挙
 
 `pci_count`、`pci_get`、`pci_cfg_read32`。
 
@@ -1334,7 +1187,9 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 - 資料は `docs/hw/undocumented/io_pci.md` (図2 = アドレス語、446〜479 行 =
   `0CF8h` / `0CFCh`) と Intel 8255x SDM Table 1 (Type 0 ヘッダ)。
 
-### µs 時計 (v59)
+<a id="µs-時計-v59"></a>
+
+### µs 時計
 
 `sys_time_now`。
 
@@ -1362,7 +1217,7 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 - 両方が触れるページは 1 回の書込み検査で足りる。検査から書込みまで前景は切り
   替わらず、割込みは呼び手の写像を変更しない。caller の検証契約は §3-3 を参照。
 
-### PCI 結線の診断 (v60)
+### PCI 結線の診断
 
 `pci_bind_info`。
 
@@ -1399,47 +1254,11 @@ v46 はそれを**カーネル内の 8KB のリング (シンク)** に溜め、
 - **NP21/W には PCI が無い**ので、エミュレータではこの口は常に 0 件
   (`lspci: no PCI`)。
 
-### CS4231 (MATE-X PCM) の再生 (v61)
+### PCM 再生
 
-以下の v61 の口は v117 で削除した。新しい呼び手は `snd2_stream_*` を使う。
+装置の能力を確認し、`snd2_stream_*` を使う。旧 PCM 関数はカーネル内の診断用。
 
-16 ビット・ステレオ・**44.1k と 22.05kHz だけ**の再生。単位は **frame**
-(左右 1 組 = 4 バイト)。録音・ミキサ (出力減衰以外)・PIO・V86 への提供は無い。
-設計は [pcm_cs4231 の設計書](design/drivers/sound/cs4231/pcm_cs4231.md) (受入完了 2026-11-08、まだ確かめていない項目は「未確認」)。
-
-- **`pcm_open(rate)`** — `44100` / `22050` 以外は `OS32_ERR_INVAL`。
-  戻り 0 / `OS32_ERR_NOSYS` (検出できない) / `OS32_ERR_FULL` (他の owner が
-  open 中、または IRQ10 に結べない) / `OS32_ERR_NOSPC` (DMA プールか KHEAP) /
-  `OS32_ERR_IO` (初期化の待ちが期限切れ。以後は再起動まで `OS32_ERR_IO`)。
-  失敗は**逆順に巻き戻す** (IRQ を解除し、取れたメモリを返す)。
-  経路レジスタ `0F40h` は `0x1A` (INT41 = IRQ10 + DMA #1) のまま残す —
-  detach 状態で装置レジスタを書かないため。
-- **`pcm_write(buf, bytes)`** — **frame の倍数だけ**受ける (端数は切り捨て)。
-  戻りは**受け取ったバイト数**で、`0` は「ステージングが満杯」。呼び手は
-  `sys_yield` して**もう一度**渡す (driver の中では待たない)。負は未 open・
-  非 owner・範囲外。書き込むのはカーネルのステージング (16KB) で、
-  **アプリのバッファを IRQ から読むことはしない**。
-- **`pcm_status(free_bytes, counters)`** — `free_bytes` はステージングの空き
-  (バイト)。`counters` = `(underruns << 24) | (repeats << 16) | resyncs`
-  (8 / 8 / 16 ビット、255 / 255 / 65535 で飽和)。**出力 2 本**で、
-  CPL=3 は生成 wrap が NULL を拒否し、書く前に present + RW + USER を確認する。CPL=0 / WM は既存 target の NULL 省略を維持する。
-  drain の失敗はここには出ない — `pcm_close` の戻り値で受ける。
-- **`pcm_close()`** — **drain、期限つき**。残りを鳴らし切り、最後のデータの
-  半分と無音の半分を通してから止める。期限は
-  `(ceil(staged / 2048) + 3) × 半周期 + 3 tick` (44.1k・staged 0 で 17 tick)。
-  0 = 鳴らし切った / `OS32_ERR_IO` = 途中で止めた (番犬・連続性の喪失・期限)。
-  **「PI が来ない」は止まった証拠にしない** — 見るのは PEN=0 と I24 の PI=0。
-- **`pcm_set_volume(percent)`** — 1〜100 を I6/I7 の 6 ビット減衰へ線形に写す
-  (100 = 0dB)。**0 は D7 のミュート**。101 以上は `OS32_ERR_INVAL`。
-- **所有者**は既存の資源 owner と同じアプリ ID (`res_owner_get()`)。
-  `pcm_write` / `pcm_status` / `pcm_close` / `pcm_set_volume` は一致を要求し、
-  不一致は `OS32_ERR_INVAL`。異常終了 (fault / CTRL+STOP / kill) は
-  `exec_reclaim_owned` の `pcm_reclaim` が**待たずに** PEN=0 → DMA マスク →
-  解放まで進める (境界は問わない。捨てるストリームなので)。
-- **装置が無い機械では `pcm_open` が `OS32_ERR_NOSYS`**。起動行は `[pcm] none`
-  で、以後 tick は装置に 1 バイトも触らない。
-
-### キーボード 8251 の診断 (v62)
+### キーボード 8251 の診断
 
 `kbd_diag`。
 
@@ -1471,7 +1290,7 @@ CPL=3 の出力範囲検査と PC-98 入力・共通表示の直接入口の引�
   間に一括で写すので、同じ瞬間の組になる。
 - u32 のカウンタは飽和しない (折り返す)。`overrun_count` だけ u16 で飽和する。
 
-### HDD の一時置き場 (v64)
+### HDD の一時置き場
 
 `ext2_format_at`、`dev_mount_count`、`sys_umount_checked`、`hdd_geom_info`。
 
@@ -1526,7 +1345,7 @@ LBA28、無ければ word 53 bit0 の現在の CHS、それも無ければ既定
 出さずに `IDE_ERR_RANGE` (-4)。区画表 (LBA 1) は **PC-98 標準配置** (`sys/fs/pc98pt.h`)
 で、ext2 の区画探索は見つからない・読めないときに失敗する (以前は LBA 1088 を仮定した)。
 
-### 起動したイメージの識別 (v65)
+### 起動したイメージの識別
 
 `boot_image_info`。
 
@@ -1559,7 +1378,9 @@ LBA28、無ければ word 53 bit0 の現在の CHS、それも無ければ既定
 | 12 | `char[24]` | `commit` | NUL 終端 |
 | 36 | `u32` | `reserved2` | 0 |
 
-### シリアル越しの /host (v66)
+<a id="シリアル越しの-host-v66"></a>
+
+### シリアル越しの /host
 
 `sfs_begin`、`sfs_end`、`serial_diag`。
 
@@ -1592,7 +1413,7 @@ LBA28、無ければ word 53 bit0 の現在の CHS、それも無ければ既定
 - 同じ版で `vfs_mount` が**同じ prefix の二重登録**を `OS32_ERR_EXIST` で断るようにした
   (末尾の `/` の有無は同じ場所として比べる)。
 
-### キーボードの受信記録 (v67)
+### キーボードの受信記録
 
 `kbd_diag_log`。
 
@@ -1620,7 +1441,7 @@ LBA28、無ければ word 53 bit0 の現在の CHS、それも無ければ既定
 | 6 | `u8` | `flags` | `KBD_DLOG_F_OVERRUN` 0x01 (0043h が OE だけ) / `KBD_DLOG_F_V86` 0x02 (V86 ゲストへ回した、`mods` は更新されない) / `KBD_DLOG_F_GUI` 0x04 (GUI モード中) |
 | 7 | `u8` | `reserved` | 0 |
 
-### 実機の ROM の INT 18h の I/O 記録 (v68)
+### 実機の ROM の INT 18h の I/O 記録
 
 `v86_gdc_capture`。
 
@@ -1662,7 +1483,7 @@ LBA28、無ければ word 53 bit0 の現在の CHS、それも無ければ既定
 | `in[16]` (`V86GcapIn` 12 バイト) | ポート・見た幅の OR・`V86G_F_PASSED`・回数・最初と最後の値 |
 | `out[512]` (`V86GcapOut` 16 バイト) | `seq` (IN も数えた通し番号 — 飛び = その間の IN の数)・ポート・値 (幅 1 は下位 8 ビット)・CS:IP・幅・`flags` (bit0 = 実機へ通した、bit7-4 = フェーズ `V86G_PH_*`) |
 
-### 排他的作成 (v53)
+### 排他的作成
 
 **スロットは増えていない。** `sys_open` に渡せるフラグが 1 つ増え、その意味が
 広がっただけだが、**同じバイナリが古いカーネルで別の意味になる**ので版数を上げる
@@ -1904,7 +1725,7 @@ realloc は失敗時に旧内容を保ち、成功した再試行で copy と旧
 resident C CRT にはこの欄を組み込まず、gshell の Rust flag も偽のまま。
 詳細なアプリ契約は 決定 `docs/design/sdk/README.md#trim-contract` T5a。
 
-### sys_ver_info (v79)
+### sys_ver_info
 
 ver / About 用に、実行中カーネルの版・装置の保存値・識別情報・診断の行を返す。
 公開型は `sdk/include/os32/os32_ver_info.h` (`os32_kapi_shared.h` から include)。
@@ -1929,7 +1750,7 @@ ver / About 用に、実行中カーネルの版・装置の保存値・識別�
   v79 に上がるため、この移行で app.conf は変更しない。旧ユーザーランドは
   新カーネルで動く。更新は boot を先に行う。
 
-### §4-16 v80 の 3 本 (exec_stop_culprit / ime_dict_info / gfx_osri_show)
+### §4-16 exec_stop_culprit / ime_dict_info / osri_show
 
 - `exec_stop_culprit` (`i32(void)`): GUI の KAPI-loop の STOP で
   `parked_from_stop` の WAIT_POLL に退避した張本人の ID (2〜5) を返す。居なければ 0、owner 1 (WM)
@@ -1943,7 +1764,7 @@ ver / About 用に、実行中カーネルの版・装置の保存値・識別�
   `FEP_MODULE_OPS_VERSION` 4) へ渡す。正典は [ime_dict_info の設計](design/kernel/ime/ime_dict_info.md)。
   STATUS は辞書ありで `meta`、なしで `unloaded`。FORMAT_VERSION、DICT_ID、VARIANT、ENTRY_COUNT を返し、他の未収録キーは NOTFOUND。
   形式 1 の必須キーが読めない・欠けた場合は IO、接続隔離中は BUSY。STATUS も STALE を返し、開き直さない。
-- `gfx_osri_show`（v102 まで。v103 では `osri_show` を使う）: `.osri` をカーネルが全画面で再生する同期の口。`gfx_init` の後に呼ぶ。
+- `osri_show`: `.osri` をカーネルが全画面で再生する同期の口。`gfx_init` の後に呼ぶ。
   `duration_ms` は 1〜`GFX_OSRI_SHOW_MAX_MS` (動的画像の初期枠、Esc 以外のキーで締切を
   max(今の締切, 今 + `GFX_OSRI_SHOW_EXTEND_MS`) へ延長、固定の画像は Esc まで)。戻り = 0 (枠の終わり) /
   1 (Esc・CTRL+STOP) / `INVAL` / `NOTFOUND` / `IO` / `NOSPC` / `NOSYS` (非対応の表示経路) / `BUSY` / `AGAIN`。
@@ -1954,7 +1775,7 @@ ver / About 用に、実行中カーネルの版・装置の保存値・識別�
   OF の有効域不足・CLUT 不在は NOSYS、ロード中または表示中の再 bind は IO。常駐 /host と表示は併用できる。
   アプリの受入は [OSRI_VIEWER_DESIGN](decisions/gui/OSRI_VIEWER_DESIGN.md) §5。
 
-### §4-17 Host Services 通知 (v82)
+### §4-17 Host Services 通知
 
 `HostNotice` は公開 C89 型 (`os32_host_notice.h`)、256 バイト。
 `host_notice_read` は一致する最古の通知を1件写し、成功時だけ消費する。
@@ -1968,7 +1789,7 @@ ver / About 用に、実行中カーネルの版・装置の保存値・識別�
 B5 (gshell) と SDK の利用側は別段。今回、新 API を呼ぶ既存アプリはないため、
 `build/app.conf` の要求版は据え置く。利用側を接続する段で v82 以上へ上げる。
 
-### 予約スロット (v63〜)
+### 予約スロット
 
 関数表の未使用部分は `kapi_reserved[]`。関数を足すと先頭から使う。実表の初期値とユーザー表の扱いは §4-0 を参照する。
 
@@ -1992,16 +1813,7 @@ v103 で旧描画23口と libos32gfx を撤去した。全画面描画には
 
 ### §4-2 ラスタパレット (gfx_present_raster)
 
-v24で追加し、v103 で削除した。以下は v102 までの仕様。VSYNC後のアクティブ表示期間中に、走査線ごとにパレットレジスタを書き換えることで、16色パレットの制約を超えた擬似多色表示を実現します。
-
-- **引数**: `GFX_RasterPalTable *table` — ラスタパレットテーブルへのポインタ
-- **構造体**: `GFX_RasterPalEntry` (line, pal_idx, r, g, b) × 最大200エントリ
-- **動作**: PC98 標準 16 色・400 可視行の表を共通再生器で再生する。dirty は初回も継続も先に一括転送し、ページフリップがあれば完了してから次の新しい VSYNC に同期する。dirty が無ければ VRAM に書かない。
-- **行と予算**: `line=0` は初期色、以後はその可視行の開始直前 HBLANK を絶対目標とする。行は 0〜399 の昇順、段 0 は各行 1 件・異なる行の間隔 2 行以上。既定の採用予算は 4 行 1 件で、最大 200 件は格納上限。24/31kHz の周期と位相は `gfx_init` / `gfx_init_200` ごとに失効し、最初の利用で判定して保持する。
-- **割り込みと遅れ**: 入口 IF を維持する。IF=1 なら目標の 1 行前からパレットの 4 OUT までだけ保護し、各保護区間の後は 1 行以上 IF=1 を確保する。遅れは次の HBLANK へ順序を保って繰り越し、可視区間内に収まらない分は捨てて次フレームの初期色で回復する。
-- **静止提示**: 入口 IF=0・動的判定不可・同期失敗・予算違反では転送済み像を提示して `void` で戻る。同期待ちは有限 (VSYNC は 100ms、時計停止時もポーリング上限あり)。表が NULL、count が 1〜200 外なら転送しない。packed 系は通常の dirty present へ委譲する。`gfx_shutdown` でも共通再生状態を失効させる。
-- **libos32gfx ラッパー**: `gfx_raster_clear()`, `gfx_raster_add()`, `gfx_present_raster_only()`, `gfx_present_with_raster()`
-- **fallback の歩調**: 静止の fallback は VSYNC で歩調を取らない。必要な待ちは呼び手が時計で行う。
+この口は廃止した。描画は §4-1 を参照する。
 
 ### §4-3 FDリダイレクト・パイプAPI
 
@@ -2085,7 +1897,7 @@ v28で追加。カーネル管理のマウスカーソル表示を制御する�
 *Last Updated: 2026-10-07*
 
 
-### §4-10 mem_map (v71)
+### §4-10 mem_map
 
 `mem_map`。
 
@@ -2101,7 +1913,7 @@ flags=0 は image 端から exec_heap 予約起点までの穴を上端から下
 引数・呼出元、穴、併合後の表容量、PT、ゼロ化した data page の順に検査・確保し、最後に公開する。
 VA・固定表・物理/PT不足は全て NULL で、内部の原因分類は保持する。
 
-### §4-11 mem_unmap (v71)
+### §4-11 mem_unmap
 
 `mem_unmap`。
 
@@ -2223,7 +2035,9 @@ kheap_peak / resident_heap_peak は B、resident_heap_fail は常駐確保の失
 gshell の CTRL+GRPH+f･10 は全 app slot (2〜5) の id/state/owner_pages/exec_heap_used/trim_pending をシリアルへ出す。X4 では入力を退避し X3 で採取する。
 
 
-### §4-13 unicode_to_jis (v76)
+<a id="4-13-unicode_to_jis-v76"></a>
+
+### §4-13 unicode_to_jis
 
 `unicode_to_jis`。
 
@@ -2273,7 +2087,7 @@ gshell の CTRL+GRPH+f･10 は全 app slot (2〜5) の id/state/owner_pages/exe
 FS に依存しない stat/read・検証・探索を共通化する。CD/HostDrv を root 候補にはしない。配備の長さ・CRC
 照合は既存の deploy-set を使う。新しい検出器・世代管理・混在拒否は無く、混在時もかなだけで起動を続ける。
 
-### §4-14 font_source_open / font_source_read_at / font_source_close (v77)
+### §4-14 font_source_open / font_source_read_at / font_source_close
 
 `font_source_open`、`font_source_read_at`、`font_source_close`。
 
@@ -2292,7 +2106,7 @@ open は FPU の有無を見ない (字形のラスタは整数だけ。T7b-b3 S
 公開の `sys_read` / `sys_lseek` / `sys_close` は font の FD を扱わない。
 app の終了・fault で残った lease は回収で閉じる (結線は T7b-b2 S3b)。
 
-### §4-15 kdebug_call (v78)
+### §4-15 kdebug_call
 
 HW-BASIC は公開 KAPI を追加せず、この口の private `HW_OP` を使う。
 private import 表は `sys/kern/module/kdebug_imports.def` が正で、317 件
@@ -2309,16 +2123,16 @@ op は `KDEBUG_OP_*` (`os32_kapi_shared.h`)、peek の要求は `KdebugPeek` (10
 LAN の欄 flags / tag / dst を含む最終形)。以後の kdebug コマンドはこの 1 本に載せる。
 peek のゲスト側の構文は [07_shell.md](07_shell.md)、ホスト側の採取と照合は [rshell_peek.py](../tools/rshell_peek.py) 冒頭(設計の記録は `docs/archive/v3/TASK_KPEEK.md`)。
 
-### I/O policy と pump (v87)
+### I/O pump
 
-v117 で設定の 3 口を削除した。
+サービスごとの予算と優先度は固定。
 pump は FG1 限定、IRQ・例外・排他中は BUSY。pump は予算 0 で INVAL、
 上限 500µs に丸めて 1 巡回し callback 数を返す。時計未提供は NOSYS。
 公開引数は既存 C89 基本型、エラーは既存 OS32_ERR_* を共用する。
 
 <a id="ext2-loop-drv"></a>
 
-### ext2 の loop ドライブ指定 (v88)
+### ext2 の loop ドライブ指定
 
 `ext2_format` と `ext2_format_at` の `drv` に `OS32_DRV_LOOP(slot)` を指定すると、
 `0x0600..0x0603` の完全一致で lo0〜lo3 を選ぶ。v87 の出荷版以前はこの範囲を拒否する。

@@ -584,21 +584,7 @@ const MAX_PATH: usize = 256;
 const S_IFMT: u16 = 0xf000;
 const OS32_ERR_NOTFOUND: i32 = -2;
 
-#[repr(C)]
-#[derive(Default)]
-pub(super) struct Stat {
-    size: u32,
-    dev: u32,
-    ino: u32,
-    st_mode: u16,
-    st_nlink: u16,
-    uid: u16,
-    gid: u16,
-    st_size_lo: u32,
-    st_size_hi: u32,
-    blocks: u32,
-    times: [u32; 3],
-}
+pub(super) use os32api::OS32_Stat64 as Stat;
 
 pub(super) fn stat(path: &[u8], out: &mut Stat) -> i32 {
     const OS32_ERR_INVAL: i32 = -9;

@@ -51,8 +51,8 @@ int ring3_trampoline_init(void)
     }
     tbl[KAPI_FN_TABLE_FIRST + KAPI_SLOT_SYS_LS] = page + layout.ls_off;
 
-    /* データフィールド (値): KernelAPI 表と同一オフセット。v63 から
-     * KAPI_DATA_FIELDS_OFF に固定 (関数の数ではなく容量の後ろ)。
+    /* データフィールド (値): KernelAPI 表と同一オフセット。v117 から
+     * KAPI_DATA_FIELDS_OFF に固定 (関数表の前、0x08)。
      * sbrk_heap_limit は exec_run が launch 時に上書きする。 */
     tbl[KAPI_DATA_IDX_SBRK_HEAP_LIMIT] = kapi->sbrk_heap_limit;
     tbl[KAPI_DATA_IDX_SHM_BASE] = kapi->shm_base;

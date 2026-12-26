@@ -92,25 +92,23 @@ static int busy_step(void *ctx, struct io_slice *slice)
 
 static int check_fair(void)
 {
-    u8 wire[80];
-    unsigned size;
     struct io_desc busy = {.id = IO_SVC_NE2K_BH, .default_tier = 2,
         .default_budget_us = 120, .budget_min_us = 1, .budget_max_us = 500,
         .max_unit_us = 30, .step = busy_step};
-    if (io_register(&busy) || io_policy_get(wire, sizeof wire, &size)) return 40;
-    wire[20] = 1; /* NE2K now takes the ordinary pass before input. */
-    if (io_policy_set(wire, size, 0, 0)) return 41;
+    /* Both use tier 2. Register the busy peer first so it wins ordinary passes. */
+    if (io_unregister(IO_SVC_INPUT_REPEAT) || io_register(&busy) || input_work_register()) return 40;
     io_request(busy.id);
     tick(2, milliseconds + 30);
     tick(3, milliseconds + 30);
     unsigned served = 0;
-    for (unsigned pass = 0; pass < 16; ++pass) {
+    /* One fair unit per eight passes, shared by two peers for two repeats. */
+    for (unsigned pass = 0; pass < 32; ++pass) {
         idle_work_run();
         if (take() == -1) continue;
         ++served;
         if (take() != -1) return 42;
     }
-    if (served != 2 || io_unregister(busy.id) || io_policy_reset(0, 0)) return 43;
+    if (served != 2 || io_unregister(busy.id)) return 43;
     return 0;
 }
 
@@ -187,8 +185,6 @@ static int check_boundaries(void)
 int probe(void)
 {
     const struct io_clock_ops clock = {read_count, convert, read_us};
-    u8 wire[80];
-    unsigned needed;
     io_clock_set_ops(&clock);
     if (km_backend_register(&hid_jp_backend)) return 1;
     for (unsigned i = 0; i < 4; ++i) {
@@ -207,7 +203,6 @@ int probe(void)
     tick(0, milliseconds + 1);
     if (take() != 'a') return 5; /* synchronous before registration */
     if (input_work_register() || idle_work_register(other)) return 6;
-    if (io_policy_get(wire, sizeof wire, &needed) || needed != 80) return 7;
     tick(0, milliseconds + 30);
     tick(0, milliseconds + 30);
     if (take() != -1) return 8;

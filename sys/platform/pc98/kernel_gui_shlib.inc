@@ -1,7 +1,6 @@
 /* 共有ライブラリを断っていたら GUI は動かない。CUI に落として
  * 案内する。**直し方は理由で逆向き**なので案内を分ける:
- *   配置違い … GUI アプリが共有メモリの番地を取り違える。/sys を
- *              作り直して配備 (票 TASK_KAPI_DATA_FIELDS)
+ *   世代・配置違い … /sys を作り直して配備
  *   要求版   … ライブラリの方が新しい。カーネルを先に更新する
  *              (実装レビュー ラリー 2 の B1。以前は案内が無く、
  *              gshell の読み込み失敗としか出なかった) */
@@ -13,7 +12,7 @@ static int kernel_gui_shlib_ready(void)
     gshell_warning_help = notice.help;
     if (shlib_reject_reason() == SHLIB_REJECT_LAYOUT) {
         if (!serial_gate_active())
-            serial_puts_polled("[boot] " SYS_SHLIB_GUI ": rebuild required (KAPI data layout)"
+            serial_puts_polled("[boot] " SYS_SHLIB_GUI ": ABI or layout mismatch; rebuild required"
                                " -> CUI shell. rebuild /sys and deploy\n");
     } else {
         if (!serial_gate_active()) {

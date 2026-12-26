@@ -19,7 +19,7 @@
 /*  エラーの写し (票 §2-2 の BUSY / NOMEM)                                  */
 /*                                                                          */
 /*  `OS32_ERR_*` には BUSY も NOMEM も無いので、意味のいちばん近い既存の     */
-/*  番号へ写す。**新しい番号は足さない** (KAPI_SPEC §3-2 の予約表を汚さない)。*/
+/*  番号へ写す。**新しい番号は足さない**。                                          */
 /*    BUSY  = 他の owner が open 中 / IRQ10 に結べない → 資源が満杯          */
 /*    NOMEM = DMA プールが取れない                    → 空き不足            */
 /* ------------------------------------------------------------------------ */
@@ -53,10 +53,7 @@ void pcm_init(void);
 /* tick フック (sys/arch/x86/kernel/isr_handlers.c の timer_handler)。 */
 void pcm_tick(void);
 
-/* 所有者の回収 (sys/kern/exec/exec.c の exec_reclaim_owned)。 */
-void pcm_reclaim(int owner);
-
-/* KAPI の実体 (kapi/ の __cdecl ラッパから呼ばれる — [ABI])。 */
+/* PCM interface for diagnostics. */
 int pcm_open(u32 rate);
 /* write の受付の検査だけ (owner と状態)。0 / OS32_ERR_INVAL。
  * KAPI の wrapper が**入力の検査より先に**呼ぶ — 未 open・非 owner は

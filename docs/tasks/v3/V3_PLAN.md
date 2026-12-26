@@ -17,7 +17,7 @@
 | **P4 デバイス窓の資源** | 候補 ①② まで main | 順は 識別 → 予約 → 写像 → probe・enable → 面の公開。[pgalloc](../../design/mm/pgalloc.md)・[DEVICE_RESERVATION](../settings/DEVICE_RESERVATION.md) |
 | **P5 実機ドライバ・ディスク** | 装置ごとに進行 | [実機の票](../realhw/PLAN.md)。画面はカメラで観測する。ディスクの速さは受入完了 |
 | **P6 実行モデル** | 実装済み | 協調型。固まった前景は CTRL+STOP で取り戻す。自動の番犬・プリエンプションは作らない。長い KAPI は終わってから止める。GUI アプリからの `exec_run` は断る。STOP は WM を塞いでいる張本人、いなければ前景の連鎖の末尾 (ユーザー決定 2026-09-30・11-04)。[09_exec](../../09_exec.md) |
-| **P7 KAPI / ABI** | 世代の識別と並べ替えは済み | 後方互換は考えない。**一度限りの整理を前倒しで行う** (ユーザー 2026-12-25、[DECISIONS](../restructure/DECISIONS.md) U141)。消す候補: v1 の `pcm_*` 5 本と `snd2_v1.c`、`fm_note_on/off`・`fm_set_tone_num`、`io_policy_set/get/reset`、引退済みの 10 欄、microUI の残り。newlib の共有ライブラリ化はやめた ([DECISIONS](../restructure/DECISIONS.md) U91、撤回した設計は LIBC_SHLIB_DESIGN (アーカイブ: `docs/archive/decisions/LIBC_SHLIB_DESIGN.md`)) |
+| **P7 KAPI / ABI** | v117、ABI 世代 6、305 本 | [整理の設計](../../decisions/sdk/KAPI_TRIM_DESIGN.md) に沿って S6 の破断を実施。S7 は入力の検証と内部の整理、S8 は受入。snd2_v1.c は診断用に残す。newlib の共有ライブラリ化はやめた ([DECISIONS](../restructure/DECISIONS.md) U91、撤回した設計は LIBC_SHLIB_DESIGN (アーカイブ: `docs/archive/decisions/LIBC_SHLIB_DESIGN.md`)) |
 | **P8 GUI 層** | 閉じた | microUI は廃止、GUI は os32gui |
 | **P9 アプリ層** | §5・§8 | アプリは gfx2・SND2・INPUT_HAL につなぐ。[PORT_CANDIDATES](PORT_CANDIDATES.md) |
 | **P10 データ・設定層** | 学習 DB の受入が残る (台帳 FEPLEARN-2) | 辞書のメタ情報と学習の別ファイルは main。F3b (同じ DB の排他 open) が残る |

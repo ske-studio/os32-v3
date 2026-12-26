@@ -68,9 +68,9 @@ static KernelAPI *kapi;
 /*  カーネル band (.bss, PDE0 共有) に置き PTE を RO+USER にする              */
 /*  (CR0.WP=0 なのでカーネルは RO でも書ける = per-launch のデータ更新可)。   */
 /*  レイアウト (CONTRACTS C3, KernelAPI と同一オフセット):                    */
-/*    0x00 magic / 0x04 version / 0x08+ 表[i]=STUB_BASE+i*8 (予約込みで       */
-/*    KAPI_FUNC_CAPACITY 本) / KAPI_DATA_FIELDS_OFF: データフィールド (値、   */
-/*    ABI 世代内で固定) / STUB_BASE: 各 8B スタブ B8<slot>CD80C3                 */
+/*    0x00 magic / 0x04 version / 0x08 sbrk_heap_limit / 0x0c shm_base     */
+/*    0x10 から予約込み KAPI_FUNC_CAPACITY 本。表[i]=STUB_BASE+i*8         */
+/*    STUB_BASE: 各 8B スタブ B8<slot>CD80C3                                */
 /* ======================================================================== */
 /* 頁境界に揃えた連続 2 頁。 */
 static u8 ring3_tramp_raw[RING3_TRAMP_BYTES] __attribute__((aligned(PAGE_SIZE)));

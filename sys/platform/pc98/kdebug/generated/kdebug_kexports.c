@@ -47,14 +47,11 @@ u32 kdi_get_irq_unexpected(void) { return irq_unexpected; }
 void kdi_set_irq_unexpected(u32 value) { irq_unexpected = value; }
 int kdi_get_irq_test_quiet(void) { return irq_test_quiet; }
 void kdi_set_irq_test_quiet(int value) { irq_test_quiet = value; }
-int kdi_get_time_test_feed_n(void) { return time_test_feed_n; }
-void kdi_set_time_test_feed_n(int value) { time_test_feed_n = value; }
 struct ledger_surface *kdi_ptr_ledger_surfaces(void) { return ledger_surfaces; }
 struct ledger_region *kdi_ptr_ledger_regions(void) { return ledger_regions; }
 struct ledger_resource *kdi_ptr_ledger_resources(void) { return ledger_resources; }
 struct irq_line *kdi_ptr_irq_lines(void) { return irq_lines; }
 u32 *kdi_ptr_paging_memmap_bad(void) { return paging_memmap_bad; }
-struct time_test_feed *kdi_ptr_time_test_feed(void) { return time_test_feed; }
 u32 kdi_get_v86_gp_cs(void) { return v86_gp_cs; }
 u32 kdi_get_v86_gp_ip(void) { return v86_gp_ip; }
 struct v86_session_state *kdi_ptr_v86_session(void) { return &v86_session; }
@@ -175,7 +172,6 @@ void (*const kdebug_kexports[])(void) = {
     (void (*)(void))paging_poke_user_bit,
     (void (*)(void))paging_registered_pt,
     (void (*)(void))paging_v86_session_open,
-    (void (*)(void))pcm_open,
     (void (*)(void))pcm_state,
     (void (*)(void))pgalloc_alloc_phys,
     (void (*)(void))pgalloc_model_state,
@@ -195,7 +191,6 @@ void (*const kdebug_kexports[])(void) = {
     (void (*)(void))sys_usable_mem_end,
     (void (*)(void))sysclk_detected,
     (void (*)(void))sysclk_hz,
-    (void (*)(void))time_test_feed_clear,
     (void (*)(void))tvram_readchar_at,
     (void (*)(void))kdi_get_kctx_irq_depth,
     (void (*)(void))kdi_get_kctx_exc_depth,
@@ -241,14 +236,11 @@ void (*const kdebug_kexports[])(void) = {
     (void (*)(void))kdi_set_irq_unexpected,
     (void (*)(void))kdi_get_irq_test_quiet,
     (void (*)(void))kdi_set_irq_test_quiet,
-    (void (*)(void))kdi_get_time_test_feed_n,
-    (void (*)(void))kdi_set_time_test_feed_n,
     (void (*)(void))kdi_ptr_ledger_surfaces,
     (void (*)(void))kdi_ptr_ledger_regions,
     (void (*)(void))kdi_ptr_ledger_resources,
     (void (*)(void))kdi_ptr_irq_lines,
     (void (*)(void))kdi_ptr_paging_memmap_bad,
-    (void (*)(void))kdi_ptr_time_test_feed,
     (void (*)(void))kdi_kselftest_count,
     (void (*)(void))kdi_kselftest_reset,
     (void (*)(void))kdi_get_kselftest_pass,
@@ -361,9 +353,7 @@ void (*const kdebug_kexports[])(void) = {
     (void (*)(void))vfs_cwd,
     (void (*)(void))vfs_devname_user,
     (void (*)(void))vfs_devname,
-    (void (*)(void))path_get_drive_user,
     (void (*)(void))path_get_drive,
-    (void (*)(void))path_get_cwd_user,
     (void (*)(void))path_get_cwd,
     (void (*)(void))os32x_layout_check,
     (void (*)(void))kdi_get_kbd_inject_drop_count,
@@ -515,7 +505,6 @@ const struct module_symbol_contract kdebug_import_contracts[] = {
     {0x71f52b47u, 1, 1},
     {0x695a2993u, 1, 1},
     {0xa9bfe8eeu, 1, 1},
-    {0x0afe6bbcu, 1, 1},
     {0x2bdfbc81u, 1, 1},
     {0xca4635c8u, 1, 1},
     {0xae80efe9u, 1, 1},
@@ -535,7 +524,6 @@ const struct module_symbol_contract kdebug_import_contracts[] = {
     {0x0836f70fu, 1, 1},
     {0x6ed79d8du, 1, 1},
     {0x130109b9u, 1, 1},
-    {0x26e51610u, 1, 1},
     {0xa96cc152u, 1, 1},
     {0x7519ed2eu, 1, 2},
     {0x64807d0au, 1, 2},
@@ -581,14 +569,11 @@ const struct module_symbol_contract kdebug_import_contracts[] = {
     {0x15a9720fu, 1, 3},
     {0x9dce8523u, 1, 2},
     {0x27733be7u, 1, 3},
-    {0x4d9e8a91u, 1, 2},
-    {0x48f3bdb5u, 1, 3},
     {0x8fd9ccfdu, 1, 4},
     {0xecddca6au, 1, 4},
     {0xc257ff52u, 1, 4},
     {0xa275aef5u, 1, 4},
     {0xf49820c7u, 1, 4},
-    {0xe9e3a64eu, 1, 4},
     {0x23f6ff9du, 1, 5},
     {0x05e680b1u, 1, 5},
     {0x6deca3dau, 1, 5},
@@ -701,9 +686,7 @@ const struct module_symbol_contract kdebug_import_contracts[] = {
     {0x96284f57u, 1, 1},
     {0x930ccb59u, 1, 1},
     {0x0c7ddcddu, 1, 1},
-    {0x57e87614u, 1, 1},
     {0xaeb11cc2u, 1, 1},
-    {0x474a11d6u, 1, 1},
     {0x97014a2cu, 1, 1},
     {0xfe104e3au, 1, 1},
     {0xad12c57eu, 1, 2},

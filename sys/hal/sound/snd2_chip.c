@@ -102,7 +102,7 @@ static int fault(Chip *c)
     return OS32_ERR_IO;
 }
 
-/* Legacy FM wrappers report the first failed checked register write. */
+/* V86 の出入りの消音で、最初に失敗したレジスタの書き込みを知らせる。 */
 void snd2_chip_fault(u32 dev)
 {
     Chip *c = device(dev);
@@ -150,14 +150,6 @@ int snd2_chip_diag_open(u32 dev, u32 *h)
     return snd2_chip_open(dev, h);
 }
 #endif
-
-int snd2_chip_implicit(int owner)
-{
-    for (u32 i = 0; i < CHIP_COUNT; ++i)
-        if (snd2_chips[i].be && !snd2_chips[i].run && snd2_chips[i].info.kind == SND2_KIND_FM)
-            return acquire(&snd2_chips[i], owner);
-    return OS32_ERR_NOTFOUND;
-}
 
 static int owned(u32 h, Chip **out)
 {

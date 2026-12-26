@@ -557,7 +557,10 @@ static int add_path(const char *path, int depth, const char *archive)
 #ifdef HOST_TEST
     host_list(path);
 #else
-    os32_ls(path, collect_cb, 0);
+    if (os32_ls(path, collect_cb, 0) < 0) {
+        err_path(path, os32_msg(M_READ));
+        return TAR_ABORT_CREATE;
+    }
 #endif
     if (g_collect_overflow) {
         err_path(path, os32_msg(M_ENTRIES));

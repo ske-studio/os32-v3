@@ -83,5 +83,4 @@ void snd2_chip_fault(u32 dev);
 int snd2_chip_diag_close(u32 h, u32 reg);
 int snd2_chip_diag_open(u32 dev, u32 *h);
 #endif
-int snd2_chip_implicit(int owner);
 #endif

@@ -206,7 +206,6 @@ static void exec_reclaim_resources(int id)
 {
     install_reclaim_owner(id); /* Stop new disk work before closing the owner's files. */
     exec_input_owner_exit(id);
-    io_kapi_owner_exit(id); /* IO_KAPI_RECLAIM_COMMON */
     kapi_strings_cleanup_owned(id);
     /* (1) SQLite DB リソース (P5: cleanup_all → cleanup_owned)。
      * **FD 回収より先** (票 S0-K §1c / F2 の順序修正)。close は未 commit の

@@ -112,7 +112,7 @@ owner は既存の資源 owner と同じアプリ ID (`res_owner_get()`、CPL=0 
 ### start / close / reclaim
 
 - 初回 start と再始動は、HAL がリングを準備し、codec が mask → DMA setup → I15/I14 → TC の ack → I24 読み・PI がある場合だけ解除 → unmask → PEN=1 → IEN=1 の順に進める。旧診断が通った停止列では入口で R2 → I24=0 と書いた。現行 HAL は再同期の入口で IEN/PEN を落とし、DRS=0 と mask の後に PI の条件付き解除と読み戻しを行う。
-- `pcm_close` は HAL の DRAIN で再生の進行を待つ。完了・期限切れ・STOP は同じ解放経路に入り、`pcm_reclaim` は drain を待たずに解放へ進む。前景解放は IEN=0 → PEN=0 → DRS 待ち → DMA mask → R0、PEN=0、IEN=0、DRS=0、PI=0 の証明 → BIOS 経路の復元と読み戻しの順。停止証拠や復元が失敗したときは DMA #1 を隔離し、リングを `dma_mark_leaked` で保持する。
+- `pcm_close` は HAL の DRAIN で再生の進行を待つ。完了・期限切れ・STOP は同じ解放経路に入り、`snd2_reclaim` は drain を待たずに解放へ進む。前景解放は IEN=0 → PEN=0 → DRS 待ち → DMA mask → R0、PEN=0、IEN=0、DRS=0、PI=0 の証明 → BIOS 経路の復元と読み戻しの順。停止証拠や復元が失敗したときは DMA #1 を隔離し、リングを `dma_mark_leaked` で保持する。
 - tick / IRQ 内で再同期の停止が失敗すると、DMA #1 をその場で隔離し、IRQ 登録解除とリングの保持処理を前景に保留する。HAL はその時点でストリームの owner を外す。WSS 診断の前景は診断窓を閉じる前に保留分を処理し、IRQ12 の登録と部品の IRQ 参照を解除する。DMA リングと部品の DMA 参照は保持し、IRQ12 はマスクして隔離する。ホスト検査 `pcm_boot_order` は DRS の期限切れを注入し、これらを同じ診断の終了時に確認する。
 
 ## 落とし穴
@@ -129,7 +129,7 @@ owner は既存の資源 owner と同じアプリ ID (`res_owner_get()`、CPL=0 
 - 土台: 割り込みの登録 (`kernel/irq`、`IRQ_F_SHARED`)、8237 (`sys/dev/dma/dma8237.h` の `dma_chan_setup` / `_remaining` / `_mask` / `_unmask` / `_ack_tc`)、
   DMA プール (`sys/kern/mm/dma_pool.h`)、µs 時計 (`sys_time_now`)。部品の中では `irq_register` / `dma_alloc` などは façade の `pcm_module_*` に置き換わる ([pcm_module](pcm_module.md))。
 - `PCM_IRQ` の値を知るのは pcm_cs4231 側だけ。既存 imports の `pcm_module_irq_register(irq,fn,arg,flags)` を使い、表や export スロットは追加しない。
-- 回収は `sys/kern/exec/exec_reclaim.h` の `exec_pcm_reclaim` → `pcm_reclaim`。起動時の検出は `pcm_init` (検出だけ、装置が無ければ `[pcm] none`)。
+- 回収は `sys/kern/exec/exec_finish.inc` から `snd2_reclaim`。起動時の検出は `pcm_init` (検出だけ、装置が無ければ `[pcm] none`)。
 - 診断: `pcm_diag_fault_site` / `pcm_diag_evidence` / `pcm_diag_df_site` / `pcm_diag_stop_calls` などを kernel.map から読む (値の意味は `PCM_DIAG_*`)。
   `-DPCM_REFILL_DIAG` で観測と補充の時間 (`pcm_diag_observe` / `pcm_diag_refill`) を IRQ10 / tick 別に採れる。
 

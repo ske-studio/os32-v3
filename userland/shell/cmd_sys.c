@@ -207,6 +207,8 @@ static const char *format_reason(int rc)
     case -10: return os32_msg(M_FORMAT_PARTITION);
     case -13: return os32_msg(M_FORMAT_APPROVED);
     case -17: return os32_msg(M_FORMAT_BUSY);
+    case OS32_ERR_STALE:    return os32_msg(M_FORMAT_CHANGED);
+    case OS32_ERR_NOTFOUND: return os32_msg(M_FORMAT_MISSING);
     default:  return os32_msg(M_FORMAT_UNKNOWN);
     }
 }

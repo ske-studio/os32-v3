@@ -5,21 +5,8 @@
 #include "io.h"
 #include "sys.h"
 #include "time_math.h"
-#include "ktime.h"          /* 退役した私有 import の互換宣言 */
+#include "ktime.h"
 #include "os32_kapi_shared.h"   /* OS32_ERR_AGAIN / OS32_ERR_NOSYS */
-
-/* 3 回失敗したら諦める。1 回の読みは数 µs なので、同じ周期の中で境界を
- * 3 回も踏むことはない (踏むなら PIT が止まっているか mode が違う)。 */
-/* TIME_RETRY_MAX is shared with the feed declaration in ktime.h. */
-
-/* 退役した私有 import の保存領域。get/set/clear は残すが時計は参照しない。 */
-struct time_test_feed time_test_feed[TIME_RETRY_MAX];
-volatile int time_test_feed_n = 0;
-
-void time_test_feed_clear(void)
-{
-    time_test_feed_n = 0;
-}
 
 /* ------------------------------------------------------------------------ */
 /*  単調性の最後の砦 (票 §1-5 追記)                                          */

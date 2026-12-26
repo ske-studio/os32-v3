@@ -20,7 +20,7 @@
 
 形式を読める場合、hsync は配置、ABI、共有ライブラリの順に照合する。常駐 shell は静的リンクで SHLIB フラグなし、protocol は 0 なので (`build/programs.mk`、`sdk/mkos32x.py`)、その比較を通る。新旧のアプリが動くことを前提にせず、常駐 shell の組込み `cp` で起動に必要な一式を先に写す。
 
-**`/boot` だけで再起動しない。** 新しいカーネルが古い shell を断り、FD の shell も使えないと `FATAL: shell.bin: rebuild required (KAPI data layout)` で停止しうる (`sys/platform/pc98/kernel_shell_fdd.inc`)。GUI の共有ライブラリだけが合わない場合は CUI に落ちる。
+**`/boot` だけで再起動しない。** 新しいカーネルが古い shell を断り、FD の shell も使えないと `FATAL: shell.bin: ABI or layout mismatch; rebuild required` で停止しうる (`sys/platform/pc98/kernel_shell_fdd.inc`)。GUI の共有ライブラリだけが合わない場合は CUI に落ちる。
 
 ## 2. ノートに依頼する手順
 
@@ -36,6 +36,7 @@
    sfs run hsync -n boot
    ```
    `DEPLOY build=<入れる版の SHA>` を確認する。ABI 変更時は `Error: reason=kapi_abi_mismatch host=<新> running=<旧>; 0 files written` (形式が変わる版は `shell_header_unconfirmed`) を確かめる。
+   - hsync が続けて出す案内 (PC-98 は救済 FD からの全体復旧、PowerMac は CD からの `cdinst` で HDD を作り直す) は、壊れた時の道。この更新では従わず手順 1 へ進む。
    - `shlib_protocol` だけの変更なら計画成功が期待値。新旧の `generations` を照合して手順 1 に進む。形式の変更時はヘッダを読めない他の原因もあるので、媒体の SHA と形式を必ず照合する。
    - `build=` が違う、理由や世代が想定外、ABI や形式が違うのに計画が通った場合は書かずに報告する。LAN の配備元の root と §1 の判定を再確認する。PM の記録によると、2026-12-03 は古い root から boot を同期し、再起動後に shell が動かなくなった。
    - **退避を含む最初の書込み前に**、予行に使った成果物をノートの空の場所に展開する。`boot/vmkernel.lz4`、`boot/kdebug.bin`、その版の部品一覧にある全 `.mod`、`sys/shell.bin`、`sys/lib/libos32gui.shlib`、`sbin/hsync.bin` の存在を確認する。この一式と boot 直下の全ファイルを LAN で公開中の root と相対パス・SHA-256 で照合し、実機でも `sfs run ls /host/boot` の一覧を突き合わせる。欠落・混在・出所不明なら書かない。
@@ -54,6 +55,7 @@
    sfs run cp /host/sys/shell.bin /sys/shell.bin
    sfs run cp /host/sys/lib/libos32gui.shlib /sys/lib/libos32gui.shlib
    ```
+   - PowerMac は LAN の `/host` が起動の時から見えるので `sfs run` を付けない。カーネルは `/boot/vmkernel.elf`。導入したまま 1 度も `hsync boot` をしていない HDD にはこのファイルが無く (HFS の起動区画のカーネルで上がる)、控えの `cp` は `No such file` になる。その時は控えを飛ばして進める。
    - 照合済みの boot 直下のファイルを 1 本ずつ写す。`obs/` などのディレクトリは除く。実機では `/host` が見えるのは `sfs run` の中だけ。
    - 手動コピーでは自動退避がない。`vmkernel.old` は控えで、HDD ローダ (`boot/boot_main.c`) が探すのは `/boot/vmkernel.lz4` だけ。旧カーネルだけを戻しても部品や shell が合わない。
    - `libos32snd.shlib` は手順 3 の sys 同期で更新する。それまで音を使うアプリは起動しない。
@@ -77,7 +79,7 @@
 
 pc98emu に、旧版の NHD と新版の HostDrv で §2 を予行するよう頼む。NP21/W では `sfs run` を外し、手順 3 は HostDrv の `/host/sbin/hsync.bin` を直接使う。手順 0 の診断と各段の結果を記録し、停止中に `e2fsck -fn` で確認する。逆方向の B も予行を勧める。
 
-2026-11-08 の NP21/W では `os32x_format` 4→5 (`c7585a3f` → `d4a4cc96`) を 2 回通し、2 回目は各段で `e2fsck -fn` が正常だった (既存記録 `~/os32-tmp/evidence/2026-11-08/manual-boot/`)。**`kapi_abi` だけが変わる版の手動更新を NP21/W で予行した記録は未確認**。
+2026-11-08 の NP21/W では `os32x_format` 4→5 (`c7585a3f` → `d4a4cc96`) を 2 回通し、2 回目は各段で `e2fsck -fn` が正常だった (既存記録 `~/os32-tmp/evidence/2026-11-08/manual-boot/`)。2026-12-26 の `kapi_abi` 5→6 (`4b2ae54` → `57db366`) は、NP21/W と QEMU の PowerMac の両方で、手順 0〜4 と、手順 1 の途中で止めた時の戻し (§3 A) を通した。
 
 Ra266 の更新前後の組合せは PM の記録による。世代値は各 Commit の `sdk/kapi.json` で照合した。
 

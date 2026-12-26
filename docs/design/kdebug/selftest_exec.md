@@ -23,9 +23,7 @@ kdi_selftest_exec_view(&view);
 | `vfs_devname_user` | FUNC | `vfs_devname_user` |
 | `vfs_devname` | FUNC | `vfs_devname` |
 | `kstrcmp` | FUNC | `kstrcmp` |
-| `path_get_drive_user` | FUNC | `path_get_drive_user` |
 | `path_get_drive` | FUNC | `path_get_drive` |
-| `path_get_cwd_user` | FUNC | `path_get_cwd_user` |
 | `path_get_cwd` | FUNC | `path_get_cwd` |
 | `ring3_wm_enter` | FUNC | `ring3_wm_enter` |
 | `ring3_wm_leave` | FUNC | `ring3_wm_leave` |

@@ -26,7 +26,7 @@ int snd2_caps(u32 dev, SND2_Caps *out, u32 size)
 int snd2_validate_open(const SND2_StreamDesc *desc, int v1,
                        u32 *period, u32 *lead, u32 *cap)
 {
-    if (!desc || desc->size != sizeof(*desc))
+    if (!desc || desc->size != sizeof(*desc) || desc->flags || desc->reserved)
         return OS32_ERR_INVAL;
     Snd2Device *d = snd2_device(desc->dev);
     if (!d)

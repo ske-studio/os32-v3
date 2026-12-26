@@ -11,7 +11,6 @@ static struct opn_chip *attached;
 static int recording;
 static unsigned selected[2], registers[2][256], keys, fifo;
 void (*fm_write_failed)(void);
-int (*fm_read_mixer)(void);
 volatile u32 kctx_irq_depth;
 
 static enum opn_probe_result registered;
@@ -39,7 +38,7 @@ static u8 memory[262144];
 static unsigned capacity, hole, fixed, active, trials, phase, polls, cursor, transfers;
 static unsigned trials_before_attach;
 static unsigned ram_reg, irq_writes, ram_id;
-STATIC_ASSERT(FM_MODULE_OPS_VERSION == 6 && FM_MODULE_API_SLOTS == 19, fm_api);
+STATIC_ASSERT(FM_MODULE_OPS_VERSION == 7 && FM_MODULE_API_SLOTS == 9, fm_api);
 
 static unsigned ram_data(int write, unsigned value)
 {
@@ -118,9 +117,8 @@ int snd2_chip_register(const SndChipBackend *be, void *chip, const SND2_DevInfo 
     return 1;
 }
 int snd2_chip_unregister(u32 device) { (void)device; registered = OPN_PROBE_UNKNOWN; return 0; }
+void ssg_all_off(void) { require(0, "unexpected V86 silence during probe"); }
 const u32 *module_exports(struct module_handle handle) { (void)handle; return 0; }
-int res_owner_get(void) { return 0; }
-int snd2_chip_implicit(int owner) { (void)owner; return 0; }
 
 static int diag_busy, mixer_error, setting_reads, diag_closes, restore_error;
 int snd2_chip_dev_info(u32 index, SND2_DevInfo *out)

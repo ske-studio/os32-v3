@@ -121,9 +121,6 @@ int ring3_wait_pending(void);
 const char *vfs_cwd_user(void);
 /* vfs_devname の CPL=3 向けの写し (KAPI vfs_devname の実体、TASK_HDD_INSTALL 段 2) */
 const char *vfs_devname_user(const char *prefix);
-/* path_get_drive / path_get_cwd の CPL=3 向けの写し (KAPI の実体、同上) */
-const char *path_get_drive_user(void);
-const char *path_get_cwd_user(void);
 
 /* KAPI 踏み台ページ (RO+USER、全 PD 共有) の番地。exec_init 前も静的 BSS の番地を返す。
  * ページ表と memmap.h の照合 (paging_memmap_selftest) が期待値に使う —

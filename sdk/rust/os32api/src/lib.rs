@@ -366,3 +366,51 @@ pub mod fs {
 }
 
 pub mod generations;
+
+/// `sys_stat64` が書く `OS32_Stat64` (44B)。
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct OS32_Stat64 {
+    pub size: u32,
+    pub st_dev: u32,
+    pub st_ino: u32,
+    pub st_mode: u16,
+    pub st_nlink: u16,
+    pub st_uid: u16,
+    pub st_gid: u16,
+    pub st_size_lo: u32,
+    pub st_size_hi: u32,
+    pub st_blocks: u32,
+    pub st_atime: u32,
+    pub st_mtime: u32,
+    pub st_ctime: u32,
+}
+
+impl OS32_Stat64 {
+    pub fn size64(&self) -> u64 {
+        (self.st_size_hi as u64) << 32 | self.st_size_lo as u64
+    }
+
+    pub const ZERO: OS32_Stat64 = OS32_Stat64 {
+        size: 0,
+        st_dev: 0,
+        st_ino: 0,
+        st_mode: 0,
+        st_nlink: 0,
+        st_uid: 0,
+        st_gid: 0,
+        st_size_lo: 0,
+        st_size_hi: 0,
+        st_blocks: 0,
+        st_atime: 0,
+        st_mtime: 0,
+        st_ctime: 0,
+    };
+
+    #[inline]
+    pub fn is_dir(&self) -> bool {
+        (self.st_mode & 0xf000) == 0x4000
+    }
+}
+
+const _: () = assert!(core::mem::size_of::<OS32_Stat64>() == 44);

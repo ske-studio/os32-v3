@@ -2,6 +2,10 @@
 /* Run the player against the device supply loop with a controllable PCM sink. */
 #include "userland/cmds/mucom/play.c"
 #include "soft_opna_contract.h"
+#undef st_atime
+#undef st_mtime
+#undef st_ctime
+#include "sys/fs/vfs.h"
 int opna_module_need(void) { return 0; }
 #include "lib/os32_opna/opna_kernel.h"
 
@@ -113,7 +117,6 @@ static i32 idle(void)
 #define IGNORE_OWNER(name) void name(int id) {}
 IGNORE_OWNER(install_reclaim_owner)
 IGNORE_OWNER(exec_input_owner_exit)
-IGNORE_OWNER(io_kapi_owner_exit)
 IGNORE_OWNER(kapi_strings_cleanup_owned)
 IGNORE_OWNER(exec_db_cleanup_owned)
 IGNORE_OWNER(fd_redirect_reset_owned)

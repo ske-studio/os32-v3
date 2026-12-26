@@ -64,7 +64,7 @@ int main(int argc, char **argv, KernelAPI *api);
 **OS32X ヘッダが要る。** リンクしただけの生バイナリは OS がロードしない。
 `mkos32x.py` で最低 API バージョンと要求ヒープサイズを埋め込む。
 最低 API バージョンは `KAPI_VERSION` 以下にします。生成定義
-`include/os32/os32_generations.h` の `OS32X_MIN_API` が下限 (現在 97、生成ヘッダの値が正) で、これより小さい指定は下限に上がります。
+`include/os32/os32_generations.h` の `OS32X_MIN_API` が下限 (現在 117、生成ヘッダの値が正) で、これより小さい指定は下限に上がります。
 
 **ヘッダは v5・64B。** `mkos32x.py` は `--elf <app.elf>` と ELF の刻印を照合します。
 形式・KAPI 配置・世代の条件は [KAPI_SPEC の世代契約](../docs/KAPI_SPEC.md#t2c-os32x-v4-と生成する世代-kapi-v69) を参照してください。
@@ -151,6 +151,10 @@ int draw_box(void)
 `kbd_policy_*` を使うプログラムは最低 KAPI 版を 92 に指定します。C の `os32_kbd_policy.h` と
 Rust の `os32api::kbd_policy` に配送型と IKM1 v2 の定数があります。
 [KernelAPI 仕様の鍵盤ポリシー節](../docs/KAPI_SPEC.md#鍵盤ポリシー-v92) を参照してください。
+
+### 出力の種類と予約欄
+
+IN2_Event.type、GUI_EV_*、EXEC_KIND_* に未知の値が来たら、その項目を飛ばして処理を続けます。入力の未定義ビットと予約欄は 0 にします。
 
 ### 文字列を返す KAPI の寿命
 

@@ -613,6 +613,14 @@ msgid "format_busy"
 msgstr "装置が使用中か、予約できません"
 
 msgctxt "app:sh"
+msgid "format_changed"
+msgstr "媒体が入れ替わりました。もう一度 format を実行してください"
+
+msgctxt "app:sh"
+msgid "format_missing"
+msgstr "媒体か装置がありません"
+
+msgctxt "app:sh"
 msgid "format_unknown"
 msgstr "原因不明のエラー"
 

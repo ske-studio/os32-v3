@@ -522,7 +522,7 @@ CRC** (ローダが検査して記録した値、`ver` の `Image CRC:`、KAPI v
   作らない (下の「カーネルの .old」)。起動した版と確かめられないときに進む口
 - `--force-kapi` — KAPI の門 (上の表) で断る状態でも、理由を表示して続ける。
   配置違いのユーザーランドを持ち込むと、アプリは exec で
-  `rebuild required (KAPI data layout)` と断られ、`/sys` の常駐シェルなら
+  `KAPI ABI generation mismatch; rebuild required` と断られ、`/sys` の常駐シェルなら
   次の起動で止まる。承知の上で使う
 - `--root 根` — 同期先の根を `/` から替える (上の「同期先の根 (--root)」)。
   マウントの根そのもので、FD でない ext2 だけ。1 つだけ
