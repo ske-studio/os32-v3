@@ -117,7 +117,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 2 | `sfs lan off`・`peer` | 済み。設定の読み方は共通の `sfs_lan_config`。PowerMac は無設定なら有効。off で消えるのは /host と netcd だけで、起動ログと rshell の LAN は残す (G4 は直列の端子が無い) | — | — |
 | 3 | `kbdstat` | 差ではない。PC-98 の製品も、計測の像 (KDEBUG_MEASURE) でなければ NOSYS (`kbd.c` の kbd_diag・kbd_diag_log) | — | — |
 | 4 | 起動の固定 2 秒 | PowerMac の `platform_boot_services` は、LAN の見回りと時計の確かめで必ず 2 秒回る。PC-98 に無い | 小 | G4 の起動の後 |
-| 5 | カーネル内の例外からの復帰 | アプリの syscall の処理中の例外で、PC-98 はそのアプリだけを終わらせる (`isr_handlers.c` の ring3_in_syscall)。PowerMac は全体が止まり、理由も画面に出ない。設計は確定、実装待ち | 中 | — |
+| 5 | カーネル内の例外からの復帰 | 済み。[確定設計](../../decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) に従い、syscall 中の例外はアプリだけを終了し、停止時は理由を表示する | — | — |
 | 6 | 診断の部品 (N8) | PowerMac の `module_diag.c` は hw・probe の一覧・計測だけ。peek・recover・自己試験・kaudit は無い | 中〜大 | — |
 | 7 | ブザー | `kapi_target_ppc.py` で buz_on・buz_off が不在 | 小 | G4 の音 |
 | 8 | G4 のパレットと画面モード (N12) | `of_fb_v2.c` は OF の画面 1 つ・256 色に固定 | 中〜大 | G4 の HDD 起動 |
@@ -125,12 +125,13 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 10 | GEM の割り込み (N11-4) | PC-98 の LAN は `nic_host_irq_register`、GEM は見回りだけ | 中 | — |
 | 11 | 音の DBDMA の割り込み | AWACS は tick の見回り | 中 | G4 の音 |
 | 12 | 導入命令の heap (N2 の C2) | 済み。install 262144・cdinst 2097152 (`build/app.conf`) | — | — |
-| 13 | フォントの守り | PC-98 も復帰せず、理由を出して止まる。差は理由の表示と、二重の呼び出しの断り。5 と同じ設計・同じ段で入れる | 小 | 5 |
+| 13 | フォントの守り | 済み。[確定設計](../../decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) に従い、フォント処理の二重呼び出しを断り、例外時は理由を表示して停止する | — | — |
 | 14 | 組み方の 2 重 | sqlite・fep・kdebug の部品の規則が機種ごとに 2 本。担当は本線 | 中 | 6 |
 | 15 | USB の読み込み表と割り込みの殻 | `usb_load.c` の要求の表と `usbp_irq_attach` が 2 本 | 中 | — |
 | 16 | 試験の 2 重 | `userland/ppc` の探りの試験 (28 本) と `userland/diag`。同じ役目の物を 1 本に寄せる | 中 | — |
 | 17 | 旧い道の片付け | PLN1 (`lan_wire.c`・`lan_terminal.c`・`hostfs_io.c`・`hostfs_peer.c`)、kboot-* の像 | 中〜大 | 1〜16 |
 | 18 | 起動の骨格の共通化 (B01) | `ppc_kernel.c` と PC-98 の `kernel.c` が別の段取り。始める前にユーザーに確かめる (2026-11-24「実装はしないでね」) | 大 | 17 |
+| 19 | エラーの文の色 | 文字の画面で、PC-98 はエラーの文が赤い。PowerMac は白のまま (2026-12-26 に pc98emu が画素で確認)。順は 6 の前 | 小 | — |
 
 逆向き (PowerMac に在って PC-98 に無い物):
 

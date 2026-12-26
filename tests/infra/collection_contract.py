@@ -116,6 +116,9 @@ FIXED_MUTATIONS = {
     ).split(),
     ("usbstor_bbb_host", "pc98"): ["ignore_csw_tag", "skip_data_clear"],
     ("ppc_mcheck", "powermac"): ["wrong_vector", "include_end"],
+    ("ppc_link_session", "link-sh"): [
+        "busy_retained", "kernel_no_kill", "gem_no_attach", "double_print", "fault_restart",
+        "reader_owner", "sfs_end"],
     ("ppc_ram_sizes", "powermac"): ["wrong_low_map", "fixed_physical"],
     ("high_ram", "host"): ["omit_exclude", "omit_trim", "omit_hpt", "zero_probe"],
     ("hsync_boot", "pc98"): ["omit_machine_gate", "omit_boot_precheck"],

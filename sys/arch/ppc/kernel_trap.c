@@ -8,9 +8,9 @@
 #include "exec_arch.h"
 #include "sys/kern/irq/irq.h"
 
-static void (*resident_fault)(struct ppc_frame *);
+static void (*resident_fault)(struct ppc_frame *, u32);
 
-void ppc_trap_set_resident_fault(void (*handler)(struct ppc_frame *))
+void ppc_trap_set_resident_fault(void (*handler)(struct ppc_frame *, u32))
 {
     resident_fault = handler;
 }
@@ -187,15 +187,10 @@ void ppc_trap_dispatch(struct ppc_frame *f)
             (void)ppc_irq_save();
             return;
         }
-        if (f->vector == 0x800) {
-            reason = PPC_TRAP_FP_UNAVAILABLE;
-            if (fatal_ready && ppc_root_current())
-                ppc_trap_fatal_sink(f, reason);
-        }
         /* Same as the x86 exception stubs (EXC_ENTER): a user trap is an
          * exception context, so the common kill path defers teardown to the
          * setjmp landing, which restores the depth and enables interrupts. */
-        ppc_user_fault_kill();
+        ppc_user_fault_kill(f);
         reason = f->vector == 0x800 ? PPC_TRAP_FP_UNAVAILABLE :
                  PPC_TRAP_USER | PPC_TRAP_UNSUPPORTED;
     } else if (f->vector == 0x700) {
@@ -214,8 +209,8 @@ void ppc_trap_dispatch(struct ppc_frame *f)
         reason = PPC_TRAP_SC | PPC_TRAP_UNSUPPORTED;
     }
     if (!(f->srr1 & PPC_MSR_PR) && !kctx_irq_depth && resident_fault &&
-        (storage_fault || f->vector == 0x600 || f->vector == 0x700))
-        resident_fault(f);
+        (storage_fault || f->vector == 0x600 || f->vector == 0x700 || f->vector == 0x800))
+        resident_fault(f, reason);
 fatal:
     probe.active = 0;
     if (f && translated && fatal_ready && ppc_root_current())

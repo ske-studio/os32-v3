@@ -12,7 +12,7 @@ u32 ppc_irq_save(void) { return 0; }
 void ppc_irq_restore(u32 flags) {}
 void ppc_enable(void) {}
 void exec_syscall_dispatch(struct arch_syscall *call) { FAIL("syscall"); }
-void ppc_user_fault_kill(void) { FAIL("user-kill"); }
+void ppc_user_fault_kill(const struct ppc_frame *f) { FAIL("user-kill"); }
 u32 ppc_root_current(void) { return 0; }
 void ppc_trap_fatal_sink(const struct ppc_frame *f, u32 reason) { FAIL("sink"); }
 int ppc_pd_lookup_read(u32 root, u32 va, int store, int user,

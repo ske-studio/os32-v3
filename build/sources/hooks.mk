@@ -6,6 +6,7 @@
 EXEC_HOOKS = gfx gfx_poll surface gui font_guard font_lease ime shlib legacy r1 reclaim kapi_db serial_diag
 $(foreach h,$(EXEC_HOOKS),$(eval HOOK_$(h) = $$(FEATURE_PC98_PENDING)))
 # font_source.c は共通 EXEC の提供者。
+HOOK_font_guard = $(FEATURE_EXEC)
 HOOK_font_lease = $(FEATURE_EXEC)
 HOOK_shlib = $(FEATURE_EXEC)
 HOOK_gui = $(FEATURE_EXEC)
