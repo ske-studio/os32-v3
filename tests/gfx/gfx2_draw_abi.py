@@ -100,7 +100,7 @@ def loader_probe(work):
 
     product = (ROOT / "sys/kern/exec/exec_image_map.inc").read_text()
     start = product.index("static const char *exec_image_reject_reason(")
-    helpers = product[product.index("static int exec_needs_gui("):product.index("static u32 exec_ring3_pages(")]
+    helpers = product[product.index("struct exec_import {"):product.index("\n}", product.index("static u32 exec_ring3_pages(")) + 2]
     (work / "image_reject.inc").write_text(helpers + product[start:product.index("\n}", start) + 2])
     images = []
     for symbol, image in [("child", "child.bin"), ("original", "libos32gui.bin")]:

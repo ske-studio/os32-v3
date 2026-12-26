@@ -1,16 +1,15 @@
 /* SDK として配らない、guiprob 専用。 */
 #include "os32_gui_client.h"
 
-__asm__(".globl __os32_shlib_dependency\n.set __os32_shlib_dependency, 1");
+static volatile OS32Import library __attribute__((section(".os32_imports"), aligned(4))) =
+    {"libos32gui", GUI_PROTO_VERSION, 0};
 
-/* MEM_SHLIB_BASE and entry numbers from sdk/rust/os32api/src/gui/stub.rs. */
-#define GUI_BASE 0x80000000UL
 #define E_WINDOW_SURFACE 81
 static const u32 *table;
 
 int os32gui_shlib_init(KernelAPI *api)
 {
-    const OS32ShlibHeader *header = (const OS32ShlibHeader *)GUI_BASE;
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)library.base;
     table = 0;
     if (header->magic != OS32_SHLIB_MAGIC || header->version != GUI_PROTO_VERSION ||
         header->_rsvd[0] != OS32_SHLIB_PROTOCOL || header->nfunc <= E_WINDOW_SURFACE) return OS32_ERR_VERSION;

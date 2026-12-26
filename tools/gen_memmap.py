@@ -349,11 +349,8 @@ def bands(m, sym):
     add(KERN, "固定 PT 予備", v("MEM_FIXED_PAGING_USED_END"), v("MEM_FIXED_PAGING_FRAME_END") - 1,
         "RW", "15頁、恒久FIXED / supervisor / WB")
 
-    add(APP, "共有ライブラリ帯 (libos32gui.shlib)", v("MEM_SHLIB_BASE"),
-        (v("MEM_SHLIB_END") or 0) - 1, "RO+USER / RW+USER",
-        ".text は全 PD 共有、.data/.bss はアプリごとの物理")
     add(APP, "外部プログラム空間", v("MEM_EXEC_LOAD_ADDR"), None, "RW+USER",
-        "image/sbrk、exec_heap は 0x88000000、可変 stack は 0x90000000 直下。"
+        "image/sbrk、exec_heap は 0x88000000、0x90000000 から下へ共有ライブラリと可変 stack。"
         "物理ページの池の下端は MEM_POOL_BASE")
     add(DEV, "集積域 (ブート時)", v("MEM_BOOT_STAGING_BASE"),
         plus("MEM_BOOT_STAGING_BASE", "MEM_BOOT_STAGING_SIZE", -1), "池",
@@ -456,8 +453,6 @@ MIRRORS = (
     ("sdk/os32x_hdr.py", r"OS32X_APP_LOAD_ADDR = (0x[0-9A-Fa-f]+)", "MEM_EXEC_LOAD_ADDR"),
     ("sdk/link/app_sys.ld", r"__os32_shell_load_addr = (0x[0-9A-Fa-f]+);", "MEM_SHELL_LOAD_ADDR"),
     ("sdk/link/app.ld", r"\. = (0x[0-9A-Fa-f]+);", "MEM_EXEC_LOAD_ADDR"),
-    ("sdk/include/os32/os32_sndl_table.h", r"SNDL_BASE (0x[0-9A-Fa-f]+)", "MEM_SHLIB_SND_BASE"),
-    ("sdk/rust/os32api/src/gui/stub.rs", r"MEM_SHLIB_BASE: u32 = (0x[0-9A-Fa-f_]+);", "MEM_SHLIB_BASE"),
 
     ("build/os32.ld", r"^\s*MEM_FIXED_PAGING_BASE\s*=\s*(0x[0-9A-Fa-f]+)\s*;", "MEM_FIXED_PAGING_BASE"),
     ("build/os32.ld", r"^\s*MEM_FIXED_PD_BASE\s*=\s*(0x[0-9A-Fa-f]+)\s*;", "MEM_FIXED_PD_BASE"),

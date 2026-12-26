@@ -958,6 +958,11 @@
       "text_size",
       "version"
     ],
+    "OS32Import": [
+      "base",
+      "name",
+      "version"
+    ],
     "OS32ShlibHeader": [
       "_rsvd",
       "data_pages",

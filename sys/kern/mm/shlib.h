@@ -11,12 +11,17 @@
  * 戻り値: 0=ロード成功, -1=未ロード (ファイルが無い / 形式不正)。
  * -1 でも起動は続行してよい (GUI を使わないプログラムには影響しない)。 */
 int shlib_init(void);
-int shlib_sound_acquire(int with_gui, int (*cancelled)(void));
-u32 shlib_sound_data_pages(void);
-int shlib_sound_attach(struct addrspace *as);
+struct shlib {
+    struct shlib *next;
+    char name[24];
+    u32 base, version, text_pages, data_pages, users;
+    int resident;
+    u32 pages[];
+};
 
-/* ライブラリが常駐しているか (1=常駐)。 */
-int shlib_loaded(void);
+int shlib_acquire(const char *name, u32 version, int (*cancelled)(void),
+                  struct shlib **lib, const char **why);
+void shlib_release_unused(void);
 
 /* shlib_init がライブラリを載せずに断った理由。GUI を CUI へ落とす案内を
  * 分けるのに使う (直し方が逆向きなので混ぜない)。
@@ -34,18 +39,8 @@ u32 shlib_reject_min_api(void);
 /* B1: exact registered RO backing, not merely the shlib owner. */
 int shlib_read_page(u32 va, u32 frame);
 
-/* attach 1 回あたり pgalloc から取る .data/.bss の複製ページ数。未ロードなら 0。
- * exec が「3 領域の外で per-app に取るページ」を勘定するのに使う (K7)。
- * ここを通さずに exec 側で枚数を決め打ちすると、ライブラリの .data が
- * 太ったときに黙って 8MB 構成の起動が落ちる。 */
-u32 shlib_data_pages(void);
-
-/* ring3 アドレス空間にライブラリを張る (paging_addrspace_create の直後)。
- *   - .text/.rodata を read-only + USER で
- *   - .data/.bss は原本から複製した専用の物理ページを同じ仮想番地に
- * master CR3 で呼ぶ。未ロードなら0。途中失敗は全data写像を返して-1、
- * exec は起動を取り消す。text原本を返さない。 */
-int shlib_addrspace_attach(struct addrspace *as);
+/* Partial mappings count from the first text page. Detach even on failure. */
+int shlib_attach(struct addrspace *as, struct shlib *image);
 
 /* attach で複製した .data/.bss ページを解放する。
  * paging_addrspace_destroy の **前** に呼ぶこと。未 attach なら何もしない。 */

@@ -362,22 +362,8 @@ extern u32 __ledger_fixed_start, __ledger_fixed_end;
 #define MEM_BOOT_BUNDLE_SIZE  0x100000UL   /* 1MB */
 
 /* ====================================================================== */
-/*  共有ライブラリ帯域 (仮想 0x80000000-, MEM_SHLIB_BASE, 1MB)              */
-/*                                                                          */
-/*  番地 0 でリンクした像を、載せる時に 1 回だけこの番地に当てて常駐させる。  */
-/*  カーネル (sys/kern/mm/shlib.c) が /sys/lib/libos32gui.shlib を起動時にここへ  */
-/*  読み、レイアウトは先頭ページの OS32ShlibHeader が決める:                 */
-/*                                                                          */
-/*  T2c: 全アプリで同じ高位 VA に置く。原本は池から非連続の実ページを確保。 */
-/*  master の高位 APP PDE は空。各 AS に text RO と data 私有複製を張る。 */
-/* ====================================================================== */
-#define MEM_SHLIB_BASE        MEM_APP_BAND_BASE   /* 0x80000000 */
-#define MEM_SHLIB_SIZE        0x100000UL          /* 1MB */
-#define MEM_SHLIB_SND_BASE    0x80080000u
-#define MEM_SHLIB_END         (MEM_SHLIB_BASE + MEM_SHLIB_SIZE)
-
 /* 外部アプリ image/sbrk は高位、heap と可変 stack は別予約。 */
-#define MEM_EXEC_LOAD_ADDR    MEM_SHLIB_END       /* 0x80100000 */
+#define MEM_EXEC_LOAD_ADDR    0x80100000UL
 #define MEM_EXEC_HEAP_MIN     0x10000UL          /* exec_heap の最小 64KB */
 #define MEM_EXEC_STACK_SIZE   0x40000UL          /* スタックサイズ 256KB (-O0 SQLite対応) */
 /* boot pool が残す最小域: libc の初期追加は 1 page。

@@ -124,13 +124,13 @@ SLACK または pool の内数で、表ありは owner 使用頁 +7・空き頁 
 
 ```
 [ USER の高位 VA (memory_layout 世代4) ]
-0x80000000 - 0x800FFFFF            shlib 再配置後の text RO共有 / data 私有複製
 0x80100000 - img_end               .text + .data + .bss
 img_end - sbrk_end                 libc 初期量: BSS 端の端数 + 1 page、RW
 sbrk_end = page_up(img_end)+PAGE_SIZE = guard_a (1 page NP)
 0x88000000 - exec_heap_end         exec_heap 初期量: 未指定64KiB、明示値はページ丸め/最低64KiB
 stack_top-stack_size-PAGE_SIZE     guard_b (1 page NP)
 stack_top-stack_size - stack_top   可変 stack 全量 RW
+stack_top - 0x90000000             宣言した shlib の text RO 共有 / data 私有複製 (隙間は NP)
 ```
 
 実行中の libc EXACT 伸長・副 arena・大塊と exec_heap の追加領域は `mem_map` を使う。

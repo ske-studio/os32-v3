@@ -8,7 +8,7 @@ members = [
     "alloc_demo",
     "trim_back_rs",
     "math_test_rs",
-    # libos32gui = 共有ライブラリ本体 (0x400000 常駐、staticlib → libos32gui.shlib)
+    # libos32gui = 共有ライブラリ本体 (起動時に再配置して常駐、staticlib → libos32gui.shlib)
     # libos32gui_stub = アプリ側スタブ (ジャンプ表を叩くだけ)。アプリは
     #   `libos32gui = { path = "../libos32gui_stub", package = "libos32gui_stub" }`
     #   で取り込むのでソースは無変更 (票 C3)。

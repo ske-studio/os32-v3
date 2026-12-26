@@ -118,15 +118,11 @@ STATIC_ASSERT(MEM_SHM_GUARD_LO_MAX < MEM_KERNEL_BAND_END, kheap_kapi_within_band
 /* リング3 アプリ帯 PDE (M1b) はアプリ帯域を覆う PDE と一致し、かつ静的
  * page_tables[] の範囲内でなければならない。ここがずれるとアプリ PD が
  * カーネル帯域を差し替えたり範囲外 PT を読んだりして黙って壊れる。
- * K3 以降、この 1 枚の PDE が「共有ライブラリ帯域 + プログラム帯 +
- * ユーザスタック」を丸ごと覆う。3 つとも同じ PDE の内側であること
- * (別 PDE に出ると、PD ごとの差し替えから外れて共有されてしまう)。 */
+ * プログラムのロード先と MEM_APP_BAND_TOP 直下は先頭 PDE の内側にある。 */
 STATIC_ASSERT(APP_BAND_PDE == PDE_INDEX(MEM_APP_BAND_BASE), app_band_pde_matches);
 STATIC_ASSERT(APP_BAND_PDE < PAGING_PT_COUNT, app_band_pde_in_range);
-STATIC_ASSERT((MEM_SHLIB_BASE >> PDE_SHIFT) == APP_BAND_PDE, shlib_base_in_app_band);
 STATIC_ASSERT((MEM_EXEC_LOAD_ADDR >> PDE_SHIFT) == APP_BAND_PDE, exec_load_in_app_band);
 STATIC_ASSERT(((MEM_APP_BAND_TOP - 1) >> PDE_SHIFT) == APP_BAND_PDE, app_band_top_in_pde);
-STATIC_ASSERT(MEM_SHLIB_END <= MEM_EXEC_LOAD_ADDR, shlib_band_below_exec);
 
 /* 可変 PDE 化 (票 docs/archive/v3/APP_BAND_PDE.md)。帯は先頭 PDE から
  * 連続 MEM_APP_BAND_MAX_PDES 枚まで伸びうる。次の 5 つが崩れると、
@@ -605,7 +601,7 @@ int paging_as_audit(const struct addrspace *as, int (*shared_ro)(u32, u32))
                 if (!(e & PTE_PRESENT)) continue;
                 if (!(e & PTE_USER) || (e & (PTE_PCD | PTE_PWT))) return 1;
                 if (!pgalloc_page_owned(e >> PAGE_SHIFT, as->owner) &&
-                    !(va >= MEM_SHLIB_BASE && va < MEM_SHLIB_END && !(e & PTE_RW) &&
+                    !(!(e & PTE_RW) &&
                       shared_ro && shared_ro(va, e & ~(u32)(PAGE_SIZE - 1)))) return 1;
             }
         }

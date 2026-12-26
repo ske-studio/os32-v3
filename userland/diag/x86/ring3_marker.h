@@ -6,16 +6,13 @@
  *
  * PM acceptance table (one launch per row; tags/labels are LE ASCII):
  * Launch             | tag  | label | target                                  | PF error | expected
- * ring3_guard (A)    | GRD? | RG    | MEM_APP_STACK_TOP-MEM_EXEC_STACK_SIZE-MEM_GUARD_SIZE | 6 | kill +1
- * ring3_guard shlib (B) | SLB? | RG | MEM_SHLIB_BASE                          | 7 (*)    | kill +1
+ * ring3_guard (A)    | GRD? | RG    | mem_stat(-1).guard_b | 6 | kill +1
+ * ring3_guard shlib (B) | SLB? | RG | GUI import base                          | 7 (*)    | kill +1
  * ring3_guard cirrus (C) | VIS? | RG | Cirrus linear window, offset 0         | 7 or 6   | kill +1
  * ring3_guard pegc (D) | PEG? | RG  | PEGC_LINEAR_BASE, display surface       | 7 or 6   | kill +1
  * ring3_guard bb (E) | BB?? | RG    | 旧BB / V86_LOW (0x6A000)                | 7        | kill +1
- * (*) Load a shared library before B to verify RO with error=7. Without a
- * mapped library it still faults, but cannot prove RO (NP gives error=6).
+ * (*) GUI header is mapped read-only.
  * C/D: mapped supervisor display gives error=7; absent hardware/NP gives 6.
- * A's fixed target must be checked against the actual stack guard at h
- * acceptance (T2c variable stacks may place the guard elsewhere).
  * E is supervisor for every backend after e11b2 (PF error=7, addr=0x6A000).
  *
  * Use the newly deployed kernel.map's __bss_end to derive the SHM base:
@@ -28,9 +25,8 @@
  * Fault cases require B+12=ARMD, B+4=0 (never SURV), and kernel.map's
  * fault_kill_count to increase by one relative to the pre-launch value.
  * The serial line must be [ring3] #PF (CPL=3 / syscall) addr=<target> EIP=...
- * with addr matching B+8, not the marker block. B additionally prints
- * [shlib band, WRITE]. Error codes above describe the expected PF frame;
- * the current serial line does not print error_code.
+ * with addr matching B+8, not the marker block. Error codes above describe the expected
+ * PF frame; the current serial line does not print error_code.
  * Surviving rows require B+4=SURV as listed, no PF and no kill increment.
  * All rows must return to the shell, and ver must respond afterwards (report its first line). Missing markers, allocation
  * failure (exit 2), wrong addr, or unexpected survival are not passes.

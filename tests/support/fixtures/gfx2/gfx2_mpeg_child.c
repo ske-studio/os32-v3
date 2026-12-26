@@ -1,5 +1,6 @@
 #include "../fail.h"
 #include "memmap.h"
+#include "endian_le.h"
 #include "os32_kapi_shared.h"
 #include "os32_gui_shared.h"
 #include "os32_gfx2_draw.h"
@@ -22,15 +23,17 @@ static void *allocate(u32 bytes)
     return p;
 }
 
+static u32 gui_base;
 extern u32 load_original(const u8 *, const u8 *, int, u8 *);
 
 static const u32 *load(const u8 *image, const u8 *end)
 {
-    const u32 base = MEM_SHLIB_BASE;
-    u32 args[] = {base, MEM_SHLIB_SIZE, 7, 0x32, U32_MAX, 0}, result;
+    u32 bytes = le32_rd(image + 20) + le32_rd(image + 24);
+    const u32 base = (MEM_APP_STACK_TOP - bytes) & ~0xffffU;
+    u32 args[] = {base, MEM_APP_STACK_TOP - base, 7, 0x32, U32_MAX, 0}, result;
     __asm__ volatile("int $0x80" : "=a"(result) : "0"(90), "b"(args) : "memory");
     if (result != base) return NULL;
-    load_original(image, end, 0, (u8 *)base);
+    gui_base = load_original(image, end, 0, (u8 *)base);
     return (const u32 *)base;
 }
 
@@ -79,11 +82,11 @@ static int submit(u32 a, const GFX2_Op *op, u32 n, u32 gen, u32 *done, u32 *fenc
 
 /* Owner entry points in the loaded product ELF. The GUI uses the public table. */
 extern const u32 offset_enter;
-#define owner_enter ((int (*)(u32, GX **))(MEM_SHLIB_BASE + offset_enter))
+#define owner_enter ((int (*)(u32, GX **))(gui_base + offset_enter))
 extern const u32 offset_screen;
-#define owner_screen ((int (*)(GX *, GXSurface **))(MEM_SHLIB_BASE + offset_screen))
+#define owner_screen ((int (*)(GX *, GXSurface **))(gui_base + offset_screen))
 extern const u32 offset_close;
-#define owner_close ((int (*)(GX *))(MEM_SHLIB_BASE + offset_close))
+#define owner_close ((int (*)(GX *))(gui_base + offset_close))
 
 static int borrow_screen(const u32 *table)
 {
@@ -140,7 +143,7 @@ static int child(void)
     api.shm_base = (u32)slot - GUI_SHM_OFFSET;
     const u32 *header = load(packaged, packaged_end);
     const u32 *entries = NULL;
-    if (!header || mpeg_bind(MEM_SHLIB_BASE, 4, 126, OS32_SHLIB_PROTOCOL, &api, &entries) ||
+    if (!header || mpeg_bind(gui_base, 4, 126, OS32_SHLIB_PROTOCOL, &api, &entries) ||
         entries != header + 8) FAIL("MPEG child bind or slot 0 init");
     u32 (*slot125)(u32, u32) = (void *)entries[125];
     if (slot125(0x1357, 0x1234) != 0x0163) FAIL("MPEG probe slot 125 call");
@@ -153,7 +156,7 @@ static int child(void)
     u32 clip[] = {1, ~0u, ~0u, 2};
     current_clip(clip + 1);
     if (clip[0] != 1 || clip[1] != ~0u || clip[2] != ~0u || clip[3] != 2 ||
-        mpeg_bind(MEM_SHLIB_BASE, PRODUCT_EXPORT_VERSION, PRODUCT_EXPORT_COUNT,
+        mpeg_bind(gui_base, PRODUCT_EXPORT_VERSION, PRODUCT_EXPORT_COUNT,
                   OS32_SHLIB_PROTOCOL, &api, &entries) || entries != header + 8 || attached != 0 || heap_used != 0)
         FAIL("MPEG child bind or slot 0 init (bind)");
     current_clip(clip + 1);
@@ -162,7 +165,7 @@ static int child(void)
      * execute the real slot 125 after retiring the prefix and read back the
      * destination plane (93, with the untouched bytes preserving sentinels). */
     entries = NULL;
-    if (mpeg_bind(MEM_SHLIB_BASE, 4, 126, OS32_SHLIB_PROTOCOL, &api, &entries) != -1 ||
+    if (mpeg_bind(gui_base, 4, 126, OS32_SHLIB_PROTOCOL, &api, &entries) != -1 ||
         entries || attached != 0 || heap_used != 0 || header[2] > 125) FAIL("unexpected product MPEG bind outcome");
     int rc = borrow_screen(header + 8);
     if (rc) return rc;

@@ -1,7 +1,6 @@
 #ifndef OS32_SNDL_TABLE_H
 #define OS32_SNDL_TABLE_H
 
-#define SNDL_BASE 0x80080000UL
 #define SNDL_TABLE_VERSION 1
 
 enum {

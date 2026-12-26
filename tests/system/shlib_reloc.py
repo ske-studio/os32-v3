@@ -1,4 +1,4 @@
-"""GUI_LIBS_DESIGN §7, stage 1a. Compare the loader with a fixed-address link."""
+"""GUI_LIBS_DESIGN §7, stage 1b. Compare the loader with a fixed-address link."""
 import os
 from pathlib import Path
 import struct
@@ -41,17 +41,30 @@ def fixed_link(config, product, base, work, objcopy):
     return bytearray((work / "fixed.raw").read_bytes())
 
 
-def exercise(ppc, snd, image, expected, work, compiler):
+def reference(config, product, image, top, work, objcopy):
+    text, bss = struct.unpack_from("<II", image, 20)
+    base = (top - text - bss) & -65536
+    expected = fixed_link(config, product, base, work, objcopy)
+    if len(expected) != text:
+        raise Failure("fixed link length")
+    expected[24:28] = image[64 + 24:64 + 28]
+    expected.extend(bytes((text + bss + PAGE - 1) // PAGE * PAGE - text))
+    return base, expected
+
+
+def exercise(ppc, snd, image, other, expected, work, compiler):
+    (work / "other").write_bytes(other)
     (work / "image").write_bytes(image)
     (work / "reference").write_bytes(expected)
     asm = work / "data.S"
     asm.write_text("".join(f'.section .rodata\n.global {name}, {name}_end\n'
                            f'{name}:\n.incbin "{work / path}"\n{name}_end:\n'
-                           for name, path in (("file", "image"), ("expected", "reference"))))
+                           for name, path in (("other", "other"), ("file", "image"),
+                                              ("first_ref", "first"), ("expected", "reference"))))
     exe = work / "probe"
     subprocess.run([*compiler, "-O2", "-ffreestanding", "-nostdlib", "-static",
                     "-ffunction-sections", "-Wl,--gc-sections", "-I.", *include_flags(ROOT),
-                    f"-DSOUND={int(snd)}", FIX / "shlib_reloc.c", FIX / "shlib_load.c",
+                    f"-DSOUND={int(snd)}", FIX / "shlib_reloc.c",
                     "sys/kern/exec/os32x_hdr.c", FIX / "input_policy/entry.S", asm, "-o", exe], check=True)
     subprocess.run(["qemu-ppc" if ppc else "qemu-i386", exe], check=True, timeout=10)
 
@@ -69,24 +82,23 @@ def verify(config):
         work = Path(tmp)
         for product, snd in products(ppc):
             image = bytearray(product.read_bytes())
-            base = memory.get("MEM_SHLIB_SND_BASE" if snd else "MEM_SHLIB_BASE")
-            expected = fixed_link(config, product, base, work, tool + "objcopy")
-            text, bss = struct.unpack_from("<II", image, 20)
-            if len(expected) != text:
-                raise Failure("fixed link length")
-            expected[24:28] = image[64 + 24:64 + 28]
-            expected.extend(bytes((text + bss + PAGE - 1) // PAGE * PAGE - text))
-            exercise(ppc, snd, image, expected, work, compiler)
+            other_path = next(p for p, s in products(ppc) if s != snd)
+            other = other_path.read_bytes()
+            top, first = reference(config, other_path, other, memory.get("MEM_APP_STACK_TOP"),
+                                   work, tool + "objcopy")
+            (work / "first").write_bytes(first)
+            base, expected = reference(config, product, image, top, work, tool + "objcopy")
+            exercise(ppc, snd, image, other, expected, work, compiler)
             if snd:
                 # A high half straddling two frames. Both bytes change at the sound base.
-                trailer = 64 + text
+                trailer = 64 + struct.unpack_from("<I", image, 20)[0]
                 count, = struct.unpack_from("<I", image, trailer + 8)
                 offsets = struct.unpack_from(f"<{count}I", image, trailer + 12)
                 image[trailer + 8:] = struct.pack(f"<{count + 2}I", count + 1,
                                                   *sorted((*offsets, PAGE - 1)))
                 image[64 + PAGE - 1:64 + PAGE + 1] = bytes(2)
                 expected[PAGE - 1:PAGE + 1] = (base >> 16).to_bytes(2, "big" if ppc else "little")
-                exercise(ppc, snd, image, expected, work, compiler)
+                exercise(ppc, snd, image, other, expected, work, compiler)
 
 
 if __name__ == "__main__":

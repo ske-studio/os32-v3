@@ -15,7 +15,7 @@
 //! ここの `E_*` はその写しで、`tools/mkshlib.py` が両者の順序を突き合わせる。
 //!
 //! 鉄則 (票 C3):
-//! - ライブラリは番地 0 でリンクし、カーネルが載せる時に [`MEM_SHLIB_BASE`] に当てて常駐させる。
+//! - ライブラリは番地 0 でリンクし、カーネルが載せる時に 空き番地 に当てて常駐させる。
 //! - 版が合わなければ**起動しない**。黙って別の関数へ飛ぶ stale の罠を作らない。
 //! - `entry[]` は末尾追記のみ (KAPI と同じ作法)。
 #![allow(dead_code)]
@@ -60,7 +60,19 @@ pub const SIZE_ABSOLUTE: u32 = 2;
 /*  常駐先と先頭ページの形                                            */
 /* ================================================================ */
 
-pub const MEM_SHLIB_BASE: u32 = 0x8000_0000;
+#[repr(C)]
+struct Import {
+    name: [u8; 24],
+    version: u32,
+    base: u32,
+}
+
+#[link_section = ".os32_imports"]
+static mut GUI: Import = Import {
+    name: *b"libos32gui\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+    version: GUI_PROTO_VERSION as u32,
+    base: 0,
+};
 pub use super::export_table::{ OS32_SHLIB_MAGIC, OS32_SHLIB_HDR_SIZE,
     OS32_SHLIB_ENTRY_OFF, OS32_SHLIB_MAX_FUNC, ShlibHeader};
 
@@ -595,25 +607,18 @@ fn refuse(msg: &[u8], got: i32, want: i32) -> ! {
     loop {}
 }
 
-/// `MEM_SHLIB_BASE` のヘッダを照合してジャンプ表を捕まえ、`shlib_init` を呼ぶ。
+/// GUI のヘッダを照合してジャンプ表を捕まえ、`shlib_init` を呼ぶ。
 ///
 /// 2 回目以降は何もしない。`os32_init()` の後に呼ぶこと (KAPI をライブラリへ渡す)。
-/* Retained only when the stub is used; packaging checks this symbol after LTO. */
-#[no_mangle]
-#[inline(never)]
-pub extern "C" fn __os32_shlib_dependency() -> u32 {
-    static PROTOCOL: u32 = crate::generations::OS32_SHLIB_PROTOCOL;
-    unsafe { core::ptr::read_volatile(&PROTOCOL) }
-}
-
 pub fn bind() {
     unsafe {
         let slot = TABLE.0.get();
         if !(*slot).is_null() {
             return;
         }
-        let tbl = super::export_table::resolve(MEM_SHLIB_BASE, GUI_PROTO_VERSION as u32, SHLIB_NFUNC,
-                                               __os32_shlib_dependency())
+        let base = core::ptr::read_volatile(core::ptr::addr_of!(GUI.base));
+        let tbl = super::export_table::resolve(base, GUI_PROTO_VERSION as u32, SHLIB_NFUNC,
+                                               crate::generations::OS32_SHLIB_PROTOCOL)
             .unwrap_or_else(|(msg, got, want)| refuse(msg, got, want));
         *slot = tbl;
         /* ライブラリへ KAPI を渡す (ライブラリの .data にある os32api の実体)。 */

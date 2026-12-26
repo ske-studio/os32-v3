@@ -19,7 +19,7 @@
 | `exec_font_lease` | `sys/kern/exec/exec.c`・`sys/kern/exec/shell_service.c` | `font_lease_shell_*`・`font_lease_close_*` | `OS32_ERR_NOTFOUND` | 機能 |
 | `exec_ime` | `sys/kern/exec/exec.c` | `ime_owner_exit` | 何もしない | 機能 |
 | `exec_snd` | `sys/kern/exec/exec.c` | `snd_owner_exit` | 何もしない | 機能 |
-| `exec_shlib` | `sys/kern/exec/exec.c`・`sys/kern/exec/access_walk.c` | `shlib_addrspace_attach` ほか 4 本 | 0 | 機能 |
+| `exec_shlib` | `sys/kern/exec/exec.c`・`sys/kern/exec/access_walk.c` | `shlib_attach` ほか 4 本 | 取得は `EXEC_ERR_INVALID`、写像は -1、読取りは 0、解放は空 | 機能 |
 | `exec_legacy` | `sys/kern/exec/exec.c` | `legacy_pinned` ほか 6 本 | 0 (`sys/kern/exec/legacy_guest_absent.c` と役が重なる) | 機能 |
 | `exec_r1` | `sys/kern/exec/exec.c`・`sys/kern/exec/lease.c` | R1 の像 (`OS32_R1_FIXTURE`) の時だけ `r1_fixture_*` | 0 | 機能 |
 | `exec_reclaim` | `sys/kern/exec/exec.c` | `pcm_reclaim`・`host_owner_exit` | 何もしない・`platform_host_owner_exit` | 機能 (2 本で事情が違う) |

@@ -248,3 +248,12 @@ USER の newlib 利用プログラムは `lib/libos32nano.a` を `-lc` より前
 memalign・mallinfo・usable-size 等と重複 morecore を拒否する。
 archive の由来とライセンスは `lib/nano.LICENSE`、提供元の hash は
 `lib/libos32nano.json` に収録する。
+
+### 共有ライブラリを使うアプリ
+
+C のスタブは 4 バイト境界の `.os32_imports` に `static volatile OS32Import` を置く。
+名前は拡張子を除く 23 バイト以内の名前、続く 2 語は要求版と初期値 0 の base。
+Rust では同じ配置の static mut の base を read_volatile で読む。使う宣言だけがリンク後に残る。
+mkos32x は同名の重複を断り、宣言があれば protocol 4 と末尾表を記録する。
+末尾表は OSLK、宣言数、再配置数 0、各宣言の名前 24 バイト・版・像の先頭からの base 欄の位置の順。
+数値は LE 32 bit。起動時に OS が各 base に機種のバイト順で配置番地を入れる。

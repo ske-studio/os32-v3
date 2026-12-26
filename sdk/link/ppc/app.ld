@@ -19,6 +19,10 @@ SECTIONS
         __text_end = .;
     }
     .data : {
+        . = ALIGN(4);
+        __os32_imports_start = .;
+        *(.os32_imports)
+        __os32_imports_end = .;
         *(.data)
         *(.data.*)
         . = ALIGN(8);

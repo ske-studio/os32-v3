@@ -29,8 +29,8 @@
 `Memory Map (ranges: [base,end)):` の下の `定数:` 行は予約帯の地図であり、使用量ではない。
 順に NULL guard と V86 窓、VRAM と Kernel band (PowerMac は V86 窓と VRAM の代わりに未使用の範囲)、SQLite band と DMA pool、
 kstack guard と kstack、Shell band のロード起点・sbrk 上限・stack、
-Shell exec_heap の予約範囲と KiB、shlib 帯と image 起点、
-アプリ exec_heap の予約起点・stack 上端と既定サイズ (B)・lease 帯を示す。
+Shell exec_heap の予約範囲と KiB、image 起点、
+アプリ exec_heap の予約起点・stack 上限と既定サイズ (B)・lease 帯を示す。
 
 CPL0 の常駐 `shell.bin` だけは、Shell band の定数行の直後に
 `実測: Shell band sbrk上限=...` を表示する。これは実際の KAPI の上限値。

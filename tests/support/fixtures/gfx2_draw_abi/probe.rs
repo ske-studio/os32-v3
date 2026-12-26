@@ -292,8 +292,8 @@ mod export_table;
 include!(concat!(env!("OUT_DIR"), "/probe_exports.rs"));
 
 #[no_mangle]
-pub unsafe extern "C" fn probe_bind(api: *mut core::ffi::c_void, table: *mut *const u32) -> i32 {
-    let Ok(entries) = export_table::resolve(0x80000000, EXPORT_VERSION, EXPORT_COUNT, 3) else {
+pub unsafe extern "C" fn probe_bind(base: u32, api: *mut core::ffi::c_void, table: *mut *const u32) -> i32 {
+    let Ok(entries) = export_table::resolve(base, EXPORT_VERSION, EXPORT_COUNT, 4) else {
         return 5;
     };
     let rc = import_probe_init(entries)(api);

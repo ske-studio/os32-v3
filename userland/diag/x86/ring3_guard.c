@@ -1,6 +1,6 @@
 /* PM observation / per-case expectations: ring3_marker.h acceptance table. */
 #include "ring3_marker.h"
-#include "memmap.h"
+#include "os32_gui_shared.h"
 #include "os32api.h"
 
 /* crt0 を使わないので KAPI データ欄の配置の刻印を自分で置く (ヘッダ v3、票
@@ -13,10 +13,9 @@ void _start(int argc, char **argv) __attribute__((section(".text.startup"), used
 void _start(int argc, char **argv)
 {
     volatile unsigned long *mark = r3_marker(0x4752UL); /* RG */
-    volatile unsigned int   *guard = (volatile unsigned int   *)(MEM_APP_STACK_TOP - MEM_EXEC_STACK_SIZE - MEM_GUARD_SIZE);
-    /* 共有ライブラリ帯域の先頭ページ = ジャンプ表 (.text/.rodata と同じ RO)。
-     * sys/include/memmap.h の MEM_SHLIB_BASE。memmap.h の正典定数を使用。 */
-    volatile unsigned int   *shtext = (volatile unsigned int *)MEM_SHLIB_BASE;
+    static volatile OS32Import gui __attribute__((section(".os32_imports"), aligned(4))) =
+        {"libos32gui", GUI_PROTO_VERSION, 0};
+    volatile unsigned int *shtext = (volatile unsigned int *)gui.base;
     /* 表示面 (レビュー #5 ②)。Cirrus はグルーの lin_base (sys/platform/pc98/wab_xe10.h、
      * 01000000h)、PEGC は PEGC_LINEAR_BASE (F00000h)。直値なのは上と同じ理由。 */
     volatile unsigned int   *cirrus_vis = (volatile unsigned int *)0x01000000UL;
@@ -41,13 +40,20 @@ void _start(int argc, char **argv)
         r3_arm(mark, 0x3F474550UL, (unsigned long)pegc_vis);
         *pegc_vis = 0xDEADBEEFUL;
     } else if (argc > 1) {
-        /* ---- ケース B: 共有ライブラリ帯域 .text への書き込み (K3) ---- */
+        /* ---- ケース B: 共有ライブラリ .text への書き込み (K3) ---- */
         /* 0x3F424C53 = LE 53 4C 42 3F = "SLB?" */
         r3_arm(mark, 0x3F424C53UL, (unsigned long)shtext);
         *shtext = 0xDEADBEEFUL;
     } else {
         /* ---- ケース A: ヒープ/スタック間のガードページ (v2 M3) ---- */
         /* 0x3F445247 = LE 47 52 44 3F = "GRD?" */
+        MemStat self;
+        unsigned long rc = KAPI_SLOT_MEM_STAT;
+        __asm__ __volatile__("pushl %2\n\tpushl %1\n\tpushl $-1\n\tpushl $0\n\t"
+                             "int $0x80\n\taddl $16, %%esp"
+                             : "+a"(rc) : "r"(&self), "i"(sizeof(self)) : "memory", "cc");
+        if (rc != sizeof(self)) r3_exit(2);
+        volatile unsigned int *guard = (volatile unsigned int *)self.guard_b;
         r3_arm(mark, 0x3F445247UL, (unsigned long)guard);
         *guard = 0xDEADBEEFUL;
     }

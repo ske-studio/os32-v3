@@ -18,15 +18,15 @@ u32 pgalloc_alloc_phys(u32 owner, int n)
 int pgalloc_free_n_owner(u32 owner, u32 pfn, int n) { return 0; }
 u32 paging_current_cr3(void) { return 1; }
 u32 paging_kernel_pd_phys(void) { return 1; }
-static u32 backing[MEM_SHLIB_SIZE / PAGE_SIZE];
+int serial_gate_active(void) { return 1; }
+void serial_puts_polled(const char *s) {}
+static u32 backing[32];
 static unsigned private_pages;
 int as_va_to_pa_read(u32 pd, u32 va, u32 *pa)
 {
-    *pa = backing[(va - MEM_SHLIB_BASE) / PAGE_SIZE];
+    *pa = backing[(va - libraries->base) / PAGE_SIZE];
     return *pa ? 0 : -1;
 }
-void paging_addrspace_drop_empty_pt(struct addrspace *as, u32 va) {}
-
 /* Substitute host pages for the MMU. The product loader selects the
  * originals, copies private data, and requests each map and release. */
 static int host_map(u32 va, u32 bytes)
@@ -44,7 +44,7 @@ static int host_unmap(u32 va, u32 bytes)
 }
 int paging_addrspace_map_user(struct addrspace *as, u32 va, u32 phys, u32 flags)
 {
-    backing[(va - MEM_SHLIB_BASE) / PAGE_SIZE] = phys;
+    backing[(va - libraries->base) / PAGE_SIZE] = phys;
     if (flags & PTE_RW) private_pages++;
     if (!phys) {
         unmapped++;
@@ -58,44 +58,15 @@ int paging_addrspace_map_user(struct addrspace *as, u32 va, u32 phys, u32 flags)
 u32 paging_addrspace_free_user_range(struct addrspace *as, u32 begin, u32 end)
 {
     for (u32 va = begin; va < end; va += PAGE_SIZE) {
-        backing[(va - MEM_SHLIB_BASE) / PAGE_SIZE] = 0;
+        backing[(va - libraries->base) / PAGE_SIZE] = 0;
         private_pages--;
     }
     if (end > begin && !host_unmap(begin, end - begin)) unmapped += (end - begin) / PAGE_SIZE;
     return (end - begin) / PAGE_SIZE;
 }
 
-#define exec_shlib_addrspace_attach shlib_addrspace_attach
-#define exec_sound_attach shlib_sound_attach
-#define exec_shlib_data_pages shlib_data_pages
-#define exec_sound_data_pages shlib_sound_data_pages
-#define exec_shlib_loaded shlib_loaded
+#define exec_shlib_attach shlib_attach
 #include "image_reject.inc"
-
-/* SNDL_LOAD_DESIGN §3. Use two private sound pages to distinguish
- * sound-only from the fixture GUI's single private page. */
-static int check_dependencies(struct addrspace *as)
-{
-    static const struct { u32 protocol, flags, pages; } cases[] = {
-        {0, 0, 0},
-        {OS32_SHLIB_PROTOCOL, 0, 1},
-        {OS32_SHLIB_PROTOCOL, OS32X_FLAG_SND, 2},
-        {OS32_SHLIB_PROTOCOL, OS32X_FLAG_SND | OS32X_FLAG_WITH_GUI, 3},
-    };
-    sound.loaded = sound.text_pages = 1;
-    sound.data_vaddr = sound.base + PAGE_SIZE;
-    sound.data_pages = 2;
-    for (unsigned i = 0; i < 3; i++) sound.pages[i] = pgalloc_alloc_phys(0, 1);
-    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
-        OS32Header h = {.flags = OS32X_FLAG_RING3 | cases[i].flags,
-                        .shlib_protocol = cases[i].protocol};
-        if (exec_ring3_extra_pages(&h) != cases[i].pages ||
-            exec_attach_libraries(as, &h) || private_pages != cases[i].pages) return 50;
-        shlib_addrspace_detach(as);
-        if (private_pages || mapped != unmapped) return 51;
-    }
-    return 0;
-}
 
 static char events[4];
 static unsigned count, exits;
@@ -132,21 +103,39 @@ int probe_shlib(void)
     old.flags = OS32X_FLAG_SHLIB;
     FAIL_IF(os32x_layout_check(&old, sizeof(old), KAPI_DATA_FIELDS_OFF) != OS32X_LAYOUT_ABI,
             "shared library generation priority");
-    if (vfs_open(SYS_SHLIB_GUI, 0) != VFS_ERR_NOTFOUND || shlib_init() == 0 ||
-        !exec_image_reject_reason(&child, 0, MEM_EXEC_LOAD_ADDR, MEM_EXEC_HEAP_BASE - MEM_EXEC_LOAD_ADDR) || count) return 43;
+    const u8 *table = child_begin + OS32X_HDR_SIZE + child.text_size;
+    if (memcmp(table, "OSLK", 4) || le32_rd(table + 4) != 1 || le32_rd(table + 8)) return 42;
+    const char *name = (const char *)table + 12;
+    u32 version = le32_rd(table + 36);
+    struct exec_import item;
+    struct exec_imports im = {.count = 1, .items = &item};
+    const char *why;
+    if (!shlib_acquire(name, version, 0, &item.lib, &why) || count) return 43;
     if (vfs_write(SYS_SHLIB_GUI, original_begin, original_end - original_begin) < 0) return 44;
     int fd = vfs_open(SYS_SHLIB_GUI, 0);
     if (fd < 0) return 45;
     vfs_close(fd);
-    if (shlib_init() || !shlib_loaded() ||
+    if (shlib_acquire(name, version, 0, &item.lib, &why) ||
         exec_image_reject_reason(&child, 0, MEM_EXEC_LOAD_ADDR, MEM_EXEC_HEAP_BASE - MEM_EXEC_LOAD_ADDR)) return 46;
-    if (shlib_addrspace_attach(&as) || !mapped ||
+    /* Three distinct PTs for image, heap and stack. The GUI shares the
+     * stack PT. Moving the stack to the next PDE adds only one table. */
+    u32 common = 2 + MEM_EXEC_HEAP_MIN / PAGE_SIZE + MEM_APP_STACK_MIN / PAGE_SIZE;
+    u32 end = MEM_EXEC_LOAD_ADDR + 2 * PAGE_SIZE;
+    u32 budget = common + 2 + 3 + item.lib->data_pages;
+    FAIL_IF(exec_ring3_pages(MEM_EXEC_LOAD_ADDR, end, MEM_EXEC_HEAP_MIN,
+                             item.lib->base, MEM_APP_STACK_MIN, &im) != budget, "shared PT budget");
+    FAIL_IF(exec_ring3_pages(MEM_EXEC_LOAD_ADDR, end, MEM_EXEC_HEAP_MIN,
+                             MEM_APP_STACK_TOP - MEM_APP_BAND_PDE_SIZE,
+                             MEM_APP_STACK_MIN, &im) != budget + 1, "separate PT budget");
+    if (exec_attach_libraries(&as, &im) || !mapped ||
         host_map(child.load_addr, PAGE_ALIGN_UP(child.text_size + child.bss_size))) return 47;
     kmemcpy((void *)child.load_addr, child_begin + OS32X_HDR_SIZE, child.text_size);
+    *(u32 *)(child.load_addr + le32_rd(table + 40)) = item.lib->base;
     ExecEntry entry = (void *)(child.load_addr + child.entry_offset);
     entry(0, 0, &api);
     if (exits != 1 || count != 3 || memcmp(events, "EIP", 3)) return 48;
     shlib_addrspace_detach(&as);
     if (unmapped != mapped) return 49;
-    return check_dependencies(&as);
+    shlib_release_unused();
+    return libraries || private_pages ? 51 : 0;
 }

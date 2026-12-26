@@ -4,6 +4,59 @@ static int exec_entry_store(void *owner, u32 va, const void *src, u32 bytes)
     return app_store(owner, va, src, bytes);
 }
 
+static int exec_import_error(const char *path, const char *why)
+{
+    shell_print("Error loading ", ATTR_RED);
+    shell_print(path, ATTR_RED);
+    shell_print(": ", ATTR_RED);
+    shell_print(why, ATTR_RED);
+    shell_print("\n", ATTR_RED);
+    return EXEC_ERR_GENERAL;
+}
+
+static int exec_read_imports(const char *path, const OS32Header *hdr,
+                             struct exec_imports *im, u32 *stack_top)
+{
+    u8 wire[32];
+    int fd = vfs_open(path, 0);
+    if (fd < 0) return exec_import_error(path, "cannot open");
+    if (vfs_seek(fd, OS32X_HDR_SIZE + hdr->text_size, 0) < 0 ||
+        vfs_read_fd(fd, wire, 12) != 12 || kstrncmp((const char *)wire, "OSLK", 4) ||
+        le32_rd(wire + 8)) goto invalid;
+    im->count = le32_rd(wire + 4);
+    if (!im->count || im->count > hdr->text_size / sizeof(OS32Import)) goto invalid;
+    im->items = kmalloc(im->count * sizeof(*im->items));
+    if (!im->items) {
+        vfs_close(fd);
+        return exec_import_error(path, "out of memory");
+    }
+    for (u32 i = 0; i < im->count; i++) {
+        OS32Import *decl = &im->items[i].decl;
+        if (vfs_read_fd(fd, wire, sizeof(wire)) != sizeof(wire) || wire[23]) goto invalid;
+        kmemcpy(decl->name, wire, 24);
+        decl->version = le32_rd(wire + 24);
+        decl->base = le32_rd(wire + 28); /* Offset of the application's base word. */
+        if (decl->base < hdr->code_size || decl->base > hdr->text_size - 4) goto invalid;
+    }
+    vfs_close(fd);
+    for (u32 i = 0; i < im->count; i++) {
+        struct exec_import *item = &im->items[i];
+        const char *why;
+        if (exec_shlib_acquire(item->decl.name, item->decl.version, ring3_wait_pending,
+                               &item->lib, &why)) {
+            char file[sizeof(SYS_SHLIB_DIR ".shlib") + 24] = SYS_SHLIB_DIR;
+            kstrcat(file, item->decl.name);
+            kstrcat(file, ".shlib");
+            return exec_import_error(file, why);
+        }
+        if (*stack_top > item->lib->base) *stack_top = item->lib->base;
+    }
+    return 0;
+invalid:
+    vfs_close(fd);
+    return EXEC_ERR_INVALID;
+}
+
 /* Image launch, context handoff and entry. Included by exec.c. */
 /* ======================================================================== */
 /*  exec_launch — 外部プログラムのロードと実行 (exec_run / exec_start の実体) */
@@ -15,7 +68,7 @@ static int exec_entry_store(void *owner, u32 va, const void *src, u32 bytes)
 /*  共通。仮想レイアウト (app.ld / memmap.h の RING3_*) は 1 バイトも         */
 /*  動かない (I12/I13) — 動いたのは「物理をどこから取るか」だけ。            */
 /* ======================================================================== */
-static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
+static int exec_launch_image(const char *cmdline, int gui_arg, int line_edit, struct exec_imports *im)
 {
     if (exec_font_guard_active()) return OS32_ERR_BUSY;
     if (exec_legacy_lowmap_busy()) return EXEC_ERR_INVALID;
@@ -42,7 +95,7 @@ static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
     u32 text_sz, bss_sz, heap_sz, entry_off;
     u32 entry;
     AppSlot *ctx;
-    int want_ring3 = 0;      /* CPL=3 で走らせるか (OS32X_FLAG_RING3, v2 M1) */
+    int want_ring3 = 0;      /* 常駐シェル以外は CPL=3 */
 
     char path[VFS_MAX_PATH];
     /* 解決済みのパス。ヘッダを先に 1 ページ読むので、本体の読み込みでは
@@ -197,7 +250,11 @@ static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
 
     want_ring3 = !is_shell;
     if (want_ring3) {
-        if (exec_stack_bytes(hdr->stack_size, (u32)launch_cmd_len, &stack_size))
+        if (hdr->shlib_protocol) {
+            int rc = exec_read_imports(resolved, hdr, im, &stack_top);
+            if (rc) return rc;
+        }
+        if (exec_stack_bytes(stack_top, hdr->stack_size, (u32)launch_cmd_len, &stack_size))
             return EXEC_ERR_INVALID;
         guard_b = stack_top - stack_size - PAGE_SIZE;
     }
@@ -224,19 +281,7 @@ static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
     /* ======== 物理の勘定 (D5)。入らなければ拒否、切り詰めない ======== */
     need_pages = 0;
     if (want_ring3) {
-        if (hdr->flags & OS32X_FLAG_SND) {
-            int rc = exec_sound_acquire(exec_needs_gui(hdr), ring3_wait_pending);
-            if (rc == OS32_ERR_BUSY) {
-                shell_print("Error: loaded GUI overlaps sound library\n", ATTR_RED);
-                return EXEC_ERR_INVALID;
-            }
-            if (rc < 0) {
-                shell_print("Error loading " SYS_SHLIB_SND "\n", ATTR_RED);
-                return rc;
-            }
-        }
-        need_pages = exec_ring3_pages(load_base, sbrk_end, exec_heap_size, stack_size);
-        need_pages += exec_ring3_extra_pages(hdr);
+        need_pages = exec_ring3_pages(load_base, sbrk_end, exec_heap_size, stack_top, stack_size, im);
         if (need_pages > pgalloc_free_pages()) {
             shell_print("[DBG] NOMEM: need pages=", ATTR_WHITE);
             shell_print_dec(need_pages, ATTR_WHITE);
@@ -314,12 +359,7 @@ static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
             return exec_launch_abort(launcher_id, id, EXEC_ERR_NOMEM);
         }
 
-        /* --- K3: 共有ライブラリ帯域 (0x80000000、常駐シェル帯とは別) ---
-         * .text/.rodata は RO+USER、.data/.bss は同じ仮想番地にこのアプリ
-         * 専用の物理ページ (原本から複製)。**master CR3 のまま**行う —
-         * 原本 g_data_master は共有ライブラリ帯の末尾 = アプリ固有 PDE の
-         * 中にあり、アプリ CR3 の下では別物を指す (I11)。 */
-        if (exec_attach_libraries(ctx->as, hdr) < 0) {
+        if (exec_attach_libraries(ctx->as, im) < 0) {
             shell_print("Error: shlib data attach failed (out of memory)\n", ATTR_RED);
             return exec_launch_abort(launcher_id, id, EXEC_ERR_NOMEM);
         }
@@ -361,6 +401,11 @@ static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
 
     int image_rc = exec_load_image(ctx, resolved, hdr);
     if (image_rc) return exec_launch_abort(launcher_id, id, image_rc);
+    for (u32 i = 0; i < im->count; i++) {
+        const struct exec_import *item = &im->items[i];
+        if (app_store(ctx, load_base + item->decl.base, &item->lib->base, sizeof(u32)))
+            return exec_launch_abort(launcher_id, id, EXEC_ERR_INVALID);
+    }
     if (want_ring3 && paging_addrspace_protect_code_ro(ctx->as, load_base,
                                                       load_base + hdr->code_size))
         return exec_launch_abort(launcher_id, id, EXEC_ERR_INVALID);
@@ -408,4 +453,13 @@ static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
     }
 
     return EXEC_SUCCESS;
+}
+
+static int exec_launch(const char *cmdline, int gui_arg, int line_edit)
+{
+    struct exec_imports im = {0};
+    int rc = exec_launch_image(cmdline, gui_arg, line_edit, &im);
+    kfree(im.items);
+    exec_shlib_release_unused();
+    return rc;
 }

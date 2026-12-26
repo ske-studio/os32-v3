@@ -40,19 +40,18 @@ PPC 用の配布 SDK は提供しない。製品 HDD 用の収録は ppc_sndl_pr
 
 ## ppc_sndl_exec
 
-PowerMac の通常アプリで音 stub の依存印があれば RING3・SND と現 protocol を付ける。
-CUI_ONLY と GFX は許し、GUI 共有依存の併記も許す。常駐 shell、compat probe、SHLIB への音依存は拒否する。
-読込み側でも PPC32 の SND に WITH_GUI を併記できる。RING3 がない場合、protocol が 0 の場合を拒否する。
-通常の非依存アプリでも非ゼロの protocol 不一致は拒否する。
+PowerMac の通常アプリは音 stub を使うと OSLK に libos32snd を宣言して protocol 4 を刻む。
+GUI と音の両方の宣言を持てる。常駐 shell、compat probe、SHLIB への音依存は拒否する。
+宣言がなければ protocol は 0。非ゼロの protocol 不一致は拒否する。
 
 7450 の HDD 単独起動で製品 shell から音像の直接実行は拒否し、音アプリを 2 回、非依存アプリを 1 回起動する。
 実音像と BSS を 2 頁増やした試験像の各々で、表・コードは USER RO の原本、data/BSS は USER RW の私有複製となる。
-初期化前の sound_api は毎回ゼロで、stub から初期化できる。終了後も原本を再使用し、非依存アプリには写像しない。
+初期化前の sound_api は毎回ゼロで、stub から初期化できる。最後の利用者の終了で原本も返し、非依存アプリには音を写像しない。宣言のないアプリでは 0x90000000 直下のスタックが USER RW であることを見る。
 
 初期化前に実 ELF の BSS 各頁と追加 2 頁の両端がゼロであることを確認する。
 試験用カーネルで原本または私有複製の 2 頁目の確保を別々に一度だけ失敗させる。
-シェル復帰時に fd が閉じ、原本失敗なら未公開で SHLIB 所有頁数は起動前と同じ、
-私有失敗なら公開済み原本だけを維持し、同じ音アプリを再起動できることを確認する。
+どちらもシェル復帰時に fd が閉じ、原本の一覧と SHLIB 所有頁数が起動前に戻り、
+同じ音アプリを再起動できることを確認する。
 通常終了と失敗のどちらでも終了した AS の所有頁は 0、exec_as_leftover_pages は増えない。
 
 ## ppc_sndl_product

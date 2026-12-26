@@ -1,6 +1,7 @@
 """Exercise the current SDK against the packaged sound image."""
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -55,8 +56,9 @@ def verify(config):
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         image = package(tmp)
-        base = memory.get("MEM_SHLIB_SND_BASE")
-        capacity = memory.get("MEM_SHLIB_END") - base
+        capacity = sum(struct.unpack_from("<II", image.read_bytes(), 20))
+        base = (memory.get("MEM_APP_STACK_TOP") - capacity) & -65536
+        capacity = memory.get("MEM_APP_STACK_TOP") - base
         asm = tmp / "image.S"
         asm.write_text('.section .rodata\n.global packed, packed_end\npacked:\n'
                        f'.incbin "{image}"\npacked_end:\n'
@@ -64,7 +66,7 @@ def verify(config):
         exe = tmp / "app"
         subprocess.run([CC, *FLAGS, *include_flags(ROOT), FIX / "abi.c", asm,
                         "tests/support/fixtures/shlib_load.c", "sys/kern/exec/os32x_hdr.c",
-                        "sdk/sndl/stub.c",
+                        "-I.",
                         f"-Wl,--section-start=.sound={base:#x},--undefined=sound",
                         "-o", exe], check=True)
         run(exe, "MIDI image compatibility")

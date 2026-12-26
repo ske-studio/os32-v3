@@ -105,9 +105,9 @@ static int cmd_mem(int argc, char **argv)
 #endif
     g_api->kprintf(ATTR_WHITE, "  定数: Shell exec_heap 予約=%08X-%08X (%u KiB)\n",
         (u32)MEM_SHELL_HEAP_BASE, (u32)MEM_SHELL_HEAP_END, (u32)(MEM_SHELL_HEAP_SIZE / 1024));
-    g_api->kprintf(ATTR_WHITE, "  定数: shlib=%08X-%08X image起点=%08X\n",
-        (u32)MEM_SHLIB_BASE, (u32)MEM_SHLIB_END, (u32)MEM_EXEC_LOAD_ADDR);
-    g_api->kprintf(ATTR_WHITE, "  定数: exec_heap 予約起点=%08X; stack top=%08X 既定=%u B; lease=%08X-%08X\n",
+    g_api->kprintf(ATTR_WHITE, "  定数: image起点=%08X\n",
+        (u32)MEM_EXEC_LOAD_ADDR);
+    g_api->kprintf(ATTR_WHITE, "  定数: exec_heap 予約起点=%08X; stack 上限=%08X 既定=%u B; lease=%08X-%08X\n",
         (u32)MEM_EXEC_HEAP_BASE, (u32)MEM_APP_STACK_TOP, (u32)MEM_EXEC_STACK_SIZE,
         (u32)MEM_LEASE_BASE, (u32)MEM_LEASE_END);
     int found = 0;

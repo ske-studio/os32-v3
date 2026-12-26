@@ -189,8 +189,8 @@ int paging_pte_restore(u32 virt_addr, u32 raw);
 /*  デバイス窓 (MEM_DEVICE_APERTURE_BASE〜) は共有 supervisor+PCD。          */
 /*  旧 0x400000 アプリ帯とホットデプロイ窓は撤去済み。                       */
 /* アプリ帯域の **先頭** PDE インデックス (= MEM_APP_BAND_BASE >> PDE_SHIFT = 512)。
- * 共有ライブラリ帯域 (0x80000000-0x800FFFFF)・プログラム本体
- * (MEM_EXEC_LOAD_ADDR 0x80100000-)・ヒープ・ユーザスタックがここから載る。
+ * プログラム本体 (MEM_EXEC_LOAD_ADDR 0x80100000-)・ヒープ・ユーザスタックの順に載せ、
+ * 宣言した共有ライブラリはアプリ帯の上端から下へ空き順に置く。
  *
  * 2026-09-10 (票 docs/archive/v3/APP_BAND_PDE.md): アプリ固有 PDE は
  * 1 枚固定ではなく [APP_BAND_PDE, APP_BAND_PDE + count) の連続 count 枚。

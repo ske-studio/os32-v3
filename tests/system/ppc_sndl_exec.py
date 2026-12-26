@@ -9,7 +9,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tests.system.ppc_sndl_image import BASE, H, LIB, OUT, PAGE, require
+from tests.system.ppc_sndl_image import H, LIB, OUT, PAGE, require
 from tests.support.media import PPC_MAKE, main, make, ppc_output
 from tests.support.ppc_hdd_install import PROMPT, disk_drive, exit_status, guest, observe
 from tests.support.ppc_sndl_probe import Ledger, initial_values, injected
@@ -44,9 +44,18 @@ def admission():
         header = struct.unpack_from("<16I", app.read_bytes())
         flags = H.OS32X_FLAG_PPC32 | H.OS32X_FLAG_CUI_ONLY
         if name != "plain":
-            flags |= H.OS32X_FLAG_RING3 | H.OS32X_FLAG_SND
-        if name == "gui":
-            flags |= H.OS32X_FLAG_WITH_GUI
+            data = app.read_bytes()
+            trailer = 64 + header[5]
+            count = 2 if name == "gui" else 1
+            require(struct.unpack_from("<4sII", data, trailer) == (b"OSLK", count, 0), "sound imports")
+            names = set()
+            for i in range(count):
+                raw, version, off = struct.unpack_from("<24sII", data, trailer + 12 + i * 32)
+                names.add(raw.rstrip(b"\0"))
+                require(struct.unpack_from(">24sII", data, 64 + off - 28) == (raw, version, 0),
+                        "sound import position")
+            require(names == ({b"libos32snd", b"libos32gui"} if count == 2 else {b"libos32snd"}),
+                    "sound names")
         require(header[3] == flags and header[10] == H.OS32X_APP_LOAD_ADDR and
                 header[14] == (H.OS32_SHLIB_PROTOCOL if name != "plain" else 0), "sound flags")
 
@@ -102,26 +111,33 @@ def inspect_pages(stream, kernel, app, library, plain):
     # ppc_root_current loads the local root word with lis @ha / lwz @l.
     hi, lo = words(kernel["ppc_root_current"], 2)
     root = word(((hi & 65535) << 16) + (lo & 32767) - (lo & 32768))
-    pt = word(root + (BASE >> 22) * 4) & -PAGE
-
     def pte(va):
+        pt = word(root + (va >> 22) * 4) & -PAGE
         return word(pt + ((va >> 12) & 1023) * 4)
 
-    private, text = struct.unpack_from(">2I", library, 80)
-    entries = words(pt + ((BASE >> 12) & 1023) * 4, text + private)
-    frames = words(kernel["sound_frames"], len(entries))
-    require(all(frames), "missing originals")
+    def read(va):
+        return word((pte(va) & -PAGE) + va % PAGE)
+
+    lib = word(kernel["libraries"])
     if plain:
-        require(not any(e & 1 for e in entries), "plain sound mapping")
+        require(not lib or word(lib + 48), "plain nonresident library")
+        require(pte(0x90000000 - PAGE) & 7 == 7, "plain stack missing at app ceiling")
     else:
+        base = read(app["__os32_imports_start"] + 28)
+        while lib and word(lib + 28) != base:
+            lib = word(lib)
+        require(lib and word(lib + 44) == 1 and not word(lib + 48), "sound users")
+        private, text = struct.unpack_from(">2I", library, 80)
+        entries = [pte(base + i * PAGE) for i in range(text + private)]
+        frames = words(lib + 52, len(entries))
+        require(all(frames) and len(set(frames)) == len(entries), "missing originals")
         for i, entry in enumerate(entries):
             require(entry & 7 == (5 if i < text else 7), "sound permissions")
             require(((entry & -PAGE) == frames[i]) == (i < text), "sound backing")
-        initial_values(lambda va: word((pte(va) & -PAGE) + va % PAGE), private, text)
+        initial_values(read, private, text, base)
     gate = app["resume_probe"]
     addr = (pte(gate) & -PAGE) + gate % PAGE
     require(packet(stream, f"M{addr:x},4:00000001") == "OK", "resume probe")
-    return frames
 
 
 def exercise(product, directory, image, failure=None):
@@ -140,7 +156,6 @@ def exercise(product, directory, image, failure=None):
         while not vm.word("terminal", 20, deadline):
             time.sleep(.1)
         observe(vm, "prompt", lambda s: s.endswith(PROMPT))
-        original = None
         ledger = Ledger(vm, deadline, library)
         lines = ("sndl_test", "sndl_test") if failure else (
             "exec /sys/lib/libos32snd.shlib", "sndl_test", "sndl_test", "plain")
@@ -163,7 +178,7 @@ def exercise(product, directory, image, failure=None):
                               (s.endswith("probe ready") or s.endswith(PROMPT)))
             if not n and failure:
                 require(display.endswith(PROMPT), "injected exec succeeded")
-                original = ledger.returned(failure)
+                ledger.returned(failure)
                 continue
             require(display.endswith("probe ready"), "probe launch " + display[-240:])
             app = H.Elf32(PROBE / ("plain.elf" if line == "plain" else "sound.elf"))
@@ -175,14 +190,12 @@ def exercise(product, directory, image, failure=None):
                 while select.select([stream.input], [], [], .05)[0]:
                     require(response(stream).startswith(("T", "S")), "GDB stop")
                 require(packet(stream, "?").startswith(("T", "S")), "stopped guest")
-                frames = inspect_pages(stream, kernel, app.symbols, library, line == "plain")
-                require(original is None or original == frames, "original reuse")
-                original = frames
+                inspect_pages(stream, kernel, app.symbols, library, line == "plain")
                 vm.command("cont", deadline)
             finally:
                 stream.close()
             display = observe(vm, f"exit{n}", lambda s: s.endswith(PROMPT))
-            require(ledger.returned() == original, "original retention")
+            ledger.returned()
             require("probe done" in display.rsplit(echo, 1)[1], "stub call")
             exit_status(vm, None, 0)
 

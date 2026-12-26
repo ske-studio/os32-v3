@@ -56,7 +56,7 @@ KHEAP 192KB → KAPI 4KB → ガード → SHM 224KB (末尾 64KB GUI) → ガ�
 
 `[MEM_APP_BAND_BASE, MEM_APP_BAND_MAX_TOP)` が最大帯。上端は起点 + `MEM_APP_BAND_MAX_PDES × MEM_APP_BAND_PDE_SIZE` (現行は `[0x80000000, 0x90000000)`、PDE 512–575)。
 **アプリ帯 (仮想、PD ごと私有)**
-shlib 0x80000000〜 (仮想 1MB、物理は実ページ数) → exec 0x80100000 → sbrk → ガード → exec_heap → スタック (**既定 256KB、OS32X ヘッダで可変**)。master には PDE を持たない
+exec 0x80100000 → sbrk → ガード → exec_heap → スタック (**既定 256KB、OS32X ヘッダで可変**) → 宣言した共有ライブラリ。ライブラリは 0x90000000 から下に 64KiB 境界で置き、宣言した中で最も低い先頭が stack_top。宣言なしなら stack_top は 0x90000000。master には PDE を持たない
 
 ### 3-4. P2V / V2P への集約
 

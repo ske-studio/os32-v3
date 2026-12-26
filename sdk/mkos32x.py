@@ -15,7 +15,7 @@ mkos32x.py - フラットバイナリに OS32X ヘッダを付加する
     --gfx          GFXフラグを設定
     --ring3        CPL=3 (リング3) フラグを設定 (v2 M1)
     --stack SIZE   stack 要求 (0=256KiB、ページ切上げ、最低16KiB)
-    --shlib        共有ライブラリフラグを設定 (MEM_SHLIB_BASE 常駐, GUI v1.1 K3)
+    --shlib        共有ライブラリフラグを設定
     --cui-only     CUI 専用フラグを設定 (GUI からの起動を断る, 票 T8-2)
     --launcher     起動要求 (launch_req) を出してよい宣言 (票 T9 D3)
     --load ADDR    リンク時のロードアドレス (--elf 指定時は ELF の .text から自動)
@@ -30,6 +30,7 @@ mkos32x.py - フラットバイナリに OS32X ヘッダを付加する
 """
 
 import sys
+import struct
 import os
 
 # 共通モジュール (sdk/os32x_hdr.py、SDK では bin/os32x_hdr.py)。
@@ -217,21 +218,29 @@ def main():
         if stack_size < 0 or stack_size > 0x7fffffff or heap_size < 0 or heap_size > 0xffffffff:
             raise H.HeaderError("invalid heap/stack size")
         code_size = check_image_layout(elf, text_addr, text_size, entry_offset)
-        shlib_dependency = '__os32_shlib_dependency' in elf.symbols
-        if '__os32_snd_dependency' in elf.symbols:
-            if flags & OS32X_FLAG_SHLIB:
-                raise H.HeaderError("unsupported sound dependency")
-            flags |= H.OS32X_FLAG_SND | OS32X_FLAG_RING3
-            if shlib_dependency:
-                flags |= H.OS32X_FLAG_WITH_GUI
-            shlib_dependency = True
-        if shlib_dependency and load_addr != H.OS32X_APP_LOAD_ADDR:
+        orphan = elf.section(".os32_imports")
+        if orphan and orphan["size"]:
+            raise H.HeaderError("imports outside application data")
+        start = elf.symbols.get('__os32_imports_start', load_addr) - load_addr
+        end = elf.symbols.get('__os32_imports_end', load_addr) - load_addr
+        if not 0 <= start <= end <= text_size or (end - start) % 32:
+            raise H.HeaderError("invalid import section")
+        imports = {}
+        for off in range(start, end, 32):
+            raw, version = struct.unpack_from(elf.endian + '24sI', code_data, off)
+            name = raw.split(b'\0', 1)[0]
+            if not name or len(name) == 24 or name in imports:
+                raise H.HeaderError(f"invalid or duplicate import: {name!r}")
+            imports[name] = struct.pack('<24sII', name, version, off + 28)
+        if imports and flags & OS32X_FLAG_SHLIB:
+            raise H.HeaderError("library imports are unsupported")
+        if imports and load_addr != H.OS32X_APP_LOAD_ADDR:
             raise H.HeaderError("resident shell must be statically linked")
-        if compat_api and (shlib_dependency or flags & OS32X_FLAG_SHLIB):
+        if compat_api and (imports or flags & OS32X_FLAG_SHLIB):
             raise H.HeaderError("compatibility probe must be statically linked")
         eff_api = H.effective_min_api(min_api_ver, compat_api)
         header = H.build_header(flags, entry_offset, text_size, bss_size,
-                                heap_size, min_api_ver, load_addr, kapi_data_off, code_size, stack_size, H.OS32_SHLIB_PROTOCOL if shlib_dependency else 0, compat_api=compat_api)
+                                heap_size, min_api_ver, load_addr, kapi_data_off, code_size, stack_size, H.OS32_SHLIB_PROTOCOL if imports else 0, compat_api=compat_api)
     except H.HeaderError as e:
         print(f"mkos32x: {e}", file=sys.stderr)
         sys.exit(1)
@@ -240,8 +249,11 @@ def main():
     with open(output_path, 'wb') as f:
         f.write(header)
         f.write(code_data)
+        if imports:
+            f.write(struct.pack('<4sII', b'OSLK', len(imports), 0))
+            f.writelines(imports.values())
 
-    total = len(header) + text_size
+    total = os.path.getsize(output_path)
     print(f"  OS32X: {os.path.basename(output_path)} "
           f"(text={text_size}, bss={bss_size}, heap={heap_size}, "
           f"entry=0x{entry_offset:X}, load=0x{load_addr:X}, "

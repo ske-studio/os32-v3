@@ -1790,6 +1790,14 @@ offset	OS32Header.text_size	20
 member_size	OS32Header.text_size	4
 offset	OS32Header.version	8
 member_size	OS32Header.version	4
+size	OS32Import	32
+align	OS32Import	4
+offset	OS32Import.base	28
+member_size	OS32Import.base	4
+offset	OS32Import.name	0
+member_size	OS32Import.name	24
+offset	OS32Import.version	24
+member_size	OS32Import.version	4
 size	OS32ShlibHeader	32
 align	OS32ShlibHeader	4
 offset	OS32ShlibHeader._rsvd	24

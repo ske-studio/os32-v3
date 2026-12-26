@@ -7,7 +7,7 @@
 /*  返すのはこのアプリ帯の 3 領域だけ:                                        */
 /*    [load_addr, sbrk_heap_limit)        本体 + data + bss + sbrk (BSS 端の端数 + 1 page)   */
 /*    [exec_heap_base, +exec_heap_size)   exec_heap                          */
-/*    [band_top - stack, band_top)        ユーザスタック                     */
+/*    [stack_base, stack_top)        ユーザスタック                     */
 /*  ガードページ (guard_a / guard_b) は「張っていない = 非 present」なので     */
 /*  返すものが無い。共有帯 (SHM / トランポリン) に掛かる解放要求は          */
 /*  paging_addrspace_free_user_range が全範囲無変更で拒否する。              */
@@ -42,6 +42,7 @@ static void exec_free_private(struct addrspace *as)
     /* Revoke foreign leases even when private pages are quarantined. */
     if (as->appmem_poisoned) goto poisoned;
     exec_shlib_addrspace_detach(as);
+    exec_shlib_release_unused();
     for (u32 i = 0; i < APPMEM_EXTENT_MAX; i++) {
         const struct appmem_extent *e = &as->appmem.e[i];
         if (e->kind == APPMEM_ANON || e->kind == APPMEM_EXEC_ARENA || e->kind == APPMEM_EXEC_LARGE) {

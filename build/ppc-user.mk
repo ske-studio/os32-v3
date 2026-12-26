@@ -70,7 +70,7 @@ $(PPC_SND)/%.elf $(PPC_SND)/%.inputs.json $(PPC_SND)/%.map &: $(PPC_SND_OBJ) $(P
 	$(PPC_GUARDED_LD) -m elf32ppc --no-undefined --gc-sections -z noexecstack $(SHLIB_LDFLAGS) -T sdk/link/ppc/shlib.ld \
 	    -Map=$(PPC_SND)/$*.map -o $(PPC_SND)/$*.elf $(addprefix -u ,$(PPC_SND_INTERNAL)) $(PPC_SND_OBJ) -L$(dir $(PPC_USER_LIBC)) -lc
 
-$(PPC_SND_LIB).alt.elf: private SHLIB_LDFLAGS = --defsym=__os32_shlib_base=0x01000000
+$(PPC_SND_LIB).alt.elf: private SHLIB_LDFLAGS = --defsym=__os32_shlib_base=$(SHLIB_ALT_BASE)
 $(PPC_SND_LIB).raw $(PPC_SND_LIB).alt.raw: %.raw: %.elf
 	$(OBJCOPY) -O binary $< $@
 
@@ -179,7 +179,7 @@ $(PPC_GUISH)/%.elf $(PPC_GUISH)/%.inputs.json $(PPC_GUISH)/%.map &: $(PPC_GUISH)
 	$(PPC_GUARDED_LD) -m elf32ppc --no-undefined --gc-sections -z noexecstack $(SHLIB_LDFLAGS) -T sdk/link/ppc/shlib.ld -Map=$(PPC_GUISH)/$*.map -o $(PPC_GUISH)/$*.elf \
 	  $(PPC_GUISH)/context.o --start-group $(GFX2_OBJ) $(PPC_CLIENT_OBJ) $(PPC_GUISH_LIB) --end-group -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) -lc -lgcc
 
-$(PPC_GUISH_IMAGE).alt.elf: private SHLIB_LDFLAGS = --defsym=__os32_shlib_base=0x01000000
+$(PPC_GUISH_IMAGE).alt.elf: private SHLIB_LDFLAGS = --defsym=__os32_shlib_base=$(SHLIB_ALT_BASE)
 $(PPC_GUISH_IMAGE).raw $(PPC_GUISH_IMAGE).alt.raw: %.raw: %.elf
 	$(OBJCOPY) -O binary $< $@
 

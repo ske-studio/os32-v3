@@ -100,7 +100,7 @@ filesystem:
     - host: "{user}/gshell.bin"
       guest: /bin/gshell.bin
       tags: [gui]
-    # --- GUI 共有ライブラリ (0x400000 常駐、config.h SYS_SHLIB_GUI、K3 のローダが起動時に読む) ---
+    # --- GUI 共有ライブラリ (config.h SYS_SHLIB_GUI、起動時に再配置して常駐) ---
     - host: "{user}/libos32gui.shlib"
       guest: /sys/lib/libos32gui.shlib
       tags: [gui]

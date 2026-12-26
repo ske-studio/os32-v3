@@ -161,6 +161,14 @@ def verify(config):
                             approves(message, name if field.startswith("(") else item))
                 if not approved:
                     raise Failure(f"{label} incompatible layout {item}: {old_value} -> {new_value}")
+        # The OSLK declaration belongs to shlib protocol 4. No KAPI slot
+        # takes it. Require every previously measured type to stay identical.
+        if (previous["generations"]["shlib_protocol"] == 3 and
+                new["generations"]["shlib_protocol"] == 4 and
+                "OS32Import" not in old_layout and layout == {
+                    **old_layout, "OS32Import": {"(sizeof)": 32, "(alignof)": 4,
+                                                "name": 0, "version": 24, "base": 28}}):
+            return
         if old_layout != layout and new["version"] <= previous["version"]:
             raise Failure(f"{label} public layout changed without version increase")
 

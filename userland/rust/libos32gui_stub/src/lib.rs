@@ -7,7 +7,7 @@
 //! libos32gui = { path = "../libos32gui_stub", package = "libos32gui_stub" }
 //! ```
 //!
-//! 中身は「`MEM_SHLIB_BASE` (0x400000) の先頭ページを照合して `entry[i]` を
+//! 中身は「宣言の base の先頭ページを照合して `entry[i]` を
 //! 呼ぶ」だけ。描画・ウィジェット木・U3 ループの**本体もその状態も**
 //! ライブラリ側にあり、ここには残らない (アプリの .bin から消える)。
 //!
@@ -94,7 +94,7 @@ pub use window::{Window, WindowSpec};
 ///
 /// `api` は crt0 が渡す `KernelAPI`。ここで
 ///   1. `os32_init(api)` (アプリ側の KAPI 実体)
-///   2. `bind()` — 0x400000 の `magic` / `version` 照合 → `shlib_init(api)`
+///   2. `bind()` — 先頭ページの `magic` / `version` 照合 → `shlib_init(api)`
 ///      (ライブラリ側の KAPI 実体と libos32gfx のアタッチ)
 ///   3. `OP_INIT`
 /// の順に進む。`ERR_VERSION` なら理由を出して即戻る (呼び出し側が exit する)。

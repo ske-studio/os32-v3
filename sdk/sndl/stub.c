@@ -1,13 +1,14 @@
 #include "sndl.h"
 #include "os32_sndl_table.h"
 
-__asm__(".globl __os32_snd_dependency\n.set __os32_snd_dependency, 1");
+static volatile OS32Import library __attribute__((section(".os32_imports"), aligned(4))) =
+    {"libos32snd", SNDL_TABLE_VERSION, 0};
 
 extern KernelAPI *kapi;
 
 static const u32 *sndl_table(KernelAPI *api)
 {
-    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)library.base;
     const u32 *table = (const u32 *)(header + 1);
     static KernelAPI *bound_api;
     if (!api) return 0;
@@ -148,7 +149,7 @@ int sndl_chip_close(u32 handle)
 static const u32 *midi_table(u32 index)
 {
     const u32 *table = sndl_table(kapi);
-    const OS32ShlibHeader *header = (const OS32ShlibHeader *)SNDL_BASE;
+    const OS32ShlibHeader *header = (const OS32ShlibHeader *)library.base;
     if (!table || header->nfunc <= index) return 0;
     return table;
 }

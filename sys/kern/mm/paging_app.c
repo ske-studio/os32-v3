@@ -171,7 +171,6 @@ int paging_app_unmap_prepare(struct paging_app_unmap *tx, struct addrspace *as,
     u32 first = (base - MEM_APP_BAND_BASE) / MEM_APP_BAND_PDE_SIZE;
     u32 last = (end - 1 - MEM_APP_BAND_BASE) / MEM_APP_BAND_PDE_SIZE;
     for (u32 k = first; k <= last; k++) {
-        if (!k) continue; /* shlib.c requires app_pt_phys[0] even when empty. */
         u32 *pt = P2V(as->app_pt_phys[k]);
         int empty = 1;
         for (u32 j = 0; j < PTE_COUNT; j++) {

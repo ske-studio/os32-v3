@@ -24,7 +24,7 @@ pub unsafe fn resolve(base: u32, version: u32, required: usize, protocol: u32)
 {
     let h = core::ptr::read_volatile(base as *const ShlibHeader);
     if h._rsvd[0] != protocol || h.magic != OS32_SHLIB_MAGIC {
-        return Err((b"bad magic at MEM_SHLIB_BASE", h.magic as i32, OS32_SHLIB_MAGIC as i32));
+        return Err((b"bad magic in GUI header", h.magic as i32, OS32_SHLIB_MAGIC as i32));
     }
     if h.version != version {
         return Err((b"version mismatch", h.version as i32, version as i32));

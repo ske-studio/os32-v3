@@ -105,6 +105,7 @@ static const struct gfx2_session_ops ops = {capture,stop_display,start,restore,d
 static void exec_reclaim_resources(int id) { closes++; }
 static int exec_gfx_owner_release(struct addrspace *as) { return defer_as || gfx2_owner_release(as); }
 static void exec_shlib_addrspace_detach(struct addrspace *as) {}
+static void exec_shlib_release_unused(void) {}
 static void exec_owner_diag(AppSlot *a, int exit, u32 pages, u32 left) {}
 static void exec_serial_puts_polled(const char *s) {}
 static void exec_heap_restore_state(u32 base, u32 size, u32 used) {}

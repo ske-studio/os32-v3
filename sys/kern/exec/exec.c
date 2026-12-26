@@ -26,6 +26,7 @@
 #include "input_service.h"
 #include "exec_ime.h"
 #include "kmalloc.h"
+#include "endian_le.h"
 #include "kprintf.h"
 #include "kapi_print.h"
 #include "kapi_strings.h"
@@ -369,7 +370,7 @@ void kdi_selftest_exec_view(struct kselftest_exec_view *out)
 #include "exec_abort.inc"
 
 /* ユーザポインタ引数の早期範囲検証 (v2 M2e 補助)。exec が CPL=3 アプリに
- * USER マップした領域 (共有ライブラリ帯/プログラム帯/ユーザスタック/SHM) を許可。
+ * USER マップした領域 (宣言した共有ライブラリ/プログラム帯/ユーザスタック/SHM) を許可。
  * 低位 (TVRAM〜BRG・フォント) は e11b1 で例外を外した — 画面は lease 経由だけ。NULL は通す。長さ付き引数は生成 wrap が NULL と全域を検査する。
  * 早期検査に残る文字列・opaque・関数ポインタの NULL の意味は wrap/target が決める。
  * 範囲外 (例: 0xDEADBEEF) は wrap に入る前に弾き、カーネル状態不整合を避ける。
@@ -379,9 +380,8 @@ int ring3_ptr_ok(u32 p)
     if (p == 0) return 1;                         /* NULL の意味は wrap/target */
     if (exec_tramp_page_addr() && p >= exec_tramp_page_addr() + RING3_USTR_OFF &&
         p - (exec_tramp_page_addr() + RING3_USTR_OFF) < RING3_USTR_CAP) return 1;
-    if (p >= MEM_SHLIB_BASE && p < RING3_HEAP_TOP) return 1;
-        /* 共有ライブラリ帯 (K3: .rodata の文字列や .data の構造体を KAPI に
-         * 渡せる) + アプリの code/data/bss/heap (ガード直下まで)。
+    if (p >= MEM_EXEC_LOAD_ADDR && p < RING3_HEAP_TOP) return 1;
+        /* アプリの code/data/bss/heap (ガード直下まで)。
          * **ここは「番地として正しいか」だけを見る。** かつて
          * 「.text への書き込みは PTE が RO なので #PF で捕まる」と書いて
          * あったが、それは誤り: OS32 は **CR0.WP = 0** で走るので CPL=0 の
@@ -389,7 +389,7 @@ int ring3_ptr_ok(u32 p)
          * 出力引数が本当に書ける番地かは、wrapper 先頭の
          * `ring3_user_ranges_writable` が見る (票 TASK_KAPI_OUTPUT_GUARD)。 */
     if (p >= RING3_STACK_BOTTOM && p < RING3_USTACK_TOP) return 1;
-        /* ユーザスタック帯。ガードページ [RING3_GUARD_BASE, RING3_STACK_BOTTOM)
+        /* ユーザスタックと宣言したライブラリ。ガードページ [RING3_GUARD_BASE, RING3_STACK_BOTTOM)
          * は不許可 (ここを指すポインタは早期検証で kill)。 */
     if (p >= (u32)MEM_SHM_BASE &&
         p <  (u32)MEM_SHM_BASE + (u32)MEM_SHM_SIZE) return 1;  /* SHM */

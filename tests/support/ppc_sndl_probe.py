@@ -5,7 +5,7 @@ import struct
 
 from tests.support.media import PPC_MAKE, make
 from tests.support.ppc_hdd_install import Elf
-from tests.system.ppc_sndl_image import BASE, LINK_BASE, H, LIB, PAGE, require
+from tests.system.ppc_sndl_image import LINK_BASE, H, LIB, PAGE, require
 
 
 def injected(product, directory, stage):
@@ -20,7 +20,7 @@ def injected(product, directory, stage):
     call = f"pgalloc_alloc_phys({owner}, 1)"
     require(source.count(call) == 1, "sound allocation site")
     source = "volatile unsigned snd_failure;\n" + source.replace(
-        call, f'(image->pages == sound_frames && i == 1 && !snd_failure ? (snd_failure = {owner}, 0) : {call})')
+        call, f'(!kstrcmp(image->name, "libos32snd") && i == 1 && !snd_failure ? (snd_failure = {owner}, 0) : {call})')
     (hdd / "shlib.c").write_text(source)
     rules = hdd / "probe.mk"
     rules.write_text(r"""
@@ -36,17 +36,17 @@ $(TEST)/PRODUCT.ELF: $(TEST)/shlib.c
     return directory
 
 
-def initial_values(read, private, text):
+def initial_values(read, private, text, base):
     elf = H.Elf32(LIB.with_suffix(".elf"))
     bss = elf.section(".bss")
-    bias = BASE - LINK_BASE
+    bias = base - LINK_BASE
     start = bias + bss["addr"]
     end = start + bss["size"]
     for name in ("sound_api", "held", "running"):
         addr = bias + elf.symbols[name]
         require(start <= addr < end and read(addr & -4) == 0, f"private {name}")
     # Sample both ends of each BSS page and of each extra zero-filled page.
-    limit = BASE + (text + private) * PAGE
+    limit = base + (text + private) * PAGE
     require(end <= limit and start // PAGE != (end - 1) // PAGE, "sound BSS extent")
     for page in range(start & -PAGE, limit, PAGE):
         last = min(end, page + PAGE) if page < end else page + PAGE
@@ -60,7 +60,7 @@ class Ledger:
         elf = Elf(vm.elf.read_bytes(), "ppc-powermac")
         size, = [s["size"] for table in elf.symtabs.values() for s in table if s["name"] == "open_files"]
         self.stride = size // 25  # VFS_MAX_OPEN_FILES
-        self.count = sum(struct.unpack_from(">2I", library, 80))
+        self.head = self.read("libraries")
         self.left = self.read("exec_as_leftover_pages")
         self.fds = self.open_files()
         self.before = self.pages()
@@ -94,12 +94,5 @@ class Ledger:
                 require(owner > 4 and not pages[owner], "failed AS pages")
         else:
             require(not pages[self.owner], "returned AS pages")
-        loaded = failure != "original"
-        require(self.read("sound", 16) == loaded, "sound publication")
-        frames = tuple(self.read("sound_frames", 4 * i) for i in range(self.count))
-        require(pages[4] == self.before[4] + (self.count if loaded else 0), "SHLIB pages")
-        if loaded:
-            require(len(set(frames)) == self.count and all(frames), "sound originals")
-        else:
-            require(not any(frames), "stale sound originals")
-        return frames if loaded else None
+        require(pages[4] == self.before[4], "SHLIB pages")
+        require(self.read("libraries") == self.head, "sound publication")

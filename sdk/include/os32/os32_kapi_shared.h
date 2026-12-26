@@ -271,7 +271,7 @@ typedef enum {
 /* フラグ定義 */
 #define OS32X_FLAG_GFX    0x0001        /* GFXモードを使用 */
 #define OS32X_FLAG_RING3  0x0002        /* CPL=3 (リング3) で実行する (v2 M1) */
-#define OS32X_FLAG_SHLIB  0x0008        /* 共有ライブラリ (MEM_SHLIB_BASE 常駐、GUI v1.1 K3/C3) */
+#define OS32X_FLAG_SHLIB  0x0008        /* 共有ライブラリ */
 /* CUI 専用 (mkos32x --cui-only、app.conf 4 列目 `cui`、票 T8-2)。
  * V86 / VDM のように「CPL=3 のプログラムだが KAPI の向こうで画面と BIOS を
  * 丸ごと持っていく」ものに立てる。GUI (con_sink 有効) からの exec_start は
@@ -322,11 +322,17 @@ typedef struct {
 /*  共有ライブラリ (OS32X_FLAG_SHLIB) のジャンプ表 — GUI v1.1 K3 / C3        */
 /*                                                                          */
 /*  ライブラリ本体 (OS32X) の先頭 4KB がこのヘッダ。カーネル (K3) が            */
-/*  MEM_SHLIB_BASE に読み、.text/.rodata を read-only + USER で全 PD に共有、  */
+/*  空き番地に読み、.text/.rodata を read-only + USER で全 PD に共有、  */
 /*  data_vaddr から data_pages ページをアプリごとの物理ページにする。          */
 /*  アプリ側スタブ (C3) は magic / version を照合してから entry[i] を呼ぶ。    */
 /*  entry[] は **末尾追記のみ** (KAPI と同じ作法)。ヘッダ 32B の直後から。      */
 /* ======================================================================== */
+typedef struct {
+    char name[24];
+    u32 version;
+    u32 base;
+} OS32Import;
+
 #define OS32_SHLIB_MAGIC      0x42494C53UL  /* 'SLIB' リトルエンディアン */
 #define OS32_SHLIB_HDR_SIZE   4096          /* ジャンプ表を含む先頭ページ */
 #define OS32_SHLIB_ENTRY_OFF  32            /* entry[0] のヘッダ先頭からのオフセット */

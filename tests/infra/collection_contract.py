@@ -99,7 +99,7 @@ def verify_deleted_paths(rows):
 
 # Required REDs for the ordinary configurations in the fixed comparison cases.
 FIXED_MUTATIONS = {
-    ("shlib_reloc", "pc98"): ["shlib_skip_last"],
+    ("shlib_reloc", "pc98"): ["shlib_detach_users", "shlib_skip_last"],
     ("sfs_lan_config", "local"): ["ignore_netcd", "ignore_unset"],
     ("kapi_range", "pc98"): (
         "dev_info_unbounded drop_stat64_path kapi_range_copy_tail kapi_range_skip_shared_tail "

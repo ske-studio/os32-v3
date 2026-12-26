@@ -17,7 +17,6 @@ OUT = Path("build/out/ppc-user")
 LIB = OUT / "snd/libos32snd"
 ARCHIVE = OUT / "libos32sndl.a"
 LINK_BASE = 0
-BASE = 0x80080000
 PAGE = 4096
 
 
@@ -71,7 +70,7 @@ def verify(config):
         stub = H.Elf32(obj)
         check_note(stub)
         require(stub.data[4:6] == b"\x01\x02" and stub.data[18:20] == b"\0\x14"
-                and stub.symbols.get("__os32_snd_dependency") == 1, "sound stub dependency")
+                and stub.section(".os32_imports")["size"] == 32, "sound stub dependency")
 
     data, end = sym["__shlib_data_start"], sym["__shlib_data_end"]
     code = data - LINK_BASE
@@ -84,7 +83,7 @@ def verify(config):
             and text["addr"] == LINK_BASE + PAGE and text["addr"] + text["size"] <= data
             and code % PAGE == 0 and code <= len(raw)
             and LINK_BASE + len(raw) <= sym["__bss_start"] <= sym["__bss_end"]
-            and end == (sym["__bss_end"] + PAGE - 1) & -PAGE and BASE + end <= H.OS32X_APP_LOAD_ADDR,
+            and end == (sym["__bss_end"] + PAGE - 1) & -PAGE,
             "sound page ranges")
     protocol = H.OS32_SHLIB_PROTOCOL
     outer = struct.unpack_from("<16I", image)

@@ -1,37 +1,45 @@
 /* Image memory budget, mapping and launch-data storage. Included by exec.c. */
-/* shlib の私有 data/BSS も起動時の物理予算に含める。 */
-static int exec_needs_gui(const OS32Header *hdr)
-{
-    return hdr->shlib_protocol && (!(hdr->flags & OS32X_FLAG_SND) ||
-                                   (hdr->flags & OS32X_FLAG_WITH_GUI));
-}
+struct exec_import {
+    OS32Import decl;
+    struct shlib *lib;
+};
 
-static u32 exec_ring3_extra_pages(const OS32Header *hdr)
-{
-    return (exec_needs_gui(hdr) ? exec_shlib_data_pages() : 0)
-         + ((hdr->flags & OS32X_FLAG_SND) ? exec_sound_data_pages() : 0);
-}
+struct exec_imports {
+    u32 count;
+    struct exec_import *items;
+};
 
-static int exec_attach_libraries(struct addrspace *as, const OS32Header *hdr)
+static int exec_attach_libraries(struct addrspace *as, const struct exec_imports *im)
 {
-    if (exec_needs_gui(hdr) && exec_shlib_addrspace_attach(as) < 0) return -1;
-    if ((hdr->flags & OS32X_FLAG_SND) && exec_sound_attach(as) < 0) return -1;
+    for (u32 i = 0; i < im->count; i++)
+        if (exec_shlib_attach(as, im->items[i].lib)) return -1;
     return 0;
 }
 
 static u32 exec_ring3_pages(u32 load_base, u32 sbrk_end, u32 exec_heap_size,
-                            u32 stack_size)
+                            u32 stack_top, u32 stack_size, const struct exec_imports *im)
 {
     u32 pages = (sbrk_end - load_base + exec_heap_size + stack_size) / PAGE_SIZE
               + 2 /* PD + first lease PT */;
-    /* 疎な PT の集合。image/shlib、heap/stack が同じ PDE を使っても 1 枚。 */
+    for (u32 i = 0; i < im->count; i++)
+        pages += im->items[i].lib->data_pages;
+    /* Count each occupied PDE once, including sparse library mappings. */
     for (u32 pde = APP_BAND_PDE; pde < MEM_APP_STACK_TOP >> PDE_SHIFT; pde++) {
         if ((pde >= PDE_INDEX(load_base) && pde <= (sbrk_end - 1) >> PDE_SHIFT) ||
             (pde >= MEM_EXEC_HEAP_BASE >> PDE_SHIFT &&
              pde <= (MEM_EXEC_HEAP_BASE + exec_heap_size - 1) >> PDE_SHIFT) ||
-            (pde >= (MEM_APP_STACK_TOP - stack_size) >> PDE_SHIFT) ||
-            pde == MEM_SHLIB_BASE >> PDE_SHIFT)
+            (pde >= (stack_top - stack_size) >> PDE_SHIFT && pde <= (stack_top - 1) >> PDE_SHIFT)) {
             pages++;
+            continue;
+        }
+        for (u32 i = 0; i < im->count; i++) {
+            struct shlib *lib = im->items[i].lib;
+            u32 end = lib->base + (lib->text_pages + lib->data_pages) * PAGE_SIZE;
+            if (pde >= PDE_INDEX(lib->base) && pde <= (end - 1) >> PDE_SHIFT) {
+                pages++;
+                break;
+            }
+        }
     }
     return pages;
 }
@@ -92,12 +100,10 @@ static const char *exec_image_reject_reason(const OS32Header *hdr, int is_shell,
         reason = "Error: invalid image code range\n";
     else if (is_shell && hdr->shlib_protocol)
         reason = "Error: resident shell must have shlib_protocol=0\n";
-    else if (exec_needs_gui(hdr) && !exec_shlib_loaded())
-        reason = "Error: required shared library is not loaded\n";
     return reason;
 }
 
-static int exec_stack_bytes(u32 requested, u32 command_bytes, u32 *bytes)
+static int exec_stack_bytes(u32 stack_top, u32 requested, u32 command_bytes, u32 *bytes)
 {
     u32 size = MEM_EXEC_STACK_SIZE;
     if (requested) {
@@ -105,7 +111,7 @@ static int exec_stack_bytes(u32 requested, u32 command_bytes, u32 *bytes)
         size = PAGE_ALIGN_UP(requested);
         if (size < MEM_APP_STACK_MIN) size = MEM_APP_STACK_MIN;
     }
-    if (size > MEM_APP_STACK_TOP - MEM_EXEC_HEAP_BASE - PAGE_SIZE ||
+    if (size > stack_top - MEM_EXEC_HEAP_BASE - PAGE_SIZE ||
         command_bytes > size - OS32_MAX_ARGS * sizeof(u32) - 64) return -1;
     *bytes = size;
     return 0;

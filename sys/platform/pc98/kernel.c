@@ -319,9 +319,7 @@ void platform_boot_services(void)
     if (gfx_get_backend_pref() == GFX_PREF_GEFORCE) geforce_module_load();
     observe_first_display = true;
 
-    /* 共有ライブラリ (0x80000000 帯、常駐シェルの 0x400000 帯とは別) を常駐させる — シェルを載せる **前** に
-     * 1 回だけ (票 K3)。ここより後だと pgalloc が帯域のページを配ってしまう。
-     * ライブラリが無ければ静かに未ロードで続行し、CUI は従来どおり動く。 */
+    /* GUI 共有ライブラリを起動時に常駐させる。無ければ CUI で続行する。 */
     shlib_init();
 
     /* スプラッシュの IF=0 区間で失った PIT tick を壁時計に持ち越さない。 */

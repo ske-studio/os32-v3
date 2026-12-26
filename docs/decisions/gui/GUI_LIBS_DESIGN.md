@@ -44,12 +44,33 @@
 |位置|する事|失敗|
 |-|-|-|
 |入口|今の exec_launch を `exec_launch_image(…, &im)` に改名。新しい `exec_launch` は `im` を 0 で作って呼び、戻ったら kfree(im.items)→`shlib_release_unused()`。全部の出口がここを通る。im は setjmp の後に変えない|—|
-|:196 の後|protocol≠0 なら、`resolved` を開き 64+text_size から表を読んで **閉じ**、1 件ずつ acquire。旧 :227-237 と exec_image_map.inc:95 は消す|`Error loading /sys/lib/<名前>.shlib: <why>` を 1 行、そのまま return|
+|:196 の後|protocol≠0 なら、`resolved` を開き 64+text_size から表を読んで **閉じ**、1 件ずつ acquire。旧 :227-237 と exec_image_map.inc:95 は消す|下の「宣言の段の失敗」|
 |:200|`stack_top` = 宣言の最小の base (無ければ 0x90000000)。`exec_stack_bytes` に渡す|INVALID|
 |:238|data_pages の和を足す。PT は像・ヒープ・スタック・各ライブラリの区間が触る PDE の和|NOMEM|
 |:322|宣言の順に `shlib_attach`|今の abort (teardown が detach する)|
 |:363 の後、:364 の前|`app_store(ctx, load_base+位置, &base, 4)`|abort INVALID|
 `exec_free_private` の detach の直後にも `shlib_release_unused()`。
+
+**宣言の段の失敗** (`exec_launch_image` の中。片付けは入口の行のとおり外側)。開いた後の失敗は、どれも fd を閉じてから返す。`im.items` は外側が返す。`why` は 0 以外の全部の戻りで入れる (部品の無い像の口 exec_shlib.h:17 も):
+- **表の形が悪い** (seek の失敗、短読、印が `'OSLK'` でない): 文なしで `EXEC_ERR_INVALID`。像の読み (exec_image.inc:7-22) と同じ扱いで、PATH は次を探す。
+- **起動できない**: `Error loading <パス>: <why>` を 1 行 (今の :234 と同じ shell_print) 出し、**`EXEC_ERR_GENERAL`** を返す。
+  - `resolved` を開けない (fd の枠が無い、vfs_fd.c:240): パスは `resolved`、why は `cannot open`。
+  - 宣言の並びを確保できない: `resolved`、`out of memory`。
+  - `shlib_acquire` が 0 以外 (INVALID・NOMEM・GENERAL のどれも): `/sys/lib/<名前>.shlib`、acquire の `why`。
+
+GENERAL にする理由: 今ある種別で、どの入口でも探索が止まり、裸の名前とパス直指定では誰も文を足さない。INVALID は PATH が続き、NOMEM は GUI の端末の sh が文を足して 2 行になる。
+
+「起動できない」の全部 (無い・版や形式の違い・NOMEM・STOP・open・確保) で同じ。
+|入口|見える物|PATH|`$?`|根拠|
+|-|-|-|-|-|
+|CUI のシェル|上の 1 行だけ|止まる|126|exec.c:585、sh_exec.inc:317・444・354-365、main.c:55|
+|GUI の端末の中の sh|同じ 1 行 (con_sink) だけ|止まる|126|sh_launch.inc:180・188|
+|台本|同じ 1 行。次の行へ進む (STOP の時は台本も止まり 130)。`set -e` なら今の「行 N」の文で止まる|止まる|126|cmd_script.c:321|
+|内蔵の `exec`|1 行の後に今の `exec: general error` (変えない)|探さない|126|cmd_mnt.c:212-236|
+|GUI の端末のプロンプト|1 行の後に端末の `launch failed (-1)` (どの失敗にも今付く。変えない)|探さない|—|guest.rs:292・386|
+|GUI からの起動|今の窓 `Launch failed (…)`。1 行は con_sink に入る|—|—|lib.rs:511・589|
+
+「表の形が悪い」は今の不正な像と同じ: 裸の名前なら次を探し、無ければシェルの「正しい実行ファイルではありません」1 行で 126。パス直指定は文なしで 126 (今と同じ)。
 
 使用数 = 先頭ページを張った AS の数 (保留・park 中も)。待ちの列 (shlib.c:128-192) は消す。ポインタの許可は下限だけ MEM_EXEC_LOAD_ADDR に替える (上は exec.c:391 で足りる)。#PF は `[shlib band]` だけ消す。
 **費用**: GUI の表は x86 2.2 KB・PPC 5.3 KB。BSS −1.5 KB。カーネル +0.5〜1 KB (見込み)。
@@ -101,7 +122,7 @@ Start・デスクトップの右クリック・窓メニュー、「開く」(�
 - 試験: ホスト検査 1 本。製品の `shlib.c` を qemu-i386・qemu-ppc で動かし、飛び飛びのページに製品 4 像を載せ、原本 = その番地でリンクした像、全バイト (protocol の語は合わせる)。頁末 1 バイトの位置を手で 1 件。変異: 最後の 1 件を当てない。
 
 **段 1b: 置き場・宣言・使用数・帯の廃止。** protocol 4。`make clean` から両機種。
-- 受入: CUI と GUI の端末で mucom を 2 回ずつ鳴らし、終わると `mem` の空きが戻る。GUI+音のアプリ (PPC は window.elf) と音だけのアプリを重ね、片方を終えても鳴り、両方終えると戻る。メモリ不足で起動に失敗しても空きが戻り、次は起動する。音のファイルを外すと理由が 1 行出る。
+- 受入: CUI と GUI の端末で mucom を 2 回ずつ鳴らし、終わると `mem` の空きが戻る。GUI+音のアプリ (PPC は window.elf) と音だけのアプリを重ね、片方を終えても鳴り、両方終えると戻る。メモリ不足で起動に失敗しても空きが戻り、次は起動する。音のファイルを外し、CUI と端末の中の sh で `mucom` と打つと `Error loading /sys/lib/libos32snd.shlib: …` の 1 行だけが出て `echo $?` は 126、PATH の後ろの同じ名前の別の物は起動しない。
 - 試験: 1a の検査に、載せる順を替えても全バイト一致、2 つの AS で張る・外す・返す、隙間の再利用、n 回目の確保の失敗で使用数 0・ページが元どおり、を足す。`ppc_sndl_exec` は「終了で原本も返る」に直す。変異: detach で users を減らさない。
 
 **段 2: §3・§4**。最初に、追加 → 基本の宣言と包みのリンクを試す。
@@ -120,3 +141,4 @@ Start・デスクトップの右クリック・窓メニュー、「開く」(�
 **未確認**
 - Rust の `.os32_imports` が LTO と gc で正しく残る・消える事 (C は両機種で確認)。1b の最初に見る。
 - カーネルの増分、起動の時間、実機、追加 → 基本のリンク (段 2)。ビルド・登録検査・ゲストは未実施。
+- GUI からの起動で、端末が開いている時に理由の 1 行が端末に出る事。STOP の `$?` は、その行だけなら 126、台本・内蔵 `exec` の中なら 130 (今と同じ)。

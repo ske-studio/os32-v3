@@ -20,12 +20,12 @@ CPL=3 のアプリと共有ライブラリは IOPL=0 で実行する。特権操
 | ロードアドレス | USER は `MEM_EXEC_LOAD_ADDR` = 0x80100000。常駐 shell は低位配置。OS32X v5 のロード番地・4世代を完全一致検査し、不一致は `EXEC_ERR_INVALID` |
 | 特権レベル | **既定で CPL=3** (v2 M1〜M3, 2026-09-03)。例外は常駐 shell (CPL=0)。受理するフラグは `sys/kern/exec/os32x_hdr.c` の `os32x_layout_check()` を参照 |
 | アドレス空間 | プログラムごとに PD。APP_BAND より下 (カーネル帯 0x100000〜・シェル帯 0x400000〜0x4FFFFF を含む) は全 PD 共有・非 USER。USER にするのは下の「Ring3 の USER 写像」の範囲だけ |
-| 共有ライブラリ | 0x80000000〜0x800FFFFF に `/sys/lib/libos32gui.shlib` を番地 0 の像から再配置して常駐させる (`sys/kern/mm/shlib.c`)。.text/.rodata はアプリ間で共有 (RO+USER)、.data/.bss はアプリ PD ごとに複製 (`shlib_addrspace_attach`、失敗は `EXEC_ERR_NOMEM`)。アプリは stub (ジャンプ表への薄いスタブ) を静的リンクし、版は先頭 4KB の `OS32ShlibHeader` で照合 |
+| 共有ライブラリ | `/sys/lib/<名前>.shlib` を上から空き順に再配置する。libos32gui は起動時から常駐し、音は最後の利用者が終了すると返す。.text/.rodata はアプリ間で共有 (RO+USER)、.data/.bss はアプリ PD ごとに複製 (`shlib_attach`、失敗は `EXEC_ERR_NOMEM`)。アプリは stub (ジャンプ表への薄いスタブ) を静的リンクし、版は先頭 4KB の `OS32ShlibHeader` で照合 |
 | ヒープ | USER の libc 初期末尾は `page_up(img_end)+PAGE_SIZE` (BSS 端の端数 + 1 page)、その直後に guard_a。exec_heap は別予約 `MEM_EXEC_HEAP_BASE` (0x88000000)、未指定64KiB・明示値はページ丸め/最低64KiB。実行中は EXACT 伸長・副 arena・大塊を `mem_map` で確保する。resident shell/gshell は固定 sbrk 上限0x4B5000、exec_heap 256KiB (小さい明示値のみ縮小) |
 | ネスト実行 | 最大 4 段 (ID の池 `sys/kern/exec/appslot.h` の `APP_MAX_APPS`)。深さと資源所有者のアプリ ID は別に管理する。**子が終了すると親に戻る** (親の exec_heap は `exec_heap_restore_state()` で復元) |
 | 資源の所有者 | FD / リダイレクト / パイプ / SHM は `res_owner_get()` のアプリ ID (カーネル 0、常駐シェル 1、アプリ 2〜5) でタグ付けし、終了する ID の分だけ回収。切替時に `appslot` が所有者を更新する (`sys/kern/exec/appslot.c`)。保護されたカーネル常駐 FD は回収しない |
 | 不正ポインタ | ディスパッチャがアプリ帯 / SHM / VRAM の範囲で早期検証。検証しきれないものは「ring3 syscall 実行中フォールトガード」が捕捉し、**アプリだけ kill** (`fault_kill_count`)。設計: archive/kernel_v2/ (アーカイブ: `docs/archive/kernel_v2/PLAN.md`) |
-| プログラム専用スタック | CPL=3: `MEM_APP_STACK_TOP` (0x90000000) から可変量 (既定256KiB) を全 map、その直下に guard_b 1 page。常駐 shell/gshell は固定配置 |
+| プログラム専用スタック | CPL=3: 宣言した最小 base (宣言なしなら 0x90000000) から可変量 (既定256KiB) を全 map、その直下に guard_b 1 page。常駐 shell/gshell は固定配置 |
 | 呼び出し規約 | カーネル側 GCC (System V) + `__cdecl` ラッパー、外部プログラム System V i386 ABI |
 
 保存済み USER 文脈は AppSlot が `arch_user_context` の値として所有する。
@@ -86,7 +86,7 @@ WAIT_KEY との共有承認は v3 で改めた (GUIRUNKEY-1、ユーザー決定
 | 実行形式 | OS32X ヘッダは LE。`OS32X_FLAG_PPC32` (0x0040) で target を識別し、`arch_exec_image_accept` は x86 で bit なし、PowerMac で bit ありだけを受ける。`mkos32x --target ppc-powermac` は ELF の CLASS=1・DATA=2・machine=20 を照合して bit を立てる |
 | 入口と C ABI | ELF32 BE、PPC32 SysV (`-mcall-sysv -mno-eabi -msdata=none -msoft-float`)。r3=argc、r4=argv、r5=api、r6=aux (USER は 0)。CRT は `main(argc, argv, api)` を呼び、戻り値で `sys_exit` する |
 | syscall と KAPI | 関数表の slot → 8B stub → 共通 `sc` → 既存 exec syscall 経路。r0=slot、r3〜r10=引数、r3=戻り値、エラーは既存の負値。PowerMac に provider がない slot は型付きの不在を返す (取得 0・照会 0・操作 `OS32_ERR_NOSYS`・void は何もしない。`sdk/kapi_target_ppc.py`) |
-| 配置 | text は 0x80100000 から、4KiB 境界の後に data・bss、stack 上端は 0x90000000。KAPI 表・stub は USER RO の共有ページ (exec のトランポリン)。命令の書込み後、`arch_exec_publish` が `dcbst` → `sync` → `icbi` → `sync` → `isync` で公開する |
+| 配置 | text は 0x80100000 から、4KiB 境界の後に data・bss、stack 上端は宣言した最小 base (宣言なしなら 0x90000000)。KAPI 表・stub は USER RO の共有ページ (exec のトランポリン)。命令の書込み後、`arch_exec_publish` が `dcbst` → `sync` → `icbi` → `sync` → `isync` で公開する |
 | 終了値 | main の戻り値 = `sys_exit` の値 = `exec_run` の戻り値。USER fault は既存の負の exec エラー (受入では `exit=-2`) |
 | 受入 | `sb_run.py (旧版 3c5018178a68)` は LAN の端末から `/bin/hello.bin ok` → `hello ok` → `exit=7` を確認し、fault の後も hello が通ることを確認する |
 
@@ -106,7 +106,7 @@ CPU の側の約束 (変換・例外・FP・キャッシュ) は [arch/ppc](desi
 | Unicode の組表 (kernel 所有の 7 頁、T3d1〜) | supervisor | CPL=3 は KAPI `unicode_to_jis` だけ (表は公開しない、[KAPI_SPEC §4-13](KAPI_SPEC.md#4-13-unicode_to_jis-v76)) |
 | pool から確保した 32 頁 (SURFACE、9801 BB)、バックエンド固有 BB | supervisor (e11b2〜) | CLIENT lease の私有 VA で描画。Cirrus DISPLAY は授権された lease だけ RW |
 | KAPI トランポリン 1 ページ | RO+USER | `int 0x80` スタブ列 |
-| 0x80000000〜 shlib .text/.rodata | RO+USER (共有) / .data・.bss は RW+USER (per-app) | 共有ライブラリ |
+| stack 上端以上の shlib .text/.rodata | RO+USER (共有) / .data・.bss は RW+USER (per-app) | 共有ライブラリ |
 
 `code_size` はロード先からの RO 範囲長で、正のページ整列値かつ `text_size` 以下とし、入口もその範囲内に置く。
 `text_size` は .data を含む初期化済み画像全体の長さである。CPL=3 から自分の .text・.rodata へ直接書くと #PF でアプリを kill する。
@@ -139,7 +139,7 @@ V86 に入るのは CPL=3 の `v86` コマンドが呼ぶ KAPI (`V86_SELFTEST` /
 
 ### 起動失敗の巻き戻しと強制脱出
 
-- `exec_nest_level++` の後で起動に失敗した場合 (`paging_addrspace_create` / `shlib_addrspace_attach`)
+- `exec_nest_level++` の後で起動に失敗した場合 (`paging_addrspace_create` / `shlib_attach`)
   は **`exec_launch_abort()`** に集約して、longjmp 復帰ブロックと同じ順序で状態を戻す
   (AS 破棄 → nest/owner → 子ガード → 子 heap → pgalloc 予約 → 親の heap / sbrk 上限 / ガード)。
   片方だけ直すと必ず食い違うので、変更時は両方を見る (レビュー #5 ④、2026-09-06)。
@@ -279,3 +279,10 @@ shim はパスを最初に一度だけ自分のスタックへ写す。束の370
 (`tools/deploy_manifests.py` がマージ) と、コマンドは [07_shell.md §7-1](07_shell.md)。
 ライブラリの設計書は `docs/tasks/lib*/`、ゲームエンジン 11 ライブラリは
 `ske-studio/os32-game` の `docs/`。
+
+### 共有ライブラリの宣言と起動
+
+protocol 4 のアプリは 64 + text_size から OSLK の宣言表を持つ。exec は表を閉じてから宣言順に原本を取得する。
+表の seek 失敗・短読・形式不正は文なしの EXEC_ERR_INVALID。表の open・確保または原本取得に失敗すると
+`Error loading <パス>: <理由>` を 1 行出し、EXEC_ERR_GENERAL で PATH 探索を止める。
+私有 data の合計と各区間が使う重複なしの PT を起動予算に含め、像を読んだ後、各宣言の base を書き込む。

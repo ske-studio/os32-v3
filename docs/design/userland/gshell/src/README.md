@@ -2,7 +2,7 @@
 > 状態: **現行 (2026-10-31)** — 出所: API_CONTRACTS・DESIGN (D1 で移した)
 ソース: `userland/gshell/src/`
 
-体制: WM = gshell 内 (Rust)、クライアント = 共有ライブラリ帯域 (Rust, no_std)、
+体制: WM = gshell 内 (Rust)、クライアント = 起動時に常駐する共有ライブラリ (Rust, no_std)、
 カーネル側は `gui_call` 1 本と syscall 境界ポンプのフックだけ (C)。
 
 ---

@@ -1,7 +1,7 @@
 //! shlib.rs — 共有ライブラリ `libos32gui.shlib` の先頭ページ (票 C3)。
 //!
 //! ```text
-//!   0x400000  ┌──────────────────────────┐  MEM_SHLIB_BASE / .shlib_hdr
+//!   +0x0000   ┌──────────────────────────┐  .shlib_hdr
 //!             │ OS32ShlibHeader (32B)    │  magic / version / nfunc /
 //!             │                          │  data_vaddr / data_pages / text_pages
 //!             │ entry[0..nfunc] (u32)    │  関数の絶対アドレス (**末尾追記のみ**)

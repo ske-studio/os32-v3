@@ -1,5 +1,5 @@
 #include "sndl.h"
-#include "os32_sndl_table.h"
+#include "sdk/sndl/stub.c"
 
 static KernelAPI api;
 KernelAPI *kapi = &api;
@@ -8,7 +8,7 @@ static u32 now(void) { return 0; }
 
 static int test(void)
 {
-    const OS32ShlibHeader *hdr = (void *)SNDL_BASE;
+    const OS32ShlibHeader *hdr = (void *)library.base;
     if (hdr->nfunc != 32 || hdr->version != 1 || SNDL_V1_MIN_ENTRIES != 10) return 1;
     api.host_open = absent;
     api.get_tick = now;
@@ -37,7 +37,7 @@ extern u32 load_original(const u8 *, const u8 *, int, u8 *);
 
 void _start(void)
 {
-    load_original(packed, packed_end, 1, sound);
+    library.base = load_original(packed, packed_end, 1, sound);
     int rc = test();
     __asm__ volatile("int $0x80" :: "a"(1), "b"(rc));
     __builtin_unreachable();

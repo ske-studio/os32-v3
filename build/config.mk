@@ -254,3 +254,5 @@ ifneq ($(strip $(CCACHE)),)
 CC := $(CCACHE) compiler_check=content base_dir= sloppiness= hash_dir=true $(CC)
 endif
 SQLITE_CC = $(CC)
+
+SHLIB_ALT_BASE := 0x01000000

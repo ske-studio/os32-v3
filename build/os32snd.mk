@@ -21,7 +21,7 @@ userland/libos32snd.elf userland/libos32snd.alt.elf: $(SND_DIR)/header.o $(SND_O
 	$(LD) -m elf_i386 $(SHLIB_LDFLAGS) -T sdk/link/shlib.ld --nmagic --gc-sections \
 	    $(addprefix -u ,$(SND_INTERNAL)) -o $@ $(filter %.o,$^)
 
-userland/libos32snd.alt.elf: private SHLIB_LDFLAGS = --defsym=__os32_shlib_base=0x01000000
+userland/libos32snd.alt.elf: private SHLIB_LDFLAGS = --defsym=__os32_shlib_base=$(SHLIB_ALT_BASE)
 userland/libos32snd.raw userland/libos32snd.alt.raw: %.raw: %.elf
 	$(OBJCOPY) -O binary $< $@
 

@@ -392,7 +392,7 @@ userland/diag/x86/ring3_guard.o: userland/diag/x86/ring3_guard.c | $(ABI_CONTRAC
 	$(CC) $(PROGRAM_FLAGS) -c $< -o $@
 
 userland/diag/x86/ring3_guard.elf: userland/diag/x86/ring3_guard.o sdk/link/app.ld
-	$(LD) -m elf_i386 -T sdk/link/app.ld -nostdlib --nmagic --gc-sections --defsym=__os32_shlib_dependency=1 -o $@ userland/diag/x86/ring3_guard.o
+	$(LD) -m elf_i386 -T sdk/link/app.ld -nostdlib --nmagic --gc-sections -o $@ userland/diag/x86/ring3_guard.o
 
 userland/diag/x86/ring3_guard.bin: userland/diag/x86/ring3_guard.elf sdk/mkos32x.py sdk/os32x_hdr.py sdk/os32_generations.py
 	$(OBJCOPY) -O binary $< userland/diag/x86/ring3_guard.raw
@@ -641,7 +641,7 @@ userland/libos32gui.elf userland/libos32gui.alt.elf: sdk/link/shlib.ld $(BUILD_O
 		-L$(CROSS_DIR)/lib/gcc/i386-elf/13.2.0 -o $@ \
 		$(BUILD_OUT)/gx_shlib_context.o $(LGRP_BEG) $(LIBMATH_OBJ) $(GFX2_OBJ) $(LIBCFG_OBJ) $(LIBHOST_OBJ) $(SHLIB_GUI_LIB) $(LGRP_END) -lc -lgcc
 
-userland/libos32gui.alt.elf: private SHLIB_LDFLAGS = --defsym=__os32_shlib_base=0x01000000
+userland/libos32gui.alt.elf: private SHLIB_LDFLAGS = --defsym=__os32_shlib_base=$(SHLIB_ALT_BASE)
 userland/libos32gui.raw userland/libos32gui.alt.raw: %.raw: %.elf
 	$(OBJCOPY) -O binary $< $@
 

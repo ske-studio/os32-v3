@@ -28,7 +28,7 @@ API は Win16 の再現ではなく、その欠点を 386 で払える範囲の�
 | 再描画モデル | InvalidateRect 方式 (damage + commit)、window move は XOR 枠、全画面 backbuffer + clip |
 | GUI API | **libos32gui** — 非同期・ID参照・型付き16B event + retained widget tree + stateless drawing + box layout |
 | app ⇄ WM | KAPI `gui_call(op,arg)` 1 本 + GUI SHM slot 4 本。wire protocol に pointer を載せない |
-| GUI library | 私有 VA の shlib は 0x80000000、app image は 0x80100000 (正典: sys/include/memmap.h / build/out/MEMMAP.md) |
+| GUI library | shlib は 0x90000000 から下へ空き順、GUI は起動時から常駐。app image は 0x80100000 ([配置](02_memory.md)) |
 | 色 | system 16色 + focused app の 14色 lease。lease 中 WM chrome は2色 |
 | CUI/GUI | `/etc/system.cfg` の GUI=0/1 は**次回 boot の既定値**。実行中 shell の切替は `sys_switch_shell` |
 | FEP | gshell が GFX renderer を保持。CUI へ戻る前に renderer callback を解除 |

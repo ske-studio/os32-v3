@@ -94,10 +94,18 @@ def wheel(vm):
     for down in (True, False):
         vm.command("input-send-event", vm.deadline,
                    events=[dict(type="btn", data=dict(down=down, button="wheel-down"))])
-    time.sleep(1)
-    capture(vm, "wheel")
-    if pixels(vm) == before:
-        raise Failure("wheel did not scroll the file list")
+    started = time.monotonic()
+    until = started + 10
+    while True:
+        remaining = until - time.monotonic()
+        if remaining <= 0:
+            raise Failure("wheel did not scroll the file list")
+        time.sleep(min(.25, remaining))
+        if pixels(vm) != before:
+            elapsed = time.monotonic() - started
+            (vm.directory / "screen.ppm").replace(vm.directory / "wheel.ppm")
+            print(f"wheel scrolled in {elapsed:.2f} s", flush=True)
+            break
     vm.key("esc", (), vm.deadline)
     time.sleep(1)
 

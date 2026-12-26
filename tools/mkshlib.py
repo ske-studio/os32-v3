@@ -269,6 +269,9 @@ def main():
     elif target != "x86-pc98":
         die("unknown target " + target)
     elf = Elf32(elf_path)
+    imports = elf.section(".os32_imports")
+    if imports and imports["size"]:
+        die("library imports are unsupported")
     if not ppc and elf.endian != '<':
         die("expected little-endian ELF")
     with open(in_path, 'rb') as f:
@@ -316,7 +319,8 @@ def main():
             return want
         die(f"{field} が {cur} ですが ELF は {want} です")
 
-    vaddr = fix('data_vaddr', vaddr, data_start)
+    if vaddr != data_start:
+        die(f"data_vaddr {vaddr:#x} != {data_start:#x}")
     dpages = fix('data_pages', dpages, data_pages)
     tpages = fix('text_pages', tpages, text_pages)
     if ppc and (r0 not in (0, H.OS32_SHLIB_PROTOCOL) or r1):

@@ -105,7 +105,7 @@ loader_fat_new.asm (16bit → 32bit) — 第2段階
 ```text
 [ アプリケーション層 ] (userland/, apps/, game/)   CPL=3、PD 分離
         |                 |
-        |        [ 共有ライブラリ ] (libos32gui.shlib @0x80000000)
+        |        [ 共有ライブラリ ] (libos32gui.shlib は起動時から常駐)
         |                 |
         v                 v
 [ シェル層 ] CUI shell.bin / GUI gshell.bin (WM) — シェル帯 0x400000、CPL=0、gui_call の受け手

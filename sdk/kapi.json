@@ -1,5 +1,5 @@
 {
-  "generations": {"os32x_format": 5, "kapi_abi": 6, "memory_layout": 4, "shlib_protocol": 3},
+  "generations": {"os32x_format": 5, "kapi_abi": 6, "memory_layout": 4, "shlib_protocol": 4},
   "version": 119,
   "min_api": 117,
   "func_capacity": 384,

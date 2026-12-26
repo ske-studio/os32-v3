@@ -29,7 +29,7 @@
 
 | ファイル | 役割 | 仕様 |
 |---|---|---|
-| `shlib.c` | 共有ライブラリ帯 0x80000000〜 (高位 VA、AS ごと) のロード (`OS32ShlibHeader`) と、アプリ PD ごとの .data/.bss 複製 (`shlib_addrspace_attach`) | [02 §2-1](02_memory.md)、[09](09_exec.md)、archive/gui_v11/TASK_K3 (アーカイブ: `docs/archive/gui_v11/TASK_K3_shared_lib_band.md`) |
+| `shlib.c` | 共有ライブラリを 0x90000000 から下へ空き順に再配置し、宣言したアプリごとに .data/.bss を複製 (`shlib_attach`) | [02 §2-1](02_memory.md)、[09](09_exec.md)、archive/gui_v11/TASK_K3 (アーカイブ: `docs/archive/gui_v11/TASK_K3_shared_lib_band.md`) |
 | `paging.c` `pgalloc.c` | ページテーブル (現行実装: 静的な恒等写像 32MB、それより上の RAM は検出量だけ動的に写像、RAM の登録上端 2GB。設計上限ではない — 02_memory.md §2-1)、ガードページ、物理ページ確保。PD はプログラムごと (v2 M1)。デバイス窓は `paging_map_phys` (supervisor+PCD)、CLIENT は lease の私有 VA、共有 PT の通常 map/unmap は拒否 | [02](02_memory.md)、`docs/archive/kernel_v2/M1_RING3.md` |
 | `kmalloc.c` | カーネルヒープの割当と解放 | [メモリ配置](02_memory.md)・[定義](../sys/include/memmap.h) |
 | `shm.c` | 共有メモリの割当と DB / GUI の予約。帯とブロック数は `sys/include/memmap.h`、配置の説明は [02 §2-1](02_memory.md) | [02](02_memory.md)、設計 `docs/design/mm/README.md#shm`・`docs/design/include/memmap.md` |
@@ -72,7 +72,7 @@
 | `sdk/include/os32/os32_kapi_shared.h` | 構造体・`KAPI_VERSION`・`OS32_ERR_*` (エラーコードの正典)・OS32X ヘッダ v5・64B・`OS32ShlibHeader` | 同上 |
 | `sdk/include/os32/os32_kapi_slots.h` | `KAPI_SLOT_*` = `int 0x80` のスロット番号 (生成物、型非依存) | [KAPI_SPEC §3-1](KAPI_SPEC.md) |
 | `sdk/include/os32/os32_gui_shared.h` `sdk/rust/os32api/src/gui/` | GUI の op / イベント / SHM レイアウト (C と Rust に同じ値) | 設計 `docs/design/sdk/include/os32/os32_gui_shared.md`、票 `tasks/gui/PROTO_LAYOUT.md` |
-| `sdk/link/app.ld` `app_sys.ld` `shlib.ld` `sdk/crt/crt0.asm` | アプリ (私有 VA 0x80100000) / シェル帯 (0x400000、gshell) / 共有ライブラリ (私有 VA 0x80000000) のリンク | [09](09_exec.md)、[02 §2-1](02_memory.md) |
+| `sdk/link/app.ld` `app_sys.ld` `shlib.ld` `sdk/crt/crt0.asm` | アプリ (私有 VA 0x80100000) / シェル帯 (0x400000、gshell) / 共有ライブラリ (番地 0 でリンクし、ロード時に再配置) のリンク | [09](09_exec.md)、[02 §2-1](02_memory.md) |
 | `sdk/gen_kapi.py` `sdk/kapi_rust_gen.py` `sdk/mkos32x.py` `tools/mkshlib.py` | KAPI 生成、OS32X ヘッダ付与、`.shlib` 生成 | [08 §8-4](08_build.md) |
 
 ### ドライバ `sys/dev/` (装置の種類ごと)
@@ -131,7 +131,7 @@
 |---|---|---|
 | `shell/main.c` `ui.c` `cmd_*.c` `cmd_script.c` `rshell.c` | 常駐 CUI シェル (0x400000, CPL=0)。コマンド登録 (`ShellCmd`, 最大 128)、行編集・補完・履歴、スクリプト、シリアル rshell、`os32gui` / `gfxmode` | [07](07_shell.md) |
 | `gshell/` (Rust) | GUI シェル = WM (シェル帯 0x400000 に CUI と入れ替わりで常駐、`/bin/gshell.bin`)。`wm.rs` 窓 / Z 順 / 所有者、`handler.rs` op 表、`input.rs` X3/X4 の入力取り込み (raw キー・FEP 退避・ボタンエッジの領分)、`visible.rs` 可視領域、`fep.rs` (カーネル FEP を `ime_feed_key` で駆動)、`lease.rs` `modal.rs` `timer.rs` `chrome.rs` `cursor.rs` | archive/gui_v11/TASK_W1 (アーカイブ: `docs/archive/gui_v11/TASK_W1_wm_core.md`)、TASK_W2 (アーカイブ: `docs/archive/gui_v11/TASK_W2_fep_lease_modal.md`)、設計 `docs/design/sdk/include/os32/os32_gui_shared.md` |
-| `rust/libos32gui/` `libos32gui_stub/` | GUI クライアント (G 描画 / `gui_call` / U3 ループ / ウィジェット木 / 箱レイアウト)。`.shlib` として私有 VA 0x80000000 に写像、アプリは stub (ジャンプ表) をリンク | archive/gui_v11/TASK_C1〜C3 (アーカイブ: `docs/archive/gui_v11/TASK_C3_shared_lib.md`) |
+| `rust/libos32gui/` `libos32gui_stub/` | GUI クライアント (G 描画 / `gui_call` / U3 ループ / ウィジェット木 / 箱レイアウト)。`.shlib` として起動時に常駐、アプリは stub (ジャンプ表) をリンク | archive/gui_v11/TASK_C1〜C3 (アーカイブ: `docs/archive/gui_v11/TASK_C3_shared_lib.md`) |
 | `cmds/` `system/` `diag/` `rust/` | コマンド、システムユーティリティ、テスト (`hal_test` `gdi_test` `ring3_guard` `gui_busy` …)、Rust (Cargo ワークスペース、`os32api` クレート) | 配布タグは [userland/deploy.yaml](../userland/deploy.yaml)、一覧は [07 §7-1](07_shell.md) |
 | `system/cdinst.c` `install.c` `inst_hdd.c` `inst_disk.c` `shell/hdprep_plan.c` | CD からの HDD インストール (段 1・2、他 OS の区画を消す ERASE) — v2.1 | archive/realhw_v21/TASK_HDD_INSTALL (アーカイブ: `docs/archive/realhw_v21/TASK_HDD_INSTALL.md`) |
 | `lib/os32` `math` `input` `gfx` `snd` `db` | 基盤ライブラリ (デバッグ出力 / 整数数学 / 入力抽象 / 描画 (`libos32gfx2` の `gfx2_draw_enter` で全画面描画を開始) / FM・SSG / SQLite ラッパ) | `tasks/lib*/`、[05 §5-5](05_drivers.md) |
