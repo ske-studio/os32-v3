@@ -1,5 +1,5 @@
 #include "pm_console.h"
-#include "kernel_boot.h"
+#include "sys/arch/ppc/kernel_boot.h"
 #include "sys/dev/video/of_fb/backend_of_fb.h"
 #include "gfx_hal.h"
 #include "display_provider.h"
