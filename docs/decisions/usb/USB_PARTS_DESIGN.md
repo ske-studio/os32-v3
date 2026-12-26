@@ -42,7 +42,7 @@
 | **ohci.mod** | 21 | ohci_done・ohci_init・ohci_roothub・ohci_sched・ohci_unlink・ohci_dmamem.c (旧 usb_dmamem.c)・ohci_body.c (新: init・`ohci_isr`・`struct usb_hc` 3 個 2,280 B) | 約 8.6 KB | 3 |
 | **usbkbd.mod** | 23 | hid_kbd.c・hid_kbd_map.c・usbkbd_body.c (新) | 2,081 B (測) | 1 |
 | **usbmouse.mod** | 24 | hid_mouse.c・usbmouse_body.c (新) | 1,606 B (測) | 1 |
-| **xgip.mod** (PC-98 だけ) | 25 | xgip_pad.c・xgip_body.c (新) | 2,469 B (測) | 1 |
+| **xgip.mod** (PowerMac は 2026-12-26 から、HDD だけ) | 25 | xgip_pad.c・xgip_body.c (新) | 2,469 B (測) | 1 |
 | **hidpad.mod** (PowerMac は H7 から) | 28 | hid_pad.c・hidpad_body.c・pad2_map.c・pad2_table.S (製品表 0 件) | PC-98 4,232 B、PowerMac 10,904 B (測) | 2 |
 | **atapi.mod** | 20 | atapi.c・atapi_body.c (旧 cd_body.c) | 約 3.8 KB | 1 |
 
@@ -136,7 +136,7 @@ hc_start(hc):    hc->ops = hcd.ops
 |---|---|
 | PC-98 の起動 FD・MINIMAL | cd.mod 13,168 B → atapi.mod 約 5 KB。kernel に ISO9660 が増える。USB は今も後も無い |
 | PC-98 の NORMAL・HDD の /boot | usb.mod 1 本 → 5 本 (usb・ohci・usbkbd・usbmouse・xgip) |
-| PowerMac の MINIMAL | 6 本 (usb・ohci・usbkbd・usbstor・usbmouse・atapi)。hidpad は NORMAL |
+| PowerMac の MINIMAL | 6 本 (usb・ohci・usbkbd・usbstor・usbmouse・atapi)。hidpad と xgip は NORMAL |
 | PowerMac の救済 FD・配布 CD の root | 導入に要る 4 本 (usb・ohci・usbkbd・atapi)。一覧は build/packages.yaml の `fdroot` と build/targets/ppc-powermac.mk |
 
 - 荷物: PowerMac の MINIMAL は 118 → 133 項目 (USB・ATAPI 5、GEM 1、sqlite 1、音 8) で、上限 128 (userland/lib/rt/pkg.h の `PKG_MAX_ENTRIES`) を越える。N2 の C0 で自動で分ける。上限は変えない。

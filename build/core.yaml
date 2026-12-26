@@ -147,7 +147,6 @@ filesystem:
       machines: [powermac]
       tags: [core]
     - host: "{bound}/xgip.mod"
-      machines: [pc98]
       guest: /boot/xgip.mod
       tags: [programs]
     - host: "{bound}/hidpad.mod"

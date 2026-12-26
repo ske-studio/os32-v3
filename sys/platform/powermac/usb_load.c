@@ -1,6 +1,7 @@
 #include "sys/dev/usb/usb_parts.h"
 #include "usb_imports.h"
 #include "ohci_imports.h"
+#include "xgip_imports.h"
 #include "usbkbd_imports.h"
 #include "usbstor_imports.h"
 #include "usbmouse_imports.h"
@@ -16,6 +17,9 @@ extern const struct module_symbol_contract usb_import_contracts[], usb_export_co
 
 extern const u32 ohci_kexports[];
 extern const struct module_symbol_contract ohci_import_contracts[], ohci_export_contracts[];
+
+extern const u32 xgip_kexports[];
+extern const struct module_symbol_contract xgip_import_contracts[], xgip_export_contracts[];
 
 extern const u32 usbkbd_kexports[];
 extern const u32 usbstor_kexports[];
@@ -45,6 +49,12 @@ int pm_usb_load(void)
                        pair, 1, pair_valid, OHCI_IMPORT_COUNT, ohci_import_contracts,
                        ohci_export_contracts, MODULE_ID_OHCI},
             .imports = ohci_kexports
+        }, {
+            .path = SYS_XGIP_MOD, .name = "xgip",
+            .policy = {KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, XGIP_MODULE_ABI_GEN,
+                       pair, 1, pair_valid, XGIP_IMPORT_COUNT, xgip_import_contracts,
+                       xgip_export_contracts, MODULE_ID_XGIP},
+            .imports = xgip_kexports
         }, {
             .path = SYS_USBKBD_MOD, .name = "usbkbd",
             .policy = {KAPI_VERSION, OS32_MEMORY_LAYOUT_GENERATION, USBKBD_MODULE_ABI_GEN,

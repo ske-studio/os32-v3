@@ -151,10 +151,12 @@ MOD_ohci_SRCS := $(addprefix sys/dev/usb/,ohci_body.c ohci_dmamem.c ohci_done.c 
 MOD_ohci_RESIDENT := sys/platform/$(PLATFORM)/usb_load.c
 
 MODULES += xgip
-MOD_xgip_ON := pc98
+MOD_xgip_ON := pc98 powermac
+MOD_xgip_NEED := $(if $(filter powermac,$(PLATFORM)),USB EXEC)
+MOD_xgip_LDFLAGS := $(if $(filter powermac,$(PLATFORM)),--defsym memset=kmemset)
 MOD_xgip_OWNER := デバイス固有実装|usb
 MOD_xgip_SRCS := $(addprefix sys/dev/usb/,xgip_body.c xgip_pad.c)
-MOD_xgip_RESIDENT := sys/platform/pc98/usb_load.c
+MOD_xgip_RESIDENT := sys/platform/$(PLATFORM)/usb_load.c
 
 MODULES += hidpad
 MOD_hidpad_ON := pc98 powermac
