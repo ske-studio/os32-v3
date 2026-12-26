@@ -1,6 +1,6 @@
 # 持越し台帳 — 延ばした試験・SKIP・ホストだけの合格・未結線
 
-> 状態: **現行 (2026-12-26)** — 開いている行は 137。実機 Ra266 に入っている版は main 276af37 (2026-12-24)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
+> 状態: **現行 (2026-12-26)** — 開いている行は 135。実機 Ra266 に入っている版は main 276af37 (2026-12-24)。行を立てた・閉じた日と理由は各行と閉鎖台帳に書き、ここには足さない。
 > 規則: **確かめ待ちの試験だけを持つ**。実装・設計・決定待ちの残りは計画の票 ([V3_PLAN §9](v3/V3_PLAN.md#9-台帳から移した残り-試験でない物) か担当の票) に置く (DECISIONS U98)。終わった行は、証拠の所在を票に書いてから 閉鎖台帳 (アーカイブ: `docs/archive/v3/DEFERRED_CLOSED.md`) へ移す (**元の票がアーカイブ済みなら、証拠の所在は閉鎖台帳の行と、その作業をした今の票に書く** — アーカイブは書き換えない、ユーザー決定 2026-10-22)。実行ログを貼らない。同じ延期を票・引き継ぎ・memory に写さない。
 > ここに行が無い SKIP・未実行は合格に数えない ([ROLES §4](agents/ROLES.md))。FAIL・crash・timeout を延期に書き換えない。関門に着いたら、その関門の行を全部消すまで次へ進まない。
 
@@ -19,7 +19,7 @@
 | (iii) 実機 PowerMac G4 (7400) | 12: PPC-OPNA-S6・N11-RH・PPC-PCI-MASTER-ABORT・PPC-G4-7400-REAL・PPC-G4-ATA-SETTLE・PPC-LINK-G4・PPC-USB-RH・OS32-TIME-PPC-P6・PPC-PCI-SEPARATE-ROOT・USB-PPC-MASK・PPC-SPLASH-G4・PPC-IME-RH |
 | (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す) | 8: E9-1・E11-9・T3C2-GUI・T5A-ACC・GUI-IMETAB-STDIN・B05-INST-AUTH-NEG-1・PPC-NEWLIB-HEAP-RECLAIM・HOSTDRV-ALIAS-SELFCOPY |
 | (iv-b) pc98emu — NP21/W | 31: GUI-BUSY-STOP・HDPREP-2ND-DRIVE・GFXDIAG-LEGACY・NOFPU-1・NOFPU-EMU-REST・IMGVIEW-REMOTE-CLOSE・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・T5A2-GUEST・H-7・SYNTH-IL・SAFE-REPLACE-REST・FEP-MISSING-STATUS・SND-WSS-TICK-PROBE-SIZE・GFX2-W0-DIRECT-GUEST・GFX2-K0B-STOP-KILL・SURFACE-BUNDLE-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・SHELL-BS-UTF8・T3AB-R1・LZSS-1・PRIO-1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2・WM-DRAG-START-1 |
-| (iv-c) pc98emu — QEMU の PowerMac | 5: PPC-IN2PROB-CUI・HSYNC-SAMESIZE・KAPI-V89-PPC・PPC-USB-LAN・PPC-USB-LAN-RELEASE-DUP |
+| (iv-c) pc98emu — QEMU の PowerMac | 3: HSYNC-SAMESIZE・PPC-USB-LAN・PPC-USB-LAN-RELEASE-DUP |
 | v3 の最終段 — 搭載メモリ量と構成ごと | 2: H-4・GFX-MODES-C480 |
 | 装置・像・道具が揃うのを待つ | 13: PPC-7450-IDLE-SPIN・PPC-745X-NAP-ERRATA・PPC-BOOT-RH・PPC-MMU-RH・PPC-DEC-RATE-G4・NOFPU-RH・FEPLEARN-2・MUCOM-J-WASAPI・SYNTH-L4・I18N-PPC-SCREEN・H-5・GFX2-FLIP-PUBLIC・USB-HID-NONBOOT |
 | その段の前に片付ける | 7: GUI-DIRECT-APPS・PC98-FD-RAMROOT・LAN-BULK-OLD-FD・UTILS-UUDECODE・SH-PIPE-64K・DF-NOSPC-REST・GF-PLL-TOL |
@@ -178,9 +178,7 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/usr/bin/t5a_display.bin`)・m
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
-| PPC-IN2PROB-CUI | PowerMac の in2prob の CUI 受入 (req176 の C) | pc98emu に道具がなく未実施 | 道具を整えて CUI から受入 |
 | HSYNC-SAMESIZE | PowerMac で同サイズ・同 mtime の差し替えを確認する。[設計・受入 §6](../decisions/fs/HSYNC_SAMESIZE_DESIGN.md) | Ra266 は 2026-11-30、NP21/W は req199c で受入済み。PowerMac は hsync の提供待ち | 提供段で宛先 CRC・再起動後の版・再実行時の SAME を照合する |
-| KAPI-V89-PPC | PowerPC ゲストで 1 頁・2 頁の写像、失敗時の停止、先頭・末尾のスタブの往復を確認 | ppc-kapi-v89-guest を追加。ゲスト実行と範囲外の 298・383 で子だけが fault 終了し親が継続することの確認待ち | KAPI v89 の PowerPC の後続段 |
 | PPC-USB-LAN | ppc_usb_lan/link-sh の USB 未完行の OPEN 取消 (PLN1_TERM_OPEN): USB で echo discarded を改行せず入力し、LAN OPEN の再送と接続後の改行で結果行 discarded が出ず、次の echo が成功する。 | 対象の像が無い (lan_terminal.c は非 link の構成にあり link-sh・sh の ELF に pm_terminal_open が無い)。ユーザー決定 2026-11-27 で持越し。RPC 抑止・同 rid RELEASE・期限・Host is down・復旧・抜去中 LAN・再列挙の列は run 46036527949 (main fddae1062) で 7450・7455 とも正常 PASS・rpc_ticks RED を記録して済み。 | 対象像の成立時に上の操作列を ppc_usb_lan に足し、両 CPU で正常と失敗対照を記録する。 |
 | PPC-USB-LAN-RELEASE-DUP | ppc_usb_lan/link-sh の正常像で、link の無通信の失効が先に RELEASE を予約した後に上位の close が来る場合 (最初の終了理由が IDLE、run 46030555317 の 7455 rid 17)、ホストに同じ rid の RELEASE が 2 回出ていないか。 | 成功した run は証跡を残さず、失敗の証跡にも gate の RELEASE の記録が無かった。今の製品の挙動の確認で、仕組みは足さない (ユーザー指示 2026-11-28「シングルタスクには不要な機能は実装しないように」)。 | 次に ppc_usb_lan の証跡を取る時 (失敗時か、PM が 1 回だけ証跡を残して回す時) に、IDLE が先着した rid の operator・gate の記録で RELEASE の回数を数える。1 回なら行を消す。2 回なら別の票にする。 |
 

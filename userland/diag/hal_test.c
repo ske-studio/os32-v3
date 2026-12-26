@@ -62,7 +62,8 @@ int main(int argc, char **argv, KernelAPI *api)
     api->kprintf(0xE1, "overlap plan=%d how=%u GX=%d pixels=%d\n", o, overlap_how, r3, moved);
 #ifdef KDEBUG_MEASURE
     if (!before && !after)
-        api->kprintf(0xE1, "hw_ops %u -> %u\n", st0.hw_ops, st1.hw_ops);
+        api->kprintf(0xE1, "hw_ops %u -> %u present_bytes +%u commits +%u\n", st0.hw_ops, st1.hw_ops,
+                     st1.present_bytes - st0.present_bytes, st1.commits - st0.commits);
 #endif
 close:
     if (gfx2_draw_close(g)) ok = 0;

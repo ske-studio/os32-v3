@@ -26,7 +26,6 @@ PPC_USER_LIBC = $(shell $(CC) $(PPC_USER_ABI) -print-file-name=libc.a)
 PPC_USER_LIBGCC = $(shell $(CC) $(PPC_USER_ABI) -print-libgcc-file-name)
 PPC_USER_LIBS = -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) $(PPC_USER_NANO) -lc -lgcc
 PPC_USER_FLOAT ?=
-$(PPC_USER_OUT)/nlprobe.elf: private PPC_USER_FLOAT := -u _printf_float
 PPC_GUARDED_LD = python3 sdk/link_guard.py --target $(SDK_TARGET) --ar $(LD:%-ld=%-ar) $(LD)
 PPC_USER_LINK = $(PPC_GUARDED_LD) -m $(SDK_TARGET_ELF_EMULATION) --gc-sections -z noexecstack -T $(SDK_TARGET_APP_LINK) $(PPC_USER_FLOAT)
 ifeq ($(IMAGE),powermac)
@@ -91,35 +90,11 @@ $(PPC_USER_NANO) $(PPC_USER_NANO:.a=.json) &: sdk/allocator/build_nano_target.py
 PPC_USER_APPS := \
 	$(addprefix $(PPC_USER_OUT)/, \
 	hello \
-	fault \
-	nest \
-	outprobe \
-	nlprobe \
-	celltest \
-	shmprobe \
-	infoprob \
-	pciprob \
-	dbprob \
-	kcgprob \
-	bootprob \
-	fontprob \
-	surfprob \
-	sysiprob \
-	verprob \
-	portprob \
-	rtcprob \
-	loopprb \
-	gfx2prob \
-	dispprb \
-	in2prob \
-	mousprob \
-	sfsprob \
-	v89probe)
+	fault)
 
-.PHONY: hello ppc-fault ppc-nest
+.PHONY: hello ppc-fault
 hello: $(PPC_USER_OUT)/hello.bin
 ppc-fault: $(PPC_USER_OUT)/fault.bin
-ppc-nest: $(PPC_USER_OUT)/nest.bin
 
 $(PPC_USER_OUT):
 	mkdir -p $@
@@ -132,12 +107,6 @@ $(PPC_USER_OUT)/crt0.o: sdk/crt/ppc/crt0.S sdk/os32x_hdr.py sdk/os32_generations
 PPC_USER_START_SRC ?= sdk/crt/ppc/start.c
 $(PPC_USER_OUT)/crt0_c.o: $(PPC_USER_START_SRC) $(SDK_KAPI_HDR) sdk/include/os32/os32_kapi_generated.h sdk/include/os32/os32_unit_stamp.h | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
-
-$(PPC_USER_OUT)/pciprob.o: sys/include/pci_dev_contract.h sys/include/pci_bind_contract.h
-$(PPC_USER_OUT)/dispprb.o: sys/include/app_ids.h
-$(PPC_USER_OUT)/dispprb.o $(PPC_USER_OUT)/gfx2prob.o: userland/ppc/display_probe_stats.h $(if $(KB_EXEC),$(KB_OUT)/config/source-date.flags)
-$(PPC_USER_OUT)/dispprb.o $(PPC_USER_OUT)/gfx2prob.o: private PPC_USER_FLAGS += $(KB_MEASURE)
-$(PPC_USER_OUT)/fontprob.o: sys/include/config.h
 
 $(addsuffix .o,$(PPC_USER_APPS)): $(PPC_USER_OUT)/%.o: userland/ppc/%.c | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
@@ -188,16 +157,10 @@ $(PPC_GUISH_IMAGE).shlib: $(PPC_GUISH_IMAGE).raw $(PPC_GUISH_IMAGE).alt.raw $(PP
 
 $(PPC_GUIPROB).elf: $(PPC_CLIENT_OBJ) $(PPC_CLIENT_LIB) $(GFX2_OBJ)
 $(PPC_GUIPROB).elf: private PPC_USER_LINK += -Map=$(@:.elf=.map)
-$(PPC_GUIPROB).o $(addprefix $(PPC_USER_OUT)/,dispprb.o gfx2prob.o in2prob.o mousprob.o portprob.o system/gfxdiag.o): userland/lib/rt/diag_wait.h
+$(PPC_GUIPROB).o $(PPC_USER_OUT)/system/gfxdiag.o: userland/lib/rt/diag_wait.h
 $(PPC_GUIPROB).o: userland/ppc/guiprob.c userland/ppc/guiprob_exclusive.h build/ppc-user.mk | $(PPC_USER_OUT)
 	@mkdir -p $(@D)
 	$(CC) $(PPC_USER_FLAGS) $(if $(filter 1,$(PPC_C_GUI)),-DC_GUI_ACCEPT) -c $< -o $@
-
-$(addprefix $(PPC_USER_OUT)/, \
-	dispprb.elf \
-	gfx2prob.elf \
-	surfprob.elf \
-	v89probe.elf): $(GFX2_OBJ)
 
 $(PPC_USER_OUT)/gfxdiag_legacy_nosys.o: userland/system/gfxdiag_legacy_nosys.c $(SDK_KAPI_HDR) sdk/include/os32/pc98_display_abi.h sdk/include/os32/os32_gfx2_draw.h | $(PPC_USER_OUT)
 	$(CC) $(PPC_USER_FLAGS) -c $< -o $@
@@ -208,6 +171,7 @@ PPC_DIAG := $(filter-out $(APPS_diag),$(DIAG_C) $(DIAG_MAIN) h2_stack512)
 $(foreach n,$(DIAG_MAIN) h2_stack512,$(eval APP_DIR_$(n) := userland/diag))
 DIAG_SRC_h2_stack512 := h2_stack
 $(foreach n,$(DIAG_MAIN),$(eval DIAG_SRC_$(n) := $(n)/main))
+DIAG_CF_hal_test = $(KB_MEASURE)
 PPC_DIAG_DIR := $(PPC_USER_OUT)/diag
 $(PPC_DIAG_DIR)/klibc_test.elf: private PPC_USER_FLOAT := -u _printf_float
 APP_MK_h2_stack512 := --stack $(H2_STACK512_BYTES)

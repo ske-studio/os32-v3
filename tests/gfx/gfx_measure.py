@@ -36,8 +36,7 @@ def verify_compare():
 def verify(config):
     for flags in ([], ['-DKDEBUG_MEASURE']):
         run_host('display_readers', [],
-                 {1: 'HAL skipped drawing or shutdown', 2: 'HAL reported a missing sample',
-                  3: 'PowerMac probe accepted wrong display statistics'},
+                 {1: 'HAL skipped drawing or shutdown', 2: 'HAL reported a missing sample'},
                  cflags=['-Isdk/include/os32', *flags])
     for flags in (['-DEXPECT_FRAMES=0'], ['-DKDEBUG_MEASURE', '-DGFX_MEASURE_DIAG', '-DEXPECT_FRAMES=2']):
         run_host('gfx_packed_retry', ['sys/hal/gfx/gfx_present.c'],

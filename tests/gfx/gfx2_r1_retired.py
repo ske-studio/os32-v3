@@ -29,7 +29,6 @@ GENERATED = set(map(Path, (
     "sdk/rust/os32api/src/kapi_generated.rs", "sys/kapi/kapi_generated.c",
     "sys/kern/exec/exec_kapi_init.inc", "sys/include/kapi_call_generated.h",
 )))
-PROBE = Path("userland/ppc/surfprob.c")
 FIELD = r"(?:" + "|".join(FIELDS) + r")\b"
 REFERENCE = re.compile(
     r"(?:(?:->|\.|\b(?:offset_of!|(?:__builtin_)?offsetof)\s*\(\s*(?:\w+::)*KernelAPI\s*,)\s*"
@@ -205,8 +204,6 @@ def verify(config):
             failures.append(f"{path}: retired reference {match[0]}")
     if failures:
         raise Failure("\n".join(sorted(failures)))
-    if not re.search(r"->gfx2_screen_surface\s*\([^;]*\bGFX2_ROLE_CLIENT\b", source(PROBE)):
-        raise Failure("surfprob missing CLIENT screen acquisition")
 
 
 if __name__ == "__main__":

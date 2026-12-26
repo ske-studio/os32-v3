@@ -28,7 +28,7 @@
 
 ## 4. T (全体の受入) の表
 
-QEMU 7450・7455 で見る。済みの記録は 2026-11 の旧い検査の物で、作り直しの後の登録には無い。**残りは、今の main の像で F1〜F5・N1〜N3・S1・B1 をまとめて回し直す事** (probe の `fp_probe`・`nlprobe` は `build/ppc-user.mk` に在る)。
+QEMU 7450・7455 で見る。済みの記録は 2026-11 の旧い検査の物で、作り直しの後の登録には無い。**残りは、今の main の像で F1〜F5・N1〜N3・S1・B1 をまとめて回し直す事** (F 系は `fp_probe`、newlib は `klibc_test`・`heap_test`・`malloc_arena_test`・`crtexit` を使う)。
 
 | ID | 見る事 | 記録 |
 |---|---|---|
