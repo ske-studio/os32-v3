@@ -154,6 +154,15 @@ int main(int argc, char **argv)
     CHECK(bootcfg_get("GUI", out, 4) == -1);
     CHECK(bootcfg_update("GUI", "1", 0) == 1023);
     load("{}");
+    CHECK(bootcfg_get("GUI_MOUSE", out, sizeof(out)) == 0);
+    CHECK(!bootcfg_update("GUI_MOUSE", "KEYS", 0));
+    CHECK(bootcfg_get("GUI_MOUSE", out, sizeof(out)) == 1 && !kstrcmp(out, "KEYS"));
+    CHECK(!bootcfg_update("GUI_MOUSE", "REAL", 0));
+    CHECK(bootcfg_get("GUI_MOUSE", out, sizeof(out)) == 1 && !kstrcmp(out, "REAL"));
+    CHECK(bootcfg_update("GUI_MOUSE", "BAD", 0) < 0);
+    load("{\"GUI_MOUSE\":\"BAD\"}");
+    CHECK(bootcfg_get("GUI_MOUSE", out, sizeof(out)) == 0 && !out[0]);
+    load("{}");
     FAIL_IF(bootcfg_update("UISND", "0", 0) || bootcfg_get("UISND", out, 4) != 1 || kstrcmp(out, "0"), "UISND off");
     FAIL_IF(bootcfg_update("UISND", "1", 0) || bootcfg_get("UISND", out, 4) != 1 || kstrcmp(out, "1"), "UISND on");
     FAIL_IF(bootcfg_update("UISND", "2", 0) >= 0, "UISND invalid");

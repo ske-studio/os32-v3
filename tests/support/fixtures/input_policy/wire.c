@@ -1,4 +1,5 @@
 #include "input_policy.h"
+#include "../fail.h"
 #include "os32_kapi_shared.h"
 #include "policy_table.h"
 #include "appslot.h"
@@ -639,6 +640,26 @@ static int reset_pending_ime(void)
     if (km_source_bind(2, 1, KM_MAP_HID) ||
         api.kbd_policy_context_set(INPUT_CONTEXT_LINE_EDIT, INPUT_CONTEXT_ICANON | INPUT_CONTEXT_ISIG) ||
         api.kbd_policy_delivery_set(KBD_POLICY_DELIVERY_ACTION) || input_context_snapshot(&dst)) return 1;
+    /* INPUT_KEYMAP_DESIGN §3: LANG1/LANG2 are absolute. Whether LANG1 also moves
+     * the Kana lock is left to the mouse-key rework and is not fixed here. */
+    FAIL_IF(hid_tap(0x90) ||
+            fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_ON ||
+            hid_tap(0x91) || fep_read_try(&key) != IR_RECHECK ||
+            applied_ime != INPUT_IME_OFF, "LANG1/LANG2 absolute action");
+    u8 lock = input_key_mods() & SHIFT_KANA;
+    FAIL_IF(hid_tap(0x88) || (input_key_mods() & SHIFT_KANA) == lock,
+            "International2 did not toggle Kana");
+    /* Typeahead keeps its order around the IME action. */
+    applied_ime = 0;
+    FAIL_IF(hid_tap(4) || hid_tap(0x90) || hid_tap(5), "typeahead around LANG1");
+    FAIL_IF(fep_read_try(&key) != IR_KEY || (key & 255) != 'a' || applied_ime, "LANG1 before a");
+    FAIL_IF(fep_read_try(&key) != IR_RECHECK || applied_ime != INPUT_IME_ON, "LANG1 after a");
+    FAIL_IF(fep_read_try(&key) != IR_KEY || (key & 255) != 'b', "b after LANG1");
+    FAIL_IF((input_key_mods() & SHIFT_KANA) && hid_tap(0x88), "clear the Kana lock");
+    KmKey kana = {.src = 1, .generation = 1, .keycode = KEY_KANA, .down = 1};
+    FAIL_IF(input_capture_key(&kana) || !(input_key_mods() & SHIFT_KANA), "native Kana make");
+    kana.down = 0;
+    FAIL_IF(input_capture_key(&kana) || (input_key_mods() & SHIFT_KANA), "native Kana break");
     int escape = terminal_escape(&dst);
     if (escape) return escape;
     input_ime_reset_register(ime_cancel_input);

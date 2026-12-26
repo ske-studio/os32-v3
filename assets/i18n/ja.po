@@ -721,6 +721,10 @@ msgid "gui_on"
 msgstr "次回の起動時に GUI を有効にします (system.cfg GUI=1)\n"
 
 msgctxt "app:sh"
+msgid "gui_mouse_next"
+msgstr "次回の GUI 起動時から有効になります。\n"
+
+msgctxt "app:sh"
 msgid "gui_write"
 msgstr "os32gui: /etc/system.cfg に書き込めません\n"
 
@@ -855,6 +859,10 @@ msgstr "sh: glob: メモリが足りません\n"
 msgctxt "app:sh"
 msgid "many_args"
 msgstr "sh: 引数が多すぎます\n"
+
+msgctxt "app:sh"
+msgid "process_interrupted"
+msgstr "\n[中断しました]\n"
 
 msgctxt "app:sh"
 msgid "process_crash"
@@ -1451,6 +1459,14 @@ msgstr "次回起動時の描画方式 = %s"
 msgctxt "app:cfg"
 msgid "exported"
 msgstr "cfg: %d 件を書き出しました\n"
+
+msgctxt "app:gshell"
+msgid "mouse_real"
+msgstr "ポインタ : マウス"
+
+msgctxt "app:gshell"
+msgid "mouse_keys"
+msgstr "ポインタ : テンキー"
 
 msgctxt "app:gshell"
 msgid "sound_label"

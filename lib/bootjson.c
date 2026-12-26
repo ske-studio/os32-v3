@@ -16,6 +16,7 @@ enum boot_kind bootjson_kind(const char *key)
     if (!kstrcmp(key, "GFX")) return GFX_NAME;
     if (!kstrcmp(key, "GFXDIAG")) return DIAG_NAME;
     if (!kstrcmp(key, "SFS_LAN_PEER")) return PEER;
+    if (!kstrcmp(key, "GUI_MOUSE")) return GUI_MOUSE_MODE;
     if (!kstrcmp(key, "LANG")) return LANGUAGE;
     if (!kstrcmp(key, "GFXMODE")) return GFX_MODE;
     if (!kstrcmp(key, "USRDEV")) return USR_DEVICE;
@@ -46,6 +47,8 @@ static bool valid(enum boot_kind kind, const char *s, unsigned n)
         return n == 5 || (s[5] >= '0' && s[5] <= '9' &&
                           (s[4] - '0') * 10 + s[5] - '0' <= 63);
     }
+    if (kind == GUI_MOUSE_MODE)
+        return n == 4 && (!kstrncmp(s, "REAL", 4) || !kstrncmp(s, "KEYS", 4));
     if (kind == FLAG) return n == 1 && (*s == '0' || *s == '1');
     if (kind == SECONDS) {
         unsigned v = 0;

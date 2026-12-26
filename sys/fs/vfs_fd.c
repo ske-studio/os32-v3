@@ -193,6 +193,10 @@ static int vfs_open_probe(VfsOps *ops, void *fs_ctx, const char *resolved,
 
     if (*out_size > limit) return OS32_ERR_OVERFLOW;
 
+    /* 追記の口が無い FS は、>> の出力を受け取る前に断る。 */
+    if ((mode & (O_WRONLY | O_RDWR)) && !ops->ino && !ops->write_at64 && !ops->write_stream)
+        return VFS_ERR_ROFS;
+
     /* inode を持つ FS は inode を取ってから inode で切り詰める
      * (vfs_open_internal)。ここでパスで切り詰めない。 */
     if (ops->ino) return VFS_OK;

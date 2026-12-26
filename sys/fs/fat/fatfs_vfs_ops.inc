@@ -8,7 +8,7 @@ static int ff_to_vfs(FRESULT fr)
     case FR_INVALID_NAME:   return VFS_ERR_INVAL;
     case FR_DENIED:         return VFS_ERR_IO;
     case FR_EXIST:          return VFS_ERR_EXIST;
-    case FR_WRITE_PROTECTED: return VFS_ERR_IO;
+    case FR_WRITE_PROTECTED: return VFS_ERR_ROFS;
     case FR_NOT_READY:      return VFS_ERR_IO;
     case FR_DISK_ERR:       return VFS_ERR_IO;
     case FR_INT_ERR:        return VFS_ERR_IO;
@@ -25,6 +25,9 @@ static int ff_to_vfs(FRESULT fr)
 static int ff_write_result(FatFsCtx *fc, FRESULT fr)
 {
     if (fr == FR_DISK_ERR || fr == FR_WRITE_PROTECTED) {
+        /* FatFs は RES_WRPRT も FR_DISK_ERR にまとめる。再マウント前に確認。 */
+        if (fr == FR_DISK_ERR && (disk_status(fc->pdrv) & STA_PROTECT))
+            fr = FR_WRITE_PROTECTED;
         FAT_VFS_WRITE_RECOVER(fc);
     }
     return ff_to_vfs(fr);

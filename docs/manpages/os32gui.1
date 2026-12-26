@@ -4,12 +4,19 @@ GUI シェル (gshell) へ切り替える / 起動時の既定を決める (シ�
 
 ## SYNOPSIS
 
-`os32gui [on|off]`
+`os32gui [on|off|-t seconds]`
+
+`os32gui mouse [real|keys]`
 
 ## DESCRIPTION
 
 引数なしで GUI シェル `/bin/gshell.bin` へ切り替える。`on` / `off` は
 起動時に GUI で始めるかを `/etc/system.cfg` に書く。
+
+`os32gui mouse` は保存値を `real` / `keys` で表示し、`os32gui mouse real` / `os32gui mouse keys` は
+`/etc/system.cfg` の `GUI_MOUSE` に `REAL` / `KEYS` を保存する。成功時は `GUI_MOUSE=KEYS (system.cfg)` などの保存内容と、次の GUI 起動から有効になる旨を表示する。
+Start → Settings... の「ポインタ」は保存値を表示する。OK で保存に成功するとすぐ切り替わる。
+
 GUI から CUI へ戻るのは Start → `CUI mode` → 確認 (Yes) だけ。
 
 窓を移ると移った先だけが進む。例えば端末のコピーは、別の窓に移ったり端末を最小化したりすると止まり、端末を前面に戻すと続く。
@@ -18,7 +25,7 @@ GUI から CUI へ戻るのは Start → `CUI mode` → 確認 (Yes) だけ。
 ## KEYS (GUI シェル)
 
 マウスが無くてもキーボードだけで操作できる。割り当ては Windows 98 に
-合わせ、PC-98 に無いキーは読み替えている (Alt → GRPH、NumLock → カナ)。
+合わせ、PC-98 に無いキーは読み替えている (Alt → GRPH)。
 
 ### 窓とメニュー
 
@@ -41,10 +48,11 @@ GUI から CUI へ戻るのは Start → `CUI mode` → 確認 (Yes) だけ。
 メニュー・ダイアログの中は `↑` `↓` `TAB` `RETURN` `ESC` で操作する。
 窓を切り替えると、変換中の文字は元の窓へ確定される。
 
-### マウスキー (カナ をロックしている間)
+### マウスキー
 
-カナをロックするとテンキーでポインタを動かす。タスクバーに `[M]` が出る。
-カナを解除すると元の数字入力に戻る (押したままのボタンはそこで離れる)。
+既定の real では実物のマウスを使い、テンキーは数字を入力する。
+keys ではタスクバーに `[M]` が出て、実物の移動・ボタン・ホイールを無視する。
+カナ・かなで設定は変わらない。real に戻すと押したままの合成ボタンは離れる。
 
 - `8` `2` `4` `6` — 上 / 下 / 左 / 右
 - `7` `9` `1` `3` — 斜め

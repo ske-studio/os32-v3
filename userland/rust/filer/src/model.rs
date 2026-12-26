@@ -69,6 +69,7 @@ pub fn err_name(code: i32) -> &'static [u8] {
     use crate::msg::{m, tr};
     match code {
         0 => tr(m::OK),
+        -15 => tr(m::FS_ROFS),
         -20 => tr(m::FS_OVERFLOW),
         -21 => tr(m::FS_NOMEDIUM),
         -1 => tr(m::IO),

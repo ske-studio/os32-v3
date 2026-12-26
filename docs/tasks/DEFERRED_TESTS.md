@@ -16,7 +16,7 @@
 | (ii-b) 実機 Ra266 立会い — USB の抜き挿し | 4: USB-CLOCK-RA266・USB-TICK-BUDGET-1・USB-LANG・XUSB-RA266 |
 | (ii-c) 実機 Ra266 立会い — 見る・聴く | 7: TRI-HPOS-RA266・T4T7-RH・T7B-REALHW・T3D2-D15・TRI-320x240-RA266・DEVRES-P1・GUI-TERM-LIVE-FONT |
 | (ii-d) 実機 Ra266 立会い — FD と CD | 2: LAN-BULK-RESCUE-FD・RA266-CD-UNIFY-INSTALL |
-| (iii) 実機 PowerMac G4 (7400) | 11: PPC-OPNA-S6・N11-RH・PPC-PCI-MASTER-ABORT・PPC-G4-7400-REAL・PPC-G4-ATA-SETTLE・PPC-LINK-G4・PPC-USB-RH・OS32-TIME-PPC-P6・PPC-PCI-SEPARATE-ROOT・USB-PPC-MASK・PPC-SPLASH-G4 |
+| (iii) 実機 PowerMac G4 (7400) | 12: PPC-OPNA-S6・N11-RH・PPC-PCI-MASTER-ABORT・PPC-G4-7400-REAL・PPC-G4-ATA-SETTLE・PPC-LINK-G4・PPC-USB-RH・OS32-TIME-PPC-P6・PPC-PCI-SEPARATE-ROOT・USB-PPC-MASK・PPC-SPLASH-G4・PPC-IME-RH |
 | (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す) | 8: E9-1・E11-9・T3C2-GUI・T5A-ACC・GUI-IMETAB-STDIN・B05-INST-AUTH-NEG-1・PPC-NEWLIB-HEAP-RECLAIM・HOSTDRV-ALIAS-SELFCOPY |
 | (iv-b) pc98emu — NP21/W | 31: GUI-BUSY-STOP・HDPREP-2ND-DRIVE・GFXDIAG-LEGACY・NOFPU-1・NOFPU-EMU-REST・IMGVIEW-REMOTE-CLOSE・NETCD-LGY98-NP21W・HOSTSVC-3・HOSTSVC-4・T4C1-GUEST・T4B-EXT2・T5A2-GUEST・H-7・SYNTH-IL・SAFE-REPLACE-REST・FEP-MISSING-STATUS・SND-WSS-TICK-PROBE-SIZE・GFX2-W0-DIRECT-GUEST・GFX2-K0B-STOP-KILL・SURFACE-BUNDLE-GUEST・SLIM-S4AB-GUEST・REDUNDANCY-E-GUEST・SHELL-BS-UTF8・T3AB-R1・LZSS-1・PRIO-1・INPUT-V86・INPUT-CUI-BYTES・IO-TIER-LOAD・H-2・WM-DRAG-START-1 |
 | (iv-c) pc98emu — QEMU の PowerMac | 5: PPC-IN2PROB-CUI・HSYNC-SAMESIZE・KAPI-V89-PPC・PPC-USB-LAN・PPC-USB-LAN-RELEASE-DUP |
@@ -114,10 +114,11 @@ FD の差し替えと CD-R 1 枚。
 | PPC-G4-ATA-SETTLE | G4 の ATA で、選択・コマンド・DRQ の後の settle の時間と、停止したディスクの起動時の BSY・DRQ の経過を測る (Alt Status 4 回 = `IDE_SEL_SETTLE` が G4 でも 400 ns になるとは仮定しない) | MMIO の読み 1 回の時間が未測で、QEMU では分からない | PPC-G4-7400-REAL の G4 の HDD 導入の時に一緒に測る。足りなければ対象・区間・実測値を添えて PM へ |
 | PPC-LINK-G4 | PowerMac G4 実機で、製品像は /boot/gem.mod を読む前提で、製品の像の既定を link (KBOOT_LINK=1) にした後の受入: TFTP で読む像の SHA、HELLO/ALIVE・LOG・RSH・SFS の一巡、TX0 の 0x88B6 が 0 本、USB の押下・解放・繰返し・抜去、NAP 復帰 (SRR1[POW] が残らない。7450 は nap7450=1 の像だけ、MACHCFG P-R8) | P5 の各段 (K・C・O・U・R・D) は QEMU mac99 と host の fixture だけで確かめた。QEMU で POW が消える観測を G4 へ外挿しない | ユーザーが時期を決めた G4 の実機受入 (ノートのセッションで TFTP 媒体の SHA と左欄の観測を記録) が通ったら行を削除する |
 | N11-RH | PowerMac3,3 の USB の線 0x1b・0x1c が配られること ([割り込み設計](../decisions/ppc/PPC_IRQ_DESIGN.md) §8) | mac99 と実機で配線が違う | P2 の 4 部品と N11-3 の QEMU 受入後、G4 実機で kdebug の記録を確かめる |
-| PPC-USB-RH | PowerMac 実機の USB キーボードから製品 sh への入力・修飾・行編集・抜去 | 実装段は QEMU mac99 と host のみ | P2 と H7 の 5 部品と N11-3 を載せた実機で検証する。導入後の HDD で一般の HID パッドを挿し、in2_test の能力・ボタン・軸・抜去の表示を PC-98 と照合する。usb.mod を外した像で、OF が渡した後の OHCI_CONTROL を 1 回読む (部品が無いと OS32 は OHCI を止めない。動いたままなら、失敗の道で bus master を落とす)。QEMU の合格を実機の合格に数えない |
+| PPC-USB-RH | PowerMac 実機の USB キーボードから製品 sh への入力・修飾・行編集・抜去 | 実装段は QEMU mac99 と host のみ | P2 と H7 の 5 部品と xgip と N11-3 を載せた実機で検証する。導入後の HDD で一般の HID パッドと Xbox のパッド (GIP 045e:02d1 か XUSB) を挿し、in2_test の能力・ボタン・軸・抜去の表示を PC-98 と照合する。usb.mod を外した像で、OF が渡した後の OHCI_CONTROL を 1 回読む (部品が無いと OS32 は OHCI を止めない。動いたままなら、失敗の道で bus master を落とす)。QEMU の合格を実機の合格に数えない |
 | OS32-TIME-PPC-P6 | os32.time の PowerMac の PMU・Cuda への時刻の書き込みを G4 実機で確かめる (出所: 確定設計 [OS32_TIME](../decisions/time/OS32_TIME_DESIGN.md) の P6、2026-12-21): 手で合わせる → 再起動して年を含めて続きか → ホストで今の時刻に戻す → もう一度再起動して確かめる | QEMU は合否にしない。書き込みの線 (PMU 0x30・Cuda 0x09) は実機でしか確かめられない | os32powerpc の G4 実機の回 |
 | PPC-PCI-SEPARATE-ROOT | PCI の着地 L・P2・P3 (cd3714e8d) で「別の root の USB は列挙の外、1 度だけ診断」を QEMU で確かめていない — QEMU mac99 の OHCI は GMAC と同じ root (0:13.0) にあり列挙に入る。合成の偽 MMIO の試験だけが裏付け | QEMU では別の root を作れない | G4 実機の受入 (PCI_COMMON_DESIGN の既定ドメイン): G4 の USB の root が GMAC と別なら、列挙に入らず 1 度だけ診断が出ること |
 | USB-PPC-MASK | PowerMac の USB サービス全体の IRQ マスク時間。6b 前（5e8af30c8）の診断像の usb_service() 呼出しだけで QEMU 7450 で最大 2,111 µs、7455 で 1,811 µs（起動を含む） | 入力配送の FG1 移行前からある。後続の機器走査・ログを含む全マスク区間と実機の内訳は未測定 | USB サービスの予算を扱う段で、HC の走査・転送完了・探索のどこで時間を使うか実機で確認 |
+| PPC-IME-RH | [N6 §4・確定](../decisions/ppc/PPC_USB_IME_DESIGN.md) の CUI・GUI の変換・確定・取消とかな・英数の入切 | 実鍵盤での FEP 操作が未確認。usage 採取は USB-LANG | G4 の HDD 起動で Apple JIS と変換・無変換付き JIS を使って確認。かなの後のマウスキーは、本線の見直しの後に見る |
 | PPC-SPLASH-G4 | [起動ロゴ段 1](../decisions/ppc/PPC_SPLASH_DESIGN.md#8-受入と試験) A6 | G4 の画面幅と行の長さは異なる。実機での位置と復帰は未確認 | PM が HDD 導入後の起動で絵が中央に出てシェルの文字へ戻ることを確認する。1920×1200 なら左上は (640,400) |
 
 ## (iv-a) pc98emu — 塞いでいた物が無くなった (先に回す)
@@ -221,6 +222,7 @@ GUI の端末 (`/bin/t5a_display`、PowerMac は `/usr/bin/t5a_display.bin`)・m
 | SH-PIPE-64K | シェルのパイプは 64 KiB まで。超えた分は次のコマンドへ渡らず、`cat 大きいファイル \| wc` などが先頭 64 KiB だけの答えになる (PIPE_BUF_SIZE、fd_redirect_write) | big-file B4 のレビュー (2026-12-24)。前からの作り。man には書いた。直し方 (足りない分を一時ファイルへ、または理由を出して止める) は設計が要る | パイプの設計の段で、200 KB を `cat \| wc -c` して同じ数が出る事 |
 | DF-NOSPC-REST | tar・wget・install・cdinst の満杯の時の表示と、GUI の edit の保存失敗で変更の印を残す事 | df の段 (2026-12-23) は転送・tee・hsync まで。edit (apps) は H-7 で保留 | それぞれを次に改修する時に、小さい媒体で確かめる |
 | GF-PLL-TOL | GeForce の 800×600@60 (40,000 kHz)・1280×800@75・1440×900@60 の行が、PLL の許容差 ±0.5% で落ちて出ない (`sys/dev/video/geforce/display/pll_program.c`) | 実機ログ 2026-11-13 の `reject … clock=40000 … reason=PLL`、段 M4 の Opus のレビュー (2026-12-23)。得られるのは約 39.5〜39.75 MHz | 許容差を手本 (nv・nouveau の選び方) と照らして見直す。同じ段で、93 行の枠を端末ごとに分けるか (DVI-I の行が VGA に押されて減る) も決める |
+| FS-ROFS-APPEND | 書込み禁止の FAT の既存ファイルへ `echo x >> 既存` をすると、何も出ずに消える (open は通り、書く時に ROFS になるが、シェルの組込みの出力は書きの戻りを見ない)。CD は open で断る | 前からの動き。2026-12-26 の Opus のレビューの G4 | 組込みの出力の失敗を見る直しを、シェルの出力に触る段で入れる |
 
 ## 揺れ・検査と道具の側
 

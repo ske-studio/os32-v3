@@ -64,6 +64,7 @@ static int transfer(int writing, u32 lba, int count, const void *buf)
                 "FAT written outside the partition");
         writes++;
         if (write_error) {
+            if (write_error == 3) return LOOP_ERR_WRITE_PROTECTED;
             if (write_error == 2) generation++;
             return -1;
         }
@@ -267,12 +268,14 @@ int probe(void)
         c = v->mount(loop);
         FAIL_IF(!c || v->read_file(c, "日本.TXT", buf, 16) != 3, "readonly image read");
         writes = 0;
-        FAIL_IF(v->write_file(c, "deny", "a", 1) != VFS_ERR_IO || writes, "readonly image");
+        FAIL_IF(v->write_file(c, "deny", "a", 1) != VFS_ERR_ROFS || writes, "readonly image");
         v->umount(c);
     }
     image_type = FLAT_RW;
     c = v->mount(loop);
     FAIL_IF(!c || v->write_file(c, "loop", "ok", 2) != 2, "loop write");
+    write_error = 3;
+    FAIL_IF(v->write_file(c, "deny", "x", 1) != VFS_ERR_ROFS, "write protected");
     write_error = 1;
     FAIL_IF(v->write_file(c, "fail", "x", 1) != VFS_ERR_IO || expired != 1 ||
             v->read_file(c, "loop", buf, 16) != 2 || memcmp(buf, "ok", 2), "write recovery");

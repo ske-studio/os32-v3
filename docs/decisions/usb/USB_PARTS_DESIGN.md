@@ -42,7 +42,7 @@
 | **ohci.mod** | 21 | ohci_done・ohci_init・ohci_roothub・ohci_sched・ohci_unlink・ohci_dmamem.c (旧 usb_dmamem.c)・ohci_body.c (新: init・`ohci_isr`・`struct usb_hc` 3 個 2,280 B) | 約 8.6 KB | 3 |
 | **usbkbd.mod** | 23 | hid_kbd.c・hid_kbd_map.c・usbkbd_body.c (新) | 2,081 B (測) | 1 |
 | **usbmouse.mod** | 24 | hid_mouse.c・usbmouse_body.c (新) | 1,606 B (測) | 1 |
-| **xgip.mod** (PC-98 だけ) | 25 | xgip_pad.c・xgip_body.c (新) | 2,469 B (測) | 1 |
+| **xgip.mod** (PowerMac は 2026-12-26 から、HDD だけ) | 25 | xgip_pad.c・xgip_body.c (新) | 2,469 B (測) | 1 |
 | **hidpad.mod** (PowerMac は H7 から) | 28 | hid_pad.c・hidpad_body.c・pad2_map.c・pad2_table.S (製品表 0 件) | PC-98 4,232 B、PowerMac 10,904 B (測) | 2 |
 | **atapi.mod** | 20 | atapi.c・atapi_body.c (旧 cd_body.c) | 約 3.8 KB | 1 |
 
@@ -136,7 +136,7 @@ hc_start(hc):    hc->ops = hcd.ops
 |---|---|
 | PC-98 の起動 FD・MINIMAL | cd.mod 13,168 B → atapi.mod 約 5 KB。kernel に ISO9660 が増える。USB は今も後も無い |
 | PC-98 の NORMAL・HDD の /boot | usb.mod 1 本 → 5 本 (usb・ohci・usbkbd・usbmouse・xgip) |
-| PowerMac の MINIMAL | 6 本 (usb・ohci・usbkbd・usbstor・usbmouse・atapi)。hidpad は NORMAL |
+| PowerMac の MINIMAL | 6 本 (usb・ohci・usbkbd・usbstor・usbmouse・atapi)。hidpad と xgip は NORMAL |
 | PowerMac の救済 FD・配布 CD の root | 導入に要る 4 本 (usb・ohci・usbkbd・atapi)。一覧は build/packages.yaml の `fdroot` と build/targets/ppc-powermac.mk |
 
 - 荷物: PowerMac の MINIMAL は 118 → 133 項目 (USB・ATAPI 5、GEM 1、sqlite 1、音 8) で、上限 128 (userland/lib/rt/pkg.h の `PKG_MAX_ENTRIES`) を越える。N2 の C0 で自動で分ける。上限は変えない。
@@ -159,7 +159,7 @@ hc_start(hc):    hc->ops = hcd.ops
 
 ### U1
 - 触る: sys/dev/usb の usb_core.h・usb_classes.c → usb_class.c・usb_enum.c・usb_hub.c・hid_kbd.c・hid_mouse.c・usb_dmamem.c → ohci_dmamem.c・ohci_init.c、sys/platform/pc98/usb_module.c、sys/platform/powermac/input_keymap_backend.c の `pm_usb_boot`、build/platform/pc98.mk と共通の一覧、試験の台 (tests/support/fixtures/input_policy の xgip.c・xusb.c・hid_enum.c・usb_clock.c、tests/input の xgip_host.py・input_work_hid.py、tests/system/ppc_dma_pool.py)、tests/registry.toml。
-- やる事: `usb_class_register` と芯の表。機種の体が HC を始める前に xgip (PC-98 だけ)・鍵盤・マウスを登録する。EX_A6 は表を回し、行は `cls->log` が在る時だけ出す (鍵盤とマウスに今の HID の行の書式)。`usb_hc_ops` に `buf_alloc/buf_free`、`usb_dmamem_alloc/free` は inline。
+- やる事: `usb_class_register` と芯の表。機種の体が HC を始める前に xgip・鍵盤・マウスを登録する。EX_A6 は表を回し、行は `cls->log` が在る時だけ出す (鍵盤とマウスに今の HID の行の書式)。`usb_hc_ops` に `buf_alloc/buf_free`、`usb_dmamem_alloc/free` は inline。
 - 消す: `usb_classes[]`、`USB_XGIP_PAD`、EX_A6 の `&hid_*_class` の比較。
 - 検査: xgip_host (並びの固定を「登録されている」に)・input_work_hid・input_work_context・usb_stat・irq12_delivery・ppc_dma_pool・b04_boot_lifetime。
 - 終わり: 両機種の起動の行と動きが今と同じ。

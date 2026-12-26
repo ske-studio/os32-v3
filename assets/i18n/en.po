@@ -721,6 +721,10 @@ msgid "gui_on"
 msgstr "GUI enabled at next boot (system.cfg GUI=1)\n"
 
 msgctxt "app:sh"
+msgid "gui_mouse_next"
+msgstr "Applies the next time you start the GUI.\n"
+
+msgctxt "app:sh"
 msgid "gui_write"
 msgstr "os32gui: failed to write /etc/system.cfg\n"
 
@@ -855,6 +859,10 @@ msgstr "sh: glob: out of memory\n"
 msgctxt "app:sh"
 msgid "many_args"
 msgstr "sh: too many arguments\n"
+
+msgctxt "app:sh"
+msgid "process_interrupted"
+msgstr "\n[Interrupted]\n"
 
 msgctxt "app:sh"
 msgid "process_crash"
@@ -1451,6 +1459,18 @@ msgstr "Graphics backend = %s at next boot"
 msgctxt "app:cfg"
 msgid "exported"
 msgstr "cfg: exported %d records\n"
+
+#. max-cols: 24
+#. max-bytes: 36
+msgctxt "app:gshell"
+msgid "mouse_real"
+msgstr "Pointer: Mouse"
+
+#. max-cols: 24
+#. max-bytes: 36
+msgctxt "app:gshell"
+msgid "mouse_keys"
+msgstr "Pointer: Keypad"
 
 #. max-cols: 14
 #. max-bytes: 20

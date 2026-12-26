@@ -393,8 +393,11 @@ pub struct Modal {
     /// 字形の設定 (`FONT_SET_*`、T7b-b3)。
     set_font: u8,
     set_ja: bool,
+    set_keys: bool,
+    /// 開いた時の保存値 (OK で読み直さない)。
+    set_keys_saved: bool,
     set_sound: bool,
-    /// 選択中の行 (0 = Desktop color、1 = Clock、2 = Font、3 = Boot、4 = Language、5 = 画面、6 = 操作音)。
+    /// 選択中の行 (0 = Desktop color、1 = Clock、2 = Font、3 = Boot、4 = Language、5 = 画面、6 = 操作音、7 = ポインタ)。
     set_row: usize,
     /// 状態行 (開いた周回の `load()` から組んだ本文、NUL 終端)。
     /// **最大 3 行に分ける** (実装レビュー往復 1 の B3: 1 行に連結すると
@@ -442,6 +445,8 @@ impl Modal {
         set_clock: true,
         set_font: 0,
         set_ja: false,
+        set_keys: false,
+        set_keys_saved: false,
         set_sound: false,
         set_row: 0,
         set_status: [[0; crate::settings::STATUS_LINE_CAP]; crate::settings::STATUS_LINES_MAX],
@@ -670,7 +675,7 @@ pub fn open_wm_message(st: &mut GuiState, buttons: u16, msg: &[u8], purpose: u8)
 
 /// Start → Settings... の設定ダイアログ (票 S4 §3)。開けたら `true`。
 ///
-/// 既存の部品 (list band の 7 行 + OK / Cancel) だけで組む。新しいウィジェットは
+/// 既存の部品 (list band の 8 行 + OK / Cancel) だけで組む。新しいウィジェットは
 /// 作らない。渡す `cfg` は**開ける周回で読み直した値** = 編集の起点。
 pub fn open_wm_settings(st: &mut GuiState, cfg: &crate::settings::GuiCfg) -> bool {
     if state().used {
@@ -690,6 +695,8 @@ pub fn open_wm_settings(st: &mut GuiState, cfg: &crate::settings::GuiCfg) -> boo
         m.set_clock = cfg.clock_24h;
         m.set_font = cfg.font_set;
         m.set_ja = boot::lang_ja();
+        m.set_keys_saved = boot::mouse_keys();
+        m.set_keys = m.set_keys_saved;
         m.set_sound = crate::se::is_on();
         m.set_row = 0;
         m.set_status = lines;
@@ -906,6 +913,9 @@ fn finish_wm(st: &mut GuiState, purpose: u8, result: i16, value: &[u8], vlen: us
             if state().set_ja != boot::lang_ja() {
                 crate::settings::request_lang_save(state().set_ja);
             }
+            if state().set_keys != st.kn.mk_on || state().set_keys != state().set_keys_saved {
+                crate::settings::request_mouse_save(state().set_keys);
+            }
             if state().set_sound != crate::se::is_on() {
                 crate::settings::request_sound_save(state().set_sound);
             }
@@ -1027,8 +1037,8 @@ fn msg_display_width(m: &Modal) -> i32 {
 /*  設定ダイアログ (票 S4 §3) の版面                                  */
 /* ================================================================ */
 
-/// 行数 (0 = Desktop color、1 = Clock、2 = Font、3 = Boot、4 = Language、5 = 画面、6 = 操作音)。
-pub const SET_ROWS: usize = 7;
+/// 行数 (0 = Desktop color、1 = Clock、2 = Font、3 = Boot、4 = Language、5 = 画面、6 = 操作音、7 = ポインタ)。
+pub const SET_ROWS: usize = 8;
 /// 色見本の 1 辺。
 const SET_SWATCH: i32 = 16;
 /// 版面の最小幅。
@@ -1040,7 +1050,7 @@ const SET_ROW_CAP: usize = 128;
 /// 幅を測るときの色の値 (**最大桁数**。開いたまま 9 → 10 でも伸びない)。
 const COLOR_WIDEST: u8 = crate::settings::COLOR_MAX;
 
-/// 本文 7 行 + 状態行 (1〜3 行) + ボタン。
+/// 本文 8 行 + 状態行 (1〜3 行) + ボタン。
 ///
 /// **幅も高さも実表示幅から出す** (実装レビュー往復 1 の B2 / B3)。
 /// `text::draw` は渡した clip の外を描かないので、版面が文字より狭いと字が
@@ -1064,13 +1074,13 @@ fn layout_settings(st: &GuiState, m: &mut Modal) {
     let mut row = 0usize;
     while row < SET_ROWS {
         let mut buf = [0u8; SET_ROW_CAP];
-        // 開いたまま言語名・時計・書体・操作音を切り替えても幅は変えない。
+        // 開いたまま言語名・時計・書体・操作音・ポインタを切り替えても幅は変えない。
         for alt in [false, true] {
-            let n = settings_row_text(COLOR_WIDEST, alt, u8::from(alt), alt, alt, row, true, &mut buf);
+            let n = settings_row_text(COLOR_WIDEST, alt, u8::from(alt), alt, alt, alt, row, true, &mut buf);
             body = body.max(SET_TEXT_X + crate::msg::width(&buf[..n]));
         }
         if row == 0 {
-            let n = settings_row_text(COLOR_WIDEST, false, 0, false, false, row, false, &mut buf);
+            let n = settings_row_text(COLOR_WIDEST, false, 0, false, false, false, row, false, &mut buf);
             body = body.max(swatch_x(&buf[..n]) + SET_SWATCH);
         }
         row += 1;
@@ -1473,6 +1483,8 @@ fn set_bump(st: &mut GuiState, delta: i32) {
             m.set_ja = !m.set_ja;
         } else if m.set_row == 6 {
             m.set_sound = !m.set_sound;
+        } else if m.set_row == 7 {
+            m.set_keys = !m.set_keys;
         } else {
             if delta > 0 {
                 if m.set_row == 5 { screen::enter(st); } else { boot::enter(st); }
@@ -2163,7 +2175,7 @@ fn draw_list(m: &Modal, mono: bool, face: u8) {
     }
 }
 
-/// 設定ダイアログ: 7 行 (色・時計・font・Boot・言語・画面・操作音) + 状態行。
+/// 設定ダイアログ: 8 行 (色・時計・font・Boot・言語・画面・操作音・ポインタ) + 状態行。
 ///
 /// **16 色リース中 (契約 G8、`lease::mono`) は `draw_list` と同じ 2 色分岐**
 /// (票 S4 §3 の R2): 選択行は `TEXT` / `WINDOW` の反転、色見本は描かず
@@ -2177,7 +2189,7 @@ fn draw_settings(m: &Modal, mono: bool, face: u8) {
         let (fg, bg) = row_colors(sel, mono, face);
         gx::fill(rr, bg);
         let mut buf = [0u8; SET_ROW_CAP];
-        let n = settings_row_text(m.set_color, m.set_clock, m.set_font, m.set_ja, m.set_sound, row, mono, &mut buf);
+        let n = settings_row_text(m.set_color, m.set_clock, m.set_font, m.set_ja, m.set_sound, m.set_keys, row, mono, &mut buf);
         text::draw(rr, rr.x + SET_TEXT_X, rr.y + 1, &buf[..n], fg, bg);
         /* 色見本は 16 色が使えるときだけ (2 色モードでは数値表記に倒す)。 */
         if row == 0 && !mono && swatch_x(&buf[..n]) + SET_SWATCH <= rr.w {
@@ -2213,6 +2225,7 @@ fn settings_row_text(
     font: u8,
     ja: bool,
     sound: bool,
+    keys: bool,
     row: usize,
     mono: bool,
     buf: &mut [u8; SET_ROW_CAP],
@@ -2240,6 +2253,8 @@ fn settings_row_text(
         put(buf, &mut n, tr0(m::BOOT_MENU));
     } else if row == 5 {
         screen::menu(buf, &mut n);
+    } else if row == 7 {
+        put(buf, &mut n, tr0(if keys { m::MOUSE_KEYS } else { m::MOUSE_REAL }));
     } else if row == 6 {
         put(buf, &mut n, tr0(m::SOUND_LABEL));
         put(buf, &mut n, tr0(if sound { m::SOUND_ON } else { m::SOUND_OFF }));

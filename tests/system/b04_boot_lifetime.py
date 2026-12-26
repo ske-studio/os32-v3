@@ -235,10 +235,10 @@ def observe(config, case):
                 # USB_PARTS_DESIGN §5. Even without the keyboard class the HC starts.
                 window = text.partition("B04 usb_entry")[2].partition("B04 usb_done")[0]
                 parts = re.findall(r"\[usb\] (\w+) rc=(-?\d+) pair=[0-9a-fA-F]{8}", window)
-                missing = {"usbstor", "usbmouse", "hidpad"} if config == "powermac" else set()
+                missing = {"xgip", "usbstor", "usbmouse", "hidpad"} if config == "powermac" else {"xgip"}
                 if case == "device":
                     missing.add("usbkbd")
-                check([name for name, _ in parts] == ["usb", "ohci", "usbkbd", "usbstor", "usbmouse", "hidpad"]
+                check([name for name, _ in parts] == ["usb", "ohci", "xgip", "usbkbd", "usbstor", "usbmouse", "hidpad"]
                       and window.find("USB HC bdf=") > window.find("[usb] hidpad rc=")
                       and all((int(rc) != 0) == (name in missing)
                               for name, rc in parts), "USB module order or status")

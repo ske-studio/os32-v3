@@ -169,7 +169,7 @@ def verify(config):
                             "/boot/gem.mod", "/boot/atapi.mod"],
                 "gui": ["/bin/gshell.bin", "/sys/lib/libos32gui.shlib", "/usr/bin/filer.bin",
                         "/usr/bin/edit_gui.bin", "/usr/bin/about.bin", "/usr/bin/t5a_display.bin"],
-                "normal": ["/sbin/hsync.bin", "/bin/sh.bin", "/sys/lib/libos32snd.shlib", "/usr/bin/in2_test.bin"],
+                "normal": ["/boot/xgip.mod", "/sbin/hsync.bin", "/bin/sh.bin", "/sys/lib/libos32snd.shlib", "/usr/bin/in2_test.bin"],
                 "debug": ["/usr/bin/sndl_test.bin"]}
     for series, paths in required.items():
         for path in paths:

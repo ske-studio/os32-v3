@@ -2,7 +2,7 @@
 /*  ISO9660.C — ISO 9660 読み取り専用ファイルシステム VFSドライバ            */
 /*                                                                          */
 /*  CD-ROM上のISO 9660 Level 1 ファイルシステムをVFS経由で読み出す。         */
-/*  書き込み操作は全て VFS_ERR_IO を返す (読み取り専用)。                    */
+/*  書き込み操作は全て VFS_ERR_ROFS を返す (読み取り専用)。                    */
 /*                                                                          */
 /*  ファイル名はcase-insensitive比較 (ISO 9660は大文字格納)。               */
 /*  バージョン番号 ";1" は表示・検索時に除去する。                           */
@@ -596,23 +596,19 @@ static int iso9660_stat(void *ctx_raw, const char *path, VfsStat *st)
 
 /* --- 読み取り専用: 書き込み系は全て拒否 --- */
 static int iso9660_write_file(void *c, const char *p, const void *d, u32 s)
-{ (void)c; (void)p; (void)d; (void)s; return VFS_ERR_IO; }
+{ (void)c; (void)p; (void)d; (void)s; return VFS_ERR_ROFS; }
 
 static int iso9660_unlink(void *c, const char *p)
-{ (void)c; (void)p; return VFS_ERR_IO; }
+{ (void)c; (void)p; return VFS_ERR_ROFS; }
 
 static int iso9660_rename(void *c, const char *o, const char *n)
-{ (void)c; (void)o; (void)n; return VFS_ERR_IO; }
+{ (void)c; (void)o; (void)n; return VFS_ERR_ROFS; }
 
 static int iso9660_mkdir(void *c, const char *p)
-{ (void)c; (void)p; return VFS_ERR_IO; }
+{ (void)c; (void)p; return VFS_ERR_ROFS; }
 
 static int iso9660_rmdir(void *c, const char *p)
-{ (void)c; (void)p; return VFS_ERR_IO; }
-
-static int iso9660_write_stream(void *c, const char *p, const void *b,
-                                u32 s, u32 o)
-{ (void)c; (void)p; (void)b; (void)s; (void)o; return VFS_ERR_IO; }
+{ (void)c; (void)p; return VFS_ERR_ROFS; }
 
 static int iso9660_sync(void *c) { (void)c; return VFS_OK; }
 
@@ -645,7 +641,7 @@ VfsOps iso9660_ops = {
     iso9660_list_dir, iso9660_mkdir, iso9660_rmdir,
     iso9660_read_file, iso9660_write_file, iso9660_unlink,
     iso9660_rename,
-    iso9660_get_file_size, iso9660_read_stream, iso9660_write_stream,
+    iso9660_get_file_size, iso9660_read_stream, 0,
     iso9660_sync,
     iso9660_total_blocks, iso9660_free_blocks, iso9660_block_size_fn,
     iso9660_stat,

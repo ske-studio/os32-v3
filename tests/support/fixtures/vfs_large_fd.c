@@ -61,8 +61,14 @@ static int stat_ino(void *ctx, u32 ino, VfsStat *st)
 static const VfsInoOps ino_ops = {
     .lookup = lookup, .write = write_ino, .stat = stat_ino, .limit = limit
 };
+/* 書ける FS である事だけを示す。呼ばれない。 */
+static int write_path(void *ctx, const char *path, const void *src, u32 n, u32 off)
+{
+    __builtin_trap();
+}
 static VfsOps fs = {
-    .name = "model", .get_file_size = get_size, .stat = metadata, .write_file = truncate_path
+    .name = "model", .get_file_size = get_size, .stat = metadata, .write_file = truncate_path,
+    .write_stream = write_path
 };
 
 int probe(void)

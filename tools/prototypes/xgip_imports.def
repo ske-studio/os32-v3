@@ -44,6 +44,12 @@
       "irq": true
     },
     {
+      "symbol": "kmemset",
+      "source": "sys/kern/kstring.h",
+      "context": "normal",
+      "irq": true
+    },
+    {
       "symbol": "usb_ctrl_cancel_owner",
       "source": "sys/dev/usb/usb_core.h",
       "context": "normal",

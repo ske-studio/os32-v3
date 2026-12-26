@@ -3,6 +3,11 @@
 > 状態: **現行 (2026-11-18)** — 出所: TASK_S4・TASK_S5 (S5-W) の契約を今のソースと照らして要約
 ソース: `userland/gshell/src/settings.rs` (`load`・`consume`・`save`・`on_ok`・`request_open`・`status_lines`)・`userland/gshell/src/modal.rs` (設定ダイアログ `layout_settings`・`settings_key`・`draw_clipped`)・`userland/gshell/src/taskbar.rs` (`format_clock`・`clock_rect_for`)
 
+ポインタの選択は設定 DB の外で扱う。`os32gui mouse` は保存値を `real` / `keys` で表示し、`os32gui mouse real` / `os32gui mouse keys` は
+`/etc/system.cfg` の `GUI_MOUSE` に `REAL` / `KEYS` を保存する。成功時は `GUI_MOUSE=KEYS (system.cfg)` などの保存内容と、次の GUI 起動から有効になる旨を表示する。
+Start → Settings... の「ポインタ」は開くたびに保存値を表示する。OK で選択が保存値か動作中の値のどちらかと違えば保存し、成功するとすぐ切り替わる。
+未設定・不正値・読取失敗は REAL。保存失敗時は元の入力を維持し、操作音と同じ経路でエラーを示す。
+
 gshell は設定レジストリの消費者で、`gshell` scope の key を読み書きする。library の約束 (接続は同時 1 本、open から close の間に yield しない、X4・IRQ・描画 callback から呼ばない) は `docs/design/userland/lib/cfg/libos32cfg.md` の「設定レジストリの全体の約束」。
 
 | key | 意味 | 既定 | 範囲外の扱い |

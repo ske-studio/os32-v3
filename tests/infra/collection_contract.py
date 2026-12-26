@@ -103,7 +103,7 @@ FIXED_MUTATIONS = {
         "dev_info_unbounded drop_stat64_path kapi_range_copy_tail kapi_range_skip_shared_tail "
         "kapi_range_ignore_rw kapi_range_foreign_payload kapi_range_table_payload"
     ).split(),
-    ("fatx_host", "pc98"): ["fatx_hd_base", "fatx_bpb_fix", "fatx_media_gen"],
+    ("fatx_host", "pc98"): ["fatx_hd_base", "fatx_bpb_fix", "fatx_write_protected", "fatx_media_gen"],
     ("usb_bulk_host", "pc98"): ["free_ext_buf", "keep_halt_toggle"],
     ("input_kbd_diag", "pc98"): (
         "native_stop_direct usb_stop_direct double_route_stop product_keyboard_ring "
@@ -148,6 +148,18 @@ FIXED_MUTATIONS = {
     ).split(),
     ("c_dialect", "pc98"): (
         "sqlite_language weaken_vla"
+    ).split(),
+    ("gfx2_wm_gx", "pc98"): (
+        "silent_fullscreen wm_mouse_lost_release wm_se_off_open wm_se_off_stop "
+        "wm_se_cui wm_se_fullscreen wm_screen_reenumerate wm_screen_timeout "
+        "wm_skip_key wm_reread_key wm_hide_warning wm_old_dimensions "
+        "modal_no_cancels editor_overwrite_no editor_cancel_quits editor_load_cap_short "
+        "editor_failed_open_resets editor_saves_in_place editor_unbuffered_save editor_truncate_on_nospc "
+        "editor_save_continues_after_error mouse_ok_loses_preedit boot_save_same wm_drop_pending "
+        "wm_skip_empty_fill wm_clear_empty_early gshell_start_open gshell_start_close "
+        "wm_px_cirrus wm_skip_bin wm_open_with_args wm_hide_plain_cursor "
+        "wm_cursor_skip_free wm_run_full_box wm_move_recompose wm_move_frame_edges "
+        "wm_move_ignore_copy"
     ).split(),
     ("gfx_provider_boundary", "pc98"): (
         "gfx2_probe_unready gfx_ver_premature_target gfx_ver_lost_saved_target gfx_pc98_direct_data gfx_repeat_enumeration "

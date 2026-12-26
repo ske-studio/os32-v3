@@ -6,6 +6,7 @@
 #include "shell.h"
 #include "cmd_fs_shared.h"
 #include "msg_sh.h"
+#include "msg_common.h"
 #include "config.h"
 #include "os32/help.h"
 #include <stdio.h>
@@ -245,6 +246,16 @@ const char *shell_get_path(void)
 /*    cmd 2> file    stderr を file に書き込み                              */
 /*    cmd > file 2>&1   stdout+stderr を file に                           */
 /* ======================================================================== */
+static int redirect_output(int fd, const char *target, int mode)
+{
+    int rc = g_api->sys_redirect_fd(fd, target, mode);
+    if (rc == OS32_ERR_ROFS)
+        sh_msg(ATTR_RED, M_CANNOT_CREATE, "redirect", target, os32_msg(M_FS_ROFS));
+    else if (rc < 0)
+        sh_msg(ATTR_RED, M_REDIRECT_OPEN, target);
+    return rc;
+}
+
 static int apply_redirects(int argc, char **argv)
 {
     int i, out_idx;
@@ -265,10 +276,7 @@ static int apply_redirects(int argc, char **argv)
                 sh_msg(ATTR_RED, M_REDIRECT_MISSING);
                 return -1;
             }
-            if (g_api->sys_redirect_fd(1, target, FD_REDIR_APPEND) < 0) {
-                sh_msg(ATTR_RED, M_REDIRECT_OPEN, target);
-                return -1;
-            }
+            if (redirect_output(1, target, FD_REDIR_APPEND) < 0) return -1;
             sh_redirect_mark();
             continue;
         }
@@ -284,10 +292,7 @@ static int apply_redirects(int argc, char **argv)
                 sh_msg(ATTR_RED, M_REDIRECT_MISSING);
                 return -1;
             }
-            if (g_api->sys_redirect_fd(1, target, FD_REDIR_WRITE) < 0) {
-                sh_msg(ATTR_RED, M_REDIRECT_OPEN, target);
-                return -1;
-            }
+            if (redirect_output(1, target, FD_REDIR_WRITE) < 0) return -1;
             sh_redirect_mark();
             continue;
         }
@@ -328,10 +333,7 @@ static int apply_redirects(int argc, char **argv)
                 sh_msg(ATTR_RED, M_REDIRECT_MISSING);
                 return -1;
             }
-            if (g_api->sys_redirect_fd(2, target, FD_REDIR_WRITE) < 0) {
-                sh_msg(ATTR_RED, M_REDIRECT_OPEN, target);
-                return -1;
-            }
+            if (redirect_output(2, target, FD_REDIR_WRITE) < 0) return -1;
             sh_redirect_mark();
             continue;
         }

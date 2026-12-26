@@ -390,7 +390,7 @@ pub(crate) fn capture_keyboard_observed(st: &mut GuiState, ctx: Ctx) -> bool {
             }
             continue;
         }
-        if ctx.wm_ui() && kbdnav::pre(st, scan, down, mods) { continue; }
+        if ctx.wm_ui() && kbdnav::pre(st, scan, down) { continue; }
         if (SC_SHIFT..=SC_CTRL).contains(&scan) || (scan == SC_STOP && mods & MOD_CTRL != 0) {
             continue;
         }
@@ -533,6 +533,14 @@ fn capture_mouse(st: &mut GuiState, ctx: Ctx, end_batch: bool) {
     unsafe {
         (os32api::api().mouse_poll)(&mut mi as *mut MouseInfo as *mut u8);
     }
+    if st.kn.mk_on {
+        crate::wheel::discard(st);
+        // 独占解除後はテンキーで動かした位置にカーソルを戻す。
+        if !end_batch && st.excl.open(crate::excl::MOUSE) && !crate::fullscreen::active() {
+            crate::excl::restore_mouse_baseline(st, 0, st.mouse_x, st.mouse_y);
+        }
+        return;
+    }
     crate::wheel::read(st);
     // Observe physical edges in Pump too.
     if mi.buttons & !st.stop_mouse_buttons != 0 {
@@ -546,8 +554,6 @@ fn capture_mouse(st: &mut GuiState, ctx: Ctx, end_batch: bool) {
     if end_batch || !st.excl.open(crate::excl::MOUSE) || crate::fullscreen::active() {
         st.mouse_x = mi.x as i32;
         st.mouse_y = mi.y as i32;
-        st.real_x = st.mouse_x;
-        st.real_y = st.mouse_y;
         st.excl.mouse_baseline = true;
         st.prev_buttons = 0;
         st.click_button = 0;
@@ -555,15 +561,7 @@ fn capture_mouse(st: &mut GuiState, ctx: Ctx, end_batch: bool) {
         crate::wheel::dispatch(st, ctx, st.mouse_x, st.mouse_y, true);
         return;
     }
-    /* 位置は**実マウスが動いたときだけ**実マウスの値へ (最後に動いた方が勝つ)。
-     * マウスキー (票 KBD_NAV §1-3) が動かした位置を、止まっている実マウスの
-     * 値で毎周巻き戻さない。 */
-    let rx = mi.x as i32;
-    let ry = mi.y as i32;
-    let real_moved = rx != st.real_x || ry != st.real_y;
-    st.real_x = rx;
-    st.real_y = ry;
-    let (mx, my) = if real_moved { (rx, ry) } else { (st.mouse_x, st.mouse_y) };
+    let (mx, my) = (mi.x as i32, mi.y as i32);
     let moved = mx != st.mouse_x || my != st.mouse_y;
     st.mouse_x = mx;
     st.mouse_y = my;
@@ -587,9 +585,6 @@ fn capture_mouse(st: &mut GuiState, ctx: Ctx, end_batch: bool) {
     let rup_edge = released & MOUSE_BTN_RIGHT != 0;
     let pointer_motion = moved && changed_buttons & (MOUSE_BTN_LEFT | MOUSE_BTN_RIGHT) == 0
         && pressed == 0 && released == 0;
-    /* アプリへ配る `buttons` は実マウスと合成ボタン (マウスキー) の和。 */
-    let pbtn = btn | st.synth_buttons;
-
     /* ---- モーダル中は宛先をダイアログに限定する (契約 U4) ---- */
     if modal::is_open() {
         if moved {
@@ -642,7 +637,7 @@ fn capture_mouse(st: &mut GuiState, ctx: Ctx, end_batch: bool) {
              * 溜まり、`OP_WAIT` は `ring::pending > 0` で毎回すぐ戻る = アプリは
              * 二度と眠らず PIT の速さで回り続ける (v1.2 G3 実測: 無操作で毎秒
              * 33 周、マウス移動中は毎秒 2000 周)。契約 P と U5 の趣旨に反する。 */
-            forward_pointer(st, mx, my, pbtn);
+            forward_pointer(st, mx, my, btn);
         }
     } else {
         // Pump は前面アプリに配れるエッジだけを処理する。
@@ -669,7 +664,7 @@ fn capture_mouse(st: &mut GuiState, ctx: Ctx, end_batch: bool) {
         }
         if pointer_motion {
             /* X3 と同じ理由で `moved` が要る (上のコメント)。 */
-            forward_pointer(st, mx, my, pbtn);
+            forward_pointer(st, mx, my, btn);
         }
     }
     crate::wheel::dispatch(st, ctx, mx, my, false);
@@ -728,8 +723,7 @@ pub fn move_x3(st: &mut GuiState, x: i32, y: i32) {
     } else {
         cursor::move_to(st, x, y);
     }
-    let b = st.prev_buttons | st.synth_buttons;
-    forward_pointer(st, x, y, b);
+    forward_pointer(st, x, y, st.synth_buttons);
 }
 
 /// このボタンエッジは WM の状態機械 (X3) が処理すべきものか。

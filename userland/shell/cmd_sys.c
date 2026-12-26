@@ -455,6 +455,28 @@ static int cmd_kdebug(int argc, char **argv)
 static int cmd_os32gui(int argc, char **argv)
 {
     const char *timeout = "0";
+    if (argc >= 2 && str_eq(argv[1], "mouse")) {
+        if (argc == 2) {
+            char value[5];
+            int keys = g_api->bootcfg_get("GUI_MOUSE", value, sizeof(value)) == 1 &&
+                       str_eq(value, "KEYS");
+            g_api->kprintf(ATTR_GREEN, "%s\n", keys ? "keys" : "real");
+            return SH_STATUS_OK;
+        }
+        if (argc != 3 || (!str_eq(argv[2], "real") && !str_eq(argv[2], "keys"))) {
+            shell_print_help(argv[0]);
+            return SH_STATUS_USAGE;
+        }
+        const char *value = str_eq(argv[2], "keys") ? "KEYS" : "REAL";
+        int rc = cfg_set_key("GUI_MOUSE", value);
+        if (rc == 0) {
+            g_api->kprintf(ATTR_GREEN, "GUI_MOUSE=%s (system.cfg)\n", value);
+            sh_msg(ATTR_GREEN, M_GUI_MOUSE_NEXT);
+        } else {
+            sh_msg(ATTR_RED, M_GUI_WRITE);
+        }
+        return rc == BOOTCFG_TOO_LONG ? SH_STATUS_ERROR : SH_STATUS_OK;
+    }
     if (argc >= 2 && !str_eq(argv[1], "-t")) {
         int rc;
         if (argc != 2) {
@@ -747,7 +769,7 @@ static const ShellCmd sys_cmds[] = {
     { "dev",    cmd_lsblk,    "",              M_HELP_DEV },
     { "ide",    cmd_ide,    "[0-3]",         M_HELP_IDE },
     { "format", cmd_format, "<0-3|hdN|lo0-lo3|ud0-ud1> [SECTORS] | hdUpN [ext2|fat]", M_HELP_FORMAT },
-    { "os32gui",cmd_os32gui,"[on|off|-t seconds]", M_HELP_OS32GUI },
+    { "os32gui",cmd_os32gui,"[on|off|-t seconds|mouse [real|keys]]", M_HELP_OS32GUI },
     { "gfxmode",cmd_gfxmode,"<backend>|list [bpp]|monitor [<h-h> <v-v> <MHz>|none]|test <bpp>|test <WxH> [bpp] [Hz]|set <bpp>|set <WxH> [bpp] [Hz]|set default|diag stripes|altwin|off",M_HELP_GFXMODE },
     { "gfinit", shell_cmd_gfinit, "inspect <sid> | abort <sid> --allow-write", M_HELP_GFINIT },
     { "gf2", shell_cmd_gf2, "status|start|reference|stop|recover|cycle|bad-handle|bad-method|vblank", M_HELP_GF2 },

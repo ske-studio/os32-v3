@@ -216,11 +216,8 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8, api: *mut KernelAPI)
     }
     st.mouse_x = st.screen_w / 2;
     st.mouse_y = st.screen_h / 2;
-    st.real_x = st.mouse_x;
-    st.real_y = st.mouse_y;
     cursor::install(st);
-    /* カナをロックしたまま GUI に入った場合 (票 KBD_NAV §1-5)。 */
-    kbdnav::init(st);
+    st.kn.mk_on = modal::boot::mouse_keys();
     st.inited = true;
 
     /* WM を登録する (契約 T1)。以後アプリの gui_call がここへ来る。

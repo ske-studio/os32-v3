@@ -271,7 +271,7 @@ pub(super) fn next(st: &mut GuiState, ctx: Ctx, space_ok: bool, captured: &mut b
         kbdnav::pump_delivered_make(st, scan);
     }
 
-    /* 修飾キーとして捨てる**前**に: カナ (マウスキーの切り替え) と、GRPH+TAB
+    /* 修飾キーとして捨てる**前**に: GRPH+TAB
      * 切り替え中の GRPH の離し (票 KBD_NAV §1-2 / §1-5)。 */
     if evaluated && wm_action {
         if down && st.excl.open(crate::excl::KBD) {

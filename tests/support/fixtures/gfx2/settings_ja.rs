@@ -21,7 +21,7 @@ fn settings_ja() {
     for alt in [false, true] {
         for row in 0..SET_ROWS {
             let mut buf = [0; SET_ROW_CAP];
-            let n = settings_row_text(15, alt, alt as u8, alt, alt, row, alt, &mut buf);
+            let n = settings_row_text(15, alt, alt as u8, alt, alt, alt, row, alt, &mut buf);
             let label = &buf[..n];
             let text = std::str::from_utf8(label).unwrap();
             let cols: i32 = text.chars().map(|c| if c.is_ascii() { 1 } else { 2 }).sum();

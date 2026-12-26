@@ -15,10 +15,16 @@ from tools.module_schema import HEADER_FIELDS
 
 OUT = Path("build/out")
 TABLE = OUT / "usb/usb_class.o"
+USB = Path("sys/dev/usb")
+PADS = [("xgip", [USB / "xgip_body.c", USB / "usbkbd_body.c", USB / "usbmouse_body.c"]),
+        ("xusb", ["sys/hal/input/pad2_core.c", USB / "hid_report.c", USB / "usb_enum.c", USB / "usb_cfgparse.c",
+                  USB / "usb_xfer.c", USB / "usb_detach.c", USB / "ohci_done.c", USB / "xgip_pad.c"])]
 KHEAP = ["-Itests/support/fixtures/input_policy", "-Isys/arch/x86", "-Isys/platform/pc98", "-Isys/kern/mm", "-Isys/kern/irq", "-Isys/hal/time"]
 
 
 def build(config):
+    if config == "powermac":
+        return
     make(str(OUT / "xgip.mod"), str(OUT / "r1/xgip.mod"))
 
 
@@ -51,7 +57,27 @@ def pairs(meta):
             raise Failure("XGIP kernel pair")
 
 
+def classes_on_powermac():
+    """The same wire and descriptor bytes on a big-endian CPU."""
+    cc = Path(os.environ["PPC_CROSS_DIR"]) / "bin/powerpc-elf-gcc"
+    fixture, usb = Path("tests/support/fixtures/input_policy"), Path("sys/dev/usb")
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, extra in PADS:
+            exe = Path(tmp) / name
+            subprocess.run([cc, "-O2", "-ffreestanding", "-fno-builtin", "-nostdlib", "-static",
+                            "-msdata=none", "-msoft-float", "-D__cdecl=", "-ffunction-sections",
+                            "-Wl,--gc-sections,--defsym,memset=kmemset,--defsym,memcpy=kmemcpy",
+                            "-I.", "-I" + str(fixture), "-Isys/arch/ppc", "-Isys/include", "-Isys/kern",
+                            "-Isdk/include/os32", "sys/kern/kstring_c.c", fixture / "entry.S",
+                            usb / "usb_class.c", fixture / (name + ".c"), *extra, "-o", exe], check=True)
+            run = subprocess.run(["qemu-ppc", exe], timeout=10)
+            if run.returncode:
+                raise Failure(f"{name} assertion {run.returncode} failed")
+
+
 def verify(config):
+    if config == "powermac":
+        return classes_on_powermac()
     make(str(TABLE), str(OUT / "xgip/xgip_imports.json"))
     meta = pad_imports()
     cc = Path(os.environ["CROSS_DIR"]) / "bin/i386-elf-gcc"
@@ -62,11 +88,7 @@ def verify(config):
                   "-I.", "-Isys/include", "-Isys/kern", "-Isdk/include/os32",
                   "sys/kern/kstring_c.c", fixture / "entry.S", TABLE]
         usb = Path("sys/dev/usb")
-        enumeration = ["-I" + str(fixture), "-Isys/arch/x86", "sys/hal/input/pad2_core.c",
-                       usb / "hid_report.c", usb / "usb_enum.c", usb / "usb_cfgparse.c", usb / "usb_xfer.c",
-                       usb / "usb_detach.c", usb / "ohci_done.c", usb / "xgip_pad.c"]
-        classes = ["-Isys/arch/x86", usb / "xgip_body.c", usb / "usbkbd_body.c", usb / "usbmouse_body.c"]
-        for name, extra in [("xgip", classes), ("xusb", enumeration),
+        for name, extra in [*((name, ["-I" + str(fixture), "-Isys/arch/x86", *files]) for name, files in PADS),
                             ("usb_clock", ["-Isys/arch/x86", usb / "usb_service.c", usb / "usb_xfer.c"]),
                             ("usb_kheap", KHEAP)]:
             exe = Path(tmp) / name

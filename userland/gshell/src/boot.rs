@@ -88,6 +88,17 @@ pub(super) fn lang_ja() -> bool {
     boot_state().ja
 }
 
+pub fn mouse_keys() -> bool {
+    let mut value = [0; VALUE_CAP];
+    let rc = unsafe { (os32api::api().bootcfg_get)(b"GUI_MOUSE\0".as_ptr(), value.as_mut_ptr(), VALUE_CAP as u32) };
+    rc == 1 && value.starts_with(b"KEYS\0")
+}
+
+pub fn save_mouse(keys: bool) -> i32 {
+    let value = if keys { b"KEYS\0" } else { b"REAL\0" };
+    unsafe { bootcfg_save(os32api::api(), b"GUI_MOUSE\0".as_ptr(), value.as_ptr(), 0) }
+}
+
 pub fn sound_on() -> bool {
     let mut value = [0; VALUE_CAP];
     let rc = unsafe { (os32api::api().bootcfg_get)(b"UISND\0".as_ptr(), value.as_mut_ptr(), VALUE_CAP as u32) };

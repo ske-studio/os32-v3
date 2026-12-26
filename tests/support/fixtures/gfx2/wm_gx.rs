@@ -13,6 +13,10 @@ struct Trace {
     test_exit: u32,
     labels: Vec<u8>,
     lang_ja: bool,
+    mouse_mode: Option<&'static [u8]>,
+    physical: bool,
+    mouse_exclusive: bool,
+    kana: std::collections::VecDeque<u32>,
     uisnd: Option<&'static [u8]>,
     words: Vec<(Vec<u8>, Vec<u8>)>,
     ime_pending: Vec<u8>,
@@ -50,8 +54,8 @@ extern "C" {
 
 unsafe extern "C" fn read_mode(key: *const u8, out: *mut u8, cap: u32) -> i32 {
     let name = std::ffi::CStr::from_ptr(key.cast()).to_bytes();
-    if name == b"UISND" {
-        let Some(value) = trace(|t| t.uisnd) else { return 0; };
+    if name == b"UISND" || name == b"GUI_MOUSE" {
+        let Some(value) = trace(|t| if name == b"UISND" { t.uisnd } else { t.mouse_mode }) else { return 0; };
         assert!(cap as usize >= value.len(), "UISND capacity");
         ptr::copy_nonoverlapping(value.as_ptr(), out, value.len());
         return 1;
@@ -661,9 +665,22 @@ fn sound_api(api: &mut KernelAPI) {
     unsafe extern "C" fn zero() -> u32 { 0 }
     unsafe extern "C" fn none() -> i32 { 0 }
     unsafe extern "C" fn focus(_: i32) -> i32 { 0 }
-    unsafe extern "C" fn state(_: *mut IN2_WmState) -> i32 { 0 }
+    unsafe extern "C" fn state(out: *mut IN2_WmState) -> i32 {
+        (*out).excl = trace(|t| if t.mouse_exclusive { crate::excl::MOUSE } else { 0 });
+        0
+    }
     unsafe extern "C" fn status(_: *mut IN2_Status) -> i32 { 0 }
-    unsafe extern "C" fn key(_: *mut os32api::kbd_policy::KbdPolicyKey, _: u32) -> i32 { 0 }
+    unsafe extern "C" fn key(out: *mut os32api::kbd_policy::KbdPolicyKey, _: u32) -> i32 {
+        let Some(scan) = trace(|t| t.kana.pop_front()) else { return 0; };
+        (*out).sc_down_repeat = scan;
+        (*out).keysym = match scan as u8 {
+            0x47 => b'5' as u32,
+            0x4e => b'0' as u32,
+            _ => 0,
+        };
+        (*out).physical_mods = if scan == 0x72 { 0 } else { 4 };
+        1
+    }
     unsafe extern "C" fn noop(_: *mut u8) {}
     unsafe extern "C" fn clear() {}
     unsafe extern "C" fn active(_: i32) {}
@@ -701,9 +718,17 @@ fn sound_api(api: &mut KernelAPI) {
     api.host_notice_serial = zero;
     api.kbd_dropped_count = zero;
     api.kbd_policy_key_read = key;
+    api.kbd_is_pressed = focus;
     api.in2_wm_state = state;
     api.in2_status = status;
-    api.mouse_poll = noop;
+    unsafe extern "C" fn poll(out: *mut u8) {
+        if trace(|t| t.physical) {
+            // MouseInfo: x, y, dx, dy, buttons, mode
+            ptr::copy_nonoverlapping([41i16, 50, 0, 0].as_ptr().cast(), out, 8);
+            *out.add(8) = 1;
+        }
+    }
+    api.mouse_poll = poll;
     api.av_focus_set = focus;
     api.exec_stop_culprit = none;
     api.launch_pending = none;
@@ -720,6 +745,153 @@ fn sound_api(api: &mut KernelAPI) {
 
 fn sound_events() -> Vec<&'static str> {
     trace(|t| std::mem::take(&mut t.sound))
+}
+
+fn mouse_modes() {
+    use crate::{cursor, excl, input::{capture, capture_keyboard, Ctx}, kbdnav, modal, ring, settings, slot};
+    use os32api::{gui::proto::*, kbd_policy::KBD_POLICY_SC_REPEAT};
+
+    let st = &mut wm::GuiState::NEW;
+    wm::read_screen_info(st);
+    st.inited = true;
+    for value in [None, Some(&b"KEYS!\0"[..]), Some(b"KEYS\0"), Some(b"REAL\0")] {
+        trace(|t| t.mouse_mode = value);
+        assert_eq!(modal::boot::mouse_keys(), value == Some(b"KEYS\0"));
+    }
+
+    static mut SLOT: [u32; GUI_SLOT_SIZE / 4] = [0; GUI_SLOT_SIZE / 4];
+    st.shm_base = u32::try_from(ptr::addr_of_mut!(SLOT) as usize).unwrap() - wm::GUI_SHM_OFFSET;
+    let app = st.alloc_slot(2).unwrap();
+    slot::init_header(st, app);
+    st.z_count = 1;
+    let w = &mut st.windows[0];
+    (w.used, w.visible, w.owner, w.gen, w.w, w.h) = (true, true, 2, 1, 200, 150);
+    let window = st.front_id();
+    // This window never drains its short ring, so entry zero stays at the head.
+    let events = |st: &wm::GuiState| {
+        let p = slot::ring_ptr(st, app).cast::<GuiEvent>();
+        (0..ring::pending(st, app))
+            .map(|i| unsafe { p.add(i as usize).read_unaligned() })
+            .filter(|ev| ev.window == window && matches!(ev.kind, GUI_EV_BUTTON | GUI_EV_KEY | GUI_EV_TEXT))
+            .map(|ev| (ev.kind, ev.sub, ev.payload[if ev.kind == GUI_EV_BUTTON { 4 } else { 0 }]))
+            .collect::<Vec<_>>()
+    };
+    excl::observe(st);
+    excl::settle(st);
+    assert!(st.excl.open(excl::MOUSE));
+    cursor::install(st);
+    let ime = crate::fep::is_on();
+    trace(|t| t.kana.extend([0x172, 0x147, 0x47, 0x72]));
+    capture(st, Ctx::Pump);
+    assert_eq!(st.pending_raw_n, 4);
+    capture(st, Ctx::Wait);
+    assert_eq!(st.pending_raw_n, 0);
+    assert_eq!(crate::fep::is_on(), ime);
+    assert!(!st.kn.mk_on && !kbdnav::is_wm_raw(st, 0x147 | (4 << 9)));
+    assert!(!kbdnav::on_key(st, 0x47, true, 4, true));
+    assert_eq!(crate::input::translate(0x47, 4), b'5');
+    capture(st, Ctx::Wait);
+    // Drop the earlier Kana/5 sequence before observing the press.
+    slot::init_header(st, app);
+    trace(|t| t.physical = true);
+    capture(st, Ctx::Wait);
+    let down = (GUI_EV_BUTTON, 1, 1);
+    let up = (GUI_EV_BUTTON, 0, 1);
+    assert_eq!(events(st), [down]);
+    for keys in [true, false] {
+        let before = events(st).len();
+        assert_eq!(events(st).last(), Some(&down));
+        trace(|t| t.boot_writes.clear());
+        assert!(modal::open_wm_settings(st, &settings::GuiCfg::NEW));
+        for _ in 0..7 { modal::on_key(st, 0x3d, 0, 0); }
+        modal::on_key(st, 0x34, 0, 0);
+        assert!(modal::on_key(st, 0x1c, 0, 0));
+        assert!(settings::consume_boot(st));
+        assert_eq!(st.kn.mk_on, keys);
+        let value = if keys { b"KEYS" } else { b"REAL" };
+        trace(|t| {
+            assert_eq!(t.boot_writes, [(b"GUI_MOUSE".to_vec(), value.to_vec(), 0)]);
+            t.mouse_mode = Some(if keys { b"KEYS\0" } else { b"REAL\0" });
+        });
+        assert_eq!(&events(st)[before..], &[up], "mouse mode release");
+        assert_eq!((st.prev_buttons, st.click_button, st.delivered_button, st.synth_buttons), (0,0,0,0));
+        let pos = (st.mouse_x, st.mouse_y);
+        pending_wheel(st);
+        for ctx in [Ctx::Pump, Ctx::Wait] {
+            capture(st, ctx);
+            assert_eq!(&events(st)[before..], &[up]);
+            assert_eq!((st.mouse_x, st.mouse_y), if keys { pos } else { (41, 50) });
+            assert_eq!((st.prev_buttons, st.delivered_button, st.wheel_acc, trace(|t| t.wheel)), (0,0,0,0));
+        }
+        if keys {
+            assert!(kbdnav::on_key(st, 0x48, true, 0, true));
+            let moved = (st.mouse_x, st.mouse_y);
+            assert_ne!(moved, pos);
+            for exclusive in [true, false] {
+                trace(|t| t.mouse_exclusive = exclusive);
+                excl::observe(st);
+                excl::settle(st);
+                capture(st, Ctx::Wait);
+                assert_eq!(st.cursor.shown, !exclusive);
+            }
+            assert_eq!((st.cursor.x, st.cursor.y), moved);
+            trace(|t| assert!(t.shown && t.pos == moved));
+            trace(|t| t.kana.push_back(0x14e));
+            capture(st, Ctx::Wait);
+            assert_eq!(events(st), [down, up, down]);
+        }
+    }
+    trace(|t| {
+        t.physical = false;
+        t.kana.extend([0x14e | KBD_POLICY_SC_REPEAT, 0x4e]);
+    });
+    capture_keyboard(st, Ctx::Wait);
+    assert_eq!(events(st), [down, up, down, up], "held keypad 0 leaked");
+    trace(|t| t.kana.extend([0x14e, 0x4e]));
+    capture_keyboard(st, Ctx::Wait);
+    assert_eq!(&events(st)[4..], &[
+        (GUI_EV_KEY, 1, 0x4e), (GUI_EV_TEXT, 1, b'0'), (GUI_EV_KEY, 0, 0x4e),
+    ]);
+
+    // A terminal changed the saved mode while this GUI was running.
+    trace(|t| {
+        t.mouse_mode = Some(b"KEYS\0");
+        t.boot_writes.clear();
+    });
+    assert!(modal::open_wm_settings(st, &settings::GuiCfg::NEW));
+    modal::on_key(st, 0x1c, 0, 0);
+    assert!(settings::consume_boot(st) && st.kn.mk_on, "apply saved mouse mode");
+    trace(|t| assert_eq!(t.boot_writes, [(b"GUI_MOUSE".to_vec(), b"KEYS".to_vec(), 0)]));
+
+    // The shell saved REAL. Hold keypad 5 on the dialog's OK button.
+    trace(|t| t.mouse_mode = Some(b"REAL\0"));
+    assert!(modal::open_wm_settings(st, &settings::GuiCfg::NEW));
+    let ok = modal::settings_hit_rects().2;
+    (st.mouse_x, st.mouse_y) = (ok.x + ok.w / 2, ok.y + ok.h / 2);
+    trace(|t| t.kana.push_back(0x147));
+    capture(st, Ctx::Wait);
+    assert!(!modal::is_open());
+    assert!(settings::consume_boot(st) && !st.kn.mk_on);
+    let n = ring::pending(st, app);
+    trace(|t| t.kana.extend([0x147 | KBD_POLICY_SC_REPEAT, 0x47]));
+    capture_keyboard(st, Ctx::Wait);
+    assert_eq!(ring::pending(st, app), n, "held keypad 5 leaked");
+    // Selecting the live mode must also replace a different saved mode.
+    trace(|t| {
+        t.mouse_mode = Some(b"KEYS\0");
+        t.boot_writes.clear();
+    });
+    assert!(modal::open_wm_settings(st, &settings::GuiCfg::NEW));
+    for _ in 0..7 { modal::on_key(st, 0x3d, 0, 0); }
+    modal::on_key(st, 0x34, 0, 0);
+    modal::on_key(st, 0x1c, 0, 0);
+    assert!(settings::consume_boot(st) && !st.kn.mk_on);
+    trace(|t| {
+        assert_eq!(t.boot_writes, [(b"GUI_MOUSE".to_vec(), b"REAL".to_vec(), 0)]);
+        t.mouse_mode = None;
+    });
+    cursor::hide(st);
+    crate::multiapp::reset();
 }
 
 fn sound_handoffs() {
@@ -750,6 +922,7 @@ fn sound_handoffs() {
                 trace(|t| t.uisnd = value);
                 assert_eq!(modal::boot::sound_on(), value != Some(b"0\0"), "UISND default");
             }
+            mouse_modes();
             se::request(se::SE_NOTICE);
             se::step(&mut se::Api);
             assert_eq!(sound_events(), ["open", "notice"], "sound before Settings");

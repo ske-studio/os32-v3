@@ -35,7 +35,7 @@ OS32カーネルは内蔵シェルを持たず、起動時に外部プログラ�
 | `hdprep` | `hdprep [DRIVE] [MB]`。DRIVE は内蔵 0〜3、拡張 hdN (4〜2147483647、先頭ゼロ不可、現在は未対応)。MB は 8〜131072 MiB、省略時は置けるだけ。1 語の拡張番号 `hdN` もドライブ指定で容量は既定。1 語の `1` は hd1 に置けるだけ、`032` は既定の HDD に 32 MiB を要求する | HDD に ext2 の一時置き場を作る。ドライブを省くと PC-98 は hd0、PowerMac は ATA unit 0〜3 中の HDD 1 台を自動選択。対象と範囲を見て `yes` で進む。詳しくは `help hdprep`。 |
 | `usbstat` | `usbstat` | OHCI の状態を表示 (kdebug) |
 | `sndreset` | `sndreset` | 音源のリセット。詳細は [sndreset.1](manpages/sndreset.1) |
-| `os32gui` | `os32gui [on\|off\|-t 秒]` | GUI シェル (/bin/gshell.bin) へ切り替え / 起動時 GUI の既定を `/etc/system.cfg` に書く (GUI v1.1 K4) |
+| `os32gui` | `os32gui [on\|off\|-t 秒\|mouse [real\|keys]]` | GUI シェル (/bin/gshell.bin) へ切り替え / 起動時 GUI の既定を `/etc/system.cfg` に書く (GUI v1.1 K4) |
 | `gfxmode` | `gfxmode [候補]` | 引数なしで Settings の起動ページと同じ表から一覧または理由を表示。候補を指定すると次回起動のグラフィクスバックエンドを `/etc/system.cfg` の `GFX`（文字列） に書く (GUI v1.1 H2b) |
 | `lang` | `lang [en\|ja]` | 表示の言語を見る / `/etc/system.cfg` の `LANG`（文字列）に書く。次に始めるプログラムから効く。未設定と辞書の無い時は英語 ([os32_msg](design/lib/os32_msg.md)) |
 | `kdebug` | `kdebug [on\|off]` | 設定値と部品の実状態を表示 / 次回起動の `KDEBUG`（整数 1・0） を `/etc/system.cfg` に書く (KAPI v75) |
@@ -290,6 +290,10 @@ UTF-8マルチバイト文字の入力・表示 (`shell_print_utf8`) に対応�
 
 `os32gui -t 秒` は 0〜21474836 秒を保存して切り替える。引数なしなら既存の秒を 0 にする。
 `sfs lan peer auto` は空文字列を保存する。PowerMac では GFX は表示装置の選択に使われない。
+`os32gui mouse` は保存値を `real` / `keys` で表示し、`os32gui mouse real` / `os32gui mouse keys` は
+`/etc/system.cfg` の `GUI_MOUSE` に `REAL` / `KEYS` を保存する。成功時は `GUI_MOUSE=KEYS (system.cfg)` などの保存内容と、次の GUI 起動から有効になる旨を表示する。
+Start → Settings... の「ポインタ」は保存値を表示する。OK で保存に成功するとすぐ切り替わる。
+
 Start → Settings... の「操作音」は `UISND` (0 切・1 入) に保存し、成功時に反映する。起動時に鍵が無いか読めない時は入。起動音にも効く。
 Start → Settings... → Boot : GFX... でも次回起動の GFX を選べる。確認後に Save を押しても自動再起動はしない。
 両機種で `gfxmode diag stripes|altwin|off` は診断用。PC で GFX が geforce でも GUI が 1 なら自動起動時は pc98。

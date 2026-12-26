@@ -348,17 +348,17 @@ static int sh_is_cui_only(int argc, char **argv)
 #endif
 
 /* 子が戻ったあとの表示。
- * EXITED で EXEC_SUCCESS なら改行のみ、FAULT と ABORTED は "[Process crashed]"。
+ * EXITED で EXEC_SUCCESS なら改行のみ、FAULT と ABORTED は別の診断。
  * NOT_FOUND は with_notfound = 1 (2a、パス直指定) のときだけ "名前: not found"。
  * それ以外は何も出さない。 */
 static void run_cmd_report(int kind, int code, const char *name, int with_notfound)
 {
     if (kind == EXEC_KIND_EXITED && code == EXEC_SUCCESS) {
         g_api->kprintf(ATTR_GREEN, "%s", "\n");
-    } else if (kind == EXEC_KIND_FAULT || kind == EXEC_KIND_ABORTED) {
-        /* 受入 S1b: 表示は今までどおり。分けるのは `$?` の値だけ
-         * (FAULT = 139 / ABORTED = 130)。 */
+    } else if (kind == EXEC_KIND_FAULT) {
         sh_msg(ATTR_RED, M_PROCESS_CRASH);
+    } else if (kind == EXEC_KIND_ABORTED) {
+        sh_msg(ATTR_RED, M_PROCESS_INTERRUPTED);
     } else if (with_notfound && kind == EXEC_KIND_NOT_FOUND) {
         sh_msg(ATTR_RED, M_PROGRAM_MISSING, name);
     }

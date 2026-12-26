@@ -196,6 +196,7 @@ struct State {
     boot_req: Option<u8>,
     lang_req: Option<bool>,
     sound_req: Option<bool>,
+    mouse_req: Option<bool>,
     boot_error: Option<i32>,
     notice: Option<Notice>,
     /* ---- 再読込値 = 編集の起点 (ダイアログを開いた周回の `load()`) ---- */
@@ -218,6 +219,7 @@ impl State {
         boot_req: None,
         lang_req: None,
         sound_req: None,
+        mouse_req: None,
         boot_error: None,
         notice: None,
         base_color: DEFAULT_DESKTOP_COLOR,
@@ -259,7 +261,7 @@ pub fn reset() {
 pub fn pending() -> bool {
     let st = s();
     st.req.is_some() || st.notice.is_some() || st.boot_req.is_some()
-        || modal::screen::pending() || st.lang_req.is_some() || st.sound_req.is_some()
+        || modal::screen::pending() || st.lang_req.is_some() || st.sound_req.is_some() || st.mouse_req.is_some()
         || st.boot_error.is_some()
 }
 
@@ -270,6 +272,10 @@ pub fn request_boot_save(idx: u8) {
 
 pub fn request_lang_save(ja: bool) {
     s().lang_req = Some(ja);
+}
+
+pub fn request_mouse_save(keys: bool) {
+    s().mouse_req = Some(keys);
 }
 
 pub fn request_sound_save(on: bool) {
@@ -285,6 +291,15 @@ pub fn consume_boot(st: &mut GuiState) -> bool {
     if let Some(ja) = s().lang_req.take() {
         let rc = modal::boot::save_lang(ja);
         if rc != 0 {
+            s().boot_error = Some(rc);
+        }
+        did = true;
+    }
+    if let Some(keys) = s().mouse_req.take() {
+        let rc = modal::boot::save_mouse(keys);
+        if rc == 0 {
+            crate::kbdnav::set_mousekeys(st, keys);
+        } else {
             s().boot_error = Some(rc);
         }
         did = true;

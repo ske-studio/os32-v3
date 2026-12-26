@@ -186,6 +186,11 @@ int probe_iso_media(void)
         Iso9660Ctx *ctx = raw;
         if (ctx->volume_size != volume || (unverified && dev->total_sects != 32) ||
             vfs_read("/disc/A", sector, 1) != 1 || sector[0] != volume) return 35;
+        FAIL_IF(vfs_mkdir("/disc/B") != VFS_ERR_ROFS ||
+                vfs_rm("/disc/A") != VFS_ERR_ROFS ||
+                vfs_rename("/disc/A", "/disc/B") != VFS_ERR_ROFS ||
+                vfs_open("/disc/B", O_CREAT | O_WRONLY) != VFS_ERR_ROFS ||
+                vfs_open("/disc/A", O_WRONLY) != VFS_ERR_ROFS, "cd readonly");
         int fd = vfs_open("/disc/A", O_RDONLY);
         if (fd < 0) return 37;
         dev->media_check = check_generation;

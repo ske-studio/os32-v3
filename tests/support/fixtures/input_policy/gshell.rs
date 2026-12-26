@@ -250,8 +250,8 @@ mod kbdnav {
     fn switchable(st: &GuiState, id: u32) -> bool { st.win_by_id(id).is_some() }
     #[cfg(not(legacy_gui))]
     pub fn policy_shortcut(_: &mut GuiState, _: u32, _: bool, _: bool) { unreachable!() }
-    pub fn pre(_: &mut GuiState, _: u8, _: bool, _: u32) -> bool { false }
-    pub fn is_wm_raw(_: &GuiState, raw: i32) -> bool { matches!(raw & 127, 15 | 96 | 115) }
+    pub fn pre(_: &mut GuiState, scan: u8, _: bool) -> bool { scan == 0x72 }
+    pub fn is_wm_raw(_: &GuiState, raw: i32) -> bool { matches!(raw & 127, 15 | 96 | 114 | 115) }
     pub fn pump_delivered_make(_: &mut GuiState, _: u8) {}
     #[cfg(legacy_gui)]
     pub fn on_key(st: &mut GuiState, scan: u8, down: bool, _: u32, _: bool) -> bool {

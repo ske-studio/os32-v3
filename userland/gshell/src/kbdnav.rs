@@ -2,7 +2,7 @@
 //!
 //! 実機 PC-9821Ra266 にバスマウスが無いので、WM の操作とポインタをキーボードだけで
 //! 動かせるようにする。割り当ては **Windows 98 に合わせ**、PC-98 に無いキーだけ
-//! 読み替える (Alt → GRPH、NumLock → カナ)。
+//! 読み替える (Alt → GRPH)。
 //!
 //! | キー | 動作 |
 //! |---|---|
@@ -12,13 +12,10 @@
 //! | GRPH+f･4 | 最前面の窓を閉じる。窓が無ければ Shut Down の確認 |
 //! | GRPH+SPACE | 窓メニュー (元のサイズ / 移動 / サイズ / 最小化 / 最大化 / 閉じる) |
 //! | SHIFT+f･10 | 窓があれば窓へ配る。無ければデスクトップのメニュー |
-//! | カナ (ロック) | マウスキー。テンキー 8 方向でポインタ (CTRL で半分の速度)、5 = 左クリック、- = 右クリック、+ = 左ダブルクリック、0 = 左を押したまま、. = 離す |
+//! | 設定でマウスキーを選択 | マウスキー。テンキー 8 方向でポインタ (CTRL で半分の速度)、5 = 左クリック、- = 右クリック、+ = 左ダブルクリック、0 = 左を押したまま、. = 離す |
 //!
 //! **状態機械は X3 でだけ動かす** (票 §1-4)。X4 (ポンプ) は [`is_wm_raw`] で
 //! 「WM のキーか」だけを判定し、そうなら入力側がその raw 以降を退避する。
-//!
-//! カナの状態は **raw に焼き込まれた KANA ビット**で決める (票 §1-5)。
-//! 現在値 (`kbd_get_modifiers`) を読むのは起動時 ([`init`]) だけ。
 
 use crate::wm::{self, GuiState, Rect};
 use crate::{fullscreen, input, modal, ring, startmenu, taskbar};
@@ -58,7 +55,6 @@ const NP_0: u8 = 0x4E;
 const NP_DOT: u8 = 0x50;
 
 const MOD_SHIFT: u32 = 0x01; /* SHIFT_SHIFT */
-const MOD_KANA: u32 = 0x04; /* SHIFT_KANA */
 const MOD_GRPH: u32 = 0x08; /* SHIFT_GRPH */
 const MOD_CTRL: u32 = 0x10; /* SHIFT_CTRL */
 
@@ -105,7 +101,7 @@ const KM_SIZE: u8 = 2;
 /* ================================================================ */
 
 pub struct KbdNav {
-    /// マウスキー (カナ) がオンか。
+    /// マウスキーがオンか。
     pub mk_on: bool,
     /// 移動キーの連続 make 回数 (加速用)。
     mk_count: u32,
@@ -159,13 +155,6 @@ fn set_consumed(st: &mut GuiState, scan: u8, on: bool) {
     } else {
         st.kn.consumed[s >> 3] &= !(1 << (s & 7));
     }
-}
-
-/// 起動時の初期化: カナをロックしたまま GUI に入った場合に合わせる (票 §1-5)。
-/// **現在値を読むのはここだけ**。
-pub fn init(st: &mut GuiState) {
-    let m = unsafe { (os32api::api().kbd_get_modifiers)() };
-    st.kn.mk_on = (m & MOD_KANA) != 0;
 }
 
 /* ================================================================ */
@@ -395,7 +384,7 @@ pub fn pump_delivered_make(st: &mut GuiState, scan: u8) {
     set_consumed(st, scan, false);
 }
 
-/// 修飾キーとして捨てる**前**に見る。消費したら true (カナの raw)。
+/// 修飾キーとして捨てる**前**に見る。消費したら true。
 /// GRPH が離れたら (break そのもの、または GRPH の無い raw = 取りこぼし)
 /// 切り替えを確定した raw はここで消費する。
 pub fn finish_if_released(st: &mut GuiState, scan: u8, down: bool, mods: u32) -> bool {
@@ -406,21 +395,17 @@ pub fn finish_if_released(st: &mut GuiState, scan: u8, down: bool, mods: u32) ->
     false
 }
 
-pub fn pre(st: &mut GuiState, scan: u8, down: bool, mods: u32) -> bool {
+pub fn pre(st: &mut GuiState, scan: u8, down: bool) -> bool {
     if down {
         /* 新しい make は古い印を消す (印が残って無関係な break を食わない)。 */
         set_consumed(st, scan, false);
     }
-    if scan == SC_KANA {
-        set_mousekeys(st, (mods & MOD_KANA) != 0);
-        return true;
-    }
-    false
+    scan == SC_KANA
 }
 
 /// マウスキーのオン / オフ。オフになったら数えを戻し、押したままの合成ボタンを
 /// その場で離す (ドラッグは落とした位置で終わる、票 §1-5)。
-fn set_mousekeys(st: &mut GuiState, on: bool) {
+pub fn set_mousekeys(st: &mut GuiState, on: bool) {
     if st.kn.mk_on == on {
         return;
     }
@@ -430,8 +415,21 @@ fn set_mousekeys(st: &mut GuiState, on: bool) {
     st.kn.mk_acc_y = 0;
     let tb = taskbar::rect(st);
     st.dirty_screen(tb);
-    if !on {
+    crate::wheel::discard(st);
+    if on {
+        if st.delivered_button != 0 {
+            input::edge_x3(st, st.mouse_x, st.mouse_y, st.delivered_button, false);
+        }
+        st.prev_buttons = 0;
+        st.click_button = 0;
+        st.delivered_button = 0;
+        st.stop_mouse_buttons = 0;
+    } else {
         release_held(st);
+        // OK を押したテンキーのリピートを数字として窓に渡さない。
+        st.suppress_repeat.fill(true);
+        // 復帰時に押されている実ボタンは、離すまで無視する。
+        st.excl.mouse_baseline = true;
     }
 }
 

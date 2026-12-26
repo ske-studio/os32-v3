@@ -460,11 +460,6 @@ pub struct GuiState {
     /// 配送済みの押下。Pump で WM のエッジを保留している間は更新しない。
     pub delivered_button: u8,
     pub wheel_acc: i32,
-    /// 実マウス (`mouse_poll`) の前回値。マウスキー (票 KBD_NAV §1-3) が
-    /// `mouse_x/y` を動かすので、「実マウスが動いたか」はこちらと比べる
-    /// (動いたら実マウスの値から続ける = 最後に動いた方が勝つ)。
-    pub real_x: i32,
-    pub real_y: i32,
     /// マウスキーが押している合成ボタン (MOUSE_BTN_*)。実マウスとは別に持ち、
     /// `prev_buttons` の差分には混ぜない (票 KBD_NAV §1-3)。
     pub synth_buttons: u8,
@@ -552,8 +547,6 @@ impl GuiState {
         click_button: 0,
         delivered_button: 0,
         wheel_acc: 0,
-        real_x: 320,
-        real_y: 200,
         synth_buttons: 0,
         kn: crate::kbdnav::KbdNav::NEW,
         screen_dirty: RectSet::EMPTY,
