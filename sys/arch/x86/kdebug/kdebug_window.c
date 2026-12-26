@@ -2,9 +2,7 @@
 #include "kdebug_window.h"
 #include "memmap.h"
 #include "../../../kern/mm/paging.h"
-#ifndef KPEEK_HOST
 #include "io.h"
-#endif
 #define RECOVER_PAGE_MASK (MEM_PAGE_SIZE - 1U)
 
 static u32 window_hal_irq_save(void *opaque) { (void)opaque; return irq_save(); }

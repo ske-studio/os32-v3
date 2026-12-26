@@ -14,7 +14,7 @@ OS32 は単一利用者・単一タスク・協調切替で攻撃者を想定し
 | V | docs/design/kdebug/gfinit_decode.md |
 | M / A / S | tools/ops/gf_main.md / tools/ops/gf_a4.md / tools/ops/gf_s8.md |
 | W / G | tools/rshell_recover.py / sys/dev/video/geforce/diag/gfinit.c |
-| B / K | gfinit_budget_host.c (旧版 edfe25f1cbb9) / sys/platform/pc98/kdebug/kpeek.c |
+| B / K | gfinit_budget_host.c (旧版 edfe25f1cbb9) / sys/platform/pc98/kdebug/kpeek_pc98.c |
 
 
 ## 当日ユーザーがすること (PM がまとめた要約、2026-10-29)

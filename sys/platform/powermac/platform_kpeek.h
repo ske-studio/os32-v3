@@ -5,7 +5,6 @@
 
 #define paging_is_present(page) kdebug_import_slots.present(page)
 #define paging_pte_flags(page) kdebug_import_slots.flags(page)
-#define PLATFORM_KPEEK_LAN 0
 
 static inline int platform_kpeek_denied(u32 page)
 {

@@ -69,8 +69,6 @@ static u32 kpeek_run(KdebugPeek *req)
     if ((req->addr | req->len) & (w - 1U)) return KDEBUG_PEEK_ARG;
     if (req->addr + (req->len - 1U) < req->addr) return KDEBUG_PEEK_ARG;
     if (req->flags & ~(u32)KDEBUG_PEEK_F_LAN) return KDEBUG_PEEK_ARG;
-    if ((req->flags & KDEBUG_PEEK_F_LAN) && !PLATFORM_KPEEK_LAN)
-        return KDEBUG_PEEK_LAN;
     if (req->space == KDEBUG_PEEK_SPACE_RAM) st = kpeek_ram(req);
     else if (req->space == KDEBUG_PEEK_SPACE_MMIO) st = kpeek_mmio(req);
     else return KDEBUG_PEEK_ARG;
