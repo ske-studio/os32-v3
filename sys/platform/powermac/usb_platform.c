@@ -4,7 +4,6 @@
 #include "arch_io.h"
 #include "usb_boot.h"
 #include "mpic.h"
-#include "sys/kern/irq/irq.h"
 #include "rh_observe.h"
 #include "via_window.h"
 #include "sys/hal/input/usb_input.h"

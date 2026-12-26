@@ -12,7 +12,7 @@
 #ifdef __PPC__
 #include "sys/platform/powermac/input_keymap_backend.c"
 u32 pm_usb_root_count = 1;
-int pm_usb_load(void) { return 0; }
+int usb_load(void) { return 0; }
 void mouse_ext_read_legacy(i16 *x, i16 *y) { *x = *y = 0; }
 void pm_usb_platform_init(u32 hz) { (void)hz; }
 void usbp_log(const char *fmt, ...) { (void)fmt; }

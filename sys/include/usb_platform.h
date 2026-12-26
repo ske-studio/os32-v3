@@ -40,6 +40,8 @@ int usbp_cfg_cmd(const struct usb_pci_fn *f, u16 set, u16 clear);
 /* ISR returns USBP_IRQ_NONE or USBP_IRQ_HANDLED. */
 int usbp_irq_attach(const struct usb_pci_fn *f, int (*isr)(void *), void *arg);
 void usbp_irq_detach(const struct usb_pci_fn *f);
+/* 0 = the machine can register f->irq. */
+int usbp_irq_line(const struct usb_pci_fn *f);
 int usbp_tick_attach(void (*fn)(void));
 void usbp_service_now(void);
 u32 usbp_ms(void);

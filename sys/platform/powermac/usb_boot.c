@@ -93,11 +93,6 @@ static void service_tick(void)
     if (!kmalloc_busy) service();
 }
 
-int pm_usb_load(void)
-{
-    return usb_load();
-}
-
 void pm_usb_scan(void)
 {
     for (u32 root = 0; root < pm_usb_root_count && count < PM_USB_CONTROLLERS; root++) {

@@ -14,7 +14,6 @@
 #include "platform_ver.h"
 #include "io.h"
 #include "sys/dev/pci/pci.h"
-#include "sys/kern/irq/irq.h"
 
 #include "sys/kern/irq/tick.h"
 #include "tick_order.h"
