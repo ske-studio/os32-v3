@@ -27,6 +27,31 @@ static u32 le_read(u32 va) { return __builtin_bswap32(pm_pci_mmio_read32(va)); }
 #ifndef PM_PCI_FAKE_LANE
 #include "ppc_trap.h"
 #include "hwb_instructions.h"
+
+#define PCI_READ(bits) \
+    extern int ppc_hwb_pci##bits(u32, u32, u32, u32); \
+    extern char ppc_hwb_pci##bits##_insn[], ppc_hwb_pci##bits##_resume[]
+PCI_READ(8);
+PCI_READ(16);
+PCI_READ(32);
+#undef PCI_READ
+
+static int read_data(u32 va, u32 width, u32 *value)
+{
+#define READ(bits) {ppc_hwb_pci##bits, ppc_hwb_pci##bits##_insn, ppc_hwb_pci##bits##_resume}
+    static const struct transfer loads[] = {READ(8), READ(16), READ(32)};
+#undef READ
+    const struct transfer *t = &loads[width >> 1];
+    __asm__ volatile("sync; isync" ::: "memory");
+    if (!ppc_trap_onfault_pci_read((u32)t->pc, va, width, (u32)t->resume))
+        return -1;
+    __asm__ volatile("sync" ::: "memory");
+    int rc = t->run(va, (u32)value, 1, 0);
+    ppc_trap_onfault_clear();
+    __asm__ volatile("sync" ::: "memory");
+    return rc;
+}
+
 static int access_lane(u32 va, u32 width, int write, u32 *value)
 {
     const struct transfer *t = &transfers[write][width >> 1][1];
@@ -39,6 +64,7 @@ static int access_lane(u32 va, u32 width, int write, u32 *value)
 #else
 int pm_fake_lane(u32 va, u32 width, int write, u32 *value);
 #define access_lane pm_fake_lane
+#define read_data(va, width, value) pm_fake_lane(va, width, 0, value)
 #endif
 
 static int selectable(const struct pm_pci *p, u32 bdf)
@@ -73,9 +99,11 @@ u32 pm_pci_access(const struct pm_pci *p, u32 bdf, u32 reg, u32 width,
     /* A failed selection instruction still needs deselection. Both reads
      * flush posted writes. UniNorth has no verified readback bits. */
     if (selected >= 0) {
-        if (!selected && !access_lane(addr, 4, 0, &rb) &&
-            !access_lane(bridge->data_va + (reg & 7), width, write, &tmp))
-            rc = HW_OK;
+        if (!selected && !access_lane(addr, 4, 0, &rb)) {
+            u32 data = bridge->data_va + (reg & 7);
+            if (!(write ? access_lane(data, width, 1, &tmp) : read_data(data, width, &tmp)))
+                rc = HW_OK;
+        }
         if (access_lane(addr, 4, 1, &zero) || access_lane(addr, 4, 0, &rb)) {
             bridge->isolated = 1;
             rc = HW_IO_ERROR;

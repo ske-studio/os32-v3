@@ -396,7 +396,7 @@ void ppc_kernel_real_start(const struct pm_kboot_info *info)
 #if PM_RH_BAND == 2
     real_stage(7);
 #endif
-    if (memory_boot_detect(PPC_BOOT_MEM_KB) != PPC_BOOT_MEM_KB) ppc_stop();
+    (void)memory_boot_detect(PPC_BOOT_MEM_KB);
     paging_init(PPC_BOOT_MEM_KB);
     arch_boot_after_paging();
     kernel_start();
@@ -517,6 +517,18 @@ void ppc_kernel_start(ppc_ci ci)
     static const char mark[] = "TAKEOVER\r\n";
     int written = ofw_write(e.out, mark, sizeof(mark)-1);
     if (written != sizeof(mark)-1) kb_fail(e.out, "FAIL:KB:WRITE ", written);
+    (void)ofw_write(e.out, "KB HIGH end=", 12);
+    kb_hex(e.out, info->high_end);
+    char count[] = "holes=00\r\n";
+    count[6] += info->hole_count / 10;
+    count[7] += info->hole_count % 10;
+    (void)ofw_write(e.out, count, sizeof(count) - 1);
+    for (u32 i = 0; i < info->hole_count; i++) {
+        (void)ofw_write(e.out, "KB HOLE ", 8);
+        kb_hex(e.out, info->hole[i].start);
+        kb_hex(e.out, info->hole[i].size);
+        (void)ofw_write(e.out, "\r\n", 2);
+    }
     (void)ofw_write(e.out, "KB ", 3);
     kb_hex(e.out, ppc_mfpvr());
     kb_hex(e.out, ppc_read_hid0());

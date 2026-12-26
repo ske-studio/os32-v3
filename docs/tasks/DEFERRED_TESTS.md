@@ -104,11 +104,11 @@ FD の差し替えと CD-R 1 枚。
 
 ## (iii) 実機 PowerMac G4 (7400)
 
-導入 1 回と再起動 2〜3 回。PPC-PCI-MASTER-ABORT は像を入れる前に調べる。
+導入 1 回と再起動 2〜3 回。PPC-PCI-MASTER-ABORT は起動時に確認する。
 
 | ID | 何を残したか | 理由・今までの記録 | 次にする事・閉じる条件 |
 |---|---|---|---|
-| PPC-PCI-MASTER-ABORT | 起動の時の PCI の列挙 (P2) が空きの slot の設定データを守らずに読む (sys/platform/powermac/pci_config.c の取引に、NetBSD sys/arch/macppc/pci/uninorth.c の badaddr() に当たる守りが無い)。G4 実機で master-abort が machine check になると起動が止まる恐れ (Opus のレビューの推測、QEMU では出ない) | QEMU では master-abort が起きない | **G4 に PCI の列挙を含む像を入れる前に**: 調べ (sol) で UniNorth の空きの slot の読みの振る舞いを手本と資料で確かめ、要れば守りを足す。G4 の受入で起動が通ること |
+| PPC-PCI-MASTER-ABORT | PCI 構成データの読みの machine check (TEA・MCP) に守りを入れた | QEMU では実機の例外の原因・到着時期を確認できない | G4 の起動で `[pci] empty slots by machine check: N`  の N を CD の起動の画面の写真で記録し、USB の OHCI 2 台が見えることを確かめる |
 | PPC-OPNA-S6 | PowerMac3,3 の Screamer で mucom の sampl1 を再生 (OPNA_MODULE_DESIGN §7、PPC_SOUND_DESIGN §9) | mac99 には PCM 出力が無く、実時間の余裕と初回読み込みの待ちは未測定 | G4 実機受入で 60 秒間途切れず underruns = 0 を確認し、最初の open の待ちを 1 回記録する |
 | PPC-G4-7400-REAL | PowerMac3,3（7400 400 MHz、OF 3.4f1）で CD 起動から HDD 導入・起動へ。12-01 の CD は OF に「012 TAKEOVER」を表示した後、進行を確認できず。実機で OS32 の起動成功は未確認。TFTP は 2026-11-30 に OF が全量を受けた後「ADLER32 mis-match」で読み込まず、使わない | 停止位置と原因は未確定。1920×1200、8 bpp、stride 2048 は旧 2 MiB 枠を超え、端末を表示できなかった。次は印つき FD 相当 CD で区間を絞る | PM が QEMU で確認した PPC_RH_BAND=1 の fd.iso を CD にし、OF で一度だけ `boot cd:,\LOADER.ELF`。KB 行、3、帯の 4→5→6→7→8→9→1→A→B→C→D とシェルを撮影し、最後の印を記録する。NVRAM と HDD は変更せず、復帰はユーザーがリセットまたは電源操作 |
 | PPC-G4-ATA-SETTLE | G4 の ATA で、選択・コマンド・DRQ の後の settle の時間と、停止したディスクの起動時の BSY・DRQ の経過を測る (Alt Status 4 回 = `IDE_SEL_SETTLE` が G4 でも 400 ns になるとは仮定しない) | MMIO の読み 1 回の時間が未測で、QEMU では分からない | PPC-G4-7400-REAL の G4 の HDD 導入の時に一緒に測る。足りなければ対象・区間・実測値を添えて PM へ |

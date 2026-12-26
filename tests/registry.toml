@@ -131,6 +131,29 @@ gates = ["push", "main"]
 mutations = [{ id = "boot_wrong_config", config = "core", when = "after_build", replace = "7450/boot-serial.log", old = "KBOOT READY stage=pre-user", new = "KBOOT HALTED", fail = "boot did not reach KBOOT READY" }, { id = "missing_7455", config = "core", when = "after_build", remove = "7455/boot-serial.log", fail = "missing 7455 boot serial" }]
 
 [[check]]
+id = "ppc_ram_sizes"
+class = "kernel"
+ppc_seconds = { powermac = 240 }
+spec = { path = "docs/decisions/ppc/PPC_HIGH_RAM_DESIGN.md", section = "7. 受入 (期待の出所 = この設計の節。変異は段ごと 2 本まで)" }
+subsystem = "system"
+level = "L4"
+sources = ["make:private-iso", "tests/support/media.py", "tests/support/ppc_vm.py", "tests/support/ppc_hdd_install.py",
+    "sys/platform/powermac/platform_mem_stat.h", "sys/kapi/kapi_sysinfo.c",
+    "sys/platform/powermac/ppc_kernel.c", "sys/platform/powermac/memory.c", "sys/platform/powermac/kboot_reserve.c",
+    "sys/platform/powermac/pci_boot_memory.inc", "sys/kern/mm/memory_boot.c", "userland/shell/cmd_sys.c"]
+environment = "qemu-ppc"
+arch = { ppc = ["powermac"] }
+weekly_only = ["powermac"]
+needs = []
+expect = "7400・7450 各4容量で高位頁を読み書きし、OF と mem の上端・登録量が一致"
+limits = "mac99、64〜1536 MiB。表が低位に収まる容量のみ"
+gates = ["push", "main"]
+mutations = [
+    { id = "wrong_low_map", config = "powermac", when = "after_build", replace = "sys/platform/powermac/platform_mem_stat.h", old = "snap->kdebug_state = kdebug.state;", new = "snap->flags |= MEMSTAT_LEGACY_LOW; snap->kdebug_state = kdebug.state;", fail = "mem missing usable (firmware and page-table areas excluded)" },
+    { id = "fixed_physical", config = "powermac", when = "after_build", replace = "sys/platform/powermac/ppc_kernel.c", old = "sys_mem_kb = memory_boot_high_end() ?", new = "sys_mem_kb = 0 ?", fail = "Physical expected" },
+]
+
+[[check]]
 id = "ppc_boot_74xx"
 class = "boot"
 ppc_seconds = { core = 10, powermac = 49 }
@@ -4547,6 +4570,31 @@ mutations = [
 ]
 
 [[check]]
+id = "high_ram"
+class = "kernel"
+ppc_seconds = { host = 2 }
+spec = { path = "docs/decisions/ppc/PPC_HIGH_RAM_DESIGN.md", section = "7. 受入 (期待の出所 = この設計の節。変異は段ごと 2 本まで)" }
+subsystem = "system"
+level = "L1"
+sources = ["sys/kern/mm/memory_boot.c", "sys/kern/mm/memory_boot.h", "sys/kern/mm/physmem.c",
+    "sys/platform/powermac/kboot_reserve.c", "sys/platform/powermac/kboot_info.h", "tests/support/fixtures/ppc_high.c",
+    "sys/platform/powermac/memory.c", "sys/platform/powermac/platform_memory_desc.h",
+    "sys/include/platform_memory.h", "tests/support/fixtures/high_ram.c", "tests/support/fixtures/fail.h",
+    "tests/support/gfx2_host.py", "tests/support/media.py"]
+environment = "linux-ppc-cross"
+arch = { ppc = ["host"] }
+needs = []
+expect = "高位の穴の除外、表の上端の切り下げと頁の勘定"
+limits = "ホスト上の合成区間。実機の写像は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "omit_exclude", config = "host", when = "after_build", replace = "sys/kern/mm/memory_boot.c", old = "if (!physmem_exclude(&boot_memory, h.first", new = "if (0 && !physmem_exclude(&boot_memory, h.first", fail = "FAIL exclude" },
+    { id = "omit_trim", config = "host", when = "after_build", replace = "sys/kern/mm/memory_boot.c", old = "if (end <= h.end) end = h.first;", new = "(void)h;", fail = "FAIL trim" },
+    { id = "omit_hpt", config = "host", when = "after_build", replace = "sys/platform/powermac/kboot_reserve.c", old = "a > hpt + PM_HPT_BYTES ? a : hpt + PM_HPT_BYTES", new = "a", fail = "FAIL hpt_coverage" },
+    { id = "zero_probe", config = "host", when = "after_build", replace = "sys/platform/powermac/memory.c", old = "return ppc_boot_info()->high_end / MEM_PAGE_SIZE;", new = "return 0;", fail = "FAIL probe" },
+]
+
+[[check]]
 id = "ppc_g4_boot"
 class = "boot"
 ppc_seconds = { host = 6 }
@@ -5544,12 +5592,12 @@ class = "gui"
 spec = { path = "docs/decisions/ppc/PPC_GUI_SHLIB_DESIGN.md", section = "8. 段の分け方" }
 subsystem = "system"
 level = "L4"
-sources = ["make:iso", "userland/gshell", "userland/rust/libos32gui", "sys/platform/powermac/exec_boot.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/mm/shlib.c", "userland/deploy.yaml", "build/ppc-user.mk", "build/apps.mk", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/media.py", "tests/system/ext2_format_shell.py"]
+sources = ["userland/diag/gxfull.c", "make:iso", "userland/gshell", "userland/rust/libos32gui", "sys/platform/powermac/exec_boot.c", "sys/platform/powermac/shell_loop_ops.c", "sys/kern/mm/shlib.c", "userland/deploy.yaml", "build/ppc-user.mk", "build/apps.mk", "tests/support/ppc_hdd_install.py", "tests/support/ppc_vm.py", "tests/support/media.py", "tests/system/ext2_format_shell.py"]
 environment = "qemu-ppc"
 arch = { ppc = ["powermac"] }
 weekly_only = ["powermac"]
 needs = []
-expect = "製品 CD から Normal 導入、7450 と 7400 の HDD 起動、os32gui、端末の sh と CUI への復帰"
+expect = "製品 CD から Normal 導入、7450 と 7400 の HDD 起動、os32gui、端末の sh と CUI への復帰。7400 の 1920x1200 で gxfull の右下、親の復元と空き頁の一致"
 limits = "mac99 の USB 入力。窓の表示・ホイール・日本語は PNG で別途確認"
 gates = ["push", "main"]
 mutations = [
@@ -7791,9 +7839,9 @@ sources = [
   "tests/gfx/gfx2_pixel_ops.py",
   "tests/support/fixtures/fm_control/check.h",
   "tests/support/fixtures/gfx2/gfx2_backing.c",
+  "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/gfx2_of_model.inc",
   "tests/support/fixtures/gfx2/gfx2_of_platform.c",
-  "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/gfx2_of_session.c",
   "tests/support/fixtures/gfx2/gfx2_pixel_gf_caps.c",
   "tests/support/fixtures/gfx2/gfx2_video_alloc.c",
@@ -10618,6 +10666,7 @@ sources = [
   "sys/platform/powermac/platform_kernel_entry.h", "sys/platform/powermac/pm_console.h",
   "sys/platform/powermac/rh_observe.h", "tests/gfx/gfx2_of_session.py", "tests/gfx/gfx2_pc98_bind.py",
   "tests/support/fixtures/fm_control/check.h",
+  "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/gfx2_of_model.inc", "tests/support/fixtures/gfx2/gfx2_of_platform.c",
   "tests/support/fixtures/gfx2/gfx2_pc98_base.inc", "tests/support/fixtures/gfx2/gfx2_sdk_display.inc",
   "tests/support/fixtures/gfx2/gfx2_sdk_golden.c",
@@ -10748,6 +10797,7 @@ sources = [
   "sys/platform/powermac/platform_kernel_entry.h", "sys/platform/powermac/pm_console.h",
   "sys/platform/powermac/rh_observe.h", "tests/gfx/gfx2_of_session.py", "tests/gfx/gfx2_pc98_bind.py",
   "tests/support/fixtures/fm_control/check.h", "tests/support/fixtures/gfx2/gfx2_backing.c",
+  "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/gfx2_of_model.inc", "tests/support/fixtures/gfx2/gfx2_of_platform.c",
   "tests/support/fixtures/gfx2/gfx2_pc98_base.inc", "tests/support/fixtures/gfx2/gfx2_sdk_display.inc",
   "tests/support/fixtures/gfx2/gfx2_video_sdk.c", "tests/support/fixtures/gfx2/gfx2_video_sdk_wm.c",
@@ -14102,7 +14152,6 @@ subsystem = "gfx"
 level = "L2"
 sources = [
   "sys/kern/console/gfx_console.c", "sys/kern/console/fbcon.c",
-  "tests/support/fixtures/fail.h",
   "sys/kern/gfx/osri/gfx_osri_boot.c", "sys/kern/gfx/osri/gfx_osri_boot.h",
   "sys/include/platform_splash.h",
   "tests/support/fixtures/gfx2/gfx2_child_sdk.inc", "userland/lib/gfx/v2/context.c",
@@ -14289,6 +14338,7 @@ sources = [
   "sys/platform/powermac/pm_console.h",
   "sys/platform/powermac/rh_observe.h",
   "tests/support/fixtures/fm_control/check.h",
+  "tests/support/fixtures/fail.h",
   "tests/support/fixtures/gfx2/gfx2_of_model.inc",
   "tests/support/fixtures/gfx2/gfx2_of_platform.c",
   "tests/support/fixtures/gfx2/gfx2_of_session.c",
@@ -14306,6 +14356,7 @@ gates = ["push", "main"]
 mutations = [
   { id = "bigfb_flip", config = "powermac", when = "after_build", replace = "sys/kern/console/gfx_console.c", old = "if (!ops || !ops->front_row)", new = "if (1)", fail = "FAIL console cell" },
   { id = "bigfb_heap", config = "powermac", when = "after_build", replace = "sys/hal/gfx/v2/draw_dirty.c", old = "int rc = pages_alloc(&b->dirty_pages, bytes);", new = "extern void *kzalloc(u32); b->dirty = kzalloc(bytes); return b->dirty ? 0 : OS32_ERR_NOSPC; int rc = 0;", fail = "FAIL dirty bind" },
+  { id = "of_parent_low", config = "powermac", when = "after_build", replace = "sys/hal/gfx/gfx_core.c", old = "pgalloc_limit_pfn()", new = "pgalloc_arena_end()", fail = "FAIL surface end" },
   { id = "gd1a_format", config = "powermac", when = "after_build", replace = "sys/include/gfx_format.h", old = "case GFX_FMT_XRGB8888:\n        *out", new = "case 254:\n        *out", fail = "failed cases" },
   { id = "gd1a_cpp", config = "powermac", when = "after_build", replace = "sys/include/gfx_format.h", old = "fmt == GFX_FMT_RGB565 ? 2 : 4", new = "fmt == GFX_FMT_RGB565 ? 1 : 4", fail = "failed cases" },
   { id = "gd1a_width", config = "powermac", when = "after_build", replace = "sys/include/gfx_format.h", old = "if (width > U32_MAX / cpp) return 0;", new = "(void)width;", fail = "failed cases" },
@@ -20515,6 +20566,25 @@ gates = ["push", "main"]
 mutations = [
     { id = "imgview_reject_direct", config = "local", when = "after_build", replace = "userland/cmds/imgview.c", old = "v->colors && v->colors != 16", new = "v->colors != 16", fail = "request or drawing" },
     { id = "wrong_cancel", config = "local", when = "after_build", replace = "userland/cmds/imgview.c", old = "printf(os32_msg(M_CANCELLED));", new = "printf(os32_msg(M_DISPLAY));", fail = "rc=200" },
+]
+
+[[check]]
+id = "ppc_mcheck"
+class = "kernel"
+spec = { path = "docs/design/platform/powermac/README.md", section = "PCI と物理の窓" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/arch/ppc/kernel_trap.c", "sys/arch/ppc/ppc_trap.h", "sys/arch/ppc/ppc_oea.h", "sys/platform/powermac/pci_config.c", "sys/arch/ppc/hwb_transfer.S",
+    "tests/support/fixtures/ppc_mcheck.c", "tests/support/fixtures/fail.h", "tests/system/ppc_mcheck.py"]
+environment = "linux-x86-cross"
+arch = { ppc = ["powermac"] }
+needs = []
+expect = "登録した構成データ読みの TEA・MCP だけ一度回復し、再登録できる。選択解除後に次の装置が読め、解除失敗時は橋を隔離する"
+limits = "例外フレームと MMIO は模型。実機での到着時期と同期命令は対象外"
+gates = ["push", "main"]
+mutations = [
+    { id = "wrong_vector", config = "powermac", when = "after_build", replace = "sys/arch/ppc/kernel_trap.c", old = "f->vector == 0x200", new = "f->vector == 0x100", fail = "FAIL recover" },
+    { id = "include_end", config = "powermac", when = "after_build", replace = "sys/arch/ppc/kernel_trap.c", old = "f->srr0 >= probe.resume", new = "f->srr0 > probe.resume", fail = "FAIL unexpected-return" },
 ]
 
 [[check]]

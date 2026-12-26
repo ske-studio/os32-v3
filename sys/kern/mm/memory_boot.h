@@ -34,6 +34,7 @@ u32 memory_boot_detect(u32 mem_kb);
  * the hole BETWEEN two RAM bands is taken out. Boot-time value, never updated
  * afterwards; device reservations do not reduce it. */
 u32 memory_boot_ram_kb(void);
+u32 memory_boot_high_end(void); /* exclusive PFN, zero without high RAM */
 
 /* 集積域・同梱域の規則 (TASK_T1_LEDGER §3-3 ③)。[first, end) はローダが
  * 申告した同梱エントリ (PFN、0, 0 = 申告なし)。申告があれば同梱域を

@@ -12,6 +12,9 @@
 #include "sys/dev/video/of_fb/backend_of_fb.h"
 #include "sys/kern/console/font_source_kcg.h"
 #include "rh_observe.h"
+#if PPC_FD_PROFILE
+#include "ppc_trap.h"
+#endif
 extern void console_text_gdc_stop(void);
 extern void console_text_gdc_start(void);
 
@@ -70,6 +73,14 @@ static void loading(const char *path, int gui)
         }
         pending = (struct gui_fallback){0};
     }
+#if PPC_FD_PROFILE
+    /* The CD has no log to read back: this line is for the photo of a real machine. */
+    char count[12];
+    kutoa_dec(ppc_pci_machine_checks(), count, sizeof(count));
+    shell_print("[pci] empty slots by machine check: ", ATTR_WHITE);
+    shell_print(count, ATTR_WHITE);
+    shell_print("\n", ATTR_WHITE);
+#endif
     shell_print("Loading shell...\n", ATTR_WHITE);
 }
 

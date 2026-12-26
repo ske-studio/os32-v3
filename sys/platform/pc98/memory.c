@@ -81,3 +81,10 @@ u32 platform_memory_probe_high(void)
                       accepted * (MEM_1MB / PAGE_SIZE) : 0;
 }
 
+
+int platform_memory_high_hole(u32 i, struct platform_memory_span *out)
+{
+    (void)i;
+    (void)out;
+    return 0;
+}

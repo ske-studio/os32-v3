@@ -5,13 +5,17 @@
 #include "sys/kern/mm/shlib.h"
 #include "sys/kern/exec/appslot.h"
 #include "sys/kern/exec/shell_service.h"
+#include "sys/kern/sqlite_engine.h"
 #include "ppc_trap.h"
 
 void exec_fault_recover(void);
 
-/* Recover only a committed resident shell. */
+/* Recover only a committed resident shell. A fault inside the kernel SQLite stops, as on x86. */
 static void resident_fault(struct ppc_frame *frame)
 {
+#if OS32_HOOK_KAPI_DB
+    if (sqlite_engine_active) return;
+#endif
     if (!g_shell_service.generation || exec_nest_level != 1 ||
         res_owner_get() != APP_ID_SHELL || appslot_cur() != APP_ID_SHELL)
         return;

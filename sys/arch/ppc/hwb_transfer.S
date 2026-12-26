@@ -2,7 +2,7 @@
  * read result or holds the first store value, r5=count, r6=increment.
  * The DSI continuation uses the same live LR as the normal leaf exit. */
     .text
-    .macro transfer name, insn, width, store, reg, indexed=0
+    .macro transfer name, insn, width, store, reg, indexed=0, pci=0
     .globl ppc_hwb_\name, ppc_hwb_\name\()_insn, ppc_hwb_\name\()_resume
 ppc_hwb_\name:
     .if \store
@@ -23,6 +23,10 @@ ppc_hwb_\name\()_insn:
     .endif
     sync
     .if !\store
+    .if \pci
+    /* NetBSD powerpc/powerpc/trap.c badaddr_read: drain the load before disarming. */
+    isync
+    .endif
     stw 7,0(4)
     .endif
     li 3,0
@@ -43,3 +47,6 @@ ppc_hwb_\name\()_resume:
     transfer write32,stw,4,1,4
     transfer write16le,sthbrx,2,1,4,1
     transfer write32le,stwbrx,4,1,4,1
+    transfer pci8,lbz,1,0,7,0,1
+    transfer pci16,lhbrx,2,0,7,1,1
+    transfer pci32,lwbrx,4,0,7,1,1

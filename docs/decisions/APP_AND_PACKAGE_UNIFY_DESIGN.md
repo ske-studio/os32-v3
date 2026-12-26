@@ -22,7 +22,7 @@
 - 段の順: **C0 → A3 → A2 → B1 → B2 → C1 → C3 → C2** (§7)。
 
 ## 1. 分割前の構成
-- 両機種で組む命令は **65 本** (付録 A。PC-98 の .bin 186 本、PowerMac 65 本、PowerMac だけの名前は 0)。内訳は userland/cmds/*.c の 28 本 (v86 は userland/cmds/pc98/)、utils 24 本、system 5 本 (install・cdinst・lz4・gfxmodes・gfxdiag)、diag 5 本 (sndl_test・fep_meta_test・pcm_test・pcm_play・lanbench)、sh・shell・mucom。
+- 両機種で組む命令は **65 本** (付録 A。PC-98 の .bin 186 本、PowerMac 65 本、PowerMac だけの名前は 0)。内訳は userland/cmds/*.c の 28 本 (v86 は userland/cmds/pc98/)、utils 24 本、system 5 本 (install・cdinst・lz4・gfxmodes・gfxdiag)、diag 5 本 (sndl_test・fep_meta_test・pcm_test・pcm_play・lanbench。pcm_test と pcm_play は int-1225e で廃止)、sh・shell・mucom。
 - リンクの入力は機種で違う (付録 A の「入力の順」)。PC-98 は `CRT NANO <名>.o [--start-group <.a…> --end-group] -lc -lgcc`、PowerMac は `CRT <名>.o <.o…> [<.a>] -L… NANO -lc -lgcc`。例: cfg は PC-98 が libos32cfg.a・libos32msg.a、PowerMac が cfg の .o 7 本 + os32_msg.o。imgview・imgconv は PowerMac が `$(PPC_CLIENT_OBJ)` の全部 (cfg 7・host 3・utf8)。hclip・hdate・lpr・wget は host の .o 3 本。
 - **ヘッダの値が機種で違うのは 3 本だけ** (付録 A の末尾): cdinst (heap 2097152 / 0)、install (heap 262144 / 0)、sh (heap 0・stack 0・launcher / heap 131072・stack 65536・宣言なし)。api は両機種とも全部 109 (mkos32x が下限に上げる)。
 - 配る CD と検査用の boot.iso は救済 FD の **fdroot** から /etc/netcd.cfg を除く。boot.iso は既定の /etc/system.cfg も省く。付録 C の件数は変更前の調査値。
@@ -80,7 +80,7 @@ cdinst・install・mkpkg.py は変えない (cdinst は連番を欠けるまで�
 ```make
 APPS_cmds   := $(basename $(notdir $(wildcard userland/cmds/*.c)))
 APPS_system := lz4 gfxmodes gfxdiag
-APPS_diag   := sndl_test fep_meta_test pcm_test pcm_play lanbench
+APPS_diag   := sndl_test fep_meta_test lanbench
 APP_ONLY_v86 := pc98
 APP_NAMES = $(foreach g,cmds system diag,$(foreach n,$(APPS_$(g)),$(if $(filter-out $(PLATFORM),$(APP_ONLY_$(n))),,$(n))))
 $(foreach g,cmds system diag,$(foreach n,$(APPS_$(g)),$(eval APP_DIR_$(n) := userland/$(g))))
@@ -186,7 +186,7 @@ cal と sleep は機種別の出力から /bin に、説明書は /usr/man に�
 - 依存: 荷物は `APP_NAMES`・`UTIL_NAMES` の .bin と、配備の行だけに名前がある物・`$(KB_ELF)` に依る (glob の行が指す物を先に組む)。`mkpkg.py --fd-inputs` と同じ役の出力は作らない。
 - **GUI.PKG**: DY の標準フォント 5 本 (`/usr/share/fonts/`、機種に依らない) に印を付けないので、PowerMac にも GUI.PKG が出来、cdinst の Normal・Full が通る (userland/system/cdinst.c の report_missing_packages は変えない)。
 - tests/support/media.py の ppc_hdd_additions の写し (`ppc_hdd_additions`) を消し、期待は `expand_plan(machine='powermac')` から引く。
-- HDD に入る道が変わる物: `/bin/{lanbench,pcm_test,pcm_play}.bin` → `/usr/bin/` (DEBUG)、`/sys/licenses/ubase/license` → `LICENSE`、`/sys/licenses/mucom88/os32.txt` → `README.OS32`、`/bin/in2_test.bin` → `/usr/bin/` (NORMAL)、`/sys/licenses/padmap/{license,os32.txt}` → `{LICENSE,README.OS32}`、`/fonts/shino16.txt` は今のまま + `/usr/share/fonts/` の 5 本 (GUI)。Minimal で入る物は PC-98 と同じ集合 (core・base) になり、今 Minimal で入っている命令・説明書は Normal に移る。PowerMac は鍵盤が USB だけなので、例外として usb・ohci・usbkbd・usbmouse は core に入れる (PC-98 は programs)。
+- HDD に入る道が変わる物: `/bin/lanbench.bin` → `/usr/bin/` (DEBUG。pcm_test・pcm_play は int-1225e で廃止)、`/sys/licenses/ubase/license` → `LICENSE`、`/sys/licenses/mucom88/os32.txt` → `README.OS32`、`/bin/in2_test.bin` → `/usr/bin/` (NORMAL)、`/sys/licenses/padmap/{license,os32.txt}` → `{LICENSE,README.OS32}`、`/fonts/shino16.txt` は今のまま + `/usr/share/fonts/` の 5 本 (GUI)。Minimal で入る物は PC-98 と同じ集合 (core・base) になり、今 Minimal で入っている命令・説明書は Normal に移る。PowerMac は鍵盤が USB だけなので、例外として usb・ohci・usbkbd・usbstor・usbmouse は core に入れる (PC-98 は programs)。
 
 **C1 で決めた事**
 - C-GUI の試験像も HDD の荷物は製品と同じ計画から作る。sqlite.mod と fep.mod の生成規則を起動 root の収録条件から分け、root には従来どおり入れない。

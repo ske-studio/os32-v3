@@ -16,6 +16,8 @@ static void pci_boot_memory(const struct pm_kboot_info *info, const struct ppc_b
         break;
     }
     if (!memory_boot_init(KBOOT_MEM_KB)) kboot_stop("memory_boot_init");
+    for (u32 p = info->hpt_pa / PAGE_SIZE; p < (info->hpt_pa + info->hpt_bytes) / PAGE_SIZE; p++)
+        if (pgalloc_audit_ram(p)) kboot_stop("hpt_in_ram");
 
     _Static_assert(GEM_POOL_SIZE % PAGE_SIZE == 0, "GEM whole pages");
     _Static_assert(PM_GEM_POOL_END(GEM_POOL_SIZE) <= MEM_PHYS_WORKSPACE_FLOOR, "GEM workspace");

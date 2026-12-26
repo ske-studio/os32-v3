@@ -47,5 +47,7 @@ int ppc_trap_onfault(u32 pc, u32 va, u32 reason, u32 resume);
 int ppc_trap_onfault_data(u32 pc, u32 va, u32 resume);
 int ppc_trap_onfault_transfer(u32 pc, u32 first, u32 last, u32 width,
                               int store, u32 resume);
+int ppc_trap_onfault_pci_read(u32 pc, u32 va, u32 width, u32 resume);
+u32 ppc_pci_machine_checks(void);
 void ppc_trap_onfault_clear(void);
 #endif
