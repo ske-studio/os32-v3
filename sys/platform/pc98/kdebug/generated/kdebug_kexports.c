@@ -394,6 +394,7 @@ void (*const kdebug_kexports[])(void) = {
     (void (*)(void))vfs_mkdir,
     (void (*)(void))con_sink_is_enabled,
     (void (*)(void))gfx_is_started,
+    (void (*)(void))console_get_size,
 };
 const unsigned long kdebug_abi_gen = KDEBUG_ABI_GEN;
 const unsigned long kdebug_kexport_count = KDEBUG_IMPORT_COUNT;
@@ -727,6 +728,7 @@ const struct module_symbol_contract kdebug_import_contracts[] = {
     {0xc036b696u, 1, 1},
     {0xf9910ef6u, 1, 1},
     {0x86536affu, 1, 1},
+    {0x69c564abu, 1, 1},
 };
 const struct module_symbol_contract kdebug_export_contracts[MODULE_OPS_SLOTS] = {
     [0] = {0xbcb84611u, 1, 0},

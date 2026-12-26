@@ -19,7 +19,7 @@ KDEBUG=1 のみロード、PAIR は kernel 像 CRC。
 
 > 出所: TASK_DBGREF (§3-1・§3-4・§3-7) の契約を今のソースと照らして要約 (2026-11-18)
 
-ソース: `sys/kern/kdebug/kdebug_module.c` (`kdebug_load`・`kdebug_start`・`kdebug_state_name`)・`sys/platform/pc98/kdebug/kdebug_main.c` (`kdebug_init`)・`sys/kern/module/kdebug_call.c` (`kdebug_call`)。読み込みの共通の手順は `sys/kern/module/module_runtime.c` (`docs/design/kernel/module/module_runtime.md`)、形式と拒否の条件は `docs/08_build.md` §8-2「起動時に読む部品の形式 (KMOD v1)」。
+ソース: `sys/kern/kdebug/kdebug_module.c` (`kdebug_load`・`kdebug_start`)・`sys/platform/pc98/kdebug/kdebug_main.c` (`kdebug_init`)・`sys/kern/module/kdebug_call.c` (`kdebug_call`・`kdebug_state_name`)。読み込みの共通の手順は `sys/kern/module/module_runtime.c` (`docs/design/kernel/module/module_runtime.md`)、形式と拒否の条件は `docs/08_build.md` §8-2「起動時に読む部品の形式 (KMOD v1)」。
 
 - `system.cfg` の `KDEBUG` が **1 のときだけ** `/boot/kdebug.bin` を読む。0 やそれ以外の値なら開かず、owner も取らず、状態は OFF (0)。読むのは 1 回だけで、試みると `kdebug.open_count` が 1 になる。
 - 期待する ID・KAPI 版・layout 世代・`KDEBUG_ABI_GEN`・`KDEBUG_OPS_VERSION`・import の件数・本体の Image CRC (`boot_common_get` の `image_crc` / `image_valid`) は **本体の側** から渡す (像の自己申告で決めない)。

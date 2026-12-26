@@ -35,6 +35,14 @@
     {"index": 31, "name": "ring3_wm_leave", "kind": 1, "type_ver": 1},
     {"index": 32, "name": "fd_redirect_buf_write_ok", "kind": 1, "type_ver": 1},
     {"index": 33, "name": "fd_redirect_to_buffer", "kind": 1, "type_ver": 1},
-    {"index": 34, "name": "fd_is_redirected", "kind": 1, "type_ver": 1}
+    {"index": 34, "name": "fd_is_redirected", "kind": 1, "type_ver": 1},
+    {"index": 35, "name": "console_get_cursor_x", "kind": 1, "type_ver": 1},
+    {"index": 36, "name": "console_get_cursor_y", "kind": 1, "type_ver": 1},
+    {"index": 37, "name": "console_get_size", "kind": 1, "type_ver": 1},
+    {"index": 38, "name": "tvram_readchar_at", "kind": 1, "type_ver": 1},
+    {"index": 39, "name": "console_set_cursor", "kind": 1, "type_ver": 1},
+    {"index": 40, "name": "con_sink_enable", "kind": 1, "type_ver": 1},
+    {"index": 41, "name": "shell_print", "kind": 1, "type_ver": 1},
+    {"index": 42, "name": "con_sink_disable", "kind": 1, "type_ver": 1}
   ]
 }

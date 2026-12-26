@@ -43,6 +43,14 @@ struct pm_diag_slots {
     int (*fd_redirect_buf_write_ok)(const FdRedirect *, u32);
     int (*fd_redirect_to_buffer)(int, u8 *, u32, u32);
     int (*fd_is_redirected)(int);
+    int (*console_get_cursor_x)(void);
+    int (*console_get_cursor_y)(void);
+    void (*console_get_size)(int *, int *);
+    void (*tvram_readchar_at)(int, int, u16 *, u8 *);
+    void (*console_set_cursor)(int, int);
+    void (*con_sink_enable)(void);
+    void (*shell_print)(const char *, u8);
+    void (*con_sink_disable)(void);
 };
 STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, snapshot) == 0 * 4, pm_slot_snapshot);
 STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, abort_take) == 1 * 4, pm_slot_abort_take);
@@ -79,6 +87,14 @@ STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, ring3_wm_leave) == 31 * 4
 STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, fd_redirect_buf_write_ok) == 32 * 4, pm_slot_fd_redirect_buf_write_ok);
 STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, fd_redirect_to_buffer) == 33 * 4, pm_slot_fd_redirect_to_buffer);
 STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, fd_is_redirected) == 34 * 4, pm_slot_fd_is_redirected);
-STATIC_ASSERT(sizeof(struct pm_diag_slots) == 140, pm_slot_size);
+STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, console_get_cursor_x) == 35 * 4, pm_slot_console_get_cursor_x);
+STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, console_get_cursor_y) == 36 * 4, pm_slot_console_get_cursor_y);
+STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, console_get_size) == 37 * 4, pm_slot_console_get_size);
+STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, tvram_readchar_at) == 38 * 4, pm_slot_tvram_readchar_at);
+STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, console_set_cursor) == 39 * 4, pm_slot_console_set_cursor);
+STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, con_sink_enable) == 40 * 4, pm_slot_con_sink_enable);
+STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, shell_print) == 41 * 4, pm_slot_shell_print);
+STATIC_ASSERT(__builtin_offsetof(struct pm_diag_slots, con_sink_disable) == 42 * 4, pm_slot_con_sink_disable);
+STATIC_ASSERT(sizeof(struct pm_diag_slots) == 172, pm_slot_size);
 extern struct pm_diag_slots kdebug_import_slots;
 #endif

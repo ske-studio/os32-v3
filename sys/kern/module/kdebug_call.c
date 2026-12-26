@@ -22,6 +22,19 @@
 struct kdebug kdebug;
 #endif
 
+const char *kdebug_state_name(int state)
+{
+    static const char *const names[] = {
+        "OFF", "RUNNING", "NOT_FOUND", "BAD_HEADER", "PAIR_MISMATCH",
+        "NO_IMAGE_CRC", "ABI_MISMATCH", "NO_PAGES", "SHORT_READ",
+        "BAD_CRC", "INIT_FAILED", "RELOC_INVALID", "IMPORT_INVALID",
+        "RECORD_FULL", "BAD_DEPENDENCY", "BUSY", "QUARANTINED"
+    };
+    if (state < 0 || (u32)state >= sizeof(names) / sizeof(names[0]))
+        return "UNKNOWN";
+    return names[state];
+}
+
 /* 並びは kdebug 部品・shell と共有 (os32_kapi_shared.h)。 */
 STATIC_ASSERT(sizeof(KdebugPeek) == 40 + KDEBUG_PEEK_CHUNK, kdebug_peek_layout);
 

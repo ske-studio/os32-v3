@@ -11,6 +11,8 @@
 #include "kselftest.h"
 #include "kbd_inject.h"
 #include "con_sink.h"
+#include "console.h"
+#include "text_screen.h"
 #include "bootlog.h"
 
 extern volatile int ring3_in_syscall;
@@ -22,7 +24,7 @@ static int kdi_get_ring3_wm_depth(void) { return ring3_wm_depth; }
 static void kdi_set_ring3_wm_depth(int value) { ring3_wm_depth = value; }
 static u32 kdi_get_ring3_range_reject_count(void) { return ring3_range_reject_count; }
 
-#define KDEBUG_IMPORT_COUNT 35U
+#define KDEBUG_IMPORT_COUNT 43U
 #define KDEBUG_ABI_GEN 1U
 
 static const struct pm_diag_slots kdebug_kexports[] = {{
@@ -61,6 +63,14 @@ static const struct pm_diag_slots kdebug_kexports[] = {{
     .fd_redirect_buf_write_ok = fd_redirect_buf_write_ok,
     .fd_redirect_to_buffer = fd_redirect_to_buffer,
     .fd_is_redirected = fd_is_redirected,
+    .console_get_cursor_x = console_get_cursor_x,
+    .console_get_cursor_y = console_get_cursor_y,
+    .console_get_size = console_get_size,
+    .tvram_readchar_at = tvram_readchar_at,
+    .console_set_cursor = console_set_cursor,
+    .con_sink_enable = con_sink_enable,
+    .shell_print = shell_print,
+    .con_sink_disable = con_sink_disable,
 }};
 static const struct module_symbol_contract kdebug_import_contracts[] = {
     {0xd3bbe246U, 1, 1}, /* debug_probe_snapshot */
@@ -98,6 +108,14 @@ static const struct module_symbol_contract kdebug_import_contracts[] = {
     {0xcbfb2289U, 1, 1}, /* fd_redirect_buf_write_ok */
     {0xdd20c32fU, 1, 1}, /* fd_redirect_to_buffer */
     {0x6fda2a20U, 1, 1}, /* fd_is_redirected */
+    {0x6535ddefU, 1, 1}, /* console_get_cursor_x */
+    {0x6435dc5cU, 1, 1}, /* console_get_cursor_y */
+    {0x69c564abU, 1, 1}, /* console_get_size */
+    {0xa96cc152U, 1, 1}, /* tvram_readchar_at */
+    {0xeb796cbcU, 1, 1}, /* console_set_cursor */
+    {0x35586727U, 1, 1}, /* con_sink_enable */
+    {0xaf06b43dU, 1, 1}, /* shell_print */
+    {0x458c7054U, 1, 1}, /* con_sink_disable */
 };
 static const struct module_symbol_contract kdebug_export_contracts[MODULE_OPS_SLOTS] = {
     [__builtin_offsetof(struct kdebug_ops, selftest_run) / sizeof(u32) - 1] = {0xbcb84611U, 1, 1},

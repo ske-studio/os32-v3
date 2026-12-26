@@ -12,12 +12,14 @@ static void test_con_sink_render_gate(void)
 {
     int sx = console_get_cursor_x();
     int sy = console_get_cursor_y();
-    int x  = TVRAM_COLS - 1;
-    int y  = TVRAM_ROWS - 1;
+    int x, y;
     u16 before = 0;
     u16 after = 0;
     u8  attr = 0;
 
+    console_get_size(&x, &y);
+    x--;
+    y--;
     tvram_readchar_at(x, y, &before, &attr);
     console_set_cursor(x, y);
     con_sink_enable();

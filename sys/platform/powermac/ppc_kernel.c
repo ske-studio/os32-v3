@@ -710,12 +710,8 @@ void platform_boot_run(void)
         if (!checking) pm_exec_boot();
         boot_splash_end();
         idle_work_run();
-#if PM_LOAD_KDEBUG
         if (kdebug.ops.selftest_run) kdebug.ops.selftest_run();
         else kselftest_skipped();
-#else
-        kprintf(0xA1, "[selftest] skipped (KDEBUG=0)\n");
-#endif
         bootlog_save();
         shell_loop_run(&pm_shell_loop_ops);
     }

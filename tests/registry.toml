@@ -1120,6 +1120,7 @@ sources = [
     "sys/platform/powermac/platform_mem_stat.h",
     "sys/kern/kselftest_report.c",
     "sys/kern/kdebug/selftest_kbd_inject.c",
+    "sys/kern/kdebug/kselftest/con_sink_render_gate.inc",
     "sys/kern/kdebug/kselftest/kbd_inject.inc",
     "sys/kern/kdebug/kselftest/gfx_owner.inc",
     "sys/kern/kdebug/kselftest/bootlog.inc",
@@ -1130,7 +1131,7 @@ arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 ppc_seconds = { link-sh = 155 }
 needs = []
-expect = "起動時の自己試験 11/11 passed、peek の端末列数・OHCI revision・NOMAP・DENY と、LAN と USB 救済の wait・poll 4組で ABORT・先打ちを使った echo・再 load の POINT を確認。USB Ctrl+C の wait でも ABORT・先打ちを使った echo を確認"
+expect = "起動時の自己試験が全件合格、peek の端末列数・OHCI revision・NOMAP・DENY と、LAN と USB 救済の wait・poll 4組で ABORT・先打ちを使った echo・再 load の POINT を確認。USB Ctrl+C の wait でも ABORT・先打ちを使った echo を確認"
 limits = "7450 KDEBUG"
 gates = ["push", "main"]
 mutations = [

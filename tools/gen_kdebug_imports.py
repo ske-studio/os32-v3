@@ -27,7 +27,7 @@ STAGE_KINDS = {
     'S4': ('FUNC',) * 24,
     'S5': ('FUNC',) * 30,
     # S3e: all five moved selftests.
-    'S6': ('FUNC',) * 35 + ('GETTER',) + ('SETTER',) * 2 + ('PTR',) * 3 + ('FUNC',) * 32,
+    'S6': ('FUNC',) * 35 + ('GETTER',) + ('SETTER',) * 2 + ('PTR',) * 3 + ('FUNC',) * 33,
 }
 STAGES = {}
 for _stage, _kinds in STAGE_KINDS.items():

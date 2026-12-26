@@ -171,7 +171,7 @@ def observe(media, devices, connect=None, network_io=None):
             results = [line for line in serial.splitlines() if line.startswith("[selftest]")]
             if any("FAILED" in line for line in results):
                 raise Failure("boot selftest FAILED")
-            if results != ["[selftest] 11/11 passed"]:
+            if results != ["[selftest] 13/13 passed"]:
                 raise Failure(f"missing boot selftest summary: {results}")
             vm.key("esc", (), deadline)
             peek(vm, deadline, *ohci(vm, deadline))

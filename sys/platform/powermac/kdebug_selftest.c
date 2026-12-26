@@ -1,5 +1,6 @@
 #include "diag_slots.h"
 #include "kstring.h"
+#include "console_attr.h"
 #include "sys/kern/kdebug/selftest_internal.h"
 
 static void check(int cond, const char *name)
@@ -8,6 +9,14 @@ static void check(int cond, const char *name)
     if (!cond) kdebug_import_slots.kprintf(0xC1, "[selftest] FAIL: %s\n", name);
 }
 
+#define console_get_cursor_x kdebug_import_slots.console_get_cursor_x
+#define console_get_cursor_y kdebug_import_slots.console_get_cursor_y
+#define console_get_size kdebug_import_slots.console_get_size
+#define tvram_readchar_at kdebug_import_slots.tvram_readchar_at
+#define console_set_cursor kdebug_import_slots.console_set_cursor
+#define con_sink_enable kdebug_import_slots.con_sink_enable
+#define shell_print kdebug_import_slots.shell_print
+#define con_sink_disable kdebug_import_slots.con_sink_disable
 #define appslot_gfx_owner_selftest kdebug_import_slots.appslot_gfx_owner_selftest
 #define bootlog_is_active kdebug_import_slots.bootlog_is_active
 #define bootlog_len kdebug_import_slots.bootlog_len
@@ -25,6 +34,7 @@ static void check(int cond, const char *name)
 #define ring3_wm_depth (kdi_get_ring3_wm_depth())
 #define ring3_range_reject_count (kdi_get_ring3_range_reject_count())
 
+#include "sys/kern/kdebug/kselftest/con_sink_render_gate.inc"
 #include "sys/kern/kdebug/kselftest/kbd_inject.inc"
 #include "sys/kern/kdebug/kselftest/gfx_owner.inc"
 #include "sys/kern/kdebug/kselftest/bootlog.inc"
@@ -33,6 +43,7 @@ static void check(int cond, const char *name)
 void pm_selftest_run(void)
 {
     kdebug_import_slots.kdi_kselftest_reset();
+    test_con_sink_render_gate();
     test_kbd_inject();
     test_gfx_owner();
     test_bootlog();
