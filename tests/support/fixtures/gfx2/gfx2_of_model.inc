@@ -130,7 +130,7 @@ int kcg_file_load(const char *path) { return 0; }
 const KcgModuleApi kcg_file_api = {0};
 int pm_console_attach(struct gfx_console_target *t, const KcgModuleApi *api, unsigned top) { return 0; }
 int con_backend_safe(void) { return 1; }
-void pm_console_set_colors(u8 fg, u8 bg) {}
+void pm_console_set_colors(const u8 ink[8], u8 bg) {}
 void tvram_clear(void) {}
 void console_hw_cursor_enable(void) {}
 #endif

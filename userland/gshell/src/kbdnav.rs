@@ -205,7 +205,7 @@ pub fn mru_to_end(st: &mut GuiState, id: u32) {
 #[inline]
 fn switchable(st: &GuiState, id: u32) -> bool {
     match st.win_by_id(id) {
-        Some(i) => st.windows[i].visible || st.windows[i].minimized,
+        Some(i) => !st.windows[i].popup() && (st.windows[i].visible || st.windows[i].minimized),
         None => false,
     }
 }
@@ -509,7 +509,7 @@ fn make(st: &mut GuiState, scan: u8, mods: u32, evaluated: bool) -> bool {
 
 /// 票 §1-2 の「状態ごとの扱い」の表。消費したら true (「無視」も消費)。
 fn run_shortcut(st: &mut GuiState, k: Shortcut, shift: bool) -> bool {
-    if k == Shortcut::Context {
+    if k == Shortcut::Context && st.front_popup().is_none() {
         if !context_is_wm(st) {
             return false; /* 窓 / ダイアログ / 全画面のアプリへ */
         }
@@ -526,6 +526,14 @@ fn run_shortcut(st: &mut GuiState, k: Shortcut, shift: bool) -> bool {
         if k == Shortcut::Close {
             /* Win98 と同じくダイアログを閉じる (= 取消)。 */
             modal::on_key(st, SC_ESC, 0x1B, 0);
+        }
+        return true;
+    }
+    if let Some(i) = st.front_popup() {
+        match k {
+            Shortcut::StartMenu | Shortcut::Close => request_close(st, i),
+            Shortcut::Switch => begin_switch(st, shift),
+            _ => {}
         }
         return true;
     }
@@ -682,9 +690,9 @@ fn close_front(st: &mut GuiState) {
 }
 
 /// 窓へ閉じる要求 (`Close`) を送る (閉じるボタンと同じ)。
-fn request_close(st: &mut GuiState, idx: usize) {
+pub(crate) fn request_close(st: &mut GuiState, idx: usize) {
     let w = st.windows[idx];
-    if !w.has_close() {
+    if !w.has_close() && !w.popup() {
         return;
     }
     if let Some(slot) = st.slot_of_owner(w.owner) {

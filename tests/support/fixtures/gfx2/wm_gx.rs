@@ -954,6 +954,7 @@ fn sound_handoffs() {
                 trace(|t| t.uisnd = value);
                 assert_eq!(modal::boot::sound_on(), value != Some(b"0\0"), "UISND default");
             }
+            popup_actions();
             mouse_modes();
             se::request(se::SE_NOTICE);
             se::step(&mut se::Api);
@@ -1427,3 +1428,71 @@ unused_service!(lanbench_report(*mut u8, u32) -> i32);
 extern "C" fn lanbench_cancel() {}
 #[no_mangle]
 extern "C" fn gfx2_draw_flush(_: *mut GX) -> i32 { 0 }
+
+fn popup_actions() {
+    use crate::{input::edge_x3, ring, slot};
+    use os32api::gui::{menu::{self, Item}, proto::*};
+    let mut items = [Item { id: 1, ..Item::EMPTY }; 5];
+    items[0] = Item { separator: true, ..Item::EMPTY };
+    items[2].disabled = true;
+    items[3].id = 9;
+    items[4].disabled = true;
+    let enabled = |i: usize| items[i].enabled();
+    assert_eq!(menu::first(&[]), Err(OS32_ERR_INVAL));
+    assert_eq!(menu::first(&[items[1]; 17]), Err(OS32_ERR_INVAL));
+    assert_eq!(menu::first(&items[..1]), Err(OS32_ERR_INVAL));
+    assert_eq!(menu::first(&items), Ok(1));
+    assert_eq!(menu::cursor(0, 0, 5, enabled), 1);
+    assert_eq!(menu::cursor(5, -1, 5, enabled), 3, "menu disabled selected");
+    assert_eq!(menu::cursor(1, 1, 5, enabled), 3, "menu disabled selected");
+    assert_eq!(menu::cursor(3, -1, 5, enabled), 1);
+    assert_eq!(menu::cursor(1, -1, 5, enabled), 1);
+    assert_eq!(menu::cursor(3, 1, 5, enabled), 3);
+
+    static mut SLOT: [u32; GUI_SLOT_SIZE / 4] = [0; GUI_SLOT_SIZE / 4];
+    let st = &mut wm::GuiState::NEW;
+    wm::read_screen_info(st);
+    st.inited = true;
+    st.shm_base = u32::try_from(ptr::addr_of_mut!(SLOT) as usize).unwrap() - wm::GUI_SHM_OFFSET;
+    let app = st.alloc_slot(2).unwrap();
+    slot::init_header(st, app);
+    let spec = GuiWinSpec { title: [0;40], min_w: 0, min_h: 0, flags: GUI_WF_DEFAULT,
+        rect: GuiRect16 { x: 0, y: 0, w: 300, h: 200 } };
+    let parent = wm::create_window(st, 2, &spec) as u32;
+    crate::multiapp::sync_av_focus(st);
+    crate::excl::observe(st);
+    crate::excl::settle(st);
+    let last = |st: &wm::GuiState| unsafe {
+        slot::ring_ptr(st, app).cast::<GuiEvent>().add(ring::pending(st, app) as usize - 1).read_unaligned()
+    };
+    edge_x3(st, 60, 50, 2, true);
+    assert_eq!((last(st).window, last(st).button().button), (parent, 2));
+    edge_x3(st, 60, 50, 2, false);
+    let popup = wm::create_window(st, 2, &GuiWinSpec { flags: GUI_WF_POPUP,
+        rect: GuiRect16 { x: 60, y: 50, w: 160, h: 94 }, ..spec }) as u32;
+    assert_eq!(st.front_id(), parent);
+    crate::multiapp::sync_av_focus(st);
+    assert_eq!(wm::show_window(st, 2, popup, true), 0);
+    crate::multiapp::sync_av_focus(st);
+    crate::excl::observe(st);
+    crate::excl::settle(st);
+    for (y, result) in [(51, None), (60, None), (90, None), (110, Some(9))] {
+        edge_x3(st, 80, y, 1, true);
+        let ev = last(st);
+        assert_eq!((ev.window, ev.kind, ev.sub), (popup, GUI_EV_BUTTON, 1));
+        let b = ev.button();
+        assert_eq!(menu::pressed(&items, 160, b.button, b.x as i32, b.y as i32), result);
+        edge_x3(st, 80, y, 1, false);
+    }
+    for button in [1, 2] {
+        let n = ring::pending(st, app);
+        edge_x3(st, 30, 40, button, true);
+        edge_x3(st, 30, 40, button, false);
+        assert_eq!((ring::pending(st, app), last(st).kind, last(st).window),
+                   (n + 1, GUI_EV_CLOSE, popup), "popup outside close");
+    }
+    wm::show_window(st, 2, popup, false);
+    wm::destroy_window(st, 2, popup);
+    assert_eq!(st.front_id(), parent);
+    crate::multiapp::sync_av_focus(st);
+}

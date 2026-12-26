@@ -8,7 +8,7 @@ enum { PROBE_REGEN = 0x100, PROBE_LEASE_COUNT, PROBE_SAVED_COUNT = 0x104 };
 static int report(KernelAPI *api, const char *text, int status)
 {
     while (*text)
-        api->shell_putchar(*text++, 7);
+        api->shell_putchar(*text++, ATTR_WHITE);
     return status;
 }
 

@@ -94,7 +94,9 @@ def shell(vm, stage, original=None):
                 vm.key("esc", (), deadline)
             elif text.endswith("OS32:/$"):
                 colors = set(capture(vm, stage, deadline).getdata())
-                if len(colors) == 2 and (original is None or colors == original):
+                # 起動の文は黒地に文字の 8 色。戻った後は、始めと同じ色だけ。
+                text = (0, 0, 0) in colors and len(colors) > 1 and all(v in (0, 63) for c in colors for v in c)
+                if text if original is None else colors == original:
                     return colors
         vm.pump(.1)
     raise Failure(f"{stage} shell colors or prompt")

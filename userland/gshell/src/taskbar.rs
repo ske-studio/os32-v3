@@ -338,7 +338,7 @@ fn list_windows(st: &GuiState, out: &mut [u32; GUI_MAX_WINDOWS]) -> usize {
     let mut n = 0;
     let mut i = 0;
     while i < GUI_MAX_WINDOWS {
-        if st.windows[i].used && (st.windows[i].visible || st.windows[i].minimized) {
+        if st.windows[i].used && !st.windows[i].popup() && (st.windows[i].visible || st.windows[i].minimized) {
             out[n] = st.windows[i].id(i);
             n += 1;
         }

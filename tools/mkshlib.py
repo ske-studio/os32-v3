@@ -249,6 +249,8 @@ def main():
         die("--entries and --gui-probe are mutually exclusive")
     if gui_probe:
         checked = gui_probe_table(gui_probe)
+    elif os.path.basename(out_path) == "libos32gui2.shlib":
+        checked = (["gui2_init", "gui2_run", "gui2_menu_open"], 1, 3)
     elif entries:
         checked = sound_table(entries)
     else:
@@ -271,7 +273,7 @@ def main():
     elf = Elf32(elf_path)
     imports = elf.section(".os32_imports")
     if imports and imports["size"]:
-        die("library imports are unsupported")
+        die("imports must be linked into data")
     if not ppc and elf.endian != '<':
         die("expected little-endian ELF")
     with open(in_path, 'rb') as f:
@@ -377,10 +379,22 @@ def main():
             die(f"unexpected link difference at {i:#x}: {a} -> {b}")
         offsets.append(off)
 
+    start = elf.symbols.get('__os32_imports_start', 0)
+    end = elf.symbols.get('__os32_imports_end', 0)
+    if not 0 <= start <= end <= len(raw) or (end - start) % 32:
+        raise H.HeaderError("invalid import section")
+    imports = {}
+    for off in range(start, end, 32):
+        item, revision = struct.unpack_from(elf.endian + "24sI", raw, off)
+        name = item.split(b'\0', 1)[0]
+        if not name or len(name) == 24 or name in imports:
+            raise H.HeaderError(f"invalid or duplicate import: {name!r}")
+        imports[name] = struct.pack('<24sII', name, revision, off + 28)
     with open(out_path, 'wb') as f:
         f.write(header)
         f.write(raw)
-        f.write(struct.pack("<4sII", b"OSLK", 0, len(offsets)))
+        f.write(struct.pack("<4sII", b"OSLK", len(imports), len(offsets)))
+        f.writelines(imports.values())
         f.write(struct.pack(f"<{len(offsets)}I", *offsets))
 
     print(f"  SHLIB: {os.path.basename(out_path)} "

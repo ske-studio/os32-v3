@@ -49,6 +49,13 @@ pub fn dispatch(st: &mut GuiState, ctx: input::Ctx, mx: i32, my: i32, gated: boo
     if st.wheel_acc == 0 {
         return;
     }
+    if !gated && !modal::is_open() {
+        if let Some(i) = st.front_popup() {
+            kbdnav::request_close(st, i);
+            st.wheel_acc = 0;
+            return;
+        }
+    }
     let dest = route(&Scene {
         gated,
         busy: st.drag_index >= 0 || kbdnav::kmove_busy(st),

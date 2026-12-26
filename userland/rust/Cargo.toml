@@ -13,6 +13,7 @@ members = [
     #   `libos32gui = { path = "../libos32gui_stub", package = "libos32gui_stub" }`
     #   で取り込むのでソースは無変更 (票 C3)。
     "libos32gui",
+    "libos32gui2",
     "libos32gui_stub",
     "gui_demo",
     "x86/gdi_test",

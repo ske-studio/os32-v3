@@ -258,6 +258,7 @@ fn draw_text_in(clip: Rect, x: i32, y: i32, s: &[u8], fg: u8, bg: u8) {
 /// ここを切らないと背面窓の 1px の枠線が前面窓のクライアント面に残る
 /// (W-3、2026-09-11)。WM はクライアント面を持たないので自力で消せない。
 pub fn draw_window_chrome(win: &Win, active: bool, mono: bool, clip: Rect) {
+    if win.popup() { return; }
     if !win.visible || clip.is_empty() {
         return;
     }

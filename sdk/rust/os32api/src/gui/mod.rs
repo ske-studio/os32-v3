@@ -17,6 +17,7 @@ mod export_table;
 pub mod stub;
 pub mod types;
 pub mod wheel;
+pub mod menu;
 
 pub use proto::*;
 pub use types::*;

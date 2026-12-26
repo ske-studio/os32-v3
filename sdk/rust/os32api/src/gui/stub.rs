@@ -583,7 +583,7 @@ static TABLE: Table = Table(UnsafeCell::new(core::ptr::null()));
 ///
 /// KAPI がまだ無ければ何も出せないので、その場合は無限ループにせず
 /// `sys_exit` も呼べない — が、`bind()` は必ず `os32_init` の後に呼ばれる。
-fn refuse(msg: &[u8], got: i32, want: i32) -> ! {
+pub(super) fn refuse(msg: &[u8], got: i32, want: i32) -> ! {
     unsafe {
         let p = crate::api_ptr();
         if !p.is_null() {
@@ -611,6 +611,15 @@ fn refuse(msg: &[u8], got: i32, want: i32) -> ! {
 ///
 /// 2 回目以降は何もしない。`os32_init()` の後に呼ぶこと (KAPI をライブラリへ渡す)。
 pub fn bind() {
+    resolve_basic(true);
+}
+
+/// 追加ライブラリではアプリが初期化した表だけを使う。
+pub fn bind_only() {
+    resolve_basic(false);
+}
+
+fn resolve_basic(initialize: bool) {
     unsafe {
         let slot = TABLE.0.get();
         if !(*slot).is_null() {
@@ -621,6 +630,7 @@ pub fn bind() {
                                                crate::generations::OS32_SHLIB_PROTOCOL)
             .unwrap_or_else(|(msg, got, want)| refuse(msg, got, want));
         *slot = tbl;
+        if !initialize { return; }
         /* ライブラリへ KAPI を渡す (ライブラリの .data にある os32api の実体)。 */
         let init: extern "C" fn(*mut KernelAPI) -> i32 =
             super::export_table::function(tbl, E_SHLIB_INIT);
@@ -671,4 +681,42 @@ pub fn check_gfx() -> i32 {
 /// 所有 GX を閉じる前に借用を返す。
 pub fn detach_gfx() {
     if is_bound() { unsafe { fp::<extern "C" fn()>(E_GFX_DETACH)(); } }
+}
+
+/// 追加の GUI ライブラリ。基本の init を済ませてから使う。
+pub mod extra {
+    use super::*;
+    use crate::gui::menu::Item;
+
+    #[link_section = ".os32_imports"]
+    static mut EXTRA: Import = Import {
+        name: *b"libos32gui2\0\0\0\0\0\0\0\0\0\0\0\0\0",
+        version: 1,
+        base: 0,
+    };
+
+    unsafe fn entry<F: Copy>(index: usize) -> F {
+        use crate::gui::export_table::{resolve, function};
+        let base = core::ptr::read_volatile(core::ptr::addr_of!(EXTRA.base));
+        let table = resolve(base, 1, 3, crate::generations::OS32_SHLIB_PROTOCOL)
+            .unwrap_or_else(|(msg, got, want)| refuse(msg, got, want));
+        function(table, index)
+    }
+
+    pub fn run<A: App>(app: &mut A) -> i32 {
+        unsafe {
+            let init: extern "C" fn(*mut KernelAPI) -> i32 = entry(0);
+            let rc = init(crate::api_ptr());
+            if rc < 0 { return rc; }
+            let run: extern "C" fn(*const AppVTable, *mut c_void) -> i32 = entry(1);
+            run(&vtable_of::<A>(), app as *mut A as *mut c_void)
+        }
+    }
+
+    pub fn menu_open(parent: u32, x: i32, y: i32, items: &[Item]) -> i32 {
+        unsafe {
+            let open: extern "C" fn(u32, i32, i32, *const Item, usize) -> i32 = entry(2);
+            open(parent, x, y, items.as_ptr(), items.len())
+        }
+    }
 }

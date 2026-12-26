@@ -30,6 +30,6 @@ int main(int argc, char **argv, KernelAPI *api)
                  (unsigned)info.image_size, (unsigned)info.image_crc);
     }
     for (const char *p = line; *p; ++p)
-        api->shell_putchar(*p, 7);
+        api->shell_putchar(*p, ATTR_WHITE);
     return rc ? 1 : 0;
 }

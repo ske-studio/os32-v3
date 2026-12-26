@@ -62,8 +62,12 @@ fn bind(st: &mut GuiState, i: usize, slot_no: usize, r: GuiReqWinBind, resize: b
     if resize && !win.bind.bound { return OS32_ERR_STALE; }
     if !resize && win.bind.bound { return OS32_ERR_BUSY; }
     let changed = win.client_size() != (r.w as i32, r.h as i32);
-    let w = (r.w as i32).saturating_add(2 * wm::BORDER_W);
-    let h = (r.h as i32).saturating_add(2 * wm::BORDER_W + wm::TITLEBAR_H);
+    let (w, h) = if win.popup() {
+        (r.w as i32, r.h as i32)
+    } else {
+        ((r.w as i32).saturating_add(2 * wm::BORDER_W),
+         (r.h as i32).saturating_add(2 * wm::BORDER_W + wm::TITLEBAR_H))
+    };
     let reply = win.sent.filter(|(p, pos)| changed && resize
         && crate::ring::consumed(&slot::read_header(st, slot_no), *pos)
         && p.client_size() == (r.w as i32, r.h as i32));

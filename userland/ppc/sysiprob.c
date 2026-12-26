@@ -14,6 +14,6 @@ int main(int argc, char **argv, KernelAPI *api)
         status = 2;
     }
     while (*message)
-        api->shell_putchar(*message++, 7);
+        api->shell_putchar(*message++, ATTR_WHITE);
     return status;
 }

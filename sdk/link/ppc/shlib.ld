@@ -18,7 +18,9 @@ SECTIONS
 
     . = ALIGN(4096);
     __shlib_data_start = .;
-    .data : { *(.data*) *(.sdata*) *(.got .got.* .got2 .fixup) }
+    .data : {
+        __os32_imports_start = .; *(.os32_imports) __os32_imports_end = .;
+        *(.data*) *(.sdata*) *(.got .got.* .got2 .fixup) }
     .bss (NOLOAD) : {
         __bss_start = .;
         *(.bss*) *(.sbss*) *(COMMON)

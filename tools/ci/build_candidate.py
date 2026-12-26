@@ -110,6 +110,9 @@ def main():
                                  "--3way", "--index", patch]).returncode
             if rc and not (rc == 1 and resolve_registry()):
                 raise SystemExit(f"failed {stage}: restart from clean base with resolved commits")
+    # gitlink が進んだ時は、外の木も索引の版に合わせてから表を作る。
+    if git("ls-files", "-s", "os32-userland").startswith("160000"):
+        subprocess.run(["git", "submodule", "update", "-q", "--init", "os32-userland"], check=True)
     require(not git("ls-files", "-u") and not git("ls-files", "--others", "--exclude-standard"),
             "unresolved or untracked inputs")
     git("diff", "--exit-code")

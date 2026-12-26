@@ -465,7 +465,7 @@ HD_APPS := $(foreach n,$(APP_NAMES),$(KB_SH_OUT)/$(patsubst userland/%,%,$(APP_D
 HD_APPS += $(KB_SH_OUT)/cmds/fsck.bin $(KB_SH_OUT)/cmds/fdisk.bin
 HD_APPS += $(addprefix $(KB_SH_OUT)/diag/,$(addsuffix .bin,$(foreach n,$(PPC_DIAG),$(if $(filter userland/diag,$(APP_DIR_$(n))),$(n))) $(RUST_TESTS)))
 HD_APPS += $(KB_SH_OUT)/sh.bin $(KB_SH_OUT)/mucom-build/mucom.bin
-HD_APPS += $(KB_SH_OUT)/gshell.bin $(KB_SH_OUT)/libos32gui.shlib $(PPC_GUI_BINS:$(PPC_USER_OUT)/%=$(KB_SH_OUT)/%)
+HD_APPS += $(KB_SH_OUT)/gshell.bin $(KB_SH_OUT)/libos32gui.shlib $(KB_SH_OUT)/libos32gui2.shlib $(PPC_GUI_BINS:$(PPC_USER_OUT)/%=$(KB_SH_OUT)/%)
 HD_USER := $(filter-out $(KB_SND_BINS),$(HD_APPS))
 HD_MODULES := $(addsuffix .mod,$(MOD_BUILT) fep) kdebug.bin
 kernel: $(addprefix $(KB_OUT)/,$(HD_MODULES))

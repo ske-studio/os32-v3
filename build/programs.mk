@@ -750,3 +750,19 @@ check-arm-compile:
 .PHONY: check-arm-compile
 
 include build/mucom.mk
+
+SHLIB_GUI2_LIB = $(RUST_TARGET_DIR)/liblibos32gui2.a
+$(SHLIB_GUI2_LIB): FORCE $(RUST_KAPI_RS)
+	cd $(RUST_PROGRAMS_DIR) && OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p libos32gui2
+
+userland/libos32gui2.elf userland/libos32gui2.alt.elf: sdk/link/shlib.ld $(SHLIB_GUI2_LIB)
+	$(LD) -m elf_i386 $(SHLIB_LDFLAGS) -T sdk/link/shlib.ld -nostdlib --nmagic --gc-sections -o $@ $(SHLIB_GUI2_LIB)
+
+userland/libos32gui2.alt.elf: private SHLIB_LDFLAGS = --defsym=__os32_shlib_base=$(SHLIB_ALT_BASE)
+userland/libos32gui2.raw userland/libos32gui2.alt.raw: %.raw: %.elf
+	$(OBJCOPY) -O binary $< $@
+
+userland/libos32gui2.shlib: userland/libos32gui2.raw userland/libos32gui2.alt.raw userland/libos32gui2.elf tools/mkshlib.py sdk/os32x_hdr.py sdk/os32_generations.py
+	python3 tools/mkshlib.py $< $@ --elf userland/libos32gui2.elf --alt userland/libos32gui2.alt.raw --api 51
+
+shlib: userland/libos32gui2.shlib

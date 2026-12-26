@@ -9,7 +9,7 @@ extern void ppc_fp_first(struct image *);
 
 static void text(KernelAPI *api, const char *s)
 {
-    while (*s) api->shell_putchar(*s++, 7);
+    while (*s) api->shell_putchar(*s++, ATTR_WHITE);
 }
 
 static void pattern(struct image *p, unsigned seed)
@@ -76,8 +76,8 @@ int main(int argc, char **argv, KernelAPI *api)
 {
     int rc = probe(argc, argv, api);
     text(api, "FP-exit=");
-    if (rc >= 10) api->shell_putchar('0' + rc / 10, 7);
-    api->shell_putchar('0' + rc % 10, 7);
+    if (rc >= 10) api->shell_putchar('0' + rc / 10, ATTR_WHITE);
+    api->shell_putchar('0' + rc % 10, ATTR_WHITE);
     text(api, "\n");
     return rc;
 }

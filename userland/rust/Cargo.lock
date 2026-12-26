@@ -49,6 +49,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "libos32gui2"
+version = "0.1.0"
+dependencies = [
+ "libos32gui_stub",
+ "os32api",
+]
+
+[[package]]
 name = "libos32gui_stub"
 version = "0.1.0"
 dependencies = [

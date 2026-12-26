@@ -704,6 +704,29 @@ static void text_case(void)
     FAIL_IF(gfx_console_unlock(&t,1,4,5,1) || gfx_console_present(&t) ||
             physical[P*4]!=left || physical[P*4+6]!=right ||
             physical[P*4+1]!=73 || physical[P*4+5]!=73, "console edge");
+
+    /* PowerMac README: TVRAM GRB -> OF RGB332. ank(0x80) lights only pixel 0. */
+    struct pm_rh_colors colors = {.foreground=255, .clut=clut};
+    u8 ink[8];
+    for (unsigned i=0; i<8; i++) ink[i] = text_index(&colors,i);
+    fbcon_set_colors(&c,ink,0);
+    fbcon_putchar(&c,0,0,0x80,0x41,0);
+    fbcon_putchar(&c,0,1,0x80,0x81,0);
+    fbcon_putchar(&c,1,0,0x80,FBCON_DEFAULT_ATTR,0);
+    fbcon_putchar(&c,2,0,0x80,0x41|FBCON_REVERSE,0);
+    FAIL_IF(physical[4*P]!=224 || physical[20*P]!=28 || physical[4*P+8]!=255, "text RGB332");
+    FAIL_IF(physical[4*P+16]!=0 || physical[4*P+17]!=224, "text reverse");
+    fbcon_scroll(&c,2);
+    FAIL_IF(physical[4*P]!=28, "text color scroll");
+    colors.foreground = 0;
+    FAIL_IF(text_index(&colors,2)!=31 || text_index(&colors,4)!=227, "text inverted CLUT");
+    colors.clut = NULL;
+    for (unsigned i=0; i<8; i++) ink[i] = text_index(&colors,i);
+    fbcon_set_colors(&c,ink,255);
+    for (unsigned i=0; i<8; i++) {
+        fbcon_putchar(&c,i,0,0x80,(i<<5)|1,0);
+        FAIL_IF(physical[4*P+i*8]!=0 || physical[4*P+i*8+1]!=255, "text monochrome");
+    }
     passed();
 }
 

@@ -284,26 +284,29 @@ fn to_rect(r: os32api::gui::proto::GuiRect16) -> Rect {
 
 fn dispatch(app: &VApp, ui: &mut Ui, ev: &GuiEvent) {
     /* generation が自分の表と一致しないイベントは捨てる (契約 U2)。 */
-    let slot = s().win_slot(ev.window);
-    if slot.is_none() && ev.kind != GUI_EV_QUIT {
+    let win = ev.window;
+    if ev.kind != GUI_EV_QUIT && s().win_slot(win).is_none() {
         return;
     }
-    let win = ev.window;
     app.on_raw(ui, ev);
+    if ev.kind == GUI_EV_QUIT {
+        app.on_quit(ui, ev.sub);
+        return;
+    }
+    // on_raw が窓を破棄し、別の窓が同じ枠を使っていることがある。
+    let Some(i) = s().win_slot(win) else { return; };
 
     match ev.kind {
         // 失敗は on_raw だけに届け、旧寸法とレイアウトを保つ。
         GUI_EV_PAINT | os32api::gui::proto::GUI_EV_RESIZE_FAILED => {}
         GUI_EV_CONFIGURE => {
             window::on_configure(win, to_rect(ev.rect()));
-            let i = slot.unwrap();
             if core::mem::take(&mut s().windows[i].size_changed) {
                 app.on_configure(ui, win);
             }
         }
         GUI_EV_CLOSE => app.on_close(ui, win),
         GUI_EV_FOCUS => {
-            let i = slot.unwrap();
             s().windows[i].focused = ev.sub != 0;
             /* フォーカスリングの見た目が変わるのはフォーカス中のウィジェットだけ。 */
             let f = s().windows[i].focus;
@@ -322,7 +325,7 @@ fn dispatch(app: &VApp, ui: &mut Ui, ev: &GuiEvent) {
         GUI_EV_KEY => {
             let k = ev.key();
             if ev.sub != 0 {
-                let out = widget::on_key(slot.unwrap(), k.scan, k.mods);
+                let out = widget::on_key(i, k.scan, k.mods);
                 emit(app, ui, &out);
             }
             app.on_key(ui, win, k.scan, k.ch, k.mods, ev.sub != 0);
@@ -331,18 +334,18 @@ fn dispatch(app: &VApp, ui: &mut Ui, ev: &GuiEvent) {
             let t = ev.text();
             let len = (ev.sub & 0x7F) as usize;
             let n = if len > 8 { 8 } else { len };
-            let out = widget::on_text(slot.unwrap(), &t.utf8[..n]);
+            let out = widget::on_text(i, &t.utf8[..n]);
             emit(app, ui, &out);
         }
         GUI_EV_POINTER => {
             let p = ev.pointer();
             s().ptr_x = p.x;
             s().ptr_y = p.y;
-            widget::on_pointer(slot.unwrap(), p.x as i32, p.y as i32);
+            widget::on_pointer(i, p.x as i32, p.y as i32);
         }
         GUI_EV_WHEEL => {
             let w = ev.wheel();
-            widget::on_wheel(slot.unwrap(), w.x as i32, w.y as i32, w.lines as i32);
+            widget::on_wheel(i, w.x as i32, w.y as i32, w.lines as i32);
         }
         GUI_EV_BUTTON => {
             let b = ev.button();
@@ -351,7 +354,6 @@ fn dispatch(app: &VApp, ui: &mut Ui, ev: &GuiEvent) {
              * on_click やチェック切替が起きる。右ボタンが要るアプリは
              * `on_raw` (この match より前に必ず呼ばれる) で受ける。 */
             if b.button == MOUSE_BTN_LEFT {
-                let i = slot.unwrap();
                 let out = if ev.sub != 0 {
                     widget::on_button_down(i, b.x as i32, b.y as i32)
                 } else {
@@ -368,7 +370,6 @@ fn dispatch(app: &VApp, ui: &mut Ui, ev: &GuiEvent) {
             let m = ev.modal();
             app.on_modal(ui, m.dialog, m.result);
         }
-        GUI_EV_QUIT => app.on_quit(ui, ev.sub),
         GUI_EV_PALETTE => app.on_palette(ui, win, ev.sub != 0),
         _ => {}
     }

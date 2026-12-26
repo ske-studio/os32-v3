@@ -1,4 +1,4 @@
-"""GUI_LIBS_DESIGN §7, stage 1b. Compare the loader with a fixed-address link."""
+"""GUI_LIBS_DESIGN §7, stages 1 and 2. Compare the loader with a fixed-address link."""
 import os
 from pathlib import Path
 import struct
@@ -18,9 +18,9 @@ PAGE = 4096
 
 
 def products(ppc):
-    for kind, directory in (("gui", "gui-shlib"), ("snd", "snd")):
+    for kind, directory in (("gui", "gui-shlib"), ("snd", "snd"), ("gui2", "gui2-shlib")):
         root = Path("build/out/ppc-user") / directory if ppc else Path("userland")
-        yield root / ("libos32" + kind + ".shlib"), kind == "snd"
+        yield root / ("libos32" + kind + ".shlib"), {"gui": 0, "snd": 1, "gui2": 2}[kind]
 
 
 def build(config):
@@ -88,8 +88,14 @@ def verify(config):
                                    work, tool + "objcopy")
             (work / "first").write_bytes(first)
             base, expected = reference(config, product, image, top, work, tool + "objcopy")
+            if snd == 2:
+                trailer = 64 + struct.unpack_from("<I", image, 20)[0]
+                magic, count, _, name, version, off = struct.unpack_from("<4sII24sII", image, trailer)
+                if (magic, count, name.rstrip(b"\0"), version) != (b"OSLK", 1, b"libos32gui", 3):
+                    raise Failure("GUI import")
+                expected[off:off+4] = top.to_bytes(4, "big" if ppc else "little")
             exercise(ppc, snd, image, other, expected, work, compiler)
-            if snd:
+            if snd == 1:
                 # A high half straddling two frames. Both bytes change at the sound base.
                 trailer = 64 + struct.unpack_from("<I", image, 20)[0]
                 count, = struct.unpack_from("<I", image, trailer + 8)

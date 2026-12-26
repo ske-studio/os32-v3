@@ -279,7 +279,7 @@ pub(super) fn next(st: &mut GuiState, ctx: Ctx, space_ok: bool, captured: &mut b
                 KBD_POLICY_ACTION_SWITCH_APP | KBD_POLICY_ACTION_CLOSE =>
                     kbdnav::policy_shortcut(st, action, raw & SWITCH_MOD != 0, mods & 1 != 0),
                 KBD_POLICY_ACTION_IME_ON | KBD_POLICY_ACTION_IME_OFF =>
-                    if fep::is_on() != (action == KBD_POLICY_ACTION_IME_ON) { fep::toggle(st); },
+                    if st.front_popup().is_none() && fep::is_on() != (action == KBD_POLICY_ACTION_IME_ON) { fep::toggle(st); },
                 _ => (),
             }
         }

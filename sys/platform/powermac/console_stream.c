@@ -15,6 +15,7 @@ void console_stream_write(const void *bytes, u32 len)
 #include "platform_console.h"
 #include "console_output.h"
 #include "console.h"
+#include "os32_kapi_shared.h"
 #include "text_screen.h"
 #include "kstring.h"
 extern int boot_serial_mirror;
@@ -41,7 +42,7 @@ void pm_console_stream_init(void)
 }
 void console_stream_write(const void *bytes, u32 len)
 {
-    console_write(bytes, len, 1);
+    console_write(bytes, len, ATTR_WHITE);
 }
 #endif
 void pm_fd1_write(const char *buf, u32 size, u8 color)

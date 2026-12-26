@@ -100,7 +100,7 @@ static int load(const u8 *file, const u8 *end, int snd, struct shlib **out)
     kmemcpy(&version, file + OS32X_HDR_SIZE + 4, 4);
     cursor = file;
     limit = end;
-    int rc = shlib_acquire(snd ? "libos32snd" : "libos32gui", version, 0, out, &why);
+    int rc = shlib_acquire(snd == 2 ? "libos32gui2" : snd ? "libos32snd" : "libos32gui", version, 0, out, &why);
     FAIL_IF(opened || (rc && !why), "load cleanup");
     return rc;
 }

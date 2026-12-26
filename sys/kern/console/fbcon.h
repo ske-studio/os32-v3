@@ -14,11 +14,11 @@ struct fbcon {
     struct fbcon_cell *cells, *drawn;
     struct con_geometry geometry;
     unsigned top;
-    u8 fg, bg;
+    u8 ink[8], bg;
     int cursor_x, cursor_y, visible, ready;
 };
 int fbcon_attach(struct fbcon *, struct gfx_console_target *, const KcgModuleApi *, unsigned);
-void fbcon_set_colors(struct fbcon *, u8, u8);
+void fbcon_set_colors(struct fbcon *, const u8 ink[8], u8);
 int fbcon_park(struct fbcon *);
 int fbcon_retarget(struct fbcon *, struct gfx_console_target *);
 void fbcon_detach(struct fbcon *);

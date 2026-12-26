@@ -105,6 +105,7 @@ mod wm {
         pub front: usize, pub space: Cell<usize>, pub events: RefCell<Vec<GuiEvent>>,
     }
     impl GuiState {
+        pub fn front_popup(&self) -> Option<usize> { None }
         pub fn front_index(&self) -> Option<usize> { Some(self.front) }
         pub fn front_id(&self) -> u32 { self.windows[self.front].id }
         pub fn front_owner(&self) -> i32 { self.windows[self.front].owner }

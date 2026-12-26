@@ -9,7 +9,7 @@ static int seconds;
 static int report(KernelAPI *api, const char *text, int status)
 {
     while (*text)
-        api->shell_putchar(*text++, 7);
+        api->shell_putchar(*text++, ATTR_WHITE);
     return status;
 }
 

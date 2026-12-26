@@ -5393,7 +5393,7 @@
   },
   {
     "from": "platform/pc98/console_attr.c",
-    "to": "sys/platform/pc98/console_attr.c"
+    "to": "sys/kern/console/console_attr.c"
   },
   {
     "from": "platform/pc98/d2_bind.c",

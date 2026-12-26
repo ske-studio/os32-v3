@@ -38,10 +38,7 @@ use os32api::gui::proto::{
 /* ================================================================ */
 /*  寸法                                                             */
 /* ================================================================ */
-/// 1 行の高さ。
-const ITEM_H: i32 = 18;
-/// 枠 (1px) + 内側の余白。
-const BORDER: i32 = 2;
+use os32api::gui::menu::{self, ITEM_H, BORDER};
 /// Start の root メニューの幅。
 const ROOT_W: i32 = 160;
 /// Programs 一覧の幅。
@@ -466,14 +463,7 @@ fn move_cursor(st: &mut GuiState, delta: i32) {
         if mm.nitems == 0 {
             return;
         }
-        let mut c = mm.cursor as i32 + delta;
-        if c < 0 {
-            c = 0;
-        }
-        if c >= mm.nitems as i32 {
-            c = mm.nitems as i32 - 1;
-        }
-        mm.cursor = c as usize;
+        mm.cursor = menu::cursor(mm.cursor, delta, mm.nitems, |_| true);
         let rows = visible_rows(mm.kind);
         if mm.cursor < mm.scroll {
             mm.scroll = mm.cursor;
@@ -540,22 +530,18 @@ pub fn on_button(st: &mut GuiState, mx: i32, my: i32) -> bool {
         return true;
     }
     let rows = visible_rows(m().kind);
-    let mut row = 0;
-    while row < rows {
-        let rr = row_rect(m(), row);
-        if rr.contains(mx, my) {
-            let idx = m().scroll + row;
-            if idx >= m().nitems {
-                return false;
-            }
-            m().cursor = idx;
-            let closed = activate(st);
-            if closed {
-                m().swallow_up = true;
-            }
-            return closed;
+    let r = rect();
+    if let Some(row) = menu::row_at(mx - r.x, my - r.y, r.w, rows) {
+        let idx = m().scroll + row;
+        if idx >= m().nitems {
+            return false;
         }
-        row += 1;
+        m().cursor = idx;
+        let closed = activate(st);
+        if closed {
+            m().swallow_up = true;
+        }
+        return closed;
     }
     false
 }

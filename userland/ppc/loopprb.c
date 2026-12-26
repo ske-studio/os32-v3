@@ -15,6 +15,6 @@ int main(int argc, char **argv, KernelAPI *api)
     snprintf(line, sizeof(line), "LOOP %d %d %u %d %d\n",
              attach, status, (unsigned)total, bps, after);
     for (const char *p = line; *p; ++p)
-        api->shell_putchar(*p, 7);
+        api->shell_putchar(*p, ATTR_WHITE);
     return 0;
 }

@@ -92,7 +92,9 @@ class Trial:
             nonlocal previous
             image = self.capture(name)
             glyphs = image.crop((0, top, 56, top + 16))
-            if {c for _, c in glyphs.getcolors(3) or []} != {(0, 0, 0), (255, 255, 255)}:
+            # プロンプトは黒地に、文字の 8 色のどれか。
+            colors = {c for _, c in glyphs.getcolors(8) or []}
+            if (0, 0, 0) not in colors or len(colors) < 2 or any(v not in (0, 255) for c in colors for v in c):
                 return None
             if reference is None:
                 # Output arrives a cell at a time. Require ink above the
@@ -162,7 +164,7 @@ class Trial:
         self.seen(r'/bin/gshell\.bin returned 0')
         self.seen(r'Loading /sys/shell\.bin')
         # gshell hands off to the remote shell. ESC returns to local input.
-        self.check('remote', {(265, 77): white, (265, 78): black})
+        self.check('remote', {(265, 77): (0, 255, 255), (265, 78): black})
         self.key('esc', True)
         time.sleep(.12)
         self.key('esc', False)

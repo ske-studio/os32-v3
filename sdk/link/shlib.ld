@@ -45,6 +45,7 @@ SECTIONS
     __shlib_data_start = .;
 
     .data : {
+        __os32_imports_start = .; *(.os32_imports) __os32_imports_end = .;
         *(.data)
         *(.data.*)
         /* PIC コード生成の名残 (GOT / 再配置つき read-only) も書き込み側へ。 */

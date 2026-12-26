@@ -139,3 +139,5 @@ FEP の確定文字列は `more` で連結するので機能は
 - WM 自身のダイアログは結果をスロットに残さず、用途ごとの後始末をその場で行う。
 
 Icon16 の形式は `sdk/rust/os32api/src/gui/stub.rs` の `GuiIcon16`、描く規則は `userland/rust/libos32gui/src/icon.rs` の註にある。
+
+GUI_WF_POPUP (0x0010) は題・枠の無いメニュー窓。外形がそのまま本人面で、外を押すと Close が届く。

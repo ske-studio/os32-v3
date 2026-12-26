@@ -2,7 +2,8 @@
 #ifndef TICK_PROBE_H
 #define TICK_PROBE_H
 #define TP_BINS 16
-#define TP_OP 21U
+/* kdebug_call の番号。21 は KDEBUG_OP_HOST_EMU (常駐が先に答える)。 */
+#define TP_OP 0x545003U
 #define TP_WSS_IRQ 0x545002U
 #define TP_FM_SETTING 0x545001U
 #define TP_CONTROL 0x545000U

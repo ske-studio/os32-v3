@@ -500,3 +500,27 @@ $(PPC_SH_DIR)/userland/lib/filer/filer_core.o: private PPC_SH_FLAGS += -Ibuild/o
 # Flag/provider changes must rebuild old shell objects (notably stdout's ABI).
 $(PPC_USER_CRT) $(addsuffix .o,$(PPC_USER_APPS)) $(PPC_SH_OBJ) $(PPC_SH_RT) $(PPC_USER_OUT)/fp_probe.o $(PPC_USER_OUT)/fp_probe_asm.o: build/ppc-user.mk
 endif
+
+PPC_GUI2 := $(PPC_USER_OUT)/gui2-shlib
+PPC_GUI2_IMAGE := $(PPC_GUI2)/libos32gui2
+PPC_GUI2_LIB := $(PPC_GUI2)/cargo/powerpc-os32-none/release/liblibos32gui2.a
+
+.PHONY: ppc-gui2-cargo ppc-gui2-shlib
+ppc-gui2-shlib: $(PPC_GUI2_IMAGE).shlib
+
+$(PPC_GUI2_LIB): ppc-gui2-cargo
+	cd userland/rust && PATH="$(PPC_CROSS_DIR)/bin:$$PATH" OS32_PPC_RESIDENT=1 OS32_SDK_TARGET=$(SDK_TARGET) RUSTC_WRAPPER=$(CURDIR)/sdk/rustc_stamp.py cargo build --release -p libos32gui2 --target ../../sdk/rust/powerpc-os32-none.json --target-dir $(abspath $(PPC_GUI2)/cargo)
+
+$(PPC_GUI2)/%.elf $(PPC_GUI2)/%.inputs.json $(PPC_GUI2)/%.map &: $(PPC_GUI2_LIB) $(PPC_USER_LIBC) $(PPC_USER_LIBGCC) sdk/link/ppc/shlib.ld sdk/link_guard.py sdk/allocator/check_link_target.py sdk/target_profile.py build/ppc-user.mk
+	$(PPC_GUARDED_LD) -m elf32ppc --no-undefined --gc-sections -z noexecstack $(SHLIB_LDFLAGS) -T sdk/link/ppc/shlib.ld -Map=$(PPC_GUI2)/$*.map -o $(PPC_GUI2)/$*.elf \
+	  --start-group $(PPC_GUI2_LIB) --end-group -L$(dir $(PPC_USER_LIBC)) -L$(dir $(PPC_USER_LIBGCC)) -lc -lgcc
+
+$(PPC_GUI2_IMAGE).alt.elf: private SHLIB_LDFLAGS = --defsym=__os32_shlib_base=$(SHLIB_ALT_BASE)
+$(PPC_GUI2_IMAGE).raw $(PPC_GUI2_IMAGE).alt.raw: %.raw: %.elf
+	$(OBJCOPY) -O binary $< $@
+
+$(PPC_GUI2_IMAGE).shlib: $(PPC_GUI2_IMAGE).raw $(PPC_GUI2_IMAGE).alt.raw $(PPC_GUI2_IMAGE).elf $(PPC_GUI2_IMAGE).inputs.json $(PPC_GUI2_IMAGE).map tools/mkshlib.py sdk/os32x_hdr.py sdk/os32_generations.py userland/rust/libos32gui2/src/lib.rs sdk/rust/os32api/src/gui/stub.rs
+	python3 -B tools/mkshlib.py $< $@ --elf $(PPC_GUI2_IMAGE).elf --alt $(PPC_GUI2_IMAGE).alt.raw --api 51 --target $(SDK_TARGET)
+
+$(PPC_USER_OUT)/libos32gui2.shlib: $(PPC_GUI2_IMAGE).shlib
+	@cmp -s $< $@ || cp $< $@

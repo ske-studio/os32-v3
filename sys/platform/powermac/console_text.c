@@ -81,6 +81,13 @@ static void text_off(const char *step, int rc)
     kprintf(KBOOT_ATTR, "FB off step=%s rc=%d\r\n", step, rc);
 }
 
+static u8 text_index(const struct pm_rh_colors *colors, unsigned grb)
+{
+    if (!colors->clut) return colors->foreground;
+    u8 v = (grb & 2 ? 0xe0 : 0) | (grb & 4 ? 0x1c : 0) | (grb & 1 ? 0x03 : 0);
+    return colors->foreground == 255 ? v : 255 - v;
+}
+
 int pm_console_text_start(void)
 {
     unicode_file_load();
@@ -104,7 +111,9 @@ int pm_console_text_start(void)
     }
     if (!rc) {
         const struct pm_rh_colors *colors = pm_rh_full_colors();
-        pm_console_set_colors(colors->foreground, colors->background);
+        u8 ink[8];
+        for (unsigned i = 0; i < 8; i++) ink[i] = text_index(colors, i);
+        pm_console_set_colors(ink, colors->background);
         step = "clear";
         if (con_backend_safe()) {
             pm_console_text_state(1, 1, 1, target.generation);
@@ -129,8 +138,10 @@ void display_provider_console_return(void)
     rc = gfx_console_init();
     const struct pm_rh_colors *colors = pm_rh_full_colors();
     /* Restore the text indices in the legacy shadow and fixed CLUT mapping. */
-    for (int i = 0; !rc && colors->clut && i < 256; i += 255)
+    for (unsigned grb = 0; !rc && colors->clut && grb < 8; grb++) {
+        u8 i = text_index(colors, grb);
         rc = display_provider_restore_palette(g_backend, i, 1, colors->clut[i]);
+    }
     if (!rc) of_fb_leave_palette();
     if (!rc) rc = open_target();
     if (rc) { text_off("target", rc); return; }

@@ -100,6 +100,7 @@ pub const GUI_WF_VISIBLE: u16 = 0x0001;
 pub const GUI_WF_HAS_CLOSE: u16 = 0x0002;
 pub const GUI_WF_MOVABLE: u16 = 0x0004;
 pub const GUI_WF_BORDER: u16 = 0x0008;
+pub const GUI_WF_POPUP: u16 = 0x0010;
 pub const GUI_WF_DEFAULT: u16 =
     GUI_WF_VISIBLE | GUI_WF_HAS_CLOSE | GUI_WF_MOVABLE | GUI_WF_BORDER;
 

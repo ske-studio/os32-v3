@@ -329,14 +329,19 @@ impl Win {
     pub fn movable(&self) -> bool {
         (self.flags & GUI_WF_MOVABLE) != 0
     }
+    pub fn popup(&self) -> bool {
+        self.flags & os32api::gui::GUI_WF_POPUP != 0
+    }
     /// クライアント原点 (画面座標)。枠 + タイトルバーの内側。
     #[inline]
     pub fn client_origin(&self) -> (i32, i32) {
+        if self.popup() { return (self.x, self.y); }
         (self.x + BORDER_W, self.y + BORDER_W + TITLEBAR_H)
     }
     /// クライアントの大きさ。
     #[inline]
     pub fn client_size(&self) -> (i32, i32) {
+        if self.popup() { return (self.w, self.h); }
         client_size(self.outer())
     }
     /// クライアント矩形 (画面座標)。
@@ -638,6 +643,10 @@ impl GuiState {
         }
         None
     }
+    pub fn front_popup(&self) -> Option<usize> {
+        self.front_index().filter(|&i| self.windows[i].popup())
+    }
+
     /// 最前面ウィンドウの owner (無ければ 0)。
     pub fn front_owner(&self) -> i32 {
         match self.front_index() {
@@ -1457,6 +1466,7 @@ pub fn restore_size(st: &mut GuiState, index: usize) {
 
 /// 窓の大きさの下限 (`resize_window` と同じ規則)。
 pub fn min_size(w: &Win) -> (i32, i32) {
+    if w.popup() { return (0, 0); }
     let mut mw = w.min_w;
     let mut mh = w.min_h;
     if mw < 60 {
@@ -1507,10 +1517,15 @@ pub fn create_window(st: &mut GuiState, owner: i32, spec: &GuiWinSpec) -> i32 {
     w.owner = owner;
     let mut ww = spec.rect.w as i32;
     let mut wh = spec.rect.h as i32;
-    if ww < 60 {
+    w.flags = if spec.flags == 0 {
+        os32api::gui::proto::GUI_WF_DEFAULT
+    } else {
+        spec.flags
+    };
+    if !w.popup() && ww < 60 {
         ww = 60;
     }
-    if wh < TITLEBAR_H + 8 {
+    if !w.popup() && wh < TITLEBAR_H + 8 {
         wh = TITLEBAR_H + 8;
     }
     /* 新規配置は作業領域 (画面 − タスクバー) へクランプする (契約 D1)。 */
@@ -1519,11 +1534,6 @@ pub fn create_window(st: &mut GuiState, owner: i32, spec: &GuiWinSpec) -> i32 {
     w.y = ny;
     w.w = ww;
     w.h = wh;
-    w.flags = if spec.flags == 0 {
-        os32api::gui::proto::GUI_WF_DEFAULT
-    } else {
-        spec.flags
-    };
     w.min_w = spec.min_w as i32;
     w.min_h = spec.min_h as i32;
     /* title (40B 固定、NUL 終端を保証)。 */
@@ -1603,23 +1613,10 @@ pub fn resize_window(st: &mut GuiState, owner: i32, id: u32, w: i32, h: i32) -> 
         Err(e) => return e,
     };
     let old = st.windows[index].outer();
-    let mut nw = w;
-    let mut nh = h;
-    if nw < st.windows[index].min_w {
-        nw = st.windows[index].min_w;
-    }
-    if nh < st.windows[index].min_h {
-        nh = st.windows[index].min_h;
-    }
-    if nw < 60 {
-        nw = 60;
-    }
-    if nh < TITLEBAR_H + 8 {
-        nh = TITLEBAR_H + 8;
-    }
+    let (mw, mh) = min_size(&st.windows[index]);
     st.windows[index].maximized = false;
-    st.windows[index].w = nw;
-    st.windows[index].h = nh;
+    st.windows[index].w = w.max(mw);
+    st.windows[index].h = h.max(mh);
     st.dirty_screen(old);
     st.dirty_screen(st.windows[index].outer());
     damage::set_dirty_full(&mut st.windows[index]);

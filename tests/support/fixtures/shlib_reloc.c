@@ -57,6 +57,16 @@ int probe(void)
 {
     static struct addrspace a = {.owner = 11}, b = {.owner = 12, .pd_phys = 1};
     struct shlib *lib, *first;
+    if (SOUND == 2) {
+        FAIL_IF(load(other, other_end, 0, &first), "basic load");
+        FAIL_IF(load(file, file_end, SOUND, &lib) != EXEC_ERR_INVALID, "nonresident import");
+        first->resident = 1;
+        FAIL_IF(load(file, file_end, SOUND, &lib), "extra load");
+        compare(lib, expected, expected_end - expected);
+        first->resident = 0;
+        clean();
+        return 0;
+    }
     FAIL_IF(load(other, other_end, !SOUND, &first) ||
             load(file, file_end, SOUND, &lib), "shlib load");
     compare(first, first_ref, first_ref_end - first_ref);

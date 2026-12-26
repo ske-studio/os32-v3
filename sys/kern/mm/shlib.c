@@ -51,9 +51,20 @@ void shlib_release_unused(void)
 static int relocate_image(const struct shlib *image, int fd, u32 text_size)
 {
     u8 buf[512];
-    if (vfs_read_fd(fd, buf, 12) != 12 || kstrncmp((const char *)buf, "OSLK", 4) ||
-        le32_rd(buf + 4) != 0) return -1;
+    if (vfs_read_fd(fd, buf, 12) != 12 || kstrncmp((const char *)buf, "OSLK", 4)) return -1;
     u32 remaining = le32_rd(buf + 8);
+    /* Only resident originals outlive every importer. The linker puts
+     * aligned import records at the beginning of private data. */
+    for (u32 n = le32_rd(buf + 4); n; n--) {
+        if (vfs_read_fd(fd, buf, 32) != 32) return -1;
+        const struct shlib *dep = libraries;
+        while (dep && kstrncmp(dep->name, (const char *)buf, 24)) dep = dep->next;
+        u32 off = le32_rd(buf + 28);
+        if (!dep || !dep->resident || dep->version != le32_rd(buf + 24) ||
+            (off & 3) || off > text_size - 4) return -1;
+        u8 *page = P2V(image->pages[off / PAGE_SIZE]);
+        *(u32 *)(page + off % PAGE_SIZE) = dep->base;
+    }
     while (remaining) {
         u32 count = sizeof(buf) / sizeof(u32);
         if (count > remaining) count = remaining;

@@ -30,7 +30,10 @@ $(BUILD_OUT)/vmkernel.lz4: $(BUILD_OUT)/kernel.bin $(BUILD_OUT)/kernel.elf tools
 
 # === カーネル単独ターゲット ===
 # ELF → bin → VK32 → 世代 → 配置の順。配備だけの再リンクでも照合表を更新する。
-$(BUILD_OUT)/generations-manifest.json: $(BUILD_OUT)/vmkernel.lz4 tools/gen_generation_manifest.py sdk/kapi.json .FORCE
+# 世代の一覧は build/sdk の中も数える。sdk は置き場を消して作り直すので、同じ make で
+# 両方を作る時は sdk を先に済ませる (make kernel には SDK を足さない)。
+GENERATIONS_AFTER_SDK := $(if $(filter all deploy deploy-u3 deploy-kernel deploy-nhd dist-iso,$(or $(MAKECMDGOALS),all)),sdk)
+$(BUILD_OUT)/generations-manifest.json: $(BUILD_OUT)/vmkernel.lz4 tools/gen_generation_manifest.py sdk/kapi.json .FORCE | $(GENERATIONS_AFTER_SDK)
 	python3 tools/gen_generation_manifest.py
 
 $(BUILD_OUT)/layout-manifest.json: $(BUILD_OUT)/generations-manifest.json tools/gen_memmap.py $(LAYOUT_HEADER)

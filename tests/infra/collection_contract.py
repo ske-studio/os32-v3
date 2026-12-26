@@ -152,7 +152,7 @@ FIXED_MUTATIONS = {
         "sqlite_language weaken_vla"
     ).split(),
     ("gfx2_wm_gx", "pc98"): (
-        "wm_cache_error silent_fullscreen wm_mouse_lost_release wm_se_off_open wm_se_off_stop "
+        "menu_disabled menu_outside wm_cache_error silent_fullscreen wm_mouse_lost_release wm_se_off_open wm_se_off_stop "
         "wm_se_cui wm_se_fullscreen wm_screen_reenumerate wm_screen_timeout "
         "wm_skip_key wm_reread_key wm_hide_warning wm_old_dimensions "
         "modal_stale_name_tail modal_no_cancels editor_overwrite_no editor_cancel_quits editor_load_cap_short "

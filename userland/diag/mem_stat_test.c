@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define TEST_ATTR 0x07
+#define TEST_ATTR ATTR_WHITE
 #define CHECK(test) do { total++; if (test) passed++; } while (0)
 
 int main(int argc, char **argv, KernelAPI *api)

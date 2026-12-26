@@ -11,7 +11,7 @@ int pm_console_text_start(void);
 /* Size of the attached text target in pixels; 0 when none was opened. */
 void pm_console_text_size(u32 *width, u32 *height);
 void pm_console_detach(void);
-void pm_console_set_colors(u8 fg, u8 bg);
+void pm_console_set_colors(const u8 ink[8], u8 bg);
 void pm_console_stream_init(void);
 void pm_console_fault(const char *title, u32 vector, u32 pc, u32 addr, const char *status, int halt);
 #endif

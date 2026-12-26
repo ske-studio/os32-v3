@@ -243,7 +243,7 @@ static struct gfx_kernel_fb splash_fb;
 
 ### console_attr
 
-- 色ビット判定・visible補完・旧来の青緑赤変換・黒→白を`sys/platform/pc98/console_attr.c`へ全移動。単独hostリンクできる純粋関数に分離。
+- 色ビット判定・visible補完・旧来の青緑赤変換・黒→白を`sys/kern/console/console_attr.c`へ全移動。単独hostリンクできる純粋関数に分離。
 
 > [要確認: 計画の時制?]
 

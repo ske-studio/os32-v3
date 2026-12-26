@@ -32,6 +32,7 @@ mod wm {
         pub fn client_rect_screen(&self) -> Rect { Rect }
     }
     impl GuiState {
+        pub fn front_popup(&self) -> Option<usize> { None }
         pub fn win_by_id(&self, _: u32) -> Option<usize> { Some(0) }
         pub fn hit_window(&self, _: i32, _: i32) -> Option<usize> { Some(0) }
     }
@@ -59,7 +60,7 @@ mod excl {
     pub use crate::ring::append as append_delivery;
     pub fn retry_pending(_: &super::GuiState, _: usize) -> bool { false }
 }
-mod kbdnav { pub fn kmove_busy(_: &super::GuiState) -> bool { false } }
+mod kbdnav { pub fn request_close(_: &mut super::GuiState, _: usize) { unreachable!() } pub fn kmove_busy(_: &super::GuiState) -> bool { false } }
 mod taskbar { pub fn hit(_: &super::GuiState, _: i32, _: i32) -> bool { false } }
 mod modal {
     pub fn is_open() -> bool { false }

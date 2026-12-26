@@ -377,7 +377,37 @@ pub unsafe extern "C" fn probe() -> i32 {
     let rc = common_poll();
     if rc != 0 { return rc; }
     configure_callbacks();
+    // 押下で窓を閉じ、同じ枠に作った窓のボタンの上で離す。
+    let down = GuiEvent {
+        kind: GUI_EV_BUTTON, sub: 1, window: 8, serial: 0, payload: [0, 0, 0, 0, 1, 0, 0, 0],
+    };
+    batch(&[down, GuiEvent { sub: 0, window: 12, ..down }], false);
+    N = 0;
+    let mut cb = ReplaceWindow { spec, ready: false, clicked: false };
+    let ret = crate::shlib::os32gui_run(
+        &vtable_of::<ReplaceWindow>(), (&raw mut cb).cast(), &mut Ui::new(),
+    );
+    if ret != -20 || !cb.ready || cb.clicked { return 38; }
     0
+}
+
+struct ReplaceWindow {
+    spec: GuiWinSpec,
+    ready: bool,
+    clicked: bool,
+}
+impl App for ReplaceWindow {
+    fn on_raw(&mut self, _: &mut Ui, ev: &GuiEvent) {
+        if ev.sub == 0 { return; }
+        window::drop_window(ev.window);
+        unsafe { WIN = 12; }
+        let Ok(12) = window::create_raw(&self.spec) else { return; };
+        let Ok(button) = crate::widget::button(b"OK") else { return; };
+        self.ready = window::set_root_of(12, button).is_ok();
+    }
+    fn on_click(&mut self, _: &mut Ui, _: WidgetId) {
+        self.clicked = true;
+    }
 }
 static mut APP: Empty = Empty;
 

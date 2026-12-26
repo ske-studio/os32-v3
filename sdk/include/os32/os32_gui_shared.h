@@ -137,6 +137,7 @@
 #define GUI_WF_HAS_CLOSE  0x0002  /* 閉じるボタンを WM が描く */
 #define GUI_WF_MOVABLE    0x0004  /* タイトルバーでドラッグ移動可 */
 #define GUI_WF_BORDER     0x0008  /* 立体枠を WM が描く */
+#define GUI_WF_POPUP      0x0010
 #define GUI_WF_DEFAULT    (GUI_WF_VISIBLE | GUI_WF_HAS_CLOSE | GUI_WF_MOVABLE | GUI_WF_BORDER)
 
 /* ======================================================================== */

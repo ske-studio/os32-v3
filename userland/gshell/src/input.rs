@@ -432,7 +432,7 @@ pub(crate) fn capture_keyboard_observed(st: &mut GuiState, ctx: Ctx) -> bool {
 
         /* SHIFT+SPACE = FEP の on/off。**常に WM が消費**し、押下も離しも
          * アプリへ配送しない (契約 U2a)。 */
-        if scan == SC_SPACE && (mods & MOD_SHIFT) != 0 {
+        if scan == SC_SPACE && (mods & MOD_SHIFT) != 0 && st.front_popup().is_none() {
             if down {
                 if ctx.wm_ui() {
                     fep::toggle(st);
@@ -501,7 +501,7 @@ pub(crate) fn capture_keyboard_observed(st: &mut GuiState, ctx: Ctx) -> bool {
 
         /* 押下は**先に FEP へ通す** (契約 U2a)。FEP が消費したキー (かな入力、
          * 未確定の編集、候補操作、確定、取消) は `Key` として配送しない。 */
-        if down && fep::feed(st, scan, ch, mods) == fep::Fed::Consumed {
+        if down && st.front_popup().is_none() && fep::feed(st, scan, ch, mods) == fep::Fed::Consumed {
             continue;
         }
 
@@ -698,6 +698,15 @@ pub fn edge_x3(st: &mut GuiState, x: i32, y: i32, button: u8, down: bool) {
             release_capture(st, x, y, button);
         }
         return;
+    }
+    if down {
+        if let Some(i) = st.front_popup() {
+            if !st.windows[i].outer().contains(x, y) {
+                kbdnav::request_close(st, i);
+                startmenu::set_swallow_up();
+                return;
+            }
+        }
     }
     match (button, down) {
         (MOUSE_BTN_LEFT, true) => wm_button_down(st, x, y),

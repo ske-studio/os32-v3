@@ -257,3 +257,22 @@ Rust では同じ配置の static mut の base を read_volatile で読む。使
 mkos32x は同名の重複を断り、宣言があれば protocol 4 と末尾表を記録する。
 末尾表は OSLK、宣言数、再配置数 0、各宣言の名前 24 バイト・版・像の先頭からの base 欄の位置の順。
 数値は LE 32 bit。起動時に OS が各 base に機種のバイト順で配置番地を入れる。
+
+### Rust で右クリックメニューを使う
+
+基本の `libos32gui::init(api)` の後、イベントループに `os32api::gui::stub::extra::run(&mut app)` を使います。
+実行先には /sys/lib の libos32gui.shlib と libos32gui2.shlib が必要です。後者は使用時に読み込まれます。
+
+```rust
+use os32api::gui::{menu::Item, stub::extra};
+
+// on_raw で右ボタンの押下を受けたとき。x と y は親のクライアント座標。
+let mut open = Item { id: 1, ..Item::EMPTY };
+open.label[..4].copy_from_slice(b"Open");
+let id = extra::menu_open(parent, x, y, &[open]);
+```
+
+項目は 1〜16 個、番号は 1〜255、文言は UTF-8 で 43 バイトまでと末尾の NUL です。
+disabled は選択禁止、separator は区切り線です。少なくとも 1 項目を選択可能にしてください。
+負の戻り値はその場で処理します。成功時は戻り値を u16 で保存し、on_modal の番号と照合します。
+一致したら保存した番号を消し、結果 0 なら取消、それ以外ならその項目を実行します。modal_result の呼び出しは不要です。
