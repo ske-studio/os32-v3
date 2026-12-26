@@ -4,7 +4,8 @@
 #include "hwb_resource.h"
 #include "sys/kern/exec/exec_hwb.h"
 #include "lan_boot.h"
-#define KDEBUG_IMPORT_COUNT 8U
+#include "sys/kern/mm/paging.h"
+#define KDEBUG_IMPORT_COUNT 10U
 #define KDEBUG_ABI_GEN 1U
 
 static const struct pm_diag_slots kdebug_kexports[] = {{
@@ -16,6 +17,8 @@ static const struct pm_diag_slots kdebug_kexports[] = {{
     .phys = pm_hwb_phys,
     .block = pm_hwb_block,
     .phys_check = pm_hwb_phys_check,
+    .present = paging_is_present,
+    .flags = paging_pte_flags,
 }};
 static const struct module_symbol_contract kdebug_import_contracts[] = {
     {0xd3bbe246U, 1, 1}, /* debug_probe_snapshot */
@@ -26,6 +29,8 @@ static const struct module_symbol_contract kdebug_import_contracts[] = {
     {0xe3613055U, 1, 1}, /* pm_hwb_phys */
     {0xc289f872U, 1, 1}, /* pm_hwb_block */
     {0x2f5a81ceU, 1, 1}, /* pm_hwb_phys_check */
+    {0x57c7e202U, 1, 1}, /* paging_is_present */
+    {0xb38c36d5U, 1, 1}, /* paging_pte_flags */
 };
 static const struct module_symbol_contract kdebug_export_contracts[MODULE_OPS_SLOTS] = {
     [__builtin_offsetof(struct kdebug_ops, dbg_call) / sizeof(u32) - 1] = {0x2283f8adU, 1, 1}

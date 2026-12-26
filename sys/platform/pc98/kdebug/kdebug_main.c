@@ -6,7 +6,7 @@
 #include "nic_trace.h"
 #include "sys/kern/kselftest.h"
 #include "sys/platform/pc98/legacy/v86_gcap.h"
-#include "kpeek.h"
+#include "sys/kern/kdebug/kpeek.h"
 #include "../../../kern/kdebug/hwb_wire.h"
 #include "../../../kern/kdebug/probe_wire.h"
 #ifdef TICK_PROBE

@@ -8,6 +8,8 @@
     {"index": 4, "name": "pm_hwb_bar", "kind": 1, "type_ver": 1},
     {"index": 5, "name": "pm_hwb_phys", "kind": 1, "type_ver": 1},
     {"index": 6, "name": "pm_hwb_block", "kind": 1, "type_ver": 1},
-    {"index": 7, "name": "pm_hwb_phys_check", "kind": 1, "type_ver": 1}
+    {"index": 7, "name": "pm_hwb_phys_check", "kind": 1, "type_ver": 1},
+    {"index": 8, "name": "paging_is_present", "kind": 1, "type_ver": 1},
+    {"index": 9, "name": "paging_pte_flags", "kind": 1, "type_ver": 1}
   ]
 }

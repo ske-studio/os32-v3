@@ -118,7 +118,7 @@ G2 で GUI.PKG を両機種の Normal 以上に揃えた。G3 の [製品受入]
 | 3 | `kbdstat` | 差ではない。PC-98 の製品も、計測の像 (KDEBUG_MEASURE) でなければ NOSYS (`kbd.c` の kbd_diag・kbd_diag_log) | — | — |
 | 4 | 起動の固定 2 秒 | PowerMac の `platform_boot_services` は、LAN の見回りと時計の確かめで必ず 2 秒回る。PC-98 に無い | 小 | G4 の起動の後 |
 | 5 | カーネル内の例外からの復帰 | 済み。[確定設計](../../decisions/ppc/PPC_KERNEL_FAULT_DESIGN.md) に従い、syscall 中の例外はアプリだけを終了し、停止時は理由を表示する | — | — |
-| 6 | 診断の部品 (N8) | PowerMac の `module_diag.c` は hw・probe の一覧・計測だけ。peek・recover・自己試験・kaudit は無い | 中〜大 | — |
+| 6 | 診断の部品 (N8) | peek は済み。残りは観測点・自己試験・kaudit ([棚卸し](../../design/kdebug/README.md)) | 中〜大 | — |
 | 7 | ブザー | `kapi_target_ppc.py` で buz_on・buz_off が不在 | 小 | G4 の音 |
 | 8 | G4 のパレットと画面モード (N12) | `of_fb_v2.c` は OF の画面 1 つ・256 色に固定 | 中〜大 | G4 の HDD 起動 |
 | 9 | 字形の部品 (N7) | 片方のままでよい。kcg.mod は CG ROM を読む装置のドライバで、PowerMac にその ROM は無い (U146 の例外) | — | — |

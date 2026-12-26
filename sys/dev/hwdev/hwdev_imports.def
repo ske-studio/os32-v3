@@ -171,7 +171,7 @@
     {
       "index": 24,
       "symbol": "kpeek_call",
-      "source": "sys/platform/pc98/kdebug/kpeek.h",
+      "source": "sys/kern/kdebug/kpeek.h",
       "kind": "FUNC",
       "group": "core"
     },

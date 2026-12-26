@@ -32,7 +32,7 @@ slot は 0 始まり、追加は末尾だけ。この表を `tools/hwdev_audit.p
 | 21 | `recover_gf_result` | `sys/dev/video/geforce/diag/recover.h` |
 | 22 | `recover_gf_screen_safe` | `sys/dev/video/geforce/diag/recover.h` |
 | 23 | `recover_hal_wait_frame` | `sys/dev/video/geforce/diag/recover.h` |
-| 24 | `kpeek_call` | `sys/platform/pc98/kdebug/kpeek.h` |
+| 24 | `kpeek_call` | `sys/kern/kdebug/kpeek.h` |
 | 36 | `recover_gf_runner_access` | `sys/dev/video/geforce/diag/recover.h` |
 
 核の型付き表では core 関数だけを表の順に並べる (最後のポインタは 26 番目)。

@@ -1113,16 +1113,17 @@ class = "shell"
 spec = { path = "docs/design/tools/checks/tests_v2.md", section = "PowerMac の HW run 中断" }
 subsystem = "system"
 level = "L4"
-sources = ["make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_hwb", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/exec/exec.c", "sys/kern/exec/exec_abort.inc", "sys/platform/powermac/pci_backend.c", "userland/shell/cmd_hw.c"]
+sources = ["sys/kern/kdebug/kpeek.c", "sys/kern/kdebug/kpeek.h", "sys/platform/powermac/platform_kpeek.h", "sys/platform/powermac/module_diag.c", "sys/platform/powermac/diag_slots.h", "sys/platform/powermac/kdebug_imports.h", "sys/platform/powermac/kdebug_imports.json", "sys/platform/powermac/hwb_resource.c", "userland/shell/cmd_peek.c", "make:all", "make:private-iso", "tests/support/ppc_vm.py", "tests/support/ppc_fixture.py", "tests/support/fixtures/ppc_hwb", "tests/support/ppc_peer.py", "tools/host_agent.py", "tools/host_rshell.py", "tools/host_operator_socket.py", "tools/ppc_lan_host.py", "tools/host_sfs_link.py", "sys/kern/exec/exec.c", "sys/kern/exec/exec_abort.inc", "sys/platform/powermac/pci_backend.c", "userland/shell/cmd_hw.c"]
 environment = "qemu-ppc-net"
 arch = { ppc = ["link-sh"] }
 weekly_only = ["link-sh"]
 ppc_seconds = { link-sh = 155 }
 needs = []
-expect = "LAN と USB 救済の wait・poll 4組で ABORT・先打ちを使った echo・再 load の POINT を確認。USB Ctrl+C の wait でも ABORT・先打ちを使った echo を確認"
+expect = "peek の端末列数・OHCI revision・NOMAP・DENY と、LAN と USB 救済の wait・poll 4組で ABORT・先打ちを使った echo・再 load の POINT を確認。USB Ctrl+C の wait でも ABORT・先打ちを使った echo を確認"
 limits = "7450 KDEBUG"
 gates = ["push", "main"]
 mutations = [
+    { id = "peek_skip_window", config = "link-sh", when = "after_build", replace = "sys/platform/powermac/platform_kpeek.h", old = "kdebug_import_slots.phys_check(req->addr, req->width, req->len) != HW_OK", new = "0", fail = "peek expected DENY" },
     { id = "hwb_sticky", config = "link-sh", when = "after_build", replace = "sys/kern/exec/exec_abort.inc", old = "u32 pending = g_hwb_abort_pending;\n    g_hwb_abort_pending = 0;", new = "u32 pending = g_hwb_abort_pending;", fail = "reload POINT retained abort" },
     { id = "ppc_hwb_ignore_interrupt", config = "link-sh", when = "after_build", replace = "userland/shell/cmd_hw.c", old = "int interrupted = exec_cmd_interrupted();", new = "int interrupted = 0;", fail = "ctrlc wait expected ABORT, got OK" },
 ]
@@ -21401,4 +21402,22 @@ gates = ["push", "main"]
 mutations = [
     { id = "shlib_detach_users", config = "pc98", when = "after_build", replace = "sys/kern/mm/shlib.c", old = "lib->users--;", new = "(void)lib;", fail = "FAIL detach users" },
     { id = "shlib_skip_last", config = "pc98", when = "after_build", replace = "sys/kern/mm/shlib.c", old = "u32 remaining = le32_rd(buf + 8);", new = "u32 remaining = le32_rd(buf + 8) - 1;", fail = "FAIL original bytes" },
+]
+
+[[check]]
+id = "kpeek_ram"
+class = "kernel"
+x86_seconds = { pc98 = 2 }
+spec = { path = "docs/design/kdebug/README.md", section = "peek の読み出し" }
+subsystem = "system"
+level = "L2"
+sources = ["sys/kern/kdebug/kpeek.c", "sys/kern/kdebug/kpeek.h", "sys/kern/mm/paging.h", "sdk/include/os32/os32_kapi_shared.h", "tests/support/fixtures/kpeek", "tests/support/fixtures/input_policy/entry.S", "tests/support/fixtures/fail.h", "tools/ops/kernel_includes.py"]
+environment = "linux-x86-cross"
+arch = { x86 = ["pc98"] }
+needs = []
+expect = "幅別の読出し、長さ・整列・4 GiB 越えの拒否、次頁未写像で未転送、予約帯と PCD・PWT の拒否"
+limits = "ページ属性と機種の予約帯は模型。実際の装置窓は PowerMac のゲストで確認する"
+gates = ["push", "main"]
+mutations = [
+    { id = "peek_skip_present", config = "pc98", when = "after_build", replace = "sys/kern/kdebug/kpeek.c", old = "if (!paging_is_present(page))", new = "if (0)", fail = "FAIL missing_page" },
 ]

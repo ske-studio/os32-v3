@@ -88,9 +88,22 @@ u32 kst_exec_tramp_user(void); u32 kst_exec_kapi_layout(void);
 
 ### kpeek.c
 
-ソース: `sys/platform/pc98/kdebug/kpeek.c`
+ソース: `sys/kern/kdebug/kpeek.c`、`sys/platform/pc98/kdebug/kpeek_pc98.c`、`sys/platform/powermac/platform_kpeek.h`
 
-同じ静的 PT を使い、RW 無し
+### peek の読み出し
+
+幅は 1・2・4 バイトだけ (ほかは WIDTH)。番地と長さは幅の倍数で、長さは 1〜1024 バイト、末尾は 4 GiB 未満とする (違反は ARG)。
+-k と -p は全ページを読む前に調べる。未写像は NOMAP、PCD・PWT と PC-98 の A0000h 以上 E8000h 未満は DENY。失敗したページの先頭を返す。
+幅ごとの値をリトルエンディアンで返す。幅 1 はメモリ順のまま。
+PowerMac の -m が読めるのは `hw` が許すレジスタだけで、1 回に 4 バイトの 1 語。今は OHCI の HcRevision と、GEM の TX・RX の設定の語だけ (`sys/platform/powermac/hwb_resource.c`)。任意の物理番地を読める PC-98 より狭い。要求全体を検査し、外れれば何も読まず DENY を返す。-l は LAN を返して文字出力に戻る。
+
+### PowerMac の診断機能の棚卸し
+
+| 判断 | 対象 | 理由 |
+|---|---|---|
+| 載せる 4 | peek (済み)、観測点、自己試験と合否数、kaudit | 両機種で状態の採取と動作の確認に使う |
+| 片方 14 | LAN 直送、復帰と仮想復帰、GeForce、Trident、iotime、tick・描画・音の計測、HOST_EMU、CRT、V86 捕獲、NIC trace、HWDEV | PC-98 固有の装置・経路か専用の計測像に依存する |
+| 要らない 1 | nic_selftest | PC-98 でも呼び手がなく未接続 |
 
 ### gfinit_budget.inc
 
@@ -123,7 +136,7 @@ struct rec_tx_diag {                  /* 全て32bit、48 B。共有 recover に
 
 ### kpeek.c
 
-`peek -m` は任意の物理番地を一時窓に読み取り専用で写像する。幅・整列・長さ・4MB 境界と番地の溢れを検査し、読み終えたら PTE を復元する。
+PC-98 の `peek -m` は任意の物理番地を一時窓に読み取り専用で写像する。幅・整列・長さ・4MB 境界と番地の溢れを検査し、読み終えたら PTE を復元する。
 
 ### recover_gf_expand.h
 
