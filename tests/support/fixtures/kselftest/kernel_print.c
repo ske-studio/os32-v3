@@ -49,6 +49,11 @@ static void test_kprintf_attr(void)
     /* 既に PC-98 流の値はそのまま。bit0 が落ちていれば立てるだけ。 */
     check(kprintf_attr_to_pc98(0xC1) == 0xC1, "kprintf attr C1 kept");
     check(kprintf_attr_to_pc98(0xE0) == 0xE1, "kprintf attr E0 -> E1 (visible)");
+    /* 全部の入力。出所: console_attr.c の冒頭の規則 1〜3 (PC-98 の色ビットがあれば表示だけを
+     * 立て、無ければ CGA の青・緑・赤を読み替え、黒は白にする)。 */
+    static const u8 cga[8] = {0xE1, 0x21, 0x81, 0xA1, 0x41, 0x61, 0xC1, 0xE1};
+    for (u32 a = 0; a < 256; a++)
+        check(kprintf_attr_to_pc98((u8)a) == (a & 0xE0 ? a | 1 : cga[a & 7]), "kprintf attr all inputs");
 }
 
 int main(void)

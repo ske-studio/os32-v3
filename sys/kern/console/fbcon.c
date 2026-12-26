@@ -19,7 +19,7 @@ static int cursor_cell(struct fbcon *c, int x, int y)
 static struct fbcon_cell rendered(struct fbcon *c, int x, int y)
 {
     struct fbcon_cell s = c->cells[y * c->geometry.cols + x];
-    s.attr = (s.attr & (1 | FBCON_REVERSE | FBCON_UNDERLINE)) | (cursor_cell(c, x, y) ? 2 : 0);
+    s.attr = (s.attr & (0xe0 | 1 | FBCON_REVERSE | FBCON_UNDERLINE)) | (cursor_cell(c, x, y) ? 2 : 0);
     return s;
 }
 
@@ -38,7 +38,7 @@ static void paint(struct fbcon *c, int x, int y, u8 *pixels)
         for (bit = 0; bit < 8; bit++) {
             int ink = !!(mask & (0x80u >> bit));
             pixels[(c->top + y * 16 + row) * c->target->pitch + x * 8 + bit] =
-                (((s->attr & 1) && (ink ^ inverse)) ^ cursor) ? c->fg : c->bg;
+                (((s->attr & 1) && (ink ^ inverse)) ^ cursor) ? c->ink[s->attr >> 5] : c->bg;
         }
     }
     c->drawn[y * c->geometry.cols + x] = rendered(c, x, y);
@@ -73,7 +73,8 @@ int fbcon_attach(struct fbcon *c, struct gfx_console_target *t,
     c->geometry = (struct con_geometry){cols, rows};
     c->top = top_pixels;
     c->cursor_x = c->cursor_y = c->visible = 0;
-    c->fg = 15; c->bg = 0;
+    for (int i = 0; i < 8; i++) c->ink[i] = 15;
+    c->bg = 0;
     c->ready = 1;
     fbcon_clear(c);
     if (!c->ready) { fbcon_detach(c); return -1; }
@@ -98,9 +99,10 @@ int fbcon_retarget(struct fbcon *c, struct gfx_console_target *t)
     return c->ready ? 0 : -1;
 }
 
-void fbcon_set_colors(struct fbcon *c, u8 fg, u8 bg)
+void fbcon_set_colors(struct fbcon *c, const u8 ink[8], u8 bg)
 {
-    c->fg = fg; c->bg = bg;
+    for (int i = 0; i < 8; i++) c->ink[i] = ink[i];
+    c->bg = bg;
     redraw(c, 0, 0, c->geometry.cols, c->geometry.rows);
 }
 

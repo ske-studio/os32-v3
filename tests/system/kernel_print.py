@@ -10,6 +10,6 @@ if __name__ == "__main__":
         [
             "sys/kern/kprintf.c",
             "sys/kern/kprintf_attr.c",
-            "sys/platform/pc98/console_attr.c",
+            "sys/kern/console/console_attr.c",
         ],
     )
